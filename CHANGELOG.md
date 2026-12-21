@@ -9,6 +9,9 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   `data/owner/model-portfolios.json`; the analyst can adjust any band and any category target for a family, marked as his own,
   and slide C-12 and the Audit Log then say "adjusted by the analyst" and list the changes; a category allocation table against
   the model, not loaded until the owner's model portfolios are entered. Record: [CR-0025](docs/change-requests/CR-0025-model-profiles.md).
+- **IPS limits (review follow-ups):** a duration is at most 50 years and a cost ceiling from 1 to 1000 bps, in the file and as
+  the analyst's own; a change of profile resets the analyst's values and says which (on screen and in the Audit Log); on slide
+  C-12 a band the analyst changed carries a superscript "a" that the footnote explains.
 
 ### Changed (CR-0019, on both dashboards; in review)
 - **MF Analysis** reads a fund's own risk record on the tab, the slide, the verdict and the drafted rebalancing rationale, as the new

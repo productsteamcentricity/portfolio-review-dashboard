@@ -13,6 +13,7 @@
 // profile's model: shown only when a target is set (the profile's model loaded, or the analyst's own targets); else one line.
 
 import { MISSING_MARKER } from '../config/formats.ts';
+import { IPS_KEYS as IPS_KEYS_ORDER } from '../engine/ips-rows.ts';
 import { IPS_PROFILES, IPS_ROWS, ipsActuals, ipsDeviation, type IpsActual, type IpsKey, type IpsUnit } from '../engine/ips.ts';
 import { portfolioCost, type CostChoice, type CostPlan, type ErTable } from '../engine/cost.ts';
 import {
@@ -85,6 +86,14 @@ export type AllocationVM = {
 /** The "adjusted" sentence of the notes and the slide's footnote: what the analyst changed, row by row. */
 export function adjustedSentence(r: ResolvedIps): string | null {
   return r.adjusted ? `${r.label}. Changed by the analyst: ${r.changes.join('; ')}.` : null;
+}
+/** W-220: the mark slide C-12 puts beside a band the analyst changed (superscript, as the deck's other marks), and the
+ * footnote's sentence that explains it, before the list of changes. */
+export const IPS_OWN_MARKER = 'a';
+export function adjustedSlideSentence(r: ResolvedIps): string | null {
+  if (!r.adjusted) return null;
+  const marked = IPS_KEYS_ORDER.some((k) => r.limits[k].own) ? ` A band marked ${IPS_OWN_MARKER} is the analyst's own.` : '';
+  return `${r.label}.${marked} Changed by the analyst: ${r.changes.join('; ')}.`;
 }
 
 const NOT_LOADED = (name: string): string => `Model allocation not loaded for the ${name} profile: the owner's model portfolio has not been entered yet.`;
@@ -180,6 +189,7 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
   });
   const dashes = rows.filter((r) => r.why !== null).map((r) => `${r.particulars}: not computed (${r.why}).`);
   const adj = adjustedSentence(resolved);
+  const adjSlide = adjustedSlideSentence(resolved);
   const basis = `Equity and Debt are each class's market value plus the hybrid schemes' equity and debt sleeves, over the book's market value. The Portfolio Cost row is the whole book's weighted cost on the ${PLAN_WORD[plan]} plan.`;
   return {
     profile: p, profiles: IPS_PROFILES, plan, resolved, label, allocation,
@@ -194,7 +204,7 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
     slide: {
       title: `IPS profile compliance: ${label}`,
       subtitle: `Profile: ${label}   |   Range = Min to Max band for the selected profile. Portfolio Actual from the portfolio file; closed-ended from Liquidity; single issuer / sector / stock from Analytics. "Within" = inside IPS range.`,
-      notes: [...(adj ? [adj] : []), basis, ...dashes],
+      notes: [...(adjSlide ? [adjSlide] : []), basis, ...dashes],
     },
   };
 }

@@ -20,13 +20,17 @@
    allocation).
 3. **Adjust:** a fold below the profile choice where the analyst overwrites any band and any category target for this family.
    A value typed is marked "analyst's own" with the profile's value beside it and a "Reset to profile" control; "Reset everything
-   to the profile" clears them all. A value that cannot be taken (a min above the max, a percent above 100, a cost ceiling that is
-   not whole basis points) changes nothing. The values stay across a change of profile, each then shown beside the new profile's
-   value. A new base file and Remove start again from the profile (KI-001).
+   to the profile" clears them all. A value that cannot be taken changes nothing and the box says why: a min above the max, a
+   percent above 100, a modified duration above 50 years (the longest government bond issued in India runs 50 years), a cost
+   ceiling that is not whole basis points or is outside 1 to 1000 bps a year. The data file is checked against the same limits.
+   A change of profile resets every value of the analyst's (D261): one line beside the profile choice says what was reset
+   (each row and its former value), and the Audit Log records it. A new base file and Remove start again from the profile
+   (KI-001).
 4. **Every reader follows the one resolved profile** (`resolveIps`: the profile with the analyst's values on top): the IPS table
    and its status, slide C-12, the Portfolio Cost row's ceiling and the category allocation table.
 5. **The deck and the workbook say it:** when anything is changed, slide C-12's title reads "<profile> profile, adjusted by the
-   analyst" and its footnote lists each change; the workbook's Audit Log (and the deck's audit) carries one entry with the same
+   analyst", each band the analyst changed carries a superscript "a" in its cell, and its footnote explains the mark and lists
+   each change; the workbook's Audit Log (and the deck's audit) carries one entry with the same
    words and the list of changes.
 6. **Category allocation against the model:** actual percent by category against the target and range, the difference in basis
    points and in money, and a status where a range is given. Shown only when a target is set (the profile's model, or the
@@ -39,7 +43,8 @@
 ## Decisions (the worker's, for the Moderator to confirm or overturn)
 
 - The Aggressive bands become Growth (the ticket's rule); the two middle profiles are dropped.
-- The analyst's values are kept across a change of profile rather than cleared.
+- A change of profile resets the analyst's values (D261, the Moderator's decision, listed for the owner to overturn): a value
+  set against one profile's band is never carried to another.
 - A debt fund whose category matches only the Performance table's catch-all line is in no row (not guessed into "medium to long").
 
 ## For the CIO findings (not on main yet)

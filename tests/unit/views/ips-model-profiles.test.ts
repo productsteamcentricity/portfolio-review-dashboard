@@ -36,7 +36,7 @@ import { deckOf } from '../../exports/pptx/sheet-deck.ts';
 import { buildAllocationVM, ipsVMOf, type IpsVM } from '../../../app/src/views/ips-vm.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import { buildScreenDeck } from '../../../app/src/exports/pptx/screen-deck.ts';
-import { C12_NAMES, renderC12 } from '../../../app/src/exports/pptx/components/C-12-ips-compliance.ts';
+import { C12_NAMES, c12Texts, renderC12 } from '../../../app/src/exports/pptx/components/C-12-ips-compliance.ts';
 
 const TABLE = refdataBlock('MF_ER_TABLE') as unknown as ErTable;
 const FILE = path.join(REPO, 'app', 'src', 'ui', 'components', 'ips-table.tsx');
@@ -270,8 +270,16 @@ describe('CR-0025: the deck and the workbook say it', () => {
     const pages = (await slideInventory(deck.bytes, lib.JSZip)).slides.filter((x) => x.tables.some((t) => t.name === C12_NAMES.table));
     const text = pages[0]!.shapes.map((x) => x.text ?? '').join('\n');
     assert.ok(text.includes('IPS PROFILE COMPLIANCE: BALANCED PROFILE, ADJUSTED BY THE ANALYST'), text);
-    assert.ok(text.includes('Balanced profile, adjusted by the analyst. Changed by the analyst: Single Scheme exposure 0-10% to 0-35%.'), text);
-    assert.ok(pages.flatMap((p) => p.tables.find((t) => t.name === C12_NAMES.table)!.rows).some((r) => r.cells.map((c) => c.text).join('|').includes('Single Scheme exposure|0-35%|30.00%|Within')));
+    assert.ok(text.includes('Balanced profile, adjusted by the analyst. A band marked a is the analyst\'s own. Changed by the analyst: Single Scheme exposure 0-10% to 0-35%.'), text);
+    // W-220: the changed band's cell carries the mark "a" in superscript, as the house marks are; no other cell does
+    const rows = pages.flatMap((p) => p.tables.find((t) => t.name === C12_NAMES.table)!.rows);
+    const scheme = rows.find((r) => r.cells[2]?.text === 'Single Scheme exposure')!;
+    assert.deepEqual(scheme.cells.slice(2).map((c) => c.text), ['Single Scheme exposure', '0-35%a', '30.00%', 'Within']);
+    const markRuns = rows.flatMap((r) => r.cells.flatMap((c) => c.runs.filter((x) => x.superscript).map((x) => x.text)));
+    assert.deepEqual(markRuns, ['a'], 'one superscript mark, on the changed band');
+    // unchanged: no mark, and the footnote does not name one
+    const plain = vmOf(storeWith().store);
+    assert.ok(plain.rows.every((r) => !c12Texts(r)[3]!.endsWith('a')) && !plain.slide.notes.some((n) => n.includes('marked a')));
   });
 
   test('the Audit Log of the workbook (and the deck\'s audit) lists what was changed; none when nothing was', async () => {

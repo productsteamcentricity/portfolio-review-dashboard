@@ -3,15 +3,16 @@
 // (Asset Class, Asset Type, Particulars, IPS Range, Portfolio Actual, Status), each section's first row shaded, the status
 // in green when within the band and in red beyond it. Every text is the view-model's; nothing here computes a figure.
 // KI-018: when the rows take two slides they are shared evenly, so the second never carries a single row.
+// W-220: a band the analyst changed carries a superscript "a" in its cell, and the footnote sentence that explains it stays on the face.
 
 import type { IpsRowVM, IpsVM } from '../../../views/ips-vm.ts';
-import { IPS_COLS } from '../../../views/ips-vm.ts';
+import { IPS_COLS, IPS_OWN_MARKER } from '../../../views/ips-vm.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import { addChrome, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
 import type { ContentRenderer } from '../frame-build.ts';
-import { addOverflow, C21_LAYOUT, fitFootnote, headerCell, measuredRowHeight, tableBorders, xmlSafeCopy } from './C-21-holdings-sheet.ts';
+import { addOverflow, C21_LAYOUT, fitFootnote, headerCell, markedRuns, markerNotes, measuredRowHeight, tableBorders, xmlSafeCopy } from './C-21-holdings-sheet.ts';
 
 export const C12_ID = 'C-12';
 const n = (s: string): string => `${C12_ID} ${s}`;
@@ -32,7 +33,9 @@ export const C12_SIZES = { dense: false, roles: { 'C-12 profile': 'tableCaption'
 export type C12Figure = { page: number; row: number; cell: string; text: string };
 export type C12Result = { pages: number; overflowNotes: string[]; figures: C12Figure[]; footnotes: string[]; charts: [] };
 
-export const c12Texts = (r: IpsRowVM): string[] => [r.section, r.sub, r.particulars, r.band, r.actual, r.status];
+/** W-220: a band the analyst changed carries the mark IPS_OWN_MARKER, which the footnote explains. */
+const ownMarks = (r: IpsRowVM): string[] => (r.own ? [IPS_OWN_MARKER] : []);
+export const c12Texts = (r: IpsRowVM): string[] => [r.section, r.sub, r.particulars, `${r.band}${ownMarks(r).join('')}`, r.actual, r.status];
 
 function bodyRow(r: IpsRowVM): PptxTableCell[] {
   const first = r.sectionSpan > 0;
@@ -44,7 +47,7 @@ function bodyRow(r: IpsRowVM): PptxTableCell[] {
     { text: r.section, options: o(first, ink, 'center') },
     { text: r.sub, options: o(first, ink, 'center') },
     { text: r.particulars, options: o(first, ink, 'left') },
-    { text: r.band, options: o(false, ink, 'center') },
+    { text: markedRuns(r.band, ownMarks(r)), options: o(false, ink, 'center') },
     { text: r.actual, options: o(false, ink, 'center') },
     { text: r.status, options: o(r.state !== 'none', status, 'center') },
   ];
@@ -72,7 +75,8 @@ export function renderC12(pptx: PptxPresentation, source: IpsVM, opts: { logo: L
   const lefts = widths.map(() => C21_LAYOUT.table.margin[3] as number);
   const headerH = measuredRowHeight([...IPS_COLS], widths, lefts, true, measure);
   const heights = vm.rows.map((r) => measuredRowHeight(c12Texts(r), widths, lefts, r.sectionSpan > 0, measure));
-  const foot = fitFootnote(vm.slide.notes, measure);
+  // the sentence that explains the mark stays on the slide face whenever a cell carries it
+  const foot = fitFootnote(vm.slide.notes, measure, vm.rows.some((r) => r.own) ? markerNotes(vm.slide.notes, [IPS_OWN_MARKER]) : []);
   const pages = c12Pages(heights, t.bottom - t.y - headerH);
   const figures: C12Figure[] = [];
   const overflowNotes: string[] = [];
