@@ -177,6 +177,8 @@ export function trackingTable(f: PortfolioFacts): EvidenceTable | null {
   });
   const total = rows.reduce((t, r) => t + r.valueCr, 0);
   out.push({ kind: 'total', cells: { fund: txt('All index funds and ETFs'), value: num(total, money(total, 'Cr')), share: shareCell(total, book) } });
+  // W-240 (V-207 F7): the two kinds of gap have opposite signs (a return against the index is below zero when behind it, a gap
+  // beyond the fee above zero when behind by more than the fee): each header names its sign; no figure changes
   return withReasonCodes({ id: 'quality.tracking', title: 'Index funds and ETFs against their own index', columns: [
     { key: 'fund', header: 'Fund', unit: 'name', base: 'the index funds and ETFs of the portfolio' },
     { key: 'value', header: 'Value', unit: 'Rs Cr', base: 'market value' },
@@ -184,16 +186,16 @@ export function trackingTable(f: PortfolioFacts): EvidenceTable | null {
     { key: 'kind', header: 'Kind', unit: 'text', base: 'the scheme name and the passive word rule' },
     { key: 'index', header: 'Index followed', unit: 'name', base: 'the scheme name, read against the index returns table' },
     { key: 'factor', header: 'Factor index', unit: 'yes or no', base: 'the index name' },
-    { key: 'td1y', header: 'Return against its index, one year', unit: 'basis points', base: 'the index\'s total return, same date' },
-    { key: 'td3y', header: 'Return against its index, three years', unit: 'basis points a year', base: 'the index\'s total return, same date; the index the scheme\'s name gives today (the data record no change of index)' },
+    { key: 'td1y', header: 'Return against its index, one year, negative when behind', unit: 'basis points', base: 'the index\'s total return, same date' },
+    { key: 'td3y', header: 'Return against its index, three years, negative when behind', unit: 'basis points a year', base: 'the index\'s total return, same date; the index the scheme\'s name gives today (the data record no change of index)' },
     { key: 'ter', header: 'Own expense ratio', unit: 'basis points a year', base: 'the plan of most of the money' },
     { key: 'trails', header: `Behind by more than its fee plus ${d.d6CostMarginBp} basis points`, unit: 'periods', base: 'its own expense ratio' },
     { key: 'asOf', header: 'Returns as of', unit: 'date', base: 'the index returns table' },
     { key: 'peers', header: 'Against the other funds of its index', unit: 'text', base: `the other funds of the same index, plan kind and date, each net of its own fee: beyond them means more than ${d.d6PeerMarginBp} basis points beyond their median gap; at least ${d.d6MinPeers} of them on each period` },
-    { key: 'own1y', header: 'Gap beyond its own fee, one year', unit: 'basis points', base: 'the return against its index less its own expense ratio; positive: behind by more than the fee' },
-    { key: 'peer1y', header: 'Other funds of its index, median gap beyond their fees, one year', unit: 'basis points', base: 'the same index, plan kind and date' },
-    { key: 'own3y', header: 'Gap beyond its own fee, three years', unit: 'basis points a year', base: 'the return against its index less its own expense ratio; positive: behind by more than the fee' },
-    { key: 'peer3y', header: 'Other funds of its index, median gap beyond their fees, three years', unit: 'basis points a year', base: 'the same index, plan kind and date' },
+    { key: 'own1y', header: 'Gap beyond its own fee, one year, positive when behind', unit: 'basis points', base: 'the return against its index less its own expense ratio; positive: behind by more than the fee' },
+    { key: 'peer1y', header: 'Other funds of its index, median gap beyond their fees, one year, positive when behind', unit: 'basis points', base: 'the same index, plan kind and date' },
+    { key: 'own3y', header: 'Gap beyond its own fee, three years, positive when behind', unit: 'basis points a year', base: 'the return against its index less its own expense ratio; positive: behind by more than the fee' },
+    { key: 'peer3y', header: 'Other funds of its index, median gap beyond their fees, three years, positive when behind', unit: 'basis points a year', base: 'the same index, plan kind and date' },
   ], rows: out });
 }
 

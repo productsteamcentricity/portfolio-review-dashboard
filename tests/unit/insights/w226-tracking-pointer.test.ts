@@ -72,7 +72,7 @@ describe('the tracking table carries each fund\'s standing against the other fun
     const sheet = cioStage2Sheet(bundleOf(FOUR()), NO_CIO, 'quality', 'Family');
     const header = sheet.rows.find((r, i) => i > 0 && JSON.stringify(r).includes('Against the other funds of its index'));
     assert.ok(header, 'the sheet writes the column');
-    for (const h of ['Gap beyond its own fee, one year (basis points)', 'Other funds of its index, median gap beyond their fees, three years (basis points a year)', 'Returns as of (date)']) assert.ok(JSON.stringify(header).includes(h), h);
+    for (const h of ['Gap beyond its own fee, one year, positive when behind (basis points)', 'Other funds of its index, median gap beyond their fees, three years, positive when behind (basis points a year)', 'Returns as of (date)']) assert.ok(JSON.stringify(header).includes(h), h);
   });
 });
 

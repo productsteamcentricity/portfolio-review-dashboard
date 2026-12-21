@@ -8,6 +8,8 @@
 //       1: 1.65 against 1.28 + 0.38 = 1.66); where they add (an adviser scope of family-a: Rs 63.3 lakh = 40.7 + 22.6), no note.
 //   (d) stage 2 pages that could not be drawn: the fault is under the note on screen and in the Audit Log line's detail
 //       ("scope=Family; fault=..."), as the stage 3 pages carry it; no fault, no line.
+//   (f) F7: the tracking table's headers name the sign of each gap: "..., negative when behind" on the return against the
+//       index, "..., positive when behind" on the gaps beyond the fee; the figures keep their signs (own = - index gap - fee).
 // Each test fails on the code before its own change and passes after.
 
 import { describe, test } from 'node:test';
@@ -158,5 +160,28 @@ describe('(d) stage 2: a fault in the pages reaches the Audit Log detail, as the
   test('the drawn pages\' line is unchanged', () => {
     const b = stage2At(STORES['family-a'], 'family');
     assert.match(cioStage2AuditLine(b, cioStateOf(STORES['family-a'].get()), 'Family')!.summary, /^CIO supporting pages written: Fund quality and risk \d+ items/);
+  });
+});
+
+describe('(f) F7: the tracking table names the sign of each gap column in its header', () => {
+  test('sweep-1 family: the headers say which sign is behind; the figures are the same as before (behind its index is below zero, behind its fee above)', () => {
+    const vm = cioStage2PageVM(stage2At(STORES['sweep-1'], 'family'), 'quality', cioStateOf(STORES['sweep-1'].get()));
+    const t = vm.fullTables.find((x) => x.id === 'quality.tracking');
+    assert.ok(t, 'sweep-1 has index funds');
+    const head = (k: string): string => t.columns.find((c) => c.key === k)!.header;
+    for (const k of ['td1y', 'td3y']) assert.match(head(k), /, negative when behind$/, k);
+    for (const k of ['own1y', 'own3y', 'peer1y', 'peer3y']) assert.match(head(k), /, positive when behind$/, k);
+    // the signs the headers name are the figures' own: a fund behind its index and behind by more than its fee
+    let both = 0;
+    for (const r of t.rows) {
+      const td = r.cells.td1y; const own = r.cells.own1y; const ter = r.cells.ter;
+      if (!td || !own || !ter || !('n' in td) || !('n' in own) || !('n' in ter)) continue;
+      assert.ok(Math.abs(own.n - (-td.n - ter.n)) < 1e-6, `${JSON.stringify(r.cells.fund)}: ${td.n} ${ter.n} ${own.n}`);
+      if (td.n < 0 && own.n > 0) both++;
+    }
+    assert.ok(both > 0, 'a fund behind both its index and its fee');
+    // the screen's headers carry the words with the unit
+    const s = vm.tables.find((x) => x.id === 'quality.tracking')!;
+    assert.ok(s.head.includes('Return against its index, one year, negative when behind (basis points)'), s.head.join(' | '));
   });
 });
