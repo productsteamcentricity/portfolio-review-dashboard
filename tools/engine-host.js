@@ -11,8 +11,8 @@ const path = require('path');
 const vm = require('vm');
 const ROOT = path.join(__dirname, '..');   /* the repo root: tools/ sits beside index.html */
 
-function load() {
-  const text = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+function load(file) {   /* file: another copy of the page (W-235: the CIO load probe compares a base page); default index.html */
+  const text = fs.readFileSync(file || path.join(ROOT, 'index.html'), 'utf8');
   const blocks = [];
   const re = /<script([^>]*)>/g; let m;
   while ((m = re.exec(text))) { const e = text.indexOf('</script>', m.index); if (e < 0) break;

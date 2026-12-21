@@ -22,33 +22,8 @@ import type { ErTable } from '../../../app/src/engine/cost.ts';
 import type { InsightRun } from '../../../app/src/insights/index.ts';
 import type { IpsRowFact, PortfolioFacts } from '../../../app/src/insights/facts.ts';
 import type { E2Figures } from '../../../app/src/insights/tests/cio-e2.ts';
+import { quoteOf, type Quote } from '../../helpers/allocation-quotes.ts';   // W-235: the reader, shared with the current dashboard's test
 
-const KEY: Record<string, string> = { equity: 'effEq', debt: 'effDebt', commodities: 'commodity', 'reits and invits': 'reit' };
-const ROW = '(Equity|Debt|Commodities|REITs and InvITs|equity|debt|commodities)';
-type Quote = { key: string; pct: number | null; side: 'above' | 'below' | 'none' | 'inside' };
-/** The allocation quotes of one sentence (null when it quotes no allocation row). */
-function quoteOf(s: string): Quote | null {
-  const side = (rest: string): Quote['side'] => (/above the top/.test(rest) ? 'above' : /below the bottom|short of the bottom/.test(rest) ? 'below'
-    : /allows none/.test(rest) ? 'none' : 'inside');
-  const k = (w: string): string => KEY[w.toLowerCase()]!;
-  let m = s.match(new RegExp(`^${ROW} (?:is|are) (\\d+\\.\\d)%(.*)$`));
-  if (m && /^[A-Z]/.test(m[1]!)) return { key: k(m[1]!), pct: Number(m[2]), side: side(m[3]!) };
-  m = s.match(new RegExp(`^At (\\d+\\.\\d)% of the portfolio, ${ROW} (?:is|are) (.*)$`));
-  if (m) return { key: k(m[2]!), pct: Number(m[1]), side: side(m[3]!) };
-  m = s.match(new RegExp(`^The portfolio holds (\\d+\\.\\d)% in ${ROW}, (.*)$`));
-  if (m) return { key: k(m[2]!), pct: Number(m[1]), side: side(m[3]!) };
-  m = s.match(new RegExp(`; ${ROW}, at (\\d+\\.\\d)%, is on the (?:top|bottom) edge`));
-  if (m) return { key: k(m[1]!), pct: Number(m[2]), side: 'inside' };
-  m = s.match(new RegExp(`the nearest to an edge is ${ROW} at (\\d+\\.\\d)%`));
-  if (m) return { key: k(m[1]!), pct: Number(m[2]), side: 'inside' };
-  m = s.match(new RegExp(`, ${ROW} coming closest at (\\d+\\.\\d)%`));
-  if (m) return { key: k(m[1]!), pct: Number(m[2]), side: 'inside' };
-  m = s.match(new RegExp(`with no ${ROW} at all, the portfolio is .* short of the bottom of the`));
-  if (m) return { key: k(m[1]!), pct: 0, side: 'below' };
-  m = s.match(new RegExp(`^With no ${ROW} at all, the portfolio is .* short of the bottom of the`));
-  if (m) return { key: k(m[1]!), pct: 0, side: 'below' };
-  return null;
-}
 const sentencesOf = (run: InsightRun): string[] => [run.text.page1, run.text.page2].filter((t) => t != null)
   .flatMap((t) => t!.sections.flatMap((s) => s.items.map((i) => i.text))).flatMap((t) => t.split(/(?<=\.)\s+(?=[A-Z0-9])/));
 const rowsOf = (facts: PortfolioFacts): IpsRowFact[] | null => {

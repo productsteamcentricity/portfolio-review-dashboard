@@ -22,7 +22,8 @@
   /* sections built only from the loaded family's holdings and uploads; the AI Analyst,
      Rebalancing autocomplete and Performance tabs may legitimately name other funds */
   var FAMILY_SECTIONS = ['s-asset', 's-distalloc', 's-clalloc', 's-amc', 's-obs', 's-holdings', 's-analytics',
-    's-overlap', 's-overlap-post', 's-cost', 's-irr', 's-cvs', 's-tax'];
+    's-overlap', 's-overlap-post', 's-cost', 's-irr', 's-cvs', 's-tax',
+    's-cio', 's-cio2'];   /* CR-0020 (W-235): the two CIO pages */
 
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
   async function waitFor(pred, ms, what) {
@@ -77,6 +78,16 @@
     var tick = document.querySelector('.rnav-cb[data-slide]:not(:checked)');
     if (tick) { tick.click(); await sleep(500); }
     var tickedBefore = document.querySelectorAll('.rnav-cb[data-slide]:checked').length;
+    /* CR-0020 (W-235): family A's CIO pages, with an analyst's edit and an item taken out of the deck */
+    var cioA = text('s-cio').split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l.length > 40; });
+    var cioA2 = text('s-cio2').split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l.length > 40; });
+    var cioItem = document.querySelector('#s-cio .cio-item'), cioEdited = false;
+    if (cioItem) {
+      var ta = cioItem.querySelector('.cio-text'); ta.value = 'Family A edit: the analyst\'s own words for the isolation check.';
+      cioItem.querySelector('.cio-save').click(); await sleep(600);
+      var tk = document.querySelector('#s-cio .cio-tick:checked'); if (tk) { tk.checked = false; tk.dispatchEvent(new Event('change', { bubbles: true })); await sleep(300); }
+      cioEdited = /Family A edit: the analyst/.test(text('s-cio'));
+    }
     await loadBase('/test-data/Sample_Base_File_B.xlsx', 4);
     var statusB = statusLine();               /* read now: an export replaces the status line */
     var leaks = [];
@@ -85,7 +96,14 @@
       A_MARKERS.forEach(function (m) { if (t.indexOf(m) >= 0) leaks.push(id + ': "' + m + '"'); });
     });
     var sheets = await exportedSheetNames();
+    /* CR-0020 (W-235): no sentence or table line of family A's CIO pages, and none of its edit, in family B's */
+    var cioB = text('s-cio') + '\n' + text('s-cio2');
+    var cioLeaks = cioA.concat(cioA2).filter(function (l) { return cioB.indexOf(l) >= 0 && !/^(Scope|PORTFOLIO|Portfolio Observations|Mutual Funds: how many|The overlap of every)/.test(l); });
     return result([
+      { name: 'precondition: family A\'s CIO pages were drawn (' + cioA.length + ' and ' + cioA2.length + ' lines) and an edit saved', pass: cioA.length > 0 && cioEdited },
+      { name: 'family B\'s CIO pages are drawn for family B', pass: document.querySelectorAll('#s-cio .cio-item').length > 0 },
+      { name: 'no line of family A\'s CIO pages in family B\'s', pass: cioLeaks.length === 0, detail: cioLeaks.slice(0, 5) },
+      { name: 'family A\'s CIO edit is not carried to family B', pass: cioB.indexOf('Family A edit') < 0 && cioB.indexOf('(edited') < 0 },
       { name: 'precondition: Taxation scope set to Sample Client A and ' + tickedBefore + ' slide(s) ticked for family A', pass: scopeSetBefore && tickedBefore > 0 },
       { name: 'family B loaded: ' + statusB, pass: /Loaded 4 holdings/.test(statusB) },
       { name: 'status line says the previous IRR upload was cleared', pass: /Cleared from the previous file: IRR transactions/.test(statusB) },

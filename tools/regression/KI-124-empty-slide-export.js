@@ -113,7 +113,7 @@ async function main() {
   const aoa = XLSX.utils.sheet_to_json(wb.Sheets['Base File'], { header: 1, raw: true });
   const model = E.computeReview(E.parseBaseRows(aoa), REF, { familyName: 'Sample Family', asOnDate: '30 Sep 2026' });
   const tabs = UI.tabs();
-  pre(tabs.length === 21 && tabs[0] === 'home', 'the dashboard has 21 tabs (Market Update since W-169), Home first (got ' + tabs.length + ')');
+  pre(tabs.length === 23 && tabs[0] === 'home', 'the dashboard has 23 tabs (Market Update since W-169, the two CIO pages since CR-0020), Home first (got ' + tabs.length + ')');
 
   /* ---------------- 1. no download bar on Home ---------------- */
   console.log('--- 1. the download bars ---');
