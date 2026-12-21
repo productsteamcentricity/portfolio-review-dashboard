@@ -19,6 +19,9 @@
 //       stage 3 pages (format.ts sharePctBeside): every phrasing of the ten pages that prints a share with a limit (38 of
 //       them), the fund houses named after the sentence on several houses, the evidence panel of pages 1 and 2, and the
 //       debt page's issuer table; the cap-edge book's SBI at 25.01% of the mutual fund money prints "25.01%".
+//   R1 (review V-212): the decimals stop at two and follow the verdict's own rule (the value at two decimals against the
+//       limit): 25.004 beside 25 prints "25.0%", 25.006 "25.01%"; a grid around five limits, two phrasings rendered, the cap-edge
+//       book's page 1 at six offsets and the debt issuer table's status: the printed share never contradicts the verdict.
 // Each test fails on the code before its own change and passes after.
 
 import { describe, test } from 'node:test';
@@ -307,7 +310,7 @@ describe('(c) a figure printed beside a limit it is on the other side of shows t
     const inside = clausesOf('CIO-B4')!.claim.find((p) => p.id === 'b4.p.inside')!.sentences[0]!;
     assert.match(r(inside, { cap: 25, largest: 'X', largestPct: 24.96, mfBook: 10 }), /the largest, X, has 24\.96% of/);
     const f1 = clausesOf('CIO-F1')!.claim.find((p) => p.id === 'f1.c.is')!.sentences[0]!;
-    assert.match(r(f1, { issuer: 'X', pct: 10.004, total: 1, debt: 10, limit: 10 }), /^X is 10\.004% of the debt/);
+    assert.match(r(f1, { issuer: 'X', pct: 10.006, total: 1, debt: 10, limit: 10 }), /^X is 10\.01% of the debt/); // R1: two decimals at most
   });
   test('the cap-edge book (SBI 25.01% of the mutual fund money): page 1 and its evidence panel print 25.01%, never 25.0% for SBI', () => {
     const c = capEdgeBook();
@@ -325,14 +328,14 @@ describe('(c) a figure printed beside a limit it is on the other side of shows t
     assert.equal(items.flatMap((i) => i.evidence.figures).find((f) => /^Cap for one fund house/.test(f.label))?.value, '25.0%');
   });
   test('the debt page\'s issuer table: a share beside the single-issuer limit prints on its own side of it', () => {
-    // a Balanced profile: 15% for one issuer; one issuer at 15.004% of Rs 20 Cr of debt (above), one at 14.97% (within)
+    // a Balanced profile: 15% for one issuer; one issuer at 15.006% of Rs 20 Cr of debt (above at two decimals), one at 14.97% (within)
     const base = withDetail(book([{ key: 'Debt Fund', cr: 20, cls: 'Debt', cat: 'Corporate Bond' }, { key: 'Eq', cr: 80 }]), { debt: { exposureCr: 20, coverage: 1 }, profile: BALANCED });
     const L = (label: string, pct: number) => ({ key: label, label, pct, cr: (20 * pct) / 100 });
     const debt = base.detail!.debt as { kind: 'value'; v: Record<string, unknown> };
-    const f = { ...base, detail: { ...base.detail!, debt: { ...debt, v: { ...debt.v, issuers: [L('Alpha Finance Ltd.', 15.004), L('Beta Housing Ltd.', 14.97), L('Gamma Bank Ltd.', 9.2)] } } as never } };
+    const f = { ...base, detail: { ...base.detail!, debt: { ...debt, v: { ...debt.v, issuers: [L('Alpha Finance Ltd.', 15.006), L('Beta Housing Ltd.', 14.97), L('Gamma Bank Ltd.', 9.2)] } } as never } };
     const t = debtEvidence(f as never).tables.find((x) => x.id === 'debt.issuers')!;
     const row = (n: string) => t.rows.find((r) => JSON.stringify(r.cells.issuer) === JSON.stringify({ t: n }))!.cells;
-    assert.deepEqual([row('Alpha Finance Ltd.').share, row('Alpha Finance Ltd.').limit, row('Alpha Finance Ltd.').status], [{ n: 15.004, text: '15.004%' }, { n: 15, text: '15.0%' }, { t: 'above' }]);
+    assert.deepEqual([row('Alpha Finance Ltd.').share, row('Alpha Finance Ltd.').limit, row('Alpha Finance Ltd.').status], [{ n: 15.006, text: '15.01%' }, { n: 15, text: '15.0%' }, { t: 'above' }]);
     assert.deepEqual(row('Beta Housing Ltd.').share, { n: 14.97, text: '14.97%' });
     assert.deepEqual(row('Gamma Bank Ltd.').share, { n: 9.2, text: '9.2%' });
   });
@@ -365,5 +368,70 @@ describe('D-029 on the ten CIO pages: an en or em dash only stands alone in a ce
     }
     assert.deepEqual(bad, [], `${texts} texts read`);
     assert.ok(lone > 0, 'a value not read prints its dash alone');
+  });
+});
+
+// ------------------------------------------------------------------------------------------------- R1 (review V-212)
+const { sharePctBeside } = await import('../../app/src/insights/language/format.ts');
+const { aboveIpsMax } = await import('../../app/src/insights/exposure.ts');
+const OFFSETS = [-0.004, 0, 0.004, 0.005, 0.006, 0.014, -0.006, -0.05, 0.05];
+const LIMITS = [10, 15, 20, 25, 35];
+/** The printed share against the printed limit: above, below or equal as printed. */
+const sideOf = (shown: string, limit: number): number => { const a = Number(shown.replace(/[,%]/g, '')); const b = Number(sharePct(limit).replace(/[,%]/g, '')); return Math.sign(a - b); };
+const { sharePct } = await import('../../app/src/insights/language/format.ts');
+describe('R1: a share printed beside a limit never contradicts the verdict on it (two decimals, as the IPS table judges)', () => {
+  test('every limit, a grid around it: judged above prints above the printed limit; judged inside never prints above it', () => {
+    for (const l of LIMITS) for (const d of OFFSETS) {
+      const v = l + d; const shown = sharePctBeside(v, l);
+      if (aboveIpsMax(v, l)) assert.equal(sideOf(shown, l), 1, `${v} beside ${l}: ${shown}`);
+      else assert.ok(sideOf(shown, l) <= 0, `${v} beside ${l}: ${shown}`);
+      assert.match(shown, /^[\d,]+\.\d{1,2}%$/, `at most two decimals: ${shown}`);
+    }
+    assert.equal(sharePctBeside(25.004, 25), '25.0%');
+    assert.equal(sharePctBeside(25.005, 25), aboveIpsMax(25.005, 25) ? '25.01%' : '25.0%');
+    assert.equal(sharePctBeside(25.006, 25), '25.01%');
+    assert.equal(sharePctBeside(25.014, 25), '25.01%');
+    assert.equal(sharePctBeside(24.996, 25), '25.0%');
+    assert.equal(sharePctBeside(24.96, 25), '24.96%');
+  });
+  test('the 38 phrasings print through that rule: rendered at each offset, the sentence\'s share agrees with the verdict', () => {
+    const b4 = clausesOf('CIO-B4')!;
+    const inside = b4.claim.find((p) => p.id === 'b4.p.inside')!.sentences[0]!;
+    const manages = b4.claim.find((p) => p.id === 'b4.c.manages')!.sentences[0]!;
+    const r = (src: string, v: object): string => renderSentence(src, v, { items: {}, names: ['X'] })!.text;
+    for (const d of OFFSETS) {
+      const v = 25 + d;
+      const t = r(aboveIpsMax(v, 25) ? manages : inside, aboveIpsMax(v, 25) ? { house: 'X', pct: v, cr: 2.5, cap: 25 } : { cap: 25, largest: 'X', largestPct: v, mfBook: 10 });
+      const m = /(?:manages|has) ([\d.]+%)/.exec(t)!;
+      assert.equal(m[1], sharePctBeside(v, 25), t);
+      if (!aboveIpsMax(v, 25)) assert.ok(sideOf(m[1]!, 25) <= 0, t);
+    }
+  });
+  test('the cap-edge book with SBI at 25 + d: page 1\'s sentence and panel agree with the verdict at every offset', () => {
+    // Axis, HDFC and ICICI Prudential (at 20.45 - d) come to Rs 75 Cr - d, so the mutual fund money is Rs 100 Cr and SBI 25 + d of it
+    for (const d of [-0.004, 0, 0.004, 0.005, 0.006, 0.014]) {
+      const c = capEdgeBook();
+      c.book = c.book.map((x) => (x.amc === 'SBI' ? { ...x, mv: Math.round((25 + d) * 1e7) } : x.amc === 'ICICI Prudential' ? { ...x, mv: Math.round((20.45 - d) * 1e7) } : x));
+      const store = ba.storeOf(c, bookBytes(loadSheetJS(), c.book));
+      const vm = cioPage1VM(cioRunOfState(store.get())!, cioStateOf(store.get()))!;
+      const items = vm.sections.flatMap((s) => s.items).filter((i) => i.testIds.includes('CIO-B4'));
+      const above = aboveIpsMax(25 + d, 25);
+      const texts = [...items.map((i) => i.text), ...items.flatMap((i) => i.evidence.figures.filter((f) => /SBI/.test(f.label) && /^Share/.test(f.label)).map((f) => `SBI runs ${f.value}`))];
+      const sbi = texts.flatMap((t) => [...t.matchAll(/SBI (?:runs |manages )?([\d.]+%)/g)].map((m) => m[1]!));
+      if (above) { assert.ok(sbi.length > 0, `${d}: SBI named above the cap`); for (const s of sbi) assert.equal(sideOf(s, 25), 1, `${d}: ${s}`); }
+      else for (const s of sbi) assert.ok(sideOf(s, 25) <= 0, `${d}: ${s} | ${texts.join(' | ')}`);
+    }
+  });
+  test('the debt issuer table: the share printed and the status beside it agree at every offset around 15%', () => {
+    const base = withDetail(book([{ key: 'Debt Fund', cr: 20, cls: 'Debt', cat: 'Corporate Bond' }, { key: 'Eq', cr: 80 }]), { debt: { exposureCr: 20, coverage: 1 }, profile: BALANCED });
+    const debt = base.detail!.debt as { kind: 'value'; v: Record<string, unknown> };
+    for (const d of OFFSETS) {
+      const pct = 15 + d;
+      const f = { ...base, detail: { ...base.detail!, debt: { ...debt, v: { ...debt.v, issuers: [{ key: 'A', label: 'Alpha Finance Ltd.', pct, cr: (20 * pct) / 100 }, { key: 'G', label: 'Gamma Bank Ltd.', pct: 9.2, cr: 1.84 }] } } as never } };
+      const c = debtEvidence(f as never).tables.find((x) => x.id === 'debt.issuers')!.rows.find((x) => JSON.stringify(x.cells.issuer) === JSON.stringify({ t: 'Alpha Finance Ltd.' }))!.cells;
+      const status = (c.status as { t: string }).t; const shown = (c.share as { text: string }).text;
+      assert.equal(status, aboveIpsMax(pct, 15) ? 'above' : 'within', `${pct}`);
+      assert.equal(sideOf(shown, 15) === 1, status === 'above', `${pct}: ${shown} ${status}`);
+    }
   });
 });

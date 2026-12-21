@@ -13,7 +13,7 @@ import { bps, date, fundName, money, ratio, share, sharePct, sharePctBeside } fr
 import { years2 } from './language/bank/stage2-common.ts';
 import { readingsOf } from './readings.ts';
 import { byValueThenKey, fundCr, isEquityFund, val } from './shared.ts';
-import { ipsRowOf, SOVEREIGN } from './exposure.ts';
+import { aboveIpsMax, ipsRowOf, SOVEREIGN } from './exposure.ts';
 import { datableBondsOf, maturityYearOf } from './tests/cio-f3.ts';
 import { STAGE2_DEFAULTS } from './defaults.ts';
 import { d6Reads, d6Rows, nameWords, type D6Gap, type D6Row } from './tests/cio-d6.ts';
@@ -383,7 +383,7 @@ export function debtEvidence(f: PortfolioFacts): PageEvidence {
     const sum = (xs: typeof all, k: 'cr' | 'pct'): number => xs.reduce((t, x) => t + x[k], 0);
     const iRows: TableRow[] = top.map((i) => ({ cells: {
       issuer: txt(i.label), value: num(i.cr, money(i.cr, 'Cr')), share: num(i.pct, SOVEREIGN.test(i.label) ? sharePct(i.pct) : sharePctBeside(i.pct, limit)), limit: limit === null ? gapC('no profile chosen') : num(limit, sharePct(limit)), // W-240: beside the limit
-      status: SOVEREIGN.test(i.label) ? txt('sovereign: not read against the limit') : limit === null ? gapC('no limit') : txt(i.pct > limit ? 'above' : 'within'),
+      status: SOVEREIGN.test(i.label) ? txt('sovereign: not read against the limit') : limit === null ? gapC('no limit') : txt(aboveIpsMax(i.pct, limit) ? 'above' : 'within'),
     } }));
     if (rest.length > 0) iRows.push({ kind: 'line', cells: { issuer: txt(`${rest.length} smaller issuer${rest.length === 1 ? '' : 's'}`), value: num(sum(rest, 'cr'), money(sum(rest, 'cr'), 'Cr')), share: num(sum(rest, 'pct'), sharePct(sum(rest, 'pct'))) } });
     iRows.push({ kind: 'total', cells: { issuer: txt('All issuers'), value: num(sum(issuers, 'cr'), money(sum(issuers, 'cr'), 'Cr')), share: num(sum(issuers, 'pct'), sharePct(sum(issuers, 'pct'))) } });
