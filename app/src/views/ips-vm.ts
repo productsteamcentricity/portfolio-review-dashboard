@@ -129,7 +129,8 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
     slide: {
       title: `IPS profile compliance: ${name}`,
       subtitle: `Profile: ${name}   |   Range = Min to Max band for the selected profile. Portfolio Actual from the portfolio file; closed-ended from Liquidity; single issuer / sector / stock from Analytics. "Within" = inside IPS range.`,
-      notes: [basis, ...evidence, ...dashes],
+      // CR-0024: after the dashes, so the slide's footnote keeps the reasons it showed; the row names the scheme
+      notes: [basis, ...dashes, ...evidence],
     },
   };
 }
