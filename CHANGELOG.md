@@ -10,7 +10,9 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **Name matching:** a holding whose name carries index numbers or names an index family takes only a record with the same
   numbers and families; otherwise the row shows dashes.
 - **Direct rows** show the holding's own scheme: its Direct record, or, for an ETF or another single-plan scheme, its own record.
-- `index.html` MD5 `C622D5973E3AD2152FD555CEEBF28CD8` → `6C79A1CE9D5934E87A686035D31D8DC9` (14,811,562 → 14,817,512 bytes). Record:
+- **An ETF's record** is read only by a holding named as an ETF; a fund beside the same house's ETF reads the fund's own record.
+- **The renamed-scheme list** is read by the current dashboard in every section, as by the new one.
+- `index.html` MD5 `C622D5973E3AD2152FD555CEEBF28CD8` → `FC2654C5528D4F9FBC3167C16BEDA0D9` (14,811,562 → 14,820,456 bytes). Record:
   [CR-0021](docs/change-requests/CR-0021-index-number-names.md).
 
 ### Changed (CR-0019, on both dashboards; live on 18 Dec 2026, PR #276)
