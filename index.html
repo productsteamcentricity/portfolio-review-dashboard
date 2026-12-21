@@ -2863,9 +2863,11 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
        re-derived afterwards, so the list cannot drift from the numbers: if a
        holding is here it added exposure, and `exp` is what it added. */
     var eqFunds=[], dbFunds=[];
+    var eqSleeve=[], dbSleeve=[];   /* CR-0027: each holding's exposure, by its position in rows (crore) */
     function noteFund(list,h,key,src,exp){
       if(!(exp>0)) return;
       if(list===eqFunds) h.__fedEq=true; else h.__fedDb=true;
+      var _sx=rows.indexOf(h), _sa=list===eqFunds?eqSleeve:dbSleeve; if(_sx>=0) _sa[_sx]=(_sa[_sx]||0)+exp;   /* CR-0027 */
       list.push({name:h.name, key:(key&&key!==h.name)?key:null, src:src,
                  pcls:(h.directEquity?"Direct Equity":(h.pcls||"MF")),
                  product:h.product||'', amc:h.amcDisplay||h.amc||'', cmv:h.cmvCr, exp:exp});
@@ -2996,6 +2998,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     var equityAnalytics = {
       hasData: eq_exp>0,
       exposureCr: eq_exp,
+      sleeveCr: eqSleeve,   /* CR-0027: by holding, as in rows */
       uniqueStockCount: uniqueStockCount,
       totalStockCount: totalStockCount,
       uniqueStockSrc: uqSrc,
@@ -3040,6 +3043,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     var debtAnalytics = {
       hasData: db_exp>0,
       exposureCr: db_exp,
+      sleeveCr: dbSleeve,   /* CR-0027: by holding, as in rows */
       funds: dbFunds,
       excluded: dbExcl,
       sectors: normArr(db_sector,db_exp).slice(0,12),
@@ -13186,13 +13190,22 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     });
     if(!totalCMV) totalCMV=eqCMV+debtCMV+hybridCMV+reitCMV+commodityCMV||1;
 
-    /* effective equity/debt = analytics exposure (includes hybrid sleeves) */
-    var eqExp=(model.equityAnalytics&&model.equityAnalytics.hasData)?model.equityAnalytics.exposureCr:eqCMV;
-    var debtExp=(model.debtAnalytics&&model.debtAnalytics.hasData)?model.debtAnalytics.exposureCr:debtCMV;
+    /* CR-0027 (OD-13): measured on market value. Equity (Debt) is the class's market value plus each Hybrid holding's
+       equity (debt) sleeve: what the holding added to the look-through's equity (debt) exposure (equityAnalytics.sleeveCr,
+       debtAnalytics.sleeveCr, by holding). A Hybrid holding with no split on file adds no sleeve; its market value is the
+       hybrid remainder below. The new dashboard's engine/ips.ts ipsActuals. */
+    var hyEq=0, hyDebt=0;
+    var _eqSl=(model.equityAnalytics&&model.equityAnalytics.sleeveCr)||[], _dbSl=(model.debtAnalytics&&model.debtAnalytics.sleeveCr)||[];
+    (model.holdings||[]).forEach(function(h,i){
+      var L=String(E.assetLabel?E.assetLabel(h.asset||'Equity'):(h.asset||'Equity')).toLowerCase();
+      if((/equity/i.test(L)&&!/reit|invit/i.test(L))||/^debt/i.test(L)||!/hybrid/i.test(L)) return;   /* the Hybrid class, as the rows above */
+      hyEq+=_eqSl[i]||0; hyDebt+=_dbSl[i]||0;
+    });
+    var eqExp=eqCMV+hyEq;
+    var debtExp=debtCMV+hyDebt;
 
-    /* for commodity/reits, redistribute any remaining hybrid proportionally */
-    var hybridAccounted = (eqExp-eqCMV)+(debtExp-debtCMV);
-    var hybridRem = Math.max(0, hybridCMV - hybridAccounted);
+    /* the hybrid remainder (a Hybrid holding with no split on file): REITs and commodities share it */
+    var hybridRem = Math.max(0, hybridCMV - hyEq - hyDebt);
     var nonEqDebt = totalCMV - eqExp - debtExp;
     var effReit = reitCMV + (nonEqDebt>0&&totalCMV>0?hybridRem*(reitCMV/(reitCMV+commodityCMV||1)):0);
     var effComm = commodityCMV + (nonEqDebt>0&&totalCMV>0?hybridRem*(commodityCMV/(reitCMV+commodityCMV||1)):0);
@@ -13237,9 +13250,10 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     var effListedEq=listedCMV+hybridEqSlice;
 
     var listedOfEq  = eqExp>0 ? effListedEq/eqExp : null;
-    var unlistedOfEq= eqExp>0 ? unlistedCMV/eqExp : null;
-    var dirUnlisted = (model.holdings&&model.holdings.length) ? (unlistedCMV>0 ? dirUnlistedCMV/unlistedCMV : 0) : null;
-    var fundUnlisted= (model.holdings&&model.holdings.length) ? (unlistedCMV>0 ? fundUnlistedCMV/unlistedCMV : 0) : null;
+    /* CR-0027 (OD-13): with no unlisted holding the three unlisted rows show a dash, not a breach */
+    var unlistedOfEq= (unlistedCMV>0&&eqExp>0) ? unlistedCMV/eqExp : null;
+    var dirUnlisted = unlistedCMV>0 ? dirUnlistedCMV/unlistedCMV : null;
+    var fundUnlisted= unlistedCMV>0 ? fundUnlistedCMV/unlistedCMV : null;
     var intlEq      = eqExp>0 ? intlCMV/eqExp : null;
 
     /* mcap from analytics (already % of eq exposure, convert to 0-1) */

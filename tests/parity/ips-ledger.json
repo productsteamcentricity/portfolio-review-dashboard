@@ -2,32 +2,6 @@
   "schema": "parity-ledger-v1",
   "entries": [
     {
-      "id": "IP-01",
-      "run": ".*",
-      "kind": "*",
-      "field": "effEq|effDebt|reit|commodity|listedOfEq|unlistedOfEq|intlEq|cashEq",
-      "legacy": "*",
-      "new": "*",
-      "class": "correction",
-      "reference": "OD-13 (KI-066, NEW-20)",
-      "description": "Measured on market value: Equity (Debt) is the class's market value plus the hybrid schemes' equity (debt) sleeves, where the live page took the look-through exposure of the holdings with look-through data only. Every row that divided by the equity exposure (listed, unlisted, international, the cash row) moves with it, and so does the hybrid remainder the live page spread over REITs and commodities."
-    },
-    {
-      "id": "IP-02",
-      "run": ".*",
-      "kind": "*",
-      "field": "unlistedOfEq|dirUnlisted|fundUnlisted",
-      "legacy": "*",
-      "new": {
-        "re": [
-          "holds no unlisted equity|^—$"
-        ]
-      },
-      "class": "correction",
-      "reference": "OD-13 (NEW-20)",
-      "description": "A family with no unlisted holding shows a dash on the three unlisted rows, not 0% (and not the breach the live page showed on 'Unlisted investment through funds')."
-    },
-    {
       "id": "IP-03",
       "run": ".*",
       "kind": "*",
@@ -72,23 +46,23 @@
       "id": "IP-06",
       "run": "odd-asset-labels",
       "kind": "*",
-      "field": "effEq|effDebt|reit|commodity",
+      "field": "effEq|effDebt|reit|commodity|cashEq",
       "legacy": "*",
       "new": "*",
       "class": "known difference",
       "reference": "aggregation-ledger.json (asset classes; section 2's allocation)",
-      "description": "The labels 'Gold' and blank are no class name: the new reader files them under Unknown, as section 2's allocation shows, so they count in no class row; the live page read them as Commodity and Equity."
+      "description": "The labels 'Gold' and blank are no class name: the new reader files them under Unknown, as section 2's allocation shows, so they count in no class row; the live page read them as Commodity and Equity. The cash row, which weighs the look-through's cash shares by Equity and Debt, moves with them."
     },
     {
       "id": "IP-07",
       "run": "^sweep ",
       "kind": "*",
-      "field": "lgCap|mdCap|smCap|rtSOV|rtAAA|rtAAp|rtAA|rtUR|modDur|snIssuer|snSector|snStock",
+      "field": "effDebt|lgCap|mdCap|smCap|rtSOV|rtAAA|rtAAp|rtAA|rtUR|modDur|snIssuer|snSector|snStock|cashEq",
       "legacy": "*",
       "new": "*",
       "class": "known difference",
-      "reference": "lookthrough-ledger.json (KI-342 hybrid sleeves, the rating map, the debt averages)",
-      "description": "The look-through's own differences from the live analytics on the sweep's hybrid and debt schemes reach the market-cap, rating, duration and concentration rows."
+      "reference": "lookthrough-ledger.json (KI-342 hybrid sleeves, LT-23, the rating map, the debt averages)",
+      "description": "The look-through's own differences from the live analytics on the sweep's hybrid and debt schemes reach the market-cap, rating, duration and concentration rows. Both pages measure Debt as the Debt class plus each hybrid scheme's debt sleeve (CR-0027, OD-13); the new look-through reads a hybrid's debt sleeve from the vendor's rows, negative ones included (LT-23), so on the sweep's hybrid schemes the Debt row and the cash row differ by about one point."
     },
     {
       "id": "IP-08",
