@@ -1,41 +1,48 @@
 # CR-0023: a holding's look-through is a holdings list of its own scheme
 
 - **Asked:** 18 Dec 2026, the owner, on fund-name matching: check every fund and section, so that each fund's figures are its
-  own. This change covers the look-through on the current dashboard; CR-0021 covered performance, Direct plans, risk, expense
+  own. This change covers the look-through on the current dashboard; CR-0021 covers performance, Direct plans, risk, expense
   ratios and managers.
 - **Status:** built on `fix/cr0023-own-lookthrough`, on top of CR-0021; goes live only on the owner's "publish".
 - **Review:** one independent review (code and finance together).
 
-## The rule (current dashboard; the new dashboard already reads it so)
+## The rule (current dashboard)
 
-A mutual fund's equity, debt or hybrid look-through is a record of its own scheme, or none:
+A mutual fund's equity, debt or hybrid look-through is taken from the record its name matches in the block only when that
+record is of its own scheme; otherwise none:
 
 1. a record the analyst uploaded in the session is tried first, by name, as before;
-2. a pinned name, or a record whose normalised name is the holding's (also with the word "Fund" left out);
+2. a pinned name, or a record whose normalised name is the holding's: the word "Fund" aside, and, when both names are of one
+   fund house, that house's own words aside ("Zerodha Life Cycle Fund 2031" is "Zerodha CASE Life Cycle Fund 2031");
 3. a record of the scheme of the holding's performance record (its row in the Performance Sheet): the same normalised name, or
-   the record the new dashboard joins to that performance record;
+   the record joined to that performance record as the new dashboard joins them;
 4. if the name matches no record at all: the record joined to the holding's performance record, if there is one;
-5. otherwise none. The holding is listed under its sleeve as "No MF analytics data for this scheme" and is not counted in the
-   sleeve's exposure, market-cap, sector, company and overlap figures, as for any fund without data.
+5. a retirement, pension or children's fund takes only a record of the same kind, house and plan words (Equity, Hybrid,
+   Conservative, Moderate, Progressive, Aggressive, the age band and the like), whatever its performance row: "HDFC Retirement
+   Savings Fund - Hybrid Equity Plan" reads "HDFC Retirement Fund-Hybrid-Equity Plan", "Tata Retirement Savings Fund - Moderate
+   Plan" its Moderate plan; a fund of another kind never takes such a record;
+6. otherwise none. The holding is listed under its sleeve as "No MF analytics data for this scheme" and is not counted in the
+   sleeve's exposure, market-cap, sector, company and overlap figures, as for any fund without data. The sleeve's list of
+   holdings now states the market value looked through beside the count: "1 of 2 holdings included in the Equity analysis
+   (CMV 10.00 of 20.00 Cr)".
 
 One scheme is one normalised name: the plan and option words (Regular, Direct, Growth, IDCW) are not part of it, so all plans
-and options of a scheme share one portfolio and one list. A different scheme has a different name. PMS and AIF look-throughs are
-unchanged.
+and options of a scheme share one portfolio and one list. PMS and AIF look-throughs are unchanged.
+
+## What the rule does not decide
+
+The rule takes the holding's performance record as given. Where a name's own scheme has no record in the performance table
+and its performance match is the record of a scheme with a longer name (a "Savings Fund" beside the house's "Equity Savings
+Fund", one segregated portfolio beside another), steps 3 and 4 read that record's list. That match is CR-0021's; a stricter
+fuzzy step for it was measured in this change and is left for the owner's decision.
 
 ## Measured both ways (CLAUDE.md rule 4)
 
-Over the union measurement of CR-0021 (`tools/cr0021-union/`, 72,317 spellings; `lookthrough.js` for the look-through rows), the
-page's record on CR-0021's page against now, by block:
-
-- Spellings that read their own scheme's list read it now: equity 35,297 of 35,297; debt 11,456 of 11,469; hybrid 6,168 of 6,174.
-  The 19 that do not are spellings with a word other than "Fund" left out or doubled, for schemes whose performance row reads
-  another scheme or none; the new dashboard reads none for each of them too.
-- Spellings that read another scheme's list read none now: equity 594, debt 190, hybrid 961.
-- Spellings that read another scheme's list before and after (the record is the same): equity 401, debt 99, hybrid 33. In 141 of
-  them the list is of the same scheme under another spelling or option. In the others the holding's performance row itself
-  reads that scheme (names that leave out the word ETF or Index Fund, sub-plans, former names; the rules of CR-0021 decide the
-  performance row), and the look-through follows the performance row.
-- The other records of the union (performance, Direct, SIF, risk, expense ratio, managers) do not change.
+Over the union measurement of CR-0021 (`tools/cr0021-union/`, 72,317 spellings; `lookthrough.js` for the look-through rows) and
+the review's own sets, the page's record on CR-0021's page against now, by block: spellings that read their own scheme's list
+read it now, except a short list of spellings with a word other than "Fund" left out or doubled for schemes without a
+performance record of their own (listed in the measurement); every other change is from a list to none. The other records of
+the union (performance, Direct, SIF, risk, expense ratio, managers) do not change.
 
 ## Patch script and tests
 
