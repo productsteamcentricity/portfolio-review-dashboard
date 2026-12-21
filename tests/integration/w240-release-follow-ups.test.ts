@@ -3,6 +3,9 @@
 // the two parity books (synthetic) with the page's reference data served as the built page embeds it. Known answers:
 //   (a) a stage 2 table's reason prints once after the slide's and the screen's "Not read" heading: no reason text starts
 //       with "not read", so no slide C-46 to C-49 prints "Not read: [a] Not read: ...".
+//   (b) the discussion point on several fund houses: where the printed house amounts do not add to the printed total, the
+//       sentence carries the note its table carries (family-a family: Rs 3.09 Cr together against 1.71 + 1.39 = 3.10; client
+//       1: 1.65 against 1.28 + 0.38 = 1.66); where they add (an adviser scope of family-a: Rs 63.3 lakh = 40.7 + 22.6), no note.
 // Each test fails on the code before its own change and passes after.
 
 import { describe, test } from 'node:test';
@@ -75,5 +78,48 @@ describe('(a) a stage 2 reason prints once after "Not read"', () => {
       }
     }
     assert.ok(notes > 0 && slides > 0, `${notes} reasons, ${slides} slides read`);
+  });
+});
+
+// ------------------------------------------------------------------------------------------------- stage 3 page set-up
+const { cioStage3OfState } = await import('../../app/src/ui/store.ts');
+const { cioStage3PageVM } = await import('../../app/src/views/cio-stage3-vm.ts');
+const { ROUNDING_NOTE } = await import('../../app/src/insights/pages-stage3-tables.ts');
+const { refdataBlock } = await import('../helpers/legacy-engine.ts');
+const { buildStockIndex } = await import('../../app/src/engine/lookthrough/company.ts');
+const meta = refdataBlock('FUND_MGR_META') as { asOf?: string } | null;
+const REFS3 = { erTable: refdataBlock('MF_ER_TABLE') as never, fundManagers: refdataBlock('FUND_MGR') as Record<string, unknown>, ...(meta?.asOf ? { fundManagersAsOf: meta.asOf } : {}), stocks: buildStockIndex(refdataBlock('STOCK_RET') as never) };
+type Bundle3 = import('../../app/src/views/cio-stage3-vm.ts').CioStage3;
+function stage3At(store: Store, scope: string): Bundle3 {
+  store.dispatch({ type: 'scope-picked', key: scope });
+  const x = cioStage3OfState(store.get(), REFS3);
+  assert.ok(x && !('why' in x), `${scope}: the stage 3 pages are drawn`);
+  return x as Bundle3;
+}
+
+describe('(b) a point on several fund houses: the sentence carries the rounding note its table carries', () => {
+  const NOTE = / The house amounts are rounded; the total of Rs [\d,.]+ (?:Cr|lakh) is exact\.$/;
+  const printed = (s: string): number => { const m = /^Rs ([\d,.]+) (Cr|lakh)$/.exec(s); assert.ok(m, s); return Math.round(Number(m[1]!.replace(/,/g, '')) * (m[2] === 'Cr' ? 100 : 10)); };
+  test('both books, every scope: the note in the sentence exactly where the printed houses do not add to the printed total', () => {
+    const seen = { note: 0, none: 0 };
+    for (const [id, store] of Object.entries(STORES)) {
+      for (const scope of scopesOf(store)) {
+        const vm = cioStage3PageVM(stage3At(store, scope), 'points', cioStateOf(store.get()));
+        for (const p of vm.points) {
+          const m = /houses each manage more than .*?, (Rs [\d,.]+ (?:Cr|lakh)) beyond it for the houses together\?/.exec(p.text);
+          if (!m) { assert.doesNotMatch(p.text, /house amounts are rounded/, `${id} ${scope}: ${p.text}`); continue; }
+          const parts = [...p.text.matchAll(/of the mutual fund money, (Rs [\d,.]+ (?:Cr|lakh)) beyond the limit\./g)].map((x) => printed(x[1]!));
+          assert.ok(parts.length > 1, p.text);
+          const adds = parts.reduce((t, x) => t + x, 0) === printed(m[1]!);
+          assert.equal(NOTE.test(p.text), !adds, `${id} ${scope}: ${p.text}`);
+          seen[adds ? 'none' : 'note']++;
+        }
+      }
+    }
+    assert.ok(seen.note >= 2, `family-a family and client 1 carry the note: ${JSON.stringify(seen)}`);
+    // the table and the sentence agree on whether the note is printed
+    const vm = cioStage3PageVM(stage3At(STORES['family-a'], 'family'), 'points', cioStateOf(STORES['family-a'].get()));
+    assert.ok(vm.tables.find((t) => t.id === 'points.list')!.title.endsWith(`; ${ROUNDING_NOTE}`));
+    assert.match(vm.points.find((p) => /houses each manage/.test(p.text))!.text, /Rs 3\.09 Cr beyond it for the houses together\? .*Rs 1\.71 Cr beyond the limit\. .*Rs 1\.39 Cr beyond the limit\. The house amounts are rounded; the total of Rs 3\.09 Cr is exact\.$/);
   });
 });

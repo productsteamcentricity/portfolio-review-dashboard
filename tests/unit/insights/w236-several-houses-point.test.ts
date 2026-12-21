@@ -34,7 +34,7 @@ const n = (c: Cell | undefined): number => (c && 'n' in c ? c.n : NaN);
 test('family-a family scope: point 1 names each house with its own share and amount beyond the cap, the total as the houses\' together', () => {
   const r = runOf('family');
   const p = points(r).points!.find((x) => /houses/.test(x.text));
-  assert.equal(p?.text, 'Is it intended that two houses each manage more than the 25.0% limit for one fund house of the mutual fund money, Rs 3.09 Cr beyond it for the houses together? Aditya Birla Sun Life manages 51.6% of the mutual fund money, Rs 1.71 Cr beyond the limit. 360 ONE manages 46.7% of the mutual fund money, Rs 1.39 Cr beyond the limit.');
+  assert.equal(p?.text, 'Is it intended that two houses each manage more than the 25.0% limit for one fund house of the mutual fund money, Rs 3.09 Cr beyond it for the houses together? Aditya Birla Sun Life manages 51.6% of the mutual fund money, Rs 1.71 Cr beyond the limit. 360 ONE manages 46.7% of the mutual fund money, Rs 1.39 Cr beyond the limit. The house amounts are rounded; the total of Rs 3.09 Cr is exact.'); // W-240: 1.71 + 1.39 printed is 3.10
   // never one house's money beside the houses' excess together (the reading this round removes)
   for (const x of points(r).points!) assert.doesNotMatch(x.text, /manages Rs 3\.31 Cr, 51\.6% of the mutual fund money, Rs 3\.09 Cr beyond/);
   assert.deepEqual(p!.names, ['Aditya Birla Sun Life', '360 ONE']);
@@ -60,7 +60,7 @@ test('family-a family and client scope: the row is the houses together, named so
 
 test('family-a client scope: the same question on the client\'s own figures', () => {
   const p = points(runOf('client')).points!.find((x) => /houses/.test(x.text));
-  assert.equal(p?.text, 'Is it intended that two houses each manage more than the 25.0% limit for one fund house of the mutual fund money, Rs 1.65 Cr beyond it for the houses together? 360 ONE manages 61.2% of the mutual fund money, Rs 1.28 Cr beyond the limit. Aditya Birla Sun Life manages 35.7% of the mutual fund money, Rs 0.38 Cr beyond the limit.');
+  assert.equal(p?.text, 'Is it intended that two houses each manage more than the 25.0% limit for one fund house of the mutual fund money, Rs 1.65 Cr beyond it for the houses together? 360 ONE manages 61.2% of the mutual fund money, Rs 1.28 Cr beyond the limit. Aditya Birla Sun Life manages 35.7% of the mutual fund money, Rs 0.38 Cr beyond the limit. The house amounts are rounded; the total of Rs 1.65 Cr is exact.'); // W-240: 1.28 + 0.38 printed is 1.66
   // W-238 (F2): each house in the unit of the houses' total, Crore with two decimals
 });
 

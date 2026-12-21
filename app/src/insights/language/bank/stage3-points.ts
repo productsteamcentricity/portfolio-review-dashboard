@@ -9,7 +9,7 @@
 import type { InsightFinding } from '../../finding.ts';
 import type { DiscussionPoint } from '../../stage3/priorities.ts';
 import { classWhyText } from '../../pages-stage3-tables.ts';
-import { count, date, fundName, joinList, money, moneyUnitOf, share, sharePctBeside, type MoneyUnit } from '../format.ts';
+import { count, date, fundName, joinList, money, moneyUnitOf, roundTo, share, sharePctBeside, type MoneyUnit } from '../format.ts';
 import { years2 } from './stage2-common.ts';
 import { b4HousesBeyond, excessCrOf } from '../../select.ts';
 import { clean } from '../../shared.ts';
@@ -21,6 +21,9 @@ import { fixedSlots, CLIENT_KINDS, renderSentence, staticWords } from '../templa
 export const POINT_ADVICE = /\b(?:should|consider\w*|recommend\w*|buy\w*|sell\w*|switch\w*|trim\w*|consolidat\w*)\b/i;
 
 type V = Record<string, unknown>;
+/** W-240: an amount as money() prints it in `unit`, in that unit's last printed place (hundredths of a Crore, tenths of a lakh,
+ * rupees), as a whole number: printed amounts compared without float noise. */
+const printedUnits = (cr: number, unit: MoneyUnit): number => (unit === 'Cr' ? Math.round(roundTo(cr, 2) * 100) : unit === 'rupees' ? Math.round(roundTo(cr * 1e7, 0)) : Math.round(roundTo(cr * 100, 1) * 10));
 type PointPhrasing = { id: string; sentence: string };
 
 /** Every phrasing, by id: checked once on load. */
@@ -32,6 +35,8 @@ const P: Readonly<Record<string, string>> = {
   // W-238 (F2, F4): a house prints its amount in the unit of the houses' total, and a share above the cap by less than one
   // printed decimal with the decimals that show it above
   'p.b4h': '{name:house} manages {sharepct:pct:cap} of the mutual fund money, {money:over} beyond the limit.',
+  // W-240: when the houses' amounts as printed do not add to the total as printed, the sentence says so, as its table does
+  'p.b4r': 'The house amounts are rounded; the total of {money:beyond} is exact.',
   'p.b5': 'Is {name:top} at {sharepct:pct:limit} of the portfolio, {money:beyond} above the {sharepct:limit} limit for one {text:unit}, a weight the family means to hold?',
   'p.e2': 'Is {text:what} at {sharepct:pct:edgePct} of the portfolio, {money:edge} {text:side} the {text:band} band of the {name:profile} profile, where the family means it to be?',
   'p.cost': 'What does the family receive for the {inr:over} a year its funds cost above the {name:profile} profile\'s ceiling[, and for the {inr:h1} a year the Regular plans cost above Direct]?',
@@ -352,6 +357,10 @@ export function pointText(p: DiscussionPoint, findings: ReadonlyMap<string, Insi
   // W-238 (F2): in the unit of the houses' total, so one point prints one unit
   const unit: MoneyUnit = moneyUnitOf(typeof beyond === 'number' ? [beyond] : []);
   for (const h of houses) { const s = renderSentence(P['p.b4h']!, h, { ...ctx, unit }); if (!s) return null; sents.push(s.text); }
+  // W-240: the total keeps its exact figure; when the houses' amounts as printed do not add to it as printed, say so
+  if (houses.length > 1 && typeof beyond === 'number' && houses.reduce((t, h) => t + printedUnits(h.over, unit), 0) !== printedUnits(beyond, unit)) {
+    const s = renderSentence(P['p.b4r']!, { beyond }, { ...ctx, unit }); if (s) sents.push(s.text);
+  }
   // a moderate point carries its marker: the coverage when it is short of the whole, else "as reported" at its head
   if (p.evidenceClass === 'moderate' && lead && cover2 && share(cover2.c1) !== share(cover2.c2)) {
     const m = renderSentence(P['m.cover2']!, cover2, ctx); if (m) sents.push(m.text);
