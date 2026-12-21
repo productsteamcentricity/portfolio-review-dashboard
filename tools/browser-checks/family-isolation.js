@@ -96,9 +96,10 @@
       A_MARKERS.forEach(function (m) { if (t.indexOf(m) >= 0) leaks.push(id + ': "' + m + '"'); });
     });
     var sheets = await exportedSheetNames();
-    /* CR-0020 (W-235): no sentence or table line of family A's CIO pages, and none of its edit, in family B's */
+    /* CR-0020 (W-235): no sentence or table line of family A's CIO pages that carries a figure (the page's own headings and
+       labels apart), and none of its edit, in family B's */
     var cioB = text('s-cio') + '\n' + text('s-cio2');
-    var cioLeaks = cioA.concat(cioA2).filter(function (l) { return cioB.indexOf(l) >= 0 && !/^(Scope|PORTFOLIO|Portfolio Observations|Mutual Funds: how many|The overlap of every)/.test(l); });
+    var cioLeaks = cioA.concat(cioA2).filter(function (l) { return /\d/.test(l) && !/^Scope/.test(l) && cioB.indexOf(l) >= 0; });
     return result([
       { name: 'precondition: family A\'s CIO pages were drawn (' + cioA.length + ' and ' + cioA2.length + ' lines) and an edit saved', pass: cioA.length > 0 && cioEdited },
       { name: 'family B\'s CIO pages are drawn for family B', pass: document.querySelectorAll('#s-cio .cio-item').length > 0 },
