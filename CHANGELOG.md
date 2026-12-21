@@ -7,8 +7,11 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 ### Changed (CR-0023, current dashboard; in review)
 - **Look-through:** a mutual fund's equity, debt or hybrid look-through is a holdings list of its own scheme (a pinned name, its
   own name, or a list of its performance record's scheme, any plan or option), as on the new dashboard. A fund without a list of
-  its own is listed as not looked through, and the sleeve's figures count only the funds that are.
-- `index.html` MD5 `B468B31F9F65E87D85E5B5570D783F04` → `A88CB7E8B075B9D83BC9BC14726B3F67` (14,822,508 → 14,828,746 bytes). Record:
+  its own is listed as not looked through, and the sleeve's figures count only the funds that are. A retirement, pension or
+  children's fund takes only a list of the same kind and plan; a house's own words ("CASE") are not part of a scheme's name.
+- **Fund box:** each sleeve's list of holdings states the market value looked through beside the count ("1 of 2 holdings
+  included in the Equity analysis (CMV 10.00 of 20.00 Cr)").
+- `index.html` MD5 `915A9B7A94DC684942D9D2D8BF1FDA9A` → `81ABA6611D13E468C4382B57FD30A1CC` (14,826,281 → 14,836,381 bytes). Record:
   [CR-0023](docs/change-requests/CR-0023-own-lookthrough.md).
 
 ### Changed (CR-0021, on both dashboards; in review)
