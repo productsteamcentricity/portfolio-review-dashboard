@@ -62,7 +62,9 @@ the IPS cases), the books of `tests/parity/both-books.ts` (family-b, lakh, real-
 removed. What still differs on these rows is named by the entries of its cause: IP-05 (books the current page's reader does not
 read), IP-06 (labels that are no class name; now with the cash row) and IP-07 (the sweep's look-through: the new look-through reads a
 hybrid's debt sleeve from the vendor's rows, negative ones included, LT-23; now with the Debt and cash rows). A new test checks
-the allocation rows equal on every other run. `tests/parity/both-dashboards.test.ts`: family-a's IPS rows are equal on both decks.
+the allocation rows equal on every other run. `tests/parity/both-dashboards.test.ts`: family-a's IPS rows are equal on both decks;
+in its ledger BD-04 now names only the sweep families where the new look-through's hybrid debt sleeve (LT-23) moves Debt, the
+hybrid remainder and the cash row by about 0.1 point, and BD-05 only the BBB row.
 
 ## Tests
 
