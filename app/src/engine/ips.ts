@@ -5,7 +5,9 @@
 // only) over the book; here they are the Equity (Debt) class's market value plus each Hybrid holding's equity (debt)
 // sleeve, so every row that divided by the equity exposure divides by that. A family with no unlisted holding shows a
 // dash on the three unlisted rows, not a breach. Rule 2b of the port: an input that is missing is a dash with its reason,
-// never 0 (the BBB row, which the rating groups do not measure apart, is one). Everything else is the live page's.
+// never 0 (the BBB row, which the rating groups do not measure apart, is one). CR-0024 (both pages): the Single Scheme row
+// reads a scheme's total in the scope, its plans, options, folios and holders added (schemeLineKey). Everything else is the
+// live page's.
 
 import type { Holding } from '../model/holding.ts';
 import type { HoldingId } from '../model/ids.ts';
@@ -16,6 +18,7 @@ import { costGroupOf } from './cost.ts';
 import { assetKeyOf } from './aggregate/allocation.ts';
 import { isIncluded } from './aggregate/totals.ts';
 import { legacyDirectEquity } from './classify/direct-equity.ts';
+import { nameKey } from './match/normalize.ts';
 
 export const IPS_PROFILES = ['Conservative', 'Moderately Conservative', 'Balanced', 'Moderately Aggressive', 'Aggressive'] as const;
 /** The live page's starting profile (localStorage 'ips_profile_idx' unset): Balanced. */
@@ -60,8 +63,19 @@ export const IPS_ROWS: readonly IpsRowDef[] = [
   [null, 'Portfolio Cost', 'Portfolio Cost', ['Max 50 bps', 'Max 60 bps', 'Max 75 bps', 'Max 90 bps', 'Max 110 bps'], 'portCost', 'bps'],
 ];
 
-/** An actual: a fraction (years for the duration), or null with the reason it is not computed. */
-export type IpsActual = { v: number; why: null } | { v: null; why: string };
+/** CR-0024: one line of the Single Scheme row, a scheme's holdings in the scope added together. */
+export type IpsSchemeLine = {
+  key: string;
+  /** The largest holding's name as written (the first in file order on a tie). */
+  name: string;
+  /** Crore: the sum of its holdings' market values. */
+  cmv: number;
+  holdings: Array<{ id: HoldingId; name: string; client: string | null; cmv: number }>;
+};
+
+/** An actual: a fraction (years for the duration), or null with the reason it is not computed. The Single Scheme row's
+ * actual carries the line it reads (CR-0024). */
+export type IpsActual = { v: number; why: null; line?: IpsSchemeLine } | { v: null; why: string };
 
 export type IpsInput = {
   holdings: readonly Holding[];
@@ -108,6 +122,38 @@ function topShare(s: LookthroughSeries): number | null {
   let best: number | null = null;
   for (const l of s.lines) if (l.kind === 'component' && l.pct.kind === 'value' && (best === null || l.pct.v > best)) best = l.pct.v;
   return best === null ? null : best / 100;
+}
+
+/**
+ * CR-0024 (KI-530, D246): the line a holding belongs to on the Single Scheme row. A mutual fund or SIF is its matched
+ * scheme whatever the plan or option (the normalised name of its vendor key, which drops the plan and option words: Regular
+ * and Direct, Growth and IDCW of one scheme are one line; two schemes of one house stay two); a PMS strategy or an AIF is
+ * its matched record, by its exact key (two PMS strategies of one manager can normalise alike, so the name is not used);
+ * a fund that is not identified joins only holdings of the exact same name as written; a share, a bond and every other
+ * product is each holding apart, as before. The live page's getIPSData keys its holdings the same way.
+ */
+export function schemeLineKey(h: Holding): string {
+  const ref = h.instrument;
+  const cls = ref?.productClass;
+  const key = ref?.vendorKey;
+  if (cls === 'MF' || cls === 'ETF' || cls === 'SIF') return key ? `${cls === 'SIF' ? 'SIF' : 'MF'}:${nameKey(key)}` : `name:${h.instrumentName}`;
+  if (cls === 'PMS' || cls === 'AIF') return key ? `${cls}:${key}` : `name:${h.instrumentName}`;
+  return `holding:${h.id}`;
+}
+
+/** CR-0024: the lines of the holdings in scope (included only), in the order each first appears. */
+export function ipsSchemeLines(holdings: readonly Holding[]): IpsSchemeLine[] {
+  const by = new Map<string, IpsSchemeLine & { top: number }>();
+  for (const h of holdings) {
+    if (!isIncluded(h)) continue;
+    const k = schemeLineKey(h), v = cmvOf(h);
+    let l = by.get(k);
+    if (!l) by.set(k, (l = { key: k, name: h.instrumentName, cmv: 0, holdings: [], top: v }));
+    else if (v > l.top) { l.top = v; l.name = h.instrumentName; }
+    l.cmv += v;
+    l.holdings.push({ id: h.id, name: h.instrumentName, client: h.clientLabel, cmv: v });
+  }
+  return [...by.values()].map(({ top: _t, ...l }) => l);
 }
 
 export function ipsActuals(inp: IpsInput): Record<IpsKey, IpsActual> {
@@ -190,7 +236,11 @@ export function ipsActuals(inp: IpsInput): Record<IpsKey, IpsActual> {
   out.snSector = sector !== null ? val(sector) : no(hasEq ? WHY.noSector : WHY.noEquityLt);
   const stock = hasEq ? topShare(eq!.companies) : null;
   out.snStock = stock !== null ? val(stock) : no(hasEq ? WHY.noStock : WHY.noEquityLt);
-  out.snScheme = val(Math.max(0, ...holdings.map(cmvOf)) / total);
+  // CR-0024: the largest scheme in scope, its holdings added together (the first in file order on a tie); 0 with no line
+  // above zero, as before
+  let top: IpsSchemeLine | null = null;
+  for (const l of ipsSchemeLines(holdings)) if (l.cmv > (top?.cmv ?? 0)) top = l;
+  out.snScheme = top ? { v: top.cmv / total, why: null, line: top } : val(0);
   const house = inp.family?.amc.houses[0];
   out.snAMC = house && house.pct.kind === 'value' ? val(house.pct.v / 100) : no(inp.family ? WHY.noAmc : WHY.noAmcLt);
 
