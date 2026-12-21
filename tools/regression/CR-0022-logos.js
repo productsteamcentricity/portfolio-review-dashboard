@@ -61,6 +61,8 @@ ok(all.every(x => x.ct === 3 && x.corners.every(a => a === 0) && x.Hh === 156 &&
   '1c. six palette PNGs with alpha (tRNS), every corner transparent (no box), 156 px tall, no metadata chunk (' + all.map(x => x.W + 'x' + x.Hh + ' ' + x.b.length + ' B').join('; ') + ')');
 ok(['invictus', 'onedigital'].every(id => info[id + '.light'].ink > 1000 && info[id + '.light'].gold === 0 && info[id + '.dark'].ink === info[id + '.light'].ink && info[id + '.light'].other === 0 && info[id + '.dark'].other === 0),
   '1d. Invictus and OneDigital: the light form is white, the dark form black, the same pixels opaque');
+{ const g = png.decode(bytesOf(LJ.logos.find(l => l.id === 'gpc').light)); let x1 = 0, y1 = 0; for (let y = 0; y < g.height; y++) for (let x = 0; x < g.width; x++) if (g.rgba[(y * g.width + x) * 4 + 3] > 16) { if (x > x1) x1 = x; if (y > y1) y1 = y; }
+  ok(x1 < g.width - 1 && y1 < g.height - 1, '1f. the thickened tagline stays inside its picture (ink to column ' + x1 + ' of ' + g.width + ', row ' + y1 + ' of ' + g.height + ')'); }
 const within = (x, y) => Math.abs(x - y) <= 0.05 * Math.max(x, y); // the palette is chosen for each form, so edge pixels may differ
 ok(info['gpc.light'].gold > 500 && within(info['gpc.dark'].gold, info['gpc.light'].gold) && info['gpc.light'].ink > 1000 && within(info['gpc.dark'].ink, info['gpc.light'].ink),
   '1e. Centricity Global Private Client: the mark and word white or black, the tagline gold #BD9568 in both forms (' + info['gpc.light'].gold + ' and ' + info['gpc.dark'].gold + ' gold pixels)');
@@ -127,11 +129,12 @@ async function main() {
 
   console.log('--- 3. each logo, an upload, single slides and a selection ---');
   const set = (l, d) => { global.BRAND_LOGO = l; global.BRAND_LOGO_DARK = d; };
-  const res = [], tall = {};
+  const res = [], tall = {}, corner = {};
   for (const id of ['invictus', 'onedigital', 'gpc']) {
     set(BL[id], BL[id + 'Dark']);
     const d = await deck(), g = n => d.layouts.find(l => l.name === n);
     tall[id] = [g('Content, dark title band'), g('Picture, logo on a dark band')].map(l => boxOf(l.pics[0]));
+    corner[id] = boxOf(g('Picture, logo on a light corner').pics[0]);
     res.push(id + ':' + (g('Content, dark title band').media[0].equals(bytesOf(BL[id])) && g('Picture, logo on a dark band').media[0].equals(bytesOf(BL[id])) &&
       g('Picture, logo on a light corner').media[0].equals(bytesOf(BL[id + 'Dark'])) && d.slides.every(s => !s.media.some(b => isLogo(b, LOGO_SET)))));
   }
@@ -140,6 +143,9 @@ async function main() {
   ok(tall.gpc.every(b => near(b[3], 0.62) && near(b[1], 0.14) && near(b[0] + b[2], 13.15) && near(b[2], 0.62 * gw.width / gw.height)) &&
     tall.onedigital.every(b => near(b[3], 0.54)) && tall.invictus.every(b => near(b[3], 0.54)),
     '3a2. on the dark bands Global Private Client stands 0.62 in high (0.14 in to 0.76 in, the title\'s margins; ' + (0.62 * gw.width / gw.height).toFixed(2) + ' in wide), the other two 0.54 in');
+  const gc = corner.gpc;
+  ok(gc && near(gc[3], 0.62) && near(gc[1], 0.16) && near(gc[0] + gc[2], 12.15) && gc[2] <= 2.4 && gc[0] > 9.9 && near(corner.invictus[3], 0.42) && near(corner.onedigital[3], 0.42),
+    '3a3. on the dividers\' white corner Global Private Client stands as large as on the band (0.62 in, ' + (gc ? gc[2].toFixed(2) : '?') + ' in wide, left edge ' + (gc ? gc[0].toFixed(2) : '?') + ' in, on white from 9.9 in), the other two 0.42 in');
   const up = png.encode(3, 2, Buffer.from([255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255]));
   const upUri = 'data:image/png;base64,' + up.toString('base64');
   set(upUri, upUri);

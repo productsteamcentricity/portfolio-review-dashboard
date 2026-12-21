@@ -15,7 +15,9 @@
 //   - "Centricity Global Private Client": the mark and the word "Centricity" cut from the Invictus logo (its rows above
 //     the "Invictus Private Wealth" line), with the tagline under the word in a script face, in the house gold
 //     (tokens.json "gold"), as wide as the word (from the left of its "C" to the right of its "y"), its top clear of
-//     the descender of the "y". The decks place this logo taller on a dark title band (0.62 in, the others 0.54 in).
+//     the descender of the "y", its strokes thickened in the same gold (a stroke 5% of its font size, drawn at three
+//     times the size) so its thinnest strokes are 1.5 px or more on a 1600 px slide. The decks place this logo 0.62 in
+//     high on a dark title band and on the dividers' white corner (the others 0.54 in and 0.42 in).
 // Text is drawn by headless Edge or Chrome (tests/browser/lib/cdp.mjs) with a font installed with Windows; nothing is
 // downloaded. The PNGs are written by png.js: palette with alpha (COLOURS entries), no metadata.
 //
@@ -58,7 +60,7 @@ export const COLOURS = 128;
 const WORD = { left: 93, capTop: 23, baseline: 60.5, right: 445 };
 /* The tagline: as wide as the word, from the left of its "C" to the right of its "y" (size 'word'), its top clear of
    the descender of the "y" (rows 68 to 73 of the source); 'cap' was the first size, its capitals 0.62 of the word's. */
-const TAG = { size: 'word', clearTop: 76, capShare: 0.62, below: 0.8 };
+const TAG = { size: 'word', clearTop: 76, capShare: 0.62, below: 0.8, thicken: 0.05 };
 
 const tokens = JSON.parse(fs.readFileSync(path.join(ROOT, 'app', 'src', 'config', 'tokens.json'), 'utf8'));
 export const GOLD = tokens.colour.gold;
@@ -79,7 +81,8 @@ const PAGE_FN = String.raw`async function draw(spec){
     /* under the word: its top spec.clearTop (below the descender of the y), or on a given baseline */
     const baseline = spec.clearTop != null ? spec.clearTop + mt.actualBoundingBoxAscent : spec.baseline;
     t = { size, xh, x: spec.x, y: baseline, l: spec.x - mt.actualBoundingBoxLeft, r: spec.x + mt.actualBoundingBoxRight, top: baseline - mt.actualBoundingBoxAscent, bottom: baseline + mt.actualBoundingBoxDescent, font: font };
-    box = { x0: Math.min(0, t.l - 2), y0: Math.min(0, t.top - 2), x1: Math.max(crop.w, t.r + 2), y1: Math.max(crop.h, t.bottom + 2) };
+    const pad = 2 + (spec.thicken ? spec.thicken * size / 2 : 0); /* clear of the edge, the thickening stroke included */
+    box = { x0: Math.min(0, t.l - pad), y0: Math.min(0, t.top - pad), x1: Math.max(crop.w, t.r + pad), y1: Math.max(crop.h, t.bottom + pad) };
   }
   const K = spec.height / (box.y1 - box.y0), W = Math.round((box.x1 - box.x0) * K), H = spec.height;
   /* the crop is copied out first, so smooth scaling cannot reach the rows below it */
@@ -91,8 +94,12 @@ const PAGE_FN = String.raw`async function draw(spec){
   let text = null;
   if (t) {
     const [c2, x2] = mk(W, H);
-    x2.font = t.font(t.size * K); x2.fillStyle = '#000'; x2.textBaseline = 'alphabetic';
-    x2.fillText(spec.tagline, (t.x - box.x0) * K, (t.y - box.y0) * K);
+    /* drawn at three times the size, then scaled down, so the edges stay clean; spec.thicken: a stroke in the fill's
+       colour around the glyphs, that share of the font size wide, so the script's hairlines read on a slide */
+    const [c3, x3] = mk(3 * W, 3 * H); x3.scale(3, 3); x3.font = t.font(t.size * K); x3.textBaseline = 'alphabetic'; x3.fillStyle = '#000';
+    x3.fillText(spec.tagline, (t.x - box.x0) * K, (t.y - box.y0) * K);
+    if (spec.thicken) { x3.strokeStyle = '#000'; x3.lineJoin = 'round'; x3.lineWidth = spec.thicken * t.size * K; x3.strokeText(spec.tagline, (t.x - box.x0) * K, (t.y - box.y0) * K); }
+    x2.drawImage(c3, 0, 0, W, H);
     text = x2.getImageData(0, 0, W, H).data;
   }
   const b64 = (u) => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
@@ -142,8 +149,8 @@ async function main(argv) {
     const faces = have.filter((h) => h[1] || h[2]).map((h) => ({ face: h[0], italic: !h[1] && h[2] }));
     if (!faces.length || faces[0].face !== FACES[0]) throw new Error(`the script face "${FACES[0]}" is not installed here; faces found: ${faces.map((f) => f.face).join(', ') || 'none'}`);
     const capWord = WORD.baseline - WORD.capTop;
-    const spec = (l, face, size = TAG.size) => ({
-      src: sources[l.source], crop: l.crop ?? null, height: HEIGHT, tagline: l.tagline ?? null, face: face.face, italic: face.italic, x: WORD.left,
+    const spec = (l, face, size = TAG.size, thicken = TAG.thicken) => ({
+      src: sources[l.source], crop: l.crop ?? null, height: HEIGHT, tagline: l.tagline ?? null, face: face.face, italic: face.italic, x: WORD.left, thicken,
       ...(size === 'cap' ? { capPx: TAG.capShare * capWord, baseline: WORD.baseline + TAG.below * capWord }
         : { clearTop: TAG.clearTop, ...(size === 'word' ? { widthPx: WORD.right - WORD.left } : { sizePx: size }) }),
     });
@@ -198,10 +205,10 @@ async function main(argv) {
       /* the tagline sizes side by side: each logo in both forms, then on a content slide's title band at the placed
          height, drawn at a 1600 px wide slide (120 px an inch), with the tagline's measured letters there */
       const gpc = LOGOS.find((l) => l.tagline), face = faces[0];
-      const today = await page.eval(`draw(${JSON.stringify(spec(gpc, face, 'cap'))})`);
-      const a = await page.eval(`draw(${JSON.stringify(spec(gpc, face, 'word'))})`);
-      const b = await page.eval(`draw(${JSON.stringify(spec(gpc, face, (today.size + a.size) / 2))})`);
-      const opts = [['today', today, 0.54], ['(b) half way', b, 0.54], ['(a) as wide as the word', a, 0.54], ['(c) as (a), placed taller', a, 0.62]];
+      const today = await page.eval(`draw(${JSON.stringify(spec(gpc, face, 'cap', 0))})`);
+      const a = await page.eval(`draw(${JSON.stringify(spec(gpc, face, 'word', 0))})`), d = await page.eval(`draw(${JSON.stringify(spec(gpc, face, 'word'))})`);
+      const b = await page.eval(`draw(${JSON.stringify(spec(gpc, face, (today.size + a.size) / 2, 0))})`);
+      const opts = [['today', today, 0.54], ['(b) half way', b, 0.54], ['(a) as wide as the word', a, 0.54], ['(c) as (a), placed taller', a, 0.62], [`built: as (c), strokes thickened ${TAG.thicken * 100}%`, d, 0.62]];
       const rows = [];
       for (const [name, r, inch] of opts) {
         const f = forms(r, GOLD), px = inch * 120, k = (px / r.H) * r.K;

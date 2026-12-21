@@ -47,7 +47,8 @@ const MASTERS = String.raw`    var W=13.333, Hh=7.5;
        for a light ground); an uploaded picture is both, as given. A layout is defined when a slide first uses it.
        A layout's objects lie under the slide's, so the title band is the layout's too, and a full-slide picture is the
        slide's background. The Global Private Client logo, its tagline under its word, stands 0.62 in high on a dark band
-       (the title's own margins, 0.14 in, above and below), the others 0.54 in. An uploaded picture has one form only, so
+       (the title's own margins, 0.14 in, above and below), the others 0.54 in; on the dividers' white corner it stands
+       as large (0.62 in, top 0.16 in, right edge 12.15 in), the others 0.42 in. An uploaded picture has one form only, so
        on the dividers' white corner it keeps the black plate it always had; a built-in logo stands there in its dark form. */
     var __LG=(typeof BRAND_LOGO!=="undefined"&&BRAND_LOGO)?BRAND_LOGO:"", __LGD=(typeof BRAND_LOGO_DARK!=="undefined"&&BRAND_LOGO_DARK)?BRAND_LOGO_DARK:__LG, __MS={}, __BH=(typeof BRAND_LOGOS!=="undefined"&&__LG===BRAND_LOGOS.gpc)?0.62:0.54,
       __UP=!!__LG&&!(function(){ if(typeof BRAND_LOGOS==="undefined") return false; for(var k in BRAND_LOGOS){ if(BRAND_LOGOS[k]===__LG) return true; } return false; })();
@@ -62,7 +63,7 @@ const MASTERS = String.raw`    var W=13.333, Hh=7.5;
         if(__LG) o.push(__logoAt(__LG,__BH,2.6,13.15));
       } else if(kind==="picDark"){ name="Picture, logo on a dark band"; if(__LG) o.push(__logoAt(__LG,__BH,2.6,13.15)); }
       else { name="Picture, logo on a light corner";
-        if(__LGD){ var __c=__logoAt(__LGD,0.42,2.2,12.15,0.16), __i=__c.image;
+        if(__LGD){ var __c=__BH>0.54?__logoAt(__LGD,__BH,2.4,12.15,0.16):__logoAt(__LGD,0.42,2.2,12.15,0.16), __i=__c.image;
           if(__UP) o.push({text:{text:"",options:{shape:pptx.ShapeType.roundRect,x:__i.x-0.13,y:__i.y-0.09,w:__i.w+0.26,h:__i.h+0.18,rectRadius:0.05,fill:{color:"000000"},line:{type:"none"}}}});
           o.push(__c); } }
       pptx.defineSlideMaster({title:name, background:{color:"FFFFFF"}, objects:o});
