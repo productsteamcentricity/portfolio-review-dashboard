@@ -1,4 +1,5 @@
 // covers: CR-0020 (ticket W206) the two CIO pages of both dashboards from one engine: same PageText on the parity books, family and client
+// covers: CR-0020 (ticket W239) the CIO pages of both dashboards compared on every scope the current page offers (the family and each client) of the parity books and of the folios book
 // W-206: the current page's own engine (ENGINE.insights of the patched index.html, run headless through tools/engine-host.js and
 // the page's UI script, so its IPS tab and cost section are the page's) and the new dashboard's store, on family-a and sweep-1,
 // at family scope and one client's scope. Every line one page prints and the other does not is a recorded difference of a
@@ -7,6 +8,10 @@
 // W-221 (review V-203 item 7): the ledger lists exact lines (figures pinned) per book and scope; the comparison is in page order
 // (a line printed at another place is a difference); for every item both pages print, the evidence panel's figures and cells
 // are compared too.
+// W-239 (review V-211 finding B): every scope the current page's CIO pages offer (its scope bar: Family Level and each client of
+// the book, 11_app_ui.js cioScopeBar), on family-a, sweep-1 and the folios book (a scheme in two folios and another in three,
+// tests/parity/both-books.ts foliosBook). The new dashboard's adviser scopes have no counterpart on the current page, whose
+// pages are drawn at the family and client scopes only, so they are not compared here.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,22 +27,34 @@ const orderSeen: string[] = [];
 const LEDGER = JSON.parse(fs.readFileSync(path.join(REPO, 'tests', 'parity', 'cio-pages-ledger.json'), 'utf8')) as { entries: Entry[] };
 const used = new Set<string>();
 const livePanels = new Map<string, number>();
-const CLIENT = 'Sample Client A';
 /** W-221: the allocation rows (percent of the book, one decimal) the new dashboard's IPS table computes on the parity books. */
 const E2_KNOWN: Record<string, Record<string, number>> = {
   'family-a|family': { effEq: 75.1, effDebt: 24.9, reit: 0, commodity: 0 },
-  'family-a|client': { effEq: 72.8, effDebt: 27.2, reit: 0, commodity: 0 },
+  'family-a|client:Sample Client A': { effEq: 72.8, effDebt: 27.2, reit: 0, commodity: 0 },
   'sweep-1|family': { effEq: 64.6, effDebt: 27.9, reit: 0, commodity: 4.5 },
-  'sweep-1|client': { effEq: 63.1, effDebt: 36.9, reit: 0, commodity: 0 },
+  'sweep-1|client:Sample Client A': { effEq: 63.1, effDebt: 36.9, reit: 0, commodity: 0 },
+  // W-239: every client, and the folios book (the sample family with a scheme in two folios and another in three)
+  'family-a|client:Sample Client B': { effEq: 78, effDebt: 22, reit: 0, commodity: 0 },
+  'sweep-1|client:Sample Client B': { effEq: 59.4, effDebt: 14, reit: 0, commodity: 16 },
+  'sweep-1|client:Sample Client C': { effEq: 71.7, effDebt: 28.3, reit: 0, commodity: 0 },
+  'folios|family': { effEq: 75.8, effDebt: 24.2, reit: 0, commodity: 0 },
+  'folios|client:Sample Client A': { effEq: 74.2, effDebt: 25.8, reit: 0, commodity: 0 },
+  'folios|client:Sample Client B': { effEq: 78, effDebt: 22, reit: 0, commodity: 0 },
 };
+const BOOKS = ['family-a', 'sweep-1', 'folios'] as const;
+const scopesRun: string[] = [];
 
-for (const id of ['family-a', 'sweep-1'] as const) {
+for (const id of BOOKS) {
   // one test per book, run in turn: the current page's run leaves its state in the page's globals
-  test(`W-206 parity, ${id}: every line printed by one CIO page only is a recorded difference (family and client scope)`, async () => {
+  test(`W-206 parity, ${id}: every line printed by one CIO page only is a recorded difference (the family and every client)`, async () => {
     const live = await liveSide(id);
     const store = newStore(id);
-    for (const client of [null, CLIENT]) {
-      const scope = client === null ? 'family' : 'client';
+    // every scope of the current page's scope bar: the family and each client of the model, the new dashboard's clients
+    const clientsLive: string[] = live.model.clients.map((c: { name: string }) => String(c.name));
+    assert.deepEqual([...clientsLive].sort(), store.get().review!.clients.map((c) => c.label).sort(), `the clients of ${id}`);
+    for (const client of [null, ...clientsLive]) {
+      const scope = client === null ? 'family' : `client:${client}`;
+      scopesRun.push(`${id}|${scope}`);
       {
         const c = client === null ? null : store.get().review!.clients.find((x) => x.label === client)!;
         const nr = newRun(store, c ? `client:${c.id}` : 'family');
@@ -120,7 +137,11 @@ for (const id of ['family-a', 'sweep-1'] as const) {
 }
 
 describe('W-206 parity ledger', () => {
-  test('the evidence panels were drawn and linted for both books, both scopes', () => assert.equal([...livePanels.values()].filter((n) => n > 0).length, 4));
+  test('the evidence panels were drawn and linted on every scope of every book', () => {
+    // family-a: the family and 2 clients; sweep-1: the family and 3; folios: the family and 2
+    assert.deepEqual(scopesRun.length, 10, scopesRun.join(' / '));
+    assert.equal([...livePanels.values()].filter((n) => n > 0).length, scopesRun.length);
+  });
   test('every entry still names a difference', () => {
     const stale = LEDGER.entries.map((e) => e.id).filter((x) => !used.has(x));
     assert.deepEqual(stale, []);
