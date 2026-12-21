@@ -1,0 +1,30 @@
+{
+ "schema": "cio-pages-ledger-v2",
+ "area": "the two CIO pages of the current dashboard (ENGINE.insights on its own model) and of the new dashboard (its store) on the parity books (W-206, W-221)",
+ "test": "tests/parity/cio-pages.parity.test.ts",
+ "notes": [
+  "Both pages come from the same engine; every difference here is a figure the two dashboards compute differently, never a second logic.",
+  "W-221: each entry lists the exact lines, figures included, that one page prints and the other does not, per book and scope (book|scope). The comparison is by whole line and in page order: a line printed by both pages at different places is a difference on both sides. The test fails on any line not listed here and on any listed line that is no longer printed.",
+  "W-221: for every item both pages print, the evidence panel's figures (label, value, base) and its table cells are compared as well (the internal ids of the data attributes apart) and must be equal.",
+  "Closed in W-221: the allocation item and the overall view it leads. Both dashboards now read the four allocation rows the engine tests (Equity, Debt, REITs and InvITs, Commodities) by one rule: each class's market value with the Hybrid holdings' equity and debt sleeves, the owner's accepted correction OD-13 (engine/ips.ts ipsActuals; app/src/insights/legacy-adapter.ts allocationRows). The current page's IPS tab itself measures Equity and Debt on the look-through exposure (tests/parity/ips-ledger.json, first entry); the CIO pages no longer read that tab's four allocation rows.",
+  "Closed in W-221: the reading of Aditya Birla SL US Equity Passive FOF on sweep-1. Since CR-0021 the current page reads the scheme's own performance record, as the new dashboard does; the reading column still differs, by CP-02's benchmark rule (the current page's sheet reads the scheme against its group's fallback benchmark).",
+  "Closed in W-221: the sleeve-return check (CIO-D5) at family scope and the holding the return check names. The current page's adapter now reads each client's asset-class nodes of its IRR tree at family scope, each with its client, as the new dashboard does (W-218's rule); with both checks on the same sleeves, both pages name the same holdings."
+ ],
+ "entries": [
+  {
+   "id": "CP-04",
+   "reference": "tests/parity/lookthrough-ledger.json (coverage of the equity sleeve)",
+   "cause": "The equity coverage the sector item names: the current page's is the value its look-through read over the value it routed to the equity sleeve (the Analytics tab's two lists); the new look-through counts its own eligible base.",
+   "lines": {
+    "sweep-1|family": {
+     "live": [
+      "- The largest sector, Bank, is 20.1% of the equity, inside the 35.0% limit for one sector, with Healthcare next at 14.5%. The sector figures are on the 74.6% of equity looked through."
+     ],
+     "new": [
+      "- The largest sector, Bank, is 20.1% of the equity, inside the 35.0% limit for one sector, with Healthcare next at 14.5%. The sector figures are on the 79.4% of equity looked through."
+     ]
+    }
+   }
+  }
+ ]
+}

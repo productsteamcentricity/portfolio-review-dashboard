@@ -39,6 +39,8 @@ try {
   const work = path.join(tmp, 'work');
   fs.mkdirSync(path.join(work, 'tools'), { recursive: true });
   ['check-invariants.js', 'engine-host.js', 'package.json'].forEach(f => fs.copyFileSync(path.join(ROOT, 'tools', f), path.join(work, 'tools', f)));
+  /* CR-0020 (W-206): the check also reads the committed insights asset (tools/patches/assets) the engine block carries */
+  fs.cpSync(path.join(ROOT, 'tools', 'patches', 'assets'), path.join(work, 'tools', 'patches', 'assets'), { recursive: true });
   /* the check reads index.html beside tools/, so each case writes its page there and runs the copy of the check */
   const run = html => {
     fs.writeFileSync(path.join(work, 'index.html'), html);
