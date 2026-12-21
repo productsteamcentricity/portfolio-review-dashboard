@@ -3,13 +3,12 @@
    scheme, never another fund's (as on the new dashboard,
    app/src/engine/lookthrough/provider.ts recordIn and recordOfFund).
 
-   Before: a mutual fund's equity, debt or hybrid look-through was found by
-   matching its name a second time, fuzzily, against the keys of
-   EQUITY_ANALYTICS / DEBT_ANALYTICS / HYBRID_ANALYTICS, and the best candidate
-   was taken whatever scheme it was.
+   The rule: a mutual fund's equity, debt or hybrid look-through is a list of
+   EQUITY_ANALYTICS / DEBT_ANALYTICS / HYBRID_ANALYTICS that belongs to the
+   holding's own scheme.
 
-   Now (engine block, computeReview, the mutual-fund class only; PMS and AIF
-   are unchanged). The name match against the block is still made; its answer
+   Where: engine block, computeReview, the mutual-fund class only; PMS and AIF
+   are unchanged. The name match against the block is made; its answer
    is taken only when it is the holding's own scheme:
    1. a record the analyst uploaded in this session (a key the embedded
       reference data does not have, or marked `uploaded`) is tried first, by

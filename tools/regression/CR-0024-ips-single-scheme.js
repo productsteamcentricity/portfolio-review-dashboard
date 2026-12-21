@@ -1,7 +1,7 @@
 /* ============================================================================
    CR-0024: the IPS "Single Scheme exposure" row reads a scheme's total in the
-   scope under review (family, or a client's own model), not the largest single
-   holding row. Runs the page's own computeReview and its getIPSData (UI script,
+   scope under review (family, or a client's own model), its plans, options,
+   folios and holders added. Runs the page's own computeReview and its getIPSData (UI script,
    sliced from index.html as tests/parity/legacy-ui.ts does) on a fictional book
    of 10.0 Cr; the hand-worked figures are in tests/unit/engine/ips-single-scheme.test.ts.
      node tools/regression/CR-0024-ips-single-scheme.js

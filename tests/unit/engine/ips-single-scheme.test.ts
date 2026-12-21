@@ -9,12 +9,12 @@
 //     Opportunities Fund" 0.6, "Vela Unknown Opportunities Fund Plan B" 0.9, "Vela Unknown Opportunities Fund - Direct Plan -
 //     Growth" 0.3, 360 ONE Dynamic Term 0.7, 360 ONE Flexicap 0.3; total 5.6.
 //   Family: ABSL Large Cap = 0.9 + 0.4 + 0.5 = 1.8 of 10.0 = 18.00% (Regular and Direct, two rows, two members: one
-//     scheme), above Balanced's 0-10% by +8.00%; before CR-0024 the row read the largest row, ABSL Midcap 1.2 = 12.00%.
+//     scheme), above Balanced's 0-10% by +8.00%; the largest single row, ABSL Midcap 1.2 = 12.00%, is smaller.
 //   Two schemes of one house: ABSL Midcap stays its own line, 1.2. The PMS strategy held by two members: 0.7 + 0.6 = 1.3.
 //   Round 2 (D254): the row is about schemes, so the ABB share (1.0 and 0.5) is on no line (the single-stock row reads it).
 //   The unmatched names: the two "Vela Unknown Opportunities Fund" rows and "... - Direct Plan - Growth" normalise alike
 //   (plan and option words dropped) and join (0.6 + 0.6 + 0.3 = 1.5); "... Plan B" normalises to another name (0.9).
-//   Client One: ABSL Large Cap 0.9 + 0.4 = 1.3 of 4.4 = 29.55% (before CR-0024: the ABB row, 1.0 of 4.4 = 22.73%).
+//   Client One: ABSL Large Cap 0.9 + 0.4 = 1.3 of 4.4 = 29.55% (the ABB share row, 1.0 of 4.4 = 22.73%, is on no line).
 //   Client Two: ABSL Midcap 1.2 of 5.6 = 21.43% (the Direct ABSL Large Cap row there is 0.5 only: within the client).
 
 import { before, describe, test } from 'node:test';

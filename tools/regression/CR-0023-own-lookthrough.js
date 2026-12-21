@@ -4,8 +4,8 @@
    as not looked through, and the sleeve's figures and coverage count only the
    holdings that are. The expected records are read off the month's data by hand
    (EQUITY_ANALYTICS, DEBT_ANALYTICS, HYBRID_ANALYTICS, MF_PERF): the named
-   schemes below have no list of their own, and before this change each read
-   another scheme's list of the same house.
+   schemes below have no list of their own, and each of their houses has another
+   scheme with a list; each must read none, never that list.
      node tools/regression/CR-0023-own-lookthrough.js
    ========================================================================== */
 'use strict';

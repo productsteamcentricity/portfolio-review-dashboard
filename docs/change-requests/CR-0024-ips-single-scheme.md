@@ -31,7 +31,7 @@ on one line: when the text does not fit, the name is cut after its last whole wo
 the new dashboard measures with its Cambria widths, the current page with a per-character estimate that is never narrower than
 Cambria for any name of the fund and stock tables.
 
-Before this change the row read the largest single holding row, of any product.
+A single holding row is not the row's unit: the line of its scheme is.
 
 ## Where
 

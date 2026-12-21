@@ -77,7 +77,7 @@ export function legacyCost(host: LegacyHost, model: any, opt: { direct: boolean;
 }
 
 export type LegacyIps = { profs: string[]; rows: any[]; actuals: Record<string, number | null>; fmtActual(v: number | null, unit: string): string; getDeviation(v: number | null, band: string, unit: string): string;
-  /** CR-0024: the Single Scheme row's Particulars and its evidence (absent before CR-0024). */
+  /** CR-0024: the Single Scheme row's Particulars and its evidence (optional: a page without CR-0024 has neither). */
   schemeParticulars?(base: string): string; schemeEvidence?(): string | null };
 
 /**

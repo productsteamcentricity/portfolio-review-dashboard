@@ -2,8 +2,7 @@
    2026-12-21 — W-209 (CR-0024): the IPS Profile Compliance "Single Scheme
    exposure" row reads a scheme's total in the scope under review.
 
-   Before: the row read the largest single holding row of the book.
-   Now (UI script, window.getIPSData, the "concentration" block): the row is
+   The rule (UI script, window.getIPSData, the "concentration" block): the row is
    about schemes; their holdings are added up by line first, and the row
    reads the largest line:
      - a mutual fund or SIF is its matched scheme (perfKey) whatever the plan

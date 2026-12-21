@@ -23,7 +23,7 @@ record is of its own scheme; otherwise none:
    Plan" its Moderate plan; a fund of another kind never takes such a record;
 6. otherwise none. The holding is listed under its sleeve as "No MF analytics data for this scheme" and is not counted in the
    sleeve's exposure, market-cap, sector, company and overlap figures, as for any fund without data. The sleeve's list of
-   holdings now states the market value looked through beside the count: "1 of 2 holdings included in the Equity analysis
+   holdings states the market value looked through beside the count: "1 of 2 holdings included in the Equity analysis
    (CMV 10.00 of 20.00 Cr)".
 
 One scheme is one normalised name: the plan and option words (Regular, Direct, Growth, IDCW) are not part of it, so all plans
