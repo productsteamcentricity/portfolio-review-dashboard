@@ -25,7 +25,7 @@ const draw = (vm: IpsVM) => deckOf((pptx) => renderC12(pptx, vm, { logo: null, m
 
 describe('C-12: the IPS profile compliance slide', () => {
   test('cell for cell the view-model, every row once, shared evenly over the slides (KI-018); status colours', async () => {
-    const vm = buildIpsVM(actuals(), 2, 'regular');
+    const vm = buildIpsVM(actuals(), 1, 'regular');
     // hand-worked, Balanced: Equity 12.50% against 40-60% is -27.50%; Mid Cap 12.50% in 0-30% is Within; duration 1.25 yrs
     // in 0-3 Within; cost 125 bps against Max 75 bps is +50.00 bps
     const st = (k: string) => vm.rows.find((r) => r.key === k)!.status;
@@ -43,7 +43,7 @@ describe('C-12: the IPS profile compliance slide', () => {
   });
 
   test('long particulars wrap and are never cut; the pages stay even', async () => {
-    const vm = buildIpsVM(actuals(), 4, 'direct');
+    const vm = buildIpsVM(actuals(), 2, 'direct');
     const long = { ...vm, rows: vm.rows.map((r) => ({ ...r, particulars: `${r.particulars} with a long explanatory clause that wraps over lines` })) };
     const { inv } = await draw(long);
     const rows = inv.slides.flatMap((s) => tableText(s).slice(1));
@@ -61,7 +61,7 @@ describe('C-12: the IPS profile compliance slide', () => {
   test('empty input: every actual missing gives every row with a dash, and the reasons in the footnote or the notes', async () => {
     const all = {} as Record<IpsKey, IpsActual>;
     for (const r of IPS_ROWS) all[r[4]] = { v: null, why: 'the book has no market value' };
-    const vm = buildIpsVM(all, 2, 'regular');
+    const vm = buildIpsVM(all, 1, 'regular');
     assert.ok(vm.rows.every((r) => r.actual === '—' && r.status === '—' && r.state === 'none'));
     const { inv } = await draw(vm);
     assert.equal(inv.slides.flatMap((s) => tableText(s).slice(1)).length, 28);
@@ -86,22 +86,22 @@ describe('W-180: the screen deck carries C-12 as section 2 shows it', () => {
     store.dispatch({ type: 'file-picked', fileName: 'ips.xlsx', bytes: baseWith(IPS_BOOK as never) });
     store.dispatch({ type: 'accept' });
     acknowledgeAllCatalogue(store);
-    store.dispatch({ type: 'ips-profile', profile: 4 });
+    store.dispatch({ type: 'ips-profile', profile: 2 });
     store.dispatch({ type: 'cost-plan', plan: 'direct' });
     const st = store.get();
     const table = refdataBlock('MF_ER_TABLE') as never;
     const inp = { ...deckInputsOf(st)!, irrReturns: null, cost: { choice: st.cost, erTable: table } };
-    assert.equal(inp.ipsProfile, 4, 'the deck reads the profile of section 2');
+    assert.equal(inp.ipsProfile, 2, 'the deck reads the profile of section 2 (Growth, CR-0025)');
     const lib = loadPptxGenJS();
     const deck = await buildScreenDeck(inp, { scope: 'section', sectionId: 'portfolio-overview' }, { logo: null, now: () => '2026-12-17T00:00:00.000Z' }, lib);
     assert.equal(deck.kind, 'deck');
     if (deck.kind !== 'deck') return;
     assert.ok(deck.slideIds.includes('C-12'), deck.slideIds.join(' '));
     const inv = await slideInventory(deck.bytes, lib.JSZip);
-    const vm = ipsVMOf({ review: st.review!, lookthrough: st.lookthrough.result, choice: st.cost, erTable: table, profile: 4 });
+    const vm = ipsVMOf({ review: st.review!, lookthrough: st.lookthrough.result, choice: st.cost, erTable: table, profile: 2 });
     const pages = inv.slides.filter((x) => x.tables.some((t) => t.name === C12_NAMES.table));
     assert.deepEqual(pages.flatMap((p) => tableText(p).slice(1)), vm.rows.map(c12Texts));
-    assert.ok(pages[0]!.shapes.some((x) => (x.text ?? '').startsWith('IPS PROFILE COMPLIANCE: AGGRESSIVE')));
+    assert.ok(pages[0]!.shapes.some((x) => (x.text ?? '').startsWith('IPS PROFILE COMPLIANCE: GROWTH')));
     assert.ok(vm.slide.notes[0]!.includes('on the Direct plan'));
   });
 });

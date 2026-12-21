@@ -58,7 +58,7 @@ describe('W-180: the IPS Profile compliance', () => {
     const w = lt.equity!.weightPct / 100, d = lt.debt!.weightPct / 100;
     assert.ok(w > 0.5 && w < 1 && Math.abs(w + d - 1) < 0.02, `the hybrid record's sleeves: ${w}, ${d}`);
     const vm = vmOf(s);
-    assert.equal(vm.profile, 2, 'Balanced, as the live page starts');
+    assert.equal(vm.profile, 1, 'Balanced, as the live page starts (CR-0025: the second of three)');
     assert.equal(rowOf(vm, 'effEq').actual, pct((5 + w) / 10));
     assert.equal(rowOf(vm, 'effDebt').actual, pct((2.5 + d) / 10));
     const rem = Math.max(0, 1 - w - d);
@@ -111,7 +111,7 @@ describe('W-180: the IPS Profile compliance', () => {
     const direct = rowOf(vmOf(s), 'portCost').actual;
     assert.notEqual(direct, regular, 'the Portfolio Cost row follows the plan');
     assert.match(vmOf(s).notes.join(' '), /on the Direct plan/);
-    s.dispatch({ type: 'ips-profile', profile: 4 });
+    s.dispatch({ type: 'ips-profile', profile: 2 });
     s.dispatch({ type: 'file-picked', fileName: 'next.xlsx', bytes: baseWith(IPS_BOOK as never) });
     assert.deepEqual([s.get().cost.plan, s.get().ipsProfile], ['regular', IPS_DEFAULT_PROFILE]);
   });
