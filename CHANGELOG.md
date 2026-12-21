@@ -4,6 +4,16 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (CR-0024, on both dashboards; in review)
+- **IPS Profile Compliance, Single Scheme exposure** reads the largest scheme in the scope with its holdings added: a mutual fund
+  or SIF whatever the plan, option, folio or holder; a PMS strategy or an AIF by its record; a fund not matched by the line its name
+  normalises to, never a guess. Shares, bonds, deposits, REITs and InvITs are not on this row (the single-stock and single-issuer
+  rows read them). The row names the scheme and the holdings added are listed (the new dashboard's notes, the current page's tab);
+  the IPS slide names it on both, on one line. `tools/patches/2026-12-21-cr0024-ips-single-scheme.js`.
+- `index.html` MD5 `81ABA6611D13E468C4382B57FD30A1CC` → `CAE808D0191324B7988F5A180114E5A4` (14,836,381 → 14,841,303 bytes; applied after CR-0023;
+  on main's page alone `C622D597` → `5973DB06`, 14,816,484 bytes). Record:
+  [CR-0024](docs/change-requests/CR-0024-ips-single-scheme.md).
+
 ### Changed (CR-0023, current dashboard; in review)
 - **Look-through:** a mutual fund's equity, debt or hybrid look-through is a holdings list of its own scheme (a pinned name, its
   own name, or a list of its performance record's scheme, any plan or option), as on the new dashboard. A fund without a list of

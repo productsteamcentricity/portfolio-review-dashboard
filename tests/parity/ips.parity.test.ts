@@ -1,10 +1,11 @@
-// covers: U-17 E-51 OD-13 OD-10 KI-066
+// covers: U-17 E-51 OD-13 OD-10 KI-066 CR-0024
 // Parity of section 2's IPS Profile compliance (app/src/engine/ips.ts, views/ips-vm.ts) with the live page's own getIPSData
 // (11_app_ui.js, run headless by legacy-ui.ts on the legacy computeReview model), on the synthetic books: tools/make-sample-
 // base.js's two families and their variants, the synthetic book, the look-through sweep (schemes of every analytics block)
 // and an IPS book of its own (unlisted shares, a private-equity AIF, a real-estate fund, an international fund, a REIT, gold).
 // Each book is run for the Regular and the Direct plan (the Portfolio Cost row reads the Cost tab's full-book cost of that
 // plan on both sides). Every actual is compared, then for each of the five profiles the actual's text and the status text.
+// CR-0024: the Single Scheme row's Particulars (the line it reads) and its evidence are compared too, text for text.
 // Every difference must match an entry of tests/parity/ips-ledger.json and every entry must be used.
 
 import { before, describe, test } from 'node:test';
@@ -21,7 +22,7 @@ import { REPO } from '../helpers/sheetjs.ts';
 import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { portfolioCost, type ErTable } from '../../app/src/engine/cost.ts';
 import { IPS_PROFILES, IPS_ROWS, ipsActuals, type IpsKey } from '../../app/src/engine/ips.ts';
-import { buildIpsVM } from '../../app/src/views/ips-vm.ts';
+import { buildIpsVM, schemeEvidence } from '../../app/src/views/ips-vm.ts';
 import { isIncluded } from '../../app/src/engine/aggregate/totals.ts';
 import { MISSING_MARKER } from '../../app/src/config/formats.ts';
 import { isLoaded } from '../../app/src/ingest/load-base.ts';
@@ -31,10 +32,13 @@ import { committedMatchContext } from '../helpers/match-blocks.ts';
 type Entry = { id: string; run: string; kind: string; field: string; legacy: unknown; new: unknown; class: string; reference: string; description: string };
 const ledger = JSON.parse(fs.readFileSync(path.join(REPO, 'tests', 'parity', 'ips-ledger.json'), 'utf8')) as { schema: string; entries: Entry[] };
 
-type Diff = { run: string; kind: 'actual' | 'text' | 'status'; field: string; legacy: unknown; new: unknown };
+type Diff = { run: string; kind: 'actual' | 'text' | 'status' | 'particulars' | 'evidence'; field: string; legacy: unknown; new: unknown };
 const diffs: Diff[] = [];
 let runs = 0;
 let compared = 0;
+let schemeCompared = 0;
+/** CR-0024: the runs whose Single Scheme row adds more than one holding. */
+const merged = new Set<string>();
 /** V-184 F2: runs of a book with no hybrid: there the two bases of IP-01 differ only by what has no look-through data. */
 const plain = new Map<string, { gap: boolean; differs: string[] }>();
 
@@ -96,6 +100,16 @@ before(() => {
         if (lv === null || nv === null ? lv !== nv : !near(lv, nv)) diffs.push({ run, kind: 'actual', field: k, legacy: lv, new: nv === null ? N[k].why : nv });
         if (['effEq', 'effDebt'].includes(k) && plain.has(run) && (lv === null || nv === null ? lv !== nv : !near(lv, nv))) plain.get(run)!.differs.push(`${k} ${lv} ${nv}`);
       }
+      // CR-0024: the line the Single Scheme row reads, named and evidenced alike
+      const vm0 = buildIpsVM(N, 2, direct ? 'direct' : 'regular');
+      const sn = vm0.rows.find((x) => x.key === 'snScheme')!;
+      const lp = L.schemeParticulars ? L.schemeParticulars('Single Scheme exposure') : null;
+      const le = L.schemeEvidence ? L.schemeEvidence() : null;
+      const ne = schemeEvidence(N.snScheme);
+      compared += 2; schemeCompared++;
+      if (lp !== sn.particulars) diffs.push({ run, kind: 'particulars', field: 'snScheme', legacy: lp, new: sn.particulars });
+      if (le !== ne) diffs.push({ run, kind: 'evidence', field: 'snScheme', legacy: le, new: ne });
+      if (N.snScheme.v !== null && N.snScheme.line && N.snScheme.line.holdings.length > 1) merged.add(run);
       IPS_PROFILES.forEach((_, p) => {
         const vm = buildIpsVM(N, p, direct ? 'direct' : 'regular');
         IPS_ROWS.forEach((r, i) => {
@@ -124,6 +138,8 @@ describe(`IPS profile parity (TZ=${process.env.TZ ?? 'system'})`, () => {
   test('the runs compared every row of every book', () => {
     assert.ok(runs >= 20, `${runs} runs`);
     assert.ok(compared >= 560, `${compared} actuals compared`);
+    assert.equal(schemeCompared, runs, 'CR-0024: the Single Scheme line compared on every run');
+    assert.ok([...merged].some((r) => r.startsWith('family-a ')), `CR-0024: family-a's row adds two holdings (${[...merged].join(', ')})`);
   });
 
   test('every difference is classified, and every ledger entry is used', () => {
