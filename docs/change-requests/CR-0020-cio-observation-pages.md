@@ -1,9 +1,11 @@
-# CR-0020: CIO observation pages on the new dashboard (pages 1 and 2)
+# CR-0020: CIO observation pages on the new dashboard (pages 1 and 2; stages 2 and 3)
 
 - **Asked:** 18 Dec 2026 (the owner's order for a CIO-grade reading of a portfolio: what needs attention, what is right, what
   must be confirmed first, each traceable to its evidence).
-- **Status:** in review; built on a working branch and brought to `main` as one squashed change with its review fixes
-  (`release/cio-pages-r7`). New dashboard only: `index.html` and `data/` are unchanged.
+- **Status:** pages 1 and 2 in review on `main` (brought there as one squashed change with its review fixes,
+  `release/cio-pages-r7`). Stages 2 and 3 (the eight further pages below) in review on `release/cio-screens-r1`, brought over
+  from their working branch as one squashed change on top of `main`, with the points the reviews left open; not released until
+  the owner asks. New dashboard only: `index.html` and `data/` are unchanged.
 - **Why:** the review meeting needs the few matters that deserve the room's time, said in plain words, sized, and shown with the
   holdings and figures they rest on, in place of a list of rule cards.
 
@@ -18,6 +20,36 @@ Every item can be edited by the analyst, opened to its evidence (the holdings an
 date), and ticked in or out of the deck. An edit is kept for the family it was made on; the slide and the sheet print the
 analyst's text in place of the engine's. The earlier observation slides (C-13, C-14) stay available and are off by default when the CIO pages are
 in the deck (delegated decision D262).
+
+## The eight further pages (stages 2 and 3)
+
+| Page | Where | Slide |
+| --- | --- | --- |
+| Fund quality and risk | section 5, with MF Analysis | C-46 |
+| Cost efficiency | section 9, at the top of the Portfolio Cost | C-47 |
+| Debt portfolio | section 4, at the top of the debt look-through | C-48 |
+| PMS and AIF | section 5, with the first PMS or AIF group of the performance tables | C-49 |
+| Economic look-through | section 4, with the equity look-through | C-50 |
+| Liquidity and cash flow | section 5, after the holdings | C-51 |
+| Discussion points | section 3, after Portfolio observations | C-52 |
+| Data and methodology | section 9, after the Portfolio Cost | C-53 |
+
+Each page reads the scope on screen, states its readings in plain words with the tables and the chart they rest on (a cell with
+no figure is a dash with its reason, the reasons listed once under the table), and has one workbook sheet with every column of
+its tables and their bases. As on pages 1 and 2, every item can be edited and ticked in or out of the deck; a page with nothing
+ticked has no slide. With the eight pages unticked the decks are byte for byte the ones of pages 1 and 2 alone, and so is
+the workbook written without the eight sheets (`tests/integration/w240-eight-pages-unticked.test.ts`, against main's pins). The
+discussion points are questions for the meeting, ordered as page 1 orders its items; the liquidity page places each holding by
+how soon it can be sold, and a holding whose terms are not on file is "not placed", never guessed. The pages that cannot be drawn
+say so on screen, with the fault under the note and in the Audit Log.
+
+Reviewed: the stage 2 screens, slides and sheets (one review of code and finance, with a check of its fixes); the stage 3
+calculations and wording (one review with three rechecks); the stage 3 screens, slides and sheets (one review with a check of
+its fixes). The points they left open were closed on the release branch: a reason printed once after "Not read" on the stage 2
+slides; the sentence on several fund houses carries the rounding note its table carries; a share beside a limit it crosses by
+less than the rounding prints the decimals that show it (on all ten pages, the evidence panel and the debt issuer table); a fault
+in the supporting pages is shown; the tracking table names the sign of each gap column; the sheets drop only the text with a rank
+word and take a share's unit from the model; the deck picker names the sections that compute each set of pages.
 
 ## How an observation is made
 
@@ -50,5 +82,8 @@ in the deck (delegated decision D262).
   its overlapped money, measured on all ten books before it is kept (delegated decision D267).
 - The cost section assumes a fee for a PMS only when its match is confirmed; a PMS matched as proposed is counted with neither a
   disclosed nor an assumed fee, and the page says so. A change request of its own.
-- The same pages on the current dashboard, and the supporting pages (fund quality, cost, debt, PMS and AIF), are separate change
-  requests.
+- The same pages on the current dashboard are a separate change request.
+- How a cell with no figure looks on screen (a dash with a small reason code) against the slide (the code in brackets) is the
+  owner's to rule (review V-207 F6).
+- A figure beside a limit in rupees or basis points (the cost ceiling, the minimum ticket, the sub-scale floor) keeps its usual
+  rounding: [KI-539](../KNOWN_ISSUES.md).
