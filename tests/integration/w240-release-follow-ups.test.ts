@@ -26,6 +26,8 @@ const blockText = (id: string): string | null => {
 (globalThis as { document?: unknown }).document = { getElementById: (id: string) => { const t = blockText(id); return t === null ? null : { textContent: t }; } };
 const { readBlock } = await import('../../app/src/data/refdata.ts');
 for (const n of ['MF_ER_TABLE', 'FUND_MGR', 'FUND_MGR_META', 'STOCK_RET', 'MF_RISK', 'MF_BENCHMARKS', 'MF_PERF', 'VINTAGE'] as const) assert.ok(readBlock(n), `${n} served`);
+const { performanceSourcesFrom } = await import('../../app/src/data/performance-sources.ts');
+assert.ok(performanceSourcesFrom().BENCH, 'the index returns table served');
 
 const { cioStage2OfState, cioStateOf, createStore } = await import('../../app/src/ui/store.ts');
 const { cioStage2PageVM, s2DeckPage, STAGE2_IDS } = await import('../../app/src/views/cio-stage2-vm.ts');

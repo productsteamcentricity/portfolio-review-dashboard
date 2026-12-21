@@ -146,7 +146,7 @@ describe('F2: the peer status names the period that could not be read', () => {
   });
 });
 
-const NO_FEE = 'Not read against the other funds of its index: own expense ratio not on file, so the gap beyond its fee cannot be read';
+const NO_FEE = 'Own expense ratio not on file, so the gap beyond its fee cannot be read'; // W-240: the reason alone, after "Not read"
 describe('F3: with no Expense Ratio file the status gives the fee as the reason', () => {
   test('synthetic: a fund with no fee and no three-year return says the fee, not the return', () => {
     const f = bookOf([fundS('UTI Nifty 50 Index', 5, 9.0, null, [null, null])], peersOf('Nifty 50', 3, 9.7, 11.7, 20));

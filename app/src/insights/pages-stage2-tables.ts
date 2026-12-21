@@ -204,7 +204,7 @@ function peerStatusCell(r: D6Row): Cell {
     // W-230 (V-207 F3): with no fee on file no gap beyond the fee is read on either period, whatever else is missing
     const why = r.terBp === null ? `${D6_GAP_TEXT['no-expense-ratio']}, so the gap beyond its fee cannot be read`
       : !('bp' in r.td['1Y']) ? D6_GAP_TEXT[r.td['1Y'].why] : !('bp' in r.td['3Y']) ? D6_GAP_TEXT[r.td['3Y'].why] : D6_GAP_TEXT['no-expense-ratio'];
-    return gapC(`not read against the other funds of its index: ${why}`);
+    return gapC(why); // W-240: the column names what is not read, and the slide and the screen say "Not read" once
   }
   const read = `${r.peers['1Y'].n} read over one year, ${r.peers['3Y'].n} over three`;
   if (r.peerStatus === 'too-few-peers') {
