@@ -273,8 +273,9 @@ describe('CR-0025: the deck and the workbook say it', () => {
     assert.ok(text.includes('Balanced profile, adjusted by the analyst. A band marked a is the analyst\'s own. Changed by the analyst: Single Scheme exposure 0-10% to 0-35%.'), text);
     // W-220: the changed band's cell carries the mark "a" in superscript, as the house marks are; no other cell does
     const rows = pages.flatMap((p) => p.tables.find((t) => t.name === C12_NAMES.table)!.rows);
-    const scheme = rows.find((r) => r.cells[2]?.text === 'Single Scheme exposure')!;
-    assert.deepEqual(scheme.cells.slice(2).map((c) => c.text), ['Single Scheme exposure', '0-35%a', '30.00%', 'Within']);
+    // CR-0024 (main): the row's Particulars name the scheme it reads after the row's name
+    const scheme = rows.find((r) => r.cells[2]?.text?.startsWith('Single Scheme exposure'))!;
+    assert.deepEqual(scheme.cells.slice(3).map((c) => c.text), ['0-35%a', '30.00%', 'Within']);
     const markRuns = rows.flatMap((r) => r.cells.flatMap((c) => c.runs.filter((x) => x.superscript).map((x) => x.text)));
     assert.deepEqual(markRuns, ['a'], 'one superscript mark, on the changed band');
     // unchanged: no mark, and the footnote does not name one
