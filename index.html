@@ -827,6 +827,124 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     return !/\b(reg|regular|direct|dir)\b/i.test(String(name||"")) || etfForm(normalize(name));
   }
   try{ window.DIRECT_OWN={key:directOwnKey, singlePlan:singlePlanKey, singlePlanFor:singlePlanFor}; }catch(e){}   /* for the proposed-funds block (UI) */
+  /* CR-0023: a holding's look-through record is a record of its OWN scheme: a pin, its own normalised name, or a
+     record of its performance record's scheme; never another fund's. One scheme is one normalised name (plan and
+     option words are not part of it): its Regular, Direct, Growth and IDCW variants share one list. */
+  function _ltHas(o,k){ return Object.prototype.hasOwnProperty.call(o,k); }
+  function _ltPush(o,k,v){ if(_ltHas(o,k)) o[k].push(v); else o[k]=[v]; }
+  function ltWords(k){ return String(k==null?"":k).toLowerCase().split(/[^a-z0-9]+/).filter(function(w){ return w!==""; }).join(" "); }
+  function ltDirect(k){ return (" "+ltWords(k)+" ").indexOf(" direct ")>=0; }
+  var LT_IDCW=[" idcw "," dividend "," div "," payout "," reinvestment "," reinvest "," income distribution "," cum capital withdrawal "];
+  function ltOption(k){ var w=(" "+ltWords(k)+" ").split(" dividend yield ").join(" ");
+    for(var i=0;i<LT_IDCW.length;i++){ if(w.indexOf(LT_IDCW[i])>=0) return "idcw"; } return w.indexOf(" bonus ")>=0 ? "bonus" : "growth"; }
+  function ltName(k,noFund){ var t=normalize(k); if(noFund) t=t.filter(function(w){ return w!=="fund"; }); return t.join(" "); }
+  function ltId(k,noFund){ return ltName(k,noFund)+"|"+(ltDirect(k)?"direct":"regular")+"|"+ltOption(k); }
+  /* one name, the word "fund" aside and, when both names are of one house, the house's own words aside (its long and
+     short forms: "Zerodha Life Cycle Fund 2031" is "Zerodha CASE Life Cycle Fund 2031") */
+  function ltSame(a,b,U){ var ta=ltName(a,true), tb=ltName(b,true), h, f;
+    if(ta==="") return false; if(ta===tb || ltName(a)===ltName(b)) return true;
+    ta=ta.split(" "); tb=tb.split(" "); h=U&&ta[0]===tb[0]&&_ltHas(U.house,ta[0])?U.house[ta[0]]:null; if(!h) return false;
+    f=function(t){ return t.filter(function(w){ return !_ltHas(h,w); }).join(" "); };
+    return f(ta)!=="" && f(ta)===f(tb); }
+  /* a fund house's words: the first word of its MF_PERF names and each next leading word that at least 90% of them
+     carry (the new dashboard's houseWords); a house of fewer than 3 names keeps its first word */
+  function ltHouses(keys){ var g={}, out={};
+    keys.forEach(function(k){ var t=normalize(k); if(t.length) _ltPush(g,t[0],t); });
+    Object.keys(g).forEach(function(first){ var names=g[first], pre=[first], i, c, top, n;
+      if(names.length>=3) for(i=1;i<6;i++){ c={}; top=""; n=0;
+        names.forEach(function(t){ if(t.length>i && pre.every(function(w,j){ return t[j]===w; })) c[t[i]]=(c[t[i]]||0)+1; });
+        Object.keys(c).forEach(function(w){ if(c[w]>n){ top=w; n=c[w]; } });
+        if(n===0 || n/names.length<0.9) break; pre.push(top); }
+      out[first]={}; pre.forEach(function(w){ out[first][w]=1; }); });
+    return out; }
+  /* a retirement, pension or children's fund, and the words that tell its plans apart (computeReview's planWords): such
+     a fund and its record must both be one, of one house, with the same plan words */
+  var LT_SOL=/retire|child|bhavishya|pension/i;
+  function ltPlanWords(s){ var t=" "+String(s).toLowerCase().replace(/savings plan/g,"savingsplan").replace(/[^a-z0-9]+/g," ")+" ", o={};
+    t.replace(/ (\d0)s /g," $1 ").replace(/ cons /g," conservative ").replace(/ mod /g," moderate ").replace(/ prog /g," progressive ").split(" ").forEach(function(w){
+      if (/^(equity|debt|hybrid|pure|aggressive|conservative|moderate|progressive|dynamic|income|wealth|investment|savingsplan|plus|\d0)$/.test(w)) o[w]=1; });
+    return Object.keys(o).sort().join(" "); }
+  function ltSolKind(s){ var m=String(s).toLowerCase().match(LT_SOL); return m ? (m[0]==="pension"?"retire":m[0]) : ""; }
+  function ltSolOk(name,k){ var a=ltSolKind(name), b=ltSolKind(k); if(!a && !b) return 0;
+    return (a===b && normalize(name)[0]===normalize(k)[0] && ltPlanWords(name)===ltPlanWords(k)) ? 1 : -1; }
+  var _ltU=null;
+  function ltUniverse(mfKeys){
+    var all=mfKeys.join("\u0001");
+    if(_ltU && (_ltU.keys===mfKeys || _ltU.all===all)) return _ltU;
+    var u={keys:mfKeys, all:all, set:{}, id:{}, idNF:{}, house:ltHouses(mfKeys)};
+    mfKeys.forEach(function(k){ u.set[k]=1; _ltPush(u.id,ltId(k),k); _ltPush(u.idNF,ltId(k,true),k); });
+    return (_ltU=u);
+  }
+  /* one block's mutual-fund records (keys) against the MF_PERF keys (mfKeys): each record joined to the MF_PERF key of
+     its scheme (the new dashboard's rekeyBlock), and the records by normalised name */
+  var _ltIxs=[];   /* the last indexes built, by block keys and MF_PERF keys (a review is computed several times) */
+  function ownLtIndex(keys, mfKeys){
+    var U=ltUniverse(mfKeys), sig=keys.join("\u0001"), i;
+    for(i=0;i<_ltIxs.length;i++){ if(_ltIxs[i].u===U && _ltIxs[i].sig===sig) return _ltIxs[i].ix; }
+    var ix=ownLtBuild(keys, U); _ltIxs.unshift({u:U, sig:sig, ix:ix}); if(_ltIxs.length>6) _ltIxs.pop();
+    return ix;
+  }
+  function ownLtBuild(keys, U){
+    var claims={}, order=[], joined={}, byName={};
+    keys.forEach(function(b){
+      var u=null, via="name", same, near, a;
+      if(_ltHas(U.set,b)){ u=b; via="exact"; }
+      else {
+        same=_ltHas(U.id,ltId(b))?U.id[ltId(b)]:[];
+        if(same.length===1) u=same[0];
+        else if(!same.length){ near=_ltHas(U.idNF,ltId(b,true))?U.idNF[ltId(b,true)]:[]; if(near.length===1) u=near[0]; }
+        if(u===null && !ltDirect(b) && _ltHas(ALIASES,ltName(b))){ a=ALIASES[ltName(b)]; if(a && _ltHas(U.set,a)){ u=a; via="alias"; } }
+      }
+      if(u!==null){ if(!_ltHas(claims,u)) order.push(u); _ltPush(claims,u,{b:b,via:via}); }
+    });
+    order.forEach(function(u){ var l=claims[u], ex=l.filter(function(x){ return x.via==="exact"; });
+      if(l.length===1) joined[u]=l[0].b; else if(ex.length===1) joined[u]=ex[0].b; });
+    keys.forEach(function(k){ _ltPush(byName,ltName(k),k); });
+    return {joined:joined, byName:byName, keys:keys, U:U, memo:{}};
+  }
+  /* the record joined to an MF_PERF key: its rekeyed record, else among the records of the key's normalised name the
+     key itself, the only one of its plan, the only Growth one of its plan, or the only one; else null */
+  function ownLtRecord(ix, pk){
+    if(!pk) return null;
+    if(_ltHas(ix.memo,pk)) return ix.memo[pk];
+    var r=_ltHas(ix.joined,pk)?ix.joined[pk]:null;
+    if(r===null){
+      var n=ltName(pk), same=(n!=="" && _ltHas(ix.byName,n))?ix.byName[n]:[], d=ltDirect(pk), hits, g;
+      if(same.indexOf(pk)>=0) r=pk;
+      else {
+        hits=same.filter(function(k){ return ltDirect(k)===d; });
+        g=hits.filter(function(k){ return ltOption(k)==="growth"; });
+        r=hits.length===1?hits[0]:(g.length===1?g[0]:(same.length===1?same[0]:null));
+      }
+    }
+    ix.memo[pk]=r; return r;
+  }
+  /* the one record of a retirement, pension or children's fund's own plan: of its house and kind, with its plan words
+     (one scheme: its options and plans); none or two schemes: null */
+  function ltSolKey(ix, name){
+    var hits=ix.keys.filter(function(k){ return ltSolOk(name,k)>0; }), n, d, h2, g;
+    if(!hits.length) return null; n=ltName(hits[0]);
+    if(hits.some(function(k){ return ltName(k)!==n; })) return null;
+    d=ltDirect(name); h2=hits.filter(function(k){ return ltDirect(k)===d; }); if(!h2.length) h2=hits;
+    g=h2.filter(function(k){ return ltOption(k)===ltOption(name); });
+    return g.length ? g[0] : h2[0];
+  }
+  /* a holding's record, from its name match in the block (k0) and its performance record (pk): k0 when it is a pin, the
+     holding's own name or a record of pk's scheme; no name match: pk's record; a retirement, pension or children's
+     fund only a record of its own plan (ltSolOk); else null (no record of its own) */
+  function ownLtKey(ix, name, k0, pk){
+    var s, r;
+    if(k0){
+      s=ltSolOk(name,k0); if(s>0) return k0;
+      var ak=normalize(name).join(" ");
+      if(s===0 && ((_ltHas(ALIASES,ak) && ALIASES[ak]===k0) || ltSame(name,k0,ix.U))) return k0;
+      if(s===0 && pk && (k0===ownLtRecord(ix,pk) || ltSame(pk,k0,ix.U))) return k0;
+      return ltSolKind(name) ? ltSolKey(ix,name) : null;
+    }
+    if(ltSolKind(name)) return ltSolKey(ix,name);
+    r=ownLtRecord(ix,pk); return r!==null && ltSolOk(name,r)===0 ? r : null;
+  }
+  try{ window.OWN_LOOKTHROUGH={index:ownLtIndex, record:ownLtRecord, key:ownLtKey}; }catch(e){}   /* measurement and tests */
   function matchInstrument(name, amc, candidates, candNormCache){
     var nt = normalize(name); var ntset = tokenSet(nt);
     // alias short-circuit: pin a known scheme (if in this universe) or block a known spurious match
@@ -2282,7 +2400,26 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     function matchInClass(h,cls,cand,cache){
       if(!cand||!cand.length) return null;
       try{ return cls==="PMS" ? matchPMS(h.name,cand,cache)
+                              : cls==="MF" ? ownInClass(h,cand,cache)   /* CR-0023 */
                               : matchInstrument(h.name,h.amc,cand,cache); }catch(e){ return null; }
+    }
+    /* CR-0023: a mutual fund's look-through record is one of its own scheme (window.OWN_LOOKTHROUGH above). A record
+       uploaded in this session (a key the embedded reference data lacks, or marked uploaded) is tried first by name,
+       as before. No record of its own: none, and the holding is listed as not looked through. */
+    var _ltPools=[], _ltRD=null, _ltPk={};
+    try{ _ltRD=window.REFDATA||null; }catch(e){ _ltRD=null; }
+    function ownInClass(h,cand,cache){
+      var bn=cand===eqBy.MF?"EQUITY_ANALYTICS":cand===hyBy.MF?"HYBRID_ANALYTICS":cand===dbBy.MF?"DEBT_ANALYTICS":null;
+      if(bn===null) return matchInstrument(h.name,h.amc,cand,cache);
+      var blk=REF[bn]||{}, emb0=_ltRD&&_ltRD!==REF?_ltRD[bn]:null, p=null, i, k;
+      for(i=0;i<_ltPools.length;i++){ if(_ltPools[i].cand===cand) p=_ltPools[i]; }
+      if(!p){ var emb=[], up=[];
+        cand.forEach(function(c){ var e=blk[c]; ((e&&e.uploaded===true)||(emb0&&!_ltHas(emb0,c)) ? up : emb).push(c); });
+        p={cand:cand, up:up, emb:emb, ix:ownLtIndex(emb,mfKeys)}; _ltPools.push(p); }
+      if(p.up.length){ k=matchInstrument(h.name,h.amc,p.up,cache); if(k) return k; }
+      var pkk=h.name+"\u0001"+(h.amc||"");   /* the performance match, once per name (the same call as h.perfKey) */
+      if(!_ltHas(_ltPk,pkk)) _ltPk[pkk]=matchInstrument(h.name,h.amc,mfKeys,cacheMF);
+      return ownLtKey(p.ix, h.name, p.emb.length?matchInstrument(h.name,h.amc,p.emb,cache):null, _ltPk[pkk]);
     }
 
     /* KI-007: invested value (and so Total Gain/Loss = CMV - invested) is totalled only over the
@@ -4972,7 +5109,8 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
         if(devStr==='--') status='--';
         else if(devStr==='Nil'){ status='Within'; ok=true; }
         else { status=devStr; breach=true; }
-        disp.push({sec:curSec,sub:curSub,part:part,range:rangeDisp,actual:actualStr,status:status,breach:breach,ok:ok,isSec:!!sec});
+        disp.push({sec:curSec,sub:curSub,part:(ck==='snScheme'&&D.schemeFit?D.schemeFit(part,function(t){ var em=0; for(var j=0;j<t.length;j++){ var c=t.charAt(j); em+=/[MW]/.test(c)?0.95:/[A-Z]/.test(c)?0.72:/[mw]/.test(c)?0.8:/[a-z]/.test(c)?0.52:/[0-9]/.test(c)?0.56:0.35; } return em*6.8<=252; }):part),   /* CR-0024: one line */
+          range:rangeDisp,actual:actualStr,status:status,breach:breach,ok:ok,isSec:!!sec});
       });
       var slideCount=Math.ceil(disp.length/ROWS_PER_SLIDE)||1;
       for(var pg=0;pg<slideCount;pg++){
@@ -8495,9 +8633,11 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       });
     });
     var mix=order.map(function(c){ return (FBX_CLS_LABEL[c]||c)+' '+groups[c].inc.length; }).join(' · ');
-    var tot=inc.length+exc.length;
+    var tot=inc.length+exc.length, excCmv=0;
+    exc.forEach(function(f){ excCmv+=f.cmv||0; });   /* CR-0023: the market value looked through, of the market value routed here */
     return '<details class="fbx"><summary>'+inc.length+' of '+tot+' holding'+(tot===1?'':'s')+
-      ' included in the '+fbxEsc(label)+' analysis — '+fbxEsc(mix)+
+      ' included in the '+fbxEsc(label)+' analysis (CMV '+totCmv.toFixed(2)+' of '+(totCmv+excCmv).toFixed(2)+' '+fbxEsc(unitCap||'Cr')+')'+
+      ' — '+fbxEsc(mix)+
       (exc.length?'  ·  '+exc.length+' excluded':'')+'</summary>'+
       '<div class="fbxwrap"><table class="fbxt"><thead><tr><th>Holding</th><th>Counted as</th>'+
       '<th class="n">CMV ('+fbxEsc(unitCap||'Cr')+')</th><th class="n">'+fbxEsc(label)+' exposure</th><th class="n">% of sleeve</th></tr></thead>'+
@@ -13161,10 +13301,57 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       snSector=model.equityAnalytics.sectors[0].pct/100;
     if(model.equityAnalytics&&model.equityAnalytics.stocks&&model.equityAnalytics.stocks.length)
       snStock=model.equityAnalytics.stocks[0].pct/100;
+    /* CR-0024: the row is about schemes: the largest scheme line in the scope, its holdings added. A mutual fund or SIF is
+       its matched scheme whatever the plan or option (normalize drops the plan and option words), a PMS strategy or an AIF
+       its record by its exact key, a pooled fund of a product-class rule that is no security (GIFT City, offshore) its
+       name; a fund not identified joins the line its name as written gives under the same key: the one matched scheme of
+       that key, else the other unmatched holdings of it (two matched schemes are never joined). A share, a bond, a deposit,
+       a REIT or InvIT and P2P lending are no scheme (the single-stock and single-issuer rows read them). The new dashboard's
+       engine/ips.ts schemeLineKeys. The first line in file order wins a tie. */
+    var snSchemeOf=null;
     if(model.holdings&&model.holdings.length&&totalCMV){
-      var mx=0; model.holdings.forEach(function(h){if((h.cmvCr||0)>mx)mx=h.cmvCr;});
+      var _NOTF={'US-dollar bonds (through LRS)':1,'Rupee bonds and NCDs':1,'Fixed deposits':1,'REITs and InvITs':1,'Unlisted shares':1,'P2P lending':1};
+      var _nk=function(t){ return E.normalize(t).join(' '); };
+      var _ids=model.holdings.map(function(h){
+        if(h.directEquity) return null;
+        var c=h.pcls||'', cls=(c==='MF'||c==='SIF'||c==='PMS'||c==='AIF')?c:(_NOTF[c]?null:'FUND');
+        if(!cls) return null;
+        var mk=(h.perfKey&&h.perfSrc===cls)?h.perfKey:null;
+        if(cls==='PMS'||cls==='AIF') return {cls:cls,record:mk,written:h.name||''};
+        return {cls:cls,record:mk===null?null:_nk(mk),written:_nk(h.name)};
+      });
+      var _own=Object.create(null), _o=function(k,r){ (_own[k]||(_own[k]=Object.create(null)))[r]=1; };
+      _ids.forEach(function(id){ if(!id||id.record===null) return; var r=id.cls+':'+id.record; _o(r,r); if(id.written) _o(id.cls+':'+id.written,r); });
+      var _sl=Object.create(null), _slo=[];
+      model.holdings.forEach(function(h,i){
+        var id=_ids[i], k; if(!id) return;
+        if(id.record!==null) k=id.cls+':'+id.record;
+        else if(!id.written) k='row:'+i;
+        else { var w=id.cls+':'+id.written, o=_own[w]?Object.keys(_own[w]):[]; k=o.length===1?o[0]:'name:'+w; }
+        var v=h.cmvCr||0, l=_sl[k];
+        if(!l){ l=_sl[k]={name:h.name||'',cmv:0,top:v,holdings:[]}; _slo.push(l); }
+        else if(v>l.top){ l.top=v; l.name=h.name||''; }
+        l.cmv+=v; l.holdings.push({name:h.name||'',client:h.client||'',cmv:v});
+      });
+      var mx=0; _slo.forEach(function(l){ if(l.cmv>mx){ mx=l.cmv; snSchemeOf=l; } });
       snScheme=mx/totalCMV;
     }
+    var _snPct=function(v){ return (v*100).toFixed(2)+'%'; };
+    var SCHEME_RULE='A scheme is one line whatever its plan, option, folio or holder; a PMS strategy or an AIF is one line by its record; a fund not identified joins the line its name gives; a share, a bond, a deposit, a REIT or InvIT is no scheme and is not on this row.';
+    var _snSuffix=function(l){ return l.holdings.length>1?' ('+l.holdings.length+' holdings)':''; };
+    /* the row's Particulars name the line, and the holdings it adds */
+    var schemeParticulars=function(base){ var l=snSchemeOf; if(!l||snScheme==null) return base; return base+': '+l.name+_snSuffix(l); };
+    /* on a slide: one line; the name cut after its last whole word that fits, with "..." (the new dashboard's fitParticulars) */
+    var schemeFit=function(base,fits){ var l=snSchemeOf; if(!l||snScheme==null) return base;
+      var sfx=_snSuffix(l), whole=base+': '+l.name+sfx, n, t, ws=l.name.split(' ');
+      if(fits(whole)) return whole;
+      for(n=ws.length-1;n>=1;n--){ t=base+': '+ws.slice(0,n).join(' ')+'...'+sfx; if(fits(t)) return t; }
+      for(n=l.name.length-1;n>=1;n--){ t=base+': '+l.name.slice(0,n)+'...'+sfx; if(fits(t)) return t; }
+      return base+sfx; };
+    var schemeEvidence=function(){ var l=snSchemeOf, a=snScheme; if(!l||a==null) return null;
+      var parts=l.holdings.length>1?', '+l.holdings.length+' holdings added together: '+l.holdings.map(function(x){
+        return x.name+(x.client?' ('+x.client+')':'')+' '+_snPct(x.cmv/l.cmv*a); }).join('; '):', one holding';
+      return 'Single Scheme exposure: '+l.name+', '+_snPct(a)+' of the book'+parts+'. '+SCHEME_RULE; };
     if(model.amc&&model.amc.rows&&model.amc.rows.length)
       snAMC=model.amc.rows[0].pct/100; /* pct of MF total */
 
@@ -13245,7 +13432,8 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       return (dev>=0?'+':'')+dev.toFixed(2)+sfx;
     }
 
-    return {profs:PROFS,rows:IPS_ROWS,actuals:ACTUALS,parseRange:parseIpsRangeNew,fmtActual:fmtActual,getDeviation:getDeviation,
+    return {profs:PROFS,rows:IPS_ROWS,actuals:ACTUALS,snSchemeOf:snSchemeOf,schemeParticulars:schemeParticulars,schemeEvidence:schemeEvidence,schemeFit:schemeFit,   /* CR-0024 */
+      parseRange:parseIpsRangeNew,fmtActual:fmtActual,getDeviation:getDeviation,
       classCMV:{equity:eqCMV,debt:debtCMV,hybrid:hybridCMV,reit:reitCMV,commodity:commodityCMV}};   /* KI-146 */
   };
   function renderIPS(){
@@ -13309,7 +13497,8 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
         if(isNewSub) subCell='<td class="ips-sub-cell" style="background:#D9D9D9;color:#000;border-right:1px solid #BFBFBF;" rowspan="'+spans.sub[i]+'">'+(row[1]||'&nbsp;')+'</td>';
         html+='<tr class="'+(isNewSec?'ips-row-newsec':'')+'">';
         html+=secCell+subCell;
-        html+='<td class="ips-part-cell'+(isNewSec?' ips-part-bold':'')+'">'+row[2]+'</td>';
+        var _part=(calcKey==='snScheme'&&_IPS.schemeParticulars)?_IPS.schemeParticulars(row[2]):row[2];   /* CR-0024: the line it reads */
+        html+='<td class="ips-part-cell'+(isNewSec?' ips-part-bold':'')+'">'+(_part===row[2]?row[2]:_part.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'))+'</td>';
         html+='<td class="ips-range-cell">'+rangeDisp+'</td>';
         html+='<td class="ips-actual-cell">'+actualStr+'</td>';
         html+='<td class="ips-dev-cell '+devCls+'">'+devDisp+'</td>';
@@ -13331,6 +13520,8 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       '<div style="display:flex;align-items:center;gap:8px"><label style="font-family:Cambria,serif;font-size:12px;font-weight:bold">Profile:</label>'+selHtml+'</div>'+
       '</div>'+
       '<div id="ips-tbl-wrap">'+buildTable(storedProf)+'</div>'+
+      /* CR-0024: the holdings the Single Scheme row adds */
+      ((_IPS.schemeEvidence&&_IPS.schemeEvidence())?'<p class="ips-note ips-scheme-note">'+_IPS.schemeEvidence().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</p>':'')+
       '<p class="ips-note">IPS norms per Centricity IPS Profiles. Ranges show the Min&ndash;Max band for the selected profile. Portfolio Actual sourced from the uploaded base file: equity mcap / single sector / single stock from Equity Analytics; single issuer &amp; ratings from Debt Analytics (model groups AA &amp; below incl. BBB); closed-ended from the Liquidity chart. "Within" = inside IPS range; a signed value shows the breach beyond the band.</p>'+
       '</div>';
 

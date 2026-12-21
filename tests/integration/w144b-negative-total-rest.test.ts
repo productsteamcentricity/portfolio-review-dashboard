@@ -308,9 +308,14 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // Client and Distributor Allocation on one page, and notes without internal words. No other figure moves.
 // Re-pinned again the same day (the Review snapshot's banner carries the allocation insight): no other slide and no cell moves,
 // but the Audit Log's line about the deck.
+// CR-0024 (W-209): re-pinned after comparing every file of the two-families IRR fixture with base 6d0d97d, part by part: the
+// family deck moves only on C-12 (the Single Scheme row names its scheme; its evidence is in the slide notes); each workbook moves
+// only through its Audit Log line about the deck; no other slide or cell moves.
+// Re-pinned again by CR-0024 round 2 (D254: schemes only, split spellings joined, one line on the slide): compared again with base
+// 6d0d97d, the same: C-12 and the slide notes on the family deck, the Audit Log lines of the workbooks; no vm hash moves.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '8f564939aa01a53e025412afd03e9660b77958713271b360597646db179ebbf1', book: '22679d61b7820475dd0f96dd99473e5adbaff6caf8dab848a069b693f333aeee', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
-  ZULU: { deck: 'd008c4767d7b184984e7361c96f7213d95b67569dac8cdfecdf3e0320b37ac28', book: '9946b726b0d72c873974bef346a0b032bd37a9c27258555568a3d219d9577dab', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
+  Z2: { deck: '21ad6d321fede3f9ca3c79c114afa67ead8d32d7d295172a6b7fb0400ae8d6cb', book: 'f13afedd787f279caca60174fb360e4644e731aac34c7b627a582aecdc5d44a0', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
+  ZULU: { deck: '5f0fbb966b80aac439383a21e4021c114abd7f24b5305599b81384528d31260c', book: 'f3833e5081a1cda86eadbfc76cacf47e78204ccd8dde56bdecd9ab1d636d2fa6', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

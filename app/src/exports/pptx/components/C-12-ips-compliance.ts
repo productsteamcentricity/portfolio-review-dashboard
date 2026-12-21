@@ -2,10 +2,11 @@
 // drawn from section 2's view-model (views/ips-vm.ts), native and editable: the profile line, then one table of the 28 rows
 // (Asset Class, Asset Type, Particulars, IPS Range, Portfolio Actual, Status), each section's first row shaded, the status
 // in green when within the band and in red beyond it. Every text is the view-model's; nothing here computes a figure.
-// KI-018: when the rows take two slides they are shared evenly, so the second never carries a single row.
+// KI-018: when the rows take two slides they are shared evenly, so the second never carries a single row. CR-0024: the Single
+// Scheme row's name is shortened at a word to stay on one line (views/ips-vm.ts fitParticulars).
 
 import type { IpsRowVM, IpsVM } from '../../../views/ips-vm.ts';
-import { IPS_COLS } from '../../../views/ips-vm.ts';
+import { IPS_COLS, fitParticulars } from '../../../views/ips-vm.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import { addChrome, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
@@ -70,6 +71,9 @@ export function renderC12(pptx: PptxPresentation, source: IpsVM, opts: { logo: L
   const sum = C12_LAYOUT.shares.reduce((a, x) => a + x, 0);
   const widths = C12_LAYOUT.shares.map((s) => (t.width * s) / sum);
   const lefts = widths.map(() => C21_LAYOUT.table.margin[3] as number);
+  // CR-0024 round 2: the Single Scheme row names its scheme on one line (the name shortened at a word when it does not fit)
+  const box = (widths[2] as number) - (lefts[2] as number) - (C21_LAYOUT.table.margin[1] as number);
+  vm.rows = vm.rows.map((r) => (r.scheme ? { ...r, particulars: fitParticulars(r.scheme, (x) => measure.lines(x, typeSize('table'), r.sectionSpan > 0, box) === 1) } : r));
   const headerH = measuredRowHeight([...IPS_COLS], widths, lefts, true, measure);
   const heights = vm.rows.map((r) => measuredRowHeight(c12Texts(r), widths, lefts, r.sectionSpan > 0, measure));
   const foot = fitFootnote(vm.slide.notes, measure);

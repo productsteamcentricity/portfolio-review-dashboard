@@ -1,7 +1,7 @@
 # CR-0021: a fund name reads the same however its index number and common words are written; Direct rows read the holding's own scheme
 
 - **Asked:** 18 Dec 2026, the owner: a fund's own performance and AUM for every fund, checked across all funds.
-- **Status:** built on `fix/cr0021-index-number-names`; goes live only on the owner's "publish" (current dashboard) and "release" (new dashboard).
+- **Status:** published on 21 Dec 2026 (PR #277), on both dashboards.
 - **Review:** one independent review (code and finance together).
 
 ## The rules, on both dashboards
