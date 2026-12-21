@@ -6,10 +6,11 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ### Changed (CR-0024, on both dashboards; in review)
 - **IPS Profile Compliance, Single Scheme exposure** reads the largest scheme in the scope with its holdings added: a mutual fund
-  or SIF whatever the plan, option, folio or holder; a PMS strategy or an AIF by its record; a fund not matched by its exact name;
-  a share or a bond each holding apart, as before. The row names the scheme and the holdings added are listed (the new dashboard's
-  notes, the current page's tab); the IPS slide names it on both. `tools/patches/2026-12-21-cr0024-ips-single-scheme.js`.
-- `index.html` MD5 `C622D5973E3AD2152FD555CEEBF28CD8` → `68EAA70816CA15CE6572ED01C5730E27` (14,811,562 → 14,814,434 bytes). Record:
+  or SIF whatever the plan, option, folio or holder; a PMS strategy or an AIF by its record; a fund not matched by the line its name
+  normalises to, never a guess. Shares, bonds, deposits, REITs and InvITs are not on this row (the single-stock and single-issuer
+  rows read them). The row names the scheme and the holdings added are listed (the new dashboard's notes, the current page's tab);
+  the IPS slide names it on both, on one line. `tools/patches/2026-12-21-cr0024-ips-single-scheme.js`.
+- `index.html` MD5 `C622D5973E3AD2152FD555CEEBF28CD8` → `5973DB06DE0E3A8FAA73D10AE2DC8127` (14,811,562 → 14,816,484 bytes). Record:
   [CR-0024](docs/change-requests/CR-0024-ips-single-scheme.md).
 
 ### Changed (CR-0019, on both dashboards; in review)
