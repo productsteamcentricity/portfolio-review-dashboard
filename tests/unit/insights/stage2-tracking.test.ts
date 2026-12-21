@@ -1,4 +1,4 @@
-// covers: CIO-D6 insights stage 2 index tracking
+// covers: CR-0020 D257 CIO-D6 insights stage 2 index tracking
 // W-208 round 5: CIO-D6, how an index fund or ETF tracks its index, on small synthetic books read by hand. The index is
 // identified from the scheme's name against the index returns table (the longest name, word for word); the tracking
 // difference of each period is the fund's return minus the index's total return, in basis points, same date; a finding when

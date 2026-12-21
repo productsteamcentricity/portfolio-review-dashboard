@@ -1,4 +1,4 @@
-// covers: CIO-D6 insights stage 2 review fixes round 7
+// covers: CR-0020 D257 CIO-D6 insights stage 2 review fixes round 7
 // W-222 (check V-201): CIO-D6's peer reading (D259) never excuses a fund beyond its peers on one period, and never blames a
 // fund for another fund's gap; the debt issuer table keeps money-market placements apart from issuers (D263). Each test
 // failed before its fix and passes after it.

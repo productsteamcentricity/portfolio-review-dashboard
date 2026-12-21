@@ -1,4 +1,4 @@
-// covers: CIO-D3 CIO-F2 CIO-F3 CIO-G1 CIO-G3 CIO-H3 CIO-I2 CIO-X2 CIO-X4 insights stage 2 page texts on the parity books
+// covers: CR-0020 D257 CIO-D3 CIO-F2 CIO-F3 CIO-G1 CIO-G3 CIO-H3 CIO-I2 CIO-X2 CIO-X4 insights stage 2 page texts on the parity books
 // The four stage-2 page texts (pages-stage2.ts) on the two parity books (synthetic), family and client scope: every sentence
 // and every evidence label passes the language lints; no finding prints on two pages; the tax of acting is never an item of
 // its own; a page with nothing to say has one line; the text is deterministic; stage 1's output is untouched. With

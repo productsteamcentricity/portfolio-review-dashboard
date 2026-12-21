@@ -1,4 +1,4 @@
-// covers: CIO-D3 CIO-F2 CIO-G1 CIO-G3 CIO-H3 CIO-I2 CIO-X4 insights stage 2 page texts on synthetic books
+// covers: CR-0020 D257 CIO-D3 CIO-F2 CIO-G1 CIO-G3 CIO-H3 CIO-I2 CIO-X4 insights stage 2 page texts on synthetic books
 // Known texts of the four stage-2 pages (pages-stage2.ts) on small synthetic books, one per page at least, read by hand
 // against the findings' figures: book D (fund quality, a fund not paid for its risk, with the tax of redeeming it attached),
 // book H (cost: funds of funds), books I and F (debt: duration beyond the band, lower-rated paper) and books A and V (PMS and

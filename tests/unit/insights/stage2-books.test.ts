@@ -1,4 +1,4 @@
-// covers: CIO-D3 CIO-F2 CIO-F3 CIO-G1 CIO-G3 CIO-H3 CIO-I2 CIO-X2 CIO-X4 insights stage 2 on the parity books
+// covers: CR-0020 D257 CIO-D3 CIO-F2 CIO-F3 CIO-G1 CIO-G3 CIO-H3 CIO-I2 CIO-X2 CIO-X4 insights stage 2 on the parity books
 // The stage-2 tests through the new dashboard's adapter on the two parity books (family-a, sweep-1; synthetic), family scope
 // and one client scope: the stage-1 facts from the store's own run (cioRunOfState), the stage-2 facts from the same review
 // (the MF Analysis section's records, the scope's debt look-through, the tax lots of section 7). Proved here: adding the

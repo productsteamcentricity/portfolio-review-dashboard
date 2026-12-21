@@ -1,4 +1,4 @@
-// covers: CIO-D3 CIO-D6 CIO-F2 CIO-F3 CIO-G1 CIO-G3 CIO-H3 CIO-I2 CIO-X2 CIO-X4 insights stage 2 current page adapter
+// covers: CR-0020 D257 CIO-D3 CIO-D6 CIO-F2 CIO-F3 CIO-G1 CIO-G3 CIO-H3 CIO-I2 CIO-X2 CIO-X4 insights stage 2 current page adapter
 // W-208 round 5: the current page's stage-2 facts (app/src/insights/legacy-stage2-adapter.ts) against the new dashboard's,
 // on the two parity books (family scope), headless: the current page run whole through tools/engine-host.js and its own UI
 // script (tests/parity/both-live.ts), its stage-1 facts by feat/cio-live's adapter (a fixture pinned by content, W-217),

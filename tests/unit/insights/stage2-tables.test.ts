@@ -1,4 +1,4 @@
-// covers: CIO-D3 CIO-G1 CIO-H3 insights stage 2 evidence tables and page lints
+// covers: CR-0020 D257 CIO-D3 CIO-G1 CIO-H3 insights stage 2 evidence tables and page lints
 // W-208 round 4 (D257): the evidence tables of the stage-2 pages (pages-stage2-tables.ts) on small synthetic books, read by
 // hand: every column with a header, a unit and a base, every cell a number or a named gap, and totals that are the sums of
 // their rows (the cost total is the cost section's own figure). Then the round's wording lints, each shown to refuse the

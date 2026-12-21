@@ -1,4 +1,4 @@
-// covers: CIO-D6 CIO-F2 CIO-D3 CIO-X4 insights stage 2 review fixes round 6
+// covers: CR-0020 D257 CIO-D6 CIO-F2 CIO-D3 CIO-X4 insights stage 2 review fixes round 6
 // W-217 (review V-198): the fixes of stage 2's round 6, each on a small synthetic book read by hand. Every test here failed
 // before its fix and passes after it.
 

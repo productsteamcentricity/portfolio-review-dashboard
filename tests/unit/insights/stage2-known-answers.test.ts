@@ -1,4 +1,4 @@
-// covers: CIO-D3 CIO-H3 CIO-F2 CIO-F3 CIO-I2 CIO-G1 CIO-G3 CIO-X2 CIO-X4 insights stage 2
+// covers: CR-0020 D257 CIO-D3 CIO-H3 CIO-F2 CIO-F3 CIO-I2 CIO-G1 CIO-G3 CIO-X2 CIO-X4 insights stage 2
 // The shared insight engine, stage 2 (app/src/insights/tests/stage2.ts): each test against figures worked by hand from the
 // books below, not from the code. Synthetic funds and money; scheme names are labels only. For each test: it fires with the
 // right figures, stays silent where it should, is data limited (or not evaluated) where an input is missing, and does not

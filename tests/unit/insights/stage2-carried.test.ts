@@ -1,4 +1,4 @@
-// covers: CIO-C2 CIO-C3 CIO-D4 CIO-F1 insights stage 2 carried tests
+// covers: CR-0020 D257 CIO-C2 CIO-C3 CIO-D4 CIO-F1 insights stage 2 carried tests
 // CIO-C2, C3, D4 and F1 are on the stage-2 list (BUILD-PLAN section 2) but were built in stage 1 (W-199, W-201, W-205) and
 // already feed page 1; they are NOT rebuilt or re-registered here (a second copy would count the same finding twice). Their
 // known answers are in part2-known-answers.test.ts (book P and Q: each fires with its figures, and C2 not applicable, D4
