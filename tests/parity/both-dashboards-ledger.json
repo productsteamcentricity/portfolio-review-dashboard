@@ -47,15 +47,18 @@
    "status": "decided",
    "subject": "ips",
    "key": "(asset type > (equity|debt|commodities.*)|listed equity|international equity|cash & cash equivalent)$",
-   "reference": "OD-13 (IP-01)",
-   "note": "Asset-type, listed, international and cash rows are measured on the OD-13 basis."
+   "reference": "OD-13 (CR-0027), LT-23 (the owner's ruling of 3 Dec 2026 on hybrid schemes)",
+   "note": "Both pages measure these rows on the OD-13 basis; the new look-through reads a hybrid's debt sleeve from the vendor's rows, so on some sweep families Debt, the hybrid remainder that Commodities take and the cash row move by about 0.1 point.",
+   "books": [
+    "sweep"
+   ]
   },
   {
    "id": "BD-05",
    "status": "decided",
    "subject": "ips",
-   "key": "(unlisted|bbb & below)",
-   "reference": "OD-13 (IP-02), port rule 2b (IP-03)",
+   "key": "bbb & below",
+   "reference": "port rule 2b (IP-03)",
    "note": "A row that is not measured is a dash.",
    "kind": "differs",
    "new": "^—$"
