@@ -13,7 +13,7 @@ import { readBlock } from '../../data/refdata.ts';
 import type { CostPlan } from '../../engine/cost.ts';
 import { PLAN_WORD } from '../../views/cost-vm.ts';
 import { ALLOCATION_TITLE, allocationStatus, IPS_COLS, IPS_EMPTY, IPS_TITLE, ipsVMOf, type AllocationVM, type IpsVM } from '../../views/ips-vm.ts';
-import { categoryText, type Band, type CategoryId, type CategoryTarget } from '../../engine/ips-profiles.ts';
+import { categoryText, IPS_LIMIT_CEILING, limitProblem, type Band, type CategoryId, type CategoryTarget } from '../../engine/ips-profiles.ts';
 import { UNIT_WORD, type IpsKey } from '../../engine/ips-rows.ts';
 import { IPS_ROWS } from '../../engine/ips.ts';
 import { Group } from './group.tsx';
@@ -44,10 +44,19 @@ export type IpsHandlers = {
 const typed = (e: Event): number | null => { const t = (e.currentTarget as HTMLInputElement).value.trim(); const n = t === '' ? NaN : Number(t); return Number.isFinite(n) ? n : null; };
 export const OWN = "analyst's own";
 export const RESET_TO_PROFILE = 'Reset to profile';
+/** The highest max each unit's box offers (engine/ips-profiles.ts IPS_LIMIT_CEILING). */
+const TOP = { pct: IPS_LIMIT_CEILING.pct, yrs: IPS_LIMIT_CEILING.yrs, bps: IPS_LIMIT_CEILING.bpsMax } as const;
 
 /** CR-0025: the "Adjust" fold: every band and every category target, each box the value in use. Hook-free. */
 export function IpsAdjust({ vm, on }: { vm: IpsVM; on: IpsHandlers }) {
   const r = vm.resolved;
+  // W-220: a value the check refuses is not sent; the box shows limitProblem's reason in the browser's own message
+  const offer = (e: Event, k: IpsKey, b: Band): void => {
+    const box = e.currentTarget as HTMLInputElement;
+    const why = limitProblem(k, b);
+    box.setCustomValidity?.(why ?? '');
+    if (why === null) on.limit?.(k, b); else box.reportValidity?.();
+  };
   return (
     <details class="ips-adjust" id="ips-adjust">
       <summary>Adjust the {r.name} profile for this family{r.adjusted ? ` (${r.changes.length} changed)` : ''}</summary>
@@ -65,9 +74,9 @@ export function IpsAdjust({ vm, on }: { vm: IpsVM; on: IpsHandlers }) {
                   <th scope="row">{row[2]}</th>
                   <td class="num">{lim.profileBand}</td>
                   <td class="num">{lim.unit === 'bps' ? '0' : <input type="number" class="ips-num" id={`ips-min-${k}`} min="0" step="any" value={String(lim.min)} aria-label={`${row[2]} min`}
-                    onChange={(e) => { const v = typed(e); if (v !== null) on.limit?.(k, { min: v, max: lim.max }); }} />}</td>
-                  <td class="num"><input type="number" class="ips-num" id={`ips-max-${k}`} min="0" step={lim.unit === 'bps' ? '1' : 'any'} value={String(lim.max)} aria-label={`${row[2]} max`}
-                    onChange={(e) => { const v = typed(e); if (v !== null) on.limit?.(k, { min: lim.min, max: v }); }} /></td>
+                    onChange={(e) => { const v = typed(e); if (v !== null) offer(e, k, { min: v, max: lim.max }); }} />}</td>
+                  <td class="num"><input type="number" class="ips-num" id={`ips-max-${k}`} min={lim.unit === 'bps' ? String(IPS_LIMIT_CEILING.bpsMin) : '0'} max={String(TOP[lim.unit])} step={lim.unit === 'bps' ? '1' : 'any'} value={String(lim.max)} aria-label={`${row[2]} max`}
+                    onChange={(e) => { const v = typed(e); if (v !== null) offer(e, k, { min: lim.min, max: v }); }} /></td>
                   <td>{UNIT_WORD[lim.unit]}</td>
                   <td>{lim.own ? <span>{OWN} <button type="button" class="btn btn-small" onClick={() => on.limit?.(k, null)}>{RESET_TO_PROFILE}</button></span> : ''}</td>
                 </tr>

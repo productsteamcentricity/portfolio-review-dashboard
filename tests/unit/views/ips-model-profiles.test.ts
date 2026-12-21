@@ -28,13 +28,15 @@ import { createStore, deckInputsOf, ipsAuditOf, NO_IPS_ADJUST, type Store } from
 import type { ErTable } from '../../../app/src/engine/cost.ts';
 import { IPS_DEFAULT_PROFILE, IPS_PROFILES, IPS_ROWS } from '../../../app/src/engine/ips.ts';
 import {
-  CATEGORY_IDS, categoryActuals, MODEL_PORTFOLIOS, NO_IPS_OVERRIDES, parseModelPortfolios, resolveIps, type ResolvedIps,
+  CATEGORY_IDS, categoryActuals, limitProblem, MODEL_PORTFOLIOS, NO_IPS_OVERRIDES, parseModelPortfolios, resolveIps, type IpsOverrides, type ResolvedIps,
 } from '../../../app/src/engine/ips-profiles.ts';
-import { ipsBandText, parseIpsRange } from '../../../app/src/engine/ips-rows.ts';
+import { ipsBandText, parseIpsRange, type IpsKey } from '../../../app/src/engine/ips-rows.ts';
+import { cambria } from '../../../app/src/exports/pptx/measure.ts';
+import { deckOf } from '../../exports/pptx/sheet-deck.ts';
 import { buildAllocationVM, ipsVMOf, type IpsVM } from '../../../app/src/views/ips-vm.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import { buildScreenDeck } from '../../../app/src/exports/pptx/screen-deck.ts';
-import { C12_NAMES } from '../../../app/src/exports/pptx/components/C-12-ips-compliance.ts';
+import { C12_NAMES, renderC12 } from '../../../app/src/exports/pptx/components/C-12-ips-compliance.ts';
 
 const TABLE = refdataBlock('MF_ER_TABLE') as unknown as ErTable;
 const FILE = path.join(REPO, 'app', 'src', 'ui', 'components', 'ips-table.tsx');
@@ -102,6 +104,65 @@ describe('CR-0025: the data file', () => {
     for (const [min, max, u, t] of [[30, 50, 'pct', '30-50%'], [0, 0, 'pct', '0%'], [0, 2.5, 'yrs', '0-2.5'], [0, 60, 'bps', 'Max 60 bps'], [2.5, 12.75, 'pct', '2.5-12.75%']] as const) {
       assert.equal(ipsBandText(min, max, u), t);
       assert.deepEqual(parseIpsRange(t), { min, max });
+    }
+  });
+});
+
+describe('W-220 (V-204 F1, F2): the limits an analyst or the file may set', () => {
+  test('a duration above 50 years or a cost ceiling above 1000 bps is refused, as an override and in the file', () => {
+    for (const [key, band] of [['modDur', { min: 0, max: 1e21 }], ['modDur', { min: 0, max: 50.5 }], ['modDur', { min: 51, max: 60 }], ['portCost', { min: 0, max: 1e21 }], ['portCost', { min: 0, max: 1001 }]] as const) {
+      assert.match(limitProblem(key, band) ?? 'taken', key === 'modDur' ? /a duration above 50 years/ : /a cost ceiling above 1000 bps/, `${key} ${band.max}`);
+    }
+    assert.equal(limitProblem('modDur', { min: 0, max: 50 }), null, '50 years is taken');
+    assert.equal(limitProblem('portCost', { min: 0, max: 1000 }), null, '1000 bps is taken');
+    const { store } = storeWith();
+    const before = store.get().ipsAdjust;
+    store.dispatch({ type: 'ips-limit', key: 'modDur', band: { min: 0, max: 1e21 } });
+    store.dispatch({ type: 'ips-limit', key: 'portCost', band: { min: 0, max: 1e21 } });
+    assert.equal(store.get().ipsAdjust, before, 'the store takes neither');
+    assert.doesNotThrow(() => vmOf(store));
+    const bad = (edit: (f: any) => void, re: RegExp) => { const f = clone(); edit(f); assert.throws(() => parseModelPortfolios(f), re); };
+    bad((f) => { f.profiles[1].limits.modDur = '0-1000000000000000000000'; }, /limit modDur "0-1000000000000000000000": a duration above 50 years/);
+    bad((f) => { f.profiles[1].limits.modDur = '0-51'; }, /limit modDur "0-51": a duration above 50 years/);
+    bad((f) => { f.profiles[1].limits.portCost = 'Max 1000000000000000000000 bps'; }, /limit portCost "Max 1000000000000000000000 bps": a cost ceiling above 1000 bps/);
+    bad((f) => { f.profiles[1].limits.portCost = 'Max 1001 bps'; }, /a cost ceiling above 1000 bps/);
+  });
+
+  test('a cost ceiling below 1 basis point is refused, as an override and in the file', () => {
+    assert.match(limitProblem('portCost', { min: 0, max: 0 }) ?? 'taken', /a cost ceiling below 1 basis point/);
+    assert.equal(limitProblem('portCost', { min: 0, max: 1 }), null, '1 bps is taken');
+    const { store } = storeWith();
+    const before = store.get().ipsAdjust;
+    store.dispatch({ type: 'ips-limit', key: 'portCost', band: { min: 0, max: 0 } });
+    assert.equal(store.get().ipsAdjust, before);
+    const f = clone(); f.profiles[0].limits.portCost = 'Max 0 bps';
+    assert.throws(() => parseModelPortfolios(f), /limit portCost "Max 0 bps": a cost ceiling below 1 basis point/);
+  });
+
+  test('no accepted value makes the IPS section or slide C-12 throw', async () => {
+    // every accepted edge of every row: zero, the smallest step, a long fraction, just under and at the ceiling
+    const tops: Record<string, number> = { pct: 100, yrs: 50, bps: 1000 };
+    const accepted: Array<[IpsKey, { min: number; max: number }]> = [];
+    for (const row of IPS_ROWS) {
+      const k = row[4], u = row[5], top = tops[u]!;
+      const cands = u === 'bps'
+        ? [1, 2, 999, 1000].map((max) => ({ min: 0, max }))
+        : [[0, 0], [0, 1e-9], [1e-9, 1e-9], [0, 0.00005], [1 / 3, 2 / 3], [0, top - 1e-9], [top - 1e-9, top], [top, top], [0, top], [12.345678, 12.3456789]].map(([min, max]) => ({ min: min!, max: max! }));
+      for (const b of cands) { assert.equal(limitProblem(k, b), null, `${k} ${b.min}-${b.max} should be taken`); accepted.push([k, b]); }
+    }
+    const IpsBlock = (await loadTsx(FILE))['IpsBlock'] as (p: unknown) => unknown;
+    const { store } = storeWith();
+    const st = store.get();
+    const vmWith = (limits: IpsOverrides['limits'], profile: number) => ipsVMOf({ review: st.review!, lookthrough: st.lookthrough.result, choice: st.cost, erTable: TABLE, profile, overrides: { limits, categories: {} } });
+    for (const p of [0, 1, 2]) for (const [k, b] of accepted) assert.doesNotThrow(() => vmWith({ [k]: b }, p), `${k} ${b.min}-${b.max} on ${p}`);
+    // all rows at once at each edge, drawn on screen and on C-12
+    const edges = [(t: number) => ({ min: 0, max: t }), (t: number) => ({ min: t, max: t }), (t: number) => ({ min: 0, max: t - 1e-9 })];
+    for (const e of edges) {
+      const limits = Object.fromEntries(IPS_ROWS.map((r) => [r[4], r[5] === 'bps' ? { min: 0, max: 1000 } : e(tops[r[5]]!)])) as IpsOverrides['limits'];
+      const vm = vmWith(limits, 1);
+      assert.doesNotThrow(() => render(IpsBlock({ vm, on: { profile: () => {}, plan: () => {} } })));
+      const { inv } = await deckOf((pptx) => renderC12(pptx, vm, { logo: null, measure: cambria, previewMarker: null }));
+      assert.ok(inv.slides.length >= 1);
     }
   });
 });

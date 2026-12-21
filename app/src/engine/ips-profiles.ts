@@ -150,6 +150,20 @@ export type ModelPortfolios = { version: string; defaultProfile: ProfileId; prof
 const UNIT_OF: Readonly<Record<IpsKey, IpsUnit>> = Object.fromEntries(IPS_ROW_SHAPES.map((r) => [r[3], r[4]])) as Record<IpsKey, IpsUnit>;
 export const unitOf = (k: IpsKey): IpsUnit => UNIT_OF[k];
 
+/** W-220 (V-204 F1, F2): the ceilings a limit may take, in the file and as the analyst's own alike. A share is at most 100%.
+ * A modified duration is at most 50 years: the longest government bond issued in India runs 50 years, so no debt book's
+ * duration reaches it. A cost ceiling is from 1 to 1000 basis points a year: zero would put every book with any cost in
+ * breach, and 10% a year is far above any fee a client book carries (Growth's ceiling is 110 bps). */
+export const IPS_LIMIT_CEILING = { pct: 100, yrs: 50, bpsMin: 1, bpsMax: 1000 } as const;
+/** The reason a band's bounds in the row's unit are out of range, or null. */
+function rangeProblem(u: IpsUnit, max: number): string | null {
+  if (u === 'pct' && max > IPS_LIMIT_CEILING.pct) return 'a percent above 100';
+  if (u === 'yrs' && max > IPS_LIMIT_CEILING.yrs) return `a duration above ${IPS_LIMIT_CEILING.yrs} years`;
+  if (u === 'bps' && max < IPS_LIMIT_CEILING.bpsMin) return 'a cost ceiling below 1 basis point';
+  if (u === 'bps' && max > IPS_LIMIT_CEILING.bpsMax) return `a cost ceiling above ${IPS_LIMIT_CEILING.bpsMax} bps (10% a year)`;
+  return null;
+}
+
 /** A band that reads as the row's unit writes it: a percent row "a-b%" or "a%", a years row "a-b", the cost row "Max n bps". */
 function bandProblem(k: IpsKey, s: unknown): string | null {
   if (typeof s !== 'string') return 'is not a text';
@@ -159,7 +173,8 @@ function bandProblem(k: IpsKey, s: unknown): string | null {
   if (!shapeOk || !r) return `"${s}" does not read as a ${u === 'bps' ? 'cost ceiling (Max n bps)' : u === 'yrs' ? 'band in years (a-b)' : 'percent band (a-b%)'}`;
   if (r.min > r.max) return `"${s}": the min is above the max`;
   if (u === 'pct' && r.max > 100) return `"${s}": above 100%`;
-  return null;
+  const range = rangeProblem(u, r.max);
+  return range === null ? null : `"${s}": ${range}`;
 }
 
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
@@ -306,9 +321,11 @@ export function limitProblem(key: IpsKey, b: Band): string | null {
   const u = UNIT_OF[key];
   if (!isNum(b.min) || !isNum(b.max) || b.min < 0 || b.max < 0) return 'enter numbers of zero or more';
   if (b.min > b.max) return 'the min is above the max';
-  if (u === 'pct' && b.max > 100) return 'a percent above 100';
   if (u === 'bps' && (b.min !== 0 || !Number.isInteger(b.max))) return 'the cost ceiling is a whole number of basis points';
-  return null;
+  const range = rangeProblem(u, b.max);
+  if (range !== null) return range;
+  // the band as the table writes it must read back (a guard: within the ceilings above it always does)
+  return parseIpsRange(ipsBandText(b.min, b.max, u)) === null ? 'a value the table cannot show' : null;
 }
 /** Checks an analyst's category target: null when it can be taken, else the reason. */
 export function categoryProblem(v: CategoryTarget): string | null {
