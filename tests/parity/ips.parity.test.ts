@@ -39,7 +39,7 @@ let compared = 0;
 let schemeCompared = 0;
 /** CR-0024: the runs whose Single Scheme row adds more than one holding. */
 const merged = new Set<string>();
-/** V-184 F2: runs of a book with no hybrid: there the two bases of IP-01 differ only by what has no look-through data. */
+/** V-184 F2: runs of a book with no hybrid: there both pages measure Equity and Debt as the class values (CR-0027, OD-13). */
 const plain = new Map<string, { gap: boolean; differs: string[] }>();
 
 const CR = 1e7;
@@ -160,4 +160,11 @@ test('V-184 F2: on a book with no hybrid and look-through data for every equity 
   const whole = [...plain].filter(([, v]) => !v.gap);
   assert.ok(whole.length >= 2, `${whole.length} such runs`);
   for (const [run, v] of whole) assert.deepEqual(v.differs, [], run);
+});
+test('CR-0027 (OD-13): the allocation rows of the two pages are equal on every run, but for a book the live reader does not read (IP-05), labels that are no class name (IP-06) and the sweep\'s look-through (IP-07)', () => {
+  const FIELDS = ['effEq', 'effDebt', 'reit', 'commodity', 'listedOfEq', 'unlistedOfEq', 'dirUnlisted', 'fundUnlisted', 'intlEq'];
+  const known = ledger.entries.filter((e) => ['IP-05', 'IP-06', 'IP-07'].includes(e.id)).map((e) => new RegExp(e.run));
+  const left = diffs.filter((d) => FIELDS.includes(d.field) && !known.some((re) => re.test(d.run))).map((d) => `${d.run} ${d.kind} ${d.field}: ${JSON.stringify(d.legacy)} / ${JSON.stringify(d.new)}`);
+  assert.deepEqual(left.slice(0, 10), [], `${left.length} differences`);
+  assert.ok(runs >= 20 && diffs.length > 0, 'the runs were made');
 });
