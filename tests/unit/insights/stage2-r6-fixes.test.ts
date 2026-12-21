@@ -257,8 +257,9 @@ describe('fix 9: the tables', () => {
   test('every "not read" cell carries its reason (the risk record\'s date included)', () => {
     const f = withStage2Facts(book([{ key: 'Alpha Flexi', cr: 10, cat: 'Flexi Cap' }]), {});
     const t = qualityEvidence(f).tables.find((x) => x.id === 'quality.funds')!;
-    for (const r of t.rows) for (const c of Object.values(r.cells)) if ('gap' in c && /^not read/.test(c.gap)) assert.match(c.gap, /^not read: \S/, c.gap);
-    assert.match((t.rows[0]!.cells.asOf as { gap: string }).gap, /^not read: no MF Analysis/);
+    // W-240: a reason is the reason alone (the slide and the screen print "Not read" once before it)
+    for (const r of t.rows) for (const c of Object.values(r.cells)) if ('gap' in c) assert.match(c.gap, /^(?!not read)\S/, c.gap);
+    assert.match((t.rows[0]!.cells.asOf as { gap: string }).gap, /^no MF Analysis/);
   });
   test('the debt issuer table: cash and repo, gold and silver, REIT units apart and never read against the limit; totals add up', () => {
     const base = withDetail(book([{ key: 'Debt Fund', cr: 20, cls: 'Debt', cat: 'Corporate Bond' }, { key: 'Eq', cr: 80 }]), { debt: { exposureCr: 20, coverage: 1 }, profile: BALANCED });
