@@ -26,7 +26,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - `index.html` MD5 `915A9B7A94DC684942D9D2D8BF1FDA9A` → `81ABA6611D13E468C4382B57FD30A1CC` (14,826,281 → 14,836,381 bytes). Record:
   [CR-0023](docs/change-requests/CR-0023-own-lookthrough.md).
 
-### Changed (CR-0021, on both dashboards; in review)
+### Changed (CR-0021, on both dashboards; live on 21 Dec 2026, PR #277)
 - **Fund names** read the same whether an index number is written apart ("Nifty 100") or joined ("Nifty100"), and whether "ETF",
   "FoF", "Equal Weight" and "Large Midcap" are written short or long.
 - **Name matching:** a holding whose name carries index numbers or names an index family takes only a record with the same

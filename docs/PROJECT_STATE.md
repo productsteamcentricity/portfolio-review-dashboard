@@ -1,6 +1,13 @@
 # Project state
 
-**Last updated:** 16 Dec 2026 (records round 27, registers-27; PRs #265, #266 and #261).
+**Last updated:** 21 Dec 2026 (release 3 branch; the rest as at 16 Dec 2026, records round 27, registers-27; PRs #265, #266 and #261).
+
+- **Release 3 (21 Dec 2026, branch `feat/live-batch-3`, in review; not the logos, CR-0022):** CR-0021 is published (PR #277, main
+  `4843b0b`); CR-0023 (the current dashboard's look-through, a list of the holding's own scheme) and CR-0024 (the IPS single-scheme row,
+  both dashboards) are joined on it. The page: main's page `C622D597` + the CR-0021, CR-0023 and CR-0024 scripts = 14,841,303 bytes,
+  MD5 `CAE808D0191324B7988F5A180114E5A4`, SHA-256 `befdf3ee5f10a8c120acf64969baca7c5acea78c3bbb2bc94ca35c660179b920`; `/next/` 15,976,093
+  bytes, SHA-256 `e93cd5c09a3aebfef79f5ee1beca5f150d3550a6371b7ea679844bf1cb892dac`. Open follow-ups: KI-533 and KI-536. Goes live only on
+  the owner's "publish" and "release".
 
 - **November 2026 data refresh (15 Dec 2026):** live with PR #257 (merged 15 Dec 16:42, main `6bcf80b`): performance, SIF, look-through, risk ratios and expense
   ratios as on 30 Nov 2026 on the live page and on `/next/`. The expense ratios on base terms for both plans are live with
