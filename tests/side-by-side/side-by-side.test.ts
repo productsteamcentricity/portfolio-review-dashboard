@@ -93,9 +93,7 @@ describe('side-by-side: the legacy engine and the new build on the same syntheti
     assert.equal(result.diffs.filter((d) => d.field === 'route').length, 0);
     // each probe row's difference is classified by its own entry, with the class its ledger answer gives
     const expect: Array<[RegExp, string, string]> = [
-      [/multi - cap/i, 'SB-08', 'correction'], [/icici pru bse liquid/i, 'SB-09', 'correction'], [/sbi nifty 1d/i, 'SB-10', 'correction'],
-      [/icici pru bluechip/i, 'SB-12', 'correction'],
-      [/axis gold/i, 'SB-13', 'correction'], [/kotak gold/i, 'SB-14', 'correction'],
+      [/icici pru bse liquid/i, 'SB-09', 'correction'], [/sbi nifty 1d/i, 'SB-10', 'correction'],
       [/infosys/i, 'SB-17', 'improvement'],
     ];
     for (const [re, id, cls] of expect) {
@@ -127,6 +125,19 @@ describe('side-by-side: the legacy engine and the new build on the same syntheti
     // Nifty 50 ETF and show its own figures, in the Direct list too (a single plan)
     assert.ok(!result.diffs.some((d) => /tata nifty 50 exchange/i.test(d.key)), 'tata nifty 50 exchange traded fund: parity expected');
     assert.deepEqual([by(legacy, /tata nifty 50 exchange/i).matched, by(next, /tata nifty 50 exchange/i).matched], ['Tata Nifty 50 ETF', 'Tata Nifty 50 ETF']);
+    // SB-08 and SB-12 retired (CR-0021): "Multi - Cap" reads as "Multi-Cap" on the live page, and the live page pins the
+    // owner's renamed-scheme list (line 1: ICICI Pru Bluechip Fund is ICICI Pru Large Cap Fund), so both builds match the
+    // fund's own scheme
+    for (const [re, fund] of [[/multi - cap/i, 'Aditya Birla SL Multi-Cap Fund-Reg(G)'], [/icici pru bluechip/i, 'ICICI Pru Large Cap Fund(G)']] as const) {
+      assert.ok(!result.diffs.some((d) => re.test(d.key)), `${re}: parity expected`);
+      assert.deepEqual([by(legacy, re).matched, by(next, re).matched], [fund, fund]);
+    }
+    // SB-13, SB-14 retired (CR-0021): an ETF record is taken only by a name that says ETF, so the synthetic Gold spellings
+    // read the Gold fund itself on both builds
+    for (const [re, fund] of [[/axis gold/i, 'Axis Gold Fund-Reg(G)'], [/kotak gold/i, 'Kotak Gold Fund(G)']] as const) {
+      assert.ok(!result.diffs.some((d) => d.section === 'holdings' && re.test(d.key)), `${re}: parity expected`);
+      assert.deepEqual([by(legacy, re).matched, by(next, re).matched], [fund, fund]);
+    }
     // parity rows: a fund by its exact name, a share by name (legacy) and by ISIN (new), two non-MF classes
     for (const re of [/parag parikh/i, /hdfc bank/i, /office reit/i, /sample technologies/i]) {
       assert.ok(!result.diffs.some((d) => d.section === 'holdings' && re.test(d.key)), `${re}: parity expected`);
@@ -134,18 +145,19 @@ describe('side-by-side: the legacy engine and the new build on the same syntheti
     assert.equal(by(next, /hdfc bank/i).matched, 'hdfc bank');
     assert.equal(by(next, /office reit/i).route, 'other (REITs and InvITs)');
     assert.equal(by(next, /sample technologies/i).route, 'other (Unlisted shares)');
-    // the report's "Fund matching" summary: 17 holdings, 10 alike, 7 differ (6 corrections, 1 improvement, no known gap)
+    // the report's "Fund matching" summary: 17 holdings, 14 alike, 3 differ (2 corrections, 1 improvement, no known gap)
     const m = result.matching;
-    assert.deepEqual([m.compared, m.same, m.rows.length], [17, 10, 7]);
+    assert.deepEqual([m.compared, m.same, m.rows.length], [17, 14, 3]);
     const per = (c: string): number => m.rows.filter((x) => x.class === c).length;
-    assert.deepEqual([per('correction'), per('improvement'), per('accepted-difference'), per('known-gap')], [6, 1, 0, 0]);
+    assert.deepEqual([per('correction'), per('improvement'), per('accepted-difference'), per('known-gap')], [2, 1, 0, 0]);
     const html = fundMatching(m);
-    assert.match(html, /The live page matched ICICI Pru US Bluechip Equity Fund\(G\); the new build matched ICICI Pru Large Cap Fund\(G\) by alias-pin \(pinned\)\. Why: correction/);
+    assert.match(html, /The live page matched ICICI Pru BSE Liquid Rate ETF\(G\); the new build matched ICICI Pru BSE Liquid Rate ETF\(IDCW\) by vendor-key \(exact\)\. Why: correction/);
     assert.doesNotMatch(html, /UTI Focused Fund|Kotak Infra|known gap/, 'no known gap is left in the fund-matching report');
-    // the entries pin each field's exact answer (CHAT-008 N1): another live-page fund for the Gold holding is unclassified
-    const moved = { ...legacy, holdings: legacy.holdings.map((h) => (/axis gold/i.test(h.name) ? { ...h, matched: 'Axis Gold Fund-Reg(G)' } : h)) };
+    // the entries pin each field's exact answer (CHAT-008 N1): another live-page fund for a classified holding is
+    // unclassified, and so is the Gold ETF again for the Gold holding (its entries are retired)
+    const moved = { ...legacy, holdings: legacy.holdings.map((h) => (/icici pru bluechip/i.test(h.name) ? { ...h, matched: 'ICICI Pru Large & Mid Cap Fund(G)' } : /axis gold/i.test(h.name) ? { ...h, matched: 'Axis Gold ETF' } : h)) };
     const r2 = compareSides('matching-probe', false, moved, next, ledger);
-    assert.deepEqual(r2.diffs.filter((d) => d.section === 'holdings' && /axis gold/i.test(d.key)).map((d) => [d.field, d.ledger]), [['matched', null], ['universe', 'SB-13']]);
+    assert.deepEqual(r2.diffs.filter((d) => d.section === 'holdings' && /icici pru bluechip|axis gold/i.test(d.key) && d.field === 'matched').map((d) => d.ledger), [null, null]);
   });
 
   test('the matching probe\'s performance rows follow the matches: each figure is the matched record\'s (kit phase 2 (b))', () => {
@@ -180,17 +192,21 @@ describe('side-by-side: the legacy engine and the new build on the same syntheti
       }
       checked[list]++;
     }
-    // 46 Regular and 32 Direct figures: every followed difference of the kit, the rows of SB-30, SB-31, SB-32, SB-34,
-    // SB-39 in both lists and SB-35, SB-36 in the Regular list. Before CR-0021 the Tata Nifty 50 ETF row (SB-33) added
-    // 7 in each list; before the alias lines 18 and 20 the two known-gap rows (SB-37, SB-38) added theirs
-    assert.ok(checked.regular >= 46 && checked.direct >= 32, `only ${checked.regular} Regular and ${checked.direct} Direct figures checked`);
-    // the gold rows of the Direct list (SB-40, SB-41): the live page shows the holding's own scheme's Direct plan, the
-    // new build nothing, while the live page's Regular list picks the ETF (SB-40, SB-41: accepted differences, KI-036 ties left unmatched)
-    for (const [name, own] of [['axis gold -reg(g)', 'Axis Gold Fund(G)-Direct Plan'], ['kotak gold (g)', 'Kotak Gold Fund(G)-Direct Plan']] as const) {
-      const key = `direct | commodity mf | fund | ${name}`;
-      assert.equal(rowOf(legacy, key).ref, own, `legacy Direct record of ${name}`);
-      for (const [t, v] of Object.entries(rowOf(legacy, key).returns)) assert.equal(v, fig(MFD, own, t), `${name} legacy direct ${t}`);
-      assert.ok(Object.values(rowOf(next, key).returns).every((v) => v === null), `${name}: new Direct row blank`);
+    // 19 Regular and 19 Direct figures: every followed difference of the kit, the rows of SB-31, SB-32 and SB-39 in both
+    // lists. Before CR-0021 the Multi-Cap and Bluechip rows (SB-30, SB-34) added 13 in each list, the Tata Nifty 50 ETF row
+    // (SB-33) 7 in each list and the Gold rows (SB-35, SB-36) 14 in the Regular list; before the alias lines 18 and 20 the
+    // two known-gap rows (SB-37, SB-38) added theirs
+    assert.ok(checked.regular >= 19 && checked.direct >= 19, `only ${checked.regular} Regular and ${checked.direct} Direct figures checked`);
+    // the gold rows (SB-35, SB-36, SB-40, SB-41 retired by CR-0021): both builds show the Gold fund's own record in the
+    // Regular list and its own Direct plan in the Direct list, with that record's figures
+    for (const [name, reg, own] of [['axis gold -reg(g)', 'Axis Gold Fund-Reg(G)', 'Axis Gold Fund(G)-Direct Plan'], ['kotak gold (g)', 'Kotak Gold Fund(G)', 'Kotak Gold Fund(G)-Direct Plan']] as const) {
+      for (const s of [legacy, next]) {
+        const rk = `regular | commodity mf | fund | ${name}`, dk = `direct | commodity mf | fund | ${name}`;
+        assert.equal(rowOf(s, rk).ref, reg, `${s.engine} Regular record of ${name}`);
+        assert.equal(rowOf(s, dk).ref, own, `${s.engine} Direct record of ${name}`);
+        for (const [t, v] of Object.entries(rowOf(s, rk).returns)) assert.equal(v, fig(MF, reg, t), `${name} ${s.engine} regular ${t}`);
+        for (const [t, v] of Object.entries(rowOf(s, dk).returns)) assert.equal(v, fig(MFD, own, t), `${name} ${s.engine} direct ${t}`);
+      }
     }
     // Direct list, new side: the renamed fund takes the owner alias's Direct target (fund-aliases.json line 1); an ETF
     // keeps its own figures as a single plan (KI-054; since CR-0021 the live page too: SB-29 and SB-33 retired)

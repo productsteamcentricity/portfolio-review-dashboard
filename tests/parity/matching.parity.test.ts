@@ -39,6 +39,11 @@ let queries: Query[] = [];
 let ms = 0;
 let calls = 0;
 const diffs: Diff[] = [];
+/* CR-0021: the live page pins lines of the owner's renamed-scheme list; the port leaves them to the owner-alias step of the
+   new dashboard (data/owner/fund-aliases.json, with its guards). A difference where the live page gives that line's Regular
+   target for the line's own key is that list, reported and never failed. */
+const OWNER_LINES = new Map((JSON.parse(fs.readFileSync(path.join(REPO, 'data', 'owner', 'fund-aliases.json'), 'utf8')) as { aliases: Array<{ key: string; regular: string }> }).aliases.map((x) => [x.key, x.regular] as const));
+const ownerLine = (d: Diff): boolean => d.legacy !== null && OWNER_LINES.get(nameKey(d.query.name)) === d.legacy && !PINS.some((p) => p.key === nameKey(d.query.name));
 const namedSeen = new Set<string>();
 
 function inBasis(s: string | null): boolean {
@@ -47,7 +52,7 @@ function inBasis(s: string | null): boolean {
 
 /** Report-only: the live engine changed since the basis, or the difference involves a name a refresh added. */
 function reportOnly(d: Diff): boolean {
-  return !basisMatches || !inBasis(d.query.origin) || !inBasis(d.legacy) || !inBasis(d.port);
+  return ownerLine(d) || !basisMatches || !inBasis(d.query.origin) || !inBasis(d.legacy) || !inBasis(d.port);
 }
 
 /** The kind of a mode (b) difference: an equal fuzzy score, or two candidates sharing the query's normalised name. */

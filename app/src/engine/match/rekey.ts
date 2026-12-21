@@ -135,6 +135,15 @@ export function singlePlanKey(k: string): boolean {
   return !k.includes('(');
 }
 
+/** CR-0021 (the live page's singlePlanFor): a holding shows a single-plan record in the Direct list only if its own name
+ * states no plan (Reg, Regular, Direct) or reads as an ETF's, and the record (its Regular match) is single-plan. */
+export function singlePlanFor(holdingName: string, k: string): boolean {
+  if (!singlePlanKey(k)) return false;
+  if (!/\b(reg|regular|direct|dir)\b/i.test(holdingName)) return true;
+  const t = ` ${nameKey(holdingName)} `;
+  return (t.includes(' etf ') || t.includes(' bees ')) && !t.includes(' fof ');
+}
+
 /** Look-through: the analytics key for a fund key, its own row first, else its scheme's other option (one portfolio).
  * Not wired yet: whether an IDCW holding may take its scheme's Growth analytics needs the financial reviewer's
  * confirmation when it is wired (Gate B of 10687a5, N3). */

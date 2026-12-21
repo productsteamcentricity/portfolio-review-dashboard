@@ -13,11 +13,11 @@ import path from 'node:path';
 import { REPO } from '../helpers/sheetjs.ts';
 import { loadLegacyEngine } from '../helpers/legacy-engine.ts';
 import { normalize, normalizeV2, splitIndexNumbers } from '../../app/src/engine/match/normalize.ts';
-import { bigNumbers, indexFamilies, matchInstrument, NEW_BUILD_MATCHING, sameBigNumbers } from '../../app/src/engine/match/instrument.ts';
+import { bigNumbers, etfForm, indexFamilies, matchInstrument, NEW_BUILD_MATCHING, sameBigNumbers, sameForm } from '../../app/src/engine/match/instrument.ts';
 import { aliasFor } from '../../app/src/engine/match/name-lists.ts';
 import { buildMatchContext } from '../../app/src/engine/match/resolve-holdings.ts';
 import { resolveInstrument } from '../../app/src/engine/match/crosswalk.ts';
-import { directTwin, directTwinIndex, singlePlanKey } from '../../app/src/engine/match/rekey.ts';
+import { directTwin, directTwinIndex, singlePlanFor, singlePlanKey } from '../../app/src/engine/match/rekey.ts';
 
 const block = (n: string): Record<string, unknown> => JSON.parse(fs.readFileSync(path.join(REPO, 'data', 'refdata', `${n}.json`), 'utf8')) as Record<string, unknown>;
 const N = (s: string): string => normalize(s).join(' ');
@@ -172,12 +172,56 @@ describe('CR-0021 round 2', () => {
       for (const name of new Set([k, apart(k), joined(k)])) {
         n++;
         const reg = resolveInstrument({ name, amc: '' }, ctx.universes.MF!, ctx.crosswalk, ctx.options).vendorKey ?? null;
-        const dir = reg ? directTwin(reg, idx) ?? (singlePlanKey(reg) ? reg : null) : null;
+        const dir = reg ? directTwin(reg, idx) ?? (singlePlanFor(name, reg) ? reg : null) : null;
         if (reg !== null && T(reg) !== T(k)) bad.push(`regular ${name} -> ${reg}`);
         if (dir !== null && T(dir) !== T(k)) bad.push(`direct ${name} -> ${dir}`);
       }
     }
     assert.equal(n, 2525);
     assert.deepEqual(bad, []);
+  });
+});
+
+describe('CR-0021 round 4', () => {
+  const F1: ReadonlyArray<readonly [string, string, string]> = [
+    ['Mirae Asset Nifty 100 ESG Sector Leaders', 'Mirae Asset Nifty 100 ESG Sector Leaders FoF-Reg(G)', 'Mirae Asset Nifty 100 ESG Sector Leaders FoF(G)-Direct Plan'],
+    ['Motilal Oswal Nasdaq 100', 'Motilal Oswal Nasdaq 100 FOF-Reg(G)', 'Motilal Oswal Nasdaq 100 FOF(G)-Direct Plan'],
+    ['Axis Silver', 'Axis Silver FoF-Reg(G)', 'Axis Silver FoF(G)-Direct Plan'],
+    ['Aditya Birla SL Gold', 'Aditya Birla SL Gold Fund-Reg(G)', 'Aditya Birla SL Gold Fund(G)-Direct Plan'],
+    ['Axis Gold', 'Axis Gold Fund-Reg(G)', 'Axis Gold Fund(G)-Direct Plan'],
+    ['Kotak Gold', 'Kotak Gold Fund(G)', 'Kotak Gold Fund(G)-Direct Plan'],
+    ['SBI Gold', 'SBI Gold Fund-Reg(G)', 'SBI Gold Fund(G)-Direct Plan'],
+  ];
+  const SUFFIX = [' -Reg(G)', ' (G)', ' - Direct Plan', ' - Regular Plan - Growth', ' Direct Growth'];
+  test('the form: an ETF record only for a name that says ETF; such a name, unless a fund of funds, only an ETF record', () => {
+    assert.equal(etfForm(normalize('Zeta Gold ETF')), true);
+    assert.equal(etfForm(normalize('Zeta Gold ETF FoF')), false);
+    assert.equal(sameForm(normalize('Zeta Gold -Reg(G)'), normalize('Zeta Gold ETF')), false);
+    assert.equal(sameForm(normalize('Zeta Gold ETF'), normalize('Zeta Gold Fund')), false);
+    assert.equal(sameForm(normalize('Zeta Gold ETF FoF'), normalize('Zeta Gold ETF')), true);
+    for (const opts of [undefined, NEW_BUILD_MATCHING]) assert.equal(matchInstrument('Zeta Gold -Reg(G)', '', ['Zeta Gold ETF', 'Zeta Gold Fund-Reg(G)'], undefined, opts), 'Zeta Gold Fund-Reg(G)');
+  });
+  test('a fund of ETFs is not an ETF (both normalisers agree)', () => {
+    const n = 'Motilal Oswal Developed Market Ex US ETFs Overseas Equity Passive FOF - Regular Plan - Growth';
+    assert.ok(normalize(n).includes('etfs') && !normalize(n).includes('etf'));
+    assert.ok(normalize('X Gold ETFs').includes('etf'));
+    const { E } = loadLegacyEngine();
+    for (const s of [n, 'X Gold ETFs', 'X Exchange Traded Funds FoF', 'X Multi - Cap Fund']) assert.equal(N(s), E.normalize(s).join(' '), s);
+  });
+  test('V-193 F1: 35 spellings of 7 schemes read their own Regular record and their own Direct plan on the new dashboard', () => {
+    const ctx = buildMatchContext({ MF_PERF: block('MF_PERF'), SIF_PERF: block('SIF_PERF'), AIF_PERF: block('AIF_PERF'), PMS_PERF: block('PMS_PERF'), STOCK_RET: block('STOCK_RET'), FUND_RANKS_CODES: block('FUND_RANKS_CODES'), PRODUCT_CLASS_RULES: block('PRODUCT_CLASS_RULES'), OWNER_FUND_ALIASES: JSON.parse(fs.readFileSync(path.join(REPO, 'data', 'owner', 'fund-aliases.json'), 'utf8')) });
+    const idx = directTwinIndex(Object.keys(block('MF_PERF_DIRECT')));
+    const bad: string[] = [];
+    for (const [stem, reg, dir] of F1) for (const sfx of SUFFIX) {
+      const r = resolveInstrument({ name: stem + sfx, amc: '' }, ctx.universes.MF!, ctx.crosswalk, ctx.options).vendorKey ?? null;
+      const d = r ? directTwin(r, idx) ?? (singlePlanFor(stem + sfx, r) ? r : null) : null;
+      if (r !== reg || d !== dir) bad.push(`${stem + sfx} -> ${r} / ${d}`);
+    }
+    assert.deepEqual(bad, []);
+  });
+  test('single-plan fallback: only for a name that states no plan or reads as an ETF', () => {
+    assert.equal(singlePlanFor('Zeta Gold -Reg(G)', 'Zeta Gold ETF'), false);
+    assert.equal(singlePlanFor('Zeta Gold ETF - Regular Plan', 'Zeta Gold ETF'), true);
+    assert.equal(singlePlanFor('Zeta Gold', 'Zeta Gold ETF'), true);
   });
 });

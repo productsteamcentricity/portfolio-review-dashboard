@@ -6,10 +6,10 @@
   "test": "tests/parity/matching.parity.test.ts",
   "basis": {
     "main": "0e483b620078c95d7aad0ba41b86b249639065e5",
-    "matcherSliceSha256": "5d553830d64a35d80a657f262fc2ca841a6661985df9c1969a687fae7c2c6c9c",
+    "matcherSliceSha256": "2a1da3860903865cdc911e3930b32c5d81b57788bb2d647b801987306d26414b",
     "matcherSlice": "the engine block from `var AMC_DISPLAY` to the start of the TAXATION section (tests/helpers/legacy-engine.ts matcherSlice): the AMC tables and key, the normaliser, the three name lists, matchInstrument and matchPMS",
-    "engineBlockSha256": "62ebe568459339c33f81c953961023f88adb7a68fb307531c15eca58a5f0a047",
-    "indexMd5": "6C79A1CE9D5934E87A686035D31D8DC9",
+    "engineBlockSha256": "129aa25b003621b2abba21faaf1d7dc923134f140d20ca7ef51d450236fcbed1",
+    "indexMd5": "FC2654C5528D4F9FBC3167C16BEDA0D9",
     "names": "tests/parity/matching-basis.json"
   },
   "notes": [
@@ -25,7 +25,7 @@
       "kind": "tie",
       "class": "correction",
       "reference": "KI-036",
-      "countAtBasis": 55,
+      "countAtBasis": 60,
       "description": "The legacy and the shipped order pick different candidates that have the same fuzzy score (shared tokens and Jaccard ratio), because each returns the first of equal scores in its own order. Neither answer is better; sprint 2 returns no match on such a tie."
     },
     {

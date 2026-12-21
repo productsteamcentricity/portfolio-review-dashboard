@@ -68,13 +68,17 @@ export function splitIndexNumbers(t: string): string {
 export function normalize(s: unknown): string[] {
   let t = legacyString(s).toLowerCase().replace(/&/g, ' ').replace(/-/g, ' ').replace(/\//g, ' ');
   t = splitIndexNumbers(t.replace(/[^a-z0-9 ]/g, ' '));
-  t = ' ' + t + ' ';
-  for (const [from, to] of COMPOUNDS) t = t.split(' ' + from + ' ').join(' ' + to + ' ');
+  /* CR-0021: one space between words, so "Multi - Cap" compounds as "Multi-Cap" does (the live page's normalize) */
+  t = ' ' + t.replace(/ +/g, ' ') + ' ';
+  /* CR-0021: in a name of a fund of funds, "ETFs" / "Exchange Traded Funds" stay plural ("etfs"): a fund of ETFs is not an
+   * ETF (the live page's normalize) */
+  for (const [from, to] of COMPOUNDS) t = t.split(' ' + from + ' ').join(' ' + (from === 'exchange traded funds' && t.includes(' fof ') ? 'etfs' : to) + ' ');
+  const fofName = t.includes(' fof ');
   const toks = t.split(/\s+/).filter((w) => w !== '' && !JUNK.has(w) && !LEGACY_PROTOTYPE_TOKENS.has(w));
   const seen = new Set<string>();
   const out: string[] = [];
   for (const tok of toks) {
-    const w = SYN.get(tok) ?? tok;
+    const w = fofName && tok === 'etfs' ? 'etfs' : SYN.get(tok) ?? tok;
     if (!seen.has(w)) {
       seen.add(w);
       out.push(w);

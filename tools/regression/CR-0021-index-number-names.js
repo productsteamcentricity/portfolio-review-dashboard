@@ -92,7 +92,7 @@ const MFP = Object.keys(REF.MF_PERF), MFD = Object.keys(REF.MF_PERF_DIRECT);
 
 /* ---- 5. the Direct list: a Direct record of the holding's own scheme, or a single-plan record ---- */
 const OWN = window.DIRECT_OWN;
-const directOf = (n, cache) => { const r = E.matchInstrument(n, '', MFP, cache.r); let d = r ? OWN.key(n, r, MFD, cache.d) : OWN.key(n, null, MFD, cache.d); if (!d && r && OWN.singlePlan(r)) d = r; return [r, d]; };
+const directOf = (n, cache) => { const r = E.matchInstrument(n, '', MFP, cache.r); let d = r ? OWN.key(n, r, MFD, cache.d) : OWN.key(n, null, MFD, cache.d); if (!d && r && OWN.singlePlanFor(n, r)) d = r; return [r, d]; };
 {
   const c = { r: {}, d: {} };
   [['ICICI Pru Nifty 100 ETF', 'ICICI Pru Nifty 100 ETF', 'an ETF with no Direct plan shows its own record, never the NASDAQ 100 fund\'s Direct record'],
@@ -167,6 +167,44 @@ const directOf = (n, cache) => { const r = E.matchInstrument(n, '', MFP, cache.r
   ok(n === 2525 && bad.reg.length === 0, '9.1 Regular performance: ' + n + ' names, none reads another scheme' + (bad.reg.length ? ' (' + bad.reg.slice(0, 3).join('; ') + ')' : ''));
   ok(bad.dir.length === 0, '9.2 Direct performance: none reads another scheme' + (bad.dir.length ? ' (' + bad.dir.slice(0, 3).join('; ') + ')' : ''));
   ok(bad.risk.length === 0, '9.3 risk ratios: none reads another scheme (a record filed under the fund\'s former name is its own, D233)' + (bad.risk.length ? ' (' + bad.risk.slice(0, 3).join('; ') + ')' : ''));
+}
+
+/* ---- 10. the form of a record, the single-plan rule, the owner's renamed-scheme list (round 4) ---- */
+{
+  /* review V-193 F1: 7 schemes written without "Fund" / "FoF", in 5 spellings each (35): each reads its own Regular
+     record and its own Direct plan, never the house ETF */
+  const F1 = [
+    ["Mirae Asset Nifty 100 ESG Sector Leaders", "Mirae Asset Nifty 100 ESG Sector Leaders FoF-Reg(G)", "Mirae Asset Nifty 100 ESG Sector Leaders FoF(G)-Direct Plan"],
+    ["Motilal Oswal Nasdaq 100", "Motilal Oswal Nasdaq 100 FOF-Reg(G)", "Motilal Oswal Nasdaq 100 FOF(G)-Direct Plan"],
+    ["Axis Silver", "Axis Silver FoF-Reg(G)", "Axis Silver FoF(G)-Direct Plan"],
+    ["Aditya Birla SL Gold", "Aditya Birla SL Gold Fund-Reg(G)", "Aditya Birla SL Gold Fund(G)-Direct Plan"],
+    ["Axis Gold", "Axis Gold Fund-Reg(G)", "Axis Gold Fund(G)-Direct Plan"],
+    ["Kotak Gold", "Kotak Gold Fund(G)", "Kotak Gold Fund(G)-Direct Plan"],
+    ["SBI Gold", "SBI Gold Fund-Reg(G)", "SBI Gold Fund(G)-Direct Plan"],
+  ];
+  const SUFFIX = [' -Reg(G)', ' (G)', ' - Direct Plan', ' - Regular Plan - Growth', ' Direct Growth'];
+  const c = { r: {}, d: {} }; const bad = []; let n = 0;
+  F1.forEach(([stem, regKey, dirKey]) => SUFFIX.forEach((sfx) => { n++; const [r, d] = directOf(stem + sfx, c); if (r !== regKey || d !== dirKey) bad.push(stem + sfx + ' -> ' + r + ' / ' + d); }));
+  ok(n === 35 && bad.length === 0, '10.1 ' + n + ' spellings of 7 schemes without "Fund" / "FoF" read their own Regular record and their own Direct plan' + (bad.length ? ' (' + bad.slice(0, 3).join('; ') + ')' : ''));
+  const M = (nm, cands) => E.matchInstrument(nm, '', cands, {});
+  ok(M('Zeta Gold -Reg(G)', ['Zeta Gold ETF', 'Zeta Gold Fund-Reg(G)']) === 'Zeta Gold Fund-Reg(G)', '10.2 a name that does not say ETF never takes an ETF record');
+  ok(M('Zeta Gold ETF Growth', ['Zeta Gold ETF', 'Zeta Gold Fund-Reg(G)']) === 'Zeta Gold ETF', '10.3 a name that says ETF takes only an ETF record');
+  ok(M('Zeta Nifty 50 Exchange Traded Fund', ['Zeta Nifty 50 Index Fund-Reg(G)', 'Zeta Nifty 50 ETF']) === 'Zeta Nifty 50 ETF', '10.4 "Exchange Traded Fund" says ETF');
+  ok(OWN.singlePlanFor('Zeta Gold -Reg(G)', 'Zeta Gold ETF') === false && OWN.singlePlanFor('Zeta Gold ETF - Regular Plan', 'Zeta Gold ETF') === true && OWN.singlePlanFor('Zeta Gold', 'Zeta Gold ETF') === true,
+    '10.5 the single-plan fallback: only for a name that states no plan, or reads as an ETF');
+  /* review V-193 F2: an "ETFs ... FoF" name is a fund of funds, never an ETF */
+  const F2 = 'Motilal Oswal Developed Market Ex US ETFs Overseas Equity Passive FOF - Regular Plan - Growth';
+  ok(E.normalize(F2).indexOf('etfs') >= 0 && E.normalize(F2).indexOf('etf') < 0 && E.normalize('X Gold ETFs').indexOf('etf') >= 0, '10.6 in a fund of funds "ETFs" stays plural; elsewhere it reads "etf"');
+  ok(M(F2, Object.keys(REF.EQUITY_ANALYTICS)) === null && M(F2, MFP) === 'Motilal Oswal Developed Market Ex US ETFs Overseas Equity Passive FOF-Reg(G)', '10.7 that FoF reads its own record and no ETF\'s equity look-through');
+  ok(E.normalize('Aditya Birla SL Multi - Cap Fund - Reg(G)').join(' ') === E.normalize('Aditya Birla SL Multi-Cap Fund-Reg(G)').join(' '), '10.8 spaced hyphens: "Multi - Cap" reads as "Multi-Cap"');
+  /* the owner's renamed-scheme list (data/owner/fund-aliases.json): every former name reads its scheme in both plans */
+  const AL = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'data', 'owner', 'fund-aliases.json'), 'utf8')).aliases;
+  const wrong = [];
+  /* not pinned on this page: line 17 (its key is also ICICI Pru Savings Fund's), lines 11 and 13 (no answer by name) */
+  const NOT_PINNED = new Set([11, 13, 17]);
+  AL.forEach((a) => { if (NOT_PINNED.has(a.line)) return; const [r, d] = directOf(a.oldName + ' - Regular Plan - Growth', c); if (r !== a.regular || d !== a.direct) wrong.push(a.line + ' ' + a.oldName + ' -> ' + r + ' / ' + d); });
+  ok(wrong.length === 0, '10.9 ' + (AL.length - NOT_PINNED.size) + ' lines of the owner\'s renamed-scheme list read their scheme, Regular and Direct' + (wrong.length ? ' (' + wrong.slice(0, 3).join('; ') + ')' : ''));
+  ok(directOf('Aditya Birla SL Equity Hybrid \'95 Fund - Regular Plan - Growth', c)[0] === null && directOf('Motilal Oswal Multicap 35 Fund - Growth', c)[0] === null, '10.10 lines 11 and 13 give no match by name (dashes), as before');
 }
 
 process.exit(fail ? 1 : 0);

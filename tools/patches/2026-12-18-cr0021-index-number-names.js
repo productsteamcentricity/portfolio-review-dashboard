@@ -21,27 +21,37 @@
       the row shows dashes (CLAUDE.md rule 3). In the same step, a holding name
       that names an index family (Nifty, Sensex, BSE, Nasdaq, MSCI, NYSE, S&P,
       Hang Seng, FTSE, Dow Jones, CRISIL, IBX) takes only a candidate that names
-      the same families ("S&P BSE" is BSE; the Sensex is a BSE index).
+      the same families ("S&P BSE" is BSE; the Sensex is a BSE index); and an
+      ETF record (ETF or BeES in its name, not an ETF fund of funds) is taken
+      only by a holding whose name says ETF, BeES or Exchange Traded, while
+      such a holding, unless it names a fund of funds, takes only an ETF record
+      ("Axis Gold -Reg(G)" reads the Gold fund, never the Gold ETF).
    3. normalize(): one spelling for words written several ways: "Exchange
       Traded Fund(s)" and "ETFs" read as "ETF", "FoFs" as "FoF", "EqualWeight"
       as "Equal Weight", "LargeMidcap" as "Large Midcap" (which "Large & Midcap",
-      "Large and Mid Cap" already read as). The MF Analysis record matcher of
+      "Large and Mid Cap" already read as); in a fund of funds "ETFs" and
+      "Exchange Traded Funds" stay plural (a fund of ETFs is not an ETF); one
+      space between words, so "Multi - Cap" reads as "Multi-Cap". The MF Analysis record matcher of
       CR-0019 (parsers block) takes the same spellings.
    4. The Direct plan list (engine, directOwnKey): a holding reads a Direct record
       of its own scheme only: the Direct key of its exact normalised name, else
       the Direct twin of its Regular record (the same normalised name), else a
       pinned alias (a key marked "(Adjusted)" is its scheme's too, after the
-      plain key); never another fuzzy candidate. A single-plan instrument (an
-      ETF, or a key with no plan marker) with no Direct record shows its own
-      record in the Direct list, as the Regular list does. Any other holding
+      plain key); never another fuzzy candidate. A holding with no Direct record
+      of its own shows a single-plan record (an ETF, or a key with no plan
+      marker) in the Direct list only if its own name states no plan (Reg,
+      Regular, Direct) or reads as an ETF's (singlePlanFor). Any other holding
       without a Direct record of its own stays out of the Direct list, as before.
       The proposed-funds block (Direct view) and the Cost tab's fallback to an
       uploaded Direct monitor follow the same rule.
-   5. ALIASES: two names of the owner's renamed-scheme list
-      (data/owner/fund-aliases.json lines 18 and 21, approved 28 Nov 2026) are
-      pinned to their schemes, as the new dashboard reads them.
+   5. ALIASES: names of the owner's renamed-scheme list
+      (data/owner/fund-aliases.json lines 1 to 9, 12, 14 to 16, 18 and 21) are
+      pinned to their schemes, as the new dashboard reads them (line 17 is not:
+      its key is also another fund's).
    The same rules are in the new dashboard (app/src/engine/match/normalize.ts
-   normalize, instrument.ts fuzzyScore, name-lists.ts, rekey.ts singlePlanKey,
+   normalize, instrument.ts fuzzyScore, name-lists.ts (lines 18 and 21; the new
+   dashboard reads the other lines from the list itself), rekey.ts singlePlanKey
+   and singlePlanFor,
    returns/performance.ts).
    Measured both ways (CLAUDE.md rule 4); pinned by
    tools/regression/CR-0021-index-number-names.js.
@@ -59,6 +69,9 @@ applyPatch('CR-0021: a fund name reads the same whether an index number is writt
         '       "bse 500"), so a fund name reads the same whether its index number is written apart or joined. Digits\n' +
         '       followed by letters stay as they are ("30s", "3p", "10y"). */\n' +
         '    s = s.replace(/\\b([a-z]+)([0-9]+)\\b/g,"$1 $2");\n' +
+        '    /* CR-0021: one space between words, so a compound written with spaced hyphens ("Multi - Cap") reads as written\n' +
+        '       without them ("Multi-Cap", "Multi Cap") */\n' +
+        '    s = s.replace(/ +/g," ");\n' +
         '    s = " "+s+" ";\n' },
   { label: 'the numbers, the index families and the own-scheme Direct key of a name',
     from: '  function tokenSet(arr){ var o={}; for(var i=0;i<arr.length;i++) o[arr[i]]=1; return o; }\n',
@@ -68,6 +81,8 @@ applyPatch('CR-0021: a fund name reads the same whether an index number is writt
         '  function bigNumbers(toks){ var o=[], fol=false; for(var i=0;i<toks.length;i++){ var w=toks[i];\n' +
         '    if(w==="folio"){ fol=true; continue; } if(fol && (w==="no" || /^[0-9]+$/.test(w))) continue; fol=false;\n' +
         '    if(/^[0-9]{2,}$/.test(w)) o.push(w); } return o.sort().join(" "); }\n' +
+        '  /* CR-0021: the name is an ETF\'s (ETF or BeES; "Exchange Traded Fund" already reads "etf"), not an ETF fund of funds */\n' +
+        '  function etfForm(toks){ var e=false, f=false; for(var i=0;i<toks.length;i++){ if(toks[i]==="etf"||toks[i]==="bees") e=true; if(toks[i]==="fof") f=true; } return e&&!f; }\n' +
         '  /* CR-0021: the index families a normalised name names, sorted ("s p" before "bse" is the retired prefix of BSE;\n' +
         '     the Sensex is a BSE index) */\n' +
         '  var INDEX_FAMILY={nifty:1,sensex:1,bse:1,nasdaq:1,msci:1,nyse:1,ftse:1,crisil:1,ibx:1,sp:1};\n' +
@@ -97,7 +112,13 @@ applyPatch('CR-0021: a fund name reads the same whether an index number is writt
         '    if (/ etf /.test(t) && !/ fof /.test(t)) return true;\n' +
         '    return s.indexOf("(")<0;\n' +
         '  }\n' +
-        '  try{ window.DIRECT_OWN={key:directOwnKey, singlePlan:singlePlanKey}; }catch(e){}   /* for the proposed-funds block (UI) */\n' },
+        '  /* CR-0021: a holding shows a single-plan record in the Direct list only if its own name states no plan (Reg,\n' +
+        '     Regular, Direct) or reads as an ETF\'s, and the record (its Regular match, which passed every guard) is single-plan */\n' +
+        '  function singlePlanFor(name, k){\n' +
+        '    if (!k || !singlePlanKey(k)) return false;\n' +
+        '    return !/\\b(reg|regular|direct|dir)\\b/i.test(String(name||"")) || etfForm(normalize(name));\n' +
+        '  }\n' +
+        '  try{ window.DIRECT_OWN={key:directOwnKey, singlePlan:singlePlanKey, singlePlanFor:singlePlanFor}; }catch(e){}   /* for the proposed-funds block (UI) */\n' },
   { label: 'fuzzy step: a holding name with numbers -> a candidate with the same numbers',
     from: '      if (!((sharedSig>=3 && distinct>=2) || (shared>=2 && shared===minLen && distinct>=1))) continue;\n',
     to: '      if (!((sharedSig>=3 && distinct>=2) || (shared>=2 && shared===minLen && distinct>=1))) continue;\n' +
@@ -106,12 +127,27 @@ applyPatch('CR-0021: a fund name reads the same whether an index number is writt
         '      if (ntNum && bigNumbers(ct)!==ntNum) continue;\n' +
         '      /* CR-0021: a holding name that names an index family (Nifty, Sensex, BSE, Nasdaq, MSCI, NYSE, S&P, Hang Seng,\n' +
         '         FTSE, Dow Jones, CRISIL, IBX) takes only a candidate that names the same families. Fuzzy step only. */\n' +
-        '      if (ntFam && indexFamilies(ct)!==ntFam) continue;\n' },
+        '      if (ntFam && indexFamilies(ct)!==ntFam) continue;\n' +
+        '      /* CR-0021: the form: an ETF record (ETF or BeES in its name, not an ETF fund of funds) is taken only by a\n' +
+        '         holding whose name says ETF, BeES or Exchange Traded; such a holding, unless it names a fund of funds, takes\n' +
+        '         only an ETF record. Fuzzy step only. */\n' +
+        '      if (etfForm(ct) ? !ntSaysEtf : ntEtf) continue;\n' },
   { label: 'fuzzy step: the holding\'s numbers, once',
     from: '    var best=null, bestShared=0, bestJac=0;\n    for (var i=0;i<candidates.length;i++){\n      var c = candidates[i];\n',
-    to: '    var best=null, bestShared=0, bestJac=0, ntNum=bigNumbers(nt), ntFam=indexFamilies(nt);   /* CR-0021 */\n    for (var i=0;i<candidates.length;i++){\n      var c = candidates[i];\n' },
+    to: '    var best=null, bestShared=0, bestJac=0, ntNum=bigNumbers(nt), ntFam=indexFamilies(nt), ntEtf=etfForm(nt), ntSaysEtf=nt.indexOf("etf")>=0||nt.indexOf("bees")>=0;   /* CR-0021 */\n    for (var i=0;i<candidates.length;i++){\n      var c = candidates[i];\n' },
 
   /* ---- 3. one spelling for words written several ways ---- */
+  { label: 'normalize: in a fund of funds, ETFs stay plural (a fund of ETFs is not an ETF)',
+    from: '    for (var i=0;i<comp.length;i++){ s = s.split(" "+comp[i][0]+" ").join(" "+comp[i][1]+" "); }\n',
+    to: '    for (var i=0;i<comp.length;i++){\n' +
+        '      /* CR-0021: in a name of a fund of funds, "Exchange Traded Funds" read as "etfs", never "etf" */\n' +
+        '      var cto = (comp[i][0]==="exchange traded funds" && s.indexOf(" fof ")>=0) ? "etfs" : comp[i][1];\n' +
+        '      s = s.split(" "+comp[i][0]+" ").join(" "+cto+" ");\n' +
+        '    }\n' +
+        '    var fofName = s.indexOf(" fof ")>=0;   /* CR-0021: "ETFs" in a fund of funds stays "etfs" (SYN) */\n' },
+  { label: 'normalize: SYN leaves ETFs plural in a fund of funds',
+    from: '    for (var t=0;t<toks.length;t++){ var w=SYN[toks[t]]||toks[t]; if(!seen[w]){ seen[w]=1; out.push(w); } }\n',
+    to: '    for (var t=0;t<toks.length;t++){ var w=(fofName && toks[t]==="etfs") ? "etfs" : (SYN[toks[t]]||toks[t]); if(!seen[w]){ seen[w]=1; out.push(w); } }\n' },
   { label: 'normalize: Exchange Traded Fund(s), EqualWeight, LargeMidcap',
     from: '                ["government securities","gsec"],["g sec","gsec"]];\n',
     to: '                ["government securities","gsec"],["g sec","gsec"],\n' +
@@ -132,8 +168,25 @@ applyPatch('CR-0021: a fund name reads the same whether an index number is writt
   { label: 'ALIASES: lines 18 and 21 of data/owner/fund-aliases.json',
     from: '    "aditya birla sl retirement fund 40s": "Aditya Birla SL Retirement Fund-40-Reg(G)",\n',
     to: '    "aditya birla sl retirement fund 40s": "Aditya Birla SL Retirement Fund-40-Reg(G)",\n' +
-        '    // CR-0021: AMFI\'s spellings of two schemes, from the owner\'s renamed-scheme list (data/owner/fund-aliases.json\n' +
-        '    // lines 18 and 21, approved 28 Nov 2026); the Direct plan follows by the Regular record\'s twin\n' +
+        '    // CR-0021: former names and AMFI\'s spellings of renamed schemes, from the owner\'s renamed-scheme list\n' +
+        '    // (data/owner/fund-aliases.json lines 1 to 9, 12, 14 to 16, 18 and 21, approved 25 and 28 Nov 2026), where the page\n' +
+        '    // read another scheme or none. Not pinned: line 17 (its key is also ICICI Pru Savings Fund\'s, a different fund; the\n' +
+        '    // new dashboard tells them apart by a second key), lines 11 and 13 (no answer by name, none wrong), lines 19, 20,\n' +
+        '    // 22 and 23 (already read their scheme). The Direct plan follows by the Regular record\'s twin\n' +
+        '    "icici pru bluechip fund": "ICICI Pru Large Cap Fund(G)",\n' +
+        '    "sbi long term equity fund": "SBI ELSS Tax Saver Fund-Reg(G)",\n' +
+        '    "axis long term equity fund": "Axis ELSS-Tax Saver Fund-Reg(G)",\n' +
+        '    "icici pru long term equity fund tax sav": "ICICI Pru ELSS-Tax Saver Fund(G)",\n' +
+        '    "hdfc equity fund": "HDFC Flexi Cap Fund(G)",\n' +
+        '    "uti equity fund": "UTI Flexi Cap Fund-Reg(G)",\n' +
+        '    "kotak emerging equity fund": "Kotak Mid Cap Fund-Reg(G)",\n' +
+        '    "aditya birla sl frontline equity fund": "Aditya Birla SL Large Cap Fund-Reg(G)",\n' +
+        '    "aditya birla sl equity fund": "Aditya Birla SL Flexi Cap Fund-Reg(G)",\n' +
+        '    "kotak standard multicap fund": "Kotak Flexi Cap Fund(G)",\n' +
+        '    "franklin india equity fund": "Franklin India Flexi Cap Fund(G)",\n' +
+        '    "icici pru equity debt fund": "ICICI Pru Aggressive Hybrid Fund(G)",\n' +
+        '    "canara rob equity hybrid fund": "Canara Rob Aggressive Hybrid Fund-Reg(G)",\n' +
+
         '    "uti focused fund 30 stocks": "UTI Focused Fund-Reg(G)",\n' +
         '    "navi nifty smallcap 250 momentum quality index fund": "Navi Nifty Smallcap250 Momentum Quality 100 Index Fund-Reg(G)",\n' },
 
@@ -143,7 +196,7 @@ applyPatch('CR-0021: a fund name reads the same whether an index number is writt
     to: '        /* CR-0021: a Direct record of the holding\'s own scheme only (directOwnKey); a single-plan instrument with none\n' +
         '           shows its own record, as the Regular list does; any other holding without one stays out of the Direct list */\n' +
         '        var dk=directOwnKey(h.name,h.perfSrc==="MF"?h.perfKey:null,mfdKeys,cacheMFD);\n' +
-        '        if (!dk && h.perfSrc==="MF" && h.perfKey && singlePlanKey(h.perfKey)) dk=h.perfKey;\n' +
+        '        if (!dk && h.perfSrc==="MF" && singlePlanFor(h.name,h.perfKey)) dk=h.perfKey;\n' +
         '        if (!dk) return; h.perfKeyDirect=dk;\n' },
   { label: 'Direct list: a single-plan record is read from the Regular table',
     from: '            var src=MFD[h.perfKeyDirect];\n',
@@ -162,7 +215,7 @@ applyPatch('CR-0021: a fund name reads the same whether an index number is writt
         "      if(rk && !ppGuard(n,rk)) rk=null;\n" +
         "      try{ k=window.DIRECT_OWN.key(n,rk,IDX.mf.keys,IDX.mf.cache); }catch(e6){ k=null; }\n" +
         "      if(k) return {src:'MF', key:k, rec:IDX.mfSrc[k]};\n" +
-        "      if(rk && window.DIRECT_OWN.singlePlan(rk)) return {src:'MF', key:rk, rec:IDX.regSrc[rk]};\n" +
+        "      if(rk && window.DIRECT_OWN.singlePlanFor(n,rk)) return {src:'MF', key:rk, rec:IDX.regSrc[rk]};\n" +
         "    } else {\n" +
         "    try{ k=E.matchInstrument(n,'',IDX.mf.keys,IDX.mf.cache); }catch(e){ k=null; }\n" +
         "    if(k && ppGuard(n,k)) return {src:'MF', key:k, rec:IDX.mfSrc[k]};\n" +

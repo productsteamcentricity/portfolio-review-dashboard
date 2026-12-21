@@ -211,6 +211,7 @@ export function fuzzyScore(nameTokens: readonly string[], amcTok: string, candTo
   if (!((sharedSig >= 3 && distinct >= 2) || (shared >= 2 && shared === minLen && distinct >= 1))) return null;
   if (!sameBigNumbers(nameTokens, candTokens)) return null;
   if (!sameIndexFamilies(nameTokens, candTokens)) return null;
+  if (!sameForm(nameTokens, candTokens)) return null;
   return { shared, jaccard: shared / uni.size };
 }
 
@@ -253,6 +254,19 @@ export function indexFamilies(tokens: readonly string[]): string {
     if (w === 'dow' && tokens[i + 1] === 'jones') o.add('dowjones');
   });
   return [...o].sort().join(' ');
+}
+
+/** CR-0021: the tokens name an ETF (ETF or BeES; "Exchange Traded Fund" already reads "etf"), not an ETF fund of funds. */
+export function etfForm(tokens: readonly string[]): boolean {
+  return (tokens.includes('etf') || tokens.includes('bees')) && !tokens.includes('fof');
+}
+
+/** CR-0021, the fuzzy step only (the live page's matchInstrument has the same rule): an ETF record is taken only by a
+ * holding whose name says ETF, BeES or Exchange Traded; such a holding, unless it names a fund of funds, takes only an
+ * ETF record ("Axis Gold -Reg(G)" reads the Gold fund, never the Gold ETF). */
+export function sameForm(nameTokens: readonly string[], candTokens: readonly string[]): boolean {
+  const says = nameTokens.includes('etf') || nameTokens.includes('bees');
+  return etfForm(candTokens) ? says : !etfForm(nameTokens);
 }
 
 /** CR-0021, the fuzzy step only: a holding name that names an index family takes only a candidate that names the same
