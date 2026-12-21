@@ -60,6 +60,8 @@ export type { LookthroughExport } from './sheets/equity-analytics.ts';
 // W-89 (E-86): the Observations sheet, written only when the input carries the observations.
 import { observationsSheet, type ObservationsExport } from './sheets/observations.ts';
 import { cioPage1Sheet, cioPage2Sheet, cioUploadNote, type CioPagesExport } from './sheets/cio-pages.ts';
+import { cioStage2Sheets } from './sheets/cio-stage2.ts'; // W-211
+import { cioStage3Sheets } from './sheets/cio-stage3.ts'; // W-232
 export type { CioPagesExport } from './sheets/cio-pages.ts';
 export type { ObservationsExport } from './sheets/observations.ts';
 // W-118b2 (D19, D24 revised (b), D36): the scope picked on the page and section 4's overlap choice.
@@ -398,6 +400,8 @@ export function buildContext(input: WorkbookInput): BuildContext {
   else leftOut.push({ sheet: SHEETS.distributors, reason: 'fewer than two distributors hold included holdings' });
   if (input.observations) sheets.push(SHEETS.observations); // W-89 (E-86): §14 sheet 6, before the look-through sheets
   if (input.cioPages) sheets.push(SHEETS.cioPage1, SHEETS.cioPage2); // CR-0020 (W-205 round 3): the two CIO pages
+  if (input.cioPages?.stage2 !== undefined) sheets.push(SHEETS.cioQuality, SHEETS.cioCost, SHEETS.cioDebt, SHEETS.cioAlternates); // W-211
+  if (input.cioPages?.stage3 !== undefined) sheets.push(SHEETS.cioLookthrough, SHEETS.cioLiquidity, SHEETS.cioPoints, SHEETS.cioMethodology); // W-232
   if (input.lookthrough) sheets.push(SHEETS.equityAnalytics, SHEETS.debtAnalytics, SHEETS.overlap); // M4c (A32): §14 sheets 7, 8, 9, before the client sheets (11)
   if (input.lookthrough) sheets.push(SHEETS.fundHouses); // W-114 (D8): right after Overlap, so §14 sheets 7, 8, 9 keep their order
   // W-118b2: the names as computed over ALL clients (a client's sheet has one name at every scope)
@@ -459,6 +463,8 @@ export function overviewSheets(input: WorkbookInput): { ctx: BuildContext; sheet
   if (input.cioPages) {
     const up = cioUploadNote(input.lookthrough, key, label);
     sheets.push(cioPage1Sheet(input.cioPages, up), cioPage2Sheet(input.cioPages, up)); // CR-0020 (W-205 round 3)
+    if (input.cioPages.stage2 !== undefined) sheets.push(...cioStage2Sheets(input.cioPages.stage2, input.cioPages.state, input.cioPages.scopeLabel)); // W-211
+    if (input.cioPages.stage3 !== undefined) sheets.push(...cioStage3Sheets(input.cioPages.stage3, input.cioPages.state, input.cioPages.scopeLabel)); // W-232
   }
   if (input.lookthrough) {
     sheets.push(equityAnalyticsSheet(input.lookthrough, label, key), debtAnalyticsSheet(input.lookthrough, label, key), overlapSheet(input.lookthrough, label, key, input.overlap));

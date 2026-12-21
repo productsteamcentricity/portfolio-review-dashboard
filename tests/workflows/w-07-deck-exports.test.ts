@@ -565,7 +565,8 @@ describe('the workbook: the look-through sheets', () => {
     assert.ok(at > 0);
     assert.deepEqual(names.slice(at, at + 3), ['Equity Analytics', 'Debt Analytics', 'Overlap']);
     // W-89 (E-86): §14 sheet 6, Observations, sits just before them; W-205 round 3: then the two CIO pages
-    assert.deepEqual(names.slice(at - 3, at), ['Observations', 'Portfolio Observations', 'Funds Doing the Same Job']);
+    // W-211: then the four supporting CIO pages; W-232: then the four stage-3 CIO pages
+    assert.deepEqual(names.slice(at - 11, at), ['Observations', 'Portfolio Observations', 'Funds Doing the Same Job', 'Fund Quality and Risk', 'Cost Efficiency', 'Debt Portfolio', 'PMS and AIF', 'Economic Look-through', 'Liquidity and Cash Flow', 'Discussion Points', 'Data and Methodology']);
     for (const n of ['Equity Analytics', 'Debt Analytics']) {
       const t = sheetTable(sheetByName(wb, n));
       assert.equal(t[1]![1], 'Family', `${n}: its first row names the scope`);
@@ -997,7 +998,7 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     // the slides that print no look-through figure stay as they were: no mark on them
     for (const s of slides) {
       const t = slideText(s);
-      if (UP.test(t)) assert.ok(s.shapes.some((o) => /^C-(07|13|14|15|16|17|44|45) /.test(o.name)), `slide ${s.index} marked only where a look-through figure is printed`); // W-205 round 3: the CIO pages read the look-through
+      if (UP.test(t)) assert.ok(s.shapes.some((o) => /^C-(07|13|14|15|16|17|44|45|46|47|48|49) /.test(o.name)), `slide ${s.index} marked only where a look-through figure is printed`); // W-205 round 3: the CIO pages read the look-through; W-211: so do C-46 to C-49
     }
   });
 

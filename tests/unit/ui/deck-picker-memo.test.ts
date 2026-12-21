@@ -39,6 +39,9 @@ test('the memo lists the state path of every input the plan reads', () => {
     if (f.field === 'cost') { assert.ok(deps.includes('state.cost'), 'W-175: section 9\'s choices (costOfDeck reads state.cost)'); continue; }
     if (f.field === 'ipsProfile') continue; // W-180: read by the C-12 slide at download time, never by the plan
     if (f.field === 'run') continue; // CR-0020: part of the cio input below
+    // W-211, W-232: the supporting and stage-3 pages, part of the cio input too: memoised on the run (its dependency below),
+    // their ticks in state.observations (a failure of this test before W-232, the stage-2 field already there)
+    if (f.field === 'stage2' || f.field === 'stage3') continue;
     if (f.field === 'cio') { assert.ok(deps.includes('state.observations') && deps.includes('inputs?.cio?.run ?? null'), 'CR-0020: the CIO edits and ticks live in state.observations; the run is the memoised engine run (cioRunOfState)'); continue; }
     if (f.field === 'scenario') continue; // W-132: the plan (null in Review Only); no slide plan reads it yet: the piece whose picker reads it (B12) adds state.scenario to the memo and removes this line
     const p = f.expr.replace(/^s\./, 'state.');

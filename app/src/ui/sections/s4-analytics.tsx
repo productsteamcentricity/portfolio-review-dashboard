@@ -41,6 +41,8 @@ import { deckScopeOf } from '../../views/deck-picker-vm.ts';
 import { cioRunOfState } from '../store.ts';
 import { cioPage2VM } from '../../views/cio-pages-vm.ts';
 import { CioPage2 } from '../components/cio-page2.tsx';
+import { CioReadingFor } from '../components/cio-reading.tsx'; // W-211
+import { CioStage3For } from '../components/cio-stage3.tsx'; // W-232
 
 /** Section 4 before a base file is accepted. */
 export const ANALYTICS_EMPTY = 'Nothing to show yet: upload and accept a base file in section 1.';
@@ -132,6 +134,8 @@ export function S4Analytics({ store, state }: { store: Store; state: AppState })
           <>
             <EquityLookthrough vm={vm} allocation={allocation} scopeLabel={picked.label} />
             {scope ? <InsightLine id="equity-insight" text={equityInsight(vm, scope.equity.sectorTop3.keys[0] ?? null)} /> : null}
+            <CioStage3For store={store} state={state} page="lookthrough" />{/* W-232: Economic look-through, with the equity look-through */}
+            {debt ? <CioReadingFor store={store} state={state} page="debt" /> : null}{/* W-211 (D257): Debt portfolio, at the top of the debt look-through */}
             {debt ? <DebtLookthrough vm={debt} scopeLabel={picked.label} shownNotes={[...vm.notes, ...allocation.notes].map((n) => n.id)} /> : null}
             {scope
               ? (

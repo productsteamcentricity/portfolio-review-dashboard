@@ -36,15 +36,17 @@ const RO: Array<[string, string, boolean, string | null]> = [
   ['C-07', 'review-snapshot', true, null],
   ['C-03:portfolio-overview', 'portfolio-overview', true, null], ['C-08', 'portfolio-overview', true, null],
   ['C-09', 'portfolio-overview', false, NS], ['C-10', 'portfolio-overview', false, NS], ['C-11', 'portfolio-overview', false, NS], ['C-12', 'portfolio-overview', true, null], // W-180: C-12 'always' (manifest)
-  ['C-44', 'observations', false, NS], ['C-13', 'observations', false, NS], ['C-14', 'observations', false, NS], // CR-0020: C-44 opens the section
-  ['C-03:analytics-overlap', 'analytics-overlap', true, null], ['C-15:current', 'analytics-overlap', true, null],
-  ['C-16:current', 'analytics-overlap', false, 'No debt look-through in this review'], ['C-17:current', 'analytics-overlap', false, NS],
+  ['C-44', 'observations', false, NS], ['C-52', 'observations', false, NS], ['C-13', 'observations', false, NS], // W-232: C-52 after C-44
+  ['C-14', 'observations', false, NS], // CR-0020: C-44 opens the section
+  ['C-03:analytics-overlap', 'analytics-overlap', true, null], ['C-15:current', 'analytics-overlap', true, null], ['C-50', 'analytics-overlap', false, NS], // W-232: C-50 after C-15
+  ['C-16:current', 'analytics-overlap', false, 'No debt look-through in this review'], ['C-48', 'analytics-overlap', false, NS], ['C-17:current', 'analytics-overlap', false, NS], // W-211: C-48 after C-16
   ['C-45', 'analytics-overlap', false, NS], // CR-0020: beside the Overlap Matrix
   ['C-24', 'analytics-overlap', false, NS], ['C-18', 'analytics-overlap', false, NS], ['C-19', 'analytics-overlap', false, NS],
   ['C-20:current', 'analytics-overlap', true, null], ['C-42', 'analytics-overlap', false, NS], ['C-43', 'analytics-overlap', false, NS],
-  ['C-03:holdings-performance', 'holdings-performance', true, null], ['C-21', 'holdings-performance', true, null], ['C-22', 'holdings-performance', true, null],
+  ['C-03:holdings-performance', 'holdings-performance', true, null], ['C-21', 'holdings-performance', true, null], ['C-51', 'holdings-performance', false, NS], ['C-22', 'holdings-performance', true, null], // W-232: C-51 after C-21
+  ['C-46', 'holdings-performance', false, NS], ['C-49', 'holdings-performance', false, NS], // W-211
   ['C-34', 'taxation', false, NS], ['C-35', 'taxation', false, NS], ['C-36', 'taxation', false, NS], ['C-37', 'taxation', false, NS], ['C-38', 'taxation', false, NS],
-  ['C-03:annexure', 'annexure', true, null], ['C-25', 'annexure', true, null], ['C-41', 'annexure', false, NS], ['C-24:tree', 'annexure', false, NS],
+  ['C-03:annexure', 'annexure', true, null], ['C-25', 'annexure', true, null], ['C-47', 'annexure', false, NS], ['C-41', 'annexure', false, NS], ['C-24:tree', 'annexure', false, NS], ['C-53', 'annexure', false, NS], // W-232: C-53 last
   ['C-05', 'closing', true, null], ['C-06', 'closing', true, null],
 ];
 
@@ -95,7 +97,9 @@ test('the picker: groups by section, defaults, counts, unavailable entries with 
   assert.deepEqual(holdings.entries.map((e) => [e.id, e.state, e.reason]), [
     ['C-03:holdings-performance', 'unavailable', 'No slide of the section can be produced yet'],
     ['C-21', 'unavailable', REASON_NOT_BUILT],
+    ['C-51', 'unavailable', NS], // W-232
     ['C-22', 'unavailable', REASON_NOT_BUILT],
+    ['C-46', 'unavailable', NS], ['C-49', 'unavailable', NS], // W-211
   ]);
   const overview = g('portfolio-overview');
   assert.deepEqual(overview.entries.map((e) => [e.id, e.state, e.selectedByDefault]), [

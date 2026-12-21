@@ -85,6 +85,10 @@ import { c44Renderer } from './components/C-44-portfolio-observations.ts';
 import { C45_ON_C17, c45Renderer } from './components/C-45-funds-same-job.ts';
 import { cioDeckPage1, cioPage1VM, cioPage2VM, type CioRun } from '../../views/cio-pages-vm.ts';
 import { lintText } from './text-lint.ts';
+import { c46Renderer, C46_PAGE_OF } from './components/C-46-cio-reading.ts'; // W-211
+import { cioStage2PageVM, s2DeckPage } from '../../views/cio-stage2-vm.ts';
+import { c50Renderer, C50_PAGE_OF } from './components/C-50-cio-stage3.ts'; // W-232
+import { cioStage3PageVM, s3DeckPage } from '../../views/cio-stage3-vm.ts';
 
 /** W-177: the post variant of an analytics slide (the live `postan` titles and sub-line, with the live rbMissNote). */
 const postOf = (title: string, lead: string, miss: string): PostVariant => ({ title, lead: [miss ? `${lead} ${miss}` : lead] });
@@ -234,6 +238,25 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     if ('why' in r) throw new Error(`${id}: ${r.why}`);
     return r;
   };
+  const s2Page = (id: string) => {
+    const s2 = inp.cio?.stage2;
+    if (!s2) throw new Error(`${id}: the supporting CIO pages are not computed for this deck`);
+    if ('why' in s2) throw new Error(`${id}: ${s2.why}`);
+    const page = s2DeckPage(cioStage2PageVM(s2, C46_PAGE_OF[id]!, inp.cio!.state), (t) => lintText([{ text: t, context: 'text' }]).length === 0);
+    if (!page) throw new Error(`${id}: the page has nothing to say`);
+    return page;
+  };
+  const s2Renderer: ContentRenderer = (pptx, slide, ctx) => c46Renderer(s2Page(slide.id), plan.scope.label, asOnText, cambria, cioUpload())(pptx, slide, ctx);
+  // W-232: the four stage-3 pages, each with its section
+  const s3Page = (id: string) => {
+    const s3 = inp.cio?.stage3;
+    if (!s3) throw new Error(`${id}: the stage-3 CIO pages are not computed for this deck`);
+    if ('why' in s3) throw new Error(`${id}: ${s3.why}`);
+    const page = s3DeckPage(cioStage3PageVM(s3, C50_PAGE_OF[id]!, inp.cio!.state), (t) => lintText([{ text: t, context: 'text' }]).length === 0);
+    if (!page) throw new Error(`${id}: no part of the page is ticked for the deck`);
+    return page;
+  };
+  const s3Renderer: ContentRenderer = (pptx, slide, ctx) => c50Renderer(s3Page(slide.id), plan.scope.label, asOnText, cambria, cioUpload())(pptx, slide, ctx);
   // W-177: the plan applied, and the view-models of its slides (once a deck)
   const rb = (id: string): { a: AfterPlan; v: RbDeckVMs } => {
     const a = inp.scenario?.after;
@@ -400,6 +423,10 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
         : null;
       return c45Renderer(vm, matrix, plan.scope.label, asOnText, cambria, onC17 ? C45_ON_C17 : null, cioUpload())(pptx, slide, ctx);
     },
+    // W-211 (D257): the four supporting CIO pages, each with its section
+    'C-46': s2Renderer, 'C-47': s2Renderer, 'C-48': s2Renderer, 'C-49': s2Renderer,
+    // W-232: the four stage-3 CIO pages, each with its section
+    'C-50': s3Renderer, 'C-51': s3Renderer, 'C-52': s3Renderer, 'C-53': s3Renderer,
     // W-175: section 9's Portfolio Cost, for the plan, distributor and ratios set there (the family's whole book: no scope)
     'C-25': (pptx, slide, ctx) => {
       const cost = inp.cost ?? { choice: { plan: 'regular' as const, distributor: null, overrides: {} }, erTable: null };

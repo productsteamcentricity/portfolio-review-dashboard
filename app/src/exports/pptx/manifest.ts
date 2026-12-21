@@ -31,7 +31,10 @@ export type SlideManifest = { version: number; sections: ManifestSection[] };
 // W-177 adds C-23, C-27, C-28 and C-29 (the With Rebalancing slides) and the post variants of C-15, C-16 and C-17.
 // W-178 adds C-40 (the AI Analyst's draft), With Rebalancing only.
 // CR-0020 (W-202) adds C-44 Portfolio Observations and C-45 how many funds do the same job, drawn by the screen's deck.
-export const RENDERED_COMPONENTS: readonly string[] = ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-13', 'C-14', 'C-15', 'C-16', 'C-17', 'C-18', 'C-19', 'C-20', 'C-21', 'C-22', 'C-23', 'C-24', 'C-25', 'C-26', 'C-27', 'C-28', 'C-29', 'C-34', 'C-35', 'C-36', 'C-37', 'C-38', 'C-40', 'C-44', 'C-45'];
+export const RENDERED_COMPONENTS: readonly string[] = ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-13', 'C-14', 'C-15', 'C-16', 'C-17', 'C-18', 'C-19', 'C-20', 'C-21', 'C-22', 'C-23', 'C-24', 'C-25', 'C-26', 'C-27', 'C-28', 'C-29', 'C-34', 'C-35', 'C-36', 'C-37', 'C-38', 'C-40', 'C-44', 'C-45', 'C-46', 'C-47', 'C-48', 'C-49', 'C-50', 'C-51', 'C-52', 'C-53'];
+// W-211 adds C-46 to C-49, the four supporting CIO pages (Fund quality and risk, Cost efficiency, Debt portfolio, PMS and AIF).
+// W-232 adds C-50 to C-53, the four stage-3 CIO pages (Economic look-through, Liquidity and cash flow, Discussion points, Data
+// and methodology).
 
 /**
  * Slides of a rendered component that its renderer does not draw: not built, so the picker never offers them. The

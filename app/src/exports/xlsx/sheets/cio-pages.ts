@@ -24,9 +24,15 @@ import type { InsightFinding } from '../../../insights/finding.ts';
 import { scopeUploadItems, UPLOAD_NOTE_ROW, uploadNotes } from '../../upload-marks.ts';
 import { scopeOf } from './equity-analytics.ts';
 import type { LookthroughExport } from '../overview-workbook.ts';
+import type { CioStage2Export } from './cio-stage2.ts';
+import type { CioStage3Export } from './cio-stage3.ts';
 
 /** What the workbook writes the two sheets from: the store's run and the analyst's edits and ticks, or why there is none. */
-export type CioPagesExport = { scopeLabel: string; run: CioRun | null; state: CioState };
+export type CioPagesExport = { scopeLabel: string; run: CioRun | null; state: CioState;
+  /** W-211: the four supporting pages of the same run (views/cio-stage2-vm.ts); absent: their sheets are not written. */
+  stage2?: CioStage2Export;
+  /** W-232: the four stage-3 pages of the same scope (views/cio-stage3-vm.ts); absent: their sheets are not written. */
+  stage3?: CioStage3Export };
 
 /** Never written: a rank or a score of the MF Screener pack (D-026). */
 const NO_RANK = /rank|score/i;

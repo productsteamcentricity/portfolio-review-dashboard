@@ -28,6 +28,7 @@ import { page2Text as page2Lines } from '../insights/language/page2.ts';
 import { READING_LABEL, TAG_LABEL } from '../insights/language/bank/index.ts';
 import { bps, countDigits, date as dateText, fundName, money, moneyUnitOf, pct, sharePct } from '../insights/language/format.ts';
 import { figureLabelOf, SOURCE_WORDS, TEST_BASIS, type BaseKind, type SourceKind } from '../insights/evidence-labels.ts';
+import { evidenceRowsOf } from '../insights/language/bank/stage2-common.ts';
 import { readingOf as fundReadingOf, type ReadingRow } from '../insights/readings.ts';
 import { portfolioQuants } from '../engine/returns/quants.ts';
 import { dayToIso } from '../engine/dates.ts';
@@ -361,7 +362,12 @@ function evidenceOf(item: PageItem, fs: readonly InsightFinding[], labelOf: (k: 
   const testOfMetric = new Map(all.flatMap((f) => f.evidence.map((e) => [e.metric, f.testId] as const)));
   const figures = evidence.flatMap((e) => {
     const l = figureLabelOf(e.metric, ctx.name);
-    if (!l) return [];
+    if (!l) {
+      // W-211: a stage-2 test's figure, in the stage-2 bank's own plain words (language/bank/stage2-common.ts), the same panel
+      const g = all.find((f) => f.evidence.includes(e));
+      const row = g ? evidenceRowsOf({ ...g, evidence: [e] })[0] : undefined;
+      return row ? [{ label: row.label, value: row.value, base: row.base, source: row.source, asOf: row.asOf, id: e.metric, testId: g!.testId, num: e.value, unit: e.unit }] : [];
+    }
     const share = e.unit === 'ratio' && !['ratio', 'count', 'text'].includes(l.base);
     const srcs = ctx.sourcesOf(l.source, e.metric, all);
     return [{ label: l.label, value: figureValue(e, l.base), base: ctx.baseWords(l.base, all), source: srcs.map(ctx.sourceWords).join('; '), asOf: [...new Set(srcs.map(ctx.sourceDate))].join('; '), id: e.metric,
@@ -388,6 +394,14 @@ function evidenceOf(item: PageItem, fs: readonly InsightFinding[], labelOf: (k: 
     fundCells: funds.map((r) => ({ label: fundName(r.label), valueCr: r.valueCr, sharePct: r.shareOfBookPct })),
     ids: { tests, figures: figures.map((f) => f.id) },
   };
+}
+
+/** W-211: the evidence panel of an item of another CIO page (the four stage-2 pages): the same panel, names, bases, sources
+ * and dates as page 1's, for the findings `fs` the item rests on; `pool` gives the names of every finding of the run. */
+export function cioEvidenceFor(facts: PortfolioFacts, item: PageItem, fs: readonly InsightFinding[], pool: readonly InsightFinding[]): CioEvidenceVM {
+  const labels = new Map(facts.funds.map((f) => [f.key, f.label]));
+  const labelOf = (k: string): string => labels.get(k) ?? k;
+  return evidenceOf(item, fs, labelOf, evidenceCtx(facts, labelOf, pool));
 }
 
 /** W-218: the evidence panel of any findings of a run (a supporting finding off page 1 included), as an item of their own

@@ -77,7 +77,7 @@ import { marketDeckOf, marketPicturesReduce, NO_MARKET, replacedByText, type Mar
 import { buildTaxVM, NO_TAX, taxAsOnOf, taxOfReview, type AifTable, type TaxChoice, type TaxVM } from '../views/tax-vm.ts';
 import type { Value } from '../model/value.ts';
 import { asOnOf } from '../data/refdata.ts';
-import { returnDataDay } from '../data/performance-sources.ts';
+import { performanceSourcesFrom, returnDataDay } from '../data/performance-sources.ts';
 // A15 (M2.3, U-11, U-12): the client look-through uploads (the PMS/AIF statement and direct bonds) of one family's review.
 import type { LoadedSoa } from '../ingest/soa-lookthrough.ts';
 import type { LoadedBonds } from '../ingest/bonds.ts';
@@ -96,7 +96,7 @@ export type MonitorSlot = { fileName: string; size: number; loaded: LoadedMonito
 import { buildOverviewVM } from '../views/overview.ts';
 import { DEFAULT_FAMILY_LABEL, checkLabel } from '../views/labels.ts';
 import { imageSize } from '../views/logo.ts';
-import { formatDay } from '../engine/dates.ts';
+import { dayToIso, formatDay } from '../engine/dates.ts';
 import { barFileName, canAccept } from './upload-slot.ts';
 // M3a returns (NB-03): the transactions (IRR) file, its returns and their view-model (the block at the end of this file).
 import type { UploadStage } from '../model/source.ts';
@@ -112,8 +112,14 @@ import { readBlock } from '../data/refdata.ts'; // W-175: the Expense Ratio file
 import { IPS_DEFAULT_PROFILE, IPS_PROFILES } from '../engine/ips.ts'; // W-180: section 2's IPS profile
 import { mfaSources } from '../data/mfa-sources.ts'; // W-181: section 5's MF Analysis blocks for deckInputsOf
 import { mfaAsOn } from '../views/mfa-vm.ts';
+import { cioStage2Of, identityKey, type CioStage2 } from '../views/cio-stage2-vm.ts'; // W-211: the four supporting CIO pages
+import { cioStage3Of, type CioStage3 } from '../views/cio-stage3-vm.ts'; // W-232: the four stage-3 CIO pages
+import type { Stage3Input } from '../insights/stage3/run.ts';
+import { mfAnalysis } from '../engine/mf-analysis.ts';
+import { scopeHoldingsOf } from '../views/observations-vm.ts';
 // CR-0020 (W-202): the two CIO pages (the shared insight engine through views/cio-pages-vm.ts)
 import { cioRunOf, NO_CIO, type CioRefs, type CioRun, type CioState } from '../views/cio-pages-vm.ts';
+import type { PeerTables } from '../insights/stage2-adapter.ts';
 import type { ReadingInput } from '../insights/next-adapter.ts';
 import type { ErTable } from '../engine/cost.ts';
 import { buildStockIndex } from '../engine/lookthrough/company.ts';
@@ -347,6 +353,64 @@ export function cioRunOfState(s: AppState, refs: CioRefs = pageCioRefs(), peek =
     irrReturns: s.irr.returns, ipsProfile: s.ipsProfile, readings: s.cioReadings ?? null, refs, cost: s.cost,
   }, peek) ?? null;
 }
+/** W-211 (D257): the four supporting CIO pages of the state's scope (views/cio-stage2-vm.ts), on the same run as pages 1 and 2,
+ * with the section 5 MF Analysis of the scope's holdings, the tax lots of the IRR file and the cost section's choice; null
+ * without a review; with `peek`, undefined while they are not made yet. */
+export function cioStage2OfState(s: AppState, refs: CioRefs = pageCioRefs(), peek = false): CioStage2 | { why: string; fault?: string } | null | undefined {
+  const r = cioRunOfState(s, refs, peek);
+  if (!r) return peek && s.review ? undefined : null;
+  if ('why' in r) return r;
+  const review = s.review!;
+  const scope = s.lookthrough.result?.scopes.find((x) => x.basis.key === r.facts.scopeKey);
+  if (!scope) return { why: 'The CIO pages are not drawn: this page carries no look-through data for this portfolio.' };
+  const key = identityKey([s.irr.loaded, s.tax, s.monitors, s.cost, refs.erTable]);
+  // W-211: a fault in the supporting pages never stops the deck or the workbook; the pages say they were not drawn
+  // W-230 (V-207 F4): the fault is kept beside the visible note (`fault`), so that a test sees it and it is never silent
+  try { return cioStage2OfInner(r, scope, review, s, refs, key, peek); } catch (e) { return { why: 'The supporting CIO pages could not be drawn for this review.', fault: e instanceof Error ? e.message : String(e) }; }
+}
+function cioStage2OfInner(r: Extract<CioRun, { run: unknown }>, scope: NonNullable<AppState['lookthrough']['result']>['scopes'][number], review: NonNullable<AppState['review']>, s: AppState, refs: CioRefs, key: string, peek: boolean): CioStage2 | undefined {
+  return cioStage2Of(r, () => {
+    const lots = taxLotsOf(s);
+    return {
+      holdings: review.holdings, scope,
+      mfa: mfAnalysis({ holdings: scopeHoldingsOf(scope, review.holdings), ...mfaSources(mfaAsOn(review)) }),
+      ...(lots ? { taxLots: lots } : { noTaxWhy: 'no accepted IRR file: no tax lots' }),
+      erTable: refs.erTable, costChoice: s.cost, mfPerf: readBlock('MF_PERF') as Record<string, unknown> | null,
+      benchRet: benchRetOfPage(refs.erTable),
+    };
+  }, key, peek);
+}
+/** W-232: the four stage-3 CIO pages of the state's scope (views/cio-stage3-vm.ts), on the stage-2 run of the same scope; at
+ * family scope the buckets are set beside section 2's liquidity lines; the base file's Liquidity labels, when it has the
+ * column, at every scope. Null without a review; with `peek`, undefined while they are not made yet. */
+export function cioStage3OfState(s: AppState, refs: CioRefs = pageCioRefs(), peek = false): CioStage3 | { why: string; fault?: string } | null | undefined {
+  const b = cioStage2OfState(s, refs, peek);
+  if (!b || 'why' in b) return b;
+  const liq = s.review!.liquidity;
+  try { return cioStage3Of(b, () => stage3InputOf(liq, b.scopeKey), identityKey([liq]), peek); } catch (e) { return { why: 'The stage 3 CIO pages could not be drawn for this review.', fault: e instanceof Error ? e.message : String(e) }; }
+}
+/** W-232: what the stage-3 run reads beyond the facts: the Liquidity labels of the base file (when its liquidity is read from
+ * them) and, at family scope, section 2's liquidity lines to reconcile the buckets with (stage3/run.ts). */
+export function stage3InputOf(liq: NonNullable<AppState['review']>['liquidity'], scopeKey: string): Stage3Input {
+  return {
+    ...(scopeKey === 'family' ? { liquiditySection: liq.lines.map((l) => ({ label: l.label, holdingIds: l.holdingIds as string[], cr: l.cmv.kind === 'value' ? l.cmv.v : 0 })) } : {}),
+    ...(liq.basis === 'file-labels' ? { liquidity: { fileLabels: Object.fromEntries(liq.lines.flatMap((l) => l.holdingIds.map((h) => [h as string, l.label]))) } } : {}),
+  };
+}
+/** W-211: the index returns table and its date, as the performance tables read them (CIO-D6 reads funds against it).
+ * W-226 (V-201): with the fund returns tables (Regular and Direct, each with its own date) and the Expense Ratio table, so
+ * CIO-D6 reads each index fund against its peers; without them every fund would read as having too few peers. */
+function benchRetOfPage(erTable: CioRefs['erTable']): { block: Record<string, unknown>; asOf: string | null; peers?: PeerTables } | null {
+  const src = performanceSourcesFrom();
+  const iso = (d: (typeof src.asOn)['BENCH'] | undefined): string | null => (d && d.kind === 'value' ? dayToIso(d.v) : null);
+  if (!src.BENCH) return null;
+  const peers: PeerTables | null = src.MF && erTable ? {
+    regular: src.MF as unknown as Record<string, unknown>, regularAsOf: iso(src.asOn.MF),
+    direct: (src.MF_DIRECT ?? null) as unknown as Record<string, unknown> | null, directAsOf: iso(src.asOn.MF_DIRECT),
+    erTable: erTable as unknown as Record<string, unknown>,
+  } : null;
+  return { block: src.BENCH as unknown as Record<string, unknown>, asOf: iso(src.asOn.BENCH), ...(peers ? { peers } : {}) };
+}
 /** W-175: Regular plan, every distributor, no ratio of the analyst's. */
 export const NO_COST: CostChoice = Object.freeze({ plan: 'regular' as const, distributor: null, overrides: Object.freeze({}) });
 
@@ -501,7 +565,7 @@ export function deckInputsOf(s: AppState, cio: 'peek' | 'compute' = 'peek'): Dec
   if (!s.review || !s.vm) return null;
   // A33: section 4's overlap choice and the MF Monitor's date, for the C-17 and C-16 slides of the same scope.
   // A35: section 3's edits, the look-through's error and the page's index proxies, so the observation slides run as section 3 does.
-  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, irrReturns: s.irr.returns, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), tax: taxOfDeck(s), ipsProfile: s.ipsProfile, mfa: mfaSources(mfaAsOn(s.review)), cio: { state: cioStateOf(s), run: cioRunOfState(s, pageCioRefs(), cio === 'peek') } };
+  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, irrReturns: s.irr.returns, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), tax: taxOfDeck(s), ipsProfile: s.ipsProfile, mfa: mfaSources(mfaAsOn(s.review)), cio: { state: cioStateOf(s), run: cioRunOfState(s, pageCioRefs(), cio === 'peek'), stage2: cioStage2OfState(s, pageCioRefs(), cio === 'peek'), stage3: cioStage3OfState(s, pageCioRefs(), cio === 'peek') } };
 }
 
 /** W-176: section 7's view-model at the review's one scope (state.scopeKey), for the tab and the slides C-34 to C-38 alike, so
@@ -850,7 +914,7 @@ function fileSourceOf<K extends 'pptx' | 'xlsx'>(s: AppState, kind: K, packSha: 
     review, vm: s.vm, returns: s.irr.vm, performance: s.performance, irrReturns: s.irr.returns, lookthrough: lookthroughExportOf(s),
     observations: inputs ? workbookObservationsOf(inputs) : null,
     // CR-0020 (W-205 round 3): the two CIO pages from the run the screen and the deck read, with the analyst's edits and ticks
-    cioPages: inputs ? { scopeLabel: deckScopeOf({ ...inputs }).label, run: cioRunOfState(s), state: cioStateOf(s) } : null,
+    cioPages: inputs ? { scopeLabel: deckScopeOf({ ...inputs }).label, run: cioRunOfState(s), state: cioStateOf(s), stage2: cioStage2OfState(s) ?? null, stage3: cioStage3OfState(s) ?? null } : null, // W-211: stage2; W-232: stage3
     uploads: uploadsInUseOf(s, packSha), mode: s.observations.mode,
     scopeKey: s.scopeKey, overlap: s.overlap,
     scope: workbookScopeOf(deckScopeOf({ review: s.review, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey })),
@@ -888,7 +952,7 @@ const FILE_IDENTITY: { [K in keyof FileSource]: IdentityOf<FileSource[K]> } = {
   // W-89: the observations by content (an edit, a revert or a mode change that changes the family's view-model stops the save)
   xlsx: { review: ({ audit, ...rest }) => [rest, auditContent(audit)], vm: WHOLE, returns: WHOLE, performance: WHOLE, irrReturns: WHOLE, lookthrough: WHOLE, observations: WHOLE, uploads: WHOLE, mode: WHOLE,
     // CR-0020 (W-205 round 3): the CIO pages' edits and ticks (their run follows the inputs above and the pack in uploads)
-    cioPages: (c) => (c ? [c.scopeLabel, c.state.edits, c.state.ticks] : null),
+    cioPages: (c) => (c ? [c.scopeLabel, c.state.edits, c.state.ticks, c.stage2 ?? null, c.stage3 ?? null] : null),
     // W-118b1: the scope key and the overlap choice in the deck's own form (its chips are not read)
     scopeKey: DECK_INPUT_IDENTITY.scopeKey, overlap: DECK_INPUT_IDENTITY.overlap,
     // W-118b2: the scope's words and file part by content (they follow from the key and the review, already above)

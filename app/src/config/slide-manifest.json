@@ -85,6 +85,15 @@
           "status": "in progress"
         },
         {
+          "id": "C-52",
+          "name": "cio-stage3-points",
+          "include": "data",
+          "variants": [
+            "continuation"
+          ],
+          "status": "in progress"
+        },
+        {
           "id": "C-13",
           "name": "observations-narrative",
           "include": "data",
@@ -118,12 +127,30 @@
           "status": "in progress"
         },
         {
+          "id": "C-50",
+          "name": "cio-stage3-lookthrough",
+          "include": "data",
+          "variants": [
+            "continuation"
+          ],
+          "status": "in progress"
+        },
+        {
           "id": "C-16",
           "name": "analytics-debt",
           "include": "data",
           "variants": [
             "current",
             "scope"
+          ],
+          "status": "in progress"
+        },
+        {
+          "id": "C-48",
+          "name": "cio-reading-debt",
+          "include": "data",
+          "variants": [
+            "continuation"
           ],
           "status": "in progress"
         },
@@ -174,12 +201,39 @@
           "status": "in progress"
         },
         {
+          "id": "C-51",
+          "name": "cio-stage3-liquidity",
+          "include": "data",
+          "variants": [
+            "continuation"
+          ],
+          "status": "in progress"
+        },
+        {
           "id": "C-22",
           "name": "performance-sheet",
           "include": "data",
           "variants": [
             "bucket",
             "plan"
+          ],
+          "status": "in progress"
+        },
+        {
+          "id": "C-46",
+          "name": "cio-reading-quality",
+          "include": "data",
+          "variants": [
+            "continuation"
+          ],
+          "status": "in progress"
+        },
+        {
+          "id": "C-49",
+          "name": "cio-reading-alternates",
+          "include": "data",
+          "variants": [
+            "continuation"
           ],
           "status": "in progress"
         }
@@ -197,6 +251,24 @@
           "variants": [
             "plan",
             "distributor"
+          ],
+          "status": "in progress"
+        },
+        {
+          "id": "C-47",
+          "name": "cio-reading-cost",
+          "include": "data",
+          "variants": [
+            "continuation"
+          ],
+          "status": "in progress"
+        },
+        {
+          "id": "C-53",
+          "name": "cio-stage3-methodology",
+          "include": "data",
+          "variants": [
+            "continuation"
           ],
           "status": "in progress"
         }

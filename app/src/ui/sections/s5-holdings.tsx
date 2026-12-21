@@ -9,6 +9,8 @@ import { buildHoldingsVM, irrHookFrom } from '../../views/holdings.ts';
 import { Group } from '../components/group.tsx';
 import { S5Performance } from './s5-performance.tsx';
 import { S5MfAnalysis } from './s5-mf-analysis.tsx'; // W-181: MF Analysis, below Performance
+import { CioReadingFor } from '../components/cio-reading.tsx'; // W-211: the supporting CIO pages
+import { CioStage3For } from '../components/cio-stage3.tsx'; // W-232: Liquidity and cash flow, after the holdings
 import { screenerAbsence } from '../../views/screener-slot.ts'; // M10 (W-45)
 import { NotesFold } from '../components/notes-fold.tsx';
 
@@ -70,7 +72,9 @@ export function S5Holdings({ store, state }: { store: Store; state: AppState }) 
           <NotesFold n={c.notes.length}><ul class="plain-list notes">{c.notes.map((n, ni) => <li key={`n${ni}`}>{n}</li>)}</ul></NotesFold>
         </Group>
       ))}
+      <CioStage3For store={store} state={state} page="liquidity" picker /> {/* W-232: Liquidity and cash flow, after the holdings */}
       <S5Performance store={store} state={state} /> {/* W-180: the shared plan switch */}
+      <CioReadingFor store={store} state={state} page="quality" picker /> {/* W-211 (D257): Fund quality and risk, with MF Analysis */}
       <S5MfAnalysis state={state} />
     </>
   );

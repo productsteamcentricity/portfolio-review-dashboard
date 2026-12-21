@@ -59,16 +59,18 @@ const SECTIONS: readonly SectionDef[] = [
   ] },
   { id: 'observations', title: 'Observations', modes: BOTH, divider: false, downloadable: true, slides: [
     // CR-0020 (D239): Portfolio Observations first; the earlier cards and the SWOT follow when the analyst ticks them
-    c('C-44', 'Portfolio Observations'), c('C-13', 'Observations'), c('C-14', 'SWOT'),
+    c('C-44', 'Portfolio Observations'), c('C-52', 'Discussion points'), c('C-13', 'Observations'), c('C-14', 'SWOT'), // W-232: C-52
   ] },
   { id: 'analytics-overlap', title: 'Analytics and overlap', modes: BOTH, divider: true, downloadable: true, slides: [
-    c('C-15:current', 'Equity analytics'), c('C-16:current', 'Debt analytics'), c('C-17:current', 'Overlap matrix'),
+    c('C-15:current', 'Equity analytics'), c('C-50', 'Economic look-through'), c('C-16:current', 'Debt analytics'), // W-232: C-50
+    c('C-48', 'Debt portfolio'), c('C-17:current', 'Overlap matrix'), // W-211: the CIO reading of the debt
     c('C-45', 'How many funds do the same job'), // CR-0020 (D239): beside the overlap matrix
     c('C-24', 'Contributors and laggards'), c('C-18', 'Mutual fund equity overview'), c('C-19', 'Mutual fund analysis by category'),
     c('C-20:current', 'Portfolio quants'), c('C-42', 'Historical analytics'), c('C-43', 'Drawdown comparison'),
   ] },
   { id: 'holdings-performance', title: 'Holdings and performance', modes: BOTH, divider: true, downloadable: true, slides: [
-    c('C-21', 'Holdings', 'always'), c('C-22', 'Performance'),
+    c('C-21', 'Holdings', 'always'), c('C-51', 'Liquidity and cash flow'), c('C-22', 'Performance'), // W-232: C-51
+    c('C-46', 'Fund quality and risk'), c('C-49', 'PMS and AIF'), // W-211
   ] },
   { id: 'rebalancing', title: 'Rebalancing', modes: ['RB'], divider: true, downloadable: true, slides: [
     c('C-20:proposed', 'Portfolio quants, proposed'), c('C-27', 'Rebalancing proposal'), c('C-30', 'Pre and post composition'),
@@ -82,7 +84,8 @@ const SECTIONS: readonly SectionDef[] = [
     c('C-37', 'Tax harvesting'), c('C-38', 'Tax losses'),
   ] },
   { id: 'annexure', title: 'Annexure', modes: BOTH, divider: true, downloadable: true, slides: [
-    c('C-25', 'Cost analysis', 'always'), c('C-41', 'Annexure by product'), c('C-24:tree', 'Fund IRR tree'),
+    c('C-25', 'Cost analysis', 'always'), c('C-47', 'Cost efficiency'), c('C-41', 'Annexure by product'), c('C-24:tree', 'Fund IRR tree'), // W-211: C-47
+    c('C-53', 'Data and methodology'), // W-232: C-53, the last of the annexure
   ] },
   { id: 'closing', title: 'Closing', modes: BOTH, divider: false, downloadable: false, slides: [
     c('C-05', 'Disclaimer', 'always', 'disclaimer'), c('C-06', 'Thank you', 'always', 'closing'),

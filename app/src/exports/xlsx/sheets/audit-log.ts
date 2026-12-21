@@ -7,6 +7,8 @@ import type { CellSpec, SheetSpec } from '../spec.ts';
 import { numCell, strCell } from '../spec.ts';
 import { SHEETS } from '../sheet-names.ts';
 import { cioAuditLine } from './cio-pages.ts';
+import { cioStage2AuditLine } from './cio-stage2.ts';
+import { cioStage3AuditLine } from './cio-stage3.ts'; // W-232
 
 const opt = (s: string | null | undefined): CellSpec => (s === null || s === undefined || s === '' ? null : strCell(s));
 
@@ -29,6 +31,12 @@ export function auditLogSheet(ctx: BuildContext): SheetSpec {
   // CR-0020 (W-205 round 3): the line for the two CIO pages, after the audit entries
   const cio = ctx.input.cioPages ? cioAuditLine(ctx.input.cioPages) : null;
   if (cio) rows.push([numCell(++seq), null, strCell('cio-pages'), null, null, null, null, null, strCell(cio.summary), opt(cio.detail), null]);
+  // W-211: the line for the four supporting pages
+  const s2 = ctx.input.cioPages?.stage2 !== undefined ? cioStage2AuditLine(ctx.input.cioPages.stage2, ctx.input.cioPages.state, ctx.input.cioPages.scopeLabel) : null;
+  if (s2) rows.push([numCell(++seq), null, strCell('cio-stage2'), null, null, null, null, null, strCell(s2.summary), opt(s2.detail), null]);
+  // W-232: the line for the four stage-3 pages
+  const s3 = ctx.input.cioPages?.stage3 !== undefined ? cioStage3AuditLine(ctx.input.cioPages.stage3, ctx.input.cioPages.state, ctx.input.cioPages.scopeLabel) : null;
+  if (s3) rows.push([numCell(++seq), null, strCell('cio-stage3'), null, null, null, null, null, strCell(s3.summary), opt(s3.detail), null]);
   for (const r of ctx.input.results) {
     rows.push([numCell(++seq), null, strCell('validation'), strCell(r.ruleId), strCell(r.severity), strCell(r.status),
       opt(r.decision), r.count === undefined ? null : numCell(r.count), null, strCell(r.id), null]);

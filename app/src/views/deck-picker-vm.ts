@@ -24,6 +24,12 @@
 //     C-07 Review snapshot in Review Only mode only, exactly one per deck; in Review with Rebalancing mode it is
 //     unavailable with its reason (the RB variant is not built). Defaults awaiting the owner, as the rules above.
 
+import { cioStage2PageVM, s2DeckPage, type CioStage2 } from './cio-stage2-vm.ts'; // W-211
+import { C46_IDS } from '../exports/pptx/components/C-46-cio-reading.ts';
+import type { Stage2PageId } from '../insights/pages-stage2.ts';
+import { cioStage3PageVM, s3DeckPage, type CioStage3 } from './cio-stage3-vm.ts'; // W-232
+import { C50_IDS } from '../exports/pptx/components/C-50-cio-stage3.ts';
+import type { Stage3PageId } from '../insights/pages-stage3.ts';
 import { contributorsVMOf } from './returns.ts';
 import type { Review, ReviewGate } from '../model/review.ts';
 import type { ReviewLookthrough, ScopeLookthrough } from '../model/lookthrough.ts';
@@ -173,7 +179,8 @@ export type DeckInputs = {
   /** CR-0020 (D239): the CIO pages: the analyst's edits and ticks, and the engine's run for the deck's scope (the store's
    * cioRunOfState; null while not computed yet). Left out (callers before W-202): no CIO slide, and the earlier cards and the
    * SWOT as before. */
-  cio?: { state: CioState; run: CioRun | null };
+  cio?: { state: CioState; run: CioRun | null; /** W-211: the four supporting pages (undefined: not made yet) */ stage2?: CioStage2 | { why: string } | null;
+    /** W-232: the four stage-3 pages (undefined: not made yet) */ stage3?: CioStage3 | { why: string } | null };
 };
 
 /** W-132: the plan as a file made in the With Rebalancing mode holds it: the plan and planFingerprint(plan) (ui/store.ts).
@@ -243,7 +250,10 @@ export const R_CIO_NONE = 'The CIO pages are not computed for this deck';
 export const R_CIO_LATER = 'The CIO pages are computed when section 3 or 4, or this list, is first opened';
 export const R_CIO_UNTICKED = 'No part of Portfolio Observations is ticked for the deck in section 3';
 export const R_EARLIER_OFF = 'The earlier observation cards and the SWOT are in the deck only when ticked in section 3';
-export const CIO_SLIDES: readonly string[] = ['C-44', 'C-45'];
+export const CIO_SLIDES: readonly string[] = ['C-44', 'C-45', 'C-46', 'C-47', 'C-48', 'C-49', 'C-50', 'C-51', 'C-52', 'C-53'];
+/** W-211: why a supporting page has no slide (defaults awaiting the owner). */
+export const R_S2_NOTHING = 'Nothing to report on this page; its line stays on screen';
+export const R_S2_UNTICKED = 'No part of this page is ticked for the deck';
 
 /** CR-0020: why C-44 (Portfolio Observations) and C-45 (how many funds do the same job) are absent, and C-13 and C-14 when the
  * analyst has not ticked the earlier cards for the deck; nothing when they can be drawn. */
@@ -260,6 +270,25 @@ function cioAbsent(inp: DeckInputs): Map<string, string> {
   const p2 = cioPage2VM(r);
   if (!p2) out.set('C-45', R_CIO_NONE);
   else if (p2.mode === 'line') out.set('C-45', p2.text.replace(/\.$/, ''));
+  // W-211: the four supporting pages, each with the section it concerns
+  const s2 = c.stage2;
+  for (const [pid, id] of Object.entries(C46_IDS) as Array<[Stage2PageId, string]>) {
+    if (s2 === undefined) { out.set(id, R_CIO_LATER); continue; }
+    if (!s2 || 'why' in s2) { out.set(id, s2 ? s2.why.replace(/\.$/, '') : R_CIO_NONE); continue; }
+    const vm = cioStage2PageVM(s2, pid, c.state);
+    const deck = s2DeckPage(vm, () => true);
+    if (!deck) out.set(id, R_S2_NOTHING);
+    else if (!deck.sections.some((x) => x.items.length > 0)) out.set(id, R_S2_UNTICKED);
+  }
+  // W-232: the four stage-3 pages; a page with nothing ticked has no slide (its lines stay on screen)
+  const s3 = c.stage3;
+  for (const [pid, id] of Object.entries(C50_IDS) as Array<[Stage3PageId, string]>) {
+    if (s3 === undefined) { out.set(id, R_CIO_LATER); continue; }
+    if (!s3 || 'why' in s3) { out.set(id, s3 ? s3.why.replace(/\.$/, '') : R_CIO_NONE); continue; }
+    const vm = cioStage3PageVM(s3, pid, c.state);
+    if (vm.nothingOnly) out.set(id, R_S2_NOTHING);
+    else if (!s3DeckPage(vm, () => true)) out.set(id, R_S2_UNTICKED);
+  }
   return out;
 }
 

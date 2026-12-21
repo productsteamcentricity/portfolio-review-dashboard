@@ -10,6 +10,8 @@ import { ALL_DISTRIBUTORS, buildCostVM, COST_COLS, COST_TITLE, EDIT_HINT, PLAN_W
 import { MISSING_MARKER } from '../../config/formats.ts';
 import { Group } from '../components/group.tsx';
 import { NotesFold } from '../components/notes-fold.tsx';
+import { CioReadingFor } from '../components/cio-reading.tsx'; // W-211
+import { CioStage3For } from '../components/cio-stage3.tsx'; // W-232
 
 export const ANNEXURE_EMPTY = 'Upload a base file to view Portfolio Cost.';
 
@@ -17,11 +19,11 @@ export function S9Annexure({ store, state }: { store: Store; state: AppState }) 
   const review = state.review;
   const vm = useMemo(() => (review === null ? null : buildCostVM(portfolioCost(review.holdings, state.cost, readBlock('MF_ER_TABLE')))), [review, state.cost]);
   if (vm === null) return <div class="empty-state"><p class="empty-lead">{ANNEXURE_EMPTY}</p></div>;
-  return <CostBlock vm={vm} on={{
+  return <><CioReadingFor store={store} state={state} page="cost" picker /><CostBlock vm={vm} on={{
     plan: (plan) => store.dispatch({ type: 'cost-plan', plan }),
     distributor: (name) => store.dispatch({ type: 'cost-distributor', name }),
     er: (name, bps) => store.dispatch({ type: 'cost-er', name, bps }),
-  }} />;
+  }} /><CioStage3For store={store} state={state} page="methodology" /></>; // W-211 (D257): Cost efficiency, at the top of the Portfolio Cost; W-232: Data and methodology, last
 }
 
 export type CostHandlers = { plan(p: CostPlan): void; distributor(name: string | null): void; er(name: string, bps: number | null): void };

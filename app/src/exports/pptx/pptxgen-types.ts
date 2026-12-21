@@ -7,7 +7,7 @@
 // table cell margins in points; colours as 'RRGGBB' without '#'.
 
 /** Preset shape names (PptxGenJS ShapeType values). */
-export const SHAPE = { rect: 'rect', roundRect: 'roundRect' } as const;
+export const SHAPE = { rect: 'rect', roundRect: 'roundRect', ellipse: 'ellipse' } as const;
 export type ShapeName = (typeof SHAPE)[keyof typeof SHAPE];
 
 /** Chart type names (PptxGenJS ChartType values). */

@@ -36,21 +36,36 @@ test('the manifest file: section 4 Portfolio overview with C-08 asset-allocation
     ] }, { n: 5, id: 'observations', title: 'Observations', components: [
       // CR-0020 (W-202): C-44 Portfolio Observations opens the section
       { id: 'C-44', name: 'portfolio-observations', include: 'data', variants: ['continuation'], status: 'in progress' },
+      // W-232: C-52 the discussion points, after Portfolio Observations
+      { id: 'C-52', name: 'cio-stage3-points', include: 'data', variants: ['continuation'], status: 'in progress' },
       { id: 'C-13', name: 'observations-narrative', include: 'data', variants: ['continuation'], status: 'in progress' },
       { id: 'C-14', name: 'swot', include: 'data', variants: [], status: 'in progress' },
     ] }, { n: 6, id: 'analytics-overlap', title: 'Analytics and overlap', components: [
       { id: 'C-15', name: 'analytics-equity', include: 'data', variants: ['current', 'scope'], status: 'in progress' },
+      // W-232: C-50 the economic look-through, after Equity analytics
+      { id: 'C-50', name: 'cio-stage3-lookthrough', include: 'data', variants: ['continuation'], status: 'in progress' },
       { id: 'C-16', name: 'analytics-debt', include: 'data', variants: ['current', 'scope'], status: 'in progress' },
+      // W-211: C-48 the CIO reading of the debt portfolio, after Debt analytics
+      { id: 'C-48', name: 'cio-reading-debt', include: 'data', variants: ['continuation'], status: 'in progress' },
       { id: 'C-17', name: 'overlap-matrix', include: 'data', variants: ['current', 'selection'], status: 'in progress' },
       // CR-0020 (W-202): C-45 how many funds do the same job, beside the Overlap Matrix
       { id: 'C-45', name: 'funds-same-job', include: 'data', variants: ['matrix'], status: 'in progress' },
       { id: 'C-24', name: 'fund-irr', include: 'data', variants: ['contributors', 'scope'], status: 'in progress' },
     ] }, { n: 7, id: 'holdings-performance', title: 'Holdings and performance', components: [
       { id: 'C-21', name: 'holdings-sheet', include: 'always', variants: ['client', 'columns'], status: 'in progress' },
+      // W-232: C-51 liquidity and cash flow, after Holdings
+      { id: 'C-51', name: 'cio-stage3-liquidity', include: 'data', variants: ['continuation'], status: 'in progress' },
       { id: 'C-22', name: 'performance-sheet', include: 'data', variants: ['bucket', 'plan'], status: 'in progress' },
+      // W-211: C-46 fund quality and risk and C-49 PMS and AIF, after Performance
+      { id: 'C-46', name: 'cio-reading-quality', include: 'data', variants: ['continuation'], status: 'in progress' },
+      { id: 'C-49', name: 'cio-reading-alternates', include: 'data', variants: ['continuation'], status: 'in progress' },
     ] }, { n: 9, id: 'annexure', title: 'Annexure', components: [
       // W-175: C-25 Portfolio cost analysis registered (section 9's; always in a family deck, as the plan has it)
       { id: 'C-25', name: 'cost-analysis', include: 'always', variants: ['plan', 'distributor'], status: 'in progress' },
+      // W-211: C-47 the CIO reading of cost, after Cost analysis
+      { id: 'C-47', name: 'cio-reading-cost', include: 'data', variants: ['continuation'], status: 'in progress' },
+      // W-232: C-53 data and methodology, last of the annexure
+      { id: 'C-53', name: 'cio-stage3-methodology', include: 'data', variants: ['continuation'], status: 'in progress' },
     ] }],
   });
   assert.deepEqual(checkManifest(raw), []);

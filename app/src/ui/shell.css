@@ -932,3 +932,22 @@ table.data.cio-table caption { text-align: left; font-weight: bold; color: var(-
 .cio-earlier > summary { cursor: pointer; font-weight: bold; color: var(--c-ink); margin: 0 0 0.6rem; }
 .cio-opening { line-height: 1.5; }
 .cio-lines li { margin: 0 0 0.4rem; overflow-wrap: anywhere; }
+/* W-211: the CIO reading block of a supporting page (cio-reading.tsx) */
+.cio-purpose { margin: 0 0 0.6rem; }
+.s2-table-block { margin: 0.6rem 0 0.9rem; }
+table.data.s2-table td, table.data.s2-table th { vertical-align: top; }
+table.data.s2-table tr.row-line th, table.data.s2-table tr.row-line td { font-style: italic; }
+.s2-more-cols { display: block; margin: 0.2rem 0; font-size: 0.85rem; }
+.s2-notes { margin: 0.3rem 0; padding-left: 0; list-style: none; font-size: 0.85rem; color: var(--c-textFootnote); }
+.s2-code { font-weight: bold; padding-left: 0.1rem; }
+.s2-link { margin: 0.2rem 0 0.5rem; }
+.s2-chart { margin: 0.6rem 0 0.9rem; max-width: 46rem; }
+.s2-svg { width: 100%; height: auto; }
+.s2-t { fill: var(--c-textBody); }
+.s2-axis-label { fill: var(--c-textLabel); }
+.s2-axis { stroke: var(--c-grey75); }
+.s2-zero { stroke: var(--c-grey85); stroke-dasharray: 3 3; }
+.s2-bar { fill: var(--c-tan); }
+.s2-named { fill: var(--c-gold); }
+.s2-neg { fill: var(--c-negative); }
+.s2-source { margin: 0.2rem 0 0; }
