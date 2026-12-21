@@ -75,7 +75,9 @@ describe('W-185 the SWOT on screen, on the slide and on the sheet', () => {
       if (b.kept) assert.ok(box.includes(b.kept));
     }
     assert.equal(r.byId.get('swot-foot'), vm.footnote);
-    assert.doesNotMatch(r.text, /[–—]/);
+    // the SWOT's own boxes and footnote carry no en or em dash (the section's other blocks, the CIO pages among them, have their
+    // own test: a dash there only stands alone in a cell for a value not read, D-029; tests/integration/w240-release-follow-ups.test.ts)
+    for (const k of [...SWOT_QUADRANTS.map((q) => `swot-${q}`), 'swot-foot']) assert.doesNotMatch(r.byId.get(k)!, /[–—]/, k);
   });
 
   test('C-14: the same sentences, one slide when they fit; stacked slides otherwise; nothing cut', async () => {

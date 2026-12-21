@@ -337,3 +337,33 @@ describe('(c) a figure printed beside a limit it is on the other side of shows t
     assert.deepEqual(row('Gamma Bank Ltd.').share, { n: 9.2, text: '9.2%' });
   });
 });
+
+const { cioPage2VM } = await import('../../app/src/views/cio-pages-vm.ts');
+describe('D-029 on the ten CIO pages: an en or em dash only stands alone in a cell, for a value not read', () => {
+  test('both books, every scope: every text of the ten pages\' view-models (sentences, headings, notes, labels, cells, evidence panels) with an en or em dash is that dash alone', () => {
+    const bad: string[] = []; let lone = 0; let texts = 0;
+    const walk = (x: unknown, where: string, seen: Set<object>): void => {
+      if (typeof x === 'string') { texts++; if (/[–—]/.test(x)) { if (x === '—') lone++; else bad.push(`${where}: ${x}`); } return; }
+      if (!x || typeof x !== 'object' || seen.has(x)) return;
+      seen.add(x);
+      for (const k of Object.keys(x)) walk((x as Record<string, unknown>)[k], where, seen);
+      // the evidence panel of an item is made when it is opened (a getter): read it too
+      if ('evidence' in x && !Object.keys(x).includes('evidence')) walk((x as { evidence: unknown }).evidence, where, seen);
+    };
+    for (const [id, store] of Object.entries(STORES)) {
+      for (const scope of scopesOf(store)) {
+        const st = cioStateOf(store.get());
+        const b2 = stage2At(store, scope); const b3 = stage3At(store, scope);
+        const run = cioRunOfState(store.get());
+        assert.ok(run, `${id} ${scope}: pages 1 and 2`);
+        const seen = new Set<object>();
+        walk(cioPage1VM(run, st), `${id} ${scope} page 1`, seen);
+        walk(cioPage2VM(run), `${id} ${scope} page 2`, seen);
+        for (const p of STAGE2_IDS) walk(cioStage2PageVM(b2, p, st), `${id} ${scope} ${p}`, seen);
+        for (const p of ['lookthrough', 'liquidity', 'points', 'methodology'] as const) walk(cioStage3PageVM(b3, p, st), `${id} ${scope} ${p}`, seen);
+      }
+    }
+    assert.deepEqual(bad, [], `${texts} texts read`);
+    assert.ok(lone > 0, 'a value not read prints its dash alone');
+  });
+});
