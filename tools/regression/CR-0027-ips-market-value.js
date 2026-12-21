@@ -55,6 +55,17 @@
           = 4.339295 / 11 = 39.45% (round 1: ABSL Arbitrage at its stated
           37.3828%, 4.35442 / 11 = 39.59%, the four rows 100.14%).
 
+   Round 3 (W-237): the cash row weighs each holding's own cash share by the
+   debt the Debt row counts for it (a Hybrid holding: its capped sleeve; the
+   engine keeps each holding's debt cash in debtAnalytics.cashCr). Hard book
+   2: equity "Others" 4.0 x 0.7337% + 1.0 x 68.916% x 0.644% = 0.033786;
+   debt cash 3.0 x 7.9253% + 0.669752 x 66.8015% + 0.358703 x 13.1143% +
+   0.31084 x 54.4031% = 0.901311; cash (0.033786 + 0.901311) / 11 = 8.50%
+   (round 2: 8.49%, ABSL Arbitrage's cash on its stated 37.3828%). A holding
+   in no asset class the IPS rows read is on no row and stated: "Holdings
+   with no asset class for the IPS rows: Rs X Cr (Y% of the portfolio), on
+   no row."
+
    A hand-built model (no reference data) checks each part of the rule on its
    own. getIPSData is cut out of index.html's UI script by its anchors and run
    with the shipped ENGINE, as tests/parity/legacy-ui.ts does. Synthetic data
@@ -96,7 +107,7 @@ const HM = {
     { level: 'asset', label: 'REITs/InvITs', cmv: 1.0 }, { level: 'asset', label: 'Commodity', cmv: 1.5 }, { level: 'grand', label: 'Grand Total', cmv: 10 }] },
   /* the look-through exposures differ from the class values on purpose: the IPS does not read them */
   equityAnalytics: { hasData: true, exposureCr: 3.1, sleeveCr: [3.0, undefined, 0.6], mcap: [{ k: 'Others', pct: 10 }] },
-  debtAnalytics: { hasData: true, exposureCr: 1.9, sleeveCr: [undefined, 1.5, 0.4], ratings: [{ k: 'Cash & Equivalents', pct: 20 }] },
+  debtAnalytics: { hasData: true, exposureCr: 1.9, sleeveCr: [undefined, 1.5, 0.4], cashCr: [undefined, 0.3, 0.08], ratings: [{ k: 'Cash & Equivalents', pct: 20 }] },
 };
 const HA = getIPSData(HM).actuals;
 ok(near(HA.effEq, 0.46), '1. Equity = (4.0 + 0.6 sleeve of Hybrid A) / 10.0 = 46.00%, not the exposure 3.1 (got ' + p2(HA.effEq) + ')');
@@ -107,6 +118,15 @@ ok(HA.unlistedOfEq === null && HA.dirUnlisted === null && HA.fundUnlisted === nu
 const D0 = getIPSData(HM);
 ok(D0.fmtActual(HA.fundUnlisted, 'pct') === '--' && D0.getDeviation(HA.fundUnlisted, '50-100%', 'pct') === '--', '6. the dash has no status: no breach of the 50-100% band');
 ok(near(HA.cashEq, (0.10 * 4.6 + 0.20 * 2.4) / 10), '7. cash = (10% x Equity 4.6 + 20% x Debt 2.4) / 10.0 = 9.40% (got ' + p2(HA.cashEq) + ')');
+/* round 3: Hybrid A's debt as the engine mixes it, 0.6 with 0.3 cash (50%), counts 0.4 in the Debt row: its cash weighs
+   0.3 / 0.6 x 0.4 = 0.2; the debt cash share (0.3 + 0.2) / (1.5 + 0.4) = 26.32%; cash (0.46 + 0.263158 x 2.4) / 10 = 10.92%
+   (the mix as built, (0.3 + 0.3) / 2.1 = 28.57%, would give 11.46%) */
+const HC = getIPSData(Object.assign({}, HM, { debtAnalytics: Object.assign({}, HM.debtAnalytics, { sleeveCr: [undefined, 1.5, 0.6], cashCr: [undefined, 0.3, 0.3],
+  ratings: [{ k: 'Cash & Equivalents', pct: 0.6 / 2.1 * 100 }] }) })).actuals;
+ok(near(HC.cashEq, (0.46 + 0.5 / 1.9 * 2.4) / 10) && p2(HC.cashEq) === '10.92%', '7a. round 3: a capped debt sleeve weighs its cash by what the Debt row counts, 10.92% (got ' + p2(HC.cashEq) + ')');
+const HO = getIPSData(Object.assign({}, HM, { totalCMV: 10.5, assetAllocation: { rows: HM.assetAllocation.rows.concat([{ level: 'asset', label: 'Others', cmv: 0.5 }]) } }));
+ok(HO.unclassedNote === 'Holdings with no asset class for the IPS rows: Rs 0.50 Cr (4.76% of the portfolio), on no row.' && near(HO.unclassed.cr, 0.5) && D0.unclassedNote === null &&
+  near(HO.actuals.effEq + HO.actuals.effDebt + HO.actuals.reit + HO.actuals.commodity + HO.unsplitHybrid.share + HO.unclassed.share, 1), '7b. round 3: an Others line of 0.50 is on no row and stated, the rows + 0.50 + 0.50 = 100% (got ' + JSON.stringify(HO.unclassedNote) + ')');
 const HU = getIPSData(Object.assign({}, HM, { holdings: HM.holdings.concat([hb('Sample Unlisted Pvt Ltd', 'Equity', 0.46, { product: 'Unlisted Shares', category: 'Unlisted Shares', directEquity: true })]),
   assetAllocation: { rows: HM.assetAllocation.rows.map(r => r.label === 'Equity' ? Object.assign({}, r, { cmv: 4.46 }) : r) }, totalCMV: 10.46 })).actuals;
 ok(near(HU.unlistedOfEq, 0.46 / 5.06) && near(HU.dirUnlisted, 1) && near(HU.fundUnlisted, 0), '8. with an unlisted share of 0.46: Unlisted Equity 0.46 / (4.46 + 0.6) = 9.09%, direct 100%, through funds 0% (got ' +
@@ -164,13 +184,20 @@ ok(HZ.unsplitNote === null && HZ.unsplitHybrid.cr === 0, '9c. with no unsplit hy
     const want = (3 + 2 * (1 - ew('Axis Arbitrage Fund-Reg(G)')) + (1 - ew('Aditya Birla SL Arbitrage Fund(G)')) + (1 - ew('Axis Equity Savings Fund-Reg(G)'))) / 11;
     ok(near(ew('Axis Arbitrage Fund-Reg(G)'), 0.665124) && near(REF.HYBRID_ANALYTICS['Aditya Birla SL Arbitrage Fund(G)'].db.weight, 37.3828), '24a. the vendor weights: Axis Arbitrage 66.5124% equity, ABSL Arbitrage 37.3828% debt on 64.1297% equity');
     ok(near(A2.effDebt, want, 1e-9) && p2(A2.effDebt) === '39.45%' && near(A2.effEq + A2.effDebt + A2.reit + A2.commodity, 1, 1e-9), '24b. D268 B: Debt (3.0 + 0.669752 + 0.358703 + 0.31084) / 11 = 39.45%, the four rows 100.00% (round 1: 39.59%, 100.14%) (got ' + p2(A2.effDebt) + ')');
+    const cash2 = (4 * 0.007337 + 0.68916 * 0.00644 + 3 * 0.079253 + 2 * 0.334876 * 0.668015 + 0.358703 * 0.131143 + 0.31084 * 0.544031) / 11;
+    ok(near(A2.cashEq, cash2, 1e-6) && p2(A2.cashEq) === '8.50%', '24c. round 3: the cash row on the counted debt, 0.935097 / 11 = 8.50% (round 2: 8.49%) (got ' + p2(A2.cashEq) + ')');
+    const h4 = getIPSData(modelOf(mb.bookBytes(XLSX, lt.HARD_BOOKS.H4)));
+    ok(h4.unclassedNote === 'Holdings with no asset class for the IPS rows: Rs 1.00 Cr (12.50% of the portfolio), on no row.' && p2(h4.actuals.effEq) === '50.00%' && p2(h4.actuals.effDebt) === '37.50%',
+      '24d. round 3: hard book 4, an AIF under Others, 1.00 Cr of 8.00 Cr on no row and stated (got ' + JSON.stringify(h4.unclassedNote) + ')');
   } catch (e) { ok(false, 'the fixture cases run: ' + (e && e.stack || e)); }
 
   console.log('--- the readers ---');
   ok(html.split('var D=window.getIPSData(model);').length === 2 && html.split('var _IPS=window.getIPSData(model);').length === 2,
     '24. the IPS slide and the IPS tab read getIPSData, once each');
   ok(html.split("(_IPS.unsplitNote?'<p class=\"ips-note ips-unsplit-note\">'+_IPS.unsplitNote+'</p>':'')").length === 2 &&
-    html.split('if(pg===slideCount-1&&D.unsplitNote) foot(s,D.unsplitNote);').length === 2, '24c. D268 A: the tab prints the sentence under the table, the slide on its last page, once each');
+    html.split("(_IPS.unclassedNote?'<p class=\"ips-note ips-unclassed-note\">'+_IPS.unclassedNote+'</p>':'')").length === 2 &&
+    html.split("if(pg===slideCount-1&&(D.unsplitNote||D.unclassedNote)) foot(s,[D.unsplitNote,D.unclassedNote].filter(Boolean).join(' '));").length === 2,
+    '24e. D268 A and round 3: the tab prints both sentences under the table, the slide on its last page, once each');
   ok(html.indexOf('model.equityAnalytics.exposureCr:eqCMV') < 0 && html.indexOf('hybridAccounted') < 0 && html.indexOf('hybridRem') < 0, '25. no reader of the look-through exposure as the Equity row is left, and no hybrid remainder is spread');
   console.log(fail ? fail + ' FAILURE(S)' : 'all CR-0027 checks passed');
   process.exit(fail ? 1 : 0);

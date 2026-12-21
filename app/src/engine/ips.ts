@@ -230,6 +230,31 @@ function allocationBasis(inp: IpsInput, holdings: readonly Holding[]): {
   return { eqCMV: cls.Equity!, debtCMV: cls.Debt!, reitCMV: cls['REITs/InvITs']!, commodityCMV: cls.Commodity!, hyEq, hyDebt, unsplit };
 }
 
+/**
+ * CR-0027 round 3: the cash share of the debt look-through on the debt the Debt row counts. Each holding of the debt block
+ * weighs its own cash share by its debt exposure, except that a Hybrid holding weighs it by its capped debt sleeve
+ * (allocationBasis B: min(the vendor's debt weight, 100 minus its equity weight)), so that the cash of a fund never rests
+ * on more debt than the Debt row counts for it. With no Hybrid holding capped this is the block's own "Cash & Equivalents"
+ * share. The live page's getIPSData measures the same (its debt analytics' cash by holding, capped alike).
+ */
+function debtCashShare(inp: IpsInput, holdings: readonly Holding[], debt: NonNullable<ScopeLookthrough['debt']>): number {
+  const byId = new Map(holdings.map((h) => [h.id, h] as const));
+  let cash = 0, weight = 0;
+  for (const c of debt.cashByHolding) {
+    if (!(c.exposureCr > 0)) continue;
+    const h = byId.get(c.holdingId);
+    let w = c.exposureCr;
+    if (h && assetKeyOf(h) === 'Hybrid') {
+      const lt = inp.lookthroughs?.get(h.id);
+      const e = lt?.equity ? lt.equity.weightPct : 0;
+      if (lt?.debt) w = Math.min(c.exposureCr, (cmvOf(h) * Math.max(0, 100 - e)) / 100);
+    }
+    cash += (c.cashCr / c.exposureCr) * w;
+    weight += w;
+  }
+  return weight > 0 ? cash / weight : 0;
+}
+
 /** CR-0027 round 2 (D268 A): the Hybrid holdings with no equity and debt split on file, which no allocation row counts: their
  * market value (crore) and its share of the book; null when there are none (nothing is printed then). */
 export function ipsUnsplitHybrid(inp: IpsInput): { cr: number; share: number } | null {
@@ -238,6 +263,19 @@ export function ipsUnsplitHybrid(inp: IpsInput): { cr: number; share: number } |
   if (!(total > 0)) return null;
   const { unsplit } = allocationBasis(inp, holdings);
   return unsplit > 0 ? { cr: unsplit, share: unsplit / total } : null;
+}
+
+/** The asset classes the IPS allocation rows read (Equity and Debt with the Hybrid sleeves, REITs/InvITs, Commodities). */
+const IPS_CLASSES: ReadonlySet<string> = new Set(['Equity', 'Debt', 'Hybrid', 'REITs/InvITs', 'Commodity']);
+
+/** CR-0027 round 3 (R2-2): the holdings in no asset class the IPS rows read (an AIF under "Others", a label that is no class
+ * name: Unknown), which no allocation row counts: their market value (crore) and its share of the book; null when it is
+ * zero (nothing is printed then). */
+export function ipsUnclassed(inp: IpsInput): { cr: number; share: number } | null {
+  const total = inp.totals.cmv.kind === 'value' ? inp.totals.cmv.v : 0;
+  if (!(total > 0)) return null;
+  const cr = inp.holdings.filter(isIncluded).filter((h) => !IPS_CLASSES.has(assetKeyOf(h))).reduce((s, h) => s + cmvOf(h), 0);
+  return cr !== 0 ? { cr, share: cr / total } : null;
 }
 
 export function ipsActuals(inp: IpsInput): Record<IpsKey, IpsActual> {
@@ -330,7 +368,7 @@ export function ipsActuals(inp: IpsInput): Record<IpsKey, IpsActual> {
 
   // cash: the equity look-through's "Others" market cap and the debt look-through's cash group, on the OD-13 basis
   const eqOthers = hasEq ? lineShare(eq!.marketCap, 'Others') : 0;
-  const debtCash = hasDebt ? lineShare(debt!.ratingGroups, 'Cash & Equivalents') : 0;
+  const debtCash = hasDebt ? debtCashShare(inp, holdings, debt!) : 0;
   out.cashEq = hasEq || hasDebt ? val((eqOthers * eqExp + debtCash * debtExp) / total) : no(WHY.noLt);
 
   out.portCost = inp.cost && inp.cost.covCmv > 0 ? val(inp.cost.fullWtdSum) : no(WHY.noCost);

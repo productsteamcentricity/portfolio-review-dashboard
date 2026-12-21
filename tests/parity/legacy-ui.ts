@@ -81,6 +81,8 @@ export type LegacyIps = { profs: string[]; rows: any[]; actuals: Record<string, 
   schemeParticulars?(base: string): string; schemeEvidence?(): string | null;
   /** CR-0027 round 2: the Hybrid holdings with no split on file (crore, share of the book) and the sentence (optional). */
   unsplitHybrid?: { cr: number; share: number }; unsplitNote?: string | null;
+  /** CR-0027 round 3: the holdings in no asset class the IPS rows read (crore, share of the book) and the sentence (optional). */
+  unclassed?: { cr: number; share: number }; unclassedNote?: string | null;
   classCMV?: { equity: number; debt: number; hybrid: number; reit: number; commodity: number } };
 
 /**

@@ -76,8 +76,8 @@ export function renderC12(pptx: PptxPresentation, source: IpsVM, opts: { logo: L
   vm.rows = vm.rows.map((r) => (r.scheme ? { ...r, particulars: fitParticulars(r.scheme, (x) => measure.lines(x, typeSize('table'), r.sectionSpan > 0, box) === 1) } : r));
   const headerH = measuredRowHeight([...IPS_COLS], widths, lefts, true, measure);
   const heights = vm.rows.map((r) => measuredRowHeight(c12Texts(r), widths, lefts, r.sectionSpan > 0, measure));
-  // CR-0027 round 2 (D268 A): the sentence on the hybrids no row counts stays on the slide
-  const foot = fitFootnote(vm.slide.notes, measure, vm.unsplit === null ? [] : [vm.unsplit]);
+  // CR-0027 round 2 (D268 A) and round 3 (R2-2): the sentences on the holdings no row counts stay on the slide
+  const foot = fitFootnote(vm.slide.notes, measure, [vm.unsplit, vm.unclassed].filter((x): x is string => x !== null));
   const pages = c12Pages(heights, t.bottom - t.y - headerH);
   const figures: C12Figure[] = [];
   const overflowNotes: string[] = [];

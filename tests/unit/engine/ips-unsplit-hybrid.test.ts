@@ -28,6 +28,24 @@
 // H3, funds of funds holding debt and gold, filed as Hybrid: ABSL Large Cap 4.0, 360 ONE Liquid 3.0, "Sample Multi Asset
 //   Allocation FoF" 2.0 and "Sample Income Plus Arbitrage Active FOF" 1.0 (no split on file; a fund of funds is outside the
 //   look-through by design); total 10.0: Equity 40.00%, Debt 30.00%, "Rs 3.00 Cr (30.00% of the portfolio)".
+//
+// CR-0027 round 3 (W-237), the cash row of H2 (R2-1): the equity look-through's "Others" share weighed by Equity plus the debt
+//   look-through's cash share weighed by Debt, where each holding's cash share now weighs by the debt the Debt row counts for it
+//   (a Hybrid holding: its capped sleeve). Crore, from the reference data (EQUITY_ANALYTICS, DEBT_ANALYTICS, HYBRID_ANALYTICS):
+//   equity "Others": ABSL Large Cap 4.0 x 0.7337% + Axis Equity Savings 1.0 x 68.916% x 0.644% = 0.029348 + 0.004438 = 0.033786;
+//   debt cash: 360 ONE Liquid 3.0 x 7.9253% = 0.237759; Axis Arbitrage, its sleeve capped at 2.0 x 33.4876% = 0.669752, x its
+//   cash 66.8015% = 0.447404; Axis Equity Savings, capped at 1.0 x 31.084% = 0.31084, x 54.4031% = 0.169107; ABSL Arbitrage:
+//     current page: its debt mix as built (no negative row), capped at 1.0 x 35.8703% = 0.358703, x its cash 13.1143% = 0.047041;
+//     new dashboard: its debt from the vendor's rows, the negative cash row (Net Current Asset, -1.512554% of the scheme)
+//     netted (LT-23): 1.0 x (37.3828% x 13.1143% - 1.512554%) = 0.033899, on 35.870246% (within the cap of 35.8703%).
+//   Current page (0.033786 + 0.237759 + 0.447404 + 0.169107 + 0.047041) / 11 = 0.935097 / 11 = 8.50%; new dashboard
+//   (... + 0.033899) / 11 = 0.921955 / 11 = 8.38%; both Within the Balanced 0-10% band. Round 2 read 8.49% on the current page
+//   (ABSL Arbitrage's cash on its stated 37.3828%, more debt than the Debt row counts) and 13.20% on the new dashboard (every
+//   arbitrage fund's cash on its uncapped vendor weight, Axis Arbitrage 100.1033%). What is left between the two pages,
+//   0.12 point, is ABSL Arbitrage's negative cash row, which only the new look-through reads (LT-23, ledger IP-07).
+// H4 (R2-2), an AIF filed under "Others": ABSL Large Cap 4.0, 360 ONE Liquid 3.0, "Sample Private Equity Opportunities Fund" 1.0
+//   (no asset class the IPS rows read); total 8.0: Equity 50.00%, Debt 37.50%, the four rows 87.50% = 100% less 12.50%:
+//   "Holdings with no asset class for the IPS rows: Rs 1.00 Cr (12.50% of the portfolio), on no row."
 
 import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -42,11 +60,12 @@ import { isLoaded } from '../../../app/src/ingest/load-base.ts';
 import { matchLoaded } from '../../../app/src/engine/match/resolve-holdings.ts';
 import { isIncluded } from '../../../app/src/engine/aggregate/totals.ts';
 import { lookthroughForReview } from '../../../app/src/engine/lookthrough/review-lookthrough.ts';
-import { ipsActuals, ipsUnsplitHybrid, type IpsInput } from '../../../app/src/engine/ips.ts';
-import { buildIpsVM, unsplitSentence } from '../../../app/src/views/ips-vm.ts';
+import { ipsActuals, ipsUnclassed, ipsUnsplitHybrid, type IpsInput } from '../../../app/src/engine/ips.ts';
+import { buildIpsVM, unclassedSentence, unsplitSentence } from '../../../app/src/views/ips-vm.ts';
 
 type Rows = { effEq: number; effDebt: number; reit: number; commodity: number };
-type Both = { cur: Rows & { note: string | null; cr: number }; nw: Rows & { note: string | null; cr: number; vmUnsplit: string | null; slideFirst: string | undefined; screenNotes: string[] } };
+type Extra = { cash: number; unclassed: string | null; unclassedCr: number };
+type Both = { cur: Rows & Extra & { note: string | null; cr: number }; nw: Rows & Extra & { note: string | null; cr: number; vmUnsplit: string | null; vmUnclassed: string | null; slideNotes: string[]; slideFirst: string | undefined; screenNotes: string[] } };
 const run: Record<string, Both> = {};
 const KEYS = ['effEq', 'effDebt', 'reit', 'commodity'] as const;
 
@@ -61,13 +80,15 @@ before(() => {
     const lt = lookthroughForReview(review, ctx, { ratingMap, amcCapPct: 20 });
     const inp: IpsInput = { holdings: review.holdings, totals: review.totals, assets: review.assets, liquidity: review.liquidity,
       family: lt.scopes.find((s) => s.basis.scope.kind === 'family') ?? null, lookthroughs: new Map(lt.holdings.map((x) => [x.holdingId, x])), cost: null };
-    const N = ipsActuals(inp), U = ipsUnsplitHybrid(inp), vm = buildIpsVM(N, 2, 'regular', U);
+    const N = ipsActuals(inp), U = ipsUnsplitHybrid(inp), C = ipsUnclassed(inp), vm = buildIpsVM(N, 2, 'regular', U, C);
     const { model } = legacyReview(host, bytes, review.holdings.filter(isIncluded));
     const L = legacyIps(host, model, null) as any;
     run[id] = {
-      cur: { effEq: L.actuals.effEq, effDebt: L.actuals.effDebt, reit: L.actuals.reit, commodity: L.actuals.commodity, note: L.unsplitNote, cr: L.unsplitHybrid.cr },
+      cur: { effEq: L.actuals.effEq, effDebt: L.actuals.effDebt, reit: L.actuals.reit, commodity: L.actuals.commodity, note: L.unsplitNote, cr: L.unsplitHybrid.cr,
+        cash: L.actuals.cashEq, unclassed: L.unclassedNote, unclassedCr: L.unclassed.cr },
       nw: { effEq: N.effEq.v!, effDebt: N.effDebt.v!, reit: N.reit.v!, commodity: N.commodity.v!, note: unsplitSentence(U), cr: U?.cr ?? 0,
-        vmUnsplit: vm.unsplit, slideFirst: vm.slide.notes[0], screenNotes: vm.notes },
+        vmUnsplit: vm.unsplit, slideFirst: vm.slide.notes[0], screenNotes: vm.notes,
+        cash: N.cashEq.v!, unclassed: unclassedSentence(C), unclassedCr: C?.cr ?? 0, vmUnclassed: vm.unclassed, slideNotes: vm.slide.notes },
     };
   }
 });
@@ -110,6 +131,33 @@ describe('CR-0027 round 2 (D268): the hard books, both dashboards, by hand', () 
   });
   test('H3: funds of funds filed as Hybrid have no split on file: on no row, 3.00 Cr stated', () => {
     expectRows('H3', { effEq: 0.4, effDebt: 0.3, reit: 0, commodity: 0 }, sentence('3.00', '30.00%'));
+  });
+  test('R2-1 (round 3): on H2 the cash row weighs each fund\'s cash by the debt the Debt row counts for it, on both pages', () => {
+    const eqOthers = 4 * 0.007337 + 1 * 0.68916 * 0.00644;
+    const shared = 3 * 0.079253 + 2 * 0.334876 * 0.668015 + 1 * 0.31084 * 0.544031;
+    const cur = (eqOthers + shared + 0.358703 * 0.131143) / 11;
+    const nw = (eqOthers + shared + (0.373828 * 0.131143 - 0.01512554)) / 11;
+    assert.ok(near(run.H2!.cur.cash, cur, 1e-6), `current ${run.H2!.cur.cash} (want ${cur})`);
+    assert.ok(near(run.H2!.nw.cash, nw, 1e-6), `new ${run.H2!.nw.cash} (want ${nw})`);
+    assert.deepEqual([pct(run.H2!.cur.cash), pct(run.H2!.nw.cash)], ['8.50%', '8.38%']);
+    // what is left between the pages is ABSL Arbitrage's negative cash row (LT-23), and only that
+    assert.ok(near(run.H2!.cur.cash - run.H2!.nw.cash, (0.358703 * 0.131143 - (0.373828 * 0.131143 - 0.01512554)) / 11, 1e-6));
+    // never above what the round 2 pages read (8.49% current, 13.20% new: the cash of more debt than the Debt row counts)
+    assert.ok(run.H2!.nw.cash < 0.1320 && Math.abs(run.H2!.cur.cash - 0.0849) < 0.0002);
+  });
+  test('R2-2 (round 3): H4, an AIF under "Others", is on no row and its 1.00 Cr is stated, the same words on both pages', () => {
+    const want = 'Holdings with no asset class for the IPS rows: Rs 1.00 Cr (12.50% of the portfolio), on no row.';
+    expectRows('H4', { effEq: 0.5, effDebt: 0.375, reit: 0, commodity: 0 }, null);
+    for (const side of ['cur', 'nw'] as const) {
+      assert.equal(run.H4![side].unclassed, want, side);
+      assert.ok(near(sum4(run.H4![side]) + run.H4![side].unclassedCr / 8, 1), `${side}: the four rows + the stated amount = 100%`);
+    }
+    assert.equal(run.H4!.nw.vmUnclassed, want, 'under the table');
+    assert.ok(run.H4!.nw.slideNotes.includes(want) && !run.H4!.nw.screenNotes.includes(want), 'on C-12, and once on the screen');
+    for (const id of ['H1a', 'H1b', 'H2', 'H3'] as const) {
+      assert.equal(run[id]!.cur.unclassed, null, id); assert.equal(run[id]!.nw.unclassed, null, id);
+    }
+    assert.equal(unclassedSentence(null), null); assert.equal(unclassedSentence({ cr: 0, share: 0 }), null);
   });
   test('nothing is printed when the amount is zero', () => {
     assert.equal(unsplitSentence(null), null);

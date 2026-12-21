@@ -7,7 +7,7 @@
 // are measured (OD-13). CR-0024: the Single Scheme row names the line it reads and a note lists the holdings it adds.
 
 import { MISSING_MARKER } from '../config/formats.ts';
-import { IPS_PROFILES, IPS_ROWS, ipsActuals, ipsDeviation, ipsUnsplitHybrid, type IpsActual, type IpsInput, type IpsKey, type IpsSchemeLine, type IpsUnit } from '../engine/ips.ts';
+import { IPS_PROFILES, IPS_ROWS, ipsActuals, ipsDeviation, ipsUnclassed, ipsUnsplitHybrid, type IpsActual, type IpsInput, type IpsKey, type IpsSchemeLine, type IpsUnit } from '../engine/ips.ts';
 import { portfolioCost, type CostChoice, type CostPlan, type ErTable } from '../engine/cost.ts';
 import type { Review } from '../model/review.ts';
 import type { ReviewLookthrough } from '../model/lookthrough.ts';
@@ -47,6 +47,9 @@ export type IpsVM = {
   /** CR-0027 round 2 (D268 A): the sentence printed under the table (and first on C-12's footnote); null when no hybrid
    * without a split on file is held. */
   unsplit: string | null;
+  /** CR-0027 round 3 (R2-2): the second sentence under the table (and on C-12's footnote, after the first); null when no
+   * holding in no asset class the IPS rows read is held. */
+  unclassed: string | null;
   notes: string[];
   slide: { title: string; subtitle: string; notes: string[] };
 };
@@ -121,8 +124,14 @@ export const SCHEME_RULE = 'A scheme is one line whatever its plan, option, foli
 export function unsplitSentence(u: { cr: number; share: number } | null): string | null {
   return u && u.cr > 0 ? `Hybrid funds with no equity and debt split on file: Rs ${u.cr.toFixed(2)} Cr (${(u.share * 100).toFixed(2)}% of the portfolio), on no row.` : null;
 }
+/** CR-0027 round 3 (R2-2): the second sentence, when holdings in no asset class the IPS rows read are held; the live page's
+ * getIPSData prints the same words. */
+export function unclassedSentence(u: { cr: number; share: number } | null): string | null {
+  return u && u.cr !== 0 ? `Holdings with no asset class for the IPS rows: Rs ${u.cr.toFixed(2)} Cr (${(u.share * 100).toFixed(2)}% of the portfolio), on no row.` : null;
+}
 
-export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile: number, plan: CostPlan, unsplit: { cr: number; share: number } | null = null): IpsVM {
+export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile: number, plan: CostPlan, unsplit: { cr: number; share: number } | null = null,
+  unclassed: { cr: number; share: number } | null = null): IpsVM {
   const p = profile >= 0 && profile < IPS_PROFILES.length ? profile : 2;
   const name = IPS_PROFILES[p]!;
   const sp = spans();
@@ -148,11 +157,13 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
   const evidence = scheme === null ? [] : [scheme];
   const basis = `Equity and Debt are each class's market value plus the hybrid schemes' equity and debt sleeves, over the book's market value. The Portfolio Cost row is the whole book's weighted cost on the ${PLAN_WORD[plan]} plan.`;
   const unsplitText = unsplitSentence(unsplit);
+  const unclassedText = unclassedSentence(unclassed);
   return {
     profile: p, profiles: IPS_PROFILES, plan,
     header: `PARTICULARS FOR IPS NORM: ${name.toUpperCase()} (MIN TO MAX ALLOCATION RANGE)`,
     rows,
     unsplit: unsplitText,
+    unclassed: unclassedText,
     notes: [
       'IPS norms per Centricity IPS Profiles. Ranges show the Min to Max band for the selected profile. Portfolio Actual sourced from the uploaded base file: equity mcap / single sector / single stock from Equity Analytics; single issuer & ratings from Debt Analytics (model groups AA & below incl. BBB); closed-ended from the Liquidity chart. "Within" = inside IPS range; a signed value shows the breach beyond the band.',
       basis,
@@ -163,7 +174,7 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
       title: `IPS profile compliance: ${name}`,
       subtitle: `Profile: ${name}   |   Range = Min to Max band for the selected profile. Portfolio Actual from the portfolio file; closed-ended from Liquidity; single issuer / sector / stock from Analytics. "Within" = inside IPS range.`,
       // CR-0024: after the dashes, so the slide's footnote keeps the reasons it showed; the row names the scheme
-      notes: [...(unsplitText === null ? [] : [unsplitText]), basis, ...dashes, ...evidence],
+      notes: [...(unsplitText === null ? [] : [unsplitText]), ...(unclassedText === null ? [] : [unclassedText]), basis, ...dashes, ...evidence],
     },
   };
 }
@@ -177,5 +188,5 @@ export function ipsVMOf(inp: { review: Pick<Review, 'holdings' | 'totals' | 'ass
     holdings: inp.review.holdings, totals: inp.review.totals, assets: inp.review.assets, liquidity: inp.review.liquidity, family,
     lookthroughs: inp.lookthrough ? new Map(inp.lookthrough.holdings.map((x) => [x.holdingId, x])) : null, cost,
   };
-  return buildIpsVM(ipsActuals(ips), inp.profile, inp.choice.plan, ipsUnsplitHybrid(ips));
+  return buildIpsVM(ipsActuals(ips), inp.profile, inp.choice.plan, ipsUnsplitHybrid(ips), ipsUnclassed(ips));
 }

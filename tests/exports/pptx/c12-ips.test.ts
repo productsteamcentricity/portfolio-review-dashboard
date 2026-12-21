@@ -34,6 +34,20 @@ describe('C-12: the IPS profile compliance slide', () => {
     const none = await draw(buildIpsVM(actuals(), 2, 'regular'));
     assert.ok(none.result.footnotes.every((t) => !t.includes('no equity and debt split')), 'nothing when there is none');
   });
+  test('CR-0027 round 3 (R2-2): the sentence on the holdings in no IPS class stays on the slide too, after the hybrids\' one', async () => {
+    const one = 'Hybrid funds with no equity and debt split on file: Rs 1.05 Cr (3.00% of the portfolio), on no row.';
+    const two = 'Holdings with no asset class for the IPS rows: Rs 0.50 Cr (5.00% of the portfolio), on no row.';
+    const vm = buildIpsVM(actuals(), 2, 'regular', { cr: 1.050222, share: 0.0300178 }, { cr: 0.5, share: 0.05 });
+    assert.equal(vm.unclassed, two);
+    assert.deepEqual(vm.slide.notes.slice(0, 2), [one, two]);
+    const { result } = await draw(vm);
+    assert.ok(result.footnotes.length >= 1 && result.footnotes.every((t) => t.startsWith(`${one} ${two}`)), result.footnotes[0]);
+    assert.ok(!result.overflowNotes.includes(two), 'never only in the slide notes');
+    const alone = await draw(buildIpsVM(actuals(), 2, 'regular', null, { cr: 0.5, share: 0.05 }));
+    assert.ok(alone.result.footnotes.every((t) => t.startsWith(two)), alone.result.footnotes[0]);
+    const none = await draw(buildIpsVM(actuals(), 2, 'regular', null, null));
+    assert.ok(none.result.footnotes.every((t) => !t.includes('no asset class for the IPS rows')), 'nothing when there is none');
+  });
   test('CR-0024 round 2: the Single Scheme row names its scheme on one line, the longest fund-table name and a PMS name cut at a word', async () => {
     for (const name of ['Nippon India Nifty AAA CPSE Bond Plus SDL - Apr 2027 Maturity 60:40 Index Fund(G)-Direct Plan', 'SC Autograph Vibrant India Equity Portfolio (erstwhile Long Term Value Compounder)']) {
       const line = { key: 'k', name, cmv: 2, holdings: [{ id: 'a', name, client: null, cmv: 1 }, { id: 'b', name, client: null, cmv: 1 }] } as never;

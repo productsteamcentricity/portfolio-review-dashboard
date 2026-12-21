@@ -67,6 +67,7 @@ export function IpsBlock({ vm, on }: { vm: IpsVM; on: IpsHandlers }) {
         </table>
       </div>
       {vm.unsplit === null ? null : <p class="muted ips-unsplit">{vm.unsplit}</p>}
+      {vm.unclassed === null ? null : <p class="muted ips-unclassed">{vm.unclassed}</p>}
       <NotesFold n={vm.notes.length}><ul class="plain-list notes">{vm.notes.map((s) => <li key={s}>{s}</li>)}</ul></NotesFold>
     </Group>
   );

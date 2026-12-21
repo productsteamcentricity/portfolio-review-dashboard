@@ -134,6 +134,21 @@ describe('W-180: the IPS Profile compliance', () => {
     assert.equal(p.length, 1, 'its own paragraph under the table, not in the folded notes');
   });
 
+  test('CR-0027 round 3 (R2-2): a holding in no IPS class (the AIF filed under Others) is on no row and stated once, under the table', async () => {
+    const book = [...IPS_BOOK, { ...IPS_BOOK[0]!, name: 'Vela Private Equity Opportunities Fund', asset: 'Others', product: 'AIF', cat: 'Category II AIF', amc: 'Vela', folio: 'I9', mv: 0.5 * 1e7 }];
+    const vm = vmOf(storeWith(book as never));
+    const aif = book.filter((r) => r.asset === 'Others').reduce((t, r) => t + (r.mv as number) / 1e7, 0);
+    const total = book.reduce((t, r) => t + (r.mv as number) / 1e7, 0);
+    assert.ok(aif > 0, 'the book holds an AIF under Others');
+    const want = `Holdings with no asset class for the IPS rows: Rs ${aif.toFixed(2)} Cr (${(aif / total * 100).toFixed(2)}% of the portfolio), on no row.`;
+    assert.equal(vm.unclassed, want);
+    assert.ok(vm.slide.notes.includes(want) && !vm.notes.includes(want));
+    const IpsBlock = (await loadTsx(FILE))['IpsBlock'] as (p: unknown) => unknown;
+    const tree = IpsBlock({ vm, on: { profile: () => {}, plan: () => {} } });
+    assert.equal(render(tree).text.split(want).length - 1, 1, 'printed once');
+    assert.equal(find(tree, (x) => x['class'] === 'muted ips-unclassed').length, 1, 'its own paragraph under the table');
+  });
+
   test('the Performance section shows the shared switch (s5-performance.tsx reads store.ts cost.plan)', async () => {
     const S5 = (await loadTsx(path.join(REPO, 'app', 'src', 'ui', 'sections', 's5-performance.tsx')))['S5Performance'];
     assert.equal(typeof S5, 'function');
