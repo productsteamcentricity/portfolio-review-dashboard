@@ -1350,6 +1350,19 @@ var __CIO_INSIGHTS = (() => {
   }
 
   // app/src/engine/value.ts
+  function present(v, unit, prov, extra) {
+    if (typeof v === "number" && !Number.isFinite(v)) {
+      throw new RangeError(`a value must be a finite number (got ${String(v)}; ${prov.method})`);
+    }
+    const out = { kind: "value", v, unit, prov };
+    if (extra && extra.coverage !== void 0) {
+      const c2 = extra.coverage;
+      if (!(c2 >= 0 && c2 <= 1)) throw new RangeError(`coverage must lie in [0, 1] (got ${String(c2)})`);
+      out.coverage = c2;
+    }
+    if (extra && extra.stale) out.stale = { asOf: extra.stale.asOf };
+    return out;
+  }
   function missing(status, reason, prov) {
     const out = { kind: "missing", status, reason };
     if (prov) out.prov = prov;
@@ -7192,7 +7205,16 @@ var __CIO_INSIGHTS = (() => {
   };
 
   // app/src/engine/dates.ts
+  var MS_PER_DAY = 864e5;
   var SERIAL_TOLERANCE_DAYS = 1 / 1440;
+  function ymdToDay(y, m, d) {
+    if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return null;
+    if (y < 1e3 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+    const t = Date.UTC(y, m - 1, d);
+    const back = new Date(t);
+    if (back.getUTCFullYear() !== y || back.getUTCMonth() !== m - 1 || back.getUTCDate() !== d) return null;
+    return t / MS_PER_DAY;
+  }
 
   // app/src/engine/classify/tables/category-benchmarks.json
   var category_benchmarks_default = {
@@ -7714,6 +7736,72 @@ var __CIO_INSIGHTS = (() => {
     return x < r.min ? x - r.min : x - r.max;
   }
 
+  // app/src/ingest/merge-folios.ts
+  function sumAll(members, pick, unit, what, decision, prov) {
+    const vals = members.map(pick);
+    const lacking = vals.filter((v) => v.kind === "missing");
+    const first2 = lacking[0];
+    if (first2 && lacking.length === vals.length) {
+      return { value: missing(first2.status, `every merged folio lacks ${what}: ${first2.reason}`, prov), gap: false };
+    }
+    if (first2) {
+      return { value: missing(first2.status, `a merged folio has no ${what} (${decision}): ${first2.reason}`, prov), gap: true };
+    }
+    let s = 0;
+    for (const v of vals) if (v.kind === "value") s = s + v.v;
+    return { value: present(s, unit, __spreadProps(__spreadValues({}, prov), { method: `sum of ${members.length} merged folios` })), gap: false };
+  }
+  function mergedXirr(members, pick, total, prov) {
+    let w = 0;
+    let c2 = 0;
+    for (const m of members) {
+      const x = pick(m);
+      if (x.kind === "value" && m.cmv.kind === "value" && m.cmv.v !== 0) {
+        w += x.v * m.cmv.v;
+        c2 += m.cmv.v;
+      }
+    }
+    if (!(c2 > 0)) return pick(members[0]);
+    const coverage = total > 0 ? c2 / total : 1;
+    const extra = coverage < 1 - 1e-12 && coverage >= 0 ? { coverage } : void 0;
+    return present(w / c2, "pct", __spreadProps(__spreadValues({}, prov), { method: `market-value-weighted over ${members.length} merged folios` }), extra);
+  }
+  var MERGED_DAYS_TOLERANCE = 1;
+  function mergedDateAndDays(members, prov) {
+    const n3 = members.length;
+    let earliest = null;
+    for (const m of members) {
+      if (m.purchaseDate.kind === "value" && (earliest === null || m.purchaseDate.v < earliest.day)) earliest = { m, day: m.purchaseDate.v };
+    }
+    const purchaseDate = earliest === null ? members[0].purchaseDate : present(earliest.day, "date", __spreadProps(__spreadValues({}, prov), { method: `the earliest purchase date of ${n3} merged folios` }));
+    const withDays = members.filter((m) => m.holdingDays.kind === "value");
+    const daysOf = (m) => m.holdingDays.kind === "value" ? m.holdingDays.v : Number.NaN;
+    const blankDays = (why) => missing(STATUS.INSUFFICIENT_EVIDENCE, `${why}`, prov);
+    if (withDays.length === 0) {
+      const first2 = members[0].holdingDays;
+      const why = first2.kind === "missing" ? first2.reason : "blank";
+      return { purchaseDate, holdingDays: missing(first2.kind === "missing" ? first2.status : STATUS.NOT_AVAILABLE, `no merged folio has holding days: ${why}`, prov), blank: false };
+    }
+    if (earliest === null) {
+      const same2 = withDays.length === n3 && withDays.every((m) => daysOf(m) === daysOf(withDays[0]));
+      if (same2) {
+        return { purchaseDate, holdingDays: present(daysOf(withDays[0]), "days", __spreadProps(__spreadValues({}, prov), { method: `the same holding days on ${n3} merged folios without a purchase date` })), blank: false };
+      }
+      return { purchaseDate, holdingDays: blankDays("the merged folios have no purchase date and different holding days"), blank: true };
+    }
+    const counts = withDays.filter((m) => m.purchaseDate.kind === "value").map((m) => (m.purchaseDate.kind === "value" ? m.purchaseDate.v : 0) + daysOf(m));
+    if (counts.length === withDays.length && Math.max(...counts) - Math.min(...counts) <= MERGED_DAYS_TOLERANCE) {
+      const own = earliest.m.holdingDays;
+      const days = own.kind === "value" ? own.v : counts[0] - earliest.day;
+      return {
+        purchaseDate,
+        holdingDays: present(days, "days", __spreadProps(__spreadValues({}, prov), { method: own.kind === "value" ? `the holding days of the earliest of ${n3} merged folios, which count to one date` : `recomputed from the earliest purchase date of ${n3} merged folios to the date they count to` })),
+        blank: false
+      };
+    }
+    return { purchaseDate, holdingDays: blankDays("the holding days of the merged folios do not count to one date"), blank: true };
+  }
+
   // app/src/observations/adapter.ts
   var ENGINE_REQUESTS = Object.freeze({});
   var indexPath = (kind, index) => `index.${kind}[${index}]`;
@@ -7876,16 +7964,66 @@ var __CIO_INSIGHTS = (() => {
     for (const x of [...(_b3 = (_a3 = model.equityAnalytics) == null ? void 0 : _a3.excluded) != null ? _b3 : [], ...(_d = (_c2 = model.debtAnalytics) == null ? void 0 : _c2.excluded) != null ? _d : []]) if (!out.has(x.name)) out.set(x.name, String(x.reason));
     return out;
   }
+  var mergeKeyOf2 = (h) => {
+    var _a3, _b3, _c2, _d;
+    return [String((_a3 = h.client) != null ? _a3 : ""), String((_b3 = h.name) != null ? _b3 : ""), String((_c2 = h.product) != null ? _c2 : ""), String((_d = h.distributor) != null ? _d : "")].join("\0");
+  };
+  function mergeFolios(rows) {
+    const groups = /* @__PURE__ */ new Map();
+    for (const h of rows) {
+      const k = mergeKeyOf2(h);
+      const g = groups.get(k);
+      if (g) g.push(h);
+      else groups.set(k, [h]);
+    }
+    if (groups.size === rows.length) return [...rows];
+    const prov = { sources: [], method: `${METHOD} holding, its folios merged` };
+    const val2 = (x, unit) => num(x) !== null ? have2(x, unit, prov) : gap2(STATUS.NOT_AVAILABLE, "blank");
+    const out = [];
+    for (const g of groups.values()) {
+      if (g.length === 1) {
+        out.push(g[0]);
+        continue;
+      }
+      const ms = g.map((h) => {
+        const iso = legacyDateIso(h.purchaseDate);
+        const day = iso ? ymdToDay(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)), Number(iso.slice(8, 10))) : null;
+        return {
+          h,
+          cmv: val2(h.cmvCr, "cr"),
+          invested: val2(h.invCr, "cr"),
+          xirr: val2(h.xirrFrac, "pct"),
+          bmXirr: val2(h.bmxirrFrac, "pct"),
+          purchaseDate: day !== null ? have2(day, "date", prov) : gap2(STATUS.NOT_AVAILABLE, "blank"),
+          holdingDays: val2(h.days, "count")
+        };
+      });
+      const cmv = sumAll(ms, (m) => m.cmv, "cr", "market value", "E-02", prov).value;
+      const total = cmv.kind === "value" ? cmv.v : 0;
+      const inv = sumAll(ms, (m) => m.invested, "cr", "invested value", "KI-007", prov).value;
+      const x = mergedXirr(ms, (m) => m.xirr, total, prov), b = mergedXirr(ms, (m) => m.bmXirr, total, prov);
+      const dd = mergedDateAndDays(ms, prov);
+      const pd = dd.purchaseDate.kind === "value" ? ms.find((m) => m.purchaseDate.kind === "value" && m.purchaseDate.v === dd.purchaseDate.v).h.purchaseDate : g[0].purchaseDate;
+      const v = (y) => y.kind === "value" ? y.v : null;
+      out.push(__spreadProps(__spreadValues({}, g[0]), {
+        cmvCr: v(cmv),
+        invCr: v(inv),
+        xirrFrac: v(x),
+        bmxirrFrac: v(b),
+        purchaseDate: pd,
+        days: v(dd.holdingDays),
+        folio: g.map((h) => h.folio).filter((f) => f).join("/")
+      }));
+    }
+    return out;
+  }
   function legacyFactsOf(input) {
     var _a3, _b3;
     const { model, ref, stocks } = input;
-    const rows = ((_a3 = model.holdings) != null ? _a3 : []).filter((h) => num(h.cmvCr) !== null);
+    const rows = mergeFolios(((_a3 = model.holdings) != null ? _a3 : []).filter((h) => num(h.cmvCr) !== null));
     const excl = exclusionsOf(model);
     const holdingId = idFactory("h");
-    const ids = new Map(rows.map((h) => {
-      var _a4, _b4, _c2, _d;
-      return [h, holdingId(keyOf(["in", [String((_a4 = h.client) != null ? _a4 : ""), String((_b4 = h.name) != null ? _b4 : ""), String((_c2 = h.product) != null ? _c2 : ""), String((_d = h.distributor) != null ? _d : "")].join("\0")]))];
-    }));
+    const ids = new Map(rows.map((h) => [h, holdingId(keyOf(["in", mergeKeyOf2(h)]))]));
     const er = input.erTable ? erLookup(input.erTable) : null;
     const fundKeyOf = (h, product) => {
       if (product.kind === "missing" || !FUND_PRODUCTS.has(product.v)) return null;
