@@ -9,9 +9,11 @@
    equityAnalytics.sleeveCr and debtAnalytics.sleeveCr):
      Equity = Equity class market value + each Hybrid holding's equity sleeve
      Debt   = Debt class market value   + each Hybrid holding's debt sleeve
-     hybrid remainder = Hybrid market value - the sleeves (a Hybrid holding
-       with no split on file); REITs and Commodities share it in proportion to
-       their own market values when the book holds more than Equity and Debt
+     round 2 (the Moderator's ruling D268, both dashboards): a Hybrid holding
+       with no split on file (neither sleeve) is on no allocation row: REITs
+       and Commodities are their classes' market values, and its value is
+       stated under the table and on the slide; a Hybrid holding's debt sleeve
+       is at most its market value less its equity sleeve
      Listed Equity = (listed equity + the hybrid equity sleeves) / Equity;
      Unlisted and International Equity divide by Equity; the cash row weighs
      the look-through's cash shares by Equity and Debt; with no unlisted
@@ -37,13 +39,21 @@
      Six Hybrid holdings, 5.817383 Cr. Five have a split on file and their
      sleeves add up to their market value. The sixth, Prism Hybrid Long-Short
      Fund-Reg(G), a SIF of 1.050222 Cr, has no split on file (there is no SIF
-     look-through), so it is the hybrid remainder; with no REITs the
-     commodities take all of it, as on the new dashboard:
-     Commodities = (1.586261 + 1.050222) / 34.986614 = 2.636483 / 34.986614
-     = 7.54%.
+     look-through). Round 1 gave it to the commodities (no REITs):
+     (1.586261 + 1.050222) / 34.986614 = 7.54%. Round 2 (D268 A): it is on
+     no row, Commodities = 1.586261 / 34.986614 = 4.53%, and the sentence
+     reads "Hybrid funds with no equity and debt split on file: Rs 1.05 Cr
+     (3.00% of the portfolio), on no row." (1.050222 / 34.986614 = 3.00%).
      Before CR-0027: hybridAccounted = (18.497683 - 19.102498)
      + (7.416170 - 8.480472) = -1.669117 Cr, the remainder 5.817383 + 1.669117
      = 7.486500 Cr, and Commodities (1.586261 + 7.486500) / 34.986614 = 25.93%.
+
+   Round 2, D268 B, hard book 2 of the review V-209 (11.0 Cr: equity 4.0,
+   liquid 3.0, Axis Arbitrage 2.0 at 66.5124 / 100.1033, ABSL Arbitrage 1.0
+   at 64.1297 / 37.3828, Axis Equity Savings 1.0 at 68.916 / 66.0861):
+     Debt = (3.0 + 2.0 x 33.4876% + 1.0 x 35.8703% + 1.0 x 31.084%) / 11
+          = 4.339295 / 11 = 39.45% (round 1: ABSL Arbitrage at its stated
+          37.3828%, 4.35442 / 11 = 39.59%, the four rows 100.14%).
 
    A hand-built model (no reference data) checks each part of the rule on its
    own. getIPSData is cut out of index.html's UI script by its anchors and run
@@ -75,8 +85,8 @@ const modelOf = bytes => {
 
 console.log('--- a hand-built model ---');
 /* 10.0 Cr: Equity 4.0 (listed), Debt 2.0, Hybrid A 1.0 with sleeves 0.6 / 0.4, Hybrid B 0.5 with no split, REITs 1.0,
-   Commodity 1.5. Equity = (4.0 + 0.6) / 10 = 46%; Debt = (2.0 + 0.4) / 10 = 24%; the remainder 0.5 (B) goes to REITs and
-   Commodity as 1.0 : 1.5, so REITs = (1.0 + 0.2) / 10 = 12% and Commodities = (1.5 + 0.3) / 10 = 18%; Listed Equity =
+   Commodity 1.5. Equity = (4.0 + 0.6) / 10 = 46%; Debt = (2.0 + 0.4) / 10 = 24%; round 2 (D268 A): B is on no row, REITs =
+   1.0 / 10 = 10% and Commodities = 1.5 / 10 = 15%, the four rows 95% = 100% less B's 5%, stated; Listed Equity =
    (4.0 + 0.6) / 4.6 = 100%; no unlisted holding: three dashes. */
 const hb = (name, asset, cr, o) => Object.assign({ name, asset, cmvCr: cr, product: 'Mutual Funds', category: '' }, o || {});
 const HM = {
@@ -91,7 +101,7 @@ const HM = {
 const HA = getIPSData(HM).actuals;
 ok(near(HA.effEq, 0.46), '1. Equity = (4.0 + 0.6 sleeve of Hybrid A) / 10.0 = 46.00%, not the exposure 3.1 (got ' + p2(HA.effEq) + ')');
 ok(near(HA.effDebt, 0.24), '2. Debt = (2.0 + 0.4) / 10.0 = 24.00% (got ' + p2(HA.effDebt) + ')');
-ok(near(HA.reit, 0.12) && near(HA.commodity, 0.18), '3. Hybrid B (no split, 0.5) is the remainder: REITs (1.0 + 0.2) / 10 = 12.00%, Commodities (1.5 + 0.3) / 10 = 18.00% (got ' + p2(HA.reit) + ', ' + p2(HA.commodity) + ')');
+ok(near(HA.reit, 0.10) && near(HA.commodity, 0.15), '3. Hybrid B (no split, 0.5) is on no row (D268 A): REITs 1.0 / 10 = 10.00%, Commodities 1.5 / 10 = 15.00% (got ' + p2(HA.reit) + ', ' + p2(HA.commodity) + ')');
 ok(near(HA.listedOfEq, 1), '4. Listed Equity = (4.0 + 0.6) / 4.6 = 100.00% (got ' + p2(HA.listedOfEq) + ')');
 ok(HA.unlistedOfEq === null && HA.dirUnlisted === null && HA.fundUnlisted === null, '5. no unlisted holding: Unlisted Equity, Direct Unlisted and Unlisted through funds are a dash (got ' + [HA.unlistedOfEq, HA.dirUnlisted, HA.fundUnlisted].join(', ') + ')');
 const D0 = getIPSData(HM);
@@ -102,8 +112,17 @@ const HU = getIPSData(Object.assign({}, HM, { holdings: HM.holdings.concat([hb('
 ok(near(HU.unlistedOfEq, 0.46 / 5.06) && near(HU.dirUnlisted, 1) && near(HU.fundUnlisted, 0), '8. with an unlisted share of 0.46: Unlisted Equity 0.46 / (4.46 + 0.6) = 9.09%, direct 100%, through funds 0% (got ' +
   [HU.unlistedOfEq, HU.dirUnlisted, HU.fundUnlisted].map(p2).join(', ') + ')');
 const HN = getIPSData(Object.assign({}, HM, { equityAnalytics: { hasData: false }, debtAnalytics: { hasData: false } })).actuals;
-ok(near(HN.effEq, 0.40) && near(HN.effDebt, 0.20) && near(HN.commodity, (1.5 + 1.5 * 0.6) / 10), '9. no look-through at all: no sleeve, Equity 40.00%, Debt 20.00%, the whole Hybrid 1.5 is the remainder (Commodities 24.00%) (got ' +
-  [HN.effEq, HN.effDebt, HN.commodity].map(p2).join(', ') + ')');
+const DN = getIPSData(Object.assign({}, HM, { equityAnalytics: { hasData: false }, debtAnalytics: { hasData: false } }));
+ok(near(HN.effEq, 0.40) && near(HN.effDebt, 0.20) && near(HN.commodity, 0.15) && near(DN.unsplitHybrid.cr, 1.5), '9. no look-through at all: no sleeve, Equity 40.00%, Debt 20.00%, the whole Hybrid 1.5 is on no row (Commodities 15.00%) (got ' +
+  [HN.effEq, HN.effDebt, HN.commodity].map(p2).join(', ') + ', unsplit ' + DN.unsplitHybrid.cr + ')');
+ok(near(D0.unsplitHybrid.cr, 0.5) && D0.unsplitNote === 'Hybrid funds with no equity and debt split on file: Rs 0.50 Cr (5.00% of the portfolio), on no row.' &&
+  near(HA.effEq + HA.effDebt + HA.reit + HA.commodity, 0.95), '9a. D268 A: the sentence states B, Rs 0.50 Cr (5.00%), and the four rows add to 95.00% (got ' + JSON.stringify(D0.unsplitNote) + ')');
+/* D268 B: Hybrid A's debt sleeve as the engine gives it, 0.6 (a vendor sum of 120%), is capped at 1.0 - 0.6 = 0.4 */
+const HB = getIPSData(Object.assign({}, HM, { debtAnalytics: Object.assign({}, HM.debtAnalytics, { sleeveCr: [undefined, 1.5, 0.6] }) }));
+ok(near(HB.actuals.effDebt, 0.24) && HB.unsplitNote !== null, '9b. D268 B: a debt sleeve of 0.6 on top of an equity sleeve of 0.6 counts 0.4, Debt (2.0 + 0.4) / 10 = 24.00% (got ' + p2(HB.actuals.effDebt) + ')');
+const HZ = getIPSData(Object.assign({}, HM, { holdings: HM.holdings.filter(h => h.name !== 'Hybrid B'), totalCMV: 9.5,
+  assetAllocation: { rows: HM.assetAllocation.rows.map(r => r.label === 'Hybrid' ? Object.assign({}, r, { cmv: 1.0 }) : r) } }));
+ok(HZ.unsplitNote === null && HZ.unsplitHybrid.cr === 0, '9c. with no unsplit hybrid nothing is printed');
 
 (async () => {
   try {
@@ -131,17 +150,28 @@ ok(near(HN.effEq, 0.40) && near(HN.effDebt, 0.20) && near(HN.commodity, (1.5 + 1
     ok(near(s.totalCMV, 34.986614, 1e-6) && near(gold, 1.586261, 1e-6) && near(SC.reit, 0), '18. total 34.986614 Cr; Commodity class 0.948137 + 0.638124 = 1.586261 Cr (4.53%); no REITs');
     ok(prism && prism.pcls === 'SIF' && near(prism.cmvCr, 1.050222, 1e-6) && !prism.hyKey, '19. Prism Hybrid Long-Short Fund-Reg(G): a SIF of 1.050222 Cr with no split on file');
     const sl = s.holdings.reduce((t, h, i) => t + (/hybrid/i.test(h.asset) ? (s.equityAnalytics.sleeveCr[i] || 0) + (s.debtAnalytics.sleeveCr[i] || 0) : 0), 0);
-    ok(near(SC.hybrid - sl, 1.050222, 1e-6), '20. the hybrid remainder is that SIF: ' + SC.hybrid.toFixed(6) + ' - sleeves ' + sl.toFixed(6) + ' = ' + (SC.hybrid - sl).toFixed(6) + ' Cr');
-    ok(near(SA.commodity, (1.586261 + 1.050222) / 34.986614, 1e-6) && p2(SA.commodity) === '7.54%', '21. Commodities (1.586261 + 1.050222) / 34.986614 = 7.54% (got ' + p2(SA.commodity) + ')');
+    ok(near(SC.hybrid - sl, 1.050222, 1e-6) && near(SD.unsplitHybrid.cr, 1.050222, 1e-6), '20. the hybrid with no split on file is that SIF: ' + SC.hybrid.toFixed(6) + ' - sleeves ' + sl.toFixed(6) + ' = ' + (SC.hybrid - sl).toFixed(6) + ' Cr');
+    ok(near(SA.commodity, 1.586261 / 34.986614, 1e-6) && p2(SA.commodity) === '4.53%', '21. D268 A: Commodities 1.586261 / 34.986614 = 4.53%, the SIF on no row (round 1: 7.54%) (got ' + p2(SA.commodity) + ')');
+    ok(SD.unsplitNote === 'Hybrid funds with no equity and debt split on file: Rs 1.05 Cr (3.00% of the portfolio), on no row.', '21a. the sentence: ' + SD.unsplitNote);
     const ha = (s.equityAnalytics.exposureCr - SC.equity) + (s.debtAnalytics.exposureCr - SC.debt);
     ok(p2((SC.commodity + Math.max(0, SC.hybrid - ha)) / s.totalCMV) === '25.93%', '22. before CR-0027: (1.586261 + ' + (SC.hybrid - ha).toFixed(6) + ') / 34.986614 = 25.93%');
-    ok(SD.getDeviation(SA.commodity, '0-10%', 'pct') === 'Nil', '23. Commodities band 0-10%: Within (before: +15.93%)');
+    ok(SD.getDeviation(SA.commodity, '0-10%', 'pct') === 'Nil', '23. Commodities band 0-10%: Within (before CR-0027: +15.93%)');
+
+    console.log('--- hard book 2 (arbitrage and equity savings), family scope ---');
+    const lt = await import(pathToFileURL(path.join(ROOT, 'tests', 'helpers', 'ips-hard-books.ts')).href);
+    const h2 = modelOf(mb.bookBytes(XLSX, lt.HARD_BOOKS.H2)), D2 = getIPSData(h2), A2 = D2.actuals;
+    const ew = n => REF.HYBRID_ANALYTICS[n].eq.weight / 100;
+    const want = (3 + 2 * (1 - ew('Axis Arbitrage Fund-Reg(G)')) + (1 - ew('Aditya Birla SL Arbitrage Fund(G)')) + (1 - ew('Axis Equity Savings Fund-Reg(G)'))) / 11;
+    ok(near(ew('Axis Arbitrage Fund-Reg(G)'), 0.665124) && near(REF.HYBRID_ANALYTICS['Aditya Birla SL Arbitrage Fund(G)'].db.weight, 37.3828), '24a. the vendor weights: Axis Arbitrage 66.5124% equity, ABSL Arbitrage 37.3828% debt on 64.1297% equity');
+    ok(near(A2.effDebt, want, 1e-9) && p2(A2.effDebt) === '39.45%' && near(A2.effEq + A2.effDebt + A2.reit + A2.commodity, 1, 1e-9), '24b. D268 B: Debt (3.0 + 0.669752 + 0.358703 + 0.31084) / 11 = 39.45%, the four rows 100.00% (round 1: 39.59%, 100.14%) (got ' + p2(A2.effDebt) + ')');
   } catch (e) { ok(false, 'the fixture cases run: ' + (e && e.stack || e)); }
 
   console.log('--- the readers ---');
   ok(html.split('var D=window.getIPSData(model);').length === 2 && html.split('var _IPS=window.getIPSData(model);').length === 2,
     '24. the IPS slide and the IPS tab read getIPSData, once each');
-  ok(html.indexOf('model.equityAnalytics.exposureCr:eqCMV') < 0 && html.indexOf('hybridAccounted') < 0, '25. no reader of the look-through exposure as the Equity row is left');
+  ok(html.split("(_IPS.unsplitNote?'<p class=\"ips-note ips-unsplit-note\">'+_IPS.unsplitNote+'</p>':'')").length === 2 &&
+    html.split('if(pg===slideCount-1&&D.unsplitNote) foot(s,D.unsplitNote);').length === 2, '24c. D268 A: the tab prints the sentence under the table, the slide on its last page, once each');
+  ok(html.indexOf('model.equityAnalytics.exposureCr:eqCMV') < 0 && html.indexOf('hybridAccounted') < 0 && html.indexOf('hybridRem') < 0, '25. no reader of the look-through exposure as the Equity row is left, and no hybrid remainder is spread');
   console.log(fail ? fail + ' FAILURE(S)' : 'all CR-0027 checks passed');
   process.exit(fail ? 1 : 0);
 })();

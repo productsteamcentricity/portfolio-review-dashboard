@@ -1,4 +1,4 @@
-// covers: CR-0024 E-51 U-17 OD-13 KI-018
+// covers: CR-0024 E-51 U-17 OD-13 KI-018 CR-0027
 // C-12 IPS profile compliance (W-180): the slide prints section 2's view-model (views/ips-vm.ts) cell for cell, the status
 // in green within the band and in red beyond it; long particulars wrap and are never cut; rows that take more than one slide
 // are shared evenly, so no slide carries a single row (KI-018); a book with nothing to measure still gives every row, each
@@ -24,6 +24,16 @@ const tableText = (s: Slide): string[][] => s.tables.find((t) => t.name === C12_
 const draw = (vm: IpsVM) => deckOf((pptx) => renderC12(pptx, vm, { logo: null, measure: cambria, previewMarker: null }));
 
 describe('C-12: the IPS profile compliance slide', () => {
+  test('CR-0027 round 2 (D268 A): the sentence on the hybrids with no split on file stays on the slide, in the footnote, ahead of the other notes', async () => {
+    const want = 'Hybrid funds with no equity and debt split on file: Rs 1.05 Cr (3.00% of the portfolio), on no row.';
+    const vm = buildIpsVM(actuals(), 2, 'regular', { cr: 1.050222, share: 0.0300178 });
+    assert.equal(vm.unsplit, want);
+    const { result } = await draw(vm);
+    assert.ok(result.footnotes.length >= 1 && result.footnotes.every((t) => t.startsWith(want)), result.footnotes[0]);
+    assert.ok(!result.overflowNotes.includes(want), 'never only in the slide notes');
+    const none = await draw(buildIpsVM(actuals(), 2, 'regular'));
+    assert.ok(none.result.footnotes.every((t) => !t.includes('no equity and debt split')), 'nothing when there is none');
+  });
   test('CR-0024 round 2: the Single Scheme row names its scheme on one line, the longest fund-table name and a PMS name cut at a word', async () => {
     for (const name of ['Nippon India Nifty AAA CPSE Bond Plus SDL - Apr 2027 Maturity 60:40 Index Fund(G)-Direct Plan', 'SC Autograph Vibrant India Equity Portfolio (erstwhile Long Term Value Compounder)']) {
       const line = { key: 'k', name, cmv: 2, holdings: [{ id: 'a', name, client: null, cmv: 1 }, { id: 'b', name, client: null, cmv: 1 }] } as never;
