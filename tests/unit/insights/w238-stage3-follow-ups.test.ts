@@ -99,7 +99,7 @@ test('F1: the row keeps the exact total; the lines do not add to it as printed, 
 });
 
 test('F2: each house prints its amount in the unit of the houses\' total', () => {
-  assert.match(housePoint(vmOf(atScope(storeOf('family-a'), 'client:'))), /Rs 1\.65 Cr beyond it for the houses together\? 360 ONE manages 61\.2% of the mutual fund money, Rs 1\.28 Cr beyond the limit\. Aditya Birla Sun Life manages 35\.7% of the mutual fund money, Rs 0\.38 Cr beyond the limit\. The house amounts are rounded; the total of Rs 1\.65 Cr is exact\.$/);
+  assert.match(housePoint(vmOf(atScope(storeOf('family-a'), 'client:'))), /Rs 1\.65 Cr beyond it for the houses together\? 360 ONE manages 61\.2% of the mutual fund money, Rs 1\.28 Cr beyond the limit\. Aditya Birla Sun Life manages 35\.7% of the mutual fund money, Rs 0\.38 Cr beyond the limit; the house amounts are rounded and the total is exact\.$/);
   assert.match(housePoint(vmOf(repStore('rep-1'))), /HDFC manages 25\.8% of the mutual fund money, Rs 0\.50 Cr beyond the limit\.$/);
   const cap = housePoint(vmOf(capStore()));
   assert.match(cap, /SBI manages 25\.01% of the mutual fund money, Rs 0\.01 Cr beyond the limit\.$/);

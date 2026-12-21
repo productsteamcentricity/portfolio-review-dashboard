@@ -4,7 +4,7 @@
 //   (a) a stage 2 table's reason prints once after the slide's and the screen's "Not read" heading: no reason text starts
 //       with "not read", so no slide C-46 to C-49 prints "Not read: [a] Not read: ...".
 //   (b) the discussion point on several fund houses: where the printed house amounts do not add to the printed total, the
-//       sentence carries the note its table carries (family-a family: Rs 3.09 Cr together against 1.71 + 1.39 = 3.10; client
+//       sentence carries the note its table carries, at the end of the last house's sentence, with no figure printed twice (family-a family: Rs 3.09 Cr together against 1.71 + 1.39 = 3.10; client
 //       1: 1.65 against 1.28 + 0.38 = 1.66); where they add (an adviser scope of family-a: Rs 63.3 lakh = 40.7 + 22.6), no note.
 //   (d) stage 2 pages that could not be drawn: the fault is under the note on screen and in the Audit Log line's detail
 //       ("scope=Family; fault=..."), as the stage 3 pages carry it; no fault, no line.
@@ -115,7 +115,7 @@ function stage3At(store: Store, scope: string): Bundle3 {
 }
 
 describe('(b) a point on several fund houses: the sentence carries the rounding note its table carries', () => {
-  const NOTE = / The house amounts are rounded; the total of Rs [\d,.]+ (?:Cr|lakh) is exact\.$/;
+  const NOTE = / beyond the limit; the house amounts are rounded and the total is exact\.$/;
   const printed = (s: string): number => { const m = /^Rs ([\d,.]+) (Cr|lakh)$/.exec(s); assert.ok(m, s); return Math.round(Number(m[1]!.replace(/,/g, '')) * (m[2] === 'Cr' ? 100 : 10)); };
   test('both books, every scope: the note in the sentence exactly where the printed houses do not add to the printed total', () => {
     const seen = { note: 0, none: 0 };
@@ -125,7 +125,7 @@ describe('(b) a point on several fund houses: the sentence carries the rounding 
         for (const p of vm.points) {
           const m = /houses each manage more than .*?, (Rs [\d,.]+ (?:Cr|lakh)) beyond it for the houses together\?/.exec(p.text);
           if (!m) { assert.doesNotMatch(p.text, /house amounts are rounded/, `${id} ${scope}: ${p.text}`); continue; }
-          const parts = [...p.text.matchAll(/of the mutual fund money, (Rs [\d,.]+ (?:Cr|lakh)) beyond the limit\./g)].map((x) => printed(x[1]!));
+          const parts = [...p.text.matchAll(/of the mutual fund money, (Rs [\d,.]+ (?:Cr|lakh)) beyond the limit[.;]/g)].map((x) => printed(x[1]!));
           assert.ok(parts.length > 1, p.text);
           const adds = parts.reduce((t, x) => t + x, 0) === printed(m[1]!);
           assert.equal(NOTE.test(p.text), !adds, `${id} ${scope}: ${p.text}`);
@@ -137,7 +137,7 @@ describe('(b) a point on several fund houses: the sentence carries the rounding 
     // the table and the sentence agree on whether the note is printed
     const vm = cioStage3PageVM(stage3At(STORES['family-a'], 'family'), 'points', cioStateOf(STORES['family-a'].get()));
     assert.ok(vm.tables.find((t) => t.id === 'points.list')!.title.endsWith(`; ${ROUNDING_NOTE}`));
-    assert.match(vm.points.find((p) => /houses each manage/.test(p.text))!.text, /Rs 3\.09 Cr beyond it for the houses together\? .*Rs 1\.71 Cr beyond the limit\. .*Rs 1\.39 Cr beyond the limit\. The house amounts are rounded; the total of Rs 3\.09 Cr is exact\.$/);
+    assert.match(vm.points.find((p) => /houses each manage/.test(p.text))!.text, /Rs 3\.09 Cr beyond it for the houses together\? .*Rs 1\.71 Cr beyond the limit\. .*Rs 1\.39 Cr beyond the limit; the house amounts are rounded and the total is exact\.$/);
   });
 });
 
