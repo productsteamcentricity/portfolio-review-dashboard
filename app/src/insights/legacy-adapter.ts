@@ -16,7 +16,7 @@
 // (scripts/build-insights-legacy.mjs bundles it with the engine).
 
 import { STATUS } from '../model/status.ts';
-import type { MissingValue, Provenance, Unit, Value } from '../model/value.ts';
+import type { DayNumber, MissingValue, Provenance, Unit, Value } from '../model/value.ts';
 import { erLookup, type ErTable } from '../engine/cost.ts';
 import { isFundOfFundsName, isPassiveName } from '../engine/lookthrough/index-proxy.ts';
 import { companyIdentity, namesNoCompany, type StockIndex } from '../engine/lookthrough/company.ts';
@@ -27,6 +27,8 @@ import { benchmarkOf } from '../engine/classify/benchmarks.ts';
 import { namesBenchmarkFor, type BucketKey } from '../engine/returns/performance.ts';
 import { allocationBasisOf, allocationShares, IPS_CLASSES, ipsDeviation, parseIpsRange, type HybridSplit } from '../engine/ips.ts';
 import { fnv1a64, idFactory, keyOf } from '../engine/ids.ts';
+import { ymdToDay } from '../engine/dates.ts';
+import { mergedDateAndDays, mergedXirr, sumAll } from '../ingest/merge-folios.ts';
 import { planOf as nextPlanOf } from './next-adapter.ts';
 import type { PerfFundRow } from '../observations/rules/perf-06.ts';
 import { FACTS_SCHEMA } from './facts.ts';
@@ -160,16 +162,57 @@ function exclusionsOf(model: Any): Map<string, string> {
   return out;
 }
 
+/** The key both readers merge duplicate folios on (07_engine.js parseBaseRows _mergeKey, ingest/base-file.ts): client,
+ * instrument, product and distributor, as read (whitespace collapsed). */
+const mergeKeyOf = (h: Any): string => [String(h.client ?? ''), String(h.name ?? ''), String(h.product ?? ''), String(h.distributor ?? '')].join('\u0000');
+
+/**
+ * W-239 (review V-211 finding A): rows of one client, instrument, product and distributor are ONE holding, as both readers
+ * make them (the current page's parseBaseRows merges them before computeReview; the new dashboard's reader merges them
+ * in ingest/base-file.ts). The page's model already holds one row per such key; should it ever hold two, they are merged
+ * here by the new reader's own arithmetic (ingest/merge-folios.ts, imported, never copied): the market value summed, the
+ * invested value summed only when every folio has one, the market-value-weighted XIRR and benchmark XIRR, the earliest
+ * purchase date and the holding days that count to one date. Every other field is the first row's, as both readers keep.
+ * So no two rows share one holding id and no folio's returns stand for another's. Rows in their first row's order.
+ */
+export function mergeFolios(rows: readonly Any[]): Any[] {
+  const groups = new Map<string, Any[]>();
+  for (const h of rows) { const k = mergeKeyOf(h); const g = groups.get(k); if (g) g.push(h); else groups.set(k, [h]); }
+  if (groups.size === rows.length) return [...rows];
+  const prov: Provenance = { sources: [], method: `${METHOD} holding, its folios merged` };
+  const val = (x: unknown, unit: Unit): Value<number> => (num(x) !== null ? have(x as number, unit, prov) : gap(STATUS.NOT_AVAILABLE, 'blank'));
+  const out: Any[] = [];
+  for (const g of groups.values()) {
+    if (g.length === 1) { out.push(g[0]); continue; }
+    const ms = g.map((h) => {
+      const iso = legacyDateIso(h.purchaseDate);
+      const day = iso ? ymdToDay(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)), Number(iso.slice(8, 10))) : null;
+      return { h, cmv: val(h.cmvCr, 'cr'), invested: val(h.invCr, 'cr'), xirr: val(h.xirrFrac, 'pct'), bmXirr: val(h.bmxirrFrac, 'pct'),
+        purchaseDate: day !== null ? have<DayNumber>(day, 'date', prov) : gap(STATUS.NOT_AVAILABLE, 'blank') as Value<DayNumber>, holdingDays: val(h.days, 'count') };
+    });
+    const cmv = sumAll(ms, (m) => m.cmv, 'cr', 'market value', 'E-02', prov).value;
+    const total = cmv.kind === 'value' ? cmv.v : 0;
+    const inv = sumAll(ms, (m) => m.invested, 'cr', 'invested value', 'KI-007', prov).value;
+    const x = mergedXirr(ms, (m) => m.xirr, total, prov), b = mergedXirr(ms, (m) => m.bmXirr, total, prov);
+    const dd = mergedDateAndDays(ms, prov);
+    const pd = dd.purchaseDate.kind === 'value' ? ms.find((m) => m.purchaseDate.kind === 'value' && m.purchaseDate.v === (dd.purchaseDate as { v: number }).v)!.h.purchaseDate : g[0].purchaseDate;
+    const v = (y: Value<number>): number | null => (y.kind === 'value' ? y.v : null);
+    out.push({ ...g[0], cmvCr: v(cmv), invCr: v(inv), xirrFrac: v(x), bmxirrFrac: v(b), purchaseDate: pd, days: v(dd.holdingDays),
+      folio: g.map((h) => h.folio).filter((f) => f).join('/') });
+  }
+  return out;
+}
+
 /** PortfolioFacts of one scope of the current page, with the part-2 detail. Pure. */
 export function legacyFactsOf(input: LegacyFactsInput): PortfolioFacts {
   const { model, ref, stocks } = input;
-  const rows: Any[] = (model.holdings ?? []).filter((h: Any) => num(h.cmvCr) !== null);
+  const rows: Any[] = mergeFolios((model.holdings ?? []).filter((h: Any) => num(h.cmvCr) !== null));
   const excl = exclusionsOf(model);
   // W-235 (CP-06): a holding is named by the id the new dashboard's reader gives the same holding (ingest/base-file.ts: the
   // hash of its client, instrument, product and distributor, the keys both readers merge duplicate rows on), so a list of
   // holdings that an item gives in id order runs in the same order on both dashboards
   const holdingId = idFactory<'holding'>('h');
-  const ids = new Map<Any, string>(rows.map((h) => [h, holdingId(keyOf(['in', [String(h.client ?? ''), String(h.name ?? ''), String(h.product ?? ''), String(h.distributor ?? '')].join('\u0000')]))]));
+  const ids = new Map<Any, string>(rows.map((h) => [h, holdingId(keyOf(['in', mergeKeyOf(h)]))]));
   const er = input.erTable ? erLookup(input.erTable) : null;
 
   const fundKeyOf = (h: Any, product: Value<ProductKind>): string | null => {
