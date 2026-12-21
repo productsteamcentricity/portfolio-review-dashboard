@@ -6,6 +6,8 @@
 // Each book is run for the Regular and the Direct plan (the Portfolio Cost row reads the Cost tab's full-book cost of that
 // plan on both sides). Every actual is compared, then for each of the five profiles the actual's text and the status text.
 // Every difference must match an entry of tests/parity/ips-ledger.json and every entry must be used.
+// CR-0025: the new app has three profiles (data/owner/model-portfolios.json); their bands are the live page's Conservative,
+// Balanced and Aggressive columns (the last named Growth), checked row for row against the live table below.
 
 import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -34,6 +36,8 @@ const ledger = JSON.parse(fs.readFileSync(path.join(REPO, 'tests', 'parity', 'ip
 type Diff = { run: string; kind: 'actual' | 'text' | 'status'; field: string; legacy: unknown; new: unknown };
 const diffs: Diff[] = [];
 let runs = 0;
+/** CR-0025: the live page's profile names and rows, from the first run. */
+let liveTable: { profs: string[]; rows: any[] } | null = null;
 let compared = 0;
 /** V-184 F2: runs of a book with no hybrid: there the two bases of IP-01 differ only by what has no look-through data. */
 const plain = new Map<string, { gap: boolean; differs: string[] }>();
@@ -85,6 +89,7 @@ before(() => {
       const run = `${f.id} ${direct ? 'direct' : 'regular'}`;
       const lc = legacyCost(host, model, { direct });
       const L = legacyIps(host, model, lc.fullWtdSum);
+      liveTable ??= { profs: L.profs, rows: L.rows };
       const cost = portfolioCost(review.holdings, { plan: direct ? 'direct' : 'regular', distributor: null, overrides: {} }, table);
       const N = ipsActuals({ holdings: review.holdings, totals: review.totals, assets: review.assets, liquidity: review.liquidity, family, lookthroughs: byId, cost });
       const noHybrid = !included.some((h) => /hybrid/i.test(`${h.assetClass} ${h.categoryLabel} ${h.productLabel}`) || (byId.get(h.id)?.equity && byId.get(h.id)?.debt));
@@ -139,6 +144,19 @@ describe(`IPS profile parity (TZ=${process.env.TZ ?? 'system'})`, () => {
     assert.deepEqual(unclassified.slice(0, 20), [], `${unclassified.length} unclassified`);
     assert.deepEqual(ledger.entries.map((e) => e.id).filter((id) => !used.has(id)), [], 'unused ledger entries');
   });
+});
+test('CR-0025: the three profiles carry the live page\'s Conservative, Balanced and Aggressive bands, row for row', () => {
+  assert.ok(liveTable, 'the live table was read');
+  const { profs, rows } = liveTable!;
+  const col = ['Conservative', 'Balanced', 'Aggressive'].map((n) => profs.indexOf(n));
+  assert.ok(col.every((c) => c >= 0), profs.join(', '));
+  assert.equal(rows.length, IPS_ROWS.length);
+  IPS_ROWS.forEach((r, i) => {
+    const live = rows[i] as unknown[];
+    assert.equal(live[2], r[2], `row ${i + 1}'s particulars`);
+    assert.deepEqual(col.map((c) => (live[3] as string[])[c]), [...r[3]], r[2]);
+  });
+  assert.deepEqual([...IPS_PROFILES], ['Conservative', 'Balanced', 'Growth']);
 });
 test('V-184 F2: on a book with no hybrid and look-through data for every equity and debt holding, Equity and Debt equal the live page', () => {
   const whole = [...plain].filter(([, v]) => !v.gap);

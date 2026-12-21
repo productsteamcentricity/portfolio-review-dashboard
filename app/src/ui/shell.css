@@ -820,6 +820,12 @@ table.data.ips td.ips-within { color: var(--c-positive); font-weight: bold; }
 table.data.ips td.ips-breach { color: var(--c-negative); font-weight: bold; }
 table.data.ips tr.ips-newsec > * { border-top: 2px solid var(--c-ink); }
 #ips-profile { font: inherit; }
+/* CR-0025: the Adjust fold and the analyst's own values */
+.ips-adjust { margin: 0.6rem 0; }
+.ips-adjust > summary { cursor: pointer; font-weight: bold; }
+.ips-num { width: 5.5rem; font: inherit; }
+table.data tbody tr.ips-own > * { background: var(--c-tan); }
+.ips-own-mark { font-size: 0.8rem; font-style: italic; }
 
 /* W-181: section 5, MF Analysis (green or red against the universe average; the universe and benchmark rows; the rationale in place) */
 table.data.mfa td.mfa-g { color: var(--c-positive); font-weight: 600; }

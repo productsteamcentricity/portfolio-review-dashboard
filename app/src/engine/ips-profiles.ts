@@ -89,7 +89,7 @@ export function categoryOf(h: Holding): { id: CategoryId; why: null } | { id: nu
   if (asset === 'Hybrid') return { id: 'hybrid', why: null };
   const cat = categoryKey(h.categoryLabel);
   if (asset === 'Equity') {
-    if (!isMutualFundHolding(h)) return legacyDirectEquity(h.productLabel ?? h.product) ? { id: 'equity-direct', why: null } : { id: null, why: 'an equity holding that is neither a fund nor a listed share held directly' };
+    if (!isMutualFundHolding(h)) return legacyDirectEquity(h.productLabel ?? h.product) ? { id: 'equity-direct', why: null } : { id: null, why: 'an equity holding that is neither a fund nor a share held directly' };
     for (const g of PERF.equityGroups) {
       const row = EQUITY_GROUP_ROW[g.label];
       if (row && g.members.some((m) => new RegExp(m.match).test(cat))) return { id: row, why: null };

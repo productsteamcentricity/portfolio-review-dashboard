@@ -1,0 +1,245 @@
+// covers: U-17 E-51 KI-001 CR-0025
+// CR-0025: the three IPS model profiles (data/owner/model-portfolios.json, engine/ips-profiles.ts): the file and its checks,
+// the one resolved profile (profile + the analyst's overrides), every reader following an override (an IPS row's status, the
+// Portfolio Cost ceiling, slide C-12, the Audit Log of the deck and the workbook), a new family resetting everything, and the
+// category allocation table (not loaded until the owner's figures are entered).
+//
+// Hand-worked on tests/helpers/ips-book.ts (10.0 Cr): large cap fund 3.0, thematic fund 1.0, unlisted share 0.6, pre-IPO AIF
+// 0.4, hybrid 1.0, liquid fund 2.5, REIT 0.5, gold bond 1.0. Single Scheme = 3.0 / 10 = 30.00%, beyond Balanced's 0-10% by
+// +20.00%; with the analyst's max of 35 it is Within. Liquid 2.5 / 10 = 25.00%; against an analyst's target of 20 the
+// difference is +500 bps and +0.50 Cr.
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { REPO } from '../../helpers/sheetjs.ts';
+import { loadTsx, render } from '../../helpers/render-tsx.ts';
+import { baseWith } from '../../helpers/full-review.ts';
+import { IPS_BOOK } from '../../helpers/ips-book.ts';
+import { refdataBlock } from '../../helpers/legacy-engine.ts';
+import * as TF from '../../helpers/two-families.ts';
+import { memoryPrefs } from '../../helpers/sample-review.ts';
+import { acknowledgeAllCatalogue } from '../../helpers/catalogue-ack.ts';
+import { readXlsx, sheetByName, sheetTable } from '../../helpers/xlsx-read.ts';
+import { slideInventory } from '../../helpers/slide-inventory.ts';
+import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
+import { createStore, deckInputsOf, ipsAuditOf, NO_IPS_ADJUST, type Store } from '../../../app/src/ui/store.ts';
+import type { ErTable } from '../../../app/src/engine/cost.ts';
+import { IPS_DEFAULT_PROFILE, IPS_PROFILES, IPS_ROWS } from '../../../app/src/engine/ips.ts';
+import {
+  CATEGORY_IDS, categoryActuals, MODEL_PORTFOLIOS, NO_IPS_OVERRIDES, parseModelPortfolios, resolveIps, type ResolvedIps,
+} from '../../../app/src/engine/ips-profiles.ts';
+import { ipsBandText, parseIpsRange } from '../../../app/src/engine/ips-rows.ts';
+import { buildAllocationVM, ipsVMOf, type IpsVM } from '../../../app/src/views/ips-vm.ts';
+import { ymdToDay } from '../../../app/src/engine/dates.ts';
+import { buildScreenDeck } from '../../../app/src/exports/pptx/screen-deck.ts';
+import { C12_NAMES } from '../../../app/src/exports/pptx/components/C-12-ips-compliance.ts';
+
+const TABLE = refdataBlock('MF_ER_TABLE') as unknown as ErTable;
+const FILE = path.join(REPO, 'app', 'src', 'ui', 'components', 'ips-table.tsx');
+const RAW = JSON.parse(fs.readFileSync(path.join(REPO, 'data', 'owner', 'model-portfolios.json'), 'utf8'));
+const clone = (): any => JSON.parse(JSON.stringify(RAW));
+const BALANCED = 1;
+
+function storeWith(book = IPS_BOOK): { store: Store; w: ReturnType<typeof TF.familyWiring>['w'] } {
+  const { w } = TF.familyWiring();
+  const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos: TF.pageLogos(), screener: TF.screenerPort().port });
+  store.dispatch({ type: 'file-picked', fileName: 'ips.xlsx', bytes: baseWith(book as never) });
+  store.dispatch({ type: 'accept' });
+  acknowledgeAllCatalogue(store);
+  return { store, w };
+}
+const vmOf = (s: Store): IpsVM => { const st = s.get(); return ipsVMOf({ review: st.review!, lookthrough: st.lookthrough.result, choice: st.cost, erTable: TABLE, profile: st.ipsProfile, overrides: st.ipsAdjust.overrides }); };
+const rowOf = (vm: IpsVM, key: string) => vm.rows.find((r) => r.key === key)!;
+/** A full allocation adding to 100: 5 on each of the 20 rows but cash, and 0 on cash. */
+const fullRows = () => CATEGORY_IDS.map((c) => ({ category: c, target: c === 'cash' ? 0 : 5, min: null, max: null }));
+
+describe('CR-0025: the data file', () => {
+  test('the committed file: three profiles, the bands carried before, every category allocation not set', () => {
+    assert.deepEqual(MODEL_PORTFOLIOS.profiles.map((p) => [p.id, p.name]), [['conservative', 'Conservative'], ['balanced', 'Balanced'], ['growth', 'Growth']]);
+    assert.deepEqual(IPS_PROFILES, ['Conservative', 'Balanced', 'Growth']);
+    assert.equal(IPS_DEFAULT_PROFILE, BALANCED, 'a family starts on Balanced, as before');
+    // the bands before CR-0025: Conservative, Balanced and the former Aggressive (now Growth), spot rows
+    const band = (k: string) => IPS_ROWS.find((r) => r[4] === k)![3];
+    assert.deepEqual(band('effEq'), ['0-20%', '40-60%', '80-100%']);
+    assert.deepEqual(band('portCost'), ['Max 50 bps', 'Max 75 bps', 'Max 110 bps']);
+    assert.deepEqual(band('snScheme'), ['0-10%', '0-10%', '0-20%']);
+    assert.deepEqual(band('modDur'), ['0-3', '0-3', '0-5']);
+    assert.deepEqual(band('reEstate'), ['0%', '0%', '0-10%']);
+    assert.equal(IPS_ROWS.length, 28);
+    for (const p of MODEL_PORTFOLIOS.profiles) {
+      assert.equal(p.allocationLoaded, false, `${p.id}: not loaded until the owner's file is entered`);
+      assert.ok(CATEGORY_IDS.every((c) => p.allocation[c] === null), `${p.id}: every row not set, never a number`);
+    }
+  });
+
+  test('a full allocation adding to 100 is taken and marks the profile loaded', () => {
+    const f = clone();
+    f.profiles[1].allocation.rows = fullRows();
+    f.profiles[1].allocation.rows[0] = { category: 'equity-index', target: 5, min: 2, max: 8 };
+    const m = parseModelPortfolios(f);
+    assert.equal(m.profiles[1]!.allocationLoaded, true);
+    assert.deepEqual(m.profiles[1]!.allocation['equity-index'], { target: 5, min: 2, max: 8 });
+  });
+
+  test('a bad file is refused whole, with its reasons', () => {
+    const bad = (edit: (f: any) => void, re: RegExp) => { const f = clone(); edit(f); assert.throws(() => parseModelPortfolios(f), re); };
+    bad((f) => { f.profiles[1].allocation.rows = fullRows(); f.profiles[1].allocation.rows[20].target = 1; }, /targets add to 101%, over 100%/);
+    bad((f) => { f.profiles[1].allocation.rows = fullRows(); f.profiles[1].allocation.rows[1].target = 4; }, /targets add to 99%, under 100%/);
+    bad((f) => { f.profiles[0].allocation.rows = fullRows(); f.profiles[0].allocation.rows[2] = { category: 'equity-diversified', target: 5, min: 30, max: 20 }; }, /min 30 is above max 20/);
+    bad((f) => { f.profiles[0].allocation.rows[0].category = 'equity-micro-cap'; }, /unknown category "equity-micro-cap"/);
+    bad((f) => { f.profiles[2].allocation.rows[3] = { category: 'equity-mid-cap', target: 10, min: null, max: null }; }, /partly set; not set: equity-index/);
+    bad((f) => { f.profiles[0].allocation.rows[0] = { category: 'equity-index', target: null, min: 1, max: null }; }, /a min or max without a target/);
+    bad((f) => { f.profiles[1].limits.effEq = '60-40%'; }, /limit effEq "60-40%": the min is above the max/);
+    bad((f) => { f.profiles[1].limits.portCost = '75 bps'; }, /limit portCost "75 bps" does not read as a cost ceiling/);
+    bad((f) => { f.profiles[1].limits.newLimit = '0-5%'; }, /unknown limit "newLimit"/);
+    bad((f) => { delete f.profiles[1].limits.snAMC; }, /limit snAMC is missing/);
+    bad((f) => { f.profiles[2].id = 'aggressive'; }, /profiles must be conservative, balanced, growth/);
+  });
+
+  test('a band typed by the analyst reads back to the same bounds', () => {
+    for (const [min, max, u, t] of [[30, 50, 'pct', '30-50%'], [0, 0, 'pct', '0%'], [0, 2.5, 'yrs', '0-2.5'], [0, 60, 'bps', 'Max 60 bps'], [2.5, 12.75, 'pct', '2.5-12.75%']] as const) {
+      assert.equal(ipsBandText(min, max, u), t);
+      assert.deepEqual(parseIpsRange(t), { min, max });
+    }
+  });
+});
+
+describe('CR-0025: the resolved profile', () => {
+  test('no override: the profile itself; an override: the analyst\'s own beside the profile\'s; equal to the profile: no change', () => {
+    const plain = resolveIps(BALANCED);
+    assert.deepEqual([plain.name, plain.label, plain.adjusted, plain.limits.effEq.band, plain.limits.effEq.own], ['Balanced', 'Balanced', false, '40-60%', false]);
+    const r = resolveIps(BALANCED, { limits: { effEq: { min: 30, max: 50 } }, categories: { 'debt-liquid': { target: 20, min: 10, max: 30 } } });
+    assert.deepEqual([r.limits.effEq.band, r.limits.effEq.profileBand, r.limits.effEq.own, r.limits.effEq.min, r.limits.effEq.max], ['30-50%', '40-60%', true, 30, 50]);
+    assert.equal(r.label, 'Balanced profile, adjusted by the analyst');
+    assert.deepEqual(r.changes, ['Equity 40-60% to 30-50%', 'Debt: overnight, liquid, money market and ultra short not set to 20% (10% to 30%)']);
+    assert.equal(resolveIps(BALANCED, { limits: { effEq: { min: 40, max: 60 } }, categories: {} }).adjusted, false, 'the profile\'s own value typed again changes nothing');
+    assert.equal(resolveIps(9).index, BALANCED, 'an index outside the list: the default profile');
+  });
+
+  test('every reader follows an override: an IPS row flips, the cost ceiling flips, reset brings the profile back', () => {
+    const { store } = storeWith();
+    assert.deepEqual([rowOf(vmOf(store), 'snScheme').status, rowOf(vmOf(store), 'snScheme').state], ['+20.00%', 'breach']);
+    store.dispatch({ type: 'ips-limit', key: 'snScheme', band: { min: 0, max: 35 } });
+    let vm = vmOf(store);
+    assert.deepEqual([rowOf(vm, 'snScheme').band, rowOf(vm, 'snScheme').profileBand, rowOf(vm, 'snScheme').own, rowOf(vm, 'snScheme').status], ['0-35%', '0-10%', true, 'Within']);
+    assert.equal(vm.header, 'PARTICULARS FOR IPS NORM: BALANCED PROFILE, ADJUSTED BY THE ANALYST (MIN TO MAX ALLOCATION RANGE)');
+    // the cost ceiling: the row's actual against the analyst's ceiling, one below it and one above it
+    const bps = Math.round(parseFloat(rowOf(vm, 'portCost').actual));
+    assert.ok(bps > 1, `the book's cost ${bps} bps`);
+    store.dispatch({ type: 'ips-limit', key: 'portCost', band: { min: 0, max: bps + 5 } });
+    assert.equal(rowOf(vmOf(store), 'portCost').status, 'Within');
+    store.dispatch({ type: 'ips-limit', key: 'portCost', band: { min: 0, max: bps - 1 } });
+    assert.match(rowOf(vmOf(store), 'portCost').status, /^\+\d+\.\d\d bps$/);
+    assert.equal(rowOf(vmOf(store), 'portCost').band, `Max ${bps - 1} bps`);
+    // a value that cannot be taken changes nothing
+    const before = store.get().ipsAdjust;
+    store.dispatch({ type: 'ips-limit', key: 'effEq', band: { min: 70, max: 20 } });
+    store.dispatch({ type: 'ips-limit', key: 'portCost', band: { min: 0, max: 12.5 } });
+    store.dispatch({ type: 'ips-category', id: 'debt-liquid', value: { target: 120, min: null, max: null } });
+    assert.equal(store.get().ipsAdjust, before);
+    // reset one row, then everything
+    store.dispatch({ type: 'ips-limit', key: 'snScheme', band: null });
+    assert.equal(rowOf(vmOf(store), 'snScheme').status, '+20.00%');
+    store.dispatch({ type: 'ips-reset' });
+    vm = vmOf(store);
+    assert.deepEqual([vm.label, vm.resolved.adjusted, rowOf(vm, 'portCost').band], ['Balanced', false, 'Max 75 bps']);
+  });
+
+  test('the overrides stay across a change of profile, each marked against the new profile\'s value', () => {
+    const { store } = storeWith();
+    store.dispatch({ type: 'ips-limit', key: 'snScheme', band: { min: 0, max: 35 } });
+    store.dispatch({ type: 'ips-profile', profile: 2 });
+    const vm = vmOf(store);
+    assert.deepEqual([vm.label, rowOf(vm, 'snScheme').band, rowOf(vm, 'snScheme').profileBand], ['Growth profile, adjusted by the analyst', '0-35%', '0-20%']);
+  });
+
+  test('a new family (KI-001) and Remove reset the profile and every value of the analyst\'s', () => {
+    const { store } = storeWith();
+    store.dispatch({ type: 'ips-profile', profile: 0 });
+    store.dispatch({ type: 'ips-limit', key: 'effEq', band: { min: 10, max: 30 } });
+    store.dispatch({ type: 'ips-category', id: 'hybrid', value: { target: 10, min: null, max: null } });
+    store.dispatch({ type: 'file-picked', fileName: 'next.xlsx', bytes: baseWith(IPS_BOOK as never) });
+    assert.deepEqual([store.get().ipsProfile, store.get().ipsAdjust], [IPS_DEFAULT_PROFILE, NO_IPS_ADJUST]);
+    store.dispatch({ type: 'accept' });
+    acknowledgeAllCatalogue(store);
+    store.dispatch({ type: 'ips-limit', key: 'effEq', band: { min: 10, max: 30 } });
+    store.dispatch({ type: 'remove' });
+    assert.equal(store.get().ipsAdjust, NO_IPS_ADJUST);
+  });
+});
+
+describe('CR-0025: the deck and the workbook say it', () => {
+  test('slide C-12: the title and the footnote say "Balanced profile, adjusted by the analyst" and list the change', async () => {
+    const { store } = storeWith();
+    store.dispatch({ type: 'ips-limit', key: 'snScheme', band: { min: 0, max: 35 } });
+    const st = store.get();
+    const inp = { ...deckInputsOf(st)!, irrReturns: null, cost: { choice: st.cost, erTable: TABLE } };
+    assert.equal(inp.ipsOverrides, st.ipsAdjust.overrides);
+    const lib = loadPptxGenJS();
+    const deck = await buildScreenDeck(inp, { scope: 'section', sectionId: 'portfolio-overview' }, { logo: null, now: () => '2026-12-21T00:00:00.000Z' }, lib);
+    assert.equal(deck.kind, 'deck');
+    if (deck.kind !== 'deck') return;
+    const pages = (await slideInventory(deck.bytes, lib.JSZip)).slides.filter((x) => x.tables.some((t) => t.name === C12_NAMES.table));
+    const text = pages[0]!.shapes.map((x) => x.text ?? '').join('\n');
+    assert.ok(text.includes('IPS PROFILE COMPLIANCE: BALANCED PROFILE, ADJUSTED BY THE ANALYST'), text);
+    assert.ok(text.includes('Balanced profile, adjusted by the analyst. Changed by the analyst: Single Scheme exposure 0-10% to 0-35%.'), text);
+    assert.ok(pages.flatMap((p) => p.tables.find((t) => t.name === C12_NAMES.table)!.rows).some((r) => r.cells.map((c) => c.text).join('|').includes('Single Scheme exposure|0-35%|30.00%|Within')));
+  });
+
+  test('the Audit Log of the workbook (and the deck\'s audit) lists what was changed; none when nothing was', async () => {
+    const { store, w } = storeWith();
+    assert.deepEqual(ipsAuditOf(store.get()), []);
+    store.dispatch({ type: 'ips-limit', key: 'effEq', band: { min: 30, max: 50 } });
+    store.dispatch({ type: 'ips-category', id: 'debt-liquid', value: { target: 20, min: null, max: null } });
+    const [e] = ipsAuditOf(store.get());
+    assert.equal(e!.summary, 'IPS: Balanced profile, adjusted by the analyst.');
+    assert.deepEqual(e!.detail, { field: 'ips-profile', profile: 'balanced', count: 2, changes: 'Equity 40-60% to 30-50%; Debt: overnight, liquid, money market and ultra short not set to 20%' });
+    store.dispatch({ type: 'as-on', day: ymdToDay(2026, 11, 30) });
+    await store.exportWorkbook();
+    const rows = sheetTable(sheetByName(readXlsx(w.last.xlsx!.bytes), 'Audit Log')).map((r) => r.map(String).join(' | '));
+    assert.equal(rows.filter((r) => r.includes('IPS: Balanced profile, adjusted by the analyst.') && r.includes('Equity 40-60% to 30-50%')).length, 1, rows.join('\n'));
+  });
+});
+
+describe('CR-0025: the category allocation against the model', () => {
+  test('not loaded: one line, no table; the screen shows it', async () => {
+    const { store } = storeWith();
+    const vm = vmOf(store);
+    assert.deepEqual([vm.allocation!.shown, vm.allocation!.line], [false, "Model allocation not loaded for the Balanced profile: the owner's model portfolio has not been entered yet."]);
+    const IpsBlock = (await loadTsx(FILE))['IpsBlock'] as (p: unknown) => unknown;
+    const r = render(IpsBlock({ vm, on: { profile: () => {}, plan: () => {} } }));
+    assert.ok(r.text.includes('Model allocation not loaded for the Balanced profile'));
+    assert.ok(r.text.includes('Adjust the Balanced profile for this family'));
+  });
+
+  test('actual against target and range, in basis points and money (hand-worked)', () => {
+    const { store } = storeWith();
+    const st = store.get();
+    const a = categoryActuals(st.review!.holdings, st.review!.totals);
+    assert.deepEqual([a.totalCr, a.byRow['equity-large-cap'], a.byRow['debt-liquid'], a.byRow['equity-direct'], a.byRow.aif, a.unplaced], [10, 3, 2.5, 0.6, 0.4, []]);
+    // a loaded model: 5% on every row but cash; liquid 20% in 10% to 22%, large cap 35% in 30% to 40%
+    const base = resolveIps(BALANCED, NO_IPS_OVERRIDES);
+    const value = (id: string) => (id === 'debt-liquid' ? { target: 20, min: 10, max: 22 } : id === 'equity-large-cap' ? { target: 35, min: 30, max: 40 } : { target: id === 'cash' ? 0 : 2.5, min: null, max: null });
+    const loaded: ResolvedIps = { ...base, profileAllocationLoaded: true, anyTarget: true, categories: base.categories.map((c) => ({ ...c, value: value(c.id), profileValue: value(c.id) })) };
+    const vm = buildAllocationVM(loaded, a, 'crore');
+    const row = (id: string) => vm.rows.find((x) => x.id === id)!;
+    assert.deepEqual([row('debt-liquid').actual, row('debt-liquid').target, row('debt-liquid').range, row('debt-liquid').diffBps, row('debt-liquid').diffMoney, row('debt-liquid').state], ['25.00%', '20%', '10% to 22%', '+500', '0.50', 'breach']);
+    assert.deepEqual([row('equity-large-cap').actual, row('equity-large-cap').diffBps, row('equity-large-cap').diffMoney, row('equity-large-cap').state], ['30.00%', '-500', '-0.50', 'within']);
+    assert.deepEqual([row('cash').actual, row('cash').why], ['—', 'not measured: the base file has no cash class']);
+    assert.equal(row('pms').state, 'none', 'no range, no status');
+    assert.ok(!vm.notes.some((n) => n.startsWith('The targets add to')), 'the model adds to 100');
+    assert.equal(buildAllocationVM(loaded, a, 'lakh').rows.find((x) => x.id === 'debt-liquid')!.diffMoney, '50.00');
+  });
+
+  test('the analyst\'s own targets on a profile with none loaded: the table shows them, marked, with the profile\'s "not set"', () => {
+    const { store } = storeWith();
+    store.dispatch({ type: 'ips-category', id: 'debt-liquid', value: { target: 20, min: null, max: null } });
+    const a = vmOf(store).allocation!;
+    const row = a.rows.find((x) => x.id === 'debt-liquid')!;
+    assert.deepEqual([a.shown, row.own, row.profileTarget, row.diffBps], [true, true, 'not set', '+500']);
+    assert.ok(a.notes[0]!.endsWith("The targets shown are the analyst's own."));
+    assert.equal(a.rows.find((x) => x.id === 'hybrid')!.target, '—');
+  });
+});
