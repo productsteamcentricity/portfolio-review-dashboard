@@ -4,6 +4,15 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (CR-0027, current dashboard; in review)
+- **IPS Profile Compliance, the allocation rows** are measured on market value with the hybrid schemes' sleeves (the owner's
+  decision OD-13, KI-066), as on the new dashboard: Equity (Debt) is the class's market value plus each Hybrid holding's equity
+  (debt) sleeve; Listed, Unlisted and International Equity divide by that Equity, and the cash row weighs its shares by Equity and
+  Debt; a Hybrid holding with no split on file is the hybrid remainder that REITs and Commodities share. With no unlisted holding
+  the three unlisted rows show a dash. The IPS tab and the IPS slide print these rows. `tools/patches/2026-12-21-cr0027-ips-market-value.js`.
+- `index.html` MD5 `CAE808D0191324B7988F5A180114E5A4` → `9A63E8810C6E59670426720076B18FDF` (14,841,303 → 14,842,372 bytes; applied after
+  CR-0024). Record: [CR-0027](docs/change-requests/CR-0027-ips-market-value.md).
+
 ### Changed (CR-0024, on both dashboards; in review)
 - **IPS Profile Compliance, Single Scheme exposure** reads the largest scheme in the scope with its holdings added: a mutual fund
   or SIF whatever the plan, option, folio or holder; a PMS strategy or an AIF by its record; a fund not matched by the line its name

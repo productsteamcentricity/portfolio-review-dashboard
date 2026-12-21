@@ -8,6 +8,11 @@
   MD5 `CAE808D0191324B7988F5A180114E5A4`, SHA-256 `befdf3ee5f10a8c120acf64969baca7c5acea78c3bbb2bc94ca35c660179b920`; `/next/` 15,976,093
   bytes, SHA-256 `e93cd5c09a3aebfef79f5ee1beca5f150d3550a6371b7ea679844bf1cb892dac`. Open follow-ups: KI-533 and KI-536. Goes live only on
   the owner's "publish" and "release".
+- **CR-0027 (21 Dec 2026, branch `fix/cr0027-ips-market-value` from `feat/live-batch-3`, in review, not pushed):** the current
+  dashboard's IPS allocation rows on market value with the hybrid sleeves, and a dash for the unlisted rows with no unlisted holding
+  (OD-13, KI-066), as on the new dashboard. The page: release 3's page + the CR-0027 script = 14,842,372 bytes, MD5
+  `9A63E8810C6E59670426720076B18FDF`, SHA-256 `2fbde76e7fa281a42646801905ff1a98382cdb1d714116edc07ed2dff8e26e45`; `/next/` unchanged.
+  Waits for the owner's word.
 
 - **November 2026 data refresh (15 Dec 2026):** live with PR #257 (merged 15 Dec 16:42, main `6bcf80b`): performance, SIF, look-through, risk ratios and expense
   ratios as on 30 Nov 2026 on the live page and on `/next/`. The expense ratios on base terms for both plans are live with
