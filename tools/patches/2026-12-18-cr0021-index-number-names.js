@@ -81,8 +81,17 @@ applyPatch('CR-0021: a fund name reads the same whether an index number is writt
         '  function bigNumbers(toks){ var o=[], fol=false; for(var i=0;i<toks.length;i++){ var w=toks[i];\n' +
         '    if(w==="folio"){ fol=true; continue; } if(fol && (w==="no" || /^[0-9]+$/.test(w))) continue; fol=false;\n' +
         '    if(/^[0-9]{2,}$/.test(w)) o.push(w); } return o.sort().join(" "); }\n' +
+        '  /* CR-0021: the plan and option words of a holding\'s name (Reg, Regular, Direct, Growth, (G), IDCW, Dividend, Bonus,\n' +
+        '     Plan, Option), and whether one of them is absent from a record\'s name: "Dividend" in "BSE 500 Dividend Leaders 50"\n' +
+        '     and "Growth" in "Nifty Growth Sectors 15" are words of the index, not an option */\n' +
+        '  function holdingPlanWords(name){ return String(name||"").toLowerCase().match(/\\b(reg|regular|direct|dir|growth|gr|idcw|dividend|div|bonus|payout|reinvestment|plan|option)\\b|\\(\\s*g\\s*\\)/g) || []; }\n' +
+        '  function planWordAbsent(words, cand){ if(!words.length) return false; var c=String(cand||"").toLowerCase(), cw=" "+c.replace(/[^a-z0-9]+/g," ")+" ";\n' +
+        '    for(var i=0;i<words.length;i++){ var w=words[i]; if(w.charAt(0)==="(" ? !/\\(\\s*g\\s*\\)/.test(c) : cw.indexOf(" "+w+" ")<0) return true; } return false; }\n' +
         '  /* CR-0021: the name is an ETF\'s (ETF or BeES; "Exchange Traded Fund" already reads "etf"), not an ETF fund of funds */\n' +
         '  function etfForm(toks){ var e=false, f=false; for(var i=0;i<toks.length;i++){ if(toks[i]==="etf"||toks[i]==="bees") e=true; if(toks[i]==="fof") f=true; } return e&&!f; }\n' +
+        '  /* CR-0021: a normalised name without its form words (ETF, BeES, Fund, Index, FoF), as one sorted key */\n' +
+        '  var FORM_WORD={etf:1,etfs:1,bees:1,fund:1,funds:1,index:1,fof:1};\n' +
+        '  function formFreeKey(toks){ var o=[]; for(var i=0;i<toks.length;i++){ if(FORM_WORD[toks[i]]!==1) o.push(toks[i]); } return o.sort().join(" "); }\n' +
         '  /* CR-0021: the index families a normalised name names, sorted ("s p" before "bse" is the retired prefix of BSE;\n' +
         '     the Sensex is a BSE index) */\n' +
         '  var INDEX_FAMILY={nifty:1,sensex:1,bse:1,nasdaq:1,msci:1,nyse:1,ftse:1,crisil:1,ibx:1,sp:1};\n' +
@@ -128,41 +137,49 @@ applyPatch('CR-0021: a fund name reads the same whether an index number is writt
         '      /* CR-0021: a holding name that names an index family (Nifty, Sensex, BSE, Nasdaq, MSCI, NYSE, S&P, Hang Seng,\n' +
         '         FTSE, Dow Jones, CRISIL, IBX) takes only a candidate that names the same families. Fuzzy step only. */\n' +
         '      if (ntFam && indexFamilies(ct)!==ntFam) continue;\n' +
-        '      /* CR-0021: the form: an ETF record (ETF or BeES in its name, not an ETF fund of funds) is taken only by a\n' +
-        '         holding whose name says ETF, BeES or Exchange Traded; such a holding, unless it names a fund of funds, takes\n' +
-        '         only an ETF record. Fuzzy step only. */\n' +
-        '      if (etfForm(ct) ? !ntSaysEtf : ntEtf) continue;\n' },
+        '      /* CR-0021: the form: an ETF record (ETF or BeES in its name, not an ETF fund of funds) is refused to a holding\n' +
+        '         whose own name shows it is not an ETF (it names a fund of funds, or, without saying ETF, states a plan or an\n' +
+        '         option the record\'s name does not carry); a holding that says ETF, BeES or Exchange Traded, unless it names a\n' +
+        '         fund of funds, takes only an ETF record. A bare name ("DSP BSE Sensex") may take an ETF record. Fuzzy step only. */\n' +
+        '      if (etfForm(ct) ? (ntFof || (!ntSaysEtf && planWordAbsent(ntPlan, c))) : ntEtf){\n' +
+        '        var rj=shared/Object.keys(uni).length; if (shared>refS || (shared===refS && rj>refJ)){ refS=shared; refJ=rj; refCt=ct; }\n' +
+        '        continue;\n' +
+        '      }\n' },
   { label: 'fuzzy step: the holding\'s numbers, once',
     from: '    var best=null, bestShared=0, bestJac=0;\n    for (var i=0;i<candidates.length;i++){\n      var c = candidates[i];\n',
-    to: '    var best=null, bestShared=0, bestJac=0, ntNum=bigNumbers(nt), ntFam=indexFamilies(nt), ntEtf=etfForm(nt), ntSaysEtf=nt.indexOf("etf")>=0||nt.indexOf("bees")>=0;   /* CR-0021 */\n    for (var i=0;i<candidates.length;i++){\n      var c = candidates[i];\n' },
+    to: '    var best=null, bestShared=0, bestJac=0, ntNum=bigNumbers(nt), ntFam=indexFamilies(nt), ntEtf=etfForm(nt), ntSaysEtf=nt.indexOf("etf")>=0||nt.indexOf("bees")>=0, ntFof=nt.indexOf("fof")>=0, ntPlan=holdingPlanWords(name), refS=0, refJ=0, refCt=null, bestCt=null;   /* CR-0021 */\n    for (var i=0;i<candidates.length;i++){\n      var c = candidates[i];\n' },
+
+  { label: 'matchInstrument: a record refused for its form leaves only the same scheme in another form behind it',
+    from: '      if (shared>bestShared || (shared===bestShared && jac>bestJac)){ best=c; bestShared=shared; bestJac=jac; }\n    }\n    return best;\n  }\n\n  /* ---------- PMS-specific',
+    to: '      if (shared>bestShared || (shared===bestShared && jac>bestJac)){ best=c; bestShared=shared; bestJac=jac; bestCt=ct; }\n    }\n' +
+        '    /* CR-0021: when a record refused for its form scored better than the best record left, that record\n' +
+        '       stands only if it names the same thing in another form (the same words, bar ETF, BeES, Fund, Index and FoF:\n' +
+        '       "Axis Gold Fund" for "Axis Gold ETF"); otherwise it is another scheme ("DSP BSE Sensex Next 30 Index Fund"\n' +
+        '       for "DSP BSE Sensex ETF", "Edelweiss Silver ETF" for "Edelweiss Gold and Silver ETF FoF"): no match. */\n' +
+        '    if (best && refCt && (refS>bestShared || (refS===bestShared && refJ>bestJac)) && formFreeKey(refCt)!==formFreeKey(bestCt)) return null;\n' +
+        '    return best;\n  }\n\n  /* ---------- PMS-specific' },
+
+  { label: 'fuzzy step: the word ETF is no evidence of the same scheme, as "fund" is not',
+    from: '      for (var k=0;k<nt.length;k++){ uni[nt[k]]=1; if(ctset[nt[k]]){ shared++; if(nt[k].length>=2) sharedSig++; if(nt[k]!==amcTok && nt[k]!=="fund") distinct++; } }\n',
+    to: '      for (var k=0;k<nt.length;k++){ uni[nt[k]]=1; if(ctset[nt[k]]){ shared++; if(nt[k].length>=2) sharedSig++; if(nt[k]!==amcTok && nt[k]!=="fund" && nt[k]!=="etf") distinct++; } }   /* CR-0021: "etf" as "fund" */\n' },
 
   /* ---- 3. one spelling for words written several ways ---- */
-  { label: 'normalize: in a fund of funds, ETFs stay plural (a fund of ETFs is not an ETF)',
-    from: '    for (var i=0;i<comp.length;i++){ s = s.split(" "+comp[i][0]+" ").join(" "+comp[i][1]+" "); }\n',
-    to: '    for (var i=0;i<comp.length;i++){\n' +
-        '      /* CR-0021: in a name of a fund of funds, "Exchange Traded Funds" read as "etfs", never "etf" */\n' +
-        '      var cto = (comp[i][0]==="exchange traded funds" && s.indexOf(" fof ")>=0) ? "etfs" : comp[i][1];\n' +
-        '      s = s.split(" "+comp[i][0]+" ").join(" "+cto+" ");\n' +
-        '    }\n' +
-        '    var fofName = s.indexOf(" fof ")>=0;   /* CR-0021: "ETFs" in a fund of funds stays "etfs" (SYN) */\n' },
-  { label: 'normalize: SYN leaves ETFs plural in a fund of funds',
-    from: '    for (var t=0;t<toks.length;t++){ var w=SYN[toks[t]]||toks[t]; if(!seen[w]){ seen[w]=1; out.push(w); } }\n',
-    to: '    for (var t=0;t<toks.length;t++){ var w=(fofName && toks[t]==="etfs") ? "etfs" : (SYN[toks[t]]||toks[t]); if(!seen[w]){ seen[w]=1; out.push(w); } }\n' },
   { label: 'normalize: Exchange Traded Fund(s), EqualWeight, LargeMidcap',
     from: '                ["government securities","gsec"],["g sec","gsec"]];\n',
     to: '                ["government securities","gsec"],["g sec","gsec"],\n' +
-        '                /* CR-0021: one spelling for words written several ways */\n' +
-        '                ["exchange traded funds","etf"],["exchange traded fund","etf"],["equalweight","equal weight"],["largemidcap","large midcap"]];\n' },
-  { label: 'SYN: ETFs, FoFs',
+        '                /* CR-0021: one spelling for words written several ways; "Exchange Traded Funds" stays plural, as "ETFs"\n' +
+        '                   does: no ETF is named in the plural, and a fund of ETFs is not an ETF */\n' +
+        '                ["exchange traded funds","etfs"],["exchange traded fund","etf"],["equalweight","equal weight"],["largemidcap","large midcap"]];\n' },
+  { label: 'SYN: FoFs',
     from: 'gsec:"gsec",gilt:"gsec"};\n',
-    to: 'gsec:"gsec",gilt:"gsec",\n    etfs:"etf",fofs:"fof"};   /* CR-0021 */\n' },
+    to: 'gsec:"gsec",gilt:"gsec",\n    fofs:"fof"};   /* CR-0021 */\n' },
   { label: 'MF Analysis record matcher: the same spellings',
     from: "['g sec','gsec'],['exchange traded funds','etf'],['exchange traded fund','etf'],['cum capital withdrawal','cum']];\n",
-    to: "['g sec','gsec'],['exchange traded funds','etf'],['exchange traded fund','etf'],['equalweight','equal weight'],['largemidcap','large midcap'],\n" +
+    to: "['g sec','gsec'],['exchange traded funds','etfs'],['exchange traded fund','etf'],['equalweight','equal weight'],['largemidcap','large midcap'],\n" +
         "    ['exchange traded funds','etf'],['exchange traded fund','etf'],['cum capital withdrawal','cum']];   /* CR-0021: the engine's compounds, in its order */\n" },
-  { label: 'MF Analysis record matcher: ETFs, FoFs',
+  { label: 'MF Analysis record matcher: FoFs',
     from: "sectors:'sector',midsmallcap:'midsmall'};\n",
-    to: "sectors:'sector',midsmallcap:'midsmall',etfs:'etf',fofs:'fof'};   /* CR-0021 */\n" },
+    to: "sectors:'sector',midsmallcap:'midsmall',fofs:'fof'};   /* CR-0021 */\n" },
 
   /* ---- 5. the owner's renamed-scheme list: two names pinned ---- */
   { label: 'ALIASES: lines 18 and 21 of data/owner/fund-aliases.json',

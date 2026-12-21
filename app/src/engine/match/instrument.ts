@@ -203,7 +203,7 @@ export function fuzzyScore(nameTokens: readonly string[], amcTok: string, candTo
     if (ctset.has(t)) {
       shared++;
       if (t.length >= 2) sharedSig++;
-      if (t !== amcTok && t !== 'fund' && !(isHouse && isHouse(t))) distinct++;
+      if (t !== amcTok && t !== 'fund' && t !== 'etf' && !(isHouse && isHouse(t))) distinct++; // CR-0021: "etf" as "fund"
     }
   }
   for (const t of candTokens) uni.add(t);
@@ -211,7 +211,6 @@ export function fuzzyScore(nameTokens: readonly string[], amcTok: string, candTo
   if (!((sharedSig >= 3 && distinct >= 2) || (shared >= 2 && shared === minLen && distinct >= 1))) return null;
   if (!sameBigNumbers(nameTokens, candTokens)) return null;
   if (!sameIndexFamilies(nameTokens, candTokens)) return null;
-  if (!sameForm(nameTokens, candTokens)) return null;
   return { shared, jaccard: shared / uni.size };
 }
 
@@ -261,12 +260,44 @@ export function etfForm(tokens: readonly string[]): boolean {
   return (tokens.includes('etf') || tokens.includes('bees')) && !tokens.includes('fof');
 }
 
-/** CR-0021, the fuzzy step only (the live page's matchInstrument has the same rule): an ETF record is taken only by a
- * holding whose name says ETF, BeES or Exchange Traded; such a holding, unless it names a fund of funds, takes only an
- * ETF record ("Axis Gold -Reg(G)" reads the Gold fund, never the Gold ETF). */
-export function sameForm(nameTokens: readonly string[], candTokens: readonly string[]): boolean {
+/** CR-0021: the plan and option words of a holding's name (Reg, Regular, Direct, Growth, (G), IDCW, Dividend, Bonus, Plan,
+ * Option; the live page's holdingPlanWords). */
+export function holdingPlanWords(name: string): string[] {
+  return name.toLowerCase().match(/\b(reg|regular|direct|dir|growth|gr|idcw|dividend|div|bonus|payout|reinvestment|plan|option)\b|\(\s*g\s*\)/g) ?? [];
+}
+
+/** CR-0021: one of those words is absent from a record's name ("Dividend" in "BSE 500 Dividend Leaders 50" and "Growth" in
+ * "Nifty Growth Sectors 15" are words of the index, not an option; the live page's planWordAbsent). */
+export function planWordAbsent(words: readonly string[], cand: string): boolean {
+  if (!words.length) return false;
+  const c = cand.toLowerCase();
+  const cw = ' ' + c.replace(/[^a-z0-9]+/g, ' ') + ' ';
+  return words.some((w) => (w.charAt(0) === '(' ? !/\(\s*g\s*\)/.test(c) : !cw.includes(' ' + w + ' ')));
+}
+
+/** CR-0021: a normalised name without its form words (ETF, BeES, Fund, Index, FoF), as one sorted key. */
+const FORM_WORDS = new Set(['etf', 'etfs', 'bees', 'fund', 'funds', 'index', 'fof']);
+export function formFreeKey(toks: readonly string[]): string {
+  return toks.filter((w) => !FORM_WORDS.has(w)).sort().join(' ');
+}
+
+function refusedOutranks(ref: { shared: number; jaccard: number }, bestShared: number, bestJac: number): boolean {
+  return ref.shared > bestShared || (ref.shared === bestShared && ref.jaccard > bestJac);
+}
+
+/** CR-0021: the holding's own name shows it is not the ETF record `cand`: it names a fund of funds, or, without saying ETF,
+ * BeES or Exchange Traded, states a plan or an option the record's name does not carry. */
+export function notEtfName(name: string, nameTokens: readonly string[], cand: string): boolean {
   const says = nameTokens.includes('etf') || nameTokens.includes('bees');
-  return etfForm(candTokens) ? says : !etfForm(nameTokens);
+  return nameTokens.includes('fof') || (!says && planWordAbsent(holdingPlanWords(name), cand));
+}
+
+/** CR-0021, the fuzzy step only (the live page's matchInstrument has the same rule): an ETF record is refused to a holding
+ * whose own name shows it is not that ETF (notEtfName: "Axis Gold -Reg(G)" reads the Gold fund, never the Gold ETF); a holding
+ * that says ETF, BeES or Exchange Traded, unless it names a fund of funds, takes only an ETF record. A bare name ("DSP BSE
+ * Sensex") may take an ETF record. */
+export function sameForm(notEtf: boolean, nameTokens: readonly string[], candTokens: readonly string[]): boolean {
+  return etfForm(candTokens) ? !notEtf : !etfForm(nameTokens);
 }
 
 /** CR-0021, the fuzzy step only: a holding name that names an index family takes only a candidate that names the same
@@ -332,6 +363,8 @@ function correctedTail(name: unknown, nt: string[], key: string, amcTok: string,
   if (isExactOnlyKey(legacyKey ?? key)) return { key: null, step: 'exact-only-stop' };
   const houses = opts?.houseTokens ? houseWords(candidates, cache) : undefined;
   const amcWords = opts?.houseTokens ? new Set(opts.normaliserV2 ? normalizeV2(amc) : normalize(amc)) : undefined;
+  const holdingName = String(name ?? '');
+  const ref = { shared: 0, jaccard: 0, tokens: null as readonly string[] | null }; // CR-0021: the best record refused for its form
   let tied: string[] = [];
   let bestShared = 0;
   let bestJac = 0;
@@ -341,6 +374,10 @@ function correctedTail(name: unknown, nt: string[], key: string, amcTok: string,
     const isHouse = houses ? (t: string): boolean => amcWords!.has(t) || (own !== undefined && own.has(t)) : undefined;
     const s = fuzzyScore(nt, amcTok, ct, isHouse);
     if (!s) continue;
+    if (!sameForm(notEtfName(holdingName, nt, c), nt, ct)) {
+      if ((s.shared > ref.shared || (s.shared === ref.shared && s.jaccard > ref.jaccard))) Object.assign(ref, { shared: s.shared, jaccard: s.jaccard, tokens: ct });
+      continue;
+    }
     if (opts?.absentFundGuard && leavesKnownRareWord(nt, ct, isHouse, candidates, cache, !!opts.candidateWordGuard, opts.knownWords)) continue;
     if (s.shared > bestShared || (s.shared === bestShared && s.jaccard > bestJac)) {
       tied = [c];
@@ -350,6 +387,11 @@ function correctedTail(name: unknown, nt: string[], key: string, amcTok: string,
       tied.push(c);
     }
   }
+  /* CR-0021: when a record refused for its form scored better than the best record left, that record stands only
+   * if it names the same thing in another form (formFreeKey: "Axis Gold Fund" for "Axis Gold ETF"); otherwise it is
+   * another scheme ("DSP BSE Sensex Next 30 Index Fund" for "DSP BSE Sensex ETF", "Edelweiss Silver ETF" for "Edelweiss
+   * Gold and Silver ETF FoF"): no match (the live page's rule). */
+  if (ref.tokens && tied.length > 0 && refusedOutranks(ref, bestShared, bestJac) && tied.some((c) => formFreeKey(tokensOf(c, cache)) !== formFreeKey(ref.tokens!))) return { key: null, step: 'none' };
   if (tied.length === 0) return { key: null, step: 'none' };
   if (tied.length === 1) return { key: tied[0]!, step: 'fuzzy', shared: bestShared, jaccard: bestJac };
   /* option variants of one scheme share one normalised name; anything else is a real tie */
@@ -396,18 +438,29 @@ export function matchInstrumentDetail(name: unknown, amc: unknown, candidates: r
     if (tokensOf(c, cache).join(' ') === key) return { key: c, step: 'exact' };
   }
   if (isExactOnlyKey(key)) return { key: null, step: 'exact-only-stop' };
+  const holdingName = String(name ?? '');
+  const ref = { shared: 0, jaccard: 0, tokens: null as readonly string[] | null }; // CR-0021: the best record refused for its form
   let best: string | null = null;
   let bestShared = 0;
   let bestJac = 0;
   for (const c of candidates) {
     const s = fuzzyScore(nt, amcTok, tokensOf(c, cache));
     if (!s) continue;
+    if (!sameForm(notEtfName(holdingName, nt, c), nt, tokensOf(c, cache))) {
+      if ((s.shared > ref.shared || (s.shared === ref.shared && s.jaccard > ref.jaccard))) Object.assign(ref, { shared: s.shared, jaccard: s.jaccard, tokens: tokensOf(c, cache) });
+      continue;
+    }
     if (s.shared > bestShared || (s.shared === bestShared && s.jaccard > bestJac)) {
       best = c;
       bestShared = s.shared;
       bestJac = s.jaccard;
     }
   }
+  /* CR-0021: when a record refused for its form scored better than the best record left, that record stands only
+   * if it names the same thing in another form (formFreeKey: "Axis Gold Fund" for "Axis Gold ETF"); otherwise it is
+   * another scheme ("DSP BSE Sensex Next 30 Index Fund" for "DSP BSE Sensex ETF", "Edelweiss Silver ETF" for "Edelweiss
+   * Gold and Silver ETF FoF"): no match (the live page's rule). */
+  if (ref.tokens && best !== null && refusedOutranks(ref, bestShared, bestJac) && formFreeKey(tokensOf(best, cache)) !== formFreeKey(ref.tokens)) return { key: null, step: 'none' };
   return best === null ? { key: null, step: 'none' } : { key: best, step: 'fuzzy', shared: bestShared, jaccard: bestJac };
 }
 

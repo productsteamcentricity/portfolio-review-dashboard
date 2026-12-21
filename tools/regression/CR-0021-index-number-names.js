@@ -115,7 +115,7 @@ const directOf = (n, cache) => { const r = E.matchInstrument(n, '', MFP, cache.r
 /* ---- 6. one spelling for words written several ways ---- */
 {
   const N = s => E.normalize(s).join(' ');
-  ok(N('X Exchange Traded Fund') === N('X ETF') && N('X Exchange Traded Funds') === N('X ETF') && N('X ETFs') === N('X ETF'), '6.1 "Exchange Traded Fund(s)" and "ETFs" read as "ETF"');
+  ok(N('X Exchange Traded Fund') === N('X ETF') && N('X Exchange Traded Funds') === N('X ETFs') && N('X ETFs') !== N('X ETF'), '6.1 "Exchange Traded Fund" reads as "ETF", "Exchange Traded Funds" as "ETFs"; "ETFs" stays plural (round 5)');
   ok(N('X FoFs') === N('X FoF') && N('X Fund of Funds') === N('X FoF'), '6.2 "FoFs" and "Fund of Funds" read as "FoF"');
   ok(N('X Nifty50 EqualWeight') === N('X Nifty 50 Equal Weight'), '6.3 "EqualWeight" reads as "Equal Weight"');
   const lm = ['X LargeMidcap 250', 'X Large Midcap 250', 'X Large Mid Cap 250', 'X Large & Mid Cap 250', 'X Large and Mid Cap 250', 'X Large & Midcap 250'].map(N);
@@ -124,7 +124,9 @@ const directOf = (n, cache) => { const r = E.matchInstrument(n, '', MFP, cache.r
   /* both ways: each spelling of every key reads the key's own record (measured 18 Dec 2026: 0 another record) */
   const R = (re, to) => s => s.replace(re, to);
   const P = [['ETF -> Exchange Traded Fund', R(/\bETF\b/g, 'Exchange Traded Fund')], ['FoF -> FOFs', R(/\bFOF\b/gi, 'FOFs')], ['Equal Weight -> EqualWeight', R(/\bEqual Weight\b/gi, 'EqualWeight')],
-    ['Large Midcap forms -> LargeMidcap', R(/\bLarge (?:& |and )?Mid ?cap\b/gi, 'LargeMidcap')], ['LargeMidcap -> Large & Midcap', R(/\bLarge ?Midcap\b/gi, 'Large & Midcap')], ['ETF -> ETFs', R(/\bETF\b/g, 'ETFs')]];
+    ['Large Midcap forms -> LargeMidcap', R(/\bLarge (?:& |and )?Mid ?cap\b/gi, 'LargeMidcap')], ['LargeMidcap -> Large & Midcap', R(/\bLarge ?Midcap\b/gi, 'Large & Midcap')]];
+  /* round 5 (review V-193 N2): "ETFs" stays plural, so an ETF written "ETFs" reads as it did on main (measured 21 Dec 2026
+     over the 448 ETF keys of MF_PERF written "ETFs": no spelling that read its own record on main reads another or none) */
   const U = { MF_PERF: MFP, MF_PERF_DIRECT: MFD, MF_RISK: Object.keys(REF.MF_RISK) };
   P.forEach(([lab, f], i) => {
     let n = 0; const bad = [];
@@ -194,7 +196,7 @@ const directOf = (n, cache) => { const r = E.matchInstrument(n, '', MFP, cache.r
     '10.5 the single-plan fallback: only for a name that states no plan, or reads as an ETF');
   /* review V-193 F2: an "ETFs ... FoF" name is a fund of funds, never an ETF */
   const F2 = 'Motilal Oswal Developed Market Ex US ETFs Overseas Equity Passive FOF - Regular Plan - Growth';
-  ok(E.normalize(F2).indexOf('etfs') >= 0 && E.normalize(F2).indexOf('etf') < 0 && E.normalize('X Gold ETFs').indexOf('etf') >= 0, '10.6 in a fund of funds "ETFs" stays plural; elsewhere it reads "etf"');
+  ok(E.normalize(F2).indexOf('etfs') >= 0 && E.normalize(F2).indexOf('etf') < 0 && E.normalize('X Gold ETFs').indexOf('etfs') >= 0, '10.6 "ETFs" stays plural, in a fund of funds and elsewhere (round 5)');
   ok(M(F2, Object.keys(REF.EQUITY_ANALYTICS)) === null && M(F2, MFP) === 'Motilal Oswal Developed Market Ex US ETFs Overseas Equity Passive FOF-Reg(G)', '10.7 that FoF reads its own record and no ETF\'s equity look-through');
   ok(E.normalize('Aditya Birla SL Multi - Cap Fund - Reg(G)').join(' ') === E.normalize('Aditya Birla SL Multi-Cap Fund-Reg(G)').join(' '), '10.8 spaced hyphens: "Multi - Cap" reads as "Multi-Cap"');
   /* the owner's renamed-scheme list (data/owner/fund-aliases.json): every former name reads its scheme in both plans */
@@ -205,6 +207,42 @@ const directOf = (n, cache) => { const r = E.matchInstrument(n, '', MFP, cache.r
   AL.forEach((a) => { if (NOT_PINNED.has(a.line)) return; const [r, d] = directOf(a.oldName + ' - Regular Plan - Growth', c); if (r !== a.regular || d !== a.direct) wrong.push(a.line + ' ' + a.oldName + ' -> ' + r + ' / ' + d); });
   ok(wrong.length === 0, '10.9 ' + (AL.length - NOT_PINNED.size) + ' lines of the owner\'s renamed-scheme list read their scheme, Regular and Direct' + (wrong.length ? ' (' + wrong.slice(0, 3).join('; ') + ')' : ''));
   ok(directOf('Aditya Birla SL Equity Hybrid \'95 Fund - Regular Plan - Growth', c)[0] === null && directOf('Motilal Oswal Multicap 35 Fund - Growth', c)[0] === null, '10.10 lines 11 and 13 give no match by name (dashes), as before');
+}
+
+/* ---- 11. round 5: the form guard narrowed, a fund of ETFs, the union measurement ---- */
+{
+  const M = (nm, cands) => E.matchInstrument(nm, '', cands, {});
+  const c = { r: {}, d: {} };
+  /* review V-193 N1: an ETF written without the word ETF, as a bare name, reads its ETF (Regular and Direct), as on main */
+  [['DSP BSE Sensex', 'DSP BSE Sensex ETF'], ['SBI Nifty 50', 'SBI Nifty 50 ETF'], ['Aditya Birla SL Nifty Bank', 'Aditya Birla SL Nifty Bank ETF']].forEach(([n, k], i) => {
+    const [r, d] = directOf(n, c);
+    ok(r === k && d === k, '11.' + (1 + i) + ' "' + n + '" reads ' + k + ', Regular and Direct (' + r + ' / ' + d + ')');
+  });
+  /* the ETF record is refused only to a name that states a plan or an option the record's name does not carry, or names a FoF */
+  ok(M('Zeta Nifty Bank Growth', ['Zeta Nifty Bank ETF', 'Zeta Nifty 50 Index Fund-Reg(G)']) === null, '11.4 an ETF refused for its form leaves no other scheme behind it (no record)');
+  ok(M('Zeta Gold -Reg(G)', ['Zeta Gold ETF', 'Zeta Gold Fund-Reg(G)']) === 'Zeta Gold Fund-Reg(G)' && M('Zeta Gold', ['Zeta Gold ETF', 'Zeta Gold Fund-Reg(G)']) === 'Zeta Gold ETF', '11.5 a plan stated: the house fund of the same name; a bare name: the ETF');
+  ok(M('Zeta BSE 500 Dividend Leaders 50', ['Zeta BSE 500 Dividend Leaders 50 ETF']) === 'Zeta BSE 500 Dividend Leaders 50 ETF' && M('Zeta Nifty Growth Sectors 15', ['Zeta Nifty Growth Sectors 15 ETF']) === 'Zeta Nifty Growth Sectors 15 ETF', '11.6 "Dividend" and "Growth" that are words of the ETF\'s own name state no option');
+  ok(M('Zeta Gold and Silver ETF -Reg(G)', ['Zeta Silver ETF', 'Zeta Gold and Silver ETF FoF-Reg(G)']) === null && M('Zeta Gold ETF -Reg(G)', ['Zeta Gold ETF', 'Zeta Gold ETF FoF-Reg(G)']) === 'Zeta Gold ETF', '11.7 a name that says ETF takes only an ETF, and only one of the same name');
+  ok(M('Gold ETF', ['Axis Gold ETF', 'Zeta Gold ETF']) === null, '11.8 the word ETF is no evidence of the same scheme ("Gold ETF" reads no house\'s ETF)');
+  /* review V-193 N2 and F2: a fund of ETFs written without "FoF" or with "FOFs" reads its own record, Regular and Direct, and no ETF's look-through */
+  const N2 = [['Aditya Birla SL US Treasury 1-3 Year Bonds ETFs Passive', 'Aditya Birla SL US Treasury 1-3 Year Bonds ETFs Passive FOF-Reg(G)', 'Aditya Birla SL US Treasury 1-3 Year Bonds ETFs Passive FOF(G)-Direct Plan'],
+    ['Aditya Birla SL US Treasury 3-10 Year Bond ETFs Passive', 'Aditya Birla SL US Treasury 3-10 Year Bond ETFs Passive FOF-Reg(G)', 'Aditya Birla SL US Treasury 3-10 Year Bond ETFs Passive FOF(G)-Direct Plan'],
+    ['Motilal Oswal Developed Market Ex US ETFs Overseas Equity Passive', 'Motilal Oswal Developed Market Ex US ETFs Overseas Equity Passive FOF-Reg(G)', 'Motilal Oswal Developed Market Ex US ETFs Overseas Equity Passive FOF(G)-Direct Plan']];
+  const N2SFX = [' -Reg(G)', ' (G)', ' - Direct Plan', ' - Regular Plan - Growth', ' Direct Growth'];
+  const bad2 = []; let n2 = 0;
+  N2.forEach(([stem, reg, dir]) => { if (MFP.indexOf(reg) < 0 || MFD.indexOf(dir) < 0) { bad2.push('no record ' + reg); return; } N2SFX.forEach((s) => { n2++; const [r, d] = directOf(stem + s, c); if (r !== reg || d !== dir) bad2.push(stem + s + ' -> ' + r + ' / ' + d); }); });
+  ok(n2 === 15 && bad2.length === 0, '11.9 ' + n2 + ' spellings of 3 funds of ETFs without "FoF" read their own Regular record and own Direct plan' + (bad2.length ? ' (' + bad2.slice(0, 3).join('; ') + ')' : ''));
+  const F2s = 'Motilal Oswal Developed Market Ex US ETFs Overseas Equity Passive FOFs - Regular Plan - Growth';
+  ok(M(F2s, Object.keys(REF.EQUITY_ANALYTICS)) === null && M(F2s, MFP) === N2[2][1], '11.10 "...Passive FOFs" reads its own record and no ETF\'s equity look-through');
+  /* the union measurement (tools/cr0021-union/), in a form that runs in seconds: a fixed sample of the spellings that read
+     their own scheme on main (6d0d97d3), each with the record it read there; each must read it now. The sample is
+     tools/cr0021-union/sample.json (made by sample.js); the full run and its table are made by the scripts beside it. */
+  const S = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'cr0021-union', 'sample.json'), 'utf8'));
+  const P = require('../cr0021-union/page.js');
+  const res = P.runLoaded(E, REF, window, S.rows.map((x) => ({ name: x[0], src: x[1], u: x[2] })));
+  const lost = []; let checks = 0;
+  S.rows.forEach(([name, src, , rec]) => Object.keys(rec).forEach((uni) => { checks++; const want = rec[uni] === '=' ? src : rec[uni], now = res[name] ? res[name][uni] : undefined; if (now !== want) lost.push(uni + ' ' + name + ': ' + want + ' -> ' + now); }));
+  ok(S.rows.length >= 500 && lost.length === 0, '11.11 union sample: ' + S.rows.length + ' spellings, ' + checks + ' records (' + S.universes.join(', ') + ') that read their own scheme on main read it now' + (lost.length ? ' (' + lost.length + ': ' + lost.slice(0, 3).join('; ') + ')' : ''));
 }
 
 process.exit(fail ? 1 : 0);

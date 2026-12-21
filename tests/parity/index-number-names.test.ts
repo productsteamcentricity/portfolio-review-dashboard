@@ -4,7 +4,9 @@
 // candidate with the same numbers. Known answers read off data/refdata by hand; the agreement of the two dashboards'
 // normalisers is checked on every key of the fund universes and on its two spellings. Round 2: one spelling for words
 // written several ways, the index-family guard, two pinned names of the owner's list, and the Direct record of the
-// holding's own scheme (or a single-plan record) over every fund key of MF_PERF.
+// holding's own scheme (or a single-plan record) over every fund key of MF_PERF. Round 5: the form guard narrowed to names
+// that state a plan or an option or name a fund of funds, "ETFs" kept plural, and the union measurement's sample
+// (tools/cr0021-union/).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +15,7 @@ import path from 'node:path';
 import { REPO } from '../helpers/sheetjs.ts';
 import { loadLegacyEngine } from '../helpers/legacy-engine.ts';
 import { normalize, normalizeV2, splitIndexNumbers } from '../../app/src/engine/match/normalize.ts';
-import { bigNumbers, etfForm, indexFamilies, matchInstrument, NEW_BUILD_MATCHING, sameBigNumbers, sameForm } from '../../app/src/engine/match/instrument.ts';
+import { bigNumbers, etfForm, formFreeKey, holdingPlanWords, indexFamilies, matchInstrument, NEW_BUILD_MATCHING, notEtfName, planWordAbsent, sameBigNumbers, sameForm } from '../../app/src/engine/match/instrument.ts';
 import { aliasFor } from '../../app/src/engine/match/name-lists.ts';
 import { buildMatchContext } from '../../app/src/engine/match/resolve-holdings.ts';
 import { resolveInstrument } from '../../app/src/engine/match/crosswalk.ts';
@@ -118,7 +120,8 @@ describe('CR-0021 round 2', () => {
     for (const norm of [normalize, normalizeV2]) {
       const J = (s: string): string => norm(s).join(' ');
       assert.equal(J('X Exchange Traded Fund'), J('X ETF'));
-      assert.equal(J('X ETFs'), J('X ETF'));
+      assert.equal(J('X Exchange Traded Funds'), J('X ETFs')); // round 5: "ETFs" stays plural (review V-193 N2)
+      assert.notEqual(J('X ETFs'), J('X ETF'));
       assert.equal(J('X FoFs'), J('X FoF'));
       assert.equal(J('X Nifty50 EqualWeight'), J('X Nifty 50 Equal Weight'));
       for (const s of ['X LargeMidcap 250', 'X Large Midcap 250', 'X Large & Mid Cap 250', 'X Large and Mid Cap 250']) assert.equal(J(s), J('X Large & Midcap 250'), s);
@@ -193,18 +196,21 @@ describe('CR-0021 round 4', () => {
     ['SBI Gold', 'SBI Gold Fund-Reg(G)', 'SBI Gold Fund(G)-Direct Plan'],
   ];
   const SUFFIX = [' -Reg(G)', ' (G)', ' - Direct Plan', ' - Regular Plan - Growth', ' Direct Growth'];
-  test('the form: an ETF record only for a name that says ETF; such a name, unless a fund of funds, only an ETF record', () => {
+  test('the form: an ETF record refused to a name that shows it is not that ETF; a name that says ETF, unless a FoF, takes only an ETF record', () => {
     assert.equal(etfForm(normalize('Zeta Gold ETF')), true);
     assert.equal(etfForm(normalize('Zeta Gold ETF FoF')), false);
-    assert.equal(sameForm(normalize('Zeta Gold -Reg(G)'), normalize('Zeta Gold ETF')), false);
-    assert.equal(sameForm(normalize('Zeta Gold ETF'), normalize('Zeta Gold Fund')), false);
-    assert.equal(sameForm(normalize('Zeta Gold ETF FoF'), normalize('Zeta Gold ETF')), true);
+    const form = (h: string, c: string): boolean => sameForm(notEtfName(h, normalize(h), c), normalize(h), normalize(c));
+    assert.equal(form('Zeta Gold -Reg(G)', 'Zeta Gold ETF'), false);
+    assert.equal(form('Zeta Gold', 'Zeta Gold ETF'), true); // round 5: a bare name may take the ETF
+    assert.equal(form('Zeta Gold ETF', 'Zeta Gold Fund'), false);
+    assert.equal(form('Zeta Gold ETF FoF', 'Zeta Gold ETF'), false); // a FoF is refused an ETF record
+    assert.equal(form('Zeta Gold ETF FoF', 'Zeta Gold ETF FoF-Reg(G)'), true);
     for (const opts of [undefined, NEW_BUILD_MATCHING]) assert.equal(matchInstrument('Zeta Gold -Reg(G)', '', ['Zeta Gold ETF', 'Zeta Gold Fund-Reg(G)'], undefined, opts), 'Zeta Gold Fund-Reg(G)');
   });
   test('a fund of ETFs is not an ETF (both normalisers agree)', () => {
     const n = 'Motilal Oswal Developed Market Ex US ETFs Overseas Equity Passive FOF - Regular Plan - Growth';
     assert.ok(normalize(n).includes('etfs') && !normalize(n).includes('etf'));
-    assert.ok(normalize('X Gold ETFs').includes('etf'));
+    assert.ok(normalize('X Gold ETFs').includes('etfs')); // round 5: plural everywhere
     const { E } = loadLegacyEngine();
     for (const s of [n, 'X Gold ETFs', 'X Exchange Traded Funds FoF', 'X Multi - Cap Fund']) assert.equal(N(s), E.normalize(s).join(' '), s);
   });
@@ -223,5 +229,57 @@ describe('CR-0021 round 4', () => {
     assert.equal(singlePlanFor('Zeta Gold -Reg(G)', 'Zeta Gold ETF'), false);
     assert.equal(singlePlanFor('Zeta Gold ETF - Regular Plan', 'Zeta Gold ETF'), true);
     assert.equal(singlePlanFor('Zeta Gold', 'Zeta Gold ETF'), true);
+  });
+});
+
+describe('CR-0021 round 5', () => {
+  const ctx = buildMatchContext({ MF_PERF: block('MF_PERF'), SIF_PERF: block('SIF_PERF'), AIF_PERF: block('AIF_PERF'), PMS_PERF: block('PMS_PERF'), STOCK_RET: block('STOCK_RET'), FUND_RANKS_CODES: block('FUND_RANKS_CODES'), PRODUCT_CLASS_RULES: block('PRODUCT_CLASS_RULES'), OWNER_FUND_ALIASES: JSON.parse(fs.readFileSync(path.join(REPO, 'data', 'owner', 'fund-aliases.json'), 'utf8')) });
+  const idx = directTwinIndex(Object.keys(block('MF_PERF_DIRECT')));
+  const both = (name: string): [string | null, string | null] => {
+    const r = resolveInstrument({ name, amc: '' }, ctx.universes.MF!, ctx.crosswalk, ctx.options).vendorKey ?? null;
+    return [r, r ? directTwin(r, idx) ?? (singlePlanFor(name, r) ? r : null) : null];
+  };
+  test('plan and option words: refused only when the record\'s own name does not carry them', () => {
+    assert.deepEqual(holdingPlanWords('Zeta Gold -Reg(G)'), ['reg', '(g)']);
+    assert.equal(planWordAbsent(holdingPlanWords('Zeta BSE 500 Dividend Leaders 50'), 'Zeta BSE 500 Dividend Leaders 50 ETF'), false);
+    assert.equal(planWordAbsent(holdingPlanWords('Zeta Nifty Bank Growth'), 'Zeta Nifty Bank ETF'), true);
+    assert.equal(formFreeKey(normalize('Axis Gold ETF')), formFreeKey(normalize('Axis Gold Fund-Reg(G)')));
+  });
+  test('review V-193 N1: an ETF written without the word ETF, as a bare name, reads its ETF, Regular and Direct', () => {
+    for (const [n, k] of [['DSP BSE Sensex', 'DSP BSE Sensex ETF'], ['SBI Nifty 50', 'SBI Nifty 50 ETF'], ['Aditya Birla SL Nifty Bank', 'Aditya Birla SL Nifty Bank ETF']] as const) assert.deepEqual(both(n), [k, k], n);
+  });
+  test('an ETF refused for its form leaves no other scheme behind it; a name that says ETF reads only the ETF of its name', () => {
+    for (const opts of [undefined, NEW_BUILD_MATCHING]) {
+      assert.equal(matchInstrument('Zeta Nifty Bank Growth', '', ['Zeta Nifty Bank ETF', 'Zeta Nifty 50 Index Fund-Reg(G)'], undefined, opts), null);
+      assert.equal(matchInstrument('Zeta Gold -Reg(G)', '', ['Zeta Gold ETF', 'Zeta Gold Fund-Reg(G)'], undefined, opts), 'Zeta Gold Fund-Reg(G)');
+      assert.equal(matchInstrument('Zeta Gold and Silver ETF -Reg(G)', '', ['Zeta Silver ETF', 'Zeta Gold and Silver ETF FoF-Reg(G)'], undefined, opts), null);
+      assert.equal(matchInstrument('Gold ETF', '', ['Axis Gold ETF', 'Zeta Gold ETF'], undefined, opts), null);
+    }
+    assert.deepEqual(both('Aditya Birla SL Nifty Bank Growth'), [null, null]);
+    assert.deepEqual(both('DSP BSE Sensex Growth'), [null, null]);
+  });
+  test('review V-193 N2: 15 spellings of 3 funds of ETFs without "FoF" read their own record, Regular and Direct', () => {
+    const N2 = [['Aditya Birla SL US Treasury 1-3 Year Bonds ETFs Passive', 'Aditya Birla SL US Treasury 1-3 Year Bonds ETFs Passive FOF-Reg(G)', 'Aditya Birla SL US Treasury 1-3 Year Bonds ETFs Passive FOF(G)-Direct Plan'],
+      ['Aditya Birla SL US Treasury 3-10 Year Bond ETFs Passive', 'Aditya Birla SL US Treasury 3-10 Year Bond ETFs Passive FOF-Reg(G)', 'Aditya Birla SL US Treasury 3-10 Year Bond ETFs Passive FOF(G)-Direct Plan'],
+      ['Motilal Oswal Developed Market Ex US ETFs Overseas Equity Passive', 'Motilal Oswal Developed Market Ex US ETFs Overseas Equity Passive FOF-Reg(G)', 'Motilal Oswal Developed Market Ex US ETFs Overseas Equity Passive FOF(G)-Direct Plan']] as const;
+    const bad: string[] = []; let n = 0;
+    for (const [stem, reg, dir] of N2) for (const sfx of [' -Reg(G)', ' (G)', ' - Direct Plan', ' - Regular Plan - Growth', ' Direct Growth']) {
+      n++; const got = both(stem + sfx); if (got[0] !== reg || got[1] !== dir) bad.push(`${stem + sfx} -> ${got[0]} / ${got[1]}`);
+    }
+    assert.equal(n, 15);
+    assert.deepEqual(bad, []);
+    assert.deepEqual(both('Motilal Oswal Developed Market Ex US ETFs Overseas Equity Passive FOFs - Regular Plan - Growth'), [N2[2][1], N2[2][2]]);
+  });
+  test('the union measurement\'s sample: every spelling that read its own scheme on main reads the same record now (new dashboard)', () => {
+    const S = JSON.parse(fs.readFileSync(path.join(REPO, 'tools', 'cr0021-union', 'sample.json'), 'utf8')) as { appRows: [string, string, string, Record<string, string>][] };
+    const lost: string[] = []; let checks = 0;
+    for (const [name, src, , rec] of S.appRows) {
+      const [R, D] = both(name);
+      const sif = ctx.universes.SIF ? resolveInstrument({ name, amc: '' }, ctx.universes.SIF, ctx.crosswalk, ctx.options).vendorKey ?? null : null;
+      const now: Record<string, string | null> = { R, D, SIF: sif };
+      for (const u of Object.keys(rec)) { checks++; const want = rec[u] === '=' ? src : rec[u]; if (now[u] !== want) lost.push(`${u} ${name}: ${want} -> ${now[u]}`); }
+    }
+    assert.ok(S.appRows.length >= 500 && checks >= 1000, `${S.appRows.length} spellings, ${checks} records`);
+    assert.deepEqual(lost, []);
   });
 });

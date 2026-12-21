@@ -35,7 +35,7 @@ export const SYN: ReadonlyMap<string, string> = new Map([
   ['floating', 'float'], ['floater', 'float'], ['float', 'float'],
   ['consumption', 'consum'], ['consumer', 'consum'], ['consumers', 'consum'], ['consum', 'consum'],
   ['prudential', 'pru'], ['pru', 'pru'], ['robeco', 'rob'], ['rob', 'rob'], ['whiteoak', 'woc'], ['woc', 'woc'], ['gsec', 'gsec'], ['gilt', 'gsec'],
-  ['etfs', 'etf'], ['fofs', 'fof'], // CR-0021
+  ['fofs', 'fof'], // CR-0021 ("ETFs" stays plural: no ETF is named in the plural, and a fund of ETFs is not an ETF)
 ]);
 
 /** Multi-word phrases joined into one token before splitting, in this order (07_engine.js:129-135). */
@@ -48,7 +48,7 @@ export const COMPOUNDS: ReadonlyArray<readonly [string, string]> = [
   ['whiteoak capital', 'woc'], ['white oak capital', 'woc'], ['white oak', 'woc'],
   ['government securities', 'gsec'], ['g sec', 'gsec'],
   /* CR-0021: one spelling for words written several ways (the live page's compounds, in its order) */
-  ['exchange traded funds', 'etf'], ['exchange traded fund', 'etf'], ['equalweight', 'equal weight'], ['largemidcap', 'large midcap'],
+  ['exchange traded funds', 'etfs'], ['exchange traded fund', 'etf'], ['equalweight', 'equal weight'], ['largemidcap', 'large midcap'],
 ];
 
 /** The legacy String(s || ""): a falsy value is the empty string. */
@@ -70,15 +70,12 @@ export function normalize(s: unknown): string[] {
   t = splitIndexNumbers(t.replace(/[^a-z0-9 ]/g, ' '));
   /* CR-0021: one space between words, so "Multi - Cap" compounds as "Multi-Cap" does (the live page's normalize) */
   t = ' ' + t.replace(/ +/g, ' ') + ' ';
-  /* CR-0021: in a name of a fund of funds, "ETFs" / "Exchange Traded Funds" stay plural ("etfs"): a fund of ETFs is not an
-   * ETF (the live page's normalize) */
-  for (const [from, to] of COMPOUNDS) t = t.split(' ' + from + ' ').join(' ' + (from === 'exchange traded funds' && t.includes(' fof ') ? 'etfs' : to) + ' ');
-  const fofName = t.includes(' fof ');
+  for (const [from, to] of COMPOUNDS) t = t.split(' ' + from + ' ').join(' ' + to + ' ');
   const toks = t.split(/\s+/).filter((w) => w !== '' && !JUNK.has(w) && !LEGACY_PROTOTYPE_TOKENS.has(w));
   const seen = new Set<string>();
   const out: string[] = [];
   for (const tok of toks) {
-    const w = fofName && tok === 'etfs' ? 'etfs' : SYN.get(tok) ?? tok;
+    const w = SYN.get(tok) ?? tok;
     if (!seen.has(w)) {
       seen.add(w);
       out.push(w);
