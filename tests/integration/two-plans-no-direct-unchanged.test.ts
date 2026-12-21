@@ -73,7 +73,12 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
 // and Commodities rows read their classes, 19.58% to 12.23% and 23.89% to 14.93%); every other deck is byte-identical.
-const W115A_DECKS = '0f8f50475ce1924853817c70e4360ea8705ec9c80107c8ec819750fcf8c723db';
+// CR-0027 round 3 (W-237), after the merge of main with the CIO pages (CR-0020): re-pinned after comparing every part of each
+// deck with main c5875a1's, part by part: F01-no-fund-matched, F06-no-benchmark, family-a-all-classes and family-a-fifty move
+// only on C-12 (rows, footnote) and its slide notes (round 2's sentence on the hybrids with no split on file; round 3's on the
+// holdings in no IPS class, family-a-all-classes 0.18 Cr, 2.39%), and family-a-fifty on C-44, whose CIO-E2 sentences read the
+// IPS rows (Commodities 23.9% to 14.9%); the other 16 decks are byte-identical to main's.
+const W115A_DECKS = '8de5ff8cbd4b512d5851c1589d0ed00dbd2034553db356caf911e6ae784ef17c';
 // Re-pinned by W-156 (the Moderator's decision D163 (4)(a)): on the Review Snapshot of ZULU and YANKEE the counted fallback
 // reads "Concentration: 1 test could not be assessed on the data supplied." (was "Concentration: could not be assessed ...");
 // the workbooks move only through their Audit Log line (the deck's bytes and SHA-256). Every other part of both files is
