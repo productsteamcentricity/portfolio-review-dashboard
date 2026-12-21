@@ -6,8 +6,9 @@
 // sleeve, so every row that divided by the equity exposure divides by that. A family with no unlisted holding shows a
 // dash on the three unlisted rows, not a breach. Rule 2b of the port: an input that is missing is a dash with its reason,
 // never 0 (the BBB row, which the rating groups do not measure apart, is one). CR-0024 (both pages): the Single Scheme row
-// reads a scheme's total in the scope, its plans, options, folios and holders added; schemes only (schemeLineKeys). Everything else is the
-// live page's.
+// reads a scheme's total in the scope, its plans, options, folios and holders added; schemes only (schemeLineKeys). CR-0027
+// round 2 (both pages, D268): a hybrid with no split on file is on no allocation row and its value is stated
+// (ipsUnsplitHybrid); a hybrid's debt sleeve is at most what its equity sleeve leaves. Everything else is the live page's.
 
 import type { Holding } from '../model/holding.ts';
 import type { HoldingId } from '../model/ids.ts';
@@ -201,6 +202,44 @@ export function ipsSchemeLines(holdings: readonly Holding[]): IpsSchemeLine[] {
   return [...by.values()].map(({ top: _t, ...l }) => l);
 }
 
+/**
+ * The classes' market values and the Hybrid holdings' sleeves on market value (OD-13), crore. CR-0027 round 2, the
+ * Moderator's ruling D268:
+ *   - B: a Hybrid holding's debt sleeve is min(the vendor's debt weight, 100 minus its equity weight), so that a holding
+ *     never counts for more than its value (an arbitrage fund's debt rows, negative ones included, can add up to more than
+ *     what its equity leaves);
+ *   - A: a Hybrid holding with neither an equity nor a debt sleeve has no split on file: it is on no allocation row, and its
+ *     market value is `unsplit`.
+ * The live page's getIPSData measures the same (the sleeves of its analytics pass, capped alike).
+ */
+function allocationBasis(inp: IpsInput, holdings: readonly Holding[]): {
+  eqCMV: number; debtCMV: number; reitCMV: number; commodityCMV: number; hyEq: number; hyDebt: number; unsplit: number;
+} {
+  const cls = { Equity: 0, Debt: 0, Hybrid: 0, 'REITs/InvITs': 0, Commodity: 0 } as Record<string, number>;
+  for (const b of inp.assets.assets) if (b.asset in cls) cls[b.asset] = num(b.line.cmv);
+  let hyEq = 0, hyDebt = 0, unsplit = 0;
+  for (const h of holdings) {
+    if (assetKeyOf(h) !== 'Hybrid') continue;
+    const lt = inp.lookthroughs?.get(h.id);
+    const v = cmvOf(h);
+    if (!lt?.equity && !lt?.debt) { unsplit += v; continue; }
+    const e = lt.equity ? lt.equity.weightPct : 0;
+    hyEq += v * e / 100;
+    if (lt.debt) hyDebt += v * Math.min(lt.debt.weightPct, Math.max(0, 100 - e)) / 100;
+  }
+  return { eqCMV: cls.Equity!, debtCMV: cls.Debt!, reitCMV: cls['REITs/InvITs']!, commodityCMV: cls.Commodity!, hyEq, hyDebt, unsplit };
+}
+
+/** CR-0027 round 2 (D268 A): the Hybrid holdings with no equity and debt split on file, which no allocation row counts: their
+ * market value (crore) and its share of the book; null when there are none (nothing is printed then). */
+export function ipsUnsplitHybrid(inp: IpsInput): { cr: number; share: number } | null {
+  const holdings = inp.holdings.filter(isIncluded);
+  const total = inp.totals.cmv.kind === 'value' ? inp.totals.cmv.v : 0;
+  if (!(total > 0)) return null;
+  const { unsplit } = allocationBasis(inp, holdings);
+  return unsplit > 0 ? { cr: unsplit, share: unsplit / total } : null;
+}
+
 export function ipsActuals(inp: IpsInput): Record<IpsKey, IpsActual> {
   const holdings = inp.holdings.filter(isIncluded);
   const total = inp.totals.cmv.kind === 'value' ? inp.totals.cmv.v : 0;
@@ -209,28 +248,15 @@ export function ipsActuals(inp: IpsInput): Record<IpsKey, IpsActual> {
     for (const r of IPS_ROWS) out[r[4]] = no(WHY.noBook);
     return out;
   }
-  const cls = { Equity: 0, Debt: 0, Hybrid: 0, 'REITs/InvITs': 0, Commodity: 0 } as Record<string, number>;
-  for (const b of inp.assets.assets) if (b.asset in cls) cls[b.asset] = num(b.line.cmv);
-  const eqCMV = cls.Equity!, debtCMV = cls.Debt!, hybridCMV = cls.Hybrid!, reitCMV = cls['REITs/InvITs']!, commodityCMV = cls.Commodity!;
-
-  // OD-13: the hybrid holdings' sleeves on market value
-  let hyEq = 0, hyDebt = 0;
-  for (const h of holdings) {
-    if (assetKeyOf(h) !== 'Hybrid') continue;
-    const lt = inp.lookthroughs?.get(h.id);
-    if (lt?.equity) hyEq += cmvOf(h) * lt.equity.weightPct / 100;
-    if (lt?.debt) hyDebt += cmvOf(h) * lt.debt.weightPct / 100;
-  }
+  const { eqCMV, debtCMV, reitCMV, commodityCMV, hyEq, hyDebt } = allocationBasis(inp, holdings);
   const eqExp = eqCMV + hyEq;
   const debtExp = debtCMV + hyDebt;
-  const hybridRem = Math.max(0, hybridCMV - hyEq - hyDebt);
-  const nonEqDebt = total - eqExp - debtExp;
-  const effReit = reitCMV + (nonEqDebt > 0 ? hybridRem * (reitCMV / (reitCMV + commodityCMV || 1)) : 0);
-  const effComm = commodityCMV + (nonEqDebt > 0 ? hybridRem * (commodityCMV / (reitCMV + commodityCMV || 1)) : 0);
+  // CR-0027 round 2 (D268 A): REITs/InvITs and Commodities are their classes' market values; a hybrid with no split on file
+  // is on no row (ipsUnsplitHybrid states its value)
   out.effEq = val(eqExp / total);
   out.effDebt = val(debtExp / total);
-  out.reit = val(effReit / total);
-  out.commodity = val(effComm / total);
+  out.reit = val(reitCMV / total);
+  out.commodity = val(commodityCMV / total);
 
   // listed and unlisted equity
   let listedCMV = 0, unlistedCMV = 0, intlCMV = 0, dirUnlistedCMV = 0, fundUnlistedCMV = 0;

@@ -7,7 +7,7 @@
 // are measured (OD-13). CR-0024: the Single Scheme row names the line it reads and a note lists the holdings it adds.
 
 import { MISSING_MARKER } from '../config/formats.ts';
-import { IPS_PROFILES, IPS_ROWS, ipsActuals, ipsDeviation, type IpsActual, type IpsKey, type IpsSchemeLine, type IpsUnit } from '../engine/ips.ts';
+import { IPS_PROFILES, IPS_ROWS, ipsActuals, ipsDeviation, ipsUnsplitHybrid, type IpsActual, type IpsInput, type IpsKey, type IpsSchemeLine, type IpsUnit } from '../engine/ips.ts';
 import { portfolioCost, type CostChoice, type CostPlan, type ErTable } from '../engine/cost.ts';
 import type { Review } from '../model/review.ts';
 import type { ReviewLookthrough } from '../model/lookthrough.ts';
@@ -44,6 +44,9 @@ export type IpsVM = {
   plan: CostPlan;
   header: string;
   rows: IpsRowVM[];
+  /** CR-0027 round 2 (D268 A): the sentence printed under the table (and first on C-12's footnote); null when no hybrid
+   * without a split on file is held. */
+  unsplit: string | null;
   notes: string[];
   slide: { title: string; subtitle: string; notes: string[] };
 };
@@ -113,7 +116,13 @@ export function schemeEvidence(a: IpsActual): string | null {
 }
 export const SCHEME_RULE = 'A scheme is one line whatever its plan, option, folio or holder; a PMS strategy or an AIF is one line by its record; a fund not identified joins the line its name gives; a share, a bond, a deposit, a REIT or InvIT is no scheme and is not on this row.';
 
-export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile: number, plan: CostPlan): IpsVM {
+/** CR-0027 round 2 (D268 A): the sentence under the table and on C-12 when a hybrid with no split on file is on no row; the
+ * live page's getIPSData prints the same words. */
+export function unsplitSentence(u: { cr: number; share: number } | null): string | null {
+  return u && u.cr > 0 ? `Hybrid funds with no equity and debt split on file: Rs ${u.cr.toFixed(2)} Cr (${(u.share * 100).toFixed(2)}% of the portfolio), on no row.` : null;
+}
+
+export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile: number, plan: CostPlan, unsplit: { cr: number; share: number } | null = null): IpsVM {
   const p = profile >= 0 && profile < IPS_PROFILES.length ? profile : 2;
   const name = IPS_PROFILES[p]!;
   const sp = spans();
@@ -138,10 +147,12 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
   const scheme = schemeEvidence(actuals.snScheme);
   const evidence = scheme === null ? [] : [scheme];
   const basis = `Equity and Debt are each class's market value plus the hybrid schemes' equity and debt sleeves, over the book's market value. The Portfolio Cost row is the whole book's weighted cost on the ${PLAN_WORD[plan]} plan.`;
+  const unsplitText = unsplitSentence(unsplit);
   return {
     profile: p, profiles: IPS_PROFILES, plan,
     header: `PARTICULARS FOR IPS NORM: ${name.toUpperCase()} (MIN TO MAX ALLOCATION RANGE)`,
     rows,
+    unsplit: unsplitText,
     notes: [
       'IPS norms per Centricity IPS Profiles. Ranges show the Min to Max band for the selected profile. Portfolio Actual sourced from the uploaded base file: equity mcap / single sector / single stock from Equity Analytics; single issuer & ratings from Debt Analytics (model groups AA & below incl. BBB); closed-ended from the Liquidity chart. "Within" = inside IPS range; a signed value shows the breach beyond the band.',
       basis,
@@ -152,7 +163,7 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
       title: `IPS profile compliance: ${name}`,
       subtitle: `Profile: ${name}   |   Range = Min to Max band for the selected profile. Portfolio Actual from the portfolio file; closed-ended from Liquidity; single issuer / sector / stock from Analytics. "Within" = inside IPS range.`,
       // CR-0024: after the dashes, so the slide's footnote keeps the reasons it showed; the row names the scheme
-      notes: [basis, ...dashes, ...evidence],
+      notes: [...(unsplitText === null ? [] : [unsplitText]), basis, ...dashes, ...evidence],
     },
   };
 }
@@ -162,9 +173,9 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
 export function ipsVMOf(inp: { review: Pick<Review, 'holdings' | 'totals' | 'assets' | 'liquidity'>; lookthrough: ReviewLookthrough | null; choice: CostChoice; erTable: ErTable | null; profile: number }): IpsVM {
   const family = inp.lookthrough?.scopes.find((s) => s.basis.scope.kind === 'family') ?? null;
   const cost = portfolioCost(inp.review.holdings, { ...inp.choice, distributor: null }, inp.erTable);
-  const actuals = ipsActuals({
+  const ips: IpsInput = {
     holdings: inp.review.holdings, totals: inp.review.totals, assets: inp.review.assets, liquidity: inp.review.liquidity, family,
     lookthroughs: inp.lookthrough ? new Map(inp.lookthrough.holdings.map((x) => [x.holdingId, x])) : null, cost,
-  });
-  return buildIpsVM(actuals, inp.profile, inp.choice.plan);
+  };
+  return buildIpsVM(ipsActuals(ips), inp.profile, inp.choice.plan, ipsUnsplitHybrid(ips));
 }
