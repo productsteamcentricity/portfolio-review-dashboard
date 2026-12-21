@@ -26,6 +26,7 @@ function runLoaded(E, REF, W, spellings) {
   const U = { R: Object.keys(REF.MF_PERF), SIF: Object.keys(REF.SIF_PERF || {}) };
   const LT = { EQ: byClass(REF.EQUITY_ANALYTICS), DB: byClass(REF.DEBT_ANALYTICS), HY: byClass(REF.HYBRID_ANALYTICS) };
   const LTC = { EQ: {}, DB: {}, HY: {} };
+  const OL = W.OWN_LOOKTHROUGH || null, LTX = {};
   const SRC_BLOCK = { EQUITY_ANALYTICS: 'EQ', DEBT_ANALYTICS: 'DB', HYBRID_ANALYTICS: 'HY' };
   const blockOfType = (t) => (t === 'debt' ? 'DB' : t === 'hybrid' ? 'HY' : 'EQ');
   const blockOf = (o, reg) => {
@@ -52,7 +53,8 @@ function runLoaded(E, REF, W, spellings) {
       else r.D = E.matchInstrument(n, '', MFD, cD);
     } else r.D = null;
     const lb = blockOf(o, r.R);
-    if (lb) r[lb] = E.matchInstrument(n, '', LT[lb], LTC[lb]);
+    /* CR-0023: the page's own-scheme rule where the page has it (window.OWN_LOOKTHROUGH), else its name match */
+    if (lb) r[lb] = OL ? OL.key(LTX[lb] || (LTX[lb] = OL.index(LT[lb], U.R)), n, r.R) : E.matchInstrument(n, '', LT[lb], LTC[lb]);
     r.RISK = RM ? RM.keyOfHolding({ name: n, perfSrc: r.R ? 'MF' : null, perfKey: r.R }) : null;
     r.ER = erKey(r.R);
     r.MGR = r.R && MGR[r.R] ? r.R : null;
