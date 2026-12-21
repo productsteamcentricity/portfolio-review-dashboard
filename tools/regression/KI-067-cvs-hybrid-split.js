@@ -186,8 +186,10 @@ async function main() {
   {
     const m = C.bookModel(host, [[LC, 'Large Cap Fund', 'Equity', 'HDFC', 8.0], [FOF, 'FoF Domestic', 'Hybrid', 'ICICI', 2.0]]);
     const h = m.holdings[1];
-    pre(h.hyKey === FOF_HY && !!HY[FOF_HY] && HY[FOF_HY].eq && HY[FOF_HY].eq.weight > 0,
-      'the engine matched the FoF to another scheme\'s hybrid record, ' + FOF_HY + ' (sleeve ' + (HY[FOF_HY] && HY[FOF_HY].eq ? HY[FOF_HY].eq.weight.toFixed(2) : '?') + '%; got ' + h.hyKey + ')');
+    /* CR-0023: before, the engine matched the FoF to another scheme's hybrid record (FOF_HY); a look-through is
+       now a record of the holding's own scheme only, and the FoF has none */
+    pre(h.hyKey === null && !!HY[FOF_HY] && HY[FOF_HY].eq && HY[FOF_HY].eq.weight > 0,
+      'the engine gives the FoF no hybrid record (CR-0023: not another scheme\'s, ' + FOF_HY + '; got ' + h.hyKey + ')');
     const cv = render(m), u = un(cv);
     ok(near(cv.cell(1, 0, 'ca'), 80, 0.006) && near(cv.cell(0, 0, 'ca'), 0, 0.006) && u && near(u.ca, 20, 0.006),
       'Current Equity MF 80.00 / Debt MF 0.00 / Unallocated 20.00 (got ' + f2(cv.cell(1, 0, 'ca')) + ' / ' + f2(cv.cell(0, 0, 'ca')) + ' / ' + f2(u && u.ca) + '; 94.23 / 5.77 before the review)');
@@ -204,7 +206,7 @@ async function main() {
     const plan = { cmv: { [LC]: 8.0 }, proposed: [{ name: PFOF, asset: 'Hybrid', cmvCr: 2.0 }] };
     const cv = render(m, plan), u = un(cv);
     const ph = cv.hooks.post().holdings.find(x => x.client === 'Proposed');
-    pre(ph && ph.hyKey === PFOF_HY, 'the engine matches the proposed FoF by name to another scheme\'s hybrid record, ' + PFOF_HY + ' (got ' + (ph && ph.hyKey) + ')');
+    pre(ph && ph.hyKey === null, 'the engine gives the proposed FoF no hybrid record (CR-0023: not another scheme\'s, ' + PFOF_HY + '; got ' + (ph && ph.hyKey) + ')');
     ok(u && near(u.pa, 20, 0.006) && near(u.ca, 0, 0.006),
       'Sample Unallocated 20.00, Current 0.00 (got ' + J(u && { ca: u.ca, pa: u.pa }) + ')');
     ok(near(cv.cell(1, 0, 'pa'), 80, 0.006) && near(cv.cell(0, 0, 'pa'), 0, 0.006),
