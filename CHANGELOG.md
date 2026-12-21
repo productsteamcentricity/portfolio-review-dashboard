@@ -4,6 +4,10 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (CR-0026, new dashboard; in review)
+- **Direct rows** of mutual funds with no Regular record, or with no Direct twin, read the Direct record of the holding's own
+  name, as on the current dashboard; "Banking and PSU" reads the same with and without the word "Debt". `index.html` unchanged.
+
 ### Changed (CR-0021, on both dashboards; in review)
 - **Fund names** read the same whether an index number is written apart ("Nifty 100") or joined ("Nifty100"), and whether "ETF",
   "FoF", "Equal Weight" and "Large Midcap" are written short or long.
