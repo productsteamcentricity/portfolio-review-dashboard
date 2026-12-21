@@ -65,19 +65,27 @@ in the deck (delegated decision D262).
 - **Returns:** a fund is read against a benchmark only where the new dashboard's performance table names one for its category
   (`app/src/engine/returns/performance.ts` `namesBenchmarkFor`); otherwise no reading is made against a benchmark and the
   reason is named. A client's funds are read in the family's performance sheet, as on the new dashboard.
+- **Holdings:** rows of one client, instrument, product and distributor are one holding, as both readers make them (two or three
+  folios of one scheme): its value and invested value summed (the invested value only when every folio has one), its XIRR
+  weighted by market value, its earliest purchase date. The adapter imports the new reader's arithmetic
+  (`app/src/ingest/merge-folios.ts`), so no two rows share one holding id (W-239). A Direct plan beside the Regular plan, a
+  segregated portfolio beside its scheme and one scheme held by two clients stay separate holdings.
 - **The screen and the deck:** each item with its evidence, an edit and an "In the deck" tick, as on the new dashboard. The
   earlier observation cards sit collapsed under one heading; while page 1 is in the deck their slides are left out, and
   ticking Observations in the slide list adds them (D262). The foot of the slides names the scope and the date. Page 2's
   slides carry every category and every fund, each row measured, what does not fit continuing on the next slide; the first
   six pairs and companies print with a line saying how many of how many.
-- **An engine that cannot load** (a browser without a built-in it calls, KI-543): the two tabs say that the CIO pages could not
-  be loaded, the earlier cards are not collapsed, and every other tab, slide and sheet is byte for byte as on the page without
-  these pages (`tools/cio-load-probe.js`, also run on the base page).
+- **Browsers:** the two tabs need Edge or Chrome 79, Firefox 68 or Safari 14, or a later version (KI-543). On an older browser the
+  two tabs say that the CIO pages could not be loaded, the earlier cards are not collapsed, and every other tab, slide and sheet
+  is byte for byte as on the page without these pages (`tools/cio-load-probe.js`, also run on the base page).
 - **Edits, ticks and evidence** are family data: loading another family's file or removing the file clears them (KI-001;
   `tools/browser-checks/family-isolation.js` names the two tabs, and the regression runs the same check headless).
-- **Parity with the new dashboard** (`tests/parity/cio-pages.parity.test.ts`, `cio-pages-ledger.json`): on both parity
-  books at family and client scope the two pages print the same items, figures and order, the evidence panels equal, apart from
-  one recorded difference, the equity coverage the sector item names (CP-04, KI-542).
+- **Parity with the new dashboard** (`tests/parity/cio-pages.parity.test.ts`, `cio-pages-ledger.json`): on every scope the
+  current page offers (the family and each client) of both parity books and of a book with a scheme in two folios and another in
+  three, the two pages print the same items, figures and order, the evidence panels equal, apart from two recorded differences:
+  the equity coverage the sector item reads (CP-04, KI-542), and the high-grade share of credit, which the current page has no
+  rating bucket for and does not state (CP-07). The new dashboard's adviser scopes have no counterpart on the current page.
+  The holdings and their returns equal the new dashboard's field by field on every scope (`tests/parity/cio-folios.parity.test.ts`).
 - **Checks:** `tools/regression/CR-0020-cio-pages.js`; `tests/parity/cio-live-ips.test.ts` (no CIO sentence contradicts the
   same scope's IPS rows, or the IPS and Asset Allocation slides of the same deck); the adapter and deck-plan unit tests.
 
@@ -88,5 +96,4 @@ in the deck (delegated decision D262).
 - The cost section assumes a fee for a PMS only when its match is confirmed; a PMS matched as proposed is counted with neither a
   disclosed nor an assumed fee, and the page says so. A change request of its own.
 - The supporting pages (fund quality, cost, debt, PMS and AIF) are separate change requests.
-- The current dashboard: the browser floor of its insight engine is for a decision record (KI-543); the coverage base of the
-  sector item differs between the dashboards (KI-542).
+- The current dashboard: the coverage base of the sector item differs between the dashboards (KI-542).

@@ -33,8 +33,11 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   rule, the PAN-shaped token and the number formatter without a lookbehind or the BigInt power operator, and one printed-text
   rule for a stale edit in the deck and the sheet. `tools/patches/2026-12-21-cr0020-cio-engine.js`, then
   `tools/patches/2026-12-21-cr0020-cio-pages.js`.
-- `index.html` MD5 `8BA7FF3C13F12C924E2DC5D574124B99` → `47AF065C656D7E5A3C085154189E996F` (engine) →
-  `E24F28335A734A22F3CF151EE4039ADA` (pages) (14,845,477 → 15,485,729 → 15,505,403 bytes; applied after CR-0027). Record:
+- W-239: rows of one client, instrument, product and distributor (two or three folios of one scheme) are one holding in the
+  adapter, by the new reader's own merge arithmetic (`app/src/ingest/merge-folios.ts`, moved unchanged out of
+  `ingest/base-file.ts`); the parity runs every scope the current page offers.
+- `index.html` MD5 `8BA7FF3C13F12C924E2DC5D574124B99` → `DE08AA95AB124AA63F39961CDF6CE0DA` (engine) →
+  `06A054E61F19704ADDC8C3D6F926704C` (pages) (14,845,477 → 15,492,827 → 15,512,501 bytes; applied after CR-0027). Record:
   [CR-0020](docs/change-requests/CR-0020-cio-observation-pages.md).
 
 ### Added (CR-0020, new dashboard; in review)

@@ -21,8 +21,10 @@
 - **CR-0020 on the current dashboard (22 Dec 2026, W-235; branch `feat/cio-live-r4` from `fix/cr0027-ips-market-value` at 3676d3f1;
   local, not pushed):** the CIO pages 1 and 2 on the current page from the new dashboard's engine (ENGINE.insights), the
   allocation rows by the IPS rule of CR-0027 imported from the shared code; parity with the new dashboard on both parity books and
-  scopes but one recorded line (CP-04, KI-542). The page: CR-0027's page + the two CR-0020 scripts = 15,505,403 bytes, MD5
-  `E24F28335A734A22F3CF151EE4039ADA`, SHA-256 `a9aa61df33567f342dfe88b2b051324e075e7901de3ee31df63228615e1e7ebf`. Waits for CR-0027 and the owner's word.
+  scopes but one recorded line (CP-04, KI-542); W-239: one holding per client, instrument, product and distributor (folios merged
+  by the new reader's arithmetic), parity on every scope the current page offers (CP-04 and CP-07 recorded). The page: CR-0027's
+  page + the two CR-0020 scripts = 15,512,501 bytes, MD5 `06A054E61F19704ADDC8C3D6F926704C`, SHA-256
+  `69d000699adf8945bae78e01b112807e995fa7ebe93e4d15f0f4b62388530d75`. Waits for CR-0027 and the owner's word.
 
 - **November 2026 data refresh (15 Dec 2026):** live with PR #257 (merged 15 Dec 16:42, main `6bcf80b`): performance, SIF, look-through, risk ratios and expense
   ratios as on 30 Nov 2026 on the live page and on `/next/`. The expense ratios on base terms for both plans are live with
