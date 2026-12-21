@@ -13,6 +13,8 @@
 //   (f) F8: in the workbook a text with a rank or score word loses only the sentence that carries it; a share's unit comes
 //       from the model (a fraction is marked), so every share cell written rounds to the share printed beside it (3,165
 //       cells on the two books, 41 of them under 0.05%, where the printed text cannot tell the unit).
+//   (f) F9: before the CIO pages are computed, the deck picker's reason for C-46 to C-49 names sections 4, 5 and 9, and for
+//       C-50 to C-53 sections 3, 4, 5 and 9, the sections that draw them; C-44 and C-45 keep sections 3 and 4.
 // Each test fails on the code before its own change and passes after.
 
 import { describe, test } from 'node:test';
@@ -230,5 +232,26 @@ describe('(f) F8: the workbook drops only the text that names a rank or score, a
     t.diagnostic(`${cells} share cells; the old guess wrote ${otherwise.length} of them otherwise`);
     // the guess differed only where the printed share is zero at its decimals (a share under 0.05%)
     assert.ok(otherwise.length > 0 && otherwise.every((x) => / 0\.0%$/.test(x)), otherwise.join(' | '));
+  });
+});
+
+const { deckInputsOf } = await import('../../app/src/ui/store.ts');
+const { deckPlanOf, R_CIO_LATER, R_S2_LATER, R_S3_LATER } = await import('../../app/src/views/deck-picker-vm.ts');
+const { C46_IDS } = await import('../../app/src/exports/pptx/components/C-46-cio-reading.ts');
+const { C50_IDS } = await import('../../app/src/exports/pptx/components/C-50-cio-stage3.ts');
+describe('(f) F9: before the CIO pages are computed, the deck picker names the sections that compute each', () => {
+  test('a review just loaded, nothing opened: C-44 and C-45 name sections 3 and 4; C-46 to C-49 sections 4, 5 and 9; C-50 to C-53 sections 3, 4, 5 and 9', () => {
+    const store = storeOf('family-a');
+    const reasons = new Map(deckPlanOf(deckInputsOf(store.get(), 'peek')!).manifest.sections.flatMap((s) => s.slides).map((x) => [x.id, (x as { reason?: string }).reason ?? null]));
+    for (const id of ['C-44', 'C-45']) assert.equal(reasons.get(id), R_CIO_LATER, id);
+    for (const id of Object.values(C46_IDS)) assert.equal(reasons.get(id), R_S2_LATER, id);
+    for (const id of Object.values(C50_IDS)) assert.equal(reasons.get(id), R_S3_LATER, id);
+    assert.match(R_S2_LATER, /section 4, 5 or 9,/);
+    assert.match(R_S3_LATER, /section 3, 4, 5 or 9,/);
+    // the sections the screens draw them in (app/src/ui/sections): quality and PMS and AIF in 5, debt in 4, cost in 9;
+    // discussion points in 3, look-through in 4, liquidity in 5, data and methodology in 9
+    const where = (f: string, name: string): boolean => fs.readFileSync(path.join(REPO, 'app', 'src', 'ui', 'sections', f), 'utf8').includes(name);
+    assert.ok(where('s5-holdings.tsx', 'page="quality"') && where('s5-performance.tsx', 'page="alternates"') && where('s4-analytics.tsx', 'page="debt"') && where('s9-annexure.tsx', 'page="cost"'));
+    assert.ok(where('s3-observations.tsx', 'page="points"') && where('s4-analytics.tsx', 'page="lookthrough"') && where('s5-holdings.tsx', 'page="liquidity"') && where('s9-annexure.tsx', 'page="methodology"'));
   });
 });
