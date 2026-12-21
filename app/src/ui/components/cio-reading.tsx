@@ -162,7 +162,13 @@ export function CioReadingFor({ store, state, page, picker = false }: { store: S
   if (!review) return null;
   const s2 = cioStage2OfState(state);
   if (!s2) return null;
-  if ('why' in s2) return <p class="muted" id={`cio-${page}-none`}>{s2.why}</p>;
+  // W-240: the fault behind the note, under it (the Audit Log sheet's detail carries it too), as the stage 3 pages show it
+  if ('why' in s2) return (
+    <>
+      <p class="muted" id={`cio-${page}-none`}>{s2.why}</p>
+      {s2.fault ? <p class="field-help" id={`cio-${page}-fault`}>{`What failed: ${s2.fault}`}</p> : null}
+    </>
+  );
   const options = scopeOptions(state.lookthrough.result, state.irr.vm, review.clients);
   const pickedOpt = options.find((o) => o.key === s2.scopeKey) ?? options[0] ?? null;
   const cio = cioStateOf(state);

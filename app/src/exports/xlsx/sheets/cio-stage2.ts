@@ -20,7 +20,7 @@ import { cioStage2PageVM, headerOf, STAGE2_IDS, type CioStage2, type S2ItemVM } 
 import type { Stage2PageId } from '../../../insights/pages-stage2.ts';
 import type { Cell, Column } from '../../../insights/pages-stage2-tables.ts';
 
-export type CioStage2Export = CioStage2 | { why: string } | null;
+export type CioStage2Export = CioStage2 | { why: string; fault?: string } | null;
 export const S2_SHEET: Readonly<Record<Stage2PageId, string>> = { quality: SHEETS.cioQuality, cost: SHEETS.cioCost, debt: SHEETS.cioDebt, alternates: SHEETS.cioAlternates };
 /** The most table columns any page has (the sheet's value columns). */
 const VALUE_COLS = 16;
@@ -107,7 +107,9 @@ export const cioStage2Sheets = (x: CioStage2Export, st: CioState, scopeLabel: st
 
 /** The Audit Log's line for the four pages: items, edits, items out of the deck, per page. */
 export function cioStage2AuditLine(x: CioStage2Export, st: CioState, scopeLabel: string): { summary: string; detail: string } | null {
-  if (!x || 'why' in x) return null;
+  // W-240: pages that could not be drawn are a line too, the fault in its detail (as the stage 3 pages' line)
+  if (x && 'why' in x) return x.fault ? { summary: `CIO supporting pages not written: ${x.why}`, detail: `scope=${scopeLabel}; fault=${x.fault}` } : null;
+  if (!x) return null;
   const parts = STAGE2_IDS.map((p) => {
     const vm = cioStage2PageVM(x, p, st);
     const items = vm.sections.flatMap((s) => s.items);

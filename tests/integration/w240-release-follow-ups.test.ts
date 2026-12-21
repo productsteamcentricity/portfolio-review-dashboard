@@ -6,12 +6,15 @@
 //   (b) the discussion point on several fund houses: where the printed house amounts do not add to the printed total, the
 //       sentence carries the note its table carries (family-a family: Rs 3.09 Cr together against 1.71 + 1.39 = 3.10; client
 //       1: 1.65 against 1.28 + 0.38 = 1.66); where they add (an adviser scope of family-a: Rs 63.3 lakh = 40.7 + 22.6), no note.
+//   (d) stage 2 pages that could not be drawn: the fault is under the note on screen and in the Audit Log line's detail
+//       ("scope=Family; fault=..."), as the stage 3 pages carry it; no fault, no line.
 // Each test fails on the code before its own change and passes after.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { h } from 'preact';
 
 const REPO = path.resolve(import.meta.dirname, '..', '..');
 const FILES: Record<string, string> = { HYBRID_ROWS: 'data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json', RATING_MAP: 'data/owner/rating-map.json' };
@@ -33,6 +36,7 @@ const { deckOf, MARKER } = await import('../exports/pptx/sheet-deck.ts');
 const { nodeWiring } = await import('../helpers/node-wiring.ts');
 const { memoryPrefs } = await import('../helpers/sample-review.ts');
 const { bookById } = await import('../parity/both-books.ts');
+const { loadTsx, render } = await import('../helpers/render-tsx.ts');
 
 type Store = ReturnType<typeof createStore>;
 type Bundle = Exclude<ReturnType<typeof cioStage2OfState>, null | undefined | { why: string }>;
@@ -121,5 +125,36 @@ describe('(b) a point on several fund houses: the sentence carries the rounding 
     const vm = cioStage3PageVM(stage3At(STORES['family-a'], 'family'), 'points', cioStateOf(STORES['family-a'].get()));
     assert.ok(vm.tables.find((t) => t.id === 'points.list')!.title.endsWith(`; ${ROUNDING_NOTE}`));
     assert.match(vm.points.find((p) => /houses each manage/.test(p.text))!.text, /Rs 3\.09 Cr beyond it for the houses together\? .*Rs 1\.71 Cr beyond the limit\. .*Rs 1\.39 Cr beyond the limit\. The house amounts are rounded; the total of Rs 3\.09 Cr is exact\.$/);
+  });
+});
+
+const { cioStage2AuditLine } = await import('../../app/src/exports/xlsx/sheets/cio-stage2.ts');
+const { cioStage3AuditLine } = await import('../../app/src/exports/xlsx/sheets/cio-stage3.ts');
+describe('(d) stage 2: a fault in the pages reaches the Audit Log detail, as the stage 3 pages\' does', () => {
+  test('a planted fault: on screen under the note; the line says the pages were not written, its detail carries the scope and the fault', async () => {
+    const store = STORES['family-a'];
+    store.dispatch({ type: 'scope-picked', key: 'family' });
+    // the tax choices are read only inside the pages' inputs: a fault planted there
+    const planted = new Proxy({}, { get() { throw new Error('a planted fault'); } });
+    const r = cioStage2OfState({ ...store.get(), tax: planted as never });
+    assert.ok(r && 'why' in r && r.fault, JSON.stringify(r));
+    const line = cioStage2AuditLine(r, cioStateOf(store.get()), 'Family');
+    assert.ok(line, 'a line is written');
+    assert.equal(line.summary, `CIO supporting pages not written: ${r.why}`);
+    assert.equal(line.detail, 'scope=Family; fault=a planted fault');
+    // the stage 3 pages' line, the model it follows
+    assert.equal(cioStage3AuditLine({ why: 'x', fault: 'y' }, cioStateOf(store.get()), 'Family')?.detail, 'scope=Family; fault=y');
+    // no fault, no line (a review with no supporting pages)
+    assert.equal(cioStage2AuditLine({ why: 'The supporting CIO pages were not computed for this review.' }, cioStateOf(store.get()), 'Family'), null);
+    assert.equal(cioStage2AuditLine(null, cioStateOf(store.get()), 'Family'), null);
+    // on screen, under the note, as the stage 3 pages show it
+    const For = (await loadTsx(path.join(REPO, 'app', 'src', 'ui', 'components', 'cio-reading.tsx')))['CioReadingFor'] as never;
+    const shown = render(h(For, { store, state: { ...store.get(), tax: planted as never }, page: 'quality' }));
+    assert.equal(shown.byId.get('cio-quality-none'), r.why);
+    assert.equal(shown.byId.get('cio-quality-fault'), 'What failed: a planted fault');
+  });
+  test('the drawn pages\' line is unchanged', () => {
+    const b = stage2At(STORES['family-a'], 'family');
+    assert.match(cioStage2AuditLine(b, cioStateOf(STORES['family-a'].get()), 'Family')!.summary, /^CIO supporting pages written: Fund quality and risk \d+ items/);
   });
 });
