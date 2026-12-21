@@ -313,9 +313,15 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // only through its Audit Log line about the deck; no other slide or cell moves.
 // Re-pinned again by CR-0024 round 2 (D254: schemes only, split spellings joined, one line on the slide): compared again with base
 // 6d0d97d, the same: C-12 and the slide notes on the family deck, the Audit Log lines of the workbooks; no vm hash moves.
+// CR-0020 (W-202): re-pinned: the decks gain C-44 Portfolio Observations (and C-45, how many funds do the same job, where the
+// scope has three or more equity funds), so every deck hash moves and each workbook moves only through its Audit Log line
+// about the deck; no section 4 (vm) hash moves. Re-pinned again the same way after the engine's second review round
+// (its page texts) and the C-44 spacing of the fix-up round; still no section 4 hash moves. Re-pinned again the same way
+// by W-205 (the page texts of review V-192 and CIO-E2, and its round 2, D246); no section 4 (vm) hash moves. W-223 (CIO
+// pages round 7): the two workbooks move through their CIO pages sheets; no deck and no section 4 (vm) hash moves.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '21ad6d321fede3f9ca3c79c114afa67ead8d32d7d295172a6b7fb0400ae8d6cb', book: 'f13afedd787f279caca60174fb360e4644e731aac34c7b627a582aecdc5d44a0', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
-  ZULU: { deck: '5f0fbb966b80aac439383a21e4021c114abd7f24b5305599b81384528d31260c', book: 'f3833e5081a1cda86eadbfc76cacf47e78204ccd8dde56bdecd9ab1d636d2fa6', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
+  Z2: { deck: '0b98abe6ca7d641ab837923c4213fbef492888eaf58a03da13d745b48fc2c533', book: 'c8eb80d7ff72b1daea4c406b2759301908e46d56fe4ac5b0ce4550973beb2d93', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
+  ZULU: { deck: 'f23215711a7e7ab8ad659bfb6605734341d97db9db8cd88aff36661aa9f55685', book: 'e8179c6f23595d9311b9086d445c8d639f94d140365f617a412cf6ace85b7944', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

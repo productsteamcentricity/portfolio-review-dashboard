@@ -197,6 +197,8 @@ footnote content. "Deck A" gives the reference slide; "Legacy" the exporter grou
 | C-41 | `annexure-product` | Approved PMS/AIF product card or one-pager from the product bank, with its as-on dates and return basis | per product | approved list (Q-04) | none | none |
 | C-42 | `historical-analytics` | Same structure as C-08/C-15/C-16 for a dated snapshot, with as-on and coverage | per date | historical data present (fund holdings from the Screener pack, Q-27) | none | none |
 | C-43 | `drawdown-comparison` | Native line chart of index levels with the drawdown periods shaded, and a table per index and for the blend at current asset-class weights: maximum drawdown, peak and trough dates, months to recover or "not yet recovered"; footnote "index data; the blend uses today's weights and is not the portfolio's own history" and the data source and date (D-023 point 2) | indices chosen from the review's asset mix | index data present (Q-69 default) | none (reference deck B) | none |
+| C-44 | `portfolio-observations` | Page 1 of the CIO pages (CR-0020): overall view, needs attention (numbered, at most 6 a slide), what is right (at most 4 a slide), to confirm, nothing to report; the insight engine's text or the analyst's edit, one text box per part, body size; set-aside edits named in the notes | continuation pages | a ticked item (overall, attention and right ticked by default) | none | none |
+| C-45 | `funds-same-job` | Page 2 of the CIO pages (CR-0020): the engine's opening, then native tables of the equity funds (with the owner's reading labels), categories, closest pairs and companies held through the most funds, and the page's lines; the heat map as C-17's native table on its own slides, or a line pointing to the deck's Overlap Matrix slide when that slide covers every fund | matrix pages | three or more equity funds | none | none |
 
 ## 5. Brief slide rules mapped to components
 
@@ -233,8 +235,8 @@ Order recommended in Q-32; each line lists components in order. A section appear
 2. Market update: C-03, C-04.
 3. Review Snapshot: C-07 (RO or RB).
 4. Portfolio overview: C-03, C-08, C-09, C-10, C-11, C-12.
-5. Observations: C-13, C-14.
-6. Analytics and overlap: C-03, C-15, C-16, C-17, C-24 (contributors and laggards), C-18, C-19, C-20 (current), C-42
+5. Observations: C-44, then C-13 and C-14 when the earlier cards are ticked (CR-0020).
+6. Analytics and overlap: C-03, C-15, C-16, C-17, C-45, C-24 (contributors and laggards), C-18, C-19, C-20 (current), C-42
    (when historical data is used), C-43 (when index data is present).
 7. Holdings and performance: C-03, C-21, C-22.
 8. Rebalancing (RB only): C-03, C-20 (proposed), C-27, C-30, C-31, C-32, C-33, C-39, C-28, C-15 and C-16 (post),

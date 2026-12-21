@@ -6,6 +6,7 @@ import type { BuildContext } from '../overview-workbook.ts';
 import type { CellSpec, SheetSpec } from '../spec.ts';
 import { numCell, strCell } from '../spec.ts';
 import { SHEETS } from '../sheet-names.ts';
+import { cioAuditLine } from './cio-pages.ts';
 
 const opt = (s: string | null | undefined): CellSpec => (s === null || s === undefined || s === '' ? null : strCell(s));
 
@@ -25,6 +26,9 @@ export function auditLogSheet(ctx: BuildContext): SheetSpec {
     rows.push([numCell(++seq), strCell(e.at), strCell(e.kind), null, null, null, null, null, opt(e.summary),
       opt(detailText(e.detail)), opt(e.sourceId)]);
   }
+  // CR-0020 (W-205 round 3): the line for the two CIO pages, after the audit entries
+  const cio = ctx.input.cioPages ? cioAuditLine(ctx.input.cioPages) : null;
+  if (cio) rows.push([numCell(++seq), null, strCell('cio-pages'), null, null, null, null, null, strCell(cio.summary), opt(cio.detail), null]);
   for (const r of ctx.input.results) {
     rows.push([numCell(++seq), null, strCell('validation'), strCell(r.ruleId), strCell(r.severity), strCell(r.status),
       opt(r.decision), r.count === undefined ? null : numCell(r.count), null, strCell(r.id), null]);

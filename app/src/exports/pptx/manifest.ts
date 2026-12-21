@@ -30,7 +30,8 @@ export type SlideManifest = { version: number; sections: ManifestSection[] };
 /** Components with a renderer in this build. */
 // W-177 adds C-23, C-27, C-28 and C-29 (the With Rebalancing slides) and the post variants of C-15, C-16 and C-17.
 // W-178 adds C-40 (the AI Analyst's draft), With Rebalancing only.
-export const RENDERED_COMPONENTS: readonly string[] = ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-13', 'C-14', 'C-15', 'C-16', 'C-17', 'C-18', 'C-19', 'C-20', 'C-21', 'C-22', 'C-23', 'C-24', 'C-25', 'C-26', 'C-27', 'C-28', 'C-29', 'C-34', 'C-35', 'C-36', 'C-37', 'C-38', 'C-40'];
+// CR-0020 (W-202) adds C-44 Portfolio Observations and C-45 how many funds do the same job, drawn by the screen's deck.
+export const RENDERED_COMPONENTS: readonly string[] = ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-13', 'C-14', 'C-15', 'C-16', 'C-17', 'C-18', 'C-19', 'C-20', 'C-21', 'C-22', 'C-23', 'C-24', 'C-25', 'C-26', 'C-27', 'C-28', 'C-29', 'C-34', 'C-35', 'C-36', 'C-37', 'C-38', 'C-40', 'C-44', 'C-45'];
 
 /**
  * Slides of a rendered component that its renderer does not draw: not built, so the picker never offers them. The

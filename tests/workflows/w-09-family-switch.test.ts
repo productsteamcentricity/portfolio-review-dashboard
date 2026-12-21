@@ -249,7 +249,7 @@ describe('W-9 family 2 (Yankee) in the same session: nothing of family 1 stays',
     assert.deepEqual(s.lookthrough, { result: null, error: null }, 'lookthrough: NO_LOOKTHROUGH');
     assert.equal(s.scopeKey, 'family');
     assert.deepEqual(s.overlap, { selected: null, thresholdPct: 0, chips: [] }, 'overlap: NO_OVERLAP');
-    assert.deepEqual(s.observations, { mode: 'RO', edits: {} }, 'observations: NO_OBSERVATIONS');
+    assert.deepEqual(s.observations, { mode: 'RO', edits: {}, cio: { edits: {}, ticks: {}, earlierInDeck: false } }, 'observations: NO_OBSERVATIONS (CR-0020: the CIO edits and ticks cleared)');
     assert.deepEqual([s.clientUploads.soa, s.clientUploads.bonds, s.clientUploads.merge, s.clientUploads.soaDate, s.clientUploads.soaDateRefused ?? null], [null, null, null, null, null], 'clientUploads: NO_CLIENT_UPLOADS');
     assert.equal(NO_CLIENT_UPLOADS.soaDate, null);
     assert.deepEqual([s.catalogue.outcomes, s.catalogue.error, [...s.catalogue.records], s.catalogue.notRunRecord], [null, null, [], null], 'catalogue: NO_CATALOGUE');
@@ -271,7 +271,7 @@ describe('W-9 family 2 (Yankee) in the same session: nothing of family 1 stays',
     assert.deepEqual([s.irr.stage, s.irr.loaded, s.irr.returns, s.irr.vm], [null, null, null, null]);
     assert.equal(s.scopeKey, 'family');
     assert.ok(Object.is(s.overlap.selected, null) && s.overlap.thresholdPct === 0);
-    assert.deepEqual(s.observations, { mode: 'RO', edits: {} });
+    assert.deepEqual({ ...s.observations, cio: { ...s.observations.cio!, earlierInDeck: false } }, { mode: 'RO', edits: {}, cio: { edits: {}, ticks: {}, earlierInDeck: false } }); // CR-0020: no CIO edit or tick of family 1 (the earlier-cards tick is this test's own, catalogue-ack)
     assert.deepEqual([s.clientUploads.soa, s.clientUploads.bonds, s.clientUploads.soaDate], [null, null, null]);
     assert.equal(s.deckPicks, null);
     assert.deepEqual(hits(s, F1_TEXT, F1_NUMS), [], 'no marker of family 1 anywhere in the state');

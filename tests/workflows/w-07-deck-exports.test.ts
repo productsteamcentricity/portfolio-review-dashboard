@@ -96,7 +96,7 @@ describe('W-7: the full deck, in the manifest order', () => {
     // A33 (M4c): C-11 AMC allocation is offered for every scope with a mutual fund; C-15, C-16 and C-17 where the scope has the look-through.
     // syn-standard's synthetic schemes have no look-through record, so C-15, C-16 and C-17 are unavailable with their reasons.
     // A35 (M5): C-07 Review snapshot (Review Only mode) and C-13 observations (CON-01 fired for the family); W-185: C-14, the live page's SWOT.
-    assert.deepEqual(out.slideIds, ['C-01', 'C-02', 'C-07', 'C-03:portfolio-overview', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-13', 'C-14', 'C-03:analytics-overlap', 'C-24', 'C-18', 'C-19', 'C-03:holdings-performance', 'C-21', 'C-22', 'C-35', 'C-03:annexure', 'C-25', 'C-05', 'C-06']); // W-117a: C-09 Client Allocation (two clients); W-117b: C-10 Distributor Allocation (two distributors); W-176: C-35 Tax totals (the IRR file is loaded; no holding is placed in a class, so C-34, C-36 to C-38 are absent)
+    assert.deepEqual(out.slideIds, ['C-01', 'C-02', 'C-07', 'C-03:portfolio-overview', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-44', 'C-13', 'C-14', 'C-03:analytics-overlap', 'C-24', 'C-18', 'C-19', 'C-03:holdings-performance', 'C-21', 'C-22', 'C-35', 'C-03:annexure', 'C-25', 'C-05', 'C-06']); // CR-0020: C-44 opens Observations (no equity fund looked through, so no C-45); W-117a: C-09 Client Allocation (two clients); W-117b: C-10 Distributor Allocation (two distributors); W-176: C-35 Tax totals (the IRR file is loaded; no holding is placed in a class, so C-34, C-36 to C-38 are absent)
     const kept = (w as NodeWiring).last.pptx!;
     assert.equal(kept.fileName, 'Family_Portfolio_Review_2026-09-30_PREVIEW.pptx');
     assert.ok(kept.bytes.length > 0);
@@ -160,7 +160,7 @@ describe('W-7: the full deck, in the manifest order', () => {
     // Known answer: cover, Analytics divider, C-24, Holdings and performance divider, C-21, disclaimer, closing.
     // A33 (M4c): C-11 AMC allocation is offered for every scope with a mutual fund; C-15, C-16 and C-17 where the scope has the look-through.
     // A35: C-07 for every scope in Review Only mode; this client has no fired observation, so no C-13.
-    assert.deepEqual(out.slideIds, ['C-01', 'C-02', 'C-07', 'C-03:portfolio-overview', 'C-11', 'C-14', 'C-03:analytics-overlap', 'C-24', 'C-03:holdings-performance', 'C-21', 'C-35', 'C-05', 'C-06']); // W-176: C-35 at the deck's scope
+    assert.deepEqual(out.slideIds, ['C-01', 'C-02', 'C-07', 'C-03:portfolio-overview', 'C-11', 'C-44', 'C-14', 'C-03:analytics-overlap', 'C-24', 'C-03:holdings-performance', 'C-21', 'C-35', 'C-05', 'C-06']); // W-176: C-35 at the deck's scope; CR-0020: C-44
     const kept = (w as NodeWiring).last.pptx!;
     assert.match(kept.fileName, /^Family_Portfolio_Review_Client_\d_2026-09-30_PREVIEW\.pptx$/);
     // The holdings slide shows that client only: its section label is the client's title.
@@ -564,8 +564,8 @@ describe('the workbook: the look-through sheets', () => {
     const at = names.indexOf('Equity Analytics');
     assert.ok(at > 0);
     assert.deepEqual(names.slice(at, at + 3), ['Equity Analytics', 'Debt Analytics', 'Overlap']);
-    // W-89 (E-86): §14 sheet 6, Observations, sits just before them
-    assert.equal(names[at - 1], 'Observations');
+    // W-89 (E-86): §14 sheet 6, Observations, sits just before them; W-205 round 3: then the two CIO pages
+    assert.deepEqual(names.slice(at - 3, at), ['Observations', 'Portfolio Observations', 'Funds Doing the Same Job']);
     for (const n of ['Equity Analytics', 'Debt Analytics']) {
       const t = sheetTable(sheetByName(wb, n));
       assert.equal(t[1]![1], 'Family', `${n}: its first row names the scope`);
@@ -588,7 +588,7 @@ describe('the workbook: the look-through sheets', () => {
     assert.ok(extra?.observations && 'vm' in extra.observations && extra.observations.lead === NO_LOOKTHROUGH_LEAD);
     // W-114 (W-106 code review F2): the comparison build carries the store's mode, Review Only
     assert.equal(extra.mode, 'RO');
-    const before = buildOverviewWorkbook({ ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review), ...(extra?.performance ? { performance: extra.performance } : {}), observations: extra.observations, ...(extra.mode ? { mode: extra.mode } : {}) }); // W-106: the mode, as the store passes it
+    const before = buildOverviewWorkbook({ ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review), ...(extra?.performance ? { performance: extra.performance } : {}), observations: extra.observations, ...(extra.cioPages ? { cioPages: extra.cioPages } : {}), ...(extra.mode ? { mode: extra.mode } : {}) }); // W-106: the mode, as the store passes it
     assert.deepEqual((rest as NodeWiring).last.xlsx!.bytes, before);
   });
 });
@@ -997,7 +997,7 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     // the slides that print no look-through figure stay as they were: no mark on them
     for (const s of slides) {
       const t = slideText(s);
-      if (UP.test(t)) assert.ok(s.shapes.some((o) => /^C-(07|13|14|15|16|17) /.test(o.name)), `slide ${s.index} marked only where a look-through figure is printed`);
+      if (UP.test(t)) assert.ok(s.shapes.some((o) => /^C-(07|13|14|15|16|17|44|45) /.test(o.name)), `slide ${s.index} marked only where a look-through figure is printed`); // W-205 round 3: the CIO pages read the look-through
     }
   });
 
