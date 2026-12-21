@@ -1,6 +1,6 @@
 /* ============================================================================
    2026-12-21 — W-234 (CR-0027 round 2, the Moderator's ruling D268, both
-   dashboards): the IPS allocation rows never place a holding by a guess.
+   dashboards): the IPS allocation rows place a holding only by its own split on file.
    Stacks on 2026-12-21-cr0027-ips-market-value.js (round 1).
 
    The rule (UI script, window.getIPSData):

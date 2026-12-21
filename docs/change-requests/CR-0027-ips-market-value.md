@@ -3,8 +3,8 @@
 - **Asked:** the owner's decision OD-13 of 19 Oct 2026 (`docs/audits/2026-10-19-decisions.md`; PRD R-IP-1; KI-066): "Measure on
   CMV, including the hybrid sleeves. With no unlisted holdings, show a dash, not a breach." The new dashboard has measured this way
   since its IPS section (`app/src/engine/ips.ts`); round 1 (21 Dec 2026, W-228) made the current dashboard's rows the same. Round 2
-  (21 Dec 2026, W-234, the Moderator's ruling D268 on the review V-209) makes both dashboards place no holding on an allocation row
-  by a guess: a hybrid with no split on file is on no row and its amount is stated, and a hybrid's debt sleeve is capped.
+  (21 Dec 2026, W-234, the Moderator's ruling D268 on the review V-209) makes both dashboards place a holding on an allocation row only
+  by its own split on file: a hybrid with no split on file is on no row and its amount is stated, and a hybrid's debt sleeve is capped.
 - **Status:** in review; built on `fix/cr0027-ips-market-value` from `feat/live-batch-3` (on CR-0024's single-scheme row), main
   merged in. Goes live only on the owner's word.
 - **Why:** one rule for one table on both dashboards; the CIO observation pages measure allocation on market value too, so the

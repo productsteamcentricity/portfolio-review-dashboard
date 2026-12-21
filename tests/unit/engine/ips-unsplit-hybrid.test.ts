@@ -1,5 +1,5 @@
 // covers: U-17 E-51 OD-13 KI-066 CR-0027
-// CR-0027 round 2 (the Moderator's ruling D268, both dashboards): the IPS allocation rows never place a holding by a guess.
+// CR-0027 round 2 (the Moderator's ruling D268, both dashboards): the IPS allocation rows place a holding only by its own split on file.
 //   A: a Hybrid holding with no equity and debt split on file is on no allocation row (REITs/InvITs and Commodities are their
 //      classes' market values) and its market value is stated once, under the table and on the slide, in the same words;
 //      nothing is printed when it is zero;
