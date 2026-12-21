@@ -21,6 +21,22 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - `index.html` MD5 `CAE808D0191324B7988F5A180114E5A4` → `9A63E8810C6E59670426720076B18FDF` (round 1) → `C1F05F3CDF79344549BA01A449757521` (round 2)
   → `8BA7FF3C13F12C924E2DC5D574124B99` (round 3) (14,841,303 → 14,842,372 → 14,843,219 → 14,845,477 bytes; applied after CR-0024). Record: [CR-0027](docs/change-requests/CR-0027-ips-market-value.md).
 
+### Added (CR-0020, current dashboard; in review, stacked on CR-0027)
+- **CIO observation pages 1 and 2 on the current dashboard:** "Portfolio Observations" opens the Portfolio Update section and
+  "Funds doing the same job" follows the Overlap tab, written by the new dashboard's engine (`ENGINE.insights`), so both
+  dashboards print the same items, figures and order (one recorded difference, KI-542). The allocation rows are the IPS rule
+  of CR-0027, imported from the shared code; a fund is read against a benchmark only where the new dashboard's table names
+  one. Each item has its evidence, an edit and a deck tick; page 1 is the first slide of Portfolio Update, page 2 follows the
+  Overlap Matrix, and the workbook ends with the two sheets. The earlier observation cards are collapsed and their slides off
+  by default while page 1 is in the deck. Shared code for both dashboards, with the same results: `engine/ips.ts` (the
+  allocation rule exported), `engine/returns/performance.ts` (`namesBenchmarkFor`), the language lint, the workbook's text
+  rule, the PAN-shaped token and the number formatter without a lookbehind or the BigInt power operator, and one printed-text
+  rule for a stale edit in the deck and the sheet. `tools/patches/2026-12-21-cr0020-cio-engine.js`, then
+  `tools/patches/2026-12-21-cr0020-cio-pages.js`.
+- `index.html` MD5 `8BA7FF3C13F12C924E2DC5D574124B99` → `47AF065C656D7E5A3C085154189E996F` (engine) →
+  `E24F28335A734A22F3CF151EE4039ADA` (pages) (14,845,477 → 15,485,729 → 15,505,403 bytes; applied after CR-0027). Record:
+  [CR-0020](docs/change-requests/CR-0020-cio-observation-pages.md).
+
 ### Added (CR-0020, new dashboard; in review)
 - **CIO observation pages 1 and 2:** "Portfolio observations" in section 3 (slide C-44) and "Funds doing the same job" in
   section 4 (slide C-45), each with a workbook sheet. An item states what needs attention, what is right or what must be confirmed

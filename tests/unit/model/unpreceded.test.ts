@@ -1,4 +1,4 @@
-// covers: CR-0020 W-221 no lookbehind in the current dashboard's engine block: the helpers give the lookbehind's own result
+// covers: CR-0020 (ticket W221) no lookbehind in the current dashboard's engine block: the helpers give the lookbehind's own result
 // W-221 (review V-203 item 5): model/unpreceded.ts replaces each lookbehind the insight engine's bundle carried (the language
 // lint's names, counts and sentences; the workbook's lone-surrogate rule; the PAN-shaped token). Node has lookbehind, so each
 // helper is compared with the expression it replaces on a seeded set of texts built from the characters that matter.
