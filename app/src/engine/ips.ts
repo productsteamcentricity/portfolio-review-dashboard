@@ -212,22 +212,49 @@ export function ipsSchemeLines(holdings: readonly Holding[]): IpsSchemeLine[] {
  *     market value is `unsplit`.
  * The live page's getIPSData measures the same (the sleeves of its analytics pass, capped alike).
  */
-function allocationBasis(inp: IpsInput, holdings: readonly Holding[]): {
-  eqCMV: number; debtCMV: number; reitCMV: number; commodityCMV: number; hyEq: number; hyDebt: number; unsplit: number;
-} {
+function allocationBasis(inp: IpsInput, holdings: readonly Holding[]): AllocationBasis {
   const cls = { Equity: 0, Debt: 0, Hybrid: 0, 'REITs/InvITs': 0, Commodity: 0 } as Record<string, number>;
   for (const b of inp.assets.assets) if (b.asset in cls) cls[b.asset] = num(b.line.cmv);
-  let hyEq = 0, hyDebt = 0, unsplit = 0;
+  const splits: HybridSplit[] = [];
   for (const h of holdings) {
     if (assetKeyOf(h) !== 'Hybrid') continue;
     const lt = inp.lookthroughs?.get(h.id);
-    const v = cmvOf(h);
-    if (!lt?.equity && !lt?.debt) { unsplit += v; continue; }
-    const e = lt.equity ? lt.equity.weightPct : 0;
-    hyEq += v * e / 100;
-    if (lt.debt) hyDebt += v * Math.min(lt.debt.weightPct, Math.max(0, 100 - e)) / 100;
+    splits.push({ cmv: cmvOf(h), equityPct: lt?.equity ? lt.equity.weightPct : null, debtPct: lt?.debt ? lt.debt.weightPct : null });
   }
-  return { eqCMV: cls.Equity!, debtCMV: cls.Debt!, reitCMV: cls['REITs/InvITs']!, commodityCMV: cls.Commodity!, hyEq, hyDebt, unsplit };
+  return allocationBasisOf({ eqCMV: cls.Equity!, debtCMV: cls.Debt!, reitCMV: cls['REITs/InvITs']!, commodityCMV: cls.Commodity! }, splits);
+}
+
+/** CR-0020 (W-235): one Hybrid holding as the allocation rows read it: its market value (crore) and its equity and debt
+ * sleeves, percent of that value (null: no such sleeve on file). */
+export type HybridSplit = { cmv: number; equityPct: number | null; debtPct: number | null };
+/** The classes' market values and the Hybrid sleeves (crore) the four allocation rows are measured on. */
+export type AllocationBasis = { eqCMV: number; debtCMV: number; reitCMV: number; commodityCMV: number; hyEq: number; hyDebt: number; unsplit: number };
+
+/**
+ * CR-0020 (W-235): the one rule of the four IPS allocation rows, shared by both dashboards (the new dashboard's IPS table
+ * through allocationBasis above; the current dashboard's CIO pages through app/src/insights/legacy-adapter.ts, on its own
+ * holdings and the sleeves its IPS tab reads), so that the rule is written once. The rule of CR-0027 rounds 1 and 2 (OD-13,
+ * D268): each Hybrid holding adds its equity sleeve to Equity and its debt sleeve, at most what its equity sleeve leaves,
+ * to Debt; a Hybrid holding with neither sleeve has no split on file and is `unsplit`, on no row.
+ */
+export function allocationBasisOf(cls: { eqCMV: number; debtCMV: number; reitCMV: number; commodityCMV: number }, hybrids: readonly HybridSplit[]): AllocationBasis {
+  let hyEq = 0, hyDebt = 0, unsplit = 0;
+  for (const s of hybrids) {
+    const v = s.cmv;
+    if (s.equityPct === null && s.debtPct === null) { unsplit += v; continue; }
+    const e = s.equityPct !== null ? s.equityPct : 0;
+    hyEq += v * e / 100;
+    if (s.debtPct !== null) hyDebt += v * Math.min(s.debtPct, Math.max(0, 100 - e)) / 100;
+  }
+  return { eqCMV: cls.eqCMV, debtCMV: cls.debtCMV, reitCMV: cls.reitCMV, commodityCMV: cls.commodityCMV, hyEq, hyDebt, unsplit };
+}
+
+/** CR-0020 (W-235): the four allocation rows' actuals (fractions of the book) and the equity and debt measures (crore) the
+ * other rows divide by, from the basis; REITs/InvITs and Commodities are their classes' market values (D268 A). */
+export function allocationShares(b: AllocationBasis, total: number): { eqExp: number; debtExp: number; effEq: number; effDebt: number; reit: number; commodity: number } {
+  const eqExp = b.eqCMV + b.hyEq;
+  const debtExp = b.debtCMV + b.hyDebt;
+  return { eqExp, debtExp, effEq: eqExp / total, effDebt: debtExp / total, reit: b.reitCMV / total, commodity: b.commodityCMV / total };
 }
 
 /**
@@ -266,7 +293,7 @@ export function ipsUnsplitHybrid(inp: IpsInput): { cr: number; share: number } |
 }
 
 /** The asset classes the IPS allocation rows read (Equity and Debt with the Hybrid sleeves, REITs/InvITs, Commodities). */
-const IPS_CLASSES: ReadonlySet<string> = new Set(['Equity', 'Debt', 'Hybrid', 'REITs/InvITs', 'Commodity']);
+export const IPS_CLASSES: ReadonlySet<string> = new Set(['Equity', 'Debt', 'Hybrid', 'REITs/InvITs', 'Commodity']);
 
 /** CR-0027 round 3 (R2-2): the holdings in no asset class the IPS rows read (an AIF under "Others", a label that is no class
  * name: Unknown), which no allocation row counts: their market value (crore) and its share of the book; null when it is
@@ -286,15 +313,16 @@ export function ipsActuals(inp: IpsInput): Record<IpsKey, IpsActual> {
     for (const r of IPS_ROWS) out[r[4]] = no(WHY.noBook);
     return out;
   }
-  const { eqCMV, debtCMV, reitCMV, commodityCMV, hyEq, hyDebt } = allocationBasis(inp, holdings);
-  const eqExp = eqCMV + hyEq;
-  const debtExp = debtCMV + hyDebt;
+  const basis = allocationBasis(inp, holdings);
+  const { hyEq } = basis;
   // CR-0027 round 2 (D268 A): REITs/InvITs and Commodities are their classes' market values; a hybrid with no split on file
-  // is on no row (ipsUnsplitHybrid states its value)
-  out.effEq = val(eqExp / total);
-  out.effDebt = val(debtExp / total);
-  out.reit = val(reitCMV / total);
-  out.commodity = val(commodityCMV / total);
+  // is on no row (ipsUnsplitHybrid states its value). CR-0020 (W-235): allocationShares is the one rule both dashboards call
+  const sh = allocationShares(basis, total);
+  const { eqExp, debtExp } = sh;
+  out.effEq = val(sh.effEq);
+  out.effDebt = val(sh.effDebt);
+  out.reit = val(sh.reit);
+  out.commodity = val(sh.commodity);
 
   // listed and unlisted equity
   let listedCMV = 0, unlistedCMV = 0, intlCMV = 0, dirUnlistedCMV = 0, fundUnlistedCMV = 0;
