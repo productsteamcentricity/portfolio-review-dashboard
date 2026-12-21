@@ -308,20 +308,34 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // Client and Distributor Allocation on one page, and notes without internal words. No other figure moves.
 // Re-pinned again the same day (the Review snapshot's banner carries the allocation insight): no other slide and no cell moves,
 // but the Audit Log's line about the deck.
-// CR-0024 (W-209): re-pinned after comparing every file of the two-families IRR fixture with base 6d0d97d, part by part: the
-// family deck moves only on C-12 (the Single Scheme row names its scheme; its evidence is in the slide notes); each workbook moves
-// only through its Audit Log line about the deck; no other slide or cell moves.
-// Re-pinned again by CR-0024 round 2 (D254: schemes only, split spellings joined, one line on the slide): compared again with base
-// 6d0d97d, the same: C-12 and the slide notes on the family deck, the Audit Log lines of the workbooks; no vm hash moves.
 // CR-0020 (W-202): re-pinned: the decks gain C-44 Portfolio Observations (and C-45, how many funds do the same job, where the
 // scope has three or more equity funds), so every deck hash moves and each workbook moves only through its Audit Log line
 // about the deck; no section 4 (vm) hash moves. Re-pinned again the same way after the engine's second review round
 // (its page texts) and the C-44 spacing of the fix-up round; still no section 4 hash moves. Re-pinned again the same way
 // by W-205 (the page texts of review V-192 and CIO-E2, and its round 2, D246); no section 4 (vm) hash moves. W-223 (CIO
 // pages round 7): the two workbooks move through their CIO pages sheets; no deck and no section 4 (vm) hash moves.
+// W-226 (round 3 of the four supporting CIO pages): re-pinned. Every workbook moves: the four supporting page sheets have 16
+// value columns (was 11) and the tracking table its peer-status and peer columns; the merged stage 2 calculations move them too
+// (the bases and lines of the debt and tracking tables). Decks move only where the merged stage 2 calculations change a C-46 to
+// C-48 slide (already at the merge, before W-226's own code); no section 4 (vm) hash moves.
+// W-230 (the merges of the CIO pages round 7 and of main with CR-0021, CR-0023, CR-0024 and CR-0026): re-pinned from the
+// printed values; decks and workbooks move with the merged code; no section 4 (vm) hash moves.
+// CR-0024 (W-209): re-pinned after comparing every file of the two-families IRR fixture with base 6d0d97d, part by part: the
+// family deck moves only on C-12 (the Single Scheme row names its scheme; its evidence is in the slide notes); each workbook moves
+// only through its Audit Log line about the deck; no other slide or cell moves.
+// Re-pinned again by CR-0024 round 2 (D254: schemes only, split spellings joined, one line on the slide): compared again with base
+// 6d0d97d, the same: C-12 and the slide notes on the family deck, the Audit Log lines of the workbooks; no vm hash moves.
+// Re-pinned by the merge of main (3904cfef) into the stage 3 branch: the decks and workbooks carry both re-pins above (C-44
+// from the branch, C-12 from main); no section 4 (vm) hash moves.
+// W-232 (the four stage-3 CIO pages): re-pinned from the printed values. Every workbook moves (the four stage-3 sheets, their
+// Read Me row and Audit Log line); written without them each is the one before (w232-stage3-unchanged.test.ts). No deck and no
+// section 4 (vm) hash moves here.
+// W-236: re-pinned from the printed values. Only workbooks move: the look-through sheet's sectors table, on a book with no
+// equity looked through, prints the share of the equity as "not read" with its reason code and a Reason row (it was an empty
+// cell from a not-a-number). No deck and no section 4 (vm) hash moves.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '8a179e1a3c2ef656e1dac2b7694e76a6f78041a86d560abb945afe75f2d94967', book: 'de3c379684ef20051b899669f9f4b1275a8107a1674362a4fdacb553b4d962e5', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
-  ZULU: { deck: '5faf90056a7af5be6c213ca73925112d9e8e435c7b78c0c732f9651c07e55001', book: 'a48cdc9f2bf8133bf1511216fcbf95339f642fe8df3aceb47d42d5249ae90255', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
+  Z2: { deck: '8a179e1a3c2ef656e1dac2b7694e76a6f78041a86d560abb945afe75f2d94967', book: '305740a014892475898bbd583a72746a9f4fb1abb73a3de0d8ef91628b966458', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
+  ZULU: { deck: '5faf90056a7af5be6c213ca73925112d9e8e435c7b78c0c732f9651c07e55001', book: 'bb79f0a9487e902a00182b2d53dd2081bb2e309b4b7f3dbf57f7ed00c4a63761', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

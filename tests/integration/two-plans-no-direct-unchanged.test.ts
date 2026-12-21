@@ -56,11 +56,6 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // Re-pinned again the same day (the Review snapshot's banner carries the allocation insight): no other slide and no cell moves,
 // but the Audit Log's line about the deck.
 // Re-pinned on 17 Dec 2026 (D230): on the Holdings slides a group that runs over two slides prints its subtotal where it starts.
-// CR-0024 (W-209): re-pinned after comparing every file of the two-families IRR fixture with base 6d0d97d, part by part: the
-// family deck moves only on C-12 (the Single Scheme row names its scheme; its evidence is in the slide notes); each workbook moves
-// only through its Audit Log line about the deck; no other slide or cell moves.
-// Re-pinned again by CR-0024 round 2 (D254: schemes only, split spellings joined, one line on the slide): compared again with base
-// 6d0d97d, the same: C-12 and the slide notes on the family deck, the Audit Log lines of the workbooks; no vm hash moves.
 // CR-0020 (W-202): re-pinned: the decks gain C-44 Portfolio Observations (and C-45, how many funds do the same job, where the
 // scope has three or more equity funds), so every deck hash moves and each workbook moves only through its Audit Log line
 // about the deck; no section 4 (vm) hash moves. Re-pinned again the same way after the engine's second review round
@@ -69,16 +64,36 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // Log line in every workbook) and round 4 (count agreement: "one line", never "one lines") and round 5 (the CIO page 1 sheet's evidence columns, workbooks
 // only); no section 4 (vm) hash moves. Re-pinned again by W-223 (CIO pages round 7: one item for several fund houses, the
 // debt in a sector, the unread-returns line under To confirm): the deck-scan list, and the two families' workbooks only.
-const W115A_DECKS = '0f8f50475ce1924853817c70e4360ea8705ec9c80107c8ec819750fcf8c723db';
+// W-226 (round 3 of the four supporting CIO pages): re-pinned. Every workbook moves: the four supporting page sheets have 16
+// value columns (was 11) and the tracking table its peer-status and peer columns; the merged stage 2 calculations move them too
+// (the bases and lines of the debt and tracking tables). Decks move only where the merged stage 2 calculations change a C-46 to
+// C-48 slide (already at the merge, before W-226's own code); no section 4 (vm) hash moves.
+// W-230 (the merges of the CIO pages round 7 and of main with CR-0021, CR-0023, CR-0024 and CR-0026): re-pinned from the
+// printed values; decks and workbooks move with the merged code; no section 4 (vm) hash moves.
+// W-230 F1 (V-207): the C-49 table prints the minimum ticket and "under the ticket" in its seven columns: the one deck with
+// such a slide here (family-a-fifty) moves; measured: with the old column order its old hash comes back. No workbook moves.
+// CR-0024 (W-209): re-pinned after comparing every file of the two-families IRR fixture with base 6d0d97d, part by part: the
+// family deck moves only on C-12 (the Single Scheme row names its scheme; its evidence is in the slide notes); each workbook moves
+// only through its Audit Log line about the deck; no other slide or cell moves.
+// Re-pinned again by CR-0024 round 2 (D254: schemes only, split spellings joined, one line on the slide): compared again with base
+// 6d0d97d, the same: C-12 and the slide notes on the family deck, the Audit Log lines of the workbooks; no vm hash moves.
+// Re-pinned by the merge of main (3904cfef) into the stage 3 branch: the decks and workbooks carry both re-pins above (C-44
+// from the branch, C-12 from main); no section 4 (vm) hash moves.
+// W-232: four families move (F04, F07, F08, F14): each review has a CIO-B7 finding, ticked for the deck by default, so the deck
+// gains its C-50 Economic look-through slides; with the stage-3 lines unticked every deck is the one before
+// (w232-stage3-unchanged.test.ts).
+const W115A_DECKS = '83d24eb8c233a60bddeb3e5ea162161ca5fc33ca8f625144644e262e4e239cbf';
 // Re-pinned by W-156 (the Moderator's decision D163 (4)(a)): on the Review Snapshot of ZULU and YANKEE the counted fallback
 // reads "Concentration: 1 test could not be assessed on the data supplied." (was "Concentration: could not be assessed ...");
 // the workbooks move only through their Audit Log line (the deck's bytes and SHA-256). Every other part of both files is
 // byte-identical (unzipped and diffed, base 7c4e30c against the head); the same values in Asia/Kolkata and UTC.
 // W-166 (re-pinned in W-167): base 44d2230 and this head differ only on the C-05 disclaimer slide (placeholder to the approved
 // text) and in the workbook's Audit Log line about the deck (its bytes and SHA-256); proven part by part by prove-pins.mjs.
+// W-232: the decks are unchanged; the workbooks move by the four stage-3 sheets, their Read Me row and Audit Log line only
+// (written without them, each is the one before: w232-stage3-unchanged.test.ts).
 const TWO_FAMILIES = [
-  'pptx 5faf90056a7af5be6c213ca73925112d9e8e435c7b78c0c732f9651c07e55001 xlsx 100b20617df2535d985549da7f962d91d3b9bc8d7847cee89e232d7eff04f14d',
-  'pptx f81c2918f0056ad5c2f7ef5e1fce7ca61e03341aaf6fee0e00afd9cc51c78bac xlsx f1e9ef6116cf5eb74587a56522f8840745faa382ea02fc98170bd817fc38838e',
+  'pptx 5faf90056a7af5be6c213ca73925112d9e8e435c7b78c0c732f9651c07e55001 xlsx 9655f429d007594fee9fea46743aaffb9233f9981b831b915930754d19ef3007',
+  'pptx f81c2918f0056ad5c2f7ef5e1fce7ca61e03341aaf6fee0e00afd9cc51c78bac xlsx b9c2ef7ff627a06a90f11d8fc8611871e3b557882cdcc78653d967e157ced4bf',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {
