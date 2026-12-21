@@ -46,7 +46,7 @@
       "id": "IP-06",
       "run": "odd-asset-labels",
       "kind": "*",
-      "field": "effEq|effDebt|reit|commodity|cashEq",
+      "field": "effEq|commodity|cashEq",
       "legacy": "*",
       "new": "*",
       "class": "known difference",
@@ -57,12 +57,12 @@
       "id": "IP-07",
       "run": "^sweep ",
       "kind": "*",
-      "field": "effDebt|lgCap|mdCap|smCap|rtSOV|rtAAA|rtAAp|rtAA|rtUR|modDur|snIssuer|snSector|snStock|cashEq",
+      "field": "rtSOV|rtAAA|rtAAp|rtAA|rtUR|snIssuer|cashEq",
       "legacy": "*",
       "new": "*",
       "class": "known difference",
-      "reference": "lookthrough-ledger.json (KI-342 hybrid sleeves, LT-23, the rating map, the debt averages)",
-      "description": "The look-through's own differences from the live analytics on the sweep's hybrid and debt schemes reach the market-cap, rating, duration and concentration rows. Both pages measure Debt as the Debt class plus each hybrid scheme's debt sleeve (CR-0027, OD-13); the new look-through reads a hybrid's debt sleeve from the vendor's rows, negative ones included (LT-23), so on the sweep's hybrid schemes the Debt row and the cash row differ by about one point."
+      "reference": "lookthrough-ledger.json (LT-23, the owner's ruling of 3 Dec 2026 on hybrid schemes; the rating map)",
+      "description": "The new look-through reads a hybrid scheme's debt mix from the vendor's rows, negative ones included (LT-23), so on the sweep's arbitrage and hybrid schemes the rating rows, the single issuer and the cash row (which weighs the debt look-through's cash share by Debt) differ. The allocation rows are equal: both pages measure Debt as the Debt class plus each hybrid scheme's debt sleeve, at most what its equity sleeve leaves (CR-0027, D268)."
     },
     {
       "id": "IP-08",
