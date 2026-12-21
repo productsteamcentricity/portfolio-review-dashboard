@@ -103,3 +103,10 @@ describe('CR-0026: "Banking and PSU" with and without the word Debt (new dashboa
     assert.equal(R('Bandhan Banking and PSU Fund-Reg(G)'), 'Bandhan Banking and PSU Debt Fund-Reg(G)');
   });
 });
+
+describe('CR-0026: the option agrees, as for the Direct twin (KI-054)', () => {
+  test('an IDCW holding with no Regular record never reads a Growth Direct record', () => {
+    assert.equal(own('SBI Retirement Benefit Fund - Aggressive Plan - Direct Plan - Income Distribution cum Capital Withdrawal Option (IDCW)'), null);
+    assert.equal(own('SBI Retirement Benefit Fund - Aggressive Plan - Direct Plan - Growth'), 'SBI Retirement Benefit Fund-Aggressive Plan(G)-Direct Plan');
+  });
+});

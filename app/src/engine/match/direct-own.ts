@@ -11,11 +11,12 @@
 //   - the Regular table's ETFs compete with the Direct keys, and when one of them is the best match the holding is that
 //     ETF, not a Direct scheme: no Direct record (the ETF has one plan; the caller's single-plan rule does not apply to a
 //     holding without a Regular record, so the row shows dashes).
+// The option (Growth, IDCW, bonus) of the record found must be the holding's own, as for the Direct twin (KI-054).
 // A key marked "(Adjusted)" is read under its name without that word, after a plain key of the same name. None: null,
 // and the caller shows the blank row (CLAUDE.md rule 3).
 
 import { normalize } from './normalize.ts';
-import { etfForm, matchInstrument, NEW_BUILD_MATCHING, referenceVocabulary, SOLUTION_WORD, type MatchOptions, type TokenCache } from './instrument.ts';
+import { etfForm, matchInstrument, NEW_BUILD_MATCHING, optionOf, referenceVocabulary, SOLUTION_WORD, type MatchOptions, type TokenCache } from './instrument.ts';
 
 const ADJUSTED = /[(]adjusted[)]/gi;
 const HAS_ADJUSTED = /[(]adjusted[)]/i;
@@ -52,7 +53,9 @@ export function directOwnByName(holdingName: string, ix: DirectOwnIndex, opts?: 
   const look = (n: string): string | null => {
     const hit = matchInstrument(n, '', cands, ix.cache, opts);
     if (hit === null || (regularKey ? hit === regularKey : ix.rivalSet.has(hit))) return null;
-    return ix.keyOf.get(hit) ?? null;
+    const key = ix.keyOf.get(hit) ?? null;
+    /* the option agrees, as for the Direct twin (KI-054): an IDCW holding never reads a Growth record */
+    return key !== null && optionOf(key) === optionOf(holdingName) ? key : null;
   };
   const own = look(name);
   if (own !== null || !SOLUTION_WORD.test(name) || !/\bsav(ings)?\b/i.test(name)) return own;
