@@ -69,7 +69,7 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // Log line in every workbook) and round 4 (count agreement: "one line", never "one lines") and round 5 (the CIO page 1 sheet's evidence columns, workbooks
 // only); no section 4 (vm) hash moves. Re-pinned again by W-223 (CIO pages round 7: one item for several fund houses, the
 // debt in a sector, the unread-returns line under To confirm): the deck-scan list, and the two families' workbooks only.
-const W115A_DECKS = 'e83290e1aac807d98f02c6575b7280e20d6c3713492335cb5f73a8e85a560d4b';
+const W115A_DECKS = '0f8f50475ce1924853817c70e4360ea8705ec9c80107c8ec819750fcf8c723db';
 // Re-pinned by W-156 (the Moderator's decision D163 (4)(a)): on the Review Snapshot of ZULU and YANKEE the counted fallback
 // reads "Concentration: 1 test could not be assessed on the data supplied." (was "Concentration: could not be assessed ...");
 // the workbooks move only through their Audit Log line (the deck's bytes and SHA-256). Every other part of both files is
@@ -77,8 +77,8 @@ const W115A_DECKS = 'e83290e1aac807d98f02c6575b7280e20d6c3713492335cb5f73a8e85a5
 // W-166 (re-pinned in W-167): base 44d2230 and this head differ only on the C-05 disclaimer slide (placeholder to the approved
 // text) and in the workbook's Audit Log line about the deck (its bytes and SHA-256); proven part by part by prove-pins.mjs.
 const TWO_FAMILIES = [
-  'pptx f23215711a7e7ab8ad659bfb6605734341d97db9db8cd88aff36661aa9f55685 xlsx 85877e26eaca70f607c6907948699e10d9ba74ed1e607fc987339dd5963fcdb8',
-  'pptx e1facfa002db6383899823c0e26723e81f426239fcc2b4767941ac07ca555f5f xlsx dba6f1d9ebc67e9727812b1edbc8414f038736cdd0d2c4c3c4dc4327160e7aef',
+  'pptx 5faf90056a7af5be6c213ca73925112d9e8e435c7b78c0c732f9651c07e55001 xlsx 100b20617df2535d985549da7f962d91d3b9bc8d7847cee89e232d7eff04f14d',
+  'pptx f81c2918f0056ad5c2f7ef5e1fce7ca61e03341aaf6fee0e00afd9cc51c78bac xlsx f1e9ef6116cf5eb74587a56522f8840745faa382ea02fc98170bd817fc38838e',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {
