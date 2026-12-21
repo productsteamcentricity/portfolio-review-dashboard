@@ -8598,9 +8598,11 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       });
     });
     var mix=order.map(function(c){ return (FBX_CLS_LABEL[c]||c)+' '+groups[c].inc.length; }).join(' · ');
-    var tot=inc.length+exc.length;
+    var tot=inc.length+exc.length, excCmv=0;
+    exc.forEach(function(f){ excCmv+=f.cmv||0; });   /* CR-0023: the market value looked through, of the market value routed here */
     return '<details class="fbx"><summary>'+inc.length+' of '+tot+' holding'+(tot===1?'':'s')+
-      ' included in the '+fbxEsc(label)+' analysis — '+fbxEsc(mix)+
+      ' included in the '+fbxEsc(label)+' analysis (CMV '+totCmv.toFixed(2)+' of '+(totCmv+excCmv).toFixed(2)+' '+fbxEsc(unitCap||'Cr')+')'+
+      ' — '+fbxEsc(mix)+
       (exc.length?'  ·  '+exc.length+' excluded':'')+'</summary>'+
       '<div class="fbxwrap"><table class="fbxt"><thead><tr><th>Holding</th><th>Counted as</th>'+
       '<th class="n">CMV ('+fbxEsc(unitCap||'Cr')+')</th><th class="n">'+fbxEsc(label)+' exposure</th><th class="n">% of sleeve</th></tr></thead>'+

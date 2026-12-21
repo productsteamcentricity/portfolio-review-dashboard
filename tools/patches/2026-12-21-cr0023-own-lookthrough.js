@@ -200,4 +200,13 @@ applyPatch('CR-0023: a holding\'s look-through is a list of its own scheme', [
         '      if(!_ltHas(_ltPk,pkk)) _ltPk[pkk]=matchInstrument(h.name,h.amc,mfKeys,cacheMF);\n' +
         '      return ownLtKey(p.ix, h.name, p.emb.length?matchInstrument(h.name,h.amc,p.emb,cache):null, _ltPk[pkk]);\n' +
         '    }\n' },
+  { label: 'UI fund box: the market value looked through beside the count of holdings',
+    from: "    var tot=inc.length+exc.length;\n" +
+          "    return '<details class=\"fbx\"><summary>'+inc.length+' of '+tot+' holding'+(tot===1?'':'s')+\n" +
+          "      ' included in the '+fbxEsc(label)+' analysis \u2014 '+fbxEsc(mix)+\n",
+    to: "    var tot=inc.length+exc.length, excCmv=0;\n" +
+        "    exc.forEach(function(f){ excCmv+=f.cmv||0; });   /* CR-0023: the market value looked through, of the market value routed here */\n" +
+        "    return '<details class=\"fbx\"><summary>'+inc.length+' of '+tot+' holding'+(tot===1?'':'s')+\n" +
+        "      ' included in the '+fbxEsc(label)+' analysis (CMV '+totCmv.toFixed(2)+' of '+(totCmv+excCmv).toFixed(2)+' '+fbxEsc(unitCap||'Cr')+')'+\n" +
+        "      ' \u2014 '+fbxEsc(mix)+\n" },
 ]);

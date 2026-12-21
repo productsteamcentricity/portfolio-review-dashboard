@@ -114,6 +114,16 @@ ok(global.OWN_LOOKTHROUGH && typeof global.OWN_LOOKTHROUGH.key === 'function' &&
     }
     ok(text.indexOf(n + ' | Total Number of Stocks') >= 0, '7.2 the deck\'s equity analytics slide says the same (' + text + ')');
   } catch (e) { ok(false, '7.2 the deck builds: ' + (e && e.message)); }
+  /* 9. the screen: the equity fund box (UI block, cut out of index.html by its anchors) states the count and the market
+     value looked through */
+  try {
+    const html = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'index.html'), 'utf8');
+    const a = html.indexOf('  function fbxEsc('), b = html.indexOf('  function renderAnalytics(){');
+    const fundBox = new Function(html.slice(a, b) + '\nreturn fundBox;')();
+    const s = fundBox(m.equityAnalytics.funds, m.equityAnalytics.excluded, 'Equity', 'Cr');
+    const sum = (s.match(/<summary>([\s\S]*?)<\/summary>/) || [])[1] || '';
+    ok(/^1 of 2 holdings included in the Equity analysis \(CMV 10\.00 of 20\.00 Cr\)/.test(sum), '9.1 the fund box: "' + sum.replace(/\s+/g, ' ').slice(0, 110) + '"');
+  } catch (e) { ok(false, '9.1 the fund box: ' + (e && e.message)); }
   console.log(fail ? fail + ' check(s) FAILED' : 'all checks passed');
   process.exit(fail ? 1 : 0);
 })();
