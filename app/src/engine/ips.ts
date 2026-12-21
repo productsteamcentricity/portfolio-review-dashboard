@@ -6,7 +6,7 @@
 // sleeve, so every row that divided by the equity exposure divides by that. A family with no unlisted holding shows a
 // dash on the three unlisted rows, not a breach. Rule 2b of the port: an input that is missing is a dash with its reason,
 // never 0 (the BBB row, which the rating groups do not measure apart, is one). CR-0024 (both pages): the Single Scheme row
-// reads a scheme's total in the scope, its plans, options, folios and holders added (schemeLineKey). Everything else is the
+// reads a scheme's total in the scope, its plans, options, folios and holders added; schemes only (schemeLineKeys). Everything else is the
 // live page's.
 
 import type { Holding } from '../model/holding.ts';
@@ -19,6 +19,9 @@ import { assetKeyOf } from './aggregate/allocation.ts';
 import { isIncluded } from './aggregate/totals.ts';
 import { legacyDirectEquity } from './classify/direct-equity.ts';
 import { nameKey } from './match/normalize.ts';
+import { holdingClass, parseProductClassRules } from './match/product-class.ts';
+import { CLASSES_NOT_FUNDS } from './overlap.ts';
+import rawRules from '../../../data/refdata/PRODUCT_CLASS_RULES.json' with { type: 'json' };
 
 export const IPS_PROFILES = ['Conservative', 'Moderately Conservative', 'Balanced', 'Moderately Aggressive', 'Aggressive'] as const;
 /** The live page's starting profile (localStorage 'ips_profile_idx' unset): Balanced. */
@@ -125,34 +128,76 @@ function topShare(s: LookthroughSeries): number | null {
 }
 
 /**
- * CR-0024 (KI-530, D246): the line a holding belongs to on the Single Scheme row. A mutual fund or SIF is its matched
- * scheme whatever the plan or option (the normalised name of its vendor key, which drops the plan and option words: Regular
- * and Direct, Growth and IDCW of one scheme are one line; two schemes of one house stay two); a PMS strategy or an AIF is
- * its matched record, by its exact key (two PMS strategies of one manager can normalise alike, so the name is not used);
- * a fund that is not identified joins only holdings of the exact same name as written; a share, a bond and every other
- * product is each holding apart, as before. The live page's getIPSData keys its holdings the same way.
+ * CR-0024 (KI-530, D246, round 2 D254): the Single Scheme row is about schemes. Its lines are the pooled products only:
+ *   - a mutual fund (an ETF is class MF on both pages) or a SIF: its matched scheme whatever the plan or option, the
+ *     normalised name of its vendor key (nameKey drops the plan and option words: Regular and Direct, Growth and IDCW of one
+ *     scheme are one line; two schemes of one house stay two);
+ *   - a PMS strategy or an AIF: its matched record, by its exact key (two strategies of one manager can share a normalised
+ *     name, so the name is not used for them);
+ *   - a pooled fund of a PRODUCT_CLASS_RULES class that is no security (GIFT City funds, Offshore funds: overlap.ts
+ *     CLASSES_NOT_FUNDS lists the others), which has no record: by its name.
+ * A fund the matcher did not identify joins a line when its name as written gives the same key the line already uses
+ * (nameKey of the name for a mutual fund, SIF or pooled fund; the exact name for a PMS or AIF): the line of the one matched
+ * scheme that name belongs to, else the other unmatched holdings of that key; never a fuzzy guess, and two different matched
+ * schemes are never joined (a name two of them share joins neither). A directly held share or bond, a fixed deposit, a
+ * REIT or InvIT and P2P lending are no scheme and are not on this row: the single-stock and single-issuer rows read them.
+ * The live page's getIPSData keys its holdings the same way.
  */
-export function schemeLineKey(h: Holding): string {
+type SchemeId = { cls: 'MF' | 'SIF' | 'PMS' | 'AIF' | 'FUND'; record: string | null; written: string };
+const SHARED_RULES = parseProductClassRules(rawRules);
+
+/** The scheme identity of a holding, or null when it is no scheme (a share, a bond and the other securities). */
+export function schemeIdOf(h: Holding): SchemeId | null {
   const ref = h.instrument;
-  const cls = ref?.productClass;
-  const key = ref?.vendorKey;
-  if (cls === 'MF' || cls === 'ETF' || cls === 'SIF') return key ? `${cls === 'SIF' ? 'SIF' : 'MF'}:${nameKey(key)}` : `name:${h.instrumentName}`;
-  if (cls === 'PMS' || cls === 'AIF') return key ? `${cls}:${key}` : `name:${h.instrumentName}`;
-  return `holding:${h.id}`;
+  const cls = ref?.productClass ?? null;
+  const key = ref?.vendorKey || null;
+  const byName = (c: SchemeId['cls']): SchemeId => ({ cls: c, record: key === null ? null : nameKey(key), written: nameKey(h.instrumentName) });
+  if (cls === 'MF' || cls === 'SIF') return byName(cls);
+  if (cls === 'PMS' || cls === 'AIF') return { cls, record: key, written: h.instrumentName };
+  if (cls === null && legacyDirectEquity(h.productLabel ?? h.product)) return null;
+  const c = holdingClass(h.productLabel ?? h.product, SHARED_RULES, h.instrumentName);
+  if (c.kind === 'other') return CLASSES_NOT_FUNDS.has(c.label) ? null : { cls: 'FUND', record: null, written: nameKey(h.instrumentName) };
+  if (cls === null) return byName(c.productClass === 'SIF' ? 'SIF' : c.productClass === 'PMS' || c.productClass === 'AIF' ? c.productClass : 'MF');
+  return null;
 }
 
-/** CR-0024: the lines of the holdings in scope (included only), in the order each first appears. */
+/** CR-0024: each holding's line key (null: no scheme), by the rule above. */
+export function schemeLineKeys(holdings: readonly Holding[]): Array<string | null> {
+  const ids = holdings.map(schemeIdOf);
+  // the matched schemes a key belongs to: its record key, and the name as written of each of its holdings
+  const owners = new Map<string, Set<string>>();
+  const own = (k: string, rec: string): void => { const s = owners.get(k); if (s) s.add(rec); else owners.set(k, new Set([rec])); };
+  for (const id of ids) {
+    if (!id || id.record === null || !id.written && !id.record) continue;
+    const rec = `${id.cls}:${id.record}`;
+    own(rec, rec);
+    if (id.written) own(`${id.cls}:${id.written}`, rec);
+  }
+  return ids.map((id, i) => {
+    if (!id) return null;
+    if (id.record !== null) return `${id.cls}:${id.record}`;
+    if (!id.written) return `holding:${holdings[i]!.id}`;
+    const k = `${id.cls}:${id.written}`;
+    const o = owners.get(k);
+    return o && o.size === 1 ? [...o][0]! : `name:${k}`;
+  });
+}
+
+/** CR-0024: the lines of the holdings in scope (included schemes only), in the order each first appears. */
 export function ipsSchemeLines(holdings: readonly Holding[]): IpsSchemeLine[] {
+  const inc = holdings.filter(isIncluded);
+  const keys = schemeLineKeys(inc);
   const by = new Map<string, IpsSchemeLine & { top: number }>();
-  for (const h of holdings) {
-    if (!isIncluded(h)) continue;
-    const k = schemeLineKey(h), v = cmvOf(h);
+  inc.forEach((h, i) => {
+    const k = keys[i];
+    if (k === null || k === undefined) return;
+    const v = cmvOf(h);
     let l = by.get(k);
     if (!l) by.set(k, (l = { key: k, name: h.instrumentName, cmv: 0, holdings: [], top: v }));
     else if (v > l.top) { l.top = v; l.name = h.instrumentName; }
     l.cmv += v;
     l.holdings.push({ id: h.id, name: h.instrumentName, client: h.clientLabel, cmv: v });
-  }
+  });
   return [...by.values()].map(({ top: _t, ...l }) => l);
 }
 

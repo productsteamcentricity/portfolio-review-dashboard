@@ -50,9 +50,21 @@ ok(near(G.actuals.snScheme * 8.2, 1.3) && G.snSchemeOf.name === PMS && G.snSchem
 const H = ips(without([LC, LCD, PMS]));
 ok(near(H.actuals.snScheme * 6.9, 1.2) && (H.snSchemeOf.name === UNK || H.snSchemeOf.name === MID), '7. without Large Cap and the PMS: the largest lines are 1.2 (Midcap; the unmatched name twice, 0.6 + 0.6)');
 const U = ips(without([LC, LCD, PMS, MID]));
-ok(U.snSchemeOf.name === UNK && U.snSchemeOf.holdings.length === 2 && near(U.actuals.snScheme * 5.7, 1.2), '8. an unmatched name joins only the same name as written (Plan B, 0.9, is another line)');
+ok(U.snSchemeOf.name === UNK && U.snSchemeOf.holdings.length === 2 && near(U.actuals.snScheme * 5.7, 1.2), '8. the unmatched name twice is one line (Plan B, 0.9, normalises to another name)');
+const UNKD = 'Vela Unknown Opportunities Fund - Direct Plan - Growth';
+const U2 = ips(without([LC, LCD, PMS, MID]).concat([hold(TWO, UNKD, 0.3, { amc: 'Vela' })]));
+ok(U2.snSchemeOf.name === UNK && U2.snSchemeOf.holdings.length === 3 && near(U2.actuals.snScheme * 6.0, 1.5), '8a. round 2: two unmatched spellings that normalise alike join (0.6 + 0.6 + 0.3 = 1.5)');
+/* round 2: a matched holding and an unmatched spelling of one scheme (the matcher's miss simulated on the model) */
+const MSP = 'Aditya Birla Sun Life Mid Cap Fund - Regular Plan - Growth';
+const mm = E.computeReview(JSON.parse(JSON.stringify(without([LC, LCD, PMS, UNK, UNKB]).concat([hold(TWO, MSP, 0.5)]))), REF, { familyName: 'Test', asOnDate: '30 Nov 2026' });
+mm.holdings.forEach(function (h) { if (h.name === MSP) { h.perfKey = null; h.perfSrc = null; } });
+const M2 = getIPSData(mm);
+ok(M2.snSchemeOf.name === MID && M2.snSchemeOf.holdings.length === 2 && near(M2.actuals.snScheme * 5.3, 1.7), '8b. round 2: an unmatched spelling joins the matched scheme its name normalises to (1.2 + 0.5)');
+const mx2 = E.computeReview(JSON.parse(JSON.stringify(without([LC, LCD, PMS, UNK, UNKB]).concat([hold(TWO, 'ABSL Mid Cap Fund Regular Growth', 0.5)]))), REF, { familyName: 'Test', asOnDate: '30 Nov 2026' });
+mx2.holdings.forEach(function (h) { if (h.name === 'ABSL Mid Cap Fund Regular Growth') { h.perfKey = null; h.perfSrc = null; } });
+ok(getIPSData(mx2).snSchemeOf.holdings.length === 1, '8c. a spelling that does not normalise alike (ABSL) is not guessed into the scheme');
 const S = ips(without([LC, LCD, PMS, MID, UNK, UNKB]));
-ok(S.snSchemeOf.name === SHARE && S.snSchemeOf.holdings.length === 1 && near(S.actuals.snScheme * 3.6, 1.0), '9. a share stays each holding apart (1.0 and 0.5, not 1.5)');
+ok(S.snSchemeOf.name === '360 ONE Liquid Fund-Reg(G)' && near(S.actuals.snScheme * 3.6, 0.8), '9. round 2: a share is no scheme: the row reads the largest scheme (Liquid 0.8), not the ABB share (1.0)');
 
 /* client scope: a client's own model */
 const C1 = ips(book.filter(h => h.client === ONE)), C2 = ips(book.filter(h => h.client === TWO));
@@ -62,5 +74,8 @@ ok(near(C2.actuals.snScheme, 1.2 / 5.6) && C2.snSchemeOf.name === MID, '11. clie
 /* the page's tab and slide read the row's texts */
 ok(html.split("_IPS.schemeParticulars(row[2]):row[2];").length === 2, '12. the IPS tab names the line in the row');
 ok(html.split("'<p class=\"ips-note ips-scheme-note\">'").length === 2, '13. the IPS tab lists the holdings added under the table');
-ok(html.split("part:(ck==='snScheme'&&D.schemeParticulars?D.schemeParticulars(part):part)").length === 2, '14. the IPS slide names the line in the row');
+ok(html.split("part:(ck==='snScheme'&&D.schemeFit?D.schemeFit(part,function(t){ return t.length<=74; }):part)").length === 2, '14. the IPS slide names the line in the row, on one line');
+const LONG = ips([hold(ONE, 'Nippon India Nifty AAA CPSE Bond Plus SDL - Apr 2027 Maturity 60:40 Index Fund(G)-Direct Plan', 1, { asset: 'Debt' }), hold(ONE, '360 ONE Liquid Fund-Reg(G)', 0.5, { asset: 'Debt' })]);
+const fitted = LONG.schemeFit('Single Scheme exposure', function (t) { return t.length <= 74; });
+ok(fitted.length <= 74 && /\.\.\.$/.test(fitted) && LONG.schemeParticulars('Single Scheme exposure').length > 74, '15. a long name is cut after a whole word for the slide: ' + fitted);
 process.exit(fail ? 1 : 0);

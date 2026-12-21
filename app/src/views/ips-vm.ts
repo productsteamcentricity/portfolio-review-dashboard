@@ -34,6 +34,8 @@ export type IpsRowVM = {
   state: IpsState;
   /** Why the actual is a dash; null when it is computed. */
   why: string | null;
+  /** CR-0024: the Single Scheme row's Particulars in parts, so a slide can shorten the name to one line (fitParticulars). */
+  scheme?: { base: string; name: string; suffix: string };
 };
 
 export type IpsVM = {
@@ -79,7 +81,26 @@ const share = (v: number): string => `${(v * 100).toFixed(2)}%`;
 /** CR-0024: the Single Scheme row's particulars name the line it reads, and how many holdings it adds. */
 export function schemeParticulars(base: string, l: IpsSchemeLine | undefined): string {
   if (!l) return base;
-  return `${base}: ${l.name}${l.holdings.length > 1 ? ` (${l.holdings.length} holdings)` : ''}`;
+  return `${base}: ${l.name}${schemeSuffix(l)}`;
+}
+const schemeSuffix = (l: IpsSchemeLine): string => (l.holdings.length > 1 ? ` (${l.holdings.length} holdings)` : '');
+
+/** CR-0024 round 2: the Particulars on one line of a slide: the whole text when it fits, else the scheme's name cut after its
+ * last whole word that fits, with "..." (the count of holdings kept); the screen and the notes keep the whole name. The live
+ * page's slide applies the same rule with its own measure. */
+export function fitParticulars(p: { base: string; name: string; suffix: string }, fits: (text: string) => boolean): string {
+  const whole = `${p.base}: ${p.name}${p.suffix}`;
+  if (fits(whole)) return whole;
+  const words = p.name.split(' ');
+  for (let n = words.length - 1; n >= 1; n--) {
+    const t = `${p.base}: ${words.slice(0, n).join(' ')}...${p.suffix}`;
+    if (fits(t)) return t;
+  }
+  for (let n = p.name.length - 1; n >= 1; n--) {
+    const t = `${p.base}: ${p.name.slice(0, n)}...${p.suffix}`;
+    if (fits(t)) return t;
+  }
+  return `${p.base}${p.suffix}`;
 }
 
 /** CR-0024: the evidence of the Single Scheme row: the line, its share and the holdings added; null without a line. */
@@ -90,7 +111,7 @@ export function schemeEvidence(a: IpsActual): string | null {
   const parts = l.holdings.length > 1 ? `, ${l.holdings.length} holdings added together: ${l.holdings.map(who).join('; ')}` : ', one holding';
   return `Single Scheme exposure: ${l.name}, ${share(a.v)} of the book${parts}. ${SCHEME_RULE}`;
 }
-export const SCHEME_RULE = 'A scheme is one line whatever its plan, option, folio or holder; a PMS strategy or an AIF is one line by its record; a share or a bond is each holding apart; a name not identified joins only holdings of the same name.';
+export const SCHEME_RULE = 'A scheme is one line whatever its plan, option, folio or holder; a PMS strategy or an AIF is one line by its record; a fund not identified joins the line its name gives; a share, a bond, a deposit, a REIT or InvIT is no scheme and is not on this row.';
 
 export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile: number, plan: CostPlan): IpsVM {
   const p = profile >= 0 && profile < IPS_PROFILES.length ? profile : 2;
@@ -110,6 +131,7 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
       status: status ?? MISSING_MARKER,
       state: status === null ? 'none' : status === WITHIN ? 'within' : 'breach',
       why: a.why,
+      ...(r[4] === 'snScheme' && a.v !== null && a.line ? { scheme: { base: r[2], name: a.line.name, suffix: schemeSuffix(a.line) } } : {}),
     };
   });
   const dashes = rows.filter((r) => r.why !== null).map((r) => `${r.particulars}: not computed (${r.why}).`);
