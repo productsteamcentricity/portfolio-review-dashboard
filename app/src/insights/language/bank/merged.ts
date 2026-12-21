@@ -160,9 +160,9 @@ export const COMPANY_CLAUSES: ClauseSet<CompanyView> = {
     { id: 'co.e.held', fits: (v) => v.routes.length > 1, sentences: ['It is held {list:routes:route}.'] },
   ],
   implication: [
-    { id: 'co.n.both', fits: (v) => v.stockAbove && v.debtAbove, sentences: ['Its shares are {sharepct:stockPct} of the {money:equityCr} of equity looked through, above the profile\'s {sharepct:stockLimit} limit for one stock.', 'Its paper is {sharepct:debtPct} of the {money:debtCr} of debt, above the {sharepct:issuerLimit} limit for one issuer.'] },
-    { id: 'co.n.stock', fits: (v) => v.stockAbove && !v.debtAbove, sentences: ['Its shares are {sharepct:stockPct} of the {money:equityCr} of equity looked through, above the profile\'s {sharepct:stockLimit} limit for one stock.'] },
-    { id: 'co.n.debt', fits: (v) => !v.stockAbove && v.debtAbove, sentences: ['Its paper is {sharepct:debtPct} of the {money:debtCr} of debt, above the {sharepct:issuerLimit} limit for one issuer.'] },
+    { id: 'co.n.both', fits: (v) => v.stockAbove && v.debtAbove, sentences: ['Its shares are {sharepct:stockPct:stockLimit} of the {money:equityCr} of equity looked through, above the profile\'s {sharepct:stockLimit} limit for one stock.', 'Its paper is {sharepct:debtPct:issuerLimit} of the {money:debtCr} of debt, above the {sharepct:issuerLimit} limit for one issuer.'] },
+    { id: 'co.n.stock', fits: (v) => v.stockAbove && !v.debtAbove, sentences: ['Its shares are {sharepct:stockPct:stockLimit} of the {money:equityCr} of equity looked through, above the profile\'s {sharepct:stockLimit} limit for one stock.'] },
+    { id: 'co.n.debt', fits: (v) => !v.stockAbove && v.debtAbove, sentences: ['Its paper is {sharepct:debtPct:issuerLimit} of the {money:debtCr} of debt, above the {sharepct:issuerLimit} limit for one issuer.'] },
   ],
   notes: [
     { id: 'co.i.lender', fits: (v) => v.hasDebt, sentences: ['A setback at {name:co} would reach the portfolio as a shareholder and as a lender at once[?moderate , on the {share:coverage} of equity looked through].'] },

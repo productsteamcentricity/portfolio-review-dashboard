@@ -15,6 +15,10 @@
 //       cells on the two books, 41 of them under 0.05%, where the printed text cannot tell the unit).
 //   (f) F9: before the CIO pages are computed, the deck picker's reason for C-46 to C-49 names sections 4, 5 and 9, and for
 //       C-50 to C-53 sections 3, 4, 5 and 9, the sections that draw them; C-44 and C-45 keep sections 3 and 4.
+//   (c) a share printed beside a limit it is on the other side of shows the decimals that put it there, by the rule of the
+//       stage 3 pages (format.ts sharePctBeside): every phrasing of the ten pages that prints a share with a limit (38 of
+//       them), the fund houses named after the sentence on several houses, the evidence panel of pages 1 and 2, and the
+//       debt page's issuer table; the cap-edge book's SBI at 25.01% of the mutual fund money prints "25.01%".
 // Each test fails on the code before its own change and passes after.
 
 import { describe, test } from 'node:test';
@@ -253,5 +257,83 @@ describe('(f) F9: before the CIO pages are computed, the deck picker names the s
     const where = (f: string, name: string): boolean => fs.readFileSync(path.join(REPO, 'app', 'src', 'ui', 'sections', f), 'utf8').includes(name);
     assert.ok(where('s5-holdings.tsx', 'page="quality"') && where('s5-performance.tsx', 'page="alternates"') && where('s4-analytics.tsx', 'page="debt"') && where('s9-annexure.tsx', 'page="cost"'));
     assert.ok(where('s3-observations.tsx', 'page="points"') && where('s4-analytics.tsx', 'page="lookthrough"') && where('s5-holdings.tsx', 'page="liquidity"') && where('s9-annexure.tsx', 'page="methodology"'));
+  });
+});
+
+// ------------------------------------------------------------------------------------------------- (c) figures beside a limit
+const { registeredTests, clausesOf } = await import('../../app/src/insights/language/clauses.ts');
+const { POINT_PHRASINGS } = await import('../../app/src/insights/language/bank/stage3-points.ts');
+const { parseTemplate, renderSentence } = await import('../../app/src/insights/language/template.ts');
+const { cioRunOfState } = await import('../../app/src/ui/store.ts');
+const { cioPage1VM } = await import('../../app/src/views/cio-pages-vm.ts');
+const { debtEvidence } = await import('../../app/src/insights/pages-stage2-tables.ts');
+const { withDetail, BALANCED } = await import('../helpers/insight-detail.ts');
+const { book } = await import('../helpers/insight-facts.ts');
+const ba = await import('../parity/cio-before-after.ts');
+const { capEdgeBook } = await import('../fixtures/w238-cap-edge-book.ts');
+const { bookBytes } = await import('../fixtures/make-books.ts');
+const { loadSheetJS } = await import('../helpers/sheetjs.ts');
+const LIMIT = /(^|\.)(limit|cap|stockLimit|issuerLimit|floor|floorPct|edgePct)$/;
+/** Figures printed in a sentence with a limit that are not compared with it (the high-grade share of the debt). */
+const NOT_AGAINST = new Set(['CIO-F1 f1.p.spread hg', 'CIO-F1 f1.p.grade hg']);
+describe('(c) a figure printed beside a limit it is on the other side of shows the decimals that put it there', () => {
+  test('every phrasing of the ten pages: a share in a sentence that prints a limit is printed beside that limit', () => {
+    const all: Array<[string, string]> = [];
+    for (const t of registeredTests()) { const s = clausesOf(t)! as unknown as Record<string, Array<{ id: string; sentences: string[] }> | undefined>; for (const role of ['claim', 'evidence', 'notes', 'implication', 'discussion']) for (const p of s[role] ?? []) for (const x of p.sentences) all.push([`${t} ${p.id}`, x]); }
+    for (const p of POINT_PHRASINGS) all.push([`points ${p.id}`, p.sentence]);
+    assert.ok(all.length > 500, `${all.length} sentences read`);
+    const bad: string[] = []; let pairs = 0;
+    for (const [id, src] of all) {
+      type S = { t: string; kind?: string; path?: string; item?: string; parts?: S[] };
+      const slots = (parseTemplate(src) as S[]).flatMap((n) => (n.t === 'seg' ? n.parts! : [n])).filter((n) => n.t === 'slot' && n.kind === 'sharepct');
+      const limits = slots.filter((s) => LIMIT.test(s.path!)).map((s) => s.path!);
+      if (limits.length === 0) continue;
+      for (const s of slots.filter((x) => !LIMIT.test(x.path!))) {
+        if (NOT_AGAINST.has(`${id} ${s.path}`)) continue;
+        pairs++;
+        if (!s.item || !limits.includes(s.item)) bad.push(`${id}: {sharepct:${s.path}${s.item ? `:${s.item}` : ''}} beside ${limits.join(', ')}`);
+      }
+    }
+    assert.deepEqual(bad, [], `${pairs} figures beside a limit`);
+    // the houses named one by one after the sentence on several houses above the cap: each beside the cap
+    for (const p of clausesOf('CIO-B4')!.evidence ?? []) for (const s of p.sentences) for (const m of s.matchAll(/\{sharepct:(h\d\.pct)(?::(\w+))?\}/g)) assert.equal(m[2], 'cap', `${p.id} ${m[1]}`);
+  });
+  test('known answers: 25.01 beside a cap of 25 prints 25.01%; 24.96 beside it 24.96%; 28.4 stays 28.4%; on the cap, 25.0%', () => {
+    const r = (src: string, v: object): string => renderSentence(src, v, { items: {}, names: ['X'] })!.text;
+    const b4 = clausesOf('CIO-B4')!.claim.find((p) => p.id === 'b4.c.manages')!.sentences[0]!;
+    assert.match(r(b4, { house: 'X', pct: 25.01, cr: 2.5, cap: 25 }), /^X manages 25\.01% of the mutual fund money, .* above the 25\.0% cap/);
+    assert.match(r(b4, { house: 'X', pct: 28.4, cr: 2.5, cap: 25 }), /^X manages 28\.4% /);
+    assert.match(r(b4, { house: 'X', pct: 25, cr: 2.5, cap: 25 }), /^X manages 25\.0% /);
+    const inside = clausesOf('CIO-B4')!.claim.find((p) => p.id === 'b4.p.inside')!.sentences[0]!;
+    assert.match(r(inside, { cap: 25, largest: 'X', largestPct: 24.96, mfBook: 10 }), /the largest, X, has 24\.96% of/);
+    const f1 = clausesOf('CIO-F1')!.claim.find((p) => p.id === 'f1.c.is')!.sentences[0]!;
+    assert.match(r(f1, { issuer: 'X', pct: 10.004, total: 1, debt: 10, limit: 10 }), /^X is 10\.004% of the debt/);
+  });
+  test('the cap-edge book (SBI 25.01% of the mutual fund money): page 1 and its evidence panel print 25.01%, never 25.0% for SBI', () => {
+    const c = capEdgeBook();
+    const store = ba.storeOf(c, bookBytes(loadSheetJS(), c.book));
+    const run = cioRunOfState(store.get());
+    assert.ok(run);
+    const vm = cioPage1VM(run, cioStateOf(store.get()))!;
+    const items = vm.sections.flatMap((s) => s.items).filter((i) => i.testIds.includes('CIO-B4'));
+    assert.ok(items.length > 0, 'the fund-house item');
+    const text = items.map((i) => i.text).join(' ');
+    assert.match(text, /SBI (?:runs )?25\.01%/, text);
+    assert.doesNotMatch(text, /SBI (?:runs )?25\.0%/, text);
+    const fig = items.flatMap((i) => i.evidence.figures).find((f) => /with SBI$/.test(f.label) && /^Share/.test(f.label));
+    assert.equal(fig?.value, '25.01%', JSON.stringify(items.flatMap((i) => i.evidence.figures)));
+    assert.equal(items.flatMap((i) => i.evidence.figures).find((f) => /^Cap for one fund house/.test(f.label))?.value, '25.0%');
+  });
+  test('the debt page\'s issuer table: a share beside the single-issuer limit prints on its own side of it', () => {
+    // a Balanced profile: 15% for one issuer; one issuer at 15.004% of Rs 20 Cr of debt (above), one at 14.97% (within)
+    const base = withDetail(book([{ key: 'Debt Fund', cr: 20, cls: 'Debt', cat: 'Corporate Bond' }, { key: 'Eq', cr: 80 }]), { debt: { exposureCr: 20, coverage: 1 }, profile: BALANCED });
+    const L = (label: string, pct: number) => ({ key: label, label, pct, cr: (20 * pct) / 100 });
+    const debt = base.detail!.debt as { kind: 'value'; v: Record<string, unknown> };
+    const f = { ...base, detail: { ...base.detail!, debt: { ...debt, v: { ...debt.v, issuers: [L('Alpha Finance Ltd.', 15.004), L('Beta Housing Ltd.', 14.97), L('Gamma Bank Ltd.', 9.2)] } } as never } };
+    const t = debtEvidence(f as never).tables.find((x) => x.id === 'debt.issuers')!;
+    const row = (n: string) => t.rows.find((r) => JSON.stringify(r.cells.issuer) === JSON.stringify({ t: n }))!.cells;
+    assert.deepEqual([row('Alpha Finance Ltd.').share, row('Alpha Finance Ltd.').limit, row('Alpha Finance Ltd.').status], [{ n: 15.004, text: '15.004%' }, { n: 15, text: '15.0%' }, { t: 'above' }]);
+    assert.deepEqual(row('Beta Housing Ltd.').share, { n: 14.97, text: '14.97%' });
+    assert.deepEqual(row('Gamma Bank Ltd.').share, { n: 9.2, text: '9.2%' });
   });
 });

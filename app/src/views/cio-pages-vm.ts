@@ -26,7 +26,7 @@ import { runInsights, type InsightRun } from '../insights/index.ts';
 import { nextFactsWithDetail, type ReadingInput } from '../insights/next-adapter.ts';
 import { page2Text as page2Lines } from '../insights/language/page2.ts';
 import { READING_LABEL, TAG_LABEL } from '../insights/language/bank/index.ts';
-import { bps, countDigits, date as dateText, fundName, money, moneyUnitOf, pct, sharePct } from '../insights/language/format.ts';
+import { bps, countDigits, date as dateText, fundName, money, moneyUnitOf, pct, sharePct, sharePctBeside } from '../insights/language/format.ts';
 import { figureLabelOf, SOURCE_WORDS, TEST_BASIS, type BaseKind, type SourceKind } from '../insights/evidence-labels.ts';
 import { evidenceRowsOf } from '../insights/language/bank/stage2-common.ts';
 import { readingOf as fundReadingOf, type ReadingRow } from '../insights/readings.ts';
@@ -325,7 +325,7 @@ function evidenceCtx(facts: PortfolioFacts, labelOf: (k: string) => string, all:
   };
 }
 
-function figureValue(e: Evidence, base: BaseKind): string {
+function figureValue(e: Evidence, base: BaseKind, limit?: number): string {
   if (typeof e.value === 'string') return e.value;
   const v = e.value;
   const share = !['ratio', 'count', 'text'].includes(base);
@@ -333,7 +333,7 @@ function figureValue(e: Evidence, base: BaseKind): string {
     // W-218 (V-199 item 3): an amount in the unit the item's text prints it in (Crore, or lakh under Rs 1 Cr)
     case 'cr': return money(v, moneyUnitOf([v]));
     case 'inr': return money(v / 1e7, moneyUnitOf([v / 1e7]));
-    case 'pct': return sharePct(v);
+    case 'pct': return limit === undefined ? sharePct(v) : sharePctBeside(v, limit);
     case 'bp': return bps(v);
     case 'count': return countDigits(v);
     case 'ratio': return share ? sharePct(v * 100) : formatIndian(v, 2);
@@ -360,6 +360,8 @@ function evidenceOf(item: PageItem, fs: readonly InsightFinding[], labelOf: (k: 
   const evidence = uniq(all.flatMap((f) => f.evidence), (e: Evidence) => `${e.metric}|${String(e.value)}|${e.source}`).filter((e) => !NO_RANK.test(e.metric));
   const tests = [...new Set([...item.findingIds.map(testOf), ...all.map((f) => f.testId), ...(item.rules ?? [])])];
   const testOfMetric = new Map(all.flatMap((f) => f.evidence.map((e) => [e.metric, f.testId] as const)));
+  // W-240: a share printed in the panel beside its test's limit prints with the decimals that keep it on its side of the limit
+  const limitOf = (e: Evidence): number | undefined => { const t = e.metric.split('.')[0]; const x = evidence.find((y) => y !== e && y.unit === 'pct' && typeof y.value === 'number' && y.metric.startsWith(`${t}.`) && figureLabelOf(y.metric, ctx.name)?.base === 'limit'); return typeof x?.value === 'number' ? x.value : undefined; };
   const figures = evidence.flatMap((e) => {
     const l = figureLabelOf(e.metric, ctx.name);
     if (!l) {
@@ -370,7 +372,7 @@ function evidenceOf(item: PageItem, fs: readonly InsightFinding[], labelOf: (k: 
     }
     const share = e.unit === 'ratio' && !['ratio', 'count', 'text'].includes(l.base);
     const srcs = ctx.sourcesOf(l.source, e.metric, all);
-    return [{ label: l.label, value: figureValue(e, l.base), base: ctx.baseWords(l.base, all), source: srcs.map(ctx.sourceWords).join('; '), asOf: [...new Set(srcs.map(ctx.sourceDate))].join('; '), id: e.metric,
+    return [{ label: l.label, value: figureValue(e, l.base, l.base === 'limit' ? undefined : limitOf(e)), base: ctx.baseWords(l.base, all), source: srcs.map(ctx.sourceWords).join('; '), asOf: [...new Set(srcs.map(ctx.sourceDate))].join('; '), id: e.metric,
       testId: testOfMetric.get(e.metric) ?? '', num: typeof e.value === 'number' && share ? e.value * 100 : e.value, unit: share ? 'pct' as const : e.unit }];
   });
   const contributions = companies.flatMap((c) => c.via.slice().sort((a, b) => b.valueCr - a.valueCr).map((v) => ({ c, v })));
