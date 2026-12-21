@@ -72,19 +72,6 @@
       "description": "The same case: client A's holdings carry different XIRRs on the two sides (SB-04), so their contributions and the ranks of the contributors list differ."
     },
     {
-      "id": "SB-08",
-      "section": "holdings",
-      "kind": "field",
-      "field": "matched",
-      "key": "sample client m | aditya birla sl multi - cap fund - reg(g) | syn-5001 | mutual funds | centricity",
-      "fixtures": ["matching-probe"],
-      "legacy": "Aditya Birla SL Multi Asset Allocation Fund-Reg(G)",
-      "new": "Aditya Birla SL Multi-Cap Fund-Reg(G)",
-      "class": "correction",
-      "reference": "E-13; the normaliser follow-up of OD-5 option B (26 Nov 2026); tests/parity/matching-corrections-ledger.json stage 4, MF_PERF self, other-answer, fixed",
-      "description": "The live page matches the Multi-Cap fund written with spaced hyphens to the Multi Asset Allocation fund (another fund's returns). The new build matches the Multi-Cap fund by its normalised name."
-    },
-    {
       "id": "SB-09",
       "section": "holdings",
       "kind": "field",
@@ -109,58 +96,6 @@
       "class": "correction",
       "reference": "E-13; KI-036; tests/parity/matching-corrections-ledger.json stage 1, MF_PERF self (AMC \"SBI\"), other-answer, fixed",
       "description": "The same case with the AMC column filled: the live page matches the IDCW plan to the Growth plan; the new build matches the IDCW plan."
-    },
-    {
-      "id": "SB-11",
-      "section": "holdings",
-      "kind": "field",
-      "field": "matched",
-      "key": "sample client m | tata nifty 50 exchange traded fund | syn-5004 | mutual funds | centricity",
-      "fixtures": ["matching-probe"],
-      "legacy": "Tata NIFTY 50 Index Fund-Reg(G)",
-      "new": "Tata Nifty 50 ETF",
-      "class": "correction",
-      "reference": "E-13; the normaliser follow-up of OD-5 option B; tests/parity/matching-corrections-ledger.json stage 4, MF_PERF amfi, other-answer, fixed",
-      "description": "The AMFI-style name \"Exchange Traded Fund\": the live page matches the index fund of the same house; the new build reads it as ETF and matches the ETF."
-    },
-    {
-      "id": "SB-12",
-      "section": "holdings",
-      "kind": "field",
-      "field": "matched",
-      "key": "sample client n | icici pru bluechip fund(g) | syn-6003 | mutual funds | centricity",
-      "fixtures": ["matching-probe"],
-      "legacy": "ICICI Pru US Bluechip Equity Fund(G)",
-      "new": "ICICI Pru Large Cap Fund(G)",
-      "class": "correction",
-      "reference": "E-13; KI-050; PD-36 (owner aliases, approved 25 Nov 2026), data/owner/fund-aliases.json alias line 1 (file line 9)",
-      "description": "The scheme's old name: the live page matches it to an overseas fund (US Bluechip Equity). The new build applies the owner's alias and matches the renamed fund (Large Cap)."
-    },
-    {
-      "id": "SB-13",
-      "section": "holdings",
-      "kind": "field",
-      "field": ["matched", "universe"],
-      "key": "sample client m | axis gold -reg(g) | syn-5005 | mutual funds | other distributor",
-      "fixtures": ["matching-probe"],
-      "legacy": { "byField": { "matched": "Axis Gold ETF", "universe": "MF" } },
-      "new": null,
-      "class": "correction",
-      "reference": "E-13; KI-036 (no answer decided by candidate order); tests/parity/matching-corrections-ledger.json stage 1 to 4, MF_PERF self, to-null, neither; the Moderator's correction of 27 Nov 2026 (synthetic spelling; real names match on both builds); the financial review of bd6db3e (class)",
-      "description": "The live page matches this Gold fund-of-funds holding to the Axis Gold ETF: another scheme and another product class (an ETF for a fund of funds), whose figures leave out the fund of funds' own cost. The new build finds no single answer (the Gold fund and the Gold ETF tie as its best candidates) and leaves it blank, as the rule for an ambiguous name requires: it removes the wrong figures but does not reach the holding's own fund (the ledger's \"neither\"). The holding name is a synthetic spelling: the vendor's name (Axis Gold Fund-Reg(G)) with the word \"Fund\" left out, taken from the matching-corrections ledger's measured query. Under the real spellings both builds match the Gold fund itself: the vendor's name (tested in the performance probe) and the AMFI Regular and Direct Growth names (the new-build chat's run on d93da80, 27 Nov 2026), so no alias is needed."
-    },
-    {
-      "id": "SB-14",
-      "section": "holdings",
-      "kind": "field",
-      "field": ["matched", "universe"],
-      "key": "sample client m | kotak gold (g) | syn-5006 | mutual funds | other distributor",
-      "fixtures": ["matching-probe"],
-      "legacy": { "byField": { "matched": "Kotak Gold ETF", "universe": "MF" } },
-      "new": null,
-      "class": "correction",
-      "reference": "E-13; KI-036 (no answer decided by candidate order); tests/parity/matching-corrections-ledger.json stage 1 to 4, MF_PERF self, to-null, neither; the Moderator's correction of 27 Nov 2026 (synthetic spelling; real names match on both builds); the financial review of bd6db3e (class)",
-      "description": "The live page matches this Gold fund-of-funds holding to the Kotak Gold ETF: another scheme and another product class (an ETF for a fund of funds), whose figures leave out the fund of funds' own cost. The new build finds no single answer (the Gold fund and the Gold ETF tie as its best candidates) and leaves it blank, as the rule for an ambiguous name requires: it removes the wrong figures but does not reach the holding's own fund (the ledger's \"neither\"). The holding name is a synthetic spelling: the vendor's name (Kotak Gold Fund(G)) with the word \"Fund\" left out, taken from the matching-corrections ledger's measured query. Under the real spellings both builds match the Gold fund itself: the vendor's name (tested in the performance probe) and the AMFI Regular and Direct Growth names (the new-build chat's run on d93da80, 27 Nov 2026), so no alias is needed."
     },
     {
       "id": "SB-17",
@@ -310,33 +245,6 @@
       "description": "The Direct list keeps an unmatched fund's row (blank); the live page dropped it."
     },
     {
-      "id": "SB-29",
-      "section": "performance",
-      "kind": "field",
-      "field": ["r 1M", "r 3M", "r 6M", "r 1Y", "r 2Y", "r 3Y", "r 5Y", "r 10Y", "r SI"],
-      "key": "direct | equity mf | fund | hdfc bse 500 etf",
-      "fixtures": ["sample-family-b"],
-      "legacy": { "type": "number" },
-      "new": { "type": "number" },
-      "class": "correction",
-      "reference": "E-32; PF-06 (KI-054)",
-      "description": "The Direct list keeps an ETF's own figures as a single plan; the live page took another scheme's Direct figures."
-    },
-    {
-      "id": "SB-30",
-      "section": "performance",
-      "kind": "field",
-      "field": ["r 1M", "r 3M", "r 6M", "r 1Y", "r 2Y", "r 3Y", "r 5Y", "r 10Y", "r SI"],
-      "key": "/^(regular|direct) \\| equity mf \\| fund \\| (aditya birla sl multi - cap fund - reg\\(g\\))$/",
-      "fixtures": ["matching-probe"],
-      "legacy": "*",
-      "new": "*",
-      "class": "correction",
-      "follows": "SB-08",
-      "reference": "E-31; E-32; follows SB-08",
-      "description": "The live page shows the Multi Asset Allocation fund's figures; the new build the Multi-Cap fund's, in both lists."
-    },
-    {
       "id": "SB-31",
       "section": "performance",
       "kind": "field",
@@ -365,62 +273,6 @@
       "description": "The same case for the SBI ETF (AMC filled): the Growth plan's figures against the IDCW plan's; in the Direct list another scheme's figures against the ETF's own."
     },
     {
-      "id": "SB-33",
-      "section": "performance",
-      "kind": "field",
-      "field": ["r 1M", "r 3M", "r 6M", "r 1Y", "r 2Y", "r 3Y", "r 5Y", "r 10Y", "r SI"],
-      "key": "/^(regular|direct) \\| equity mf \\| fund \\| (tata nifty 50 exchange traded fund)$/",
-      "fixtures": ["matching-probe"],
-      "legacy": "*",
-      "new": "*",
-      "class": "correction",
-      "follows": "SB-11",
-      "reference": "E-31; E-32; follows SB-11; KI-054",
-      "description": "The live page shows the Nifty 50 index fund's figures (Regular and its Direct plan); the new build the ETF's, as a single plan in the Direct list."
-    },
-    {
-      "id": "SB-34",
-      "section": "performance",
-      "kind": "field",
-      "field": ["r 1M", "r 3M", "r 6M", "r 1Y", "r 2Y", "r 3Y", "r 5Y", "r 10Y", "r SI"],
-      "key": "/^(regular|direct) \\| equity mf \\| fund \\| (icici pru bluechip fund\\(g\\))$/",
-      "fixtures": ["matching-probe"],
-      "legacy": "*",
-      "new": "*",
-      "class": "correction",
-      "follows": "SB-12",
-      "reference": "E-31; E-32; follows SB-12",
-      "description": "The live page shows the US Bluechip Equity fund's figures (an overseas fund); the new build the renamed Large Cap fund's, Regular and Direct."
-    },
-    {
-      "id": "SB-35",
-      "section": "performance",
-      "kind": "field",
-      "field": ["r 1M", "r 3M", "r 6M", "r 1Y", "r 2Y", "r 3Y", "r 5Y", "r 10Y", "r SI"],
-      "key": "/^(regular) \\| commodity mf \\| fund \\| (axis gold -reg\\(g\\))$/",
-      "fixtures": ["matching-probe"],
-      "legacy": "*",
-      "new": "*",
-      "class": "correction",
-      "follows": "SB-13",
-      "reference": "E-31; follows SB-13",
-      "description": "Regular list: the live page shows the sibling Axis Gold ETF's figures for the Gold fund (synthetic spelling, SB-13); the new build leaves the row blank (unmatched). Neither shows the holding's own fund in this list."
-    },
-    {
-      "id": "SB-36",
-      "section": "performance",
-      "kind": "field",
-      "field": ["r 1M", "r 3M", "r 6M", "r 1Y", "r 2Y", "r 3Y", "r 5Y", "r 10Y", "r SI"],
-      "key": "/^(regular) \\| commodity mf \\| fund \\| (kotak gold \\(g\\))$/",
-      "fixtures": ["matching-probe"],
-      "legacy": "*",
-      "new": "*",
-      "class": "correction",
-      "follows": "SB-14",
-      "reference": "E-31; follows SB-14",
-      "description": "Regular list: the live page shows the sibling Kotak Gold ETF's figures for the Gold fund (synthetic spelling, SB-14); the new build leaves the row blank (unmatched). Neither shows the holding's own fund in this list."
-    },
-    {
       "id": "SB-39",
       "section": "performance",
       "kind": "field",
@@ -433,32 +285,6 @@
       "follows": "SB-17",
       "reference": "E-31; E-32; follows SB-17",
       "description": "The live page finds no share record and shows a blank row; the new build shows the share's figures, found by its ISIN."
-    },
-    {
-      "id": "SB-40",
-      "section": "performance",
-      "kind": "field",
-      "field": ["r 1M", "r 3M", "r 6M", "r 1Y", "r 2Y", "r 3Y", "r 5Y", "r 10Y", "r SI"],
-      "key": "/^(direct) \\| commodity mf \\| fund \\| (axis gold -reg\\(g\\))$/",
-      "fixtures": ["matching-probe"],
-      "legacy": { "type": "number" },
-      "new": null,
-      "class": "accepted-difference",
-      "reference": "E-32; KI-036 (no answer decided by candidate order: a name whose best candidates tie is left unmatched); the owner's decision of 25 Nov 2026, \"New build first (Recommended)\" (decision log 2.4: the new build makes the matching corrections first, \"ties left unmatched, KI-036\"); tests/parity/matching-corrections-ledger.json, the KI-036 stage onward (to-null); the Moderator's correction of 27 Nov 2026 (synthetic spelling; real names match on both builds); the financial review of bd6db3e (class)",
-      "description": "Direct list: for this name the live page's name-only Direct match happens to find the holding's own scheme (Axis Gold Fund(G)-Direct Plan), while its Regular list picks the ETF for the same holding (SB-13), so its two lists disagree; the new build has no Regular match and so no Direct row figures. Under KI-036 a name whose best candidates tie (here the Gold fund and the Gold ETF) is left unmatched, never decided by candidate order; the owner chose on 25 Nov 2026 that the new build makes this correction first. No owner question is open: an alias for the bare name is not recommended unless a real client file shows that spelling. The holding name is a synthetic spelling: the vendor's name (Axis Gold Fund-Reg(G)) with the word \"Fund\" left out, taken from the matching-corrections ledger's measured query. Under the real spellings both builds match the Gold fund itself: the vendor's name (tested in the performance probe) and the AMFI Regular and Direct Growth names (the new-build chat's run on d93da80, 27 Nov 2026), so no alias is needed."
-    },
-    {
-      "id": "SB-41",
-      "section": "performance",
-      "kind": "field",
-      "field": ["r 1M", "r 3M", "r 6M", "r 1Y", "r 2Y", "r 3Y", "r 5Y", "r 10Y", "r SI"],
-      "key": "/^(direct) \\| commodity mf \\| fund \\| (kotak gold \\(g\\))$/",
-      "fixtures": ["matching-probe"],
-      "legacy": { "type": "number" },
-      "new": null,
-      "class": "accepted-difference",
-      "reference": "E-32; KI-036 (no answer decided by candidate order: a name whose best candidates tie is left unmatched); the owner's decision of 25 Nov 2026, \"New build first (Recommended)\" (decision log 2.4: the new build makes the matching corrections first, \"ties left unmatched, KI-036\"); tests/parity/matching-corrections-ledger.json, the KI-036 stage onward (to-null); the Moderator's correction of 27 Nov 2026 (synthetic spelling; real names match on both builds); the financial review of bd6db3e (class)",
-      "description": "Direct list: for this name the live page's name-only Direct match happens to find the holding's own scheme (Kotak Gold Fund(G)-Direct Plan), while its Regular list picks the ETF for the same holding (SB-14), so its two lists disagree; the new build has no Regular match and so no Direct row figures. Under KI-036 a name whose best candidates tie (here the Gold fund and the Gold ETF) is left unmatched, never decided by candidate order; the owner chose on 25 Nov 2026 that the new build makes this correction first. No owner question is open: an alias for the bare name is not recommended unless a real client file shows that spelling. The holding name is a synthetic spelling: the vendor's name (Kotak Gold Fund(G)) with the word \"Fund\" left out, taken from the matching-corrections ledger's measured query. Under the real spellings both builds match the Gold fund itself: the vendor's name (tested in the performance probe) and the AMFI Regular and Direct Growth names (the new-build chat's run on d93da80, 27 Nov 2026), so no alias is needed."
     },
     {
       "id": "SB-42",
