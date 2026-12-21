@@ -4833,7 +4833,8 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
         if(devStr==='--') status='--';
         else if(devStr==='Nil'){ status='Within'; ok=true; }
         else { status=devStr; breach=true; }
-        disp.push({sec:curSec,sub:curSub,part:part,range:rangeDisp,actual:actualStr,status:status,breach:breach,ok:ok,isSec:!!sec});
+        disp.push({sec:curSec,sub:curSub,part:(ck==='snScheme'&&D.schemeParticulars?D.schemeParticulars(part):part),   /* CR-0024 */
+          range:rangeDisp,actual:actualStr,status:status,breach:breach,ok:ok,isSec:!!sec});
       });
       var slideCount=Math.ceil(disp.length/ROWS_PER_SLIDE)||1;
       for(var pg=0;pg<slideCount;pg++){
@@ -13010,10 +13011,36 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       snSector=model.equityAnalytics.sectors[0].pct/100;
     if(model.equityAnalytics&&model.equityAnalytics.stocks&&model.equityAnalytics.stocks.length)
       snStock=model.equityAnalytics.stocks[0].pct/100;
+    /* CR-0024: the largest line in the scope, its holdings added: a mutual fund or SIF is its matched scheme whatever the
+       plan or option (normalize drops the plan and option words), a PMS strategy or an AIF its record by its exact key, a
+       fund not identified joins only the same name as written; a share, a bond and every other product is each holding
+       apart (the new dashboard's engine/ips.ts schemeLineKey). The first line in file order wins a tie. */
+    var snSchemeOf=null;
     if(model.holdings&&model.holdings.length&&totalCMV){
-      var mx=0; model.holdings.forEach(function(h){if((h.cmvCr||0)>mx)mx=h.cmvCr;});
+      var _sl={}, _slo=[];
+      model.holdings.forEach(function(h,i){
+        var fund=!h.directEquity&&/^(MF|SIF|PMS|AIF)$/.test(h.pcls||''), k;
+        if(fund&&h.perfKey&&(h.perfSrc==='MF'||h.perfSrc==='SIF')) k=h.perfSrc+':'+E.normalize(h.perfKey).join(' ');
+        else if(fund&&h.perfKey&&(h.perfSrc==='PMS'||h.perfSrc==='AIF')) k=h.perfSrc+':'+h.perfKey;
+        else if(fund) k='name:'+(h.name||'');
+        else k='row:'+i;
+        var v=h.cmvCr||0, l=_sl[k];
+        if(!l){ l=_sl[k]={name:h.name||'',cmv:0,top:v,holdings:[]}; _slo.push(l); }
+        else if(v>l.top){ l.top=v; l.name=h.name||''; }
+        l.cmv+=v; l.holdings.push({name:h.name||'',client:h.client||'',cmv:v});
+      });
+      var mx=0; _slo.forEach(function(l){ if(l.cmv>mx){ mx=l.cmv; snSchemeOf=l; } });
       snScheme=mx/totalCMV;
     }
+    var _snPct=function(v){ return (v*100).toFixed(2)+'%'; };
+    var SCHEME_RULE='A scheme is one line whatever its plan, option, folio or holder; a PMS strategy or an AIF is one line by its record; a share or a bond is each holding apart; a name not identified joins only holdings of the same name.';
+    /* the row's Particulars name the line, and the holdings it adds */
+    var schemeParticulars=function(base){ var l=snSchemeOf; if(!l||snScheme==null) return base;
+      return base+': '+l.name+(l.holdings.length>1?' ('+l.holdings.length+' holdings)':''); };
+    var schemeEvidence=function(){ var l=snSchemeOf, a=snScheme; if(!l||a==null) return null;
+      var parts=l.holdings.length>1?', '+l.holdings.length+' holdings added together: '+l.holdings.map(function(x){
+        return x.name+(x.client?' ('+x.client+')':'')+' '+_snPct(x.cmv/l.cmv*a); }).join('; '):', one holding';
+      return 'Single Scheme exposure: '+l.name+', '+_snPct(a)+' of the book'+parts+'. '+SCHEME_RULE; };
     if(model.amc&&model.amc.rows&&model.amc.rows.length)
       snAMC=model.amc.rows[0].pct/100; /* pct of MF total */
 
@@ -13094,7 +13121,8 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       return (dev>=0?'+':'')+dev.toFixed(2)+sfx;
     }
 
-    return {profs:PROFS,rows:IPS_ROWS,actuals:ACTUALS,parseRange:parseIpsRangeNew,fmtActual:fmtActual,getDeviation:getDeviation,
+    return {profs:PROFS,rows:IPS_ROWS,actuals:ACTUALS,snSchemeOf:snSchemeOf,schemeParticulars:schemeParticulars,schemeEvidence:schemeEvidence,   /* CR-0024 */
+      parseRange:parseIpsRangeNew,fmtActual:fmtActual,getDeviation:getDeviation,
       classCMV:{equity:eqCMV,debt:debtCMV,hybrid:hybridCMV,reit:reitCMV,commodity:commodityCMV}};   /* KI-146 */
   };
   function renderIPS(){
@@ -13158,7 +13186,8 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
         if(isNewSub) subCell='<td class="ips-sub-cell" style="background:#D9D9D9;color:#000;border-right:1px solid #BFBFBF;" rowspan="'+spans.sub[i]+'">'+(row[1]||'&nbsp;')+'</td>';
         html+='<tr class="'+(isNewSec?'ips-row-newsec':'')+'">';
         html+=secCell+subCell;
-        html+='<td class="ips-part-cell'+(isNewSec?' ips-part-bold':'')+'">'+row[2]+'</td>';
+        var _part=(calcKey==='snScheme'&&_IPS.schemeParticulars)?_IPS.schemeParticulars(row[2]):row[2];   /* CR-0024: the line it reads */
+        html+='<td class="ips-part-cell'+(isNewSec?' ips-part-bold':'')+'">'+(_part===row[2]?row[2]:_part.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'))+'</td>';
         html+='<td class="ips-range-cell">'+rangeDisp+'</td>';
         html+='<td class="ips-actual-cell">'+actualStr+'</td>';
         html+='<td class="ips-dev-cell '+devCls+'">'+devDisp+'</td>';
@@ -13180,6 +13209,8 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       '<div style="display:flex;align-items:center;gap:8px"><label style="font-family:Cambria,serif;font-size:12px;font-weight:bold">Profile:</label>'+selHtml+'</div>'+
       '</div>'+
       '<div id="ips-tbl-wrap">'+buildTable(storedProf)+'</div>'+
+      /* CR-0024: the holdings the Single Scheme row adds */
+      ((_IPS.schemeEvidence&&_IPS.schemeEvidence())?'<p class="ips-note ips-scheme-note">'+_IPS.schemeEvidence().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</p>':'')+
       '<p class="ips-note">IPS norms per Centricity IPS Profiles. Ranges show the Min&ndash;Max band for the selected profile. Portfolio Actual sourced from the uploaded base file: equity mcap / single sector / single stock from Equity Analytics; single issuer &amp; ratings from Debt Analytics (model groups AA &amp; below incl. BBB); closed-ended from the Liquidity chart. "Within" = inside IPS range; a signed value shows the breach beyond the band.</p>'+
       '</div>';
 

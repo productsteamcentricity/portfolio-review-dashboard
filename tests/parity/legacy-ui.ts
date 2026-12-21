@@ -76,7 +76,9 @@ export function legacyCost(host: LegacyHost, model: any, opt: { direct: boolean;
   return { ...(g.__COST_DATA as Omit<LegacyCost, 'html'>), html: el.innerHTML };
 }
 
-export type LegacyIps = { profs: string[]; rows: any[]; actuals: Record<string, number | null>; fmtActual(v: number | null, unit: string): string; getDeviation(v: number | null, band: string, unit: string): string };
+export type LegacyIps = { profs: string[]; rows: any[]; actuals: Record<string, number | null>; fmtActual(v: number | null, unit: string): string; getDeviation(v: number | null, band: string, unit: string): string;
+  /** CR-0024: the Single Scheme row's Particulars and its evidence (absent before CR-0024). */
+  schemeParticulars?(base: string): string; schemeEvidence?(): string | null };
 
 /**
  * W-180: the live getIPSData on a model, with the Portfolio Cost tab's full-book weighted cost (window.__PORT_COST_FULL, as
