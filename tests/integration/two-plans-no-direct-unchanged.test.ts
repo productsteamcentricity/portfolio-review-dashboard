@@ -61,7 +61,15 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // only through its Audit Log line about the deck; no other slide or cell moves.
 // Re-pinned again by CR-0024 round 2 (D254: schemes only, split spellings joined, one line on the slide): compared again with base
 // 6d0d97d, the same: C-12 and the slide notes on the family deck, the Audit Log lines of the workbooks; no vm hash moves.
-const W115A_DECKS = '51a65d06cb0cf9e20f4eb895da5821cabad3c41a0910e88698fdd5c98398014f';
+// CR-0020 (W-202): re-pinned: the decks gain C-44 Portfolio Observations (and C-45, how many funds do the same job, where the
+// scope has three or more equity funds), so every deck hash moves and each workbook moves only through its Audit Log line
+// about the deck; no section 4 (vm) hash moves. Re-pinned again the same way after the engine's second review round
+// (its page texts) and the C-44 spacing of the fix-up round; still no section 4 hash moves. Re-pinned again the same way
+// by W-205 (the page texts of review V-192 and CIO-E2), and again for its round 2 (D246) and round 3 (the IPS-row sentence; the two CIO pages sheets, the Read Me rows and the Audit
+// Log line in every workbook) and round 4 (count agreement: "one line", never "one lines") and round 5 (the CIO page 1 sheet's evidence columns, workbooks
+// only); no section 4 (vm) hash moves. Re-pinned again by W-223 (CIO pages round 7: one item for several fund houses, the
+// debt in a sector, the unread-returns line under To confirm): the deck-scan list, and the two families' workbooks only.
+const W115A_DECKS = '0f8f50475ce1924853817c70e4360ea8705ec9c80107c8ec819750fcf8c723db';
 // Re-pinned by W-156 (the Moderator's decision D163 (4)(a)): on the Review Snapshot of ZULU and YANKEE the counted fallback
 // reads "Concentration: 1 test could not be assessed on the data supplied." (was "Concentration: could not be assessed ...");
 // the workbooks move only through their Audit Log line (the deck's bytes and SHA-256). Every other part of both files is
@@ -69,8 +77,8 @@ const W115A_DECKS = '51a65d06cb0cf9e20f4eb895da5821cabad3c41a0910e88698fdd5c9839
 // W-166 (re-pinned in W-167): base 44d2230 and this head differ only on the C-05 disclaimer slide (placeholder to the approved
 // text) and in the workbook's Audit Log line about the deck (its bytes and SHA-256); proven part by part by prove-pins.mjs.
 const TWO_FAMILIES = [
-  'pptx 5f0fbb966b80aac439383a21e4021c114abd7f24b5305599b81384528d31260c xlsx 1bdab5a4de4d80a289f9eb1340d3e7b87047b9d02eb8dcb0815012cbd79c9935',
-  'pptx da3eb775e2d7a9dc306b5e6610b60fa47613fc6259ed3bafa678b22aaa325ef1 xlsx 8cd343b61427569a0413f64aa05b74619865ecca3dce213cc76ee20a3d31633b',
+  'pptx 5faf90056a7af5be6c213ca73925112d9e8e435c7b78c0c732f9651c07e55001 xlsx 100b20617df2535d985549da7f962d91d3b9bc8d7847cee89e232d7eff04f14d',
+  'pptx f81c2918f0056ad5c2f7ef5e1fce7ca61e03341aaf6fee0e00afd9cc51c78bac xlsx f1e9ef6116cf5eb74587a56522f8840745faa382ea02fc98170bd817fc38838e',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {

@@ -58,10 +58,12 @@ const SECTIONS: readonly SectionDef[] = [
     c('C-11', 'AMC allocation'), c('C-12', 'IPS compliance'),
   ] },
   { id: 'observations', title: 'Observations', modes: BOTH, divider: false, downloadable: true, slides: [
-    c('C-13', 'Observations'), c('C-14', 'SWOT'),
+    // CR-0020 (D239): Portfolio Observations first; the earlier cards and the SWOT follow when the analyst ticks them
+    c('C-44', 'Portfolio Observations'), c('C-13', 'Observations'), c('C-14', 'SWOT'),
   ] },
   { id: 'analytics-overlap', title: 'Analytics and overlap', modes: BOTH, divider: true, downloadable: true, slides: [
     c('C-15:current', 'Equity analytics'), c('C-16:current', 'Debt analytics'), c('C-17:current', 'Overlap matrix'),
+    c('C-45', 'How many funds do the same job'), // CR-0020 (D239): beside the overlap matrix
     c('C-24', 'Contributors and laggards'), c('C-18', 'Mutual fund equity overview'), c('C-19', 'Mutual fund analysis by category'),
     c('C-20:current', 'Portfolio quants'), c('C-42', 'Historical analytics'), c('C-43', 'Drawdown comparison'),
   ] },

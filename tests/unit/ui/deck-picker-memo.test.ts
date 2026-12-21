@@ -24,7 +24,7 @@ const picker = src('app/src/ui/components/deck-picker.tsx');
 const memo = /useMemo\(\(\) => \(inputs \? deckPlanOf\(inputs\) : null\),\s*\[([^\]]*)\]\)/.exec(picker);
 const deps = (memo?.[1] ?? '').split(',').map((x) => x.trim()).filter((x) => x !== '');
 /** The state path of each input deckInputsOf passes ("overlap: s.overlap" -> overlap -> state.overlap). */
-const body = /export function deckInputsOf\(s: AppState\)[^{]*\{([\s\S]*?)\n\}/.exec(src('app/src/ui/store.ts'))?.[1] ?? '';
+const body = /export function deckInputsOf\(s: AppState[^)]*\)[^{]*\{([\s\S]*?)\n\}/.exec(src('app/src/ui/store.ts'))?.[1] ?? '';
 const fields = [...(/return \{([^}]*)\}/.exec(body)?.[1] ?? '').matchAll(/(\w+): ([^,]+)/g)].map((m) => ({ field: m[1]!, expr: m[2]!.trim() }));
 
 test('the memo lists the state path of every input the plan reads', () => {
@@ -38,6 +38,8 @@ test('the memo lists the state path of every input the plan reads', () => {
     if (f.field === 'mfa') { assert.ok(deps.includes('state.review'), 'W-181: the MF Analysis blocks are the page\'s; their date follows the review (mfaAsOn reads s.review)'); continue; }
     if (f.field === 'cost') { assert.ok(deps.includes('state.cost'), 'W-175: section 9\'s choices (costOfDeck reads state.cost)'); continue; }
     if (f.field === 'ipsProfile') continue; // W-180: read by the C-12 slide at download time, never by the plan
+    if (f.field === 'run') continue; // CR-0020: part of the cio input below
+    if (f.field === 'cio') { assert.ok(deps.includes('state.observations') && deps.includes('inputs?.cio?.run ?? null'), 'CR-0020: the CIO edits and ticks live in state.observations; the run is the memoised engine run (cioRunOfState)'); continue; }
     if (f.field === 'scenario') continue; // W-132: the plan (null in Review Only); no slide plan reads it yet: the piece whose picker reads it (B12) adds state.scenario to the memo and removes this line
     const p = f.expr.replace(/^s\./, 'state.');
     assert.ok(deps.includes(p), `${f.field} (${f.expr}) is not a dependency of the picker's memo: ${deps.join(', ')}`);
@@ -49,8 +51,8 @@ test('a memo run as preact runs it: an overlap tick changes the C-17 state and t
   const at = (state: AppState, dep: string): unknown => dep.replace(/^state\./, '').split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], state);
   let last: { values: unknown[]; plan: DeckPlan } | null = null;
   const planOf = (state: AppState): DeckPlan => {
-    const values = deps.map((d) => at(state, d));
-    if (!last || values.some((v, i) => !Object.is(v, last!.values[i]))) last = { values, plan: deckPlanOf(deckInputsOf(state)!) };
+    const values = deps.filter((d) => d.startsWith('state.')).map((d) => at(state, d)).concat([deckInputsOf(state, 'compute')?.cio?.run ?? null]); // CR-0020: the run is a dependency
+    if (!last || values.some((v, i) => !Object.is(v, last!.values[i]))) last = { values, plan: deckPlanOf(deckInputsOf(state, 'compute')!) }; // CR-0020: the open picker computes the CIO run (deck-picker.tsx)
     return last.plan;
   };
   const w = nodeWiring();

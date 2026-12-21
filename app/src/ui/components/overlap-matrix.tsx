@@ -29,9 +29,9 @@ export { OVERLAP_SCOPE_NOTE } from '../../views/overlap.ts';
 
 const heatClass = (b: HeatBand): string => `heat heat-${b}`;
 
-function Legend() {
+export function Legend({ id = 'overlap-legend' }: { id?: string }) {
   return (
-    <ul class="overlap-legend" id="overlap-legend" aria-label="Heat colours">
+    <ul class="overlap-legend" id={id} aria-label="Heat colours">
       {HEAT_LEGEND.map((e) => (
         <li key={e.band}><span class={`overlap-swatch ${heatClass(e.band)}`} aria-hidden="true" /> {e.label}</li>
       ))}
@@ -39,14 +39,15 @@ function Legend() {
   );
 }
 
-function Matrix({ vm }: { vm: OverlapVM }) {
+/** CR-0020: exported with its id and caption, for page 2 of the CIO pages (the same table and heat colours). */
+export function Matrix({ vm, id = 'overlap-matrix', caption = 'Overlap of each pair of funds ticked, share of the fund\'s whole portfolio' }: { vm: OverlapVM; id?: string; caption?: string }) {
   const idx = vm.matrix.fundIndexes;
   if (idx.length < 2) return null;
   const fund = (i: number) => vm.funds[i]!;
   return (
-    <div class="table-scroll overlap-scroll" tabIndex={0} role="region" aria-labelledby="overlap-matrix-caption">
-      <table class="data overlap-matrix" id="overlap-matrix">
-        <caption id="overlap-matrix-caption">Overlap of each pair of funds ticked, share of the fund's whole portfolio</caption>
+    <div class="table-scroll overlap-scroll" tabIndex={0} role="region" aria-labelledby={`${id}-caption`}>
+      <table class="data overlap-matrix" id={id}>
+        <caption id={`${id}-caption`}>{caption}</caption>
         <thead>
           <tr>
             <th scope="col">Fund</th>

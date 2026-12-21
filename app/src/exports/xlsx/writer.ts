@@ -101,7 +101,7 @@ function sheetXml(s: SheetSpec, index: number, styles: StyleTable, formulas: Map
   parts.push(`<cols>${s.columns.map((c, i) => {
     if (!(c.width > 0 && c.width <= 255)) throw new Error(`workbook: bad width on "${s.name}" ${c.header}`);
     const style = c.defaultStyle ? ` style="${styles.id(c.defaultStyle)}"` : '';
-    return `<col min="${i + 1}" max="${i + 1}" width="${numberText(c.width)}"${style} customWidth="1"/>`;
+    return `<col min="${i + 1}" max="${i + 1}" width="${numberText(c.width)}"${style}${c.hidden ? ' hidden="1"' : ''} customWidth="1"/>`; // W-205 round 5: a hidden column (traceability ids)
   }).join('')}</cols>`);
 
   const rows: string[] = [];

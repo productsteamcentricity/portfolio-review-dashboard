@@ -2,7 +2,7 @@
 
 - **Asked:** 21 Dec 2026, the follow-ups of the independent review of CR-0021: the two dashboards give a holding the same Direct
   row; one fund name of the look-through review.
-- **Status:** built on `fix/cr0026-direct-own-name`, on CR-0021; new dashboard only (`index.html` unchanged); goes live on the
+- **Status:** published on 21 Dec 2026 (PR #279); built on `fix/cr0026-direct-own-name`, on CR-0021; new dashboard only (`index.html` unchanged); goes live on the
   owner's "release".
 - **Review:** one independent review (code and finance together).
 
