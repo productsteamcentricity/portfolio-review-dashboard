@@ -30,7 +30,7 @@ export function ret(s: RetSpec | null): ReturnFacts {
 
 export type DetailSpec = {
   /** By holding id. */
-  holdings?: Record<string, { company?: [string, string] | null; exp?: ExpSpec | null; ret?: RetSpec | null }>;
+  holdings?: Record<string, { company?: [string, string] | [string, string, string | null] | null; exp?: ExpSpec | null; ret?: RetSpec | null }>;
   /** By fund key. */
   funds?: Record<string, { exp?: ExpSpec | null; managers?: string[] | null }>;
   equity?: { exposureCr: number; coverage: number; sectors: Array<[string, number, number]> } | null;
@@ -51,7 +51,7 @@ export function withDetail(facts: PortfolioFacts, s: DetailSpec): PortfolioFacts
   for (const h of facts.holdings) {
     const x = s.holdings?.[h.id];
     holdings[h.id] = {
-      company: x?.company ? v({ key: x.company[0], label: x.company[0], sector: x.company[1], marketCap: null }) : h.product.kind === 'value' && h.product.v === 'EQUITY' ? gap('stock not in the reference') : na('not a share held directly'),
+      company: x?.company ? v({ key: x.company[0], label: x.company[0], sector: x.company[1], marketCap: x.company[2] ?? null }) : h.product.kind === 'value' && h.product.v === 'EQUITY' ? gap('stock not in the reference') : na('not a share held directly'),
       exposure: exp(x?.exp ?? null), returns: ret(x?.ret ?? null),
     };
   }

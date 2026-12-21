@@ -16,7 +16,7 @@ import type { PortfolioFacts } from './facts.ts';
 import { INSIGHT_DEFAULTS } from './defaults.ts';
 
 export type CioTestId =
-  | 'CIO-A1' | 'CIO-A2' | 'CIO-A3' | 'CIO-A4' | 'CIO-A5' | 'CIO-A7' | 'CIO-D1' | 'CIO-D2' | 'CIO-H1' | 'CIO-H2' | 'CIO-X1' | Part2TestId;
+  | 'CIO-A1' | 'CIO-A2' | 'CIO-A3' | 'CIO-A4' | 'CIO-A5' | 'CIO-A7' | 'CIO-D1' | 'CIO-D2' | 'CIO-H1' | 'CIO-H2' | 'CIO-X1' | Part2TestId | Stage2TestId;
 
 /** FRAMEWORK b item 6: section order of the ranking tie-break. */
 export type InsightSection = 'risk' | 'return' | 'cost' | 'construction' | 'data';
@@ -114,7 +114,7 @@ export type CioTest = {
   version: number;
   section: InsightSection;
   /** The family of FRAMEWORK b item 7 (no more than two from one family on page 1). */
-  family: 'same-job' | 'cost' | 'performance' | 'quality' | Part2Family;
+  family: 'same-job' | 'cost' | 'performance' | 'quality' | Part2Family | Stage2Family;
   evaluate: (facts: PortfolioFacts) => TestOutcome;
 };
 
@@ -189,3 +189,28 @@ export type Part2GuardCode =
   | 'return-data-to-confirm' | 'hybrid-no-split' | 'contribution-not-attribution' | 'name-rule'
   // W-201 (review item 7): company weights of a hedged fund counted net of the hedge
   | 'hedged-net';
+
+// ---------------------------------------------------------------------------------------------------------------------
+// W-208 (stage 2): the ids, families and guards of the stage-2 tests (insights/tests/stage2.ts). Registered so that the
+// runner can run them (run-all.ts runStage2Insights); not selected for page 1 or page 2.
+export type Stage2TestId = 'CIO-D3' | 'CIO-D6' | 'CIO-F2' | 'CIO-F3' | 'CIO-G1' | 'CIO-G3' | 'CIO-H3' | 'CIO-I2' | 'CIO-X2' | 'CIO-X4';
+export type Stage2Family = 'alternates' | 'timing' | 'tax';
+export type Stage2GuardCode =
+  | 'index-not-read' | 'young-fund-masked' | 'window-three-years' | 'alpha-is-approximate'
+  | 'not-diversified' | 'alpha-not-category-relative' | 'perpetual-no-maturity' | 'call-date-not-maturity' | 'duration-not-on-file'
+  | 'unrated-not-junk' | 'return-checked-by-d5' | 'rating-map-default'
+  | 'maturity-from-name' | 'name-ambiguous' | 'gold-bond-excluded'
+  | 'commitment-not-drawn' | 'vintage-from-purchase' | 'distributions-in-xirr' | 'cat3-open-ended'
+  | 'own-layer-in-h2' | 'underlying-fee-not-on-file'
+  | 'direct-bonds-no-duration' | 'parallel-shift'
+  | 'purchase-first-row' | 'top-ups-unseen'
+  | 'exemption-not-applied' | 'slab-rate-not-on-file' | 'lots-not-split'
+  // W-208 round 5: index tracking (CIO-D6)
+  | 'etf-read-on-nav' | 'smart-beta-own-index' | 'index-not-identified' | 'index-return-not-on-file'
+  // W-217 (D259): the funds of the same index
+  | 'peers-too-few' | 'peers-trail-alike'
+  // W-222 (V-201 finding A): beyond the funds of the same index on one period only
+  | 'peers-beyond-one-period';
+/** A stage-2 "could mislead" guard. Carried in the finding's figures (`caveats`), not in `guards`, until the language layer
+ * has a clause for each code (its guard table covers exactly Guard['code']): a later piece moves them. */
+export type Stage2Caveat = { code: Stage2GuardCode; subjects: string[]; effect: Guard['effect'] };

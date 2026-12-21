@@ -7,7 +7,7 @@
 // [ ... ] is a context segment: dropped when one of its slots has nothing to print, or, last first, while the sentence
 // states more than four numbers. [?p ... ] is kept only when p is true. Rupees in one sentence share one unit.
 
-import { agreeAfterCount, bps, bpsNumber, count, inrToCr, joinList, money, moneyUnitOf, pct, ratio, share, sharePct, type MoneyUnit } from './format.ts';
+import { agreeAfterCount, bps, bpsNumber, count, inrToCr, joinList, money, moneyUnitOf, pct, ratio, share, sharePct, sharePctBeside, type MoneyUnit } from './format.ts';
 import { countNumbers, MAX_NUMBERS } from './lint.ts';
 
 export const NUMBER_KINDS = ['money', 'inr', 'share', 'sharepct', 'pct', 'bps', 'bpsn', 'ratio', 'count'] as const;
@@ -82,7 +82,8 @@ export function get(view: unknown, path: string): unknown {
 
 const present = (v: unknown): boolean => v !== null && v !== undefined && !(Array.isArray(v) && v.length === 0) && !(typeof v === 'number' && !Number.isFinite(v));
 
-export type RenderContext = { items: Readonly<Record<string, string>>; names: readonly string[] };
+/** W-238: `unit`, when given, is the unit of every rupee figure of the sentence (a line under a total in the total's unit). */
+export type RenderContext = { items: Readonly<Record<string, string>>; names: readonly string[]; unit?: MoneyUnit };
 
 /** W-223: a list's item template on one element, its segments resolved as a sentence's are ([?p ...] kept only when the
  * element's p is true; [ ... ] dropped when one of its slots has nothing to print), so no template part is printed raw. */
@@ -110,7 +111,8 @@ function slotText(p: Slot, view: unknown, unit: MoneyUnit, atStart: boolean, ctx
     case 'money': return rec(money(v as number, unit));
     case 'inr': return rec(money(inrToCr(v as number), unit));
     case 'share': return rec(share(v as number));
-    case 'sharepct': return rec(sharePct(v as number));
+    // W-238: {sharepct:p:limit} prints p beside the view's limit with the decimals that keep it on its side (format.ts)
+    case 'sharepct': return rec(p.item ? sharePctBeside(v as number, get(view, p.item)) : sharePct(v as number));
     case 'pct': return rec(pct(v as number));
     case 'bps': return rec(bps(v as number));
     case 'bpsn': return rec(bpsNumber(v as number));
@@ -134,7 +136,7 @@ export function renderSentence(src: string, view: unknown, ctx: RenderContext): 
     && n.parts.every((p) => p.t === 'lit' || present(get(view, p.path)))));
   const build = (): Rendered => {
     const flat = nodes.flatMap((n, i) => (!keep[i] ? [] : n.t === 'seg' ? n.parts : [n]));
-    const unit = moneyUnitOf(moneyOf(flat, view, ctx));
+    const unit = ctx.unit ?? moneyUnitOf(moneyOf(flat, view, ctx));
     const trace: TraceEntry[] = [];
     let text = '';
     // W-205 round 4: the words after a count of one agree with it (format.ts agreeAfterCount), whatever slot prints them

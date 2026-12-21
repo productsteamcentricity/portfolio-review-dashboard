@@ -255,8 +255,21 @@ export function breachesLimit(f: InsightFinding): boolean {
  * children: a share beyond its limit is valued on its own base (a fund house on the mutual fund book, a stock on the equity
  * looked through, an issuer on the debt, a scheme on the portfolio); a band by the rupees to its edge; a cost by its rupees a
  * year above the ceiling. 0 for a finding that breaches nothing. The one order of the breaches on page 1, larger first. */
+const beyondCr = (pct: number, limit: number, baseCr: number): number => (pct > limit ? ((pct - limit) / 100) * baseCr : 0);
+
+/** W-236: the houses of a CIO-B4 house finding above the cap, each with its own share, its money and its own Crore beyond the
+ * cap (on the mutual fund book, as excessCrOf values it), largest first; excessCrOf adds these, house by house. Empty for any
+ * other finding. */
+export function b4HousesBeyond(f: InsightFinding): Array<{ key: string; house: string; cr: number; pctOfMfBook: number; beyondCr: number }> {
+  if ((f.testId as string) !== 'CIO-B4') return [];
+  const fig = f.figures as Record<string, any>;
+  if (fig.kind !== 'house') return [];
+  return ((fig.over ?? [fig]) as Array<{ key?: string; house: string; cr: number; pctOfMfBook: number }>)
+    .map((h) => ({ key: h.key ?? '', house: h.house, cr: h.cr, pctOfMfBook: h.pctOfMfBook, beyondCr: beyondCr(h.pctOfMfBook, fig.capPct, fig.mfBookCr) }));
+}
+
 export function excessCrOf(f: InsightFinding): number {
-  const beyond = (pct: number, limit: number, baseCr: number): number => (pct > limit ? ((pct - limit) / 100) * baseCr : 0);
+  const beyond = beyondCr;
   const xs = [f, ...(f.children ?? [])].filter((x) => breachesLimit({ ...x, children: [] })).map((x) => {
     const fig = x.figures as Record<string, any>;
     switch (x.testId) {
@@ -264,7 +277,7 @@ export function excessCrOf(f: InsightFinding): number {
       case 'CIO-B3': return beyond(fig.pctOfEquity, fig.limitPct, fig.equityExposureCr);
       case 'CIO-F1': return beyond(fig.pctOfDebt, fig.limitPct, fig.debtCr);
       // D264 (a): one item for every house above the cap: the mutual fund money above the cap, house by house, added
-      case 'CIO-B4': return ((fig.over ?? [fig]) as Array<{ pctOfMfBook: number }>).reduce((t, h) => t + beyond(h.pctOfMfBook, fig.capPct, fig.mfBookCr), 0);
+      case 'CIO-B4': return b4HousesBeyond(x).reduce((t, h) => t + h.beyondCr, 0);
       case 'CIO-B5': { const l = (fig.largestNonLiquid ?? fig.largest) as { valueCr: number; pct: number }; return l.pct > fig.limitPct ? l.valueCr * (1 - fig.limitPct / l.pct) : 0; }
       case 'CIO-E2': return Math.max(0, ...((fig.out ?? []) as Array<{ edgeCr: number }>).map((o) => o.edgeCr));
       case 'CIO-H2C': return typeof fig.rupeesOverPerYear === 'number' && fig.rupeesOverPerYear > 0 ? fig.rupeesOverPerYear / 1e7 : 0;

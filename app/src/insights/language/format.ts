@@ -44,6 +44,15 @@ export const share = (frac: number): string => `${grouped(frac * 100, 1)}%`;
 /** A percentage number with one decimal: 70 -> "70.0%" (page 2's shares of the book are percentage numbers). */
 export const sharePct = (pct: number): string => `${grouped(pct, 1)}%`;
 
+/** W-238: a percentage number printed beside a limit it is on the other side of: one decimal, or as many more (at most four)
+ * as it takes for the printed share to stand on its own side of the printed limit (25.01 beside a cap of 25 -> "25.01%", never
+ * "25.0%"). A share on the limit, or a limit that is no number, prints as sharePct. */
+export function sharePctBeside(pct: number, limit: unknown): string {
+  if (typeof limit !== 'number' || !Number.isFinite(limit) || pct === limit) return sharePct(pct);
+  for (let dp = 1; dp < 4; dp++) if (pct > limit ? roundTo(pct, dp) > roundTo(limit, dp) : roundTo(pct, dp) < roundTo(limit, dp)) return `${grouped(pct, dp)}%`;
+  return `${grouped(pct, 4)}%`;
+}
+
 /** An overlap or a band, a percentage number in whole percent: 49.24 -> "49%"; under 1 keeps one decimal. */
 export const pct = (p: number): string => (p > 0 && roundTo(p, 0) === 0 ? `${grouped(p, 1)}%` : `${grouped(p, 0)}%`);
 

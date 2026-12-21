@@ -161,3 +161,61 @@ export const PAGE1_DEFAULTS = Object.freeze({
   d4MinBookGainShare: 0.05,
   d4MinLineGainCr: 0.1,
 });
+
+/** W-208 (stage 2): FRAMEWORK's figures for the stage-2 tests and the worker's defaults where FRAMEWORK gives none. Each is
+ * a DEFAULT AWAITING THE OWNER ("FRAMEWORK" marks the framework's own figure); listed in the W-208 report. */
+export const STAGE2_DEFAULTS = Object.freeze({
+  /** CIO-D3: an active equity fund is read from this share of the book, percent (FRAMEWORK). */
+  d3MinFundPct: 2,
+  /** CIO-D3: 3Y alpha against the category's average at least this (percent) is ahead, at most minus this behind; between,
+   * level. W-208 round 2: 1.0 (V-195: a three-year alpha's error is wider than half a point; was 0.5). */
+  d3AlphaBandPct: 1.0,
+  /** CIO-D3 (worker's): downside capture at or under this (percent) "falls clearly less"; at or above 100 "falls as much". */
+  d3LowCapturePct: 95,
+  /** CIO-D3 (worker's): the positive needs the "earned" funds to hold at least this share of the funds read. */
+  d3PositiveMinShare: 0.5,
+  /** CIO-F2: relevant when the debt look-through is at least this share of the book (FRAMEWORK). */
+  f2MinDebtShare: 0.1,
+  /** CIO-F2 (worker's): the source's "AA & Below" group at least this share of the debt exposure, percent. */
+  f2LowGradeMinPctOfDebt: 10,
+  /** CIO-F3: one maturity year at least this share of the bonds dated by name, percent (FRAMEWORK). */
+  f3YearMinPctOfBonds: 30,
+  /** CIO-G1: relevant from this many PMS and AIF lines (FRAMEWORK) holding at least this share of the book (FRAMEWORK d). */
+  g1MinLines: 4,
+  g1MinShare: 0.05,
+  /** CIO-G1 (worker's): the SEBI minimum ticket, Crore: a line now worth less is under its own product's floor. */
+  g1PmsTicketCr: 0.5,
+  g1AifTicketCr: 1,
+  /** CIO-G3: an AIF line held at least this many years (FRAMEWORK). */
+  g3MinYears: 3,
+  /** CIO-D6 (W-208 round 5): an index fund or ETF trails its index when the gap is beyond its own expense ratio plus this
+   * margin (D255's rule for stage 1's cost-tracked funds), on more than one period; a holding of at least this share of
+   * the book, percent (the worker's default, awaiting the owner). */
+  d6CostMarginBp: 25,
+  d6MinFundPct: 1,
+  /** CIO-D6 (W-217, the Moderator's decision D259, awaiting the owner): an index fund or ETF needs attention only when its
+   * gap beyond its own fee exceeds the median gap beyond fee of the other funds that track the same index (same plan kind,
+   * same dates) by more than this margin, basis points, on both periods, with at least d6MinPeers peers on each. */
+  d6PeerMarginBp: 25,
+  d6MinPeers: 3,
+  /** CIO-H3: a fund of funds from this share of the book, percent (FRAMEWORK). */
+  h3MinFundPct: 1,
+  /** CIO-X2: recent money from this share of the invested value (FRAMEWORK), within this many days of the review. */
+  x2RecentMinShare: 0.3,
+  x2RecentDays: 365,
+  // W-208 round 2 (D252)
+  /** CIO-X4: the highest slab rate before surcharge and cess (both regimes, tax year 2026-27): the upper figure prices every
+   * gain without a flat rate at it, with the year's highest surcharge and cess from engine/tax/rules.ts. */
+  x4TopSlabRate: 0.3,
+  /** CIO-X4, a ONE-OFF cost: material from both this many rupees and this share of the value sold; attention from both
+   * of the second pair (worker's defaults). */
+  x4MinRupees: 100_000, x4MinShareOfValue: 0.01,
+  x4AttentionRupees: 1_000_000, x4AttentionShareOfValue: 0.03,
+  /** CIO-D3 (V-195 item 3): the positive needs the funds read to cover at least this share of the eligible money. */
+  d3PositiveMinCoverage: 0.9,
+  /** CIO-I2 (V-195): the breach is "attention" only from this many years beyond the band (and the loss on the excess at
+   * least the attention floor in rupees or basis points of the book); below it, watch. */
+  i2BreachFloorYears: 0.25,
+  /** CIO-F2 (V-195 item 12): a default leads ("attention") only from D-030's 1% of the book or this many rupees. */
+  f2DefaultAttentionRupees: 1_000_000,
+});
