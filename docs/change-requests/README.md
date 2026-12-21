@@ -33,4 +33,5 @@ Monthly data refreshes are recorded separately in [`../refresh-log/`](../refresh
 | [CR-0017](CR-0017-debt-averages-sif-names-market-update.md) | 16 Dec 2026 | Hybrids in the debt averages, Tata SIF names, editable Market Update slides | Published 17 Dec 2026 (PR #271) |
 | [CR-0018](CR-0018-pms-aif-dates.md) | 17 Dec 2026 | The PMS and AIF tables state their own dates; performance refresh of 15 Dec 2026 | In review |
 | [CR-0019](CR-0019-own-risk-record-impact-speed-recent-market.md) | 18 Dec 2026 | MF Analysis reads a fund's own risk record; shares in the Rebalancing Impact; commodity-sector equity funds in the look-through; faster deck download and opening; two more editable Market Update slides, on both dashboards | In review |
+| [CR-0024](CR-0024-ips-single-scheme.md) | 21 Dec 2026 | The IPS single-scheme row reads a scheme's total in the scope (its plans, folios and holders added), on both dashboards | In review |
 | CR-0015 | 13 Dec 2026 | The live page's join of IRR-file transactions to holdings (prepared for the owner's approval, not published) | In preparation (the change request file comes with its branch) |
