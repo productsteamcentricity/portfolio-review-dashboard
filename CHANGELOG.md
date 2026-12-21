@@ -21,6 +21,8 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   children's fund takes only a list of the same kind and plan; a house's own words ("CASE") are not part of a scheme's name.
 - **Fund box:** each sleeve's list of holdings states the market value looked through beside the count ("1 of 2 holdings
   included in the Equity analysis (CMV 10.00 of 20.00 Cr)").
+- **Open follow-ups:** [KI-533](docs/KNOWN_ISSUES.md) (a scheme name with no record of its own follows its performance match, as on
+  main) and [KI-536](docs/KNOWN_ISSUES.md) (retirement, pension and children's plans with no name match and no performance record).
 - `index.html` MD5 `915A9B7A94DC684942D9D2D8BF1FDA9A` → `81ABA6611D13E468C4382B57FD30A1CC` (14,826,281 → 14,836,381 bytes). Record:
   [CR-0023](docs/change-requests/CR-0023-own-lookthrough.md).
 

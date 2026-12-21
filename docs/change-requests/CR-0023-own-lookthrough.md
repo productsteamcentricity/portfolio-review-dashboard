@@ -3,8 +3,11 @@
 - **Asked:** 18 Dec 2026, the owner, on fund-name matching: check every fund and section, so that each fund's figures are its
   own. This change covers the look-through on the current dashboard; CR-0021 covers performance, Direct plans, risk, expense
   ratios and managers.
-- **Status:** built on `fix/cr0023-own-lookthrough`, on top of CR-0021; goes live only on the owner's "publish".
-- **Review:** one independent review (code and finance together).
+- **Status:** built on `fix/cr0023-own-lookthrough`, on top of CR-0021; joined with CR-0021 and CR-0024 on `feat/live-batch-3`
+  (21 Dec 2026); goes live only on the owner's "publish".
+- **Review:** one independent review (code and finance together), and a short recheck of round 2: go, with the follow-ups below.
+- **Open follow-ups:** [KI-533](../KNOWN_ISSUES.md) (a scheme name with no record of its own follows its performance match, as on
+  main) and [KI-536](../KNOWN_ISSUES.md) (retirement, pension and children's plans with no name match and no performance record).
 
 ## The rule (current dashboard)
 
