@@ -1,7 +1,7 @@
 {
  "schema": "w241-cio-main-pins/1",
- "source": "main c5875a12 (before CR-0025), tests/helpers/cio-main-outputs.ts on both parity books, Asia/Kolkata",
- "note": "SHA-256 of what the two CIO pages print with the default IPS profile and no value of the analyst: texts, view-models, the decks of sections observations and analytics-overlap, the workbook; every scope",
+ "source": "main c5875a12 (before CR-0025), tests/helpers/cio-main-outputs.ts on both parity books, in Asia/Kolkata and in UTC",
+ "note": "SHA-256 of what the two CIO pages print with the default IPS profile and no value of the analyst: texts, view-models, the decks of sections observations and analytics-overlap, the workbook; every scope; on main, family-a's workbook depends on the time zone (its IRR-file dates), so the workbook digests are kept per zone",
  "pins": {
   "family-a family texts": "b9c298516abd8b931330ab592ca6fb380f3f73c4e4b92be08d8ea76742fe68f1",
   "family-a family page1-vm": "323aef6125393f9e58df96d0ac5eec94ed17dc0f563ca0c9acc3997c64a9f61f",
@@ -69,5 +69,12 @@
   "sweep-1 advisor:ds_62e1e8a9619b deck observations": "6cb057e162c0e3b47930faeb8d6b4583d5dc3870df52efa2a642abf65599b57e",
   "sweep-1 advisor:ds_62e1e8a9619b deck analytics-overlap": "6a336345090d61a97287be61a00b167eda0cea9aa8d8eba2b31f5c9bb326bd20",
   "sweep-1 advisor:ds_62e1e8a9619b workbook": "9d06e981156655668c74b4c55b02311ba60a5ed1bc759db8c68311f168fec4ad"
+ },
+ "pinsUtc": {
+  "family-a family workbook": "0d63ac3d509cc1a9618549a736ee7f70f546ae94dc343f828d94afc3a367cbb1",
+  "family-a client:cl_52bff5266f67 workbook": "8df134880ff31f9967527cd834e3908ba5fd8468c41782d586b227b892d82e04",
+  "family-a client:cl_52bff2266f67 workbook": "88f84f5a1930daa38ffdc7e952f0b77e1baa056cad33931508b0c3c1afcef199",
+  "family-a advisor:ds_62e1e8a9619b workbook": "ab4607aab627ba9b3cb57db96f6dd9a120ae9ca0c35ff5bec956b234b51c09b6",
+  "family-a advisor:ds_4a3708e3b3c5 workbook": "33777d98f9b6aa2f15c4702846fd9c88b048a5036850d192130bed9968ee700a"
  }
 }

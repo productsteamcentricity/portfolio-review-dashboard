@@ -202,11 +202,18 @@ describe('W-241 (b): an analyst\'s band moves the CIO sentence and the IPS row t
 });
 
 describe('W-241 (c): the default profile with nothing of the analyst\'s prints what main printed', () => {
-  const PINS = (JSON.parse(fs.readFileSync(path.join(REPO, 'tests', 'parity', 'cio-main-pins.json'), 'utf8')) as { pins: Record<string, string> }).pins;
+  const file = JSON.parse(fs.readFileSync(path.join(REPO, 'tests', 'parity', 'cio-main-pins.json'), 'utf8')) as { pins: Record<string, string>; pinsUtc: Record<string, string> };
+  // main's family-a workbook depends on the time zone (its IRR-file dates): its digests are kept for both zones the tests run in;
+  // in any other zone those few are not compared
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const PINS: Record<string, string> = tz === 'UTC' || tz === 'Etc/UTC' ? { ...file.pins, ...file.pinsUtc }
+    : tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta' ? file.pins : Object.fromEntries(Object.entries(file.pins).filter(([k]) => !(k in file.pinsUtc)));
   for (const id of PARITY_BOOKS) {
     test(`${id}: texts, view-models, the C-44 and C-45 section decks and the workbook, at every scope, digest for digest`, async () => {
-      const { pins } = await cioOutputsOf(id);
+      const { pins: got } = await cioOutputsOf(id);
       const want = Object.fromEntries(Object.entries(PINS).filter(([k]) => k.startsWith(`${id} `)));
+      const pins = Object.fromEntries(Object.entries(got).filter(([k]) => k in want));
+      if (Object.keys(PINS).length === Object.keys(file.pins).length) assert.deepEqual(Object.keys(got).sort(), Object.keys(want).sort(), 'the same outputs, scope for scope');
       assert.ok(Object.keys(want).length >= 18, 'pins for every scope');
       assert.deepEqual(pins, want);
     });
