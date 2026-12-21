@@ -4,11 +4,18 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
-### Changed (CR-0026, new dashboard; in review)
+### Added (CR-0020, new dashboard; in review)
+- **CIO observation pages 1 and 2:** "Portfolio observations" in section 3 (slide C-44) and "Funds doing the same job" in
+  section 4 (slide C-45), each with a workbook sheet. An item states what needs attention, what is right or what must be confirmed
+  first, with its figures, base and coverage; it can be edited, opened to its evidence and ticked in or out of the deck. The earlier
+  observation slides stay available and are off by default with these pages. `index.html` unchanged. Record:
+  [CR-0020](docs/change-requests/CR-0020-cio-observation-pages.md).
+
+### Changed (CR-0026, new dashboard; live on 21 Dec 2026, PR #279)
 - **Direct rows** of mutual funds with no Regular record, or with no Direct twin, read the Direct record of the holding's own
   name, as on the current dashboard; "Banking and PSU" reads the same with and without the word "Debt". `index.html` unchanged.
 
-### Changed (CR-0024, on both dashboards; in review)
+### Changed (CR-0024, on both dashboards; live on 21 Dec 2026, PR #278)
 - **IPS Profile Compliance, Single Scheme exposure** reads the largest scheme in the scope with its holdings added: a mutual fund
   or SIF whatever the plan, option, folio or holder; a PMS strategy or an AIF by its record; a fund not matched by the line its name
   normalises to, never a guess. Shares, bonds, deposits, REITs and InvITs are not on this row (the single-stock and single-issuer
@@ -18,7 +25,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   on main's page alone `C622D597` → `5973DB06`, 14,816,484 bytes). Record:
   [CR-0024](docs/change-requests/CR-0024-ips-single-scheme.md).
 
-### Changed (CR-0023, current dashboard; in review)
+### Changed (CR-0023, current dashboard; live on 21 Dec 2026, PR #278)
 - **Look-through:** a mutual fund's equity, debt or hybrid look-through is a holdings list of its own scheme (a pinned name, its
   own name, or a list of its performance record's scheme, any plan or option), as on the new dashboard. A fund without a list of
   its own is listed as not looked through, and the sleeve's figures count only the funds that are. A retirement, pension or
