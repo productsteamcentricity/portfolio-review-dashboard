@@ -311,9 +311,11 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // CR-0024 (W-209): re-pinned after comparing every file of the two-families IRR fixture with base 6d0d97d, part by part: the
 // family deck moves only on C-12 (the Single Scheme row names its scheme; its evidence is in the slide notes); each workbook moves
 // only through its Audit Log line about the deck; no other slide or cell moves.
+// Re-pinned again by CR-0024 round 2 (D254: schemes only, split spellings joined, one line on the slide): compared again with base
+// 6d0d97d, the same: C-12 and the slide notes on the family deck, the Audit Log lines of the workbooks; no vm hash moves.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '1864dc196a732419a82c0457e846b2c181f9037ab6327f0a8a042577cf8c46d5', book: '24d7faf9b1488cf7d1f4f843069a332c3499a23c575e19b5b5a24a4493b00feb', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
-  ZULU: { deck: '9bd7b63060c69d3d6f4e2b56185296b5b7bc3606a3ebdc7b5fd0bd8fc7c58a72', book: '62a3ddd478788cd6b8ed8711a830aa50009bef5da3dc9487529e79f41d7f75cf', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
+  Z2: { deck: '21ad6d321fede3f9ca3c79c114afa67ead8d32d7d295172a6b7fb0400ae8d6cb', book: 'f13afedd787f279caca60174fb360e4644e731aac34c7b627a582aecdc5d44a0', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
+  ZULU: { deck: '5f0fbb966b80aac439383a21e4021c114abd7f24b5305599b81384528d31260c', book: 'f3833e5081a1cda86eadbfc76cacf47e78204ccd8dde56bdecd9ab1d636d2fa6', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {
