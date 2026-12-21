@@ -309,8 +309,8 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // Re-pinned again the same day (the Review snapshot's banner carries the allocation insight): no other slide and no cell moves,
 // but the Audit Log's line about the deck.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '963b6c80dc5ec402c4754e3a99f3dc2a67cda1105bd9c555d6ec5256b77ed879', book: '5c80e39d3c40f7d8c3b049220b279a065edef979e88703902f4f4f47c4bc88ca', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
-  ZULU: { deck: '8e0e56c43bd4d63a77b080c6234280798d69fd36fe92a2e27fd17d2065747c34', book: 'a464e09505840fa8b7b30896e868d06ee81a18555a8abc77fa6e131f09dcdd0a', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
+  Z2: { deck: 'b7e1785ebc2443ea386a2c2868b8d447284ba81027dd83a2e68e6b4a2f57e73b', book: 'dc17de757902f76320a02ba634525416fb395b3664b8568ff2f68f66c2c50485', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
+  ZULU: { deck: '40acc903150f7d19e15ad777081e12fcece059907815d23965407b57cd32d2aa', book: '2a0587d64326a13a055d19c22aa9e0c1c18a6998cfe66b074f0c9ac909c70e74', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

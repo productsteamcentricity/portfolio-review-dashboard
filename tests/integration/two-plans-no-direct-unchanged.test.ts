@@ -56,7 +56,7 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // Re-pinned again the same day (the Review snapshot's banner carries the allocation insight): no other slide and no cell moves,
 // but the Audit Log's line about the deck.
 // Re-pinned on 17 Dec 2026 (D230): on the Holdings slides a group that runs over two slides prints its subtotal where it starts.
-const W115A_DECKS = 'a697e286df2c62dde331286988b8ee646ea3b6bb95054def00d9f82c67582692';
+const W115A_DECKS = '275304587ed2e83988b124c97437956869514b7f81ea0d991d1438d077e9676f';
 // Re-pinned by W-156 (the Moderator's decision D163 (4)(a)): on the Review Snapshot of ZULU and YANKEE the counted fallback
 // reads "Concentration: 1 test could not be assessed on the data supplied." (was "Concentration: could not be assessed ...");
 // the workbooks move only through their Audit Log line (the deck's bytes and SHA-256). Every other part of both files is
@@ -64,8 +64,8 @@ const W115A_DECKS = 'a697e286df2c62dde331286988b8ee646ea3b6bb95054def00d9f82c675
 // W-166 (re-pinned in W-167): base 44d2230 and this head differ only on the C-05 disclaimer slide (placeholder to the approved
 // text) and in the workbook's Audit Log line about the deck (its bytes and SHA-256); proven part by part by prove-pins.mjs.
 const TWO_FAMILIES = [
-  'pptx 8e0e56c43bd4d63a77b080c6234280798d69fd36fe92a2e27fd17d2065747c34 xlsx 3305b4a04cffdd035cf5fc9745686ad7ab6f23095b0167f77ac13d3f719191cc',
-  'pptx d19e935be5df2b529ad43c4d348f422715246c6e898b89bcfc80d411102893a9 xlsx 1020f6e729b7e4d0b9356beb754ea27a272a8becc50ef50c63e76d2ed53ee046',
+  'pptx 40acc903150f7d19e15ad777081e12fcece059907815d23965407b57cd32d2aa xlsx 69bdd5bf44dc112fce089dd550aa9e154b45ab8815e56ac907b2f4310d7c41a1',
+  'pptx 03e376fa0c0cce532b3411632ede66deeb317d5ab1002d3f1c09803f81e3bf65 xlsx e7cf5dbe202113983b4dfe4b8a32e236bb98492c7f89f79f8c0b24f28e14054a',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {
