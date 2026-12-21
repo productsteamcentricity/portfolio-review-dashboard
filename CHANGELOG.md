@@ -13,6 +13,10 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - `index.html` MD5 `CAE808D0191324B7988F5A180114E5A4` → `9A63E8810C6E59670426720076B18FDF` (14,841,303 → 14,842,372 bytes; applied after
   CR-0024). Record: [CR-0027](docs/change-requests/CR-0027-ips-market-value.md).
 
+### Changed (CR-0026, new dashboard; in review)
+- **Direct rows** of mutual funds with no Regular record, or with no Direct twin, read the Direct record of the holding's own
+  name, as on the current dashboard; "Banking and PSU" reads the same with and without the word "Debt". `index.html` unchanged.
+
 ### Changed (CR-0024, on both dashboards; in review)
 - **IPS Profile Compliance, Single Scheme exposure** reads the largest scheme in the scope with its holdings added: a mutual fund
   or SIF whatever the plan, option, folio or holder; a PMS strategy or an AIF by its record; a fund not matched by the line its name

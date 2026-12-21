@@ -49,6 +49,8 @@ import { inMfBook } from '../aggregate/amc.ts';
 import { isShareHolding } from '../match/resolve-holdings.ts';
 import { holdingClass, nonMfRule, type ProductClassRule } from '../match/product-class.ts';
 import { directTwin, directTwinIndex, isDirectKey, singlePlanFor, singlePlanKey, type DirectTwinIndex } from '../match/rekey.ts';
+import { directOwnByName, directOwnIndex, directOwnOptions, type DirectOwnIndex } from '../match/direct-own.ts';
+import type { MatchOptions } from '../match/instrument.ts';
 import config from '../../config/performance.json' with { type: 'json' };
 
 export type BucketKey = 'Equity MF' | 'Hybrid MF' | 'Debt MF' | 'Commodity MF' | 'PMS' | 'AIF' | 'SIF' | 'Direct Equity';
@@ -490,6 +492,21 @@ function twinIndexOf(block: object): DirectTwinIndex {
   return ix;
 }
 
+/** CR-0026: one own-name index per pair of Direct and Regular blocks (the blocks are not changed after they are read). */
+type OwnLookup = { ix: DirectOwnIndex; opts: MatchOptions };
+const OWN_INDEX = new WeakMap<object, WeakMap<object, OwnLookup>>();
+function ownIndexOf(s: PerformanceSources): OwnLookup {
+  const dir = s.MF_DIRECT!, reg = s.MF ?? {};
+  let byReg = OWN_INDEX.get(dir);
+  if (!byReg) { byReg = new WeakMap(); OWN_INDEX.set(dir, byReg); }
+  let o = byReg.get(reg);
+  if (!o) {
+    o = { ix: directOwnIndex(Object.keys(dir), Object.keys(reg)), opts: directOwnOptions([Object.keys(reg), Object.keys(s.SIF ?? {}), Object.keys(s.AIF ?? {})]) };
+    byReg.set(reg, o);
+  }
+  return o;
+}
+
 function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: PerformanceSources, direct: boolean, noTwin: string[], planIndex: DirectTwinIndex | null = null): PerfBucket {
   const def = CFG.buckets.find((b) => b.key === bucket)!;
   const cols = def.cols;
@@ -501,6 +518,8 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
     else byCat.set(c, [x]);
   }
   const directKeys = direct && s.MF_DIRECT ? twinIndexOf(s.MF_DIRECT) : new Map<string, readonly string[]>();
+  /* CR-0026: the Direct record by the holding's own name (match/direct-own.ts), with the new dashboard's matcher */
+  const ownIx = direct && bucket.endsWith(' MF') && s.MF_DIRECT ? ownIndexOf(s) : null;
   const source = bucket === 'PMS' ? 'PMS_PERF' : bucket === 'AIF' ? 'AIF_PERF' : bucket === 'SIF' ? 'SIF_PERF' : bucket === 'Direct Equity' ? 'STOCK_RET' : 'MF_PERF';
   const mfBucket = bucket.endsWith(' MF');
   const sifDirect = direct && bucket === 'SIF' && s.SIF_DIRECT ? s.SIF_DIRECT : null;
@@ -527,7 +546,10 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
         const known = seen.get(dedup);
         if (known) { known.holdingIds.push(x.h.id); continue; }
         let row: FundRow;
+        let own: string | null = null;
         const name = bucket === 'PMS' && x.key ? x.key : x.h.instrumentName;
+        /* CR-0026: a mutual fund with no Regular record reads, in the Direct list, the Direct record of its own name */
+        const ownNoKey = ownIx && !x.key ? directOwnByName(x.h.instrumentName, ownIx.ix, ownIx.opts) : null;
         if (pr?.plan === 'direct' && twinRecord) {
           row = fundRow(name, pr.key, twinRecord, cols, 'direct-holding', 'MF_PERF_DIRECT', [x.h.id], s.priceDay?.MF_DIRECT);
         } else if (pr?.plan === 'direct' || pr?.plan === 'direct-no-record') {
@@ -543,11 +565,16 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
           /* CR-0021: and any other single-plan key (singlePlanKey: no plan marker), as the live page; only for a holding
              whose own name states no plan or reads as an ETF's (singlePlanFor) */
           else if (((/(^| )etfs?( |$)/.test(categoryKey(x.key)) && !/ (fund of funds?|fofs?) /.test(categoryKey(x.key))) || singlePlanKey(x.key)) && singlePlanFor(x.h.instrumentName, x.key)) row = fundRow(name, x.key, x.record, cols, 'single-plan', source, [x.h.id], priceDayOfBucket(s, bucket));
+          /* CR-0026: no twin and no single plan: the Direct record of the holding's own name, the Regular record
+             competing (when that record is the best match, the scheme has no Direct record of its own here) */
+          else if (ownIx && (own = directOwnByName(x.h.instrumentName, ownIx.ix, ownIx.opts, x.key)) !== null) row = fundRow(name, own, s.MF_DIRECT![own]!, cols, 'direct', 'MF_PERF_DIRECT', [x.h.id], s.priceDay?.MF_DIRECT);
           else {
             row = fundRow(name, null, null, cols, 'no-direct-twin', 'MF_PERF_DIRECT', [x.h.id]);
             for (const t of cols) row.r[t] = missing(STATUS.NOT_AVAILABLE, 'no Direct plan of this scheme in the Direct data');
             noTwin.push(name);
           }
+        } else if (ownNoKey !== null) {
+          row = fundRow(name, ownNoKey, s.MF_DIRECT![ownNoKey]!, cols, 'direct', 'MF_PERF_DIRECT', [x.h.id], s.priceDay?.MF_DIRECT);
         } else if (sifDirect && sifKeys && x.key) {
           /* CR-0016: a SIF's own Direct plan, or a blank row; never its Regular figures in the Direct list */
           const twin = directTwin(x.key, sifKeys);

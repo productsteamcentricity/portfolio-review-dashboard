@@ -1,7 +1,9 @@
 /* ============================================================================
    CR-0021: the new dashboard's records for every spelling of the union
    measurement: Regular (resolveInstrument over the MF universe), the Direct
-   plan (directTwin, else the single-plan rule) and SIF. The look-through,
+   plan (directTwin, else the single-plan rule, else, CR-0026, the Direct
+   record of the holding's own name, match/direct-own.ts; with no Regular
+   record, that record) and SIF. The look-through,
    risk, expense-ratio and manager blocks are keyed by the Regular record.
 
    node tools/cr0021-union/app.mts <root> <spellings.json> <out.json>
@@ -24,6 +26,12 @@ const ctx = buildMatchContext({
   OWNER_FUND_ALIASES: fs.existsSync(ownerFile) ? JSON.parse(fs.readFileSync(ownerFile, 'utf8')) : undefined,
 });
 const idx = rk.directTwinIndex(Object.keys(block('MF_PERF_DIRECT')));
+/* CR-0026: the Direct list's own-name lookup (performance.ts buildBucket), where the root has it */
+const dOwnPath = path.resolve(root, 'app/src/engine/match/direct-own.ts');
+const dOwn = fs.existsSync(dOwnPath) ? await imp('app/src/engine/match/direct-own.ts') : null;
+const dIx = dOwn ? dOwn.directOwnIndex(Object.keys(block('MF_PERF_DIRECT')), Object.keys(block('MF_PERF'))) : null;
+const dOpts = dOwn ? dOwn.directOwnOptions([Object.keys(block('MF_PERF')), Object.keys(block('SIF_PERF')), Object.keys(block('AIF_PERF'))]) : undefined;
+const byOwn = (name: string, R: string | null): string | null => (dOwn && dIx ? dOwn.directOwnByName(name, dIx, dOpts, R) : null);
 const single = (name: string, k: string): boolean => (rk.singlePlanFor ? rk.singlePlanFor(name, k) : rk.singlePlanKey ? rk.singlePlanKey(k) : (/(^| )etfs?( |$)/i.test(k) && !/fof/i.test(k)));
 const spellings: { name: string }[] = JSON.parse(fs.readFileSync(inp, 'utf8'));
 const t0 = Date.now();
@@ -42,7 +50,7 @@ const ltOf = (b: string, name: string, R: string | null): string | null => {
 const res: Record<string, { R: string | null; D: string | null; SIF: string | null; EQ: string | null; DB: string | null; HY: string | null }> = {};
 for (const o of spellings) {
   const R = resolveInstrument({ name: o.name, amc: '' }, ctx.universes.MF, ctx.crosswalk, ctx.options).vendorKey ?? null;
-  const D = R ? (rk.directTwin(R, idx) ?? (single(o.name, R) ? R : null)) : null;
+  const D = R ? (rk.directTwin(R, idx) ?? (single(o.name, R) ? R : byOwn(o.name, R))) : byOwn(o.name, null);
   const SIF = ctx.universes.SIF ? (resolveInstrument({ name: o.name, amc: '' }, ctx.universes.SIF, ctx.crosswalk, ctx.options).vendorKey ?? null) : null;
   res[o.name] = { R, D, SIF, EQ: ltOf('EQ', o.name, R), DB: ltOf('DB', o.name, R), HY: ltOf('HY', o.name, R) };
 }
