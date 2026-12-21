@@ -12,9 +12,11 @@
   IPS allocation rows on market value with the hybrid sleeves, and a dash for the unlisted rows with no unlisted holding (OD-13,
   KI-066), on both dashboards. Round 2 (the Moderator's ruling D268, review V-209): a hybrid with no split on file is on no
   allocation row and its amount is stated under the IPS table and on the IPS slide; a hybrid's debt sleeve is capped at what its
-  equity sleeve leaves. Open: the owner's question on an arbitrage fund's hedged equity (KI-540). The page: release 3's page + the
-  two CR-0027 scripts = 14,843,219 bytes, MD5 `C1F05F3CDF79344549BA01A449757521`, SHA-256
-  `0618e643ca5f52d3e104350a9cd2c7c70df0df69851e15d83051f84623172628`; `/next/` changes (the IPS group and C-12).
+  equity sleeve leaves. Round 3 (22 Dec 2026, W-237; main c5875a1 with the CIO pages merged in): the cash row weighs each holding's
+  debt cash by the debt the Debt row counts for it, and a holding in no IPS asset class is on no row and stated. Open: the owner's
+  question on an arbitrage fund's hedged equity (KI-540); the negative cash rows only the new look-through reads (KI-541). The page:
+  release 3's page + the three CR-0027 scripts = 14,845,477 bytes, MD5 `8BA7FF3C13F12C924E2DC5D574124B99`, SHA-256
+  `a832aa9d60bf3b7977c9de937afb61f618aeacddb774c2e205859d2b4005f6cb`; `/next/` changes (the IPS group and C-12, the CIO pages' allocation sentences).
   Waits for the owner's word.
 
 - **November 2026 data refresh (15 Dec 2026):** live with PR #257 (merged 15 Dec 16:42, main `6bcf80b`): performance, SIF, look-through, risk ratios and expense
