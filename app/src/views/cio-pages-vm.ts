@@ -213,8 +213,14 @@ function evidenceCtx(facts: PortfolioFacts, labelOf: (k: string) => string, all:
   for (const g of all.flatMap((x) => [x, ...(x.children ?? [])])) {
     for (const c of g.rows.companies) names.set(c.key, c.label);
     for (const h of g.rows.holdings) names.set(h.id, h.name);
-    const fig = g.figures as { house?: string; line?: { key: string; label: string } };
-    for (const sub of g.subjects) if (sub.startsWith('house:') && typeof fig.house === 'string') names.set(sub.slice(6), fig.house);
+    const fig = g.figures as { house?: string; over?: Array<{ key: string; house: string }>; line?: { key: string; label: string } };
+    // W-233 (V-202 item 1): an item of several fund houses names each house's figures with that house (D264 a)
+    const houseOf = new Map((fig.over ?? []).map((h) => [h.key, h.house]));
+    for (const sub of g.subjects) {
+      if (!sub.startsWith('house:')) continue;
+      const own = houseOf.get(sub.slice(6)) ?? (typeof fig.house === 'string' ? fig.house : undefined);
+      if (own !== undefined) names.set(sub.slice(6), own);
+    }
     if (fig.line) names.set(fig.line.key, fundName(fig.line.label));
     // W-218 (V-199 item 8): a sleeve of the IRR tree by its client (above a client's scope) and its asset class
     for (const i of (g.figures as { issues?: Array<{ code: string; subject: string; client?: string | null }> }).issues ?? []) {
