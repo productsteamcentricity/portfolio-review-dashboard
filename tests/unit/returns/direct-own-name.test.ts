@@ -43,6 +43,17 @@ describe('CR-0026: the Direct record of the holding\'s own name', () => {
     assert.equal(own('Aditya Birla SL Gilt Fund(G)-Instant Gain-Direct Plan', 'Aditya Birla SL Gilt Fund-Reg(G)'), 'Aditya Birla SL Gilt Fund(G)-Instant Gain-Direct Plan');
     assert.equal(own('Alpha Unknown Fund - Direct Plan - Growth'), null);
   });
+  test('review V-205 F1: a children\'s scheme keeps the word Savings: "Children\'s Gift Fund-Savings" never reads "Children\'s Fund"', () => {
+    /* the review's 26 spellings, and the same in upper case */
+    const base = ["HDFC Children's Gift Fund-Savings(Lock In)", "HDFC Children's Gift-Savings(Lock In)"];
+    const tails = ['', '-Direct Plan', '-Reg(G)', '(G)-Direct Plan', ' - Regular Plan - Growth', ' - Direct Plan - Growth', ' Regular Growth', ' Direct Growth', ' - Growth Option', ' Growth', ' - Direct - Growth'];
+    const mixed = base.flatMap((b) => tails.map((t) => b + t));
+    const names = [...mixed, ...mixed.map((m) => m.toUpperCase())];
+    assert.equal(names.length, 44);
+    for (const n of names) assert.equal(own(n), null, n);
+    /* the retirement names keep their own record (the word Savings is still dropped after Retirement) */
+    assert.equal(own('HDFC Retirement Savings Fund - Equity Plan - Direct Plan - Growth'), 'HDFC Retirement Fund-Equity Plan(G)-Direct Plan');
+  });
   test('a former name in brackets is not looked up', () => {
     assert.equal(own('Zeta Fund (Formerly Known as HDFC Retirement Savings Fund - Equity Plan) - Direct Plan - Growth'), null);
   });

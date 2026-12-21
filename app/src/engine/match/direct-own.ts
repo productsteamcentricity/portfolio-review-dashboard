@@ -6,8 +6,9 @@
 // Direct key that the guarded name matcher (instrument.ts matchInstrument: the exact name, then the fuzzy step with every
 // guard: index numbers and families, form, retirement and children's plans, PF sub-plans) gives for its own name, with
 // two conditions taken from the live page:
-//   - a former name in brackets ("(Formerly Known as ...)") is not part of the name looked up, nor, in a retirement,
-//     pension or children's scheme, the word "Savings" ("Retirement Savings Fund" is the table's "Retirement Fund");
+//   - a former name in brackets ("(Formerly Known as ...)") is not part of the name looked up, nor, after the word
+//     Retirement, the word "Savings" ("Retirement Savings Fund" is the table's "Retirement Fund"; a children's
+//     scheme keeps the word, which there names a scheme of its own);
 //   - the Regular table's ETFs compete with the Direct keys, and when one of them is the best match the holding is that
 //     ETF, not a Direct scheme: no Direct record (the ETF has one plan; the caller's single-plan rule does not apply to a
 //     holding without a Regular record, so the row shows dashes).
@@ -16,11 +17,14 @@
 // and the caller shows the blank row (CLAUDE.md rule 3).
 
 import { normalize } from './normalize.ts';
-import { etfForm, matchInstrument, NEW_BUILD_MATCHING, optionOf, referenceVocabulary, SOLUTION_WORD, type MatchOptions, type TokenCache } from './instrument.ts';
+import { etfForm, matchInstrument, NEW_BUILD_MATCHING, optionOf, referenceVocabulary, type MatchOptions, type TokenCache } from './instrument.ts';
 
 const ADJUSTED = /[(]adjusted[)]/gi;
 const HAS_ADJUSTED = /[(]adjusted[)]/i;
-const FORMER = /[(]\s*(?:formerly known as|formerly|erstwhile|earlier known as)[^)]*[)]?/gi;
+/** "Retirement Savings" (or "Retirement Sav"): the only place where the word Savings is dropped for a second look-up. */
+const RETIREMENT_SAVINGS = /\bretirement\s+sav(ings)?\b/i;
+const RETIREMENT_SAVINGS_WORD = /\b(retirement)\s+sav(?:ings)?\b/gi;
+const FORMER =/[(]\s*(?:formerly known as|formerly|erstwhile|earlier known as)[^)]*[)]?/gi;
 
 /** The Direct keys under their names without "(Adjusted)", each name to its key (a plain key before an adjusted one). */
 export type DirectOwnIndex = { names: readonly string[]; keyOf: ReadonlyMap<string, string>; rivals: readonly string[]; rivalSet: ReadonlySet<string>; cache: TokenCache };
@@ -58,9 +62,10 @@ export function directOwnByName(holdingName: string, ix: DirectOwnIndex, opts?: 
     return key !== null && optionOf(key) === optionOf(holdingName) ? key : null;
   };
   const own = look(name);
-  if (own !== null || !SOLUTION_WORD.test(name) || !/\bsav(ings)?\b/i.test(name)) return own;
-  /* the registrars' "Retirement Savings Fund" is the table's "Retirement Fund": in a retirement, pension or children's
-     scheme the word Savings names no other scheme (the matcher's solution guard keeps the kind and the plan), so a name
-     that finds nothing is asked once more without it */
-  return look(name.replace(/\bsav(ings)?\b/gi, ' '));
+  if (own !== null || !RETIREMENT_SAVINGS.test(name)) return own;
+  /* the registrars' "Retirement Savings Fund" is the table's "Retirement Fund", so a retirement name that finds nothing
+     is asked once more without the word Savings. Only there: in a children's scheme the word names a scheme of its own
+     ("HDFC Children's Gift Fund-Savings(Lock In)" is not "HDFC Children's Fund", which has its own expense ratio), so
+     such a name keeps the word and, with no record of its own, shows dashes (review V-205 F1) */
+  return look(name.replace(RETIREMENT_SAVINGS_WORD, '$1 '));
 }
