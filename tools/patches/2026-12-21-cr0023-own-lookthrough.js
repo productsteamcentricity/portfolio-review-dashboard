@@ -1,44 +1,47 @@
 /* ============================================================================
    2026-12-21 — CR-0023: a holding's look-through is a holdings list of its OWN
-   scheme, never another fund's (the rule of the new dashboard,
+   scheme, never another fund's (as on the new dashboard,
    app/src/engine/lookthrough/provider.ts recordIn and recordOfFund).
 
    Before: a mutual fund's equity, debt or hybrid look-through was found by
    matching its name a second time, fuzzily, against the keys of
-   EQUITY_ANALYTICS / DEBT_ANALYTICS / HYBRID_ANALYTICS. A fund with no list of
-   its own could so take the list of another scheme of the same house.
+   EQUITY_ANALYTICS / DEBT_ANALYTICS / HYBRID_ANALYTICS, and the best candidate
+   was taken whatever scheme it was.
 
    Now (engine block, computeReview, the mutual-fund class only; PMS and AIF
-   are unchanged):
+   are unchanged). The name match against the block is still made; its answer
+   is taken only when it is the holding's own scheme:
    1. a record the analyst uploaded in this session (a key the embedded
       reference data does not have, or marked `uploaded`) is tried first, by
       name, as before;
-   2. else the record of the holding's own scheme: the scheme is the holding's
-      performance record (its MF_PERF match, the same match as its performance
-      row), and its record is
-        a. the record joined to that MF_PERF key: the same key; else the only
-           MF_PERF key with the same normalised name, the same plan (Direct or
-           not) and the same option (Growth, IDCW, Bonus); else the same with the
-           word "fund" ignored; else a pinned alias (ALIASES); a key claimed by
-           two records is used by neither unless one is its exact key;
-        b. else, among the records with the same normalised name as the MF_PERF
-           key (the plan and option words are not part of a normalised name, so
-           the Regular, Direct, Growth and IDCW variants of one scheme share it),
-           the key itself, else the only one of the same plan, else the only
-           Growth one of that plan, else the only record of that name;
-      "Same scheme" is so decided by the normalised name (normalize(), the
-      matcher's own): plan and option variants of one scheme share a portfolio
-      and a list; a different scheme has a different normalised name;
-   3. else, among the records no MF_PERF scheme has, the holding's exact
-      normalised name or a pinned alias (ALIASES); never a fuzzy candidate;
-   4. else none: the holding is listed under the sleeve as "No MF analytics data
-      for this scheme" and counted as not looked through, as an unmatched fund
-      always was.
+   2. a pinned alias (ALIASES), or a record whose normalised name is the
+      holding's (also with the word "fund" ignored: "Balanced Hybrid -Reg(G)"
+      is "Balanced Hybrid Fund-Reg(G)");
+   3. a record of the scheme of the holding's performance record (its MF_PERF
+      match, the same match as its performance row): the same normalised name
+      as that key (also with the word "fund" ignored), or the record joined to
+      that key (below);
+   4. no record matched by name at all: the record joined to the holding's
+      performance record, if any;
+   5. else none: the holding is listed under its sleeve as "No MF analytics
+      data for this scheme" and counted as not looked through, as an unmatched
+      fund always was.
+   One scheme is one normalised name: normalize() drops the plan and option
+   words, so the Regular, Direct, Growth and IDCW variants of a scheme share a
+   portfolio and a list; a different scheme has a different name. The record
+   joined to an MF_PERF key (the new dashboard's rekeyBlock and recordOfFund):
+   the record of the same key; else the record that is the only one to give
+   that key's normalised name, plan (Direct or not) and option (Growth, IDCW,
+   Bonus), or the same with the word "fund" ignored, or a pinned alias (a key
+   claimed by two records goes to neither unless one is its exact key); else,
+   among the records of the key's normalised name, the only one of its plan,
+   the only Growth one of its plan, or the only one.
    The rule is exposed as window.OWN_LOOKTHROUGH (index, record, key) for the
    measurement scripts and tests; ENGINE's surface is unchanged.
 
    Measured both ways (CLAUDE.md rule 4) over the union of CR-0021
-   (tools/cr0021-union/); pinned by tools/regression/CR-0023-own-lookthrough.js.
+   (tools/cr0021-union/, lookthrough.js); pinned by
+   tools/regression/CR-0023-own-lookthrough.js.
 
      node tools/patches/2026-12-21-cr0023-own-lookthrough.js
    ========================================================================== */
@@ -49,10 +52,9 @@ applyPatch('CR-0023: a holding\'s look-through is a list of its own scheme', [
   { label: 'the own-scheme look-through record (window.OWN_LOOKTHROUGH)',
     from: '  try{ window.DIRECT_OWN={key:directOwnKey, singlePlan:singlePlanKey, singlePlanFor:singlePlanFor}; }catch(e){}   /* for the proposed-funds block (UI) */\n',
     to: '  try{ window.DIRECT_OWN={key:directOwnKey, singlePlan:singlePlanKey, singlePlanFor:singlePlanFor}; }catch(e){}   /* for the proposed-funds block (UI) */\n' +
-        '  /* CR-0023: a holding\'s look-through record is a record of its OWN scheme (the new dashboard\'s rule,\n' +
-        '     lookthrough/provider.ts recordIn): the record of its performance record\'s scheme, else, among the records no\n' +
-        '     MF_PERF scheme has, its exact normalised name or a pinned alias; else none. One scheme is one normalised name\n' +
-        '     (plan and option words are not part of it): its Regular, Direct, Growth and IDCW variants share one list. */\n' +
+        '  /* CR-0023: a holding\'s look-through record is a record of its OWN scheme: a pin, its own normalised name, or a\n' +
+        '     record of its performance record\'s scheme; never another fund\'s. One scheme is one normalised name (plan and\n' +
+        '     option words are not part of it): its Regular, Direct, Growth and IDCW variants share one list. */\n' +
         '  function _ltHas(o,k){ return Object.prototype.hasOwnProperty.call(o,k); }\n' +
         '  function _ltPush(o,k,v){ if(_ltHas(o,k)) o[k].push(v); else o[k]=[v]; }\n' +
         '  function ltWords(k){ return String(k==null?"":k).toLowerCase().split(/[^a-z0-9]+/).filter(function(w){ return w!==""; }).join(" "); }\n' +
@@ -62,19 +64,19 @@ applyPatch('CR-0023: a holding\'s look-through is a list of its own scheme', [
         '    for(var i=0;i<LT_IDCW.length;i++){ if(w.indexOf(LT_IDCW[i])>=0) return "idcw"; } return w.indexOf(" bonus ")>=0 ? "bonus" : "growth"; }\n' +
         '  function ltName(k,noFund){ var t=normalize(k); if(noFund) t=t.filter(function(w){ return w!=="fund"; }); return t.join(" "); }\n' +
         '  function ltId(k,noFund){ return ltName(k,noFund)+"|"+(ltDirect(k)?"direct":"regular")+"|"+ltOption(k); }\n' +
+        '  function ltSame(a,b){ var x=ltName(a,true); return x!=="" && (ltName(a)===ltName(b) || x===ltName(b,true)); }\n' +
         '  var _ltU=null;\n' +
         '  function ltUniverse(mfKeys){\n' +
-        '    var sig=mfKeys.length+"|"+mfKeys[0]+"|"+mfKeys[mfKeys.length-1];\n' +
-        '    if(_ltU && (_ltU.keys===mfKeys || (_ltU.sig===sig && _ltU.all===mfKeys.join("\\u0001")))) return _ltU;\n' +
-        '    var u={keys:mfKeys, sig:sig, all:mfKeys.join("\\u0001"), set:{}, id:{}, idNF:{}};\n' +
+        '    var all=mfKeys.join("\\u0001");\n' +
+        '    if(_ltU && (_ltU.keys===mfKeys || _ltU.all===all)) return _ltU;\n' +
+        '    var u={keys:mfKeys, all:all, set:{}, id:{}, idNF:{}};\n' +
         '    mfKeys.forEach(function(k){ u.set[k]=1; _ltPush(u.id,ltId(k),k); _ltPush(u.idNF,ltId(k,true),k); });\n' +
         '    return (_ltU=u);\n' +
         '  }\n' +
-        '  /* the index of one block\'s mutual-fund records (keys) against the MF_PERF keys (mfKeys): each record joined to\n' +
-        '     the MF_PERF key of its scheme (the new dashboard\'s rekeyBlock), the records by normalised name, and the records\n' +
-        '     no MF_PERF key has */\n' +
+        '  /* one block\'s mutual-fund records (keys) against the MF_PERF keys (mfKeys): each record joined to the MF_PERF key of\n' +
+        '     its scheme (the new dashboard\'s rekeyBlock), and the records by normalised name */\n' +
         '  function ownLtIndex(keys, mfKeys){\n' +
-        '    var U=ltUniverse(mfKeys), claims={}, order=[], joined={}, taken={}, byName={}, unlisted=[];\n' +
+        '    var U=ltUniverse(mfKeys), claims={}, order=[], joined={}, byName={};\n' +
         '    keys.forEach(function(b){\n' +
         '      var u=null, via="name", same, near, a;\n' +
         '      if(_ltHas(U.set,b)){ u=b; via="exact"; }\n' +
@@ -88,12 +90,11 @@ applyPatch('CR-0023: a holding\'s look-through is a list of its own scheme', [
         '    });\n' +
         '    order.forEach(function(u){ var l=claims[u], ex=l.filter(function(x){ return x.via==="exact"; });\n' +
         '      if(l.length===1) joined[u]=l[0].b; else if(ex.length===1) joined[u]=ex[0].b; });\n' +
-        '    Object.keys(joined).forEach(function(u){ taken[joined[u]]=1; });\n' +
-        '    keys.forEach(function(k){ _ltPush(byName,ltName(k),k); if(!_ltHas(taken,k)) unlisted.push(k); });\n' +
-        '    return {joined:joined, byName:byName, unlisted:unlisted, memo:{}};\n' +
+        '    keys.forEach(function(k){ _ltPush(byName,ltName(k),k); });\n' +
+        '    return {joined:joined, byName:byName, memo:{}};\n' +
         '  }\n' +
-        '  /* the record of the scheme of an MF_PERF key: the joined record, else among the records of the same normalised\n' +
-        '     name the key itself, the only one of its plan, the only Growth one of its plan, or the only one; else null */\n' +
+        '  /* the record joined to an MF_PERF key: its rekeyed record, else among the records of the key\'s normalised name the\n' +
+        '     key itself, the only one of its plan, the only Growth one of its plan, or the only one; else null */\n' +
         '  function ownLtRecord(ix, pk){\n' +
         '    if(!pk) return null;\n' +
         '    if(_ltHas(ix.memo,pk)) return ix.memo[pk];\n' +
@@ -109,14 +110,16 @@ applyPatch('CR-0023: a holding\'s look-through is a list of its own scheme', [
         '    }\n' +
         '    ix.memo[pk]=r; return r;\n' +
         '  }\n' +
-        '  /* a holding\'s record: its scheme\'s (pk = its MF_PERF match), else its exact normalised name or a pinned alias among\n' +
-        '     the records no MF_PERF scheme has; never a fuzzy candidate; none: null */\n' +
-        '  function ownLtKey(ix, name, pk){\n' +
-        '    var k=ownLtRecord(ix,pk); if(k!==null) return k;\n' +
-        '    var ak=normalize(name).join(" "), u=ix.unlisted, i;\n' +
-        '    if(_ltHas(ALIASES,ak)){ if(ALIASES[ak]==="") return null; if(u.indexOf(ALIASES[ak])>=0) return ALIASES[ak]; }\n' +
-        '    for(i=0;i<u.length;i++){ if(ltName(u[i])===ak) return u[i]; }\n' +
-        '    return null;\n' +
+        '  /* a holding\'s record, from its name match in the block (k0) and its performance record (pk): k0 when it is a pin, the\n' +
+        '     holding\'s own name or a record of pk\'s scheme; no name match: pk\'s record; else null (another scheme\'s) */\n' +
+        '  function ownLtKey(ix, name, k0, pk){\n' +
+        '    if(k0){\n' +
+        '      var ak=normalize(name).join(" ");\n' +
+        '      if((_ltHas(ALIASES,ak) && ALIASES[ak]===k0) || ltSame(name,k0)) return k0;\n' +
+        '      if(pk && (k0===ownLtRecord(ix,pk) || ltSame(pk,k0))) return k0;\n' +
+        '      return null;\n' +
+        '    }\n' +
+        '    return ownLtRecord(ix,pk);\n' +
         '  }\n' +
         '  try{ window.OWN_LOOKTHROUGH={index:ownLtIndex, record:ownLtRecord, key:ownLtKey}; }catch(e){}   /* measurement and tests */\n' },
   { label: 'computeReview: a mutual fund\'s look-through by its own scheme',
@@ -143,8 +146,8 @@ applyPatch('CR-0023: a holding\'s look-through is a list of its own scheme', [
         '      for(i=0;i<_ltPools.length;i++){ if(_ltPools[i].cand===cand) p=_ltPools[i]; }\n' +
         '      if(!p){ var emb=[], up=[];\n' +
         '        cand.forEach(function(c){ var e=blk[c]; ((e&&e.uploaded===true)||(emb0&&!_ltHas(emb0,c)) ? up : emb).push(c); });\n' +
-        '        p={cand:cand, up:up, ix:ownLtIndex(emb,mfKeys)}; _ltPools.push(p); }\n' +
+        '        p={cand:cand, up:up, emb:emb, ix:ownLtIndex(emb,mfKeys)}; _ltPools.push(p); }\n' +
         '      if(p.up.length){ k=matchInstrument(h.name,h.amc,p.up,cache); if(k) return k; }\n' +
-        '      return ownLtKey(p.ix, h.name, matchInstrument(h.name,h.amc,mfKeys,cacheMF));\n' +
+        '      return ownLtKey(p.ix, h.name, p.emb.length?matchInstrument(h.name,h.amc,p.emb,cache):null, matchInstrument(h.name,h.amc,mfKeys,cacheMF));\n' +
         '    }\n' },
 ]);

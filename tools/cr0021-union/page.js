@@ -54,7 +54,7 @@ function runLoaded(E, REF, W, spellings) {
     } else r.D = null;
     const lb = blockOf(o, r.R);
     /* CR-0023: the page's own-scheme rule where the page has it (window.OWN_LOOKTHROUGH), else its name match */
-    if (lb) r[lb] = OL ? OL.key(LTX[lb] || (LTX[lb] = OL.index(LT[lb], U.R)), n, r.R) : E.matchInstrument(n, '', LT[lb], LTC[lb]);
+    if (lb) { const k0 = E.matchInstrument(n, '', LT[lb], LTC[lb]); r[lb] = OL ? OL.key(LTX[lb] || (LTX[lb] = OL.index(LT[lb], U.R)), n, k0, r.R) : k0; }
     r.RISK = RM ? RM.keyOfHolding({ name: n, perfSrc: r.R ? 'MF' : null, perfKey: r.R }) : null;
     r.ER = erKey(r.R);
     r.MGR = r.R && MGR[r.R] ? r.R : null;

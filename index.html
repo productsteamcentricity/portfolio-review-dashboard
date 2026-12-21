@@ -797,10 +797,9 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     return !/\b(reg|regular|direct|dir)\b/i.test(String(name||"")) || etfForm(normalize(name));
   }
   try{ window.DIRECT_OWN={key:directOwnKey, singlePlan:singlePlanKey, singlePlanFor:singlePlanFor}; }catch(e){}   /* for the proposed-funds block (UI) */
-  /* CR-0023: a holding's look-through record is a record of its OWN scheme (the new dashboard's rule,
-     lookthrough/provider.ts recordIn): the record of its performance record's scheme, else, among the records no
-     MF_PERF scheme has, its exact normalised name or a pinned alias; else none. One scheme is one normalised name
-     (plan and option words are not part of it): its Regular, Direct, Growth and IDCW variants share one list. */
+  /* CR-0023: a holding's look-through record is a record of its OWN scheme: a pin, its own normalised name, or a
+     record of its performance record's scheme; never another fund's. One scheme is one normalised name (plan and
+     option words are not part of it): its Regular, Direct, Growth and IDCW variants share one list. */
   function _ltHas(o,k){ return Object.prototype.hasOwnProperty.call(o,k); }
   function _ltPush(o,k,v){ if(_ltHas(o,k)) o[k].push(v); else o[k]=[v]; }
   function ltWords(k){ return String(k==null?"":k).toLowerCase().split(/[^a-z0-9]+/).filter(function(w){ return w!==""; }).join(" "); }
@@ -810,19 +809,19 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     for(var i=0;i<LT_IDCW.length;i++){ if(w.indexOf(LT_IDCW[i])>=0) return "idcw"; } return w.indexOf(" bonus ")>=0 ? "bonus" : "growth"; }
   function ltName(k,noFund){ var t=normalize(k); if(noFund) t=t.filter(function(w){ return w!=="fund"; }); return t.join(" "); }
   function ltId(k,noFund){ return ltName(k,noFund)+"|"+(ltDirect(k)?"direct":"regular")+"|"+ltOption(k); }
+  function ltSame(a,b){ var x=ltName(a,true); return x!=="" && (ltName(a)===ltName(b) || x===ltName(b,true)); }
   var _ltU=null;
   function ltUniverse(mfKeys){
-    var sig=mfKeys.length+"|"+mfKeys[0]+"|"+mfKeys[mfKeys.length-1];
-    if(_ltU && (_ltU.keys===mfKeys || (_ltU.sig===sig && _ltU.all===mfKeys.join("\u0001")))) return _ltU;
-    var u={keys:mfKeys, sig:sig, all:mfKeys.join("\u0001"), set:{}, id:{}, idNF:{}};
+    var all=mfKeys.join("\u0001");
+    if(_ltU && (_ltU.keys===mfKeys || _ltU.all===all)) return _ltU;
+    var u={keys:mfKeys, all:all, set:{}, id:{}, idNF:{}};
     mfKeys.forEach(function(k){ u.set[k]=1; _ltPush(u.id,ltId(k),k); _ltPush(u.idNF,ltId(k,true),k); });
     return (_ltU=u);
   }
-  /* the index of one block's mutual-fund records (keys) against the MF_PERF keys (mfKeys): each record joined to
-     the MF_PERF key of its scheme (the new dashboard's rekeyBlock), the records by normalised name, and the records
-     no MF_PERF key has */
+  /* one block's mutual-fund records (keys) against the MF_PERF keys (mfKeys): each record joined to the MF_PERF key of
+     its scheme (the new dashboard's rekeyBlock), and the records by normalised name */
   function ownLtIndex(keys, mfKeys){
-    var U=ltUniverse(mfKeys), claims={}, order=[], joined={}, taken={}, byName={}, unlisted=[];
+    var U=ltUniverse(mfKeys), claims={}, order=[], joined={}, byName={};
     keys.forEach(function(b){
       var u=null, via="name", same, near, a;
       if(_ltHas(U.set,b)){ u=b; via="exact"; }
@@ -836,12 +835,11 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     });
     order.forEach(function(u){ var l=claims[u], ex=l.filter(function(x){ return x.via==="exact"; });
       if(l.length===1) joined[u]=l[0].b; else if(ex.length===1) joined[u]=ex[0].b; });
-    Object.keys(joined).forEach(function(u){ taken[joined[u]]=1; });
-    keys.forEach(function(k){ _ltPush(byName,ltName(k),k); if(!_ltHas(taken,k)) unlisted.push(k); });
-    return {joined:joined, byName:byName, unlisted:unlisted, memo:{}};
+    keys.forEach(function(k){ _ltPush(byName,ltName(k),k); });
+    return {joined:joined, byName:byName, memo:{}};
   }
-  /* the record of the scheme of an MF_PERF key: the joined record, else among the records of the same normalised
-     name the key itself, the only one of its plan, the only Growth one of its plan, or the only one; else null */
+  /* the record joined to an MF_PERF key: its rekeyed record, else among the records of the key's normalised name the
+     key itself, the only one of its plan, the only Growth one of its plan, or the only one; else null */
   function ownLtRecord(ix, pk){
     if(!pk) return null;
     if(_ltHas(ix.memo,pk)) return ix.memo[pk];
@@ -857,14 +855,16 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     }
     ix.memo[pk]=r; return r;
   }
-  /* a holding's record: its scheme's (pk = its MF_PERF match), else its exact normalised name or a pinned alias among
-     the records no MF_PERF scheme has; never a fuzzy candidate; none: null */
-  function ownLtKey(ix, name, pk){
-    var k=ownLtRecord(ix,pk); if(k!==null) return k;
-    var ak=normalize(name).join(" "), u=ix.unlisted, i;
-    if(_ltHas(ALIASES,ak)){ if(ALIASES[ak]==="") return null; if(u.indexOf(ALIASES[ak])>=0) return ALIASES[ak]; }
-    for(i=0;i<u.length;i++){ if(ltName(u[i])===ak) return u[i]; }
-    return null;
+  /* a holding's record, from its name match in the block (k0) and its performance record (pk): k0 when it is a pin, the
+     holding's own name or a record of pk's scheme; no name match: pk's record; else null (another scheme's) */
+  function ownLtKey(ix, name, k0, pk){
+    if(k0){
+      var ak=normalize(name).join(" ");
+      if((_ltHas(ALIASES,ak) && ALIASES[ak]===k0) || ltSame(name,k0)) return k0;
+      if(pk && (k0===ownLtRecord(ix,pk) || ltSame(pk,k0))) return k0;
+      return null;
+    }
+    return ownLtRecord(ix,pk);
   }
   try{ window.OWN_LOOKTHROUGH={index:ownLtIndex, record:ownLtRecord, key:ownLtKey}; }catch(e){}   /* measurement and tests */
   function matchInstrument(name, amc, candidates, candNormCache){
@@ -2333,9 +2333,9 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       for(i=0;i<_ltPools.length;i++){ if(_ltPools[i].cand===cand) p=_ltPools[i]; }
       if(!p){ var emb=[], up=[];
         cand.forEach(function(c){ var e=blk[c]; ((e&&e.uploaded===true)||(emb0&&!_ltHas(emb0,c)) ? up : emb).push(c); });
-        p={cand:cand, up:up, ix:ownLtIndex(emb,mfKeys)}; _ltPools.push(p); }
+        p={cand:cand, up:up, emb:emb, ix:ownLtIndex(emb,mfKeys)}; _ltPools.push(p); }
       if(p.up.length){ k=matchInstrument(h.name,h.amc,p.up,cache); if(k) return k; }
-      return ownLtKey(p.ix, h.name, matchInstrument(h.name,h.amc,mfKeys,cacheMF));
+      return ownLtKey(p.ix, h.name, p.emb.length?matchInstrument(h.name,h.amc,p.emb,cache):null, matchInstrument(h.name,h.amc,mfKeys,cacheMF));
     }
 
     /* KI-007: invested value (and so Total Gain/Loss = CMV - invested) is totalled only over the
