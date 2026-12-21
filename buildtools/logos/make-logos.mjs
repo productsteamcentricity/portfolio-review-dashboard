@@ -14,13 +14,16 @@
 //     (dark form). No box: every pixel outside the mark is fully transparent.
 //   - "Centricity Global Private Client": the mark and the word "Centricity" cut from the Invictus logo (its rows above
 //     the "Invictus Private Wealth" line), with the tagline under the word in a script face, in the house gold
-//     (tokens.json "gold"), its capitals about 62% of the word's, starting under the word's "C" and running past its end.
+//     (tokens.json "gold"), as wide as the word (from the left of its "C" to the right of its "y"), its top clear of
+//     the descender of the "y". The decks place this logo taller on a dark title band (0.62 in, the others 0.54 in).
 // Text is drawn by headless Edge or Chrome (tests/browser/lib/cdp.mjs) with a font installed with Windows; nothing is
 // downloaded. The PNGs are written by png.js: grey + alpha or RGBA, no metadata.
 //
 //   node buildtools/logos/make-logos.mjs                     writes buildtools/logos/logos.json
 //   node buildtools/logos/make-logos.mjs --candidates <png>  also draws the tagline in each candidate script face
 //   node buildtools/logos/make-logos.mjs --preview <png>     also draws the three logos, both forms, on white and black
+//   node buildtools/logos/make-logos.mjs --sizes <png>       also draws the tagline sizes weighed (the first, half way,
+//                                                            as wide as the word, and that placed taller) on a title band
 //   node buildtools/logos/make-logos.mjs --check             makes them again and compares with logos.json (same
 //                                                            browser and fonts only: text rendering differs by machine)
 
@@ -48,9 +51,14 @@ export const LOGOS = [
 export const FACES = ['Vivaldi', 'French Script MT', 'Script MT', 'Segoe Script', 'Gabriola', 'Kunstler Script'];
 /** Height of every logo file in pixels: three times 0.54 in at 96 dpi. */
 export const HEIGHT = 156;
+/** Palette entries of each logo file: a palette PNG with alpha, its worst pixel within 6 of 255 of the full-colour one on
+    white or black, about two thirds of the bytes of grey + alpha or RGBA. */
+export const COLOURS = 128;
 /** The word "Centricity" in the Invictus source, in its pixels: left edge of the "C", cap top and baseline. */
 const WORD = { left: 93, capTop: 23, baseline: 60.5, right: 445 };
-const TAG = { capShare: 0.62, below: 0.8 };
+/* The tagline: as wide as the word, from the left of its "C" to the right of its "y" (size 'word'), its top clear of
+   the descender of the "y" (rows 68 to 73 of the source); 'cap' was the first size, its capitals 0.62 of the word's. */
+const TAG = { size: 'word', clearTop: 76, capShare: 0.62, below: 0.8 };
 
 const tokens = JSON.parse(fs.readFileSync(path.join(ROOT, 'app', 'src', 'config', 'tokens.json'), 'utf8'));
 export const GOLD = tokens.colour.gold;
@@ -64,10 +72,13 @@ const PAGE_FN = String.raw`async function draw(spec){
   if (spec.tagline) {
     const [, m] = mk(10, 10);
     const font = (s) => (spec.italic ? 'italic ' : '') + s + 'px "' + spec.face + '"';
-    m.font = font(100); const g = m.measureText('G');
-    const size = 100 * spec.capPx / g.actualBoundingBoxAscent;
-    m.font = font(size); const mt = m.measureText(spec.tagline);
-    t = { size, x: spec.x, y: spec.baseline, l: spec.x - mt.actualBoundingBoxLeft, r: spec.x + mt.actualBoundingBoxRight, top: spec.baseline - mt.actualBoundingBoxAscent, bottom: spec.baseline + mt.actualBoundingBoxDescent, font: font };
+    m.font = font(100); const g = m.measureText('G'), w100 = m.measureText(spec.tagline);
+    /* the size: the tagline's ink as wide as spec.widthPx, or a given size, or its capitals spec.capPx tall */
+    const size = spec.widthPx ? 100 * spec.widthPx / (w100.actualBoundingBoxLeft + w100.actualBoundingBoxRight) : spec.sizePx ? spec.sizePx : 100 * spec.capPx / g.actualBoundingBoxAscent;
+    m.font = font(size); const mt = m.measureText(spec.tagline), xh = m.measureText('x').actualBoundingBoxAscent;
+    /* under the word: its top spec.clearTop (below the descender of the y), or on a given baseline */
+    const baseline = spec.clearTop != null ? spec.clearTop + mt.actualBoundingBoxAscent : spec.baseline;
+    t = { size, xh, x: spec.x, y: baseline, l: spec.x - mt.actualBoundingBoxLeft, r: spec.x + mt.actualBoundingBoxRight, top: baseline - mt.actualBoundingBoxAscent, bottom: baseline + mt.actualBoundingBoxDescent, font: font };
     box = { x0: Math.min(0, t.l - 2), y0: Math.min(0, t.top - 2), x1: Math.max(crop.w, t.r + 2), y1: Math.max(crop.h, t.bottom + 2) };
   }
   const K = spec.height / (box.y1 - box.y0), W = Math.round((box.x1 - box.x0) * K), H = spec.height;
@@ -85,7 +96,7 @@ const PAGE_FN = String.raw`async function draw(spec){
     text = x2.getImageData(0, 0, W, H).data;
   }
   const b64 = (u) => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
-  return { W, H, mark: b64(mark), text: text ? b64(text) : null, size: t ? t.size : null };
+  return { W, H, K, mark: b64(mark), text: text ? b64(text) : null, size: t ? t.size : null, xh: t ? t.xh : null };
 }`;
 
 /** The two forms of one logo as RGBA buffers, from the page's layers. */
@@ -110,10 +121,11 @@ function forms(r, gold) {
 const uri = (bytes) => `data:image/png;base64,${Buffer.from(bytes).toString('base64')}`;
 
 async function main(argv) {
-  const opt = { candidates: null, preview: null, check: false };
+  const opt = { candidates: null, preview: null, sizes: null, check: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--candidates') opt.candidates = argv[++i];
     else if (argv[i] === '--preview') opt.preview = argv[++i];
+    else if (argv[i] === '--sizes') opt.sizes = argv[++i];
     else if (argv[i] === '--check') opt.check = true;
     else throw new Error(`unknown option ${argv[i]}`);
   }
@@ -130,15 +142,16 @@ async function main(argv) {
     const faces = have.filter((h) => h[1] || h[2]).map((h) => ({ face: h[0], italic: !h[1] && h[2] }));
     if (!faces.length || faces[0].face !== FACES[0]) throw new Error(`the script face "${FACES[0]}" is not installed here; faces found: ${faces.map((f) => f.face).join(', ') || 'none'}`);
     const capWord = WORD.baseline - WORD.capTop;
-    const spec = (l, face) => ({
-      src: sources[l.source], crop: l.crop ?? null, height: HEIGHT, tagline: l.tagline ?? null, face: face.face, italic: face.italic,
-      capPx: TAG.capShare * capWord, x: WORD.left, baseline: WORD.baseline + TAG.below * capWord,
+    const spec = (l, face, size = TAG.size) => ({
+      src: sources[l.source], crop: l.crop ?? null, height: HEIGHT, tagline: l.tagline ?? null, face: face.face, italic: face.italic, x: WORD.left,
+      ...(size === 'cap' ? { capPx: TAG.capShare * capWord, baseline: WORD.baseline + TAG.below * capWord }
+        : { clearTop: TAG.clearTop, ...(size === 'word' ? { widthPx: WORD.right - WORD.left } : { sizePx: size }) }),
     });
     const built = [];
     for (const l of LOGOS) {
       const r = await page.eval(`draw(${JSON.stringify(spec(l, faces[0]))})`);
       const f = forms(r, GOLD);
-      built.push({ id: l.id, label: l.label, width: r.W, height: r.H, light: png.encode(r.W, r.H, f.light), dark: png.encode(r.W, r.H, f.dark) });
+      built.push({ id: l.id, label: l.label, width: r.W, height: r.H, light: png.encodePalette(r.W, r.H, f.light, COLOURS), dark: png.encodePalette(r.W, r.H, f.dark, COLOURS) });
     }
     const json = `${JSON.stringify({
       _comment: 'Made by buildtools/logos/make-logos.mjs from sources.json; never edited by hand. light: white mark and words for a dark ground; dark: black for a light ground; transparent ground; tagline in the gold token.',
@@ -180,6 +193,43 @@ async function main(argv) {
         ] });
       }
       await sheet(opt.candidates, rows);
+    }
+    if (opt.sizes) {
+      /* the tagline sizes side by side: each logo in both forms, then on a content slide's title band at the placed
+         height, drawn at a 1600 px wide slide (120 px an inch), with the tagline's measured letters there */
+      const gpc = LOGOS.find((l) => l.tagline), face = faces[0];
+      const today = await page.eval(`draw(${JSON.stringify(spec(gpc, face, 'cap'))})`);
+      const a = await page.eval(`draw(${JSON.stringify(spec(gpc, face, 'word'))})`);
+      const b = await page.eval(`draw(${JSON.stringify(spec(gpc, face, (today.size + a.size) / 2))})`);
+      const opts = [['today', today, 0.54], ['(b) half way', b, 0.54], ['(a) as wide as the word', a, 0.54], ['(c) as (a), placed taller', a, 0.62]];
+      const rows = [];
+      for (const [name, r, inch] of opts) {
+        const f = forms(r, GOLD), px = inch * 120, k = (px / r.H) * r.K;
+        const m = await page.eval(`(async () => { const c = document.createElement('canvas'), x = c.getContext('2d');
+          x.font = ${JSON.stringify(face.italic ? 'italic ' : '')} + (${r.size} * ${k}) + 'px "${face.face}"';
+          const mt = x.measureText(${JSON.stringify(TAGLINE)}); c.width = Math.ceil(mt.actualBoundingBoxLeft + mt.actualBoundingBoxRight) + 8; c.height = Math.ceil(mt.actualBoundingBoxAscent + mt.actualBoundingBoxDescent) + 8;
+          x.font = ${JSON.stringify(face.italic ? 'italic ' : '')} + (${r.size} * ${k}) + 'px "${face.face}"'; x.fillText(${JSON.stringify(TAGLINE)}, 4 + mt.actualBoundingBoxLeft, 4 + mt.actualBoundingBoxAscent);
+          const d = x.getImageData(0, 0, c.width, c.height).data, W = c.width, H = c.height; let area = 0, edge = 0;
+          const on = (i, j) => i >= 0 && j >= 0 && i < W && j < H && d[(j * W + i) * 4 + 3] >= 128;
+          for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { area += d[(j * W + i) * 4 + 3] / 255; if (on(i, j) && (!on(i - 1, j) || !on(i + 1, j) || !on(i, j - 1) || !on(i, j + 1))) edge++; }
+          const z = document.createElement('canvas'); z.width = z.height = 2000; const q = z.getContext('2d'); q.font = ${JSON.stringify(face.italic ? 'italic ' : '')} + (8 * ${r.size} * ${k}) + 'px "${face.face}"'; q.fillText('x', 100, 1000);
+          const e = q.getImageData(0, 0, 2000, 2000).data; let t = 2000, u = 0; for (let j = 0; j < 2000; j++) for (let i = 0; i < 2000; i++) if (e[(j * 2000 + i) * 4 + 3] >= 128) { if (j < t) t = j; if (j > u) u = j; }
+          return { xh: (u - t + 1) / 8, stroke: 2 * area / edge }; })()`);
+        const meas = `x-height ${m.xh.toFixed(1)} px, stroke ${m.stroke.toFixed(2)} px`;
+        console.log(`${name}: logo ${r.W} x ${r.H} px, placed ${inch} in high (${(inch * r.W / r.H).toFixed(2)} in wide); tagline on a 1600 px slide: ${meas}`);
+        const band = await page.eval(`(async () => { const i = await new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.src = ${JSON.stringify(uri(png.encode(r.W, r.H, f.light)))}; });
+          const c = document.createElement('canvas'); c.width = 4 * 120; c.height = 1.2 * 120; const x = c.getContext('2d');
+          x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#000'; x.fillRect(0, 0, c.width, 0.90 * 120);
+          x.fillStyle = ${JSON.stringify(GOLD)}; x.fillRect(0, 0.88 * 120, c.width, 0.05 * 120);
+          const h = ${inch} * 120, w = h * i.naturalWidth / i.naturalHeight; x.imageSmoothingQuality = 'high';
+          x.drawImage(i, (13.15 - 9.333) * 120 - w, 0.45 * 120 - h / 2, w, h); return c.toDataURL('image/png'); })()`);
+        rows.push({ cells: [
+          { label: `${name}: dark form on white`, ground: '#ffffff', src: uri(png.encode(r.W, r.H, f.dark)) },
+          { label: 'light form on black', ground: '#000000', src: uri(png.encode(r.W, r.H, f.light)) },
+          { label: `title band, ${inch} in high; ${meas}`, ground: '#ffffff', src: band },
+        ] });
+      }
+      await sheet(opt.sizes, rows);
     }
     if (opt.preview) {
       await sheet(opt.preview, built.map((b) => ({ cells: [

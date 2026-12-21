@@ -8,7 +8,7 @@
 
    Checked on the shipped index.html (tools/engine-host.js):
      1. The logo files: three built-in logos, each a light (white) and a dark
-        (black) form; PNG with an alpha channel, transparent corners (no box),
+        (black) form; palette PNG with alpha, transparent corners (no box),
         no metadata, 156 px tall (three times 0.54 in at 96 dpi); the tagline
         of "Centricity Global Private Client" in the house gold.
      2. A full deck: no slide holds the logo's picture; the layouts do, at most
@@ -57,12 +57,13 @@ LJ.logos.forEach(l => ['light', 'dark'].forEach(f => {
   info[l.id + '.' + f] = { b, W, Hh, ct: im.colourType, corners: [0, W - 1, (Hh - 1) * W, Hh * W - 1].map(A), ink, gold, other, chunks: png.chunkTypes(b).join(',') };
 }));
 const all = Object.values(info);
-ok(all.every(x => (x.ct === 4 || x.ct === 6) && x.corners.every(a => a === 0) && x.Hh === 156 && x.chunks === 'IHDR,IDAT,IEND'),
-  '1c. six PNGs with an alpha channel, every corner transparent (no box), 156 px tall, no metadata chunk (' + all.map(x => x.W + 'x' + x.Hh + ' ' + x.b.length + ' B').join('; ') + ')');
+ok(all.every(x => x.ct === 3 && x.corners.every(a => a === 0) && x.Hh === 156 && x.chunks === 'IHDR,PLTE,tRNS,IDAT,IEND'),
+  '1c. six palette PNGs with alpha (tRNS), every corner transparent (no box), 156 px tall, no metadata chunk (' + all.map(x => x.W + 'x' + x.Hh + ' ' + x.b.length + ' B').join('; ') + ')');
 ok(['invictus', 'onedigital'].every(id => info[id + '.light'].ink > 1000 && info[id + '.light'].gold === 0 && info[id + '.dark'].ink === info[id + '.light'].ink && info[id + '.light'].other === 0 && info[id + '.dark'].other === 0),
   '1d. Invictus and OneDigital: the light form is white, the dark form black, the same pixels opaque');
-ok(info['gpc.light'].gold > 500 && info['gpc.dark'].gold === info['gpc.light'].gold && info['gpc.light'].ink > 1000 && info['gpc.dark'].ink === info['gpc.light'].ink,
-  '1e. Centricity Global Private Client: the mark and word white or black, the tagline gold #BD9568 in both forms (' + info['gpc.light'].gold + ' gold pixels)');
+const within = (x, y) => Math.abs(x - y) <= 0.05 * Math.max(x, y); // the palette is chosen for each form, so edge pixels may differ
+ok(info['gpc.light'].gold > 500 && within(info['gpc.dark'].gold, info['gpc.light'].gold) && info['gpc.light'].ink > 1000 && within(info['gpc.dark'].ink, info['gpc.light'].ink),
+  '1e. Centricity Global Private Client: the mark and word white or black, the tagline gold #BD9568 in both forms (' + info['gpc.light'].gold + ' and ' + info['gpc.dark'].gold + ' gold pixels)');
 
 /* ---------------- the deck ---------------- */
 const fx = sample(H);
@@ -126,20 +127,30 @@ async function main() {
 
   console.log('--- 3. each logo, an upload, single slides and a selection ---');
   const set = (l, d) => { global.BRAND_LOGO = l; global.BRAND_LOGO_DARK = d; };
-  const res = [];
+  const res = [], tall = {};
   for (const id of ['invictus', 'onedigital', 'gpc']) {
     set(BL[id], BL[id + 'Dark']);
     const d = await deck(), g = n => d.layouts.find(l => l.name === n);
+    tall[id] = [g('Content, dark title band'), g('Picture, logo on a dark band')].map(l => boxOf(l.pics[0]));
     res.push(id + ':' + (g('Content, dark title band').media[0].equals(bytesOf(BL[id])) && g('Picture, logo on a dark band').media[0].equals(bytesOf(BL[id])) &&
       g('Picture, logo on a light corner').media[0].equals(bytesOf(BL[id + 'Dark'])) && d.slides.every(s => !s.media.some(b => isLogo(b, LOGO_SET)))));
   }
   ok(res.every(r => /true$/.test(r)), '3a. each built-in logo: light form on the band layouts, dark form on the divider layout, none on a slide (' + res.join(', ') + ')');
+  const gw = LJ.logos.find(l => l.id === 'gpc');
+  ok(tall.gpc.every(b => near(b[3], 0.62) && near(b[1], 0.14) && near(b[0] + b[2], 13.15) && near(b[2], 0.62 * gw.width / gw.height)) &&
+    tall.onedigital.every(b => near(b[3], 0.54)) && tall.invictus.every(b => near(b[3], 0.54)),
+    '3a2. on the dark bands Global Private Client stands 0.62 in high (0.14 in to 0.76 in, the title\'s margins; ' + (0.62 * gw.width / gw.height).toFixed(2) + ' in wide), the other two 0.54 in');
   const up = png.encode(3, 2, Buffer.from([255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255]));
   const upUri = 'data:image/png;base64,' + up.toString('base64');
   set(upUri, upUri);
   const u = await deck();
   ok(u.layouts.filter(l => l.media.length).every(l => l.media.length === 1 && l.media[0].equals(up)) && u.layouts.filter(l => l.media.length).length === 3 &&
     u.slides.every(s => !s.media.some(b => b.equals(up))), '3b. an uploaded picture is placed as given (no recolouring) on the three layouts, on no slide');
+  const ul = u.layouts.find(l => l.name === 'Picture, logo on a light corner'), plate = ul && /<p:sp>[\s\S]*?<\/p:sp>/.exec(ul.xml), pb = plate && boxOf(plate[0]), ub = ul && boxOf(ul.pics[0]);
+  ok(plate && /prst="roundRect"/.test(plate[0]) && /srgbClr val="000000"/.test(plate[0]) && ul.xml.indexOf('<p:sp>') < ul.xml.indexOf('<p:pic>') &&
+    pb && ub && near(pb[0], ub[0] - 0.13) && near(pb[1], ub[1] - 0.09) && near(pb[2], ub[2] + 0.26) && near(pb[3], ub[3] + 0.18) &&
+    !/roundRect/.test(lt.xml) && !/roundRect/.test(u.layouts.find(l => l.name === 'Content, dark title band').xml),
+    '3b2. on the dividers\' white corner an uploaded picture keeps its black plate under it (as before); the built-in logos have none there, and no layout on black has one');
   set(BL.invictus, BL.invictusDark);
   const one = await deck('amc'), pick = await deck(['amc', 'holdings']);
   ok(one.slides.length >= 1 && one.slides.every(s => s.layout && s.layout.name === 'Content, dark title band' && !s.media.length) && one.layouts.filter(l => l.media.length).length === 1,

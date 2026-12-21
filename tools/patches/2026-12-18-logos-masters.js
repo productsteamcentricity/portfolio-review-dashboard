@@ -46,8 +46,11 @@ const MASTERS = String.raw`    var W=13.333, Hh=7.5;
        replaces it once). BRAND_LOGO is the light form (white, for a dark ground), BRAND_LOGO_DARK the dark form (black,
        for a light ground); an uploaded picture is both, as given. A layout is defined when a slide first uses it.
        A layout's objects lie under the slide's, so the title band is the layout's too, and a full-slide picture is the
-       slide's background. */
-    var __LG=(typeof BRAND_LOGO!=="undefined"&&BRAND_LOGO)?BRAND_LOGO:"", __LGD=(typeof BRAND_LOGO_DARK!=="undefined"&&BRAND_LOGO_DARK)?BRAND_LOGO_DARK:__LG, __MS={};
+       slide's background. The Global Private Client logo, its tagline under its word, stands 0.62 in high on a dark band
+       (the title's own margins, 0.14 in, above and below), the others 0.54 in. An uploaded picture has one form only, so
+       on the dividers' white corner it keeps the black plate it always had; a built-in logo stands there in its dark form. */
+    var __LG=(typeof BRAND_LOGO!=="undefined"&&BRAND_LOGO)?BRAND_LOGO:"", __LGD=(typeof BRAND_LOGO_DARK!=="undefined"&&BRAND_LOGO_DARK)?BRAND_LOGO_DARK:__LG, __MS={}, __BH=(typeof BRAND_LOGOS!=="undefined"&&__LG===BRAND_LOGOS.gpc)?0.62:0.54,
+      __UP=!!__LG&&!(function(){ if(typeof BRAND_LOGOS==="undefined") return false; for(var k in BRAND_LOGOS){ if(BRAND_LOGOS[k]===__LG) return true; } return false; })();
     function __logoAt(lg, h, mw, right, top){ var ar=__imgAR(lg)||4.815, w=h*ar; if(w>mw){ w=mw; h=w/ar; } return {image:{data:lg,x:right-w,y:top==null?0.45-h/2:top,w:w,h:h}}; }
     function master(kind){
       if(__MS[kind]) return __MS[kind];
@@ -56,9 +59,12 @@ const MASTERS = String.raw`    var W=13.333, Hh=7.5;
         o.push({rect:{x:0,y:0,w:W,h:0.90,fill:{color:C.black},line:{type:"none"}}});
         o.push({rect:{x:0,y:0.88,w:W,h:0.05,fill:{color:C.gold},line:{type:"none"}}});
         o.push({rect:{x:0,y:7.23,w:W,h:0.27,fill:{color:C.black},line:{type:"none"}}});
-        if(__LG) o.push(__logoAt(__LG,0.54,2.6,13.15));
-      } else if(kind==="picDark"){ name="Picture, logo on a dark band"; if(__LG) o.push(__logoAt(__LG,0.54,2.6,13.15)); }
-      else { name="Picture, logo on a light corner"; if(__LGD) o.push(__logoAt(__LGD,0.42,2.2,12.15,0.16)); }
+        if(__LG) o.push(__logoAt(__LG,__BH,2.6,13.15));
+      } else if(kind==="picDark"){ name="Picture, logo on a dark band"; if(__LG) o.push(__logoAt(__LG,__BH,2.6,13.15)); }
+      else { name="Picture, logo on a light corner";
+        if(__LGD){ var __c=__logoAt(__LGD,0.42,2.2,12.15,0.16), __i=__c.image;
+          if(__UP) o.push({text:{text:"",options:{shape:pptx.ShapeType.roundRect,x:__i.x-0.13,y:__i.y-0.09,w:__i.w+0.26,h:__i.h+0.18,rectRadius:0.05,fill:{color:"000000"},line:{type:"none"}}}});
+          o.push(__c); } }
       pptx.defineSlideMaster({title:name, background:{color:"FFFFFF"}, objects:o});
       return (__MS[kind]=name);
     }

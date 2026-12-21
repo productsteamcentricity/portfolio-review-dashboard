@@ -66,7 +66,7 @@ test('a frame deck: no slide holds a picture of the logo; the two layouts do, wi
   assert.ok(byId.get('C-08')!.shapes.some((x) => x.name === 'chrome title' && x.layer === undefined), 'the title is the slide\'s');
 });
 
-test('each built-in logo: its light form on the layout; the same place and size as before (logo box 768, 13, 178.8 x 38.9)', async () => {
+test('each built-in logo: its light form on the layout; logo box 768, 13, 178.8 x 38.9, Global Private Client 768, 10.1, 178.8 x 44.6', async () => {
   for (const logo of LOGOS) {
     const { inv, bytes } = await buildDeck(standardVM(), logo);
     const pkg = readPackage(bytes);
@@ -74,7 +74,9 @@ test('each built-in logo: its light form on the layout; the same place and size 
     assert.ok(lay.length === 1 && lay[0]!.length === 1 && Buffer.from(pkg.z.files.get(lay[0]![0]!.part)!).equals(bytesOf(logo.dataUri)), logo.id);
     assert.ok(![...pkg.rels].some(([p, rs]) => /^ppt\/slides\//.test(p) && rs.some((r) => /^ppt\/media\//.test(r.part))), `${logo.id}: no picture on a slide`);
     const p = inv.slides[0]!.shapes.find((x) => x.name === 'chrome logo')!;
-    assert.ok(Math.abs(p.x + p.w - 946.8) <= 0.05 && p.y >= 13 - 0.05 && p.y + p.h <= 51.9 + 0.05 && p.layer === 'layout', logo.id);
+    const [top, h] = logo.id === 'gpc' ? [10.1, 44.6] : [13, 38.9];
+    assert.ok(Math.abs(p.x + p.w - 946.8) <= 0.05 && p.y >= top - 0.05 && p.y + p.h <= top + h + 0.05 && p.layer === 'layout', logo.id);
+    if (logo.id === 'gpc') assert.ok(Math.abs(p.h - 44.6) <= 0.05, 'Global Private Client stands as tall as the title\'s margins allow (0.62 in)');
   }
 });
 

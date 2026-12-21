@@ -71,6 +71,8 @@ export const CHROME = {
   headerRule: { x: 0, y: 63.4, w: 960, h: 3.6 },
   title: { x: 13, y: 10.1, w: 738, h: 47.5 },
   logoBox: { x: 768, y: 13, w: 178.8, h: 38.9 },
+  /** A logo with a tagline under its word (TALL_LOGO_IDS): the title's own margins above and below it. */
+  logoBoxTall: { x: 768, y: 10.1, w: 178.8, h: 44.6 },
   footerBand: { x: 0, y: 520.6, w: 960, h: 19.4 },
   previewMarker: { x: 13, y: 520.6, w: 931, h: 19.4 },
   footnote: { x: 13, y: 498.2, w: 931, h: 18.7 },
@@ -90,7 +92,15 @@ export const CHROME_NAMES = {
   footnote: 'chrome footnote',
 } as const;
 
-export type Logo = { dataUri: string; widthPx: number; heightPx: number };
+export type Logo = { dataUri: string; widthPx: number; heightPx: number; id?: string };
+
+/** Built-in logos with a tagline under the word, placed in CHROME.logoBoxTall so the tagline reads (CR-0022). */
+export const TALL_LOGO_IDS: ReadonlySet<string> = new Set(['gpc']);
+
+/** The box a logo is fitted into on a dark title band. */
+export function logoBoxFor(logo: { id?: string }): Box {
+  return logo.id !== undefined && TALL_LOGO_IDS.has(logo.id) ? CHROME.logoBoxTall : CHROME.logoBox;
+}
 
 export type ChromeOptions = {
   /** The component's title in its normal case; the slide shows it in upper case. */
@@ -149,7 +159,7 @@ export function chromeSlide(pptx: PptxPresentation, opts: ChromeOptions): PptxSl
     { rect: { ...inchBox(CHROME.headerBar), fill: { color: ink }, line: { type: 'none' }, objectName: CHROME_NAMES.headerBar } },
     { rect: { ...inchBox(CHROME.headerRule), fill: { color: colour('gold') }, line: { type: 'none' }, objectName: CHROME_NAMES.headerRule } },
     { rect: { ...inchBox(CHROME.footerBand), fill: { color: ink }, line: { type: 'none' }, objectName: CHROME_NAMES.footerBand } },
-    ...(opts.logo ? [{ image: { data: opts.logo.dataUri, ...inchBox(fitLogo(opts.logo)), altText: 'Logo', objectName: CHROME_NAMES.logo } }] : []),
+    ...(opts.logo ? [{ image: { data: opts.logo.dataUri, ...inchBox(fitLogo(opts.logo, logoBoxFor(opts.logo))), altText: 'Logo', objectName: CHROME_NAMES.logo } }] : []),
   ]);
   const slide = pptx.addSlide({ masterName: name });
   addChrome(slide, opts);

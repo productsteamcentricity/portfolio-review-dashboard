@@ -340,7 +340,7 @@ export type Action =
   | { type: 'family-label'; label: string }
   | { type: 'client-label'; clientId: string; label: string }
   | { type: 'acknowledge'; resultId: string }
-  | { type: 'logo'; logo: LogoAsset | null }
+  | { type: 'logo'; logo: LogoAsset } // CR-0022: there is no "no logo" choice; a new session opens on Invictus
   | { type: 'monitor-picked'; kind: MonitorUploadKind; fileName: string; bytes: Uint8Array }
   | { type: 'monitor-unreadable'; kind: MonitorUploadKind; fileName: string; size: number }
   | { type: 'monitor-remove'; kind: MonitorUploadKind }
@@ -1303,8 +1303,8 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
         set(recompute({ ...state, acknowledged: [...state.acknowledged, a.resultId] }));
         return;
       case 'logo': {
-        const builtIn = a.logo !== null && deps.logos.some((l) => l.id === a.logo?.id);
-        deps.prefs.write('logo', a.logo === null ? null : builtIn ? a.logo.id : a.logo.dataUri);
+        const builtIn = deps.logos.some((l) => l.id === a.logo.id);
+        deps.prefs.write('logo', builtIn ? a.logo.id : a.logo.dataUri);
         set({ ...state, logo: a.logo });
         return;
       }

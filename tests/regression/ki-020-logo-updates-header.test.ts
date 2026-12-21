@@ -5,9 +5,12 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { createStore, reviewBar } from '../../app/src/ui/store.ts';
 import type { LogoAsset } from '../../app/src/ui/wiring.ts';
 import { AS_ON_30_SEP_2026, fakeWiring, memoryPrefs, sampleBytes } from '../helpers/sample-review.ts';
+import { REPO } from '../helpers/sheetjs.ts';
 
 const png = (w: number): string => `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, w, 0, 0, 0, 10]).toString('base64')}`;
 const BUILT_IN: LogoAsset = { id: 'brand-a', label: 'Brand A', dataUri: png(40), widthPx: 40, heightPx: 10 };
@@ -33,8 +36,16 @@ describe('KI-020: the logo shows in the review bar at once', () => {
     assert.deepEqual([reviewBar(store.get()).familyLabel, reviewBar(store.get()).asOnText], ['Family', '30 Sep 2026']);
     store.dispatch({ type: 'file-picked', fileName: 'one-standard.xlsx', bytes: sampleBytes('single-client') });
     assert.equal(reviewBar(store.get()).logo, UPLOADED);
-    store.dispatch({ type: 'logo', logo: null });
-    assert.equal(reviewBar(store.get()).logo, null);
+    store.dispatch({ type: 'logo', logo: BUILT_IN });
+    assert.equal(reviewBar(store.get()).logo, BUILT_IN, 'back to a built-in logo (there is no "no logo" choice)');
+  });
+
+  test('CR-0022: the logo action takes a logo, never null (its type in store.ts)', () => {
+    const src = fs.readFileSync(path.join(REPO, 'app', 'src', 'ui', 'store.ts'), 'utf8');
+    const union = /export type Action =([\s\S]*?);\n/.exec(src)?.[1] ?? '';
+    const members = union.split(/\n\s*\|/).map((m) => m.trim()).filter((m) => /type: 'logo'/.test(m));
+    assert.equal(members.length, 1, 'one logo action');
+    assert.match(members[0]!, /^\{ type: 'logo'; logo: LogoAsset \}/, 'its logo is a LogoAsset, not LogoAsset | null');
   });
 
   test('the choice is restored on the next page load: a built-in by id, an uploaded one by its data URI', () => {
