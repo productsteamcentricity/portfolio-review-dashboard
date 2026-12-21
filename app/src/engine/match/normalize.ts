@@ -90,6 +90,10 @@ export function normalize(s: unknown): string[] {
 export const COMPOUNDS_V2: ReadonlyArray<readonly [string, string]> = [
   ['exchange traded funds', 'etf'], ['exchange traded fund', 'etf'],
   ['cum capital withdrawal', 'cum'],
+  /* CR-0026: "Banking and PSU" is the SEBI category of debt funds that hold bank and public-sector paper; the vendor writes
+     a scheme of it with and without the word Debt ("SBI Banking and PSU Debt Fund", "... Banking and PSU Fund"), and
+     AMFI without it, so the word is not read there */
+  ['banking and psu debt', 'banking and psu'], ['banking psu debt', 'banking psu'],
 ];
 /** Extra synonyms of the second normaliser (spellings the vendor and AMFI use for one word). */
 export const SYN_V2: ReadonlyMap<string, string> = new Map([
