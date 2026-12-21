@@ -50,6 +50,8 @@ export type ColumnSpec = {
    * not change.
    */
   defaultStyle?: StyleSpec;
+  /** W-205 round 5: the column is hidden (an internal id kept for traceability, never read as text). Unset everywhere else. */
+  hidden?: boolean;
 };
 
 /** Negative numbers in red #931621 through a cellIs-lessThan-0 rule over these columns' data cells. */

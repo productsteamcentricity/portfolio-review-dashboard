@@ -34,12 +34,16 @@ test('the manifest file: section 4 Portfolio overview with C-08 asset-allocation
       // W-180: C-12 IPS profile compliance registered (section 2's; always in a family deck, as C-25)
       { id: 'C-12', name: 'ips-compliance', include: 'always', variants: ['profile', 'plan'], status: 'in progress' },
     ] }, { n: 5, id: 'observations', title: 'Observations', components: [
+      // CR-0020 (W-202): C-44 Portfolio Observations opens the section
+      { id: 'C-44', name: 'portfolio-observations', include: 'data', variants: ['continuation'], status: 'in progress' },
       { id: 'C-13', name: 'observations-narrative', include: 'data', variants: ['continuation'], status: 'in progress' },
       { id: 'C-14', name: 'swot', include: 'data', variants: [], status: 'in progress' },
     ] }, { n: 6, id: 'analytics-overlap', title: 'Analytics and overlap', components: [
       { id: 'C-15', name: 'analytics-equity', include: 'data', variants: ['current', 'scope'], status: 'in progress' },
       { id: 'C-16', name: 'analytics-debt', include: 'data', variants: ['current', 'scope'], status: 'in progress' },
       { id: 'C-17', name: 'overlap-matrix', include: 'data', variants: ['current', 'selection'], status: 'in progress' },
+      // CR-0020 (W-202): C-45 how many funds do the same job, beside the Overlap Matrix
+      { id: 'C-45', name: 'funds-same-job', include: 'data', variants: ['matrix'], status: 'in progress' },
       { id: 'C-24', name: 'fund-irr', include: 'data', variants: ['contributors', 'scope'], status: 'in progress' },
     ] }, { n: 7, id: 'holdings-performance', title: 'Holdings and performance', components: [
       { id: 'C-21', name: 'holdings-sheet', include: 'always', variants: ['client', 'columns'], status: 'in progress' },

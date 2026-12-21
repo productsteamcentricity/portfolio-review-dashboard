@@ -65,7 +65,7 @@ import { WEIGHTED_TENORS } from '../engine/returns/performance.ts';
 import { auditNotRunAcknowledged, auditValidationDecision } from '../services/audit-log.ts';
 // A31 (M9a, W-7): the deck picker's picks and the deck downloads; the workbook's look-through sheets with the MF Monitor's date.
 import type { FrameDeckExport } from './wiring.ts';
-import type { LookthroughExport, ObservationsExport, WorkbookScope } from '../exports/xlsx/overview-workbook.ts';
+import type { CioPagesExport, LookthroughExport, ObservationsExport, WorkbookScope } from '../exports/xlsx/overview-workbook.ts';
 import { workbookObservationsOf } from '../exports/xlsx/sheets/observations.ts';
 import type { ScreenDeckInput } from '../exports/pptx/screen-deck.ts';
 import type { SelectionRequest } from '../exports/pptx/deck-picker.ts';
@@ -112,6 +112,13 @@ import { readBlock } from '../data/refdata.ts'; // W-175: the Expense Ratio file
 import { IPS_DEFAULT_PROFILE, IPS_PROFILES } from '../engine/ips.ts'; // W-180: section 2's IPS profile
 import { mfaSources } from '../data/mfa-sources.ts'; // W-181: section 5's MF Analysis blocks for deckInputsOf
 import { mfaAsOn } from '../views/mfa-vm.ts';
+// CR-0020 (W-202): the two CIO pages (the shared insight engine through views/cio-pages-vm.ts)
+import { cioRunOf, NO_CIO, type CioRefs, type CioRun, type CioState } from '../views/cio-pages-vm.ts';
+import type { ReadingInput } from '../insights/next-adapter.ts';
+import type { ErTable } from '../engine/cost.ts';
+import { buildStockIndex } from '../engine/lookthrough/company.ts';
+import { aiaRanksFromPack } from '../engine/ai-analyst/inputs.ts';
+import { packCodesByName } from '../data/performance-sources.ts';
 
 export type AppState = {
   /**
@@ -202,6 +209,9 @@ export type AppState = {
   aiAnalyst?: AiaResult | null;
   aiaError?: string | null;
   aiaApplied?: string | null;
+  /** CR-0020 (W-202): the MF Screener pack's reading inputs by scheme key (ranks in category), read when the pack in use
+   * changes; an input of the CIO pages' readings only, never shown or exported (D-026). Absent or null: no pack. */
+  cioReadings?: ReadonlyMap<string, ReadingInput> | null;
 };
 
 /**
@@ -308,9 +318,35 @@ export type CatalogueState = {
 };
 export const NO_CATALOGUE: CatalogueState = Object.freeze({ outcomes: null, error: null, records: Object.freeze([]) as readonly Acknowledgement[], notRunRecord: null });
 
-export type ObservationsState = { mode: ObservationMode; edits: Readonly<Record<string, ObservationEdit>> };
+/** CR-0020 (D239): `cio`, the analyst's edits and deck ticks on the two CIO pages (views/cio-pages-vm.ts); absent: none. */
+export type ObservationsState = { mode: ObservationMode; edits: Readonly<Record<string, ObservationEdit>>; cio?: CioState };
 /** Portfolio Review Only (architecture §11: the default) and no edit. */
-export const NO_OBSERVATIONS: ObservationsState = Object.freeze({ mode: 'RO' as const, edits: Object.freeze({}) });
+export const NO_OBSERVATIONS: ObservationsState = Object.freeze({ mode: 'RO' as const, edits: Object.freeze({}), cio: NO_CIO });
+/** CR-0020: the CIO pages' state of a state (none before W-202's fields existed). */
+export const cioStateOf = (s: Pick<AppState, 'observations'>): CioState => s.observations.cio ?? NO_CIO;
+
+/** CR-0020: the page's reference blocks the insight adapter reads, once for the page (null blocks in Node, as C-25's). */
+let cioRefsMemo: CioRefs | null = null;
+export function pageCioRefs(): CioRefs {
+  if (cioRefsMemo) return cioRefsMemo;
+  const meta = readBlock('FUND_MGR_META') as { asOf?: string } | null;
+  const stockRet = readBlock('STOCK_RET');
+  cioRefsMemo = {
+    erTable: readBlock('MF_ER_TABLE') as ErTable | null, fundManagers: readBlock('FUND_MGR') as Record<string, unknown> | null,
+    ...(meta?.asOf ? { fundManagersAsOf: meta.asOf } : {}), ...(stockRet ? { stocks: buildStockIndex(stockRet) } : {}),
+  };
+  return cioRefsMemo;
+}
+
+/** CR-0020: the two CIO pages' engine run for the state's scope (memoised in views/cio-pages-vm.ts); null without a review,
+ * and with `peek` while no run was made for these inputs yet (the first run is made where the pages are opened). */
+export function cioRunOfState(s: AppState, refs: CioRefs = pageCioRefs(), peek = false): CioRun | null {
+  if (!s.review) return null;
+  return cioRunOf({
+    review: s.review, lookthrough: s.lookthrough.result, lookthroughError: s.lookthrough.error, scopeKey: s.scopeKey, performance: s.performance,
+    irrReturns: s.irr.returns, ipsProfile: s.ipsProfile, readings: s.cioReadings ?? null, refs, cost: s.cost,
+  }, peek) ?? null;
+}
 /** W-175: Regular plan, every distributor, no ratio of the analyst's. */
 export const NO_COST: CostChoice = Object.freeze({ plan: 'regular' as const, distributor: null, overrides: Object.freeze({}) });
 
@@ -356,6 +392,13 @@ export type Action =
   | { type: 'review-mode'; mode: ObservationMode }
   | ({ type: 'observation-edit' } & Omit<ObservationEdit, 'editedAt'>)
   | { type: 'observation-revert'; key: string }
+  // CR-0020 (W-202): the CIO pages. An item's text (the record views/cio-pages-vm.ts cioEditOf makes), its engine text back, its
+  // deck tick, and the tick that puts the earlier observation cards and the SWOT in the deck.
+  | ({ type: 'cio-edit' } & Omit<ObservationEdit, 'editedAt'>)
+  | { type: 'cio-revert'; key: string }
+  | { type: 'cio-tick'; key: string; on: boolean }
+  | { type: 'cio-earlier-deck'; on: boolean }
+  | { type: 'cio-evidence'; key: string; open: boolean }
   // U-56 (M13): a section's content threw (its boundary's record); a section showed without error.
   | { type: 'section-error'; error: SectionErrorRecord }
   | { type: 'section-shown'; sectionId: string }
@@ -452,12 +495,13 @@ export type AiaApplyReport = { rows: number; releasing: number; refused: readonl
 /** A31: a download of the picker: the full deck, the picked slides, or one section (Q-40 single-section rules). */
 export type DeckDownload = { kind: 'full' } | { kind: 'picked' } | { kind: 'section'; sectionId: string };
 
-/** A31: what the slide plan needs of the state; null without an accepted review. */
-export function deckInputsOf(s: AppState): DeckInputs | null {
+/** A31: what the slide plan needs of the state; null without an accepted review. CR-0020: `cio` 'compute' makes the CIO pages'
+ * run when none is made yet (a deck being built, the open picker); 'peek' (the default) takes it only when already made. */
+export function deckInputsOf(s: AppState, cio: 'peek' | 'compute' = 'peek'): DeckInputs | null {
   if (!s.review || !s.vm) return null;
   // A33: section 4's overlap choice and the MF Monitor's date, for the C-17 and C-16 slides of the same scope.
   // A35: section 3's edits, the look-through's error and the page's index proxies, so the observation slides run as section 3 does.
-  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, irrReturns: s.irr.returns, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), tax: taxOfDeck(s), ipsProfile: s.ipsProfile, mfa: mfaSources(mfaAsOn(s.review)) };
+  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, irrReturns: s.irr.returns, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), tax: taxOfDeck(s), ipsProfile: s.ipsProfile, mfa: mfaSources(mfaAsOn(s.review)), cio: { state: cioStateOf(s), run: cioRunOfState(s, pageCioRefs(), cio === 'peek') } };
 }
 
 /** W-176: section 7's view-model at the review's one scope (state.scopeKey), for the tab and the slides C-34 to C-38 alike, so
@@ -746,6 +790,7 @@ const DECK_INPUT_IDENTITY: IdentityOf<ScreenDeckInput> = {
   cost: WHOLE, // W-175: section 9's choices and the Expense Ratio file
   cvs: WHOLE, // W-179: the Current vs Sample view-model (With Rebalancing only)
   ipsProfile: WHOLE, // W-180: section 2's IPS profile
+  cio: (c) => c?.state ?? null, // CR-0020: the CIO pages' edits and ticks (their run follows the inputs above and the pack)
   mfa: (m) => (m ? [m.riskDate, m.risk !== null, m.benchmarks !== null, m.inception !== null] : null), // W-181: the page's blocks are constant; their presence and the date
 };
 
@@ -763,7 +808,7 @@ export function uploadsInUseOf(s: AppState, packSha: string | null): UploadsInUs
  * logo and the uploads in use. Null without an accepted review. runDeck builds the deck from exactly this. */
 export type DeckSource = { input: ScreenDeckInput; req: SelectionRequest; logo: LogoAsset | null; uploads: UploadsInUse };
 export function deckSourceOf(s: AppState, download: DeckDownload, packSha: string | null = null): DeckSource | null {
-  const inputs = deckInputsOf(s);
+  const inputs = deckInputsOf(s, 'compute');
   if (!s.review || !inputs) return null;
   const req: SelectionRequest = download.kind === 'full' ? { scope: 'full' }
     : download.kind === 'section' ? { scope: 'section', sectionId: download.sectionId }
@@ -793,7 +838,7 @@ type SlideSource = { review: Review; vm: OverviewVM; logo: LogoAsset | null };
  * workbook made for one scope or overlap choice is never saved for another. W-118b2: `scope`, the scope's words and file part as
  * the deck has them (deckScopeOf), which the sheets and the file name read; the sheets read `overlap` (its chips are not read). */
 /** W-132: `scenario`, the plan as the workbook holds it: in the With Rebalancing mode only, null in Review Only (deckInputsOf). */
-type WorkbookSource = { review: Review; vm: OverviewVM; returns: ReturnsVM | null; performance: PerformanceResult | null; irrReturns: ReviewReturns | null; lookthrough: LookthroughExport | null; observations: ObservationsExport | null; uploads: UploadsInUse; mode: ObservationMode; scopeKey: string; overlap: OverlapChoice; scope: WorkbookScope; scenario: DeckScenario | null };
+type WorkbookSource = { review: Review; vm: OverviewVM; returns: ReturnsVM | null; performance: PerformanceResult | null; irrReturns: ReviewReturns | null; lookthrough: LookthroughExport | null; observations: ObservationsExport | null; cioPages: CioPagesExport | null; uploads: UploadsInUse; mode: ObservationMode; scopeKey: string; overlap: OverlapChoice; scope: WorkbookScope; scenario: DeckScenario | null };
 type FileSource = { pptx: SlideSource; xlsx: WorkbookSource };
 function fileSourceOf<K extends 'pptx' | 'xlsx'>(s: AppState, kind: K, packSha: string | null): FileSource[K] | null {
   if (!s.review || !s.vm) return null;
@@ -803,7 +848,10 @@ function fileSourceOf<K extends 'pptx' | 'xlsx'>(s: AppState, kind: K, packSha: 
   const inputs = deckInputsOf(s);
   return {
     review, vm: s.vm, returns: s.irr.vm, performance: s.performance, irrReturns: s.irr.returns, lookthrough: lookthroughExportOf(s),
-    observations: inputs ? workbookObservationsOf(inputs) : null, uploads: uploadsInUseOf(s, packSha), mode: s.observations.mode,
+    observations: inputs ? workbookObservationsOf(inputs) : null,
+    // CR-0020 (W-205 round 3): the two CIO pages from the run the screen and the deck read, with the analyst's edits and ticks
+    cioPages: inputs ? { scopeLabel: deckScopeOf({ ...inputs }).label, run: cioRunOfState(s), state: cioStateOf(s) } : null,
+    uploads: uploadsInUseOf(s, packSha), mode: s.observations.mode,
     scopeKey: s.scopeKey, overlap: s.overlap,
     scope: workbookScopeOf(deckScopeOf({ review: s.review, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey })),
     scenario: scenarioOfFile(s),
@@ -839,6 +887,8 @@ const FILE_IDENTITY: { [K in keyof FileSource]: IdentityOf<FileSource[K]> } = {
   // the workbook writes the audit log: its entries count, their compute times do not
   // W-89: the observations by content (an edit, a revert or a mode change that changes the family's view-model stops the save)
   xlsx: { review: ({ audit, ...rest }) => [rest, auditContent(audit)], vm: WHOLE, returns: WHOLE, performance: WHOLE, irrReturns: WHOLE, lookthrough: WHOLE, observations: WHOLE, uploads: WHOLE, mode: WHOLE,
+    // CR-0020 (W-205 round 3): the CIO pages' edits and ticks (their run follows the inputs above and the pack in uploads)
+    cioPages: (c) => (c ? [c.scopeLabel, c.state.edits, c.state.ticks] : null),
     // W-118b1: the scope key and the overlap choice in the deck's own form (its chips are not read)
     scopeKey: DECK_INPUT_IDENTITY.scopeKey, overlap: DECK_INPUT_IDENTITY.overlap,
     // W-118b2: the scope's words and file part by content (they follow from the key and the review, already above)
@@ -991,6 +1041,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     if (next.deckPicks !== null && (next.review === null || next.asOn !== state.asOn || next.scopeKey !== state.scopeKey || uploadsMoved)) next = { ...next, deckPicks: null };
     next = withAfterPlan(state, next); // W-177: the plan applied on the merged engines, when an input of it changed
     next = withAiAnalyst(state, next); // W-178: the AI Analyst's draft, when an input of it changed
+    next = withCioReadings(next); // CR-0020: the Screener pack's reading inputs, when the pack in use changed
     state = next;
     for (const fn of [...subscribers]) fn();
   };
@@ -1071,8 +1122,30 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     }
   };
 
+  /** CR-0020 (W-202): the pack's ranks in category by scheme key, as the AI Analyst joins them (exact AMFI code), as reading
+   * inputs of the CIO pages; read again only when the pack in use changes. */
+  let cioPack: AcceptedPack | null | undefined;
+  let cioReadingsMemo: ReadonlyMap<string, ReadingInput> | null = null;
+  const withCioReadings = (next: AppState): AppState => {
+    if (cioPack !== returnsPack) {
+      cioPack = returnsPack;
+      cioReadingsMemo = null;
+      try {
+        const read = returnsPack ? aiaRanksFromPack(returnsPack, packCodesByName().codesByName) : null;
+        if (read) {
+          const m = new Map<string, ReadingInput>();
+          for (const [k, r] of Object.entries(read.ranks)) if (typeof r.rank === 'number' && typeof r.of === 'number' && r.of > 0) m.set(k, { rank: { rank: r.rank, of: r.of } });
+          cioReadingsMemo = m;
+        }
+      } catch {
+        cioReadingsMemo = null; // an unreadable pack: the readings say "not loaded", never a guessed reading
+      }
+    }
+    return (next.cioReadings ?? null) === cioReadingsMemo ? next : { ...next, cioReadings: cioReadingsMemo };
+  };
+
   /** The uploaded monitors' blocks, standing in for the embedded ones. */
-  const overridesOf = (monitors: AppState['monitors']): MonitorBlocks => {
+  const overridesOf =(monitors: AppState['monitors']): MonitorBlocks => {
     const o: MonitorBlocks = {};
     for (const slot of Object.values(monitors)) if (slot?.loaded) Object.assign(o, slot.loaded.blocks);
     return o;
@@ -1331,6 +1404,51 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
         set({ ...state, observations: { ...state.observations, edits }, exportLog: [...state.exportLog, { ...entry, id: `edit:${state.exportLog.length + 1}` }] });
         return;
       }
+      // CR-0020 (W-202): the CIO pages' edits, kept as section 3's are (an audit entry each), and the deck ticks
+      case 'cio-edit': case 'cio-revert': {
+        if (!state.review) return;
+        const cio = cioStateOf(state);
+        const prev = cio.edits[a.key];
+        let edit: ObservationEdit | null = null;
+        if (a.type === 'cio-edit') {
+          const { type: _type, ...fields } = a;
+          edit = { ...fields, editedAt: deps.wiring.now() };
+        }
+        if (edit && edit.text.trim() === '') return;
+        const revert = edit === null || edit.text === edit.textGenerated;
+        if (revert && !prev) return;
+        const edits = { ...cio.edits };
+        if (revert) delete edits[a.key];
+        else edits[a.key] = edit!;
+        const entry = auditObservationEdit(deps.wiring.now, {
+          ruleId: (edit ?? prev)!.ruleId, action: revert ? 'reverted' : 'edited', before: prev?.text ?? edit!.textGenerated, after: revert ? prev!.textGenerated : edit!.text,
+        });
+        set({ ...state, observations: { ...state.observations, cio: { ...cio, edits } }, exportLog: [...state.exportLog, { ...entry, id: `edit:${state.exportLog.length + 1}` }] });
+        return;
+      }
+      case 'cio-tick': {
+        if (!state.review) return;
+        const cio = cioStateOf(state);
+        if (cio.ticks[a.key] === a.on) return;
+        set({ ...state, observations: { ...state.observations, cio: { ...cio, ticks: { ...cio.ticks, [a.key]: a.on } } } });
+        return;
+      }
+      case 'cio-evidence': {
+        if (!state.review) return;
+        const cio = cioStateOf(state);
+        if (Boolean(cio.evidence?.[a.key]) === a.open) return;
+        const evidence: Record<string, true> = { ...(cio.evidence ?? {}) };
+        if (a.open) evidence[a.key] = true; else delete evidence[a.key];
+        set({ ...state, observations: { ...state.observations, cio: { ...cio, evidence } } });
+        return;
+      }
+      case 'cio-earlier-deck': {
+        if (!state.review) return;
+        const cio = cioStateOf(state);
+        if (cio.earlierInDeck === a.on) return;
+        set({ ...state, observations: { ...state.observations, cio: { ...cio, earlierInDeck: a.on } } });
+        return;
+      }
       case 'overlap-fund': case 'overlap-funds': case 'overlap-threshold': case 'overlap-chips': {
         const next = overlapReduce(state, a);
         if (next !== state.overlap) set({ ...state, overlap: next });
@@ -1462,7 +1580,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     try {
       const result = slide
         ? await deps.wiring.exportDeck(slide.review, slide.vm, slide.logo, same, clickMode) // W-109b (D7): the mode read at the click, as the audit entry's
-        : await deps.wiring.exportWorkbook(book!.review, book!.vm, book!.returns, { performance: book!.performance, irrReturns: book!.irrReturns, ...(book!.lookthrough ? { lookthrough: book!.lookthrough } : {}), ...(book!.observations ? { observations: book!.observations } : {}), mode: book!.mode, scope: book!.scope, overlap: { selected: book!.overlap.selected, thresholdPct: book!.overlap.thresholdPct }, ...rebalancingOfBook(book!) }, same); // A31: the look-through sheets; M3a returns (NB-03): the Fund IRR sheet when present; M3b (NB-02): the Performance sheet, and the client sheets from the IRR file as section 5
+        : await deps.wiring.exportWorkbook(book!.review, book!.vm, book!.returns, { performance: book!.performance, irrReturns: book!.irrReturns, ...(book!.lookthrough ? { lookthrough: book!.lookthrough } : {}), ...(book!.observations ? { observations: book!.observations } : {}), ...(book!.cioPages ? { cioPages: book!.cioPages } : {}), mode: book!.mode, scope: book!.scope, overlap: { selected: book!.overlap.selected, thresholdPct: book!.overlap.thresholdPct }, ...rebalancingOfBook(book!) }, same); // A31: the look-through sheets; M3a returns (NB-03): the Fund IRR sheet when present; M3b (NB-02): the Performance sheet, and the client sheets from the IRR file as section 5
       if (result === null) throw new Error(EXPORT_STALE[slide ? 'slide' : 'workbook']); // W-72: nothing saved; the Downloads panel shows the message
       if (same()) {
         // W-106 (KI-421a; ticket check 8 W-106 amendment 3): the entry names the mode the file was made in, read at the click.

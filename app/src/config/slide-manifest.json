@@ -76,6 +76,15 @@
       "title": "Observations",
       "components": [
         {
+          "id": "C-44",
+          "name": "portfolio-observations",
+          "include": "data",
+          "variants": [
+            "continuation"
+          ],
+          "status": "in progress"
+        },
+        {
           "id": "C-13",
           "name": "observations-narrative",
           "include": "data",
@@ -125,6 +134,15 @@
           "variants": [
             "current",
             "selection"
+          ],
+          "status": "in progress"
+        },
+        {
+          "id": "C-45",
+          "name": "funds-same-job",
+          "include": "data",
+          "variants": [
+            "matrix"
           ],
           "status": "in progress"
         },

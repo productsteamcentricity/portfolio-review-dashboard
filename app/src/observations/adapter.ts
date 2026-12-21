@@ -240,7 +240,7 @@ export const RETURNS_PATHS = ['perf.byFund', 'perf.byFund.vsBenchmark', 'quants.
 
 const TENOR_FIELDS = [['1Y', 'r1y', 'bm1y'], ['3Y', 'r3y', 'bm3y'], ['5Y', 'r5y', 'bm5y']] as const;
 
-function fundRowOut(f: QuantsFund): PerfFundRowOut {
+export function fundRowOut(f: QuantsFund): PerfFundRowOut {
   const row: PerfFundRowOut = { key: f.key, name: f.name, category: f.category, bench: f.benchmark.name };
   if (f.scheme !== f.key) row.scheme = f.scheme;
   if (f.benchmark.name === null) row.benchWhy = f.benchmark.why;

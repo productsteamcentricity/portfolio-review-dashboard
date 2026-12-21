@@ -13,7 +13,7 @@ import type { SheetJSLike } from '../ingest/workbook.ts';
 import { loadBaseFile } from '../ingest/load-base.ts';
 import { computeReview } from '../engine/review.ts';
 import { buildOverviewDeck, type PptxLib } from '../exports/pptx/deck.ts';
-import { buildOverviewWorkbook, workbookInputFrom, type LookthroughExport, type ObservationsExport, type OverlapChoiceExport, type WorkbookScope } from '../exports/xlsx/overview-workbook.ts';
+import { buildOverviewWorkbook, workbookInputFrom, type CioPagesExport, type LookthroughExport, type ObservationsExport, type OverlapChoiceExport, type WorkbookScope } from '../exports/xlsx/overview-workbook.ts';
 // A31 (M9a, W-7): the deck of the screen's picker (full, picked, one section), one build path with the Node tests.
 import { buildScreenDeck, DECK_STALE, type ScreenDeckInput } from '../exports/pptx/screen-deck.ts';
 import type { SelectionRequest } from '../exports/pptx/deck-picker.ts';
@@ -88,7 +88,7 @@ export type FrameDeckExport =
 
 /** The workbook's inputs beside the review, the view-model and the returns. W-118b2 (D19, D24): `scope`, the scope picked on the
  * page (deckScopeOf; absent: the family) and `overlap`, section 4's overlap choice (absent: the page's first one). */
-export type WorkbookExtra = { performance?: PerformanceResult | null; irrReturns?: ReviewReturns | null; lookthrough?: LookthroughExport | null; observations?: ObservationsExport | null; mode?: ObservationMode; scope?: WorkbookScope; overlap?: OverlapChoiceExport; rebalancing?: RebalancingSheetInput; aiAnalyst?: AiAnalystSheetInput /* W-178 */; proposedFunds?: ProposedFundsSheetInput /* W-191 */ };
+export type WorkbookExtra = { performance?: PerformanceResult | null; irrReturns?: ReviewReturns | null; lookthrough?: LookthroughExport | null; observations?: ObservationsExport | null; cioPages?: CioPagesExport | null; mode?: ObservationMode; scope?: WorkbookScope; overlap?: OverlapChoiceExport; rebalancing?: RebalancingSheetInput; aiAnalyst?: AiAnalystSheetInput /* W-178 */; proposedFunds?: ProposedFundsSheetInput /* W-191 */ };
 
 export type Wiring = {
   loadBaseFile(bytes: Uint8Array, fileName: string, answers: Partial<Record<'xirr' | 'bmXirr', XirrUnitChoice>>): LoadedBaseFile | LoadError;
@@ -200,6 +200,7 @@ export function browserWiring(build: BuildStamp): Wiring {
         ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review, { irr: irrHookFrom(extra?.irrReturns) }), ...(extra?.performance ? { performance: extra.performance } : {}),
         ...(extra?.lookthrough ? { lookthrough: extra.lookthrough } : {}), // A31: the Equity Analytics, Debt Analytics and Overlap sheets
         ...(extra?.observations ? { observations: extra.observations } : {}), // W-89 (E-86): the Observations sheet
+        ...(extra?.cioPages ? { cioPages: extra.cioPages } : {}), // CR-0020 (W-205 round 3): the two CIO pages
         ...(extra?.mode ? { mode: extra.mode } : {}), // W-106 (KI-422, KI-423a): the Read Me Mode row and the _manifest `mode` row
         ...(extra?.scope ? { scope: extra.scope } : {}), ...(extra?.overlap ? { overlap: extra.overlap } : {}), // W-118b2: the scope and the overlap choice
         ...(extra?.irrReturns ? { baseClientsWithoutRows: extra.irrReturns.baseClientsWithoutRows } : {}), // W-118b2 fix 1 (D45)
