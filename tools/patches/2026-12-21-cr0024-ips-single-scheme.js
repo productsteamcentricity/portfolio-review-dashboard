@@ -113,8 +113,10 @@ const WRAP_NEW = String.raw`      '<div id="ips-tbl-wrap">'+buildTable(storedPro
 `;
 
 const SLIDE_OLD = 'disp.push({sec:curSec,sub:curSub,part:part,';
-/* the Particulars column is 3.7 in at 6.8 pt: a text of more than 74 characters (0.5 em each, 0.1 in cell margins) could wrap */
-const SLIDE_NEW = "disp.push({sec:curSec,sub:curSub,part:(ck==='snScheme'&&D.schemeFit?D.schemeFit(part,function(t){ return t.length<=74; }):part),   /* CR-0024: one line */\n          ";
+/* the Particulars column is 3.7 in at 6.8 pt with 0.1 in cell margins: 252 pt of text. The width is estimated per character
+   (em: M W 0.95, other capitals 0.72, m w 0.8, other small letters 0.52, digits 0.56, the rest 0.35), at least Cambria's own
+   width for every name of the fund and stock tables (measured: the real width is at most 0.912 of the estimate) */
+const SLIDE_NEW = "disp.push({sec:curSec,sub:curSub,part:(ck==='snScheme'&&D.schemeFit?D.schemeFit(part,function(t){ var em=0; for(var j=0;j<t.length;j++){ var c=t.charAt(j); em+=/[MW]/.test(c)?0.95:/[A-Z]/.test(c)?0.72:/[mw]/.test(c)?0.8:/[a-z]/.test(c)?0.52:/[0-9]/.test(c)?0.56:0.35; } return em*6.8<=252; }):part),   /* CR-0024: one line */\n          ";
 
 applyPatch('CR-0024 IPS single-scheme row: a scheme\'s total in scope', [
   { label: 'getIPSData: the single-scheme row adds a scheme\'s holdings', from: SCHEME_OLD, to: SCHEME_NEW },

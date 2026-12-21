@@ -74,8 +74,8 @@ ok(near(C2.actuals.snScheme, 1.2 / 5.6) && C2.snSchemeOf.name === MID, '11. clie
 /* the page's tab and slide read the row's texts */
 ok(html.split("_IPS.schemeParticulars(row[2]):row[2];").length === 2, '12. the IPS tab names the line in the row');
 ok(html.split("'<p class=\"ips-note ips-scheme-note\">'").length === 2, '13. the IPS tab lists the holdings added under the table');
-ok(html.split("part:(ck==='snScheme'&&D.schemeFit?D.schemeFit(part,function(t){ return t.length<=74; }):part)").length === 2, '14. the IPS slide names the line in the row, on one line');
+ok(html.split("part:(ck==='snScheme'&&D.schemeFit?D.schemeFit(part,function(t){ var em=0;").length === 2 && html.split("return em*6.8<=252; }):part),   /* CR-0024: one line */").length === 2, '14. the IPS slide names the line in the row, on one line');
 const LONG = ips([hold(ONE, 'Nippon India Nifty AAA CPSE Bond Plus SDL - Apr 2027 Maturity 60:40 Index Fund(G)-Direct Plan', 1, { asset: 'Debt' }), hold(ONE, '360 ONE Liquid Fund-Reg(G)', 0.5, { asset: 'Debt' })]);
 const fitted = LONG.schemeFit('Single Scheme exposure', function (t) { return t.length <= 74; });
-ok(fitted.length <= 74 && /\.\.\.$/.test(fitted) && LONG.schemeParticulars('Single Scheme exposure').length > 74, '15. a long name is cut after a whole word for the slide: ' + fitted);
+ok(fitted === 'Single Scheme exposure: Nippon India Nifty AAA CPSE Bond Plus SDL - Apr...' && LONG.schemeParticulars('Single Scheme exposure').length > 74, '15. a long name is cut after a whole word for the slide: ' + fitted);
 process.exit(fail ? 1 : 0);
