@@ -23477,6 +23477,36 @@ var __CIO_INSIGHTS = (() => {
       try{ var d=(typeof TOPIC_SLIDES!=='undefined')?TOPIC_SLIDES.thank:null; if(d) s.addImage({data:d,x:0,y:0,w:W,h:Hh}); }catch(e){}
     })();
 
+    /* W-248: the written package names only parts it holds in [Content_Types].xml (PptxGenJS lists a slide master per
+       slide), and a table whose shape id is taken on its slide gets the slide's next free id (PptxGenJS numbers tables
+       apart). Every other part is kept byte for byte, in its order, with its date. */
+    (function(p){
+      var w0=p.write; if(typeof JSZip==="undefined"||typeof w0!=="function") return;
+      function ids(x){ var o=[]; x.replace(/<p:cNvPr id="(\d+)"/g,function(m,i){ o.push(+i); return m; }); return o; }
+      function slideIds(x){
+        var frame=/<p:graphicFrame>[\s\S]*?<\/p:graphicFrame>/g, taken={}, max=0, tables=[];
+        ids(x.replace(frame,function(f){ if(f.indexOf("<a:tbl>")>=0){ tables.push(1); return ""; } return f; })).forEach(function(i){ taken[i]=1; });
+        if(!tables.length) return x;
+        ids(x).forEach(function(i){ if(i>max) max=i; });
+        return x.replace(frame,function(f){
+          if(f.indexOf("<a:tbl>")<0) return f;
+          return f.replace(/^(<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=")(\d+)"/,function(m,a,i){ i=+i; if(taken[i]) i=++max; taken[i]=1; return a+i+'"'; });
+        });
+      }
+      p.write=function(props){
+        var o=(props&&typeof props==="object")?props:{outputType:props}, t=o.outputType, type=t==="STREAM"?"nodebuffer":(t||"blob"), deflate=!!o.compression&&(!t||t==="STREAM");   /* the library's own choice */
+        return w0.call(p,{outputType:"arraybuffer"}).then(function(buf){ return JSZip.loadAsync(buf); }).then(function(z){
+          var parts=[z.file("[Content_Types].xml")].concat(z.file(/^ppt\/slides\/slide\d+\.xml$/));
+          return Promise.all(parts.map(function(f){ return f.async("string"); })).then(function(t){
+            parts.forEach(function(f,k){
+              var x=k===0?t[0].replace(/<Override PartName="\/([^"]+)"[^>]*\/>/g,function(m,n){ return z.file(n)?m:""; }):slideIds(t[k]);
+              if(x!==t[k]) z.file(f.name,x,{date:f.date});
+            });
+            return z.generateAsync({type:type,compression:deflate?"DEFLATE":"STORE"});
+          });
+        });
+      };
+    })(pptx);
     return pptx;
   }
 
