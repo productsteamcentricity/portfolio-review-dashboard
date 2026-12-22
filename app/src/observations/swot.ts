@@ -70,7 +70,14 @@ export type SwotBook = {
   perf: readonly SwotPerfBucket[] | null;
   /** The IRR file's lines with a negative contribution, most negative first; null without an IRR file. */
   drags: readonly SwotDrag[] | null;
+  /** CR-0028 (KI-535): each asset sleeve's XIRR and benchmark XIRR by the sleeve rule (engine/returns/sleeve-xirr.ts),
+   *  percent numbers, null when it gives none; `coverage` the share of the sleeve's value it rests on (null: the whole, or
+   *  one holding). Absent: no sleeve sentence (S6, O9) is written; the holdings' figures are never averaged. */
+  sleeves?: Readonly<Record<string, { cmv: number; xirr: number | null; bmXirr: number | null; coverage: number | null }>>;
 };
+
+/** CR-0028: the share of a sleeve's value its figure rests on, as the sentences state it below 100%. */
+const onShare = (c: number | null): string | null => (c !== null && c * 100 < 99.995 ? `${Math.floor(c * 100 + 1e-9)}%` : null);
 
 /** The live pct2: two decimals and "%". */
 export function pct2(x: number): string {
@@ -172,18 +179,14 @@ export function swotOf(b: SwotBook): SwotResult {
     out.strengths.push(fact('S5', `The mutual-fund book blends active and passive strategies (${pct2(passivePct)} in index funds/ETFs), balancing cost-efficiency with alpha-seeking mandates.`));
   }
   {
-    const slv = new Map<string, { cmv: number; wx: number; wb: number }>();
-    for (const h of rows) {
-      if (h.xirr === null || h.bmXirr === null || !(h.cmv > 0)) continue;
-      const g = slv.get(h.asset) ?? { cmv: 0, wx: 0, wb: 0 };
-      g.cmv += h.cmv; g.wx += h.xirr * h.cmv; g.wb += h.bmXirr * h.cmv; slv.set(h.asset, g);
+    /* CR-0028: the sleeve rule's figures (book.sleeves), never the holdings' figures averaged */
+    let best: { a: string; xirr: number; bm: number; w: number; on: string | null } | null = null;
+    for (const [a, g] of Object.entries(b.sleeves ?? {})) {
+      if (g.xirr === null || g.bmXirr === null) continue;
+      const xirr = g.xirr, bm = g.bmXirr, w = g.cmv / total * 100;
+      if (w >= 10 && xirr - bm >= 0.5 && (best === null || xirr - bm > best.xirr - best.bm)) best = { a, xirr, bm, w, on: onShare(g.coverage) };
     }
-    let best: { a: string; xirr: number; bm: number; w: number } | null = null;
-    for (const [a, g] of slv) {
-      const xirr = g.wx / g.cmv, bm = g.wb / g.cmv, w = g.cmv / total * 100;
-      if (w >= 10 && xirr - bm >= 0.5 && (best === null || xirr - bm > best.xirr - best.bm)) best = { a, xirr, bm, w };
-    }
-    if (best) out.strengths.push(fact('S6', `The ${best.a} sleeve (${pct2(best.w)} of the book) is the standout performer, at ${pct2(best.xirr)} XIRR versus its blended benchmark ${pct2(best.bm)}.`));
+    if (best) out.strengths.push(fact('S6', `The ${best.a} sleeve (${pct2(best.w)} of the book) is the standout performer, at ${pct2(best.xirr)} XIRR versus its blended benchmark ${pct2(best.bm)}${best.on ? `, on the ${best.on} of its value that has transactions` : ''}.`));
   }
 
   // ---- WEAKNESSES ----
@@ -265,20 +268,16 @@ export function swotOf(b: SwotBook): SwotResult {
     }
   }
   {
-    const slv = new Map<string, { cmv: number; wx: number; xirr: number; w: number }>();
-    for (const h of rows) {
-      if (h.xirr === null || !(h.cmv > 0)) continue;
-      const g = slv.get(h.asset) ?? { cmv: 0, wx: 0, xirr: 0, w: 0 };
-      g.cmv += h.cmv; g.wx += h.xirr * h.cmv; slv.set(h.asset, g);
-    }
+    /* CR-0028: the sleeve rule's figures (book.sleeves), never the holdings' figures averaged */
+    const slv = new Map<string, { xirr: number; w: number; on: string | null }>();
+    for (const [a, g] of Object.entries(b.sleeves ?? {})) if (g.xirr !== null) slv.set(a, { xirr: g.xirr, w: g.cmv / total * 100, on: onShare(g.coverage) });
     const ks = [...slv.keys()];
     if (ks.length >= 2) {
-      for (const g of slv.values()) { g.xirr = g.wx / g.cmv; g.w = g.cmv / total * 100; }
       const big = sorted(ks, (x, y) => slv.get(y)!.w - slv.get(x)!.w)[0]!;
       const best = sorted(ks, (x, y) => slv.get(y)!.xirr - slv.get(x)!.xirr)[0]!;
       const B = slv.get(big)!, T = slv.get(best)!;
       if (B.w >= 50 && best !== big && T.xirr - B.xirr >= 3) {
-        out.opportunities.push(split('O9', `About ${pct2(B.w)} of the book (the ${big} sleeve, ${pct2(B.xirr)} XIRR) anchors stability but caps upside relative to the ${best} sleeve (${pct2(T.xirr)})`, '; ', 'if the family\'s horizon and risk appetite allow, gradually rotating a portion toward higher-return sleeves would lift return potential without a disproportionate rise in risk.'));
+        out.opportunities.push(split('O9', `About ${pct2(B.w)} of the book (the ${big} sleeve, ${pct2(B.xirr)} XIRR${B.on ? ` on ${B.on} of its value` : ''}) anchors stability but caps upside relative to the ${best} sleeve (${pct2(T.xirr)}${T.on ? ` on ${T.on} of its value` : ''})`, '; ', 'if the family\'s horizon and risk appetite allow, gradually rotating a portion toward higher-return sleeves would lift return potential without a disproportionate rise in risk.'));
       }
     }
   }

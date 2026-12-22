@@ -5,15 +5,14 @@
 //     client's Grand Total;
 //   - invested value, gain and absolute return follow the totals' rules (totals.ts groupFigures: KI-007, OD-18), the
 //     allocation is a row's CMV over the client's CMV;
-//   - a subtotal's XIRR and BMXIRR are the CMV-weighted average over the holdings that have one, with the CMV share
-//     those holdings hold as the coverage (KI-006: a blank is never 0); the sheet counts what a partial subtotal leaves
-//     out, for the † note;
+//   - CR-0028 (the owner's rulings of 22 Dec 2026; KI-535): a subtotal's XIRR and BMXIRR are the sleeve rule's
+//     (engine/returns/sleeve-xirr.ts): the XIRR of the pooled IRR-file flows of its holdings that have transactions,
+//     shown when they hold at least 90% of its market value (the share as its coverage below 100%, for the † note),
+//     else blank with the reason; a subtotal of one holding is that holding's figure; never a CMV-weighted average;
 //   - a holding's row is the holding's own XIRR and BMXIRR as the review carries them (W-186, D213: the IRR file's for a
-//     holding joined to its transactions, else the base file's; engine/returns/holding-returns.ts), and so is every
-//     CMV-weighted average of them;
-//   - when the client has IRR transactions, the IRR file's aggregates replace a subtotal's XIRR and BMXIRR (KI-048): the
-//     optional `irr` hook (NB-03's engine/returns/irr-aggregate.ts); a gap there stays a blank with its status (KI-100),
-//     and null keeps the CMV-weighted path.
+//     holding joined to its transactions, else the base file's; engine/returns/holding-returns.ts);
+//   - the `flows` option is the accepted IRR file's holding flow index (ReviewReturns.holdingFlows); without it no
+//     subtotal of several holdings has transactions to pool. The old `irr` hook is no longer read (CR-0028).
 // Only included holdings enter a sheet (OD-8). Money in Crore, unrounded. Pure.
 
 import type { Holding } from '../../model/holding.ts';
@@ -27,6 +26,7 @@ import { groupFigures, isIncluded, pctOf, sourcesOf } from './totals.ts';
 import { assetKeyOf } from './allocation.ts';
 import { moneyTotal } from './sum.ts';
 import { holdingReturnsSource } from '../returns/holding-returns.ts';
+import { sleeveXirr, type HoldingFlowIndex } from '../returns/sleeve-xirr.ts';
 import type { HoldingReturnsSource } from '../returns/holding-returns.ts';
 
 export type HoldingsRowLevel = 'asset' | 'product' | 'item' | 'grand';
@@ -161,7 +161,7 @@ function sumCmv(members: readonly Holding[]): number {
   return moneyTotal(s, parts); // W-153: zero to the paisa is zero
 }
 
-export function computeHoldingsSheets(holdings: readonly Holding[], opts: { irr?: IrrAggregateHook } = {}): ClientHoldingsSheet[] {
+export function computeHoldingsSheets(holdings: readonly Holding[], opts: { irr?: IrrAggregateHook; flows?: HoldingFlowIndex | null; deck?: boolean } = {}): ClientHoldingsSheet[] {
   const included = holdings.filter(isIncluded);
   const byClient = groupBy(included, (h) => h.clientId);
   const clients = byCmv([...byClient.entries()], ([, ms]) => sumCmv(ms));
@@ -179,17 +179,16 @@ export function computeHoldingsSheets(holdings: readonly Holding[], opts: { irr?
         level, label: rowLabel, holdingIds: ms.map((h) => h.id), cmv: f.cmv, invested: f.invested, gain: f.gain, absReturnPct: f.absReturnPct,
         allocationPct: pctOf(f.cmv, total.cmv), withoutInvested: f.withoutInvested,
       };
-      const r = opts.irr ? opts.irr(clientId, { ...scope, holdingIds: ms.map((h) => h.id) }) : null;
-      if (r) {
-        if (level === 'grand' && (r.fund.kind !== 'value' || r.bench.kind !== 'value')) irrGrandBlank = true;
-        return { ...base, xirr: r.fund, bmXirr: r.bench, xirrSource: 'irr' };
-      }
-      const x = weighted(ms, (h) => h.xirr, METHOD.xirr, rowLabel, f.cmv);
-      const b = weighted(ms, (h) => h.bmXirr, METHOD.bmXirr, rowLabel, f.cmv);
-      /* S4 of the follow-up's review: any share below 100% (the figure carries "p") is counted in the dagger note */
-      const short = (v: Value<number>): boolean => v.kind === 'value' && v.v < 100;
-      if (short(x.coverage) || short(b.coverage)) for (const h of ms) dagger.add(h.id);
-      return { ...base, xirr: x.avg, bmXirr: b.avg, xirrCoveragePct: x.coverage, bmXirrCoveragePct: b.coverage, xirrSource: 'cmv-weighted' };
+      /* CR-0028: the sleeve rule, whether or not an IRR file is loaded; never a CMV-weighted average */
+      void scope;
+      const r = sleeveXirr(ms, opts.flows ?? null, { deck: opts.deck === true });
+      if (level === 'grand' && opts.flows && (r.fund.kind !== 'value' || r.bench.kind !== 'value')) irrGrandBlank = true;
+      if (r.one) return { ...base, xirr: r.fund, bmXirr: r.bench, xirrSource: 'holding' };
+      const share = r.coverage !== null && r.coverage < 1 ? present(r.coverage * 100, 'pct', { sources: sourcesOf(ms), method: METHOD.coverage }) : undefined;
+      const xs = share && r.fund.kind === 'value' ? share : undefined;
+      const bs = share && r.bench.kind === 'value' ? share : undefined;
+      if (xs || bs) for (const h of ms) dagger.add(h.id);
+      return { ...base, xirr: r.fund, bmXirr: r.bench, ...(xs ? { xirrCoveragePct: xs } : {}), ...(bs ? { bmXirrCoveragePct: bs } : {}), xirrSource: 'irr' };
     };
 
     const byAsset = groupBy(members, assetKeyOf);

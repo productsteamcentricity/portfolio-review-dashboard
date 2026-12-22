@@ -17,7 +17,7 @@ import { buildOverviewWorkbook, workbookInputFrom, type CioPagesExport, type Loo
 // A31 (M9a, W-7): the deck of the screen's picker (full, picked, one section), one build path with the Node tests.
 import { buildScreenDeck, DECK_STALE, type ScreenDeckInput } from '../exports/pptx/screen-deck.ts';
 import type { SelectionRequest } from '../exports/pptx/deck-picker.ts';
-import { buildHoldingsVM, irrHookFrom } from '../views/holdings.ts';
+import { buildHoldingsVM } from '../views/holdings.ts';
 import type { ReviewReturns } from '../engine/returns/review-returns.ts';
 import { withQuickPauses } from '../services/quick-pauses.ts';
 import { sha256Hex } from '../services/sha256.ts';
@@ -198,7 +198,7 @@ export function browserWiring(build: BuildStamp): Wiring {
     },
     exportWorkbook: async (review, vm, returns, extra, stillCurrent) => {
       const bytes = buildOverviewWorkbook({
-        ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review, { irr: irrHookFrom(extra?.irrReturns) }), ...(extra?.performance ? { performance: extra.performance } : {}),
+        ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review, { flows: extra?.irrReturns?.holdingFlows ?? null }), ...(extra?.performance ? { performance: extra.performance } : {}),
         ...(extra?.lookthrough ? { lookthrough: extra.lookthrough } : {}), // A31: the Equity Analytics, Debt Analytics and Overlap sheets
         ...(extra?.observations ? { observations: extra.observations } : {}), // W-89 (E-86): the Observations sheet
         ...(extra?.cioPages ? { cioPages: extra.cioPages } : {}), // CR-0020 (W-205 round 3): the two CIO pages

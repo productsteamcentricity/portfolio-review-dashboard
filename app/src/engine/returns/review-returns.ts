@@ -27,6 +27,8 @@ import type { Review } from '../../model/review.ts';
 import type { DayNumber } from '../../model/value.ts';
 import type { ClientId, SourceFileId } from '../../model/ids.ts';
 import { computeScopeReturns } from './scope.ts';
+import { holdingFlowIndexOf } from './holding-returns.ts';
+import type { HoldingFlowIndex } from './sleeve-xirr.ts';
 import { BLANK_LABEL } from './irr-tree.ts';
 import { scopeKeyOf, scopeLabelOf } from '../scope.ts';
 import { keyOf, normaliseLabel } from '../ids.ts';
@@ -77,6 +79,9 @@ export type ReviewReturns = {
    * Client data.
    */
   baseClientsWithoutRows: Array<{ clientId: ClientId; clientLabel: string }>;
+  /** CR-0028: each joined holding's instruments and their flows, for the sleeve rule (engine/returns/sleeve-xirr.ts);
+   *  absent on a hand-built value. Client data. */
+  holdingFlows?: HoldingFlowIndex;
 };
 
 /** The parts of a review the returns read. */
@@ -158,5 +163,6 @@ export function returnsForReview(review: ReturnsReviewInput, irr: IrrFileImport)
     dates: returnsDatesOf(irr, review.asOn.kind === 'value' ? review.asOn.v : null,
       new Set(review.holdings.map((h) => h.clientId).filter((c): c is ClientId => c !== null))),
     baseClientsWithoutRows: baseClientsWithoutRowsOf(review.clients, irr),
+    holdingFlows: holdingFlowIndexOf(review.holdings, irr),
   };
 }

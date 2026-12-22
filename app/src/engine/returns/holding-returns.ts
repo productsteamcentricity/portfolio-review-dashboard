@@ -16,6 +16,7 @@ import type { CashFlow } from '../../model/returns.ts';
 import type { IrrFileImport, Transaction } from '../../model/transactions.ts';
 import type { Value } from '../../model/value.ts';
 import type { HoldingJoin } from './irr-tree.ts';
+import type { HoldingFlowIndex } from './sleeve-xirr.ts';
 import { STATUS } from '../../model/status.ts';
 import { keyOf, normaliseLabel } from '../ids.ts';
 import { missing } from '../value.ts';
@@ -74,6 +75,40 @@ export function holdingFlowsOf(holdings: readonly Holding[], irr: IrrFileImport,
     }
   }
   return out;
+}
+
+/**
+ * CR-0028: the same join as holdingFlowsOf, kept by instrument so a row of several holdings pools each instrument's flows
+ * once (engine/returns/sleeve-xirr.ts): each joined holding's instrument keys, and every joined instrument's fund and
+ * benchmark flows. A holding the join gives nothing is not in `byHolding`.
+ */
+export function holdingFlowIndexOf(holdings: readonly Holding[], irr: IrrFileImport, join: HoldingJoin = matcherJoin(holdings, irr.fund)): HoldingFlowIndex {
+  const baseClients = new Set(holdings.map((h) => h.clientId).filter((x): x is ClientId => x !== null));
+  const fundBy = new Map<string, Transaction[]>();
+  for (const t of irr.fund) {
+    if (!baseClients.has(t.clientId)) continue;
+    const k = instrumentKey(t.clientId, t.instrumentName);
+    const l = fundBy.get(k);
+    if (l) l.push(t); else fundBy.set(k, [t]);
+  }
+  const benchBy = new Map<string, CashFlow[]>();
+  for (const t of irr.bench) {
+    const k = instrumentKey(t.clientId, t.instrumentName);
+    const l = benchBy.get(k);
+    if (l) l.push({ day: t.day, amount: t.amountRupees }); else benchBy.set(k, [{ day: t.day, amount: t.amountRupees }]);
+  }
+  const byHolding: Record<string, string[]> = {};
+  const fund: Record<string, CashFlow[]> = {};
+  const bench: Record<string, CashFlow[]> = {};
+  for (const [k, ts] of fundBy) {
+    const ids = join(ts[0]!.clientId, ts[0]!.instrumentName);
+    if (ids.length === 0) continue;
+    fund[k] = flowsOf(ts);
+    const b = benchBy.get(k);
+    if (b) bench[k] = b;
+    for (const id of ids) (byHolding[id as string] ??= []).push(k);
+  }
+  return { byHolding, fund, bench };
 }
 
 /** The base file's figures of a holding, as loaded (whatever applyHoldingReturns wrote). */

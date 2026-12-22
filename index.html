@@ -2654,6 +2654,8 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
        CMV-weighted average of the holdings' figures. */
     var SLEEVE_MIN=0.9;
     function sleevePct(c){ return Math.floor(c*100+1e-9)+"%"; }
+    /* the share in percent beside a figure shown on part of the row's value (the dagger); null at 100% or with no figure */
+    function sleeveCov(s,v){ return (v!=null&&s.cov!=null&&s.cov<1)?s.cov*100:null; }
     function sleeveXirr(hs){
       if(hs.length===1){ var h1=hs[0];
         return {one:true, f:h1.xirrFrac, b:h1.bmxirrFrac, cov:null, why:null, bwhy:null}; }
@@ -2829,14 +2831,14 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
           var _va=sleeveXirr(A.hs); _sNote(a,_va);   /* CR-0028 */
           outRows.push({level:"asset",label:a,inv:A.ni?A.inv:null,cmv:A.cmv,gl:A.ni?A.gl:null,invMissing:A.im,
             alloc:A.cmv/ctot*100, xirr:_va.f!=null?_va.f*100:null, bmxirr:_va.b!=null?_va.b*100:null,
-            xcov:_va.cov!=null?_va.cov*100:null, bcov:_va.cov!=null?_va.cov*100:null, xwhy:_va.why, bwhy:_va.bwhy});
+            xcov:sleeveCov(_va,_va.f), bcov:sleeveCov(_va,_va.b), xwhy:_va.why, bwhy:_va.bwhy});
           gx+=A.wx; gb+=A.wb; gcx+=A.cx; gcb+=A.cb;
           Object.keys(A.prods).sort(function(x,y){return A.prods[y].cmv-A.prods[x].cmv;}).forEach(function(p){
             var P=A.prods[p];
             var _vp=sleeveXirr(P.items); _sNote(a+" / "+p,_vp);   /* CR-0028 */
             outRows.push({level:"product",label:p,inv:P.ni?P.inv:null,cmv:P.cmv,gl:P.ni?P.gl:null,invMissing:P.im,
               alloc:P.cmv/ctot*100, xirr:_vp.f!=null?_vp.f*100:null, bmxirr:_vp.b!=null?_vp.b*100:null,
-              xcov:_vp.cov!=null?_vp.cov*100:null, bcov:_vp.cov!=null?_vp.cov*100:null, xwhy:_vp.why, bwhy:_vp.bwhy});
+              xcov:sleeveCov(_vp,_vp.f), bcov:sleeveCov(_vp,_vp.b), xwhy:_vp.why, bwhy:_vp.bwhy});
             P.items.sort(function(x,y){return y.cmvCr-x.cmvCr;}).forEach(function(h){
               outRows.push({level:"item",label:h.name,dist:h.distributor||"—",pdate:h.purchaseDate||"—",inv:h.invCr,cmv:h.cmvCr,gl:h.glCr,
                 alloc:h.cmvCr/ctot*100,
@@ -2848,7 +2850,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       var _vg=sleeveXirr(C2.rows); _sNote("Grand Total",_vg);   /* CR-0028 */
       outRows.push({level:"grand",label:"Grand Total",inv:C2.ni?C2.inv:null,cmv:ctot,gl:C2.ni?C2.gl:null,invMissing:C2.im,
         alloc:100, xirr:_vg.f!=null?_vg.f*100:null, bmxirr:_vg.b!=null?_vg.b*100:null,
-        xcov:_vg.cov!=null?_vg.cov*100:null, bcov:_vg.cov!=null?_vg.cov*100:null, xwhy:_vg.why, bwhy:_vg.bwhy});
+        xcov:sleeveCov(_vg,_vg.f), bcov:sleeveCov(_vg,_vg.b), xwhy:_vg.why, bwhy:_vg.bwhy});
       /* CR-0028 (rule 3: a blank, a footnote and the reason): the rows shown on part of their value with the share, and
          the rows with no figure with the reason */
       var covNote=null, _cn=[];
