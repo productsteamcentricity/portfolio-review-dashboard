@@ -212,7 +212,7 @@ describe('(3) the Single Scheme row is named after the line it reads, on both da
     const row = (facts.detail as { ips: { v: { rows: Array<{ key: string; subject?: string | null; subjectHoldings?: number | null }> } } }).ips.v.rows.find((x) => x.key === 'snScheme')!;
     assert.equal(row.subject, 'HDFC Flexi Cap Fund(G)');
     assert.equal(row.subjectHoldings, 2);
-    assert.match(fs.readFileSync(path.join(REPO, 'tools/patches/2026-12-21-cr0020-cio-pages.js'), 'utf8'), /actuals:I\.actuals, schemeLine:I\.snSchemeOf\|\|null\}/, 'the page hands the line to the adapter');
+    assert.match(fs.readFileSync(path.join(REPO, 'tools/patches/2026-12-22-w247-cio-scheme-line.js'), 'utf8'), /actuals:I\.actuals, schemeLine:I\.snSchemeOf\|\|null\}/, 'the page hands the line to the adapter');
   });
 });
 
