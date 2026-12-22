@@ -25,7 +25,7 @@ import { isDirectKey } from '../engine/match/rekey.ts';
 import { nameKey } from '../engine/match/normalize.ts';
 import { benchmarkOf } from '../engine/classify/benchmarks.ts';
 import { namesBenchmarkFor, type BucketKey } from '../engine/returns/performance.ts';
-import { allocationBasisOf, allocationShares, IPS_CLASSES, ipsDeviation, parseIpsRange, type HybridSplit } from '../engine/ips.ts';
+import { ARBITRAGE_CLASSES, allocationBasisOf, allocationShares, IPS_CLASSES, ipsDeviation, isArbitrageFund, parseIpsRange, type ArbitrageFund, type HybridSplit } from '../engine/ips.ts';
 import { fnv1a64, idFactory, keyOf } from '../engine/ids.ts';
 import { ymdToDay } from '../engine/dates.ts';
 import { mergedDateAndDays, mergedXirr, sumAll } from '../ingest/merge-folios.ts';
@@ -664,6 +664,9 @@ const inUnitOf = (v: number, unit: 'pct' | 'bps' | 'yrs'): number => (unit === '
  * holding added to the look-through's equity and debt exposure, equityAnalytics.sleeveCr and debtAnalytics.sleeveCr by
  * the holding's position in the model's rows), so the CIO pages and the IPS tab of the same scope print the same rows.
  * A class is the holding's asset class as the page reads it (07_engine.js assetLabel); the book is the model's totalCMV.
+ * CR-0027 round 4 (the owner's rulings of 22 Dec 2026): an arbitrage fund (engine/ips.ts isArbitrageFund, on the page's own
+ * category and name) counts on the Debt row; this page's data states no fund's hedge (the vendor's short legs are read by
+ * the new dashboard only, KI-541), so each counts whole, as this page's IPS tab counts it.
  * A fraction of the book each; with no book, no row (a named gap). */
 export const ALLOCATION_KEYS: readonly string[] = ['effEq', 'effDebt', 'reit', 'commodity'];
 export function allocationRows(model: Any): { actuals: Record<string, number>; why: null } | { actuals: null; why: string } {
@@ -673,15 +676,20 @@ export function allocationRows(model: Any): { actuals: Record<string, number>; w
   const eqSl: Any[] = (model.equityAnalytics && model.equityAnalytics.sleeveCr) || [], dbSl: Any[] = (model.debtAnalytics && model.debtAnalytics.sleeveCr) || [];
   const cls: Record<string, number> = { Equity: 0, Debt: 0, Hybrid: 0, 'REITs/InvITs': 0, Commodity: 0 };
   const splits: HybridSplit[] = [];
+  const arbitrage: ArbitrageFund[] = [];
   all.forEach((h, i) => {
     const v = num(h.cmvCr) ?? 0, a = String(h.asset ?? '');
     if (IPS_CLASSES.has(a)) cls[a]! += v;
+    if (ARBITRAGE_CLASSES.has(a) && isArbitrageFund(h.category ? String(h.category) : null, String(h.name ?? ''))) {
+      arbitrage.push({ cls: a as ArbitrageFund['cls'], cmv: v, unhedgedEquityPct: null });
+      return;
+    }
     if (a !== 'Hybrid') return;
     const he = num(eqSl[i]) ?? 0, hd = num(dbSl[i]) ?? 0;
     // a sleeve is the share of the holding's value the look-through read for it; none on file: null
     splits.push({ cmv: v, equityPct: he > 0 && v > 0 ? (he / v) * 100 : null, debtPct: hd > 0 && v > 0 ? (hd / v) * 100 : null });
   });
-  const sh = allocationShares(allocationBasisOf({ eqCMV: cls.Equity!, debtCMV: cls.Debt!, reitCMV: cls['REITs/InvITs']!, commodityCMV: cls.Commodity! }, splits), total);
+  const sh = allocationShares(allocationBasisOf({ eqCMV: cls.Equity!, debtCMV: cls.Debt!, reitCMV: cls['REITs/InvITs']!, commodityCMV: cls.Commodity! }, splits, arbitrage), total);
   return { actuals: { effEq: sh.effEq, effDebt: sh.effDebt, reit: sh.reit, commodity: sh.commodity }, why: null };
 }
 
