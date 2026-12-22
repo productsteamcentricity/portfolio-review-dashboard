@@ -26,6 +26,15 @@ export type H2Figures = {
   noFundFeeCr: number;
 };
 
+/** The plan whose ratio prices a fund holding (W-244: one rule for this test and the methodology page's cost row): an ETF,
+ * or a holding whose plan does not apply (one plan), takes the file's one ratio, its Regular column; otherwise the plan
+ * the holding states, or none when it states none. */
+export function planPricedAt(h: HoldingFact): 'regular' | 'direct' | null {
+  const p = h.product.kind === 'value' ? h.product.v : null;
+  const singlePlan = p === 'ETF' || (h.plan.kind === 'missing' && h.plan.status === 'NOT APPLICABLE');
+  return singlePlan ? 'regular' : h.plan.kind === 'value' ? h.plan.v : null;
+}
+
 export const CIO_H2: CioTest = {
   id: 'CIO-H2', version: 1, section: 'cost', family: 'cost',
   evaluate(facts) {
@@ -46,8 +55,7 @@ export const CIO_H2: CioTest = {
       anyFund = true;
       const f: FundFact | undefined = h.fundKey !== null ? funds.get(h.fundKey) : undefined;
       // an ETF (one plan) takes the file's one ratio, its Regular column
-      const singlePlan = p === 'ETF' || (h.plan.kind === 'missing' && h.plan.status === 'NOT APPLICABLE');
-      const plan = singlePlan ? 'regular' : h.plan.kind === 'value' ? h.plan.v : null;
+      const plan = planPricedAt(h);
       const ter = f && plan ? f.ter[plan] : undefined;
       if (ter && ter.kind === 'value') priced.push({ h, bps: ter.v, asOf: asOfOf(ter, facts.asOf) });
       else unpriced.push(h);

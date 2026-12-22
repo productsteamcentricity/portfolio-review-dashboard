@@ -2538,6 +2538,11 @@ var __CIO_INSIGHTS = (() => {
   };
 
   // app/src/insights/tests/cio-h2.ts
+  function planPricedAt(h) {
+    const p = h.product.kind === "value" ? h.product.v : null;
+    const singlePlan = p === "ETF" || h.plan.kind === "missing" && h.plan.status === "NOT APPLICABLE";
+    return singlePlan ? "regular" : h.plan.kind === "value" ? h.plan.v : null;
+  }
   var CIO_H2 = {
     id: "CIO-H2",
     version: 1,
@@ -2570,8 +2575,7 @@ var __CIO_INSIGHTS = (() => {
         }
         anyFund = true;
         const f = h.fundKey !== null ? funds.get(h.fundKey) : void 0;
-        const singlePlan = p === "ETF" || h.plan.kind === "missing" && h.plan.status === "NOT APPLICABLE";
-        const plan = singlePlan ? "regular" : h.plan.kind === "value" ? h.plan.v : null;
+        const plan = planPricedAt(h);
         const ter = f && plan ? f.ter[plan] : void 0;
         if (ter && ter.kind === "value") priced.push({ h, bps: ter.v, asOf: asOfOf(ter, facts.asOf) });
         else unpriced.push(h);

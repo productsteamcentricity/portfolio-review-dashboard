@@ -4778,7 +4778,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, aiaOvBands:AIA_OV_BANDS,
     fmt:{pct2:pct2,cr2:cr2,ws:ws}
   };
-  /* CR-0020 (W-206): the shared insight engine (insights-8f6b4a45.js, SHA-256 8f6b4a45588e0dcd891e692211231e7e2db2dd6a83c0e78283850b253b999408), built by
+  /* CR-0020 (W-206): the shared insight engine (insights-ca320144.js, SHA-256 ca3201442bdbde74d0b6cdde784d0d325e35a564eea431eff20d82fba24876dd), built by
      scripts/build-insights-legacy.mjs from app/src/insights; never edit it here. The glue hands the adapter this
      engine's company key (normCo) and builds the stock index once per STOCK_RET.
      W-221: the asset is ES2015 syntax (the oldest the build can write); it is evaluated inside try, and every call into it
@@ -7325,6 +7325,11 @@ var __CIO_INSIGHTS = (() => {
   };
 
   // app/src/insights/tests/cio-h2.ts
+  function planPricedAt(h) {
+    const p = h.product.kind === "value" ? h.product.v : null;
+    const singlePlan = p === "ETF" || h.plan.kind === "missing" && h.plan.status === "NOT APPLICABLE";
+    return singlePlan ? "regular" : h.plan.kind === "value" ? h.plan.v : null;
+  }
   var CIO_H2 = {
     id: "CIO-H2",
     version: 1,
@@ -7357,8 +7362,7 @@ var __CIO_INSIGHTS = (() => {
         }
         anyFund = true;
         const f = h.fundKey !== null ? funds.get(h.fundKey) : void 0;
-        const singlePlan = p === "ETF" || h.plan.kind === "missing" && h.plan.status === "NOT APPLICABLE";
-        const plan = singlePlan ? "regular" : h.plan.kind === "value" ? h.plan.v : null;
+        const plan = planPricedAt(h);
         const ter = f && plan ? f.ter[plan] : void 0;
         if (ter && ter.kind === "value") priced.push({ h, bps: ter.v, asOf: asOfOf(ter, facts.asOf) });
         else unpriced.push(h);
