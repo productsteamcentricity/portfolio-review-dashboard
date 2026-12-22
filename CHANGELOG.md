@@ -25,13 +25,14 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   sentence, up to seven decimals in a Crore column); a PMS or AIF line under its minimum ticket prints under it. No verdict changes.
 - **The fund-house check with no IPS profile chosen** judges the 20% cap by the one two-decimal rule of the five limits.
 - **The Single Scheme row's name** (KI-544, both dashboards): the CIO pages name the line the row reads, the largest scheme in scope
-  with its plans, options, folios and holders added; the sentence for a summed line says what the row reads.
+  with its plans, options, folios and holders added; the sentence for a summed line says what the row reads. When that line is a liquid
+  fund, the note that the liquid fund is larger still and held as cash still prints (review V-219 F1).
 - **Data and methodology page:** where the IPS section shows a row outside its limit that the CIO pages leave out for its size, the
   sentence on the inputs not on file also gives that count (review V-215 F2). Record: [CR-0020](docs/change-requests/CR-0020-cio-observation-pages.md).
-- The current page's insights bundle rebuilt on the release (`tools/patches/assets/insights-d74497c7.js`, 894,848 bytes), and
+- The current page's insights bundle rebuilt on the release (`tools/patches/assets/insights-5b7d0cc8.js`, 894,946 bytes), and
   `tools/patches/2026-12-22-w247-cio-scheme-line.js` hands the IPS tab's Single Scheme line to the adapter: `index.html` = the
   release's page (`F4B66A0563DCA6E83C375FE050C5431F`) with that script and the rebuilt bundle, MD5
-  `85C5CBBA7AE446DE25913D5AF9E9BD5C` (15,868,236 bytes, SHA-256 `6717e3f0655c8695dc87ea60ba2ff85fe573ef15df119636538720ca5623cba0`):
+  `9F82258BD9A39AED32214E7A0635EED1` (15,868,334 bytes, SHA-256 `f153873503b13cc2d364a7474882e3370449d8bc456ac1638072654af8e3a1f6`):
   main's page and every script not on main in file-name order. On the parity books' pinned scopes no text, slide or sheet moves.
 
 ### Changed (CR-0027, both dashboards; in review)
