@@ -91,7 +91,8 @@ describe('W-248: the package validator', () => {
       'a slide part is not listed exactly once': (es) => add('ppt/slides/slide99.xml', z.files.get(S)!)(add('ppt/slides/_rels/slide99.xml.rels', z.files.get(SR)!)(es)),
       'a slide does not point to exactly one layout': edit(SR, (x) => once(x, /<Relationship [^>]*slideLayout"[^>]*\/>/, '')),
       'a layout does not point to exactly one master that lists it': edit(LR, (x) => once(x, /<Relationship [^>]*slideMaster"[^>]*\/>/, '')),
-      'a master lists a layout that does not point back to it': edit(LR, (x) => once(x, /<Relationship [^>]*slideMaster"[^>]*\/>/, '')),
+      // its own fault (review V-218 F2): a second master lists the layouts, which point to the first one
+      'a master lists a layout that does not point back to it': (es) => edit('[Content_Types].xml', (x) => once(x, '</Types>', '<Override PartName="/ppt/slideMasters/slideMaster2.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/></Types>'))(add('ppt/slideMasters/slideMaster2.xml', z.files.get('ppt/slideMasters/slideMaster1.xml')!)(add('ppt/slideMasters/_rels/slideMaster2.xml.rels', z.files.get('ppt/slideMasters/_rels/slideMaster1.xml.rels')!)(es))),
       'a shape id is duplicated within a slide, layout or master': edit(S, (x) => { const ids = [...x.matchAll(/<p:cNvPr id="(\d+)"/g)].map((m) => m[1]!); return x.replace(`<p:cNvPr id="${ids[2]}"`, `<p:cNvPr id="${ids[1]}"`); }),
       'a text body has no paragraph': edit(S, (x) => once(x, /<p:txBody>[\s\S]*?<\/p:txBody>/, '<p:txBody><a:bodyPr/></p:txBody>')),
       'a table has ragged rows': edit(S, (x) => once(x, /<a:tc>[\s\S]*?<\/a:tc>|<a:tc [^>]*>[\s\S]*?<\/a:tc>/, '')),
@@ -103,6 +104,7 @@ describe('W-248: the package validator', () => {
       if (c === 'a zip entry is duplicated') bytes = renamed(bytes, DUP, S);
       const got = deckHealth(bytes);
       assert.ok(got.some((f) => f.check === c), `${c}: caught (got ${JSON.stringify(findingLines(got).slice(0, 3))})`);
+      if (c === 'a master lists a layout that does not point back to it') assert.ok(got.some((f) => f.check === c && f.part === 'ppt/slideMasters/slideMaster2.xml'), 'rule 17 names the master whose list is wrong');
     }
   });
 });

@@ -23,7 +23,11 @@
 //     at least one row, and every row has as many cells as the grid has columns; a picture (p:pic) has a blip (a:blip with
 //     r:embed or r:link).
 //
-// What it does NOT cover: it validates no part against the full XML schemas (element order, value ranges, required
+// What it does NOT cover: a part's content type is checked for presence only, not for being the right one (a slide typed
+// image/png passes); a relationship's type is not checked against its target (pptx-package.ts's FAULTS do that, on the new
+// dashboard's decks in ac-20 and other deck tests); a prefix is checked as declared somewhere in the part, not in
+// scope at its use; notes slides are not checked to point back to their slides (FAULTS do); it validates no part against
+// the full XML schemas (element order, value ranges, required
 // attributes beyond the ones above); it does not render a slide, measure text or check that an object lies on the slide;
 // it reads embedded chart workbooks only as parts of the deck (their own inner package is checked by pptx-package.ts's
 // FAULTS in the deck tests, not here); it does not check digital signatures, custom XML, VBA or ActiveX parts (the decks
