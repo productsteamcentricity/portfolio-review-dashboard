@@ -4808,7 +4808,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, aiaOvBands:AIA_OV_BANDS,
     fmt:{pct2:pct2,cr2:cr2,ws:ws}
   };
-  /* CR-0020 (W-206): the shared insight engine (insights-e7c0c53e.js, SHA-256 e7c0c53eb40c025241dbf5544450dea8e279b2f1f13cd83381e069d4f557ddfd), built by
+  /* CR-0020 (W-206): the shared insight engine (insights-049c37c2.js, SHA-256 049c37c21179f5c3a782cb93cff68b7955891af7d710bf32fdb291fdbc145192), built by
      scripts/build-insights-legacy.mjs from app/src/insights; never edit it here. The glue hands the adapter this
      engine's company key (normCo) and builds the stock index once per STOCK_RET.
      W-221: the asset is ES2015 syntax (the oldest the build can write); it is evaluated inside try, and every call into it
@@ -19715,17 +19715,17 @@ var __CIO_INSIGHTS = (() => {
   var DAGGER = String.fromCharCode(8224);
   var DOUBLE_DAGGER = String.fromCharCode(8225);
   var SECTION = String.fromCharCode(167);
-  var SLEEVE_WORDS = "a row of several holdings is the XIRR of the pooled transactions of its holdings that have them, shown when they hold at least 90% of its value";
-  var SLEEVE_WORDS_DECK = "a row of several holdings is the XIRR of the pooled transactions of its holdings that have them, shown when they hold at least 90% of its value";
+  var SLEEVE_WORDS = "a subtotal of several holdings is the XIRR of their pooled transactions, shown where they cover 90% of its value";
+  var SLEEVE_WORDS_DECK = SLEEVE_WORDS;
   var XIRR_CAPTION = {
-    base: `XIRR and BMXIRR: each holding's row is the base file's figure; ${SLEEVE_WORDS} (IRR file).`,
+    base: `XIRR and BMXIRR: each holding's row is the base file's figure; ${SLEEVE_WORDS}.`,
     /** W-186 (D213): every holding's row from the IRR file. */
     all: `XIRR and BMXIRR: each holding's row is from the IRR file's transactions for this client; ${SLEEVE_WORDS}.`,
     /** W-186 (D213): some holding's row from the IRR file, and the table is not wholly from it. */
     rows: `XIRR and BMXIRR: the rows marked ${SECTION} are from the IRR file's transactions for this client; the other holdings' rows are the base file's figures; ${SLEEVE_WORDS}.`
   };
   var XIRR_CAPTION_DECK = {
-    base: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; ${SLEEVE_WORDS_DECK} (transactions file).`,
+    base: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; ${SLEEVE_WORDS_DECK}.`,
     all: `XIRR and benchmark XIRR (BMXIRR): each holding's row is from the transactions file for this client; ${SLEEVE_WORDS_DECK}.`,
     rows: `XIRR and benchmark XIRR (BMXIRR): the rows marked ${SECTION} are from the transactions file for this client; the other holdings' rows are the portfolio file's figures; ${SLEEVE_WORDS_DECK}.`
   };

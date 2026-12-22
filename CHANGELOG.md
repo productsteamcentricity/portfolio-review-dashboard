@@ -10,7 +10,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   row's holdings that have them, the owner's rulings of 22 Dec 2026. Shown when those holdings hold at least 90% of the row's
   market value, with the share stated below 100%; otherwise blank with the reason. A row of one holding shows that
   holding's figure. No value-weighted average is shown under the XIRR label. The Fund IRR sheet is unchanged. Closes KI-535.
-  `index.html` MD5 9ECCD3FB8142BD79DD8A34D48F847585 on `release/batch-4` with CR-0028 (main's page and seven scripts).
+  `index.html` MD5 077424C481E3198AC5EA2CE632BE2871 on `release/batch-4` with CR-0028 (main's page and seven scripts).
 
 ### Changed (CR-0027, both dashboards; in review)
 - **IPS Profile Compliance, the allocation rows** are measured on market value with the hybrid schemes' sleeves (the owner's
