@@ -580,26 +580,28 @@ const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
 // W-232: four families move (F04, F07, F08, F14): each review has a CIO-B7 finding, ticked for the deck by default, so the deck
 // gains its C-50 Economic look-through slides; with the stage-3 lines unticked every deck is the one before
 // (w232-stage3-unchanged.test.ts).
+// W-240 round 3, decision D270 (a limit is breached only above it): F04, F07, F08, F14 and family-a-all-classes re-pinned; the
+// positive sentence of slide C-44 on the single-stock limit reads "No company is above ..." where it read "No company reaches ...".
 const PINNED_W115A: Record<string, string> = {
   "F01-no-fund-matched": "7e1a52865d5401cdd8cac9b08a71d8f1c00dc1737fad2ab9880b70a656e9cbae",
   "F02-only-pms": "7f0dca652ea2baa4ef81d3da417c9c5596364a52918dab8cf2a7846936fe9dce",
   "F03-only-shares": "64d2b8716c819986138f864ad26e46f8c41717a9aa8d08188fbcb5f9989aa9f9",
-  "F04-one-holding": "22baa340e262ee763f48f5379c9d30d33150e5d5be20e4ae6af95400dfc261f8",
+  "F04-one-holding": "33a8fa740d60b318b1cc93400ec433a91599b5d506b8983c5e01600c79abddfb",
   "F05-two-matched-overlap": "d53aa002d91a2e1e1519a93ec5ba4b632b6680b22145f256d3d59b2f2c6d261d",
   "F06-no-benchmark": "62b48224db3231959a803b8fd24adff065545a597f0eab6328c51767f83263ca",
-  "F07-stale-monitors": "c2adda01b6c8f2afd2326f932e2da3141f0982510dbdac313982b523dbc1d4ec",
-  "F08-refused-monitor": "116f342f45f6a72294267eff285b62ed30c05ababee9575e7fe6559d7dec7511",
+  "F07-stale-monitors": "d43891e669adfcda10fff921b87c5c9206a3784c01dbe8f6dcaa3783d720e92d",
+  "F08-refused-monitor": "a1dbc193210b27d2027ffe6d93bf9a4a8ae561b58676e3653192736dd93497fa",
   "F09-no-monitors": "ca79828429bd53c6f00aec1dcd5bf55113a44dcfa4007499e471d3d1f8cc2cc0",
   "F10-aif-mf-house-cap": "644274955c6bf52f3a1cec289f49d45247cfff385728bef2c15f2a5d1924453e",
   "F11-synthetic-book-pack-scope": "52bc2572e1a08aea3c33d93e496c80824719230a38dea2a69e67a574df11b33c",
   "F12-two-families-zulu": "005880732391d06b212e0fc64c416ef39694d61c64d9464f79e72c8600c2a0a3",
   "F13-debt-only-invented": "5b79aac9b85f432ded87de193c04c14380552ac349b6af16f0b4664d23ca92eb",
-  "F14-gold-and-cash": "2f56b291b92ebc9d9f5fc2c37e3f386116974eb50c060967c21bea87528d6e61",
+  "F14-gold-and-cash": "37d74352f5911a239f9a7fa1bdc48d85b7d181d123df9dbcdfcd29027282dca6",
   "F15-perf06-shares-missing": "fccc0daf186e903ab3b5a871c4fd2fbd6e71458b7cda70058bb33874d3bfb081",
   "F16-shares-partial-lookthrough": "4ec53eb0e9c3c94bdfaa8264ac16d960e4e808dcd7c6a5e12e73efa089b57a20",
   "F17-shares-three-sectors": "33f88768d177eebb5a50fed6cb7bd1d5791998fa4e0a5ff86d7a6441875613e9",
   "F18-low-coverage-many-houses": "25c5ed6f22ef2968a69085405d13e02daea1ff72079716b8da26acf7c840b338",
-  "family-a-all-classes": "a45ba22536c0cad95710601c47dc9d1faeee29c638a668aec7489831bf32aba6",
+  "family-a-all-classes": "9afc01f795517e1af347f1ec4538ed197b0568f6cdc14de5b8fb1d2ea843528a",
   "family-a-fifty": "d113396333891d315adbe128bc53a986da477383f017116a1627908eeaa49f31",
 };
 test('protection: healthy books (1 paisa either side, 1 rupee, three decimals, a Crore file at twelve decimals, N6, N7) and the w115a families do not move', async () => {

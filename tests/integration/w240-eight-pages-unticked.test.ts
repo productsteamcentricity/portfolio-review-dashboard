@@ -3,7 +3,7 @@
 // main publishes today (main at c5875a12, which carries pages 1 and 2). Measured against main's own pins
 // (tests/integration/two-plans-no-direct-unchanged.test.ts at c5875a12):
 //   - the 20 deck-scan families of W-108d pin 1 (synthetic): with every stage 2 and stage 3 line unticked, the joined deck
-//     hashes equal main's pin, 0f8f5047...;
+//     hashes equal main's pin (0f8f5047...) but for the one sentence decision D270 rewords (below);
 //   - the two-families fixture of W-108d pin 2 (synthetic): its decks equal main's; its workbooks, written without the eight
 //     page sheets (their Read Me rows and Audit Log lines go with them), equal main's pins, byte for byte.
 
@@ -20,8 +20,11 @@ import { acknowledgeAllCatalogue } from '../helpers/catalogue-ack.ts';
 import { ymdToDay } from '../../app/src/engine/dates.ts';
 
 const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).digest('hex');
-/** Main's W-108d pin 1 and pin 2 at c5875a12. */
-const MAIN_DECKS = '0f8f50475ce1924853817c70e4360ea8705ec9c80107c8ec819750fcf8c723db';
+/** Main's W-108d pin 1 and pin 2 at c5875a12; pin 1 was 0f8f5047... there. W-240 round 3, D270 (a limit is breached only above it): the positive sentence of slide C-44 on the single-stock limit reads "No company is
+ * above the profile's 10.0% limit ..." where it read "No company reaches ...", on five families (F04-one-holding,
+ * F07-stale-monitors, F08-refused-monitor, F14-gold-and-cash, family-a-all-classes); every other slide's text is unchanged
+ * (compared slide by slide). */
+const MAIN_DECKS = '3069e7cd2e2c7f02befefc9d4e28fbf9c570cfc45fe70277d41c22394035ab77';
 const MAIN_TWO = [
   'pptx 5faf90056a7af5be6c213ca73925112d9e8e435c7b78c0c732f9651c07e55001 xlsx 100b20617df2535d985549da7f962d91d3b9bc8d7847cee89e232d7eff04f14d',
   'pptx f81c2918f0056ad5c2f7ef5e1fce7ca61e03341aaf6fee0e00afd9cc51c78bac xlsx f1e9ef6116cf5eb74587a56522f8840745faa382ea02fc98170bd817fc38838e',

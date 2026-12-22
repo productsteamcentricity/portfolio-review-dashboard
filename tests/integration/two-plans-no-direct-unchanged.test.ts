@@ -86,7 +86,11 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // the stage 2 and stage 3 sheets (a reason printed once after "Not read", the tracking table's headers naming their sign, a
 // share's unit from the model, the rounding note of a point on several fund houses, a share beside a limit); no per-scope deck
 // and no section 4 (vm) hash moves. Of the w115a families, F08 and F09 move, by the reasons under their C-46 table only.
-const W115A_DECKS = '52edd14acdcb87e731de9f67369824663544a648b234a8641b47646f8f31efb6';
+// W-240 round 3, D270 (a limit is breached only above it): the positive sentence of slide C-44 on the single-stock limit reads "No company is
+// above the profile's 10.0% limit ..." where it read "No company reaches ...", on five families (F04-one-holding,
+// F07-stale-monitors, F08-refused-monitor, F14-gold-and-cash, family-a-all-classes); every other slide's text is unchanged
+// (compared slide by slide).
+const W115A_DECKS = '6f1815f886b71df2715ee78242afdd0427005d61e3f8e261f363373d5e114964';
 // Re-pinned by W-156 (the Moderator's decision D163 (4)(a)): on the Review Snapshot of ZULU and YANKEE the counted fallback
 // reads "Concentration: 1 test could not be assessed on the data supplied." (was "Concentration: could not be assessed ...");
 // the workbooks move only through their Audit Log line (the deck's bytes and SHA-256). Every other part of both files is

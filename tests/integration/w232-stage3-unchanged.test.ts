@@ -23,7 +23,11 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // W-240: re-pinned from the printed values. The stage 2 slides and sheets moved in the release round (the reasons under the C-46
 // table of F08 and F09, the stage 2 sheets), so the reference is now the decks and workbooks with the stage 3 pages unticked as
 // this branch prints them; that every one of the eight pages unticked gives main's bytes is w240-eight-pages-unticked.test.ts.
-const BEFORE_DECKS = 'ad7979caa7b4b5ab5503ed4c3f6e271e33e49b67f6fb48520c288d5cdd3cc9fe';
+// W-240 round 3, D270 (a limit is breached only above it): the positive sentence of slide C-44 on the single-stock limit reads "No company is
+// above the profile's 10.0% limit ..." where it read "No company reaches ...", on five families (F04-one-holding,
+// F07-stale-monitors, F08-refused-monitor, F14-gold-and-cash, family-a-all-classes); every other slide's text is unchanged
+// (compared slide by slide).
+const BEFORE_DECKS = 'c8102d55e685be352708eb324ded8f72c3051a0ef04e54053e6260db0ad08af4';
 const BEFORE_TWO = [
   'pptx 5faf90056a7af5be6c213ca73925112d9e8e435c7b78c0c732f9651c07e55001 xlsx 6b7f1b5acc964eb92f382ee50fb0b89866c0ec6d34209d1737b2165be6b679af',
   'pptx f81c2918f0056ad5c2f7ef5e1fce7ca61e03341aaf6fee0e00afd9cc51c78bac xlsx 8b888784b69dd516edb62834404d512296020bfb16ec1755113a5b7245d00e60',
