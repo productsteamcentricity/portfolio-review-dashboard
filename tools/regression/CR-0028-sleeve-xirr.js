@@ -19,7 +19,7 @@
    same figure with the share; at 85% none; one holding its own 10.0000%;
    under a year annualised (independent bisection); a switch inside the
    sleeve cancels (sqrt(1.26) - 1 = 12.2497%); flows of one sign give none.
-   Round 2 (review V-217; tools/patches/2026-12-22-cr0028-sleeve-xirr-round2.js):
+   Round 2 (review V-217; tools/patches/2026-12-23-cr0028-sleeve-xirr-round2.js):
    exactly 90.00% (0.01 and 0.26 Cr with transactions, 0.03 Cr without) is
    shown, 26.9428%, and 89.9996% is not, its note saying 89%; a holding whose
    own flows give no rate (a purchase with no Closing row) is not covered, so

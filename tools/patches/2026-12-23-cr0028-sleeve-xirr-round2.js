@@ -15,7 +15,7 @@
    Anchors are taken byte for byte from the page's blocks, each exactly once.
    Pinned by tools/regression/CR-0028-sleeve-xirr.js.
 
-     node tools/patches/2026-12-22-cr0028-sleeve-xirr-round2.js
+     node tools/patches/2026-12-23-cr0028-sleeve-xirr-round2.js
    ========================================================================== */
 'use strict';
 const { applyPatch } = require('../patch-lib.js');

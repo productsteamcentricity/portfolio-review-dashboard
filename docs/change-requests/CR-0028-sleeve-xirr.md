@@ -76,7 +76,7 @@ Fund IRR sheet's since-inception figure is 22.25%; the owner's choice between th
 ## Patch script and tests
 
 `tools/patches/2026-12-22-cr0028-sleeve-xirr.js` (engine, exporters and UI captions) and
-`tools/patches/2026-12-22-cr0028-sleeve-xirr-round2.js` (round 2: the rule's three corrections); the insights bundle rebuilt
+`tools/patches/2026-12-23-cr0028-sleeve-xirr-round2.js` (round 2: the rule's three corrections); the insights bundle rebuilt
 (`insights-049c37c2.js`: the holdings captions). New dashboard: `app/src/engine/returns/sleeve-xirr.ts`,
 `holding-returns.ts` (`holdingFlowIndexOf`), `review-returns.ts`, `engine/aggregate/holdings-sheet.ts`, `views/holdings.ts`,
 `views/swot-vm.ts`, `observations/swot.ts`, `exports/pptx/screen-deck.ts`, `ui/wiring.ts`. Tests: the parity test above,
