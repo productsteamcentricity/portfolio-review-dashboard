@@ -29,7 +29,7 @@
     },
     "sweep-1|client:Sample Client B": {
      "live": [
-      "- No company reaches the profile's 10.0% limit for one stock after look-through: the largest, HDFC Bank Ltd., is 6.1% of the Rs 4.87 Cr of equity looked through, on the 70.3% of equity looked through."
+      "- No company is above the profile's 10.0% limit for one stock after look-through: the largest, HDFC Bank Ltd., is 6.1% of the Rs 4.87 Cr of equity looked through, on the 70.3% of equity looked through."
      ],
      "new": [
       "- No sector passes the 35.0% limit: Bank, the largest, is 29.0% of the equity looked through.",

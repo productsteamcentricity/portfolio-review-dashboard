@@ -24,7 +24,10 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
  * above the profile's 10.0% limit ..." where it read "No company reaches ...", on five families (F04-one-holding,
  * F07-stale-monitors, F08-refused-monitor, F14-gold-and-cash, family-a-all-classes); every other slide's text is unchanged
  * (compared slide by slide). */
-const MAIN_DECKS = '3069e7cd2e2c7f02befefc9d4e28fbf9c570cfc45fe70277d41c22394035ab77';
+// W-243 (release/batch-4 step 1): re-pinned from the printed values. Main's decks here are main's with CR-0027 (feat/cio-live-r4) merged: the reference moves with the CR-0027 side only (C-12 and its
+// notes of F01, F06, family-a-all-classes and family-a-fifty, and family-a-fifty's CIO-E2 sentences on C-44); the full decks were
+// compared part by part with both heads (two-plans-no-direct-unchanged.test.ts).
+const MAIN_DECKS = '2d44f232dc2e107c10c8df8b5eab71e8fbd33c4caa0552366488bc4ed1b96abb';
 const MAIN_TWO = [
   'pptx 5faf90056a7af5be6c213ca73925112d9e8e435c7b78c0c732f9651c07e55001 xlsx 100b20617df2535d985549da7f962d91d3b9bc8d7847cee89e232d7eff04f14d',
   'pptx f81c2918f0056ad5c2f7ef5e1fce7ca61e03341aaf6fee0e00afd9cc51c78bac xlsx f1e9ef6116cf5eb74587a56522f8840745faa382ea02fc98170bd817fc38838e',

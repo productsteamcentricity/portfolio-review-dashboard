@@ -90,7 +90,11 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // above the profile's 10.0% limit ..." where it read "No company reaches ...", on five families (F04-one-holding,
 // F07-stale-monitors, F08-refused-monitor, F14-gold-and-cash, family-a-all-classes); every other slide's text is unchanged
 // (compared slide by slide).
-const W115A_DECKS = '6f1815f886b71df2715ee78242afdd0427005d61e3f8e261f363373d5e114964';
+// W-243 (release/batch-4 step 1, the merge of feat/cio-live-r4 into release/cio-screens-r1): re-pinned from the printed values.
+// Every part of every deck equals the part of one side (compared part by part with both heads e53e819a and a346acdf): F01 and
+// F06 are the CR-0027 side's decks, F04, F07, F08, F09 and F14 the release side's; family-a-all-classes and family-a-fifty take
+// C-12 and its notes from CR-0027 and their other moved parts from the release side; no part differs from both.
+const W115A_DECKS = '024af81cc7db0dcf26cedf1095c69acddd7b57d87b856c6e800043740745f885';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs

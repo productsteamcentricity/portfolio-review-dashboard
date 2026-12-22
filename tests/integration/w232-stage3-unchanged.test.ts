@@ -27,7 +27,10 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // above the profile's 10.0% limit ..." where it read "No company reaches ...", on five families (F04-one-holding,
 // F07-stale-monitors, F08-refused-monitor, F14-gold-and-cash, family-a-all-classes); every other slide's text is unchanged
 // (compared slide by slide).
-const BEFORE_DECKS = 'c8102d55e685be352708eb324ded8f72c3051a0ef04e54053e6260db0ad08af4';
+// W-243 (release/batch-4 step 1): re-pinned from the printed values. The reference moves with the CR-0027 side only (C-12 and its
+// notes of F01, F06, family-a-all-classes and family-a-fifty, and family-a-fifty's CIO-E2 sentences on C-44); the full decks were
+// compared part by part with both heads (two-plans-no-direct-unchanged.test.ts).
+const BEFORE_DECKS = 'ea23d239ef27843c8dc28183def61d8c3c764ae3166c7c27db77199592fe0a9a';
 const BEFORE_TWO = [
   'pptx 5faf90056a7af5be6c213ca73925112d9e8e435c7b78c0c732f9651c07e55001 xlsx 6b7f1b5acc964eb92f382ee50fb0b89866c0ec6d34209d1737b2165be6b679af',
   'pptx f81c2918f0056ad5c2f7ef5e1fce7ca61e03341aaf6fee0e00afd9cc51c78bac xlsx 8b888784b69dd516edb62834404d512296020bfb16ec1755113a5b7245d00e60',

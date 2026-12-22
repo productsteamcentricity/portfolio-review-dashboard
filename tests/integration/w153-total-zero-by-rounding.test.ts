@@ -589,13 +589,17 @@ const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
 // CR-0027 round 3 (W-237), after the merge of main with the CIO pages (CR-0020): re-pinned after comparing each deck with main
 // c5875a1's part by part: F01, F06, family-a-all-classes and family-a-fifty move only on C-12 and its slide notes, and
 // family-a-fifty on C-44 (its CIO-E2 sentences read the IPS rows); every other deck is byte-identical.
+// W-243 (release/batch-4 step 1, the merge of feat/cio-live-r4 into release/cio-screens-r1): re-pinned from the printed values.
+// Every part of every deck equals the part of one side (compared part by part with both heads e53e819a and a346acdf): F01 and
+// F06 are the CR-0027 side's decks, F04, F07, F08, F09 and F14 the release side's; family-a-all-classes and family-a-fifty take
+// C-12 and its notes from CR-0027 and their other moved parts from the release side; no part differs from both.
 const PINNED_W115A: Record<string, string> = {
   "F01-no-fund-matched": "c869eb8a87dc130668c003447dbbadcf629e228cc1026241158eb1e4ebbc19c6",
   "F02-only-pms": "7f0dca652ea2baa4ef81d3da417c9c5596364a52918dab8cf2a7846936fe9dce",
   "F03-only-shares": "64d2b8716c819986138f864ad26e46f8c41717a9aa8d08188fbcb5f9989aa9f9",
   "F04-one-holding": "33a8fa740d60b318b1cc93400ec433a91599b5d506b8983c5e01600c79abddfb",
   "F05-two-matched-overlap": "d53aa002d91a2e1e1519a93ec5ba4b632b6680b22145f256d3d59b2f2c6d261d",
-  "F06-no-benchmark": "62b48224db3231959a803b8fd24adff065545a597f0eab6328c51767f83263ca",
+  "F06-no-benchmark": "16648d842e355e23af26742f4976768c6b76dd2541e15869c9d2992a71bff8a4",
   "F07-stale-monitors": "d43891e669adfcda10fff921b87c5c9206a3784c01dbe8f6dcaa3783d720e92d",
   "F08-refused-monitor": "a1dbc193210b27d2027ffe6d93bf9a4a8ae561b58676e3653192736dd93497fa",
   "F09-no-monitors": "ca79828429bd53c6f00aec1dcd5bf55113a44dcfa4007499e471d3d1f8cc2cc0",
@@ -608,8 +612,8 @@ const PINNED_W115A: Record<string, string> = {
   "F16-shares-partial-lookthrough": "4ec53eb0e9c3c94bdfaa8264ac16d960e4e808dcd7c6a5e12e73efa089b57a20",
   "F17-shares-three-sectors": "33f88768d177eebb5a50fed6cb7bd1d5791998fa4e0a5ff86d7a6441875613e9",
   "F18-low-coverage-many-houses": "25c5ed6f22ef2968a69085405d13e02daea1ff72079716b8da26acf7c840b338",
-  "family-a-all-classes": "9afc01f795517e1af347f1ec4538ed197b0568f6cdc14de5b8fb1d2ea843528a",
-  "family-a-fifty": "d113396333891d315adbe128bc53a986da477383f017116a1627908eeaa49f31",
+  "family-a-all-classes": "ec14d9eba52332297817f5bd31725fc6f036cf490a252d82a8248acd266262a6",
+  "family-a-fifty": "be16f862d573c0cad50fda0e6e50bf0bb88a0ac6caabbfd6ae5dc451d0484706",
 };
 test('protection: healthy books (1 paisa either side, 1 rupee, three decimals, a Crore file at twelve decimals, N6, N7) and the w115a families do not move', async () => {
   const books: Record<string, [Uint8Array, Uint8Array]> = {
