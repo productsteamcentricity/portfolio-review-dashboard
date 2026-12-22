@@ -4,6 +4,14 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (CR-0028, both dashboards; in review)
+- **The XIRR and BMXIRR of a row of several holdings** (asset class, product and Grand Total rows of the holdings tables, the
+  client sheets and the client holdings slides; the SWOT sleeve sentences) are the XIRR of the pooled transactions of the
+  row's holdings that have them, the owner's rulings of 22 Dec 2026. Shown when those holdings hold at least 90% of the row's
+  market value, with the share stated below 100%; otherwise blank with the reason. A row of one holding shows that
+  holding's figure. No value-weighted average is shown under the XIRR label. The Fund IRR sheet is unchanged. Closes KI-535.
+  `index.html` MD5 9ECCD3FB8142BD79DD8A34D48F847585 on `release/batch-4` with CR-0028 (main's page and seven scripts).
+
 ### Changed (CR-0027, both dashboards; in review)
 - **IPS Profile Compliance, the allocation rows** are measured on market value with the hybrid schemes' sleeves (the owner's
   decision OD-13, KI-066), on both dashboards: Equity (Debt) is the class's market value plus each Hybrid holding's equity
