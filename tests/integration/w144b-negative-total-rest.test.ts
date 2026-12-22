@@ -341,9 +341,13 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // title band, gold rule, foot band and logo moving to the slide layout (CR-0022), the workbooks through their Audit Log line
 // about the deck; no section 4 (vm) hash moved. These books were not compared part by part here; the deck-scan families and the
 // two-families fixture were (tests/integration/two-plans-no-direct-unchanged.test.ts).
+// W-246 (CR-0028 and its round 2, KI-535): re-pinned from the printed values. The decks move by their holdings slides (C-21:
+// a row of several holdings is the XIRR of the pooled transactions of its holdings whose own flows give a rate, else a dash
+// with the reason) and the workbooks by their client holdings sheets and Observations sheet (SWOT S6, O9) and by the Audit
+// Log lines that carry the earlier exports' digests; no section 4 (vm) digest moves.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '3e46b9ddfdcb6792f50a4d0e04aa5dbf440882dd7276a540a9226eac7bee27e6', book: 'e941fd0fc9805e9c6baa079adfe328f432391e3b225e495c0fcba4e5e1208a4e', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
-  ZULU: { deck: 'ac0831cf3c00b2ff66a02020a101dcd9ee0ef2a539b680a6c1cad38b875a24f8', book: '5ba51a2e0df8518f0f40a15f9a6e50f0df5c81b650c9ee332b479ee47e540356', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
+  Z2: { deck: '94b4eba4ffa9ae3a3a76080c67915cfe1a9d2cfc86c38935f1f800fe2dbebcda', book: '3842bafe73bb63a89682e8d8bec9436f2dd83eacc060c6a20273a2d0a054001f', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
+  ZULU: { deck: '9428487880d37fdbb78cfdd3967a826e8b596f24d35eb3af83cc13713bb9dc4c', book: '93b254a9eedb65ed534ea3950d8158ee137b0abff4bca10cee86e1f179638a6c', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {
