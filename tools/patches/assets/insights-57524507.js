@@ -10384,7 +10384,7 @@ var __CIO_INSIGHTS = (() => {
     "CIO-B1": { name: "One company through several holdings", method: "shares held directly, plus each fund's weight in the company times the fund's value, plus its debt held, against the profile's limit for one stock" },
     "CIO-B3": { name: "Sector concentration", method: "the largest sector's share of the equity the holdings lists reach, with the debt in the same sector, against the profile's limit for one sector" },
     "CIO-B4": { name: "Fund house concentration", method: "each fund house's share of the mutual fund money against the profile's cap, and each manager's share of the equity fund money" },
-    "CIO-B5": { name: "Single scheme and top five", method: "the share of the portfolio in the largest line (a scheme with its plans, options, folios and holders added, or a holding that is no fund) and in the five largest, against the profile's limit for one scheme" },
+    "CIO-B5": { name: "Single holding and top five", method: "the share of the portfolio in the largest holding and in the five largest, against the profile's limit for one scheme" },
     "CIO-C2": { name: "Direct shares also held through funds", method: "the share of the directly held shares in companies the funds also hold" },
     "CIO-C3": { name: "A large holding behind its benchmark", method: "a holding of 10% or more of the portfolio whose return since purchase trails its benchmark, priced on its value" },
     "CIO-D1": { name: "Funds that trail their benchmarks", method: "funds behind their benchmarks on more than one of one, three and five years; a cash, index or exchange-traded fund, or a fund of such funds, only beyond its own expense ratio plus 25 basis points" },
