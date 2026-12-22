@@ -309,7 +309,8 @@ function methodologyPage(input: Stage3PageInput): Stage3Page {
     const it = say('Of the other analyses, {text:a} reads least: {share:sh} of {text:b}, with {money:not} not read.', { a: low.analysis, sh: low.share, b: low.base, not: low.notCoveredCr });
     if (it) items.push(it);
   } else if (other.length > 0) {
-    const it = say('The other {count:n} analyses read the whole of their bases.', { n: other.length });
+    // W-244: never the page's other opener ("The page rests on ..."), which the page lint refuses twice
+    const it = say('Each of the other {count:n} analyses reads the whole of its base.', { n: other.length });
     if (it) items.push(it);
   }
   // W-229 (W6), W-231: the count of the gaps the table lists, one row an input (the heaviest is named in the first sentence)

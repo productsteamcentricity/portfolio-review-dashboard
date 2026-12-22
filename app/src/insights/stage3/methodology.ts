@@ -8,7 +8,8 @@
 import type { PortfolioFacts } from '../facts.ts';
 import type { CioTestId, TestResult } from '../finding.ts';
 import { D030, INSIGHT_DEFAULTS, PAGE1_DEFAULTS, PART2_DEFAULTS, STAGE2_DEFAULTS } from '../defaults.ts';
-import { exposures } from '../exposure.ts';
+import { exposures, ipsOf } from '../exposure.ts';
+import { planPricedAt } from '../tests/cio-h2.ts';
 import { clean, fundCr, val } from '../shared.ts';
 import { gapInputOf, READING_CODES, STAGE3_DEFAULTS } from './defaults.ts';
 import { liquidityCaveats, type LiquidityData } from './liquidity.ts';
@@ -132,11 +133,20 @@ export function coverageOf(facts: PortfolioFacts, liquidity: LiquidityData | nul
   out.push(row('fund returns against benchmark', 'the mutual funds, ETFs and SIFs', mf.reduce((t, f) => t + fundCr(f), 0), mf.filter((f) => f.perf.kind === 'value').reduce((t, f) => t + fundCr(f), 0)));
   const fundBy = new Map(facts.funds.map((f) => [f.key, f]));
   const mfIds = new Set(mf.flatMap((f) => f.holdingIds));
-  const withTer = pos.filter((h) => mfIds.has(h.id)).filter((h) => {
-    const f = fundBy.get(h.fundKey ?? '');
-    return !!f && h.plan.kind === 'value' && f.ter[h.plan.v].kind === 'value';
-  }).map((h) => h.id);
-  out.push(row('cost (expense ratio of the plan held)', 'the holdings of mutual funds, ETFs and SIFs', holdCr(mfIds), holdCr(withTer)));
+  // W-244: the cost is read on the facts the cost page reads. With the IPS cost row (the cost section's own pricing, on the
+  // plan it has chosen where a holding states none): the funds it prices by an expense ratio, read where the ratio is
+  // disclosed and not read where it counts a fund with no ratio at nil, the two amounts the cost page prints. Without it:
+  // CIO-H2's rule, the ratio of the plan each holding is priced at.
+  const ipsCost = d ? ipsOf(d)?.cost ?? null : null;
+  if (ipsCost) out.push(row('cost (the disclosed expense ratios the cost section reads)', 'the funds the cost section prices by an expense ratio', ipsCost.disclosed.cr + (ipsCost.nilFundCr ?? 0), ipsCost.disclosed.cr));
+  else {
+    const withTer = pos.filter((h) => mfIds.has(h.id)).filter((h) => {
+      const f = fundBy.get(h.fundKey ?? '');
+      const plan = planPricedAt(h);
+      return !!f && plan !== null && f.ter[plan].kind === 'value';
+    }).map((h) => h.id);
+    out.push(row('cost (expense ratio of the plan held)', 'the holdings of mutual funds, ETFs and SIFs', holdCr(mfIds), holdCr(withTer)));
+  }
   const dq = facts.stage2?.debtQuality;
   // W-227 (after the merge of stage 2's W-217): a bucket the source does not carry is null, never 0, so the coverage is not
   // known then and the row says which fields are not on file.
