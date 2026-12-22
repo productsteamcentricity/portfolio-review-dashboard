@@ -6,9 +6,12 @@
   (21 Dec 2026, W-234, the Moderator's ruling D268 on the review V-209) makes both dashboards place a holding on an allocation row only
   by its own split on file: a hybrid with no split on file is on no row and its amount is stated, and a hybrid's debt sleeve is capped.
   Round 3 (22 Dec 2026, W-237, the review V-209's round 2 follow-ups R2-1 and R2-2) weighs the cash row's debt cash on the debt the
-  Debt row counts, and states the holdings in no IPS asset class.
-- **Status:** in review; built on `fix/cr0027-ips-market-value` from `feat/live-batch-3` (on CR-0024's single-scheme row), main
-  merged in (round 3: main c5875a1, with the CIO observation pages of CR-0020). Goes live only on the owner's word.
+  Debt row counts, and states the holdings in no IPS asset class. Round 4 (22 Dec 2026, W-245, on `release/batch-4`) builds the
+  owner's three rulings of 22 Dec 2026 on arbitrage funds (below).
+- **Status:** in review, in one combined release, `release/batch-4` (CR-0020 stages 2 and 3 and the current dashboard's pages 1
+  and 2, CR-0022, CR-0025 and CR-0027 together), until the Moderator marks it published; built on `fix/cr0027-ips-market-value`
+  from `feat/live-batch-3` (on CR-0024's single-scheme row), main merged in (round 3: main c5875a1, with the CIO observation pages
+  of CR-0020). Goes live only on the owner's word.
 - **Why:** one rule for one table on both dashboards; the CIO observation pages measure allocation on market value too, so the
   IPS slide and those pages read one allocation.
 
@@ -47,11 +50,56 @@
   cash row of Aditya Birla SL Arbitrage (-1.512554% of the scheme), which only the new look-through reads (LT-23; KI-541).
 - Every other IPS row reads as before.
 
-**Open question (not built, KI-540):** an arbitrage fund's equity sleeve is its gross equity, the shares it holds (64% to 77% for
-the arbitrage funds of the reference data), most of it hedged by short futures. Both dashboards count that gross equity as Equity
-for the IPS bands, so a Conservative book that holds arbitrage funds can show an equity breach. The reference data carries no
-equity split net of the hedges for the IPS rows, and OD-13 does not settle whether hedged equity counts. The CIO page's equity
-sentence reads net of hedges. This is the owner's question; until he answers, the rows read the gross equity.
+## Round 4: arbitrage funds (the owner's rulings of 22 Dec 2026; KI-540 closed)
+
+The owner's answers, 22 Dec 2026:
+1. "Should an arbitrage fund's hedged equity count as equity for the IPS bands?" "Count as debt".
+2. "When a fund in the Arbitrage category has no hedged share stated in its portfolio data, how should it count?" "Whole fund as
+   debt" (it counts fully on the Debt row, and a stated line under the IPS table says how much was counted this way).
+3. "Should the same treatment apply to the hedged equity of other hybrid funds that hedge (equity savings, balanced advantage)?"
+   "Arbitrage funds only".
+He also confirmed that a figure exactly at a limit is inside the band: "Only above is a breach" (the rule since V-184 F1).
+
+The rule, the same on both dashboards (`app/src/engine/ips.ts` `allocationBasisOf`, imported by the CIO pages' adapter; the
+current page's `getIPSData` measures the same):
+- **An arbitrage fund** is a holding whose category names arbitrage and that is no fund of funds (the look-through's own test, on
+  its name and category), in the Equity, Debt or Hybrid class (`isArbitrageFund`). The category is the base file's category
+  column, the field both dashboards already read for a fund's category (the look-through's routing reads an arbitrage category as
+  a hybrid on both). Never by the name alone. In the reference data the SEBI category "Arbitrage Fund" holds 42 regular-plan
+  schemes (MF_PERF) and HYBRID_ANALYTICS 40 arbitrage records; the 25 "income plus arbitrage" funds of funds are not caught.
+- **The hedge stated in its portfolio data:** the vendor's short futures legs and sold options of the scheme (HYBRID_NEGATIVE_ROWS,
+  read by the new dashboard's look-through only, KI-342). The fund keeps on Equity its gross equity less the legs, at least 0 (legs
+  larger than the shares hedge all of them); the rest of its value counts on Debt. 12 of the 40 arbitrage records list legs; for 9
+  the legs are at least the shares, and 3 keep a remainder of 0.0020% to 0.1029% of the scheme.
+- **No hedge stated** (no legs; the arbitrage flag alone states none): the whole fund counts on Debt. The current dashboard's
+  reference data holds no legs, so there every arbitrage fund counts whole (KI-541).
+- A fund filed as Debt was on Debt already and stays whole there. A fund filed as Equity or Hybrid leaves its class: no fund
+  counts for more than its value, and the four rows + the two stated amounts = 100% on every scope.
+- **Other hybrid funds** (equity savings, balanced advantage, multi asset and the like, hedged or not) are not changed.
+- **The stated line,** under the IPS table and on the IPS slide (C-12 and the current deck's IPS slide, its last page), after the
+  other two, in the same words on both dashboards, only when there is an amount: "Arbitrage funds counted as debt for these rows:
+  Rs X Cr (Y% of the portfolio)." X is every arbitrage fund's value the Debt row counts. It is not split into the part by a
+  stated hedge and the part counted whole: the current dashboard holds no legs, so the split would differ between the dashboards.
+- **The rows that follow:** Listed Equity reads the equity the rule leaves (an Equity-class arbitrage fund adds only that);
+  Unlisted and International Equity divide by the new Equity. **The cash row is not changed:** an arbitrage fund's equity counted on
+  Debt is not cash, so the cash row keeps round 3's measures (each fund's sleeves as before).
+- **What keeps its own classification:** the asset allocation tables, the look-through (its effective equity net of hedges, the
+  scope allocation), the holdings, CR-0025's category allocation and the tax tables. The CIO pages' allocation sentences (CIO-E2)
+  read the IPS rows on both dashboards and so follow the rule (`tests/unit/insights/cio-ips-rows.test.ts`).
+- Hand-worked (`tests/unit/engine/ips-arbitrage.test.ts`, `tools/regression/CR-0027-ips-market-value.js` 24b2 to 24b4):
+  hard book 2: Equity (4.0 + 0.68916) / 11 = 42.63%, Debt (3.0 + 2.0 + 1.0 + 0.31084) / 11 = 57.37% on both dashboards (round 3:
+  60.55% and 39.45%; current page's Conservative band 0-20%: +40.55 to +22.63 points, the rest being the large cap fund; Balanced:
+  Equity +0.55 to Within, Debt -0.55 to Within); "Rs 3.00 Cr (27.27% of the portfolio)"; the cash row 8.50% and 8.38% as in round 3.
+  Hard book 5 (9.0 Cr: a liquid fund 3.0, Motilal Oswal Arbitrage 2.0 with legs, Kotak Arbitrage 1.0 without, Edelweiss Arbitrage
+  0.5 filed as Equity, Axis Balanced Advantage 1.0, an index fund 1.0, an income plus arbitrage fund of funds 0.5): Equity 47.40% in
+  round 3, now 19.70% on the new dashboard and 19.68% on the current (Conservative 0-20%: Within on both), Debt 74.74% and 74.76%,
+  the fund of funds on no row as before; "Rs 3.50 Cr (38.87%)" and "(38.89%)": the 0.002058 Cr between them is Motilal Oswal's
+  stated unhedged equity, which only the new dashboard reads (KI-541).
+- Where: `tools/patches/2026-12-22-cr0027-ips-round4-arbitrage.js` (stacked on round 3's; round 3's slide line is rewritten, so
+  round 3's script rerun on the result stops without writing); `app/src/engine/ips.ts` (`isArbitrageFund`,
+  `statedUnhedgedEquityPct`, `ArbitrageFund`, `allocationBasisOf`, `ipsArbitrage`), `app/src/insights/legacy-adapter.ts`
+  (`allocationRows`), `app/src/views/ips-vm.ts` (`arbitrageSentence`, `IpsVM.arbitrage`), the IPS group and C-12; the insights
+  bundle rebuilt.
 
 ## Where
 
@@ -119,6 +167,16 @@ review's hard books: 77 books, 254 scopes, 7,112 rows a dashboard. The new dashb
 - **After round 3** the allocation rows of the two dashboards are equal on every scope but the odd-label books (IP-06, 8 rows); the
   cash row differs on the sweep books by 0.01 to 0.34 point and on hard book 2 by 0.12 point (the negative cash rows, LT-23, KI-541),
   on the odd-label books (IP-06) and where there is no look-through (IP-04). The identity holds on every scope of both dashboards.
+- **Round 4 against round 3** (79 books with hard book 5, 258 scopes, 7,224 rows a dashboard; the five bands of the current
+  dashboard's table, of which the new dashboard's three profiles are the Conservative, Balanced and Aggressive columns): the same
+  74 rows move on each dashboard (Equity 28, Debt 28, International Equity 12, Unlisted Equity 6, which divide by Equity); the cash
+  row and every other row do not move. 11 scopes change verdict on at least one profile, the same 11 on both dashboards (hard books
+  2 and 5, family and client, the real-names book's client C and six sweep families' scopes): Conservative, a breach becomes Within
+  twice (hard book 5) and nothing becomes a breach; Balanced, Within to a breach 4, a breach to Within 10; Moderately Aggressive
+  10 and 3; Aggressive 3 and 0 (less equity: the arbitrage funds' shares leave Equity). 28 scopes hold an arbitrage fund.
+- **After round 4** the allocation rows of the two dashboards are equal on every scope but the odd-label books (IP-06, 8 rows, as
+  before) and hard book 5 (4 rows: Motilal Oswal Arbitrage's stated unhedged equity, KI-541); the stated amount differs on hard
+  book 5 only. The identity holds on every scope of both dashboards.
 
 ## Parity of the two dashboards
 

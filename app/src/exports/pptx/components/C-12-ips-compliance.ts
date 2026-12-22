@@ -80,8 +80,9 @@ export function renderC12(pptx: PptxPresentation, source: IpsVM, opts: { logo: L
   const headerH = measuredRowHeight([...IPS_COLS], widths, lefts, true, measure);
   const heights = vm.rows.map((r) => measuredRowHeight(c12Texts(r), widths, lefts, r.sectionSpan > 0, measure));
   // CR-0027 round 2 (D268 A) and round 3 (R2-2): the sentences on the holdings no row counts stay on the slide; CR-0025: the
-  // sentence that explains the mark stays on the slide face whenever a cell carries it (W-243: both kept)
-  const foot = fitFootnote(vm.slide.notes, measure, [...[vm.unsplit, vm.unclassed].filter((x): x is string => x !== null), ...(vm.rows.some((r) => r.own) ? markerNotes(vm.slide.notes, [IPS_OWN_MARKER]) : [])]);
+  // sentence that explains the mark stays on the slide face whenever a cell carries it (W-243: both kept); CR-0027 round 4: the
+  // arbitrage sentence stays too
+  const foot = fitFootnote(vm.slide.notes, measure, [...[vm.unsplit, vm.unclassed, vm.arbitrage].filter((x): x is string => x !== null), ...(vm.rows.some((r) => r.own) ? markerNotes(vm.slide.notes, [IPS_OWN_MARKER]) : [])]);
   const pages = c12Pages(heights, t.bottom - t.y - headerH);
   const figures: C12Figure[] = [];
   const overflowNotes: string[] = [];

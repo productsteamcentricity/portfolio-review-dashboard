@@ -4778,7 +4778,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, aiaOvBands:AIA_OV_BANDS,
     fmt:{pct2:pct2,cr2:cr2,ws:ws}
   };
-  /* CR-0020 (W-206): the shared insight engine (insights-ca320144.js, SHA-256 ca3201442bdbde74d0b6cdde784d0d325e35a564eea431eff20d82fba24876dd), built by
+  /* CR-0020 (W-206): the shared insight engine (insights-b8c897e0.js, SHA-256 b8c897e02f6f173325c1c0ec04b4868eaf6995b8343a29accf64f699c8377ca0), built by
      scripts/build-insights-legacy.mjs from app/src/insights; never edit it here. The glue hands the adapter this
      engine's company key (normCo) and builds the stock index once per STOCK_RET.
      W-221: the asset is ES2015 syntax (the oldest the build can write); it is evaluated inside try, and every call into it
@@ -13993,8 +13993,23 @@ var __CIO_INSIGHTS = (() => {
   var IPS_PROFILES = MODEL_PORTFOLIOS.profiles.map((p) => p.name);
   var IPS_ROWS = IPS_ROW_SHAPES.map((r) => [r[0], r[1], r[2], MODEL_PORTFOLIOS.profiles.map((p) => p.limits[r[3]]), r[3], r[4]]);
   var SHARED_RULES2 = parseProductClassRules(PRODUCT_CLASS_RULES_default);
-  function allocationBasisOf(cls, hybrids) {
+  var ARBITRAGE_CLASSES = /* @__PURE__ */ new Set(["Equity", "Debt", "Hybrid"]);
+  var FUND_OF_FUNDS2 = /\bfofs?\b|fund of funds?/i;
+  function isArbitrageFund(category, name) {
+    return isArbitrageCategory(category) && !FUND_OF_FUNDS2.test(`${name} ${category != null ? category : ""}`);
+  }
+  function allocationBasisOf(cls, hybrids, arbitrage = []) {
     let hyEq = 0, hyDebt = 0, unsplit = 0;
+    let arbOut = 0, arbDebtOut = 0, arbEq = 0, arbDebt = 0, arbByHedge = 0, arbWhole = 0;
+    for (const a of arbitrage) {
+      if (a.cls === "Equity") arbOut += a.cmv;
+      if (a.cls === "Debt") arbDebtOut += a.cmv;
+      const e = a.cls !== "Debt" && a.unhedgedEquityPct !== null ? a.cmv * Math.min(100, a.unhedgedEquityPct) / 100 : 0;
+      arbEq += e;
+      arbDebt += a.cmv - e;
+      if (a.unhedgedEquityPct !== null && a.cls !== "Debt") arbByHedge += a.cmv - e;
+      else arbWhole += a.cmv;
+    }
     for (const s3 of hybrids) {
       const v = s3.cmv;
       if (s3.equityPct === null && s3.debtPct === null) {
@@ -14005,11 +14020,11 @@ var __CIO_INSIGHTS = (() => {
       hyEq += v * e / 100;
       if (s3.debtPct !== null) hyDebt += v * Math.min(s3.debtPct, Math.max(0, 100 - e)) / 100;
     }
-    return { eqCMV: cls.eqCMV, debtCMV: cls.debtCMV, reitCMV: cls.reitCMV, commodityCMV: cls.commodityCMV, hyEq, hyDebt, unsplit };
+    return { eqCMV: cls.eqCMV, debtCMV: cls.debtCMV, reitCMV: cls.reitCMV, commodityCMV: cls.commodityCMV, hyEq, hyDebt, unsplit, arbOut, arbDebtOut, arbEq, arbDebt, arbByHedge, arbWhole };
   }
   function allocationShares(b, total) {
-    const eqExp = b.eqCMV + b.hyEq;
-    const debtExp = b.debtCMV + b.hyDebt;
+    const eqExp = b.eqCMV - b.arbOut + b.hyEq + b.arbEq;
+    const debtExp = b.debtCMV - b.arbDebtOut + b.hyDebt + b.arbDebt;
     return { eqExp, debtExp, effEq: eqExp / total, effDebt: debtExp / total, reit: b.reitCMV / total, commodity: b.commodityCMV / total };
   }
   var IPS_CLASSES = /* @__PURE__ */ new Set(["Equity", "Debt", "Hybrid", "REITs/InvITs", "Commodity"]);
@@ -14183,10 +14198,10 @@ var __CIO_INSIGHTS = (() => {
   function have(v, unit, prov) {
     return { kind: "value", v, unit, prov };
   }
-  var FUND_OF_FUNDS2 = /\bfofs?\b|fund\s+of\s+funds?\b/i;
+  var FUND_OF_FUNDS3 = /\bfofs?\b|fund\s+of\s+funds?\b/i;
   function planOf(h, product) {
     if (product.kind === "missing" || product.v !== "MF" && product.v !== "SIF") return gap(STATUS.NOT_APPLICABLE, "not a mutual fund: no plan");
-    if (!FUND_OF_FUNDS2.test(h.instrumentName) && /\betfs?\b|\bbees\b|exchange traded/i.test(h.instrumentName)) return gap(STATUS.NOT_APPLICABLE, "an exchange-traded fund has one plan");
+    if (!FUND_OF_FUNDS3.test(h.instrumentName) && /\betfs?\b|\bbees\b|exchange traded/i.test(h.instrumentName)) return gap(STATUS.NOT_APPLICABLE, "an exchange-traded fund has one plan");
     const prov = { sources: [], method: "insights next adapter: the plan word of the instrument name (match/rekey.ts isDirectKey)" };
     if (isDirectKey(h.instrumentName)) return have("direct", "label", prov);
     if (/\bregular\b|-reg\(|\breg\b/i.test(h.instrumentName)) return have("regular", "label", prov);
@@ -14822,15 +14837,20 @@ var __CIO_INSIGHTS = (() => {
     const eqSl = model.equityAnalytics && model.equityAnalytics.sleeveCr || [], dbSl = model.debtAnalytics && model.debtAnalytics.sleeveCr || [];
     const cls = { Equity: 0, Debt: 0, Hybrid: 0, "REITs/InvITs": 0, Commodity: 0 };
     const splits = [];
+    const arbitrage = [];
     all2.forEach((h, i) => {
-      var _a3, _b3, _c2, _d;
+      var _a3, _b3, _c2, _d, _e;
       const v = (_a3 = num(h.cmvCr)) != null ? _a3 : 0, a = String((_b3 = h.asset) != null ? _b3 : "");
       if (IPS_CLASSES.has(a)) cls[a] += v;
+      if (ARBITRAGE_CLASSES.has(a) && isArbitrageFund(h.category ? String(h.category) : null, String((_c2 = h.name) != null ? _c2 : ""))) {
+        arbitrage.push({ cls: a, cmv: v, unhedgedEquityPct: null });
+        return;
+      }
       if (a !== "Hybrid") return;
-      const he = (_c2 = num(eqSl[i])) != null ? _c2 : 0, hd = (_d = num(dbSl[i])) != null ? _d : 0;
+      const he = (_d = num(eqSl[i])) != null ? _d : 0, hd = (_e = num(dbSl[i])) != null ? _e : 0;
       splits.push({ cmv: v, equityPct: he > 0 && v > 0 ? he / v * 100 : null, debtPct: hd > 0 && v > 0 ? hd / v * 100 : null });
     });
-    const sh = allocationShares(allocationBasisOf({ eqCMV: cls.Equity, debtCMV: cls.Debt, reitCMV: cls["REITs/InvITs"], commodityCMV: cls.Commodity }, splits), total);
+    const sh = allocationShares(allocationBasisOf({ eqCMV: cls.Equity, debtCMV: cls.Debt, reitCMV: cls["REITs/InvITs"], commodityCMV: cls.Commodity }, splits, arbitrage), total);
     return { actuals: { effEq: sh.effEq, effDebt: sh.effDebt, reit: sh.reit, commodity: sh.commodity }, why: null };
   }
   function ipsOf2(input, profile, rows) {
@@ -21576,7 +21596,7 @@ var __CIO_INSIGHTS = (() => {
           ]);
         });
         s.addTable(tblRows,{x:startX,y:HDR_Y,w:colW.reduce(function(a,b){return a+b;},0),colW:colW,rowH:ROW_H,fontFace:F,border:{type:'solid',pt:0.3,color:'D9D9D9'}});
-        if(pg===slideCount-1&&(D.unsplitNote||D.unclassedNote)) foot(s,[D.unsplitNote,D.unclassedNote].filter(Boolean).join(' '));   /* CR-0027 rounds 2 and 3: once, on the last page */
+        if(pg===slideCount-1&&(D.unsplitNote||D.unclassedNote||D.arbitrageNote)) foot(s,[D.unsplitNote,D.unclassedNote,D.arbitrageNote].filter(Boolean).join(' '));   /* CR-0027 rounds 2 to 4: once, on the last page */
       }
     })();
 
@@ -29826,18 +29846,28 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
        debtAnalytics.sleeveCr, by holding). A Hybrid holding with no split on file adds no sleeve; its market value is the
        hybrid remainder below. The new dashboard's engine/ips.ts ipsActuals. */
     var hyEq=0, hyDebt=0, hyUnsplit=0;   /* CR-0027 round 2: hyUnsplit, crore */
+    /* CR-0027 round 4 (the owner's rulings of 22 Dec 2026): arbDebt, the arbitrage funds counted on Debt; arbOutEq and arbOutDebt,
+       their Equity and Debt class values taken out; hyEq3 and hyDebt3, round 3's sleeves (every Hybrid holding), for the cash row */
+    var arbDebt=0, arbOutEq=0, arbOutDebt=0, hyEq3=0, hyDebt3=0;
     var _eqSl=(model.equityAnalytics&&model.equityAnalytics.sleeveCr)||[], _dbSl=(model.debtAnalytics&&model.debtAnalytics.sleeveCr)||[];
     (model.holdings||[]).forEach(function(h,i){
       var L=String(E.assetLabel?E.assetLabel(h.asset||'Equity'):(h.asset||'Equity')).toLowerCase();
+      /* CR-0027 round 4: an arbitrage fund (its category, no fund of funds) of the Equity, Debt or Hybrid class counts whole on Debt:
+         this page's data states no fund's hedge (the new dashboard's engine/ips.ts isArbitrageFund and allocationBasisOf) */
+      var _cE=/equity/i.test(L)&&!/reit|invit/i.test(L), _cD=/^debt/i.test(L), _arb=(/arbitrage/i.test(h.category||'')&&!/\bfofs?\b|fund of funds?/i.test((h.name||'')+' '+(h.category||'')))&&(_cE||_cD||/hybrid/i.test(L));
+      if(_arb){ arbDebt+=h.cmvCr||0; if(_cE) arbOutEq+=h.cmvCr||0; else if(_cD) arbOutDebt+=h.cmvCr||0; }
       if((/equity/i.test(L)&&!/reit|invit/i.test(L))||/^debt/i.test(L)||!/hybrid/i.test(L)) return;   /* the Hybrid class, as the rows above */
       /* CR-0027 round 2 (D268): A, a Hybrid holding with neither sleeve has no split on file and is on no row; B, its debt
          sleeve is at most what its equity sleeve leaves of its value */
       var _he=_eqSl[i]||0, _hd=_dbSl[i]||0;
+      if(_he>0||_hd>0){ hyEq3+=_he; hyDebt3+=Math.min(_hd, Math.max(0,(h.cmvCr||0)-_he)); }   /* round 3's measures, the cash row */
+      if(_arb) return;   /* CR-0027 round 4: counted on Debt above */
       if(!(_he>0)&&!(_hd>0)){ hyUnsplit+=h.cmvCr||0; return; }
       hyEq+=_he; hyDebt+=Math.min(_hd, Math.max(0,(h.cmvCr||0)-_he));
     });
-    var eqExp=eqCMV+hyEq;
-    var debtExp=debtCMV+hyDebt;
+    var eqExp=eqCMV-arbOutEq+hyEq;   /* CR-0027 round 4: the arbitrage funds out of their class, */
+    var debtExp=debtCMV-arbOutDebt+hyDebt+arbDebt;   /* and on Debt, whole */
+    var eqExp3=eqCMV+hyEq3, debtExp3=debtCMV+hyDebt3;   /* round 3's measures: the cash row */
 
     /* CR-0027 round 2 (D268 A): REITs/InvITs and Commodities are their classes' market values; a Hybrid holding with no
        split on file is on no row, and its value is stated under the table and on the slide (the new dashboard's words) */
@@ -29846,6 +29876,8 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     /* CR-0027 round 3: a holding in no asset class the IPS rows read is on no row; its value is stated after the sentence above */
     var unclassedNote = (unclassedCMV!==0&&totalCMV>0) ? 'Holdings with no asset class for the IPS rows: Rs '+unclassedCMV.toFixed(2)+' Cr ('+(unclassedCMV/totalCMV*100).toFixed(2)+'% of the portfolio), on no row.' : null;
     var unsplitNote = (hyUnsplit>0&&totalCMV>0) ? 'Hybrid funds with no equity and debt split on file: Rs '+hyUnsplit.toFixed(2)+' Cr ('+(hyUnsplit/totalCMV*100).toFixed(2)+'% of the portfolio), on no row.' : null;
+    /* CR-0027 round 4: the arbitrage funds counted on Debt, stated after the two sentences above */
+    var arbitrageNote = (arbDebt!==0&&totalCMV>0) ? 'Arbitrage funds counted as debt for these rows: Rs '+arbDebt.toFixed(2)+' Cr ('+(arbDebt/totalCMV*100).toFixed(2)+'% of the portfolio).' : null;
 
     var effEq   = totalCMV?eqExp/totalCMV:0;
     var effDebt = totalCMV?debtExp/totalCMV:0;
@@ -29856,6 +29888,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     var listedCMV=0, unlistedCMV=0, intlCMV=0, dirUnlistedCMV=0, fundUnlistedCMV=0;
     (model.holdings||[]).forEach(function(h){
       if(!/equity/i.test(h.asset||'')||/reit|invit/i.test(h.asset||'')) return;
+      if(/arbitrage/i.test(h.category||'')&&!/\bfofs?\b|fund of funds?/i.test((h.name||'')+' '+(h.category||''))) return;   /* CR-0027 round 4: an arbitrage fund is on Debt */
       var cat=(h.category||'').toLowerCase(), prod=(h.product||'').toLowerCase(), nm=(h.name||'').toLowerCase();
       var isUnlisted=/unlisted|pre.?ipo/i.test(cat)||/unlisted|pre.?ipo/i.test(prod);
       if(isUnlisted){
@@ -29883,7 +29916,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       if(isUnlistedFund){ var v=h.cmvCr||0; fundUnlistedCMV+=v; unlistedCMV+=v; }
     });
     /* include hybrid equity portion in listed */
-    var hybridEqSlice=Math.max(0,eqExp-eqCMV);
+    var hybridEqSlice=Math.max(0,eqExp-(eqCMV-arbOutEq));   /* CR-0027 round 4: the class less its arbitrage funds */
     var effListedEq=listedCMV+hybridEqSlice;
 
     var listedOfEq  = eqExp>0 ? effListedEq/eqExp : null;
@@ -29930,7 +29963,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       });
       debtCashPct=_w>0?_c/_w:0;
     })();
-    var cashEq=totalCMV>0 ? (eqOthersPct*(eqExp||0)+debtCashPct*(debtExp||0))/totalCMV : null;
+    var cashEq=totalCMV>0 ? (eqOthersPct*(eqExp3||0)+debtCashPct*(debtExp3||0))/totalCMV : null;   /* CR-0027 round 4: round 3's measures; an arbitrage fund's equity counted on Debt is not cash */
 
     /* Real Estate funds (underlying real estate) as % of total portfolio; exclude listed REITs/InvITs already in reit */
     var reEstateCMV=0;
@@ -30100,6 +30133,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       parseRange:parseIpsRangeNew,fmtActual:fmtActual,getDeviation:getDeviation,
       unsplitHybrid:{cr:hyUnsplit,share:totalCMV>0?hyUnsplit/totalCMV:0}, unsplitNote:unsplitNote,   /* CR-0027 round 2 */
       unclassed:{cr:unclassedCMV,share:totalCMV>0?unclassedCMV/totalCMV:0}, unclassedNote:unclassedNote,   /* CR-0027 round 3 */
+      arbitrage:{cr:arbDebt,share:totalCMV>0?arbDebt/totalCMV:0}, arbitrageNote:arbitrageNote,   /* CR-0027 round 4 */
       classCMV:{equity:eqCMV,debt:debtCMV,hybrid:hybridCMV,reit:reitCMV,commodity:commodityCMV}};   /* KI-146 */
   };
   function renderIPS(){
@@ -30188,6 +30222,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       '<div id="ips-tbl-wrap">'+buildTable(storedProf)+'</div>'+
       (_IPS.unsplitNote?'<p class="ips-note ips-unsplit-note">'+_IPS.unsplitNote+'</p>':'')+   /* CR-0027 round 2 (D268 A) */
       (_IPS.unclassedNote?'<p class="ips-note ips-unclassed-note">'+_IPS.unclassedNote+'</p>':'')+   /* CR-0027 round 3 */
+      (_IPS.arbitrageNote?'<p class="ips-note ips-arbitrage-note">'+_IPS.arbitrageNote+'</p>':'')+   /* CR-0027 round 4 */
       /* CR-0024: the holdings the Single Scheme row adds */
       ((_IPS.schemeEvidence&&_IPS.schemeEvidence())?'<p class="ips-note ips-scheme-note">'+_IPS.schemeEvidence().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</p>':'')+
       '<p class="ips-note">IPS norms per Centricity IPS Profiles. Ranges show the Min&ndash;Max band for the selected profile. Portfolio Actual sourced from the uploaded base file: equity mcap / single sector / single stock from Equity Analytics; single issuer &amp; ratings from Debt Analytics (model groups AA &amp; below incl. BBB); closed-ended from the Liquidity chart. "Within" = inside IPS range; a signed value shows the breach beyond the band.</p>'+

@@ -9206,8 +9206,23 @@ var __CIO_INSIGHTS = (() => {
   var IPS_PROFILES = MODEL_PORTFOLIOS.profiles.map((p) => p.name);
   var IPS_ROWS = IPS_ROW_SHAPES.map((r) => [r[0], r[1], r[2], MODEL_PORTFOLIOS.profiles.map((p) => p.limits[r[3]]), r[3], r[4]]);
   var SHARED_RULES2 = parseProductClassRules(PRODUCT_CLASS_RULES_default);
-  function allocationBasisOf(cls, hybrids) {
+  var ARBITRAGE_CLASSES = /* @__PURE__ */ new Set(["Equity", "Debt", "Hybrid"]);
+  var FUND_OF_FUNDS2 = /\bfofs?\b|fund of funds?/i;
+  function isArbitrageFund(category, name) {
+    return isArbitrageCategory(category) && !FUND_OF_FUNDS2.test(`${name} ${category != null ? category : ""}`);
+  }
+  function allocationBasisOf(cls, hybrids, arbitrage = []) {
     let hyEq = 0, hyDebt = 0, unsplit = 0;
+    let arbOut = 0, arbDebtOut = 0, arbEq = 0, arbDebt = 0, arbByHedge = 0, arbWhole = 0;
+    for (const a of arbitrage) {
+      if (a.cls === "Equity") arbOut += a.cmv;
+      if (a.cls === "Debt") arbDebtOut += a.cmv;
+      const e = a.cls !== "Debt" && a.unhedgedEquityPct !== null ? a.cmv * Math.min(100, a.unhedgedEquityPct) / 100 : 0;
+      arbEq += e;
+      arbDebt += a.cmv - e;
+      if (a.unhedgedEquityPct !== null && a.cls !== "Debt") arbByHedge += a.cmv - e;
+      else arbWhole += a.cmv;
+    }
     for (const s3 of hybrids) {
       const v = s3.cmv;
       if (s3.equityPct === null && s3.debtPct === null) {
@@ -9218,11 +9233,11 @@ var __CIO_INSIGHTS = (() => {
       hyEq += v * e / 100;
       if (s3.debtPct !== null) hyDebt += v * Math.min(s3.debtPct, Math.max(0, 100 - e)) / 100;
     }
-    return { eqCMV: cls.eqCMV, debtCMV: cls.debtCMV, reitCMV: cls.reitCMV, commodityCMV: cls.commodityCMV, hyEq, hyDebt, unsplit };
+    return { eqCMV: cls.eqCMV, debtCMV: cls.debtCMV, reitCMV: cls.reitCMV, commodityCMV: cls.commodityCMV, hyEq, hyDebt, unsplit, arbOut, arbDebtOut, arbEq, arbDebt, arbByHedge, arbWhole };
   }
   function allocationShares(b, total) {
-    const eqExp = b.eqCMV + b.hyEq;
-    const debtExp = b.debtCMV + b.hyDebt;
+    const eqExp = b.eqCMV - b.arbOut + b.hyEq + b.arbEq;
+    const debtExp = b.debtCMV - b.arbDebtOut + b.hyDebt + b.arbDebt;
     return { eqExp, debtExp, effEq: eqExp / total, effDebt: debtExp / total, reit: b.reitCMV / total, commodity: b.commodityCMV / total };
   }
   var IPS_CLASSES = /* @__PURE__ */ new Set(["Equity", "Debt", "Hybrid", "REITs/InvITs", "Commodity"]);
@@ -9396,10 +9411,10 @@ var __CIO_INSIGHTS = (() => {
   function have(v, unit, prov) {
     return { kind: "value", v, unit, prov };
   }
-  var FUND_OF_FUNDS2 = /\bfofs?\b|fund\s+of\s+funds?\b/i;
+  var FUND_OF_FUNDS3 = /\bfofs?\b|fund\s+of\s+funds?\b/i;
   function planOf(h, product) {
     if (product.kind === "missing" || product.v !== "MF" && product.v !== "SIF") return gap(STATUS.NOT_APPLICABLE, "not a mutual fund: no plan");
-    if (!FUND_OF_FUNDS2.test(h.instrumentName) && /\betfs?\b|\bbees\b|exchange traded/i.test(h.instrumentName)) return gap(STATUS.NOT_APPLICABLE, "an exchange-traded fund has one plan");
+    if (!FUND_OF_FUNDS3.test(h.instrumentName) && /\betfs?\b|\bbees\b|exchange traded/i.test(h.instrumentName)) return gap(STATUS.NOT_APPLICABLE, "an exchange-traded fund has one plan");
     const prov = { sources: [], method: "insights next adapter: the plan word of the instrument name (match/rekey.ts isDirectKey)" };
     if (isDirectKey(h.instrumentName)) return have("direct", "label", prov);
     if (/\bregular\b|-reg\(|\breg\b/i.test(h.instrumentName)) return have("regular", "label", prov);
@@ -10035,15 +10050,20 @@ var __CIO_INSIGHTS = (() => {
     const eqSl = model.equityAnalytics && model.equityAnalytics.sleeveCr || [], dbSl = model.debtAnalytics && model.debtAnalytics.sleeveCr || [];
     const cls = { Equity: 0, Debt: 0, Hybrid: 0, "REITs/InvITs": 0, Commodity: 0 };
     const splits = [];
+    const arbitrage = [];
     all2.forEach((h, i) => {
-      var _a3, _b3, _c2, _d;
+      var _a3, _b3, _c2, _d, _e;
       const v = (_a3 = num(h.cmvCr)) != null ? _a3 : 0, a = String((_b3 = h.asset) != null ? _b3 : "");
       if (IPS_CLASSES.has(a)) cls[a] += v;
+      if (ARBITRAGE_CLASSES.has(a) && isArbitrageFund(h.category ? String(h.category) : null, String((_c2 = h.name) != null ? _c2 : ""))) {
+        arbitrage.push({ cls: a, cmv: v, unhedgedEquityPct: null });
+        return;
+      }
       if (a !== "Hybrid") return;
-      const he = (_c2 = num(eqSl[i])) != null ? _c2 : 0, hd = (_d = num(dbSl[i])) != null ? _d : 0;
+      const he = (_d = num(eqSl[i])) != null ? _d : 0, hd = (_e = num(dbSl[i])) != null ? _e : 0;
       splits.push({ cmv: v, equityPct: he > 0 && v > 0 ? he / v * 100 : null, debtPct: hd > 0 && v > 0 ? hd / v * 100 : null });
     });
-    const sh = allocationShares(allocationBasisOf({ eqCMV: cls.Equity, debtCMV: cls.Debt, reitCMV: cls["REITs/InvITs"], commodityCMV: cls.Commodity }, splits), total);
+    const sh = allocationShares(allocationBasisOf({ eqCMV: cls.Equity, debtCMV: cls.Debt, reitCMV: cls["REITs/InvITs"], commodityCMV: cls.Commodity }, splits, arbitrage), total);
     return { actuals: { effEq: sh.effEq, effDebt: sh.effDebt, reit: sh.reit, commodity: sh.commodity }, why: null };
   }
   function ipsOf2(input, profile, rows) {
