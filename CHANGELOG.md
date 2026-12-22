@@ -20,14 +20,14 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ### Changed (CR-0020 follow-ups, W-247; in review, released after release/batch-4)
 - **CIO pages, amounts beside a limit** (KI-539, both dashboards' pages): a cost in basis points beside the profile's ceiling prints
-  on the side its verdict takes (one more decimal when the whole figure would sit on the ceiling), and an amount across a limit never
+  on the side its verdict takes (up to four decimals, the first that prints it on that side, when the whole figure would sit on the ceiling), and an amount across a limit never
   prints as nil (basis points above the ceiling, rupees a year above it, rupees beyond a cap, a limit or a band edge: whole rupees in a
-  sentence, more decimals in a Crore column); a PMS or AIF line under its minimum ticket prints under it. No verdict changes.
+  sentence, up to seven decimals in a Crore column); a PMS or AIF line under its minimum ticket prints under it. No verdict changes.
 - **The fund-house check with no IPS profile chosen** judges the 20% cap by the one two-decimal rule of the five limits.
 - **The Single Scheme row's name** (KI-544, both dashboards): the CIO pages name the line the row reads, the largest scheme in scope
   with its plans, options, folios and holders added; the sentence for a summed line says what the row reads.
-- **Data and methodology page:** where the IPS section shows a row outside its limit that the CIO pages leave out for its size, one
-  sentence gives the count (review V-215 F2). Record: [CR-0020](docs/change-requests/CR-0020-cio-observation-pages.md).
+- **Data and methodology page:** where the IPS section shows a row outside its limit that the CIO pages leave out for its size, the
+  sentence on the inputs not on file also gives that count (review V-215 F2). Record: [CR-0020](docs/change-requests/CR-0020-cio-observation-pages.md).
 - The current page's insights bundle rebuilt on the release (`tools/patches/assets/insights-d74497c7.js`, 894,848 bytes), and
   `tools/patches/2026-12-22-w247-cio-scheme-line.js` hands the IPS tab's Single Scheme line to the adapter: `index.html` = the
   release's page (`F4B66A0563DCA6E83C375FE050C5431F`) with that script and the rebuilt bundle, MD5
