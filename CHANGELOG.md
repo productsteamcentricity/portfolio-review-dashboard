@@ -4,6 +4,17 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Fixed (W-248, both dashboards; no figure changes)
+- **The deck file is a strictly well-formed PowerPoint package on both dashboards.** The current dashboard's deck now lists in
+  `[Content_Types].xml` only the parts the file holds (PptxGenJS 3.12 lists one slide master per slide; the deck has one), and a
+  table whose shape id is already used on its slide gets the slide's next free id (PptxGenJS numbers tables apart from the other
+  shapes). Every other part is written as before, byte for byte; every slide looks as before. The new dashboard's decks already
+  met both rules (`app/src/exports/pptx/postprocess.ts`). A strict package validator (`tests/helpers/deck-health.ts`: zip entries,
+  part names, content types, relationships, well-formed XML and namespaces, slide, master and layout ids and links, shape ids,
+  empty required elements) runs on decks of both dashboards in `tests/exports/pptx/deck-health.test.ts`.
+  `tools/patches/2026-12-22-deck-package-health.js`; KI-150 updated.
+- `index.html` MD5 `C0CDF8F176F2DBE0856FDD1665F8EFEE` → `555EB65F4ED5635CA695A20EF4C8DF46` (15,861,651 → 15,863,690 bytes; applied after release/batch-4).
+
 ### Changed (CR-0027, both dashboards; in review)
 - **IPS Profile Compliance, the allocation rows** are measured on market value with the hybrid schemes' sleeves (the owner's
   decision OD-13, KI-066), on both dashboards: Equity (Debt) is the class's market value plus each Hybrid holding's equity
