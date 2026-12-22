@@ -108,3 +108,32 @@ describe('(1) KI-539: an amount beside a limit agrees with the verdict and a bre
     assert.match(fs.readFileSync(path.join(REPO, 'app/src/insights/pages-stage3-tables.ts'), 'utf8'), /beyond: num\(x\.beyondCr, crAcross\(x\.beyondCr\)\)/);
   });
 });
+
+// ------------------------------------------------------------------------------------------------- (2) the house cap, no profile
+//   (2) review V-212: with no IPS profile chosen, the fund-house check judges the overlap section's 20.0% cap by the one rule
+//       of the five limits (the share at two decimals above the cap; the owner, 22 Dec 2026: only above is a breach). A house
+//       at 20.004% is inside the cap and prints "20.0%" (before: flagged above the cap while printing "20.0%"); at 20.006% it is
+//       above and prints "20.01%".
+const { CIO_B4 } = await import('../../app/src/insights/tests/cio-b4.ts');
+const { book } = await import('../helpers/insight-facts.ts');
+const { withDetail } = await import('../helpers/insight-detail.ts');
+describe('(2) the fund-house check with no IPS profile chosen: verdict and print agree', () => {
+  const facts = (pct: number, engineBreach: boolean) => withDetail(book([{ key: 'H', cr: pct, house: 'H' }, { key: 'G', cr: 100 - pct, house: 'G' }]),
+    { fundHouses: { capPct: 20, bookCr: 100, houses: [['H', pct, pct, engineBreach], ['G', 100 - pct, 100 - pct, true]] }, profile: null });
+  const housesOver = (pct: number): string[] => {
+    const r = CIO_B4.evaluate(facts(pct, pct > 20 + 1e-9));
+    assert.equal(r.kind, 'findings');
+    return (r as { findings: Array<{ figures: { kind: string; over?: Array<{ key: string }> } }> }).findings.filter((f) => f.figures.kind === 'house').flatMap((f) => f.figures.over!.map((o) => o.key));
+  };
+  test('a house at 20.004% is inside the cap, as printed; at 20.006% above it; G at 79.996% is above either way', () => {
+    assert.deepEqual(housesOver(20.004), ['G']);
+    assert.deepEqual(housesOver(20.006), ['G', 'H']);
+    assert.deepEqual(housesOver(20), ['G'], 'exactly at the cap is inside');
+    assert.equal(F.sharePctBeside(20.004, 20), '20.0%');
+    assert.equal(F.sharePctBeside(20.006, 20), '20.01%');
+  });
+  test('the check reads no breach flag of the overlap section: the one helper decides', () => {
+    const src = fs.readFileSync(path.join(REPO, 'app/src/insights/tests/cio-b4.ts'), 'utf8');
+    assert.match(src, /const breach = \(h: \{ pct: number \}\): boolean => aboveIpsMax\(h\.pct, cap!\);/);
+  });
+});

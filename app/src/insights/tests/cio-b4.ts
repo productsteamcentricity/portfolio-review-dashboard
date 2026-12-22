@@ -36,7 +36,9 @@ export const CIO_B4: CioTest = {
     // section's 20% cap (AmcConcentration.capPct) only when no profile is chosen
     const prof = profileOf(det.d);
     const cap = 'missing' in prof ? fh.v.capPct : prof.p.singleAmcPct;
-    const breach = (h: { pct: number; breach: boolean | null }): boolean => ('missing' in prof ? h.breach === true : aboveIpsMax(h.pct, cap!));
+    // W-247 (review V-212, the owner on 22 Dec 2026: only above is a breach): with no profile chosen too, the overlap section's
+    // cap is judged by the one rule of the five limits (the share at two decimals above the cap), so verdict and print agree
+    const breach = (h: { pct: number }): boolean => aboveIpsMax(h.pct, cap!);
     // D264 (a): the houses above the cap, largest first, are one finding (one item on page 1 naming each)
     const over = cap === null ? [] : [...fh.v.houses].filter(breach).sort((a, b) => b.cr - a.cr || b.pct - a.pct || (a.key < b.key ? -1 : 1));
     if (cap !== null && over.length > 0) {
