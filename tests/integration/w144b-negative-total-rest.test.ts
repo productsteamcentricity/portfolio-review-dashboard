@@ -320,8 +320,8 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // by W-205 (the page texts of review V-192 and CIO-E2, and its round 2, D246); no section 4 (vm) hash moves. W-223 (CIO
 // pages round 7): the two workbooks move through their CIO pages sheets; no deck and no section 4 (vm) hash moves.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '8a179e1a3c2ef656e1dac2b7694e76a6f78041a86d560abb945afe75f2d94967', book: 'de3c379684ef20051b899669f9f4b1275a8107a1674362a4fdacb553b4d962e5', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
-  ZULU: { deck: '5faf90056a7af5be6c213ca73925112d9e8e435c7b78c0c732f9651c07e55001', book: 'a48cdc9f2bf8133bf1511216fcbf95339f642fe8df3aceb47d42d5249ae90255', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
+  Z2: { deck: '3e46b9ddfdcb6792f50a4d0e04aa5dbf440882dd7276a540a9226eac7bee27e6', book: '2dcdd4412fb94bed7beabe983dd528b4e56788444adfb4aaf5a9135771cfdfcb', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
+  ZULU: { deck: 'ac0831cf3c00b2ff66a02020a101dcd9ee0ef2a539b680a6c1cad38b875a24f8', book: 'ced29ddbe3b90953fbef12e47bb77d4b48c268a4c63146f2a94a59283d46112c', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

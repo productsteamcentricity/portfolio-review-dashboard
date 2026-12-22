@@ -69,16 +69,19 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // Log line in every workbook) and round 4 (count agreement: "one line", never "one lines") and round 5 (the CIO page 1 sheet's evidence columns, workbooks
 // only); no section 4 (vm) hash moves. Re-pinned again by W-223 (CIO pages round 7: one item for several fund houses, the
 // debt in a sector, the unread-returns line under To confirm): the deck-scan list, and the two families' workbooks only.
-const W115A_DECKS = '0f8f50475ce1924853817c70e4360ea8705ec9c80107c8ec819750fcf8c723db';
+const W115A_DECKS = '896cbb1639e7c1163ef3b47aa241d8ed8b2dfb814174e0288c05f5fbdc6c5909';
 // Re-pinned by W-156 (the Moderator's decision D163 (4)(a)): on the Review Snapshot of ZULU and YANKEE the counted fallback
 // reads "Concentration: 1 test could not be assessed on the data supplied." (was "Concentration: could not be assessed ...");
 // the workbooks move only through their Audit Log line (the deck's bytes and SHA-256). Every other part of both files is
 // byte-identical (unzipped and diffed, base 7c4e30c against the head); the same values in Asia/Kolkata and UTC.
 // W-166 (re-pinned in W-167): base 44d2230 and this head differ only on the C-05 disclaimer slide (placeholder to the approved
 // text) and in the workbook's Audit Log line about the deck (its bytes and SHA-256); proven part by part by prove-pins.mjs.
+// CR-0022 (W-242, on main c5875a1): re-pinned: the title band, gold rule, foot band and logo move from each slide to its slide
+// layout and a full-slide picture becomes the slide background; compared slide by slide with main, nothing else moves; the
+// workbooks move only through their Audit Log line about the deck; no section 4 (vm) hash moves.
 const TWO_FAMILIES = [
-  'pptx 5faf90056a7af5be6c213ca73925112d9e8e435c7b78c0c732f9651c07e55001 xlsx 100b20617df2535d985549da7f962d91d3b9bc8d7847cee89e232d7eff04f14d',
-  'pptx f81c2918f0056ad5c2f7ef5e1fce7ca61e03341aaf6fee0e00afd9cc51c78bac xlsx f1e9ef6116cf5eb74587a56522f8840745faa382ea02fc98170bd817fc38838e',
+  'pptx ac0831cf3c00b2ff66a02020a101dcd9ee0ef2a539b680a6c1cad38b875a24f8 xlsx d8044727bfffe9a654b8c5bac83122547686cf4220bf23881d9834be3b60e596',
+  'pptx 31a1c3e86a3e65cd7e6b38ea9c905abbb19077503b49e8193df1105f304ee2f9 xlsx c22ba2cc55204dc08b3d8dc9ad7daf173a91538e6366997acd7bf3d766bcea99',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {
