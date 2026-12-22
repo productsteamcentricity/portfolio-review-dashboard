@@ -141,8 +141,9 @@ with no ratio is counted at nil), so every page that states a coverage of one re
   options, folios and holders added (CR-0024), on both dashboards; the CIO-B5 sentence for a summed line says what the row reads.
 - **Small IPS differences (review V-215 F2).** Where the IPS section shows a row outside its limit and the CIO pages leave the
   breach out for its size (the floors are unchanged), the Data and methodology page says so in one sentence with the count.
-- Test: `tests/integration/w247-cio-followups.test.ts`. The current page's bundle is rebuilt (`insights-57524507.js`) and the page
-  is main's page and the six scripts not on main in file-name order: MD5 `70CF53DA10C154006D1F84A6041488C6`, 15,864,736 bytes.
+- Test: `tests/integration/w247-cio-followups.test.ts`. On the current page `tools/patches/2026-12-22-w247-cio-scheme-line.js` hands the
+  IPS tab's Single Scheme line to the adapter; the bundle is rebuilt (`insights-d74497c7.js`) and the page is main's page and every
+  script not on main in file-name order: MD5 `85C5CBBA7AE446DE25913D5AF9E9BD5C`, 15,868,236 bytes.
 
 ## Open follow-ups
 

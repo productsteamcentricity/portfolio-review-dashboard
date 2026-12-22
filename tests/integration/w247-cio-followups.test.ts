@@ -271,3 +271,76 @@ describe('(4) a breach the CIO pages leave out for size is counted on the Data a
     assert.equal(smallIpsDifferences(facts([row('modDur', true)]), res([f('CIO-I2', false)])), 0, 'the duration just over the band is printed for information');
   });
 });
+
+// ------------------------------------------------------------------------------------------------- (5) round 2, the arbitrage rule
+//   Round 2 (on release/batch-4 7eabcbaa, CR-0027 round 4: arbitrage funds on the Debt row): on the arbitrage hard books H2 and
+//   H5 (Conservative) and the parity book family-a (Balanced), on both dashboards, the Single Scheme row's name, its holdings and
+//   its figure are the IPS row's own (the current page's getIPSData line, handed over by tools/patches/2026-12-22-w247-cio-scheme-line.js),
+//   and the allocation item quotes each row's share as that row has it (no CIO figure against its IPS row).
+const { HARD_BOOKS } = await import('../helpers/ips-hard-books.ts');
+const { sharePct } = await import('../../app/src/insights/language/format.ts');
+type Row5 = { key: string; subject?: string | null; subjectHoldings?: number | null; actual: number | null; breach: boolean };
+function checkAllocation(results: Array<{ kind: string; testId: string; findings?: Array<{ figures: Record<string, unknown> }> }>, rows: Row5[], where: string): number {
+  let n = 0;
+  const e2 = results.find((r) => r.testId === 'CIO-E2');
+  for (const f of e2?.findings ?? []) {
+    const fig = f.figures as { out?: Array<{ key: string; pct: number }>; tightest?: { key: string; pct: number } | null };
+    for (const x of [...(fig.out ?? []), ...(fig.tightest ? [fig.tightest] : [])]) {
+      const row = rows.find((r) => r.key === x.key);
+      assert.ok(row && row.actual !== null, `${where}: ${x.key} has an IPS row`);
+      assert.equal(sharePct(x.pct), sharePct(row!.actual!), `${where}: ${x.key} quoted as its IPS row`);
+      n++;
+    }
+  }
+  return n;
+}
+describe('(5) round 2: the Single Scheme name and the allocation figures agree with the IPS rows under the arbitrage rule', () => {
+  const CASES = [
+    { id: 'H2', profile: 0, rows: HARD_BOOKS.H2 }, { id: 'H5', profile: 0, rows: HARD_BOOKS.H5 },
+  ];
+  for (const c of CASES) test(`${c.id}: both dashboards name the row's line with its figure; the allocation item quotes the rows`, async () => {
+    const rc = { id: `w247-${c.id}`, ipsProfile: c.profile, title: c.id, note: 'synthetic', book: c.rows };
+    const bytes = bookBytes(loadSheetJS(), c.rows as never);
+    const store = ba.storeOf(rc as never, bytes);
+    const r = cioRunOfState(store.get(), REFS4) as unknown as { run: { results: never }; facts: { detail: { ips: { v: { rows: Row5[] } } } } };
+    const rows = r.facts.detail.ips.v.rows;
+    const sn = rows.find((x) => x.key === 'snScheme')!;
+    const b5 = (r.run.results as Array<{ testId: string; findings?: Array<{ figures: Record<string, unknown> }> }>).find((x) => x.testId === 'CIO-B5')!.findings![0]!.figures as { ipsRowName: string; ipsRowPct: number };
+    assert.equal(b5.ipsRowName, sn.subject);
+    assert.equal(b5.ipsRowPct, sn.actual);
+    checkAllocation(r.run.results as never, rows, `${c.id} new`);
+    // the current dashboard: its IPS tab's own line, through the page's own engine (the rebuilt bundle in index.html)
+    const { runLive } = await import('../parity/both-live.ts');
+    const live = await runLive({ id: rc.id, base: bytes, asOn: ba.AS_ON, family: 'Sample Family', plan: [] });
+    const g = globalThis as never as Record<string, never> & { getIPSData: (m: unknown) => { profs: string[]; rows: never; actuals: Record<string, number | null>; snSchemeOf: { name: string; cmv: number; holdings: unknown[] } }; ENGINE: { insights: { run: (i: unknown) => { run: { results: never }; facts: { detail: { ips: { v: { rows: Row5[] } } } } } } } };
+    const ips = g.getIPSData(live.model);
+    const lr = g.ENGINE.insights.run({ model: live.model, familyModel: null, scopeKey: 'family', asOf: '2026-11-30', ref: g.REFDATA, stocks: REFS4.stocks!, erTable: g.MF_ER_TABLE ?? null,
+      ips: { profileIdx: c.profile, profs: ips.profs, rows: ips.rows, actuals: ips.actuals, schemeLine: ips.snSchemeOf ?? null }, cost: null });
+    const lrows = lr.facts.detail.ips.v.rows;
+    const lsn = lrows.find((x) => x.key === 'snScheme')!;
+    assert.equal(lsn.subject, ips.snSchemeOf.name);
+    assert.equal(lsn.subject, sn.subject, `${c.id}: the same line on both dashboards`);
+    assert.equal(lsn.subjectHoldings, sn.subjectHoldings);
+    assert.equal(sharePct(lsn.actual!), sharePct(sn.actual!));
+    checkAllocation(lr.run.results as never, lrows, `${c.id} current`);
+  });
+  test('family-a (Balanced): the new dashboard names the row\'s line, with the figure B5 and the IPS row carry', () => {
+    const store = (ba as unknown as { storeOf: never }) && createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
+    const b = bookById('family-a');
+    store.dispatch({ type: 'file-picked', fileName: 'family-a.xlsx', bytes: b.base }); store.dispatch({ type: 'accept' }); store.dispatch({ type: 'as-on', day: b.asOn.day });
+    if (b.irr) { store.dispatch({ type: 'irr-picked', fileName: 'family-a-irr.xlsx', bytes: b.irr }); store.dispatch({ type: 'irr-accept' }); }
+    let scopes = 0;
+    for (const sc of ['family', ...store.get().lookthrough.result!.scopes.map((s) => s.basis.key).filter((k) => k !== 'family')]) {
+      store.dispatch({ type: 'scope-picked', key: sc });
+      const r = cioRunOfState(store.get(), REFS4) as unknown as { run: { results: never }; facts: { detail: { ips: { v: { rows: Row5[] } } } } };
+      const rows = r.facts.detail.ips.v.rows;
+      const sn = rows.find((x) => x.key === 'snScheme')!;
+      assert.ok(typeof sn.subject === 'string' && sn.subject.length > 0, `${sc}: named`);
+      const b5 = (r.run.results as Array<{ testId: string; findings?: Array<{ figures: Record<string, unknown> }> }>).find((x) => x.testId === 'CIO-B5')!.findings![0]!.figures as { ipsRowName: string; ipsRowPct: number };
+      assert.equal(b5.ipsRowName, sn.subject); assert.equal(b5.ipsRowPct, sn.actual);
+      checkAllocation(r.run.results as never, rows, `family-a ${sc}`);
+      scopes++;
+    }
+    assert.ok(scopes >= 3);
+  });
+});

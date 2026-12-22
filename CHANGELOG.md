@@ -28,10 +28,12 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   with its plans, options, folios and holders added; the sentence for a summed line says what the row reads.
 - **Data and methodology page:** where the IPS section shows a row outside its limit that the CIO pages leave out for its size, one
   sentence gives the count (review V-215 F2). Record: [CR-0020](docs/change-requests/CR-0020-cio-observation-pages.md).
-- The current page's insights bundle rebuilt (`tools/patches/assets/insights-57524507.js`, 893,652 bytes) and the CR-0020 page script hands
-  the IPS tab's Single Scheme line to the adapter: `index.html` MD5 `70CF53DA10C154006D1F84A6041488C6` (15,864,736 bytes, SHA-256
-  `4a3ba0c074334be0539352a7ace588389ff7742ccbf52f941ccc7fc227000256`), main's page (`CAE808D0191324B7988F5A180114E5A4`) and the six
-  scripts not on main in file-name order. On the parity books' pinned scopes no text, slide or sheet moves.
+- The current page's insights bundle rebuilt on the release (`tools/patches/assets/insights-d74497c7.js`, 894,848 bytes), and
+  `tools/patches/2026-12-22-w247-cio-scheme-line.js` hands the IPS tab's Single Scheme line to the adapter: `index.html` = the
+  release's page (`F4B66A0563DCA6E83C375FE050C5431F`) with that script and the rebuilt bundle, MD5
+  `85C5CBBA7AE446DE25913D5AF9E9BD5C` (15,868,236 bytes, SHA-256 `6717e3f0655c8695dc87ea60ba2ff85fe573ef15df119636538720ca5623cba0`):
+  main's page and every script not on main in file-name order. On the parity books' pinned scopes no text, slide or sheet moves.
+
 ### Changed (CR-0027, both dashboards; in review)
 - **Round 4, arbitrage funds (the owner's rulings of 22 Dec 2026, KI-540 closed):** for the IPS allocation rows an arbitrage fund
   (its category names arbitrage, no fund of funds) counts on the Debt row but for the unhedged equity its portfolio data states
