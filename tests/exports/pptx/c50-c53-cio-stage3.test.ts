@@ -42,11 +42,14 @@ const sha = (b: Uint8Array): string => createHash('sha256').update(b).digest('he
 const clean = (t: string): boolean => lintText([{ text: t, context: 'text' }]).length === 0;
 const OPTS = { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 'Family', asOnText: '30 Nov 2026' };
 /** The slides of each page alone, sweep-1 family, every line ticked (as deckOf writes them). */
+// W-243 (release/batch-4 step 2): re-pinned from the printed values. The four pages' slides now stand on the content layout
+// "Content, dark title band" (chromeSlide, as every other content slide since CR-0022): the band, rule, foot band and logo are the
+// layout's, not the slide's (tests/exports/pptx/w243-cio-slides-layout.test.ts).
 const PINS: Readonly<Record<string, string>> = {
-  lookthrough: 'a2ff81c1ac95df7c9f826b82a06ef55e6f6db494dfec2d09578a5ec72631dc85',
-  liquidity: '37d0a679e6ac4986009b1c3f294130fe71a1eacaf16d1cfe8605a7f57fe0ddf2',
-  points: '504ab4a5dc8356a16843af18adfedd351114e6b7c8b0ad49005efb085e4c6751',
-  methodology: '7cc34020fda2de692ef562e113e97dd1968059e398f62c6e5ac81a73921d95aa',
+  lookthrough: '97c490fc53c4d0941d4f3034c0b4ccc2190ec13d3417df2ceb898edc0e42744f',
+  liquidity: 'e45c9f2743d65e4c36e827eb258b35d1cb1309fdaf842bff097c2ae79efea622',
+  points: '10769851d3eca74a89b31709990a29a3c401adc09c86e4254b9f41fe03bdb382',
+  methodology: '2c5bf1b18a1d79360c23c25f54bc707868fc804bc2f442d8b618777f2b31a48a',
 };
 
 const b = sweep1();

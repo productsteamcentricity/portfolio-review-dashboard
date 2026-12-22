@@ -94,7 +94,11 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // Every part of every deck equals the part of one side (compared part by part with both heads e53e819a and a346acdf): F01 and
 // F06 are the CR-0027 side's decks, F04, F07, F08, F09 and F14 the release side's; family-a-all-classes and family-a-fifty take
 // C-12 and its notes from CR-0027 and their other moved parts from the release side; no part differs from both.
-const W115A_DECKS = '024af81cc7db0dcf26cedf1095c69acddd7b57d87b856c6e800043740745f885';
+// W-243 (release/batch-4 step 2, the merge of feat/cr0022-logos): re-pinned from the printed values. Compared slide by slide
+// with step 1 (12a51c84): every slide of the 20 deck-scan families and of ZULU and YANKEE is the same, or the same once its
+// title band, gold rule, foot band and logo are set aside (now the layout's, CR-0022), C-44 to C-53 included; notes and every
+// other part equal. The two-families workbooks differ only in the Audit Log line about the deck (its bytes and SHA-256).
+const W115A_DECKS = 'd17fdc66bcbedb8d64ce119c939bd7baed11bad7ea0d105b199068092396ca65';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
@@ -115,9 +119,13 @@ const W115A_DECKS = '024af81cc7db0dcf26cedf1095c69acddd7b57d87b856c6e80004374074
 // CR-0022 (W-242, on main c5875a1): re-pinned: the title band, gold rule, foot band and logo move from each slide to its slide
 // layout and a full-slide picture becomes the slide background; compared slide by slide with main, nothing else moves; the
 // workbooks move only through their Audit Log line about the deck; no section 4 (vm) hash moves.
+// W-243 (release/batch-4 step 2, the merge of feat/cr0022-logos): re-pinned from the printed values. Compared slide by slide
+// with step 1 (12a51c84): every slide of the 20 deck-scan families and of ZULU and YANKEE is the same, or the same once its
+// title band, gold rule, foot band and logo are set aside (now the layout's, CR-0022), C-44 to C-53 included; notes and every
+// other part equal. The two-families workbooks differ only in the Audit Log line about the deck (its bytes and SHA-256).
 const TWO_FAMILIES = [
-  'pptx 5faf90056a7af5be6c213ca73925112d9e8e435c7b78c0c732f9651c07e55001 xlsx d291e2c4ca5de7fd9990f499050eab53230035ce9d80ec5f89df77476dc40512',
-  'pptx f81c2918f0056ad5c2f7ef5e1fce7ca61e03341aaf6fee0e00afd9cc51c78bac xlsx 482e01a7481dd0e3c89d165147520a88e102d6501ae76ceb4bfd65953fa82faf',
+  'pptx ac0831cf3c00b2ff66a02020a101dcd9ee0ef2a539b680a6c1cad38b875a24f8 xlsx 0a003f168daab001523495326d6288135ad0d717913e38e81de6541dcc8022f0',
+  'pptx 31a1c3e86a3e65cd7e6b38ea9c905abbb19077503b49e8193df1105f304ee2f9 xlsx 6647651298257571268cc8d8aea4ddff818bf47f301c2a4fddfaa147e98a77ae',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {

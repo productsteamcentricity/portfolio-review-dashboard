@@ -30,10 +30,14 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // W-243 (release/batch-4 step 1): re-pinned from the printed values. The reference moves with the CR-0027 side only (C-12 and its
 // notes of F01, F06, family-a-all-classes and family-a-fifty, and family-a-fifty's CIO-E2 sentences on C-44); the full decks were
 // compared part by part with both heads (two-plans-no-direct-unchanged.test.ts).
-const BEFORE_DECKS = 'ea23d239ef27843c8dc28183def61d8c3c764ae3166c7c27db77199592fe0a9a';
+// W-243 (release/batch-4 step 2, the merge of feat/cr0022-logos): re-pinned from the printed values. Compared slide by slide
+// with step 1 (12a51c84): every slide of the 20 deck-scan families and of ZULU and YANKEE is the same, or the same once its
+// title band, gold rule, foot band and logo are set aside (now the layout's, CR-0022), C-44 to C-53 included; notes and every
+// other part equal. The two-families workbooks differ only in the Audit Log line about the deck (its bytes and SHA-256).
+const BEFORE_DECKS = '31a336521969d9412ad6c7010f2d77276c30368045a745b66bb745a854cdc037';
 const BEFORE_TWO = [
-  'pptx 5faf90056a7af5be6c213ca73925112d9e8e435c7b78c0c732f9651c07e55001 xlsx 6b7f1b5acc964eb92f382ee50fb0b89866c0ec6d34209d1737b2165be6b679af',
-  'pptx f81c2918f0056ad5c2f7ef5e1fce7ca61e03341aaf6fee0e00afd9cc51c78bac xlsx 8b888784b69dd516edb62834404d512296020bfb16ec1755113a5b7245d00e60',
+  'pptx ac0831cf3c00b2ff66a02020a101dcd9ee0ef2a539b680a6c1cad38b875a24f8 xlsx aa9c0a649a4ed5b5627bd138819c169c3e39fbc1b5a717aa57545ea5f391fe47',
+  'pptx 31a1c3e86a3e65cd7e6b38ea9c905abbb19077503b49e8193df1105f304ee2f9 xlsx f7ba6941e078c609976da91ddc1cf5253f6925f3925e83fc862897a0634ab3a9',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */

@@ -22,10 +22,12 @@
      right of the band: every content slide); "Picture, logo on a dark band" (the Disclaimer); "Picture, logo on a light corner"
      (the five section dividers, the first slide included: the dark form at the upper right, left of the picture's thin vertical line, with no
      black plate behind a built-in logo). A full-slide picture is the slide's background, so the layout's logo stands on it.
-   - New dashboard: "Content, dark title band" (every content slide, the CIO pages C-44 and C-45 included) and "Divider, dark
+   - New dashboard: "Content, dark title band" (every content slide, the CIO pages C-44 and C-45 included, and on `release/batch-4` the eight further CIO pages C-46 to C-53, W-243) and "Divider, dark
      foot band" (the title slide, the section dividers and the closing slide). The title, the footnote and the preview marker
      stay on the slide. The cover carries no logo, as before.
    - The current dashboard's Thank You slide and Market Update pictures carry no logo, as before.
+   - The current dashboard's two CIO slides (CR-0020: Portfolio Observations and Funds doing the same job) are content slides
+     on "Content, dark title band" (W-243, release/batch-4).
 4. **The logo choosers:** the new dashboard has no "No logo" choice, starts on Invictus and shows the chosen logo in both forms;
    the current page's sidebar shows the chosen logo in both forms.
 
