@@ -49,7 +49,7 @@ const PINS: Readonly<Record<string, string>> = {
   lookthrough: '97c490fc53c4d0941d4f3034c0b4ccc2190ec13d3417df2ceb898edc0e42744f',
   liquidity: 'e45c9f2743d65e4c36e827eb258b35d1cb1309fdaf842bff097c2ae79efea622',
   points: '10769851d3eca74a89b31709990a29a3c401adc09c86e4254b9f41fe03bdb382',
-  methodology: '2c5bf1b18a1d79360c23c25f54bc707868fc804bc2f442d8b618777f2b31a48a',
+  methodology: 'dc9c851f7df4faaa5f368ac8a4dbfe7106f142ee588af463ffea311b2585120b',
 };
 
 const b = sweep1();
