@@ -10,7 +10,7 @@
 //     through engine/aggregate/holdings-sheet.ts), never a CMV-weighted average; a row with no figure is a dash, its
 //     reason listed under the table; the caption is per client (KI-121) and follows the holdings' rows;
 //   - section 5, the C-21 slide and the workbook's client sheets read the same flow index (the cross-output rule).
-//     irrHookFrom (NB-03's adapter) is kept for its other readers and is no longer read by the sheets.
+//     irrHookFrom (NB-03's adapter) has no reader since CR-0028; it is kept until a clean-up removes it.
 // Sentences never contain an en or em dash (D-029).
 
 import type { Review } from '../model/review.ts';
@@ -150,12 +150,12 @@ const fromIrr = (r: HoldingsSheetRow): boolean => (r.xirrSource === 'irr' && (r.
  * holdings' rows are all the base file's; `all` and `rows` those with a holding's row from the IRR file (W-186). No
  * figure or source changes here: the words follow the sources.
  */
-const SLEEVE_WORDS = 'a row of several holdings is the XIRR of the pooled transactions of its holdings that have them, shown when they hold at least 90% of its value';
-const SLEEVE_WORDS_DECK = 'a row of several holdings is the XIRR of the pooled transactions of its holdings that have them, shown when they hold at least 90% of its value';
+const SLEEVE_WORDS = 'a subtotal of several holdings is the XIRR of their pooled transactions, shown where they cover 90% of its value';
+const SLEEVE_WORDS_DECK = SLEEVE_WORDS;
 /* CR-0028 (KI-535): no row is a CMV-weighted average of its holdings' figures; `base` a table whose holdings' rows are all
    the base file's, `all` one whose holdings' rows are all the IRR file's, `rows` one that mixes the two */
 export const XIRR_CAPTION = {
-  base: `XIRR and BMXIRR: each holding's row is the base file's figure; ${SLEEVE_WORDS} (IRR file).`,
+  base: `XIRR and BMXIRR: each holding's row is the base file's figure; ${SLEEVE_WORDS}.`,
   /** W-186 (D213): every holding's row from the IRR file. */
   all: `XIRR and BMXIRR: each holding's row is from the IRR file's transactions for this client; ${SLEEVE_WORDS}.`,
   /** W-186 (D213): some holding's row from the IRR file, and the table is not wholly from it. */
@@ -167,7 +167,7 @@ export const XIRR_CAPTION = {
  * "transactions file" for the IRR file (D191 (1): "the transactions file" for "the IRR file's transactions"). The column header stays "BMXIRR %"; the screen and the workbook keep XIRR_CAPTION.
  */
 export const XIRR_CAPTION_DECK = {
-  base: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; ${SLEEVE_WORDS_DECK} (transactions file).`,
+  base: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; ${SLEEVE_WORDS_DECK}.`,
   all: `XIRR and benchmark XIRR (BMXIRR): each holding's row is from the transactions file for this client; ${SLEEVE_WORDS_DECK}.`,
   rows: `XIRR and benchmark XIRR (BMXIRR): the rows marked ${SECTION} are from the transactions file for this client; the other holdings' rows are the portfolio file's figures; ${SLEEVE_WORDS_DECK}.`,
 } as const;
@@ -276,7 +276,7 @@ function sentence(reason: string): string {
 
 /** CR-0028: `flows` is the accepted IRR file's holding flow index (ReviewReturns.holdingFlows), null or absent with none;
  *  `irr` is no longer read (kept so a caller's call compiles). */
-export function buildHoldingsVM(review: Review, opts: { irr?: IrrAggregateHook; flows?: HoldingFlowIndex | null; deck?: boolean } = {}): HoldingsVM {
+export function buildHoldingsVM(review: Review, opts: { flows?: HoldingFlowIndex | null; deck?: boolean } = {}): HoldingsVM {
   const sheets = computeHoldingsSheets(review.holdings, { flows: opts.flows ?? null, deck: opts.deck === true });
   return {
     columns: holdingsColumns(review.displayUnit),

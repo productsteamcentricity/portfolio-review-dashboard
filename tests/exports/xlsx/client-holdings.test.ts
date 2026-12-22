@@ -1,4 +1,4 @@
-// covers: E-80 KI-021 KI-123 KI-006 KI-007 M3
+// covers: E-80 KI-021 KI-123 KI-006 KI-007 M3 KI-535
 // The client holdings sheets (app/src/exports/xlsx/sheets/client-holdings.ts): one per client after the allocation
 // sheets, named after the client and unique against every workbook sheet (KI-021); the engine's values in the review's
 // unit, a missing value blank with its status beside it, PARTIAL COVERAGE on a subtotal that leaves out a holding with no
@@ -50,7 +50,8 @@ test('the rows, in the unit, with the statuses beside the values', () => {
   const grand = t[8]!;
   assert.ok(Math.abs((grand[7] as number) - 1.973) < 1e-9);
   assert.ok(Math.abs((grand[11] as number) - 100) < 1e-9);
-  assert.equal(grand[17], 'Weighted by market value');
+  assert.equal(grand[17], 'Pooled transactions (IRR file)', 'CR-0028: a row of several holdings, blank with no IRR file');
+  assert.equal(grand[13], null);
   assert.ok(t[9]!.every((c) => c === null), 'one blank row below the Grand Total');
   assert.equal(t[10]![0], 'Note');
   const lakh = sheetTable(sheetByName(readXlsx(workbook(sampleReview('lakh'))), 'Sample Client A'));

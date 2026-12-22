@@ -1,4 +1,4 @@
-// covers: KI-487 (the W163 wording piece, D189 and D191)
+// covers: KI-487 KI-535 (the W163 wording piece, D189 and D191)
 // W-163 (the Moderator's decision D189 (2) under the owner's delegation of 10 Dec 2026; he can overturn it): the plainer words of
 // the client slides (U1 to U9) and the permanent scan's forms for the words they retire. The screen and the workbook keep their
 // words: each deck form is tested beside the screen's, which stays as it was.
@@ -29,7 +29,8 @@ import { CAP_SENTENCE, CAP_SENTENCE_DECK, deckCapSentence } from '../../../app/s
 import { overlapCountSentence } from '../../../app/src/views/overlap.ts';
 import { LT_DEBT_AVERAGE_BASIS, LT_DEBT_AVERAGE_BASIS_DECK, LT_DECK_REASONS, topThreeLabel } from '../../../app/src/views/lookthrough.ts';
 import { deckOverviewNotes } from '../../../app/src/views/notes.ts';
-import { buildHoldingsVM, irrHookFrom, XIRR_CAPTION, XIRR_CAPTION_DECK } from '../../../app/src/views/holdings.ts';
+import { buildHoldingsVM, XIRR_CAPTION, XIRR_CAPTION_DECK } from '../../../app/src/views/holdings.ts';
+import { applyHoldingReturns } from '../../../app/src/engine/returns/holding-returns.ts';
 import { holdingsWithoutFlowsText, refusedJoinsText } from '../../../app/src/views/returns.ts';
 import { fundWeightsLine } from '../../../app/src/observations/rules/div-03.ts';
 import { returnsForReview } from '../../../app/src/engine/returns/review-returns.ts';
@@ -42,8 +43,6 @@ import { bookRow, committedRatingMap } from '../../helpers/lookthrough.ts';
 import { reviewOf as ltReviewOf, WORLD } from '../../helpers/lookthrough-world.ts';
 import { lookthroughForReview } from '../../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { debtVM, equityVM } from '../../../app/src/views/lookthrough.ts';
-import { standardSheets, toWorkbook } from '../../fixtures/make-irr-files.ts';
-import { loadSheetJS } from '../../helpers/sheetjs.ts';
 
 const textsOf = (s: string): ScanText[] => [
   { part: 'ppt/slides/slide4.xml', slide: 4, c14: false, text: s },
@@ -155,20 +154,21 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
   });
 
   test('U5, U7: the holdings table\'s caption and blank notes; the Unknown note (deck form by id)', () => {
-    assert.equal(XIRR_CAPTION_DECK.base, "XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; the asset, product and Grand Total rows are the portfolio file's figures, weighted by market value.");
-    for (const k of ['base', 'irr', 'mixed'] as const) assert.deepEqual(formsOf(XIRR_CAPTION_DECK[k]), [], k);
+    /* CR-0028 (KI-535): the sleeve rule's words, in the deck's form */
+    assert.equal(XIRR_CAPTION_DECK.base, "XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; a subtotal of several holdings is the XIRR of their pooled transactions, shown where they cover 90% of its value.");
+    for (const k of ['base', 'all', 'rows'] as const) assert.deepEqual(formsOf(XIRR_CAPTION_DECK[k]), [], k);
     const w = nodeWiring();
     const run = reviewOf(w, fixtureById('syn-standard'));
     const loaded = w.loadIrrFile!(irrFixtures().find((x) => x.id === 'irr-standard')!.bytes, 'irr.xlsx');
     if (!('irr' in loaded)) throw new Error(loaded.kind);
-    const returns = returnsForReview(run.review, loaded.irr);
-    const screen = buildHoldingsVM(run.review, { irr: irrHookFrom(returns) }).clients[0]!;
-    const deck = buildHoldingsVM(run.review, { irr: irrHookFrom(returns, { deck: true }), deck: true }).clients[0]!;
-    assert.equal(screen.caption, XIRR_CAPTION.irr);
-    assert.equal(deck.caption, XIRR_CAPTION_DECK.irr);
-    assert.equal(XIRR_CAPTION_DECK.irr, "XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; the asset, product and Grand Total rows are from the transactions file for this client.");
-    assert.equal(deck.notes[0], 'Equity and Equity / Mutual Funds: XIRR and benchmark XIRR from the transactions file are blank. XIRR covers 1 of 2 holdings on this line: 1 holding has no flow in the transactions file.');
-    assert.equal(screen.notes[0], 'Equity and Equity / Mutual Funds: XIRR and BMXIRR from the IRR file are blank. XIRR covers 1 of 2 holdings on this line: 1 holding has no flow in the IRR file.');
+    const applied = applyHoldingReturns(run.review, loaded.irr);
+    const flows = returnsForReview(applied, loaded.irr).holdingFlows ?? null;
+    const screen = buildHoldingsVM(applied, { flows }).clients[0]!;
+    const deck = buildHoldingsVM(applied, { flows, deck: true }).clients[0]!;
+    assert.equal(screen.caption, XIRR_CAPTION.rows);
+    assert.equal(deck.caption, XIRR_CAPTION_DECK.rows);
+    assert.equal(deck.notes[0], 'Equity, Equity / Mutual Funds: XIRR and benchmark XIRR are blank. Its holdings with transactions hold 58% of its value, under 90%.');
+    assert.equal(screen.notes[0], 'Equity, Equity / Mutual Funds: XIRR and BMXIRR are blank. Its holdings with transactions hold 58% of its value, under 90%.');
     assert.deepEqual(deck.notes.flatMap((n) => formsOf(n)), []);
     assert.deepEqual(JSON.stringify(deck.rows), JSON.stringify(screen.rows), 'the figures are the same');
     const review = sampleReview('standard');
@@ -211,16 +211,13 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
     assert.match(equityVM(part, { unit: 'crore' }).mix.text, /not of the scope's whole equity/);
   });
 
-  test('U5: the holdings hook\'s own reason (a line whose flows sit under another label) in its deck words', () => {
+  test('U5: the sleeve rule\'s reason in its deck words (CR-0028; was the holdings hook\'s own reason)', () => {
     const w = nodeWiring();
     const review = reviewOf(w, fixtureById('syn-standard')).review;
-    const sheets = standardSheets();
-    for (const r of sheets[0]!.rows) if (r[0] === 'Sample Client B') r[4] = 'Equity';
-    const loaded = w.loadIrrFile!(toWorkbook(loadSheetJS() as never, sheets), 'irr.xlsx');
-    if (!('irr' in loaded)) throw new Error(loaded.kind);
-    const returns = returnsForReview(review, loaded.irr);
-    const deck = buildHoldingsVM(review, { irr: irrHookFrom(returns, { deck: true }), deck: true }).clients[1]!;
-    assert.ok(deck.notes.includes("Hybrid and Hybrid / Mutual Funds: XIRR and benchmark XIRR from the transactions file are blank. 1 holding of 1 on this line has flows in the transactions file under another asset or product label, so the line's XIRR cannot be read from the transactions file, and the portfolio file's figure is not shown in its place."), deck.notes.join(' | '));
+    /* CR-0028: the reason with no transactions file, in the deck's words */
+    const deck = buildHoldingsVM(review, { deck: true }).clients[1]!;
+    assert.deepEqual(deck.notes, ['Grand Total: XIRR and benchmark XIRR are blank. No transactions file is loaded, so there are no transactions to pool.']);
+    assert.deepEqual(deck.notes.flatMap((n) => formsOf(n)), []);
   });
 
   test('U9: "Colours on this slide:"', () => {

@@ -25,7 +25,9 @@ const PCT: StyleSpec = { fmt: 'pct', align: 'right' };
 const DATE: StyleSpec = { fmt: 'date', align: 'right' };
 
 const LEVEL_TEXT: Readonly<Record<HoldingsSheetRow['level'], string>> = { asset: 'Asset class', product: 'Product', item: 'Holding', grand: 'Grand Total' };
-const BASIS_TEXT: Readonly<Record<HoldingsSheetRow['xirrSource'], string>> = { holding: 'Base file', 'cmv-weighted': 'Weighted by market value', irr: 'IRR file' };
+/** CR-0028: 'irr' is a row of several holdings, the XIRR of their pooled transactions (blank without the IRR file). */
+const BASIS_TEXT: Readonly<Record<HoldingsSheetRow['xirrSource'], string>> = { holding: 'Base file', 'cmv-weighted': 'Weighted by market value', irr: 'Pooled transactions (IRR file)' };
+const HOLDING_IRR_BASIS = 'IRR file';
 /** Asset rows bold on grey, the Grand Total white bold on black (the overview's colour key). */
 const ROW_STYLE: Readonly<Record<HoldingsSheetRow['level'], StyleSpec | undefined>> = {
   asset: { font: 'bold', fill: 'grey75' }, product: { font: 'bold' }, item: undefined, grand: { font: 'boldWhite', fill: 'ink' },
@@ -49,7 +51,7 @@ export function clientHoldingsSheet(ctx: BuildContext, client: HoldingsClientVM,
       ...valueCells(r.allocationPct),
       ...valueCells(r.xirr),
       ...valueCells(r.bmXirr),
-      strCell(r.holdingSource === 'irr-file' ? BASIS_TEXT.irr : BASIS_TEXT[r.xirrSource]), // W-186 (D213): a holding joined to its transactions
+      strCell(r.holdingSource === 'irr-file' ? HOLDING_IRR_BASIS : BASIS_TEXT[r.xirrSource]), // W-186 (D213): a holding joined to its transactions
       ...valueCells(r.absReturnPct),
     ]);
     rowStyles.push(ROW_STYLE[r.level]);

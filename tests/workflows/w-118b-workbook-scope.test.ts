@@ -41,7 +41,7 @@ import { deckObservationsOf, deckOverlapSelection, deckScopeOf, R_C15_NONE, R_C1
 import { frameDeckFileName, workbookFileName } from '../../app/src/views/labels.ts';
 import { equityVM, debtVM } from '../../app/src/views/lookthrough.ts';
 import { buildAmcVM } from '../../app/src/views/amc.ts';
-import { buildHoldingsVM, irrHookFrom } from '../../app/src/views/holdings.ts';
+import { buildHoldingsVM } from '../../app/src/views/holdings.ts';
 import type { AppState } from '../../app/src/ui/store.ts';
 import type { Value } from '../../app/src/model/value.ts';
 import { allocationVM } from '../../app/src/views/lookthrough.ts';
@@ -109,7 +109,7 @@ function checkScopedOverview(wb: ReadWorkbook, s: AppState, key: string): number
   const leftOut = readMe(wb, 'Sheet left out');
   assert.ok(!leftOut.some((x) => String(x).startsWith(`${SHEETS.overview}:`)), `${key}: no "Sheet left out" row for the Portfolio Overview`);
   const lt = s.lookthrough.result?.scopes.find((x) => x.basis.key === key) ?? null;
-  const client = ds.kind === 'client' ? buildHoldingsVM(review, { irr: irrHookFrom(s.irr.returns) }).clients.find((c) => ds.clientIds.includes(c.key)) : undefined;
+  const client = ds.kind === 'client' ? buildHoldingsVM(review, { flows: s.irr.returns?.holdingFlows ?? null }).clients.find((c) => ds.clientIds.includes(c.key)) : undefined;
   const money = (v: Value<number>): Value<number> => (v.kind === 'value' ? { ...v, v: fromCrore(v.v, unit) } : v);
   let n = 0;
   const cell = (got: unknown, want: Value<number>, status: unknown, label: string, what: string): void => {

@@ -161,7 +161,7 @@ function sumCmv(members: readonly Holding[]): number {
   return moneyTotal(s, parts); // W-153: zero to the paisa is zero
 }
 
-export function computeHoldingsSheets(holdings: readonly Holding[], opts: { irr?: IrrAggregateHook; flows?: HoldingFlowIndex | null; deck?: boolean } = {}): ClientHoldingsSheet[] {
+export function computeHoldingsSheets(holdings: readonly Holding[], opts: { flows?: HoldingFlowIndex | null; deck?: boolean } = {}): ClientHoldingsSheet[] {
   const included = holdings.filter(isIncluded);
   const byClient = groupBy(included, (h) => h.clientId);
   const clients = byCmv([...byClient.entries()], ([, ms]) => sumCmv(ms));

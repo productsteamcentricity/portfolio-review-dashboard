@@ -41,7 +41,7 @@ import { renderC08 } from '../../app/src/exports/pptx/components/C-08-asset-allo
 import { CONTINUED, renderC21, SUBTOTAL_NOTE } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
 import { renderC22 } from '../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
-import { buildHoldingsVM, irrHookFrom, XIRR_CAPTION, XIRR_CAPTION_DECK, type HoldingsVM } from '../../app/src/views/holdings.ts';
+import { buildHoldingsVM, XIRR_CAPTION, XIRR_CAPTION_DECK, type HoldingsVM } from '../../app/src/views/holdings.ts';
 import { renderC24, C24_BASE_MARKER, C24_SOURCE_BASE, C24_SOURCE_IRR, C24_SOURCE_MIXED } from '../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 import { buildReturnsVM, deckNoteText } from '../../app/src/views/returns.ts';
 import { buildPerformanceVM } from '../../app/src/views/performance.ts';
@@ -614,7 +614,7 @@ test('B2: C-08 keeps the note of a marker it prints ("p") on the slide when the 
 test('F2: the XIRR caption says the source of each row kind; C-21 and C-24 in a client deck each name their source', async () => {
   const { store, w } = storeOf('syn-standard', { irr: true });
   for (const irr of [null, store.get().irr.returns]) {
-    const vm = buildHoldingsVM(store.get().review!, { irr: irrHookFrom(irr) });
+    const vm = buildHoldingsVM(store.get().review!, { flows: irr?.holdingFlows ?? null });
     for (const c of vm.clients) {
       const items = c.sheet.rows.filter((r) => r.level === 'item');
       const subs = c.sheet.rows.filter((r) => r.level !== 'item');
@@ -623,12 +623,10 @@ test('F2: the XIRR caption says the source of each row kind; C-21 and C-24 in a 
       const ids = new Set(store.get().review!.holdings.filter((h) => h.returnsAsLoaded !== undefined).map((h) => h.id as string));
       assert.ok(ids.size > 0, 'the store gives joined holdings the IRR file\'s figures');
       for (const r of items) assert.equal(r.holdingSource === 'irr-file', ids.has(r.holdingIds[0] as string), r.label);
-      const fromIrr = subs.filter((r) => r.xirrSource === 'irr').length;
+      // CR-0028 (KI-535): a subtotal is its one holding's figure, or the XIRR of its holdings' pooled transactions; never weighted
       const itemIrr = items.filter((r) => r.holdingSource === 'irr-file').length;
-      const all = itemIrr > 0 && itemIrr === items.length && fromIrr === subs.length;
-      const want = itemIrr > 0 ? (all ? XIRR_CAPTION.all : XIRR_CAPTION.rows)
-        : fromIrr === 0 ? XIRR_CAPTION.base : fromIrr === subs.length ? XIRR_CAPTION.irr : XIRR_CAPTION.mixed;
-      assert.ok(subs.every((r) => r.xirrSource === 'irr' || r.xirrSource === 'cmv-weighted'));
+      const want = itemIrr === 0 ? XIRR_CAPTION.base : itemIrr === items.length ? XIRR_CAPTION.all : XIRR_CAPTION.rows;
+      assert.ok(subs.every((r) => (r.xirrSource === 'holding') === (r.holdingIds.length === 1) && r.xirrSource !== 'cmv-weighted'));
       assert.equal(c.caption, want);
     }
   }
@@ -713,7 +711,7 @@ test('F3: a marker note only beside its marker; a dash names itself as a dash; t
   const slides = (await inv((w as NodeWiring).last.pptx!.bytes)).filter((s) => s.shapes.some((o) => o.name === 'C-21 section label'));
   assert.ok(slides.length > 0);
   // W-163 (D189 U5): the slide's own words (the deck form of the view-model)
-  const vm = buildHoldingsVM(store.get().review!, { irr: irrHookFrom(store.get().irr.returns, { deck: true }), deck: true });
+  const vm = buildHoldingsVM(store.get().review!, { flows: store.get().irr.returns?.holdingFlows ?? null, deck: true });
   const client = vm.clients.find((c) => c.key === key.slice('client:'.length).split(',')[0])!;
   let dashReasons = 0;
   for (const s of slides) {
@@ -1274,7 +1272,7 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
       if (key === 'family') {
         assert.equal(tile(s!, 'F1'), dt(st.vm!.kpis.find((k) => k.id === 'cmv')!.figure.display));
       } else if (key.startsWith('client:')) {
-        const grand = buildHoldingsVM(st.review!, { irr: irrHookFrom(st.irr.returns) }).clients.find((c) => key.includes(c.key))!.rows.find((r) => r.level === 'grand')!;
+        const grand = buildHoldingsVM(st.review!, { flows: st.irr.returns?.holdingFlows ?? null }).clients.find((c) => key.includes(c.key))!.rows.find((r) => r.level === 'grand')!;
         assert.equal(tile(s!, 'F1'), dt(grand.cells.cmv), `${key} F1`);
         assert.equal(tile(s!, 'F3'), dt(grand.cells.gain), `${key} F3`);
       } else {

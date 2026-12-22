@@ -16,7 +16,7 @@ import { slideInventory, type SlideInventory } from './slide-inventory.ts';
 import { MONITORS, bookText, deckText, familyWiring, pack, pageLogos, screenerPort, walk, type BookText, type DeckText, type Saved } from './two-families.ts';
 import { ymdToDay, dayToIso } from '../../app/src/engine/dates.ts';
 import { buildImportReport } from '../../app/src/views/import-report.ts';
-import { buildHoldingsVM, irrHookFrom } from '../../app/src/views/holdings.ts';
+import { buildHoldingsVM } from '../../app/src/views/holdings.ts';
 import { buildPerformanceVM } from '../../app/src/views/performance.ts';
 import { buildValidationPanel } from '../../app/src/views/validation-panel.ts';
 import { allocationVM, debtVM, equityVM } from '../../app/src/views/lookthrough.ts';
@@ -101,7 +101,7 @@ export function screenOf(s: AppState): Record<string, unknown> {
       : null,
     s4Lookthrough: scopes.map((sc) => ({ equity: equityVM(sc, opts), debt: debtVM(sc, opts), allocation: allocationVM(sc, opts) })),
     s4Overlap: scopes.map((sc) => buildOverlapVM({ result: sc.overlap, selection: selectOverlap(sc.overlap, { selected: sc.overlap.funds.map((f) => f.index), thresholdPct: 0 }), holdings: review.holdings, unit })),
-    s5Holdings: buildHoldingsVM(review, { irr: irrHookFrom(s.irr.returns) }),
+    s5Holdings: buildHoldingsVM(review, { flows: s.irr.returns?.holdingFlows ?? null }),
     s5Performance: buildPerformanceVM(s.performance as never),
     s5Returns: s.irr.vm,
     s6Worksheet: worksheetVM(s, { status: scenarioStatusOf(s, null), list: null }), // W-138: so the "trim" scan of ac-03 covers section 6 (no plan in these runs)

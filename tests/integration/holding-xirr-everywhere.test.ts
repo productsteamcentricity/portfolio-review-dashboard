@@ -11,7 +11,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore } from '../../app/src/ui/store.ts';
-import { buildHoldingsVM, irrHookFrom } from '../../app/src/views/holdings.ts';
+import { buildHoldingsVM } from '../../app/src/views/holdings.ts';
 import { aiaInputOf } from '../../app/src/engine/ai-analyst/inputs.ts';
 import { draftRationale } from '../../app/src/views/rebalancing-after.ts';
 import { ymdToDay } from '../../app/src/engine/dates.ts';
@@ -62,7 +62,7 @@ describe('one holding\'s XIRR on every output (W-186, D213)', () => {
     assert.equal(FUND.toFixed(2), '7.76');
     assert.equal(val(blue().bmXirr)!.toFixed(2), '5.87');
     // section 5
-    const screen = buildHoldingsVM(s.review!, { irr: irrHookFrom(s.irr.returns) }).clients.flatMap((c) => c.rows).find((r) => r.name === BLUE)!;
+    const screen = buildHoldingsVM(s.review!, { flows: s.irr.returns?.holdingFlows ?? null }).clients.flatMap((c) => c.rows).find((r) => r.name === BLUE)!;
     assert.equal(screen.cells.xirr.text, '7.76%');
     assert.equal(screen.cells.bmXirr.text, '5.87%');
     // the AI Analyst reads the review's holdings
