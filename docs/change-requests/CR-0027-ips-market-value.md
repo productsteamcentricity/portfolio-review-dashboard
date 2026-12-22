@@ -167,6 +167,16 @@ review's hard books: 77 books, 254 scopes, 7,112 rows a dashboard. The new dashb
 - **After round 3** the allocation rows of the two dashboards are equal on every scope but the odd-label books (IP-06, 8 rows); the
   cash row differs on the sweep books by 0.01 to 0.34 point and on hard book 2 by 0.12 point (the negative cash rows, LT-23, KI-541),
   on the odd-label books (IP-06) and where there is no look-through (IP-04). The identity holds on every scope of both dashboards.
+- **Round 4 against round 3** (79 books with hard book 5, 258 scopes, 7,224 rows a dashboard; the five bands of the current
+  dashboard's table, of which the new dashboard's three profiles are the Conservative, Balanced and Aggressive columns): the same
+  74 rows move on each dashboard (Equity 28, Debt 28, International Equity 12, Unlisted Equity 6, which divide by Equity); the cash
+  row and every other row do not move. 11 scopes change verdict on at least one profile, the same 11 on both dashboards (hard books
+  2 and 5, family and client, the real-names book's client C and six sweep families' scopes): Conservative, a breach becomes Within
+  twice (hard book 5) and nothing becomes a breach; Balanced, Within to a breach 4, a breach to Within 10; Moderately Aggressive
+  10 and 3; Aggressive 3 and 0 (less equity: the arbitrage funds' shares leave Equity). 28 scopes hold an arbitrage fund.
+- **After round 4** the allocation rows of the two dashboards are equal on every scope but the odd-label books (IP-06, 8 rows, as
+  before) and hard book 5 (4 rows: Motilal Oswal Arbitrage's stated unhedged equity, KI-541); the stated amount differs on hard
+  book 5 only. The identity holds on every scope of both dashboards.
 
 ## Parity of the two dashboards
 
