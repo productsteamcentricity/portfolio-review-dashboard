@@ -19,13 +19,20 @@
    same figure with the share; at 85% none; one holding its own 10.0000%;
    under a year annualised (independent bisection); a switch inside the
    sleeve cancels (sqrt(1.26) - 1 = 12.2497%); flows of one sign give none.
+   Round 2 (review V-217; tools/patches/2026-12-22-cr0028-sleeve-xirr-round2.js):
+   exactly 90.00% (0.01 and 0.26 Cr with transactions, 0.03 Cr without) is
+   shown, 26.9428%, and 89.9996% is not, its note saying 89%; a holding whose
+   own flows give no rate (a purchase with no Closing row) is not covered, so
+   the row falls to 50%, blank with the reason; a benchmark series with no rate
+   leaves the pooled benchmark, the BMXIRR 10% on 92% of the value beside the
+   XIRR at 100%.
    Synthetic data only. Exit code 1 on any failure.
    ========================================================================== */
 'use strict';
 const { load } = require('../engine-host.js');
 const SB = require('../sleeve-xirr-book.js');
 
-const H = load();
+const H = load(process.env.CR0028_PAGE || undefined);   /* CR0028_PAGE: another copy of the page (the before run) */
 const { XLSX, E } = H;
 let fail = 0;
 const ok = (c, m) => { console.log((c ? 'PASS  ' : 'FAIL  ') + m); if (!c) fail++; };
@@ -49,11 +56,14 @@ const m = run(true);
 for (const c of book.cases) {
   const cl = m.clients.find((x) => x.name === c.client), want = A[c.client];
   const subs = cl.rows.filter((r) => r.level !== 'item');
-  ok(subs.length === 3 && subs.every((r) => want.xirr == null ? r.xirr == null && r.bmxirr == null : near(r.xirr, want.xirr) && near(r.bmxirr, want.xirr)),
-    c.client + ': Equity, Mutual Funds and Grand Total XIRR / BMXIRR ' + subs.map((r) => f4(r.xirr) + ' / ' + f4(r.bmxirr)).join(', ') + ' = ' + f4(want.xirr));
+  const bm = want.bm === undefined ? want.xirr : want.bm, bcov = want.bcov === undefined ? want.cov : want.bcov;
+  const same = (a, b) => (b == null ? a == null : near(a, b));
+  ok(subs.length === 3 && subs.every((r) => same(r.xirr, want.xirr) && same(r.bmxirr, bm)),
+    c.client + ': Equity, Mutual Funds and Grand Total XIRR / BMXIRR ' + subs.map((r) => f4(r.xirr) + ' / ' + f4(r.bmxirr)).join(', ') + ' = ' + f4(want.xirr) + ' / ' + f4(bm));
   const partial = want.xirr != null && want.cov != null && want.cov < 1;
-  ok(subs.every((r) => partial ? near(r.xcov, want.cov * 100) : r.xcov == null),
-    c.client + ': the dagger share ' + (partial ? (want.cov * 100).toFixed(2) + '%' : 'absent') + ' (' + subs.map((r) => r.xcov).join(', ') + ')');
+  const bpartial = bm != null && bcov != null && bcov < 1;
+  ok(subs.every((r) => (partial ? near(r.xcov, want.cov * 100) : r.xcov == null) && (bpartial ? near(r.bcov, bcov * 100) : r.bcov == null)),
+    c.client + ': the dagger shares ' + (partial ? (want.cov * 100).toFixed(2) + '%' : 'absent') + ' / ' + (bpartial ? (bcov * 100).toFixed(2) + '%' : 'absent') + ' (' + subs.map((r) => r.xcov + ' / ' + r.bcov).join(', ') + ')');
 }
 const nN = m.clients.find((x) => x.name === 'Sample Case Ninety').covNote;
 ok(nN === '† XIRR/BMXIRR of the holdings with transactions only: Equity on 93% of its value; Equity / Mutual Funds on 93% of its value; Grand Total on 93% of its value.', '93%: the note states the share (' + nN + ')');
@@ -62,6 +72,17 @@ ok(nE === 'XIRR/BMXIRR not available for Equity, Equity / Mutual Funds, Grand To
 const nR = m.clients.find((x) => x.name === 'Sample Case No Rate').covNote;
 ok(/give no rate of return/.test(nR || ''), 'flows of one sign: no figure, the reason (' + nR + ')');
 ok(m.clients.find((x) => x.name === 'Sample Case Single').covNote == null, 'one holding: its own figure, no note');
+console.log('--- round 2 (V-217): exactly 90%, a holding with no rate, a benchmark with no rate ---');
+const nX = m.clients.find((x) => x.name === 'Sample Case Exact').covNote;
+ok(nX === '† XIRR/BMXIRR of the holdings with transactions only: Equity on 90% of its value; Equity / Mutual Funds on 90% of its value; Grand Total on 90% of its value.', 'exactly 90.00%: shown, the note says 90% (' + nX + ')');
+const nU = m.clients.find((x) => x.name === 'Sample Case Under').covNote;
+ok(nU === 'XIRR/BMXIRR not available for Equity, Equity / Mutual Funds, Grand Total: its holdings with transactions hold 89% of its value, under 90%.', '89.9996%: blank, the note says 89% (' + nU + ')');
+const nC = m.clients.find((x) => x.name === 'Sample Case No Close').covNote;
+ok(nC === 'XIRR/BMXIRR not available for Equity, Equity / Mutual Funds, Grand Total: its holdings with transactions hold 50% of its value, under 90%; the transactions of 1 of its holdings give no rate of return, so they do not count.',
+  'a purchase with no Closing row: not covered, 50%, blank with the reason (' + nC + ')');
+const nB = m.clients.find((x) => x.name === 'Sample Case Bad Bench').covNote;
+ok(nB === '† XIRR/BMXIRR of the holdings with transactions only: Equity BMXIRR on 92% of its value; Equity / Mutual Funds BMXIRR on 92% of its value; Grand Total BMXIRR on 92% of its value.',
+  'a benchmark with no rate leaves the pooled benchmark: BMXIRR on 92% (' + nB + ')');
 const sw = m.clients.find((x) => x.name === 'Sample Case Switch').rows.filter((r) => r.level === 'item');
 ok(near(sw[0].xirr, SB.bisectXirr([{ t: Date.UTC(2024, 8, 30), a: -1 }, { t: Date.UTC(2025, 8, 30), a: 0.5 }, { t: Date.UTC(2026, 8, 30), a: 0.66 }]) * 100) && near(sw[1].xirr, 20),
   'the switch: each scheme alone keeps its own flows (' + f4(sw[0].xirr) + ', ' + f4(sw[1].xirr) + '); pooled the switch cancels');

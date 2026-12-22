@@ -10,18 +10,15 @@
 //     through engine/aggregate/holdings-sheet.ts), never a CMV-weighted average; a row with no figure is a dash, its
 //     reason listed under the table; the caption is per client (KI-121) and follows the holdings' rows;
 //   - section 5, the C-21 slide and the workbook's client sheets read the same flow index (the cross-output rule).
-//     irrHookFrom (NB-03's adapter) has no reader since CR-0028; it is kept until a clean-up removes it.
+//     CR-0028 round 2: irrHookFrom (NB-03's adapter of the IRR tree) is removed; nothing read it after CR-0028.
 // Sentences never contain an en or em dash (D-029).
 
 import type { Review } from '../model/review.ts';
-import type { ClientHoldingsSheet, HoldingsSheetRow, IrrAggregateHook } from '../engine/aggregate/holdings-sheet.ts';
+import type { ClientHoldingsSheet, HoldingsSheetRow } from '../engine/aggregate/holdings-sheet.ts';
 import type { CellDisplay } from './format.ts';
 import type { Value } from '../model/value.ts';
-import type { ReviewReturns } from '../engine/returns/review-returns.ts';
-import { STATUS } from '../model/status.ts';
 import { missing } from '../engine/value.ts';
 import { computeHoldingsSheets } from '../engine/aggregate/holdings-sheet.ts';
-import { irrAggregateFor } from '../engine/returns/irr-aggregate.ts';
 import { PARTIAL_MARKER } from '../config/formats.ts';
 import { NOT_GIVEN } from '../engine/aggregate/entities.ts';
 import { formatDay } from '../engine/dates.ts';
@@ -51,50 +48,6 @@ const DOUBLE_DAGGER = String.fromCharCode(0x2021);
 const SECTION = String.fromCharCode(0x00a7);
 /** The sentence of a client's total below zero, word for word as decided (D124 (3)). */
 export const CLIENT_NEGATIVE_TOTAL_NOTE = "The client's total market value is below zero, so each share of it is not applicable.";
-
-/**
- * The holdings sheet's IRR hook over the accepted IRR file's returns, or undefined (no file: the CMV-weighted path).
- * S1 of the follow-up's financial review: the adapter answers null for an asset or product label the IRR file does not
- * use under the client. When some of the line's holdings nevertheless have flows under that client (filed under another
- * asset or product label), the base file's figure would stand beside an IRR file that holds those flows, so the line is
- * a dash, NOT COMPARABLE, with that reason. A line none of whose holdings has a flow keeps the CMV-weighted path.
- * M1 of the Gate B of d93da80: "has a flow" is read from the file, not from the tree. A holding whose instrument has
- * flows but is left out of the IRR tree for an invalid benchmark (OD-4) is in no node, yet it is not without flows
- * (`reconciliation.holdingsWithoutFlows`); its line is a dash with that reason too, so a table that has rows from the
- * IRR file never shows the base file's figure for a line whose holdings have flows in that file.
- * Not covered: a client whose every instrument with flows is left out has no node at all, so the adapter answers null
- * for every line and the whole table is the base file's, under the caption that says so (an owner question).
- */
-export function irrHookFrom(returns: ReviewReturns | null | undefined, opts: { deck?: boolean } = {}): IrrAggregateHook | undefined {
-  if (!returns) return undefined;
-  const family = returns.scopes.find((x) => x.scope.kind === 'family');
-  return (clientId, scope) => {
-    if (clientId === null) return null;
-    const ids = [...scope.holdingIds];
-    const r = irrAggregateFor(returns, clientId, { ...scope, holdingIds: ids }, opts);
-    if (r !== null || scope.asset === undefined || !family) return r;
-    const client = family.result.tree.find((n) => n.level === 'client' && n.clientId === clientId);
-    if (!client) return null;
-    const inTree = new Set<string>(client.holdingIds);
-    const noFlow = new Set<string>(family.result.reconciliation.holdingsWithoutFlows);
-    /* in the client's tree, so under another asset or product label; or with flows in the file and in no node */
-    const elsewhere = ids.filter((id) => inTree.has(id)).length;
-    const leftOut = ids.filter((id) => !inTree.has(id) && !noFlow.has(id)).length;
-    if (elsewhere + leftOut === 0) return null;
-    const verb = (n: number): string => (n === 1 ? 'has' : 'have');
-    // W-163 (D189 U5): a client slide (`deck`) says "the transactions file" and "the portfolio file"
-    const irrFile = opts.deck === true ? 'the transactions file' : 'the IRR file';
-    const baseFile = opts.deck === true ? 'the portfolio file' : 'the base file';
-    const other = `flows in ${irrFile} under another asset or product label`;
-    const out = 'that are left out of the IRR tree for an invalid benchmark';
-    const of = `of ${ids.length} on this line`;
-    const what = leftOut === 0 ? `${plural(elsewhere, 'holding', 'holdings')} ${of} ${verb(elsewhere)} ${other}`
-      : elsewhere === 0 ? `${plural(leftOut, 'holding', 'holdings')} ${of} ${verb(leftOut)} flows in ${irrFile} ${out}`
-        : `${plural(elsewhere, 'holding', 'holdings')} ${of} ${verb(elsewhere)} ${other} and ${leftOut} ${verb(leftOut)} flows ${out}`;
-    const m = missing(STATUS.NOT_COMPARABLE, `${what}, so the line's XIRR cannot be read from ${irrFile}, and ${baseFile}'s figure is not shown in its place.`);
-    return { fund: m, bench: m, basis: 'irr-tree' };
-  };
-}
 
 export function holdingsColumns(unit: Review['displayUnit']): HoldingsColumn[] {
   const u = unitHeader(unit);
@@ -220,9 +173,13 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
     let a: HoldingsSheetRow | null = null;
     for (const r of s.rows) {
       if (r.level === 'asset') a = r;
-      if (r.level === 'item' || !short(r.xirrCoveragePct)) continue;
+      if (r.level === 'item') continue;
       const p = plainText(r.level === 'product' && a ? `${a.label} / ${r.label}` : r.label);
-      parts.push(`${p} on ${sleevePct((r.xirrCoveragePct as { v: number }).v / 100)} of its value`);
+      const xp = short(r.xirrCoveragePct) ? sleevePct((r.xirrCoveragePct as { v: number }).v / 100, true) : null;
+      const bp = short(r.bmXirrCoveragePct) ? sleevePct((r.bmXirrCoveragePct as { v: number }).v / 100, true) : null;
+      /* round 2: the benchmark side named apart only when its share differs from the XIRR's */
+      if (xp !== null) parts.push(`${p} on ${xp} of its value${bp !== null && bp !== xp ? ` (${bm} on ${bp})` : ''}`);
+      else if (bp !== null) parts.push(`${p} ${bm} on ${bp} of its value`);
     }
     if (parts.length > 0) notes.push(`${DAGGER} XIRR and ${bm} of the holdings with transactions only: ${parts.join('; ')}.`);
   }

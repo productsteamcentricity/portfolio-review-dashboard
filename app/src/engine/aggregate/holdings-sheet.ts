@@ -71,10 +71,6 @@ export type ClientHoldingsSheet = {
   irrGrandBlank: boolean;
 };
 
-/** The IRR file's aggregate for a client's scope, or null for the CMV-weighted path (NB-03's adapter). */
-export type IrrAggregateHook = (clientId: ClientId | null, scope: { asset?: string; product?: string; holdingIds: readonly HoldingId[] }) =>
-  { fund: Value<number>; bench: Value<number> } | null;
-
 const METHOD = {
   xirr: 'engine: CMV-weighted average XIRR over the holdings that have one',
   bmXirr: 'engine: CMV-weighted average BMXIRR over the holdings that have one',
@@ -184,9 +180,10 @@ export function computeHoldingsSheets(holdings: readonly Holding[], opts: { flow
       const r = sleeveXirr(ms, opts.flows ?? null, { deck: opts.deck === true });
       if (level === 'grand' && opts.flows && (r.fund.kind !== 'value' || r.bench.kind !== 'value')) irrGrandBlank = true;
       if (r.one) return { ...base, xirr: r.fund, bmXirr: r.bench, xirrSource: 'holding', holdingSource: holdingReturnsSource(ms[0]!) };
-      const share = r.coverage !== null && r.coverage < 1 ? present(r.coverage * 100, 'pct', { sources: sourcesOf(ms), method: METHOD.coverage }) : undefined;
-      const xs = share && r.fund.kind === 'value' ? share : undefined;
-      const bs = share && r.bench.kind === 'value' ? share : undefined;
+      const shareOf = (c: number | null) => (c !== null && c < 1 ? present(c * 100, 'pct', { sources: sourcesOf(ms), method: METHOD.coverage }) : undefined);
+      /* round 2: each side its own share (a holding whose own benchmark flows give no rate is off the benchmark side only) */
+      const xs = r.fund.kind === 'value' ? shareOf(r.coverage) : undefined;
+      const bs = r.bench.kind === 'value' ? shareOf(r.benchCoverage) : undefined;
       if (xs || bs) for (const h of ms) dagger.add(h.id);
       return { ...base, xirr: r.fund, bmXirr: r.bench, ...(xs ? { xirrCoveragePct: xs } : {}), ...(bs ? { bmXirrCoveragePct: bs } : {}), xirrSource: 'irr' };
     };

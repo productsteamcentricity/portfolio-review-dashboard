@@ -77,7 +77,7 @@ export type SwotBook = {
 };
 
 /** CR-0028: the share of a sleeve's value its figure rests on, as the sentences state it below 100%. */
-const onShare = (c: number | null): string | null => (c !== null && c * 100 < 99.995 ? `${Math.floor(c * 100 + 1e-9)}%` : null);
+const onShare = (c: number | null): string | null => (c !== null && c < 1 ? `${Math.max(90, Math.min(99, Math.floor(c * 100 + 1e-9)))}%` : null); // CR-0028 round 2: a sleeve shown, so 90% to 99%
 
 /** The live pct2: two decimals and "%". */
 export function pct2(x: number): string {

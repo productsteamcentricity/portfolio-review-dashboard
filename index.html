@@ -2653,24 +2653,45 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
        instrument no holding resolves to are in no row (the Fund IRR sheet keeps them, since inception). Never a
        CMV-weighted average of the holdings' figures. */
     var SLEEVE_MIN=0.9;
-    function sleevePct(c){ return Math.floor(c*100+1e-9)+"%"; }
+    /* round 2 (V-217): the printed share agrees with the verdict: a share shown reads 90% to 99% (100% only at the whole),
+       a share refused 89% or less */
+    function sleevePct(c,shown){ var p=Math.floor(c*100+1e-9);
+      if(shown===true) return (c>=1?100:Math.max(90,Math.min(99,p)))+"%";
+      if(shown===false) return Math.min(89,p)+"%";
+      return p+"%"; }
     /* the share in percent beside a figure shown on part of the row's value (the dagger); null at 100% or with no figure */
-    function sleeveCov(s,v){ return (v!=null&&s.cov!=null&&s.cov<1)?s.cov*100:null; }
+    function sleeveCov(c,v){ return (v!=null&&c!=null&&c<1)?c*100:null; }
+    /* round 2: market value in whole paisa (1 Crore = 10^9 paisa), so the 90% test is exact in integers (90.00% is shown,
+       89.9991% is not); exact for a row of up to 90,000 Crore */
+    function sleevePaisa(cr){ return Math.round(cr*1e9); }
     function sleeveXirr(hs){
       if(hs.length===1){ var h1=hs[0];
-        return {one:true, f:h1.xirrFrac, b:h1.bmxirrFrac, cov:null, why:null, bwhy:null}; }
-      var tot=0, cov=0, neg=false, keys=[], seen={};
-      hs.forEach(function(h){ var v=h.cmvCr||0; if(v<0) neg=true; tot+=v;
-        var k=IRRO?irrKey(h):null; if(k&&gFi[k]){ cov+=v; if(!seen[k]){ seen[k]=1; keys.push(k); } } });
-      var na=function(c,w){ return {one:false, f:null, b:null, cov:c, why:w, bwhy:w}; };
+        return {one:true, f:h1.xirrFrac, b:h1.bmxirrFrac, cov:null, bc:null, why:null, bwhy:null}; }
+      var tot=0, neg=false;
+      hs.forEach(function(h){ var v=h.cmvCr||0; if(v<0) neg=true; tot+=sleevePaisa(v); });
+      var na=function(c,w){ return {one:false, f:null, b:null, cov:c, bc:c, why:w, bwhy:w}; };
       if(neg||!(tot>0)) return na(null,"a holding on the row has a market value below zero, or the row's market value is zero, so the share its transactions cover cannot be measured");
-      if(!keys.length) return na(0,IRRO?"none of its holdings has transactions in the IRR file":"no IRR file is loaded, so there are no transactions to pool");
-      var c=cov/tot;
-      if(c<SLEEVE_MIN) return na(c,"its holdings with transactions hold "+sleevePct(c)+" of its value, under 90%");
-      var f=[], b=[]; keys.forEach(function(k){ gFi[k].forEach(function(x){ f.push(x); }); (gBi[k]||[]).forEach(function(x){ b.push(x); }); });
-      var fx=xirr(f), bx=b.length?xirr(b):null;
-      return {one:false, f:fx, b:bx, cov:c, why:fx==null?"the pooled flows of its holdings give no rate of return":null,
-        bwhy:bx==null?(b.length?"the pooled benchmark flows of its holdings give no rate of return":"its holdings have no benchmark flows"):null};
+      if(!IRRO) return na(0,"no IRR file is loaded, so there are no transactions to pool");
+      /* round 2 (V-217 item 3): a holding counts as covered on a side only when its own flows on that side give a rate; an
+         instrument whose benchmark flows give no rate leaves the pooled benchmark (OD-4, D14), one whose fund flows give
+         no rate (a purchase with no Closing row) the pooled XIRR; each side has its own share */
+      var side=function(src,what,none){
+        var covd=0, withF=0, noRate=0, keys=[], seen={};
+        hs.forEach(function(h){ var k=irrKey(h); if(!k||!gFi[k]||!src[k]||!src[k].length) return; withF++;
+          if(xirr(src[k])==null){ noRate++; return; }
+          covd+=sleevePaisa(h.cmvCr||0); if(!seen[k]){ seen[k]=1; keys.push(k); } });
+        var o=function(v,c,why){ return {v:v, c:c, why:why, keys:keys, covd:covd, withF:withF, noRate:noRate}; };
+        if(!withF) return o(null,0,none);
+        var c=covd/tot;
+        if(!keys.length) return o(null,c,"the "+what+" of its holdings give no rate of return, each on its own");
+        if(covd*10<tot*9) return o(null,c,"its holdings with "+what+" hold "+sleevePct(c,false)+" of its value, under 90%"+(noRate?"; the "+what+" of "+noRate+" of its holdings give no rate of return, so they do not count":""));
+        var fl=[]; keys.forEach(function(k){ src[k].forEach(function(x){ fl.push(x); }); });
+        var r=xirr(fl); return o(r,c,r==null?(src===gFi?"the pooled flows of its holdings give no rate of return":"the pooled benchmark flows of its holdings give no rate of return"):null); };
+      var F=side(gFi,"transactions","none of its holdings has transactions in the IRR file");
+      var B=side(gBi,"benchmark flows","its holdings have no benchmark flows");
+      /* the same holdings on both sides (the usual case): the benchmark side's blank reads as the XIRR's, one note for both */
+      if(F.v==null&&B.v==null&&F.keys&&F.keys.length&&B.keys&&B.covd===F.covd&&B.withF===F.withF&&B.noRate===F.noRate&&/under 90%/.test(B.why||"")&&/under 90%/.test(F.why||"")) B.why=F.why;
+      return {one:false, f:F.v, b:B.v, cov:F.c, bc:B.c, why:F.why, bwhy:B.why};
     }
 
     /* ---- ASSET ALLOCATION (asset -> product -> grand) ---- */
@@ -2819,7 +2840,10 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       /* CR-0028: rows shown on part of their value, and rows not available by reason, for the client's note */
       var _sv=[], _sn={}, _snO=[], _sb={}, _sbO=[];
       var _sNote=function(lab,s){ if(s.one) return;
-        if(s.f!=null&&s.cov!=null&&s.cov*100<99.995) _sv.push(lab+" on "+sleevePct(s.cov)+" of its value");
+        /* round 2: the benchmark side named apart only when its share differs from the XIRR's */
+        var _xp=(s.f!=null&&s.cov!=null&&s.cov<1)?sleevePct(s.cov,true):null, _bp=(s.b!=null&&s.bc!=null&&s.bc<1)?sleevePct(s.bc,true):null;
+        if(_xp!=null) _sv.push(lab+" on "+_xp+" of its value"+((_bp!=null&&_bp!==_xp)?(" (BMXIRR on "+_bp+")"):""));
+        else if(_bp!=null) _sv.push(lab+" BMXIRR on "+_bp+" of its value");
         if(s.f==null){ if(!_sn[s.why]){ _sn[s.why]=[]; _snO.push(s.why); } _sn[s.why].push(lab); }
         else if(s.b==null){ if(!_sb[s.bwhy]){ _sb[s.bwhy]=[]; _sbO.push(s.bwhy); } _sb[s.bwhy].push(lab); } };
       assetOrder.concat(Object.keys(aM).filter(function(a){return assetOrder.indexOf(a)<0;}))
@@ -2831,14 +2855,14 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
           var _va=sleeveXirr(A.hs); _sNote(a,_va);   /* CR-0028 */
           outRows.push({level:"asset",label:a,inv:A.ni?A.inv:null,cmv:A.cmv,gl:A.ni?A.gl:null,invMissing:A.im,
             alloc:A.cmv/ctot*100, xirr:_va.f!=null?_va.f*100:null, bmxirr:_va.b!=null?_va.b*100:null,
-            xcov:sleeveCov(_va,_va.f), bcov:sleeveCov(_va,_va.b), xwhy:_va.why, bwhy:_va.bwhy});
+            xcov:sleeveCov(_va.cov,_va.f), bcov:sleeveCov(_va.bc,_va.b), xwhy:_va.why, bwhy:_va.bwhy});
           gx+=A.wx; gb+=A.wb; gcx+=A.cx; gcb+=A.cb;
           Object.keys(A.prods).sort(function(x,y){return A.prods[y].cmv-A.prods[x].cmv;}).forEach(function(p){
             var P=A.prods[p];
             var _vp=sleeveXirr(P.items); _sNote(a+" / "+p,_vp);   /* CR-0028 */
             outRows.push({level:"product",label:p,inv:P.ni?P.inv:null,cmv:P.cmv,gl:P.ni?P.gl:null,invMissing:P.im,
               alloc:P.cmv/ctot*100, xirr:_vp.f!=null?_vp.f*100:null, bmxirr:_vp.b!=null?_vp.b*100:null,
-              xcov:sleeveCov(_vp,_vp.f), bcov:sleeveCov(_vp,_vp.b), xwhy:_vp.why, bwhy:_vp.bwhy});
+              xcov:sleeveCov(_vp.cov,_vp.f), bcov:sleeveCov(_vp.bc,_vp.b), xwhy:_vp.why, bwhy:_vp.bwhy});
             P.items.sort(function(x,y){return y.cmvCr-x.cmvCr;}).forEach(function(h){
               outRows.push({level:"item",label:h.name,dist:h.distributor||"—",pdate:h.purchaseDate||"—",inv:h.invCr,cmv:h.cmvCr,gl:h.glCr,
                 alloc:h.cmvCr/ctot*100,
@@ -2850,7 +2874,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       var _vg=sleeveXirr(C2.rows); _sNote("Grand Total",_vg);   /* CR-0028 */
       outRows.push({level:"grand",label:"Grand Total",inv:C2.ni?C2.inv:null,cmv:ctot,gl:C2.ni?C2.gl:null,invMissing:C2.im,
         alloc:100, xirr:_vg.f!=null?_vg.f*100:null, bmxirr:_vg.b!=null?_vg.b*100:null,
-        xcov:sleeveCov(_vg,_vg.f), bcov:sleeveCov(_vg,_vg.b), xwhy:_vg.why, bwhy:_vg.bwhy});
+        xcov:sleeveCov(_vg.cov,_vg.f), bcov:sleeveCov(_vg.bc,_vg.b), xwhy:_vg.why, bwhy:_vg.bwhy});
       /* CR-0028 (rule 3: a blank, a footnote and the reason): the rows shown on part of their value with the share, and
          the rows with no figure with the reason */
       var covNote=null, _cn=[];
@@ -3438,7 +3462,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       var _slvS={}; rows.forEach(function(h){ var a=h.asset||"Other"; (_slvS[a]||(_slvS[a]={hs:[],cmv:0})).hs.push(h); _slvS[a].cmv+=h.cmvCr||0; });
       var _bestS=null; Object.keys(_slvS).forEach(function(a){ var g=_slvS[a], s=sleeveXirr(g.hs); if(s.f==null||s.b==null) return; g.xirr=s.f*100; g.bm=s.b*100; g.w=g.cmv/totalCMV*100; g.cov=s.cov; if(g.w>=10 && (g.xirr-g.bm)>=0.5 && (_bestS==null||(g.xirr-g.bm)>(_bestS.xirr-_bestS.bm))) _bestS={a:a,xirr:g.xirr,bm:g.bm,w:g.w,cov:g.cov}; });
       if (_bestS){
-        SW.strengths.push("The "+_bestS.a+" sleeve ("+pct2(_bestS.w)+" of the book) is the standout performer, at "+pct2(_bestS.xirr)+" XIRR versus its blended benchmark "+pct2(_bestS.bm)+((_bestS.cov!=null&&_bestS.cov*100<99.995)?(", on the "+sleevePct(_bestS.cov)+" of its value that has transactions"):"")+".");
+        SW.strengths.push("The "+_bestS.a+" sleeve ("+pct2(_bestS.w)+" of the book) is the standout performer, at "+pct2(_bestS.xirr)+" XIRR versus its blended benchmark "+pct2(_bestS.bm)+((_bestS.cov!=null&&_bestS.cov<1)?(", on the "+sleevePct(_bestS.cov,true)+" of its value that has transactions"):"")+".");
       }
     })();
 
@@ -3542,7 +3566,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       var _slv={}, _sg={}; rows.forEach(function(h){ var a=h.asset||"Other"; (_sg[a]||(_sg[a]={hs:[],cmv:0})).hs.push(h); _sg[a].cmv+=h.cmvCr||0; });
       Object.keys(_sg).forEach(function(a){ var s=sleeveXirr(_sg[a].hs); if(s.f!=null) _slv[a]={xirr:s.f*100,w:_sg[a].cmv/totalCMV*100,cov:s.cov}; });
       var _ks=Object.keys(_slv); if(_ks.length<2) return;
-      var _on=function(g){ return (g.cov!=null&&g.cov*100<99.995)?(" on "+sleevePct(g.cov)+" of its value"):""; };
+      var _on=function(g){ return (g.cov!=null&&g.cov<1)?(" on "+sleevePct(g.cov,true)+" of its value"):""; };
       var _big=_ks.slice().sort(function(a,b){return _slv[b].w-_slv[a].w;})[0];
       var _best=_ks.slice().sort(function(a,b){return _slv[b].xirr-_slv[a].xirr;})[0];
       if (_slv[_big].w>=50 && _best!==_big && (_slv[_best].xirr-_slv[_big].xirr)>=3){

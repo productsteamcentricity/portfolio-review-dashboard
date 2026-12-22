@@ -130,7 +130,8 @@ describe('CR-0028: syn-standard with the irr-standard transactions file', () => 
     assert.deepEqual(a!.notes, [
       'Equity, Equity / Mutual Funds: XIRR and BMXIRR are blank. Its holdings with transactions hold 58% of its value, under 90%.',
       'Sample Corporate Bond Fund - Regular Plan - Growth: BMXIRR from the IRR file is blank. There are no benchmark flows for this holding\'s instrument.',
-      'Grand Total: XIRR and BMXIRR are blank. Its holdings with transactions hold 77% of its value, under 90%.',
+      'Grand Total: XIRR is blank. Its holdings with transactions hold 77% of its value, under 90%.',
+      'Grand Total: BMXIRR is blank. Its holdings with benchmark flows hold 31% of its value, under 90%.',
     ]);
     assert.deepEqual(b!.notes, ['Grand Total: XIRR and BMXIRR are blank. Its holdings with transactions hold 24% of its value, under 90%.']);
   });
@@ -212,5 +213,31 @@ describe('the follow-up\'s financial review (27 Nov 2026): S1 to S4', () => {
     const eq = a.sheet.rows.find((r) => r.level === 'asset' && r.label === 'Equity')!;
     assert.ok(eq.xirr.kind === 'missing' && eq.xirr.status === STATUS.NOT_COMPARABLE);
     assert.ok(a.notes.some((x) => /^Equity, Equity \/ Mutual Funds, Grand Total: XIRR and BMXIRR are blank\. A holding on the row has a market value below zero/.test(x)), JSON.stringify(a.notes));
+  });
+
+  test('M1, restored for the sleeve rule (CR-0028 round 2, V-217): a holding whose own flows give no rate is never pooled into a figure', () => {
+    /* client A: the Bluechip (0.625 Cr) has a purchase and a Closing row (10% a year), the Flexi Cap (0.452 Cr) a
+       purchase and no Closing row (no rate of its own), the bond none. Round 1 pooled the Flexi Cap's purchase and showed
+       Equity at 100% coverage with a figure; now the Flexi Cap is not covered: 0.625 / 1.077 = 58%, a dash with the reason */
+    const byName = (n: string) => review.holdings.find((h) => h.instrumentName === n)!.id as string;
+    const BLUE = byName('Sample Bluechip Fund - Regular Plan - Growth'), FLEXI = byName('Sample Flexi Cap Fund - Regular Plan - Growth');
+    const flows = {
+      byHolding: { [BLUE]: ['blue'], [FLEXI]: ['flexi'] },
+      fund: { blue: [{ day: 0 as never, amount: -1e7 }, { day: 365 as never, amount: 1.1e7 }], flexi: [{ day: 100 as never, amount: -5e6 }] },
+      bench: { blue: [{ day: 0 as never, amount: -1e7 }, { day: 365 as never, amount: 1.08e7 }], flexi: [{ day: 100 as never, amount: -5e6 }] },
+    };
+    for (const deck of [false, true]) {
+      const a = buildHoldingsVM(review, { flows, deck }).clients.find((c) => c.title === 'Sample Client A')!;
+      const eq = a.rows.find((r) => r.level === 'asset' && r.name === 'Equity')!;
+      assert.doesNotMatch(eq.cells.xirr.text + eq.cells.bmXirr.text, /[0-9]/, 'a dash, never a figure');
+      const bm = deck ? 'benchmark XIRR' : 'BMXIRR';
+      assert.ok(a.notes.includes(`Equity, Equity / Mutual Funds: XIRR and ${bm} are blank. Its holdings with transactions hold 58% of its value, under 90%; the transactions of 1 of its holdings give no rate of return, so they do not count.`), JSON.stringify(a.notes));
+    }
+    /* with the Flexi Cap at a residual 0.05 Cr the Bluechip holds 92.6%: the figure is the Bluechip's own 10%, marked */
+    const small = review.holdings.map((h) => (h.id === FLEXI && h.cmv.kind === 'value' ? { ...h, cmv: { ...h.cmv, v: 0.05 } } : h));
+    const b = buildHoldingsVM({ ...review, holdings: small } as Review, { flows }).clients.find((c) => c.title === 'Sample Client A')!;
+    const eq = b.rows.find((r) => r.level === 'asset' && r.name === 'Equity')!;
+    assert.equal(eq.cells.xirr.text.replace(/[^0-9.%]/g, ''), '10.00%');
+    assert.equal(eq.cells.xirr.marker, 'p');
   });
 });

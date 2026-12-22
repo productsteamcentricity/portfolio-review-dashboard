@@ -6,7 +6,11 @@
 //     that makes a holding's own XIRR the IRR file's, engine/returns/holding-returns.ts), each instrument once, as the
 //     file writes them (its Closing rows are the terminal value on the file's date), actual/365 on the one solver
 //     (xirr.ts); its benchmark XIRR the same over their benchmark flows;
-//   - coverage = the market value of those holdings over the sleeve's market value: 100% gives the figure; at least 90%
+//   - a holding counts as covered on a side only when its own flows on that side give a rate (round 2, V-217): an
+//     instrument whose benchmark flows give no rate leaves the pooled benchmark (OD-4, D14), and one whose fund flows give
+//     no rate (a purchase with no Closing row) leaves the pooled XIRR; each side has its own share;
+//   - coverage = the market value of those holdings over the sleeve's market value, in whole paisa (exact at 90.00%):
+//     100% gives the figure; at least 90%
 //     gives the figure of the covered part, carrying the share as its coverage (the "p" marker and the row's note); under
 //     90% no figure, NOT AVAILABLE with the reason; a market value below zero, or a sleeve value of zero or missing, gives
 //     no share and so no figure (NOT COMPARABLE);
@@ -38,6 +42,8 @@ export type SleeveXirr = {
   /** The covered share (0 to 1) when the figure rests on the sleeve's holdings with transactions; null for one holding
    *  or when no share can be measured. */
   coverage: number | null;
+  /** The same share on the benchmark side (round 2: the holdings whose own benchmark flows give a rate). */
+  benchCoverage: number | null;
   /** True for a sleeve of one holding (its own figures). */
   one: boolean;
 };
@@ -45,9 +51,22 @@ export type SleeveXirr = {
 export const SLEEVE_METHOD = "XIRR of the pooled transactions of the row's holdings that have them (IRR file), actual/365";
 export const SLEEVE_BENCH_METHOD = "benchmark XIRR of the pooled benchmark flows of the row's holdings that have them (IRR file)";
 
-/** The covered share as the notes print it: whole percent, rounded down, so a share under 100% never reads 100%. */
-export function sleevePct(c: number): string {
-  return `${Math.floor(c * 100 + 1e-9)}%`;
+/** The covered share as the notes print it: whole percent, rounded down, so a share under 100% never reads 100%. Given
+ *  the verdict (CR-0028 round 2), the printed share always agrees with it: a share shown reads 90% to 99% (100% only at
+ *  the whole), a share refused reads 89% or less. */
+export function sleevePct(c: number, shown?: boolean): string {
+  const p = Math.floor(c * 100 + 1e-9);
+  if (shown === true) return `${c >= 1 ? 100 : Math.max(90, Math.min(99, p))}%`;
+  if (shown === false) return `${Math.min(89, p)}%`;
+  return `${p}%`;
+}
+
+/** Market value in whole paisa (1 Crore = 10^9 paisa), so the 90% test is exact in integers: a share of exactly 90.00%
+ *  is shown, 89.9991% is not. Exact for a row of up to 90,000 Crore. */
+const paisa = (cr: number): number => Math.round(cr * 1e9);
+/** covered / total at least 90%, in integers (both in paisa). */
+export function sleeveShareOk(coveredPaisa: number, totalPaisa: number): boolean {
+  return coveredPaisa * 10 >= totalPaisa * 9;
 }
 
 /** The sleeve rule over the members (included holdings of the row); `flows` null when no IRR file is loaded. */
@@ -55,47 +74,68 @@ export function sleeveXirr(members: readonly Holding[], flows: HoldingFlowIndex 
   const irrFile = opts.deck === true ? 'the transactions file' : 'the IRR file';
   if (members.length === 1) {
     const h = members[0]!;
-    return { fund: h.xirr, bench: h.bmXirr, coverage: null, one: true };
+    return { fund: h.xirr, bench: h.bmXirr, coverage: null, benchCoverage: null, one: true };
   }
   const na = (status: typeof STATUS.NOT_AVAILABLE | typeof STATUS.NOT_COMPARABLE, reason: string, coverage: number | null): SleeveXirr => {
     const m = missing(status, reason);
-    return { fund: m, bench: m, coverage, one: false };
+    return { fund: m, bench: m, coverage, benchCoverage: coverage, one: false };
   };
-  let total = 0;
-  let covered = 0;
   let measurable = true;
-  const keys: string[] = [];
-  const seen = new Set<string>();
-  for (const h of members) {
-    if (h.cmv.kind !== 'value' || h.cmv.v < 0) { measurable = false; continue; }
-    total += h.cmv.v;
-    const ks = flows ? flows.byHolding[h.id as string] : undefined;
-    if (!ks || ks.length === 0) continue;
-    covered += h.cmv.v;
-    for (const k of ks) if (!seen.has(k)) { seen.add(k); keys.push(k); }
-  }
+  for (const h of members) if (h.cmv.kind !== 'value' || h.cmv.v < 0) measurable = false;
+  const total = measurable ? members.reduce((s, h) => s + paisa((h.cmv as { v: number }).v), 0) : 0;
   if (!measurable || !(total > 0)) {
     return na(STATUS.NOT_COMPARABLE, "a holding on the row has a market value below zero or none, or the row's market value is zero, so the share its transactions cover cannot be measured", null);
   }
-  if (keys.length === 0) {
-    return na(STATUS.NOT_AVAILABLE, flows ? `none of its holdings has transactions in ${irrFile}` : `no ${irrFile === 'the IRR file' ? 'IRR file' : 'transactions file'} is loaded, so there are no transactions to pool`, 0);
-  }
-  const c = covered / total;
-  if (c < SLEEVE_MIN_COVERAGE) return na(STATUS.NOT_AVAILABLE, `its holdings with transactions hold ${sleevePct(c)} of its value, under 90%`, c);
-  const f: CashFlow[] = [];
-  const b: CashFlow[] = [];
-  for (const k of keys) {
-    for (const x of flows!.fund[k] ?? []) f.push(x);
-    for (const x of flows!.bench[k] ?? []) b.push(x);
-  }
-  const extra = c < 1 ? { coverage: c } : undefined;
-  const fx = xirr(f, SLEEVE_METHOD).xirr;
-  const bx = b.length === 0 ? missing(STATUS.NOT_AVAILABLE, 'its holdings have no benchmark flows') : xirr(b, SLEEVE_BENCH_METHOD).xirr;
-  const withShare = (v: Value<number>, why: string): Value<number> =>
-    (v.kind === 'value' ? present(v.v, 'pct', v.prov, extra) : missing(v.status, why));
-  return {
-    fund: withShare(fx, 'the pooled flows of its holdings give no rate of return'),
-    bench: b.length === 0 ? bx : withShare(bx, 'the pooled benchmark flows of its holdings give no rate of return'),
-    coverage: c, one: false,
+  /* round 2 (V-217 item 3): a holding counts as covered on a side only when its own flows on that side give a rate (the
+     holding's own row is then a figure); an instrument whose benchmark flows give no rate leaves the pooled benchmark
+     (OD-4, D14: engine/returns/scope.ts) */
+  const rated = new Map<string, boolean>();
+  const gives = (side: 'fund' | 'bench', ks: readonly string[]): boolean => {
+    const id = `${side}|${ks.join('|')}`;
+    let v = rated.get(id);
+    if (v === undefined) {
+      const fl = ks.flatMap((k) => flows![side][k] ?? []);
+      v = fl.length > 0 && xirr(fl, side === 'fund' ? SLEEVE_METHOD : SLEEVE_BENCH_METHOD).xirr.kind === 'value';
+      rated.set(id, v);
+    }
+    return v;
   };
+  const side = (s: 'fund' | 'bench') => {
+    let covered = 0; let withFlows = 0; let noRate = 0;
+    const keys: string[] = []; const seen = new Set<string>();
+    for (const h of members) {
+      const ks = flows ? (flows.byHolding[h.id as string] ?? []).filter((k) => (flows[s][k] ?? []).length > 0) : [];
+      if (ks.length === 0) continue;
+      withFlows++;
+      if (!gives(s, ks)) { noRate++; continue; }
+      covered += paisa((h.cmv as { v: number }).v);
+      for (const k of ks) if (!seen.has(k)) { seen.add(k); keys.push(k); }
+    }
+    return { covered, withFlows, noRate, keys };
+  };
+  if (!flows) return na(STATUS.NOT_AVAILABLE, `no ${irrFile === 'the IRR file' ? 'IRR file' : 'transactions file'} is loaded, so there are no transactions to pool`, 0);
+  const F = side('fund');
+  const B = side('bench');
+  const noRateClause = (n: number, what: string): string => (n === 0 ? '' : `; the ${what} of ${n} of its holdings give no rate of return, so they do not count`);
+  const one = (x: typeof F, s: 'fund' | 'bench'): { v: Value<number>; c: number | null } => {
+    const what = s === 'fund' ? 'transactions' : 'benchmark flows';
+    if (x.withFlows === 0) {
+      return { v: missing(STATUS.NOT_AVAILABLE, s === 'fund' ? `none of its holdings has transactions in ${irrFile}` : 'its holdings have no benchmark flows'), c: 0 };
+    }
+    const c = x.covered / total;
+    if (x.keys.length === 0 || !sleeveShareOk(x.covered, total)) {
+      const lead = x.keys.length === 0 ? `the ${what} of its holdings give no rate of return, each on its own` : `its holdings with ${what} hold ${sleevePct(c, false)} of its value, under 90%`;
+      return { v: missing(STATUS.NOT_AVAILABLE, x.keys.length === 0 ? lead : `${lead}${noRateClause(x.noRate, what)}`), c };
+    }
+    const fl = x.keys.flatMap((k) => flows[s][k] ?? []);
+    const r = xirr(fl, s === 'fund' ? SLEEVE_METHOD : SLEEVE_BENCH_METHOD).xirr;
+    if (r.kind !== 'value') return { v: missing(r.status, s === 'fund' ? 'the pooled flows of its holdings give no rate of return' : 'the pooled benchmark flows of its holdings give no rate of return'), c };
+    return { v: present(r.v, 'pct', r.prov, x.covered < total ? { coverage: c } : undefined), c };
+  };
+  const f = one(F, 'fund');
+  /* the same holdings on both sides (the usual case): the benchmark side's blank reads as the XIRR's, one note for both */
+  const b = B.covered === F.covered && B.withFlows === F.withFlows && B.noRate === F.noRate && f.v.kind === 'missing' && F.keys.length > 0
+    ? (() => { const r = one(B, 'bench'); return r.v.kind === 'missing' && r.v.status === f.v.status && /under 90%/.test(r.v.reason) ? { v: f.v, c: r.c } : r; })()
+    : one(B, 'bench');
+  return { fund: f.v, bench: b.v, coverage: f.c, benchCoverage: b.c, one: false };
 }
