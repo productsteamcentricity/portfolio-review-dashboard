@@ -440,7 +440,7 @@ export type Action =
   | { type: 'family-label'; label: string }
   | { type: 'client-label'; clientId: string; label: string }
   | { type: 'acknowledge'; resultId: string }
-  | { type: 'logo'; logo: LogoAsset | null }
+  | { type: 'logo'; logo: LogoAsset } // CR-0022: there is no "no logo" choice; a new session opens on Invictus
   | { type: 'monitor-picked'; kind: MonitorUploadKind; fileName: string; bytes: Uint8Array }
   | { type: 'monitor-unreadable'; kind: MonitorUploadKind; fileName: string; size: number }
   | { type: 'monitor-remove'; kind: MonitorUploadKind }
@@ -1029,15 +1029,24 @@ function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** The logo kept in the browser: a built-in logo's id, or an uploaded logo's data URI. */
+/** The logo of a new session (CR-0022: there is no "no logo" choice): Invictus, else the first built-in logo. */
+export const DEFAULT_LOGO_ID = 'invictus';
+export function defaultLogo(logos: readonly LogoAsset[]): LogoAsset | null {
+  return logos.find((l) => l.id === DEFAULT_LOGO_ID) ?? logos[0] ?? null;
+}
+
+/**
+ * The logo kept in the browser: a built-in logo's id, or an uploaded logo's data URI. Nothing kept, a kept "no logo"
+ * (stored before CR-0022 as no value or as an unknown id) or an unreadable picture: the default logo.
+ */
 export function restoreLogo(prefs: Prefs, logos: readonly LogoAsset[]): LogoAsset | null {
   const v = prefs.read('logo');
-  if (v === null) return null;
+  if (v === null) return defaultLogo(logos);
   const builtIn = logos.find((l) => l.id === v);
   if (builtIn) return builtIn;
-  if (!v.startsWith('data:')) return null;
+  if (!v.startsWith('data:')) return defaultLogo(logos);
   const size = imageSize(v);
-  return size ? { id: UPLOADED_LOGO_ID, label: 'Uploaded logo', dataUri: v, ...size } : null;
+  return size ? { id: UPLOADED_LOGO_ID, label: 'Uploaded logo', dataUri: v, ...size } : defaultLogo(logos);
 }
 
 /** Audit entries numbered audit:1, audit:2, ... in order (as the reader numbers its own). */
@@ -1431,8 +1440,8 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
         set(recompute({ ...state, acknowledged: [...state.acknowledged, a.resultId] }));
         return;
       case 'logo': {
-        const builtIn = a.logo !== null && deps.logos.some((l) => l.id === a.logo?.id);
-        deps.prefs.write('logo', a.logo === null ? null : builtIn ? a.logo.id : a.logo.dataUri);
+        const builtIn = deps.logos.some((l) => l.id === a.logo.id);
+        deps.prefs.write('logo', builtIn ? a.logo.id : a.logo.dataUri);
         set({ ...state, logo: a.logo });
         return;
       }

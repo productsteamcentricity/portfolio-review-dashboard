@@ -23,7 +23,8 @@
 //      licence text (app/vendor/licences/, written by hand from the project's own licence at the vendored version)
 //      contains. MANIFEST.json is written with sorted keys and LF line endings.
 //   5. Reads the BRAND_LOGOS object literal with a regular expression over its key:"data:image/png;base64,..." pairs,
-//      never by evaluating it, checks each payload is a PNG, and writes brand-logos.json.
+//      never by evaluating it, checks each payload is a PNG, and writes brand-logos.json (each logo's light form as
+//      dataUri, its dark form as darkUri; CR-0022).
 // Exit: 0 done (or no difference), 1 a difference or a failed requirement, 2 usage or runtime error.
 
 import fs from 'node:fs';
@@ -78,10 +79,14 @@ export const LIBRARIES = Object.freeze([
   },
 ]);
 
-/** The built-in logos: the BRAND_LOGOS keys and the labels of the legacy buttons. */
+/**
+ * The built-in logos: the BRAND_LOGOS keys and the labels the new dashboard's chooser shows (CR-0022). Each key holds
+ * the light form (white, for a dark ground) and `<key>Dark` the dark form (black, for a light ground); both are written.
+ */
 export const LOGOS = Object.freeze([
-  { id: 'invictus', label: 'Invictus' },
+  { id: 'invictus', label: 'Centricity Invictus Private Wealth' },
   { id: 'onedigital', label: 'OneDigital' },
+  { id: 'gpc', label: 'Centricity Global Private Client' },
 ]);
 
 /** JSON with object keys sorted at every level, two-space indent, LF line endings and a final newline. */
@@ -109,16 +114,17 @@ export function readLogos(body) {
   const consumed = [];
   while ((m = re.exec(lit[1]))) { pairs.set(m[1], m[2]); consumed.push(m[0]); }
   if (consumed.join(',') !== lit[1]) throw new Error('index.html: BRAND_LOGOS holds something other than key:"data:image/png;base64,..." pairs');
-  const logos = LOGOS.map(({ id, label }) => {
-    const dataUri = pairs.get(id);
-    if (!dataUri) throw new Error(`index.html: BRAND_LOGOS has no "${id}"`);
+  const pngOf = (key) => {
+    const dataUri = pairs.get(key);
+    if (!dataUri) throw new Error(`index.html: BRAND_LOGOS has no "${key}"`);
     const png = Buffer.from(dataUri.slice(dataUri.indexOf(',') + 1), 'base64');
     if (!png.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
-      throw new Error(`index.html: BRAND_LOGOS.${id} is not a PNG`);
+      throw new Error(`index.html: BRAND_LOGOS.${key} is not a PNG`);
     }
-    return { id, label, dataUri };
-  });
-  if (pairs.size !== LOGOS.length) throw new Error(`index.html: BRAND_LOGOS has ${pairs.size} entries, expected ${LOGOS.length}`);
+    return dataUri;
+  };
+  const logos = LOGOS.map(({ id, label }) => ({ id, label, dataUri: pngOf(id), darkUri: pngOf(`${id}Dark`) }));
+  if (pairs.size !== LOGOS.length * 2) throw new Error(`index.html: BRAND_LOGOS has ${pairs.size} entries, expected ${LOGOS.length * 2}`);
   return logos;
 }
 

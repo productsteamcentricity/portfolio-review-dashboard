@@ -8,7 +8,7 @@
 // and the set-aside sentence are protected notes.
 
 import type { PptxPresentation, PptxTextRun } from '../pptxgen-types.ts';
-import { addChrome, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
+import { chromeSlide, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
 import { sectionLabel } from '../blocks.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
@@ -99,8 +99,7 @@ export function renderC44(pptx: PptxPresentation, page: CioDeckPage1, opts: C44O
   const overflowNotes: string[] = [];
   const seen = new Set<CioKind>();
   pages.forEach((es, p) => {
-    const slide = pptx.addSlide();
-    addChrome(slide, { title: C44_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+    const slide = chromeSlide(pptx, { title: C44_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
     addOverflow(slide, foot.overflow, overflowNotes);
     footnotes.push(foot.text);
     if (foot.box.length > 0) {

@@ -159,24 +159,29 @@ describe('the vendored files and the manifest', () => {
 });
 
 describe('the built-in logos', () => {
-  test('brand-logos.json holds the two legacy logos as PNG data URIs, or is the empty form', () => {
-    const file = JSON.parse(fs.readFileSync(path.join(ROOT, LOGOS_FILE), 'utf8')) as { logos: Array<{ id: string; label: string; dataUri: string }> };
+  test('brand-logos.json holds the three logos of the page, each in its light and dark form, as PNG data URIs, or is the empty form', () => {
+    const file = JSON.parse(fs.readFileSync(path.join(ROOT, LOGOS_FILE), 'utf8')) as { logos: Array<{ id: string; label: string; dataUri: string; darkUri: string }> };
     if (file.logos.length === 0) return; // written with --no-logos when the scan was not clean (M14 decision 13)
-    assert.deepEqual(file.logos.map((l) => [l.id, l.label]), [['invictus', 'Invictus'], ['onedigital', 'OneDigital']]);
+    // CR-0022: the labels the new dashboard's chooser shows
+    assert.deepEqual(file.logos.map((l) => [l.id, l.label]), [['invictus', 'Centricity Invictus Private Wealth'], ['onedigital', 'OneDigital'], ['gpc', 'Centricity Global Private Client']]);
     for (const l of file.logos) {
-      assert.match(l.dataUri, /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/);
-      const png = Buffer.from(l.dataUri.slice(l.dataUri.indexOf(',') + 1), 'base64');
-      assert.ok(png.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), `${l.id}: PNG signature`);
-      assert.equal(png.subarray(12, 16).toString('latin1'), 'IHDR');
-      assert.ok(png.readUInt32BE(16) > 0 && png.readUInt32BE(20) > 0, `${l.id}: a width and a height`);
+      for (const uri of [l.dataUri, l.darkUri]) {
+        assert.match(uri, /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/);
+        const png = Buffer.from(uri.slice(uri.indexOf(',') + 1), 'base64');
+        assert.ok(png.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), `${l.id}: PNG signature`);
+        assert.equal(png.subarray(12, 16).toString('latin1'), 'IHDR');
+        assert.ok(png.readUInt32BE(16) > 0 && png.readUInt32BE(20) > 0, `${l.id}: a width and a height`);
+      }
+      assert.notEqual(l.dataUri, l.darkUri, `${l.id}: two forms`);
     }
-    assert.deepEqual(LOGOS.map((l: { id: string }) => l.id), ['invictus', 'onedigital']);
+    assert.deepEqual(LOGOS.map((l: { id: string }) => l.id), ['invictus', 'onedigital', 'gpc']);
   });
 
   test('the logos are read with a regular expression, never evaluated: anything else in the literal stops it', () => {
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-    const ok = `var BRAND_LOGOS={invictus:"data:image/png;base64,${png}",onedigital:"data:image/png;base64,${png}"};`;
-    assert.deepEqual(readLogos(ok).map((l: { id: string }) => l.id), ['invictus', 'onedigital']);
+    const ok = `var BRAND_LOGOS={${['invictus', 'onedigital', 'gpc', 'invictusDark', 'onedigitalDark', 'gpcDark'].map((k) => `${k}:"data:image/png;base64,${png}"`).join(',')}};`;
+    assert.deepEqual(readLogos(ok).map((l: { id: string }) => l.id), ['invictus', 'onedigital', 'gpc']);
+    assert.throws(() => readLogos(ok.replace(`,gpcDark:"data:image/png;base64,${png}"`, '')), /no "gpcDark"/);
     assert.throws(() => readLogos(ok.replace('};', ',x:alert(1)};')), /something other than/);
     assert.throws(() => readLogos(ok.replace(`invictus:"data:image/png;base64,${png}",`, '')), /no "invictus"/);
     assert.throws(() => readLogos(ok.replace(png, 'R0lGODlhAQABAAAAACw=')), /not a PNG/);

@@ -16,7 +16,7 @@ import type { PerformanceBucketVM, PerformanceRowVM, PerformanceVM } from '../..
 import { DIRECT_HOLDING_MARKER } from '../../../views/performance.ts';
 import type { Tenor } from '../../../engine/returns/performance.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
-import { addChrome, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
+import { chromeSlide, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
 import { sectionLabel } from '../blocks.ts';
 import { paginateTable } from '../paginate.ts';
 import type { Measure } from '../measure.ts';
@@ -224,8 +224,7 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
       // D107: a page with no table puts its notes in the body (tableLessOf); a page with a table is as before.
       const tableLess = page.rows.length === 0 ? tableLessOf(b, last ? vm.notes : [], measure) : null;
       const foot = tableLess ? tableLess.foot : footOf(b, page.rows, last ? vm.notes : [], measure);
-      const slide = pptx.addSlide();
-      addChrome(slide, { title: opts.title ?? C22_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+      const slide = chromeSlide(pptx, { title: opts.title ?? C22_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
       addOverflow(slide, foot.overflow, overflowNotes);
       sectionLabel(slide, C22_LAYOUT.sectionLabel.x, C22_LAYOUT.sectionLabel.y, C22_LAYOUT.sectionLabel.textW, {
         // The bucket's title, as the screen heads its table: it names the plan (Regular or Direct plans) and its date.

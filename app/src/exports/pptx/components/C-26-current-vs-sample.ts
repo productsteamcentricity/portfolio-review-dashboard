@@ -12,7 +12,7 @@
 import { CVS, cvsSlideLead, type CvsVM } from '../../../views/cvs-vm.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import { CHART } from '../pptxgen-types.ts';
-import { addChrome, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
+import { chromeSlide, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
 import type { ContentRenderer } from '../frame-build.ts';
@@ -82,8 +82,7 @@ export function renderC26(pptx: PptxPresentation, source: CvsVM, opts: C26Option
   const slideNote = vm.slideNote === null ? null : c26Text(vm.slideNote);
   const L = C26_LAYOUT;
   const size = typeSize('dense');
-  const slide = pptx.addSlide();
-  addChrome(slide, { title: C26_TITLE, page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote: CVS.slideIllustrative });
+  const slide = chromeSlide(pptx, { title: C26_TITLE, page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote: CVS.slideIllustrative });
   slide.addText(cvsSlideLead(vm), { ...inchBox(L.lead), fontFace: FONT, fontSize: size, color: colour('textLabel'), align: 'left', valign: 'middle', margin: NO_MARGIN, objectName: C26_NAMES.lead });
 
   const figures: C26Figure[] = [];

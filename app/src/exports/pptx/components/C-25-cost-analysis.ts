@@ -7,7 +7,7 @@
 import type { CostSlideRow, CostVM } from '../../../views/cost-vm.ts';
 import { COST_SLIDE_COLS } from '../../../views/cost-vm.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
-import { addChrome, colour, FONT, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
+import { chromeSlide, colour, FONT, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
 import { KPI, kpiTile } from '../blocks.ts';
 import { paginateTable } from '../paginate.ts';
 import type { Measure } from '../measure.ts';
@@ -66,8 +66,7 @@ export function renderC25(pptx: PptxPresentation, source: CostVM, opts: { logo: 
   pages.forEach((page, p) => {
     const first = p === 0;
     footnotes.push(foot.text);
-    const slide = pptx.addSlide();
-    addChrome(slide, { title: vm.title, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+    const slide = chromeSlide(pptx, { title: vm.title, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
     addOverflow(slide, foot.overflow, overflowNotes);
     if (first) {
       vm.kpis.forEach((k, i) => {

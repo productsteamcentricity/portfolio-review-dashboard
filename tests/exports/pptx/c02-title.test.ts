@@ -14,7 +14,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildDeckManifest } from '../../../app/src/exports/pptx/deck-manifest.ts';
 import { buildDeckFromIds, type ContentRenderer } from '../../../app/src/exports/pptx/frame-build.ts';
-import { addChrome } from '../../../app/src/exports/pptx/chrome.ts';
+import { chromeSlide } from '../../../app/src/exports/pptx/chrome.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { lintText } from '../../../app/src/exports/pptx/text-lint.ts';
 import { COVER_DEFAULT_TEXT } from '../../../app/src/exports/pptx/components/C-01-cover.ts';
@@ -33,7 +33,7 @@ const AS_ON = '30 Sep 2026';
 const W40 = 'WWWWWWWWWW WWWWWWWWW WWWWWWWWW WWWWWWWWW';
 const P40 = '% % % % %%%%%%%%%% %%%%% %%%%%%%%%%%%%%%';
 const synth: ContentRenderer = (pptx, s, ctx) => {
-  addChrome(pptx.addSlide(), { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: '' });
+  chromeSlide(pptx, { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: '' });
   return { pages: 1, charts: [] };
 };
 const IDS = ['C-01', 'C-02', 'C-03:portfolio-overview', 'C-08', 'C-05', 'C-06'];
@@ -62,7 +62,7 @@ describe('C-02 the words (D35) in the five cases', () => {
     assert.deepEqual(built, IDS);
     assert.deepEqual(first, [1, 2, 3, 4, 5, 6], 'the title slide is slide 2; every later slide one further than without it');
     const s = slides[1]!;
-    assert.deepEqual(names(s), ['C-02 ring', 'C-02 report name', 'C-02 family label', 'C-02 date', 'C-02 rule', 'chrome footer band', 'chrome preview marker', 'placeholder logo']);
+    assert.deepEqual(names(s), ['chrome footer band', 'placeholder logo', 'C-02 ring', 'C-02 report name', 'C-02 family label', 'C-02 date', 'C-02 rule', 'chrome preview marker']); // CR-0022: the band and the logo are the layout's, under the slide's own
     assert.deepEqual(runs(s), [
       ['C-02 report name', 'Portfolio Review', 28, true, 'Cambria', '000000'],
       ['C-02 family label', LABEL, 54, true, 'Cambria', '000000'],
@@ -123,7 +123,7 @@ describe('C-02 the words (D35) in the five cases', () => {
     for (const t of [{ familyLabel: null, asOnText: null }, undefined] as Title[]) {
       const { slides } = await build(t);
       assert.deepEqual(runs(slides[1]!).map((r) => [r[0], r[1]]), [['C-02 report name', 'Portfolio Review']]);
-      assert.deepEqual(names(slides[1]!), ['C-02 ring', 'C-02 report name', 'C-02 rule', 'chrome footer band', 'chrome preview marker', 'placeholder logo']);
+      assert.deepEqual(names(slides[1]!), ['chrome footer band', 'placeholder logo', 'C-02 ring', 'C-02 report name', 'C-02 rule', 'chrome preview marker']); // CR-0022: the band and the logo are the layout's, under the slide's own
       // W-118a: no label and no date: the rule 8 pt under the report name (86 + 8 = 94).
       assert.deepEqual(geoOf(slides[1]!, C02_NAMES.rule), [180, 94, 120, 3.6]);
     }
@@ -195,7 +195,7 @@ describe('W-118a: the scope line (D55), the fallbacks (D55, D58), D44 and the no
   test('client scope, label typed: the label box (1 line) then the date box (scope line, then the date line); the rule under them', async () => {
     const { slides } = await build({ familyLabel: LABEL, asOnText: AS_ON, scopeLabel: SCOPE, scopeWord: 'Client 1' });
     const s = slides[1]!;
-    assert.deepEqual(names(s), ['C-02 ring', 'C-02 report name', 'C-02 family label', 'C-02 date', 'C-02 rule', 'chrome footer band', 'chrome preview marker', 'placeholder logo']);
+    assert.deepEqual(names(s), ['chrome footer band', 'placeholder logo', 'C-02 ring', 'C-02 report name', 'C-02 family label', 'C-02 date', 'C-02 rule', 'chrome preview marker']); // CR-0022: the band and the logo are the layout's, under the slide's own
     assert.deepEqual(runs(s), [
       ['C-02 report name', 'Portfolio Review', 28, true, 'Cambria', '000000'],
       ['C-02 family label', LABEL, 54, true, 'Cambria', '000000'],

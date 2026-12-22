@@ -8,7 +8,7 @@
 import type { IpsRowVM, IpsVM } from '../../../views/ips-vm.ts';
 import { IPS_COLS, fitParticulars } from '../../../views/ips-vm.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
-import { addChrome, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
+import { chromeSlide, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
 import type { ContentRenderer } from '../frame-build.ts';
@@ -84,8 +84,7 @@ export function renderC12(pptx: PptxPresentation, source: IpsVM, opts: { logo: L
   const footnotes: string[] = [];
   pages.forEach((rows, p) => {
     footnotes.push(foot.text);
-    const slide = pptx.addSlide();
-    addChrome(slide, { title: vm.slide.title, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+    const slide = chromeSlide(pptx, { title: vm.slide.title, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
     addOverflow(slide, foot.overflow, overflowNotes);
     slide.addText(vm.slide.subtitle, {
       ...inchBox(C12_LAYOUT.profile), fontFace: FONT, fontSize: typeSize('tableCaption'), color: colour('textBody'),

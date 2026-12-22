@@ -19,7 +19,7 @@ import {
   contributionFormOf, REFUSED_JOINS_NOTE, refusedJoinsText, type HoldingsWithoutFlowsForm, type RefusedJoinsNote,
   NO_CONTRIBUTOR_DECK_TEXT, NO_CONTRIBUTOR_TEXT,
 } from '../../../views/returns.ts';
-import { addChrome, CHROME, colour, FONT, FOOTNOTE_LINES, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
+import { chromeSlide, CHROME, colour, FONT, FOOTNOTE_LINES, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
 import { sectionLabel } from '../blocks.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
@@ -367,8 +367,7 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   slides.forEach((pieces, p) => {
     const page = p + 1;
     const foot = footOf(pieces.flatMap((x) => x.rows));
-    const slide = pptx.addSlide();
-    addChrome(slide, { title: C24_TITLE, page, pages, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+    const slide = chromeSlide(pptx, { title: C24_TITLE, page, pages, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
     addOverflow(slide, foot.overflow, overflowNotes);
     for (const piece of pieces) {
       const m = measured.find((x) => x.list === piece.list) as Measured;

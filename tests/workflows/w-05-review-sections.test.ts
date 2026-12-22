@@ -56,6 +56,9 @@ import { loadSheetJS } from '../helpers/sheetjs.ts';
 import { loadTsx } from '../helpers/render-tsx.ts';
 import { acknowledgeAllCatalogue } from '../helpers/catalogue-ack.ts';
 
+/** A logo for the logo action (CR-0022: the action always carries one). */
+const A_LOGO = { id: 'brand-a', label: 'Brand A', dataUri: 'data:image/png;base64,AAAA', widthPx: 40, heightPx: 10 };
+
 const REPO = path.resolve(import.meta.dirname, '../..');
 const S4 = await loadTsx(path.join(REPO, 'app/src/ui/sections/s4-analytics.tsx')) as {
   viewModelsOf: (scope: ScopeLookthrough, opts: object, labelsKey: string) => { vm: { exposure: { value: { kind: string; v?: number }; display: { text: string } } } };
@@ -291,7 +294,7 @@ describe('W-5 client scope (U-25, U-24): the one picker of section 4', () => {
     const a = clientKey(store.get(), CLIENT_A);
     store.dispatch({ type: 'scope-picked', key: a });
     store.dispatch({ type: 'acknowledge', resultId: 'no-such-result' });
-    store.dispatch({ type: 'logo', logo: null });
+    store.dispatch({ type: 'logo', logo: A_LOGO });
     assert.equal(store.get().scopeKey, a, 'an acknowledgement and the logo do not move it');
     store.dispatch({ type: 'family-label', label: 'Relabelled Family' });
     assert.equal(store.get().scopeKey, a, 'a family label: the key still names a scope');
@@ -459,7 +462,7 @@ describe('W-5 overlap selection, chips and threshold (U-26): the family scope', 
     };
     const kept = (): boolean => store.get().overlap.thresholdPct === 10 && store.get().overlap.selected !== null;
     choose();
-    store.dispatch({ type: 'logo', logo: null });
+    store.dispatch({ type: 'logo', logo: A_LOGO });
     assert.ok(kept(), 'the logo does not touch it');
     store.dispatch({ type: 'acknowledge', resultId: 'no-such-result' });
     store.dispatch({ type: 'scope-picked', key: store.get().scopeKey });

@@ -10,7 +10,7 @@
 
 import type { PptxPresentation, PptxSlide, PptxTableCell } from '../pptxgen-types.ts';
 import { SHAPE } from '../pptxgen-types.ts';
-import { addChrome, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
+import { chromeSlide, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
 import { sectionLabel } from '../blocks.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
@@ -156,8 +156,7 @@ export function renderC46(pptx: PptxPresentation, id: string, source: CioDeckPag
   const base = { valign: 'middle' as const, border: tableBorders(), margin: [m[0], m[1], m[2], m[3]] as [number, number, number, number] };
   const out: C46Result = { pages: pages.length, tables: [], charts: [], drawn: [], footnotes: [], overflowNotes: [] };
   pages.forEach((pieces, p) => {
-    const slide = pptx.addSlide();
-    addChrome(slide, { title: page.title, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+    const slide = chromeSlide(pptx, { title: page.title, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
     addOverflow(slide, foot.overflow, out.overflowNotes);
     out.footnotes.push(foot.text);
     if (foot.box.length > 0) {

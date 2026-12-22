@@ -12,7 +12,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { appFontsUsed, postprocessDeck } from '../../../app/src/exports/pptx/postprocess.ts';
-import { addChrome, FONT, typeSize } from '../../../app/src/exports/pptx/chrome.ts';
+import { chromeSlide, FONT, typeSize } from '../../../app/src/exports/pptx/chrome.ts';
 import { buildDeckManifest, type DeckFacts } from '../../../app/src/exports/pptx/deck-manifest.ts';
 import { buildDeckFromIds, type ContentRenderer } from '../../../app/src/exports/pptx/frame-build.ts';
 import { C13_SIZES, renderC13 } from '../../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
@@ -59,7 +59,7 @@ describe('W-109a docProps/app.xml: Cambria as the one font used', () => {
   test('a built deck with a hostile title and cover text: app.xml names only Cambria and no label; the package is well formed', async () => {
     const hostile = '=Family <b>&"\'\u0001 Calibri';
     const synth: ContentRenderer = (pptx, s, ctx) => {
-      addChrome(pptx.addSlide(), { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: '' });
+      chromeSlide(pptx, { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: '' });
       return { pages: 1, charts: [] };
     };
     const facts: DeckFacts = { mode: 'RO', rendered: ['C-08'], data: {} };

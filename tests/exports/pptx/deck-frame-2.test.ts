@@ -13,7 +13,7 @@ import { buildDeckFromIds, buildSectionsDeck, buildSelectedDeck, type ContentRen
 import { renderC08 } from '../../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
 import { C05_NAMES, DISCLAIMER_PLACEHOLDER, disclaimerGuard } from '../../../app/src/exports/pptx/components/C-05-disclaimer.ts';
 import { C06_NAMES, CLOSING_DEFAULT_TEXT } from '../../../app/src/exports/pptx/components/C-06-closing.ts';
-import { addChrome } from '../../../app/src/exports/pptx/chrome.ts';
+import { chromeSlide } from '../../../app/src/exports/pptx/chrome.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
 import { slideInventory, type Slide } from '../../helpers/slide-inventory.ts';
@@ -26,7 +26,7 @@ const MARKER = 'Preview build, not for client use';
 const TEXT = 'Synthetic approved disclaimer, paragraph one.\nSynthetic paragraph two & <three>.';
 
 const synth: ContentRenderer = (pptx, s, ctx) => {
-  addChrome(pptx.addSlide(), { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: '' });
+  chromeSlide(pptx, { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: '' });
   return { pages: 1, charts: [] };
 };
 const vm = standardVM();
@@ -253,7 +253,7 @@ test('(h) closing: native, white ground, the closing text 40 pt bold black, the 
   const logo = c.shapes.find((o) => o.name === 'placeholder logo')!;
   assert.ok(Math.abs(logo.x + logo.w - 946.8) <= 0.05 && Math.abs(logo.y + logo.h - 520) <= 0.05);
   assert.equal(c.shapes.find((o) => o.name === 'chrome preview marker')!.text, MARKER);
-  assert.deepEqual(c.shapes.filter((o) => o.kind === 'picture').map((o) => o.name), [C06_NAMES.picture, 'placeholder logo']);
+  assert.deepEqual(c.shapes.filter((o) => o.kind === 'picture').map((o) => o.name), ['placeholder logo', C06_NAMES.picture]); // CR-0022: the logo is the layout's
   const own = await deckOf(['annexure'], { closingText: 'Synthetic closing' });
   assert.equal(own.slides[5]!.shapes.find((o) => o.name === C06_NAMES.text)!.text, 'Synthetic closing');
 });

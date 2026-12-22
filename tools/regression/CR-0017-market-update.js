@@ -191,7 +191,10 @@ async function main() {
 
   console.log('--- 6. layout ---');
   const pics = own.slides.map(s => (s.xml.match(/<p:pic>/g) || []).length);
-  ok(pics.every(n => n === 1), '6a. one logo per slide (pictures per slide ' + pics.join(',') + ')');
+  /* CR-0022: the logo is an object of the slide layout ("Content, dark title band"), so no slide holds a picture */
+  const lay = own.names.filter(n => /^ppt\/slideLayouts\/slideLayout\d+\.xml$/.test(n)).map(own.get).find(x => /name="Content, dark title band"/.test(x)) || '';
+  ok(pics.every(n => n === 0) && (lay.match(/<p:pic>/g) || []).length === 1 && own.slides.every(s => /slideLayout\d+\.xml/.test(s.rels)),
+    '6a. one logo for every slide, on the title-band layout; no picture on a slide (pictures per slide ' + pics.join(',') + ')');
   const inside = x => (x.match(/<a:off x="(-?\d+)" y="(-?\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"\/>/g) || []).every(m => {
     const v = /x="(-?\d+)" y="(-?\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"/.exec(m).slice(1).map(Number);
     return v[0] >= 0 && v[1] >= 0 && v[0] + v[2] <= 12192000 + 1000 && v[1] + v[3] <= 6858000 + 1000; });

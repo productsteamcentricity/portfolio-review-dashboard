@@ -39,6 +39,14 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - `index.html` MD5 `8BA7FF3C13F12C924E2DC5D574124B99` → `DE08AA95AB124AA63F39961CDF6CE0DA` (engine) →
   `06A054E61F19704ADDC8C3D6F926704C` (pages) (14,845,477 → 15,492,827 → 15,512,501 bytes; applied after CR-0027). Record:
   [CR-0020](docs/change-requests/CR-0020-cio-observation-pages.md).
+### Changed (CR-0022, on both dashboards; in review, waits for the owner's check in PowerPoint)
+- **The review's logo** is transparent, in a light form for a dark ground and a dark form for a light ground, and is an object of
+  the slide layouts of every deck (View > Slide Master): the title band, its gold rule and the foot band move to the layout with it,
+  and a full-slide picture (a divider, the Disclaimer) is the slide's background. No other object of a slide changes. A third
+  built-in logo, Centricity Global Private Client, with its tagline in the house gold. The new dashboard has no "No logo" choice
+  and starts on Invictus; both dashboards show the chosen logo in both forms. `tools/patches/2026-12-18-logos-masters.js`.
+- `index.html` MD5 `CAE808D0191324B7988F5A180114E5A4` → `E2B7652783687863F65DC8EC3ED71317` (14,841,303 → 14,944,443 bytes).
+  Record: [CR-0022](docs/change-requests/CR-0022-logos.md).
 
 ### Added (CR-0020, new dashboard; in review)
 - **CIO pages, stages 2 and 3** (release branch `release/cio-screens-r1`): fund quality and risk (section 5, slide C-46), cost

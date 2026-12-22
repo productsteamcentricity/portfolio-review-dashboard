@@ -22,7 +22,7 @@ import { ARROW_GLYPH, formatCode, marketFootnote, runsOf, type MarketChart, type
   type RecentTableSlide } from '../../../views/market-update.ts';
 import type { PptxBorder, PptxChartOptions, PptxPresentation, PptxSlide, PptxTableCell, PptxTextMargin, PptxTextOptions, PptxTextRun } from '../pptxgen-types.ts';
 import { CHART, SHAPE } from '../pptxgen-types.ts';
-import { addChrome, colour, FONT, type Logo } from '../chrome.ts';
+import { chromeSlide, colour, FONT, type Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import { xmlSafe } from '../postprocess.ts';
 import { inchBox, type Box } from '../units.ts';
@@ -186,11 +186,10 @@ function chart(c: Ctx, ch: MarketChart, box: Box, name: string, o: Partial<PptxC
 }
 
 function drawSlide(pptx: PptxPresentation, d: MarketSlide, n: number, opts: C04Options): void {
-  const slide = pptx.addSlide();
   const dark = d.layout === 'flows' || d.layout === 'line';
-  if (dark) slide.background = { color: colour('ink') };
   // D201: the edition month in the slide's footnote place (below the content area, so no text box moves)
-  addChrome(slide, { title: xmlSafe(d.title), page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote: xmlSafe(opts.footnote ?? '') });
+  const slide = chromeSlide(pptx, { title: xmlSafe(d.title), page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote: xmlSafe(opts.footnote ?? '') });
+  if (dark) slide.background = { color: colour('ink') };
   const c: Ctx = { slide, n, measure: opts.measure, k: 0 };
   const GOLD = colour('gold');
   const TAN = colour('tan');

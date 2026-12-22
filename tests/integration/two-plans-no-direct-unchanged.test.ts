@@ -112,6 +112,9 @@ const W115A_DECKS = '024af81cc7db0dcf26cedf1095c69acddd7b57d87b856c6e80004374074
 // text) and in the workbook's Audit Log line about the deck (its bytes and SHA-256); proven part by part by prove-pins.mjs.
 // W-232: the decks are unchanged; the workbooks move by the four stage-3 sheets, their Read Me row and Audit Log line only
 // (written without them, each is the one before: w232-stage3-unchanged.test.ts).
+// CR-0022 (W-242, on main c5875a1): re-pinned: the title band, gold rule, foot band and logo move from each slide to its slide
+// layout and a full-slide picture becomes the slide background; compared slide by slide with main, nothing else moves; the
+// workbooks move only through their Audit Log line about the deck; no section 4 (vm) hash moves.
 const TWO_FAMILIES = [
   'pptx 5faf90056a7af5be6c213ca73925112d9e8e435c7b78c0c732f9651c07e55001 xlsx d291e2c4ca5de7fd9990f499050eab53230035ce9d80ec5f89df77476dc40512',
   'pptx f81c2918f0056ad5c2f7ef5e1fce7ca61e03341aaf6fee0e00afd9cc51c78bac xlsx 482e01a7481dd0e3c89d165147520a88e102d6501ae76ceb4bfd65953fa82faf',

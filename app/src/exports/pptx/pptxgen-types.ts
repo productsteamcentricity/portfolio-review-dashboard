@@ -186,6 +186,13 @@ export interface PptxSlide {
   addNotes(notes: string): PptxSlide;
 }
 
+/** CR-0022: a slide layout's ground and objects (shapes and pictures only here). */
+export type PptxMasterProps = {
+  title: string;
+  background?: { color: string };
+  objects: Array<{ rect: PptxShapeOptions } | { image: PptxImageOptions }>;
+};
+
 export interface PptxPresentation {
   layout: string;
   title: string;
@@ -193,7 +200,10 @@ export interface PptxPresentation {
   company: string;
   subject: string;
   theme: { headFontFace?: string; bodyFontFace?: string };
-  addSlide(): PptxSlide;
+  /** A slide; with masterName, on that slide layout (defineSlideMaster), else on the library's default layout. */
+  addSlide(options?: { masterName: string }): PptxSlide;
+  /** A slide layout (PptxGenJS writes it as ppt/slideLayouts/slideLayoutN.xml): its objects lie under every slide's own. */
+  defineSlideMaster(props: PptxMasterProps): void;
   write(props: { outputType: 'uint8array'; compression?: boolean }): Promise<unknown>;
 }
 

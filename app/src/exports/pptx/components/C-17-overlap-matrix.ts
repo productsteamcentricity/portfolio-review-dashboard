@@ -20,7 +20,7 @@ import { HEAT_BAND_FROM_PCT, overlapCountSentence, overlapHeatBandOf } from '../
 import { displayPct } from '../../../views/format.ts';
 import { SAME_PORTFOLIO_PCT } from '../../../engine/overlap.ts';
 import type { PptxPresentation, PptxSlide, PptxTableCell } from '../pptxgen-types.ts';
-import { addChrome, CHROME, colour, contrastRatio, FONT, NO_MARGIN, normaliseColour, typeSize, type Logo } from '../chrome.ts';
+import { chromeSlide, CHROME, colour, contrastRatio, FONT, NO_MARGIN, normaliseColour, typeSize, type Logo } from '../chrome.ts';
 import { INSIGHT_PLACE, placeInsight, sectionLabel } from '../blocks.ts';
 import { INSIGHT_LABEL } from '../../../views/insights.ts';
 import { paginateTable } from '../paginate.ts';
@@ -213,8 +213,7 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
     const page = p + 1;
     const cells = pg.rows.flatMap((r) => pg.cols.map((c) => (vm.matrix.cells[r] as OverlapCellVM[])[c] as OverlapCellVM));
     const foot = footOf(cells, pg.rows.map((r) => fundOf(idx[r] as number)));
-    const slide = pptx.addSlide();
-    addChrome(slide, { title: opts.post?.title ?? C17_TITLE, page, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+    const slide = chromeSlide(pptx, { title: opts.post?.title ?? C17_TITLE, page, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
     addOverflow(slide, foot.overflow, overflowNotes);
     footnotes.push(foot.text);
     if (foot.box.length > 0) {
