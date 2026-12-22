@@ -212,7 +212,7 @@ describe('the follow-up\'s financial review (27 Nov 2026): S1 to S4', () => {
     const a = buildHoldingsVM({ ...review, holdings } as Review).clients.find((c) => c.title === 'Sample Client A')!;
     const eq = a.sheet.rows.find((r) => r.level === 'asset' && r.label === 'Equity')!;
     assert.ok(eq.xirr.kind === 'missing' && eq.xirr.status === STATUS.NOT_COMPARABLE);
-    assert.ok(a.notes.some((x) => /^Equity, Equity \/ Mutual Funds, Grand Total: XIRR and BMXIRR are blank\. A holding on the row has a market value below zero/.test(x)), JSON.stringify(a.notes));
+    assert.ok(a.notes.some((x) => /^Equity, Equity \/ Mutual Funds, Grand Total: XIRR and BMXIRR are blank\. A holding on the row has a negative market value/.test(x)), JSON.stringify(a.notes));
   });
 
   test('M1, restored for the sleeve rule (CR-0028 round 2, V-217): a holding whose own flows give no rate is never pooled into a figure', () => {

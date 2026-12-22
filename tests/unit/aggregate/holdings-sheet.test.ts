@@ -98,7 +98,8 @@ describe('CR-0028: the sleeve rule on the sheets', () => {
     const eq = s.rows.find((r) => r.level === 'asset')!;
     assert.ok(Math.abs(v(eq.xirr)! - 15) < 1e-9);
     assert.equal(eq.xirrCoveragePct, undefined);
-    assert.ok(eq.bmXirr.kind === 'value' && Math.abs(eq.bmXirr.v - 8) < 1e-9, 'the benchmark flows of the holdings that have them (A1 only)');
+    /* round 2 (V-217): the benchmark side has its own share: only A1 (2 of 3 Cr) has benchmark flows, so 66%, blank */
+    assert.ok(eq.bmXirr.kind === 'missing' && eq.bmXirr.reason === 'its holdings with benchmark flows hold 66% of its value, under 90%', JSON.stringify(eq.bmXirr));
   });
 
   test('a sleeve at 92%: the figure of the covered part carries the share, the cell its partial marker, the sheet its dagger', () => {

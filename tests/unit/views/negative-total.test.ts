@@ -281,7 +281,7 @@ describe('W-144 fix round: the client sentence stays on the C-21 slide (D139)', 
     const c = await c21Of('N2', 'Esha Pal');
     assert.ok(c.onSlide.some((l) => l.includes(CLIENT)), 'on the slide');
     assert.ok(!c.notes.some((l) => l.includes(CLIENT)), 'not in the slide notes');
-    assert.ok(c.onSlide.some((l) => l.includes('market value below zero'))); // CR-0028: the sleeve rule's reason
+    assert.ok(c.onSlide.some((l) => l.includes('a negative market value'))); // CR-0028: the sleeve rule's reason
     assert.equal(c.tableRows, 6); // the header and five rows, as before the fix round
     assert.equal(c.pages, 1);
   });

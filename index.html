@@ -2670,7 +2670,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       var tot=0, neg=false;
       hs.forEach(function(h){ var v=h.cmvCr||0; if(v<0) neg=true; tot+=sleevePaisa(v); });
       var na=function(c,w){ return {one:false, f:null, b:null, cov:c, bc:c, why:w, bwhy:w}; };
-      if(neg||!(tot>0)) return na(null,"a holding on the row has a market value below zero, or the row's market value is zero, so the share its transactions cover cannot be measured");
+      if(neg||!(tot>0)) return na(null,"a holding on the row has a negative market value, or the row's market value is zero, so the share its transactions cover cannot be measured");
       if(!IRRO) return na(0,"no IRR file is loaded, so there are no transactions to pool");
       /* round 2 (V-217 item 3): a holding counts as covered on a side only when its own flows on that side give a rate; an
          instrument whose benchmark flows give no rate leaves the pooled benchmark (OD-4, D14), one whose fund flows give

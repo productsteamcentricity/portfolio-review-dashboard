@@ -279,7 +279,9 @@ test('IV (invested 10 + 20 - 30 L): the invested total is 0, so the absolute ret
   }
   const b = m.get('family')!.book;
   assert.deepEqual([b.get('Portfolio Overview!R6C2'), b.get('Portfolio Overview!R6C6'), b.get('Portfolio Overview!R6C10'), b.get('Portfolio Overview!R6C12')], ['Grand Total', '0', undefined, 'Absolute Return: NOT APPLICABLE']);
-  assert.ok(m.get(keyOf(m, 'client:'))!.deck.some((x) => x.endsWith('table: Grand Total§ |  |  | 0.00 | 30.00 | 30.00 | 100.00% | — | — | —')));
+  // CR-0028 (W-246): a Grand Total of several holdings is the sleeve rule's (a dash here: a negative market value), never the
+  // IRR tree's, so it carries no section sign (the sign marks a holding's row from the IRR file)
+  assert.ok(m.get(keyOf(m, 'client:'))!.deck.some((x) => x.endsWith('table: Grand Total |  |  | 0.00 | 30.00 | 30.00 | 100.00% | — | — | —')));
 });
 
 // W-153 fix round 2 (the Moderator's decision D162 under the owner's delegation of 10 Dec 2026, which corrects D154 (1)):

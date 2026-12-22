@@ -84,7 +84,7 @@ export function sleeveXirr(members: readonly Holding[], flows: HoldingFlowIndex 
   for (const h of members) if (h.cmv.kind !== 'value' || h.cmv.v < 0) measurable = false;
   const total = measurable ? members.reduce((s, h) => s + paisa((h.cmv as { v: number }).v), 0) : 0;
   if (!measurable || !(total > 0)) {
-    return na(STATUS.NOT_COMPARABLE, "a holding on the row has a market value below zero or none, or the row's market value is zero, so the share its transactions cover cannot be measured", null);
+    return na(STATUS.NOT_COMPARABLE, "a holding on the row has a negative market value or none, or the row's market value is zero, so the share its transactions cover cannot be measured", null);
   }
   /* round 2 (V-217 item 3): a holding counts as covered on a side only when its own flows on that side give a rate (the
      holding's own row is then a figure); an instrument whose benchmark flows give no rate leaves the pooled benchmark
