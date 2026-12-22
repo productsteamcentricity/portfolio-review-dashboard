@@ -4,6 +4,16 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### One release, `release/batch-5` (the W-247 CIO follow-ups and the W-248 deck package fix, joined; in review, released after release/batch-4)
+- No new behaviour: the two entries below, released together on release/batch-4's page. Their MD5 lines were taken on their own
+  branches; this chain is the joined page's.
+- `index.html`: main's page `CAE808D0191324B7988F5A180114E5A4` + every script not on main in file-name order (release/batch-4's
+  seven, as listed in its entry, with the insights bundle `insights-5b7d0cc8.js`) → `2026-12-22-deck-package-health.js` →
+  `2026-12-22-w247-cio-scheme-line.js` → `E1F31C84F471B01997191C73D1AF38F3` (15,870,478 bytes, SHA-256
+  `ca930c5b33c2e17601909e52d88bd7c3420bf3f8f195fb73f782497139bda115`). It equals release/batch-4's page
+  (`F4B66A0563DCA6E83C375FE050C5431F`) with the two scripts and the rebuilt bundle (its text, file name and SHA-256), byte for
+  byte, and the two scripts give the same bytes in either order.
+
 ### Fixed (W-248, both dashboards; no figure changes)
 - **The deck file is a strictly well-formed PowerPoint package on both dashboards.** The current dashboard's deck now lists in
   `[Content_Types].xml` only the parts the file holds (PptxGenJS 3.12 lists one slide master per slide; the deck has one), and a
