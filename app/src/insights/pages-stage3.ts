@@ -327,18 +327,21 @@ function methodologyPage(input: Stage3PageInput): Stage3Page {
     const it = say('Each of the other {count:n} analyses reads the whole of its base.', { n: other.length });
     if (it) items.push(it);
   }
-  // W-229 (W6), W-231: the count of the gaps the table lists, one row an input (the heaviest is named in the first sentence)
-  if (gs.length > 0) {
-    const it = say('In all, {count:n} {text:iw} not on file.', { n: gs.length, iw: gs.length === 1 ? 'input is' : 'inputs are' });
+  // W-229 (W6), W-231: the count of the gaps the table lists, one row an input (the heaviest is named in the first sentence).
+  // W-247 (V-215 F2; round 3, V-219 F4): with it, in the same sentence, the IPS section's breaches the CIO pages leave out for
+  // size (the floors are unchanged), so both facts print within the page's four sentences; neither: nothing
+  const small = smallIpsDifferences(facts, input.results);
+  const smallWords = small === 1 ? 'one small difference from the IPS limits is shown in the IPS section and not discussed here'
+    : '{count:k} small differences from the IPS limits are shown in the IPS section and not discussed here';
+  if (gs.length > 0 || small > 0) {
+    const iw = gs.length === 1 ? 'input is' : 'inputs are';
+    const it = gs.length > 0 && small > 0 ? say(`In all, {count:n} {text:iw} not on file, and ${smallWords}.`, { n: gs.length, iw, k: small })
+      : gs.length > 0 ? say('In all, {count:n} {text:iw} not on file.', { n: gs.length, iw })
+        : small === 1 ? blank('One small difference from the IPS limits is shown in the IPS section and not discussed here.')
+          : say(`${smallWords.charAt(0).toUpperCase()}${smallWords.slice(1)}.`, { k: small });
     if (it) items.push(it);
   }
-  // W-247 (V-215 F2): the IPS section's breaches the CIO pages leave out for size, counted in one plain sentence (none: nothing);
-  // within the page's four sentences it takes the last place, before the count of the inputs not on file
-  const small = smallIpsDifferences(facts, input.results);
-  const smallIt = small === 0 ? null : small === 1 ? blank('One small difference from the IPS limits is shown in the IPS section and not discussed here.')
-    : say('{count:n} small differences from the IPS limits are shown in the IPS section and not discussed here.', { n: small });
   const own = items.slice(0, STAGE3_OWN_SENTENCES);
-  if (smallIt) { if (own.length < STAGE3_OWN_SENTENCES) own.push(smallIt); else own[STAGE3_OWN_SENTENCES - 1] = smallIt; }
   const sections: PageSection[] = own.length > 0 ? [{ heading: 'For information', items: own }]
     : [{ heading: 'Nothing to report', items: [say('Nothing to report on the sources of the {money:book} portfolio.', { book }) ?? blank('Nothing to report.')] }];
   const ev = methodologyEvidence(m, book);

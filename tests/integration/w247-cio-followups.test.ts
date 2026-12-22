@@ -250,7 +250,8 @@ describe('(4) a breach the CIO pages leave out for size is counted on the Data a
     const text = (id: string): string => x.pages.find((p) => p.id === id)!.text.sections.flatMap((s) => s.items.map((i) => i.text)).join(' ');
     assert.doesNotMatch(text('points'), /ceiling/, 'no discussion point on the cost');
     const m = text('methodology');
-    assert.match(m, /One small difference from the IPS limits is shown in the IPS section and not discussed here\./, m);
+    // W-247 round 3 (V-219 F4): one sentence keeps both facts, the count of the inputs not on file and the small difference
+    assert.match(m, /In all, \d+ inputs are not on file, and one small difference from the IPS limits is shown in the IPS section and not discussed here\./, m);
     const items = x.pages.find((p) => p.id === 'methodology')!.text.sections.flatMap((s) => s.items);
     assert.ok(items.length <= 4, 'the page keeps to its four sentences');
   });
@@ -258,6 +259,7 @@ describe('(4) a breach the CIO pages leave out for size is counted on the Data a
     const x = sweepOn(1);
     const m = x.pages.find((p) => p.id === 'methodology')!.text.sections.flatMap((s) => s.items.map((i) => i.text)).join(' ');
     assert.doesNotMatch(m, SMALL, m);
+    assert.match(m, /In all, \d+ inputs are not on file\./, m);
   });
   test('the count: a breached row whose own test is under its floor counts; a material one or a positive does not', () => {
     const row = (key: string, breach: boolean) => ({ key, breach });
