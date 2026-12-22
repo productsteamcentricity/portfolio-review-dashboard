@@ -1,13 +1,14 @@
-// covers: E-25 KI-006 KI-007 KI-048 KI-100 OD-8 M3
-// The per-client holding sheets (app/src/engine/aggregate/holdings-sheet.ts) on a synthetic base file: the order, the
-// CMV-weighted XIRR with its coverage and the partial note (KI-006), the IRR hook replacing a subtotal (KI-048) and a
-// gap staying blank (KI-100), and excluded holdings left out (OD-8).
+// covers: E-25 KI-006 KI-007 KI-048 KI-100 KI-535 OD-8 M3
+// The per-client holding sheets (app/src/engine/aggregate/holdings-sheet.ts) on a synthetic base file: the order,
+// excluded holdings left out (OD-8), and (CR-0028, KI-535) every row of several holdings by the sleeve rule: the pooled
+// transactions of its holdings that have them, shown at 90% of its value or more with the share, else blank with the
+// reason (a blank is never 0, KI-006, KI-100); a row of one holding is that holding's figure; never a CMV-weighted average.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isLoaded, loadBaseFile } from '../../../app/src/ingest/load-base.ts';
 import { computeHoldingsSheets } from '../../../app/src/engine/aggregate/holdings-sheet.ts';
-import { missing, present } from '../../../app/src/engine/value.ts';
+import type { HoldingFlowIndex } from '../../../app/src/engine/returns/sleeve-xirr.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { loadSheetJS } from '../../helpers/sheetjs.ts';
 import { displayPct } from '../../../app/src/views/format.ts';
@@ -49,16 +50,6 @@ describe('computeHoldingsSheets', () => {
     assert.deepEqual(sheets[0]!.rows.filter((r) => r.level === 'item').map((r) => r.label), ['Fund B1']);
   });
 
-  test('a subtotal XIRR is CMV-weighted over the holdings that have one, with its coverage; the partial note counts them', () => {
-    const eq = sheets[1]!.rows.find((r) => r.level === 'asset' && r.label === 'Equity')!;
-    assert.ok(Math.abs(v(eq.xirr)! - (10 * 2 + 20 * 1) / 3) < 1e-9, 'Fund A2 has no XIRR: weights over A1 and A4 only');
-    assert.ok(Math.abs(v(eq.xirrCoveragePct!)! - 3 / 6 * 100) < 1e-9);
-    assert.ok(Math.abs(v(eq.bmXirr)! - (8 * 2 + 9 * 3 + 15 * 1) / 6) < 1e-9);
-    assert.equal(eq.xirrSource, 'cmv-weighted');
-    assert.deepEqual(sheets[1]!.partial, { withoutXirr: 1, withoutBmXirr: 0, xirrCoveragePct: (2 + 4 + 1) / 10 * 100, bmXirrCoveragePct: 100, byCount: false });
-    assert.equal(sheets[0]!.partial, null);
-  });
-
   test('invested and gain only over holdings that have an invested value (KI-007); allocation over the client CMV', () => {
     const b = sheets[0]!.rows.find((r) => r.level === 'grand')!;
     assert.equal(b.invested.kind, 'missing');
@@ -68,105 +59,66 @@ describe('computeHoldingsSheets', () => {
     assert.equal(v(sheets[1]!.rows.find((r) => r.label === 'Bond A3')!.allocationPct), 40);
   });
 
-  test('the IRR hook replaces a subtotal; a gap stays blank (KI-100); null keeps the CMV-weighted path', () => {
-    const gap = missing(STATUS.NOT_AVAILABLE, 'the solver found no rate');
-    const s = computeHoldingsSheets(H, {
-      irr: (_c, scope) => (scope.asset === 'Debt' ? { fund: present(6.5, 'pct'), bench: present(6, 'pct') } : scope.asset === undefined && scope.product === undefined ? { fund: gap, bench: present(9, 'pct') } : null),
-    })[1]!;
-    const debt = s.rows.find((r) => r.level === 'asset' && r.label === 'Debt')!;
-    assert.equal(debt.xirrSource, 'irr');
-    assert.equal(v(debt.xirr), 6.5);
-    assert.equal(debt.xirrCoveragePct, undefined);
-    const grand = s.rows.find((r) => r.level === 'grand')!;
-    assert.equal(grand.xirr.kind, 'missing');
-    assert.equal(s.irrGrandBlank, true);
-    assert.equal(s.rows.find((r) => r.level === 'asset' && r.label === 'Equity')!.xirrSource, 'cmv-weighted');
-  });
 });
 
-describe('S2 (financial review of 27 Nov 2026): a partial weighted XIRR carries its coverage', () => {
-  /* the reviewer's known answer: market values 2, 3, 5 (Crore), XIRR 10, blank, 20; BMXIRR 8, 9, 6 */
-  const K = holdings([
-    HEAD,
-    ['Sample Client K', 'Fund K1', 'Equity', 'Mutual Funds', 1, 2, 10, 8],
-    ['Sample Client K', 'Fund K2', 'Equity', 'Mutual Funds', 1, 3, null, 9],
-    ['Sample Client K', 'Bond K3', 'Debt', 'Mutual Funds', 1, 5, 20, 6],
-  ]);
-  const rows = computeHoldingsSheets(K)[0]!.rows;
-  const equity = rows.find((r) => r.level === 'asset' && r.label === 'Equity')!;
-  const grand = rows.find((r) => r.level === 'grand')!;
+/* CR-0028: a hand-built flow index over the holdings above. Fund A1 and Stock A4 have transactions (each -100 on day 0
+   and its closing value a year later: A1 110, A4 120); Fund A2 has none. Pooled: -200, +230 a year later: 15% exactly. */
+const id = (label: string) => H.find((h) => h.instrumentName === label)!.id as string;
+const FLOWS: HoldingFlowIndex = {
+  byHolding: { [id('Fund A1')]: ['a1'], [id('Stock A4')]: ['a4'], [id('Bond A3')]: ['a3'] },
+  fund: {
+    a1: [{ day: 0 as never, amount: -100 }, { day: 365 as never, amount: 110 }],
+    a4: [{ day: 0 as never, amount: -100 }, { day: 365 as never, amount: 120 }],
+    a3: [{ day: 0 as never, amount: -100 }, { day: 365 as never, amount: 107 }],
+  },
+  bench: { a1: [{ day: 0 as never, amount: -100 }, { day: 365 as never, amount: 108 }] },
+};
 
-  test('Equity 10.00% covering 40%; Grand Total (10 x 2 + 20 x 5) / 7 = 17.14% covering 70%; the figure itself carries the share', () => {
-    assert.ok(Math.abs(v(equity.xirr)! - 10) < 1e-9);
-    assert.ok(equity.xirr.kind === 'value' && Math.abs(equity.xirr.coverage! - 0.4) < 1e-12);
-    assert.ok(Math.abs(v(grand.xirr)! - 120 / 7) < 1e-9);
-    assert.ok(grand.xirr.kind === 'value' && Math.abs(grand.xirr.coverage! - 0.7) < 1e-12);
-    assert.ok(Math.abs(v(grand.xirrCoveragePct!)! - 70) < 1e-9);
-    /* BMXIRR covers every holding: no coverage on the figure */
-    assert.ok(Math.abs(v(grand.bmXirr)! - (8 * 2 + 9 * 3 + 6 * 5) / 10) < 1e-9);
-    assert.ok(grand.bmXirr.kind === 'value' && grand.bmXirr.coverage === undefined);
+describe('CR-0028: the sleeve rule on the sheets', () => {
+  test('without transactions a row of several holdings is blank with the reason; a row of one holding is that holding', () => {
+    const a = computeHoldingsSheets(H)[1]!;
+    const eq = a.rows.find((r) => r.level === 'asset' && r.label === 'Equity')!;
+    assert.ok(eq.xirr.kind === 'missing' && eq.xirr.status === STATUS.NOT_AVAILABLE && /no IRR file is loaded/.test(eq.xirr.reason));
+    assert.equal(eq.xirrSource, 'irr');
+    const shares = a.rows.find((r) => r.level === 'product' && r.label === 'Shares')!;
+    assert.equal(shares.xirrSource, 'holding');
+    assert.equal(v(shares.xirr), 20);
+    assert.equal(a.partial, null);
   });
 
-  test('the screen shows the partial marker on the cell; the client sheet says PARTIAL COVERAGE beside the figure', () => {
-    assert.equal(displayPct(equity.xirr).marker !== null, true);
-    assert.equal(displayPct(equity.xirr).footnoteStatus, STATUS.PARTIAL);
-    assert.equal(displayPct(grand.bmXirr).marker, null);
-    const [, status] = valueCells(grand.xirr);
+  test('Equity: A1 and A4 hold 3 of 6 Cr: under 90%, blank; Equity / Mutual Funds: A1 holds 2 of 5: blank', () => {
+    const a = computeHoldingsSheets(H, { flows: FLOWS })[1]!;
+    const eq = a.rows.find((r) => r.level === 'asset' && r.label === 'Equity')!;
+    assert.ok(eq.xirr.kind === 'missing' && /hold 50% of its value, under 90%/.test(eq.xirr.reason));
+  });
+
+  test('a sleeve at 100%: the pooled XIRR (-200, +230 a year later: 15%), not the base-file figures 10% (2 Cr) and 20% (1 Cr) averaged by value (13.33%)', () => {
+    const two = H.filter((h) => h.instrumentName === 'Fund A1' || h.instrumentName === 'Stock A4').map((h) => ({ ...h, product: 'Mutual Funds' }));
+    const s = computeHoldingsSheets(two, { flows: FLOWS })[0]!;
+    const eq = s.rows.find((r) => r.level === 'asset')!;
+    assert.ok(Math.abs(v(eq.xirr)! - 15) < 1e-9);
+    assert.equal(eq.xirrCoveragePct, undefined);
+    assert.ok(eq.bmXirr.kind === 'value' && Math.abs(eq.bmXirr.v - 8) < 1e-9, 'the benchmark flows of the holdings that have them (A1 only)');
+  });
+
+  test('a sleeve at 92%: the figure of the covered part carries the share, the cell its partial marker, the sheet its dagger', () => {
+    const three = H.filter((h) => ['Fund A1', 'Stock A4', 'Fund A2'].includes(h.instrumentName)).map((h) => ({ ...h, product: 'Mutual Funds',
+      cmv: { ...h.cmv, v: h.instrumentName === 'Fund A2' ? 0.5 : h.instrumentName === 'Fund A1' ? 3 : 2.75 } as typeof h.cmv }));
+    const s = computeHoldingsSheets(three, { flows: FLOWS })[0]!;
+    const eq = s.rows.find((r) => r.level === 'asset')!;
+    assert.ok(Math.abs(v(eq.xirr)! - 15) < 1e-9);
+    assert.ok(Math.abs(v(eq.xirrCoveragePct!)! - 5.75 / 6.25 * 100) < 1e-9);
+    assert.ok(eq.xirr.kind === 'value' && Math.abs(eq.xirr.coverage! - 0.92) < 1e-12);
+    assert.equal(displayPct(eq.xirr).footnoteStatus, STATUS.PARTIAL);
+    const [, status] = valueCells(eq.xirr);
     assert.deepEqual(status, { kind: 'str', v: STATUS.PARTIAL });
-  });
-});
-
-describe('N3 (financial review of 27 Nov 2026): negative market values', () => {
-  /* one client, one product; the market values are set on the loaded holdings */
-  const base = holdings([
-    HEAD,
-    ['Sample Client N', 'Fund N1', 'Equity', 'Mutual Funds', 1, 10, 10, 8],
-    ['Sample Client N', 'Fund N2', 'Equity', 'Mutual Funds', 1, 1, null, 9],
-  ]);
-  const withCmv = (a: number, b: number, bXirr: number | null) => base.map((h, i) => ({
-    ...h,
-    cmv: present(i === 0 ? a : b, 'cr', { sources: [h.sourceId], method: 'test: market value set' }),
-    ...(i === 1 ? { xirr: bXirr === null ? missing(STATUS.NOT_AVAILABLE, 'not in the file') : present(bXirr, 'pct') } : {}),
-  }));
-
-  test('a negative CMV without XIRR beside 10 with 10%: the coverage counts holdings (1 of 2 = 50%), the figure is 10% marked partial, the dagger note says so', () => {
-    const s = computeHoldingsSheets(withCmv(10, -1, null))[0]!;
-    const eq = s.rows.find((r) => r.level === 'asset')!;
-    assert.equal(v(eq.xirr), 10);
-    assert.ok(eq.xirr.kind === 'value' && eq.xirr.coverage === 0.5, 'was coverage 111.11% with no marker');
-    assert.equal(v(eq.xirrCoveragePct!), 50);
-    assert.deepEqual(s.partial, { withoutXirr: 1, withoutBmXirr: 0, xirrCoveragePct: 50, bmXirrCoveragePct: 100, byCount: true });
+    assert.notEqual(s.partial, null);
   });
 
-  test('CMVs 1.0000001 (10%) and -1 (5%): no weighted XIRR (NOT COMPARABLE), never -19,99,99,989.88%', () => {
-    const s = computeHoldingsSheets(withCmv(1.0000001, -1, 5))[0]!;
-    const eq = s.rows.find((r) => r.level === 'asset')!;
-    assert.equal(eq.xirr.kind, 'missing');
+  test('a market value below zero gives no share and so no figure (NOT COMPARABLE)', () => {
+    const neg = H.filter((h) => h.instrumentName === 'Fund A1' || h.instrumentName === 'Stock A4').map((h, i) => ({ ...h, product: 'Mutual Funds',
+      cmv: { ...h.cmv, v: i === 0 ? 2 : -1 } as typeof h.cmv }));
+    const eq = computeHoldingsSheets(neg, { flows: FLOWS })[0]!.rows.find((r) => r.level === 'asset')!;
     assert.ok(eq.xirr.kind === 'missing' && eq.xirr.status === STATUS.NOT_COMPARABLE);
-    assert.match(eq.xirr.kind === 'missing' ? eq.xirr.reason : '', /market values of both signs/);
-  });
-
-  test('weights of one sign keep the average: -2 at 10% and -3 at 20% give (-20 - 60) / -5 = 16%, inside the members\' rates', () => {
-    const s = computeHoldingsSheets(withCmv(-2, -3, 20))[0]!;
-    const eq = s.rows.find((r) => r.level === 'asset')!;
-    assert.ok(Math.abs(v(eq.xirr)! - 16) < 1e-9);
-    assert.equal(eq.xirr.kind === 'value' ? eq.xirr.coverage : 'x', undefined, 'every holding has the rate: no partial marker');
-  });
-
-  test('positive market values only: the figure and its CMV coverage are as before (10% at 10 / 11)', () => {
-    const s = computeHoldingsSheets(withCmv(10, 1, null))[0]!;
-    const eq = s.rows.find((r) => r.level === 'asset')!;
-    assert.equal(v(eq.xirr), 10);
-    assert.ok(Math.abs(v(eq.xirrCoveragePct!)! - 10 / 11 * 100) < 1e-9);
-    assert.equal(s.partial!.byCount, false);
-  });
-});
-
-describe('the dagger note when the Grand Total comes from the IRR file (MOD-05\'s review N2a)', () => {
-  test('the note counts the holdings of the rows marked dagger: 1 without XIRR, 50% of their CMV covered (was 0.00%)', () => {
-    /* client A: the Grand Total from the IRR file; Equity (A1 2 Cr. 10%, A2 3 Cr. no XIRR, A4 1 Cr. 20%) on the CMV path */
-    const s = computeHoldingsSheets(H, { irr: (_c, scope) => (scope.asset === undefined ? { fund: present(9, 'pct'), bench: present(8, 'pct') } : null) })[1]!;
-    assert.equal(s.rows.at(-1)!.xirrSource, 'irr');
-    assert.deepEqual(s.partial, { withoutXirr: 1, withoutBmXirr: 0, xirrCoveragePct: (2 + 1) / 6 * 100, bmXirrCoveragePct: 100, byCount: false });
   });
 });

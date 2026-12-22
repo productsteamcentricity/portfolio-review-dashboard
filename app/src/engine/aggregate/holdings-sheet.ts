@@ -183,7 +183,7 @@ export function computeHoldingsSheets(holdings: readonly Holding[], opts: { irr?
       void scope;
       const r = sleeveXirr(ms, opts.flows ?? null, { deck: opts.deck === true });
       if (level === 'grand' && opts.flows && (r.fund.kind !== 'value' || r.bench.kind !== 'value')) irrGrandBlank = true;
-      if (r.one) return { ...base, xirr: r.fund, bmXirr: r.bench, xirrSource: 'holding' };
+      if (r.one) return { ...base, xirr: r.fund, bmXirr: r.bench, xirrSource: 'holding', holdingSource: holdingReturnsSource(ms[0]!) };
       const share = r.coverage !== null && r.coverage < 1 ? present(r.coverage * 100, 'pct', { sources: sourcesOf(ms), method: METHOD.coverage }) : undefined;
       const xs = share && r.fund.kind === 'value' ? share : undefined;
       const bs = share && r.bench.kind === 'value' ? share : undefined;
