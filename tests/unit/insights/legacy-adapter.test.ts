@@ -89,7 +89,12 @@ describe('W-206 legacy adapter: known answers on a hand-made current-page model'
     // W-221: the allocation row is the book's own (every holding here is tagged Equity: 100%), never the tab's 80%
     const eq = ips.v.rows.find((r) => r.key === 'effEq')!;
     assert.deepEqual([eq.actual, eq.breach, Math.round(eq.deviation! * 1e9) / 1e9], [100, true, 40]);
-    assert.equal(ips.v.rows.find((r) => r.key === 'snScheme')!.subject, 'Alpha Flexi Cap Fund-Reg(G)');
+    // W-247 (KI-544): the row is named after the line the IPS tab reads (getIPSData snSchemeOf), never a guess: with no line
+    // given, no name; with the tab's line, its name and the holdings it adds
+    assert.equal(ips.v.rows.find((r) => r.key === 'snScheme')!.subject, null);
+    const g = legacyFactsOf(input({ ips: { ...ROWS!, schemeLine: { name: 'Alpha Flexi Cap Fund-Reg(G)', holdings: [{}, {}] } } }));
+    const row = g.detail!.ips!.kind === 'value' ? g.detail!.ips!.v.rows.find((r) => r.key === 'snScheme')! : null;
+    assert.deepEqual([row?.subject, row?.subjectHoldings], ['Alpha Flexi Cap Fund-Reg(G)', 2]);
     // cost: disclosed (the Expense Ratio file's ratios) and the assumed PMS fee; the row's figure is the page's fullWtdSum
     assert.ok(ips.v.cost && Math.round(ips.v.cost.bp) === 120 && Math.round(ips.v.cost.disclosed.bp) === 90 && ips.v.cost.assumed[0]!.group === 'PMS' && ips.v.cost.noFeeCr === 1);
   });

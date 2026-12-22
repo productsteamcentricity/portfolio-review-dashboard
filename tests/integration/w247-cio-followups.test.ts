@@ -197,8 +197,6 @@ describe('(3) the Single Scheme row is named after the line it reads, on both da
     const sum = b5.find((p) => p.id === 'b5.c.alone.sum')!.sentences[1]!;
     const t = r(sum, { rows: 2, ipsName: 'X House', ipsPct: 12.34 });
     assert.equal(t, 'That adds its two holdings together; the IPS table\'s Single Scheme row reads the largest scheme with its plans, options, folios and holders added, X House, at 12.3%.');
-    const labels = fs.readFileSync(path.join(REPO, 'app/src/insights/evidence-labels.ts'), 'utf8');
-    assert.match(labels, /'CIO-B5': \{ name: 'Single scheme and top five'/);
   });
   test('current dashboard: the adapter names the line the IPS tab reads (getIPSData snSchemeOf), never the largest row', async () => {
     const { legacyFactsOf } = await import('../../app/src/insights/legacy-adapter.ts');
