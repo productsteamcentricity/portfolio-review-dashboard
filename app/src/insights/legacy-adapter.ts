@@ -51,6 +51,9 @@ export type LegacyIps = {
   rows: ReadonlyArray<readonly [string | null, string | null, string, readonly string[], string, 'pct' | 'bps' | 'yrs']>;
   /** Each row's actual as the table computes it: a fraction (pct, bps) or years; null when the table prints "--". */
   actuals: Readonly<Record<string, number | null>>;
+  /** W-247 (KI-544): the line the Single Scheme row reads (getIPSData snSchemeOf, CR-0024): the largest scheme, its holdings
+   * added; absent from a page that gives none. */
+  schemeLine?: { name: string; holdings: readonly unknown[] } | null;
 };
 
 /** The current page's cost section (window.__COST_DATA of 11_app_ui.js renderCost) and the analyst's ratios. */
@@ -690,7 +693,8 @@ function ipsOf(input: LegacyFactsInput, profile: Value<IpsLimits>, rows: Any[]):
   if (profile.kind === 'missing' || !ips) return profile.kind === 'missing' ? profile : gap(STATUS.NOT_AVAILABLE, 'no IPS profile is chosen for this review');
   const i = ips.profileIdx;
   const cost = costOf(input, rows);
-  const largest = rows.length > 0 ? [...rows].sort((a, b) => (Number(b.cmvCr) || 0) - (Number(a.cmvCr) || 0) || byText(String(a.name), String(b.name)))[0]!.name : null;
+  // W-247 (KI-544): the Single Scheme row's line as the IPS tab reads it (the largest scheme, its holdings added), never the largest row
+  const sl = ips.schemeLine && typeof ips.schemeLine.name === 'string' ? ips.schemeLine : null;
   const alloc = allocationRows(input.model);
   const out: IpsRowFact[] = ips.rows.map((r) => {
     const band = r[3][i]!, unit = r[5], key = r[4];
@@ -708,7 +712,7 @@ function ipsOf(input: LegacyFactsInput, profile: Value<IpsLimits>, rows: Any[]):
     // the IPS tab's rule (getDeviation): inside the band on the value as computed; beyond it the signed distance
     const dev = actual === null || !b ? null : actual >= b.min && actual <= b.max ? 0 : actual < b.min ? actual - b.min : actual - b.max;
     return { key, particulars: r[2], band, min: b?.min ?? 0, max: b?.max ?? 0, unit, actual, why: actual === null ? 'the IPS tab prints "--" for this row' : null,
-      breach: dev !== null && dev !== 0, deviation: dev, ...(key === 'snScheme' ? { subject: largest } : {}) };
+      breach: dev !== null && dev !== 0, deviation: dev, ...(key === 'snScheme' ? { subject: sl ? sl.name : null, subjectHoldings: sl ? sl.holdings.length : null } : {}) };
   });
   return have<IpsFacts>({ profile: ips.profs[i]!, rows: out, cost }, 'label',
     { sources: ['IPS_ROWS', 'MF_ER_TABLE'], method: `${METHOD} IPS tab (getIPSData) on the scope` });

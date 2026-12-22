@@ -29,9 +29,10 @@ export type B5Figures = {
   /** Which rule fired: one line, the single-issuer five, or the five largest of all lines at the diversified floor. */
   rule: 'line' | 'single-issuer' | 'all-lines' | null;
   /** W-205 (review item 1): the holdings the largest line is held on (a scheme on several folios or clients is one
-   * exposure, so they are added together) and the IPS single-scheme row's own figure, which reads each holding apart. */
+   * exposure, so they are added together) and the IPS single-scheme row's own figure, which reads the largest scheme in
+   * scope with its plans, options, folios and holders added (CR-0024). */
   topHoldings: number; ipsRowPct: number | null;
-  /** W-205 round 2 (D246 N4): the holding the IPS single-scheme row reads (its largest holding row). */
+  /** W-205 round 2 (D246 N4), W-247 (KI-544): the line the IPS single-scheme row reads, by its largest holding's name. */
   ipsRowName?: string | null;
   /** W-205 round 3: the IPS row's line is one of the largest line's own holdings. */
   ipsRowOwn?: boolean;

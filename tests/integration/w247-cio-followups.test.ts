@@ -137,3 +137,83 @@ describe('(2) the fund-house check with no IPS profile chosen: verdict and print
     assert.match(src, /const breach = \(h: \{ pct: number \}\): boolean => aboveIpsMax\(h\.pct, cap!\);/);
   });
 });
+
+// ------------------------------------------------------------------------------------------------- (3) the single-scheme wording
+//   (3) KI-544, review V-204 item 6: the IPS Single Scheme row reads the largest scheme in scope, its plans, options, folios and
+//       holders added (CR-0024), and the CIO pages name that line. Book: HDFC Flexi Cap held by two clients, Rs 7 Cr each, Rs 14
+//       Cr together (26.42% of Rs 53 Cr), while the largest single row is SBI Large Cap, Rs 12 Cr (22.64%). Before: the pages'
+//       IPS facts named SBI Large Cap beside the row's 26.42%; after: HDFC Flexi Cap Fund(G), two holdings, on both dashboards,
+//       and the new dashboard's IPS section, B5's line and the row agree on name and figure. The stale sentence "the IPS table
+//       reads each holding line apart" is gone from the bank.
+const ba = await import('../parity/cio-before-after.ts');
+const { bookBytes } = await import('../fixtures/make-books.ts');
+const { loadSheetJS } = await import('../helpers/sheetjs.ts');
+const { cioRunOfState } = await import('../../app/src/ui/store.ts');
+function twoRowBook() {
+  const row = (n: number, client: string, name: string, cr: number, cat: string, amc: string) => ({
+    client, name, cat, asset: 'Equity', folio: `W247-${n}`, amc, product: 'Mutual Funds', dist: 'Centricity',
+    units: 1000 + n * 37, invested: Math.round(cr * 1e7 * 0.8), mv: Math.round(cr * 1e7), xirr: 12.1, bmxirr: 11.8, days: 1100, purchase: [2023, 11, 27] as [number, number, number],
+  });
+  return {
+    id: 'w247-two-row-scheme', ipsProfile: 1, title: 'one scheme on two rows, the largest scheme but not the largest row', note: 'synthetic',
+    book: [row(1, 'Sample Client A', 'HDFC Flexi Cap Fund(G)', 7, 'Flexi Cap Fund', 'HDFC'), row(2, 'Sample Client B', 'HDFC Flexi Cap Fund(G)', 7, 'Flexi Cap Fund', 'HDFC'),
+      row(3, 'Sample Client A', 'SBI Large Cap Fund-Reg(G)', 12, 'Large Cap Fund', 'SBI'), row(4, 'Sample Client A', 'Axis Large Cap Fund-Reg(G)', 10, 'Large Cap Fund', 'Axis'),
+      row(5, 'Sample Client B', 'Axis Flexi Cap Fund-Reg(G)', 10, 'Flexi Cap Fund', 'Axis'), row(6, 'Sample Client B', 'ICICI Pru Large Cap Fund(G)', 7, 'Large Cap Fund', 'ICICI Prudential')],
+  };
+}
+describe('(3) the Single Scheme row is named after the line it reads, on both dashboards', () => {
+  test('new dashboard: the IPS facts, the IPS section and B5 name HDFC Flexi Cap with the row\'s 26.42%', () => {
+    const c = twoRowBook();
+    const bytes = bookBytes(loadSheetJS(), c.book as never);
+    const store = ba.storeOf(c as never, bytes);
+    const r = cioRunOfState(store.get());
+    assert.ok(r && !('why' in r));
+    const { run, facts } = r as { run: { results: Array<{ kind: string; testId: string; findings?: Array<{ figures: Record<string, unknown> }> }> }; facts: { detail?: { ips?: { kind: string; v: { rows: Array<{ key: string; subject?: string | null; subjectHoldings?: number | null; actual: number | null }> } } } } };
+    const row = facts.detail!.ips!.v.rows.find((x) => x.key === 'snScheme')!;
+    assert.equal(row.subject, 'HDFC Flexi Cap Fund(G)');
+    assert.equal(row.subjectHoldings, 2);
+    assert.equal(Math.round(row.actual! * 100) / 100, 26.42);
+    const b5 = run.results.find((x) => x.testId === 'CIO-B5')!;
+    assert.equal(b5.kind, 'fired');
+    const fig = b5.findings![0]!.figures as { largest: { label: string; pct: number }; ipsRowName: string; ipsRowOwn: boolean; ipsRowPct: number };
+    assert.match(fig.largest.label, /HDFC Flexi Cap/);
+    assert.equal(fig.ipsRowName, 'HDFC Flexi Cap Fund(G)');
+    assert.equal(fig.ipsRowOwn, true);
+    assert.ok(Math.abs(fig.largest.pct - fig.ipsRowPct) < 0.005, `${fig.largest.pct} against the row's ${fig.ipsRowPct}`);
+  });
+  test('the IPS section\'s own row names the same line (engine/ips.ts through views/ips-vm.ts)', async () => {
+    const c = twoRowBook();
+    const store = ba.storeOf(c as never, bookBytes(loadSheetJS(), c.book as never));
+    const { ipsVMOf } = await import('../../app/src/views/ips-vm.ts');
+    const s = store.get();
+    const vm = ipsVMOf({ review: s.review!, lookthrough: s.lookthrough.result, choice: s.cost, erTable: null, profile: s.ipsProfile });
+    const row = (vm as unknown as { rows: Array<{ key: string; particulars: string }> }).rows.find((x) => x.key === 'snScheme')!;
+    assert.match(row.particulars, /HDFC Flexi Cap Fund\(G\) \(2 holdings\)/, row.particulars);
+  });
+  test('the bank no longer says the IPS table reads each holding apart; the summed sentences say what the row reads', () => {
+    const b5 = phrasings('CIO-B5');
+    const all = b5.flatMap((p) => p.sentences).join(' | ');
+    assert.doesNotMatch(all, /each holding (?:line )?apart/);
+    const sum = b5.find((p) => p.id === 'b5.c.alone.sum')!.sentences[1]!;
+    const t = r(sum, { rows: 2, ipsName: 'X House', ipsPct: 12.34 });
+    assert.equal(t, 'That adds its two holdings together; the IPS table\'s Single Scheme row reads the largest scheme with its plans, options, folios and holders added, X House, at 12.3%.');
+    const labels = fs.readFileSync(path.join(REPO, 'app/src/insights/evidence-labels.ts'), 'utf8');
+    assert.match(labels, /'CIO-B5': \{ name: 'Single scheme and top five'/);
+  });
+  test('current dashboard: the adapter names the line the IPS tab reads (getIPSData snSchemeOf), never the largest row', async () => {
+    const { legacyFactsOf } = await import('../../app/src/insights/legacy-adapter.ts');
+    const { runLive } = await import('../parity/both-live.ts');
+    const { REFS } = await import('../parity/cio-both.ts');
+    const c = twoRowBook();
+    const live = await runLive({ id: c.id, base: bookBytes(loadSheetJS(), c.book as never), asOn: ba.AS_ON, family: 'Sample Family', plan: [] });
+    const g = globalThis as never as Record<string, (m: unknown) => { profs: string[]; rows: never; actuals: never; snSchemeOf: { name: string; holdings: unknown[] } }>;
+    const ips = g.getIPSData!(live.model);
+    assert.equal(ips.snSchemeOf.name, 'HDFC Flexi Cap Fund(G)');
+    const facts = legacyFactsOf({ model: live.model, familyModel: null, scopeKey: 'family', asOf: '2026-11-30', ref: (globalThis as never as { REFDATA: never }).REFDATA, stocks: REFS.stocks!, erTable: null,
+      ips: { profileIdx: 1, profs: ips.profs, rows: ips.rows, actuals: ips.actuals, schemeLine: ips.snSchemeOf }, cost: null } as never);
+    const row = (facts.detail as { ips: { v: { rows: Array<{ key: string; subject?: string | null; subjectHoldings?: number | null }> } } }).ips.v.rows.find((x) => x.key === 'snScheme')!;
+    assert.equal(row.subject, 'HDFC Flexi Cap Fund(G)');
+    assert.equal(row.subjectHoldings, 2);
+    assert.match(fs.readFileSync(path.join(REPO, 'tools/patches/2026-12-21-cr0020-cio-pages.js'), 'utf8'), /actuals:I\.actuals, schemeLine:I\.snSchemeOf\|\|null\}/, 'the page hands the line to the adapter');
+  });
+});
