@@ -10,7 +10,7 @@
 
 import type { PortfolioFacts } from './facts.ts';
 import type { CioTestId } from './finding.ts';
-import { date, fundName, money, roundTo, share, sharePct } from './language/format.ts';
+import { crAcross, date, fundName, money, roundTo, share, sharePct } from './language/format.ts';
 import { withReasonCodes, type Cell, type ChartData, type Column, type EvidenceTable, type PageEvidence, type TableRow } from './pages-stage2-tables.ts';
 import { STAGE3_DEFAULTS } from './stage3/defaults.ts';
 import { addYears, BUCKET_CLASS, BUCKET_LABEL, BUCKETS, type LiquidityBucket, type LiquidityData, type LiquidityReconcile } from './stage3/liquidity.ts';
@@ -428,7 +428,8 @@ export function methodologyEvidence(m: MethodologyRecord, bookCr: number | null)
  * whose floor is the test's own, leaves it empty with its reason. */
 export function beyondCell(p: DiscussionPoint): Cell {
   if (p.size.perYear) return gapC('a cost a year, not an amount held: its size is in rupees a year');
-  if (p.atStake.beyondLimitCr !== null) return cr(p.atStake.beyondLimitCr);
+  // W-247 (KI-539): an amount beyond a limit never prints as nil (format.ts crAcross)
+  if (p.atStake.beyondLimitCr !== null) return num(p.atStake.beyondLimitCr, crAcross(p.atStake.beyondLimitCr));
   // W-238 (F9): plain words: the threshold is the page's own, never a "floor" or a "test"
   if (p.findings[0]?.testId === ('CIO-B7' as CioTestId) && p.subject.key.startsWith('company:')) return gapC(`a company is raised from ${share(STAGE3_DEFAULTS.b7CompanyMinShare)} of the portfolio, a threshold of this page and no limit of the profile`);
   return gapC('no limit of the profile is breached');
@@ -486,7 +487,7 @@ export function pointsEvidence(points: readonly DiscussionPoint[], labelOf: (p: 
     }
     return [row, ...parts.map((x): TableRow => ({ kind: 'line', cells: {
       n: nCell, subject: txt(x.label), size: cr(x.cr), measure: txt(p.size.measure), base: txt(pb ? pb.label : 'the portfolio'),
-      share: x.share ? frac(x.share.n, x.share.text) : shareOf(x.cr, p.atStake.bookCr), portfolio: shareOf(x.cr, p.atStake.bookCr), beyond: cr(x.beyondCr), tier,
+      share: x.share ? frac(x.share.n, x.share.text) : shareOf(x.cr, p.atStake.bookCr), portfolio: shareOf(x.cr, p.atStake.bookCr), beyond: num(x.beyondCr, crAcross(x.beyondCr)), tier,
     } }))];
   });
   const title = `The points for the meeting with the figure that sizes each; they overlap, so they are not added${rounded ? `; ${ROUNDING_NOTE}` : ''}`;

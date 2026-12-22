@@ -27,12 +27,12 @@ const KINDS: Readonly<Record<string, Kind>> = {
   'CIO-A1': { lead: ['{money:cr} in {count:listed} equity funds comes down to {count:companies} companies, each held {ratio:per} times on average.'], fact: '{count:listed} equity funds come down to {count:companies} companies.' },
   'CIO-A2': { lead: ['{money:cr} sits in {count:funds} {text:noun} that overlap as one group, the closest pair sharing {pct:maxPair}.'], fact: '{money:cr} sits in {count:funds} {text:noun} that overlap as one group.' },
   'MERGE-cost': {
-    lead: ['{bps:bps} a year goes on costs, {bps:over} above the {text:profile} profile\'s ceiling of {bps:ceiling}.', 'At {bps:bps} a year, costs run {bps:over} above the {text:profile} profile\'s ceiling of {bps:ceiling}.'],
-    fact: 'Costs run at {bps:bps} a year, {bps:over} above the profile\'s ceiling of {bps:ceiling}.',
+    lead: ['{bps:bps:vs} a year goes on costs, {bps:over:across} above the {text:profile} profile\'s ceiling of {bps:ceiling}.', 'At {bps:bps:vs} a year, costs run {bps:over:across} above the {text:profile} profile\'s ceiling of {bps:ceiling}.'],
+    fact: 'Costs run at {bps:bps:vs} a year, {bps:over:across} above the profile\'s ceiling of {bps:ceiling}.',
   },
   'CIO-H2C': {
-    lead: ['{bps:bps} a year goes on costs, {bps:over} above the {text:profile} profile\'s ceiling of {bps:ceiling}.'],
-    fact: 'Costs run at {bps:bps} a year, {bps:over} above the profile\'s ceiling of {bps:ceiling}.',
+    lead: ['{bps:bps:vs} a year goes on costs, {bps:over:across} above the {text:profile} profile\'s ceiling of {bps:ceiling}.'],
+    fact: 'Costs run at {bps:bps:vs} a year, {bps:over:across} above the profile\'s ceiling of {bps:ceiling}.',
   },
   'CIO-H1': { lead: ['{inr:rupees} a year goes on Regular plans over Direct, as the scheme names state the plans.'], fact: 'Regular plans cost {inr:rupees} a year more than Direct, as the scheme names state the plans.' },
   'CIO-B3': { lead: ['{name:sector} is {sharepct:pct:limit} of the equity looked through, above the {sharepct:limit} limit for one sector.'], fact: '{name:sector} is {sharepct:pct:limit} of the equity, above the {sharepct:limit} sector limit.' },
@@ -49,7 +49,7 @@ const KINDS: Readonly<Record<string, Kind>> = {
   'CIO-X1': { lead: ['{name:largestName}, the largest equity fund, is a Persistent underperformer.'], fact: '{name:largestName}, the largest equity fund, is a Persistent underperformer.' },
   // W-205 (D243.3): the allocation outside the profile's bands, a stated fact
   // W-205 round 2 (D246 N4): the row first, then its rupees beyond the band (one reading, no "which")
-  'CIO-E2': { lead: ['{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr}{text:aWhere}.', 'At {sharepct:pct} of the portfolio, {text:row} {text:is} {money:gapCr}{text:aWhere}.', 'The portfolio holds {sharepct:pct} in {text:row}, {money:gapCr}{text:aWhere}.'], fact: '{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr}{text:aWhere}.' },
+  'CIO-E2': { lead: ['{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across}{text:aWhere}.', 'At {sharepct:pct} of the portfolio, {text:row} {text:is} {money:gapCr:across}{text:aWhere}.', 'The portfolio holds {sharepct:pct} in {text:row}, {money:gapCr:across}{text:aWhere}.'], fact: '{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across}{text:aWhere}.' },
   'CIO-E1': { lead: ['{sharepct:effective} of the portfolio is equity once the hybrids are counted, against {sharepct:labelled} as labelled.'], fact: 'Equity is {sharepct:effective} of the portfolio once the hybrids are counted, not {sharepct:labelled}.' },
   'CIO-C2': { lead: ['{share:shareDirect} of the direct shares are in companies the funds already own.'], fact: '{share:shareDirect} of the direct shares repeat companies the funds own.' },
   'CIO-F1': { lead: ['{name:issuer} has borrowed {sharepct:pct:limit} of the debt, above the {sharepct:limit} limit for one issuer.'], fact: '{name:issuer} has borrowed {sharepct:pct:limit} of the debt, above the {sharepct:limit} issuer limit.' },
@@ -60,7 +60,7 @@ const KINDS: Readonly<Record<string, Kind>> = {
 
 /** Positives that may open the page when nothing needs attention. */
 const POSITIVE_LEADS: Readonly<Record<string, string>> = {
-  'CIO-H2C': 'Nothing on this portfolio needs attention, and its cost is inside the profile: {bps:bps} a year against a ceiling of {bps:ceiling}.',
+  'CIO-H2C': 'Nothing on this portfolio needs attention, and its cost is inside the profile: {bps:bps:vs} a year against a ceiling of {bps:ceiling}.',
   'CIO-B5': 'Nothing on this portfolio needs attention; no line dominates it, the largest being {sharepct:top1}.',
   'CIO-B4': 'Nothing on this portfolio needs attention; the largest fund house has {sharepct:largestPct:cap} of the fund money, inside a {sharepct:cap} cap.',
   'CIO-D1P': 'Nothing on this portfolio needs attention; across the {money:withRet} in funds read against a benchmark, none trails on more than one period.',

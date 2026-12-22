@@ -7,7 +7,10 @@
 // [ ... ] is a context segment: dropped when one of its slots has nothing to print, or, last first, while the sentence
 // states more than four numbers. [?p ... ] is kept only when p is true. Rupees in one sentence share one unit.
 
-import { agreeAfterCount, bps, bpsNumber, count, inrToCr, joinList, money, moneyUnitOf, pct, ratio, share, sharePct, sharePctBeside, type MoneyUnit } from './format.ts';
+import { agreeAfterCount, bps, bpsAcross, bpsBeside, bpsNumber, count, inrToCr, joinList, money, moneyAcross, moneyUnitOf, pct, ratio, share, sharePct, sharePctBeside, type MoneyUnit } from './format.ts';
+
+/** W-247 (KI-539): the slot modifier of an amount across a limit ({money:p:across}, {inr:p:across}, {bps:p:across}). */
+export const ACROSS = 'across';
 import { countNumbers, MAX_NUMBERS } from './lint.ts';
 
 export const NUMBER_KINDS = ['money', 'inr', 'share', 'sharepct', 'pct', 'bps', 'bpsn', 'ratio', 'count'] as const;
@@ -108,13 +111,15 @@ function slotText(p: Slot, view: unknown, unit: MoneyUnit, atStart: boolean, ctx
   const v = get(view, p.path);
   const rec = (text: string): string => { trace.push({ kind: p.kind, path: p.path, value: typeof v === 'number' || typeof v === 'string' ? v : String(v), text }); return text; };
   switch (p.kind) {
-    case 'money': return rec(money(v as number, unit));
-    case 'inr': return rec(money(inrToCr(v as number), unit));
+    // W-247 (KI-539): {money:p:across} and {inr:p:across} are an amount across a limit: never printed as nil (format.ts)
+    case 'money': return rec(p.item === ACROSS ? moneyAcross(v as number, unit) : money(v as number, unit));
+    case 'inr': return rec(p.item === ACROSS ? moneyAcross(inrToCr(v as number), unit) : money(inrToCr(v as number), unit));
     case 'share': return rec(share(v as number));
     // W-238: {sharepct:p:limit} prints p beside the view's limit with the decimals that keep it on its side (format.ts)
     case 'sharepct': return rec(p.item ? sharePctBeside(v as number, get(view, p.item)) : sharePct(v as number));
     case 'pct': return rec(pct(v as number));
-    case 'bps': return rec(bps(v as number));
+    // W-247 (KI-539): {bps:p:across} a distance across a limit; {bps:p:x} p beside the view's x, a { limit, above } verdict
+    case 'bps': return rec(p.item === ACROSS ? bpsAcross(v as number) : p.item ? bpsBeside(v as number, get(view, p.item)) : bps(v as number));
     case 'bpsn': return rec(bpsNumber(v as number));
     case 'ratio': return rec(ratio(v as number));
     case 'count': return rec(count(v as number, atStart));

@@ -9,7 +9,7 @@
 
 import type { PortfolioFacts, FundFact } from './facts.ts';
 import { READING_LABEL, TAG_LABEL } from './language/bank/quality.ts';
-import { bps, date, fundName, money, ratio, share, sharePct, sharePctBeside } from './language/format.ts';
+import { bps, crBeside, date, fundName, money, ratio, share, sharePct, sharePctBeside } from './language/format.ts';
 import { years2 } from './language/bank/stage2-common.ts';
 import { readingsOf } from './readings.ts';
 import { byValueThenKey, fundCr, isEquityFund, val } from './shared.ts';
@@ -465,7 +465,9 @@ export function alternatesEvidence(f: PortfolioFacts): PageEvidence {
     const one = hs.length === 1 ? hs[0]! : null;
     const cr = fundCr(x);
     return { cells: {
-      line: txt(fundName(x.label)), product: txt(product), manager: x.fundHouse ? txt(x.fundHouse) : gapC('not given'), value: num(cr, money(cr, 'Cr')), share: shareCell(cr, book),
+      line: txt(fundName(x.label)), product: txt(product), manager: x.fundHouse ? txt(x.fundHouse) : gapC('not given'),
+      // W-247 (KI-539): a line under the ticket never prints as the ticket (format.ts crBeside)
+      value: num(cr, crBeside(cr, ticket)), share: shareCell(cr, book),
       ticket: num(ticket, money(ticket, 'Cr')), under: txt(cr < ticket ? 'yes' : 'no'),
       held: days === null ? gapC('no purchase date') : num(days / 365.25, `${ratio(days / 365.25)} years`),
       invested: inv === null ? gapC('not in the IRR file') : num(inv, money(inv, 'Cr')),

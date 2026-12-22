@@ -38,7 +38,7 @@ export type ClauseSet<V extends object = Record<string, unknown>> = {
   /** The client names the view carries (funds, categories, benchmarks): a number inside one is no figure. */
   names: (v: V) => string[];
   /** The figure a headline shows: a slot of the view (template.ts kinds). */
-  headline: { kind: 'money' | 'inr' | 'share' | 'bps' | 'ratio' | 'count'; path: string; label: string };
+  headline: { kind: 'money' | 'inr' | 'share' | 'bps' | 'ratio' | 'count'; path: string; label: string; /** W-247 (KI-539): the view's { limit, above } a bps figure is printed beside (format.ts bpsBeside). */ beside?: string };
   claim: ReadonlyArray<Phrasing<V & Common>>;
   evidence?: ReadonlyArray<Phrasing<V & Common>>;
   /** Guards and caveats: every phrasing that renders is printed (so each guard of the finding is audible). */

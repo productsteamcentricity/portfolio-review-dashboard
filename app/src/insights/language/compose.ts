@@ -10,7 +10,7 @@ import { page1Input } from '../select.ts';
 import type { Page2Data } from '../pages.ts';
 import './bank/index.ts';
 import { allFitting, choose, clausesOf, GUARD_AUDIBLE, type Chosen, type ClauseSet, type Common, type MergeSetId, type Phrasing } from './clauses.ts';
-import { bps, countDigits, inrToCr, money, ratio, share } from './format.ts';
+import { bps, bpsBeside, countDigits, inrToCr, money, ratio, share } from './format.ts';
 import { countNumbers, firstWord, INFERENCE_MARKERS, MAX_NUMBERS } from './lint.ts';
 import { renderSentence, type Rendered, type RenderContext } from './template.ts';
 
@@ -65,7 +65,7 @@ function headlineOf(set: ClauseSet<object>, view: object): Observation['headline
   const v = set.headline.path.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], view);
   const n = typeof v === 'number' ? v : NaN;
   const text = !Number.isFinite(n) ? '' : set.headline.kind === 'money' ? money(n) : set.headline.kind === 'inr' ? money(inrToCr(n))
-    : set.headline.kind === 'share' ? share(n) : set.headline.kind === 'bps' ? bps(n) : set.headline.kind === 'ratio' ? ratio(n) : countDigits(n);
+    : set.headline.kind === 'share' ? share(n) : set.headline.kind === 'bps' ? (set.headline.beside ? bpsBeside(n, set.headline.beside.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], view)) : bps(n)) : set.headline.kind === 'ratio' ? ratio(n) : countDigits(n);
   return { text, label: set.headline.label, value: n };
 }
 
