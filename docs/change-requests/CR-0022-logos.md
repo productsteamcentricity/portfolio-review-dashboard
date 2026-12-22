@@ -16,7 +16,9 @@
 2. **A third built-in logo, Centricity Global Private Client**, its tagline "Global Private Client" in the house gold under the
    word mark, stroked in the same gold so that it stays readable at slide size and when projected.
 3. **The logo is an object of the slide layout** in every deck of both dashboards (the full deck, the picker's deck and a single
-   slide), never of the slide, so View > Slide Master changes or removes it once for every slide. A layout is written only when a
+   slide), never of the slide. It sits on each slide layout that carries it, not once on the slide master: three layouts in the
+   current dashboard's deck and two in the new dashboard's (below), so View > Slide Master changes or removes it once on each
+   layout, for every slide on that layout. A layout is written only when a
    slide uses it.
    - Current dashboard: "Content, dark title band" (the black title band, its gold rule, the foot band and the light form at the
      right of the band: every content slide); "Picture, logo on a dark band" (the Disclaimer); "Picture, logo on a light corner"

@@ -1,8 +1,9 @@
 // Slide chrome of every content slide (deck-design-system.md §1): the black header bar with its gold rule, the
 // title, the logo, the footnote and the black footer band, which carries the preview marker on a preview build
 // (D-039). Positions in points on the 960 x 540 canvas. Colours and sizes come from tokens.json only.
-// CR-0022: the logo is an object of the slide LAYOUT, never of the slide, so View > Slide Master removes or replaces it
-// once for every slide. A layout's objects lie under the slide's, so the header bar, its rule and the footer band are
+// CR-0022: the logo is an object of each slide LAYOUT that carries it (two here: LAYOUT_NAMES), never of the slide and
+// not of the slide master, so View > Slide Master removes or replaces it once on each layout, for every slide on that
+// layout. A layout's objects lie under the slide's, so the header bar, its rule and the footer band are
 // the layout's too ("Content, dark title band"); the title, the footnote and the preview marker stay on the slide.
 // The logo there stands on black: its light form (LogoAsset.dataUri).
 
