@@ -4808,7 +4808,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, aiaOvBands:AIA_OV_BANDS,
     fmt:{pct2:pct2,cr2:cr2,ws:ws}
   };
-  /* CR-0020 (W-206): the shared insight engine (insights-ca320144.js, SHA-256 ca3201442bdbde74d0b6cdde784d0d325e35a564eea431eff20d82fba24876dd), built by
+  /* CR-0020 (W-206): the shared insight engine (insights-e7c0c53e.js, SHA-256 e7c0c53eb40c025241dbf5544450dea8e279b2f1f13cd83381e069d4f557ddfd), built by
      scripts/build-insights-legacy.mjs from app/src/insights; never edit it here. The glue hands the adapter this
      engine's company key (normCo) and builds the stock index once per STOCK_RET.
      W-221: the asset is ES2015 syntax (the oldest the build can write); it is evaluated inside try, and every call into it
@@ -19715,21 +19715,19 @@ var __CIO_INSIGHTS = (() => {
   var DAGGER = String.fromCharCode(8224);
   var DOUBLE_DAGGER = String.fromCharCode(8225);
   var SECTION = String.fromCharCode(167);
+  var SLEEVE_WORDS = "a row of several holdings is the XIRR of the pooled transactions of its holdings that have them, shown when they hold at least 90% of its value";
+  var SLEEVE_WORDS_DECK = "a row of several holdings is the XIRR of the pooled transactions of its holdings that have them, shown when they hold at least 90% of its value";
   var XIRR_CAPTION = {
-    base: "XIRR and BMXIRR: each holding's row is the base file's figure; the asset, product and Grand Total rows are the base file's figures, weighted by market value.",
-    irr: "XIRR and BMXIRR: each holding's row is the base file's figure; the asset, product and Grand Total rows are from the IRR file's transactions for this client.",
-    mixed: `XIRR and BMXIRR: each holding's row is the base file's figure; the subtotals marked ${SECTION} are from the IRR file's transactions for this client, the other subtotals the base file's figures, weighted by market value.`,
-    /** W-186 (D213): every row, holdings and subtotals, from the IRR file. */
-    all: "XIRR and BMXIRR: every row is from the IRR file's transactions for this client.",
+    base: `XIRR and BMXIRR: each holding's row is the base file's figure; ${SLEEVE_WORDS} (IRR file).`,
+    /** W-186 (D213): every holding's row from the IRR file. */
+    all: `XIRR and BMXIRR: each holding's row is from the IRR file's transactions for this client; ${SLEEVE_WORDS}.`,
     /** W-186 (D213): some holding's row from the IRR file, and the table is not wholly from it. */
-    rows: `XIRR and BMXIRR: the rows marked ${SECTION} are from the IRR file's transactions for this client; the other holdings' rows are the base file's figures, the other subtotals their holdings' figures, weighted by market value.`
+    rows: `XIRR and BMXIRR: the rows marked ${SECTION} are from the IRR file's transactions for this client; the other holdings' rows are the base file's figures; ${SLEEVE_WORDS}.`
   };
   var XIRR_CAPTION_DECK = {
-    base: "XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; the asset, product and Grand Total rows are the portfolio file's figures, weighted by market value.",
-    irr: "XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; the asset, product and Grand Total rows are from the transactions file for this client.",
-    mixed: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; the subtotals marked ${SECTION} are from the transactions file for this client, the other subtotals the portfolio file's figures, weighted by market value.`,
-    all: "XIRR and benchmark XIRR (BMXIRR): every row is from the transactions file for this client.",
-    rows: `XIRR and benchmark XIRR (BMXIRR): the rows marked ${SECTION} are from the transactions file for this client; the other holdings' rows are the portfolio file's figures, the other subtotals their holdings' figures, weighted by market value.`
+    base: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; ${SLEEVE_WORDS_DECK} (transactions file).`,
+    all: `XIRR and benchmark XIRR (BMXIRR): each holding's row is from the transactions file for this client; ${SLEEVE_WORDS_DECK}.`,
+    rows: `XIRR and benchmark XIRR (BMXIRR): the rows marked ${SECTION} are from the transactions file for this client; the other holdings' rows are the portfolio file's figures; ${SLEEVE_WORDS_DECK}.`
   };
 
   // app/src/exports/pptx/components/C-08-asset-allocation.ts
