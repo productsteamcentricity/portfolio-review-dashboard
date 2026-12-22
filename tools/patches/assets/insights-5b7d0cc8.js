@@ -5987,7 +5987,8 @@ var __CIO_INSIGHTS = (() => {
     "no-fee-on-file": /\bno fee on file\b/i,
     // W-201: the part-2 guards
     "not-looked-through": /\blooked through\b|\bno holdings statement\b/i,
-    "liquid-at-top": /\bliquid fund\b/i,
+    "liquid-at-top": /\ba liquid fund, held as cash\b/i,
+    // W-247 round 3 (V-219 F1): the note's own words, never a liquid fund's name
     "manager-not-lead": /\bevery current manager\b/i,
     "sovereign-excluded": /\bgovernment (?:paper|securities)\b/i,
     "sector-label-match": /\bdebt\b/i,

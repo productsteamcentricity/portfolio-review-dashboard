@@ -4778,7 +4778,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, aiaOvBands:AIA_OV_BANDS,
     fmt:{pct2:pct2,cr2:cr2,ws:ws}
   };
-  /* CR-0020 (W-206): the shared insight engine (insights-d74497c7.js, SHA-256 d74497c7510d17bf21bd0c6e659b028a14c751dbf7e9bcead6eefb184a0714d5), built by
+  /* CR-0020 (W-206): the shared insight engine (insights-5b7d0cc8.js, SHA-256 5b7d0cc8c2397f50fc8fd890e00bd6a07cdef6ca9be477fabefcfa680180b04b), built by
      scripts/build-insights-legacy.mjs from app/src/insights; never edit it here. The glue hands the adapter this
      engine's company key (normCo) and builds the stock index once per STOCK_RET.
      W-221: the asset is ES2015 syntax (the oldest the build can write); it is evaluated inside try, and every call into it
@@ -10774,7 +10774,8 @@ var __CIO_INSIGHTS = (() => {
     "no-fee-on-file": /\bno fee on file\b/i,
     // W-201: the part-2 guards
     "not-looked-through": /\blooked through\b|\bno holdings statement\b/i,
-    "liquid-at-top": /\bliquid fund\b/i,
+    "liquid-at-top": /\ba liquid fund, held as cash\b/i,
+    // W-247 round 3 (V-219 F1): the note's own words, never a liquid fund's name
     "manager-not-lead": /\bevery current manager\b/i,
     "sovereign-excluded": /\bgovernment (?:paper|securities)\b/i,
     "sector-label-match": /\bdebt\b/i,
