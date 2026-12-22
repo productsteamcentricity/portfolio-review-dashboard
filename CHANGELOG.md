@@ -13,7 +13,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   part names, content types, relationships, well-formed XML and namespaces, slide, master and layout ids and links, shape ids,
   empty required elements) runs on decks of both dashboards in `tests/exports/pptx/deck-health.test.ts`.
   `tools/patches/2026-12-22-deck-package-health.js`; KI-150 updated.
-- `index.html` MD5 `F4B66A0563DCA6E83C375FE050C5431F` → `9FB875B96F64F6B73FAC57C6AF80116D` (15,865,107 → 15,867,251 bytes; applied after `2026-12-22-cr0027-ips-round4-arbitrage.js`, the last script of release/batch-4).
+- `index.html` MD5 `F4B66A0563DCA6E83C375FE050C5431F` → `9FB875B96F64F6B73FAC57C6AF80116D` (15,865,107 → 15,867,251 bytes, SHA-256 `ca30ac3051ca4003d5b25e29d38015b0d83cdd093529c694334e2edf9597e79e`; applied after `2026-12-22-cr0027-ips-round4-arbitrage.js`, the last script of release/batch-4).
 
 ### One combined release, `release/batch-4` (CR-0020, CR-0022, CR-0025, CR-0027; in review until the Moderator marks it published)
 - The eight further CIO pages (CR-0020 stages 2 and 3, new dashboard), CIO pages 1 and 2 on the current dashboard (CR-0020 part
