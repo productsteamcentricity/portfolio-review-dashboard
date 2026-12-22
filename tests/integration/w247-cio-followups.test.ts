@@ -344,3 +344,37 @@ describe('(5) round 2: the Single Scheme name and the allocation figures agree w
     assert.ok(scopes >= 3);
   });
 });
+
+// ------------------------------------------------------------------------------------------------- (6) round 3, V-219 F1
+//   The review's liquid-fund book (Rs 50 Cr): 360 ONE Liquid Rs 8 + 7 Cr on two rows (the IPS Single Scheme row's line, 30.0%),
+//   Axis Large Cap Rs 6 + 6 Cr (B5's line, 24.0%, liquid funds set aside). The summed sentence names the row's line, a liquid fund,
+//   and the note on the liquid fund still prints: the guard is heard by the note's own words ("a liquid fund, held as cash"), never
+//   by a fund's name. Before: the note was dropped on both dashboards. Both dashboards print the same.
+const LIQ_BOOK = [{"client":"Sample Client A","name":"360 ONE Liquid Fund-Reg(G)","cat":"Liquid","asset":"Debt","folio":"V219-21","amc":"360 ONE","product":"Mutual Funds","dist":"Centricity","units":1777,"invested":64000000,"mv":80000000,"xirr":12.1,"bmxirr":11.8,"days":1100,"purchase":[2023,11,27]},{"client":"Sample Client B","name":"360 ONE Liquid Fund(G)","cat":"Liquid","asset":"Debt","folio":"V219-22","amc":"360 ONE","product":"Mutual Funds","dist":"Centricity","units":1814,"invested":56000000,"mv":70000000,"xirr":12.1,"bmxirr":11.8,"days":1100,"purchase":[2023,11,27]},{"client":"Sample Client A","name":"Axis Large Cap Fund-Reg(G)","cat":"Large Cap Fund","asset":"Equity","folio":"V219-23","amc":"Axis","product":"Mutual Funds","dist":"Centricity","units":1851,"invested":48000000,"mv":60000000,"xirr":12.1,"bmxirr":11.8,"days":1100,"purchase":[2023,11,27]},{"client":"Sample Client B","name":"Axis Large Cap Fund(G)","cat":"Large Cap Fund","asset":"Equity","folio":"V219-24","amc":"Axis","product":"Mutual Funds","dist":"Centricity","units":1888,"invested":48000000,"mv":60000000,"xirr":12.1,"bmxirr":11.8,"days":1100,"purchase":[2023,11,27]},{"client":"Sample Client A","name":"SBI Large Cap Fund-Reg(G)","cat":"Large Cap Fund","asset":"Equity","folio":"V219-25","amc":"SBI","product":"Mutual Funds","dist":"Centricity","units":1925,"invested":80000000,"mv":100000000,"xirr":12.1,"bmxirr":11.8,"days":1100,"purchase":[2023,11,27]},{"client":"Sample Client B","name":"HDFC Flexi Cap Fund-Reg(G)","cat":"Flexi Cap Fund","asset":"Equity","folio":"V219-26","amc":"HDFC","product":"Mutual Funds","dist":"Centricity","units":1962,"invested":64000000,"mv":80000000,"xirr":12.1,"bmxirr":11.8,"days":1100,"purchase":[2023,11,27]},{"client":"Sample Client A","name":"Kotak Flexicap Fund-Reg(G)","cat":"Flexi Cap Fund","asset":"Equity","folio":"V219-27","amc":"Kotak","product":"Mutual Funds","dist":"Centricity","units":1999,"invested":40000000,"mv":50000000,"xirr":12.1,"bmxirr":11.8,"days":1100,"purchase":[2023,11,27]}];
+const NOTE = '360 ONE Liquid is larger still but is a liquid fund, held as cash.';
+const SUMMED_LIQ = /That adds its two holdings together; the IPS table's Single Scheme row reads the largest scheme with its plans, options, folios and holders added, 360 ONE Liquid Fund-Reg\(G\), at 30\.0%\./;
+describe('(6) round 3, V-219 F1: a liquid fund named as the row\'s line keeps the liquid-fund note, on both dashboards', () => {
+  test('the new dashboard and the current page print the name, the row\'s figure and the note; the IPS row agrees', async () => {
+    const { printPage } = await import('../../app/src/insights/index.ts');
+    const rc = { id: 'w247-liq', ipsProfile: 1, title: 'liquid', note: 'synthetic', book: LIQ_BOOK };
+    const bytes = bookBytes(loadSheetJS(), LIQ_BOOK as never);
+    const store = ba.storeOf(rc as never, bytes);
+    const r = cioRunOfState(store.get(), REFS4) as unknown as { run: { text: { page1: never } }; facts: { detail: { ips: { v: { rows: Row5[] } } } } };
+    const sn = r.facts.detail.ips.v.rows.find((x) => x.key === 'snScheme')!;
+    assert.deepEqual([sn.subject, sn.subjectHoldings, sharePct(sn.actual!)], ['360 ONE Liquid Fund-Reg(G)', 2, '30.0%']);
+    const t = printPage(r.run.text.page1);
+    assert.match(t, SUMMED_LIQ, t);
+    assert.ok(t.includes(NOTE), t);
+    const { runLive } = await import('../parity/both-live.ts');
+    const live = await runLive({ id: rc.id, base: bytes, asOn: ba.AS_ON, family: 'Sample Family', plan: [] });
+    const g = globalThis as never as Record<string, never> & { getIPSData: (m: unknown) => { profs: string[]; rows: never; actuals: never; snSchemeOf: { name: string } }; ENGINE: { insights: { run: (i: unknown) => never; pagesText: (r: never) => string } } };
+    const ips = g.getIPSData(live.model);
+    const lr = g.ENGINE.insights.run({ model: live.model, familyModel: null, scopeKey: 'family', asOf: '2026-11-30', ref: g.REFDATA, stocks: REFS4.stocks!, erTable: g.MF_ER_TABLE ?? null,
+      ips: { profileIdx: 1, profs: ips.profs, rows: ips.rows, actuals: ips.actuals, schemeLine: ips.snSchemeOf ?? null }, cost: null });
+    const lsn = (lr as { facts: { detail: { ips: { v: { rows: Row5[] } } } } }).facts.detail.ips.v.rows.find((x) => x.key === 'snScheme')!;
+    assert.deepEqual([lsn.subject, lsn.subjectHoldings, sharePct(lsn.actual!)], ['360 ONE Liquid Fund-Reg(G)', 2, '30.0%']);
+    const lt = g.ENGINE.insights.pagesText(lr);
+    assert.match(lt, SUMMED_LIQ, lt);
+    assert.ok(lt.includes(NOTE), lt);
+  });
+});

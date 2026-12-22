@@ -70,7 +70,7 @@ export const GUARD_AUDIBLE: Readonly<Record<Guard['code'], RegExp>> = Object.fre
   'category-as-written': /\bstated categor(?:y|ies)\b|\bstate their categor|\bcategory (?:as|the schemes?) state/i, 'plan-from-name': /\bscheme names?\b/i, 'joint-holders': /\bholders\b/i,
   'benchmark-choice': /\bbenchmark\b/i, 'rank-date': /\bcategory comparison\b/i, 'no-fee-on-file': /\bno fee on file\b/i,
   // W-201: the part-2 guards
-  'not-looked-through': /\blooked through\b|\bno holdings statement\b/i, 'liquid-at-top': /\bliquid fund\b/i,
+  'not-looked-through': /\blooked through\b|\bno holdings statement\b/i, 'liquid-at-top': /\ba liquid fund, held as cash\b/i, // W-247 round 3 (V-219 F1): the note's own words, never a liquid fund's name
   'manager-not-lead': /\bevery current manager\b/i, 'sovereign-excluded': /\bgovernment (?:paper|securities)\b/i,
   'sector-label-match': /\bdebt\b/i, 'return-data-to-confirm': /\bto be confirmed\b/i, 'hybrid-no-split': /\bno split\b/i,
   'contribution-not-attribution': /\bgain\b/i, 'name-rule': /\bindex of another kind\b/i, 'hedged-net': /\bnet of (?:the )?hedges?\b/i,
