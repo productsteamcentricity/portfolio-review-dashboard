@@ -49,8 +49,8 @@ const live = (async () => {
   const c = String(rows[0].client).trim();
   const m = E.computeReview(rows.filter((h: Any) => String(h.client || '').trim() === c), g.REFDATA, { familyName: c, asOnDate: b.asOn.text });
   decks.push({ label: 'one client, tab analytics', bytes: await write(m, 'analytics') });
-  // a deck written as the page's download buttons ask (no options: a blob there) and with compression, as a nodebuffer
-  decks.push({ label: 'tab amc, compressed', bytes: new Uint8Array(await E.buildPPTX(L.model, Ppt, 'amc').write({ outputType: 'nodebuffer', compression: true })) });
+  // a deck written with compression asked beside an output type: PptxGenJS 3.12 then stores, and so does the corrected write
+  decks.push({ label: 'tab amc, compression asked', bytes: new Uint8Array(await E.buildPPTX(L.model, Ppt, 'amc').write({ outputType: 'nodebuffer', compression: true })) });
   return decks;
 })();
 
@@ -108,9 +108,11 @@ describe('W-248: the package validator', () => {
 });
 
 describe('W-248: the decks of both dashboards are healthy', () => {
-  test('the current dashboard: full deck, five tab downloads with tables, a client download, a compressed write', async () => {
+  test('the current dashboard: full deck, five tab downloads with tables, a client download, a write with compression asked', async () => {
     const decks = await live;
     for (const d of decks) assert.deepEqual(findingLines(deckHealth(d.bytes)), [], d.label);
+    // review V-218 F1: the library's own compression choice is kept (an output type given: every entry stored)
+    assert.deepEqual([...new Set(unzip(decks.find((d) => d.label === 'tab amc, compression asked')!.bytes).entries.map((e) => e.method))], [0], 'stored, as the library writes it');
     // the deck names a single slide master, and the content types list it once
     const ct = dec.decode(unzip(decks[0]!.bytes).files.get('[Content_Types].xml')!);
     assert.equal((ct.match(/slideMaster\d+\.xml/g) ?? []).length, 1, 'one slide-master override');

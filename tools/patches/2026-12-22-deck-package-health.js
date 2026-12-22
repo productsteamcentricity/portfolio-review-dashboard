@@ -10,9 +10,12 @@
        slide gets the next free id of that slide. (PptxGenJS numbers a table
        apart from the slide's other shapes.)
    Every other byte of every part stays as the library wrote it: same parts,
-   same order, same dates, same compression. The deck's write() keeps its
-   signature (outputType, compression), so the page's two download buttons
-   and every test that writes a deck get the corrected package.
+   same order, same dates, and the compression PptxGenJS 3.12 itself chooses
+   (an outputType given: stored, compression ignored; "STREAM": a nodebuffer;
+   no outputType: a blob, deflated when compression is asked). The deck's
+   write() keeps its signature (outputType, compression), so the page's two
+   download buttons (write({outputType:'blob'}): stored, as before) and every
+   test that writes a deck get the corrected package.
 
    Where: exporters script, the end of buildPPTX (one insertion before its
    "return pptx;"). JSZip is the one PptxGenJS bundles (window.JSZip).
@@ -47,7 +50,7 @@ const RET_NEW = '      try{ var d=(typeof TOPIC_SLIDES!==\'undefined\')?TOPIC_SL
   '        });\n' +
   '      }\n' +
   '      p.write=function(props){\n' +
-  '        var o=(props&&typeof props==="object")?props:{outputType:props}, type=o.outputType||"blob";\n' +
+  '        var o=(props&&typeof props==="object")?props:{outputType:props}, t=o.outputType, type=t==="STREAM"?"nodebuffer":(t||"blob"), deflate=!!o.compression&&(!t||t==="STREAM");   /* the library\'s own choice */\n' +
   '        return w0.call(p,{outputType:"arraybuffer"}).then(function(buf){ return JSZip.loadAsync(buf); }).then(function(z){\n' +
   '          var parts=[z.file("[Content_Types].xml")].concat(z.file(/^ppt\\/slides\\/slide\\d+\\.xml$/));\n' +
   '          return Promise.all(parts.map(function(f){ return f.async("string"); })).then(function(t){\n' +
@@ -55,7 +58,7 @@ const RET_NEW = '      try{ var d=(typeof TOPIC_SLIDES!==\'undefined\')?TOPIC_SL
   '              var x=k===0?t[0].replace(/<Override PartName="\\/([^"]+)"[^>]*\\/>/g,function(m,n){ return z.file(n)?m:""; }):slideIds(t[k]);\n' +
   '              if(x!==t[k]) z.file(f.name,x,{date:f.date});\n' +
   '            });\n' +
-  '            return z.generateAsync({type:type,compression:o.compression?"DEFLATE":"STORE"});\n' +
+  '            return z.generateAsync({type:type,compression:deflate?"DEFLATE":"STORE"});\n' +
   '          });\n' +
   '        });\n' +
   '      };\n' +

@@ -23456,7 +23456,7 @@ var __CIO_INSIGHTS = (() => {
         });
       }
       p.write=function(props){
-        var o=(props&&typeof props==="object")?props:{outputType:props}, type=o.outputType||"blob";
+        var o=(props&&typeof props==="object")?props:{outputType:props}, t=o.outputType, type=t==="STREAM"?"nodebuffer":(t||"blob"), deflate=!!o.compression&&(!t||t==="STREAM");   /* the library's own choice */
         return w0.call(p,{outputType:"arraybuffer"}).then(function(buf){ return JSZip.loadAsync(buf); }).then(function(z){
           var parts=[z.file("[Content_Types].xml")].concat(z.file(/^ppt\/slides\/slide\d+\.xml$/));
           return Promise.all(parts.map(function(f){ return f.async("string"); })).then(function(t){
@@ -23464,7 +23464,7 @@ var __CIO_INSIGHTS = (() => {
               var x=k===0?t[0].replace(/<Override PartName="\/([^"]+)"[^>]*\/>/g,function(m,n){ return z.file(n)?m:""; }):slideIds(t[k]);
               if(x!==t[k]) z.file(f.name,x,{date:f.date});
             });
-            return z.generateAsync({type:type,compression:o.compression?"DEFLATE":"STORE"});
+            return z.generateAsync({type:type,compression:deflate?"DEFLATE":"STORE"});
           });
         });
       };
