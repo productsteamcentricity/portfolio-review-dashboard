@@ -4,6 +4,21 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (CR-0020 follow-ups, W-247; in review, released after release/batch-4)
+- **CIO pages, amounts beside a limit** (KI-539, both dashboards' pages): a cost in basis points beside the profile's ceiling prints
+  on the side its verdict takes (one more decimal when the whole figure would sit on the ceiling), and an amount across a limit never
+  prints as nil (basis points above the ceiling, rupees a year above it, rupees beyond a cap, a limit or a band edge: whole rupees in a
+  sentence, more decimals in a Crore column); a PMS or AIF line under its minimum ticket prints under it. No verdict changes.
+- **The fund-house check with no IPS profile chosen** judges the 20% cap by the one two-decimal rule of the five limits.
+- **The Single Scheme row's name** (KI-544, both dashboards): the CIO pages name the line the row reads, the largest scheme in scope
+  with its plans, options, folios and holders added; the sentence for a summed line says what the row reads.
+- **Data and methodology page:** where the IPS section shows a row outside its limit that the CIO pages leave out for its size, one
+  sentence gives the count (review V-215 F2). Record: [CR-0020](docs/change-requests/CR-0020-cio-observation-pages.md).
+- The current page's insights bundle rebuilt (`tools/patches/assets/insights-57524507.js`, 893,652 bytes) and the CR-0020 page script hands
+  the IPS tab's Single Scheme line to the adapter: `index.html` MD5 `70CF53DA10C154006D1F84A6041488C6` (15,864,736 bytes, SHA-256
+  `4a3ba0c074334be0539352a7ace588389ff7742ccbf52f941ccc7fc227000256`), main's page (`CAE808D0191324B7988F5A180114E5A4`) and the six
+  scripts not on main in file-name order. On the parity books' pinned scopes no text, slide or sheet moves.
+
 ### Changed (CR-0027, both dashboards; in review)
 - **IPS Profile Compliance, the allocation rows** are measured on market value with the hybrid schemes' sleeves (the owner's
   decision OD-13, KI-066), on both dashboards: Equity (Debt) is the class's market value plus each Hybrid holding's equity

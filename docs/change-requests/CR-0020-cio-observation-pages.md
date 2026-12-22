@@ -128,6 +128,21 @@ with no ratio is counted at nil), so every page that states a coverage of one re
 - **Checks:** `tools/regression/CR-0020-cio-pages.js`; `tests/parity/cio-live-ips.test.ts` (no CIO sentence contradicts the
   same scope's IPS rows, or the IPS and Asset Allocation slides of the same deck); the adapter and deck-plan unit tests.
 
+## Follow-ups closed (W-247, 22 Dec 2026; in review, released after release/batch-4)
+
+- **Amounts beside a limit (KI-539).** A cost in basis points beside the ceiling prints on the side its verdict takes (one more
+  decimal when the whole figure would sit on the ceiling), and an amount across a limit never prints as nil: basis points above
+  the ceiling, rupees a year above it, rupees beyond a cap, a limit or a band edge (whole rupees in a sentence, more decimals in a
+  Crore column); a PMS or AIF line under its minimum ticket prints under it. Verdicts are unchanged.
+- **The fund-house check with no profile chosen** judges the overlap section's 20% cap by the one two-decimal rule of the five
+  limits (the owner, 22 Dec 2026: only above is a breach), so a house printed at the cap is inside it.
+- **The Single Scheme row's name (KI-544).** The pages name the line the row reads, the largest scheme in scope with its plans,
+  options, folios and holders added (CR-0024), on both dashboards; the CIO-B5 sentence for a summed line says what the row reads.
+- **Small IPS differences (review V-215 F2).** Where the IPS section shows a row outside its limit and the CIO pages leave the
+  breach out for its size (the floors are unchanged), the Data and methodology page says so in one sentence with the count.
+- Test: `tests/integration/w247-cio-followups.test.ts`. The current page's bundle is rebuilt (`insights-57524507.js`) and the page
+  is main's page and the six scripts not on main in file-name order: MD5 `70CF53DA10C154006D1F84A6041488C6`, 15,864,736 bytes.
+
 ## Open follow-ups
 
 - Page 1's order when a direct-share concentration and a fund-house cap are both present: the overlap finding is to be sized by
@@ -137,6 +152,5 @@ with no ratio is counted at nil), so every page that states a coverage of one re
 - The eight further pages on the current dashboard are a separate change request (it carries pages 1 and 2, part B below).
 - How a cell with no figure looks on screen (a dash with a small reason code) against the slide (the code in brackets) is the
   owner's to rule (review V-207 F6).
-- A figure beside a limit in rupees or basis points (the cost ceiling, the minimum ticket, the sub-scale floor) keeps its usual
-  rounding: [KI-539](../KNOWN_ISSUES.md).
+- The allocation item's share beside its band edge prints one decimal: [KI-545](../KNOWN_ISSUES.md).
 - The current dashboard: the coverage base of the sector item differs between the dashboards (KI-542).
