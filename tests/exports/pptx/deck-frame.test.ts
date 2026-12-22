@@ -36,9 +36,10 @@ const RO: Array<[string, string, boolean, string | null]> = [
   ['C-07', 'review-snapshot', true, null],
   ['C-03:portfolio-overview', 'portfolio-overview', true, null], ['C-08', 'portfolio-overview', true, null],
   ['C-09', 'portfolio-overview', false, NS], ['C-10', 'portfolio-overview', false, NS], ['C-11', 'portfolio-overview', false, NS], ['C-12', 'portfolio-overview', true, null], // W-180: C-12 'always' (manifest)
-  ['C-13', 'observations', false, NS], ['C-14', 'observations', false, NS],
+  ['C-44', 'observations', false, NS], ['C-13', 'observations', false, NS], ['C-14', 'observations', false, NS], // CR-0020: C-44 opens the section
   ['C-03:analytics-overlap', 'analytics-overlap', true, null], ['C-15:current', 'analytics-overlap', true, null],
   ['C-16:current', 'analytics-overlap', false, 'No debt look-through in this review'], ['C-17:current', 'analytics-overlap', false, NS],
+  ['C-45', 'analytics-overlap', false, NS], // CR-0020: beside the Overlap Matrix
   ['C-24', 'analytics-overlap', false, NS], ['C-18', 'analytics-overlap', false, NS], ['C-19', 'analytics-overlap', false, NS],
   ['C-20:current', 'analytics-overlap', true, null], ['C-42', 'analytics-overlap', false, NS], ['C-43', 'analytics-overlap', false, NS],
   ['C-03:holdings-performance', 'holdings-performance', true, null], ['C-21', 'holdings-performance', true, null], ['C-22', 'holdings-performance', true, null],

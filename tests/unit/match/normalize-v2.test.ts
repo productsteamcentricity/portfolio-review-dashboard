@@ -23,7 +23,8 @@ describe('normalizeV2', () => {
   test('letters and digits split; spaces collapsed before the compounds', () => {
     assert.deepEqual(normalizeV2('UTI Nifty200 Momentum 30 Index Fund-Reg(G)'), normalizeV2('UTI Nifty 200 Momentum 30 Index Fund - Regular Plan - Growth Option'));
     assert.deepEqual(normalizeV2('Zeta Multi - Cap Fund'), ['zeta', 'multicap', 'fund']);
-    assert.deepEqual(normalize('Zeta Multi - Cap Fund'), ['zeta', 'multi', 'cap', 'fund'], 'the legacy normaliser is unchanged');
+    /* CR-0021: the legacy normaliser (and the live page's) now collapses spaces too */
+    assert.deepEqual(normalize('Zeta Multi - Cap Fund'), ['zeta', 'multicap', 'fund'], 'the legacy normaliser collapses spaces as well');
   });
 
   test('the extra compounds and synonyms', () => {

@@ -242,7 +242,9 @@ describe('W-118b2: the workbook follows the scope picked on the page', () => {
         assert.deepEqual(readMe(wb, 'Purpose'), ['Portfolio review of the scope picked on screen, named in the Scope row; the sheets drawn for the whole family are left out, each named below.']);
         assert.deepEqual(readMe(wb, 'Equity Analytics sheet'), ['The equity look-through of section 4 for the scope picked on screen, named in its first row.']);
         const clientSheet = kind === 'client' ? [clientSheetNames(buildHoldingsVM(review).clients.map((c) => c.title))[buildHoldingsVM(review).clients.findIndex((c) => ds.clientIds.includes(c.key))]!] : [];
-        assert.deepEqual(names(wb), [SHEETS.readMe, SHEETS.sources, SHEETS.overview, SHEETS.observations, SHEETS.equityAnalytics, SHEETS.debtAnalytics, SHEETS.overlap, SHEETS.fundHouses, ...clientSheet, SHEETS.audit, SHEETS.manifest]);
+        // W-205 round 3: the two CIO pages of the scope picked, after Observations, naming the scope in their first row
+        for (const sh of [SHEETS.cioPage1, SHEETS.cioPage2]) assert.ok(tab(wb, sh)[1]!.includes(`Scope: ${ds.label}`), `${sh}: the scope`);
+        assert.deepEqual(names(wb), [SHEETS.readMe, SHEETS.sources, SHEETS.overview, SHEETS.observations, SHEETS.cioPage1, SHEETS.cioPage2, SHEETS.equityAnalytics, SHEETS.debtAnalytics, SHEETS.overlap, SHEETS.fundHouses, ...clientSheet, SHEETS.audit, SHEETS.manifest]);
 
         // W-126 (D48): the scoped Portfolio Overview, cell by cell
         assert.ok(checkScopedOverview(wb, s, key) > 0);

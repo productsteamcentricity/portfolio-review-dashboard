@@ -26,8 +26,12 @@ describe('legacy name lists', () => {
       blocks: BLOCKS.map((b) => b.key).sort(),
       exactOnly: EXACT_ONLY.map((e) => e.key).sort(),
     };
+    /* CR-0021: the live page also pins lines of the owner's renamed-scheme list (data/owner/fund-aliases.json), which the
+       new dashboard reads itself (ownerAliases, with its guards); a page pin equal to a line's key and Regular target is that */
+    const OWNER = new Set((JSON.parse(fs.readFileSync(path.join(REPO, 'data', 'owner', 'fund-aliases.json'), 'utf8')) as { aliases: Array<{ key: string; regular: string }> }).aliases.map((x) => x.key + ' -> ' + x.regular));
+    const portPins = new Set(PINS.map((p) => p.key + ' -> ' + p.target));
     const legacy = {
-      pins: live.pins.map((p) => p.key + ' -> ' + p.target).sort(),
+      pins: live.pins.map((p) => p.key + ' -> ' + p.target).filter((p) => portPins.has(p) || !OWNER.has(p)).sort(),
       blocks: [...live.blocks].sort(),
       exactOnly: [...new Set(live.exactOnly)].sort(),
     };

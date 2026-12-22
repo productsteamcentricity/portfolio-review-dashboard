@@ -37,6 +37,10 @@ import { exportGateOf } from '../store.ts';
 import { OverlapDownload } from '../components/overlap-download.tsx';
 import { overlapImageFileName } from '../../views/labels.ts';
 import { deckScopeOf } from '../../views/deck-picker-vm.ts';
+// CR-0020 (D239.1, .4): page 2 of the CIO pages under the fund overlap, where an analyst reads duplication
+import { cioRunOfState } from '../store.ts';
+import { cioPage2VM } from '../../views/cio-pages-vm.ts';
+import { CioPage2 } from '../components/cio-page2.tsx';
 
 /** Section 4 before a base file is accepted. */
 export const ANALYTICS_EMPTY = 'Nothing to show yet: upload and accept a base file in section 1.';
@@ -144,6 +148,7 @@ export function S4Analytics({ store, state }: { store: Store; state: AppState })
                     )}
                   />
                   <InsightLine id="overlap-insight" text={overlapInsight(overlapViewOf(scope, state.overlap, review, review.displayUnit), state.observations.mode)} />
+                  <CioPage2Block state={state} scope={scope} label={picked.label} />
                 </>
               )
               : null}
@@ -169,4 +174,27 @@ export function S4Analytics({ store, state }: { store: Store; state: AppState })
         )}
     </>
   );
+}
+
+/** CR-0020: the heat map of page 2: every fund of the scope's overlap (the engine's chart spec takes the same funds), once per
+ * scope result and unit, apart from section 4's own choice. */
+const allFundsCache = new WeakMap<ScopeLookthrough, { key: string; vm: OverlapVM }>();
+function allFundsOverlap(scope: ScopeLookthrough, review: Review): OverlapVM {
+  const key = JSON.stringify([review.displayUnit, review.holdings.length]);
+  const hit = allFundsCache.get(scope);
+  if (hit && hit.key === key) return hit.vm;
+  const selection = selectOverlap(scope.overlap, { selected: scope.overlap.funds.map((f) => f.index), thresholdPct: 0 });
+  const vm = buildOverlapVM({ result: scope.overlap, selection, holdings: review.holdings, unit: review.displayUnit });
+  allFundsCache.set(scope, { key, vm });
+  return vm;
+}
+
+/** CR-0020: page 2 of the CIO pages for the scope on screen. */
+function CioPage2Block({ state, scope, label }: { state: AppState; scope: ScopeLookthrough; label: string }) {
+  const run = cioRunOfState(state);
+  if (!run || 'why' in run || !state.review) return null;
+  const vm = cioPage2VM(run);
+  if (!vm) return null;
+  const matrix = vm.mode === 'page' && vm.heatFunds.length >= 2 && scope.overlap.unavailable === null ? allFundsOverlap(scope, state.review) : null;
+  return <CioPage2 vm={vm} matrix={matrix} scopeLabel={label} />;
 }

@@ -59,6 +59,8 @@ import { proposedFundsSheet, type ProposedFundsSheetInput } from './sheets/propo
 export type { LookthroughExport } from './sheets/equity-analytics.ts';
 // W-89 (E-86): the Observations sheet, written only when the input carries the observations.
 import { observationsSheet, type ObservationsExport } from './sheets/observations.ts';
+import { cioPage1Sheet, cioPage2Sheet, cioUploadNote, type CioPagesExport } from './sheets/cio-pages.ts';
+export type { CioPagesExport } from './sheets/cio-pages.ts';
 export type { ObservationsExport } from './sheets/observations.ts';
 // W-118b2 (D19, D24 revised (b), D36): the scope picked on the page and section 4's overlap choice.
 import type { DeckScope } from '../../views/deck-picker-vm.ts';
@@ -157,6 +159,9 @@ export type WorkbookInput = {
   /** W-89 (E-86): section 3's observations of the family scope, as the deck runs them (sheets/observations.ts
    * workbookObservationsOf); the Observations sheet (§14 sheet 6) is written only when it is present. */
   observations?: ObservationsExport;
+  /** CR-0020 (W-205 round 3): the two CIO pages (sheets/cio-pages.ts), from the store's run with the analyst's edits and ticks;
+   * the two sheets are written only when it is present. */
+  cioPages?: CioPagesExport;
   /** W-106 (KI-422, KI-423a): the review mode at the click (the store's observations.mode). The Read Me Mode row prints its
    * label (MODE_LABEL, as the screen's mode selector) and _manifest a `mode` row its code; absent: the Read Me row is
    * NOT AVAILABLE and _manifest has no `mode` row. */
@@ -392,6 +397,7 @@ export function buildContext(input: WorkbookInput): BuildContext {
   if (vm.matrices.distributor.shown) { if (scope) family(SHEETS.distributors); else sheets.push(SHEETS.distributors); }
   else leftOut.push({ sheet: SHEETS.distributors, reason: 'fewer than two distributors hold included holdings' });
   if (input.observations) sheets.push(SHEETS.observations); // W-89 (E-86): §14 sheet 6, before the look-through sheets
+  if (input.cioPages) sheets.push(SHEETS.cioPage1, SHEETS.cioPage2); // CR-0020 (W-205 round 3): the two CIO pages
   if (input.lookthrough) sheets.push(SHEETS.equityAnalytics, SHEETS.debtAnalytics, SHEETS.overlap); // M4c (A32): §14 sheets 7, 8, 9, before the client sheets (11)
   if (input.lookthrough) sheets.push(SHEETS.fundHouses); // W-114 (D8): right after Overlap, so §14 sheets 7, 8, 9 keep their order
   // W-118b2: the names as computed over ALL clients (a client's sheet has one name at every scope)
@@ -450,6 +456,10 @@ export function overviewSheets(input: WorkbookInput): { ctx: BuildContext; sheet
   const names = new Map(input.holdings.map((h) => [h.holdingId, h.instrument] as const));
   const label = (id: string): string => names.get(id) ?? 'Holding without a name';
   if (input.observations) sheets.push(observationsSheet(input.observations, { asOnText: input.vm.meta.asOnText, label, ...(input.lookthrough ? { lookthrough: input.lookthrough } : {}), ...(scoped ? { scopeKey: key } : {}) })); // W-89; W-118b2
+  if (input.cioPages) {
+    const up = cioUploadNote(input.lookthrough, key, label);
+    sheets.push(cioPage1Sheet(input.cioPages, up), cioPage2Sheet(input.cioPages, up)); // CR-0020 (W-205 round 3)
+  }
   if (input.lookthrough) {
     sheets.push(equityAnalyticsSheet(input.lookthrough, label, key), debtAnalyticsSheet(input.lookthrough, label, key), overlapSheet(input.lookthrough, label, key, input.overlap));
     /* W-114 (D8): the fund houses of the scope, from the screen's own view-model (buildAmcVM) in the overview's display unit */

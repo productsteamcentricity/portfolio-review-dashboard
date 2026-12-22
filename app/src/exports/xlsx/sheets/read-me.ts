@@ -15,6 +15,10 @@ export const READ_ME_PURPOSE = 'Portfolio overview of one family: the holdings a
   + 'product and liquidity, and the client and distributor allocations. Every allocation cell is a formula over the '
   + 'holdings sheet, so a change there recalculates the overview.';
 
+/** CR-0020 (W-205 round 3): the Read Me line of the two CIO pages sheets. Default awaiting the owner. */
+export const CIO_PAGES_READ_ME = 'Portfolio Observations and Funds Doing the Same Job: the two CIO pages for the scope picked on screen, as the screen '
+  + 'and slides C-44 and C-45 print them (an analyst\'s edit in place of the engine\'s text, the engine\'s text beside it, and whether '
+  + 'the item is in the deck). Under each item of page 1, the figures it rests on, one number a cell with its base; page 2 lists its tables.';
 /** W-89: the Read Me line of the Observations sheet. Default awaiting the owner. W-126, D47 (b) (the Moderator's decision under the
  * owner's delegation of 10 Dec 2026; he can overturn it): its last sentence "The scope picked on screen does not change this
  * sheet." is dropped (untrue since the workbook follows the scope, D19). */
@@ -109,6 +113,10 @@ export function readMeSheet(ctx: BuildContext): SheetSpec {
   if (ctx.input.observations) {
     // W-89 (E-86): default awaiting the owner (the wording; ticket check W-89 amendment 11).
     add('Observations sheet', lt(OBSERVATIONS_READ_ME));
+  }
+  if (ctx.input.cioPages) {
+    // CR-0020 (W-205 round 3): default awaiting the owner (the wording)
+    add('CIO pages sheets', CIO_PAGES_READ_ME);
   }
   if (ctx.input.lookthrough) {
     // A31: one line per look-through sheet (architecture §14 sheets 7, 8, 9), as the sheets above are described.

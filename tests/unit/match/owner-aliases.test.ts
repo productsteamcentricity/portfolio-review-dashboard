@@ -96,6 +96,13 @@ describe('owner fund aliases: the file', () => {
   });
 });
 
+/* CR-0021: lines 18 and 21 are also pins of the live page's ALIASES (it does not read this list), mirrored in the port's
+ * PINS; the pin step answers before the owner-alias step, with the same fund (crosswalk: both 'alias-pin', 'pinned').
+ * The page's other pins of this list (lines 1 to 9, 12, 14 to 16) are not in the port: the new dashboard reads the list
+ * itself, with its guards (the second key, the plan targets). */
+const PINNED_LINES: ReadonlySet<number> = new Set([18, 21]);
+const stepOf = (line: number): 'pin' | 'owner-alias' => (PINNED_LINES.has(line) ? 'pin' : 'owner-alias');
+
 describe('owner fund aliases: each approved line (real data/refdata)', () => {
   for (const raw of FILE.aliases) {
     const a = table.byKey.get(raw.key as string)!;
@@ -105,7 +112,7 @@ describe('owner fund aliases: each approved line (real data/refdata)', () => {
         return;
       }
       for (const spelling of [`${a.oldName}(G)`, `${a.oldName}-Reg(G)`, `${a.oldName} - Regular Plan - Growth`]) {
-        assert.deepEqual(matchInstrumentDetail(spelling, '', REG, undefined, opts), { key: a.regular, step: 'owner-alias' }, spelling);
+        assert.deepEqual(matchInstrumentDetail(spelling, '', REG, undefined, opts), { key: a.regular, step: stepOf(a.line) }, spelling);
       }
       const d = `${a.oldName} - Direct Plan - Growth`;
       assert.deepEqual(matchInstrumentDetail(d, '', DIR, undefined, opts), { key: a.direct, step: 'owner-alias' }, d);
@@ -115,15 +122,16 @@ describe('owner fund aliases: each approved line (real data/refdata)', () => {
   }
 
   /* Without its alias, what the new build's matcher (NEW_BUILD_MATCHING: KI-036, KI-101, the stricter regime the owner
-   * chose on 26 Nov 2026, the second normaliser and the candidate-side word guard) gives each old name. Twenty give no
-   * match (the five AMFI spellings of lines 18 to 22 and line 23 among them); two (lines 12 and 13, the Multicap renames) still give
-   * another fund, which their aliases cover. Any change here shows. */
+   * chose on 26 Nov 2026, the second normaliser and the candidate-side word guard) gives each old name. Twenty-one give no
+   * match (the AMFI spellings of lines 19, 20 and 22 and line 23 among them; line 13 since CR-0021, a name carrying the number 35
+   * takes only a candidate carrying it); one (line 12, a Multicap rename) still gives another fund, which its alias covers. Any
+   * change here shows. */
   const WITHOUT_ALIAS: Readonly<Record<number, string | null>> = {
     1: null, 2: null, 3: null, 4: null,
     5: null, 6: null, 7: null,
-    8: null, 9: null, 11: null, 12: 'Kotak Multi Cap Fund-Reg(G)', 13: 'Motilal Oswal Multi Cap Fund-Reg(G)', 14: null, 15: null, 16: null,
+    8: null, 9: null, 11: null, 12: 'Kotak Multi Cap Fund-Reg(G)', 13: null, 14: null, 15: null, 16: null,
     17: null,
-    18: null, 19: null, 20: null, 21: null, 22: null, 23: null,
+    18: 'UTI Focused Fund-Reg(G)', 19: null, 20: null, 21: 'Navi Nifty Smallcap250 Momentum Quality 100 Index Fund-Reg(G)', 22: null, 23: null,
   };
   test('per line: without the alias, the corrected matcher gives no match or the recorded other fund; with it, the right fund', (t) => {
     const corrected = { ...NEW_BUILD_MATCHING };
@@ -188,8 +196,11 @@ describe('owner fund aliases: lines 18 to 22, the official AMFI names (the owner
         const universe = n.plan === 'direct' ? DIR : REG;
         const target = n.plan === 'direct' ? a.direct : a.regular;
         // Without the line: no match at all, never another fund. With it: the vendor\'s name for the same scheme.
-        assert.equal(matchInstrument(n.name, '', universe, undefined, corrected), null, `${n.code} without the line`);
-        assert.deepEqual(matchInstrumentDetail(n.name, '', universe, undefined, { ...corrected, ownerAliases: table }), { key: target, step: 'owner-alias' }, `${n.code} with the line`);
+        // CR-0021: a Regular name of a pinned line (18, 21) takes the page's pin even without the line; a Direct name does not
+        // (the pin's target is the Regular key)
+        const pinned = PINNED_LINES.has(line) && n.plan !== 'direct';
+        assert.equal(matchInstrument(n.name, '', universe, undefined, corrected), pinned ? target : null, `${n.code} without the line`);
+        assert.deepEqual(matchInstrumentDetail(n.name, '', universe, undefined, { ...corrected, ownerAliases: table }), { key: target, step: pinned ? 'pin' : 'owner-alias' }, `${n.code} with the line`);
       }
     });
   }
@@ -351,16 +362,19 @@ describe('KI-325: the second normaliser\'s key, only when the legacy key has no 
   test('known answers: an old name written "Multi - Cap" or "Small - Cap" takes its owner\'s line, in each plan; without the lines it does not', (t) => {
     for (const c of SPACED) {
       const a = byLine.get(c.line)!;
-      assert.notEqual(nameKey(c.name), a.key, `${c.name}: the legacy key is not the line\'s`);
+      /* CR-0021: the legacy normaliser now keeps one space between words, so the spaced hyphen compounds there too and
+         the legacy key is the line's (before, only the second key was) */
+      assert.equal(nameKey(c.name), a.key, `${c.name}: the legacy key is the line\'s`);
       assert.equal(v2(c.name), v2(a.oldName), `${c.name}: the second key is the old name\'s`);
-      assert.equal(lineOf(c.name, false), undefined);
+      assert.equal(lineOf(c.name, false), c.line);
       assert.equal(lineOf(c.name, true), c.line);
       if (!REG.includes(a.regular) || !DIR.includes(a.direct)) { t.diagnostic(`REPORT ONLY: line ${c.line} target not in today\'s MF_PERF / MF_PERF_DIRECT`); continue; }
-      assert.deepEqual(matchInstrumentDetail(c.name, '', REG, undefined, page), { key: a.regular, step: 'owner-alias' }, c.name);
+      assert.deepEqual(matchInstrumentDetail(c.name, '', REG, undefined, page), { key: a.regular, step: stepOf(c.line) }, c.name);
       assert.equal(matchInstrument(`${c.name} - Direct Plan`, '', DIR, undefined, page), a.direct, `${c.name}, Direct`);
       const alone = matchInstrument(c.name, '', REG, undefined, { ...NEW_BUILD_MATCHING });
       t.diagnostic(`${c.name}: the name rules alone give ${alone}; the owner\'s line ${c.line} gives ${a.regular}`);
-      assert.notEqual(alone, a.regular, `${c.name}: it is the line that gives the fund`);
+      if (PINNED_LINES.has(c.line)) assert.equal(alone, a.regular, `${c.name}: the page's pin of line ${c.line} gives the fund (CR-0021)`);
+      else assert.notEqual(alone, a.regular, `${c.name}: it is the line that gives the fund`);
     }
   });
 
@@ -467,18 +481,22 @@ describe('KI-325: the second normaliser\'s key, only when the legacy key has no 
 
   test('the parser refuses two lines that share one second-normaliser key; today\'s file has 22 distinct ones', () => {
     const line = (n: number, oldName: string, to: string): Record<string, unknown> => ({ line: n, oldName, key: nameKey(oldName), regular: `${to} Fund-Reg(G)`, direct: `${to} Fund(G)-Direct Plan`, evidence: ['https://example.org/notice'] });
-    assert.notEqual(nameKey('Zeta Multicap Fund'), nameKey('Zeta Multi - Cap Fund'));
-    const two = { table: 'fund-aliases', decision: 'PD-36', approved: '2026-11-25', aliases: [line(1, 'Zeta Multicap Fund', 'Zeta A'), line(2, 'Zeta Multi - Cap Fund', 'Zeta B')] };
-    assert.throws(() => parseOwnerAliases(two), /lines 1 and 2 share the second-normaliser key "zeta multicap fund"/);
+    /* CR-0021: "Multi - Cap" and "Multicap" now share the legacy key too; a former-name bracket still differs there only */
+    const A1 = 'Zeta Equity Fund', A2 = 'Zeta Equity Fund (Formerly Zeta Growth Fund)';
+    assert.notEqual(nameKey(A1), nameKey(A2));
+    assert.equal(v2(A1), v2(A2));
+    const two = { table: 'fund-aliases', decision: 'PD-36', approved: '2026-11-25', aliases: [line(1, A1, 'Zeta A'), line(2, A2, 'Zeta B')] };
+    assert.throws(() => parseOwnerAliases(two), /lines 1 and 2 share the second-normaliser key/);
     assert.equal(table.byKeyV2.size, 22);
     assert.equal(table.byKey.size, 22);
   });
 
   test('the legacy path is untouched: without options (as the tax engine calls the matcher) the owner\'s list is not asked; with the legacy normaliser there is no second key', () => {
     for (const c of SPACED) {
-      assert.notEqual(matchInstrumentDetail(c.name, '', REG).step, 'owner-alias', c.name);
-      assert.notEqual(matchInstrumentDetail(c.name, '', REG, undefined, { ownerAliases: table }).step, 'owner-alias', `${c.name}, the lines with the legacy normaliser`);
-      assert.equal(ownerAliasOf(c.name, nameKey(c.name), table), undefined);
+      assert.notEqual(matchInstrumentDetail(c.name, '', REG).step, 'owner-alias', c.name);   /* a pinned line (18, 21) answers by its pin */
+      /* CR-0021: with the lines, the legacy key now reaches the line by itself (one space between words) */
+      assert.equal(matchInstrumentDetail(c.name, '', REG, undefined, { ownerAliases: table }).step, stepOf(c.line), `${c.name}, the lines with the legacy normaliser`);
+      assert.equal(ownerAliasOf(c.name, nameKey(c.name), table)?.line, c.line);
     }
   });
 

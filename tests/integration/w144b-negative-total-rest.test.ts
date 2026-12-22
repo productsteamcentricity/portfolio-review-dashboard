@@ -308,9 +308,20 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // Client and Distributor Allocation on one page, and notes without internal words. No other figure moves.
 // Re-pinned again the same day (the Review snapshot's banner carries the allocation insight): no other slide and no cell moves,
 // but the Audit Log's line about the deck.
+// CR-0024 (W-209): re-pinned after comparing every file of the two-families IRR fixture with base 6d0d97d, part by part: the
+// family deck moves only on C-12 (the Single Scheme row names its scheme; its evidence is in the slide notes); each workbook moves
+// only through its Audit Log line about the deck; no other slide or cell moves.
+// Re-pinned again by CR-0024 round 2 (D254: schemes only, split spellings joined, one line on the slide): compared again with base
+// 6d0d97d, the same: C-12 and the slide notes on the family deck, the Audit Log lines of the workbooks; no vm hash moves.
+// CR-0020 (W-202): re-pinned: the decks gain C-44 Portfolio Observations (and C-45, how many funds do the same job, where the
+// scope has three or more equity funds), so every deck hash moves and each workbook moves only through its Audit Log line
+// about the deck; no section 4 (vm) hash moves. Re-pinned again the same way after the engine's second review round
+// (its page texts) and the C-44 spacing of the fix-up round; still no section 4 hash moves. Re-pinned again the same way
+// by W-205 (the page texts of review V-192 and CIO-E2, and its round 2, D246); no section 4 (vm) hash moves. W-223 (CIO
+// pages round 7): the two workbooks move through their CIO pages sheets; no deck and no section 4 (vm) hash moves.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: 'b7e1785ebc2443ea386a2c2868b8d447284ba81027dd83a2e68e6b4a2f57e73b', book: 'dc17de757902f76320a02ba634525416fb395b3664b8568ff2f68f66c2c50485', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
-  ZULU: { deck: '40acc903150f7d19e15ad777081e12fcece059907815d23965407b57cd32d2aa', book: '2a0587d64326a13a055d19c22aa9e0c1c18a6998cfe66b074f0c9ac909c70e74', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
+  Z2: { deck: '8a179e1a3c2ef656e1dac2b7694e76a6f78041a86d560abb945afe75f2d94967', book: 'de3c379684ef20051b899669f9f4b1275a8107a1674362a4fdacb553b4d962e5', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
+  ZULU: { deck: '5faf90056a7af5be6c213ca73925112d9e8e435c7b78c0c732f9651c07e55001', book: 'a48cdc9f2bf8133bf1511216fcbf95339f642fe8df3aceb47d42d5249ae90255', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

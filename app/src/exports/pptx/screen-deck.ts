@@ -70,7 +70,7 @@ import { buildHoldingsVM, irrHookFrom } from '../../views/holdings.ts';
 import { DECK_PREVIEW_MARKER, deckLookthroughOf, deckObservationsOf, deckOverlapSelection, type DeckObservations, deckPerformanceVM, deckQuantsVM, deckPlanOf, type DeckInputs, type DeckPlan } from '../../views/deck-picker-vm.ts';
 import disclaimerConfig from '../../config/disclaimer.json' with { type: 'json' };
 import { frameDeckFileName } from '../../views/labels.ts';
-import { overlapUploadItems, readsLookthrough, scopeUploadItems, type ObservationUpload } from '../upload-marks.ts';
+import { overlapUploadItems, readsLookthrough, scopeUploadItems, type ObservationUpload, type UploadItem } from '../upload-marks.ts';
 // W-177: the With Rebalancing slides (the plan applied) and the post variants of C-15, C-16 and C-17
 import { c23Renderer } from './components/C-22-performance-sheet.ts';
 import { c27Renderer, c28Renderer, c29Renderer } from './components/C-27-rebalancing.ts';
@@ -80,6 +80,11 @@ import { rbDeckVMs, type RbDeckVMs } from '../../views/rebalancing-after-screen.
 import { RB, type AfterPlan, type ProposedPerfVM } from '../../views/rebalancing-after.ts';
 import type { PerformanceVM } from '../../views/performance.ts';
 import { amcInsight, assetInsight, equityInsight, overlapInsight } from '../../views/insights.ts'; // W-187 item 3
+// CR-0020 (W-202): the two CIO pages
+import { c44Renderer } from './components/C-44-portfolio-observations.ts';
+import { C45_ON_C17, c45Renderer } from './components/C-45-funds-same-job.ts';
+import { cioDeckPage1, cioPage1VM, cioPage2VM, type CioRun } from '../../views/cio-pages-vm.ts';
+import { lintText } from './text-lint.ts';
 
 /** W-177: the post variant of an analytics slide (the live `postan` titles and sub-line, with the live rbMissNote). */
 const postOf = (title: string, lead: string, miss: string): PostVariant => ({ title, lead: [miss ? `${lead} ${miss}` : lead] });
@@ -197,6 +202,12 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     const items = x ? scopeUploadItems(x, (id) => xmlSafe(label(id as never))) : [];
     return items.length === 0 ? undefined : { items, readsLookthrough: (id) => RULES.some((r) => r.id === id && readsLookthrough(r)) };
   };
+  // W-205 round 3 (W-74c): the scope's holdings read from an uploaded statement, for C-44 and C-45
+  const cioUpload = (): UploadItem[] => {
+    const x = deckLookthroughOf(inp, plan.scope.key);
+    const label = screenLookthroughOptions(inp).holdingLabel!;
+    return x ? scopeUploadItems(x, (id) => xmlSafe(label(id as never))) : [];
+  };
   // W-119b: the pointers of C-07 and C-14, once for the deck (observationPointers)
   let pointers: ReturnType<typeof observationPointers> | null = null;
   // W-115d1a (the Moderator's decision D151 (1) under the owner's delegation of 10 Dec 2026; he can overturn it; ticket check 27
@@ -216,6 +227,13 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
   // observation ids the Review Snapshot of THIS deck printed (C-07 is drawn before C-14 in every deck order), so the SWOT box
   // says a finding is on that slide only when it is; empty when the deck has no Review Snapshot; null = not drawn yet.
   let snapshotIds: ReadonlySet<string> | null = ids.includes('C-07') ? null : new Set<string>();
+  // CR-0020: the CIO pages' run for the deck's scope (the store's, made with the deck's inputs)
+  const cioRun = (id: string): Extract<CioRun, { run: unknown }> => {
+    const r = inp.cio?.run ?? null;
+    if (!r) throw new Error(`${id}: the CIO pages are not computed for this deck`);
+    if ('why' in r) throw new Error(`${id}: ${r.why}`);
+    return r;
+  };
   // W-177: the plan applied, and the view-models of its slides (once a deck)
   const rb = (id: string): { a: AfterPlan; v: RbDeckVMs } => {
     const a = inp.scenario?.after;
@@ -360,6 +378,27 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const printed = new Set([...r.working, ...r.attention]);
       snapshotIds = new Set([...o.vm.groups.flatMap((g) => g.items), ...o.vm.qualifiers].filter((c) => printed.has(c.key)).map((c) => c.id));
       return { pages: r.pages, charts: r.charts };
+    },
+    // CR-0020 (D239): Portfolio Observations, the ticked parts as the analyst left them (views/cio-pages-vm.ts)
+    'C-44': (pptx, slide, ctx) => {
+      const r = cioRun('C-44');
+      const vm = cioPage1VM(r, inp.cio!.state);
+      if (!vm) throw new Error('C-44: the engine wrote no page 1 for this portfolio');
+      const page = cioDeckPage1(vm, (t) => lintText([{ text: t, context: 'text' }]).length === 0);
+      return c44Renderer(page, plan.scope.label, asOnText, cambria, cioUpload())(pptx, slide, ctx); // W-205 round 3: W-74c's line
+    },
+    // CR-0020 (D239): how many funds do the same job, and the heat map of all the scope's funds (C-17's table)
+    'C-45': (pptx, slide, ctx) => {
+      const r = cioRun('C-45');
+      const vm = cioPage2VM(r);
+      if (!vm) throw new Error('C-45: the engine has no page 2 for this portfolio');
+      const x = deckLookthroughOf(inp, plan.scope.key);
+      // the Overlap Matrix slide of this deck already draws every fund: no second copy, a pointer to it instead
+      const onC17 = !!x && ids.includes('C-17:current') && x.overlap.unavailable === null && deckOverlapSelection(x, inp.overlap).length === x.overlap.funds.length;
+      const matrix = x && !onC17 && x.overlap.unavailable === null && x.overlap.funds.length >= 2
+        ? buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: x.overlap.funds.map((f) => f.index), thresholdPct: 0 }), holdings: inp.review.holdings, unit: inp.review.displayUnit })
+        : null;
+      return c45Renderer(vm, matrix, plan.scope.label, asOnText, cambria, onC17 ? C45_ON_C17 : null, cioUpload())(pptx, slide, ctx);
     },
     // W-175: section 9's Portfolio Cost, for the plan, distributor and ratios set there (the family's whole book: no scope)
     'C-25': (pptx, slide, ctx) => {

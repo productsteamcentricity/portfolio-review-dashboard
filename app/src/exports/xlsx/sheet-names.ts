@@ -17,6 +17,9 @@ export const SHEETS = {
   distributors: 'Distributor Allocation',
   // W-89 (E-86): architecture §14 sheet 6, written only when the observations are passed.
   observations: 'Observations',
+  // CR-0020 (W-205 round 3): the two CIO pages, right after Observations, written only when the input carries them.
+  cioPage1: 'Portfolio Observations',
+  cioPage2: 'Funds Doing the Same Job',
   // M4c (A32): architecture §14 sheets 7, 8, 9, written only when the look-through is passed.
   equityAnalytics: 'Equity Analytics',
   debtAnalytics: 'Debt Analytics',

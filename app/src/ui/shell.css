@@ -912,3 +912,29 @@ table.data.mfa caption { text-align: left; }
 /* Taxation by holding: the name keeps a readable width and the headings wrap. */
 table.data.tax-holdings thead th { white-space: normal; }
 table.data.tax-holdings th:first-child { min-width: 15rem; }
+
+/* CR-0020: the two CIO pages (Portfolio Observations in section 3, how many funds do the same job in section 4). */
+.cio-part { margin: 0 0 1rem; }
+.cio-part h4 { margin: 0.25rem 0 0.5rem; }
+.cio-items { margin: 0; padding-left: 1.4rem; }
+.cio-items-overall { list-style: none; padding-left: 0; }
+.cio-item { margin: 0 0 0.8rem; padding: 0.45rem 0.7rem; border-left: 3px solid var(--c-gold); background: var(--c-white); min-width: 0; overflow-wrap: anywhere; }
+.cio-overall { border-left-color: var(--c-ink); }
+.cio-right { border-left-color: var(--c-tan); }
+.cio-confirm, .cio-nothing { border-left-color: var(--c-grey75); }
+.cio-text { margin: 0 0 0.3rem; line-height: 1.5; white-space: pre-wrap; }
+.cio-tag { display: inline-block; padding: 0 0.4rem; font-size: 0.75rem; color: var(--c-textBody); background: var(--c-infoBg); border: 1px solid var(--c-grey85); }
+.cio-edit-note { margin: 0 0 0.3rem; }
+.cio-controls { display: flex; flex-wrap: wrap; gap: 0.2rem 1.4rem; align-items: baseline; font-size: 0.85rem; }
+.cio-tick { color: var(--c-textLabel); white-space: nowrap; }
+.cio-more { min-width: 0; flex: 0 0 auto; margin: 0; }
+.cio-more[open] { flex: 1 1 100%; order: 1; }
+.cio-more > summary { cursor: pointer; color: var(--c-textLabel); }
+.cio-more > summary:hover, .cio-more > summary:focus-visible { color: var(--c-ink); text-decoration: underline; }
+.cio-evidence { margin: 0.35rem 0 0.2rem; }
+table.data.cio-table caption { text-align: left; font-weight: bold; color: var(--c-textLabel); }
+.cio-basis { margin: 0.3rem 0 0; }
+.cio-earlier { margin: 1rem 0 0; }
+.cio-earlier > summary { cursor: pointer; font-weight: bold; color: var(--c-ink); margin: 0 0 0.6rem; }
+.cio-opening { line-height: 1.5; }
+.cio-lines li { margin: 0 0 0.4rem; overflow-wrap: anywhere; }

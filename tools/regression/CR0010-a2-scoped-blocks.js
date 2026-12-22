@@ -106,7 +106,8 @@ const rows = E.parseBaseRows([H,
   ['Test Client', 'HDFC Flexi Cap Fund(G)', 'Flexi Cap', 'Equity', 'HDFC', 'Mutual Fund', 2, 2.5]]);
 const m = E.computeReview(rows, REF, { familyName: 'Test', asOnDate: '22 Nov 2026' });
 const by = {}; rows.forEach(h => { by[h.name] = h; });
-ok(by[NQ].eqKey === null && by[NQ].perfKey === NQ && !by[NQ].perfKeyDirect, '7. engine: Nasdaq 100 ETF has its own returns, no Direct, no look-through');
+/* CR-0021: an ETF has one plan, so the Direct list shows its own record (before CR-0021 it was left out) */
+ok(by[NQ].eqKey === null && by[NQ].perfKey === NQ && by[NQ].perfKeyDirect === NQ, '7. engine: Nasdaq 100 ETF has its own returns, its own record in the Direct list, no look-through');
 ok(by[GEO].eqKey === null && by[GEO].perfKey === GEO, '7. engine: GEO (no Category) has its own returns and no look-through');
 /* The engine looks up a Direct-plan row only after a Regular match; the guarded branch keeps the Direct row of an
    EXACT_ONLY mutual fund with no Regular row, by exact name only. */

@@ -38,12 +38,12 @@ function ReviewKind({ store, state }: { store: Store; state: AppState }) {
 }
 
 /** The panel's content: the downloads, then (with a review) the deck picker. Inside the panel's own error boundary. */
-export function DownloadsContent({ store, state }: { store: Store; state: AppState }) {
+export function DownloadsContent({ store, state, open = true }: { store: Store; state: AppState; open?: boolean }) {
   const { vm, review } = state;
   const picker = vm && review ? (
     <Group id="group-presentation" title={PICKER_TITLE} note={vm.meta.previewMarker || undefined}>
       <ReviewKind store={store} state={state} />
-      <DeckPicker store={store} state={state} />
+      <DeckPicker store={store} state={state} open={open} />
     </Group>
   ) : null;
   return (
@@ -72,7 +72,7 @@ export function DownloadsPanel({ store, state, open, panelRef, onEscape }: {
       <SectionBoundary section={DOWNLOADS_REGION} resetToken={state.reviewSerial}
         onError={(error) => store.dispatch({ type: 'section-error', error })}
         onShown={(sectionId) => store.dispatch({ type: 'section-shown', sectionId })}>
-        <DownloadsContent store={store} state={state} />
+        <DownloadsContent store={store} state={state} open={open} />
       </SectionBoundary>
     </div>
   );

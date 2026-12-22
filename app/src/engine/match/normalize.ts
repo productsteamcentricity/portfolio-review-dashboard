@@ -35,6 +35,7 @@ export const SYN: ReadonlyMap<string, string> = new Map([
   ['floating', 'float'], ['floater', 'float'], ['float', 'float'],
   ['consumption', 'consum'], ['consumer', 'consum'], ['consumers', 'consum'], ['consum', 'consum'],
   ['prudential', 'pru'], ['pru', 'pru'], ['robeco', 'rob'], ['rob', 'rob'], ['whiteoak', 'woc'], ['woc', 'woc'], ['gsec', 'gsec'], ['gilt', 'gsec'],
+  ['fofs', 'fof'], // CR-0021 ("ETFs" stays plural: no ETF is named in the plural, and a fund of ETFs is not an ETF)
 ]);
 
 /** Multi-word phrases joined into one token before splitting, in this order (07_engine.js:129-135). */
@@ -46,6 +47,8 @@ export const COMPOUNDS: ReadonlyArray<readonly [string, string]> = [
   ['motilal oswal', 'motilal'], ['baroda bnp paribas', 'baroda'],
   ['whiteoak capital', 'woc'], ['white oak capital', 'woc'], ['white oak', 'woc'],
   ['government securities', 'gsec'], ['g sec', 'gsec'],
+  /* CR-0021: one spelling for words written several ways (the live page's compounds, in its order) */
+  ['exchange traded funds', 'etfs'], ['exchange traded fund', 'etf'], ['equalweight', 'equal weight'], ['largemidcap', 'large midcap'],
 ];
 
 /** The legacy String(s || ""): a falsy value is the empty string. */
@@ -53,12 +56,20 @@ export function legacyString(s: unknown): string {
   return s ? String(s) : '';
 }
 
-/** The legacy normalize(): lower case, punctuation to spaces, compounds joined, JUNK dropped, SYN applied, first
- * occurrence of each token kept, in order. */
+/** CR-0021: a word of letters followed directly by digits is two words ("nifty100" = "nifty 100", "bse500" = "bse 500"),
+ * so a fund name reads the same whether its index number is written apart or joined. Digits followed by letters stay
+ * as they are ("30s", "3p", "10y"). Applied to text already reduced to [a-z0-9 ]. */
+export function splitIndexNumbers(t: string): string {
+  return t.replace(/\b([a-z]+)([0-9]+)\b/g, '$1 $2');
+}
+
+/** The legacy normalize(): lower case, punctuation to spaces, letters and their index number apart (CR-0021),
+ * compounds joined, JUNK dropped, SYN applied, first occurrence of each token kept, in order. */
 export function normalize(s: unknown): string[] {
   let t = legacyString(s).toLowerCase().replace(/&/g, ' ').replace(/-/g, ' ').replace(/\//g, ' ');
-  t = t.replace(/[^a-z0-9 ]/g, ' ');
-  t = ' ' + t + ' ';
+  t = splitIndexNumbers(t.replace(/[^a-z0-9 ]/g, ' '));
+  /* CR-0021: one space between words, so "Multi - Cap" compounds as "Multi-Cap" does (the live page's normalize) */
+  t = ' ' + t.replace(/ +/g, ' ') + ' ';
   for (const [from, to] of COMPOUNDS) t = t.split(' ' + from + ' ').join(' ' + to + ' ');
   const toks = t.split(/\s+/).filter((w) => w !== '' && !JUNK.has(w) && !LEGACY_PROTOTYPE_TOKENS.has(w));
   const seen = new Set<string>();
@@ -79,6 +90,10 @@ export function normalize(s: unknown): string[] {
 export const COMPOUNDS_V2: ReadonlyArray<readonly [string, string]> = [
   ['exchange traded funds', 'etf'], ['exchange traded fund', 'etf'],
   ['cum capital withdrawal', 'cum'],
+  /* CR-0026: "Banking and PSU" is the SEBI category of debt funds that hold bank and public-sector paper; the vendor writes
+     a scheme of it with and without the word Debt ("SBI Banking and PSU Debt Fund", "... Banking and PSU Fund"), and
+     AMFI without it, so the word is not read there */
+  ['banking and psu debt', 'banking and psu'], ['banking psu debt', 'banking psu'],
 ];
 /** Extra synonyms of the second normaliser (spellings the vendor and AMFI use for one word). */
 export const SYN_V2: ReadonlyMap<string, string> = new Map([

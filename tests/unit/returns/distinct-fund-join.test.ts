@@ -122,7 +122,13 @@ describe('W-143 (g): a held fund without flows never takes a redeemed similar fu
       if (!ok) wrong.push(`${house}: ${held} <- ${gone}`);
     }
     t.diagnostic(`open case: wrong joins ${wrong.length} of ${OPEN.length * HOUSES.length}; refused (a different fund, not matched to a holding) ${refusedCount}`);
-    assert.equal(refusedCount, 45);
+    // CR-0021: two pairs of different funds are no longer offered to one another by the matcher, so there is no join, as
+    // before, and the gone fund is "Redeemed" instead of a refused join (45 -> 43):
+    // - round 5, "Zephyr Gold ETF Fund of Fund" (held) and "Zephyr Silver ETF Fund of Fund" (gone): the word ETF is no
+    //   longer evidence of the same scheme;
+    // - round 6, "Quill Harbour Retirement Fund Pure Equity Plan" (held) and "... Hybrid Aggressive Plan" (gone): a
+    //   retirement fund takes only a record of the same plan.
+    assert.equal(refusedCount, 43);
     assert.equal(OPEN.length * HOUSES.length, 72);
     assert.deepEqual(wrong, []);
   });
