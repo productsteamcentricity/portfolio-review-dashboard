@@ -6,7 +6,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { IPS_ROWS, type IpsActual, type IpsKey } from '../../../app/src/engine/ips.ts';
+import { IPS_PROFILES, IPS_ROWS, type IpsActual, type IpsKey } from '../../../app/src/engine/ips.ts';
 import { buildIpsVM, type IpsVM } from '../../../app/src/views/ips-vm.ts';
 import { C12_NAMES, c12Pages, c12Texts, renderC12 } from '../../../app/src/exports/pptx/components/C-12-ips-compliance.ts';
 import { colour } from '../../../app/src/exports/pptx/chrome.ts';
@@ -27,7 +27,8 @@ describe('C-12: the IPS profile compliance slide', () => {
   test('CR-0024 round 2: the Single Scheme row names its scheme on one line, the longest fund-table name and a PMS name cut at a word', async () => {
     for (const name of ['Nippon India Nifty AAA CPSE Bond Plus SDL - Apr 2027 Maturity 60:40 Index Fund(G)-Direct Plan', 'SC Autograph Vibrant India Equity Portfolio (erstwhile Long Term Value Compounder)']) {
       const line = { key: 'k', name, cmv: 2, holdings: [{ id: 'a', name, client: null, cmv: 1 }, { id: 'b', name, client: null, cmv: 1 }] } as never;
-      const vm = buildIpsVM(actuals({ snScheme: { v: 0.2, why: null, line } }), 2, 'regular');
+      // W-241: Balanced by name (main's index 2 of five profiles; index 2 is Growth since CR-0025)
+      const vm = buildIpsVM(actuals({ snScheme: { v: 0.2, why: null, line } }), IPS_PROFILES.indexOf('Balanced'), 'regular');
       assert.equal(vm.rows.find((r) => r.key === 'snScheme')!.particulars, `Single Scheme exposure: ${name} (2 holdings)`, 'the screen keeps the whole name');
       const { inv } = await draw(vm);
       const row = inv.slides.flatMap((x) => tableText(x).slice(1)).find((r) => r[2]!.startsWith('Single Scheme exposure'))!;

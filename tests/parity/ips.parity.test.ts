@@ -106,7 +106,8 @@ before(() => {
         if (['effEq', 'effDebt'].includes(k) && plain.has(run) && (lv === null || nv === null ? lv !== nv : !near(lv, nv))) plain.get(run)!.differs.push(`${k} ${lv} ${nv}`);
       }
       // CR-0024: the line the Single Scheme row reads, named and evidenced alike
-      const vm0 = buildIpsVM(N, 2, direct ? 'direct' : 'regular');
+      // W-241: Balanced by name (main's index 2 of five profiles; index 2 is Growth since CR-0025)
+      const vm0 = buildIpsVM(N, IPS_PROFILES.indexOf('Balanced'), direct ? 'direct' : 'regular');
       const sn = vm0.rows.find((x) => x.key === 'snScheme')!;
       const lp = L.schemeParticulars ? L.schemeParticulars('Single Scheme exposure') : null;
       const le = L.schemeEvidence ? L.schemeEvidence() : null;
