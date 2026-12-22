@@ -32,6 +32,14 @@ Unchanged: each holding's own row; the Fund IRR sheet and its outputs; the CIO s
 flows); the AI Analyst's merged positions and the contribution lines, which keep their value-weighted figures (follow-up
 below).
 
+8. **Round 2 (review V-217).** (a) The 90% test is made in whole paisa of market value (integers), so a share of exactly
+   90.00% is shown and 89.9991% is not; the printed share always agrees with the verdict (shown 90% to 99%, refused 89% or
+   less). (b) A holding counts as covered on a side only when its own flows on that side give a rate: a purchase with no
+   Closing row is not pooled into the XIRR, and an instrument whose benchmark flows give no rate leaves the pooled
+   benchmark (OD-4, D14, as the Fund IRR sheet does). Each side has its own share; where the benchmark side's differs, the
+   dagger note names it ("Equity BMXIRR on 92% of its value"). Where a holding's transactions give no rate, the reason says
+   so ("the transactions of 1 of its holdings give no rate of return, so they do not count").
+
 ## Hand-worked cases (`tools/sleeve-xirr-book.js`, synthetic)
 
 Two schemes, each bought for 100 a year and two years before the file's date, closing 241 together: 100 x^2 + 100 x = 241,
@@ -39,15 +47,23 @@ x = 13.0951%. The same two beside a third holding of no transactions at 93.05% o
 85.16%: blank, "under 90%". One holding: its own 10.0000%. A sleeve held under a year: 10.9479% annualised. A switch from
 one scheme of the sleeve to the other: the two switch rows cancel, sqrt(1.26) - 1 = 12.2497%. Flows of one sign: blank. Both
 dashboards give these figures, shares and blanks (`tests/parity/sleeve-xirr.parity.test.ts`,
-`tools/regression/CR-0028-sleeve-xirr.js`).
+`tools/regression/CR-0028-sleeve-xirr.js`). Round 2: exactly 90.00% (0.01 and 0.26 Cr with transactions, 0.03 Cr without):
+26.9428% with "90%"; 89.9996%: blank, "89%"; a purchase with no Closing row beside a holding at 10%: 50%, blank with the
+reason (round 1 showed -29.1695% at 100%); a benchmark with no Closing row on a small holding: the XIRR at 100%, the BMXIRR
+10% on 92%; a family of two clients: the family's Equity sleeve pools their schemes (13.0951%, benchmark 9.6872%), and the
+SWOT's S6 and O9 read the same figures on both dashboards.
 
 ## Measured both ways (CLAUDE.md rule 4)
 
-The current dashboard before (`4d1d2ca7`) and after, on the test books family-a, sweep-1, real-names, folios, lakh and the
-case book, each with and without its transactions file (238 rows of several or one holding): 82 rows change, every one from
-a figure to a blank. With a transactions file, the three rows of the 85% case go blank; no other row changes, and no shown
-figure moves. Without one, 79 rows of several holdings that showed the holdings' value-weighted average go blank with the
-reason. The new dashboard gives the same rows (the parity test and ledger).
+The current dashboard before (`4d1d2ca7`) and after round 2, on the test books family-a, sweep-1, real-names, folios, lakh
+and the case book, each with and without its transactions file (262 rows of several or one holding): 100 rows change, every
+one from a figure to a blank. With a transactions file, the nine rows of the 85%, 89.9996% and no-Closing cases go blank; no
+row of the other books changes, and no shown figure moves. Without one, 91 rows of several holdings that showed the
+holdings' value-weighted average go blank with the reason. The new dashboard gives the same rows (the parity test). On
+KI-048's regression book round 2 moves three rows: a Grand Total BMXIRR 11.5253% to blank, an Equity XIRR 12.4641% to
+16.7630% and a Grand Total XIRR 11.2433% to 14.5469% (holdings whose own flows give no rate are no longer pooled).
+A client with a fully redeemed scheme: on the reviewer's case the Grand Total is 14.48% (the schemes held today), where the
+Fund IRR sheet's since-inception figure is 22.25%; the owner's choice between the two is open (the preview note).
 
 ## Decisions for the Moderator to overturn
 
@@ -59,12 +75,15 @@ reason. The new dashboard gives the same rows (the parity test and ledger).
 
 ## Patch script and tests
 
-`tools/patches/2026-12-22-cr0028-sleeve-xirr.js` (engine, exporters and UI captions); the insights bundle rebuilt
+`tools/patches/2026-12-22-cr0028-sleeve-xirr.js` (engine, exporters and UI captions) and
+`tools/patches/2026-12-22-cr0028-sleeve-xirr-round2.js` (round 2: the rule's three corrections); the insights bundle rebuilt
 (`insights-049c37c2.js`: the holdings captions). New dashboard: `app/src/engine/returns/sleeve-xirr.ts`,
 `holding-returns.ts` (`holdingFlowIndexOf`), `review-returns.ts`, `engine/aggregate/holdings-sheet.ts`, `views/holdings.ts`,
 `views/swot-vm.ts`, `observations/swot.ts`, `exports/pptx/screen-deck.ts`, `ui/wiring.ts`. Tests: the parity test above,
 the unit tests of the holdings sheet, the holdings view, SWOT, holding returns and negative totals; the regressions KI-048,
-KI-032 and the smoke review read the rule; the holdings-sheet ledger drops HS-05.
+KI-032 and the smoke review read the rule; the holdings-sheet ledger drops HS-05. Round 2: `tests/unit/returns/sleeve-xirr.test.ts`
+and an M1-style test in the holdings view test; the CIO step 2 pins (25 digests, 5 more in UTC) and the deck and workbook
+pins of five integration files re-pinned (no page text, view-model or section 4 digest moved). `irrHookFrom` is removed.
 
 ## Follow-up (not in this change)
 
