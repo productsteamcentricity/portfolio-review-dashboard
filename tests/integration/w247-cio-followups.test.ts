@@ -217,3 +217,59 @@ describe('(3) the Single Scheme row is named after the line it reads, on both da
     assert.match(fs.readFileSync(path.join(REPO, 'tools/patches/2026-12-21-cr0020-cio-pages.js'), 'utf8'), /actuals:I\.actuals, schemeLine:I\.snSchemeOf\|\|null\}/, 'the page hands the line to the adapter');
   });
 });
+
+// ------------------------------------------------------------------------------------------------- (4) small IPS differences
+//   (4) review V-215 F2: on the Growth profile the parity book sweep-1 (family scope) costs about 117 basis points a year
+//       against the 110 ceiling: the IPS section shows the cost row outside its limit while no CIO page discusses it (about
+//       Rs 2.4 lakh a year, under the cost's materiality floor, which stays). The Data and methodology page now says
+//       "One small difference from the IPS limits is shown in the IPS section and not discussed here."; on Balanced (the same
+//       cost discussed as a breach, 42 above 75) it says nothing of the kind.
+const { cioStage3OfState, createStore } = await import('../../app/src/ui/store.ts');
+const { nodeWiring } = await import('../helpers/node-wiring.ts');
+const { memoryPrefs } = await import('../helpers/sample-review.ts');
+const { bookById } = await import('../parity/both-books.ts');
+const { smallIpsDifferences } = await import('../../app/src/insights/pages-stage3.ts');
+const { REFS: REFS4 } = await import('../parity/cio-both.ts');
+function sweepOn(profile: number) {
+  const b = bookById('sweep-1');
+  const store = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
+  store.dispatch({ type: 'file-picked', fileName: 'sweep-1.xlsx', bytes: b.base });
+  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'as-on', day: b.asOn.day });
+  if (b.irr) { store.dispatch({ type: 'irr-picked', fileName: 'sweep-1-irr.xlsx', bytes: b.irr }); store.dispatch({ type: 'irr-accept' }); }
+  store.dispatch({ type: 'ips-profile', profile });
+  const x = cioStage3OfState(store.get(), REFS4);
+  assert.ok(x && !('why' in x), 'the stage 3 pages are drawn');
+  return x as { pages: Array<{ id: string; text: { sections: Array<{ heading: string; items: Array<{ text: string }> }> } }>; facts: { detail?: { ips?: { kind: string; v: { rows: Array<{ key: string; breach: boolean; actual: number | null; max: number }> } } } } };
+}
+const SMALL = /small differences? from the IPS limits (?:is|are) shown in the IPS section and not discussed here\./;
+describe('(4) a breach the CIO pages leave out for size is counted on the Data and methodology page', () => {
+  test('sweep-1 on Growth: the cost row is outside its 110 ceiling, not discussed, and counted once', () => {
+    const x = sweepOn(2);
+    const cost = x.facts.detail!.ips!.v.rows.find((r) => r.key === 'portCost')!;
+    assert.equal(cost.max, 110);
+    assert.equal(cost.breach, true, `the IPS section shows the cost row outside: ${cost.actual}`);
+    const text = (id: string): string => x.pages.find((p) => p.id === id)!.text.sections.flatMap((s) => s.items.map((i) => i.text)).join(' ');
+    assert.doesNotMatch(text('points'), /ceiling/, 'no discussion point on the cost');
+    const m = text('methodology');
+    assert.match(m, /One small difference from the IPS limits is shown in the IPS section and not discussed here\./, m);
+    const items = x.pages.find((p) => p.id === 'methodology')!.text.sections.flatMap((s) => s.items);
+    assert.ok(items.length <= 4, 'the page keeps to its four sentences');
+  });
+  test('sweep-1 on Balanced: the cost breach is discussed, so no such sentence', () => {
+    const x = sweepOn(1);
+    const m = x.pages.find((p) => p.id === 'methodology')!.text.sections.flatMap((s) => s.items.map((i) => i.text)).join(' ');
+    assert.doesNotMatch(m, SMALL, m);
+  });
+  test('the count: a breached row whose own test is under its floor counts; a material one or a positive does not', () => {
+    const row = (key: string, breach: boolean) => ({ key, breach });
+    const f = (testId: string, material: boolean, severity = 'watch') => ({ testId, material, severity, children: [] });
+    const facts = (rows: unknown[]) => ({ detail: { ips: { kind: 'value', v: { rows } } } }) as never;
+    const res = (fs: unknown[]) => [{ kind: 'fired', testId: 'x', findings: fs }] as never;
+    assert.equal(smallIpsDifferences(facts([row('portCost', true)]), res([f('CIO-H2C', false)])), 1);
+    assert.equal(smallIpsDifferences(facts([row('portCost', true)]), res([f('CIO-H2C', true, 'attention')])), 0);
+    assert.equal(smallIpsDifferences(facts([row('portCost', false)]), res([f('CIO-H2C', false)])), 0);
+    assert.equal(smallIpsDifferences(facts([row('portCost', true), row('snAMC', true)]), res([f('CIO-H2C', false), f('CIO-B4', false)])), 2);
+    assert.equal(smallIpsDifferences(facts([row('modDur', true)]), res([f('CIO-I2', false)])), 0, 'the duration just over the band is printed for information');
+  });
+});

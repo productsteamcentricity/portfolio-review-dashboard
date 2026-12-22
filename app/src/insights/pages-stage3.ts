@@ -275,6 +275,20 @@ function withoutOf(g: ReturnType<typeof printedGaps>[number]): string | null {
   return g.text.replace(/ (?:for|of) the (?:line|holding)$/, '');
 }
 
+/** W-247 (review V-215 F2): the IPS rows the IPS section shows outside their limit while the CIO pages leave the breach out
+ * for its size: the row's own test fired with a finding that is no positive and under its materiality floor (material false:
+ * CIO-H2C's cost under Rs 10 lakh a year and 10 basis points of the book, D236.4). The floors are not changed; the count is
+ * said. A breach the pages print anyway for information (CIO-I2's duration just over the band) is not counted. */
+const IPS_ROW_TEST: Readonly<Record<string, string>> = { portCost: 'CIO-H2C', snAMC: 'CIO-B4', snScheme: 'CIO-B5', snStock: 'CIO-B1', snSector: 'CIO-B3', snIssuer: 'CIO-F1' };
+export function smallIpsDifferences(facts: PortfolioFacts, results: readonly TestResult[]): number {
+  const rows = facts.detail?.ips?.kind === 'value' ? facts.detail.ips.v.rows : [];
+  const all = fired(results).flatMap((f) => [f, ...(f.children ?? [])]);
+  return rows.filter((r) => r.breach && IPS_ROW_TEST[r.key] !== undefined).filter((r) => {
+    const fs = all.filter((f) => f.testId === IPS_ROW_TEST[r.key] && f.severity !== 'positive');
+    return fs.length > 0 && fs.every((f) => !f.material);
+  }).length;
+}
+
 function methodologyPage(input: Stage3PageInput): Stage3Page {
   const { facts, stage3 } = input;
   const id = 'methodology' as const;
@@ -318,7 +332,14 @@ function methodologyPage(input: Stage3PageInput): Stage3Page {
     const it = say('In all, {count:n} {text:iw} not on file.', { n: gs.length, iw: gs.length === 1 ? 'input is' : 'inputs are' });
     if (it) items.push(it);
   }
-  const sections: PageSection[] = items.length > 0 ? [{ heading: 'For information', items: items.slice(0, STAGE3_OWN_SENTENCES) }]
+  // W-247 (V-215 F2): the IPS section's breaches the CIO pages leave out for size, counted in one plain sentence (none: nothing);
+  // within the page's four sentences it takes the last place, before the count of the inputs not on file
+  const small = smallIpsDifferences(facts, input.results);
+  const smallIt = small === 0 ? null : small === 1 ? blank('One small difference from the IPS limits is shown in the IPS section and not discussed here.')
+    : say('{count:n} small differences from the IPS limits are shown in the IPS section and not discussed here.', { n: small });
+  const own = items.slice(0, STAGE3_OWN_SENTENCES);
+  if (smallIt) { if (own.length < STAGE3_OWN_SENTENCES) own.push(smallIt); else own[STAGE3_OWN_SENTENCES - 1] = smallIt; }
+  const sections: PageSection[] = own.length > 0 ? [{ heading: 'For information', items: own }]
     : [{ heading: 'Nothing to report', items: [say('Nothing to report on the sources of the {money:book} portfolio.', { book }) ?? blank('Nothing to report.')] }];
   const ev = methodologyEvidence(m, book);
   return { id, text: { title: STAGE3_PAGE_TITLES[id], sections }, evidence: { tables: ev.tables, charts: ev.charts }, display: ev.display, purpose: STAGE3_PAGE_PURPOSE[id], classOf: {} };
