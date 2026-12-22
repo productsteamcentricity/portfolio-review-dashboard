@@ -1,4 +1,4 @@
-// covers: U-17 E-51 OD-13 OD-10 KI-066 CR-0024
+// covers: U-17 E-51 OD-13 OD-10 KI-066 CR-0024 CR-0027
 // Parity of section 2's IPS Profile compliance (app/src/engine/ips.ts, views/ips-vm.ts) with the live page's own getIPSData
 // (11_app_ui.js, run headless by legacy-ui.ts on the legacy computeReview model), on the synthetic books: tools/make-sample-
 // base.js's two families and their variants, the synthetic book, the look-through sweep (schemes of every analytics block)
@@ -7,6 +7,9 @@
 // plan on both sides). Every actual is compared, then for each of the five profiles the actual's text and the status text.
 // CR-0024: the Single Scheme row's Particulars (the line it reads) and its evidence are compared too, text for text.
 // Every difference must match an entry of tests/parity/ips-ledger.json and every entry must be used.
+// CR-0027 round 2 (D268): on every scope (the family and each client) of every book here and of the hard books
+// (tests/helpers/ips-hard-books.ts), on both pages, the four allocation rows add up to 100% less the hybrid holdings with no
+// split on file (the amount stated under the table) and less the holdings the IPS has no class row for.
 
 import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,7 +24,13 @@ import { nodeWiring, reviewOf } from '../helpers/node-wiring.ts';
 import { REPO } from '../helpers/sheetjs.ts';
 import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { portfolioCost, type ErTable } from '../../app/src/engine/cost.ts';
-import { IPS_PROFILES, IPS_ROWS, ipsActuals, type IpsKey } from '../../app/src/engine/ips.ts';
+import { IPS_PROFILES, IPS_ROWS, ipsActuals, ipsUnclassed, ipsUnsplitHybrid, type IpsInput, type IpsKey } from '../../app/src/engine/ips.ts';
+import { computeAssetAllocation } from '../../app/src/engine/aggregate/allocation.ts';
+import { computeTotals } from '../../app/src/engine/aggregate/totals.ts';
+import { HARD_BOOKS } from '../helpers/ips-hard-books.ts';
+import type { Review } from '../../app/src/model/review.ts';
+import type { HoldingLookthrough } from '../../app/src/model/lookthrough.ts';
+import type { HoldingId } from '../../app/src/model/ids.ts';
 import { buildIpsVM, schemeEvidence } from '../../app/src/views/ips-vm.ts';
 import { isIncluded } from '../../app/src/engine/aggregate/totals.ts';
 import { MISSING_MARKER } from '../../app/src/config/formats.ts';
@@ -39,8 +48,13 @@ let compared = 0;
 let schemeCompared = 0;
 /** CR-0024: the runs whose Single Scheme row adds more than one holding. */
 const merged = new Set<string>();
-/** V-184 F2: runs of a book with no hybrid: there the two bases of IP-01 differ only by what has no look-through data. */
+/** V-184 F2: runs of a book with no hybrid: there both pages measure Equity and Debt as the class values (CR-0027, OD-13). */
 const plain = new Map<string, { gap: boolean; differs: string[] }>();
+/** CR-0027 round 2: each scope's four allocation rows, the share of the hybrids with no split on file and the share of the
+ * holdings in no IPS class, on each page. */
+const identities: Array<{ scope: string; page: 'live' | 'new'; sum4: number; unsplit: number; other: number; stated: number; sentence: string | null }> = [];
+const ALLOC: IpsKey[] = ['effEq', 'effDebt', 'reit', 'commodity'];
+const CLASSES = ['Equity', 'Debt', 'Hybrid', 'REITs/InvITs', 'Commodity'];
 
 const CR = 1e7;
 let folio = 0;
@@ -69,6 +83,30 @@ before(() => {
   const w = { ...w0, loadBaseFile: (...a: Parameters<typeof w0.loadBaseFile>) => { const l = w0.loadBaseFile(...a); return isLoaded(l) ? matchLoaded(l, committedMatchContext()).loaded : l; } };
   const ctx = committedLookthroughContext();
   const ratingMap = committedRatingMap();
+  const identity = (id: string, bytes: Uint8Array, review: Review, byId: ReadonlyMap<HoldingId, HoldingLookthrough>): void => {
+    const inc = review.holdings.filter(isIncluded);
+    const clients = [...new Set(inc.map((h) => h.clientLabel).filter((c): c is string => !!c))].sort();
+    for (const client of [null, ...clients]) {
+      const hs = client === null ? inc : inc.filter((h) => h.clientLabel === client);
+      const scope = `${id} ${client ?? 'family'}`;
+      const totals = computeTotals(hs), assets = computeAssetAllocation(hs, totals);
+      const total = totals.cmv.kind === 'value' ? totals.cmv.v : 0;
+      if (total > 0) {
+        const inp: IpsInput = { holdings: hs, totals, assets, liquidity: { lines: [] } as never, family: null, lookthroughs: byId, cost: null };
+        const N = ipsActuals(inp);
+        const cls = assets.assets.filter((b) => CLASSES.includes(b.asset)).reduce((t, b) => t + (b.line.cmv.kind === 'value' ? b.line.cmv.v : 0), 0);
+        const U = ipsUnclassed(inp);
+        identities.push({ scope, page: 'new', sum4: ALLOC.reduce((t, k) => t + (N[k].v ?? 0), 0), unsplit: ipsUnsplitHybrid(inp)?.share ?? 0, other: 1 - cls / total,
+          stated: U?.share ?? 0, sentence: buildIpsVM(N, 2, 'regular', null, U).unclassed });
+      }
+      const { model } = legacyReview(host, bytes, hs);
+      if (model && model.assetAllocation && model.totalCMV > 0) {
+        const L = legacyIps(host, model, null), c = L.classCMV!;
+        identities.push({ scope, page: 'live', sum4: ALLOC.reduce((t, k) => t + (L.actuals[k] ?? 0), 0), unsplit: L.unsplitHybrid!.share,
+          other: 1 - (c.equity + c.debt + c.hybrid + c.reit + c.commodity) / model.totalCMV, stated: L.unclassed!.share, sentence: L.unclassedNote ?? null });
+      }
+    }
+  };
   const fixtures: Fixture[] = [
     ...sampleFixtures(host).fixtures, ...syntheticFixtures(host.XLSX),
     { id: 'sweep', description: 'schemes of every analytics block', bytes: bookBytes(host.XLSX, sweepBook()) },
@@ -84,6 +122,7 @@ before(() => {
     const lt = lookthroughForReview(review, ctx, { ratingMap, amcCapPct: 20 });
     const family = lt.scopes.find((s) => s.basis.scope.kind === 'family') ?? null;
     const byId = new Map(lt.holdings.map((x) => [x.holdingId, x]));
+    identity(f.id, f.bytes, review, byId);
     for (const direct of [false, true]) {
       runs++;
       const run = `${f.id} ${direct ? 'direct' : 'regular'}`;
@@ -124,6 +163,12 @@ before(() => {
       });
     }
   }
+  for (const [id, book] of Object.entries(HARD_BOOKS)) {
+    const bytes = bookBytes(host.XLSX, book);
+    const review = reviewOf(w, { id, bytes }).review;
+    const lt = lookthroughForReview(review, ctx, { ratingMap, amcCapPct: 20 });
+    identity(`hard-${id}`, bytes, review, new Map(lt.holdings.map((x) => [x.holdingId, x])));
+  }
 });
 
 function matches(p: unknown, v: unknown): boolean {
@@ -160,4 +205,39 @@ test('V-184 F2: on a book with no hybrid and look-through data for every equity 
   const whole = [...plain].filter(([, v]) => !v.gap);
   assert.ok(whole.length >= 2, `${whole.length} such runs`);
   for (const [run, v] of whole) assert.deepEqual(v.differs, [], run);
+});
+test('CR-0027 (OD-13, D268): the allocation rows of the two pages are equal on every run, the sweep\'s arbitrage funds included, but for a book the live reader does not read (IP-05) and labels that are no class name (IP-06)', () => {
+  const FIELDS = ['effEq', 'effDebt', 'reit', 'commodity', 'listedOfEq', 'unlistedOfEq', 'dirUnlisted', 'fundUnlisted', 'intlEq'];
+  const known = ledger.entries.filter((e) => ['IP-05', 'IP-06'].includes(e.id)).map((e) => new RegExp(e.run));
+  const left = diffs.filter((d) => FIELDS.includes(d.field) && !known.some((re) => re.test(d.run))).map((d) => `${d.run} ${d.kind} ${d.field}: ${JSON.stringify(d.legacy)} / ${JSON.stringify(d.new)}`);
+  assert.deepEqual(left.slice(0, 10), [], `${left.length} differences`);
+  assert.ok(runs >= 20 && diffs.length > 0, 'the runs were made');
+});
+test('CR-0027 rounds 2 and 3 (D268 A, R2-2): on every scope of every book, on both pages, the four allocation rows + the unsplit hybrids + the unclassed holdings (each as the page states it) = 100%', () => {
+  const off = identities.filter((x) => Math.abs(x.sum4 + x.unsplit + x.stated - 1) > 1e-6)
+    .map((x) => `${x.scope} ${x.page}: rows ${(x.sum4 * 100).toFixed(4)}% + unsplit ${(x.unsplit * 100).toFixed(4)}% + unclassed ${(x.stated * 100).toFixed(4)}%`);
+  assert.deepEqual(off.slice(0, 10), [], `${off.length} scopes off`);
+  // the amount the page states is the holdings in no IPS class, computed apart (1 less the five classes' share)
+  const notOther = identities.filter((x) => Math.abs(x.stated - x.other) > 1e-9).map((x) => `${x.scope} ${x.page}: stated ${x.stated} computed ${x.other}`);
+  assert.deepEqual(notOther.slice(0, 10), [], `${notOther.length} scopes where the stated amount is not the holdings in no class`);
+  // the sentence is printed exactly when the amount is not zero, in the same words on both pages
+  const words = /^Holdings with no asset class for the IPS rows: Rs -?\d+\.\d\d Cr \(-?\d+\.\d\d% of the portfolio\), on no row\.$/;
+  for (const x of identities) {
+    if (x.stated === 0) assert.equal(x.sentence, null, `${x.scope} ${x.page}: nothing when the amount is zero`);
+    else assert.match(x.sentence ?? '', words, `${x.scope} ${x.page}`);
+  }
+  const both = new Map<string, Record<string, string | null>>();
+  for (const x of identities) both.set(x.scope, { ...(both.get(x.scope) ?? {}), [x.page]: x.sentence });
+  const differ = [...both].filter(([, v]) => 'live' in v && 'new' in v && v['live'] !== v['new']);
+  const known = ledger.entries.filter((e) => ['IP-05', 'IP-06'].includes(e.id)).map((e) => new RegExp(e.run));
+  assert.deepEqual(differ.filter(([sc]) => !known.some((re) => re.test(`${sc} `))).map(([sc, v]) => `${sc}: ${v['live']} / ${v['new']}`).slice(0, 10), [], 'the same sentence on both pages');
+  const scopes = new Set(identities.map((x) => x.scope));
+  assert.ok(scopes.size >= 60, `${scopes.size} scopes`);
+  for (const page of ['live', 'new'] as const) {
+    assert.ok(identities.some((x) => x.page === page && x.unsplit > 0 && x.scope.startsWith('hard-H1b ')), `${page}: a scope with an unsplit hybrid and gold`);
+    assert.ok(identities.some((x) => x.page === page && x.unsplit > 0 && x.scope.startsWith('hard-H3 ')), `${page}: funds of funds filed as Hybrid`);
+    assert.ok(identities.some((x) => x.page === page && x.unsplit === 0 && x.scope.startsWith('hard-H2 ') && Math.abs(x.sum4 - 1) <= 1e-6), `${page}: arbitrage and equity savings funds count for no more than their value`);
+    assert.ok(identities.some((x) => x.page === page && x.stated > 0 && x.scope.startsWith('ips-cases ')), `${page}: a holding in no IPS class (the AIF filed under Others), stated`);
+    assert.ok(identities.some((x) => x.page === page && x.stated > 0 && x.scope.startsWith('hard-H4 ')), `${page}: the hard book with an AIF under Others, stated`);
+  }
 });

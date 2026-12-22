@@ -582,8 +582,15 @@ const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
 // (w232-stage3-unchanged.test.ts).
 // W-240 round 3, decision D270 (a limit is breached only above it): F04, F07, F08, F14 and family-a-all-classes re-pinned; the
 // positive sentence of slide C-44 on the single-stock limit reads "No company is above ..." where it read "No company reaches ...".
+// CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
+// decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
+// split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
+// and Commodities rows read their classes, 19.58% to 12.23% and 23.89% to 14.93%); every other deck is byte-identical.
+// CR-0027 round 3 (W-237), after the merge of main with the CIO pages (CR-0020): re-pinned after comparing each deck with main
+// c5875a1's part by part: F01, F06, family-a-all-classes and family-a-fifty move only on C-12 and its slide notes, and
+// family-a-fifty on C-44 (its CIO-E2 sentences read the IPS rows); every other deck is byte-identical.
 const PINNED_W115A: Record<string, string> = {
-  "F01-no-fund-matched": "7e1a52865d5401cdd8cac9b08a71d8f1c00dc1737fad2ab9880b70a656e9cbae",
+  "F01-no-fund-matched": "c869eb8a87dc130668c003447dbbadcf629e228cc1026241158eb1e4ebbc19c6",
   "F02-only-pms": "7f0dca652ea2baa4ef81d3da417c9c5596364a52918dab8cf2a7846936fe9dce",
   "F03-only-shares": "64d2b8716c819986138f864ad26e46f8c41717a9aa8d08188fbcb5f9989aa9f9",
   "F04-one-holding": "33a8fa740d60b318b1cc93400ec433a91599b5d506b8983c5e01600c79abddfb",

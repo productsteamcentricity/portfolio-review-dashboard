@@ -7,6 +7,7 @@ import { lintObservationText, lintRepeats, sentencesOf, type ObservationLintRule
 import { ADVICE_WORDS } from '../../observations/compose.ts';
 import type { EvidenceClass } from '../finding.ts';
 import { COUNT_ADJECTIVES, COUNT_NOUNS } from './format.ts';
+import { execUnpreceded, precededBy, replaceUnpreceded, splitAfter } from '../../model/unpreceded.ts';
 
 export type LanguageLintRule = ObservationLintRule
   | 'percentage points' | 'rupee format' | 'mixed rupee units' | 'share decimals' | 'too many numbers' | 'date format'
@@ -61,7 +62,8 @@ const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** The text with the given names blanked (longest first), so a number in a fund's name is no figure of ours. */
 export function withoutNames(text: string, names: readonly string[]): string {
   let t = text;
-  for (const n of [...new Set(names)].filter((x) => x.trim() !== '').sort((a, b) => b.length - a.length)) t = t.replace(new RegExp(`(?<![A-Za-z0-9])${escape(n)}(?![A-Za-z0-9])`, 'g'), ' NAME ');
+  // W-221: no lookbehind (model/unpreceded.ts): a name that follows a letter or digit is no match, as before
+  for (const n of [...new Set(names)].filter((x) => x.trim() !== '').sort((a, b) => b.length - a.length)) t = replaceUnpreceded(t, new RegExp(`${escape(n)}(?![A-Za-z0-9])`, 'g'), precededBy(/[A-Za-z0-9]/), ' NAME ');
   return t;
 }
 
@@ -115,9 +117,9 @@ export function lintSentence(text: string, opts: { names?: readonly string[] } =
   if (n > MAX_NUMBERS) add('too many numbers', `${n} numbers, more than ${MAX_NUMBERS}`);
   if (n === 0 && !names.some((x) => x.trim() !== '' && text.includes(x))) add('no client figure', 'the sentence carries no client figure or name');
   // W-205 round 4: a count of one takes a singular noun ("one line", never "one lines"), in words or in digits
-  const one = ONE_PLURAL.exec(bare);
+  const one = execUnpreceded(bare, ONE_PLURAL, NOT_AFTER_FIGURE);
   if (one) add('count agreement', `a count of one takes the singular: "${one[0]}"`);
-  const small = SMALL_COUNT.exec(bare);
+  const small = execUnpreceded(bare, SMALL_COUNT, NOT_AFTER_FIGURE);
   if (small) add('small count in digits', `a count under ten is written as a word: "${small[0]}"`);
   return out;
 }
@@ -126,7 +128,7 @@ export function lintSentence(text: string, opts: { names?: readonly string[] } =
 export function splitSentences(text: string): string[] {
   const out: string[] = [];
   let cur = '';
-  for (const part of text.split(/(?<=[.!?])\s+/)) {
+  for (const part of splitAfter(text, '.!?')) {
     cur = cur ? `${cur} ${part}` : part;
     if (!/\b(?:Ltd|Co|Inc|Corp|Pvt|No|Bros)\.$/.test(cur)) { out.push(cur.trim()); cur = ''; }
   }
@@ -134,10 +136,12 @@ export function splitSentences(text: string): string[] {
   return out.filter((s) => s !== '');
 }
 
-const ONE_PLURAL = new RegExp(`(?<![\\d.,])\\b(?:one|1)\\s+(?:(?:${COUNT_ADJECTIVES.map((a) => a.replace('-', '\\-')).join('|')})\\s+)*(?:${Object.keys(COUNT_NOUNS).join('|')})\\b`, 'i');
+/** W-221: a count that follows a digit, a point or a comma is part of a figure (model/unpreceded.ts, in place of a lookbehind). */
+const NOT_AFTER_FIGURE = precededBy(/[\d.,]/);
+const ONE_PLURAL = new RegExp(`\\b(?:one|1)\\s+(?:(?:${COUNT_ADJECTIVES.map((a) => a.replace('-', '\\-')).join('|')})\\s+)*(?:${Object.keys(COUNT_NOUNS).join('|')})\\b`, 'gi');
 
 /** D237.5: a count of things under ten in digits ("4 funds"); a measured figure ("4.5%", "Rs 4.00 Cr") is no count. */
-const SMALL_COUNT = /(?<![\d.,])\b[1-9] (?:of (?:the|them|their)\b|(?:equity |debt |index |hybrid |other )?(?:funds?|schemes?|lines?|pairs?|compan(?:y|ies)|holdings?|categories|category|strateg(?:y|ies)|distributors?|issuers?|managers?|houses?|names?|relationships?|positions?|shares?|sectors?)\b)/;
+const SMALL_COUNT = /\b[1-9] (?:of (?:the|them|their)\b|(?:equity |debt |index |hybrid |other )?(?:funds?|schemes?|lines?|pairs?|compan(?:y|ies)|holdings?|categories|category|strateg(?:y|ies)|distributors?|issuers?|managers?|houses?|names?|relationships?|positions?|shares?|sectors?)\b)/g;
 
 /** D237.4: an observation on page 1 is at most four sentences and about seventy words (the hard limit is eighty). */
 export function lintParagraph(text: string, limits: { sentences: number; words: number } = { sentences: 4, words: 80 }): LanguageLintFinding[] {

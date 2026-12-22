@@ -1,12 +1,15 @@
-// covers: U-17 OD-10 OD-13 KI-035
+// covers: U-17 OD-10 OD-13 KI-035 CR-0027
 // Section 2's IPS Profile compliance controls (W-180): the profile list, the one Regular/Direct switch shared by Cost, IPS
 // and Performance (OD-10), both cleared with the family. Figures hand-worked on a book of 10 Cr (invented names unless a
 // rule needs a scheme of the reference data; w and d are the hybrid record's equity and debt weights, read from it):
 //   Book: large cap 3.0 (Equity), global 1.0 (Equity), unlisted share 0.6 (Equity), pre-IPO 0.4 (Equity), hybrid 1.0
 //   (Hybrid), liquid fund 2.5 (Debt), REIT 0.5, gold bond 1.0 (Commodity); total 10.0.
-//   OD-13: Equity = (5.0 + 1.0 x w/100) / 10; Debt = (2.5 + 1.0 x d/100) / 10; REITs = 0.5 / 10 = 5.00% and Commodities
-//   1.0 / 10 = 10.00%, plus any hybrid remainder r = 1 - w - d shared 1:2 as the live page shares it; Listed Equity = (4.0 + w/100) / (5.0 + w/100); Unlisted
-//   Equity = 1.0 / (5.0 + w/100); International = 1.0 / (5.0 + w/100); Single Scheme = 3.0 / 10 = 30.00%.
+//   OD-13: Equity = (5.0 + 1.0 x w/100) / 10; Debt = (2.5 + 1.0 x min(d, 100 - w)/100) / 10 (CR-0027 round 2, D268 B);
+//   REITs = 0.5 / 10 = 5.00% and Commodities 1.0 / 10 = 10.00%, their classes alone (D268 A: no hybrid share); Listed
+//   Equity = (4.0 + w/100) / (5.0 + w/100); Unlisted Equity = 1.0 / (5.0 + w/100); International = 1.0 / (5.0 + w/100);
+//   Single Scheme = 3.0 / 10 = 30.00%.
+//   D268 A, with an invented hybrid of 0.5 added (no split on file; total 10.5): the IPS group prints once, under the table,
+//   "Hybrid funds with no equity and debt split on file: Rs 0.50 Cr (4.76% of the portfolio), on no row." (0.5 / 10.5).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -60,10 +63,10 @@ describe('W-180: the IPS Profile compliance', () => {
     const vm = vmOf(s);
     assert.equal(vm.profile, 2, 'Balanced, as the live page starts');
     assert.equal(rowOf(vm, 'effEq').actual, pct((5 + w) / 10));
-    assert.equal(rowOf(vm, 'effDebt').actual, pct((2.5 + d) / 10));
-    const rem = Math.max(0, 1 - w - d);
-    assert.equal(rowOf(vm, 'reit').actual, pct((0.5 + rem / 3) / 10));
-    assert.equal(rowOf(vm, 'commodity').actual, pct((1 + (rem * 2) / 3) / 10));
+    assert.equal(rowOf(vm, 'effDebt').actual, pct((2.5 + Math.min(d, 1 - w)) / 10));
+    assert.equal(rowOf(vm, 'reit').actual, '5.00%');
+    assert.equal(rowOf(vm, 'commodity').actual, '10.00%');
+    assert.equal(vm.unsplit, null, 'every hybrid has a split on file: nothing is stated');
     assert.equal(rowOf(vm, 'listedOfEq').actual, pct((4 + w) / (5 + w)));
     assert.equal(rowOf(vm, 'unlistedOfEq').actual, pct(1 / (5 + w)));
     assert.equal(rowOf(vm, 'intlEq').actual, pct(1 / (5 + w)));
@@ -114,6 +117,36 @@ describe('W-180: the IPS Profile compliance', () => {
     s.dispatch({ type: 'ips-profile', profile: 4 });
     s.dispatch({ type: 'file-picked', fileName: 'next.xlsx', bytes: baseWith(IPS_BOOK as never) });
     assert.deepEqual([s.get().cost.plan, s.get().ipsProfile], ['regular', IPS_DEFAULT_PROFILE]);
+  });
+
+  test('CR-0027 round 2 (D268 A): a hybrid with no split on file is on no row and stated once, under the table', async () => {
+    const book = [...IPS_BOOK, { ...IPS_BOOK.find((r) => r.name === HYBRID)!, name: 'Vela Balanced Hybrid Fund', folio: 'I9', mv: 0.5 * 1e7 }];
+    const vm = vmOf(storeWith(book as never));
+    const want = 'Hybrid funds with no equity and debt split on file: Rs 0.50 Cr (4.76% of the portfolio), on no row.';
+    assert.equal(vm.unsplit, want);
+    assert.deepEqual([rowOf(vm, 'reit').actual, rowOf(vm, 'commodity').actual], [pct(0.5 / 10.5), pct(1 / 10.5)], 'REITs and Commodities are their classes alone');
+    assert.equal(vm.slide.notes[0], want, 'C-12 states it first in its footnote');
+    const IpsBlock = (await loadTsx(FILE))['IpsBlock'] as (p: unknown) => unknown;
+    const tree = IpsBlock({ vm, on: { profile: () => {}, plan: () => {} } });
+    const r = render(tree);
+    assert.equal(r.text.split(want).length - 1, 1, 'printed once');
+    const p = find(tree, (x) => x['class'] === 'muted ips-unsplit');
+    assert.equal(p.length, 1, 'its own paragraph under the table, not in the folded notes');
+  });
+
+  test('CR-0027 round 3 (R2-2): a holding in no IPS class (the AIF filed under Others) is on no row and stated once, under the table', async () => {
+    const book = [...IPS_BOOK, { ...IPS_BOOK[0]!, name: 'Vela Private Equity Opportunities Fund', asset: 'Others', product: 'AIF', cat: 'Category II AIF', amc: 'Vela', folio: 'I9', mv: 0.5 * 1e7 }];
+    const vm = vmOf(storeWith(book as never));
+    const aif = book.filter((r) => r.asset === 'Others').reduce((t, r) => t + (r.mv as number) / 1e7, 0);
+    const total = book.reduce((t, r) => t + (r.mv as number) / 1e7, 0);
+    assert.ok(aif > 0, 'the book holds an AIF under Others');
+    const want = `Holdings with no asset class for the IPS rows: Rs ${aif.toFixed(2)} Cr (${(aif / total * 100).toFixed(2)}% of the portfolio), on no row.`;
+    assert.equal(vm.unclassed, want);
+    assert.ok(vm.slide.notes.includes(want) && !vm.notes.includes(want));
+    const IpsBlock = (await loadTsx(FILE))['IpsBlock'] as (p: unknown) => unknown;
+    const tree = IpsBlock({ vm, on: { profile: () => {}, plan: () => {} } });
+    assert.equal(render(tree).text.split(want).length - 1, 1, 'printed once');
+    assert.equal(find(tree, (x) => x['class'] === 'muted ips-unclassed').length, 1, 'its own paragraph under the table');
   });
 
   test('the Performance section shows the shared switch (s5-performance.tsx reads store.ts cost.plan)', async () => {

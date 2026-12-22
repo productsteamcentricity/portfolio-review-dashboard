@@ -13,9 +13,9 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cioRunOfState, cioStateOf, createStore, type Store } from '../../../app/src/ui/store.ts';
-import { cioEditOf, cioPage1VM, cioPage2VM, type CioRun } from '../../../app/src/views/cio-pages-vm.ts';
+import { cioDeckPage1, cioEditOf, cioPage1VM, cioPage2VM, type CioRun } from '../../../app/src/views/cio-pages-vm.ts';
 import { SHEETS } from '../../../app/src/exports/xlsx/sheet-names.ts';
-import { CIO_P1_HEADERS, CIO_P2_HEADERS } from '../../../app/src/exports/xlsx/sheets/cio-pages.ts';
+import { CIO_P1_HEADERS, CIO_P2_HEADERS, cioPage1Sheet } from '../../../app/src/exports/xlsx/sheets/cio-pages.ts';
 import { nodeWiring } from '../../helpers/node-wiring.ts';
 import { memoryPrefs } from '../../helpers/sample-review.ts';
 import { acknowledgeAllCatalogue } from '../../helpers/catalogue-ack.ts';
@@ -35,6 +35,31 @@ function setup(): { store: Store; wiring: ReturnType<typeof nodeWiring> } {
 }
 const ran = (r: CioRun | null | undefined): Extract<CioRun, { run: unknown }> => { assert.ok(r && !('why' in r)); return r as Extract<CioRun, { run: unknown }>; };
 const col = (headers: Array<string | number | boolean | null>, name: string): number => { const i = headers.indexOf(name); assert.ok(i >= 0, name); return i; };
+
+describe('W-221 (review V-203 item 8): a stale edit reads the same in the deck and in the workbook', () => {
+  test('the sheet prints the engine\'s text, as the deck does, and its note keeps the analyst\'s words and says why', () => {
+    const { store } = setup();
+    const s0 = store.get();
+    const r = ran(cioRunOfState(s0));
+    const vm0 = cioPage1VM(r, cioStateOf(s0))!;
+    const it = vm0.sections.find((x) => x.kind === 'attention')!.items[0]!;
+    // an edit made on other figures: its fingerprint is not the item's now
+    const e = { ...cioEditOf(it, vm0.scopeKey, 'The analyst words this on the earlier figures.'), fingerprint: 'an earlier fingerprint' };
+    const st = { ...cioStateOf(s0), edits: { [it.key]: e } };
+    const vm = cioPage1VM(r, st)!;
+    const deck = cioDeckPage1(vm, () => true);
+    assert.ok(deck.setAside.some((x) => x.kind === 'stale'));
+    assert.ok(deck.sections.flatMap((x) => x.items).some((x) => x.text === it.generated && !x.edited));
+    const sh = cioPage1Sheet({ scopeLabel: 'Family Level', run: r, state: st });
+    const k = (name: string): number => sh.columns.findIndex((c) => c.header === name);
+    const row = sh.rows.find((x) => { const c = x[k(CIO_P1_HEADERS.text)]; return c !== null && c.kind === 'str' && c.v === it.generated; });
+    assert.ok(row, 'the item row prints the engine\'s text');
+    const note = row![k(CIO_P1_HEADERS.note)];
+    assert.ok(note && note.kind === 'str' && /set aside, the figures changed since the edit/.test(note.v) && note.v.includes('The analyst words this on the earlier figures.'));
+    assert.equal(row![k(CIO_P1_HEADERS.engine)], null);
+    assert.ok(!sh.rows.some((x) => { const c = x[k(CIO_P1_HEADERS.text)]; return c !== null && c.kind === 'str' && c.v === 'The analyst words this on the earlier figures.'; }));
+  });
+});
 
 describe('the CIO pages in the workbook (sweep-1 through the store)', () => {
   test('page 1: an item row per item as printed (edit beside the engine text, the tick), figure rows with real numbers and bases', async () => {

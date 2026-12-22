@@ -81,6 +81,10 @@ jobs:
         run: node scripts/validation/refresh-coverage.mjs
       - name: Vendored libraries equal to the blocks in index.html (app/vendor, M1.4)
         run: node scripts/vendor-extract.mjs --check
+      # CR-0020 (W-206): the current dashboard's insight engine is a fresh build of app/src/insights (check-invariants
+      # checks that index.html carries this asset byte for byte)
+      - name: The current dashboard's insights bundle equals a fresh build (tools/patches/assets)
+        run: node scripts/build-insights-legacy.mjs --check
       - name: Fetch main for the release check (the checkout is shallow)
         run: |
           git fetch --no-tags --unshallow origin '+refs/heads/main:refs/remotes/origin/main' \

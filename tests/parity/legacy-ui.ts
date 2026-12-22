@@ -78,7 +78,12 @@ export function legacyCost(host: LegacyHost, model: any, opt: { direct: boolean;
 
 export type LegacyIps = { profs: string[]; rows: any[]; actuals: Record<string, number | null>; fmtActual(v: number | null, unit: string): string; getDeviation(v: number | null, band: string, unit: string): string;
   /** CR-0024: the Single Scheme row's Particulars and its evidence (optional: a page without CR-0024 has neither). */
-  schemeParticulars?(base: string): string; schemeEvidence?(): string | null };
+  schemeParticulars?(base: string): string; schemeEvidence?(): string | null;
+  /** CR-0027 round 2: the Hybrid holdings with no split on file (crore, share of the book) and the sentence (optional). */
+  unsplitHybrid?: { cr: number; share: number }; unsplitNote?: string | null;
+  /** CR-0027 round 3: the holdings in no asset class the IPS rows read (crore, share of the book) and the sentence (optional). */
+  unclassed?: { cr: number; share: number }; unclassedNote?: string | null;
+  classCMV?: { equity: number; debt: number; hybrid: number; reit: number; commodity: number } };
 
 /**
  * W-180: the live getIPSData on a model, with the Portfolio Cost tab's full-book weighted cost (window.__PORT_COST_FULL, as

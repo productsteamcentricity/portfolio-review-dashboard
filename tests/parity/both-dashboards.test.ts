@@ -7,12 +7,9 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { classify, compareBook, ledger, same, type Difference } from './both-dashboards.ts';
 
-const IPS_OD13 = [
-  ['asset type > equity', '49.11%', '75.08%'],
-  ['investment type > listed equity', '149.23%', '100.00%'],
-  ['investment type > unlisted equity', '0.00%', '—'],
-  ['other risk > cash & cash equivalent', '2.78%', '3.43%'],
-];
+/** CR-0027: both pages measure the IPS rows on OD-13's basis (market value with the hybrid sleeves), so on family-a none of
+ * them differs (before CR-0027 the current page's Equity read 49.11%, the new 75.08%). */
+const IPS_OD13: string[][] = [];
 
 describe('W-184: the live page and the new dashboard on the same book', () => {
   test('family-a: every difference has an entry in the ledger, and the figures compared do not shrink', async () => {

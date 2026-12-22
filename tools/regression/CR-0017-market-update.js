@@ -186,7 +186,7 @@ async function main() {
   ok(pick.slides.filter(isMarket).length === 6, '5a. a picker selection carries them, as before');
   ok(amc.slides.filter(isMarket).length === 0, '5b. another tab\'s single-slide download does not');
   ok(own.slides.length === 8 && own.slides.slice(0, 6).every(isMarket), '5c. the Market Update tab\'s own download is the six slides, then the two of CR-0019');
-  ok(/var TABS=\[\['home','Home'\],\['market','Market Update'\],\['ips','IPS Profile'\],/.test(html) && /\['Market Update',\s+\['market'\]\],\n\s+\['Portfolio Update',/.test(html),
+  ok(/var TABS=\[\['home','Home'\],\['market','Market Update'\],\['(cio','Portfolio Observations'\],\['ips|ips)','IPS Profile'\],/   /* CR-0020 (W-206): Portfolio Observations opens Portfolio Update */.test(html) && /\['Market Update',\s+\['market'\]\],\n\s+\['Portfolio Update',/.test(html),
     '5d. the Market Update tab is first in the flow, in its own section');
 
   console.log('--- 6. layout ---');

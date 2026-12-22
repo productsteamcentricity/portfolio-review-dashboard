@@ -484,6 +484,15 @@ function groupsOf(bucket: BucketKey, cats: readonly string[]): GroupSpec[] {
   return specs.map((x) => x.spec);
 }
 
+/** CR-0020 (W-235): whether the performance table names a benchmark for a category of a bucket: the member of the table the
+ * category is placed under (groupsOf) names one. A group whose member names none (a fund of funds, a global fund, a
+ * commodity fund, some hybrid categories) has no benchmark row, and its funds are read against none. The current
+ * dashboard's CIO adapter imports this, so that both dashboards read a fund against a benchmark by the same table. */
+export function namesBenchmarkFor(bucket: BucketKey, category: string): boolean {
+  const g = groupsOf(bucket, [category])[0];
+  return !!g && g.members.some((m) => (m.bench?.length ?? 0) > 0 || (m.benchIfHeld?.length ?? 0) > 0);
+}
+
 /** N11: one index of the Direct block's keys per block object (the block is not changed after it is read). */
 const TWIN_INDEX = new WeakMap<object, DirectTwinIndex>();
 function twinIndexOf(block: object): DirectTwinIndex {

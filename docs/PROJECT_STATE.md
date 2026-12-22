@@ -8,6 +8,23 @@
   MD5 `CAE808D0191324B7988F5A180114E5A4`, SHA-256 `befdf3ee5f10a8c120acf64969baca7c5acea78c3bbb2bc94ca35c660179b920`; `/next/` 15,976,093
   bytes, SHA-256 `e93cd5c09a3aebfef79f5ee1beca5f150d3550a6371b7ea679844bf1cb892dac`. Open follow-ups: KI-533 and KI-536. Goes live only on
   the owner's "publish" and "release".
+- **CR-0027 (21 Dec 2026, branch `fix/cr0027-ips-market-value` from `feat/live-batch-3`, main merged in; in review, not pushed):** the
+  IPS allocation rows on market value with the hybrid sleeves, and a dash for the unlisted rows with no unlisted holding (OD-13,
+  KI-066), on both dashboards. Round 2 (the Moderator's ruling D268, review V-209): a hybrid with no split on file is on no
+  allocation row and its amount is stated under the IPS table and on the IPS slide; a hybrid's debt sleeve is capped at what its
+  equity sleeve leaves. Round 3 (22 Dec 2026, W-237; main c5875a1 with the CIO pages merged in): the cash row weighs each holding's
+  debt cash by the debt the Debt row counts for it, and a holding in no IPS asset class is on no row and stated. Open: the owner's
+  question on an arbitrage fund's hedged equity (KI-540); the negative cash rows only the new look-through reads (KI-541). The page:
+  release 3's page + the three CR-0027 scripts = 14,845,477 bytes, MD5 `8BA7FF3C13F12C924E2DC5D574124B99`, SHA-256
+  `a832aa9d60bf3b7977c9de937afb61f618aeacddb774c2e205859d2b4005f6cb`; `/next/` changes (the IPS group and C-12, the CIO pages' allocation sentences).
+  Waits for the owner's word.
+- **CR-0020 on the current dashboard (22 Dec 2026, W-235; branch `feat/cio-live-r4` from `fix/cr0027-ips-market-value` at 3676d3f1;
+  local, not pushed):** the CIO pages 1 and 2 on the current page from the new dashboard's engine (ENGINE.insights), the
+  allocation rows by the IPS rule of CR-0027 imported from the shared code; parity with the new dashboard on both parity books and
+  scopes but one recorded line (CP-04, KI-542); W-239: one holding per client, instrument, product and distributor (folios merged
+  by the new reader's arithmetic), parity on every scope the current page offers (CP-04 and CP-07 recorded). The page: CR-0027's
+  page + the two CR-0020 scripts = 15,512,501 bytes, MD5 `06A054E61F19704ADDC8C3D6F926704C`, SHA-256
+  `69d000699adf8945bae78e01b112807e995fa7ebe93e4d15f0f4b62388530d75`. Waits for CR-0027 and the owner's word.
 
 - **November 2026 data refresh (15 Dec 2026):** live with PR #257 (merged 15 Dec 16:42, main `6bcf80b`): performance, SIF, look-through, risk ratios and expense
   ratios as on 30 Nov 2026 on the live page and on `/next/`. The expense ratios on base terms for both plans are live with

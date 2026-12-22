@@ -534,16 +534,26 @@ export function cioPage2VM(r: { run: InsightRun; facts: PortfolioFacts }): CioPa
 export type CioDeckItem = { kind: CioKind; text: string; edited: boolean };
 export type CioDeckPage1 = { sections: Array<{ kind: CioKind; heading: string; items: CioDeckItem[] }>; setAside: Array<{ kind: 'stale' | 'lint' }> };
 
+/** The text an item prints in the deck and in the workbook (W-221, review V-203 item 8: one rule for both): the analyst's
+ * edit, unless it is stale (the figures changed since it) or fails the deck's own text check (`clean`); then the engine's
+ * text, and why the edit is set aside. */
+export function cioPrintedText(i: Pick<CioItemVM, 'edit' | 'generated'>, clean: (t: string) => boolean): { text: string; edited: boolean; setAside: 'stale' | 'lint' | null } {
+  if (i.edit && !i.edit.stale && i.edit.text.trim() !== '' && clean(i.edit.text)) return { text: i.edit.text, edited: true, setAside: null };
+  return { text: i.generated, edited: false, setAside: i.edit ? (i.edit.stale ? 'stale' : 'lint') : null };
+}
+/** Why an edit is set aside, in the words the deck's foot and the workbook's note use. */
+export const CIO_SET_ASIDE: Readonly<Record<'stale' | 'lint', string>> = { stale: 'the figures changed since the edit', lint: 'the edit failed the deck\'s text check' };
+
 /** The ticked items in page order. A stale edit, or one that fails the deck's own text check (`clean`), is set aside: the
- * engine's text prints and the slide says so (C-13's rule). */
+ * engine's text prints and the slide says so (C-13's rule; cioPrintedText). */
 export function cioDeckPage1(vm: CioPage1VM, clean: (t: string) => boolean): CioDeckPage1 {
   const setAside: CioDeckPage1['setAside'] = [];
   const sections = vm.sections.map((s) => ({
     kind: s.kind, heading: s.heading,
     items: s.items.filter((i) => i.inDeck).map((i): CioDeckItem => {
-      if (i.edit && !i.edit.stale && i.edit.text.trim() !== '' && clean(i.edit.text)) return { kind: s.kind, text: i.edit.text, edited: true };
-      if (i.edit) setAside.push({ kind: i.edit.stale ? 'stale' : 'lint' });
-      return { kind: s.kind, text: i.generated, edited: false };
+      const p = cioPrintedText(i, clean);
+      if (p.setAside) setAside.push({ kind: p.setAside });
+      return { kind: s.kind, text: p.text, edited: p.edited };
     }),
   })).filter((s) => s.items.length > 0);
   return { sections, setAside };

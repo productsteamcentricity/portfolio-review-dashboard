@@ -1,0 +1,61 @@
+{
+ "schema": "cio-pages-ledger-v2",
+ "area": "the two CIO pages of the current dashboard (ENGINE.insights on its own model) and of the new dashboard (its store) on the parity books (W-206, W-221, W-235, W-239)",
+ "test": "tests/parity/cio-pages.parity.test.ts",
+ "notes": [
+  "Both pages come from the same engine; every difference here is a figure the two dashboards compute differently, never a second logic.",
+  "W-221: each entry lists the exact lines, figures included, that one page prints and the other does not, per book and scope (book|scope). The comparison is by whole line and in page order: a line printed by both pages at different places is a difference on both sides. The test fails on any line not listed here and on any listed line that is no longer printed.",
+  "W-221: for every item both pages print, the evidence panel's figures (label, value, base) and its table cells are compared as well (the internal ids of the data attributes apart) and must be equal.",
+  "Closed in W-221: the allocation item and the overall view it leads. Both dashboards now read the four allocation rows the engine tests (Equity, Debt, REITs and InvITs, Commodities) by one rule: each class's market value with the Hybrid holdings' equity and debt sleeves, the owner's accepted correction OD-13 (engine/ips.ts ipsActuals; app/src/insights/legacy-adapter.ts allocationRows). W-235: since CR-0027 the current page's IPS tab measures the same rule, and the adapter imports it from the shared code (engine/ips.ts allocationBasisOf and allocationShares) on the page's own sleeves; the test checks the four rows equal to the page's IPS tab and to the new dashboard's on every book and scope.",
+  "Closed in W-221: the reading of Aditya Birla SL US Equity Passive FOF on sweep-1. Since CR-0021 the current page reads the scheme's own performance record, as the new dashboard does; the reading column now agrees as well (CP-02, closed in W-235).",
+  "Closed in W-221: the sleeve-return check (CIO-D5) at family scope and the holding the return check names. The current page's adapter now reads each client's asset-class nodes of its IRR tree at family scope, each with its client, as the new dashboard does (W-218's rule); with both checks on the same sleeves, both pages name the same holdings.",
+  "Closed in W-235: CP-02. A fund is read against a benchmark only where the new dashboard's performance table names one for its category (engine/returns/performance.ts namesBenchmarkFor); the current sheet's category fallback row is no benchmark of the fund's own. At a client scope the funds are read in the family's performance sheet, as the new dashboard reads the family's tables (engine/returns/quants.ts portfolioQuants).",
+  "Closed in W-235: CP-06. The current page's adapter gives each holding the id the new dashboard's reader gives it (the hash of client, instrument, product and distributor), so a list of holdings given in id order runs in the same order on both pages.",
+  "W-239: every scope the current page's CIO pages offer is compared (the family and each client: 3 scopes of family-a, 4 of sweep-1, 3 of the folios book, which holds a scheme in two folios and another in three). The new dashboard's adviser scopes have no counterpart on the current page."
+ ],
+ "entries": [
+  {
+   "id": "CP-04",
+   "reference": "tests/parity/lookthrough-ledger.json (coverage of the equity sleeve)",
+   "cause": "The equity coverage: the current page's is the value its look-through read over the value it routed to the equity sleeve (the Analytics tab's two lists); the new look-through counts its own eligible base. On sweep-1 the sector item states it (74.6% and 79.4% at the family). At Sample Client B the current page's coverage, 57.2%, is under the 60% the engine's evidence class needs (insights/defaults.ts classModerateCoverage), so the sector check is data limited and is not stated among what is right; the new dashboard's is 70.3%: the new page states the sector check, and then gives the single-stock check in its overall wording, while the current page gives the single-stock check alone, with its coverage. The figures are the same on both (Bank 29.0% of the equity; HDFC Bank Ltd. 6.1%). With the new dashboard's coverage given to the current page's facts, the two pages print the same lines (W-239).",
+   "lines": {
+    "sweep-1|family": {
+     "live": [
+      "- The largest sector, Bank, is 20.1% of the equity, inside the 35.0% limit for one sector, with Healthcare next at 14.5%. The sector figures are on the 74.6% of equity looked through."
+     ],
+     "new": [
+      "- The largest sector, Bank, is 20.1% of the equity, inside the 35.0% limit for one sector, with Healthcare next at 14.5%. The sector figures are on the 79.4% of equity looked through."
+     ]
+    },
+    "sweep-1|client:Sample Client B": {
+     "live": [
+      "- No company reaches the profile's 10.0% limit for one stock after look-through: the largest, HDFC Bank Ltd., is 6.1% of the Rs 4.87 Cr of equity looked through, on the 70.3% of equity looked through."
+     ],
+     "new": [
+      "- No sector passes the 35.0% limit: Bank, the largest, is 29.0% of the equity looked through.",
+      "- Across the 783 companies the look-through reaches through every fund, share and bond, the largest, HDFC Bank Ltd., is 6.1% of the equity looked through, inside the 10.0% single-stock limit."
+     ]
+    }
+   }
+  },
+  {
+   "id": "CP-07",
+   "reference": "app/src/insights/legacy-adapter.ts debtOf (highGradePctOfCredit); app/src/engine/lookthrough/ratings.ts (the high-grade bucket)",
+   "cause": "The high-grade share of the credit: the new dashboard reads it from its rating buckets (engine/lookthrough/ratings.ts, by the rating map); the current page groups ratings by their first letters (07_engine.js ratingGroup) and has no high-grade bucket, so the adapter gives the fact as a named gap and the current page does not state it. A line the new page states and the current page leaves out; no figure differs. With the new dashboard's share given to the current page's facts, the two pages print the same lines (W-239).",
+   "lines": {
+    "family-a|client:Sample Client B": {
+     "live": [],
+     "new": [
+      "- 99.6% of the credit in the Rs 83.2 lakh of debt is high grade, and no issuer passes the 15.0% limit."
+     ]
+    },
+    "folios|client:Sample Client B": {
+     "live": [],
+     "new": [
+      "- 99.6% of the credit in the Rs 83.2 lakh of debt is high grade, and no issuer passes the 15.0% limit."
+     ]
+    }
+   }
+  }
+ ]
+}

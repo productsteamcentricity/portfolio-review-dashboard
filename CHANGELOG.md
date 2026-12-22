@@ -4,6 +4,42 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (CR-0027, both dashboards; in review)
+- **IPS Profile Compliance, the allocation rows** are measured on market value with the hybrid schemes' sleeves (the owner's
+  decision OD-13, KI-066), on both dashboards: Equity (Debt) is the class's market value plus each Hybrid holding's equity
+  (debt) sleeve; Listed, Unlisted and International Equity divide by that Equity, and the cash row weighs its shares by Equity and
+  Debt. With no unlisted holding the three unlisted rows show a dash. Round 2 (the Moderator's ruling D268): REITs/InvITs and
+  Commodities are their classes' market values; a Hybrid holding with no equity and debt split on file is on no allocation row, and
+  its amount is stated under the IPS table and on the IPS slide ("Hybrid funds with no equity and debt split on file: Rs X Cr (Y% of
+  the portfolio), on no row."); a Hybrid holding's debt sleeve is at most 100 less its equity weight. Whether an arbitrage fund's
+  hedged equity counts as Equity is the owner's open question (KI-540). Round 3: the cash row weighs each holding's debt cash share
+  by the debt the Debt row counts for it (a Hybrid holding: its capped sleeve), and a holding in no asset class the IPS rows read is
+  on no row and stated after the first sentence ("Holdings with no asset class for the IPS rows: Rs X Cr (Y% of the portfolio), on
+  no row."). `tools/patches/2026-12-21-cr0027-ips-market-value.js`, `tools/patches/2026-12-21-cr0027-ips-unsplit-hybrid.js`, then
+  `tools/patches/2026-12-22-cr0027-ips-cash-unclassed.js`; the new dashboard's `app/src/engine/ips.ts`, `engine/lookthrough/debt.ts`
+  (each holding's debt cash), `views/ips-vm.ts`, the IPS group and C-12.
+- `index.html` MD5 `CAE808D0191324B7988F5A180114E5A4` → `9A63E8810C6E59670426720076B18FDF` (round 1) → `C1F05F3CDF79344549BA01A449757521` (round 2)
+  → `8BA7FF3C13F12C924E2DC5D574124B99` (round 3) (14,841,303 → 14,842,372 → 14,843,219 → 14,845,477 bytes; applied after CR-0024). Record: [CR-0027](docs/change-requests/CR-0027-ips-market-value.md).
+
+### Added (CR-0020, current dashboard; in review, stacked on CR-0027)
+- **CIO observation pages 1 and 2 on the current dashboard:** "Portfolio Observations" opens the Portfolio Update section and
+  "Funds doing the same job" follows the Overlap tab, written by the new dashboard's engine (`ENGINE.insights`), so both
+  dashboards print the same items, figures and order (one recorded difference, KI-542). The allocation rows are the IPS rule
+  of CR-0027, imported from the shared code; a fund is read against a benchmark only where the new dashboard's table names
+  one. Each item has its evidence, an edit and a deck tick; page 1 is the first slide of Portfolio Update, page 2 follows the
+  Overlap Matrix, and the workbook ends with the two sheets. The earlier observation cards are collapsed and their slides off
+  by default while page 1 is in the deck. Shared code for both dashboards, with the same results: `engine/ips.ts` (the
+  allocation rule exported), `engine/returns/performance.ts` (`namesBenchmarkFor`), the language lint, the workbook's text
+  rule, the PAN-shaped token and the number formatter without a lookbehind or the BigInt power operator, and one printed-text
+  rule for a stale edit in the deck and the sheet. `tools/patches/2026-12-21-cr0020-cio-engine.js`, then
+  `tools/patches/2026-12-21-cr0020-cio-pages.js`.
+- W-239: rows of one client, instrument, product and distributor (two or three folios of one scheme) are one holding in the
+  adapter, by the new reader's own merge arithmetic (`app/src/ingest/merge-folios.ts`, moved unchanged out of
+  `ingest/base-file.ts`); the parity runs every scope the current page offers.
+- `index.html` MD5 `8BA7FF3C13F12C924E2DC5D574124B99` → `DE08AA95AB124AA63F39961CDF6CE0DA` (engine) →
+  `06A054E61F19704ADDC8C3D6F926704C` (pages) (14,845,477 → 15,492,827 → 15,512,501 bytes; applied after CR-0027). Record:
+  [CR-0020](docs/change-requests/CR-0020-cio-observation-pages.md).
+
 ### Added (CR-0020, new dashboard; in review)
 - **CIO pages, stages 2 and 3** (release branch `release/cio-screens-r1`): fund quality and risk (section 5, slide C-46), cost
   efficiency (section 9, C-47), debt portfolio (section 4, C-48), PMS and AIF (section 5, C-49), economic look-through (section 4,

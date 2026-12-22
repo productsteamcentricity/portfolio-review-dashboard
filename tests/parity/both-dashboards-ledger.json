@@ -46,16 +46,19 @@
    "id": "BD-04",
    "status": "decided",
    "subject": "ips",
-   "key": "(asset type > (equity|debt|commodities.*)|listed equity|international equity|cash & cash equivalent)$",
-   "reference": "OD-13 (IP-01)",
-   "note": "Asset-type, listed, international and cash rows are measured on the OD-13 basis."
+   "key": "cash & cash equivalent$",
+   "reference": "OD-13 (CR-0027), LT-23 (the owner's ruling of 3 Dec 2026 on hybrid schemes)",
+   "note": "Both pages measure the cash row on the OD-13 basis, the look-through's cash shares weighed by Equity and Debt, each holding's debt cash share by the debt the Debt row counts for it (CR-0027 round 3); the new look-through reads a hybrid's debt mix from the vendor's rows, negative cash rows included, so on some sweep families its debt cash share, and the cash row, are lower by up to 0.34 point (most by under 0.1). The allocation rows are equal (CR-0027 round 2, D268).",
+   "books": [
+    "sweep"
+   ]
   },
   {
    "id": "BD-05",
    "status": "decided",
    "subject": "ips",
-   "key": "(unlisted|bbb & below)",
-   "reference": "OD-13 (IP-02), port rule 2b (IP-03)",
+   "key": "bbb & below",
+   "reference": "port rule 2b (IP-03)",
    "note": "A row that is not measured is a dash.",
    "kind": "differs",
    "new": "^—$"
