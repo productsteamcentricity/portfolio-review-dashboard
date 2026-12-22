@@ -339,7 +339,8 @@ function methodologyPage(input: Stage3PageInput): Stage3Page {
       : gs.length > 0 ? say('In all, {count:n} {text:iw} not on file.', { n: gs.length, iw })
         : small === 1 ? blank('One small difference from the IPS limits is shown in the IPS section and not discussed here.')
           : say(`${smallWords.charAt(0).toUpperCase()}${smallWords.slice(1)}.`, { k: small });
-    if (it) items.push(it);
+    // within the page's four sentences: when the small differences are in it, it keeps the last place (as in V-215 F2)
+    if (it) { if (small > 0 && items.length >= STAGE3_OWN_SENTENCES) items[STAGE3_OWN_SENTENCES - 1] = it; else items.push(it); }
   }
   const own = items.slice(0, STAGE3_OWN_SENTENCES);
   const sections: PageSection[] = own.length > 0 ? [{ heading: 'For information', items: own }]
