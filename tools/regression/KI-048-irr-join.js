@@ -130,12 +130,19 @@ function expected(v) {
       let tx = null, tb = null, n = 0;
       if (hs.length === 1) { n = 1; tx = hs[0].xirrFrac == null ? null : hs[0].xirrFrac * 100; tb = hs[0].bmxirrFrac == null ? null : hs[0].bmxirrFrac * 100; }
       else {
-        const cov = hs.filter(h => ins.indexOf(h.name) >= 0), set = new Set(cov.map(h => h.name)); n = set.size;
-        const c = cov.reduce((a, h) => a + h.cmvCr, 0) / hs.reduce((a, h) => a + h.cmvCr, 0);
-        if (n && c >= 0.9) {
-          const x = myXirr(fF.filter(t => set.has(t.instrument))), b = myXirr(fB.filter(t => set.has(t.instrument)));
-          tx = x == null ? null : x * 100; tb = b == null ? null : b * 100;
-        }
+        /* CR-0028 round 2: per side, a holding is covered only when its own flows on that side give a rate; the share
+           in whole paisa (exactly 90% is in) */
+        const P = (cr) => Math.round(cr * 1e9), tot = hs.reduce((a, h) => a + P(h.cmvCr), 0);
+        n = new Set(hs.filter(h => ins.indexOf(h.name) >= 0).map(h => h.name)).size;
+        const side = (ts) => {
+          const own = (h) => ts.filter(t => t.instrument === h.name);
+          const cov = hs.filter(h => own(h).length && myXirr(own(h)) != null), set = new Set(cov.map(h => h.name));
+          const c = cov.reduce((a, h) => a + P(h.cmvCr), 0);
+          if (!set.size || c * 10 < tot * 9) return null;
+          const x = myXirr(ts.filter(t => set.has(t.instrument)));
+          return x == null ? null : x * 100;
+        };
+        tx = side(fF); tb = side(fB);
       }
       out.push({ client: cl.name, level: r.level, asset: curA, label: r.label, row: r, n, tx, tb });
     });
