@@ -4,6 +4,15 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (CR-0022, on both dashboards; in review, waits for the owner's check in PowerPoint)
+- **The review's logo** is transparent, in a light form for a dark ground and a dark form for a light ground, and is an object of
+  the slide layouts of every deck (View > Slide Master): the title band, its gold rule and the foot band move to the layout with it,
+  and a full-slide picture (a divider, the Disclaimer) is the slide's background. No other object of a slide changes. A third
+  built-in logo, Centricity Global Private Client, with its tagline in the house gold. The new dashboard has no "No logo" choice
+  and starts on Invictus; both dashboards show the chosen logo in both forms. `tools/patches/2026-12-18-logos-masters.js`.
+- `index.html` MD5 `CAE808D0191324B7988F5A180114E5A4` → `E2B7652783687863F65DC8EC3ED71317` (14,841,303 → 14,944,443 bytes).
+  Record: [CR-0022](docs/change-requests/CR-0022-logos.md).
+
 ### Added (CR-0020, new dashboard; in review)
 - **CIO observation pages 1 and 2:** "Portfolio observations" in section 3 (slide C-44) and "Funds doing the same job" in
   section 4 (slide C-45), each with a workbook sheet. An item states what needs attention, what is right or what must be confirmed
