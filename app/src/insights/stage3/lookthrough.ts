@@ -10,7 +10,8 @@
 // What is not looked through is listed line by line in rupees, never estimated and never spread pro rata.
 //
 // CIO-B7 (new): a hidden concentration. A company whose equity is at least STAGE3_DEFAULTS.b7CompanyMinShare of the
-// portfolio, or a sector at least b7SectorMinPctOfEquity of the equity looked through, that arrives mostly (b7ManagedMinShare)
+// portfolio, or a sector above b7SectorMinPctOfEquity of the equity looked through (above the profile's single-sector limit
+// when a profile is given, at two decimals as CIO-B3 judges it: D270), that arrives mostly (b7ManagedMinShare)
 // through managed products the client does not see line by line. Judged on rupees and share, never on a count of funds.
 //
 // W-225 (V-206 items 5, 6 and 8; D265): CIO-B7 reads sectors NET of hedges (a fully hedged arbitrage fund fires nothing;
@@ -24,7 +25,7 @@ import type { CioTest, CioTestId, DraftFinding, Guard } from '../finding.ts';
 import { evidenceClassOf } from '../finding.ts';
 import type { DetailFacts, FundFact, PortfolioFacts } from '../facts.ts';
 import { draft } from '../draft.ts';
-import { detailOf, expLines, exposures, profileOf, sumCr, type ExpLine, type NotLooked } from '../exposure.ts';
+import { aboveIpsMax, detailOf, expLines, exposures, profileOf, sumCr, type ExpLine, type NotLooked } from '../exposure.ts';
 import { runTests } from '../finding.ts';
 import { CIO_B1 } from '../tests/cio-b1.ts';
 import { CIO_B3 } from '../tests/cio-b3.ts';
@@ -336,11 +337,11 @@ export const CIO_B7: CioTest = {
       }
     }
     for (const s of x.sectors) {
-      if (!s.catchAll && s.netPctOfEquity >= sectorFloor.pct && s.activeShare >= d.b7ManagedMinShare && !already.sectors.has(s.label.trim().toLowerCase())) {
+      if (!s.catchAll && aboveIpsMax(s.netPctOfEquity, sectorFloor.pct) && s.activeShare >= d.b7ManagedMinShare && !already.sectors.has(s.label.trim().toLowerCase())) {
         mk('sector', s.key, s.label, s.netCr, clean((s.netCr / x.bookCr) * 100), s.netPctOfEquity, x.netEquityBase.cr, `${x.equityBase.name}, net of hedges`, s.byWrapper, s.products, s.managedShare, s.activeNetCr, s.activeShare, { pct: sectorFloor.pct, base: 'equity', from: sectorFloor.from });
       }
     }
-    if (out.length === 0) return { kind: 'silent', reason: `no company at ${d.b7CompanyMinShare * 100}% of the portfolio and no sector at ${sectorFloor.pct}% of the equity looked through (net of hedges, catch-all sectors apart) arrives mostly through active managed products without CIO-B1 or CIO-B3 already making it an item` };
+    if (out.length === 0) return { kind: 'silent', reason: `no company at ${d.b7CompanyMinShare * 100}% of the portfolio and no sector above ${sectorFloor.pct}% of the equity looked through (net of hedges, catch-all sectors apart) arrives mostly through active managed products without CIO-B1 or CIO-B3 already making it an item` };
     return { kind: 'findings', findings: out };
   },
 };

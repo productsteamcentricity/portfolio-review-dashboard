@@ -67,7 +67,7 @@ export const B1_CLAUSES: ClauseSet<B1View> = {
     { id: 'b1.c.added', fits: (v) => !v.pos, sentences: ['Once the funds and the direct holdings are added up, {name:co} is {share:share} of the portfolio, {money:total} through {count:lines} lines.'] },
     { id: 'b1.c.one', fits: (v) => !v.pos, sentences: ['{money:total} of the portfolio, {share:share}, rests on one company, {name:co}, held through {count:lines} lines.'] },
     { id: 'b1.c.behind', fits: (v) => !v.pos, sentences: ['One company sits behind {count:lines} of the lines: {name:co}, {money:total} or {share:share} of the portfolio.'] },
-    { id: 'b1.p.limit', fits: (v) => v.pos, sentences: ['No company reaches the profile\'s {sharepct:limit} limit for one stock after look-through: the largest, {name:largest}, is {sharepct:pctEq:limit} of the {money:equityCr} of equity looked through[?moderate , on the {share:coverage} of equity looked through].'] },
+    { id: 'b1.p.limit', fits: (v) => v.pos, sentences: ['No company is above the profile\'s {sharepct:limit} limit for one stock after look-through: the largest, {name:largest}, is {sharepct:pctEq:limit} of the {money:equityCr} of equity looked through[?moderate , on the {share:coverage} of equity looked through].'] },
     { id: 'b1.p.across', fits: (v) => v.pos, sentences: ['Across the {count:companies} companies the look-through reaches through every fund, share and bond, the largest, {name:largest}, is {sharepct:pctEq:limit} of the equity looked through, inside the {sharepct:limit} single-stock limit.'] },
   ],
   evidence: [
@@ -109,7 +109,7 @@ export const B3_CLAUSES: ClauseSet<B3View> = {
   headline: { kind: 'money', path: 'total', label: 'in one sector' },
   claim: [
     { id: 'b3.c.is', fits: (v) => !v.pos, sentences: ['{name:sector} is {sharepct:pct:limit} of the equity the portfolio holds through its funds and shares, against a {sharepct:limit} limit for one sector.'] },
-    { id: 'b3.c.takes', fits: (v) => !v.pos, sentences: ['One sector, {name:sector}, takes {sharepct:pct} of the listed equity[, {money:eqCr}].'] },
+    { id: 'b3.c.takes', fits: (v) => !v.pos, sentences: ['One sector, {name:sector}, takes {sharepct:pct:limit} of the listed equity[, {money:eqCr}].'] },
     { id: 'b3.c.lean', fits: (v) => !v.pos, sentences: ['The equity leans on {name:sector}: {sharepct:pct:limit} of it, {money:eqCr}, above the profile\'s {sharepct:limit} sector limit.'] },
     { id: 'b3.c.looked', fits: (v) => !v.pos && v.moderate, sentences: ['Looked through, {sharepct:pct:limit} of the equity is in {name:sector}, above the profile\'s {sharepct:limit} sector limit.'] },
     { id: 'b3.p.inside', fits: (v) => v.pos, sentences: ['The largest sector, {name:sector}, is {sharepct:pct:limit} of the equity, inside the {sharepct:limit} limit for one sector[, with {name:next.sector} next at {sharepct:next.pct:limit}].'] },
@@ -306,8 +306,8 @@ export const F1_CLAUSES: ClauseSet<F1View> = {
   claim: [
     { id: 'f1.c.is', fits: (v) => !v.pos, sentences: ['{name:issuer} is {sharepct:pct:limit} of the debt, {money:total} of {money:debt}, against the profile\'s {sharepct:limit} limit for one issuer.'] },
     { id: 'f1.c.one', fits: (v) => !v.pos, sentences: ['One issuer, {name:issuer}, carries {sharepct:pct:limit} of the {money:debt} in debt, above the {sharepct:limit} single-issuer limit.'] },
-    { id: 'f1.c.lent', fits: (v) => !v.pos, sentences: ['{money:total} of the debt, {sharepct:pct}, is lent to {name:issuer}.'] },
-    { id: 'f1.c.of', fits: (v) => !v.pos, sentences: ['Of {money:debt} in debt, {name:issuer} accounts for {money:total}, or {sharepct:pct}.'] },
+    { id: 'f1.c.lent', fits: (v) => !v.pos, sentences: ['{money:total} of the debt, {sharepct:pct:limit}, is lent to {name:issuer}.'] },
+    { id: 'f1.c.of', fits: (v) => !v.pos, sentences: ['Of {money:debt} in debt, {name:issuer} accounts for {money:total}, or {sharepct:pct:limit}.'] },
     { id: 'f1.p.spread', fits: (v) => v.pos, sentences: ['The {money:debt} in debt is spread: the largest issuer, {name:largest}, is {sharepct:largestPct:limit} of it against a {sharepct:limit} limit[, and {sharepct:hg} of the credit is high grade].'] },
     { id: 'f1.p.grade', fits: (v) => v.pos, sentences: ['{sharepct:hg} of the credit in the {money:debt} of debt is high grade, and no issuer passes the {sharepct:limit} limit.'] },
   ],
@@ -318,7 +318,7 @@ export const F1_CLAUSES: ClauseSet<F1View> = {
     { id: 'f1.n.sov', guard: 'sovereign-excluded', fits: (v) => !v.pos, sentences: ['{money:sovereign} in government paper is left out of the count.'] },
   ],
   implication: [
-    { id: 'f1.i.event', fits: (v) => !v.pos, sentences: ['A credit event at {name:issuer} would reach {sharepct:pct} of the debt at once.'] },
+    { id: 'f1.i.event', fits: (v) => !v.pos, sentences: ['A credit event at {name:issuer} would reach {sharepct:pct:limit} of the debt at once.'] },
     { id: 'f1.i.lines', fits: (v) => !v.pos && v.lines > 1, sentences: ['The debt is less spread than its lines suggest: {count:lines} of them lead to {name:issuer}.'] },
     { id: 'f1.i.lender', fits: (v) => !v.pos, sentences: ['As a lender the portfolio depends on {name:issuer} for {money:total} of its debt.'] },
     { id: 'f1.i.limit', fits: (v) => !v.pos, sentences: ['Past the {sharepct:limit} single-issuer limit, the credit quality of the debt rests on one borrower, {name:issuer}.'] },

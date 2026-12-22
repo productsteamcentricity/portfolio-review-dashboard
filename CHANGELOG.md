@@ -10,7 +10,8 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   C-50), liquidity and cash flow (section 5, C-51), discussion points (section 3, C-52) and data and methodology (section 9, C-53),
   each with a workbook sheet; every item can be edited and ticked in or out of the deck, and with the eight pages unticked the
   decks are byte for byte those of pages 1 and 2 alone. With them, on pages 1 and 2: a share beside a limit it crosses by less than the rounding prints the
-  decimals that show it. `index.html` unchanged. Record: [CR-0020](docs/change-requests/CR-0020-cio-observation-pages.md).
+  decimals that show it, two at most; the stock, sector, fund-house, scheme and issuer limits are breached only above the limit,
+  a figure exactly at it (at two decimals) being inside it (D270). `index.html` unchanged. Record: [CR-0020](docs/change-requests/CR-0020-cio-observation-pages.md).
 - **CIO observation pages 1 and 2:** "Portfolio observations" in section 3 (slide C-44) and "Funds doing the same job" in
   section 4 (slide C-45), each with a workbook sheet. An item states what needs attention, what is right or what must be confirmed
   first, with its figures, base and coverage; it can be edited, opened to its evidence and ticked in or out of the deck. The earlier

@@ -241,7 +241,7 @@ function emptyLine(id: Stage2PageId, facts: PortfolioFacts | undefined, results:
     const cr = facts ? sum(facts.holdings.filter((h) => h.assetClass === 'Debt').map((h) => val(h.valueCr) ?? 0)) : 0;
     if (cr > 0) {
       if (quiet('CIO-F2')) parts.push(/under \d+% of the book/.test(reason('CIO-F2')) ? 'the debt held through funds is too slight a part of the portfolio for a credit reading' : `paper rated AA or below is under a tenth of the debt held through funds${defaultUnknown(facts) ? '' : ', with none in default'}`);
-      if (quiet('CIO-F1')) parts.push('no issuer reaches the single-issuer limit');
+      if (quiet('CIO-F1')) parts.push('no issuer is above the single-issuer limit');
       if (quiet('CIO-I2')) parts.push('the modified duration is inside the profile\'s band');
       if (/no bond directly/.test(reason('CIO-F3'))) parts.push('no bond is held directly');
     }

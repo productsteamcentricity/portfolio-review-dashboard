@@ -3,7 +3,7 @@
 // reaching it. Relevant when the company is at least 2% of the book and reached through at least two lines (a default
 // awaiting the owner). One finding per company (the merge key of B1, C2 and F1: select.ts). Could mislead: a PMS or fund
 // without a holdings statement is not looked through: its value is stated, never estimated (decision 6a), and the evidence
-// class follows the coverage. Positive: no company at or above the IPS profile's single-stock limit after look-through.
+// class follows the coverage. Positive: no company above the IPS profile's single-stock limit after look-through.
 
 import type { CioTest, DraftFinding, Guard } from '../finding.ts';
 import { evidenceClassOf } from '../finding.ts';
