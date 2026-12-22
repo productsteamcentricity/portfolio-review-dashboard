@@ -85,8 +85,9 @@ with no ratio is counted at nil), so every page that states a coverage of one re
 
 ## The current dashboard (part B; in review)
 
-- **Status:** built on a local branch (`feat/cio-live-r4`), stacked on CR-0027; it waits for CR-0027 and for the owner's word
-  before a pull request. The new dashboard's pages above are unchanged by it.
+- **Status:** in review, in one combined release, `release/batch-4` (CR-0020 stages 2 and 3 and the current dashboard's pages 1 and 2, CR-0022, CR-0025 and CR-0027 together), until the Moderator marks it published; built on `feat/cio-live-r4`, stacked on
+  CR-0027. CR-0027 round 4 (the owner's arbitrage rulings of 22 Dec 2026) reaches these pages through the shared allocation rule
+  the adapter imports (the insights bundle rebuilt, `insights-b8c897e0.js`). The new dashboard's pages above are unchanged by it.
 - **Where:** "Portfolio Observations" opens the Portfolio Update section and "Funds doing the same job" follows the Overlap tab;
   both are in the right-hand list and the slide picker. The scope is the page's look-through scope (Family Level or one client,
   the Analytics tab's buttons, also on page 1); the IPS profile is the IPS tab's and the cost the cost section's. In the deck,

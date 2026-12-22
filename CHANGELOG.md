@@ -4,6 +4,20 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### One combined release, `release/batch-4` (CR-0020, CR-0022, CR-0025, CR-0027; in review until the Moderator marks it published)
+- The eight further CIO pages (CR-0020 stages 2 and 3, new dashboard), CIO pages 1 and 2 on the current dashboard (CR-0020 part
+  B), the logos (CR-0022), the three IPS model profiles (CR-0025, new dashboard) and the IPS allocation rows on market value with
+  the owner's arbitrage rulings (CR-0027 rounds 1 to 4), released together. The CI job of the new app may run 90 minutes.
+- `index.html`: main's page `CAE808D0191324B7988F5A180114E5A4` (14,841,303 bytes) + the branch's scripts in file-name order:
+  `2026-12-18-logos-masters.js` → `E2B7652783687863F65DC8EC3ED71317` (14,944,443) → `2026-12-21-cr0020-cio-engine.js` (the
+  insights bundle `insights-b8c897e0.js`) → `26E4C46BD2D879C181EE39E2442A9E14` (15,838,999) → `2026-12-21-cr0020-cio-pages.js` →
+  `741D52C743DB75D7D5E89F6F7C582BD6` (15,858,673) → `2026-12-21-cr0027-ips-market-value.js` → `883416444859C86C09003CCC5B44BAC8`
+  (15,859,742) → `2026-12-21-cr0027-ips-unsplit-hybrid.js` → `18C5F2F756A13BCDA0AA67D6C853F08B` (15,860,589) →
+  `2026-12-22-cr0027-ips-cash-unclassed.js` → `BF75B819B3AAF387E348630C9CA2240E` (15,862,847) →
+  `2026-12-22-cr0027-ips-round4-arbitrage.js` → `F4B66A0563DCA6E83C375FE050C5431F` (15,865,107 bytes, SHA-256
+  `545b7ea51d22fa4709775961b4bce54aa71e95bb2e30033240721452783ba012`). The MD5 lines of the entries below were taken on their own
+  branches; this chain is the release's.
+
 ### Changed (CR-0020 follow-ups, W-247; in review, released after release/batch-4)
 - **CIO pages, amounts beside a limit** (KI-539, both dashboards' pages): a cost in basis points beside the profile's ceiling prints
   on the side its verdict takes (one more decimal when the whole figure would sit on the ceiling), and an amount across a limit never
@@ -18,8 +32,15 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   the IPS tab's Single Scheme line to the adapter: `index.html` MD5 `70CF53DA10C154006D1F84A6041488C6` (15,864,736 bytes, SHA-256
   `4a3ba0c074334be0539352a7ace588389ff7742ccbf52f941ccc7fc227000256`), main's page (`CAE808D0191324B7988F5A180114E5A4`) and the six
   scripts not on main in file-name order. On the parity books' pinned scopes no text, slide or sheet moves.
-
 ### Changed (CR-0027, both dashboards; in review)
+- **Round 4, arbitrage funds (the owner's rulings of 22 Dec 2026, KI-540 closed):** for the IPS allocation rows an arbitrage fund
+  (its category names arbitrage, no fund of funds) counts on the Debt row but for the unhedged equity its portfolio data states
+  (the new dashboard reads the vendor's short futures legs and sold options; the current dashboard holds none, so every arbitrage
+  fund counts whole there, KI-541); with no hedge stated the whole fund counts on Debt; other hybrid funds are not changed. The
+  amount is stated after the other two sentences: "Arbitrage funds counted as debt for these rows: Rs X Cr (Y% of the
+  portfolio)." The cash row is not changed. Hard book 2's Equity reads 42.63% on both dashboards (round 3: 60.55%).
+  `tools/patches/2026-12-22-cr0027-ips-round4-arbitrage.js`; `app/src/engine/ips.ts` (shared with the CIO pages' adapter),
+  `views/ips-vm.ts`, the IPS group and C-12.
 - **IPS Profile Compliance, the allocation rows** are measured on market value with the hybrid schemes' sleeves (the owner's
   decision OD-13, KI-066), on both dashboards: Equity (Debt) is the class's market value plus each Hybrid holding's equity
   (debt) sleeve; Listed, Unlisted and International Equity divide by that Equity, and the cash row weighs its shares by Equity and

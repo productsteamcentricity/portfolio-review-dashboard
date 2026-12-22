@@ -122,12 +122,15 @@ describe('CR-0027 round 2 (D268): the hard books, both dashboards, by hand', () 
     assert.ok(near(sum4(run.H1b!.cur) + 3 / 10.5, 1) && near(sum4(run.H1b!.nw) + 3 / 10.5, 1), 'the four rows add to 100% less 28.57%');
   });
   test('H2: arbitrage and equity savings: each debt sleeve at most what its equity leaves; the two dashboards equal, nothing stated', () => {
-    const eq = (4 + 2 * 0.665124 + 0.641297 + 0.68916) / 11;
-    const debt = (3 + 2 * (1 - 0.665124) + (1 - 0.641297) + (1 - 0.68916)) / 11;
+    // CR-0027 round 4 (the owner's rulings of 22 Dec 2026): the two arbitrage funds count whole on Debt (Axis Arbitrage's legs
+    // hedge all its shares; ABSL Arbitrage states no hedge); the equity savings fund keeps its capped sleeves (round 2's B).
+    // Round 2 and 3 read 60.55% and 39.45% (tests/unit/engine/ips-arbitrage.test.ts works both by hand).
+    const eq = (4 + 0.68916) / 11;
+    const debt = (3 + 2 + 1 + (1 - 0.68916)) / 11;
     expectRows('H2', { effEq: eq, effDebt: debt, reit: 0, commodity: 0 }, null, 1e-7);
-    assert.equal(pct(eq), '60.55%'); assert.equal(pct(debt), '39.45%');
+    assert.equal(pct(eq), '42.63%'); assert.equal(pct(debt), '57.37%');
     assert.ok(near(sum4(run.H2!.cur), 1) && near(sum4(run.H2!.nw), 1, 1e-7), 'the four rows add to 100.00%: no fund counts for more than its value');
-    assert.ok(near(run.H2!.cur.effDebt - run.H2!.nw.effDebt, (0.358703 - 0.35870246) / 11, 1e-12), 'the new look-through reads ABSL Arbitrage\'s debt from the vendor\'s rows, 0.000054 Cr less');
+    assert.ok(near(run.H2!.cur.effDebt, run.H2!.nw.effDebt, 1e-12), 'both pages count the arbitrage funds whole');
   });
   test('H3: funds of funds filed as Hybrid have no split on file: on no row, 3.00 Cr stated', () => {
     expectRows('H3', { effEq: 0.4, effDebt: 0.3, reit: 0, commodity: 0 }, sentence('3.00', '30.00%'));

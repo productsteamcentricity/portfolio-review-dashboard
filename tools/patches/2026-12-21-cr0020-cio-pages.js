@@ -54,7 +54,7 @@ const UI = String.raw`  /* ===== CR-0020 (W-206): the CIO pages, from ENGINE.ins
     try{
       var I=window.getIPSData?window.getIPSData(m):null;
       out=E.insights.run({model:m, familyModel:anScope?model:null, scopeKey:anScope?('client:'+anScope):'family', asOf:asOf, ref:activeRef, erTable:window.MF_ER_TABLE||null,
-        ips:I?{profileIdx:pi, profs:I.profs, rows:I.rows, actuals:I.actuals, schemeLine:I.snSchemeOf||null}:null,
+        ips:I?{profileIdx:pi, profs:I.profs, rows:I.rows, actuals:I.actuals}:null,
         cost:cd?{schemes:cd.schemes, isRegular:cd.isRegular, dist:cd.dist, fullWtdSum:(full==null?null:full), overrides:window.COST_OVERRIDES||{}}:null});
     }catch(e){ console.error('[Centricity] CIO pages:',e); out={why:'The CIO pages could not be computed: '+(e&&e.message||e)+'.'}; }
     CIO_RUN={m:m,key:key,out:out};

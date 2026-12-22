@@ -3,8 +3,8 @@
 - **Asked:** 18 Dec 2026, the owner: the logo with its tagline on the deck's slides (content slides, dividers, the foot band),
   transparent, and a third built-in logo, Centricity Global Private Client. The tagline's form was settled on 21 Dec 2026 (D247,
   "option (d)": the tagline's strokes thickened, the divider logo as large as on the title band).
-- **Status:** in review; waits for the owner's check in PowerPoint (a sample deck of each dashboard, made from a synthetic
-  family). It is released only on his word after that check.
+- **Status:** in review, in one combined release, `release/batch-4` (CR-0020 stages 2 and 3 and the current dashboard's pages 1 and 2, CR-0022, CR-0025 and CR-0027 together), until the Moderator marks it published; it waits for the owner's check in PowerPoint (a
+  sample deck of each dashboard, made from a synthetic family) and is released only on his word after that check.
 - **Review:** one independent review of the code and the slides (rounds 1 to 3); every follow-up taken up in this change.
 
 ## What changes
@@ -16,7 +16,9 @@
 2. **A third built-in logo, Centricity Global Private Client**, its tagline "Global Private Client" in the house gold under the
    word mark, stroked in the same gold so that it stays readable at slide size and when projected.
 3. **The logo is an object of the slide layout** in every deck of both dashboards (the full deck, the picker's deck and a single
-   slide), never of the slide, so View > Slide Master changes or removes it once for every slide. A layout is written only when a
+   slide), never of the slide. It sits on each slide layout that carries it, not once on the slide master: three layouts in the
+   current dashboard's deck and two in the new dashboard's (below), so View > Slide Master changes or removes it once on each
+   layout, for every slide on that layout. A layout is written only when a
    slide uses it.
    - Current dashboard: "Content, dark title band" (the black title band, its gold rule, the foot band and the light form at the
      right of the band: every content slide); "Picture, logo on a dark band" (the Disclaimer); "Picture, logo on a light corner"

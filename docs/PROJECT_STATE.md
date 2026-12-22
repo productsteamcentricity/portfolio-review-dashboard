@@ -1,6 +1,20 @@
 # Project state
 
-**Last updated:** 21 Dec 2026 (release 3 branch; the rest as at 16 Dec 2026, records round 27, registers-27; PRs #265, #266 and #261).
+**Last updated:** 22 Dec 2026 (the combined release `release/batch-4` and PRs #278 to #280; the rest as at 16 Dec 2026, records
+round 27, registers-27; PRs #265, #266 and #261).
+
+- **Published on 21 Dec 2026:** PR #278 (`feat/live-batch-3`, main `3904cfe`): CR-0023 (the current dashboard's look-through
+  from a record of the holding's own scheme) and CR-0024 (the IPS single-scheme row, both dashboards); the page's MD5
+  `CAE808D0191324B7988F5A180114E5A4`. PR #279 (`fix/cr0026-direct-own-name`, main `8b79d4c`): CR-0026, the new dashboard's
+  Direct row of the holding's own name; the page unchanged. PR #280 (`release/cio-pages-r7`, main `c5875a1`): CR-0020, CIO
+  observation pages 1 and 2 on the new dashboard; the page unchanged.
+- **The combined release (22 Dec 2026, branch `release/batch-4` from main `c5875a1`; in review, not pushed):** CR-0020 stages 2
+  and 3 (eight further CIO pages, new dashboard) and part B (pages 1 and 2 on the current dashboard), CR-0022 (the logos), CR-0025
+  (three IPS model profiles, new dashboard; the owner confirmed three profiles, Growth at 80% to 100% equity) and CR-0027 rounds 1
+  to 4 (the IPS allocation rows on market value; round 4, the owner's arbitrage rulings of 22 Dec 2026, KI-540 closed, KI-541
+  widened). The page: main's page + the branch's seven scripts in file-name order = 15,865,107 bytes, MD5
+  `F4B66A0563DCA6E83C375FE050C5431F`, SHA-256 `545b7ea51d22fa4709775961b4bce54aa71e95bb2e30033240721452783ba012` (the chain in
+  CHANGELOG). Each record is in review until the Moderator marks it published; goes live only on the owner's word.
 
 - **Release 3 (21 Dec 2026, branch `feat/live-batch-3`, in review; not the logos, CR-0022):** CR-0021 is published (PR #277, main
   `4843b0b`); CR-0023 (the current dashboard's look-through, a list of the holding's own scheme) and CR-0024 (the IPS single-scheme row,
