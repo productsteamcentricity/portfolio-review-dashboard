@@ -28,7 +28,9 @@ import { legacyReview } from '../../parity/lookthrough-compare.ts';
 import { isLoaded } from '../../../app/src/ingest/load-base.ts';
 import { matchLoaded } from '../../../app/src/engine/match/resolve-holdings.ts';
 import { isIncluded } from '../../../app/src/engine/aggregate/totals.ts';
-import { ipsActuals, ipsSchemeLines, schemeIdOf, schemeLineKeys, type IpsActual, type IpsInput } from '../../../app/src/engine/ips.ts';
+import { IPS_PROFILES, ipsActuals, ipsSchemeLines, schemeIdOf, schemeLineKeys, type IpsActual, type IpsInput } from '../../../app/src/engine/ips.ts';
+/** W-241: the profile by name (CR-0025: three profiles, Balanced is index 1; written for main's five, where it was 2). */
+const BALANCED = IPS_PROFILES.indexOf('Balanced');
 import { buildIpsVM, fitParticulars, schemeEvidence } from '../../../app/src/views/ips-vm.ts';
 import type { Holding } from '../../../app/src/model/holding.ts';
 import type { Review } from '../../../app/src/model/review.ts';
@@ -102,7 +104,7 @@ describe('CR-0024: the Single Scheme row reads a scheme\'s total in scope (new d
     if (a.v === null || !a.line) return;
     assert.equal(a.line.name, LC, 'named by its largest holding as written');
     assert.deepEqual(a.line.holdings.map((h) => [h.name, h.client, Number(h.cmv.toFixed(6))]), [[LC, ONE, 0.9], [LC, ONE, 0.4], [LC_DIRECT, TWO, 0.5]]);
-    const row = buildIpsVM({ ...ipsActuals({ holdings: review.holdings, totals: review.totals, assets: review.assets, liquidity: review.liquidity, family: null, lookthroughs: null, cost: null }) }, 2, 'regular').rows.find((x) => x.key === 'snScheme')!;
+    const row = buildIpsVM({ ...ipsActuals({ holdings: review.holdings, totals: review.totals, assets: review.assets, liquidity: review.liquidity, family: null, lookthroughs: null, cost: null }) }, BALANCED, 'regular').rows.find((x) => x.key === 'snScheme')!;
     assert.deepEqual([row.particulars, row.actual, row.status, row.state], [`Single Scheme exposure: ${LC} (3 holdings)`, '18.00%', '+8.00%', 'breach']);
     assert.equal(schemeEvidence(a)!.split('. ')[0], `Single Scheme exposure: ${LC}, 18.00% of the book, 3 holdings added together: ${LC} (${ONE}) 9.00%; ${LC} (${ONE}) 4.00%; ${LC_DIRECT} (${TWO}) 5.00%`);
   });

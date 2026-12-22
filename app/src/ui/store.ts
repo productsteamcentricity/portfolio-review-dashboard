@@ -110,6 +110,9 @@ import { buildReturnsVM, canAcceptIrr } from '../views/returns.ts';
 import type { CostChoice } from '../engine/cost.ts'; // W-175: section 9's Portfolio Cost
 import { readBlock } from '../data/refdata.ts'; // W-175: the Expense Ratio file for deckInputsOf
 import { IPS_DEFAULT_PROFILE, IPS_PROFILES } from '../engine/ips.ts'; // W-180: section 2's IPS profile
+import { categoryProblem, categoryText, CATEGORY_IDS, IPS_KEYS_OF, IPS_PARTICULARS, limitProblem, NO_IPS_OVERRIDES, PROFILE_NAMES, resolveIps, type Band, type CategoryId, type CategoryTarget, type IpsOverrides, type ProfileId } from '../engine/ips-profiles.ts'; // CR-0025
+import { IPS_KEYS } from '../engine/ips-rows.ts'; // W-220
+import type { IpsKey } from '../engine/ips.ts';
 import { mfaSources } from '../data/mfa-sources.ts'; // W-181: section 5's MF Analysis blocks for deckInputsOf
 import { mfaAsOn } from '../views/mfa-vm.ts';
 import { cioStage2Of, identityKey, type CioStage2 } from '../views/cio-stage2-vm.ts'; // W-211: the four supporting CIO pages
@@ -207,6 +210,9 @@ export type AppState = {
    * it to Balanced; never stored in the browser. The plan of its Portfolio Cost row is `cost.plan`, the one Regular/Direct
    * switch of Cost, IPS and Performance (OD-10). */
   ipsProfile: number;
+  /** CR-0025: the analyst's own numbers over the profile for this family (limits and category targets) and when they last
+   * changed (the Audit Log entry's time). Family data: a new base file and Remove clear them; never stored in the browser. */
+  ipsAdjust: IpsAdjust;
   /** W-177: what the plan gives after it is applied (the store computes it when the review, the plan or the data in use
    * change); absent or null without an applied plan. */
   afterPlan?: AfterPlan | null;
@@ -350,7 +356,7 @@ export function cioRunOfState(s: AppState, refs: CioRefs = pageCioRefs(), peek =
   if (!s.review) return null;
   return cioRunOf({
     review: s.review, lookthrough: s.lookthrough.result, lookthroughError: s.lookthrough.error, scopeKey: s.scopeKey, performance: s.performance,
-    irrReturns: s.irr.returns, ipsProfile: s.ipsProfile, readings: s.cioReadings ?? null, refs, cost: s.cost,
+    irrReturns: s.irr.returns, ipsProfile: s.ipsProfile, ipsOverrides: s.ipsAdjust.overrides, readings: s.cioReadings ?? null, refs, cost: s.cost,
   }, peek) ?? null;
 }
 /** W-211 (D257): the four supporting CIO pages of the state's scope (views/cio-stage2-vm.ts), on the same run as pages 1 and 2,
@@ -506,6 +512,10 @@ export type Action =
   // W-179: an entry of section 6's Current vs Sample block (a cell, a return, the CMV, the inflation, Reset to Actual, Re-seed)
   | { type: 'cvs'; edit: CvsEdit }
   | { type: 'ips-profile'; profile: number } // W-180: section 2's IPS profile
+  // CR-0025: the analyst's own band of an IPS row (null: back to the profile's), own category target, or every value reset
+  | { type: 'ips-limit'; key: IpsKey; band: Band | null }
+  | { type: 'ips-category'; id: CategoryId; value: CategoryTarget | null }
+  | { type: 'ips-reset' }
   | IrrAction; // M3a returns (NB-03)
 
 export type Store = {
@@ -565,7 +575,7 @@ export function deckInputsOf(s: AppState, cio: 'peek' | 'compute' = 'peek'): Dec
   if (!s.review || !s.vm) return null;
   // A33: section 4's overlap choice and the MF Monitor's date, for the C-17 and C-16 slides of the same scope.
   // A35: section 3's edits, the look-through's error and the page's index proxies, so the observation slides run as section 3 does.
-  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, irrReturns: s.irr.returns, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), tax: taxOfDeck(s), ipsProfile: s.ipsProfile, mfa: mfaSources(mfaAsOn(s.review)), cio: { state: cioStateOf(s), run: cioRunOfState(s, pageCioRefs(), cio === 'peek'), stage2: cioStage2OfState(s, pageCioRefs(), cio === 'peek'), stage3: cioStage3OfState(s, pageCioRefs(), cio === 'peek') } };
+  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, irrReturns: s.irr.returns, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), tax: taxOfDeck(s), ipsProfile: s.ipsProfile, ipsOverrides: s.ipsAdjust.overrides, mfa: mfaSources(mfaAsOn(s.review)), cio: { state: cioStateOf(s), run: cioRunOfState(s, pageCioRefs(), cio === 'peek'), stage2: cioStage2OfState(s, pageCioRefs(), cio === 'peek'), stage3: cioStage3OfState(s, pageCioRefs(), cio === 'peek') } };
 }
 
 /** W-176: section 7's view-model at the review's one scope (state.scopeKey), for the tab and the slides C-34 to C-38 alike, so
@@ -854,6 +864,7 @@ const DECK_INPUT_IDENTITY: IdentityOf<ScreenDeckInput> = {
   cost: WHOLE, // W-175: section 9's choices and the Expense Ratio file
   cvs: WHOLE, // W-179: the Current vs Sample view-model (With Rebalancing only)
   ipsProfile: WHOLE, // W-180: section 2's IPS profile
+  ipsOverrides: WHOLE, // CR-0025: the analyst's own numbers over it (replaced, never changed in place)
   cio: (c) => c?.state ?? null, // CR-0020: the CIO pages' edits and ticks (their run follows the inputs above and the pack)
   mfa: (m) => (m ? [m.riskDate, m.risk !== null, m.benchmarks !== null, m.inception !== null] : null), // W-181: the page's blocks are constant; their presence and the date
 };
@@ -878,7 +889,7 @@ export function deckSourceOf(s: AppState, download: DeckDownload, packSha: strin
     : download.kind === 'section' ? { scope: 'section', sectionId: download.sectionId }
       : { scope: 'picked', ids: effectivePicks(deckPlanOf(inputs), s.deckPicks) };
   // The files carry the engine's audit and every export of this review so far, numbered audit:n.
-  const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...planAuditOf(s), ...s.exportLog]) };
+  const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...planAuditOf(s), ...ipsAuditOf(s), ...s.exportLog]) };
   return { input: { ...inputs, review, irrReturns: s.irr.returns }, req, logo: s.logo, uploads: uploadsInUseOf(s, packSha) };
 }
 /** W-183: the Audit Log's slide list: the slide ids, and beside C-04 that pictures replaced the month's slides (their count only). */
@@ -906,7 +917,7 @@ type WorkbookSource = { review: Review; vm: OverviewVM; returns: ReturnsVM | nul
 type FileSource = { pptx: SlideSource; xlsx: WorkbookSource };
 function fileSourceOf<K extends 'pptx' | 'xlsx'>(s: AppState, kind: K, packSha: string | null): FileSource[K] | null {
   if (!s.review || !s.vm) return null;
-  const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...planAuditOf(s), ...s.exportLog]) };
+  const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...planAuditOf(s), ...ipsAuditOf(s), ...s.exportLog]) };
   // W-89 (ticket check amendment 5): each source is built only for its own kind, so section 2's slide runs no observation.
   if (kind === 'pptx') return { review, vm: s.vm, logo: s.logo } satisfies SlideSource as FileSource[K];
   const inputs = deckInputsOf(s);
@@ -920,6 +931,15 @@ function fileSourceOf<K extends 'pptx' | 'xlsx'>(s: AppState, kind: K, packSha: 
     scope: workbookScopeOf(deckScopeOf({ review: s.review, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey })),
     scenario: scenarioOfFile(s),
   } satisfies WorkbookSource as FileSource[K];
+}
+/** CR-0025: when the analyst changed anything of the profile, one entry: "<profile> profile, adjusted by the analyst" and each
+ * change (an IPS band or a category target: the profile's values, never a client's figure). In every file, both modes. */
+export function ipsAuditOf(s: Pick<AppState, 'ipsProfile' | 'ipsAdjust'>): readonly AuditEntry[] {
+  // W-220: each reset by a change of profile, in order, then what is adjusted now
+  const resets = s.ipsAdjust.resets.map((x, i): AuditEntry => ({ id: `ips-reset-${i + 1}`, at: x.at, kind: 'edit', summary: `IPS: the profile changed from ${PROFILE_NAMES[x.from]} to ${PROFILE_NAMES[x.to]}; the analyst's own values were reset.`, detail: { field: 'ips-profile', from: x.from, to: x.to, count: x.items.length, reset: x.items.join('; ') } }));
+  const r = resolveIps(s.ipsProfile, s.ipsAdjust.overrides);
+  if (!r.adjusted) return resets;
+  return [...resets, { id: 'ips', at: s.ipsAdjust.at ?? '', kind: 'edit', summary: `IPS: ${r.label}.`, detail: { field: 'ips-profile', profile: r.id, count: r.changes.length, changes: r.changes.join('; ') } }];
 }
 /** W-177 (D68 M7): the plan's audit entries, in a With Rebalancing file only (a Review Only file never carries one). */
 function planAuditOf(s: AppState): readonly AuditEntry[] {
@@ -1017,9 +1037,16 @@ function initialState(logo: LogoAsset | null, inputKey: number): AppState {
     cost: NO_COST, // W-175 (OD-10): a new family starts on the Regular plan, every distributor, no ratio of the analyst's
     cvs: NO_CVS, // W-179: nothing typed
     ipsProfile: IPS_DEFAULT_PROFILE, // W-180: a new family starts on the live page's Balanced profile
+    ipsAdjust: NO_IPS_ADJUST, // CR-0025: and with none of the analyst's own numbers
   };
 }
 const NO_SECTION_ERRORS: readonly SectionErrorRecord[] = Object.freeze([]);
+/** CR-0025: the analyst's own numbers over the IPS profile, and when they last changed. W-220: `notice` is the screen's one
+ * line after a change of profile reset them (cleared by the analyst's next change); `resets` every such reset, for the Audit
+ * Log (each row and its former value). */
+export type IpsReset = { at: string; from: ProfileId; to: ProfileId; items: readonly string[] };
+export type IpsAdjust = { overrides: IpsOverrides; at: string | null; notice: string | null; resets: readonly IpsReset[] };
+export const NO_IPS_ADJUST: IpsAdjust = Object.freeze({ overrides: NO_IPS_OVERRIDES, at: null, notice: null, resets: Object.freeze([]) as readonly IpsReset[] });
 
 function isLoadError(x: LoadedBaseFile | LoadError): x is LoadError {
   return !('source' in x);
@@ -1599,8 +1626,16 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       }
       // W-180: section 2's IPS profile (the plan is the shared 'cost-plan', OD-10)
       case 'ips-profile':
-        if (Number.isInteger(a.profile) && a.profile >= 0 && a.profile < IPS_PROFILES.length && a.profile !== state.ipsProfile) set({ ...state, ipsProfile: a.profile });
+        // W-220 (D261, listed for the owner to overturn): a change of profile resets every value of the analyst's (a value set
+        // against one profile's band is never carried to another); the screen's one line and the Audit Log say what was reset
+        if (Number.isInteger(a.profile) && a.profile >= 0 && a.profile < IPS_PROFILES.length && a.profile !== state.ipsProfile) set({ ...state, ipsProfile: a.profile, ipsAdjust: ipsProfileChanged(state.ipsAdjust, state.ipsProfile, a.profile, () => deps.wiring.now()) });
         return;
+      // CR-0025: the analyst's own numbers; a value that cannot be taken is refused and changes nothing
+      case 'ips-limit': case 'ips-category': case 'ips-reset': {
+        const next = ipsAdjustReduce(state.ipsAdjust, a, () => deps.wiring.now());
+        if (next !== state.ipsAdjust) set({ ...state, ipsAdjust: next });
+        return;
+      }
       case 'section-shown':
         if (state.sectionErrors.some((e) => e.sectionId === a.sectionId)) set({ ...state, sectionErrors: state.sectionErrors.filter((e) => e.sectionId !== a.sectionId) });
         return;
@@ -2152,4 +2187,41 @@ function withMerge(next: ClientUploadsState, wiring: Wiring, fallback: UploadDat
     mergeError = messageOf(err); // C3: the slot says the upload could not be used, and why
   }
   return { ...next, merge, mergeError };
+}
+
+/** CR-0025: the analyst's own numbers over the IPS profile. A refused value (limitProblem, categoryProblem, an unknown row)
+ * returns the state as it was. */
+export function ipsAdjustReduce(s: IpsAdjust, a: Extract<Action, { type: 'ips-limit' | 'ips-category' | 'ips-reset' }>, now: () => string): IpsAdjust {
+  const o = s.overrides;
+  const put = (overrides: IpsOverrides): IpsAdjust => ({ ...s, overrides, at: now(), notice: null });
+  if (a.type === 'ips-reset') return o === NO_IPS_OVERRIDES ? s : put(NO_IPS_OVERRIDES);
+  if (a.type === 'ips-limit') {
+    if (!IPS_KEYS_OF.has(a.key)) return s;
+    const { [a.key]: _old, ...rest } = o.limits;
+    if (a.band === null) return _old === undefined ? s : put({ ...o, limits: rest });
+    if (limitProblem(a.key, a.band) !== null) return s;
+    return put({ ...o, limits: { ...rest, [a.key]: { min: a.band.min, max: a.band.max } } });
+  }
+  if (!(CATEGORY_IDS as readonly string[]).includes(a.id)) return s;
+  const { [a.id]: _old, ...rest } = o.categories;
+  if (a.value === null) return _old === undefined ? s : put({ ...o, categories: rest });
+  if (categoryProblem(a.value) !== null) return s;
+  return put({ ...o, categories: { ...rest, [a.id]: { target: a.value.target, min: a.value.min, max: a.value.max } } });
+}
+
+/** W-220 (D261): the analyst's values after a change of profile from `from` to `to`: none. When any was set, the reset is
+ * recorded (each value that showed as the analyst's own on the former profile: its row and its value) and the screen's line
+ * says it; with nothing set, nothing is recorded and any earlier line is cleared. */
+export function ipsProfileChanged(s: IpsAdjust, from: number, to: number, now: () => string): IpsAdjust {
+  const o = s.overrides;
+  const held = Object.keys(o.limits).length + Object.keys(o.categories).length > 0;
+  if (!held) return s.notice === null ? s : { ...s, notice: null };
+  const was = resolveIps(from, o), next = resolveIps(to);
+  const items = [
+    ...IPS_KEYS.filter((k) => was.limits[k].own).map((k) => `${IPS_PARTICULARS[k]} ${was.limits[k].band}`),
+    ...was.categories.filter((c) => c.own).map((c) => `${c.label} ${categoryText(c.value)}`),
+  ];
+  const at = now();
+  const notice = items.length ? `Changing the profile from ${was.name} to ${next.name} reset the analyst's own values: ${items.join('; ')}.` : null;
+  return { overrides: NO_IPS_OVERRIDES, at, notice, resets: items.length ? [...s.resets, { at, from: was.id, to: next.id, items }] : s.resets };
 }

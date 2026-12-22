@@ -47,6 +47,17 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   and starts on Invictus; both dashboards show the chosen logo in both forms. `tools/patches/2026-12-18-logos-masters.js`.
 - `index.html` MD5 `CAE808D0191324B7988F5A180114E5A4` → `E2B7652783687863F65DC8EC3ED71317` (14,841,303 → 14,944,443 bytes).
   Record: [CR-0022](docs/change-requests/CR-0022-logos.md).
+### Changed (CR-0025, new dashboard only; `index.html` is unchanged; in review)
+- **IPS profiles:** three model profiles, Conservative, Balanced and Growth (the former Aggressive bands), in one data file,
+  `data/owner/model-portfolios.json`; the analyst can adjust any band and any category target for a family, marked as his own,
+  and slide C-12 and the Audit Log then say "adjusted by the analyst" and list the changes; a category allocation table against
+  the model, not loaded until the owner's model portfolios are entered. Record: [CR-0025](docs/change-requests/CR-0025-model-profiles.md).
+- **IPS limits (review follow-ups):** a duration is at most 50 years and a cost ceiling from 1 to 1000 bps, in the file and as
+  the analyst's own; a change of profile resets the analyst's values and says which (on screen and in the Audit Log); on slide
+  C-12 a band the analyst changed carries a superscript "a" that the footnote explains.
+- **CIO observation pages and the IPS profile:** pages 1 and 2 read their IPS limits and bands from the chosen profile with the
+  analyst's own values, as the IPS section and slide C-12 do; once a value is changed they name the profile "<name> (adjusted by
+  the analyst)". With the default profile and nothing changed they print what they printed before.
 
 ### Added (CR-0020, new dashboard; in review)
 - **CIO pages, stages 2 and 3** (release branch `release/cio-screens-r1`): fund quality and risk (section 5, slide C-46), cost

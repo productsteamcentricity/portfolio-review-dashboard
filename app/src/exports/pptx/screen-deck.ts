@@ -435,7 +435,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     // W-180: section 2's IPS compliance, for the profile chosen there and the plan of the one Regular/Direct switch (family only)
     'C-12': (pptx, slide, ctx) => {
       const cost = inp.cost ?? { choice: { plan: 'regular' as const, distributor: null, overrides: {} }, erTable: null };
-      return c12Renderer(ipsVMOf({ review: inp.review, lookthrough: inp.lookthrough, choice: cost.choice, erTable: cost.erTable, profile: inp.ipsProfile ?? IPS_DEFAULT_PROFILE }), cambria)(pptx, slide, ctx);
+      return c12Renderer(ipsVMOf({ review: inp.review, lookthrough: inp.lookthrough, choice: cost.choice, erTable: cost.erTable, profile: inp.ipsProfile ?? IPS_DEFAULT_PROFILE, ...(inp.ipsOverrides ? { overrides: inp.ipsOverrides } : {}) }), cambria)(pptx, slide, ctx);
     },
     // W-181: section 5's MF Analysis (the family's book; the plan leaves both out at another scope)
     'C-18': (pptx, slide, ctx) => { const v = deckMfaVM(inp); return c18Renderer(v.present ? v.slides.c18 : null, cambria)(pptx, slide, ctx); },

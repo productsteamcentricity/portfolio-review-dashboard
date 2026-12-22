@@ -10,13 +10,13 @@ import type { E2Figures } from '../../../../app/src/insights/tests/cio-e2.ts';
 import type { H2CFigures } from '../../../../app/src/insights/tests/cio-h2c.ts';
 
 describe('book 2: mutual funds, PMS and AIF', () => {
-  test('key finding: CIO-H2C, the cost above the Moderately Aggressive ceiling, with the PMS and AIF part named as assumed', () => {
+  test('key finding: CIO-H2C, the cost above the ceiling of the former Moderately Aggressive bands (Balanced adjusted by the analyst, W-241), with the PMS and AIF part named as assumed', () => {
     const { run, out } = repRun('rep-2');
     assert.equal(out.after.ranked[0]!.testId, 'CIO-H2C');
     const top = run.selection.ranked[0]!;
     assert.equal(top.evidenceClass, 'moderate', 'an assumed fee is never high confidence');
     const h = top.figures as H2CFigures;
-    assert.deepEqual([h.profile, h.ceilingBp, h.ips!.bookCr, h.ips!.assumedCr], ['Moderately Aggressive', 90, 110, 33]);
+    assert.deepEqual([h.profile, h.ceilingBp, h.ips!.bookCr, h.ips!.assumedCr], ['Balanced (adjusted by the analyst)', 90, 110, 33]);
     assert.ok(near(h.ips!.assumedBp, ((24 * 250 + 9 * 150) / 110), 1e-6), `AIF Rs 24 Cr at 250 bp and PMS Rs 9 Cr at 150 bp over Rs 110 Cr: ${h.ips!.assumedBp}`);
     assert.deepEqual(h.ips!.notCounted, [{ group: 'PMS', cr: 31 }], 'PMS 12 + 10 + 9');
     const cost = run.text.page1!.sections.flatMap((s) => s.items).find((i) => i.findingIds.includes(top.id))!.text;

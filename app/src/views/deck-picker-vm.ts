@@ -64,6 +64,7 @@ import { mfaAsOn, mfaVMFor, NO_EQUITY_MF, type MfaVM } from './mfa-vm.ts';
 import type { ReviewReturns } from '../engine/returns/review-returns.ts'; // W-185
 import { glanceVM, swotVM, type GlanceVM, type SwotVM } from './swot-vm.ts'; // W-185
 import { c14SwotIncluded } from '../exports/pptx/components/C-14-swot.ts'; // W-185
+import type { IpsOverrides } from '../engine/ips-profiles.ts'; // CR-0025
 import { cioPage1VM, cioPage2VM, type CioRun, type CioState } from './cio-pages-vm.ts'; // CR-0020
 
 /** The one marker of every deck the screen builds (architecture §15 "Build channel marker"): views/overview.ts's. */
@@ -174,6 +175,8 @@ export type DeckInputs = {
   cvs?: CvsVM | null;
   /** W-180: section 2's IPS profile for C-12 (an index of engine/ips.ts IPS_PROFILES). Left out: Balanced, as the live page. */
   ipsProfile?: number;
+  /** CR-0025: the analyst's own numbers over that profile (engine/ips-profiles.ts). Left out: none. */
+  ipsOverrides?: IpsOverrides;
   /** W-181: the page's blocks section 5's MF Analysis reads (data/mfa-sources.ts). Left out: none (every ratio a dash). */
   mfa?: Omit<MfaInput, 'holdings'>;
   /** CR-0020 (D239): the CIO pages: the analyst's edits and ticks, and the engine's run for the deck's scope (the store's

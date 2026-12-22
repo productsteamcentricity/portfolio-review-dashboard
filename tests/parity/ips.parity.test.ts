@@ -10,6 +10,8 @@
 // CR-0027 round 2 (D268): on every scope (the family and each client) of every book here and of the hard books
 // (tests/helpers/ips-hard-books.ts), on both pages, the four allocation rows add up to 100% less the hybrid holdings with no
 // split on file (the amount stated under the table) and less the holdings the IPS has no class row for.
+// CR-0025: the new app has three profiles (data/owner/model-portfolios.json); their bands are the live page's Conservative,
+// Balanced and Aggressive columns (the last named Growth), checked row for row against the live table below.
 
 import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -44,6 +46,8 @@ const ledger = JSON.parse(fs.readFileSync(path.join(REPO, 'tests', 'parity', 'ip
 type Diff = { run: string; kind: 'actual' | 'text' | 'status' | 'particulars' | 'evidence'; field: string; legacy: unknown; new: unknown };
 const diffs: Diff[] = [];
 let runs = 0;
+/** CR-0025: the live page's profile names and rows, from the first run. */
+let liveTable: { profs: string[]; rows: any[] } | null = null;
 let compared = 0;
 let schemeCompared = 0;
 /** CR-0024: the runs whose Single Scheme row adds more than one holding. */
@@ -97,7 +101,7 @@ before(() => {
         const cls = assets.assets.filter((b) => CLASSES.includes(b.asset)).reduce((t, b) => t + (b.line.cmv.kind === 'value' ? b.line.cmv.v : 0), 0);
         const U = ipsUnclassed(inp);
         identities.push({ scope, page: 'new', sum4: ALLOC.reduce((t, k) => t + (N[k].v ?? 0), 0), unsplit: ipsUnsplitHybrid(inp)?.share ?? 0, other: 1 - cls / total,
-          stated: U?.share ?? 0, sentence: buildIpsVM(N, 2, 'regular', null, U).unclassed });
+          stated: U?.share ?? 0, sentence: buildIpsVM(N, IPS_PROFILES.indexOf('Balanced'), 'regular', null, U).unclassed });
       }
       const { model } = legacyReview(host, bytes, hs);
       if (model && model.assetAllocation && model.totalCMV > 0) {
@@ -128,6 +132,7 @@ before(() => {
       const run = `${f.id} ${direct ? 'direct' : 'regular'}`;
       const lc = legacyCost(host, model, { direct });
       const L = legacyIps(host, model, lc.fullWtdSum);
+      liveTable ??= { profs: L.profs, rows: L.rows };
       const cost = portfolioCost(review.holdings, { plan: direct ? 'direct' : 'regular', distributor: null, overrides: {} }, table);
       const N = ipsActuals({ holdings: review.holdings, totals: review.totals, assets: review.assets, liquidity: review.liquidity, family, lookthroughs: byId, cost });
       const noHybrid = !included.some((h) => /hybrid/i.test(`${h.assetClass} ${h.categoryLabel} ${h.productLabel}`) || (byId.get(h.id)?.equity && byId.get(h.id)?.debt));
@@ -140,7 +145,8 @@ before(() => {
         if (['effEq', 'effDebt'].includes(k) && plain.has(run) && (lv === null || nv === null ? lv !== nv : !near(lv, nv))) plain.get(run)!.differs.push(`${k} ${lv} ${nv}`);
       }
       // CR-0024: the line the Single Scheme row reads, named and evidenced alike
-      const vm0 = buildIpsVM(N, 2, direct ? 'direct' : 'regular');
+      // W-241: Balanced by name (main's index 2 of five profiles; index 2 is Growth since CR-0025)
+      const vm0 = buildIpsVM(N, IPS_PROFILES.indexOf('Balanced'), direct ? 'direct' : 'regular');
       const sn = vm0.rows.find((x) => x.key === 'snScheme')!;
       const lp = L.schemeParticulars ? L.schemeParticulars('Single Scheme exposure') : null;
       const le = L.schemeEvidence ? L.schemeEvidence() : null;
@@ -200,6 +206,19 @@ describe(`IPS profile parity (TZ=${process.env.TZ ?? 'system'})`, () => {
     assert.deepEqual(unclassified.slice(0, 20), [], `${unclassified.length} unclassified`);
     assert.deepEqual(ledger.entries.map((e) => e.id).filter((id) => !used.has(id)), [], 'unused ledger entries');
   });
+});
+test('CR-0025: the three profiles carry the live page\'s Conservative, Balanced and Aggressive bands, row for row', () => {
+  assert.ok(liveTable, 'the live table was read');
+  const { profs, rows } = liveTable!;
+  const col = ['Conservative', 'Balanced', 'Aggressive'].map((n) => profs.indexOf(n));
+  assert.ok(col.every((c) => c >= 0), profs.join(', '));
+  assert.equal(rows.length, IPS_ROWS.length);
+  IPS_ROWS.forEach((r, i) => {
+    const live = rows[i] as unknown[];
+    assert.equal(live[2], r[2], `row ${i + 1}'s particulars`);
+    assert.deepEqual(col.map((c) => (live[3] as string[])[c]), [...r[3]], r[2]);
+  });
+  assert.deepEqual([...IPS_PROFILES], ['Conservative', 'Balanced', 'Growth']);
 });
 test('V-184 F2: on a book with no hybrid and look-through data for every equity and debt holding, Equity and Debt equal the live page', () => {
   const whole = [...plain].filter(([, v]) => !v.gap);

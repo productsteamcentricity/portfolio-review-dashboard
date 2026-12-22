@@ -60,7 +60,7 @@ import { isLoaded } from '../../../app/src/ingest/load-base.ts';
 import { matchLoaded } from '../../../app/src/engine/match/resolve-holdings.ts';
 import { isIncluded } from '../../../app/src/engine/aggregate/totals.ts';
 import { lookthroughForReview } from '../../../app/src/engine/lookthrough/review-lookthrough.ts';
-import { ipsActuals, ipsUnclassed, ipsUnsplitHybrid, type IpsInput } from '../../../app/src/engine/ips.ts';
+import { IPS_PROFILES, ipsActuals, ipsUnclassed, ipsUnsplitHybrid, type IpsInput } from '../../../app/src/engine/ips.ts';
 import { buildIpsVM, unclassedSentence, unsplitSentence } from '../../../app/src/views/ips-vm.ts';
 
 type Rows = { effEq: number; effDebt: number; reit: number; commodity: number };
@@ -80,7 +80,7 @@ before(() => {
     const lt = lookthroughForReview(review, ctx, { ratingMap, amcCapPct: 20 });
     const inp: IpsInput = { holdings: review.holdings, totals: review.totals, assets: review.assets, liquidity: review.liquidity,
       family: lt.scopes.find((s) => s.basis.scope.kind === 'family') ?? null, lookthroughs: new Map(lt.holdings.map((x) => [x.holdingId, x])), cost: null };
-    const N = ipsActuals(inp), U = ipsUnsplitHybrid(inp), C = ipsUnclassed(inp), vm = buildIpsVM(N, 2, 'regular', U, C);
+    const N = ipsActuals(inp), U = ipsUnsplitHybrid(inp), C = ipsUnclassed(inp), vm = buildIpsVM(N, IPS_PROFILES.indexOf('Balanced'), 'regular', U, C);
     const { model } = legacyReview(host, bytes, review.holdings.filter(isIncluded));
     const L = legacyIps(host, model, null) as any;
     run[id] = {

@@ -6,7 +6,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { IPS_ROWS, type IpsActual, type IpsKey } from '../../../app/src/engine/ips.ts';
+import { IPS_PROFILES, IPS_ROWS, type IpsActual, type IpsKey } from '../../../app/src/engine/ips.ts';
 import { buildIpsVM, type IpsVM } from '../../../app/src/views/ips-vm.ts';
 import { C12_NAMES, c12Pages, c12Texts, renderC12 } from '../../../app/src/exports/pptx/components/C-12-ips-compliance.ts';
 import { colour } from '../../../app/src/exports/pptx/chrome.ts';
@@ -23,35 +23,39 @@ function actuals(over: Partial<Record<IpsKey, IpsActual>> = {}): Record<IpsKey, 
 const tableText = (s: Slide): string[][] => s.tables.find((t) => t.name === C12_NAMES.table)!.rows.map((r) => r.cells.map((c) => c.text));
 const draw = (vm: IpsVM) => deckOf((pptx) => renderC12(pptx, vm, { logo: null, measure: cambria, previewMarker: null }));
 
+// W-243 (release/batch-4): CR-0027's tests name Balanced, as CR-0025 made main's tests do (index 2 of the five profiles was
+// Balanced; since CR-0025 index 2 is Growth).
+const BALANCED = IPS_PROFILES.indexOf('Balanced');
 describe('C-12: the IPS profile compliance slide', () => {
   test('CR-0027 round 2 (D268 A): the sentence on the hybrids with no split on file stays on the slide, in the footnote, ahead of the other notes', async () => {
     const want = 'Hybrid funds with no equity and debt split on file: Rs 1.05 Cr (3.00% of the portfolio), on no row.';
-    const vm = buildIpsVM(actuals(), 2, 'regular', { cr: 1.050222, share: 0.0300178 });
+    const vm = buildIpsVM(actuals(), BALANCED, 'regular', { cr: 1.050222, share: 0.0300178 });
     assert.equal(vm.unsplit, want);
     const { result } = await draw(vm);
     assert.ok(result.footnotes.length >= 1 && result.footnotes.every((t) => t.startsWith(want)), result.footnotes[0]);
     assert.ok(!result.overflowNotes.includes(want), 'never only in the slide notes');
-    const none = await draw(buildIpsVM(actuals(), 2, 'regular'));
+    const none = await draw(buildIpsVM(actuals(), BALANCED, 'regular'));
     assert.ok(none.result.footnotes.every((t) => !t.includes('no equity and debt split')), 'nothing when there is none');
   });
   test('CR-0027 round 3 (R2-2): the sentence on the holdings in no IPS class stays on the slide too, after the hybrids\' one', async () => {
     const one = 'Hybrid funds with no equity and debt split on file: Rs 1.05 Cr (3.00% of the portfolio), on no row.';
     const two = 'Holdings with no asset class for the IPS rows: Rs 0.50 Cr (5.00% of the portfolio), on no row.';
-    const vm = buildIpsVM(actuals(), 2, 'regular', { cr: 1.050222, share: 0.0300178 }, { cr: 0.5, share: 0.05 });
+    const vm = buildIpsVM(actuals(), BALANCED, 'regular', { cr: 1.050222, share: 0.0300178 }, { cr: 0.5, share: 0.05 });
     assert.equal(vm.unclassed, two);
     assert.deepEqual(vm.slide.notes.slice(0, 2), [one, two]);
     const { result } = await draw(vm);
     assert.ok(result.footnotes.length >= 1 && result.footnotes.every((t) => t.startsWith(`${one} ${two}`)), result.footnotes[0]);
     assert.ok(!result.overflowNotes.includes(two), 'never only in the slide notes');
-    const alone = await draw(buildIpsVM(actuals(), 2, 'regular', null, { cr: 0.5, share: 0.05 }));
+    const alone = await draw(buildIpsVM(actuals(), BALANCED, 'regular', null, { cr: 0.5, share: 0.05 }));
     assert.ok(alone.result.footnotes.every((t) => t.startsWith(two)), alone.result.footnotes[0]);
-    const none = await draw(buildIpsVM(actuals(), 2, 'regular', null, null));
+    const none = await draw(buildIpsVM(actuals(), BALANCED, 'regular', null, null));
     assert.ok(none.result.footnotes.every((t) => !t.includes('no asset class for the IPS rows')), 'nothing when there is none');
   });
   test('CR-0024 round 2: the Single Scheme row names its scheme on one line, the longest fund-table name and a PMS name cut at a word', async () => {
     for (const name of ['Nippon India Nifty AAA CPSE Bond Plus SDL - Apr 2027 Maturity 60:40 Index Fund(G)-Direct Plan', 'SC Autograph Vibrant India Equity Portfolio (erstwhile Long Term Value Compounder)']) {
       const line = { key: 'k', name, cmv: 2, holdings: [{ id: 'a', name, client: null, cmv: 1 }, { id: 'b', name, client: null, cmv: 1 }] } as never;
-      const vm = buildIpsVM(actuals({ snScheme: { v: 0.2, why: null, line } }), 2, 'regular');
+      // W-241: Balanced by name (main's index 2 of five profiles; index 2 is Growth since CR-0025)
+      const vm = buildIpsVM(actuals({ snScheme: { v: 0.2, why: null, line } }), IPS_PROFILES.indexOf('Balanced'), 'regular');
       assert.equal(vm.rows.find((r) => r.key === 'snScheme')!.particulars, `Single Scheme exposure: ${name} (2 holdings)`, 'the screen keeps the whole name');
       const { inv } = await draw(vm);
       const row = inv.slides.flatMap((x) => tableText(x).slice(1)).find((r) => r[2]!.startsWith('Single Scheme exposure'))!;
@@ -60,7 +64,7 @@ describe('C-12: the IPS profile compliance slide', () => {
     }
   });
   test('cell for cell the view-model, every row once, shared evenly over the slides (KI-018); status colours', async () => {
-    const vm = buildIpsVM(actuals(), 2, 'regular');
+    const vm = buildIpsVM(actuals(), 1, 'regular');
     // hand-worked, Balanced: Equity 12.50% against 40-60% is -27.50%; Mid Cap 12.50% in 0-30% is Within; duration 1.25 yrs
     // in 0-3 Within; cost 125 bps against Max 75 bps is +50.00 bps
     const st = (k: string) => vm.rows.find((r) => r.key === k)!.status;
@@ -78,7 +82,7 @@ describe('C-12: the IPS profile compliance slide', () => {
   });
 
   test('long particulars wrap and are never cut; the pages stay even', async () => {
-    const vm = buildIpsVM(actuals(), 4, 'direct');
+    const vm = buildIpsVM(actuals(), 2, 'direct');
     const long = { ...vm, rows: vm.rows.map((r) => ({ ...r, particulars: `${r.particulars} with a long explanatory clause that wraps over lines` })) };
     const { inv } = await draw(long);
     const rows = inv.slides.flatMap((s) => tableText(s).slice(1));
@@ -96,7 +100,7 @@ describe('C-12: the IPS profile compliance slide', () => {
   test('empty input: every actual missing gives every row with a dash, and the reasons in the footnote or the notes', async () => {
     const all = {} as Record<IpsKey, IpsActual>;
     for (const r of IPS_ROWS) all[r[4]] = { v: null, why: 'the book has no market value' };
-    const vm = buildIpsVM(all, 2, 'regular');
+    const vm = buildIpsVM(all, 1, 'regular');
     assert.ok(vm.rows.every((r) => r.actual === '—' && r.status === '—' && r.state === 'none'));
     const { inv } = await draw(vm);
     assert.equal(inv.slides.flatMap((s) => tableText(s).slice(1)).length, 28);
@@ -121,22 +125,22 @@ describe('W-180: the screen deck carries C-12 as section 2 shows it', () => {
     store.dispatch({ type: 'file-picked', fileName: 'ips.xlsx', bytes: baseWith(IPS_BOOK as never) });
     store.dispatch({ type: 'accept' });
     acknowledgeAllCatalogue(store);
-    store.dispatch({ type: 'ips-profile', profile: 4 });
+    store.dispatch({ type: 'ips-profile', profile: 2 });
     store.dispatch({ type: 'cost-plan', plan: 'direct' });
     const st = store.get();
     const table = refdataBlock('MF_ER_TABLE') as never;
     const inp = { ...deckInputsOf(st)!, irrReturns: null, cost: { choice: st.cost, erTable: table } };
-    assert.equal(inp.ipsProfile, 4, 'the deck reads the profile of section 2');
+    assert.equal(inp.ipsProfile, 2, 'the deck reads the profile of section 2 (Growth, CR-0025)');
     const lib = loadPptxGenJS();
     const deck = await buildScreenDeck(inp, { scope: 'section', sectionId: 'portfolio-overview' }, { logo: null, now: () => '2026-12-17T00:00:00.000Z' }, lib);
     assert.equal(deck.kind, 'deck');
     if (deck.kind !== 'deck') return;
     assert.ok(deck.slideIds.includes('C-12'), deck.slideIds.join(' '));
     const inv = await slideInventory(deck.bytes, lib.JSZip);
-    const vm = ipsVMOf({ review: st.review!, lookthrough: st.lookthrough.result, choice: st.cost, erTable: table, profile: 4 });
+    const vm = ipsVMOf({ review: st.review!, lookthrough: st.lookthrough.result, choice: st.cost, erTable: table, profile: 2 });
     const pages = inv.slides.filter((x) => x.tables.some((t) => t.name === C12_NAMES.table));
     assert.deepEqual(pages.flatMap((p) => tableText(p).slice(1)), vm.rows.map(c12Texts));
-    assert.ok(pages[0]!.shapes.some((x) => (x.text ?? '').startsWith('IPS PROFILE COMPLIANCE: AGGRESSIVE')));
+    assert.ok(pages[0]!.shapes.some((x) => (x.text ?? '').startsWith('IPS PROFILE COMPLIANCE: GROWTH')));
     assert.ok(vm.slide.notes[0]!.includes('on the Direct plan'));
   });
 });

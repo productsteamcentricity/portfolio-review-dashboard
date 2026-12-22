@@ -8824,12 +8824,383 @@ var __CIO_INSIGHTS = (() => {
     });
   }
 
+  // app/src/engine/ips-rows.ts
+  var IPS_ROW_SHAPES = [
+    ["Asset Class", "Asset Type", "Equity", "effEq", "pct"],
+    [null, null, "Debt", "effDebt", "pct"],
+    [null, null, "REITs/ INVITs", "reit", "pct"],
+    [null, null, "Commodities (Gold & Others)", "commodity", "pct"],
+    ["Equity", "Investment Type", "Listed Equity", "listedOfEq", "pct"],
+    [null, null, "Unlisted Equity", "unlistedOfEq", "pct"],
+    [null, "Listed Market Cap", "Large Cap", "lgCap", "pct"],
+    [null, null, "Mid Cap", "mdCap", "pct"],
+    [null, null, "Small Cap", "smCap", "pct"],
+    [null, "Unlisted", "Direct Unlisted investment", "dirUnlisted", "pct"],
+    [null, null, "Unlisted investment through funds", "fundUnlisted", "pct"],
+    [null, "Global", "International Equity", "intlEq", "pct"],
+    ["Debt", "Credit Rating", "Sovereign", "rtSOV", "pct"],
+    [null, null, "AAA & Equivalent (AAA, A1+, Cash & Equivalents)", "rtAAA", "pct"],
+    [null, null, "AA+", "rtAAp", "pct"],
+    [null, null, "AA & below", "rtAA", "pct"],
+    [null, null, "BBB & below", "rtBBB", "pct"],
+    [null, null, "Structured & High yield debt (Unrated)", "rtUR", "pct"],
+    [null, "Interest Rate Risk", "Modified duration (years)", "modDur", "yrs"],
+    ["Across Portfolio", "Concentration Risk", "Single Issuer (in debt)", "snIssuer", "pct"],
+    [null, null, "Single Sector exposure ( in Equity allocation )", "snSector", "pct"],
+    [null, null, "Single Stock exposure (across the equity portfolio)", "snStock", "pct"],
+    [null, null, "Single Scheme exposure", "snScheme", "pct"],
+    [null, null, "Single AMC exposure", "snAMC", "pct"],
+    [null, null, "Closed Ended Investements (Closed Ended Funds, MLDs, FMPs)", "closedEnded", "pct"],
+    [null, "Other Risk", "Instruments in Underlying Real Estate Investments (Fund)", "reEstate", "pct"],
+    [null, null, "Cash & Cash Equivalent", "cashEq", "pct"],
+    [null, "Portfolio Cost", "Portfolio Cost", "portCost", "bps"]
+  ];
+  var IPS_KEYS = IPS_ROW_SHAPES.map((r) => r[3]);
+  function parseIpsRange(str) {
+    const s3 = String(str).trim();
+    if (!s3 || s3 === "--") return null;
+    const mb = s3.match(/Max\s+(\d+)\s*bps/i);
+    if (mb) return { min: 0, max: +mb[1] };
+    const mp = s3.match(/^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)%$/);
+    if (mp) return { min: +mp[1], max: +mp[2] };
+    const mz = s3.match(/^(\d+(?:\.\d+)?)%$/);
+    if (mz) return { min: 0, max: +mz[1] };
+    const my = s3.match(/^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/);
+    if (my) return { min: +my[1], max: +my[2] };
+    return null;
+  }
+
+  // data/owner/model-portfolios.json
+  var model_portfolios_default = {
+    table: "model-portfolios",
+    version: "2026-12-21",
+    decision: "CR-0025",
+    approvedBy: null,
+    approved: null,
+    status: "the limits are the IPS table's as the dashboard carried them before CR-0025; the category allocation of every profile is not set until the owner's model portfolios are entered",
+    rule: "The three IPS model profiles the analyst chooses between (engine/ips-profiles.ts reads and checks this file). limits: the band of each of the 28 IPS rows, written as the IPS table writes it ('40-60%', '0%' for nil, '0-3' years, 'Max 75 bps'). allocation.rows: one line per category of engine/ips-profiles.ts CATEGORY_ROWS, a target percent and an optional min and max; null is not set, never zero. A profile's allocation is loaded when every line has a target; the targets then add to 100 and each min is at most its target and its max. The analyst can overwrite any limit and any target for one family; nothing here changes when he does.",
+    defaultProfile: "balanced",
+    profiles: [
+      {
+        id: "conservative",
+        name: "Conservative",
+        limitsFrom: "the Conservative profile of the IPS table (engine/ips.ts before CR-0025)",
+        limits: {
+          effEq: "0-20%",
+          effDebt: "80-100%",
+          reit: "0-15%",
+          commodity: "0-10%",
+          listedOfEq: "0-100%",
+          unlistedOfEq: "0%",
+          lgCap: "70-100%",
+          mdCap: "0-20%",
+          smCap: "0-10%",
+          dirUnlisted: "0-20%",
+          fundUnlisted: "80-100%",
+          intlEq: "0-10%",
+          rtSOV: "0-65%",
+          rtAAA: "50-100%",
+          rtAAp: "0-30%",
+          rtAA: "0-10%",
+          rtBBB: "0%",
+          rtUR: "0%",
+          modDur: "0-3",
+          snIssuer: "0-10%",
+          snSector: "0-35%",
+          snStock: "0-10%",
+          snScheme: "0-10%",
+          snAMC: "0-25%",
+          closedEnded: "0-15%",
+          reEstate: "0%",
+          cashEq: "0-5%",
+          portCost: "Max 50 bps"
+        },
+        allocation: {
+          status: "not set: the owner's model portfolio for this profile has not been received",
+          rows: [
+            { category: "equity-index", target: null, min: null, max: null },
+            { category: "equity-large-cap", target: null, min: null, max: null },
+            { category: "equity-diversified", target: null, min: null, max: null },
+            { category: "equity-mid-cap", target: null, min: null, max: null },
+            { category: "equity-small-cap", target: null, min: null, max: null },
+            { category: "equity-sector-thematic", target: null, min: null, max: null },
+            { category: "equity-international", target: null, min: null, max: null },
+            { category: "equity-fof", target: null, min: null, max: null },
+            { category: "equity-direct", target: null, min: null, max: null },
+            { category: "debt-liquid", target: null, min: null, max: null },
+            { category: "debt-short", target: null, min: null, max: null },
+            { category: "debt-gilt", target: null, min: null, max: null },
+            { category: "debt-medium-long", target: null, min: null, max: null },
+            { category: "debt-direct", target: null, min: null, max: null },
+            { category: "hybrid", target: null, min: null, max: null },
+            { category: "gold-commodities", target: null, min: null, max: null },
+            { category: "reit-invit", target: null, min: null, max: null },
+            { category: "pms", target: null, min: null, max: null },
+            { category: "aif", target: null, min: null, max: null },
+            { category: "sif", target: null, min: null, max: null },
+            { category: "cash", target: null, min: null, max: null }
+          ]
+        }
+      },
+      {
+        id: "balanced",
+        name: "Balanced",
+        limitsFrom: "the Balanced profile of the IPS table (engine/ips.ts before CR-0025)",
+        limits: {
+          effEq: "40-60%",
+          effDebt: "40-60%",
+          reit: "0-15%",
+          commodity: "0-10%",
+          listedOfEq: "80-100%",
+          unlistedOfEq: "0-20%",
+          lgCap: "50-100%",
+          mdCap: "0-30%",
+          smCap: "0-20%",
+          dirUnlisted: "0-50%",
+          fundUnlisted: "50-100%",
+          intlEq: "0-15%",
+          rtSOV: "0-65%",
+          rtAAA: "35-100%",
+          rtAAp: "0-65%",
+          rtAA: "0-35%",
+          rtBBB: "0-15%",
+          rtUR: "0-15%",
+          modDur: "0-3",
+          snIssuer: "0-15%",
+          snSector: "0-35%",
+          snStock: "0-10%",
+          snScheme: "0-10%",
+          snAMC: "0-25%",
+          closedEnded: "0-25%",
+          reEstate: "0%",
+          cashEq: "0-10%",
+          portCost: "Max 75 bps"
+        },
+        allocation: {
+          status: "not set: the owner's model portfolio for this profile has not been received",
+          rows: [
+            { category: "equity-index", target: null, min: null, max: null },
+            { category: "equity-large-cap", target: null, min: null, max: null },
+            { category: "equity-diversified", target: null, min: null, max: null },
+            { category: "equity-mid-cap", target: null, min: null, max: null },
+            { category: "equity-small-cap", target: null, min: null, max: null },
+            { category: "equity-sector-thematic", target: null, min: null, max: null },
+            { category: "equity-international", target: null, min: null, max: null },
+            { category: "equity-fof", target: null, min: null, max: null },
+            { category: "equity-direct", target: null, min: null, max: null },
+            { category: "debt-liquid", target: null, min: null, max: null },
+            { category: "debt-short", target: null, min: null, max: null },
+            { category: "debt-gilt", target: null, min: null, max: null },
+            { category: "debt-medium-long", target: null, min: null, max: null },
+            { category: "debt-direct", target: null, min: null, max: null },
+            { category: "hybrid", target: null, min: null, max: null },
+            { category: "gold-commodities", target: null, min: null, max: null },
+            { category: "reit-invit", target: null, min: null, max: null },
+            { category: "pms", target: null, min: null, max: null },
+            { category: "aif", target: null, min: null, max: null },
+            { category: "sif", target: null, min: null, max: null },
+            { category: "cash", target: null, min: null, max: null }
+          ]
+        }
+      },
+      {
+        id: "growth",
+        name: "Growth",
+        limitsFrom: "the Aggressive profile of the IPS table (engine/ips.ts before CR-0025)",
+        limits: {
+          effEq: "80-100%",
+          effDebt: "0-20%",
+          reit: "0-15%",
+          commodity: "0-10%",
+          listedOfEq: "60-100%",
+          unlistedOfEq: "0-40%",
+          lgCap: "30-100%",
+          mdCap: "0-40%",
+          smCap: "0-30%",
+          dirUnlisted: "0-80%",
+          fundUnlisted: "20-100%",
+          intlEq: "0-20%",
+          rtSOV: "0-65%",
+          rtAAA: "20-100%",
+          rtAAp: "0-100%",
+          rtAA: "0-60%",
+          rtBBB: "0-25%",
+          rtUR: "0-25%",
+          modDur: "0-5",
+          snIssuer: "0-20%",
+          snSector: "0-35%",
+          snStock: "0-10%",
+          snScheme: "0-20%",
+          snAMC: "0-25%",
+          closedEnded: "0-35%",
+          reEstate: "0-10%",
+          cashEq: "0-15%",
+          portCost: "Max 110 bps"
+        },
+        allocation: {
+          status: "not set: the owner's model portfolio for this profile has not been received",
+          rows: [
+            { category: "equity-index", target: null, min: null, max: null },
+            { category: "equity-large-cap", target: null, min: null, max: null },
+            { category: "equity-diversified", target: null, min: null, max: null },
+            { category: "equity-mid-cap", target: null, min: null, max: null },
+            { category: "equity-small-cap", target: null, min: null, max: null },
+            { category: "equity-sector-thematic", target: null, min: null, max: null },
+            { category: "equity-international", target: null, min: null, max: null },
+            { category: "equity-fof", target: null, min: null, max: null },
+            { category: "equity-direct", target: null, min: null, max: null },
+            { category: "debt-liquid", target: null, min: null, max: null },
+            { category: "debt-short", target: null, min: null, max: null },
+            { category: "debt-gilt", target: null, min: null, max: null },
+            { category: "debt-medium-long", target: null, min: null, max: null },
+            { category: "debt-direct", target: null, min: null, max: null },
+            { category: "hybrid", target: null, min: null, max: null },
+            { category: "gold-commodities", target: null, min: null, max: null },
+            { category: "reit-invit", target: null, min: null, max: null },
+            { category: "pms", target: null, min: null, max: null },
+            { category: "aif", target: null, min: null, max: null },
+            { category: "sif", target: null, min: null, max: null },
+            { category: "cash", target: null, min: null, max: null }
+          ]
+        }
+      }
+    ]
+  };
+
+  // app/src/engine/ips-profiles.ts
+  var CATEGORY_ROWS = [
+    { id: "equity-index", label: "Equity: index funds and ETFs", group: "Equity" },
+    { id: "equity-large-cap", label: "Equity: large cap", group: "Equity" },
+    { id: "equity-diversified", label: "Equity: flexi cap and diversified (multi cap, large and mid cap, focused, ELSS, value, contra, dividend yield)", group: "Equity" },
+    { id: "equity-mid-cap", label: "Equity: mid cap", group: "Equity" },
+    { id: "equity-small-cap", label: "Equity: small cap", group: "Equity" },
+    { id: "equity-sector-thematic", label: "Equity: sector and thematic", group: "Equity" },
+    { id: "equity-international", label: "Equity: international (global funds)", group: "Equity" },
+    { id: "equity-fof", label: "Equity: fund of funds", group: "Equity" },
+    { id: "equity-direct", label: "Equity: shares held directly", group: "Equity" },
+    { id: "debt-liquid", label: "Debt: overnight, liquid, money market and ultra short", group: "Debt" },
+    { id: "debt-short", label: "Debt: low and short duration, floater, corporate bond, banking and PSU, credit risk", group: "Debt" },
+    { id: "debt-gilt", label: "Debt: gilt and constant maturity", group: "Debt" },
+    { id: "debt-medium-long", label: "Debt: medium, medium to long, dynamic bond and long duration", group: "Debt" },
+    { id: "debt-direct", label: "Debt: bonds, debentures and deposits held directly", group: "Debt" },
+    { id: "hybrid", label: "Hybrid", group: "Other" },
+    { id: "gold-commodities", label: "Gold and commodities", group: "Other" },
+    { id: "reit-invit", label: "REITs and InvITs", group: "Other" },
+    { id: "pms", label: "PMS", group: "Other" },
+    { id: "aif", label: "AIF", group: "Other" },
+    { id: "sif", label: "SIF", group: "Other" },
+    { id: "cash", label: "Cash", group: "Other" }
+  ];
+  var CATEGORY_IDS = CATEGORY_ROWS.map((r) => r.id);
+  var isCategoryId = (x) => typeof x === "string" && CATEGORY_IDS.includes(x);
+  var PROFILE_IDS = ["conservative", "balanced", "growth"];
+  var PROFILE_NAMES = { conservative: "Conservative", balanced: "Balanced", growth: "Growth" };
+  var UNIT_OF = Object.fromEntries(IPS_ROW_SHAPES.map((r) => [r[3], r[4]]));
+  var IPS_LIMIT_CEILING = { pct: 100, yrs: 50, bpsMin: 1, bpsMax: 1e3 };
+  function rangeProblem(u, max) {
+    if (u === "pct" && max > IPS_LIMIT_CEILING.pct) return "a percent above 100";
+    if (u === "yrs" && max > IPS_LIMIT_CEILING.yrs) return `a duration above ${IPS_LIMIT_CEILING.yrs} years`;
+    if (u === "bps" && max < IPS_LIMIT_CEILING.bpsMin) return "a cost ceiling below 1 basis point";
+    if (u === "bps" && max > IPS_LIMIT_CEILING.bpsMax) return `a cost ceiling above ${IPS_LIMIT_CEILING.bpsMax} bps (10% a year)`;
+    return null;
+  }
+  function bandProblem(k, s3) {
+    if (typeof s3 !== "string") return "is not a text";
+    const u = UNIT_OF[k];
+    const shapeOk = u === "bps" ? /^Max\s+\d+\s*bps$/i.test(s3.trim()) : u === "yrs" ? /^\d+(\.\d+)?-\d+(\.\d+)?$/.test(s3.trim()) : /^(\d+(\.\d+)?-)?\d+(\.\d+)?%$/.test(s3.trim());
+    const r = parseIpsRange(s3);
+    if (!shapeOk || !r) return `"${s3}" does not read as a ${u === "bps" ? "cost ceiling (Max n bps)" : u === "yrs" ? "band in years (a-b)" : "percent band (a-b%)"}`;
+    if (r.min > r.max) return `"${s3}": the min is above the max`;
+    if (u === "pct" && r.max > 100) return `"${s3}": above 100%`;
+    const range = rangeProblem(u, r.max);
+    return range === null ? null : `"${s3}": ${range}`;
+  }
+  var isNum = (x) => typeof x === "number" && Number.isFinite(x);
+  var SUM_TOLERANCE2 = 5e-3;
+  function parseModelPortfolios(raw) {
+    var _a3;
+    const errs = [];
+    const f = raw;
+    if (!f || typeof f !== "object") throw new Error("model portfolios: the file is not an object");
+    if (f.table !== "model-portfolios") errs.push('table is not "model-portfolios"');
+    if (typeof f.version !== "string" || f.version === "") errs.push("version is missing");
+    if (!PROFILE_IDS.includes(f.defaultProfile)) errs.push(`defaultProfile "${String(f.defaultProfile)}" is not one of ${PROFILE_IDS.join(", ")}`);
+    const list = Array.isArray(f.profiles) ? f.profiles : [];
+    if (!Array.isArray(f.profiles)) errs.push("profiles is not a list");
+    const ids = list.map((p) => p == null ? void 0 : p.id);
+    if (ids.length !== PROFILE_IDS.length || PROFILE_IDS.some((id, i) => ids[i] !== id)) errs.push(`profiles must be ${PROFILE_IDS.join(", ")} in that order (found ${ids.map(String).join(", ")})`);
+    const profiles = [];
+    for (const p of list) {
+      const q = p;
+      const id = q.id;
+      const at = `profile ${String(q.id)}`;
+      if (!PROFILE_IDS.includes(id)) continue;
+      if (q.name !== PROFILE_NAMES[id]) errs.push(`${at}: name is not "${PROFILE_NAMES[id]}"`);
+      const lim = q.limits && typeof q.limits === "object" ? q.limits : {};
+      for (const k of Object.keys(lim)) if (!IPS_KEYS.includes(k)) errs.push(`${at}: unknown limit "${k}"`);
+      for (const k of IPS_KEYS) {
+        if (!(k in lim)) {
+          errs.push(`${at}: limit ${k} is missing`);
+          continue;
+        }
+        const e = bandProblem(k, lim[k]);
+        if (e) errs.push(`${at}: limit ${k} ${e}`);
+      }
+      const rows = Array.isArray((_a3 = q.allocation) == null ? void 0 : _a3.rows) ? q.allocation.rows : null;
+      if (!rows) errs.push(`${at}: allocation.rows is not a list`);
+      const alloc = Object.fromEntries(CATEGORY_IDS.map((c2) => [c2, null]));
+      const seen = /* @__PURE__ */ new Set();
+      for (const r of rows != null ? rows : []) {
+        const x = r;
+        if (!isCategoryId(x.category)) {
+          errs.push(`${at}: unknown category "${String(x.category)}"`);
+          continue;
+        }
+        if (seen.has(x.category)) {
+          errs.push(`${at}: category ${x.category} is listed twice`);
+          continue;
+        }
+        seen.add(x.category);
+        const bad2 = ["target", "min", "max"].filter((k) => x[k] !== null && x[k] !== void 0 && !(isNum(x[k]) && x[k] >= 0 && x[k] <= 100));
+        if (bad2.length) {
+          errs.push(`${at}: category ${x.category}: ${bad2.join(", ")} not a percent from 0 to 100`);
+          continue;
+        }
+        const t = isNum(x.target) ? x.target : null, mn = isNum(x.min) ? x.min : null, mx = isNum(x.max) ? x.max : null;
+        if (t === null) {
+          if (mn !== null || mx !== null) errs.push(`${at}: category ${x.category}: a min or max without a target`);
+          continue;
+        }
+        if (mn !== null && mx !== null && mn > mx) errs.push(`${at}: category ${x.category}: min ${mn} is above max ${mx}`);
+        if (mn !== null && t < mn) errs.push(`${at}: category ${x.category}: target ${t} is below its min ${mn}`);
+        if (mx !== null && t > mx) errs.push(`${at}: category ${x.category}: target ${t} is above its max ${mx}`);
+        alloc[x.category] = { target: t, min: mn, max: mx };
+      }
+      const set = CATEGORY_IDS.filter((c2) => alloc[c2] !== null);
+      if (set.length > 0 && set.length < CATEGORY_IDS.length) errs.push(`${at}: the allocation is partly set; not set: ${CATEGORY_IDS.filter((c2) => alloc[c2] === null).join(", ")}`);
+      if (set.length === CATEGORY_IDS.length) {
+        const sum = set.reduce((s3, c2) => s3 + alloc[c2].target, 0);
+        if (Math.abs(sum - 100) > SUM_TOLERANCE2) errs.push(`${at}: the targets add to ${Number(sum.toFixed(4))}%, ${sum > 100 ? "over" : "under"} 100%`);
+      }
+      profiles.push({ id, name: PROFILE_NAMES[id], limits: lim, allocation: alloc, allocationLoaded: set.length === CATEGORY_IDS.length });
+    }
+    if (errs.length) throw new Error(`model portfolios refused: ${errs.join("; ")}`);
+    return { version: f.version, defaultProfile: f.defaultProfile, profiles };
+  }
+  var MODEL_PORTFOLIOS = parseModelPortfolios(model_portfolios_default);
+  var NO_IPS_OVERRIDES = Object.freeze({ limits: Object.freeze({}), categories: Object.freeze({}) });
+  var PROFILE_INDEX_DEFAULT = MODEL_PORTFOLIOS.profiles.findIndex((p) => p.id === MODEL_PORTFOLIOS.defaultProfile);
+  var IPS_PARTICULARS = Object.fromEntries(IPS_ROW_SHAPES.map((r) => [r[3], r[2]]));
+  var IPS_KEYS_OF = new Set(IPS_KEYS);
+
   // app/src/engine/overlap.ts
   var SAME_PORTFOLIO_PCT = 99.5;
   var FUND_WEIGHT_DECIMALS = 2;
   var WEIGHT_SCALE = __pow(10, FUND_WEIGHT_DECIMALS);
 
   // app/src/engine/ips.ts
+  var IPS_PROFILES = MODEL_PORTFOLIOS.profiles.map((p) => p.name);
+  var IPS_ROWS = IPS_ROW_SHAPES.map((r) => [r[0], r[1], r[2], MODEL_PORTFOLIOS.profiles.map((p) => p.limits[r[3]]), r[3], r[4]]);
   var SHARED_RULES2 = parseProductClassRules(PRODUCT_CLASS_RULES_default);
   function allocationBasisOf(cls, hybrids) {
     let hyEq = 0, hyDebt = 0, unsplit = 0;
@@ -8851,19 +9222,6 @@ var __CIO_INSIGHTS = (() => {
     return { eqExp, debtExp, effEq: eqExp / total, effDebt: debtExp / total, reit: b.reitCMV / total, commodity: b.commodityCMV / total };
   }
   var IPS_CLASSES = /* @__PURE__ */ new Set(["Equity", "Debt", "Hybrid", "REITs/InvITs", "Commodity"]);
-  function parseIpsRange(str) {
-    const s3 = String(str).trim();
-    if (!s3 || s3 === "--") return null;
-    const mb = s3.match(/Max\s+(\d+)\s*bps/i);
-    if (mb) return { min: 0, max: +mb[1] };
-    const mp = s3.match(/^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)%$/);
-    if (mp) return { min: +mp[1], max: +mp[2] };
-    const mz = s3.match(/^(\d+(?:\.\d+)?)%$/);
-    if (mz) return { min: 0, max: +mz[1] };
-    const my = s3.match(/^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/);
-    if (my) return { min: +my[1], max: +my[2] };
-    return null;
-  }
   var inUnit = (v, unit) => unit === "yrs" ? v : unit === "bps" ? v * 1e4 : v * 100;
   function ipsDeviation(v, band, unit) {
     const r = parseIpsRange(band);

@@ -1,5 +1,5 @@
 // IPS Profile compliance (parity rows U-17, E-51; slide C-12): the live page's getIPSData (11_app_ui.js "renderIPS")
-// ported rule for rule: the five profiles, the 28 rows with their bands, each row's actual and its deviation from the band.
+// ported rule for rule: the 28 rows, each row's actual and its deviation from the band.
 // The owner's accepted correction OD-13 (KI-066, NEW-20): every share is measured on market value, the hybrid schemes'
 // sleeves included. The live page's equity and debt were the look-through exposures (holdings with look-through data
 // only) over the book; here they are the Equity (Debt) class's market value plus each Hybrid holding's equity (debt)
@@ -19,53 +19,29 @@ import { costGroupOf } from './cost.ts';
 import { assetKeyOf } from './aggregate/allocation.ts';
 import { isIncluded } from './aggregate/totals.ts';
 import { legacyDirectEquity } from './classify/direct-equity.ts';
+import { IPS_ROW_SHAPES, parseIpsRange, type IpsKey, type IpsUnit } from './ips-rows.ts';
+import { MODEL_PORTFOLIOS, PROFILE_INDEX_DEFAULT } from './ips-profiles.ts';
 import { nameKey } from './match/normalize.ts';
 import { holdingClass, parseProductClassRules } from './match/product-class.ts';
 import { CLASSES_NOT_FUNDS } from './overlap.ts';
 import rawRules from '../../../data/refdata/PRODUCT_CLASS_RULES.json' with { type: 'json' };
 
-export const IPS_PROFILES = ['Conservative', 'Moderately Conservative', 'Balanced', 'Moderately Aggressive', 'Aggressive'] as const;
-/** The live page's starting profile (localStorage 'ips_profile_idx' unset): Balanced. */
-export const IPS_DEFAULT_PROFILE = 2;
+// CR-0025: the profiles and their bands are data/owner/model-portfolios.json (engine/ips-profiles.ts reads and checks it):
+// three profiles, Conservative, Balanced and Growth. Before CR-0025 the table had five (Conservative, Moderately Conservative,
+// Balanced, Moderately Aggressive, Aggressive); the file carries the Conservative, Balanced and Aggressive bands, the last
+// under the name Growth (the owner confirms the name). The row structure is engine/ips-rows.ts.
+export type { IpsKey, IpsUnit } from './ips-rows.ts';
+export { parseIpsRange, ipsBandText } from './ips-rows.ts';
+/** The profile names, in the file's order (Conservative, Balanced, Growth). */
+export const IPS_PROFILES: readonly string[] = MODEL_PORTFOLIOS.profiles.map((p) => p.name);
+/** The starting profile of a family: the file's defaultProfile (Balanced, as the live page starts). */
+export const IPS_DEFAULT_PROFILE = PROFILE_INDEX_DEFAULT;
 
-export type IpsKey =
-  | 'effEq' | 'effDebt' | 'reit' | 'commodity' | 'listedOfEq' | 'unlistedOfEq' | 'lgCap' | 'mdCap' | 'smCap' | 'dirUnlisted'
-  | 'fundUnlisted' | 'intlEq' | 'rtSOV' | 'rtAAA' | 'rtAAp' | 'rtAA' | 'rtBBB' | 'rtUR' | 'modDur' | 'snIssuer' | 'snSector'
-  | 'snStock' | 'snScheme' | 'snAMC' | 'closedEnded' | 'reEstate' | 'cashEq' | 'portCost';
-export type IpsUnit = 'pct' | 'yrs' | 'bps';
-/** [section, sub-type, particulars, the band of each profile, the actual's key, its unit]: the live IPS_ROWS. */
-export type IpsRowDef = readonly [string | null, string | null, string, readonly [string, string, string, string, string], IpsKey, IpsUnit];
+/** [section, sub-type, particulars, each profile's band (the file's, before the analyst's overrides), the actual's key, its
+ * unit]. A reader that must follow the analyst's overrides reads engine/ips-profiles.ts resolveIps instead of column 3. */
+export type IpsRowDef = readonly [string | null, string | null, string, readonly string[], IpsKey, IpsUnit];
 
-export const IPS_ROWS: readonly IpsRowDef[] = [
-  ['Asset Class', 'Asset Type', 'Equity', ['0-20%', '20-40%', '40-60%', '60-80%', '80-100%'], 'effEq', 'pct'],
-  [null, null, 'Debt', ['80-100%', '60-80%', '40-60%', '20-40%', '0-20%'], 'effDebt', 'pct'],
-  [null, null, 'REITs/ INVITs', ['0-15%', '0-15%', '0-15%', '0-15%', '0-15%'], 'reit', 'pct'],
-  [null, null, 'Commodities (Gold & Others)', ['0-10%', '0-10%', '0-10%', '0-10%', '0-10%'], 'commodity', 'pct'],
-  ['Equity', 'Investment Type', 'Listed Equity', ['0-100%', '90-100%', '80-100%', '70-100%', '60-100%'], 'listedOfEq', 'pct'],
-  [null, null, 'Unlisted Equity', ['0%', '0-10%', '0-20%', '0-30%', '0-40%'], 'unlistedOfEq', 'pct'],
-  [null, 'Listed Market Cap', 'Large Cap', ['70-100%', '60-100%', '50-100%', '40-100%', '30-100%'], 'lgCap', 'pct'],
-  [null, null, 'Mid Cap', ['0-20%', '0-25%', '0-30%', '0-35%', '0-40%'], 'mdCap', 'pct'],
-  [null, null, 'Small Cap', ['0-10%', '0-15%', '0-20%', '0-25%', '0-30%'], 'smCap', 'pct'],
-  [null, 'Unlisted', 'Direct Unlisted investment', ['0-20%', '0-35%', '0-50%', '0-65%', '0-80%'], 'dirUnlisted', 'pct'],
-  [null, null, 'Unlisted investment through funds', ['80-100%', '65-100%', '50-100%', '35-100%', '20-100%'], 'fundUnlisted', 'pct'],
-  [null, 'Global', 'International Equity', ['0-10%', '0-15%', '0-15%', '0-15%', '0-20%'], 'intlEq', 'pct'],
-  ['Debt', 'Credit Rating', 'Sovereign', ['0-65%', '0-65%', '0-65%', '0-65%', '0-65%'], 'rtSOV', 'pct'],
-  [null, null, 'AAA & Equivalent (AAA, A1+, Cash & Equivalents)', ['50-100%', '35-100%', '35-100%', '35-100%', '20-100%'], 'rtAAA', 'pct'],
-  [null, null, 'AA+', ['0-30%', '0-50%', '0-65%', '0-80%', '0-100%'], 'rtAAp', 'pct'],
-  [null, null, 'AA & below', ['0-10%', '0-20%', '0-35%', '0-50%', '0-60%'], 'rtAA', 'pct'],
-  [null, null, 'BBB & below', ['0%', '0-10%', '0-15%', '0-20%', '0-25%'], 'rtBBB', 'pct'],
-  [null, null, 'Structured & High yield debt (Unrated)', ['0%', '0-10%', '0-15%', '0-20%', '0-25%'], 'rtUR', 'pct'],
-  [null, 'Interest Rate Risk', 'Modified duration (years)', ['0-3', '0-3', '0-3', '0-3', '0-5'], 'modDur', 'yrs'],
-  ['Across Portfolio', 'Concentration Risk', 'Single Issuer (in debt)', ['0-10%', '0-15%', '0-15%', '0-15%', '0-20%'], 'snIssuer', 'pct'],
-  [null, null, 'Single Sector exposure ( in Equity allocation )', ['0-35%', '0-35%', '0-35%', '0-35%', '0-35%'], 'snSector', 'pct'],
-  [null, null, 'Single Stock exposure (across the equity portfolio)', ['0-10%', '0-10%', '0-10%', '0-10%', '0-10%'], 'snStock', 'pct'],
-  [null, null, 'Single Scheme exposure', ['0-10%', '0-10%', '0-10%', '0-10%', '0-20%'], 'snScheme', 'pct'],
-  [null, null, 'Single AMC exposure', ['0-25%', '0-25%', '0-25%', '0-25%', '0-25%'], 'snAMC', 'pct'],
-  [null, null, 'Closed Ended Investements (Closed Ended Funds, MLDs, FMPs)', ['0-15%', '0-20%', '0-25%', '0-30%', '0-35%'], 'closedEnded', 'pct'],
-  [null, 'Other Risk', 'Instruments in Underlying Real Estate Investments (Fund)', ['0%', '0%', '0%', '0-5%', '0-10%'], 'reEstate', 'pct'],
-  [null, null, 'Cash & Cash Equivalent', ['0-5%', '0-10%', '0-10%', '0-10%', '0-15%'], 'cashEq', 'pct'],
-  [null, 'Portfolio Cost', 'Portfolio Cost', ['Max 50 bps', 'Max 60 bps', 'Max 75 bps', 'Max 90 bps', 'Max 110 bps'], 'portCost', 'bps'],
-];
+export const IPS_ROWS: readonly IpsRowDef[] = IPS_ROW_SHAPES.map((r): IpsRowDef => [r[0], r[1], r[2], MODEL_PORTFOLIOS.profiles.map((p) => p.limits[r[3]]), r[3], r[4]]);
 
 /** CR-0024: one line of the Single Scheme row, a scheme's holdings in the scope added together. */
 export type IpsSchemeLine = {
@@ -401,17 +377,6 @@ export function ipsActuals(inp: IpsInput): Record<IpsKey, IpsActual> {
 
   out.portCost = inp.cost && inp.cost.covCmv > 0 ? val(inp.cost.fullWtdSum) : no(WHY.noCost);
   return out;
-}
-
-/** The live parseIpsRangeNew: a band in the unit shown (percent number, bps or years). */
-export function parseIpsRange(str: string): { min: number; max: number } | null {
-  const s = String(str).trim();
-  if (!s || s === '--') return null;
-  const mb = s.match(/Max\s+(\d+)\s*bps/i); if (mb) return { min: 0, max: +mb[1]! };
-  const mp = s.match(/^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)%$/); if (mp) return { min: +mp[1]!, max: +mp[2]! };
-  const mz = s.match(/^(\d+(?:\.\d+)?)%$/); if (mz) return { min: 0, max: +mz[1]! };
-  const my = s.match(/^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/); if (my) return { min: +my[1]!, max: +my[2]! };
-  return null;
 }
 
 /** The value in the band's unit. */

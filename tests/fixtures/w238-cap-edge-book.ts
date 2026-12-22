@@ -18,9 +18,11 @@ function row(n: number, name: string, cr: number, cat: string, amc: string): Boo
   };
 }
 
+// W-243 (release/batch-4, with CR-0025): the book is on Growth (index 2 of the three profiles), which carries the former Aggressive
+// bands row for row, so every figure and verdict of the book stays (as CR-0025 moved the representative books).
 export function capEdgeBook(): RepCase {
   return {
-    id: 'w238-cap-edge', ipsProfile: 4, title: 'Rs 100 Cr in five equity funds of four houses, three above the 25% cap, one by Rs 0.01 Cr',
+    id: 'w238-cap-edge', ipsProfile: 2, title: 'Rs 100 Cr in five equity funds of four houses, three above the 25% cap, one by Rs 0.01 Cr',
     note: 'Axis 28.40%, HDFC 26.15%, SBI 25.01% and ICICI Prudential 20.44% of the Rs 100 Cr mutual fund book; Rs 4.56 Cr beyond the 25% cap together.',
     book: [
       row(1, 'Axis Large Cap Fund-Reg(G)', 15, 'Large Cap Fund', 'Axis'), row(2, 'Axis Flexi Cap Fund-Reg(G)', 13.4, 'Flexi Cap Fund', 'Axis'),

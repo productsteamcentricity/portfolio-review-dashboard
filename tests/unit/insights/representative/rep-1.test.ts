@@ -22,11 +22,11 @@ describe('book 1: many mutual funds, heavy underlying overlap', () => {
     assert.ok(page1Attention(run).includes('CIO-A1'));
     assert.match(run.text.page1!.sections.find((s) => s.heading === 'Needs attention')!.items.map((i) => i.text).join(' '), /six of the funds, Rs 23\.00 Cr together/);
   });
-  test('the engine ranks the cost against the Aggressive ceiling first; page 1 leads with the Axis house (Rs 19 Cr, 28.79%)', () => {
+  test('the engine ranks the cost against the Growth ceiling (the former Aggressive bands, W-241) first; page 1 leads with the Axis house (Rs 19 Cr, 28.79%)', () => {
     const { run, out } = repRun('rep-1');
     assert.equal(out.after.ranked[0]!.testId, 'CIO-H2C');
     const h = run.selection.ranked[0]!.figures as H2CFigures;
-    assert.deepEqual([h.profile, h.ceilingBp], ['Aggressive', 110]);
+    assert.deepEqual([h.profile, h.ceilingBp], ['Growth', 110]);
     assert.ok(near(h.rupeesOverPerYear, (h.overBp / 10000) * 66e7, 1), 'the rupees above the ceiling are the basis points on Rs 66 Cr');
     assert.equal(out.after.page1First, 'CIO-B4');
     // W-223 (D264 a): the two houses above the cap are one finding, Axis first
