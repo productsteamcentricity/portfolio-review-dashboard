@@ -8,8 +8,14 @@
 //       section's own) the same verdict;
 //   (b) an analyst's band moves the CIO sentence and the IPS row together, and a reset moves both back, text for text;
 //   (c) with the default profile and nothing of the analyst's, pages 1 and 2 print what main printed before CR-0025: texts,
-//       view-models, the two section decks and the workbook, digest for digest (tests/parity/cio-main-pins.json, written by
-//       tests/helpers/cio-main-outputs.ts run on main's tree).
+//       view-models, the two section decks and the workbook, digest for digest (W-241 compared with main's tree; W-243: see below).
+// W-243 (release/batch-4, with CR-0020's eight further pages): the same three tests over all ten pages. (a) and (b) also read the
+// eight pages (fund quality, cost, debt, PMS and AIF; look-through, liquidity, discussion points, data and methodology): the
+// IPS facts they run on are the run's, every finding of theirs that carries a limit carries the section's, and every sentence
+// of theirs that names a band, a limit or the profile prints the section's; a reset gives their view-models back exactly. (c)
+// compares the ten pages, the full deck (by default and with every line of the eight pages ticked) and the workbook with what
+// release/batch-4 step 2 printed before CR-0025 merged (tests/parity/cio-batch4-step2-pins.json, written by
+// tests/helpers/cio-ten-outputs.ts run on that tree).
 // Synthetic books only.
 
 import { describe, test } from 'node:test';
@@ -29,7 +35,8 @@ import type { IpsFacts } from '../../../app/src/insights/facts.ts';
 import type { InsightFinding } from '../../../app/src/insights/finding.ts';
 import type { E2Figures } from '../../../app/src/insights/tests/cio-e2.ts';
 import type { H2CFigures } from '../../../app/src/insights/tests/cio-h2c.ts';
-import { cioOutputsOf, PARITY_BOOKS, parityStore } from '../../helpers/cio-main-outputs.ts';
+import { PARITY_BOOKS, parityStore } from '../../helpers/cio-main-outputs.ts';
+import { cioTenOutputsOf, eightPagesOf } from '../../helpers/cio-ten-outputs.ts';
 
 const meta = refdataBlock('FUND_MGR_META') as { asOf?: string } | null;
 const ER = refdataBlock('MF_ER_TABLE') as unknown as ErTable;
@@ -141,6 +148,41 @@ function agree(r: Ran, sec: IpsVM, family: boolean, where: string): { limits: nu
   return n;
 }
 
+/** W-243: test (a) on the eight further pages of the state's scope: their IPS facts are the run's, their findings' limits and
+ * every sentence of theirs that names a band, a limit or the profile are the section's. */
+function agreeEight(st: ReturnType<Store['get']>, r: Ran, sec: IpsVM, where: string): { limits: number; sentences: number } {
+  const n = { limits: 0, sentences: 0 };
+  const word = sec.resolved.adjusted ? `${sec.resolved.name} (adjusted by the analyst)` : sec.resolved.name;
+  const e = eightPagesOf(st, where, REFS);
+  const runIps = detailOf(r.facts);
+  assert.ok('d' in runIps, `${where}: detail facts`);
+  for (const b of [e.b2, e.b3]) {
+    const d = detailOf(b.facts);
+    assert.ok('d' in d, `${where}: the eight pages' detail facts`);
+    assert.deepEqual(d.d.ips, runIps.d.ips, `${where}: the eight pages run on the run's IPS facts`);
+    assert.deepEqual(d.d.profile, runIps.d.profile, `${where}: the eight pages run on the run's profile limits`);
+    for (const f of b.pool.flatMap((x) => [x, ...(x.children ?? [])])) {
+      const lr = LIMIT_ROW[f.testId];
+      const x = f.figures as Record<string, unknown>;
+      if (lr && typeof x[lr.field] === 'number') { assert.equal(x[lr.field], limitOf(sec, lr.key).max, `${where}: ${f.testId} ${lr.field}`); n.limits++; }
+      if (f.testId === 'CIO-H2C') { assert.equal((x as unknown as H2CFigures).ceilingBp, limitOf(sec, 'portCost').max, `${where}: H2C ceiling`); n.limits++; }
+    }
+  }
+  const alloc = (['effEq', 'effDebt', 'reit', 'commodity'] as const).map((k) => limitOf(sec, k));
+  const lines = [...e.s2.flatMap((vm) => vm.sections.flatMap((x) => x.items)), ...e.s3.flatMap((vm) => [...vm.sections.flatMap((x) => x.items), ...vm.points])].map((it) => it.text);
+  for (const t of lines) {
+    for (const [re, k] of PHRASES) for (const m of t.matchAll(re)) { assert.equal(Number(m[1]), limitOf(sec, k).max, `${where}: ${k} in "${t}"`); n.sentences++; }
+    for (const m of t.matchAll(/(\d+(?:\.\d+)?)% to (\d+(?:\.\d+)?)% band/g)) { assert.ok(alloc.some((l) => l.min === Number(m[1]) && l.max === Number(m[2])), `${where}: the band ${m[0]} in "${t}"`); n.sentences++; }
+    for (const m of t.matchAll(/\bthe ([A-Z][A-Za-z]*(?: [A-Z][A-Za-z]*)?(?: \(adjusted by the analyst\))?) profile\b/g)) {
+      if (m[1] === 'IPS') continue; // "the IPS profile table": the source, not a profile
+      assert.equal(m[1], word, `${where}: "${t}"`); n.sentences++;
+    }
+  }
+  return n;
+}
+/** W-243: the eight further pages' view-models of the state's scope, as one text. */
+const eightJson = (st: ReturnType<Store['get']>): string => { const e = eightPagesOf(st, 'eight', REFS); return JSON.stringify([e.s2, e.s3]); };
+
 for (const id of PARITY_BOOKS) {
   describe(`W-241 (a), ${id}: the CIO pages' bands and limits are the IPS section's, at every scope, on every profile`, () => {
     for (let p = 0; p < IPS_PROFILES.length; p++) {
@@ -149,13 +191,17 @@ for (const id of PARITY_BOOKS) {
         store.dispatch({ type: 'ips-profile', profile: p });
         const sec = sectionOf(store.get());
         assert.equal(sec.resolved.name, IPS_PROFILES[p]);
-        const tot = { limits: 0, verdicts: 0, sentences: 0 };
+        const tot = { limits: 0, verdicts: 0, sentences: 0 }, eight = { limits: 0, sentences: 0 };
         for (const sc of store.get().lookthrough.result!.scopes) {
           store.dispatch({ type: 'scope-picked', key: sc.basis.key });
-          const n = agree(ran(cioRunOfState(store.get(), REFS), `${id} ${sc.basis.key}`), sec, sc.basis.scope.kind === 'family', `${id} ${IPS_PROFILES[p]} ${sc.basis.key}`);
+          const r = ran(cioRunOfState(store.get(), REFS), `${id} ${sc.basis.key}`);
+          const n = agree(r, sec, sc.basis.scope.kind === 'family', `${id} ${IPS_PROFILES[p]} ${sc.basis.key}`);
           tot.limits += n.limits; tot.verdicts += n.verdicts; tot.sentences += n.sentences;
+          const n8 = agreeEight(store.get(), r, sec, `${id} ${IPS_PROFILES[p]} ${sc.basis.key} (eight pages)`);
+          eight.limits += n8.limits; eight.sentences += n8.sentences;
         }
         assert.ok(tot.limits > 28 && tot.verdicts > 5 && tot.sentences > 10, `compared ${JSON.stringify(tot)}`);
+        assert.ok(eight.limits > 0 && eight.sentences > 0, `the eight pages: compared ${JSON.stringify(eight)}`);
       });
     }
   });
@@ -165,7 +211,7 @@ describe('W-241 (b): an analyst\'s band moves the CIO sentence and the IPS row t
   test('family-a, Balanced, family scope: the cost ceiling to 200 bps and the equity band to 0-80%, then a reset', () => {
     const { store } = parityStore('family-a');
     const at = () => ran(cioRunOfState(store.get(), REFS), 'family-a');
-    const before = { texts: texts(at()), section: JSON.stringify(sectionOf(store.get())) };
+    const before = { texts: texts(at()), section: JSON.stringify(sectionOf(store.get())), eight: eightJson(store.get()) };
     const sec0 = sectionOf(store.get());
     assert.deepEqual([limitOf(sec0, 'portCost').band, sec0.rows.find((r) => r.key === 'portCost')!.state], ['Max 75 bps', 'breach']);
     assert.deepEqual([limitOf(sec0, 'effEq').band, sec0.rows.find((r) => r.key === 'effEq')!.state], ['40-60%', 'breach']);
@@ -188,33 +234,41 @@ describe('W-241 (b): an analyst\'s band moves the CIO sentence and the IPS row t
     assert.ok(!t1.some((t) => /above the 75 basis points|ceiling of 75 basis points/.test(t)), 'no sentence keeps the profile\'s ceiling');
     assert.ok(t1.some((t) => t.includes('200 basis points') && t.includes('Balanced (adjusted by the analyst)')), t1.join('\n'));
     agree(r1, sec1, true, 'family-a adjusted');
+    // W-243: the eight pages read the analyst's values too (their findings, sentences and profile name), and they moved
+    const e8 = agreeEight(store.get(), r1, sec1, 'family-a adjusted (eight pages)');
+    assert.ok(e8.limits + e8.sentences > 0, 'the eight pages compared');
+    assert.notEqual(eightJson(store.get()), before.eight, 'the eight pages moved with the analyst\'s values');
     // the same on the client scopes
     for (const sc of store.get().lookthrough.result!.scopes.filter((x) => x.basis.scope.kind !== 'family')) {
       store.dispatch({ type: 'scope-picked', key: sc.basis.key });
       agree(at(), sec1, false, `family-a adjusted ${sc.basis.key}`);
+      agreeEight(store.get(), at(), sec1, `family-a adjusted ${sc.basis.key} (eight pages)`);
     }
     store.dispatch({ type: 'scope-picked', key: 'family' });
 
     store.dispatch({ type: 'ips-reset' });
     assert.deepEqual(texts(at()), before.texts, 'the pages print what they printed before');
     assert.equal(JSON.stringify(sectionOf(store.get())), before.section, 'the section is back too');
+    assert.equal(eightJson(store.get()), before.eight, 'the eight pages are back too (W-243)');
   });
 });
 
-describe('W-241 (c): the default profile with nothing of the analyst\'s prints what main printed', () => {
-  const file = JSON.parse(fs.readFileSync(path.join(REPO, 'tests', 'parity', 'cio-main-pins.json'), 'utf8')) as { pins: Record<string, string>; pinsUtc: Record<string, string> };
+// W-243: the reference is release/batch-4 step 2 (13be1fab: the release round's pages 1 and 2 with CR-0027, the eight further
+// pages and the logos), no longer main: main printed neither the eight pages nor the release round's and CR-0027's sentences.
+describe('W-241 (c), W-243: the default profile with nothing of the analyst\'s prints what step 2 printed, on all ten pages', () => {
+  const file = JSON.parse(fs.readFileSync(path.join(REPO, 'tests', 'parity', 'cio-batch4-step2-pins.json'), 'utf8')) as { pins: Record<string, string>; pinsUtc: Record<string, string> };
   // main's family-a workbook depends on the time zone (its IRR-file dates): its digests are kept for both zones the tests run in;
   // in any other zone those few are not compared
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const PINS: Record<string, string> = tz === 'UTC' || tz === 'Etc/UTC' ? { ...file.pins, ...file.pinsUtc }
     : tz === 'Asia/Kolkata' || tz === 'Asia/Calcutta' ? file.pins : Object.fromEntries(Object.entries(file.pins).filter(([k]) => !(k in file.pinsUtc)));
   for (const id of PARITY_BOOKS) {
-    test(`${id}: texts, view-models, the C-44 and C-45 section decks and the workbook, at every scope, digest for digest`, async () => {
-      const { pins: got } = await cioOutputsOf(id);
+    test(`${id}: the ten pages' texts and view-models, the full deck (by default and with the eight pages ticked) and the workbook, at every scope, digest for digest`, async () => {
+      const got = await cioTenOutputsOf(id);
       const want = Object.fromEntries(Object.entries(PINS).filter(([k]) => k.startsWith(`${id} `)));
       const pins = Object.fromEntries(Object.entries(got).filter(([k]) => k in want));
       if (Object.keys(PINS).length === Object.keys(file.pins).length) assert.deepEqual(Object.keys(got).sort(), Object.keys(want).sort(), 'the same outputs, scope for scope');
-      assert.ok(Object.keys(want).length >= 18, 'pins for every scope');
+      assert.ok(Object.keys(want).length >= 50, 'pins for every scope');
       assert.deepEqual(pins, want);
     });
   }

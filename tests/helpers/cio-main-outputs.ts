@@ -2,7 +2,8 @@
 // (the engine's run.text), their view-models (cioPage1VM, cioPage2VM), the two section decks that carry slides C-44 and
 // C-45, and the workbook (sheets CIO page 1 and CIO page 2 among the others). Store only, the default IPS profile, no value of
 // the analyst's. Written against main's store API as well (c5875a12), so the same file run on main's tree gives the pins
-// tests/parity/cio-main-pins.json holds; tests/unit/insights/cio-ips-profiles.test.ts compares this branch with them.
+// tests/parity/cio-main-pins.json held (W-241). W-243: on release/batch-4 test (c) compares the ten pages with step 2 instead
+// (tests/helpers/cio-ten-outputs.ts, tests/parity/cio-batch4-step2-pins.json); parityStore is still used by (a) and (b).
 // Synthetic books only.
 
 import crypto from 'node:crypto';

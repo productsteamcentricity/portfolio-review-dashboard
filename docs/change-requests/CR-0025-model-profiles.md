@@ -71,7 +71,8 @@ shown as the analyst's own (no mark, not on slide C-12, not in the Audit Log), s
 ## Tests
 
 `tests/unit/insights/cio-ips-profiles.test.ts` (W-241: the CIO pages against the IPS section on both parity books, every scope
-and profile; an analyst's band and a reset; the default against main, `tests/parity/cio-main-pins.json`);
+and profile; an analyst's band and a reset; the default against main, then on `release/batch-4` (W-243) the ten CIO pages against
+the batch's step 2, `tests/parity/cio-batch4-step2-pins.json`);
 `tests/unit/views/ips-model-profiles.test.ts`; `tests/parity/ips.parity.test.ts` (the three profiles' bands against the live
 table, row for row); `tests/unit/views/ips-controls.test.ts`, `tests/exports/pptx/c12-ips.test.ts`,
 `tests/unit/ui/deck-picker-memo.test.ts` updated for three profiles.
