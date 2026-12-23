@@ -12,7 +12,15 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   holding's figure. No value-weighted average is shown under the XIRR label. The Fund IRR sheet is unchanged. Closes KI-535.
   Round 2 (review V-217): exactly 90.00% is shown (the share in whole paisa); a holding whose own transactions give no rate
   does not count, and a benchmark with no rate leaves the pooled benchmark, each side with its own share.
-  `index.html` MD5 E2A60DA9B1A5F6EF08026C32ED09FC6B on `release/batch-4` with CR-0028 (main's page and eight scripts).
+  The owner's ruling of 23 Dec 2026 ("Only schemes held today"): the Grand Total and the asset class rows are the XIRR of the schemes held today; the Fund IRR sheet keeps
+  the since-inception figure over all the client's transactions. As built; nothing changes for it.
+  Open follow-ups, not built: KI-547, KI-548, KI-549.
+  On `release/batch-5`: the insights bundle rebuilt from the joined source (`tools/patches/assets/insights-fe188727.js`,
+  894,063 bytes; against release/batch-5's bundle it changes only CR-0028's holdings captions). `index.html` = main's page
+  before the release (`CAE808D0191324B7988F5A180114E5A4`) + every script not on it in file-name order, the two CR-0028
+  scripts with them, with that bundle → `E1FC3F6050B3B6C9CAB8D6706CFF8EEE` (15,874,360 bytes, SHA-256
+  `8d459d14d45f941836402b4d6aab91c5c758d753d583bb63812cb6a3573c27ef`). It equals release/batch-5's page
+  (`E1F31C84F471B01997191C73D1AF38F3`) with the rebuilt bundle and the two CR-0028 scripts, byte for byte.
 
 ### One release, `release/batch-5` (the W-247 CIO follow-ups and the W-248 deck package fix, joined; in review, released after release/batch-4)
 - No new behaviour: the two entries below, released together on release/batch-4's page. Their MD5 lines were taken on their own

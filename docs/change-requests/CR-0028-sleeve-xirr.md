@@ -63,7 +63,8 @@ holdings' value-weighted average go blank with the reason. The new dashboard giv
 KI-048's regression book round 2 moves three rows: a Grand Total BMXIRR 11.5253% to blank, an Equity XIRR 12.4641% to
 16.7630% and a Grand Total XIRR 11.2433% to 14.5469% (holdings whose own flows give no rate are no longer pooled).
 A client with a fully redeemed scheme: on the reviewer's case the Grand Total is 14.48% (the schemes held today), where the
-Fund IRR sheet's since-inception figure is 22.25%; the owner's choice between the two is open (the preview note).
+Fund IRR sheet's since-inception figure is 22.25%. The owner ruled on 23 Dec 2026 ("Only schemes held today"): the Grand Total and the asset class rows are the XIRR of the schemes held today,
+as built; the Fund IRR sheet keeps the since-inception figure.
 
 ## Decisions for the Moderator to overturn
 
@@ -77,7 +78,8 @@ Fund IRR sheet's since-inception figure is 22.25%; the owner's choice between th
 
 `tools/patches/2026-12-22-cr0028-sleeve-xirr.js` (engine, exporters and UI captions) and
 `tools/patches/2026-12-23-cr0028-sleeve-xirr-round2.js` (round 2: the rule's three corrections); the insights bundle rebuilt
-(`insights-049c37c2.js`: the holdings captions). New dashboard: `app/src/engine/returns/sleeve-xirr.ts`,
+(`insights-049c37c2.js`: the holdings captions; on `release/batch-5`, `insights-fe188727.js`, the same change on that
+release's bundle). New dashboard: `app/src/engine/returns/sleeve-xirr.ts`,
 `holding-returns.ts` (`holdingFlowIndexOf`), `review-returns.ts`, `engine/aggregate/holdings-sheet.ts`, `views/holdings.ts`,
 `views/swot-vm.ts`, `observations/swot.ts`, `exports/pptx/screen-deck.ts`, `ui/wiring.ts`. Tests: the parity test above,
 the unit tests of the holdings sheet, the holdings view, SWOT, holding returns and negative totals; the regressions KI-048,
@@ -87,5 +89,10 @@ pins of five integration files re-pinned (no page text, view-model or section 4 
 
 ## Follow-up (not in this change)
 
-The AI Analyst's merged positions and the contribution lines keep a value-weighted Fund XIRR (the additive contribution
-needs it); they are not yet labelled as such.
+Recorded as known issues, not built (review V-217):
+
+- KI-547: the AI Analyst's merged positions and the contribution lines keep a value-weighted Fund XIRR (the additive
+  contribution needs it); they are not yet labelled as such.
+- KI-548: an instrument whose benchmark gives no rate leaves the pooled benchmark only; its fund flows stay in the pooled
+  XIRR, so the two can rest on different shares (stated by the per-side note).
+- KI-549: the reason for a row with a negative market value reads "or none" on the new dashboard only.
