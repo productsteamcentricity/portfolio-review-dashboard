@@ -86,6 +86,10 @@ the unit tests of the holdings sheet, the holdings view, SWOT, holding returns a
 KI-032 and the smoke review read the rule; the holdings-sheet ledger drops HS-05. Round 2: `tests/unit/returns/sleeve-xirr.test.ts`
 and an M1-style test in the holdings view test; the CIO step 2 pins (25 digests, 5 more in UTC) and the deck and workbook
 pins of five integration files re-pinned (no page text, view-model or section 4 digest moved). `irrHookFrom` is removed.
+On `release/batch-5` the side-by-side kit (`tests/side-by-side/legacy.ts`) reads a client's transaction XIRR and BMXIRR from
+the Fund IRR sheet's client row, for a client the page joins (exactly or by a name variant, KI-032), and no longer from
+the client's Grand Total row, which is now the pooled XIRR of the schemes held today. On release/batch-5's page the kit
+reads the same clients and the same figures either way.
 
 ## Follow-up (not in this change)
 
