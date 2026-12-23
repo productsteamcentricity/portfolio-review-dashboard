@@ -457,10 +457,12 @@ export const inUnit = (v: number, unit: IpsUnit): number => (unit === 'yrs' ? v 
 export function ipsDeviation(v: number, band: string, unit: IpsUnit): number | null {
   const r = parseIpsRange(band);
   if (!r) return null;
-  // "inside" is judged on the value as printed (2 decimals, basis points whole), so a limit met exactly is no breach (V-184 F1);
-  // beyond the band the distance is the exact one, as live
+  // a share or years: "inside" is judged on the value as printed (2 decimals), so a limit met exactly is no breach (V-184 F1).
+  // The cost row (basis points): judged on the value as computed, as the current dashboard's getDeviation, the owner's ruling of
+  // 23 Dec 2026 (KI-546): above the ceiling is a breach, 75.2 against Max 75 bps is above it, exactly 75 is inside.
+  // Beyond the band the distance is the exact one, as live
   const x = inUnit(v, unit);
-  const shown = Number(x.toFixed(unit === 'bps' ? 0 : 2));
+  const shown = unit === 'bps' ? x : Number(x.toFixed(2));
   if (shown >= r.min && shown <= r.max) return 0;
   return x < r.min ? x - r.min : x - r.max;
 }

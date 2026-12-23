@@ -1,6 +1,6 @@
 {
- "file": "insights-5b7d0cc8.js",
- "sha256": "5b7d0cc8c2397f50fc8fd890e00bd6a07cdef6ca9be477fabefcfa680180b04b",
+ "file": "insights-60ca9336.js",
+ "sha256": "60ca93368e791b95df64c1936cd78b514958dfcb74fdfab3866f6ae09f788f8c",
  "bytes": 894946,
  "global": "__CIO_INSIGHTS",
  "entry": "app/src/insights/legacy-entry.ts",

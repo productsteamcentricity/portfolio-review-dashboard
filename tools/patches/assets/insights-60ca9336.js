@@ -9270,7 +9270,7 @@ var __CIO_INSIGHTS = (() => {
     const r = parseIpsRange(band);
     if (!r) return null;
     const x = inUnit(v, unit);
-    const shown = Number(x.toFixed(unit === "bps" ? 0 : 2));
+    const shown = unit === "bps" ? x : Number(x.toFixed(2));
     if (shown >= r.min && shown <= r.max) return 0;
     return x < r.min ? x - r.min : x - r.max;
   }

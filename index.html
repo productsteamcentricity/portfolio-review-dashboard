@@ -4778,7 +4778,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, aiaOvBands:AIA_OV_BANDS,
     fmt:{pct2:pct2,cr2:cr2,ws:ws}
   };
-  /* CR-0020 (W-206): the shared insight engine (insights-5b7d0cc8.js, SHA-256 5b7d0cc8c2397f50fc8fd890e00bd6a07cdef6ca9be477fabefcfa680180b04b), built by
+  /* CR-0020 (W-206): the shared insight engine (insights-60ca9336.js, SHA-256 60ca93368e791b95df64c1936cd78b514958dfcb74fdfab3866f6ae09f788f8c), built by
      scripts/build-insights-legacy.mjs from app/src/insights; never edit it here. The glue hands the adapter this
      engine's company key (normCo) and builds the stock index once per STOCK_RET.
      W-221: the asset is ES2015 syntax (the oldest the build can write); it is evaluated inside try, and every call into it
@@ -14057,7 +14057,7 @@ var __CIO_INSIGHTS = (() => {
     const r = parseIpsRange(band);
     if (!r) return null;
     const x = inUnit(v, unit);
-    const shown = Number(x.toFixed(unit === "bps" ? 0 : 2));
+    const shown = unit === "bps" ? x : Number(x.toFixed(2));
     if (shown >= r.min && shown <= r.max) return 0;
     return x < r.min ? x - r.min : x - r.max;
   }
@@ -21604,7 +21604,7 @@ var __CIO_INSIGHTS = (() => {
         if(sec) curSec=sec; if(sub) curSub=sub;
         var actual=ck?ACT[ck]:null;
         var rangeDisp=(rng==='0%'||rng==='0')?'Nil':rng;
-        var actualStr=D.fmtActual(actual,unit);
+        var actualStr=D.fmtActual(actual,unit,rng);   /* W-251: beside its band */
         var devStr=D.getDeviation(actual,rng,unit);
         var status,breach=false,ok=false;
         if(devStr==='--') status='--';
@@ -30148,10 +30148,20 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       var my=s.match(/^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/);  if(my) return {min:+my[1],max:+my[2],unit:'yrs'};
       return null;
     }
-    function fmtActual(val, unit){
+    /* W-251 (KI-546, KI-539's rule): the cost row beside its band prints on the side its verdict takes (getDeviation, on the
+       value as computed): whole basis points, or, when the whole figure would sit on the ceiling while the cost is above it,
+       the first of one to four decimals that prints it above (75.2 against Max 75 bps: "75.2 bps"); a distance beyond the band
+       never prints as nil. The rounding of app/src/insights/language/format.ts roundTo, as the new dashboard's ips-vm.ts. */
+    function ipsRoundTo(x, dp){ var f=Math.pow(10,dp), y=Math.abs(x)*f; return ((x>0?1:x<0?-1:0)*Math.round(y+1e-7*Math.max(1,y)))/f; }
+    function fmtActual(val, unit, rangeStr){
       if(val==null||val===undefined) return '--';
       if(unit==='yrs') return val.toFixed(2)+' yrs';
-      if(unit==='bps') return (val*10000).toFixed(0)+' bps';
+      if(unit==='bps'){
+        var x=val*10000, whole=x.toFixed(0), rng=rangeStr===undefined?null:parseIpsRangeNew(rangeStr);
+        if(!rng||!(x>rng.max)||+whole>rng.max) return whole+' bps';
+        for(var dp=1;dp<=4;dp++) if(ipsRoundTo(x,dp)>rng.max) return ipsRoundTo(x,dp).toFixed(dp)+' bps';
+        return ipsRoundTo(x,4).toFixed(4)+' bps';
+      }
       return (val*100).toFixed(2)+'%';
     }
     function getDeviation(val, rangeStr, unit){
@@ -30164,7 +30174,9 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       if(v>=rng.min&&v<=rng.max) return 'Nil';
       var dev=v<rng.min?(v-rng.min):(v-rng.max);
       var sfx=unit==='yrs'?' yrs':unit==='bps'?' bps':'%';
-      return (dev>=0?'+':'')+dev.toFixed(2)+sfx;
+      var dtx=dev.toFixed(2);   /* W-251: a distance in basis points never prints as nil (two decimals, else the first of three or four) */
+      if(unit==='bps'&&+dtx===0) dtx=ipsRoundTo(dev,3)!==0?ipsRoundTo(dev,3).toFixed(3):ipsRoundTo(dev,4).toFixed(4);
+      return (dev>=0?'+':'')+dtx+sfx;
     }
 
     return {profs:PROFS,rows:IPS_ROWS,actuals:ACTUALS,snSchemeOf:snSchemeOf,schemeParticulars:schemeParticulars,schemeEvidence:schemeEvidence,schemeFit:schemeFit,   /* CR-0024 */
@@ -30222,7 +30234,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
         var actual=calcKey?ACTUALS[calcKey]:null;
         var rangeStr=row[3][profIdx];
         var rangeDisp=(rangeStr==='0%')?'Nil':rangeStr;
-        var actualStr=fmtActual(actual,unit);
+        var actualStr=fmtActual(actual,unit,rangeStr);   /* W-251: beside its band */
         var devStr=getDeviation(actual,rangeStr,unit);
         var devDisp=(devStr==='Nil')?'Within':devStr;
         var devCls='';

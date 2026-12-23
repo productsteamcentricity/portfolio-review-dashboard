@@ -14,13 +14,14 @@
 
 import { MISSING_MARKER } from '../config/formats.ts';
 import { IPS_KEYS as IPS_KEYS_ORDER } from '../engine/ips-rows.ts';
-import { IPS_PROFILES, IPS_ROWS, ipsActuals, ipsArbitrage, ipsDeviation, ipsUnclassed, ipsUnsplitHybrid, type IpsActual, type IpsInput, type IpsKey, type IpsSchemeLine, type IpsUnit } from '../engine/ips.ts';
+import { IPS_PROFILES, IPS_ROWS, ipsActuals, ipsArbitrage, ipsDeviation, ipsUnclassed, ipsUnsplitHybrid, parseIpsRange, type IpsActual, type IpsInput, type IpsKey, type IpsSchemeLine, type IpsUnit } from '../engine/ips.ts';
 import { portfolioCost, type CostChoice, type CostPlan, type ErTable } from '../engine/cost.ts';
 import {
   CATEGORY_NOT_MEASURED, categoryActuals, categoryText, NO_IPS_OVERRIDES, resolveIps,
   type CategoryActuals, type CategoryId, type IpsOverrides, type ResolvedIps,
 } from '../engine/ips-profiles.ts';
 import { fromCrore } from '../engine/units.ts';
+import { roundTo } from '../insights/language/format.ts';
 import { unitHeader } from './format.ts';
 import type { DisplayUnit, Review } from '../model/review.ts';
 import type { ReviewLookthrough } from '../model/lookthrough.ts';
@@ -146,11 +147,28 @@ export function buildAllocationVM(r: ResolvedIps, a: CategoryActuals, unit: Disp
 /** The status word of an allocation row. */
 export const allocationStatus = (r: AllocationRowVM): string => (r.state === 'within' ? WITHIN : r.state === 'breach' ? 'Outside range' : MISSING_MARKER);
 
-/** The live fmtActual. */
-export function ipsActualText(v: number, unit: IpsUnit): string {
+/** The live fmtActual. W-251 (KI-546, with KI-539's rule): the cost row beside its band prints on the side its verdict takes
+ * (the verdict is on the value as computed, ipsDeviation): whole basis points, or, when the whole figure would sit on the
+ * ceiling while the cost is above it, the first of one to four decimals that prints it above (75.2 against Max 75 bps:
+ * "75.2 bps", never "75 bps"). Without a band, whole basis points. */
+export function ipsActualText(v: number, unit: IpsUnit, band?: string): string {
   if (unit === 'yrs') return `${v.toFixed(2)} yrs`;
-  if (unit === 'bps') return `${(v * 10000).toFixed(0)} bps`;
+  if (unit === 'bps') return `${costBeside(v * 10000, band === undefined ? null : parseIpsRange(band))} bps`;
   return `${(v * 100).toFixed(2)}%`;
+}
+function costBeside(x: number, r: { min: number; max: number } | null): string {
+  const whole = x.toFixed(0);
+  if (r === null || !(x > r.max) || Number(whole) > r.max) return whole;
+  for (let dp = 1; dp <= 4; dp++) if (roundTo(x, dp) > r.max) return roundTo(x, dp).toFixed(dp);
+  return roundTo(x, 4).toFixed(4);
+}
+/** W-251 (KI-539's rule): a distance beyond the band never prints as nil: two decimals, or the first of three or four that is
+ * not nil (75.0001 against Max 75 bps: "+0.0001 bps"). */
+function distanceText(d: number): string {
+  const two = d.toFixed(2);
+  if (Number(two) !== 0) return two;
+  for (let dp = 3; dp <= 4; dp++) if (roundTo(d, dp) !== 0) return roundTo(d, dp).toFixed(dp);
+  return roundTo(d, 4).toFixed(4);
 }
 
 /** The live getDeviation as the tab shows it: "Within", or the signed value beyond the band; null without a band. */
@@ -159,7 +177,7 @@ export function ipsStatusText(v: number, band: string, unit: IpsUnit): string | 
   if (d === null) return null;
   if (d === 0) return WITHIN;
   const sfx = unit === 'yrs' ? ' yrs' : unit === 'bps' ? ' bps' : '%';
-  return `${d >= 0 ? '+' : ''}${d.toFixed(2)}${sfx}`;
+  return `${d >= 0 ? '+' : ''}${unit === 'bps' ? distanceText(d) : d.toFixed(2)}${sfx}`;
 }
 
 function spans(): Array<{ sec: number; sub: number }> {
@@ -251,7 +269,7 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
     return {
       key: r[4], section, sub, particulars: r[4] === 'snScheme' && a.v !== null ? schemeParticulars(r[2], a.line) : r[2], sectionSpan: sp[i]!.sec, subSpan: sp[i]!.sub,
       band: nil(bandRaw), profileBand: nil(lim.profileBand), own: lim.own,
-      actual: a.v === null ? MISSING_MARKER : ipsActualText(a.v, r[5]),
+      actual: a.v === null ? MISSING_MARKER : ipsActualText(a.v, r[5], bandRaw),
       status: status ?? MISSING_MARKER,
       state: status === null ? 'none' : status === WITHIN ? 'within' : 'breach',
       why: a.why,
