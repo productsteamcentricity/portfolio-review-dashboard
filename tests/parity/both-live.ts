@@ -24,7 +24,9 @@ export type PlanRow = {
   pct: number;
   to: Array<{ fund: string; pct: number }>;
 };
-export type BookInput = { id: string; base: Uint8Array; irr?: Uint8Array | null; asOn: { text: string; day: number }; family: string; plan?: readonly PlanRow[] };
+export type BookInput = { id: string; base: Uint8Array; irr?: Uint8Array | null; asOn: { text: string; day: number }; family: string; plan?: readonly PlanRow[];
+  /** W-251: the page's saved settings before it loads (localStorage keys, e.g. cost_overrides, the analyst's ratios). */
+  storage?: Readonly<Record<string, string>> };
 export type LiveRun = { deck: Uint8Array; book: Uint8Array; model: Any; html: Record<string, string>; errors: string[] };
 
 type El = Record<string, Any>;
@@ -95,7 +97,7 @@ export async function runLive(b: BookInput): Promise<LiveRun> {
   }
   const { document, html } = page();
   const errors: string[] = [];
-  const store = new Map<string, string>();
+  const store = new Map<string, string>(Object.entries(b.storage ?? {}));
   const keep = { document: g.document, Chart: g.Chart, console: g.console, scrollTo: g.scrollTo };
   // (window.MFA_GATE belongs to the parsers block and stays)
   for (const k of Object.keys(g)) if (/^(__|_cvs|_mfa|COST_OVERRIDES|MARKET_UPDATE_EDIT)/.test(k) && k !== '__BOTH__') delete g[k];
