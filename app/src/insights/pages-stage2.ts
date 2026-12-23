@@ -153,8 +153,12 @@ function supportLine(refs: readonly InsightFinding[], facts: PortfolioFacts | un
       const c = ips && ips.kind === 'value' ? ips.v.cost : null;
       if (c && c.bp > 0) {
         const ass = c.assumed.reduce((t, x) => t + x.bp, 0);
-        r = renderSentence(`On the cost against the profile's ceiling, {bps:disc} of the portfolio's {bps:total} a year is the fee its funds disclose${ass > 0 ? ' and {bps:ass} the fee assumed for PMS and AIF, which disclose none' : ', with no PMS or AIF fee assumed'}.`,
-          { disc: c.disclosed.bp, total: c.bp, ass }, ctx([]));
+        // W-251 (KI-546, KI-539's rule): the total, read against the ceiling, prints on the side the IPS cost row's verdict takes
+        // (75.2 above Max 75 bps: "75.2 basis points"); with no assumed fee the disclosed part is that total and prints the same
+        const row = ips && ips.kind === 'value' ? ips.v.rows.find((x) => x.key === 'portCost') ?? null : null;
+        const vs = row ? { limit: row.max, above: row.breach } : null;
+        r = renderSentence(`On the cost against the profile's ceiling, ${ass > 0 ? '{bps:disc}' : '{bps:disc:vs}'} of the portfolio's {bps:total:vs} a year is the fee its funds disclose${ass > 0 ? ' and {bps:ass} the fee assumed for PMS and AIF, which disclose none' : ', with no PMS or AIF fee assumed'}.`,
+          { disc: c.disclosed.bp, total: c.bp, ass, vs }, ctx([]));
       }
     } else if (f.testId === 'CIO-H1') {
       const cost = facts.stage2?.cost;

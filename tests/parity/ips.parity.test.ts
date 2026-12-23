@@ -159,7 +159,7 @@ before(() => {
         const vm = buildIpsVM(N, p, direct ? 'direct' : 'regular');
         IPS_ROWS.forEach((r, i) => {
           const lv = L.actuals[r[4]] ?? null;
-          const lt = L.fmtActual(lv, r[5]);
+          const lt = L.fmtActual(lv, r[5], r[3][p]!);   // W-251: with the row's band, as renderIPS
           const ls = L.getDeviation(lv, r[3][p]!, r[5]);
           const la = lt === '--' ? MISSING_MARKER : lt;
           const lst = ls === '--' ? MISSING_MARKER : ls === 'Nil' ? 'Within' : ls;

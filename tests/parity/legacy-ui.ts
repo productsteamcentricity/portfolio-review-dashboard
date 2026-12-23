@@ -76,7 +76,7 @@ export function legacyCost(host: LegacyHost, model: any, opt: { direct: boolean;
   return { ...(g.__COST_DATA as Omit<LegacyCost, 'html'>), html: el.innerHTML };
 }
 
-export type LegacyIps = { profs: string[]; rows: any[]; actuals: Record<string, number | null>; fmtActual(v: number | null, unit: string): string; getDeviation(v: number | null, band: string, unit: string): string;
+export type LegacyIps = { profs: string[]; rows: any[]; actuals: Record<string, number | null>; fmtActual(v: number | null, unit: string, band?: string): string; getDeviation(v: number | null, band: string, unit: string): string;
   /** CR-0024: the Single Scheme row's Particulars and its evidence (optional: a page without CR-0024 has neither). */
   schemeParticulars?(base: string): string; schemeEvidence?(): string | null;
   /** CR-0027 round 2: the Hybrid holdings with no split on file (crore, share of the book) and the sentence (optional). */
