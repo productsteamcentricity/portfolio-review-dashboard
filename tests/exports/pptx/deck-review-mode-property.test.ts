@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { MODE_LABEL } from '../../../app/src/views/observations-vm.ts';
 import { setCoreCategory } from '../../../app/src/exports/pptx/postprocess.ts';
 import { buildOverviewDeck } from '../../../app/src/exports/pptx/deck.ts';
-import { addChrome } from '../../../app/src/exports/pptx/chrome.ts';
+import { chromeSlide } from '../../../app/src/exports/pptx/chrome.ts';
 import { buildDeckFromIds, type ContentRenderer, type FrameOptions } from '../../../app/src/exports/pptx/frame-build.ts';
 import { buildDeckManifest } from '../../../app/src/exports/pptx/deck-manifest.ts';
 import { buildScreenDeck } from '../../../app/src/exports/pptx/screen-deck.ts';
@@ -90,7 +90,7 @@ const FRAME_FACTS = {
 } as Parameters<typeof buildDeckManifest>[0];
 const IDS = ['C-01', 'C-03:market-update', 'C-03:portfolio-overview', 'C-03:analytics-overlap', 'C-03:holdings-performance', 'C-03:rebalancing', 'C-03:annexure', 'C-02', 'C-04', 'C-08', 'C-15:current', 'C-21', 'C-27', 'C-25', 'C-05', 'C-06'];
 const synth: ContentRenderer = (pptx, s, ctx) => {
-  addChrome(pptx.addSlide(), { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: '' });
+  chromeSlide(pptx, { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: '' });
   return { pages: 1, charts: [] };
 };
 const CONTENT = Object.fromEntries(['C-04', 'C-08', 'C-21', 'C-15', 'C-27', 'C-25'].map((c) => [c, synth]));

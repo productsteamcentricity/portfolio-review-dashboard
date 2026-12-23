@@ -42,6 +42,7 @@ import { printPage } from '../../app/src/insights/index.ts';
 import type { InsightFinding } from '../../app/src/insights/finding.ts';
 import type { InsightRun } from '../../app/src/insights/index.ts';
 import type { PortfolioFacts } from '../../app/src/insights/facts.ts';
+import type { IpsKey } from '../../app/src/engine/ips.ts'; // W-241
 
 export const AS_ON = { text: '30 Nov 2026', day: ymdToDay(2026, 11, 30)! as number };
 const FAMILY = 'Sample Family';
@@ -122,6 +123,8 @@ export function storeOf(c: RepCase, bytes: Uint8Array): Store {
   store.dispatch({ type: 'as-on', day: AS_ON.day });
   store.dispatch({ type: 'family-label', label: FAMILY });
   store.dispatch({ type: 'ips-profile', profile: c.ipsProfile });
+  // W-241: the analyst's own bands, as section 2's Adjust sets them (after the profile: a change of profile resets them)
+  for (const [key, band] of Object.entries(c.ipsOverrides ?? {})) store.dispatch({ type: 'ips-limit', key: key as IpsKey, band: band! });
   if (c.bonds) {
     store.dispatch({ type: 'client-upload-picked', kind: 'bonds', fileName: `${c.id}-bonds.xlsx`, bytes: sheetBytes(c.bonds) });
     store.dispatch({ type: 'client-upload-date', day: AS_ON.day });

@@ -55,7 +55,8 @@ export function families(): Fam[] {
 }
 
 /** Builds the family's full deck through the real store; the deck's bytes and the review's holding names. */
-export async function fullDeckOf(f: Fam): Promise<{ bytes: Uint8Array; names: string[] }> {
+/** W-232: `before`, an optional step on the store just before the deck is made (a test that unticks lines). */
+export async function fullDeckOf(f: Fam, before?: (store: ReturnType<typeof createStore>) => void): Promise<{ bytes: Uint8Array; names: string[] }> {
   const { w, saved } = TF.familyWiring();
   const scr = TF.screenerPort();
   const logos = TF.pageLogos();
@@ -92,6 +93,7 @@ export async function fullDeckOf(f: Fam): Promise<{ bytes: Uint8Array; names: st
   if (f.sel) store.dispatch({ type: 'overlap-funds', selected: f.sel } as never);
   if (f.thr !== undefined) store.dispatch({ type: 'overlap-threshold', pct: f.thr } as never);
   acknowledgeAllCatalogue(store);
+  before?.(store);
   if (f.picks) for (const id of f.only ? [...Array.from({ length: 30 }, (_x, i) => `C-${String(i + 1).padStart(2, '0')}`), 'C-20:current'] /* C-20b: its slide id has its variant */ : ['C-07', 'C-08', 'C-13', 'C-14']) store.dispatch({ type: 'deck-pick', id, on: f.picks.includes(id) } as never);
   const out = await store.exportFrameDeck({ kind: f.picks ? 'picked' : 'full' } as never);
   if (out.kind !== 'deck') throw new Error(`${f.id}: no full deck`);

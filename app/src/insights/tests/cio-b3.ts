@@ -1,15 +1,16 @@
 // CIO-B3 (rule bank CON-06+): sector dependence, debt included. FRAMEWORK a: the largest sector's share of the listed equity
 // the look-through covers (the scope's equity look-through, engine/lookthrough), plus the debt the book holds in that sector
 // (the debt look-through's sector of the same label: the two sources share one sector list), as a share of the whole book.
-// Relevant when the top sector is at least 35% of equity (the IPS profile's single-sector limit when a profile is given);
+// Relevant when the top sector is above 35% of equity (the IPS profile's single-sector limit when a profile is given), at the
+// two decimals the IPS table judges a limit at (exposure.ts aboveIpsMax; D270: a sector exactly at the limit is inside it);
 // FRAMEWORK's route through a broad index's weight needs an index proxy no fact gives and is not used. Coverage of the
-// equity look-through sets the class. Positive: the largest sector under the limit.
+// equity look-through sets the class. Positive: the largest sector not above the limit.
 
 import type { CioTest } from '../finding.ts';
 import { evidenceClassOf } from '../finding.ts';
 import { PART2_DEFAULTS } from '../defaults.ts';
 import { draft, positiveAllowed } from '../draft.ts';
-import { detailOf, expLines, exposureOf, profileOf, SOVEREIGN } from '../exposure.ts';
+import { aboveIpsMax, detailOf, expLines, exposureOf, profileOf, SOVEREIGN } from '../exposure.ts';
 import type { DetailFacts, PortfolioFacts } from '../facts.ts';
 import { asOfOf, bookOf, clean, derived, missingFact, shareSeverity } from '../shared.ts';
 
@@ -84,10 +85,10 @@ export const CIO_B3: CioTest = {
     const evidence = [derived(facts, 'b3.pctOfEquity', top.pct, 'pct', coverage), derived(facts, 'b3.equityCr', top.cr, 'cr'), derived(facts, 'b3.debtCr', debtCr, 'cr'), derived(facts, 'b3.sector', top.label, 'label'),
       ...(debtDirectCr > 0 ? [derived(facts, 'b3.debtDirectCr', debtDirectCr, 'cr')] : []), ...(bonds.unclassedCr > 0 ? [derived(facts, 'b3.debtUnclassedCr', bonds.unclassedCr, 'cr')] : [])];
     const guards = debt ? [{ code: 'sector-label-match' as const, subjects: [top.label], effect: 'noted' as const }] : [];
-    if (top.pct >= limitPct) {
+    if (aboveIpsMax(top.pct, limitPct)) {
       return { kind: 'findings', findings: [draft({ subjects: [`sector:${top.label}`], valueCr: totalCr, bookCr: book.cr, severity: shareSeverity(totalCr / book.cr), material: true, cls, coverage, figures, evidence, guards })] };
     }
-    if (!positiveAllowed(cls.cls)) return { kind: 'silent', reason: `the largest sector is under ${limitPct}% of equity, on a look-through too thin for a positive` };
+    if (!positiveAllowed(cls.cls)) return { kind: 'silent', reason: `the largest sector is not above ${limitPct}% of equity, on a look-through too thin for a positive` };
     return { kind: 'findings', findings: [draft({ subjects: ['book:sectors'], valueCr: eq.v.exposureCr, bookCr: book.cr, severity: 'positive', material: true, cls, coverage, figures, evidence, guards })] };
   },
 };

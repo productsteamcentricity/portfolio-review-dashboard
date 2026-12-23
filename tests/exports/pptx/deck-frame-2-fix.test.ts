@@ -9,7 +9,7 @@ import { SLIDE_MANIFEST } from '../../../app/src/exports/pptx/manifest.ts';
 import { buildDeckFromIds, buildSectionsDeck, buildSelectedDeck, type ContentRenderer, type FrameBuild } from '../../../app/src/exports/pptx/frame-build.ts';
 import { renderC08 } from '../../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
 import { C05_NAMES, DISCLAIMER_PLACEHOLDER, disclaimerGuard } from '../../../app/src/exports/pptx/components/C-05-disclaimer.ts';
-import { addChrome } from '../../../app/src/exports/pptx/chrome.ts';
+import { chromeSlide } from '../../../app/src/exports/pptx/chrome.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
 import { slideInventory, type Slide } from '../../helpers/slide-inventory.ts';
@@ -22,7 +22,7 @@ const TEXT = 'Synthetic approved disclaimer, one paragraph.';
 const MARKER_SHAPE = 'chrome preview marker';
 
 const synth: ContentRenderer = (pptx, s, ctx) => {
-  addChrome(pptx.addSlide(), { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: '' });
+  chromeSlide(pptx, { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: '' });
   return { pages: 1, charts: [] };
 };
 const CONTENT = { 'C-04': synth, 'C-21': synth, 'C-25': synth };
@@ -185,15 +185,13 @@ test('B3: mode, marker and disclaimer text are read once; a changing accessor ca
 
 test('B3b: a final file holding the placeholder shape or text is refused whatever the options said', async () => {
   const sneaky: ContentRenderer = (pptx, s, ctx) => {
-    const slide = pptx.addSlide();
-    addChrome(slide, { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: '' });
+    const slide = chromeSlide(pptx, { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: '' });
     slide.addText(DISCLAIMER_PLACEHOLDER, { x: 1, y: 1, w: 5, h: 1, objectName: 'other' });
     return { pages: 1, charts: [] };
   };
   await assert.rejects(build({ content: { ...CONTENT, 'C-25': sneaky } }), /placeholder/);
   const named: ContentRenderer = (pptx, s, ctx) => {
-    const slide = pptx.addSlide();
-    addChrome(slide, { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: '' });
+    const slide = chromeSlide(pptx, { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: '' });
     slide.addText('x', { x: 1, y: 1, w: 5, h: 1, objectName: C05_NAMES.placeholder });
     return { pages: 1, charts: [] };
   };

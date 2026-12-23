@@ -1,6 +1,8 @@
 // Read Me and Controls (architecture §14 sheet 1): A Item | B Detail | C Status. The preview marker is the first data
 // row of a preview build (D-024, D-039 point 7). No sentence holds an en or em dash (D-029).
 
+import { CIO_STAGE2_READ_ME } from './cio-stage2.ts'; // W-211
+import { CIO_STAGE3_READ_ME } from './cio-stage3.ts'; // W-232
 import type { BuildContext } from '../overview-workbook.ts';
 import type { CellSpec, SheetSpec } from '../spec.ts';
 import { numCell, strCell } from '../spec.ts';
@@ -117,6 +119,8 @@ export function readMeSheet(ctx: BuildContext): SheetSpec {
   if (ctx.input.cioPages) {
     // CR-0020 (W-205 round 3): default awaiting the owner (the wording)
     add('CIO pages sheets', CIO_PAGES_READ_ME);
+    if (ctx.input.cioPages.stage2 !== undefined) add('CIO supporting pages sheets', CIO_STAGE2_READ_ME); // W-211: default awaiting the owner (the wording)
+    if (ctx.input.cioPages.stage3 !== undefined) add('CIO stage 3 pages sheets', CIO_STAGE3_READ_ME); // W-232: default awaiting the owner (the wording)
   }
   if (ctx.input.lookthrough) {
     // A31: one line per look-through sheet (architecture §14 sheets 7, 8, 9), as the sheets above are described.

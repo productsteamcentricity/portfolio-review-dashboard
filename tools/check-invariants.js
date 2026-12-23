@@ -48,7 +48,7 @@ const NETWORK = [/\bfetch\s*\(/, /XMLHttpRequest/, /\bWebSocket\b/, /\bEventSour
 const ENGINE_KEYS = ['palette', 'FONT', 'amcDisplay', 'amcKey', 'normalize', 'matchInstrument', 'matchPMS', 'perfDated', 'perfNote', 'resolveBench',
   'benchmarkFor', 'bucketDefs', 'parseBaseRows', 'assetLabel', 'computeReview', 'computeTaxation', 'taxClassOf', 'taxClassify',
   'taxApplyAssumptions', 'taxAssumeFor', 'taxDefaults', 'xirr', 'aiaCompute', 'aiaWeights', 'aiaAmcCap', 'aiaOvBands', 'fmt',
-  'buildPPTX', 'buildXLSX', 'parsers'];
+  'buildPPTX', 'buildXLSX', 'parsers', 'insights'];   /* insights: CR-0020 (W-206), the shared insight engine */
 const PARSER_KEYS = ['parseEquitySide', 'parseDebtSide', 'parseMonitor', 'parseSIF', 'parsePMS', 'parseIRR', 'fmtDate',
   'parseAdditionalDebt', 'parseSOA'];
 const REF_KEYS = ['FUND_RANKS', 'FUND_RANKS_META', 'FUND_MGR', 'FUND_MGR_META', 'TAX_RULES', 'DATA_DATES',
@@ -121,6 +121,16 @@ if (H) {
   check(pmiss.length === 0, 'ENGINE.parsers exposes the documented parsers' + (pmiss.length ? ' — missing ' + pmiss.join(', ') : ''));
   check(H.E.aiaAmcCap === 20, 'AI Analyst AMC cap is 20 (got ' + H.E.aiaAmcCap + ')');
   check(H.E.FONT === 'Cambria', 'house font is Cambria (got ' + H.E.FONT + ')');
+  /* CR-0020 (W-206): the engine block carries the committed insights asset byte for byte (scripts/build-insights-legacy.mjs
+     --check proves that asset equals a fresh build of app/src), so the page never runs a bundle that drifted */
+  try {
+    const am = JSON.parse(fs.readFileSync(path.join(__dirname, 'patches', 'assets', 'insights.json'), 'utf8'));
+    const asset = fs.readFileSync(path.join(__dirname, 'patches', 'assets', am.file), 'utf8').replace(/\n$/, '');
+    const eb = byName.engine ? byName.engine.body : '';
+    check(eb.split(asset).length === 2, 'engine block carries the committed insights asset ' + am.file + ' exactly once');
+    check(eb.split('/* CR-0020 (W-206): the shared insight engine (').length === 2 && eb.split('var __CIO_INSIGHTS').length <= 2, 'engine block carries one build of the insights asset, no other');
+    check(!!(H.E.insights && typeof H.E.insights.run === 'function' && /\+legacy@/.test(String(H.E.insights.version))), 'ENGINE.insights runs (' + (H.E.insights && H.E.insights.version) + ')');
+  } catch (e) { fail('insights asset readable: ' + (e && e.message)); }
 }
 
 /* ---- reference data ---- */

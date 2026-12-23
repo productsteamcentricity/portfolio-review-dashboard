@@ -1,13 +1,16 @@
 // IPS Profile compliance (parity rows U-17, E-51; slide C-12): the live page's getIPSData (11_app_ui.js "renderIPS")
-// ported rule for rule: the five profiles, the 28 rows with their bands, each row's actual and its deviation from the band.
+// ported rule for rule: the 28 rows, each row's actual and its deviation from the band.
 // The owner's accepted correction OD-13 (KI-066, NEW-20): every share is measured on market value, the hybrid schemes'
 // sleeves included. The live page's equity and debt were the look-through exposures (holdings with look-through data
 // only) over the book; here they are the Equity (Debt) class's market value plus each Hybrid holding's equity (debt)
 // sleeve, so every row that divided by the equity exposure divides by that. A family with no unlisted holding shows a
 // dash on the three unlisted rows, not a breach. Rule 2b of the port: an input that is missing is a dash with its reason,
 // never 0 (the BBB row, which the rating groups do not measure apart, is one). CR-0024 (both pages): the Single Scheme row
-// reads a scheme's total in the scope, its plans, options, folios and holders added; schemes only (schemeLineKeys). Everything else is the
-// live page's.
+// reads a scheme's total in the scope, its plans, options, folios and holders added; schemes only (schemeLineKeys). CR-0027
+// round 2 (both pages, D268): a hybrid with no split on file is on no allocation row and its value is stated
+// (ipsUnsplitHybrid); a hybrid's debt sleeve is at most what its equity sleeve leaves. CR-0027 round 4 (both pages, the
+// owner's rulings of 22 Dec 2026): an arbitrage fund counts on the Debt row but for the equity its portfolio data states is
+// not hedged; with no hedge stated, the whole fund (ipsArbitrage states the amount). Everything else is the live page's.
 
 import type { Holding } from '../model/holding.ts';
 import type { HoldingId } from '../model/ids.ts';
@@ -18,53 +21,30 @@ import { costGroupOf } from './cost.ts';
 import { assetKeyOf } from './aggregate/allocation.ts';
 import { isIncluded } from './aggregate/totals.ts';
 import { legacyDirectEquity } from './classify/direct-equity.ts';
+import { IPS_ROW_SHAPES, parseIpsRange, type IpsKey, type IpsUnit } from './ips-rows.ts';
+import { MODEL_PORTFOLIOS, PROFILE_INDEX_DEFAULT } from './ips-profiles.ts';
 import { nameKey } from './match/normalize.ts';
 import { holdingClass, parseProductClassRules } from './match/product-class.ts';
 import { CLASSES_NOT_FUNDS } from './overlap.ts';
+import { isArbitrageCategory } from './lookthrough/hybrid.ts';
 import rawRules from '../../../data/refdata/PRODUCT_CLASS_RULES.json' with { type: 'json' };
 
-export const IPS_PROFILES = ['Conservative', 'Moderately Conservative', 'Balanced', 'Moderately Aggressive', 'Aggressive'] as const;
-/** The live page's starting profile (localStorage 'ips_profile_idx' unset): Balanced. */
-export const IPS_DEFAULT_PROFILE = 2;
+// CR-0025: the profiles and their bands are data/owner/model-portfolios.json (engine/ips-profiles.ts reads and checks it):
+// three profiles, Conservative, Balanced and Growth. Before CR-0025 the table had five (Conservative, Moderately Conservative,
+// Balanced, Moderately Aggressive, Aggressive); the file carries the Conservative, Balanced and Aggressive bands, the last
+// under the name Growth (the owner confirms the name). The row structure is engine/ips-rows.ts.
+export type { IpsKey, IpsUnit } from './ips-rows.ts';
+export { parseIpsRange, ipsBandText } from './ips-rows.ts';
+/** The profile names, in the file's order (Conservative, Balanced, Growth). */
+export const IPS_PROFILES: readonly string[] = MODEL_PORTFOLIOS.profiles.map((p) => p.name);
+/** The starting profile of a family: the file's defaultProfile (Balanced, as the live page starts). */
+export const IPS_DEFAULT_PROFILE = PROFILE_INDEX_DEFAULT;
 
-export type IpsKey =
-  | 'effEq' | 'effDebt' | 'reit' | 'commodity' | 'listedOfEq' | 'unlistedOfEq' | 'lgCap' | 'mdCap' | 'smCap' | 'dirUnlisted'
-  | 'fundUnlisted' | 'intlEq' | 'rtSOV' | 'rtAAA' | 'rtAAp' | 'rtAA' | 'rtBBB' | 'rtUR' | 'modDur' | 'snIssuer' | 'snSector'
-  | 'snStock' | 'snScheme' | 'snAMC' | 'closedEnded' | 'reEstate' | 'cashEq' | 'portCost';
-export type IpsUnit = 'pct' | 'yrs' | 'bps';
-/** [section, sub-type, particulars, the band of each profile, the actual's key, its unit]: the live IPS_ROWS. */
-export type IpsRowDef = readonly [string | null, string | null, string, readonly [string, string, string, string, string], IpsKey, IpsUnit];
+/** [section, sub-type, particulars, each profile's band (the file's, before the analyst's overrides), the actual's key, its
+ * unit]. A reader that must follow the analyst's overrides reads engine/ips-profiles.ts resolveIps instead of column 3. */
+export type IpsRowDef = readonly [string | null, string | null, string, readonly string[], IpsKey, IpsUnit];
 
-export const IPS_ROWS: readonly IpsRowDef[] = [
-  ['Asset Class', 'Asset Type', 'Equity', ['0-20%', '20-40%', '40-60%', '60-80%', '80-100%'], 'effEq', 'pct'],
-  [null, null, 'Debt', ['80-100%', '60-80%', '40-60%', '20-40%', '0-20%'], 'effDebt', 'pct'],
-  [null, null, 'REITs/ INVITs', ['0-15%', '0-15%', '0-15%', '0-15%', '0-15%'], 'reit', 'pct'],
-  [null, null, 'Commodities (Gold & Others)', ['0-10%', '0-10%', '0-10%', '0-10%', '0-10%'], 'commodity', 'pct'],
-  ['Equity', 'Investment Type', 'Listed Equity', ['0-100%', '90-100%', '80-100%', '70-100%', '60-100%'], 'listedOfEq', 'pct'],
-  [null, null, 'Unlisted Equity', ['0%', '0-10%', '0-20%', '0-30%', '0-40%'], 'unlistedOfEq', 'pct'],
-  [null, 'Listed Market Cap', 'Large Cap', ['70-100%', '60-100%', '50-100%', '40-100%', '30-100%'], 'lgCap', 'pct'],
-  [null, null, 'Mid Cap', ['0-20%', '0-25%', '0-30%', '0-35%', '0-40%'], 'mdCap', 'pct'],
-  [null, null, 'Small Cap', ['0-10%', '0-15%', '0-20%', '0-25%', '0-30%'], 'smCap', 'pct'],
-  [null, 'Unlisted', 'Direct Unlisted investment', ['0-20%', '0-35%', '0-50%', '0-65%', '0-80%'], 'dirUnlisted', 'pct'],
-  [null, null, 'Unlisted investment through funds', ['80-100%', '65-100%', '50-100%', '35-100%', '20-100%'], 'fundUnlisted', 'pct'],
-  [null, 'Global', 'International Equity', ['0-10%', '0-15%', '0-15%', '0-15%', '0-20%'], 'intlEq', 'pct'],
-  ['Debt', 'Credit Rating', 'Sovereign', ['0-65%', '0-65%', '0-65%', '0-65%', '0-65%'], 'rtSOV', 'pct'],
-  [null, null, 'AAA & Equivalent (AAA, A1+, Cash & Equivalents)', ['50-100%', '35-100%', '35-100%', '35-100%', '20-100%'], 'rtAAA', 'pct'],
-  [null, null, 'AA+', ['0-30%', '0-50%', '0-65%', '0-80%', '0-100%'], 'rtAAp', 'pct'],
-  [null, null, 'AA & below', ['0-10%', '0-20%', '0-35%', '0-50%', '0-60%'], 'rtAA', 'pct'],
-  [null, null, 'BBB & below', ['0%', '0-10%', '0-15%', '0-20%', '0-25%'], 'rtBBB', 'pct'],
-  [null, null, 'Structured & High yield debt (Unrated)', ['0%', '0-10%', '0-15%', '0-20%', '0-25%'], 'rtUR', 'pct'],
-  [null, 'Interest Rate Risk', 'Modified duration (years)', ['0-3', '0-3', '0-3', '0-3', '0-5'], 'modDur', 'yrs'],
-  ['Across Portfolio', 'Concentration Risk', 'Single Issuer (in debt)', ['0-10%', '0-15%', '0-15%', '0-15%', '0-20%'], 'snIssuer', 'pct'],
-  [null, null, 'Single Sector exposure ( in Equity allocation )', ['0-35%', '0-35%', '0-35%', '0-35%', '0-35%'], 'snSector', 'pct'],
-  [null, null, 'Single Stock exposure (across the equity portfolio)', ['0-10%', '0-10%', '0-10%', '0-10%', '0-10%'], 'snStock', 'pct'],
-  [null, null, 'Single Scheme exposure', ['0-10%', '0-10%', '0-10%', '0-10%', '0-20%'], 'snScheme', 'pct'],
-  [null, null, 'Single AMC exposure', ['0-25%', '0-25%', '0-25%', '0-25%', '0-25%'], 'snAMC', 'pct'],
-  [null, null, 'Closed Ended Investements (Closed Ended Funds, MLDs, FMPs)', ['0-15%', '0-20%', '0-25%', '0-30%', '0-35%'], 'closedEnded', 'pct'],
-  [null, 'Other Risk', 'Instruments in Underlying Real Estate Investments (Fund)', ['0%', '0%', '0%', '0-5%', '0-10%'], 'reEstate', 'pct'],
-  [null, null, 'Cash & Cash Equivalent', ['0-5%', '0-10%', '0-10%', '0-10%', '0-15%'], 'cashEq', 'pct'],
-  [null, 'Portfolio Cost', 'Portfolio Cost', ['Max 50 bps', 'Max 60 bps', 'Max 75 bps', 'Max 90 bps', 'Max 110 bps'], 'portCost', 'bps'],
-];
+export const IPS_ROWS: readonly IpsRowDef[] = IPS_ROW_SHAPES.map((r): IpsRowDef => [r[0], r[1], r[2], MODEL_PORTFOLIOS.profiles.map((p) => p.limits[r[3]]), r[3], r[4]]);
 
 /** CR-0024: one line of the Single Scheme row, a scheme's holdings in the scope added together. */
 export type IpsSchemeLine = {
@@ -201,6 +181,172 @@ export function ipsSchemeLines(holdings: readonly Holding[]): IpsSchemeLine[] {
   return [...by.values()].map(({ top: _t, ...l }) => l);
 }
 
+/**
+ * The classes' market values and the Hybrid holdings' sleeves on market value (OD-13), crore. CR-0027 round 2, the
+ * Moderator's ruling D268:
+ *   - B: a Hybrid holding's debt sleeve is min(the vendor's debt weight, 100 minus its equity weight), so that a holding
+ *     never counts for more than its value (an arbitrage fund's debt rows, negative ones included, can add up to more than
+ *     what its equity leaves);
+ *   - A: a Hybrid holding with neither an equity nor a debt sleeve has no split on file: it is on no allocation row, and its
+ *     market value is `unsplit`.
+ * The live page's getIPSData measures the same (the sleeves of its analytics pass, capped alike).
+ */
+function allocationBasis(inp: IpsInput, holdings: readonly Holding[]): AllocationBasis & { roundThree: AllocationBasis } {
+  const cls = { Equity: 0, Debt: 0, Hybrid: 0, 'REITs/InvITs': 0, Commodity: 0 } as Record<string, number>;
+  for (const b of inp.assets.assets) if (b.asset in cls) cls[b.asset] = num(b.line.cmv);
+  // CR-0027 round 4: the arbitrage funds apart; `all` keeps every Hybrid holding, for the measures of round 3 (the cash row)
+  const splits: HybridSplit[] = [], all: HybridSplit[] = [];
+  const arbitrage: ArbitrageFund[] = [];
+  for (const h of holdings) {
+    const a = assetKeyOf(h);
+    const lt = inp.lookthroughs?.get(h.id);
+    const arb = ARBITRAGE_CLASSES.has(a) && isArbitrageFund(h.categoryLabel, h.instrumentName);
+    if (arb) arbitrage.push({ cls: a as ArbitrageFund['cls'], cmv: cmvOf(h), unhedgedEquityPct: statedUnhedgedEquityPct(lt) });
+    if (a !== 'Hybrid') continue;
+    const s: HybridSplit = { cmv: cmvOf(h), equityPct: lt?.equity ? lt.equity.weightPct : null, debtPct: lt?.debt ? lt.debt.weightPct : null };
+    all.push(s);
+    if (!arb) splits.push(s);
+  }
+  const c = { eqCMV: cls.Equity!, debtCMV: cls.Debt!, reitCMV: cls['REITs/InvITs']!, commodityCMV: cls.Commodity! };
+  return { ...allocationBasisOf(c, splits, arbitrage), roundThree: allocationBasisOf(c, all) };
+}
+
+/** CR-0027 round 4: the asset classes whose arbitrage funds the rule counts (a fund in any other class keeps its class). */
+export const ARBITRAGE_CLASSES: ReadonlySet<string> = new Set(['Equity', 'Debt', 'Hybrid']);
+/** A fund of funds by its name or category (both pages' look-through test, 07_engine.js and lookthrough/provider.ts). */
+const FUND_OF_FUNDS = /\bfofs?\b|fund of funds?/i;
+/**
+ * CR-0027 round 4: an arbitrage fund for the IPS allocation rows. Its category, the base file's category column that both
+ * pages already read for a fund's category (the look-through's routing test, 07_engine.js "arbitrage treated as HYBRID for
+ * ANALYTICS" and lookthrough/hybrid.ts isArbitrageCategory), names arbitrage, and it is no fund of funds (an "income plus
+ * arbitrage" fund of funds keeps its class). Never by the name alone.
+ */
+export function isArbitrageFund(category: string | null, name: string): boolean {
+  return isArbitrageCategory(category) && !FUND_OF_FUNDS.test(`${name} ${category ?? ''}`);
+}
+/** CR-0027 round 4: the equity of an arbitrage fund that is not hedged, percent of the fund, where its portfolio data states
+ * the hedge: the vendor's short futures legs and sold options (the look-through's hedged share 'rows', lookthrough/hybrid.ts),
+ * gross equity less the legs, at least 0 (legs larger than the shares hedge all of them). Null when no hedge is stated (no
+ * legs listed: the arbitrage flag only, or no equity record). */
+export function statedUnhedgedEquityPct(lt: HoldingLookthrough | null | undefined): number | null {
+  const e = lt?.equity;
+  if (!e || e.hedgedFrom !== 'rows' || !(e.hedgedPct > 0)) return null;
+  return Math.max(0, e.weightPct * (1 - e.hedgedPct / 100));
+}
+
+/** CR-0020 (W-235): one Hybrid holding as the allocation rows read it: its market value (crore) and its equity and debt
+ * sleeves, percent of that value (null: no such sleeve on file). */
+export type HybridSplit = { cmv: number; equityPct: number | null; debtPct: number | null };
+/** CR-0027 round 4: one arbitrage fund (isArbitrageFund) as the allocation rows read it: its asset class, its market value
+ * (crore) and the equity its portfolio data states is not hedged, percent of that value (null: no hedge stated). */
+export type ArbitrageFund = { cls: 'Equity' | 'Debt' | 'Hybrid'; cmv: number; unhedgedEquityPct: number | null };
+/** The classes' market values and the Hybrid sleeves (crore) the four allocation rows are measured on. CR-0027 round 4: the
+ * arbitrage funds apart (their values are in eqCMV, debtCMV and the Hybrid sleeves of none): `arbOut` the Equity class and
+ * `arbDebtOut` the Debt class values taken out, `arbEq` the unhedged equity stated, `arbDebt` the rest of each fund, counted
+ * on Debt, of which `arbByHedge` funds that state a hedge and `arbWhole` funds that state none. */
+export type AllocationBasis = { eqCMV: number; debtCMV: number; reitCMV: number; commodityCMV: number; hyEq: number; hyDebt: number; unsplit: number;
+  arbOut: number; arbDebtOut: number; arbEq: number; arbDebt: number; arbByHedge: number; arbWhole: number };
+
+/**
+ * CR-0020 (W-235): the one rule of the four IPS allocation rows, shared by both dashboards (the new dashboard's IPS table
+ * through allocationBasis above; the current dashboard's CIO pages through app/src/insights/legacy-adapter.ts, on its own
+ * holdings and the sleeves its IPS tab reads), so that the rule is written once. The rule of CR-0027 rounds 1 and 2 (OD-13,
+ * D268): each Hybrid holding adds its equity sleeve to Equity and its debt sleeve, at most what its equity sleeve leaves,
+ * to Debt; a Hybrid holding with neither sleeve has no split on file and is `unsplit`, on no row.
+ */
+export function allocationBasisOf(cls: { eqCMV: number; debtCMV: number; reitCMV: number; commodityCMV: number }, hybrids: readonly HybridSplit[],
+  arbitrage: readonly ArbitrageFund[] = []): AllocationBasis {
+  let hyEq = 0, hyDebt = 0, unsplit = 0;
+  // CR-0027 round 4 (the owner's rulings of 22 Dec 2026, "Count as debt", "Whole fund as debt", "Arbitrage funds only"): an
+  // arbitrage fund counts on the Debt row for its whole value but the equity its portfolio data states is not hedged, which
+  // stays on Equity; a Debt-class fund was on Debt already and stays whole there. The caller leaves a Hybrid arbitrage fund
+  // out of `hybrids`; its Equity or Debt class value is taken out here, so no fund counts for more than its value.
+  let arbOut = 0, arbDebtOut = 0, arbEq = 0, arbDebt = 0, arbByHedge = 0, arbWhole = 0;
+  for (const a of arbitrage) {
+    if (a.cls === 'Equity') arbOut += a.cmv;
+    if (a.cls === 'Debt') arbDebtOut += a.cmv;
+    const e = a.cls !== 'Debt' && a.unhedgedEquityPct !== null ? (a.cmv * Math.min(100, a.unhedgedEquityPct)) / 100 : 0;
+    arbEq += e;
+    arbDebt += a.cmv - e;
+    if (a.unhedgedEquityPct !== null && a.cls !== 'Debt') arbByHedge += a.cmv - e; else arbWhole += a.cmv;
+  }
+  for (const s of hybrids) {
+    const v = s.cmv;
+    if (s.equityPct === null && s.debtPct === null) { unsplit += v; continue; }
+    const e = s.equityPct !== null ? s.equityPct : 0;
+    hyEq += v * e / 100;
+    if (s.debtPct !== null) hyDebt += v * Math.min(s.debtPct, Math.max(0, 100 - e)) / 100;
+  }
+  return { eqCMV: cls.eqCMV, debtCMV: cls.debtCMV, reitCMV: cls.reitCMV, commodityCMV: cls.commodityCMV, hyEq, hyDebt, unsplit, arbOut, arbDebtOut, arbEq, arbDebt, arbByHedge, arbWhole };
+}
+
+/** CR-0020 (W-235): the four allocation rows' actuals (fractions of the book) and the equity and debt measures (crore) the
+ * other rows divide by, from the basis; REITs/InvITs and Commodities are their classes' market values (D268 A). */
+export function allocationShares(b: AllocationBasis, total: number): { eqExp: number; debtExp: number; effEq: number; effDebt: number; reit: number; commodity: number } {
+  const eqExp = b.eqCMV - b.arbOut + b.hyEq + b.arbEq;
+  const debtExp = b.debtCMV - b.arbDebtOut + b.hyDebt + b.arbDebt;
+  return { eqExp, debtExp, effEq: eqExp / total, effDebt: debtExp / total, reit: b.reitCMV / total, commodity: b.commodityCMV / total };
+}
+
+/**
+ * CR-0027 round 3: the cash share of the debt look-through on the debt the Debt row counts. Each holding of the debt block
+ * weighs its own cash share by its debt exposure, except that a Hybrid holding weighs it by its capped debt sleeve
+ * (allocationBasis B: min(the vendor's debt weight, 100 minus its equity weight)), so that the cash of a fund never rests
+ * on more debt than the Debt row counts for it. With no Hybrid holding capped this is the block's own "Cash & Equivalents"
+ * share. The live page's getIPSData measures the same (its debt analytics' cash by holding, capped alike).
+ */
+function debtCashShare(inp: IpsInput, holdings: readonly Holding[], debt: NonNullable<ScopeLookthrough['debt']>): number {
+  const byId = new Map(holdings.map((h) => [h.id, h] as const));
+  let cash = 0, weight = 0;
+  for (const c of debt.cashByHolding) {
+    if (!(c.exposureCr > 0)) continue;
+    const h = byId.get(c.holdingId);
+    let w = c.exposureCr;
+    if (h && assetKeyOf(h) === 'Hybrid') {
+      const lt = inp.lookthroughs?.get(h.id);
+      const e = lt?.equity ? lt.equity.weightPct : 0;
+      if (lt?.debt) w = Math.min(c.exposureCr, (cmvOf(h) * Math.max(0, 100 - e)) / 100);
+    }
+    cash += (c.cashCr / c.exposureCr) * w;
+    weight += w;
+  }
+  return weight > 0 ? cash / weight : 0;
+}
+
+/** CR-0027 round 2 (D268 A): the Hybrid holdings with no equity and debt split on file, which no allocation row counts: their
+ * market value (crore) and its share of the book; null when there are none (nothing is printed then). */
+export function ipsUnsplitHybrid(inp: IpsInput): { cr: number; share: number } | null {
+  const holdings = inp.holdings.filter(isIncluded);
+  const total = inp.totals.cmv.kind === 'value' ? inp.totals.cmv.v : 0;
+  if (!(total > 0)) return null;
+  const { unsplit } = allocationBasis(inp, holdings);
+  return unsplit > 0 ? { cr: unsplit, share: unsplit / total } : null;
+}
+
+/** CR-0027 round 4: the arbitrage funds' value counted on the Debt row (crore) and its share of the book, with the part of it
+ * from funds whose portfolio data states the hedge (`byHedge`) and from funds that state none, counted whole (`whole`); null
+ * when there are none (nothing is printed then). */
+export function ipsArbitrage(inp: IpsInput): { cr: number; share: number; byHedge: number; whole: number } | null {
+  const holdings = inp.holdings.filter(isIncluded);
+  const total = inp.totals.cmv.kind === 'value' ? inp.totals.cmv.v : 0;
+  if (!(total > 0)) return null;
+  const b = allocationBasis(inp, holdings);
+  return b.arbDebt !== 0 ? { cr: b.arbDebt, share: b.arbDebt / total, byHedge: b.arbByHedge, whole: b.arbWhole } : null;
+}
+
+/** The asset classes the IPS allocation rows read (Equity and Debt with the Hybrid sleeves, REITs/InvITs, Commodities). */
+export const IPS_CLASSES: ReadonlySet<string> = new Set(['Equity', 'Debt', 'Hybrid', 'REITs/InvITs', 'Commodity']);
+
+/** CR-0027 round 3 (R2-2): the holdings in no asset class the IPS rows read (an AIF under "Others", a label that is no class
+ * name: Unknown), which no allocation row counts: their market value (crore) and its share of the book; null when it is
+ * zero (nothing is printed then). */
+export function ipsUnclassed(inp: IpsInput): { cr: number; share: number } | null {
+  const total = inp.totals.cmv.kind === 'value' ? inp.totals.cmv.v : 0;
+  if (!(total > 0)) return null;
+  const cr = inp.holdings.filter(isIncluded).filter((h) => !IPS_CLASSES.has(assetKeyOf(h))).reduce((s, h) => s + cmvOf(h), 0);
+  return cr !== 0 ? { cr, share: cr / total } : null;
+}
+
 export function ipsActuals(inp: IpsInput): Record<IpsKey, IpsActual> {
   const holdings = inp.holdings.filter(isIncluded);
   const total = inp.totals.cmv.kind === 'value' ? inp.totals.cmv.v : 0;
@@ -209,34 +355,24 @@ export function ipsActuals(inp: IpsInput): Record<IpsKey, IpsActual> {
     for (const r of IPS_ROWS) out[r[4]] = no(WHY.noBook);
     return out;
   }
-  const cls = { Equity: 0, Debt: 0, Hybrid: 0, 'REITs/InvITs': 0, Commodity: 0 } as Record<string, number>;
-  for (const b of inp.assets.assets) if (b.asset in cls) cls[b.asset] = num(b.line.cmv);
-  const eqCMV = cls.Equity!, debtCMV = cls.Debt!, hybridCMV = cls.Hybrid!, reitCMV = cls['REITs/InvITs']!, commodityCMV = cls.Commodity!;
-
-  // OD-13: the hybrid holdings' sleeves on market value
-  let hyEq = 0, hyDebt = 0;
-  for (const h of holdings) {
-    if (assetKeyOf(h) !== 'Hybrid') continue;
-    const lt = inp.lookthroughs?.get(h.id);
-    if (lt?.equity) hyEq += cmvOf(h) * lt.equity.weightPct / 100;
-    if (lt?.debt) hyDebt += cmvOf(h) * lt.debt.weightPct / 100;
-  }
-  const eqExp = eqCMV + hyEq;
-  const debtExp = debtCMV + hyDebt;
-  const hybridRem = Math.max(0, hybridCMV - hyEq - hyDebt);
-  const nonEqDebt = total - eqExp - debtExp;
-  const effReit = reitCMV + (nonEqDebt > 0 ? hybridRem * (reitCMV / (reitCMV + commodityCMV || 1)) : 0);
-  const effComm = commodityCMV + (nonEqDebt > 0 ? hybridRem * (commodityCMV / (reitCMV + commodityCMV || 1)) : 0);
-  out.effEq = val(eqExp / total);
-  out.effDebt = val(debtExp / total);
-  out.reit = val(effReit / total);
-  out.commodity = val(effComm / total);
+  const basis = allocationBasis(inp, holdings);
+  const { hyEq } = basis;
+  // CR-0027 round 2 (D268 A): REITs/InvITs and Commodities are their classes' market values; a hybrid with no split on file
+  // is on no row (ipsUnsplitHybrid states its value). CR-0020 (W-235): allocationShares is the one rule both dashboards call
+  const sh = allocationShares(basis, total);
+  const { eqExp, debtExp } = sh;
+  out.effEq = val(sh.effEq);
+  out.effDebt = val(sh.effDebt);
+  out.reit = val(sh.reit);
+  out.commodity = val(sh.commodity);
 
   // listed and unlisted equity
   let listedCMV = 0, unlistedCMV = 0, intlCMV = 0, dirUnlistedCMV = 0, fundUnlistedCMV = 0;
   for (const h of holdings) {
     const cat = (h.categoryLabel ?? '').toLowerCase(), prod = (h.productLabel ?? h.product ?? '').toLowerCase(), nm = h.instrumentName.toLowerCase();
     const v = cmvOf(h);
+    // CR-0027 round 4: an Equity-class arbitrage fund is listed equity only for its unhedged equity (basis.arbEq, below)
+    if (assetKeyOf(h) === 'Equity' && isArbitrageFund(h.categoryLabel, h.instrumentName)) continue;
     if (assetKeyOf(h) === 'Equity') {
       const isUnlisted = /unlisted|pre.?ipo/i.test(cat) || /unlisted|pre.?ipo/i.test(prod);
       if (isUnlisted) {
@@ -251,7 +387,7 @@ export function ipsActuals(inp: IpsInput): Record<IpsKey, IpsActual> {
       if (costGroupOf(h) === 'AIF' || pe.test(prod) || pe.test(cat) || /private.?equity|pe.?fund|pe.?opport/i.test(nm)) { fundUnlistedCMV += v; unlistedCMV += v; }
     }
   }
-  const effListedEq = listedCMV + hyEq;
+  const effListedEq = listedCMV + hyEq + basis.arbEq;
   out.listedOfEq = eqExp > 0 ? val(effListedEq / eqExp) : no(WHY.noEquity);
   out.unlistedOfEq = unlistedCMV > 0 ? (eqExp > 0 ? val(unlistedCMV / eqExp) : no(WHY.noEquity)) : no(WHY.noUnlisted);
   out.dirUnlisted = unlistedCMV > 0 ? val(dirUnlistedCMV / unlistedCMV) : no(WHY.noUnlisted);
@@ -304,22 +440,14 @@ export function ipsActuals(inp: IpsInput): Record<IpsKey, IpsActual> {
 
   // cash: the equity look-through's "Others" market cap and the debt look-through's cash group, on the OD-13 basis
   const eqOthers = hasEq ? lineShare(eq!.marketCap, 'Others') : 0;
-  const debtCash = hasDebt ? lineShare(debt!.ratingGroups, 'Cash & Equivalents') : 0;
-  out.cashEq = hasEq || hasDebt ? val((eqOthers * eqExp + debtCash * debtExp) / total) : no(WHY.noLt);
+  const debtCash = hasDebt ? debtCashShare(inp, holdings, debt!) : 0;
+  // CR-0027 round 4: an arbitrage fund's equity counted on Debt is not cash: the cash row reads the funds' cash on the measures
+  // of round 3 (each fund's sleeves as before), so this rule moves no cash
+  const r3 = allocationShares(basis.roundThree, total);
+  out.cashEq = hasEq || hasDebt ? val((eqOthers * r3.eqExp + debtCash * r3.debtExp) / total) : no(WHY.noLt);
 
   out.portCost = inp.cost && inp.cost.covCmv > 0 ? val(inp.cost.fullWtdSum) : no(WHY.noCost);
   return out;
-}
-
-/** The live parseIpsRangeNew: a band in the unit shown (percent number, bps or years). */
-export function parseIpsRange(str: string): { min: number; max: number } | null {
-  const s = String(str).trim();
-  if (!s || s === '--') return null;
-  const mb = s.match(/Max\s+(\d+)\s*bps/i); if (mb) return { min: 0, max: +mb[1]! };
-  const mp = s.match(/^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)%$/); if (mp) return { min: +mp[1]!, max: +mp[2]! };
-  const mz = s.match(/^(\d+(?:\.\d+)?)%$/); if (mz) return { min: 0, max: +mz[1]! };
-  const my = s.match(/^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/); if (my) return { min: +my[1]!, max: +my[2]! };
-  return null;
 }
 
 /** The value in the band's unit. */

@@ -24,6 +24,12 @@
 //     C-07 Review snapshot in Review Only mode only, exactly one per deck; in Review with Rebalancing mode it is
 //     unavailable with its reason (the RB variant is not built). Defaults awaiting the owner, as the rules above.
 
+import { cioStage2PageVM, s2DeckPage, type CioStage2 } from './cio-stage2-vm.ts'; // W-211
+import { C46_IDS } from '../exports/pptx/components/C-46-cio-reading.ts';
+import type { Stage2PageId } from '../insights/pages-stage2.ts';
+import { cioStage3PageVM, s3DeckPage, type CioStage3 } from './cio-stage3-vm.ts'; // W-232
+import { C50_IDS } from '../exports/pptx/components/C-50-cio-stage3.ts';
+import type { Stage3PageId } from '../insights/pages-stage3.ts';
 import { contributorsVMOf } from './returns.ts';
 import type { Review, ReviewGate } from '../model/review.ts';
 import type { ReviewLookthrough, ScopeLookthrough } from '../model/lookthrough.ts';
@@ -58,6 +64,7 @@ import { mfaAsOn, mfaVMFor, NO_EQUITY_MF, type MfaVM } from './mfa-vm.ts';
 import type { ReviewReturns } from '../engine/returns/review-returns.ts'; // W-185
 import { glanceVM, swotVM, type GlanceVM, type SwotVM } from './swot-vm.ts'; // W-185
 import { c14SwotIncluded } from '../exports/pptx/components/C-14-swot.ts'; // W-185
+import type { IpsOverrides } from '../engine/ips-profiles.ts'; // CR-0025
 import { cioPage1VM, cioPage2VM, type CioRun, type CioState } from './cio-pages-vm.ts'; // CR-0020
 
 /** The one marker of every deck the screen builds (architecture §15 "Build channel marker"): views/overview.ts's. */
@@ -168,12 +175,15 @@ export type DeckInputs = {
   cvs?: CvsVM | null;
   /** W-180: section 2's IPS profile for C-12 (an index of engine/ips.ts IPS_PROFILES). Left out: Balanced, as the live page. */
   ipsProfile?: number;
+  /** CR-0025: the analyst's own numbers over that profile (engine/ips-profiles.ts). Left out: none. */
+  ipsOverrides?: IpsOverrides;
   /** W-181: the page's blocks section 5's MF Analysis reads (data/mfa-sources.ts). Left out: none (every ratio a dash). */
   mfa?: Omit<MfaInput, 'holdings'>;
   /** CR-0020 (D239): the CIO pages: the analyst's edits and ticks, and the engine's run for the deck's scope (the store's
    * cioRunOfState; null while not computed yet). Left out (callers before W-202): no CIO slide, and the earlier cards and the
    * SWOT as before. */
-  cio?: { state: CioState; run: CioRun | null };
+  cio?: { state: CioState; run: CioRun | null; /** W-211: the four supporting pages (undefined: not made yet) */ stage2?: CioStage2 | { why: string } | null;
+    /** W-232: the four stage-3 pages (undefined: not made yet) */ stage3?: CioStage3 | { why: string } | null };
 };
 
 /** W-132: the plan as a file made in the With Rebalancing mode holds it: the plan and planFingerprint(plan) (ui/store.ts).
@@ -241,9 +251,18 @@ function observationsAbsent(inp: DeckInputs, key: string): Map<string, string> {
 /** CR-0020 (D239): the reasons of the CIO slides and of the earlier cards left out by default. Defaults awaiting the owner. */
 export const R_CIO_NONE = 'The CIO pages are not computed for this deck';
 export const R_CIO_LATER = 'The CIO pages are computed when section 3 or 4, or this list, is first opened';
+/** W-240 (V-207 F9): the supporting pages (C-46 to C-49) and the stage-3 pages (C-50 to C-53), each set by the sections that
+ * draw its pages (sections 4, 5 and 9; sections 3, 4, 5 and 9), any one of which computes the set. */
+export const R_S2_LATER = 'These CIO pages are computed when section 4, 5 or 9, or this list, is first opened';
+export const R_S3_LATER = 'These CIO pages are computed when section 3, 4, 5 or 9, or this list, is first opened';
+const LATER: ReadonlySet<string> = new Set([R_CIO_LATER, R_S2_LATER, R_S3_LATER]);
+const laterOf = (id: string): string => (Object.values(C46_IDS).includes(id) ? R_S2_LATER : Object.values(C50_IDS).includes(id) ? R_S3_LATER : R_CIO_LATER);
 export const R_CIO_UNTICKED = 'No part of Portfolio Observations is ticked for the deck in section 3';
 export const R_EARLIER_OFF = 'The earlier observation cards and the SWOT are in the deck only when ticked in section 3';
-export const CIO_SLIDES: readonly string[] = ['C-44', 'C-45'];
+export const CIO_SLIDES: readonly string[] = ['C-44', 'C-45', 'C-46', 'C-47', 'C-48', 'C-49', 'C-50', 'C-51', 'C-52', 'C-53'];
+/** W-211: why a supporting page has no slide (defaults awaiting the owner). */
+export const R_S2_NOTHING = 'Nothing to report on this page; its line stays on screen';
+export const R_S2_UNTICKED = 'No part of this page is ticked for the deck';
 
 /** CR-0020: why C-44 (Portfolio Observations) and C-45 (how many funds do the same job) are absent, and C-13 and C-14 when the
  * analyst has not ticked the earlier cards for the deck; nothing when they can be drawn. */
@@ -253,13 +272,32 @@ function cioAbsent(inp: DeckInputs): Map<string, string> {
   if (!c) { for (const id of CIO_SLIDES) out.set(id, R_CIO_NONE); return out; }
   if (!c.state.earlierInDeck) { out.set('C-13', R_EARLIER_OFF); out.set('C-14', R_EARLIER_OFF); }
   const r = c.run;
-  if (!r || 'why' in r) { for (const id of CIO_SLIDES) out.set(id, r && 'why' in r ? r.why.replace(/\.$/, '') : R_CIO_LATER); return out; }
+  if (!r || 'why' in r) { for (const id of CIO_SLIDES) out.set(id, r && 'why' in r ? r.why.replace(/\.$/, '') : laterOf(id)); return out; }
   const p1 = cioPage1VM(r, c.state);
   if (!p1) out.set('C-44', R_CIO_NONE);
   else if (!p1.sections.some((s) => s.items.some((i) => i.inDeck))) out.set('C-44', R_CIO_UNTICKED);
   const p2 = cioPage2VM(r);
   if (!p2) out.set('C-45', R_CIO_NONE);
   else if (p2.mode === 'line') out.set('C-45', p2.text.replace(/\.$/, ''));
+  // W-211: the four supporting pages, each with the section it concerns
+  const s2 = c.stage2;
+  for (const [pid, id] of Object.entries(C46_IDS) as Array<[Stage2PageId, string]>) {
+    if (s2 === undefined) { out.set(id, R_S2_LATER); continue; }
+    if (!s2 || 'why' in s2) { out.set(id, s2 ? s2.why.replace(/\.$/, '') : R_CIO_NONE); continue; }
+    const vm = cioStage2PageVM(s2, pid, c.state);
+    const deck = s2DeckPage(vm, () => true);
+    if (!deck) out.set(id, R_S2_NOTHING);
+    else if (!deck.sections.some((x) => x.items.length > 0)) out.set(id, R_S2_UNTICKED);
+  }
+  // W-232: the four stage-3 pages; a page with nothing ticked has no slide (its lines stay on screen)
+  const s3 = c.stage3;
+  for (const [pid, id] of Object.entries(C50_IDS) as Array<[Stage3PageId, string]>) {
+    if (s3 === undefined) { out.set(id, R_S3_LATER); continue; }
+    if (!s3 || 'why' in s3) { out.set(id, s3 ? s3.why.replace(/\.$/, '') : R_CIO_NONE); continue; }
+    const vm = cioStage3PageVM(s3, pid, c.state);
+    if (vm.nothingOnly) out.set(id, R_S2_NOTHING);
+    else if (!s3DeckPage(vm, () => true)) out.set(id, R_S2_UNTICKED);
+  }
   return out;
 }
 
@@ -576,7 +614,7 @@ export function deckPickerScreen(plan: DeckPlan, inp: { overview: OverviewVM; pi
   const gaps = new Map<string, string[]>();
   for (const s of plan.manifest.slides) {
     if (s.role !== 'content' || !s.built || s.dataPresent) continue;
-    if (s.reason === R_CIO_LATER) continue; // CR-0020: not computed yet is no fact of the scope (the open list computes it)
+    if (typeof s.reason === 'string' && LATER.has(s.reason)) continue; // CR-0020: not computed yet is no fact of the scope (the open list computes it)
     const reason = s.reason ?? '';
     gaps.set(reason, [...(gaps.get(reason) ?? []), s.title]);
   }

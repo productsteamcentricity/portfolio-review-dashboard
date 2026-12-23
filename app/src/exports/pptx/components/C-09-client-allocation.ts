@@ -36,7 +36,7 @@ import { categoryColour } from '../../../views/colours.ts';
 import { MISSING_MARKER } from '../../../config/formats.ts';
 import { isNotGivenColumn, matrixNote } from '../../../ui/matrix-text.ts';
 import type { PptxBorder, PptxPresentation, PptxSlide, PptxTableCell } from '../pptxgen-types.ts';
-import { addChrome, CHROME, colour, FONT, FOOTNOTE_LINES, NO_MARGIN, typeSize, type Logo, type SizeDeclaration, type TextBoxBudget } from '../chrome.ts';
+import { chromeSlide, CHROME, colour, FONT, FOOTNOTE_LINES, NO_MARGIN, typeSize, type Logo, type SizeDeclaration, type TextBoxBudget } from '../chrome.ts';
 import { displayRuns, sectionLabel } from '../blocks.ts';
 import { paginateTable } from '../paginate.ts';
 import type { Measure } from '../measure.ts';
@@ -370,8 +370,7 @@ export function renderEntityAllocation(
     // The speaker notes: what the footnote could not hold, then the names the count points to. A count that itself did
     // not fit the footnote is not repeated there: the names it stands for are.
     const notes = [...foot.overflow.filter((s) => !(moved.length > 0 && s === countText)), ...moved];
-    const slide: PptxSlide = pptx.addSlide();
-    addChrome(slide, { title: matrix.title, page, pages: pages.length, logo: opts.logo, previewMarker: marker, footnote: foot.text });
+    const slide: PptxSlide = chromeSlide(pptx, { title: matrix.title, page, pages: pages.length, logo: opts.logo, previewMarker: marker, footnote: foot.text });
     if (notes.length) {
       slide.addNotes(notes.join(' '));
       for (const s of notes) if (!overflowNotes.includes(s)) overflowNotes.push(s);

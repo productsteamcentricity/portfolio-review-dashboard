@@ -44,6 +44,20 @@ export const share = (frac: number): string => `${grouped(frac * 100, 1)}%`;
 /** A percentage number with one decimal: 70 -> "70.0%" (page 2's shares of the book are percentage numbers). */
 export const sharePct = (pct: number): string => `${grouped(pct, 1)}%`;
 
+/** W-238: a percentage number printed beside a limit it is on the other side of: one decimal, or two when one decimal would
+ * put it on the limit (25.01 beside a cap of 25 -> "25.01%", never "25.0%"). W-240 (review V-212 R1): the side is the one the
+ * verdict takes, the value as printed at two decimals against the limit (exposure.ts aboveIpsMax, the IPS table's rule), and
+ * the figure stops at two decimals: a share judged inside never prints above the limit (25.004 beside 25 -> "25.0%"). A share
+ * on the limit at two decimals, or a limit that is no number, prints as sharePct (of the limit, when on it). */
+export function sharePctBeside(pct: number, limit: unknown): string {
+  if (typeof limit !== 'number' || !Number.isFinite(limit) || pct === limit) return sharePct(pct);
+  const shown = Number(pct.toFixed(2));
+  if (shown === limit) return sharePct(limit);
+  const side = Math.sign(shown - limit);
+  if (Math.sign(roundTo(pct, 1) - roundTo(limit, 1)) === side) return sharePct(pct);
+  return `${grouped(shown, 2)}%`;
+}
+
 /** An overlap or a band, a percentage number in whole percent: 49.24 -> "49%"; under 1 keeps one decimal. */
 export const pct = (p: number): string => (p > 0 && roundTo(p, 0) === 0 ? `${grouped(p, 1)}%` : `${grouped(p, 0)}%`);
 

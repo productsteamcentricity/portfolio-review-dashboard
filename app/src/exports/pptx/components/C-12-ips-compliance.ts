@@ -4,15 +4,16 @@
 // in green when within the band and in red beyond it. Every text is the view-model's; nothing here computes a figure.
 // KI-018: when the rows take two slides they are shared evenly, so the second never carries a single row. CR-0024: the Single
 // Scheme row's name is shortened at a word to stay on one line (views/ips-vm.ts fitParticulars).
+// W-220: a band the analyst changed carries a superscript "a" in its cell, and the footnote sentence that explains it stays on the face.
 
 import type { IpsRowVM, IpsVM } from '../../../views/ips-vm.ts';
-import { IPS_COLS, fitParticulars } from '../../../views/ips-vm.ts';
+import { IPS_COLS, IPS_OWN_MARKER, fitParticulars } from '../../../views/ips-vm.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
-import { addChrome, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
+import { chromeSlide, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
 import type { ContentRenderer } from '../frame-build.ts';
-import { addOverflow, C21_LAYOUT, fitFootnote, headerCell, measuredRowHeight, tableBorders, xmlSafeCopy } from './C-21-holdings-sheet.ts';
+import { addOverflow, C21_LAYOUT, fitFootnote, headerCell, markedRuns, markerNotes, measuredRowHeight, tableBorders, xmlSafeCopy } from './C-21-holdings-sheet.ts';
 
 export const C12_ID = 'C-12';
 const n = (s: string): string => `${C12_ID} ${s}`;
@@ -33,7 +34,9 @@ export const C12_SIZES = { dense: false, roles: { 'C-12 profile': 'tableCaption'
 export type C12Figure = { page: number; row: number; cell: string; text: string };
 export type C12Result = { pages: number; overflowNotes: string[]; figures: C12Figure[]; footnotes: string[]; charts: [] };
 
-export const c12Texts = (r: IpsRowVM): string[] => [r.section, r.sub, r.particulars, r.band, r.actual, r.status];
+/** W-220: a band the analyst changed carries the mark IPS_OWN_MARKER, which the footnote explains. */
+const ownMarks = (r: IpsRowVM): string[] => (r.own ? [IPS_OWN_MARKER] : []);
+export const c12Texts = (r: IpsRowVM): string[] => [r.section, r.sub, r.particulars, `${r.band}${ownMarks(r).join('')}`, r.actual, r.status];
 
 function bodyRow(r: IpsRowVM): PptxTableCell[] {
   const first = r.sectionSpan > 0;
@@ -45,7 +48,7 @@ function bodyRow(r: IpsRowVM): PptxTableCell[] {
     { text: r.section, options: o(first, ink, 'center') },
     { text: r.sub, options: o(first, ink, 'center') },
     { text: r.particulars, options: o(first, ink, 'left') },
-    { text: r.band, options: o(false, ink, 'center') },
+    { text: markedRuns(r.band, ownMarks(r)), options: o(false, ink, 'center') },
     { text: r.actual, options: o(false, ink, 'center') },
     { text: r.status, options: o(r.state !== 'none', status, 'center') },
   ];
@@ -76,15 +79,17 @@ export function renderC12(pptx: PptxPresentation, source: IpsVM, opts: { logo: L
   vm.rows = vm.rows.map((r) => (r.scheme ? { ...r, particulars: fitParticulars(r.scheme, (x) => measure.lines(x, typeSize('table'), r.sectionSpan > 0, box) === 1) } : r));
   const headerH = measuredRowHeight([...IPS_COLS], widths, lefts, true, measure);
   const heights = vm.rows.map((r) => measuredRowHeight(c12Texts(r), widths, lefts, r.sectionSpan > 0, measure));
-  const foot = fitFootnote(vm.slide.notes, measure);
+  // CR-0027 round 2 (D268 A) and round 3 (R2-2): the sentences on the holdings no row counts stay on the slide; CR-0025: the
+  // sentence that explains the mark stays on the slide face whenever a cell carries it (W-243: both kept); CR-0027 round 4: the
+  // arbitrage sentence stays too
+  const foot = fitFootnote(vm.slide.notes, measure, [...[vm.unsplit, vm.unclassed, vm.arbitrage].filter((x): x is string => x !== null), ...(vm.rows.some((r) => r.own) ? markerNotes(vm.slide.notes, [IPS_OWN_MARKER]) : [])]);
   const pages = c12Pages(heights, t.bottom - t.y - headerH);
   const figures: C12Figure[] = [];
   const overflowNotes: string[] = [];
   const footnotes: string[] = [];
   pages.forEach((rows, p) => {
     footnotes.push(foot.text);
-    const slide = pptx.addSlide();
-    addChrome(slide, { title: vm.slide.title, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+    const slide = chromeSlide(pptx, { title: vm.slide.title, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
     addOverflow(slide, foot.overflow, overflowNotes);
     slide.addText(vm.slide.subtitle, {
       ...inchBox(C12_LAYOUT.profile), fontFace: FONT, fontSize: typeSize('tableCaption'), color: colour('textBody'),

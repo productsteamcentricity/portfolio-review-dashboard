@@ -199,6 +199,14 @@ footnote content. "Deck A" gives the reference slide; "Legacy" the exporter grou
 | C-43 | `drawdown-comparison` | Native line chart of index levels with the drawdown periods shaded, and a table per index and for the blend at current asset-class weights: maximum drawdown, peak and trough dates, months to recover or "not yet recovered"; footnote "index data; the blend uses today's weights and is not the portfolio's own history" and the data source and date (D-023 point 2) | indices chosen from the review's asset mix | index data present (Q-69 default) | none (reference deck B) | none |
 | C-44 | `portfolio-observations` | Page 1 of the CIO pages (CR-0020): overall view, needs attention (numbered, at most 6 a slide), what is right (at most 4 a slide), to confirm, nothing to report; the insight engine's text or the analyst's edit, one text box per part, body size; set-aside edits named in the notes | continuation pages | a ticked item (overall, attention and right ticked by default) | none | none |
 | C-45 | `funds-same-job` | Page 2 of the CIO pages (CR-0020): the engine's opening, then native tables of the equity funds (with the owner's reading labels), categories, closest pairs and companies held through the most funds, and the page's lines; the heat map as C-17's native table on its own slides, or a line pointing to the deck's Overlap Matrix slide when that slide covers every fund | matrix pages | three or more equity funds | none | none |
+| C-46 | `cio-reading-quality` | Fund quality and risk, a stage 2 supporting CIO page (W-211), after Performance: the stage 2 insight engine's text or the analyst's edit under its part labels, one editable text box, body size; then the page's chart as native shapes (a bar or point a sentence names in gold, with its source and date line) and native tables of the screen's seven columns (the rest in the workbook), a reason code in a cell and its reason listed under the table; a page whose only line is "Nothing to report" makes no slide; no rank or score | continuation pages | a ticked line (every line ticked by default but "to confirm" and "nothing to report") | none | none |
+| C-47 | `cio-reading-cost` | Cost efficiency, a stage 2 supporting CIO page (W-211), after Cost analysis: as C-46 | continuation pages | a ticked line (as C-46) | none | none |
+| C-48 | `cio-reading-debt` | Debt portfolio, a stage 2 supporting CIO page (W-211), after Debt analytics: as C-46 | continuation pages | a ticked line (as C-46) | none | none |
+| C-49 | `cio-reading-alternates` | PMS and AIF, a stage 2 supporting CIO page (W-211), after Fund quality and risk: as C-46 | continuation pages | a ticked line (as C-46) | none | none |
+| C-50 | `cio-stage3-lookthrough` | Economic look-through, a stage 3 CIO page (W-232), after Equity analytics: the stage 3 insight engine's text or the analyst's edit, numbered where the page numbers it, one text box per part, body size; then native tables of the screen's seven columns (the rest in the workbook) and native bar charts with their source line, a reason code in a cell and its reason listed under the table; no engine version or rule code | continuation pages | a ticked line (needs attention and what is right ticked by default) | none | none |
+| C-51 | `cio-stage3-liquidity` | Liquidity and cash flow, a stage 3 CIO page (W-232), after Holdings: as C-50 | continuation pages | a ticked line (as C-50) | none | none |
+| C-52 | `cio-stage3-points` | Discussion points, a stage 3 CIO page (W-232), after Portfolio Observations: the ticked points under "Points for the meeting", each by its number, and the points table with the ticked points' rows only (a point on several fund houses: its row, the houses together, and one line a house under it, W-236; W-238: the rows carry the list's numbers, a point no question fits a dash with its reason, and the base each point rests on, in rupees where it is not the portfolio, with its share of it); as C-50 otherwise | continuation pages | a ticked point (none ticked by default) | none | none |
+| C-53 | `cio-stage3-methodology` | Data and methodology, a stage 3 CIO page (W-232), last of the annexure: as C-50 | continuation pages | a ticked line (as C-50) | none | none |
 
 ## 5. Brief slide rules mapped to components
 
@@ -235,14 +243,14 @@ Order recommended in Q-32; each line lists components in order. A section appear
 2. Market update: C-03, C-04.
 3. Review Snapshot: C-07 (RO or RB).
 4. Portfolio overview: C-03, C-08, C-09, C-10, C-11, C-12.
-5. Observations: C-44, then C-13 and C-14 when the earlier cards are ticked (CR-0020).
-6. Analytics and overlap: C-03, C-15, C-16, C-17, C-45, C-24 (contributors and laggards), C-18, C-19, C-20 (current), C-42
+5. Observations: C-44, C-52 (W-232), then C-13 and C-14 when the earlier cards are ticked (CR-0020).
+6. Analytics and overlap: C-03, C-15, C-50 (W-232), C-16, C-48 (W-211), C-17, C-45, C-24 (contributors and laggards), C-18, C-19, C-20 (current), C-42
    (when historical data is used), C-43 (when index data is present).
-7. Holdings and performance: C-03, C-21, C-22.
+7. Holdings and performance: C-03, C-21, C-51 (W-232), C-22, C-46 and C-49 (W-211).
 8. Rebalancing (RB only): C-03, C-20 (proposed), C-27, C-30, C-31, C-32, C-33, C-39, C-28, C-15 and C-16 (post),
    C-17 (post), C-29, C-23, C-40 (if included), C-26 (if opened).
 9. Taxation: C-34 to C-38.
-10. Annexure: C-03, C-25, C-41, C-24 tree page (optional).
+10. Annexure: C-03, C-25, C-47 (W-211), C-41, C-24 tree page (optional), C-53 (W-232).
 11. Closing: C-05 disclaimer, C-06 closing.
 
 Picker decks and single-section downloads follow Q-40. Every download button is generated from this manifest, so a

@@ -101,6 +101,8 @@ export type PortfolioFacts = {
   equityPositions: Value<{ total: number; unique: number }>;
   /** W-199 (part 2): the facts the part-2 tests read; absent when the adapter gives none (those tests: not evaluated). */
   detail?: DetailFacts;
+  /** W-208 (stage 2): absent unless the stage-2 adapter (insights/stage2-adapter.ts) adds it; no stage-1 test reads it. */
+  stage2?: Stage2Facts;
 };
 
 export const isPresentValue = <T>(v: Value<T>): v is PresentValue<T> => v.kind === 'value';
@@ -217,3 +219,114 @@ export type IpsCostFact = {
   disclosedGroups?: string[]; nilFundCr?: number; notCounted?: Array<{ group: 'PMS' | 'AIF'; cr: number }>;
 };
 export type IpsFacts = { profile: string; rows: IpsRowFact[]; cost: IpsCostFact | null };
+
+// ---------------------------------------------------------------------------------------------------------------------
+// W-208 (stage 2): the facts the stage-2 tests read (fund quality and risk, cost layering, debt quality and duration, the
+// tax of acting); absent when the adapter gives none (those tests: not evaluated). Each is copied from an engine both
+// dashboards run (insights/stage2-adapter.ts names, for each, where the current page's model carries it).
+
+/** One equity fund's 3Y risk record as the MF Analysis section reads it (engine/mf-analysis.ts: MF_RISK, matched by the
+ * section's own name rule, behind its five-year age gate). Percent numbers for alpha, SD and downside capture. */
+export type FundRiskFacts = {
+  alpha: number | null; beta: number | null; sd: number | null; sharpe: number | null; downCapture: number | null;
+  /** The section's risk category of the fund (its universe). */
+  riskCategory: string | null;
+  /** W-208 round 2 (D252): the category universe's average 3Y alpha and downside capture (engine/mf-analysis.ts
+   * universeOf, the averages the section compares with); null when the universe gives none. */
+  categoryAlpha: number | null; categoryDownCapture: number | null;
+};
+
+/** The rating mix of the scope's debt look-through, Crore of the debt exposure (engine/lookthrough/debt.ts buckets and the
+ * seven-group detail): the credit exposure and its three buckets (the house rating map), the source's "AA & Below" group,
+ * the defaulted part (already inside its bucket) and what no bucket holds (labels not in the map, ratings not given). */
+export type DebtQualityFacts = {
+  /** W-217: a bucket the source does not carry is null (a missing value, never 0), and named in `notOnFile`. */
+  exposureCr: number; creditCr: number; highGradeCr: number | null; unratedCr: number; lowerGradeCr: number | null;
+  /** The seven-group detail, each as Crore and share of the debt exposure. */
+  groups: ExposureLine[];
+  inDefaultCr: number | null; unmappedCr: number | null; notRatedCr: number | null;
+  /** W-217: the fields above the source does not carry (null), by name; absent: every field is on file. */
+  notOnFile?: string[];
+  /** The rating map's version, and whether the owner has approved it. */
+  mapVersion: string; mapApproved: boolean;
+};
+
+/** The weighted modified duration of the scope's debt funds (engine/lookthrough/debt.ts, E-33, CR-0017): years; the debt
+ * exposure it rests on (Crore); the share of that base the look-through covers; funds with and without the figure. */
+export type DurationFacts = {
+  years: number; baseCr: number; lookedThrough: number; fundsWith: number; fundsWithout: number;
+  /** W-208 round 2 (D252): the share (0 to 1) of the debt funds' exposure (pure debt at value, hybrids at their debt share)
+   * that has a duration figure: the DebtAverage's own coverage; 1 when every fund has it. */
+  coverageOfDebtFunds: number;
+  /** W-208 round 4 (D257): the pure debt mutual funds of the scope, each with its own modified duration (MF_PERF, the
+   * figure the average reads; null where the record gives none), and the debt exposure of the hybrids the average also
+   * weights (their own figures are not listed). Absent when the caller passes no MF_PERF block. */
+  funds?: Array<{ holdingId: string; name: string; cr: number; years: number | null }>;
+  hybridCr?: number;
+};
+
+/** One lot record of a holding (engine/tax/lots.ts: a holding bought on both sides of 1 Apr 2023 has two), its gains by
+ * term in rupees and its own I-21 row's rates (fractions; null where the row has no flat rate: slab, pass-through, fund
+ * level). W-208 round 2 (D252): each part is priced under its own rule. */
+export type TaxPartFacts = {
+  splitPart: string | null; taxRule: string | null; ltGain: number | null; stGain: number | null; unclassifiedGain: number | null;
+  ltRate: number | null; stRate: number | null; status: string;
+  /** The row taxes at the fund (a Category III AIF: no investor tax on the units), or passes through to the investor. */
+  fundLevel: boolean; passThrough: boolean;
+  /** W-208 round 3 (D255): the row's flat rates are capital-gains rates (the special-rate sections the surcharge cap
+   * covers); false for a flat row of another kind (Crypto). */
+  capitalGains: boolean;
+};
+/** One holding's tax lots: the sums of its parts (null where a part's gain is not known) and the parts. */
+export type HoldingTaxFacts = {
+  cmvRupees: number; ltGain: number | null; stGain: number | null; unclassifiedGain: number | null; parts: TaxPartFacts[];
+};
+/** One index of the index returns table; `totalReturn` when its name says it is a total return index ("TRI"). */
+export type IndexReturnLine = { key: string; name: string; totalReturn: boolean; r1y: number | null; r3y: number | null };
+/** W-217 (D259): one index fund or ETF of the fund returns tables (MF_PERF, the Index sheet; MF_PERF_DIRECT for Direct plans):
+ * its name, the table it is of, its 1Y and 3Y returns (percent a year), its own base expense ratio (basis points; null: none
+ * on file) and the table's date. CIO-D6 reads a held fund against the other funds of these lines that track the same index. */
+export type IndexPeerLine = { key: string; name: string; table: 'regular' | 'direct'; r1y: number | null; r3y: number | null; terBp: number | null; asOf: string | null };
+export type IndexReturnFacts = { asOf: string | null; indexes: IndexReturnLine[];
+  /** W-217: the fund returns tables' index funds and ETFs (the peers of CIO-D6); absent: not on file, a named gap. */
+  peers?: IndexPeerLine[] };
+
+/** One line of the cost section: a scheme's value, its ratio as a fraction (null: none on file), where the ratio comes
+ * from ('er-file', 'analyst', 'pms-default', 'aif-default', 'sgb', 'no-fee', ...), and its rupees a year. */
+export type Stage2CostLine = { name: string; group: string; cr: number; er: number | null; source: string; rupeesPerYear: number | null; edited: boolean };
+export type Stage2CostFacts = { plan: 'regular' | 'direct'; bookCr: number; totalBp: number; lines: Stage2CostLine[] };
+
+/** The year's rules of the tax figure (engine/tax/rules.ts TAX_RULES_V1 for the financial year of the tax date). */
+export type TaxYearFacts = {
+  /** Start year of the financial year (2026 = FY 2026-27). */
+  fy: number; cess: number | null;
+  /** The highest surcharge on a slab-rate gain, over both regimes, and the regime it is of. */
+  slabSurchargeMax: number | null; slabSurchargeRegime: 'old' | 'new' | null;
+  /** The surcharge on the special-rate capital gains: the cap when every capital-gains category of the year is capped,
+   * else the year's maximum (an upper figure). */
+  flatSurchargeMax: number | null; flatSurchargeCapped: boolean;
+  /** W-208 round 3 (D255): the year's highest surcharge over both regimes, uncapped: a flat-rate row that is no capital
+   * gain (Crypto, s115BBH) bears it. */
+  uncappedSurchargeMax: number | null;
+  /** Why the I-21 rates do not cover the tax date, else null (classify.ts i21RatesMissing). */
+  ratesMissing: string | null;
+};
+
+export type Stage2Facts = {
+  /** By FundFact.key, for the equity mutual funds of the MF Analysis section; with the risk ratios' date. */
+  risk: Value<{ asOf: string | null; funds: Readonly<Record<string, Value<FundRiskFacts>>> }>;
+  debtQuality: Value<DebtQualityFacts>;
+  duration: Value<DurationFacts>;
+  /** FundFact keys of the funds of funds (engine/lookthrough/index-proxy.ts isFundOfFundsName on the name or category). */
+  fundOfFunds: readonly string[];
+  /** W-208 round 4 (D257): the cost section's own lines (engine/cost.ts portfolioCost on the scope's holdings, every
+   * distributor, the plan the section has chosen), the computation the IPS "Portfolio Cost" row prints: so the evidence table
+   * of the cost page totals to that row. Absent when the caller passes no Expense Ratio table. */
+  cost?: Value<Stage2CostFacts>;
+  /** W-208 round 5: the index returns table (BENCH_RET: each index's name and its 1Y and 3Y returns, percent a year, at the
+   * table's date), for the index funds' tracking (CIO-D6). Absent when the caller passes none. */
+  indexReturns?: Value<IndexReturnFacts>;
+  /** By HoldingFact.id; with the year's rules. */
+  tax: Value<{ year: TaxYearFacts; holdings: Readonly<Record<string, Value<HoldingTaxFacts>>> }>;
+};
+

@@ -7,7 +7,7 @@ import type { PptxPresentation } from '../pptxgen-types.ts';
 import { colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
 import { xmlSafe } from '../postprocess.ts';
 import { inchBox, type Box } from '../units.ts';
-import { addFooter, addPlaceholderLogo, PLACEHOLDER_BAND, type FrameSlideObject } from './placeholder-chrome.ts';
+import { addPreviewMarker, footBandSlide, PLACEHOLDER_BAND, type FrameSlideObject } from './placeholder-chrome.ts';
 import closing from '../../../config/closing-picture.json' with { type: 'json' };
 
 export const C06_ID = 'C-06';
@@ -24,7 +24,7 @@ export const C06_NAMES = { topLine: 'C-06 top line', picture: 'C-06 photograph',
 export type ClosingOptions = { text: string | null; logo: Logo | null; previewMarker: string | null };
 
 export function renderC06(pptx: PptxPresentation, opts: ClosingOptions): void {
-  const slide = pptx.addSlide() as FrameSlideObject;
+  const slide = footBandSlide(pptx, opts.logo);
   slide.background = { color: colour('white') };
   slide.addImage({ data: closing.dataUri, ...inchBox(C06_LAYOUT.picture), altText: 'Two hands clasped', objectName: C06_NAMES.picture });
   slide.addShape('rect', { ...inchBox(C06_LAYOUT.topLine), fill: { color: colour('ink') }, line: { type: 'none' }, objectName: C06_NAMES.topLine });
@@ -32,6 +32,5 @@ export function renderC06(pptx: PptxPresentation, opts: ClosingOptions): void {
     ...inchBox(C06_LAYOUT.text), fontFace: FONT, fontSize: typeSize('dividerTitle'), bold: true, color: colour('ink'),
     align: 'center', valign: 'middle', margin: NO_MARGIN, wrap: true, objectName: C06_NAMES.text,
   });
-  addFooter(slide, { previewMarker: opts.previewMarker, band: PLACEHOLDER_BAND });
-  if (opts.logo) addPlaceholderLogo(slide, opts.logo);
+  addPreviewMarker(slide, opts.previewMarker);
 }

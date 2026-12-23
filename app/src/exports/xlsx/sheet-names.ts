@@ -20,6 +20,16 @@ export const SHEETS = {
   // CR-0020 (W-205 round 3): the two CIO pages, right after Observations, written only when the input carries them.
   cioPage1: 'Portfolio Observations',
   cioPage2: 'Funds Doing the Same Job',
+  // W-211: the four supporting CIO pages, right after the two, written only when the input carries them
+  cioQuality: 'Fund Quality and Risk',
+  cioCost: 'Cost Efficiency',
+  cioDebt: 'Debt Portfolio',
+  cioAlternates: 'PMS and AIF',
+  // W-232: the four stage-3 CIO pages, right after the four, written only when the input carries them
+  cioLookthrough: 'Economic Look-through',
+  cioLiquidity: 'Liquidity and Cash Flow',
+  cioPoints: 'Discussion Points',
+  cioMethodology: 'Data and Methodology',
   // M4c (A32): architecture §14 sheets 7, 8, 9, written only when the look-through is passed.
   equityAnalytics: 'Equity Analytics',
   debtAnalytics: 'Debt Analytics',

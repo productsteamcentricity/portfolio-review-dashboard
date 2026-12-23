@@ -19,7 +19,7 @@ import { unitHeader } from '../../../views/format.ts';
 import type { EquityVM, LtRow, LtTable } from '../../../views/lookthrough-vm.ts';
 import type { PptxPresentation, PptxSlide, PptxTableCell } from '../pptxgen-types.ts';
 import { SHAPE } from '../pptxgen-types.ts';
-import { addChrome, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
+import { chromeSlide, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
 import { INSIGHT_PLACE, placeInsight, sectionLabel } from '../blocks.ts';
 import { INSIGHT_LABEL } from '../../../views/insights.ts';
 import { flowBlocks, type FlowBlock, type FlowColumn } from '../paginate.ts';
@@ -234,9 +234,8 @@ export function renderFlow(pptx: PptxPresentation, spec: FlowSpec): FlowResult {
   pages.forEach((pieces, p) => {
     const page = p + 1;
     const foot = footOf(pieces.flatMap((x) => x.rows));
-    const slide: PptxSlide = pptx.addSlide();
+    const slide: PptxSlide = chromeSlide(pptx, { title: spec.title, page, pages: pages.length, logo: spec.logo, previewMarker: spec.previewMarker, footnote: foot.text });
     drawn.push(slide);
-    addChrome(slide, { title: spec.title, page, pages: pages.length, logo: spec.logo, previewMarker: spec.previewMarker, footnote: foot.text });
     spec.decorate?.(slide, page); // W-176
     addOverflow(slide, foot.overflow, overflowNotes);
     footnotes.push(foot.text);

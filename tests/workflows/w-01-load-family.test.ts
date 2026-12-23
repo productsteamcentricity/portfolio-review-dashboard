@@ -78,9 +78,11 @@ describe('W-1: open the page, upload the base file, set the date and logo, read 
 
   test('open the page: no file, no review, no date, no logo kept yet; exports are refused', async () => {
     const s = store.get();
-    assert.deepEqual([s.upload.stage, s.upload.fileName, s.upload.loaded, s.review, s.vm, s.asOn, s.logo], [null, null, null, null, null, null, null]);
+    // CR-0022: no "no logo" choice; the page opens on the default logo (Invictus) when the build carries built-in logos
+    const opening = logos.find((l) => l.id === 'invictus') ?? logos[0] ?? null;
+    assert.deepEqual([s.upload.stage, s.upload.fileName, s.upload.loaded, s.review, s.vm, s.asOn, s.logo], [null, null, null, null, null, null, opening]);
     assert.equal(s.labels.family, DEFAULT_FAMILY_LABEL);
-    assert.deepEqual(reviewBar(s), { logo: null, familyLabel: DEFAULT_FAMILY_LABEL, asOnText: null, fileName: null });
+    assert.deepEqual(reviewBar(s), { logo: opening, familyLabel: DEFAULT_FAMILY_LABEL, asOnText: null, fileName: null });
     await assert.rejects(store.exportDeck());
     await assert.rejects(store.exportWorkbook());
     assert.equal(w.last.pptx, null);

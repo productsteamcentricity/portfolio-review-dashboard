@@ -208,6 +208,17 @@ export const TEST_BASIS: Readonly<Record<string, { name: string; method: string 
   'CIO-H2C': { name: 'Cost against the profile\'s ceiling', method: 'the IPS table\'s Portfolio Cost row, split into disclosed ratios and the fee assumed for PMS and AIF, against the profile\'s cost ceiling' },
   'CIO-X1': { name: 'Weight against quality', method: 'whether the largest equity fund needs review, or the strongest funds carry the smallest amounts' },
   'CIO-X3': { name: 'Basis of the review', method: 'what the holdings lists, the expense ratios and the returns cover, and the date of each input' },
+  // W-211: the stage-2 tests the four supporting pages print (D255, D257)
+  'CIO-D3': { name: 'Risk earned', method: 'each actively managed diversified fund\'s three-year alpha against its category and its share of the benchmark\'s falls, from its MF Analysis risk record' },
+  'CIO-F2': { name: 'Credit quality of the debt', method: 'the share of the debt held through the funds rated AA or below, and any paper in default, from the funds\' rating mix' },
+  'CIO-F3': { name: 'Maturity profile of the bonds', method: 'the bonds held directly by the maturity year in their names; perpetual and callable bonds are not dated' },
+  'CIO-G1': { name: 'PMS and AIF lines', method: 'the number of PMS strategies and AIFs, their value against the portfolio, and the lines under the regulator\'s minimum ticket' },
+  'CIO-G3': { name: 'Closed funds below the money put in', method: 'AIFs held three years or more whose value and XIRR stand below the money put in' },
+  'CIO-H3': { name: 'Fees paid twice in funds of funds', method: 'the fund of funds\' own expense ratio on its value; the fee of the schemes it holds is named where it is not on file' },
+  'CIO-I2': { name: 'Rate sensitivity', method: 'the value-weighted modified duration of the debt funds against the profile\'s band, and the loss on a one point rise in rates on the excess' },
+  'CIO-D6': { name: 'Index funds against their own index', method: 'each index fund and ETF\'s total return less its own index\'s over one and three years, against its expense ratio plus 25 basis points' },
+  'CIO-X2': { name: 'Recent money', method: 'the share of the value dated by purchase that was bought in the last year' },
+  'CIO-X4': { name: 'Tax of acting', method: 'each lot of the holdings a finding names, priced under its own tax row with surcharge and cess; the headline is the upper figure' },
 };
 
 /** The words an analyst sees as a figure's source. */

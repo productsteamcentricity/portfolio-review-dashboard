@@ -439,7 +439,13 @@ table.arriving tbody tr:nth-child(even) td { background: var(--c-cream); }
 .field-error { margin: 0; font-size: 0.85rem; color: var(--c-negative); }
 .choices { list-style: none; margin: 0 0 0.5rem; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; }
 .choice { display: inline-flex; align-items: center; gap: 0.35rem; }
-.logo-preview { display: block; height: 40px; width: auto; max-width: 12rem; object-fit: contain; margin: 0.25rem 0 0.5rem; }
+/* CR-0022: the chosen logo, on a light ground (dark form) and on a dark chip (light form) */
+.logo-previews { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.25rem 0 0.5rem; }
+.logo-preview-box { margin: 0; padding: 0.4rem 0.6rem; border: 1px solid var(--c-grey85); border-radius: 4px; background: var(--c-white); }
+.logo-preview-box figcaption { font-size: 0.8rem; color: var(--c-textLabel); margin-top: 0.2rem; }
+.logo-preview-dark { background: var(--c-ink); border-color: var(--c-ink); }
+.logo-preview-dark figcaption { color: var(--c-tan); }
+.logo-preview { display: block; height: 40px; width: auto; max-width: 12rem; object-fit: contain; }
 
 /* KPI tiles as a ledger: cells divided by 1px grey85 lines; up to seven per row on a wide screen, so none stands alone below (D232); 2 at 52rem or less. */
 .ledger {
@@ -820,6 +826,12 @@ table.data.ips td.ips-within { color: var(--c-positive); font-weight: bold; }
 table.data.ips td.ips-breach { color: var(--c-negative); font-weight: bold; }
 table.data.ips tr.ips-newsec > * { border-top: 2px solid var(--c-ink); }
 #ips-profile { font: inherit; }
+/* CR-0025: the Adjust fold and the analyst's own values */
+.ips-adjust { margin: 0.6rem 0; }
+.ips-adjust > summary { cursor: pointer; font-weight: bold; }
+.ips-num { width: 5.5rem; font: inherit; }
+table.data tbody tr.ips-own > * { background: var(--c-tan); }
+.ips-own-mark { font-size: 0.8rem; font-style: italic; }
 
 /* W-181: section 5, MF Analysis (green or red against the universe average; the universe and benchmark rows; the rationale in place) */
 table.data.mfa td.mfa-g { color: var(--c-positive); font-weight: 600; }
@@ -932,3 +944,22 @@ table.data.cio-table caption { text-align: left; font-weight: bold; color: var(-
 .cio-earlier > summary { cursor: pointer; font-weight: bold; color: var(--c-ink); margin: 0 0 0.6rem; }
 .cio-opening { line-height: 1.5; }
 .cio-lines li { margin: 0 0 0.4rem; overflow-wrap: anywhere; }
+/* W-211: the CIO reading block of a supporting page (cio-reading.tsx) */
+.cio-purpose { margin: 0 0 0.6rem; }
+.s2-table-block { margin: 0.6rem 0 0.9rem; }
+table.data.s2-table td, table.data.s2-table th { vertical-align: top; }
+table.data.s2-table tr.row-line th, table.data.s2-table tr.row-line td { font-style: italic; }
+.s2-more-cols { display: block; margin: 0.2rem 0; font-size: 0.85rem; }
+.s2-notes { margin: 0.3rem 0; padding-left: 0; list-style: none; font-size: 0.85rem; color: var(--c-textFootnote); }
+.s2-code { font-weight: bold; padding-left: 0.1rem; }
+.s2-link { margin: 0.2rem 0 0.5rem; }
+.s2-chart { margin: 0.6rem 0 0.9rem; max-width: 46rem; }
+.s2-svg { width: 100%; height: auto; }
+.s2-t { fill: var(--c-textBody); }
+.s2-axis-label { fill: var(--c-textLabel); }
+.s2-axis { stroke: var(--c-grey75); }
+.s2-zero { stroke: var(--c-grey85); stroke-dasharray: 3 3; }
+.s2-bar { fill: var(--c-tan); }
+.s2-named { fill: var(--c-gold); }
+.s2-neg { fill: var(--c-negative); }
+.s2-source { margin: 0.2rem 0 0; }

@@ -35,14 +35,14 @@ const KINDS: Readonly<Record<string, Kind>> = {
     fact: 'Costs run at {bps:bps} a year, {bps:over} above the profile\'s ceiling of {bps:ceiling}.',
   },
   'CIO-H1': { lead: ['{inr:rupees} a year goes on Regular plans over Direct, as the scheme names state the plans.'], fact: 'Regular plans cost {inr:rupees} a year more than Direct, as the scheme names state the plans.' },
-  'CIO-B3': { lead: ['{name:sector} is {sharepct:pct} of the equity looked through, above the {sharepct:limit} limit for one sector.'], fact: '{name:sector} is {sharepct:pct} of the equity, above the {sharepct:limit} sector limit.' },
+  'CIO-B3': { lead: ['{name:sector} is {sharepct:pct:limit} of the equity looked through, above the {sharepct:limit} limit for one sector.'], fact: '{name:sector} is {sharepct:pct:limit} of the equity, above the {sharepct:limit} sector limit.' },
   // W-223 (D264 a): several houses above the cap are one item; the single-house templates do not render for it (the lead's
   // words are not the item's claim, so the page never prints one sentence twice)
   'CIO-B4': {
-    lead: ['{name:house} runs {sharepct:pct} of the mutual fund money, above the {sharepct:cap} cap for one fund house.', '{count:nOver} fund houses are above the {sharepct:cap} cap for one fund house, with {money:overCr} of the mutual fund money between them.'],
-    fact: '[?single {name:house} runs {sharepct:pct} of the mutual fund money, above its {sharepct:cap} cap.][?multi {count:nOver} fund houses each run more than their {sharepct:cap} cap, {money:overCr} of the mutual fund money together.]',
+    lead: ['{name:house} runs {sharepct:pct:cap} of the mutual fund money, above the {sharepct:cap} cap for one fund house.', '{count:nOver} fund houses are above the {sharepct:cap} cap for one fund house, with {money:overCr} of the mutual fund money between them.'],
+    fact: '[?single {name:house} runs {sharepct:pct:cap} of the mutual fund money, above its {sharepct:cap} cap.][?multi {count:nOver} fund houses each run more than their {sharepct:cap} cap, {money:overCr} of the mutual fund money together.]',
   },
-  'CIO-B5': { lead: ['{name:largest} alone is {sharepct:top1} of the portfolio, above the {sharepct:limit} limit for one scheme.'], fact: '{name:largest} alone is {sharepct:top1} of the portfolio, above the {sharepct:limit} limit for one scheme.' },
+  'CIO-B5': { lead: ['{name:largest} alone is {sharepct:top1:limit} of the portfolio, above the {sharepct:limit} limit for one scheme.'], fact: '{name:largest} alone is {sharepct:top1:limit} of the portfolio, above the {sharepct:limit} limit for one scheme.' },
   'MERGE-sleeve': { lead: ['[?hasBoth On the published returns and on the client\'s own cash flows alike, ][?single {name:l0.name} trails {name:l0.bm} on more than one period][?many {count:n} funds trail their benchmarks on more than one period], a shortfall of about {inr:rupees} a year at today\'s holding.', '{name:c3One.name} trails its benchmark on the client\'s own cash flows {text:c3One.by} {bps:c3One.minGap} a year.'], fact: '[?single {name:l0.name} trails {name:l0.bm} on more than one period][?many {count:n} funds trail their benchmarks on more than one period], a shortfall of about {inr:rupees} a year at today\'s holding.' },
   'CIO-D1': { lead: ['[?single {name:l0.name} trails {name:l0.bm} on more than one period][?many {count:n} funds trail their benchmarks on more than one period], a shortfall of about {inr:rupees} a year at today\'s holding.'], fact: '[?single {name:l0.name} trails {name:l0.bm} on more than one period][?many {count:n} funds trail their benchmarks on more than one period], a shortfall of about {inr:rupees} a year at today\'s holding.' },
   'CIO-D2': { lead: ['{share:low.share} of the equity fund money is in funds read Persistent underperformer.'], fact: '{share:low.share} of the equity fund money reads Persistent underperformer.' },
@@ -52,7 +52,7 @@ const KINDS: Readonly<Record<string, Kind>> = {
   'CIO-E2': { lead: ['{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr}{text:aWhere}.', 'At {sharepct:pct} of the portfolio, {text:row} {text:is} {money:gapCr}{text:aWhere}.', 'The portfolio holds {sharepct:pct} in {text:row}, {money:gapCr}{text:aWhere}.'], fact: '{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr}{text:aWhere}.' },
   'CIO-E1': { lead: ['{sharepct:effective} of the portfolio is equity once the hybrids are counted, against {sharepct:labelled} as labelled.'], fact: 'Equity is {sharepct:effective} of the portfolio once the hybrids are counted, not {sharepct:labelled}.' },
   'CIO-C2': { lead: ['{share:shareDirect} of the direct shares are in companies the funds already own.'], fact: '{share:shareDirect} of the direct shares repeat companies the funds own.' },
-  'CIO-F1': { lead: ['{name:issuer} has borrowed {sharepct:pct} of the debt, above the {sharepct:limit} limit for one issuer.'], fact: '{name:issuer} has borrowed {sharepct:pct} of the debt, above the {sharepct:limit} issuer limit.' },
+  'CIO-F1': { lead: ['{name:issuer} has borrowed {sharepct:pct:limit} of the debt, above the {sharepct:limit} limit for one issuer.'], fact: '{name:issuer} has borrowed {sharepct:pct:limit} of the debt, above the {sharepct:limit} issuer limit.' },
   'CIO-C3': { lead: ['{name:name} trails its benchmark on the client\'s own cash flows {text:by} {bps:minGap} a year, about {inr:rupees} a year on the holding.'], fact: '{name:name} trails its benchmark on the client\'s cash flows {text:by} {bps:minGap} a year.' },
   'CIO-D4': { lead: ['{name:top} supplies {share:share} of the portfolio\'s gain.'], fact: '{name:top} supplies {share:share} of the portfolio\'s gain.' },
   'CIO-A4': { lead: ['{share:share} of the portfolio, {money:cr}, is spread over {count:lines} small lines.'], fact: '{count:lines} small lines hold {share:share} of the portfolio.' },
@@ -62,7 +62,7 @@ const KINDS: Readonly<Record<string, Kind>> = {
 const POSITIVE_LEADS: Readonly<Record<string, string>> = {
   'CIO-H2C': 'Nothing on this portfolio needs attention, and its cost is inside the profile: {bps:bps} a year against a ceiling of {bps:ceiling}.',
   'CIO-B5': 'Nothing on this portfolio needs attention; no line dominates it, the largest being {sharepct:top1}.',
-  'CIO-B4': 'Nothing on this portfolio needs attention; the largest fund house has {sharepct:largestPct} of the fund money, inside a {sharepct:cap} cap.',
+  'CIO-B4': 'Nothing on this portfolio needs attention; the largest fund house has {sharepct:largestPct:cap} of the fund money, inside a {sharepct:cap} cap.',
   'CIO-D1P': 'Nothing on this portfolio needs attention; across the {money:withRet} in funds read against a benchmark, none trails on more than one period.',
   'CIO-B3': 'Nothing on this portfolio needs attention; the largest sector, {name:sector}, is {sharepct:pct} of the equity.',
   'CIO-B1': 'Nothing on this portfolio needs attention; the largest company is {sharepct:largest.pctOfEquity} of the equity looked through.',

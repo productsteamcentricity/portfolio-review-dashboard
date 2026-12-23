@@ -8,7 +8,7 @@
 import type { C19Category, C19Row } from '../../../views/mfa-vm.ts';
 import { LEGEND, SLIDE_COLS } from '../../../views/mfa-vm.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
-import { addChrome, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
+import { chromeSlide, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
 import { paginateTable } from '../paginate.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
@@ -73,8 +73,7 @@ export function renderC19(pptx: PptxPresentation, source: readonly C19Category[]
     split.forEach((page, p) => {
       slides++;
       footnotes.push(foot.text);
-      const slide = pptx.addSlide();
-      addChrome(slide, { title: cat.title, page: p + 1, pages: split.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+      const slide = chromeSlide(pptx, { title: cat.title, page: p + 1, pages: split.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
       addOverflow(slide, foot.overflow, overflowNotes);
       slide.addText(cat.sub, { ...inchBox(C19_LAYOUT.sub), fontFace: FONT, fontSize: typeSize('tableCaption'), italic: true, color: colour('textSub'), align: 'left', valign: 'middle', margin: NO_MARGIN, objectName: C19_NAMES.sub });
       const rowH = [headerH, ...page.heights];

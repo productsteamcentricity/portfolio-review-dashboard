@@ -19,14 +19,21 @@ import type { CellSpec, SheetSpec, StyleSpec } from '../spec.ts';
 import { numCell, strCell } from '../spec.ts';
 import { SHEETS } from '../sheet-names.ts';
 import { MAX_CELL_TEXT } from '../xml.ts';
-import { cioPage1VM, cioPage2VM, CIO_TAG, testNameOf, type CioItemVM, type CioRun, type CioState } from '../../../views/cio-pages-vm.ts';
+import { cioPage1VM, cioPage2VM, cioPrintedText, CIO_SET_ASIDE, CIO_TAG, testNameOf, type CioItemVM, type CioRun, type CioState } from '../../../views/cio-pages-vm.ts';
+import { lintText } from '../../pptx/text-lint.ts';
 import type { InsightFinding } from '../../../insights/finding.ts';
 import { scopeUploadItems, UPLOAD_NOTE_ROW, uploadNotes } from '../../upload-marks.ts';
 import { scopeOf } from './equity-analytics.ts';
 import type { LookthroughExport } from '../overview-workbook.ts';
+import type { CioStage2Export } from './cio-stage2.ts';
+import type { CioStage3Export } from './cio-stage3.ts';
 
 /** What the workbook writes the two sheets from: the store's run and the analyst's edits and ticks, or why there is none. */
-export type CioPagesExport = { scopeLabel: string; run: CioRun | null; state: CioState };
+export type CioPagesExport = { scopeLabel: string; run: CioRun | null; state: CioState;
+  /** W-211: the four supporting pages of the same run (views/cio-stage2-vm.ts); absent: their sheets are not written. */
+  stage2?: CioStage2Export;
+  /** W-232: the four stage-3 pages of the same scope (views/cio-stage3-vm.ts); absent: their sheets are not written. */
+  stage3?: CioStage3Export };
 
 /** Never written: a rank or a score of the MF Screener pack (D-026). */
 const NO_RANK = /rank|score/i;
@@ -92,9 +99,13 @@ export function cioPage1Sheet(x: CioPagesExport, upload: string | null = null): 
       const holdings = [...new Set(withFolded.flatMap((f) => [...f.rows.holdings.map((h) => h.name), ...f.rows.funds.map((u) => u.label)]))];
       const parent = fs[0];
       const tests = [...new Set(withFolded.map((f) => f.testId))];
+      // W-221 (review V-203 item 8): the text as printed is the deck's (cioPrintedText): a stale edit, or one the deck's text
+      // check refuses, is set aside, the engine's text prints and the note says why; the analyst's words stay in the note
+      const printed = cioPrintedText(it, (t) => lintText([{ text: t, context: 'text' }]).length === 0);
       rows.push({
         item: numCell(n), row: strCell('Item'), section: strCell(s.heading), inDeck: strCell(it.inDeck ? 'Yes' : 'No'),
-        text: txt(it.text), engine: it.edit ? txt(it.generated) : null,
+        text: txt(printed.text), engine: printed.edited ? txt(it.generated) : null,
+        note: printed.setAside && it.edit ? txt(`The analyst's edit is set aside, ${CIO_SET_ASIDE[printed.setAside]}; the engine's text prints. The edit: ${it.edit.text}`) : null,
         quality: parent && s.kind !== 'overall' && s.kind !== 'confirm' ? strCell(CIO_TAG[parent.evidenceClass] ?? 'high') : s.kind === 'confirm' ? strCell('to confirm') : null,
         test: txt(tests.map(testNameOf).join('; ')), holdings: txt(holdings.join('; ')), ids: txt(tests.join(' ')),
       });

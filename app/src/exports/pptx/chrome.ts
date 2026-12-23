@@ -1,10 +1,14 @@
 // Slide chrome of every content slide (deck-design-system.md §1): the black header bar with its gold rule, the
 // title, the logo, the footnote and the black footer band, which carries the preview marker on a preview build
 // (D-039). Positions in points on the 960 x 540 canvas. Colours and sizes come from tokens.json only.
+// CR-0022: the logo is an object of each slide LAYOUT that carries it (two here: LAYOUT_NAMES), never of the slide and
+// not of the slide master, so View > Slide Master removes or replaces it once on each layout, for every slide on that
+// layout. A layout's objects lie under the slide's, so the header bar, its rule and the footer band are
+// the layout's too ("Content, dark title band"); the title, the footnote and the preview marker stay on the slide.
+// The logo there stands on black: its light form (LogoAsset.dataUri).
 
 import tokens from '../../config/tokens.json' with { type: 'json' };
-import type { PptxSlide, PptxTextMargin } from './pptxgen-types.ts';
-import { SHAPE } from './pptxgen-types.ts';
+import type { PptxMasterProps, PptxPresentation, PptxSlide, PptxTextMargin } from './pptxgen-types.ts';
 import { hex, inchBox, type Box } from './units.ts';
 
 export type ColourToken = keyof typeof tokens.colour;
@@ -68,6 +72,8 @@ export const CHROME = {
   headerRule: { x: 0, y: 63.4, w: 960, h: 3.6 },
   title: { x: 13, y: 10.1, w: 738, h: 47.5 },
   logoBox: { x: 768, y: 13, w: 178.8, h: 38.9 },
+  /** A logo with a tagline under its word (TALL_LOGO_IDS): the title's own margins above and below it. */
+  logoBoxTall: { x: 768, y: 10.1, w: 178.8, h: 44.6 },
   footerBand: { x: 0, y: 520.6, w: 960, h: 19.4 },
   previewMarker: { x: 13, y: 520.6, w: 931, h: 19.4 },
   footnote: { x: 13, y: 498.2, w: 931, h: 18.7 },
@@ -87,7 +93,15 @@ export const CHROME_NAMES = {
   footnote: 'chrome footnote',
 } as const;
 
-export type Logo = { dataUri: string; widthPx: number; heightPx: number };
+export type Logo = { dataUri: string; widthPx: number; heightPx: number; id?: string };
+
+/** Built-in logos with a tagline under the word, placed in CHROME.logoBoxTall so the tagline reads (CR-0022). */
+export const TALL_LOGO_IDS: ReadonlySet<string> = new Set(['gpc']);
+
+/** The box a logo is fitted into on a dark title band. */
+export function logoBoxFor(logo: { id?: string }): Box {
+  return logo.id !== undefined && TALL_LOGO_IDS.has(logo.id) ? CHROME.logoBoxTall : CHROME.logoBox;
+}
 
 export type ChromeOptions = {
   /** The component's title in its normal case; the slide shows it in upper case. */
@@ -117,24 +131,54 @@ export function fitLogo(logo: { widthPx: number; heightPx: number }, box: Box = 
   return { x: box.x + box.w - w, y: box.y + (box.h - h) / 2, w, h };
 }
 
-export function addChrome(slide: PptxSlide, opts: ChromeOptions): void {
+/** The names of the slide layouts that carry the logo (CR-0022). */
+export const LAYOUT_NAMES = { content: 'Content, dark title band', footBand: 'Divider, dark foot band' } as const;
+
+const LAYOUTS = new WeakMap<PptxPresentation, Map<string, string>>();
+
+/**
+ * The name of a slide layout of this presentation, defined the first time a slide asks for it: one per kind and logo
+ * (a second logo in one deck gets "<name> (2)"). Only layouts a slide uses are written.
+ */
+export function layoutOf(pptx: PptxPresentation, base: string, logo: Logo | null, objects: () => PptxMasterProps['objects']): string {
+  let known = LAYOUTS.get(pptx);
+  if (!known) { known = new Map(); LAYOUTS.set(pptx, known); }
+  const key = `${base}\n${logo?.dataUri ?? ''}`;
+  const have = known.get(key);
+  if (have) return have;
+  const same = [...known.keys()].filter((k) => k.startsWith(`${base}\n`)).length;
+  const name = same === 0 ? base : `${base} (${same + 1})`;
+  pptx.defineSlideMaster({ title: name, background: { color: colour('white') }, objects: objects() });
+  known.set(key, name);
+  return name;
+}
+
+/** A content slide: on the "Content, dark title band" layout (bar, rule, footer band, logo), with the slide's own chrome. */
+export function chromeSlide(pptx: PptxPresentation, opts: ChromeOptions): PptxSlide {
   const ink = colour('ink');
-  slide.addShape(SHAPE.rect, { ...inchBox(CHROME.headerBar), fill: { color: ink }, line: { type: 'none' }, objectName: CHROME_NAMES.headerBar });
-  slide.addShape(SHAPE.rect, { ...inchBox(CHROME.headerRule), fill: { color: colour('gold') }, line: { type: 'none' }, objectName: CHROME_NAMES.headerRule });
+  const name = layoutOf(pptx, LAYOUT_NAMES.content, opts.logo, () => [
+    { rect: { ...inchBox(CHROME.headerBar), fill: { color: ink }, line: { type: 'none' }, objectName: CHROME_NAMES.headerBar } },
+    { rect: { ...inchBox(CHROME.headerRule), fill: { color: colour('gold') }, line: { type: 'none' }, objectName: CHROME_NAMES.headerRule } },
+    { rect: { ...inchBox(CHROME.footerBand), fill: { color: ink }, line: { type: 'none' }, objectName: CHROME_NAMES.footerBand } },
+    ...(opts.logo ? [{ image: { data: opts.logo.dataUri, ...inchBox(fitLogo(opts.logo, logoBoxFor(opts.logo))), altText: 'Logo', objectName: CHROME_NAMES.logo } }] : []),
+  ]);
+  const slide = pptx.addSlide({ masterName: name });
+  addChrome(slide, opts);
+  return slide;
+}
+
+/** The slide's own chrome: the title, the footnote and the preview marker (the rest is the layout's, chromeSlide). */
+export function addChrome(slide: PptxSlide, opts: ChromeOptions): void {
   slide.addText(slideTitle(opts.title, opts.page, opts.pages), {
     ...inchBox(CHROME.title), fontFace: FONT, fontSize: typeSize('title'), bold: true, color: colour('white'),
     align: 'left', valign: 'middle', margin: NO_MARGIN, objectName: CHROME_NAMES.title,
   });
-  if (opts.logo) {
-    slide.addImage({ data: opts.logo.dataUri, ...inchBox(fitLogo(opts.logo)), altText: 'Logo', objectName: CHROME_NAMES.logo });
-  }
   if (opts.footnote !== '') {
     slide.addText(opts.footnote, {
       ...inchBox(CHROME.footnote), fontFace: FONT, fontSize: typeSize('footnote'), italic: true,
       color: colour('textFootnote'), align: 'left', valign: 'top', margin: NO_MARGIN, objectName: CHROME_NAMES.footnote,
     });
   }
-  slide.addShape(SHAPE.rect, { ...inchBox(CHROME.footerBand), fill: { color: ink }, line: { type: 'none' }, objectName: CHROME_NAMES.footerBand });
   if (opts.previewMarker) {
     slide.addText(opts.previewMarker, {
       ...inchBox(CHROME.previewMarker), fontFace: FONT, fontSize: typeSize('footnote'), italic: true,

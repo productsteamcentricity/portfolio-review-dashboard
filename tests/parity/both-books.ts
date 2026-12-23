@@ -134,6 +134,38 @@ function flowsOf(book: readonly BookRow[], asOn: readonly [number, number, numbe
   return toWorkbook(loadSheetJS(), [{ name: 'SI Xirr', rows: fund }, { name: 'SI Bmxirr', rows: bench }]);
 }
 
+/** W-239 (review V-211 finding A): the sample family's book with one scheme in two folios and another in three, each folio
+ * with its own invested value, market value, XIRR and purchase date (their holding days count to one date), one folio of the
+ * three without an invested value, and its earliest folio not first; beside them a Direct plan of a scheme also held in its
+ * Regular plan and one scheme held by two clients (the sample's Large Cap). `more` (the book folios-more) adds a scheme and a
+ * segregated portfolio of it. No IRR file, so every XIRR is the base file's. Returns the rows and the row indexes whose
+ * invested value is blank. */
+export function foliosBook(sample: readonly BookRow[], more = false): { book: BookRow[]; blankInvested: number[] } {
+  const from = (d: readonly [number, number, number]): number => ymdToDay(...d)!;
+  const folio = (h: BookRow, n: number, part: { invested: number; mv: number; xirr: number; bmxirr: number; purchase: readonly [number, number, number] }): BookRow =>
+    ({ ...h, folio: `${h.folio}-${n}`, ...part, units: h.units === null ? null : Math.round((h.units * part.mv) / h.mv * 1000) / 1000,
+      days: h.days + from(h.purchase) - from(part.purchase) });
+  const book: BookRow[] = [];
+  for (const h of sample) {
+    if (h.name === 'Aditya Birla SL Midcap Fund(G)') {
+      book.push(folio(h, 1, { invested: 3500000, mv: 6200000, xirr: 18.5, bmxirr: 15.1, purchase: h.purchase }),
+        folio(h, 2, { invested: h.invested - 3500000, mv: h.mv - 6200000, xirr: 16.2, bmxirr: 14.4, purchase: [2023, 6, 12] }));
+    } else if (h.name === '360 ONE Flexicap Fund-Reg(G)') {
+      book.push(folio(h, 1, { invested: 1500000, mv: 2400000, xirr: 12.4, bmxirr: 11.0, purchase: h.purchase }),
+        folio(h, 2, { invested: 1000000, mv: 1900000, xirr: 14.9, bmxirr: 12.2, purchase: [2021, 12, 1] }),
+        folio(h, 3, { invested: h.invested - 2500000, mv: h.mv - 4300000, xirr: 9.3, bmxirr: 10.6, purchase: [2024, 1, 10] }));
+    } else book.push(h);
+  }
+  const a = book.find((h) => h.client === 'Sample Client A')!, b = book.find((h) => h.client === 'Sample Client B')!;
+  const extra = (h: BookRow, name: string, asset: string, cat: string, amc: string, invested: number, mv: number, xirr: number, n: number): BookRow =>
+    ({ ...h, name, asset, cat, amc, folio: `SAMPLE-${9000 + n}`, product: 'Mutual Funds', invested, mv, xirr, bmxirr: 7.1, units: Math.round(mv / 40), purchase: [2024, 4, 2], days: 900 });
+  book.push(extra(a, 'Aditya Birla SL Large Cap Fund(G)-Direct Plan', 'Equity', 'Large Cap Fund', 'Aditya Birla Sun Life', 2000000, 2600000, 13.1, 1));
+  if (more) book.push(extra(b, 'Baroda BNP Paribas Short Term Fund-Reg(G)', 'Debt', 'Short Duration', 'Baroda BNP Paribas', 3000000, 3400000, 7.4, 2),
+    extra(b, 'Baroda BNP Paribas Short Term Fund-Segregated Portfolio 1(G)', 'Debt', 'Short Duration', 'Baroda BNP Paribas', 100000, 20000, -30.2, 3));
+  const blankInvested = [book.findIndex((h) => h.name === '360 ONE Flexicap Fund-Reg(G)' && h.folio.endsWith('-3'))];
+  return { book, blankInvested };
+}
+
 /** The books by id; `sample` only when the sample files are given. */
 export function bookById(id: string, sampleDir?: string): Omit<BookInput, 'plan'> & { plan: readonly PlanRow[] } {
   const family = 'Sample Family';
@@ -150,6 +182,7 @@ export function bookById(id: string, sampleDir?: string): Omit<BookInput, 'plan'
   if (id === 'family-b') { const b = msb.buildFamilyB(host); return { id, base: bytesOf(b.baseBuf), irr: null, asOn: SEP, family, plan: [] }; }
   const a = msb.build(host);
   if (id === 'family-a') return { id, base: bytesOf(a.baseBuf), irr: bytesOf(a.irrBuf), asOn: SEP, family, plan: SAMPLE_PLAN };
+  if (id === 'folios' || id === 'folios-more') { const f = foliosBook(bookFromSample(a.book), id === 'folios-more'); return { id, base: bookBytes(host.XLSX as never, f.book, f.blankInvested), irr: null, asOn: SEP, family, plan: [] }; }
   if (id === 'lakh') return { id, base: buildVariants(host.XLSX, bookFromSample(a.book), 'family-a').find((f) => f.id === 'family-a-lakh')!.bytes, irr: null, asOn: SEP, family, plan: SAMPLE_PLAN };
   throw new Error(`no book ${id}`);
 }

@@ -412,7 +412,10 @@ test('§8 item 7: text boxes within the budget, none empty, zero-size or off-sli
         assert.ok(!seen.has(key), `${sh.name} repeats another shape`);
         seen.add(key);
       }
-      assert.equal(new Set(s.shapes.map((x) => x.id)).size, s.shapes.length, 'shape ids are unique');
+      for (const onLayout of [true, false]) { // CR-0022: the layout's shapes and the slide's are numbered apart
+        const part = s.shapes.filter((x) => (x.layer === 'layout') === onLayout);
+        assert.equal(new Set(part.map((x) => x.id)).size, part.length, 'shape ids are unique');
+      }
     }
   }
 });

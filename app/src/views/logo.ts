@@ -5,7 +5,16 @@ export const LOGO_MIME = ['image/png', 'image/jpeg'] as const;
 /** The largest logo accepted, in bytes of the image file. */
 export const MAX_LOGO_BYTES = 512 * 1024;
 
-export type LogoImage = { id: string; label: string; dataUri: string; widthPx: number; heightPx: number };
+/**
+ * A logo. `dataUri` is the form for a dark ground (a built-in logo's light form: white mark and words); `darkUri`, when
+ * present, the form for a light ground (black; CR-0022). An uploaded logo has no darkUri: it is shown as given everywhere.
+ */
+export type LogoImage = { id: string; label: string; dataUri: string; darkUri?: string; widthPx: number; heightPx: number };
+
+/** The form of a logo for a light ground (the dark form; an uploaded logo as given). */
+export function logoOnLight(logo: { dataUri: string; darkUri?: string }): string {
+  return logo.darkUri ?? logo.dataUri;
+}
 
 const DATA_URI_RE = /^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/]*={0,2})$/;
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -102,11 +111,12 @@ export function logoFromBytes(bytes: Uint8Array, mime: string, id: string, label
 }
 
 /** The built-in logos (app/src/config/brand-logos.json, generated in M1.4) with their sizes; unreadable ones left out. */
-export function builtInLogos(entries: ReadonlyArray<{ id: string; label: string; dataUri: string }>): LogoImage[] {
+export function builtInLogos(entries: ReadonlyArray<{ id: string; label: string; dataUri: string; darkUri?: string }>): LogoImage[] {
   const out: LogoImage[] = [];
   for (const e of entries) {
     const size = imageSize(e.dataUri);
-    if (size) out.push({ id: e.id, label: e.label, dataUri: e.dataUri, ...size });
+    const dark = e.darkUri !== undefined && imageSize(e.darkUri) !== null ? { darkUri: e.darkUri } : {};
+    if (size) out.push({ id: e.id, label: e.label, dataUri: e.dataUri, ...dark, ...size });
   }
   return out;
 }

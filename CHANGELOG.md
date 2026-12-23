@@ -4,7 +4,92 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### One combined release, `release/batch-4` (CR-0020, CR-0022, CR-0025, CR-0027; in review until the Moderator marks it published)
+- The eight further CIO pages (CR-0020 stages 2 and 3, new dashboard), CIO pages 1 and 2 on the current dashboard (CR-0020 part
+  B), the logos (CR-0022), the three IPS model profiles (CR-0025, new dashboard) and the IPS allocation rows on market value with
+  the owner's arbitrage rulings (CR-0027 rounds 1 to 4), released together. The CI job of the new app may run 90 minutes.
+- `index.html`: main's page `CAE808D0191324B7988F5A180114E5A4` (14,841,303 bytes) + the branch's scripts in file-name order:
+  `2026-12-18-logos-masters.js` → `E2B7652783687863F65DC8EC3ED71317` (14,944,443) → `2026-12-21-cr0020-cio-engine.js` (the
+  insights bundle `insights-b8c897e0.js`) → `26E4C46BD2D879C181EE39E2442A9E14` (15,838,999) → `2026-12-21-cr0020-cio-pages.js` →
+  `741D52C743DB75D7D5E89F6F7C582BD6` (15,858,673) → `2026-12-21-cr0027-ips-market-value.js` → `883416444859C86C09003CCC5B44BAC8`
+  (15,859,742) → `2026-12-21-cr0027-ips-unsplit-hybrid.js` → `18C5F2F756A13BCDA0AA67D6C853F08B` (15,860,589) →
+  `2026-12-22-cr0027-ips-cash-unclassed.js` → `BF75B819B3AAF387E348630C9CA2240E` (15,862,847) →
+  `2026-12-22-cr0027-ips-round4-arbitrage.js` → `F4B66A0563DCA6E83C375FE050C5431F` (15,865,107 bytes, SHA-256
+  `545b7ea51d22fa4709775961b4bce54aa71e95bb2e30033240721452783ba012`). The MD5 lines of the entries below were taken on their own
+  branches; this chain is the release's.
+
+### Changed (CR-0027, both dashboards; in review)
+- **Round 4, arbitrage funds (the owner's rulings of 22 Dec 2026, KI-540 closed):** for the IPS allocation rows an arbitrage fund
+  (its category names arbitrage, no fund of funds) counts on the Debt row but for the unhedged equity its portfolio data states
+  (the new dashboard reads the vendor's short futures legs and sold options; the current dashboard holds none, so every arbitrage
+  fund counts whole there, KI-541); with no hedge stated the whole fund counts on Debt; other hybrid funds are not changed. The
+  amount is stated after the other two sentences: "Arbitrage funds counted as debt for these rows: Rs X Cr (Y% of the
+  portfolio)." The cash row is not changed. Hard book 2's Equity reads 42.63% on both dashboards (round 3: 60.55%).
+  `tools/patches/2026-12-22-cr0027-ips-round4-arbitrage.js`; `app/src/engine/ips.ts` (shared with the CIO pages' adapter),
+  `views/ips-vm.ts`, the IPS group and C-12.
+- **IPS Profile Compliance, the allocation rows** are measured on market value with the hybrid schemes' sleeves (the owner's
+  decision OD-13, KI-066), on both dashboards: Equity (Debt) is the class's market value plus each Hybrid holding's equity
+  (debt) sleeve; Listed, Unlisted and International Equity divide by that Equity, and the cash row weighs its shares by Equity and
+  Debt. With no unlisted holding the three unlisted rows show a dash. Round 2 (the Moderator's ruling D268): REITs/InvITs and
+  Commodities are their classes' market values; a Hybrid holding with no equity and debt split on file is on no allocation row, and
+  its amount is stated under the IPS table and on the IPS slide ("Hybrid funds with no equity and debt split on file: Rs X Cr (Y% of
+  the portfolio), on no row."); a Hybrid holding's debt sleeve is at most 100 less its equity weight. Whether an arbitrage fund's
+  hedged equity counts as Equity is the owner's open question (KI-540). Round 3: the cash row weighs each holding's debt cash share
+  by the debt the Debt row counts for it (a Hybrid holding: its capped sleeve), and a holding in no asset class the IPS rows read is
+  on no row and stated after the first sentence ("Holdings with no asset class for the IPS rows: Rs X Cr (Y% of the portfolio), on
+  no row."). `tools/patches/2026-12-21-cr0027-ips-market-value.js`, `tools/patches/2026-12-21-cr0027-ips-unsplit-hybrid.js`, then
+  `tools/patches/2026-12-22-cr0027-ips-cash-unclassed.js`; the new dashboard's `app/src/engine/ips.ts`, `engine/lookthrough/debt.ts`
+  (each holding's debt cash), `views/ips-vm.ts`, the IPS group and C-12.
+- `index.html` MD5 `CAE808D0191324B7988F5A180114E5A4` → `9A63E8810C6E59670426720076B18FDF` (round 1) → `C1F05F3CDF79344549BA01A449757521` (round 2)
+  → `8BA7FF3C13F12C924E2DC5D574124B99` (round 3) (14,841,303 → 14,842,372 → 14,843,219 → 14,845,477 bytes; applied after CR-0024). Record: [CR-0027](docs/change-requests/CR-0027-ips-market-value.md).
+
+### Added (CR-0020, current dashboard; in review, stacked on CR-0027)
+- **CIO observation pages 1 and 2 on the current dashboard:** "Portfolio Observations" opens the Portfolio Update section and
+  "Funds doing the same job" follows the Overlap tab, written by the new dashboard's engine (`ENGINE.insights`), so both
+  dashboards print the same items, figures and order (one recorded difference, KI-542). The allocation rows are the IPS rule
+  of CR-0027, imported from the shared code; a fund is read against a benchmark only where the new dashboard's table names
+  one. Each item has its evidence, an edit and a deck tick; page 1 is the first slide of Portfolio Update, page 2 follows the
+  Overlap Matrix, and the workbook ends with the two sheets. The earlier observation cards are collapsed and their slides off
+  by default while page 1 is in the deck. Shared code for both dashboards, with the same results: `engine/ips.ts` (the
+  allocation rule exported), `engine/returns/performance.ts` (`namesBenchmarkFor`), the language lint, the workbook's text
+  rule, the PAN-shaped token and the number formatter without a lookbehind or the BigInt power operator, and one printed-text
+  rule for a stale edit in the deck and the sheet. `tools/patches/2026-12-21-cr0020-cio-engine.js`, then
+  `tools/patches/2026-12-21-cr0020-cio-pages.js`.
+- W-239: rows of one client, instrument, product and distributor (two or three folios of one scheme) are one holding in the
+  adapter, by the new reader's own merge arithmetic (`app/src/ingest/merge-folios.ts`, moved unchanged out of
+  `ingest/base-file.ts`); the parity runs every scope the current page offers.
+- `index.html` MD5 `8BA7FF3C13F12C924E2DC5D574124B99` → `DE08AA95AB124AA63F39961CDF6CE0DA` (engine) →
+  `06A054E61F19704ADDC8C3D6F926704C` (pages) (14,845,477 → 15,492,827 → 15,512,501 bytes; applied after CR-0027). Record:
+  [CR-0020](docs/change-requests/CR-0020-cio-observation-pages.md).
+### Changed (CR-0022, on both dashboards; in review, waits for the owner's check in PowerPoint)
+- **The review's logo** is transparent, in a light form for a dark ground and a dark form for a light ground, and is an object of
+  the slide layouts of every deck (View > Slide Master): the title band, its gold rule and the foot band move to the layout with it,
+  and a full-slide picture (a divider, the Disclaimer) is the slide's background. No other object of a slide changes. A third
+  built-in logo, Centricity Global Private Client, with its tagline in the house gold. The new dashboard has no "No logo" choice
+  and starts on Invictus; both dashboards show the chosen logo in both forms. `tools/patches/2026-12-18-logos-masters.js`.
+- `index.html` MD5 `CAE808D0191324B7988F5A180114E5A4` → `E2B7652783687863F65DC8EC3ED71317` (14,841,303 → 14,944,443 bytes).
+  Record: [CR-0022](docs/change-requests/CR-0022-logos.md).
+### Changed (CR-0025, new dashboard only; `index.html` is unchanged; in review)
+- **IPS profiles:** three model profiles, Conservative, Balanced and Growth (the former Aggressive bands), in one data file,
+  `data/owner/model-portfolios.json`; the analyst can adjust any band and any category target for a family, marked as his own,
+  and slide C-12 and the Audit Log then say "adjusted by the analyst" and list the changes; a category allocation table against
+  the model, not loaded until the owner's model portfolios are entered. Record: [CR-0025](docs/change-requests/CR-0025-model-profiles.md).
+- **IPS limits (review follow-ups):** a duration is at most 50 years and a cost ceiling from 1 to 1000 bps, in the file and as
+  the analyst's own; a change of profile resets the analyst's values and says which (on screen and in the Audit Log); on slide
+  C-12 a band the analyst changed carries a superscript "a" that the footnote explains.
+- **CIO observation pages and the IPS profile:** pages 1 and 2 read their IPS limits and bands from the chosen profile with the
+  analyst's own values, as the IPS section and slide C-12 do; once a value is changed they name the profile "<name> (adjusted by
+  the analyst)". With the default profile and nothing changed they print what they printed before.
+
 ### Added (CR-0020, new dashboard; in review)
+- **CIO pages, stages 2 and 3** (release branch `release/cio-screens-r1`): fund quality and risk (section 5, slide C-46), cost
+  efficiency (section 9, C-47), debt portfolio (section 4, C-48), PMS and AIF (section 5, C-49), economic look-through (section 4,
+  C-50), liquidity and cash flow (section 5, C-51), discussion points (section 3, C-52) and data and methodology (section 9, C-53),
+  each with a workbook sheet; every item can be edited and ticked in or out of the deck, and with the eight pages unticked the
+  decks are byte for byte those of pages 1 and 2 alone. With them, on pages 1 and 2: a share beside a limit it crosses by less than the rounding prints the
+  decimals that show it, two at most; the stock, sector, fund-house, scheme and issuer limits are breached only above the limit,
+  a figure exactly at it (at two decimals) being inside it (D270). The data and methodology page states the cost's coverage on
+  the cost pages' own figures. `index.html` unchanged. Record: [CR-0020](docs/change-requests/CR-0020-cio-observation-pages.md).
 - **CIO observation pages 1 and 2:** "Portfolio observations" in section 3 (slide C-44) and "Funds doing the same job" in
   section 4 (slide C-45), each with a workbook sheet. An item states what needs attention, what is right or what must be confirmed
   first, with its figures, base and coverage; it can be edited, opened to its evidence and ticked in or out of the deck. The earlier

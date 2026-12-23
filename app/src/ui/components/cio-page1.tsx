@@ -8,11 +8,13 @@ import type { CioEvidenceVM, CioItemVM, CioPage1VM } from '../../views/cio-pages
 import { CIO_STALE } from '../../views/cio-pages-vm.ts';
 import { Chip, Group } from './group.tsx';
 
+/** An item of any CIO page (page 1, or a supporting page's CIO reading, W-211): its kind is only a class name here. */
+export type CioItemLike = Omit<CioItemVM, 'kind'> & { kind: string };
 export type CioFns = {
-  onSave: (item: CioItemVM, text: string) => void;
-  onRevert: (item: CioItemVM) => void;
-  onTick: (item: CioItemVM, on: boolean) => void;
-  onEvidence: (item: CioItemVM, open: boolean) => void;
+  onSave: (item: CioItemLike, text: string) => void;
+  onRevert: (item: CioItemLike) => void;
+  onTick: (item: CioItemLike, on: boolean) => void;
+  onEvidence: (item: CioItemLike, open: boolean) => void;
 };
 
 function Table({ id, caption, head, rows }: { id: string; caption: string; head: string[]; rows: string[][] }) {
@@ -44,7 +46,8 @@ export function CioEvidence({ ev, n }: { ev: CioEvidenceVM; n: string }) {
   );
 }
 
-function Item({ item, n, numbered, fns, shown }: { item: CioItemVM; n: string; numbered: boolean; fns: CioFns; shown: boolean }) {
+export function CioItem({ item, n, numbered, fns, shown, evidence = true }: { item: CioItemLike; n: string; numbered: boolean; fns: CioFns; shown: boolean;
+  /** W-232: false where the page data carries no evidence for the line (no "Show evidence") */ evidence?: boolean }) {
   // the evidence is built and drawn only while "Show evidence" is open (its tables are the costly part of the page)
   return (
     <li class={`cio-item cio-${item.kind}`} id={`cio-item-${n}`} data-key={item.key}>
@@ -66,10 +69,12 @@ function Item({ item, n, numbered, fns, shown }: { item: CioItemVM; n: string; n
           <input type="checkbox" id={`cio-tick-${n}`} checked={item.inDeck} onChange={(e) => fns.onTick(item, (e.currentTarget as HTMLInputElement).checked)} />
           {' In the deck'}
         </label>
-        <details class="cio-more" id={`cio-show-${n}`} open={shown} onToggle={(e) => fns.onEvidence(item, (e.currentTarget as HTMLDetailsElement).open)}>
-          <summary>Show evidence</summary>
-          {shown ? <CioEvidence ev={item.evidence} n={n} /> : null}
-        </details>
+        {evidence ? (
+          <details class="cio-more" id={`cio-show-${n}`} open={shown} onToggle={(e) => fns.onEvidence(item, (e.currentTarget as HTMLDetailsElement).open)}>
+            <summary>Show evidence</summary>
+            {shown ? <CioEvidence ev={item.evidence} n={n} /> : null}
+          </details>
+        ) : null}
         <details class="cio-more obs-editor" id={`cio-editor-${n}`}>
           <summary>Edit</summary>
           <form
@@ -98,7 +103,7 @@ export function CioPage1({ vm, scopeLabel, fns, open = {} }: { vm: CioPage1VM; s
           <section key={s.kind} class="cio-part" id={`cio-part-${s.kind}`} aria-labelledby={`cio-part-${s.kind}-h`}>
             <h4 id={`cio-part-${s.kind}-h`}>{s.heading}</h4>
             <List class={`cio-items cio-items-${s.kind}`}>
-              {s.items.map((it, i) => <Item key={`${i}:${it.key}`} item={it} n={`${s.kind}-${i + 1}`} numbered={s.kind === 'attention'} fns={fns} shown={open[it.key] === true} />)}
+              {s.items.map((it, i) => <CioItem key={`${i}:${it.key}`} item={it} n={`${s.kind}-${i + 1}`} numbered={s.kind === 'attention'} fns={fns} shown={open[it.key] === true} />)}
             </List>
           </section>
         );

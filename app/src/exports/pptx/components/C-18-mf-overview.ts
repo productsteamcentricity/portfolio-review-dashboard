@@ -8,7 +8,7 @@
 import { C18_BARS, type C18VM } from '../../../views/mfa-vm.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import { SHAPE } from '../pptxgen-types.ts';
-import { addChrome, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
+import { chromeSlide, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
 import { KPI, chartPanel, kpiTile } from '../blocks.ts';
 import { paginateTable } from '../paginate.ts';
 import type { Measure } from '../measure.ts';
@@ -59,8 +59,7 @@ export function renderC18(pptx: PptxPresentation, source: C18VM, opts: { logo: L
   pages.forEach((page, p) => {
     const first = p === 0;
     footnotes.push(foot.text);
-    const slide = pptx.addSlide();
-    addChrome(slide, { title: vm.title, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+    const slide = chromeSlide(pptx, { title: vm.title, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
     addOverflow(slide, foot.overflow, overflowNotes);
     if (first) {
       vm.kpis.forEach((k, i) => {

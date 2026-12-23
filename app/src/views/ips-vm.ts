@@ -5,11 +5,24 @@
 // Differences from the live page, each named in the W-180 report: a missing actual is a dash with its reason (rule 2b, OD-13)
 // where the live page printed "--" or a computed 0; the titles carry no en or em dash (D-029); the note says how the shares
 // are measured (OD-13). CR-0024: the Single Scheme row names the line it reads and a note lists the holdings it adds.
+//
+// CR-0025: the bands come from the one resolved profile (engine/ips-profiles.ts resolveIps: the profile of
+// data/owner/model-portfolios.json with the analyst's overrides on top). A band the analyst overwrote is marked as the
+// analyst's own with the profile's band beside it; the header, the slide's title and its footnote then say
+// "<profile> profile, adjusted by the analyst" and list each change. Beside the table, the category allocation against the
+// profile's model: shown only when a target is set (the profile's model loaded, or the analyst's own targets); else one line.
 
 import { MISSING_MARKER } from '../config/formats.ts';
-import { IPS_PROFILES, IPS_ROWS, ipsActuals, ipsDeviation, type IpsActual, type IpsKey, type IpsSchemeLine, type IpsUnit } from '../engine/ips.ts';
+import { IPS_KEYS as IPS_KEYS_ORDER } from '../engine/ips-rows.ts';
+import { IPS_PROFILES, IPS_ROWS, ipsActuals, ipsArbitrage, ipsDeviation, ipsUnclassed, ipsUnsplitHybrid, type IpsActual, type IpsInput, type IpsKey, type IpsSchemeLine, type IpsUnit } from '../engine/ips.ts';
 import { portfolioCost, type CostChoice, type CostPlan, type ErTable } from '../engine/cost.ts';
-import type { Review } from '../model/review.ts';
+import {
+  CATEGORY_NOT_MEASURED, categoryActuals, categoryText, NO_IPS_OVERRIDES, resolveIps,
+  type CategoryActuals, type CategoryId, type IpsOverrides, type ResolvedIps,
+} from '../engine/ips-profiles.ts';
+import { fromCrore } from '../engine/units.ts';
+import { unitHeader } from './format.ts';
+import type { DisplayUnit, Review } from '../model/review.ts';
 import type { ReviewLookthrough } from '../model/lookthrough.ts';
 import { PLAN_WORD } from './cost-vm.ts';
 
@@ -29,6 +42,10 @@ export type IpsRowVM = {
   sectionSpan: number;
   subSpan: number;
   band: string;
+  /** CR-0025: the profile's own band (as `band` shows it); differs from `band` only when `own`. */
+  profileBand: string;
+  /** The analyst overwrote this row's band for the family. */
+  own: boolean;
   actual: string;
   status: string;
   state: IpsState;
@@ -42,11 +59,92 @@ export type IpsVM = {
   profile: number;
   profiles: readonly string[];
   plan: CostPlan;
+  /** CR-0025: the one resolved profile every figure here read (profile + the analyst's overrides). */
+  resolved: ResolvedIps;
+  /** "Balanced", or "Balanced profile, adjusted by the analyst". */
+  label: string;
   header: string;
   rows: IpsRowVM[];
+  /** CR-0027 round 2 (D268 A): the sentence printed under the table (and first on C-12's footnote); null when no hybrid
+   * without a split on file is held. */
+  unsplit: string | null;
+  /** CR-0027 round 3 (R2-2): the second sentence under the table (and on C-12's footnote, after the first); null when no
+   * holding in no asset class the IPS rows read is held. */
+  unclassed: string | null;
+  /** CR-0027 round 4 (the owner's rulings of 22 Dec 2026): the third sentence under the table (and on C-12's footnote, after
+   * the other two), the arbitrage funds' value counted on the Debt row; null when no arbitrage fund is held. */
+  arbitrage: string | null;
   notes: string[];
   slide: { title: string; subtitle: string; notes: string[] };
+  /** CR-0025: the category allocation against the model; null when the caller passed no holdings (the parity runs). */
+  allocation: AllocationVM | null;
 };
+
+export const ALLOCATION_TITLE = 'Category allocation against the model';
+export type AllocationRowVM = {
+  id: CategoryId; label: string; actual: string; target: string; range: string; diffBps: string; diffMoney: string;
+  state: IpsState; own: boolean; profileTarget: string; why: string | null;
+};
+export type AllocationVM = {
+  /** False: no target is set; `line` says so and no table is shown. */
+  shown: boolean;
+  line: string | null;
+  cols: readonly string[];
+  rows: AllocationRowVM[];
+  notes: string[];
+};
+
+/** The "adjusted" sentence of the notes and the slide's footnote: what the analyst changed, row by row. */
+export function adjustedSentence(r: ResolvedIps): string | null {
+  return r.adjusted ? `${r.label}. Changed by the analyst: ${r.changes.join('; ')}.` : null;
+}
+/** W-220: the mark slide C-12 puts beside a band the analyst changed (superscript, as the deck's other marks), and the
+ * footnote's sentence that explains it, before the list of changes. */
+export const IPS_OWN_MARKER = 'a';
+export function adjustedSlideSentence(r: ResolvedIps): string | null {
+  if (!r.adjusted) return null;
+  const marked = IPS_KEYS_ORDER.some((k) => r.limits[k].own) ? ` A band marked ${IPS_OWN_MARKER} is the analyst's own.` : '';
+  return `${r.label}.${marked} Changed by the analyst: ${r.changes.join('; ')}.`;
+}
+
+const NOT_LOADED = (name: string): string => `Model allocation not loaded for the ${name} profile: the owner's model portfolio has not been entered yet.`;
+
+/** CR-0025 step 4: actual percent by category against the target and range, the difference in basis points and in money. */
+export function buildAllocationVM(r: ResolvedIps, a: CategoryActuals, unit: DisplayUnit): AllocationVM {
+  const cols = ['Category', 'Actual', 'Target', 'Range', 'Difference (bps)', `Difference ${unitHeader(unit)}`, 'Status'] as const;
+  if (!r.anyTarget) return { shown: false, line: NOT_LOADED(r.name), cols, rows: [], notes: [] };
+  const total = a.totalCr;
+  const money = (cr: number): string => { const v = fromCrore(cr, unit); const t = Math.abs(v).toFixed(2); return v < 0 && t !== '0.00' ? `-${t}` : t; };
+  const rows = r.categories.map((c): AllocationRowVM => {
+    const why = CATEGORY_NOT_MEASURED[c.id] ?? (total > 0 ? null : 'the book has no market value');
+    const actualPct = why === null ? (a.byRow[c.id] / total) * 100 : null;
+    const v = c.value;
+    const diff = actualPct !== null && v ? actualPct - v.target : null;
+    const range = v && (v.min !== null || v.max !== null) ? `${v.min !== null ? `${v.min}%` : MISSING_MARKER} to ${v.max !== null ? `${v.max}%` : MISSING_MARKER}` : MISSING_MARKER;
+    const hasRange = !!v && (v.min !== null || v.max !== null);
+    const shownPct = actualPct === null ? null : Number(actualPct.toFixed(2));
+    const inside = shownPct !== null && v !== null && (v.min === null || shownPct >= v.min) && (v.max === null || shownPct <= v.max);
+    const state: IpsState = shownPct === null || !hasRange ? 'none' : inside ? 'within' : 'breach';
+    return {
+      id: c.id, label: c.label,
+      actual: actualPct === null ? MISSING_MARKER : `${actualPct.toFixed(2)}%`,
+      target: v ? `${v.target}%` : MISSING_MARKER, range,
+      diffBps: diff === null ? MISSING_MARKER : `${diff >= 0 ? '+' : ''}${(diff * 100).toFixed(0)}`,
+      diffMoney: diff === null ? MISSING_MARKER : money((diff / 100) * total),
+      state, own: c.own, profileTarget: categoryText(c.profileValue), why,
+    };
+  });
+  const notes: string[] = [];
+  if (!r.profileAllocationLoaded) notes.push(`${NOT_LOADED(r.name)} The targets shown are the analyst's own.`);
+  const sum = r.categories.reduce((s, c) => s + (c.value?.target ?? 0), 0);
+  if (Math.abs(sum - 100) > 0.005) notes.push(`The targets add to ${Number(sum.toFixed(2))}%, not 100%.`);
+  for (const u of a.unplaced) notes.push(`In no category row: ${u.count} ${u.count === 1 ? 'holding' : 'holdings'} (${money(u.cr)} ${unitHeader(unit).replace(/[()]/g, '')}), ${u.why}.`);
+  notes.push('Actual is each category\'s market value over the book\'s; the difference is actual less target, in basis points and in money. Status: Within when the actual is inside the range; a row with no range has no status.');
+  return { shown: true, line: null, cols, rows, notes };
+}
+
+/** The status word of an allocation row. */
+export const allocationStatus = (r: AllocationRowVM): string => (r.state === 'within' ? WITHIN : r.state === 'breach' ? 'Outside range' : MISSING_MARKER);
 
 /** The live fmtActual. */
 export function ipsActualText(v: number, unit: IpsUnit): string {
@@ -113,20 +211,46 @@ export function schemeEvidence(a: IpsActual): string | null {
 }
 export const SCHEME_RULE = 'A scheme is one line whatever its plan, option, folio or holder; a PMS strategy or an AIF is one line by its record; a fund not identified joins the line its name gives; a share, a bond, a deposit, a REIT or InvIT is no scheme and is not on this row.';
 
-export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile: number, plan: CostPlan): IpsVM {
-  const p = profile >= 0 && profile < IPS_PROFILES.length ? profile : 2;
+/** CR-0027 round 2 (D268 A): the sentence under the table and on C-12 when a hybrid with no split on file is on no row; the
+ * live page's getIPSData prints the same words. */
+export function unsplitSentence(u: { cr: number; share: number } | null): string | null {
+  return u && u.cr > 0 ? `Hybrid funds with no equity and debt split on file: Rs ${u.cr.toFixed(2)} Cr (${(u.share * 100).toFixed(2)}% of the portfolio), on no row.` : null;
+}
+/** CR-0027 round 3 (R2-2): the second sentence, when holdings in no asset class the IPS rows read are held; the live page's
+ * getIPSData prints the same words. */
+export function unclassedSentence(u: { cr: number; share: number } | null): string | null {
+  return u && u.cr !== 0 ? `Holdings with no asset class for the IPS rows: Rs ${u.cr.toFixed(2)} Cr (${(u.share * 100).toFixed(2)}% of the portfolio), on no row.` : null;
+}
+
+/** CR-0027 round 4 (the owner's rulings of 22 Dec 2026): the third sentence, when arbitrage funds are held: their value the
+ * Debt row counts (the whole of each fund but the unhedged equity its portfolio data states); the live page's getIPSData
+ * prints the same words. */
+export function arbitrageSentence(u: { cr: number; share: number } | null): string | null {
+  return u && u.cr !== 0 ? `Arbitrage funds counted as debt for these rows: Rs ${u.cr.toFixed(2)} Cr (${(u.share * 100).toFixed(2)}% of the portfolio).` : null;
+}
+
+/** W-243 (release/batch-4): CR-0027's two sentences (unsplit, unclassed) and CR-0025's analyst's values and category allocation.
+ * CR-0027 round 4: the arbitrage sentence, last. */
+export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile: number, plan: CostPlan, unsplit: { cr: number; share: number } | null = null,
+  unclassed: { cr: number; share: number } | null = null, overrides: IpsOverrides = NO_IPS_OVERRIDES, allocation: AllocationVM | null = null,
+  arbitrage: { cr: number; share: number } | null = null): IpsVM {
+  const resolved = resolveIps(profile, overrides);
+  const p = resolved.index;
   const name = IPS_PROFILES[p]!;
+  const label = resolved.label;
+  const nil = (b: string): string => (b === '0%' ? 'Nil' : b);
   const sp = spans();
   let section = '', sub = '';
   const rows = IPS_ROWS.map((r, i): IpsRowVM => {
     if (r[0] !== null) section = r[0];
     if (r[0] !== null || r[1] !== null) sub = r[1] ?? '';
-    const bandRaw = r[3][p]!;
+    const lim = resolved.limits[r[4]];
+    const bandRaw = lim.band;
     const a = actuals[r[4]];
     const status = a.v === null ? null : ipsStatusText(a.v, bandRaw, r[5]);
     return {
       key: r[4], section, sub, particulars: r[4] === 'snScheme' && a.v !== null ? schemeParticulars(r[2], a.line) : r[2], sectionSpan: sp[i]!.sec, subSpan: sp[i]!.sub,
-      band: bandRaw === '0%' ? 'Nil' : bandRaw,
+      band: nil(bandRaw), profileBand: nil(lim.profileBand), own: lim.own,
       actual: a.v === null ? MISSING_MARKER : ipsActualText(a.v, r[5]),
       status: status ?? MISSING_MARKER,
       state: status === null ? 'none' : status === WITHIN ? 'within' : 'breach',
@@ -135,36 +259,50 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
     };
   });
   const dashes = rows.filter((r) => r.why !== null).map((r) => `${r.particulars}: not computed (${r.why}).`);
+  const adj = adjustedSentence(resolved);
+  const adjSlide = adjustedSlideSentence(resolved);
   const scheme = schemeEvidence(actuals.snScheme);
   const evidence = scheme === null ? [] : [scheme];
   const basis = `Equity and Debt are each class's market value plus the hybrid schemes' equity and debt sleeves, over the book's market value. The Portfolio Cost row is the whole book's weighted cost on the ${PLAN_WORD[plan]} plan.`;
+  const unsplitText = unsplitSentence(unsplit);
+  const unclassedText = unclassedSentence(unclassed);
+  const arbitrageText = arbitrageSentence(arbitrage);
+  const stated = [unsplitText, unclassedText, arbitrageText].filter((x): x is string => x !== null);
   return {
-    profile: p, profiles: IPS_PROFILES, plan,
-    header: `PARTICULARS FOR IPS NORM: ${name.toUpperCase()} (MIN TO MAX ALLOCATION RANGE)`,
+    profile: p, profiles: IPS_PROFILES, plan, resolved, label, allocation,
+    header: `PARTICULARS FOR IPS NORM: ${label.toUpperCase()} (MIN TO MAX ALLOCATION RANGE)`,
     rows,
+    unsplit: unsplitText,
+    unclassed: unclassedText,
+    arbitrage: arbitrageText,
     notes: [
+      ...(adj ? [adj] : []),
       'IPS norms per Centricity IPS Profiles. Ranges show the Min to Max band for the selected profile. Portfolio Actual sourced from the uploaded base file: equity mcap / single sector / single stock from Equity Analytics; single issuer & ratings from Debt Analytics (model groups AA & below incl. BBB); closed-ended from the Liquidity chart. "Within" = inside IPS range; a signed value shows the breach beyond the band.',
       basis,
       ...evidence,
       ...dashes,
     ],
     slide: {
-      title: `IPS profile compliance: ${name}`,
-      subtitle: `Profile: ${name}   |   Range = Min to Max band for the selected profile. Portfolio Actual from the portfolio file; closed-ended from Liquidity; single issuer / sector / stock from Analytics. "Within" = inside IPS range.`,
+      title: `IPS profile compliance: ${label}`,
+      subtitle: `Profile: ${label}   |   Range = Min to Max band for the selected profile. Portfolio Actual from the portfolio file; closed-ended from Liquidity; single issuer / sector / stock from Analytics. "Within" = inside IPS range.`,
       // CR-0024: after the dashes, so the slide's footnote keeps the reasons it showed; the row names the scheme
-      notes: [basis, ...dashes, ...evidence],
+      // W-243: CR-0027's two sentences first (D268 A: ahead of the other notes), then CR-0025's adjusted-profile sentence
+      // CR-0027 round 4: the arbitrage sentence after the other two
+      notes: [...stated, ...(adjSlide ? [adjSlide] : []), basis, ...dashes, ...evidence],
     },
   };
 }
 
 /** The screen's and C-12's view-model of a review: the family's look-through and the whole book's cost for the plan chosen
  * (the distributor of section 9 does not apply: the live row read the full-book cost). */
-export function ipsVMOf(inp: { review: Pick<Review, 'holdings' | 'totals' | 'assets' | 'liquidity'>; lookthrough: ReviewLookthrough | null; choice: CostChoice; erTable: ErTable | null; profile: number }): IpsVM {
+export function ipsVMOf(inp: { review: Pick<Review, 'holdings' | 'totals' | 'assets' | 'liquidity'> & { displayUnit?: DisplayUnit }; lookthrough: ReviewLookthrough | null; choice: CostChoice; erTable: ErTable | null; profile: number; overrides?: IpsOverrides }): IpsVM {
   const family = inp.lookthrough?.scopes.find((s) => s.basis.scope.kind === 'family') ?? null;
   const cost = portfolioCost(inp.review.holdings, { ...inp.choice, distributor: null }, inp.erTable);
-  const actuals = ipsActuals({
+  const ips: IpsInput = {
     holdings: inp.review.holdings, totals: inp.review.totals, assets: inp.review.assets, liquidity: inp.review.liquidity, family,
     lookthroughs: inp.lookthrough ? new Map(inp.lookthrough.holdings.map((x) => [x.holdingId, x])) : null, cost,
-  });
-  return buildIpsVM(actuals, inp.profile, inp.choice.plan);
+  };
+  const overrides = inp.overrides ?? NO_IPS_OVERRIDES;
+  const allocation = buildAllocationVM(resolveIps(inp.profile, overrides), categoryActuals(inp.review.holdings, inp.review.totals), inp.review.displayUnit ?? 'crore');
+  return buildIpsVM(ipsActuals(ips), inp.profile, inp.choice.plan, ipsUnsplitHybrid(ips), ipsUnclassed(ips), overrides, allocation, ipsArbitrage(ips));
 }

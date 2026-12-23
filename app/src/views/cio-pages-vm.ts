@@ -26,13 +26,15 @@ import { runInsights, type InsightRun } from '../insights/index.ts';
 import { nextFactsWithDetail, type ReadingInput } from '../insights/next-adapter.ts';
 import { page2Text as page2Lines } from '../insights/language/page2.ts';
 import { READING_LABEL, TAG_LABEL } from '../insights/language/bank/index.ts';
-import { bps, countDigits, date as dateText, fundName, money, moneyUnitOf, pct, sharePct } from '../insights/language/format.ts';
+import { bps, countDigits, date as dateText, fundName, money, moneyUnitOf, pct, sharePct, sharePctBeside } from '../insights/language/format.ts';
 import { figureLabelOf, SOURCE_WORDS, TEST_BASIS, type BaseKind, type SourceKind } from '../insights/evidence-labels.ts';
+import { evidenceRowsOf } from '../insights/language/bank/stage2-common.ts';
 import { readingOf as fundReadingOf, type ReadingRow } from '../insights/readings.ts';
 import { portfolioQuants } from '../engine/returns/quants.ts';
 import { dayToIso } from '../engine/dates.ts';
 import { scopeHoldingsOf } from './observations-vm.ts';
 import { formatIndian } from './format.ts';
+import type { IpsOverrides } from '../engine/ips-profiles.ts'; // W-241 (CR-0025)
 
 export const CIO_PAGE1_TITLE = 'Portfolio Observations';
 export const CIO_PAGE2_TITLE = 'Mutual Funds: how many funds do the same job';
@@ -80,6 +82,9 @@ export type CioInput = {
   performance: PerformanceResult | null;
   irrReturns: ReviewReturns | null;
   ipsProfile: number;
+  /** W-241 (CR-0025): the analyst's own IPS values over the profile (state.ipsAdjust.overrides), so the pages' IPS sentences
+   * read the bands section 2 and slide C-12 read; absent: none. Replaced on every change, never changed in place. */
+  ipsOverrides?: IpsOverrides;
   /** The Screener pack's reading inputs by scheme key; null without a pack (D-026: inputs of the readings only). */
   readings: ReadonlyMap<string, ReadingInput> | null;
   refs: CioRefs;
@@ -113,7 +118,7 @@ export function cioFactsOf(inp: CioInput, scope: ScopeLookthrough, asOf: string)
     ...(r.stocks ? { stocks: r.stocks } : {}),
     fundManagers: r.fundManagers, ...(r.fundManagersAsOf ? { fundManagersAsOf: r.fundManagersAsOf } : {}),
     ...(returns ? { scopeReturns: returns } : { noScopeReturnsWhy: inp.irrReturns ? 'the transactions (IRR) file has no line for this portfolio' : 'no transactions (IRR) file is accepted: no sleeve XIRR' }),
-    ipsProfile: inp.ipsProfile, ...(inp.cost ? { costChoice: inp.cost } : {}),
+    ipsProfile: inp.ipsProfile, ...(inp.ipsOverrides ? { ipsOverrides: inp.ipsOverrides } : {}), ...(inp.cost ? { costChoice: inp.cost } : {}),
   });
 }
 
@@ -126,7 +131,7 @@ export function cioRunOf(inp: CioInput, peek = false): CioRun | undefined {
   if (!scope) return { why: inp.lookthroughError ? `${CIO_NO_LOOKTHROUGH.replace(/\.$/, '')}: ${inp.lookthroughError}.` : CIO_NO_LOOKTHROUGH };
   const r = inp.refs;
   const key = [idOf(inp.review.holdings), idOf(inp.lookthrough), idOf(inp.performance), idOf(inp.irrReturns), idOf(inp.readings),
-    idOf(r.erTable), idOf(r.fundManagers), idOf(r.stocks), r.erAsOf ?? '', r.fundManagersAsOf ?? '', inp.ipsProfile, asOn.v, idOf(inp.cost)].join('|');
+    idOf(r.erTable), idOf(r.fundManagers), idOf(r.stocks), r.erAsOf ?? '', r.fundManagersAsOf ?? '', inp.ipsProfile, asOn.v, idOf(inp.cost), idOf(inp.ipsOverrides)].join('|');
   const hit = memo.get(scope);
   if (hit && hit.key === key) return hit.out;
   if (peek) return undefined;
@@ -324,7 +329,7 @@ function evidenceCtx(facts: PortfolioFacts, labelOf: (k: string) => string, all:
   };
 }
 
-function figureValue(e: Evidence, base: BaseKind): string {
+function figureValue(e: Evidence, base: BaseKind, limit?: number): string {
   if (typeof e.value === 'string') return e.value;
   const v = e.value;
   const share = !['ratio', 'count', 'text'].includes(base);
@@ -332,7 +337,7 @@ function figureValue(e: Evidence, base: BaseKind): string {
     // W-218 (V-199 item 3): an amount in the unit the item's text prints it in (Crore, or lakh under Rs 1 Cr)
     case 'cr': return money(v, moneyUnitOf([v]));
     case 'inr': return money(v / 1e7, moneyUnitOf([v / 1e7]));
-    case 'pct': return sharePct(v);
+    case 'pct': return limit === undefined ? sharePct(v) : sharePctBeside(v, limit);
     case 'bp': return bps(v);
     case 'count': return countDigits(v);
     case 'ratio': return share ? sharePct(v * 100) : formatIndian(v, 2);
@@ -359,12 +364,19 @@ function evidenceOf(item: PageItem, fs: readonly InsightFinding[], labelOf: (k: 
   const evidence = uniq(all.flatMap((f) => f.evidence), (e: Evidence) => `${e.metric}|${String(e.value)}|${e.source}`).filter((e) => !NO_RANK.test(e.metric));
   const tests = [...new Set([...item.findingIds.map(testOf), ...all.map((f) => f.testId), ...(item.rules ?? [])])];
   const testOfMetric = new Map(all.flatMap((f) => f.evidence.map((e) => [e.metric, f.testId] as const)));
+  // W-240: a share printed in the panel beside its test's limit prints with the decimals that keep it on its side of the limit
+  const limitOf = (e: Evidence): number | undefined => { const t = e.metric.split('.')[0]; const x = evidence.find((y) => y !== e && y.unit === 'pct' && typeof y.value === 'number' && y.metric.startsWith(`${t}.`) && figureLabelOf(y.metric, ctx.name)?.base === 'limit'); return typeof x?.value === 'number' ? x.value : undefined; };
   const figures = evidence.flatMap((e) => {
     const l = figureLabelOf(e.metric, ctx.name);
-    if (!l) return [];
+    if (!l) {
+      // W-211: a stage-2 test's figure, in the stage-2 bank's own plain words (language/bank/stage2-common.ts), the same panel
+      const g = all.find((f) => f.evidence.includes(e));
+      const row = g ? evidenceRowsOf({ ...g, evidence: [e] })[0] : undefined;
+      return row ? [{ label: row.label, value: row.value, base: row.base, source: row.source, asOf: row.asOf, id: e.metric, testId: g!.testId, num: e.value, unit: e.unit }] : [];
+    }
     const share = e.unit === 'ratio' && !['ratio', 'count', 'text'].includes(l.base);
     const srcs = ctx.sourcesOf(l.source, e.metric, all);
-    return [{ label: l.label, value: figureValue(e, l.base), base: ctx.baseWords(l.base, all), source: srcs.map(ctx.sourceWords).join('; '), asOf: [...new Set(srcs.map(ctx.sourceDate))].join('; '), id: e.metric,
+    return [{ label: l.label, value: figureValue(e, l.base, l.base === 'limit' ? undefined : limitOf(e)), base: ctx.baseWords(l.base, all), source: srcs.map(ctx.sourceWords).join('; '), asOf: [...new Set(srcs.map(ctx.sourceDate))].join('; '), id: e.metric,
       testId: testOfMetric.get(e.metric) ?? '', num: typeof e.value === 'number' && share ? e.value * 100 : e.value, unit: share ? 'pct' as const : e.unit }];
   });
   const contributions = companies.flatMap((c) => c.via.slice().sort((a, b) => b.valueCr - a.valueCr).map((v) => ({ c, v })));
@@ -388,6 +400,14 @@ function evidenceOf(item: PageItem, fs: readonly InsightFinding[], labelOf: (k: 
     fundCells: funds.map((r) => ({ label: fundName(r.label), valueCr: r.valueCr, sharePct: r.shareOfBookPct })),
     ids: { tests, figures: figures.map((f) => f.id) },
   };
+}
+
+/** W-211: the evidence panel of an item of another CIO page (the four stage-2 pages): the same panel, names, bases, sources
+ * and dates as page 1's, for the findings `fs` the item rests on; `pool` gives the names of every finding of the run. */
+export function cioEvidenceFor(facts: PortfolioFacts, item: PageItem, fs: readonly InsightFinding[], pool: readonly InsightFinding[]): CioEvidenceVM {
+  const labels = new Map(facts.funds.map((f) => [f.key, f.label]));
+  const labelOf = (k: string): string => labels.get(k) ?? k;
+  return evidenceOf(item, fs, labelOf, evidenceCtx(facts, labelOf, pool));
 }
 
 /** W-218: the evidence panel of any findings of a run (a supporting finding off page 1 included), as an item of their own
@@ -518,16 +538,26 @@ export function cioPage2VM(r: { run: InsightRun; facts: PortfolioFacts }): CioPa
 export type CioDeckItem = { kind: CioKind; text: string; edited: boolean };
 export type CioDeckPage1 = { sections: Array<{ kind: CioKind; heading: string; items: CioDeckItem[] }>; setAside: Array<{ kind: 'stale' | 'lint' }> };
 
+/** The text an item prints in the deck and in the workbook (W-221, review V-203 item 8: one rule for both): the analyst's
+ * edit, unless it is stale (the figures changed since it) or fails the deck's own text check (`clean`); then the engine's
+ * text, and why the edit is set aside. */
+export function cioPrintedText(i: Pick<CioItemVM, 'edit' | 'generated'>, clean: (t: string) => boolean): { text: string; edited: boolean; setAside: 'stale' | 'lint' | null } {
+  if (i.edit && !i.edit.stale && i.edit.text.trim() !== '' && clean(i.edit.text)) return { text: i.edit.text, edited: true, setAside: null };
+  return { text: i.generated, edited: false, setAside: i.edit ? (i.edit.stale ? 'stale' : 'lint') : null };
+}
+/** Why an edit is set aside, in the words the deck's foot and the workbook's note use. */
+export const CIO_SET_ASIDE: Readonly<Record<'stale' | 'lint', string>> = { stale: 'the figures changed since the edit', lint: 'the edit failed the deck\'s text check' };
+
 /** The ticked items in page order. A stale edit, or one that fails the deck's own text check (`clean`), is set aside: the
- * engine's text prints and the slide says so (C-13's rule). */
+ * engine's text prints and the slide says so (C-13's rule; cioPrintedText). */
 export function cioDeckPage1(vm: CioPage1VM, clean: (t: string) => boolean): CioDeckPage1 {
   const setAside: CioDeckPage1['setAside'] = [];
   const sections = vm.sections.map((s) => ({
     kind: s.kind, heading: s.heading,
     items: s.items.filter((i) => i.inDeck).map((i): CioDeckItem => {
-      if (i.edit && !i.edit.stale && i.edit.text.trim() !== '' && clean(i.edit.text)) return { kind: s.kind, text: i.edit.text, edited: true };
-      if (i.edit) setAside.push({ kind: i.edit.stale ? 'stale' : 'lint' });
-      return { kind: s.kind, text: i.generated, edited: false };
+      const p = cioPrintedText(i, clean);
+      if (p.setAside) setAside.push({ kind: p.setAside });
+      return { kind: s.kind, text: p.text, edited: p.edited };
     }),
   })).filter((s) => s.items.length > 0);
   return { sections, setAside };

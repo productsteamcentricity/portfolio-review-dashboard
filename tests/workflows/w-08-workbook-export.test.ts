@@ -220,7 +220,7 @@ describe('W-8 step 1: the base file is accepted; the download goes through the c
     assert.deepEqual(titles, ['Sample Client A', 'Sample Client B']);
     // W-89 (E-86): Observations (§14 sheet 6) after Distributor Allocation, before the look-through sheets
     const expected = [SHEETS.readMe, SHEETS.sources, SHEETS.holdings, SHEETS.overview, SHEETS.clients, SHEETS.distributors,
-      SHEETS.observations, SHEETS.cioPage1, SHEETS.cioPage2, SHEETS.equityAnalytics, SHEETS.debtAnalytics, SHEETS.overlap, SHEETS.fundHouses, ...clientSheetNames(titles), SHEETS.performance, SHEETS.audit, SHEETS.manifest]; // W-114 (D8): Fund Houses after Overlap; W-205 round 3: the two CIO pages after Observations
+      SHEETS.observations, SHEETS.cioPage1, SHEETS.cioPage2, SHEETS.cioQuality, SHEETS.cioCost, SHEETS.cioDebt, SHEETS.cioAlternates, SHEETS.cioLookthrough, SHEETS.cioLiquidity, SHEETS.cioPoints, SHEETS.cioMethodology, SHEETS.equityAnalytics, SHEETS.debtAnalytics, SHEETS.overlap, SHEETS.fundHouses, ...clientSheetNames(titles), SHEETS.performance, SHEETS.audit, SHEETS.manifest]; // W-114 (D8): Fund Houses after Overlap; W-205 round 3: the two CIO pages after Observations; W-211: the four supporting pages after them; W-232: the four stage-3 pages after those
     assert.deepEqual(names(book(w)), expected);
     // the Read Me lists the same sheets (all but the _manifest) in the same order, and no sheet is left out
     const readMe = tab(book(w), SHEETS.readMe);

@@ -35,7 +35,7 @@ import { buildOverlapVM } from '../../app/src/views/overlap.ts';
 import { selectOverlap } from '../../app/src/engine/overlap.ts';
 import { notCoveredPointer, notCoveredSentence, renderC17 } from '../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
 const asBytes = (x: unknown): Uint8Array => (x instanceof Uint8Array ? x : new Uint8Array(x as ArrayBuffer));
-import { addChrome } from '../../app/src/exports/pptx/chrome.ts';
+import { chromeSlide } from '../../app/src/exports/pptx/chrome.ts';
 import { sectionErrorOf } from '../../app/src/views/error-card.ts';
 import { renderC08 } from '../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
 import { CONTINUED, renderC21, SUBTOTAL_NOTE } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
@@ -565,7 +565,8 @@ describe('the workbook: the look-through sheets', () => {
     assert.ok(at > 0);
     assert.deepEqual(names.slice(at, at + 3), ['Equity Analytics', 'Debt Analytics', 'Overlap']);
     // W-89 (E-86): §14 sheet 6, Observations, sits just before them; W-205 round 3: then the two CIO pages
-    assert.deepEqual(names.slice(at - 3, at), ['Observations', 'Portfolio Observations', 'Funds Doing the Same Job']);
+    // W-211: then the four supporting CIO pages; W-232: then the four stage-3 CIO pages
+    assert.deepEqual(names.slice(at - 11, at), ['Observations', 'Portfolio Observations', 'Funds Doing the Same Job', 'Fund Quality and Risk', 'Cost Efficiency', 'Debt Portfolio', 'PMS and AIF', 'Economic Look-through', 'Liquidity and Cash Flow', 'Discussion Points', 'Data and Methodology']);
     for (const n of ['Equity Analytics', 'Debt Analytics']) {
       const t = sheetTable(sheetByName(wb, n));
       assert.equal(t[1]![1], 'Family', `${n}: its first row names the scope`);
@@ -772,7 +773,7 @@ function deckWiring(o: { renderers?: Record<string, ContentRenderer>; before?: (
 test('C1: the after-build scan refuses a deck with a slide that does not show the marker\'s text; no file, a message', async () => {
   // The stub draws the marker SHAPE (frame-build's own check passes) with other words: only the text scan can catch it.
   const stub: ContentRenderer = (pptx, s, ctx) => {
-    addChrome(pptx.addSlide(), { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker ? 'Draft copy only' : null, footnote: '' });
+    chromeSlide(pptx, { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker ? 'Draft copy only' : null, footnote: '' });
     return { pages: 1, charts: [] };
   };
   const w = deckWiring({ renderers: { 'C-08': stub } });
@@ -997,7 +998,7 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     // the slides that print no look-through figure stay as they were: no mark on them
     for (const s of slides) {
       const t = slideText(s);
-      if (UP.test(t)) assert.ok(s.shapes.some((o) => /^C-(07|13|14|15|16|17|44|45) /.test(o.name)), `slide ${s.index} marked only where a look-through figure is printed`); // W-205 round 3: the CIO pages read the look-through
+      if (UP.test(t)) assert.ok(s.shapes.some((o) => /^C-(07|13|14|15|16|17|44|45|46|47|48|49) /.test(o.name)), `slide ${s.index} marked only where a look-through figure is printed`); // W-205 round 3: the CIO pages read the look-through; W-211: so do C-46 to C-49
     }
   });
 
@@ -1368,8 +1369,8 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
     // SHA-256 of the base main 5ba8f3e's output, same inputs and clock (computed on the base before this change); W-109a
     // re-took both: docProps/app.xml names Cambria as the one font used, every other part byte-identical to the base's.
     const base: Record<string, string> = {
-      'syn-standard': '094382c9f0f4fe3f1dcc5c9b2f1c8c4c46b0e0a76e2ab29b102ceb06170695be',
-      'family-a': '3956b7299a386f9973b98e17cb675de626c499b6e2a259d847951b67c4c9bb70',
+      'syn-standard': 'd2e83977e4e06f521256e54b5255c4a8cd6a87e036f7e9f60bd4c361d6bf6949',
+      'family-a': '632e0bba7f9f9490025e652c85b72f69e8af521849d1f6bd8092521ab659a30c',
     };
     for (const [id, sha] of Object.entries(base)) {
       const { store } = storeOf(id);

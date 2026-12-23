@@ -10,7 +10,7 @@
   "major": "Cambria",
   "minor": "Cambria"
  },
- "parts": ["[Content_Types].xml","_rels/.rels","docProps/app.xml","docProps/core.xml","ppt/_rels/presentation.xml.rels","ppt/theme/theme1.xml","ppt/presentation.xml","ppt/presProps.xml","ppt/tableStyles.xml","ppt/viewProps.xml","ppt/slideLayouts/slideLayout1.xml","ppt/slideLayouts/_rels/slideLayout1.xml.rels","ppt/slides/slide1.xml","ppt/slides/_rels/slide1.xml.rels","ppt/notesSlides/notesSlide1.xml","ppt/notesSlides/_rels/notesSlide1.xml.rels","ppt/slideMasters/slideMaster1.xml","ppt/slideMasters/_rels/slideMaster1.xml.rels","ppt/notesMasters/notesMaster1.xml","ppt/notesMasters/_rels/notesMaster1.xml.rels","ppt/media/image-1-1.png","ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx","ppt/charts/_rels/chart1.xml.rels","ppt/charts/chart1.xml","ppt/embeddings/Microsoft_Excel_Worksheet2.xlsx","ppt/charts/_rels/chart2.xml.rels","ppt/charts/chart2.xml"],
+ "parts": ["[Content_Types].xml","_rels/.rels","docProps/app.xml","docProps/core.xml","ppt/_rels/presentation.xml.rels","ppt/theme/theme1.xml","ppt/presentation.xml","ppt/presProps.xml","ppt/tableStyles.xml","ppt/viewProps.xml","ppt/slideLayouts/slideLayout1.xml","ppt/slideLayouts/_rels/slideLayout1.xml.rels","ppt/slideLayouts/slideLayout2.xml","ppt/slideLayouts/_rels/slideLayout2.xml.rels","ppt/slides/slide1.xml","ppt/slides/_rels/slide1.xml.rels","ppt/notesSlides/notesSlide1.xml","ppt/notesSlides/_rels/notesSlide1.xml.rels","ppt/slideMasters/slideMaster1.xml","ppt/slideMasters/_rels/slideMaster1.xml.rels","ppt/notesMasters/notesMaster1.xml","ppt/notesMasters/_rels/notesMaster1.xml.rels","ppt/media/image-1002-1.png","ppt/embeddings/Microsoft_Excel_Worksheet1.xlsx","ppt/charts/_rels/chart1.xml.rels","ppt/charts/chart1.xml","ppt/embeddings/Microsoft_Excel_Worksheet2.xlsx","ppt/charts/_rels/chart2.xml.rels","ppt/charts/chart2.xml"],
  "slides": [
   {
    "index": 1,
@@ -47,16 +47,16 @@
     {
      "kind": "shape",
      "id": 4,
-     "name": "chrome title",
+     "name": "chrome footer band",
      "descr": "",
-     "box": [13,10.1,738,47.5],
+     "box": [0,520.6,960,19.4],
      "rot": 0,
      "geom": "rect",
-     "fill": null,
+     "fill": "000000",
      "line": null,
-     "anchor": "ctr",
-     "insets": [0,0,0,0],
-     "runs": ["ASSET ALLOCATION|22|Cambria|FFFFFF|b"]
+     "anchor": null,
+     "insets": null,
+     "runs": []
     },
     {
      "kind": "picture",
@@ -74,7 +74,21 @@
     },
     {
      "kind": "shape",
-     "id": 6,
+     "id": 2,
+     "name": "chrome title",
+     "descr": "",
+     "box": [13,10.1,738,47.5],
+     "rot": 0,
+     "geom": "rect",
+     "fill": null,
+     "line": null,
+     "anchor": "ctr",
+     "insets": [0,0,0,0],
+     "runs": ["ASSET ALLOCATION|22|Cambria|FFFFFF|b"]
+    },
+    {
+     "kind": "shape",
+     "id": 3,
      "name": "chrome footnote",
      "descr": "",
      "box": [13,498.2,931,18.7],
@@ -88,21 +102,7 @@
     },
     {
      "kind": "shape",
-     "id": 7,
-     "name": "chrome footer band",
-     "descr": "",
-     "box": [0,520.6,960,19.4],
-     "rot": 0,
-     "geom": "rect",
-     "fill": "000000",
-     "line": null,
-     "anchor": null,
-     "insets": null,
-     "runs": []
-    },
-    {
-     "kind": "shape",
-     "id": 8,
+     "id": 4,
      "name": "chrome preview marker",
      "descr": "",
      "box": [13,520.6,931,19.4],
@@ -116,7 +116,7 @@
     },
     {
      "kind": "shape",
-     "id": 9,
+     "id": 5,
      "name": "C-08 kpi invested tile",
      "descr": "",
      "box": [13,76,154,47.5],
@@ -133,7 +133,7 @@
     },
     {
      "kind": "shape",
-     "id": 10,
+     "id": 6,
      "name": "C-08 kpi invested strip",
      "descr": "",
      "box": [13,76,154,4],
@@ -147,7 +147,7 @@
     },
     {
      "kind": "shape",
-     "id": 11,
+     "id": 7,
      "name": "C-08 kpi invested value",
      "descr": "",
      "box": [19,82,142,22],
@@ -161,7 +161,7 @@
     },
     {
      "kind": "shape",
-     "id": 12,
+     "id": 8,
      "name": "C-08 kpi invested label",
      "descr": "",
      "box": [19,104,142,15],
@@ -175,7 +175,7 @@
     },
     {
      "kind": "shape",
-     "id": 13,
+     "id": 9,
      "name": "C-08 kpi cmv tile",
      "descr": "",
      "box": [173.5,76,154,47.5],
@@ -192,7 +192,7 @@
     },
     {
      "kind": "shape",
-     "id": 14,
+     "id": 10,
      "name": "C-08 kpi cmv strip",
      "descr": "",
      "box": [173.5,76,154,4],
@@ -206,7 +206,7 @@
     },
     {
      "kind": "shape",
-     "id": 15,
+     "id": 11,
      "name": "C-08 kpi cmv value",
      "descr": "",
      "box": [179.5,82,142,22],
@@ -220,7 +220,7 @@
     },
     {
      "kind": "shape",
-     "id": 16,
+     "id": 12,
      "name": "C-08 kpi cmv label",
      "descr": "",
      "box": [179.5,104,142,15],
@@ -234,7 +234,7 @@
     },
     {
      "kind": "shape",
-     "id": 17,
+     "id": 13,
      "name": "C-08 kpi gain tile",
      "descr": "",
      "box": [334,76,154,47.5],
@@ -251,7 +251,7 @@
     },
     {
      "kind": "shape",
-     "id": 18,
+     "id": 14,
      "name": "C-08 kpi gain strip",
      "descr": "",
      "box": [334,76,154,4],
@@ -265,7 +265,7 @@
     },
     {
      "kind": "shape",
-     "id": 19,
+     "id": 15,
      "name": "C-08 kpi gain value",
      "descr": "",
      "box": [340,82,142,22],
@@ -279,7 +279,7 @@
     },
     {
      "kind": "shape",
-     "id": 20,
+     "id": 16,
      "name": "C-08 kpi gain label",
      "descr": "",
      "box": [340,104,142,15],
@@ -293,7 +293,7 @@
     },
     {
      "kind": "shape",
-     "id": 21,
+     "id": 17,
      "name": "C-08 section label block",
      "descr": "",
      "box": [13,143,8.6,17.3],
@@ -307,7 +307,7 @@
     },
     {
      "kind": "shape",
-     "id": 22,
+     "id": 18,
      "name": "C-08 section label",
      "descr": "",
      "box": [25.6,143,462.4,17.3],
@@ -321,7 +321,7 @@
     },
     {
      "kind": "table",
-     "id": 23,
+     "id": 19,
      "name": "C-08 table",
      "descr": "",
      "box": [13,168.5,475,229.2],
@@ -334,7 +334,7 @@
     },
     {
      "kind": "shape",
-     "id": 24,
+     "id": 20,
      "name": "C-08 asset panel",
      "descr": "",
      "box": [504,72,443,209.5],
@@ -351,7 +351,7 @@
     },
     {
      "kind": "shape",
-     "id": 25,
+     "id": 21,
      "name": "C-08 asset panel title",
      "descr": "",
      "box": [514,75,423,15],
@@ -365,7 +365,7 @@
     },
     {
      "kind": "chart",
-     "id": 26,
+     "id": 22,
      "name": "C-08 asset pie",
      "descr": "Pie chart of asset classes by share of total market value",
      "box": [615.5,91.5,220,190],
@@ -379,7 +379,7 @@
     },
     {
      "kind": "shape",
-     "id": 27,
+     "id": 23,
      "name": "C-08 liquidity panel",
      "descr": "",
      "box": [504,285.5,443,209.5],
@@ -396,7 +396,7 @@
     },
     {
      "kind": "shape",
-     "id": 28,
+     "id": 24,
      "name": "C-08 liquidity panel title",
      "descr": "",
      "box": [514,288.5,423,15],
@@ -410,7 +410,7 @@
     },
     {
      "kind": "chart",
-     "id": 29,
+     "id": 25,
      "name": "C-08 liquidity pie",
      "descr": "Pie chart of liquidity categories by share of total market value",
      "box": [615.5,305,220,190],

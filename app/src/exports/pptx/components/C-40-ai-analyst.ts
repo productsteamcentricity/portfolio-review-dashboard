@@ -13,7 +13,7 @@ import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import type { AiaResult } from '../../../engine/ai-analyst/types.ts';
 import type { DisplayUnit } from '../../../model/review.ts';
-import { addChrome, colour, FONT, typeSize, type ColourToken } from '../chrome.ts';
+import { chromeSlide, colour, FONT, typeSize, type ColourToken } from '../chrome.ts';
 import { kpiTile, sectionLabel } from '../blocks.ts';
 import { inchBox } from '../units.ts';
 import { xmlSafe } from '../postprocess.ts';
@@ -86,8 +86,7 @@ function renderSummary(pptx: PptxPresentation, P: AiaResult, unit: DisplayUnit, 
   const s = c40Summary(P, unit);
   const draft = slideProse(c40Draft(P));
   const f = fitFootnote([draft, `Amounts in ${unitName(unit)}.`], measure, [draft]);
-  const slide = pptx.addSlide();
-  addChrome(slide, { title: `${C40_TITLE} — Rebalancing Plan`, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: f.text });
+  const slide = chromeSlide(pptx, { title: `${C40_TITLE} — Rebalancing Plan`, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: f.text });
   addOverflow(slide, f.overflow, notes);
   sectionLabel(slide, 13, 76, 900, { text: 'Executive summary (draft)', name: `${C40_ID} section label` });
   s.kpis.forEach((k, i) => kpiTile(slide, 13 + i * 164, 101.5, { display: { text: k.value, marker: null, footnoteStatus: null, negative: false }, label: k.label, name: `${C40_ID} kpi ${i + 1}` }));

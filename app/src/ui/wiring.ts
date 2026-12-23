@@ -77,7 +77,8 @@ export type ClientUploads = {
   bondsDate?: UploadDate | null;
 };
 
-export type LogoAsset = { id: string; label: string; dataUri: string; widthPx: number; heightPx: number };
+/** dataUri: the form for a dark ground; darkUri: a built-in logo's form for a light ground (views/logo.ts, CR-0022). */
+export type LogoAsset = { id: string; label: string; dataUri: string; darkUri?: string; widthPx: number; heightPx: number };
 export type ExportResult = { kind: 'pptx' | 'xlsx'; fileName: string; bytes: number; sha256: string; audit: Omit<AuditEntry, 'id'> };
 /** A31: a deck of the picker, saved, with the plan ids it holds in deck order; or no file, with the reason. */
 export type FrameDeckExport =

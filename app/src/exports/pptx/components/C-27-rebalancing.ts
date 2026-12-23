@@ -11,7 +11,7 @@
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
-import { addChrome, colour, FONT, type ColourToken, type Logo } from '../chrome.ts';
+import { chromeSlide, colour, FONT, type ColourToken, type Logo } from '../chrome.ts';
 import { sectionLabel } from '../blocks.ts';
 import { paginateTable } from '../paginate.ts';
 import { inchBox } from '../units.ts';
@@ -78,8 +78,7 @@ export function renderWide(pptx: PptxPresentation, input: WideSpec): WideResult 
   const overflowNotes: string[] = [];
   pages.forEach((page, p) => {
     const f = foot();
-    const slide = pptx.addSlide();
-    addChrome(slide, { title: spec.title, page: p + 1, pages: pages.length, logo: spec.logo, previewMarker: spec.previewMarker, footnote: f.text });
+    const slide = chromeSlide(pptx, { title: spec.title, page: p + 1, pages: pages.length, logo: spec.logo, previewMarker: spec.previewMarker, footnote: f.text });
     addOverflow(slide, f.overflow, overflowNotes);
     sectionLabel(slide, 13, 76, 900, { text: page.continued ? `${spec.label} (continued)` : spec.label, name: `${spec.id} section label` });
     if (page.rows.length > 0) {

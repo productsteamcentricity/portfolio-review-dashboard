@@ -29,7 +29,9 @@ import { FACTS_SCHEMA } from './facts.ts';
 import type { LookthroughSeries } from '../model/lookthrough.ts';
 import type { ScopeReturns } from '../model/returns.ts';
 import { companyIdentity, type StockIndex } from '../engine/lookthrough/company.ts';
-import { IPS_PROFILES, IPS_ROWS, inUnit, ipsActuals, ipsDeviation, parseIpsRange } from '../engine/ips.ts';
+import { IPS_PROFILES, IPS_ROWS, inUnit, ipsActuals, ipsDeviation } from '../engine/ips.ts';
+// W-241 (CR-0025): the limits and bands are the IPS section's own, the chosen profile with the analyst's values on top
+import { NO_IPS_OVERRIDES, resolveIps, type IpsOverrides, type ResolvedIps } from '../engine/ips-profiles.ts';
 import type { DetailFacts, ExposureFacts, ExposureLine, FundDetail, HoldingDetail, IpsCostFact, IpsFacts, IpsLimits, IpsRowFact, SleeveReturn, WeightLine } from './facts.ts';
 // W-205 (D243.1): the IPS table's own computation for the scope
 import { AIF_DEFAULT, GROUP_ORDER, PMS_DEFAULT, portfolioCost, type CostChoice, type CostScheme } from '../engine/cost.ts';
@@ -246,7 +248,7 @@ function positionsOf(scope: ScopeLookthrough): Value<{ total: number; unique: nu
 // dates), the benchmark's name (the IRR file's instrument node, else the fund's returns row); the scope's equity and debt
 // blocks, the not-looked-through holdings and the fund houses (ScopeLookthrough); the managers the fund-manager history
 // marks current (FUND_MGR, keyed as the AI Analyst reads it, by the matcher's key); the IRR file's asset-class nodes; the
-// IPS profile's limits (engine/ips.ts IPS_ROWS, parseIpsRange). A debt issuer's key is the company identity of its name
+// IPS profile's limits (engine/ips-profiles.ts resolveIps, as the IPS section reads them: W-241). A debt issuer's key is the company identity of its name
 // (engine/lookthrough/company.ts companyIdentity with the stock index), so a share and the same company's paper meet.
 
 export type NextDetailInput = NextFactsInput & {
@@ -258,6 +260,8 @@ export type NextDetailInput = NextFactsInput & {
   scopeReturns?: ScopeReturns | null; noScopeReturnsWhy?: string;
   /** The IPS profile chosen (index of IPS_PROFILES); absent: no profile. */
   ipsProfile?: number | null; noProfileWhy?: string;
+  /** W-241 (CR-0025): the analyst's own values over the profile, as section 2 and slide C-12 read them; absent: none. */
+  ipsOverrides?: IpsOverrides;
   /** W-205: the cost section's choice (plan, the analyst's ratios); absent: Regular, none. The IPS cost row reads it. */
   costChoice?: CostChoice;
 };
@@ -304,14 +308,20 @@ function managersOf(h: Holding, input: NextDetailInput): Value<string[]> {
   return have(names, 'label', { sources: ['FUND_MGR'], method: `${D_METHOD} FUND_MGR, the stints marked current`, ...(input.fundManagersAsOf ? { asOf: input.fundManagersAsOf } : {}) });
 }
 
+/** W-241: the profile's name as the CIO sentences write it ("the {profile} profile's ceiling"): the bare name, or, once the
+ * analyst has changed a value of it for the family, the name with "(adjusted by the analyst)", so a sentence never gives the
+ * analyst's own band as the house profile's (section 2 and slide C-12 say "<name> profile, adjusted by the analyst"). */
+export const ipsProfileWord = (r: ResolvedIps): string => (r.adjusted ? `${r.name} (adjusted by the analyst)` : r.name);
+
 function profileFrom(input: NextDetailInput): Value<IpsLimits> {
   const i = input.ipsProfile;
   if (i === undefined || i === null || !(i >= 0 && i < IPS_PROFILES.length)) return gap(STATUS.NOT_AVAILABLE, input.noProfileWhy ?? 'no IPS profile is chosen for this review');
-  const max = (k: string): number | null => { const r = IPS_ROWS.find((x) => x[4] === k); const b = r ? parseIpsRange(r[3][i]!) : null; return b ? b.max : null; };
+  const res = resolveIps(i, input.ipsOverrides ?? NO_IPS_OVERRIDES);
+  const max = (k: string): number | null => { const r = IPS_ROWS.find((x) => x[4] === k); return r ? res.limits[r[4]].max : null; };
   const v = { cost: max('portCost'), issuer: max('snIssuer'), sector: max('snSector'), stock: max('snStock'), scheme: max('snScheme'), amc: max('snAMC') };
   if (Object.values(v).some((x) => x === null)) return gap(STATUS.INVALID_SOURCE, 'a limit of the IPS profile table does not read as a number');
-  return have<IpsLimits>({ profile: IPS_PROFILES[i]!, costCeilingBp: v.cost!, singleIssuerDebtPct: v.issuer!, singleSectorEquityPct: v.sector!, singleStockPct: v.stock!, singleSchemePct: v.scheme!, singleAmcPct: v.amc! },
-    'label', { sources: ['IPS_ROWS'], method: `${D_METHOD} engine/ips.ts IPS_ROWS, the ${IPS_PROFILES[i]} profile's upper bounds (a proxy for the client's own plan)` });
+  return have<IpsLimits>({ profile: ipsProfileWord(res), costCeilingBp: v.cost!, singleIssuerDebtPct: v.issuer!, singleSectorEquityPct: v.sector!, singleStockPct: v.stock!, singleSchemePct: v.scheme!, singleAmcPct: v.amc! },
+    'label', { sources: ['IPS_ROWS'], method: `${D_METHOD} engine/ips-profiles.ts resolveIps, the ${IPS_PROFILES[i]} profile's upper bounds with the analyst's values (a proxy for the client's own plan)` });
 }
 
 function benchmarkOf(h: Holding, fund: FundFact | undefined, input: NextDetailInput): Value<string> {
@@ -352,12 +362,14 @@ function ipsFrom(input: NextDetailInput, profile: Value<IpsLimits>): Value<IpsFa
   // the Single Scheme row reads the largest holding row (engine/ips.ts): its holding, named where the page cites the row
   const rowCr = (h: (typeof held)[number]): number => (h.inclusion.status === 'included' && h.cmv.kind === 'value' ? h.cmv.v : 0);
   const largestRow = held.length > 0 ? [...held].sort((a, b) => rowCr(b) - rowCr(a) || (a.instrumentName < b.instrumentName ? -1 : 1))[0]!.instrumentName : null;
+  const res = resolveIps(i, input.ipsOverrides ?? NO_IPS_OVERRIDES);
   const rows: IpsRowFact[] = IPS_ROWS.map((r) => {
-    const band = r[3][i]!;
-    const b = parseIpsRange(band);
+    const lim = res.limits[r[4]];
+    const band = lim.band;
+    const b = { min: lim.min, max: lim.max };
     const a = actuals[r[4]];
     const dev = a.v === null ? null : ipsDeviation(a.v, band, r[5]);
-    return { key: r[4], particulars: r[2], band, min: b?.min ?? 0, max: b?.max ?? 0, unit: r[5], actual: a.v === null ? null : inUnit(a.v, r[5]), why: a.why, breach: dev !== null && dev !== 0, deviation: dev,
+    return { key: r[4], particulars: r[2], band, min: b.min, max: b.max, unit: r[5], actual: a.v === null ? null : inUnit(a.v, r[5]), why: a.why, breach: dev !== null && dev !== 0, deviation: dev,
       ...(r[4] === 'snScheme' ? { subject: largestRow } : {}) };
   });
   const bp = (xs: readonly CostScheme[]): number => xs.reduce((t, s) => t + (s.contrib ?? 0), 0) * 1e4;
@@ -382,7 +394,7 @@ function ipsFrom(input: NextDetailInput, profile: Value<IpsLimits>): Value<IpsFa
     plan: cost.plan, bookCr: cost.totalCmv, bp: cost.fullWtdSum * 1e4, disclosed: { bp: bp(disclosed), cr: cr(disclosed) }, assumed,
     noFeeCr: cr(cost.schemes.filter((s) => s.source === 'sgb' || s.source === 'no-fee')), blankCr: cr(cost.schemes.filter((s) => s.er == null)),
   } : null;
-  return have<IpsFacts>({ profile: IPS_PROFILES[i]!, rows, cost: costFact }, 'label', { sources: ['IPS_ROWS', 'MF_ER_TABLE'], method: `${D_METHOD} engine/ips.ts ipsActuals on the scope (the IPS table's own computation)` });
+  return have<IpsFacts>({ profile: ipsProfileWord(res), rows, cost: costFact }, 'label', { sources: ['IPS_ROWS', 'MF_ER_TABLE'], method: `${D_METHOD} engine/ips.ts ipsActuals on the scope (the IPS table's own computation)` });
 }
 
 /** PortfolioFacts with the part-2 detail. Pure: the same inputs give the same facts. */

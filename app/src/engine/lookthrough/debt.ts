@@ -13,7 +13,10 @@ import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import { blockOf, exposureOf, publicBlock, type Item } from './block.ts';
 import { addAmount, buildSeries, DEBT_OTHERS_THRESHOLD_PCT, underLabel, type Amount } from './others-rule.ts';
-import { GROUP_ORDER, groupAmounts, ratingBuckets, type RatingMap } from './ratings.ts';
+import { GROUP_ORDER, groupAmounts, ratingBuckets, ratingOf, type RatingMap } from './ratings.ts';
+
+/** The rating group of cash and cash equivalents (GROUP_ORDER's last). */
+const CASH_GROUP = 'Cash & Equivalents';
 import { isCommodityHolding, type Block } from './provider.ts';
 import { debtSleeveWeight, SUM_TOLERANCE } from './hybrid.ts';
 
@@ -135,12 +138,19 @@ export function computeDebt(items: readonly Item[], map: RatingMap, mfPerf: Bloc
   const sector = new Map<string, Amount>();
   const rating = new Map<string, Amount>();
   const issuer = new Map<string, Amount>();
+  const cashByHolding: DebtLookthrough['cashByHolding'] = [];
   for (const x of b.members) {
     const s = x.lt.debt!;
     const exp = exposureOf(x, 'debt');
+    let cash = 0;
     for (const r of s.sectors) addAmount(sector, r.label, r.label, (r.pct / 100) * exp);
-    for (const r of s.ratings) addAmount(rating, r.label, r.label, (r.pct / 100) * exp);
+    for (const r of s.ratings) {
+      addAmount(rating, r.label, r.label, (r.pct / 100) * exp);
+      // CR-0027 round 3: the holding's own cash, by the rating map's group (as groupAmounts reads it)
+      if (ratingOf(map, r.label)?.group === CASH_GROUP) cash += (r.pct / 100) * exp;
+    }
     for (const r of s.issuers) addAmount(issuer, r.label, r.label, (r.pct / 100) * exp);
+    cashByHolding.push({ holdingId: x.h.id, exposureCr: exp, cashCr: cash });
   }
   const ratings = [...rating.values()];
   const common = { basis: 'debt-exposure' as const, exposure: b.total, prov: b.prov };
@@ -155,5 +165,6 @@ export function computeDebt(items: readonly Item[], map: RatingMap, mfPerf: Bloc
     issuers: buildSeries({ ...common, dimension: 'issuer', amounts: [...issuer.values()], rule: under, foldedLabel: folded('issuers'), restLabel: REST_ISSUERS }),
     ...debtAverages(items, mfPerf, new Set(b.members.map((x) => x.h.id))),
     issuerCoverage: issuerCoverage(b.members),
+    cashByHolding,
   };
 }

@@ -458,6 +458,12 @@ export type DebtLookthrough = LookthroughBlock & {
     /** The holdings whose scheme has no figure, in review order. */
     without: HoldingId[];
   };
+  /**
+   * CR-0027 round 3 (additive): per debt holding of the block, in review order, its debt exposure and the part of it in the
+   * "Cash & Equivalents" rating group, crore (the rating map's group, as `ratingGroups` reads it). The IPS cash row weighs
+   * each holding's cash share by the debt the IPS Debt row counts for it (engine/ips.ts).
+   */
+  cashByHolding: Array<{ holdingId: HoldingId; exposureCr: number; cashCr: number }>;
 };
 
 // ---------------------------------------------------------------------------------------------------------------

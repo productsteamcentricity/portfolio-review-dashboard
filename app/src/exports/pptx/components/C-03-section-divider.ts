@@ -8,7 +8,7 @@ import type { PptxPresentation } from '../pptxgen-types.ts';
 import { colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
 import { xmlSafe } from '../postprocess.ts';
 import { inchBox, type Box } from '../units.ts';
-import { addDividerArt, addFooter, addPlaceholderLogo, PLACEHOLDER_BAND, type FrameSlideObject } from './placeholder-chrome.ts';
+import { addDividerArt, addPreviewMarker, footBandSlide, PLACEHOLDER_BAND, type FrameSlideObject } from './placeholder-chrome.ts';
 
 export const C03_ID = 'C-03';
 
@@ -24,13 +24,12 @@ export const C03_NAMES = { circle: 'C-03 circle', ring: 'C-03 ring', line: 'C-03
 export type DividerOptions = { title: string; logo: Logo | null; previewMarker: string | null };
 
 export function renderC03(pptx: PptxPresentation, opts: DividerOptions): void {
-  const slide = pptx.addSlide() as FrameSlideObject;
+  const slide = footBandSlide(pptx, opts.logo);
   slide.background = { color: colour('white') };
   addDividerArt(slide, C03_NAMES);
   slide.addText(xmlSafe(opts.title), {
     ...inchBox(C03_LAYOUT.title), fontFace: FONT, fontSize: typeSize('dividerTitle'), bold: true, color: colour('ink'),
     align: 'center', valign: 'middle', margin: NO_MARGIN, wrap: true, objectName: C03_NAMES.title,
   });
-  addFooter(slide, { previewMarker: opts.previewMarker, band: PLACEHOLDER_BAND });
-  if (opts.logo) addPlaceholderLogo(slide, opts.logo);
+  addPreviewMarker(slide, opts.previewMarker);
 }

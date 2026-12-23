@@ -491,7 +491,13 @@ for (const id of FAMILIES) {
         assert.ok(ol.filter((x) => x[0] === 'Fund').every((x) => typeof x[col(ol, /^As On$/)] === 'number'), 'each fund of the pair with its company-list date');
       }
       // F8 and F11: NOT BUILT (no Portfolio Quants, no fund-quality score): no such column or sheet
-      assert.equal(r.book.cells.some((c) => typeof c.v === 'string' && /sharpe|alpha \(|risk-adjusted|fund quality|INSUFFICIENT EVIDENCE/i.test(c.v)), false);
+      // CR-0020: the CIO page "Fund quality and risk" (its sheet, its Read Me row, its Audit Log line) is a page of readings in
+      // words and tables with no score, rank or rating; its own title is the one "fund quality" allowed, and the sheet is checked
+      // for such a column below. Any other fund-quality wording (a score, a rating, a rank) still fails here.
+      assert.equal(r.book.cells.some((c) => typeof c.v === 'string' && /sharpe|alpha \(|risk-adjusted|fund quality(?! and risk)|INSUFFICIENT EVIDENCE/i.test(c.v)), false);
+      const fq = sheet(r, 'Fund Quality and Risk');
+      assert.ok(fq.length > 0, 'the Fund Quality and Risk sheet is written');
+      assert.equal(fq.flat().some((v) => typeof v === 'string' && /\b(?:scores?|scored|rank(?:s|ed|ing)?|ratings?|rated)\b|sharpe|INSUFFICIENT EVIDENCE/i.test(v)), false, 'no score, rank or rating column in the Fund Quality and Risk sheet');
     });
   });
 }

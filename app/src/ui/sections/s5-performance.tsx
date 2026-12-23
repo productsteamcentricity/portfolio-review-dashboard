@@ -4,6 +4,8 @@
 // (C-20a, s5-quants.tsx).
 
 import { useMemo } from 'preact/hooks';
+import { Fragment } from 'preact';
+import { CioReadingFor } from '../components/cio-reading.tsx'; // W-211
 import type { AppState, Store } from '../store.ts';
 import type { PerformanceBucketVM, PerformancePlan } from '../../views/performance.ts';
 import { buildPerformanceVM } from '../../views/performance.ts';
@@ -21,6 +23,7 @@ export function S5Performance({ store, state }: { store: Store; state: AppState 
   const labels = state.review?.labels.clients;
   const vm = useMemo(() => buildPerformanceVM(state.performance, plan, { clientLabels: labels }), [state.performance, plan, labels]);
   if (state.review === null) return null;
+  const firstAlt = vm.buckets.find((b) => b.key === 'PMS' || b.key === 'AIF')?.key ?? null;
   return (
     <>
       <Group id="group-performance" title="Performance" note={vm.directAvailable ? PLAN_LABEL[vm.plan] : 'Regular plans'}>
@@ -37,7 +40,13 @@ export function S5Performance({ store, state }: { store: Store; state: AppState 
         {vm.empty && state.performance !== null ? <p class="muted">{vm.empty}</p> : null}
         {vm.notes.length ? <ul class="plain-list notes">{vm.notes.map((n) => <li key={n}>{n}</li>)}</ul> : null}
       </Group>
-      {vm.buckets.map((b) => <PerformanceBucket key={`${vm.plan}-${b.key}`} b={b} />)}
+      {vm.buckets.map((b) => (
+        <Fragment key={`${vm.plan}-${b.key}`}>
+          {/* W-211 (D257): PMS and AIF, at the top of the first of the two buckets */}
+          {b.key === firstAlt ? <CioReadingFor store={store} state={state} page="alternates" /> : null}
+          <PerformanceBucket b={b} />
+        </Fragment>
+      ))}
       {vm.weighted ? (
         <Group id="group-weighted-returns" title={vm.weighted.title}>
           <div class="table-scroll" tabIndex={0} role="region" aria-label={vm.weighted.title}>

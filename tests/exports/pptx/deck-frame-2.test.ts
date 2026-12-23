@@ -13,7 +13,7 @@ import { buildDeckFromIds, buildSectionsDeck, buildSelectedDeck, type ContentRen
 import { renderC08 } from '../../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
 import { C05_NAMES, DISCLAIMER_PLACEHOLDER, disclaimerGuard } from '../../../app/src/exports/pptx/components/C-05-disclaimer.ts';
 import { C06_NAMES, CLOSING_DEFAULT_TEXT } from '../../../app/src/exports/pptx/components/C-06-closing.ts';
-import { addChrome } from '../../../app/src/exports/pptx/chrome.ts';
+import { chromeSlide } from '../../../app/src/exports/pptx/chrome.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
 import { slideInventory, type Slide } from '../../helpers/slide-inventory.ts';
@@ -26,7 +26,7 @@ const MARKER = 'Preview build, not for client use';
 const TEXT = 'Synthetic approved disclaimer, paragraph one.\nSynthetic paragraph two & <three>.';
 
 const synth: ContentRenderer = (pptx, s, ctx) => {
-  addChrome(pptx.addSlide(), { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: '' });
+  chromeSlide(pptx, { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: '' });
   return { pages: 1, charts: [] };
 };
 const vm = standardVM();
@@ -208,7 +208,7 @@ test('(e) one source of truth: the plan derives rule, section and renderer list 
   assert.deepEqual(planDrift(altered({ id: 'elsewhere' })), ['section elsewhere is not in the deck plan']);
   assert.deepEqual(planDrift(altered({ components: [{ id: 'C-34', name: 'x', include: 'always', variants: [], status: 'not started' }] })), ['C-34 is in portfolio-overview in the manifest, not in the plan']);
   // Renderer list: manifest.ts RENDERED_COMPONENTS, plus the frame slides of this folder.
-  assert.deepEqual(RENDERED_COMPONENTS, ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-13', 'C-14', 'C-15', 'C-16', 'C-17', 'C-18', 'C-19', 'C-20', 'C-21', 'C-22', 'C-23', 'C-24', 'C-25', 'C-26', 'C-27', 'C-28', 'C-29', 'C-34', 'C-35', 'C-36', 'C-37', 'C-38', 'C-40', 'C-44', 'C-45']); // CR-0020 C-44 and C-45; W-176 C-34 to C-38; A33 adds C-11, C-15, C-16, C-17; A35 C-07, C-13, C-14; W-117a C-09; W-117b C-10; W-171 C-04; C-20b C-20
+  assert.deepEqual(RENDERED_COMPONENTS, ['C-04', 'C-07', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-13', 'C-14', 'C-15', 'C-16', 'C-17', 'C-18', 'C-19', 'C-20', 'C-21', 'C-22', 'C-23', 'C-24', 'C-25', 'C-26', 'C-27', 'C-28', 'C-29', 'C-34', 'C-35', 'C-36', 'C-37', 'C-38', 'C-40', 'C-44', 'C-45', 'C-46', 'C-47', 'C-48', 'C-49', 'C-50', 'C-51', 'C-52', 'C-53']); // W-232 C-50 to C-53; W-211 C-46 to C-49; CR-0020 C-44 and C-45; W-176 C-34 to C-38; A33 adds C-11, C-15, C-16, C-17; A35 C-07, C-13, C-14; W-117a C-09; W-117b C-10; W-171 C-04; C-20b C-20
   assert.deepEqual(['C-01', 'C-02', 'C-03:x', 'C-05', 'C-06', 'C-08', 'C-21', 'C-07', 'C-25', 'C-41'].map((id) => isBuilt(id)), [true, true, true, true, true, true, true, true, true, false]); // A35: C-07 built; W-120: C-02 built; W-175: C-25 built
   // C-08's rule 'always' comes from slide-manifest.json: present with no statement.
   assert.equal(buildDeckManifest({ mode: 'RO', data: {} }).slides.find((s) => s.id === 'C-08')!.dataPresent, true);
@@ -253,7 +253,7 @@ test('(h) closing: native, white ground, the closing text 40 pt bold black, the 
   const logo = c.shapes.find((o) => o.name === 'placeholder logo')!;
   assert.ok(Math.abs(logo.x + logo.w - 946.8) <= 0.05 && Math.abs(logo.y + logo.h - 520) <= 0.05);
   assert.equal(c.shapes.find((o) => o.name === 'chrome preview marker')!.text, MARKER);
-  assert.deepEqual(c.shapes.filter((o) => o.kind === 'picture').map((o) => o.name), [C06_NAMES.picture, 'placeholder logo']);
+  assert.deepEqual(c.shapes.filter((o) => o.kind === 'picture').map((o) => o.name), ['placeholder logo', C06_NAMES.picture]); // CR-0022: the logo is the layout's
   const own = await deckOf(['annexure'], { closingText: 'Synthetic closing' });
   assert.equal(own.slides[5]!.shapes.find((o) => o.name === C06_NAMES.text)!.text, 'Synthetic closing');
 });

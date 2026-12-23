@@ -1,15 +1,16 @@
 // CIO-F1 (new): one issuer across debt funds and direct bonds. FRAMEWORK a: each issuer's share of all the debt the book
 // holds (the debt funds' and hybrids' debt sleeves through their issuer lists, and the bonds held directly through the bonds
-// file; exposure.ts). Relevant when an issuer is at least the IPS profile's single-issuer limit (15% without a profile).
+// file; exposure.ts). Relevant when an issuer is above the IPS profile's single-issuer limit (15% without a profile), at the
+// two decimals the IPS table judges a limit at (exposure.ts aboveIpsMax; D270: an issuer exactly at the limit is inside it).
 // Sovereign paper and cash lines are no issuer concentration: counted apart (guard noted). Issuers are matched across
 // sources by the company identity of their names (engine/lookthrough/company.ts): no group map exists, so one group's
-// different companies stay apart. Positive: no issuer at the limit and the debt of high quality by value.
+// different companies stay apart. Positive: no issuer above the limit and the debt of high quality by value.
 
 import type { CioTest, DraftFinding } from '../finding.ts';
 import { evidenceClassOf } from '../finding.ts';
 import { PART2_DEFAULTS } from '../defaults.ts';
 import { draft, positiveAllowed } from '../draft.ts';
-import { detailOf, exposures, profileOf, sumCr } from '../exposure.ts';
+import { aboveIpsMax, detailOf, exposures, profileOf, sumCr } from '../exposure.ts';
 import { absent, asOfOf, bookOf, clean, derived, shareSeverity } from '../shared.ts';
 
 export type F1Figures = {
@@ -35,7 +36,7 @@ export const CIO_F1: CioTest = {
     const asOfs = det.d.debt.kind === 'value' ? [asOfOf(det.d.debt, facts.asOf)] : [];
     const cls = evidenceClassOf({ coverage, asOfs, reviewAsOf: facts.asOf });
     const guards = ex.sovereignCr > 0 ? [{ code: 'sovereign-excluded' as const, subjects: ['sovereign'], effect: 'excluded' as const }] : [];
-    const findings: DraftFinding[] = ex.issuers.filter((i) => (i.totalCr / ex.debtCr) * 100 >= limitPct).map((i) => {
+    const findings: DraftFinding[] = ex.issuers.filter((i) => aboveIpsMax((i.totalCr / ex.debtCr) * 100, limitPct)).map((i) => {
       const figures: F1Figures = {
         issuer: { key: i.key, label: i.label }, totalCr: i.totalCr, pctOfDebt: clean((i.totalCr / ex.debtCr) * 100), directCr: i.directCr, viaFundsCr: i.viaFundsCr,
         lines: new Set(i.via.map((v) => v.line)).size, debtCr: ex.debtCr, limitPct, sovereignCr: ex.sovereignCr, coverage: clean(coverage),
@@ -54,7 +55,7 @@ export const CIO_F1: CioTest = {
       findings.push(draft({ subjects: ['book:debt'], valueCr: ex.debtCr, bookCr: book.cr, severity: 'positive', material: true, cls, coverage, figures,
         evidence: [derived(facts, 'f1.highGradePctOfCredit', hg, 'pct'), derived(facts, 'f1.largestPctOfDebt', figures.largest?.pctOfDebt ?? 0, 'pct', coverage)], guards }));
     }
-    if (findings.length === 0) return { kind: 'silent', reason: `no issuer is ${limitPct}% of the debt` };
+    if (findings.length === 0) return { kind: 'silent', reason: `no issuer is above ${limitPct}% of the debt` };
     return { kind: 'findings', findings };
   },
 };

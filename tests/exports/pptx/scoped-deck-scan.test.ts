@@ -234,7 +234,9 @@ describe('W-118c: a deck made for one client or one adviser holds nothing of ano
     const per = (sc: string): number => sections.filter((d) => d.scope === sc).length;
     // W-186 (D213 (5)): Gamma's PMS has a base-file XIRR, so its contributors slide (C-24) is drawn without an IRR file, as
     // live, and the analytics section is offered: 3. W-185: its SWOT has a sentence, so the observations section is offered too: 4
-    assert.deepEqual(['family', 'Alpha', 'Beta', 'Gamma', 'East', 'West'].map(per), [6, 5, 5, 4, 4, 4]);
+    // CR-0020 (the eight further CIO pages, drawn at every scope): an adviser's holdings and performance section now carries a
+    // CIO page with a line ticked by default (C-46, fund quality and risk), so it is offered: 5
+    assert.deepEqual(['family', 'Alpha', 'Beta', 'Gamma', 'East', 'West'].map(per), [6, 5, 5, 4, 5, 5]);
   });
 
   for (const which of ['typed', 'untyped'] as const) {

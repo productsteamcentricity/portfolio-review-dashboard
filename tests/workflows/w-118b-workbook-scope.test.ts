@@ -70,6 +70,8 @@ function ready(): { store: Store; w: NodeWiring; extras: WorkbookExtra[] } {
   return { store, w, extras };
 }
 
+// W-211: the four supporting CIO page sheets, after the two CIO page sheets
+const CIO_S2 = [SHEETS.cioQuality, SHEETS.cioCost, SHEETS.cioDebt, SHEETS.cioAlternates, SHEETS.cioLookthrough, SHEETS.cioLiquidity, SHEETS.cioPoints, SHEETS.cioMethodology]; // W-232: with the four stage-3 pages
 const tab = (wb: ReadWorkbook, name: string): Rows => sheetTable(sheetByName(wb, name)) as Rows;
 const names = (wb: ReadWorkbook): string[] => wb.sheets.map((x) => x.name);
 const col = (rows: Rows, header: string): number => { const i = rows[0]!.indexOf(header); assert.ok(i >= 0, `no column "${header}"`); return i; };
@@ -244,7 +246,7 @@ describe('W-118b2: the workbook follows the scope picked on the page', () => {
         const clientSheet = kind === 'client' ? [clientSheetNames(buildHoldingsVM(review).clients.map((c) => c.title))[buildHoldingsVM(review).clients.findIndex((c) => ds.clientIds.includes(c.key))]!] : [];
         // W-205 round 3: the two CIO pages of the scope picked, after Observations, naming the scope in their first row
         for (const sh of [SHEETS.cioPage1, SHEETS.cioPage2]) assert.ok(tab(wb, sh)[1]!.includes(`Scope: ${ds.label}`), `${sh}: the scope`);
-        assert.deepEqual(names(wb), [SHEETS.readMe, SHEETS.sources, SHEETS.overview, SHEETS.observations, SHEETS.cioPage1, SHEETS.cioPage2, SHEETS.equityAnalytics, SHEETS.debtAnalytics, SHEETS.overlap, SHEETS.fundHouses, ...clientSheet, SHEETS.audit, SHEETS.manifest]);
+        assert.deepEqual(names(wb), [SHEETS.readMe, SHEETS.sources, SHEETS.overview, SHEETS.observations, SHEETS.cioPage1, SHEETS.cioPage2, ...CIO_S2, SHEETS.equityAnalytics, SHEETS.debtAnalytics, SHEETS.overlap, SHEETS.fundHouses, ...clientSheet, SHEETS.audit, SHEETS.manifest]);
 
         // W-126 (D48): the scoped Portfolio Overview, cell by cell
         assert.ok(checkScopedOverview(wb, s, key) > 0);
@@ -344,8 +346,12 @@ describe('W-118b2: the workbook follows the scope picked on the page', () => {
         const inAmounts = inScope.flatMap((h) => (h.cmv.kind === 'value' ? [h.cmv.v] : []));
         const outAmounts = outScope.flatMap((h) => (h.cmv.kind === 'value' ? [h.cmv.v] : [])).filter((v) => !inAmounts.some((x) => Math.abs(x - v) < 1e-12));
         assert.ok(outAmounts.length > 0);
+        // W-211: the average line value of the scope's PMS and AIF lines (CIO-G1) is not a holding's amount, though in this synthetic
+        // book (values in steps of equal size) the mean of one adviser's eight lines equals a line of the other adviser
+        const average = (r: Rows[number]): boolean => r[0] === 'Figure' && String(r[r.length - 1] ?? '').includes('insights.g1.averageTicketCr');
         for (const sh of wb.sheets) {
-          for (const r of sheetTable(sh) as Rows) for (const v of r) if (typeof v === 'number') assert.ok(!outAmounts.some((x) => Math.abs(x - v) < 1e-12), `${key}: ${sh.name} holds the amount ${v} of a holding outside the scope`);
+          // W-232: the same CIO-G1 figure rows under the PMS and AIF discussion point
+          for (const r of sheetTable(sh) as Rows) { if ((sh.name === SHEETS.cioAlternates || sh.name === SHEETS.cioPoints) && average(r)) continue; for (const v of r) if (typeof v === 'number') assert.ok(!outAmounts.some((x) => Math.abs(x - v) < 1e-12), `${key}: ${sh.name} holds the amount ${v} of a holding outside the scope`); }
         }
       }
     });
@@ -549,7 +555,9 @@ describe('W-118b2: the workbook follows the scope picked on the page', () => {
       const outAmounts = outScope.flatMap((h) => [h.cmv, h.invested].flatMap((v) => (v.kind === 'value' ? [v.v] : []))).filter((v) => !inAmounts.some((x) => Math.abs(x - v) < 1e-12));
       assert.ok(outAmounts.length > 0);
       const bad = [...outAmounts, ...outAmounts.map((v) => fromCrore(v, unit))];
-      for (const sh of wb.sheets) for (const r of sheetTable(sh) as Rows) for (const v of r) if (typeof v === 'number') { assert.ok(!bad.some((x) => Math.abs(x - v) < 1e-12), `${key}: ${sh.name} holds ${v}, an amount outside the scope`); scanned++; }
+      // W-211: the PMS and AIF sheet's "Minimum ticket (Rs Cr)" column is the regulator's minimum (0.5 or 1 Crore), not a holding's amount
+      const ticketCol = (rows: Rows): number => { const h = rows.find((r) => r[0] === 'Header'); return h ? h.indexOf('Minimum ticket (Rs Cr)') : -1; };
+      for (const sh of wb.sheets) { const rows = sheetTable(sh) as Rows; const tc = sh.name === SHEETS.cioAlternates ? ticketCol(rows) : -1; for (const r of rows) r.forEach((v, i) => { if (typeof v !== 'number' || (i === tc && r[0] === 'Row')) return; assert.ok(!bad.some((x) => Math.abs(x - v) < 1e-12), `${key}: ${sh.name} holds ${v}, an amount outside the scope`); scanned++; }); }
     }
     assert.ok(cells >= 5 && scanned > 0);
     assert.equal(advisers, 2);

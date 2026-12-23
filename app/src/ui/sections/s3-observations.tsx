@@ -28,6 +28,7 @@ import { boxLines, keptLine, SWOT_QUADRANTS, SWOT_TITLE } from '../../observatio
 import { cioRunOfState, cioStateOf } from '../store.ts';
 import { cioEditOf, cioPage1VM } from '../../views/cio-pages-vm.ts';
 import { CioPage1 } from '../components/cio-page1.tsx';
+import { CioStage3For } from '../components/cio-stage3.tsx'; // W-232: Discussion points, after Portfolio Observations
 
 export function S3Observations({ store, state }: { store: Store; state: AppState }) {
   const review = state.review;
@@ -70,6 +71,7 @@ export function S3Observations({ store, state }: { store: Store; state: AppState
           />
         )
         : <p class="empty-lead" id="cio-page1-none">{run && 'why' in run ? run.why : 'Portfolio Observations: the engine wrote no page for this portfolio (its value is missing).'}</p>}
+      {page1 ? <CioStage3For store={store} state={state} page="points" /> : null}
       <details class="cio-earlier" id="cio-earlier">
         <summary>Earlier observation cards</summary>
         <label class="cio-tick" for="cio-earlier-deck">

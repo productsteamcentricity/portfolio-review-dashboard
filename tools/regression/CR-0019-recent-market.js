@@ -137,7 +137,8 @@ async function main() {
   const noteSp = (r7.xml.match(/<p:sp>[\s\S]*?<\/p:sp>/g) || []).find(sp => /Data as on/.test(sp)) || '', bulSp = (r8.xml.match(/<p:sp>[\s\S]*?<\/p:sp>/g) || []).find(sp => /Brent/.test(sp)) || '';
   ok(/ i="1"/.test(noteSp) && !/ i="0"/.test(noteSp) && /algn="r"/.test(noteSp) && (bulSp.match(/<a:buChar\b/g) || []).length === 8, '2f. the note is in italics at the right; slide 8 has eight bullet paragraphs');
   const pics = [r7, r8].map(s => (s.xml.match(/<p:pic>/g) || []).length), media = own.names.filter(n => /^ppt\/media\//.test(n) && !/\/$/.test(n)).length;
-  ok(pics.join() === '1,1' && media === own.slides.length && !/<c:chart\b/.test(r7.xml + r8.xml), '2g. no picture on either slide but the logo (pictures ' + pics.join(',') + '; media parts ' + media + ' for ' + own.slides.length + ' slides)');
+  /* CR-0022: the logo is an object of the slide layout, so it is the deck's one media part and no slide holds a picture */
+  ok(pics.join() === '0,0' && media === 1 && !/<c:chart\b/.test(r7.xml + r8.xml), '2g. no picture on either slide; the logo is the layout\'s, the one media part (pictures ' + pics.join(',') + '; media parts ' + media + ' for ' + own.slides.length + ' slides)');
   const inside = x => (x.match(/<a:off x="(-?\d+)" y="(-?\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"\/>/g) || []).every(m => {
     const v = /x="(-?\d+)" y="(-?\d+)"\/><a:ext cx="(\d+)" cy="(\d+)"/.exec(m).slice(1).map(Number);
     return v[0] >= 0 && v[1] >= 0 && v[0] + v[2] <= 12192000 + 1000 && v[1] + v[3] <= 6858000 + 1000; });
