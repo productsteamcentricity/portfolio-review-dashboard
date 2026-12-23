@@ -59,7 +59,7 @@ export async function liveSide(id: string): Promise<LiveSide> {
     const ips = getIps(model);
     g.__PORT_COST_FULL = keep;
     // W-235: at a client scope the page hands the adapter the family's model too (its performance sheet, as the new dashboard)
-    return { model, familyModel: scopeKey === 'family' ? null : live.model, scopeKey, asOf: iso(b.asOn.day), ref, stocks: REFS.stocks!, erTable: er, ips: { profileIdx: 2, profs: ips.profs, rows: ips.rows, actuals: ips.actuals }, cost };
+    return { model, familyModel: scopeKey === 'family' ? null : live.model, scopeKey, asOf: iso(b.asOn.day), ref, stocks: REFS.stocks!, erTable: er, ips: { profileIdx: 2, profs: ips.profs, rows: ips.rows, actuals: ips.actuals, schemeLine: ips.snSchemeOf ?? null }, cost };
   };
   return { model: live.model, g, input };
 }

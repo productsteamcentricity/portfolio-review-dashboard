@@ -63,6 +63,52 @@ export const pct = (p: number): string => (p > 0 && roundTo(p, 0) === 0 ? `${gro
 
 /** A difference of two percentages, given in basis points: 88 -> "88 basis points". */
 export const bps = (b: number): string => { const r = roundTo(b, 0); return `${grouped(r, 0)} basis point${Math.abs(r) === 1 ? '' : 's'}`; };
+/** W-247 (KI-539): a figure beside a limit, and the side of it the verdict takes ("above" the limit, or not). */
+export type BesideLimit = { limit: number; above: boolean };
+const isBeside = (x: unknown): x is BesideLimit => typeof x === 'object' && x !== null && typeof (x as BesideLimit).limit === 'number'
+  && Number.isFinite((x as BesideLimit).limit) && typeof (x as BesideLimit).above === 'boolean';
+const bpsAt = (b: number, dp: number): string => `${grouped(roundTo(b, dp), dp)} basis points`;
+/** W-247 (KI-539): basis points printed beside a ceiling, on the side the verdict takes: whole basis points, or one decimal
+ * (up to four) when the whole figure would sit on the ceiling while the verdict is above it (75.3 above a ceiling of 75 ->
+ * "75.3 basis points", never "75 basis points"). A figure judged inside never prints above the ceiling: when its whole
+ * figure would, it prints the ceiling's own. With no verdict given, as bps(). */
+export function bpsBeside(b: number, beside: unknown): string {
+  if (!isBeside(beside) || !Number.isFinite(b)) return bps(b);
+  const { limit, above } = beside;
+  if (above ? roundTo(b, 0) > limit : roundTo(b, 0) <= limit) return bps(b);
+  if (!above) return bps(limit);
+  for (let dp = 1; dp <= 4; dp++) if (roundTo(b, dp) > limit) return bpsAt(b, dp);
+  return bpsAt(b, 4);
+}
+/** W-247 (KI-539): a distance across a limit in basis points (a positive amount above a ceiling): whole basis points, or the
+ * first decimal place (up to four) that shows it, so a real distance never prints "0 basis points". */
+export function bpsAcross(b: number): string {
+  if (!(b > 0) || roundTo(b, 0) !== 0) return bps(b);
+  for (let dp = 1; dp <= 4; dp++) if (roundTo(b, dp) !== 0) return bpsAt(b, dp);
+  return bpsAt(b, 4);
+}
+/** W-247 (KI-539): an amount across a limit (beyond a cap, above a ceiling or a band) in a sentence's unit; when that unit
+ * would print a real amount as nil ("Rs 0.00 Cr", "Rs 0.0 lakh") it prints in whole rupees ("Rs 18,000"), the smaller unit
+ * the house style allows beside Crore or lakh in one sentence. */
+export function moneyAcross(cr: number, unit: MoneyUnit = moneyUnitOf([cr])): string {
+  const s = money(cr, unit);
+  return cr > 0 && unit !== 'rupees' && !/[1-9]/.test(s) ? money(cr, 'rupees') : s;
+}
+/** W-247 (KI-539): an amount across a limit in a table's Crore column: two decimals, or the first place (up to seven, a rupee)
+ * that shows it ("Rs 0.003 Cr", never "Rs 0.00 Cr"). */
+export function crAcross(cr: number): string {
+  if (!(cr > 0) || roundTo(cr, 2) !== 0) return money(cr, 'Cr');
+  for (let dp = 3; dp <= 7; dp++) if (roundTo(cr, dp) !== 0) return `Rs ${grouped(cr, dp)} Cr`;
+  return money(cr, 'Cr');
+}
+/** W-247 (KI-539): an amount in Crore beside a threshold in Crore it is under (a line against the minimum ticket): two
+ * decimals, or the first place (up to seven, a rupee) that prints it under the threshold as printed at that place, so a line
+ * under the ticket never prints as the ticket ("Rs 0.4996 Cr" beside a ticket of Rs 0.50 Cr, never "Rs 0.50 Cr"). */
+export function crBeside(cr: number, threshold: number): string {
+  if (!(cr < threshold) || roundTo(cr, 2) < roundTo(threshold, 2)) return money(cr, 'Cr');
+  for (let dp = 3; dp <= 7; dp++) if (roundTo(cr, dp) < roundTo(threshold, dp)) return `Rs ${grouped(cr, dp)} Cr`;
+  return money(cr, 'Cr');
+}
 /** The number of a basis-point figure alone, for a list that names the unit once ("by 50, 30 and 10 basis points"). */
 export const bpsNumber = (b: number): string => grouped(roundTo(b, 0), 0);
 

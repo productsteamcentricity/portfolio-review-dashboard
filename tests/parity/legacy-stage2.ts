@@ -50,7 +50,7 @@ export async function liveStage2(id: string, legacyFactsOf: (i: Any) => Portfoli
   const ref = g.REFDATA;
   const facts = legacyFactsOf({
     model: live.model, scopeKey: 'family', asOf: iso(b.asOn.day), ref, stocks: buildStockIndex(refdataBlock('STOCK_RET') as never), erTable: g.MF_ER_TABLE ?? null,
-    ips: { profileIdx: 2, profs: ips.profs, rows: ips.rows, actuals: ips.actuals }, cost,
+    ips: { profileIdx: 2, profs: ips.profs, rows: ips.rows, actuals: ips.actuals, schemeLine: ips.snSchemeOf ?? null }, cost,
   });
   const withS2 = withLegacyStage2({ model: live.model, facts, ref, asOnText: b.asOn.text, benchAsOf: benchRetOf().asOf, erTable: g.MF_ER_TABLE ?? null });
   return { facts, withS2, model: live.model };

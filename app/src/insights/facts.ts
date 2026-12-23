@@ -201,8 +201,11 @@ export type DetailFacts = {
 export type IpsRowFact = {
   key: string; particulars: string; band: string; min: number; max: number; unit: 'pct' | 'bps' | 'yrs';
   actual: number | null; why: string | null; breach: boolean; deviation: number | null;
-  /** W-205 round 2: the holding the row reads, where the row is one holding's (Single Scheme: the largest holding row). */
+  /** W-205 round 2, W-247 (KI-544): what the row reads, where it is one line's: the Single Scheme row reads the largest scheme
+   * in scope with its plans, options, folios and holders added (CR-0024), named by its largest holding's name. */
   subject?: string | null;
+  /** W-247: the holdings that line adds (1: one holding). */
+  subjectHoldings?: number | null;
 };
 /** The IPS "Portfolio Cost" row's figure split by where each part comes from (engine/cost.ts portfolioCost, the plan the
  * cost section has chosen): fees disclosed in the Expense Ratio file (or entered by the analyst), and the fee the cost

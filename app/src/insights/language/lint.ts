@@ -221,7 +221,7 @@ export function lintRepeatedFigures(paragraph: string): LanguageLintFinding[] {
     // a gap on the client's own cash flows (XIRR) is another measure than the published returns' gap: its basis points are
     // its own figure even when they happen to equal the other
     const ownFlows = /\bXIRR\b|cash flows/.test(s);
-    const here = new Set([...s.matchAll(/Rs [\d,]+(?:\.\d+)? (?:Cr|lakh)|\d[\d,]*(?:\.\d+)?%|\d[\d,]* basis points?/g)].map((m) => (ownFlows && /basis/.test(m[0]) ? `xirr:${m[0]}` : m[0])));
+    const here = new Set([...s.matchAll(/Rs [\d,]+(?:\.\d+)? (?:Cr|lakh)|\d[\d,]*(?:\.\d+)?%|\d[\d,]*(?:\.\d+)? basis points?/g)].map((m) => (ownFlows && /basis/.test(m[0]) ? `xirr:${m[0]}` : m[0])));
     for (const t of here) if (seen.has(t)) out.push({ rule: 'repeated figure', text: paragraph, message: `${t} is printed in two sentences` });
     for (const t of here) seen.add(t);
   }

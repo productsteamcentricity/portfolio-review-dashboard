@@ -258,8 +258,9 @@ describe('D246 N5: a nil band (made-up profile): a limit of none, never the tigh
   });
 });
 
-// W-205 round 3 (the Moderator's item 1): the IPS single-scheme row is the largest single holding line in the portfolio;
-// the page says which line that is, or that it is one of the scheme's own two holdings
+// W-205 round 3 (the Moderator's item 1): where the IPS single-scheme row reads another figure than the claim's line, the
+// page says which line the row reads. W-247 (KI-544): since CR-0024 the row reads the largest scheme with its plans, options,
+// folios and holders added, and the sentence says so (never that the table reads each holding apart)
 describe('round 3: the IPS single-scheme row named for what it reads', () => {
   const summedBook = (other: number, a: number, b: number, subject: string, actual: number): PortfolioFacts => {
     const f = withDetail(book([
@@ -273,12 +274,12 @@ describe('round 3: the IPS single-scheme row named for what it reads', () => {
   const textOf = (f: PortfolioFacts): string => runInsights(f).text.page1!.sections.flatMap((s) => s.items.map((i) => i.text)).join('\n');
   test('the largest line is another holding (a PMS): it is named as the largest single line in the portfolio', () => {
     const t = textOf(summedBook(1.5, 1.2, 0.8, 'Line X Regular', 15));
-    assert.match(t, /the IPS table reads each holding line apart, and the largest single line in the portfolio, Line X Regular, is 15\.0%\./);
+    assert.match(t, /the IPS table's Single Scheme row reads the largest scheme with its plans, options, folios and holders added, Line X Regular, at 15\.0%\./);
     assert.doesNotMatch(t, /its largest holding/);
   });
   test('the largest line is one of the scheme\'s own holdings: said so, with no other name', () => {
     const t = textOf(summedBook(0.5, 1.4, 0.6, 'Fund F Regular', 14));
-    assert.match(t, /the IPS table reads each holding line apart, and the larger of them on its own is 14\.0%\./);
+    assert.match(t, /the IPS table's Single Scheme row reads 14\.0% for the largest scheme, its plans, options, folios and holders added\./);
   });
 });
 
