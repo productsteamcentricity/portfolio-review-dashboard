@@ -20,6 +20,36 @@ on:
       - .npmrc
       - scripts/build.mjs
       - scripts/validation/check-next.mjs
+      # Every data file the new app's build reads, by name (tests/next/pages-workflow.test.mjs holds the list equal to
+      # the build's own: REFDATA_BLOCKS of scripts/build.mjs and the data files that app/src imports).
+      - data/owner/fund-aliases.json
+      - data/owner/model-portfolios.json
+      - data/owner/rating-map.json
+      - data/owner/tax-rules.json
+      - data/refdata/AIF_PERF.json
+      - data/refdata/BENCH_RET.json
+      - data/refdata/DEBT_ANALYTICS.json
+      - data/refdata/EQUITY_ANALYTICS.json
+      - data/refdata/FUND_MGR.json
+      - data/refdata/FUND_MGR_META.json
+      - data/refdata/FUND_RANKS_CODES.json
+      - data/refdata/HYBRID_ANALYTICS.json
+      - data/refdata/MARKET_UPDATE.json
+      - data/refdata/MF_BENCHMARKS.json
+      - data/refdata/MF_ER_TABLE.json
+      - data/refdata/MF_PERF.json
+      - data/refdata/MF_PERF_DIRECT.json
+      - data/refdata/MF_RISK.json
+      - data/refdata/PA_BENCH.json
+      - data/refdata/PMS_PERF.json
+      - data/refdata/PRODUCT_CLASS_RULES.json
+      - data/refdata/SIF_PERF.json
+      - data/refdata/SIF_PERF_DIRECT.json
+      - data/refdata/STOCK_INFO.json
+      - data/refdata/STOCK_RET.json
+      - data/refdata/TAX_RULES.json
+      - data/refdata/VINTAGE.json
+      - data/refdata/vendor-rows/HYBRID_NEGATIVE_ROWS.json
       - .github/workflows/pages.yml
   workflow_dispatch:
 
