@@ -5,19 +5,19 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 ## [Unreleased]
 
 ### Fixed (W-251, CR-0028, both dashboards; in review, released after release/batch-5)
-- **The IPS cost row against its ceiling, one rule** (KI-546, the owner's ruling of 23 Dec 2026, "Above 75 is a breach"): the
-  Portfolio Cost row is judged on the cost as computed against the profile's ceiling on both dashboards (75.2 basis points against
-  Max 75 bps is above it; exactly 75 is inside). Its Portfolio Actual prints on its verdict's side ("75.2 bps": whole basis points,
-  or the first of one to four decimals that prints it above the ceiling) and the distance above it never prints as nil
-  ("+0.0001 bps"), on the IPS tab and the IPS slide of both dashboards; the CIO cost page's line on the disclosed part prints
-  the total on the same side. The share and years rows are unchanged. `app/src/engine/ips.ts`, `app/src/views/ips-vm.ts`,
-  `app/src/insights/pages-stage2.ts`; `tools/patches/2026-12-23-w251-ips-cost-ceiling.js` (the IPS tab and slide, and the insights
-  bundle rebuilt, `insights-60ca9336.js`, one line apart from `insights-5b7d0cc8.js`, a branch this page's adapter never reaches:
-  no CIO text of the current page moves). Test: `tests/integration/w251-ips-cost-ceiling.test.ts`. Record:
-  [CR-0028](docs/change-requests/CR-0028-ips-cost-ceiling.md).
-- `index.html` MD5 `E1F31C84F471B01997191C73D1AF38F3` → `232A15502821CB0AD8524D6EE709FD13` (15,870,478 → 15,871,750 bytes, SHA-256
-  `643cd986313ee4d6249dcc8bb104928ff51653d8abab6178dc553aed5ff1c82c`; applied after `2026-12-22-w247-cio-scheme-line.js`, the last
-  script of release/batch-5).
+- **The IPS cost row against its ceiling, one rule** (KI-546, the owner's ruling of 23 Dec 2026, "Above 75 is a breach", and
+  D273): on both dashboards the Portfolio Cost row is judged on the cost at four decimals of a basis point against the profile's
+  ceiling: above it is a breach, on it is inside (75.2 against Max 75 bps is above; 75 and 75.00004 are inside; 75.0001 is above).
+  Its Portfolio Actual prints in whole basis points, or at the first of one to four decimals that prints it above the ceiling when
+  the cost is above it ("75.2 bps"); its distance above prints at two decimals, or the first of three or four that is not nil
+  ("+0.0001 bps"); on the IPS tab and the IPS slide of both dashboards. The CIO pages read the row's verdict and figure, and the
+  cost page's line on the disclosed part prints the total on the same side. The share and years rows keep their rules.
+  `app/src/engine/ips.ts`, `app/src/views/ips-vm.ts`, `app/src/insights/tests/cio-h2c.ts`, `app/src/insights/pages-stage2.ts`,
+  `app/src/insights/legacy-adapter.ts`; `tools/patches/2026-12-23-w251-ips-cost-ceiling.js` (the IPS tab and slide, and the
+  insights bundle rebuilt, `insights-e5ee69b0.js`). Test: `tests/integration/w251-ips-cost-ceiling.test.ts`. KI-547 opened (the
+  share rows on the current dashboard). Record: [CR-0028](docs/change-requests/CR-0028-ips-cost-ceiling.md).
+- `index.html` MD5 `E1F31C84F471B01997191C73D1AF38F3` (main) → `DF9D2CEC6ED46AAC0A7534B31C10438A` (15,870,478 → 15,872,275 bytes,
+  SHA-256 `45bb1a2ec702e55603b76eef6c06432f0871fd75d1b3a2b43bebe9924cc34a29`; the one script not on main).
 
 ### One release, `release/batch-5` (the W-247 CIO follow-ups and the W-248 deck package fix, joined; in review, released after release/batch-4)
 - No new behaviour: the two entries below, released together on release/batch-4's page. Their MD5 lines were taken on their own
