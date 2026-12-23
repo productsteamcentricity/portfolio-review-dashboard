@@ -1,4 +1,4 @@
-# CR-0028: the IPS cost row against its ceiling, one rule on both dashboards
+# CR-0029: the IPS cost row against its ceiling, one rule on both dashboards
 
 - **Asked:** 23 Dec 2026, the owner's answer on KI-546 (review V-219): "Above 75 is a breach": 75.2 basis points against Max 75 bps
   is above the ceiling; exactly 75 is inside. Round 2 (the same day, review V-220, the Moderator's D273): the cost is judged at four
@@ -55,4 +55,4 @@ the row's band, as its tab prints it.
 - Commits on `fix/ips-cost-ceiling` (W-251, rounds 1 and 2). `index.html`: main's page `E1F31C84F471B01997191C73D1AF38F3` +
   `2026-12-23-w251-ips-cost-ceiling.js` → `DF9D2CEC6ED46AAC0A7534B31C10438A` (15,870,478 → 15,872,275 bytes, SHA-256
   `45bb1a2ec702e55603b76eef6c06432f0871fd75d1b3a2b43bebe9924cc34a29`); a second run writes nothing.
-- Records: KI-546 closed, KI-547 opened (the share rows on the current dashboard), CHANGELOG.
+- Records: KI-546 closed, KI-550 opened (the share rows on the current dashboard), CHANGELOG.

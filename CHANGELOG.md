@@ -4,7 +4,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
-### Fixed (W-251, CR-0028, both dashboards; in review, released after release/batch-5)
+### Fixed (W-251, CR-0029, both dashboards; in review, released after release/batch-5)
 - **The IPS cost row against its ceiling, one rule** (KI-546, the owner's ruling of 23 Dec 2026, "Above 75 is a breach", and
   D273): on both dashboards the Portfolio Cost row is judged on the cost at four decimals of a basis point against the profile's
   ceiling: above it is a breach, on it is inside (75.2 against Max 75 bps is above; 75 and 75.00004 are inside; 75.0001 is above).
@@ -14,8 +14,8 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   cost page's line on the disclosed part prints the total on the same side. The share and years rows keep their rules.
   `app/src/engine/ips.ts`, `app/src/views/ips-vm.ts`, `app/src/insights/tests/cio-h2c.ts`, `app/src/insights/pages-stage2.ts`,
   `app/src/insights/legacy-adapter.ts`; `tools/patches/2026-12-23-w251-ips-cost-ceiling.js` (the IPS tab and slide, and the
-  insights bundle rebuilt, `insights-e5ee69b0.js`). Test: `tests/integration/w251-ips-cost-ceiling.test.ts`. KI-547 opened (the
-  share rows on the current dashboard). Record: [CR-0028](docs/change-requests/CR-0028-ips-cost-ceiling.md).
+  insights bundle rebuilt, `insights-e5ee69b0.js`). Test: `tests/integration/w251-ips-cost-ceiling.test.ts`. KI-550 opened (the
+  share rows on the current dashboard). Record: [CR-0029](docs/change-requests/CR-0029-ips-cost-ceiling.md).
 - `index.html` MD5 `E1F31C84F471B01997191C73D1AF38F3` (main) → `DF9D2CEC6ED46AAC0A7534B31C10438A` (15,870,478 → 15,872,275 bytes,
   SHA-256 `45bb1a2ec702e55603b76eef6c06432f0871fd75d1b3a2b43bebe9924cc34a29`; the one script not on main).
 
