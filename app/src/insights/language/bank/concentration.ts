@@ -203,11 +203,13 @@ const b5View = (f: InsightFinding): B5View => {
     summed: (x.topHoldings ?? 0) > 1 && (Boolean(x.ipsRowName) || x.ipsRowOwn === true) && typeof x.ipsRowPct === 'number' && Math.abs(x.ipsRowPct - top.pct) >= 0.05, rows: x.topHoldings ?? 1, ipsPct: x.ipsRowPct ?? null, ipsName: x.ipsRowName ?? '', own: x.ipsRowOwn === true,
   };
 };
-/** W-205 (review item 1): the base of a summed line, named in a sentence of its own after the claim (the IPS table reads
- * each holding apart); a claim of one holding has no such sentence. */
-const SUMMED = 'That adds its {count:rows} holdings together; the IPS table reads each holding line apart, and the largest single line in the portfolio, {name:ipsName}, is {sharepct:ipsPct}.';
-/** W-205 round 3: the IPS row's line is one of the scheme's own holdings. */
-const SUMMED_OWN = 'That adds its {count:rows} holdings together; the IPS table reads each holding line apart, and the larger of them on its own is {sharepct:ipsPct}.';
+/** W-205 (review item 1): where the IPS Single Scheme row reads another figure than the claim's line, the line the row reads
+ * is named in a sentence of its own after the claim; a claim whose figure is the row's has no such sentence. W-247 (KI-544,
+ * review V-204 item 6): since CR-0024 the row reads the largest scheme in scope, its plans, options, folios and holders
+ * added, so the sentence says that (never that the table reads each holding apart). */
+const SUMMED = 'That adds its {count:rows} holdings together; the IPS table\'s Single Scheme row reads the largest scheme with its plans, options, folios and holders added, {name:ipsName}, at {sharepct:ipsPct}.';
+/** W-205 round 3: the IPS row's line holds one of the claim's own holdings. */
+const SUMMED_OWN = 'That adds its {count:rows} holdings together; the IPS table\'s Single Scheme row reads {sharepct:ipsPct} for the largest scheme, its plans, options, folios and holders added.';
 const both = (id: string, fits: (v: B5View) => boolean, first: string): Array<{ id: string; fits: (v: B5View) => boolean; sentences: string[] }> => [
   { id, fits: (v) => fits(v) && !v.summed, sentences: [first] },
   { id: `${id}.sum`, fits: (v) => fits(v) && v.summed && !v.own, sentences: [first, SUMMED] },

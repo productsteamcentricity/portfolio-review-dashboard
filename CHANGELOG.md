@@ -14,7 +14,67 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   does not count, and a benchmark with no rate leaves the pooled benchmark, each side with its own share.
   `index.html` MD5 E2A60DA9B1A5F6EF08026C32ED09FC6B on `release/batch-4` with CR-0028 (main's page and eight scripts).
 
+### One release, `release/batch-5` (the W-247 CIO follow-ups and the W-248 deck package fix, joined; in review, released after release/batch-4)
+- No new behaviour: the two entries below, released together on release/batch-4's page. Their MD5 lines were taken on their own
+  branches; this chain is the joined page's.
+- `index.html`: main's page `CAE808D0191324B7988F5A180114E5A4` + every script not on main in file-name order (release/batch-4's
+  seven, as listed in its entry, with the insights bundle `insights-5b7d0cc8.js`) → `2026-12-22-deck-package-health.js` →
+  `2026-12-22-w247-cio-scheme-line.js` → `E1F31C84F471B01997191C73D1AF38F3` (15,870,478 bytes, SHA-256
+  `ca930c5b33c2e17601909e52d88bd7c3420bf3f8f195fb73f782497139bda115`). It equals release/batch-4's page
+  (`F4B66A0563DCA6E83C375FE050C5431F`) with the two scripts and the rebuilt bundle (its text, file name and SHA-256), byte for
+  byte, and the two scripts give the same bytes in either order.
+
+### Fixed (W-248, both dashboards; no figure changes)
+- **The deck file is a strictly well-formed PowerPoint package on both dashboards.** The current dashboard's deck now lists in
+  `[Content_Types].xml` only the parts the file holds (PptxGenJS 3.12 lists one slide master per slide; the deck has one), and a
+  table whose shape id is already used on its slide gets the slide's next free id (PptxGenJS numbers tables apart from the other
+  shapes). Every other part is written as before, byte for byte, with the compression PptxGenJS itself chooses; every slide looks as before. The new dashboard's decks already
+  met both rules (`app/src/exports/pptx/postprocess.ts`). A strict package validator (`tests/helpers/deck-health.ts`: zip entries,
+  part names, content types, relationships, well-formed XML and namespaces, slide, master and layout ids and links, shape ids,
+  empty required elements) runs on decks of both dashboards in `tests/exports/pptx/deck-health.test.ts`.
+  `tools/patches/2026-12-22-deck-package-health.js`; KI-150 updated.
+- `index.html` MD5 `F4B66A0563DCA6E83C375FE050C5431F` → `9FB875B96F64F6B73FAC57C6AF80116D` (15,865,107 → 15,867,251 bytes, SHA-256 `ca30ac3051ca4003d5b25e29d38015b0d83cdd093529c694334e2edf9597e79e`; applied after `2026-12-22-cr0027-ips-round4-arbitrage.js`, the last script of release/batch-4).
+
+### One combined release, `release/batch-4` (CR-0020, CR-0022, CR-0025, CR-0027; in review until the Moderator marks it published)
+- The eight further CIO pages (CR-0020 stages 2 and 3, new dashboard), CIO pages 1 and 2 on the current dashboard (CR-0020 part
+  B), the logos (CR-0022), the three IPS model profiles (CR-0025, new dashboard) and the IPS allocation rows on market value with
+  the owner's arbitrage rulings (CR-0027 rounds 1 to 4), released together. The CI job of the new app may run 90 minutes.
+- `index.html`: main's page `CAE808D0191324B7988F5A180114E5A4` (14,841,303 bytes) + the branch's scripts in file-name order:
+  `2026-12-18-logos-masters.js` → `E2B7652783687863F65DC8EC3ED71317` (14,944,443) → `2026-12-21-cr0020-cio-engine.js` (the
+  insights bundle `insights-b8c897e0.js`) → `26E4C46BD2D879C181EE39E2442A9E14` (15,838,999) → `2026-12-21-cr0020-cio-pages.js` →
+  `741D52C743DB75D7D5E89F6F7C582BD6` (15,858,673) → `2026-12-21-cr0027-ips-market-value.js` → `883416444859C86C09003CCC5B44BAC8`
+  (15,859,742) → `2026-12-21-cr0027-ips-unsplit-hybrid.js` → `18C5F2F756A13BCDA0AA67D6C853F08B` (15,860,589) →
+  `2026-12-22-cr0027-ips-cash-unclassed.js` → `BF75B819B3AAF387E348630C9CA2240E` (15,862,847) →
+  `2026-12-22-cr0027-ips-round4-arbitrage.js` → `F4B66A0563DCA6E83C375FE050C5431F` (15,865,107 bytes, SHA-256
+  `545b7ea51d22fa4709775961b4bce54aa71e95bb2e30033240721452783ba012`). The MD5 lines of the entries below were taken on their own
+  branches; this chain is the release's.
+
+### Changed (CR-0020 follow-ups, W-247; in review, released after release/batch-4)
+- **CIO pages, amounts beside a limit** (KI-539, both dashboards' pages): a cost in basis points beside the profile's ceiling prints
+  on the side its verdict takes (up to four decimals, the first that prints it on that side, when the whole figure would sit on the ceiling), and an amount across a limit never
+  prints as nil (basis points above the ceiling, rupees a year above it, rupees beyond a cap, a limit or a band edge: whole rupees in a
+  sentence, up to seven decimals in a Crore column); a PMS or AIF line under its minimum ticket prints under it. No verdict changes.
+- **The fund-house check with no IPS profile chosen** judges the 20% cap by the one two-decimal rule of the five limits.
+- **The Single Scheme row's name** (KI-544, both dashboards): the CIO pages name the line the row reads, the largest scheme in scope
+  with its plans, options, folios and holders added; the sentence for a summed line says what the row reads. When that line is a liquid
+  fund, the note that the liquid fund is larger still and held as cash still prints (review V-219 F1).
+- **Data and methodology page:** where the IPS section shows a row outside its limit that the CIO pages leave out for its size, the
+  sentence on the inputs not on file also gives that count (review V-215 F2). Record: [CR-0020](docs/change-requests/CR-0020-cio-observation-pages.md).
+- The current page's insights bundle rebuilt on the release (`tools/patches/assets/insights-5b7d0cc8.js`, 894,946 bytes), and
+  `tools/patches/2026-12-22-w247-cio-scheme-line.js` hands the IPS tab's Single Scheme line to the adapter: `index.html` = the
+  release's page (`F4B66A0563DCA6E83C375FE050C5431F`) with that script and the rebuilt bundle, MD5
+  `9F82258BD9A39AED32214E7A0635EED1` (15,868,334 bytes, SHA-256 `f153873503b13cc2d364a7474882e3370449d8bc456ac1638072654af8e3a1f6`):
+  main's page and every script not on main in file-name order. On the parity books' pinned scopes no text, slide or sheet moves.
+
 ### Changed (CR-0027, both dashboards; in review)
+- **Round 4, arbitrage funds (the owner's rulings of 22 Dec 2026, KI-540 closed):** for the IPS allocation rows an arbitrage fund
+  (its category names arbitrage, no fund of funds) counts on the Debt row but for the unhedged equity its portfolio data states
+  (the new dashboard reads the vendor's short futures legs and sold options; the current dashboard holds none, so every arbitrage
+  fund counts whole there, KI-541); with no hedge stated the whole fund counts on Debt; other hybrid funds are not changed. The
+  amount is stated after the other two sentences: "Arbitrage funds counted as debt for these rows: Rs X Cr (Y% of the
+  portfolio)." The cash row is not changed. Hard book 2's Equity reads 42.63% on both dashboards (round 3: 60.55%).
+  `tools/patches/2026-12-22-cr0027-ips-round4-arbitrage.js`; `app/src/engine/ips.ts` (shared with the CIO pages' adapter),
+  `views/ips-vm.ts`, the IPS group and C-12.
 - **IPS Profile Compliance, the allocation rows** are measured on market value with the hybrid schemes' sleeves (the owner's
   decision OD-13, KI-066), on both dashboards: Equity (Debt) is the class's market value plus each Hybrid holding's equity
   (debt) sleeve; Listed, Unlisted and International Equity divide by that Equity, and the cash row weighs its shares by Equity and

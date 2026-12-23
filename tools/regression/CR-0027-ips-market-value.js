@@ -66,6 +66,17 @@
    with no asset class for the IPS rows: Rs X Cr (Y% of the portfolio), on
    no row."
 
+   Round 4 (W-245, the owner's rulings of 22 Dec 2026): an arbitrage fund
+   (its category names arbitrage, no fund of funds; Equity, Debt or Hybrid
+   class) counts whole on Debt on this page, which holds no stated hedge;
+   other hybrids unchanged; the cash row keeps round 3's measures. Hard book
+   2: Equity (4.0 + 0.68916) / 11 = 42.63%, Debt (3.0 + 2.0 + 1.0 + 0.31084)
+   / 11 = 6.31084 / 11 = 57.37% (round 3: 60.55%, 39.45%); the cash row
+   8.50% as round 3; "Arbitrage funds counted as debt for these rows: Rs 3.00
+   Cr (27.27% of the portfolio)." Hard book 5 (a conservative book): Equity
+   (1.0 + 0.771196) / 9 = 19.68%, Debt 6.728804 / 9 = 74.76%, the fund of
+   funds 0.5 / 9 on no row; "Rs 3.50 Cr (38.89% of the portfolio)".
+
    A hand-built model (no reference data) checks each part of the rule on its
    own. getIPSData is cut out of index.html's UI script by its anchors and run
    with the shipped ENGINE, as tests/parity/legacy-ui.ts does. Synthetic data
@@ -183,7 +194,17 @@ ok(HZ.unsplitNote === null && HZ.unsplitHybrid.cr === 0, '9c. with no unsplit hy
     const ew = n => REF.HYBRID_ANALYTICS[n].eq.weight / 100;
     const want = (3 + 2 * (1 - ew('Axis Arbitrage Fund-Reg(G)')) + (1 - ew('Aditya Birla SL Arbitrage Fund(G)')) + (1 - ew('Axis Equity Savings Fund-Reg(G)'))) / 11;
     ok(near(ew('Axis Arbitrage Fund-Reg(G)'), 0.665124) && near(REF.HYBRID_ANALYTICS['Aditya Birla SL Arbitrage Fund(G)'].db.weight, 37.3828), '24a. the vendor weights: Axis Arbitrage 66.5124% equity, ABSL Arbitrage 37.3828% debt on 64.1297% equity');
-    ok(near(A2.effDebt, want, 1e-9) && p2(A2.effDebt) === '39.45%' && near(A2.effEq + A2.effDebt + A2.reit + A2.commodity, 1, 1e-9), '24b. D268 B: Debt (3.0 + 0.669752 + 0.358703 + 0.31084) / 11 = 39.45%, the four rows 100.00% (round 1: 39.59%, 100.14%) (got ' + p2(A2.effDebt) + ')');
+    ok(near(want * 11, 4.339295, 1e-6), '24b. D268 B, round 3: Debt (3.0 + 0.669752 + 0.358703 + 0.31084) / 11 = 39.45% before the arbitrage rule');
+    // round 4 (W-245): the two arbitrage funds whole on Debt; the equity savings fund keeps its capped sleeve
+    ok(near(A2.effDebt, (3 + 2 + 1 + (1 - ew('Axis Equity Savings Fund-Reg(G)'))) / 11, 1e-9) && p2(A2.effDebt) === '57.37%' && p2(A2.effEq) === '42.63%' &&
+      near(A2.effEq + A2.effDebt + A2.reit + A2.commodity, 1, 1e-9), '24b2. round 4: Equity 4.68916 / 11 = 42.63%, Debt 6.31084 / 11 = 57.37%, the four rows 100.00% (got ' + p2(A2.effEq) + ', ' + p2(A2.effDebt) + ')');
+    ok(D2.arbitrageNote === 'Arbitrage funds counted as debt for these rows: Rs 3.00 Cr (27.27% of the portfolio).' && D2.unsplitNote === null,
+      '24b3. round 4: the arbitrage sentence (got ' + JSON.stringify(D2.arbitrageNote) + ')');
+    const D5 = getIPSData(modelOf(mb.bookBytes(XLSX, lt.HARD_BOOKS.H5))), A5 = D5.actuals;
+    ok(near(A5.effEq, 1.771196 / 9, 1e-9) && p2(A5.effEq) === '19.68%' && p2(A5.effDebt) === '74.76%' && near(D5.unsplitHybrid.cr, 0.5, 1e-9) &&
+      near(A5.effEq + A5.effDebt + A5.reit + A5.commodity + D5.unsplitHybrid.share, 1, 1e-9) && D5.getDeviation(A5.effEq, '0-20%', 'pct') === 'Nil' &&
+      D5.arbitrageNote === 'Arbitrage funds counted as debt for these rows: Rs 3.50 Cr (38.89% of the portfolio).',
+      '24b4. round 4, hard book 5: Equity 19.68% (Conservative 0-20%: Within), Debt 74.76%, the fund of funds on no row (got ' + p2(A5.effEq) + ', ' + p2(A5.effDebt) + ', ' + JSON.stringify(D5.arbitrageNote) + ')');
     const cash2 = (4 * 0.007337 + 0.68916 * 0.00644 + 3 * 0.079253 + 2 * 0.334876 * 0.668015 + 0.358703 * 0.131143 + 0.31084 * 0.544031) / 11;
     ok(near(A2.cashEq, cash2, 1e-6) && p2(A2.cashEq) === '8.50%', '24c. round 3: the cash row on the counted debt, 0.935097 / 11 = 8.50% (round 2: 8.49%) (got ' + p2(A2.cashEq) + ')');
     const h4 = getIPSData(modelOf(mb.bookBytes(XLSX, lt.HARD_BOOKS.H4)));
@@ -196,8 +217,9 @@ ok(HZ.unsplitNote === null && HZ.unsplitHybrid.cr === 0, '9c. with no unsplit hy
     '24. the IPS slide and the IPS tab read getIPSData, once each');
   ok(html.split("(_IPS.unsplitNote?'<p class=\"ips-note ips-unsplit-note\">'+_IPS.unsplitNote+'</p>':'')").length === 2 &&
     html.split("(_IPS.unclassedNote?'<p class=\"ips-note ips-unclassed-note\">'+_IPS.unclassedNote+'</p>':'')").length === 2 &&
-    html.split("if(pg===slideCount-1&&(D.unsplitNote||D.unclassedNote)) foot(s,[D.unsplitNote,D.unclassedNote].filter(Boolean).join(' '));").length === 2,
-    '24e. D268 A and round 3: the tab prints both sentences under the table, the slide on its last page, once each');
+    html.split("(_IPS.arbitrageNote?'<p class=\"ips-note ips-arbitrage-note\">'+_IPS.arbitrageNote+'</p>':'')").length === 2 &&
+    html.split("if(pg===slideCount-1&&(D.unsplitNote||D.unclassedNote||D.arbitrageNote)) foot(s,[D.unsplitNote,D.unclassedNote,D.arbitrageNote].filter(Boolean).join(' '));").length === 2,
+    '24e. D268 A, rounds 3 and 4: the tab prints the three sentences under the table, the slide on its last page, once each');
   ok(html.indexOf('model.equityAnalytics.exposureCr:eqCMV') < 0 && html.indexOf('hybridAccounted') < 0 && html.indexOf('hybridRem') < 0, '25. no reader of the look-through exposure as the Equity row is left, and no hybrid remainder is spread');
   console.log(fail ? fail + ' FAILURE(S)' : 'all CR-0027 checks passed');
   process.exit(fail ? 1 : 0);

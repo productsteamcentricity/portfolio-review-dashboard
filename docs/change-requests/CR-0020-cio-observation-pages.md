@@ -85,8 +85,9 @@ with no ratio is counted at nil), so every page that states a coverage of one re
 
 ## The current dashboard (part B; in review)
 
-- **Status:** built on a local branch (`feat/cio-live-r4`), stacked on CR-0027; it waits for CR-0027 and for the owner's word
-  before a pull request. The new dashboard's pages above are unchanged by it.
+- **Status:** in review, in one combined release, `release/batch-4` (CR-0020 stages 2 and 3 and the current dashboard's pages 1 and 2, CR-0022, CR-0025 and CR-0027 together), until the Moderator marks it published; built on `feat/cio-live-r4`, stacked on
+  CR-0027. CR-0027 round 4 (the owner's arbitrage rulings of 22 Dec 2026) reaches these pages through the shared allocation rule
+  the adapter imports (the insights bundle rebuilt, `insights-b8c897e0.js`). The new dashboard's pages above are unchanged by it.
 - **Where:** "Portfolio Observations" opens the Portfolio Update section and "Funds doing the same job" follows the Overlap tab;
   both are in the right-hand list and the slide picker. The scope is the page's look-through scope (Family Level or one client,
   the Analytics tab's buttons, also on page 1); the IPS profile is the IPS tab's and the cost the cost section's. In the deck,
@@ -128,6 +129,22 @@ with no ratio is counted at nil), so every page that states a coverage of one re
 - **Checks:** `tools/regression/CR-0020-cio-pages.js`; `tests/parity/cio-live-ips.test.ts` (no CIO sentence contradicts the
   same scope's IPS rows, or the IPS and Asset Allocation slides of the same deck); the adapter and deck-plan unit tests.
 
+## Follow-ups closed (W-247, 22 Dec 2026; in review, released after release/batch-4)
+
+- **Amounts beside a limit (KI-539).** A cost in basis points beside the ceiling prints on the side its verdict takes (one to four
+  decimals, the first that does, when the whole figure would sit on the ceiling), and an amount across a limit never prints as nil: basis points above
+  the ceiling, rupees a year above it, rupees beyond a cap, a limit or a band edge (whole rupees in a sentence, up to seven decimals in a
+  Crore column); a PMS or AIF line under its minimum ticket prints under it. Verdicts are unchanged.
+- **The fund-house check with no profile chosen** judges the overlap section's 20% cap by the one two-decimal rule of the five
+  limits (the owner, 22 Dec 2026: only above is a breach), so a house printed at the cap is inside it.
+- **The Single Scheme row's name (KI-544).** The pages name the line the row reads, the largest scheme in scope with its plans,
+  options, folios and holders added (CR-0024), on both dashboards; the CIO-B5 sentence for a summed line says what the row reads. When that line is a liquid fund, the liquid-fund note still prints: its guard is heard by the note's own words, not by a fund's name (review V-219 F1).
+- **Small IPS differences (review V-215 F2).** Where the IPS section shows a row outside its limit and the CIO pages leave the
+  breach out for its size (the floors are unchanged), the Data and methodology page gives the count in its sentence on the inputs not on file (one sentence for both).
+- Test: `tests/integration/w247-cio-followups.test.ts`. On the current page `tools/patches/2026-12-22-w247-cio-scheme-line.js` hands the
+  IPS tab's Single Scheme line to the adapter; the bundle is rebuilt (`insights-5b7d0cc8.js`) and the page is main's page and every
+  script not on main in file-name order: MD5 `9F82258BD9A39AED32214E7A0635EED1`, 15,868,334 bytes.
+
 ## Open follow-ups
 
 - Page 1's order when a direct-share concentration and a fund-house cap are both present: the overlap finding is to be sized by
@@ -137,6 +154,5 @@ with no ratio is counted at nil), so every page that states a coverage of one re
 - The eight further pages on the current dashboard are a separate change request (it carries pages 1 and 2, part B below).
 - How a cell with no figure looks on screen (a dash with a small reason code) against the slide (the code in brackets) is the
   owner's to rule (review V-207 F6).
-- A figure beside a limit in rupees or basis points (the cost ceiling, the minimum ticket, the sub-scale floor) keeps its usual
-  rounding: [KI-539](../KNOWN_ISSUES.md).
+- The allocation item's share beside its band edge prints one decimal: [KI-545](../KNOWN_ISSUES.md).
 - The current dashboard: the coverage base of the sector item differs between the dashboards (KI-542).

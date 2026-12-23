@@ -14,7 +14,7 @@
 
 import { MISSING_MARKER } from '../config/formats.ts';
 import { IPS_KEYS as IPS_KEYS_ORDER } from '../engine/ips-rows.ts';
-import { IPS_PROFILES, IPS_ROWS, ipsActuals, ipsDeviation, ipsUnclassed, ipsUnsplitHybrid, type IpsActual, type IpsInput, type IpsKey, type IpsSchemeLine, type IpsUnit } from '../engine/ips.ts';
+import { IPS_PROFILES, IPS_ROWS, ipsActuals, ipsArbitrage, ipsDeviation, ipsUnclassed, ipsUnsplitHybrid, type IpsActual, type IpsInput, type IpsKey, type IpsSchemeLine, type IpsUnit } from '../engine/ips.ts';
 import { portfolioCost, type CostChoice, type CostPlan, type ErTable } from '../engine/cost.ts';
 import {
   CATEGORY_NOT_MEASURED, categoryActuals, categoryText, NO_IPS_OVERRIDES, resolveIps,
@@ -71,6 +71,9 @@ export type IpsVM = {
   /** CR-0027 round 3 (R2-2): the second sentence under the table (and on C-12's footnote, after the first); null when no
    * holding in no asset class the IPS rows read is held. */
   unclassed: string | null;
+  /** CR-0027 round 4 (the owner's rulings of 22 Dec 2026): the third sentence under the table (and on C-12's footnote, after
+   * the other two), the arbitrage funds' value counted on the Debt row; null when no arbitrage fund is held. */
+  arbitrage: string | null;
   notes: string[];
   slide: { title: string; subtitle: string; notes: string[] };
   /** CR-0025: the category allocation against the model; null when the caller passed no holdings (the parity runs). */
@@ -219,9 +222,18 @@ export function unclassedSentence(u: { cr: number; share: number } | null): stri
   return u && u.cr !== 0 ? `Holdings with no asset class for the IPS rows: Rs ${u.cr.toFixed(2)} Cr (${(u.share * 100).toFixed(2)}% of the portfolio), on no row.` : null;
 }
 
-/** W-243 (release/batch-4): CR-0027's two sentences (unsplit, unclassed) and CR-0025's analyst's values and category allocation. */
+/** CR-0027 round 4 (the owner's rulings of 22 Dec 2026): the third sentence, when arbitrage funds are held: their value the
+ * Debt row counts (the whole of each fund but the unhedged equity its portfolio data states); the live page's getIPSData
+ * prints the same words. */
+export function arbitrageSentence(u: { cr: number; share: number } | null): string | null {
+  return u && u.cr !== 0 ? `Arbitrage funds counted as debt for these rows: Rs ${u.cr.toFixed(2)} Cr (${(u.share * 100).toFixed(2)}% of the portfolio).` : null;
+}
+
+/** W-243 (release/batch-4): CR-0027's two sentences (unsplit, unclassed) and CR-0025's analyst's values and category allocation.
+ * CR-0027 round 4: the arbitrage sentence, last. */
 export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile: number, plan: CostPlan, unsplit: { cr: number; share: number } | null = null,
-  unclassed: { cr: number; share: number } | null = null, overrides: IpsOverrides = NO_IPS_OVERRIDES, allocation: AllocationVM | null = null): IpsVM {
+  unclassed: { cr: number; share: number } | null = null, overrides: IpsOverrides = NO_IPS_OVERRIDES, allocation: AllocationVM | null = null,
+  arbitrage: { cr: number; share: number } | null = null): IpsVM {
   const resolved = resolveIps(profile, overrides);
   const p = resolved.index;
   const name = IPS_PROFILES[p]!;
@@ -254,12 +266,15 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
   const basis = `Equity and Debt are each class's market value plus the hybrid schemes' equity and debt sleeves, over the book's market value. The Portfolio Cost row is the whole book's weighted cost on the ${PLAN_WORD[plan]} plan.`;
   const unsplitText = unsplitSentence(unsplit);
   const unclassedText = unclassedSentence(unclassed);
+  const arbitrageText = arbitrageSentence(arbitrage);
+  const stated = [unsplitText, unclassedText, arbitrageText].filter((x): x is string => x !== null);
   return {
     profile: p, profiles: IPS_PROFILES, plan, resolved, label, allocation,
     header: `PARTICULARS FOR IPS NORM: ${label.toUpperCase()} (MIN TO MAX ALLOCATION RANGE)`,
     rows,
     unsplit: unsplitText,
     unclassed: unclassedText,
+    arbitrage: arbitrageText,
     notes: [
       ...(adj ? [adj] : []),
       'IPS norms per Centricity IPS Profiles. Ranges show the Min to Max band for the selected profile. Portfolio Actual sourced from the uploaded base file: equity mcap / single sector / single stock from Equity Analytics; single issuer & ratings from Debt Analytics (model groups AA & below incl. BBB); closed-ended from the Liquidity chart. "Within" = inside IPS range; a signed value shows the breach beyond the band.',
@@ -272,7 +287,8 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
       subtitle: `Profile: ${label}   |   Range = Min to Max band for the selected profile. Portfolio Actual from the portfolio file; closed-ended from Liquidity; single issuer / sector / stock from Analytics. "Within" = inside IPS range.`,
       // CR-0024: after the dashes, so the slide's footnote keeps the reasons it showed; the row names the scheme
       // W-243: CR-0027's two sentences first (D268 A: ahead of the other notes), then CR-0025's adjusted-profile sentence
-      notes: [...(unsplitText === null ? [] : [unsplitText]), ...(unclassedText === null ? [] : [unclassedText]), ...(adjSlide ? [adjSlide] : []), basis, ...dashes, ...evidence],
+      // CR-0027 round 4: the arbitrage sentence after the other two
+      notes: [...stated, ...(adjSlide ? [adjSlide] : []), basis, ...dashes, ...evidence],
     },
   };
 }
@@ -288,5 +304,5 @@ export function ipsVMOf(inp: { review: Pick<Review, 'holdings' | 'totals' | 'ass
   };
   const overrides = inp.overrides ?? NO_IPS_OVERRIDES;
   const allocation = buildAllocationVM(resolveIps(inp.profile, overrides), categoryActuals(inp.review.holdings, inp.review.totals), inp.review.displayUnit ?? 'crore');
-  return buildIpsVM(ipsActuals(ips), inp.profile, inp.choice.plan, ipsUnsplitHybrid(ips), ipsUnclassed(ips), overrides, allocation);
+  return buildIpsVM(ipsActuals(ips), inp.profile, inp.choice.plan, ipsUnsplitHybrid(ips), ipsUnclassed(ips), overrides, allocation, ipsArbitrage(ips));
 }

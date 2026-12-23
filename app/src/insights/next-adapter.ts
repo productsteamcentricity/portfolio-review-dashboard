@@ -359,9 +359,9 @@ function ipsFrom(input: NextDetailInput, profile: Value<IpsLimits>): Value<IpsFa
     holdings: held, totals, assets: computeAssetAllocation(held, totals), liquidity: computeLiquidity(held, totals), family: input.scope,
     lookthroughs: new Map(input.lookthrough.map((x) => [x.holdingId, x])), cost,
   });
-  // the Single Scheme row reads the largest holding row (engine/ips.ts): its holding, named where the page cites the row
-  const rowCr = (h: (typeof held)[number]): number => (h.inclusion.status === 'included' && h.cmv.kind === 'value' ? h.cmv.v : 0);
-  const largestRow = held.length > 0 ? [...held].sort((a, b) => rowCr(b) - rowCr(a) || (a.instrumentName < b.instrumentName ? -1 : 1))[0]!.instrumentName : null;
+  // W-247 (KI-544): the Single Scheme row reads the largest scheme in scope, its plans, options, folios and holders added
+  // (engine/ips.ts ipsSchemeLines, CR-0024): the page names that line (its largest holding's name), never the largest row
+  const sl = actuals.snScheme.v !== null ? actuals.snScheme.line ?? null : null;
   const res = resolveIps(i, input.ipsOverrides ?? NO_IPS_OVERRIDES);
   const rows: IpsRowFact[] = IPS_ROWS.map((r) => {
     const lim = res.limits[r[4]];
@@ -370,7 +370,7 @@ function ipsFrom(input: NextDetailInput, profile: Value<IpsLimits>): Value<IpsFa
     const a = actuals[r[4]];
     const dev = a.v === null ? null : ipsDeviation(a.v, band, r[5]);
     return { key: r[4], particulars: r[2], band, min: b.min, max: b.max, unit: r[5], actual: a.v === null ? null : inUnit(a.v, r[5]), why: a.why, breach: dev !== null && dev !== 0, deviation: dev,
-      ...(r[4] === 'snScheme' ? { subject: largestRow } : {}) };
+      ...(r[4] === 'snScheme' ? { subject: sl ? sl.name : null, subjectHoldings: sl ? sl.holdings.length : null } : {}) };
   });
   const bp = (xs: readonly CostScheme[]): number => xs.reduce((t, s) => t + (s.contrib ?? 0), 0) * 1e4;
   const cr = (xs: readonly CostScheme[]): number => xs.reduce((t, s) => t + s.cmv, 0);

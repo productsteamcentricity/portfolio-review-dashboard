@@ -12,7 +12,7 @@ import type { H1Figures } from '../../tests/cio-h1.ts';
 import type { H2CFigures } from '../../tests/cio-h2c.ts';
 import type { ClauseSet, Phrasing } from '../clauses.ts';
 import { positive } from './views.ts';
-import { money } from '../format.ts';
+import { money, type BesideLimit } from '../format.ts';
 import { ROUTE_ITEM, routesOf, type Route } from './concentration.ts';
 import { D1_CLAUSES, type D1View } from './quality.ts';
 import { c3View, type C3View } from './returns.ts';
@@ -29,6 +29,8 @@ export type H2CView = {
   ips: boolean; disc: number | null; discCr: number | null; asm: number | null; asmCr: number | null; asmWhat: string | null; discOnly: boolean;
   /** D246 N1: what the disclosed part is made of; the funds with no ratio counted at nil; PMS or AIF money not included. */
   discWhat: string; nilCr: number | null; outCr: number | null; outWhat: string; anyNil: boolean; nilOnly: boolean; outOnly: boolean; nilOut: boolean;
+  /** W-247 (KI-539): the cost beside the ceiling with the verdict's side, so a figure above it never prints on it (format.ts bpsBeside). */
+  vs: BesideLimit;
 };
 
 const ASSUMED_WHAT: Readonly<Record<string, string>> = { PMS: 'PMS', AIF: 'AIF' };
@@ -42,6 +44,7 @@ const h2cBase = (x: H2CFigures, f: InsightFinding): H2CView => {
   const asm = c ? c.assumed : [];
   return {
     pos: f.severity === 'positive', rupees: x.rupeesPerYear, base: c ? c.bookCr : x.baseCr, bps: c ? c.bp : x.bpsOfBook, ceiling: x.ceilingBp, over: positive(x.overBp), rupeesOver: positive(x.rupeesOverPerYear),
+    vs: { limit: x.ceilingBp, above: f.severity !== 'positive' && positive(x.overBp) !== null },
     profile: x.profile, noFee: c ? null : positive(x.noFeeOnFileCr), unpriced: positive(x.unpricedCr), priced: x.pricedCr, bpsPriced: x.bpsOfPriced, limited: f.evidenceClass === 'data-limited',
     ips: c !== null, // the two parts are printed so that they add up to the row as printed (whole basis points): the assumed part is the
     // printed total less the printed disclosed part
@@ -85,31 +88,31 @@ const ipsOver = (v: H2CView): boolean => over(v) && v.ips;
 const oldOver = (v: H2CView): boolean => over(v) && !v.ips;
 export const H2C_CLAUSES: ClauseSet<H2CView> = {
   testId: 'CIO-H2C', shape: 'cost', view: (f) => h2cView(f.figures as H2CFigures, f), names: (v) => [v.profile],
-  headline: { kind: 'bps', path: 'bps', label: 'a year against the profile\'s ceiling' },
+  headline: { kind: 'bps', path: 'bps', label: 'a year against the profile\'s ceiling', beside: 'vs' },
   claim: [
     // W-205 (D243.2): the IPS cost row's figure, on its base, the whole portfolio
     // the claim carries the split of the figure (D243.2), so a merged or trimmed item never prints the figure without it
-    ...withSplit('h2c.c.row', ipsOver, 'The portfolio costs {bps:bps} a year on its {money:base}, {bps:over} above the {text:profile} profile\'s ceiling of {bps:ceiling}.'),
-    ...withSplit('h2c.c.rowat', ipsOver, 'On the {money:base} of the portfolio, costs run at {bps:bps} a year, {bps:over} above the {bps:ceiling} the {text:profile} profile allows.'),
-    { id: 'h2c.c.cost', fits: oldOver, sentences: ['The funds cost {bps:bps} a year on the {money:base} whose fees are known, {bps:over} above the {text:profile} profile\'s ceiling of {bps:ceiling}.'] },
-    { id: 'h2c.c.at', fits: oldOver, sentences: ['On the {money:base} whose fees are known, fund costs run at {bps:bps} a year, {bps:over} above the {bps:ceiling} the {text:profile} profile allows.'] },
-    { id: 'h2c.c.excess', fits: oldOver, sentences: ['Fund costs run {bps:over} above the {text:profile} profile\'s ceiling of {bps:ceiling}, about {inr:rupeesOver} a year.'] },
-    { id: 'h2c.c.about', fits: oldOver, sentences: ['Fund costs come to about {inr:rupees} a year, {bps:bps} where the fee is known, against the {text:profile} profile\'s ceiling of {bps:ceiling}.'] },
-    ...withSplit('h2c.p.row', (v) => v.pos && v.ips, 'The portfolio costs {bps:bps} a year on its {money:base}, inside the {text:profile} profile\'s ceiling of {bps:ceiling}.'),
-    { id: 'h2c.p.inside', fits: (v) => v.pos && !v.ips, sentences: ['The funds cost {bps:bps} a year on the {money:base} with a known fee, inside the {text:profile} profile\'s ceiling of {bps:ceiling}[, before {money:noFee} of PMS and AIF with no fee on file].'] },
-    { id: 'h2c.p.within', fits: (v) => v.pos && !v.ips, sentences: ['Fund costs of about {inr:rupees} a year are {bps:bps} where the fee is known, within the {bps:ceiling} the {text:profile} profile allows.'] },
-    { id: 'h2c.l.confirm', fits: (v) => !v.pos && v.over === null, sentences: ['The cost of {bps:bps} on the {money:base} with a known fee sits inside the {bps:ceiling} ceiling, but it is to be confirmed[: {money:noFee} of PMS and AIF has no fee on file].'] },
+    ...withSplit('h2c.c.row', ipsOver, 'The portfolio costs {bps:bps:vs} a year on its {money:base}, {bps:over:across} above the {text:profile} profile\'s ceiling of {bps:ceiling}.'),
+    ...withSplit('h2c.c.rowat', ipsOver, 'On the {money:base} of the portfolio, costs run at {bps:bps:vs} a year, {bps:over:across} above the {bps:ceiling} the {text:profile} profile allows.'),
+    { id: 'h2c.c.cost', fits: oldOver, sentences: ['The funds cost {bps:bps:vs} a year on the {money:base} whose fees are known, {bps:over:across} above the {text:profile} profile\'s ceiling of {bps:ceiling}.'] },
+    { id: 'h2c.c.at', fits: oldOver, sentences: ['On the {money:base} whose fees are known, fund costs run at {bps:bps:vs} a year, {bps:over:across} above the {bps:ceiling} the {text:profile} profile allows.'] },
+    { id: 'h2c.c.excess', fits: oldOver, sentences: ['Fund costs run {bps:over:across} above the {text:profile} profile\'s ceiling of {bps:ceiling}, about {inr:rupeesOver:across} a year.'] },
+    { id: 'h2c.c.about', fits: oldOver, sentences: ['Fund costs come to about {inr:rupees} a year, {bps:bps:vs} where the fee is known, against the {text:profile} profile\'s ceiling of {bps:ceiling}.'] },
+    ...withSplit('h2c.p.row', (v) => v.pos && v.ips, 'The portfolio costs {bps:bps:vs} a year on its {money:base}, inside the {text:profile} profile\'s ceiling of {bps:ceiling}.'),
+    { id: 'h2c.p.inside', fits: (v) => v.pos && !v.ips, sentences: ['The funds cost {bps:bps:vs} a year on the {money:base} with a known fee, inside the {text:profile} profile\'s ceiling of {bps:ceiling}[, before {money:noFee} of PMS and AIF with no fee on file].'] },
+    { id: 'h2c.p.within', fits: (v) => v.pos && !v.ips, sentences: ['Fund costs of about {inr:rupees} a year are {bps:bps:vs} where the fee is known, within the {bps:ceiling} the {text:profile} profile allows.'] },
+    { id: 'h2c.l.confirm', fits: (v) => !v.pos && v.over === null, sentences: ['The cost of {bps:bps:vs} on the {money:base} with a known fee sits inside the {bps:ceiling} ceiling, but it is to be confirmed[: {money:noFee} of PMS and AIF has no fee on file].'] },
   ],
   evidence: [
     // the split of the row's figure: the disclosed part and the assumed part, each named and on its value (D243.2)
-    { id: 'h2c.e.rupees', fits: oldOver, sentences: ['That is about {inr:rupeesOver} a year above the ceiling.'] },
-    { id: 'h2c.e.rate', fits: oldOver, sentences: ['Above the ceiling the funds cost about {inr:rupeesOver} a year.'] },
+    { id: 'h2c.e.rupees', fits: oldOver, sentences: ['That is about {inr:rupeesOver:across} a year above the ceiling.'] },
+    { id: 'h2c.e.rate', fits: oldOver, sentences: ['Above the ceiling the funds cost about {inr:rupeesOver:across} a year.'] },
   ],
   implication: [
-    { id: 'h2c.i.every', fits: over, sentences: ['About {inr:rupeesOver} a year above the ceiling is paid whatever the portfolio returns.'] },
-    { id: 'h2c.i.first', fits: over, sentences: ['About {inr:rupeesOver} a year above the ceiling comes out of the return before any holding adds value.'] },
-    { id: 'h2c.i.return', fits: over, sentences: ['Every year the portfolio must earn about {inr:rupeesOver} more than the profile assumes just to stand level.'] },
-    { id: 'h2c.i.structure', fits: over, sentences: ['It is a cost of the structure rather than of one holding: about {inr:rupeesOver} a year above the ceiling.'] },
+    { id: 'h2c.i.every', fits: over, sentences: ['About {inr:rupeesOver:across} a year above the ceiling is paid whatever the portfolio returns.'] },
+    { id: 'h2c.i.first', fits: over, sentences: ['About {inr:rupeesOver:across} a year above the ceiling comes out of the return before any holding adds value.'] },
+    { id: 'h2c.i.return', fits: over, sentences: ['Every year the portfolio must earn about {inr:rupeesOver:across} more than the profile assumes just to stand level.'] },
+    { id: 'h2c.i.structure', fits: over, sentences: ['It is a cost of the structure rather than of one holding: about {inr:rupeesOver:across} a year above the ceiling.'] },
   ],
   dataLimited: [
     { id: 'h2c.d.confirm', fits: (v) => v.noFee !== null, sentences: ['The comparison with the ceiling is to be confirmed until the fees of the {money:noFee} of PMS and AIF are on file.'] },
@@ -234,7 +237,7 @@ const costView = (f: InsightFinding): CostView => {
 
 export const COST_CLAUSES: ClauseSet<CostView> = {
   testId: 'MERGE-cost', shape: 'cost', view: costView, names: (v) => [v.profile].filter((x) => typeof x === 'string'),
-  headline: { kind: 'bps', path: 'bps', label: 'a year against the profile\'s ceiling' },
+  headline: { kind: 'bps', path: 'bps', label: 'a year against the profile\'s ceiling', beside: 'vs' },
   claim: H2C_CLAUSES.claim.filter((p) => !p.id.startsWith('h2c.p.')).map((p) => ({ ...p, id: `cost.${p.id}`, fits: (v: CostView) => v.hasH2C && (p.fits ? p.fits(v as never) : true) })),
   evidence: [
     { id: 'cost.e.alone', fits: (v) => !v.covers, sentences: ['Regular plans alone, going by the scheme names, add {inr:h1} a year over Direct[, {bps:h1Bps} on the money in them].'] },
@@ -243,10 +246,10 @@ export const COST_CLAUSES: ClauseSet<CostView> = {
     { id: 'cost.e.account', fits: (v) => !v.covers, sentences: ['The Regular plans, as the scheme names state them, account for {inr:h1} a year of it.'] },
   ],
   implication: [
-    { id: 'cost.i.covers', fits: (v) => v.covers, sentences: ['The premium of Regular over Direct plans, {inr:h1} a year from the scheme names, is on its own larger than the {inr:rupeesOver} above the ceiling.'] },
-    { id: 'cost.i.part', fits: (v) => !v.covers && v.rupeesOver !== null && v.h1 !== null, sentences: ['Above the ceiling the funds cost about {inr:rupeesOver} a year, and the plan choice explains part of it.'] },
-    { id: 'cost.i.every', fits: (v) => v.rupeesOver !== null && !v.covers, sentences: ['About {inr:rupeesOver} a year above the ceiling recurs whatever the funds return.'] },
-    { id: 'cost.i.structure', fits: (v) => v.rupeesOver !== null && !v.covers, sentences: ['This is a cost of the structure rather than of any one fund: {bps:over} on the whole portfolio, every year.'] },
+    { id: 'cost.i.covers', fits: (v) => v.covers, sentences: ['The premium of Regular over Direct plans, {inr:h1} a year from the scheme names, is on its own larger than the {inr:rupeesOver:across} above the ceiling.'] },
+    { id: 'cost.i.part', fits: (v) => !v.covers && v.rupeesOver !== null && v.h1 !== null, sentences: ['Above the ceiling the funds cost about {inr:rupeesOver:across} a year, and the plan choice explains part of it.'] },
+    { id: 'cost.i.every', fits: (v) => v.rupeesOver !== null && !v.covers, sentences: ['About {inr:rupeesOver:across} a year above the ceiling recurs whatever the funds return.'] },
+    { id: 'cost.i.structure', fits: (v) => v.rupeesOver !== null && !v.covers, sentences: ['This is a cost of the structure rather than of any one fund: {bps:over:across} on the whole portfolio, every year.'] },
   ],
   discussion: [
     { id: 'cost.d.advice', sentences: ['Whether the Regular plans, at {inr:h1} a year, pay for advice the family uses is the question it raises.'] },

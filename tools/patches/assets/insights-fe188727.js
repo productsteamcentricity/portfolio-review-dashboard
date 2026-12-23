@@ -3057,7 +3057,7 @@ var __CIO_INSIGHTS = (() => {
       const houseCls = evidenceClassOf({ coverage: fh.v.bookCr > 0 ? 1 - fh.v.notGivenCr / fh.v.bookCr : 0, asOfs: [], reviewAsOf: facts.asOf });
       const prof = profileOf(det.d);
       const cap3 = "missing" in prof ? fh.v.capPct : prof.p.singleAmcPct;
-      const breach = (h) => "missing" in prof ? h.breach === true : aboveIpsMax(h.pct, cap3);
+      const breach = (h) => aboveIpsMax(h.pct, cap3);
       const over2 = cap3 === null ? [] : [...fh.v.houses].filter(breach).sort((a, b) => b.cr - a.cr || b.pct - a.pct || (a.key < b.key ? -1 : 1));
       if (cap3 !== null && over2.length > 0) {
         const h = over2[0];
@@ -5564,6 +5564,25 @@ var __CIO_INSIGHTS = (() => {
     const r = roundTo(b, 0);
     return `${grouped(r, 0)} basis point${Math.abs(r) === 1 ? "" : "s"}`;
   };
+  var isBeside = (x) => typeof x === "object" && x !== null && typeof x.limit === "number" && Number.isFinite(x.limit) && typeof x.above === "boolean";
+  var bpsAt = (b, dp) => `${grouped(roundTo(b, dp), dp)} basis points`;
+  function bpsBeside(b, beside) {
+    if (!isBeside(beside) || !Number.isFinite(b)) return bps(b);
+    const { limit, above } = beside;
+    if (above ? roundTo(b, 0) > limit : roundTo(b, 0) <= limit) return bps(b);
+    if (!above) return bps(limit);
+    for (let dp = 1; dp <= 4; dp++) if (roundTo(b, dp) > limit) return bpsAt(b, dp);
+    return bpsAt(b, 4);
+  }
+  function bpsAcross(b) {
+    if (!(b > 0) || roundTo(b, 0) !== 0) return bps(b);
+    for (let dp = 1; dp <= 4; dp++) if (roundTo(b, dp) !== 0) return bpsAt(b, dp);
+    return bpsAt(b, 4);
+  }
+  function moneyAcross(cr, unit = moneyUnitOf([cr])) {
+    const s3 = money(cr, unit);
+    return cr > 0 && unit !== "rupees" && !/[1-9]/.test(s3) ? money(cr, "rupees") : s3;
+  }
   var bpsNumber = (b) => grouped(roundTo(b, 0), 0);
   var ratio = (x) => grouped(x, 1);
   function count(n3, atStart = false) {
@@ -5812,6 +5831,7 @@ var __CIO_INSIGHTS = (() => {
   };
 
   // app/src/insights/language/template.ts
+  var ACROSS = "across";
   var NUMBER_KINDS = ["money", "inr", "share", "sharepct", "pct", "bps", "bpsn", "ratio", "count"];
   var CLIENT_KINDS = /* @__PURE__ */ new Set([...NUMBER_KINDS, "name", "list"]);
   var SLOT = /\{(\w+):([\w.]+)(?::(\w+))?\}/g;
@@ -5891,10 +5911,11 @@ var __CIO_INSIGHTS = (() => {
       return text;
     };
     switch (p.kind) {
+      // W-247 (KI-539): {money:p:across} and {inr:p:across} are an amount across a limit: never printed as nil (format.ts)
       case "money":
-        return rec(money(v, unit));
+        return rec(p.item === ACROSS ? moneyAcross(v, unit) : money(v, unit));
       case "inr":
-        return rec(money(inrToCr(v), unit));
+        return rec(p.item === ACROSS ? moneyAcross(inrToCr(v), unit) : money(inrToCr(v), unit));
       case "share":
         return rec(share(v));
       // W-238: {sharepct:p:limit} prints p beside the view's limit with the decimals that keep it on its side (format.ts)
@@ -5902,8 +5923,9 @@ var __CIO_INSIGHTS = (() => {
         return rec(p.item ? sharePctBeside(v, get(view, p.item)) : sharePct(v));
       case "pct":
         return rec(pct(v));
+      // W-247 (KI-539): {bps:p:across} a distance across a limit; {bps:p:x} p beside the view's x, a { limit, above } verdict
       case "bps":
-        return rec(bps(v));
+        return rec(p.item === ACROSS ? bpsAcross(v) : p.item ? bpsBeside(v, get(view, p.item)) : bps(v));
       case "bpsn":
         return rec(bpsNumber(v));
       case "ratio":
@@ -5965,7 +5987,8 @@ var __CIO_INSIGHTS = (() => {
     "no-fee-on-file": /\bno fee on file\b/i,
     // W-201: the part-2 guards
     "not-looked-through": /\blooked through\b|\bno holdings statement\b/i,
-    "liquid-at-top": /\bliquid fund\b/i,
+    "liquid-at-top": /\ba liquid fund, held as cash\b/i,
+    // W-247 round 3 (V-219 F1): the note's own words, never a liquid fund's name
     "manager-not-lead": /\bevery current manager\b/i,
     "sovereign-excluded": /\bgovernment (?:paper|securities)\b/i,
     "sector-label-match": /\bdebt\b/i,
@@ -6842,8 +6865,8 @@ var __CIO_INSIGHTS = (() => {
       own: x.ipsRowOwn === true
     };
   };
-  var SUMMED = "That adds its {count:rows} holdings together; the IPS table reads each holding line apart, and the largest single line in the portfolio, {name:ipsName}, is {sharepct:ipsPct}.";
-  var SUMMED_OWN = "That adds its {count:rows} holdings together; the IPS table reads each holding line apart, and the larger of them on its own is {sharepct:ipsPct}.";
+  var SUMMED = "That adds its {count:rows} holdings together; the IPS table's Single Scheme row reads the largest scheme with its plans, options, folios and holders added, {name:ipsName}, at {sharepct:ipsPct}.";
+  var SUMMED_OWN = "That adds its {count:rows} holdings together; the IPS table's Single Scheme row reads {sharepct:ipsPct} for the largest scheme, its plans, options, folios and holders added.";
   var both = (id, fits, first2) => [
     { id, fits: (v) => fits(v) && !v.summed, sentences: [first2] },
     { id: `${id}.sum`, fits: (v) => fits(v) && v.summed && !v.own, sentences: [first2, SUMMED] },
@@ -7224,18 +7247,18 @@ var __CIO_INSIGHTS = (() => {
     names: (v) => [v.profile],
     headline: { kind: "share", path: "pct", label: "of the portfolio in the row furthest outside its band" },
     claim: [
-      { id: "e2.c.above", fits: (v) => e2Out(v) && !v.aNil && !v.two && v.side === "above", sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr} above the top of the {text:band} band the {text:profile} profile sets."] },
-      { id: "e2.c.below", fits: (v) => e2Out(v) && !v.two && v.side === "below", sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr} short of the bottom of the {text:band} band the {text:profile} profile sets."] },
+      { id: "e2.c.above", fits: (v) => e2Out(v) && !v.aNil && !v.two && v.side === "above", sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across} above the top of the {text:band} band the {text:profile} profile sets."] },
+      { id: "e2.c.below", fits: (v) => e2Out(v) && !v.two && v.side === "below", sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across} short of the bottom of the {text:band} band the {text:profile} profile sets."] },
       // W-205 round 2 (D246 N5): a nil band is a limit of none, never "the top of the nil band"
-      { id: "e2.c.nil", fits: (v) => e2Out(v) && v.aNil && !v.two, sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr}, where the {text:profile} profile allows none."] },
-      { id: "e2.c.nil2", fits: (v) => e2Out(v) && v.aNil && v.two && !v.bNil, sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr}, where the {text:profile} profile allows none.", "{text:Row2} {text:is2} {sharepct:pct2}, {money:gap2Cr} [?bAbove above the top][?bBelow below the bottom] of its band."] },
-      { id: "e2.c.nil2n", fits: (v) => e2Out(v) && v.aNil && v.two && v.bNil, sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr}, where the {text:profile} profile allows none.", "{text:Row2} {text:is2} {sharepct:pct2}, {money:gap2Cr}, where it allows none as well."] },
+      { id: "e2.c.nil", fits: (v) => e2Out(v) && v.aNil && !v.two, sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across}, where the {text:profile} profile allows none."] },
+      { id: "e2.c.nil2", fits: (v) => e2Out(v) && v.aNil && v.two && !v.bNil, sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across}, where the {text:profile} profile allows none.", "{text:Row2} {text:is2} {sharepct:pct2}, {money:gap2Cr:across} [?bAbove above the top][?bBelow below the bottom] of its band."] },
+      { id: "e2.c.nil2n", fits: (v) => e2Out(v) && v.aNil && v.two && v.bNil, sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across}, where the {text:profile} profile allows none.", "{text:Row2} {text:is2} {sharepct:pct2}, {money:gap2Cr:across}, where it allows none as well."] },
       // two rows outside: the first with its band, the second as its own short sentence (at most four numbers a sentence)
-      { id: "e2.c.two", fits: (v) => e2Out(v) && !v.aNil && v.two && !v.zero2 && !v.bNil, sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr} [?aAbove above the top][?aBelow below the bottom] of the {text:band} band the {text:profile} profile sets.", "{text:Row2} {text:is2} {sharepct:pct2}, [?same2 the same amount][?diff2 {money:gap2Cr}] [?bAbove above the top][?bBelow below the bottom] of its band."] },
-      { id: "e2.c.twon", fits: (v) => e2Out(v) && !v.aNil && v.two && v.bNil, sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr} [?aAbove above the top][?aBelow below the bottom] of the {text:band} band the {text:profile} profile sets.", "{text:Row2} {text:is2} {sharepct:pct2}, {money:gap2Cr}, where the profile allows none."] },
+      { id: "e2.c.two", fits: (v) => e2Out(v) && !v.aNil && v.two && !v.zero2 && !v.bNil, sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across} [?aAbove above the top][?aBelow below the bottom] of the {text:band} band the {text:profile} profile sets.", "{text:Row2} {text:is2} {sharepct:pct2}, [?same2 the same amount][?diff2 {money:gap2Cr:across}] [?bAbove above the top][?bBelow below the bottom] of its band."] },
+      { id: "e2.c.twon", fits: (v) => e2Out(v) && !v.aNil && v.two && v.bNil, sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across} [?aAbove above the top][?aBelow below the bottom] of the {text:band} band the {text:profile} profile sets.", "{text:Row2} {text:is2} {sharepct:pct2}, {money:gap2Cr:across}, where the profile allows none."] },
       // W-205 round 2 (D246 N4): no second row at all: said plainly, once
-      { id: "e2.c.two0s", fits: (v) => e2Out(v) && !v.aNil && v.two && v.zero2 && v.same2, sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr} [?aAbove above the top][?aBelow below the bottom] of the {text:band} band the {text:profile} profile sets; with no {text:row2} at all, the portfolio is the same amount short of the bottom of the {text:row2} band."] },
-      { id: "e2.c.two0d", fits: (v) => e2Out(v) && !v.aNil && v.two && v.zero2 && v.diff2, sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr} [?aAbove above the top][?aBelow below the bottom] of the {text:band} band the {text:profile} profile sets.", "With no {text:row2} at all, the portfolio is {money:gap2Cr} short of the bottom of the {text:row2} band."] },
+      { id: "e2.c.two0s", fits: (v) => e2Out(v) && !v.aNil && v.two && v.zero2 && v.same2, sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across} [?aAbove above the top][?aBelow below the bottom] of the {text:band} band the {text:profile} profile sets; with no {text:row2} at all, the portfolio is the same amount short of the bottom of the {text:row2} band."] },
+      { id: "e2.c.two0d", fits: (v) => e2Out(v) && !v.aNil && v.two && v.zero2 && v.diff2, sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across} [?aAbove above the top][?aBelow below the bottom] of the {text:band} band the {text:profile} profile sets.", "With no {text:row2} at all, the portfolio is {money:gap2Cr:across} short of the bottom of the {text:row2} band."] },
       // W-205: a row exactly on an edge has no rupee margin to name ("Rs 0" says nothing): it is said to sit on the edge
       { id: "e2.p.edge", fits: (v) => v.pos && v.onEdge, sentences: ["Each asset class sits inside the {text:profile} profile's bands; {text:row}, at {sharepct:pct}, is on the {text:edge} edge of its {text:band} band."] },
       { id: "e2.p.inside", fits: (v) => v.pos && !v.onEdge, sentences: ["Each asset class sits inside the {text:profile} profile's bands; the nearest to an edge is {text:row} at {sharepct:pct}, {money:gapCr} inside the {text:edge} of its {text:band} band."] },
@@ -7292,6 +7315,7 @@ var __CIO_INSIGHTS = (() => {
       ceiling: x.ceilingBp,
       over: positive(x.overBp),
       rupeesOver: positive(x.rupeesOverPerYear),
+      vs: { limit: x.ceilingBp, above: f.severity !== "positive" && positive(x.overBp) !== null },
       profile: x.profile,
       noFee: c2 ? null : positive(x.noFeeOnFileCr),
       unpriced: positive(x.unpricedCr),
@@ -7350,31 +7374,31 @@ var __CIO_INSIGHTS = (() => {
     shape: "cost",
     view: (f) => h2cView(f.figures, f),
     names: (v) => [v.profile],
-    headline: { kind: "bps", path: "bps", label: "a year against the profile's ceiling" },
+    headline: { kind: "bps", path: "bps", label: "a year against the profile's ceiling", beside: "vs" },
     claim: [
       // W-205 (D243.2): the IPS cost row's figure, on its base, the whole portfolio
       // the claim carries the split of the figure (D243.2), so a merged or trimmed item never prints the figure without it
-      ...withSplit("h2c.c.row", ipsOver, "The portfolio costs {bps:bps} a year on its {money:base}, {bps:over} above the {text:profile} profile's ceiling of {bps:ceiling}."),
-      ...withSplit("h2c.c.rowat", ipsOver, "On the {money:base} of the portfolio, costs run at {bps:bps} a year, {bps:over} above the {bps:ceiling} the {text:profile} profile allows."),
-      { id: "h2c.c.cost", fits: oldOver, sentences: ["The funds cost {bps:bps} a year on the {money:base} whose fees are known, {bps:over} above the {text:profile} profile's ceiling of {bps:ceiling}."] },
-      { id: "h2c.c.at", fits: oldOver, sentences: ["On the {money:base} whose fees are known, fund costs run at {bps:bps} a year, {bps:over} above the {bps:ceiling} the {text:profile} profile allows."] },
-      { id: "h2c.c.excess", fits: oldOver, sentences: ["Fund costs run {bps:over} above the {text:profile} profile's ceiling of {bps:ceiling}, about {inr:rupeesOver} a year."] },
-      { id: "h2c.c.about", fits: oldOver, sentences: ["Fund costs come to about {inr:rupees} a year, {bps:bps} where the fee is known, against the {text:profile} profile's ceiling of {bps:ceiling}."] },
-      ...withSplit("h2c.p.row", (v) => v.pos && v.ips, "The portfolio costs {bps:bps} a year on its {money:base}, inside the {text:profile} profile's ceiling of {bps:ceiling}."),
-      { id: "h2c.p.inside", fits: (v) => v.pos && !v.ips, sentences: ["The funds cost {bps:bps} a year on the {money:base} with a known fee, inside the {text:profile} profile's ceiling of {bps:ceiling}[, before {money:noFee} of PMS and AIF with no fee on file]."] },
-      { id: "h2c.p.within", fits: (v) => v.pos && !v.ips, sentences: ["Fund costs of about {inr:rupees} a year are {bps:bps} where the fee is known, within the {bps:ceiling} the {text:profile} profile allows."] },
-      { id: "h2c.l.confirm", fits: (v) => !v.pos && v.over === null, sentences: ["The cost of {bps:bps} on the {money:base} with a known fee sits inside the {bps:ceiling} ceiling, but it is to be confirmed[: {money:noFee} of PMS and AIF has no fee on file]."] }
+      ...withSplit("h2c.c.row", ipsOver, "The portfolio costs {bps:bps:vs} a year on its {money:base}, {bps:over:across} above the {text:profile} profile's ceiling of {bps:ceiling}."),
+      ...withSplit("h2c.c.rowat", ipsOver, "On the {money:base} of the portfolio, costs run at {bps:bps:vs} a year, {bps:over:across} above the {bps:ceiling} the {text:profile} profile allows."),
+      { id: "h2c.c.cost", fits: oldOver, sentences: ["The funds cost {bps:bps:vs} a year on the {money:base} whose fees are known, {bps:over:across} above the {text:profile} profile's ceiling of {bps:ceiling}."] },
+      { id: "h2c.c.at", fits: oldOver, sentences: ["On the {money:base} whose fees are known, fund costs run at {bps:bps:vs} a year, {bps:over:across} above the {bps:ceiling} the {text:profile} profile allows."] },
+      { id: "h2c.c.excess", fits: oldOver, sentences: ["Fund costs run {bps:over:across} above the {text:profile} profile's ceiling of {bps:ceiling}, about {inr:rupeesOver:across} a year."] },
+      { id: "h2c.c.about", fits: oldOver, sentences: ["Fund costs come to about {inr:rupees} a year, {bps:bps:vs} where the fee is known, against the {text:profile} profile's ceiling of {bps:ceiling}."] },
+      ...withSplit("h2c.p.row", (v) => v.pos && v.ips, "The portfolio costs {bps:bps:vs} a year on its {money:base}, inside the {text:profile} profile's ceiling of {bps:ceiling}."),
+      { id: "h2c.p.inside", fits: (v) => v.pos && !v.ips, sentences: ["The funds cost {bps:bps:vs} a year on the {money:base} with a known fee, inside the {text:profile} profile's ceiling of {bps:ceiling}[, before {money:noFee} of PMS and AIF with no fee on file]."] },
+      { id: "h2c.p.within", fits: (v) => v.pos && !v.ips, sentences: ["Fund costs of about {inr:rupees} a year are {bps:bps:vs} where the fee is known, within the {bps:ceiling} the {text:profile} profile allows."] },
+      { id: "h2c.l.confirm", fits: (v) => !v.pos && v.over === null, sentences: ["The cost of {bps:bps:vs} on the {money:base} with a known fee sits inside the {bps:ceiling} ceiling, but it is to be confirmed[: {money:noFee} of PMS and AIF has no fee on file]."] }
     ],
     evidence: [
       // the split of the row's figure: the disclosed part and the assumed part, each named and on its value (D243.2)
-      { id: "h2c.e.rupees", fits: oldOver, sentences: ["That is about {inr:rupeesOver} a year above the ceiling."] },
-      { id: "h2c.e.rate", fits: oldOver, sentences: ["Above the ceiling the funds cost about {inr:rupeesOver} a year."] }
+      { id: "h2c.e.rupees", fits: oldOver, sentences: ["That is about {inr:rupeesOver:across} a year above the ceiling."] },
+      { id: "h2c.e.rate", fits: oldOver, sentences: ["Above the ceiling the funds cost about {inr:rupeesOver:across} a year."] }
     ],
     implication: [
-      { id: "h2c.i.every", fits: over, sentences: ["About {inr:rupeesOver} a year above the ceiling is paid whatever the portfolio returns."] },
-      { id: "h2c.i.first", fits: over, sentences: ["About {inr:rupeesOver} a year above the ceiling comes out of the return before any holding adds value."] },
-      { id: "h2c.i.return", fits: over, sentences: ["Every year the portfolio must earn about {inr:rupeesOver} more than the profile assumes just to stand level."] },
-      { id: "h2c.i.structure", fits: over, sentences: ["It is a cost of the structure rather than of one holding: about {inr:rupeesOver} a year above the ceiling."] }
+      { id: "h2c.i.every", fits: over, sentences: ["About {inr:rupeesOver:across} a year above the ceiling is paid whatever the portfolio returns."] },
+      { id: "h2c.i.first", fits: over, sentences: ["About {inr:rupeesOver:across} a year above the ceiling comes out of the return before any holding adds value."] },
+      { id: "h2c.i.return", fits: over, sentences: ["Every year the portfolio must earn about {inr:rupeesOver:across} more than the profile assumes just to stand level."] },
+      { id: "h2c.i.structure", fits: over, sentences: ["It is a cost of the structure rather than of one holding: about {inr:rupeesOver:across} a year above the ceiling."] }
     ],
     dataLimited: [
       { id: "h2c.d.confirm", fits: (v) => v.noFee !== null, sentences: ["The comparison with the ceiling is to be confirmed until the fees of the {money:noFee} of PMS and AIF are on file."] }
@@ -7503,7 +7527,7 @@ var __CIO_INSIGHTS = (() => {
     shape: "cost",
     view: costView,
     names: (v) => [v.profile].filter((x) => typeof x === "string"),
-    headline: { kind: "bps", path: "bps", label: "a year against the profile's ceiling" },
+    headline: { kind: "bps", path: "bps", label: "a year against the profile's ceiling", beside: "vs" },
     claim: H2C_CLAUSES.claim.filter((p) => !p.id.startsWith("h2c.p.")).map((p) => __spreadProps(__spreadValues({}, p), { id: `cost.${p.id}`, fits: (v) => v.hasH2C && (p.fits ? p.fits(v) : true) })),
     evidence: [
       { id: "cost.e.alone", fits: (v) => !v.covers, sentences: ["Regular plans alone, going by the scheme names, add {inr:h1} a year over Direct[, {bps:h1Bps} on the money in them]."] },
@@ -7512,10 +7536,10 @@ var __CIO_INSIGHTS = (() => {
       { id: "cost.e.account", fits: (v) => !v.covers, sentences: ["The Regular plans, as the scheme names state them, account for {inr:h1} a year of it."] }
     ],
     implication: [
-      { id: "cost.i.covers", fits: (v) => v.covers, sentences: ["The premium of Regular over Direct plans, {inr:h1} a year from the scheme names, is on its own larger than the {inr:rupeesOver} above the ceiling."] },
-      { id: "cost.i.part", fits: (v) => !v.covers && v.rupeesOver !== null && v.h1 !== null, sentences: ["Above the ceiling the funds cost about {inr:rupeesOver} a year, and the plan choice explains part of it."] },
-      { id: "cost.i.every", fits: (v) => v.rupeesOver !== null && !v.covers, sentences: ["About {inr:rupeesOver} a year above the ceiling recurs whatever the funds return."] },
-      { id: "cost.i.structure", fits: (v) => v.rupeesOver !== null && !v.covers, sentences: ["This is a cost of the structure rather than of any one fund: {bps:over} on the whole portfolio, every year."] }
+      { id: "cost.i.covers", fits: (v) => v.covers, sentences: ["The premium of Regular over Direct plans, {inr:h1} a year from the scheme names, is on its own larger than the {inr:rupeesOver:across} above the ceiling."] },
+      { id: "cost.i.part", fits: (v) => !v.covers && v.rupeesOver !== null && v.h1 !== null, sentences: ["Above the ceiling the funds cost about {inr:rupeesOver:across} a year, and the plan choice explains part of it."] },
+      { id: "cost.i.every", fits: (v) => v.rupeesOver !== null && !v.covers, sentences: ["About {inr:rupeesOver:across} a year above the ceiling recurs whatever the funds return."] },
+      { id: "cost.i.structure", fits: (v) => v.rupeesOver !== null && !v.covers, sentences: ["This is a cost of the structure rather than of any one fund: {bps:over:across} on the whole portfolio, every year."] }
     ],
     discussion: [
       { id: "cost.d.advice", sentences: ["Whether the Regular plans, at {inr:h1} a year, pay for advice the family uses is the question it raises."] },
@@ -7577,7 +7601,7 @@ var __CIO_INSIGHTS = (() => {
   function headlineOf(set, view) {
     const v = set.headline.path.split(".").reduce((o, k) => o == null ? void 0 : o[k], view);
     const n3 = typeof v === "number" ? v : NaN;
-    const text = !Number.isFinite(n3) ? "" : set.headline.kind === "money" ? money(n3) : set.headline.kind === "inr" ? money(inrToCr(n3)) : set.headline.kind === "share" ? share(n3) : set.headline.kind === "bps" ? bps(n3) : set.headline.kind === "ratio" ? ratio(n3) : countDigits(n3);
+    const text = !Number.isFinite(n3) ? "" : set.headline.kind === "money" ? money(n3) : set.headline.kind === "inr" ? money(inrToCr(n3)) : set.headline.kind === "share" ? share(n3) : set.headline.kind === "bps" ? set.headline.beside ? bpsBeside(n3, set.headline.beside.split(".").reduce((o, k) => o == null ? void 0 : o[k], view)) : bps(n3) : set.headline.kind === "ratio" ? ratio(n3) : countDigits(n3);
     return { text, label: set.headline.label, value: n3 };
   }
   var Writer = class {
@@ -7827,12 +7851,12 @@ var __CIO_INSIGHTS = (() => {
     "CIO-A1": { lead: ["{money:cr} in {count:listed} equity funds comes down to {count:companies} companies, each held {ratio:per} times on average."], fact: "{count:listed} equity funds come down to {count:companies} companies." },
     "CIO-A2": { lead: ["{money:cr} sits in {count:funds} {text:noun} that overlap as one group, the closest pair sharing {pct:maxPair}."], fact: "{money:cr} sits in {count:funds} {text:noun} that overlap as one group." },
     "MERGE-cost": {
-      lead: ["{bps:bps} a year goes on costs, {bps:over} above the {text:profile} profile's ceiling of {bps:ceiling}.", "At {bps:bps} a year, costs run {bps:over} above the {text:profile} profile's ceiling of {bps:ceiling}."],
-      fact: "Costs run at {bps:bps} a year, {bps:over} above the profile's ceiling of {bps:ceiling}."
+      lead: ["{bps:bps:vs} a year goes on costs, {bps:over:across} above the {text:profile} profile's ceiling of {bps:ceiling}.", "At {bps:bps:vs} a year, costs run {bps:over:across} above the {text:profile} profile's ceiling of {bps:ceiling}."],
+      fact: "Costs run at {bps:bps:vs} a year, {bps:over:across} above the profile's ceiling of {bps:ceiling}."
     },
     "CIO-H2C": {
-      lead: ["{bps:bps} a year goes on costs, {bps:over} above the {text:profile} profile's ceiling of {bps:ceiling}."],
-      fact: "Costs run at {bps:bps} a year, {bps:over} above the profile's ceiling of {bps:ceiling}."
+      lead: ["{bps:bps:vs} a year goes on costs, {bps:over:across} above the {text:profile} profile's ceiling of {bps:ceiling}."],
+      fact: "Costs run at {bps:bps:vs} a year, {bps:over:across} above the profile's ceiling of {bps:ceiling}."
     },
     "CIO-H1": { lead: ["{inr:rupees} a year goes on Regular plans over Direct, as the scheme names state the plans."], fact: "Regular plans cost {inr:rupees} a year more than Direct, as the scheme names state the plans." },
     "CIO-B3": { lead: ["{name:sector} is {sharepct:pct:limit} of the equity looked through, above the {sharepct:limit} limit for one sector."], fact: "{name:sector} is {sharepct:pct:limit} of the equity, above the {sharepct:limit} sector limit." },
@@ -7849,7 +7873,7 @@ var __CIO_INSIGHTS = (() => {
     "CIO-X1": { lead: ["{name:largestName}, the largest equity fund, is a Persistent underperformer."], fact: "{name:largestName}, the largest equity fund, is a Persistent underperformer." },
     // W-205 (D243.3): the allocation outside the profile's bands, a stated fact
     // W-205 round 2 (D246 N4): the row first, then its rupees beyond the band (one reading, no "which")
-    "CIO-E2": { lead: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr}{text:aWhere}.", "At {sharepct:pct} of the portfolio, {text:row} {text:is} {money:gapCr}{text:aWhere}.", "The portfolio holds {sharepct:pct} in {text:row}, {money:gapCr}{text:aWhere}."], fact: "{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr}{text:aWhere}." },
+    "CIO-E2": { lead: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across}{text:aWhere}.", "At {sharepct:pct} of the portfolio, {text:row} {text:is} {money:gapCr:across}{text:aWhere}.", "The portfolio holds {sharepct:pct} in {text:row}, {money:gapCr:across}{text:aWhere}."], fact: "{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across}{text:aWhere}." },
     "CIO-E1": { lead: ["{sharepct:effective} of the portfolio is equity once the hybrids are counted, against {sharepct:labelled} as labelled."], fact: "Equity is {sharepct:effective} of the portfolio once the hybrids are counted, not {sharepct:labelled}." },
     "CIO-C2": { lead: ["{share:shareDirect} of the direct shares are in companies the funds already own."], fact: "{share:shareDirect} of the direct shares repeat companies the funds own." },
     "CIO-F1": { lead: ["{name:issuer} has borrowed {sharepct:pct:limit} of the debt, above the {sharepct:limit} limit for one issuer."], fact: "{name:issuer} has borrowed {sharepct:pct:limit} of the debt, above the {sharepct:limit} issuer limit." },
@@ -7858,7 +7882,7 @@ var __CIO_INSIGHTS = (() => {
     "CIO-A4": { lead: ["{share:share} of the portfolio, {money:cr}, is spread over {count:lines} small lines."], fact: "{count:lines} small lines hold {share:share} of the portfolio." }
   };
   var POSITIVE_LEADS = {
-    "CIO-H2C": "Nothing on this portfolio needs attention, and its cost is inside the profile: {bps:bps} a year against a ceiling of {bps:ceiling}.",
+    "CIO-H2C": "Nothing on this portfolio needs attention, and its cost is inside the profile: {bps:bps:vs} a year against a ceiling of {bps:ceiling}.",
     "CIO-B5": "Nothing on this portfolio needs attention; no line dominates it, the largest being {sharepct:top1}.",
     "CIO-B4": "Nothing on this portfolio needs attention; the largest fund house has {sharepct:largestPct:cap} of the fund money, inside a {sharepct:cap} cap.",
     "CIO-D1P": "Nothing on this portfolio needs attention; across the {money:withRet} in funds read against a benchmark, none trails on more than one period.",
@@ -9206,8 +9230,23 @@ var __CIO_INSIGHTS = (() => {
   var IPS_PROFILES = MODEL_PORTFOLIOS.profiles.map((p) => p.name);
   var IPS_ROWS = IPS_ROW_SHAPES.map((r) => [r[0], r[1], r[2], MODEL_PORTFOLIOS.profiles.map((p) => p.limits[r[3]]), r[3], r[4]]);
   var SHARED_RULES2 = parseProductClassRules(PRODUCT_CLASS_RULES_default);
-  function allocationBasisOf(cls, hybrids) {
+  var ARBITRAGE_CLASSES = /* @__PURE__ */ new Set(["Equity", "Debt", "Hybrid"]);
+  var FUND_OF_FUNDS2 = /\bfofs?\b|fund of funds?/i;
+  function isArbitrageFund(category, name) {
+    return isArbitrageCategory(category) && !FUND_OF_FUNDS2.test(`${name} ${category != null ? category : ""}`);
+  }
+  function allocationBasisOf(cls, hybrids, arbitrage = []) {
     let hyEq = 0, hyDebt = 0, unsplit = 0;
+    let arbOut = 0, arbDebtOut = 0, arbEq = 0, arbDebt = 0, arbByHedge = 0, arbWhole = 0;
+    for (const a of arbitrage) {
+      if (a.cls === "Equity") arbOut += a.cmv;
+      if (a.cls === "Debt") arbDebtOut += a.cmv;
+      const e = a.cls !== "Debt" && a.unhedgedEquityPct !== null ? a.cmv * Math.min(100, a.unhedgedEquityPct) / 100 : 0;
+      arbEq += e;
+      arbDebt += a.cmv - e;
+      if (a.unhedgedEquityPct !== null && a.cls !== "Debt") arbByHedge += a.cmv - e;
+      else arbWhole += a.cmv;
+    }
     for (const s3 of hybrids) {
       const v = s3.cmv;
       if (s3.equityPct === null && s3.debtPct === null) {
@@ -9218,11 +9257,11 @@ var __CIO_INSIGHTS = (() => {
       hyEq += v * e / 100;
       if (s3.debtPct !== null) hyDebt += v * Math.min(s3.debtPct, Math.max(0, 100 - e)) / 100;
     }
-    return { eqCMV: cls.eqCMV, debtCMV: cls.debtCMV, reitCMV: cls.reitCMV, commodityCMV: cls.commodityCMV, hyEq, hyDebt, unsplit };
+    return { eqCMV: cls.eqCMV, debtCMV: cls.debtCMV, reitCMV: cls.reitCMV, commodityCMV: cls.commodityCMV, hyEq, hyDebt, unsplit, arbOut, arbDebtOut, arbEq, arbDebt, arbByHedge, arbWhole };
   }
   function allocationShares(b, total) {
-    const eqExp = b.eqCMV + b.hyEq;
-    const debtExp = b.debtCMV + b.hyDebt;
+    const eqExp = b.eqCMV - b.arbOut + b.hyEq + b.arbEq;
+    const debtExp = b.debtCMV - b.arbDebtOut + b.hyDebt + b.arbDebt;
     return { eqExp, debtExp, effEq: eqExp / total, effDebt: debtExp / total, reit: b.reitCMV / total, commodity: b.commodityCMV / total };
   }
   var IPS_CLASSES = /* @__PURE__ */ new Set(["Equity", "Debt", "Hybrid", "REITs/InvITs", "Commodity"]);
@@ -9396,10 +9435,10 @@ var __CIO_INSIGHTS = (() => {
   function have(v, unit, prov) {
     return { kind: "value", v, unit, prov };
   }
-  var FUND_OF_FUNDS2 = /\bfofs?\b|fund\s+of\s+funds?\b/i;
+  var FUND_OF_FUNDS3 = /\bfofs?\b|fund\s+of\s+funds?\b/i;
   function planOf(h, product) {
     if (product.kind === "missing" || product.v !== "MF" && product.v !== "SIF") return gap(STATUS.NOT_APPLICABLE, "not a mutual fund: no plan");
-    if (!FUND_OF_FUNDS2.test(h.instrumentName) && /\betfs?\b|\bbees\b|exchange traded/i.test(h.instrumentName)) return gap(STATUS.NOT_APPLICABLE, "an exchange-traded fund has one plan");
+    if (!FUND_OF_FUNDS3.test(h.instrumentName) && /\betfs?\b|\bbees\b|exchange traded/i.test(h.instrumentName)) return gap(STATUS.NOT_APPLICABLE, "an exchange-traded fund has one plan");
     const prov = { sources: [], method: "insights next adapter: the plan word of the instrument name (match/rekey.ts isDirectKey)" };
     if (isDirectKey(h.instrumentName)) return have("direct", "label", prov);
     if (/\bregular\b|-reg\(|\breg\b/i.test(h.instrumentName)) return have("regular", "label", prov);
@@ -10035,15 +10074,20 @@ var __CIO_INSIGHTS = (() => {
     const eqSl = model.equityAnalytics && model.equityAnalytics.sleeveCr || [], dbSl = model.debtAnalytics && model.debtAnalytics.sleeveCr || [];
     const cls = { Equity: 0, Debt: 0, Hybrid: 0, "REITs/InvITs": 0, Commodity: 0 };
     const splits = [];
+    const arbitrage = [];
     all2.forEach((h, i) => {
-      var _a3, _b3, _c2, _d;
+      var _a3, _b3, _c2, _d, _e;
       const v = (_a3 = num(h.cmvCr)) != null ? _a3 : 0, a = String((_b3 = h.asset) != null ? _b3 : "");
       if (IPS_CLASSES.has(a)) cls[a] += v;
+      if (ARBITRAGE_CLASSES.has(a) && isArbitrageFund(h.category ? String(h.category) : null, String((_c2 = h.name) != null ? _c2 : ""))) {
+        arbitrage.push({ cls: a, cmv: v, unhedgedEquityPct: null });
+        return;
+      }
       if (a !== "Hybrid") return;
-      const he = (_c2 = num(eqSl[i])) != null ? _c2 : 0, hd = (_d = num(dbSl[i])) != null ? _d : 0;
+      const he = (_d = num(eqSl[i])) != null ? _d : 0, hd = (_e = num(dbSl[i])) != null ? _e : 0;
       splits.push({ cmv: v, equityPct: he > 0 && v > 0 ? he / v * 100 : null, debtPct: hd > 0 && v > 0 ? hd / v * 100 : null });
     });
-    const sh = allocationShares(allocationBasisOf({ eqCMV: cls.Equity, debtCMV: cls.Debt, reitCMV: cls["REITs/InvITs"], commodityCMV: cls.Commodity }, splits), total);
+    const sh = allocationShares(allocationBasisOf({ eqCMV: cls.Equity, debtCMV: cls.Debt, reitCMV: cls["REITs/InvITs"], commodityCMV: cls.Commodity }, splits, arbitrage), total);
     return { actuals: { effEq: sh.effEq, effDebt: sh.effDebt, reit: sh.reit, commodity: sh.commodity }, why: null };
   }
   function ipsOf2(input, profile, rows) {
@@ -10051,7 +10095,7 @@ var __CIO_INSIGHTS = (() => {
     if (profile.kind === "missing" || !ips) return profile.kind === "missing" ? profile : gap2(STATUS.NOT_AVAILABLE, "no IPS profile is chosen for this review");
     const i = ips.profileIdx;
     const cost = costOf(input, rows);
-    const largest = rows.length > 0 ? [...rows].sort((a, b) => (Number(b.cmvCr) || 0) - (Number(a.cmvCr) || 0) || byText5(String(a.name), String(b.name)))[0].name : null;
+    const sl = ips.schemeLine && typeof ips.schemeLine.name === "string" ? ips.schemeLine : null;
     const alloc = allocationRows(input.model);
     const out = ips.rows.map((r) => {
       var _a3, _b3, _c2, _d;
@@ -10087,7 +10131,7 @@ var __CIO_INSIGHTS = (() => {
         why: actual === null ? 'the IPS tab prints "--" for this row' : null,
         breach: dev !== null && dev !== 0,
         deviation: dev
-      }, key === "snScheme" ? { subject: largest } : {});
+      }, key === "snScheme" ? { subject: sl ? sl.name : null, subjectHoldings: sl ? sl.holdings.length : null } : {});
     });
     return have2(
       { profile: ips.profs[i], rows: out, cost },
@@ -11553,7 +11597,7 @@ var __CIO_INSIGHTS = (() => {
       }
     };
   }
-  function figureValue(e, base, limit) {
+  function figureValue(e, base, limit, bp) {
     if (typeof e.value === "string") return e.value;
     const v = e.value;
     const share2 = !["ratio", "count", "text"].includes(base);
@@ -11565,8 +11609,9 @@ var __CIO_INSIGHTS = (() => {
         return money(v / 1e7, moneyUnitOf([v / 1e7]));
       case "pct":
         return limit === void 0 ? sharePct(v) : sharePctBeside(v, limit);
+      // W-247 (KI-539): a cost beside its ceiling on the verdict's side, and a distance above it never printed as nil
       case "bp":
-        return bps(v);
+        return !bp ? bps(v) : bp.across ? bp.above ? bpsAcross(v) : bps(v) : bpsBeside(v, bp);
       case "count":
         return countDigits(v);
       case "ratio":
@@ -11607,6 +11652,19 @@ var __CIO_INSIGHTS = (() => {
       });
       return typeof (x == null ? void 0 : x.value) === "number" ? x.value : void 0;
     };
+    const bpLimitOf = (e) => {
+      var _a4;
+      if (e.unit !== "bp" || typeof e.value !== "number") return void 0;
+      const t = e.metric.split(".")[0];
+      const x = evidence.find((y) => {
+        var _a5;
+        return y !== e && y.unit === "bp" && typeof y.value === "number" && y.metric.startsWith(`${t}.`) && ((_a5 = figureLabelOf(y.metric, ctx.name)) == null ? void 0 : _a5.base) === "limit";
+      });
+      const g = all2.find((f) => f.evidence.includes(e));
+      const last = (_a4 = e.metric.split(".").pop()) != null ? _a4 : "";
+      if (last !== "bp" && last !== "overBp") return void 0;
+      return typeof (x == null ? void 0 : x.value) === "number" && g ? { limit: x.value, above: g.severity !== "positive", across: last === "overBp" } : void 0;
+    };
     const figures = evidence.flatMap((e) => {
       var _a4;
       const l = figureLabelOf(e.metric, ctx.name);
@@ -11619,7 +11677,7 @@ var __CIO_INSIGHTS = (() => {
       const srcs = ctx.sourcesOf(l.source, e.metric, all2);
       return [{
         label: l.label,
-        value: figureValue(e, l.base, l.base === "limit" ? void 0 : limitOf(e)),
+        value: figureValue(e, l.base, l.base === "limit" ? void 0 : limitOf(e), l.base === "limit" ? void 0 : bpLimitOf(e)),
         base: ctx.baseWords(l.base, all2),
         source: srcs.map(ctx.sourceWords).join("; "),
         asOf: [...new Set(srcs.map(ctx.sourceDate))].join("; "),
@@ -15296,19 +15354,19 @@ var __CIO_INSIGHTS = (() => {
   // app/src/insights/language/bank/stage3-points.ts
   var POINT_ADVICE = /\b(?:should|consider\w*|recommend\w*|buy\w*|sell\w*|switch\w*|trim\w*|consolidat\w*)\b/i;
   var P = {
-    "p.b4": "Is it intended that {name:house} manages {money:cr}, {sharepct:pct:cap} of the mutual fund money, {money:beyond} beyond the {sharepct:cap} limit for one fund house?",
+    "p.b4": "Is it intended that {name:house} manages {money:cr}, {sharepct:pct:cap} of the mutual fund money, {money:beyond:across} beyond the {sharepct:cap} limit for one fund house?",
     // W-236: several houses above the cap are one finding (D264 a): the question gives their count and the money beyond the cap
     // as the houses' together; each house follows with its own share and its own amount beyond the cap
-    "p.b4n": "Is it intended that {count:n} houses each manage more than the {sharepct:cap} limit for one fund house of the mutual fund money, {money:beyond} beyond it for the houses together?",
+    "p.b4n": "Is it intended that {count:n} houses each manage more than the {sharepct:cap} limit for one fund house of the mutual fund money, {money:beyond:across} beyond it for the houses together?",
     // W-238 (F2, F4): a house prints its amount in the unit of the houses' total, and a share above the cap by less than one
     // printed decimal with the decimals that show it above
-    "p.b4h": "{name:house} manages {sharepct:pct:cap} of the mutual fund money, {money:over} beyond the limit.",
+    "p.b4h": "{name:house} manages {sharepct:pct:cap} of the mutual fund money, {money:over:across} beyond the limit.",
     // W-240: when the houses' amounts as printed do not add to the total as printed, the last house's sentence says so, as the
     // points table does (no figure printed twice)
-    "p.b4hr": "{name:house} manages {sharepct:pct:cap} of the mutual fund money, {money:over} beyond the limit; the house amounts are rounded and the total is exact.",
-    "p.b5": "Is {name:top} at {sharepct:pct:limit} of the portfolio, {money:beyond} above the {sharepct:limit} limit for one {text:unit}, a weight the family means to hold?",
-    "p.e2": "Is {text:what} at {sharepct:pct:edgePct} of the portfolio, {money:edge} {text:side} the {text:band} band of the {name:profile} profile, where the family means it to be?",
-    "p.cost": "What does the family receive for the {inr:over} a year its funds cost above the {name:profile} profile's ceiling[, and for the {inr:h1} a year the Regular plans cost above Direct]?",
+    "p.b4hr": "{name:house} manages {sharepct:pct:cap} of the mutual fund money, {money:over:across} beyond the limit; the house amounts are rounded and the total is exact.",
+    "p.b5": "Is {name:top} at {sharepct:pct:limit} of the portfolio, {money:beyond:across} above the {sharepct:limit} limit for one {text:unit}, a weight the family means to hold?",
+    "p.e2": "Is {text:what} at {sharepct:pct:edgePct} of the portfolio, {money:edge:across} {text:side} the {text:band} band of the {name:profile} profile, where the family means it to be?",
+    "p.cost": "What does the family receive for the {inr:over:across} a year its funds cost above the {name:profile} profile's ceiling[, and for the {inr:h1} a year the Regular plans cost above Direct]?",
     "p.h1": "What do the Regular plans give the family for the {inr:h1} a year they cost above their Direct plans?",
     "p.h2": "Is the {inr:paid} a year the funds disclose in fees, {bps:bp} of the money priced, what the family expects to pay?",
     // W-229 (W1): the funds with a company list, the ones the positions are counted in, at the point's own value
@@ -15320,9 +15378,9 @@ var __CIO_INSIGHTS = (() => {
     "p.x4k": "Is the family aware that the gains in the {count:n} {text:lw}, {money:cr}, would carry a tax of up to {inr:tax} if they were realised?",
     "p.g1": "Does each of the {count:n} PMS and AIF lines, {money:cr} between them, hold a place the others do not[, with {count:u} under the minimum ticket]?",
     "p.b7c": "Is {name:label} at {sharepct:pct:limit} of the portfolio, {money:cr} held mostly through actively managed funds, a weight the family means to hold?",
-    "p.b7s": "Is {name:label} at {sharepct:pct:limit} of the equity, {money:cr} held mostly through actively managed funds[, {money:beyond} beyond the limit of {sharepct:limit} of the equity for one sector], a weight the family means to hold?",
+    "p.b7s": "Is {name:label} at {sharepct:pct:limit} of the equity, {money:cr} held mostly through actively managed funds[, {money:beyond:across} beyond the limit of {sharepct:limit} of the equity for one sector], a weight the family means to hold?",
     // W-229 (W3): a limit on a share of the equity or the debt is set beside the share of that same base
-    "p.limit": "Is the {money:cr} in {text:subject}, {sharepct:pct:limit} of the {text:base}, the position the family intends, {money:beyond} beyond the limit of {sharepct:limit} of the {text:base2} for one {text:unit}?",
+    "p.limit": "Is the {money:cr} in {text:subject}, {sharepct:pct:limit} of the {text:base}, the position the family intends, {money:beyond:across} beyond the limit of {sharepct:limit} of the {text:base2} for one {text:unit}?",
     "p.e3": "Does the {money:locked}, {share:sh} of the portfolio, with no stated exit or locked past {text:past}, fit when the family expects to draw on its money?",
     // W-231 (V-206 check at 8b4b953c, follow-up 1): a point of these families names what it is about, with its figure and base
     "p.i2": "Is a modified duration of {text:years} years on the {money:cr} in debt funds, against the {text:max} years the {name:profile} profile allows, the rate sensitivity the family intends?",
@@ -15341,7 +15399,7 @@ var __CIO_INSIGHTS = (() => {
     "p.d2": "Is the {money:cr} in {name:funds}, {text:verb} Persistent underperformer {text:basis}, {share:sh} of the equity fund money, the position the family intends?",
     "p.x1": "Is the {money:cr} in {name:fund}, the largest equity fund and a Persistent underperformer[, {share:sh} of the portfolio], the position the family intends?",
     "p.x1s": "Is it the weighting the family intends that {name:funds}, {text:verb} Persistent underperformer, {text:hold} at least the median equity fund's {money:median} while each Consistent outperformer holds less?",
-    "p.subject": "Is the {money:cr} in {text:subject}[, {share:sh} of the portfolio,] the position the family intends[, {money:beyond} beyond the profile's limit]?",
+    "p.subject": "Is the {money:cr} in {text:subject}[, {share:sh} of the portfolio,] the position the family intends[, {money:beyond:across} beyond the profile's limit]?",
     "p.cost.any": "What does the family receive for the {inr:paid} a year this cost comes to?",
     // data-limited points: what must be confirmed first
     // W-231 (follow-up 2): what must be confirmed, for how many holdings and how much, and why it matters, in one sentence

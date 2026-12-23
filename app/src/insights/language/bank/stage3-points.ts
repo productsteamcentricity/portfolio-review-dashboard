@@ -28,19 +28,19 @@ type PointPhrasing = { id: string; sentence: string };
 
 /** Every phrasing, by id: checked once on load. */
 const P: Readonly<Record<string, string>> = {
-  'p.b4': 'Is it intended that {name:house} manages {money:cr}, {sharepct:pct:cap} of the mutual fund money, {money:beyond} beyond the {sharepct:cap} limit for one fund house?',
+  'p.b4': 'Is it intended that {name:house} manages {money:cr}, {sharepct:pct:cap} of the mutual fund money, {money:beyond:across} beyond the {sharepct:cap} limit for one fund house?',
   // W-236: several houses above the cap are one finding (D264 a): the question gives their count and the money beyond the cap
   // as the houses' together; each house follows with its own share and its own amount beyond the cap
-  'p.b4n': 'Is it intended that {count:n} houses each manage more than the {sharepct:cap} limit for one fund house of the mutual fund money, {money:beyond} beyond it for the houses together?',
+  'p.b4n': 'Is it intended that {count:n} houses each manage more than the {sharepct:cap} limit for one fund house of the mutual fund money, {money:beyond:across} beyond it for the houses together?',
   // W-238 (F2, F4): a house prints its amount in the unit of the houses' total, and a share above the cap by less than one
   // printed decimal with the decimals that show it above
-  'p.b4h': '{name:house} manages {sharepct:pct:cap} of the mutual fund money, {money:over} beyond the limit.',
+  'p.b4h': '{name:house} manages {sharepct:pct:cap} of the mutual fund money, {money:over:across} beyond the limit.',
   // W-240: when the houses' amounts as printed do not add to the total as printed, the last house's sentence says so, as the
   // points table does (no figure printed twice)
-  'p.b4hr': '{name:house} manages {sharepct:pct:cap} of the mutual fund money, {money:over} beyond the limit; the house amounts are rounded and the total is exact.',
-  'p.b5': 'Is {name:top} at {sharepct:pct:limit} of the portfolio, {money:beyond} above the {sharepct:limit} limit for one {text:unit}, a weight the family means to hold?',
-  'p.e2': 'Is {text:what} at {sharepct:pct:edgePct} of the portfolio, {money:edge} {text:side} the {text:band} band of the {name:profile} profile, where the family means it to be?',
-  'p.cost': 'What does the family receive for the {inr:over} a year its funds cost above the {name:profile} profile\'s ceiling[, and for the {inr:h1} a year the Regular plans cost above Direct]?',
+  'p.b4hr': '{name:house} manages {sharepct:pct:cap} of the mutual fund money, {money:over:across} beyond the limit; the house amounts are rounded and the total is exact.',
+  'p.b5': 'Is {name:top} at {sharepct:pct:limit} of the portfolio, {money:beyond:across} above the {sharepct:limit} limit for one {text:unit}, a weight the family means to hold?',
+  'p.e2': 'Is {text:what} at {sharepct:pct:edgePct} of the portfolio, {money:edge:across} {text:side} the {text:band} band of the {name:profile} profile, where the family means it to be?',
+  'p.cost': 'What does the family receive for the {inr:over:across} a year its funds cost above the {name:profile} profile\'s ceiling[, and for the {inr:h1} a year the Regular plans cost above Direct]?',
   'p.h1': 'What do the Regular plans give the family for the {inr:h1} a year they cost above their Direct plans?',
   'p.h2': 'Is the {inr:paid} a year the funds disclose in fees, {bps:bp} of the money priced, what the family expects to pay?',
   // W-229 (W1): the funds with a company list, the ones the positions are counted in, at the point's own value
@@ -52,9 +52,9 @@ const P: Readonly<Record<string, string>> = {
   'p.x4k': 'Is the family aware that the gains in the {count:n} {text:lw}, {money:cr}, would carry a tax of up to {inr:tax} if they were realised?',
   'p.g1': 'Does each of the {count:n} PMS and AIF lines, {money:cr} between them, hold a place the others do not[, with {count:u} under the minimum ticket]?',
   'p.b7c': 'Is {name:label} at {sharepct:pct:limit} of the portfolio, {money:cr} held mostly through actively managed funds, a weight the family means to hold?',
-  'p.b7s': 'Is {name:label} at {sharepct:pct:limit} of the equity, {money:cr} held mostly through actively managed funds[, {money:beyond} beyond the limit of {sharepct:limit} of the equity for one sector], a weight the family means to hold?',
+  'p.b7s': 'Is {name:label} at {sharepct:pct:limit} of the equity, {money:cr} held mostly through actively managed funds[, {money:beyond:across} beyond the limit of {sharepct:limit} of the equity for one sector], a weight the family means to hold?',
   // W-229 (W3): a limit on a share of the equity or the debt is set beside the share of that same base
-  'p.limit': 'Is the {money:cr} in {text:subject}, {sharepct:pct:limit} of the {text:base}, the position the family intends, {money:beyond} beyond the limit of {sharepct:limit} of the {text:base2} for one {text:unit}?',
+  'p.limit': 'Is the {money:cr} in {text:subject}, {sharepct:pct:limit} of the {text:base}, the position the family intends, {money:beyond:across} beyond the limit of {sharepct:limit} of the {text:base2} for one {text:unit}?',
   'p.e3': 'Does the {money:locked}, {share:sh} of the portfolio, with no stated exit or locked past {text:past}, fit when the family expects to draw on its money?',
   // W-231 (V-206 check at 8b4b953c, follow-up 1): a point of these families names what it is about, with its figure and base
   'p.i2': 'Is a modified duration of {text:years} years on the {money:cr} in debt funds, against the {text:max} years the {name:profile} profile allows, the rate sensitivity the family intends?',
@@ -73,7 +73,7 @@ const P: Readonly<Record<string, string>> = {
   'p.d2': 'Is the {money:cr} in {name:funds}, {text:verb} Persistent underperformer {text:basis}, {share:sh} of the equity fund money, the position the family intends?',
   'p.x1': 'Is the {money:cr} in {name:fund}, the largest equity fund and a Persistent underperformer[, {share:sh} of the portfolio], the position the family intends?',
   'p.x1s': 'Is it the weighting the family intends that {name:funds}, {text:verb} Persistent underperformer, {text:hold} at least the median equity fund\'s {money:median} while each Consistent outperformer holds less?',
-  'p.subject': 'Is the {money:cr} in {text:subject}[, {share:sh} of the portfolio,] the position the family intends[, {money:beyond} beyond the profile\'s limit]?',
+  'p.subject': 'Is the {money:cr} in {text:subject}[, {share:sh} of the portfolio,] the position the family intends[, {money:beyond:across} beyond the profile\'s limit]?',
   'p.cost.any': 'What does the family receive for the {inr:paid} a year this cost comes to?',
   // data-limited points: what must be confirmed first
   // W-231 (follow-up 2): what must be confirmed, for how many holdings and how much, and why it matters, in one sentence
