@@ -48,7 +48,10 @@ export const CIO_H2C: CioTest = {
     // the IPS row's figure on the row's base (the whole book); without the IPS facts H2's disclosed figure on its own base
     const bp = ips ? ips.bp : x.bpsOfBook;
     const baseCr = ips ? ips.bookCr : x.baseCr;
-    const overBp = clean(bp - ceiling);
+    // W-251 round 2 (D273): the row judges the cost at four decimals of a basis point; above the ceiling by less than four decimals
+    // show (under 0.00005), the distance is the row's own (0.0001), so the amount above never prints as nil
+    const exactOver = bp - ceiling;
+    const overBp = clean(ips && row && row.breach && row.deviation !== null && row.deviation > 0 && exactOver < 0.00005 ? row.deviation : exactOver);
     const above = ips ? ips.breach : overBp > 0;
     const rupeesOver = clean(above && overBp > 0 ? (baseCr * RUPEES_PER_CR * overBp) / 1e4 : 0);
     const figures: H2CFigures = { ...x, profile: prof.p.profile, ceilingBp: ceiling, overBp, rupeesOverPerYear: rupeesOver, ips };

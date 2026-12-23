@@ -3740,7 +3740,8 @@ var __CIO_INSIGHTS = (() => {
       }) : null;
       const bp = ips ? ips.bp : x.bpsOfBook;
       const baseCr = ips ? ips.bookCr : x.baseCr;
-      const overBp = clean(bp - ceiling);
+      const exactOver = bp - ceiling;
+      const overBp = clean(ips && row && row.breach && row.deviation !== null && row.deviation > 0 && exactOver < 5e-5 ? row.deviation : exactOver);
       const above = ips ? ips.breach : overBp > 0;
       const rupeesOver = clean(above && overBp > 0 ? baseCr * RUPEES_PER_CR * overBp / 1e4 : 0);
       const figures = __spreadProps(__spreadValues({}, x), { profile: prof.p.profile, ceilingBp: ceiling, overBp, rupeesOverPerYear: rupeesOver, ips });
@@ -9270,9 +9271,14 @@ var __CIO_INSIGHTS = (() => {
     const r = parseIpsRange(band);
     if (!r) return null;
     const x = inUnit(v, unit);
-    const shown = unit === "bps" ? x : Number(x.toFixed(2));
+    const shown = unit === "bps" ? roundBp4(x) : Number(x.toFixed(2));
     if (shown >= r.min && shown <= r.max) return 0;
-    return x < r.min ? x - r.min : x - r.max;
+    const at = unit === "bps" ? shown : x;
+    return at < r.min ? at - r.min : at - r.max;
+  }
+  function roundBp4(x) {
+    const y = Math.abs(x) * 1e4;
+    return Math.sign(x) * Math.round(y + 1e-7 * Math.max(1, y)) / 1e4;
   }
 
   // app/src/ingest/merge-folios.ts
@@ -10119,7 +10125,7 @@ var __CIO_INSIGHTS = (() => {
       }
       const raw = key === "portCost" && input.scopeKey !== "family" ? cost ? cost.bp / 1e4 : null : ips.actuals[key];
       const actual = raw === null || raw === void 0 || !Number.isFinite(raw) ? null : inUnitOf(raw, unit);
-      const dev = actual === null || !b ? null : actual >= b.min && actual <= b.max ? 0 : actual < b.min ? actual - b.min : actual - b.max;
+      const dev = actual === null || !b ? null : unit === "bps" ? ipsDeviation(raw, band, unit) : actual >= b.min && actual <= b.max ? 0 : actual < b.min ? actual - b.min : actual - b.max;
       return __spreadValues({
         key,
         particulars: r[2],

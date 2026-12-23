@@ -14,7 +14,7 @@
 
 import { MISSING_MARKER } from '../config/formats.ts';
 import { IPS_KEYS as IPS_KEYS_ORDER } from '../engine/ips-rows.ts';
-import { IPS_PROFILES, IPS_ROWS, ipsActuals, ipsArbitrage, ipsDeviation, ipsUnclassed, ipsUnsplitHybrid, parseIpsRange, type IpsActual, type IpsInput, type IpsKey, type IpsSchemeLine, type IpsUnit } from '../engine/ips.ts';
+import { IPS_PROFILES, IPS_ROWS, ipsActuals, ipsArbitrage, ipsDeviation, ipsUnclassed, ipsUnsplitHybrid, parseIpsRange, roundBp4, type IpsActual, type IpsInput, type IpsKey, type IpsSchemeLine, type IpsUnit } from '../engine/ips.ts';
 import { portfolioCost, type CostChoice, type CostPlan, type ErTable } from '../engine/cost.ts';
 import {
   CATEGORY_NOT_MEASURED, categoryActuals, categoryText, NO_IPS_OVERRIDES, resolveIps,
@@ -148,9 +148,9 @@ export function buildAllocationVM(r: ResolvedIps, a: CategoryActuals, unit: Disp
 export const allocationStatus = (r: AllocationRowVM): string => (r.state === 'within' ? WITHIN : r.state === 'breach' ? 'Outside range' : MISSING_MARKER);
 
 /** The live fmtActual. W-251 (KI-546, with KI-539's rule): the cost row beside its band prints on the side its verdict takes
- * (the verdict is on the value as computed, ipsDeviation): whole basis points, or, when the whole figure would sit on the
- * ceiling while the cost is above it, the first of one to four decimals that prints it above (75.2 against Max 75 bps:
- * "75.2 bps", never "75 bps"). Without a band, whole basis points. */
+ * (ipsDeviation: the cost at four decimals of a basis point against the ceiling, D273): whole basis points, or, when the whole
+ * figure would sit on the ceiling while the cost is above it, the first of one to four decimals that prints it above (75.2
+ * against Max 75 bps: "75.2 bps"; at four decimals it is above by the verdict's own rule). Without a band, whole basis points. */
 export function ipsActualText(v: number, unit: IpsUnit, band?: string): string {
   if (unit === 'yrs') return `${v.toFixed(2)} yrs`;
   if (unit === 'bps') return `${costBeside(v * 10000, band === undefined ? null : parseIpsRange(band))} bps`;
@@ -158,16 +158,17 @@ export function ipsActualText(v: number, unit: IpsUnit, band?: string): string {
 }
 function costBeside(x: number, r: { min: number; max: number } | null): string {
   const whole = x.toFixed(0);
-  if (r === null || !(x > r.max) || Number(whole) > r.max) return whole;
-  for (let dp = 1; dp <= 4; dp++) if (roundTo(x, dp) > r.max) return roundTo(x, dp).toFixed(dp);
-  return roundTo(x, 4).toFixed(4);
+  if (r === null || !(roundBp4(x) > r.max) || Number(whole) > r.max) return whole;
+  for (let dp = 1; dp <= 3; dp++) if (roundTo(x, dp) > r.max) return roundTo(x, dp).toFixed(dp);
+  return roundBp4(x).toFixed(4);
 }
 /** W-251 (KI-539's rule): a distance beyond the band never prints as nil: two decimals, or the first of three or four that is
- * not nil (75.0001 against Max 75 bps: "+0.0001 bps"). */
+ * not nil (75.0001 against Max 75 bps: "+0.0001 bps"). The distance is from the cost at four decimals (ipsDeviation), so it is
+ * at least 0.0001 and four decimals always show it. */
 function distanceText(d: number): string {
   const two = d.toFixed(2);
   if (Number(two) !== 0) return two;
-  for (let dp = 3; dp <= 4; dp++) if (roundTo(d, dp) !== 0) return roundTo(d, dp).toFixed(dp);
+  if (roundTo(d, 3) !== 0) return roundTo(d, 3).toFixed(3);
   return roundTo(d, 4).toFixed(4);
 }
 

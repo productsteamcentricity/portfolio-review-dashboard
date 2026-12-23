@@ -2,29 +2,31 @@
    2026-12-23 — W-251 (KI-546, the owner's ruling of 23 Dec 2026): the IPS
    Portfolio Cost row against its ceiling, one rule on both dashboards.
 
-   The ruling: "Above 75 is a breach". The cost row is judged on the figure as
-   computed (the IPS tab's getDeviation already does: 75.2 basis points
-   against Max 75 bps is above the ceiling, exactly 75 is inside); the new
-   dashboard now judges it the same way (app/src/engine/ips.ts ipsDeviation).
+   The rule (the owner's ruling, "Above 75 is a breach", and the
+   Moderator's D273): the cost row is judged against the profile's ceiling
+   on the cost at four decimals of a basis point; above the ceiling is a
+   breach, on it is inside (75.2 against Max 75 bps is above; 75 and
+   75.00004 are inside; 75.0001 is above). Its Portfolio Actual prints in
+   whole basis points, or, when the whole figure would sit on the ceiling
+   while the cost is above it, at the first of one to four decimals that
+   prints it above (KI-539's rule): "75.2 bps". Its distance beyond the band
+   is from that four-decimal figure and prints at two decimals, or at the
+   first of three or four that is not nil: "+0.20 bps", "+0.0001 bps". The
+   new dashboard applies the same rule (app/src/engine/ips.ts ipsDeviation,
+   app/src/views/ips-vm.ts).
 
    This script, on the current page:
-   1. UI script, window.getIPSData: the cost row's Portfolio Actual prints on
-      the side its verdict takes (KI-539's rule, as app/src/views/ips-vm.ts):
-      whole basis points, or, when the whole figure would sit on the ceiling
-      while the cost is above it, the first of one to four decimals that
-      prints it above ("75.2 bps", never "75 bps" beside "+0.20 bps"). A
-      distance beyond the band never prints as nil: two decimals, or the
-      first of three or four that is not nil ("+0.0001 bps", never
-      "+0.00 bps"). The verdict itself is unchanged. fmtActual takes the
-      row's band as a third argument; without it, whole basis points as
-      before. Every other row prints as before.
+   1. UI script, window.getIPSData: getDeviation judges the cost row at four
+      decimals of a basis point and prints its distance as above; fmtActual
+      takes the row's band as a third argument and prints the cost row as
+      above (without a band, whole basis points). Every other row keeps its
+      rule and print.
    2. UI script renderIPS and the exporters' "ips" slide: hand fmtActual the
       row's band.
    3. Engine block: the shared insight engine's bundle swapped for the one
-      built from app/src with the new rule (scripts/build-insights-legacy.mjs;
-      the file name and SHA-256 in tools/patches/assets/insights.json). On
-      this page the bundle's ipsDeviation reads only the four allocation
-      rows (percent), whose rule is unchanged: no CIO text moves here.
+      built from app/src with the same rule (scripts/build-insights-legacy.mjs;
+      the file name and SHA-256 in tools/patches/assets/insights.json): the
+      CIO pages read the cost row as the IPS tab does.
 
    Anchored, each exactly once; a second run writes nothing. The bundle
    swap needs the page to carry the bundle this script replaces
@@ -50,25 +52,34 @@ const FMT_OLD = [
   '    }',
 ].join('\n');
 const FMT_NEW = [
-  '    /* W-251 (KI-546, KI-539\'s rule): the cost row beside its band prints on the side its verdict takes (getDeviation, on the',
-  '       value as computed): whole basis points, or, when the whole figure would sit on the ceiling while the cost is above it,',
-  '       the first of one to four decimals that prints it above (75.2 against Max 75 bps: "75.2 bps"); a distance beyond the band',
-  '       never prints as nil. The rounding of app/src/insights/language/format.ts roundTo, as the new dashboard\'s ips-vm.ts. */',
+  '    /* W-251 (KI-546, D273, KI-539\'s rule): the cost row is judged at four decimals of a basis point (getDeviation) and prints on',
+  '       its verdict\'s side: whole basis points, or, when the whole figure would sit on the ceiling while the cost is above it, the',
+  '       first of one to four decimals that prints it above (75.2 against Max 75 bps: "75.2 bps"); its distance beyond the band is',
+  '       never nil. The rounding of app/src/insights/language/format.ts roundTo, as the new dashboard\'s ips.ts and ips-vm.ts. */',
   '    function ipsRoundTo(x, dp){ var f=Math.pow(10,dp), y=Math.abs(x)*f; return ((x>0?1:x<0?-1:0)*Math.round(y+1e-7*Math.max(1,y)))/f; }',
   '    function fmtActual(val, unit, rangeStr){',
   "      if(val==null||val===undefined) return '--';",
   "      if(unit==='yrs') return val.toFixed(2)+' yrs';",
   "      if(unit==='bps'){",
   '        var x=val*10000, whole=x.toFixed(0), rng=rangeStr===undefined?null:parseIpsRangeNew(rangeStr);',
-  "        if(!rng||!(x>rng.max)||+whole>rng.max) return whole+' bps';",
-  "        for(var dp=1;dp<=4;dp++) if(ipsRoundTo(x,dp)>rng.max) return ipsRoundTo(x,dp).toFixed(dp)+' bps';",
+  "        if(!rng||!(ipsRoundTo(x,4)>rng.max)||+whole>rng.max) return whole+' bps';",
+  "        for(var dp=1;dp<=3;dp++) if(ipsRoundTo(x,dp)>rng.max) return ipsRoundTo(x,dp).toFixed(dp)+' bps';",
   "        return ipsRoundTo(x,4).toFixed(4)+' bps';",
   '      }',
   "      return (val*100).toFixed(2)+'%';",
   '    }',
 ].join('\n');
-const DEV_OLD = "      return (dev>=0?'+':'')+dev.toFixed(2)+sfx;";
+const DEV_OLD = [
+  "      if(v>=rng.min&&v<=rng.max) return 'Nil';",
+  '      var dev=v<rng.min?(v-rng.min):(v-rng.max);',
+  "      var sfx=unit==='yrs'?' yrs':unit==='bps'?' bps':'%';",
+  "      return (dev>=0?'+':'')+dev.toFixed(2)+sfx;",
+].join('\n');
 const DEV_NEW = [
+  "      if(unit==='bps') v=ipsRoundTo(v,4);   /* W-251 (D273): the cost row judged at four decimals of a basis point */",
+  "      if(v>=rng.min&&v<=rng.max) return 'Nil';",
+  '      var dev=v<rng.min?(v-rng.min):(v-rng.max);',
+  "      var sfx=unit==='yrs'?' yrs':unit==='bps'?' bps':'%';",
   '      var dtx=dev.toFixed(2);   /* W-251: a distance in basis points never prints as nil (two decimals, else the first of three or four) */',
   "      if(unit==='bps'&&+dtx===0) dtx=ipsRoundTo(dev,3)!==0?ipsRoundTo(dev,3).toFixed(3):ipsRoundTo(dev,4).toFixed(4);",
   "      return (dev>=0?'+':'')+dtx+sfx;",
@@ -111,7 +122,7 @@ const bundleEdits = (() => {
 
 applyPatch('W-251 (KI-546): the IPS cost row against its ceiling, one rule on both dashboards', [
   { label: 'getIPSData fmtActual: the cost row beside its band', from: FMT_OLD, to: FMT_NEW },
-  { label: 'getIPSData getDeviation: a distance in basis points never nil', from: DEV_OLD, to: DEV_NEW },
+  { label: 'getIPSData getDeviation: the cost row at four decimals, its distance never nil', from: DEV_OLD, to: DEV_NEW },
   { label: 'renderIPS: the band handed to fmtActual', from: TAB_OLD, to: TAB_NEW },
   { label: 'exporters "ips" slide: the band handed to fmtActual', from: SLIDE_OLD, to: SLIDE_NEW },
 ].concat(bundleEdits));

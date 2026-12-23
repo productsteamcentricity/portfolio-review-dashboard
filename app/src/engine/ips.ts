@@ -458,11 +458,19 @@ export function ipsDeviation(v: number, band: string, unit: IpsUnit): number | n
   const r = parseIpsRange(band);
   if (!r) return null;
   // a share or years: "inside" is judged on the value as printed (2 decimals), so a limit met exactly is no breach (V-184 F1).
-  // The cost row (basis points): judged on the value as computed, as the current dashboard's getDeviation, the owner's ruling of
-  // 23 Dec 2026 (KI-546): above the ceiling is a breach, 75.2 against Max 75 bps is above it, exactly 75 is inside.
-  // Beyond the band the distance is the exact one, as live
+  // The cost row (basis points): the owner's ruling of 23 Dec 2026 (KI-546), above the ceiling is a breach and exactly on it is
+  // inside, judged on the cost at four decimals of a basis point (D273, roundBp4; the finest the row prints), so 75.2 against
+  // Max 75 bps is above it, 75.00004 is inside and a weighted cost of ratios all on the ceiling is on it; its distance beyond the
+  // band is from that figure. A share or years: beyond the band the distance is the exact one, as live
   const x = inUnit(v, unit);
-  const shown = unit === 'bps' ? x : Number(x.toFixed(2));
+  const shown = unit === 'bps' ? roundBp4(x) : Number(x.toFixed(2));
   if (shown >= r.min && shown <= r.max) return 0;
-  return x < r.min ? x - r.min : x - r.max;
+  const at = unit === 'bps' ? shown : x;
+  return at < r.min ? at - r.min : at - r.max;
+}
+/** W-251 round 2 (D273): basis points at four decimals, half away from zero, steady against binary noise: the rounding of
+ * insights/language/format.ts roundTo (the current page's getIPSData ipsRoundTo is the same). */
+export function roundBp4(x: number): number {
+  const y = Math.abs(x) * 10000;
+  return (Math.sign(x) * Math.round(y + 1e-7 * Math.max(1, y))) / 10000;
 }
