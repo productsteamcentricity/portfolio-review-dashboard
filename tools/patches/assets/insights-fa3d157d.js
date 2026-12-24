@@ -9278,7 +9278,7 @@ var __CIO_INSIGHTS = (() => {
   }
   function roundBp4(x) {
     const y = Math.abs(x) * 1e4;
-    return Math.sign(x) * Math.round(y + 1e-7 * Math.max(1, y)) / 1e4;
+    return Math.sign(x) * Math.round(y + Math.min(0.2, 1e-7 * Math.max(1, y))) / 1e4;
   }
 
   // app/src/ingest/merge-folios.ts

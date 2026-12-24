@@ -4,6 +4,16 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Fixed (W-256, KI-555, CR-0029 addendum; in review)
+- **The IPS cost row's rule holds at every ceiling from 1 to 1000 bps,** the range the new dashboard accepts for an analyst's own
+  ceiling: on the ceiling is inside, 0.0001 basis points or more above it is a breach. The allowance of the four-decimal rounding
+  (`app/src/engine/ips.ts` roundBp4) is held at a fifth of the last decimal. For the profile ceilings, 50 to 110, no result
+  changes on either dashboard. Tests: `tests/unit/engine/ips-cost-ceiling-range.test.ts`,
+  `tests/integration/w251-ips-cost-ceiling.test.ts`. Record: [CR-0029](docs/change-requests/CR-0029-ips-cost-ceiling.md).
+- `index.html` MD5 `77FC6BF57297A467856CB34517FF44E0` (main) → `494EF9A37E01A02D5ED8C7ADAD690BC6` (15,879,773 → 15,879,788 bytes,
+  SHA-256 `4b2a7d609f9d487d4915a950b33b6bcbb3bd3d8905a8b6a020c057d99d38b24d`): the insights bundle rebuilt (`insights-fa3d157d.js`) and
+  swapped by `tools/patches/2026-12-25-w256-ips-cost-ceiling-range.js`.
+
 ### Changed (CR-0028, both dashboards; in review)
 - **The XIRR and BMXIRR of an asset class or product row of several holdings** (the holdings tables, the client sheets and the
   client holdings slides; the SWOT sleeve sentences) are the XIRR of the pooled transactions of the row's holdings that have

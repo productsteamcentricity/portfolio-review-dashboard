@@ -469,8 +469,9 @@ export function ipsDeviation(v: number, band: string, unit: IpsUnit): number | n
   return at < r.min ? at - r.min : at - r.max;
 }
 /** W-251 round 2 (D273): basis points at four decimals, half away from zero, steady against binary noise: the rounding of
- * insights/language/format.ts roundTo (the current page's getIPSData ipsRoundTo is the same). */
+ * insights/language/format.ts roundTo (the current page's getIPSData ipsRoundTo), with its allowance held at a fifth of the last
+ * decimal (KI-555): up to 200 bps it is that rounding, figure for figure, and a cost on a ceiling of up to 1000 bps is on it. */
 export function roundBp4(x: number): number {
   const y = Math.abs(x) * 10000;
-  return (Math.sign(x) * Math.round(y + 1e-7 * Math.max(1, y))) / 10000;
+  return (Math.sign(x) * Math.round(y + Math.min(0.2, 1e-7 * Math.max(1, y)))) / 10000;
 }

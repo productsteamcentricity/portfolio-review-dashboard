@@ -11,7 +11,7 @@
 
 | What | Rule |
 | --- | --- |
-| The verdict | the cost at four decimals of a basis point against the profile's ceiling: above it is a breach, on it or under it is inside (at Max 75: 75 and 75.00004 inside; 75.0001 and 75.2 above). The exact cut: the four-decimal rule puts the cut between 0.00003 and 0.00005 basis points above a ceiling of up to 200 bps, nearer the ceiling the higher the ceiling is; for a ceiling of 500 or more see KI-555 |
+| The verdict | the cost at four decimals of a basis point against the profile's ceiling: above it is a breach, on it or under it is inside (at Max 75: 75 and 75.00004 inside; 75.0001 and 75.2 above). The exact cut: the four-decimal rule puts the cut between 0.00003 and 0.00005 basis points above a ceiling of up to 200 bps, nearer the ceiling the higher the ceiling is; above a higher one it is 0.00003 (KI-555, the addendum below) |
 | Portfolio Actual (IPS tab, IPS slide) | whole basis points; when the whole figure would sit on the ceiling while the cost is above it, the first of one to four decimals that prints it above (KI-539's rule): 75.2 prints "75.2 bps", 75.49 "75.5 bps", 75.0001 "75.0001 bps" |
 | Status | "Within", or the distance above the ceiling from the four-decimal figure: two decimals, or the first of three or four that is not nil ("+0.0001 bps") |
 | CIO pages | CIO-H2C reads the row's verdict and figure; its distance above is the row's where four decimals would not show the exact one; the cost page's line on the disclosed part prints the total on the row's side |
@@ -57,3 +57,25 @@ the row's band, as its tab prints it.
   `2026-12-23-w251-ips-cost-ceiling.js` → `DF9D2CEC6ED46AAC0A7534B31C10438A` (15,870,478 → 15,872,275 bytes, SHA-256
   `45bb1a2ec702e55603b76eef6c06432f0871fd75d1b3a2b43bebe9924cc34a29`); a second run writes nothing.
 - Records: KI-546 closed, KI-550 opened (the share rows on the current dashboard), CHANGELOG.
+
+## Addendum, 25 Dec 2026: the rule at every ceiling from 1 to 1000 bps (KI-555, W-256; in review)
+
+- **The rule is unchanged.** It now holds over the whole range the new dashboard accepts for an analyst's own ceiling: on the
+  ceiling is inside, a weighted cost of ratios all on the ceiling is on it, 0.0001 basis points or more above it is a breach.
+- **How:** the allowance `roundBp4` (`app/src/engine/ips.ts`) adds before it rounds stays a ten-millionth of the figure and is
+  held at a fifth of the last decimal, which it reaches at 200 bps.
+- **For the profile ceilings, 50 to 110 bps, no result changes,** on either dashboard. The cut above a ceiling, in basis points:
+
+| Ceiling | 50 | 75 | 110 | 200 | 500 | 1000 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Allowance a ten-millionth of the figure | 0.000045 | 0.0000425 | 0.000039 | 0.00003 | 0 | -0.00005 |
+| Held at a fifth of the last decimal | 0.000045 | 0.0000425 | 0.000039 | 0.00003 | 0.00003 | 0.00003 |
+
+- **Current dashboard:** its ceilings are its profiles' five (50, 60, 75, 90, 110), with no field for another, so its IPS tab's own
+  code is unchanged. Its insights bundle holds the same function and is rebuilt (`insights-fa3d157d.js`), swapped by
+  `tools/patches/2026-12-25-w256-ips-cost-ceiling-range.js`. `index.html`: `77FC6BF57297A467856CB34517FF44E0` →
+  `494EF9A37E01A02D5ED8C7ADAD690BC6` (15,879,773 → 15,879,788 bytes, SHA-256
+  `4b2a7d609f9d487d4915a950b33b6bcbb3bd3d8905a8b6a020c057d99d38b24d`); a second run writes nothing.
+- **Tests:** `tests/unit/engine/ips-cost-ceiling-range.test.ts` (every ceiling from 1 to 1000 bps, weighted costs on each, and every
+  figure up to 200 bps as set above); `tests/integration/w251-ips-cost-ceiling.test.ts` (an own ceiling of 500, 750 and 1000 on the
+  new dashboard whole: its IPS table, slide C-12 and its CIO pages).
