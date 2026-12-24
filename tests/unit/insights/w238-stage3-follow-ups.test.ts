@@ -122,7 +122,7 @@ test('F3: the first view of the table shows each house\'s share of the mutual fu
 
 test('F4: a share above the cap by less than one printed decimal shows the decimals that put it above', () => {
   assert.equal(sharePctBeside(25.01, 25), '25.01%');
-  assert.equal(sharePctBeside(25.004, 25), '25.0%'); // W-240 (V-212 R1): judged inside at two decimals, so never printed above
+  assert.equal(sharePctBeside(25.004, 25), '25.0040%'); // KI-550 (CR-0033): judged above at four decimals, so printed above
   assert.equal(sharePctBeside(24.96, 25), '24.96%');
   assert.equal(sharePctBeside(28.4, 25), '28.4%');
   assert.equal(sharePctBeside(25, 25), '25.0%');

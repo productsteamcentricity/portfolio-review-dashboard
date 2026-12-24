@@ -379,16 +379,16 @@ const LIMITS = [10, 15, 20, 25, 35];
 /** The printed share against the printed limit: above, below or equal as printed. */
 const sideOf = (shown: string, limit: number): number => { const a = Number(shown.replace(/[,%]/g, '')); const b = Number(sharePct(limit).replace(/[,%]/g, '')); return Math.sign(a - b); };
 const { sharePct } = await import('../../app/src/insights/language/format.ts');
-describe('R1: a share printed beside a limit never contradicts the verdict on it (two decimals, as the IPS table judges)', () => {
+describe('R1: a share printed beside a limit never contradicts the verdict on it (four decimals, as the IPS table judges: KI-550)', () => {
   test('every limit, a grid around it: judged above prints above the printed limit; judged inside never prints above it', () => {
     for (const l of LIMITS) for (const d of OFFSETS) {
       const v = l + d; const shown = sharePctBeside(v, l);
       if (aboveIpsMax(v, l)) assert.equal(sideOf(shown, l), 1, `${v} beside ${l}: ${shown}`);
       else assert.ok(sideOf(shown, l) <= 0, `${v} beside ${l}: ${shown}`);
-      assert.match(shown, /^[\d,]+\.\d{1,2}%$/, `at most two decimals: ${shown}`);
+      assert.match(shown, v > l && Number(v.toFixed(2)) === l ? /^[\d,]+\.\d{4}%$/ : /^[\d,]+\.\d{1,2}%$/, `at most two decimals, four just above the limit (KI-550): ${shown}`);
     }
-    assert.equal(sharePctBeside(25.004, 25), '25.0%');
-    assert.equal(sharePctBeside(25.005, 25), aboveIpsMax(25.005, 25) ? '25.01%' : '25.0%');
+    assert.equal(sharePctBeside(25.004, 25), '25.0040%');   // KI-550 (CR-0033): above at four decimals, so printed above
+    assert.equal(sharePctBeside(25.005, 25), '25.0050%');
     assert.equal(sharePctBeside(25.006, 25), '25.01%');
     assert.equal(sharePctBeside(25.014, 25), '25.01%');
     assert.equal(sharePctBeside(24.996, 25), '25.0%');

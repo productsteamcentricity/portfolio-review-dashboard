@@ -125,11 +125,12 @@ describe('(2) the fund-house check with no IPS profile chosen: verdict and print
     assert.equal(r.kind, 'findings');
     return (r as { findings: Array<{ figures: { kind: string; over?: Array<{ key: string }> } }> }).findings.filter((f) => f.figures.kind === 'house').flatMap((f) => f.figures.over!.map((o) => o.key));
   };
-  test('a house at 20.004% is inside the cap, as printed; at 20.006% above it; G at 79.996% is above either way', () => {
-    assert.deepEqual(housesOver(20.004), ['G']);
+  test('a house at 20.00004% is inside the cap; at 20.004% and 20.006% above it, as printed (KI-550: judged at four decimals); G at 79.996% is above either way', () => {
+    assert.deepEqual(housesOver(20.00004), ['G']);
+    assert.deepEqual(housesOver(20.004), ['G', 'H']);
     assert.deepEqual(housesOver(20.006), ['G', 'H']);
     assert.deepEqual(housesOver(20), ['G'], 'exactly at the cap is inside');
-    assert.equal(F.sharePctBeside(20.004, 20), '20.0%');
+    assert.equal(F.sharePctBeside(20.004, 20), '20.0040%');
     assert.equal(F.sharePctBeside(20.006, 20), '20.01%');
   });
   test('the check reads no breach flag of the overlap section: the one helper decides', () => {
