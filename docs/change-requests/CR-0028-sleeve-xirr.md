@@ -2,7 +2,7 @@
 
 - **Asked:** 22 Dec 2026, the owner's rulings "Compute a true XIRR" and "Covered part above 90%" (KI-535); 23 Dec
   2026, "Only schemes held today" (the sleeve rows) and then, for the Grand Total row, "Keep the Grand Total as it is today".
-- **Status:** built on `feat/sleeve-xirr`, joined to main `460275e1`; both dashboards; in review; goes live on the owner's
+- **Status:** built on `feat/sleeve-xirr`, joined to main `352eabec`; both dashboards; in review; goes live on the owner's
   "release".
 - **Review:** the financial-domain review before Gate B (CLAUDE.md rule 7).
 
@@ -93,6 +93,12 @@ their transactions file, the base-file fixtures without one), the family's SWOT,
 Most of these books have no transactions file, so their largest sleeve, of several holdings, has no figure. The three
 sentences printed now are on the two books whose transactions cover them, the same on both dashboards, with the sleeve rule's
 figures. On the new dashboard's client and advisor scopes: main S6 184, O9 30; round 6 S6 108, O9 7; now S6 66, O9 7.
+
+**Why few of these sentences print without a transactions file:** an asset class of several holdings then has no transactions to
+pool and so no figure, and the 90% cover is met only where nearly all the value is in asset classes of one holding each.
+The representative CIO book 8 (Rs 25 Cr, no file) is such a case: Commodity 32% and Debt 20%, one holding each, have a figure
+and Equity 48%, three funds, has none, so the cover is 52% and S6 is not printed. With the same equity in one fund every
+asset class has a figure and S6 prints in main's words (`tests/unit/insights/representative/rep-8.test.ts`).
 
 ## Decisions for the Moderator to overturn
 
