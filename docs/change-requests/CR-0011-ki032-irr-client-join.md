@@ -4,7 +4,7 @@
   match (Recommended)"; "Yes, counts only (Recommended)" (a read-only measurement on the October files, counts only);
   "Before 13 Dec (Recommended)". MOD-04 decided that the new build keeps exact client labels (D9).
 - **Built:** 26 Nov 2026 on branch `fix/ki032-irr-client-join` from `main` `e851420`.
-- **Status:** in review. Live only on the owner's "publish".
+- **Status:** published on 26 Nov 2026 (PR #47, main `9c5d46e`).
 
 ## Request
 

@@ -2,7 +2,7 @@
 
 - **Asked:** 17 Dec 2026, the owner: update the PMS and AIF performance from the Products Team's workbook; an instrument that
   is not in it from its own page in the Investment Reckoner; add new funds.
-- **Status:** built on `data/2026-12-mid-month`; goes live only on the owner's "publish".
+- **Status:** published on 17 Dec 2026 (PR #273, main `4478443`); built on `data/2026-12-mid-month`.
 - **Why a page change is needed:** the mutual fund and SIF figures are as on 15 Dec 2026, the PMS and AIF figures are month-end
   figures of 30 Nov 2026, and some PMS and AIF are in neither source and keep an earlier date.
 

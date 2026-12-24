@@ -1,4 +1,4 @@
-// covers: E-73 E-74 U-45 U-46 U-68 AC-20 M9a
+// covers: E-73 E-74 U-45 U-46 U-68 AC-20 M9a E-110
 // The deck frame, part 2 (deck-design-system.md §1, §4, §6; Q-07, Q-40; KI-124 class): the review's follow-ups
 // (no lone divider, plan order, the disclaimer required, "nothing selected", one source of truth with manifest.ts) and
 // plan piece A30 (the disclaimer slide with its Q-07 guard, the closing slide, per-section downloads), read back from

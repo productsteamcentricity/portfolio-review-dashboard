@@ -1,4 +1,4 @@
-// covers: U-16 U-45 E-52
+// covers: U-16 U-45 E-52 E-49 U-49
 // The presentation manifest (architecture §15; deck-design-system.md §6): it lists C-08 in section 4, always
 // included; a download exists only for a section with at least one slide (the KI-124 class); and the overview
 // download always yields at least one slide, even for a book with nothing to chart, whose panels say "Chart not

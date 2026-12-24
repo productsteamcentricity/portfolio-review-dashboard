@@ -13,10 +13,16 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   `data/refdata/` and `data/owner/`, and `tests/next/pages-workflow.test.mjs` holds the list equal to what the build reads. What is
   published, and where, is unchanged.
 
-### Fixed (W-251, CR-0029, both dashboards; in review, released after release/batch-5)
+### Documentation (W-253, 23 Dec 2026)
+- **Records brought up to PR #283:** PROJECT_STATE, the change requests, the decision log, KNOWN_ISSUES (KI-539, KI-540, KI-544,
+  KI-546 closed with their pull requests; KI-554 and KI-555 opened) and the parity matrix (section J). The both-dashboards ledger
+  entry BD-32 is closed with the owner's ruling of 18 Dec 2026, "Only Rebalancing". `index.html` and the app are unchanged.
+
+### Fixed (W-251, CR-0029, both dashboards; published 23 Dec 2026, PR #283, main `0d8bef7`)
 - **The IPS cost row against its ceiling, one rule** (KI-546, the owner's ruling of 23 Dec 2026, "Above 75 is a breach", and
   D273): on both dashboards the Portfolio Cost row is judged on the cost at four decimals of a basis point against the profile's
-  ceiling: above it is a breach, on it is inside (75.2 against Max 75 bps is above; 75 and 75.00004 are inside; 75.0001 is above).
+  ceiling: above it is a breach, on it is inside (at Max 75 bps: 75.2 and 75.0001 are above, 75 and 75.00004 inside;
+  the four-decimal rule puts the cut between 0.00003 and 0.00005 basis points above a ceiling of up to 200 bps, nearer the ceiling the higher the ceiling is).
   Its Portfolio Actual prints in whole basis points, or at the first of one to four decimals that prints it above the ceiling when
   the cost is above it ("75.2 bps"); its distance above prints at two decimals, or the first of three or four that is not nil
   ("+0.0001 bps"); on the IPS tab and the IPS slide of both dashboards. The CIO pages read the row's verdict and figure, and the
@@ -28,7 +34,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - `index.html` MD5 `E1F31C84F471B01997191C73D1AF38F3` (main) → `DF9D2CEC6ED46AAC0A7534B31C10438A` (15,870,478 → 15,872,275 bytes,
   SHA-256 `45bb1a2ec702e55603b76eef6c06432f0871fd75d1b3a2b43bebe9924cc34a29`; the one script not on main).
 
-### One release, `release/batch-5` (the W-247 CIO follow-ups and the W-248 deck package fix, joined; in review, released after release/batch-4)
+### One release, `release/batch-5` (the W-247 CIO follow-ups and the W-248 deck package fix, joined; published 23 Dec 2026, PR #282, main `ca3efe9`)
 - No new behaviour: the two entries below, released together on release/batch-4's page. Their MD5 lines were taken on their own
   branches; this chain is the joined page's.
 - `index.html`: main's page `CAE808D0191324B7988F5A180114E5A4` + every script not on main in file-name order (release/batch-4's
@@ -49,7 +55,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   `tools/patches/2026-12-22-deck-package-health.js`; KI-150 updated.
 - `index.html` MD5 `F4B66A0563DCA6E83C375FE050C5431F` → `9FB875B96F64F6B73FAC57C6AF80116D` (15,865,107 → 15,867,251 bytes, SHA-256 `ca30ac3051ca4003d5b25e29d38015b0d83cdd093529c694334e2edf9597e79e`; applied after `2026-12-22-cr0027-ips-round4-arbitrage.js`, the last script of release/batch-4).
 
-### One combined release, `release/batch-4` (CR-0020, CR-0022, CR-0025, CR-0027; in review until the Moderator marks it published)
+### One combined release, `release/batch-4` (CR-0020, CR-0022, CR-0025, CR-0027; published 23 Dec 2026, PR #281, main `6234b7c`)
 - The eight further CIO pages (CR-0020 stages 2 and 3, new dashboard), CIO pages 1 and 2 on the current dashboard (CR-0020 part
   B), the logos (CR-0022), the three IPS model profiles (CR-0025, new dashboard) and the IPS allocation rows on market value with
   the owner's arbitrage rulings (CR-0027 rounds 1 to 4), released together. The CI job of the new app may run 90 minutes.
@@ -63,7 +69,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   `545b7ea51d22fa4709775961b4bce54aa71e95bb2e30033240721452783ba012`). The MD5 lines of the entries below were taken on their own
   branches; this chain is the release's.
 
-### Changed (CR-0020 follow-ups, W-247; in review, released after release/batch-4)
+### Changed (CR-0020 follow-ups, W-247; published 23 Dec 2026, PR #282)
 - **CIO pages, amounts beside a limit** (KI-539, both dashboards' pages): a cost in basis points beside the profile's ceiling prints
   on the side its verdict takes (up to four decimals, the first that prints it on that side, when the whole figure would sit on the ceiling), and an amount across a limit never
   prints as nil (basis points above the ceiling, rupees a year above it, rupees beyond a cap, a limit or a band edge: whole rupees in a
@@ -80,7 +86,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   `9F82258BD9A39AED32214E7A0635EED1` (15,868,334 bytes, SHA-256 `f153873503b13cc2d364a7474882e3370449d8bc456ac1638072654af8e3a1f6`):
   main's page and every script not on main in file-name order. On the parity books' pinned scopes no text, slide or sheet moves.
 
-### Changed (CR-0027, both dashboards; in review)
+### Changed (CR-0027, both dashboards; published 23 Dec 2026, PR #281)
 - **Round 4, arbitrage funds (the owner's rulings of 22 Dec 2026, KI-540 closed):** for the IPS allocation rows an arbitrage fund
   (its category names arbitrage, no fund of funds) counts on the Debt row but for the unhedged equity its portfolio data states
   (the new dashboard reads the vendor's short futures legs and sold options; the current dashboard holds none, so every arbitrage
@@ -105,7 +111,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - `index.html` MD5 `CAE808D0191324B7988F5A180114E5A4` → `9A63E8810C6E59670426720076B18FDF` (round 1) → `C1F05F3CDF79344549BA01A449757521` (round 2)
   → `8BA7FF3C13F12C924E2DC5D574124B99` (round 3) (14,841,303 → 14,842,372 → 14,843,219 → 14,845,477 bytes; applied after CR-0024). Record: [CR-0027](docs/change-requests/CR-0027-ips-market-value.md).
 
-### Added (CR-0020, current dashboard; in review, stacked on CR-0027)
+### Added (CR-0020, current dashboard; published 23 Dec 2026, PR #281)
 - **CIO observation pages 1 and 2 on the current dashboard:** "Portfolio Observations" opens the Portfolio Update section and
   "Funds doing the same job" follows the Overlap tab, written by the new dashboard's engine (`ENGINE.insights`), so both
   dashboards print the same items, figures and order (one recorded difference, KI-542). The allocation rows are the IPS rule
@@ -123,7 +129,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - `index.html` MD5 `8BA7FF3C13F12C924E2DC5D574124B99` → `DE08AA95AB124AA63F39961CDF6CE0DA` (engine) →
   `06A054E61F19704ADDC8C3D6F926704C` (pages) (14,845,477 → 15,492,827 → 15,512,501 bytes; applied after CR-0027). Record:
   [CR-0020](docs/change-requests/CR-0020-cio-observation-pages.md).
-### Changed (CR-0022, on both dashboards; in review, waits for the owner's check in PowerPoint)
+### Changed (CR-0022, on both dashboards; published 23 Dec 2026, PR #281)
 - **The review's logo** is transparent, in a light form for a dark ground and a dark form for a light ground, and is an object of
   the slide layouts of every deck (View > Slide Master): the title band, its gold rule and the foot band move to the layout with it,
   and a full-slide picture (a divider, the Disclaimer) is the slide's background. No other object of a slide changes. A third
@@ -131,7 +137,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   and starts on Invictus; both dashboards show the chosen logo in both forms. `tools/patches/2026-12-18-logos-masters.js`.
 - `index.html` MD5 `CAE808D0191324B7988F5A180114E5A4` → `E2B7652783687863F65DC8EC3ED71317` (14,841,303 → 14,944,443 bytes).
   Record: [CR-0022](docs/change-requests/CR-0022-logos.md).
-### Changed (CR-0025, new dashboard only; `index.html` is unchanged; in review)
+### Changed (CR-0025, new dashboard only; `index.html` is unchanged; published 23 Dec 2026, PR #281)
 - **IPS profiles:** three model profiles, Conservative, Balanced and Growth (the former Aggressive bands), in one data file,
   `data/owner/model-portfolios.json`; the analyst can adjust any band and any category target for a family, marked as his own,
   and slide C-12 and the Audit Log then say "adjusted by the analyst" and list the changes; a category allocation table against
@@ -143,7 +149,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   analyst's own values, as the IPS section and slide C-12 do; once a value is changed they name the profile "<name> (adjusted by
   the analyst)". With the default profile and nothing changed they print what they printed before.
 
-### Added (CR-0020, new dashboard; in review)
+### Added (CR-0020, new dashboard; pages 1 and 2 published 21 Dec 2026, PR #280; stages 2 and 3 published 23 Dec 2026, PR #281)
 - **CIO pages, stages 2 and 3** (release branch `release/cio-screens-r1`): fund quality and risk (section 5, slide C-46), cost
   efficiency (section 9, C-47), debt portfolio (section 4, C-48), PMS and AIF (section 5, C-49), economic look-through (section 4,
   C-50), liquidity and cash flow (section 5, C-51), discussion points (section 3, C-52) and data and methodology (section 9, C-53),
@@ -212,7 +218,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - `index.html` MD5 `224D405EADD27A31904E124E0DBF5352` → `C622D5973E3AD2152FD555CEEBF28CD8` (14,777,088 → 14,811,562 bytes). Record:
   [CR-0019](docs/change-requests/CR-0019-own-risk-record-impact-speed-recent-market.md).
 
-### Changed (new build: the same figures, slides and inputs as the live page; `index.html` is unchanged; in review, PR #275)
+### Changed (new build: the same figures, slides and inputs as the live page; `index.html` is unchanged; merged 18 Dec 2026, PR #275)
 - **A holding's XIRR** comes from the transactions file where one is loaded, on the slides, the sheets, the contributors and the rationale.
 - **Slides:** SWOT and "Portfolio at a glance"; every client's holdings in the family deck; the Direct Equity table; the insight lines;
   inception, AUM and market-cap columns on the Performance slides; dividers, disclaimer and closing as on the live page.
@@ -243,7 +249,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   risk ratio of a fund under five years old; the 20% house limit is held again after every change to its draft; MF Analysis takes every
   spelling of a mutual fund.
 
-### Changed (performance refresh of 15 Dec 2026 and CR-0018, on both dashboards; in review, PR #273)
+### Changed (performance refresh of 15 Dec 2026 and CR-0018, on both dashboards; published 17 Dec 2026, PR #273)
 - **Mutual funds and SIFs**, Regular and Direct, as on 15 Dec 2026. **PMS and AIF** as on 30 Nov 2026, from the Products Team's workbook and
   the Investment Reckoner's one-pagers; 13 new entries. A PMS or AIF in neither source keeps its returns and says their date.
 - **The PMS and AIF tables state their own date** and take their benchmark rows at that date (new block `PA_BENCH`); a row of another date

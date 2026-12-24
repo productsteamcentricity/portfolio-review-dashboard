@@ -1,4 +1,4 @@
-// covers: U-35 BR-3.6
+// covers: U-35 BR-3.6 U-37 U-39
 // W-177: the Portfolio Rebalancing tab after a plan, against the live page's OWN functions. The live UI block of index.html
 // is read as text and its rebalancing functions (rbK, rbDeltaMap, rbClientTotals, rbInstTotals, rbShare, rbHoldSheetRows,
 // rbCmpTable, rbDraft, rbJoin, rbN, rbF) are run in a sandbox on the same holdings and the same plan that the new store applies

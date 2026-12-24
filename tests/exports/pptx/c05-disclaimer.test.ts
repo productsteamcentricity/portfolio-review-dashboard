@@ -1,4 +1,4 @@
-// covers: C-05 E-73
+// covers: C-05 E-73 E-111
 // W-166: slide C-05 carries the approved disclaimer (the live deck's text, the owner's ruling) as native text, its three
 // paragraphs apart, in every deck the app makes; the one text lives in config/disclaimer.json; the release guard and the
 // placeholder remain only as the refusal for a missing text.
