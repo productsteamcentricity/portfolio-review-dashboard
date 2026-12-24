@@ -4,6 +4,18 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (W-257, KI-550, CR-0033, both dashboards; in review)
+- **The IPS share rows are judged against their bands by one rule,** on the IPS tab, the IPS slide and the CIO pages (the Moderator's
+  D274 and D280 under the owner's ruling "Only above is a breach"): the share at four decimals of a percentage point; beyond either
+  edge of its band is outside, on an edge is inside, a sum of weights on it included. The figure and the distance print at two
+  decimals; for a share outside its band that two decimals would print on the edge or at a nil distance, both at four
+  ("60.0040%", "+0.0040%"). The cost row and the years row are unchanged. Every difference lies within 0.005 points beyond an edge.
+  Tests: `tests/unit/engine/ips-share-rule.test.ts`, `tests/integration/w257-ips-share-rows.test.ts`. KI-550 closed. Record:
+  [CR-0033](docs/change-requests/CR-0033-ips-share-rows.md).
+- `index.html` MD5 `75C6A78BC65B0E59346D86ABFBDB8510` (main) → `2932E18B0CDD17E7D994669E1BF921AB` (15,879,867 → 15,881,265 bytes,
+  SHA-256 `650a6c7a1eb6aaabab012d685954ce7e415a3d00eb266400937ff92c12f773c9`): `tools/patches/2026-12-25-w257-ips-share-rows.js` (the
+  IPS tab's own code, and the insights bundle rebuilt, `insights-e8609fa6.js`).
+
 ### Fixed (W-256, KI-555, CR-0029 addendum; in review)
 - **The IPS cost row's rule covers every ceiling from 1 to 1000 bps,** the range the new dashboard accepts for an analyst's own
   ceiling: on the ceiling is inside, 0.0001 basis points or more above it is a breach. Against a ceiling above 200 bps the
