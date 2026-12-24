@@ -2,7 +2,7 @@
 
 - **Asked:** 22 Dec 2026, the owner's rulings "Compute a true XIRR" and "Covered part above 90%" (KI-535); 23 Dec
   2026, "Only schemes held today" (the sleeve rows) and then, for the Grand Total row, "Keep the Grand Total as it is today".
-- **Status:** built on `feat/sleeve-xirr`, joined to main `0d8bef7c`; both dashboards; in review; goes live on the owner's
+- **Status:** built on `feat/sleeve-xirr`, joined to main `460275e1`; both dashboards; in review; goes live on the owner's
   "release".
 - **Review:** the financial-domain review before Gate B (CLAUDE.md rule 7).
 
@@ -44,6 +44,14 @@ below).
    dagger note names it ("Equity BMXIRR on 92% of its value"). Where a holding's transactions give no rate, the reason says
    so ("the transactions of 1 of its holdings give no rate of return, so they do not count").
 
+9. **The two SWOT sentences that rank the sleeves (round 7; D277, the Moderator's decision of 24 Dec 2026).** S6 (the
+   standout performer) and O9 (the largest sleeve, which caps upside) are stated only when the asset class sleeves that have
+   a figure hold at least 90% of the scope's market value: the owner's 90% cover rule, by value, in whole paisa, exactly 90%
+   counted. Below that neither is printed, and no other sentence takes its place. When they are printed their words and
+   their other thresholds are as on main. A sleeve has a figure for a sentence when it has what the sentence compares: an
+   XIRR and a BMXIRR for S6, an XIRR for O9. The whole of a sleeve with a figure counts, its own share being stated in the
+   sentence below 100%.
+
 ## Hand-worked cases (`tools/sleeve-xirr-book.js`, synthetic)
 
 Two schemes, each bought for 100 a year and two years before the file's date, closing 241 together: 100 x^2 + 100 x = 241,
@@ -74,11 +82,24 @@ A client with a fully redeemed scheme: on the reviewer's case the schemes held t
 transactions file (53 client tables), every Grand Total XIRR and BMXIRR equals main's on each dashboard, and every asset,
 product and holding row equals round 5's (`2c39c37f`).
 
+**The SWOT sentences S6 and O9 (round 7),** on 56 test books (the side-by-side books and the case books with and without
+their transactions file, the base-file fixtures without one), the family's SWOT, sentences printed:
+
+| | main `460275e1` | round 6 (`847680a6`) | now |
+|---|---|---|---|
+| Current dashboard | S6 42, O9 20 | S6 19, O9 1 | S6 2, O9 1 |
+| New dashboard | S6 46, O9 22 | S6 21, O9 1 | S6 2, O9 1 |
+
+Most of these books have no transactions file, so their largest sleeve, of several holdings, has no figure. The three
+sentences printed now are on the two books whose transactions cover them, the same on both dashboards, with the sleeve rule's
+figures. On the new dashboard's client and advisor scopes: main S6 184, O9 30; round 6 S6 108, O9 7; now S6 66, O9 7.
+
 ## Decisions for the Moderator to overturn
 
 - The BMXIRR follows the XIRR's rule (the rulings name the XIRR).
 - The product rows follow the asset class rows (the ruling of 23 Dec 2026 names the Grand Total row only).
 - The SWOT sentences S6 and O9 name an asset class's XIRR, so they read the asset class rows' rule, not the Grand Total.
+- S6 counts a sleeve with an XIRR and no BMXIRR as one without a figure, because it cannot be compared (D277 does not say).
 - Instruments that are redeemed or join no holding are on no asset or product row (before, the current dashboard placed them
   by the file's asset and product labels); they count in the Grand Total, and the client note says so.
 
@@ -101,6 +122,9 @@ bundle is `insights-e486d489.js`. On the new dashboard `computeHoldingsSheets` t
 `buildHoldingsVM` the review's returns. The ledger's HS-05 is back for the Grand Total row. The side-by-side kit reads a
 client's XIRR from the Grand Total row again, as on main, and also stops if it is not the Fund IRR sheet's client row. Test:
 `tests/parity/grand-total.parity.test.ts` with `grand-total-pins.json`.
+Round 7: `tools/patches/2026-12-24-cr0028-sleeve-xirr-round4.js` (the 90% cover of S6 and O9; after the three scripts above in
+file-name order) and `observations/swot.ts` (`sleevesRankable`); the insights bundle does not change. Test:
+`tests/parity/swot-sleeve-cover.parity.test.ts`, on both dashboards.
 
 ## Follow-up (not in this change)
 

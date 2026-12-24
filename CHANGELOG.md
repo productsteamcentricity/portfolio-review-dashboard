@@ -16,13 +16,17 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   the XIRR of the schemes held today) and then, for the Grand Total row, "Keep the Grand Total as it is today": the client's
   figure over all its transactions, or without a transactions file the holdings' figures weighted by market value, on both
   dashboards. The captions and notes name which figure each kind of row is.
+- **The two SWOT sentences that rank the asset sleeves by XIRR** (the standout performer; the largest sleeve, which caps upside)
+  are stated only when the sleeves with a figure hold at least 90% of the scope's market value, exactly 90% counted (D277);
+  otherwise neither is printed. On both dashboards.
   Open follow-ups, not built: KI-547, KI-548, KI-549.
 - `index.html`: main's page `DF9D2CEC6ED46AAC0A7534B31C10438A` + `2026-12-22-cr0028-sleeve-xirr.js` →
   `2026-12-23-cr0028-sleeve-xirr-round2.js` → `2026-12-24-cr0028-sleeve-xirr-round3.js` (with the insights bundle rebuilt from the
-  joined source, `insights-e486d489.js`, 895,723 bytes: the holdings captions) → `E894195B61428128981ECCB8E3CCD5DF` (15,879,188 bytes,
-  SHA-256 `6c58d84e1472626ad6cc299ee3cfe5d5255fc31f68b2d7c3e20f8990ff0c9f46`). It equals release/batch-5's page
+  joined source, `insights-e486d489.js`, 895,723 bytes: the holdings captions) → `2026-12-24-cr0028-sleeve-xirr-round4.js` →
+  `77FC6BF57297A467856CB34517FF44E0` (15,879,773 bytes, SHA-256
+  `8f55749b72412c0897b6f76b2c0b312bcd0620285e5b75b163bd9a1febda12de`). It equals release/batch-5's page
   (`E1F31C84F471B01997191C73D1AF38F3`) with the same scripts and `2026-12-23-w251-ips-cost-ceiling.js` in file-name order, byte
-  for byte. Test: `tests/parity/grand-total.parity.test.ts`.
+  for byte. Tests: `tests/parity/grand-total.parity.test.ts`, `tests/parity/swot-sleeve-cover.parity.test.ts`.
 
 ### Documentation (W-253, 23 Dec 2026)
 - **Records brought up to PR #283:** PROJECT_STATE, the change requests, the decision log, KNOWN_ISSUES (KI-539, KI-540, KI-544,
