@@ -1,6 +1,7 @@
 # Checks the dashboard on pushes to main and on every pull request.
 # Job "checks" (the legacy index.html) needs no npm install: its tools use only Node built-ins plus the libraries
-# embedded in index.html. Job "next" (the new app, CR-0006) installs its pinned build tooling with npm ci (D-025).
+# embedded in index.html. Jobs "next" and "tests" (the new app, CR-0006) install its pinned build tooling with npm ci
+# (D-025). "tests" is a matrix of six jobs: the whole test suite in three parts, in each of two time zones.
 name: Dashboard checks
 
 on:
@@ -37,10 +38,8 @@ jobs:
   # (docs/new-build/toolchain.md). No npm cache: npm ci fetches exactly the lockfile's tarballs on every run.
   next:
     runs-on: ubuntu-latest
-    # 90 minutes: the test suite runs twice (IST and UTC); the two passes took 13 to 15 minutes in all on a hosted runner on
-    # 11 Dec 2026, longer than 30 on 21 Dec 2026, and 54 minutes locally on 22 Dec 2026 with the branches of the combined
-    # release together. At the earlier limits of 15, 30 and 45 a slower runner was cut off with no test failing.
-    timeout-minutes: 90
+    # Without the test suite, which has its own jobs ("tests" below), these steps take about a minute.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -62,15 +61,6 @@ jobs:
         run: npm run build
       - name: Invariants of the built page (CSP, no network, one allowed link, banner) and a byte-identical rebuild
         run: node scripts/validation/check-next.mjs --rebuild
-      # M1.3: the new app's TypeScript tests run straight from source (Node 24 type stripping, no build).
-      - name: Tests (IST)
-        run: node --test "tests/**/*.test.mjs" "tests/**/*.test.ts"
-        env:
-          TZ: Asia/Kolkata
-      - name: Tests (UTC)
-        run: node --test "tests/**/*.test.mjs" "tests/**/*.test.ts"
-        env:
-          TZ: UTC
       - name: Traceability (every test names what it covers; rows in progress have a test)
         run: node scripts/validation/traceability.mjs
       - name: Reference data equal to the blocks in index.html (data/refdata, M1.3)
@@ -89,8 +79,44 @@ jobs:
         run: |
           git fetch --no-tags --unshallow origin '+refs/heads/main:refs/remotes/origin/main' \
             || git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
-      # Last on purpose: a test that leaves a file in the working tree fails the release check.
+      # Last on purpose: a step that leaves a file in the working tree fails the release check.
       - name: Release check (remote, default branch, clean tree, legacy page changed only by a patch script)
+        run: node scripts/validation/release-check.mjs --ci
+
+  # The new app's test suite, whole, in IST and in UTC. Each zone's pass is split by the test runner itself
+  # (--test-shard): it sorts the files the two patterns find and deals them out in turn, so every file runs in exactly
+  # one part and a new test file needs no entry here. One pass took 18 to 25 minutes on a hosted runner on 23 Dec 2026,
+  # and both ran one after the other in the job "next". When a part comes near its limit, add a part: the list below and
+  # the "/3" change together (tests/validation/ci-workflow.test.mjs holds them equal).
+  tests:
+    name: tests (${{ matrix.zone }}, part ${{ matrix.part }} of 3)
+    strategy:
+      fail-fast: false          # a failure in one part never hides the result of another
+      matrix:
+        zone: [Asia/Kolkata, UTC]
+        part: [1, 2, 3]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install the pinned build tooling from the lockfile (install scripts disabled by .npmrc)
+        run: npm ci
+      - name: Build the new app into one offline HTML file
+        run: npm run build
+      # M1.3: the new app's TypeScript tests run straight from source (Node 24 type stripping, no build).
+      - name: Tests
+        run: node --test --test-shard=${{ matrix.part }}/3 "tests/**/*.test.mjs" "tests/**/*.test.ts"
+        env:
+          TZ: ${{ matrix.zone }}
+      - name: Fetch main for the release check (the checkout is shallow)
+        run: |
+          git fetch --no-tags --unshallow origin '+refs/heads/main:refs/remotes/origin/main' \
+            || git fetch --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
+      # Last on purpose: a test that leaves a file in the working tree fails the release check.
+      - name: Release check (a test that leaves a file in the working tree fails it)
         run: node scripts/validation/release-check.mjs --ci
 
   # AC-22: history of main only moved forward since the recorded commits, and the baseline tag is where it was

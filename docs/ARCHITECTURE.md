@@ -590,9 +590,10 @@ Commands (built in M1.2 unless marked planned; [toolchain.md](new-build/toolchai
 **CI today** (`.github/workflows/ci.yml`): the job `checks` runs the legacy gates (invariants, smoke, AI Analyst,
 regression) unchanged; the job `next` runs the privacy scan of the documentation, the docs link check and the monthly
 PRD check (Node built-ins only), then `npm ci`, the type check, the build, `check-next.mjs --rebuild`,
-`node --test "tests/**/*.test.mjs" "tests/**/*.test.ts"` under IST and UTC (from M1.3 with the new app's unit and
-parity tests), the traceability report, `data-extract.ts --check`, `vendor-extract.mjs --check` (M1.4) and, last,
-the release check in its CI form. Later
+the traceability report, `data-extract.ts --check`, `vendor-extract.mjs --check` (M1.4) and, last,
+the release check in its CI form; the job `tests` runs `node --test "tests/**/*.test.mjs" "tests/**/*.test.ts"` (from M1.3
+with the new app's unit and parity tests) under IST and UTC, each zone in three parallel parts dealt out by the test
+runner (`--test-shard`), and the release check after them. Later
 milestones add export structure and acceptance tests. **Pages:** from M1.2 `pages.yml` stages `_site/index.html`
 (legacy, byte for byte) and `_site/next/index.html` (new) (D-024). The legacy gates block the deployment; the new
 app's steps (`npm ci`, build, `check-next.mjs --rebuild`) never do: when one fails, `/next/` gets a static notice
