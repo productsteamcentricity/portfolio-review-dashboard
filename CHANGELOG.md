@@ -13,6 +13,10 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   `data/refdata/` and `data/owner/`, and `tests/next/pages-workflow.test.mjs` holds the list equal to what the build reads. What is
   published, and where, is unchanged.
 
+### Tests (W-256; both pages and the workflow files unchanged; in review)
+- **The CI workflow's triggers carry no path filter:** `tests/validation/ci-workflow.test.mjs` fails if the `pull_request` or the `push`
+  trigger of `.github/workflows/ci.yml` holds `paths` or `paths-ignore`, in block or inline form, so no change can skip the tests.
+
 ### Documentation (W-253, 23 Dec 2026)
 - **Records brought up to PR #283:** PROJECT_STATE, the change requests, the decision log, KNOWN_ISSUES (KI-539, KI-540, KI-544,
   KI-546 closed with their pull requests; KI-554 and KI-555 opened) and the parity matrix (section J). The both-dashboards ledger
