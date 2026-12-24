@@ -113,8 +113,9 @@ test('the standard book: one page per client, the view-model\'s rows, columns an
   assert.deepEqual([t.rows[1]!.cells[0]!.fill, t.rows[2]!.cells[0]!.fill, t.rows[3]!.cells[0]!.fill, t.rows[8]!.cells[0]!.fill], ['BFBFBF', 'D9D9D9', 'FFFFFF', '000000']);
   assert.equal(t.rows[3]!.cells[0]!.align, 'l');
   assert.equal(t.rows[3]!.cells[4]!.align, 'ctr');
-  // The footnote is the client's caption (KI-121), from the view-model.
-  assert.equal(a.shapes.find((o) => o.name === 'chrome footnote')!.text, vm.clients[0]!.caption);
+  // The footnote is the client's caption (KI-121), from the view-model; CR-0028 (KI-535): then the reason of the blank rows
+  // of several holdings (no IRR file here) and the dash legend.
+  assert.equal(a.shapes.find((o) => o.name === 'chrome footnote')!.text, [vm.clients[0]!.caption, ...vm.clients[0]!.notes, 'A dash marks a figure that is missing: not available in supplied data.'].join(' '));
 });
 
 test('a 40-row client: sort, three pages, header and Grand Total on each, four merges, a negative Grand Total', async () => {

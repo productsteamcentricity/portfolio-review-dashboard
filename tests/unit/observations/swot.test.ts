@@ -1,4 +1,4 @@
-// covers: E-45
+// covers: E-45 KI-535
 // The SWOT rules (app/src/observations/swot.ts) at and around each threshold, on hand-made books whose figures are worked by
 // hand; D211 (a) the periodic bullet never prints, (b) Review Only shows facts and counts the proposals, (c) no long dash.
 
@@ -9,12 +9,15 @@ import { keptLine, pct2, swotOf, swotShown, SWOT_QUADRANTS, type SwotBook, type 
 const H = (o: Partial<SwotHolding> & { cmv: number }): SwotHolding => ({
   name: 'Sample Fund', asset: 'Equity', product: 'Mutual Funds', category: '', xirr: null, bmXirr: null, src: null, share: false, indianIsin: false, commodity: false, ...o,
 });
-/** A book of the holdings: the asset shares are the holdings' own (cmv over the total). */
+/** A book of the holdings: the asset shares are the holdings' own (cmv over the total). CR-0028: a sleeve of one holding
+ *  carries that holding's figures (the sleeve rule); a sleeve of several holdings has none unless the test gives it. */
 function book(hs: SwotHolding[], extra: Partial<SwotBook> = {}): SwotBook {
   const total = hs.reduce((s, h) => s + h.cmv, 0);
   const by = new Map<string, number>();
-  for (const h of hs) by.set(h.asset, (by.get(h.asset) ?? 0) + h.cmv);
-  return { holdings: hs, totalCmv: total, assets: [...by].map(([k, v]) => ({ k, pct: v / total * 100 })), liquidity: null, equity: null, overlapPairs: null, amcBreaches: [], perf: null, drags: null, ...extra };
+  const members = new Map<string, SwotHolding[]>();
+  for (const h of hs) { by.set(h.asset, (by.get(h.asset) ?? 0) + h.cmv); members.set(h.asset, [...(members.get(h.asset) ?? []), h]); }
+  const sleeves = Object.fromEntries([...members].map(([a, ms]) => [a, { cmv: by.get(a)!, xirr: ms.length === 1 ? ms[0]!.xirr : null, bmXirr: ms.length === 1 ? ms[0]!.bmXirr : null, coverage: null }]));
+  return { holdings: hs, totalCmv: total, assets: [...by].map(([k, v]) => ({ k, pct: v / total * 100 })), liquidity: null, equity: null, overlapPairs: null, amcBreaches: [], perf: null, drags: null, sleeves, ...extra };
 }
 const ids = (b: SwotBook) => Object.fromEntries(SWOT_QUADRANTS.map((q) => [q, swotOf(b)[q].map((s) => s.id)]));
 const has = (b: SwotBook, id: string): boolean => SWOT_QUADRANTS.some((q) => swotOf(b)[q].some((s) => s.id === id));
@@ -95,6 +98,17 @@ describe('SWOT rules at their thresholds', () => {
     const b = book([H({ cmv: 90, xirr: 15, bmXirr: 14 }), H({ cmv: 10, asset: 'Debt', xirr: 8, bmXirr: 7.5 })]);
     assert.equal(text(b, 'S6'), 'The Equity sleeve (90.00% of the book) is the standout performer, at 15.00% XIRR versus its blended benchmark 14.00%.');
     assert.ok(!has(book([H({ cmv: 100, xirr: 15, bmXirr: 14.51 })]), 'S6'));
+  });
+
+  test('CR-0028: S6 and O9 read the sleeve rule, never the holdings averaged; a share under 100% is stated', () => {
+    // two Equity holdings: no sleeve figure given, so no S6 (before, 15.00% and 14.00% averaged by value)
+    assert.ok(!has(book([H({ cmv: 45, xirr: 15, bmXirr: 14 }), H({ cmv: 45, xirr: 15, bmXirr: 14 }), H({ cmv: 10, asset: 'Debt', xirr: 8, bmXirr: 8 })]), 'S6'));
+    const b = book([H({ cmv: 45, xirr: 15, bmXirr: 14 }), H({ cmv: 45, xirr: 15, bmXirr: 14 })],
+      { sleeves: { Equity: { cmv: 90, xirr: 13.0951, bmXirr: 12, coverage: 2.41 / 2.59 } } });
+    assert.equal(text(b, 'S6'), 'The Equity sleeve (100.00% of the book) is the standout performer, at 13.10% XIRR versus its blended benchmark 12.00%, on the 93% of its value that has transactions.');
+    const o = book([H({ cmv: 50, asset: 'Debt', xirr: 7 }), H({ cmv: 50, xirr: 10 })],
+      { sleeves: { Debt: { cmv: 50, xirr: 7, bmXirr: null, coverage: 0.95 }, Equity: { cmv: 50, xirr: 10, bmXirr: null, coverage: null } } });
+    assert.equal(swotOf(o).opportunities.find((s) => s.id === 'O9')!.ro, 'About 50.00% of the book (the Debt sleeve, 7.00% XIRR on 95% of its value) anchors stability but caps upside relative to the Equity sleeve (10.00%).');
   });
 
   test('W1 asset, product and fund-house concentration; T2 the houses', () => {

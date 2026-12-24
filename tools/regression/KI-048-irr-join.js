@@ -11,7 +11,17 @@
    fell back silently to CMV weighting, and contradicted the workbook's own
    Fund IRR sheet (which joins by client + instrument).
 
-   The definition checked here (the fix, round 2; OD-4 is not decided by it):
+   CR-0028 (22 Dec 2026, the owner's rulings "Compute a true XIRR" and "Covered
+   part above 90%") replaces the subtotal definition below for the asset and
+   product rows; the Grand Total keeps its definition (23 Dec 2026, "Keep the
+   Grand Total as it is today"). An asset or product row of several holdings pools the flows of its holdings that resolve to an IRR instrument
+   (still by client + instrument, never by the IRR file's labels), shown when
+   they hold at least 90% of its CMV; a row of one holding is that holding's
+   figure; instruments of no holding are in no asset or product row (the Grand
+   Total and the Fund IRR sheet keep them) and are counted in the § note. expected() below reads that rule; the
+   label checks of round 2 now check that such instruments move no row.
+
+   The definition of round 2 (before CR-0028; OD-4 is not decided by it):
    - an asset / product subtotal is the XIRR of the fund flows (and the BMXIRR
      of the benchmark flows) of the IRR instruments in that bucket, each once:
      those the client's own base holdings in the bucket resolve to, whatever
@@ -103,38 +113,40 @@ function variant(o) {
   return { irr, m };
 }
 
-/* the expected instruments of every subtotal: the client's holdings in the bucket (by name), plus its IRR
-   instruments that are not a holding, placed by their SI Xirr labels; the Grand Total takes all flows */
+/* CR-0028 (the owner's rulings of 22 and 23 Dec 2026): the Grand Total takes all flows; every other row of several holdings is the XIRR of the pooled flows of its
+   holdings that resolve to an IRR instrument (by name in the synthetic book), each instrument once, shown when they hold
+   at least 90% of the row's CMV; a row of one holding is that holding's figure. Instruments no holding resolves to are in
+   no asset or product row (the Grand Total and the Fund IRR sheet keep them). Before CR-0028 they were placed by the IRR file's labels (KI-048 round 2). */
 function expected(v) {
   const out = [];
   v.m.clients.forEach(cl => {
     const hold = v.m.holdings.filter(h => h.client === cl.name);
-    const names = new Set(hold.map(h => h.name));
     const fF = v.irr.fund.filter(t => t.client === cl.name), fB = v.irr.bench.filter(t => t.client === cl.name);
     const ins = [...new Set(fF.map(t => t.instrument))];
-    const assets = [...new Set(hold.map(h => h.asset))];
-    const pick = (lab, opts) => { if (!lab) return null; const hit = opts.filter(o => nlT(o) === lab); return hit.length === 1 ? hit[0] : null; };
-    const place = {};
-    ins.filter(i => !names.has(i)).forEach(i => {
-      const rs = fF.filter(t => t.instrument === i);
-      const la = [...new Set(rs.map(t => nlT(t.asset)))], lp = [...new Set(rs.map(t => nlT(t.product)))];
-      const a = la.length === 1 ? pick(la[0], assets) : null;
-      const p = (a != null && lp.length === 1) ? pick(lp[0], [...new Set(hold.filter(h => h.asset === a).map(h => h.product))]) : null;
-      place[i] = { a, p };
-    });
     let curA = null;
     cl.rows.forEach(r => {
       if (r.level === 'asset') curA = r.label;
       if (r.level === 'item') return;
-      let set = null;
-      if (r.level !== 'grand') {
-        set = new Set(hold.filter(h => h.asset === curA && (r.level === 'asset' || h.product === r.label) && ins.indexOf(h.name) >= 0).map(h => h.name));
-        Object.keys(place).forEach(i => { if (place[i].a === curA && (r.level === 'asset' || place[i].p === r.label)) set.add(i); });
+      const hs = hold.filter(h => (r.level === 'grand' || h.asset === curA) && (r.level !== 'product' || h.product === r.label));
+      let tx = null, tb = null, n = 0;
+      if (r.level === 'grand') { n = ins.length; const x = myXirr(fF), y = myXirr(fB); tx = x == null ? null : x * 100; tb = y == null ? null : y * 100; }
+      else if (hs.length === 1) { n = 1; tx = hs[0].xirrFrac == null ? null : hs[0].xirrFrac * 100; tb = hs[0].bmxirrFrac == null ? null : hs[0].bmxirrFrac * 100; }
+      else {
+        /* CR-0028 round 2: per side, a holding is covered only when its own flows on that side give a rate; the share
+           in whole paisa (exactly 90% is in) */
+        const P = (cr) => Math.round(cr * 1e9), tot = hs.reduce((a, h) => a + P(h.cmvCr), 0);
+        n = new Set(hs.filter(h => ins.indexOf(h.name) >= 0).map(h => h.name)).size;
+        const side = (ts) => {
+          const own = (h) => ts.filter(t => t.instrument === h.name);
+          const cov = hs.filter(h => own(h).length && myXirr(own(h)) != null), set = new Set(cov.map(h => h.name));
+          const c = cov.reduce((a, h) => a + P(h.cmvCr), 0);
+          if (!set.size || c * 10 < tot * 9) return null;
+          const x = myXirr(ts.filter(t => set.has(t.instrument)));
+          return x == null ? null : x * 100;
+        };
+        tx = side(fF); tb = side(fB);
       }
-      const tx = myXirr(fF.filter(t => !set || set.has(t.instrument)));
-      const tb = myXirr(fB.filter(t => !set || set.has(t.instrument)));
-      out.push({ client: cl.name, level: r.level, asset: curA, label: r.label, row: r, n: set ? set.size : ins.length,
-                 tx: tx == null ? null : tx * 100, tb: tb == null ? null : tb * 100 });
+      out.push({ client: cl.name, level: r.level, asset: curA, label: r.label, row: r, n, tx, tb });
     });
   });
   return out;
@@ -258,22 +270,20 @@ const heldOnly = (v, client, asset, product, ins) => {
   const x = myXirr(v.irr.fund.filter(t => t.client === client && set.has(t.instrument))), b = myXirr(v.irr.bench.filter(t => t.client === client && set.has(t.instrument)));
   return { tx: x == null ? null : x * 100, tb: b == null ? null : b * 100 };
 };
-const includes = (name, v, s, n, product) => {
-  const ins = [...new Set(v.irr.fund.filter(t => t.client === A).map(t => t.instrument))], h = heldOnly(v, A, 'Equity', product, ins);
-  ok(s && s.n === n && same(s.row.xirr, s.tx) && same(s.row.bmxirr, s.tb) && !same(s.row.xirr, h.tx) && !same(s.row.bmxirr, h.tb),
-    name + ' (' + n + ' instruments): XIRR ' + (s && f4(s.row.xirr)) + ' / BMXIRR ' + (s && f4(s.row.bmxirr)) + ' = the exact answer with them (' + (s && f4(s.tx)) + ' / ' + (s && f4(s.tb)) +
-    '), not the held-only answer (' + f4(h.tx) + ' / ' + f4(h.tb) + ')');
-};
-includes('redeemed + unresolved: Client A Equity includes the redeemed and the renamed fund', vG, find(SG, A, 'asset', 'Equity'), 6);
-includes('redeemed + unresolved: Client A Equity / Mutual Funds includes them too', vG, find(SG, A, 'product', 'Mutual Funds', 'Equity'), 4, 'Mutual Funds');
-treeEqual('redeemed + unresolved', vG);
-workbookEqual('redeemed + unresolved', vG);
+/* CR-0028: the instruments of no holding are in no asset or product row; Client A's Equity rows lose the renamed holding's value (the
+   held part is under 90%), so they are blank with the reason, never a figure over flows the rows do not hold */
+const blankRow = (name, s) => ok(s && s.row.xirr == null && s.row.bmxirr == null && s.tx == null,
+  name + ': blank, the holdings with transactions hold under 90% of its value (held-only pooled ' + f4(heldOnly(vG, A, 'Equity', s && s.level === 'product' ? 'Mutual Funds' : null, [...new Set(vG.irr.fund.filter(t => t.client === A).map(t => t.instrument))]).tx) + ' not shown)');
+blankRow('redeemed + unresolved: Client A Equity', find(SG, A, 'asset', 'Equity'));
+blankRow('redeemed + unresolved: Client A Equity / Mutual Funds', find(SG, A, 'product', 'Mutual Funds', 'Equity'));
+treeEqual('consistent labels (the rows equal the Fund IRR rows when every instrument is a holding)', variant({}));
+workbookEqual('consistent labels', variant({}));
 const clG = vG.m.clients.find(c => c.name === A), nG = clG.irrNote;
-ok(has(nG, '2 instruments not held or not matched to a holding are included by the IRR file\'s labels ' + flowsOf(vG, A, [EXITED, RENAMED]) + ')') &&
-   vG.m.clients.find(c => c.name === B).irrNote == null,
-  'redeemed + unresolved: Client A\'s § note gives the count and rupee flows of the instruments included by label, Client B has none (' + nG + ')');
+ok(has(nG, '2 instruments not held or not matched to a holding count in the Grand Total and in no asset or product row ' + flowsOf(vG, A, [EXITED, RENAMED]) + ')') &&
+   vG.m.clients.find(c => c.name === B).irrNote == null && /under 90%/.test(clG.covNote || ''),
+  'redeemed + unresolved: Client A\'s § note gives the count and rupee flows of the instruments only in the Grand Total, Client B has none (' + nG + ' | ' + clG.covNote + ')');
 const flexItem = clG.rows.find(r => r.level === 'item' && r.label === flexi), flexPlan = fx.book.find(h => h.client === A && h.name === flexi);
-ok(has(nG, '1 holding (' + cmvShare(A, [flexi]) + ') matches no instrument in the IRR file and shows the base file\'s XIRR/BMXIRR; any transactions it has are among the instruments above') &&
+ok(has(nG, '1 holding (' + cmvShare(A, [flexi]) + ') matches no instrument in the IRR file and shows the base file\'s XIRR/BMXIRR') &&
    flexItem && same(flexItem.xirr, flexPlan.g * 100) && same(flexItem.bmxirr, flexPlan.gb * 100),
   'redeemed + unresolved: the holding whose IRR name does not resolve keeps the base file\'s XIRR / BMXIRR, and the § note says so with its share of CMV');
 
@@ -292,15 +302,15 @@ const vH = variant({
          row(A, XB, 'Equity', 'Mutual Funds', dt(2023, 1, 2), -1000000), row(A, XB, 'Equity', 'Mutual Funds', dt(2026, 9, 30), 1300000)]
 });
 const SH = allExact('label placement', vH);
-includes('label placement: Client A Equity includes the "EQUITY" / "Mutual Fund" and the "Equity" / "ETFs" instruments, not the "Commodity" one', vH, find(SH, A, 'asset', 'Equity'), 7);
-includes('label placement: Client A Equity / Mutual Funds includes the "EQUITY" / "Mutual Fund" one only', vH, find(SH, A, 'product', 'Mutual Funds', 'Equity'), 4, 'Mutual Funds');
+const SHA = find(SH, A, 'asset', 'Equity'), S0 = find(allExact('consistent labels (again)', variant({})), A, 'asset', 'Equity');
+ok(SHA && S0 && same(SHA.row.xirr, S0.row.xirr) && same(SHA.row.bmxirr, S0.row.bmxirr),
+  'CR-0028: instruments of no holding, however labelled, do not move a row (Client A Equity ' + f4(SHA && SHA.row.xirr) + ' as without them)');
 const nHA = vH.m.clients.find(c => c.name === A).irrNote, nHB = vH.m.clients.find(c => c.name === B).irrNote;
-ok(has(nHA, '2 instruments not held or not matched to a holding are included by the IRR file\'s labels ' + flowsOf(vH, A, [X1, X2]) + '; 1 in an asset subtotal only, no product row matching its product label)') &&
-   has(nHA, '1 instrument not held or not matched to a holding could not be placed in a subtotal by its labels and counts only in the Grand Total ' + flowsOf(vH, A, [X3]) + ')') &&
+ok(has(nHA, '3 instruments not held or not matched to a holding count in the Grand Total and in no asset or product row ' + flowsOf(vH, A, [X1, X2, X3]) + ')') &&
    has(nHA, '1 benchmark series with no fund transactions counts only in the Grand Total BMXIRR'),
-  'label placement: Client A\'s § note counts the instruments placed by label, the one placed by asset only, the one not placed and the benchmark-only series (' + nHA + ')');
-ok(has(nHB, '1 instrument not held or not matched to a holding could not be placed in a subtotal by its labels and counts only in the Grand Total ' + flowsOf(vH, B, [X4]) + ')'),
-  'label placement: an instrument whose rows carry two asset labels is not placed, and Client B\'s § note says so (' + nHB + ')');
+  'Client A\'s § note counts the instruments only in the Grand Total with their flows, and the benchmark-only series (' + nHA + ')');
+ok(has(nHB, '1 instrument not held or not matched to a holding counts in the Grand Total and in no asset or product row ' + flowsOf(vH, B, [X4]) + ')'),
+  'Client B\'s § note counts its instrument only in the Grand Total (' + nHB + ')');
 
 /* ---- E: a bucket none of whose holdings has IRR transactions ---- */
 console.log('--- no IRR transactions for Client A\'s PMS holding ---');
@@ -308,13 +318,15 @@ const pmsName = fx.book.find(h => h.client === A && h.product === 'PMS').name;
 const vE = variant({ dropF: t => t.client === A && t.instrument === pmsName, dropB: t => t.client === A && t.instrument === pmsName });
 const SE = allExact('PMS without transactions', vE);
 const pmsRow = find(SE, A, 'product', 'PMS', 'Equity');
-ok(pmsRow && pmsRow.row.xirr == null && pmsRow.row.bmxirr == null,
-  'a subtotal with no IRR transactions is blank, not the base file\'s CMV-weighted figure (PMS XIRR ' + (pmsRow ? f4(pmsRow.row.xirr) : '?') + ')');
+ok(pmsRow && same(pmsRow.row.xirr, pmsRow.tx) && pmsRow.n === 1 && same(pmsRow.row.xirr, fx.book.find(h => h.client === A && h.product === 'PMS').g * 100),
+  'CR-0028: a row of one holding is that holding\'s figure, here the base file\'s, as its own row (PMS XIRR ' + (pmsRow ? f4(pmsRow.row.xirr) : '?') + ')');
+const eqE = find(SE, A, 'asset', 'Equity');
+ok(eqE && eqE.row.xirr == null, 'CR-0028: Client A Equity, whose PMS holding has no transactions, is blank: the rest hold under 90% of its value');
 const clE = vE.m.clients.find(c => c.name === A);
 const pmsItem = clE.rows.find(r => r.level === 'item' && r.label === pmsName);
 const pmsPlan = fx.book.find(h => h.name === pmsName);
-ok(has(clE.irrNote, '1 subtotal blank: none of its holdings matches an instrument in the IRR file') &&
-   has(clE.irrNote, '1 holding (' + cmvShare(A, [pmsName]) + ') has no transactions for this client in the IRR file and shows the base file\'s XIRR/BMXIRR') &&
+ok(/under 90%/.test(clE.covNote || '') &&
+   has(clE.irrNote, '1 holding (' + cmvShare(A, [pmsName]) + ') matches no instrument in the IRR file and shows the base file\'s XIRR/BMXIRR') &&
    !has(clE.irrNote, 'not matched to a holding') &&
    pmsItem && same(pmsItem.xirr, pmsPlan.g * 100) && same(pmsItem.bmxirr, pmsPlan.gb * 100) &&
    vE.m.clients.find(c => c.name === B).irrNote == null,
@@ -337,11 +349,9 @@ const sifRow = find(SF, B, 'product', 'SIF', 'Equity'), hybRow = find(SF, A, 'as
 ok(sifRow && sifRow.row.xirr == null && same(sifRow.row.bmxirr, sifRow.tb), 'KI-100: the SIF subtotal\'s XIRR is blank and its BMXIRR exact');
 ok(hybRow && hybRow.row.bmxirr == null && same(hybRow.row.xirr, hybRow.tx), 'KI-100: the Hybrid subtotal\'s BMXIRR is blank (no CMV-weighted fall-back) and its XIRR exact');
 const nB = vF.m.clients.find(c => c.name === B).irrNote, nA = vF.m.clients.find(c => c.name === A).irrNote;
-ok(has(nB, '1 subtotal with XIRR or BMXIRR blank: no rate from its transactions or benchmark series') &&
-   has(nB, '1 holding whose XIRR or BMXIRR cannot be computed from its transactions or benchmark series, left blank') &&
-   has(nA, '2 subtotals with XIRR or BMXIRR blank: no rate from their transactions or benchmark series') &&
+ok(has(nB, '1 holding whose XIRR or BMXIRR cannot be computed from its transactions or benchmark series, left blank') &&
    has(nA, '1 holding whose XIRR or BMXIRR cannot be computed from its transactions or benchmark series, left blank'),
-  'KI-100: each client\'s § note counts its blank holding and its subtotals with no rate (' + nB + ' | ' + nA + ')');
+  'KI-100: each client\'s § note counts its blank holding (' + nB + ' | ' + nA + '); a row of one such holding is that holding (CR-0028)');
 
 /* ---- the notes reach the workbook and the holdings slides ---- */
 console.log('--- displays ---');
@@ -352,7 +362,8 @@ const EMU = 914400;
     const cs = aoa(wb, A);
     ok(!!clE.irrNote && cs.some(r => r && r[0] === clE.irrNote), 'workbook: the client sheet carries the IRR footnote');
     const pmsX = cs.find(r => r && r[0] === 'PMS');
-    ok(pmsX && (pmsX[7] == null || pmsX[7] === '—') && (pmsX[8] == null || pmsX[8] === '—'), 'workbook: the PMS subtotal is blank');
+    const eqX = cs.find(r => r && r[0] === 'Equity');
+    ok(pmsX && typeof pmsX[7] === 'number' && eqX && (eqX[7] == null || eqX[7] === '—'), 'workbook: the PMS row (one holding) prints its figure, the Equity row a dash (CR-0028)');
   } catch (e) { ok(false, 'workbook builds: ' + (e && e.message)); }
   try {
     /* the longest note this file builds (Client A, label placement), on every holdings slide of that client */

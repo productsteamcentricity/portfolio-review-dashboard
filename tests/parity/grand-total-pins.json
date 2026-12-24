@@ -1,0 +1,213 @@
+{
+ "note": "W-246 round 6 (CR-0028; the owner's ruling of 23 Dec 2026, \"Keep the Grand Total as it is today\"): `grand` is each client's Grand Total [XIRR, BMXIRR] at main 0d8bef7c, `assets` the asset class rows [XIRR, BMXIRR] at the sleeve rule's head 2c39c37f, on the synthetic books of the side-by-side kit and of tools/sleeve-xirr-book.js, with and without the transactions file. Percent, six decimals; a blank is null on the current dashboard and its status on the new one.",
+ "books": {
+  "matching-probe": {
+   "live": [
+    {"client":"Sample Client N","grand":[10,9],"assets":{"Equity":[null,null],"Hybrid":[null,null],"Real Estate":[10,9]}},
+    {"client":"Sample Client M","grand":[10,9],"assets":{"Equity":[null,null],"Debt":[null,null],"Commodity":[null,null]}}
+   ],
+   "next": [
+    {"client":"Sample Client N","grand":[10,9],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Hybrid":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Unknown":[10,9]}},
+    {"client":"Sample Client M","grand":[10,9],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Debt":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Commodity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"]}}
+   ]
+  },
+  "performance-probe": {
+   "live": [
+    {"client":"Sample Client P","grand":[10,9],"assets":{"Equity":[null,null],"Hybrid":[null,null],"Commodity":[null,null]}}
+   ],
+   "next": [
+    {"client":"Sample Client P","grand":[10,9],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Hybrid":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Commodity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"]}}
+   ]
+  },
+  "syn-standard-irr-variant": {
+   "live": [
+    {"client":"Sample Client A","grand":[8.747942,5.865681],"assets":{"Equity":[null,null],"Debt":[9.971359,null]}},
+    {"client":"Sample Client B","grand":[10,7.5],"assets":{"Equity":[16,13],"Hybrid":[10,7.5],"Commodity":[18.4,19.1]}}
+   ],
+   "next": [
+    {"client":"Sample Client A","grand":[10.487101,9.865231],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Debt":[7.2,6.9]}},
+    {"client":"Sample Client B","grand":["PARTIAL COVERAGE","PARTIAL COVERAGE"],"assets":{"Equity":[16,13],"Hybrid":[10,7.5],"Commodity":[18.4,19.1]}}
+   ]
+  },
+  "syn-standard-irr-variant (no file)": {
+   "live": [
+    {"client":"Sample Client A","grand":[10.487101,9.865231],"assets":{"Equity":[null,null],"Debt":[7.2,6.9]}},
+    {"client":"Sample Client B","grand":[14.876739,12.842101],"assets":{"Equity":[16,13],"Hybrid":[10.5,10],"Commodity":[18.4,19.1]}}
+   ],
+   "next": [
+    {"client":"Sample Client A","grand":[10.487101,9.865231],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Debt":[7.2,6.9]}},
+    {"client":"Sample Client B","grand":[14.876739,12.842101],"assets":{"Equity":[16,13],"Hybrid":[10.5,10],"Commodity":[18.4,19.1]}}
+   ]
+  },
+  "probe-irr-standard": {
+   "live": [
+    {"client":"Sample Client A","grand":[8.747942,5.865681],"assets":{"Equity":[null,null],"Debt":[9.971359,null]}},
+    {"client":"Sample Client B","grand":[10,7.5],"assets":{"Equity":[null,null],"Debt":[null,null],"Hybrid":[10,7.5],"Commodity":[18.4,19.1]}},
+    {"client":"Sample Client C","grand":[10,9],"assets":{"Debt":[10,9]}}
+   ],
+   "next": [
+    {"client":"Sample Client A","grand":["PARTIAL COVERAGE","PARTIAL COVERAGE"],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Debt":[9.971359,"NOT AVAILABLE IN SUPPLIED DATA"]}},
+    {"client":"Sample Client B","grand":["PARTIAL COVERAGE","PARTIAL COVERAGE"],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Debt":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Hybrid":[10,7.5],"Commodity":[18.4,19.1]}},
+    {"client":"Sample Client C","grand":[10,9],"assets":{"Debt":[10,9]}}
+   ]
+  },
+  "probe-irr-standard (no file)": {
+   "live": [
+    {"client":"Sample Client A","grand":[10.428466,9.761079],"assets":{"Equity":[null,null],"Debt":[7.2,6.9]}},
+    {"client":"Sample Client B","grand":[13.867759,12.047184],"assets":{"Equity":[null,null],"Debt":[null,null],"Hybrid":[10.5,10],"Commodity":[18.4,19.1]}},
+    {"client":"Sample Client C","grand":[10,9],"assets":{"Debt":[10,9]}}
+   ],
+   "next": [
+    {"client":"Sample Client A","grand":[10.428466,9.761079],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Debt":[7.2,6.9]}},
+    {"client":"Sample Client B","grand":[13.867759,12.047184],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Debt":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Hybrid":[10.5,10],"Commodity":[18.4,19.1]}},
+    {"client":"Sample Client C","grand":[10,9],"assets":{"Debt":[10,9]}}
+   ]
+  },
+  "sample-with-irr": {
+   "live": [
+    {"client":"Sample Client A","grand":[12.320127,11.361725],"assets":{"Equity":[13.806853,12.644232],"Debt":[7.2,6.9],"Hybrid":[10.5,10]}},
+    {"client":"Sample Client B","grand":[14.474617,12.816929],"assets":{"Equity":[16.647207,14.633182],"Debt":[7.5,7.1]}}
+   ],
+   "next": [
+    {"client":"Sample Client A","grand":[12.320127,11.361725],"assets":{"Equity":[13.806853,12.644232],"Debt":[7.2,6.9],"Hybrid":[10.5,10]}},
+    {"client":"Sample Client B","grand":[14.474617,12.816929],"assets":{"Equity":[16.647207,14.633182],"Debt":[7.5,7.1]}}
+   ]
+  },
+  "sample-with-irr (no file)": {
+   "live": [
+    {"client":"Sample Client A","grand":[12.162154,11.2369],"assets":{"Equity":[null,null],"Debt":[7.2,6.9],"Hybrid":[10.5,10]}},
+    {"client":"Sample Client B","grand":[13.722388,12.427213],"assets":{"Equity":[null,null],"Debt":[7.5,7.1]}}
+   ],
+   "next": [
+    {"client":"Sample Client A","grand":[12.162154,11.2369],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Debt":[7.2,6.9],"Hybrid":[10.5,10]}},
+    {"client":"Sample Client B","grand":[13.722388,12.427213],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Debt":[7.5,7.1]}}
+   ]
+  },
+  "sample-base-only": {
+   "live": [
+    {"client":"Sample Client A","grand":[12.162154,11.2369],"assets":{"Equity":[null,null],"Debt":[7.2,6.9],"Hybrid":[10.5,10]}},
+    {"client":"Sample Client B","grand":[13.722388,12.427213],"assets":{"Equity":[null,null],"Debt":[7.5,7.1]}}
+   ],
+   "next": [
+    {"client":"Sample Client A","grand":[12.162154,11.2369],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Debt":[7.2,6.9],"Hybrid":[10.5,10]}},
+    {"client":"Sample Client B","grand":[13.722388,12.427213],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Debt":[7.5,7.1]}}
+   ]
+  },
+  "sample-family-b": {
+   "live": [
+    {"client":"Sample Client Y","grand":[13.125,12.125],"assets":{"Equity":[null,null]}},
+    {"client":"Sample Client X","grand":[12.142857,11.142857],"assets":{"Equity":[null,null]}}
+   ],
+   "next": [
+    {"client":"Sample Client Y","grand":[13.125,12.125],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"]}},
+    {"client":"Sample Client X","grand":[12.142857,11.142857],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"]}}
+   ]
+  },
+  "syn-standard-irr-standard": {
+   "live": [
+    {"client":"Sample Client A","grand":[8.747942,5.865681],"assets":{"Equity":[null,null],"Debt":[9.971359,null]}},
+    {"client":"Sample Client B","grand":[10,7.5],"assets":{"Equity":[16,13],"Hybrid":[10,7.5],"Commodity":[18.4,19.1]}}
+   ],
+   "next": [
+    {"client":"Sample Client A","grand":["PARTIAL COVERAGE","PARTIAL COVERAGE"],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Debt":[9.971359,"NOT AVAILABLE IN SUPPLIED DATA"]}},
+    {"client":"Sample Client B","grand":["PARTIAL COVERAGE","PARTIAL COVERAGE"],"assets":{"Equity":[16,13],"Hybrid":[10,7.5],"Commodity":[18.4,19.1]}}
+   ]
+  },
+  "syn-standard-irr-standard (no file)": {
+   "live": [
+    {"client":"Sample Client A","grand":[10.487101,9.865231],"assets":{"Equity":[null,null],"Debt":[7.2,6.9]}},
+    {"client":"Sample Client B","grand":[14.876739,12.842101],"assets":{"Equity":[16,13],"Hybrid":[10.5,10],"Commodity":[18.4,19.1]}}
+   ],
+   "next": [
+    {"client":"Sample Client A","grand":[10.487101,9.865231],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Debt":[7.2,6.9]}},
+    {"client":"Sample Client B","grand":[14.876739,12.842101],"assets":{"Equity":[16,13],"Hybrid":[10.5,10],"Commodity":[18.4,19.1]}}
+   ]
+  },
+  "syn-standard": {
+   "live": [
+    {"client":"Sample Client A","grand":[10.487101,9.865231],"assets":{"Equity":[null,null],"Debt":[7.2,6.9]}},
+    {"client":"Sample Client B","grand":[14.876739,12.842101],"assets":{"Equity":[16,13],"Hybrid":[10.5,10],"Commodity":[18.4,19.1]}}
+   ],
+   "next": [
+    {"client":"Sample Client A","grand":[10.487101,9.865231],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"Debt":[7.2,6.9]}},
+    {"client":"Sample Client B","grand":[14.876739,12.842101],"assets":{"Equity":[16,13],"Hybrid":[10.5,10],"Commodity":[18.4,19.1]}}
+   ]
+  },
+  "sleeve-cases": {
+   "live": [
+    {"client":"Sample Case Eighty","grand":[13.095064,13.095064],"assets":{"Equity":[null,null]}},
+    {"client":"Sample Case Under","grand":[13.095064,13.095064],"assets":{"Equity":[null,null]}},
+    {"client":"Sample Case Ninety","grand":[13.095064,13.095064],"assets":{"Equity":[13.095064,13.095064]}},
+    {"client":"Sample Case Full","grand":[13.095064,13.095064],"assets":{"Equity":[13.095064,13.095064]}},
+    {"client":"Sample Case No Close","grand":[-29.16954,-29.16954],"assets":{"Equity":[null,null]}},
+    {"client":"Sample Case Young","grand":[10.947903,10.947903],"assets":{"Equity":[10.947903,10.947903]}},
+    {"client":"Sample Case No Rate","grand":[null,null],"assets":{"Equity":[null,null]}},
+    {"client":"Sample Case Bad Bench","grand":[10.525106,6.072703],"assets":{"Equity":[10.525106,10]}},
+    {"client":"Sample Case Switch","grand":[12.249722,12.249722],"assets":{"Equity":[12.249722,12.249722]}},
+    {"client":"Sample Case Single","grand":[10,10],"assets":{"Equity":[10,10]}},
+    {"client":"Sample Case Exact","grand":[26.942767,26.942767],"assets":{"Equity":[26.942767,26.942767]}}
+   ],
+   "next": [
+    {"client":"Sample Case Eighty","grand":["PARTIAL COVERAGE","PARTIAL COVERAGE"],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"]}},
+    {"client":"Sample Case Under","grand":["PARTIAL COVERAGE","PARTIAL COVERAGE"],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"]}},
+    {"client":"Sample Case Ninety","grand":["PARTIAL COVERAGE","PARTIAL COVERAGE"],"assets":{"Equity":[13.095064,13.095064]}},
+    {"client":"Sample Case Full","grand":[13.095064,13.095064],"assets":{"Equity":[13.095064,13.095064]}},
+    {"client":"Sample Case No Close","grand":["PARTIAL COVERAGE","PARTIAL COVERAGE"],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"]}},
+    {"client":"Sample Case Young","grand":[10.947903,10.947903],"assets":{"Equity":[10.947903,10.947903]}},
+    {"client":"Sample Case No Rate","grand":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"]}},
+    {"client":"Sample Case Bad Bench","grand":["PARTIAL COVERAGE","PARTIAL COVERAGE"],"assets":{"Equity":[10.525106,10]}},
+    {"client":"Sample Case Switch","grand":[12.249722,12.249722],"assets":{"Equity":[12.249722,12.249722]}},
+    {"client":"Sample Case Single","grand":[10,10],"assets":{"Equity":[10,10]}},
+    {"client":"Sample Case Exact","grand":["PARTIAL COVERAGE","PARTIAL COVERAGE"],"assets":{"Equity":[26.942767,26.942767]}}
+   ]
+  },
+  "sleeve-cases (no file)": {
+   "live": [
+    {"client":"Sample Case Eighty","grand":[14.537102,14.537102],"assets":{"Equity":[null,null]}},
+    {"client":"Sample Case Under","grand":[14.681316,14.681316],"assets":{"Equity":[null,null]}},
+    {"client":"Sample Case Ninety","grand":[14.772201,14.772201],"assets":{"Equity":[null,null]}},
+    {"client":"Sample Case Full","grand":[14.979253,14.979253],"assets":{"Equity":[null,null]}},
+    {"client":"Sample Case No Close","grand":[14.979253,14.979253],"assets":{"Equity":[null,null]}},
+    {"client":"Sample Case Young","grand":[10.990385,10.990385],"assets":{"Equity":[null,null]}},
+    {"client":"Sample Case No Rate","grand":[8.5,8.5],"assets":{"Equity":[null,null]}},
+    {"client":"Sample Case Bad Bench","grand":[10.763359,10.763359],"assets":{"Equity":[null,null]}},
+    {"client":"Sample Case Switch","grand":[11.952381,11.952381],"assets":{"Equity":[null,null]}},
+    {"client":"Sample Case Single","grand":[10,10],"assets":{"Equity":[10,10]}},
+    {"client":"Sample Case Exact","grand":[18.866667,18.866667],"assets":{"Equity":[null,null]}}
+   ],
+   "next": [
+    {"client":"Sample Case Eighty","grand":[14.537102,14.537102],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"]}},
+    {"client":"Sample Case Under","grand":[14.681316,14.681316],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"]}},
+    {"client":"Sample Case Ninety","grand":[14.772201,14.772201],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"]}},
+    {"client":"Sample Case Full","grand":[14.979253,14.979253],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"]}},
+    {"client":"Sample Case No Close","grand":[14.979253,14.979253],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"]}},
+    {"client":"Sample Case Young","grand":[10.990385,10.990385],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"]}},
+    {"client":"Sample Case No Rate","grand":[8.5,8.5],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"]}},
+    {"client":"Sample Case Bad Bench","grand":[10.763359,10.763359],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"]}},
+    {"client":"Sample Case Switch","grand":[11.952381,11.952381],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"]}},
+    {"client":"Sample Case Single","grand":[10,10],"assets":{"Equity":[10,10]}},
+    {"client":"Sample Case Exact","grand":[18.866667,18.866667],"assets":{"Equity":["NOT AVAILABLE IN SUPPLIED DATA","NOT AVAILABLE IN SUPPLIED DATA"]}}
+   ]
+  },
+  "sleeve-family": {
+   "live": [
+    {"client":"Sample Family One","grand":[7.31243,6.108628],"assets":{"Equity":[10,7.238053],"Debt":[5.263158,5.263158]}},
+    {"client":"Sample Family Two","grand":[9.090909,7.792208],"assets":{"Equity":[20,15],"Debt":[5.263158,5.263158]}}
+   ],
+   "next": [
+    {"client":"Sample Family One","grand":[7.31243,6.108628],"assets":{"Equity":[10,7.238053],"Debt":[5.263158,5.263158]}},
+    {"client":"Sample Family Two","grand":[9.090909,7.792208],"assets":{"Equity":[20,15],"Debt":[5.263158,5.263158]}}
+   ]
+  },
+  "sleeve-family (no file)": {
+   "live": [
+    {"client":"Sample Family One","grand":[6.437055,6.437055],"assets":{"Equity":[10,10],"Debt":[5,5]}},
+    {"client":"Sample Family Two","grand":[9.285714,9.285714],"assets":{"Equity":[20,20],"Debt":[5,5]}}
+   ],
+   "next": [
+    {"client":"Sample Family One","grand":[6.437055,6.437055],"assets":{"Equity":[10,10],"Debt":[5,5]}},
+    {"client":"Sample Family Two","grand":[9.285714,9.285714],"assets":{"Equity":[20,20],"Debt":[5,5]}}
+   ]
+  }
+ }
+}

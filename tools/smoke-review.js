@@ -139,26 +139,30 @@ ok(gotTop && near(gotTop.pct, topSt[1] / hyEq.weight * 100, 0.01),
   'KI-055: hybrid stock exposure is not scaled twice (' + hyKey + ': top stock ' + (gotTop ? gotTop.pct.toFixed(2) : '?') +
   '% of equity vs ' + (topSt[1] / hyEq.weight * 100).toFixed(2) + '% expected)');
 
-/* KI-006: a blank XIRR is left out of the client-sheet averages instead of counting as 0% */
+/* KI-006 and CR-0028: a blank XIRR is never 0%. With no IRR file an asset or product row of several holdings is blank and
+   the client's note gives the reason, a row of one holding is that holding's figure, and the Grand Total is the holdings'
+   figures averaged by market value over the holdings that have one, with the share of CMV they hold */
 const rowsBlank = parseBase();
 const blanked = rowsBlank.find(h => /mutual/i.test(h.product) && h.asset === 'Equity');
 blanked.xirrFrac = null;
 const mB = E.computeReview(rowsBlank, H.REF, META);
 const cB = mB.clients.find(c => c.name === blanked.client);
-const covered = rowsBlank.filter(h => h.client === blanked.client && h.xirrFrac != null);
-const wavg = list => list.length ? sum(list, h => h.xirrFrac * h.cmvCr) / sum(list, h => h.cmvCr) * 100 : null;
 const prodRow = cB.rows.find(r => r.level === 'product' && r.label === blanked.product &&
   cB.rows.indexOf(r) > cB.rows.findIndex(x => x.level === 'asset' && x.label === blanked.asset));
-const expProd = wavg(covered.filter(h => h.asset === blanked.asset && h.product === blanked.product));
-const expGrand = wavg(covered);
+const covered = rowsBlank.filter(h => h.client === blanked.client && h.xirrFrac != null);
+const expGrand = sum(covered, h => h.xirrFrac * h.cmvCr) / sum(covered, h => h.cmvCr) * 100;
 const grandRow = cB.rows.find(r => r.level === 'grand');
-ok(prodRow && near(prodRow.xirr, expProd, 1e-9) && near(grandRow.xirr, expGrand, 1e-9),
-  'KI-006: blank XIRR excluded from subtotals (product ' + (prodRow ? prodRow.xirr.toFixed(4) : '?') + ' vs ' + (expProd != null ? expProd.toFixed(4) : '?') +
-  ', grand ' + grandRow.xirr.toFixed(4) + ' vs ' + expGrand.toFixed(4) + ')');
+ok(prodRow && prodRow.xirr == null, 'CR-0028: without an IRR file a product row of several holdings is blank, never 0% or an average (' + (prodRow ? prodRow.xirr : '?') + ')');
+ok(near(grandRow.xirr, expGrand, 1e-9), 'KI-006: blank XIRR excluded from the Grand Total (' + grandRow.xirr.toFixed(4) + ' vs ' + expGrand.toFixed(4) + ')');
 ok(grandRow.xcov > 0 && grandRow.xcov < 100, 'KI-006: the grand total reports the share of CMV that has an XIRR (' + grandRow.xcov.toFixed(2) + '%)');
-ok(cB.covNote && /: 1 without XIRR/.test(cB.covNote) && mB.clients.filter(c => c.covNote).length === 1,
-  'KI-006: the client with a blank XIRR carries a coverage footnote with the count, and only that client (' + cB.covNote + ')');
-ok(m.clients.every(c => !c.covNote), 'KI-006: no coverage footnote when every subtotal is complete (IRR loaded)');
+ok(cB.covNote && /: 1 without XIRR/.test(cB.covNote) && mB.clients.filter(c => /without XIRR/.test(c.covNote || '')).length === 1,
+  'KI-006: the client with a blank XIRR carries the count in its note, and only that client');
+const one = cB.rows.filter((r, i) => r.level === 'product' && cB.rows[i + 1] && cB.rows[i + 1].level === 'item' && (!cB.rows[i + 2] || cB.rows[i + 2].level !== 'item'));
+ok(one.length > 0 && one.every((r, i) => { const it = cB.rows[cB.rows.indexOf(r) + 1]; return (r.xirr == null && it.xirr == null) || near(r.xirr, it.xirr, 1e-12); }),
+  'CR-0028: a row of one holding is that holding\'s figure (' + one.length + ' rows)');
+ok(cB.covNote && /no IRR file is loaded, so there are no transactions to pool/.test(cB.covNote),
+  'CR-0028: the client note gives the reason (' + cB.covNote + ')');
+ok(m.clients.every(c => !c.covNote), 'CR-0028: no note when every row of several holdings has its figure on 100% of its value (IRR loaded)');
 
 /* KI-065: debt mutual funds are taxed under Sec. 76 (old 50AA; KI-180, CR-0008); directly held bonds and G-Secs keep their rows */
 const tc = (asset, product, category, name) => E.taxClassOf({ asset, product, category, name });

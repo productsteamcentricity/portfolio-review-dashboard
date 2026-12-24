@@ -1,13 +1,12 @@
-// covers: E-25 E-80 U-23 KI-048 KI-100 M3
+// covers: E-25 E-80 U-23 KI-048 KI-100 KI-535 M3
 // The store with an accepted IRR file (MOD-05's review N2): section 5's holdings view and the downloaded workbook's
-// client sheets take their subtotals from the IRR file through the same hook (views/holdings.ts irrHookFrom over
-// state.irr.returns), so the screen and the file agree (the cross-output rule). Without the IRR file both are on the
-// CMV-weighted path. Base book syn-standard, transactions file irr-standard (tests/fixtures/make-irr-files.ts).
+// client sheets take their rows of several holdings from the same pooled flows (CR-0028: state.irr.returns.holdingFlows),
+// so the screen and the file agree (the cross-output rule). Without the IRR file both are blank with the reason. Base book syn-standard, transactions file irr-standard (tests/fixtures/make-irr-files.ts).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore } from '../../app/src/ui/store.ts';
-import { buildHoldingsVM, irrHookFrom } from '../../app/src/views/holdings.ts';
+import { buildHoldingsVM } from '../../app/src/views/holdings.ts';
 import { STATUS } from '../../app/src/model/status.ts';
 import { AS_ON_30_SEP_2026, fixtureById, nodeWiring } from '../helpers/node-wiring.ts';
 import { memoryPrefs } from '../helpers/sample-review.ts';
@@ -30,16 +29,17 @@ describe('section 5 and the client sheets with an accepted IRR file', () => {
     return { xirr: eq[head.indexOf('XIRR (%)')], status: eq[head.indexOf('XIRR Status')], basis: eq[head.indexOf('XIRR Basis')], notes: t.filter((r) => r[0] === 'Note').map((r) => r[1]) };
   };
 
-  test('without the IRR file: the CMV-weighted path on screen and in the sheet', async () => {
+  test('without the IRR file: the row of several holdings is blank on screen and in the sheet (CR-0028)', async () => {
     store.dispatch({ type: 'file-picked', fileName: 'syn-standard.xlsx', bytes: base.bytes });
     store.dispatch({ type: 'as-on', day: AS_ON_30_SEP_2026 });
     store.dispatch({ type: 'accept' });
     for (const h of store.get().review!.issues.filter((i) => i.severity === 'High' && i.status === 'open')) store.dispatch({ type: 'acknowledge', resultId: h.id });
     assert.equal(store.get().review!.gate.canExport, true);
-    assert.equal(irrHookFrom(store.get().irr.returns), undefined);
     const row = await equityRow();
-    assert.equal(row.basis, 'Weighted by market value');
-    assert.equal(typeof row.xirr, 'number');
+    assert.equal(row.basis, 'Pooled transactions (IRR file)');
+    assert.equal(row.xirr, null);
+    assert.equal(row.status, STATUS.NOT_AVAILABLE);
+    assert.ok(row.notes.some((n) => /No IRR file is loaded, so there are no transactions to pool\./.test(String(n))), JSON.stringify(row.notes));
   });
 
   test('with it: the same blank, status and reason on screen and in the sheet; no CMV-weighted figure in its place', async () => {
@@ -47,12 +47,13 @@ describe('section 5 and the client sheets with an accepted IRR file', () => {
     store.dispatch({ type: 'irr-accept' });
     const s = store.get();
     assert.ok(s.irr.returns !== null);
-    const screen = buildHoldingsVM(s.review!, { irr: irrHookFrom(s.irr.returns) }).clients[0]!;
+    const screen = buildHoldingsVM(s.review!, { returns: s.irr.returns }).clients[0]!;
     const row = await equityRow();
-    assert.equal(row.basis, 'IRR file');
+    assert.equal(row.basis, 'Pooled transactions (IRR file)');
     assert.equal(row.xirr, null);
-    assert.equal(row.status, STATUS.PARTIAL);
+    assert.equal(row.status, STATUS.NOT_AVAILABLE);
     assert.doesNotMatch(screen.rows.find((r) => r.level === 'asset' && r.name === 'Equity')!.cells.xirr.text, /[0-9]/);
+    assert.match(screen.notes[0]!, /hold 58% of its value, under 90%/);
     assert.deepEqual(row.notes.slice(1), screen.notes, 'the sheet carries the screen\'s notes after its caption');
     assert.equal(row.notes[0], screen.caption);
   });
