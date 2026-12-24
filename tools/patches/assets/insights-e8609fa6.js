@@ -2703,6 +2703,186 @@ var __CIO_INSIGHTS = (() => {
   }
   var positiveAllowed = (cls) => cls !== "data-limited";
 
+  // app/src/insights/language/format.ts
+  var WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function roundTo(x, dp) {
+    const f = __pow(10, dp);
+    const y = Math.abs(x) * f;
+    return Math.sign(x) * Math.round(y + 1e-7 * Math.max(1, y)) / f;
+  }
+  function grouped(x, dp) {
+    const [int, frac] = roundTo(x, dp).toFixed(dp).split(".");
+    const neg = int.startsWith("-");
+    const d = neg ? int.slice(1) : int;
+    const head = d.length > 3 ? d.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ",") + "," : "";
+    const body = `${head}${d.slice(-3)}`;
+    return `${neg ? "-" : ""}${body}${frac === void 0 ? "" : `.${frac}`}`;
+  }
+  function moneyUnitOf(crs) {
+    return crs.some((c2) => roundTo(c2 * 100, 1) >= 100) ? "Cr" : crs.length > 0 && crs.every((c2) => roundTo(Math.abs(c2) * 100, 1) < 1) ? "rupees" : "lakh";
+  }
+  function money(cr, unit = moneyUnitOf([cr])) {
+    return unit === "Cr" ? `Rs ${grouped(cr, 2)} Cr` : unit === "rupees" ? `Rs ${grouped(cr * 1e7, 0)}` : `Rs ${grouped(cr * 100, 1)} lakh`;
+  }
+  var inrToCr = (rupees) => rupees / 1e7;
+  var share = (frac) => `${grouped(frac * 100, 1)}%`;
+  var sharePct = (pct3) => `${grouped(pct3, 1)}%`;
+  function sharePctBeside(pct3, beside) {
+    const below = typeof beside === "object" && beside !== null && beside.below === true;
+    const limit = below ? beside.limit : beside;
+    if (typeof limit !== "number" || !Number.isFinite(limit) || pct3 === limit) return sharePct(pct3);
+    const shown = Number(pct3.toFixed(2));
+    if (shown === limit) return (roundTo(pct3, 4) - limit) * (below ? -1 : 1) > 0 ? `${grouped(pct3, 4)}%` : sharePct(limit);
+    const side = Math.sign(shown - limit);
+    if (Math.sign(roundTo(pct3, 1) - roundTo(limit, 1)) === side) return sharePct(pct3);
+    return `${grouped(shown, 2)}%`;
+  }
+  var pct = (p) => p > 0 && roundTo(p, 0) === 0 ? `${grouped(p, 1)}%` : `${grouped(p, 0)}%`;
+  var bps = (b) => {
+    const r = roundTo(b, 0);
+    return `${grouped(r, 0)} basis point${Math.abs(r) === 1 ? "" : "s"}`;
+  };
+  var isBeside = (x) => typeof x === "object" && x !== null && typeof x.limit === "number" && Number.isFinite(x.limit) && typeof x.above === "boolean";
+  var bpsAt = (b, dp) => `${grouped(roundTo(b, dp), dp)} basis points`;
+  function bpsBeside(b, beside) {
+    if (!isBeside(beside) || !Number.isFinite(b)) return bps(b);
+    const { limit, above } = beside;
+    if (above ? roundTo(b, 0) > limit : roundTo(b, 0) <= limit) return bps(b);
+    if (!above) return bps(limit);
+    for (let dp = 1; dp <= 4; dp++) if (roundTo(b, dp) > limit) return bpsAt(b, dp);
+    return bpsAt(b, 4);
+  }
+  function bpsAcross(b) {
+    if (!(b > 0) || roundTo(b, 0) !== 0) return bps(b);
+    for (let dp = 1; dp <= 4; dp++) if (roundTo(b, dp) !== 0) return bpsAt(b, dp);
+    return bpsAt(b, 4);
+  }
+  function moneyAcross(cr, unit = moneyUnitOf([cr])) {
+    const s3 = money(cr, unit);
+    return cr > 0 && unit !== "rupees" && !/[1-9]/.test(s3) ? money(cr, "rupees") : s3;
+  }
+  var bpsNumber = (b) => grouped(roundTo(b, 0), 0);
+  var ratio = (x) => grouped(x, 1);
+  function count(n3, atStart = false) {
+    if (Number.isInteger(n3) && n3 >= 0 && n3 < 10) {
+      const w = WORDS[n3];
+      return atStart ? w[0].toUpperCase() + w.slice(1) : w;
+    }
+    return grouped(n3, 0);
+  }
+  var COUNT_NOUNS = {
+    lines: "line",
+    funds: "fund",
+    companies: "company",
+    holdings: "holding",
+    pairs: "pair",
+    positions: "position",
+    categories: "category",
+    schemes: "scheme",
+    houses: "house",
+    strategies: "strategy",
+    choices: "choice",
+    issuers: "issuer",
+    sectors: "sector",
+    bonds: "bond",
+    shares: "share",
+    stocks: "stock",
+    managers: "manager",
+    clients: "client",
+    items: "item",
+    tests: "test",
+    rows: "row",
+    sleeves: "sleeve"
+  };
+  var COUNT_ADJECTIVES = [
+    "equity",
+    "hybrid",
+    "debt",
+    "index",
+    "active",
+    "fund",
+    "stock",
+    "small",
+    "largest",
+    "single",
+    "satellite",
+    "separate",
+    "sub-scale",
+    "mutual",
+    "more",
+    "other",
+    "regular",
+    "direct",
+    "unlisted",
+    "listed",
+    "overseas",
+    "gold",
+    "passive"
+  ];
+  var COUNT_VERBS = {
+    are: "is",
+    have: "has",
+    share: "shares",
+    trail: "trails",
+    read: "reads",
+    hold: "holds",
+    overlap: "overlaps",
+    appear: "appears",
+    come: "comes",
+    give: "gives",
+    add: "adds",
+    sit: "sits",
+    carry: "carries",
+    pay: "pays",
+    overstate: "overstates",
+    lag: "lags",
+    beat: "beats",
+    account: "accounts",
+    make: "makes",
+    take: "takes",
+    fall: "falls",
+    fail: "fails",
+    resolve: "resolves",
+    were: "was"
+  };
+  var ADJ = COUNT_ADJECTIVES.map((a) => a.replace("-", "\\-")).join("|");
+  var ONE_FOLLOWING = new RegExp(`^(\\s+(?:(?:${ADJ})\\s+)*)(${Object.keys(COUNT_NOUNS).join("|")})\\b((?:,[^,;]*,)?\\s+)?(?:(${Object.keys(COUNT_VERBS).join("|")})\\b([^.;:]*?\\btheir\\b)?)?`);
+  function agreeAfterCount(n3, following) {
+    if (n3 !== 1) return following;
+    return following.replace(ONE_FOLLOWING, (m, pre, noun, gap3, verb2, their) => verb2 ? `${pre}${COUNT_NOUNS[noun]}${gap3 != null ? gap3 : ""}${COUNT_VERBS[verb2]}${their ? their.replace(/\btheir\b/, "its") : ""}` : `${pre}${COUNT_NOUNS[noun]}${m.slice(pre.length + noun.length)}`);
+  }
+  var countDigits = (n3) => grouped(n3, 0);
+  function date(iso) {
+    var _a3;
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+    if (!m) return iso;
+    return `${Number(m[3])} ${(_a3 = MONTHS[Number(m[2]) - 1]) != null ? _a3 : m[2]} ${m[1]}`;
+  }
+  function tenorWord(t) {
+    var _a3;
+    return (_a3 = { "1Y": "one", "3Y": "three", "5Y": "five" }[t]) != null ? _a3 : t;
+  }
+  function joinList(xs) {
+    var _a3;
+    if (xs.length <= 1) return (_a3 = xs[0]) != null ? _a3 : "";
+    return `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+  }
+  function fundName(label) {
+    let s3 = label.trim();
+    s3 = s3.replace(/\s*[-(]\s*(?:reg|regular|dir|direct)\s*\(?\s*(?:g|growth|idcw|div)?\s*\)?\s*$/i, "");
+    s3 = s3.replace(/\s*\((?:g|growth|idcw|div)\)\s*$/i, "");
+    s3 = s3.replace(/\s*[-,]?\s*(?:regular|direct)(?:\s+plan)?(?:\s*[-,]?\s*(?:growth|idcw))?(?:\s+option)?\s*$/i, "");
+    s3 = s3.replace(/\s+fund\s*$/i, "");
+    s3 = s3.replace(/\s+-\s+/g, " ");
+    return s3.trim() || label.trim();
+  }
+  function categoryName(c2) {
+    let s3 = c2.trim().replace(/^(?:sectoral|thematic)(?:\s*\/\s*(?:sectoral|thematic))?\s*-\s*/i, "");
+    s3 = s3.replace(/\s+funds?\s*$/i, "").replace(/\s+-\s+/g, " ");
+    return s3.trim() || c2.trim();
+  }
+
   // app/src/insights/exposure.ts
   var byText2 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
   function detailOf(facts) {
@@ -2828,7 +3008,7 @@ var __CIO_INSIGHTS = (() => {
     var _a3, _b3;
     return (_b3 = (_a3 = ipsOf(d)) == null ? void 0 : _a3.rows.find((r) => r.key === key)) != null ? _b3 : null;
   };
-  var aboveIpsMax = (pct3, maxPct) => Number(pct3.toFixed(2)) > maxPct;
+  var aboveIpsMax = (pct3, maxPct) => roundTo(pct3, 4) > maxPct;
   function equityShareOf(d) {
     var _a3;
     const eq = d.equity;
@@ -5525,184 +5705,6 @@ var __CIO_INSIGHTS = (() => {
       page2: page2Data(facts, selection),
       basis: basisPageData(results)
     };
-  }
-
-  // app/src/insights/language/format.ts
-  var WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
-  var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  function roundTo(x, dp) {
-    const f = __pow(10, dp);
-    const y = Math.abs(x) * f;
-    return Math.sign(x) * Math.round(y + 1e-7 * Math.max(1, y)) / f;
-  }
-  function grouped(x, dp) {
-    const [int, frac] = roundTo(x, dp).toFixed(dp).split(".");
-    const neg = int.startsWith("-");
-    const d = neg ? int.slice(1) : int;
-    const head = d.length > 3 ? d.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ",") + "," : "";
-    const body = `${head}${d.slice(-3)}`;
-    return `${neg ? "-" : ""}${body}${frac === void 0 ? "" : `.${frac}`}`;
-  }
-  function moneyUnitOf(crs) {
-    return crs.some((c2) => roundTo(c2 * 100, 1) >= 100) ? "Cr" : crs.length > 0 && crs.every((c2) => roundTo(Math.abs(c2) * 100, 1) < 1) ? "rupees" : "lakh";
-  }
-  function money(cr, unit = moneyUnitOf([cr])) {
-    return unit === "Cr" ? `Rs ${grouped(cr, 2)} Cr` : unit === "rupees" ? `Rs ${grouped(cr * 1e7, 0)}` : `Rs ${grouped(cr * 100, 1)} lakh`;
-  }
-  var inrToCr = (rupees) => rupees / 1e7;
-  var share = (frac) => `${grouped(frac * 100, 1)}%`;
-  var sharePct = (pct3) => `${grouped(pct3, 1)}%`;
-  function sharePctBeside(pct3, limit) {
-    if (typeof limit !== "number" || !Number.isFinite(limit) || pct3 === limit) return sharePct(pct3);
-    const shown = Number(pct3.toFixed(2));
-    if (shown === limit) return sharePct(limit);
-    const side = Math.sign(shown - limit);
-    if (Math.sign(roundTo(pct3, 1) - roundTo(limit, 1)) === side) return sharePct(pct3);
-    return `${grouped(shown, 2)}%`;
-  }
-  var pct = (p) => p > 0 && roundTo(p, 0) === 0 ? `${grouped(p, 1)}%` : `${grouped(p, 0)}%`;
-  var bps = (b) => {
-    const r = roundTo(b, 0);
-    return `${grouped(r, 0)} basis point${Math.abs(r) === 1 ? "" : "s"}`;
-  };
-  var isBeside = (x) => typeof x === "object" && x !== null && typeof x.limit === "number" && Number.isFinite(x.limit) && typeof x.above === "boolean";
-  var bpsAt = (b, dp) => `${grouped(roundTo(b, dp), dp)} basis points`;
-  function bpsBeside(b, beside) {
-    if (!isBeside(beside) || !Number.isFinite(b)) return bps(b);
-    const { limit, above } = beside;
-    if (above ? roundTo(b, 0) > limit : roundTo(b, 0) <= limit) return bps(b);
-    if (!above) return bps(limit);
-    for (let dp = 1; dp <= 4; dp++) if (roundTo(b, dp) > limit) return bpsAt(b, dp);
-    return bpsAt(b, 4);
-  }
-  function bpsAcross(b) {
-    if (!(b > 0) || roundTo(b, 0) !== 0) return bps(b);
-    for (let dp = 1; dp <= 4; dp++) if (roundTo(b, dp) !== 0) return bpsAt(b, dp);
-    return bpsAt(b, 4);
-  }
-  function moneyAcross(cr, unit = moneyUnitOf([cr])) {
-    const s3 = money(cr, unit);
-    return cr > 0 && unit !== "rupees" && !/[1-9]/.test(s3) ? money(cr, "rupees") : s3;
-  }
-  var bpsNumber = (b) => grouped(roundTo(b, 0), 0);
-  var ratio = (x) => grouped(x, 1);
-  function count(n3, atStart = false) {
-    if (Number.isInteger(n3) && n3 >= 0 && n3 < 10) {
-      const w = WORDS[n3];
-      return atStart ? w[0].toUpperCase() + w.slice(1) : w;
-    }
-    return grouped(n3, 0);
-  }
-  var COUNT_NOUNS = {
-    lines: "line",
-    funds: "fund",
-    companies: "company",
-    holdings: "holding",
-    pairs: "pair",
-    positions: "position",
-    categories: "category",
-    schemes: "scheme",
-    houses: "house",
-    strategies: "strategy",
-    choices: "choice",
-    issuers: "issuer",
-    sectors: "sector",
-    bonds: "bond",
-    shares: "share",
-    stocks: "stock",
-    managers: "manager",
-    clients: "client",
-    items: "item",
-    tests: "test",
-    rows: "row",
-    sleeves: "sleeve"
-  };
-  var COUNT_ADJECTIVES = [
-    "equity",
-    "hybrid",
-    "debt",
-    "index",
-    "active",
-    "fund",
-    "stock",
-    "small",
-    "largest",
-    "single",
-    "satellite",
-    "separate",
-    "sub-scale",
-    "mutual",
-    "more",
-    "other",
-    "regular",
-    "direct",
-    "unlisted",
-    "listed",
-    "overseas",
-    "gold",
-    "passive"
-  ];
-  var COUNT_VERBS = {
-    are: "is",
-    have: "has",
-    share: "shares",
-    trail: "trails",
-    read: "reads",
-    hold: "holds",
-    overlap: "overlaps",
-    appear: "appears",
-    come: "comes",
-    give: "gives",
-    add: "adds",
-    sit: "sits",
-    carry: "carries",
-    pay: "pays",
-    overstate: "overstates",
-    lag: "lags",
-    beat: "beats",
-    account: "accounts",
-    make: "makes",
-    take: "takes",
-    fall: "falls",
-    fail: "fails",
-    resolve: "resolves",
-    were: "was"
-  };
-  var ADJ = COUNT_ADJECTIVES.map((a) => a.replace("-", "\\-")).join("|");
-  var ONE_FOLLOWING = new RegExp(`^(\\s+(?:(?:${ADJ})\\s+)*)(${Object.keys(COUNT_NOUNS).join("|")})\\b((?:,[^,;]*,)?\\s+)?(?:(${Object.keys(COUNT_VERBS).join("|")})\\b([^.;:]*?\\btheir\\b)?)?`);
-  function agreeAfterCount(n3, following) {
-    if (n3 !== 1) return following;
-    return following.replace(ONE_FOLLOWING, (m, pre, noun, gap3, verb2, their) => verb2 ? `${pre}${COUNT_NOUNS[noun]}${gap3 != null ? gap3 : ""}${COUNT_VERBS[verb2]}${their ? their.replace(/\btheir\b/, "its") : ""}` : `${pre}${COUNT_NOUNS[noun]}${m.slice(pre.length + noun.length)}`);
-  }
-  var countDigits = (n3) => grouped(n3, 0);
-  function date(iso) {
-    var _a3;
-    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-    if (!m) return iso;
-    return `${Number(m[3])} ${(_a3 = MONTHS[Number(m[2]) - 1]) != null ? _a3 : m[2]} ${m[1]}`;
-  }
-  function tenorWord(t) {
-    var _a3;
-    return (_a3 = { "1Y": "one", "3Y": "three", "5Y": "five" }[t]) != null ? _a3 : t;
-  }
-  function joinList(xs) {
-    var _a3;
-    if (xs.length <= 1) return (_a3 = xs[0]) != null ? _a3 : "";
-    return `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
-  }
-  function fundName(label) {
-    let s3 = label.trim();
-    s3 = s3.replace(/\s*[-(]\s*(?:reg|regular|dir|direct)\s*\(?\s*(?:g|growth|idcw|div)?\s*\)?\s*$/i, "");
-    s3 = s3.replace(/\s*\((?:g|growth|idcw|div)\)\s*$/i, "");
-    s3 = s3.replace(/\s*[-,]?\s*(?:regular|direct)(?:\s+plan)?(?:\s*[-,]?\s*(?:growth|idcw))?(?:\s+option)?\s*$/i, "");
-    s3 = s3.replace(/\s+fund\s*$/i, "");
-    s3 = s3.replace(/\s+-\s+/g, " ");
-    return s3.trim() || label.trim();
-  }
-  function categoryName(c2) {
-    let s3 = c2.trim().replace(/^(?:sectoral|thematic)(?:\s*\/\s*(?:sectoral|thematic))?\s*-\s*/i, "");
-    s3 = s3.replace(/\s+funds?\s*$/i, "").replace(/\s+-\s+/g, " ");
-    return s3.trim() || c2.trim();
   }
 
   // app/src/model/unpreceded.ts
@@ -9271,11 +9273,12 @@ var __CIO_INSIGHTS = (() => {
     const r = parseIpsRange(band);
     if (!r) return null;
     const x = inUnit(v, unit);
-    const shown = unit === "bps" ? roundBp4(x, r.max) : Number(x.toFixed(2));
+    const shown = unit === "bps" ? roundBp4(x, r.max) : unit === "pct" ? roundShare4(x) : Number(x.toFixed(2));
     if (shown >= r.min && shown <= r.max) return 0;
     const at = unit === "bps" ? shown : x;
     return at < r.min ? at - r.min : at - r.max;
   }
+  var roundShare4 = (pct3) => roundBp4(pct3, 0);
   function roundBp4(x, ceiling) {
     const y = Math.abs(x) * 1e4;
     const allowance = 1e-7 * Math.max(1, y);
@@ -10126,7 +10129,7 @@ var __CIO_INSIGHTS = (() => {
       }
       const raw = key === "portCost" && input.scopeKey !== "family" ? cost ? cost.bp / 1e4 : null : ips.actuals[key];
       const actual = raw === null || raw === void 0 || !Number.isFinite(raw) ? null : inUnitOf(raw, unit);
-      const dev = actual === null || !b ? null : unit === "bps" ? ipsDeviation(raw, band, unit) : actual >= b.min && actual <= b.max ? 0 : actual < b.min ? actual - b.min : actual - b.max;
+      const dev = actual === null || !b ? null : unit !== "yrs" ? ipsDeviation(raw, band, unit) : actual >= b.min && actual <= b.max ? 0 : actual < b.min ? actual - b.min : actual - b.max;
       return __spreadValues({
         key,
         particulars: r[2],

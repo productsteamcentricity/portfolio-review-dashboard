@@ -11,7 +11,7 @@
 //
 // CIO-B7 (new): a hidden concentration. A company whose equity is at least STAGE3_DEFAULTS.b7CompanyMinShare of the
 // portfolio, or a sector above b7SectorMinPctOfEquity of the equity looked through (above the profile's single-sector limit
-// when a profile is given, at two decimals as CIO-B3 judges it: D270), that arrives mostly (b7ManagedMinShare)
+// when a profile is given, at four decimals as CIO-B3 judges it: D270), that arrives mostly (b7ManagedMinShare)
 // through managed products the client does not see line by line. Judged on rupees and share, never on a count of funds.
 //
 // W-225 (V-206 items 5, 6 and 8; D265): CIO-B7 reads sectors NET of hedges (a fully hedged arbitrage fund fires nothing;

@@ -1,7 +1,7 @@
 // CIO-F1 (new): one issuer across debt funds and direct bonds. FRAMEWORK a: each issuer's share of all the debt the book
 // holds (the debt funds' and hybrids' debt sleeves through their issuer lists, and the bonds held directly through the bonds
 // file; exposure.ts). Relevant when an issuer is above the IPS profile's single-issuer limit (15% without a profile), at the
-// two decimals the IPS table judges a limit at (exposure.ts aboveIpsMax; D270: an issuer exactly at the limit is inside it).
+// four decimals the IPS table judges a share at (exposure.ts aboveIpsMax; D270: an issuer exactly at the limit is inside it).
 // Sovereign paper and cash lines are no issuer concentration: counted apart (guard noted). Issuers are matched across
 // sources by the company identity of their names (engine/lookthrough/company.ts): no group map exists, so one group's
 // different companies stay apart. Positive: no issuer above the limit and the debt of high quality by value.

@@ -5,6 +5,7 @@
 
 import type { DetailFacts, FundFact, HoldingFact, IpsFacts, IpsLimits, IpsRowFact, PortfolioFacts } from './facts.ts';
 import type { MissingFact } from './finding.ts';
+import { roundTo } from './language/format.ts';
 import { absent, clean, companiesOf, fundCr, missingFact, val } from './shared.ts';
 
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -143,11 +144,11 @@ export function ipsOf(d: DetailFacts): IpsFacts | null {
 }
 /** One IPS row by key (engine/ips.ts IpsKey), or null. */
 export const ipsRowOf = (d: DetailFacts, key: string): IpsRowFact | null => ipsOf(d)?.rows.find((r) => r.key === key) ?? null;
-/** The IPS table's rule for a share against an upper limit: outside only when the value as printed (two decimals) is above
- * it (engine/ips.ts ipsDeviation), so a figure the page and the table both print is judged the same way. D270: the one rule of
- * all five limits of the CIO pages (stock B1, sector B3, fund house B4, scheme B5, issuer F1) and of the debt page's issuer
- * table; a figure exactly at the limit is inside it. */
-export const aboveIpsMax = (pct: number, maxPct: number): boolean => Number(pct.toFixed(2)) > maxPct;
+/** The IPS table's rule for a share against an upper limit: outside only when the share at four decimals of a percentage point
+ * is above it (engine/ips.ts ipsDeviation; roundTo rounds as its roundShare4; KI-550, CR-0033, D274, D280), so a figure the page
+ * and the table both print is judged the same way. D270: the one rule of all five limits of the CIO pages (stock B1, sector B3,
+ * fund house B4, scheme B5, issuer F1) and of the debt page's issuer table; a figure exactly at the limit is inside it. */
+export const aboveIpsMax = (pct: number, maxPct: number): boolean => roundTo(pct, 4) > maxPct;
 
 /** W-205 (D243.1, review item 3): a company's share of the scope's equity exposure as the IPS single-stock row reads it (the
  * look-through's company series), with that exposure; null when the look-through gives no company series. */
