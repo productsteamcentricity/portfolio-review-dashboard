@@ -158,9 +158,9 @@ export function ipsActualText(v: number, unit: IpsUnit, band?: string): string {
 }
 function costBeside(x: number, r: { min: number; max: number } | null): string {
   const whole = x.toFixed(0);
-  if (r === null || !(roundBp4(x) > r.max) || Number(whole) > r.max) return whole;
+  if (r === null || !(roundBp4(x, r.max) > r.max) || Number(whole) > r.max) return whole;
   for (let dp = 1; dp <= 3; dp++) if (roundTo(x, dp) > r.max) return roundTo(x, dp).toFixed(dp);
-  return roundBp4(x).toFixed(4);
+  return roundBp4(x, r.max).toFixed(4);
 }
 /** W-251 (KI-539's rule): a distance beyond the band never prints as nil: two decimals, or the first of three or four that is
  * not nil (75.0001 against Max 75 bps: "+0.0001 bps"). The distance is from the cost at four decimals (ipsDeviation), so it is

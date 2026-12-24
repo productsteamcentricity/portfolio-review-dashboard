@@ -463,15 +463,18 @@ export function ipsDeviation(v: number, band: string, unit: IpsUnit): number | n
   // Max 75 bps is above it, 75.00004 is inside and a weighted cost of ratios all on the ceiling is on it; its distance beyond the
   // band is from that figure. A share or years: beyond the band the distance is the exact one, as live
   const x = inUnit(v, unit);
-  const shown = unit === 'bps' ? roundBp4(x) : Number(x.toFixed(2));
+  const shown = unit === 'bps' ? roundBp4(x, r.max) : Number(x.toFixed(2));
   if (shown >= r.min && shown <= r.max) return 0;
   const at = unit === 'bps' ? shown : x;
   return at < r.min ? at - r.min : at - r.max;
 }
 /** W-251 round 2 (D273): basis points at four decimals, half away from zero, steady against binary noise: the rounding of
- * insights/language/format.ts roundTo (the current page's getIPSData ipsRoundTo), with its allowance held at a fifth of the last
- * decimal (KI-555): up to 200 bps it is that rounding, figure for figure, and a cost on a ceiling of up to 1000 bps is on it. */
-export function roundBp4(x: number): number {
+ * insights/language/format.ts roundTo (the current page's getIPSData ipsRoundTo is the same). KI-555: the allowance it adds is a
+ * ten-millionth of the figure, which beside a high ceiling is a large part of the last decimal; so against a ceiling above 200 bps,
+ * which only an analyst enters, it is held at a fifth of the last decimal (what it is at 200), and a cost on the ceiling is on it
+ * up to 1000 bps. Against a ceiling of up to 200 bps, every profile's, the rounding is the current page's for every cost. */
+export function roundBp4(x: number, ceiling: number): number {
   const y = Math.abs(x) * 10000;
-  return (Math.sign(x) * Math.round(y + Math.min(0.2, 1e-7 * Math.max(1, y)))) / 10000;
+  const allowance = 1e-7 * Math.max(1, y);
+  return (Math.sign(x) * Math.round(y + (ceiling > 200 ? Math.min(0.2, allowance) : allowance))) / 10000;
 }

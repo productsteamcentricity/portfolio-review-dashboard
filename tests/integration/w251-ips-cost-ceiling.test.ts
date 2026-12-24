@@ -40,11 +40,12 @@ import { IPS_PROFILES } from '../../app/src/engine/ips.ts';
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- the live page is untyped JavaScript
 
 /** The grid, in basis points of the book; the ceiling is the Balanced profile's 75 on both dashboards. */
-const GRID = [74.9, 75, 75.00004, 75.0001, 75.2, 75.49, 75.5, 76] as const;
+const GRID = [74.9, 75, 75.00004, 75.0001, 75.2, 75.49, 75.5, 76, 200.02493, 230.2250292, 247.7550292] as const;   // the last three: KI-555, a cost far above the ceiling
 /** The figure and status each IPS tab must print (the verdict is the status: "Within" or a signed distance). */
 const EXPECTED: Readonly<Record<number, readonly [string, string]>> = {
   74.9: ['75 bps', 'Within'], 75: ['75 bps', 'Within'], 75.00004: ['75 bps', 'Within'], 75.0001: ['75.0001 bps', '+0.0001 bps'], 75.2: ['75.2 bps', '+0.20 bps'],
   75.49: ['75.5 bps', '+0.49 bps'], 75.5: ['76 bps', '+0.50 bps'], 76: ['76 bps', '+1.00 bps'],
+  200.02493: ['200 bps', '+125.03 bps'], 230.2250292: ['230 bps', '+155.23 bps'], 247.7550292: ['248 bps', '+172.76 bps'],
 };
 const FUND = 'Aditya Birla SL Large Cap Fund-Reg(G)';
 const NOV = { text: '30 Nov 2026', day: ymdToDay(2026, 11, 30)! as number };
@@ -199,6 +200,8 @@ for (const ceiling of [500, 750, 1000]) {
       assert.equal(n.band, `Max ${ceiling} bps`);
       assert.deepEqual([n.actual, n.status], [actual, status], 'the IPS tab');
       assert.deepEqual(n.slide.map((x) => x.trim()), [actual, status], 'slide C-12');
+      // 0.0001 bps above is no material sum on this book, so no page states it; every other case has a sentence that reads the cost
+      assert.equal(n.cio.length > 0, !actual.includes('.0001'), `the CIO sentences on the cost at ${actual}: ${n.cio.length}`);
       for (const s of n.cio) {
         const r = readSentence(s.replace(/(\d),(?=\d{3})/g, '$1'));   // a sentence groups its digits: 1,000
         if (r.above !== null) assert.equal(r.above, status !== 'Within', `the CIO sentence states the row's verdict: ${s}`);

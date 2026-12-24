@@ -60,22 +60,28 @@ the row's band, as its tab prints it.
 
 ## Addendum, 25 Dec 2026: the rule at every ceiling from 1 to 1000 bps (KI-555, W-256; in review)
 
-- **The rule is unchanged.** It now holds over the whole range the new dashboard accepts for an analyst's own ceiling: on the
-  ceiling is inside, a weighted cost of ratios all on the ceiling is on it, 0.0001 basis points or more above it is a breach.
-- **How:** the allowance `roundBp4` (`app/src/engine/ips.ts`) adds before it rounds stays a ten-millionth of the figure and is
-  held at a fifth of the last decimal, which it reaches at 200 bps.
-- **For the profile ceilings, 50 to 110 bps, no result changes,** on either dashboard. The cut above a ceiling, in basis points:
+- **The rule is unchanged** and covers the whole range the new dashboard accepts for an analyst's own ceiling: on the ceiling is
+  inside, a weighted cost of ratios all on the ceiling is on it, 0.0001 basis points or more above it is a breach.
+- **How:** `roundBp4` (`app/src/engine/ips.ts`) is handed the ceiling the cost is judged against. The allowance it adds before it
+  rounds is a ten-millionth of the figure; against a ceiling above 200 bps, which only an analyst enters, it is held at a fifth of
+  the last decimal, what it is at 200 bps.
+- **Against a ceiling of up to 200 bps, so at every profile's (50 to 110),** the verdict, the printed cost and the printed distance
+  are unchanged for every cost from 0 to 1000 bps, and the two dashboards print the same. Measured against the functions of main
+  `39657d0` and the current page's own code: every step of 0.000001 basis points within 0.1 of each profile ceiling, and 2,000,000
+  random costs in each of nine bands from 0 to 1000 bps: no difference.
+- **The cut above a ceiling,** in basis points:
 
 | Ceiling | 50 | 75 | 110 | 200 | 500 | 1000 |
 | --- | --- | --- | --- | --- | --- | --- |
-| Allowance a ten-millionth of the figure | 0.000045 | 0.0000425 | 0.000039 | 0.00003 | 0 | -0.00005 |
-| Held at a fifth of the last decimal | 0.000045 | 0.0000425 | 0.000039 | 0.00003 | 0.00003 | 0.00003 |
+| Cut | 0.000045 | 0.0000425 | 0.000039 | 0.00003 | 0.00003 | 0.00003 |
 
 - **Current dashboard:** its ceilings are its profiles' five (50, 60, 75, 90, 110), with no field for another, so its IPS tab's own
-  code is unchanged. Its insights bundle holds the same function and is rebuilt (`insights-fa3d157d.js`), swapped by
-  `tools/patches/2026-12-25-w256-ips-cost-ceiling-range.js`. `index.html`: `77FC6BF57297A467856CB34517FF44E0` →
-  `494EF9A37E01A02D5ED8C7ADAD690BC6` (15,879,773 → 15,879,788 bytes, SHA-256
-  `4b2a7d609f9d487d4915a950b33b6bcbb3bd3d8905a8b6a020c057d99d38b24d`); a second run writes nothing.
-- **Tests:** `tests/unit/engine/ips-cost-ceiling-range.test.ts` (every ceiling from 1 to 1000 bps, weighted costs on each, and every
-  figure up to 200 bps as set above); `tests/integration/w251-ips-cost-ceiling.test.ts` (an own ceiling of 500, 750 and 1000 on the
-  new dashboard whole: its IPS table, slide C-12 and its CIO pages).
+  code is unchanged. Its insights bundle holds the same function and is rebuilt (`insights-0faf2632.js`), swapped by
+  `tools/patches/2026-12-25-w256-ips-cost-ceiling-range.js` and `2026-12-25-w256-ips-cost-ceiling-range2.js`. `index.html`:
+  `77FC6BF57297A467856CB34517FF44E0` → `75C6A78BC65B0E59346D86ABFBDB8510` (15,879,773 → 15,879,867 bytes, SHA-256
+  `1c3da7f01d17893758c3bfcc1f937a497ab551b03c5e7a33d4da1baa5f3045b9`); a second run writes nothing.
+- **Tests:** `tests/unit/engine/ips-cost-ceiling-range.test.ts` (every ceiling from 1 to 1000 bps, weighted costs on each, and the
+  rounding against a ceiling of up to 200 bps); `tests/integration/w251-ips-cost-ceiling.test.ts` (costs of 200.02493, 230.2250292
+  and 247.7550292 against Max 75 bps on both dashboards whole; an own ceiling of 500, 750 and 1000 on the new dashboard whole: its
+  IPS table, slide C-12 and its CIO pages).
+- **Follow-up:** KI-561 (the row's figure at an own ceiling of about 1000 bps).

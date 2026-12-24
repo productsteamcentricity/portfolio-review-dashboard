@@ -1,8 +1,8 @@
 // covers: KI-555 KI-546 U-17
 // KI-555 (CR-0029): the IPS cost row is judged at four decimals of a basis point against every ceiling the new dashboard
 // accepts (1 to 1000 bps, the analyst's own included): on the ceiling is inside, 0.0001 bps or more above it is a breach, and a
-// weighted cost of ratios all on the ceiling is on it. Up to 200 bps (every profile's ceiling is 50 to 110) the rounding is, figure
-// for figure, the one CR-0029 set.
+// weighted cost of ratios all on the ceiling is on it. Against a ceiling of up to 200 bps (every profile's is 50
+// to 110) the rounding is, for every cost, the one CR-0029 set, which is the current page's.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -37,8 +37,21 @@ test('KI-555: a weighted cost of ratios all on the ceiling is inside, at every c
   assert.ok(hair > 1000, `the case is exercised: ${hair} costs a hair above their ceiling in binary arithmetic`);
 });
 
-test('KI-555: up to 200 bps every figure rounds as CR-0029 set it', () => {
-  const asSet = (x: number): number => { const y = Math.abs(x) * 10000; return (Math.sign(x) * Math.round(y + 1e-7 * Math.max(1, y))) / 10000; };
-  for (let c = 1; c < 200; c++) for (let j = -200; j <= 200; j++) { const x = c + j * 1e-6; assert.ok(Object.is(roundBp4(x), asSet(x)), String(x)); }
-  for (let i = 0; i <= 200000; i++) { const x = i * 0.001 - (i % 7) * 1.3e-6; assert.ok(Object.is(roundBp4(x), asSet(x)), String(x)); }
+/** CR-0029's rounding, which the current page's IPS tab applies (getIPSData ipsRoundTo at four decimals). */
+const asSet = (x: number): number => { const y = Math.abs(x) * 10000; return (Math.sign(x) * Math.round(y + 1e-7 * Math.max(1, y))) / 10000; };
+
+test('KI-555: against a ceiling of up to 200 bps every cost from 0 to 1000 bps rounds as CR-0029 set it', () => {
+  let seed = 556;
+  const rnd = (): number => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  for (const c of [1, 50, 60, 75, 90, 110, 200]) {
+    for (let j = -2000; j <= 2000; j++) { const x = c + j * 1e-7; assert.ok(Object.is(roundBp4(x, c), asSet(x)), `${x} at ${c}`); }
+    for (let i = 0; i < 50000; i++) { const x = rnd() * 1000; assert.ok(Object.is(roundBp4(x, c), asSet(x)), `${x} at ${c}`); }
+  }
+});
+
+test('KI-555: a cost far above a profile ceiling prints its distance as the current page does', () => {
+  for (const [bps, distance] of [[230.2250292, '+155.23 bps'], [247.7550292, '+172.76 bps'], [200.02493, '+125.03 bps']] as const) {
+    assert.equal(ipsStatusText(bps / 10000, band(75), 'bps'), distance);
+    assert.equal(ipsActualText(bps / 10000, 'bps', band(75)), `${bps.toFixed(0)} bps`);
+  }
 });
