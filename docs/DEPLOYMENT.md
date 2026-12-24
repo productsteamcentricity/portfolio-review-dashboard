@@ -10,7 +10,8 @@ The dashboard is one static file. "Deploying" means making `index.html` availabl
    and nothing else**: `index.html` at `/` (the legacy dashboard, byte for byte) and, from milestone M1.2 of the new
    build, the new app's one-file build at `/next/` (`next/index.html`, built from `app/`) with a "Preview, not for
    client use" banner. Docs are never served. It runs on a push to `main` that changes `index.html`, `app/`, the npm
-   files (`package.json`, `package-lock.json`, `.npmrc`), `scripts/build.mjs`, `scripts/validation/check-next.mjs`
+   files (`package.json`, `package-lock.json`, `.npmrc`), `scripts/build.mjs`, `scripts/validation/check-next.mjs`,
+   a file of `data/refdata/` or `data/owner/` that the new app's build reads (each named in the workflow)
    or the workflow itself, and on manual dispatch. Its build job (read-only rights) runs the legacy gates
    (`tools/check-invariants.js`, `tools/smoke-review.js`, `tools/run-regression.js`), then `npm ci`, the new app's
    build and `scripts/validation/check-next.mjs --rebuild`, and stages both files. A failure of a legacy gate stops

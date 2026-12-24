@@ -4,6 +4,15 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (W-254, CI and the Pages trigger; both pages unchanged, byte for byte; in review)
+- **The new app's tests run in six parallel CI jobs** (KI-503): the job `tests` runs the whole suite in Asia/Kolkata and in UTC, each
+  zone in three parts that the test runner deals out itself (`--test-shard`), so every test file runs in exactly one part of each
+  zone and a new file needs no entry. Every other step stays in `next`; the release check, with its clean-tree rule, runs last in
+  `next` and in each part. Time limits: `next` 15 minutes, each part 45. Test: `tests/validation/ci-workflow.test.mjs`.
+- **The Pages workflow also runs when a data file the new app's build reads changes** (KI-557): its push trigger names the 28 files of
+  `data/refdata/` and `data/owner/`, and `tests/next/pages-workflow.test.mjs` holds the list equal to what the build reads. What is
+  published, and where, is unchanged.
+
 ### Fixed (W-251, CR-0029, both dashboards; in review, released after release/batch-5)
 - **The IPS cost row against its ceiling, one rule** (KI-546, the owner's ruling of 23 Dec 2026, "Above 75 is a breach", and
   D273): on both dashboards the Portfolio Cost row is judged on the cost at four decimals of a basis point against the profile's
