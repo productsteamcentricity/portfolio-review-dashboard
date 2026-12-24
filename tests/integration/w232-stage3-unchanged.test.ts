@@ -38,10 +38,13 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // a row of several holdings is the XIRR of the pooled transactions of its holdings whose own flows give a rate, else a dash
 // with the reason) and the workbooks by their client holdings sheets and Observations sheet (SWOT S6, O9) and by the Audit
 // Log lines that carry the earlier exports' digests; no section 4 (vm) digest moves.
-const BEFORE_DECKS = '99d914a23a51b1b63690a8edd0eb187df105d9aead49ff2fe98ee598e5899bab';
+// Round 3 (the owner's ruling of 23 Dec 2026, "Keep the Grand Total as it is today"): re-pinned again from the printed values.
+// The Grand Total cells are main's; the asset and product rows (the sleeve rule) and the captions keep these off main's digests.
+// Compared part by part on family-a: only the holdings slides, the client sheets and the Audit Log's digest lines move.
+const BEFORE_DECKS = 'bead0fe88d4ce11c5bdb35951fde13ea71da350161fb1c2506e0a49705e6d601';
 const BEFORE_TWO = [
-  'pptx 9428487880d37fdbb78cfdd3967a826e8b596f24d35eb3af83cc13713bb9dc4c xlsx c50cdf796fb25cce1eb2ab514e3588bfd5a4bea3ca45536a6a6447dd90546500',
-  'pptx a4ad49b18a229bec5e7151ee25e8688226bad69bb7a17d0e6482b7a47c626e4e xlsx c027adf2f1908b608d0b4c20cccf4b9ee93b9fc454732e57c33a35442f072549',
+  'pptx 15ac9e3ef77a0603a04421f9637c5b55acfe336070f8fc370d97c26e83baa689 xlsx 4161a8e9b940461adb7444149ddc06b6015c2f83c155c2386fe95211e0ce6942',
+  'pptx 7a5c3e41ee050b8a46503fa06664a4e7df456043b7c49ece0d4d92f73e7f511f xlsx 102e75cbce98de9d88d48fb20ac2cf4014451638d0199bd9d2cabcff85d93915',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */

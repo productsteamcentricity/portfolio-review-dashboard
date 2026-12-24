@@ -345,9 +345,12 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // a row of several holdings is the XIRR of the pooled transactions of its holdings whose own flows give a rate, else a dash
 // with the reason) and the workbooks by their client holdings sheets and Observations sheet (SWOT S6, O9) and by the Audit
 // Log lines that carry the earlier exports' digests; no section 4 (vm) digest moves.
+// Round 3 (the owner's ruling of 23 Dec 2026, "Keep the Grand Total as it is today"): re-pinned again from the printed values.
+// The Grand Total cells are main's; the asset and product rows (the sleeve rule) and the captions keep these off main's digests.
+// Compared part by part on family-a: only the holdings slides, the client sheets and the Audit Log's digest lines move.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '94b4eba4ffa9ae3a3a76080c67915cfe1a9d2cfc86c38935f1f800fe2dbebcda', book: '3842bafe73bb63a89682e8d8bec9436f2dd83eacc060c6a20273a2d0a054001f', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
-  ZULU: { deck: '9428487880d37fdbb78cfdd3967a826e8b596f24d35eb3af83cc13713bb9dc4c', book: '93b254a9eedb65ed534ea3950d8158ee137b0abff4bca10cee86e1f179638a6c', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
+  Z2: { deck: '34576ac4e5a7ea03bdae39e8e0bab00c0be767a4c99f4af9006f2619708aace3', book: 'b1261c5caf6f87108d90794e49bf22687ab5953db2eb9fcaa30d445bde22f50b', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
+  ZULU: { deck: '15ac9e3ef77a0603a04421f9637c5b55acfe336070f8fc370d97c26e83baa689', book: '5eba28fd0e87fd2d1063d24a21f3e1d22052758a2442ddf113acdd1663111e61', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {
