@@ -1,7 +1,7 @@
 // The XIRR of a row of several holdings (CR-0028; the owner's rulings of 22 Dec 2026, "Compute a true XIRR" and "Covered
 // part above 90%"; KI-535; both dashboards: the current dashboard's sleeveXirr in index.html, tools/patches/
 // 2026-12-22-cr0028-sleeve-xirr.js, is the same rule):
-//   - a sleeve (a client sheet's asset, product and Grand Total rows, a SWOT sleeve) of several holdings takes the XIRR of
+//   - a sleeve (a client sheet's asset and product rows, a SWOT sleeve; not its Grand Total, the owner's ruling of 23 Dec 2026) of several holdings takes the XIRR of
 //     the pooled IRR-file flows of its holdings that have transactions (those the holding join gives flows: the same test
 //     that makes a holding's own XIRR the IRR file's, engine/returns/holding-returns.ts), each instrument once, as the
 //     file writes them (its Closing rows are the terminal value on the file's date), actual/365 on the one solver

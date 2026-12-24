@@ -2644,7 +2644,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     }
     /* CR-0028 (the owner's rulings of 22 Dec 2026, "Compute a true XIRR" and "Covered part above 90%"; both dashboards:
        the new dashboard's app/src/engine/returns/sleeve-xirr.ts is the same rule). The XIRR of a row of several holdings
-       (a client sheet's asset, product and Grand Total rows, a SWOT sleeve) is the XIRR of the pooled IRR-file flows of
+       (a client sheet's asset and product rows, a SWOT sleeve; not its Grand Total: the owner's ruling of 23 Dec 2026) is the XIRR of the pooled IRR-file flows of
        its holdings that have transactions (those irrInstr resolves; each instrument once), as the file writes them: its
        Closing rows are the terminal value on the file's date, actual/365, the same solver as every XIRR here. Its BMXIRR
        is the same over their benchmark flows. Coverage = the market value of those holdings over the row's market value:
@@ -2871,16 +2871,28 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
             });
           });
         });
-      var _vg=sleeveXirr(C2.rows); _sNote("Grand Total",_vg);   /* CR-0028 */
+      /* CR-0028 round 3 (the owner's ruling of 23 Dec 2026, "Keep the Grand Total as it is today"): the client's figure over all
+         its transactions; with none, the holdings' figures averaged by market value */
+      var _vg=irrCli(cn);
       outRows.push({level:"grand",label:"Grand Total",inv:C2.ni?C2.inv:null,cmv:ctot,gl:C2.ni?C2.gl:null,invMissing:C2.im,
-        alloc:100, xirr:_vg.f!=null?_vg.f*100:null, bmxirr:_vg.b!=null?_vg.b*100:null,
-        xcov:sleeveCov(_vg.cov,_vg.f), bcov:sleeveCov(_vg.bc,_vg.b), xwhy:_vg.why, bwhy:_vg.bwhy});
+        alloc:100, xirr:_vg?(_vg.f!=null?_vg.f*100:null):(gcx?gx/gcx*100:null), bmxirr:_vg?(_vg.b!=null?_vg.b*100:null):(gcb?gb/gcb*100:null),
+        xcov:_vg?null:(ctot?gcx/ctot*100:null), bcov:_vg?null:(ctot?gcb/ctot*100:null)});
+      if(_vg&&(_vg.f==null||_vg.b==null)) irrGBlank=true;
       /* CR-0028 (rule 3: a blank, a footnote and the reason): the rows shown on part of their value with the share, and
          the rows with no figure with the reason */
       var covNote=null, _cn=[];
       if(_sv.length) _cn.push("† XIRR/BMXIRR of the holdings with transactions only: "+_sv.join("; ")+".");
       _snO.forEach(function(w){ _cn.push("XIRR/BMXIRR not available for "+_sn[w].join(", ")+": "+w+"."); });
       _sbO.forEach(function(w){ _cn.push("BMXIRR not available for "+_sb[w].join(", ")+": "+w+"."); });
+      /* round 3: with no IRR file, what the Grand Total is beside rows that need one; KI-006 (a blank, a footnote and a count):
+         how many holdings an averaged Grand Total leaves out */
+      if(!IRRO&&_cn.length) _cn.push("The Grand Total is the holdings' figures averaged by market value.");
+      var _gr=outRows[outRows.length-1];
+      if((_gr.xcov!=null&&_gr.xcov<99.995)||(_gr.bcov!=null&&_gr.bcov<99.995)){
+        var _nx=C2.rows.filter(function(h){return h.xirrFrac==null;}).length, _nb=C2.rows.filter(function(h){return h.bmxirrFrac==null;}).length;
+        var _fx=function(v){ return (Math.round(v*100)/100).toFixed(2); };
+        _cn.push("† The Grand Total averages only holdings with a value: "+_nx+" without XIRR ("+_fx(ctot?gcx/ctot*100:0)+"% of CMV covered), "+_nb+" without BMXIRR ("+_fx(ctot?gcb/ctot*100:0)+"%).");
+      }
       if(_cn.length) covNote=_cn.join(" ");
       /* KI-007 (rule 3: a blank, a footnote and a count): holdings without an invested value */
       var _f2=function(v){ return (Math.round(v*100)/100).toFixed(2); };
@@ -2888,17 +2900,21 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       /* KI-048 / KI-100: what the transaction-based figures include beyond the holdings, and what is blank, case by case */
       var irrNote=null;
       if(IRRO){
-        if(!irrCli(cn)){ var _jr=irrJoinOf(cn); irrNote=(_jr&&_jr.how==="refused")?("§ Not joined to a client in the IRR file: "+_jr.why+". Each holding's XIRR/BMXIRR is the base file's."):"§ No transactions for this client in the IRR file: each holding's XIRR/BMXIRR is the base file's."; }   /* KI-032, CR-0028 */
+        if(!irrCli(cn)){ var _jr=irrJoinOf(cn); irrNote=(_jr&&_jr.how==="refused")?("§ Not joined to a client in the IRR file: "+_jr.why+". Each holding's XIRR/BMXIRR is the base file's; the Grand Total averages them by market value."):"§ No transactions for this client in the IRR file: each holding's XIRR/BMXIRR is the base file's; the Grand Total averages them by market value."; }   /* KI-032, CR-0028 */
         else {
           var _nu=0,_ucmv=0,_nn=0; C2.rows.forEach(function(h){ var r=irrInstr(h); if(!r){ _nu++; _ucmv+=h.cmvCr; } else if(r.f==null||r.b==null) _nn++; });
           var _x=_px||{placed:0,unplaced:0,benchOnly:0,pIn:0,pOut:0,uIn:0,uOut:0}, _ext=_x.placed+_x.unplaced, _np=[];
           if((irrJoinOf(cn)||{}).how==="variant") _np.push("joined to the IRR file's client by a name variant (a salutation, initials, a middle name or the word order)");   /* KI-032 */
           var _pl=function(n,one,many){ return n+" "+(n>1?many:one); };
-          /* CR-0028: a row pools its holdings' flows only; an instrument no holding resolves to is in no row and is counted here */
-          if(_ext) _np.push(_pl(_ext,"instrument","instruments")+" not held or not matched to a holding "+(_ext>1?"are":"is")+" in no row of this sheet ("+unit.m(_x.pIn+_x.uIn)+" invested, "+unit.m(_x.pOut+_x.uOut)+" redeemed or closing value); "+(_ext>1?"they count":"it counts")+" in the Fund IRR sheet");
-          if(_x.benchOnly) _np.push(_x.benchOnly+" benchmark series with no fund transactions "+(_x.benchOnly>1?"count":"counts")+" only in the Fund IRR sheet");
+          /* CR-0028: an asset or product row pools its holdings' flows only; an instrument no holding resolves to is in the Grand
+             Total (round 3) and is counted here */
+          if(_ext) _np.push(_pl(_ext,"instrument","instruments")+" not held or not matched to a holding "+(_ext>1?"count":"counts")+" in the Grand Total and in no asset or product row ("+unit.m(_x.pIn+_x.uIn)+" invested, "+unit.m(_x.pOut+_x.uOut)+" redeemed or closing value)");
+          if(_x.benchOnly) _np.push(_x.benchOnly+" benchmark series with no fund transactions "+(_x.benchOnly>1?"count":"counts")+" only in the Grand Total BMXIRR");
+          if(irrGBlank) _np.push("Grand Total XIRR or BMXIRR blank: no rate from the client's transactions or benchmark series");
           if(_nu) _np.push(_pl(_nu,"holding","holdings")+" ("+_f2(ctot?_ucmv/ctot*100:0)+"% of CMV) "+(_nu>1?"match":"matches")+" no instrument in the IRR file and "+(_nu>1?"show":"shows")+" the base file's XIRR/BMXIRR");
           if(_nn) _np.push(_pl(_nn,"holding","holdings")+" whose XIRR or BMXIRR cannot be computed from "+(_nn>1?"their":"its")+" transactions or benchmark series, left blank");
+          /* round 3: said wherever the Grand Total can differ from the rows above it */
+          if(_np.length||_cn.length) _np.unshift("the Grand Total is over all of the client's transactions");
           if(_np.length) irrNote="§ Transaction-based XIRR/BMXIRR: "+_np.join("; ")+".";
         }
       }
@@ -4832,7 +4848,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, aiaOvBands:AIA_OV_BANDS,
     fmt:{pct2:pct2,cr2:cr2,ws:ws}
   };
-  /* CR-0020 (W-206): the shared insight engine (insights-75d9b82d.js, SHA-256 75d9b82d89e481527fb4ebff5ef00fc7a5ff653218217085b16bc587fb2893cc), built by
+  /* CR-0020 (W-206): the shared insight engine (insights-e486d489.js, SHA-256 e486d489e006ae1fa9f9ef094887a022fc36aa60255edc09590bdcb8cce66c95), built by
      scripts/build-insights-legacy.mjs from app/src/insights; never edit it here. The glue hands the adapter this
      engine's company key (normCo) and builds the stock index once per STOCK_RET.
      W-221: the asset is ES2015 syntax (the oldest the build can write); it is evaluated inside try, and every call into it
@@ -19803,19 +19819,27 @@ var __CIO_INSIGHTS = (() => {
   var DAGGER = String.fromCharCode(8224);
   var DOUBLE_DAGGER = String.fromCharCode(8225);
   var SECTION = String.fromCharCode(167);
-  var SLEEVE_WORDS = "a subtotal of several holdings is the XIRR of their pooled transactions, shown where they cover 90% of its value";
-  var SLEEVE_WORDS_DECK = SLEEVE_WORDS;
+  var SLEEVE_WORDS = "an asset or product row of several holdings pools their transactions, at 90% cover or more";
+  var SLEEVE_WORDS_DECK = "asset and product rows of several holdings pool their transactions (90% cover)";
+  var GRAND_WORDS = "the Grand Total is weighted by market value";
+  var GRAND_IRR_WORDS = "the Grand Total takes all this client's transactions";
   var XIRR_CAPTION = {
-    base: `XIRR and BMXIRR: each holding's row is the base file's figure; ${SLEEVE_WORDS}.`,
+    base: `XIRR and BMXIRR: each holding's row is the base file's figure; ${SLEEVE_WORDS}; ${GRAND_WORDS}.`,
+    baseIrr: `XIRR and BMXIRR: each holding's row is the base file's figure; ${SLEEVE_WORDS}; ${GRAND_IRR_WORDS}.`,
     /** W-186 (D213): every holding's row from the IRR file. */
-    all: `XIRR and BMXIRR: each holding's row is from the IRR file's transactions for this client; ${SLEEVE_WORDS}.`,
+    all: `XIRR and BMXIRR: each holding's row is from the IRR file's transactions for this client; ${SLEEVE_WORDS}; ${GRAND_WORDS}.`,
+    allIrr: `XIRR and BMXIRR: each holding's row is from the IRR file's transactions for this client; ${SLEEVE_WORDS}; ${GRAND_IRR_WORDS}.`,
     /** W-186 (D213): some holding's row from the IRR file, and the table is not wholly from it. */
-    rows: `XIRR and BMXIRR: the rows marked ${SECTION} are from the IRR file's transactions for this client; the other holdings' rows are the base file's figures; ${SLEEVE_WORDS}.`
+    rows: `XIRR and BMXIRR: the rows marked ${SECTION} are from the IRR file's transactions for this client; the other holdings' rows are the base file's figures; ${SLEEVE_WORDS}; ${GRAND_WORDS}.`,
+    rowsIrr: `XIRR and BMXIRR: the rows marked ${SECTION} are from the IRR file's transactions for this client; the other holdings' rows are the base file's figures; ${SLEEVE_WORDS}; ${GRAND_IRR_WORDS}.`
   };
   var XIRR_CAPTION_DECK = {
-    base: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; ${SLEEVE_WORDS_DECK}.`,
-    all: `XIRR and benchmark XIRR (BMXIRR): each holding's row is from the transactions file for this client; ${SLEEVE_WORDS_DECK}.`,
-    rows: `XIRR and benchmark XIRR (BMXIRR): the rows marked ${SECTION} are from the transactions file for this client; the other holdings' rows are the portfolio file's figures; ${SLEEVE_WORDS_DECK}.`
+    base: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; ${SLEEVE_WORDS_DECK}; ${GRAND_WORDS}.`,
+    baseIrr: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; ${SLEEVE_WORDS_DECK}; ${GRAND_IRR_WORDS}.`,
+    all: `XIRR and benchmark XIRR (BMXIRR): each holding's row is from the transactions file for this client; ${SLEEVE_WORDS_DECK}; ${GRAND_WORDS}.`,
+    allIrr: `XIRR and benchmark XIRR (BMXIRR): each holding's row is from the transactions file for this client; ${SLEEVE_WORDS_DECK}; ${GRAND_IRR_WORDS}.`,
+    rows: `XIRR and benchmark XIRR (BMXIRR): the rows marked ${SECTION} are from the transactions file for this client; the other holdings' rows are the portfolio file's figures; ${SLEEVE_WORDS_DECK}; ${GRAND_WORDS}.`,
+    rowsIrr: `XIRR and benchmark XIRR (BMXIRR): the rows marked ${SECTION} are from the transactions file for this client; the other holdings' rows are the portfolio file's figures; ${SLEEVE_WORDS_DECK}; ${GRAND_IRR_WORDS}.`
   };
 
   // app/src/exports/pptx/components/C-08-asset-allocation.ts
@@ -21840,7 +21864,7 @@ var __CIO_INSIGHTS = (() => {
          the header and the grand total. Without notes the layout is unchanged: 13 rows, the one-line footer. */
       var HF_CPL=220, HF_LH=0.14, HF_ROW=0.40;
       var _hn=[cl.covNote,cl.invNote,cl.irrNote].filter(Boolean);
-      var _hc="*Allocation re-based to "+cl.name+"'s portfolio (CMV "+model.unit.m(cl.totalCMV)+"). "+(model.irrActive?("XIRR/BMXIRR transaction-based (as on "+model.irrAsOn+"); a row of several holdings is the XIRR of their pooled transactions."):"XIRR/BMXIRR: each holding's is the base file's; a row of several holdings needs the IRR file's transactions.")+" Portfolio as on "+model.meta.asOnDate+".";
+      var _hc="*Allocation re-based to "+cl.name+"'s portfolio (CMV "+model.unit.m(cl.totalCMV)+"). "+(model.irrActive?("XIRR/BMXIRR transaction-based (as on "+model.irrAsOn+"); an asset or product row of several holdings is the XIRR of their pooled transactions."):"XIRR/BMXIRR: each holding's is the base file's; an asset or product row of several holdings needs the IRR file's transactions; the Grand Total is CMV-weighted.")+" Portfolio as on "+model.meta.asOnDate+".";
       var _hh=_hn.length?([_hc].concat(_hn).reduce(function(s,t){ return s+Math.ceil(t.length/HF_CPL); },0)*HF_LH+0.1):0;
       var per=_hn.length?Math.max(3,Math.min(13,Math.floor((7.18-_hh-1.12)/HF_ROW+1e-9)-2)):13, pages=Math.ceil(itemRows.length/per);
       for (var p=0;p<pages;p++){
@@ -25179,7 +25203,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
         }).join('');
         return '<tr class="'+cls+'">'+tds+'</tr>';
       }).join('');
-      html+='<div class="card"><h3>Portfolio Holdings — '+cl.name+'</h3><div class="sub">Allocation re-based to this client (CMV '+model.unit.m(cl.totalCMV)+'). '+(model.irrActive?('XIRR/BMXIRR transaction-based (as on '+model.irrAsOn+'); a row of several holdings is the XIRR of their pooled transactions.'):'XIRR/BMXIRR: each holding\'s is the base file\'s; a row of several holdings needs the IRR file\'s transactions.')+(cl.covNote?' '+cl.covNote:'')+(cl.invNote?' '+cl.invNote:'')+(cl.irrNote?' '+cl.irrNote:'')+'</div>'+   /* KI-006, KI-007, KI-048: engine text, numbers only */
+      html+='<div class="card"><h3>Portfolio Holdings — '+cl.name+'</h3><div class="sub">Allocation re-based to this client (CMV '+model.unit.m(cl.totalCMV)+'). '+(model.irrActive?('XIRR/BMXIRR transaction-based (as on '+model.irrAsOn+'); an asset or product row of several holdings is the XIRR of their pooled transactions.'):'XIRR/BMXIRR: each holding\'s is the base file\'s; an asset or product row of several holdings needs the IRR file\'s transactions; the Grand Total is CMV-weighted.')+(cl.covNote?' '+cl.covNote:'')+(cl.invNote?' '+cl.invNote:'')+(cl.irrNote?' '+cl.irrNote:'')+'</div>'+   /* KI-006, KI-007, KI-048: engine text, numbers only */
         '<table class="cz"><tr>'+cols.map(function(c){return '<th>'+colLab(c)+'</th>';}).join('')+'</tr>'+rows+'</table></div>';
     });
     s.innerHTML=html;

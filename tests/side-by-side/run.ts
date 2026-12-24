@@ -111,8 +111,9 @@ function withIsinColumn(xlsx: ReturnType<typeof loadSheetJS>, bytes: Uint8Array,
 
 /** The synthetic cases: tools/make-sample-base.js's pair (written to test-data/side-by-side/), and the test fixtures'
  * standard book with and without the standard IRR file. Nothing here is real. */
-export function syntheticCases(): Case[] {
-  const dir = path.join(REPO, 'test-data', 'side-by-side', 'sample');
+/** `sample`: the folder under test-data/side-by-side the sample book is written to (a caller that runs beside another gives its own). */
+export function syntheticCases(sample = 'sample'): Case[] {
+  const dir = path.join(REPO, 'test-data', 'side-by-side', sample);
   fs.mkdirSync(dir, { recursive: true });
   execFileSync(process.execPath, [path.join(REPO, 'tools', 'make-sample-base.js'), dir], { stdio: 'ignore' });
   const read = (f: string): Uint8Array => new Uint8Array(fs.readFileSync(path.join(dir, f)));

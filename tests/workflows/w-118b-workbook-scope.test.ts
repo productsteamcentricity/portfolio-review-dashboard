@@ -109,7 +109,7 @@ function checkScopedOverview(wb: ReadWorkbook, s: AppState, key: string): number
   const leftOut = readMe(wb, 'Sheet left out');
   assert.ok(!leftOut.some((x) => String(x).startsWith(`${SHEETS.overview}:`)), `${key}: no "Sheet left out" row for the Portfolio Overview`);
   const lt = s.lookthrough.result?.scopes.find((x) => x.basis.key === key) ?? null;
-  const client = ds.kind === 'client' ? buildHoldingsVM(review, { flows: s.irr.returns?.holdingFlows ?? null }).clients.find((c) => ds.clientIds.includes(c.key)) : undefined;
+  const client = ds.kind === 'client' ? buildHoldingsVM(review, { returns: s.irr.returns }).clients.find((c) => ds.clientIds.includes(c.key)) : undefined;
   const money = (v: Value<number>): Value<number> => (v.kind === 'value' ? { ...v, v: fromCrore(v.v, unit) } : v);
   let n = 0;
   const cell = (got: unknown, want: Value<number>, status: unknown, label: string, what: string): void => {

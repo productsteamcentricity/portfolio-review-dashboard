@@ -14962,19 +14962,27 @@ var __CIO_INSIGHTS = (() => {
   var DAGGER = String.fromCharCode(8224);
   var DOUBLE_DAGGER = String.fromCharCode(8225);
   var SECTION = String.fromCharCode(167);
-  var SLEEVE_WORDS = "a subtotal of several holdings is the XIRR of their pooled transactions, shown where they cover 90% of its value";
-  var SLEEVE_WORDS_DECK = SLEEVE_WORDS;
+  var SLEEVE_WORDS = "an asset or product row of several holdings pools their transactions, at 90% cover or more";
+  var SLEEVE_WORDS_DECK = "asset and product rows of several holdings pool their transactions (90% cover)";
+  var GRAND_WORDS = "the Grand Total is weighted by market value";
+  var GRAND_IRR_WORDS = "the Grand Total takes all this client's transactions";
   var XIRR_CAPTION = {
-    base: `XIRR and BMXIRR: each holding's row is the base file's figure; ${SLEEVE_WORDS}.`,
+    base: `XIRR and BMXIRR: each holding's row is the base file's figure; ${SLEEVE_WORDS}; ${GRAND_WORDS}.`,
+    baseIrr: `XIRR and BMXIRR: each holding's row is the base file's figure; ${SLEEVE_WORDS}; ${GRAND_IRR_WORDS}.`,
     /** W-186 (D213): every holding's row from the IRR file. */
-    all: `XIRR and BMXIRR: each holding's row is from the IRR file's transactions for this client; ${SLEEVE_WORDS}.`,
+    all: `XIRR and BMXIRR: each holding's row is from the IRR file's transactions for this client; ${SLEEVE_WORDS}; ${GRAND_WORDS}.`,
+    allIrr: `XIRR and BMXIRR: each holding's row is from the IRR file's transactions for this client; ${SLEEVE_WORDS}; ${GRAND_IRR_WORDS}.`,
     /** W-186 (D213): some holding's row from the IRR file, and the table is not wholly from it. */
-    rows: `XIRR and BMXIRR: the rows marked ${SECTION} are from the IRR file's transactions for this client; the other holdings' rows are the base file's figures; ${SLEEVE_WORDS}.`
+    rows: `XIRR and BMXIRR: the rows marked ${SECTION} are from the IRR file's transactions for this client; the other holdings' rows are the base file's figures; ${SLEEVE_WORDS}; ${GRAND_WORDS}.`,
+    rowsIrr: `XIRR and BMXIRR: the rows marked ${SECTION} are from the IRR file's transactions for this client; the other holdings' rows are the base file's figures; ${SLEEVE_WORDS}; ${GRAND_IRR_WORDS}.`
   };
   var XIRR_CAPTION_DECK = {
-    base: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; ${SLEEVE_WORDS_DECK}.`,
-    all: `XIRR and benchmark XIRR (BMXIRR): each holding's row is from the transactions file for this client; ${SLEEVE_WORDS_DECK}.`,
-    rows: `XIRR and benchmark XIRR (BMXIRR): the rows marked ${SECTION} are from the transactions file for this client; the other holdings' rows are the portfolio file's figures; ${SLEEVE_WORDS_DECK}.`
+    base: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; ${SLEEVE_WORDS_DECK}; ${GRAND_WORDS}.`,
+    baseIrr: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; ${SLEEVE_WORDS_DECK}; ${GRAND_IRR_WORDS}.`,
+    all: `XIRR and benchmark XIRR (BMXIRR): each holding's row is from the transactions file for this client; ${SLEEVE_WORDS_DECK}; ${GRAND_WORDS}.`,
+    allIrr: `XIRR and benchmark XIRR (BMXIRR): each holding's row is from the transactions file for this client; ${SLEEVE_WORDS_DECK}; ${GRAND_IRR_WORDS}.`,
+    rows: `XIRR and benchmark XIRR (BMXIRR): the rows marked ${SECTION} are from the transactions file for this client; the other holdings' rows are the portfolio file's figures; ${SLEEVE_WORDS_DECK}; ${GRAND_WORDS}.`,
+    rowsIrr: `XIRR and benchmark XIRR (BMXIRR): the rows marked ${SECTION} are from the transactions file for this client; the other holdings' rows are the portfolio file's figures; ${SLEEVE_WORDS_DECK}; ${GRAND_IRR_WORDS}.`
   };
 
   // app/src/exports/pptx/components/C-08-asset-allocation.ts

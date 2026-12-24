@@ -508,6 +508,31 @@ test('protected marker notes, C-21: the dagger, double dagger and "p" notes stay
   }
 });
 
+test('protected marker notes, C-21 (deck words): the dagger, double dagger and "p" notes stay on an overflowing page', async () => {
+  const vm = buildHoldingsVM(sampleReview('standard'), { deck: true });
+  const c = vm.clients[0]!;
+  const rows = c.rows.map((r, i) => {
+    if (r.level === 'asset') return { ...r, markers: [DAGGER] };
+    if (r.level === 'item' && i === c.rows.findIndex((x) => x.level === 'item')) {
+      const id = Object.keys(r.cells)[0] as keyof typeof r.cells;
+      return { ...r, markers: [DOUBLE_DAGGER], cells: { ...r.cells, [id]: { ...r.cells[id], marker: 'p' } } };
+    }
+    return r;
+  });
+  const notes = {
+    dagger: `${DAGGER} The rows marked ${DAGGER} average only the holdings with a value (synthetic).`,
+    double: `${DOUBLE_DAGGER} Invested value counts only the holdings that have one (synthetic).`,
+    p: 'A figure marked p counts only part of its row\'s holdings; the notes above give the counts.',
+  };
+  const one = { ...vm, clients: [{ ...c, rows, notes: [...FILLER, notes.dagger, notes.double, notes.p] }] };
+  const { inv: deck } = await deckOf((p) => renderC21(p, one, { logo: null, measure: cambria, previewMarker: null }));
+  for (const s of deck.slides) {
+    const foot = s.shapes.find((o) => o.name === 'chrome footnote')!.text;
+    assert.ok(s.notes.length > 0, 'the page overflows to the speaker notes');
+    for (const n of Object.values(notes)) assert.ok(foot.includes(n), `slide ${s.index}: "${n.slice(0, 20)}" stays on the slide`);
+  }
+});
+
 test('W-56c F7: a page printing "p" (and no dagger) keeps the dagger notes the "p" note sends the reader to', async () => {
   const vm = buildHoldingsVM(sampleReview('standard'));
   const c = vm.clients[0]!;
@@ -614,7 +639,7 @@ test('B2: C-08 keeps the note of a marker it prints ("p") on the slide when the 
 test('F2: the XIRR caption says the source of each row kind; C-21 and C-24 in a client deck each name their source', async () => {
   const { store, w } = storeOf('syn-standard', { irr: true });
   for (const irr of [null, store.get().irr.returns]) {
-    const vm = buildHoldingsVM(store.get().review!, { flows: irr?.holdingFlows ?? null });
+    const vm = buildHoldingsVM(store.get().review!, { returns: irr });
     for (const c of vm.clients) {
       const items = c.sheet.rows.filter((r) => r.level === 'item');
       const subs = c.sheet.rows.filter((r) => r.level !== 'item');
@@ -623,10 +648,14 @@ test('F2: the XIRR caption says the source of each row kind; C-21 and C-24 in a 
       const ids = new Set(store.get().review!.holdings.filter((h) => h.returnsAsLoaded !== undefined).map((h) => h.id as string));
       assert.ok(ids.size > 0, 'the store gives joined holdings the IRR file\'s figures');
       for (const r of items) assert.equal(r.holdingSource === 'irr-file', ids.has(r.holdingIds[0] as string), r.label);
-      // CR-0028 (KI-535): a subtotal is its one holding's figure, or the XIRR of its holdings' pooled transactions; never weighted
+      // CR-0028 (KI-535): an asset or product row is its one holding's figure, or the XIRR of its holdings' pooled transactions;
+      // the Grand Total is the client's own from the IRR file, or weighted by market value without one
       const itemIrr = items.filter((r) => r.holdingSource === 'irr-file').length;
-      const want = itemIrr === 0 ? XIRR_CAPTION.base : itemIrr === items.length ? XIRR_CAPTION.all : XIRR_CAPTION.rows;
-      assert.ok(subs.every((r) => (r.xirrSource === 'holding') === (r.holdingIds.length === 1) && r.xirrSource !== 'cmv-weighted'));
+      const grand = subs.find((r) => r.level === 'grand')!;
+      assert.equal(grand.xirrSource, irr ? 'irr' : 'cmv-weighted');
+      const kind = itemIrr === 0 ? 'base' : itemIrr === items.length ? 'all' : 'rows';
+      const want = XIRR_CAPTION[irr ? `${kind}Irr` : kind];
+      assert.ok(subs.every((r) => r.level === 'grand' || ((r.xirrSource === 'holding') === (r.holdingIds.length === 1) && r.xirrSource !== 'cmv-weighted')));
       assert.equal(c.caption, want);
     }
   }
@@ -711,7 +740,7 @@ test('F3: a marker note only beside its marker; a dash names itself as a dash; t
   const slides = (await inv((w as NodeWiring).last.pptx!.bytes)).filter((s) => s.shapes.some((o) => o.name === 'C-21 section label'));
   assert.ok(slides.length > 0);
   // W-163 (D189 U5): the slide's own words (the deck form of the view-model)
-  const vm = buildHoldingsVM(store.get().review!, { flows: store.get().irr.returns?.holdingFlows ?? null, deck: true });
+  const vm = buildHoldingsVM(store.get().review!, { returns: store.get().irr.returns, deck: true });
   const client = vm.clients.find((c) => c.key === key.slice('client:'.length).split(',')[0])!;
   let dashReasons = 0;
   for (const s of slides) {
@@ -916,8 +945,8 @@ test('H1: Sample Client A stays on one page (1 page at 09fe9a5), with its figure
   const notes = onSlideNotes(s);
   assert.ok(notes.includes('Portfolio as on 30 Sep 2026.'));
   // W-186 (D213): two of client A's holdings take the transactions file's figures, so the caption of the mixed table
-  assert.ok(notes.includes(XIRR_CAPTION_DECK.rows));
-  assert.ok(!s.notes.includes(XIRR_CAPTION_DECK.rows));
+  assert.ok(notes.includes(XIRR_CAPTION_DECK.rowsIrr));
+  assert.ok(!s.notes.includes(XIRR_CAPTION_DECK.rowsIrr));
   assert.ok(s.tables[0]!.rows.some((r) => r.cells[0]!.text.startsWith('Sample Bluechip')));
   assertContentArea(s);
 });
@@ -1272,7 +1301,7 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
       if (key === 'family') {
         assert.equal(tile(s!, 'F1'), dt(st.vm!.kpis.find((k) => k.id === 'cmv')!.figure.display));
       } else if (key.startsWith('client:')) {
-        const grand = buildHoldingsVM(st.review!, { flows: st.irr.returns?.holdingFlows ?? null }).clients.find((c) => key.includes(c.key))!.rows.find((r) => r.level === 'grand')!;
+        const grand = buildHoldingsVM(st.review!, { returns: st.irr.returns }).clients.find((c) => key.includes(c.key))!.rows.find((r) => r.level === 'grand')!;
         assert.equal(tile(s!, 'F1'), dt(grand.cells.cmv), `${key} F1`);
         assert.equal(tile(s!, 'F3'), dt(grand.cells.gain), `${key} F3`);
       } else {

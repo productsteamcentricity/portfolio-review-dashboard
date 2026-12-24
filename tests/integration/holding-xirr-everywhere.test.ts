@@ -62,7 +62,7 @@ describe('one holding\'s XIRR on every output (W-186, D213)', () => {
     assert.equal(FUND.toFixed(2), '7.76');
     assert.equal(val(blue().bmXirr)!.toFixed(2), '5.87');
     // section 5
-    const screen = buildHoldingsVM(s.review!, { flows: s.irr.returns?.holdingFlows ?? null }).clients.flatMap((c) => c.rows).find((r) => r.name === BLUE)!;
+    const screen = buildHoldingsVM(s.review!, { returns: s.irr.returns }).clients.flatMap((c) => c.rows).find((r) => r.name === BLUE)!;
     assert.equal(screen.cells.xirr.text, '7.76%');
     assert.equal(screen.cells.bmXirr.text, '5.87%');
     // the AI Analyst reads the review's holdings

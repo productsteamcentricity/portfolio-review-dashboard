@@ -47,7 +47,7 @@ describe('section 5 and the client sheets with an accepted IRR file', () => {
     store.dispatch({ type: 'irr-accept' });
     const s = store.get();
     assert.ok(s.irr.returns !== null);
-    const screen = buildHoldingsVM(s.review!, { flows: s.irr.returns!.holdingFlows ?? null }).clients[0]!;
+    const screen = buildHoldingsVM(s.review!, { returns: s.irr.returns }).clients[0]!;
     const row = await equityRow();
     assert.equal(row.basis, 'Pooled transactions (IRR file)');
     assert.equal(row.xirr, null);

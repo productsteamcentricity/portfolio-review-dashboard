@@ -198,7 +198,7 @@ export function browserWiring(build: BuildStamp): Wiring {
     },
     exportWorkbook: async (review, vm, returns, extra, stillCurrent) => {
       const bytes = buildOverviewWorkbook({
-        ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review, { flows: extra?.irrReturns?.holdingFlows ?? null }), ...(extra?.performance ? { performance: extra.performance } : {}),
+        ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review, { returns: extra?.irrReturns }), ...(extra?.performance ? { performance: extra.performance } : {}),
         ...(extra?.lookthrough ? { lookthrough: extra.lookthrough } : {}), // A31: the Equity Analytics, Debt Analytics and Overlap sheets
         ...(extra?.observations ? { observations: extra.observations } : {}), // W-89 (E-86): the Observations sheet
         ...(extra?.cioPages ? { cioPages: extra.cioPages } : {}), // CR-0020 (W-205 round 3): the two CIO pages

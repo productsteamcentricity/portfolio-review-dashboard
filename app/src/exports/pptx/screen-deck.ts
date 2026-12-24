@@ -303,7 +303,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       // W-187 (D214): at the family scope every client's sheet, one after the other in section 5's order (as the live deck),
       // each paged on its own with its client's label (views/holdings.ts: the analyst's label, else the file's) as the
       // section label.
-      const all = buildHoldingsVM(inp.review, { flows: inp.irrReturns?.holdingFlows ?? null, deck: true });
+      const all = buildHoldingsVM(inp.review, { returns: inp.irrReturns, deck: true });
       const vm = plan.scope.kind === 'family' ? all : { ...all, clients: all.clients.filter((c) => plan.scope.clientIds.includes(c.key)) };
       if (vm.clients.length === 0) throw new Error('C-21: the scope names no client of this review');
       return c21Renderer(vm, cambria, { asOnText, subtotals: 'where-group-starts' })(pptx, slide, ctx);
@@ -359,7 +359,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const o = observations('C-07');
       const x = deckLookthroughOf(inp, plan.scope.key);
       const client = plan.scope.kind === 'client'
-        ? buildHoldingsVM(inp.review, { flows: inp.irrReturns?.holdingFlows ?? null, deck: true }).clients.find((c) => plan.scope.clientIds.includes(c.key)) ?? null : null;
+        ? buildHoldingsVM(inp.review, { returns: inp.irrReturns, deck: true }).clients.find((c) => plan.scope.clientIds.includes(c.key)) ?? null : null;
       const sel = x && x.overlap.unavailable === null ? deckOverlapSelection(x, inp.overlap) : [];
       // W-66c N3: the true reason of an F10 dash: the scope's overlap itself, or fewer than two funds ticked in section 4.
       // W-163 (D189 U3, U8): "portfolio" for "scope"; the engine's reason through the deck's exact list (deckPlainReason)

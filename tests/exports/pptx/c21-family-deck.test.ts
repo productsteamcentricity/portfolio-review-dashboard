@@ -66,7 +66,7 @@ test('W-187: three clients, the family deck: each client\'s sheet in section 5\'
   const { slides, ids } = await familyHoldings(store);
   // The section's order is unchanged: Holdings before Performance.
   assert.ok(ids.indexOf('C-21') >= 0 && (ids.indexOf('C-22') < 0 || ids.indexOf('C-21') < ids.indexOf('C-22')));
-  const vm = buildHoldingsVM(s.review!, { flows: null, deck: true });
+  const vm = buildHoldingsVM(s.review!, { returns: null, deck: true });
   assert.deepEqual(vm.clients.map((c) => c.title), ['Gamma Client', 'Alpha Client', 'Beta Client']);
   assert.deepEqual(slides.map(labelOf), vm.clients.map((c) => c.title));
   // Each slide's last table row is its client's Grand Total, cell for cell the view-model's text.
@@ -108,7 +108,7 @@ test('W-187: 30 clients and 600 holdings: the family deck builds; every client o
   const t1 = performance.now();
   const { slides } = await familyHoldings(store);
   const t2 = performance.now();
-  const vm = buildHoldingsVM(store.get().review!, { flows: null, deck: true });
+  const vm = buildHoldingsVM(store.get().review!, { returns: null, deck: true });
   assert.equal(vm.clients.length, 30);
   // Every client in section 5's order (each client's pages together); a continuation page reads "(continued)".
   const order: string[] = [];

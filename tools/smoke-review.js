@@ -139,8 +139,9 @@ ok(gotTop && near(gotTop.pct, topSt[1] / hyEq.weight * 100, 0.01),
   'KI-055: hybrid stock exposure is not scaled twice (' + hyKey + ': top stock ' + (gotTop ? gotTop.pct.toFixed(2) : '?') +
   '% of equity vs ' + (topSt[1] / hyEq.weight * 100).toFixed(2) + '% expected)');
 
-/* KI-006 and CR-0028: a blank XIRR is never 0%, and a row of several holdings is never their figures averaged: with no
-   IRR file it is blank and the client's note gives the reason; a row of one holding is that holding's figure */
+/* KI-006 and CR-0028: a blank XIRR is never 0%. With no IRR file an asset or product row of several holdings is blank and
+   the client's note gives the reason, a row of one holding is that holding's figure, and the Grand Total is the holdings'
+   figures averaged by market value over the holdings that have one, with the share of CMV they hold */
 const rowsBlank = parseBase();
 const blanked = rowsBlank.find(h => /mutual/i.test(h.product) && h.asset === 'Equity');
 blanked.xirrFrac = null;
@@ -148,9 +149,14 @@ const mB = E.computeReview(rowsBlank, H.REF, META);
 const cB = mB.clients.find(c => c.name === blanked.client);
 const prodRow = cB.rows.find(r => r.level === 'product' && r.label === blanked.product &&
   cB.rows.indexOf(r) > cB.rows.findIndex(x => x.level === 'asset' && x.label === blanked.asset));
+const covered = rowsBlank.filter(h => h.client === blanked.client && h.xirrFrac != null);
+const expGrand = sum(covered, h => h.xirrFrac * h.cmvCr) / sum(covered, h => h.cmvCr) * 100;
 const grandRow = cB.rows.find(r => r.level === 'grand');
-ok(prodRow && prodRow.xirr == null && grandRow.xirr == null && grandRow.bmxirr == null,
-  'CR-0028: without an IRR file the rows of several holdings are blank, never 0% or an average (product ' + (prodRow ? prodRow.xirr : '?') + ', grand ' + grandRow.xirr + ')');
+ok(prodRow && prodRow.xirr == null, 'CR-0028: without an IRR file a product row of several holdings is blank, never 0% or an average (' + (prodRow ? prodRow.xirr : '?') + ')');
+ok(near(grandRow.xirr, expGrand, 1e-9), 'KI-006: blank XIRR excluded from the Grand Total (' + grandRow.xirr.toFixed(4) + ' vs ' + expGrand.toFixed(4) + ')');
+ok(grandRow.xcov > 0 && grandRow.xcov < 100, 'KI-006: the grand total reports the share of CMV that has an XIRR (' + grandRow.xcov.toFixed(2) + '%)');
+ok(cB.covNote && /: 1 without XIRR/.test(cB.covNote) && mB.clients.filter(c => /without XIRR/.test(c.covNote || '')).length === 1,
+  'KI-006: the client with a blank XIRR carries the count in its note, and only that client');
 const one = cB.rows.filter((r, i) => r.level === 'product' && cB.rows[i + 1] && cB.rows[i + 1].level === 'item' && (!cB.rows[i + 2] || cB.rows[i + 2].level !== 'item'));
 ok(one.length > 0 && one.every((r, i) => { const it = cB.rows[cB.rows.indexOf(r) + 1]; return (r.xirr == null && it.xirr == null) || near(r.xirr, it.xirr, 1e-12); }),
   'CR-0028: a row of one holding is that holding\'s figure (' + one.length + ' rows)');

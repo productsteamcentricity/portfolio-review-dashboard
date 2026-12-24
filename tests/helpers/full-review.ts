@@ -101,7 +101,7 @@ export function screenOf(s: AppState): Record<string, unknown> {
       : null,
     s4Lookthrough: scopes.map((sc) => ({ equity: equityVM(sc, opts), debt: debtVM(sc, opts), allocation: allocationVM(sc, opts) })),
     s4Overlap: scopes.map((sc) => buildOverlapVM({ result: sc.overlap, selection: selectOverlap(sc.overlap, { selected: sc.overlap.funds.map((f) => f.index), thresholdPct: 0 }), holdings: review.holdings, unit })),
-    s5Holdings: buildHoldingsVM(review, { flows: s.irr.returns?.holdingFlows ?? null }),
+    s5Holdings: buildHoldingsVM(review, { returns: s.irr.returns }),
     s5Performance: buildPerformanceVM(s.performance as never),
     s5Returns: s.irr.vm,
     s6Worksheet: worksheetVM(s, { status: scenarioStatusOf(s, null), list: null }), // W-138: so the "trim" scan of ac-03 covers section 6 (no plan in these runs)

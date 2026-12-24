@@ -1,6 +1,7 @@
 // covers: E-25 KI-535
-// CR-0028 (W-246; the owner's rulings of 22 Dec 2026, "Compute a true XIRR" and "Covered part above 90%"): the XIRR of a
-// row of several holdings on both dashboards, on one synthetic book whose clients are the hand-worked cases
+// CR-0028 (W-246; the owner's rulings of 22 Dec 2026, "Compute a true XIRR" and "Covered part above 90%"): the XIRR of an
+// asset or product row of several holdings on both dashboards (the Grand Total keeps its own rule, the owner's ruling of
+// 23 Dec 2026: grand-total.parity.test.ts), on one synthetic book whose clients are the hand-worked cases
 // (tools/sleeve-xirr-book.js): two holdings pooled (100 x^2 + 100 x = 241, x = (-1 + sqrt(10.64)) / 2, 13.0951%); at 93%
 // coverage the same figure with its share; at 85% no figure; one holding its own 10.0000%; under a year annualised; a
 // switch between two schemes of the sleeve cancels (sqrt(1.26) - 1 = 12.2497%); flows of one sign give no figure. Round 2
@@ -94,16 +95,16 @@ describe('CR-0028: the sleeve XIRR on both dashboards', () => {
     assert.equal(sleevePct(2.41 / 2.67779, false), '89%');
   });
 
-  test('with the transactions file: every row of several holdings on both pages equals the answer, with its share, both sides', () => {
+  test('with the transactions file: every asset and product row of several holdings on both pages equals the answer, with its share, both sides', () => {
     for (const c of SB.CASES as Array<{ client: string }>) {
       const want = W[c.client]!;
       const bm = want.bm === undefined ? want.xirr : want.bm;
       const bcov = want.bcov === undefined ? want.cov : want.bcov;
-      const live = liveIrr.find((x) => x.name === c.client).rows.filter((r: Any) => r.level !== 'item');
-      const neu = next.find((s) => s.clientLabel === c.client)!.rows.filter((r) => r.level !== 'item');
-      assert.equal(live.length, 3, c.client);
-      assert.equal(neu.length, 3, c.client);
-      for (let i = 0; i < 3; i++) {
+      const live = liveIrr.find((x) => x.name === c.client).rows.filter((r: Any) => r.level !== 'item' && r.level !== 'grand');
+      const neu = next.find((s) => s.clientLabel === c.client)!.rows.filter((r) => r.level !== 'item' && r.level !== 'grand');
+      assert.equal(live.length, 2, c.client);
+      assert.equal(neu.length, 2, c.client);
+      for (let i = 0; i < 2; i++) {
         const at = `${c.client} ${neu[i]!.label}`;
         assert.ok(close(live[i].xirr, want.xirr) && close(num(neu[i]!.xirr), want.xirr), `${at}: live ${live[i].xirr}, new ${num(neu[i]!.xirr)}, want ${want.xirr}`);
         assert.ok(close(live[i].bmxirr, bm) && close(num(neu[i]!.bmXirr), bm), `${at} BMXIRR: live ${live[i].bmxirr}, new ${num(neu[i]!.bmXirr)}, want ${bm}`);
@@ -124,7 +125,7 @@ describe('CR-0028: the sleeve XIRR on both dashboards', () => {
     };
     const e = reason('Sample Case Eighty', 'asset');
     assert.ok(e.n && e.n.status === STATUS.NOT_AVAILABLE && /hold 85% of its value, under 90%/.test(e.n.reason) && e.l === e.n.reason);
-    const u = reason('Sample Case Under', 'grand');
+    const u = reason('Sample Case Under', 'product');
     assert.ok(u.n && /hold 89% of its value, under 90%/.test(u.n.reason) && u.l === u.n.reason, JSON.stringify(u));
     const nc = reason('Sample Case No Close', 'asset');
     assert.ok(nc.n && nc.n.reason === 'its holdings with transactions hold 50% of its value, under 90%; the transactions of 1 of its holdings give no rate of return, so they do not count', JSON.stringify(nc));
@@ -132,28 +133,28 @@ describe('CR-0028: the sleeve XIRR on both dashboards', () => {
     const bb = reason('Sample Case Bad Bench', 'asset');
     assert.equal(bb.n, null, 'the XIRR is shown');
     assert.equal(bb.nb, null, 'the BMXIRR is shown on 92% of the value');
-    const nr = reason('Sample Case No Rate', 'grand');
+    const nr = reason('Sample Case No Rate', 'product');
     assert.ok(nr.n && nr.n.reason === 'the transactions of its holdings give no rate of return, each on its own' && nr.l === nr.n.reason, JSON.stringify(nr));
     assert.match(liveIrr.find((x) => x.name === 'Sample Case Eighty').covNote, /hold 85% of its value, under 90%/);
   });
 
   test('the dagger note gives each side\'s share on both pages (the benchmark side apart where it differs)', () => {
-    const vm = buildHoldingsVM(nextReview, { flows: nextReturns.holdingFlows ?? null });
+    const vm = buildHoldingsVM(nextReview, { returns: nextReturns });
     const c = vm.clients.find((x) => x.title === 'Sample Case Bad Bench')!;
     const dagger = String.fromCharCode(0x2020);
-    assert.ok(c.notes.includes(`${dagger} XIRR and BMXIRR of the holdings with transactions only: Equity BMXIRR on 92% of its value; Equity / Mutual Funds BMXIRR on 92% of its value; Grand Total BMXIRR on 92% of its value.`), JSON.stringify(c.notes));
-    assert.match(liveIrr.find((x) => x.name === 'Sample Case Bad Bench').covNote, /Equity BMXIRR on 92% of its value; Equity \/ Mutual Funds BMXIRR on 92% of its value; Grand Total BMXIRR on 92% of its value/);
+    assert.ok(c.notes.includes(`${dagger} XIRR and BMXIRR of the holdings with transactions only: Equity BMXIRR on 92% of its value; Equity / Mutual Funds BMXIRR on 92% of its value.`), JSON.stringify(c.notes));
+    assert.match(liveIrr.find((x) => x.name === 'Sample Case Bad Bench').covNote, /Equity BMXIRR on 92% of its value; Equity \/ Mutual Funds BMXIRR on 92% of its value\./);
     const x = vm.clients.find((y) => y.title === 'Sample Case Exact')!;
     assert.ok(x.notes.some((n) => n.includes('Equity on 90% of its value')), JSON.stringify(x.notes));
     assert.match(liveIrr.find((y) => y.name === 'Sample Case Exact').covNote, /Equity on 90% of its value/);
   });
 
-  test('without the transactions file: no average under XIRR on either page; one holding keeps its own figure', () => {
+  test('without the transactions file: no average on an asset or product row on either page; one holding keeps its own figure', () => {
     for (const c of SB.CASES as Array<{ client: string; hold: Array<[string, number, number]> }>) {
-      const live = liveNone.find((x) => x.name === c.client).rows.filter((r: Any) => r.level !== 'item');
-      const neu = nextNone.find((s) => s.clientLabel === c.client)!.rows.filter((r) => r.level !== 'item');
+      const live = liveNone.find((x) => x.name === c.client).rows.filter((r: Any) => r.level !== 'item' && r.level !== 'grand');
+      const neu = nextNone.find((s) => s.clientLabel === c.client)!.rows.filter((r) => r.level !== 'item' && r.level !== 'grand');
       const one = c.hold.length === 1 ? c.hold[0]![2] : null;
-      for (let i = 0; i < 3; i++) assert.ok(close(live[i].xirr, one) && close(num(neu[i]!.xirr), one), `${c.client} ${neu[i]!.label}`);
+      for (let i = 0; i < 2; i++) assert.ok(close(live[i].xirr, one) && close(num(neu[i]!.xirr), one), `${c.client} ${neu[i]!.label}`);
     }
   });
 

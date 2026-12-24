@@ -54,10 +54,10 @@ How the kit reads each side:
   per class, and one line per holding that differs ("The live page matched A; the new build matched B by <method>. Why:
   <class>, <reference>"). On the synthetic books it can be quoted in the owner's test sheet; on a real file it stays
   on this PC like the rest of the report.
-- **Client XIRRs.** A client XIRR is compared only when both sides have one from the IRR file. The live page's is the Fund
-  IRR sheet's client row, for a client the page joins to an IRR client (exactly or by a name variant, KI-032); since CR-0028
-  the client's Grand Total row in the holdings table is the pooled XIRR of the schemes held today and is not read. A client
-  the page does not join is skipped (listed in the notes). So is a new-build client with no flows.
+- **Client XIRRs.** A client XIRR is compared only when both sides have one from the IRR file. The live page's Grand Total
+  for a client it cannot resolve is a weighted average and is skipped (listed in the notes). So is a new-build client with
+  no flows. For a client joined by its exact name the kit also stops if that Grand Total is not the Fund IRR sheet's
+  client row (CR-0028).
 - **The adviser XIRR** has no reference in the live page (`SB-02`). The kit shows it but cannot check it.
 - **Units in the report:** XIRRs as percentages with the difference in basis points; market value in Crore; contributions
   in percentage points. "Not compared" counts the rows one engine cannot give yet.

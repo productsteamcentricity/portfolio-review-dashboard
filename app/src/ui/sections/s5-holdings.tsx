@@ -19,7 +19,7 @@ const LEVEL_CLASS: Readonly<Record<string, string>> = { asset: 'row-asset', prod
 export function S5Holdings({ store, state }: { store: Store; state: AppState }) {
   const review = state.review;
   const irrReturns = state.irr.returns;
-  const vm = useMemo(() => (review ? buildHoldingsVM(review, { flows: irrReturns?.holdingFlows ?? null }) : null), [review, irrReturns]);
+  const vm = useMemo(() => (review ? buildHoldingsVM(review, { returns: irrReturns }) : null), [review, irrReturns]);
   const [hidden, setHidden] = useState<ReadonlySet<HoldingsColumnId>>(new Set());
   // M10 (W-45): Screener scores and ranks arrive in this section (sections.json); without a stored pack it says so.
   const absence = screenerAbsence(state.screener);

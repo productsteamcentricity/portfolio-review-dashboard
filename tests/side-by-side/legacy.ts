@@ -116,31 +116,23 @@ export function runLegacy(input: SbsInput): SbsSide {
   } else {
     notes.push('legacy: no IRR file; holding XIRRs are the base file\'s, and the family XIRR is not computed.');
   }
-  // A client's transaction XIRR over all its flows is the Fund IRR sheet's client row (computeIRRtree, level 1), for a
-  // base client the page joins to an IRR client (c.irrJoin "exact" or "variant", KI-032). Since CR-0028 (the owner's
-  // rulings of 22 and 23 Dec 2026) the client's Grand Total row in the holdings table is the pooled XIRR of the schemes held
-  // today, not that figure, so it is not read here. A client the page does not join (refused or none) has no client XIRR
-  // and is not compared (financial review of 5a39d92, finding 2).
-  const unjoined: string[] = [];
-  const cliRows = (m.irrActive && Array.isArray(m.irr) ? (m.irr as Any[]).filter((r) => r.level === 1) : []);
-  const words = (s: unknown) => String(s).toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
-  const same = (a: unknown, b: unknown) => words(a).join(' ') === words(b).join(' ');
-  const baseNames = ((m.clients ?? []) as Any[]).map((c) => c.name);
+  // A client's Grand Total row carries the client's transaction XIRR only when the IRR file is active and irrCli resolves
+  // the client (index.html :2348); otherwise it is the market-value-weighted average of the holdings' XIRRs (its xcov
+  // coverage is then set), which is not an XIRR scope and is not compared (financial review of 5a39d92, finding 2).
+  const weighted: string[] = [];
   for (const c of (m.irrActive ? m.clients ?? [] : []) as Any[]) {
-    let row: Any = null;
-    if (c.irrJoin === 'exact') row = cliRows.find((r) => same(r.label, c.name)) ?? null;
-    else if (c.irrJoin === 'variant') {
-      // the page joins a variant one to one (index.html, KI-032); here: the one IRR client that is no base client's exact
-      // name and holds every word of this client's name; anything else stops the run rather than guess
-      const own = words(c.name);
-      const cand = cliRows.filter((r) => !baseNames.some((n) => same(n, r.label)) && own.every((w) => words(r.label).includes(w)));
-      if (cand.length !== 1) throw new Error(`legacy: client ${String(c.name)} is joined by a name variant, but ${cand.length} IRR clients could be it`);
-      row = cand[0];
+    const g = (c.rows as Any[]).find((r) => r.level === 'grand');
+    if (!g) continue;
+    if (g.xcov != null) { weighted.push(String(c.name)); continue; }
+    // the extra check of CR-0028: for a client joined by its exact name the Grand Total is the Fund IRR sheet's client row
+    if (c.irrJoin === 'exact') {
+      const f = (m.irr as Any[]).find((r) => r.level === 1 && String(r.label).trim().toLowerCase() === String(c.name).trim().toLowerCase());
+      const off = (a: Any, b: Any) => (a == null) !== (b == null) || (a != null && Math.abs(a / 100 - b) > 1e-12);
+      if (f && (off(g.xirr, f.fund) || off(g.bmxirr, f.bench))) throw new Error(`legacy: the Grand Total of ${String(c.name)} is not its Fund IRR sheet row`);
     }
-    if (!row) { unjoined.push(String(c.name)); continue; }
-    scopes.push({ key: `client | ${labelKey(c.name)}`, kind: 'client', label: String(c.name), xirr: num(row.fund), bmxirr: num(row.bench) });
+    scopes.push({ key: `client | ${labelKey(c.name)}`, kind: 'client', label: String(c.name), xirr: g.xirr == null ? null : g.xirr / 100, bmxirr: g.bmxirr == null ? null : g.bmxirr / 100 });
   }
-  if (unjoined.length) notes.push(`legacy: ${unjoined.length} client(s) not joined to a client in the IRR file (no client XIRR; not compared): ${unjoined.join(', ')}.`);
+  if (weighted.length) notes.push(`legacy: ${weighted.length} client(s) without a transaction XIRR from the IRR file (their Grand Total is a weighted average and is not compared): ${weighted.join(', ')}.`);
   notes.push('legacy: there is no adviser (distributor) XIRR in the live page (E-142 is new); the new build\'s adviser XIRRs have no reference here.');
 
   const contributions: SbsContribution[] = [];
