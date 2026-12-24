@@ -16,7 +16,7 @@ import { computeReview } from '../../app/src/engine/review.ts';
 import { buildOverviewDeckDetailed, type DeckBuild } from '../../app/src/exports/pptx/deck.ts';
 import { buildOverviewWorkbook, workbookInputFrom } from '../../app/src/exports/xlsx/overview-workbook.ts';
 import { loadIrrFile } from '../../app/src/ingest/load-irr.ts'; // M3a returns (NB-03)
-import { buildHoldingsVM, irrHookFrom } from '../../app/src/views/holdings.ts';
+import { buildHoldingsVM } from '../../app/src/views/holdings.ts';
 import { sha256Hex } from '../../app/src/services/sha256.ts';
 import { fixedClock } from '../../app/src/services/clock.ts';
 import { auditExport } from '../../app/src/services/audit-log.ts';
@@ -113,7 +113,7 @@ export function nodeWiring(build: BuildStamp = NODE_BUILD, nowIso: string = NODE
       return finish('pptx', vm, deck.bytes, fileName);
     },
     exportWorkbook: async (review, vm, returns, extra) => {
-      const bytes = buildOverviewWorkbook({ ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review, { irr: irrHookFrom(extra?.irrReturns) }), ...(extra?.performance ? { performance: extra.performance } : {}), ...(extra?.lookthrough ? { lookthrough: extra.lookthrough } : {}), ...(extra?.observations ? { observations: extra.observations } : {}), ...(extra?.cioPages ? { cioPages: extra.cioPages } : {}), ...(extra?.mode ? { mode: extra.mode } : {}), ...(extra?.scope ? { scope: extra.scope } : {}), ...(extra?.overlap ? { overlap: extra.overlap } : {}), ...(extra?.irrReturns ? { baseClientsWithoutRows: extra.irrReturns.baseClientsWithoutRows } : {}), ...(extra?.rebalancing ? { rebalancing: extra.rebalancing } : {}), ...(extra?.aiAnalyst ? { aiAnalyst: extra.aiAnalyst } : {}), ...(extra?.proposedFunds ? { proposedFunds: extra.proposedFunds } : {}) }); // W-106: the mode; W-118b2: the scope and the overlap choice; W-177: the rebalancing sheet; W-191: the proposed funds' sheet, as ui/wiring.ts
+      const bytes = buildOverviewWorkbook({ ...workbookInputFrom(review, vm, returns), clientHoldings: buildHoldingsVM(review, { returns: extra?.irrReturns }), ...(extra?.performance ? { performance: extra.performance } : {}), ...(extra?.lookthrough ? { lookthrough: extra.lookthrough } : {}), ...(extra?.observations ? { observations: extra.observations } : {}), ...(extra?.cioPages ? { cioPages: extra.cioPages } : {}), ...(extra?.mode ? { mode: extra.mode } : {}), ...(extra?.scope ? { scope: extra.scope } : {}), ...(extra?.overlap ? { overlap: extra.overlap } : {}), ...(extra?.irrReturns ? { baseClientsWithoutRows: extra.irrReturns.baseClientsWithoutRows } : {}), ...(extra?.rebalancing ? { rebalancing: extra.rebalancing } : {}), ...(extra?.aiAnalyst ? { aiAnalyst: extra.aiAnalyst } : {}), ...(extra?.proposedFunds ? { proposedFunds: extra.proposedFunds } : {}) }); // W-106: the mode; W-118b2: the scope and the overlap choice; W-177: the rebalancing sheet; W-191: the proposed funds' sheet, as ui/wiring.ts
       const fileName = workbookFileName(vm, extra?.scope?.filePart ?? null);
       last.xlsx = { fileName, bytes };
       return finish('xlsx', vm, bytes, fileName);

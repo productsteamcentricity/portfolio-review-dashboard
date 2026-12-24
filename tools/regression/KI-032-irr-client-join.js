@@ -163,7 +163,7 @@ checkClient('sample names', r, B, null, null, 'Not joined to a client in the IRR
 /* 9. no IRR client near the name: the plain "no transactions" note, unchanged */
 r = runCase({ base: { [B]: 'Meera Iyer' }, irr: {}, drop: [B] });
 counts('no transactions', r, { exact: 1, variant: 0, refused: 0, none: 1 });
-checkClient('no transactions', r, 'Meera Iyer', null, null, '§ No transactions for this client in the IRR file: XIRR/BMXIRR are the base file\'s, CMV-weighted.');
+checkClient('no transactions', r, 'Meera Iyer', null, null, '§ No transactions for this client in the IRR file: each holding\'s XIRR/BMXIRR is the base file\'s; the Grand Total averages them by market value.');
 ok(String(r.m.clients.find(c => c.name === 'Meera Iyer').irrNote).indexOf('Not joined') < 0, 'no transactions: no "Not joined" sentence when no IRR client was near');
 
 /* Round 2 (financial review of d12eeeb): the marker words in brackets, the H.U.F. and U/G spellings, other holders

@@ -56,7 +56,8 @@ How the kit reads each side:
   on this PC like the rest of the report.
 - **Client XIRRs.** A client XIRR is compared only when both sides have one from the IRR file. The live page's Grand Total
   for a client it cannot resolve is a weighted average and is skipped (listed in the notes). So is a new-build client with
-  no flows.
+  no flows. For a client joined by its exact name the kit also stops if that Grand Total is not the Fund IRR sheet's
+  client row (CR-0028).
 - **The adviser XIRR** has no reference in the live page (`SB-02`). The kit shows it but cannot check it.
 - **Units in the report:** XIRRs as percentages with the difference in basis points; market value in Crore; contributions
   in percentage points. "Not compared" counts the rows one engine cannot give yet.

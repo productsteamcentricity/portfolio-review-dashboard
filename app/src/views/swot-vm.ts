@@ -27,6 +27,7 @@ import { computeTotals, isIncluded } from '../engine/aggregate/totals.ts';
 import { isDirectEquityProduct } from '../engine/match/resolve-holdings.ts';
 import { isCommodityHolding } from '../engine/classify/commodity.ts';
 import { formatDay } from '../engine/dates.ts';
+import { sleeveXirr } from '../engine/returns/sleeve-xirr.ts';
 import { swotOf, swotShown, type SwotBook, type SwotHolding, type SwotMode, type SwotPerfBucket, type SwotResult, type SwotShown, type SwotWeight } from '../observations/swot.ts';
 import { LOOKTHROUGH_FAILED_LEAD, NO_LOOKTHROUGH_LEAD } from './observations-vm.ts';
 import { glanceOf, glanceShown, type GlanceBook, type GlanceResult, type GlanceShown } from '../observations/glance.ts';
@@ -120,6 +121,18 @@ function baseResultOf(key: string, review: Pick<Review, 'holdings' | 'clients' |
   return scope ? computeScopeReturns(scope, null, review.holdings) : null;
 }
 
+/** CR-0028 (KI-535): each asset sleeve of the scope by the sleeve rule (engine/returns/sleeve-xirr.ts), in the holdings' order. */
+function sleevesOf(holdings: readonly Holding[], irr: ReviewReturns | null): NonNullable<SwotBook['sleeves']> {
+  const by = new Map<string, Holding[]>();
+  for (const h of holdings) { const a = swotHoldingOf(h).asset; const g = by.get(a); if (g) g.push(h); else by.set(a, [h]); }
+  const out: Record<string, { cmv: number; xirr: number | null; bmXirr: number | null; coverage: number | null }> = {};
+  for (const [a, hs] of by) {
+    const s = sleeveXirr(hs, irr?.holdingFlows ?? null);
+    out[a] = { cmv: hs.reduce((x, h) => x + (num(h.cmv) ?? 0), 0), xirr: num(s.fund), bmXirr: num(s.bench), coverage: s.one ? null : s.coverage };
+  }
+  return out;
+}
+
 /** The SWOT input of one scope: the scope's own figures, or null for a scope the caller must say is the family's. */
 export function swotBookOf(inp: Omit<SwotInputs, 'mode'>, scope: ScopeLookthrough | null): SwotBook | null {
   const ids = scope ? new Set<string>(scope.basis.holdingIds) : null;
@@ -144,6 +157,7 @@ export function swotBookOf(inp: Omit<SwotInputs, 'mode'>, scope: ScopeLookthroug
     amcBreaches: scope ? scope.amc.houses.flatMap((h) => { const p = num(h.pct); return h.breach === true && p !== null ? [{ k: h.name, pct: p }] : []; }) : [],
     perf: perfOf(inp.performance, new Set(holdings.map((h) => h.id))),
     drags: dragsOf(inp.irrReturns, scope ? scope.basis.key : 'family', inp.review),
+    sleeves: sleevesOf(holdings, inp.irrReturns),
   };
 }
 

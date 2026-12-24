@@ -193,7 +193,7 @@ describe('applyHoldingReturns: one place, any order of loading (D213 (4))', () =
     assert.ok(marked.includes(FOCUSED) && !marked.includes(UNTOUCHED), marked.join(', '));
     assert.ok(client.notes.some((n) => n.startsWith(`${SAMEDAY}: XIRR from the IRR file is blank.`)), client.notes.join(' | '));
     const b = vm.clients.find((c) => c.key === cB)!;
-    assert.equal(b.caption, XIRR_CAPTION.rows); // its holding is from the IRR file, its subtotals weighted by market value
+    assert.equal(b.caption, XIRR_CAPTION.all); // CR-0028: its one holding is from the IRR file, and no row is an average
   });
 });
 

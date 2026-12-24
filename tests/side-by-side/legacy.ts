@@ -124,6 +124,12 @@ export function runLegacy(input: SbsInput): SbsSide {
     const g = (c.rows as Any[]).find((r) => r.level === 'grand');
     if (!g) continue;
     if (g.xcov != null) { weighted.push(String(c.name)); continue; }
+    // the extra check of CR-0028: for a client joined by its exact name the Grand Total is the Fund IRR sheet's client row
+    if (c.irrJoin === 'exact') {
+      const f = (m.irr as Any[]).find((r) => r.level === 1 && String(r.label).trim().toLowerCase() === String(c.name).trim().toLowerCase());
+      const off = (a: Any, b: Any) => (a == null) !== (b == null) || (a != null && Math.abs(a / 100 - b) > 1e-12);
+      if (f && (off(g.xirr, f.fund) || off(g.bmxirr, f.bench))) throw new Error(`legacy: the Grand Total of ${String(c.name)} is not its Fund IRR sheet row`);
+    }
     scopes.push({ key: `client | ${labelKey(c.name)}`, kind: 'client', label: String(c.name), xirr: g.xirr == null ? null : g.xirr / 100, bmxirr: g.bmxirr == null ? null : g.bmxirr / 100 });
   }
   if (weighted.length) notes.push(`legacy: ${weighted.length} client(s) without a transaction XIRR from the IRR file (their Grand Total is a weighted average and is not compared): ${weighted.join(', ')}.`);

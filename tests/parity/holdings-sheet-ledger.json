@@ -4,7 +4,7 @@
   "legacy": "index.html 07_engine.js computeReview().clients (1815-1880), through tools/engine-host.js",
   "new": "app/src/engine/aggregate/holdings-sheet.ts computeHoldingsSheets",
   "test": "tests/parity/holdings-sheet.parity.test.ts",
-  "notes": "Every difference here follows from a decision the base-file and aggregation ledgers already record; each entry names it. The sheets themselves add no difference of their own.",
+  "notes": "Every difference here follows from a decision the base-file and aggregation ledgers already record; each entry names it. The sheets themselves add no difference of their own. CR-0028 (KI-535): both dashboards give an asset or product row of several holdings by one sleeve rule (the pooled transactions of its holdings that have them, at least 90% of its value), so HS-05 is now the Grand Total row only.",
   "entries": [
     {
       "id": "HS-01", "kind": "row", "field": ["xirr", "bmXirr", "xirrCoverage", "bmXirrCoverage"],
@@ -32,9 +32,9 @@
     },
     {
       "id": "HS-05", "kind": "row", "field": ["xirr", "bmXirr"],
-      "fixtures": ["syn-negative-cmv", "family-a-negative-cmv"], "labels": ["asset:Equity", "grand:Grand Total"],
+      "fixtures": ["syn-negative-cmv", "family-a-negative-cmv"], "labels": ["grand:Grand Total"],
       "class": "correction", "reference": "MOD-05's financial review of M3b, N3 (27 Nov 2026); KI-006",
-      "description": "A subtotal whose holdings with an XIRR (or BMXIRR) have market values of both signs is blank, NOT COMPARABLE: a CMV-weighted average with weights of both signs can fall outside every member's rate (CMVs of 1.0000001 and -1 gave -19,99,99,989.88%). The legacy printed the weighted figure. A subtotal whose holdings with the rate are of one sign keeps its average, as the legacy (a single holding of negative value gives its own rate)."
+      "description": "A Grand Total whose holdings with an XIRR (or BMXIRR) have market values of both signs is blank, NOT COMPARABLE: a CMV-weighted average with weights of both signs can fall outside every member's rate (CMVs of 1.0000001 and -1 gave -19,99,99,989.88%). The legacy printed the weighted figure. A Grand Total whose holdings with the rate are of one sign keeps its average, as the legacy."
     }
   ]
 }

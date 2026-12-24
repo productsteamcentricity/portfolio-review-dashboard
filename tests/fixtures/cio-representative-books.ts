@@ -206,7 +206,7 @@ export function rep8(): RepCase {
   ];
   return {
     id: 'rep-8', ipsProfile: 1, title: 'Rs 25 Cr: a gold ETF (Rs 8 Cr) carries the gain; three equity funds trail their benchmarks; a bond fund', book,
-    note: 'Built to show a good headline return that one holding earns, and a gold ETF read against a money-market rate. Hand arithmetic: gain = value 25 less cost (3.2+4.7+3.8+2.6+4.4 = 18.7) = Rs 6.3 Cr; the gold ETF\'s gain 8 - 3.2 = Rs 4.8 Cr is 76.19% of it from 32.00% of the book. Commodities 8/25 = 32.00%, 22 points (Rs 5.5 Cr) above the 10% top of the Balanced band; the rest gain 25 - 8 - (18.7 - 3.2) = Rs 1.5 Cr on Rs 15.5 Cr invested, 9.68%.',
+    note: 'Built to show a good headline return that one holding earns, and a gold ETF read against a money-market rate. Hand arithmetic: gain = value 25 less cost (3.2+4.7+3.8+2.6+4.4 = 18.7) = Rs 6.3 Cr; the gold ETF\'s gain 8 - 3.2 = Rs 4.8 Cr is 76.19% of it from 32.00% of the book. Commodities 8/25 = 32.00%, 22 points (Rs 5.5 Cr) above the 10% top of the Balanced band; the rest gain 25 - 8 - (18.7 - 3.2) = Rs 1.5 Cr on Rs 15.5 Cr invested, 9.68%. No transactions file, so the Equity sleeve (three funds, 12/25 = 48.00%) has no XIRR of its own; the two one-holding sleeves with one hold 13/25 = 52.00%, under the 90% the SWOT\'s standout sentence needs (CR-0028).',
   };
 }
 

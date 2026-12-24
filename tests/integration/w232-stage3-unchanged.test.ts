@@ -34,10 +34,20 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // with step 1 (12a51c84): every slide of the 20 deck-scan families and of ZULU and YANKEE is the same, or the same once its
 // title band, gold rule, foot band and logo are set aside (now the layout's, CR-0022), C-44 to C-53 included; notes and every
 // other part equal. The two-families workbooks differ only in the Audit Log line about the deck (its bytes and SHA-256).
-const BEFORE_DECKS = '31a336521969d9412ad6c7010f2d77276c30368045a745b66bb745a854cdc037';
+// W-246 (CR-0028 and its round 2, KI-535): re-pinned from the printed values. The decks move by their holdings slides (C-21:
+// a row of several holdings is the XIRR of the pooled transactions of its holdings whose own flows give a rate, else a dash
+// with the reason) and the workbooks by their client holdings sheets and Observations sheet (SWOT S6, O9) and by the Audit
+// Log lines that carry the earlier exports' digests; no section 4 (vm) digest moves.
+// Round 3 (the owner's ruling of 23 Dec 2026, "Keep the Grand Total as it is today"): re-pinned again from the printed values.
+// The Grand Total cells are main's; the asset and product rows (the sleeve rule) and the captions keep these off main's digests.
+// Compared part by part on family-a: only the holdings slides, the client sheets and the Audit Log's digest lines move.
+// Round 7 (D277: the SWOT's S6 and O9 only where the sleeves with a figure hold 90% of the value): re-pinned from the printed
+// values. Compared part by part with round 6 (847680a6): the decks of F06-no-benchmark, F07-stale-monitors and F14-gold-and-cash
+// move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
+const BEFORE_DECKS = 'c1bb92066708c2de6263afb6915f313797b5211a24da28f1784fccc13497d48d';
 const BEFORE_TWO = [
-  'pptx ac0831cf3c00b2ff66a02020a101dcd9ee0ef2a539b680a6c1cad38b875a24f8 xlsx aa9c0a649a4ed5b5627bd138819c169c3e39fbc1b5a717aa57545ea5f391fe47',
-  'pptx 31a1c3e86a3e65cd7e6b38ea9c905abbb19077503b49e8193df1105f304ee2f9 xlsx f7ba6941e078c609976da91ddc1cf5253f6925f3925e83fc862897a0634ab3a9',
+  'pptx 15ac9e3ef77a0603a04421f9637c5b55acfe336070f8fc370d97c26e83baa689 xlsx 4161a8e9b940461adb7444149ddc06b6015c2f83c155c2386fe95211e0ce6942',
+  'pptx 7a5c3e41ee050b8a46503fa06664a4e7df456043b7c49ece0d4d92f73e7f511f xlsx 102e75cbce98de9d88d48fb20ac2cf4014451638d0199bd9d2cabcff85d93915',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */

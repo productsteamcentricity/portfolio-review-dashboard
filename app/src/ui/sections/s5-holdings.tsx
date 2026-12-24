@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import type { AppState, Store } from '../store.ts';
 import type { HoldingsColumnId } from '../../views/holdings.ts';
-import { buildHoldingsVM, irrHookFrom } from '../../views/holdings.ts';
+import { buildHoldingsVM } from '../../views/holdings.ts';
 import { Group } from '../components/group.tsx';
 import { S5Performance } from './s5-performance.tsx';
 import { S5MfAnalysis } from './s5-mf-analysis.tsx'; // W-181: MF Analysis, below Performance
@@ -19,7 +19,7 @@ const LEVEL_CLASS: Readonly<Record<string, string>> = { asset: 'row-asset', prod
 export function S5Holdings({ store, state }: { store: Store; state: AppState }) {
   const review = state.review;
   const irrReturns = state.irr.returns;
-  const vm = useMemo(() => (review ? buildHoldingsVM(review, { irr: irrHookFrom(irrReturns) }) : null), [review, irrReturns]);
+  const vm = useMemo(() => (review ? buildHoldingsVM(review, { returns: irrReturns }) : null), [review, irrReturns]);
   const [hidden, setHidden] = useState<ReadonlySet<HoldingsColumnId>>(new Set());
   // M10 (W-45): Screener scores and ranks arrive in this section (sections.json); without a stored pack it says so.
   const absence = screenerAbsence(state.screener);
