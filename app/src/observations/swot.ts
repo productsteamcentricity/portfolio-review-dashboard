@@ -76,6 +76,17 @@ export type SwotBook = {
   sleeves?: Readonly<Record<string, { cmv: number; xirr: number | null; bmXirr: number | null; coverage: number | null }>>;
 };
 
+/** CR-0028 round 4 (D277, the Moderator's decision of 24 Dec 2026): a sentence that ranks the asset sleeves (S6, O9) is
+ *  stated only when the sleeves with the figures it compares (`has`) hold at least 90% of the scope's market value, the
+ *  owner's 90% cover rule: in whole paisa, so exactly 90% counts. The sleeves without one are what is measured (at most a
+ *  tenth), so with a figure on every sleeve the sentence stands whatever their values. */
+export function sleevesRankable(sleeves: SwotBook['sleeves'], totalCmv: number, has: (g: { xirr: number | null; bmXirr: number | null }) => boolean): boolean {
+  const paisa = (cr: number): number => Math.round(cr * 1e9);
+  let without = 0;
+  for (const g of Object.values(sleeves ?? {})) if (!has(g)) without += Math.abs(paisa(g.cmv));
+  return without * 10 <= paisa(totalCmv);
+}
+
 /** CR-0028: the share of a sleeve's value its figure rests on, as the sentences state it below 100%. */
 const onShare = (c: number | null): string | null => (c !== null && c < 1 ? `${Math.max(90, Math.min(99, Math.floor(c * 100 + 1e-9)))}%` : null); // CR-0028 round 2: a sleeve shown, so 90% to 99%
 
@@ -186,7 +197,7 @@ export function swotOf(b: SwotBook): SwotResult {
       const xirr = g.xirr, bm = g.bmXirr, w = g.cmv / total * 100;
       if (w >= 10 && xirr - bm >= 0.5 && (best === null || xirr - bm > best.xirr - best.bm)) best = { a, xirr, bm, w, on: onShare(g.coverage) };
     }
-    if (best) out.strengths.push(fact('S6', `The ${best.a} sleeve (${pct2(best.w)} of the book) is the standout performer, at ${pct2(best.xirr)} XIRR versus its blended benchmark ${pct2(best.bm)}${best.on ? `, on the ${best.on} of its value that has transactions` : ''}.`));
+    if (best && sleevesRankable(b.sleeves, total, (g) => g.xirr !== null && g.bmXirr !== null)) out.strengths.push(fact('S6', `The ${best.a} sleeve (${pct2(best.w)} of the book) is the standout performer, at ${pct2(best.xirr)} XIRR versus its blended benchmark ${pct2(best.bm)}${best.on ? `, on the ${best.on} of its value that has transactions` : ''}.`));
   }
 
   // ---- WEAKNESSES ----
@@ -272,7 +283,7 @@ export function swotOf(b: SwotBook): SwotResult {
     const slv = new Map<string, { xirr: number; w: number; on: string | null }>();
     for (const [a, g] of Object.entries(b.sleeves ?? {})) if (g.xirr !== null) slv.set(a, { xirr: g.xirr, w: g.cmv / total * 100, on: onShare(g.coverage) });
     const ks = [...slv.keys()];
-    if (ks.length >= 2) {
+    if (ks.length >= 2 && sleevesRankable(b.sleeves, total, (g) => g.xirr !== null)) {
       const big = sorted(ks, (x, y) => slv.get(y)!.w - slv.get(x)!.w)[0]!;
       const best = sorted(ks, (x, y) => slv.get(y)!.xirr - slv.get(x)!.xirr)[0]!;
       const B = slv.get(big)!, T = slv.get(best)!;

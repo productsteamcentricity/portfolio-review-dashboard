@@ -2664,6 +2664,9 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     /* round 2: market value in whole paisa (1 Crore = 10^9 paisa), so the 90% test is exact in integers (90.00% is shown,
        89.9991% is not); exact for a row of up to 90,000 Crore */
     function sleevePaisa(cr){ return Math.round(cr*1e9); }
+    /* CR-0028 round 4 (D277): a sentence that ranks the asset sleeves is stated only when the sleeves with the figures it
+       compares hold at least 90% of the scope's market value (whole paisa; `without` = the values of the sleeves with none) */
+    function sleevesRankable(without,totalCr){ return without.reduce(function(s,v){ return s+Math.abs(sleevePaisa(v)); },0)*10<=sleevePaisa(totalCr); }
     function sleeveXirr(hs){
       if(hs.length===1){ var h1=hs[0];
         return {one:true, f:h1.xirrFrac, b:h1.bmxirrFrac, cov:null, bc:null, why:null, bwhy:null}; }
@@ -3476,8 +3479,8 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     (function(){
       /* CR-0028: each sleeve's XIRR and BMXIRR by the sleeve rule (sleeveXirr), never the holdings' figures averaged */
       var _slvS={}; rows.forEach(function(h){ var a=h.asset||"Other"; (_slvS[a]||(_slvS[a]={hs:[],cmv:0})).hs.push(h); _slvS[a].cmv+=h.cmvCr||0; });
-      var _bestS=null; Object.keys(_slvS).forEach(function(a){ var g=_slvS[a], s=sleeveXirr(g.hs); if(s.f==null||s.b==null) return; g.xirr=s.f*100; g.bm=s.b*100; g.w=g.cmv/totalCMV*100; g.cov=s.cov; if(g.w>=10 && (g.xirr-g.bm)>=0.5 && (_bestS==null||(g.xirr-g.bm)>(_bestS.xirr-_bestS.bm))) _bestS={a:a,xirr:g.xirr,bm:g.bm,w:g.w,cov:g.cov}; });
-      if (_bestS){
+      var _bestS=null, _noS=[]; Object.keys(_slvS).forEach(function(a){ var g=_slvS[a], s=sleeveXirr(g.hs); if(s.f==null||s.b==null){ _noS.push(g.cmv); return; } g.xirr=s.f*100; g.bm=s.b*100; g.w=g.cmv/totalCMV*100; g.cov=s.cov; if(g.w>=10 && (g.xirr-g.bm)>=0.5 && (_bestS==null||(g.xirr-g.bm)>(_bestS.xirr-_bestS.bm))) _bestS={a:a,xirr:g.xirr,bm:g.bm,w:g.w,cov:g.cov}; });
+      if (_bestS && sleevesRankable(_noS,totalCMV)){   /* round 4 (D277) */
         SW.strengths.push("The "+_bestS.a+" sleeve ("+pct2(_bestS.w)+" of the book) is the standout performer, at "+pct2(_bestS.xirr)+" XIRR versus its blended benchmark "+pct2(_bestS.bm)+((_bestS.cov!=null&&_bestS.cov<1)?(", on the "+sleevePct(_bestS.cov,true)+" of its value that has transactions"):"")+".");
       }
     })();
@@ -3579,9 +3582,9 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     }
     (function(){
       /* CR-0028: each sleeve's XIRR by the sleeve rule (sleeveXirr), never the holdings' figures averaged */
-      var _slv={}, _sg={}; rows.forEach(function(h){ var a=h.asset||"Other"; (_sg[a]||(_sg[a]={hs:[],cmv:0})).hs.push(h); _sg[a].cmv+=h.cmvCr||0; });
-      Object.keys(_sg).forEach(function(a){ var s=sleeveXirr(_sg[a].hs); if(s.f!=null) _slv[a]={xirr:s.f*100,w:_sg[a].cmv/totalCMV*100,cov:s.cov}; });
-      var _ks=Object.keys(_slv); if(_ks.length<2) return;
+      var _slv={}, _noO=[], _sg={}; rows.forEach(function(h){ var a=h.asset||"Other"; (_sg[a]||(_sg[a]={hs:[],cmv:0})).hs.push(h); _sg[a].cmv+=h.cmvCr||0; });
+      Object.keys(_sg).forEach(function(a){ var s=sleeveXirr(_sg[a].hs); if(s.f!=null) _slv[a]={xirr:s.f*100,w:_sg[a].cmv/totalCMV*100,cov:s.cov}; else _noO.push(_sg[a].cmv); });
+      var _ks=Object.keys(_slv); if(_ks.length<2 || !sleevesRankable(_noO,totalCMV)) return;   /* round 4 (D277) */
       var _on=function(g){ return (g.cov!=null&&g.cov<1)?(" on "+sleevePct(g.cov,true)+" of its value"):""; };
       var _big=_ks.slice().sort(function(a,b){return _slv[b].w-_slv[a].w;})[0];
       var _best=_ks.slice().sort(function(a,b){return _slv[b].xirr-_slv[a].xirr;})[0];
