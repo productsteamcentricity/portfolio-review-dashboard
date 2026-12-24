@@ -3,7 +3,7 @@
 - **Asked:** 21 Dec 2026, the owner: "I will share the model portfolios and you can store the category allocation for the three
   profiles same and give the analyst an option to choose between balanced, conservative and growth and post that analyst can
   still choose and enter their own numbers."
-- **Status:** in review, in one combined release, `release/batch-4` (CR-0020 stages 2 and 3 and the current dashboard's pages 1 and 2, CR-0022, CR-0025 and CR-0027 together), until the Moderator marks it published (branch `feat/cr0025-model-profiles`, merged with
+- **Status:** published on 23 Dec 2026 (PR #281, main `6234b7c`), in one release with CR-0020, CR-0022 and CR-0027 (branch `feat/cr0025-model-profiles`, merged with
   main of 21 Dec 2026, which carries the CIO observation pages, CR-0020). The owner confirmed on 22 Dec 2026: three profiles,
   Growth at 80% to 100% equity (the Aggressive bands under the name Growth), the two middle profiles dropped. The owner's model portfolios have not arrived: the mechanism is
   built so that only the data file changes when they do. `index.html` is unchanged; the current dashboard follows only on the

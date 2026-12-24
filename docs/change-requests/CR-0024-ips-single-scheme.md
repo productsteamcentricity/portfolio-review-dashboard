@@ -3,7 +3,7 @@
 - **Asked:** 21 Dec 2026 (the delegated decision D246 on the single-scheme limit, CR-0020's review); round 2 the same day (D254,
   after the independent review): the row is about schemes only, a scheme the matcher splits joins by its name, and the slides keep
   the row on one line.
-- **Status:** published on 21 Dec 2026 (PR #278); in review; built on `fix/cr0024-ips-single-scheme`, both dashboards in one change; joined with CR-0021 and CR-0023 on
+- **Status:** published on 21 Dec 2026 (PR #278, main `3904cfe`); built on `fix/cr0024-ips-single-scheme`, both dashboards in one change; joined with CR-0021 and CR-0023 on
   `feat/live-batch-3` (21 Dec 2026), where its script is applied after CR-0023's (the same page in either order).
 - **Why:** a single-scheme limit is about one exposure. At family scope a scheme held by two members, or on two rows of the base file
   (two folios with different distributors, the Regular and the Direct plan), is one exposure.

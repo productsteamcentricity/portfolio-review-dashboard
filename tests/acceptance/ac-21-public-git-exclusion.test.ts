@@ -1,4 +1,4 @@
-// covers: AC-21 BR-4.3
+// covers: AC-21 BR-4.3 E-136 BR-1.6
 // Acceptance case AC-21, public Git exclusion (a PROOF piece: tests only, no app or script change). The repository is public, so
 // nothing private may reach it. The checks run the real scanner (scripts/validation/prepush-scan.mjs, with its pack rule
 // scripts/validation/pack-content-scan.mjs) and the real .gitignore on THROWAWAY git repositories made under the temp folder

@@ -2,12 +2,10 @@
 
 - **Asked:** 18 Dec 2026 (the owner's order for a CIO-grade reading of a portfolio: what needs attention, what is right, what
   must be confirmed first, each traceable to its evidence).
-- **Status:** pages 1 and 2 in review on `main` (brought there as one squashed change with its review fixes,
-  `release/cio-pages-r7`). Stages 2 and 3 (the eight further pages below) in review on `release/cio-screens-r1`, brought over
-  from their working branch as one squashed change on top of `main`, with the points the reviews left open; not released until
-  the owner asks. These eight pages are on the new dashboard only. On the integration branch `release/batch-4` they are
-  stacked with the current dashboard's pages 1 and 2 (part B below), the IPS rows of CR-0027, the logos of CR-0022 and the
-  model profiles of CR-0025.
+- **Status:** published. Pages 1 and 2 on the new dashboard: 21 Dec 2026, PR #280, main `c5875a1`. Stages 2 and 3 (the eight
+  further pages below, new dashboard only) and pages 1 and 2 on the current dashboard (part B below): 23 Dec 2026,
+  PR #281, main `6234b7c`, in one release with CR-0022, CR-0025 and CR-0027. The follow-ups of W-247 (below): 23 Dec 2026,
+  PR #282, main `ca3efe9`.
 - **Why:** the review meeting needs the few matters that deserve the room's time, said in plain words, sized, and shown with the
   holdings and figures they rest on, in place of a list of rule cards.
 
@@ -83,9 +81,9 @@ with no ratio is counted at nil), so every page that states a coverage of one re
   own figures.
 - One independent review of code and finance for each round; its follow-ups are either fixed here or listed below.
 
-## The current dashboard (part B; in review)
+## The current dashboard (part B; published 23 Dec 2026, PR #281)
 
-- **Status:** in review, in one combined release, `release/batch-4` (CR-0020 stages 2 and 3 and the current dashboard's pages 1 and 2, CR-0022, CR-0025 and CR-0027 together), until the Moderator marks it published; built on `feat/cio-live-r4`, stacked on
+- **Status:** published on 23 Dec 2026 (PR #281, main `6234b7c`), in one release with CR-0022, CR-0025 and CR-0027; built on `feat/cio-live-r4`, stacked on
   CR-0027. CR-0027 round 4 (the owner's arbitrage rulings of 22 Dec 2026) reaches these pages through the shared allocation rule
   the adapter imports (the insights bundle rebuilt, `insights-b8c897e0.js`). The new dashboard's pages above are unchanged by it.
 - **Where:** "Portfolio Observations" opens the Portfolio Update section and "Funds doing the same job" follows the Overlap tab;
@@ -129,7 +127,7 @@ with no ratio is counted at nil), so every page that states a coverage of one re
 - **Checks:** `tools/regression/CR-0020-cio-pages.js`; `tests/parity/cio-live-ips.test.ts` (no CIO sentence contradicts the
   same scope's IPS rows, or the IPS and Asset Allocation slides of the same deck); the adapter and deck-plan unit tests.
 
-## Follow-ups closed (W-247, 22 Dec 2026; in review, released after release/batch-4)
+## Follow-ups closed (W-247; published 23 Dec 2026, PR #282)
 
 - **Amounts beside a limit (KI-539).** A cost in basis points beside the ceiling prints on the side its verdict takes (one to four
   decimals, the first that does, when the whole figure would sit on the ceiling), and an amount across a limit never prints as nil: basis points above
