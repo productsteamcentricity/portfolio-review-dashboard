@@ -4,6 +4,18 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Fixed (W-256, KI-555, CR-0029 addendum; in review)
+- **The IPS cost row's rule covers every ceiling from 1 to 1000 bps,** the range the new dashboard accepts for an analyst's own
+  ceiling: on the ceiling is inside, 0.0001 basis points or more above it is a breach. Against a ceiling above 200 bps the
+  allowance of the four-decimal rounding (`app/src/engine/ips.ts` roundBp4, which is handed the ceiling) is held at a fifth of the
+  last decimal. Against a ceiling of up to 200 bps, so at every profile's (50 to 110), the verdict, the printed cost and the printed
+  distance are unchanged for every cost from 0 to 1000 bps, and the two dashboards print the same. Tests:
+  `tests/unit/engine/ips-cost-ceiling-range.test.ts`, `tests/integration/w251-ips-cost-ceiling.test.ts`. KI-561 opened. Record:
+  [CR-0029](docs/change-requests/CR-0029-ips-cost-ceiling.md).
+- `index.html` MD5 `77FC6BF57297A467856CB34517FF44E0` (main) → `75C6A78BC65B0E59346D86ABFBDB8510` (15,879,773 → 15,879,867 bytes,
+  SHA-256 `1c3da7f01d17893758c3bfcc1f937a497ab551b03c5e7a33d4da1baa5f3045b9`): the insights bundle rebuilt (`insights-0faf2632.js`) and
+  swapped by `tools/patches/2026-12-25-w256-ips-cost-ceiling-range.js` and `2026-12-25-w256-ips-cost-ceiling-range2.js`.
+
 ### Changed (CR-0028, both dashboards; in review)
 - **The XIRR and BMXIRR of an asset class or product row of several holdings** (the holdings tables, the client sheets and the
   client holdings slides; the SWOT sleeve sentences) are the XIRR of the pooled transactions of the row's holdings that have
@@ -36,6 +48,10 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **The Pages workflow also runs when a data file the new app's build reads changes** (KI-557): its push trigger names the 28 files of
   `data/refdata/` and `data/owner/`, and `tests/next/pages-workflow.test.mjs` holds the list equal to what the build reads. What is
   published, and where, is unchanged.
+
+### Tests (W-256; both pages and the workflow files unchanged; in review)
+- **The CI workflow's triggers carry no path filter:** `tests/validation/ci-workflow.test.mjs` fails if the `pull_request` or the `push`
+  trigger of `.github/workflows/ci.yml` holds `paths` or `paths-ignore`, in block or inline form, so no change can skip the tests.
 
 ### Documentation (W-253, 23 Dec 2026)
 - **Records brought up to PR #283:** PROJECT_STATE, the change requests, the decision log, KNOWN_ISSUES (KI-539, KI-540, KI-544,

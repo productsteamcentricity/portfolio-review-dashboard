@@ -4851,7 +4851,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, aiaOvBands:AIA_OV_BANDS,
     fmt:{pct2:pct2,cr2:cr2,ws:ws}
   };
-  /* CR-0020 (W-206): the shared insight engine (insights-e486d489.js, SHA-256 e486d489e006ae1fa9f9ef094887a022fc36aa60255edc09590bdcb8cce66c95), built by
+  /* CR-0020 (W-206): the shared insight engine (insights-0faf2632.js, SHA-256 0faf26324ca25101cf84e6dbcea77096ba46e418b95b081d98a61bafd14bf33a), built by
      scripts/build-insights-legacy.mjs from app/src/insights; never edit it here. The glue hands the adapter this
      engine's company key (normCo) and builds the stock index once per STOCK_RET.
      W-221: the asset is ES2015 syntax (the oldest the build can write); it is evaluated inside try, and every call into it
@@ -14131,14 +14131,15 @@ var __CIO_INSIGHTS = (() => {
     const r = parseIpsRange(band);
     if (!r) return null;
     const x = inUnit(v, unit);
-    const shown = unit === "bps" ? roundBp4(x) : Number(x.toFixed(2));
+    const shown = unit === "bps" ? roundBp4(x, r.max) : Number(x.toFixed(2));
     if (shown >= r.min && shown <= r.max) return 0;
     const at = unit === "bps" ? shown : x;
     return at < r.min ? at - r.min : at - r.max;
   }
-  function roundBp4(x) {
+  function roundBp4(x, ceiling) {
     const y = Math.abs(x) * 1e4;
-    return Math.sign(x) * Math.round(y + 1e-7 * Math.max(1, y)) / 1e4;
+    const allowance = 1e-7 * Math.max(1, y);
+    return Math.sign(x) * Math.round(y + (ceiling > 200 ? Math.min(0.2, allowance) : allowance)) / 1e4;
   }
 
   // app/src/ingest/merge-folios.ts

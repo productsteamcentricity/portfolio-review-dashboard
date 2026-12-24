@@ -11,7 +11,8 @@ and #261).
   | #282 | 12:39 | `ca3efe9` | CR-0020 follow-ups (W-247: amounts beside a limit, KI-539; the Single Scheme row's subject, KI-544) and the current deck's package health (W-248, KI-150) | 15,870,478 bytes, MD5 `E1F31C84F471B01997191C73D1AF38F3` | 16,985,835 bytes, SHA-256 `485853088d798e72899cb05e052eff959b015987ecc5235128e1f8800945b124` |
   | #283 | 19:16 | `0d8bef7` | CR-0029 (the IPS cost row against its ceiling, one rule on both, KI-546) | 15,872,275 bytes, MD5 `DF9D2CEC6ED46AAC0A7534B31C10438A` | 16,987,010 bytes, SHA-256 `9d018631ccf62bebffe69125a507acb9c83f8fbeb4b95fb492fbc88afafe321d` |
 
-  After each merge both pages were read back equal to the tested files. Open follow-ups: KI-541, KI-542, KI-550, KI-554, KI-555.
+  After each merge both pages were read back equal to the tested files. Open follow-ups: KI-541, KI-542, KI-550, KI-554, KI-561; KI-555 is
+  fixed (W-256, 25 Dec 2026, in review).
 - **Published on 21 Dec 2026:** PR #278 (`feat/live-batch-3`, main `3904cfe`): CR-0023 (the current dashboard's look-through
   from a record of the holding's own scheme) and CR-0024 (the IPS single-scheme row, both dashboards); the page's MD5
   `CAE808D0191324B7988F5A180114E5A4`. PR #279 (`fix/cr0026-direct-own-name`, main `8b79d4c`): CR-0026, the new dashboard's

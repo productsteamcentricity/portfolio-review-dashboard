@@ -9271,14 +9271,15 @@ var __CIO_INSIGHTS = (() => {
     const r = parseIpsRange(band);
     if (!r) return null;
     const x = inUnit(v, unit);
-    const shown = unit === "bps" ? roundBp4(x) : Number(x.toFixed(2));
+    const shown = unit === "bps" ? roundBp4(x, r.max) : Number(x.toFixed(2));
     if (shown >= r.min && shown <= r.max) return 0;
     const at = unit === "bps" ? shown : x;
     return at < r.min ? at - r.min : at - r.max;
   }
-  function roundBp4(x) {
+  function roundBp4(x, ceiling) {
     const y = Math.abs(x) * 1e4;
-    return Math.sign(x) * Math.round(y + 1e-7 * Math.max(1, y)) / 1e4;
+    const allowance = 1e-7 * Math.max(1, y);
+    return Math.sign(x) * Math.round(y + (ceiling > 200 ? Math.min(0.2, allowance) : allowance)) / 1e4;
   }
 
   // app/src/ingest/merge-folios.ts

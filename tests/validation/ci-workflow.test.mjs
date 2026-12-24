@@ -21,6 +21,15 @@ function jobText(name) {
   return m[1];
 }
 
+/** One trigger of the "on:" block: its own line (without a comment) and every line indented under it. */
+function triggerText(name) {
+  const on = TEXT.match(/^on:[^\S\n]*(?:#.*)?\n((?:(?:[^\S\n]+.*|#.*)?\n)+)/m);
+  assert.ok(on, 'the "on:" block, one trigger a line');
+  const m = on[1].replace(/(^|\s)#.*$/gm, '$1').match(new RegExp(`^  ${name}:.*\\n(?:(?: {3,}.*)?[^\\S\\n]*\\n)*`, 'm'));
+  assert.ok(m, `trigger ${name}`);
+  return m[0];
+}
+
 const runsOf = (job) => [...job.matchAll(/^ {6}(?:- | {2})run: (.+)$/gm)].map((m) => m[1]);
 const TEST_RUN = /^node --test --test-shard=\$\{\{ matrix\.part \}\}\/(\d+) "tests\/\*\*\/\*\.test\.mjs" "tests\/\*\*\/\*\.test\.ts"$/;
 
@@ -48,6 +57,12 @@ describe('ci.yml: the whole suite in two time zones, in parts', () => {
     assert.match(job, /^ {6}fail-fast: false\b/m);
     assert.match(TEXT, /\n {2}pull_request:\n/, 'every pull request, no path filter');
     assert.match(TEXT, /\n {2}push:\n {4}branches: \[main\][^\n]*\n {2}pull_request:/, 'every push to main, no path filter');
+  });
+
+  test('neither pull_request nor push carries a path filter, so no change can skip the tests', () => {
+    for (const name of ['pull_request', 'push']) {
+      assert.doesNotMatch(triggerText(name), /["']?\bpaths(?:-ignore)?["']?\s*:/, `${name}: no paths or paths-ignore`);
+    }
   });
 
   test('the runner gives every file to exactly one part', () => {

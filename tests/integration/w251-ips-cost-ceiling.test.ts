@@ -1,4 +1,4 @@
-// covers: KI-546 KI-539 U-17 CIO-H2C (ticket W251)
+// covers: KI-546 KI-555 KI-539 U-17 CIO-H2C (ticket W251)
 // W-251 (KI-546, the owner's ruling of 23 Dec 2026, "Above 75 is a breach"): the IPS Portfolio Cost row against its ceiling
 // is judged on the figure as computed on both dashboards (75.2 against Max 75 bps is above the ceiling; exactly 75 is
 // inside), and the figure printed beside the verdict is on the verdict's side (KI-539's rule: whole basis points, or the first
@@ -12,6 +12,8 @@
 // Round 2 (D273): the cost is judged at four decimals of a basis point, so 75.00004 is inside and 75.0001 above; and a book of two
 // funds whose ratios are both exactly on the ceiling (a weighted cost that can come out a hair above it in binary arithmetic)
 // reads inside at every ceiling a profile carries on each dashboard (new: 50, 75, 110; current: 50, 60, 75, 90, 110).
+// KI-555: the same rule at an analyst's own ceiling of 500, 750 and 1000 bps, on the new dashboard whole (the current page has no
+// field for an own ceiling).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,11 +40,12 @@ import { IPS_PROFILES } from '../../app/src/engine/ips.ts';
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- the live page is untyped JavaScript
 
 /** The grid, in basis points of the book; the ceiling is the Balanced profile's 75 on both dashboards. */
-const GRID = [74.9, 75, 75.00004, 75.0001, 75.2, 75.49, 75.5, 76] as const;
+const GRID = [74.9, 75, 75.00004, 75.0001, 75.2, 75.49, 75.5, 76, 200.02493, 230.2250292, 247.7550292] as const;   // the last three: KI-555, a cost far above the ceiling
 /** The figure and status each IPS tab must print (the verdict is the status: "Within" or a signed distance). */
 const EXPECTED: Readonly<Record<number, readonly [string, string]>> = {
   74.9: ['75 bps', 'Within'], 75: ['75 bps', 'Within'], 75.00004: ['75 bps', 'Within'], 75.0001: ['75.0001 bps', '+0.0001 bps'], 75.2: ['75.2 bps', '+0.20 bps'],
   75.49: ['75.5 bps', '+0.49 bps'], 75.5: ['76 bps', '+0.50 bps'], 76: ['76 bps', '+1.00 bps'],
+  200.02493: ['200 bps', '+125.03 bps'], 230.2250292: ['230 bps', '+155.23 bps'], 247.7550292: ['248 bps', '+172.76 bps'],
 };
 const FUND = 'Aditya Birla SL Large Cap Fund-Reg(G)';
 const NOV = { text: '30 Nov 2026', day: ymdToDay(2026, 11, 30)! as number };
@@ -53,7 +56,7 @@ const BASE2 = bookBytes(loadSheetJS(), [bookRow({ name: FUND, asset: 'Equity', p
   bookRow({ name: FUND2, asset: 'Debt', product: 'Mutual Funds', cat: 'Liquid', mv: 0.63e11, folio: 'W251-2' })]);
 /** The current page's five ceilings, by its profile index (getIPSData PROFS). */
 const LIVE_CEILINGS = [50, 60, 75, 90, 110] as const;
-type Case = { base: Uint8Array; ratios: Record<string, number>; ceiling: number };
+type Case = { base: Uint8Array; ratios: Record<string, number>; ceiling: number; own?: boolean };
 const one = (bps: number): Case => ({ base: BASE, ratios: { [FUND]: bps }, ceiling: 75 });
 /** The raw weighted cost each page computed, in basis points (round 2: the two-fund books). */
 const raw: Array<{ page: string; ceiling: number; bps: number }> = [];
@@ -74,10 +77,11 @@ async function newSide(c: Case): Promise<Side | null> {
   store.dispatch({ type: 'accept' });
   store.dispatch({ type: 'as-on', day: NOV.day });
   for (const [name, bps] of Object.entries(c.ratios)) store.dispatch({ type: 'cost-er', name, bps });
+  if (c.own) store.dispatch({ type: 'ips-limit', key: 'portCost', band: { min: 0, max: c.ceiling } });
   const vmAt = (profile: number) => { const s = store.get(); return ipsVMOf({ review: s.review!, lookthrough: s.lookthrough.result, choice: s.cost, erTable: ER, profile, overrides: s.ipsAdjust.overrides }); };
   const p = IPS_PROFILES.findIndex((_, i) => vmAt(i).rows.find((r) => r.key === 'portCost')!.band === `Max ${c.ceiling} bps`);
   if (p < 0) return null;
-  store.dispatch({ type: 'ips-profile', profile: p });
+  if (!c.own) store.dispatch({ type: 'ips-profile', profile: p });   // an own band stands on the profile it was set on
   const s = store.get();
   const vm = vmAt(s.ipsProfile);
   const row = vm.rows.find((r) => r.key === 'portCost')!;
@@ -179,6 +183,31 @@ for (const ceiling of LIVE_CEILINGS) {
       }
     }
     assert.equal(n === null, ![50, 75, 110].includes(ceiling), 'the new dashboard carries 50, 75 and 110');
+  });
+}
+// KI-555: an analyst's own ceiling, up to the highest the new dashboard accepts
+for (const ceiling of [500, 750, 1000]) {
+  test(`KI-555: an own ceiling of ${ceiling} bps on the new dashboard: on it is inside, 0.0001 bps above it is above`, async () => {
+    const at = (bps: number): Case => ({ base: BASE, ratios: { [FUND]: bps }, ceiling, own: true });
+    const cases: ReadonlyArray<readonly [Case, string, string]> = [
+      [at(ceiling), `${ceiling} bps`, 'Within'],
+      [{ base: BASE2, ratios: { [FUND]: ceiling, [FUND2]: ceiling }, ceiling, own: true }, `${ceiling} bps`, 'Within'],
+      [at(ceiling + 0.0001), `${ceiling}.0001 bps`, '+0.0001 bps'],
+      [at(ceiling + 0.2), `${ceiling}.2 bps`, '+0.20 bps'],
+    ];
+    for (const [c, actual, status] of cases) {
+      const n = (await newSide(c))!;
+      assert.equal(n.band, `Max ${ceiling} bps`);
+      assert.deepEqual([n.actual, n.status], [actual, status], 'the IPS tab');
+      assert.deepEqual(n.slide.map((x) => x.trim()), [actual, status], 'slide C-12');
+      // 0.0001 bps above is no material sum on this book, so no page states it; every other case has a sentence that reads the cost
+      assert.equal(n.cio.length > 0, !actual.includes('.0001'), `the CIO sentences on the cost at ${actual}: ${n.cio.length}`);
+      for (const s of n.cio) {
+        const r = readSentence(s.replace(/(\d),(?=\d{3})/g, '$1'));   // a sentence groups its digits: 1,000
+        if (r.above !== null) assert.equal(r.above, status !== 'Within', `the CIO sentence states the row's verdict: ${s}`);
+        if (r.bps !== null) assert.equal(`${r.bps} bps`, actual, `the CIO sentence prints the row's figure: ${s}`);
+      }
+    }
   });
 }
 test('W-251 round 2: the two-fund books reach a weighted cost a hair above the ceiling (the case is exercised)', () => {
