@@ -11,8 +11,8 @@
    dashboard does the same (app/src/observations/swot.ts, sleevesRankable).
 
    Anchors are taken byte for byte from the page's blocks, each exactly once; a
-   second run writes nothing. Pinned by tools/regression/CR-0028-sleeve-xirr.js
-   and tests/parity/swot-sleeve-cover.parity.test.ts.
+   second run writes nothing. Pinned by
+   tests/parity/swot-sleeve-cover.parity.test.ts, on both dashboards.
 
      node tools/patches/2026-12-24-cr0028-sleeve-xirr-round4.js
    ========================================================================== */
