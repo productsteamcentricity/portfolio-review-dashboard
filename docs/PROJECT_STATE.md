@@ -1,6 +1,6 @@
 # Project state
 
-**Last updated:** 23 Dec 2026 (PRs #277 to #283; the rest as at 16 Dec 2026, records round 27, registers-27; PRs #265, #266
+**Last updated:** 23 Dec 2026 (PRs #267 to #283; the rest as at 16 Dec 2026, records round 27, registers-27; PRs #265, #266
 and #261).
 
 - **Published on 23 Dec 2026, on the owner's word for each (times IST):**
@@ -19,6 +19,14 @@ and #261).
   observation pages 1 and 2 on the new dashboard; the page unchanged.
 - **Published on 21 Dec 2026, earlier the same day:** PR #277 (main `4843b0b`): CR-0021 (fund names and index numbers, both
   dashboards); the page's MD5 `915A9B7A94DC684942D9D2D8BF1FDA9A`. Open follow-ups of CR-0023: KI-533 and KI-536.
+- **Merged 16 to 18 Dec 2026 (times IST; pull request titles in short, details in CHANGELOG):** 16 Dec: #267 records round 27 (13:20,
+  `39b91d0`), #268 the refresh skill and the benchmark collation tool (13:21, `44d2230`), #269 mutual fund labels and the approved
+  disclaimer on the deck (15:22, `e5904ba`), #270 a name that gives no plan never takes the Direct plan's flows, KI-519 (15:55,
+  `275c91c`). 17 Dec: #271 CR-0017, current page (12:48, `4c4b6b8`), #272 Market updates, the Portfolio Quants slide and the debt
+  averages, new dashboard (13:41, `22b4857`), #273 the performance refresh of 15 Dec 2026 and CR-0018 (15:34, `4478443`), #274 the
+  IPS, MF Analysis, Rebalancing, Current vs Sample, AI Analyst, Taxation and Cost sections of the new dashboard (19:26, `d683658`).
+  18 Dec: #275 the same figures, slides and inputs as the current page, new dashboard (11:15, `2c2da94`), #276 CR-0019, both
+  dashboards (17:33, `6d0d97d`; the page 14,811,562 bytes, MD5 `C622D5973E3AD2152FD555CEEBF28CD8`).
 
 - **November 2026 data refresh (15 Dec 2026):** live with PR #257 (merged 15 Dec 16:42, main `6bcf80b`): performance, SIF, look-through, risk ratios and expense
   ratios as on 30 Nov 2026 on the live page and on `/next/`. The expense ratios on base terms for both plans are live with
