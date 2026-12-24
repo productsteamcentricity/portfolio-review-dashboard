@@ -1,4 +1,4 @@
-// covers: E-121 U-59
+// covers: E-121 U-59 E-56
 // C-14 SWOT (A35, plan M5). Known answers by hand on a synthetic run (obs-sample.ts): five observations with a W pointer give
 // four on the slide (the composition's top four, in its order) and "1 further pointer" counted on the slide; an empty
 // quadrant prints "None identified on the data supplied" and its status (the tests feeding it: fired with no pointer, did

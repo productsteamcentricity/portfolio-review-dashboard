@@ -19,12 +19,12 @@
   },
   {
    "id": "BD-32",
-   "status": "open",
+   "status": "decided",
    "kind": "only-live",
    "subject": "ai analyst|current vs sample",
    "mode": "RO",
-   "reference": "W184-10",
-   "note": "differs, see W184-10"
+   "reference": "the owner's ruling of 18 Dec 2026, \"Only Rebalancing\" (W184-10)",
+   "note": "The AI Analyst pages and the Current vs Sample page are printed only With Rebalancing; the live page prints them in every deck and workbook."
   },
   {
    "id": "BD-02",

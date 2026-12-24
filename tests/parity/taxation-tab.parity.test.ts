@@ -1,4 +1,4 @@
-// covers: E-41 E-42 E-43
+// covers: E-41 E-42 E-43 U-31
 // W-176: section 7's tab against the live renderTaxation's own figures. The live computeTaxation (index.html, through
 // tools/engine-host.js, read and call only) runs on the same synthetic base file and IRR file as the new store; the tab's
 // view-model (views/tax-vm.ts) is compared figure by figure: the headline tiles, every class row, every product and asset

@@ -1,44 +1,32 @@
 # Project state
 
-**Last updated:** 22 Dec 2026 (the combined release `release/batch-4` and PRs #278 to #280; the rest as at 16 Dec 2026, records
-round 27, registers-27; PRs #265, #266 and #261).
+**Last updated:** 23 Dec 2026 (PRs #267 to #283; the rest as at 16 Dec 2026, records round 27, registers-27; PRs #265, #266
+and #261).
 
+- **Published on 23 Dec 2026, on the owner's word for each (times IST):**
+
+  | PR | Merged | Main | What | Current page (`index.html`) | `/next/` |
+  |---|---|---|---|---|---|
+  | #281 | 11:52 | `6234b7c` | CR-0020 stages 2 and 3 (eight further CIO pages, new dashboard) and part B (CIO pages 1 and 2 on the current dashboard); CR-0022 (the logos, both); CR-0025 (three IPS model profiles, new dashboard); CR-0027 (the IPS allocation rows on market value, with the owner's arbitrage rulings of 22 Dec 2026, both) | 15,865,107 bytes, MD5 `F4B66A0563DCA6E83C375FE050C5431F` | 16,980,738 bytes, SHA-256 `53d11311ac7bfcf10aaab89167334b4b15247c17622b9f01cca067d3b958b9f2` |
+  | #282 | 12:39 | `ca3efe9` | CR-0020 follow-ups (W-247: amounts beside a limit, KI-539; the Single Scheme row's subject, KI-544) and the current deck's package health (W-248, KI-150) | 15,870,478 bytes, MD5 `E1F31C84F471B01997191C73D1AF38F3` | 16,985,835 bytes, SHA-256 `485853088d798e72899cb05e052eff959b015987ecc5235128e1f8800945b124` |
+  | #283 | 19:16 | `0d8bef7` | CR-0029 (the IPS cost row against its ceiling, one rule on both, KI-546) | 15,872,275 bytes, MD5 `DF9D2CEC6ED46AAC0A7534B31C10438A` | 16,987,010 bytes, SHA-256 `9d018631ccf62bebffe69125a507acb9c83f8fbeb4b95fb492fbc88afafe321d` |
+
+  After each merge both pages were read back equal to the tested files. Open follow-ups: KI-541, KI-542, KI-550, KI-554, KI-555.
 - **Published on 21 Dec 2026:** PR #278 (`feat/live-batch-3`, main `3904cfe`): CR-0023 (the current dashboard's look-through
   from a record of the holding's own scheme) and CR-0024 (the IPS single-scheme row, both dashboards); the page's MD5
   `CAE808D0191324B7988F5A180114E5A4`. PR #279 (`fix/cr0026-direct-own-name`, main `8b79d4c`): CR-0026, the new dashboard's
   Direct row of the holding's own name; the page unchanged. PR #280 (`release/cio-pages-r7`, main `c5875a1`): CR-0020, CIO
   observation pages 1 and 2 on the new dashboard; the page unchanged.
-- **The combined release (22 Dec 2026, branch `release/batch-4` from main `c5875a1`; in review, not pushed):** CR-0020 stages 2
-  and 3 (eight further CIO pages, new dashboard) and part B (pages 1 and 2 on the current dashboard), CR-0022 (the logos), CR-0025
-  (three IPS model profiles, new dashboard; the owner confirmed three profiles, Growth at 80% to 100% equity) and CR-0027 rounds 1
-  to 4 (the IPS allocation rows on market value; round 4, the owner's arbitrage rulings of 22 Dec 2026, KI-540 closed, KI-541
-  widened). The page: main's page + the branch's seven scripts in file-name order = 15,865,107 bytes, MD5
-  `F4B66A0563DCA6E83C375FE050C5431F`, SHA-256 `545b7ea51d22fa4709775961b4bce54aa71e95bb2e30033240721452783ba012` (the chain in
-  CHANGELOG). Each record is in review until the Moderator marks it published; goes live only on the owner's word.
-
-- **Release 3 (21 Dec 2026, branch `feat/live-batch-3`, in review; not the logos, CR-0022):** CR-0021 is published (PR #277, main
-  `4843b0b`); CR-0023 (the current dashboard's look-through, a list of the holding's own scheme) and CR-0024 (the IPS single-scheme row,
-  both dashboards) are joined on it. The page: main's page `C622D597` + the CR-0021, CR-0023 and CR-0024 scripts = 14,841,303 bytes,
-  MD5 `CAE808D0191324B7988F5A180114E5A4`, SHA-256 `befdf3ee5f10a8c120acf64969baca7c5acea78c3bbb2bc94ca35c660179b920`; `/next/` 15,976,093
-  bytes, SHA-256 `e93cd5c09a3aebfef79f5ee1beca5f150d3550a6371b7ea679844bf1cb892dac`. Open follow-ups: KI-533 and KI-536. Goes live only on
-  the owner's "publish" and "release".
-- **CR-0027 (21 Dec 2026, branch `fix/cr0027-ips-market-value` from `feat/live-batch-3`, main merged in; in review, not pushed):** the
-  IPS allocation rows on market value with the hybrid sleeves, and a dash for the unlisted rows with no unlisted holding (OD-13,
-  KI-066), on both dashboards. Round 2 (the Moderator's ruling D268, review V-209): a hybrid with no split on file is on no
-  allocation row and its amount is stated under the IPS table and on the IPS slide; a hybrid's debt sleeve is capped at what its
-  equity sleeve leaves. Round 3 (22 Dec 2026, W-237; main c5875a1 with the CIO pages merged in): the cash row weighs each holding's
-  debt cash by the debt the Debt row counts for it, and a holding in no IPS asset class is on no row and stated. Open: the owner's
-  question on an arbitrage fund's hedged equity (KI-540); the negative cash rows only the new look-through reads (KI-541). The page:
-  release 3's page + the three CR-0027 scripts = 14,845,477 bytes, MD5 `8BA7FF3C13F12C924E2DC5D574124B99`, SHA-256
-  `a832aa9d60bf3b7977c9de937afb61f618aeacddb774c2e205859d2b4005f6cb`; `/next/` changes (the IPS group and C-12, the CIO pages' allocation sentences).
-  Waits for the owner's word.
-- **CR-0020 on the current dashboard (22 Dec 2026, W-235; branch `feat/cio-live-r4` from `fix/cr0027-ips-market-value` at 3676d3f1;
-  local, not pushed):** the CIO pages 1 and 2 on the current page from the new dashboard's engine (ENGINE.insights), the
-  allocation rows by the IPS rule of CR-0027 imported from the shared code; parity with the new dashboard on both parity books and
-  scopes but one recorded line (CP-04, KI-542); W-239: one holding per client, instrument, product and distributor (folios merged
-  by the new reader's arithmetic), parity on every scope the current page offers (CP-04 and CP-07 recorded). The page: CR-0027's
-  page + the two CR-0020 scripts = 15,512,501 bytes, MD5 `06A054E61F19704ADDC8C3D6F926704C`, SHA-256
-  `69d000699adf8945bae78e01b112807e995fa7ebe93e4d15f0f4b62388530d75`. Waits for CR-0027 and the owner's word.
+- **Published on 21 Dec 2026, earlier the same day:** PR #277 (main `4843b0b`): CR-0021 (fund names and index numbers, both
+  dashboards); the page's MD5 `915A9B7A94DC684942D9D2D8BF1FDA9A`. Open follow-ups of CR-0023: KI-533 and KI-536.
+- **Merged 16 to 18 Dec 2026 (times IST; pull request titles in short, details in CHANGELOG):** 16 Dec: #267 records round 27 (13:20,
+  `39b91d0`), #268 the refresh skill and the benchmark collation tool (13:21, `44d2230`), #269 mutual fund labels and the approved
+  disclaimer on the deck (15:22, `e5904ba`), #270 a name that gives no plan never takes the Direct plan's flows, KI-519 (15:55,
+  `275c91c`). 17 Dec: #271 CR-0017, current page (12:48, `4c4b6b8`), #272 Market updates, the Portfolio Quants slide and the debt
+  averages, new dashboard (13:41, `22b4857`), #273 the performance refresh of 15 Dec 2026 and CR-0018 (15:34, `4478443`), #274 the
+  IPS, MF Analysis, Rebalancing, Current vs Sample, AI Analyst, Taxation and Cost sections of the new dashboard (19:26, `d683658`).
+  18 Dec: #275 the same figures, slides and inputs as the current page, new dashboard (11:15, `2c2da94`), #276 CR-0019, both
+  dashboards (17:33, `6d0d97d`; the page 14,811,562 bytes, MD5 `C622D5973E3AD2152FD555CEEBF28CD8`).
 
 - **November 2026 data refresh (15 Dec 2026):** live with PR #257 (merged 15 Dec 16:42, main `6bcf80b`): performance, SIF, look-through, risk ratios and expense
   ratios as on 30 Nov 2026 on the live page and on `/next/`. The expense ratios on base terms for both plans are live with
