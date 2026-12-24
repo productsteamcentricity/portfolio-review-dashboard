@@ -228,9 +228,10 @@ The `next` job of `.github/workflows/ci.yml` runs on every pull request and ever
 scan of `docs/` and the root Markdown with the generic rules (the deny-list is local only), the link check, the
 monthly PRD check, the pack-content scan of every tracked file (`pack-content-scan.mjs`, D-026), then the new
 application's steps from M1.2 (`npm ci`, the type check, the build and
-`check-next.mjs --rebuild`; [toolchain.md](toolchain.md)), the tests under `TZ=Asia/Kolkata` and `TZ=UTC`, then the
+`check-next.mjs --rebuild`; [toolchain.md](toolchain.md)), then the
 steps from M1.3 (the traceability report, `node scripts/validation/traceability.mjs`, and the reference data check,
-`node scripts/data-extract.ts --check`), and last the release check with `--ci`. The checkout is shallow, so a step
+`node scripts/data-extract.ts --check`), and last the release check with `--ci`. The job `tests` beside it runs the
+tests under `TZ=Asia/Kolkata` and `TZ=UTC`, each zone in three parallel parts, and the same release check after them. The checkout is shallow, so a step
 fetches `main` first. In its CI form the release check takes the branch from
 `GITHUB_HEAD_REF` (a pull request) or `GITHUB_REF_NAME` (a push), the default branch from the event, treats a push to
 `main` as the merged state, and skips the identity check; it runs after the tests, so a test that leaves a file in the

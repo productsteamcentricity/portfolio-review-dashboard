@@ -3,6 +3,7 @@
 // install, build or check the new app never blocks it; the preview's place at /next/ then holds a static notice with
 // no script and no remote URL. The workflow is read as text with a small reader for the block-style YAML it uses (the
 // repository has no YAML library), and the staging script is run under bash on temporary files when bash is present.
+// The push trigger names every data file the new app's build reads, and no other: a change of one alone republishes.
 import { test, describe, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -10,7 +11,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-import { ROOT } from './helpers.mjs';
+import { REFDATA_BLOCKS, DEFAULTS } from '../../scripts/build.mjs';
+import { ROOT, NEEDS_BUILD } from './helpers.mjs';
 
 const WORKFLOW = path.join(ROOT, '.github', 'workflows', 'pages.yml');
 
@@ -70,6 +72,23 @@ function readSteps(text, job) {
   });
 }
 
+/** The entries of on.push.paths, in file order; comments left out. */
+function triggerPaths(text) {
+  const m = text.match(/\non:\n {2}push:\n {4}branches: \[main\]\n {4}paths:\n((?: {6}(?:- |#).*\n)+) {2}workflow_dispatch:\n/);
+  assert.ok(m, 'on.push.paths is a plain list, followed by workflow_dispatch');
+  return m[1].split('\n').filter((l) => l.startsWith('      - ')).map((l) => l.slice(8));
+}
+
+/** Every file app/src/main.tsx bundles, from esbuild's own record of the bundle (posix paths; packages left out). */
+async function bundledFiles() {
+  const esbuild = await import('esbuild').then((m) => m.default || m);
+  const { metafile } = await esbuild.build({
+    absWorkingDir: ROOT, entryPoints: [DEFAULTS.entry], bundle: true, write: false, metafile: true, format: 'iife',
+    jsx: 'automatic', jsxImportSource: 'preact', external: ['vendor:*'], preserveSymlinks: true, logLevel: 'silent',
+  });
+  return Object.keys(metafile.inputs).filter((p) => !p.startsWith('node_modules/'));
+}
+
 /** The heredoc body written to _site/next/index.html by the staging script, and its delimiter. */
 function noticeOf(script) {
   const m = script.match(/cat > _site\/next\/index\.html <<([A-Z_]+)\n([\s\S]*?)\n\1\n/);
@@ -106,6 +125,27 @@ describe('pages.yml: the legacy page always deploys; the preview never blocks it
         assert.ok(s.uses || s.run, `${job}: a step needs uses or run`);
       }
     }
+  });
+
+  test('the push trigger: the pages, the app, its tooling and this workflow; every data path a single existing .json file', () => {
+    const paths = triggerPaths(text);
+    assert.deepEqual(paths.filter((p) => !p.startsWith('data/')), ['index.html', 'app/**', 'package.json', 'package-lock.json',
+      '.npmrc', 'scripts/build.mjs', 'scripts/validation/check-next.mjs', '.github/workflows/pages.yml']);
+    assert.equal(new Set(paths).size, paths.length, 'no path twice');
+    for (const p of paths.filter((q) => q.startsWith('data/'))) {
+      assert.match(p, /^data\/(?:owner|refdata|refdata\/vendor-rows)\/[A-Za-z0-9_-]+\.json$/, 'a file by name, no pattern');
+      assert.ok(fs.existsSync(path.join(ROOT, p)), `${p} exists`);
+    }
+  });
+
+  test('the push trigger names every data file the build reads, and no other', { skip: NEEDS_BUILD }, async () => {
+    const bundled = await bundledFiles();
+    assert.ok(bundled.includes('data/owner/model-portfolios.json'), 'the bundle record shows a data file the app imports');
+    assert.deepEqual(bundled.filter((p) => !/^(?:app|data)\//.test(p)), [], 'the app imports from app/ and data/ only');
+    const read = new Set([...bundled.filter((p) => p.startsWith('data/')), ...REFDATA_BLOCKS.map(([, file]) => file)]);
+    const named = new Set(triggerPaths(text).filter((p) => p.startsWith('data/')));
+    assert.deepEqual([...read].filter((p) => !named.has(p)), [], 'read by the build, missing from on.push.paths');
+    assert.deepEqual([...named].filter((p) => !read.has(p)), [], 'in on.push.paths, not read by the build');
   });
 
   test('permissions are unchanged: none at the top, read-only build, Pages write only in the deploy job', () => {

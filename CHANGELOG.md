@@ -28,6 +28,15 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   (`E1F31C84F471B01997191C73D1AF38F3`) with the same scripts and `2026-12-23-w251-ips-cost-ceiling.js` in file-name order, byte
   for byte. Tests: `tests/parity/grand-total.parity.test.ts`, `tests/parity/swot-sleeve-cover.parity.test.ts`.
 
+### Changed (W-254, CI and the Pages trigger; both pages unchanged, byte for byte; in review)
+- **The new app's tests run in six parallel CI jobs** (KI-503): the job `tests` runs the whole suite in Asia/Kolkata and in UTC, each
+  zone in three parts that the test runner deals out itself (`--test-shard`), so every test file runs in exactly one part of each
+  zone and a new file needs no entry. Every other step stays in `next`; the release check, with its clean-tree rule, runs last in
+  `next` and in each part. Time limits: `next` 15 minutes, each part 45. Test: `tests/validation/ci-workflow.test.mjs`.
+- **The Pages workflow also runs when a data file the new app's build reads changes** (KI-557): its push trigger names the 28 files of
+  `data/refdata/` and `data/owner/`, and `tests/next/pages-workflow.test.mjs` holds the list equal to what the build reads. What is
+  published, and where, is unchanged.
+
 ### Documentation (W-253, 23 Dec 2026)
 - **Records brought up to PR #283:** PROJECT_STATE, the change requests, the decision log, KNOWN_ISSUES (KI-539, KI-540, KI-544,
   KI-546 closed with their pull requests; KI-554 and KI-555 opened) and the parity matrix (section J). The both-dashboards ledger
