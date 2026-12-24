@@ -3,14 +3,15 @@
 - **Asked:** 23 Dec 2026, the owner's answer on KI-546 (review V-219): "Above 75 is a breach": 75.2 basis points against Max 75 bps
   is above the ceiling; exactly 75 is inside. Round 2 (the same day, review V-220, the Moderator's D273): the cost is judged at four
   decimals of a basis point, the finest the row prints, so a weighted cost of ratios all on the ceiling is on it.
-- **Status:** in review; built on `fix/ips-cost-ceiling` from `release/batch-5` (W-251). Goes live only on the owner's word.
+- **Status:** published on 23 Dec 2026 (PR #283, main `0d8bef7`) on the owner's word; built on `fix/ips-cost-ceiling` from
+  `release/batch-5` (W-251).
 - **Why:** one rule for one row on both dashboards, and a printed figure on the side of its verdict.
 
 ## The rule (both dashboards)
 
 | What | Rule |
 | --- | --- |
-| The verdict | the cost at four decimals of a basis point against the profile's ceiling: above it is a breach, on it or under it is inside (75 and 75.00004 inside; 75.0001 and 75.2 above) |
+| The verdict | the cost at four decimals of a basis point against the profile's ceiling: above it is a breach, on it or under it is inside (at Max 75: 75 and 75.00004 inside; 75.0001 and 75.2 above). The exact cut: the four-decimal rule puts the cut between 0.00003 and 0.00005 basis points above a ceiling of up to 200 bps, nearer the ceiling the higher the ceiling is; for a ceiling of 500 or more see KI-555 |
 | Portfolio Actual (IPS tab, IPS slide) | whole basis points; when the whole figure would sit on the ceiling while the cost is above it, the first of one to four decimals that prints it above (KI-539's rule): 75.2 prints "75.2 bps", 75.49 "75.5 bps", 75.0001 "75.0001 bps" |
 | Status | "Within", or the distance above the ceiling from the four-decimal figure: two decimals, or the first of three or four that is not nil ("+0.0001 bps") |
 | CIO pages | CIO-H2C reads the row's verdict and figure; its distance above is the row's where four decimals would not show the exact one; the cost page's line on the disclosed part prints the total on the row's side |

@@ -1,4 +1,4 @@
-// covers: DA-26 E-50 E-137 U-14 BR-3.8 AC-20 CR-0017
+// covers: DA-26 E-50 E-137 U-14 BR-3.8 AC-20 CR-0017 E-112
 // W-171: the month's Market Update slides in the new app (section 8 and the deck's C-04), the live page's CR-0017 (W-169).
 //
 // Known answers: every sentence and number below was read from the owner's Dec 2026 pagers deck by an independent reader

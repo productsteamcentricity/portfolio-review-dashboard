@@ -2,7 +2,8 @@
 
 - **Requested:** 22 Nov 2026 by the owner ("Yes, go ahead" to "Go ahead with the 40-fund October update and the 4 fixes?"),
   through the project moderator. Built 22 Nov 2026 on branch `data/2026-10-other-funds` from `main` `12cda89`.
-- **Status:** in review. A1 is committed first, so that it can be published on its own if A2 or A3 needs another round.
+- **Status:** published: A1 on 22 Nov 2026 (PR #23), A2, A2b and A3 on 23 Nov 2026 (PR #25), A4 on 25 Nov 2026 (PR #28), A5 on
+  25 Nov 2026 (PR #33).
 
 ## Request
 

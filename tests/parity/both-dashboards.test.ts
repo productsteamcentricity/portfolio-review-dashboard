@@ -1,4 +1,4 @@
-// covers: E-57 E-71
+// covers: E-57 E-71 E-52 E-53 E-54 E-55 E-62 E-63 E-64 E-65 E-66 E-68 E-69 E-70 E-72 E-76 E-77 E-78 E-79 E-80 E-81 E-82 E-83 E-84 E-87 E-88
 // W-184: the live page and the new dashboard on one book (family-a with its transactions file), figure by figure: both decks
 // and both workbooks, Review Only and With Rebalancing. Every difference is named by an entry of both-dashboards-ledger.json;
 // one without an entry fails here. All the books: node tests/parity/both-dashboards.ts --out <folder>.

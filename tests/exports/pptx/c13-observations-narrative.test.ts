@@ -1,4 +1,4 @@
-// covers: E-121 U-59 U-61
+// covers: E-121 U-59 U-61 E-56 DA-13
 // C-13 observations narrative (A35, plan M5). Known answers by hand on a synthetic run (obs-sample.ts): 9 fired cards in one
 // driver give two slides, (1/2) with 8 and (2/2) with 1, every card once, in the composition's order; a stale analyst edit is
 // not printed: the generated text is, and the slide says the edit was set aside; a fresh edit is printed exactly as typed; a

@@ -3,8 +3,8 @@
 - **Asked:** 18 Dec 2026, the owner: the logo with its tagline on the deck's slides (content slides, dividers, the foot band),
   transparent, and a third built-in logo, Centricity Global Private Client. The tagline's form was settled on 21 Dec 2026 (D247,
   "option (d)": the tagline's strokes thickened, the divider logo as large as on the title band).
-- **Status:** in review, in one combined release, `release/batch-4` (CR-0020 stages 2 and 3 and the current dashboard's pages 1 and 2, CR-0022, CR-0025 and CR-0027 together), until the Moderator marks it published; it waits for the owner's check in PowerPoint (a
-  sample deck of each dashboard, made from a synthetic family) and is released only on his word after that check.
+- **Status:** published on 23 Dec 2026 (PR #281, main `6234b7c`), in one release with CR-0020, CR-0025 and
+  CR-0027, after the owner's check of a sample deck in PowerPoint (22 Dec 2026: "Yes, it looks right").
 - **Review:** one independent review of the code and the slides (rounds 1 to 3); every follow-up taken up in this change.
 
 ## What changes

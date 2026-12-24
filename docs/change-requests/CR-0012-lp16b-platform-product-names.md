@@ -7,7 +7,7 @@
   - Unlisted-Direct maps to Unlisted shares, and AIF-Listed to Listed AIF (D-043).
 - **Built:** 26 Nov 2026 on branch `fix/lp16b-platform-product-names` from `main` `2575196`; main `9c5d46e` (KI-032)
   merged in, page rebuilt on KI-032's page (D-016).
-- **Status:** in review. Live only on the owner's "publish".
+- **Status:** published on 27 Nov 2026 (PR #50, main `ad071e9`).
 
 ## Request
 

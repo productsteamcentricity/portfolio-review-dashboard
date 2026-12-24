@@ -8,10 +8,10 @@
   Round 3 (22 Dec 2026, W-237, the review V-209's round 2 follow-ups R2-1 and R2-2) weighs the cash row's debt cash on the debt the
   Debt row counts, and states the holdings in no IPS asset class. Round 4 (22 Dec 2026, W-245, on `release/batch-4`) builds the
   owner's three rulings of 22 Dec 2026 on arbitrage funds (below).
-- **Status:** in review, in one combined release, `release/batch-4` (CR-0020 stages 2 and 3 and the current dashboard's pages 1
-  and 2, CR-0022, CR-0025 and CR-0027 together), until the Moderator marks it published; built on `fix/cr0027-ips-market-value`
+- **Status:** published on 23 Dec 2026 (PR #281, main `6234b7c`), in one release with CR-0020,
+  CR-0022 and CR-0025; built on `fix/cr0027-ips-market-value`
   from `feat/live-batch-3` (on CR-0024's single-scheme row), main merged in (round 3: main c5875a1, with the CIO observation pages
-  of CR-0020). Goes live only on the owner's word.
+  of CR-0020).
 - **Why:** one rule for one table on both dashboards; the CIO observation pages measure allocation on market value too, so the
   IPS slide and those pages read one allocation.
 
