@@ -98,7 +98,7 @@ function rowVM(r: HoldingsSheetRow, unit: Review['displayUnit'], mixed: boolean)
 
 /** W-186 (D213): a row whose XIRR and BMXIRR are the IRR file's: a subtotal from its aggregates, or a holding joined to its
  * transactions (engine/returns/holding-returns.ts). */
-const fromIrr = (r: HoldingsSheetRow): boolean => (r.xirrSource === 'irr' && (r.xirr.kind === 'value' || r.bmXirr.kind === 'value')) || r.holdingSource === 'irr-file';
+const fromIrr = (r: HoldingsSheetRow): boolean => (r.xirrSource === 'irr' && (r.level === 'grand' || r.xirr.kind === 'value' || r.bmXirr.kind === 'value')) || r.holdingSource === 'irr-file';
 
 /**
  * W-56b F2: where each row's XIRR and BMXIRR come from, by row kind, as the screen and the C-21 slide say it (the caption).

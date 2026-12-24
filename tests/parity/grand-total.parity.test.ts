@@ -61,6 +61,17 @@ before(() => {
 });
 
 describe('CR-0028: the Grand Total on both dashboards', () => {
+  test('the new dashboard: beside holdings from both files, a Grand Total read from the IRR file carries the section sign, blank or not', () => {
+    const w = nodeWiring();
+    const c = syntheticCases('sample-grand-total').find((x) => x.id === 'syn-standard-irr-standard')!;
+    const l = w.loadIrrFile!(c.input.irrBytes!, 'irr.xlsx');
+    if (!('irr' in l)) throw new Error(String(l.kind));
+    const review = applyHoldingReturns(reviewOf(w, { id: c.id, bytes: c.input.baseBytes } as never).review, l.irr);
+    const g = buildHoldingsVM(review, { returns: returnsForReview(review, l.irr) }).clients[0]!.rows.at(-1)!;
+    assert.doesNotMatch(g.cells.xirr.text, /[0-9]/);
+    assert.ok(g.markers.includes(String.fromCharCode(0x00a7)));
+  });
+
   test('every synthetic book of the pins is run, with every client', () => {
     assert.deepEqual(Object.keys(sides).sort(), Object.keys(PINS.books).sort());
     for (const id of Object.keys(sides)) for (const s of ['live', 'next'] as const) assert.deepEqual(sides[id]![s].map((c) => c.client), PINS.books[id]![s].map((c) => c.client), `${id} ${s}`);
