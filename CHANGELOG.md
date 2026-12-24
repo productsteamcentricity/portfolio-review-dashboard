@@ -5,22 +5,24 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 ## [Unreleased]
 
 ### Changed (CR-0028, both dashboards; in review)
-- **The XIRR and BMXIRR of a row of several holdings** (asset class, product and Grand Total rows of the holdings tables, the
-  client sheets and the client holdings slides; the SWOT sleeve sentences) are the XIRR of the pooled transactions of the
-  row's holdings that have them, the owner's rulings of 22 Dec 2026. Shown when those holdings hold at least 90% of the row's
-  market value, with the share stated below 100%; otherwise blank with the reason. A row of one holding shows that
-  holding's figure. No value-weighted average is shown under the XIRR label. The Fund IRR sheet is unchanged. Closes KI-535.
+- **The XIRR and BMXIRR of an asset class or product row of several holdings** (the holdings tables, the client sheets and the
+  client holdings slides; the SWOT sleeve sentences) are the XIRR of the pooled transactions of the row's holdings that have
+  them, the owner's rulings of 22 Dec 2026. Shown when those holdings hold at least 90% of the row's market value, with the
+  share stated below 100%; otherwise blank with the reason. A row of one holding shows that holding's figure. The Fund IRR
+  sheet is unchanged. Closes KI-535.
   Round 2 (review V-217): exactly 90.00% is shown (the share in whole paisa); a holding whose own transactions give no rate
   does not count, and a benchmark with no rate leaves the pooled benchmark, each side with its own share.
-  The owner's ruling of 23 Dec 2026 ("Only schemes held today"): the Grand Total and the asset class rows are the XIRR of the schemes held today; the Fund IRR sheet keeps
-  the since-inception figure over all the client's transactions. As built; nothing changes for it.
+- **The Grand Total row is unchanged.** Two rulings of the owner of 23 Dec 2026: "Only schemes held today" (the sleeve rows are
+  the XIRR of the schemes held today) and then, for the Grand Total row, "Keep the Grand Total as it is today": the client's
+  figure over all its transactions, or without a transactions file the holdings' figures weighted by market value, on both
+  dashboards. The captions and notes name which figure each kind of row is.
   Open follow-ups, not built: KI-547, KI-548, KI-549.
-  On `release/batch-5`: the insights bundle rebuilt from the joined source (`tools/patches/assets/insights-fe188727.js`,
-  894,063 bytes; against release/batch-5's bundle it changes only CR-0028's holdings captions). `index.html` = main's page
-  before the release (`CAE808D0191324B7988F5A180114E5A4`) + every script not on it in file-name order, the two CR-0028
-  scripts with them, with that bundle → `E1FC3F6050B3B6C9CAB8D6706CFF8EEE` (15,874,360 bytes, SHA-256
-  `8d459d14d45f941836402b4d6aab91c5c758d753d583bb63812cb6a3573c27ef`). It equals release/batch-5's page
-  (`E1F31C84F471B01997191C73D1AF38F3`) with the rebuilt bundle and the two CR-0028 scripts, byte for byte.
+- `index.html`: main's page `DF9D2CEC6ED46AAC0A7534B31C10438A` + `2026-12-22-cr0028-sleeve-xirr.js` →
+  `2026-12-23-cr0028-sleeve-xirr-round2.js` → `2026-12-24-cr0028-sleeve-xirr-round3.js` (with the insights bundle rebuilt from the
+  joined source, `insights-e486d489.js`, 895,723 bytes: the holdings captions) → `E894195B61428128981ECCB8E3CCD5DF` (15,879,188 bytes,
+  SHA-256 `6c58d84e1472626ad6cc299ee3cfe5d5255fc31f68b2d7c3e20f8990ff0c9f46`). It equals release/batch-5's page
+  (`E1F31C84F471B01997191C73D1AF38F3`) with the same scripts and `2026-12-23-w251-ips-cost-ceiling.js` in file-name order, byte
+  for byte. Test: `tests/parity/grand-total.parity.test.ts`.
 
 ### Fixed (W-251, CR-0029, both dashboards; in review, released after release/batch-5)
 - **The IPS cost row against its ceiling, one rule** (KI-546, the owner's ruling of 23 Dec 2026, "Above 75 is a breach", and
