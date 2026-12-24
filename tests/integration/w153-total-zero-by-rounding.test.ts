@@ -612,21 +612,24 @@ const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
 // Round 3 (the owner's ruling of 23 Dec 2026, "Keep the Grand Total as it is today"): re-pinned again from the printed values.
 // The Grand Total cells are main's; the asset and product rows (the sleeve rule) and the captions keep these off main's digests.
 // Compared part by part on family-a: only the holdings slides, the client sheets and the Audit Log's digest lines move.
+// Round 7 (D277: the SWOT's S6 and O9 only where the sleeves with a figure hold 90% of the value): re-pinned from the printed
+// values. Compared part by part with round 6 (847680a6): the decks of F06-no-benchmark, F07-stale-monitors and F14-gold-and-cash
+// move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
 const PINNED_W115A: Record<string, string> = {
   "F01-no-fund-matched": "6fbcdddd238bf69ff7b272bcdb2eb8b067b4e7f5f12aca3d827c97ecae31021e",
   "F02-only-pms": "e3dc893e552152cacc9c11facd24b8aa4fcba12735a8a43589df29d25951e26a",
   "F03-only-shares": "c909be8cfbf7dbaa45192f89b8358771f20c660e7b468d9d3b4ad21a5b9d95bb",
   "F04-one-holding": "737b53c79c795b5c9089a89bf968dde00016a8b74358b8edc4d9469dded61dde",
   "F05-two-matched-overlap": "b83f0cd83c1ffa3669fac1dbee30531e9ce2c7e3fe8ff7d9f7fb6563220cbcaf",
-  "F06-no-benchmark": "ecc3413151f01893646022f151015d11199e92a000fe0cf0063e0dd012ba6c00",
-  "F07-stale-monitors": "68961fc9f20d1d63c9841a947c73a143a297368c45f8821b4915265cb2d06cfe",
+  "F06-no-benchmark": "20e64b3db6a9c354d3162eb93a76d9c4fbba382f4c3ac4e628f16b88945dea13",
+  "F07-stale-monitors": "b88b25a93d1047067be020ec2e3400efb1f97cb9b9b0595b8f6a3916ce04d68b",
   "F08-refused-monitor": "b0e5b4bda3c366341ddc8e31f7b49663ae04b4b878ff661c157fbcbb6fbecc84",
   "F09-no-monitors": "bacff4c876f52ae0f79b0c61ef58c73811d85d638acd5893e783229f7c03a72e",
   "F10-aif-mf-house-cap": "1b5476363db60d4f5b516cf90161227e4053f1f23deb5bf30f4bcc4d2360bb5e",
   "F11-synthetic-book-pack-scope": "ca8fd5bba177fddee0504928bb2f0a39a22692db80d712c5af4e4058191d41c4",
   "F12-two-families-zulu": "09dd9d421caffe16a80667cd12ea39de4b965e148ddd60a6a9a8ff5aefe9468a",
   "F13-debt-only-invented": "8580291b36278fb2b9a41d67fa41f1c190ca66f20383a7f1512f84b33db6d7c7",
-  "F14-gold-and-cash": "33a3ddd158d68c14bfda0454679e38276cea3d4c45e0d02db9321a1ea7e40154",
+  "F14-gold-and-cash": "41ccfa9d6321b99cccf083db8240e2c0b4e8267ba6093f8a4ba6be2d4cd4e6f6",
   "F15-perf06-shares-missing": "34a9b568fef0057ef841abce4b110e29d93c9e9b22a76f4a8f2508a06bccac8f",
   "F16-shares-partial-lookthrough": "70b6a07163cee1db2e6ab72944f5c51670add29cac8d570d5942f8515a7ddb27",
   "F17-shares-three-sectors": "9199fb9eb79045235daf802326a75201c8422a55a223ed0f685ad3e2d8903a88",

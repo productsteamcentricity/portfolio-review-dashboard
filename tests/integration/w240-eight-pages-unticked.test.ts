@@ -38,7 +38,10 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // Round 3 (the owner's ruling of 23 Dec 2026, "Keep the Grand Total as it is today"): re-pinned again from the printed values.
 // The Grand Total cells are main's; the asset and product rows (the sleeve rule) and the captions keep these off main's digests.
 // Compared part by part on family-a: only the holdings slides, the client sheets and the Audit Log's digest lines move.
-const MAIN_DECKS = 'a8f15433f8869f3d250e572256fa77aacb103cf890fb8d45434d56e4a72208c7';
+// Round 7 (D277: the SWOT's S6 and O9 only where the sleeves with a figure hold 90% of the value): re-pinned from the printed
+// values. Compared part by part with round 6 (847680a6): the decks of F06-no-benchmark, F07-stale-monitors and F14-gold-and-cash
+// move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
+const MAIN_DECKS = 'a485543c95ead21d534e3690a5214e5fd625ae15434891edd75f66eacfb31510';
 const MAIN_TWO = [
   'pptx 15ac9e3ef77a0603a04421f9637c5b55acfe336070f8fc370d97c26e83baa689 xlsx 2959bbf770b27a53463e61d9ffc150c3d35caac974071922448f0df1ed611e8a',
   'pptx 7a5c3e41ee050b8a46503fa06664a4e7df456043b7c49ece0d4d92f73e7f511f xlsx e99a1d19bce03678453a510ecc4480fb7ad2c77a59bd290a9e593834fa489c86',
