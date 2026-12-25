@@ -111,6 +111,12 @@ function weightOf(e: Entry, label: string, total: Value<number> | undefined, pro
   return present(Math.round((v / t) * 100 * WEIGHT_SCALE) / WEIGHT_SCALE, 'pct', prov);
 }
 
+/** A PMS or AIF strategy: the matcher's class, else the base file's product label (as insights/next-adapter.ts productOf). */
+const isStrategy = (h: Holding): boolean => {
+  const pc = h.instrument && h.instrument.resolution.confidence !== 'unmatched' ? h.instrument.productClass : null;
+  return pc ? pc === 'PMS' || pc === 'AIF' : /\bpms\b|portfolio management|\baif\b|alternative/i.test(h.productLabel ?? '');
+};
+
 function fundOf(e: Entry, index: number, total: Value<number> | undefined): OverlapFund {
   const first = e.items[0]!;
   const holdings: Holding[] = e.items.map((x) => x.h);
@@ -129,6 +135,7 @@ function fundOf(e: Entry, index: number, total: Value<number> | undefined): Over
     weightPct: weightOf(e, first.h.instrumentName, total, weightProv),
     /* W-85: the route of any holding of the record (two holdings of one record can carry different asset classes) */
     hybrid: e.items.some((x) => x.lt.expected.includes('equity') && x.lt.expected.includes('debt')),
+    ...(holdings.some(isStrategy) ? { strategy: true as const } : {}),
   };
 }
 
@@ -207,11 +214,11 @@ export function selectOverlap(result: OverlapResult, choice: { selected: readonl
 
 /**
  * CR-0036 (item 11 of the owner's brief of 26 Dec 2026): the one basis of a count of fund pairs. The pairs compared are those of
- * the funds with a company list that are not hybrid funds (a hybrid is compared on the weights of its whole fund, debt
- * included). The matrix ticks these funds first, the snapshot counts their pairs, and the CIO pages read the same pairs
+ * the funds with a company list, without hybrid funds (a hybrid is compared on the weights of its whole fund, debt
+ * included) and without PMS and AIF strategies (no funds; the CIO pages read them on their own page). The matrix ticks these funds first, the snapshot counts their pairs, and the CIO pages read the same pairs
  * (insights/shared.ts comparedPairs). A fund the analyst ticks or unticks changes the matrix he sees, never these counts.
  */
-export const comparedFunds = (result: Pick<OverlapResult, 'funds'>): number[] => result.funds.filter((f) => f.hybrid !== true).map((f) => f.index);
+export const comparedFunds = (result: Pick<OverlapResult, 'funds'>): number[] => result.funds.filter((f) => f.hybrid !== true && f.strategy !== true).map((f) => f.index);
 
 /** The funds the matrix ticks: the analyst's own choice, else the funds compared (every fund when fewer than two are). */
 export function tickedFunds(result: Pick<OverlapResult, 'funds'>, selected: readonly number[] | null): number[] {

@@ -10,7 +10,7 @@
 //       Rs 37.5 lakh; rep-1: Rs 0.50 Cr; cap-edge: Rs 0.01 Cr);
 //   F3  the table's first view carries each house's share of the mutual fund money (family-a: 51.6% and 46.7%) and that base
 //       in rupees (Rs 6.40 Cr), as the sentences state them;
-//   F4  a house above the cap by less than one printed decimal prints the decimals that show it above: SBI 25.01%, in the
+//   F4  a house above the cap by less than one printed decimal prints the decimals that show it above: SBI 20.01%, in the
 //       sentence and in the table;
 //   F5  with no equity looked through, every share of the equity on the look-through page is "not read" with its reason, the
 //       companies table's too;
@@ -85,13 +85,13 @@ const faVm = cioStage3PageVM(FA, 'points');
 
 test('F1: the row keeps the exact total; the lines do not add to it as printed, so the table says they are rounded', () => {
   const row = rowOf(faVm, 'Aditya Birla Sun Life and 360 ONE, together');
-  assert.equal(row.size, 'Rs 6.29 Cr'); assert.equal(row.beyond, '3.09');
+  assert.equal(row.size, 'Rs 6.29 Cr'); assert.equal(row.beyond, '3.73');
   const lines = [rowOf(faVm, 'Aditya Birla Sun Life'), rowOf(faVm, '360 ONE')];
-  assert.deepEqual(lines.map((l) => [l.size, l.beyond]), [['Rs 3.31 Cr', '1.71'], ['Rs 2.99 Cr', '1.39']]);
+  assert.deepEqual(lines.map((l) => [l.size, l.beyond]), [['Rs 3.31 Cr', '2.03'], ['Rs 2.99 Cr', '1.71']]);
   assert.match(tableOf(faVm, 'points.list').title, new RegExp(`; ${ROUNDING_NOTE}$`));
   // the sentence gives the houses' total together and the houses one by one, never the sum of the printed lines
-  assert.match(housePoint(faVm), /Rs 3\.09 Cr beyond it for the houses together\?/);
-  assert.doesNotMatch(housePoint(faVm), /Rs 3\.10 Cr|Rs 6\.30 Cr/);
+  assert.match(housePoint(faVm), /Rs 3\.73 Cr beyond it for the houses together\?/);
+  assert.doesNotMatch(housePoint(faVm), /Rs 3\.74 Cr|Rs 6\.30 Cr/);
   // on the cap-edge book the printed lines add to the row: no note
   const cap = vmOf(capStore());
   assert.equal(rowOf(cap, 'Axis, HDFC and SBI, together').beyond, '4.56');
@@ -99,10 +99,10 @@ test('F1: the row keeps the exact total; the lines do not add to it as printed, 
 });
 
 test('F2: each house prints its amount in the unit of the houses\' total', () => {
-  assert.match(housePoint(vmOf(atScope(storeOf('family-a'), 'client:'))), /Rs 1\.65 Cr beyond it for the houses together\? 360 ONE manages 61\.2% of the mutual fund money, Rs 1\.28 Cr beyond the limit\. Aditya Birla Sun Life manages 35\.7% of the mutual fund money, Rs 0\.38 Cr beyond the limit; the house amounts are rounded and the total is exact\.$/);
-  assert.match(housePoint(vmOf(repStore('rep-1'))), /HDFC manages 25\.8% of the mutual fund money, Rs 0\.50 Cr beyond the limit\.$/);
+  assert.match(housePoint(vmOf(atScope(storeOf('family-a'), 'client:'))), /Rs 2\.00 Cr beyond it for the houses together\? 360 ONE manages 61\.2% of the mutual fund money, Rs 1\.45 Cr beyond the limit\. Aditya Birla Sun Life manages 35\.7% of the mutual fund money, Rs 0\.55 Cr beyond the limit\.$/);
+  assert.match(housePoint(vmOf(repStore('rep-1'))), /HDFC manages 25\.8% of the mutual fund money, Rs 3\.80 Cr beyond the limit\. ICICI Prudential manages 20\.5% of the mutual fund money, Rs 0\.30 Cr beyond the limit\.$/);
   const cap = housePoint(vmOf(capStore()));
-  assert.match(cap, /SBI manages 25\.01% of the mutual fund money, Rs 0\.01 Cr beyond the limit\.$/);
+  assert.match(cap, /SBI manages 20\.01% of the mutual fund money, Rs 0\.01 Cr beyond the limit\.$/);
   for (const t of [housePoint(faVm), cap]) assert.doesNotMatch(t, /lakh|Rs [\d,]+(?! Cr)\b(?!\.)/, t);
 });
 
@@ -128,7 +128,7 @@ test('F4: a share above the cap by less than one printed decimal shows the decim
   assert.equal(sharePctBeside(25, 25), '25.0%');
   assert.equal(sharePctBeside(25.01, undefined), '25.0%');
   const cap = vmOf(capStore());
-  assert.equal(rowOf(cap, 'SBI').share, '25.01%');
+  assert.equal(rowOf(cap, 'SBI').share, '20.01%');
   assert.doesNotMatch(housePoint(cap), /SBI manages 25\.0% /);
 });
 
@@ -178,7 +178,8 @@ test('F7: two points on clients\' debt holdings each name the client whose money
 test('F8: the laggard points give their reason from the finding\'s own figures', () => {
   const store = repStore('rep-1');
   const ts = vmOf(store).points.map((p) => p.text);
-  assert.ok(ts.includes('Is the Rs 8.00 Cr in HDFC Large Cap and Mirae Asset Large Cap, each read Persistent underperformer on their returns against their benchmarks, 12.1% of the equity fund money, the position the family intends?'), ts.join('\n'));
+  // CR-0036 (item 4): with each category's own benchmark a third fund trails, so CIO-D1 is material and gives the reason
+  assert.ok(ts.includes('What explains the three equity funds, Rs 11.00 Cr, trailing their benchmarks over more than one period, by up to 344 basis points a year?'), ts.join('\n'));
   assert.ok(ts.some((x) => /^Is the Rs 4\.50 Cr in HDFC Large Cap, the largest equity fund and a Persistent underperformer, 6\.8% of the portfolio, the position the family intends\?$/.test(x)), ts.join('\n'));
   assert.ok(!ts.some((x) => /and 1 other line, 12\.1% of the portfolio/.test(x)));
   // the second form of CIO-X1 (the better readings in the smaller funds): the funds at or above the median, by name
@@ -229,12 +230,12 @@ test('F10: no blank cell; the fault under the note and in the Audit Log; the tab
   const un = ns.filter((c) => c.text === '—');
   assert.ok(un.length >= 1 && un.every((c) => t.notes.some((q) => q.code === c.code && q.text.toLowerCase() === UNNUMBERED)), JSON.stringify(t.notes));
   assert.ok(t.rows.some((q) => q.kind !== 'line' && q.cells[t.keys.indexOf('n')]!.text === '—' && /Regular-plan premium/.test(q.cells[t.keys.indexOf('measure')]!.text)));
-  // the slide: ticking point 2 (on the houses) and the last point keeps their rows (the houses' lines with point 2), nothing else
+  // the slide: ticking the point on the houses (the first since CR-0036) and the last point keeps their rows (the houses' lines with it), nothing else
   const ticks: Record<string, boolean> = {};
-  for (const p of cap.points) if (p.n === 2 || p.n === k) ticks[p.key] = true;
+  for (const p of cap.points) if (p.n === 1 || p.n === k) ticks[p.key] = true;
   const s = capStore();
   const deck = s3DeckPage(cioStage3PageVM(s3Of(s), 'points', { ...cioStateOf(s.get()), ticks }), () => true)!;
   const dt = deck.tables.find((q) => q.id === 'points.list')!;
-  assert.deepEqual(dt.rows.map((q) => q.cells[dt.keys.indexOf('n')]!.text), ['2', '2', '2', '2', String(k)]);
-  assert.deepEqual(deck.sections.find((q) => q.kind === 'point')!.items.map((i) => i.n), [2, k]);
+  assert.deepEqual(dt.rows.map((q) => q.cells[dt.keys.indexOf('n')]!.text), ['1', '1', '1', '1', String(k)]);
+  assert.deepEqual(deck.sections.find((q) => q.kind === 'point')!.items.map((i) => i.n), [1, k]);
 });

@@ -18,7 +18,7 @@
 //   (c) a share printed beside a limit it is on the other side of shows the decimals that put it there, by the rule of the
 //       stage 3 pages (format.ts sharePctBeside): every phrasing of the ten pages that prints a share with a limit (38 of
 //       them), the fund houses named after the sentence on several houses, the evidence panel of pages 1 and 2, and the
-//       debt page's issuer table; the cap-edge book's SBI at 25.01% of the mutual fund money prints "25.01%".
+//       debt page's issuer table; the cap-edge book's SBI at 20.01% of the mutual fund money prints "20.01%".
 //   R1 (review V-212): the decimals stop at two and follow the verdict's own rule (the value at two decimals against the
 //       limit): 25.004 beside 25 prints "25.0%", 25.006 "25.01%"; a grid around five limits, two phrasings rendered, the cap-edge
 //       book's page 1 at six offsets and the debt issuer table's status: the printed share never contradicts the verdict.
@@ -140,7 +140,7 @@ describe('(b) a point on several fund houses: the sentence carries the rounding 
     // the table and the sentence agree on whether the note is printed
     const vm = cioStage3PageVM(stage3At(STORES['family-a'], 'family'), 'points', cioStateOf(STORES['family-a'].get()));
     assert.ok(vm.tables.find((t) => t.id === 'points.list')!.title.endsWith(`; ${ROUNDING_NOTE}`));
-    assert.match(vm.points.find((p) => /houses each manage/.test(p.text))!.text, /Rs 3\.09 Cr beyond it for the houses together\? .*Rs 1\.71 Cr beyond the limit\. .*Rs 1\.39 Cr beyond the limit; the house amounts are rounded and the total is exact\.$/);
+    assert.match(vm.points.find((p) => /houses each manage/.test(p.text))!.text, /Rs 3\.73 Cr beyond it for the houses together\? .*Rs 2\.03 Cr beyond the limit\. .*Rs 1\.71 Cr beyond the limit; the house amounts are rounded and the total is exact\.$/);
   });
 });
 
@@ -312,7 +312,7 @@ describe('(c) a figure printed beside a limit it is on the other side of shows t
     const f1 = clausesOf('CIO-F1')!.claim.find((p) => p.id === 'f1.c.is')!.sentences[0]!;
     assert.match(r(f1, { issuer: 'X', pct: 10.006, total: 1, debt: 10, limit: 10 }), /^X is 10\.01% of the debt/); // R1: two decimals at most
   });
-  test('the cap-edge book (SBI 25.01% of the mutual fund money): page 1 and its evidence panel print 25.01%, never 25.0% for SBI', () => {
+  test('the cap-edge book (SBI 20.01% of the mutual fund money): page 1 and its evidence panel print 20.01%, never 20.0% for SBI', () => {
     const c = capEdgeBook();
     const store = ba.storeOf(c, bookBytes(loadSheetJS(), c.book));
     const run = cioRunOfState(store.get());
@@ -321,11 +321,11 @@ describe('(c) a figure printed beside a limit it is on the other side of shows t
     const items = vm.sections.flatMap((s) => s.items).filter((i) => i.testIds.includes('CIO-B4'));
     assert.ok(items.length > 0, 'the fund-house item');
     const text = items.map((i) => i.text).join(' ');
-    assert.match(text, /SBI (?:runs )?25\.01%/, text);
-    assert.doesNotMatch(text, /SBI (?:runs )?25\.0%/, text);
+    assert.match(text, /SBI (?:runs )?20\.01%/, text);
+    assert.doesNotMatch(text, /SBI (?:runs )?20\.0%/, text);
     const fig = items.flatMap((i) => i.evidence.figures).find((f) => /with SBI$/.test(f.label) && /^Share/.test(f.label));
-    assert.equal(fig?.value, '25.01%', JSON.stringify(items.flatMap((i) => i.evidence.figures)));
-    assert.equal(items.flatMap((i) => i.evidence.figures).find((f) => /^Cap for one fund house/.test(f.label))?.value, '25.0%');
+    assert.equal(fig?.value, '20.01%', JSON.stringify(items.flatMap((i) => i.evidence.figures)));
+    assert.equal(items.flatMap((i) => i.evidence.figures).find((f) => /^Cap for one fund house/.test(f.label))?.value, '20.0%');
   });
   test('the debt page\'s issuer table: a share beside the single-issuer limit prints on its own side of it', () => {
     // a Balanced profile: 15% for one issuer; one issuer at 15.006% of Rs 20 Cr of debt (above at two decimals), one at 14.97% (within)
@@ -407,19 +407,19 @@ describe('R1: a share printed beside a limit never contradicts the verdict on it
       if (!aboveIpsMax(v, 25)) assert.ok(sideOf(m[1]!, 25) <= 0, t);
     }
   });
-  test('the cap-edge book with SBI at 25 + d: page 1\'s sentence and panel agree with the verdict at every offset', () => {
-    // Axis, HDFC and ICICI Prudential (at 20.45 - d) come to Rs 75 Cr - d, so the mutual fund money is Rs 100 Cr and SBI 25 + d of it
+  test('the cap-edge book with SBI at 20 + d: page 1\'s sentence and panel agree with the verdict at every offset', () => {
+    // the other four, ICICI Prudential at 15.95 - d, come to Rs 80 Cr - d, so the mutual fund money is Rs 100 Cr and SBI 20 + d of it
     for (const d of [-0.004, 0, 0.004, 0.005, 0.006, 0.014]) {
       const c = capEdgeBook();
-      c.book = c.book.map((x) => (x.amc === 'SBI' ? { ...x, mv: Math.round((25 + d) * 1e7) } : x.amc === 'ICICI Prudential' ? { ...x, mv: Math.round((20.45 - d) * 1e7) } : x));
+      c.book = c.book.map((x) => (x.amc === 'SBI' ? { ...x, mv: Math.round((20 + d) * 1e7) } : x.amc === 'ICICI Prudential' ? { ...x, mv: Math.round((15.95 - d) * 1e7) } : x));
       const store = ba.storeOf(c, bookBytes(loadSheetJS(), c.book));
       const vm = cioPage1VM(cioRunOfState(store.get())!, cioStateOf(store.get()))!;
       const items = vm.sections.flatMap((s) => s.items).filter((i) => i.testIds.includes('CIO-B4'));
-      const above = aboveIpsMax(25 + d, 25);
+      const above = aboveIpsMax(20 + d, 20);
       const texts = [...items.map((i) => i.text), ...items.flatMap((i) => i.evidence.figures.filter((f) => /SBI/.test(f.label) && /^Share/.test(f.label)).map((f) => `SBI runs ${f.value}`))];
       const sbi = texts.flatMap((t) => [...t.matchAll(/SBI (?:runs |manages )?([\d.]+%)/g)].map((m) => m[1]!));
-      if (above) { assert.ok(sbi.length > 0, `${d}: SBI named above the cap`); for (const s of sbi) assert.equal(sideOf(s, 25), 1, `${d}: ${s}`); }
-      else for (const s of sbi) assert.ok(sideOf(s, 25) <= 0, `${d}: ${s} | ${texts.join(' | ')}`);
+      if (above) { assert.ok(sbi.length > 0, `${d}: SBI named above the cap`); for (const s of sbi) assert.equal(sideOf(s, 20), 1, `${d}: ${s}`); }
+      else for (const s of sbi) assert.ok(sideOf(s, 20) <= 0, `${d}: ${s} | ${texts.join(' | ')}`);
     }
   });
   test('the debt issuer table: the share printed and the status beside it agree at every offset around 15%', () => {

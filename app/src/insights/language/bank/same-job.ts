@@ -48,14 +48,14 @@ export const A1_CLAUSES: ClauseSet<A1View> = {
   testId: 'CIO-A1', shape: 'count', view: a1View, names: (v) => v.names,
   headline: { kind: 'ratio', path: 'per', label: 'positions per company' },
   claim: [
-    { id: 'a1.c.own', fits: (v) => hi(v) && v.few, sentences: ['The equity, looked through, is {count:positions} stock positions in only {count:companies} companies, with {money:cr} of it in {count:listed} equity funds.'] },
-    { id: 'a1.c.down', fits: hi, sentences: ['With {money:cr} across {count:listed} equity funds, the equity looked through comes down to {count:companies} companies, held through {count:positions} stock positions.'] },
-    { id: 'a1.c.but', fits: (v) => hi(v) && v.few, sentences: ['The equity, looked through, holds {count:positions} stock positions but only {count:companies} different companies; {count:listed} equity funds carry {money:cr} of it.'] },
-    { id: 'a1.c.behind', fits: (v) => hi(v) && v.few, sentences: ['Behind {count:listed} equity funds of {money:cr} and the rest of the equity sit only {count:companies} companies, bought {count:positions} times.'] },
-    { id: 'a1.c.reach', fits: (v) => !hi(v) || !v.few, sentences: ['The equity, looked through, reaches {count:companies} companies through {count:positions} stock positions, with {money:cr} of it in {count:listed} equity funds.'] },
+    { id: 'a1.c.own', fits: (v) => hi(v) && v.few, sentences: ['Counted fund by fund, the portfolio\'s equity is {count:positions} stock positions in only {count:companies} companies, with {money:cr} of it in {count:listed} equity funds.'] },
+    { id: 'a1.c.down', fits: hi, sentences: ['With {money:cr} across {count:listed} equity funds, the portfolio\'s equity comes down to {count:companies} companies, held through {count:positions} stock positions.'] },
+    { id: 'a1.c.but', fits: (v) => hi(v) && v.few, sentences: ['The portfolio\'s equity holds {count:positions} stock positions but only {count:companies} different companies; {count:listed} equity funds carry {money:cr} of it.'] },
+    { id: 'a1.c.behind', fits: (v) => hi(v) && v.few, sentences: ['Behind the portfolio\'s equity, {money:cr} of it in {count:listed} equity funds, sit only {count:companies} companies, bought {count:positions} times.'] },
+    { id: 'a1.c.reach', fits: (v) => !hi(v) || !v.few, sentences: ['The portfolio\'s equity reaches {count:companies} companies through {count:positions} stock positions, with {money:cr} of it in {count:listed} equity funds.'] },
     // W-223: one more plain phrasing for companies that are not few, so books of that kind do not all open alike
-    { id: 'a1.c.through', fits: (v) => hi(v) && !v.few, sentences: ['{count:listed} equity funds hold {money:cr}; the equity looked through is {count:positions} stock positions in {count:companies} companies.'] },
-    { id: 'a1.c.twice', fits: (v) => !hi(v) || !v.few, sentences: ['{money:cr} sits in {count:listed} equity funds, and the {count:positions} stock positions of the equity looked through come to {count:companies} companies.'] },
+    { id: 'a1.c.through', fits: (v) => hi(v) && !v.few, sentences: ['{count:listed} equity funds hold {money:cr}; the portfolio\'s equity is {count:positions} stock positions in {count:companies} companies.'] },
+    { id: 'a1.c.twice', fits: (v) => !hi(v) || !v.few, sentences: ['{money:cr} sits in {count:listed} equity funds, and the {count:positions} stock positions of the portfolio\'s equity come to {count:companies} companies.'] },
   ],
   evidence: [
     { id: 'a1.e.held', sentences: ['On average a company is held {ratio:per} times.'] },

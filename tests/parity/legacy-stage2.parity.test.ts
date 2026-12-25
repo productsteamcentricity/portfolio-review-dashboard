@@ -21,9 +21,11 @@ import type { TestResult } from '../../app/src/insights/finding.ts';
 /** Every difference between the two dashboards' stage-2 results, with its cause. W-217: the D6 difference of round 5 is gone
  * (feat/cio-live 6c20bd5e dates the fund returns at their table's date, as the new dashboard does). */
 const F2_CAUSE = 'the current page does not carry the amount in default (debtAnalytics has no default figure: a missing value since W-217, never 0), so its quiet reason says the amount is not on file; the new dashboard, which has the figure, says no paper is in default. Everything else of the result is the same.';
+const X4_CAUSE = 'the pinned copy of the current page\'s first adapter (feat/cio-live) finds a fund\'s benchmark in the former category table, which does not name the label "Index"; since CR-0036 both dashboards read the performance table\'s map (tests/parity/cio-pages.parity.test.ts compares the page as it is), so one more fund trails its benchmark and joins the lines named';
 const EXPECTED: ReadonlyArray<{ book: string; test: string; cause: string }> = [
   { book: 'family-a', test: 'CIO-F2', cause: F2_CAUSE },
   { book: 'sweep-1', test: 'CIO-F2', cause: F2_CAUSE },
+  { book: 'sweep-1', test: 'CIO-X4', cause: X4_CAUSE },
 ];
 
 /** Equal within 1e-9 relative (plus 1e-12 absolute), the house tolerance for float noise (tests/helpers/formula-eval.ts

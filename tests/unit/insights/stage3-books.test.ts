@@ -124,8 +124,8 @@ for (const id of ['family-a', 'sweep-1'] as const) {
       const cost = run.priorities.points.find((p) => p.findings.some((f) => f.testId === 'CIO-H2C'))!;
       assert.equal(cost.size.measure, 'cost above the ceiling a year');
       assert.equal(cost.atStake.subjectCr, null);
-      // family-a Rs 4.98 lakh a year above the ceiling, sweep-1 Rs 14.58 lakh (V-206 finding 3): never the whole book
-      assert.ok(Math.abs(cost.size.cr! - (id === 'family-a' ? 0.0498 : 0.1458)) < 1e-4, `${cost.size.cr}`);
+      // family-a Rs 5.06 lakh a year above the ceiling, sweep-1 Rs 15.40 lakh (V-206 finding 3; CR-0036: each fund at the plan held, on the value with a ratio): never the whole book
+      assert.ok(Math.abs(cost.size.cr! - (id === 'family-a' ? 0.0506 : 0.1540)) < 1e-4, `${cost.size.cr}`);
       assert.notEqual(cost.rank, 1);
     });
     test('methodology gaps equal the gaps the findings carry; discussion points carry no advice and nothing that is not a finding', () => {

@@ -136,20 +136,20 @@ export const I2_CLAUSES: ClauseSet<I2View> = {
     { id: 'i2.c.just', fits: (v) => v.supporting, sentences: ['Modified duration is {text:years} years, just over the {name:profile} profile\'s {text:max}; the part beyond it costs about {money:excessLoss} for a rise of 100 basis points.'] },
   ],
   evidence: [
-    { id: 'i2.e.loss', fits: (v) => !v.supporting, sentences: ['A rise of 100 basis points in yields would take about {money:loss} off the debt funds[, {sharepct:lossBook} of the portfolio].'] },
-    { id: 'i2.e.loss2', fits: (v) => !v.supporting, sentences: ['Yields 100 basis points higher would cost the debt funds about {money:loss}[, {sharepct:lossBook} of the portfolio].'] },
+    { id: 'i2.e.loss', fits: (v) => !v.supporting, sentences: ['A rise of 100 basis points in yields would take about {money:loss} off the debt held through funds[, {sharepct:lossBook} of the portfolio].'] },
+    { id: 'i2.e.loss2', fits: (v) => !v.supporting, sentences: ['Yields 100 basis points higher would cost the debt held through funds about {money:loss}[, {sharepct:lossBook} of the portfolio].'] },
   ],
   notes: [
-    { id: 'i2.n.cover', fits: (v) => v.short, sentences: ['{share:durShare} of the debt funds\' exposure has a duration figure; the rest is outside the estimate.'] },
+    { id: 'i2.n.cover', fits: (v) => v.short, sentences: ['{share:durShare} of the debt held through funds has a duration figure; the rest is outside the estimate.'] },
     { id: 'i2.n.direct', fits: (v) => v.direct !== null, sentences: ['{money:direct} in bonds held directly has no duration figure and is outside the estimate.'] },
-    { id: 'i2.n.shift', fits: (v) => !v.supporting, sentences: ['The estimate, {sharepct:lossDebt} of the debt funds\' value, moves yields by the same amount at every maturity.'] },
+    { id: 'i2.n.shift', fits: (v) => !v.supporting, sentences: ['The estimate, {sharepct:lossDebt} of the value of the debt held through funds, moves yields by the same amount at every maturity.'] },
   ],
   implication: [
     { id: 'i2.i.excess', fits: (v) => !v.supporting, sentences: ['The duration beyond the band accounts for about {money:excessLoss} of that[, {sharepct:excessBook} of the portfolio].'] },
     { id: 'i2.i.part', fits: (v) => !v.supporting, sentences: ['Of that loss, about {money:excessLoss} comes from the years above the band.'] },
   ],
   dataLimited: [
-    { id: 'i2.d.cover', sentences: ['Duration figures cover {share:durShare} of the debt funds, so the comparison with the {name:profile} band is to be confirmed.'] },
+    { id: 'i2.d.cover', sentences: ['Duration figures cover {share:durShare} of the debt held through funds, so the comparison with the {name:profile} band is to be confirmed.'] },
   ],
 };
 
@@ -181,11 +181,11 @@ STAGE2_LABELS['CIO-I2'] = {
   figures: {
     years: { label: 'Modified duration of the debt', base: 'the debt funds and the debt part of hybrid funds with a duration figure, by value', source: mfMonitor, kind: 'years' },
     bandMax: { label: 'Ceiling of the profile\'s duration band', base: 'the IPS profile', source: 'IPS profile', kind: 'years' },
-    lossCr: { label: 'Loss for a rise of 100 basis points in yields', base: 'the debt funds with a duration figure', source: mfMonitor, kind: 'money' },
+    lossCr: { label: 'Loss for a rise of 100 basis points in yields', base: 'the debt held through funds with a duration figure', source: mfMonitor, kind: 'money' },
     lossPctOfBook: { label: 'That loss as a share of the portfolio', base: 'the portfolio', source: mfMonitor, kind: 'sharepct' },
     excessYears: { label: 'Years beyond the band', base: 'the IPS profile\'s ceiling', source: mfMonitor, kind: 'years' },
-    excessLossCr: { label: 'Loss on the years beyond the band, for a rise of 100 basis points', base: 'the debt funds with a duration figure', source: mfMonitor, kind: 'money' },
-    durationShareOfDebtFunds: { label: 'Share of the debt funds\' exposure with a duration figure', base: 'the debt funds\' exposure', source: mfMonitor, kind: 'share' },
+    excessLossCr: { label: 'Loss on the years beyond the band, for a rise of 100 basis points', base: 'the debt held through funds with a duration figure', source: mfMonitor, kind: 'money' },
+    durationShareOfDebtFunds: { label: 'Share of the debt held through funds with a duration figure', base: 'the debt held through funds', source: mfMonitor, kind: 'share' },
   },
 };
 

@@ -106,7 +106,7 @@ describe('each fund house of a several-house item carries its own name (D264 a)'
   test('family-a, family scope: Aditya Birla Sun Life and 360 ONE each label their own figures', () => {
     checkBook('family-a', familyA(), ['Aditya Birla Sun Life', '360 ONE']);
   });
-  test('representative book 1: Axis and HDFC each label their own figures', () => {
-    checkBook('rep-1', rep1(), ['Axis', 'HDFC']);
+  test('representative book 1: Axis, HDFC and ICICI Prudential (above the 20% cap of CR-0036) each label their own figures', () => {
+    checkBook('rep-1', rep1(), ['Axis', 'HDFC', 'ICICI Prudential']);
   });
 });

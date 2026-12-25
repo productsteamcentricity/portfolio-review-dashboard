@@ -140,7 +140,8 @@ describe('W-229 W6: page 15 in plain words, one row an input', () => {
       assert.ok(own.includes(`In all, ${rows.length} inputs are not on file.`), own.join(' | '));
     }
     const sc = table(page(swc.pages, 'methodology'), 'methodology.gaps').rows.map((r) => cellText(r.cells.input));
-    assert.ok(sc.includes('the fund returns against their benchmarks for the rest of the value concerned, on file for 39.5% of it'), sc.join(' | '));
+    // CR-0036 (item 4): the one benchmark map names an index for every fund category, so the returns are no longer a gap here
+    assert.ok(!sc.some((t) => /^the fund returns against their benchmarks/.test(t)), sc.join(' | '));
   });
   test('family-a: the coverage reason of the cost is the row of the fee not on file; the exit-load terms are last', () => {
     const rows = table(page(fam.pages, 'methodology'), 'methodology.gaps').rows.map((r) => cellText(r.cells.input));
@@ -158,7 +159,7 @@ describe('W-229 W7: no presumed action; the tables and the grammar', () => {
   test('no point of any book presumes an action; sweep-1 point 6 asks about the slab rate, with the tax as context', () => {
     for (const [id, ps] of ALL) for (const x of page(ps, 'points').points ?? []) assert.doesNotMatch(x.text, PRESUMED_ACTION, `${id}: ${x.text}`);
     const x6 = page(sw.pages, 'points').points!.find((q) => /tax/.test(q.text))!;
-    assert.equal(x6.text, 'On the figures as reported, what is the family\'s slab rate, on which the tax of up to Rs 0.57 Cr on the gains in the four lines behind their benchmarks, Rs 3.38 Cr, turns?');
+    assert.equal(x6.text, 'On the figures as reported, what is the family\'s slab rate, on which the tax of up to Rs 0.64 Cr on the gains in the five lines behind their benchmarks, Rs 4.53 Cr, turns?');
   });
   test('sweep-1: the holdings table lists the eight holdings outside the week buckets; the section table counts what is not placed apart', () => {
     const lq = page(sw.pages, 'liquidity');

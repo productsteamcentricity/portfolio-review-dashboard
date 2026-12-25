@@ -82,7 +82,8 @@ function reconcile(x: ReturnType<typeof stage2FactsOf>, pages: readonly Stage2Pa
   const lines = ct.rows.filter((r) => r.kind !== 'total');
   const fees = lines.reduce((t, r) => t + ('n' in (r.cells.rupees ?? { t: '' }) ? (r.cells.rupees as { n: number }).n : 0), 0);
   assert.ok(Math.abs(fees - n(total.cells.rupees)) < 1, `the fees of the lines (${fees}) add to the total (${n(total.cells.rupees)})`);
-  assert.ok(Math.abs(lines.reduce((t, r) => t + n(r.cells.value), 0) - n(total.cells.value)) < 1e-6, 'the values of the cost lines add to the book');
+  // CR-0036 (item 7): the total is on the value with a ratio; a line with none says so and is left out
+  assert.ok(Math.abs(lines.filter((r) => 'n' in (r.cells.rupees ?? { t: '' })).reduce((t, r) => t + n(r.cells.value), 0) - n(total.cells.value)) < 1e-6, 'the values of the cost lines with a ratio add to the total\'s value');
   // the fund values are the holdings'
   const hv = new Map(f.holdings.map((h) => [h.id, h.valueCr.kind === 'value' ? h.valueCr.v : 0]));
   const qt = table(quality, 'quality.funds');

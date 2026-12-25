@@ -68,7 +68,7 @@ export const METRICS: Readonly<Record<MetricId, MetricDef>> = {
   },
   fundPairs: {
     id: 'fundPairs', label: 'Fund pairs compared', unit: 'count',
-    basis: 'the pairs of the funds with a company list, hybrid funds left out',
+    basis: 'the pairs of the funds with a company list, hybrid funds and PMS and AIF strategies left out',
     read: ({ scope }) => {
       const x = scope?.overlap;
       if (!x || x.unavailable !== null) return missing(STATUS.NOT_AVAILABLE, 'the scope has no fund overlap');

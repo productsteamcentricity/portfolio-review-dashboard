@@ -82,9 +82,9 @@ describe('review item 2 (D243.2): the cost is the IPS row, the assumed fee named
     assert.ok(Math.abs(x.ips.disclosed.bp + x.ips.assumedBp - x.ips.bp) < 1e-9, 'disclosed and assumed add to the row');
     assert.equal(h.evidenceClass, 'moderate', 'partial data');
     const t = r.text.page1!.sections.slice(1).flatMap((s) => s.items).find((i) => i.findingIds.includes(h.findingId))!.text;
-    // D246 N1: one base per figure (each part of the portfolio), the money behind each part named
-    assert.match(t, /Disclosed ratios on Rs [\d.]+ Cr of mutual funds give (\d+) basis points of the portfolio; the fee the cost section assumes for (PMS and AIF|PMS|AIF) on Rs [\d.]+ Cr gives (\d+) basis points, not disclosed\./);
-    const [total, disc, asm] = [/costs (\d+) basis points/, /give (\d+) basis points of the portfolio/, /gives (\d+) basis points/].map((re) => Number(t.match(re)![1]));
+    // D246 N1: one base per figure (each part of the money with a ratio, CR-0036), the money behind each part named
+    assert.match(t, /Disclosed ratios on Rs [\d.]+ Cr of mutual funds give (\d+) basis points; the fee the cost section assumes for (PMS and AIF|PMS|AIF) on Rs [\d.]+ Cr gives (\d+) basis points, not disclosed\./);
+    const [total, disc, asm] = [/costs (\d+) basis points/, /give (\d+) basis points;/, /gives (\d+) basis points/].map((re) => Number(t.match(re)![1]));
     assert.equal(disc! + asm!, total, t);
     // the reviewer's book 2: Rs 20.00 Cr of PMS and AIF (16 + 4) that the cost row counts nowhere is named as not included
     assert.match(t, /Rs 20\.00 Cr of PMS and AIF is not included/);

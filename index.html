@@ -4914,7 +4914,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, houseShareText:houseShareText, heldDirect:ltDirect, aiaOvBands:AIA_OV_BANDS,
     fmt:{pct2:pct2,cr2:cr2,ws:ws}
   };
-  /* CR-0020 (W-206): the shared insight engine (insights-fb41e5da.js, SHA-256 fb41e5dabbf8f11699015e8f81809ad5f1a6f49b7d9bb9ee1ba64e531808aec1), built by
+  /* CR-0020 (W-206): the shared insight engine (insights-f96dddd1.js, SHA-256 f96dddd198c3f0c24d4d94db31e40ed727b82764242f3115cf7691a852246832), built by
      scripts/build-insights-legacy.mjs from app/src/insights; never edit it here. The glue hands the adapter this
      engine's company key (normCo) and builds the stock index once per STOCK_RET.
      W-221: the asset is ES2015 syntax (the oldest the build can write); it is evaluated inside try, and every call into it
@@ -5780,7 +5780,11 @@ var __CIO_INSIGHTS = (() => {
   function comparedPairs(facts) {
     if (facts.overlap.kind === "missing") return [];
     const funds = new Map(facts.funds.map((f) => [f.key, f]));
-    return pairRows(facts.overlap.v, funds).filter((p) => !funds.get(p.a).hybrid && !funds.get(p.b).hybrid);
+    const compared = (key) => {
+      const f = funds.get(key);
+      return !f.hybrid && !(f.product.kind === "value" && (f.product.v === "PMS" || f.product.v === "AIF"));
+    };
+    return pairRows(facts.overlap.v, funds).filter((p) => compared(p.a) && compared(p.b));
   }
   function pairKind(a, b) {
     if (a.hybrid !== b.hybrid) return "hybrid-equity";
@@ -11076,14 +11080,14 @@ var __CIO_INSIGHTS = (() => {
     names: (v) => v.names,
     headline: { kind: "ratio", path: "per", label: "positions per company" },
     claim: [
-      { id: "a1.c.own", fits: (v) => hi(v) && v.few, sentences: ["The equity, looked through, is {count:positions} stock positions in only {count:companies} companies, with {money:cr} of it in {count:listed} equity funds."] },
-      { id: "a1.c.down", fits: hi, sentences: ["With {money:cr} across {count:listed} equity funds, the equity looked through comes down to {count:companies} companies, held through {count:positions} stock positions."] },
-      { id: "a1.c.but", fits: (v) => hi(v) && v.few, sentences: ["The equity, looked through, holds {count:positions} stock positions but only {count:companies} different companies; {count:listed} equity funds carry {money:cr} of it."] },
-      { id: "a1.c.behind", fits: (v) => hi(v) && v.few, sentences: ["Behind {count:listed} equity funds of {money:cr} and the rest of the equity sit only {count:companies} companies, bought {count:positions} times."] },
-      { id: "a1.c.reach", fits: (v) => !hi(v) || !v.few, sentences: ["The equity, looked through, reaches {count:companies} companies through {count:positions} stock positions, with {money:cr} of it in {count:listed} equity funds."] },
+      { id: "a1.c.own", fits: (v) => hi(v) && v.few, sentences: ["Counted fund by fund, the portfolio's equity is {count:positions} stock positions in only {count:companies} companies, with {money:cr} of it in {count:listed} equity funds."] },
+      { id: "a1.c.down", fits: hi, sentences: ["With {money:cr} across {count:listed} equity funds, the portfolio's equity comes down to {count:companies} companies, held through {count:positions} stock positions."] },
+      { id: "a1.c.but", fits: (v) => hi(v) && v.few, sentences: ["The portfolio's equity holds {count:positions} stock positions but only {count:companies} different companies; {count:listed} equity funds carry {money:cr} of it."] },
+      { id: "a1.c.behind", fits: (v) => hi(v) && v.few, sentences: ["Behind the portfolio's equity, {money:cr} of it in {count:listed} equity funds, sit only {count:companies} companies, bought {count:positions} times."] },
+      { id: "a1.c.reach", fits: (v) => !hi(v) || !v.few, sentences: ["The portfolio's equity reaches {count:companies} companies through {count:positions} stock positions, with {money:cr} of it in {count:listed} equity funds."] },
       // W-223: one more plain phrasing for companies that are not few, so books of that kind do not all open alike
-      { id: "a1.c.through", fits: (v) => hi(v) && !v.few, sentences: ["{count:listed} equity funds hold {money:cr}; the equity looked through is {count:positions} stock positions in {count:companies} companies."] },
-      { id: "a1.c.twice", fits: (v) => !hi(v) || !v.few, sentences: ["{money:cr} sits in {count:listed} equity funds, and the {count:positions} stock positions of the equity looked through come to {count:companies} companies."] }
+      { id: "a1.c.through", fits: (v) => hi(v) && !v.few, sentences: ["{count:listed} equity funds hold {money:cr}; the portfolio's equity is {count:positions} stock positions in {count:companies} companies."] },
+      { id: "a1.c.twice", fits: (v) => !hi(v) || !v.few, sentences: ["{money:cr} sits in {count:listed} equity funds, and the {count:positions} stock positions of the portfolio's equity come to {count:companies} companies."] }
     ],
     evidence: [
       { id: "a1.e.held", sentences: ["On average a company is held {ratio:per} times."] },
@@ -12230,7 +12234,7 @@ var __CIO_INSIGHTS = (() => {
   var h2cView = (x, f) => {
     const v = h2cBase(x, f);
     const nil = v.nilCr !== null, out = v.outCr !== null;
-    return __spreadProps(__spreadValues({}, v), { anyNil: nil || out, nilOnly: nil && !out, outOnly: out && !nil, nilOut: nil && out });
+    return __spreadProps(__spreadValues({}, v), { whole: !nil && !out, anyNil: nil || out, nilOnly: nil && !out, outOnly: out && !nil, nilOut: nil && out });
   };
   var h2cBase = (x, f) => {
     var _a3, _b3, _c2, _d, _e;
@@ -12268,10 +12272,11 @@ var __CIO_INSIGHTS = (() => {
       anyNil: false,
       nilOnly: false,
       outOnly: false,
-      nilOut: false
+      nilOut: false,
+      whole: true
     };
   };
-  var SPLIT_ASSUMED = "Disclosed ratios on {money:discCr} of {text:discWhat} give {bps:disc} of the portfolio; the fee the cost section assumes for {text:asmWhat} on {money:asmCr} gives {bps:asm}, not disclosed.";
+  var SPLIT_ASSUMED = "Disclosed ratios on {money:discCr} of {text:discWhat} give {bps:disc}[?whole  of the portfolio]; the fee the cost section assumes for {text:asmWhat} on {money:asmCr} gives {bps:asm}, not disclosed.";
   var SPLIT_DISCLOSED = "All of it comes from disclosed ratios, on {money:discCr} of {text:discWhat}.";
   var NIL = [
     ["n", (v) => v.nilOnly, "{money:nilCr} in funds with no ratio is left out."],
@@ -12307,13 +12312,13 @@ var __CIO_INSIGHTS = (() => {
     claim: [
       // W-205 (D243.2): the IPS cost row's figure, on its base, the whole portfolio
       // the claim carries the split of the figure (D243.2), so a merged or trimmed item never prints the figure without it
-      ...withSplit("h2c.c.row", ipsOver, "The portfolio costs {bps:bps:vs} a year on its {money:base}, {bps:over:across} above the {text:profile} profile's ceiling of {bps:ceiling}."),
-      ...withSplit("h2c.c.rowat", ipsOver, "On the {money:base} of the portfolio, costs run at {bps:bps:vs} a year, {bps:over:across} above the {bps:ceiling} the {text:profile} profile allows."),
+      ...withSplit("h2c.c.row", ipsOver, "The portfolio costs {bps:bps:vs} a year on [?whole its ][?anyNil the ]{money:base}[?anyNil  with a ratio], {bps:over:across} above the {text:profile} profile's ceiling of {bps:ceiling}."),
+      ...withSplit("h2c.c.rowat", ipsOver, "On the {money:base} of the portfolio[?anyNil  with a ratio], costs run at {bps:bps:vs} a year, {bps:over:across} above the {bps:ceiling} the {text:profile} profile allows."),
       { id: "h2c.c.cost", fits: oldOver, sentences: ["The funds cost {bps:bps:vs} a year on the {money:base} whose fees are known, {bps:over:across} above the {text:profile} profile's ceiling of {bps:ceiling}."] },
       { id: "h2c.c.at", fits: oldOver, sentences: ["On the {money:base} whose fees are known, fund costs run at {bps:bps:vs} a year, {bps:over:across} above the {bps:ceiling} the {text:profile} profile allows."] },
       { id: "h2c.c.excess", fits: oldOver, sentences: ["Fund costs run {bps:over:across} above the {text:profile} profile's ceiling of {bps:ceiling}, about {inr:rupeesOver:across} a year."] },
       { id: "h2c.c.about", fits: oldOver, sentences: ["Fund costs come to about {inr:rupees} a year, {bps:bps:vs} where the fee is known, against the {text:profile} profile's ceiling of {bps:ceiling}."] },
-      ...withSplit("h2c.p.row", (v) => v.pos && v.ips, "The portfolio costs {bps:bps:vs} a year on its {money:base}, inside the {text:profile} profile's ceiling of {bps:ceiling}."),
+      ...withSplit("h2c.p.row", (v) => v.pos && v.ips, "The portfolio costs {bps:bps:vs} a year on [?whole its ][?anyNil the ]{money:base}[?anyNil  with a ratio], inside the {text:profile} profile's ceiling of {bps:ceiling}."),
       { id: "h2c.p.inside", fits: (v) => v.pos && !v.ips, sentences: ["The funds cost {bps:bps:vs} a year on the {money:base} with a known fee, inside the {text:profile} profile's ceiling of {bps:ceiling}[, before {money:noFee} of PMS and AIF with no fee on file]."] },
       { id: "h2c.p.within", fits: (v) => v.pos && !v.ips, sentences: ["Fund costs of about {inr:rupees} a year are {bps:bps:vs} where the fee is known, within the {bps:ceiling} the {text:profile} profile allows."] },
       { id: "h2c.l.confirm", fits: (v) => !v.pos && v.over === null, sentences: ["The cost of {bps:bps:vs} on the {money:base} with a known fee sits inside the {bps:ceiling} ceiling, but it is to be confirmed[: {money:noFee} of PMS and AIF has no fee on file]."] }
@@ -12773,11 +12778,11 @@ var __CIO_INSIGHTS = (() => {
     },
     "CIO-B1": { lead: ["{name:co} is {share:share} of the portfolio once the funds that hold it are added in, through {count:lines} lines."], fact: "{name:co} comes to {share:share} of the portfolio across {count:lines} lines." },
     "same-job:CIO-A1": {
-      lead: ["{money:cr} in {count:listed} equity funds comes down to {count:companies} companies, each held {ratio:per} times on average.", "[?few {count:listed} equity funds holding {money:cr} reach only {count:companies} companies between them.]"],
-      fact: "{count:listed} equity funds come down to {count:companies} companies."
+      lead: ["The portfolio's equity, {money:cr} of it in {count:listed} equity funds, comes down to {count:companies} companies, each held {ratio:per} times on average.", "[?few The portfolio's equity, {money:cr} of it in {count:listed} equity funds, reaches only {count:companies} companies.]"],
+      fact: "The portfolio's equity comes down to {count:companies} companies."
     },
     "same-job:CIO-A2": { lead: ["{money:cr} sits in {count:funds} {text:noun} that overlap as one group, the closest pair sharing {pct:maxPair}."], fact: "{money:cr} sits in {count:funds} {text:noun} that overlap as one group." },
-    "CIO-A1": { lead: ["{money:cr} in {count:listed} equity funds comes down to {count:companies} companies, each held {ratio:per} times on average."], fact: "{count:listed} equity funds come down to {count:companies} companies." },
+    "CIO-A1": { lead: ["The portfolio's equity, {money:cr} of it in {count:listed} equity funds, comes down to {count:companies} companies, each held {ratio:per} times on average."], fact: "The portfolio's equity comes down to {count:companies} companies." },
     "CIO-A2": { lead: ["{money:cr} sits in {count:funds} {text:noun} that overlap as one group, the closest pair sharing {pct:maxPair}."], fact: "{money:cr} sits in {count:funds} {text:noun} that overlap as one group." },
     "MERGE-cost": {
       lead: ["{bps:bps:vs} a year goes on costs, {bps:over:across} above the {text:profile} profile's ceiling of {bps:ceiling}.", "At {bps:bps:vs} a year, costs run {bps:over:across} above the {text:profile} profile's ceiling of {bps:ceiling}."],
@@ -12924,6 +12929,8 @@ var __CIO_INSIGHTS = (() => {
       small: p.subScale.lines.length > 0 ? { n: p.subScale.lines.length, cr: p.subScale.valueCr } : null,
       twoPlans: dup(p.duplicates.twoPlans),
       twoDists: dup(p.duplicates.twoDistributors),
+      withList: p.equityFunds.withList,
+      partList: p.equityFunds.withList < p.equityFunds.count,
       hybridsOut: ((_g = p.hybridsLeftOut) != null ? _g : 0) > 0 ? p.hybridsLeftOut : null,
       hybridName: fundName((_i = (_h = p.hybridsLeftOutLabels) == null ? void 0 : _h[0]) != null ? _i : ""),
       onePair: p.pairsTotal === 1,
@@ -12938,14 +12945,14 @@ var __CIO_INSIGHTS = (() => {
     { id: "p2.l.spread", fits: (v) => v.cats > 1, sentences: ["The {money:eqCr} in equity funds, {sharepct:eqShare} of the portfolio, is spread over {count:eq} funds in {count:cats} categories."] }
   ];
   var HOLDINGS = [
-    { id: "p2.h.resolve", sentences: ["Looked through, the {count:positions} stock positions of the equity resolve to {count:distinct} companies."] },
-    { id: "p2.h.between", sentences: ["The equity, looked through, is {count:positions} stock positions in {count:distinct} companies."] }
+    { id: "p2.h.resolve", sentences: ["The {count:positions} stock positions of the portfolio's equity resolve to {count:distinct} companies."] },
+    { id: "p2.h.between", sentences: ["The portfolio's equity is {count:positions} stock positions in {count:distinct} companies."] }
   ];
   var OVERLAP = [
-    { id: "p2.o.all", fits: (v) => v.allBand !== null, sentences: ["All {count:pairs} fund pairs share {pct:allBand} or more of their holdings."] },
-    { id: "p2.o.some", fits: (v) => v.allBand === null, sentences: ["{count:low.n} of the {count:pairs} fund pairs share {pct:low.pct} or more of their holdings[, {count:high.n} of them {pct:high.pct} or more]."] },
-    { id: "p2.o.of", fits: (v) => v.allBand === null, sentences: ["Of the {count:pairs} fund pairs, {count:low.n} share {pct:low.pct} or more of their holdings[ and {count:high.n} share {pct:high.pct} or more]."] },
-    { id: "p2.o.none", fits: (v) => v.noneAtLow && !v.onePair, sentences: ["None of the {count:pairs} fund pairs shares more than a small part of its holdings."] },
+    { id: "p2.o.all", fits: (v) => v.allBand !== null, sentences: ["All {count:pairs} fund pairs share {pct:allBand} or more of their holdings[?partList , on the {count:withList} funds with a holdings list]."] },
+    { id: "p2.o.some", fits: (v) => v.allBand === null, sentences: ["{count:low.n} of the {count:pairs} fund pairs share {pct:low.pct} or more of their holdings[, {count:high.n} of them {pct:high.pct} or more][?partList , on the {count:withList} funds with a holdings list]."] },
+    { id: "p2.o.of", fits: (v) => v.allBand === null, sentences: ["Of the {count:pairs} fund pairs, {count:low.n} share {pct:low.pct} or more of their holdings[ and {count:high.n} share {pct:high.pct} or more][?partList , on the {count:withList} funds with a holdings list]."] },
+    { id: "p2.o.none", fits: (v) => v.noneAtLow && !v.onePair, sentences: ["None of the {count:pairs} fund pairs shares more than a small part of its holdings[?partList , on the {count:withList} funds with a holdings list]."] },
     { id: "p2.o.one", fits: (v) => v.noneAtLow && v.onePair, sentences: ["The one fund pair, {name:topPair.a} and {name:topPair.b}, shares no more than a small part of its holdings."] }
   ];
   var LEFT_OUT = [
@@ -13024,7 +13031,7 @@ var __CIO_INSIGHTS = (() => {
   }
   function sameJobNeutralLine(p) {
     const { v, names } = viewOf2(p);
-    const r = renderSentence("The equity, looked through, is in {count:distinct} companies, with no repetition across the {count:eq} equity funds large enough to mark duplication.", v, { items: {}, names });
+    const r = renderSentence("The portfolio's equity is in {count:distinct} companies, with no repetition across the {count:eq} equity funds large enough to mark duplication.", v, { items: {}, names });
     return r ? r.text : null;
   }
   function qualityNeutralLine(p) {
@@ -19469,20 +19476,20 @@ var __CIO_INSIGHTS = (() => {
       { id: "i2.c.just", fits: (v) => v.supporting, sentences: ["Modified duration is {text:years} years, just over the {name:profile} profile's {text:max}; the part beyond it costs about {money:excessLoss} for a rise of 100 basis points."] }
     ],
     evidence: [
-      { id: "i2.e.loss", fits: (v) => !v.supporting, sentences: ["A rise of 100 basis points in yields would take about {money:loss} off the debt funds[, {sharepct:lossBook} of the portfolio]."] },
-      { id: "i2.e.loss2", fits: (v) => !v.supporting, sentences: ["Yields 100 basis points higher would cost the debt funds about {money:loss}[, {sharepct:lossBook} of the portfolio]."] }
+      { id: "i2.e.loss", fits: (v) => !v.supporting, sentences: ["A rise of 100 basis points in yields would take about {money:loss} off the debt held through funds[, {sharepct:lossBook} of the portfolio]."] },
+      { id: "i2.e.loss2", fits: (v) => !v.supporting, sentences: ["Yields 100 basis points higher would cost the debt held through funds about {money:loss}[, {sharepct:lossBook} of the portfolio]."] }
     ],
     notes: [
-      { id: "i2.n.cover", fits: (v) => v.short, sentences: ["{share:durShare} of the debt funds' exposure has a duration figure; the rest is outside the estimate."] },
+      { id: "i2.n.cover", fits: (v) => v.short, sentences: ["{share:durShare} of the debt held through funds has a duration figure; the rest is outside the estimate."] },
       { id: "i2.n.direct", fits: (v) => v.direct !== null, sentences: ["{money:direct} in bonds held directly has no duration figure and is outside the estimate."] },
-      { id: "i2.n.shift", fits: (v) => !v.supporting, sentences: ["The estimate, {sharepct:lossDebt} of the debt funds' value, moves yields by the same amount at every maturity."] }
+      { id: "i2.n.shift", fits: (v) => !v.supporting, sentences: ["The estimate, {sharepct:lossDebt} of the value of the debt held through funds, moves yields by the same amount at every maturity."] }
     ],
     implication: [
       { id: "i2.i.excess", fits: (v) => !v.supporting, sentences: ["The duration beyond the band accounts for about {money:excessLoss} of that[, {sharepct:excessBook} of the portfolio]."] },
       { id: "i2.i.part", fits: (v) => !v.supporting, sentences: ["Of that loss, about {money:excessLoss} comes from the years above the band."] }
     ],
     dataLimited: [
-      { id: "i2.d.cover", sentences: ["Duration figures cover {share:durShare} of the debt funds, so the comparison with the {name:profile} band is to be confirmed."] }
+      { id: "i2.d.cover", sentences: ["Duration figures cover {share:durShare} of the debt held through funds, so the comparison with the {name:profile} band is to be confirmed."] }
     ]
   };
   var ratings = "rating mix of the debt funds' holdings statements";
@@ -19507,11 +19514,11 @@ var __CIO_INSIGHTS = (() => {
     figures: {
       years: { label: "Modified duration of the debt", base: "the debt funds and the debt part of hybrid funds with a duration figure, by value", source: mfMonitor, kind: "years" },
       bandMax: { label: "Ceiling of the profile's duration band", base: "the IPS profile", source: "IPS profile", kind: "years" },
-      lossCr: { label: "Loss for a rise of 100 basis points in yields", base: "the debt funds with a duration figure", source: mfMonitor, kind: "money" },
+      lossCr: { label: "Loss for a rise of 100 basis points in yields", base: "the debt held through funds with a duration figure", source: mfMonitor, kind: "money" },
       lossPctOfBook: { label: "That loss as a share of the portfolio", base: "the portfolio", source: mfMonitor, kind: "sharepct" },
       excessYears: { label: "Years beyond the band", base: "the IPS profile's ceiling", source: mfMonitor, kind: "years" },
-      excessLossCr: { label: "Loss on the years beyond the band, for a rise of 100 basis points", base: "the debt funds with a duration figure", source: mfMonitor, kind: "money" },
-      durationShareOfDebtFunds: { label: "Share of the debt funds' exposure with a duration figure", base: "the debt funds' exposure", source: mfMonitor, kind: "share" }
+      excessLossCr: { label: "Loss on the years beyond the band, for a rise of 100 basis points", base: "the debt held through funds with a duration figure", source: mfMonitor, kind: "money" },
+      durationShareOfDebtFunds: { label: "Share of the debt held through funds with a duration figure", base: "the debt held through funds", source: mfMonitor, kind: "share" }
     }
   };
   registerClauses(F2_CLAUSES);
@@ -20315,7 +20322,7 @@ var __CIO_INSIGHTS = (() => {
     "p.h1": "What do the Regular plans give the family for the {inr:h1} a year they cost above their Direct plans?",
     "p.h2": "Is the {inr:paid} a year the funds disclose in fees, {bps:bp} of the money priced, what the family expects to pay?",
     // W-229 (W1): the funds with a company list, the ones the positions are counted in, at the point's own value
-    "p.sj": "Do the {count:n} equity funds with a company list, {money:cr}, each hold companies the others lack, when the {count:pos} stock positions of the equity looked through are in {count:co} companies?",
+    "p.sj": "Do the {count:n} equity funds with a company list, {money:cr}, each hold companies the others lack, when the {count:pos} stock positions of the portfolio's equity are in {count:co} companies?",
     "p.a4": "Does each of the {count:n} lines under {sharepct:floor} of the portfolio, {money:cr} between them, have a role of its own?",
     "p.e1": "Is the {sharepct:eff} of the portfolio that moves with equity markets, against {sharepct:lab} labelled equity, the exposure the family intends?",
     // W-229 (W7): a question about the gap, with the tax as context; never a sale presumed
@@ -20328,7 +20335,7 @@ var __CIO_INSIGHTS = (() => {
     "p.limit": "Is the {money:cr} in {text:subject}, {sharepct:pct:limit} of the {text:base}, the position the family intends, {money:beyond:across} beyond the limit of {sharepct:limit} of the {text:base2} for one {text:unit}?",
     "p.e3": "Does the {money:locked}, {share:sh} of the portfolio, with no stated exit or locked past {text:past}, fit when the family expects to draw on its money?",
     // W-231 (V-206 check at 8b4b953c, follow-up 1): a point of these families names what it is about, with its figure and base
-    "p.i2": "Is a modified duration of {text:years} years on the {money:cr} in debt funds, against the {text:max} years the {name:profile} profile allows, the rate sensitivity the family intends?",
+    "p.i2": "Is a modified duration of {text:years} years on the {money:cr} of debt held through funds, against the {text:max} years the {name:profile} profile allows, the rate sensitivity the family intends?",
     "p.f2": "Is the {money:low} of debt rated AA or below, {sharepct:pct} of the {money:exp} of debt held through the funds, the credit the family means to carry?",
     "p.f2d": "Is the family aware that {money:def} of the debt held through the funds is in paper marked in default?",
     "p.f3": "Is it intended that {money:cr} of the bonds held directly, {sharepct:pct} of those with a maturity year, matures in one year, {text:year}?",

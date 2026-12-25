@@ -410,16 +410,19 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const page = cioDeckPage1(vm, (t) => lintText([{ text: t, context: 'text' }]).length === 0);
       return c44Renderer(page, plan.scope.label, asOnText, cambria, cioUpload())(pptx, slide, ctx); // W-205 round 3: W-74c's line
     },
-    // CR-0020 (D239): how many funds do the same job, and the heat map of all the scope's funds (C-17's table)
+    // CR-0020 (D239): how many funds do the same job, and the heat map of the funds compared (C-17's table; CR-0036: the one
+    // basis of a pair, engine/overlap.ts comparedFunds, as the page's own sentences)
     'C-45': (pptx, slide, ctx) => {
       const r = cioRun('C-45');
       const vm = cioPage2VM(r);
       if (!vm) throw new Error('C-45: the engine has no page 2 for this portfolio');
       const x = deckLookthroughOf(inp, plan.scope.key);
-      // the Overlap Matrix slide of this deck already draws every fund: no second copy, a pointer to it instead
-      const onC17 = !!x && ids.includes('C-17:current') && x.overlap.unavailable === null && tickedFunds(x.overlap, inp.overlap.selected).length === x.overlap.funds.length;
+      // the Overlap Matrix slide of this deck already draws every fund compared: no second copy, a pointer to it instead
+      const compared = x ? tickedFunds(x.overlap, null) : [];
+      const onMatrix = x ? tickedFunds(x.overlap, inp.overlap.selected) : [];
+      const onC17 = !!x && ids.includes('C-17:current') && x.overlap.unavailable === null && compared.every((i) => onMatrix.includes(i));
       const matrix = x && !onC17 && x.overlap.unavailable === null && x.overlap.funds.length >= 2
-        ? buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: x.overlap.funds.map((f) => f.index), thresholdPct: 0 }), holdings: inp.review.holdings, unit: inp.review.displayUnit })
+        ? buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: compared, thresholdPct: 0 }), holdings: inp.review.holdings, unit: inp.review.displayUnit })
         : null;
       return c45Renderer(vm, matrix, plan.scope.label, asOnText, cambria, onC17 ? C45_ON_C17 : null, cioUpload())(pptx, slide, ctx);
     },

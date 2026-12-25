@@ -44,7 +44,7 @@ const P: Readonly<Record<string, string>> = {
   'p.h1': 'What do the Regular plans give the family for the {inr:h1} a year they cost above their Direct plans?',
   'p.h2': 'Is the {inr:paid} a year the funds disclose in fees, {bps:bp} of the money priced, what the family expects to pay?',
   // W-229 (W1): the funds with a company list, the ones the positions are counted in, at the point's own value
-  'p.sj': 'Do the {count:n} equity funds with a company list, {money:cr}, each hold companies the others lack, when the {count:pos} stock positions of the equity looked through are in {count:co} companies?',
+  'p.sj': 'Do the {count:n} equity funds with a company list, {money:cr}, each hold companies the others lack, when the {count:pos} stock positions of the portfolio\'s equity are in {count:co} companies?',
   'p.a4': 'Does each of the {count:n} lines under {sharepct:floor} of the portfolio, {money:cr} between them, have a role of its own?',
   'p.e1': 'Is the {sharepct:eff} of the portfolio that moves with equity markets, against {sharepct:lab} labelled equity, the exposure the family intends?',
   // W-229 (W7): a question about the gap, with the tax as context; never a sale presumed
@@ -57,7 +57,7 @@ const P: Readonly<Record<string, string>> = {
   'p.limit': 'Is the {money:cr} in {text:subject}, {sharepct:pct:limit} of the {text:base}, the position the family intends, {money:beyond:across} beyond the limit of {sharepct:limit} of the {text:base2} for one {text:unit}?',
   'p.e3': 'Does the {money:locked}, {share:sh} of the portfolio, with no stated exit or locked past {text:past}, fit when the family expects to draw on its money?',
   // W-231 (V-206 check at 8b4b953c, follow-up 1): a point of these families names what it is about, with its figure and base
-  'p.i2': 'Is a modified duration of {text:years} years on the {money:cr} in debt funds, against the {text:max} years the {name:profile} profile allows, the rate sensitivity the family intends?',
+  'p.i2': 'Is a modified duration of {text:years} years on the {money:cr} of debt held through funds, against the {text:max} years the {name:profile} profile allows, the rate sensitivity the family intends?',
   'p.f2': 'Is the {money:low} of debt rated AA or below, {sharepct:pct} of the {money:exp} of debt held through the funds, the credit the family means to carry?',
   'p.f2d': 'Is the family aware that {money:def} of the debt held through the funds is in paper marked in default?',
   'p.f3': 'Is it intended that {money:cr} of the bonds held directly, {sharepct:pct} of those with a maturity year, matures in one year, {text:year}?',

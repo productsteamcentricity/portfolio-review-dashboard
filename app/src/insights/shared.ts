@@ -110,11 +110,12 @@ export function pairRows(pairs: readonly OverlapPairFact[], funds: ReadonlyMap<s
 }
 
 /** CR-0036: the pairs compared, the one basis of every count of fund pairs (engine/overlap.ts comparedFunds): the funds with a
- * company list, hybrid funds apart. */
+ * company list, hybrid funds and PMS and AIF strategies apart. */
 export function comparedPairs(facts: Pick<PortfolioFacts, 'overlap' | 'funds'>): PairRow[] {
   if (facts.overlap.kind === 'missing') return [];
   const funds = new Map(facts.funds.map((f) => [f.key, f]));
-  return pairRows(facts.overlap.v, funds).filter((p) => !funds.get(p.a)!.hybrid && !funds.get(p.b)!.hybrid);
+  const compared = (key: string): boolean => { const f = funds.get(key)!; return !f.hybrid && !(f.product.kind === 'value' && (f.product.v === 'PMS' || f.product.v === 'AIF')); };
+  return pairRows(facts.overlap.v, funds).filter((p) => compared(p.a) && compared(p.b));
 }
 
 export function pairKind(a: FundFact, b: FundFact): PairRow['kind'] {

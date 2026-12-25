@@ -4,7 +4,7 @@
 // funds (fund, category, value, share of the portfolio, the reading in the owner's labels), the categories, the closest
 // pairs, the companies held through the most funds with their rupees, and the engine's lines (sub-scale, both plans, cost).
 // What does not fit continues on the next slide; no row is dropped and the type is never made smaller. The overlap heat
-// map is C-17's native table on its own slide (renderC17 with all the scope's funds; its fills and legend), never a
+// map is C-17's native table on its own slide (renderC17 with the funds compared; its fills and legend), never a
 // picture; when the deck's Overlap Matrix slide already draws every fund, a line points to it instead of a second copy. Every text is the view-model's; nothing is computed here. No Screener rank exists in the view-model (D-026).
 
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
@@ -142,7 +142,7 @@ export function renderC45(pptx: PptxPresentation, source: CioPage2VM, opts: C45O
       tables.push(id);
     }
   });
-  // The heat map: C-17's matrix on its own slide(s), on all the scope's funds with a company list (the engine's chart spec).
+  // The heat map: C-17's matrix on its own slide(s), on the funds compared (CR-0036: engine/overlap.ts comparedFunds).
   const matrixPages = matrix && matrix.unavailable === null && matrix.matrix.fundIndexes.length >= 2
     ? renderC17(pptx, matrix, { logo: opts.logo, previewMarker: opts.previewMarker, measure, scopeLabel: opts.scopeLabel, post: { title: C45_MATRIX_TITLE, lead: [] } }).pages
     : 0;

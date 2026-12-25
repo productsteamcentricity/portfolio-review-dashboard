@@ -29,6 +29,8 @@ export type H2CView = {
   ips: boolean; disc: number | null; discCr: number | null; asm: number | null; asmCr: number | null; asmWhat: string | null; discOnly: boolean;
   /** D246 N1: what the disclosed part is made of; the funds with no ratio left out; PMS or AIF money not included. */
   discWhat: string; nilCr: number | null; outCr: number | null; outWhat: string; anyNil: boolean; nilOnly: boolean; outOnly: boolean; nilOut: boolean;
+  /** CR-0036: every line has a ratio, so the cost is the whole portfolio's; else the sentence says it is on the money with one. */
+  whole: boolean;
   /** W-247 (KI-539): the cost beside the ceiling with the verdict's side, so a figure above it never prints on it (format.ts bpsBeside). */
   vs: BesideLimit;
 };
@@ -37,7 +39,7 @@ const ASSUMED_WHAT: Readonly<Record<string, string>> = { PMS: 'PMS', AIF: 'AIF' 
 const h2cView = (x: H2CFigures, f: InsightFinding): H2CView => {
   const v = h2cBase(x, f);
   const nil = v.nilCr !== null, out = v.outCr !== null;
-  return { ...v, anyNil: nil || out, nilOnly: nil && !out, outOnly: out && !nil, nilOut: nil && out };
+  return { ...v, whole: !nil && !out, anyNil: nil || out, nilOnly: nil && !out, outOnly: out && !nil, nilOut: nil && out };
 };
 const h2cBase = (x: H2CFigures, f: InsightFinding): H2CView => {
   const c = x.ips ?? null;
@@ -55,14 +57,14 @@ const h2cBase = (x: H2CFigures, f: InsightFinding): H2CView => {
     discWhat: (c?.disclosedGroups ?? ['mutual funds']).join(' and ') || 'mutual funds',
     nilCr: c ? positive(c.nilFundCr ?? 0) : null, outCr: c ? positive((c.notCounted ?? []).reduce((t, x) => t + x.cr, 0)) : null,
     outWhat: (c?.notCounted ?? []).map((x) => x.group).join(' and '),
-    anyNil: false, nilOnly: false, outOnly: false, nilOut: false,
+    anyNil: false, nilOnly: false, outOnly: false, nilOut: false, whole: true,
   };
 };
 
 /** W-205 (D243.2): the split of the IPS row's figure, as one sentence: the disclosed fund cost and, when there is one, the
  * fee the cost section assumes for PMS and AIF, each on its value; an assumed fee is never called disclosed. */
 // D246 N1: every basis-point part is of the portfolio (one base per figure), the money behind each part named for what it is
-const SPLIT_ASSUMED = 'Disclosed ratios on {money:discCr} of {text:discWhat} give {bps:disc} of the portfolio; the fee the cost section assumes for {text:asmWhat} on {money:asmCr} gives {bps:asm}, not disclosed.';
+const SPLIT_ASSUMED = 'Disclosed ratios on {money:discCr} of {text:discWhat} give {bps:disc}[?whole  of the portfolio]; the fee the cost section assumes for {text:asmWhat} on {money:asmCr} gives {bps:asm}, not disclosed.';
 const SPLIT_DISCLOSED = 'All of it comes from disclosed ratios, on {money:discCr} of {text:discWhat}.';
 // D246 N1: money the row counts at nil, or not at all, is named with its amount (never silently at nil)
 const NIL: Array<[string, (v: H2CView) => boolean, string]> = [
@@ -92,13 +94,13 @@ export const H2C_CLAUSES: ClauseSet<H2CView> = {
   claim: [
     // W-205 (D243.2): the IPS cost row's figure, on its base, the whole portfolio
     // the claim carries the split of the figure (D243.2), so a merged or trimmed item never prints the figure without it
-    ...withSplit('h2c.c.row', ipsOver, 'The portfolio costs {bps:bps:vs} a year on its {money:base}, {bps:over:across} above the {text:profile} profile\'s ceiling of {bps:ceiling}.'),
-    ...withSplit('h2c.c.rowat', ipsOver, 'On the {money:base} of the portfolio, costs run at {bps:bps:vs} a year, {bps:over:across} above the {bps:ceiling} the {text:profile} profile allows.'),
+    ...withSplit('h2c.c.row', ipsOver, 'The portfolio costs {bps:bps:vs} a year on [?whole its ][?anyNil the ]{money:base}[?anyNil  with a ratio], {bps:over:across} above the {text:profile} profile\'s ceiling of {bps:ceiling}.'),
+    ...withSplit('h2c.c.rowat', ipsOver, 'On the {money:base} of the portfolio[?anyNil  with a ratio], costs run at {bps:bps:vs} a year, {bps:over:across} above the {bps:ceiling} the {text:profile} profile allows.'),
     { id: 'h2c.c.cost', fits: oldOver, sentences: ['The funds cost {bps:bps:vs} a year on the {money:base} whose fees are known, {bps:over:across} above the {text:profile} profile\'s ceiling of {bps:ceiling}.'] },
     { id: 'h2c.c.at', fits: oldOver, sentences: ['On the {money:base} whose fees are known, fund costs run at {bps:bps:vs} a year, {bps:over:across} above the {bps:ceiling} the {text:profile} profile allows.'] },
     { id: 'h2c.c.excess', fits: oldOver, sentences: ['Fund costs run {bps:over:across} above the {text:profile} profile\'s ceiling of {bps:ceiling}, about {inr:rupeesOver:across} a year.'] },
     { id: 'h2c.c.about', fits: oldOver, sentences: ['Fund costs come to about {inr:rupees} a year, {bps:bps:vs} where the fee is known, against the {text:profile} profile\'s ceiling of {bps:ceiling}.'] },
-    ...withSplit('h2c.p.row', (v) => v.pos && v.ips, 'The portfolio costs {bps:bps:vs} a year on its {money:base}, inside the {text:profile} profile\'s ceiling of {bps:ceiling}.'),
+    ...withSplit('h2c.p.row', (v) => v.pos && v.ips, 'The portfolio costs {bps:bps:vs} a year on [?whole its ][?anyNil the ]{money:base}[?anyNil  with a ratio], inside the {text:profile} profile\'s ceiling of {bps:ceiling}.'),
     { id: 'h2c.p.inside', fits: (v) => v.pos && !v.ips, sentences: ['The funds cost {bps:bps:vs} a year on the {money:base} with a known fee, inside the {text:profile} profile\'s ceiling of {bps:ceiling}[, before {money:noFee} of PMS and AIF with no fee on file].'] },
     { id: 'h2c.p.within', fits: (v) => v.pos && !v.ips, sentences: ['Fund costs of about {inr:rupees} a year are {bps:bps:vs} where the fee is known, within the {bps:ceiling} the {text:profile} profile allows.'] },
     { id: 'h2c.l.confirm', fits: (v) => !v.pos && v.over === null, sentences: ['The cost of {bps:bps:vs} on the {money:base} with a known fee sits inside the {bps:ceiling} ceiling, but it is to be confirmed[: {money:noFee} of PMS and AIF has no fee on file].'] },

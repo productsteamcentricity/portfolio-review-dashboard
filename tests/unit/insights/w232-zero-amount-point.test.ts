@@ -33,7 +33,8 @@ for (const id of ['family-a', 'sweep-1'] as const) {
         assert.equal(pts.evidence.tables.find((t) => t.id === 'points.list')?.rows.filter((r) => r.kind !== 'line').length ?? 0, raised.length);
         assert.equal((pts.points ?? []).length + (pts.unworded ?? 0), raised.length);
         if (id === 'family-a' && key === 'advisor:ds_4a3708e3b3c5') {
-          assert.equal(run.priorities.points.length - raised.length, 1, 'the one zero point, left out');
+          // CR-0036 (item 7): the plan held prices every fund of this scope, so CIO-H2 is not data limited and no zero point is raised
+          assert.equal(run.priorities.points.length - raised.length, 0, 'no zero point');
           assert.equal(pts.points!.length, 7);
           assert.ok(!pts.points!.some((p) => /no fee is on file/.test(p.text)));
         }

@@ -179,14 +179,14 @@ export function S4Analytics({ store, state }: { store: Store; state: AppState })
   );
 }
 
-/** CR-0020: the heat map of page 2: every fund of the scope's overlap (the engine's chart spec takes the same funds), once per
+/** CR-0020: the heat map of page 2: the funds compared (CR-0036: engine/overlap.ts comparedFunds, as the page's sentences), once per
  * scope result and unit, apart from section 4's own choice. */
 const allFundsCache = new WeakMap<ScopeLookthrough, { key: string; vm: OverlapVM }>();
 function allFundsOverlap(scope: ScopeLookthrough, review: Review): OverlapVM {
   const key = JSON.stringify([review.displayUnit, review.holdings.length]);
   const hit = allFundsCache.get(scope);
   if (hit && hit.key === key) return hit.vm;
-  const selection = selectOverlap(scope.overlap, { selected: scope.overlap.funds.map((f) => f.index), thresholdPct: 0 });
+  const selection = selectOverlap(scope.overlap, { selected: tickedFunds(scope.overlap, null), thresholdPct: 0 });
   const vm = buildOverlapVM({ result: scope.overlap, selection, holdings: review.holdings, unit: review.displayUnit });
   allFundsCache.set(scope, { key, vm });
   return vm;

@@ -327,23 +327,25 @@ describe('W-5 client scope (U-25, U-24): the one picker of section 4', () => {
     const famLabels = family.funds.map((f) => f.label), cliLabels = client.funds.map((f) => f.label);
     assert.ok(famLabels.some((l) => l.startsWith(MIDCAP)) && famLabels.some((l) => l.startsWith(SMALLCAP)), 'the family holds Client B\'s Midcap and Small Cap funds');
     assert.ok(!cliLabels.some((l) => l.startsWith(MIDCAP) || l.startsWith(SMALLCAP)), 'Client A holds neither: its view does not show them');
-    assert.deepEqual([family.counts.funds, client.counts.funds, family.counts.pairsAmongSelected, client.counts.pairsAmongSelected], [5, 3, 10, 3]);
+    // CR-0036 (item 11): the pairs counted are those of the funds without hybrid funds (360 ONE Multi Asset is one)
+    assert.deepEqual([family.counts.funds, client.counts.funds, family.counts.pairsAmongSelected, client.counts.pairsAmongSelected], [5, 3, 6, 1]);
     assert.notEqual(eqExposure(s, 'family').text, eqExposure(s, a).text);
   });
 });
 
 describe('W-5 overlap selection, chips and threshold (U-26): the family scope', () => {
-  const FAMILY_PAIRS = 10;
+  // CR-0036 (item 11): the matrix opens with the funds compared, four of the five (the hybrid fund unticked): six pairs
+  const FAMILY_PAIRS = 6;
   const fresh = (): { store: Store; vm: () => OverlapVM } => {
     const { store } = open();
     return { store, vm: () => { const s = store.get(); return S4.overlapViewOf(scopeOf(s, s.scopeKey), s.overlap, s.review!, s.review!.displayUnit); } };
   };
 
-  test('(a) the start: every fund, threshold 0, no chip; all ten pairs among five funds, largest first', () => {
+  test('(a) the start: the funds compared (the hybrid fund unticked), threshold 0, no chip; all six pairs among four funds, largest first', () => {
     const { store, vm } = fresh();
     assert.ok(Object.is(store.get().overlap, NO_OVERLAP));
     const v = vm();
-    assert.deepEqual([v.counts.funds, v.counts.selected, v.counts.pairsAmongSelected, v.counts.pairsShown, v.meta.thresholdPct], [5, 5, FAMILY_PAIRS, FAMILY_PAIRS, 0]);
+    assert.deepEqual([v.counts.funds, v.counts.selected, v.counts.pairsAmongSelected, v.counts.pairsShown, v.meta.thresholdPct], [5, 4, FAMILY_PAIRS, FAMILY_PAIRS, 0]);
     const figs = v.pairs.map((p) => (p.figure.value as { v: number }).v);
     assert.deepEqual(figs, [...figs].sort((x, y) => y - x), 'largest first');
     assert.equal(pairBy(v, LARGE, FLEXI)!.figure.display.text, '26.65%');
@@ -354,33 +356,33 @@ describe('W-5 overlap selection, chips and threshold (U-26): the family scope', 
     const flexi = idxOf(vm(), FLEXI);
     store.dispatch({ type: 'overlap-fund', index: flexi, on: false });
     const v = vm();
-    assert.deepEqual([v.counts.selected, v.counts.pairsAmongSelected, v.pairs.length], [4, 6, 6]);
+    assert.deepEqual([v.counts.selected, v.counts.pairsAmongSelected, v.pairs.length], [3, 3, 3]);
     assert.ok(!v.matrix.fundIndexes.includes(flexi));
     assert.equal(v.funds.find((f) => f.index === flexi)!.selected, false);
     assert.ok(v.pairs.every((p) => p.a !== flexi && p.b !== flexi));
     assert.equal(pairBy(v, LARGE, FLEXI), undefined);
     assert.equal(pairBy(v, MIDCAP, SMALLCAP)!.figure.display.text, '20.09%', 'a pair between funds still picked is unchanged');
-    // "none" is an empty selection, not "every fund"
+    // "none" is an empty selection, not the start
     store.dispatch({ type: 'overlap-funds', selected: [] });
     assert.deepEqual([vm().counts.selected, vm().pairs.length], [0, 0]);
     store.dispatch({ type: 'overlap-funds', selected: null });
-    assert.deepEqual([vm().counts.selected, vm().pairs.length], [5, FAMILY_PAIRS]);
+    assert.deepEqual([vm().counts.selected, vm().pairs.length], [4, FAMILY_PAIRS]);
   });
 
   test('(a) the threshold keeps the pairs at or above it (the boundary included), among the funds picked', () => {
     const { store, vm } = fresh();
     store.dispatch({ type: 'overlap-threshold', pct: 10 });
-    assert.deepEqual([vm().counts.pairsShown, vm().counts.pairsAmongSelected, vm().meta.thresholdText], [5, FAMILY_PAIRS, '10.00%']);
-    assert.deepEqual(vm().pairs.map((p) => p.figure.display.text), ['28.67%', '26.65%', '20.09%', '13.55%', '10.39%']);
+    assert.deepEqual([vm().counts.pairsShown, vm().counts.pairsAmongSelected, vm().meta.thresholdText], [3, FAMILY_PAIRS, '10.00%']);
+    assert.deepEqual(vm().pairs.map((p) => p.figure.display.text), ['26.65%', '20.09%', '10.39%']);
     store.dispatch({ type: 'overlap-threshold', pct: 20.09 });
-    assert.deepEqual(vm().pairs.map((p) => p.figure.display.text), ['28.67%', '26.65%', '20.09%'], 'a pair exactly at the threshold stays');
+    assert.deepEqual(vm().pairs.map((p) => p.figure.display.text), ['26.65%', '20.09%'], 'a pair exactly at the threshold stays');
     store.dispatch({ type: 'overlap-threshold', pct: 20.1 });
-    assert.equal(vm().counts.pairsShown, 2);
+    assert.equal(vm().counts.pairsShown, 1);
     store.dispatch({ type: 'overlap-threshold', pct: 100 });
     assert.equal(vm().counts.pairsShown, 0);
     store.dispatch({ type: 'overlap-threshold', pct: 10 });
     store.dispatch({ type: 'overlap-fund', index: idxOf(vm(), FLEXI), on: false });
-    assert.deepEqual(vm().pairs.map((p) => p.figure.display.text), ['20.09%', '13.55%', '10.39%'], 'threshold and selection together: 28.67 and 26.65 involve Flexicap and drop out');
+    assert.deepEqual(vm().pairs.map((p) => p.figure.display.text), ['20.09%', '10.39%'], 'threshold and selection together: 26.65 involves Flexicap and drops out');
   });
 
   test('(a) a threshold that is not a number, below 0 or above 100 is refused: the state is the same object', () => {
@@ -412,7 +414,7 @@ describe('W-5 overlap selection, chips and threshold (U-26): the family scope', 
     // the same three funds overlap by the same figures when the scope is Client A itself: the figure is the funds', not the scope's
     const family = v.pairs.map((p) => [p.labelA, p.labelB, p.figure.display.text].join('|')).sort();
     const s = store.get();
-    const client = S4.overlapViewOf(scopeOf(s, clientKey(s, CLIENT_A)), NO_OVERLAP, s.review!, 'crore');
+    const client = S4.overlapViewOf(scopeOf(s, clientKey(s, CLIENT_A)), { ...NO_OVERLAP, selected: [0, 1, 2] }, s.review!, 'crore');
     assert.deepEqual(client.pairs.map((p) => [p.labelA, p.labelB, p.figure.display.text].join('|')).sort(), family);
     assert.equal(pairBy(client, LARGE, FLEXI)!.figure.display.text, '26.65%');
     // a chip of another value picks other funds
@@ -420,7 +422,7 @@ describe('W-5 overlap selection, chips and threshold (U-26): the family scope', 
     store.dispatch({ type: 'overlap-chips', chips: [chip.id, mid.id], selected: chipUnion(vm().chips, [chip.id, mid.id]) });
     assert.equal(vm().counts.selected, 4, 'the union of the two chips');
     store.dispatch({ type: 'overlap-chips', chips: [], selected: null });
-    assert.deepEqual([vm().counts.selected, store.get().overlap.chips], [5, []], 'no chip on: every fund again');
+    assert.deepEqual([vm().counts.selected, store.get().overlap.chips], [4, []], 'no chip on: the start again');
   });
 
   test('(b) the overlap controls change only the overlap view: nothing else of the store and no other section moves', () => {
@@ -440,8 +442,8 @@ describe('W-5 overlap selection, chips and threshold (U-26): the family scope', 
   test('(c) set, change, set back is the first state: a fund off and on, the threshold up and down, the chips on and off, selection null', () => {
     const { store } = fresh();
     const first = sections(store.get());
-    store.dispatch({ type: 'overlap-fund', index: 2, on: false });
-    store.dispatch({ type: 'overlap-fund', index: 2, on: true });
+    store.dispatch({ type: 'overlap-fund', index: 1, on: false });
+    store.dispatch({ type: 'overlap-fund', index: 1, on: true });
     assert.deepEqual(sections(store.get()), first, 'a fund off and on again: the same view');
     store.dispatch({ type: 'overlap-threshold', pct: 30 });
     store.dispatch({ type: 'overlap-threshold', pct: 0 });
@@ -502,10 +504,10 @@ describe('W-5 overlap selection, chips and threshold (U-26): the family scope', 
     const familyVm = vm();
     store.dispatch({ type: 'scope-picked', key: clientKey(store.get(), CLIENT_A) });
     const clientVm = vm();
-    assert.equal(clientVm.counts.selected, 3, 'the client view starts with all of its funds: the family\'s unticked fund does not carry over');
+    assert.equal(clientVm.counts.selected, 2, 'the client view starts with its own funds compared: the family\'s unticked fund does not carry over');
     assert.equal(clientVm.funds.find((f) => f.label.startsWith(FLEXI))!.selected, true);
     assert.equal(familyVm.funds.find((f) => f.label.startsWith(FLEXI))!.selected, false);
-    assert.equal(pairBy(clientVm, LARGE, MULTI)!.figure.display.text, pairBy(fresh().vm(), LARGE, MULTI)!.figure.display.text, 'one pair, one figure in both views');
+    assert.equal(pairBy(clientVm, LARGE, FLEXI)!.figure.display.text, pairBy(fresh().vm(), LARGE, FLEXI)!.figure.display.text, 'one pair, one figure in both views');
     const largeFamily = fresh().vm().funds.find((f) => f.label.startsWith(LARGE))!.cmv.display.text;
     const largeClient = clientVm.funds.find((f) => f.label.startsWith(LARGE))!.cmv.display.text;
     assert.deepEqual([largeFamily, largeClient], ['1.58', '1.26']);

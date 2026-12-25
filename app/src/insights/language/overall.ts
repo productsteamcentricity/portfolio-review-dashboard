@@ -20,11 +20,11 @@ const KINDS: Readonly<Record<string, Kind>> = {
   },
   'CIO-B1': { lead: ['{name:co} is {share:share} of the portfolio once the funds that hold it are added in, through {count:lines} lines.'], fact: '{name:co} comes to {share:share} of the portfolio across {count:lines} lines.' },
   'same-job:CIO-A1': {
-    lead: ['{money:cr} in {count:listed} equity funds comes down to {count:companies} companies, each held {ratio:per} times on average.', '[?few {count:listed} equity funds holding {money:cr} reach only {count:companies} companies between them.]'],
-    fact: '{count:listed} equity funds come down to {count:companies} companies.',
+    lead: ['The portfolio\'s equity, {money:cr} of it in {count:listed} equity funds, comes down to {count:companies} companies, each held {ratio:per} times on average.', '[?few The portfolio\'s equity, {money:cr} of it in {count:listed} equity funds, reaches only {count:companies} companies.]'],
+    fact: 'The portfolio\'s equity comes down to {count:companies} companies.',
   },
   'same-job:CIO-A2': { lead: ['{money:cr} sits in {count:funds} {text:noun} that overlap as one group, the closest pair sharing {pct:maxPair}.'], fact: '{money:cr} sits in {count:funds} {text:noun} that overlap as one group.' },
-  'CIO-A1': { lead: ['{money:cr} in {count:listed} equity funds comes down to {count:companies} companies, each held {ratio:per} times on average.'], fact: '{count:listed} equity funds come down to {count:companies} companies.' },
+  'CIO-A1': { lead: ['The portfolio\'s equity, {money:cr} of it in {count:listed} equity funds, comes down to {count:companies} companies, each held {ratio:per} times on average.'], fact: 'The portfolio\'s equity comes down to {count:companies} companies.' },
   'CIO-A2': { lead: ['{money:cr} sits in {count:funds} {text:noun} that overlap as one group, the closest pair sharing {pct:maxPair}.'], fact: '{money:cr} sits in {count:funds} {text:noun} that overlap as one group.' },
   'MERGE-cost': {
     lead: ['{bps:bps:vs} a year goes on costs, {bps:over:across} above the {text:profile} profile\'s ceiling of {bps:ceiling}.', 'At {bps:bps:vs} a year, costs run {bps:over:across} above the {text:profile} profile\'s ceiling of {bps:ceiling}.'],

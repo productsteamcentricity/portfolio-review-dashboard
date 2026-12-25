@@ -282,7 +282,7 @@ describe('fix 9: the tables', () => {
     const base = book([{ key: 'Big Fund', cr: 1.5815, cat: 'Large Cap', ter: [134, 79] }, { key: 'Small Fund', cr: 0.5, cat: 'Flexi Cap', ter: [20, 10] }]);
     const lines = [{ name: 'Big Fund Regular', group: 'MF', cr: 1.5815, er: 0.0134, source: 'er-file', rupeesPerYear: 1.5815 * 1e7 * 0.0134, edited: false },
       { name: 'Small Fund Regular', group: 'MF', cr: 0.5, er: 0.002, source: 'er-file', rupeesPerYear: 0.5 * 1e7 * 0.002, edited: false }];
-    const f: PortfolioFacts = { ...base, stage2: { ...withStage2Facts(base, {}).stage2!, cost: { kind: 'value', v: { plan: 'regular', bookCr: 2.0815, totalBp: 106.6, lines }, unit: 'inr', prov: { sources: [], method: 'test' } } } };
+    const f: PortfolioFacts = { ...base, stage2: { ...withStage2Facts(base, {}).stage2!, cost: { kind: 'value', v: { plan: 'regular', bookCr: 2.0815, pricedCr: 2.0815, totalBp: 106.6, lines }, unit: 'inr', prov: { sources: [], method: 'test' } } } };
     const ev = costEvidence(f);
     const t = ev.tables[0]!;
     for (const k of ['rupees', 'diffRs']) {

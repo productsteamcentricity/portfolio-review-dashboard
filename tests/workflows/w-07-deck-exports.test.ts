@@ -649,12 +649,12 @@ test('F2: the XIRR caption says the source of each row kind; C-21 and C-24 in a 
       assert.ok(ids.size > 0, 'the store gives joined holdings the IRR file\'s figures');
       for (const r of items) assert.equal(r.holdingSource === 'irr-file', ids.has(r.holdingIds[0] as string), r.label);
       // CR-0028 (KI-535): an asset or product row is its one holding's figure, or the XIRR of its holdings' pooled transactions;
-      // the Grand Total is the client's own from the IRR file, or weighted by market value without one
+      // the Grand Total too (CR-0036: never weighted by market value; the caption says the one rule)
       const itemIrr = items.filter((r) => r.holdingSource === 'irr-file').length;
       const grand = subs.find((r) => r.level === 'grand')!;
-      assert.equal(grand.xirrSource, irr ? 'irr' : 'cmv-weighted');
+      assert.equal(grand.xirrSource, 'irr');
       const kind = itemIrr === 0 ? 'base' : itemIrr === items.length ? 'all' : 'rows';
-      const want = XIRR_CAPTION[irr ? `${kind}Irr` : kind];
+      const want = XIRR_CAPTION[kind];
       assert.ok(subs.every((r) => r.level === 'grand' || ((r.xirrSource === 'holding') === (r.holdingIds.length === 1) && r.xirrSource !== 'cmv-weighted')));
       assert.equal(c.caption, want);
     }
@@ -1314,7 +1314,8 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
       const ol = rows.find((r) => r.startsWith('Overlap'))!;
       // the review's fault case: the strip's "Highest overlap pair" (below 35) beside a row that now reads "evaluated": 28.67%,
       // 360 ONE Flexicap and 360 ONE Multi Asset Allocation on the 30 Nov 2026 data (27.36%, Flexicap and Large Cap, in October)
-      if (key === 'family') assert.equal(tile(s!, 'F10'), '28.67%');
+      // CR-0036 (item 11): the pairs compared leave the hybrid fund out: 26.65%, Aditya Birla SL Large Cap and 360 ONE Flexicap
+      if (key === 'family') assert.equal(tile(s!, 'F10'), '26.65%');
       // W-115a1 re-pin (D109; ticket check 19 amendment 6, WFM-3): the row head without "(evaluated: ...)", the count tail
       assert.ok(ol.startsWith('Overlap: no finding on the data supplied.'), `${key}: ${ol}`);
       assert.doesNotMatch(ol, /not evaluated|not produced by any engine|DIV-0\d/, `${key}: ${ol}`);

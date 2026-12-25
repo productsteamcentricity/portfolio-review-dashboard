@@ -46,7 +46,8 @@ export function fieldOf(h: string): string {
 /** A line the two files print in different places or under different names: [subject, what the row says] to the one name used here. */
 const LINES: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(total number of stocks|stock positions.*)$/, 'total number of stocks'], [/^(total unique number of stocks|different companies|unique companies)$/, 'total unique number of stocks'],
-  [/^(avg modified duration|modified duration( \(years\))?|weighted modified duration)$/, 'avg modified duration'], [/^(avg ytm|yield to maturity|weighted yield to maturity)$/, 'avg ytm'],
+  // CR-0036 (item 12): both dashboards print the two averages with their basis
+  [/^(avg modified duration|modified duration( \(years\)| in years)?( \(debt funds[^)]*\))?|weighted modified duration)$/, 'avg modified duration'], [/^(avg ytm|yield to maturity( \(debt funds[^)]*\))?|weighted yield to maturity)$/, 'avg ytm'],
 ];
 const lineOf = (c: string): string | null => LINES.find(([re]) => re.test(c))?.[1] ?? null;
 
@@ -260,7 +261,7 @@ export function readBook(bytes: Uint8Array, o: ReadOptions, side: Side = newSide
     } else if (/Analytics$/.test(s.name)) {
       const sub = s.name[0] === 'E' ? 'equity' : 'debt';
       if (head[0] === 'Block') for (const r of body) { if (/^(Market cap|Sector|Company|Issuer|Rating group)$/.test(r[0]!)) put(sub, canon(r[1]!), 'share', r[4]); else if (r[6]) put(sub, 'tile', canon(r[1]!), r[6]); }
-      else for (const r of body) if (r[0] && r[1]) { if (/Duration|YTM|Number/.test(r[0])) put(sub, 'tile', canon(r[0]), r[1]); else put(sub, canon(r[0]), 'share', r[1]); }
+      else for (const r of body) if (r[0] && r[1]) { if (/Duration|YTM|Number|^Yield/i.test(r[0])) put(sub, 'tile', canon(r[0]), r[1]); else put(sub, canon(r[0]), 'share', r[1]); }
     } else if (s.name === 'Overlap Matrix') overlap(raw, 'overlap', put);
     else if (s.name === 'Overlap') { for (const r of body) if (r[0] === 'Pair') { const [a, b] = [canon(r[2]!), canon(r[4]!)].sort(); put('overlap', `${a} & ${b}`, 'overlap', r[5]); } }
     else if (s.name === 'Portfolio Rebalancing') {

@@ -13,7 +13,7 @@ import { parseIrrFile } from '../../app/src/ingest/irr-file.ts';
 import { resolveHoldings } from '../../app/src/engine/match/resolve-holdings.ts';
 import type { HoldingMatch, MatchContext } from '../../app/src/engine/match/resolve-holdings.ts';
 import { computeScopeReturns } from '../../app/src/engine/returns/scope.ts';
-import { benchKey, computePerformance } from '../../app/src/engine/returns/performance.ts';
+import { benchKey, computePerformance, excessByHolding } from '../../app/src/engine/returns/performance.ts';
 import type { PerfBucket, PerformanceSources } from '../../app/src/engine/returns/performance.ts';
 import { performanceSourcesFrom } from '../../app/src/data/performance-sources.ts';
 import fs from 'node:fs';
@@ -86,7 +86,8 @@ export function runNew(input: SbsInput): SbsSide {
   const matchOf = new Map(resolved.report.entries.map((e) => [e.holdingId as string, e]));
 
   const irr = input.irrBytes ? parseIrrFile(readWorkbook(xlsx, input.irrBytes), { sourceId: SRC_IRR, now: NOW }) : null;
-  const family = computeScopeReturns({ kind: 'family' }, irr, base.holdings);
+  const perf = computePerformance(resolved.holdings, performanceSources());
+  const family = computeScopeReturns({ kind: 'family' }, irr, base.holdings, { excess: excessByHolding(perf) }); // CR-0036 (item 6)
 
   // per holding (D11, scope.ts step 6): a holding with flows has the transaction XIRR of its own flows (its client and
   // instrument: the IRR tree's instrument node); a holding without flows keeps its base-file XIRR and BMXIRR, as the live
@@ -136,7 +137,7 @@ export function runNew(input: SbsInput): SbsSide {
     const noIrrClients: string[] = [];
     for (const c of base.clients) {
       const r = computeScopeReturns({ kind: 'client', clientIds: [c.id] }, irr, base.holdings);
-      // a client with no flows in the IRR file has no XIRR here; the live page shows a weighted average for it, which
+      // a client with no flows in the IRR file has no XIRR here; the live page's Fund IRR sheet has no row for it, which
       // the legacy side does not compare either (legacy.ts)
       if (r.fund.flows === 0) { noIrrClients.push(c.label); continue; }
       scopes.push({ key: `client | ${labelKey(c.label)}`, kind: 'client', label: c.label, xirr: pct(r.fund.xirr as V), bmxirr: pct(r.bench.xirr as V) });
@@ -153,7 +154,9 @@ export function runNew(input: SbsInput): SbsSide {
 
   const rowsByKey = new Map(family.contributions.rows.map((r) => [r.key, r]));
   const contributions: SbsContribution[] = [];
-  for (const list of ['contributors', 'laggards', 'drags'] as const) {
+  // CR-0036: a laggard's figure is its return less its benchmark's
+  family.contributions.laggards.forEach((l, i) => contributions.push({ key: `laggards | ${labelKey(l.label)}`, list: 'laggards', rank: i + 1, cmvCr: val(l.cmv as V) ?? NaN, contribPp: val(l.againstPp as V) ?? NaN }));
+  for (const list of ['contributors', 'drags'] as const) {
     family.contributions[list].forEach((k, i) => {
       const r = rowsByKey.get(k);
       // a missing market value or contribution becomes NaN on purpose: sameValue treats NaN as unequal to anything, so a
@@ -162,7 +165,6 @@ export function runNew(input: SbsInput): SbsSide {
     });
   }
 
-  const perf = computePerformance(resolved.holdings, performanceSources());
   const performance: SbsPerfRow[] = [];
   perfRows('regular', perf.regular, performance);
   if (perf.direct) perfRows('direct', perf.direct, performance);
