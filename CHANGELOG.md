@@ -4,6 +4,18 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (W-260, CR-0036, KI-353; in review)
+- **One rule for each figure, on both dashboards, on screen and in decks** (the owner's brief of 26 Dec 2026): one fund-house cap of
+  20%; a Value fund beside the Value funds; one benchmark map, with NA where an index has no risk figure on file; laggards ranked on
+  the return against the benchmark; each fund costed at the plan held, NA when that ratio is not on file; the XIRR of several
+  holdings, the Grand Total included, from pooled transactions or NA; Regular plan figures on the performance sheets; one basis for
+  stock positions, companies and fund pairs; the debt averages labelled with their basis. Record:
+  [CR-0036](docs/change-requests/CR-0036-figure-corrections.md).
+- New: `app/src/metrics/metrics.ts` (each metric once) and a test that fails when two places state one metric differently
+  (`tests/parity/metric-consistency.test.ts`; two registered gaps, KI-565 and KI-566).
+- `index.html` MD5 `3B5F960279AA82F1CC3C4CEA03F0070A` (main) → `B4BF1C8E99A2C6020CF9F8F94CCDF6A1` (15,881,966 → 15,887,699 bytes, SHA-256
+  `965443ce3d17d4281eb449b90d16433ec782e5cbccf9c2ccd3eb4f2ea9b8fdc0`): `tools/patches/2026-12-26-w260-1` to `-7`, the last the insights bundle (``).
+
 ### Changed (W-258, CR-0034, KI-545, KI-562; in review)
 - **A CIO sentence prints a share on the side of the edge its verdict takes:** the asset allocation item and page 1's overall view
   (both dashboards) and the hidden-sector item (new dashboard), at one decimal, or two, or four, the first that shows the share
