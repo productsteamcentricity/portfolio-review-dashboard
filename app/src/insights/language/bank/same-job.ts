@@ -9,16 +9,14 @@ import type { A2Figures } from '../../tests/cio-a2.ts';
 import type { A3Figures } from '../../tests/cio-a3.ts';
 import type { H1Figures } from '../../tests/cio-h1.ts';
 import type { ClauseSet, Kids, Phrasing } from '../clauses.ts';
-import { categoryName, fundName, roundTo } from '../format.ts';
+import { categoryName, fundName } from '../format.ts';
 import { guardOf, labelOf, positive, rowNames, vehicleNoun } from './views.ts';
 
 // ---------------------------------------------------------------------------------------------------------- CIO-A1
 
 export type A1View = {
   listed: number; funds: number; positions: number; companies: number; per: number; perActive: number | null; cr: number;
-  indexFunds: boolean; hybrids: number | null; names: string[];
-  /** Without the index funds the printed figure is lower (a comparison of the two figures as printed). */
-  indexLowers: boolean;
+  indexFunds: boolean; names: string[];
   /** W-223: the companies are few against the positions: each is held, on average (the repetition ratio), in at least half
    * of the funds, so the funds together reach at most twice the companies one fund holds on average. "only N companies"
    * is said only then (book 1's 483 companies behind 22 funds, 3.3 positions a company, are not "only"). */
@@ -27,12 +25,10 @@ export type A1View = {
 
 const a1View = (f: InsightFinding): A1View => {
   const x = f.figures as A1Figures;
-  const hyb = guardOf(f, 'hybrid-excluded');
   return {
     listed: x.fundsWithList, funds: x.equityFunds, positions: x.positions, companies: x.distinctCompanies, per: x.perCompany,
     perActive: x.perCompanyActive, cr: f.affectedValueCr, indexFunds: guardOf(f, 'index-inflates') !== undefined, few: x.perCompany * 2 >= x.fundsWithList,
-    hybrids: hyb ? hyb.subjects.length : null, names: rowNames(f),
-    indexLowers: x.perCompanyActive !== null && roundTo(x.perCompanyActive, 1) < roundTo(x.perCompany, 1),
+    names: rowNames(f),
   };
 };
 
@@ -52,28 +48,25 @@ export const A1_CLAUSES: ClauseSet<A1View> = {
   testId: 'CIO-A1', shape: 'count', view: a1View, names: (v) => v.names,
   headline: { kind: 'ratio', path: 'per', label: 'positions per company' },
   claim: [
-    { id: 'a1.c.own', fits: (v) => hi(v) && v.few, sentences: ['{count:listed} equity funds holding {money:cr} own {count:positions} positions in only {count:companies} companies.'] },
-    { id: 'a1.c.down', fits: hi, sentences: ['{money:cr} across {count:listed} equity funds comes down to {count:companies} companies, held through {count:positions} positions.'] },
-    { id: 'a1.c.but', fits: (v) => hi(v) && v.few, sentences: ['The {count:listed} equity funds, {money:cr} between them, hold {count:positions} positions but only {count:companies} different companies.'] },
-    { id: 'a1.c.behind', fits: (v) => hi(v) && v.few, sentences: ['Behind {count:listed} equity funds and {money:cr} sit only {count:companies} companies, bought {count:positions} times between them.'] },
-    { id: 'a1.c.reach', fits: (v) => !hi(v) || !v.few, sentences: ['{count:listed} equity funds holding {money:cr} reach {count:companies} companies through {count:positions} positions.'] },
+    { id: 'a1.c.own', fits: (v) => hi(v) && v.few, sentences: ['The equity, looked through, is {count:positions} stock positions in only {count:companies} companies, with {money:cr} of it in {count:listed} equity funds.'] },
+    { id: 'a1.c.down', fits: hi, sentences: ['With {money:cr} across {count:listed} equity funds, the equity looked through comes down to {count:companies} companies, held through {count:positions} stock positions.'] },
+    { id: 'a1.c.but', fits: (v) => hi(v) && v.few, sentences: ['The equity, looked through, holds {count:positions} stock positions but only {count:companies} different companies; {count:listed} equity funds carry {money:cr} of it.'] },
+    { id: 'a1.c.behind', fits: (v) => hi(v) && v.few, sentences: ['Behind {count:listed} equity funds of {money:cr} and the rest of the equity sit only {count:companies} companies, bought {count:positions} times.'] },
+    { id: 'a1.c.reach', fits: (v) => !hi(v) || !v.few, sentences: ['The equity, looked through, reaches {count:companies} companies through {count:positions} stock positions, with {money:cr} of it in {count:listed} equity funds.'] },
     // W-223: one more plain phrasing for companies that are not few, so books of that kind do not all open alike
-    { id: 'a1.c.through', fits: (v) => hi(v) && !v.few, sentences: ['{count:listed} equity funds hold {money:cr} through {count:positions} positions in {count:companies} companies.'] },
-    { id: 'a1.c.twice', fits: (v) => !hi(v) || !v.few, sentences: ['{money:cr} sits in {count:listed} equity funds whose {count:positions} positions come to {count:companies} companies.'] },
+    { id: 'a1.c.through', fits: (v) => hi(v) && !v.few, sentences: ['{count:listed} equity funds hold {money:cr}; the equity looked through is {count:positions} stock positions in {count:companies} companies.'] },
+    { id: 'a1.c.twice', fits: (v) => !hi(v) || !v.few, sentences: ['{money:cr} sits in {count:listed} equity funds, and the {count:positions} stock positions of the equity looked through come to {count:companies} companies.'] },
   ],
   evidence: [
-    { id: 'a1.e.held', sentences: ['On average a company sits in {ratio:per} of the funds.'] },
+    { id: 'a1.e.held', sentences: ['On average a company is held {ratio:per} times.'] },
     { id: 'a1.e.each', sentences: ['Each company is bought {ratio:per} times on average.'] },
   ],
   notes: [
-    { id: 'a1.n.indexpair', guard: 'index-inflates', fits: (v) => v.indexLowers && ((v as Partial<Kids>).children?.a2?.indexPairs as number | null | undefined ?? 0) > 1 && (v as Partial<Kids>).children?.a2?.sameMarketOnly === false, sentences: ['Index funds account for part of it: without them a company is held {ratio:perActive} times, and {count:children.a2.indexPairs} of the close pairs set an index fund against an active one, the same market rather than two active fees.'] },
-    { id: 'a1.n.indexstill', guard: 'index-inflates', fits: (v) => v.perActive !== null && !v.indexLowers, sentences: ['The index funds do not explain it: without them a company is still held {ratio:perActive} times.'] },
-    { id: 'a1.n.index', guard: 'index-inflates', fits: (v) => v.indexLowers, sentences: ['Index funds account for part of the repetition: without them a company is held {ratio:perActive} times.'] },
-    { id: 'a1.n.index2', guard: 'index-inflates', fits: (v) => v.perActive === null, sentences: ['Index funds account for part of the repetition across the {count:listed} funds.'] },
-    { id: 'a1.n.hybrid', guard: 'hybrid-excluded', sentences: ['{count:hybrids} hybrid funds are left out of the count, their equity being only part of each fund.'] },
+    { id: 'a1.n.indexpair', guard: 'index-inflates', fits: (v) => ((v as Partial<Kids>).children?.a2?.indexPairs as number | null | undefined ?? 0) > 1 && (v as Partial<Kids>).children?.a2?.sameMarketOnly === false, sentences: ['Index funds account for part of it, and {count:children.a2.indexPairs} of the close pairs set an index fund against an active one, the same market rather than two active fees.'] },
+    { id: 'a1.n.index2', guard: 'index-inflates', sentences: ['Index funds account for part of the repetition across the {count:listed} funds.'] },
   ],
   moderate: [
-    { id: 'a1.m.cover', sentences: ['The count is on the {count:listed} of {count:funds} equity funds looked through, {share:coverage} of their value.'] },
+    { id: 'a1.m.cover', sentences: ['{count:listed} of the {count:funds} equity funds are looked through, {share:coverage} of their value.'] },
   ],
   implication: A1_IMPLICATIONS,
   parent: {
@@ -86,7 +79,7 @@ export const A1_CLAUSES: ClauseSet<A1View> = {
     implication: [
       { id: 'sj.i.category', fits: bigCategory, sentences: ['With {share:children.a3.shareEq} of the equity fund money in {name:children.a3.category}, the {count:listed} schemes are closer to one {name:children.a3.category} position than to {count:listed} separate choices.'] },
       ...A1_IMPLICATIONS.map((p): Phrasing<A1View & Kids> => ({ ...p, id: p.id.replace('a1.', 'sj.'), fits: (v) => p.fits(v) && !bigCategory(v) })),
-      { id: 'sj.i.effect', fits: (v) => hi(v) && !v.indexFunds && !bigCategory(v), sentences: ['In effect the {money:cr} holds the same {count:companies} companies {ratio:per} times over and pays a separate manager each time.'] },
+      { id: 'sj.i.effect', fits: (v) => hi(v) && !v.indexFunds && !bigCategory(v), sentences: ['In effect the portfolio holds the same {count:companies} companies {ratio:per} times over and pays a separate manager each time.'] },
     ],
     discussion: [
       { id: 'sj.d.few', sentences: ['The question is how few of the {count:listed} funds would hold the same {count:companies} companies.'] },

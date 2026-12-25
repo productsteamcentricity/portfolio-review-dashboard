@@ -42,8 +42,8 @@ const D5_KIND: Readonly<Record<string, string>> = {
 
 const TABLE: readonly Entry[] = [
   // A1 many funds, few companies
-  { re: /^a1\.distinctCompanies$/, make: L('Distinct companies held through the equity funds', 'count', 'lookthrough') },
-  { re: /^a1\.positions$/, make: L('Company positions across the equity funds', 'count', 'lookthrough') },
+  { re: /^a1\.distinctCompanies$/, make: L('Different companies in the equity looked through', 'count', 'lookthrough') },
+  { re: /^a1\.positions$/, make: L('Stock positions in the equity looked through', 'count', 'lookthrough') },
   { re: /^a1\.perCompany$/, make: L('Positions per distinct company', 'ratio', 'lookthrough') },
   { re: /^a1\.effectiveFunds$/, make: L('Effective number of equity funds (by value)', 'ratio', 'base') },
   { re: /^a1\.equityFundsCr$/, make: L('Amount in every equity fund, with a holdings list or not', 'amount', 'base') },

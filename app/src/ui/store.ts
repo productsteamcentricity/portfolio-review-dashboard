@@ -6,6 +6,7 @@
 // review's gate allows them (D-039 point 9). The reader, the engine and the exporters are reached only through the
 // injected Wiring (ui/wiring.ts), imported here as types only, so this module runs in Node tests with a fake.
 
+import { tickedFunds } from '../engine/overlap.ts';
 import type { DayNumber } from '../model/value.ts';
 import type { LoadedBaseFile, LoadError, Review, ReviewLabels } from '../model/review.ts';
 import type { UploadState } from './upload-slot.ts';
@@ -2094,7 +2095,7 @@ function overlapReduce(s: AppState, a: Extract<Action, { type: 'overlap-fund' | 
   switch (a.type) {
     case 'overlap-fund': {
       if (!(Number.isInteger(a.index) && a.index >= 0 && a.index < n)) return o;
-      const now = o.selected ?? Array.from({ length: n }, (_, i) => i);
+      const now = o.selected ?? tickedFunds(s.lookthrough.result!.scopes.find((x) => x.basis.key === s.scopeKey)!.overlap, null);
       const has = now.includes(a.index);
       if (has === a.on) return o;
       return { ...o, selected: a.on ? valid([...now, a.index]) : now.filter((i) => i !== a.index) };

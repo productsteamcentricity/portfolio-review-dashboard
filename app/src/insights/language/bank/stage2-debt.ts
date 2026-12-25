@@ -130,7 +130,7 @@ export const I2_CLAUSES: ClauseSet<I2View> = {
   testId: 'CIO-I2', shape: 'gap', view: i2View, names: (v) => [v.profile],
   headline: { kind: 'money', path: 'excessLoss', label: 'lost on the duration beyond the band, for a rise of 100 basis points' },
   claim: [
-    { id: 'i2.c.beyond', fits: (v) => !v.supporting, sentences: ['The debt funds\' modified duration is {text:years} years, {text:excess} beyond the {text:max} the {name:profile} profile allows.'] },
+    { id: 'i2.c.beyond', fits: (v) => !v.supporting, sentences: ['The modified duration of the debt, counting the debt part of any hybrid fund, is {text:years} years, {text:excess} beyond the {text:max} the {name:profile} profile allows.'] },
     { id: 'i2.c.longer', fits: (v) => !v.supporting, sentences: ['At {text:years} years, the debt runs {text:excess} years longer than the {name:profile} profile\'s ceiling of {text:max}.'] },
     { id: 'i2.c.rate', fits: (v) => !v.supporting, sentences: ['Rate sensitivity is above the {name:profile} profile\'s limit: a modified duration of {text:years} years against a ceiling of {text:max} years.'] },
     { id: 'i2.c.just', fits: (v) => v.supporting, sentences: ['Modified duration is {text:years} years, just over the {name:profile} profile\'s {text:max}; the part beyond it costs about {money:excessLoss} for a rise of 100 basis points.'] },
@@ -179,7 +179,7 @@ STAGE2_LABELS['CIO-F3'] = {
 const mfMonitor = 'MF Monitor modified duration of each debt fund';
 STAGE2_LABELS['CIO-I2'] = {
   figures: {
-    years: { label: 'Modified duration of the debt funds', base: 'the debt funds with a duration figure, by value', source: mfMonitor, kind: 'years' },
+    years: { label: 'Modified duration of the debt', base: 'the debt funds and the debt part of hybrid funds with a duration figure, by value', source: mfMonitor, kind: 'years' },
     bandMax: { label: 'Ceiling of the profile\'s duration band', base: 'the IPS profile', source: 'IPS profile', kind: 'years' },
     lossCr: { label: 'Loss for a rise of 100 basis points in yields', base: 'the debt funds with a duration figure', source: mfMonitor, kind: 'money' },
     lossPctOfBook: { label: 'That loss as a share of the portfolio', base: 'the portfolio', source: mfMonitor, kind: 'sharepct' },

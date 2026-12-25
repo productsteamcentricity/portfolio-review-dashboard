@@ -44,7 +44,7 @@ const P: Readonly<Record<string, string>> = {
   'p.h1': 'What do the Regular plans give the family for the {inr:h1} a year they cost above their Direct plans?',
   'p.h2': 'Is the {inr:paid} a year the funds disclose in fees, {bps:bp} of the money priced, what the family expects to pay?',
   // W-229 (W1): the funds with a company list, the ones the positions are counted in, at the point's own value
-  'p.sj': 'Do the {count:n} equity funds with a company list, {money:cr}, each hold companies the others lack, when their {count:pos} positions are in {count:co} companies?',
+  'p.sj': 'Do the {count:n} equity funds with a company list, {money:cr}, each hold companies the others lack, when the {count:pos} stock positions of the equity looked through are in {count:co} companies?',
   'p.a4': 'Does each of the {count:n} lines under {sharepct:floor} of the portfolio, {money:cr} between them, have a role of its own?',
   'p.e1': 'Is the {sharepct:eff} of the portfolio that moves with equity markets, against {sharepct:lab} labelled equity, the exposure the family intends?',
   // W-229 (W7): a question about the gap, with the tax as context; never a sale presumed
@@ -211,7 +211,7 @@ export function pointText(p: DiscussionPoint, findings: ReadonlyMap<string, Insi
     } else if (p.size.measure === 'expense ratios paid a year') {
       id = 'p.h2'; view = { paid: p.size.cr! * 1e7, bp: fig(of('CIO-H2'), 'bpsOfPriced') };
     } else if (t === 'CIO-A1' || t === 'CIO-A2' || t === 'CIO-A3') {
-      // W-229 (W1): the positions are those of the funds with a company list, the point's own subject and value
+      // W-229 (W1): the funds with a company list, the point's own subject and value; the positions are the equity look-through's (CR-0036)
       const a1 = of('CIO-A1');
       if (a1 && a1 === lead && p.size.cr !== null) { id = 'p.sj'; view = { n: fig(a1, 'fundsWithList'), cr: p.size.cr, pos: fig(a1, 'positions'), co: fig(a1, 'distinctCompanies') }; }
     } else if ((t === 'CIO-B1' || t === 'CIO-B3' || t === 'CIO-F1') && beyond !== null && subject !== null && p.atStake.subjectCr !== null) {

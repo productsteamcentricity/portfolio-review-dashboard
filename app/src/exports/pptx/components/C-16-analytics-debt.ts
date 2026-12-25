@@ -74,8 +74,8 @@ export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Optio
     id: 'key', label: 'Debt exposure, yield and duration', heads: ['Line', 'Figure'], colW: [...C16_COLUMNS.key],
     rows: [
       { key: 'exposure', cells: [{ text: `Debt exposure (${unitName(vm.unit)})` }, { figure: vm.exposure }] },
-      { key: 'ytm', cells: [{ text: 'Yield to maturity' }, { figure: vm.ytm.figure }] },
-      { key: 'duration', cells: [{ text: 'Modified duration (years)' }, { figure: vm.modifiedDuration.figure }] },
+      { key: 'ytm', cells: [{ text: vm.ytm.label }, { figure: vm.ytm.figure }] },
+      { key: 'duration', cells: [{ text: vm.modifiedDuration.label }, { figure: vm.modifiedDuration.figure }] },
     ],
   };
   const inDefault: FlowTable = {

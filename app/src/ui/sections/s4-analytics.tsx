@@ -28,7 +28,7 @@ import type { OverlapChoice } from '../store.ts';
 import type { OverlapVM } from '../../views/overlap-vm.ts';
 import type { DisplayUnit, Review } from '../../model/review.ts';
 import { buildOverlapVM } from '../../views/overlap.ts';
-import { selectOverlap } from '../../engine/overlap.ts';
+import { selectOverlap, tickedFunds } from '../../engine/overlap.ts';
 import { OverlapScreen } from '../components/overlap-matrix.tsx';
 import { InsightLine } from '../components/insight-line.tsx'; // W-187: the live insight lines (C-15, C-17)
 import { equityInsight, overlapInsight } from '../../views/insights.ts';
@@ -91,8 +91,7 @@ export function overlapViewOf(scope: ScopeLookthrough, choice: OverlapChoice, re
   const key = JSON.stringify([choice.selected, choice.thresholdPct, unit, review.holdings.length]);
   const hit = overlapCache.get(scope);
   if (hit && hit.key === key) return hit.vm;
-  const all = scope.overlap.funds.map((f) => f.index);
-  const selection = selectOverlap(scope.overlap, { selected: choice.selected ?? all, thresholdPct: choice.thresholdPct });
+  const selection = selectOverlap(scope.overlap, { selected: tickedFunds(scope.overlap, choice.selected), thresholdPct: choice.thresholdPct });
   const vm = buildOverlapVM({ result: scope.overlap, selection, holdings: review.holdings, unit });
   overlapCache.set(scope, { key, vm });
   return vm;

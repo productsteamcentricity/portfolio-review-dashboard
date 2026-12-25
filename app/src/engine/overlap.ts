@@ -204,3 +204,18 @@ export function selectOverlap(result: OverlapResult, choice: { selected: readonl
     pairsAmongSelected: among.length,
   };
 }
+
+/**
+ * CR-0036 (item 11 of the owner's brief of 26 Dec 2026): the one basis of a count of fund pairs. The pairs compared are those of
+ * the funds with a company list that are not hybrid funds (a hybrid is compared on the weights of its whole fund, debt
+ * included). The matrix ticks these funds first, the snapshot counts their pairs, and the CIO pages read the same pairs
+ * (insights/shared.ts comparedPairs). A fund the analyst ticks or unticks changes the matrix he sees, never these counts.
+ */
+export const comparedFunds = (result: Pick<OverlapResult, 'funds'>): number[] => result.funds.filter((f) => f.hybrid !== true).map((f) => f.index);
+
+/** The funds the matrix ticks: the analyst's own choice, else the funds compared (every fund when fewer than two are). */
+export function tickedFunds(result: Pick<OverlapResult, 'funds'>, selected: readonly number[] | null): number[] {
+  if (selected !== null) return selected.filter((i) => result.funds.some((f) => f.index === i));
+  const eq = comparedFunds(result);
+  return eq.length >= 2 ? eq : result.funds.map((f) => f.index);
+}

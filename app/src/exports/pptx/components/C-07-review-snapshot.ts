@@ -59,7 +59,7 @@ import type { Observation } from '../../../model/observation.ts';
 import { PERF_06_SWITCH_READINGS, PERF_06_SWITCH_TEXT, PERF_TENORS } from '../../../observations/rules/perf-06.ts';
 import { fmtPct, nameList } from '../../../observations/rules/shared.ts';
 import { OBSERVATION_THRESHOLDS } from '../../../observations/thresholds.ts';
-import { selectOverlap } from '../../../engine/overlap.ts';
+import { comparedFunds, selectOverlap } from '../../../engine/overlap.ts';
 import type { OverlapResult } from '../../../model/lookthrough.ts';
 import { C13_TITLE, deckTextOf, endsSentence, hasWithheld, observationLead, SENTENCE_ABBREVIATIONS, sentenceUnits, type SetAside } from './C-13-observations-narrative.ts';
 import {
@@ -174,7 +174,7 @@ export type C07Sources = {
   overlapWhy?: string | null;
   /** W-74: the funds of the scope's overlap read from an uploaded statement, by the engine's fund index. */
   overlapUploaded?: ReadonlyMap<number, UploadItem>;
-  /** W-107a (F10, the share of pairs at or above the high-overlap threshold): c07OverlapHigh of the funds ticked in section 4. */
+  /** W-107a (F10, the share of pairs at or above the high-overlap threshold): c07OverlapHigh of the scope's overlap. */
   overlapHigh?: C07OverlapHigh | null;
   /** W-115d1a (the Moderator's decision D151 (1) under the owner's delegation of 10 Dec 2026; he can overturn it; ticket check
    * 27 amendment 1): the sentence naming the scope's mutual-fund holdings of negative market value (deck-reasons.ts
@@ -186,17 +186,18 @@ export type C07Sources = {
   sectorsRanked?: number;
 };
 
-/** W-107a: the pairs of the ticked funds that have a figure (`total`) and those at or above the approved high-overlap
+/** W-107a, CR-0036: the pairs of the funds compared (engine/overlap.ts comparedFunds) that have a figure (`total`) and those at or above the approved high-overlap
  * threshold (`high`, observations/thresholds.json overlap_pair_high_pct, D-030; never the analyst's threshold). */
 export type C07OverlapHigh = { high: number; total: number; thresholdText: string };
-export function c07OverlapHigh(result: OverlapResult, selected: readonly number[]): C07OverlapHigh {
+export function c07OverlapHigh(result: OverlapResult): C07OverlapHigh {
+  const selected = comparedFunds(result);
   const t = OBSERVATION_THRESHOLDS.values.overlap_pair_high_pct;
   // selectOverlap counts a pair only when it has a figure; a pair reading 35.00 is at 35 (the engine's figures are rounded)
   return { high: selectOverlap(result, { selected, thresholdPct: t }).pairs.length, total: selectOverlap(result, { selected, thresholdPct: 0 }).pairs.length, thresholdText: fmtPct(t) };
 }
 /** W-107a: the share sentence in the rule bank's words (§6, DIV-04 evidence: "{pairs_high} of the {pairs_total} pairs share
  * {pair_high_pct} or more."); for one pair "0 of the 1 pair shares 35.00% or more." (the singular is the Moderator's grammar
- * default, ticket check 8 W-107 amendment 1). Null when no ticked pair has a figure. */
+ * default, ticket check 8 W-107 amendment 1). Null when no pair has a figure. */
 export function c07OverlapShareSentence(x: C07OverlapHigh): string | null {
   if (x.total <= 0) return null;
   // W-107a-fix (decision D79 of the Moderator under the owner's delegation of 10 Dec 2026, he can overturn it): the singular
