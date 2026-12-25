@@ -56,7 +56,10 @@ export function sharePctBeside(pct: number, beside: unknown): string {
   const limit: unknown = below ? (beside as { limit?: unknown }).limit : beside;
   if (typeof limit !== 'number' || !Number.isFinite(limit) || pct === limit) return sharePct(pct);
   const shown = Number(pct.toFixed(2));
-  if (shown === limit) return (roundTo(pct, 4) - limit) * (below ? -1 : 1) > 0 ? `${grouped(pct, 4)}%` : sharePct(limit);
+  const beyond = (roundTo(pct, 4) - limit) * (below ? -1 : 1) > 0;
+  if (shown === limit) return beyond ? `${grouped(pct, 4)}%` : sharePct(limit);
+  // a limit of three or four decimals (an analyst's own): beyond it, while two decimals print the share on its other side
+  if (beyond && (shown - limit) * (below ? -1 : 1) < 0) return `${grouped(pct, 4)}%`;
   const side = Math.sign(shown - limit);
   if (Math.sign(roundTo(pct, 1) - roundTo(limit, 1)) === side) return sharePct(pct);
   return `${grouped(shown, 2)}%`;

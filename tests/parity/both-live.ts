@@ -98,13 +98,24 @@ export async function runLive(b: BookInput): Promise<LiveRun> {
   const { document, html } = page();
   const errors: string[] = [];
   const store = new Map<string, string>(Object.entries(b.storage ?? {}));
-  const keep = { document: g.document, Chart: g.Chart, console: g.console, scrollTo: g.scrollTo };
+  const keep = { document: g.document, Chart: g.Chart, console: g.console, scrollTo: g.scrollTo, setTimeout: g.setTimeout, clearTimeout: g.clearTimeout };
   // (window.MFA_GATE belongs to the parsers block and stays)
   for (const k of Object.keys(g)) if (/^(__|_cvs|_mfa|COST_OVERRIDES|MARKET_UPDATE_EDIT)/.test(k) && k !== '__BOTH__') delete g[k];
   g.document = document;
   Object.defineProperty(g, 'localStorage', { configurable: true, writable: true, value: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, String(v)); }, removeItem: (k: string) => { store.delete(k); } } });
   g.Chart = Object.assign(function Chart(this: Any) { this.destroy = () => {}; this.update = () => {}; }, { register() {} });
   g.scrollTo = () => {};
+  // W-258: what the page schedules (loadModel's scroll 120 ms after drawing, a refresh of section 6) runs while the page's
+  // stand-ins are here, never after the test: every timer set during the run is counted, and the run ends when none waits.
+  const waiting = new Set<unknown>();
+  let quiet: (() => void) | null = null;
+  const settle = (): void => { if (waiting.size === 0) quiet?.(); };
+  g.setTimeout = (f: (...a: unknown[]) => void, ms?: number, ...a: unknown[]) => {
+    const t = keep.setTimeout.call(g, () => { waiting.delete(t); try { f(...a); } finally { settle(); } }, ms);
+    waiting.add(t);
+    return t;
+  };
+  g.clearTimeout = (t: unknown) => { keep.clearTimeout.call(g, t); if (waiting.delete(t)) settle(); };
   g.addEventListener ??= () => {};
   const log = (...a: unknown[]): void => { errors.push(a.map((x) => (x instanceof Error ? x.stack ?? x.message : String(x))).join(' ')); };
   g.console = { ...keep.console, error: log, warn: log };
@@ -128,6 +139,8 @@ export async function runLive(b: BookInput): Promise<LiveRun> {
     const out = XLSX.write(E.buildXLSX(model, XLSX), { type: 'array', bookType: 'xlsx', cellStyles: true });
     return { deck, book: new Uint8Array(out), model, html: { ...html }, errors };
   } finally {
+    if (waiting.size > 0) await new Promise<void>((done) => { quiet = done; });
+    g.setTimeout = keep.setTimeout; g.clearTimeout = keep.clearTimeout;
     g.document = keep.document; g.Chart = keep.Chart; g.console = keep.console; g.scrollTo = keep.scrollTo;
   }
 }
