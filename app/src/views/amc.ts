@@ -33,7 +33,7 @@ const CAP_MAX_DECIMALS = 9;
 
 /**
  * The decimals of a share printed beside its cap verdict: two, unless the share at two decimals reads as the cap itself; then
- * the fewest that print it on the side of the cap its verdict (the engine's, unrounded) puts it: 20.004 "20.004%" above,
+ * the fewest that print it on the side of the cap its verdict (the engine's, at four decimals: CR-0036) puts it: 20.004 "20.004%" above,
  * 19.996 "19.996%" within. A share within the cap that equals it to every decimal prints as the cap.
  */
 function capDecimals(v: number, cap: number, above: boolean): number {
@@ -159,7 +159,7 @@ export const amcBookSentence = (vm: AmcVM): string => `${plural(vm.bookHoldings,
 export const AMC_RULING = 'The fund-house cap is tested on the family only: a client\'s or an adviser\'s own book shows its shares with no cap test and no breach.';
 /** The engine's rule on the exact share, marked as a default (W-37 ticket, Part 2). W-39 (review V-33 F2): true for a share of
  * exactly the cap too, which prints at two decimals and is within it (capDecimals above; the engine's tolerance 1e-9). */
-export const amcExactRule = (capText: string): string => `The cap is tested on the exact share, not on the share as printed: a share that reads ${capText} at two decimals is printed with more, on the side of the cap its test puts it (20.004% is above it), unless it is exactly ${capText}: a share of exactly ${capText} prints ${capText} and is within the cap.`;
+export const amcExactRule = (capText: string): string => `The cap is tested on the share at four decimals of a percentage point (on the cap is within it), not on the share as printed: a share that reads ${capText} at two decimals is printed with more, on the side of the cap its test puts it (20.004% is above it), unless it is exactly ${capText}: a share of exactly ${capText} prints ${capText} and is within the cap.`;
 /** The table's caption for a scope's label. */
 export const amcCaption = (scopeLabel: string): string => `Share of the mutual-fund book per fund house, ${scopeLabel}`;
 /** In place of the table when the scope holds no mutual fund. */

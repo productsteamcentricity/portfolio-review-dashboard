@@ -409,7 +409,7 @@ export function rationaleOf(name: string, rrCat: string, rd: RiskRecord, uni: Un
   }
   paras.push({ heading: 'Overall Assessment', runs: [
     t('Based on available data, '), b(name), t(' presents a '), { text: verdict.label, bold: true, tone: verdict.tone },
-    t(` within the ${rrCat} category (${verdict.above} metrics above universe avg, ${verdict.below} below). This analysis is based on ${riskDate} risk ratios and 3-year rolling returns computed from NAV data${d5 ? ` (${d5} – ${riskDate})` : ''}.`),
+    t(` within the ${rrCat} category (${verdict.above} metrics better than the universe average, ${verdict.below} worse). This analysis is based on ${riskDate} risk ratios and 3-year rolling returns computed from NAV data${d5 ? ` (${d5} – ${riskDate})` : ''}.`),
   ] });
   return paras;
 }

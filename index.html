@@ -1919,7 +1919,8 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
      condBench:[{name:'Nifty Next 50 - TRI', re:/next\s*50|nifty\s*junior/i}]},
     {label:'Large Cap Funds',           re:/^large\s*cap(\s*fund)?s?$/i,                                   bench:['Nifty 100 - TRI']},
     {label:'Diversified Funds',         re:/^(large\s*(&|and)\s*mid\s*cap|flexi\s*cap|multi\s*cap|focused)(\s*fund)?s?$/i,
-     bench:['Nifty LargeMidcap 250 - TRI','Nifty 500 Multicap 50:25:25 - TRI','Nifty 500 - TRI']},
+     bench:['Nifty LargeMidcap 250 - TRI','Nifty 500 Multicap 50:25:25 - TRI','Nifty 500 - TRI'],
+     own:[{re:/^large/i,name:'Nifty LargeMidcap 250 - TRI'},{re:/^multi/i,name:'Nifty 500 Multicap 50:25:25 - TRI'},{re:/./,name:'Nifty 500 - TRI'}]},   /* CR-0036: each category's own */
     {label:'Mid Cap Funds',             re:/^mid\s*cap(\s*fund)?s?$/i,                                     bench:['Nifty Midcap 150 - TRI']},
     {label:'Small Cap Funds',           re:/^small\s*cap(\s*fund)?s?$/i,                                   bench:['Nifty Smallcap 250 - TRI']},
     {label:'Thematic / Sectoral Funds', re:/thematic|sector/i,                                             bench:['Nifty 500 - TRI']},
@@ -1928,6 +1929,13 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     {label:'Contra',                    re:/^contra(\s*fund)?s?$/i,                                        bench:['Nifty 500 - TRI']},
     {label:'Value',                     re:/^value(\s*fund)?s?$/i,                                         bench:['Nifty 500 - TRI']}
   ];
+  /* CR-0036: the one fund house cap (percent of the mutual-fund book), read by the AMC tab, slide and sheet, the IPS row, the CIO
+     pages and the AI Analyst. A share is judged as every share against a limit (CR-0033): at four decimals of a percentage
+     point, on the cap is inside. The new dashboard's app/src/config/fund-house-cap.ts is the same value and rule. */
+  var FUND_HOUSE_CAP_PCT=20;
+  function aboveHouseCap(pct){ var y=Math.abs(pct)*1e4; return (pct<0?-1:1)*Math.round(y+1e-7*Math.max(1,y))/1e4>FUND_HOUSE_CAP_PCT; }
+  /* a share beside the cap: two decimals, and four when it is above the cap and two would print it as the cap */
+  function houseShareText(pct){ return pct.toFixed(aboveHouseCap(pct)&&Number(pct.toFixed(2))<=FUND_HOUSE_CAP_PCT?4:2)+'%'; }
   /* ---------- benchmark lookup ---------- */
   function normBench(s){ return String(s||"").toLowerCase().replace(/\btri\b/g,"").replace(/[^a-z0-9]/g,""); }
   /* Look a benchmark up by its display name. Returns null when the series is
@@ -1935,6 +1943,20 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
   function benchByName(nm,REF){
     var BR=(REF&&REF.BENCH_RET)||{}, k=normBench(nm), e=BR[k];
     return e?{name:e.name||nm, r:e.r||{}}:null;
+  }
+  /* CR-0036: the one benchmark map: a category's own benchmark is the Performance table's (PERF_GROUPS), on the MF Analysis tab and
+     slides and in the laggards too. null = the table names none. */
+  function groupBench(cat){
+    var c=String(cat||'').trim(), g=null;
+    PERF_GROUPS.forEach(function(x){ if(!g&&x.re.test(c)) g=x; });
+    if(!g) return null;
+    var o=(g.own||[]).filter(function(x){ return x.re.test(c); })[0];
+    return o?o.name:g.bench[0];
+  }
+  /* the benchmark rows of an MF Analysis category: its own, and the indices the table also lists for reference */
+  function riskBenchmarks(cat){
+    var b=groupBench(cat), out=b?[b]:[];
+    return cat==='Large Cap'?['Nifty 50 - TRI'].concat(out):cat==='Index'?out.concat(['Nifty 100 - TRI','Nifty 500 - TRI']):out;
   }
   /* Equity MF categories -> ordered display groups. Anything unmatched keeps
      its own name and lands at the end in first-seen order; a category is never
@@ -2791,7 +2813,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     });
     var amcRows=amcOrder.map(function(a){
       var pct=mfTotal? amcMap[a]/mfTotal*100 : 0;
-      return {amc:amcName[a],key:a,cmv:amcMap[a],pct:pct,breach:pct>20.0};
+      return {amc:amcName[a],key:a,cmv:amcMap[a],pct:pct,breach:aboveHouseCap(pct)};
     }).sort(function(x,y){return y.pct-x.pct;});
     var amcBreaches=amcRows.filter(function(r){return r.breach;});
     var amcNotGiven = null;                                          /* OD-34 */
@@ -2799,13 +2821,13 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       var ngPct = mfTotal ? ngCmv/mfTotal*100 : 0, ngMany = ngN > 1, ngNamed = 0;
       amcRows.forEach(function(r){ ngNamed += r.pct; });
       /* named: the share of the book the named houses cover. capSafe: the largest house would
-         stay within the 20% cap even if it held every holding with no AMC (a breach is above
-         20.0%, on the same CMV arithmetic); only then is the book called well diversified */
+         stay within the cap even if it held every holding with no AMC (aboveHouseCap, on the same
+         CMV arithmetic); only then is the book called well diversified */
       amcNotGiven = { amc:AMC_NOT_GIVEN, count:ngN, cmv:ngCmv, pct:ngPct, named:ngNamed,
-        capSafe: mfTotal ? (((amcRows.length ? amcRows[0].cmv : 0) + ngCmv)/mfTotal*100 <= 20.0) : false,
+        capSafe: mfTotal ? !aboveHouseCap(((amcRows.length ? amcRows[0].cmv : 0) + ngCmv)/mfTotal*100) : false,
         note: AMC_NOT_GIVEN+": "+ngN+" mutual-fund holding"+(ngMany?"s":"")+" ("+(Math.round(ngPct*100)/100).toFixed(2)+
           "% of the mutual-fund book) "+(ngMany?"have":"has")+" no AMC in the base file. "+(ngMany?"They are":"It is")+
-          " shown separately, outside every fund house's 20% cap, and counted in no house's share." };
+          " shown separately, outside every fund house's "+FUND_HOUSE_CAP_PCT+"% cap, and counted in no house's share." };
     }
 
     var _uh = (opts && opts.unitHint) || (rows && rows.unitHint) || _unitHint || 'Cr';   /* KI-048: set here, before the client sheets, whose § note quotes rupee flows */
@@ -3396,19 +3418,19 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     var _ngCP = (amcNotGiven && amcNotGiven.count) ? amcNotGiven : null, _ngMany = !!_ngCP && _ngCP.count > 1;
     var _ngSay = _ngCP ? (AMC_NOT_GIVEN+": "+_ngCP.count+" mutual-fund holding"+(_ngMany?"s":"")+" ("+pct2(_ngCP.pct)+" of the mutual-fund book) "+(_ngMany?"have":"has")+" no AMC in the base file and "+(_ngMany?"are":"is")+" counted in no fund house's share.") : "";
     if (amcBreaches.length){
-      CP.amcAllocation.push(amcBreaches.map(function(b){return b.amc+" ("+pct2(b.pct)+")";}).join(" and ")+" breach"+(amcBreaches.length>1?"":"es")+" Centricity's 20% per-AMC cap of the mutual-fund book."+(_ngCP?" "+_ngSay:""));   /* OD-34: the share with no AMC */
+      CP.amcAllocation.push(amcBreaches.map(function(b){return b.amc+" ("+houseShareText(b.pct)+")";}).join(" and ")+" breach"+(amcBreaches.length>1?"":"es")+" Centricity's "+FUND_HOUSE_CAP_PCT+"% per-AMC cap of the mutual-fund book."+(_ngCP?" "+_ngSay:""));   /* OD-34: the share with no AMC */
       var _destCP=amcRows.filter(function(r){return !r.breach && r.pct>0 && r.amc && String(r.amc).trim();}).slice(0,3).map(function(r){return r.amc;});
       if (_destCP.length){
-        CP.amcAllocation.push("Trimming "+amcBreaches.map(function(b){return b.amc;}).join(" and ")+" back toward the 20% cap and redeploying into other quality houses already held ("+_destCP.join(", ")+") would reduce house-level concentration without disturbing the asset mix.");
+        CP.amcAllocation.push("Trimming "+amcBreaches.map(function(b){return b.amc;}).join(" and ")+" back toward the "+FUND_HOUSE_CAP_PCT+"% cap and redeploying into other quality houses already held ("+_destCP.join(", ")+") would reduce house-level concentration without disturbing the asset mix.");
       }
     } else if (amcRows.length && !_ngCP){
-      CP.amcAllocation.push("No single fund house exceeds Centricity's 20% per-AMC cap (largest is "+amcRows[0].amc+" at "+pct2(amcRows[0].pct)+"), indicating well-diversified AMC exposure across the mutual-fund book.");
+      CP.amcAllocation.push("No single fund house exceeds Centricity's "+FUND_HOUSE_CAP_PCT+"% per-AMC cap (largest is "+amcRows[0].amc+" at "+pct2(amcRows[0].pct)+"), indicating well-diversified AMC exposure across the mutual-fund book.");
     } else if (amcRows.length){
-      CP.amcAllocation.push("No named fund house exceeds Centricity's 20% per-AMC cap (largest is "+amcRows[0].amc+" at "+pct2(amcRows[0].pct)+"). The named houses cover "+pct2(_ngCP.named)+" of the mutual-fund book and "+pct2(_ngCP.pct)+" ("+_ngCP.count+" holding"+(_ngMany?"s":"")+") has no AMC in the base file. "+
+      CP.amcAllocation.push("No named fund house exceeds Centricity's "+FUND_HOUSE_CAP_PCT+"% per-AMC cap (largest is "+amcRows[0].amc+" at "+pct2(amcRows[0].pct)+"). The named houses cover "+pct2(_ngCP.named)+" of the mutual-fund book and "+pct2(_ngCP.pct)+" ("+_ngCP.count+" holding"+(_ngMany?"s":"")+") has no AMC in the base file. "+
         (_ngCP.capSafe ? "Even if all of it belonged to the largest house, that house would stay within the cap, so AMC exposure across the mutual-fund book is well diversified."
                        : "AMC diversification cannot be confirmed until those holdings carry an AMC in the base file."));
     } else if (_ngCP){
-      CP.amcAllocation.push((_ngMany ? "None of the "+_ngCP.count+" mutual-fund holdings has an AMC" : "The only mutual-fund holding has no AMC")+" in the base file ("+AMC_NOT_GIVEN+", "+pct2(_ngCP.pct)+" of the mutual-fund book), so concentration by fund house cannot be assessed against Centricity's 20% per-AMC cap.");
+      CP.amcAllocation.push((_ngMany ? "None of the "+_ngCP.count+" mutual-fund holdings has an AMC" : "The only mutual-fund holding has no AMC")+" in the base file ("+AMC_NOT_GIVEN+", "+pct2(_ngCP.pct)+" of the mutual-fund book), so concentration by fund house cannot be assessed against Centricity's "+FUND_HOUSE_CAP_PCT+"% per-AMC cap.");
     }
 
     // ============ 1d. CURRENT PORTFOLIO — Liquidity ============
@@ -3718,7 +3740,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       irr:irrTree, irrActive:!!IRRO, irrAsOn:irrAsOn, irrJoin:irrJoinCounts,
       assetAllocation:{rows:aaRows, presentAssets:presentAssets},
       assetPie:assetPie, liqPie:liqPie,
-      amc:{rows:amcRows, mfTotal:mfTotal, breaches:amcBreaches, max:amcRows[0]||null, notGiven:amcNotGiven},   /* OD-34 */
+      amc:{rows:amcRows, mfTotal:mfTotal, breaches:amcBreaches, max:amcRows[0]||null, notGiven:amcNotGiven, capPct:FUND_HOUSE_CAP_PCT},   /* OD-34 */
       clients:clients,
       equityAnalytics:equityAnalytics, debtAnalytics:debtAnalytics,
       taxation:(function(){ try{ var _rd=taxRefDate(rows,REF,opts.asOnDate), _tx=computeTaxation(rows,REF,_rd.date,opts.taxAssume);   /* TX-17, D-040 (a); TX-09, TX-16: the analyst's harvest assumptions */
@@ -3760,7 +3782,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
      across the deck, so this tab and the AMC Allocation tab cannot return
      different verdicts on the same portfolio. Single source: every AMC test in
      the analyst and the optimiser reads this constant. */
-  var AIA_AMC_CAP = 20;
+  var AIA_AMC_CAP = FUND_HOUSE_CAP_PCT;   /* CR-0036: the one cap */
 
   /* per-fund permitted band, from the rules doc */
   var AIA_WT_MIN = 2, AIA_WT_MAX = 10;
@@ -4314,7 +4336,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       ev.amcBefore = aiaR2(amcPct);
       ev.amcAfter = aiaR2(Math.max(0, amcPct - wt));
       ev.amcCap = AIA_AMC_CAP;
-      if (amcPct > AIA_AMC_CAP){
+      if (aboveHouseCap(amcPct)){
         gains.push("relieves " + h.amcDisplay + " concentration of " + aiaR2(amcPct).toFixed(2) +
                    "%, above the " + AIA_AMC_CAP + "% house cap");
       }
@@ -4833,7 +4855,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       var e = imp.evidence, gains = [];
       if (e.weightBefore != null && it.action !== "Retain")
         gains.push("weight " + e.weightBefore.toFixed(2) + "% → " + Number(e.weightAfter).toFixed(2) + "%");
-      if (e.amcBefore != null && e.amcAfter != null && it.action !== "Retain" && e.amcBefore > AIA_AMC_CAP)
+      if (e.amcBefore != null && e.amcAfter != null && it.action !== "Retain" && aboveHouseCap(e.amcBefore))
         gains.push("AMC concentration " + e.amcBefore.toFixed(2) + "% → " + e.amcAfter.toFixed(2) + "%");
       if (e.overlapBefore != null && it.action === "Exit")
         gains.push("overlap of " + e.overlapBefore.toFixed(2) + "% with " + e.overlapWith + " removed");
@@ -4844,11 +4866,11 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
 
   var API = {
     palette:C, FONT:FONT, amcDisplay:amcDisplay, amcKey:amcKey, normalize:normalize, matchInstrument:matchInstrument,
-    matchPMS:matchPMS, perfDated:perfDated, perfNote:perfNote, resolveBench:resolveBench, benchmarkFor:benchmarkFor, bucketDefs:BUCKET_DEFS,
+    matchPMS:matchPMS, perfDated:perfDated, perfNote:perfNote, resolveBench:resolveBench, benchmarkFor:benchmarkFor, riskBenchmarks:riskBenchmarks, bucketDefs:BUCKET_DEFS,
     parseBaseRows:parseBaseRows, assetLabel:assetLabel, computeReview:computeReview,
     computeTaxation:computeTaxation, taxClassOf:taxClassOf, taxClassify:taxClassify, xirr:xirr,
     taxApplyAssumptions:taxApplyAssumptions, taxAssumeFor:taxAssumeFor, taxDefaults:TAX_HARVEST_DEFAULTS,
-    aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, aiaOvBands:AIA_OV_BANDS,
+    aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, houseShareText:houseShareText, aiaOvBands:AIA_OV_BANDS,
     fmt:{pct2:pct2,cr2:cr2,ws:ws}
   };
   /* CR-0020 (W-206): the shared insight engine (insights-99a905b8.js, SHA-256 99a905b8e9f68123c43bb50dfa498eafd69d21670acc996c03fc3e7ced965a63), built by
@@ -21424,11 +21446,11 @@ var __CIO_INSIGHTS = (() => {
       o.amc=(function(){
         var a=model.amc, mx=a.max, ng=(a.notGiven&&a.notGiven.count)?a.notGiven:null, many=!!ng&&ng.count>1;
         var ngN=ng?(ng.count+" holding"+(many?"s":"")):"", p2=function(x){ return (Math.round(x*100)/100).toFixed(2); };   /* as the bar and the note round */
-        if(a.breaches.length) return a.breaches.map(function(b){return b.amc+" ("+b.pct.toFixed(2)+"%)";}).join(", ")+" breach"+(a.breaches.length>1?"":"es")+" the 20% per-AMC cap. Trimming toward the cap reduces house-level concentration."+(ng?(" AMC not given: "+p2(ng.pct)+"% of the mutual-fund book ("+ngN+") has no AMC in the base file."):"");
-        if(!ng) return "AMC exposure is well diversified. The largest fund house is "+(mx?mx.amc+" at "+mx.pct.toFixed(2)+"%":"—")+", within the 20% per-AMC cap.";
+        if(a.breaches.length) return a.breaches.map(function(b){return b.amc+" ("+ENGINE.houseShareText(b.pct)+")";}).join(", ")+" breach"+(a.breaches.length>1?"":"es")+" the "+ENGINE.aiaAmcCap+"% per-AMC cap. Trimming toward the cap reduces house-level concentration."+(ng?(" AMC not given: "+p2(ng.pct)+"% of the mutual-fund book ("+ngN+") has no AMC in the base file."):"");
+        if(!ng) return "AMC exposure is well diversified. The largest fund house is "+(mx?mx.amc+" at "+mx.pct.toFixed(2)+"%":"—")+", within the "+ENGINE.aiaAmcCap+"% per-AMC cap.";
         if(!a.rows.length) return (many?"None of the "+ng.count+" mutual-fund holdings has an AMC":"The only mutual-fund holding has no AMC")+" in the base file (AMC not given, "+p2(ng.pct)+"% of the mutual-fund book), so concentration by fund house cannot be assessed.";
-        if(ng.capSafe) return "AMC exposure is well diversified. The largest fund house is "+mx.amc+" at "+mx.pct.toFixed(2)+"%, within the 20% per-AMC cap even if it held all "+p2(ng.pct)+"% of the mutual-fund book that has no AMC in the base file ("+ngN+").";
-        return "The largest named fund house is "+mx.amc+" at "+mx.pct.toFixed(2)+"%, within the 20% per-AMC cap, and the named houses cover "+p2(ng.named)+"% of the mutual-fund book. AMC not given: "+p2(ng.pct)+"% ("+ngN+") has no AMC in the base file, so diversification across fund houses cannot be confirmed.";
+        if(ng.capSafe) return "AMC exposure is well diversified. The largest fund house is "+mx.amc+" at "+mx.pct.toFixed(2)+"%, within the "+ENGINE.aiaAmcCap+"% per-AMC cap even if it held all "+p2(ng.pct)+"% of the mutual-fund book that has no AMC in the base file ("+ngN+").";
+        return "The largest named fund house is "+mx.amc+" at "+mx.pct.toFixed(2)+"%, within the "+ENGINE.aiaAmcCap+"% per-AMC cap, and the named houses cover "+p2(ng.named)+"% of the mutual-fund book. AMC not given: "+p2(ng.pct)+"% ("+ngN+") has no AMC in the base file, so diversification across fund houses cannot be confirmed.";
       })();
       if(model.equityAnalytics.hasData){ var s0=model.equityAnalytics.sectors[0]; var top10=model.equityAnalytics.stocks.slice(0,10).reduce(function(t,x){return t+x.pct;},0); o.equity=(s0?s0.k+" is the largest sector at "+s0.pct.toFixed(2)+"% of equity; ":"")+"the top-10 stocks account for "+top10.toFixed(2)+"% of the equity sleeve."; }
       var ov=model.overlap; if(ov&&ov.eligible){ var mx=0,pa=null; for(var i=0;i<ov.matrix.length;i++)for(var j=i+1;j<ov.matrix.length;j++){ if(ov.matrix[i][j]>mx){mx=ov.matrix[i][j];pa=[ov.funds[i],ov.funds[j]];} } o.overlap=pa?("Highest overlap: "+pa[0]+" & "+pa[1]+" at "+mx.toFixed(2)+"% — consolidating highly-overlapping schemes reduces duplication."):"No fund pair shows material overlap."; }
@@ -21826,7 +21848,7 @@ var __CIO_INSIGHTS = (() => {
         {x:0.34,y:1.14,w:12.65,h:4.80,barDir:"bar",chartColors:cols,showValue:true,dataLabelFormatCode:'0.00"%"',dataLabelFontFace:F,dataLabelColor:C.black,dataLabelFontSize:9,dataLabelPosition:"outEnd",
          catAxisLabelFontFace:F,catAxisLabelColor:C.black,catAxisLabelFontSize:9,valAxisHidden:false,valAxisLabelFontFace:F,valAxisLabelFontSize:8,valAxisMinVal:0,valGridLine:{style:"none"},catGridLine:{style:"none"},showLegend:false,barGapWidthPct:45});
       insight(s, INS.amc, 0.2, 6.15, 12.95, 0.55);
-      foot(s, "Weights normalised to the Mutual Fund book (100%). Per-AMC cap = 20.00%; breaches shown in red."+((ng&&ng.count)?(" AMC not given (grey): "+ng.count+" mutual-fund holding"+(ng.count>1?"s":"")+" with no AMC in the base file, outside every house's cap."):"")+" Portfolio as on "+model.meta.asOnDate+".");   /* OD-34 */
+      foot(s, "Weights normalised to the Mutual Fund book (100%). Per-AMC cap = "+ENGINE.aiaAmcCap.toFixed(2)+"%; breaches shown in red."+((ng&&ng.count)?(" AMC not given (grey): "+ng.count+" mutual-fund holding"+(ng.count>1?"s":"")+" with no AMC in the base file, outside every house's cap."):"")+" Portfolio as on "+model.meta.asOnDate+".");   /* OD-34 */
     })();
 
     /* W-221 (D262, the Moderator's decision for the owner to overturn): one deck never carries two sets of observations; with
@@ -22325,7 +22347,7 @@ var __CIO_INSIGHTS = (() => {
         _UNI_M.forEach(function(m){var vals=fds.map(function(f){return f[m];}).filter(function(v){return v!=null&&v!==''&&!isNaN(Number(v));}).map(Number);_uniD[c][m]=vals.length?vals.reduce(function(a,b){return a+b;},0)/vals.length:null;_uniD[c][m+'_n']=vals.length;});
       });
       /* category alias */
-      var _CAT_ALIAS={'large cap fund':'Large Cap','large cap':'Large Cap','large cap funds':'Large Cap','mid cap fund':'Mid Cap','mid cap':'Mid Cap','mid cap funds':'Mid Cap','small cap fund':'Small Cap','small cap':'Small Cap','small cap funds':'Small Cap','large & mid cap fund':'Large & Mid Cap','large and mid cap fund':'Large & Mid Cap','large & mid cap funds':'Large & Mid Cap','large & mid cap':'Large & Mid Cap','flexi cap fund':'Flexi Cap','flexi cap funds':'Flexi Cap','flexi cap':'Flexi Cap','multi cap fund':'Multi Cap','multi cap funds':'Multi Cap','multi cap':'Multi Cap','focused fund':'Focused','focused funds':'Focused','focused':'Focused','elss':'ELSS','tax saver':'ELSS','value / contra fund':'Contra','value/contra fund':'Contra','contra fund':'Contra','contra':'Contra','value fund':'Contra','value funds':'Contra','value/contra':'Contra','value':'Contra','contra funds':'Contra','dividend yield fund':'Dividend Yield','dividend yield funds':'Dividend Yield','dividend yield':'Dividend Yield','sectoral / thematic':'Thematic/Sectoral','sectoral/thematic':'Thematic/Sectoral','thematic':'Thematic/Sectoral','sectoral':'Thematic/Sectoral','sectoral / thematic funds':'Thematic/Sectoral','index fund / etf':'Index','index fund/etf':'Index','index fund':'Index','etf':'Index','index':'Index','index funds':'Index'};
+      var _CAT_ALIAS={'large cap fund':'Large Cap','large cap':'Large Cap','large cap funds':'Large Cap','mid cap fund':'Mid Cap','mid cap':'Mid Cap','mid cap funds':'Mid Cap','small cap fund':'Small Cap','small cap':'Small Cap','small cap funds':'Small Cap','large & mid cap fund':'Large & Mid Cap','large and mid cap fund':'Large & Mid Cap','large & mid cap funds':'Large & Mid Cap','large & mid cap':'Large & Mid Cap','flexi cap fund':'Flexi Cap','flexi cap funds':'Flexi Cap','flexi cap':'Flexi Cap','multi cap fund':'Multi Cap','multi cap funds':'Multi Cap','multi cap':'Multi Cap','focused fund':'Focused','focused funds':'Focused','focused':'Focused','elss':'ELSS','tax saver':'ELSS','contra fund':'Contra','contra':'Contra','contra funds':'Contra','value fund':'Value','value funds':'Value','value':'Value','dividend yield fund':'Dividend Yield','dividend yield funds':'Dividend Yield','dividend yield':'Dividend Yield','sectoral / thematic':'Thematic/Sectoral','sectoral/thematic':'Thematic/Sectoral','thematic':'Thematic/Sectoral','sectoral':'Thematic/Sectoral','sectoral / thematic funds':'Thematic/Sectoral','index fund / etf':'Index','index fund/etf':'Index','index fund':'Index','etf':'Index','index':'Index','index funds':'Index'};
       function _resolveCat(cat){
         if(!cat) return null;
         var lo=cat.trim().toLowerCase();
@@ -22339,7 +22361,6 @@ var __CIO_INSIGHTS = (() => {
         for(var i=0;i<uk.length;i++){if(_normStr(uk[i]).replace(/ fund[s]?/,'').trim()===ct) return uk[i];}
         return null;
       }
-      var _CAT_BMS={'Large Cap':['Nifty 50 - TRI','Nifty 100 - TRI'],'Large & Mid Cap':['Nifty 500 - TRI'],'Flexi Cap':['Nifty 500 - TRI'],'Multi Cap':['Nifty 500 - TRI'],'Focused':['Nifty 500 - TRI'],'Contra':['Nifty 500 - TRI'],'Value':['Nifty 500 - TRI'],'Dividend Yield':['Nifty 500 - TRI'],'ELSS':['Nifty 500 - TRI'],'Thematic/Sectoral':['Nifty 500 - TRI'],'Mid Cap':['Nifty Midcap 150 - TRI'],'Small Cap':['Nifty Smallcap 250 - TRI'],'Index':['Nifty 50 - TRI','Nifty 100 - TRI','Nifty 500 - TRI']};
       var _NEQ=/\b(liquid|overnight|ultra.?short|short.?duration|medium.?duration|long.?duration|dynamic.?bond|banking.*psu|corporate.?bond|credit.?risk|gilt|floater|money.?market|arbitrage|balanced.?advantage|balanced|conservative|aggressive|multi.?asset|debt|fixed.?income|hybrid|global|international|overseas|world|commodity|gold|silver|precious.?metal|fof|fund.?of.?fund)\b/i;
 
       /* filter equity MFs */
@@ -22353,7 +22374,7 @@ var __CIO_INSIGHTS = (() => {
         return true;
       }).map(function(h){
         var rd=_riskOf(h)||{};
-        var dispCat=(h.category&&h.category.trim())?h.category.trim():(rd.cat||'Other');
+        var dispCat=window.MFA_GATE.peerCategory((h.category&&h.category.trim())?h.category.trim():(rd.cat||'Other'),rd.cat);
         var rrCat=_resolveCat(dispCat)||(rd.cat||'Other');
         /* §4A: same gate as the screen, from the same shared helper. */
         var _st=(window.MFA_GATE?window.MFA_GATE.status((_ownRisk?_ownRisk.gateHolding(h):h),rd,REF,(model.meta.dataDates.risk||model.meta.dataDates.performance)):'ok');
@@ -22378,7 +22399,7 @@ var __CIO_INSIGHTS = (() => {
       var catMap={};
       eMFs.forEach(function(e){if(!catMap[e.dispCat])catMap[e.dispCat]=[];catMap[e.dispCat].push(e);});
       var _mfaYoungX=0,_mfaUnresX=0;
-      var _CORD=['Large Cap Fund','Large Cap','Large & Mid Cap Fund','Large & Mid Cap','Mid Cap Fund','Mid Cap','Small Cap Fund','Small Cap','Flexi Cap Fund','Flexi Cap','Multi Cap Fund','Multi Cap','Focused Fund','Focused','ELSS','Value / Contra Fund','Value Fund','Contra','Dividend Yield Fund','Dividend Yield','Sectoral / Thematic','Thematic/Sectoral','Index Fund / ETF','Index','Other'];
+      var _CORD=['Large Cap Fund','Large Cap','Large & Mid Cap Fund','Large & Mid Cap','Mid Cap Fund','Mid Cap','Small Cap Fund','Small Cap','Flexi Cap Fund','Flexi Cap','Multi Cap Fund','Multi Cap','Focused Fund','Focused','ELSS','Value / Contra Fund','Value Fund','Contra Fund','Contra','Dividend Yield Fund','Dividend Yield','Sectoral / Thematic','Thematic/Sectoral','Index Fund / ETF','Index','Other'];
       var cats=_CORD.filter(function(c){return catMap[c];});
       Object.keys(catMap).forEach(function(c){if(cats.indexOf(c)<0)cats.push(c);});
       /* Summary slide is a ranking, so order by CMV descending and drive both
@@ -22398,8 +22419,8 @@ var __CIO_INSIGHTS = (() => {
       var totalMFCMV=eMFs.reduce(function(a,e){return a+(e.h.cmvCr||0);},0);
 
       /* colour helpers for cells */
-      function _colGood(v,u,hiGood){
-        if(!_isN(v)||!_isN(u)) return C.black;
+      function _colGood(v,u,hiGood,isP){
+        if(!_isN(v)||!_isN(u)||window.MFA_GATE.same(v,u,isP)) return C.black;   /* CR-0036: a figure that prints as the average does is not coloured */
         return (hiGood?Number(v)>Number(u):Number(v)<Number(u))?C.green:C.red;
       }
 
@@ -22452,7 +22473,7 @@ var __CIO_INSIGHTS = (() => {
         var rrCat=fds[0].rrCat;
         var uni=_uniD[rrCat]||{};
         var uCnt=uni._count||0;
-        var bmKeys=_CAT_BMS[rrCat]||[];
+        var bmKeys=ENGINE.riskBenchmarks(rrCat);
 
         /* paginate: max 10 fund rows per slide */
         var PER=10;
@@ -22487,16 +22508,19 @@ var __CIO_INSIGHTS = (() => {
 
           /* Benchmark rows — SD, Sortino and Sharpe on the same locked basis as
              the fund rows; the rest stay blank (see the dashboard table). */
+          var _bmNA=false;
           bmKeys.forEach(function(bmKey){
             var bm=BMDATA[bmKey]||{};
             function _bd(){return cell('—',{align:'center',fill:{color:'F0F0F0'},color:'888888',fontSize:8});}
-            function _bn(v,dp){return _isN(v)?cell(Number(v).toFixed(dp),{align:'center',fill:{color:'F0F0F0'},color:'444444',fontSize:8}):_bd();}
+            /* CR-0036: a ratio the risk data does not hold for this benchmark prints NA, never another index's */
+            function _na(){_bmNA=true;return cell('NA',{align:'center',fill:{color:'F0F0F0'},color:'888888',fontSize:8});}
+            function _bn(v,dp){return _isN(v)?cell(Number(v).toFixed(dp),{align:'center',fill:{color:'F0F0F0'},color:'444444',fontSize:8}):_na();}
             trows.push([
               cell('⬚ '+bmKey,{fill:{color:'F0F0F0'},color:'444444',italic:true,fontSize:8}),
               cell('—',{align:'center',fill:{color:'F0F0F0'},color:'888888',fontSize:8}),
               cell('—',{align:'center',fill:{color:'F0F0F0'},color:'888888',fontSize:8}),
               _bn(1,2),_bn(bm.sd,2),_bd(),_bn(bm.sortino,2),_bn(bm.sharpe,2),_bn(100,2),
-              (_isN(bm.r3y)?cell(_pv(bm.r3y),{align:'center',fill:{color:'F0F0F0'},color:'444444',fontSize:8}):_bd())
+              (_isN(bm.r3y)?cell(_pv(bm.r3y),{align:'center',fill:{color:'F0F0F0'},color:'444444',fontSize:8}):_na())
             ]);
           });
 
@@ -22509,7 +22533,7 @@ var __CIO_INSIGHTS = (() => {
               var v=rd[m],u=uni[m];
               if(!_isN(v)) return cell('—',{align:'center',fill:{color:fill},color:'BBBBBB',fontSize:8.5});
               var formatted=isP?_pv(v):_fv(v);
-              var col=_isN(u)?(_colGood(v,u,hiGood)):'333333';
+              var col=_isN(u)?(_colGood(v,u,hiGood,isP)):'333333';
               return cell(formatted,{align:'center',fill:{color:fill},color:col,bold:_isN(u),fontSize:8.5});
             }
             var wt=catCMV>0?((h.cmvCr||0)/catCMV*100).toFixed(2)+'%':'—';
@@ -22529,12 +22553,8 @@ var __CIO_INSIGHTS = (() => {
 
           sc.addTable(trows,{x:0.18,y:tableY,w:12.97,colW:_CW,rowH:rh,fontFace:F,valign:'middle',border:{type:'solid',color:'E8E0D5',pt:0.5}});
 
-          /* green/red legend */
-          sc.addText([
-            {text:'■ ',options:{color:C.green,fontSize:8}},{text:'Above universe avg  ',options:{color:'444444',fontSize:8}},
-            {text:'■ ',options:{color:C.red,fontSize:8}},{text:'Below universe avg  ',options:{color:'444444',fontSize:8}},
-            {text:'(applies to metric cells only)',options:{color:'999999',fontSize:7.5,italic:true}}
-          ],{x:0.18,y:footY-0.02,w:10,h:0.2,fontFace:F,valign:'middle'});
+          /* what the colours mean, metric by metric */
+          sc.addText(window.MFA_GATE.legend+(_bmNA?' '+window.MFA_GATE.noBmNote:''),{x:0.18,y:footY-0.02,w:12.97,h:0.2,fontFace:F,fontSize:7.5,color:'444444',valign:'middle'});   /* CR-0036 */
         }
       });
     })();
@@ -23651,7 +23671,7 @@ var __CIO_INSIGHTS = (() => {
     aoa("Asset Allocation",aa,{cols:[{wch:26},{wch:24},{wch:26},{wch:12}],fmt:{1:FMT_CR,2:FMT_CR,3:'0.00"%"'}});
 
     /* 3. AMC Allocation */
-    var am=[["AMC","% of Mutual Fund Book","CMV ("+model.unit.lab+")","Breach (>20%)"]];
+    var am=[["AMC","% of Mutual Fund Book","CMV ("+model.unit.lab+")","Breach (>"+ENGINE.aiaAmcCap+"%)"]];
     model.amc.rows.forEach(function(r){ am.push([r.amc,r.pct,model.unit.v(r.cmv),r.breach?"YES":"No"]); });
     /* OD-34: the mutual funds with no AMC, outside every house's cap, and the footnote with the count */
     var amNg=model.amc.notGiven; if(amNg&&amNg.count){ am.push([amNg.amc,amNg.pct,model.unit.v(amNg.cmv),"Outside cap"]); am.push([]); am.push([amNg.note]); }
@@ -24144,7 +24164,22 @@ var __CIO_INSIGHTS = (() => {
     match.gateHolding=function(h){ var t=mfaRenamed(h&&h.name,perf); return t?Object.assign({},h,{perfKey:t}):h; };
     return match;
   }
-  try{ window.MFA_GATE={status:mfaAgeStatus,mask:mfaMask,metrics:MFA_METRICS,minusYears:ddMinusYears,riskMatcher:mfaRiskMatcher,fundWords:mfaFundWords}; }catch(e){}
+  /* CR-0036: rules the MF Analysis tab and slides share (the new dashboard's app/src/engine/mf-analysis.ts and views/mfa-vm.ts):
+     - two figures that print alike are the same, so neither is better (a rolling return prints in percent);
+     - Value and Contra are two peer sets; a combined label takes the set the fund's own risk record names;
+     - what the colours mean; what a benchmark the risk data lacks prints; why a fund has no 3-year rolling return. */
+  function mfaSame(v,u,pct){ var k=pct?100:1; return (Number(v)*k).toFixed(2)===(Number(u)*k).toFixed(2); }
+  function mfaPeerCategory(label,recordCat){
+    if(!/^\s*value\s*(?:\/|&|and|or)?\s*contra(?:\s+funds?)?\s*$/i.test(String(label||''))) return label;
+    return recordCat==='Value'?'Value Fund':recordCat==='Contra'?'Contra Fund':label;
+  }
+  var MFA_LEGEND='Green: better than the universe average. Red: worse. For Beta, SD and Down Capture lower is better; for the other coloured columns higher is better. A figure that prints the same as the average is not coloured.';
+  var MFA_NO_BM_NOTE='NA: the risk data holds no such figure for this benchmark.';
+  function mfaNoRolling(status,d5){
+    if(status==='young') return d5?': it was launched after '+d5:': it was launched less than 5 years ago';
+    return status==='ok'?': the risk data does not carry one, although the fund is more than 5 years old':': its launch date could not be resolved';
+  }
+  try{ window.MFA_GATE={same:mfaSame,peerCategory:mfaPeerCategory,legend:MFA_LEGEND,noBmNote:MFA_NO_BM_NOTE,noRolling:mfaNoRolling,status:mfaAgeStatus,mask:mfaMask,metrics:MFA_METRICS,minusYears:ddMinusYears,riskMatcher:mfaRiskMatcher,fundWords:mfaFundWords}; }catch(e){}
   function r4(x){ return Math.round(x*1e4)/1e4; }
   /* SheetJS cellDates lands a serial 10 s before local midnight in Asia/Kolkata (the 1899 epoch
      offset is +5:21, today's +5:30), so the calendar day read off it was one day early for every
@@ -25139,16 +25174,16 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
 
   function renderAMC(){
     var s=document.getElementById('s-amc'); var m=model;
-    var note=m.amc.breaches.length? '<span class="neg">Breach: '+m.amc.breaches.map(function(b){return b.amc+' ('+b.pct.toFixed(2)+'%)';}).join(', ')+' exceed the 20% per-AMC cap.</span>'
-      : 'No AMC exceeds the 20% per-AMC cap (largest: '+(m.amc.max?m.amc.max.amc+' at '+m.amc.max.pct.toFixed(2)+'%':'—')+').';
+    var note=m.amc.breaches.length? '<span class="neg">Breach: '+m.amc.breaches.map(function(b){return b.amc+' ('+ENGINE.houseShareText(b.pct)+')';}).join(', ')+' exceed the '+ENGINE.aiaAmcCap+'% per-AMC cap.</span>'
+      : 'No AMC exceeds the '+ENGINE.aiaAmcCap+'% per-AMC cap (largest: '+(m.amc.max?m.amc.max.amc+' at '+m.amc.max.pct.toFixed(2)+'%':'—')+').';
     var ng=m.amc.notGiven; if(ng&&ng.count) note+='<br>'+ng.note;   /* OD-34: count and footnote */
-    s.innerHTML='<div class="card"><h3>AMC Allocation (Across Mutual Fund)</h3><div class="sub">Weights normalised to the Mutual Fund book (100%). 20% per-AMC cap shown.</div>'+
+    s.innerHTML='<div class="card"><h3>AMC Allocation (Across Mutual Fund)</h3><div class="sub">Weights normalised to the Mutual Fund book (100%). '+ENGINE.aiaAmcCap+'% per-AMC cap shown.</div>'+
       '<div class="chartbox tall"><canvas id="amcBar"></canvas></div><p style="font-size:12.5px;margin-top:10px;">'+note+'</p></div>';
     var labels=m.amc.rows.map(function(r){return r.amc;});
     var data=m.amc.rows.map(function(r){return +r.pct.toFixed(2);});
     var colors=m.amc.rows.map(function(r){return r.breach?'#931621':'#BD9568';});
     if(ng&&ng.count){ labels.push(ng.amc); data.push(+ng.pct.toFixed(2)); colors.push('#BFBFBF'); }   /* OD-34: palette greyM, never a breach */
-    var capLine={id:'capLine',afterDraw:function(ch){var x=ch.scales.x.getPixelForValue(20);var ya=ch.scales.y;ctxLine(ch.ctx,x,ya.top,ya.bottom);}};
+    var capLine={id:'capLine',afterDraw:function(ch){var x=ch.scales.x.getPixelForValue(ENGINE.aiaAmcCap);var ya=ch.scales.y;ctxLine(ch.ctx,x,ya.top,ya.bottom);}};
     charts.push(new Chart(document.getElementById('amcBar'),{type:'bar',data:{labels:labels,datasets:[{data:data,backgroundColor:colors}]},
       options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,layout:{padding:{right:46}},
         plugins:{legend:{display:false},
@@ -25156,7 +25191,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
           tooltip:{callbacks:{label:function(c){return c.parsed.x.toFixed(2)+'%';}}}},
         scales:{x:{beginAtZero:true,grid:{display:false},ticks:{callback:function(v){return v+'%';},font:{family:'Cambria'}}},y:{grid:{display:false},ticks:{font:{family:'Cambria'}}}}},plugins:[]}));
   }
-  function ctxLine(ctx,x,t,b){ ctx.save();ctx.strokeStyle='#931621';ctx.lineWidth=1.5;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(x,t);ctx.lineTo(x,b);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#931621';ctx.font='11px Cambria';ctx.fillText('20% cap',x-22,t-4);ctx.restore(); }
+  function ctxLine(ctx,x,t,b){ ctx.save();ctx.strokeStyle='#931621';ctx.lineWidth=1.5;ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(x,t);ctx.lineTo(x,b);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#931621';ctx.font='11px Cambria';ctx.fillText(ENGINE.aiaAmcCap+'% cap',x-22,t-4);ctx.restore(); }
 
   /* ── Holdings presentation-column registry (drives dashboard table + PPT) ── */
   window.CZHOLD = window.CZHOLD || {
@@ -26340,9 +26375,8 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       'multi cap fund':'Multi Cap','multi cap funds':'Multi Cap','multi cap':'Multi Cap',
       'focused fund':'Focused','focused funds':'Focused','focused':'Focused',
       'elss':'ELSS','tax saver':'ELSS',
-      'value / contra fund':'Contra','value/contra fund':'Contra','contra fund':'Contra',
-      'contra':'Contra','value fund':'Contra','value funds':'Contra',
-      'value/contra':'Contra','value':'Contra','contra funds':'Contra',
+      'contra fund':'Contra','contra':'Contra','contra funds':'Contra',
+      'value fund':'Value','value funds':'Value','value':'Value',
       'dividend yield fund':'Dividend Yield','dividend yield funds':'Dividend Yield','dividend yield':'Dividend Yield',
       'sectoral / thematic':'Thematic/Sectoral','sectoral/thematic':'Thematic/Sectoral',
       'thematic':'Thematic/Sectoral','sectoral':'Thematic/Sectoral',
@@ -26369,21 +26403,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     function getUni(rrCat){return(rrCat&&uniData[rrCat])||{};}
 
     /* ── benchmarks per category ────────────────────────────────────────── */
-    var CAT_BMS={
-      'Large Cap':['Nifty 50 - TRI','Nifty 100 - TRI'],
-      'Large & Mid Cap':['Nifty 500 - TRI'],
-      'Flexi Cap':['Nifty 500 - TRI'],
-      'Multi Cap':['Nifty 500 - TRI'],
-      'Focused':['Nifty 500 - TRI'],
-      'Contra':['Nifty 500 - TRI'],
-      'Value':['Nifty 500 - TRI'],
-      'Dividend Yield':['Nifty 500 - TRI'],
-      'ELSS':['Nifty 500 - TRI'],
-      'Thematic/Sectoral':['Nifty 500 - TRI'],
-      'Mid Cap':['Nifty Midcap 150 - TRI'],
-      'Small Cap':['Nifty Smallcap 250 - TRI'],
-      'Index':['Nifty 50 - TRI','Nifty 100 - TRI','Nifty 500 - TRI'],
-    };
+    /* CR-0036: the one map, ENGINE.riskBenchmarks (the Performance table's) */
 
     /* ── non-equity exclusion ────────────────────────────────────────────── */
     var NON_EQUITY_RE=/\b(liquid|overnight|ultra.?short|short.?duration|medium.?duration|long.?duration|dynamic.?bond|banking.*psu|corporate.?bond|credit.?risk|gilt|floater|money.?market|arbitrage|balanced.?advantage|balanced|conservative|aggressive|multi.?asset|debt|fixed.?income|hybrid|global|international|overseas|world|commodity|gold|silver|precious.?metal|fof|fund.?of.?fund)\b/i;
@@ -26407,10 +26427,10 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     }
 
     /* ── enrich ─────────────────────────────────────────────────────────── */
-    var _mfaYoung=0,_mfaUnres=0;
+    var _mfaYoung=0,_mfaUnres=0,_mfaNoRoll=0;
     equityMFs=equityMFs.map(function(h){
       var rd=riskOf(h)||{};
-      var dispCat=(h.category&&h.category.trim())?h.category.trim():(rd.cat||'Other');
+      var dispCat=window.MFA_GATE.peerCategory((h.category&&h.category.trim())?h.category.trim():(rd.cat||'Other'),rd.cat);
       var rrCat=resolveRRCat(dispCat)||(rd.cat||'Other');
       /* §4A: one gate for risk ratios and the rolling return. Masked here so
          the cells, the rationale and the XLSX all see nulls. */
@@ -26438,7 +26458,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     var CAT_ORDER=['Large Cap Fund','Large Cap','Large & Mid Cap Fund','Large & Mid Cap',
       'Mid Cap Fund','Mid Cap','Small Cap Fund','Small Cap','Flexi Cap Fund','Flexi Cap',
       'Multi Cap Fund','Multi Cap','Focused Fund','Focused','ELSS',
-      'Value / Contra Fund','Value Fund','Contra','Dividend Yield Fund','Dividend Yield',
+      'Value / Contra Fund','Value Fund','Contra Fund','Contra','Dividend Yield Fund','Dividend Yield',
       'Sectoral / Thematic','Thematic/Sectoral','Index Fund / ETF','Index','Other'];
     var cats=CAT_ORDER.filter(function(c){return catMap[c];});
     Object.keys(catMap).forEach(function(c){if(cats.indexOf(c)<0)cats.push(c);});
@@ -26451,10 +26471,14 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       var rd=h._rd||{}, nm=h.name, rrCat=h._rrCat;
       var uCnt=uni._count||0;
       var paras=[];
+      /* CR-0036: a figure that prints the same as its average is neither better nor worse */
+      var _same=window.MFA_GATE.same;
+      function _lvl(lead,v,u,p){ return lead+'<b>'+(p?pct(v):fv(v))+'</b>, the same as the '+rrCat+' universe average.'; }
 
       /* ── Para 1: Volatility / Risk Profile ─────────────────────────────── */
       var riskLines=[];
-      if(isN(rd.sd)&&isN(uni.sd)){
+      if(isN(rd.sd)&&isN(uni.sd)&&_same(rd.sd,uni.sd)) riskLines.push(_lvl('<b>'+nm+'</b> has an annualised standard deviation of ',rd.sd,uni.sd));
+      else if(isN(rd.sd)&&isN(uni.sd)){
         var sdGood=Number(rd.sd)<Number(uni.sd);
         var sdAdj=sdGood?'lower':'higher';
         var sdImpl=sdGood?'indicating relatively contained volatility within the category'
@@ -26462,14 +26486,16 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
         riskLines.push('<b>'+nm+'</b> has an annualised standard deviation of <b>'+fv(rd.sd)+'</b>, '
           +sdAdj+' than the '+rrCat+' universe average of '+fv(uni.sd)+', '+sdImpl+'.');
       }
-      if(isN(rd.beta)&&isN(uni.beta)){
+      if(isN(rd.beta)&&isN(uni.beta)&&_same(rd.beta,uni.beta)) riskLines.push(_lvl('The beta of the fund is ',rd.beta,uni.beta));
+      else if(isN(rd.beta)&&isN(uni.beta)){
         var betaGood=Number(rd.beta)<Number(uni.beta);
         var btAdj=Number(rd.beta)>Number(uni.beta)?'more':'less';
         riskLines.push('With a beta of <b>'+fv(rd.beta)+'</b> (universe avg: '+fv(uni.beta)+'), '
           +'the fund is '+btAdj+' sensitive to benchmark movements than its category peers'
           +(Number(rd.beta)<1?', behaving more defensively in volatile markets.':'.'));
       }
-      if(isN(rd.dc)&&isN(uni.dc)){
+      if(isN(rd.dc)&&isN(uni.dc)&&_same(rd.dc,uni.dc)) riskLines.push(_lvl('The down capture ratio is ',rd.dc,uni.dc));
+      else if(isN(rd.dc)&&isN(uni.dc)){
         var dcGood=Number(rd.dc)<Number(uni.dc);
         var dcAdj=dcGood?'lower':'higher';
         var dcImpl=dcGood?'the fund captures a smaller share of benchmark downswings, limiting drawdown impact'
@@ -26481,7 +26507,8 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
 
       /* ── Para 2: Risk-Adjusted Returns ─────────────────────────────────── */
       var raLines=[];
-      if(isN(rd.sharpe)&&isN(uni.sharpe)){
+      if(isN(rd.sharpe)&&isN(uni.sharpe)&&_same(rd.sharpe,uni.sharpe)) raLines.push(_lvl('The Sharpe ratio is ',rd.sharpe,uni.sharpe));
+      else if(isN(rd.sharpe)&&isN(uni.sharpe)){
         var shGood=Number(rd.sharpe)>Number(uni.sharpe);
         var shAdj=shGood?'above':'below';
         var shImpl=shGood?'indicating the fund delivers superior returns per unit of total risk'
@@ -26489,7 +26516,8 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
         raLines.push('The Sharpe ratio of <b>'+fv(rd.sharpe)+'</b> is '+shAdj+' the category universe average of '
           +fv(uni.sharpe)+', '+shImpl+'.');
       }
-      if(isN(rd.sortino)&&isN(uni.sortino)){
+      if(isN(rd.sortino)&&isN(uni.sortino)&&_same(rd.sortino,uni.sortino)) raLines.push(_lvl('Its Sortino ratio is ',rd.sortino,uni.sortino));
+      else if(isN(rd.sortino)&&isN(uni.sortino)){
         var soGood=Number(rd.sortino)>Number(uni.sortino);
         var soAdj=soGood?'above':'below';
         var soImpl=soGood?'reflecting stronger returns relative to downside risk'
@@ -26506,7 +26534,8 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
         raLines.push("Jensen's Alpha of <b>"+fv(rd.alpha)+'</b> is '+alSign+', '+alImpl
           +'. This compares to a universe average alpha of '+fv(uni.alpha)+'.');
       }
-      if(isN(rd.ir)&&isN(uni.ir)){
+      if(isN(rd.ir)&&isN(uni.ir)&&_same(rd.ir,uni.ir)) raLines.push(_lvl('The information ratio is ',rd.ir,uni.ir));
+      else if(isN(rd.ir)&&isN(uni.ir)){
         var irGood=Number(rd.ir)>Number(uni.ir);
         var irAdj=irGood?'above':'below';
         raLines.push('The information ratio of <b>'+fv(rd.ir)+'</b> is '+irAdj+' the universe average of '
@@ -26520,7 +26549,8 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       if(isN(rd.r3y)){
         var r3yPct=pct(rd.r3y);
         /* vs universe */
-        if(isN(uni.r3y)){
+        if(isN(uni.r3y)&&_same(rd.r3y,uni.r3y,true)) rollLines.push(_lvl('The fund\'s 3-year average rolling return is ',rd.r3y,uni.r3y,true));
+        else if(isN(uni.r3y)){
           var rvGood=Number(rd.r3y)>Number(uni.r3y);
           var rvAdj=rvGood?'exceeds':'trails';
           var rvDiff=Math.abs((Number(rd.r3y)-Number(uni.r3y))*100).toFixed(2);
@@ -26535,6 +26565,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
         bmKeys.forEach(function(bmKey){
           var bm=BM[bmKey]||{};
           if(!isN(bm.r3y)) return;
+          if(_same(rd.r3y,bm.r3y,true)){ rollLines.push('Against the <b>'+bmKey+'</b> benchmark ('+pct(bm.r3y)+'), the fund\'s rolling return is the same.'); return; }
           var bmGood=Number(rd.r3y)>Number(bm.r3y);
           var bmAdj=bmGood?'outperforms':'underperforms';
           var bmDiff=Math.abs((Number(rd.r3y)-Number(bm.r3y))*100).toFixed(2);
@@ -26545,7 +26576,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
         });
       } else {
         var _d5=(window.MFA_GATE&&window.MFA_GATE.minusYears)?window.MFA_GATE.minusYears((model.meta.dataDates&&(model.meta.dataDates.risk||model.meta.dataDates.performance))||'',5):'';
-        rollLines.push('3-year rolling return data is not available for this fund'+(_d5?(', likely because it was launched after '+_d5):'')+'.');
+        rollLines.push('3-year rolling return data is not available for this fund'+window.MFA_GATE.noRolling(h._mfaAge,_d5)+'.');
       }
       if(rollLines.length) paras.push('<p><u><b>3-Year Rolling Return</b></u><br>'+rollLines.join(' ')+'</p>');
 
@@ -26567,10 +26598,10 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
         [rd.sharpe, uni.sharpe, true],[rd.sortino, uni.sortino, true],
         [rd.alpha,  uni.alpha,  true],[rd.sd,      uni.sd,     false],
         [rd.dc,     uni.dc,    false],[rd.beta,     uni.beta,  false],
-        [rd.r3y,    uni.r3y,   true],
+        [rd.r3y,    uni.r3y,   true, true],
       ];
       scoreCard.forEach(function(sc){
-        if(isN(sc[0])&&isN(sc[1])){
+        if(isN(sc[0])&&isN(sc[1])&&!_same(sc[0],sc[1],sc[3])){
           if(better(sc[0],sc[1],sc[2])) greenCount++; else redCount++;
         }
       });
@@ -26585,7 +26616,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       var _ddP5=(window.MFA_GATE&&window.MFA_GATE.minusYears)?window.MFA_GATE.minusYears(_ddP,5):'';
       paras.push('<p><u><b>Overall Assessment</b></u><br>'
         +'Based on available data, <b>'+nm+'</b> presents a <b style="color:'+vColour+';">'+verdict+'</b> '
-        +'within the '+rrCat+' category ('+greenCount+' metrics above universe avg, '+redCount+' below). '
+        +'within the '+rrCat+' category ('+greenCount+' metrics better than the universe average, '+redCount+' worse). '
         +'This analysis is based on '+_ddP+' risk ratios and 3-year rolling returns computed from NAV data'+(_ddP5?(' ('+_ddP5+' \u2013 '+_ddP+')'):'')+'.'
         +'</p>');
 
@@ -26683,10 +26714,14 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       +'</div>';
     /* §4A: silence without a count is indistinguishable from a matching
        failure, so both reasons are stated and counted separately. */
-    if(_mfaYoung||_mfaUnres){
+    equityMFs.forEach(function(h){ if(h._mfaAge==='ok'&&isN(h._rd.sharpe)&&!isN(h._rd.r3y)) _mfaNoRoll++; });   /* CR-0036 */
+    var _bmNA=cats.some(function(c){ return ENGINE.riskBenchmarks(catMap[c][0]._rrCat).some(function(k){ var b=BM[k]||{}; return !(isN(b.sd)&&isN(b.sortino)&&isN(b.sharpe)&&isN(b.r3y)); }); });
+    html_out+='<div style="font-family:Cambria;font-size:11px;color:#444;margin:2px 0 6px;">'+window.MFA_GATE.legend+(_bmNA?' '+window.MFA_GATE.noBmNote:'')+'</div>';
+    if(_mfaYoung||_mfaUnres||_mfaNoRoll){
       var _fn=[];
       if(_mfaYoung) _fn.push('<b>'+_mfaYoung+'</b> fund'+(_mfaYoung===1?'':'s')+' held for under 5 years — risk ratios and rolling returns not shown');
       if(_mfaUnres) _fn.push('<b>'+_mfaUnres+'</b> fund'+(_mfaUnres===1?'':'s')+' whose age could not be resolved — shown blank rather than assumed eligible');
+      if(_mfaNoRoll) _fn.push('<b>'+_mfaNoRoll+'</b> fund'+(_mfaNoRoll===1?'':'s')+' more than 5 years old without a 3-year rolling return in the risk data');
       html_out+='<div style="font-family:Cambria;font-size:11px;color:#5C3E17;font-style:italic;margin:2px 0 10px;">'+_fn.join(' · ')+'.</div>';
     }
 
@@ -26697,7 +26732,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       var rrCat=funds[0]._rrCat;
       var uni=getUni(rrCat);
       var uCnt=uni._count||0;
-      var bmKeys=CAT_BMS[rrCat]||[];
+      var bmKeys=ENGINE.riskBenchmarks(rrCat);
       var catCMV=funds.reduce(function(a,h){return a+(h.cmvCr||0);},0);
       var catHoldings=funds.reduce(function(a,h){return a+(h._holdings||1);},0);
 
@@ -26735,7 +26770,9 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       bmKeys.forEach(function(bmKey){
         var bm=BM[bmKey]||{};
         var _d='<td class="n" style="color:#aaa;">—</td>';
-        function _bv(v,dp){ return isN(v)?'<td class="n">'+Number(v).toFixed(dp)+'</td>':_d; }
+        /* CR-0036: a ratio the risk data does not hold for this benchmark prints NA, never another index's */
+        var _na='<td class="n" style="color:#888;" title="'+window.MFA_GATE.noBmNote+'">NA</td>';
+        function _bv(v,dp){ return isN(v)?'<td class="n">'+Number(v).toFixed(dp)+'</td>':_na; }
         html_out+='<tr class="br">'
           +'<td class="tl"><span style="background:#e0e0e0;padding:1px 5px;border-radius:8px;font-size:9.5px;margin-right:5px;">BM</span><b>'+bmKey+'</b></td>'
           +'<td class="n">—</td><td class="n">—</td>'
@@ -26744,7 +26781,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
              its own upside. Alpha, Correlation and Info Ratio stay blank -
              alpha is 0, correlation is 1, and IR is 0/0, undefined. */
           +'<td class="n">1.00</td>'+_bv(bm.sd,2)+_d+_bv(bm.sortino,2)+_bv(bm.sharpe,2)+_d+_d+'<td class="n">100.00</td>'
-          +(isN(bm.r3y)?'<td class="n">'+pv(bm.r3y)+'</td>':_d)
+          +(isN(bm.r3y)?'<td class="n">'+pv(bm.r3y)+'</td>':_na)
           +'<td></td>'   /* see the footnote under the table */
           +'</tr>';
       });
@@ -26767,7 +26804,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
         function col(v,m,hiGood,pct_){
           if(!isN(v)) return '—';
           var fmtd=pct_?pv(v):fv(v),u=uni[m];
-          if(!isN(u)) return fmtd;
+          if(!isN(u)||window.MFA_GATE.same(v,u,pct_)) return fmtd;   /* CR-0036: printed alike, not coloured */
           return '<span class="'+(better(v,u,hiGood)?'g':'r')+'">'+fmtd+'</span>';
         }
 
@@ -26809,7 +26846,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
         if(!_r){ _mfaMiss[hh.name]=1; return; }
         /* CR-0019: a fund the tab blanks (under five years, or its age unknown) has no ratios here either */
         if(window.MFA_GATE && window.MFA_GATE.status((_ownRisk?_ownRisk.gateHolding(hh):hh),_r,activeRef,(model.meta.dataDates.risk||model.meta.dataDates.performance))!=='ok') _r=window.MFA_GATE.mask(_r);
-        var _dc=(hh.category&&hh.category.trim())?hh.category.trim():(_r.cat||'Other');
+        var _dc=window.MFA_GATE.peerCategory((hh.category&&hh.category.trim())?hh.category.trim():(_r.cat||'Other'),_r.cat);
         var _rc=resolveRRCat(_dc)||(_r.cat||'Other');
         _mfaBy[hh.name]={rd:_r,dispCat:_dc,rrCat:_rc,uni:getUni(_rc),cmvCr:(hh.cmvCr||0),wt:null};
       });
@@ -29926,6 +29963,8 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
   /* ======== renderIPS ======== */
   window.getIPSData=function(model){
     var PROFS=['Conservative','Moderately Conservative','Balanced','Moderately Aggressive','Aggressive'];
+    /* CR-0036: the Single AMC row's band is the one fund house cap */
+    var _amcBand='0-'+ENGINE.aiaAmcCap+'%';
     // [section, subtype, particulars, [values 0-4], calcKey, unit]
     var IPS_ROWS=[
       ['Asset Class','Asset Type','Equity',['0-20%','20-40%','40-60%','60-80%','80-100%'],'effEq','pct'],
@@ -29951,7 +29990,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       [null,null,'Single Sector exposure ( in Equity allocation )',['0-35%','0-35%','0-35%','0-35%','0-35%'],'snSector','pct'],
       [null,null,'Single Stock exposure (across the equity portfolio)',['0-10%','0-10%','0-10%','0-10%','0-10%'],'snStock','pct'],
       [null,null,'Single Scheme exposure',['0-10%','0-10%','0-10%','0-10%','0-20%'],'snScheme','pct'],
-      [null,null,'Single AMC exposure',['0-25%','0-25%','0-25%','0-25%','0-25%'],'snAMC','pct'],
+      [null,null,'Single AMC exposure',[_amcBand,_amcBand,_amcBand,_amcBand,_amcBand],'snAMC','pct'],
       [null,null,'Closed Ended Investements (Closed Ended Funds, MLDs, FMPs)',['0-15%','0-20%','0-25%','0-30%','0-35%'],'closedEnded','pct'],
       [null,'Other Risk','Instruments in Underlying Real Estate Investments (Fund)',['0%','0%','0%','0-5%','0-10%'],'reEstate','pct'],
       [null,null,'Cash & Cash Equivalent',['0-5%','0-10%','0-10%','0-10%','0-15%'],'cashEq','pct'],

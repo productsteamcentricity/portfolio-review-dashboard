@@ -640,7 +640,7 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
         if (!m) continue;
         for (const x of byCat.get(c)!) {
           const row = seen.get(x.key ?? `name:${x.h.instrumentName}`);
-          if (!row || row.excess) continue;
+          if (!row || row.excess || row.ownAsOn) continue; // CR-0018: a row of another date is not set against the table's benchmark
           const held = (m.benchIfHeld ?? []).find((cb) => re(cb.fundName).test(categoryKey(x.h.instrumentName)));
           const bn = held?.name ?? m.bench?.[0];
           const b = bn === undefined ? null : benchRow(bn, cols, bench);

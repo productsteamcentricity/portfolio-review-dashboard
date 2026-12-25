@@ -18,3 +18,7 @@ export const aboveFundHouseCap = (pct: number, cap: number = FUND_HOUSE_CAP_PCT)
 export const fundHouseBand = (): string => `0-${FUND_HOUSE_CAP_PCT}%`;
 /** What data/owner/model-portfolios.json writes for the row, so that the file holds no second value. */
 export const FUND_HOUSE_CAP_TOKEN = 'fund-house cap';
+
+/** A house's share beside the cap: two decimals, and four when it is above the cap and two would print it as the cap. */
+export const houseShareText = (pct: number, cap: number = FUND_HOUSE_CAP_PCT): string =>
+  `${pct.toFixed(aboveFundHouseCap(pct, cap) && Number(pct.toFixed(2)) <= cap ? 4 : 2)}%`;
