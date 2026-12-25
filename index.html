@@ -2185,24 +2185,18 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       });
     }
     /* ---- Merge duplicate folios: same client + instrument + product + distributor ----
-       Sums all financial fields; computes CMV-weighted XIRR / BMXIRR across folios. */
+       Sums all financial fields. CR-0036: the merged holding has an XIRR / BMXIRR only when every folio states the same one (a market-value
+       average of XIRRs is not an XIRR); an IRR file gives it its own from the pooled transactions (below). contribRate = the folios'
+       figures weighted by market value, for the holding's contribution (allocation x XIRR, summed folio by folio) only, never printed. */
     var _mergeKey=function(h){ return (h.client||"")+"\x00"+(h.name||"")+"\x00"+(h.product||"")+"\x00"+(h.distributor||""); };
     var _seen={}, _merged=[];
     rows.forEach(function(h){
       var k=_mergeKey(h);
       if(!_seen[k]){
-        // Initialise weighted-XIRR accumulators
-        h._xWt  = (h.xirrFrac!=null && h.cmvCr) ? h.xirrFrac*h.cmvCr : 0;
-        h._xCmv = (h.xirrFrac!=null && h.cmvCr) ? h.cmvCr : 0;
-        h._bWt  = (h.bmxirrFrac!=null && h.cmvCr) ? h.bmxirrFrac*h.cmvCr : 0;
-        h._bCmv = (h.bmxirrFrac!=null && h.cmvCr) ? h.cmvCr : 0;
-        h._mem=[{pd:h._pd, pds:h.purchaseDate, days:h.days, units:h.units}];   /* KI-140, KI-141: each folio's own figures */
+        h._mem=[{pd:h._pd, pds:h.purchaseDate, days:h.days, units:h.units, x:h.xirrFrac, b:h.bmxirrFrac, c:h.cmvCr}];   /* KI-140, KI-141: each folio's own figures */
         _seen[k]=h; _merged.push(h);
       } else {
         var m=_seen[k];
-        // Accumulate weighted XIRR/BMXIRR BEFORE updating CMV
-        if(h.xirrFrac!=null && h.cmvCr){ m._xWt+=(h.xirrFrac*h.cmvCr); m._xCmv+=h.cmvCr; }
-        if(h.bmxirrFrac!=null && h.cmvCr){ m._bWt+=(h.bmxirrFrac*h.cmvCr); m._bCmv+=h.cmvCr; }
         // Sum financial fields
         m.invCr=(m.invCr==null||h.invCr==null)?null:(m.invCr+h.invCr);   /* KI-007: one folio without an invested value leaves the merged holding without one */
         m.cmvCr=(m.cmvCr||0)+(h.cmvCr||0);
@@ -2210,19 +2204,22 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
         if(m.invCr==null) m.invR=null; else if(h.invR!=null) m.invR=(m.invR||0)+(h.invR||0);
         if(h.mvR!=null)  m.mvR=(m.mvR||0)+(h.mvR||0);
         if(h.glR!=null)  m.glR=(m.glR||0)+(h.glR||0);
-        m._mem.push({pd:h._pd, pds:h.purchaseDate, days:h.days, units:h.units});   /* units, date and days: set below (KI-140, KI-141) */
+        m._mem.push({pd:h._pd, pds:h.purchaseDate, days:h.days, units:h.units, x:h.xirrFrac, b:h.bmxirrFrac, c:h.cmvCr});   /* units, date and days: set below (KI-140, KI-141) */
         m.allocFrac=null;  // stale; will be recomputed
         if(h.folio) m.folio=m.folio?(m.folio+"/"+h.folio):h.folio;
       }
     });
-    // Finalise weighted XIRR and clean up accumulators
+    /* CR-0036: one rate only when every folio states it, to a millionth of a percentage point */
+    var _folioRate=function(M,k){ var have=M.filter(function(x){ return x[k]!=null; }); if(!have.length) return {v:null,rate:null,gap:false};
+      var same=have.every(function(x){ return Math.abs(x[k]-have[0][k])<=1e-8; }), c=have.reduce(function(s,x){ return s+(x.c||0); },0);
+      var ok=same&&have.length===M.length;
+      return {v:ok?have[0][k]:null, rate:c>0?have.reduce(function(s,x){ return s+x[k]*(x.c||0); },0)/c:have[0][k], gap:!ok}; };
     var _unitsGap=0, _daysBlank=0;
     _merged.forEach(function(h){
-      h.xirrFrac    = h._xCmv>0 ? h._xWt/h._xCmv : (h._xCmv===0 && h.xirrFrac==null ? null : h.xirrFrac);
-      h.bmxirrFrac  = h._bCmv>0 ? h._bWt/h._bCmv : (h._bCmv===0 && h.bmxirrFrac==null ? null : h.bmxirrFrac);
-      delete h._xWt; delete h._xCmv; delete h._bWt; delete h._bCmv;
       var M=h._mem; delete h._mem; delete h._pd;
       if(!M||M.length<2) return;
+      var _rx=_folioRate(M,'x'), _rb=_folioRate(M,'b');
+      h.xirrFrac=_rx.v; h.bmxirrFrac=_rb.v; if(_rx.gap) h.contribRate=_rx.rate; if(_rx.gap||_rb.gap) h.folioGap=true;
       /* KI-140 (KI-113 extended to units, D-035): units add up only when every folio has them. A folio
          without units leaves the merged units blank, never a partial sum, and marks the holding so that
          Taxation does not reconcile a fund priced in units on its invested value instead. */
@@ -2532,7 +2529,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     });
     var unmatched = Object.keys(unmatchedSet);
 
-    /* ---- TRANSACTION-BASED IRR (overrides CMV-weighted XIRR when an IRR file is uploaded) ---- */
+    /* ---- TRANSACTION-BASED IRR (overrides the base file's XIRR when an IRR file is uploaded) ---- */
     var irrTree=null, IRRO=null, irrAsOn="";
     var irrAgg=function(){return null;}, irrCli=function(){return null;}, irrInstr=function(){return null;}, irrPlace=function(){return null;};   /* irrPlace: KI-048 */
     var irrJoinOf=function(){return null;}, irrJoinCounts=null;   /* KI-032: how each base client joined the IRR file */
@@ -2662,11 +2659,12 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       /* KI-100: a holding that resolves to IRR transactions shows their XIRR / BMXIRR, and a blank
          (footnoted on its client sheet) when they give no rate, instead of keeping the base file's figure
          under the "transaction-based" caption */
-      rows.forEach(function(h){ var r=irrInstr(h); if(r){ h.xirrFrac=r.f; h.bmxirrFrac=r.b; } });
+      rows.forEach(function(h){ var r=irrInstr(h); if(r){ h.xirrFrac=r.f; h.bmxirrFrac=r.b; delete h.contribRate; delete h.folioGap; } });
     }
     /* CR-0028 (the owner's rulings of 22 Dec 2026, "Compute a true XIRR" and "Covered part above 90%"; both dashboards:
        the new dashboard's app/src/engine/returns/sleeve-xirr.ts is the same rule). The XIRR of a row of several holdings
-       (a client sheet's asset and product rows, a SWOT sleeve; not its Grand Total: the owner's ruling of 23 Dec 2026) is the XIRR of the pooled IRR-file flows of
+       (a client sheet's asset and product rows and its Grand Total, a SWOT sleeve, a line of the laggards; the Grand Total: the owner's
+       brief of 26 Dec 2026, CR-0036) is the XIRR of the pooled IRR-file flows of
        its holdings that have transactions (those irrInstr resolves; each instrument once), as the file writes them: its
        Closing rows are the terminal value on the file's date, actual/365, the same solver as every XIRR here. Its BMXIRR
        is the same over their benchmark flows. Coverage = the market value of those holdings over the row's market value:
@@ -2847,19 +2845,14 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       var aM={};
       C2.rows.forEach(function(h){
         var a=h.asset||"Equity", p=h.product||"Mutual Funds";
-        var A=aM[a]||(aM[a]={inv:0,cmv:0,gl:0,ni:0,im:0,wx:0,wb:0,cx:0,cb:0,prods:{},hs:[]});
+        var A=aM[a]||(aM[a]={inv:0,cmv:0,gl:0,ni:0,im:0,prods:{},hs:[]});
         /* KI-007: invested value and gain/loss are summed only over holdings that have an invested value */
         A.cmv+=h.cmvCr; A.hs.push(h); if(h.invCr!=null){ A.inv+=h.invCr; A.gl+=(h.glCr||0); A.ni++; } else A.im++;
-        /* KI-006: a blank XIRR / BMXIRR is not 0%: average over the CMV that has a value */
-        if(h.xirrFrac!=null){ A.wx+=h.xirrFrac*h.cmvCr; A.cx+=h.cmvCr; }
-        if(h.bmxirrFrac!=null){ A.wb+=h.bmxirrFrac*h.cmvCr; A.cb+=h.cmvCr; }
-        var P=A.prods[p]||(A.prods[p]={inv:0,cmv:0,gl:0,ni:0,im:0,wx:0,wb:0,cx:0,cb:0,items:[]});
+        var P=A.prods[p]||(A.prods[p]={inv:0,cmv:0,gl:0,ni:0,im:0,items:[]});
         P.cmv+=h.cmvCr; if(h.invCr!=null){ P.inv+=h.invCr; P.gl+=(h.glCr||0); P.ni++; } else P.im++;
-        if(h.xirrFrac!=null){ P.wx+=h.xirrFrac*h.cmvCr; P.cx+=h.cmvCr; }
-        if(h.bmxirrFrac!=null){ P.wb+=h.bmxirrFrac*h.cmvCr; P.cb+=h.cmvCr; }
         P.items.push(h);
       });
-      var outRows=[]; var gx=0, gb=0, gcx=0, gcb=0, irrNone=0, irrNoRate=0, irrGBlank=false;
+      var outRows=[];
       /* KI-048: this client's IRR instruments that none of its holdings resolves to, placed by the IRR file's labels */
       var _px=irrPlace(cn,C2.rows,aM);
       /* CR-0028: rows shown on part of their value, and rows not available by reason, for the client's note */
@@ -2874,14 +2867,10 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       assetOrder.concat(Object.keys(aM).filter(function(a){return assetOrder.indexOf(a)<0;}))
         .forEach(function(a){
           if(!aM[a])return; var A=aM[a];
-          /* KI-048: the IRR instruments of this client's own holdings in the bucket (client + instrument join),
-             plus those placed here by label; null = the client has no IRR transactions (CMV-weighted base-file
-             path, as before) */
           var _va=sleeveXirr(A.hs); _sNote(a,_va);   /* CR-0028 */
           outRows.push({level:"asset",label:a,inv:A.ni?A.inv:null,cmv:A.cmv,gl:A.ni?A.gl:null,invMissing:A.im,
             alloc:A.cmv/ctot*100, xirr:_va.f!=null?_va.f*100:null, bmxirr:_va.b!=null?_va.b*100:null,
             xcov:sleeveCov(_va.cov,_va.f), bcov:sleeveCov(_va.bc,_va.b), xwhy:_va.why, bwhy:_va.bwhy});
-          gx+=A.wx; gb+=A.wb; gcx+=A.cx; gcb+=A.cb;
           Object.keys(A.prods).sort(function(x,y){return A.prods[y].cmv-A.prods[x].cmv;}).forEach(function(p){
             var P=A.prods[p];
             var _vp=sleeveXirr(P.items); _sNote(a+" / "+p,_vp);   /* CR-0028 */
@@ -2896,28 +2885,19 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
             });
           });
         });
-      /* CR-0028 round 3 (the owner's ruling of 23 Dec 2026, "Keep the Grand Total as it is today"): the client's figure over all
-         its transactions; with none, the holdings' figures averaged by market value */
-      var _vg=irrCli(cn);
+      /* CR-0036 (the owner's brief of 26 Dec 2026): the Grand Total by the same rule: the pooled transactions of the client's holdings */
+      var _vg=sleeveXirr(C2.rows); _sNote("Grand Total",_vg);
       outRows.push({level:"grand",label:"Grand Total",inv:C2.ni?C2.inv:null,cmv:ctot,gl:C2.ni?C2.gl:null,invMissing:C2.im,
-        alloc:100, xirr:_vg?(_vg.f!=null?_vg.f*100:null):(gcx?gx/gcx*100:null), bmxirr:_vg?(_vg.b!=null?_vg.b*100:null):(gcb?gb/gcb*100:null),
-        xcov:_vg?null:(ctot?gcx/ctot*100:null), bcov:_vg?null:(ctot?gcb/ctot*100:null)});
-      if(_vg&&(_vg.f==null||_vg.b==null)) irrGBlank=true;
+        alloc:100, xirr:_vg.f!=null?_vg.f*100:null, bmxirr:_vg.b!=null?_vg.b*100:null,
+        xcov:sleeveCov(_vg.cov,_vg.f), bcov:sleeveCov(_vg.bc,_vg.b), xwhy:_vg.why, bwhy:_vg.bwhy});
       /* CR-0028 (rule 3: a blank, a footnote and the reason): the rows shown on part of their value with the share, and
          the rows with no figure with the reason */
       var covNote=null, _cn=[];
       if(_sv.length) _cn.push("† XIRR/BMXIRR of the holdings with transactions only: "+_sv.join("; ")+".");
       _snO.forEach(function(w){ _cn.push("XIRR/BMXIRR not available for "+_sn[w].join(", ")+": "+w+"."); });
       _sbO.forEach(function(w){ _cn.push("BMXIRR not available for "+_sb[w].join(", ")+": "+w+"."); });
-      /* round 3: with no IRR file, what the Grand Total is beside rows that need one; KI-006 (a blank, a footnote and a count):
-         how many holdings an averaged Grand Total leaves out */
-      if(!IRRO&&_cn.length) _cn.push("The Grand Total is the holdings' figures averaged by market value.");
-      var _gr=outRows[outRows.length-1];
-      if((_gr.xcov!=null&&_gr.xcov<99.995)||(_gr.bcov!=null&&_gr.bcov<99.995)){
-        var _nx=C2.rows.filter(function(h){return h.xirrFrac==null;}).length, _nb=C2.rows.filter(function(h){return h.bmxirrFrac==null;}).length;
-        var _fx=function(v){ return (Math.round(v*100)/100).toFixed(2); };
-        _cn.push("† The Grand Total averages only holdings with a value: "+_nx+" without XIRR ("+_fx(ctot?gcx/ctot*100:0)+"% of CMV covered), "+_nb+" without BMXIRR ("+_fx(ctot?gcb/ctot*100:0)+"%).");
-      }
+      var _fg=C2.rows.filter(function(h){ return h.folioGap; }).length;
+      if(_fg) _cn.push(_fg+" holding"+(_fg>1?"s have":" has")+" no XIRR or BMXIRR: "+(_fg>1?"their":"its")+" folios do not all state the same one, and there are no transactions to pool.");
       if(_cn.length) covNote=_cn.join(" ");
       /* KI-007 (rule 3: a blank, a footnote and a count): holdings without an invested value */
       var _f2=function(v){ return (Math.round(v*100)/100).toFixed(2); };
@@ -2925,21 +2905,18 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       /* KI-048 / KI-100: what the transaction-based figures include beyond the holdings, and what is blank, case by case */
       var irrNote=null;
       if(IRRO){
-        if(!irrCli(cn)){ var _jr=irrJoinOf(cn); irrNote=(_jr&&_jr.how==="refused")?("§ Not joined to a client in the IRR file: "+_jr.why+". Each holding's XIRR/BMXIRR is the base file's; the Grand Total averages them by market value."):"§ No transactions for this client in the IRR file: each holding's XIRR/BMXIRR is the base file's; the Grand Total averages them by market value."; }   /* KI-032, CR-0028 */
+        if(!irrCli(cn)){ var _jr=irrJoinOf(cn); irrNote=(_jr&&_jr.how==="refused")?("§ Not joined to a client in the IRR file: "+_jr.why+". Each holding's XIRR/BMXIRR is the base file's."):"§ No transactions for this client in the IRR file: each holding's XIRR/BMXIRR is the base file's."; }   /* KI-032, CR-0028 */
         else {
           var _nu=0,_ucmv=0,_nn=0; C2.rows.forEach(function(h){ var r=irrInstr(h); if(!r){ _nu++; _ucmv+=h.cmvCr; } else if(r.f==null||r.b==null) _nn++; });
           var _x=_px||{placed:0,unplaced:0,benchOnly:0,pIn:0,pOut:0,uIn:0,uOut:0}, _ext=_x.placed+_x.unplaced, _np=[];
           if((irrJoinOf(cn)||{}).how==="variant") _np.push("joined to the IRR file's client by a name variant (a salutation, initials, a middle name or the word order)");   /* KI-032 */
           var _pl=function(n,one,many){ return n+" "+(n>1?many:one); };
-          /* CR-0028: an asset or product row pools its holdings' flows only; an instrument no holding resolves to is in the Grand
-             Total (round 3) and is counted here */
-          if(_ext) _np.push(_pl(_ext,"instrument","instruments")+" not held or not matched to a holding "+(_ext>1?"count":"counts")+" in the Grand Total and in no asset or product row ("+unit.m(_x.pIn+_x.uIn)+" invested, "+unit.m(_x.pOut+_x.uOut)+" redeemed or closing value)");
-          if(_x.benchOnly) _np.push(_x.benchOnly+" benchmark series with no fund transactions "+(_x.benchOnly>1?"count":"counts")+" only in the Grand Total BMXIRR");
-          if(irrGBlank) _np.push("Grand Total XIRR or BMXIRR blank: no rate from the client's transactions or benchmark series");
+          /* CR-0028: a row pools its holdings' flows only; an instrument no holding resolves to is in no row and is counted here
+             (the Fund IRR sheet keeps it, since inception) */
+          if(_ext) _np.push(_pl(_ext,"instrument","instruments")+" not held or not matched to a holding "+(_ext>1?"are":"is")+" in no row ("+unit.m(_x.pIn+_x.uIn)+" invested, "+unit.m(_x.pOut+_x.uOut)+" redeemed or closing value)");
+          if(_x.benchOnly) _np.push(_x.benchOnly+" benchmark series with no fund transactions "+(_x.benchOnly>1?"are":"is")+" in no row");
           if(_nu) _np.push(_pl(_nu,"holding","holdings")+" ("+_f2(ctot?_ucmv/ctot*100:0)+"% of CMV) "+(_nu>1?"match":"matches")+" no instrument in the IRR file and "+(_nu>1?"show":"shows")+" the base file's XIRR/BMXIRR");
           if(_nn) _np.push(_pl(_nn,"holding","holdings")+" whose XIRR or BMXIRR cannot be computed from "+(_nn>1?"their":"its")+" transactions or benchmark series, left blank");
-          /* round 3: said wherever the Grand Total can differ from the rows above it */
-          if(_np.length||_cn.length) _np.unshift("the Grand Total is over all of the client's transactions");
           if(_np.length) irrNote="§ Transaction-based XIRR/BMXIRR: "+_np.join("; ")+".";
         }
       }
@@ -3697,6 +3674,9 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       SW.threats.push("On a Fund IRR basis, "+contribLag.drags.length+" holding"+(contribLag.drags.length>1?"s are":" is")+" making a negative weighted contribution to portfolio IRR (e.g. "+irrTop.join(", ")+"); these positions are dragging overall returns and warrant review.");
     }
 
+    /* CR-0036: the AI Analyst's positions of several holdings: the XIRR of their pooled transactions, by position */
+    var pooledXirr={}; (function(){ if(!IRRO) return; var g={}; rows.forEach(function(h){ var k=h.perfKey||h.name; (g[k]||(g[k]=[])).push(h); });
+      Object.keys(g).forEach(function(k){ if(g[k].length>1){ var s=sleeveXirr(g[k]); pooledXirr[k]={f:s.f,b:s.b}; } }); })();
     var obs = {currentPortfolio:CP, swot:SW};
 
     /* family name */
@@ -3735,7 +3715,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       /* KI-007: Total Gain/Loss = CMV - invested, both over the holdings that have an invested value */
       unit:unit, totalCMV:totalCMV, totalInv:(rows.length>invMissing)?totalInv:null, totalGL:(rows.length>invMissing)?(invCmv-totalInv):null,
       invMissing:invMissing, invNote:invMissing?("‡ Invested value and gain/loss total only the holdings that have an invested value: "+invMissing+" holding"+(invMissing>1?"s":"")+" without one ("+(Math.round((totalCMV?(totalCMV-invCmv)/totalCMV*100:0)*100)/100).toFixed(2)+"% of CMV)."):null,
-      holdings:rows, unmatched:unmatched,
+      holdings:rows, pooledXirr:pooledXirr, unmatched:unmatched,
       allocByDistributor:allocByDistributor, allocByClient:allocByClient,
       irr:irrTree, irrActive:!!IRRO, irrAsOn:irrAsOn, irrJoin:irrJoinCounts,
       assetAllocation:{rows:aaRows, presentAssets:presentAssets},
@@ -3937,7 +3917,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       var g = byKey[k];
       if (!g){
         g = byKey[k] = { key: k, h: h, members: [], cmvCr: 0, invCr: 0, glCr: 0,
-                         _clients: {}, _plans: {}, _xw: 0, _xd: 0, _bw: 0, _bd: 0 };
+                         _clients: {}, _plans: {}, _x: [], _b: [] };
         order.push(g);
       }
       var pl = aiaPlanOf(h);
@@ -3948,14 +3928,16 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       g.invCr = (g.invCr == null || h.invCr == null) ? null : g.invCr + h.invCr;
       if (h.client) g._clients[h.client] = 1;
       if (pl) g._plans[pl] = 1;
-      /* CMV-weighted: an approximation, labelled as one wherever shown */
-      if (h.xirrFrac != null){ g._xw += h.xirrFrac * (h.cmvCr || 0); g._xd += (h.cmvCr || 0); }
-      if (h.bmxirrFrac != null){ g._bw += h.bmxirrFrac * (h.cmvCr || 0); g._bd += (h.cmvCr || 0); }
+      g._x.push(h.xirrFrac); g._b.push(h.bmxirrFrac);
       /* the largest member represents the group for anything plan-agnostic */
       if ((h.cmvCr || 0) > (g.h.cmvCr || 0)) g.h = h;
     });
+    /* CR-0036: a position of several holdings has the XIRR of their pooled transactions, or the one rate they all state, else none;
+       never an average */
+    var PX = model.pooledXirr || {};
+    function oneRate(xs){ return (xs[0] != null && xs.every(function(x){ return x != null && Math.abs(x - xs[0]) <= 1e-8; })) ? xs[0] : null; }
     order.forEach(function(g){
-      var h = g.h;
+      var h = g.h, px = g.members.length > 1 ? PX[g.key] : null;
       g.merged = g.members.length > 1;
       g.plans = Object.keys(g._plans).sort();
       g.clients = Object.keys(g._clients).sort();
@@ -3966,10 +3948,10 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       g.amcDisplay = h.amcDisplay; g.amcKey = aiaAmcKeyOf(h); g.product = h.product; g.asset = h.asset;
       g.mfBook = !!h.mfBook;                   /* KI-061: only these move a fund house's figures */
       g.category = h.category; g.pcls = h.pcls;
-      g.xirrFrac = g._xd > 0 ? g._xw / g._xd : null;
-      g.bmxirrFrac = g._bd > 0 ? g._bw / g._bd : null;
+      g.xirrFrac = (px && px.f != null) ? px.f : oneRate(g._x);
+      g.bmxirrFrac = (px && px.b != null) ? px.b : oneRate(g._b);
       g.members.sort(function(a, b){ return b.cmv - a.cmv; });
-      delete g._clients; delete g._plans; delete g._xw; delete g._xd; delete g._bw; delete g._bd;
+      delete g._clients; delete g._plans; delete g._x; delete g._b;
     });
     return order;
   }
@@ -21871,7 +21853,7 @@ var __CIO_INSIGHTS = (() => {
         var bold = r.level!=="item";
         function tc(t){ return cell(t,{fill:{color:fill},color:fg,bold:bold,fontSize:8}); }
         function mc(v,mark){ var t=model.unit.t(v)+(num(v)?"":(mark||"")); return cell(t,{align:"right",fill:{color:fill},color:(!num(v)&&v<0)?C.red:fg,bold:bold}); }
-        function pc(v,mark){ var t=num(v)?"—":(Math.round(v*100)/100).toFixed(2)+"%"+(mark||""); return cell(t,{align:"right",fill:{color:fill},color:(!num(v)&&v<0)?C.red:fg,bold:bold}); }
+        function pc(v,mark,na){ var t=num(v)?(na||"—"):(Math.round(v*100)/100).toFixed(2)+"%"+(mark||""); return cell(t,{align:"right",fill:{color:fill},color:(!num(v)&&v<0)?C.red:fg,bold:bold}); }
         return cols.map(function(c){
           if(c.key==="name") return cell((r.level==="item"?"   ":"")+r.label,{fill:{color:fill},color:fg,bold:bold});
           if(c.key==="dist") return tc(r.level==="item"?(r.dist||""):"");
@@ -21880,8 +21862,8 @@ var __CIO_INSIGHTS = (() => {
           if(c.key==="cmv") return mc(r.cmv);
           if(c.key==="gl") return mc(r.gl,(r.level!=="item"&&r.invMissing)?"‡":"");   /* KI-007 */
           if(c.key==="alloc") return pc(r.alloc);
-          if(c.key==="xirr") return pc(r.xirr,(r.level!=="item"&&r.xcov!=null&&r.xcov<99.995)?"\u2020":"");   /* KI-006 */
-          if(c.key==="bmxirr") return pc(r.bmxirr,(r.level!=="item"&&r.bcov!=null&&r.bcov<99.995)?"\u2020":"");   /* KI-006 */
+          if(c.key==="xirr") return pc(r.xirr,(r.level!=="item"&&r.xcov!=null&&r.xcov<99.995)?"\u2020":"",r.level!=="item"?"NA":"");   /* KI-006 */
+          if(c.key==="bmxirr") return pc(r.bmxirr,(r.level!=="item"&&r.bcov!=null&&r.bcov<99.995)?"\u2020":"",r.level!=="item"?"NA":"");   /* KI-006 */
           if(c.key==="absret") return pc((r.inv!=null&&!isNaN(r.inv)&&r.inv!==0)?(r.gl/r.inv*100):null,(r.level!=="item"&&r.invMissing)?"‡":"");   /* KI-007 */
           return cell("",{fill:{color:fill},color:fg,bold:bold});
         });
@@ -21900,7 +21882,7 @@ var __CIO_INSIGHTS = (() => {
          the header and the grand total. Without notes the layout is unchanged: 13 rows, the one-line footer. */
       var HF_CPL=220, HF_LH=0.14, HF_ROW=0.40;
       var _hn=[cl.covNote,cl.invNote,cl.irrNote].filter(Boolean);
-      var _hc="*Allocation re-based to "+cl.name+"'s portfolio (CMV "+model.unit.m(cl.totalCMV)+"). "+(model.irrActive?("XIRR/BMXIRR transaction-based (as on "+model.irrAsOn+"); an asset or product row of several holdings is the XIRR of their pooled transactions."):"XIRR/BMXIRR: each holding's is the base file's; an asset or product row of several holdings needs the IRR file's transactions; the Grand Total is CMV-weighted.")+" Portfolio as on "+model.meta.asOnDate+".";
+      var _hc="*Allocation re-based to "+cl.name+"'s portfolio (CMV "+model.unit.m(cl.totalCMV)+"). "+(model.irrActive?("XIRR/BMXIRR transaction-based (as on "+model.irrAsOn+"); a row of several holdings, the Grand Total included, is the XIRR of their pooled transactions, NA below 90% cover."):"XIRR/BMXIRR: each holding's is the base file's; a row of several holdings, the Grand Total included, needs the IRR file's transactions and is NA without them.")+" Portfolio as on "+model.meta.asOnDate+".";
       var _hh=_hn.length?([_hc].concat(_hn).reduce(function(s,t){ return s+Math.ceil(t.length/HF_CPL); },0)*HF_LH+0.1):0;
       var per=_hn.length?Math.max(3,Math.min(13,Math.floor((7.18-_hh-1.12)/HF_ROW+1e-9)-2)):13, pages=Math.ceil(itemRows.length/per);
       for (var p=0;p<pages;p++){
@@ -23697,7 +23679,7 @@ var __CIO_INSIGHTS = (() => {
     model.clients.forEach(function(cl){
       var ch=[["Instrument Name","Distributor","Purchase Date","Invested Value ("+model.unit.lab+")","Current Market Value ("+model.unit.lab+")","Total Gain/Loss ("+model.unit.lab+")","Allocation (%)","XIRR (%)","BMXIRR (%)"]];
       /* KI-007: a missing invested value (or gain/loss) reads "—", as on screen */
-      cl.rows.forEach(function(r){ ch.push([(r.level==="item"?"   ":"")+r.label,r.dist||"",(r.level==="item"?(r.pdate||""):""),r.inv==null?"—":model.unit.v(r.inv),model.unit.v(r.cmv),r.gl==null?"—":model.unit.v(r.gl),r.alloc,r.xirr,r.bmxirr]); });
+      cl.rows.forEach(function(r){ ch.push([(r.level==="item"?"   ":"")+r.label,r.dist||"",(r.level==="item"?(r.pdate||""):""),r.inv==null?"—":model.unit.v(r.inv),model.unit.v(r.cmv),r.gl==null?"—":model.unit.v(r.gl),r.alloc,(r.xirr==null&&r.level!=="item")?"NA":r.xirr,(r.bmxirr==null&&r.level!=="item")?"NA":r.bmxirr]); });
       if(cl.covNote){ ch.push([]); ch.push([cl.covNote]); }   /* KI-006 */
       if(cl.invNote||cl.irrNote){ if(!cl.covNote) ch.push([]); if(cl.invNote) ch.push([cl.invNote]); if(cl.irrNote) ch.push([cl.irrNote]); }   /* KI-007, KI-048 */
       aoa(cl.name,ch,{cols:[{wch:46},{wch:22},{wch:16},{wch:18},{wch:24},{wch:20},{wch:14},{wch:12},{wch:12}],fmt:{3:FMT_CR,4:FMT_CR,5:FMT_CR,6:'0.00"%"',7:'0.00"%"',8:'0.00"%"'}});
@@ -25245,14 +25227,14 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
           if(c.key==='cmv') return '<td'+neg(r.cmv)+'>'+model.unit.t(r.cmv)+'</td>';
           if(c.key==='gl') return '<td'+neg(r.gl)+'>'+model.unit.t(r.gl)+((r.level!=='item'&&r.gl!=null&&r.invMissing)?'‡':'')+'</td>';   /* KI-007 */
           if(c.key==='alloc') return '<td>'+pe(r.alloc)+'</td>';
-          if(c.key==='xirr') return '<td>'+pe(r.xirr)+((r.level!=='item'&&r.xirr!=null&&r.xcov!=null&&r.xcov<99.995)?'\u2020':'')+'</td>';   /* KI-006 */
-          if(c.key==='bmxirr') return '<td>'+pe(r.bmxirr)+((r.level!=='item'&&r.bmxirr!=null&&r.bcov!=null&&r.bcov<99.995)?'\u2020':'')+'</td>';   /* KI-006 */
+          if(c.key==='xirr') return '<td>'+((r.level!=='item'&&r.xirr==null)?'NA':pe(r.xirr))+((r.level!=='item'&&r.xirr!=null&&r.xcov!=null&&r.xcov<99.995)?'\u2020':'')+'</td>';   /* KI-006 */
+          if(c.key==='bmxirr') return '<td>'+((r.level!=='item'&&r.bmxirr==null)?'NA':pe(r.bmxirr))+((r.level!=='item'&&r.bmxirr!=null&&r.bcov!=null&&r.bcov<99.995)?'\u2020':'')+'</td>';   /* KI-006 */
           if(c.key==='absret'){ var a=czAbsRet(r); return '<td'+neg(a)+'>'+pe(a)+((r.level!=='item'&&a!=null&&r.invMissing)?'‡':'')+'</td>'; }   /* KI-007 */
           return '<td></td>';
         }).join('');
         return '<tr class="'+cls+'">'+tds+'</tr>';
       }).join('');
-      html+='<div class="card"><h3>Portfolio Holdings — '+cl.name+'</h3><div class="sub">Allocation re-based to this client (CMV '+model.unit.m(cl.totalCMV)+'). '+(model.irrActive?('XIRR/BMXIRR transaction-based (as on '+model.irrAsOn+'); an asset or product row of several holdings is the XIRR of their pooled transactions.'):'XIRR/BMXIRR: each holding\'s is the base file\'s; an asset or product row of several holdings needs the IRR file\'s transactions; the Grand Total is CMV-weighted.')+(cl.covNote?' '+cl.covNote:'')+(cl.invNote?' '+cl.invNote:'')+(cl.irrNote?' '+cl.irrNote:'')+'</div>'+   /* KI-006, KI-007, KI-048: engine text, numbers only */
+      html+='<div class="card"><h3>Portfolio Holdings — '+cl.name+'</h3><div class="sub">Allocation re-based to this client (CMV '+model.unit.m(cl.totalCMV)+'). '+(model.irrActive?('XIRR/BMXIRR transaction-based (as on '+model.irrAsOn+'); a row of several holdings, the Grand Total included, is the XIRR of their pooled transactions, NA below 90% cover.'):'XIRR/BMXIRR: each holding\'s is the base file\'s; a row of several holdings, the Grand Total included, needs the IRR file\'s transactions and is NA without them.')+(cl.covNote?' '+cl.covNote:'')+(cl.invNote?' '+cl.invNote:'')+(cl.irrNote?' '+cl.irrNote:'')+'</div>'+   /* KI-006, KI-007, KI-048: engine text, numbers only */
         '<table class="cz"><tr>'+cols.map(function(c){return '<th>'+colLab(c)+'</th>';}).join('')+'</tr>'+rows+'</table></div>';
     });
     s.innerHTML=html;
