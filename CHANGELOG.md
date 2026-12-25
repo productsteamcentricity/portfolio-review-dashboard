@@ -4,6 +4,17 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (W-258, CR-0034, KI-545, KI-562; in review)
+- **A CIO sentence prints a share on the side of the edge its verdict takes:** the asset allocation item and page 1's overall view
+  (both dashboards) and the hidden-sector item (new dashboard), at one decimal, or two, or four, the first that shows the share
+  beyond its band or limit ("Equity is 60.0003% of the portfolio" against 40% to 60%). A row on an edge by the verdict is said to
+  be on it; no amount is negative. New dashboard only: an analyst's own band of three or four decimals, and the category
+  allocation table, follow the share rows' rule (CR-0033). Record: [CR-0034](docs/change-requests/CR-0034-share-beside-edge.md).
+- Tests: the current page's test run ends only when no timer of the page is waiting (`tests/parity/both-live.ts`).
+- `index.html` MD5 `2932E18B0CDD17E7D994669E1BF921AB` (main) → `3B5F960279AA82F1CC3C4CEA03F0070A` (15,881,265 → 15,881,966 bytes,
+  SHA-256 `aaf7c48e22d38baff4f49cb47ee8b67d649ff80d2c759f5070126ad86503158b`): the insights bundle rebuilt (`insights-99a905b8.js`)
+  and swapped by `tools/patches/2026-12-25-w258-ips-share-followups.js`.
+
 ### Changed (W-257, KI-550, CR-0033, both dashboards; in review)
 - **The IPS share rows are judged against their bands by one rule,** on the IPS tab, the IPS slide and the CIO pages (the Moderator's
   D274 and D280 under the owner's ruling "Only above is a breach"): the share at four decimals of a percentage point; beyond either
