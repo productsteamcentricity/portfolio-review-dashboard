@@ -109,7 +109,7 @@ describe('irr-known: hand-worked answers on screen and in the sheet (Gate B C2)'
     assert.equal(table[r]![col('Allocation (%)')], null, 'R5: nothing under Allocation');
   });
 
-  test('a negative contribution: Balanced Advantage in client B, -2.46 pp (24.5652% x -10%), "Contributor; drag"', () => {
+  test('a negative contribution: Balanced Advantage in client B, -2.46 pp (24.5652% x -10%), a drag, and the line furthest behind its benchmark (CR-0036)', () => {
     const b = scope('Client: Sample Client B');
     const line = b.lines.find((x) => x.label.startsWith('Sample Balanced Advantage'))!;
     assert.ok(line);
@@ -117,7 +117,7 @@ describe('irr-known: hand-worked answers on screen and in the sheet (Gate B C2)'
     known(line.contribution, '-2.46 pp', (0.339 / 1.38) * 100 * -10 / 100, r, 'Contribution (pp)', 'pp');
     known(line.allocation, '24.57%', (0.339 / 1.38) * 100, r, 'Allocation (%)', 'pct');
     known(line.xirr, '-10.00%', -10, r, 'Fund XIRR (%)', 'pct');
-    assert.equal(table[r]![col('Role')], 'Contributor; drag');
+    assert.equal(table[r]![col('Role')], 'Contributor; laggard; drag');
   });
 
   test('Centricity: A\'s Bluechip alone, 10.00% against 5.00%', () => {

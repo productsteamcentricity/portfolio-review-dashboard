@@ -6,7 +6,7 @@
 //   cost: the Data and methodology page's cost row (its table, and its sentence when cost reads least) against the cost
 //     page and page 1 (CIO-H2C, the IPS Portfolio Cost row): the row reads the amount the cost pages print as priced at
 //     disclosed ratios ("Disclosed ratios on Rs X", "disclosed ratios, on Rs X") and leaves unread the amount they print as
-//     funds with no ratio counted at nil; its base is those two together. Known answer, sweep-1 family: Rs 29.83 Cr read of
+//     funds with no ratio left out; its base is those two together. Known answer, sweep-1 family: Rs 29.83 Cr read of
 //     Rs 30.92 Cr (96.5%), Rs 1.09 Cr not read; a holding whose plan is not stated is read on the plan the cost section
 //     prices it at, as the cost pages read it. The discussion page's "the cost above the ceiling covers P of the value concerned" is CIO-H2C's
 //     coverage of the whole portfolio (the value with a fee, disclosed or assumed, or none for shares and bonds): another
@@ -117,17 +117,17 @@ function checkScope(store: Store, where: string): void {
 
   // ---- cost: the methodology row reads the IPS cost row's disclosed and nil-counted funds
   if (ips) {
-    saw('cost: methodology row = the cost row (disclosed read, nil-counted not read)');
+    saw('cost: methodology row = the cost row (disclosed read, left-out not read)');
     assert.ok(Math.abs(costRow.coveredCr! - ips.disclosed.cr) < 1e-6, `${where}: cost read ${costRow.coveredCr} = disclosed ${ips.disclosed.cr}`);
-    assert.ok(Math.abs(costRow.notCoveredCr! - (ips.nilFundCr ?? 0)) < 1e-6, `${where}: cost not read ${costRow.notCoveredCr} = counted at nil ${ips.nilFundCr}`);
+    assert.ok(Math.abs(costRow.notCoveredCr! - (ips.nilFundCr ?? 0)) < 1e-6, `${where}: cost not read ${costRow.notCoveredCr} = left out ${ips.nilFundCr}`);
   }
   for (const [page, texts] of pages) for (const t of texts) {
     for (const m of t.matchAll(new RegExp(String.raw`[Dd]isclosed ratios,? on (${MONEY})`, 'g'))) { saw(`cost: "disclosed ratios on" (${page}) = methodology read`); sameMoney(m[1]!, costRow.coveredCr!, `${where} ${page}`); }
     const fig = new RegExp(String.raw`^Amount priced at disclosed ratios: (${MONEY})$`).exec(t);
     if (fig) { saw(`cost: evidence "Amount priced at disclosed ratios" (${page}) = methodology read`); sameMoney(fig[1]!, costRow.coveredCr!, `${where} ${page} evidence`); }
-    const nil = new RegExp(String.raw`^Amount in funds with no ratio, counted at nil: (${MONEY})$`).exec(t);
-    if (nil) { saw(`cost: evidence "Amount in funds with no ratio, counted at nil" (${page}) = methodology not read`); sameMoney(nil[1]!, costRow.notCoveredCr!, `${where} ${page} evidence`); }
-    for (const m of t.matchAll(new RegExp(String.raw`(${MONEY}) in funds with no ratio(?: is)? counted at nil`, 'g'))) { saw(`cost: "in funds with no ratio counted at nil" (${page}) = methodology not read`); sameMoney(m[1]!, costRow.notCoveredCr!, `${where} ${page}`); }
+    const nil = new RegExp(String.raw`^Amount in funds with no ratio, left out: (${MONEY})$`).exec(t);
+    if (nil) { saw(`cost: evidence "Amount in funds with no ratio, left out" (${page}) = methodology not read`); sameMoney(nil[1]!, costRow.notCoveredCr!, `${where} ${page} evidence`); }
+    for (const m of t.matchAll(new RegExp(String.raw`(${MONEY}) in funds with no ratio(?: is)? left out`, 'g'))) { saw(`cost: "in funds with no ratio left out" (${page}) = methodology not read`); sameMoney(m[1]!, costRow.notCoveredCr!, `${where} ${page}`); }
     const r = /cost \([^)]*\) reads least: ([\d.]+%) of (.+?), with (.+?) not read\./.exec(t);
     if (r) {
       saw(`cost: methodology sentence = its row (${page})`);
@@ -178,11 +178,11 @@ describe('W-244: two CIO pages never state two coverages of one reading', () => 
     // the cost page (C-47): its evidence panel; page 1: its sentence
     const cost = textsOf(cioStage2PageVM(cioStage2OfState(store.get(), REFS) as never, 'cost', cioStateOf(store.get())));
     assert.ok(cost.includes('Amount priced at disclosed ratios: Rs 29.83 Cr'), cost.filter((x) => /^Amount/.test(x)).join(' | '));
-    assert.ok(cost.includes('Amount in funds with no ratio, counted at nil: Rs 1.09 Cr'), cost.filter((x) => /^Amount/.test(x)).join(' | '));
+    assert.ok(cost.includes('Amount in funds with no ratio, left out: Rs 1.09 Cr'), cost.filter((x) => /^Amount/.test(x)).join(' | '));
     const run = cioRunOfState(store.get(), REFS);
     const p1 = textsOf(cioPage1VM(run as never, cioStateOf(store.get()))).join('\n');
     assert.match(p1, /Disclosed ratios on Rs 29\.83 Cr of mutual funds and SIFs/);
-    assert.match(p1, /Rs 1\.09 Cr in funds with no ratio is counted at nil/);
+    assert.match(p1, /Rs 1\.09 Cr in funds with no ratio is left out/);
   });
 
   test('both parity books and the eight representative books, every scope, the ten pages: every pair agrees or names its base', () => {
@@ -202,7 +202,7 @@ describe('W-244: two CIO pages never state two coverages of one reading', () => 
     assert.equal(SEEN.cases, 10);
     // every pair was met at least once (the test reads what it claims to read)
     const met = [...SEEN.pairs.keys()].join('\n');
-    for (const k of ['cost: methodology row', '"Amount priced at disclosed ratios" (cost)', '"Amount in funds with no ratio, counted at nil" (cost)', '"disclosed ratios on" (page 1)', 'in funds with no ratio counted at nil', 'value concerned', 'look-through page sentence', '"on the P of equity looked through" (page 1)']) assert.ok(met.includes(k), `pair not met: ${k}\n${met}`);
+    for (const k of ['cost: methodology row', '"Amount priced at disclosed ratios" (cost)', '"Amount in funds with no ratio, left out" (cost)', '"disclosed ratios on" (page 1)', 'in funds with no ratio left out', 'value concerned', 'look-through page sentence', '"on the P of equity looked through" (page 1)']) assert.ok(met.includes(k), `pair not met: ${k}\n${met}`);
     console.log(`W-244 pairs over ${SEEN.cases} books, ${SEEN.scopes} scopes:\n${[...SEEN.pairs].map(([k, n]) => `  ${n} x ${k}`).join('\n')}`);
   });
 });

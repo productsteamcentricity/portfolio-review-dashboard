@@ -4,14 +4,14 @@
 // app/src/metrics/metrics.ts in the deck, the workbook and the screens is read back from what a user sees and must state the
 // metric's one value at the decimals it prints. A second reading compares every figure the deck and the workbook of one
 // dashboard print under the same name.
-// EXPECTED_GAP: the statements that still differ, each with its reason and the batch of the deck programme that closes it. The
-// count is exact: a gap closed is taken out here, a new disagreement fails. Never add one to make a change pass.
+// The statements that still differ are the counted EXPECTED_GAP list of tests/helpers/metric-gaps.ts.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deckDataInput } from '../fixtures/deck-data-book.ts';
 import { FILE_BLOCK_TEXT } from '../helpers/node-wiring.ts';
 import { htmlLines, screenLines, type Line } from '../helpers/screen-text.ts';
+import { EXPECTED_GAP, type Gap } from '../helpers/metric-gaps.ts';
 import { bookLines, deckLines, states, statementsOf, type Statement } from '../helpers/metric-statements.ts';
 import { METRICS, metricsOf, type MetricId } from '../../app/src/metrics/metrics.ts';
 import type { Value } from '../../app/src/model/value.ts';
@@ -20,13 +20,6 @@ import { same } from './both-dashboards.ts';
 import { newSide, readBook, readDeck, type Side } from './both-facts.ts';
 import { runLive, type BookInput } from './both-live.ts';
 import { runNew } from './both-new.ts';
-
-type Gap = { id: string; metric: MetricId; text: RegExp; places: number; why: string; closes: string };
-/** `places`: the statements of it over the books and both dashboards. */
-const EXPECTED_GAP: readonly Gap[] = [
-  { id: 'MG-1', metric: 'equityShare', text: /The portfolio holds [\d.]+% in equity|Equity is [\d.]+% of the portfolio/, places: 15, closes: 'B6 (commentary)',
-    why: 'page 1 states equity with the hybrids looked through, against the profile\'s band; the allocation sentence states the asset class: two bases, only the item\'s third sentence names the first' },
-];
 
 const TABLE = JSON.parse(FILE_BLOCK_TEXT('refdata-MF_ER_TABLE')!) as never;
 const BOOKS: ReadonlyArray<readonly [string, () => BookInput]> = [
@@ -91,8 +84,8 @@ describe('CR-0036: a metric states one value wherever it is printed', () => {
 
   test('the expected gaps: exactly these statements, no more and no fewer', async () => {
     const all = (await Promise.all(BOOKS.map(async ([id, input]) => wrong(await read(id, input))))).flat();
-    for (const g of EXPECTED_GAP) { assert.equal(all.filter((s) => gapOf(s) === g).length, g.places, g.id); assert.ok(g.why.length > 20 && /^B\d/.test(g.closes), g.id); }
-    assert.equal(EXPECTED_GAP.length, 1);
+    for (const g of EXPECTED_GAP.filter((x) => x.test.endsWith('metric-consistency.test.ts'))) { assert.equal(all.filter((s) => gapOf(s) === g).length, g.places, g.id); assert.ok(g.why.length > 20 && /^B\d/.test(g.closes), g.id); }
+    assert.equal(EXPECTED_GAP.length, 2);
   });
 
   test('a slide that states another value is caught', () => {

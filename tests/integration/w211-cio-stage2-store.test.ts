@@ -97,7 +97,7 @@ for (const id of ['family-a', 'sweep-1'] as const) {
         const ct = cost.fullTables.find((t) => t.id === 'cost.lines')!;
         const tot = ct.rows.find((r) => r.kind === 'total')!;
         const sec = portfolioCost(held, { ...s.cost, distributor: null }, pageCioRefs().erTable);
-        assert.ok(Math.abs(n(tot.cells.value) - sec.totalCmv) < 1e-9, 'cost table value = the cost section\'s total');
+        assert.ok(Math.abs(n(tot.cells.value) - sec.fullCovCmv) < 1e-9, 'cost table value = the value the cost section has a ratio for (CR-0036)');
         assert.ok(Math.abs(n(tot.cells.ratio) - sec.fullWtdSum * 1e4) < 1e-9, 'cost table basis points = the cost section\'s');
         const ips = b.facts.detail!.ips!;
         assert.ok(ips.kind === 'value' && Math.abs(n(tot.cells.ratio) - ips.v.cost!.bp) < 1e-9, 'and the IPS Portfolio Cost row');
