@@ -4906,7 +4906,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     parseBaseRows:parseBaseRows, assetLabel:assetLabel, computeReview:computeReview,
     computeTaxation:computeTaxation, taxClassOf:taxClassOf, taxClassify:taxClassify, xirr:xirr,
     taxApplyAssumptions:taxApplyAssumptions, taxAssumeFor:taxAssumeFor, taxDefaults:TAX_HARVEST_DEFAULTS,
-    aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, houseShareText:houseShareText, aiaOvBands:AIA_OV_BANDS,
+    aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, houseShareText:houseShareText, heldDirect:ltDirect, aiaOvBands:AIA_OV_BANDS,
     fmt:{pct2:pct2,cr2:cr2,ws:ws}
   };
   /* CR-0020 (W-206): the shared insight engine (insights-99a905b8.js, SHA-256 99a905b8e9f68123c43bb50dfa498eafd69d21670acc996c03fc3e7ced965a63), built by
@@ -22054,42 +22054,27 @@ var __CIO_INSIGHTS = (() => {
     /* ── Portfolio Cost PPT slide ── */
     if(SHOW('cost'))(function(){
       var F='Cambria'; var REF=window.REFDATA||{};
+      /* CR-0036 (item 7): the Cost tab's own figures; with none drawn yet, the same function on the whole book */
       var CD=window.__COST_DATA||null;
+      if(!CD&&window.costBook) CD=window.costBook(model.holdings||[],model.totalCMV||1);
+      if(!CD) return;
+      var covCMV=CD.covCMV||0, noRatio=0;
       var _cdist=(CD&&CD.dist)?String(CD.dist):'';
       var existingSlide=base('PORTFOLIO COST ANALYSIS'+(_cdist?' — '+_cdist.toUpperCase():''));
       var totalCMV=(CD&&CD.totalCMV)||model.totalCMV||1; var wtdSum=CD?CD.wtdSum:0;
       var holdings2=[];
       if(CD&&CD.schemes){
         /* use the same per-instrument cost rows as the dashboard Cost tab */
-        CD.schemes.forEach(function(sc){ if(sc.er!=null&&sc.cmv>0) holdings2.push({name:sc.name,er:sc.er,cmv:sc.cmv,cat:sc.cat||'Other',perfSrc:sc.perfSrc||'Other'}); });
-      } else {
-        /* fallback: derive from holdings (cmvCr) with perfSrc-based ER */
-        var PR=(REF.MF_PERF)||{};
-        var hmap2={};
-        (model.holdings||[]).forEach(function(h){
-          var k=(h.name||'').trim(); if(!k) return;
-          if(!hmap2[k]) hmap2[k]={cmv:0,cat:h.category||'',perfKey:h.perfKey||null,perfSrc:h.perfSrc||null,directEq:!!(h.directEquity||h.heldShare)};
-          hmap2[k].cmv+=(+h.cmvCr||0);
-        });
-        Object.keys(hmap2).forEach(function(k){
-          var o=hmap2[k]; var er=null;
-          if((o.perfSrc==='MF'||o.perfSrc==='SIF')&&o.perfKey&&PR[o.perfKey]&&PR[o.perfKey].er!=null) er=PR[o.perfKey].er;
-          else if(o.perfSrc==='PMS') er=0.015;
-          else if(o.perfSrc==='AIF') er=0.025;
-          else { var nm=k.toLowerCase(),ct=(o.cat||'').toLowerCase();
-            if(/\baif\b/.test(ct)||/\baif\b/.test(nm)) er=0.025;
-            else if(/bond|ncd|debenture|sdi|cp\b|fmp|fd\b|fixed deposit/.test(nm)||/bond|ncd|debenture/.test(ct)||/unlisted|pre.?ipo/.test(nm)||o.directEq) er=0; }
-          if(er!=null&&o.cmv>0){ holdings2.push({name:k,er:er,cmv:o.cmv,cat:o.cat||'Other'}); wtdSum+=er*(o.cmv/totalCMV); }
-        });
+        CD.schemes.forEach(function(sc){ if(sc.cmv>0){ if(sc.er==null) noRatio++; holdings2.push({name:sc.name,er:sc.er,cmv:sc.cmv,cat:sc.cat||'Other',perfSrc:sc.perfSrc||'Other'}); } });
       }
       /* KPI boxes on page 1 */
-      [[(wtdSum*10000).toFixed(2)+' bps','Weighted Avg Cost'],[(wtdSum*100).toFixed(3)+'%','Expense Ratio'],['Rs '+(wtdSum*totalCMV).toFixed(2)+' Cr','Est. Annual Cost']].forEach(function(kp,i){
+      [[(wtdSum*10000).toFixed(2)+' bps','Weighted Avg Cost'],[(wtdSum*100).toFixed(3)+'%','Expense Ratio'],['Rs '+(wtdSum*covCMV).toFixed(2)+' Cr','Est. Annual Cost']].forEach(function(kp,i){
         existingSlide.addShape("rect",{x:0.3+i*2.4,y:0.95,w:2.1,h:0.85,fill:{color:'000000'}});
         existingSlide.addText(kp[0],{x:0.3+i*2.4,y:0.98,w:2.1,h:0.48,fontFace:F,fontSize:14,bold:true,color:'BD9568',align:'center'});
         existingSlide.addText(kp[1],{x:0.3+i*2.4,y:1.46,w:2.1,h:0.28,fontFace:F,fontSize:7.5,color:'FFFFFF',align:'center'});
       });
       /* Paginated holdings table — grouped by source with subtotals */
-      var top2=holdings2.filter(function(h){return h.er!=null&&h.cmv>0;});
+      var top2=holdings2;
       var totErSum2=top2.reduce(function(t,h){return t+(h.er!=null?h.er*10000:0);},0);
       var GRP_ORD2=['MF','SIF','PMS','AIF','Other'];
       var grps2={}; GRP_ORD2.forEach(function(g){grps2[g]=[];});
@@ -22103,9 +22088,9 @@ var __CIO_INSIGHTS = (() => {
       GRP_ORD2.forEach(function(gk){
         var grp=grps2[gk]; if(!grp||!grp.length) return;
         var grpCMV2=grp.reduce(function(t,h){return t+h.cmv;},0);
-        var grpContr2=grp.reduce(function(t,h){return t+h.er*(h.cmv/totalCMV);},0);
+        var grpContr2=grp.reduce(function(t,h){return t+(h.er!=null&&covCMV>0?h.er*h.cmv/covCMV:0);},0);
         allRows2.push({type:'grpHdr',label:gk});
-        grp.sort(function(a,b){return (b.er*b.cmv)-(a.er*a.cmv);}).forEach(function(h){
+        grp.sort(function(a,b){return ((b.er==null?-1:b.er*b.cmv)-(a.er==null?-1:a.er*a.cmv))||(b.cmv-a.cmv);}).forEach(function(h){
           allRows2.push({type:'data',h:h});
         });
         var grpErSum2=grp.reduce(function(t,h){return t+(h.er!=null?h.er*10000:0);},0);
@@ -22132,10 +22117,10 @@ var __CIO_INSIGHTS = (() => {
             var ge=function(){ return {text:'',options:{fill:{color:'DBC8B2'}}}; };
             tblRows.push([gh(row.label),ge(),ge(),ge(),ge()]);
           } else if(row.type==='data'){
-            var h=row.h; var wt=h.cmv/totalCMV; var contrib=h.er*wt;
+            var h=row.h; var wt=h.cmv/totalCMV; var contrib=(h.er!=null&&covCMV>0)?h.er*h.cmv/covCMV:(h.er!=null?0:null);
             var bg=ri2%2===0?'FFFFFF':'F5F5F5'; ri2++;
             var mc=function(txt,align){ return {text:String(txt),options:{align:align||'center',valign:'middle',fontFace:F,fontSize:7,color:'000000',fill:{color:bg}}}; };
-            tblRows.push([mc(h.name,'left'),mc(h.cmv.toFixed(2)),mc((wt*100).toFixed(2)+'%'),mc((h.er*10000).toFixed(0)),mc((contrib*10000).toFixed(2))]);
+            tblRows.push([mc(h.name,'left'),mc(h.cmv.toFixed(2)),mc((wt*100).toFixed(2)+'%'),mc(h.er==null?'NA':(h.er*10000).toFixed(0)),mc(contrib==null?'NA':(contrib*10000).toFixed(2))]);
           } else if(row.type==='subtot'){
             var st=function(t,al){ return {text:String(t),options:{bold:true,color:'000000',fill:{color:'F0E8DE'},align:al||'center',valign:'middle',fontFace:F,fontSize:7.5}}; };
             tblRows.push([st(row.label,'left'),st(row.cmv.toFixed(2)),st((row.wt*100).toFixed(2)+'%'),st((row.erSum||0).toFixed(2)),st((row.contrib*10000).toFixed(2))]);
@@ -22145,7 +22130,7 @@ var __CIO_INSIGHTS = (() => {
           }
         });
         s.addTable(tblRows,{x:startX,y:tableTopY,w:colW.reduce(function(a,b){return a+b;},0),colW:colW,rowH:ROW_H_COST,fontFace:F,border:{type:'solid',pt:0.3,color:'D9D9D9'}});
-        s.addText('Weighted avg cost = Sum(Expense Ratio x CMV weight). Source: Reference data / AMC factsheets.'+(_cdist?'  Filtered to distributor: '+_cdist+' (weights re-based to this distributor).':''),{x:0.18,y:7.1,w:12,h:0.2,fontFace:F,fontSize:7,color:'999999'});
+        s.addText('Weighted avg cost = Sum(Expense Ratio x share of the value that has a ratio), each fund at the plan it is held in. Source: Expense Ratio file. PMS default = 150 bps, AIF default = 250 bps.'+(noRatio?(' '+noRatio+(noRatio===1?' scheme has':' schemes have')+' no expense ratio for the plan held: NA, left out of the cost; the cost is the average over '+(covCMV/totalCMV*100).toFixed(1)+'% of the value.'):'')+(_cdist?'  Filtered to distributor: '+_cdist+' (weights re-based to this distributor).':''),{x:0.18,y:7.1,w:12,h:0.2,fontFace:F,fontSize:7,color:'999999'});
       });
     })();
 
@@ -26080,14 +26065,14 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     if(!asOf) return {why:'The CIO pages are not drawn: the review has no as-on date.'};
     var pi=2; try{ pi=parseInt(localStorage.getItem('ips_profile_idx')||'2',10); }catch(e){} if(!(pi>=0&&pi<=4)) pi=2;
     var cd=window.__COST_DATA||null, full=window.__PORT_COST_FULL;
-    var key=[anScope||'', pi, full==null?'':full, cd&&cd.isRegular?'R':'D', cd&&cd.dist||'', JSON.stringify(window.COST_OVERRIDES||{})].join('|');
+    var key=[anScope||'', pi, full==null?'':full, cd&&cd.dist||'', JSON.stringify(window.COST_OVERRIDES||{})].join('|');
     if(CIO_RUN&&CIO_RUN.m===m&&CIO_RUN.key===key) return CIO_RUN.out;
     var out;
     try{
       var I=window.getIPSData?window.getIPSData(m):null;
       out=E.insights.run({model:m, familyModel:anScope?model:null, scopeKey:anScope?('client:'+anScope):'family', asOf:asOf, ref:activeRef, erTable:window.MF_ER_TABLE||null,
         ips:I?{profileIdx:pi, profs:I.profs, rows:I.rows, actuals:I.actuals, schemeLine:I.snSchemeOf||null}:null,   /* W-247: the Single Scheme row's line */
-        cost:cd?{schemes:cd.schemes, isRegular:cd.isRegular, dist:cd.dist, fullWtdSum:(full==null?null:full), overrides:window.COST_OVERRIDES||{}}:null});
+        cost:cd?{schemes:cd.schemes, dist:cd.dist, fullWtdSum:(full==null?null:full), overrides:window.COST_OVERRIDES||{}}:null});
     }catch(e){ console.error('[Centricity] CIO pages:',e); out={why:'The CIO pages could not be computed: '+(e&&e.message||e)+'.'}; }
     CIO_RUN={m:m,key:key,out:out};
     return out;
@@ -30265,34 +30250,9 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     if(model.amc&&model.amc.rows&&model.amc.rows.length)
       snAMC=model.amc.rows[0].pct/100; /* pct of MF total */
 
-    /* portfolio cost (bps) — weighted average from cost section if computed */
+    /* portfolio cost: the whole book's weighted cost, one figure with the Cost tab, its slide and the CIO pages (CR-0036 item 7) */
     var portCost=null;
-    try{
-      if(window.__PORT_COST_FULL!=null){
-        /* full-portfolio weighted cost (independent of any Cost-tab distributor filter) */
-        portCost=window.__PORT_COST_FULL;
-      } else if(window.__COST_DATA&&window.__COST_DATA.wtdSum!=null){
-        /* use Regular-plan weighted cost stashed by the Portfolio Cost tab */
-        portCost=window.__COST_DATA.wtdSum;
-      } else {
-        var _PERF_REG2=activeRef.MF_PERF||{};
-        var _OVR2=window.COST_OVERRIDES||{};
-        var _wN=0,_wD=0;
-        (model.holdings||[]).forEach(function(h){
-          var er=_OVR2[h.name]!=null?_OVR2[h.name]:null;
-          if(er==null){
-            if((h.perfSrc==='MF'||h.perfSrc==='SIF')&&h.perfKey&&_PERF_REG2[h.perfKey]&&_PERF_REG2[h.perfKey].er!=null)
-              er=_PERF_REG2[h.perfKey].er;
-            else if(h.perfSrc==='PMS') er=0.015;
-            else if(h.perfSrc==='AIF') er=0.025;
-            else { var _nm=(h.name||'').toLowerCase(),_ct=(h.category||'').toLowerCase();
-              if(/\baif\b/.test(_ct)||/\baif\b/.test(_nm)) er=0.025; }
-          }
-          if(er!=null){ _wN+=er*(h.cmvCr||0); _wD+=h.cmvCr||0; }
-        });
-        if(_wD>0) portCost=_wN/_wD; /* decimal */
-      }
-    }catch(e){}
+    try{ var _cb=window.__PORT_COST_FULL!=null?null:costBook(model.holdings||[],model.totalCMV||1); portCost=_cb?(_cb.covCMV>0?_cb.wtdSum:null):window.__PORT_COST_FULL; }catch(e){}
 
     /* closed-ended exposure — sourced from liquidity chart (model.liqPie) */
     var closedEnded=null;
@@ -30465,7 +30425,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       (_IPS.arbitrageNote?'<p class="ips-note ips-arbitrage-note">'+_IPS.arbitrageNote+'</p>':'')+   /* CR-0027 round 4 */
       /* CR-0024: the holdings the Single Scheme row adds */
       ((_IPS.schemeEvidence&&_IPS.schemeEvidence())?'<p class="ips-note ips-scheme-note">'+_IPS.schemeEvidence().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</p>':'')+
-      '<p class="ips-note">IPS norms per Centricity IPS Profiles. Ranges show the Min&ndash;Max band for the selected profile. Portfolio Actual sourced from the uploaded base file: equity mcap / single sector / single stock from Equity Analytics; single issuer &amp; ratings from Debt Analytics (model groups AA &amp; below incl. BBB); closed-ended from the Liquidity chart. "Within" = inside IPS range; a signed value shows the breach beyond the band.</p>'+
+      '<p class="ips-note">IPS norms per Centricity IPS Profiles. Ranges show the Min&ndash;Max band for the selected profile. Portfolio Actual sourced from the uploaded base file: equity mcap / single sector / single stock from Equity Analytics; single issuer &amp; ratings from Debt Analytics (model groups AA &amp; below incl. BBB); closed-ended from the Liquidity chart. "Within" = inside IPS range; a signed value shows the breach beyond the band. The Portfolio Cost row is the whole book\'s weighted cost (each fund at the plan it is held in). Modified duration counts the debt funds and the debt part of hybrid funds.</p>'+
       '</div>';
 
     document.getElementById('ips-prof-sel').onchange=function(){
@@ -30489,46 +30449,60 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
   }catch(e){ return {}; } })();
   function saveCostOverrides(){ try{ localStorage.setItem('cost_overrides',JSON.stringify(window.COST_OVERRIDES)); }catch(e){} }
 
-  /* Default TERs by SEBI sheet name (Regular plan) — used when ER not extracted from upload */
-  var SHEET_TER_REG = {
-    'Overnight Fund':0.0050,'Liquid':0.0065,'Ultra Short Duration':0.0100,
-    'Low Duration':0.0100,'Money Market':0.0100,'Short Duration':0.0100,
-    'Short & Mid Term':0.0100,'Medium Duration':0.0100,'Medium to Long Duration':0.0100,
-    'Long Duration':0.0100,'Dynamic Bond':0.0100,'Corporate Bond':0.0100,
-    'Banking and PSU Fund':0.0100,'Credit Risk Fund':0.0150,'Floating Rate':0.0100,
-    'Gilt Fund with 10 year constan':0.0050,'Debt':0.0100,'Debt Oriented':0.0100,
-    'Large Cap Fund':0.0150,'Large & Mid Cap':0.0175,'Multi Cap Fund':0.0175,
-    'Flexi Cap Fund':0.0175,'Mid Cap Fund':0.0175,'Small cap Fund':0.0175,
-    'Focused Fund':0.0175,'Contra':0.0175,'Value Fund':0.0175,
-    'Dividend Yield':0.0175,'Equity Linked Savings Scheme':0.0150,
-    'Thematic Fund':0.0175,'Sector':0.0175,'Index':0.0050,'Global':0.0100,
-    'Arbitrage Fund':0.0100,'Equity Savings':0.0175,
-    'Conservative Hybrid Fund':0.0150,'Aggressive Hybrid Fund':0.0175,
-    'Balanced Advantage':0.0175,'Dynamic Asset Allocation':0.0175,
-    'Multi Asset Allocation':0.0175,'Equity Oriented':0.0175,'Hybrid':0.0175,
-    'Gold Fund':0.0050,'Gold ETF':0.0050,'Commodity MF':0.0050,'Silver ETF':0.0050,
-    'Fund of Fund':0.0075,'Fund of Funds':0.0075
-  };
-
-  /* Regular key → Direct key: "FUND-Reg(G)" → "FUND(G)-Direct Plan" */
-  function regKeyToDir(rk){
-    if(!rk) return null;
-    var m=rk.match(/^(.+)-Reg\(G\)$/);
-    return m ? m[1]+'(G)-Direct Plan' : null;
+  /* CR-0036 (item 7 of the owner's brief of 26 Dec 2026): the one cost of a list of holdings, read by the Cost tab, its slide, the IPS
+     Portfolio Cost row and the CIO pages. Schemes are the holdings grouped by name. A mutual fund or SIF takes the base expense
+     ratio of the plan it is HELD in from the Expense Ratio file (window.MF_ER_TABLE: .d for a Direct plan, .r for a Regular one,
+     and .r for a key that is itself one plan). No ratio for that plan: NA, left out of the weighted cost, which is the average
+     over the value that has a ratio (covCMV). No estimate by category, no other plan's ratio, no monitor's ratio in its place.
+     The new dashboard's app/src/engine/cost.ts is the same rule. */
+  function costBook(hlds, tcmv){
+    var OVR=window.COST_OVERRIDES||{}, _ERT=window.MF_ER_TABLE||{};
+    var _ertNorm=function(k){ return k.replace(/Fund of Funds/gi,'FoF').replace(/Fund of Fund/gi,'FoF'); };
+    var _stripPay=function(k){ return String(k).replace(/\s*\((?:G|B|D|IDCW[^)]*|MD|QD|HD|AD|DD|WD|FN|Growth|Bonus|Div(?:idend)?|Payout|Reinv[^)]*)\)\s*$/i,'').trim().toLowerCase(); };
+    var _ertBase=function(){ if(window.__ERT_BASE&&window.__ERT_BASE.__src===_ERT) return window.__ERT_BASE;
+      var idx={__src:_ERT}; Object.keys(_ERT).forEach(function(k){ var b=_stripPay(k); if(!b) return; if(!idx[b]||/\(g\)\s*$/i.test(k)) idx[b]=_ERT[k]; }); window.__ERT_BASE=idx; return idx; };
+    var _ertLookup=function(k){ if(!k) return null; var r=_ERT[k]||_ERT[_ertNorm(k)]; if(r) return r; var b=_stripPay(_ertNorm(k)); return (b&&_ertBase()[b])||null; };
+    var _ertByRaw=function(nm){ return _ertLookup(_ertNorm(nm).replace(/\s*[-–\s]+(regular|direct)\s*(plan\s*)?(growth|dividend|idcw\S*)?\s*$/i,'').trim()+'-Reg(G)'); };
+    function getER(sc){
+      /* Sovereign Gold Bonds carry no expense ratio */
+      if(/sovereign gold bond|\bsgb/i.test((sc.name||'').toLowerCase())) return 0;
+      if(OVR[sc.name]!=null) return OVR[sc.name];
+      if(sc.perfSrc==='MF'||sc.perfSrc==='SIF'){
+        var row=sc.perfKey?_ertLookup(sc.perfKey):_ertByRaw(String(sc.name||''));
+        var v=row?((ENGINE.heldDirect(sc.name)&&!(sc.perfKey&&ENGINE.heldDirect(sc.perfKey)))?row.d:row.r):null;
+        return v!=null?v:null;
+      }
+      if(sc.perfSrc==='PMS') return 0.015;
+      if(sc.perfSrc==='AIF') return 0.025;
+      var nm=(sc.name||'').toLowerCase(); var cat=(sc.cat||'').toLowerCase();
+      if(/\baif\b/.test(cat)||/\baif\b/.test(nm)) return 0.025;
+      if(/bond|ncd|debenture|sdi|cp\b|commercial paper|fmp|fd\b|fixed deposit/.test(nm)||
+         /bond|ncd|debenture/.test(cat)||
+         /unlisted|pre.?ipo/.test(nm)||/unlisted/.test(cat)||sc.directEq)
+        return 0;
+      return null;
+    }
+    var sm={};
+    (hlds||[]).forEach(function(h){
+      var k=h.name;
+      if(!sm[k]) sm[k]={name:k,cmv:0,cat:h.category||'',perfKey:h.perfKey||null,perfSrc:h.perfSrc||null,directEq:!!(h.directEquity||h.heldShare)};
+      sm[k].cmv+=(+h.cmvCr||0);
+    });
+    var list=Object.keys(sm).map(function(k){ sm[k].er=getER(sm[k]); return sm[k]; });
+    var cov=list.reduce(function(t,sc){ return t+(sc.er!=null?sc.cmv:0); },0);
+    list=list.map(function(sc){
+      return {name:sc.name,cmv:sc.cmv,wt:sc.cmv/tcmv,er:sc.er,contrib:sc.er!=null?(cov>0?sc.er*sc.cmv/cov:0):null,
+              perfSrc:sc.perfSrc||'Other',cat:sc.cat,directEq:sc.directEq};
+    }).sort(function(a,b){return b.cmv-a.cmv;});
+    return {schemes:list, wtdSum:list.reduce(function(t,sc){ return t+(sc.contrib||0); },0), covCMV:cov, totalCMV:tcmv, dist:null};
   }
+  window.costBook=costBook;
 
   function renderCost(){
     var s=document.getElementById('s-cost');
     if(!s) return;
     if(!model){ s.innerHTML='<div class="card"><p style="font-family:Cambria,serif;font-size:13px;color:#888;">Upload a base file to view Portfolio Cost.</p></div>'; return; }
 
-    var isDirect=localStorage.getItem('cost_mode')==='direct';
-    var PERF_REG=activeRef.MF_PERF||{};
-    var PERF_DIR=activeRef.MF_PERF_DIRECT||{};
-    var PMS_DATA=activeRef.PMS_PERF||{};
-    var AIF_DATA=activeRef.AIF_PERF||{};
-    var MFR=window.REFDATA?window.REFDATA.MF_RISK||{}:{};
-    var OVR=window.COST_OVERRIDES||{};
     var fullCMV=model.totalCMV||1;
     var _esc=function(t){ return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); };
 
@@ -30543,105 +30517,12 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     var totalCMV = selDist ? viewHoldings.reduce(function(t,h){return t+(+h.cmvCr||0);},0) : fullCMV;
     if(!(totalCMV>0)) totalCMV=1;
 
-    /* Aggregate a holdings list by instrument name, then price each scheme's ER + contribution */
-    function buildSchemes(hlds, tcmv){
-      var sm={};
-      (hlds||[]).forEach(function(h){
-        var k=h.name;
-        if(!sm[k]) sm[k]={name:k,cmv:0,cat:h.category||'',asset:h.asset||'',
-          product:h.product||'',perfKey:h.perfKey||null,perfSrc:h.perfSrc||null,
-          directEq:!!(h.directEquity||h.heldShare),commodity:!!h.commodity};
-        sm[k].cmv+=(+h.cmvCr||0);
-      });
-      var list=Object.keys(sm).map(function(k){
-        var sc=sm[k]; var er=getER(sc); var wt=sc.cmv/tcmv;
-        return {name:sc.name,cmv:sc.cmv,wt:wt,er:er,contrib:er!=null?er*wt:null,
-                perfSrc:sc.perfSrc||'Other',cat:sc.cat,directEq:sc.directEq};
-      }).sort(function(a,b){return b.cmv-a.cmv;});
-      var wsum=0,cov=0;
-      list.forEach(function(sc){ if(sc.contrib!=null){wsum+=sc.contrib;cov+=sc.cmv;} });
-      return {schemes:list, wtdSum:wsum, covCMV:cov};
-    }
-
-    function getMFER(perfKey, useDir, rawName, holdingCat){
-      /* Expense ratio source = the uploaded "Expense Ratio_Mutual Funds" file (window.MF_ER_TABLE).
-         Regular plan -> .r = Regular Plan Base Expense Ratio, falling back to Regular Plan Expense Ratio.
-         Direct plan  -> .d = Direct Plan Base Expense Ratio, falling back to Direct Plan Expense Ratio.
-         (Both base->non-base fallbacks are pre-resolved when MF_ER_TABLE is built from that file.)
-         Uploaded MF Monitors + category defaults are used ONLY for schemes absent from that file. */
-      var _ERT=window.MF_ER_TABLE||{};
-      var _ertNorm=function(k){ return k.replace(/Fund of Funds/gi,'FoF').replace(/Fund of Fund/gi,'FoF'); };
-      var _stripPay=function(k){ return String(k).replace(/\s*\((?:G|B|D|IDCW[^)]*|MD|QD|HD|AD|DD|WD|FN|Growth|Bonus|Div(?:idend)?|Payout|Reinv[^)]*)\)\s*$/i,'').trim().toLowerCase(); };
-      var _ertBase=function(){ if(window.__ERT_BASE&&window.__ERT_BASE.__src===_ERT) return window.__ERT_BASE;
-        var idx={__src:_ERT}; Object.keys(_ERT).forEach(function(k){ var b=_stripPay(k); if(!b) return; if(!idx[b]||/\(g\)\s*$/i.test(k)) idx[b]=_ERT[k]; }); window.__ERT_BASE=idx; return idx; };
-      var _ertLookup=function(k){ if(!k) return null; var r=_ERT[k]||_ERT[_ertNorm(k)]; if(r) return r; var b=_stripPay(_ertNorm(k)); return (b&&_ertBase()[b])||null; };
-      var _ertByRaw=function(){ if(!rawName) return null;
-        var _rn=_ertNorm(rawName).replace(/\s*[-–\s]+(regular|direct)\s*(plan\s*)?(growth|dividend|idcw\S*)?\s*$/i,'').trim();
-        return _ertLookup(_rn+'-Reg(G)'); };
-      if(useDir){
-        /* DIRECT plan: Direct ratio from the Expense Ratio file first */
-        if(perfKey){ var _ed=_ertLookup(perfKey); if(_ed&&_ed.d!=null) return _ed.d; }
-        if(!perfKey){ var _edr=_ertByRaw(); if(_edr&&_edr.d!=null) return _edr.d; }
-        /* fallback: uploaded Direct MF Monitor */
-        var dk=regKeyToDir(perfKey);
-        if(dk&&PERF_DIR[dk]&&PERF_DIR[dk].er!=null) return PERF_DIR[dk].er;
-        if(dk&&!PERF_DIR[dk]){
-          var dkKeys=Object.keys(PERF_DIR), dpref=dk.replace('(G)-Direct Plan','');
-          for(var di=0;di<dkKeys.length;di++){
-            if(dkKeys[di].indexOf(dpref)===0&&PERF_DIR[dkKeys[di]].er!=null&&E.normalize(dkKeys[di]).join(' ')===E.normalize(dk).join(' ')) return PERF_DIR[dkKeys[di]].er;   /* CR-0021: same scheme */
-          }
-        }
-        if(rawName){
-          var _rnD=String(rawName).replace(/\s*[-–\s]+(regular|direct)\s*(plan\s*)?(growth|dividend|idcw\S*)?\s*$/i,'').trim().toLowerCase();
-          if(_rnD){ var dkK2=Object.keys(PERF_DIR);
-            for(var dj=0;dj<dkK2.length;dj++){
-              if(PERF_DIR[dkK2[dj]].er!=null && dkK2[dj].toLowerCase().indexOf(_rnD)===0 && E.normalize(dkK2[dj]).join(' ')===E.normalize(rawName).join(' ')) return PERF_DIR[dkK2[dj]].er;   /* CR-0021: same scheme */
-            } }
-        }
-        return null; /* not in the Expense Ratio file or the uploaded Direct MF Monitor */
-      }
-      /* REGULAR plan: Regular ratio from the Expense Ratio file first, then uploaded Daily MF Monitor + category fallbacks */
-      if(perfKey){ var _er=_ertLookup(perfKey); if(_er&&_er.r!=null) return _er.r; }
-      if(!perfKey&&rawName){ var _er3a=_ertByRaw(); if(_er3a&&_er3a.r!=null) return _er3a.r; }
-      if(perfKey&&PERF_REG[perfKey]&&PERF_REG[perfKey].er!=null) return PERF_REG[perfKey].er;
-      var perf=PERF_REG[perfKey]||null;
-      var sheet=(perf&&perf.sheet)||'';
-      var baseER=SHEET_TER_REG[sheet]||SHEET_TER_REG[holdingCat||'']||null;
-      if(baseER!=null) return baseER;
-      if(perfKey&&MFR[perfKey]){
-        var cat=MFR[perfKey].cat||'';
-        if(/index/i.test(cat)) return 0.0050;
-        if(/large.?cap/i.test(cat)) return 0.0150;
-        if(/mid.?cap/i.test(cat)||/small.?cap/i.test(cat)) return 0.0175;
-        if(/flexi|multi|focused|contra|value|thematic|sector|elss|dividend/i.test(cat)) return 0.0175;
-        return 0.0150;
-      }
-      return null;
-    }
-
-    function getER(sc){
-      /* Sovereign Gold Bonds carry no expense ratio */
-      if(/sovereign gold bond|\bsgb/i.test((sc.name||'').toLowerCase())) return 0;
-      if(OVR[sc.name]!=null) return OVR[sc.name];
-      var src=sc.perfSrc; var pk=sc.perfKey;
-      if(src==='MF'||src==='SIF') return getMFER(pk, isDirect, sc.name, sc.cat);
-      if(src==='PMS') return 0.015;
-      if(src==='AIF') return 0.025;
-      var nm=(sc.name||'').toLowerCase(); var cat=(sc.cat||'').toLowerCase();
-      if(/\baif\b/.test(cat)||/\baif\b/.test(nm)) return 0.025;
-      if(/bond|ncd|debenture|sdi|cp\b|commercial paper|fmp|fd\b|fixed deposit/.test(nm)||
-         /bond|ncd|debenture/.test(cat)||
-         /unlisted|pre.?ipo/.test(nm)||/unlisted/.test(cat)||sc.directEq)
-        return 0;
-      return null;
-    }
-
-    var _view=buildSchemes(viewHoldings, totalCMV);
+    var _view=costBook(viewHoldings, totalCMV);
     var schemes=_view.schemes, wtdSum=_view.wtdSum, covCMV=_view.covCMV;
     /* full-portfolio weighted cost (independent of the distributor filter) for IPS + other consumers */
-    var fullWtd = selDist ? buildSchemes(_allHoldings, fullCMV).wtdSum : wtdSum;
+    var fullWtd = selDist ? costBook(_allHoldings, fullCMV).wtdSum : wtdSum;
     try{ window.__PORT_COST_FULL=fullWtd; }catch(e){}
-    try{ window.__COST_DATA={schemes:schemes,wtdSum:wtdSum,totalCMV:totalCMV,isRegular:!isDirect,dist:selDist||null,fullWtdSum:fullWtd}; }catch(e){}
+    try{ window.__COST_DATA={schemes:schemes,wtdSum:wtdSum,totalCMV:totalCMV,covCMV:covCMV,dist:selDist||null,fullWtdSum:fullWtd}; }catch(e){}
     try{ if(CIO_DRAWN) setTimeout(function(){ try{ renderCio(); }catch(e){} },0); }catch(e){}   /* CR-0020 (W-206) */
 
     /* Group by perfSrc */
@@ -30665,14 +30546,14 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       var grpContrib=grp.reduce(function(t,sc){return t+(sc.contrib||0);},0);
       tblHtml+='<tr style="background:#DBC8B2"><td colspan="6" style="font-weight:bold;font-family:Cambria,serif;font-size:12.5px;padding:5px 8px">'+grpKey+'</td></tr>';
       grp.forEach(function(sc,ri){
-        var erBps=sc.er!=null?(sc.er*10000).toFixed(1):'';
-        var contribBps=sc.contrib!=null?(sc.contrib*10000).toFixed(2):'--';
+        var erBps=sc.er!=null?(sc.er*10000).toFixed(1):'';   /* CR-0036: no ratio for the plan held prints NA */
+        var contribBps=sc.contrib!=null?(sc.contrib*10000).toFixed(2):'NA';
         tblHtml+='<tr style="background:'+(ri%2===0?'#fff':'#FAFAFA')+'">'+
           '<td style="font-family:Cambria,serif">'+sc.name+'</td>'+
           '<td style="color:#888;font-size:11px;font-family:Cambria,serif">'+sc.cat+'</td>'+
           '<td>'+sc.cmv.toFixed(2)+'</td>'+
           '<td>'+(sc.wt*100).toFixed(2)+'%</td>'+
-          '<td><input class="cost-er-inp" data-name="'+encodeURIComponent(sc.name)+'" type="number" step="0.1" min="0" max="500" value="'+erBps+'" placeholder="--" title="Enter ER in bps. Double-click to reset." style="width:70px;font-family:Cambria,serif;font-size:12px;border:1px solid #BD9568;border-radius:3px;padding:2px 4px;text-align:right"></td>'+
+          '<td><input class="cost-er-inp" data-name="'+encodeURIComponent(sc.name)+'" type="number" step="0.1" min="0" max="500" value="'+erBps+'" placeholder="NA" title="Enter ER in bps. Double-click to reset." style="width:70px;font-family:Cambria,serif;font-size:12px;border:1px solid #BD9568;border-radius:3px;padding:2px 4px;text-align:right"></td>'+
           '<td>'+contribBps+'</td>'+
           '</tr>';
       });
@@ -30694,9 +30575,6 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       (selDist?'<span style="font-family:Cambria,serif;font-size:11px;color:#BD9568;font-weight:bold">Re-based to this distributor</span>':'')
     ) : '';
     var toggleHtml='<div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;">'+
-      '<span style="font-family:Cambria,serif;font-size:13px;font-weight:bold">Plan:</span>'+
-      '<button id="cost-reg-btn" style="padding:5px 14px;border-radius:4px;font-family:Cambria,serif;font-size:12px;cursor:pointer;border:1px solid '+(isDirect?'#ccc':'#BD9568')+';background:'+(isDirect?'#fff':'#BD9568')+';color:'+(isDirect?'#000':'#fff')+'">Regular</button>'+
-      '<button id="cost-dir-btn" style="padding:5px 14px;border-radius:4px;font-family:Cambria,serif;font-size:12px;cursor:pointer;border:1px solid '+(isDirect?'#BD9568':'#ccc')+';background:'+(isDirect?'#BD9568':'#fff')+';color:'+(isDirect?'#fff':'#000')+'">Direct</button>'+
       distSelHtml+
       '<span style="font-family:Cambria,serif;font-size:11px;color:#888">Click any ER cell to override. Double-click to reset.</span>'+
       ''+
@@ -30708,20 +30586,17 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       '<div class="cost-summary">'+
         '<div class="cost-kpi"><div class="cv">'+(wtdSum*10000).toFixed(1)+' bps</div><div class="cl">Weighted Avg Cost</div></div>'+
         '<div class="cost-kpi"><div class="cv">'+(wtdSum*100).toFixed(3)+'%</div><div class="cl">Expense Ratio (%)</div></div>'+
-        '<div class="cost-kpi"><div class="cv">Rs '+(wtdSum*totalCMV).toFixed(2)+' Cr</div><div class="cl">Est. Annual Cost</div></div>'+
+        '<div class="cost-kpi"><div class="cv">Rs '+(wtdSum*covCMV).toFixed(2)+' Cr</div><div class="cl">Est. Annual Cost</div></div>'+
         '<div class="cost-kpi" style="background:#444"><div class="cv" style="font-size:16px">'+(covCMV/totalCMV*100).toFixed(1)+'%</div><div class="cl">Coverage</div></div>'+
       '</div>'+
       tblHtml+
       '<p style="font-family:Cambria,serif;font-size:11px;color:#888;margin-top:8px;">'+
-        'MF TERs loaded from embedded data (SEBI category estimates). Upload MF Monitor with a TER/Expense Ratio column to replace with actuals. PMS default = 150 bps, AIF default = 200 bps. Edit any ER cell to override.'+
+        'Mutual fund and SIF ratios are the base expense ratios of the Expense Ratio file, each at the plan it is held in. PMS default = 150 bps, AIF default = 250 bps. Bonds, deposits, unlisted and listed shares and Sovereign Gold Bonds carry no expense ratio. Edit any ER cell to override.'+
+        (covCMV<totalCMV-1e-9?' A scheme with no ratio for the plan held is NA and left out of the cost: the cost is the average over the '+(covCMV/totalCMV*100).toFixed(1)+'% of the value that has a ratio.':'')+
         (selDist?' <b style="color:#BD9568">Showing only products distributed by '+_esc(selDist)+'; weights, KPIs and the downloadable slide are re-based to this distributor’s CMV.</b>':'')+
       '</p>'+
     '</div>';
 
-    var regBtn=document.getElementById('cost-reg-btn');
-    var dirBtn=document.getElementById('cost-dir-btn');
-    if(regBtn) regBtn.onclick=function(){ localStorage.setItem('cost_mode','regular'); renderCost(); if(typeof renderIPS==='function') renderIPS(); };
-    if(dirBtn) dirBtn.onclick=function(){ localStorage.setItem('cost_mode','direct'); renderCost(); if(typeof renderIPS==='function') renderIPS(); };
     var distSel=document.getElementById('cost-dist-sel');
     if(distSel) distSel.onchange=function(){ try{ if(this.value) localStorage.setItem('cost_distributor',this.value); else localStorage.removeItem('cost_distributor'); }catch(e){} renderCost(); };
 
