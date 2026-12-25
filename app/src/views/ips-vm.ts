@@ -123,12 +123,13 @@ export function buildAllocationVM(r: ResolvedIps, a: CategoryActuals, unit: Disp
     const diff = actualPct !== null && v ? actualPct - v.target : null;
     const range = v && (v.min !== null || v.max !== null) ? `${v.min !== null ? `${v.min}%` : MISSING_MARKER} to ${v.max !== null ? `${v.max}%` : MISSING_MARKER}` : MISSING_MARKER;
     const hasRange = !!v && (v.min !== null || v.max !== null);
-    const shownPct = actualPct === null ? null : Number(actualPct.toFixed(2));
-    const inside = shownPct !== null && v !== null && (v.min === null || shownPct >= v.min) && (v.max === null || shownPct <= v.max);
-    const state: IpsState = shownPct === null || !hasRange ? 'none' : inside ? 'within' : 'breach';
+    // the IPS share rows' rule (KI-550, CR-0033): the actual at four decimals against the range, printed on the verdict's side
+    const edges = { min: v?.min ?? -Infinity, max: v?.max ?? Infinity };
+    const at = actualPct === null ? null : roundShare4(actualPct);
+    const state: IpsState = at === null || !hasRange ? 'none' : at >= edges.min && at <= edges.max ? 'within' : 'breach';
     return {
       id: c.id, label: c.label,
-      actual: actualPct === null ? MISSING_MARKER : `${actualPct.toFixed(2)}%`,
+      actual: actualPct === null ? MISSING_MARKER : `${shareTexts(actualPct, edges).actual}%`,
       target: v ? `${v.target}%` : MISSING_MARKER, range,
       diffBps: diff === null ? MISSING_MARKER : `${diff >= 0 ? '+' : ''}${(diff * 100).toFixed(0)}`,
       diffMoney: diff === null ? MISSING_MARKER : money((diff / 100) * total),
@@ -165,7 +166,9 @@ function shareTexts(x: number, r: { min: number; max: number }): { actual: strin
   const at = roundShare4(x), side = at > r.max ? 1 : at < r.min ? -1 : 0;
   const edge = side < 0 ? r.min : r.max;
   const actual = x.toFixed(2), distance = (x - edge).toFixed(2);
-  if (side === 0 || (Number(distance) !== 0 && (Number(actual) - edge) * side > 0)) return { actual, distance };
+  // inside a band whose edge has three or four decimals (an analyst's own), a figure two decimals would print beyond it prints at four
+  if (side === 0) return { actual: Number(actual) > r.max || Number(actual) < r.min ? at.toFixed(4) : actual, distance };
+  if (Number(distance) !== 0 && (Number(actual) - edge) * side > 0) return { actual, distance };
   return { actual: at.toFixed(4), distance: roundTo(at - edge, 4).toFixed(4) };
 }
 function costBeside(x: number, r: { min: number; max: number } | null): string {

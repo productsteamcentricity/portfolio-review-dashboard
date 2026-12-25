@@ -1,4 +1,4 @@
-// covers: KI-550 CR-0033 U-17 E-51 CIO-E2 (ticket W257)
+// covers: KI-550 KI-545 CR-0033 CR-0034 U-17 E-51 CIO-E2 (tickets W257, W258)
 // KI-550 (CR-0033, D274, D280; the owner's ruling "Only above is a breach"): the IPS share rows against their bands, one rule on
 // both dashboards. Synthetic books of an equity fund and a liquid fund whose Equity share is each figure of a grid around the
 // Balanced profile's 40-60% top; the Debt share is the rest, so the same book stands at the same distance from the bottom of its
@@ -7,6 +7,8 @@
 // slide, its ENGINE.insights writes the CIO pages). The two IPS tabs and slides print the same figure and status, and the CIO
 // rows and sentences on the allocation state the same verdict. A last book meets the edge as a sum of holdings that binary
 // arithmetic puts a hair above it: inside on both.
+// KI-545 (W-258): the allocation item prints each share beside the edge it is beyond, on the verdict's side, and never a negative
+// amount; the two dashboards print the same sentences.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -35,8 +37,10 @@ const GRID: ReadonlyArray<readonly [number, Pair, Pair]> = [
   [60, ['60.00%', 'Within'], ['40.00%', 'Within']],
   [60.00004, ['60.00%', 'Within'], ['40.00%', 'Within']],
   [60.0001, ['60.0001%', '+0.0001%'], ['39.9999%', '-0.0001%']],
+  [60.0003, ['60.0003%', '+0.0003%'], ['39.9997%', '-0.0003%']],
   [60.004, ['60.0040%', '+0.0040%'], ['39.9960%', '-0.0040%']],
   [60.006, ['60.01%', '+0.01%'], ['39.99%', '-0.01%']],
+  [60.04, ['60.04%', '+0.04%'], ['39.96%', '-0.04%']],
   [75, ['75.00%', '+15.00%'], ['25.00%', '-15.00%']],
 ];
 const EQ = 'Aditya Birla SL Large Cap Fund-Reg(G)';
@@ -106,6 +110,11 @@ const saysInside = (t: string): boolean => /Each asset class sits inside|keeps t
 const saysOutside = (t: string): boolean => /(?:Equity|Debt) is [\d.]+% of the portfolio, Rs [\d.,]+(?: Cr| lakh)? (?:above the top|below the bottom|short of the bottom)/.test(t)
   || /(?:above the top|below the bottom|short of the bottom) of the (?:Balanced profile's )?40% to 60% band/.test(t);
 
+/** KI-545: the item's shares of the two rows outside, at one, two or four decimals: the fewest that print them beyond the edge. */
+const PRINTS: Readonly<Record<number, Pair>> = { 60.0001: ['60.0001%', '39.9999%'], 60.0003: ['60.0003%', '39.9997%'], 60.004: ['60.0040%', '39.9960%'], 60.006: ['60.01%', '39.99%'], 60.04: ['60.04%', '39.96%'], 75: ['75.0%', '25.0%'] };
+/** The sentences of the CIO pages on the allocation against the bands. */
+const allocation = (t: string): string[] => t.split('\n').flatMap((l) => l.split(/(?<=\.)\s+(?=[A-Z])/)).filter((s) => /40% to 60%|(?:above the top|below the bottom) of its band/.test(s));
+
 async function check(base: Uint8Array, eq: Pair, debt: Pair, what: string): Promise<number> {
   const n = await newSide(base), l = await liveSide(base);
   const want = { effEq: eq, effDebt: debt };
@@ -118,6 +127,15 @@ async function check(base: Uint8Array, eq: Pair, debt: Pair, what: string): Prom
     assert.deepEqual([s.rows.effEq, s.rows.effDebt], [out, debt[1] !== 'Within'], `${who}: the CIO rows at ${what}`);
     assert.equal(saysOutside(s.cio), out, `${who}: the CIO pages' sentence on the allocation at ${what}`);
     if (out) assert.ok(!saysInside(s.cio), `${who}: no sentence says inside at ${what}`);
+  }
+  assert.deepEqual(allocation(n.cio), allocation(l.cio), `the two dashboards say the same of the allocation at ${what}`);
+  assert.ok(allocation(n.cio).length > 0);
+  assert.doesNotMatch(`${n.cio}\n${l.cio}`, /Rs -/, `no negative amount at ${what}`);
+  const p = PRINTS[Number.parseFloat(what)];
+  assert.equal(p !== undefined, out, what);
+  if (p) for (const s of [n, l]) {
+    assert.ok(s.cio.includes(`Equity is ${p[0]} of the portfolio, `), `${what}: ${allocation(s.cio).join(' ')}`);
+    assert.ok(s.cio.includes(`Debt is ${p[1]}, the same amount below the bottom of its band.`), `${what}: ${allocation(s.cio).join(' ')}`);
   }
   return l.raw;
 }

@@ -276,13 +276,18 @@ export const PROFILE_INDEX_DEFAULT = MODEL_PORTFOLIOS.profiles.findIndex((p) => 
 export const IPS_PARTICULARS: Readonly<Record<IpsKey, string>> = Object.fromEntries(IPS_ROW_SHAPES.map((r) => [r[3], r[2]])) as Record<IpsKey, string>;
 const PARTICULARS = IPS_PARTICULARS;
 
-const pctText = (x: number): string => `${Number(x.toFixed(4))}%`;
+/** W-258: a category's range is judged and printed at four decimals, the finest a share row's verdict takes (KI-550), as
+ * ipsBandText writes an IPS row's band: a range typed with more (1/3) reads as the range the verdict is on. */
+const edge4 = (x: number): number => Number(x.toFixed(4));
+const pctText = (x: number): string => `${edge4(x)}%`;
 /** A category's value as text: "20% (15% to 25%)", "20%", or "not set". */
 export function categoryText(v: CategoryTarget | null): string {
   if (!v) return 'not set';
   const range = v.min !== null || v.max !== null ? ` (${v.min !== null ? pctText(v.min) : 'no min'} to ${v.max !== null ? pctText(v.max) : 'no max'})` : '';
   return `${pctText(v.target)}${range}`;
 }
+const rangeAt4 = (v: CategoryTarget | null): CategoryTarget | null =>
+  v === null ? null : { target: v.target, min: v.min === null ? null : edge4(v.min), max: v.max === null ? null : edge4(v.max) };
 const sameTarget = (a: CategoryTarget | null, b: CategoryTarget | null): boolean =>
   a === null || b === null ? a === b : a.target === b.target && a.min === b.min && a.max === b.max;
 
@@ -304,8 +309,8 @@ export function resolveIps(index: number, overrides: IpsOverrides = NO_IPS_OVERR
     limits[k] = { key: k, unit, band: own ? band : profileBand, min: own ? r.min : pr.min, max: own ? r.max : pr.max, profileBand, own };
   }
   const categories = CATEGORY_ROWS.map((c): ResolvedCategory => {
-    const profileValue = p.allocation[c.id];
-    const o = overrides.categories[c.id] ?? null;
+    const profileValue = rangeAt4(p.allocation[c.id]);
+    const o = rangeAt4(overrides.categories[c.id] ?? null);
     const own = o !== null && !sameTarget(o, profileValue);
     if (own) changes.push(`${c.label} ${categoryText(profileValue)} to ${categoryText(o)}`);
     return { id: c.id, label: c.label, value: own ? o : profileValue, profileValue, own };
