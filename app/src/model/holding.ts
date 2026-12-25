@@ -84,6 +84,8 @@ export type Holding = {
   /** XIRR as a percent number ('pct'). Missing while its unit question is open (OD-3). */
   xirr: Value<number>;
   bmXirr: Value<number>;
+  /** CR-0036: merged folios with no one XIRR: the rate their contribution uses (merge-folios.ts mergedXirr). Never printed. */
+  contributionRate?: Value<number>;
   /**
    * W-186 (D213): present when `xirr` and `bmXirr` are the IRR file's, set in one place only
    * (engine/returns/holding-returns.ts applyHoldingReturns): the holding is joined to transactions of the IRR file, and

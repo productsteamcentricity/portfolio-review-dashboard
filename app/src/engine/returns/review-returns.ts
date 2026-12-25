@@ -27,6 +27,7 @@ import type { Review } from '../../model/review.ts';
 import type { DayNumber } from '../../model/value.ts';
 import type { ClientId, SourceFileId } from '../../model/ids.ts';
 import { computeScopeReturns } from './scope.ts';
+import type { ScopeReturnsOptions } from './scope.ts';
 import { holdingFlowIndexOf } from './holding-returns.ts';
 import type { HoldingFlowIndex } from './sleeve-xirr.ts';
 import { BLANK_LABEL } from './irr-tree.ts';
@@ -145,7 +146,8 @@ export function baseClientsWithoutRowsOf(clients: ReturnsReviewInput['clients'],
 }
 
 /** The returns of every scope of the review over the accepted IRR file. Pure. */
-export function returnsForReview(review: ReturnsReviewInput, irr: IrrFileImport): ReviewReturns {
+export function returnsForReview(review: ReturnsReviewInput, irr: IrrFileImport, opts: Partial<Pick<ScopeReturnsOptions, 'excess'>> = {}): ReviewReturns {
+  const flows = holdingFlowIndexOf(review.holdings, irr);
   const display = new Map<ClientId, string>();
   for (const c of review.clients) if (c.displayLabel !== null) display.set(c.id, c.displayLabel);
   const clientLabel = (id: ClientId, asWritten: string): string => display.get(id) ?? asWritten;
@@ -156,13 +158,13 @@ export function returnsForReview(review: ReturnsReviewInput, irr: IrrFileImport)
   return {
     sourceId: irr.sourceId,
     scopes: scopes.map((scope) => {
-      const result = computeScopeReturns(scope, irr, review.holdings, { clientLabel });
+      const result = computeScopeReturns(scope, irr, review.holdings, { clientLabel, flows, ...opts });
       return { scope, key: scopeKeyOf(scope), label: scopeLabelOf(scope, entities), result, benchCoverage: benchCoverageOf(result, irr) };
     }),
     advisorScopes: irr.hasDistributor ? 'listed' : 'no-distributor-column',
     dates: returnsDatesOf(irr, review.asOn.kind === 'value' ? review.asOn.v : null,
       new Set(review.holdings.map((h) => h.clientId).filter((c): c is ClientId => c !== null))),
     baseClientsWithoutRows: baseClientsWithoutRowsOf(review.clients, irr),
-    holdingFlows: holdingFlowIndexOf(review.holdings, irr),
+    holdingFlows: flows,
   };
 }

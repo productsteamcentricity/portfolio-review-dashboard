@@ -318,7 +318,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     },
     'C-24': (pptx, slide, ctx) => {
       // W-186 (D213 (5)): without a transactions file, the base file's XIRRs (contributorsVMOf), as live
-      return c24Renderer(contributorsVMOf(inp.returns, inp.review), plan.scope.key, cambria, { sourceSentence: true, asOnText })(pptx, slide, ctx);
+      return c24Renderer(contributorsVMOf(inp.returns, inp.review, inp.performance), plan.scope.key, cambria, { sourceSentence: true, asOnText })(pptx, slide, ctx);
     },
     'C-15': (pptx, slide, ctx) => {
       if (slide.id === 'C-15:post') { const { v } = rb('C-15'); return c15Renderer(v.post.equity!, scopeLabel, cambria, postOf(`${RB.postTitle} — Equity`, RB.postSub, v.miss))(pptx, slide, ctx); }

@@ -23,7 +23,10 @@ import type {
 } from './returns-vm.ts';
 import type { Scope } from '../model/scope.ts';
 import { BLANK_LABEL } from '../engine/returns/irr-tree.ts';
+import { STATUS } from '../model/status.ts';
+import { missing } from '../engine/value.ts';
 import { computeScopeReturns } from '../engine/returns/scope.ts';
+import { excessByHolding, type PerformanceResult } from '../engine/returns/performance.ts';
 import { scopeKeyOf, scopeLabelOf } from '../engine/scope.ts';
 import { formatDay } from '../engine/dates.ts';
 import { STATUS_PHRASE, displayMoney, displayNumber, displayPct, formatIndian, plainText, plural, scaleMoney, unitHeader } from './format.ts';
@@ -227,6 +230,20 @@ export const NO_CONTRIBUTOR_DECK_TEXT = 'No line contributes positively, so no l
 /** The empty state of section 4. */
 export const RETURNS_EMPTY = 'The returns of the family, each client and each distributor appear here once a transactions (IRR) file is accepted in section 1.';
 
+/** CR-0036: the heads of the lists' last column. */
+export const CONTRIBUTION_HEAD = 'Contribution';
+export const AGAINST_HEAD = 'XIRR less Benchmark';
+/** CR-0036: the id and text of the note on how the laggards are ranked. */
+export const LAGGARDS_NOTE = 'laggards-basis';
+export function laggardsText(c: Pick<ScopeReturns['contributions'], 'laggards' | 'notRanked' | 'parked'>, any: boolean): string {
+  const other = c.laggards.some((x) => x.basis !== 'xirr') ? ', or by 3Y (else 1Y) return less the category benchmark where marked' : '';
+  const out = [
+    ...(c.parked > 0 ? [`${plural(c.parked, 'liquid or overnight fund is', 'liquid or overnight funds are')} not ranked`] : []),
+    ...(c.notRanked > 0 ? [`${plural(c.notRanked, 'line has', 'lines have')} no return against a benchmark`] : []),
+  ];
+  return `Laggards: ${any ? `ranked by XIRR less benchmark XIRR${other}, furthest behind first` : 'no line is behind its benchmark'}${out.length > 0 ? `; ${out.join('; ')}` : ''}.`;
+}
+
 /** The " pp" suffix of a contribution in percentage points. */
 export const PP_SUFFIX = ' pp';
 
@@ -390,19 +407,37 @@ function scopeVM(s: ReviewScopeReturns, review: ReturnsReviewOf, namesText: stri
       contribution: ppFigure(`returns.${key}.contrib.${i}.contribution`, row.contributionPp, shareNote(row.contributionPp)),
     });
   });
+  // CR-0036 (item 6): the laggards, ranked on their return against their benchmark; a line of theirs may have no XIRR
+  const laggardRows = c.laggards.map((row, i): ReturnsContributionRow => {
+    const k = `returns.${key}.laggards.${i}`;
+    const src = row.holdingIds.filter((id) => noFlow.has(id as string)).length;
+    const d = displayPct(row.againstPp);
+    const against: Figure = { ...ppFigure(`${k}.against`, row.againstPp, []) };
+    if (row.basis !== 'xirr' && d.footnoteStatus === null) against.display = { ...against.display, text: `${against.display.text} (${row.basis})` };
+    const known = rowByKey.get(row.key);
+    const base: ReturnsContributionRow = known ?? {
+      xirrSource: src === 0 ? 'irr' : src === row.holdingIds.length ? 'base' : 'mixed', key: row.key, label: cellLabel(row.label),
+      cmv: { key: `${k}.cmv`, value: row.cmv, shown: scaleMoney(row.cmv, unit), display: displayMoney(row.cmv, unit), notes: [] },
+      allocation: { key: `${k}.allocation`, value: row.allocationPct, shown: row.allocationPct, display: displayPct(row.allocationPct), notes: [] },
+      xirr: pctFigure(book, `${k}.xirr`, row.xirr),
+      contribution: ppFigure(`${k}.contribution`, missing(STATUS.NOT_AVAILABLE, 'the line has no XIRR'), []),
+    };
+    return { ...base, against };
+  });
   const listOf = (id: ReturnsList['id'], keys: readonly string[], emptyText: string): ReturnsList => ({
-    id, title: LIST_TITLE[id], rows: keys.map((k) => rowByKey.get(k)).filter((x): x is ReturnsContributionRow => x !== undefined), emptyText,
+    id, title: LIST_TITLE[id], lastHead: id === 'laggards' ? AGAINST_HEAD : CONTRIBUTION_HEAD, rows: keys.map((k) => rowByKey.get(k)).filter((x): x is ReturnsContributionRow => x !== undefined), emptyText,
   });
   const lists = noShareText !== null ? [listOf('contributors', [], noShareText)] : [
     listOf('contributors', c.contributors, c.allNegative && c.rows.length > 0 ? NO_CONTRIBUTOR_TEXT : 'No line has an XIRR.'),
-    listOf('laggards', c.laggards, 'No other line.'),
+    { ...listOf('laggards', [], c.notRanked > 0 ? 'No ranked line is behind its benchmark.' : 'No line is behind its benchmark.'), rows: laggardRows },
     listOf('drags', c.drags, 'No line has a negative contribution.'),
   ];
   // R4: each line once, in the engine's order (largest contribution first), with every list it is in.
   const lines: ReturnsContributionLine[] = [];
-  for (const row of c.rows) {
-    const roles = lists.filter((l) => l.rows.some((x) => x.key === row.key)).map((l) => l.id);
-    if (roles.length > 0) lines.push({ ...rowByKey.get(row.key)!, roles, roleText: roleText(roles) });
+  const laggardOf = new Map(laggardRows.map((x) => [x.key, x]));
+  for (const k of [...c.rows.map((x) => x.key), ...laggardRows.map((x) => x.key).filter((x) => !rowByKey.has(x))]) {
+    const roles = lists.filter((l) => l.rows.some((x) => x.key === k)).map((l) => l.id);
+    if (roles.length > 0) lines.push({ ...(laggardOf.get(k) ?? rowByKey.get(k)!), roles, roleText: roleText(roles) });
   }
   const coverageText = noShareText !== null ? noShareText : `Contributions cover ${plural(c.coverage.included, 'holding', 'holdings')}; ${c.coverage.excluded === 0
     ? 'none is left out'
@@ -423,6 +458,7 @@ function scopeVM(s: ReviewScopeReturns, review: ReturnsReviewOf, namesText: stri
   const rec = r.reconciliation;
   const notes: Note[] = [];
   if (rec.reconciled) notes.push({ id: 'reconcile-d13', text: RECONCILE_D13_TEXT });
+  if (c.base === 'positive') notes.push({ id: LAGGARDS_NOTE, text: laggardsText(c, laggardRows.length > 0) });
   else {
     notes.push({
       id: 'not-reconciled',
@@ -539,7 +575,7 @@ export function buildReturnsVM(returns: ReviewReturns, review: ReturnsReviewOf, 
 
 /** W-186 (W184-4; D213 (5)): the id and sentence of the contributors drawn without a transactions file. */
 export const BASE_XIRR_NOTE = 'base-file-xirr';
-export const BASE_XIRR_TEXT = "No transactions (IRR) file is loaded: each line's XIRR is the base file's XIRR of its holdings, weighted by market value.";
+export const BASE_XIRR_TEXT = "No transactions (IRR) file is loaded: each line's XIRR is the base file's; a line of several holdings with different XIRRs has none.";
 
 /**
  * W-186 (D213 (5); W184-4): the contributors, laggards and drags WITHOUT a transactions file, as the live page draws them,
@@ -547,14 +583,15 @@ export const BASE_XIRR_TEXT = "No transactions (IRR) file is loaded: each line's
  * the family, each client and each distributor of the review. No headline, tree or unassigned line (there are no flows);
  * every line's source is the base file, said by one note (BASE_XIRR_TEXT; the slide prints its own source sentence).
  */
-export function buildBaseContributionsVM(review: ReturnsReviewOf & Pick<Review, 'distributors'>): ReturnsVM {
+export function buildBaseContributionsVM(review: ReturnsReviewOf & Pick<Review, 'distributors'>, performance: PerformanceResult | null = null): ReturnsVM {
+  const excess = excessByHolding(performance);
   const entities = { clients: review.clients, distributors: review.distributors };
   const scopes: Scope[] = [{ kind: 'family' }, ...review.clients.map((c): Scope => ({ kind: 'client', clientIds: [c.id] })),
     ...review.distributors.map((d): Scope => ({ kind: 'advisor', distributorIds: [d.id] }))];
   return {
     scopes: scopes.map((scope) => {
       const s: ReviewScopeReturns = {
-        scope, key: scopeKeyOf(scope), label: scopeLabelOf(scope, entities), result: computeScopeReturns(scope, null, review.holdings),
+        scope, key: scopeKeyOf(scope), label: scopeLabelOf(scope, entities), result: computeScopeReturns(scope, null, review.holdings, { excess }),
         benchCoverage: { share: 0, basis: 'flows-in', included: 0, excluded: 0 },
       };
       const vm = scopeVM(s, review, null);
@@ -574,13 +611,15 @@ export function buildBaseContributionsVM(review: ReturnsReviewOf & Pick<Review, 
   };
 }
 
-const baseMemo = new WeakMap<object, ReturnsVM>();
+const baseMemo = new WeakMap<object, { performance: PerformanceResult | null; vm: ReturnsVM }>();
 /** W-186: the contributors' view-model of the screen and C-24: the returns' with a transactions file, else the base file's
  * (buildBaseContributionsVM, once per review). */
-export function contributorsVMOf(returns: ReturnsVM | null, review: ReturnsReviewOf & Pick<Review, 'distributors'>): ReturnsVM {
+export function contributorsVMOf(returns: ReturnsVM | null, review: ReturnsReviewOf & Pick<Review, 'distributors'>, performance: PerformanceResult | null = null): ReturnsVM {
   if (returns) return returns;
-  let vm = baseMemo.get(review);
-  if (!vm) { vm = buildBaseContributionsVM(review); baseMemo.set(review, vm); }
+  const known = baseMemo.get(review);
+  if (known && known.performance === performance) return known.vm;
+  const vm = buildBaseContributionsVM(review, performance);
+  baseMemo.set(review, { performance, vm });
   return vm;
 }
 

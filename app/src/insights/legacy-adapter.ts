@@ -174,7 +174,7 @@ const mergeKeyOf = (h: Any): string => [String(h.client ?? ''), String(h.name ??
  * make them (the current page's parseBaseRows merges them before computeReview; the new dashboard's reader merges them
  * in ingest/base-file.ts). The page's model already holds one row per such key; should it ever hold two, they are merged
  * here by the new reader's own arithmetic (ingest/merge-folios.ts, imported, never copied): the market value summed, the
- * invested value summed only when every folio has one, the market-value-weighted XIRR and benchmark XIRR, the earliest
+ * invested value summed only when every folio has one, one XIRR only when the folios agree on it (CR-0036), the earliest
  * purchase date and the holding days that count to one date. Every other field is the first row's, as both readers keep.
  * So no two rows share one holding id and no folio's returns stand for another's. Rows in their first row's order.
  */
@@ -194,9 +194,8 @@ export function mergeFolios(rows: readonly Any[]): Any[] {
         purchaseDate: day !== null ? have<DayNumber>(day, 'date', prov) : gap(STATUS.NOT_AVAILABLE, 'blank') as Value<DayNumber>, holdingDays: val(h.days, 'count') };
     });
     const cmv = sumAll(ms, (m) => m.cmv, 'cr', 'market value', 'E-02', prov).value;
-    const total = cmv.kind === 'value' ? cmv.v : 0;
     const inv = sumAll(ms, (m) => m.invested, 'cr', 'invested value', 'KI-007', prov).value;
-    const x = mergedXirr(ms, (m) => m.xirr, total, prov), b = mergedXirr(ms, (m) => m.bmXirr, total, prov);
+    const x = mergedXirr(ms, (m) => m.xirr, prov).value, b = mergedXirr(ms, (m) => m.bmXirr, prov).value;
     const dd = mergedDateAndDays(ms, prov);
     const pd = dd.purchaseDate.kind === 'value' ? ms.find((m) => m.purchaseDate.kind === 'value' && m.purchaseDate.v === (dd.purchaseDate as { v: number }).v)!.h.purchaseDate : g[0].purchaseDate;
     const v = (y: Value<number>): number | null => (y.kind === 'value' ? y.v : null);

@@ -61,7 +61,7 @@ import type { Acknowledgement, NotRunAcknowledgement, SeverityGate } from '../en
 import { acknowledge, acknowledgeNotRun, severityGateOf } from '../engine/validate/severity-gate.ts';
 import type { MatchRoute } from '../engine/match/resolve-holdings.ts';
 import type { WeightedReturn } from '../model/returns.ts';
-import { WEIGHTED_TENORS } from '../engine/returns/performance.ts';
+import { excessByHolding, WEIGHTED_TENORS } from '../engine/returns/performance.ts';
 import { auditNotRunAcknowledged, auditValidationDecision } from '../services/audit-log.ts';
 // A31 (M9a, W-7): the deck picker's picks and the deck downloads; the workbook's look-through sheets with the MF Monitor's date.
 import type { FrameDeckExport } from './wiring.ts';
@@ -2045,10 +2045,10 @@ function withReturns(prev: AppState, next: AppState): AppState {
   if (irr.stage !== 'review' || loaded === null || irr.error !== null || next.review === null) {
     return asLoaded(irr.returns === null && irr.vm === null ? next : { ...next, irr: { ...irr, returns: null, vm: null } });
   }
-  if (irr.returns !== null && prev.review === next.review && prev.irr.loaded === loaded) return next;
+  if (irr.returns !== null && prev.review === next.review && prev.performance === next.performance && prev.irr.loaded === loaded) return next;
   try {
     const review = applyHoldingReturns(next.review, null);
-    const returns = returnsForReview(review, loaded.irr);
+    const returns = returnsForReview(review, loaded.irr, { excess: excessByHolding(next.performance) });
     const vm = buildReturnsVM(returns, review, { source: { ...loaded.source, stage: 'review' } });
     return withReview({ ...next, irr: { ...irr, returns, vm } }, applyHoldingReturns(review, loaded.irr));
   } catch (err) {

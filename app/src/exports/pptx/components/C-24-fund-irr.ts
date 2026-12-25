@@ -45,7 +45,7 @@ export const C24_LISTS: readonly ReturnsListId[] = ['contributors', 'laggards', 
  * live slide's Market Value column in the review's unit, the second. */
 export const C24_HEADERS = ['Instrument', 'Market Value (Cr.)', 'Allocation', 'XIRR', 'Contribution'] as const;
 /** The heads for a scope: the market value headed in its unit (C24_HEADERS for Crore). */
-export const c24Headers = (scope: Pick<ReturnsScopeVM, 'unitHeader'>): string[] => C24_HEADERS.map((h, i) => (i === 1 ? `Market Value ${scope.unitHeader ?? '(Cr.)'}` : h));
+export const c24Headers = (scope: Pick<ReturnsScopeVM, 'unitHeader'>, list?: Pick<ReturnsList, 'lastHead'>): string[] => C24_HEADERS.map((h, i) => (i === 4 && list?.lastHead ? list.lastHead : i === 1 ? `Market Value ${scope.unitHeader ?? '(Cr.)'}` : h));
 
 const n = (s: string): string => `${C24_ID} ${s}`;
 export const C24_NAMES = {
@@ -58,7 +58,8 @@ const FIELDS = ['cmv', 'allocation', 'xirr', 'contribution'] as const;
 /** A line's figure of a column; a view-model made by hand may leave out the market value (a dash). */
 const NO_CMV: Figure['value'] = missing(STATUS.NOT_AVAILABLE, 'not given');
 const BLANK_CMV: Figure = { key: '', value: NO_CMV, shown: NO_CMV, display: { text: '', marker: null, footnoteStatus: null, negative: false }, notes: [] };
-const fieldOf = (r: ReturnsContributionRow, f: (typeof FIELDS)[number]): Figure => (f === 'cmv' ? r.cmv ?? BLANK_CMV : r[f]);
+/* CR-0036: a laggard's last column is its return against its benchmark (views/returns-vm.ts `against`) */
+const fieldOf = (r: ReturnsContributionRow, f: (typeof FIELDS)[number], id: ReturnsListId): Figure => (f === 'cmv' ? r.cmv ?? BLANK_CMV : f === 'contribution' && id === 'laggards' && r.against ? r.against : r[f]);
 
 export const C24_LAYOUT = {
   /**
@@ -91,13 +92,13 @@ export function c24Included(vm: ReturnsVM | null | undefined): boolean {
   return !!vm && vm.scopes.length > 0;
 }
 
-function rowCells(r: ReturnsContributionRow, marked: boolean): PptxTableCell[] {
+function rowCells(r: ReturnsContributionRow, marked: boolean, id: ReturnsListId): PptxTableCell[] {
   const base = { color: colour('textBody'), fill: { color: colour('white') }, valign: 'middle' as const, border: tableBorders() };
   const m = C21_LAYOUT.table.margin;
   return [
     { text: r.label, options: { ...base, align: 'left', margin: [m[0] as number, m[1] as number, m[2] as number, m[3] as number] } },
     ...FIELDS.map((f): PptxTableCell => {
-      const d = fieldOf(r, f).display;
+      const d = fieldOf(r, f, id).display;
       const ms = [...(d.marker ? [d.marker] : []), ...(marked && f === 'xirr' ? [C24_BASE_MARKER] : [])];
       // §2.3, KI-090: a negative figure red (no black row here).
       return { text: markedRuns(d.text, ms), options: { ...base, color: d.negative ? colour('negative') : colour('textBody'), align: 'center' } };
@@ -247,8 +248,8 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   const measured: Measured[] = lists.map((list, i) => {
     const panel = i % 2;
     const colW = (L.panels[panel] as { colW: readonly number[] }).colW;
-    const headerH = measuredRowHeight(c24Headers(scope), colW, colW.map(() => margin), true, measure);
-    const heights = new Map(list.rows.map((r) => [r, measuredRowHeight([r.label, ...FIELDS.map((f) => displayText(fieldOf(r, f).display) + (f === 'xirr' && isMarked(r) ? C24_BASE_MARKER : ''))], colW, colW.map(() => margin), false, measure)]));
+    const headerH = measuredRowHeight(c24Headers(scope, list), colW, colW.map(() => margin), true, measure);
+    const heights = new Map(list.rows.map((r) => [r, measuredRowHeight([r.label, ...FIELDS.map((f) => displayText(fieldOf(r, f, list.id).display) + (f === 'xirr' && isMarked(r) ? C24_BASE_MARKER : ''))], colW, colW.map(() => margin), false, measure)]));
     const w = colW.reduce((a, x) => a + x, 0);
     const emptyH = Math.max(L.emptyH, measure.lines(c24EmptyText(list), typeSize('body'), false, w) * typeSize('body') * 1.2);
     return { list, panel, colW, headerH, heights, emptyH };
@@ -267,7 +268,7 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   // base's pages and the scope label stays on the face.
   let bothCountOnly = false;
   const explainingOf = (rows: readonly ReturnsContributionRow[]): string[] => {
-    const shown: Figure[] = rows.flatMap((r) => FIELDS.map((f) => fieldOf(r, f)));
+    const shown: Figure[] = rows.flatMap((r) => FIELDS.map((f) => fieldOf(r, f, r.against ? 'laggards' : 'contributors')));
     const ids = new Set(shown.flatMap((f) => f.notes));
     const source = sourceOf(rows);
     // W-152 (amendment 4 of ticket check 26): with a refused-joins note, each of the two notes is protected when a printed
@@ -384,13 +385,13 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
         text: piece.continued ? `${piece.list.title} (continued)` : piece.list.title, name: C24_NAMES.sectionLabel(piece.list.id),
       });
       const rowH = [m.headerH, ...piece.rows.map((r) => m.heights.get(r) as number)];
-      slide.addTable([c24Headers(scope).map(headerCell), ...piece.rows.map((r) => rowCells(r, isMarked(r)))], {
+      slide.addTable([c24Headers(scope, piece.list).map(headerCell), ...piece.rows.map((r) => rowCells(r, isMarked(r), piece.list.id))], {
         ...inchBox({ x, y: piece.y + L.labelH, w, h: rowH.reduce((a, b) => a + b, 0) }),
         colW: m.colW.map((c) => c / 72), rowH: rowH.map((h) => h / 72), fontFace: FONT, fontSize: typeSize('table'),
         margin: C21_LAYOUT.table.margin, autoPage: false, objectName: C24_NAMES.table(piece.list.id),
       });
       piece.rows.forEach((r, i) => {
-        FIELDS.forEach((f, c) => figures.push({ key: fieldOf(r, f).key, page, cell: `${piece.list.id}:${i + 1}:${c + 1}`, list: piece.list.id, text: displayText(fieldOf(r, f).display) + (f === 'xirr' && isMarked(r) ? C24_BASE_MARKER : '') }));
+        FIELDS.forEach((f, c) => figures.push({ key: fieldOf(r, f, piece.list.id).key, page, cell: `${piece.list.id}:${i + 1}:${c + 1}`, list: piece.list.id, text: displayText(fieldOf(r, f, piece.list.id).display) + (f === 'xirr' && isMarked(r) ? C24_BASE_MARKER : '') }));
       });
     }
   });

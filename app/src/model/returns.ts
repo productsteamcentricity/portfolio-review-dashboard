@@ -148,8 +148,15 @@ export type ContributionRow = {
   allocationPct: Value<number>;
   /** The line's XIRR ('pct'). */
   xirr: Value<number>;
-  /** allocationPct x xirr / 100, percentage points ('pp'). */
+  /** allocationPct x xirr / 100, percentage points ('pp'), summed holding by holding. */
   contributionPp: Value<number>;
+};
+
+/** CR-0036 (item 6): a line ranked on its return against its benchmark. */
+export type LaggardRow = Omit<ContributionRow, 'contributionPp'> & {
+  /** XIRR less benchmark XIRR, or the 3Y (else 1Y) return less the category benchmark's ('pp'). */
+  againstPp: Value<number>;
+  basis: 'xirr' | '3Y' | '1Y';
 };
 
 export type Contributions = {
@@ -159,8 +166,13 @@ export type Contributions = {
   rows: ContributionRow[];
   /** Keys of the top five lines by contribution (the legacy contribLag order and ties). */
   contributors: string[];
-  /** Keys of the bottom five of the other lines. */
-  laggards: string[];
+  /** CR-0036 (item 6): the five lines furthest behind their benchmark, the furthest first; only lines behind it. A line can
+   * also be a contributor: the two lists answer different questions. */
+  laggards: LaggardRow[];
+  /** Lines with a market value that have no return against a benchmark, so are not ranked as laggards; liquid and overnight
+   * funds (`parked`) are left out of the ranking and counted apart. */
+  notRanked: number;
+  parked: number;
   /** Keys of every line with a negative contribution, most negative first. */
   drags: string[];
   /** The all-negative guard: true when no line contributes positively, so no line is called a contributor. */

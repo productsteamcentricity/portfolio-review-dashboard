@@ -120,7 +120,7 @@ export function S4Analytics({ store, state }: { store: Store; state: AppState })
   const allocation = vms?.allocation ?? null;
   const debt = vms?.debt ?? null;
   const returnsScope = returns?.scopes.find((s) => s.key === key) ?? null;
-  const baseScope = returns ? null : contributorsVMOf(null, review).scopes.find((s) => s.key === key && s.lists.some((l) => l.rows.length > 0)) ?? null;
+  const baseScope = returns ? null : contributorsVMOf(null, review, state.performance).scopes.find((s) => s.key === key && s.lists.some((l) => l.rows.length > 0)) ?? null;
   // W-78: one line while the statement slot of section 1 reports a refusal (only while that slot is usable, as the slot itself)
   const refused = baseAccepted(state) ? refusedUploadLine(state.clientUploads.soa) : null;
   return (
