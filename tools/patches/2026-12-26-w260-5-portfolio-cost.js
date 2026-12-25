@@ -17,13 +17,6 @@
 const { applyPatch } = require('../patch-lib.js');
 
 applyPatch("W-260 (CR-0036 item 7): one portfolio cost, each fund at the plan held", [
-  { label: "engine block: aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, houseShare",
-    from: [
-      "    aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, houseShareText:houseShareText, aiaOvBands:AIA_OV_BANDS,",
-    ].join('\n'),
-    to: [
-      "    aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, houseShareText:houseShareText, heldDirect:ltDirect, aiaOvBands:AIA_OV_BANDS,",
-    ].join('\n') },
   { label: "exporters: /* CR-0036 (item 7): the Cost tab's own figures; with none drawn yet, the same f",
     from: [
       "      var F='Cambria'; var REF=window.REFDATA||{};",

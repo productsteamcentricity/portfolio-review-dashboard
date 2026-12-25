@@ -127,11 +127,11 @@ applyPatch("W-260 (CR-0036 items 10, 12): the plan shown, and the basis of the d
     ].join('\n') },
   { label: "parsers: /* CR-0036 (item 10): the note of a Performance row a Direct-plan holding stands",
     from: [
-      "    return match;",
+      "    return /\\bdirect\\b/i.test(name)?a[1]:a[0];",
       "  }",
     ].join('\n'),
     to: [
-      "    return match;",
+      "    return /\\bdirect\\b/i.test(name)?a[1]:a[0];",
       "  }",
       "  /* CR-0036 (item 10): the note of a Performance row a Direct-plan holding stands in, on the tab, the slide and the sheet */",
       "  window.HELD_DIRECT_NOTE=\"d Held in the Direct plan: the figures shown are the Regular plan's, as for every fund of this table.\";",

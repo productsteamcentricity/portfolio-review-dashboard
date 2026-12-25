@@ -373,9 +373,9 @@ var __CIO_INSIGHTS = (() => {
       if (!THRESHOLD_UNITS.includes(x["unit"])) problems.push(`${key}: unknown unit ${String(x["unit"])}`);
       if (x["unit"] === "fraction" && typeof v === "number" && !(v >= 0 && v <= 1)) problems.push(`${key}: a fraction lies in 0 to 1`);
       if (typeof x["source"] !== "string" || x["source"] === "") problems.push(`${key}: source is missing`);
-      const row = { key, value: v, unit: x["unit"], source: x["source"] };
-      if (typeof x["note"] === "string") row.note = x["note"];
-      rows.push(row);
+      const row2 = { key, value: v, unit: x["unit"], source: x["source"] };
+      if (typeof x["note"] === "string") row2.note = x["note"];
+      rows.push(row2);
     }
     for (const k of THRESHOLD_KEYS) if (!seen.has(k)) problems.push(`key ${k} is missing`);
     if (problems.length > 0) throw new Error(`observation threshold table: ${problems.join("; ")}`);
@@ -854,6 +854,11 @@ var __CIO_INSIGHTS = (() => {
     }
     return out.sort((x, y) => y.pct - x.pct || byText(x.a, y.a) || byText(x.b, y.b));
   }
+  function comparedPairs(facts) {
+    if (facts.overlap.kind === "missing") return [];
+    const funds = new Map(facts.funds.map((f) => [f.key, f]));
+    return pairRows(facts.overlap.v, funds).filter((p) => !funds.get(p.a).hybrid && !funds.get(p.b).hybrid);
+  }
   function pairKind(a, b) {
     if (a.hybrid !== b.hybrid) return "hybrid-equity";
     if (a.passive === null || b.passive === null) return "unknown";
@@ -965,7 +970,8 @@ var __CIO_INSIGHTS = (() => {
         const gap3 = eq.find((f) => f.companies.kind === "missing");
         return { kind: "missing", missing: [absent("funds[].companies", `no equity fund has a company list${gap3 && gap3.companies.kind === "missing" ? ` (${gap3.companies.reason})` : ""}`)] };
       }
-      const { positions, distinct } = positionsOf(listed);
+      if (facts.equityPositions.kind === "missing") return { kind: "missing", missing: [missingFact("equityPositions", facts.equityPositions)] };
+      const { total: positions, unique: distinct } = facts.equityPositions.v;
       if (distinct === 0) return { kind: "missing", missing: [absent("funds[].companies", "the company lists name no company")] };
       const perCompany = clean(positions / distinct);
       const active = listed.filter((f) => f.passive !== true);
@@ -985,8 +991,6 @@ var __CIO_INSIGHTS = (() => {
         guards.push({ code: "index-inflates", subjects: index, effect: down ? "downgraded" : "noted" });
         if (down) severity = "watch";
       }
-      const hyb = facts.funds.filter((f) => f.hybrid).map((f) => f.key).sort();
-      if (hyb.length > 0) guards.push({ code: "hybrid-excluded", subjects: hyb, effect: "excluded" });
       const coverage = eqCr > 0 ? listedCr / eqCr : 0;
       const cls = evidenceClassOf({ coverage, asOfs: listed.map((f) => asOfOf(f.companies, facts.asOf)), reviewAsOf: facts.asOf });
       const figures = {
@@ -1041,7 +1045,7 @@ var __CIO_INSIGHTS = (() => {
       if ("missing" in book) return { kind: "missing", missing: [book.missing] };
       if (facts.overlap.kind === "missing") return { kind: "missing", missing: [missingFact("overlap", facts.overlap)] };
       const funds = new Map(facts.funds.map((f) => [f.key, f]));
-      const rows = pairRows(facts.overlap.v, funds).filter((p) => isEquityFund(funds.get(p.a)) && isEquityFund(funds.get(p.b)));
+      const rows = comparedPairs(facts);
       if (rows.length === 0) return { kind: "missing", missing: [absent("overlap", "fewer than two funds with a company list", "NOT APPLICABLE")] };
       const band = D030.pairHighPct;
       const inMatrix = new Set(rows.flatMap((p) => [p.a, p.b]));
@@ -1980,7 +1984,7 @@ var __CIO_INSIGHTS = (() => {
   var printedPct = (v) => displayRounded(v, DEFAULT_DECIMALS);
   var at2 = (v) => Math.round(v * 100) / 100;
   var ENGINE_CAP_ROUNDING = 1e-9;
-  var aboveCap = (row, cap3) => typeof row.breach === "boolean" ? row.breach : row.pct > cap3 + ENGINE_CAP_ROUNDING;
+  var aboveCap = (row2, cap3) => typeof row2.breach === "boolean" ? row2.breach : row2.pct > cap3 + ENGINE_CAP_ROUNDING;
   var CAP_MAX_DECIMALS = 9;
   function capShareDecimals(v, cap3, above) {
     if (displayRounded(v) !== displayRounded(cap3)) return 2;
@@ -2230,7 +2234,7 @@ var __CIO_INSIGHTS = (() => {
   }
   function lagOf(f, facts) {
     if (f.perf.kind !== "value") return null;
-    const row = f.perf.v;
+    const row2 = f.perf.v;
     const hs = facts.holdings.filter((h) => h.fundKey === f.key && val(h.valueCr) !== null);
     const planCr = (p) => hs.filter((h) => h.plan.kind === "value" && h.plan.v === p).reduce((t, h) => t + val(h.valueCr), 0);
     const rowPlan = planCr("direct") > planCr("regular") ? "direct" : "regular";
@@ -2239,15 +2243,15 @@ var __CIO_INSIGHTS = (() => {
     const ownTer = rowPlan === "regular" ? terR : terD;
     const tracked = isCostTracked(f);
     if (tracked && ownTer === null) return null;
-    const lagging = perfReadings(row).lagging.filter((t) => {
+    const lagging = perfReadings(row2).lagging.filter((t) => {
       var _a3;
       if (!tracked) return true;
-      const g2 = (_a3 = printedGapHundredths(row, t)) != null ? _a3 : 0;
+      const g2 = (_a3 = printedGapHundredths(row2, t)) != null ? _a3 : 0;
       return g2 > ownTer + PART2_DEFAULTS.d1CostMarginBp;
     });
     if (lagging.length < D030.persistenceTenors) return null;
     const gapsBps = {};
-    for (const t of lagging) gapsBps[t] = printedGapHundredths(row, t);
+    for (const t of lagging) gapsBps[t] = printedGapHundredths(row2, t);
     const rupeeTenor = RUPEE_TENOR_ORDER.find((t) => lagging.includes(t));
     const g = gapsBps[rupeeTenor];
     const spread = terR !== null && terD !== null ? terR - terD : null;
@@ -2366,14 +2370,14 @@ var __CIO_INSIGHTS = (() => {
       return { reading: frac <= d.readingTopRankFrac ? "earns-its-place" : frac > d.readingReviewRankFrac ? "review" : "average", basis: "rank" };
     }
     if (f.perf.kind === "value") {
-      const row = f.perf.v;
-      const { lagging } = perfReadings(row);
+      const row2 = f.perf.v;
+      const { lagging } = perfReadings(row2);
       if (lagging.length >= D030.persistenceTenors) return { reading: "review", basis: "returns" };
-      const g3 = printedGapHundredths(row, "3Y");
-      const g5 = printedGapHundredths(row, "5Y");
+      const g3 = printedGapHundredths(row2, "3Y");
+      const g5 = printedGapHundredths(row2, "5Y");
       const alphaOk = f.reading.alpha3y.kind === "missing" || f.reading.alpha3y.v > 0;
       if (g3 !== null && g5 !== null && g3 <= -PERF_06_LAG_HUNDREDTHS && g5 <= -PERF_06_LAG_HUNDREDTHS && alphaOk) return { reading: "earns-its-place", basis: "returns" };
-      if (["1Y", "3Y", "5Y"].some((t) => printedGapHundredths(row, t) !== null)) return { reading: "average", basis: "returns" };
+      if (["1Y", "3Y", "5Y"].some((t) => printedGapHundredths(row2, t) !== null)) return { reading: "average", basis: "returns" };
     }
     return { reading: "unscored", basis: "none" };
   }
@@ -2541,7 +2545,7 @@ var __CIO_INSIGHTS = (() => {
   function planPricedAt(h) {
     const p = h.product.kind === "value" ? h.product.v : null;
     const singlePlan = p === "ETF" || h.plan.kind === "missing" && h.plan.status === "NOT APPLICABLE";
-    return singlePlan ? "regular" : h.plan.kind === "value" ? h.plan.v : null;
+    return singlePlan ? "regular" : h.plan.kind === "value" ? h.plan.v : "regular";
   }
   var CIO_H2 = {
     id: "CIO-H2",
@@ -2576,7 +2580,7 @@ var __CIO_INSIGHTS = (() => {
         anyFund = true;
         const f = h.fundKey !== null ? funds.get(h.fundKey) : void 0;
         const plan = planPricedAt(h);
-        const ter = f && plan ? f.ter[plan] : void 0;
+        const ter = f ? f.ter[plan] : void 0;
         if (ter && ter.kind === "value") priced.push({ h, bps: ter.v, asOf: asOfOf(ter, facts.asOf) });
         else unpriced.push(h);
       }
@@ -3338,7 +3342,7 @@ var __CIO_INSIGHTS = (() => {
       const lines = linesOf(facts).filter((l) => l.valueCr > 0);
       if (lines.length === 0) return { kind: "missing", missing: [{ fact: "holdings", status: "NOT AVAILABLE IN SUPPLIED DATA", reason: "no line has a positive value" }] };
       const pct3 = (xs) => clean(xs.reduce((t, l) => t + l.valueCr, 0) / book.cr * 100);
-      const row = (l) => ({ key: l.key, label: l.label, valueCr: l.valueCr, pct: pct3([l]) });
+      const row2 = (l) => ({ key: l.key, label: l.label, valueCr: l.valueCr, pct: pct3([l]) });
       const liquidAtTop = isLiquidLine(lines[0]);
       const nonLiquid = (_a3 = lines.find((l) => !isLiquidLine(l))) != null ? _a3 : null;
       const p = PART2_DEFAULTS;
@@ -3357,8 +3361,8 @@ var __CIO_INSIGHTS = (() => {
         top5Pct: pct3(lines.slice(0, 5)),
         top10Pct: pct3(lines.slice(0, 10)),
         top20Pct: pct3(lines.slice(0, 20)),
-        largest: row(lines[0]),
-        largestNonLiquid: liquidAtTop && nonLiquid ? row(nonLiquid) : null,
+        largest: row2(lines[0]),
+        largestNonLiquid: liquidAtTop && nonLiquid ? row2(nonLiquid) : null,
         liquidAtTop,
         limitPct,
         top5SingleIssuerPct: top5Issuers,
@@ -3910,7 +3914,7 @@ var __CIO_INSIGHTS = (() => {
       const x = f.figures;
       const ceiling = prof.p.costCeilingBp;
       const c2 = (_b3 = (_a3 = ipsOf(det.d)) == null ? void 0 : _a3.cost) != null ? _b3 : null;
-      const row = ipsRowOf(det.d, "portCost");
+      const row2 = ipsRowOf(det.d, "portCost");
       const ips = c2 ? __spreadProps(__spreadValues({}, c2), {
         bp: clean(c2.bp),
         disclosed: { bp: clean(c2.disclosed.bp), cr: clean(c2.disclosed.cr) },
@@ -3918,12 +3922,12 @@ var __CIO_INSIGHTS = (() => {
         assumedBp: clean(c2.assumed.reduce((t, a) => t + a.bp, 0)),
         assumedBpShown: c2.assumed.length > 0 ? Math.round(c2.bp) - Math.round(c2.disclosed.bp) : 0,
         assumedCr: clean(c2.assumed.reduce((t, a) => t + a.cr, 0)),
-        breach: row ? row.breach : c2.bp > ceiling
+        breach: row2 ? row2.breach : c2.bp > ceiling
       }) : null;
       const bp = ips ? ips.bp : x.bpsOfBook;
-      const baseCr = ips ? ips.bookCr : x.baseCr;
+      const baseCr = ips ? ips.pricedCr : x.baseCr;
       const exactOver = bp - ceiling;
-      const overBp = clean(ips && row && row.breach && row.deviation !== null && row.deviation > 0 && exactOver < 5e-5 ? row.deviation : exactOver);
+      const overBp = clean(ips && row2 && row2.breach && row2.deviation !== null && row2.deviation > 0 && exactOver < 5e-5 ? row2.deviation : exactOver);
       const above = ips ? ips.breach : overBp > 0;
       const rupeesOver = clean(above && overBp > 0 ? baseCr * RUPEES_PER_CR * overBp / 1e4 : 0);
       const figures = __spreadProps(__spreadValues({}, x), { profile: prof.p.profile, ceilingBp: ceiling, overBp, rupeesOverPerYear: rupeesOver, ips });
@@ -4587,8 +4591,8 @@ var __CIO_INSIGHTS = (() => {
       if (s22.duration.kind === "missing") return { kind: "missing", missing: [missingFact("stage2.duration", s22.duration)] };
       const det = detailOf(facts);
       if ("missing" in det) return { kind: "missing", missing: [det.missing] };
-      const row = ipsRowOf(det.d, "modDur");
-      if (!row) return { kind: "missing", missing: [absent("detail.ips (modDur)", "no IPS profile row for the modified duration")] };
+      const row2 = ipsRowOf(det.d, "modDur");
+      if (!row2) return { kind: "missing", missing: [absent("detail.ips (modDur)", "no IPS profile row for the modified duration")] };
       const du = s22.duration.v;
       const directBonds = facts.holdings.filter((h) => h.product.kind === "value" && h.product.v === "BOND" && h.assetClass !== "Commodity");
       const directBondsCr = clean(directBonds.reduce((t, h) => {
@@ -4598,14 +4602,14 @@ var __CIO_INSIGHTS = (() => {
       const caveats = [{ code: "parallel-shift", subjects: ["book:debt"], effect: "noted" }];
       if (directBondsCr > 0) caveats.push({ code: "direct-bonds-no-duration", subjects: directBonds.map((h) => h.id), effect: "excluded" });
       const lossCr = clean(du.baseCr * du.years / 100);
-      const excess = clean(Math.max(0, du.years - row.max));
+      const excess = clean(Math.max(0, du.years - row2.max));
       const excessLossCr = clean(du.baseCr * excess / 100);
       const coverage = clean(du.coverageOfDebtFunds * du.lookedThrough);
       if (du.fundsWithout > 0) caveats.push({ code: "duration-not-on-file", subjects: ["book:debt"], effect: "downgraded" });
       const figures = {
         years: du.years,
-        bandMax: row.max,
-        band: row.band,
+        bandMax: row2.max,
+        band: row2.band,
         profile: det.d.profile.kind === "value" ? det.d.profile.v.profile : null,
         baseCr: du.baseCr,
         lossCr,
@@ -4624,7 +4628,7 @@ var __CIO_INSIGHTS = (() => {
         directBondsCr,
         caveats
       };
-      if (!(Number(du.years.toFixed(2)) > row.max)) return { kind: "silent", reason: `the modified duration ${du.years.toFixed(2)} years is inside the profile's band ${row.band}` };
+      if (!(Number(du.years.toFixed(2)) > row2.max)) return { kind: "silent", reason: `the modified duration ${du.years.toFixed(2)} years is inside the profile's band ${row2.band}` };
       const cls = evidenceClassOf({ coverage, asOfs: [asOfOf(s22.duration, facts.asOf)], reviewAsOf: facts.asOf });
       return {
         kind: "findings",
@@ -4639,7 +4643,7 @@ var __CIO_INSIGHTS = (() => {
           figures,
           evidence: [
             derived(facts, "i2.years", du.years, "years"),
-            derived(facts, "i2.bandMax", row.max, "years"),
+            derived(facts, "i2.bandMax", row2.max, "years"),
             derived(facts, "i2.lossCr", lossCr, "cr", coverage),
             derived(facts, "i2.lossPctOfBook", figures.lossPctOfBook, "pct"),
             derived(facts, "i2.excessYears", excess, "years"),
@@ -5582,8 +5586,7 @@ var __CIO_INSIGHTS = (() => {
       return { category: ((_a4 = fs[0].category) == null ? void 0 : _a4.trim()) || k, funds: fs.map((f) => fundRow(f, book.cr)), valueCr: cr, shareOfEquityFundsPct: clean(eqCr > 0 ? cr / eqCr * 100 : 0) };
     }).sort((a, b) => b.valueCr - a.valueCr || (a.category < b.category ? -1 : 1));
     const fundsByKey = new Map(facts.funds.map((f) => [f.key, f]));
-    const eqKeys = new Set(eq.map((f) => f.key));
-    const pairs = facts.overlap.kind === "value" ? pairRows(facts.overlap.v, fundsByKey).filter((p) => eqKeys.has(p.a) && eqKeys.has(p.b)) : [];
+    const pairs = comparedPairs(facts);
     const strategies = facts.funds.filter((f) => f.product.kind === "value" && (f.product.v === "PMS" || f.product.v === "AIF"));
     const small = subScale(linesOf(facts), book.cr).small;
     const heatFunds = [...new Set(pairs.flatMap((p) => [p.a, p.b]))].map((k) => fundsByKey.get(k)).sort(byValueThenKey);
@@ -5603,7 +5606,7 @@ var __CIO_INSIGHTS = (() => {
       pairsTotal: pairs.length,
       topPairs: pairs.slice(0, INSIGHT_DEFAULTS.topPairs),
       commonCompanies: sharedCompanies(listed).slice(0, INSIGHT_DEFAULTS.topCompanies),
-      positions: listed.length > 0 ? positionsOf(listed) : null,
+      positions: facts.equityPositions.kind === "value" ? { positions: facts.equityPositions.v.total, distinct: facts.equityPositions.v.unique } : null,
       effectiveFunds: effectiveNumber(listed.map(fundCr)),
       duplicates: { twoPlans: allOf(sel, "CIO-A5").map((f) => f.rows.holdings), twoDistributors: allOf(sel, "CIO-A7").map((f) => f.rows.holdings) },
       subScale: {
@@ -6115,7 +6118,6 @@ var __CIO_INSIGHTS = (() => {
   // app/src/insights/language/bank/same-job.ts
   var a1View = (f) => {
     const x = f.figures;
-    const hyb = guardOf(f, "hybrid-excluded");
     return {
       listed: x.fundsWithList,
       funds: x.equityFunds,
@@ -6126,9 +6128,7 @@ var __CIO_INSIGHTS = (() => {
       cr: f.affectedValueCr,
       indexFunds: guardOf(f, "index-inflates") !== void 0,
       few: x.perCompany * 2 >= x.fundsWithList,
-      hybrids: hyb ? hyb.subjects.length : null,
-      names: rowNames(f),
-      indexLowers: x.perCompanyActive !== null && roundTo(x.perCompanyActive, 1) < roundTo(x.perCompany, 1)
+      names: rowNames(f)
     };
   };
   var vh = (v) => v.per >= 3;
@@ -6153,31 +6153,28 @@ var __CIO_INSIGHTS = (() => {
     names: (v) => v.names,
     headline: { kind: "ratio", path: "per", label: "positions per company" },
     claim: [
-      { id: "a1.c.own", fits: (v) => hi(v) && v.few, sentences: ["{count:listed} equity funds holding {money:cr} own {count:positions} positions in only {count:companies} companies."] },
-      { id: "a1.c.down", fits: hi, sentences: ["{money:cr} across {count:listed} equity funds comes down to {count:companies} companies, held through {count:positions} positions."] },
-      { id: "a1.c.but", fits: (v) => hi(v) && v.few, sentences: ["The {count:listed} equity funds, {money:cr} between them, hold {count:positions} positions but only {count:companies} different companies."] },
-      { id: "a1.c.behind", fits: (v) => hi(v) && v.few, sentences: ["Behind {count:listed} equity funds and {money:cr} sit only {count:companies} companies, bought {count:positions} times between them."] },
-      { id: "a1.c.reach", fits: (v) => !hi(v) || !v.few, sentences: ["{count:listed} equity funds holding {money:cr} reach {count:companies} companies through {count:positions} positions."] },
+      { id: "a1.c.own", fits: (v) => hi(v) && v.few, sentences: ["The equity, looked through, is {count:positions} stock positions in only {count:companies} companies, with {money:cr} of it in {count:listed} equity funds."] },
+      { id: "a1.c.down", fits: hi, sentences: ["With {money:cr} across {count:listed} equity funds, the equity looked through comes down to {count:companies} companies, held through {count:positions} stock positions."] },
+      { id: "a1.c.but", fits: (v) => hi(v) && v.few, sentences: ["The equity, looked through, holds {count:positions} stock positions but only {count:companies} different companies; {count:listed} equity funds carry {money:cr} of it."] },
+      { id: "a1.c.behind", fits: (v) => hi(v) && v.few, sentences: ["Behind {count:listed} equity funds of {money:cr} and the rest of the equity sit only {count:companies} companies, bought {count:positions} times."] },
+      { id: "a1.c.reach", fits: (v) => !hi(v) || !v.few, sentences: ["The equity, looked through, reaches {count:companies} companies through {count:positions} stock positions, with {money:cr} of it in {count:listed} equity funds."] },
       // W-223: one more plain phrasing for companies that are not few, so books of that kind do not all open alike
-      { id: "a1.c.through", fits: (v) => hi(v) && !v.few, sentences: ["{count:listed} equity funds hold {money:cr} through {count:positions} positions in {count:companies} companies."] },
-      { id: "a1.c.twice", fits: (v) => !hi(v) || !v.few, sentences: ["{money:cr} sits in {count:listed} equity funds whose {count:positions} positions come to {count:companies} companies."] }
+      { id: "a1.c.through", fits: (v) => hi(v) && !v.few, sentences: ["{count:listed} equity funds hold {money:cr}; the equity looked through is {count:positions} stock positions in {count:companies} companies."] },
+      { id: "a1.c.twice", fits: (v) => !hi(v) || !v.few, sentences: ["{money:cr} sits in {count:listed} equity funds, and the {count:positions} stock positions of the equity looked through come to {count:companies} companies."] }
     ],
     evidence: [
-      { id: "a1.e.held", sentences: ["On average a company sits in {ratio:per} of the funds."] },
+      { id: "a1.e.held", sentences: ["On average a company is held {ratio:per} times."] },
       { id: "a1.e.each", sentences: ["Each company is bought {ratio:per} times on average."] }
     ],
     notes: [
       { id: "a1.n.indexpair", guard: "index-inflates", fits: (v) => {
         var _a3, _b3, _c2, _d, _e;
-        return v.indexLowers && ((_c2 = (_b3 = (_a3 = v.children) == null ? void 0 : _a3.a2) == null ? void 0 : _b3.indexPairs) != null ? _c2 : 0) > 1 && ((_e = (_d = v.children) == null ? void 0 : _d.a2) == null ? void 0 : _e.sameMarketOnly) === false;
-      }, sentences: ["Index funds account for part of it: without them a company is held {ratio:perActive} times, and {count:children.a2.indexPairs} of the close pairs set an index fund against an active one, the same market rather than two active fees."] },
-      { id: "a1.n.indexstill", guard: "index-inflates", fits: (v) => v.perActive !== null && !v.indexLowers, sentences: ["The index funds do not explain it: without them a company is still held {ratio:perActive} times."] },
-      { id: "a1.n.index", guard: "index-inflates", fits: (v) => v.indexLowers, sentences: ["Index funds account for part of the repetition: without them a company is held {ratio:perActive} times."] },
-      { id: "a1.n.index2", guard: "index-inflates", fits: (v) => v.perActive === null, sentences: ["Index funds account for part of the repetition across the {count:listed} funds."] },
-      { id: "a1.n.hybrid", guard: "hybrid-excluded", sentences: ["{count:hybrids} hybrid funds are left out of the count, their equity being only part of each fund."] }
+        return ((_c2 = (_b3 = (_a3 = v.children) == null ? void 0 : _a3.a2) == null ? void 0 : _b3.indexPairs) != null ? _c2 : 0) > 1 && ((_e = (_d = v.children) == null ? void 0 : _d.a2) == null ? void 0 : _e.sameMarketOnly) === false;
+      }, sentences: ["Index funds account for part of it, and {count:children.a2.indexPairs} of the close pairs set an index fund against an active one, the same market rather than two active fees."] },
+      { id: "a1.n.index2", guard: "index-inflates", sentences: ["Index funds account for part of the repetition across the {count:listed} funds."] }
     ],
     moderate: [
-      { id: "a1.m.cover", sentences: ["The count is on the {count:listed} of {count:funds} equity funds looked through, {share:coverage} of their value."] }
+      { id: "a1.m.cover", sentences: ["{count:listed} of the {count:funds} equity funds are looked through, {share:coverage} of their value."] }
     ],
     implication: A1_IMPLICATIONS,
     parent: {
@@ -6193,7 +6190,7 @@ var __CIO_INSIGHTS = (() => {
       implication: [
         { id: "sj.i.category", fits: bigCategory, sentences: ["With {share:children.a3.shareEq} of the equity fund money in {name:children.a3.category}, the {count:listed} schemes are closer to one {name:children.a3.category} position than to {count:listed} separate choices."] },
         ...A1_IMPLICATIONS.map((p) => __spreadProps(__spreadValues({}, p), { id: p.id.replace("a1.", "sj."), fits: (v) => p.fits(v) && !bigCategory(v) })),
-        { id: "sj.i.effect", fits: (v) => hi(v) && !v.indexFunds && !bigCategory(v), sentences: ["In effect the {money:cr} holds the same {count:companies} companies {ratio:per} times over and pays a separate manager each time."] }
+        { id: "sj.i.effect", fits: (v) => hi(v) && !v.indexFunds && !bigCategory(v), sentences: ["In effect the portfolio holds the same {count:companies} companies {ratio:per} times over and pays a separate manager each time."] }
       ],
       discussion: [
         { id: "sj.d.few", sentences: ["The question is how few of the {count:listed} funds would hold the same {count:companies} companies."] },
@@ -7319,7 +7316,7 @@ var __CIO_INSIGHTS = (() => {
     return {
       pos: f.severity === "positive",
       rupees: x.rupeesPerYear,
-      base: c2 ? c2.bookCr : x.baseCr,
+      base: c2 ? c2.pricedCr : x.baseCr,
       bps: c2 ? c2.bp : x.bpsOfBook,
       ceiling: x.ceilingBp,
       over: positive(x.overBp),
@@ -7339,7 +7336,7 @@ var __CIO_INSIGHTS = (() => {
       asm: c2 ? positive(c2.assumedBpShown) : null,
       asmCr: c2 ? positive(c2.assumedCr) : null,
       // the disclosed-only split is said only when it is not the whole book again (one figure printed twice says nothing)
-      discOnly: c2 !== null && asm.length === 0 && c2.disclosed.cr > 0 && money(c2.disclosed.cr) !== money(c2.bookCr),
+      discOnly: c2 !== null && asm.length === 0 && c2.disclosed.cr > 0 && money(c2.disclosed.cr) !== money(c2.pricedCr),
       asmWhat: asm.length > 0 ? asm.map((a) => ASSUMED_WHAT[a.group]).join(" and ") : null,
       discWhat: ((_b3 = c2 == null ? void 0 : c2.disclosedGroups) != null ? _b3 : ["mutual funds"]).join(" and ") || "mutual funds",
       nilCr: c2 ? positive((_c2 = c2.nilFundCr) != null ? _c2 : 0) : null,
@@ -7354,9 +7351,9 @@ var __CIO_INSIGHTS = (() => {
   var SPLIT_ASSUMED = "Disclosed ratios on {money:discCr} of {text:discWhat} give {bps:disc} of the portfolio; the fee the cost section assumes for {text:asmWhat} on {money:asmCr} gives {bps:asm}, not disclosed.";
   var SPLIT_DISCLOSED = "All of it comes from disclosed ratios, on {money:discCr} of {text:discWhat}.";
   var NIL = [
-    ["n", (v) => v.nilOnly, "{money:nilCr} in funds with no ratio is counted at nil."],
+    ["n", (v) => v.nilOnly, "{money:nilCr} in funds with no ratio is left out."],
     ["o", (v) => v.outOnly, "{money:outCr} of {text:outWhat} is not included: the cost section counts it neither as disclosed nor as assumed."],
-    ["no", (v) => v.nilOut, "{money:nilCr} in funds with no ratio is counted at nil, and {money:outCr} of {text:outWhat} is not included."]
+    ["no", (v) => v.nilOut, "{money:nilCr} in funds with no ratio is left out, and {money:outCr} of {text:outWhat} is not included."]
   ];
   function withSplit(id, fits, first2) {
     const base = [
@@ -8004,8 +8001,6 @@ var __CIO_INSIGHTS = (() => {
       small: p.subScale.lines.length > 0 ? { n: p.subScale.lines.length, cr: p.subScale.valueCr } : null,
       twoPlans: dup(p.duplicates.twoPlans),
       twoDists: dup(p.duplicates.twoDistributors),
-      withList: p.equityFunds.withList,
-      partList: p.equityFunds.withList < p.equityFunds.count,
       hybridsOut: ((_g = p.hybridsLeftOut) != null ? _g : 0) > 0 ? p.hybridsLeftOut : null,
       hybridName: fundName((_i = (_h = p.hybridsLeftOutLabels) == null ? void 0 : _h[0]) != null ? _i : ""),
       onePair: p.pairsTotal === 1,
@@ -8020,10 +8015,8 @@ var __CIO_INSIGHTS = (() => {
     { id: "p2.l.spread", fits: (v) => v.cats > 1, sentences: ["The {money:eqCr} in equity funds, {sharepct:eqShare} of the portfolio, is spread over {count:eq} funds in {count:cats} categories."] }
   ];
   var HOLDINGS = [
-    { id: "p2.h.resolve", fits: (v) => !v.partList, sentences: ["Their {count:positions} stock positions resolve to {count:distinct} companies."] },
-    { id: "p2.h.between", fits: (v) => !v.partList, sentences: ["Between them they hold {count:positions} stock positions in {count:distinct} companies."] },
-    // W-205 (sentences): the base of the counts is named when not every fund has a holdings list
-    { id: "p2.h.list", fits: (v) => v.partList, sentences: ["{count:withList} of the {count:eq} funds have a holdings list: their {count:positions} stock positions resolve to {count:distinct} companies."] }
+    { id: "p2.h.resolve", sentences: ["Looked through, the {count:positions} stock positions of the equity resolve to {count:distinct} companies."] },
+    { id: "p2.h.between", sentences: ["The equity, looked through, is {count:positions} stock positions in {count:distinct} companies."] }
   ];
   var OVERLAP = [
     { id: "p2.o.all", fits: (v) => v.allBand !== null, sentences: ["All {count:pairs} fund pairs share {pct:allBand} or more of their holdings."] },
@@ -8033,8 +8026,8 @@ var __CIO_INSIGHTS = (() => {
     { id: "p2.o.one", fits: (v) => v.noneAtLow && v.onePair, sentences: ["The one fund pair, {name:topPair.a} and {name:topPair.b}, shares no more than a small part of its holdings."] }
   ];
   var LEFT_OUT = [
-    { id: "p2.x.hybrid1", fits: (v) => v.hybridsOut === 1, sentences: ["Pairs with {name:hybridName}, the one hybrid fund that the overlap matrix holds, are left out here, as on page 1; the matrix shows them."] },
-    { id: "p2.x.hybrid", fits: (v) => v.hybridsOut !== null && v.hybridsOut > 1, sentences: ["Pairs with any of the {count:hybridsOut} hybrid funds that the overlap matrix holds are left out here, as on page 1; the matrix shows them."] }
+    { id: "p2.x.hybrid1", fits: (v) => v.hybridsOut === 1, sentences: ["Pairs with {name:hybridName}, the one hybrid fund with a company list, are left out here, as on page 1."] },
+    { id: "p2.x.hybrid", fits: (v) => v.hybridsOut !== null && v.hybridsOut > 1, sentences: ["Pairs with any of the {count:hybridsOut} hybrid funds with a company list are left out here, as on page 1."] }
   ];
   var COST = [
     { id: "p2.c.of", sentences: ["Of about {inr:disclosed} a year in disclosed fund costs, {inr:regular} is the premium of Regular over Direct plans, going by the scheme names."] },
@@ -8108,7 +8101,7 @@ var __CIO_INSIGHTS = (() => {
   }
   function sameJobNeutralLine(p) {
     const { v, names } = viewOf2(p);
-    const r = renderSentence("The {count:eq} equity funds hold {count:distinct} companies between them, with no repetition across funds large enough to mark duplication.", v, { items: {}, names });
+    const r = renderSentence("The equity, looked through, is in {count:distinct} companies, with no repetition across the {count:eq} equity funds large enough to mark duplication.", v, { items: {}, names });
     return r ? r.text : null;
   }
   function qualityNeutralLine(p) {
@@ -8174,11 +8167,11 @@ var __CIO_INSIGHTS = (() => {
   function foldSentence(f) {
     var _a3, _b3, _c2, _d;
     const fig = f.figures;
-    const row = (k) => f.rows.funds.find((r2) => r2.key === k);
+    const row2 = (k) => f.rows.funds.find((r2) => r2.key === k);
     let tpl = null;
     let view = {};
     if (f.testId === "CIO-X1") {
-      const r2 = row(fig.largest);
+      const r2 = row2(fig.largest);
       view = { name: fundName((_a3 = r2 == null ? void 0 : r2.label) != null ? _a3 : String(fig.largest)), cr: (_b3 = r2 == null ? void 0 : r2.valueCr) != null ? _b3 : null };
       tpl = "{name:name} is also the largest equity fund in the portfolio.";
     }
@@ -8253,13 +8246,13 @@ var __CIO_INSIGHTS = (() => {
   function sovereignItem(facts) {
     const d = facts == null ? void 0 : facts.detail;
     if (!d) return null;
-    const row = ipsRowOf(d, "snIssuer");
-    if (!row || !row.breach || row.actual === null || d.debt.kind === "missing") return null;
+    const row2 = ipsRowOf(d, "snIssuer");
+    if (!row2 || !row2.breach || row2.actual === null || d.debt.kind === "missing") return null;
     const top = [...d.debt.v.issuers].sort((a, b) => b.pct - a.pct)[0];
-    if (!top || !SOVEREIGN.test(top.label) || Math.abs(top.pct - row.actual) > 5e-3) return null;
+    if (!top || !SOVEREIGN.test(top.label) || Math.abs(top.pct - row2.actual) > 5e-3) return null;
     const r = renderSentence(
       "{name:issuer} paper is {sharepct:pct} of the debt, above the {sharepct:limit} the IPS table allows one issuer; sovereign debt is not read against that limit.",
-      { issuer: top.label, pct: row.actual, limit: row.max },
+      { issuer: top.label, pct: row2.actual, limit: row2.max },
       { items: {}, names: [top.label] }
     );
     return r ? { text: r.text, findingIds: [], evidence: [], links: [], names: [top.label], rules: ["CIO-F1"] } : null;
@@ -8342,6 +8335,7 @@ var __CIO_INSIGHTS = (() => {
   }
 
   // app/src/engine/cost.ts
+  var heldPlanOf = (name) => isDirectKey(name) ? "direct" : "regular";
   function erLookup(table) {
     const norm = (k) => k.replace(/Fund of Funds/gi, "FoF").replace(/Fund of Fund/gi, "FoF");
     const stripPay = (k) => String(k).replace(/\s*\((?:G|B|D|IDCW[^)]*|MD|QD|HD|AD|DD|WD|FN|Growth|Bonus|Div(?:idend)?|Payout|Reinv[^)]*)\)\s*$/i, "").trim().toLowerCase();
@@ -8608,6 +8602,13 @@ var __CIO_INSIGHTS = (() => {
 
   // app/src/engine/returns/portfolio-returns.ts
   var WEIGHTED_RETURN_LABEL = "weighted average return of current holdings";
+
+  // app/src/config/fund-house-cap.ts
+  var row = thresholds_default.rows.find((r) => r.key === "amc_cap_pct");
+  if (!row || !(row.value > 0 && row.value <= 100)) throw new Error("observations/thresholds.json gives no fund-house cap (amc_cap_pct)");
+  var FUND_HOUSE_CAP_PCT = row.value;
+  var fundHouseBand = () => `0-${FUND_HOUSE_CAP_PCT}%`;
+  var FUND_HOUSE_CAP_TOKEN = "fund-house cap";
 
   // app/src/engine/match/amc.ts
   var AMC_DISPLAY = /* @__PURE__ */ new Map([
@@ -8946,7 +8947,7 @@ var __CIO_INSIGHTS = (() => {
           snSector: "0-35%",
           snStock: "0-10%",
           snScheme: "0-10%",
-          snAMC: "0-25%",
+          snAMC: "fund-house cap",
           closedEnded: "0-15%",
           reEstate: "0%",
           cashEq: "0-5%",
@@ -9007,7 +9008,7 @@ var __CIO_INSIGHTS = (() => {
           snSector: "0-35%",
           snStock: "0-10%",
           snScheme: "0-10%",
-          snAMC: "0-25%",
+          snAMC: "fund-house cap",
           closedEnded: "0-25%",
           reEstate: "0%",
           cashEq: "0-10%",
@@ -9068,7 +9069,7 @@ var __CIO_INSIGHTS = (() => {
           snSector: "0-35%",
           snStock: "0-10%",
           snScheme: "0-20%",
-          snAMC: "0-25%",
+          snAMC: "fund-house cap",
           closedEnded: "0-35%",
           reEstate: "0-10%",
           cashEq: "0-15%",
@@ -9173,7 +9174,9 @@ var __CIO_INSIGHTS = (() => {
       const at = `profile ${String(q.id)}`;
       if (!PROFILE_IDS.includes(id)) continue;
       if (q.name !== PROFILE_NAMES[id]) errs.push(`${at}: name is not "${PROFILE_NAMES[id]}"`);
-      const lim = q.limits && typeof q.limits === "object" ? q.limits : {};
+      const lim = __spreadValues({}, q.limits && typeof q.limits === "object" ? q.limits : {});
+      if (lim.snAMC === FUND_HOUSE_CAP_TOKEN) lim.snAMC = fundHouseBand();
+      else if ("snAMC" in lim) errs.push(`${at}: limit snAMC is "${FUND_HOUSE_CAP_TOKEN}", the one value of the cap, never a number here`);
       for (const k of Object.keys(lim)) if (!IPS_KEYS.includes(k)) errs.push(`${at}: unknown limit "${k}"`);
       for (const k of IPS_KEYS) {
         if (!(k in lim)) {
@@ -9306,20 +9309,21 @@ var __CIO_INSIGHTS = (() => {
     for (const v of vals) if (v.kind === "value") s3 = s3 + v.v;
     return { value: present(s3, unit, __spreadProps(__spreadValues({}, prov), { method: `sum of ${members.length} merged folios` })), gap: false };
   }
-  function mergedXirr(members, pick, total, prov) {
-    let w = 0;
-    let c2 = 0;
+  var SAME_RATE = 1e-6;
+  function mergedXirr(members, pick, prov) {
+    const have3 = [];
     for (const m of members) {
       const x = pick(m);
-      if (x.kind === "value" && m.cmv.kind === "value" && m.cmv.v !== 0) {
-        w += x.v * m.cmv.v;
-        c2 += m.cmv.v;
-      }
+      if (x.kind === "value") have3.push({ x: x.v, cmv: m.cmv.kind === "value" ? m.cmv.v : 0 });
     }
-    if (!(c2 > 0)) return pick(members[0]);
-    const coverage = total > 0 ? c2 / total : 1;
-    const extra = coverage < 1 - 1e-12 && coverage >= 0 ? { coverage } : void 0;
-    return present(w / c2, "pct", __spreadProps(__spreadValues({}, prov), { method: `market-value-weighted over ${members.length} merged folios` }), extra);
+    if (have3.length === 0) return { value: pick(members[0]), rate: pick(members[0]) };
+    const same2 = have3.every((h) => Math.abs(h.x - have3[0].x) <= SAME_RATE);
+    const c2 = have3.reduce((s3, h) => s3 + h.cmv, 0);
+    const rate = c2 > 0 ? present(have3.reduce((s3, h) => s3 + h.x * h.cmv, 0) / c2, "pct", __spreadProps(__spreadValues({}, prov), { method: `for the contribution only: ${members.length} merged folios, each at its own XIRR` })) : present(have3[0].x, "pct", prov);
+    if (same2 && have3.length === members.length) {
+      return { value: present(have3[0].x, "pct", __spreadProps(__spreadValues({}, prov), { method: `the one XIRR ${members.length} merged folios state` })), rate };
+    }
+    return { value: missing(STATUS.NOT_AVAILABLE, same2 ? `${members.length} folios are merged and not every one has an XIRR, and there are no transactions to pool` : `${members.length} folios with different XIRRs are merged, and there are no transactions to pool`, prov), rate };
   }
   var MERGED_DAYS_TOLERANCE = 1;
   function mergedDateAndDays(members, prov) {
@@ -9554,9 +9558,8 @@ var __CIO_INSIGHTS = (() => {
         };
       });
       const cmv = sumAll(ms, (m) => m.cmv, "cr", "market value", "E-02", prov).value;
-      const total = cmv.kind === "value" ? cmv.v : 0;
       const inv = sumAll(ms, (m) => m.invested, "cr", "invested value", "KI-007", prov).value;
-      const x = mergedXirr(ms, (m) => m.xirr, total, prov), b = mergedXirr(ms, (m) => m.bmXirr, total, prov);
+      const x = mergedXirr(ms, (m) => m.xirr, prov).value, b = mergedXirr(ms, (m) => m.bmXirr, prov).value;
       const dd = mergedDateAndDays(ms, prov);
       const pd = dd.purchaseDate.kind === "value" ? ms.find((m) => m.purchaseDate.kind === "value" && m.purchaseDate.v === dd.purchaseDate.v).h.purchaseDate : g[0].purchaseDate;
       const v = (y) => y.kind === "value" ? y.v : null;
@@ -9692,11 +9695,11 @@ var __CIO_INSIGHTS = (() => {
       const m = gap2(STATUS.NOT_AVAILABLE, "the page carries no Expense Ratio file");
       return { regular: m, direct: m };
     }
-    const row = h.perfKey ? er.byKey(String(h.perfKey)) : er.byName(String(h.name));
+    const row2 = h.perfKey ? er.byKey(String(h.perfKey)) : er.byName(String(h.name));
     const prov = { sources: ["MF_ER_TABLE"], method: "insights legacy adapter: the Expense Ratio file (engine/cost.ts erLookup), base ratio in basis points" };
     if (input.erAsOf) prov.asOf = input.erAsOf;
     const one = (x, plan) => typeof x === "number" && Number.isFinite(x) ? have2(Math.round(x * 1e4 * 1e6) / 1e6, "bp", prov) : gap2(STATUS.NOT_AVAILABLE, `the Expense Ratio file gives no ${plan} base ratio for this scheme`);
-    return { regular: one(row == null ? void 0 : row.r, "Regular"), direct: one(row == null ? void 0 : row.d, "Direct") };
+    return { regular: one(row2 == null ? void 0 : row2.r, "Regular"), direct: one(row2 == null ? void 0 : row2.d, "Direct") };
   }
   var MF_BUCKET = /^(Equity|Debt|Hybrid|Commodity) MF\b/;
   function perfIndex(model, dd) {
@@ -9752,17 +9755,17 @@ var __CIO_INSIGHTS = (() => {
       bench = doc && doc.benchmark !== null ? (_a3 = bs.find((b) => normBench(b.label) === normBench(doc.benchmark))) != null ? _a3 : null : null;
       if (!bench) benchWhy = "benchmark not identified: the group has several benchmark rows and none is the one the benchmark table names for the fund's category";
     }
-    const row = { key: r.key ? String(r.key) : `name:${String(best.h.name)}`, name: String(best.h.name), category: cat, bench: bench ? String(bench.label) : null };
-    if (benchWhy) row.benchWhy = benchWhy;
+    const row2 = { key: r.key ? String(r.key) : `name:${String(best.h.name)}`, name: String(best.h.name), category: cat, bench: bench ? String(bench.label) : null };
+    if (benchWhy) row2.benchWhy = benchWhy;
     for (const [t, f, b] of [["1Y", "r1y", "bm1y"], ["3Y", "r3y", "bm3y"], ["5Y", "r5y", "bm5y"]]) {
       const fv = num((_b3 = r.r) == null ? void 0 : _b3[t]);
-      if (fv !== null) row[f] = fv;
+      if (fv !== null) row2[f] = fv;
       const bv = bench ? num((_c2 = bench.r) == null ? void 0 : _c2[t]) : null;
-      if (bv !== null) row[b] = bv;
+      if (bv !== null) row2[b] = bv;
     }
     const prov = { sources: ["MF_PERF", "BENCH_RET"], method: `${METHOD} performance sheet (computeReview performance)` };
     if (best.hit.asOn) prov.asOf = best.hit.asOn;
-    return have2(row, "pct", prov);
+    return have2(row2, "pct", prov);
   }
   function overlapOf(model, rows, ref, normCo, stocks, dd) {
     var _a3, _b3;
@@ -10010,15 +10013,15 @@ var __CIO_INSIGHTS = (() => {
     return have2([...out.values()].sort((a, b) => byText5(a.holdingId, b.holdingId)), "cr", { sources: [], method: `${METHOD} look-through exclusions (equityAnalytics.excluded, debtAnalytics.excluded)` });
   }
   function housesOf(model) {
-    var _a3, _b3, _c2;
+    var _a3, _b3, _c2, _d;
     const a = model.amc;
     if (!a || !(Number(a.mfTotal) > 0)) return gap2(STATUS.NOT_AVAILABLE, "the scope holds no mutual fund");
     const ng = a.notGiven && a.notGiven.count ? Number((_b3 = (_a3 = a.notGiven.cmv) != null ? _a3 : a.notGiven.cr) != null ? _b3 : 0) || 0 : 0;
     return have2({
-      capPct: 20,
+      capPct: (_c2 = num(a.capPct)) != null ? _c2 : FUND_HOUSE_CAP_PCT,
       bookCr: Number(a.mfTotal),
       notGivenCr: ng,
-      houses: ((_c2 = a.rows) != null ? _c2 : []).map((r) => {
+      houses: ((_d = a.rows) != null ? _d : []).map((r) => {
         var _a4;
         return { key: String((_a4 = r.key) != null ? _a4 : r.amc), name: String(r.amc), cr: Number(r.cmv) || 0, pct: Number(r.pct) || 0, breach: typeof r.breach === "boolean" ? r.breach : null };
       })
@@ -10156,11 +10159,10 @@ var __CIO_INSIGHTS = (() => {
     );
   }
   function costOf(input, rows) {
-    var _a3, _b3, _c2, _d, _e, _f;
+    var _a3, _b3, _c2, _d, _e, _f, _g;
     const c2 = input.cost;
     if (!c2 || c2.dist) return null;
     const er = input.erTable ? erLookup(input.erTable) : null;
-    const plan = c2.isRegular ? "regular" : "direct";
     const byName = new Map(c2.schemes.map((s3) => [s3.name, s3]));
     const cmvOf = /* @__PURE__ */ new Map();
     const prodOf = /* @__PURE__ */ new Map();
@@ -10175,10 +10177,14 @@ var __CIO_INSIGHTS = (() => {
     const groups = /* @__PURE__ */ new Set();
     const notCounted = { PMS: 0, AIF: 0 };
     let total = 0;
+    const pricedCr = [...cmvOf].reduce((t, [name, cr]) => {
+      var _a4;
+      return t + (((_a4 = byName.get(name)) == null ? void 0 : _a4.er) == null ? 0 : cr);
+    }, 0);
     for (const [name, cr] of cmvOf) {
       const s3 = byName.get(name);
       if (!s3) return null;
-      const wt = cr / book;
+      const wt = pricedCr > 0 ? cr / pricedCr : 0;
       if (s3.er === null || s3.er === void 0) {
         const pr = (_c2 = prodOf.get(name)) != null ? _c2 : "";
         if (/\bpms\b|portfolio management/i.test(pr)) notCounted.PMS += cr;
@@ -10208,11 +10214,12 @@ var __CIO_INSIGHTS = (() => {
         assumed.AIF.bp += s3.er * wt * 1e4;
         continue;
       }
-      const row = er ? (
+      const row2 = er ? (
         /* the section's own lookup key */
         (_f = er.byKey((_e = (_d = rows.find((h) => String(h.name) === name)) == null ? void 0 : _d.perfKey) != null ? _e : "")) != null ? _f : er.byName(name)
       ) : null;
-      const file = row ? plan === "regular" ? row.r : row.d : null;
+      const key = (_g = rows.find((h) => String(h.name) === name)) == null ? void 0 : _g.perfKey;
+      const file = row2 ? heldPlanOf(name) === "direct" && !(key && isDirectKey(String(key))) ? row2.d : row2.r : null;
       if (typeof file === "number" && Math.abs(file - s3.er) < 1e-12) {
         disclosedBp += s3.er * wt * 1e4;
         disclosedCr += cr;
@@ -10225,8 +10232,8 @@ var __CIO_INSIGHTS = (() => {
     const ORDER = ["MF", "SIF", "PMS", "AIF", "Other"];
     const full = input.scopeKey === "family" && typeof c2.fullWtdSum === "number" ? c2.fullWtdSum : total;
     return {
-      plan,
       bookCr: book,
+      pricedCr,
       bp: full * 1e4,
       disclosed: { bp: disclosedBp, cr: disclosedCr },
       assumed: ["PMS", "AIF"].map((g) => ({ group: g, cr: assumed[g].cr, feeBp: g === "PMS" ? 150 : 250, bp: assumed[g].bp })).filter((x) => x.cr > 0),
@@ -10260,8 +10267,8 @@ var __CIO_INSIGHTS = (() => {
   };
   var TABLE = [
     // A1 many funds, few companies
-    { re: /^a1\.distinctCompanies$/, make: L("Distinct companies held through the equity funds", "count", "lookthrough") },
-    { re: /^a1\.positions$/, make: L("Company positions across the equity funds", "count", "lookthrough") },
+    { re: /^a1\.distinctCompanies$/, make: L("Different companies in the equity looked through", "count", "lookthrough") },
+    { re: /^a1\.positions$/, make: L("Stock positions in the equity looked through", "count", "lookthrough") },
     { re: /^a1\.perCompany$/, make: L("Positions per distinct company", "ratio", "lookthrough") },
     { re: /^a1\.effectiveFunds$/, make: L("Effective number of equity funds (by value)", "ratio", "base") },
     { re: /^a1\.equityFundsCr$/, make: L("Amount in every equity fund, with a holdings list or not", "amount", "base") },
@@ -10390,7 +10397,7 @@ var __CIO_INSIGHTS = (() => {
     { re: /^h2c\.assumedBp$/, make: L("Of which the fee the cost section assumes for PMS and AIF", "bp-book", "cost") },
     { re: /^h2c\.disclosedCr$/, make: L("Amount priced at disclosed ratios", "amount", "cost") },
     { re: /^h2c\.assumedCr$/, make: L("Amount priced at the fee the cost section assumes for PMS and AIF", "amount", "cost") },
-    { re: /^h2c\.nilCr$/, make: L("Amount in funds with no ratio, counted at nil", "amount", "cost") },
+    { re: /^h2c\.nilCr$/, make: L("Amount in funds with no ratio, left out", "amount", "cost") },
     { re: /^h2c\.notCountedCr$/, make: L("PMS and AIF money the cost row does not include", "amount", "cost") },
     { re: /^h2c\.ceilingBp$/, make: L("Cost ceiling (IPS profile)", "limit", "ips") },
     { re: /^h2c\.overBp$/, make: L("Above the ceiling", "bp-book", "cost") },
@@ -11686,8 +11693,8 @@ var __CIO_INSIGHTS = (() => {
       const l = figureLabelOf(e.metric, ctx.name);
       if (!l) {
         const g = all2.find((f) => f.evidence.includes(e));
-        const row = g ? evidenceRowsOf(__spreadProps(__spreadValues({}, g), { evidence: [e] }))[0] : void 0;
-        return row ? [{ label: row.label, value: row.value, base: row.base, source: row.source, asOf: row.asOf, id: e.metric, testId: g.testId, num: e.value, unit: e.unit }] : [];
+        const row2 = g ? evidenceRowsOf(__spreadProps(__spreadValues({}, g), { evidence: [e] }))[0] : void 0;
+        return row2 ? [{ label: row2.label, value: row2.value, base: row2.base, source: row2.source, asOf: row2.asOf, id: e.metric, testId: g.testId, num: e.value, unit: e.unit }] : [];
       }
       const share2 = e.unit === "ratio" && !["ratio", "count", "text"].includes(l.base);
       const srcs = ctx.sourcesOf(l.source, e.metric, all2);
@@ -12669,6 +12676,7 @@ var __CIO_INSIGHTS = (() => {
   // app/src/engine/mf-analysis.ts
   var CAPPAIRS = [["mid cap", "midcap"], ["small cap", "smallcap"], ["large cap", "largecap"], ["flexi cap", "flexicap"], ["multi cap", "multicap"], ["micro cap", "microcap"], ["mid small", "midsmall"]];
   var CAP_RE = CAPPAIRS.map(([a, b]) => [new RegExp(`\\b${a}\\b`, "g"), b]);
+  var MAP = performance_default.equityGroups.flatMap((g) => g.members);
 
   // data/owner/tax-rules.json
   var tax_rules_default = {
@@ -14535,7 +14543,7 @@ var __CIO_INSIGHTS = (() => {
     names: (v) => [v.profile],
     headline: { kind: "money", path: "excessLoss", label: "lost on the duration beyond the band, for a rise of 100 basis points" },
     claim: [
-      { id: "i2.c.beyond", fits: (v) => !v.supporting, sentences: ["The debt funds' modified duration is {text:years} years, {text:excess} beyond the {text:max} the {name:profile} profile allows."] },
+      { id: "i2.c.beyond", fits: (v) => !v.supporting, sentences: ["The modified duration of the debt, counting the debt part of any hybrid fund, is {text:years} years, {text:excess} beyond the {text:max} the {name:profile} profile allows."] },
       { id: "i2.c.longer", fits: (v) => !v.supporting, sentences: ["At {text:years} years, the debt runs {text:excess} years longer than the {name:profile} profile's ceiling of {text:max}."] },
       { id: "i2.c.rate", fits: (v) => !v.supporting, sentences: ["Rate sensitivity is above the {name:profile} profile's limit: a modified duration of {text:years} years against a ceiling of {text:max} years."] },
       { id: "i2.c.just", fits: (v) => v.supporting, sentences: ["Modified duration is {text:years} years, just over the {name:profile} profile's {text:max}; the part beyond it costs about {money:excessLoss} for a rise of 100 basis points."] }
@@ -14577,7 +14585,7 @@ var __CIO_INSIGHTS = (() => {
   var mfMonitor = "MF Monitor modified duration of each debt fund";
   STAGE2_LABELS["CIO-I2"] = {
     figures: {
-      years: { label: "Modified duration of the debt funds", base: "the debt funds with a duration figure, by value", source: mfMonitor, kind: "years" },
+      years: { label: "Modified duration of the debt", base: "the debt funds and the debt part of hybrid funds with a duration figure, by value", source: mfMonitor, kind: "years" },
       bandMax: { label: "Ceiling of the profile's duration band", base: "the IPS profile", source: "IPS profile", kind: "years" },
       lossCr: { label: "Loss for a rise of 100 basis points in yields", base: "the debt funds with a duration figure", source: mfMonitor, kind: "money" },
       lossPctOfBook: { label: "That loss as a share of the portfolio", base: "the portfolio", source: mfMonitor, kind: "sharepct" },
@@ -14972,27 +14980,19 @@ var __CIO_INSIGHTS = (() => {
   var DAGGER = String.fromCharCode(8224);
   var DOUBLE_DAGGER = String.fromCharCode(8225);
   var SECTION = String.fromCharCode(167);
-  var SLEEVE_WORDS = "an asset or product row of several holdings pools their transactions, at 90% cover or more";
-  var SLEEVE_WORDS_DECK = "asset and product rows of several holdings pool their transactions (90% cover)";
-  var GRAND_WORDS = "the Grand Total is weighted by market value";
-  var GRAND_IRR_WORDS = "the Grand Total takes all this client's transactions";
+  var SLEEVE_WORDS = "a row of several holdings, the Grand Total included, pools their transactions, at 90% cover or more, and is NA below that";
+  var SLEEVE_WORDS_DECK = "rows of several holdings and the Grand Total pool their transactions (90% cover, else NA)";
   var XIRR_CAPTION = {
-    base: `XIRR and BMXIRR: each holding's row is the base file's figure; ${SLEEVE_WORDS}; ${GRAND_WORDS}.`,
-    baseIrr: `XIRR and BMXIRR: each holding's row is the base file's figure; ${SLEEVE_WORDS}; ${GRAND_IRR_WORDS}.`,
+    base: `XIRR and BMXIRR: each holding's row is the base file's figure; ${SLEEVE_WORDS}.`,
     /** W-186 (D213): every holding's row from the IRR file. */
-    all: `XIRR and BMXIRR: each holding's row is from the IRR file's transactions for this client; ${SLEEVE_WORDS}; ${GRAND_WORDS}.`,
-    allIrr: `XIRR and BMXIRR: each holding's row is from the IRR file's transactions for this client; ${SLEEVE_WORDS}; ${GRAND_IRR_WORDS}.`,
+    all: `XIRR and BMXIRR: each holding's row is from the IRR file's transactions for this client; ${SLEEVE_WORDS}.`,
     /** W-186 (D213): some holding's row from the IRR file, and the table is not wholly from it. */
-    rows: `XIRR and BMXIRR: the rows marked ${SECTION} are from the IRR file's transactions for this client; the other holdings' rows are the base file's figures; ${SLEEVE_WORDS}; ${GRAND_WORDS}.`,
-    rowsIrr: `XIRR and BMXIRR: the rows marked ${SECTION} are from the IRR file's transactions for this client; the other holdings' rows are the base file's figures; ${SLEEVE_WORDS}; ${GRAND_IRR_WORDS}.`
+    rows: `XIRR and BMXIRR: the rows marked ${SECTION} are from the IRR file's transactions for this client; the other holdings' rows are the base file's figures; ${SLEEVE_WORDS}.`
   };
   var XIRR_CAPTION_DECK = {
-    base: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; ${SLEEVE_WORDS_DECK}; ${GRAND_WORDS}.`,
-    baseIrr: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; ${SLEEVE_WORDS_DECK}; ${GRAND_IRR_WORDS}.`,
-    all: `XIRR and benchmark XIRR (BMXIRR): each holding's row is from the transactions file for this client; ${SLEEVE_WORDS_DECK}; ${GRAND_WORDS}.`,
-    allIrr: `XIRR and benchmark XIRR (BMXIRR): each holding's row is from the transactions file for this client; ${SLEEVE_WORDS_DECK}; ${GRAND_IRR_WORDS}.`,
-    rows: `XIRR and benchmark XIRR (BMXIRR): the rows marked ${SECTION} are from the transactions file for this client; the other holdings' rows are the portfolio file's figures; ${SLEEVE_WORDS_DECK}; ${GRAND_WORDS}.`,
-    rowsIrr: `XIRR and benchmark XIRR (BMXIRR): the rows marked ${SECTION} are from the transactions file for this client; the other holdings' rows are the portfolio file's figures; ${SLEEVE_WORDS_DECK}; ${GRAND_IRR_WORDS}.`
+    base: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; ${SLEEVE_WORDS_DECK}.`,
+    all: `XIRR and benchmark XIRR (BMXIRR): each holding's row is from the transactions file for this client; ${SLEEVE_WORDS_DECK}.`,
+    rows: `XIRR and benchmark XIRR (BMXIRR): the rows marked ${SECTION} are from the transactions file for this client; the other holdings' rows are the portfolio file's figures; ${SLEEVE_WORDS_DECK}.`
   };
 
   // app/src/exports/pptx/components/C-08-asset-allocation.ts
@@ -15395,7 +15395,7 @@ var __CIO_INSIGHTS = (() => {
     "p.h1": "What do the Regular plans give the family for the {inr:h1} a year they cost above their Direct plans?",
     "p.h2": "Is the {inr:paid} a year the funds disclose in fees, {bps:bp} of the money priced, what the family expects to pay?",
     // W-229 (W1): the funds with a company list, the ones the positions are counted in, at the point's own value
-    "p.sj": "Do the {count:n} equity funds with a company list, {money:cr}, each hold companies the others lack, when their {count:pos} positions are in {count:co} companies?",
+    "p.sj": "Do the {count:n} equity funds with a company list, {money:cr}, each hold companies the others lack, when the {count:pos} stock positions of the equity looked through are in {count:co} companies?",
     "p.a4": "Does each of the {count:n} lines under {sharepct:floor} of the portfolio, {money:cr} between them, have a role of its own?",
     "p.e1": "Is the {sharepct:eff} of the portfolio that moves with equity markets, against {sharepct:lab} labelled equity, the exposure the family intends?",
     // W-229 (W7): a question about the gap, with the tax as context; never a sale presumed
@@ -16351,9 +16351,9 @@ var __CIO_INSIGHTS = (() => {
         var _a4;
         return __spreadValues(__spreadValues({ header: H[k], key: k, width: (_a4 = WIDE[k]) != null ? _a4 : 14 }, k === "text" || k === "engine" || k === "holdings" || k === "note" ? { style: WRAP } : {}), k === "ids" ? { hidden: true } : {});
       }),
-      rows: rows.map((row) => P1_COLS.map((c2) => {
+      rows: rows.map((row2) => P1_COLS.map((c2) => {
         var _a4;
-        return (_a4 = row[c2]) != null ? _a4 : null;
+        return (_a4 = row2[c2]) != null ? _a4 : null;
       })),
       freeze: { rows: 1, cols: 0 },
       filter: true
@@ -16388,9 +16388,9 @@ var __CIO_INSIGHTS = (() => {
     return {
       name: SHEETS.cioPage2,
       columns: P2_COLS.map((k) => __spreadValues({ header: H[k], key: k, width: k === "text" ? 80 : k === "a" || k === "b" || k === "note" ? 40 : 16 }, k === "text" || k === "note" ? { style: WRAP } : {})),
-      rows: rows.map((row) => P2_COLS.map((c2) => {
+      rows: rows.map((row2) => P2_COLS.map((c2) => {
         var _a4;
-        return (_a4 = row[c2]) != null ? _a4 : null;
+        return (_a4 = row2[c2]) != null ? _a4 : null;
       })),
       freeze: { rows: 1, cols: 0 },
       filter: true

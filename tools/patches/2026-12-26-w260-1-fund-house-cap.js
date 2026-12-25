@@ -130,7 +130,7 @@ applyPatch("W-260 (CR-0036 item 1): one fund house cap", [
       "    aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, aiaOvBands:AIA_OV_BANDS,",
     ].join('\n'),
     to: [
-      "    aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, houseShareText:houseShareText, aiaOvBands:AIA_OV_BANDS,",
+      "    aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, houseShareText:houseShareText, heldDirect:ltDirect, aiaOvBands:AIA_OV_BANDS,",
     ].join('\n') },
   { label: "exporters: if(a.breaches.length) return a.breaches.map(function(b){return b.amc+\" (\"+ENGINE",
     from: [

@@ -16,11 +16,11 @@ const { applyPatch } = require('../patch-lib.js');
 applyPatch("W-260 (CR-0036 item 6): laggards by return against benchmark", [
   { label: "engine block: /* CR-0036: the benchmark a holding's 3Y or 1Y return is set against in the lagg",
     from: [
-      "    return o?o.name:g.bench[0];",
+      "    return (e&&/debt/i.test(e.category||\"\")&&!/debt/i.test(c))?(\"Debt \"+h.perfSrc):c;",
       "  }",
     ].join('\n'),
     to: [
-      "    return o?o.name:g.bench[0];",
+      "    return (e&&/debt/i.test(e.category||\"\")&&!/debt/i.test(c))?(\"Debt \"+h.perfSrc):c;",
       "  }",
       "  /* CR-0036: the benchmark a holding's 3Y or 1Y return is set against in the laggards: its Performance category's own, the new",
       "     dashboard's table (app/src/config/performance.json); null where that table names none (a global fund, a fund of funds, a",

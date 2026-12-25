@@ -48,6 +48,7 @@ const NETWORK = [/\bfetch\s*\(/, /XMLHttpRequest/, /\bWebSocket\b/, /\bEventSour
 const ENGINE_KEYS = ['palette', 'FONT', 'amcDisplay', 'amcKey', 'normalize', 'matchInstrument', 'matchPMS', 'perfDated', 'perfNote', 'resolveBench',
   'benchmarkFor', 'bucketDefs', 'parseBaseRows', 'assetLabel', 'computeReview', 'computeTaxation', 'taxClassOf', 'taxClassify',
   'taxApplyAssumptions', 'taxAssumeFor', 'taxDefaults', 'xirr', 'aiaCompute', 'aiaWeights', 'aiaAmcCap', 'aiaOvBands', 'fmt',
+  'riskBenchmarks', 'houseShareText', 'heldDirect',   /* CR-0036 */
   'buildPPTX', 'buildXLSX', 'parsers', 'insights'];   /* insights: CR-0020 (W-206), the shared insight engine */
 const PARSER_KEYS = ['parseEquitySide', 'parseDebtSide', 'parseMonitor', 'parseSIF', 'parsePMS', 'parseIRR', 'fmtDate',
   'parseAdditionalDebt', 'parseSOA'];

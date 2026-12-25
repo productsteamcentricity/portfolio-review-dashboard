@@ -69,12 +69,14 @@ applyPatch("W-260 (CR-0036 items 3, 4, 5): peer sets, one benchmark map and the 
     to: [
       "      var _CAT_ALIAS={'large cap fund':'Large Cap','large cap':'Large Cap','large cap funds':'Large Cap','mid cap fund':'Mid Cap','mid cap':'Mid Cap','mid cap funds':'Mid Cap','small cap fund':'Small Cap','small cap':'Small Cap','small cap funds':'Small Cap','large & mid cap fund':'Large & Mid Cap','large and mid cap fund':'Large & Mid Cap','large & mid cap funds':'Large & Mid Cap','large & mid cap':'Large & Mid Cap','flexi cap fund':'Flexi Cap','flexi cap funds':'Flexi Cap','flexi cap':'Flexi Cap','multi cap fund':'Multi Cap','multi cap funds':'Multi Cap','multi cap':'Multi Cap','focused fund':'Focused','focused funds':'Focused','focused':'Focused','elss':'ELSS','tax saver':'ELSS','contra fund':'Contra','contra':'Contra','contra funds':'Contra','value fund':'Value','value funds':'Value','value':'Value','dividend yield fund':'Dividend Yield','dividend yield funds':'Dividend Yield','dividend yield':'Dividend Yield','sectoral / thematic':'Thematic/Sectoral','sectoral/thematic':'Thematic/Sectoral','thematic':'Thematic/Sectoral','sectoral':'Thematic/Sectoral','sectoral / thematic funds':'Thematic/Sectoral','index fund / etf':'Index','index fund/etf':'Index','index fund':'Index','etf':'Index','index':'Index','index funds':'Index'};",
     ].join('\n') },
-  { label: "exporters: }",
+  { label: "exporters: return null;",
     from: [
+      "        return null;",
       "      }",
       "      var _CAT_BMS={'Large Cap':['Nifty 50 - TRI','Nifty 100 - TRI'],'Large & Mid Cap':['Nifty 500 - TRI'],'Flexi Cap':['Nifty 500 - TRI'],'Multi Cap':['Nifty 500 - TRI'],'Focused':['Nifty 500 - TRI'],'Contra':['Nifty 500 - TRI'],'Value':['Nifty 500 - TRI'],'Dividend Yield':['Nifty 500 - TRI'],'ELSS':['Nifty 500 - TRI'],'Thematic/Sectoral':['Nifty 500 - TRI'],'Mid Cap':['Nifty Midcap 150 - TRI'],'Small Cap':['Nifty Smallcap 250 - TRI'],'Index':['Nifty 50 - TRI','Nifty 100 - TRI','Nifty 500 - TRI']};",
     ].join('\n'),
     to: [
+      "        return null;",
       "      }",
     ].join('\n') },
   { label: "exporters: var dispCat=window.MFA_GATE.peerCategory((h.category&&h.category.trim())?h.categ",
