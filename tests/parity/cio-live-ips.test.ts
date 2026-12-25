@@ -14,15 +14,16 @@ import { quoteOf, type Quote } from '../helpers/allocation-quotes.ts';
 import { liveScopeModel, liveSide, liveText } from './cio-both.ts';
 import { runLive, type BookInput } from './both-live.ts';
 import { bookById } from './both-books.ts';
+import { roundShare4 } from '../../app/src/engine/ips.ts';
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- the live page is untyped JavaScript
 const PARTICULARS: Record<string, string> = { effEq: 'Equity', effDebt: 'Debt', reit: 'REITs/ INVITs', commodity: 'Commodities (Gold &amp; Others)' };
 const sentences = (t: string): string[] => t.split('\n').map((l) => l.replace(/^(- |\d+\. )/, '')).flatMap((l) => l.split(/(?<=\.)\s+(?=[A-Z0-9])/));
-/** The status of a row by the band and the actual (percent), as the IPS tab reads it. */
+/** The status of a row by the band and the actual (percent), as the IPS tab reads it: at four decimals (KI-550, CR-0033). */
 function sideOf(actualPct: number, band: string): Quote['side'] {
   const m = /^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)%$/.exec(band) ?? /^()(\d+(?:\.\d+)?)%$/.exec(band);
   if (!m) throw new Error(`band ${band}`);
-  const lo = m[1] === '' ? 0 : Number(m[1]), hi = Number(m[2]), shown = Number(actualPct.toFixed(2));
+  const lo = m[1] === '' ? 0 : Number(m[1]), hi = Number(m[2]), shown = roundShare4(actualPct);
   if (shown >= lo && shown <= hi) return 'inside';
   return hi === 0 ? 'none' : shown > hi ? 'above' : 'below';
 }

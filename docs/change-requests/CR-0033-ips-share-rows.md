@@ -2,7 +2,8 @@
 
 - **Asked:** the Moderator's decisions D274 and D280, applying the owner's ruling "Only above is a breach" (22 Dec 2026) to the IPS
   share rows; the open point KI-550 (review V-220, found by W-251).
-- **Status:** in review (W-257, branch `fix/ips-share-rows` from `origin/main` `9892c9c`, 25 Dec 2026).
+- **Status:** merged 25 Dec 2026, PR #288 (W-257, branch `fix/ips-share-rows` from `origin/main` `9892c9c`). Follow-ups:
+  [CR-0034](CR-0034-share-beside-edge.md).
 - **Why:** one rule for one row on both dashboards, on the IPS tab, the IPS slide and the CIO pages, and a printed figure and distance
   on the side of the verdict, as CR-0029 set for the cost row.
 
@@ -15,8 +16,15 @@
 | Status | "Within", or the signed distance beyond the edge at two decimals; in the case above, at four from the four-decimal figure: "+0.0040%", "-0.0040%" |
 | CIO pages | the rows' verdicts are the IPS table's; the five limits they judge (stock, sector, fund house, scheme, issuer; decision D270) and the debt issuer table use the same four decimals; a share printed beside a limit it is above prints at one decimal, or two, or four, the first that shows it above |
 
-The cost row (CR-0029) and the years row (modified duration) keep their rules and their prints. The category allocation table of
-CR-0025 is another table and is not changed.
+**The exact cut.** The rounding adds a ten-millionth of the figure (CR-0029), so the cut is not 0.00005 points everywhere. Above
+the top of a band a share is outside from 0.0000495 points above an edge of 5%, 0.000044 above 60% and 0.00004 above 100%; below the
+bottom, from 0.0000505 points below an edge of 5% to 0.00006 below 100%. A share 0.0001 points beyond any edge is outside.
+
+**Whose decision.** The owner's ruling is "Only above is a breach". Applying it to these rows at four decimals (D274, D280) is the
+Moderator's decision; the owner can overturn it.
+
+The cost row (CR-0029) and the years row (modified duration, KI-563) keep their rules and their prints. The category allocation table of
+CR-0025 follows in CR-0034.
 
 ## Where
 

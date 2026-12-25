@@ -49,7 +49,7 @@ export const CIO_E2: CioTest = {
       const r = ips.rows.find((x) => x.key === key);
       if (!r || r.actual === null || r.unit !== 'pct') continue;
       const side = r.breach ? (r.actual > r.max ? 'above' : 'below') : null;
-      const edgePct = side === 'above' ? r.actual - r.max : side === 'below' ? r.min - r.actual : Math.min(r.max - r.actual, r.min > 0 ? r.actual - r.min : Infinity);
+      const edgePct = side === 'above' ? r.actual - r.max : side === 'below' ? r.min - r.actual : Math.max(0, Math.min(r.max - r.actual, r.min > 0 ? r.actual - r.min : Infinity)); // a share the four-decimal verdict puts on an edge has no distance, never a negative one
       rows.push({ key, label: E2_LABEL[key]!, pct: clean(r.actual), minPct: r.min, maxPct: r.max, band: bandText(r), side, edgePct: clean(edgePct), edgeCr: clean((edgePct / 100) * book.cr) });
     }
     if (rows.length === 0) return { kind: 'missing', missing: [absent('detail.ips.rows', 'the IPS table computes no allocation row for this scope')] };

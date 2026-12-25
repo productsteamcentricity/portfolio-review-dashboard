@@ -33,7 +33,8 @@ import {
 import { ipsBandText, parseIpsRange, type IpsKey } from '../../../app/src/engine/ips-rows.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { deckOf } from '../../exports/pptx/sheet-deck.ts';
-import { buildAllocationVM, ipsVMOf, type IpsVM } from '../../../app/src/views/ips-vm.ts';
+import { buildAllocationVM, ipsActualText, ipsStatusText, ipsVMOf, type IpsVM } from '../../../app/src/views/ips-vm.ts';
+import { aboveIpsMax } from '../../../app/src/insights/exposure.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import { buildScreenDeck } from '../../../app/src/exports/pptx/screen-deck.ts';
 import { C12_NAMES, c12Texts, renderC12 } from '../../../app/src/exports/pptx/components/C-12-ips-compliance.ts';
@@ -350,6 +351,24 @@ describe('CR-0025: the category allocation against the model', () => {
     assert.equal(buildAllocationVM(loaded, a, 'lakh').rows.find((x) => x.id === 'debt-liquid')!.diffMoney, '50.00');
   });
 
+  test('W-258 (KI-550\'s rule): the actual against its range at four decimals, printed on the verdict\'s side', () => {
+    const base = resolveIps(BALANCED, NO_IPS_OVERRIDES);
+    const { store } = storeWith();
+    const a0 = categoryActuals(store.get().review!.holdings, store.get().review!.totals);
+    const at = (pct: number, min: number | null, max: number | null): [string, string] => {
+      const value = (id: string) => ({ target: id === 'debt-liquid' ? 10 : 5, min: id === 'debt-liquid' ? min : null, max: id === 'debt-liquid' ? max : null });
+      const loaded: ResolvedIps = { ...base, profileAllocationLoaded: true, anyTarget: true, categories: base.categories.map((c) => ({ ...c, value: value(c.id), profileValue: value(c.id) })) };
+      const vm = buildAllocationVM(loaded, { ...a0, totalCr: 100, byRow: { ...a0.byRow, 'debt-liquid': pct } }, 'crore');
+      const r = vm.rows.find((x) => x.id === 'debt-liquid')!;
+      return [r.actual, r.state];
+    };
+    for (const [pct, min, max, actual, state] of [
+      [10, 0, 10, '10.00%', 'within'], [10.00004, 0, 10, '10.00%', 'within'], [10.0001, 0, 10, '10.0001%', 'breach'], [10.004, 0, 10, '10.0040%', 'breach'], [10.006, 0, 10, '10.01%', 'breach'],
+      [4.996, 5, null, '4.9960%', 'breach'], [4.99996, 5, null, '5.00%', 'within'], [4.99, 5, null, '4.99%', 'breach'], [80, 5, null, '80.00%', 'within'], [0, null, 10, '0.00%', 'within'],
+      [10.004, null, null, '10.00%', 'none'],
+    ] as const) assert.deepEqual(at(pct, min, max), [actual, state], `${pct} against ${min} to ${max}`);
+  });
+
   test('the analyst\'s own targets on a profile with none loaded: the table shows them, marked, with the profile\'s "not set"', () => {
     const { store } = storeWith();
     store.dispatch({ type: 'ips-category', id: 'debt-liquid', value: { target: 20, min: null, max: null } });
@@ -358,5 +377,43 @@ describe('CR-0025: the category allocation against the model', () => {
     assert.deepEqual([a.shown, row.own, row.profileTarget, row.diffBps], [true, true, 'not set', '+500']);
     assert.ok(a.notes[0]!.endsWith("The targets shown are the analyst's own."));
     assert.equal(a.rows.find((x) => x.id === 'hybrid')!.target, '—');
+  });
+});
+
+describe('W-258: a percent band the analyst types with many decimals', () => {
+  const vmFor = (share: number, min: number, max: number) => {
+    const r = resolveIps(BALANCED, { limits: { effEq: { min, max } }, categories: {} }).limits.effEq;
+    return { band: r.band, actual: ipsActualText(share / 100, 'pct', r.band), status: ipsStatusText(share / 100, r.band, 'pct'), cio: aboveIpsMax(share, r.max) };
+  };
+  test('the band reads at four decimals on every page, and the verdict is on the band as printed', () => {
+    assert.deepEqual(vmFor(33.33333, 33.33333, 60), { band: '33.3333-60%', actual: '33.3333%', status: 'Within', cio: false });
+    assert.deepEqual(vmFor(33.33338, 0, 33.33336), { band: '0-33.3334%', actual: '33.33%', status: 'Within', cio: false });
+    assert.deepEqual(vmFor(33.3336, 0, 33.33336), { band: '0-33.3334%', actual: '33.3336%', status: '+0.0002%', cio: true });
+    assert.deepEqual(vmFor(33.336, 0, 33.3366), { band: '0-33.3366%', actual: '33.3360%', status: 'Within', cio: false }, 'inside, and never printed above the edge');
+  });
+  test('around every edge of up to seven decimals: no nil distance outside, no figure across the printed edge', () => {
+    let n = 0;
+    for (const edge of [1 / 3, 33.33333, 33.33336, 33.33335, 12.3456789, 7.1234, 7.125, 66.66666, 99.99999]) for (let j = -900; j <= 900; j++) {
+      const share = edge + j * 0.00001;
+      for (const [min, max] of [[0, edge], [edge, 100]] as const) {
+        const { band, actual, status, cio } = vmFor(share, min, max);
+        const e = parseIpsRange(band)!, a = Number(actual.slice(0, -1));
+        n++;
+        if (status === 'Within') { assert.ok(a >= e.min && a <= e.max, `${share} ${band} ${actual} ${status}`); assert.equal(cio, false); continue; }
+        assert.ok(a < e.min || a > e.max, `${share} ${band} ${actual} ${status}`);
+        assert.notEqual(Number(status!.slice(0, -1)), 0, `${share} ${band} ${status}`);
+        assert.equal(cio, a > e.max);
+      }
+    }
+    assert.equal(n, 32418);
+  });
+  test('a category\'s range reads and is judged at four decimals too', () => {
+    const r = resolveIps(BALANCED, { limits: {}, categories: { 'debt-liquid': { target: 20, min: 1 / 3, max: 33.33336 } } });
+    assert.deepEqual(r.categories.find((c) => c.id === 'debt-liquid')!.value, { target: 20, min: 0.3333, max: 33.3334 });
+  });
+  test('the change is named as the band reads, and a band that reads as the profile\'s own is no change', () => {
+    const r = resolveIps(BALANCED, { limits: { effEq: { min: 1 / 3, max: 60 } }, categories: {} });
+    assert.deepEqual(r.changes, ['Equity 40-60% to 0.3333-60%']);
+    assert.equal(resolveIps(BALANCED, { limits: { effEq: { min: 40.00000001, max: 60 } }, categories: {} }).adjusted, false);
   });
 });

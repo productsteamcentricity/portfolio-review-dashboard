@@ -2733,7 +2733,9 @@ var __CIO_INSIGHTS = (() => {
     const limit = below ? beside.limit : beside;
     if (typeof limit !== "number" || !Number.isFinite(limit) || pct3 === limit) return sharePct(pct3);
     const shown = Number(pct3.toFixed(2));
-    if (shown === limit) return (roundTo(pct3, 4) - limit) * (below ? -1 : 1) > 0 ? `${grouped(pct3, 4)}%` : sharePct(limit);
+    const beyond = (roundTo(pct3, 4) - limit) * (below ? -1 : 1) > 0;
+    if (shown === limit) return beyond ? `${grouped(pct3, 4)}%` : sharePct(limit);
+    if (beyond && (shown - limit) * (below ? -1 : 1) < 0) return `${grouped(pct3, 4)}%`;
     const side = Math.sign(shown - limit);
     if (Math.sign(roundTo(pct3, 1) - roundTo(limit, 1)) === side) return sharePct(pct3);
     return `${grouped(shown, 2)}%`;
@@ -4066,7 +4068,7 @@ var __CIO_INSIGHTS = (() => {
         const r = ips.rows.find((x) => x.key === key);
         if (!r || r.actual === null || r.unit !== "pct") continue;
         const side = r.breach ? r.actual > r.max ? "above" : "below" : null;
-        const edgePct = side === "above" ? r.actual - r.max : side === "below" ? r.min - r.actual : Math.min(r.max - r.actual, r.min > 0 ? r.actual - r.min : Infinity);
+        const edgePct = side === "above" ? r.actual - r.max : side === "below" ? r.min - r.actual : Math.max(0, Math.min(r.max - r.actual, r.min > 0 ? r.actual - r.min : Infinity));
         rows.push({ key, label: E2_LABEL[key], pct: clean(r.actual), minPct: r.min, maxPct: r.max, band: bandText(r), side, edgePct: clean(edgePct), edgeCr: clean(edgePct / 100 * book.cr) });
       }
       if (rows.length === 0) return { kind: "missing", missing: [absent("detail.ips.rows", "the IPS table computes no allocation row for this scope")] };
@@ -7195,6 +7197,7 @@ var __CIO_INSIGHTS = (() => {
     ]
   };
   var cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+  var edgeOf = (r) => r === null || r.side === null ? null : r.side === "above" ? r.maxPct : { limit: r.minPct, below: true };
   var e2View = (f) => {
     var _a3, _b3, _c2, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r;
     const x = f.figures;
@@ -7222,6 +7225,8 @@ var __CIO_INSIGHTS = (() => {
       aWhere: a.maxPct === 0 ? `, where the ${x.profile} profile allows none` : ` ${a.side === "below" ? "below the bottom" : "above the top"} of the ${x.profile} profile's ${a.band} band`,
       aNil: a.maxPct === 0,
       bNil: b !== null && b.maxPct === 0,
+      beside: edgeOf(a),
+      beside2: edgeOf(b),
       is: /s$/.test(a.label) ? "are" : "is",
       is2: /s$/.test((_g = b == null ? void 0 : b.label) != null ? _g : "") ? "are" : "is",
       same2: b !== null && money(b.edgeCr) === money(a.edgeCr),
@@ -7250,18 +7255,19 @@ var __CIO_INSIGHTS = (() => {
     names: (v) => [v.profile],
     headline: { kind: "share", path: "pct", label: "of the portfolio in the row furthest outside its band" },
     claim: [
-      { id: "e2.c.above", fits: (v) => e2Out(v) && !v.aNil && !v.two && v.side === "above", sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across} above the top of the {text:band} band the {text:profile} profile sets."] },
-      { id: "e2.c.below", fits: (v) => e2Out(v) && !v.two && v.side === "below", sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across} short of the bottom of the {text:band} band the {text:profile} profile sets."] },
+      // KI-545: the share of a row outside its band prints beside the edge it is beyond, on the verdict's side (format.ts sharePctBeside)
+      { id: "e2.c.above", fits: (v) => e2Out(v) && !v.aNil && !v.two && v.side === "above", sentences: ["{text:Row} {text:is} {sharepct:pct:beside} of the portfolio, {money:gapCr:across} above the top of the {text:band} band the {text:profile} profile sets."] },
+      { id: "e2.c.below", fits: (v) => e2Out(v) && !v.two && v.side === "below", sentences: ["{text:Row} {text:is} {sharepct:pct:beside} of the portfolio, {money:gapCr:across} short of the bottom of the {text:band} band the {text:profile} profile sets."] },
       // W-205 round 2 (D246 N5): a nil band is a limit of none, never "the top of the nil band"
-      { id: "e2.c.nil", fits: (v) => e2Out(v) && v.aNil && !v.two, sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across}, where the {text:profile} profile allows none."] },
-      { id: "e2.c.nil2", fits: (v) => e2Out(v) && v.aNil && v.two && !v.bNil, sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across}, where the {text:profile} profile allows none.", "{text:Row2} {text:is2} {sharepct:pct2}, {money:gap2Cr:across} [?bAbove above the top][?bBelow below the bottom] of its band."] },
-      { id: "e2.c.nil2n", fits: (v) => e2Out(v) && v.aNil && v.two && v.bNil, sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across}, where the {text:profile} profile allows none.", "{text:Row2} {text:is2} {sharepct:pct2}, {money:gap2Cr:across}, where it allows none as well."] },
+      { id: "e2.c.nil", fits: (v) => e2Out(v) && v.aNil && !v.two, sentences: ["{text:Row} {text:is} {sharepct:pct:beside} of the portfolio, {money:gapCr:across}, where the {text:profile} profile allows none."] },
+      { id: "e2.c.nil2", fits: (v) => e2Out(v) && v.aNil && v.two && !v.bNil, sentences: ["{text:Row} {text:is} {sharepct:pct:beside} of the portfolio, {money:gapCr:across}, where the {text:profile} profile allows none.", "{text:Row2} {text:is2} {sharepct:pct2:beside2}, {money:gap2Cr:across} [?bAbove above the top][?bBelow below the bottom] of its band."] },
+      { id: "e2.c.nil2n", fits: (v) => e2Out(v) && v.aNil && v.two && v.bNil, sentences: ["{text:Row} {text:is} {sharepct:pct:beside} of the portfolio, {money:gapCr:across}, where the {text:profile} profile allows none.", "{text:Row2} {text:is2} {sharepct:pct2:beside2}, {money:gap2Cr:across}, where it allows none as well."] },
       // two rows outside: the first with its band, the second as its own short sentence (at most four numbers a sentence)
-      { id: "e2.c.two", fits: (v) => e2Out(v) && !v.aNil && v.two && !v.zero2 && !v.bNil, sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across} [?aAbove above the top][?aBelow below the bottom] of the {text:band} band the {text:profile} profile sets.", "{text:Row2} {text:is2} {sharepct:pct2}, [?same2 the same amount][?diff2 {money:gap2Cr:across}] [?bAbove above the top][?bBelow below the bottom] of its band."] },
-      { id: "e2.c.twon", fits: (v) => e2Out(v) && !v.aNil && v.two && v.bNil, sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across} [?aAbove above the top][?aBelow below the bottom] of the {text:band} band the {text:profile} profile sets.", "{text:Row2} {text:is2} {sharepct:pct2}, {money:gap2Cr:across}, where the profile allows none."] },
+      { id: "e2.c.two", fits: (v) => e2Out(v) && !v.aNil && v.two && !v.zero2 && !v.bNil, sentences: ["{text:Row} {text:is} {sharepct:pct:beside} of the portfolio, {money:gapCr:across} [?aAbove above the top][?aBelow below the bottom] of the {text:band} band the {text:profile} profile sets.", "{text:Row2} {text:is2} {sharepct:pct2:beside2}, [?same2 the same amount][?diff2 {money:gap2Cr:across}] [?bAbove above the top][?bBelow below the bottom] of its band."] },
+      { id: "e2.c.twon", fits: (v) => e2Out(v) && !v.aNil && v.two && v.bNil, sentences: ["{text:Row} {text:is} {sharepct:pct:beside} of the portfolio, {money:gapCr:across} [?aAbove above the top][?aBelow below the bottom] of the {text:band} band the {text:profile} profile sets.", "{text:Row2} {text:is2} {sharepct:pct2:beside2}, {money:gap2Cr:across}, where the profile allows none."] },
       // W-205 round 2 (D246 N4): no second row at all: said plainly, once
-      { id: "e2.c.two0s", fits: (v) => e2Out(v) && !v.aNil && v.two && v.zero2 && v.same2, sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across} [?aAbove above the top][?aBelow below the bottom] of the {text:band} band the {text:profile} profile sets; with no {text:row2} at all, the portfolio is the same amount short of the bottom of the {text:row2} band."] },
-      { id: "e2.c.two0d", fits: (v) => e2Out(v) && !v.aNil && v.two && v.zero2 && v.diff2, sentences: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across} [?aAbove above the top][?aBelow below the bottom] of the {text:band} band the {text:profile} profile sets.", "With no {text:row2} at all, the portfolio is {money:gap2Cr:across} short of the bottom of the {text:row2} band."] },
+      { id: "e2.c.two0s", fits: (v) => e2Out(v) && !v.aNil && v.two && v.zero2 && v.same2, sentences: ["{text:Row} {text:is} {sharepct:pct:beside} of the portfolio, {money:gapCr:across} [?aAbove above the top][?aBelow below the bottom] of the {text:band} band the {text:profile} profile sets; with no {text:row2} at all, the portfolio is the same amount short of the bottom of the {text:row2} band."] },
+      { id: "e2.c.two0d", fits: (v) => e2Out(v) && !v.aNil && v.two && v.zero2 && v.diff2, sentences: ["{text:Row} {text:is} {sharepct:pct:beside} of the portfolio, {money:gapCr:across} [?aAbove above the top][?aBelow below the bottom] of the {text:band} band the {text:profile} profile sets.", "With no {text:row2} at all, the portfolio is {money:gap2Cr:across} short of the bottom of the {text:row2} band."] },
       // W-205: a row exactly on an edge has no rupee margin to name ("Rs 0" says nothing): it is said to sit on the edge
       { id: "e2.p.edge", fits: (v) => v.pos && v.onEdge, sentences: ["Each asset class sits inside the {text:profile} profile's bands; {text:row}, at {sharepct:pct}, is on the {text:edge} edge of its {text:band} band."] },
       { id: "e2.p.inside", fits: (v) => v.pos && !v.onEdge, sentences: ["Each asset class sits inside the {text:profile} profile's bands; the nearest to an edge is {text:row} at {sharepct:pct}, {money:gapCr} inside the {text:edge} of its {text:band} band."] },
@@ -7876,7 +7882,7 @@ var __CIO_INSIGHTS = (() => {
     "CIO-X1": { lead: ["{name:largestName}, the largest equity fund, is a Persistent underperformer."], fact: "{name:largestName}, the largest equity fund, is a Persistent underperformer." },
     // W-205 (D243.3): the allocation outside the profile's bands, a stated fact
     // W-205 round 2 (D246 N4): the row first, then its rupees beyond the band (one reading, no "which")
-    "CIO-E2": { lead: ["{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across}{text:aWhere}.", "At {sharepct:pct} of the portfolio, {text:row} {text:is} {money:gapCr:across}{text:aWhere}.", "The portfolio holds {sharepct:pct} in {text:row}, {money:gapCr:across}{text:aWhere}."], fact: "{text:Row} {text:is} {sharepct:pct} of the portfolio, {money:gapCr:across}{text:aWhere}." },
+    "CIO-E2": { lead: ["{text:Row} {text:is} {sharepct:pct:beside} of the portfolio, {money:gapCr:across}{text:aWhere}.", "At {sharepct:pct:beside} of the portfolio, {text:row} {text:is} {money:gapCr:across}{text:aWhere}.", "The portfolio holds {sharepct:pct:beside} in {text:row}, {money:gapCr:across}{text:aWhere}."], fact: "{text:Row} {text:is} {sharepct:pct:beside} of the portfolio, {money:gapCr:across}{text:aWhere}." },
     "CIO-E1": { lead: ["{sharepct:effective} of the portfolio is equity once the hybrids are counted, against {sharepct:labelled} as labelled."], fact: "Equity is {sharepct:effective} of the portfolio once the hybrids are counted, not {sharepct:labelled}." },
     "CIO-C2": { lead: ["{share:shareDirect} of the direct shares are in companies the funds already own."], fact: "{share:shareDirect} of the direct shares repeat companies the funds own." },
     "CIO-F1": { lead: ["{name:issuer} has borrowed {sharepct:pct:limit} of the debt, above the {sharepct:limit} limit for one issuer."], fact: "{name:issuer} has borrowed {sharepct:pct:limit} of the debt, above the {sharepct:limit} issuer limit." },
@@ -15264,10 +15270,11 @@ var __CIO_INSIGHTS = (() => {
     names: (v) => v.names,
     headline: { kind: "money", path: "cr", label: "held through the funds" },
     claim: [
+      // KI-562: a sector's share prints beside the limit it is above, on the verdict's side (format.ts sharePctBeside)
       { id: "b7.c.co", fits: (v) => v.company, sentences: ["{name:label} is {sharepct:pctP} of the portfolio, {money:cr}, and {share:active} of it is held through actively managed funds rather than in the client's own name."] },
       { id: "b7.c.co2", fits: (v) => v.company, sentences: ["Through actively managed funds the portfolio owns {money:cr} of {name:label}, {sharepct:pctP} of the portfolio, with {share:active} of it in their hands."] },
-      { id: "b7.c.sec", fits: (v) => v.sector, sentences: ["{name:label} is {sharepct:pctE} of the equity net of hedges, {money:cr}, and {share:active} of it is held through actively managed funds."] },
-      { id: "b7.c.sec2", fits: (v) => v.sector, sentences: ["Actively managed funds carry {share:active} of the {money:cr} in {name:label}, {sharepct:pctE} of the equity net of hedges."] }
+      { id: "b7.c.sec", fits: (v) => v.sector, sentences: ["{name:label} is {sharepct:pctE:floor} of the equity net of hedges, {money:cr}, and {share:active} of it is held through actively managed funds."] },
+      { id: "b7.c.sec2", fits: (v) => v.sector, sentences: ["Actively managed funds carry {share:active} of the {money:cr} in {name:label}, {sharepct:pctE:floor} of the equity net of hedges."] }
     ],
     evidence: [
       { id: "b7.e.via", fits: (v) => v.direct !== null, sentences: ["It reaches the portfolio through {count:products} {text:pw}, {money:direct} of it held directly."] },

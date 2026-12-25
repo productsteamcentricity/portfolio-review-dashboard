@@ -32,10 +32,11 @@ export const B7_CLAUSES: ClauseSet<B7View> = {
   testId: 'CIO-B7' as never, shape: 'share', view: b7View, names: (v) => v.names,
   headline: { kind: 'money', path: 'cr', label: 'held through the funds' },
   claim: [
+    // KI-562: a sector's share prints beside the limit it is above, on the verdict's side (format.ts sharePctBeside)
     { id: 'b7.c.co', fits: (v) => v.company, sentences: ['{name:label} is {sharepct:pctP} of the portfolio, {money:cr}, and {share:active} of it is held through actively managed funds rather than in the client\'s own name.'] },
     { id: 'b7.c.co2', fits: (v) => v.company, sentences: ['Through actively managed funds the portfolio owns {money:cr} of {name:label}, {sharepct:pctP} of the portfolio, with {share:active} of it in their hands.'] },
-    { id: 'b7.c.sec', fits: (v) => v.sector, sentences: ['{name:label} is {sharepct:pctE} of the equity net of hedges, {money:cr}, and {share:active} of it is held through actively managed funds.'] },
-    { id: 'b7.c.sec2', fits: (v) => v.sector, sentences: ['Actively managed funds carry {share:active} of the {money:cr} in {name:label}, {sharepct:pctE} of the equity net of hedges.'] },
+    { id: 'b7.c.sec', fits: (v) => v.sector, sentences: ['{name:label} is {sharepct:pctE:floor} of the equity net of hedges, {money:cr}, and {share:active} of it is held through actively managed funds.'] },
+    { id: 'b7.c.sec2', fits: (v) => v.sector, sentences: ['Actively managed funds carry {share:active} of the {money:cr} in {name:label}, {sharepct:pctE:floor} of the equity net of hedges.'] },
   ],
   evidence: [
     { id: 'b7.e.via', fits: (v) => v.direct !== null, sentences: ['It reaches the portfolio through {count:products} {text:pw}, {money:direct} of it held directly.'] },

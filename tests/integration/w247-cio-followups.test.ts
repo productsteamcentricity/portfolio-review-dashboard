@@ -111,8 +111,8 @@ describe('(1) KI-539: an amount beside a limit agrees with the verdict and a bre
 
 // ------------------------------------------------------------------------------------------------- (2) the house cap, no profile
 //   (2) review V-212: with no IPS profile chosen, the fund-house check judges the overlap section's 20.0% cap by the one rule
-//       of the five limits (the share at two decimals above the cap; the owner, 22 Dec 2026: only above is a breach). A house
-//       at 20.004% is inside the cap and prints "20.0%" (before: flagged above the cap while printing "20.0%"); at 20.006% it is
+//       of the five limits (the share at four decimals of a point above the cap, KI-550, CR-0033; the owner, 22 Dec 2026: only
+//       above is a breach). A house at 20.00004% is inside the cap; at 20.004% it is above and prints "20.0040%", at 20.006%
 //       above and prints "20.01%".
 const { CIO_B4 } = await import('../../app/src/insights/tests/cio-b4.ts');
 const { book } = await import('../helpers/insight-facts.ts');
