@@ -3139,6 +3139,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
         if (used) nHyb++;
       });
       return { avgYTM: yD>0?yN/yD:null, avgModDur: mD>0?mN/mD:null, mfCount:n, hybridCount:nHyb,
+        who:nHyb?"debt funds and the debt part of hybrid funds":"debt funds",   /* CR-0036 (item 12): the basis, beside both averages */
         basis:"Avg Modified Duration & Avg YTM are weighted by debt exposure across "+n+" pure debt"+(nHyb?" and "+nHyb+" hybrid":"")+" fund"+(n+nHyb===1?"":"s")+(nHyb?" (hybrids at their debt share)":"")+", where the MF Monitor gives the figure." };
     })();
     var debtAnalytics = {
@@ -3156,7 +3157,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
         })(),
       issuers: normArr(db_issuer,db_exp).slice(0,20),
       allPct: { sectors: pctMap(db_sector,db_exp), issuers: pctMap(db_issuer,db_exp) },   /* CR-0019 */
-      avgYTM: _dmf.avgYTM, avgModDur: _dmf.avgModDur, mfCount: _dmf.mfCount, hybridCount: _dmf.hybridCount, basis: _dmf.basis
+      avgYTM: _dmf.avgYTM, avgModDur: _dmf.avgModDur, mfCount: _dmf.mfCount, hybridCount: _dmf.hybridCount, avgWho: _dmf.who, basis: _dmf.basis
     };
 
     /* ---- OVERLAP MATRIX (MF + hybrid equity sleeves + PMS w/ stock data; ALL stored holdings, name-normalised, ACTUAL reported weights, Σ min) ---- */
@@ -3255,10 +3256,14 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
             if(seen[h.name])return; seen[h.name]=1;
             brows.push({type:"fund",name:h.name,unmatched:true,inception:"—",aum:null,r:{},mcap:{}}); return;
           }
-          if (seen[h.perfKey]) return; seen[h.perfKey]=1;
+          /* CR-0036 (item 10): the Regular list shows the Regular plan's figures for every fund; a row a Direct-plan holding stands in
+             says so */
+          var _hd=/ MF$/.test(bd.key)&&!ltDirect(h.perfKey)&&ltDirect(h.name);
+          if (seen[h.perfKey]){ if(_hd&&seen[h.perfKey]!==1) seen[h.perfKey].heldDirect=true; return; }
           var src = h.perfSrc==="PMS"?PMSP[h.perfKey]:(h.perfSrc==="AIF"?AIFP[h.perfKey]:(h.perfSrc==="SIF"?SIFP[h.perfKey]:MFP[h.perfKey]));
           brows.push({type:"fund",name:(h.perfSrc==="PMS"?h.perfKey:h.name)+perfNote(h.perfSrc,src,REF),otherDate:perfOtherDate(h.perfSrc,src,REF),key:h.perfKey,inception:src.inception,aum:src.aum,
             r:src.r||{}, mcap:src.mcap||{}, debt:src.debt||{}});
+          seen[h.perfKey]=brows[brows.length-1]; if(_hd) seen[h.perfKey].heldDirect=true;
         }); });
         // benchmark row(s) under the group — real TRI returns from BENCH_RET
         // (SIF and Direct Equity have no TRI benchmark)
@@ -21983,8 +21988,8 @@ var __CIO_INSIGHTS = (() => {
     function analyticsDebtSlide(da, title, note){
       var sd = base(title);
       var _dn=function(v){return (v==null||isNaN(v))?"—":Number(v).toFixed(2);};
-      kpi(sd,0.12,1.10,3.18,_dn(da.avgModDur),"Avg Modified Duration (yrs)");
-      kpi(sd,3.40,1.10,3.18,_dn(da.avgYTM)+(da.avgYTM==null?"":"%"),"Avg YTM");
+      kpi(sd,0.12,1.10,3.18,_dn(da.avgModDur),"Modified duration in years"+(da.avgWho?" ("+da.avgWho+")":""));
+      kpi(sd,3.40,1.10,3.18,_dn(da.avgYTM)+(da.avgYTM==null?"":"%"),"Yield to maturity"+(da.avgWho?" ("+da.avgWho+")":""));
       sd.addText("Credit Rating Distribution",{x:0.2,y:2.05,w:6.3,h:0.3,fontFace:F,fontSize:11,bold:true,color:C.black});
       sd.addShape(pptx.ShapeType.roundRect,{x:0.12,y:2.34,w:6.46,h:4.55,rectRadius:0.04,fill:{color:"FFFFFF"},line:{color:C.greyL,width:1}}); sd.addChart(pptx.ChartType.doughnut,[{name:"Rating",labels:da.ratings.map(function(x){return x.k;}),values:da.ratings.map(function(x){return Math.round(x.pct*100)/100;})}],
         {x:0.2,y:2.42,w:6.3,h:4.4,chartColors:["8C6B43","BD9568","C9A876","DCC4A5","BFBFBF","D9D9D9","E5DACB","9C7240","C9B79A","EDE6DA"],
@@ -23440,6 +23445,7 @@ var __CIO_INSIGHTS = (() => {
       }
     })();
 
+    var _pDir=!!(model.performance&&model.performance.hasDirect&&model.performance.plan==='dir');   /* CR-0036: the slide names the plan */
     if(SHOW('perf')) window.filterPerfBuckets(model.performance.buckets).forEach(function(bk){
       var cols = bk.cols;
       var header = ["Scheme","Inception","AUM (Cr.)"].concat(cols);
@@ -23457,7 +23463,7 @@ var __CIO_INSIGHTS = (() => {
       for (var p=0;p<pages;p++){
         var s=base("Performance Sheet — "+bk.key + (pages>1?" ("+(p+1)+"/"+pages+")":""));
         var hrow = header.map(function(h,idx){ return cell(h,{bold:true,color:"FFFFFF",fill:{color:C.black},align: idx<1?"left":(idx===1?"center":"right"),fontSize:7.5}); });
-        var trows=[hrow];
+        var trows=[hrow], _hd=false;
         allRows.slice(p*per,(p+1)*per).forEach(function(o){
           if (o.sub!=null){
             var rr=[cell(o.sub,{bold:true,fill:{color:C.greyL},color:C.black,fontSize:8})];
@@ -23473,7 +23479,8 @@ var __CIO_INSIGHTS = (() => {
             trows.push(rb);
           } else {
             var r=o.fund;
-            var line=[cell(r.name,{fontSize:7.5})];
+            if(r.heldDirect) _hd=true;
+            var line=[cell(r.name+(r.heldDirect?" d":""),{fontSize:7.5})];
             line.push(cell(isoToDMY(r.inception||"—"),{align:"center",fontSize:7.5}));
             line.push(cell(num(r.aum)?"—":Math.round(r.aum).toLocaleString("en-IN"),{align:"right",fontSize:7.5}));
             cols.forEach(function(cc){ var v=(r.r||{})[cc]; var t=num(v)?"—":(Math.round(v*100)/100).toFixed(2); line.push(cell(t,{align:"right",color:(!num(v)&&v<0)?C.red:C.black,fontSize:7.5})); });
@@ -23488,7 +23495,7 @@ var __CIO_INSIGHTS = (() => {
         var colW=[firstW,incW,aumW]; for (var c2=0;c2<rest;c2++) colW.push(restW);
         s.addTable(trows,{x:0.18,y:1.10,w:12.97,colW:colW,rowH:0.27,fontFace:F,fontSize:7.5,valign:"middle",border:{type:"solid",color:"D9D9D9",pt:0.5}});
         var _own=/\(as on ([^)]+)\)$/.exec(bk.key);   /* CR-0018 */
-        foot(s,"*Performance as on "+(_own?_own[1]:model.meta.dataDates.performance)+". Benchmark (TRI) rows in honey. Annualised for ≥1Y. Missing data shown as —.");
+        foot(s,"*Performance as on "+(_own?_own[1]:(_pDir&&model.performance.directAsOn)||model.meta.dataDates.performance)+(model.performance.hasDirect&&!_own&&!/^Direct Equity/.test(bk.key)?(" · "+(_pDir?"Direct":"Regular")+" Plan"):"")+". Benchmark (TRI) rows in honey. Annualised for ≥1Y. Missing data shown as —."+(_hd?" "+window.HELD_DIRECT_NOTE:""));
       }
     });
     if(SHOW('proposedperf')) (function __propPerfSlides(){
@@ -23744,8 +23751,8 @@ var __CIO_INSIGHTS = (() => {
     /* 6. Debt Analytics */
     if (model.debtAnalytics.hasData){
       var da=model.debtAnalytics, d=[["DEBT ANALYTICS (% of debt exposure)"],[],["Metric ("+da.basis.replace(/\.$/,"")+")","Value"],
-        ["Avg Modified Duration", da.avgModDur==null?"—":(Math.round(da.avgModDur*100)/100).toFixed(2)+" yrs"],
-        ["Avg YTM", da.avgYTM==null?"—":(Math.round(da.avgYTM*100)/100).toFixed(2)+"%"]];
+        ["Modified duration in years"+(da.avgWho?" ("+da.avgWho+")":""), da.avgModDur==null?"—":(Math.round(da.avgModDur*100)/100).toFixed(2)+" yrs"],
+        ["Yield to maturity"+(da.avgWho?" ("+da.avgWho+")":""), da.avgYTM==null?"—":(Math.round(da.avgYTM*100)/100).toFixed(2)+"%"]];
       d.push([],["Credit Rating","%"]);
       da.ratings.forEach(function(s){ d.push([s.k,s.pct]); });
       d.push([],["Top 20 Issuers","%"]);
@@ -23763,7 +23770,9 @@ var __CIO_INSIGHTS = (() => {
     }
     /* 8. Performance */
     var pf=[];
-    pf.push(["*Performance as on "+model.meta.dataDates.performance+". Annualised for ≥1Y. Returns in %. Missing data shown as —."]); pf.push([]);
+    pf.push(["*Performance as on "+model.meta.dataDates.performance+(model.performance.hasDirect?(" · "+(model.performance.plan==='dir'?"Direct":"Regular")+" Plan"):"")+". Annualised for ≥1Y. Returns in %. Missing data shown as —."]);
+    if(model.performance.buckets.some(function(bk){ return bk.rows.some(function(r){ return r.heldDirect; }); })) pf.push([window.HELD_DIRECT_NOTE]);
+    pf.push([]);
     model.performance.buckets.forEach(function(bk){
       var cols=bk.cols;
       var header=["Scheme","Inception","AUM (Cr.)"].concat(cols);
@@ -23778,7 +23787,7 @@ var __CIO_INSIGHTS = (() => {
           if (bk.debt)["YTM","AvgMat","ModDur"].forEach(function(){row.push("—");});
           pf.push(row); }
         else {
-          var line=[r.name,isoToDMY(r.inception||"—"),num(r.aum)?"—":Math.round(r.aum)];
+          var line=[r.name+(r.heldDirect?" d":""),isoToDMY(r.inception||"—"),num(r.aum)?"—":Math.round(r.aum)];
           cols.forEach(function(cc){ var v=(r.r||{})[cc]; line.push(num(v)?"—":Math.round(v*100)/100); });
           if (bk.mcap)["Large","Mid","Small","Others"].forEach(function(mk){ var v=(r.mcap||{})[mk]; line.push(num(v)?"—":Math.round(v*100)/100); });
           if (bk.debt)["YTM","AvgMat","ModDur"].forEach(function(dk){ var v=(r.debt||{})[dk]; line.push(num(v)?"—":Math.round(v*100)/100); });
@@ -24187,6 +24196,8 @@ var __CIO_INSIGHTS = (() => {
     match.gateHolding=function(h){ var t=mfaRenamed(h&&h.name,perf); return t?Object.assign({},h,{perfKey:t}):h; };
     return match;
   }
+  /* CR-0036 (item 10): the note of a Performance row a Direct-plan holding stands in, on the tab, the slide and the sheet */
+  window.HELD_DIRECT_NOTE="d Held in the Direct plan: the figures shown are the Regular plan's, as for every fund of this table.";
   /* CR-0036: rules the MF Analysis tab and slides share (the new dashboard's app/src/engine/mf-analysis.ts and views/mfa-vm.ts):
      - two figures that print alike are the same, so neither is better (a rolling return prints in percent);
      - Value and Contra are two peer sets; a combined label takes the set the fund's own risk record names;
@@ -25391,8 +25402,8 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       var iss=da.issuers.map(function(it){return '<tr><td>'+it.k+'</td><td>'+it.pct.toFixed(2)+'</td></tr>';}).join('');
       var _dn=function(v){return (v==null||isNaN(v))?'—':Number(v).toFixed(2);};
       var dmKpi='<div style="display:flex;gap:10px;margin:2px 0 14px;">'+
-        '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+_dn(da.avgModDur)+'</div><div style="font-size:11px;color:#3a2810;">Avg Modified Duration (yrs)</div></div>'+
-        '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+_dn(da.avgYTM)+(da.avgYTM==null?'':'%')+'</div><div style="font-size:11px;color:#3a2810;">Avg YTM</div></div></div>';
+        '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+_dn(da.avgModDur)+'</div><div style="font-size:11px;color:#3a2810;">Modified duration in years'+(da.avgWho?' ('+da.avgWho+')':'')+'</div></div>'+
+        '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+_dn(da.avgYTM)+(da.avgYTM==null?'':'%')+'</div><div style="font-size:11px;color:#3a2810;">Yield to maturity'+(da.avgWho?' ('+da.avgWho+')':'')+'</div></div></div>';
       html+='<div class="card"><h3>Portfolio Analytics — Debt</h3><div class="sub">*Analytics as on '+model.meta.dataDates.analytics+'. Debt sleeve weighted by holding CMV; block sums to 100.00%. '+da.basis.replace(/&/g,'&amp;')+'</div>'+
         fundBox(da.funds,da.excluded,'Debt',AM.unit&&AM.unit.cap)+
         '<div class="flex"><div class="col">'+dmKpi+'<h4 style="margin:4px 0;">Credit Rating Distribution</h4><div class="chartbox tall"><canvas id="dbRating"></canvas></div></div>'+
@@ -25998,13 +26009,13 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
           if(bk.mcap)c+='<td>—</td><td>—</td><td>—</td><td>—</td>';
           if(bk.debt)c+='<td>—</td><td>—</td><td>—</td>';
           return c+'</tr>'; }
-        var line='<tr><td>'+r.name+'</td><td style="text-align:center">'+isoToDMY(r.inception||'—')+'</td><td>'+(r.aum==null?'—':Math.round(r.aum).toLocaleString('en-IN'))+'</td>';
+        var line='<tr><td>'+r.name+(r.heldDirect?' <sup>d</sup>':'')+'</td><td style="text-align:center">'+isoToDMY(r.inception||'—')+'</td><td>'+(r.aum==null?'—':Math.round(r.aum).toLocaleString('en-IN'))+'</td>';
         cols.forEach(function(cc){var v=(r.r||{})[cc];line+='<td'+neg(v)+'>'+(v==null||isNaN(v)?'—':v.toFixed(2))+'</td>';});
         if(bk.mcap)['Large','Mid','Small','Others'].forEach(function(mk){var v=(r.mcap||{})[mk];line+='<td>'+(v==null||isNaN(v)?'—':v.toFixed(2))+'</td>';});
         if(bk.debt)['YTM','AvgMat','ModDur'].forEach(function(dk){var v=(r.debt||{})[dk];line+='<td>'+(v==null||isNaN(v)?'—':v.toFixed(2))+'</td>';});
         return line+'</tr>';
       }).join('');
-      html+='<div class="card"><h3>Performance Sheet — '+bk.key+(P.hasDirect?(' ('+(planDir?'Direct':'Regular')+' Plan)'):'')+'</h3><div class="sub">*Performance as on '+asOn+(P.hasDirect?(' · '+(planDir?'Direct':'Regular')+' Plan'):'')+'. Annualised for ≥1Y. Missing data shown as —.</div>'+
+      html+='<div class="card"><h3>Performance Sheet — '+bk.key+(P.hasDirect?(' ('+(planDir?'Direct':'Regular')+' Plan)'):'')+'</h3><div class="sub">*Performance as on '+asOn+(P.hasDirect?(' · '+(planDir?'Direct':'Regular')+' Plan'):'')+'. Annualised for ≥1Y. Missing data shown as —.'+(bk.rows.some(function(r){ return r.heldDirect; })?' '+window.HELD_DIRECT_NOTE:'')+'</div>'+
         '<div style="overflow:auto;"><table class="cz pfw" style="font-size:11.5px;"><tr>'+head+'</tr>'+body+'</table></div></div>';
     });
     s.innerHTML=dlBar('perf')+html+'<div id="perf-proposed"></div>';
@@ -28364,8 +28375,8 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       var iss=(da.issuers||[]).map(function(it){return '<tr><td>'+rbEsc2(it.k)+'</td><td>'+Number(it.pct).toFixed(2)+'</td></tr>';}).join('');
       var dn=function(v){return (v==null||isNaN(v))?'—':Number(v).toFixed(2);};
       var dkpi='<div style="display:flex;gap:10px;margin:2px 0 14px;">'+
-        '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+dn(da.avgModDur)+'</div><div style="font-size:11px;color:#3a2810;">Avg Modified Duration (yrs)</div></div>'+
-        '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+dn(da.avgYTM)+(da.avgYTM==null?'':'%')+'</div><div style="font-size:11px;color:#3a2810;">Avg YTM</div></div></div>';
+        '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+dn(da.avgModDur)+'</div><div style="font-size:11px;color:#3a2810;">Modified duration in years'+(da.avgWho?' ('+da.avgWho+')':'')+'</div></div>'+
+        '<div style="flex:1;background:#DBC8B2;border-radius:5px;padding:10px 12px;text-align:center;"><div style="font-size:20px;font-weight:bold;color:#000;">'+dn(da.avgYTM)+(da.avgYTM==null?'':'%')+'</div><div style="font-size:11px;color:#3a2810;">Yield to maturity'+(da.avgWho?' ('+da.avgWho+')':'')+'</div></div></div>';
       html+='<div class="card"><h3>Post-Rebalancing Analytics — Debt</h3><div class="sub">*The portfolio as it would stand after the rebalancing plan. Analytics as on '+rbEsc2(model.meta.dataDates.analytics)+'. Debt sleeve weighted by rebalanced CMV; block sums to 100.00%. '+rbEsc2(da.basis)+'</div>'+
         '<div class="flex"><div class="col">'+dkpi+'<h4 style="margin:4px 0;">Credit Rating Distribution</h4><div class="chartbox tall"><canvas id="rbDbRating"></canvas></div></div>'+
         '<div class="col"><h4 style="margin:4px 0;">Top 20 Issuers</h4><table class="cz"><tr><th>Issuer</th><th>% Debt</th></tr>'+iss+'</table></div></div></div>';
