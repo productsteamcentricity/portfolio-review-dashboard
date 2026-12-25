@@ -72,11 +72,12 @@ export function holdingsColumns(unit: Review['displayUnit']): HoldingsColumn[] {
 /* S4: the dagger whenever the figure carries "p" (a share below 100%), so the "p" legend always has its note */
 const short = (v: Value<number> | undefined): boolean => v !== undefined && v.kind === 'value' && v.v < 100;
 
-/** CR-0036: what a row of several holdings shows for an XIRR its transactions cannot give. */
+/** CR-0036: what a row of several holdings shows for an XIRR its transactions cannot give. The note that names the row gives the
+ * reason, so the cell asks for no sentence on a dash (its status is on the value, as in the workbook). */
 export const NA_XIRR = 'NA';
 const rateCell = (level: HoldingsSheetRow['level'], v: Value<number>): CellDisplay => {
   const d = displayPct(v);
-  return level !== 'item' && v.kind === 'missing' ? { ...d, text: NA_XIRR } : d;
+  return level !== 'item' && v.kind === 'missing' ? { ...d, text: NA_XIRR, footnoteStatus: null } : d;
 };
 
 function rowVM(r: HoldingsSheetRow, unit: Review['displayUnit'], mixed: boolean): HoldingsRowVM {

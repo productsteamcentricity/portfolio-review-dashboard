@@ -32,7 +32,7 @@ const tableText = (s: Slide): string[][] => s.tables.find((t) => t.name === C25_
 const slideCells = (vm: CostVM): string[][] => vm.slide.rows.map((r) => (r.kind === 'group' ? [r.label, '', '', '', ''] : [...r.cells]));
 
 describe('C-25: the Portfolio cost slide', () => {
-  test('cell for cell the view-model: tiles, header, groups, subtotals, the total; a blank scheme is left out with its sentence (OD-9)', async () => {
+  test('cell for cell the view-model: tiles, header, groups, subtotals, the total; a scheme with no ratio is NA, left out of the average, with its sentence (OD-9, CR-0036)', async () => {
     const hs = [
       h('Kappa Flexi Cap Fund-Reg(G)', 0.6, { cls: 'MF', key: 'Kappa Flexi Cap Fund-Reg(G)' }),
       h('Lambda Liquid Fund-Reg(G)', 0.3, { cls: 'MF', key: 'Lambda Liquid Fund-Reg(G)', cat: 'Liquid' }),
@@ -40,8 +40,8 @@ describe('C-25: the Portfolio cost slide', () => {
       h('Unmatched Sigma Fund', 0.1),
     ];
     const vm = vmOf(hs);
-    // hand-worked: (0.0175 x 0.6 + 0.0025 x 0.3 + 0.015 x 0.5) / 1.5 = 0.01875 / 1.5 = 125.00 bps
-    assert.equal(vm.slide.kpis[0]!.text, '125.00 bps');
+    // hand-worked: (0.0175 x 0.6 + 0.0025 x 0.3 + 0.015 x 0.5) / 1.4 = 0.01875 / 1.4 = 133.93 bps on 1.4 of 1.5 Cr
+    assert.equal(vm.slide.kpis[0]!.text, '133.93 bps');
     const { inv, result } = await deckOf((pptx) => renderC25(pptx, vm, { logo: null, measure: cambria, previewMarker: null }));
     assert.equal(result.pages, 1);
     const s = inv.slides[0]!;

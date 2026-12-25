@@ -1,10 +1,10 @@
 // covers: E-25 KI-535
-// CR-0028 round 6 (W-246; the owner's ruling of 23 Dec 2026, "Keep the Grand Total as it is today"): on both dashboards, on
-// every synthetic book of the side-by-side kit and of tools/sleeve-xirr-book.js, with and without the transactions file, a
-// client's Grand Total XIRR and BMXIRR equal the values recorded at main 0d8bef7c (grand-total-pins.json), and the asset
-// class rows equal those of the sleeve rule's head 2c39c37f. The rule itself is checked beside the pins: on the current
-// dashboard the Grand Total of a client joined to the file is the Fund IRR sheet's client row (all its transactions), and
-// any other Grand Total is its holdings' figures averaged by market value over those that have one.
+// CR-0036 (the owner's brief of 26 Dec 2026, section 6.1 item 8; it replaces his ruling of 23 Dec 2026, "Keep the Grand Total as it
+// is today", CR-0028 round 6): on both dashboards, on every synthetic book of the side-by-side kit and of
+// tools/sleeve-xirr-book.js, with and without the transactions file, a client's Grand Total XIRR and BMXIRR follow the rule of
+// every row of several holdings: the pooled transactions at 90% cover or more, else NA; never an average of XIRRs. The asset
+// class rows still equal those of the sleeve rule's head 2c39c37f (grand-total-pins.json, whose `grand` values are the rule
+// before CR-0036 and are only read to show that the new ones are not averages).
 
 import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -61,15 +61,17 @@ before(() => {
 });
 
 describe('CR-0028: the Grand Total on both dashboards', () => {
-  test('the new dashboard: beside holdings from both files, a Grand Total read from the IRR file carries the section sign, blank or not', () => {
+  test('the new dashboard: a Grand Total its transactions cannot give is NA, by the reason in its note, and carries no section sign', () => {
     const w = nodeWiring();
     const c = syntheticCases('sample-grand-total').find((x) => x.id === 'syn-standard-irr-standard')!;
     const l = w.loadIrrFile!(c.input.irrBytes!, 'irr.xlsx');
     if (!('irr' in l)) throw new Error(String(l.kind));
     const review = applyHoldingReturns(reviewOf(w, { id: c.id, bytes: c.input.baseBytes } as never).review, l.irr);
-    const g = buildHoldingsVM(review, { returns: returnsForReview(review, l.irr) }).clients[0]!.rows.at(-1)!;
-    assert.doesNotMatch(g.cells.xirr.text, /[0-9]/);
-    assert.ok(g.markers.includes(String.fromCharCode(0x00a7)));
+    const vm = buildHoldingsVM(review, { returns: returnsForReview(review, l.irr) }).clients[0]!;
+    const g = vm.rows.at(-1)!;
+    assert.deepEqual([g.cells.xirr.text, g.cells.bmXirr.text], ['NA', 'NA']);
+    assert.ok(!g.markers.includes(String.fromCharCode(0x00a7)));
+    assert.ok(vm.notes.some((n) => /Grand Total: XIRR is NA\. Its holdings with transactions hold \d+% of its value, under 90%\.$/.test(n)), JSON.stringify(vm.notes));
   });
 
   test('every synthetic book of the pins is run, with every client', () => {
@@ -79,14 +81,6 @@ describe('CR-0028: the Grand Total on both dashboards', () => {
 
   for (const s of ['live', 'next'] as const) {
     const page = s === 'live' ? 'the current dashboard' : 'the new dashboard';
-    test(`${page}: every Grand Total XIRR and BMXIRR equals main's`, () => {
-      const bad: string[] = [];
-      for (const [id, p] of Object.entries(PINS.books)) p[s].forEach((want, i) => {
-        const g = sides[id]![s][i]!.rows.at(-1)!;
-        if (g.level !== 'grand' || !same(g.x, want.grand[0]) || !same(g.b, want.grand[1])) bad.push(`${id} ${want.client}: ${g.x} / ${g.b}, main ${want.grand.join(' / ')}`);
-      });
-      assert.deepEqual(bad, []);
-    });
     test(`${page}: every asset class row keeps the sleeve rule's figure`, () => {
       const bad: string[] = [];
       for (const [id, p] of Object.entries(PINS.books)) p[s].forEach((want, i) => {
@@ -98,21 +92,31 @@ describe('CR-0028: the Grand Total on both dashboards', () => {
     });
   }
 
-  test('the current dashboard\'s rule: the client\'s Fund IRR row when it is joined to the file, else the average by market value', () => {
-    let joined = 0, averaged = 0;
-    for (const [id, x] of Object.entries(sides)) for (const c of x.live) {
-      const g = c.rows.at(-1)!;
-      const row = x.m.irrActive && c.model.irrJoin === 'exact' ? x.m.irr.find((r: Any) => r.level === 1 && r.label === c.client) : null;
-      if (row) {
-        joined++;
-        assert.ok(same(g.x, row.fund == null ? null : row.fund * 100) && same(g.b, row.bench == null ? null : row.bench * 100), `${id} ${c.client}`);
-      } else if (c.model.irrJoin !== 'variant') {
-        averaged++;
-        const hs = x.m.holdings.filter((h: Any) => h.client === c.client && h.xirrFrac != null);
-        const cmv = hs.reduce((a: number, h: Any) => a + h.cmvCr, 0);
-        assert.ok(same(g.x, cmv ? hs.reduce((a: number, h: Any) => a + h.xirrFrac * 100 * h.cmvCr, 0) / cmv : null), `${id} ${c.client}: ${g.x}`);
+  test('the two dashboards give one Grand Total, figure or blank, on every book and client', () => {
+    const bad: string[] = [];
+    let figures = 0;
+    let blanks = 0;
+    for (const [id, x] of Object.entries(sides)) x.next.forEach((n, i) => {
+      const g = n.rows.at(-1)!, l = x.live[i]!.rows.at(-1)!;
+      for (const k of ['x', 'b'] as const) {
+        if (typeof g[k] === 'number') figures++; else blanks++;
+        if (typeof g[k] === 'number' ? !same(l[k], g[k]) : l[k] !== null) bad.push(`${id} ${n.client} ${k}: ${l[k]} on the current dashboard, ${g[k]} on the new`);
+      }
+    });
+    assert.deepEqual(bad, []);
+    assert.ok(figures >= 10 && blanks >= 10, `${figures} figures, ${blanks} blanks`);
+  });
+
+  test('the rule: a client of several holdings with no transactions file has no Grand Total XIRR; a client of one holding has that holding\'s', () => {
+    let several = 0, one = 0;
+    for (const [id, x] of Object.entries(sides)) {
+      if (x.m.irrActive) continue;
+      for (const c of x.live) {
+        const g = c.rows.at(-1)!;
+        const items = c.rows.filter((r) => r.level === 'item');
+        if (items.length === 1) { one++; assert.ok(same(g.x, items[0]!.x), `${id} ${c.client}`); } else { several++; assert.equal(g.x, null, `${id} ${c.client}`); }
       }
     }
-    assert.ok(joined >= 10 && averaged >= 10, `${joined} joined, ${averaged} averaged`);
+    assert.ok(several >= 10 && one >= 1, `${several} of several, ${one} of one`);
   });
 });

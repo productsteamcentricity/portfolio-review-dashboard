@@ -281,7 +281,8 @@ describe('W-144 fix round: the client sentence stays on the C-21 slide (D139)', 
     const c = await c21Of('N2', 'Esha Pal');
     assert.ok(c.onSlide.some((l) => l.includes(CLIENT)), 'on the slide');
     assert.ok(!c.notes.some((l) => l.includes(CLIENT)), 'not in the slide notes');
-    assert.ok(c.onSlide.some((l) => l.includes('a negative market value'))); // CR-0028: the sleeve rule's reason
+    // CR-0036: the Grand Total is one of the NA rows, so their reason (CR-0028's) is a line longer and goes to the slide notes
+    assert.ok(c.notes.some((l) => l.includes('Grand Total: XIRR and benchmark XIRR are NA. A holding on the row has a negative market value')));
     assert.equal(c.tableRows, 6); // the header and five rows, as before the fix round
     assert.equal(c.pages, 1);
   });

@@ -72,8 +72,9 @@ describe('W-107a F10: the share of the ticked pairs at or above 35.00%', () => {
   test('the approved threshold is 35 (D-030): the share never reads the analyst\'s threshold', () => {
     assert.equal(OBSERVATION_THRESHOLDS.values.overlap_pair_high_pct, 35);
   });
-  test('hand-worked counts through the engine\'s selectOverlap', () => {
-    const s = (r: OverlapResult, sel: number[]) => c07OverlapShareSentence(c07OverlapHigh(r, sel));
+  // CR-0036 (item 11): the pairs counted are the equity funds compared, one count for the book whatever is ticked on the screen
+  test('hand-worked counts over the funds compared', () => {
+    const s = (r: OverlapResult, _ticked?: number[]) => c07OverlapShareSentence(c07OverlapHigh(r));
     // 41.20, 36.00, 5.00: two at or above 35 of three
     assert.equal(s(overlapOf(41.2, 36, 5), [0, 1, 2]), '2 of the 3 pairs share 35.00% or more.');
     // 30.00, 12.00, 5.00: none
@@ -83,27 +84,29 @@ describe('W-107a F10: the share of the ticked pairs at or above 35.00%', () => {
     assert.equal(s(overlapOf(35, 12, 5), [0, 1, 2]), '1 of the 3 pairs shares 35.00% or more.');
     // 34.99 is not
     assert.equal(s(overlapOf(34.99, 12, 5), [0, 1, 2]), '0 of the 3 pairs share 35.00% or more.');
-    // two funds ticked, one pair 27.36: the singular (grammar default)
-    assert.equal(s(overlapOf(27.36, 36, 5), [0, 1]), '0 of the 1 pair shares 35.00% or more.');
+    // Alpha and Beta ticked: still the book's three pairs (27.36, 36.00, 5.00)
+    assert.equal(s(overlapOf(27.36, 36, 5), [0, 1]), '1 of the 3 pairs shares 35.00% or more.');
+    // one pair with a figure: the singular (grammar default)
+    assert.equal(s(overlapOf(27.36, null, null), [0, 1, 2]), '0 of the 1 pair shares 35.00% or more.');
     // a pair with no figure is out of both counts: 41.20 and 5.00 of the two with a figure
     assert.equal(s(overlapOf(41.2, null, 5), [0, 1, 2]), '1 of the 2 pairs shares 35.00% or more.');
-    // no ticked pair with a figure: no sentence (never "0 of the 0")
-    assert.equal(s(overlapOf(null, 36, 5), [0, 1]), null);
+    // no pair with a figure: no sentence (never "0 of the 0")
+    assert.equal(s(overlapOf(null, null, null), [0, 1]), null);
   });
   test('the F10 note ends with the sentence; without the counts the note is as before', () => {
     const ol = (t: string) => ({ pairs: [{ labelA: 'Alpha Fund', labelB: 'Beta Fund', figure: { display: { text: '41.20%', marker: null, footnoteStatus: null, negative: false }, notes: [] }, a: 0, b: 1 }], matrix: { fundIndexes: [0, 1, 2] }, meta: { thresholdPct: Number.parseFloat(t), thresholdText: t }, asOn: 'Company lists as on 30 Sep 2026' }) as never;
-    const f = c07Facts({ overview: standardVM(), scope: 'family', overlap: ol('0.00%'), overlapHigh: c07OverlapHigh(overlapOf(41.2, 36, 5), [0, 1, 2]) });
+    const f = c07Facts({ overview: standardVM(), scope: 'family', overlap: ol('0.00%'), overlapHigh: c07OverlapHigh(overlapOf(41.2, 36, 5)) });
     // W-115d1a re-pin (the Moderator's decisions D148 (6) and D151 under the owner's delegation of 10 Dec 2026; ticket item A1):
     // "of the selected funds", no pointer to the screen's section
     // W-163 fix round (the Moderator's decision D193 under the same delegation): the sentence names the 3 funds compared (ticked)
     assert.ok(f.notes.includes('Overlap: the highest pair of the 3 funds compared is Alpha Fund and Beta Fund, 41.20%. 2 of the 3 pairs share 35.00% or more.'), f.notes.join(' | '));
     // the analyst's threshold 100 leaves the count at 35 (the highest-pair sentence keeps the analyst's threshold)
-    const g = c07Facts({ overview: standardVM(), scope: 'family', overlap: ol('100.00%'), overlapHigh: c07OverlapHigh(overlapOf(41.2, 36, 5), [0, 1, 2]) });
+    const g = c07Facts({ overview: standardVM(), scope: 'family', overlap: ol('100.00%'), overlapHigh: c07OverlapHigh(overlapOf(41.2, 36, 5)) });
     assert.ok(g.notes.some((n) => n.endsWith('at or above 100.00%. 2 of the 3 pairs share 35.00% or more.')), g.notes.join(' | '));
     const h = c07Facts({ overview: standardVM(), scope: 'family', overlap: ol('0.00%') });
     assert.ok(h.notes.includes('Overlap: the highest pair of the 3 funds compared is Alpha Fund and Beta Fund, 41.20%.'));
     // no overlap view-model (F10 dash): no sentence, the dash reason stays
-    const d = c07Facts({ overview: standardVM(), scope: 'family', overlap: null, overlapWhy: 'fewer than two funds are selected for the overlap', overlapHigh: c07OverlapHigh(overlapOf(41.2, 36, 5), [0, 1, 2]) });
+    const d = c07Facts({ overview: standardVM(), scope: 'family', overlap: null, overlapWhy: 'fewer than two funds are selected for the overlap', overlapHigh: c07OverlapHigh(overlapOf(41.2, 36, 5)) });
     assert.ok(!d.notes.some((n) => /pairs? shares? 35\.00%/.test(n)));
   });
 });
@@ -133,7 +136,7 @@ describe('W-107a: the overlap family\'s neutral fact line (DIV-03)', () => {
     assert.equal(x.row('Overlap'), 'Overlap: could not be assessed on the data supplied. Some tests of this kind are not yet part of this review.');
     assert.ok(!x.row('Overlap')!.includes(NEUTRAL_NOT_BUILT));
   });
-  test('ticket check 8 amendment 6: the share counts the TICKED funds, DIV-03 every fund with a company list (both true, different universes)', async () => {
+  test('CR-0036: the share and DIV-03 count the same pairs, whatever is ticked in section 4 (it replaces ticket check 8 amendment 6)', async () => {
     // three funds with a company list, pairs 27.36, 12.00 and 5.00; Alpha and Beta ticked in section 4
     const m = {
       'overlap.pairs': figure([{ a: 0, b: 1, pct: 27.36, commonCompanies: 20 }, { a: 0, b: 2, pct: 12, commonCompanies: 5 }, { a: 1, b: 2, pct: 5, commonCompanies: 2 }]),
@@ -142,7 +145,7 @@ describe('W-107a: the overlap family\'s neutral fact line (DIV-03)', () => {
     const x = await rowsOf(compose([DIV_03], m));
     // W-115a1 re-pin (D103 E4): the note alone, upper-case first letter
     assert.ok(x.row('Overlap')!.includes('No pair of the 3 funds with a company list is at or above 35.00%;'), x.row('Overlap'));
-    assert.equal(c07OverlapShareSentence(c07OverlapHigh(overlapOf(27.36, 12, 5), [0, 1])), '0 of the 1 pair shares 35.00% or more.');
+    assert.equal(c07OverlapShareSentence(c07OverlapHigh(overlapOf(27.36, 12, 5))), '0 of the 3 pairs share 35.00% or more.');
   });
   test('DIV-03 fired (41.20): the card, never the neutral line', async () => {
     const x = await rowsOf(compose([DIV_03], pairMetrics(41.2)));
@@ -306,7 +309,7 @@ describe('W-107a: the room rule with the neutral lines (status rows are never cu
     const hs: Array<[string, number]> = [['House A Synthetic Mutual Fund With A Long Name', 19.996], ['House B Synthetic Mutual Fund', 18]];
     const c = compose([DIV_03, CON_01, PERF_06, PERF_07], { ...pairMetrics(27.36), ...housesM(hs), ...perfM([ALPHA, BETA]) }, 'family', amcOf(hs));
     const ol = { pairs: [{ labelA: 'Alpha Fund', labelB: 'Beta Fund', figure: { display: { text: '27.36%', marker: null, footnoteStatus: null, negative: false }, notes: [] }, a: 0, b: 1 }], matrix: { fundIndexes: [0, 1] }, meta: { thresholdText: '0.00%' }, asOn: 'Company lists as on 30 Sep 2026' } as never;
-    const facts = c07Facts({ overview: standardVM(), scope: 'family', amc: buildAmcVM({ amc: amcOf(hs), holdings: [] }), overlap: ol, overlapHigh: c07OverlapHigh(overlapOf(27.36, null, null), [0, 1]) });
+    const facts = c07Facts({ overview: standardVM(), scope: 'family', amc: buildAmcVM({ amc: amcOf(hs), holdings: [] }), overlap: ol, overlapHigh: c07OverlapHigh(overlapOf(27.36, null, null)) });
     const x = await rowsOf(c, facts);
     assert.equal(x.inv.slides.length, 1);
     // W-115a1 re-pin (D103 E4): the note alone
@@ -335,7 +338,7 @@ describe('W-107a: the room rule with the neutral lines (status rows are never cu
     const scope = { ...fam, equity: computeEquity(items, present(items.reduce((sum, it) => sum + it.cmv, 0), 'cr', PROV)) };
     const eq = equityVM(scope, { unit: 'crore', holdingLabel: () => 'Synthetic holding' } as never);
     assert.equal(eq.topTen.figure.value.kind, 'missing');
-    const facts = c07Facts({ overview: standardVM(), scope: 'family', equity: eq, amc: buildAmcVM({ amc: amcOf(hs), holdings: [] }), overlap: ol, overlapHigh: c07OverlapHigh(overlapOf(27.36, null, null), [0, 1]) });
+    const facts = c07Facts({ overview: standardVM(), scope: 'family', equity: eq, amc: buildAmcVM({ amc: amcOf(hs), holdings: [] }), overlap: ol, overlapHigh: c07OverlapHigh(overlapOf(27.36, null, null)) });
     const x = await rowsOf(c, facts);
     assert.equal(x.inv.slides.length, 1);
     assert.ok(x.notes.includes('The share of the 10 largest companies is not available.'), x.notes); // words: D113
@@ -439,7 +442,7 @@ describe('W-107a-fix D79: "1 of the N pairs shares"', () => {
   test('the reviewer\'s six pairs 100, 30, 25, 25, 20, 20: one at or above 35, the singular verb', () => {
     const P = [[0, 1, 100], [0, 2, 30], [0, 3, 25], [1, 2, 25], [1, 3, 20], [2, 3, 20]] as const;
     const r = { funds: [0, 1, 2, 3].map((index) => ({ index })), pairs: P.map(([a, b, v]) => ({ a, b, pct: present(v, 'pct', PROV), commonCompanies: 1 })), unavailable: null, notCovered: null } as never as OverlapResult;
-    assert.equal(c07OverlapShareSentence(c07OverlapHigh(r, [0, 1, 2, 3])), '1 of the 6 pairs shares 35.00% or more.');
+    assert.equal(c07OverlapShareSentence(c07OverlapHigh(r)), '1 of the 6 pairs shares 35.00% or more.');
     // 0 and 2 or more keep "share"; the one-pair form is unchanged
     assert.equal(c07OverlapShareSentence({ high: 0, total: 6, thresholdText: '35.00%' }), '0 of the 6 pairs share 35.00% or more.');
     assert.equal(c07OverlapShareSentence({ high: 2, total: 6, thresholdText: '35.00%' }), '2 of the 6 pairs share 35.00% or more.');

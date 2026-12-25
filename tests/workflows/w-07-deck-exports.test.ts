@@ -945,8 +945,8 @@ test('H1: Sample Client A stays on one page (1 page at 09fe9a5), with its figure
   const notes = onSlideNotes(s);
   assert.ok(notes.includes('Portfolio as on 30 Sep 2026.'));
   // W-186 (D213): two of client A's holdings take the transactions file's figures, so the caption of the mixed table
-  assert.ok(notes.includes(XIRR_CAPTION_DECK.rowsIrr));
-  assert.ok(!s.notes.includes(XIRR_CAPTION_DECK.rowsIrr));
+  assert.ok(notes.includes(XIRR_CAPTION_DECK.rows));
+  assert.ok(!s.notes.includes(XIRR_CAPTION_DECK.rows));
   assert.ok(s.tables[0]!.rows.some((r) => r.cells[0]!.text.startsWith('Sample Bluechip')));
   assertContentArea(s);
 });

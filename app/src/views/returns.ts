@@ -458,13 +458,13 @@ function scopeVM(s: ReviewScopeReturns, review: ReturnsReviewOf, namesText: stri
   const rec = r.reconciliation;
   const notes: Note[] = [];
   if (rec.reconciled) notes.push({ id: 'reconcile-d13', text: RECONCILE_D13_TEXT });
-  if (c.base === 'positive') notes.push({ id: LAGGARDS_NOTE, text: laggardsText(c, laggardRows.length > 0) });
   else {
     notes.push({
       id: 'not-reconciled',
       text: `This scope does not reconcile to its holdings, so its own XIRR totals are missing (insufficient evidence): ${rec.reasons.map((x) => plainText(x)).join('; ')}. Each line of the contributors shows its holding's own XIRR.`,
     });
   }
+  if (c.base === 'positive') notes.push({ id: LAGGARDS_NOTE, text: laggardsText(c, laggardRows.length > 0) });
   if (rec.irrOnlyClients.length > 0) {
     const n = rec.irrOnlyClients.length;
     notes.push({

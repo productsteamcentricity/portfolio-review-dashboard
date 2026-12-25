@@ -88,7 +88,7 @@ describe('W-180: the IPS Profile compliance', () => {
     const s = storeWith();
     const IpsBlock = (await loadTsx(FILE))['IpsBlock'] as (p: unknown) => unknown;
     const picked: number[] = [];
-    const on = { profile: (i: number) => { picked.push(i); s.dispatch({ type: 'ips-profile', profile: i }); }, plan: () => {} };
+    const on = { profile: (i: number) => { picked.push(i); s.dispatch({ type: 'ips-profile', profile: i }); } };
     const sel = find(IpsBlock({ vm: vmOf(s), on }), (p) => p['id'] === 'ips-profile')[0]!;
     (sel.props['onChange'] as (e: unknown) => void)({ currentTarget: { value: '0' } });
     assert.deepEqual(picked, [0]);
@@ -102,18 +102,15 @@ describe('W-180: the IPS Profile compliance', () => {
     assert.equal(s.get().ipsProfile, 0, 'an index outside the list is refused');
   });
 
-  test('OD-10: one Regular/Direct switch moves Cost, IPS and Performance; a new family clears it and the profile', async () => {
+  test('CR-0036 (item 7): the Performance section\'s Regular/Direct switch moves no cost; a new family clears it and the profile (OD-10)', async () => {
     const s = storeWith();
     const IpsBlock = (await loadTsx(FILE))['IpsBlock'] as (p: unknown) => unknown;
     const regular = rowOf(vmOf(s), 'portCost').actual;
-    const buttons = find(IpsBlock({ vm: vmOf(s), on: { profile: () => {}, plan: (p: 'regular' | 'direct') => s.dispatch({ type: 'cost-plan', plan: p }) } }), (p) => 'aria-pressed' in p);
-    assert.equal(buttons.length, 2);
-    (buttons[1]!.props['onClick'] as () => void)();
-    const st = s.get();
-    assert.equal(st.cost.plan, 'direct', 'the Cost tab reads the same switch');
-    const direct = rowOf(vmOf(s), 'portCost').actual;
-    assert.notEqual(direct, regular, 'the Portfolio Cost row follows the plan');
-    assert.match(vmOf(s).notes.join(' '), /on the Direct plan/);
+    assert.equal(find(IpsBlock({ vm: vmOf(s), on: { profile: () => {} } }), (p) => 'aria-pressed' in p).length, 0, 'no plan to choose here');
+    s.dispatch({ type: 'cost-plan', plan: 'direct' });
+    assert.equal(s.get().cost.plan, 'direct');
+    assert.match(regular, /[0-9] bps$/);
+    assert.equal(rowOf(vmOf(s), 'portCost').actual, regular, 'the Portfolio Cost row is of the plans held');
     s.dispatch({ type: 'ips-profile', profile: 2 });
     s.dispatch({ type: 'file-picked', fileName: 'next.xlsx', bytes: baseWith(IPS_BOOK as never) });
     assert.deepEqual([s.get().cost.plan, s.get().ipsProfile], ['regular', IPS_DEFAULT_PROFILE]);

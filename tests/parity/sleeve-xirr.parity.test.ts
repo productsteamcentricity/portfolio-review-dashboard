@@ -142,8 +142,8 @@ describe('CR-0028: the sleeve XIRR on both dashboards', () => {
     const vm = buildHoldingsVM(nextReview, { returns: nextReturns });
     const c = vm.clients.find((x) => x.title === 'Sample Case Bad Bench')!;
     const dagger = String.fromCharCode(0x2020);
-    assert.ok(c.notes.includes(`${dagger} XIRR and BMXIRR of the holdings with transactions only: Equity BMXIRR on 92% of its value; Equity / Mutual Funds BMXIRR on 92% of its value.`), JSON.stringify(c.notes));
-    assert.match(liveIrr.find((x) => x.name === 'Sample Case Bad Bench').covNote, /Equity BMXIRR on 92% of its value; Equity \/ Mutual Funds BMXIRR on 92% of its value\./);
+    assert.ok(c.notes.includes(`${dagger} XIRR and BMXIRR of the holdings with transactions only: Equity BMXIRR on 92% of its value; Equity / Mutual Funds BMXIRR on 92% of its value; Grand Total BMXIRR on 92% of its value.`), JSON.stringify(c.notes));
+    assert.match(liveIrr.find((x) => x.name === 'Sample Case Bad Bench').covNote, /Equity BMXIRR on 92% of its value; Equity \/ Mutual Funds BMXIRR on 92% of its value; Grand Total BMXIRR on 92% of its value\./);
     const x = vm.clients.find((y) => y.title === 'Sample Case Exact')!;
     assert.ok(x.notes.some((n) => n.includes('Equity on 90% of its value')), JSON.stringify(x.notes));
     assert.match(liveIrr.find((y) => y.name === 'Sample Case Exact').covNote, /Equity on 90% of its value/);

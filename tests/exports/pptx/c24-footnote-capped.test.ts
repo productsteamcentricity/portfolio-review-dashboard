@@ -26,6 +26,7 @@ import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { C24_NAMES, renderC24 } from '../../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 import { buildOverviewWorkbook, workbookInputFrom } from '../../../app/src/exports/xlsx/overview-workbook.ts';
 import { faultLines, packageFaults, readPackage } from '../../helpers/pptx-package.ts';
+import { withLaggards } from '../../helpers/laggard-benchmarks.ts';
 import { fixtureById, nodeWiring, reviewOf } from '../../helpers/node-wiring.ts';
 import { irrFixtures } from '../../fixtures/make-irr-files.ts';
 import type { Slide } from '../../helpers/slide-inventory.ts';
@@ -68,12 +69,13 @@ const nm = (i: number, long: boolean): string => (long ? `Sample ${TREES[i]} Opp
 
 /** One client, N holdings; the IRR file covers none of them (one redeemed instrument only) or only the first. */
 function family(N: number, long: boolean, cover: 'none' | 'one'): ReturnsScopeVM {
-  const holdings = Array.from({ length: N }, (_, i) => holding(`h${i}`, nm(i, long), 1 + (N - i) * 0.1, i % 5 === 4 ? -3 : 6 + (i % 7)));
+  const holdings = withLaggards(Array.from({ length: N }, (_, i) => holding(`h${i}`, nm(i, long), 1 + (N - i) * 0.1, i % 5 === 4 ? -3 : 6 + (i % 7))), cover === 'one' ? ['h0'] : []);
   const fund: Any[] = [];
   if (cover === 'one') fund.push(tx(holdings[0].instrumentName, 0, -1000), tx(holdings[0].instrumentName, 365, 1050));
   else fund.push(tx('Sample Redeemed Fund', 0, -1000), tx('Sample Redeemed Fund', 365, 1100));
   const review: Any = { clients: [{ id: 'cl_A', label: 'Sample Client A', displayLabel: null }], distributors: [], holdings, asOn: { kind: 'value', v: D0 + 900 } };
-  const vm = buildReturnsVM(returnsForReview(review, { sourceId: SRC, fund, bench: [], hasDistributor: false } as Any), review);
+  const bench: Any[] = cover === 'one' && N > 5 ? [tx(holdings[0].instrumentName, 0, -1000), tx(holdings[0].instrumentName, 365, 1200)].map((t) => ({ ...t, side: 'bench' })) : [];
+  const vm = buildReturnsVM(returnsForReview(review, { sourceId: SRC, fund, bench, hasDistributor: false } as Any), review);
   return vm.scopes.find((s) => s.kind === 'family')!;
 }
 
@@ -102,7 +104,7 @@ test('(a) TC-17: 14 holdings, 55-character names, one covered: 12 one-row pages 
   assert.equal(names.length, 13, 'N is the scope\'s count');
   assert.deepEqual(names, Array.from({ length: 13 }, (_, i) => nm(i + 1, true)), 'the base file\'s order');
   const before = await render(today(s));
-  assert.deepEqual([before.pages, before.rows], [12, Array(12).fill(1)], 'today: 12 pages of one row');
+  assert.deepEqual([before.pages, before.rows], [11, [2, ...Array(10).fill(1)]], 'without the short note: 11 pages, ten of one row (CR-0036: the laggards are the lines furthest behind their benchmark)');
   const after = await render(s);
   assert.deepEqual([after.pages, after.rows], [1, [12]]);
   // W-141 re-pin: k was 3 at base; the protected caveat takes the room of one name (k = 2). Value order = file order here
@@ -139,7 +141,7 @@ test('(c) an adviser-like scope with N = 4 (a line with both kinds, long names):
   for (let i = 0; i < 4; i++) fund.push(tx(nm(i, true), 0, -1000, 'cl_A', i % 2 === 0 ? 'd_1' : 'd_2'), tx(nm(i, true), 365, 1100, 'cl_A', i % 2 === 0 ? 'd_1' : 'd_2'));
   const review: Any = {
     clients: [{ id: 'cl_A', label: 'Sample Client A', displayLabel: null }, { id: 'cl_B', label: 'Sample Client B', displayLabel: null }],
-    distributors: [{ id: 'd_1', label: 'Sample Dist One' }, { id: 'd_2', label: 'Sample Dist Two' }], holdings, asOn: { kind: 'value', v: D0 + 900 },
+    distributors: [{ id: 'd_1', label: 'Sample Dist One' }, { id: 'd_2', label: 'Sample Dist Two' }], holdings: withLaggards(holdings, []), asOn: { kind: 'value', v: D0 + 900 },
   };
   const vm = buildReturnsVM(returnsForReview(review, { sourceId: SRC, fund, bench: [], hasDistributor: true } as Any), review);
   const four = vm.scopes.filter((s) => s.kind !== 'family' && s.notes.some((x) => x.id === D11) && namesOf(s).length === 4);
@@ -161,7 +163,7 @@ test('(d) N at most k: short names, N = 3: the full list in the base file\'s ord
   assert.equal(namesOf(s).length, 3);
   const before = await render(today(s));
   const after = await render(s);
-  assert.equal(after.foots[0], 'Portfolio as on 30 Sep 2026. Family. Contribution in percentage points: allocation x XIRR (an approximation, not an attribution). Contributions cover 4 holdings; none is left out. XIRR: computed from the transactions file, except a figure marked b, which uses the portfolio file\'s XIRR for its holdings without flows. 3 holdings of this portfolio have no flow in the transactions file, so their contributions use the portfolio file\'s XIRR: Sample Fund 02, Sample Fund 03, Sample Fund 04.');
+  assert.equal(after.foots[0], 'Portfolio as on 30 Sep 2026. Family. Contribution in percentage points: allocation x XIRR (an approximation, not an attribution). Contributions cover 4 holdings; none is left out. XIRR: computed from the transactions file, except a figure marked b, which uses the portfolio file\'s XIRR for its holdings without flows. 3 holdings of this portfolio have no flow in the transactions file, so their contributions use the portfolio file\'s XIRR: Sample Fund 02, Sample Fund 03, Sample Fund 04. More notes in the slide notes.');
   // W-115c re-pin (D126 (3), the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the
   // reconcile note is not printed on a deck, so it left this footnote.
   // The ids gone, the whole footnote now fits its two lines (at base the D13 sentence went to the slide notes).

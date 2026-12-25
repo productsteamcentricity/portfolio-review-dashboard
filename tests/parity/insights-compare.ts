@@ -5,12 +5,12 @@ import type { Store } from '../../app/src/ui/store.ts';
 import { deckInputsOf } from '../../app/src/ui/store.ts';
 import type { LegacyHost } from '../fixtures/make-books.ts';
 import { amcInsight, assetInsight, equityInsight, overlapInsight } from '../../app/src/views/insights.ts';
-import { deckLookthroughOf, deckOverlapSelection } from '../../app/src/views/deck-picker-vm.ts';
+import { deckLookthroughOf } from '../../app/src/views/deck-picker-vm.ts';
 import { equityVM } from '../../app/src/views/lookthrough.ts';
 import { screenLookthroughOptions } from '../../app/src/exports/pptx/screen-deck.ts';
 import { buildAmcVM } from '../../app/src/views/amc.ts';
 import { buildOverlapVM } from '../../app/src/views/overlap.ts';
-import { selectOverlap } from '../../app/src/engine/overlap.ts';
+import { selectOverlap, tickedFunds } from '../../app/src/engine/overlap.ts';
 
 export type Sentences = { asset: string | null; amc: string | null; equity: string | null; overlap: string | null };
 
@@ -50,7 +50,7 @@ export function newInsights(store: Store, mode: 'RO' | 'RB'): Sentences {
   const eq = x ? equityVM(x, screenLookthroughOptions(inp)) : null;
   const amcVM = x ? buildAmcVM({ amc: x.amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }) : null;
   const ov = x && x.overlap.unavailable === null && x.overlap.funds.length >= 2
-    ? buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: deckOverlapSelection(x, inp.overlap), thresholdPct: inp.overlap.thresholdPct }), holdings: inp.review.holdings, unit: inp.review.displayUnit })
+    ? buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: tickedFunds(x.overlap, inp.overlap.selected), thresholdPct: inp.overlap.thresholdPct }), holdings: inp.review.holdings, unit: inp.review.displayUnit })
     : null;
   return {
     asset: assetInsight(inp.overview, eq),
