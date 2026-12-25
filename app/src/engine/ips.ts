@@ -457,17 +457,23 @@ export const inUnit = (v: number, unit: IpsUnit): number => (unit === 'yrs' ? v 
 export function ipsDeviation(v: number, band: string, unit: IpsUnit): number | null {
   const r = parseIpsRange(band);
   if (!r) return null;
-  // a share or years: "inside" is judged on the value as printed (2 decimals), so a limit met exactly is no breach (V-184 F1).
+  // years: "inside" is judged on the value as printed (2 decimals), so a limit met exactly is no breach (V-184 F1). A share
+  // (KI-550, CR-0033, D274, D280; the owner's "Only above is a breach"): judged at four decimals of a percentage point
+  // (roundShare4), so a share beyond either edge of its band is outside, and one on the edge is inside, as a sum of weights too.
   // The cost row (basis points): the owner's ruling of 23 Dec 2026 (KI-546), above the ceiling is a breach and exactly on it is
   // inside, judged on the cost at four decimals of a basis point (D273, roundBp4; the finest the row prints), so 75.2 against
   // Max 75 bps is above it, 75.00004 is inside and a weighted cost of ratios all on the ceiling is on it; its distance beyond the
-  // band is from that figure. A share or years: beyond the band the distance is the exact one, as live
+  // band is from that figure. A share or years: beyond the band the distance is the exact one, as live (a share's distance that
+  // two decimals print as nil prints from its four-decimal figure: views/ips-vm.ts shareTexts)
   const x = inUnit(v, unit);
-  const shown = unit === 'bps' ? roundBp4(x, r.max) : Number(x.toFixed(2));
+  const shown = unit === 'bps' ? roundBp4(x, r.max) : unit === 'pct' ? roundShare4(x) : Number(x.toFixed(2));
   if (shown >= r.min && shown <= r.max) return 0;
   const at = unit === 'bps' ? shown : x;
   return at < r.min ? at - r.min : at - r.max;
 }
+/** KI-550 (CR-0033, D274, D280): a share in percent at four decimals of a percentage point, half away from zero, steady against
+ * binary noise: the rounding of the cost row against a ceiling of up to 200 bps (roundBp4), and the current page's ipsRoundTo. */
+export const roundShare4 = (pct: number): number => roundBp4(pct, 0);
 /** W-251 round 2 (D273): basis points at four decimals, half away from zero, steady against binary noise: the rounding of
  * insights/language/format.ts roundTo (the current page's getIPSData ipsRoundTo is the same). KI-555: the allowance it adds is a
  * ten-millionth of the figure, which beside a high ceiling is a large part of the last decimal; so against a ceiling above 200 bps,

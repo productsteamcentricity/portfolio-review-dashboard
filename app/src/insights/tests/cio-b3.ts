@@ -2,7 +2,7 @@
 // the look-through covers (the scope's equity look-through, engine/lookthrough), plus the debt the book holds in that sector
 // (the debt look-through's sector of the same label: the two sources share one sector list), as a share of the whole book.
 // Relevant when the top sector is above 35% of equity (the IPS profile's single-sector limit when a profile is given), at the
-// two decimals the IPS table judges a limit at (exposure.ts aboveIpsMax; D270: a sector exactly at the limit is inside it);
+// four decimals the IPS table judges a share at (exposure.ts aboveIpsMax; D270: a sector exactly at the limit is inside it);
 // FRAMEWORK's route through a broad index's weight needs an index proxy no fact gives and is not used. Coverage of the
 // equity look-through sets the class. Positive: the largest sector not above the limit.
 

@@ -717,9 +717,10 @@ function ipsOf(input: LegacyFactsInput, profile: Value<IpsLimits>, rows: Any[]):
     // client's cost, from the cost section's own ratios on the client's holdings; without them the row is not read
     const raw = key === 'portCost' && input.scopeKey !== 'family' ? (cost ? cost.bp / 1e4 : null) : ips.actuals[key];
     const actual = raw === null || raw === undefined || !Number.isFinite(raw) ? null : inUnitOf(raw, unit);
-    // the IPS tab's rule (getDeviation): inside the band on the value as computed; beyond it the signed distance. W-251 round 2
-    // (D273): the cost row, as the tab judges it, on the cost at four decimals of a basis point (engine/ips.ts ipsDeviation)
-    const dev = actual === null || !b ? null : unit === 'bps' ? ipsDeviation(raw as number, band, unit)
+    // the IPS tab's rule (getDeviation), one rule of both dashboards (engine/ips.ts ipsDeviation): the cost row on the cost at four
+    // decimals of a basis point (W-251, D273), a share row on the share at four decimals of a percentage point (KI-550, D274,
+    // D280); the years row inside its band on the value as computed, beyond it the signed distance
+    const dev = actual === null || !b ? null : unit !== 'yrs' ? ipsDeviation(raw as number, band, unit)
       : actual >= b.min && actual <= b.max ? 0 : actual < b.min ? actual - b.min : actual - b.max;
     return { key, particulars: r[2], band, min: b?.min ?? 0, max: b?.max ?? 0, unit, actual, why: actual === null ? 'the IPS tab prints "--" for this row' : null,
       breach: dev !== null && dev !== 0, deviation: dev, ...(key === 'snScheme' ? { subject: sl ? sl.name : null, subjectHoldings: sl ? sl.holdings.length : null } : {}) };

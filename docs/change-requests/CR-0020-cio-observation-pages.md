@@ -50,9 +50,10 @@ slides; the sentence on several fund houses carries the rounding note its table 
 less than the rounding prints the decimals that show it (on all ten pages, the evidence panel and the debt issuer table); a fault
 in the supporting pages is shown; the tracking table names the sign of each gap column; the sheets drop only the text with a rank
 word and take a share's unit from the model; the deck picker names the sections that compute each set of pages. A limit of the
-CIO pages is breached only above it (decision D270): a figure exactly at the limit, at the two decimals the verdict is decided
-at, is inside it, for the stock, sector, fund-house, scheme and issuer limits alike, and a share printed beside a limit, at two
-decimals at most, never reads against that verdict. The data and methodology page reads the cost's coverage on the facts the
+CIO pages is breached only above it (decision D270): a figure exactly at the limit, at the decimals the verdict is decided at
+(two; four since [CR-0033](CR-0033-ips-share-rows.md)), is inside it, for the stock, sector, fund-house, scheme and issuer limits
+alike, and a share printed beside a limit, at two decimals at most (four where only they show it beyond the limit, CR-0033), never
+reads against that verdict. The data and methodology page reads the cost's coverage on the facts the
 cost pages read (the funds the cost section prices by an expense ratio: read where the ratio is disclosed, not read where a fund
 with no ratio is counted at nil), so every page that states a coverage of one reading states the same figure or names its base.
 

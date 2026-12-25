@@ -193,7 +193,7 @@ export function pointText(p: DiscussionPoint, findings: ReadonlyMap<string, Insi
       const rows = (fig<Array<{ label: string; pct: number; band: string; side: string; edgeCr: number; minPct: number; maxPct: number }>>(lead, 'rows') ?? []).filter((r) => r.side === 'above' || r.side === 'below');
       const r = [...rows].sort((a, b) => b.edgeCr - a.edgeCr || (a.label < b.label ? -1 : 1))[0];
       const profile = fig<string>(lead, 'profile') ?? '';
-      if (r) { id = 'p.e2'; view = { what: r.label, pct: r.pct, edge: r.edgeCr, side: r.side, band: r.band, profile, edgePct: r.side === 'above' ? r.maxPct : r.minPct }; names = [profile]; }
+      if (r) { id = 'p.e2'; view = { what: r.label, pct: r.pct, edge: r.edgeCr, side: r.side, band: r.band, profile, edgePct: r.side === 'above' ? r.maxPct : { limit: r.minPct, below: true } }; names = [profile]; }
     } else if (p.size.measure === 'cost above the ceiling a year') {
       const h2c = of('CIO-H2C'); const h1 = of('CIO-H1');
       const profile = fig<string>(h2c, 'profile') ?? '';

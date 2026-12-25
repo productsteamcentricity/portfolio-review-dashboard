@@ -197,7 +197,7 @@ export type DetailFacts = {
 };
 
 /** One IPS row as the IPS table reads it: its band, its actual in the band's unit (percent number, bps or years), and
- * whether it is outside the band (engine/ips.ts ipsDeviation: a share on the value as printed, the cost row at four decimals
+ * whether it is outside the band (engine/ips.ts ipsDeviation: a share at four decimals of a percentage point, KI-550; the cost row at four decimals
  * of a basis point, W-251, KI-546, D273). */
 export type IpsRowFact = {
   key: string; particulars: string; band: string; min: number; max: number; unit: 'pct' | 'bps' | 'yrs';

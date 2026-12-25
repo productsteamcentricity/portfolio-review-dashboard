@@ -14,7 +14,7 @@
 
 import { MISSING_MARKER } from '../config/formats.ts';
 import { IPS_KEYS as IPS_KEYS_ORDER } from '../engine/ips-rows.ts';
-import { IPS_PROFILES, IPS_ROWS, ipsActuals, ipsArbitrage, ipsDeviation, ipsUnclassed, ipsUnsplitHybrid, parseIpsRange, roundBp4, type IpsActual, type IpsInput, type IpsKey, type IpsSchemeLine, type IpsUnit } from '../engine/ips.ts';
+import { IPS_PROFILES, IPS_ROWS, ipsActuals, ipsArbitrage, ipsDeviation, ipsUnclassed, ipsUnsplitHybrid, parseIpsRange, roundBp4, roundShare4, type IpsActual, type IpsInput, type IpsKey, type IpsSchemeLine, type IpsUnit } from '../engine/ips.ts';
 import { portfolioCost, type CostChoice, type CostPlan, type ErTable } from '../engine/cost.ts';
 import {
   CATEGORY_NOT_MEASURED, categoryActuals, categoryText, NO_IPS_OVERRIDES, resolveIps,
@@ -154,7 +154,19 @@ export const allocationStatus = (r: AllocationRowVM): string => (r.state === 'wi
 export function ipsActualText(v: number, unit: IpsUnit, band?: string): string {
   if (unit === 'yrs') return `${v.toFixed(2)} yrs`;
   if (unit === 'bps') return `${costBeside(v * 10000, band === undefined ? null : parseIpsRange(band))} bps`;
-  return `${(v * 100).toFixed(2)}%`;
+  const r = band === undefined ? null : parseIpsRange(band);
+  return `${r === null ? (v * 100).toFixed(2) : shareTexts(v * 100, r).actual}%`;
+}
+/** KI-550 (CR-0033): a share row's figure and its distance beyond the band, in percent, printed by one rule: two decimals; for a
+ * share outside its band (ipsDeviation) whose distance would then print as nil, or whose figure would not print beyond the edge
+ * (60.004 against 0-60%), both at four, from the four-decimal figure the verdict takes ("60.0040%", "+0.0040%"). The current
+ * page's getIPSData ipsShareTexts is the same. */
+function shareTexts(x: number, r: { min: number; max: number }): { actual: string; distance: string } {
+  const at = roundShare4(x), side = at > r.max ? 1 : at < r.min ? -1 : 0;
+  const edge = side < 0 ? r.min : r.max;
+  const actual = x.toFixed(2), distance = (x - edge).toFixed(2);
+  if (side === 0 || (Number(distance) !== 0 && (Number(actual) - edge) * side > 0)) return { actual, distance };
+  return { actual: at.toFixed(4), distance: roundTo(at - edge, 4).toFixed(4) };
 }
 function costBeside(x: number, r: { min: number; max: number } | null): string {
   const whole = x.toFixed(0);
@@ -178,7 +190,7 @@ export function ipsStatusText(v: number, band: string, unit: IpsUnit): string | 
   if (d === null) return null;
   if (d === 0) return WITHIN;
   const sfx = unit === 'yrs' ? ' yrs' : unit === 'bps' ? ' bps' : '%';
-  return `${d >= 0 ? '+' : ''}${unit === 'bps' ? distanceText(d) : d.toFixed(2)}${sfx}`;
+  return `${d >= 0 ? '+' : ''}${unit === 'bps' ? distanceText(d) : unit === 'pct' ? shareTexts(v * 100, parseIpsRange(band)!).distance : d.toFixed(2)}${sfx}`;
 }
 
 function spans(): Array<{ sec: number; sub: number }> {
