@@ -119,7 +119,7 @@ export const A2_CLAUSES: ClauseSet<A2View> = {
     // W-205 (sentences): a group of two is one pair, said as one
     { id: 'a2.c.two', fits: (v) => !v.sameMarketOnly && v.funds === 2, sentences: ['{count:funds} {text:noun} holding {money:cr} share {pct:maxPair} of their holdings.'] },
     { id: 'a2.c.group', fits: (v) => !v.sameMarketOnly && v.allAtBand && v.funds > 2, sentences: ['{count:funds} {text:noun} holding {money:cr} overlap as one group: every pair among them shares {pct:band} or more of its holdings.'] },
-    { id: 'a2.c.some', fits: (v) => !v.sameMarketOnly && !v.allAtBand, sentences: ['{count:funds} {text:noun}[ holding {money:cr}] overlap as one group: {count:pairsAtBand} of their {count:pairsInCluster} pairs share {pct:band} or more of their holdings.'] },
+    { id: 'a2.c.some', fits: (v) => !v.sameMarketOnly && !v.allAtBand, sentences: ['{count:funds} {text:noun}[ holding {money:cr}] overlap as one group: {count:pairsAtBand} pairs among them share {pct:band} or more of their holdings.'] },
     { id: 'a2.c.pairs', fits: (v) => !v.sameMarketOnly && !v.allAtBand, sentences: ['{count:pairsAtBand} pairs among {count:funds} {text:noun} share {pct:band} or more of their holdings, {money:cr} in all.'] },
     { id: 'a2.c.index', fits: (v) => v.indexOnly, sentences: ['{count:funds} {text:noun}, {money:cr}, overlap by {pct:band} or more, but each close pair sets an index fund beside another fund: the same market, not two active fees.'] },
     { id: 'a2.c.hybrid', fits: (v) => v.sameMarketOnly && !v.indexOnly, sentences: ['{count:funds} {text:noun}, {money:cr}, overlap by {pct:band} or more only where an index or hybrid fund is in the pair, the same market measured on whole-fund weights.'] },
@@ -163,7 +163,7 @@ export const A2_CLAUSES: ClauseSet<A2View> = {
       { id: 'a2.k.all', fits: (v) => v.allAtBand && !v.sameMarketOnly && v.inAll === true, sentences: ['all {count:pairsAtBand} pairs among them share {pct:band} or more of their holdings[?hubbed , with {name:hub} at the centre]'] },
       { id: 'a2.k.pair', fits: (v) => v.funds === 2 && !v.sameMarketOnly && v.inAll !== true, sentences: ['{count:funds} of them share {pct:maxPair} of their holdings'] },
       { id: 'a2.k.allsub', fits: (v) => v.funds > 2 && v.allAtBand && !v.sameMarketOnly && v.inAll !== true, sentences: ['{count:funds} of them overlap pair by pair at {pct:band} or more[?hubbed , with {name:hub} at the centre]'] },
-      { id: 'a2.k.some', fits: (v) => !v.allAtBand && !v.sameMarketOnly, sentences: ['{count:pairsAtBand} of the {count:pairsInCluster} pairs share {pct:band} or more[?hubbed , with {name:hub} at the centre]'] },
+      { id: 'a2.k.some', fits: (v) => !v.allAtBand && !v.sameMarketOnly, sentences: ['{count:pairsAtBand} pairs among {count:funds} of the funds share {pct:band} or more[?hubbed , with {name:hub} at the centre]'] },
       { id: 'a2.k.hub', fits: (v) => v.funds > 2 && !v.sameMarketOnly && v.hubMean >= v.band, sentences: ['{name:hub} overlaps the other equity funds by {pct:hubMean} on average[ and the closest pair shares {pct:maxPair}]'] },
       { id: 'a2.k.market1', fits: (v) => v.sameMarketOnly && v.pairsAtBand === 1, sentences: ['one pair overlaps by {pct:maxPair}, an index fund beside another fund and so the same market'] },
       { id: 'a2.k.market', fits: (v) => v.sameMarketOnly && v.pairsAtBand > 1, sentences: ['{count:pairsAtBand} pairs overlap by {pct:band} or more, each with an index fund in it, the same market'] },

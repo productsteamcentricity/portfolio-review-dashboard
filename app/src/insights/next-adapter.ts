@@ -34,7 +34,7 @@ import { IPS_PROFILES, IPS_ROWS, inUnit, ipsActuals, ipsDeviation } from '../eng
 import { NO_IPS_OVERRIDES, resolveIps, type IpsOverrides, type ResolvedIps } from '../engine/ips-profiles.ts';
 import type { DetailFacts, ExposureFacts, ExposureLine, FundDetail, HoldingDetail, IpsCostFact, IpsFacts, IpsLimits, IpsRowFact, SleeveReturn, WeightLine } from './facts.ts';
 // W-205 (D243.1): the IPS table's own computation for the scope
-import { AIF_DEFAULT, GROUP_ORDER, PMS_DEFAULT, portfolioCost, type CostChoice, type CostScheme } from '../engine/cost.ts';
+import { AIF_DEFAULT, GROUP_ORDER, PMS_DEFAULT, bookCost, type CostChoice, type CostScheme } from '../engine/cost.ts';
 import { computeTotals } from '../engine/aggregate/totals.ts';
 import { computeAssetAllocation, computeLiquidity } from '../engine/aggregate/allocation.ts';
 
@@ -354,7 +354,7 @@ function ipsFrom(input: NextDetailInput, profile: Value<IpsLimits>): Value<IpsFa
   const inScope = new Set<string>(input.scope.basis.holdingIds);
   const held = input.holdings.filter((h) => inScope.has(h.id));
   const totals = computeTotals(held);
-  const cost = portfolioCost(held, { ...(input.costChoice ?? { plan: 'regular', distributor: null, overrides: {} }), distributor: null }, input.erTable ?? null);
+  const cost = bookCost(held, input.costChoice, input.erTable ?? null);
   const actuals = ipsActuals({
     holdings: held, totals, assets: computeAssetAllocation(held, totals), liquidity: computeLiquidity(held, totals), family: input.scope,
     lookthroughs: new Map(input.lookthrough.map((x) => [x.holdingId, x])), cost,

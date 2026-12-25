@@ -1,7 +1,7 @@
 {
- "file": "insights-1c7e167c.js",
- "sha256": "1c7e167c6120bad9b109579e543b1f1cdce5eb1e4fd33d89c1b503a4e91387fa",
- "bytes": 896424,
+ "file": "insights-fb41e5da.js",
+ "sha256": "fb41e5dabbf8f11699015e8f81809ad5f1a6f49b7d9bb9ee1ba64e531808aec1",
+ "bytes": 896039,
  "global": "__CIO_INSIGHTS",
  "entry": "app/src/insights/legacy-entry.ts",
  "target": "es2015"

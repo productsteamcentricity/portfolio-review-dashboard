@@ -4,7 +4,7 @@
 // the cap in red, with their words ("Above the cap") beside them so a breach is told by text, not by colour alone. The cap
 // is tested on the family only (OD-1, the owner's ruling of 3 Dec 2026): a client's or an adviser's scope shows its shares
 // with no cap line, no cap column and no red bar, and says so (the view-model's sentence). "Above the cap" is the view-model's
-// verdict: strictly above (the engine's `computeAmc`, tolerance 1e-9), so a share of exactly 20.00% is within it.
+// verdict: strictly above, compared at four decimals of a percentage point (config/fund-house-cap.ts), so 20.00% is within it.
 // Included when the scope's book has at least one house row. Every figure is the view-model's; the only arithmetic is the bar
 // lengths (each share over the longest bar's scale, the larger of the largest share and the cap).
 //

@@ -200,3 +200,8 @@ export function portfolioCost(holdings: readonly Holding[], choice: CostChoice, 
     blanks: v.schemes.filter((s) => s.er == null).length,
   };
 }
+
+/** The cost of the whole book: every distributor, with the analyst's ratios. CR-0036: the one result the cost section, its slide, the IPS
+ * row and the CIO pages read. */
+export const bookCost = (holdings: readonly Holding[], choice: CostChoice | null | undefined, table: ErTable | null): CostResult =>
+  portfolioCost(holdings, { ...(choice ?? { plan: 'regular', distributor: null, overrides: {} }), distributor: null }, table);

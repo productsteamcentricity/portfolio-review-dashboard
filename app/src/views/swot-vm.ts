@@ -4,8 +4,8 @@
 //     overview's own functions);
 //   - market caps, sectors and companies (shares of the equity sleeve): the scope's equity look-through (component lines);
 //   - the overlap pairs and their funds: the scope's OverlapResult; the fund houses above the cap: its AmcConcentration;
-//   - the performance tables: the store's PerformanceResult (the Regular list), each group's funds of the scope against the
-//     group's first benchmark (the live page compares a group's funds with the benchmark row that follows them);
+//   - the performance tables: the store's PerformanceResult (the Regular list), each fund of the scope against its own
+//     category's benchmark (CR-0036: the one benchmark map, FundRow.bench);
 //   - the negative contributions: the Contributions of the scope (engine/returns/scope.ts), from the IRR file or, without one,
 //     from the base file's XIRRs, as the live page and the contributors' own slide (D213 (5));
 //   - each holding's XIRR and benchmark XIRR: the review's one figure (engine/returns/holding-returns.ts, D213).
@@ -94,11 +94,12 @@ function perfOf(perf: PerformanceResult | null, ids: ReadonlySet<string>): SwotP
   };
   return perf.regular.map((bk) => ({
     cols: bk.cols,
-    groups: bk.groups.map((g) => ({
+    // CR-0036 (item 4): each fund against its own category's benchmark, so a group of several categories is read fund by fund
+    groups: bk.groups.flatMap((g) => g.funds.map((f0) => ({
       // CR-0018: a PMS or AIF row of another date than its table is not compared (the live otherDate)
-      funds: g.funds.filter((f) => f.ownAsOn === undefined && f.holdingIds.some((id) => ids.has(id))).map((f) => ({ name: f.name, r: rOf(f.r) })),
-      bench: g.benchmarks[0] ? { name: g.benchmarks[0].name, r: rOf(g.benchmarks[0].r) } : null,
-    })),
+      funds: [f0].filter((f) => f.ownAsOn === undefined && f.holdingIds.some((id) => ids.has(id))).map((f) => ({ name: f.name, r: rOf(f.r) })),
+      bench: f0.bench ? { name: f0.bench.name, r: rOf(f0.bench.r) } : null,
+    }))),
   }));
 }
 

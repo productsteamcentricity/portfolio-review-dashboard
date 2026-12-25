@@ -29,7 +29,7 @@ import type { TaxLotsResult, TaxPositionRecord } from '../engine/tax/lots.ts';
 import { i21ByInst, i21RatesMissing } from '../engine/tax/classify.ts';
 import { financialYearOf, TAX_RULES_V1, type TaxRuleTable } from '../engine/tax/rules.ts';
 import { dayToIso, parseDayText } from '../engine/dates.ts';
-import { portfolioCost, type CostChoice, type ErTable } from '../engine/cost.ts';
+import { bookCost, type CostChoice, type ErTable } from '../engine/cost.ts';
 import { isCommodityHolding } from '../engine/lookthrough/provider.ts';
 import type { IndexPeerLine, IndexReturnFacts, IndexReturnLine, Stage2CostFacts } from './facts.ts';
 import type { DebtQualityFacts, DurationFacts, ExposureLine, FundRiskFacts, HoldingTaxFacts, PortfolioFacts, Stage2Facts, TaxPartFacts, TaxYearFacts } from './facts.ts';
@@ -222,7 +222,7 @@ function costOf(input: Stage2Input): Value<Stage2CostFacts> {
   if (!input.erTable) return gap(STATUS.NOT_AVAILABLE, 'this page carries no Expense Ratio file');
   const inScope = new Set<string>(input.scope.basis.holdingIds);
   const held = input.holdings.filter((h) => inScope.has(h.id));
-  const c = portfolioCost(held, { ...(input.costChoice ?? { plan: 'regular', distributor: null, overrides: {} }), distributor: null }, input.erTable);
+  const c = bookCost(held, input.costChoice, input.erTable);
   if (!(c.covCmv > 0)) return gap(STATUS.NOT_AVAILABLE, 'no holding of the scope has a cost line');
   return have<Stage2CostFacts>({
     bookCr: c.totalCmv, pricedCr: c.covCmv, totalBp: c.fullWtdSum * 1e4,

@@ -6234,7 +6234,7 @@ var __CIO_INSIGHTS = (() => {
       // W-205 (sentences): a group of two is one pair, said as one
       { id: "a2.c.two", fits: (v) => !v.sameMarketOnly && v.funds === 2, sentences: ["{count:funds} {text:noun} holding {money:cr} share {pct:maxPair} of their holdings."] },
       { id: "a2.c.group", fits: (v) => !v.sameMarketOnly && v.allAtBand && v.funds > 2, sentences: ["{count:funds} {text:noun} holding {money:cr} overlap as one group: every pair among them shares {pct:band} or more of its holdings."] },
-      { id: "a2.c.some", fits: (v) => !v.sameMarketOnly && !v.allAtBand, sentences: ["{count:funds} {text:noun}[ holding {money:cr}] overlap as one group: {count:pairsAtBand} of their {count:pairsInCluster} pairs share {pct:band} or more of their holdings."] },
+      { id: "a2.c.some", fits: (v) => !v.sameMarketOnly && !v.allAtBand, sentences: ["{count:funds} {text:noun}[ holding {money:cr}] overlap as one group: {count:pairsAtBand} pairs among them share {pct:band} or more of their holdings."] },
       { id: "a2.c.pairs", fits: (v) => !v.sameMarketOnly && !v.allAtBand, sentences: ["{count:pairsAtBand} pairs among {count:funds} {text:noun} share {pct:band} or more of their holdings, {money:cr} in all."] },
       { id: "a2.c.index", fits: (v) => v.indexOnly, sentences: ["{count:funds} {text:noun}, {money:cr}, overlap by {pct:band} or more, but each close pair sets an index fund beside another fund: the same market, not two active fees."] },
       { id: "a2.c.hybrid", fits: (v) => v.sameMarketOnly && !v.indexOnly, sentences: ["{count:funds} {text:noun}, {money:cr}, overlap by {pct:band} or more only where an index or hybrid fund is in the pair, the same market measured on whole-fund weights."] }
@@ -6281,7 +6281,7 @@ var __CIO_INSIGHTS = (() => {
         { id: "a2.k.all", fits: (v) => v.allAtBand && !v.sameMarketOnly && v.inAll === true, sentences: ["all {count:pairsAtBand} pairs among them share {pct:band} or more of their holdings[?hubbed , with {name:hub} at the centre]"] },
         { id: "a2.k.pair", fits: (v) => v.funds === 2 && !v.sameMarketOnly && v.inAll !== true, sentences: ["{count:funds} of them share {pct:maxPair} of their holdings"] },
         { id: "a2.k.allsub", fits: (v) => v.funds > 2 && v.allAtBand && !v.sameMarketOnly && v.inAll !== true, sentences: ["{count:funds} of them overlap pair by pair at {pct:band} or more[?hubbed , with {name:hub} at the centre]"] },
-        { id: "a2.k.some", fits: (v) => !v.allAtBand && !v.sameMarketOnly, sentences: ["{count:pairsAtBand} of the {count:pairsInCluster} pairs share {pct:band} or more[?hubbed , with {name:hub} at the centre]"] },
+        { id: "a2.k.some", fits: (v) => !v.allAtBand && !v.sameMarketOnly, sentences: ["{count:pairsAtBand} pairs among {count:funds} of the funds share {pct:band} or more[?hubbed , with {name:hub} at the centre]"] },
         { id: "a2.k.hub", fits: (v) => v.funds > 2 && !v.sameMarketOnly && v.hubMean >= v.band, sentences: ["{name:hub} overlaps the other equity funds by {pct:hubMean} on average[ and the closest pair shares {pct:maxPair}]"] },
         { id: "a2.k.market1", fits: (v) => v.sameMarketOnly && v.pairsAtBand === 1, sentences: ["one pair overlaps by {pct:maxPair}, an index fund beside another fund and so the same market"] },
         { id: "a2.k.market", fits: (v) => v.sameMarketOnly && v.pairsAtBand > 1, sentences: ["{count:pairsAtBand} pairs overlap by {pct:band} or more, each with an index fund in it, the same market"] }
@@ -8576,19 +8576,7 @@ var __CIO_INSIGHTS = (() => {
   function categoryKey2(label) {
     return String(label != null ? label : "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, " ").trim().replace(/ funds?$/, "").replace(/ /g, "");
   }
-  function indexKey(name) {
-    return String(name != null ? name : "").toLowerCase().replace(/\btri\b/g, "").replace(/[^a-z0-9]/g, "");
-  }
   var BENCHMARK_ROWS = category_benchmarks_default.rows;
-  function benchmarkOf(label, rows = BENCHMARK_ROWS) {
-    const k = categoryKey2(label);
-    if (k === "") return { benchmark: null, reason: "no category given" };
-    const hit = rows.filter((r) => categoryKey2(r.category) === k);
-    const first2 = hit[0];
-    if (first2 === void 0) return { benchmark: null, reason: `no benchmark is documented for "${String(label).trim()}"` };
-    const others = hit.filter((r) => indexKey(r.benchmark) !== indexKey(first2.benchmark)).map((r) => r.benchmark);
-    return others.length === 0 ? { benchmark: first2.benchmark, indexKey: indexKey(first2.benchmark), source: first2.source } : { benchmark: null, reason: `the reference tables name different indexes for "${String(label).trim()}": ${[first2.benchmark, ...others].join("; ")}` };
-  }
 
   // app/src/engine/lookthrough/index-proxy.ts
   var INDEX_PROXY_RULE_VERSION = index_proxies_default.ruleVersion;
@@ -8853,6 +8841,15 @@ var __CIO_INSIGHTS = (() => {
     });
     if (bucket === "Hybrid MF" || bucket === "Debt MF") specs.sort((a, b) => a.rank - b.rank || a.i - b.i);
     return specs.map((x) => x.spec);
+  }
+  var memberBench = (m, fundName2) => {
+    var _a3, _b3, _c2, _d;
+    return (_d = (_b3 = ((_a3 = m.benchIfHeld) != null ? _a3 : []).find((cb) => re(cb.fundName).test(categoryKey3(fundName2)))) == null ? void 0 : _b3.name) != null ? _d : (_c2 = m.bench) == null ? void 0 : _c2[0];
+  };
+  function ownBenchmarkName(bucket, category, fundName2 = "") {
+    var _a3, _b3;
+    const m = (_a3 = groupsOf(bucket, [category])[0]) == null ? void 0 : _a3.members[0];
+    return m ? (_b3 = memberBench(m, fundName2)) != null ? _b3 : null : null;
   }
   function namesBenchmarkFor(bucket, category) {
     const g = groupsOf(bucket, [category])[0];
@@ -9751,8 +9748,8 @@ var __CIO_INSIGHTS = (() => {
     else if (bs.length === 1) bench = bs[0];
     else if (bs.length === 0) benchWhy = "benchmark not identified: the performance sheet names no benchmark row for the group";
     else {
-      const doc = cat === null ? null : benchmarkOf(cat);
-      bench = doc && doc.benchmark !== null ? (_a3 = bs.find((b) => normBench(b.label) === normBench(doc.benchmark))) != null ? _a3 : null : null;
+      const own = cat === null ? null : ownBenchmarkName(best.hit.bucket, cat, String(best.h.name));
+      bench = own !== null ? (_a3 = bs.find((b) => normBench(b.label) === normBench(own))) != null ? _a3 : null : null;
       if (!bench) benchWhy = "benchmark not identified: the group has several benchmark rows and none is the one the benchmark table names for the fund's category";
     }
     const row2 = { key: r.key ? String(r.key) : `name:${String(best.h.name)}`, name: String(best.h.name), category: cat, bench: bench ? String(bench.label) : null };

@@ -4,13 +4,13 @@
 //   - the columns of the live page: Instrument Name (always shown), Purchase Date, Distributor, Invested Value, Current
 //     Market Value, Total Gain/Loss (in the review's unit), Allocation %, XIRR %, BMXIRR %, Absolute Return %;
 //   - markers: ‡ where a holding has no invested value (KI-007), † where a row of several holdings is shown on part of
-//     its value (CR-0028: its holdings with transactions hold 90% or more, under 100%; the figure carries "p"), or where a
-//     Grand Total weighted by market value leaves holdings out (KI-006); each has its own note, with each row's share;
+//     its value (CR-0028: its holdings with transactions hold 90% or more, under 100%; the figure carries "p"), the Grand
+//     Total included; the note gives each row's share;
 //   - CR-0028 (KI-535): the asset and product rows are the sleeve rule's (engine/returns/sleeve-xirr.ts,
-//     through engine/aggregate/holdings-sheet.ts), never a CMV-weighted average; a row with no figure is a dash, its
-//     reason listed under the table; the Grand Total keeps its own rule (the owner's ruling of 23 Dec 2026: the client's
-//     figure over the IRR file's transactions, else the holdings' figures weighted by market value); the caption is per
-//     client (KI-121), follows the holdings' rows and says which figure the Grand Total is;
+//     through engine/aggregate/holdings-sheet.ts), never a CMV-weighted average; a row with no figure reads NA, its
+//     reason listed under the table; the Grand Total follows the same rule over the client's holdings (CR-0036, the owner's
+//     brief of 26 Dec 2026, in place of his ruling of 23 Dec), and reads NA where the rule gives none; the caption is per client
+//     (KI-121) and follows the holdings' rows;
 //   - section 5, the C-21 slide and the workbook's client sheets read the same accepted IRR file's
 //     returns, handed over whole (`returns`), so the rows and the Grand Total never read two files (the cross-output rule).
 // Sentences never contain an en or em dash (D-029).

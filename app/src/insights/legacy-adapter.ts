@@ -11,7 +11,7 @@
 // The shared rules are imported, never copied: the plan word test (match/rekey.ts isDirectKey), the scheme name key
 // (match/normalize.ts nameKey), the passive and fund-of-funds word tests (lookthrough/index-proxy.ts), the company identity
 // (lookthrough/company.ts companyIdentity and namesNoCompany), the Expense Ratio lookup (cost.ts erLookup), the benchmark
-// table for a group with several benchmark rows (classify/benchmarks.ts benchmarkOf), the IPS band parser (ips.ts).
+// map for a group with several benchmark rows (engine/returns/performance.ts ownBenchmarkName), the IPS band parser (ips.ts).
 // Pure: no browser global, no clock; the same inputs give the same facts. The page reaches it only through ENGINE.insights
 // (scripts/build-insights-legacy.mjs bundles it with the engine).
 
@@ -23,8 +23,7 @@ import { companyIdentity, namesNoCompany, type StockIndex } from '../engine/look
 import { isHedgedScheme } from '../engine/lookthrough/hybrid.ts';
 import { isDirectKey } from '../engine/match/rekey.ts';
 import { nameKey } from '../engine/match/normalize.ts';
-import { benchmarkOf } from '../engine/classify/benchmarks.ts';
-import { namesBenchmarkFor, type BucketKey } from '../engine/returns/performance.ts';
+import { namesBenchmarkFor, ownBenchmarkName, type BucketKey } from '../engine/returns/performance.ts';
 import { ARBITRAGE_CLASSES, allocationBasisOf, allocationShares, IPS_CLASSES, ipsDeviation, isArbitrageFund, parseIpsRange, type ArbitrageFund, type HybridSplit } from '../engine/ips.ts';
 import { fnv1a64, idFactory, keyOf } from '../engine/ids.ts';
 import { ymdToDay } from '../engine/dates.ts';
@@ -372,8 +371,8 @@ function perfOfFund(hs: Any[], ix: PerfIndex): FundFact['perf'] {
   else if (bs.length === 1) bench = bs[0];
   else if (bs.length === 0) benchWhy = 'benchmark not identified: the performance sheet names no benchmark row for the group';
   else {
-    const doc = cat === null ? null : benchmarkOf(cat);
-    bench = doc && doc.benchmark !== null ? bs.find((b) => normBench(b.label) === normBench(doc.benchmark)) ?? null : null;
+    const own = cat === null ? null : ownBenchmarkName(best.hit!.bucket, cat, String(best.h.name)); // CR-0036: the one map
+    bench = own !== null ? bs.find((b) => normBench(b.label) === normBench(own)) ?? null : null;
     if (!bench) benchWhy = 'benchmark not identified: the group has several benchmark rows and none is the one the benchmark table names for the fund\'s category';
   }
   const row: PerfFundRow = { key: r.key ? String(r.key) : `name:${String(best.h.name)}`, name: String(best.h.name), category: cat, bench: bench ? String(bench.label) : null };

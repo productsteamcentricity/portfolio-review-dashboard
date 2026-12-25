@@ -133,6 +133,10 @@ export type FundRow = {
   /** CR-0036 (item 10): in the Regular list, a row standing for a holding of the Direct plan (alone, or beside its Regular
    * holding): the figures are the Regular plan's all the same, and the row says so. */
   heldDirect?: true;
+  /** CR-0036 (item 4): the benchmark of the fund's own category, by the one map (config/performance.json): every sentence and
+   * reading that compares the fund uses this row, never another member's of its group; absent when the map names none or no
+   * series carries it. */
+  bench?: BenchRow;
   /** CR-0036 (item 6): the fund's 3Y return, else its 1Y, less the same tenor of its own category's benchmark, both of this
    * table; absent when the category names none or a figure is missing. */
   excess?: { pct: number; tenor: '3Y' | '1Y'; bench: string };
@@ -494,6 +498,15 @@ function groupsOf(bucket: BucketKey, cats: readonly string[]): GroupSpec[] {
   return specs.map((x) => x.spec);
 }
 
+/** The benchmark a member of the table names for a fund: the one of a condition its name meets, else the member's first. */
+const memberBench = (m: Member, fundName: string): string | undefined => (m.benchIfHeld ?? []).find((cb) => re(cb.fundName).test(categoryKey(fundName)))?.name ?? m.bench?.[0];
+
+/** CR-0036 (item 4): the benchmark the one map names for a fund of a mutual-fund category, or null. */
+export function ownBenchmarkName(bucket: BucketKey, category: string, fundName = ''): string | null {
+  const m = groupsOf(bucket, [category])[0]?.members[0];
+  return m ? memberBench(m, fundName) ?? null : null;
+}
+
 /** CR-0020 (W-235): whether the performance table names a benchmark for a category of a bucket: the member of the table the
  * category is placed under (groupsOf) names one. A group whose member names none (a fund of funds, a global fund, a
  * commodity fund, some hybrid categories) has no benchmark row, and its funds are read against none. The current
@@ -640,11 +653,12 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
         if (!m) continue;
         for (const x of byCat.get(c)!) {
           const row = seen.get(x.key ?? `name:${x.h.instrumentName}`);
-          if (!row || row.excess || row.ownAsOn) continue; // CR-0018: a row of another date is not set against the table's benchmark
-          const held = (m.benchIfHeld ?? []).find((cb) => re(cb.fundName).test(categoryKey(x.h.instrumentName)));
-          const bn = held?.name ?? m.bench?.[0];
+          if (!row || row.bench) continue;
+          const bn = memberBench(m, x.h.instrumentName);
           const b = bn === undefined ? null : benchRow(bn, cols, bench);
           if (!b) continue;
+          row.bench = b;
+          if (row.ownAsOn) continue; // CR-0018: a row of another date is not set against the table's benchmark
           for (const t of ['3Y', '1Y'] as const) {
             const fr = row.r[t], br = b.r[t];
             if (fr?.kind === 'value' && br?.kind === 'value') { row.excess = { pct: fr.v - br.v, tenor: t, bench: b.name }; break; }
