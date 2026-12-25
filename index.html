@@ -1953,6 +1953,23 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     var o=(g.own||[]).filter(function(x){ return x.re.test(c); })[0];
     return o?o.name:g.bench[0];
   }
+  /* CR-0036: the benchmark a holding's 3Y or 1Y return is set against in the laggards: its Performance category's own, the new
+     dashboard's table (app/src/config/performance.json); null where that table names none (a global fund, a fund of funds, a
+     commodity, equity savings, balanced advantage and multi asset funds) */
+  var HYB_BENCH=[[/ arbitrage /,'Nifty 50 Arbitrage'],[/ (conservative|debt oriented) |hybrid 85/,'CRISIL Hybrid 85+15 - Conservative Index'],[/ equity savings /,null],
+    [/ (balanced advantage|dynamic asset) /,null],[/ multi asset /,null],[/ hybrid | (aggressive|equity oriented) /,'CRISIL Hybrid 35+65 - Aggressive Index']];
+  var ALT_BENCH=[[/ (debt|bond|bonds) /,'debt'],[/ (fixed income|credit|lending) /,null],[/ (global|international|overseas) /,null],[/large.*mid|mid.*large/,'Nifty LargeMidcap 250 - TRI'],
+    [/large/,'Nifty 100 - TRI'],[/mid/,'Nifty Midcap 150 - TRI'],[/small/,'Nifty Smallcap 250 - TRI'],[/flexi/,'Nifty 500 - TRI'],[/multi.*cap/,'Nifty 500 Multicap 50:25:25 - TRI'],
+    [/value|contra/,'BSE 500 - TRI'],[/dividend/,'Nifty Dividend Opportunities 50 - TRI'],[/index fund|etf/,'Nifty 50 - TRI'],[/./,'Nifty 500 - TRI']];
+  function ownBench(cat,bucket,name,allEquity,allDebt){
+    var w=' '+String(cat||'').toLowerCase().replace(/&/g,' and ').split(/[^a-z0-9]+/).filter(Boolean).join(' ')+' ';
+    var first=function(list){ for(var i=0;i<list.length;i++) if(list[i][0].test(w)) return list[i][1]; return null; };
+    if(bucket==='Equity MF'){ var b=groupBench(cat); return b==='Nifty 50 - TRI'&&/next\s*50|nifty\s*junior/i.test(String(name||''))?'Nifty Next 50 - TRI':b; }
+    if(bucket==='Hybrid MF') return first(HYB_BENCH);
+    if(bucket==='Debt MF') return benchmarkFor(cat,bucket,{});
+    if(bucket==='PMS'||bucket==='AIF'){ var a=first(ALT_BENCH); return a==='debt'?(allDebt?'CRISIL Composite Bond Index':null):(allEquity?a:null); }
+    return null;
+  }
   /* the benchmark rows of an MF Analysis category: its own, and the indices the table also lists for reference */
   function riskBenchmarks(cat){
     var b=groupBench(cat), out=b?[b]:[];
@@ -3605,31 +3622,68 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     if (liqPie.length && closeEndedPct>=20){
       SW.threats.push("Close-ended / structured instruments account for "+pct2(closeEndedPct)+" of the portfolio; liquidity risk should be monitored around their lock-in and redemption windows.");
     }
-    /* ---- Top-5 Contributors / Laggards by sum-weighted contribution (portfolio-wide) ----
-       Contribution = % allocation x Fund XIRR (each holding's share of the portfolio IRR). Contributors
-       = highest contribution; laggards = lowest (negative where a holding is loss-making). 'drags'
-       (holdings with a negative contribution) feeds the Threats narrative below. */
+    /* ---- Top-5 Contributors by contribution, laggards by return against benchmark (portfolio-wide) ----
+       Contribution = % allocation x Fund XIRR (each holding's share of the portfolio IRR). 'drags' (holdings with a negative
+       contribution) feeds the Threats narrative below.
+       CR-0036 (item 6, the owner's brief of 26 Dec 2026; the new dashboard's engine/returns/contributions.ts): the laggards are
+       the five lines furthest behind their benchmark, by XIRR less benchmark XIRR, or where a line lacks either by its 3Y, else
+       1Y, return less its category benchmark's on the Performance table (Regular plan); never by contribution. Liquid and
+       overnight funds are not ranked. A line's XIRR: its one holding's, or the pooled one of several, or the one rate they all
+       state; never an average. */
+    function lagExcess(h){
+      if(!h.perfKey) return null;
+      var bk=bucketOf(h), src=bk==="PMS"?PMSP[h.perfKey]:(bk==="AIF"?AIFP[h.perfKey]:(/ MF$/.test(bk)?MFP[h.perfKey]:null));
+      if(!src||perfOtherDate(bk,src,REF)) return null;   /* CR-0018 */
+      var cat=perfCat(h,REF), grp=(perfByBucket[bk]||[]).filter(function(x){ return perfCat(x,REF)===cat; });
+      var book=REF[bk+"_PERF"]||{};
+      var bn=ownBench(cat,bk,h.name,grp.every(function(x){ return x.asset==="Equity"; }),grp.every(function(x){ return x.asset==="Debt"||/debt/i.test((book[x.perfKey]||{}).category||""); }));
+      if(!bn) return null;
+      var BR=(perfOwnDate(bk,REF)&&REF.PA_BENCH)||REF.BENCH_RET||{}, b=BR[normBench(bn)], ts=["3Y","1Y"];
+      if(!b) return null;
+      for(var i=0;i<2;i++){ var x=(src.r||{})[ts[i]], y=(b.r||{})[ts[i]]; if(typeof x==="number"&&isFinite(x)&&typeof y==="number"&&isFinite(y)) return {gap:x-y,basis:ts[i]}; }
+      return null;
+    }
     var contribLag = (function(){
-      var byName={};
+      var byName={}, all={}, allO=[];
       rows.forEach(function(h){
-        if(h.xirrFrac==null || !(h.cmvCr>0)) return;
+        if(!(h.cmvCr>0)) return;
         var k=h.name||'—';
+        if(!all[k]){ all[k]={name:k,cmv:0,hs:[]}; allO.push(all[k]); }
+        all[k].cmv+=h.cmvCr; all[k].hs.push(h);
+        var rate=h.xirrFrac!=null?h.xirrFrac:h.contribRate;
+        if(rate==null) return;
         var g=byName[k]||(byName[k]={name:k, cmv:0, wx:0});
-        g.cmv+=h.cmvCr; g.wx+=h.xirrFrac*h.cmvCr;
+        g.cmv+=h.cmvCr; g.wx+=rate*h.cmvCr;
+      });
+      allO.forEach(function(a){
+        var one=function(f){ var v0=a.hs[0][f]; return v0!=null&&a.hs.every(function(h){ return h[f]!=null&&Math.abs(h[f]-v0)<=1e-8; })?v0:null; };
+        a.f=one("xirrFrac"); a.b=one("bmxirrFrac");
+        if(a.hs.length>1&&IRRO){ var s=sleeveXirr(a.hs); if(s.f!=null) a.f=s.f; if(s.b!=null) a.b=s.b; }
       });
       var arr=Object.keys(byName).map(function(k){
         var g=byName[k], f=g.wx/g.cmv, alloc=(totalCMV?g.cmv/totalCMV*100:0);
-        /* sum-weighted contribution to portfolio IRR = % allocation x Fund XIRR (in %-points) */
-        return {name:g.name, cmv:g.cmv, alloc:alloc, fund:f*100, contrib:alloc*f};
+        /* contribution to portfolio IRR = % allocation x Fund XIRR (in %-points) */
+        return {name:g.name, cmv:g.cmv, alloc:alloc, fund:all[k].f!=null?all[k].f*100:null, contrib:alloc*f};
       });
       var desc=arr.slice().sort(function(a,b){ return (b.contrib-a.contrib) || (b.alloc-a.alloc) || (b.cmv-a.cmv); });
       var contributors=desc.slice(0,5);
-      var cset={}; contributors.forEach(function(x){cset[x.name]=1;});
-      var laggards=arr.slice().filter(function(x){return !cset[x.name];})
-                     .sort(function(a,b){ return (a.contrib-b.contrib) || (a.alloc-b.alloc) || (a.cmv-b.cmv); })
-                     .slice(0,5);
+      var parked=0, notRanked=0, behind=[];
+      if(totalCMV>0) allO.forEach(function(a){
+        if(a.hs.some(function(h){ return /\b(liquid|overnight)\b/i.test((h.category||"")+" "+(h.name||"")); })){ parked++; return; }
+        var x=(a.f!=null&&a.b!=null)?{gap:a.f*100-a.b*100,basis:"xirr"}:null;
+        if(!x) a.hs.forEach(function(h){ if(!x) x=lagExcess(h); });
+        if(!x){ notRanked++; return; }
+        if(!(Number(x.gap.toFixed(2))<0)) return;
+        behind.push({name:a.name,cmv:a.cmv,alloc:a.cmv/totalCMV*100,fund:a.f!=null?a.f*100:null,gap:x.gap,basis:x.basis});
+      });
+      var laggards=behind.sort(function(a,b){ return (a.gap-b.gap) || (b.cmv-a.cmv); }).slice(0,5);
       var drags=arr.filter(function(x){return x.contrib<0;}).sort(function(a,b){ return a.contrib-b.contrib; });
-      return { contributors: contributors, laggards: laggards, drags: drags };
+      var pl=function(n,one,many){ return n+" "+(n===1?one:many); }, out=[];
+      if(parked) out.push(pl(parked,"liquid or overnight fund is","liquid or overnight funds are")+" not ranked");
+      if(notRanked) out.push(pl(notRanked,"line has","lines have")+" no return against a benchmark");
+      var note="Laggards: "+(laggards.length?("ranked by XIRR less benchmark XIRR"+(laggards.some(function(x){ return x.basis!=="xirr"; })?", or by 3Y (else 1Y) return less the category benchmark where marked":"")+", furthest behind first"):"no line is behind its benchmark")+(out.length?("; "+out.join("; ")):"")+".";
+      return { contributors: contributors, laggards: laggards, drags: drags, parked: parked, notRanked: notRanked, lagNote: note,
+        lagEmpty: notRanked>0?"No ranked line is behind its benchmark.":"No line is behind its benchmark." };
     })();
 
     // Performance Sheet basis — trailing fund return vs the SAME category benchmark it is paired with
@@ -3670,7 +3724,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     // % allocation x Fund XIRR), i.e. loss-making positions dragging overall returns; transaction-based
     // when an IRR file is loaded.
     if (contribLag.drags.length){
-      var irrTop = contribLag.drags.slice(0,3).map(function(x){ return x.name+" ("+pct2(x.fund)+" IRR, "+pct2(x.contrib)+" contribution)"; });
+      var irrTop = contribLag.drags.slice(0,3).map(function(x){ return x.name+" ("+(x.fund==null?"":pct2(x.fund)+" IRR, ")+pct2(x.contrib)+" contribution)"; });
       SW.threats.push("On a Fund IRR basis, "+contribLag.drags.length+" holding"+(contribLag.drags.length>1?"s are":" is")+" making a negative weighted contribution to portfolio IRR (e.g. "+irrTop.join(", ")+"); these positions are dragging overall returns and warrant review.");
     }
 
@@ -22102,19 +22156,21 @@ var __CIO_INSIGHTS = (() => {
       var U=model.unit;
       var sx=base('Fund IRR — Top Contributors & Laggards');
       function pctC(v){ return (v==null||isNaN(v))?'—':v.toFixed(2)+'%'; }
-      function buildTbl(list, titleTxt, titleFill, titleColor, emptyTxt){
+      /* CR-0036: a laggard's last column is its return against its benchmark, as in the engine's lagNote */
+      function gapC(x){ return x.gap.toFixed(2)+' pp'+(x.basis==='xirr'?'':' ('+x.basis+')'); }
+      function buildTbl(list, titleTxt, titleFill, titleColor, emptyTxt, lag){
         var hc=function(t,al){ return cell(t,{bold:true,color:'FFFFFF',fill:{color:'808080'},align:al,fontSize:9,valign:'middle'}); };
         var title=[cell(titleTxt,{bold:true,color:titleColor,fill:{color:titleFill},align:'center',fontSize:11.5,colspan:5,valign:'middle'})];
-        var hdr=[hc('Instrument','left'),hc('Market Value ('+U.lab+')','center'),hc('% Allocation','center'),hc('Fund XIRR (%)','center'),hc('Contribution (%)','center')];
+        var hdr=[hc('Instrument','left'),hc('Market Value ('+U.lab+')','center'),hc('% Allocation','center'),hc('Fund XIRR (%)','center'),hc(lag?'XIRR less Benchmark':'Contribution (%)','center')];
         var trows=[title,hdr];
         if(list.length){
           list.forEach(function(x){
-            var cc=(x.contrib!=null&&x.contrib<0)?C.red:'1E5631';
+            var cc=(lag||(x.contrib!=null&&x.contrib<0))?C.red:'1E5631';
             trows.push([ cell(x.name,{align:'left',fontSize:9.5,color:C.black,bold:true}),
               cell(U.t(x.cmv),{align:'center',fontSize:9.5,color:C.black}),
               cell(pctC(x.alloc),{align:'center',fontSize:9.5,color:C.black}),
               cell(pctC(x.fund),{align:'center',fontSize:9.5,color:C.black}),
-              cell(pctC(x.contrib),{align:'center',fontSize:9.5,bold:true,color:cc}) ]);
+              cell(lag?gapC(x):pctC(x.contrib),{align:'center',fontSize:9.5,bold:true,color:cc}) ]);
           });
         } else { trows.push([cell(emptyTxt,{align:'center',fontSize:9.5,color:'888888',colspan:5})]); }
         return trows;
@@ -22123,9 +22179,9 @@ var __CIO_INSIGHTS = (() => {
       var tx=(W-11.30)/2;
       sx.addTable(buildTbl(cl.contributors,'TOP 5 CONTRIBUTORS (By Weighted Contribution)','C6E0B4','1E5631','No holdings with a positive contribution.'),
         {x:tx,y:1.20,w:11.30,colW:colW,rowH:0.34,fontFace:F,fontSize:9.5,valign:'middle',border:{type:'solid',color:C.greyL,pt:0.75}});
-      sx.addTable(buildTbl(cl.laggards,'TOP 5 LAGGARDS (By Weighted Contribution)','931621','FFFFFF','No laggards to show.'),
+      sx.addTable(buildTbl(cl.laggards,'TOP 5 LAGGARDS (Against Benchmark)','931621','FFFFFF',cl.lagEmpty||'No laggards to show.',true),
         {x:tx,y:4.18,w:11.30,colW:colW,rowH:0.34,fontFace:F,fontSize:9.5,valign:'middle',border:{type:'solid',color:C.greyL,pt:0.75}});
-      foot(sx,'*Holdings ranked by sum-weighted contribution (Contribution = % Allocation × Fund XIRR). '+(model.irrActive?('Transaction-based XIRR as on '+(model.irrAsOn||'—')+'.'):'XIRR from the base file.')+' Portfolio as on '+model.meta.asOnDate+'.');
+      foot(sx,'*Contributors ranked by contribution (% Allocation × Fund XIRR). '+(cl.lagNote?cl.lagNote+' ':'')+(model.irrActive?('Transaction-based XIRR as on '+(model.irrAsOn||'—')+'.'):'XIRR from the base file.')+' Portfolio as on '+model.meta.asOnDate+'.');
     })();
     if(SHOW_ANY(['cvs','mfanalysis','rebal','rebalhold','postan','rbovlp','rbimpact'])) sectionDivider('rebal');
 
@@ -25986,27 +26042,29 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     }
     function pc(v){ return (v==null||isNaN(v))?'—':v.toFixed(2)+'%'; }
     function th(t,al){ return '<th style="background:#808080;color:#fff;text-align:'+al+';padding:7px 9px;font-size:11.5px;font-weight:600;border:1px solid #6f6f6f">'+t+'</th>'; }
-    function tbl(title, list, titleBg, titleFg, emptyTxt){
+    /* CR-0036: a laggard's last column is its return against its benchmark */
+    function gapT(x){ return x.gap.toFixed(2)+' pp'+(x.basis==='xirr'?'':' ('+x.basis+')'); }
+    function tbl(title, list, titleBg, titleFg, emptyTxt, lag){
       var BD='border:1px solid #E3DCD3;';
       var head='<tr><td colspan="5" style="background:'+titleBg+';color:'+titleFg+';font-weight:700;font-size:13.5px;text-align:center;padding:9px 10px;letter-spacing:.02em;'+BD+'">'+title+'</td></tr>'+
-        '<tr>'+th('Instrument','left')+th('Market Value ('+U.lab+')','center')+th('% Allocation','center')+th('Fund XIRR (%)','center')+th('Contribution (%)','center')+'</tr>';
+        '<tr>'+th('Instrument','left')+th('Market Value ('+U.lab+')','center')+th('% Allocation','center')+th('Fund XIRR (%)','center')+th(lag?'XIRR less Benchmark':'Contribution (%)','center')+'</tr>';
       var body=list.length?list.map(function(x){
-        var cc=(x.contrib!=null&&x.contrib<0)?'#931621':'#1E5631';
+        var cc=(lag||(x.contrib!=null&&x.contrib<0))?'#931621':'#1E5631';
         return '<tr>'+
           '<td style="'+BD+'text-align:left;padding:7px 9px;font-weight:600">'+x.name+'</td>'+
           '<td style="'+BD+'text-align:center;padding:7px 9px">'+U.t(x.cmv)+'</td>'+
           '<td style="'+BD+'text-align:center;padding:7px 9px">'+pc(x.alloc)+'</td>'+
           '<td style="'+BD+'text-align:center;padding:7px 9px">'+pc(x.fund)+'</td>'+
-          '<td style="'+BD+'text-align:center;padding:7px 9px;font-weight:700;color:'+cc+'">'+pc(x.contrib)+'</td></tr>';
+          '<td style="'+BD+'text-align:center;padding:7px 9px;font-weight:700;color:'+cc+'">'+(lag?gapT(x):pc(x.contrib))+'</td></tr>';
       }).join(''):'<tr><td colspan="5" style="'+BD+'text-align:center;padding:12px;color:#999">'+emptyTxt+'</td></tr>';
       return '<table style="width:100%;border-collapse:collapse;margin-bottom:22px;border:1px solid #D9D9D9;font-family:Cambria">'+head+body+'</table>';
     }
     var note = model.irrActive ? ('Fund XIRR is transaction-based (as on '+(model.irrAsOn||'—')+').') : ('Fund XIRR is taken from the base file.');
     s.innerHTML='<div class="card">'+
       '<h3>Fund IRR — Top Contributors &amp; Laggards</h3>'+
-      '<div class="sub">Portfolio holdings ranked by sum-weighted contribution to portfolio IRR (Contribution = % Allocation &times; Fund XIRR). Top contributors add the most to portfolio return; laggards contribute the least (negative where the holding is loss-making). '+note+' Portfolio as on '+model.meta.asOnDate+'.</div>'+
+      '<div class="sub">Contributors: portfolio holdings ranked by contribution to portfolio IRR (Contribution = % Allocation &times; Fund XIRR). '+(cl.lagNote||'')+' '+note+' Portfolio as on '+model.meta.asOnDate+'.</div>'+
       tbl('TOP 5 CONTRIBUTORS (By Weighted Contribution)', cl.contributors, '#C6E0B4', '#1E5631', 'No holdings with a positive contribution.')+
-      tbl('TOP 5 LAGGARDS (By Weighted Contribution)', cl.laggards, '#931621', '#FFFFFF', 'No laggards to show.')+
+      tbl('TOP 5 LAGGARDS (Against Benchmark)', cl.laggards, '#931621', '#FFFFFF', cl.lagEmpty||'No laggards to show.', true)+
       '</div>';
   }
   /* ===== CR-0020 (W-206): the CIO pages, from ENGINE.insights (the new dashboard's engine and view-models) ===== */
