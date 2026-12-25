@@ -48,7 +48,7 @@ describe('fund houses', () => {
     assert.ok(p.kind === 'value' && /mutual-fund book, not of its total value/.test(p.prov.method), 'the share says what it is a share of');
   });
 
-  test('the cap is the caller\'s, and the breach is strictly above it', () => {
+  test('the cap is the caller\'s, and the breach is above it at four decimals of a percentage point (release 288\'s rule; CR-0036)', () => {
     assert.deepEqual(run(BOOK(), 30).breaches, []);
     assert.deepEqual(run(BOOK(), 29.99).breaches, ['hdfc']);
     assert.deepEqual(run(BOOK(), 19.9).breaches, ['hdfc', 'sbi', 'axis']);
@@ -56,8 +56,9 @@ describe('fund houses', () => {
     /* 0.05 of 0.25 is 20% exactly; the machine's quotient is 20.000000000000004 */
     assert.ok((0.05 / (0.05 + 0.18 + 0.02)) * 100 > 20, 'the example meets the rounding');
     assert.deepEqual(run([row('SBI', 0.05), row('HDFC', 0.18), row('Axis', 0.02)]).breaches, ['hdfc']);
-    /* one rupee in a Crore above 20% is above */
-    assert.deepEqual(run([row('SBI', 0.2000001), row('HDFC', 0.7999999)]).breaches, ['hdfc', 'sbi']);
+    /* 20.0001% is above; 20.00001%, one rupee in a Crore, is on the cap at four decimals and so inside */
+    assert.deepEqual(run([row('SBI', 0.200001), row('HDFC', 0.799999)]).breaches, ['hdfc', 'sbi']);
+    assert.deepEqual(run([row('SBI', 0.2000001), row('HDFC', 0.7999999)]).breaches, ['hdfc']);
     for (const bad of [0, -5, 100.01, 101, NaN]) assert.throws(() => run(BOOK(), bad), RangeError);
   });
 

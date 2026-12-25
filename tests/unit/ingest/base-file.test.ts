@@ -320,9 +320,13 @@ describe('merged folios (E-02, KI-007, KI-113, KI-093)', () => {
     assert.equal(st(a!.fileGain), STATUS.NOT_AVAILABLE, 'KI-113: no partial gain');
     assert.equal(st(a!.units), STATUS.NOT_AVAILABLE, 'KI-113 rule applied to units');
     assert.deepEqual(a!.mergeGaps, ['fileGain', 'units'], 'the merge gaps are named, not left to the reason text');
+    // CR-0036 (item 8): the three folios state one XIRR, so the holding has it; folios of different XIRRs have none of their own,
+    // and the average by market value is the contribution's alone
     close(v(a!.xirr), 14.25);
+    assert.equal(a!.contributionRate, undefined);
     // Holding 1 in two folios: 60 % at XIRR 13.8, 40 % at 8.8 -> 0.6 x 13.8 + 0.4 x 8.8 = 11.8; folio B has no invested value.
-    close(v(b!.xirr), 11.8, 'CMV-weighted XIRR');
+    assert.equal(st(b!.xirr), STATUS.NOT_AVAILABLE);
+    close(v(b!.contributionRate!), 11.8, 'by market value, for the contribution');
     close(v(b!.cmv), 0.452);
     assert.equal(st(b!.invested), STATUS.NOT_AVAILABLE, 'KI-007: no partial invested value');
     close(v(b!.units), 8000.5);
@@ -358,12 +362,16 @@ describe('merged folios (E-02, KI-007, KI-113, KI-093)', () => {
     assert.deepEqual(gap.holdings[0]!.mergeGaps, ['units']);
     assert.equal(issue(gap, 'base-file.merge-incomplete')?.count, 1);
   });
-  test('a merged XIRR over part of the value records its coverage', () => {
-    const imp = parseBaseFile(tiny([{ xirr: 10, cmv: 3 }, { xirr: null, cmv: 1 }], { sameHolding: true }), { sourceId: SRC, now: NOW });
-    const x = imp.holdings[0]!.xirr;
-    assert.ok(x.kind === 'value');
-    close(x.v, 10);
-    close(x.coverage ?? null, 0.75);
+  test('CR-0036: merged folios have an XIRR only when every one states the same one', () => {
+    const merged = (a: number | null, b: number | null) => parseBaseFile(tiny([{ xirr: a, cmv: 3 }, { xirr: b, cmv: 1 }], { sameHolding: true }), { sourceId: SRC, now: NOW }).holdings[0]!;
+    close(v(merged(10, 10).xirr), 10);
+    assert.equal(merged(10, 10).contributionRate, undefined);
+    const part = merged(10, null);
+    assert.ok(part.xirr.kind === 'missing' && /not every one has an XIRR/.test(part.xirr.reason));
+    close(v(part.contributionRate!), 10);
+    assert.ok(merged(10, 12).xirr.kind === 'missing');
+    close(v(merged(10, 12).contributionRate!), 10.5);
+    assert.equal(st(merged(null, null).xirr), STATUS.NOT_AVAILABLE);
   });
   test('the Allocation column is not read: weights come from market values (KI-093, OD-22)', () => {
     const imp = parse('syn-standard');

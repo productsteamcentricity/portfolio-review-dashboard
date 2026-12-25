@@ -83,15 +83,15 @@ describe('W-108d the fund record: scheme from the holding\'s matcher key, plan a
     ]);
   });
 
-  test('amendment 2: the Regular list in W-150\'s shape (the Direct holding on its own row, row.key = the twin) gives scheme = the Regular key', () => {
+  test('amendment 2: the Regular list has one row a scheme (CR-0036, item 10; W-150 gave the Direct holding its own) and gives scheme = the Regular key', () => {
     const H = [h(AF, 3, 'c1', AF), h(AFD, 1, 'c1', AF)];
     const perf = perfOf(H);
     const rows = perf.regular.flatMap((b) => b.groups.flatMap((g) => g.funds));
-    assert.deepEqual(rows.map((r) => [r.key, r.holdingIds.length]), [[AF, 1], [AFD, 1]], 'the base is W-150\'s shape');
-    // the same result made by hand without planReads (every row read as it stands): the twin row keeps its own key and the
-    // scheme is still the holding's matcher key, so the two plans stay one scheme; plan as read: 'regular' (no read given)
+    assert.deepEqual(rows.map((r) => [r.key, r.holdingIds.length]), [[AF, 2]]);
+    // with the reads the two plans are two funds of one scheme; the same result made by hand without them reads the one row
+    assert.deepEqual(recordOf(H).map((r) => r.slice(1, 4)), [[AF, AF, 'regular'], [AFD, AF, 'direct']]);
     const { planReads: _drop, ...hand } = perf;
-    assert.deepEqual(recordOf(H, hand as PerformanceResult).map((r) => r.slice(1, 4)), [[AF, AF, 'regular'], [AFD, AF, 'regular']]);
+    assert.deepEqual(recordOf(H, hand as PerformanceResult).map((r) => r.slice(1, 4)), [[AF, AF, 'regular']]);
     assert.deepEqual(perf07(H, hand as PerformanceResult), { fired: false, weak: '', share: null });
   });
 

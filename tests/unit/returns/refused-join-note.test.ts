@@ -47,6 +47,8 @@ function holding(id: string, name: string, cmv: number, x: number, dist: string 
     holdingDays: missing(STATUS.NOT_AVAILABLE, 'n'), mergeGaps: [], inclusion: { status: 'included' },
   };
 }
+/** CR-0036: a line is a laggard only behind its benchmark, so a slide that is to print every row gives each holding one. */
+const behind = (h: Any, pp: number): Any => ({ ...h, bmXirr: present(h.xirr.v + pp, 'pct', P) });
 let row = 1;
 function tx(name: string, days: number, amount: number, dist: string | null): Any {
   row += 1;
@@ -218,7 +220,7 @@ describe('W-152 with D152: a scope whose total market value is at or below zero 
 
 describe('W-152: six refused holdings on one Contributors slide: protected, shortened, no overflow', () => {
   const names = ['Flexi Cap', 'Focused', 'Value', 'Small Cap', 'Multi Asset', 'Dividend Yield'];
-  const holdings = [...names.map((x, i) => holding(`h${i}`, `Invented Lyra ${x} Fund - Direct Plan - Growth`, 6 - i, 11.11)), holding('hC', CTRL, 1, 22.22)];
+  const holdings = [...names.map((x, i) => behind(holding(`h${i}`, `Invented Lyra ${x} Fund - Direct Plan - Growth`, 6 - i, 11.11), 1 + i)), holding('hC', CTRL, 1, 22.22)];
   const fund = [...names.flatMap((x) => A(`Invented Lyra ${x} Fund Direct-Growth (Non-Demat)`)), ...B(CTRL)];
   test('every b row stays marked; the refused note keeps the count 6 on the face; the slide lays out', async () => {
     const { fam, note } = vmOf(holdings, fund);
@@ -290,11 +292,11 @@ describe('W-152 fix round (D158 (1)): both notes count-only on one Contributors 
   // Three refused holdings and three holdings with truly no flows, long names: both notes would print count-only; the b
   // sentence alone stays on the face, both notes go to the slide notes, and the rows keep one page (the base's pages).
   const names = ['Flexi Cap', 'Focused', 'Value'];
-  const gone = ['Gilt', 'Liquid', 'Overnight'];
+  const gone = ['Gilt', 'Credit Risk', 'Dynamic Bond'];
   const holdings = [
     ...names.map((x, i) => holding(`h${i}`, `Invented Lyra ${x} Fund - Direct Plan - Growth`, 6 - 2 * i, 11.11)),
-    ...gone.map((x, i) => holding(`g${i}`, `Invented Lyra ${x} Fund - Direct Plan - Growth`, 5 - 2 * i, 7.5)),
-    holding('hC', CTRL, 1, 22.22),
+    ...gone.map((x, i) => behind(holding(`g${i}`, `Invented Lyra ${x} Fund - Direct Plan - Growth`, 5 - 2 * i, 7.5), 1 + i)),
+    behind(holding('hC', CTRL, 1, 22.22), 1),
   ];
   const fund = [...names.flatMap((x) => A(`Invented Lyra ${x} Fund Direct-Growth (Non-Demat)`)), ...B(CTRL)];
   test('one page; the face keeps the scope label and the b sentence; both count-only notes are on the notes page; every row printed', async () => {
