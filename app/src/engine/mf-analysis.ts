@@ -16,6 +16,7 @@
 import { isMutualFundHolding } from './classify/mutual-fund.ts';
 import { normalizeV2 } from './match/normalize.ts';
 import type { Holding } from '../model/holding.ts';
+import perf from '../config/performance.json' with { type: 'json' };
 
 export type RiskMetric = 'beta' | 'sd' | 'alpha' | 'sortino' | 'sharpe' | 'corr' | 'ir' | 'dc' | 'r3y';
 export const RISK_METRICS: readonly RiskMetric[] = ['beta', 'sd', 'alpha', 'sortino', 'sharpe', 'corr', 'ir', 'dc', 'r3y'];
@@ -42,6 +43,9 @@ export type MfaInput = {
 
 export const isN = (v: unknown): boolean => v != null && v !== '' && !Number.isNaN(Number(v));
 export const better = (v: unknown, u: unknown, hiGood: boolean): boolean => (hiGood ? Number(v) > Number(u) : Number(v) < Number(u));
+/** CR-0036: a figure against its average, at the two decimals both are printed with (a rolling return in percent): two
+ * figures that print alike are the same, so neither is better. The colour, the count and the words all read this. */
+export const sameAsPrinted = (v: unknown, u: unknown, pct = false): boolean => (Number(v) * (pct ? 100 : 1)).toFixed(2) === (Number(u) * (pct ? 100 : 1)).toFixed(2);
 
 // ---- the tab's name matcher (v7: cap-compound canon + closeness scoring) ----
 const normStr = (n: string): string => n.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -139,9 +143,8 @@ const CAT_ALIAS: Readonly<Record<string, string>> = {
   'multi cap fund': 'Multi Cap', 'multi cap funds': 'Multi Cap', 'multi cap': 'Multi Cap',
   'focused fund': 'Focused', 'focused funds': 'Focused', focused: 'Focused',
   elss: 'ELSS', 'tax saver': 'ELSS', 'equity linked savings scheme': 'ELSS', 'equity linked savings schemes': 'ELSS',
-  'value / contra fund': 'Contra', 'value/contra fund': 'Contra', 'contra fund': 'Contra',
-  contra: 'Contra', 'value fund': 'Contra', 'value funds': 'Contra',
-  'value/contra': 'Contra', value: 'Contra', 'contra funds': 'Contra',
+  // CR-0036: Value and Contra are two peer sets; a combined label is settled by the fund's own record (peerCategory)
+  contra: 'Contra', 'contra fund': 'Contra', 'contra funds': 'Contra', value: 'Value', 'value fund': 'Value', 'value funds': 'Value',
   'dividend yield fund': 'Dividend Yield', 'dividend yield funds': 'Dividend Yield', 'dividend yield': 'Dividend Yield',
   'sectoral / thematic': 'Thematic/Sectoral', 'sectoral/thematic': 'Thematic/Sectoral',
   thematic: 'Thematic/Sectoral', sectoral: 'Thematic/Sectoral', sector: 'Thematic/Sectoral',
@@ -167,21 +170,33 @@ export function resolveRRCat(cat: string | null, uni: Readonly<Record<string, Un
   return null;
 }
 
-export const CAT_BMS: Readonly<Record<string, readonly string[]>> = {
-  'Large Cap': ['Nifty 50 - TRI', 'Nifty 100 - TRI'],
-  'Large & Mid Cap': ['Nifty 500 - TRI'], 'Flexi Cap': ['Nifty 500 - TRI'], 'Multi Cap': ['Nifty 500 - TRI'],
-  Focused: ['Nifty 500 - TRI'], Contra: ['Nifty 500 - TRI'], Value: ['Nifty 500 - TRI'], 'Dividend Yield': ['Nifty 500 - TRI'],
-  ELSS: ['Nifty 500 - TRI'], 'Thematic/Sectoral': ['Nifty 500 - TRI'],
-  'Mid Cap': ['Nifty Midcap 150 - TRI'], 'Small Cap': ['Nifty Smallcap 250 - TRI'],
-  Index: ['Nifty 50 - TRI', 'Nifty 100 - TRI', 'Nifty 500 - TRI'],
+/** A label that names both peer sets ("Value / Contra Fund", as a base file writes SEBI's shared limb). */
+const VALUE_OR_CONTRA = /^\s*value\s*(?:\/|&|and|or)?\s*contra(?:\s+funds?)?\s*$/i;
+/** CR-0036: the category a fund is listed and compared under. A combined Value / Contra label takes the set the fund's own
+ * risk record names; with no such record the label stays and there is no peer set to compare with. */
+export function peerCategory(label: string, recordCat: string | null | undefined): string {
+  if (!VALUE_OR_CONTRA.test(label)) return label;
+  return recordCat === 'Value' ? 'Value Fund' : recordCat === 'Contra' ? 'Contra Fund' : label;
+}
+
+/** CR-0036: a category's benchmark is the Performance table's (config/performance.json equityGroups, the one map). */
+const MAP = (perf as unknown as { equityGroups: Array<{ members: Array<{ match: string; bench?: string[] }> }> }).equityGroups.flatMap((g) => g.members);
+export function categoryBenchmarks(rrCat: string): readonly string[] {
+  const s = ` ${rrCat.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim()} `;
+  return MAP.find((m) => new RegExp(m.match).test(s))?.bench ?? [];
+}
+/** The risk table also lists these indices for reference, beside the category's own benchmark. */
+const REFERENCE: Readonly<Record<string, { before?: readonly string[]; after?: readonly string[] }>> = {
+  'Large Cap': { before: ['Nifty 50 - TRI'] }, Index: { after: ['Nifty 100 - TRI', 'Nifty 500 - TRI'] },
 };
+export const riskBenchmarks = (rrCat: string): readonly string[] => [...(REFERENCE[rrCat]?.before ?? []), ...categoryBenchmarks(rrCat), ...(REFERENCE[rrCat]?.after ?? [])];
 
 const NON_EQUITY_RE = /\b(liquid|overnight|ultra.?short|short.?duration|medium.?duration|long.?duration|dynamic.?bond|banking.*psu|corporate.?bond|credit.?risk|gilt|floater|money.?market|arbitrage|balanced.?advantage|balanced|conservative|aggressive|multi.?asset|debt|fixed.?income|hybrid|global|international|overseas|world|commodity|gold|silver|precious.?metal|fof|fund.?of.?fund)\b/i;
 
 export const CAT_ORDER: readonly string[] = ['Large Cap Fund', 'Large Cap', 'Large & Mid Cap Fund', 'Large & Mid Cap',
   'Mid Cap Fund', 'Mid Cap', 'Small Cap Fund', 'Small Cap', 'Flexi Cap Fund', 'Flexi Cap',
   'Multi Cap Fund', 'Multi Cap', 'Focused Fund', 'Focused', 'ELSS',
-  'Value / Contra Fund', 'Value Fund', 'Contra', 'Dividend Yield Fund', 'Dividend Yield',
+  'Value / Contra Fund', 'Value Fund', 'Contra Fund', 'Contra', 'Dividend Yield Fund', 'Dividend Yield',
   'Sectoral / Thematic', 'Thematic/Sectoral', 'Index Fund / ETF', 'Index', 'Other'];
 
 /** The live tab's filter: asset class Equity, a mutual fund product, and no non-equity word in the category. */
@@ -271,6 +286,8 @@ export type MfaResult =
     withRolling: number;
     young: number;
     unresolved: number;
+    /** CR-0036: funds old enough for a 3-year rolling return whose record holds other ratios and no such return. */
+    noRolling: number;
     riskDate: string;
     /** Five years before the risk date ('' when it is not a date). */
     riskDate5: string;
@@ -291,31 +308,43 @@ const VERDICTS: ReadonlyArray<{ min: number; label: string; tone: VerdictTone }>
 export function verdictOf(rd: RiskRecord, uni: Universe): Verdict {
   let above = 0;
   let below = 0;
-  const card: Array<[unknown, unknown, boolean]> = [
+  const card: Array<[unknown, unknown, boolean, boolean?]> = [
     [rd.sharpe, uni.sharpe, true], [rd.sortino, uni.sortino, true], [rd.alpha, uni.alpha, true], [rd.sd, uni.sd, false],
-    [rd.dc, uni.dc, false], [rd.beta, uni.beta, false], [rd.r3y, uni.r3y, true],
+    [rd.dc, uni.dc, false], [rd.beta, uni.beta, false], [rd.r3y, uni.r3y, true, true],
   ];
-  for (const [v, u, hi] of card) if (isN(v) && isN(u) && Number(v) !== Number(u)) { if (better(v, u, hi)) above++; else below++; }
+  for (const [v, u, hi, pct] of card) if (isN(v) && isN(u) && !sameAsPrinted(v, u, pct)) { if (better(v, u, hi)) above++; else below++; }
   // V-184 (rule 2b): nothing compared is no judgement; a figure equal to the average counts on neither side
   if (above + below === 0) return { label: 'not assessed', tone: 'none', above, below };
   const v = VERDICTS.find((x) => above >= x.min) as (typeof VERDICTS)[number];
   return { label: v.label, tone: v.tone, above, below };
 }
 
+/** CR-0036: why a fund shows no 3-year rolling return: its age only when its age is the reason. A fund launched before the
+ * window opened has none when the risk data holds none (its NAV record there starts later, as after a change of fund house). */
+export function noRollingReason(age: AgeStatus, d5: string): string {
+  if (age === 'young') return d5 ? `: it was launched after ${d5}` : ': it was launched less than 5 years ago';
+  return age === 'ok' ? ': the risk data does not carry one, although the fund is more than 5 years old' : ': its launch date could not be resolved';
+}
+
 /** The live buildRationale, as paragraphs of runs (bold where the live page wrote <b>). */
-export function rationaleOf(name: string, rrCat: string, rd: RiskRecord, uni: Universe, bms: readonly MfaBenchmark[], riskDate: string, verdict: Verdict): Paragraph[] {
+export function rationaleOf(name: string, rrCat: string, rd: RiskRecord, uni: Universe, bms: readonly MfaBenchmark[], riskDate: string, verdict: Verdict, age: AgeStatus): Paragraph[] {
   const paras: Paragraph[] = [];
   const t = (text: string): Run => ({ text });
   const b = (text: string): Run => ({ text, bold: true });
+  // CR-0036: a figure that prints the same as its average is neither better nor worse
+  const level = (lead: Run, v: unknown, u: unknown, tail = '', pct = false): Run[] => [lead, b(pct ? pctT(v) : fv(v)), t(`, the same as the ${rrCat} universe average${tail}.`)];
   const risk: Run[][] = [];
-  if (isN(rd.sd) && isN(uni.sd)) {
+  if (isN(rd.sd) && isN(uni.sd) && sameAsPrinted(rd.sd, uni.sd)) risk.push([b(name), ...level(t(' has an annualised standard deviation of '), rd.sd, uni.sd)]);
+  else if (isN(rd.sd) && isN(uni.sd)) {
     const good = Number(rd.sd) < Number(uni.sd);
     risk.push([b(name), t(' has an annualised standard deviation of '), b(fv(rd.sd)), t(`, ${good ? 'lower' : 'higher'} than the ${rrCat} universe average of ${fv(uni.sd)}, ${good ? 'indicating relatively contained volatility within the category' : 'suggesting elevated price volatility compared to category peers'}.`)]);
   }
-  if (isN(rd.beta) && isN(uni.beta)) {
+  if (isN(rd.beta) && isN(uni.beta) && sameAsPrinted(rd.beta, uni.beta)) risk.push(level(t('The beta of the fund is '), rd.beta, uni.beta));
+  else if (isN(rd.beta) && isN(uni.beta)) {
     risk.push([t('With a beta of '), b(fv(rd.beta)), t(` (universe avg: ${fv(uni.beta)}), the fund is ${Number(rd.beta) > Number(uni.beta) ? 'more' : 'less'} sensitive to benchmark movements than its category peers${Number(rd.beta) < 1 && Number(rd.beta) <= Number(uni.beta) ? ', behaving more defensively in volatile markets.' : '.'}`)]);
   }
-  if (isN(rd.dc) && isN(uni.dc)) {
+  if (isN(rd.dc) && isN(uni.dc) && sameAsPrinted(rd.dc, uni.dc)) risk.push(level(t('The down capture ratio is '), rd.dc, uni.dc));
+  else if (isN(rd.dc) && isN(uni.dc)) {
     const good = Number(rd.dc) < Number(uni.dc);
     risk.push([t('The down capture ratio of '), b(fv(rd.dc)), t(` is ${good ? 'lower' : 'higher'} than the universe average of ${fv(uni.dc)}; ${good ? 'the fund captures a smaller share of benchmark downswings, limiting drawdown impact' : 'the fund participates more in benchmark declines, amplifying downside risk'}.`)]);
   }
@@ -323,11 +352,13 @@ export function rationaleOf(name: string, rrCat: string, rd: RiskRecord, uni: Un
   if (risk.length) paras.push({ heading: 'Volatility & Risk', runs: join(risk) });
 
   const ra: Run[][] = [];
-  if (isN(rd.sharpe) && isN(uni.sharpe)) {
+  if (isN(rd.sharpe) && isN(uni.sharpe) && sameAsPrinted(rd.sharpe, uni.sharpe)) ra.push(level(t('The Sharpe ratio is '), rd.sharpe, uni.sharpe));
+  else if (isN(rd.sharpe) && isN(uni.sharpe)) {
     const good = Number(rd.sharpe) > Number(uni.sharpe);
     ra.push([t('The Sharpe ratio of '), b(fv(rd.sharpe)), t(` is ${good ? 'above' : 'below'} the category universe average of ${fv(uni.sharpe)}, ${good ? 'indicating the fund delivers superior returns per unit of total risk' : 'suggesting suboptimal return compensation for the risk taken'}.`)]);
   }
-  if (isN(rd.sortino) && isN(uni.sortino)) {
+  if (isN(rd.sortino) && isN(uni.sortino) && sameAsPrinted(rd.sortino, uni.sortino)) ra.push(level(t('Its Sortino ratio is '), rd.sortino, uni.sortino));
+  else if (isN(rd.sortino) && isN(uni.sortino)) {
     const good = Number(rd.sortino) > Number(uni.sortino);
     ra.push([t('Its Sortino ratio of '), b(fv(rd.sortino)), t(` is ${good ? 'above' : 'below'} the universe average of ${fv(uni.sortino)}, ${good ? 'reflecting stronger returns relative to downside risk' : 'implying the fund undercompensates investors for downside volatility'}.`)]);
   }
@@ -335,7 +366,8 @@ export function rationaleOf(name: string, rrCat: string, rd: RiskRecord, uni: Un
     const pos = Number(rd.alpha) >= 0;
     ra.push([t("Jensen's Alpha of "), b(fv(rd.alpha)), t(` is ${pos ? 'positive' : 'negative'}, ${pos ? 'suggesting the fund manager has generated excess returns above what benchmark-predicted performance would imply' : 'indicating the fund has underperformed relative to its expected benchmark-adjusted return'}. This compares to a universe average alpha of ${fv(uni.alpha)}.`)]);
   }
-  if (isN(rd.ir) && isN(uni.ir)) {
+  if (isN(rd.ir) && isN(uni.ir) && sameAsPrinted(rd.ir, uni.ir)) ra.push(level(t('The information ratio is '), rd.ir, uni.ir));
+  else if (isN(rd.ir) && isN(uni.ir)) {
     const good = Number(rd.ir) > Number(uni.ir);
     ra.push([t('The information ratio of '), b(fv(rd.ir)), t(` is ${good ? 'above' : 'below'} the universe average of ${fv(uni.ir)}${good ? (Number(rd.ir) > 0 ? ', reflecting consistent active outperformance per unit of active risk.' : ', though it is not positive, so no active outperformance is shown.') : ', indicating inconsistent or insufficient active returns relative to active risk.'}`)]);
   }
@@ -343,7 +375,8 @@ export function rationaleOf(name: string, rrCat: string, rd: RiskRecord, uni: Un
 
   const roll: Run[][] = [];
   if (isN(rd.r3y)) {
-    if (isN(uni.r3y)) {
+    if (isN(uni.r3y) && sameAsPrinted(rd.r3y, uni.r3y, true)) roll.push(level(t("The fund's 3-year average rolling return is "), rd.r3y, uni.r3y, '', true));
+    else if (isN(uni.r3y)) {
       const good = Number(rd.r3y) > Number(uni.r3y);
       const diff = Math.abs((Number(rd.r3y) - Number(uni.r3y)) * 100).toFixed(2);
       roll.push([t("The fund's 3-year average rolling return of "), b(pctT(rd.r3y)), t(` ${good ? 'exceeds' : 'trails'} the ${rrCat} category universe average of ${pctT(uni.r3y)} by ${diff}%, ${good ? 'placing it above peers in long-term return generation.' : 'indicating lagging long-term return delivery relative to the category.'}`)]);
@@ -352,13 +385,14 @@ export function rationaleOf(name: string, rrCat: string, rd: RiskRecord, uni: Un
     }
     for (const bm of bms) {
       if (!isN(bm.r3y)) continue;
+      if (sameAsPrinted(rd.r3y, bm.r3y, true)) { roll.push([t('Against the '), b(bm.key), t(` benchmark (${pctT(bm.r3y)}), the fund's rolling return is the same.`)]); continue; }
       const good = Number(rd.r3y) > Number(bm.r3y);
       const diff = Math.abs((Number(rd.r3y) - Number(bm.r3y)) * 100).toFixed(2);
       roll.push([t('Against the '), b(bm.key), t(` benchmark (${pctT(bm.r3y)}), the fund ${good ? 'outperforms' : 'underperforms'} by `), b(`${diff}%`), t(good ? ', demonstrating benchmark-beating consistency over the rolling period.' : ', suggesting the fund has not consistently beaten its index benchmark over the measured period.')]);
     }
   } else {
     const d5 = minusYears(riskDate, 5);
-    roll.push([t(`3-year rolling return data is not available for this fund${d5 ? `, likely because it was launched after ${d5}` : ''}.`)]);
+    roll.push([t(`3-year rolling return data is not available for this fund${noRollingReason(age, d5)}.`)]);
   }
   paras.push({ heading: '3-Year Rolling Return', runs: join(roll) });
 
@@ -406,7 +440,7 @@ export function mfAnalysis(inp: MfaInput): MfaResult {
     // the name the holding was identified by first: the base file's spelling of a fund is not always the risk file's
     // D233: only a fund without a record of its own asks for the record filed under a former name
     let rd: RiskRecord = match(perfKeyOf(h) ?? '') ?? match(h.instrumentName) ?? formerRecord(match, inp.formerNames, perfKeyOf(h)) ?? {};
-    const dispCat = cat || (rd.cat ?? 'Other');
+    const dispCat = peerCategory(cat || (rd.cat ?? 'Other'), rd.cat);
     const rrCat = resolveRRCat(dispCat, uniData) ?? (rd.cat ?? 'Other');
     const age = ageStatus(h, rd, inp.inception, inp.riskDate);
     if (age === 'young') { young++; rd = mask(rd); } else if (age === 'unresolved') { unresolved++; rd = mask(rd); }
@@ -437,10 +471,10 @@ export function mfAnalysis(inp: MfaInput): MfaResult {
     const fr = catMap.get(dispCat) as Row[];
     const rrCat = (fr[0] as Row).rrCat;
     const uni = Object.prototype.hasOwnProperty.call(uniData, rrCat) ? uniData[rrCat] as Universe : { count: 0, n: {} };
-    const benchmarks: MfaBenchmark[] = (CAT_BMS[rrCat] ?? []).map((key) => ({ key, ...(bmTable[key] ?? {}) }));
+    const benchmarks: MfaBenchmark[] = riskBenchmarks(rrCat).map((key) => ({ key, ...(bmTable[key] ?? {}) }));
     const funds: MfaFund[] = fr.map((r) => {
       const verdict = verdictOf(r.rd, uni);
-      return { name: r.name, cmv: r.cmv, holdings: r.holdings, dispCat, rrCat: r.rrCat, age: r.age, rd: r.rd, verdict, rationale: rationaleOf(r.name, rrCat, r.rd, uni, benchmarks, inp.riskDate, verdict) };
+      return { name: r.name, cmv: r.cmv, holdings: r.holdings, dispCat, rrCat: r.rrCat, age: r.age, rd: r.rd, verdict, rationale: rationaleOf(r.name, rrCat, r.rd, uni, benchmarks, inp.riskDate, verdict, r.age) };
     });
     return { dispCat, rrCat, uni, benchmarks, funds, cmv: fr.reduce((a, r) => a + (r.cmv ?? 0), 0), holdings: fr.reduce((a, r) => a + r.holdings, 0) };
   });
@@ -451,6 +485,6 @@ export function mfAnalysis(inp: MfaInput): MfaResult {
   return {
     present: true, funds: rows.length, totalCmv, categories, bySize,
     withRisk: rows.filter((r) => isN(r.rd.sharpe)).length, withRolling: rows.filter((r) => isN(r.rd.r3y)).length,
-    young, unresolved, riskDate: inp.riskDate, riskDate5: minusYears(inp.riskDate, 5), riskSupplied: inp.risk !== null && Object.keys(inp.risk).length > 0,
+    young, unresolved, noRolling: rows.filter((r) => r.age === 'ok' && isN(r.rd.sharpe) && !isN(r.rd.r3y)).length, riskDate: inp.riskDate, riskDate5: minusYears(inp.riskDate, 5), riskSupplied: inp.risk !== null && Object.keys(inp.risk).length > 0,
   };
 }

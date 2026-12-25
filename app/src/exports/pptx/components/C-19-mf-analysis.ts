@@ -6,7 +6,7 @@
 // view-model's; a page whose names wrap past the table's room continues on the next slide with the header again.
 
 import type { C19Category, C19Row } from '../../../views/mfa-vm.ts';
-import { LEGEND, SLIDE_COLS } from '../../../views/mfa-vm.ts';
+import { LEGEND, NO_BM, NO_BM_NOTE, SLIDE_COLS } from '../../../views/mfa-vm.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import { chromeSlide, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
 import { paginateTable } from '../paginate.ts';
@@ -58,7 +58,7 @@ export function renderC19(pptx: PptxPresentation, source: readonly C19Category[]
   const t = C19_LAYOUT.table;
   const headerH = rowHeight(SLIDE_COLS, true, measure);
   // drawn for the family only: the footnote names the family scope first
-  const foot = fitFootnote(['Family.', LEGEND, ...(opts.ageLine ? [opts.ageLine] : [])], measure);
+  const foot = fitFootnote(['Family.', LEGEND, ...(cats.some((c) => c.pages[0]?.some((r) => r.kind === 'benchmark' && r.cells.some((x) => x.text === NO_BM))) ? [NO_BM_NOTE] : []), ...(opts.ageLine ? [opts.ageLine] : [])], measure);
   const figures: C19Figure[] = [];
   const overflowNotes: string[] = [];
   const footnotes: string[] = [];
