@@ -294,7 +294,7 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
   const adjSlide = adjustedSlideSentence(resolved);
   const scheme = schemeEvidence(actuals.snScheme);
   const evidence = scheme === null ? [] : [scheme];
-  const basis = `Equity and Debt are each class's market value plus the hybrid schemes' equity and debt sleeves, over the book's market value. The Portfolio Cost row is the whole book's weighted cost on the ${PLAN_WORD[plan]} plan.`;
+  const basis = `Equity and Debt are each class's market value plus the hybrid schemes' equity and debt sleeves, over the book's market value. The Portfolio Cost row is the whole book's weighted cost (each fund at the plan it is held in).`;
   const unsplitText = unsplitSentence(unsplit);
   const unclassedText = unclassedSentence(unclassed);
   const arbitrageText = arbitrageSentence(arbitrage);

@@ -225,7 +225,7 @@ function costOf(input: Stage2Input): Value<Stage2CostFacts> {
   const c = portfolioCost(held, { ...(input.costChoice ?? { plan: 'regular', distributor: null, overrides: {} }), distributor: null }, input.erTable);
   if (!(c.covCmv > 0)) return gap(STATUS.NOT_AVAILABLE, 'no holding of the scope has a cost line');
   return have<Stage2CostFacts>({
-    plan: c.plan, bookCr: c.totalCmv, totalBp: c.fullWtdSum * 1e4,
+    bookCr: c.totalCmv, pricedCr: c.covCmv, totalBp: c.fullWtdSum * 1e4,
     lines: c.schemes.map((x) => ({ name: x.name, group: x.group, cr: x.cmv, er: x.er, source: x.source, rupeesPerYear: x.er === null ? null : x.cmv * 1e7 * x.er, edited: x.edited })),
   }, 'inr', { sources: ['MF_ER_TABLE'], method: `${METHOD} engine/cost.ts portfolioCost (the IPS Portfolio Cost row's computation)` });
 }

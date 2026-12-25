@@ -1,7 +1,6 @@
 // Section 2's IPS Profile compliance (W-180; parity row U-17, slide C-12), the live page's IPS tab: the profile choice and
 // every row with its band, the portfolio's actual and its status. The live tab has no editable band, so none is added.
-// The Regular/Direct switch is the one of Cost, IPS and Performance (OD-10, store.ts `cost.plan`): it moves the Portfolio
-// Cost row here and the other two places.
+// CR-0036: the Portfolio Cost row prices each fund at the plan held; the Regular/Direct switch is the Performance section's alone.
 // CR-0025: the profile is one of three (Conservative, Balanced, Growth, data/owner/model-portfolios.json), and the "Adjust"
 // fold lets the analyst overwrite any band and any category target for this family: each value typed is marked as the
 // analyst's own with the profile's value beside it and a "Reset to profile" control. Below the IPS table, the category
@@ -27,7 +26,6 @@ export function IpsSection({ store, state }: { store: Store; state: AppState }) 
   if (vm === null) return <Group id="group-ips" title={IPS_TITLE}><p class="muted">{IPS_EMPTY}</p></Group>;
   return <IpsBlock vm={vm} notice={state.ipsAdjust.notice} on={{
     profile: (profile) => store.dispatch({ type: 'ips-profile', profile }),
-    plan: (plan) => store.dispatch({ type: 'cost-plan', plan }),
     limit: (key, band) => store.dispatch({ type: 'ips-limit', key, band }),
     category: (id, value) => store.dispatch({ type: 'ips-category', id, value }),
     reset: () => store.dispatch({ type: 'ips-reset' }),
@@ -35,7 +33,7 @@ export function IpsSection({ store, state }: { store: Store; state: AppState }) 
 }
 
 export type IpsHandlers = {
-  profile(i: number): void; plan(p: CostPlan): void;
+  profile(i: number): void;
   /** CR-0025: the analyst's own band (null: the profile's), own category target (null: the profile's), every value reset. */
   limit?(key: IpsKey, band: Band | null): void; category?(id: CategoryId, value: CategoryTarget | null): void; reset?(): void;
 };
@@ -146,7 +144,7 @@ export function AllocationBlock({ a }: { a: AllocationVM }) {
   );
 }
 
-/** The Regular/Direct switch of Cost, IPS and Performance (OD-10). Hook-free. */
+/** The Regular/Direct switch of the Performance section. Hook-free. */
 export function PlanSwitch({ plan, on, label = 'Plan' }: { plan: CostPlan; on(p: CostPlan): void; label?: string }) {
   return (
     <div class="chips" role="group" aria-label={label}>
@@ -160,7 +158,7 @@ export function PlanSwitch({ plan, on, label = 'Plan' }: { plan: CostPlan; on(p:
 /** The IPS group. Hook-free, so a test renders it. */
 export function IpsBlock({ vm, on, notice = null }: { vm: IpsVM; on: IpsHandlers; notice?: string | null }) {
   return (
-    <Group id="group-ips" title={IPS_TITLE} note={`${vm.label}, ${PLAN_WORD[vm.plan]} plan`}>
+    <Group id="group-ips" title={IPS_TITLE} note={vm.label}>
       <p>
         <label class="field-label" for="ips-profile">Profile:</label>{' '}
         <select id="ips-profile" value={String(vm.profile)} onChange={(e) => on.profile(parseInt((e.currentTarget as HTMLSelectElement).value, 10))}>
@@ -168,7 +166,6 @@ export function IpsBlock({ vm, on, notice = null }: { vm: IpsVM; on: IpsHandlers
         </select>
       </p>
       {notice ? <p class="muted" id="ips-reset-notice" role="status">{notice}</p> : null}
-      <PlanSwitch plan={vm.plan} on={on.plan} />
       <IpsAdjust vm={vm} on={on} />
       <div class="table-scroll" tabIndex={0} role="region" aria-label={IPS_TITLE}>
         <table class="data ips">

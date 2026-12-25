@@ -27,7 +27,7 @@ export type H2CView = {
   /** W-205 (D243.2): the IPS cost row's figure and its split (null without the IPS facts): the disclosed fund cost and the
    * fee the cost section assumes for PMS and AIF, each in basis points of the book and on its value. */
   ips: boolean; disc: number | null; discCr: number | null; asm: number | null; asmCr: number | null; asmWhat: string | null; discOnly: boolean;
-  /** D246 N1: what the disclosed part is made of; the funds with no ratio counted at nil; PMS or AIF money not included. */
+  /** D246 N1: what the disclosed part is made of; the funds with no ratio left out; PMS or AIF money not included. */
   discWhat: string; nilCr: number | null; outCr: number | null; outWhat: string; anyNil: boolean; nilOnly: boolean; outOnly: boolean; nilOut: boolean;
   /** W-247 (KI-539): the cost beside the ceiling with the verdict's side, so a figure above it never prints on it (format.ts bpsBeside). */
   vs: BesideLimit;
@@ -43,14 +43,14 @@ const h2cBase = (x: H2CFigures, f: InsightFinding): H2CView => {
   const c = x.ips ?? null;
   const asm = c ? c.assumed : [];
   return {
-    pos: f.severity === 'positive', rupees: x.rupeesPerYear, base: c ? c.bookCr : x.baseCr, bps: c ? c.bp : x.bpsOfBook, ceiling: x.ceilingBp, over: positive(x.overBp), rupeesOver: positive(x.rupeesOverPerYear),
+    pos: f.severity === 'positive', rupees: x.rupeesPerYear, base: c ? c.pricedCr : x.baseCr, bps: c ? c.bp : x.bpsOfBook, ceiling: x.ceilingBp, over: positive(x.overBp), rupeesOver: positive(x.rupeesOverPerYear),
     vs: { limit: x.ceilingBp, above: f.severity !== 'positive' && positive(x.overBp) !== null },
     profile: x.profile, noFee: c ? null : positive(x.noFeeOnFileCr), unpriced: positive(x.unpricedCr), priced: x.pricedCr, bpsPriced: x.bpsOfPriced, limited: f.evidenceClass === 'data-limited',
     ips: c !== null, // the two parts are printed so that they add up to the row as printed (whole basis points): the assumed part is the
     // printed total less the printed disclosed part
     disc: c ? c.disclosed.bp : null, discCr: c ? positive(c.disclosed.cr) : null, asm: c ? positive(c.assumedBpShown) : null, asmCr: c ? positive(c.assumedCr) : null,
     // the disclosed-only split is said only when it is not the whole book again (one figure printed twice says nothing)
-    discOnly: c !== null && asm.length === 0 && c.disclosed.cr > 0 && money(c.disclosed.cr) !== money(c.bookCr),
+    discOnly: c !== null && asm.length === 0 && c.disclosed.cr > 0 && money(c.disclosed.cr) !== money(c.pricedCr),
     asmWhat: asm.length > 0 ? asm.map((a) => ASSUMED_WHAT[a.group]!).join(' and ') : null,
     discWhat: (c?.disclosedGroups ?? ['mutual funds']).join(' and ') || 'mutual funds',
     nilCr: c ? positive(c.nilFundCr ?? 0) : null, outCr: c ? positive((c.notCounted ?? []).reduce((t, x) => t + x.cr, 0)) : null,
@@ -66,9 +66,9 @@ const SPLIT_ASSUMED = 'Disclosed ratios on {money:discCr} of {text:discWhat} giv
 const SPLIT_DISCLOSED = 'All of it comes from disclosed ratios, on {money:discCr} of {text:discWhat}.';
 // D246 N1: money the row counts at nil, or not at all, is named with its amount (never silently at nil)
 const NIL: Array<[string, (v: H2CView) => boolean, string]> = [
-  ['n', (v) => v.nilOnly, '{money:nilCr} in funds with no ratio is counted at nil.'],
+  ['n', (v) => v.nilOnly, '{money:nilCr} in funds with no ratio is left out.'],
   ['o', (v) => v.outOnly, '{money:outCr} of {text:outWhat} is not included: the cost section counts it neither as disclosed nor as assumed.'],
-  ['no', (v) => v.nilOut, '{money:nilCr} in funds with no ratio is counted at nil, and {money:outCr} of {text:outWhat} is not included.'],
+  ['no', (v) => v.nilOut, '{money:nilCr} in funds with no ratio is left out, and {money:outCr} of {text:outWhat} is not included.'],
 ];
 /** One phrasing per case of the split (with an assumed fee, disclosed only, neither), each with and without the line
  * naming the money counted at nil or not counted. */

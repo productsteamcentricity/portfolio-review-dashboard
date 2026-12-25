@@ -391,7 +391,7 @@ function ipsFrom(input: NextDetailInput, profile: Value<IpsLimits>): Value<IpsFa
   const disclosedGroups = [...new Set(disclosed.filter((s) => s.cmv > 0).map((s) => s.group))].sort((a, b) => GROUP_ORDER.indexOf(a) - GROUP_ORDER.indexOf(b)).map((g) => GROUP_WORD[g]!);
   const costFact: IpsCostFact | null = cost.covCmv > 0 ? {
     disclosedGroups, nilFundCr: cr(blanks.filter((s) => outGroup(s) === null)), notCounted,
-    plan: cost.plan, bookCr: cost.totalCmv, bp: cost.fullWtdSum * 1e4, disclosed: { bp: bp(disclosed), cr: cr(disclosed) }, assumed,
+    bookCr: cost.totalCmv, pricedCr: cost.covCmv, bp: cost.fullWtdSum * 1e4, disclosed: { bp: bp(disclosed), cr: cr(disclosed) }, assumed,
     noFeeCr: cr(cost.schemes.filter((s) => s.source === 'sgb' || s.source === 'no-fee')), blankCr: cr(cost.schemes.filter((s) => s.er == null)),
   } : null;
   return have<IpsFacts>({ profile: ipsProfileWord(res), rows, cost: costFact }, 'label', { sources: ['IPS_ROWS', 'MF_ER_TABLE'], method: `${D_METHOD} engine/ips.ts ipsActuals on the scope (the IPS table's own computation)` });

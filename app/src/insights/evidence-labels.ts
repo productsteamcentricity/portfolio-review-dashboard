@@ -157,7 +157,7 @@ const TABLE: readonly Entry[] = [
   { re: /^h2c\.assumedBp$/, make: L('Of which the fee the cost section assumes for PMS and AIF', 'bp-book', 'cost') },
   { re: /^h2c\.disclosedCr$/, make: L('Amount priced at disclosed ratios', 'amount', 'cost') },
   { re: /^h2c\.assumedCr$/, make: L('Amount priced at the fee the cost section assumes for PMS and AIF', 'amount', 'cost') },
-  { re: /^h2c\.nilCr$/, make: L('Amount in funds with no ratio, counted at nil', 'amount', 'cost') },
+  { re: /^h2c\.nilCr$/, make: L('Amount in funds with no ratio, left out', 'amount', 'cost') },
   { re: /^h2c\.notCountedCr$/, make: L('PMS and AIF money the cost row does not include', 'amount', 'cost') },
   { re: /^h2c\.ceilingBp$/, make: L('Cost ceiling (IPS profile)', 'limit', 'ips') },
   { re: /^h2c\.overBp$/, make: L('Above the ceiling', 'bp-book', 'cost') },

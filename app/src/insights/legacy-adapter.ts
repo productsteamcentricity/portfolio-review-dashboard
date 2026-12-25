@@ -17,7 +17,7 @@
 
 import { STATUS } from '../model/status.ts';
 import type { DayNumber, MissingValue, Provenance, Unit, Value } from '../model/value.ts';
-import { erLookup, type ErTable } from '../engine/cost.ts';
+import { erLookup, heldPlanOf, type ErTable } from '../engine/cost.ts';
 import { isFundOfFundsName, isPassiveName } from '../engine/lookthrough/index-proxy.ts';
 import { companyIdentity, namesNoCompany, type StockIndex } from '../engine/lookthrough/company.ts';
 import { isHedgedScheme } from '../engine/lookthrough/hybrid.ts';
@@ -60,7 +60,6 @@ export type LegacyIps = {
 /** The current page's cost section (window.__COST_DATA of 11_app_ui.js renderCost) and the analyst's ratios. */
 export type LegacyCost = {
   schemes: ReadonlyArray<{ name: string; cmv: number; er: number | null; perfSrc: string; cat?: string; directEq?: boolean }>;
-  isRegular: boolean;
   /** The cost section's distributor filter; with one set, the scheme list is that distributor's only. */
   dist: string | null;
   /** The whole book's weighted cost (window.__PORT_COST_FULL), a fraction: the IPS "Portfolio Cost" row. */
@@ -740,7 +739,6 @@ function costOf(input: LegacyFactsInput, rows: Any[]): IpsCostFact | null {
   const c = input.cost;
   if (!c || c.dist) return null;
   const er = input.erTable ? erLookup(input.erTable) : null;
-  const plan = c.isRegular ? 'regular' : 'direct';
   const byName = new Map(c.schemes.map((s) => [s.name, s]));
   const cmvOf = new Map<string, number>();
   const prodOf = new Map<string, string>();
@@ -752,10 +750,12 @@ function costOf(input: LegacyFactsInput, rows: Any[]): IpsCostFact | null {
   const groups = new Set<string>();
   const notCounted = { PMS: 0, AIF: 0 };
   let total = 0;
+  /* CR-0036: the contributions are shares of the value that has a ratio, as the cost section's (engine/cost.ts) */
+  const pricedCr = [...cmvOf].reduce((t, [name, cr]) => t + (byName.get(name)?.er == null ? 0 : cr), 0);
   for (const [name, cr] of cmvOf) {
     const s = byName.get(name);
     if (!s) return null;
-    const wt = cr / book;
+    const wt = pricedCr > 0 ? cr / pricedCr : 0;
     if (s.er === null || s.er === undefined) {
       const pr = prodOf.get(name) ?? '';
       if (/\bpms\b|portfolio management/i.test(pr)) notCounted.PMS += cr; else if (/\baif\b|alternative/i.test(pr)) notCounted.AIF += cr; else nilCr += cr;
@@ -768,7 +768,8 @@ function costOf(input: LegacyFactsInput, rows: Any[]): IpsCostFact | null {
     if (s.perfSrc === 'PMS' && s.er === 0.015) { assumed.PMS.cr += cr; assumed.PMS.bp += s.er * wt * 1e4; continue; }
     if ((s.perfSrc === 'AIF' || s.perfSrc === 'Other') && s.er === 0.025) { assumed.AIF.cr += cr; assumed.AIF.bp += s.er * wt * 1e4; continue; }
     const row = er ? (/* the section's own lookup key */ er.byKey(rows.find((h) => String(h.name) === name)?.perfKey ?? '') ?? er.byName(name)) : null;
-    const file = row ? (plan === 'regular' ? row.r : row.d) : null;
+    const key = rows.find((h) => String(h.name) === name)?.perfKey;
+    const file = row ? (heldPlanOf(name) === 'direct' && !(key && isDirectKey(String(key))) ? row.d : row.r) : null;
     if (typeof file === 'number' && Math.abs(file - s.er) < 1e-12) { disclosedBp += s.er * wt * 1e4; disclosedCr += cr; groups.add(s.perfSrc); continue; }
     return null;
   }
@@ -776,7 +777,7 @@ function costOf(input: LegacyFactsInput, rows: Any[]): IpsCostFact | null {
   const ORDER = ['MF', 'SIF', 'PMS', 'AIF', 'Other'];
   const full = input.scopeKey === 'family' && typeof c.fullWtdSum === 'number' ? c.fullWtdSum : total;
   return {
-    plan, bookCr: book, bp: full * 1e4, disclosed: { bp: disclosedBp, cr: disclosedCr },
+    bookCr: book, pricedCr, bp: full * 1e4, disclosed: { bp: disclosedBp, cr: disclosedCr },
     assumed: (['PMS', 'AIF'] as const).map((g) => ({ group: g, cr: assumed[g].cr, feeBp: g === 'PMS' ? 150 : 250, bp: assumed[g].bp })).filter((x) => x.cr > 0),
     noFeeCr, blankCr: nilCr + notCounted.PMS + notCounted.AIF,
     disclosedGroups: [...groups].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((g) => GROUP_WORD[g] ?? g), nilFundCr: nilCr,

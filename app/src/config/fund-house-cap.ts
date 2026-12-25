@@ -3,15 +3,16 @@
 // row, the observations, the CIO pages and the AI Analyst all read it here. The current page holds the same value once
 // (07_engine.js FUND_HOUSE_CAP_PCT); tests/parity/figure-rules.parity.test.ts compares the two.
 
+import { roundTo } from '../insights/language/format.ts';
 import table from '../observations/thresholds.json' with { type: 'json' };
 
 const row = (table as { rows: Array<{ key: string; value: number }> }).rows.find((r) => r.key === 'amc_cap_pct');
 if (!row || !(row.value > 0 && row.value <= 100)) throw new Error('observations/thresholds.json gives no fund-house cap (amc_cap_pct)');
 export const FUND_HOUSE_CAP_PCT: number = row.value;
 
-/** Above the cap by the rule every share is judged by (engine/ips.ts roundShare4, CR-0033): the share at four decimals of a
+/** Above the cap by the rule every share is judged by (insights/exposure.ts aboveIpsMax, CR-0033): the share at four decimals of a
  * percentage point; on the cap is inside, only above it is a breach. */
-export const aboveFundHouseCap = (pct: number, cap: number = FUND_HOUSE_CAP_PCT): boolean => Math.round((pct + Number.EPSILON) * 1e4) / 1e4 > cap;
+export const aboveFundHouseCap = (pct: number, cap: number = FUND_HOUSE_CAP_PCT): boolean => roundTo(pct, 4) > cap;
 
 /** The IPS table's band for the row, from the cap. */
 export const fundHouseBand = (): string => `0-${FUND_HOUSE_CAP_PCT}%`;

@@ -45,9 +45,9 @@ export const CIO_H2C: CioTest = {
       ...c, bp: clean(c.bp), disclosed: { bp: clean(c.disclosed.bp), cr: clean(c.disclosed.cr) }, assumed: c.assumed.map((a) => ({ ...a, cr: clean(a.cr), bp: clean(a.bp) })),
       assumedBp: clean(c.assumed.reduce((t, a) => t + a.bp, 0)), assumedBpShown: c.assumed.length > 0 ? Math.round(c.bp) - Math.round(c.disclosed.bp) : 0, assumedCr: clean(c.assumed.reduce((t, a) => t + a.cr, 0)), breach: row ? row.breach : c.bp > ceiling,
     } : null;
-    // the IPS row's figure on the row's base (the whole book); without the IPS facts H2's disclosed figure on its own base
+    // the IPS row's figure on the row's base (the value that has a ratio); without the IPS facts H2's disclosed figure on its own base
     const bp = ips ? ips.bp : x.bpsOfBook;
-    const baseCr = ips ? ips.bookCr : x.baseCr;
+    const baseCr = ips ? ips.pricedCr : x.baseCr;
     // W-251 round 2 (D273): the row judges the cost at four decimals of a basis point; above the ceiling by less than four decimals
     // show (under 0.00005), the distance is the row's own (0.0001), so the amount above never prints as nil
     const exactOver = bp - ceiling;
@@ -63,7 +63,7 @@ export const CIO_H2C: CioTest = {
     const cls = ips && ips.assumedBp > 0 && own.cls === 'high'
       ? { cls: 'moderate' as const, why: ['the figure includes the fee the cost section assumes for PMS and AIF'] } : own;
     // W-218 (V-199 item 3): with the IPS row the item's figures are the row's own parts, each with the money its text prints
-    // (disclosed, assumed, counted at nil, not counted); H2's figures, on another base, are left out of it
+    // (disclosed, assumed, left out, not counted); H2's figures, on another base, are left out of it
     const parts = ips ? [derived(facts, 'h2c.disclosedCr', ips.disclosed.cr, 'cr'), ...(ips.assumedCr > 0 ? [derived(facts, 'h2c.assumedCr', ips.assumedCr, 'cr')] : []),
       ...((ips.nilFundCr ?? 0) > 0 ? [derived(facts, 'h2c.nilCr', clean(ips.nilFundCr!), 'cr')] : []),
       ...((ips.notCounted ?? []).reduce((t, a) => t + a.cr, 0) > 0 ? [derived(facts, 'h2c.notCountedCr', clean(ips.notCounted!.reduce((t, a) => t + a.cr, 0)), 'cr')] : [])] : [];
