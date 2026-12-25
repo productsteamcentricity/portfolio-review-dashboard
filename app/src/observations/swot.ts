@@ -49,7 +49,8 @@ export type SwotWeight = { k: string; pct: number };
 export type SwotPerfRow = { name: string; r: Partial<Record<'1Y' | '3Y' | '5Y', number>> };
 export type SwotPerfGroup = { funds: SwotPerfRow[]; bench: SwotPerfRow | null };
 export type SwotPerfBucket = { cols: readonly string[]; groups: SwotPerfGroup[] };
-export type SwotDrag = { name: string; xirr: number; contribution: number };
+/** `xirr` null: the line's holdings have different XIRRs and no transactions to pool (CR-0036). */
+export type SwotDrag = { name: string; xirr: number | null; contribution: number };
 
 export type SwotBook = {
   holdings: readonly SwotHolding[];
@@ -327,7 +328,7 @@ export function swotOf(b: SwotBook): SwotResult {
   }
   if (b.drags && b.drags.length) {
     const many = b.drags.length > 1;
-    const top = b.drags.slice(0, 3).map((x) => `${x.name} (${pct2(x.xirr)} IRR, ${pct2(x.contribution)} contribution)`);
+    const top = b.drags.slice(0, 3).map((x) => `${x.name} (${x.xirr === null ? '' : `${pct2(x.xirr)} IRR, `}${pct2(x.contribution)} contribution)`);
     out.threats.push(split('T7', `On a Fund IRR basis, ${b.drags.length} holding${many ? 's are' : ' is'} making a negative weighted contribution to portfolio IRR (e.g. ${top.join(', ')}); these positions are dragging overall returns`, ' and ', 'warrant review.'));
   }
   return out;

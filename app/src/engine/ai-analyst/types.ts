@@ -69,7 +69,7 @@ export type AiaInput = {
   holdings: AiaHolding[];
   /** The included holdings' market value, Crore. */
   totalCMV: number;
-  /** OD-1: the mutual-fund book's market value, the base of every fund-house share and of the 20% cap. */
+  /** OD-1: the mutual-fund book's market value, the base of every fund-house share and of the cap. */
   mfBook: number;
   overlap: AiaOverlap | null;
   amc: { rows: AiaAmcRow[]; notGivenNote: string | null };
@@ -78,6 +78,9 @@ export type AiaInput = {
   unit: DisplayUnit;
   /** True when an MF Screener data pack is loaded (D-026). */
   packLoaded: boolean;
+  /** CR-0036 (item 8): by position key (the reference key, else the name), the XIRR and benchmark XIRR (fractions) of the
+   * pooled transactions of a position of several holdings; null where the sleeve rule gives none. */
+  pooled?: Record<string, { fund: number | null; bench: number | null }>;
   /** W-186 (D213): true when a holding's XIRR and BMXIRR are the IRR file's (holding-returns.ts); absent otherwise. */
   xirrFromIrr?: boolean;
 };

@@ -22,6 +22,7 @@
 import type { Holding } from '../../model/holding.ts';
 import type { AmcConcentration, AmcLine, LookthroughExclusion } from '../../model/lookthrough.ts';
 import type { Provenance, Value } from '../../model/value.ts';
+import { aboveFundHouseCap, FUND_HOUSE_CAP_PCT } from '../../config/fund-house-cap.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import { AMC_DISPLAY, amcDisplay, amcFormer, amcKey } from '../match/amc.ts';
@@ -29,11 +30,9 @@ import { isMutualFundHolding } from '../classify/mutual-fund.ts';
 import { sourcesOf } from './totals.ts';
 import { exclusionReason } from '../lookthrough/provider.ts';
 
-/** The owner's cap for one fund house, % of the mutual-fund book (OD-1): the value the callers pass, never read below. */
-export const AMC_CAP_PCT = 20;
-
-/** A house at the cap exactly is within it, also when the division leaves a last digit over it. */
-const ROUNDING = 1e-9;
+/** The cap for one fund house, % of the mutual-fund book (OD-1; config/fund-house-cap.ts): the value the callers pass, never
+ * read below. */
+export const AMC_CAP_PCT = FUND_HOUSE_CAP_PCT;
 
 const cmvOf = (h: Holding): number => (h.cmv.kind === 'value' ? h.cmv.v : 0);
 
@@ -87,7 +86,7 @@ export function computeAmc(holdings: readonly Holding[], capPct: number | null, 
   const pctProv = prov('market value over the market value of the scope\'s mutual-fund book, not of its total value');
   const pct = (cr: number): Value<number> => (total > 0 ? present((cr / total) * 100, 'pct', pctProv)
     : missing(STATUS.NOT_APPLICABLE, 'the mutual-fund book of the scope has no positive market value', pctProv));
-  const above = (cr: number): boolean => capPct !== null && total > 0 && (cr / total) * 100 > capPct + ROUNDING;
+  const above = (cr: number): boolean => capPct !== null && total > 0 && aboveFundHouseCap((cr / total) * 100, capPct);
   const tested = <T>(x: T): T | null => (capPct === null ? null : x);
 
   const groups = new Map<string, Holding[]>();

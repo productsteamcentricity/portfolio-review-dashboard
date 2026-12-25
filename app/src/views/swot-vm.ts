@@ -109,7 +109,7 @@ function dragsOf(irr: ReviewReturns | null, key: string, review: Pick<Review, 'h
   return c.drags.flatMap((k) => {
     const row = c.rows.find((r) => r.key === k);
     const x = row ? num(row.xirr) : null, p = row ? num(row.contributionPp) : null;
-    return row && x !== null && p !== null ? [{ name: row.label, xirr: x, contribution: p }] : [];
+    return row && p !== null ? [{ name: row.label, xirr: x, contribution: p }] : [];
   });
 }
 

@@ -12,6 +12,7 @@
 //   OD-35 (with OD-19) the rationale's amounts are in the review's unit.
 //   D-026 Fund Score and rank come only from the MF Screener data pack the analyst loaded (AiaRefs.FUND_RANKS).
 
+import { aboveFundHouseCap, FUND_HOUSE_CAP_PCT } from '../../config/fund-house-cap.ts';
 import type {
   AiaAction, AiaDesc, AiaDestination, AiaHolding, AiaInput, AiaMember, AiaNotAssessed, AiaRec, AiaRefs, AiaResult, RationaleClause,
   AiaTax, Signal, SignalId, Verdict,
@@ -22,7 +23,7 @@ import { ageStatus, type AgeStatus, type InceptionTable, type RiskRecord } from 
 import type { Holding } from '../../model/holding.ts';
 
 /** The Centricity house cap per fund house, percent of the mutual-fund book (OD-1; the AMC tab's AMC_CAP_PCT). */
-export const AIA_AMC_CAP = 20;
+export const AIA_AMC_CAP = FUND_HOUSE_CAP_PCT;
 /** The per-fund permitted band, percent of the portfolio. */
 export const AIA_WT_MIN = 2;
 export const AIA_WT_MAX = 10;
@@ -113,15 +114,18 @@ function planOf(name: string): string {
   if (/\bregular\b|-reg\(/i.test(name)) return 'Regular';
   return '';
 }
-export function aiaPositions(holdings: readonly AiaHolding[]): Position[] {
-  type G = { key: string; h: AiaHolding; members: AiaMember[]; cmvCr: number; invCr: number | null; glCr: number; clients: Set<string>; plans: Set<string>; xw: number; xd: number; bw: number; bd: number; ids: AiaHolding['id'][] };
+export function aiaPositions(holdings: readonly AiaHolding[], pooled?: AiaInput['pooled']): Position[] {
+  type G = { key: string; h: AiaHolding; members: AiaMember[]; cmvCr: number; invCr: number | null; glCr: number; clients: Set<string>; plans: Set<string>; ids: AiaHolding['id'][]; x: Array<number | null>; b: Array<number | null> };
+  /* CR-0036 (item 8): a position of several holdings has the XIRR of their pooled transactions, or the one rate they all
+     state, else none; never an average */
+  const one = (xs: ReadonlyArray<number | null>): number | null => (xs[0] != null && xs.every((x) => x !== null && Math.abs(x - xs[0]!) <= 1e-8) ? xs[0]! : null);
   const byKey = new Map<string, G>();
   const order: G[] = [];
   for (const h of holdings) {
     const k = h.perfKey || h.name;
     let g = byKey.get(k);
     if (!g) {
-      g = { key: k, h, members: [], cmvCr: 0, invCr: 0, glCr: 0, clients: new Set(), plans: new Set(), xw: 0, xd: 0, bw: 0, bd: 0, ids: [] };
+      g = { key: k, h, members: [], cmvCr: 0, invCr: 0, glCr: 0, clients: new Set(), plans: new Set(), ids: [], x: [], b: [] };
       byKey.set(k, g);
       order.push(g);
     }
@@ -133,8 +137,7 @@ export function aiaPositions(holdings: readonly AiaHolding[]): Position[] {
     g.invCr = g.invCr === null || h.invCr === null ? null : g.invCr + h.invCr; // KI-007: blank stays blank
     if (h.client) g.clients.add(h.client);
     if (pl) g.plans.add(pl);
-    if (h.xirrFrac !== null) { g.xw += h.xirrFrac * (h.cmvCr || 0); g.xd += h.cmvCr || 0; }
-    if (h.bmxirrFrac !== null) { g.bw += h.bmxirrFrac * (h.cmvCr || 0); g.bd += h.cmvCr || 0; }
+    g.x.push(h.xirrFrac); g.b.push(h.bmxirrFrac);
     if ((h.cmvCr || 0) > (g.h.cmvCr || 0)) g.h = h; // the largest member represents the group
   }
   return order.map((g) => {
@@ -145,7 +148,7 @@ export function aiaPositions(holdings: readonly AiaHolding[]): Position[] {
       key: g.key, name: merged ? g.key : h.name, client: clients.join(', '), clients, plans: [...g.plans].sort(), merged,
       members: g.members.slice().sort((a, b) => b.cmv - a.cmv), holdingIds: g.ids,
       perfKey: h.perfKey, cmvCr: g.cmvCr, invCr: g.invCr, glCr: g.glCr,
-      xirrFrac: g.xd > 0 ? g.xw / g.xd : null, bmxirrFrac: g.bd > 0 ? g.bw / g.bd : null,
+      xirrFrac: (merged ? pooled?.[g.key]?.fund : undefined) ?? one(g.x), bmxirrFrac: (merged ? pooled?.[g.key]?.bench : undefined) ?? one(g.b),
       amcDisplay: h.amcDisplay, amcKey: h.amcKey, mfBook: h.mfBook, product: h.product, asset: h.asset, category: h.category, pcls: h.pcls,
     };
   });
@@ -422,7 +425,7 @@ function sigImpact(h: Position, wt: number, ovSig: Signal, amcPct: number | null
     ev.amcBefore = r2(amcPct);
     ev.amcAfter = r2(Math.max(0, amcPct - (book > 0 ? (h.cmvCr / book) * 100 : 0)));
     ev.amcCap = AIA_AMC_CAP;
-    if (amcPct > AIA_AMC_CAP) gains.push(`relieves ${h.amcDisplay} concentration of ${r2(amcPct).toFixed(2)}%, above the ${AIA_AMC_CAP}% house cap`);
+    if (aboveFundHouseCap(amcPct)) gains.push(`relieves ${h.amcDisplay} concentration of ${r2(amcPct).toFixed(2)}%, above the ${AIA_AMC_CAP}% house cap`);
   }
   if (wt > AIA_WT_MAX) { ev.weightBefore = r2(wt); ev.weightAfter = AIA_WT_MAX; gains.push(`brings the holding from ${r2(wt).toFixed(2)}% back to the ${AIA_WT_MAX}% cap`); }
   const oe = ovSig.evidence as { max?: number; band?: string; withName?: string };
@@ -498,7 +501,7 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
   }
   const asOn = REF.FUND_MGR_META?.asOf ?? null;
 
-  const positions = aiaPositions(input.holdings);
+  const positions = aiaPositions(input.holdings, input.pooled);
   out.merged = positions.filter((g) => g.merged).length;
   const pre = positions.map((h) => ({ h, wt: (h.cmvCr / total) * 100, sScore: sigScore(h, REF, input.packLoaded), sPerf: sigPerf(h, REF, peers), sRisk: sigRisk(h, REF, peers) }));
   const provisional = pre.map((p) => aiaComposite([p.sScore, p.sPerf, p.sRisk]).value);
@@ -804,7 +807,7 @@ function rationale(it: Item, unit: AiaInput['unit'], eps: number, total: number,
     const wtAfter = total > 0 ? r2(((it.h.cmvCr - it.release) / total) * 100) : 0;
     const amcAfter = e.amcBefore != null ? r2(Math.max(0, e.amcBefore - (it.h.mfBook && book > 0 ? (it.release / book) * 100 : 0))) : null;
     if (e.weightBefore != null && action !== 'Retain') gains.push(`weight ${e.weightBefore.toFixed(2)}% → ${(action === 'Partial Rebalance' && it.targetWt !== undefined ? r2(it.targetWt) : wtAfter).toFixed(2)}%`);
-    if (e.amcBefore != null && amcAfter !== null && action !== 'Retain' && e.amcBefore > AIA_AMC_CAP) gains.push(`AMC concentration ${e.amcBefore.toFixed(2)}% → ${amcAfter.toFixed(2)}%`);
+    if (e.amcBefore != null && amcAfter !== null && action !== 'Retain' && aboveFundHouseCap(e.amcBefore)) gains.push(`AMC concentration ${e.amcBefore.toFixed(2)}% → ${amcAfter.toFixed(2)}%`);
     if (e.overlapBefore != null && action === 'Exit') gains.push(`overlap of ${e.overlapBefore.toFixed(2)}% with ${e.overlapWith} removed`);
     if (gains.length) o.push({ kind: 'improvement', text: `Expected effect: ${gains.join('; ')}.` });
   }

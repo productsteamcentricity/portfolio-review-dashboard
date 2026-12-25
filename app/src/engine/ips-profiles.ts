@@ -20,6 +20,7 @@ import { legacyDirectEquity } from './classify/direct-equity.ts';
 import { isMutualFundHolding } from './classify/mutual-fund.ts';
 import { categoryKey } from './returns/performance.ts';
 import perf from '../config/performance.json' with { type: 'json' };
+import { FUND_HOUSE_CAP_TOKEN, fundHouseBand } from '../config/fund-house-cap.ts';
 import rawModels from '../../../data/owner/model-portfolios.json' with { type: 'json' };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -199,7 +200,10 @@ export function parseModelPortfolios(raw: unknown): ModelPortfolios {
     const at = `profile ${String(q.id)}`;
     if (!PROFILE_IDS.includes(id)) continue;
     if (q.name !== PROFILE_NAMES[id]) errs.push(`${at}: name is not "${PROFILE_NAMES[id]}"`);
-    const lim = (q.limits && typeof q.limits === 'object' ? q.limits : {}) as Record<string, unknown>;
+    const lim = { ...(q.limits && typeof q.limits === 'object' ? q.limits : {}) } as Record<string, unknown>;
+    /* CR-0036 (item 1): the Single AMC exposure limit is the one fund-house cap (config/fund-house-cap.ts) */
+    if (lim.snAMC === FUND_HOUSE_CAP_TOKEN) lim.snAMC = fundHouseBand();
+    else if ('snAMC' in lim) errs.push(`${at}: limit snAMC is "${FUND_HOUSE_CAP_TOKEN}", the one value of the cap, never a number here`);
     for (const k of Object.keys(lim)) if (!(IPS_KEYS as readonly string[]).includes(k)) errs.push(`${at}: unknown limit "${k}"`);
     for (const k of IPS_KEYS) {
       if (!(k in lim)) { errs.push(`${at}: limit ${k} is missing`); continue; }

@@ -28,6 +28,7 @@ import { namesBenchmarkFor, type BucketKey } from '../engine/returns/performance
 import { ARBITRAGE_CLASSES, allocationBasisOf, allocationShares, IPS_CLASSES, ipsDeviation, isArbitrageFund, parseIpsRange, type ArbitrageFund, type HybridSplit } from '../engine/ips.ts';
 import { fnv1a64, idFactory, keyOf } from '../engine/ids.ts';
 import { ymdToDay } from '../engine/dates.ts';
+import { FUND_HOUSE_CAP_PCT } from '../config/fund-house-cap.ts';
 import { mergedDateAndDays, mergedXirr, sumAll } from '../ingest/merge-folios.ts';
 import { planOf as nextPlanOf } from './next-adapter.ts';
 import type { PerfFundRow } from '../observations/rules/perf-06.ts';
@@ -595,13 +596,13 @@ function notLookedOf(model: Any, rows: Any[], facts: PortfolioFacts): DetailFact
   return have([...out.values()].sort((a, b) => byText(a.holdingId, b.holdingId)), 'cr', { sources: [], method: `${METHOD} look-through exclusions (equityAnalytics.excluded, debtAnalytics.excluded)` });
 }
 
-/** The AMC tab's rows: shares of the mutual-fund book, the 20% per-AMC cap the tab tests (KI-004). */
+/** The AMC tab's rows: shares of the mutual-fund book, the per-AMC cap the tab tests (KI-004; the page's own value, CR-0036). */
 function housesOf(model: Any): DetailFacts['fundHouses'] {
   const a = model.amc;
   if (!a || !(Number(a.mfTotal) > 0)) return gap(STATUS.NOT_AVAILABLE, 'the scope holds no mutual fund');
   const ng = a.notGiven && a.notGiven.count ? Number(a.notGiven.cmv ?? a.notGiven.cr ?? 0) || 0 : 0;
   return have({
-    capPct: 20, bookCr: Number(a.mfTotal), notGivenCr: ng,
+    capPct: num(a.capPct) ?? FUND_HOUSE_CAP_PCT, bookCr: Number(a.mfTotal), notGivenCr: ng,
     houses: (a.rows ?? []).map((r: Any) => ({ key: String(r.key ?? r.amc), name: String(r.amc), cr: Number(r.cmv) || 0, pct: Number(r.pct) || 0, breach: typeof r.breach === 'boolean' ? r.breach : null })),
   }, 'pct', { sources: [], method: `${METHOD} AMC tab (computeReview amc)` });
 }
