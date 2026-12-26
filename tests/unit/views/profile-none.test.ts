@@ -24,6 +24,7 @@ import { cioStage3PageVM, STAGE3_IDS } from '../../../app/src/views/cio-stage3-v
 import { deckGlanceOf, deckPlanOf, R_C12_PROFILE } from '../../../app/src/views/deck-picker-vm.ts';
 import { withoutProfile } from '../../../app/src/views/profile-choice.ts';
 import { tablesWithoutProfile } from '../../../app/src/views/no-profile-tables.ts';
+import { datableBondsOf } from '../../../app/src/insights/tests/cio-f3.ts';
 import type { EvidenceTable, TableRow } from '../../../app/src/insights/pages-stage2-tables.ts';
 
 /** Every string of a page's data, ids and keys of objects left out. */
@@ -104,9 +105,19 @@ describe('no risk profile chosen', () => {
     assert.deepEqual([...words, ...tables.flat(2)].filter((t) => /\[[a-z]\]|Not read:/i.test(t)), []);
     for (const t of tables) for (let c = 0; c < t[0]!.length; c++) assert.ok(t.slice(1).some((r) => (r[c] ?? '').trim() !== ''), `column ${t[0]![c]} is empty`);
     const issuers = tables.find((t) => t[0]!.includes('Single-issuer limit (%)'))!;
+    // a verdict stands on a named issuer only (review V-229, M3): this book holds, directly, bonds of one of the "smaller issuers" for
+    // more than 15% of all its debt, which the table, read through the funds, does not hold
+    const run = cioRunOfState(deck.store.get())!;
+    assert.ok('facts' in run && run.facts.detail?.debt.kind === 'value');
+    const byShare = [...run.facts.detail.debt.v.issuers].sort((a, b) => b.pct - a.pct);
+    const direct = datableBondsOf(run.facts).filter((h) => /^Bajaj Finance\b/.test(h.name)).reduce((n, h) => n + (h.valueCr.kind === 'value' ? h.valueCr.v : 0), 0);
+    const throughFunds = byShare.reduce((n, i) => n + i.cr, 0);
+    assert.ok(byShare.findIndex((i) => /^Bajaj Finance\b/.test(i.label)) >= 10 && direct / (throughFunds + direct) > 0.15);
+    const [rest, total] = [/^\d+ smaller issuers$/, /^All issuers$/].map((re) => tables.flat().find((r) => re.test(r[0]!)));
+    assert.deepEqual([rest![3], total![3]], ['not judged as a group', 'not judged as a total']);
     const verdicts = new Set(issuers.slice(1).map((r) => r[3]));
     assert.ok(issuers.length > 5 && issuers.slice(1).every((r) => r[2] === '15.0%'));
-    assert.ok(verdicts.has('within') && [...verdicts].every((v) => /^(?:within(?:, each of them)?|above|no issuer above it|sovereign: not read against the limit)$/.test(v!)));
+    assert.ok(verdicts.has('within') && [...verdicts].every((v) => /^(?:within|above|not judged as a (?:group|total)|sovereign: not read against the limit)$/.test(v!)));
     assert.ok(tables.some((t) => t[0]!.some((h) => /^Modified duration/.test(h))) && !tables.some((t) => t[0]!.some((h) => /ceiling/i.test(h))));
   });
 
@@ -118,8 +129,11 @@ describe('no risk profile chosen', () => {
     const t: EvidenceTable = { id: 'debt.issuers', title: 'x', rows: [row(15.2), row(15), row(3), rest, total], columns: [{ key: 'issuer', header: 'Issuer', unit: '', base: '' }, { key: 'share', header: 'Share', unit: '%', base: '' }, { key: 'limit', header: 'Limit', unit: '%', base: 'the IPS profile' }, { key: 'status', header: 'Against', unit: '', base: '' }] } as unknown as EvidenceTable;
     const other = { ...t, id: 'quality.funds' } as EvidenceTable;
     const [made, same] = tablesWithoutProfile([t, other]);
-    assert.deepEqual(made!.rows.map((r) => r.cells.status), [{ t: 'above' }, { t: 'within' }, { t: 'within' }, { t: 'within, each of them' }, { t: '1 above it' }]);
-    assert.deepEqual(tablesWithoutProfile([{ ...t, rows: [row(15.2), rest, total] }])[0]!.rows.slice(1), [rest, total], 'not known to be within: left as it was');
+    assert.deepEqual(made!.rows.map((r) => r.cells.status), [{ t: 'above' }, { t: 'within' }, { t: 'within' }, { t: 'not judged as a group' }, { t: 'not judged as a total' }]);
+    // a sovereign above the limit is not judged, and the total beside it says nothing of the limit
+    const sovereign: TableRow = { cells: { ...row(40).cells, status: { t: 'sovereign: not read against the limit' } } };
+    assert.deepEqual(tablesWithoutProfile([{ ...t, rows: [sovereign, row(3), total] }])[0]!.rows.map((r) => r.cells.status),
+      [{ t: 'sovereign: not read against the limit' }, { t: 'within' }, { t: 'not judged as a total' }]);
     assert.equal(made!.columns[2]!.base, 'the framework\'s own limits');
     assert.equal(same, other);
   });

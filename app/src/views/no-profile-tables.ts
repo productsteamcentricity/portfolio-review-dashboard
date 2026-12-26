@@ -11,16 +11,12 @@ import { OWN_LIMITS } from './profile-choice.ts';
 /** The issuers read against the framework's limit for one issuer, as CIO-F1 judges them (tests/cio-f1.ts); a sovereign is not. */
 function issuers(t: EvidenceTable): EvidenceTable {
   const limit = PART2_DEFAULTS.f1IssuerMinPctOfDebt;
-  // the smaller issuers together come after the named ones, by share: each of them is at most the smallest share named. So their line
-  // and the total are read too, and no page of the slide holds an empty column
-  const named = t.rows.flatMap((r) => (r.kind === undefined && r.cells.share && 'n' in r.cells.share ? [r.cells.share.n] : []));
-  const restWithin = named.length > 0 && !aboveIpsMax(Math.min(...named), limit);
-  const above = t.rows.filter((r) => r.kind === undefined && r.cells.status && 'gap' in r.cells.status && r.cells.share && 'n' in r.cells.share && aboveIpsMax(r.cells.share.n, limit)).length;
+  // the line of the smaller issuers and the total carry no verdict: the table holds the debt looked through the funds, so a bond held
+  // directly can take one of those issuers past the limit, and a sovereign is not read at all. Neutral words keep the column filled
   const read = (r: TableRow): TableRow => {
     const { share, limit: l, status } = r.cells;
     if (r.kind !== undefined) {
-      if (!restWithin && t.rows.some((x) => x.kind === 'line')) return r;
-      const words = r.kind === 'line' ? 'within, each of them' : above === 0 ? 'no issuer above it' : `${above} above it`;
+      const words = r.kind === 'line' ? 'not judged as a group' : 'not judged as a total';
       return { ...r, cells: { ...r.cells, limit: { n: limit, text: sharePct(limit) }, status: { t: words } } };
     }
     if (!share || !('n' in share) || !l || !('gap' in l)) return r;
