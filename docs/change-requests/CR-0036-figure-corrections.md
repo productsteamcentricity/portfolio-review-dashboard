@@ -2,7 +2,7 @@
 
 - **Asked:** the owner, 26 Dec 2026 (section 6.1 of his brief on the client deck; his card answer: the corrections apply to both
   dashboards, on screen and in decks).
-- **Status:** in review (W-260, branch `fix/deck-data-corrections`, on `origin/main` `63b723c`).
+- **Status:** in review (W-260, branch `fix/deck-data-corrections`, on `origin/main` `63b723c` with CR-0035's branch at `c8d10f4`).
 - **Why:** a metric has one definition, is calculated once, and every slide, sheet, screen and sentence reads it.
 
 ## The rules (both dashboards)
@@ -10,21 +10,22 @@
 | Item | Rule |
 | --- | --- |
 | 1. Cap for one fund house | One value, 20% of the mutual fund book, read by the fund-house tab and slide, the IPS Single AMC row, the observations, the CIO pages, the discussion points and the AI Analyst. Judged at four decimals of a percentage point: on the cap is inside, only above it is a breach (closes KI-353). An analyst's own limit in the IPS section stays his. |
-| 3. Peer group | A fund is read against the funds of its own category; a Value fund against the Value funds. Index funds and ETFs in a category's peer set stay, as for every category. |
-| 4. Benchmarks | One category-to-benchmark map, the Performance table's: Large & Mid Cap on Nifty LargeMidcap 250 TRI, Multi Cap on Nifty 500 Multicap 50:25:25 TRI. An index with no risk figures on file prints NA, never another index's figures. |
+| 3. Peer group | A fund is read against the funds of its own category; a Value fund against the Value funds. Index funds and ETFs in a category's peer set stay, as for every category. A risk record whose standard deviation is more than 2.9 times its category's median and whose alpha is more than 40 points below it is read as not on file (23 ETF records of the 30 Nov 2026 file); so is a three-year rolling return more than 18 points below its category's median (4 more): out of every average, and NA for the fund itself. |
+| 4. Benchmarks | One category-to-benchmark map, the Performance table's: Large & Mid Cap on Nifty LargeMidcap 250 TRI, Multi Cap on Nifty 500 Multicap 50:25:25 TRI. A "Value / Contra" category reads Nifty 500 TRI. An index with no risk figures on file prints NA, never another index's figures. An index fund or ETF is read against its own index, named by the scheme's name in the index returns table, total return series only; where that series is not on file there is no gap and no sentence. The benchmark rows of the Performance tables' groups stay, as reference lines of the group. |
 | 5. Risk table | The legend says which way is better for each column; a figure that prints the same as the average is not coloured; a count names the funds over five years old with no three-year rolling return. |
 | 6. Laggards | Ranked on the return against the benchmark: XIRR less benchmark XIRR where the holding has both, else the three-year, else the one-year return less the category benchmark's. Only lines behind their benchmark are listed. Liquid and overnight funds are left out. |
-| 7. Cost | A fund is costed at the ratio of the plan held. With no ratio on file for that plan it reads NA and is left out of the weighted cost, and the value covered is stated; with no ratio at all the cost is NA. One portfolio cost, in basis points, everywhere. |
-| 8. XIRR of several holdings | The pooled transactions of the holdings, when those with transactions hold 90% of the value or more, else NA; the Grand Total and the benchmark XIRR too. No average of XIRRs is printed (in place of the owner's ruling of 23 Dec 2026 on the Grand Total). |
-| 10. Performance sheets | Regular plan figures for every fund; a fund held in the Direct plan is marked, and the note says so. |
-| 11. Counts | Stock positions: the company lines of the equity looked through, holding by holding; companies: the different ones among them. Fund pairs: the funds with a company list, without hybrid funds and without PMS and AIF strategies; the overlap matrix opens with them ticked, and the sentence on the highest overlap reads them. |
+| 7. Cost | A fund is costed at the ratio of the plan held. With no ratio on file for that plan it reads NA and is left out of the weighted cost, and the value covered is stated; with no ratio at all the cost is NA, in the IPS row too. A name the Expense Ratio file lists is priced from its own row, or from the row of the same scheme and plan under another option (the weekly payout of a Regular plan is the Regular plan); never from another plan or scheme its name resembles. One portfolio cost, in basis points, everywhere. |
+| 8. XIRR of several holdings | The pooled transactions of the holdings, when those with transactions hold 90% of the value or more, else NA; the Grand Total, the Fund IRR sheet, the Analytics screen and the benchmark XIRR too. No average of XIRRs is printed (in place of the owner's ruling of 23 Dec 2026 on the Grand Total). The AI Analyst judges the gap at the two decimals it prints; a position of several folios with no one XIRR keeps its return evidence only when every folio passes the same test against its own benchmark. |
+| 10. Performance sheets | Regular plan figures for every fund; a fund held in the Direct plan is marked, and the note says so. A scheme with only a Direct plan shows that plan's figures and is marked too. |
+| 11. Counts | Stock positions: the company lines of the equity looked through, holding by holding; companies: the different ones among them. Fund pairs: the funds with a company list, without hybrid funds and without PMS and AIF strategies; the overlap matrix opens with them ticked, and the sentence on the highest overlap reads them. The AI Analyst's own highest overlap counts hybrid funds, and its label says so. |
 | 12. Debt averages | Modified duration and yield to maturity are weighted over the debt funds and the debt part of hybrid funds, and each label says so. |
 
 ## One data layer
 
 `app/src/metrics/metrics.ts` names each metric, its unit and basis, and reads it once. `tests/parity/metric-consistency.test.ts`
 puts three seeded books through both dashboards whole and reads every statement of a metric back from the deck, the workbook and
-the screens; two statements of one metric that differ fail it. Two gaps are registered and counted
+the screens; two statements of one metric that differ fail it. Round 2 adds the XIRR of every total and subtotal, the portfolio cost with its rupees
+a year, and the benchmark and gap of each fund. Two gaps are registered and counted
 (`tests/helpers/metric-gaps.ts`): MG-1, the equity share in the commentary (the asset class alone, or with the equity inside hybrid
 funds), and MG-2, the plan a finding quotes for a fund held in the Direct plan (KI-565, KI-566).
 
@@ -37,11 +38,14 @@ No three-year rolling return is on file for 25 funds more than five years old (K
 
 - `tests/parity/figure-rules.parity.test.ts`: the rules and the printed figures, item by item, on both dashboards.
 - `tests/parity/metric-consistency.test.ts` with `tests/helpers/metric-statements.ts` and `tests/helpers/metric-gaps.ts`.
+- `tests/parity/figure-rules-2.parity.test.ts` and `tests/unit/engine/risk-on-file.test.ts` (round 2): the rules on every scheme of the
+  reference data and on a second seeded book, `tests/fixtures/deck-data-book-2.ts`; the second fails when a monthly file puts a risk
+  record near a cut.
 - `tests/fixtures/deck-data-book.ts`: the seeded book, with an IRR file, with a holding left out of it, and without one.
 
 ## Changes
 
-- `index.html`: main's page `3B5F960279AA82F1CC3C4CEA03F0070A` + `2026-12-26-w260-1` to `-8` → `7078642605B1D241CEEC6FF6CD126A06` (15,881,966 → 15,888,501 bytes, SHA-256
-  `58b9cef7a1dcc6ee46894709c42cb6601ef6086fc37f15fa29d5f4473a1e1211`); a second run writes nothing. The insights bundle is `insights-f96dddd1.js`.
+- `index.html`: main's page `3B5F960279AA82F1CC3C4CEA03F0070A` + `2026-12-26-w260-1` to `-95` → `12D56EF1F322CFB9D796E0346FA6E3B8` (15,881,966 → 15,902,147 bytes, SHA-256
+  `a89c5317eaaff9236d711e45d9c82013e39d5a6f705e95b411a979252b44aea4`); a second run writes nothing. The insights bundle is `insights-a4dbd6ef.js`.
 - Records: KI-353 closed, KI-565 to KI-572 opened, CHANGELOG, PROJECT_STATE, the parity matrix (E-23, E-29, E-30, E-33, E-35, E-39,
   E-40, E-55, E-57, E-92, U-26).
