@@ -364,11 +364,11 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // CR-0039 round 2 (review V-231): re-pinned from the printed values. On the 20 deck-scan families 21 of 471 slides move, by their footnote
 // only (C-19, C-22, C-24); the two-families workbooks move by the Audit Log line on the deck. No section 4 (vm) digest moves.
 // CR-0039, merge of main 9a90ecfa (CR-0037): re-pinned from the printed values; on the 20 deck-scan families every slide of the table types
-// is as before the merge (C-45's share has two decimals) and every other slide is main's, compared slide by slide.
+// is as before the merge (C-45's share has two decimals, C-21's title follows CR-0037 with one client) and every other slide is main's, compared slide by slide.
 /** CR-0039 added ReturnsScopeVM.notRankedText, the slide's sentence, to the view-model; the digests are of what was there before it. */
 const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedText' ? undefined : v);
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: 'e648b7b35223101eb6475d98a9e53b06a87b6f9fb726f0d75d826855b20e39d5', book: '5119adf2e621bff0132ca318199912c6d0cdecd6b377a0fa5df4be2e7023924c', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
+  Z2: { deck: 'b3290c77fe867dccfe3e63214f4ed5af36420122efbaa7269d66e929d4e0832e', book: 'c6b896fbda9cfbadadd090d24648173fb73cb83a920529b4022513d5a52acec0', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
   ZULU: { deck: 'f41735b41ef4c484da34b30da49584cc53d97aa3c1477625173f25e04cd33195', book: 'ccf2bba7c5482046ab3dd5048ed93f10e6fb1f7194affbe1e1d9fefdcbd4f171', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {

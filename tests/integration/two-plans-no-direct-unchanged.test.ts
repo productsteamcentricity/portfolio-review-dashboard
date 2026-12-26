@@ -113,8 +113,8 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0039 round 2 (review V-231): re-pinned from the printed values. On the 20 deck-scan families 21 of 471 slides move, by their footnote
 // only (C-19, C-22, C-24); the two-families workbooks move by the Audit Log line on the deck. No section 4 (vm) digest moves.
 // CR-0039, merge of main 9a90ecfa (CR-0037): re-pinned from the printed values; on the 20 deck-scan families every slide of the table types
-// is as before the merge (C-45's share has two decimals) and every other slide is main's, compared slide by slide.
-const W115A_DECKS = 'be1549ce4ec4476cee8ed728e30e65f79bf2b33cf1a8a2900174fd0c7c48dd0e';
+// is as before the merge (C-45's share has two decimals, C-21's title follows CR-0037 with one client) and every other slide is main's, compared slide by slide.
+const W115A_DECKS = '6f7c11563d1ba1db206c1b895bd2af88130cfdef060577d5c5960b3a5770be82';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs

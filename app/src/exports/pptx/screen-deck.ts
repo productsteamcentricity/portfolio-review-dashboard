@@ -304,11 +304,12 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       // The client of the scope only, with section 5's IRR hook (its subtotals from the IRR file), as section 5 shows it.
       // W-187 (D214): at the family scope every client's sheet, one after the other in section 5's order (as the live deck),
       // each paged on its own with its client's label (views/holdings.ts: the analyst's label, else the file's) as the
-      // section label.
+      // title.
+      // CR-0037: with one client in the review the title has the name chosen for it, or none; with several, each table its client's.
       const all = buildHoldingsVM(inp.review, { returns: inp.irrReturns, deck: true });
       const vm = plan.scope.kind === 'family' ? all : { ...all, clients: all.clients.filter((c) => plan.scope.clientIds.includes(c.key)) };
       if (vm.clients.length === 0) throw new Error('C-21: the scope names no client of this review');
-      return c21Renderer(vm, cambria, { asOnText, subtotals: 'where-group-starts', name: deckNameOf(inp.deckNames ?? NO_DECK_NAMES) })(pptx, slide, ctx);
+      return c21Renderer(vm, cambria, { asOnText, subtotals: 'where-group-starts', ...(all.clients.length === 1 ? { name: deckNameOf(inp.deckNames ?? NO_DECK_NAMES) } : {}) })(pptx, slide, ctx);
     },
     'C-22': (pptx, slide, ctx) => c22Renderer(deckPerformanceVM(inp.performance).vm, cambria)(pptx, slide, ctx),
     // C-20b: section 5's Portfolio quants block for the deck's scope (the same view-model)

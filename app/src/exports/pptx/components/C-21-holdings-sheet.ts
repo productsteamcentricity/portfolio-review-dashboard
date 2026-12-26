@@ -30,6 +30,8 @@ import type { ContentRenderer } from '../frame-build.ts';
 import { MORE_NOTES } from './C-08-asset-allocation.ts';
 
 export const C21_ID = 'C-21';
+/** The slide title, before the name (CR-0037). */
+export const C21_TITLE = 'Portfolio Holdings';
 const n = (s: string): string => `${C21_ID} ${s}`;
 /** The slide draws the table alone. The two other names stay because this object is part of the current dashboard's insights bundle,
  * whose bytes this file must not change (scripts/build-insights-legacy.mjs --check). */
@@ -272,7 +274,8 @@ function bodyRow(r: HoldingsRowVM, cols: readonly Col[], span: number, table: Pi
 }
 
 export type C21Options = {
-  /** The name chosen for the review, in the title; null or left out: none. */
+  /** CR-0037: the name chosen for the review, in the title in place of the client's; null: none chosen, the title names nobody. Left
+   * out where the review has several clients: each table's title names its own. */
   name?: string | null;
   logo: Logo | null;
   measure: Measure;
@@ -313,11 +316,17 @@ export function noteBoxHeight(box: readonly string[], measure: Measure): number 
   return measure.lines(box.join(' '), typeSize('footnote'), false, CHROME.footnote.w) * lineH + C21_LAYOUT.noteBoxGap;
 }
 
+/** CR-0037: the title with the name chosen for the review, or without one when none is chosen or it does not fit the title's line. */
+function chosenTitle(name: string | null, pages: number, measure: Measure): string {
+  const full = name === null ? C21_TITLE : `${C21_TITLE}: ${deckText(name)}`;
+  return measure.width(slideTitle(full, pages, pages), typeSize('title'), true) <= CHROME.title.w ? full : C21_TITLE;
+}
+
 /** The slide's title: "Portfolio Holdings: <name>", its first word left out, then the name cut, when it does not fit the title's line. */
 export function c21Title(name: string, pages: number, measure: Measure): string {
   const fits = (t: string): boolean => measure.width(slideTitle(t, pages, pages), typeSize('title'), true) <= CHROME.title.w;
   const own = deckText(name);
-  const long = `Portfolio Holdings: ${own}`;
+  const long = `${C21_TITLE}: ${own}`;
   if (fits(long)) return long;
   let cut = own;
   while (cut.length > 1 && !fits(`Holdings: ${cut === own ? own : `${cut.trimEnd()}...`}`)) cut = cut.slice(0, -1);
@@ -352,7 +361,7 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
       cells: (r) => ({ texts: deckTexts(r, cols, marks), bold: r.level !== 'item', indent: C21_LAYOUT.table.indent[r.level] }),
       kinds: { isTotal: (r) => r.level === 'grand', isGroupHeader: (r) => r.level === 'asset' || r.level === 'product' },
     });
-    const title = c21Title(client.title, table.pages.length, measure);
+    const title = opts.name === undefined ? c21Title(client.title, table.pages.length, measure) : chosenTitle(opts.name === null ? null : xmlSafe(opts.name), table.pages.length, measure);
     table.pages.forEach((page, p) => {
       slideNo += 1;
       // Merges only where the distributor column is drawn: without it the result lists none (code review).

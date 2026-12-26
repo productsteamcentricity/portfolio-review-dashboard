@@ -56,8 +56,8 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0039 round 2 (review V-231): re-pinned from the printed values. On the 20 deck-scan families 21 of 471 slides move, by their footnote
 // only (C-19, C-22, C-24); the two-families workbooks move by the Audit Log line on the deck. No section 4 (vm) digest moves.
 // CR-0039, merge of main 9a90ecfa (CR-0037): re-pinned from the printed values; on the 20 deck-scan families every slide of the table types
-// is as before the merge (C-45's share has two decimals) and every other slide is main's, compared slide by slide.
-const MAIN_DECKS = '0ee9d25282c2e5a30badfe3fe645d1b2a76fd5259583eaae1d81fadab10ed907';
+// is as before the merge (C-45's share has two decimals, C-21's title follows CR-0037 with one client) and every other slide is main's, compared slide by slide.
+const MAIN_DECKS = '99d519773ce3e4ea375c43bd43790ad3fbd9cacdf29d0d3181ec468b6ef849cd';
 const MAIN_TWO = [
   'pptx f41735b41ef4c484da34b30da49584cc53d97aa3c1477625173f25e04cd33195 xlsx afbc9eb2fb53874741370bc35db0ec5c248282ebd8d88070de928366d9229ef6',
   'pptx 951e711df22ec1ef761cceeb8c1c68cf524606b659ec722cfd556f0d9e895ca2 xlsx 0f5aa7aa0ba5e1380a4eee9bdda44bad28cc09501c0b44c8e73a926f705f251c',
