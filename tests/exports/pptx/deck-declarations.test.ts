@@ -64,7 +64,7 @@ describe('W-109a docProps/app.xml: Cambria as the one font used', () => {
     };
     const facts: DeckFacts = { mode: 'RO', rendered: ['C-08'], data: {} };
     const build = await buildDeckFromIds(buildDeckManifest(facts), ['C-01', 'C-03:portfolio-overview', 'C-08', 'C-05', 'C-06'], {
-      title: hostile, logo: null, artwork: null, coverText: hostile, closingText: hostile, mode: 'preview', previewMarker: MARKER, now: NOW, disclaimer: null, content: { 'C-08': synth },
+      title: hostile, logo: null, cover: { name: hostile, asOnDay: null }, closingText: hostile, mode: 'preview', previewMarker: MARKER, now: NOW, disclaimer: null, content: { 'C-08': synth },
     }, lib);
     const pkg = readPackage(build.bytes);
     assert.deepEqual(faultLines(packageFaults(pkg)), []);
@@ -72,13 +72,13 @@ describe('W-109a docProps/app.xml: Cambria as the one font used', () => {
     assert.match(app, /<vt:variant><vt:lpstr>Fonts Used<\/vt:lpstr><\/vt:variant>\s*<vt:variant><vt:i4>1<\/vt:i4><\/vt:variant>/);
     assert.match(app, new RegExp(`<vt:vector size="${build.slides + 2}" baseType="lpstr">\\s*<vt:lpstr>Cambria</vt:lpstr>\\s*<vt:lpstr>Office Theme</vt:lpstr>`));
     assert.ok(!/Arial|Calibri|Family|&amp;|&lt;b/.test(app), app);
-    // The sizes the frame draws, now read from the tokens: 54 pt cover text, 40 pt divider and closing titles.
+    // The sizes the frame draws, read from the tokens (CR-0037): 44 and 28 pt on the cover, 53 pt on a short divider title, 70 pt at the close.
     const inv = await slideInventory(build.bytes, lib.JSZip as never);
     const sizesOf = (name: string) => [...new Set(inv.slides.flatMap((s) => s.shapes.filter((x) => x.name === name).flatMap((x) => x.runs.map((r) => r.size))))];
-    assert.deepEqual([typeSize('titleSlideName'), typeSize('dividerTitle')], [54, 40]);
-    assert.deepEqual(sizesOf('C-01 cover text'), [54]);
-    assert.deepEqual(sizesOf('C-03 divider title'), [40]);
-    assert.deepEqual(sizesOf('C-06 closing text'), [40]);
+    assert.deepEqual([typeSize('coverTitle'), typeSize('coverName'), typeSize('dividerTitle'), typeSize('closingText')], [44, 28, 53, 70]);
+    assert.deepEqual(sizesOf('C-01 cover text'), [44, 28]);
+    assert.deepEqual(sizesOf('C-03 divider title'), [53]);
+    assert.deepEqual(sizesOf('C-06 closing text'), [70]);
   });
 
   test('a package without docProps/app.xml: nothing is added and nothing fails', async () => {

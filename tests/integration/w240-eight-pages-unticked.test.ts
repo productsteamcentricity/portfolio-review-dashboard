@@ -95,7 +95,7 @@ test('the two-families fixture: with the eight pages unticked the decks are main
     const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos, screener: scr.port });
     store.dispatch({ type: 'logo', logo: logos[0]! });
     store.dispatch({ type: 'file-picked', fileName: 'f.xlsx', bytes: TF.baseBytes(f) });
-    store.dispatch({ type: 'accept' });
+    store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
     store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30)! });
     store.dispatch({ type: 'irr-picked', fileName: 'ext-irr.xlsx', bytes: TF.irrBytes(f) });
     store.dispatch({ type: 'irr-accept' });

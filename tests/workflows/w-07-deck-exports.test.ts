@@ -386,7 +386,7 @@ describe('W-7: renderers and the marker', () => {
     // The screen's renderers in a final build with no approved disclaimer (Q-07): refused.
     const inputs = { ...deckInputsOf(s)!, irrReturns: null };
     const plan = deckPlanOf(inputs);
-    const opts = { title: 't', logo: null, artwork: null, coverText: null, mode: 'final' as const, disclaimer: null, previewMarker: null, content: screenRenderers(inputs, plan) as Record<string, ContentRenderer>, now: () => '2026-10-24T00:00:00.000Z' };
+    const opts = { title: 't', logo: null, mode: 'final' as const, disclaimer: null, previewMarker: null, content: screenRenderers(inputs, plan) as Record<string, ContentRenderer>, now: () => '2026-10-24T00:00:00.000Z' };
     await assert.rejects(buildSelectedDeck(plan.manifest, { scope: 'full' }, opts, lib), /final deck is refused/);
   });
 });

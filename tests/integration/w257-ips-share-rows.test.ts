@@ -64,7 +64,7 @@ const breaches = (facts: Any): Record<string, boolean> => Object.fromEntries(fac
 async function newSide(base: Uint8Array): Promise<Side> {
   const store = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
   store.dispatch({ type: 'file-picked', fileName: 'w257.xlsx', bytes: base });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   store.dispatch({ type: 'as-on', day: NOV.day });
   const s = store.get();
   const vm = ipsVMOf({ review: s.review!, lookthrough: s.lookthrough.result, choice: s.cost, erTable: ER, profile: s.ipsProfile, overrides: s.ipsAdjust.overrides });

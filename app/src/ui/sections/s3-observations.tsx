@@ -49,7 +49,7 @@ export function S3Observations({ store, state }: { store: Store; state: AppState
   } else {
     const { composition, lead } = compositionFor(state.lookthrough, state.scopeKey, 'RO', dayToIso(asOn.v), { performance: state.performance, holdings: review.holdings }, indexStateOf(pageIndexProxies(), review.holdings));
     const vm = observationsVM(composition, obs.edits);
-    const sw = { review, lookthrough: state.lookthrough, scopeKey: state.scopeKey, performance: state.performance, irrReturns: state.irr.returns, mode: obs.mode };
+    const sw = { review, lookthrough: state.lookthrough, scopeKey: state.scopeKey, performance: state.performance, irrReturns: state.irr.returns, mode: obs.mode, profile: state.ipsProfile };
     const swot = swotVM(sw);
     // W-185 addition: the live page's Current Portfolio sentences at the top, without those a shown card already states
     const glance = glanceVM(sw, new Set(composition.shown.map((c) => c.observation.ruleId)));

@@ -20,6 +20,7 @@ import { MonitorSlots } from '../components/monitor-slots.tsx';
 import { CataloguePanel, ValidationPanel } from '../components/validation-panel.tsx';
 import { SourceRegister } from '../components/source-register.tsx';
 import { LabelsEditor } from '../components/labels-editor.tsx';
+import { ReviewChoices } from '../components/review-choices.tsx'; // CR-0037: the deck's name and the risk profile
 import { AsOnInput } from '../components/as-on-input.tsx';
 import { acceptWithDate } from '../as-on.ts';
 import { LogoPicker } from '../components/logo-picker.tsx';
@@ -84,6 +85,7 @@ function UploadSlot({ state, store }: { state: AppState; store: Store }) {
         {slot.detail ? <span class="muted"> {slot.detail}</span> : null}
       </p>
       <UploadStages stage={slot.stage} label="Stages of the base file" />
+      <ReviewChoices state={state} store={store} />
       <div class="actions">
         {/* aria-disabled, not disabled: the button keeps the focus once the file is accepted (L13). */}
         <button type="button" id="accept-file" class="btn btn-primary" aria-disabled={slot.canAccept ? undefined : 'true'}

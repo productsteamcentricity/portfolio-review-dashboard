@@ -7,7 +7,8 @@
 // action shows With Rebalancing only (`ro` null, or the fact part alone); no long dash; a missing input silences the
 // sentence. A sentence that an observation card already states is dropped, the card kept: `dupOf` names the rule whose
 // card states it (CON-01: a fund house above the cap; CON-03: a single product structure), and the caller drops the sentence
-// when that card is shown. "in the base file" reads "given" (a program word on a slide).
+// when that card is shown. "in the base file" reads "given" (a program word on a slide). CR-0037 (the owner's brief): the risk
+// profile is the one the analyst chose, never one worded from the equity share.
 
 import { pct2, type SwotSentence } from './swot.ts';
 
@@ -25,6 +26,8 @@ export type GlanceSentence = SwotSentence & { dupOf?: string };
 export type GlanceResult = Record<GlanceHeading, GlanceSentence[]>;
 
 export type GlanceBook = {
+  /** The risk profile the analyst chose for the review; null: the sentence names none (CR-0037). */
+  profile: string | null;
   /** Each asset class present, in the allocation's order, with its share, percent. */
   assets: readonly { k: string; pct: number }[];
   /** Each product with its market value (Crore), in first appearance; and the total. */
@@ -53,8 +56,6 @@ export function glanceOf(b: GlanceBook): GlanceResult {
   if (!(total > 0)) return out;
 
   // a. Asset allocation
-  const eqShare = b.assets.find((a) => a.k === 'Equity')?.pct ?? 0;
-  const profile = eqShare >= 85 ? 'an aggressive risk profile' : eqShare >= 60 ? 'a growth-oriented risk profile' : eqShare >= 40 ? 'a balanced risk profile' : 'a conservative risk profile';
   const mix = b.assets.map((a) => `${pct2(a.pct)} ${a.k.toLowerCase()}`).join(', ');
   let mcapPart = '';
   if (b.mcap) {
@@ -63,7 +64,7 @@ export function glanceOf(b: GlanceBook): GlanceResult {
     const skew = lg >= 60 ? ', a large-cap-led construction' : mdsm >= 55 ? ', a mid/small-cap tilt' : ', broadly spread across market caps';
     mcapPart = `. Within the equity sleeve, market-cap allocation is distributed as: ${b.mcap.map((m) => `${pct2(m.pct)} ${m.k.toLowerCase().replace(' cap', '-cap')}`).join(', ')}${skew}`;
   }
-  out.asset.push(fact('A1', `The overall portfolio asset allocation reflects ${profile}, with ${mix}${mcapPart}.`));
+  out.asset.push(fact('A1', b.profile === null ? `The overall portfolio holds ${mix}${mcapPart}.` : `The overall portfolio is reviewed against the ${b.profile} risk profile, with ${mix}${mcapPart}.`));
   const debtShare = b.assets.find((a) => a.k === 'Debt')?.pct ?? 0;
   if (b.debt && debtShare >= 5) {
     const parts: string[] = [];

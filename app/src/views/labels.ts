@@ -10,6 +10,8 @@ export const MAX_LABEL_LENGTH = 40;
 
 // C0 and C1 control characters and DEL; a tab or line break inside a label counts as one.
 const CONTROL_RE = /[\u0000-\u001F\u007F-\u009F]/;
+/** Every such character of a text (views/deck-names.ts). */
+export const NO_CONTROL = /[\u0000-\u001F\u007F-\u009F]/g;
 const DASH_RE = /[\u2013\u2014]/;
 
 /** Checks a display label: trimmed, inner spaces collapsed, 1 to 40 characters, no control character, no en or em dash. */

@@ -52,8 +52,8 @@ const BOTH: readonly DeckMode[] = ['RO', 'RB'];
  * his order does not name is an analyst toggle, off by default (`off`, D285). Slide ids are component ids; ":variant" tells a
  * component's second use apart. A section id is a key, kept when its title changes ('portfolio-overview' is "Portfolio Update",
  * 'holdings-performance' "Portfolio Holdings & Analytics"): the picks, the audit and slide-manifest.json name it.
- * C-02 stays on although his order has one cover: it is the only front slide with the as-on date, the family label and the scope's
- * name. Batch B3 switches it off when the new cover carries the name and the date.
+ * C-02 is such a toggle (CR-0037): his order has one cover, which carries the chosen name and the as-on date. C-02 adds the family
+ * label and, at a client's or a distributor's scope, that scope's name.
  * The CIO pages C-46 to C-53 follow their own lines' ticks on screen (a page with a ticked line is in the deck), with no second tick.
  * C-13 and C-14 keep the switch they have in section 3 (CR-0020), which is off by default: one tick, not two.
  * W-117a, decision D20 (the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): C-09
@@ -61,7 +61,7 @@ const BOTH: readonly DeckMode[] = ['RO', 'RB'];
  */
 const SECTIONS: readonly SectionDef[] = [
   { id: 'opening', title: 'Opening', modes: BOTH, divider: false, downloadable: false, slides: [
-    c('C-01', 'Cover', 'always', 'cover'), c('C-02', 'Title', 'always', 'title'),
+    c('C-01', 'Cover', 'always', 'cover'), off('C-02', 'Title', 'always', 'title'),
   ] },
   { id: 'market-update', title: 'Market Update', modes: BOTH, divider: true, downloadable: true, slides: [
     c('C-04', 'Market update'),

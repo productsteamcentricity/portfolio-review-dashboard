@@ -34,6 +34,7 @@ import { portfolioQuants } from '../engine/returns/quants.ts';
 import { dayToIso } from '../engine/dates.ts';
 import { scopeHoldingsOf } from './observations-vm.ts';
 import { formatIndian } from './format.ts';
+import { pageWithoutProfile } from './profile-choice.ts'; // CR-0037
 import type { IpsOverrides } from '../engine/ips-profiles.ts'; // W-241 (CR-0025)
 
 export const CIO_PAGE1_TITLE = 'Portfolio Observations';
@@ -81,7 +82,8 @@ export type CioInput = {
   scopeKey: string;
   performance: PerformanceResult | null;
   irrReturns: ReviewReturns | null;
-  ipsProfile: number;
+  /** Null: none chosen (CR-0037). */
+  ipsProfile: number | null;
   /** W-241 (CR-0025): the analyst's own IPS values over the profile (state.ipsAdjust.overrides), so the pages' IPS sentences
    * read the bands section 2 and slide C-12 read; absent: none. Replaced on every change, never changed in place. */
   ipsOverrides?: IpsOverrides;
@@ -131,12 +133,13 @@ export function cioRunOf(inp: CioInput, peek = false): CioRun | undefined {
   if (!scope) return { why: inp.lookthroughError ? `${CIO_NO_LOOKTHROUGH.replace(/\.$/, '')}: ${inp.lookthroughError}.` : CIO_NO_LOOKTHROUGH };
   const r = inp.refs;
   const key = [idOf(inp.review.holdings), idOf(inp.lookthrough), idOf(inp.performance), idOf(inp.irrReturns), idOf(inp.readings),
-    idOf(r.erTable), idOf(r.fundManagers), idOf(r.stocks), r.erAsOf ?? '', r.fundManagersAsOf ?? '', inp.ipsProfile, asOn.v, idOf(inp.cost), idOf(inp.ipsOverrides)].join('|');
+    idOf(r.erTable), idOf(r.fundManagers), idOf(r.stocks), r.erAsOf ?? '', r.fundManagersAsOf ?? '', inp.ipsProfile ?? '-', asOn.v, idOf(inp.cost), idOf(inp.ipsOverrides)].join('|');
   const hit = memo.get(scope);
   if (hit && hit.key === key) return hit.out;
   if (peek) return undefined;
   const facts = cioFactsOf(inp, scope, dayToIso(asOn.v));
-  const out: CioRun = { run: runInsights(facts), facts };
+  const made = runInsights(facts);
+  const out: CioRun = { run: inp.ipsProfile === null ? { ...made, text: pageWithoutProfile(made.text) } : made, facts };
   memo.set(scope, { key, out });
   return out;
 }

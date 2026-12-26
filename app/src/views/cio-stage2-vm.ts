@@ -14,6 +14,7 @@
 // report" (D239.4); at most seven columns of a table are on screen and the rest open under "More columns"; a column the
 // section's own table already prints is left out of the block, which links to that table; a chart needs three points.
 
+import { pageWithoutProfile } from './profile-choice.ts'; // CR-0037
 import type { InsightFinding, TestResult } from '../insights/finding.ts';
 import type { PortfolioFacts } from '../insights/facts.ts';
 import type { InsightRun } from '../insights/index.ts';
@@ -80,7 +81,8 @@ export function cioStage2Of(r: { run: InsightRun; facts: PortfolioFacts }, extra
   const p1 = page1TextOf(core, state, facts);
   const p2 = page2PageOf(core, state);
   const onPage1 = printedFindings([p1, p2], core);
-  const pages = stage2Pages({ run: core, stage2: s2, facts, onPage1 }, state);
+  const made = stage2Pages({ run: core, stage2: s2, facts, onPage1 }, state);
+  const pages = facts.detail?.profile?.kind === 'value' ? made : pageWithoutProfile(made); // CR-0037: no profile chosen, none named
   const byId = new Map<string, InsightFinding>();
   const add = (f: InsightFinding): void => { byId.set(f.id, f); for (const c of f.children ?? []) add(c); };
   for (const res of [...r.run.results, ...s2]) if (res.kind === 'fired') for (const f of res.findings) add(f);

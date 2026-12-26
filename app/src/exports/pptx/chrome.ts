@@ -93,7 +93,7 @@ export const CHROME_NAMES = {
   footnote: 'chrome footnote',
 } as const;
 
-export type Logo = { dataUri: string; widthPx: number; heightPx: number; id?: string };
+export type Logo = { dataUri: string; /** The form for a white ground (the cover, the closing slide); the logo as given when absent. */ darkUri?: string; widthPx: number; heightPx: number; id?: string };
 
 /** Built-in logos with a tagline under the word, placed in CHROME.logoBoxTall so the tagline reads (CR-0022). */
 export const TALL_LOGO_IDS: ReadonlySet<string> = new Set(['gpc']);
@@ -132,7 +132,7 @@ export function fitLogo(logo: { widthPx: number; heightPx: number }, box: Box = 
 }
 
 /** The names of the slide layouts that carry the logo (CR-0022). */
-export const LAYOUT_NAMES = { content: 'Content, dark title band', footBand: 'Divider, dark foot band' } as const;
+export const LAYOUT_NAMES = { content: 'Content, dark title band', footBand: 'Divider, dark foot band', cover: 'Cover, white ground', divider: 'Section divider', closing: 'Closing, white ground' } as const;
 
 const LAYOUTS = new WeakMap<PptxPresentation, Map<string, string>>();
 

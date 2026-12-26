@@ -72,7 +72,7 @@ test('the standard book: one page per client, the view-model\'s rows, columns an
   assert.equal(result.pages, 2);
   assert.equal(inv.slides.length, 2);
   const [a, b] = inv.slides as [Slide, Slide];
-  assert.equal(a.shapes.find((o) => o.name === 'chrome title')!.text, 'HOLDINGS');
+  assert.equal(a.shapes.find((o) => o.name === 'chrome title')!.text, 'PORTFOLIO HOLDINGS');
   assert.equal(a.shapes.find((o) => o.name === C21_NAMES.sectionLabel)!.text, 'Sample Client A');
   assert.equal(b.shapes.find((o) => o.name === C21_NAMES.sectionLabel)!.text, 'Sample Client B');
   const t = a.tables[0]!;
@@ -152,7 +152,7 @@ test('a 40-row client: sort, three pages, header and Grand Total on each, five m
     assert.ok(Math.abs(head!.h - 37.2) < 0.02 && rest.every((r) => Math.abs(r.h - 22.27) < 0.02), 'one row height on every page');
     assert.deepEqual([...new Set(s.tables[0]!.rows.flatMap((r) => r.cells.flatMap((c) => c.runs.map((u) => u.size))))], [12.5]);
   }
-  assert.deepEqual(inv.slides.map((s) => s.shapes.find((o) => o.name === 'chrome title')!.text), ['HOLDINGS (1/3)', 'HOLDINGS (2/3)', 'HOLDINGS (3/3)']);
+  assert.deepEqual(inv.slides.map((s) => s.shapes.find((o) => o.name === 'chrome title')!.text), ['PORTFOLIO HOLDINGS (1/3)', 'PORTFOLIO HOLDINGS (2/3)', 'PORTFOLIO HOLDINGS (3/3)']);
   assert.deepEqual(inv.slides.map((s) => s.shapes.find((o) => o.name === C21_NAMES.sectionLabel)!.text), ['Sample Client A', 'Sample Client A (continued)', 'Sample Client A (continued)']);
   assert.deepEqual(inv.slides.slice(1).map((s) => [1, 2].map((r) => cellText(s, r, 0))), [['Equity', 'Mutual Funds'], ['Debt', 'Mutual Funds']]);
   for (const s of inv.slides) {
@@ -306,7 +306,7 @@ test('through the frame builder: the preview marker on every page, two builds by
   const vm = buildHoldingsVM(sampleReview('standard'));
   const m = buildDeckManifest({ mode: 'RO', data: {}, rendered: ['C-21'] });
   const o = {
-    title: 'Synthetic', logo: null, artwork: null, coverText: null, mode: 'preview' as const, previewMarker: MARKER, disclaimer: null,
+    title: 'Synthetic', logo: null, mode: 'preview' as const, previewMarker: MARKER, disclaimer: null,
     content: { 'C-21': c21Renderer(vm, cambria) }, now: NOW,
   };
   const one = await buildDeckFromIds(m, ['C-21', 'C-05'], o, lib);

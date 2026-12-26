@@ -7,17 +7,16 @@ import assert from 'node:assert/strict';
 import { glanceOf, glanceShown, type GlanceBook } from '../../../app/src/observations/glance.ts';
 
 const base = (o: Partial<GlanceBook> = {}): GlanceBook => ({
-  assets: [{ k: 'Equity', pct: 60 }, { k: 'Debt', pct: 40 }], products: [{ k: 'Mutual Funds', cmv: 60 }, { k: 'Bonds', cmv: 40 }], totalCmv: 100,
+  profile: null, assets: [{ k: 'Equity', pct: 60 }, { k: 'Debt', pct: 40 }], products: [{ k: 'Mutual Funds', cmv: 60 }, { k: 'Bonds', cmv: 40 }], totalCmv: 100,
   mcap: null, debt: null, amc: null, liquidity: null, ...o,
 });
 const rb = (b: GlanceBook, id: string): string | undefined => Object.values(glanceOf(b)).flat().find((s) => s.id === id)?.rb;
 
 describe('Portfolio at a glance at its thresholds', () => {
-  test('A1: the profile at 85, 60 and 40% equity, the mix and the market-cap skew', () => {
-    assert.equal(rb(base(), 'A1'), 'The overall portfolio asset allocation reflects a growth-oriented risk profile, with 60.00% equity, 40.00% debt.');
-    assert.match(rb(base({ assets: [{ k: 'Equity', pct: 59.99 }, { k: 'Debt', pct: 40.01 }] }), 'A1')!, /a balanced risk profile/);
-    assert.match(rb(base({ assets: [{ k: 'Equity', pct: 85 }, { k: 'Debt', pct: 15 }] }), 'A1')!, /an aggressive risk profile/);
-    assert.match(rb(base({ assets: [{ k: 'Equity', pct: 39.99 }, { k: 'Debt', pct: 60.01 }] }), 'A1')!, /a conservative risk profile/);
+  test('A1: the profile the analyst chose, none named without one at any equity share (CR-0037), the mix and the market-cap skew', () => {
+    assert.equal(rb(base(), 'A1'), 'The overall portfolio holds 60.00% equity, 40.00% debt.');
+    assert.equal(rb(base({ profile: 'Conservative' }), 'A1'), 'The overall portfolio is reviewed against the Conservative risk profile, with 60.00% equity, 40.00% debt.');
+    for (const eq of [85, 60, 40, 0]) assert.doesNotMatch(rb(base({ assets: [{ k: 'Equity', pct: eq }, { k: 'Debt', pct: 100 - eq }] }), 'A1')!, /profile|aggressive|balanced|conservative|growth/i);
     const mc = (l: number, m: number, s: number) => rb(base({ mcap: [{ k: 'Large Cap', pct: l }, { k: 'Mid Cap', pct: m }, { k: 'Small Cap', pct: s }] }), 'A1')!;
     assert.match(mc(60, 20, 20), /\. Within the equity sleeve, market-cap allocation is distributed as: 60\.00% large-cap, 20\.00% mid-cap, 20\.00% small-cap, a large-cap-led construction\.$/);
     assert.match(mc(45, 30, 25), /, a mid\/small-cap tilt\.$/);

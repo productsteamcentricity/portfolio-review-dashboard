@@ -17,6 +17,7 @@
 // points, the points table holds the rows of the points ticked; the first seven columns of a table are on screen, in the order
 // below, and the rest open under "More columns".
 
+import { pageWithoutProfile } from './profile-choice.ts'; // CR-0037
 import type { EvidenceClass, InsightFinding } from '../insights/finding.ts';
 import type { PortfolioFacts } from '../insights/facts.ts';
 import type { PageItem } from '../insights/language/pages-text.ts';
@@ -64,7 +65,8 @@ export function cioStage3Of(b: CioStage2, input: () => Stage3Input, key = '', pe
   const f = b.facts;
   const run = runStage3Insights(f, input());
   const results = [...runAllInsights(f).results, ...runStage2Insights(f), ...run.results];
-  const pages = stage3Pages({ facts: f, stage3: run, results });
+  const made = stage3Pages({ facts: f, stage3: run, results });
+  const pages = f.detail?.profile?.kind === 'value' ? made : pageWithoutProfile(made); // CR-0037: no profile chosen, none named
   const byId = new Map<string, InsightFinding>();
   const add = (x: InsightFinding): void => { byId.set(x.id, x); for (const c of x.children ?? []) add(c); };
   for (const r of results) if (r.kind === 'fired') for (const x of r.findings) add(x);

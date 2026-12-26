@@ -24,6 +24,7 @@
 //     C-07 Review snapshot in Review Only mode only, exactly one per deck; in Review with Rebalancing mode it is
 //     unavailable with its reason (the RB variant is not built). Defaults awaiting the owner, as the rules above.
 
+import { deckNameLine, NO_DECK_NAMES, type DeckNames } from './deck-names.ts'; // CR-0037
 import { cioStage2PageVM, s2DeckPage, type CioStage2 } from './cio-stage2-vm.ts'; // W-211
 import { C46_IDS } from '../exports/pptx/components/C-46-cio-reading.ts';
 import type { Stage2PageId } from '../insights/pages-stage2.ts';
@@ -75,6 +76,8 @@ export const PICKER_TITLE = 'Presentation';
 /** W-175: section 9's cost is the family's book (or one distributor's), so C-25 is drawn at the family scope only. */
 export const R_C25_SCOPE = 'Drawn for the family only: the cost analysis of section 9 is the family\'s book';
 /** W-180: the IPS compliance of section 2 is measured on the family's book, so C-12 is drawn at the family scope only. */
+/** CR-0037: nothing is tested against a profile nobody chose. */
+export const R_C12_PROFILE = 'Select the risk profile in section 1 first: nothing is tested against a profile that was not chosen';
 export const R_C12_SCOPE = 'Drawn for the family only: the IPS compliance of section 2 is measured on the family\'s book';
 /** W-181: section 5's MF Analysis is the family's equity funds, so C-18 and C-19 are drawn at the family scope only. */
 export const R_MFA_SCOPE = 'Drawn for the family only: the MF Analysis of section 5 is the family\'s equity funds';
@@ -173,8 +176,11 @@ export type DeckInputs = {
   cost?: { choice: CostChoice; erTable: ErTable | null };
   /** W-179: section 6's Current vs Sample view-model (the store's), With Rebalancing only; absent in the picker's plan. */
   cvs?: CvsVM | null;
-  /** W-180: section 2's IPS profile for C-12 (an index of engine/ips.ts IPS_PROFILES). Left out: Balanced, as the live page. */
-  ipsProfile?: number;
+  /** W-180: section 2's IPS profile for C-12 (an index of engine/ips.ts IPS_PROFILES). Null or left out: none
+   * chosen, so C-12 is not drawn and no sentence names a profile (CR-0037). */
+  ipsProfile?: number | null;
+  /** CR-0037: the name the analyst chose for the cover and the titles that carry one; null or left out: none. */
+  deckNames?: DeckNames;
   /** CR-0025: the analyst's own numbers over that profile (engine/ips-profiles.ts). Left out: none. */
   ipsOverrides?: IpsOverrides;
   /** W-181: the page's blocks section 5's MF Analysis reads (data/mfa-sources.ts). Left out: none (every ratio a dash). */
@@ -229,7 +235,7 @@ export function deckSwotOf(inp: DeckInputs, scopeKey: string): SwotVM | null {
 
 /** W-185 addition: the glance of a deck's scope in the deck's mode, without the sentences of the rules whose cards are shown. */
 export function deckGlanceOf(inp: DeckInputs, scopeKey: string, shownRules: ReadonlySet<string>): GlanceVM | null {
-  return glanceVM({ review: inp.review, lookthrough: { result: inp.lookthrough, error: inp.lookthroughError }, scopeKey, performance: inp.performance, irrReturns: inp.irrReturns ?? null, mode: inp.mode }, shownRules);
+  return glanceVM({ review: inp.review, lookthrough: { result: inp.lookthrough, error: inp.lookthroughError }, scopeKey, performance: inp.performance, irrReturns: inp.irrReturns ?? null, mode: inp.mode, profile: inp.ipsProfile ?? null }, shownRules);
 }
 
 /** A35: why each of C-07, C-13 and C-14 is absent for the scope and mode, or nothing when it can be drawn. */
@@ -437,9 +443,10 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
     if (s.role === 'content' && !isBuilt(s.id)) data[s.id] = { present: false, reason: REASON_NOT_BUILT };
   }
   const absent = new Map<string, string>();
-  const notes: Record<string, string> = {};
+  const notes: Record<string, string> = { 'C-01': deckNameLine(inp.deckNames ?? NO_DECK_NAMES).text };
   if (scope.kind !== 'family') absent.set('C-08', R_C08_SCOPE);
   if (scope.kind !== 'family') absent.set('C-25', R_C25_SCOPE); // W-175: 'always' at the family scope (the plan's rule)
+  if (typeof inp.ipsProfile !== 'number') absent.set('C-12', R_C12_PROFILE); // CR-0037
   if (scope.kind !== 'family') absent.set('C-12', R_C12_SCOPE); // W-180: 'always' at the family scope, as C-25
   if (scope.kind !== 'family') absent.set('C-09', R_C09_SCOPE);
   else if (!inp.overview.matrices.client.shown) absent.set('C-09', hiddenMatrixSentence(inp.overview.matrices.client).replace(/\.$/, ''));

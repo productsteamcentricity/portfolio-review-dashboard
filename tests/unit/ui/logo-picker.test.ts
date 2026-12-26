@@ -51,10 +51,11 @@ test('no "none": a new session, a kept "no logo" (no value, an unknown id) and a
   const { wiring } = fakeWiring();
   assert.equal(createStore({ wiring, prefs: memoryPrefs().prefs, logos: LOGOS }).get().logo?.id, 'invictus');
   for (const kept of ['none', 'gone', 'data:image/png;base64,AAAA']) {
-    assert.equal(restoreLogo(memoryPrefs({ 'prd.next.v1.logo': kept }).prefs, LOGOS)?.id, 'invictus', kept);
+    assert.equal(restoreLogo(memoryPrefs({ 'prd.next.v1.logo-2': kept }).prefs, LOGOS)?.id, 'invictus', kept);
   }
-  assert.equal(restoreLogo(memoryPrefs({ 'prd.next.v1.logo': 'gpc' }).prefs, LOGOS)?.id, 'gpc', 'a kept built-in logo stays');
-  assert.equal(restoreLogo(memoryPrefs({ 'prd.next.v1.logo': UPLOAD.dataUri }).prefs, LOGOS)?.id, UPLOADED_LOGO_ID, 'a kept upload stays');
+  assert.equal(restoreLogo(memoryPrefs({ 'prd.next.v1.logo-2': 'gpc' }).prefs, LOGOS)?.id, 'gpc', 'a kept built-in logo stays');
+  assert.equal(restoreLogo(memoryPrefs({ 'prd.next.v1.logo-2': UPLOAD.dataUri }).prefs, LOGOS)?.id, UPLOADED_LOGO_ID, 'a kept upload stays');
+  assert.equal(restoreLogo(memoryPrefs({ 'prd.next.v1.logo': 'gpc' }).prefs, LOGOS)?.id, 'invictus', 'CR-0037: a choice of the first builds starts once on Invictus');
   assert.equal(restoreLogo(memoryPrefs().prefs, [])?.id, undefined, 'a build without built-in logos: none to default to');
   assert.equal(reviewBar(createStore({ wiring, prefs: memoryPrefs().prefs, logos: LOGOS }).get()).logo?.id, 'invictus');
 });
