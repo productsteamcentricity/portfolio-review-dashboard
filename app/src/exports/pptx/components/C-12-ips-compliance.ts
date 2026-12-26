@@ -58,7 +58,7 @@ export function renderC12(pptx: PptxPresentation, source: IpsVM, opts: { logo: L
   });
   const own = vm.rows.some((r) => r.own) ? markerNotes(vm.slide.notes, [IPS_OWN_MARKER]) : [];
   // The reasons of the empty cells and the evidence lines stay on the screen (the owner's brief, 3.6).
-  const stated = [vm.unsplit, vm.unclassed, vm.arbitrage].filter((x): x is string => x !== null);
+  const stated = [vm.unsplit, vm.unclassed, vm.arbitrage].filter((x): x is string => x !== null).map((x) => x.replace(/\bRs /g, () => '\u20b9'));
   const footnote = clientFootnote([...own, C12_RANGE_NOTE, vm.rows.some((r) => c12Texts(r).includes(DECK_EMPTY.unknown)) ? NA_NOTE : '', ...stated], measure).text;
   const figures: C12Figure[] = [];
   table.pages.forEach((page, p) => {

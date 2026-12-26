@@ -24,8 +24,8 @@ export function deckText(text: string): string {
 /** A figure's text without its marker: the deck prints none beside a figure. */
 export const figureText = (d: CellDisplay | null | undefined): string => (d ? deckText(d.text) : '');
 
-/** The view-model's unit in a column head, with the rupee sign: "(Cr.)" is "(₹ Cr)". */
-export const headText = (head: string): string => deckText(head).replace(/\((Cr|L)\.?\)/, (_all, unit: string) => `(\u20b9 ${unit})`);
+/** The view-model's unit in a column head, with the rupee sign, "(Cr.)" as "(₹ Cr)", never broken over two lines (a no-break space). */
+export const headText = (head: string): string => deckText(head).replace(/\((Cr|L)\.?\)/, (_all, unit: string) => `(\u20b9 ${unit})`).replace(/\u20b9 /g, () => '\u20b9\u00a0');
 
 /** Whether a footnote takes at most the two lines of its box. */
 export const footnoteFits = (text: string, measure: Measure): boolean => measure.lines(text, typeSize('footnote'), false, CHROME.footnote.w) <= FOOTNOTE_LINES;

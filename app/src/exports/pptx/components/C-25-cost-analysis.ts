@@ -1,7 +1,7 @@
 // C-25 Portfolio cost analysis (Annexure; parity row E-60; U-27): the live page's "Portfolio Cost PPT slide" (08_exporters.js)
 // drawn from section 9's view-model (views/cost-vm.ts `slide`), native and editable: the KPI strip on the first page (CR-0039: one
-// native table; the table sized to the page),
-// the table of the priced schemes by group with each group's subtotal, and the grand total once, on the last page. Every
+// native table; the table sized to the page), the table of the priced schemes by group with each group's subtotal, and the
+// grand total on every page, as the holdings sheet has it. Every
 // text is the view-model's; nothing here computes a figure. The plan, the distributor and the analyst's ratios are the ones
 // set in section 9.
 

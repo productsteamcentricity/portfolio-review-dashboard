@@ -31,7 +31,9 @@ import { MORE_NOTES } from './C-08-asset-allocation.ts';
 
 export const C21_ID = 'C-21';
 const n = (s: string): string => `${C21_ID} ${s}`;
-export const C21_NAMES = { table: n('table') } as const;
+/** The slide draws the table alone. The two other names stay because this object is part of the current dashboard's insights bundle,
+ * whose bytes this file must not change (scripts/build-insights-legacy.mjs --check). */
+export const C21_NAMES = { sectionLabel: n('section label'), table: n('table'), notes: n('notes') } as const;
 
 type NumericId = Exclude<HoldingsColumnId, 'name' | 'purchaseDate' | 'distributor'>;
 
@@ -180,19 +182,6 @@ export function notesForPage(notes: readonly string[], pageMarkers: readonly str
   return notes.filter((n) => !explains.has(n) || mine.has(n));
 }
 
-/**
- * W-56b F3: the notes giving the reason of a dash the page prints: a note "<row path>: XIRR ... blank" whose path names a
- * row of the page with a dashed cell. Protected: the reason of a dash never goes to the speaker notes alone.
- */
-export function dashReasonNotes(notes: readonly string[], dashedRows: readonly string[]): string[] {
-  return notes.filter((n) => {
-    const at = n.indexOf(': ');
-    if (at < 0 || !/\b(blank|missing|not shown)\b/.test(n.slice(at))) return false;
-    const path = n.slice(0, at);
-    return dashedRows.some((name) => name !== '' && path.includes(name));
-  });
-}
-
 /** A copy of a view-model whose strings XML can carry (postprocess.ts xmlSafe); registry keys stay as they are. */
 export function xmlSafeCopy<T>(vm: T): T {
   const copy = (v: unknown, key: string): unknown => {
@@ -321,11 +310,6 @@ export function noteBoxHeight(box: readonly string[], measure: Measure): number 
   const lineH = CHROME.footnote.h / FOOTNOTE_LINES;
   return measure.lines(box.join(' '), typeSize('footnote'), false, CHROME.footnote.w) * lineH + C21_LAYOUT.noteBoxGap;
 }
-
-/** A31: the label suffix of a group row repeated on a continuation page (subtotals 'where-group-starts'). */
-export const CONTINUED = ' (continued)';
-/** A31: the footnote of a page with a group row printed without its figures. Default awaiting the owner (its wording). */
-export const SUBTOTAL_NOTE = "A group's subtotal and the grand total are printed once: the subtotal where the group starts, the grand total on the last page.";
 
 /** The slide's title: "Portfolio Holdings: <name>", its first word left out, then the name cut, when it does not fit the title's line. */
 export function c21Title(name: string, pages: number, measure: Measure): string {

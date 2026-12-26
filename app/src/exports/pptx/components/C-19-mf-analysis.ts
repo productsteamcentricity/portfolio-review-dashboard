@@ -9,7 +9,7 @@ import type { PptxPresentation } from '../pptxgen-types.ts';
 import { chromeSlide, colour, type Logo, type SizeDeclaration } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
-import { addFittedTable, clientFootnote, deckText, fittedCell, NA_NOTE, pageHeights } from '../client-table.ts';
+import { addFittedTable, clientFootnote, deckText, fittedCell, headText, NA_NOTE, pageHeights } from '../client-table.ts';
 import { DECK_EMPTY } from '../deck-format.ts';
 import { CONTENT_AREA, fitTable } from '../fit.ts';
 import { xmlSafeCopy } from './C-21-holdings-sheet.ts';
@@ -51,7 +51,7 @@ export function renderC19(pptx: PptxPresentation, source: readonly C19Category[]
   const { measure } = opts;
   const lines = c19Lines(cats);
   const [, , , ...ratios] = SLIDE_COLS;
-  const header = ['Fund', 'Category', `CMV (${cats[0]?.unit ?? ''})`, 'Wt %', ...ratios];
+  const header = ['Fund', 'Category', headText(`CMV (${cats[0]?.unit ?? ''})`), 'Wt %', ...ratios];
   const table = fitTable<Line>({
     box: CONTENT_AREA, header, rows: lines, wrap: [0, 1], shares: C19_LAYOUT.shares, dense: true, onePage: true, measure,
     cells: (l) => ({ texts: l.texts }), kinds: { isTotal: () => false, isGroupHeader: () => false },

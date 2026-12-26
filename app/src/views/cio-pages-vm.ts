@@ -502,7 +502,7 @@ export type CioPage2VM =
     /** The engine's lines above the tables, by heading. */
     lines: Array<{ heading: string; text: string }>;
     funds: Array<{ key: string; label: string; category: string; value: string; share: string; reading: string }>;
-    categories: Array<{ category: string; funds: string; value: string; /** The value in Crore and the share of the equity funds, unrounded: the deck prints them in its own format (CR-0039). */ valueCr: number; sharePct: number; share: string }>;
+    categories: Array<{ category: string; funds: string; value: string; share: string }>;
     pairs: Array<{ a: string; b: string; overlap: string; common: string }>;
     companies: Array<{ label: string; funds: string; value: string }>;
     /** The fund keys of the heat map (the engine's chart spec), in its order; empty when fewer than two. */
@@ -537,7 +537,7 @@ export function cioPage2VM(r: { run: InsightRun; facts: PortfolioFacts }): CioPa
     funds: p.categories.flatMap((c) => c.funds.map((f) => ({
       key: f.key, label: fundName(f.label), category: f.category ?? c.category, value: money(f.valueCr, 'Cr'), share: sharePct(f.shareOfBookPct), reading: readingOf(p, f.key),
     }))),
-    categories: p.categories.map((c) => ({ category: c.category, funds: countDigits(c.funds.length), value: money(c.valueCr, 'Cr'), valueCr: c.valueCr, sharePct: c.shareOfEquityFundsPct, share: sharePct(c.shareOfEquityFundsPct) })),
+    categories: p.categories.map((c) => ({ category: c.category, funds: countDigits(c.funds.length), value: money(c.valueCr, 'Cr'), share: sharePct(c.shareOfEquityFundsPct) })),
     pairs: p.topPairs.map((x) => ({ a: labelOf(x.a), b: labelOf(x.b), overlap: pct(x.pct), common: countDigits(x.commonCompanies) })),
     companies: p.commonCompanies.map((c) => ({ label: c.label, funds: countDigits(c.via.length), value: money(c.totalCr, 'Cr') })),
     heatFunds: p.charts.heatmap?.funds ?? [],

@@ -8,8 +8,8 @@ import type { PptxPresentation } from '../pptxgen-types.ts';
 import { chromeSlide, type Logo, type SizeDeclaration } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
-import { addFittedTable, clientFootnote, deckText, fittedCell, pageHeights } from '../client-table.ts';
-import { deckAmount, deckPct, deckUnitName, slideUnit } from '../deck-format.ts';
+import { addFittedTable, clientFootnote, deckText, fittedCell, headText, pageHeights } from '../client-table.ts';
+import { deckUnitName } from '../deck-format.ts';
 import { CONTENT_AREA, fitTable, stackArea } from '../fit.ts';
 import { addInsightLine, insightLineHeight } from '../native-objects.ts';
 import { xmlSafeCopy } from './C-21-holdings-sheet.ts';
@@ -24,16 +24,18 @@ export const C45_NAMES = { table: `${C45_ID} table`, insight: `${C45_ID} insight
 /** Read by screen-deck.ts, which says so when the deck's Overlap Matrix slide draws every fund; the slide no longer prints it. */
 export const C45_ON_C17 = 'The overlap of every pair of these funds is on the Overlap Matrix slide.';
 /** Title, footnote, preview marker and the insight line. */
-export const C45_LAYOUT = { gap: 7.2, textBoxBudget: 4, /** Category, number of funds, fund names, value, share. */ shares: [2, 1.1, 6.4, 1.5, 1.4] } as const;
+export const C45_LAYOUT = { gap: 7.2, textBoxBudget: 4, /** Category, number of funds, fund names, value, share. */ shares: [2, 1.4, 5.8, 1.5, 1.7] } as const;
 export const C45_SIZES = { dense: false, roles: {} } as const satisfies SizeDeclaration;
 
 export type C45Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string; asOnText: string | null };
-export type C45Row = { category: string; count: number; names: string[]; valueCr: number; sharePct: number };
+export type C45Row = { category: string; count: number; names: string[]; value: string; share: string };
 export type C45Result = { pages: number; rows: C45Row[]; insight: string; footnotes: string[]; overflowNotes: string[]; charts: [] };
 
 export function c45Included(vm: CioPage2VM | null | undefined): vm is Extract<CioPage2VM, { mode: 'page' }> {
   return !!vm && vm.mode === 'page';
 }
+
+const amountOf = (r: C45Row): number => Number(r.value.replace(/,/g, ''));
 
 /** The categories with their funds' names, the most funds first, then the larger value. */
 export function c45Rows(vm: Extract<CioPage2VM, { mode: 'page' }>): C45Row[] {
@@ -43,8 +45,8 @@ export function c45Rows(vm: Extract<CioPage2VM, { mode: 'page' }>): C45Row[] {
     const count = Number(c.funds.replace(/,/g, ''));
     const names = vm.funds.slice(at, at + count).map((f) => f.label);
     at += count;
-    return { category: c.category, count, names, valueCr: c.valueCr, sharePct: c.sharePct };
-  }).sort((a, b) => b.count - a.count || b.valueCr - a.valueCr);
+    return { category: c.category, count, names, value: c.value.replace(/^Rs | Cr$/g, ''), share: c.share };
+  }).sort((a, b) => b.count - a.count || amountOf(b) - amountOf(a));
 }
 
 /** The one line under the table. */
@@ -55,7 +57,7 @@ export function c45Insight(rows: readonly C45Row[]): string {
   const lead = many.length === rows.length
     ? rows.length === 1 ? 'The only category holds' : `All ${rows.length} categories hold`
     : `${many.length} of the ${rows.length} categories ${many.length === 1 ? 'holds' : 'hold'}`;
-  return `${lead} two or more equity funds that do the same job; ${top.category} has the most, ${top.count} funds with ${deckPct(top.sharePct)} of the equity fund value.`;
+  return `${lead} two or more equity funds that do the same job; ${top.category} has the most, ${top.count} funds with ${top.share} of the equity fund value.`;
 }
 
 export function renderC45(pptx: PptxPresentation, source: CioPage2VM, opts: C45Options): C45Result {
@@ -65,9 +67,8 @@ export function renderC45(pptx: PptxPresentation, source: CioPage2VM, opts: C45O
   const rows = c45Rows(vm);
   const insight = deckText(c45Insight(rows));
   const [area, line] = stackArea(CONTENT_AREA, [null, insightLineHeight(insight, CONTENT_AREA.w, measure)], C45_LAYOUT.gap) as [typeof CONTENT_AREA, typeof CONTENT_AREA];
-  const unit = slideUnit(rows.map((r) => r.valueCr));
-  const header = ['Category', 'Number of Funds', 'Fund Names', `Value (${deckUnitName(unit)})`, 'Share of Equity Funds'];
-  const texts = (r: C45Row): string[] => [deckText(r.category), String(r.count), r.names.map(deckText).join(', '), deckAmount(r.valueCr, unit), deckPct(r.sharePct)];
+  const header = ['Category', 'Number of Funds', 'Fund Names', headText(`Value (${deckUnitName('crore')})`), 'Share of Equity Funds'];
+  const texts = (r: C45Row): string[] => [deckText(r.category), String(r.count), r.names.map(deckText).join(', '), r.value, r.share];
   const table = fitTable<C45Row>({
     box: area, header, rows, wrap: [2, 0], dense: true, onePage: true, shares: C45_LAYOUT.shares, measure,
     cells: (r) => ({ texts: texts(r), bold: r.count >= 2 }), kinds: { isTotal: () => false, isGroupHeader: () => false },

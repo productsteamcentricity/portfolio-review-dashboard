@@ -146,7 +146,7 @@ export function addKpiStrip(slide: PptxSlide, box: Box, items: readonly KpiStrip
   const cells: PptxTableCell[] = [];
   const colW: number[] = [];
   items.forEach((k, i) => {
-    if (i > 0) { cells.push({ text: '', options: { border: [none, none, none, none], fontSize: typeSize('kpiLabel') } }); colW.push(inches(gap)); }
+    if (i > 0) { cells.push({ text: '', options: { border: [none, none, none, none], fontSize: typeSize('kpiLabel'), margin: [0, 0, 0, 0] } }); colW.push(inches(gap)); }
     cells.push({
       text: [
         { text: xmlSafe(k.value), options: { bold: true, fontSize: typeSize('kpiValue'), color: colour(k.negative === true ? 'negative' : 'ink'), breakLine: true } },

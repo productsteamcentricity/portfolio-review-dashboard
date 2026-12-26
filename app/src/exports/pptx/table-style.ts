@@ -15,7 +15,7 @@ export const TABLE_BORDER = {
 export type TableBorder = keyof typeof TABLE_BORDER;
 
 /** 0.05 in above and below, 0.10 in left and right: the margins the fit helper measures with. */
-export const TABLE_MARGIN: PptxCellMargin = FIT.margin;
+export const TABLE_MARGIN: PptxCellMargin = /* @__PURE__ */ (() => FIT.margin)();
 
 type RowLook = { fill: ColourToken; text: ColourToken; bold: boolean; italic: boolean };
 

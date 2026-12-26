@@ -3,7 +3,6 @@
 // (views/performance.ts), in its order, its groups in its order (the engine places ELSS, Dividend Yield, Contra and Value
 // inside Diversified, Global and FoF last, hybrid and debt by risk, Q-45) and its columns (no 2Y on Debt MF only), the
 // fund rows with their markers and the benchmark rows in the §2.3 style (honey fill, italic, brown text). Every column is
-// centred except Instrument Name. Each page's section label is the bucket's title, as the screen heads its table, so it
 // centred except the names. CR-0039 (the owner's brief of 26 Dec 2026, rows 46 to 49): the title names the tables of the slide
 // ("Performance Sheet: Equity MF (1/2)"); a short table shares a slide with the table before it when both fit at the full row
 // height, so no slide is nearly blank; a bucket with no row takes no slide of its own. The percent signs are in the footnote, not
@@ -31,8 +30,12 @@ export const C22_ID = 'C-22';
 export const C22_TITLE = 'Performance Sheet';
 /** The first column's header where a slide holds one table; with more, each table's first header is its name ("Debt MF"). */
 export const C22_NAME_HEADER = 'Instrument Name';
-/** One sentence for the figures of a slide: they carry no sign of their own. */
-export const C22_UNIT_NOTE = 'Returns, market cap split and YTM in %.';
+/** One sentence for the percentages of a slide's tables: they carry no sign of their own. */
+export function c22UnitNote(tables: readonly Pick<PerformanceBucketVM, 'tailHeads'>[]): string {
+  const has = (head: string): boolean => tables.some((b) => b.tailHeads.includes(head));
+  const parts = ['Returns', ...(has('Large') ? ['market cap split'] : []), ...(has('YTM') ? ['YTM'] : [])];
+  return `${parts.join(', ').replace(/, ([^,]*)$/, (_all, last: string) => ` and ${last}`)} in %.`;
+}
 
 const n = (s: string): string => `${C22_ID} ${s}`;
 export const C22_NAMES = { table: (i: number): string => n(i === 0 ? 'table' : `table ${i + 1}`), notes: n('notes') } as const;
@@ -64,7 +67,7 @@ const KIND = { group: 'category', fund: 'body', bench: 'benchmark' } as const sa
 const cellOf = (r: PerformanceRowVM, t: Tenor): CellDisplay | null => (r.kind === 'group' ? null : r.cells[t] ?? null);
 /** The scheme's facts of a row (D212), the ones before the returns or after them; nothing on a group or benchmark row. */
 const facts = (r: PerformanceRowVM, side: 'lead' | 'tail'): CellDisplay[] => (r.kind === 'fund' ? r[side] : []);
-/** A figure without its percent sign (C22_UNIT_NOTE says it once). */
+/** A figure without its percent sign (c22UnitNote says it once). */
 const bare = (d: CellDisplay | null | undefined): string => figureText(d).replace(/%$/, '');
 
 /** The figures of a row, column by column. A group row prints none; a benchmark has none of a scheme's facts. */
@@ -139,7 +142,7 @@ function footOf(g: Group, measure: Measure): { text: string; marks: Set<string> 
   const plain = g.notes.filter((x) => !marked.includes(x));
   const na = g.tables.some((b) => b.rows.some((r) => rowTexts(r, b).includes(DECK_EMPTY.unknown)));
   const foot = clientFootnote([
-    ...g.tables.map((b) => `${b.title}.`), C22_UNIT_NOTE, ...plain.slice(0, 1), ...markerNotes(marked, mine), na ? NA_NOTE : '', ...plain.slice(1),
+    ...g.tables.map((b) => `${b.title}.`), c22UnitNote(g.tables), ...plain.slice(0, 1), ...markerNotes(marked, mine), na ? NA_NOTE : '', ...plain.slice(1),
   ], measure);
   return { text: foot.text, marks: new Set(mine.filter((m) => markerNotes(foot.kept, [m]).length > 0)) };
 }

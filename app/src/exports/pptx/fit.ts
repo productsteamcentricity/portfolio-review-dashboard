@@ -117,7 +117,7 @@ const sum = (xs: readonly number[]): number => xs.reduce((a, x) => a + x, 0);
 function columnWidths<T>(spec: FitTableSpec<T>, rows: readonly FitRow[], size: number, cut: boolean): number[] | null {
   const { measure } = spec;
   const [, right, , left] = FIT.margin;
-  const word = (t: string, bold: boolean): number => Math.max(0, ...t.split(/\s+/).map((w) => measure.width(w, size, bold)));
+  const word = (t: string, bold: boolean): number => Math.max(0, ...t.split(/[ \n]+/).map((w) => measure.width(w, size, bold)));
   const pad = (r: FitRow | null, c: number): number => (c === 0 && r?.indent !== undefined ? r.indent : left) + right + FIT.slack;
   const floor = spec.header.map((h, c) => Math.max(word(h, true) + pad(null, c), ...rows.map((r) => word(r.texts[c] ?? '', r.bold === true) + pad(r, c))));
   if (cut) {
