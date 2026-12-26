@@ -82,6 +82,8 @@ export type FitTableSpec<T> = {
   /** CR-0039: a dense table the brief wants on ONE slide: when the tight rows still need a second page, the margins above and below
    * the text give way (never the 9 pt type) while that brings the table onto one page. */
   onePage?: boolean;
+  /** CR-0039: a column is never narrower than two words joined by a no-break space (a rupee sign and its unit). */
+  joined?: boolean;
   kinds: Omit<RowKinds<T>, 'fits'>;
   /**
    * Points a page of these rows keeps free under the table (a notes box), or null when the page cannot be printed with them
@@ -117,7 +119,7 @@ const sum = (xs: readonly number[]): number => xs.reduce((a, x) => a + x, 0);
 function columnWidths<T>(spec: FitTableSpec<T>, rows: readonly FitRow[], size: number, cut: boolean): number[] | null {
   const { measure } = spec;
   const [, right, , left] = FIT.margin;
-  const word = (t: string, bold: boolean): number => Math.max(0, ...t.split(/[ \n]+/).map((w) => measure.width(w, size, bold)));
+  const word = (t: string, bold: boolean): number => Math.max(0, ...t.split(spec.joined ? /[ \n]+/ : /\s+/).map((w) => measure.width(w, size, bold)));
   const pad = (r: FitRow | null, c: number): number => (c === 0 && r?.indent !== undefined ? r.indent : left) + right + FIT.slack;
   const floor = spec.header.map((h, c) => Math.max(word(h, true) + pad(null, c), ...rows.map((r) => word(r.texts[c] ?? '', r.bold === true) + pad(r, c))));
   if (cut) {

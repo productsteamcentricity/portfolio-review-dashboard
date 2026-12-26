@@ -356,7 +356,7 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
     ], measure);
     const marks = new Set(nameMarks.filter((m) => markerNotes(foot.kept, [m]).length > 0));
     const table = fitTable<HoldingsRowVM>({
-      box: CONTENT_AREA, header, rows: client.rows, dense: true, measure,
+      joined: true, box: CONTENT_AREA, header, rows: client.rows, dense: true, measure,
       shares: cols.map((c) => c.width), wrap: cols.flatMap((c, i) => (c.id === 'name' || c.id === 'distributor' ? [i] : [])),
       cells: (r) => ({ texts: deckTexts(r, cols, marks), bold: r.level !== 'item', indent: C21_LAYOUT.table.indent[r.level] }),
       kinds: { isTotal: (r) => r.level === 'grand', isGroupHeader: (r) => r.level === 'asset' || r.level === 'product' },

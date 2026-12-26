@@ -123,7 +123,7 @@ function layOut(g: Group, marks: ReadonlySet<string>, measure: Measure): Placed[
   const fit = (b: PerformanceBucketVM, box: Box, keep = 0): FitTable<PerformanceRowVM> => {
     const end = b.rows[b.rows.length - 1];
     return fitTable<PerformanceRowVM>({
-      box, header: [g.tables.length > 1 ? b.key : C22_NAME_HEADER, ...b.leadHeads.map(headText), ...b.cols, ...b.tailHeads.map(headText)], rows: b.rows, wrap: [0], dense: true, measure,
+      joined: true, box, header: [g.tables.length > 1 ? b.key : C22_NAME_HEADER, ...b.leadHeads.map(headText), ...b.cols, ...b.tailHeads.map(headText)], rows: b.rows, wrap: [0], dense: true, measure,
       shares: [S.name, ...b.leadHeads.map(() => S.lead), ...b.cols.map(() => S.figure), ...b.tailHeads.map(() => S.figure)],
       cells: (r) => ({ texts: [deckText(r.name) + markOf(r, marks), ...rowTexts(r, b)], bold: r.kind === 'group', indent: C22_LAYOUT.indent[r.kind] }),
       // A continuation page repeats its group row above its first fund or benchmark row (review F4).

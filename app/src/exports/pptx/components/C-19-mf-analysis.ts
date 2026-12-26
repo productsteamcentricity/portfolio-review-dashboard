@@ -58,7 +58,7 @@ export function renderC19(pptx: PptxPresentation, source: readonly C19Category[]
   const [, , , ...ratios] = SLIDE_COLS;
   const header = ['Fund', 'Category', headText(`CMV (${cats[0]?.unit ?? ''})`), 'Wt %', ...ratios];
   const table = fitTable<Line>({
-    box: CONTENT_AREA, header, rows: lines, wrap: [0, 1], shares: C19_LAYOUT.shares, dense: true, onePage: true, measure,
+    joined: true, box: CONTENT_AREA, header, rows: lines, wrap: [0, 1], shares: C19_LAYOUT.shares, dense: true, onePage: true, measure,
     cells: (l) => ({ texts: l.texts }), kinds: { isTotal: () => false, isGroupHeader: () => false },
   });
   const footnote = clientFootnote([

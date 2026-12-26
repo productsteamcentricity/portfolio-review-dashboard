@@ -100,7 +100,7 @@ export function renderC45(pptx: PptxPresentation, source: CioPage2VM, opts: C45O
   const header = ['Category', 'Number of Funds', 'Fund Names', headText(`Value (${deckUnitName('crore')})`), 'Share of Equity Funds'];
   const texts = (r: C45Row, most: number): string[] => [deckText(r.category), String(r.count), c45Names(r.names, most), r.value, r.share];
   const tableOf = (most: number) => fitTable<C45Row>({
-    box: area, header, rows, wrap: [2, 0], dense: true, onePage: true, shares: C45_LAYOUT.shares, measure,
+    joined: true, box: area, header, rows, wrap: [2, 0], dense: true, onePage: true, shares: C45_LAYOUT.shares, measure,
     cells: (r) => ({ texts: texts(r, most), bold: r.count >= 2 }), kinds: { isTotal: () => false, isGroupHeader: () => false },
   });
   // One category can hold more names than a slide has room for (a book of 150 funds): it then names as many as fit.

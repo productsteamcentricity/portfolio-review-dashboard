@@ -110,7 +110,7 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   ]);
   const blank = ['', '', '', '', ''];
   const table = fitTable<Line>({
-    box: { ...CONTENT_AREA, h: CONTENT_AREA.h - C24_LAYOUT.gap }, header: c24Headers(scope, lists[0] as ReturnsList), rows: lines,
+    joined: true, box: { ...CONTENT_AREA, h: CONTENT_AREA.h - C24_LAYOUT.gap }, header: c24Headers(scope, lists[0] as ReturnsList), rows: lines,
     cells: (l) => (l.kind === 'row' ? { texts: c24Texts(l.row, l.list) } : l.kind === 'head' ? { texts: c24Headers(scope, l.list), bold: true } : { texts: blank }),
     wrap: [0], shares: C24_LAYOUT.shares, kinds: { isTotal: () => false, isGroupHeader: (l) => l.kind === 'band' || l.kind === 'head' }, measure,
   });

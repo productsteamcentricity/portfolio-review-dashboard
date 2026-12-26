@@ -53,7 +53,7 @@ export function renderC12(pptx: PptxPresentation, source: IpsVM, opts: { logo: L
   const box = (CONTENT_AREA.w * (C12_LAYOUT.shares[2] as number)) / sum - FIT.margin[1] - FIT.margin[3] - 2;
   vm.rows = vm.rows.map((r) => (r.scheme ? { ...r, particulars: fitParticulars(r.scheme, (x) => measure.lines(x, FIT.table.denseMin, false, box) === 1) } : r));
   const table = fitTable<IpsRowVM>({
-    box: CONTENT_AREA, header: IPS_COLS, rows: vm.rows, wrap: [2], shares: C12_LAYOUT.shares, dense: true, onePage: true, measure,
+    joined: true, box: CONTENT_AREA, header: IPS_COLS, rows: vm.rows, wrap: [2], shares: C12_LAYOUT.shares, dense: true, onePage: true, measure,
     cells: (r) => ({ texts: c12Texts(r) }), kinds: { isTotal: () => false, isGroupHeader: () => false },
   });
   const own = vm.rows.some((r) => r.own) ? markerNotes(vm.slide.notes, [IPS_OWN_MARKER]) : [];

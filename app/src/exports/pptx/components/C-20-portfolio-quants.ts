@@ -49,7 +49,7 @@ export function renderC20(pptx: PptxPresentation, source: QuantsVM, opts: C20Opt
   const texts = (r: QuantsTableRow): string[] => [deckText(r.name), ...r.cells.map((d: CellDisplay) => figureText(d))];
   const header = vm.cols.map(deckText);
   const table = fitTable<QuantsTableRow>({
-    box: CONTENT_AREA, header, rows: vm.rows, wrap: [0], shares: C20_LAYOUT.shares, dense: true, measure,
+    joined: true, box: CONTENT_AREA, header, rows: vm.rows, wrap: [0], shares: C20_LAYOUT.shares, dense: true, measure,
     cells: (r) => ({ texts: texts(r), bold: r.kind === 'total' }),
     kinds: { isTotal: (r) => r.kind === 'total', isGroupHeader: () => false, totalOnce: true }, reserve: underStrip(vm.rows),
   });

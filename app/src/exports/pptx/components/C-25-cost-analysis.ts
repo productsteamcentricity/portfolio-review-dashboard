@@ -41,7 +41,7 @@ export function renderC25(pptx: PptxPresentation, source: CostVM, opts: { logo: 
   const { measure } = opts;
   const header = COST_SLIDE_COLS.map(headText);
   const table = fitTable<CostSlideRow>({
-    box: CONTENT_AREA, header, rows: vm.rows, wrap: [0], shares: C25_LAYOUT.shares, dense: true, measure,
+    joined: true, box: CONTENT_AREA, header, rows: vm.rows, wrap: [0], shares: C25_LAYOUT.shares, dense: true, measure,
     cells: (r) => ({ texts: textsOf(r), bold: r.kind !== 'scheme' }),
     // a continuation page repeats its group's row, as the performance sheet does
     kinds: { isTotal: (r) => r.kind === 'total', isGroupHeader: (r) => r.kind === 'group', groupDepth: () => 0 }, reserve: underStrip(vm.rows),

@@ -193,7 +193,7 @@ describe('C-45 how many funds do the same job', () => {
     };
     const said = (name: string): string => `Only pairs of equity funds are counted: pairs with ${name}, a hybrid fund, are left out. ${C45_ON_C17}`;
     assert.equal(await foot('Made Up Hybrid'), `Portfolio as on 30 Nov 2026. ${said('Made Up Hybrid')} Categories with two or more funds are shaded.`);
-    const long = Array.from({ length: 10 }, () => 'Made Up Long Name').join(' ');
+    const long = Array.from({ length: 17 }, () => 'Made Up Long Name').join(' ');
     assert.equal(await foot(long), `Portfolio as on 30 Nov 2026. ${said(long)}`);
   });
 
