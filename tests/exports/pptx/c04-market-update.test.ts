@@ -197,6 +197,25 @@ test('2. the full screen deck builds the six slides natively after the cover, wi
   }
 });
 
+test('CR-0037: every chart and the table of the market slides stand at the client deck\'s measured places (inches, within 0.02)', async () => {
+  const { market } = await screenDeck(storeOf());
+  // x, y, w, h as measured, slide by slide; the table's height follows its text, so it is held by x, y and width
+  const CHARTS = [[[0.21, 1.05, 5.81, 3.68], [6.2, 1.05, 6.98, 2.6], [6.2, 4.3, 6.98, 2.86]], [[1.35, 1.4, 11.8, 5.25]], [[0.16, 3.23, 8.19, 3.9]],
+    [[0.9, 1.05, 12.2, 6.05]], [[0.9, 1.05, 12.2, 6.05]], []];
+  const TABLES = [[], [], [], [], [], [], [[0.1, 1.01, 13.13]]];
+  const near = (what: string, have: number[], want: number[]): void => want.forEach((v, i) =>
+    assert.ok(Math.abs(have[i]! / 72 - v) <= 0.02, `${what}: ${have.map((x) => (x / 72).toFixed(3)).join(', ')} is not ${want.join(', ')}`));
+  assert.ok(market.length >= 7);
+  market.forEach((s, i) => {
+    const charts = s.shapes.filter((o) => o.kind === 'chart');
+    const tables = s.shapes.filter((o) => o.kind === 'table');
+    const [c, t] = [CHARTS[i] ?? [], TABLES[i] ?? []];
+    assert.deepEqual([charts.length, tables.length], [c.length, t.length], `market slide ${i + 1}`);
+    c.forEach((want, k) => near(`market slide ${i + 1}, chart ${k + 1}`, [charts[k]!.x, charts[k]!.y, charts[k]!.w, charts[k]!.h], want));
+    t.forEach((want, k) => near(`market slide ${i + 1}, table ${k + 1}`, [tables[k]!.x, tables[k]!.y, tables[k]!.w], want));
+  });
+});
+
 test('3. an edited bullet and an edited number reach the deck; HTML typed stays text (CR-0017 3a to 3e)', async () => {
   const store = storeOf();
   const page = marketSlidesOf(D0, store.get().market);
