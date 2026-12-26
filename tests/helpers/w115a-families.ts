@@ -147,7 +147,7 @@ export const PRESENT_W115B: Readonly<Record<string, readonly string[]>> = {
   // the fund weights from the base: 1.00 / 6.00 Crore = 16.67%, 4.00 / 6.00 = 66.67%
   'F10-aif-mf-house-cap': ['Fund weights: 3P INDIA EQUITY FUND 1 16.67%, Aditya Birla SL Large Cap Fund-Reg(G) 66.67% of the portfolio\'s market value.', 'Not counted among the top three sectors: Others 2.16% (a catch-all line of the source).'],
   'F12-two-families-zulu': ['Not counted among the top three sectors: Others 4.42% (a catch-all line of the source).', 'Fund weights: Aditya Birla SL Large Cap Fund-Reg(G) 27.37%, 3P INDIA EQUITY FUND 1 40.'],
-  'family-a-all-classes': ['Shares are of the debt whose holdings are known: '],
+  'family-a-all-classes': ['by value of the investments that hold debt, '],
   'B01-hybrid-zero-lines': ['The total number counts a stock once in each holding that owns it.'],
   'B02-f10-edited-div03': ['Fund weights: 3P INDIA EQUITY FUND 1 16.67%, Aditya Birla SL Large Cap Fund-Reg(G) 66.67% of the portfolio\'s market value.'],
   'B03-f10-picked-no-observations': ['This deck has no Observations slide. '],

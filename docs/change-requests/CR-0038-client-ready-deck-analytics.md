@@ -27,6 +27,18 @@
   two funds that overlap most, and says "Showing 22 of n equity funds".
 - **Pie and doughnut labels:** name, a space, the share at two decimals. A small slice's label stands outside with a leader line.
 - **Colours of asset classes are fixed by name**, as before (KI-150).
+- **Highest overlap, one basis in the deck (Moderator's decision D306, for the owner to overturn):** it is quoted among the equity funds.
+  The slide says "Highest overlap among the equity funds" and, when hybrid funds were left out, their number. The figure is
+  `overlapInsight` (`views/insights.ts`) on `c17Shown(...).vm` (`components/C-17-overlap-matrix.ts`). The Review Snapshot moves to it in
+  batch 6.
+- **C-45 says what the deck's matrix shows:** every pair of the page's funds, every pair of those with a holdings list, or, when the
+  matrix is cut, the 22 largest by value. Its sentence on hybrid funds is reworded for the deck; the screen keeps its own, true there.
+- **What the shares are of (C-15, C-16):** "Holdings are known for x% by value of the investments that hold equity (or debt), hybrid
+  funds included; the shares are of that part". No amount: the look-through counts a hybrid fund at its whole value, which is not the
+  Equity or Debt of the Asset Allocation slide. "Any hybrid fund included" stands where no hybrid fund has holdings data.
+- **The market-cap mix on C-08** is printed without the screen's "(partial coverage)"; the footnote says instead that it is of the
+  equity whose holdings are known.
+- "Top 10 Sectors" and "Other ratings (each under 2%)" name what they hold.
 - A name too long for its column ends in "...". An insight that does not fit its box is left out, never cut.
 - Speaker notes are empty on these slides.
 

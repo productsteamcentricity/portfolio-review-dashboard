@@ -10,6 +10,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   proposed. C-45: wording only.
 - **The deck's overlap matrix holds equity funds only,** at most 22 (the largest, always with the closest pair); the screen still
   shows hybrid funds. The debt slide no longer prints credit buckets, the in-default line or issuers after the 20th.
+- The overlap, the market-cap mix and the shares of the equity and debt slides say what they are of (hybrid funds named).
 - No figure, screen or workbook changes. Record: [CR-0038](docs/change-requests/CR-0038-client-ready-deck-analytics.md).
 
 ### Changed (W-259, CR-0035, new dashboard's deck only; in review)

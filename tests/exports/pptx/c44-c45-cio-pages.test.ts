@@ -24,13 +24,14 @@ import { runInsights } from '../../../app/src/insights/index.ts';
 import type { PortfolioFacts } from '../../../app/src/insights/facts.ts';
 import { cioDeckPage1, type CioRun, cioPage1VM, cioPage2VM, type CioState, NO_CIO } from '../../../app/src/views/cio-pages-vm.ts';
 import { C44_PER_SLIDE, renderC44 } from '../../../app/src/exports/pptx/components/C-44-portfolio-observations.ts';
-import { C45_MATRIX_TITLE, C45_ON_C17, renderC45 } from '../../../app/src/exports/pptx/components/C-45-funds-same-job.ts';
+import { C45_MATRIX_TITLE, c45MatrixLine, C45_ON_C17, deckHybridLine, renderC45 } from '../../../app/src/exports/pptx/components/C-45-funds-same-job.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { typeSize } from '../../../app/src/exports/pptx/chrome.ts';
 import { lintText } from '../../../app/src/exports/pptx/text-lint.ts';
 import { ADVICE_WORDS } from '../../../app/src/observations/compose.ts';
 import { buildDeckManifest } from '../../../app/src/exports/pptx/deck-manifest.ts';
 import { buildOverlapVM } from '../../../app/src/views/overlap.ts';
+import type { OverlapVM } from '../../../app/src/views/overlap-vm.ts';
 import { selectOverlap } from '../../../app/src/engine/overlap.ts';
 import { assertContentArea, assertLint, deckOf, MARKER } from './sheet-deck.ts';
 import { cioRunOfState, cioStateOf, createStore, deckInputsOf, type Store } from '../../../app/src/ui/store.ts';
@@ -146,6 +147,38 @@ describe('C-45 how many funds do the same job', () => {
       for (const s of inv.slides) { assertContentArea(s); assertLint(s); }
       for (const t of textsOf(inv)) assert.doesNotMatch(t, ADVICE_WORDS, c.id);
     }
+  });
+
+  test('the hybrid funds left out: the deck does not say its matrix shows them (V-230 M2)', async () => {
+    const one = 'The pair. Pairs with Made Up Hybrid, the one hybrid fund that the overlap matrix holds, are left out here, as on page 1; the matrix shows them.';
+    assert.equal(deckHybridLine(one), 'The pair. Only pairs of equity funds are counted: pairs with Made Up Hybrid, a hybrid fund, are left out.');
+    const three = 'Pairs with any of the three hybrid funds that the overlap matrix holds are left out here, as on page 1; the matrix shows them.';
+    assert.equal(deckHybridLine(three), 'Only pairs of equity funds are counted: pairs with any of the three hybrid funds are left out.');
+    // On the slide; the engine's own sentence is read on the rebalancing deck of tests/acceptance/deck-client-ready.test.ts.
+    const v = cioPage2VM(book('case-1'))!;
+    assert.ok(v.mode === 'page');
+    const all = textsOf((await deckOf((p) => renderC45(p, { ...v, lines: [{ ...v.lines[0]!, text: one }] }, OPTS))).inv).join(' ');
+    assert.doesNotMatch(all, /matrix shows them|as on page 1/);
+    assert.ok(all.includes('Only pairs of equity funds are counted: pairs with Made Up Hybrid, a hybrid fund, are left out.'));
+  });
+
+  test('the line on the Overlap Matrix slide says what that slide shows (V-230 M3)', () => {
+    const page = cioPage2VM(book('case-1'))!;
+    assert.ok(page.mode === 'page' && page.heatFunds.length >= 2);
+    const equity = (n: number, value: (i: number) => number, pct: (r: number, c: number) => number, hybrids: number[] = []): OverlapVM => {
+      const val = (v: number, unit: string) => ({ value: { kind: 'value', v, unit, prov: { sources: [], method: 'test' } } });
+      return { hybridFundIndexes: hybrids, funds: Array.from({ length: n }, (_x, i) => ({ index: i, label: `Made Up Fund ${i}`, cmv: val(value(i), 'crore') })), matrix: { fundIndexes: Array.from({ length: n }, (_x, i) => i), cells: Array.from({ length: n }, (_x, r) => Array.from({ length: n }, (_y, c) => ({ figure: val(pct(r, c), 'pct') }))) } } as unknown as OverlapVM;
+    };
+    const line = (m: OverlapVM, p = page): string | null => c45MatrixLine(m, p, cambria);
+    const same = { ...page, heatFunds: page.funds.map((f) => f.key) };
+    assert.equal(line(equity(22, (i) => i, () => 10), same), C45_ON_C17);
+    assert.equal(line(equity(22, (i) => i, () => 10), { ...same, heatFunds: same.heatFunds.slice(1) }), 'The overlap of every pair of these funds with a holdings list is on the Overlap Matrix slide.');
+    // 23 equity funds: one slide holds 22
+    assert.equal(line(equity(23, (i) => i, (r, c) => (r + c === 43 ? 60 : 10)), same), 'The Overlap Matrix slide shows 22 funds, the largest by value.');
+    assert.equal(line(equity(23, (i) => i, (r, c) => (r + c === 1 ? 60 : 10)), same), 'The Overlap Matrix slide shows 22 funds, the largest by value and the pair with the highest overlap.');
+    // 23 funds, one of them hybrid: the 22 equity funds are all there
+    assert.equal(line(equity(23, (i) => i, () => 10, [4]), same), C45_ON_C17);
+    assert.equal(line(equity(3, (i) => i, () => 10, [0, 1]), same), null, 'fewer than two equity funds');
   });
 
   test('no rank: a pack-like rank in every fund\'s facts is in no slide, table or note', async () => {

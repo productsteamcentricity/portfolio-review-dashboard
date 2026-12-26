@@ -133,14 +133,16 @@ function onFunds(vm: OverlapVM, at: readonly number[]): OverlapVM {
   return { ...vm, funds, matrix: { fundIndexes, cells: at.map((r) => at.map((c) => (vm.matrix.cells[r] as OverlapCellVM[])[c] as OverlapCellVM)) } };
 }
 
-/** The funds the slide shows: the equity funds, at most `most` of them. */
-export function c17Shown(vm: OverlapVM, most: number): { vm: OverlapVM; of: number; hybrids: boolean; added: boolean } {
+/** The funds the slide shows: the equity funds, at most `most` of them, always with their closest pair; `hybridsOut`: the hybrid
+ * funds left out. The deck's highest overlap is overlapInsight on `c17Shown(vm, most).vm` (D306: the equity funds' basis). */
+export function c17Shown(vm: OverlapVM, most: number): { vm: OverlapVM; of: number; hybrids: boolean; hybridsOut: number; added: boolean } {
   const hybrid = new Set(vm.hybridFundIndexes);
   const all = vm.matrix.fundIndexes.map((_x, r) => r);
   const equity = all.filter((r) => !hybrid.has(vm.matrix.fundIndexes[r] as number));
   const hybrids = equity.length < 2;
   const use = hybrids ? all : equity;
-  if (use.length <= most) return { vm: onFunds(vm, use), of: use.length, hybrids, added: false };
+  const hybridsOut = all.length - use.length;
+  if (use.length <= most) return { vm: onFunds(vm, use), of: use.length, hybrids, hybridsOut, added: false };
   let best: { r: number; c: number; v: number } | null = null;
   for (const r of use) for (const c of use) {
     const f = c > r ? (vm.matrix.cells[r] as OverlapCellVM[])[c]?.figure : null;
@@ -152,7 +154,7 @@ export function c17Shown(vm: OverlapVM, most: number): { vm: OverlapVM; of: numb
   const bySize = [...use].sort((a, b) => size(b) - size(a) || a - b);
   const added = [...keep].some((r) => bySize.indexOf(r) >= most);
   for (const r of bySize) if (keep.size < most) keep.add(r);
-  return { vm: onFunds(vm, use.filter((r) => keep.has(r))), of: use.length, hybrids, added };
+  return { vm: onFunds(vm, use.filter((r) => keep.has(r))), of: use.length, hybrids, hybridsOut, added };
 }
 
 /** The date of the company lists, when the view-model's sentence gives one date for all of them. */
@@ -174,12 +176,14 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
   const short = (label: string): string => cutToWidth(label, 230, typeSize('footnote'), false, measure);
   const brief: OverlapVM = { ...vm, funds: vm.funds.map((f) => ({ ...f, label: short(f.label) })) };
   const mode = /Consolidating/.test(opts.insight ?? '') ? 'RB' : 'RO';
-  const highest = [overlapInsight(vm, mode), overlapInsight(vm, 'RO'), overlapInsight(brief, 'RO')].filter((x): x is string => x !== null);
+  const highest = [overlapInsight(vm, mode), overlapInsight(vm, 'RO'), overlapInsight(brief, 'RO')].filter((x): x is string => x !== null)
+    .map((x) => (pick.hybrids ? x : x.replace(/^Highest overlap:/, () => 'Highest overlap among the equity funds:').replace(/^No fund pair /, () => 'No pair of the equity funds ')));
   const uploads = vm.funds.flatMap((f) => { const u = opts.uploaded?.get(f.index); return u ? [u] : []; });
   const left = vm.notCovered.length;
   const sentences = [
     n < pick.of ? `Showing ${n} of ${pick.of} equity funds, ${pick.added ? 'the largest by value and the pair with the highest overlap' : 'the largest by value'}.` : null,
     highest,
+    pick.hybridsOut > 0 ? `${pick.hybridsOut} hybrid ${pick.hybridsOut === 1 ? 'fund is' : 'funds are'} not shown.` : null,
     ...(opts.post?.lead ?? []).map((x) => (x.includes(';') ? `${x.slice(0, x.indexOf(';'))}.` : x)),
     pick.hybrids && vm.hybridFundIndexes.length > 0 ? vm.measureNote : null,
     left > 0 ? `${left} ${left === 1 ? 'fund has' : 'funds have'} no company list and ${left === 1 ? 'is' : 'are'} not shown.` : null,

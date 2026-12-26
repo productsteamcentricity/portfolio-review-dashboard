@@ -8,8 +8,7 @@
 
 import type { Figure, Note } from '../../../views/overview-vm.ts';
 import type { CellDisplay } from '../../../views/format.ts';
-import { unitName } from '../../../views/format.ts';
-import type { EquityVM, LtCoverage, LtRow, LtTable } from '../../../views/lookthrough-vm.ts';
+import type { EquityVM, LtContributor, LtCoverage, LtRow, LtTable } from '../../../views/lookthrough-vm.ts';
 import type { PptxPresentation, PptxSlide, PptxTableCell } from '../pptxgen-types.ts';
 import { SHAPE } from '../pptxgen-types.ts';
 import { chromeSlide, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
@@ -372,9 +371,18 @@ export type AnalyticsResult = {
   pages: number; overflowNotes: string[]; figures: AnalyticsFigure[]; charts: Array<ChartLabels | BarLabels | BarRepair>; footnotes: string[]; insight: { page: number } | null;
 };
 
-/** What the shares of a look-through slide are of: the part of the value whose holdings are known. */
-export function basisSentence(c: LtCoverage, what: 'equity' | 'debt', unit: string): string {
-  return c.by === 'market-value' ? `Shares are of the ${what} whose holdings are known: ${c.text.replace(/ (?:Crore|Lakh)$/, () => '')} ${unit} by market value.` : `Shares are of the ${what} whose holdings are known: ${c.text}.`;
+/**
+ * What the shares of a look-through slide are of. The view-model's base is the whole value of every investment that belongs to the
+ * look-through, a hybrid fund's included, so it is neither the equity nor the debt of Asset Allocation: the sentence gives the known
+ * part of it and no amount, and names the hybrid funds. A hybrid fund without a list is an exclusion the view-model does not mark
+ * as one, so without a hybrid record the words are "any hybrid fund included".
+ */
+export function basisSentence(vm: { coverage: LtCoverage; contributors: ReadonlyArray<Pick<LtContributor, 'provider'>> }, what: 'equity' | 'debt', tail = ''): string {
+  const c = vm.coverage;
+  const hybrids = vm.contributors.some((x) => x.provider === 'hybrid-vendor') ? 'hybrid funds included' : 'any hybrid fund included';
+  const of = `the investments that hold ${what}, ${hybrids}; the shares are of that part${tail}.`;
+  if (c.share.value.kind !== 'value') return `The shares are of the ${what} whose holdings are known, ${hybrids}: ${c.text.replace(/\.$/, () => '')}.`;
+  return c.by === 'market-value' ? `Holdings are known for ${c.share.display.text} by value of ${of}` : `Holdings are known for ${c.text.replace(/ holdings?$/, () => '')} of ${of}`;
 }
 
 /** The post-processor finds a chart by its name in the whole deck, so the proposed slide's charts carry their own. */
@@ -426,7 +434,6 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
   const caps = vm.marketCap.rows.filter((r) => shareOf(r) !== null);
   const sectors = vm.sectors.rows.filter((r) => r.kind === 'component' && shareOf(r) !== null);
   const companies = vm.companies.rows.filter((r) => r.kind === 'component').slice(0, TOP_LINES);
-  const unit = unitName(vm.unit);
   const printed = [vm.positions.total, vm.positions.unique, ...caps.map((r) => r.pct), ...sectors.map((r) => r.pct), ...companies.map((r) => r.pct)];
   const why = new Set(printed.filter((f) => plainFigure(f) !== f.display.text).flatMap((f) => f.notes));
   const uploads = vmUploadItems(vm.contributors);
@@ -435,7 +442,7 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
     ...(opts.post?.lead ?? []),
     // Every holding read from an uploaded statement: the statement's own date, below, is the date.
     uploads.length > 0 && uploads.length === vm.contributors.length && date === NO_EQUITY_DATE ? null : date,
-    basisSentence(vm.coverage, 'equity', unit),
+    basisSentence(vm, 'equity'),
     uploadSentence(uploads, ['holding', 'holdings']),
     ...vm.notes.filter((x) => why.has(x.id)).map((x) => plainNote(x.text)),
     'The total number counts a stock once in each holding that owns it.',
@@ -452,7 +459,7 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
   const area: Box = { x: L.left.x, y: L.top + KPI_STRIP_LAYOUT.h + L.gap, w: L.left.w, h: end - L.top - KPI_STRIP_LAYOUT.h - L.gap };
   const blocks = [
     ...(caps.length > 0 ? [{ id: 'marketCap', rows: caps, kind: 'column' as const, title: 'Market-Cap Allocation (% of equity)', part: sectors.length > 0 ? C15_LAYOUT.capShare : 1, names: [C15_NAMES.capLabel, C15_NAMES.capPanel, C15_NAMES.capChart] as const, alt: 'Column chart of the equity by market capitalisation, in percent' }] : []),
-    ...(sectors.length > 0 ? [{ id: 'sectors', rows: sectors, kind: 'bar' as const, title: `Top ${sectors.length === 1 ? 'Sector' : 'Sectors'} (% of equity)`, part: caps.length > 0 ? 1 - C15_LAYOUT.capShare : 1, names: [C15_NAMES.sectorLabel, C15_NAMES.sectorPanel, C15_NAMES.sectorChart] as const, alt: 'Bar chart of the largest sectors of the equity, in percent' }] : []),
+    ...(sectors.length > 0 ? [{ id: 'sectors', rows: sectors, kind: 'bar' as const, title: `Top ${sectors.length} ${sectors.length === 1 ? 'Sector' : 'Sectors'} (% of equity)`, part: caps.length > 0 ? 1 - C15_LAYOUT.capShare : 1, names: [C15_NAMES.sectorLabel, C15_NAMES.sectorPanel, C15_NAMES.sectorChart] as const, alt: 'Bar chart of the largest sectors of the equity, in percent' }] : []),
   ];
   let y = area.y;
   const headH = HEADING_H + L.headingGap;

@@ -82,7 +82,7 @@ import type { PerformanceVM } from '../../views/performance.ts';
 import { amcInsight, assetInsight, equityInsight, overlapInsight } from '../../views/insights.ts'; // W-187 item 3
 // CR-0020 (W-202): the two CIO pages
 import { c44Renderer } from './components/C-44-portfolio-observations.ts';
-import { C45_ON_C17, c45Renderer } from './components/C-45-funds-same-job.ts';
+import { c45MatrixLine, c45Renderer } from './components/C-45-funds-same-job.ts';
 import { cioDeckPage1, cioPage1VM, cioPage2VM, type CioRun } from '../../views/cio-pages-vm.ts';
 import { lintText } from './text-lint.ts';
 import { c46Renderer, C46_PAGE_OF } from './components/C-46-cio-reading.ts'; // W-211
@@ -418,10 +418,10 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const x = deckLookthroughOf(inp, plan.scope.key);
       // the Overlap Matrix slide of this deck already draws every fund: no second copy, a pointer to it instead
       const onC17 = !!x && ids.includes('C-17:current') && x.overlap.unavailable === null && deckOverlapSelection(x, inp.overlap).length === x.overlap.funds.length;
-      const matrix = x && !onC17 && x.overlap.unavailable === null && x.overlap.funds.length >= 2
+      const all = x && x.overlap.unavailable === null && x.overlap.funds.length >= 2
         ? buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: x.overlap.funds.map((f) => f.index), thresholdPct: 0 }), holdings: inp.review.holdings, unit: inp.review.displayUnit })
         : null;
-      return c45Renderer(vm, matrix, plan.scope.label, asOnText, cambria, onC17 ? C45_ON_C17 : null, cioUpload())(pptx, slide, ctx);
+      return c45Renderer(vm, onC17 ? null : all, plan.scope.label, asOnText, cambria, onC17 && all ? c45MatrixLine(all, vm, cambria) : null, cioUpload())(pptx, slide, ctx);
     },
     // W-211 (D257): the four supporting CIO pages, each with its section
     'C-46': s2Renderer, 'C-47': s2Renderer, 'C-48': s2Renderer, 'C-49': s2Renderer,

@@ -105,6 +105,28 @@ describe('C-16 debt analytics', () => {
     assert.ok(footOf(sl).startsWith('Synthetic lead sentence.'));
   });
 
+  test('the basis sentence: the known part by value of the investments that hold debt, hybrid funds named, no amount; never "pure debt funds"', async () => {
+    const vm = vmOf();
+    const share = vm.coverage.share.display.text;
+    const foot = async (x: DebtVM): Promise<string> => footOf((await draw(x)).inv.slides[0]!);
+    const plain = await foot(vm);
+    assert.ok(plain.includes(`Holdings are known for ${share} by value of the investments that hold debt, any hybrid fund included; the shares are of that part, and the source gives no date for it.`), plain);
+    assert.doesNotMatch(plain, /pure debt fund|unknown|Crore|Lakh/);
+    const text = '2 of 2 pure debt funds and 1 of 1 hybrid fund';
+    const mixed = await foot({ ...vm, ytm: { ...vm.ytm, figure: vm.coverage.share, text }, modifiedDuration: { ...vm.modifiedDuration, figure: vm.coverage.share, text }, contributors: vm.contributors.map((c, i) => (i === 0 ? { ...c, provider: 'hybrid-vendor' as const } : c)) });
+    assert.ok(mixed.includes('from 2 of 2 debt funds and 1 of 1 hybrid fund; the debt of hybrid funds is included.'), mixed);
+    assert.doesNotMatch(mixed, /pure debt/);
+    assert.ok(mixed.includes('the investments that hold debt, hybrid funds included; the shares'), mixed);
+  });
+
+  test('the ratings folded under 2% say "each": together they can be more than 2%', async () => {
+    const vm = vmOf();
+    assert.ok(vm.ratings.rows.length > 0);
+    const r0 = vm.ratings.rows[0]!;
+    const c = (await draw({ ...vm, ratings: { ...vm.ratings, rows: [r0, { ...r0, key: 'lt.debt.ratings.fold', kind: 'folded', label: underLabel('ratings', DEBT_OTHERS_THRESHOLD_PCT), pct: { ...r0.pct, key: 'lt.debt.ratings.fold.pct' } }] } })).inv.slides[0]!.charts[0]!;
+    assert.deepEqual(c.categories, [r0.label, 'Other ratings (each under 2%)']);
+  });
+
   test('no debt look-through: no slide', () => {
     const vm = vmOf();
     const empty = { ...vm.buckets, rows: [], total: null };

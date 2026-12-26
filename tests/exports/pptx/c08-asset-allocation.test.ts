@@ -229,6 +229,18 @@ test('the insight stands in one box under the table, without a marker', async ()
   assert.deepEqual(r.insight, { page: 1 });
 });
 
+test('the market-cap mix names its basis in the footnote, and only where the mix is printed', async () => {
+  const footOf = async (insight: string): Promise<string> => {
+    const pptx = new (loadPptxGenJS().PptxGenJS)() as PptxPresentation;
+    pptx.layout = 'LAYOUT_WIDE';
+    renderC08(pptx, standardVM(), { logo: null, measure: cambria, insight });
+    return shapeNamed((await slideInventory((await pptx.write({ outputType: 'uint8array' })) as Uint8Array, loadPptxGenJS().JSZip)).slides[0]!, 'chrome footnote').text;
+  };
+  const basis = 'The market-cap mix is of the equity whose holdings are known.';
+  assert.ok((await footOf('A mix. Market-cap mix (partial coverage): Large 60.00%, Mid 40.00%.')).startsWith(`Portfolio as on 30 Sep 2026. ${basis}`));
+  assert.ok(!(await footOf('A mix.')).includes(basis));
+});
+
 test('the deck title names the family; the dates are the export clock', async () => {
   const { inv } = await buildDeck(standardVM({ familyLabel: 'Synthetic Household' }));
   assert.deepEqual(inv.core, {

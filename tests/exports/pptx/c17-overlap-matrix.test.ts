@@ -117,7 +117,20 @@ describe('C-17 overlap matrix', () => {
     const vm = wide(vmOf(), 4);
     const mixed = await draw({ ...vm, hybridFundIndexes: [1] });
     assert.deepEqual(matrixOf(mixed.inv.slides[0]!).rows.slice(1).map((r) => r.cells[0]!.text), ['1. Made Up Fund 1', '2. Made Up Fund 3', '3. Made Up Fund 4']);
+    // M1 of review V-230, D306: the highest overlap names its basis, and the funds left out are counted
+    const foot = footOf(mixed.inv.slides[0]!);
+    assert.match(foot, /^Highest overlap among the equity funds: Made Up Fund \d and Made Up Fund \d at 20\.00%\. 1 hybrid fund is not shown\./);
+    assert.ok(footOf((await draw({ ...wide(vmOf(), 5), hybridFundIndexes: [1, 3] })).inv.slides[0]!).includes(' 2 hybrid funds are not shown.'));
+    // The closest pair is the equity funds' own, whatever a hybrid fund overlaps.
+    const near = wide(vmOf(), 4);
+    for (const [r, c] of [[0, 1], [1, 0]] as const) near.matrix.cells[r]![c] = { ...near.matrix.cells[r]![c]!, figure: { ...pctCell(61.5).figure!, key: `overlap.cell.${r}.${c}` } };
+    const own = footOf((await draw({ ...near, hybridFundIndexes: [1] })).inv.slides[0]!);
+    assert.ok(own.startsWith('Highest overlap among the equity funds: ') && own.includes('20.00%') && !own.includes('61.50%'), own);
+    const post = await deckOf((p) => c17Renderer({ ...vm, hybridFundIndexes: [1] }, 'Family', cambria, undefined, { title: '', lead: [] })(p, { id: 'C-17:post' } as never, { logo: null, previewMarker: MARKER } as never));
+    assert.match(footOf(post.inv.slides[0]!), /^Highest overlap among the equity funds: .* 1 hybrid fund is not shown\./);
     const all = await draw({ ...vm, hybridFundIndexes: [1, 2, 3] });
+    assert.ok(footOf(all.inv.slides[0]!).startsWith('Highest overlap: '), 'every fund is in it');
+    assert.doesNotMatch(footOf(all.inv.slides[0]!), /not shown/);
     assert.equal(matrixOf(all.inv.slides[0]!).rows.length, 5);
     assert.ok(footOf(all.inv.slides[0]!).includes(vm.measureNote), footOf(all.inv.slides[0]!));
   });

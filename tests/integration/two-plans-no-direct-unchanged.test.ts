@@ -106,7 +106,8 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0038 (W-262, the client-ready deck, batch 4): re-pinned from the printed values. The decks move by the slides C-08 to C-11, C-15 to
 // C-18 and the footnote of C-45, the workbooks by the Audit Log line that carries the deck's size and digest. Compared slide by slide with
 // CR-0035's head c980388a on the four deck books: every other slide is equal; no section 4 (vm) digest moves.
-const W115A_DECKS = '07aef3f7375d864b9902033c776641d5015d5061843291aa0c069e2ee9dcda0e';
+// Round 2 of CR-0038 moves them again by the wording of C-08, C-15, C-16, C-17 and C-45 alone; no figure moves.
+const W115A_DECKS = '31b186c6661a75ec0eded08aa4cb72109b7f60bf1b3561986a9f249322bc1c66';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
@@ -142,8 +143,8 @@ const W115A_DECKS = '07aef3f7375d864b9902033c776641d5015d5061843291aa0c069e2ee9d
 // values. Compared part by part with round 6 (847680a6): the decks of F06-no-benchmark, F07-stale-monitors and F14-gold-and-cash
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
 const TWO_FAMILIES = [
-  'pptx fce5257251fbb3b603513c8093f4f56f0297f3a982da815243bf758893c6b697 xlsx b27f5798fc4bcf16c37eaa5afdf822c6f755bbb4e7fb27d2d45d1c687dfa76b7',
-  'pptx 1eed5f1c13475b4d3cca9b29cab389793f54ad4ffbb6378425200bc3ffa491ad xlsx 59d4e4d22422a34ce8f776890d8e07ac553275d105f77a9b6c4c6a387d0d736e',
+  'pptx ba52d9bf2895d1af349320296012f3c196667431f8c881dc16560cf539a3ac6e xlsx 9ba40e9c99ccf0a913448147b838094f264ca6b15b668a4279470b14492438c0',
+  'pptx 8b3f0efd8c2a0e7927f82ae1f4b7ff9adcf2bdcac0b7500a95b7187fda52a189 xlsx 194b2b39645c21bae2efe6251696ac0b60b43c4a1cf24da7a962f682b9617e81',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {

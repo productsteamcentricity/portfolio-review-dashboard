@@ -9,7 +9,6 @@
 // Issuer shares are the view-model's (each issuer over the whole debt looked through): the top-30 rescaling of KI-039 is not applied.
 
 import type { DebtVM, LtRow } from '../../../views/lookthrough-vm.ts';
-import { unitName } from '../../../views/format.ts';
 import type { PptxPresentation } from '../pptxgen-types.ts';
 import { chromeSlide, type Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
@@ -60,11 +59,12 @@ export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Optio
   const printed = [...averages, ...ratings.map((r) => r.pct), ...issuers.map((r) => r.pct)];
   const why = new Set(printed.filter((f) => plainFigure(f) !== f.display.text).flatMap((f) => f.notes));
   const hybrid = /hybrid fund/.test(vm.ytm.text) || /hybrid fund/.test(vm.modifiedDuration.text);
-  const covers = vm.ytm.text === vm.modifiedDuration.text ? vm.ytm.text : `${vm.ytm.text} (yield) and ${vm.modifiedDuration.text} (duration)`;
+  // Never "pure": the sentence stands beside one that counts hybrid funds.
+  const covers = (vm.ytm.text === vm.modifiedDuration.text ? vm.ytm.text : `${vm.ytm.text} (yield) and ${vm.modifiedDuration.text} (duration)`).replace(/\bpure debt fund/g, () => 'debt fund');
   const foot = deckFootnote([
     ...(opts.post?.lead ?? []),
     averages.every((f) => plainFigure(f) !== f.display.text) ? null : `YTM and duration${averagesDate(vm.asOn)}, weighted by debt value, from ${covers}${hybrid ? '; the debt of hybrid funds is included' : ''}.`,
-    `${basisSentence(vm.coverage, 'debt', unitName(vm.unit)).replace(/\.$/, () => '')}; the source gives no date for them.`,
+    basisSentence(vm, 'debt', ', and the source gives no date for it'),
     uploadSentence(vmUploadItems(vm.contributors), ['holding', 'holdings']),
     ...vm.notes.filter((x) => why.has(x.id)).map((x) => plainNote(x.text)),
     vm.coverage.outside,
@@ -85,7 +85,7 @@ export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Optio
     addChartPanel(slide, panel, 'outlined', C16_NAMES.panel);
     const box: Box = { x: panel.x + 6, y: panel.y + 6, w: panel.w - 12, h: panel.h - 12 };
     const values = ratings.map((r) => shareOf(r) as number);
-    const categories = ratings.map((r) => r.label);
+    const categories = ratings.map((r) => r.label.replace(/^Other ratings under (\S+)$/, (_all, line: string) => `Other ratings (each under ${line})`));
     // A line below zero (a hedge, net current assets) is no part of a ring: bars then, which show it.
     const ring = values.every((v) => v >= 0) && Math.abs(values.reduce((a, v) => a + v, 0) - 100) <= SUM_TOLERANCE;
     charts.push(addNativeChart(slide, {

@@ -19,7 +19,7 @@ import { FLOW_LAYOUT, MAX_NOTE_BOX, placeLevel } from './C-15-analytics-equity.t
 import { uploadLevels, uploadPageDetails, type UploadItem } from '../../upload-marks.ts';
 import { xmlSafe } from '../postprocess.ts';
 import { plainReading } from '../deck-notes.ts';
-import { renderC17 } from './C-17-overlap-matrix.ts';
+import { c17Capacity, c17Shown, renderC17 } from './C-17-overlap-matrix.ts';
 import type { OverlapVM } from '../../../views/overlap-vm.ts';
 import { CIO_PAGE2_TITLE, type CioPage2VM } from '../../../views/cio-pages-vm.ts';
 
@@ -30,6 +30,21 @@ export const C45_MATRIX_TITLE = 'Mutual Funds: overlap of the equity funds';
 /** The line that stands for the heat map when the deck's Overlap Matrix slide (C-17) already draws every fund (a default
  * awaiting the owner). */
 export const C45_ON_C17 = 'The overlap of every pair of these funds is on the Overlap Matrix slide.';
+/** The line that points to the Overlap Matrix slide, given the matrix of every fund ticked there: true of what that slide shows. When it
+ * is cut, what it shows (C-17's own words); when a fund of this page has no holdings list, no word of its pairs; null when the
+ * matrix is not of the equity funds. */
+export function c45MatrixLine(matrix: OverlapVM, page: CioPage2VM, measure: Measure): string | null {
+  if (!c45Included(page) || page.heatFunds.length < 2) return null;
+  const pick = c17Shown(matrix, c17Capacity(measure));
+  if (pick.hybrids) return null;
+  const shown = pick.vm.funds.length;
+  if (shown < pick.of) return `The Overlap Matrix slide shows ${shown} funds, the largest by value${pick.added ? ' and the pair with the highest overlap' : ''}.`;
+  return page.heatFunds.length < page.funds.length ? 'The overlap of every pair of these funds with a holdings list is on the Overlap Matrix slide.' : C45_ON_C17;
+}
+/** The page's sentence on the hybrid funds, for the deck: its matrix has none (CR-0038), while the screen's shows them. */
+export const deckHybridLine = (text: string): string => text
+  .replace(/Pairs with (.+?), the one hybrid fund that the overlap matrix holds, are left out here, as on page 1; the matrix shows them\./, (_all, name: string) => `Only pairs of equity funds are counted: pairs with ${name}, a hybrid fund, are left out.`)
+  .replace(/Pairs with any of the (.+?) hybrid funds that the overlap matrix holds are left out here, as on page 1; the matrix shows them\./, (_all, n: string) => `Only pairs of equity funds are counted: pairs with any of the ${n} hybrid funds are left out.`);
 /** Rows of the closest pairs and of the companies on the slide (the screen lists the engine's fifteen). Defaults awaiting the owner. */
 export const C45_TOP = 6;
 export const C45_LAYOUT = { x: 13, w: 934, lineHeight: 10.8, gap: 10, textBoxBudget: 12 } as const;
@@ -68,7 +83,7 @@ export function renderC45(pptx: PptxPresentation, source: CioPage2VM, opts: C45O
     categories: vm.categories.map((c) => [c.category, c.funds, c.value, c.share]),
     pairs: vm.pairs.slice(0, C45_TOP).map((p) => [p.a, p.b, p.overlap, p.common]),
     companies: vm.companies.slice(0, C45_TOP).map((c) => [c.label, c.funds, c.value]),
-    lines: [...vm.lines.map((l) => [plainReading(l.text)]), ...(matrixLine ? [[matrixLine]] : [])],
+    lines: [...vm.lines.map((l) => [plainReading(deckHybridLine(l.text))]), ...(matrixLine ? [[matrixLine]] : [])],
   };
   const height = (id: BlockId, row: Row, bold: boolean): number => {
     const w = widths(id, colW);

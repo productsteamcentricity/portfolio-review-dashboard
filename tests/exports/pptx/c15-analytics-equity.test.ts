@@ -9,7 +9,7 @@ import { sample } from '../xlsx/analytics-sample.ts';
 import { equityVM } from '../../../app/src/views/lookthrough.ts';
 import type { EquityVM } from '../../../app/src/views/lookthrough-vm.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
-import { c15Included, c15Renderer, renderC15, TOP_LINES } from '../../../app/src/exports/pptx/components/C-15-analytics-equity.ts';
+import { basisSentence, c15Included, c15Renderer, renderC15, TOP_LINES } from '../../../app/src/exports/pptx/components/C-15-analytics-equity.ts';
 import type { Slide } from '../../helpers/slide-inventory.ts';
 import { chartDetail } from '../../helpers/slide-inventory.ts';
 import { assertContentArea, assertLint, deckOf, MARKER } from './sheet-deck.ts';
@@ -88,6 +88,28 @@ describe('C-15 equity analytics', () => {
     assert.deepEqual([inv.slides.length, sl.shapes.find((o) => o.name === 'chrome title')!.text], [1, 'EQUITY ANALYTICS (PROPOSED)']);
     assert.ok(sl.charts.length === 2 && sl.charts.every((c) => c.name.endsWith(' proposed')), sl.charts.map((c) => c.name).join());
     assert.ok(footOf(sl).startsWith(lead[0]!), footOf(sl));
+  });
+
+  test('the basis sentence: the known part by value of the investments that hold equity, hybrid funds named, no amount', async () => {
+    const vm = vmOf();
+    const known = (v: string): RegExp => new RegExp(`Holdings are known for ${v} by value of the investments that hold equity, any hybrid fund included; the shares are of that part\\.`);
+    const foot = footOf((await draw(vm)).inv.slides[0]!);
+    assert.match(foot, known(vm.coverage.share.display.text.replace('.', '\\.')));
+    assert.doesNotMatch(foot, /unknown|Crore|Lakh|₹/);
+    const with2 = vm.contributors.map((c, i) => (i === 0 ? { ...c, provider: 'hybrid-vendor' as const } : c));
+    assert.equal(basisSentence({ coverage: vm.coverage, contributors: with2 }, 'equity'), `Holdings are known for ${vm.coverage.share.display.text} by value of the investments that hold equity, hybrid funds included; the shares are of that part.`);
+    assert.equal(basisSentence({ coverage: { ...vm.coverage, by: 'holdings', text: '1 of 2 holdings' }, contributors: [] }, 'equity'), 'Holdings are known for 1 of 2 of the investments that hold equity, any hybrid fund included; the shares are of that part.');
+    const missing = { ...vm.coverage.share, value: { kind: 'missing', status: 'not available', reason: 'x' } as never };
+    assert.equal(basisSentence({ coverage: { ...vm.coverage, share: missing, text: 'No synthetic value.' }, contributors: [] }, 'debt'), 'The shares are of the debt whose holdings are known, any hybrid fund included: No synthetic value.');
+  });
+
+  test('the sector panel says how many sectors it shows', async () => {
+    const vm = vmOf();
+    const s0 = vm.sectors.rows[0]!;
+    const rows = Array.from({ length: 10 }, (_x, i) => ({ ...s0, key: `lt.equity.sectors.m${i}`, label: `Made Up Sector ${i + 1}`, pct: { ...s0.pct, key: `lt.equity.sectors.m${i}.pct` } }));
+    const label = async (r: typeof rows): Promise<string> => (await draw({ ...vm, sectors: { ...vm.sectors, rows: r } })).inv.slides[0]!.shapes.find((o) => o.name === 'C-15 sectors label')!.text;
+    assert.equal(await label(rows), 'Top 10 Sectors (% of equity)');
+    assert.equal(await label(rows.slice(0, 1)), 'Top 1 Sector (% of equity)');
   });
 
   test('no equity look-through: no slide (the renderer refuses, the inclusion rule is false)', () => {

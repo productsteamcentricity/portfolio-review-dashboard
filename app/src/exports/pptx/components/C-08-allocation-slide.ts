@@ -107,13 +107,15 @@ function bodyCells(row: Row, margin: PptxCellMargin): PptxTableCell[] {
 
 /** The sentence a gain needs beside its figures: the KPI's own words say it already. */
 const GAIN_DEFINED = 'gain-def';
-/** The footnote of one page: the as-on date, then the notes its figures refer to, in the view-model's order, each sentence once. */
-function footnoteOf(vm: OverviewVM, figures: readonly Figure[], measure: Measure): { text: string; dropped: string[] } {
+/** What the insight's market-cap mix is of: the look-through's equity, not the Equity row of the table. */
+export const CAP_MIX_BASIS = 'The market-cap mix is of the equity whose holdings are known.';
+/** The footnote of one page: the as-on date, the basis of the market-cap mix where the page prints it, then the notes its figures refer to, in the view-model's order, each sentence once. */
+function footnoteOf(vm: OverviewVM, figures: readonly Figure[], measure: Measure, capMix: boolean): { text: string; dropped: string[] } {
   const ids = new Set(figures.flatMap((f) => f.notes));
   const dashed = new Set(figures.filter((f) => plainFigure(f) !== f.display.text).flatMap((f) => f.notes));
   const mine = vm.notes.filter((x) => ids.has(x.id));
   const ordered = [...mine.filter((x) => dashed.has(x.id)), ...mine.filter((x) => !dashed.has(x.id) && x.id !== GAIN_DEFINED), ...mine.filter((x) => x.id === GAIN_DEFINED && !dashed.has(x.id))];
-  return deckFootnote([vm.meta.asOnText ? `Portfolio as on ${vm.meta.asOnText}.` : null, ...ordered.map((x) => plainNote(x.text)), staleSentence(figures)], measure);
+  return deckFootnote([vm.meta.asOnText ? `Portfolio as on ${vm.meta.asOnText}.` : null, capMix ? CAP_MIX_BASIS : null, ...ordered.map((x) => plainNote(x.text)), staleSentence(figures)], measure);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -218,7 +220,7 @@ export function renderC08(
       ...tp.rows.flatMap((r) => TABLE_FIGURES.map((field) => r[field])),
       ...(first ? CHART_IDS.flatMap((id) => vm.charts[id].slices.map((s) => s.pct)) : []),
     ];
-    const foot = footnoteOf(vm, pageFigures, measure);
+    const foot = footnoteOf(vm, pageFigures, measure, page === pages && /Market-cap mix/.test(insight ?? ''));
     for (const s of foot.dropped) if (!overflowNotes.includes(s)) overflowNotes.push(s);
     const slide = chromeSlide(pptx, { title: C08_TITLE, page, pages, logo: opts.logo, previewMarker: marker, footnote: foot.text });
     if (first) {

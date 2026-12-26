@@ -168,6 +168,29 @@ describe('the client-ready checks', () => {
   });
 });
 
+describe('one basis for a figure said on two slides (review V-230)', () => {
+  const wordsOf = (s: Slide): string => [...s.shapes.map((x) => x.text), ...s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text))), ...s.charts.flatMap((c) => c.categories)].join('\n');
+  test('the overlap, the market-cap mix and the shares name what they are of; no slide points to what another does not show', async () => {
+    const seen = { overlap: 0, left: 0, mix: 0, basis: 0, cut: 0 };
+    for (const d of await DECKS()) d.inv.slides.forEach((s, i) => {
+      const id = component(d.ofSlide[i]!);
+      const at = `${d.book.id} ${d.ofSlide[i]}`;
+      const t = wordsOf(s);
+      assert.doesNotMatch(t, /the matrix shows them|pure debt fund/, at);
+      if (id === 'C-16') assert.doesNotMatch(t, /Other ratings under/, at);
+      if (id === 'C-17' && /Highest overlap/.test(t)) { seen.overlap++; assert.match(t, /Highest overlap among the equity funds: /, at); if (/hybrid funds? (?:is|are) not shown/.test(t)) seen.left++; }
+      if (id === 'C-08' && /Market-cap mix/.test(t)) { seen.mix++; assert.match(t, /The market-cap mix is of the equity whose holdings are known\./, at); }
+      if (id === 'C-15' || id === 'C-16') { seen.basis++; assert.match(t, /Holdings are known for [\d.]+% by value of the investments that hold (?:equity|debt), (?:any hybrid fund|hybrid funds) included; the shares are of that part[.,]/, at); }
+      if (id === 'C-45' && /The overlap of every pair of these funds is on/.test(t)) {
+        const m = d.inv.slides[d.ofSlide.indexOf('C-17:current')]!;
+        assert.doesNotMatch(wordsOf(m), /Showing \d+ of \d+/, at);
+      }
+      if (id === 'C-45' && /The Overlap Matrix slide shows 22 funds, the largest by value/.test(t)) seen.cut++;
+    });
+    assert.ok(Object.values(seen).every((n) => n > 0), JSON.stringify(seen));
+  });
+});
+
 describe('the checks themselves: a slide doctored for each', () => {
   type ShapeEdit = Partial<Slide['shapes'][number]>;
   /** The closing slide of the small book, which passes every check, with one shape changed and other parts replaced. */

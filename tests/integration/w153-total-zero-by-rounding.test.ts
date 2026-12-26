@@ -638,26 +638,27 @@ const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
 // CR-0038 (W-262, the client-ready deck, batch 4): re-pinned from the printed values. The decks move by the slides C-08 to C-11, C-15 to
 // C-18 and the footnote of C-45, the workbooks by the Audit Log line that carries the deck's size and digest. Compared slide by slide with
 // CR-0035's head c980388a on the four deck books: every other slide is equal; no section 4 (vm) digest moves.
+// Round 2 of CR-0038 moves them again by the wording of C-08, C-15, C-16, C-17 and C-45 alone; no figure moves.
 const PINNED_W115A: Record<string, string> = {
   "F01-no-fund-matched": "3d752e35fa0e7bb6c832220809f9ddc8f86da678b1a03927ebb9e78c9f8ef4d4",
   "F02-only-pms": "2212eb7bc63d4216a32dbf2b127e9969ee74497217aca9f4acb0c24ac1893879",
-  "F03-only-shares": "48217dbf0d0754f567ed2967442e91f2f8ed6f9a4a23df80053b81ec71485b5f",
-  "F04-one-holding": "6be017e9eada6f6fc2f8b48ab734164a23c6ba327b7352b4ffb2310145318a87",
-  "F05-two-matched-overlap": "2b31d06cc943d1399b1882b98cb0593518bf374549ae764bd878f57e46aad10c",
+  "F03-only-shares": "c855d711313733a9646a5adc5448b6ebbf9b13804267553e9b6e4b43c36b79a5",
+  "F04-one-holding": "8a5bc6f39b3d1a4a333da1e468051a676c164f5ec6b9e6c4ebd95c88af2ca699",
+  "F05-two-matched-overlap": "29490f5757ddfb6d25e3bbb94e01af41e334d347b6769e37b84ce9314a093c16",
   "F06-no-benchmark": "9466b6e135c4db234face8ed459d44dadd72e6229d889b9c6098c263dcbc6f31",
-  "F07-stale-monitors": "2b9da95807be80bbeed122939e95e0ff99ee1c275d2c3166a0e935970b1ca55c",
-  "F08-refused-monitor": "80f523abb5f0486922b47386d954d3ba716f130a9c6081bb5482428a960ca6b2",
-  "F09-no-monitors": "1193b3db0b718dcdcd02b392dd8b9b984690377d07c3abdeb2b228e58fd0826c",
-  "F10-aif-mf-house-cap": "0fc7f0a56a2c7c0f3006bb3851d0c9aa46504cc119070f37fe1982611beb7f1b",
+  "F07-stale-monitors": "5b30f16dc1fc3ae1e659dc76414abf38f8226fd6398f7b466102e91dedf8d28f",
+  "F08-refused-monitor": "52a5ef935dfc1e5f1f7a4ff22d3f9d11d87d55e1b1b5f41ca37ebbf29278594c",
+  "F09-no-monitors": "588d9a8fb2784c5bcee2974991295db6a6de7cd48f909ff2e595681b4ac52842",
+  "F10-aif-mf-house-cap": "7eec84d23d8197da98b23b5a38585d1a3768db37d5483a50070642861bb0ca01",
   "F11-synthetic-book-pack-scope": "ce25b3a9f6fd8ee19863bdeefc82e5eb55144ffde577b970e76a5a9e8c98e41c",
-  "F12-two-families-zulu": "8402e035b93ed195700e04b0dd4963676ac82225dacf7e26d40b961c23ea7411",
+  "F12-two-families-zulu": "36e9ed2d0eef8f0726854c645337aab7f6f7aa3ca9656c2c86f5e7398fc90491",
   "F13-debt-only-invented": "788055da77769f4b53f216387486c059c1cd8df1783ebf83cced0fc7ca691706",
-  "F14-gold-and-cash": "653875ca6ca9a3c05f12ae7f6c465ee494c81c80b240ed1e2e73289bc899c485",
+  "F14-gold-and-cash": "8223fc6adafd437fd75a60b5dc5e62ba57dc9fadd35c78829d23715fb7814c74",
   "F15-perf06-shares-missing": "f6e42e2f745f6cd4405898d9d9b36b2f97da1f5232bfbb451c572365b37c1c0a",
-  "F16-shares-partial-lookthrough": "6aa68d0d83ca0078d271ad6b8472e8535f165793a683c509662ec9f75ca5a537",
-  "F17-shares-three-sectors": "91d32f0dfd79f7de1b1a2fdda8223cf11b76674ee6a4a2f3aa5582799162281c",
-  "F18-low-coverage-many-houses": "6a30bc2bf044891a59843c30cb0d8e8345722dfd7100853f590ae895a04da967",
-  "family-a-all-classes": "a2992947763dd7daaf8739daee5866e44392c2d6e0a2d970408e7d5eed726b19",
+  "F16-shares-partial-lookthrough": "22f5c340dbe8cdc33955d480721815e4b99a2d10109a203cea3a9b21b481bf50",
+  "F17-shares-three-sectors": "825c26c1b46e5db3ec9c8e5d93f40fea9e4d15c70a9c4b7b0ca008178e20fd84",
+  "F18-low-coverage-many-houses": "6db810529919838ac2aa533f2a48e3302436229c7b993f5cf36f70fea8167600",
+  "family-a-all-classes": "6a7d93423f497618e0e5b337eed5013d39c1d2ed066dd0b3d98174600ca3d6f3",
   "family-a-fifty": "278cfa1affee45aefe44fffeb025ee63af2160a358df2243203ff1d0f7082bdd",
 };
 test('protection: healthy books (1 paisa either side, 1 rupee, three decimals, a Crore file at twelve decimals, N6, N7) and the w115a families do not move', async () => {
