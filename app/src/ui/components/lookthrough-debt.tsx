@@ -74,11 +74,11 @@ export function DebtLookthrough({ vm, scopeLabel, shownNotes = [] }: { vm: DebtV
             <span id="lt-debt-exposure" data-key={vm.exposure.key} class={vm.exposure.display.negative ? 'ledger-value neg' : 'ledger-value'}><FigureText figure={vm.exposure} /></span>
           </li>
           <li class="ledger-cell">
-            <span class="ledger-label">Yield to maturity</span>
+            <span class="ledger-label">{vm.ytm.label}</span>
             <span id="lt-debt-ytm" data-key={vm.ytm.figure.key} class="ledger-value"><FigureText figure={vm.ytm.figure} /></span>
           </li>
           <li class="ledger-cell">
-            <span class="ledger-label">Modified duration (years)</span>
+            <span class="ledger-label">{vm.modifiedDuration.label}</span>
             <span id="lt-debt-duration" data-key={vm.modifiedDuration.figure.key} class="ledger-value"><FigureText figure={vm.modifiedDuration.figure} /></span>
           </li>
         </ul>

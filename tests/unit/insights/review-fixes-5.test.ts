@@ -197,7 +197,7 @@ describe('fix 4a (D264 a): several fund houses above the cap are one item', () =
   });
   test('one house above the cap keeps its own sentence (book 2)', () => {
     const items = b4Items('rep-2');
-    assert.deepEqual(items, ['HDFC manages 39.1% of the mutual fund money, Rs 18.00 Cr, above the 25.0% cap for one fund house.']);
+    assert.deepEqual(items, ['HDFC manages 39.1% of the mutual fund money, Rs 18.00 Cr, above the 20.0% cap for one fund house.']); // CR-0036: the rule's cap
   });
 });
 
@@ -216,7 +216,7 @@ describe('fix 5: wording', () => {
   const section = (id: string, heading: string): string => (repRun(id).run.text.page1!.sections.find((s) => s.heading === heading)?.items ?? []).map((i) => i.text).join('\n');
   test('book 1: 483 companies behind 22 funds are not "only"; the A1 claims say "only" just when each company is in half the funds', () => {
     assert.doesNotMatch(repRun('rep-1').out.after.page1!, /\bonly 483\b|only \d[\d,]* companies/);
-    assert.match(repRun('rep-1').out.after.page1!, /22 equity funds hold Rs 66\.00 Cr through 1,575 positions in 483 companies\./);
+    assert.match(repRun('rep-1').out.after.page1!, /22 equity funds hold Rs 66\.00 Cr; the portfolio's equity is 1,575 stock positions in 483 companies\./);
     const claims = (x: { listed: number; positions: number; companies: number }) => {
       const v = { ...x, funds: x.listed, per: x.positions / x.companies, perActive: null, cr: 14, indexFunds: false, hybrids: null, names: [], indexLowers: false, few: (x.positions / x.companies) * 2 >= x.listed };
       return allFitting(A1_CLAUSES.claim, v as never, { items: {}, names: [] }).flatMap((c) => c.sentences.map((r) => r.text)).join(' ');
@@ -228,10 +228,13 @@ describe('fix 5: wording', () => {
     const t = section('rep-3', 'Needs attention');
     assert.doesNotMatch(t, /centre of the overlap|at the centre/);
     assert.match(t, /HDFC Large Cap is also the largest equity fund in the portfolio, and one of the overlapping pair, trailing NIFTY 100 - TRI on more than one period\./);
-    assert.match(repRun('rep-1').out.after.page1!, /Mirae Asset Large Cap is also the fund the others overlap most/, 'a group of three or more keeps its centre');
+    // CR-0036 (item 4): with one benchmark map, book 1's page 1 carries the laggards item (three funds) in place of the peer
+    // reading, so its centre is named in the overlap item itself
+    assert.match(repRun('rep-1').out.after.page1!, /Mirae Asset Large Cap overlaps the other equity funds by 45% on average/, 'a group of three or more keeps its centre');
   });
-  test('books 1 and 8: the returns that could not be read are under "To confirm", never "Nothing to report"', () => {
-    for (const id of ['rep-1', 'rep-8']) {
+  test('book 8: the returns that could not be read are under "To confirm", never "Nothing to report"; book 1 has none since the one benchmark map (CR-0036)', () => {
+    assert.doesNotMatch(repRun('rep-1').out.after.page1!, /could not be read against a benchmark/);
+    for (const id of ['rep-8']) {
       assert.doesNotMatch(section(id, 'Nothing to report'), /could not be read/, id);
       assert.match(section(id, 'To confirm'), /could not be read against a benchmark/, id);
     }

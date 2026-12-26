@@ -448,8 +448,12 @@ for (const id of FAMILIES) {
       if (id === 'family-a') {
         const fi = sheet(r, 'Fund IRR');
         const head = fi.find((x) => x[1] === 'Headline');
-        near(head![col(fi, /^Fund XIRR \(%\)$/)], (Math.pow(1.25, 365 / 933) - 1) * 100, 'portfolio XIRR');
-        near(head![col(fi, /^Benchmark XIRR \(%\)$/)], (Math.pow(1.2, 365 / 933) - 1) * 100, 'benchmark XIRR');
+        // CR-0036: the one fund with transactions holds under 90% of the value, so the portfolio has no XIRR; the fund's own line has
+        const line = fi.find((x) => x[1] === 'Tree' && x[2] === 'Instrument');
+        for (const [re, x, what] of [[/^Fund XIRR \(%\)$/, 1.25, 'fund'], [/^Benchmark XIRR \(%\)$/, 1.2, 'benchmark']] as const) {
+          assert.equal(head![col(fi, re)] ?? null, null, `portfolio ${what} XIRR`);
+          near(line![col(fi, re)], (Math.pow(x, 365 / 933) - 1) * 100, `${what} XIRR`);
+        }
         assert.ok(fi.some((x) => typeof x[3] === 'string' && x[3].startsWith('XIRR computed by the app (actual/365)')), 'the basis');
         assert.ok(fi.some((x) => typeof x[3] === 'string' && x[3].includes('As-on date of the review: 30 Sep 2026.')), 'the date');
       } else {

@@ -24,10 +24,10 @@ export const C45_TITLE = CIO_PAGE2_TITLE;
 export const C45_NAMES = { table: `${C45_ID} table`, insight: `${C45_ID} insight` } as const;
 /** The line on the Overlap Matrix slide when it holds every fund of this page. */
 export const C45_ON_C17 = 'The overlap of every pair of these funds is on the Overlap Matrix slide.';
-/** A fund of the matrix, by its place in the engine's list: its key on this page, and its product. */
-export type C45MatrixFund = { key: string; product: string | null };
-/** What the deck's Overlap Matrix slide shows of this slide's funds (D315), given the matrix of every fund ticked there: which of them
- * it holds, and the hybrid funds it leaves out. Null when it is not of the equity funds or holds no pair of this slide's. */
+/** A fund of the engine's list, by its place: its key on this page, its label, whether it is a hybrid fund, and its product. */
+export type C45MatrixFund = { key: string; label: string; hybrid: boolean; product: string | null };
+/** What the deck's Overlap Matrix slide shows of this slide's funds (D315), given the matrix of the funds ticked there: which of them
+ * it holds, and the hybrid funds of the engine's list that are not on it, ticked or not (CR-0036 opens the matrix without them). Null when it is not of the equity funds or holds no pair of this slide's. */
 export function c45MatrixLine(matrix: OverlapVM, page: CioPage2VM, measure: Measure, funds: readonly C45MatrixFund[]): string | null {
   if (!c45Included(page)) return null;
   const pick = c17Shown(matrix, c17Capacity(measure));
@@ -37,9 +37,9 @@ export function c45MatrixLine(matrix: OverlapVM, page: CioPage2VM, measure: Meas
   const here = page.funds.length;
   const on = page.funds.filter((f) => keys.has(f.key)).length;
   if (on < 2) return null;
-  const hybrid = matrix.funds.find((f) => f.index === matrix.hybridFundIndexes[0]);
-  const out = pick.hybridsOut === 0 || !hybrid ? null
-    : pick.hybridsOut === 1 ? `airs with ${fundName(hybrid.label)}, a hybrid fund, are not on it.` : `airs with the ${pick.hybridsOut} hybrid funds are not on it.`;
+  const left = funds.filter((f) => f.hybrid && !keys.has(f.key));
+  const out = left.length === 0 ? null
+    : left.length === 1 ? `airs with ${fundName((left[0] as C45MatrixFund).label)}, a hybrid fund, are not on it.` : `airs with the ${left.length} hybrid funds are not on it.`;
   if (shown.length < pick.of) {
     const others = ['PMS', 'AIF', 'SIF'].filter((p) => shown.some((f) => f.product === p));
     const kinds = others.length > 0 ? `, ${others.join(', ').replace(/, (?=[^,]*$)/, () => ' and ')} included` : '';

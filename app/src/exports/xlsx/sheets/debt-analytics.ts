@@ -98,9 +98,9 @@ export function debtAnalyticsSheet(lt: LookthroughExport, label: (id: string) =>
     ...seriesLines('Sector', d.sectors, DEBT, folded(d.sectors)),
     ...seriesLines('Issuer', d.issuers, DEBT, folded(d.issuers)),
     ...issuerLines,
-    { block: 'Yield', name: 'Yield to maturity', value: d.ytm.value, unit: 'percent', ...mfDay, status: partial(d.ytm), notes: [LT_DEBT_YTM_MEANING, ...avgNotes(vm.ytm), dateNote] },
+    { block: 'Yield', name: vm.ytm.label, value: d.ytm.value, unit: 'percent', ...mfDay, status: partial(d.ytm), notes: [LT_DEBT_YTM_MEANING, ...avgNotes(vm.ytm), dateNote] },
     { block: 'Yield', name: 'Yield to maturity: debt exposure it rests on', cr: d.ytm.base },
-    { block: 'Yield', name: 'Modified duration', value: d.modifiedDuration.value, unit: 'years', ...mfDay, status: partial(d.modifiedDuration), notes: [...avgNotes(vm.modifiedDuration), dateNote] },
+    { block: 'Yield', name: vm.modifiedDuration.label, value: d.modifiedDuration.value, unit: 'years', ...mfDay, status: partial(d.modifiedDuration), notes: [...avgNotes(vm.modifiedDuration), dateNote] },
     { block: 'Yield', name: 'Modified duration: debt exposure it rests on', cr: d.modifiedDuration.base },
     /* the debt analytics' own standing; with the MF Monitor's date the screen's sentence says both */
     { block: 'Yield', name: 'Note', kind: 'Note', notes: [lt.mfAsOn ? dateNote : `${LT_DEBT_NO_DATE}.`] },

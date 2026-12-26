@@ -46,7 +46,8 @@ export function fieldOf(h: string): string {
 /** A line the two files print in different places or under different names: [subject, what the row says] to the one name used here. */
 const LINES: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(total number of stocks|stock positions.*)$/, 'total number of stocks'], [/^(total unique number of stocks|different companies|unique companies)$/, 'total unique number of stocks'],
-  [/^(avg modified duration|modified duration( \(years\))?|weighted modified duration)$/, 'avg modified duration'], [/^(avg ytm|yield to maturity|weighted yield to maturity)$/, 'avg ytm'],
+  // CR-0036 (item 12): both dashboards print the two averages with their basis
+  [/^(avg modified duration|modified duration( \(years\)| in years)?( \(debt funds[^)]*\))?|weighted modified duration)$/, 'avg modified duration'], [/^(avg ytm|yield to maturity( \(debt funds[^)]*\))?|weighted yield to maturity)$/, 'avg ytm'],
 ];
 const lineOf = (c: string): string | null => LINES.find(([re]) => re.test(c))?.[1] ?? null;
 
@@ -54,6 +55,8 @@ type Put = (subject: string, key: string, field: string, text: string | null | u
 type Table = string[][];
 /** A cell with no value: the client-ready deck prints "NA" or "-" where the live one prints a dash (CR-0039). */
 const cellText = (s: string): string => (/^(NA|-)$/.test(s.trim()) ? '—' : s);
+/** The same where "-" is a value of nothing, not a figure that is missing. */
+const naText = (s: string): string => (s.trim() === 'NA' ? '—' : s);
 const blankRow = (r: readonly string[]): boolean => r.slice(1).every((c) => c.trim() === '');
 const isClass = (label: string): boolean => CLASSES.includes(canon(label));
 
@@ -162,7 +165,7 @@ export async function readDeck(bytes: Uint8Array, o: ReadOptions, side: Side = n
     if (sub !== 'market update' && sub !== 'mf analysis') for (const t of s.tables) if (isStrip(t)) for (const r of t.rows) for (const c of r.cells) { const [v, l] = c.text.split('\n'); if (l) put(sub, 'tile', tileLabel(l), v); }
     if (sub === 'market update') for (const [i, c] of s.charts.entries()) c.categories.forEach((k, j) => put(sub, `${canon(title)} ${side.subjects.get(sub)} chart ${i + 1}`, k, String(c.values[j])));
   }
-  const tables = (sub: string, pick: (title: string) => boolean = () => true): Table[] => merge((bySubject.get(sub) ?? []).filter((x) => pick(x.title)).flatMap((x) => x.s.tables.filter((t) => !isStrip(t)).map((t) => t.rows.map((r) => r.cells.map((c) => cellText(c.text))))));
+  const tables = (sub: string, pick: (title: string) => boolean = () => true): Table[] => merge((bySubject.get(sub) ?? []).filter((x) => pick(x.title)).flatMap((x) => x.s.tables.filter((t) => !isStrip(t)).map((t) => t.rows.map((r) => r.cells.map((c) => naText(c.text))))));
   const charts = (sub: string) => (bySubject.get(sub) ?? []).flatMap((x) => x.s.charts);
   const pct = (v: number): string => v.toFixed(2);
   for (const t of tables('ips')) { let type = ''; for (const r of t.slice(1)) { type = canon(r[1]!) || type; const k = `${type} > ${canon(r[2]!)}`; put('ips', k, 'range', r[3]); put('ips', k, 'actual', r[4]); put('ips', k, 'status', r[5]); } } // a merged cell names its type once
@@ -181,14 +184,15 @@ export async function readDeck(bytes: Uint8Array, o: ReadOptions, side: Side = n
   }
   for (const t of tables('cost')) plain(t, 'cost', put, { names: o.names });
   for (const x of bySubject.get('contributors') ?? []) x.s.tables.forEach((t, i) => {
-    const rows = t.rows.map((r) => r.cells.map((c) => cellText(c.text)));
+    // a difference under 1% is in basis points (CR-0035, deckDifference)
+    const rows = t.rows.map((r) => r.cells.map((c) => cellText(c.text).replace(/^(-?\d+) bps(?= \(|$)/, (_all, n: string) => `${(Number(n) / 100).toFixed(2)}%`)));
     const body = /^TOP/.test(rows[0]![0]!) ? rows.slice(1) : rows;
     plain(body, 'contributors', put, { names: o.names, prefix: ['contributors', 'laggards', 'drags'][i] });
   });
   for (const t of tables('current vs sample')) { let g = ''; for (const r of t.slice(1)) { const l = canon(r[0]!).replace(/ nominal$/, ''); if (/^real /.test(l)) continue; if (['debt', 'equity', 'commodity', 'reits / invits'].includes(l) && g !== l) { g = l; continue; } r.forEach((v, i) => { if (i && v.trim()) put('current vs sample', /total|valuation|inflation/.test(l) ? l : `${g} > ${l}`, /^valuation/.test(l) ? (['', 'current', 'sample', 'delta'][t[0]!.length === 6 ? [0, 1, 0, 2, 0, 3][i]! : i] || 'x') : fieldOf(t[0]![i]!), v); }); } }
   // a benchmark is one thing whatever category it stands under: the client-ready deck prints each once (CR-0039)
   const mfa: Put = (s, k, field, v) => put(s, / tri$/.test(k) ? `benchmark > ${k.split(' > ').at(-1)}` : k, field, v);
-  for (const x of bySubject.get('mf analysis') ?? []) for (const t of x.s.tables) if (isStrip(t)) continue; else if (t.rows[0]!.cells[1]?.text === 'Category') oneTable(t.rows.map((r) => r.cells.map((c) => cellText(c.text))), mfa, o.names); else plain(t.rows.map((r) => r.cells.map((c) => c.text.replace(/Universe Avg \(.*/, 'Universe Avg'))), 'mf analysis', mfa, { names: o.names, prefix: canon(x.title.split(': ').slice(1).join(' ')).replace(/ \(\d.*$/, '') });
+  for (const x of bySubject.get('mf analysis') ?? []) for (const t of x.s.tables) if (isStrip(t)) continue; else if (t.rows[0]!.cells[1]?.text === 'Category') oneTable(t.rows.map((r) => r.cells.map((c) => c.text)), mfa, o.names); else plain(t.rows.map((r) => r.cells.map((c) => c.text.replace(/Universe Avg \(.*/, 'Universe Avg'))), 'mf analysis', mfa, { names: o.names, prefix: canon(x.title.split(': ').slice(1).join(' ')).replace(/ \(\d.*$/, '') });
   for (const t of tables('rebalancing')) plain(t, 'rebalancing', put, { names: o.names, label: 1 });
   for (const t of tables('holding sheet')) tree(t, 'holding sheet', put, { label: 1, client: 0, names: o.names });
   for (const x of bySubject.get('impact') ?? []) {
@@ -215,7 +219,7 @@ export async function readDeck(bytes: Uint8Array, o: ReadOptions, side: Side = n
 
 /** The mutual fund analysis as one table (CR-0039): the category in a column, the benchmarks in a block at the bottom, once each. */
 function oneTable(t: Table, put: Put, names: readonly string[]): void {
-  for (const r of t.slice(1)) r.forEach((v, i) => { if (i > 1) put('mf analysis', `${canon(r[1]!)} > ${nameOf(r[0]!, names)}`, fieldOf(t[0]![i]!), v); });
+  for (const r of t.slice(1)) r.forEach((v, i) => { if (i > 1) put('mf analysis', `${canon(r[1]!)} > ${nameOf(r[0]!, names)}`, fieldOf(t[0]![i]!), canon(r[1]!) === 'benchmark' && v === 'NA' ? v : cellText(v)); }); // a benchmark's missing figure is NA on both (CR-0036)
 }
 
 function overlap(t: Table, sub: string, put: Put): void {
@@ -286,7 +290,7 @@ export function readBook(bytes: Uint8Array, o: ReadOptions, side: Side = newSide
     } else if (/Analytics$/.test(s.name)) {
       const sub = s.name[0] === 'E' ? 'equity' : 'debt';
       if (head[0] === 'Block') for (const r of body) { if (/^(Market cap|Sector|Company|Issuer|Rating group)$/.test(r[0]!)) put(sub, canon(r[1]!), 'share', r[4]); else if (r[6]) put(sub, 'tile', canon(r[1]!), r[6]); }
-      else for (const r of body) if (r[0] && r[1]) { if (/Duration|YTM|Number/.test(r[0])) put(sub, 'tile', canon(r[0]), r[1]); else put(sub, canon(r[0]), 'share', r[1]); }
+      else for (const r of body) if (r[0] && r[1]) { if (/Duration|YTM|Number|^Yield/i.test(r[0])) put(sub, 'tile', canon(r[0]), r[1]); else put(sub, canon(r[0]), 'share', r[1]); }
     } else if (s.name === 'Overlap Matrix') overlap(raw, 'overlap', put);
     else if (s.name === 'Overlap') { for (const r of body) if (r[0] === 'Pair') { const [a, b] = [canon(r[2]!), canon(r[4]!)].sort(); put('overlap', `${a} & ${b}`, 'overlap', r[5]); } }
     else if (s.name === 'Portfolio Rebalancing') {

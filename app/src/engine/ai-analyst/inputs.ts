@@ -12,12 +12,14 @@ import type { TaxLotsResult } from '../tax/lots.ts';
 import { RUPEES_PER } from '../units.ts';
 import { readDirectEquity } from '../classify/direct-equity.ts';
 import { isIncluded } from '../aggregate/totals.ts';
+import { sleeveXirr, type HoldingFlowIndex } from '../returns/sleeve-xirr.ts';
 import { AMC_CAP_PCT, amcHouseNames, computeAmc, inMfBook } from '../aggregate/amc.ts';
 import { amcDisplay, amcKey } from '../match/amc.ts';
 import { holdingClass, parseProductClassRules } from '../match/product-class.ts';
 import rawRules from '../../../../data/refdata/PRODUCT_CLASS_RULES.json' with { type: 'json' };
 import { FUNDS_FILE } from '../returns/pack-sources.ts';
 import { formatAmount } from './text.ts';
+import { riskOnFile } from '../risk-on-file.ts';
 
 const RULES = parseProductClassRules(rawRules);
 
@@ -52,6 +54,7 @@ export function aiaHoldingOf(h: Holding, client: string, houseNames: ReadonlyMap
   return {
     id: h.id, name: h.instrumentName, client, perfKey: h.instrument?.vendorKey ?? null, cmvCr: cmv, invCr: inv,
     glCr: inv === null ? 0 : cmv - inv, xirrFrac: xirr, bmxirrFrac: bm,
+    ...(h.folioRates ? { folioRates: h.folioRates.map((r) => ({ x: r.xirr === null ? null : r.xirr / 100, b: r.bmXirr === null ? null : r.bmXirr / 100 })) } : {}),
     amcDisplay: (key && houseNames.get(key)) || amcDisplay(h.amcLabel ?? ''), amcKey: key, mfBook: inMfBook(h),
     product: h.product, asset: h.assetClass ?? h.assetLabel ?? '', category: h.categoryLabel ?? '',
     // M1 (V-185): a share held directly is its own class, never a destination for a fund's money (the live page leaves it
@@ -74,7 +77,7 @@ export function aiaOverlapOf(scope: ScopeLookthrough | null): AiaOverlap | null 
   return { eligible: n >= 2 && ov.unavailable === null, funds: ov.funds.map((f) => f.label), fundHoldings: ov.funds.map((f) => f.holdingIds), matrix };
 }
 
-export function aiaInputOf(review: Review, family: ScopeLookthrough | null, tax: AiaTax | null, packLoaded: boolean): AiaInput {
+export function aiaInputOf(review: Review, family: ScopeLookthrough | null, tax: AiaTax | null, packLoaded: boolean, flows: HoldingFlowIndex | null = null): AiaInput {
   const included = review.holdings.filter((h) => isIncluded(h) && h.cmv.kind === 'value');
   const names = amcHouseNames(review.holdings);
   const clientName = new Map(review.clients.map((c) => [c.id as string, c.displayLabel ?? c.label] as const));
@@ -85,7 +88,15 @@ export function aiaInputOf(review: Review, family: ScopeLookthrough | null, tax:
   const ngNote = ng && ng.holdingIds.length > 0 && ng.cr.kind === 'value' && amc.book.kind === 'value'
     ? `${ng.holdingIds.length} mutual-fund holding${ng.holdingIds.length === 1 ? '' : 's'} (${formatAmount(ng.cr.v, review.displayUnit)}) ${ng.holdingIds.length === 1 ? 'has' : 'have'} no AMC in the base file.`
     : null;
+  const pooled: NonNullable<AiaInput['pooled']> = {};
+  if (flows) {
+    const by = new Map<string, Holding[]>();
+    included.forEach((h, i) => { const k = holdings[i]!.perfKey || holdings[i]!.name; const g = by.get(k); if (g) g.push(h); else by.set(k, [h]); });
+    const frac = (v: Holding['xirr']): number | null => (v.kind === 'value' ? v.v / 100 : null);
+    for (const [k, hs] of by) if (hs.length > 1) { const r = sleeveXirr(hs, flows); pooled[k] = { fund: frac(r.fund), bench: frac(r.bench) }; }
+  }
   return {
+    ...(Object.keys(pooled).length > 0 ? { pooled } : {}),
     holdings,
     totalCMV: holdings.reduce((s, h) => s + h.cmvCr, 0),
     mfBook: amc.book.kind === 'value' ? amc.book.v : 0,
@@ -150,7 +161,7 @@ export function aiaRefsOf(blocks: { MF_PERF: unknown; MF_RISK: unknown; FUND_MGR
   return {
     FUND_RANKS: ranks?.ranks ?? {},
     FUND_RANKS_META: ranks ? { cycle: ranks.cycle, listed: ranks.listed, ranked: ranks.ranked } : null,
-    MF_PERF: obj(blocks.MF_PERF), MF_RISK: obj(blocks.MF_RISK), FUND_MGR: obj(blocks.FUND_MGR),
+    MF_PERF: obj(blocks.MF_PERF), MF_RISK: riskOnFile(obj(blocks.MF_RISK)) as AiaRefs['MF_RISK'], FUND_MGR: obj(blocks.FUND_MGR),
     FUND_MGR_META: isObj(blocks.FUND_MGR_META) ? (blocks.FUND_MGR_META as { asOf?: string }) : null,
     vintages,
   };

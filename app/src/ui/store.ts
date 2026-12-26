@@ -6,6 +6,7 @@
 // review's gate allows them (D-039 point 9). The reader, the engine and the exporters are reached only through the
 // injected Wiring (ui/wiring.ts), imported here as types only, so this module runs in Node tests with a fake.
 
+import { tickedFunds } from '../engine/overlap.ts';
 import type { DayNumber } from '../model/value.ts';
 import type { LoadedBaseFile, LoadError, Review, ReviewLabels } from '../model/review.ts';
 import type { UploadState } from './upload-slot.ts';
@@ -61,7 +62,8 @@ import type { Acknowledgement, NotRunAcknowledgement, SeverityGate } from '../en
 import { acknowledge, acknowledgeNotRun, severityGateOf } from '../engine/validate/severity-gate.ts';
 import type { MatchRoute } from '../engine/match/resolve-holdings.ts';
 import type { WeightedReturn } from '../model/returns.ts';
-import { WEIGHTED_TENORS } from '../engine/returns/performance.ts';
+import { excessByHolding, WEIGHTED_TENORS } from '../engine/returns/performance.ts';
+import { indexFundIds } from '../engine/returns/index-holding.ts';
 import { auditNotRunAcknowledged, auditValidationDecision } from '../services/audit-log.ts';
 // A31 (M9a, W-7): the deck picker's picks and the deck downloads; the workbook's look-through sheets with the MF Monitor's date.
 import type { FrameDeckExport } from './wiring.ts';
@@ -1222,7 +1224,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     try {
       const family = next.lookthrough.result?.scopes.find((x) => x.basis.key === 'family') ?? null;
       const refs = deps.wiring.aiAnalystRefs(overridesOf(next.monitors), returnsPack);
-      const input = aiaInputOf(review, family, aiaTaxOf(taxLotsOf(next)), returnsPack !== null); // W-182: section 7's lots
+      const input = aiaInputOf(review, family, aiaTaxOf(taxLotsOf(next)), returnsPack !== null, next.irr.returns?.holdingFlows ?? null); // W-182: section 7's lots
       const draft = aiaCompute(input, refs);
       // V-186 N2: computed again with the same result (a slab rate typed, the as-on date moved), it is the same draft
       if (prev.aiAnalyst && next.aiaApplied && JSON.stringify(draft) === JSON.stringify(prev.aiAnalyst)) return { ...next, aiAnalyst: draft, aiaError: null };
@@ -2071,10 +2073,10 @@ function withReturns(prev: AppState, next: AppState): AppState {
   if (irr.stage !== 'review' || loaded === null || irr.error !== null || next.review === null) {
     return asLoaded(irr.returns === null && irr.vm === null ? next : { ...next, irr: { ...irr, returns: null, vm: null } });
   }
-  if (irr.returns !== null && prev.review === next.review && prev.irr.loaded === loaded) return next;
+  if (irr.returns !== null && prev.review === next.review && prev.performance === next.performance && prev.irr.loaded === loaded) return next;
   try {
     const review = applyHoldingReturns(next.review, null);
-    const returns = returnsForReview(review, loaded.irr);
+    const returns = returnsForReview(review, loaded.irr, { excess: excessByHolding(next.performance), indexFunds: indexFundIds(next.performance) });
     const vm = buildReturnsVM(returns, review, { source: { ...loaded.source, stage: 'review' } });
     return withReview({ ...next, irr: { ...irr, returns, vm } }, applyHoldingReturns(review, loaded.irr));
   } catch (err) {
@@ -2120,7 +2122,7 @@ function overlapReduce(s: AppState, a: Extract<Action, { type: 'overlap-fund' | 
   switch (a.type) {
     case 'overlap-fund': {
       if (!(Number.isInteger(a.index) && a.index >= 0 && a.index < n)) return o;
-      const now = o.selected ?? Array.from({ length: n }, (_, i) => i);
+      const now = o.selected ?? tickedFunds(s.lookthrough.result!.scopes.find((x) => x.basis.key === s.scopeKey)!.overlap, null);
       const has = now.includes(a.index);
       if (has === a.on) return o;
       return { ...o, selected: a.on ? valid([...now, a.index]) : now.filter((i) => i !== a.index) };

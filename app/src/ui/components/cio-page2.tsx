@@ -1,6 +1,6 @@
 // CR-0020 (D239.4): "Mutual Funds: how many funds do the same job", page 2 of the CIO pages, in section 4 under the fund
 // overlap: the engine's opening paragraph, the equity funds with their reading (the owner's seven labels), the categories,
-// the heat map of all the scope's funds with a company list (section 4's matrix table and heat colours), the closest pairs,
+// the heat map of the funds compared (section 4's matrix table and heat colours), the closest pairs,
 // the companies held through the most funds with their rupees, and the engine's lines (sub-scale, both plans, cost). With
 // too few equity funds it prints one line and no empty table. Every string is the view-model's (views/cio-pages-vm.ts).
 

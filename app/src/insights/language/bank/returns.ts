@@ -151,20 +151,20 @@ export const D5_CLAUSES: ClauseSet<D5View> = {
 
 // ---------------------------------------------------------------------------------------------------------- CIO-D1P
 
-export type D1PView = { lag: number | null; withRet: number; share: number; n: number; fundsCr: number; coverage: number };
+export type D1PView = { act: string; Act: string; lag: number | null; withRet: number; share: number; n: number; fundsCr: number; coverage: number };
 
 export const D1P_CLAUSES: ClauseSet<D1PView> = {
   testId: 'CIO-D1P', shape: 'share',
-  view: (f) => { const x = f.figures as D1PFigures; return { lag: positive(x.laggardsCr), withRet: x.fundsWithReturnsCr, share: x.shareOfFunds, n: x.fundsWithReturns, fundsCr: x.fundsCr, coverage: x.coverage }; },
+  view: (f) => { const x = f.figures as D1PFigures; return { act: x.activeOnly ? 'active funds' : 'funds', Act: x.activeOnly ? 'Active funds' : 'Funds', lag: positive(x.laggardsCr), withRet: x.fundsWithReturnsCr, share: x.shareOfFunds, n: x.fundsWithReturns, fundsCr: x.fundsCr, coverage: x.coverage }; },
   names: () => [],
   headline: { kind: 'share', path: 'share', label: 'of fund money in persistent laggards' },
   claim: [
-    { id: 'd1p.c.none', fits: (v) => v.lag === null, sentences: ['None of the {count:n} funds read against their benchmarks, {money:withRet}, trails on more than one period.'] },
-    { id: 'd1p.c.small', fits: (v) => v.lag !== null, sentences: ['Funds that trail their benchmarks on more than one period hold {money:lag} of the {money:withRet} read against a benchmark, {share:share}.'] },
-    { id: 'd1p.c.level', fits: (v) => v.lag === null, sentences: ['Across the {money:withRet} in funds read against a benchmark, no fund is behind on more than one period.'] },
+    { id: 'd1p.c.none', fits: (v) => v.lag === null, sentences: ['None of the {count:n} {text:act} read against their benchmarks, {money:withRet}, trails on more than one period.'] },
+    { id: 'd1p.c.small', fits: (v) => v.lag !== null, sentences: ['{text:Act} that trail their benchmarks on more than one period hold {money:lag} of the {money:withRet} read against a benchmark, {share:share}.'] },
+    { id: 'd1p.c.level', fits: (v) => v.lag === null, sentences: ['Across the {money:withRet} in {text:act} read against a benchmark, no fund is behind on more than one period.'] },
   ],
   implication: [
-    { id: 'd1p.i.cover', sentences: ['The comparison covers {share:coverage} of the {money:fundsCr} in funds.'] },
+    { id: 'd1p.i.cover', sentences: ['The comparison covers {share:coverage} of the {money:fundsCr} in {text:act}.'] },
   ],
 };
 

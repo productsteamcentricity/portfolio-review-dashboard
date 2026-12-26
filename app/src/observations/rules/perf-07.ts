@@ -117,6 +117,7 @@ export const PERF_07 = defineRule({
           // other plan stay a pair (D153 (2)): each is read at its own plan's figures against the same benchmark.
           if ((hi.scheme ?? hi.key) === (lo.scheme ?? lo.key)) continue;
           // W-75b: "higher weight" on the shares as the evidence prints them (two shares printing the same are never a pair)
+          if (hi.indexFund) continue; // D312: an index fund is not judged for lagging a benchmark
           if (printed(hi.pct) > printed(lo.pct) && at9(lo.r3y - hi.r3y) >= gapBar) { weak.add(hi.key); strongAll.add(lo.key); }
         }
       }

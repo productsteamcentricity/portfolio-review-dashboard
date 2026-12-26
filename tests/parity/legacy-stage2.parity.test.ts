@@ -86,7 +86,8 @@ describe('the current page\'s stage-2 facts give the new dashboard\'s stage-2 re
       if (id === 'family-a') {
         assert.equal(rl.v.asOf, '2026-11-30', 'D3 reads the risk ratios of 30 Nov 2026 on both');
         // the figures check sees a changed figure (round 5's risk date of the current page), and tolerates float noise only
-        const d3 = b.find((x) => x.t === 'CIO-D3')!;
+        // CR-0036: no finding fires on this book since the category averages are those of active funds, so the check is of one by hand
+        const d3 = { t: 'CIO-D3', k: 'fired', f: [{ fig: { riskAsOf: '2026-11-30' } }] } as unknown as Norm;
         const moved = JSON.parse(JSON.stringify(d3)) as Norm; (moved.f![0]!.fig as Record<string, unknown>).riskAsOf = '2026-09-30';
         assert.equal(sameFigures(d3, moved), false);
         assert.equal(sameFigures({ slabGain: 12558528 }, { slabGain: 12558527.999999 }), true);

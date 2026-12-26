@@ -17,7 +17,7 @@ import type { PortfolioQuants } from '../model/returns.ts';
 import { STATUS } from '../model/status.ts';
 import type { MissingValue, Provenance, Unit, Value } from '../model/value.ts';
 import { dayToIso } from '../engine/dates.ts';
-import { erLookup, type ErTable } from '../engine/cost.ts';
+import { erLookup, planRatios, type ErTable } from '../engine/cost.ts';
 import { isFundOfFundsName, isPassiveName } from '../engine/lookthrough/index-proxy.ts';
 import { exclusionReason } from '../engine/lookthrough/provider.ts';
 import { isDirectKey } from '../engine/match/rekey.ts';
@@ -34,7 +34,7 @@ import { IPS_PROFILES, IPS_ROWS, inUnit, ipsActuals, ipsDeviation } from '../eng
 import { NO_IPS_OVERRIDES, resolveIps, type IpsOverrides, type ResolvedIps } from '../engine/ips-profiles.ts';
 import type { DetailFacts, ExposureFacts, ExposureLine, FundDetail, HoldingDetail, IpsCostFact, IpsFacts, IpsLimits, IpsRowFact, SleeveReturn, WeightLine } from './facts.ts';
 // W-205 (D243.1): the IPS table's own computation for the scope
-import { AIF_DEFAULT, GROUP_ORDER, PMS_DEFAULT, portfolioCost, type CostChoice, type CostScheme } from '../engine/cost.ts';
+import { AIF_DEFAULT, GROUP_ORDER, PMS_DEFAULT, bookCost, type CostChoice, type CostScheme } from '../engine/cost.ts';
 import { computeTotals } from '../engine/aggregate/totals.ts';
 import { computeAssetAllocation, computeLiquidity } from '../engine/aggregate/allocation.ts';
 
@@ -187,13 +187,13 @@ function terOf(h: Holding, product: Value<ProductKind>, er: ReturnType<typeof er
     return { regular: m, direct: m };
   }
   const key = h.instrument?.vendorKey;
-  const row = key ? er.byKey(key) : er.byName(h.instrumentName);
+  const row = planRatios(er.rowFor(h.instrumentName, key), key);
   const prov: Provenance = { sources: ['MF_ER_TABLE'], method: `${METHOD} the Expense Ratio file (engine/cost.ts erLookup), base ratio in basis points` };
   if (input.erAsOf) prov.asOf = input.erAsOf;
   const one = (x: number | null | undefined, plan: string): Value<number> => (typeof x === 'number' && Number.isFinite(x)
     ? have(Math.round(x * 1e4 * 1e6) / 1e6, 'bp', prov)
     : gap(STATUS.NOT_AVAILABLE, `the Expense Ratio file gives no ${plan} base ratio for this scheme`));
-  return { regular: one(row?.r, 'Regular'), direct: one(row?.d, 'Direct') };
+  return { regular: one(row.r, 'Regular'), direct: one(row.d, 'Direct') };
 }
 
 function perfOf(hs: readonly HoldingFact[], input: NextFactsInput): FundFact['perf'] {
@@ -354,7 +354,7 @@ function ipsFrom(input: NextDetailInput, profile: Value<IpsLimits>): Value<IpsFa
   const inScope = new Set<string>(input.scope.basis.holdingIds);
   const held = input.holdings.filter((h) => inScope.has(h.id));
   const totals = computeTotals(held);
-  const cost = portfolioCost(held, { ...(input.costChoice ?? { plan: 'regular', distributor: null, overrides: {} }), distributor: null }, input.erTable ?? null);
+  const cost = bookCost(held, input.costChoice, input.erTable ?? null);
   const actuals = ipsActuals({
     holdings: held, totals, assets: computeAssetAllocation(held, totals), liquidity: computeLiquidity(held, totals), family: input.scope,
     lookthroughs: new Map(input.lookthrough.map((x) => [x.holdingId, x])), cost,
@@ -391,7 +391,7 @@ function ipsFrom(input: NextDetailInput, profile: Value<IpsLimits>): Value<IpsFa
   const disclosedGroups = [...new Set(disclosed.filter((s) => s.cmv > 0).map((s) => s.group))].sort((a, b) => GROUP_ORDER.indexOf(a) - GROUP_ORDER.indexOf(b)).map((g) => GROUP_WORD[g]!);
   const costFact: IpsCostFact | null = cost.covCmv > 0 ? {
     disclosedGroups, nilFundCr: cr(blanks.filter((s) => outGroup(s) === null)), notCounted,
-    plan: cost.plan, bookCr: cost.totalCmv, bp: cost.fullWtdSum * 1e4, disclosed: { bp: bp(disclosed), cr: cr(disclosed) }, assumed,
+    bookCr: cost.totalCmv, pricedCr: cost.covCmv, bp: cost.fullWtdSum * 1e4, disclosed: { bp: bp(disclosed), cr: cr(disclosed) }, assumed,
     noFeeCr: cr(cost.schemes.filter((s) => s.source === 'sgb' || s.source === 'no-fee')), blankCr: cr(cost.schemes.filter((s) => s.er == null)),
   } : null;
   return have<IpsFacts>({ profile: ipsProfileWord(res), rows, cost: costFact }, 'label', { sources: ['IPS_ROWS', 'MF_ER_TABLE'], method: `${D_METHOD} engine/ips.ts ipsActuals on the scope (the IPS table's own computation)` });

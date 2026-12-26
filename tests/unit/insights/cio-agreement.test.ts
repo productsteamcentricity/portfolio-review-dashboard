@@ -146,7 +146,7 @@ for (const id of ['family-a', 'sweep-1'] as const) {
         }
         if (p2 && (p2.hybridsLeftOut ?? 0) > 0) {
           const t = r.run.text.page2!.sections.flatMap((s2) => s2.items.map((i) => i.text)).join('\n');
-          assert.match(t, /hybrid funds? that the overlap matrix holds,? are left out here, as on page 1; the matrix shows them/);
+          assert.match(t, /hybrid funds? with a company list,? are left out here, as on page 1\./);
           assert.doesNotMatch(t, /any of the one hybrid/);
         }
       });
@@ -170,9 +170,9 @@ for (const id of ['family-a', 'sweep-1'] as const) {
           if (f.testId === 'CIO-F1' && x.limitPct !== undefined) assert.equal(x.limitPct, prof.singleIssuerDebtPct);
         }
         const p2 = r.run.page2;
-        if (p2 && p2.equityFunds.withList < p2.equityFunds.count) {
+        if (p2 && p2.pairsTotal > 1 && p2.equityFunds.withList < p2.equityFunds.count) {
           const t = r.run.text.page2!.sections.flatMap((s2) => s2.items.map((i) => i.text)).join('\n');
-          assert.match(t, /of the (\w+) funds have a holdings list/, 'page 2 names how many of its funds have a list');
+          assert.match(t, /, on the \w+ funds with a holdings list\./, 'page 2 names how many of its funds the pairs are of');
         }
       });
     }
@@ -212,14 +212,15 @@ for (const id of ['family-a', 'sweep-1'] as const) {
       }
       store.dispatch({ type: 'scope-picked', key: 'family' });
     });
-    test('D246 N1: the cost item names every rupee: the disclosed part\'s money for what it is, funds with no ratio counted at nil', () => {
+    test('D246 N1: the cost item names every rupee: the disclosed part\'s money for what it is, funds with no ratio left out', () => {
       const t = famRun.run.text.page1!.sections.slice(1).flatMap((x) => x.items.map((i) => i.text)).find((x) => /Disclosed ratios on/.test(x)) ?? '';
       const xc = all(famRun).find((f) => f.testId === 'CIO-H2C')!.figures as H2CFigures;
       assert.ok(t, 'the cost item is on page 1');
-      assert.match(t, /basis points of the portfolio/);
+      // CR-0036 (item 7): the figure is on the money with a ratio, and says so when a line has none
+      assert.match(t, (xc.ips!.notCounted ?? []).length > 0 || (xc.ips!.nilFundCr ?? 0) > 0 ? /Cr (?:of the portfolio )?with a ratio/ : /basis points of the portfolio/);
       if ((xc.ips!.disclosedGroups ?? []).includes('SIFs')) assert.match(t, /of mutual funds and SIFs give/);
-      if ((xc.ips!.nilFundCr ?? 0) > 0) assert.match(t, /in funds with no ratio is counted at nil/);
-      if (id === 'sweep-1') assert.match(t, /Rs 1\.09 Cr in funds with no ratio is counted at nil/);
+      if ((xc.ips!.nilFundCr ?? 0) > 0) assert.match(t, /in funds with no ratio is left out/);
+      if (id === 'sweep-1') assert.match(t, /Rs 1\.09 Cr in funds with no ratio is left out/);
     });
     if (id === 'sweep-1') test('D246 N2, the reviewer\'s case: the sweep-1 client leads on equity above its band, not on a scheme 0.1 point over', () => {
       const p1 = clRun.run.page1!;
@@ -250,9 +251,10 @@ describe('a fund of funds named "... ETF FOF" takes its plan from its name; a re
     for (const n of ['Quantum Nifty 50 ETF FOF-Reg(G)', 'Groww Gold ETF FOF-Reg(G)']) assert.ok(names.includes(n), n);
     for (const n of ['Kotak Nifty200 Quality 30 ETF', 'HDFC NIFTY Bank ETF']) assert.ok(!names.includes(n), `${n}: one plan, not counted`);
     const hs = store.get().review!.holdings.filter((h) => h.inclusion.status === 'included');
+    // CR-0036: the cost section prices each holding at the plan held, Regular here; the Direct ratio is the file's
     const reg = portfolioCost(hs, { plan: 'regular', distributor: null, overrides: {} }, ER);
-    const dir = portfolioCost(hs, { plan: 'direct', distributor: null, overrides: {} }, ER);
-    const gapOf = (n: string): number => { const a = reg.schemes.find((x) => x.name === n)!; const b = dir.schemes.find((x) => x.name === n)!; return a.cmv * 1e7 * (a.er! - b.er!); };
+    const file = ER as unknown as Record<string, { r: number; d: number }>;
+    const gapOf = (n: string): number => { const a = reg.schemes.find((x) => x.name === n)!; assert.equal(a.er, file[n]!.r, n); return a.cmv * 1e7 * (a.er! - file[n]!.d); };
     // the two FoFs add Rs 8,769 and Rs 18,963 a year (the cost section's ratios), Rs 27,732 in all
     close(gapOf('Quantum Nifty 50 ETF FOF-Reg(G)') + gapOf('Groww Gold ETF FOF-Reg(G)'), 27732, 1, 'the two FoFs');
     const f = h1.figures as { rupeesPerYear: number };

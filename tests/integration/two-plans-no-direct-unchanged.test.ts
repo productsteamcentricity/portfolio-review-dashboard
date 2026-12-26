@@ -13,6 +13,8 @@
 // PERF-06 lines); with the October data at the same code the old values are reproduced.
 // The workbooks move with the figures and through their Audit Log line. The decks of F01 to F03, F06, F11, F13 and F15
 // to F18 do not move.
+// W-260 (CR-0036): re-pinned from the printed values, in both zones where they differ: the figure rules of the change record move the decks,
+// the workbooks and the view-models; before and after were compared line by line on six seeded books, not part by part here.
 import { tickEverySlide } from '../helpers/every-slide.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -122,7 +124,9 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0039, merge of main feb5b168 (CR-0038): re-pinned from the printed values; the decks carry both batches: the table slides as before
 // the merge but for C-45's sentences on its pairs and its matrix, every other slide main's, compared slide by slide.
 // D315: re-pinned again, C-45's footnote alone.
-const W115A_DECKS = 'a59a0625faaca1ec60f2e0594c170e0222fba957a45e848411b4dfb5767d69aa';
+// CR-0039, merge of main c2a2d665 (CR-0036): re-pinned from the printed values; the figures are CR-0036's, the table slides keep their
+// layout and every other slide is main's, compared slide by slide.
+const W115A_DECKS = '943688657d5fe17f530dee6c64c25f2f97aa27e2f16f90da7cfcdaf851376500';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
@@ -158,8 +162,8 @@ const W115A_DECKS = 'a59a0625faaca1ec60f2e0594c170e0222fba957a45e848411b4dfb5767
 // values. Compared part by part with round 6 (847680a6): the decks of F06-no-benchmark, F07-stale-monitors and F14-gold-and-cash
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
 const TWO_FAMILIES = [
-  'pptx 956656b3c52ae50380995dbb72550c7e6362aaeede90b003ed3031de9636130e xlsx 0565e43f2e1f23d2704a4481d9ecbd3cc92bbf3a03e81f87afd542781ab66390',
-  'pptx ed9db1a5fe0b20c901da86e9457c02bbfbec84f27e0b46a407d68c654a44391a xlsx 3a3a13be8a8561f69c690b56c97664c9986eeeebb5087bc88e280902ab76bd11',
+  'pptx ec22dde7f4aae1a5f598795b7e0d819b0a45952bc2856c5f49079abfb9215b2c xlsx e73e4925f99be87b0c30b87c20796116fc0bfcf54c2982ad50768101dc68961c',
+  'pptx 5a2817560b776110686de9c2ed49710c5c55a5fa8707d50abe4c3378f44a1cc9 xlsx e6aec53d61e3b7f318e48cb15cf93c4c4a3afc2395e775602b57ed39c22a4829',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {

@@ -627,6 +627,7 @@ describe('AC-20 tables and pictures', () => {
         assert.ok(shared.length < 3, `${d.label} slide ${s.index}: a grid of loose text boxes`);
       }
     }
+    // CR-0036 (item 6): no line of these books is behind its benchmark, so C-24 draws its laggards sentence and no table
     assert.deepEqual(uniq([...names]), ['C-08 kpi strip', 'C-08 table', 'C-09 table', 'C-10 table', 'C-12 table', 'C-15 companies table', 'C-15 kpi strip',
       'C-16 issuers table', 'C-16 kpi strip', 'C-17 matrix', 'C-18 kpi strip', 'C-18 table', 'C-19 table', 'C-20 kpis kpi strip', 'C-20 table', 'C-21 table', 'C-22 table', 'C-22 table N', 'C-24 contributors table', 'C-24 laggards table', 'C-25 kpis kpi strip', 'C-25 table', 'C-35 asset table', 'C-35 grand table', 'C-35 product table', 'C-45 table']); // W-176; CR-0020: C-45
     // W-133 (D84 (b)): a C-22 slide draws a table only when its bucket has a fund to show. W-134: the family now holds matched
@@ -661,7 +662,10 @@ describe('AC-20 tables and pictures', () => {
     assert.deepEqual(debt.find((r) => r[0] === MATCHED_LIQUID), solo.find((r) => r[0] === MATCHED_LIQUID));
     // C-24 lists matched funds beside the others; C-13 draws the return driver beside the risk driver
     const names = deck.inv.slides.filter((s) => compOfSlide(s) === 'C-24').flatMap((s) => s.tables.flatMap((t) => t.rows.map((r) => r.cells[0]!.runs.map((u) => u.text).join(''))));
-    for (const n of [MATCHED_FLEXI, MATCHED_INDEX, MATCHED_LIQUID]) assert.ok(names.includes(n), `${n} is on the Contributors and laggards slide`);
+    // CR-0036 (item 6): the laggards are the lines behind their benchmark, and none is here, so the slide holds the five
+    // contributors and says so (before, the lines with the smallest contribution filled the second table)
+    assert.equal(names.length, 9, 'the title row, the head and five contributors; the laggards\' title row and its sentence');
+    assert.deepEqual(names.slice(7), ['LAGGARDS', 'No line is behind its benchmark.']);
     const c13 = deck.inv.slides.find((s) => compOfSlide(s) === 'C-13' && s.shapes.some((x) => x.name === 'C-13 risk bullets'))!; // W-185: after the glance page
     assert.deepEqual(['C-13 risk bullets', 'C-13 return bullets'].map((n) => c13.shapes.some((x) => x.name === n)), [true, true]);
     assert.ok(!c13.shapes.some((x) => x.name === 'C-13 both bullets'));

@@ -126,7 +126,7 @@ export function irrBytes(f: FamilyDef): Uint8Array {
 }
 
 /** The month's monitors (not family data): neutral file names and the fixtures' invented schemes. */
-const monitorBytes = (w: Workbook): Uint8Array => xlsxOf(w.names, w.sheets, true);
+export const monitorBytes = (w: Workbook): Uint8Array => xlsxOf(w.names, w.sheets, true);
 export const MONITORS = (): Array<{ kind: 'mf-regular' | 'mf-direct'; fileName: string; bytes: Uint8Array }> => [
   { kind: 'mf-regular', fileName: 'monitor-regular.xlsx', bytes: monitorBytes(regularMonitor()) },
   { kind: 'mf-direct', fileName: 'monitor-direct.xlsx', bytes: monitorBytes(directMonitor()) },

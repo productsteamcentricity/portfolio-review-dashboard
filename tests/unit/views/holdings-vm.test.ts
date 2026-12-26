@@ -59,13 +59,13 @@ describe('buildHoldingsVM on syn-standard', () => {
     });
     const grand = a.rows[a.rows.length - 1]!;
     assert.equal(grand.distributor, '');
-    /* CR-0028: with no IRR file the Grand Total is the holdings' figures averaged by value (the owner's ruling of 23 Dec 2026) */
+    /* CR-0036: with no IRR file there are no transactions to pool, so the Grand Total too is NA (the average by value was 10.49%) */
     assert.deepEqual([grand.cells.cmv.text, grand.cells.gain.text, grand.cells.allocation.text], ['1.97', '0.27', '100.00%']);
-    assert.equal(grand.cells.xirr.text, '10.49%');
+    assert.equal(grand.cells.xirr.text, 'NA');
     assert.ok(vm.clients.every((c) => c.rows.every((r) => r.markers.length === 0)));
     assert.deepEqual(vm.clients.map((c) => c.notes), [
-      ['Equity, Equity / Mutual Funds: XIRR and BMXIRR are blank. No IRR file is loaded, so there are no transactions to pool.'],
-      [],
+      ['Equity, Equity / Mutual Funds, Grand Total: XIRR and BMXIRR are NA. No IRR file is loaded, so there are no transactions to pool.'],
+      ['Grand Total: XIRR and BMXIRR are NA. No IRR file is loaded, so there are no transactions to pool.'],
     ]);
     /* a row of one holding is that holding's figure */
     assert.equal(a.rows.find((r) => r.level === 'asset' && r.name === 'Debt')!.cells.xirr.text, a.rows.find((r) => r.name === 'Sample Corporate Bond Fund - Regular Plan - Growth')!.cells.xirr.text);
@@ -73,8 +73,8 @@ describe('buildHoldingsVM on syn-standard', () => {
 
   test('the XIRR caption per client (KI-121): the base file\'s rows, and the sleeve rule named (CR-0028)', () => {
     assert.ok(vm.clients.every((c) => c.caption === XIRR_CAPTION.base));
-    assert.match(XIRR_CAPTION.base, /the Grand Total is weighted by market value\.$/);
-    assert.match(XIRR_CAPTION.baseIrr, /the Grand Total takes all this client's transactions\.$/);
+    assert.match(XIRR_CAPTION.base, /a row of several holdings, the Grand Total included, pools their transactions, at 90% cover or more, and is NA below that\.$/);
+    assert.match(XIRR_CAPTION.rows, /a row of several holdings, the Grand Total included, pools their transactions, at 90% cover or more, and is NA below that\.$/);
   });
 
   test('the analyst\'s client label is the title', () => {
@@ -99,7 +99,7 @@ describe('markers and notes', () => {
     /* N5: the legacy's share of CMV (07_engine.js:1284): Bluechip 0.625 and Corporate Bond 0.896 of 1.973 Cr. = 77.09% */
     assert.deepEqual(a.notes, [
       `${DOUBLE_DAGGER} Invested value, gain/loss and absolute return count only the holdings that have an invested value: 2 holdings without one (77.09% of CMV).`,
-      'Equity, Equity / Mutual Funds: XIRR and BMXIRR are blank. No IRR file is loaded, so there are no transactions to pool.',
+      'Equity, Equity / Mutual Funds, Grand Total: XIRR and BMXIRR are NA. No IRR file is loaded, so there are no transactions to pool.',
       'A figure marked p counts only part of its row\'s holdings; the ‡ note above gives the counts.',
     ]);
   });
@@ -122,18 +122,19 @@ describe('CR-0028: syn-standard with the irr-standard transactions file', () => 
   const vm = buildHoldingsVM(review, { returns: returns });
   const [a, b] = vm.clients;
 
-  test('a row whose holdings with transactions hold under 90% of its value is a dash with that share; the rows of one reason in one note', () => {
+  test('a row whose holdings with transactions hold under 90% of its value is NA with that share; the rows of one reason in one note', () => {
     const eq = a!.rows.find((r) => r.level === 'asset' && r.name === 'Equity')!;
     assert.doesNotMatch(eq.cells.xirr.text + eq.cells.bmXirr.text, /[0-9]/);
     assert.equal(a!.rows.find((r) => r.level === 'asset' && r.name === 'Debt')!.cells.xirr.text, '9.97%', 'one holding: its own figure');
     assert.ok(a!.rows.find((r) => r.level === 'asset' && r.name === 'Debt')!.markers.includes(SECTION));
-    assert.equal(a!.caption, XIRR_CAPTION.rowsIrr);
+    assert.equal(a!.caption, XIRR_CAPTION.rows);
     assert.deepEqual(a!.notes, [
-      'Equity, Equity / Mutual Funds: XIRR and BMXIRR are blank. Its holdings with transactions hold 58% of its value, under 90%.',
+      'Equity, Equity / Mutual Funds: XIRR and BMXIRR are NA. Its holdings with transactions hold 58% of its value, under 90%.',
       'Sample Corporate Bond Fund - Regular Plan - Growth: BMXIRR from the IRR file is blank. There are no benchmark flows for this holding\'s instrument.',
-      'Grand Total: XIRR and BMXIRR from the IRR file are blank. XIRR covers 2 of 3 holdings on this line: 1 holding has no flow in the IRR file.',
+      'Grand Total: XIRR is NA. Its holdings with transactions hold 77% of its value, under 90%.',
+      'Grand Total: BMXIRR is NA. Its holdings with benchmark flows hold 31% of its value, under 90%.',
     ]);
-    assert.deepEqual(b!.notes, ['Grand Total: XIRR and BMXIRR from the IRR file are blank. XIRR covers 1 of 3 holdings on this line: 2 holdings have no flow in the IRR file.']);
+    assert.deepEqual(b!.notes, ['Grand Total: XIRR and BMXIRR are NA. Its holdings with transactions hold 24% of its value, under 90%.']);
   });
 
   test('the client sheet: the blank cell\'s status and the reason among its notes (the same rows as the screen)', () => {
@@ -153,7 +154,7 @@ describe('CR-0028: syn-standard with the irr-standard transactions file', () => 
     assert.equal(eq.cells.xirr.text.replace(/[^0-9.%]/g, ''), '7.76%');
     assert.equal(eq.cells.xirr.marker, 'p');
     assert.ok(eq.markers.includes(DAGGER));
-    assert.ok(c.notes.includes(`${DAGGER} XIRR and BMXIRR of the holdings with transactions only: Equity on 92% of its value; Equity / Mutual Funds on 92% of its value.`), JSON.stringify(c.notes));
+    assert.ok(c.notes.includes(`${DAGGER} XIRR and BMXIRR of the holdings with transactions only: Equity on 92% of its value; Equity / Mutual Funds on 92% of its value; Grand Total on 96% of its value.`), JSON.stringify(c.notes));
   });
 });
 
@@ -212,7 +213,7 @@ describe('the follow-up\'s financial review (27 Nov 2026): S1 to S4', () => {
     const a = buildHoldingsVM({ ...review, holdings } as Review).clients.find((c) => c.title === 'Sample Client A')!;
     const eq = a.sheet.rows.find((r) => r.level === 'asset' && r.label === 'Equity')!;
     assert.ok(eq.xirr.kind === 'missing' && eq.xirr.status === STATUS.NOT_COMPARABLE);
-    assert.ok(a.notes.some((x) => /^Equity, Equity \/ Mutual Funds: XIRR and BMXIRR are blank\. A holding on the row has a negative market value/.test(x)), JSON.stringify(a.notes));
+    assert.ok(a.notes.some((x) => /^Equity, Equity \/ Mutual Funds, Grand Total: XIRR and BMXIRR are NA\. A holding on the row has a negative market value/.test(x)), JSON.stringify(a.notes));
   });
 
   test('M1, restored for the sleeve rule (CR-0028 round 2, V-217): a holding whose own flows give no rate is never pooled into a figure', () => {
@@ -231,7 +232,7 @@ describe('the follow-up\'s financial review (27 Nov 2026): S1 to S4', () => {
       const eq = a.rows.find((r) => r.level === 'asset' && r.name === 'Equity')!;
       assert.doesNotMatch(eq.cells.xirr.text + eq.cells.bmXirr.text, /[0-9]/, 'a dash, never a figure');
       const bm = deck ? 'benchmark XIRR' : 'BMXIRR';
-      assert.ok(a.notes.includes(`Equity, Equity / Mutual Funds: XIRR and ${bm} are blank. Its holdings with transactions hold 58% of its value, under 90%; the transactions of 1 of its holdings give no rate of return, so they do not count.`), JSON.stringify(a.notes));
+      assert.ok(a.notes.includes(`Equity, Equity / Mutual Funds: XIRR and ${bm} are NA. Its holdings with transactions hold 58% of its value, under 90%; the transactions of 1 of its holdings give no rate of return, so they do not count.`), JSON.stringify(a.notes));
     }
     /* with the Flexi Cap at a residual 0.05 Cr the Bluechip holds 92.6%: the figure is the Bluechip's own 10%, marked */
     const small = review.holdings.map((h) => (h.id === FLEXI && h.cmv.kind === 'value' ? { ...h, cmv: { ...h.cmv, v: 0.05 } } : h));

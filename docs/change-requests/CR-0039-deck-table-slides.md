@@ -10,12 +10,12 @@
 
 | Slide | Rule |
 | --- | --- |
-| C-45 How many funds do the same job | One slide, one table: Category, Number of Funds, Fund Names, Value, Share (two decimals, as on C-18; the screen and the workbook keep one). Most funds first, equal counts by value. A category of two or more funds is highlighted. One takeaway line. Where the names of a very long list do not fit the slide they are cut to "A, B and N more"; the count stays whole. The footnote says what the deck's Overlap Matrix slide shows of these funds: how many of them are on it when it is cut to the largest, whether a fund lacks a holdings list, and the hybrid funds left out (decision D315). Without that slide it says nothing of a matrix or of pairs. The note on the shading is the one that goes when room is short. The slide no longer draws its own copy of the matrix when the Overlap Matrix slide is unticked: the deck then has no matrix. The pairs, companies and reading tables stay on the screen and in the workbook |
-| C-24 Contributors and Laggards | One slide, two tables one above the other in the current dashboard's format, grown to fill the slide. Holdings that are not ranked are counted in the footnote with the reason ("2 holdings without an XIRR are not ranked."), only when there are any |
-| C-19 Mutual Fund Analysis | One slide, every equity fund in one table with its category in a column, the benchmarks in a block at the bottom. The category average rows go; the footnote says that a colour is against the category average. A long list tightens to 9 pt and to narrower cell margins before it takes a second slide |
+| C-45 How many funds do the same job | One slide, one table: Category, Number of Funds, Fund Names, Value, Share (two decimals, as on C-18; the screen and the workbook keep one). Most funds first, equal counts by value. A category of two or more funds is highlighted. One takeaway line. Where the names of a very long list do not fit the slide they are cut to "A, B and N more"; the count stays whole. The footnote says what the deck's Overlap Matrix slide shows of these funds: how many of them are on it when it is cut to the largest, whether a fund lacks a holdings list, and the hybrid funds left out (decision D315), whether or not they are ticked on the screen (CR-0036 opens the matrix without them). Without that slide it says nothing of a matrix or of pairs. The note on the shading is the one that goes when room is short. The slide no longer draws its own copy of the matrix when the Overlap Matrix slide is unticked: the deck then has no matrix. The pairs, companies and reading tables stay on the screen and in the workbook |
+| C-24 Contributors and Laggards | One slide, two tables one above the other in the current dashboard's format, grown to fill the slide. What each list leaves out is counted in the footnote with the reason, only when there is any: "Contributors: 2 holdings without an XIRR are not ranked."; "Laggards: 1 liquid or overnight fund and 2 index funds or ETFs are not ranked." The laggards are CR-0036's: the lines behind their benchmark, furthest first, with the difference in the last column (in bps under 1%); one ranked on its 3Y or 1Y return is marked, and the footnote says what the mark means |
+| C-19 Mutual Fund Analysis | One slide, every equity fund in one table with its category in a column, the benchmarks in a block at the bottom. The category average rows go; the footnote says that a colour is against the average of the active funds of the fund's category and, when the slide has one, that index funds and ETFs are not compared with them and have no colour (CR-0036). A long list tightens to 9 pt and to narrower cell margins before it takes a second slide |
 | C-21 Holdings | One table a client, 11 to 14 pt. The header row and the Grand Total on every page. "NA" and its note only on a page that has one. The title (decision D314, for the owner to overturn): in the deck of a review of one client "Portfolio Holdings" with the name chosen for the review, or no name when none is chosen (CR-0037); in a review of several clients, and in the deck of one client's or distributor's scope, each table's title names its own client, so that the tables can be told apart (the section label did so before) |
 | C-22, C-23 Performance | One table an asset group; up to three short groups share a slide. The figures without the percent sign, which the footnote states. A mark and its note only on the slide where the mark stands. A group with no fund to compare takes no slide. The last slides' footnote counts the holdings that are in no table ("3 holdings (Rupee bonds and NCDs) have no performance table."); C-23 names the proposed funds that have no row ("No performance data for: ..."), and ends in a count when the names do not fit; the list is cut before it takes away the basis of the returns, the "NA" note, a mark's note or the benchmarks' date. A table's own holdings with no returns are named under it, or counted ("8 holdings are not matched to the return data, so their returns are not shown.") when the names do not fit |
-| C-12, C-20, C-25 | The same table style and fit. Still analyst toggles, off by default. C-25: the total on every page, and a group that runs over a page has its row repeated at the top of the next |
+| C-12, C-20, C-25 | The same table style and fit. Still analyst toggles, off by default. C-25: a scheme with no ratio for the plan held reads NA and is in the table (CR-0036); the total on every page, and a group that runs over a page has its row repeated at the top of the next |
 
 On all of them: "NA" or "-" for an empty value, no em or en dash, two lines of footnote at most, empty slide notes, no text box
 but the title, the takeaway line and the footnote.
@@ -36,7 +36,7 @@ Also gone from the slides, and still on the screen:
 - **C-22:** the names of the holdings that have no performance table (the slide counts them); the reasons and the benchmark note of a
   group that has no row (the slide counts its holdings).
 - **C-23:** "Already held in this portfolio: ..."; the money of a proposed fund that has no performance record.
-- **C-12:** the profile line under the title; the basis of Equity and of Debt; "the whole book's weighted cost on the Regular plan"; the
+- **C-12:** the profile line under the title; the basis of Equity and of Debt; "the whole book's weighted cost (each fund at the plan it is held in)"; the
   reason of each row that is not computed (among them "BBB and below in AA & below") and the definition of one scheme. Such a row prints
   NA, and the footnote says "NA: not available".
 - **C-25:** the expense ratio in % (the same figure as the bps tile).
@@ -50,10 +50,10 @@ Also gone from the slides, and still on the screen:
 
 ## Open
 
-- C-19's sentence on the colours is not true for Value funds, which are compared with the Contra funds' average, until batch 2 (the data
-  corrections) is merged. This batch is released after it, and the sentence then names the active funds of the category.
+Nothing. CR-0036 is merged into this batch: a Value fund is compared with the active Value funds, and the sentence on the colours of C-19
+says so.
 
 ## Tests
 
 `tests/exports/pptx/c12-*`, `c19-*`, `c20-*`, `c21-*`, `c22-*`, `c24-*`, `c25-*`, `c44-c45-cio-pages.test.ts`; the expected gaps of
-`tests/acceptance/deck-client-ready.test.ts` go from 31 (main with CR-0038) to 18 and its object ceilings come down for nine slide types.
+`tests/acceptance/deck-client-ready.test.ts` go from 30 (main with CR-0036) to 19 and its object ceilings come down for nine slide types.

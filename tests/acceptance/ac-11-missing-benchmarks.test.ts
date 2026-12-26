@@ -229,8 +229,11 @@ describe('AC-11 bench-gaps: comparisons are left out where a side is missing', (
     assert.ok(fi.some((x) => x[part] === 'Note' && x[label] === OD4), 'the sheet');
     // both sides of the headline cover the one valid instrument: 1.25^(365/933) - 1 and 1.20^(365/933) - 1, over 2 flows
     const head = fi.find((x) => x[part] === 'Headline')!;
-    assert.ok(closeTo(head[fundX] as number, (Math.pow(1.25, 365 / 933) - 1) * 100), `fund side: ${String(head[fundX])}`);
-    assert.ok(closeTo(head[benchX] as number, (Math.pow(1.2, 365 / 933) - 1) * 100), `benchmark side: ${String(head[benchX])}`);
+    // CR-0036: that instrument holds under 90% of the value, so the headline has no XIRR; the instrument's own line has both
+    assert.deepEqual([head[fundX] ?? null, head[benchX] ?? null], [null, null]);
+    const line = fi.find((x) => x[0] === 'Family' && x[part] === 'Tree' && x[2] === 'Instrument')!;
+    assert.ok(closeTo(line[fundX] as number, (Math.pow(1.25, 365 / 933) - 1) * 100), `fund side: ${String(line[fundX])}`);
+    assert.ok(closeTo(line[benchX] as number, (Math.pow(1.2, 365 / 933) - 1) * 100), `benchmark side: ${String(line[benchX])}`);
     assert.equal(head[flows], 2, 'the two flows of the one valid instrument (the excluded instrument adds none)');
     // the tree holds the valid instrument only
     const tree = fi.filter((x) => x[0] === 'Family' && x[part] === 'Tree' && x[2] === 'Instrument').map((x) => x[label]);

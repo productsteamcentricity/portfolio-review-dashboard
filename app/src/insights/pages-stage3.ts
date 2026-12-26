@@ -247,7 +247,8 @@ function pointsPage(input: Stage3PageInput): Stage3Page {
     const { positives: pos, supporting: sup } = pr.leftOut;
     const fw = (k: number): string => plural(k, 'finding', 'findings');
     // W-238 (F9): plain words: a finding under the size that raises a point, never one "below the floors"
-    const left = pos > 0 && sup > 0 ? say('{count:pos} {text:fw} on what is right and {count:sup} under the size that raises a point are not listed.', { pos, sup, fw: fw(pos) })
+    // CR-0036: the same count twice on the page does not open two sentences alike
+    const left = pos > 0 && sup > 0 ? say(pos === points.length ? 'Not listed: {count:pos} {text:fw} on what is right and {count:sup} under the size that raises a point.' : '{count:pos} {text:fw} on what is right and {count:sup} under the size that raises a point are not listed.', { pos, sup, fw: fw(pos) })
       : pos > 0 ? say('{count:pos} {text:fw} on what is right {text:be} not listed.', { pos, fw: fw(pos), be: plural(pos, 'is', 'are') })
         : sup > 0 ? say('{count:sup} {text:fw} under the size that raises a point {text:be} not listed.', { sup, fw: fw(sup), be: plural(sup, 'is', 'are') }) : null;
     if (left) items.push(left);
@@ -336,9 +337,10 @@ function methodologyPage(input: Stage3PageInput): Stage3Page {
   if (gs.length > 0 || small > 0) {
     const iw = gs.length === 1 ? 'input is' : 'inputs are';
     const it = gs.length > 0 && small > 0 ? say(`In all, {count:n} {text:iw} not on file, and ${smallWords}.`, { n: gs.length, iw, k: small })
-      : gs.length > 0 ? say('In all, {count:n} {text:iw} not on file.', { n: gs.length, iw })
-        : small === 1 ? blank('One small difference from the IPS limits is shown in the IPS section and not discussed here.')
-          : say(`${smallWords.charAt(0).toUpperCase()}${smallWords.slice(1)}.`, { k: small });
+      : gs.length > 1 ? say('In all, {count:n} {text:iw} not on file.', { n: gs.length, iw })
+        : gs.length === 1 ? null // CR-0036: the one input is the table's one row; a count of one says nothing more
+          : small === 1 ? blank('One small difference from the IPS limits is shown in the IPS section and not discussed here.')
+            : say(`${smallWords.charAt(0).toUpperCase()}${smallWords.slice(1)}.`, { k: small });
     // within the page's four sentences: when the small differences are in it, it keeps the last place (as in V-215 F2)
     if (it) { if (small > 0 && items.length >= STAGE3_OWN_SENTENCES) items[STAGE3_OWN_SENTENCES - 1] = it; else items.push(it); }
   }

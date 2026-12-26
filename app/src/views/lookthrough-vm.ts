@@ -136,6 +136,8 @@ export type EquityVM = LtBlockVM & {
 
 /** W-32: a value-weighted average of the debt screen (yield, duration) with what it is measured on. */
 export type LtDebtAverage = {
+  /** The figure's name with its basis (CR-0036). */
+  label: string;
   figure: Figure;
   /** W-33: the market value the weights rest on (the engine's DebtAverage.base). */
   base: Figure;

@@ -97,8 +97,8 @@ export const D6_CLAUSES: ClauseSet<D6View> = {
     { id: 'd6.n.peers', fits: (v) => v.few, sentences: ['Fewer than {count:minPeers} other funds of the same index have both returns on file, so the gap is read against the fee alone, as reported in the returns table.'] },
   ],
   implication: [
-    { id: 'd6.i.follow', fits: (v) => v.beyond && v.one, sentences: ['On {share:sh} of the portfolio, the fund bought to follow an index gives back more than its fee explains, and more than the other funds on that index.'] },
-    { id: 'd6.i.followMany', fits: (v) => v.beyond && v.many, sentences: ['On {share:sh} of the portfolio, the funds bought to follow an index give back more than their fees explain, and more than the other funds on those indexes.'] },
+    { id: 'd6.i.follow', fits: (v) => v.beyond && v.one, sentences: ['On {share:sh} of the portfolio, the gap is the fund\'s cost and tracking difference; it is wider than the other funds on that index show.'] },
+    { id: 'd6.i.followMany', fits: (v) => v.beyond && v.many, sentences: ['On {share:sh} of the portfolio, the gaps are the funds\' cost and tracking difference; they are wider than the other funds on those indexes show.'] },
     { id: 'd6.i.alike', fits: (v) => v.alike, sentences: ['On {share:sh} of the portfolio the gap comes with the index, not with the fund chosen: the other funds of that index show it too.'] },
     { id: 'd6.i.onePeriod', fits: (v) => v.onePeriod, sentences: ['On {share:sh} of the portfolio the gap is beyond the fee on both periods and wider than the other funds of that index show on one period only: one period is not enough to call it the fund\'s own.'] },
     { id: 'd6.i.few', fits: (v) => !v.beyond && !v.alike && !v.onePeriod, sentences: ['On {share:sh} of the portfolio the gap is beyond the fee; whether it is the fund\'s own or the cost of tracking the index is to be confirmed against other funds of that index.'] },

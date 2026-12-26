@@ -116,28 +116,21 @@ export function runLegacy(input: SbsInput): SbsSide {
   } else {
     notes.push('legacy: no IRR file; holding XIRRs are the base file\'s, and the family XIRR is not computed.');
   }
-  // A client's Grand Total row carries the client's transaction XIRR only when the IRR file is active and irrCli resolves
-  // the client (index.html :2348); otherwise it is the market-value-weighted average of the holdings' XIRRs (its xcov
-  // coverage is then set), which is not an XIRR scope and is not compared (financial review of 5a39d92, finding 2).
-  const weighted: string[] = [];
+  // A client's XIRR is the Fund IRR sheet's client row, every transaction of the client's in the IRR file. Its Grand Total row is
+  // another figure since CR-0036 (item 8): the holdings held today, pooled, on both dashboards (tests/parity/grand-total.parity.test.ts).
+  const without: string[] = [];
   for (const c of (m.irrActive ? m.clients ?? [] : []) as Any[]) {
-    const g = (c.rows as Any[]).find((r) => r.level === 'grand');
-    if (!g) continue;
-    if (g.xcov != null) { weighted.push(String(c.name)); continue; }
-    // the extra check of CR-0028: for a client joined by its exact name the Grand Total is the Fund IRR sheet's client row
-    if (c.irrJoin === 'exact') {
-      const f = (m.irr as Any[]).find((r) => r.level === 1 && String(r.label).trim().toLowerCase() === String(c.name).trim().toLowerCase());
-      const off = (a: Any, b: Any) => (a == null) !== (b == null) || (a != null && Math.abs(a / 100 - b) > 1e-12);
-      if (f && (off(g.xirr, f.fund) || off(g.bmxirr, f.bench))) throw new Error(`legacy: the Grand Total of ${String(c.name)} is not its Fund IRR sheet row`);
-    }
-    scopes.push({ key: `client | ${labelKey(c.name)}`, kind: 'client', label: String(c.name), xirr: g.xirr == null ? null : g.xirr / 100, bmxirr: g.bmxirr == null ? null : g.bmxirr / 100 });
+    const lab = (x: Any): string => String(x).trim().toLowerCase();
+    const f = c.irrJoin === 'exact' || c.irrJoin === 'variant' ? (m.irr as Any[]).find((r) => r.level === 1 && (c.irrJoin === 'exact' ? lab(r.label) === lab(c.name) : lab(r.label).includes(lab(c.name)))) : null;
+    if (!f) { without.push(String(c.name)); continue; }
+    scopes.push({ key: `client | ${labelKey(c.name)}`, kind: 'client', label: String(c.name), xirr: num(f.fund), bmxirr: num(f.bench) });
   }
-  if (weighted.length) notes.push(`legacy: ${weighted.length} client(s) without a transaction XIRR from the IRR file (their Grand Total is a weighted average and is not compared): ${weighted.join(', ')}.`);
+  if (without.length) notes.push(`legacy: ${without.length} client(s) with no transactions in the IRR file (no client XIRR): ${without.join(', ')}.`);
   notes.push('legacy: there is no adviser (distributor) XIRR in the live page (E-142 is new); the new build\'s adviser XIRRs have no reference here.');
 
   const contributions: SbsContribution[] = [];
   for (const list of ['contributors', 'laggards', 'drags'] as const) {
-    ((m.contribLag?.[list] ?? []) as Any[]).forEach((x, i) => contributions.push({ key: `${list} | ${labelKey(x.name)}`, list, rank: i + 1, cmvCr: x.cmv, contribPp: x.contrib }));
+    ((m.contribLag?.[list] ?? []) as Any[]).forEach((x, i) => contributions.push({ key: `${list} | ${labelKey(x.name)}`, list, rank: i + 1, cmvCr: x.cmv, contribPp: list === 'laggards' ? x.gap : x.contrib }));
   }
 
   return { engine: 'legacy', holdings, performance, scopes, contributions, notes };

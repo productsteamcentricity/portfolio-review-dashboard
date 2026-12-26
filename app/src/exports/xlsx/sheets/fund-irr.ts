@@ -11,7 +11,7 @@
 // own column, never under Allocation (R5).
 // Columns: Scope | Part | Level | Label | Fund XIRR (%) | Fund XIRR Status | Benchmark XIRR (%) | Benchmark XIRR Status |
 // Benchmark | Flows | Allocation (%) | Allocation Status | Share of Money Paid In (%) | Share of Money Paid In Status |
-// Contribution (pp) | Contribution Status | Holdings | Redeemed | Role | Note.
+// Contribution (pp) | Contribution Status | Less Benchmark (pp) | Less Benchmark Basis | Holdings | Redeemed | Role | Note.
 
 import type { BuildContext } from '../overview-workbook.ts';
 import type { CellSpec, SheetSpec, StyleSpec } from '../spec.ts';
@@ -28,7 +28,7 @@ const INT: StyleSpec = { fmt: 'int', align: 'right' };
 
 const COLUMNS = [
   'scope', 'part', 'level', 'label', 'fund', 'fundStatus', 'bench', 'benchStatus', 'benchmark', 'flows', 'allocation',
-  'allocationStatus', 'paidIn', 'paidInStatus', 'contribution', 'contributionStatus', 'holdings', 'redeemed', 'role', 'note',
+  'allocationStatus', 'paidIn', 'paidInStatus', 'contribution', 'contributionStatus', 'against', 'againstBasis', 'holdings', 'redeemed', 'role', 'note',
 ] as const;
 type Col = (typeof COLUMNS)[number];
 type Row = Partial<Record<Col, CellSpec>>;
@@ -80,7 +80,8 @@ export function fundIrrSheet(ctx: BuildContext, vm: ReturnsVM): SheetSpec {
       const [p, ps] = figureCells(c.contribution, PP);
       push({
         scope, part: strCell('Contribution'), level: strCell('Instrument'), label: strCell(c.label), fund: x, fundStatus: xs, allocation: al,
-        allocationStatus: als, contribution: p, contributionStatus: ps, role: strCell(c.roleText), note: strCell(s.method),
+        allocationStatus: als, contribution: p, contributionStatus: ps,
+        ...(c.against ? { against: figureCells(c.against, PP)[0], againstBasis: strCell(/\((3Y|1Y)\)$/.exec(c.against.display.text)?.[1] ?? 'XIRR') } : {}), role: strCell(c.roleText), note: strCell(s.method),
       });
     }
 
@@ -119,6 +120,8 @@ export function fundIrrSheet(ctx: BuildContext, vm: ReturnsVM): SheetSpec {
       { header: 'Share of Money Paid In Status', key: 'paidInStatus', width: 30 },
       { header: 'Contribution (pp)', key: 'contribution', width: 16, style: PP },
       { header: 'Contribution Status', key: 'contributionStatus', width: 30 },
+      { header: 'Less Benchmark (pp)', key: 'against', width: 18, style: PP },
+      { header: 'Less Benchmark Basis', key: 'againstBasis', width: 18 },
       { header: 'Holdings', key: 'holdings', width: 9, style: INT },
       { header: 'Redeemed', key: 'redeemed', width: 10 },
       { header: 'Role', key: 'role', width: 18 },
@@ -128,7 +131,7 @@ export function fundIrrSheet(ctx: BuildContext, vm: ReturnsVM): SheetSpec {
     rowStyles,
     freeze: { rows: 1, cols: 0 },
     filter: true,
-    conditional: [{ kind: 'negative-red', columns: ['fund', 'bench', 'contribution'] }],
+    conditional: [{ kind: 'negative-red', columns: ['fund', 'bench', 'contribution', 'against'] }],
   };
   for (const r of recorded) ctx.record(r.figure, sheet, r.column, r.row);
   return sheet;

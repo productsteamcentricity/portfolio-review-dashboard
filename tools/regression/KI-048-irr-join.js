@@ -13,12 +13,12 @@
 
    CR-0028 (22 Dec 2026, the owner's rulings "Compute a true XIRR" and "Covered
    part above 90%") replaces the subtotal definition below for the asset and
-   product rows; the Grand Total keeps its definition (23 Dec 2026, "Keep the
-   Grand Total as it is today"). An asset or product row of several holdings pools the flows of its holdings that resolve to an IRR instrument
+   product rows, and since CR-0036 (the owner's brief of 26 Dec 2026, item 8, in
+   place of his ruling of 23 Dec) for the Grand Total. An asset, product or Grand Total row
+   of several holdings pools the flows of its holdings that resolve to an IRR instrument
    (still by client + instrument, never by the IRR file's labels), shown when
    they hold at least 90% of its CMV; a row of one holding is that holding's
-   figure; instruments of no holding are in no asset or product row (the Grand
-   Total and the Fund IRR sheet keep them) and are counted in the § note. expected() below reads that rule; the
+   figure; instruments of no holding are in no row (the Fund IRR sheet keeps them) and are counted in the § note. expected() below reads that rule; the
    label checks of round 2 now check that such instruments move no row.
 
    The definition of round 2 (before CR-0028; OD-4 is not decided by it):
@@ -113,10 +113,10 @@ function variant(o) {
   return { irr, m };
 }
 
-/* CR-0028 (the owner's rulings of 22 and 23 Dec 2026): the Grand Total takes all flows; every other row of several holdings is the XIRR of the pooled flows of its
+/* CR-0028 (the owner's rulings of 22 and 23 Dec 2026): every row of several holdings, the Grand Total included since CR-0036, is the XIRR of the pooled flows of its
    holdings that resolve to an IRR instrument (by name in the synthetic book), each instrument once, shown when they hold
    at least 90% of the row's CMV; a row of one holding is that holding's figure. Instruments no holding resolves to are in
-   no asset or product row (the Grand Total and the Fund IRR sheet keep them). Before CR-0028 they were placed by the IRR file's labels (KI-048 round 2). */
+   no row (the Fund IRR sheet keeps them). Before CR-0028 they were placed by the IRR file's labels (KI-048 round 2). */
 function expected(v) {
   const out = [];
   v.m.clients.forEach(cl => {
@@ -129,8 +129,7 @@ function expected(v) {
       if (r.level === 'item') return;
       const hs = hold.filter(h => (r.level === 'grand' || h.asset === curA) && (r.level !== 'product' || h.product === r.label));
       let tx = null, tb = null, n = 0;
-      if (r.level === 'grand') { n = ins.length; const x = myXirr(fF), y = myXirr(fB); tx = x == null ? null : x * 100; tb = y == null ? null : y * 100; }
-      else if (hs.length === 1) { n = 1; tx = hs[0].xirrFrac == null ? null : hs[0].xirrFrac * 100; tb = hs[0].bmxirrFrac == null ? null : hs[0].bmxirrFrac * 100; }
+      if (hs.length === 1) { n = 1; tx = hs[0].xirrFrac == null ? null : hs[0].xirrFrac * 100; tb = hs[0].bmxirrFrac == null ? null : hs[0].bmxirrFrac * 100; }
       else {
         /* CR-0028 round 2: per side, a holding is covered only when its own flows on that side give a rate; the share
            in whole paisa (exactly 90% is in) */
@@ -279,9 +278,9 @@ blankRow('redeemed + unresolved: Client A Equity / Mutual Funds', find(SG, A, 'p
 treeEqual('consistent labels (the rows equal the Fund IRR rows when every instrument is a holding)', variant({}));
 workbookEqual('consistent labels', variant({}));
 const clG = vG.m.clients.find(c => c.name === A), nG = clG.irrNote;
-ok(has(nG, '2 instruments not held or not matched to a holding count in the Grand Total and in no asset or product row ' + flowsOf(vG, A, [EXITED, RENAMED]) + ')') &&
+ok(has(nG, '2 instruments not held or not matched to a holding are in no row ' + flowsOf(vG, A, [EXITED, RENAMED]) + ')') &&
    vG.m.clients.find(c => c.name === B).irrNote == null && /under 90%/.test(clG.covNote || ''),
-  'redeemed + unresolved: Client A\'s § note gives the count and rupee flows of the instruments only in the Grand Total, Client B has none (' + nG + ' | ' + clG.covNote + ')');
+  'redeemed + unresolved: Client A\'s § note gives the count and rupee flows of the instruments in no row, Client B has none (' + nG + ' | ' + clG.covNote + ')');
 const flexItem = clG.rows.find(r => r.level === 'item' && r.label === flexi), flexPlan = fx.book.find(h => h.client === A && h.name === flexi);
 ok(has(nG, '1 holding (' + cmvShare(A, [flexi]) + ') matches no instrument in the IRR file and shows the base file\'s XIRR/BMXIRR') &&
    flexItem && same(flexItem.xirr, flexPlan.g * 100) && same(flexItem.bmxirr, flexPlan.gb * 100),
@@ -306,11 +305,11 @@ const SHA = find(SH, A, 'asset', 'Equity'), S0 = find(allExact('consistent label
 ok(SHA && S0 && same(SHA.row.xirr, S0.row.xirr) && same(SHA.row.bmxirr, S0.row.bmxirr),
   'CR-0028: instruments of no holding, however labelled, do not move a row (Client A Equity ' + f4(SHA && SHA.row.xirr) + ' as without them)');
 const nHA = vH.m.clients.find(c => c.name === A).irrNote, nHB = vH.m.clients.find(c => c.name === B).irrNote;
-ok(has(nHA, '3 instruments not held or not matched to a holding count in the Grand Total and in no asset or product row ' + flowsOf(vH, A, [X1, X2, X3]) + ')') &&
-   has(nHA, '1 benchmark series with no fund transactions counts only in the Grand Total BMXIRR'),
-  'Client A\'s § note counts the instruments only in the Grand Total with their flows, and the benchmark-only series (' + nHA + ')');
-ok(has(nHB, '1 instrument not held or not matched to a holding counts in the Grand Total and in no asset or product row ' + flowsOf(vH, B, [X4]) + ')'),
-  'Client B\'s § note counts its instrument only in the Grand Total (' + nHB + ')');
+ok(has(nHA, '3 instruments not held or not matched to a holding are in no row ' + flowsOf(vH, A, [X1, X2, X3]) + ')') &&
+   has(nHA, '1 benchmark series with no fund transactions is in no row'),
+  'Client A\'s § note counts the instruments in no row with their flows, and the benchmark-only series (' + nHA + ')');
+ok(has(nHB, '1 instrument not held or not matched to a holding is in no row ' + flowsOf(vH, B, [X4]) + ')'),
+  'Client B\'s § note counts its instrument in no row (' + nHB + ')');
 
 /* ---- E: a bucket none of whose holdings has IRR transactions ---- */
 console.log('--- no IRR transactions for Client A\'s PMS holding ---');
@@ -363,7 +362,7 @@ const EMU = 914400;
     ok(!!clE.irrNote && cs.some(r => r && r[0] === clE.irrNote), 'workbook: the client sheet carries the IRR footnote');
     const pmsX = cs.find(r => r && r[0] === 'PMS');
     const eqX = cs.find(r => r && r[0] === 'Equity');
-    ok(pmsX && typeof pmsX[7] === 'number' && eqX && (eqX[7] == null || eqX[7] === '—'), 'workbook: the PMS row (one holding) prints its figure, the Equity row a dash (CR-0028)');
+    ok(pmsX && typeof pmsX[7] === 'number' && eqX && eqX[7] === 'NA', 'workbook: the PMS row (one holding) prints its figure, the Equity row NA (CR-0036)');
   } catch (e) { ok(false, 'workbook builds: ' + (e && e.message)); }
   try {
     /* the longest note this file builds (Client A, label placement), on every holdings slide of that client */

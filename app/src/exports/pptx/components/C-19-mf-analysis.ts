@@ -1,7 +1,7 @@
 // C-19 Mutual fund analysis (parity row E-63; U-30; CR-0039, the owner's brief of 26 Dec 2026, C10): ONE slide, every equity
 // mutual fund in one table with its category, and the benchmarks of those categories in a block at the bottom, each once. The
-// rows of the category averages are not printed; a figure is green or red against the average of its fund's own category, which
-// the footnote says. The figures and the colours are the view-model's (views/mfa-vm.ts `slides.c19`); nothing here computes one.
+// rows of the category averages are not printed; a figure is green or red against the average of the active funds of its
+// fund's own category (CR-0036), which the footnote says; an index fund or ETF is not compared and has no colour. The figures and the colours are the view-model's (views/mfa-vm.ts `slides.c19`); nothing here computes one.
 
 import type { C19Category, C19Row } from '../../../views/mfa-vm.ts';
 import { SLIDE_COLS } from '../../../views/mfa-vm.ts';
@@ -24,12 +24,14 @@ export const C19_LAYOUT = {
   textBoxBudget: 3,
 } as const;
 export const C19_SIZES = { dense: true, roles: {} } as const satisfies SizeDeclaration;
-export const C19_LEGEND = "Green: better than the average of the fund's category; red: worse (for Beta, SD and Down Cap., lower is better).";
+export const C19_LEGEND = "Green: better than the average of the active funds of its category; red: worse (for Beta, SD and Down Cap., lower is better).";
+/** Printed when the slide has such a fund. */
+export const C19_PASSIVE = 'Index funds and ETFs are not compared with active funds and have no colour.';
 export const C19_WEIGHT = "Wt %: share of the fund's category.";
 
 /** The screen's sentence on the fund ages with what this slide's cells print for the figures it leaves out: NA. */
 export const c19AgeLine = (screen: string | null): string => (screen ?? '').replace(/rolling returns not shown/, () => 'rolling returns NA')
-  .replace(/shown blank rather than assumed eligible/, () => 'risk ratios and rolling returns NA');
+  .replace(/shown blank rather than assumed eligible/, () => 'risk ratios and rolling returns NA').replace(/shown as \u2014/, () => 'shown as NA');
 
 export type C19Figure = { page: number; row: number; cell: string; text: string; tone: string | null };
 export type C19Result = { pages: number; overflowNotes: string[]; figures: C19Figure[]; footnotes: string[]; charts: [] };
@@ -62,7 +64,7 @@ export function renderC19(pptx: PptxPresentation, source: readonly C19Category[]
     cells: (l) => ({ texts: l.texts }), kinds: { isTotal: () => false, isGroupHeader: () => false },
   });
   const footnote = clientFootnote([
-    cats[0]?.dates ?? '', C19_LEGEND, C19_WEIGHT, lines.some((l) => l.texts.includes(DECK_EMPTY.unknown)) ? NA_NOTE : '', c19AgeLine(opts.ageLine),
+    cats[0]?.dates ?? '', C19_LEGEND, cats.some((c) => c.pages.some((p) => p.some((r) => r.passive))) ? C19_PASSIVE : '', C19_WEIGHT, lines.some((l) => l.texts.includes(DECK_EMPTY.unknown)) ? NA_NOTE : '', c19AgeLine(opts.ageLine),
   ], measure).text;
   const figures: C19Figure[] = [];
   table.pages.forEach((page, p) => {

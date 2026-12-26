@@ -46,13 +46,9 @@ export function c24Included(vm: ReturnsVM | null | undefined): boolean {
   return !!vm && vm.scopes.length > 0;
 }
 
-/** CR-0036 gives a laggard's row its return against its benchmark and the list the head of that column. */
-type Ranked = ReturnsContributionRow & { against?: Figure };
-const against = (r: ReturnsContributionRow, list: ReturnsList): Figure | undefined => (list.id === 'laggards' ? (r as Ranked).against : undefined);
-const lastHead = (list: ReturnsList): string => {
-  const head = (list as ReturnsList & { lastHead?: string }).lastHead;
-  return head !== undefined && list.rows.some((r) => against(r, list)) ? headText(head) : 'Contribution (%)';
-};
+/** CR-0036: a laggard is ranked by its return against its benchmark, which the list's last column shows. */
+const against = (r: ReturnsContributionRow, list: ReturnsList): Figure | undefined => (list.id === 'laggards' ? r.against : undefined);
+const lastHead = (list: ReturnsList): string => (list.rows.some((r) => against(r, list)) ? headText(list.lastHead) : 'Contribution (%)');
 
 export const c24Headers = (scope: Pick<ReturnsScopeVM, 'unitHeader'>, list: ReturnsList): string[] =>
   ['Instrument', headText(`Market Value ${scope.unitHeader ?? '(Cr.)'}`), '% Allocation', 'Fund XIRR (%)', lastHead(list)];
@@ -77,6 +73,8 @@ export function c24Band(list: ReturnsList): string {
 export const c24EmptyText = (list: ReturnsList): string => deckText(list.emptyText === NO_CONTRIBUTOR_TEXT ? NO_CONTRIBUTOR_DECK_TEXT : list.emptyText);
 
 export const C24_METHOD = 'Contribution = % allocation x XIRR: an approximation, not an attribution.';
+/** Where a laggard is ranked by a return of the Performance table, its figure says which. */
+export const C24_MARKED = "(3Y) or (1Y): that return less the category benchmark's.";
 export const C24_SOURCE_IRR = 'XIRR: computed from the transactions file.';
 export const C24_SOURCE_BASE = 'XIRR: as given in the portfolio file.';
 export const C24_SOURCE_MIXED = 'XIRR: computed from the transactions file; as given in the portfolio file for holdings without transactions.';
@@ -118,7 +116,7 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   const texts = lists.flatMap((l) => l.rows.flatMap((r) => c24Texts(r, l)));
   const footnote = clientFootnote([
     opts.asOnText ? `Portfolio as on ${opts.asOnText}.` : '', scope.kind === 'family' ? '' : `${scope.pickerLabel}.`,
-    scope.notRankedText ?? '', rows.length > 0 ? C24_METHOD : '', opts.sourceSentence ? sourceOf(rows, scope.notes.some((x) => x.id === REFUSED_JOINS_NOTE)) : '', texts.includes('NA') ? NA_NOTE : '',
+    scope.notRankedText ?? '', scope.laggardsNotRankedText ?? '', texts.some((t) => /\((3Y|1Y)\)$/.test(t)) ? C24_MARKED : '', lists.some((l) => l.id === 'contributors' && l.rows.length > 0) ? C24_METHOD : '', opts.sourceSentence ? sourceOf(rows, scope.notes.some((x) => x.id === REFUSED_JOINS_NOTE)) : '', texts.includes('NA') ? NA_NOTE : '',
   ], measure).text;
   const figures: C24Figure[] = [];
   const spanned = (text: string, fill: ColourToken, ink: ColourToken, bold: boolean): PptxTableCell[] => {

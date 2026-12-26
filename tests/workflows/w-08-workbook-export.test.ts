@@ -386,7 +386,7 @@ describe('W-8 step 4: after an IRR sheet is added the returns the workbook print
     }
   });
 
-  test('syn-standard with irr-matched: every scope\'s headline on the Fund IRR sheet equals the screen\'s; Centricity 7.76% and 5.87% by hand', async () => {
+  test('syn-standard with irr-matched: every scope\'s headline on the Fund IRR sheet equals the screen\'s; Centricity has under 90% cover, its Bluechip 7.76% and 5.87% by hand', async () => {
     const { store, w } = open({ id: 'syn-standard', irr: true });
     await store.exportWorkbook();
     const wb = book(w);
@@ -405,11 +405,10 @@ describe('W-8 step 4: after an IRR sheet is added the returns the workbook print
       if (typeof bench === 'number') assert.equal(pctText(bench), sc.headline.bench.display.text, `${sc.pickerLabel} benchmark`);
       else assert.equal(sc.headline.bench.value.kind, 'missing', `${sc.pickerLabel}: a blank benchmark is a missing figure on screen`);
     }
-    // Hand-worked in w-02-irr.test.ts: the adviser Centricity's fund XIRR 7.7634% (7.76%), its benchmark 5.8658% (5.87%)
+    // Hand-worked in w-02-irr.test.ts: the one instrument of the adviser Centricity with transactions: fund XIRR 7.7634% (7.76%), its benchmark 5.8658% (5.87%)
     const c = returnsScopeOf(vm, vm.scopes.find((x) => x.pickerLabel === 'Adviser: Centricity')!.key)!;
-    assert.equal(c.headline.fund.display.text, '7.76%');
-    assert.equal(c.headline.bench.display.text, '5.87%');
-    const cr = heads.find((x) => x[col(fi, 'Label')] === 'Adviser: Centricity')!;
+    assert.deepEqual([c.headline.fund.display.text, c.headline.bench.display.text], ['—', '—']); // CR-0036
+    const cr = fi.find((x) => x[0] === 'Centricity' && x[col(fi, 'Part')] === 'Tree' && x[2] === 'Instrument')!;
     assert.equal(pctText(cr[col(fi, 'Fund XIRR (%)')] as number), '7.76%');
     assert.equal(pctText(cr[col(fi, 'Benchmark XIRR (%)')] as number), '5.87%');
   });

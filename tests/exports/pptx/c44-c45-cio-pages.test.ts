@@ -177,16 +177,18 @@ describe('C-45 how many funds do the same job', () => {
   /** A page of the funds with these keys. */
   const pageOf = (keys: string[]) => { const p = cioPage2VM(book('case-1'))!; assert.ok(p.mode === 'page'); return { ...p, funds: keys.map((key) => ({ ...p.funds[0]!, key })) }; };
   const keysOf = (from: number, to: number): string[] => Array.from({ length: to - from }, (_x, i) => `k${from + i}`);
-  const fundsOf = (n: number, product: (i: number) => string = () => 'MF') => Array.from({ length: n }, (_x, i) => ({ key: `k${i}`, product: product(i) }));
+  const fundsOf = (n: number, product: (i: number) => string = () => 'MF', hybrids: number[] = []) => Array.from({ length: n }, (_x, i) => ({ key: `k${i}`, label: `Made Up Fund ${i}`, hybrid: hybrids.includes(i), product: product(i) }));
 
   test('D315: the line on the Overlap Matrix slide, by hand: no hybrid fund, one, several; a fund without a holdings list', () => {
-    const line = (m: OverlapVM, page: string[], n: number): string | null => c45MatrixLine(m, pageOf(page), cambria, fundsOf(n));
+    const line = (m: OverlapVM, page: string[], n: number): string | null => c45MatrixLine(m, pageOf(page), cambria, fundsOf(n, undefined, m.hybridFundIndexes));
     const five = keysOf(0, 5);
     assert.equal(line(matrixOf(5), five, 5), C45_ON_C17);
     assert.equal(line(matrixOf(5), [...five, 'no list'], 5), 'The Overlap Matrix slide shows the overlap of these equity funds that have a holdings list.');
     assert.equal(line(matrixOf(6, { hybrids: [5] }), five, 6), 'The Overlap Matrix slide shows the overlap of these equity funds; pairs with Made Up Fund 5, a hybrid fund, are not on it.');
     assert.equal(line(matrixOf(6, { hybrids: [5] }), [...five, 'no list'], 6), 'The Overlap Matrix slide shows the overlap of these equity funds that have a holdings list; pairs with Made Up Fund 5, a hybrid fund, are not on it.');
     assert.equal(line(matrixOf(8, { hybrids: [5, 6, 7] }), five, 8), 'The Overlap Matrix slide shows the overlap of these equity funds; pairs with the 3 hybrid funds are not on it.');
+    // CR-0036: the matrix opens without the hybrid funds: those of the engine's list are named all the same
+    assert.equal(c45MatrixLine(matrixOf(5), pageOf(five), cambria, fundsOf(6, undefined, [5])), 'The Overlap Matrix slide shows the overlap of these equity funds; pairs with Made Up Fund 5, a hybrid fund, are not on it.');
     // no pair of this slide's funds on it, or a matrix that is not of the equity funds
     assert.equal(line(matrixOf(5), ['k0', 'no list', 'nor this'], 5), null);
     assert.equal(line(matrixOf(3, { hybrids: [0, 1] }), ['k2', 'k0'], 3), null);
@@ -195,7 +197,7 @@ describe('C-45 how many funds do the same job', () => {
   test('D315: a matrix that is cut says how many of this slide\'s funds it holds', () => {
     // 24 equity funds, the largest last and the closest pair the two largest: the slide holds k2 to k23
     const kind = (i: number): string => (i > 20 ? 'PMS' : i > 18 ? 'AIF' : 'MF');
-    const line = (m: OverlapVM, page: string[], product: (i: number) => string = kind): string | null => c45MatrixLine(m, pageOf(page), cambria, fundsOf(m.funds.length, product));
+    const line = (m: OverlapVM, page: string[], product: (i: number) => string = kind): string | null => c45MatrixLine(m, pageOf(page), cambria, fundsOf(m.funds.length, product, m.hybridFundIndexes));
     assert.equal(line(matrixOf(24), keysOf(0, 19)), 'The Overlap Matrix slide shows the 22 largest equity funds by value, PMS and AIF included; 17 of the 19 funds here are on it.');
     assert.equal(line(matrixOf(24), keysOf(2, 19)), 'The Overlap Matrix slide shows the 22 largest equity funds by value, PMS and AIF included; all 17 funds here are on it.');
     assert.equal(line(matrixOf(24), keysOf(0, 24), () => 'MF'), 'The Overlap Matrix slide shows the 22 largest equity funds by value; 22 of the 24 funds here are on it.');

@@ -9,7 +9,7 @@ import type { CioTest, DraftFinding, Guard } from '../finding.ts';
 import { evidenceClassOf } from '../finding.ts';
 import { D030, INSIGHT_DEFAULTS } from '../defaults.ts';
 import {
-  absent, asOfOf, bookOf, clean, clustersOf, derived, fundCr, fundRow, isEquityFund, meanOverlap, missingFact, pairRows,
+  absent, asOfOf, bookOf, clean, clustersOf, derived, fundCr, comparedPairs, fundRow, meanOverlap, missingFact,
   sharedCompanies,
 } from '../shared.ts';
 
@@ -27,9 +27,9 @@ export const CIO_A2: CioTest = {
     if ('missing' in book) return { kind: 'missing', missing: [book.missing] };
     if (facts.overlap.kind === 'missing') return { kind: 'missing', missing: [missingFact('overlap', facts.overlap)] };
     const funds = new Map(facts.funds.map((f) => [f.key, f]));
-    // W-205 (review item 7): one definition of a pair for page 1, page 2 and the overlap section's figures: the pairs of the
-    // equity funds (page 2's), each at the matrix's own figure; a hybrid fund's pairs are left out and the pages say so
-    const rows = pairRows(facts.overlap.v, funds).filter((p) => isEquityFund(funds.get(p.a)!) && isEquityFund(funds.get(p.b)!));
+    // W-205 (review item 7): one definition of a pair for page 1, page 2 and the overlap section's figures (CR-0036: shared.ts
+    // comparedPairs), each at the matrix's own figure; a hybrid fund's pairs are left out and the pages say so
+    const rows = comparedPairs(facts);
     if (rows.length === 0) return { kind: 'missing', missing: [absent('overlap', 'fewer than two funds with a company list', 'NOT APPLICABLE')] };
     const band = D030.pairHighPct;
     const inMatrix = new Set(rows.flatMap((p) => [p.a, p.b]));

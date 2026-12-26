@@ -69,14 +69,14 @@ describe('W-231 follow-up 1: a point names the part of the portfolio it is about
   });
   test('family-a client: the duration point names the debt funds, the duration, the profile\'s limit and the amount', () => {
     const ps = at(FA, 'family-a client 1');
-    assert.ok(points(ps).includes('Is a modified duration of 3.85 years on the Rs 1.35 Cr in debt funds, against the 3.00 years the Balanced profile allows, the rate sensitivity the family intends?'), points(ps).join(' | '));
+    assert.ok(points(ps).includes('Is a modified duration of 3.85 years on the Rs 1.35 Cr of debt held through funds, against the 3.00 years the Balanced profile allows, the rate sensitivity the family intends?'), points(ps).join(' | '));
     assert.ok(subjects(ps).includes('the debt funds'), subjects(ps).join(' | '));
     assert.ok(subjects(ps).includes('equity and debt'), subjects(ps).join(' | '));
   });
   test('sweep-1 client: the debt funds behind their benchmarks and the duration are stated as the matter, with their figures', () => {
     const t = points(at(SW, 'sweep-1 client 1'));
     assert.ok(t.includes('What explains the two debt funds, Rs 2.55 Cr, trailing their benchmarks over more than one period, by up to 88 basis points a year?'), t.join(' | '));
-    assert.ok(t.includes('Is a modified duration of 3.77 years on the Rs 4.39 Cr in debt funds, against the 3.00 years the Balanced profile allows, the rate sensitivity the family intends?'), t.join(' | '));
+    assert.ok(t.includes('Is a modified duration of 3.77 years on the Rs 4.39 Cr of debt held through funds, against the 3.00 years the Balanced profile allows, the rate sensitivity the family intends?'), t.join(' | '));
   });
   test('a bond held directly is read by its maturity year; a company inside its limits by how it is held; the credit band by its base', () => {
     assert.ok(points(at(FIX, 'LQ')).includes('Is it intended that Rs 3.00 Cr of the bonds held directly, 60.0% of those with a maturity year, matures in one year, 2033? Its figures cover 83.3% of the value concerned.'), points(at(FIX, 'LQ')).join(' | '));

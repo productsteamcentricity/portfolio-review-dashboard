@@ -49,6 +49,8 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // dividers and the size and paging of the holdings and performance tables (C-21, C-22, C-23), the workbooks by the Audit Log line that
 // carries the deck's size and digest. Compared slide by slide with main 28ecd9a7 on the deck-scan families and the three deck books: every
 // other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
+// W-260 (CR-0036): re-pinned from the printed values, in both zones where they differ: the figure rules of the change record move the decks,
+// the workbooks and the view-models; before and after were compared line by line on six seeded books, not part by part here.
 // CR-0037 (W-261, the client-ready deck, batch 3): re-pinned from the printed values, the Balanced profile now chosen by the test.
 // Compared slide by slide with batch 1 (c980388a) on the 20 deck-scan families and the three deck books: the cover, dividers,
 // Market Update slides, disclaimer and closing slide are redrawn, the Asset Allocation sentence names the chosen profile (C-07,
@@ -68,10 +70,12 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0039, merge of main feb5b168 (CR-0038): re-pinned from the printed values; the decks carry both batches: the table slides as before
 // the merge but for C-45's sentences on its pairs and its matrix, every other slide main's, compared slide by slide.
 // D315: re-pinned again, C-45's footnote alone.
-const BEFORE_DECKS = '8e985bee8f5c3cc59ddc028040b83948f81fd9c33e02a8d37ac3dbeae9efee41';
+// CR-0039, merge of main c2a2d665 (CR-0036): re-pinned from the printed values; the figures are CR-0036's, the table slides keep their
+// layout and every other slide is main's, compared slide by slide.
+const BEFORE_DECKS = '6cc815e4117d273868c5a67c983d88f800cd3ba9822a21f4af9aa2ccb98cf275';
 const BEFORE_TWO = [
-  'pptx 956656b3c52ae50380995dbb72550c7e6362aaeede90b003ed3031de9636130e xlsx 8a21504b0599246a3aad1c7f6c2b6468857ab650320d4570a5de58d5438cb125',
-  'pptx ed9db1a5fe0b20c901da86e9457c02bbfbec84f27e0b46a407d68c654a44391a xlsx 98653c2a8e5583b642f8a5418075b3853d3c9fc7ec3de7952caa500b12ed1580',
+  'pptx ec22dde7f4aae1a5f598795b7e0d819b0a45952bc2856c5f49079abfb9215b2c xlsx 31c6b24e165c10cb513e281687d935b05b2744ebdd5f0ded2af8ca7da87b87c6',
+  'pptx 5a2817560b776110686de9c2ed49710c5c55a5fa8707d50abe4c3378f44a1cc9 xlsx b4048768fe16e5142aab2a66d9a14c49d2f2e7fedff95880307742141d9387f3',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */

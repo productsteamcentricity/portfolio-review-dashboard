@@ -66,7 +66,7 @@ export function c40Summary(P: AiaResult, unit: DisplayUnit): { kpis: { value: st
     const color: ColourToken = worse ? 'negative' : better ? 'positive' : 'textBody';
     rows.push([{ text: label, align: 'left' }, { text: `${a.toFixed(2)}%` }, { text: `${b.toFixed(2)}%`, color }, { text: worse ? 'worse' : better ? 'improved' : 'unchanged', color }]);
   };
-  dir('Highest overlap between two holdings', sm.overlapBefore, sm.overlapAfter);
+  dir('Highest overlap between two holdings, including hybrid funds', sm.overlapBefore, sm.overlapAfter);
   const bw = sm.amcBeforeWho, aw = sm.amcAfterWho;
   dir(`Largest AMC concentration${bw && aw && bw !== aw ? ` (before: ${bw}; after: ${aw})` : aw ? ` (${aw})` : ''}`, sm.amcBefore, sm.amcAfter);
   rows.push([{ text: 'Number of funds', align: 'left' }, { text: String(sm.fundsBefore) }, { text: String(sm.fundsAfter) },

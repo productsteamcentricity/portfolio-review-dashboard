@@ -66,10 +66,10 @@ import { RULES } from '../../observations/rules/index.ts';
 import { debtVM, equityVM, type LookthroughViewOptions } from '../../views/lookthrough.ts';
 import { buildOverlapVM } from '../../views/overlap.ts';
 import { buildAmcVM } from '../../views/amc.ts';
-import { selectOverlap } from '../../engine/overlap.ts';
+import { selectOverlap, tickedFunds } from '../../engine/overlap.ts';
 import type { ScopeLookthrough } from '../../model/lookthrough.ts';
 import { buildHoldingsVM } from '../../views/holdings.ts';
-import { DECK_PREVIEW_MARKER, deckLookthroughOf, deckObservationsOf, deckOverlapSelection, type DeckObservations, deckPerformanceVM, deckQuantsVM, deckPlanOf, type DeckInputs, type DeckPlan } from '../../views/deck-picker-vm.ts';
+import { DECK_PREVIEW_MARKER, deckLookthroughOf, deckObservationsOf, type DeckObservations, deckPerformanceVM, deckQuantsVM, deckPlanOf, type DeckInputs, type DeckPlan } from '../../views/deck-picker-vm.ts';
 import disclaimerConfig from '../../config/disclaimer.json' with { type: 'json' };
 import { frameDeckFileName } from '../../views/labels.ts';
 import { overlapUploadItems, readsLookthrough, scopeUploadItems, type ObservationUpload, type UploadItem } from '../upload-marks.ts';
@@ -322,7 +322,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     },
     'C-24': (pptx, slide, ctx) => {
       // W-186 (D213 (5)): without a transactions file, the base file's XIRRs (contributorsVMOf), as live
-      return c24Renderer(contributorsVMOf(inp.returns, inp.review), plan.scope.key, cambria, { sourceSentence: true, asOnText })(pptx, slide, ctx);
+      return c24Renderer(contributorsVMOf(inp.returns, inp.review, inp.performance), plan.scope.key, cambria, { sourceSentence: true, asOnText })(pptx, slide, ctx);
     },
     'C-15': (pptx, slide, ctx) => {
       if (slide.id === 'C-15:post') { const { v } = rb('C-15'); return c15Renderer(v.post.equity!, scopeLabel, cambria, postOf(`${RB.postTitle} — Equity`, RB.postSub, v.miss))(pptx, slide, ctx); }
@@ -338,7 +338,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       if (slide.id === 'C-17:post') { const { a, v } = rb('C-17'); return c17Renderer(v.overlap!, scopeLabel, cambria, overlapUploadItems(a.postScope!.overlap), postOf(RB.overlapTitle, RB.overlapSub, ''))(pptx, slide, ctx); }
       // The funds ticked and the threshold set in section 4 (overlapViewOf in s4-analytics.tsx builds the screen's the same way).
       const x = lt('C-17');
-      const selection = selectOverlap(x.overlap, { selected: deckOverlapSelection(x, inp.overlap), thresholdPct: inp.overlap.thresholdPct });
+      const selection = selectOverlap(x.overlap, { selected: tickedFunds(x.overlap, inp.overlap.selected), thresholdPct: inp.overlap.thresholdPct });
       const vm = buildOverlapVM({ result: x.overlap, selection, holdings: inp.review.holdings, unit: inp.review.displayUnit });
       return c17Renderer(vm, scopeLabel, cambria, overlapUploadItems(x.overlap), undefined, overlapInsight(vm, inp.mode))(pptx, slide, ctx);
     },
@@ -364,7 +364,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const x = deckLookthroughOf(inp, plan.scope.key);
       const client = plan.scope.kind === 'client'
         ? buildHoldingsVM(inp.review, { returns: inp.irrReturns, deck: true }).clients.find((c) => plan.scope.clientIds.includes(c.key)) ?? null : null;
-      const sel = x && x.overlap.unavailable === null ? deckOverlapSelection(x, inp.overlap) : [];
+      const sel = x && x.overlap.unavailable === null ? tickedFunds(x.overlap, inp.overlap.selected) : [];
       // W-66c N3: the true reason of an F10 dash: the scope's overlap itself, or fewer than two funds ticked in section 4.
       // W-163 (D189 U3, U8): "portfolio" for "scope"; the engine's reason through the deck's exact list (deckPlainReason)
       const overlapWhy = !x ? 'this page carries no look-through for this portfolio'
@@ -376,8 +376,8 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
         ? buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: sel, thresholdPct: inp.overlap.thresholdPct }), holdings: inp.review.holdings, unit: inp.review.displayUnit })
         : null;
       const amc = x && (x.amc.houses.length > 0 || x.amc.notGiven !== null) ? buildAmcVM({ amc: x.amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }) : null;
-      // W-107a: the F10 note's share of the ticked pairs at or above the high-overlap threshold (the same ticked funds)
-      const overlapHigh = x && overlap ? c07OverlapHigh(x.overlap, sel) : null;
+      // W-107a: the F10 note's share of the pairs compared at or above the high-overlap threshold (CR-0036: engine/overlap.ts comparedFunds)
+      const overlapHigh = x && overlap ? c07OverlapHigh(x.overlap) : null;
       const eqVM = x ? equityVM(x, screenLookthroughOptions(inp)) : null;
       // W-115d1b (ticket check 27 amendment 4; the Moderator's decision D145 (2) under the owner's delegation of 10 Dec 2026, he
       // can overturn it): the number of sectors the engine ranks for the scope, for the "Not counted among ..." line
@@ -414,19 +414,22 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const page = cioDeckPage1(vm, (t) => lintText([{ text: t, context: 'text' }]).length === 0);
       return c44Renderer(page, plan.scope.label, asOnText, cambria, cioUpload())(pptx, slide, ctx); // W-205 round 3: W-74c's line
     },
-    // CR-0020 (D239): how many funds do the same job, and the heat map of all the scope's funds (C-17's table)
+    // CR-0020 (D239): how many funds do the same job, and the heat map of the funds compared (C-17's table; CR-0036: the one
+    // basis of a pair, engine/overlap.ts comparedFunds, as the page's own sentences)
     'C-45': (pptx, slide, ctx) => {
       const r = cioRun('C-45');
       const vm = c45TwoDecimals(cioPage2VM(r), r.run.page2);
       if (!vm) throw new Error('C-45: the engine has no page 2 for this portfolio');
       const x = deckLookthroughOf(inp, plan.scope.key);
-      // the Overlap Matrix slide of this deck is of every fund ticked: a line says what it shows of them (CR-0038)
-      const onC17 = !!x && ids.includes('C-17:current') && x.overlap.unavailable === null && deckOverlapSelection(x, inp.overlap).length === x.overlap.funds.length;
+      // the Overlap Matrix slide of this deck holds every fund compared (CR-0036): a line says what it shows of them (CR-0039)
+      const compared = x ? tickedFunds(x.overlap, null) : [];
+      const onMatrix = x ? tickedFunds(x.overlap, inp.overlap.selected) : [];
+      const onC17 = !!x && ids.includes('C-17:current') && x.overlap.unavailable === null && compared.every((i) => onMatrix.includes(i));
       const all = x && x.overlap.unavailable === null && x.overlap.funds.length >= 2
-        ? buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: x.overlap.funds.map((f) => f.index), thresholdPct: 0 }), holdings: inp.review.holdings, unit: inp.review.displayUnit })
+        ? buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: onC17 ? onMatrix : compared, thresholdPct: 0 }), holdings: inp.review.holdings, unit: inp.review.displayUnit })
         : null;
       const product = new Map(r.facts.funds.map((f) => [f.key, f.product.kind === 'value' ? f.product.v : null]));
-      const line = onC17 && all && x ? c45MatrixLine(all, vm, cambria, x.overlap.funds.map((f) => ({ key: f.sourceKey, product: product.get(f.sourceKey) ?? null }))) : null;
+      const line = onC17 && all && x ? c45MatrixLine(all, vm, cambria, x.overlap.funds.map((f) => ({ key: f.sourceKey, label: f.label, hybrid: f.hybrid, product: product.get(f.sourceKey) ?? null }))) : null;
       return c45Renderer(vm, plan.scope.label, asOnText, cambria, line)(pptx, slide, ctx);
     },
     // W-211 (D257): the four supporting CIO pages, each with its section

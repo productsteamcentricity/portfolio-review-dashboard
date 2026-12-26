@@ -66,7 +66,8 @@ export function effectiveNumber(values: readonly number[]): number | null {
   return clean(1 / s);
 }
 
-/** Positions (company lines summed over the funds) and distinct companies. */
+/** Positions (company lines summed over the funds) and distinct companies of a group of funds (the count without the index
+ * funds, CIO-A1). The portfolio's own count is `equityPositions` of the facts, the equity look-through's (CR-0036). */
 export function positionsOf(funds: readonly FundFact[]): { positions: number; distinct: number } {
   const seen = new Set<string>();
   let positions = 0;
@@ -106,6 +107,15 @@ export function pairRows(pairs: readonly OverlapPairFact[], funds: ReadonlyMap<s
     });
   }
   return out.sort((x, y) => y.pct - x.pct || byText(x.a, y.a) || byText(x.b, y.b));
+}
+
+/** CR-0036: the pairs compared, the one basis of every count of fund pairs (engine/overlap.ts comparedFunds): the funds with a
+ * company list, hybrid funds and PMS and AIF strategies apart. */
+export function comparedPairs(facts: Pick<PortfolioFacts, 'overlap' | 'funds'>): PairRow[] {
+  if (facts.overlap.kind === 'missing') return [];
+  const funds = new Map(facts.funds.map((f) => [f.key, f]));
+  const compared = (key: string): boolean => { const f = funds.get(key)!; return !f.hybrid && !(f.product.kind === 'value' && (f.product.v === 'PMS' || f.product.v === 'AIF')); };
+  return pairRows(facts.overlap.v, funds).filter((p) => compared(p.a) && compared(p.b));
 }
 
 export function pairKind(a: FundFact, b: FundFact): PairRow['kind'] {

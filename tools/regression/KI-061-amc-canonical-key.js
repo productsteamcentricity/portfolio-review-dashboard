@@ -326,12 +326,25 @@ console.log('--- 6. a PMS top-up is neither tested against nor booked to a fund 
     ok(Math.abs(amt - 0.5) < 1e-9, 'the ICICI PMS is topped up by its 0.50 Cr headroom to the 10% cap (got ' + r2(amt).toFixed(2) + ' Cr)');
     ok(tu.length > 0 && tu.every(d => !d.amcKey), 'that top-up carries no fund-house key (got ' + (tu.length ? tu.map(d => '"' + d.amcKey + '"').join(', ') : 'no top-up') + ')');
     ok(Math.abs(f.after - 1.5) < 0.005, 'the ICICI fund house stays at 1.50 Cr (got ' + r2(f.after).toFixed(2) + ' Cr)');
-    /* ICICI is the largest house after the plan on either basis (the BAF destinations of
-       other houses are 1.00 Cr each), so the summary reads its unchanged 1.50 / 8.00 =
-       18.75%; booking the PMS top-up against it would read 18.75 + 0.50 / 10.00 = 23.75% */
-    const S = f.P.summary;
-    ok(S.amcAfter != null && Math.abs(S.amcAfter - 18.75) < 0.006, 'the summary\'s largest AMC after is the ICICI fund house\'s 18.75% (got ' +
-       S.amcAfter + '% ' + S.amcAfterWho + ')');
+    /* the largest house after the plan is worked out here from the scheme names, on the basis this figure has always had (KI-004):
+       the share of the 8.00 Cr book, moved by the net flow / 10.00 Cr. Not a fixed 18.75%: which house is largest follows the
+       plan's destinations, and CR-0036 (D313, D316) changed the scores they are chosen by. Booking the PMS top-up against
+       ICICI would read 18.75 + 0.50 / 10.00 = 23.75%. */
+    const S = f.P.summary, own = /^Synthetic House Fund/, pms = /^(2Point2 Capital|ICICI Prudential - Pipe)/;
+    const brand = n => own.test(n) ? 'ICICI' : n.split(' ')[0];
+    const share = {};
+    f.m.holdings.filter(h => !pms.test(h.name)).forEach(h => { share[brand(h.name)] = (share[brand(h.name)] || 0) + h.cmvCr / 8 * 100; });
+    f.P.recs.filter(r => !pms.test(r.name)).forEach(r => { share[brand(r.name)] -= (r.release || 0) / 10 * 100; });
+    f.P.recs.forEach(r => (r.destinations || []).filter(d => !pms.test(d.name)).forEach(d => { share[brand(d.name)] = (share[brand(d.name)] || 0) + d.amount / 10 * 100; }));
+    const top = Object.keys(share).sort((x, y) => share[y] - share[x])[0];
+    console.log('  largest house after, by name: ' + top + ' ' + share[top].toFixed(2) + '%; the summary: ' + S.amcAfter + '% ' + S.amcAfterWho);
+    ok(Math.abs(share.ICICI - 18.75) < 0.006, 'the ICICI fund house is at its unchanged 1.50 / 8.00 = 18.75% after the plan (got ' + share.ICICI.toFixed(2) + '%)');
+    ok(S.amcAfter != null && Math.abs(S.amcAfter - share[top]) < 0.011 && String(S.amcAfterWho).split(' ')[0] === top,
+       'the summary\'s largest AMC after is the house worked out by name, ' + top + ' ' + share[top].toFixed(2) + '% (got ' + S.amcAfter + '% ' + S.amcAfterWho + ')');
+    /* D316: a fund none of Fund Score, Performance and Risk-reward judges takes no released money (this book had one) */
+    const unjudged = new Set(f.P.recs.filter(r => r.signals.every(s => ['score', 'perf', 'risk'].indexOf(s.id) < 0 || s.verdict === 'na')).map(r => r.name));
+    ok(unjudged.size > 0 && f.P.recs.every(r => (r.destinations || []).every(d => d.kind !== 'Top-Up' || !unjudged.has(d.name))),
+       'no released money goes to one of the ' + unjudged.size + ' holdings that no quality signal judges');
   }
 }
 

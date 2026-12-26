@@ -169,7 +169,7 @@ unavoidable, update every copy in the same PR, with ARC-01's Gate B and WS-B tol
 ### 2.8 I-09 ENGINE API and parser surface
 - **Engine keys (block 07 line 3262):** `palette, FONT, amcDisplay, amcKey, normalize, matchInstrument, matchPMS,
   resolveBench, benchmarkFor, bucketDefs, parseBaseRows, assetLabel, computeReview, computeTaxation, taxClassOf, xirr,
-  aiaCompute, aiaWeights, aiaAmcCap, aiaOvBands, fmt`. Then `buildPPTX` and `buildXLSX` (block 08 lines 2271-2272) and
+  aiaCompute, aiaWeights, aiaAmcCap, aiaOvBands, fmt`; since CR-0036 also `riskBenchmarks, houseShareText, heldDirect, riskOnFile, activePeers, fundRiskBenchmarks, ownIndexOf, isIndexFund, isIndexHolding`. Then `buildPPTX` and `buildXLSX` (block 08 lines 2271-2272) and
   `parsers` (block 09 line 426): `parseEquitySide, parseDebtSide, parseMonitor, parseSIF, parsePMS, parseIRR, fmtDate,
   parseAdditionalDebt, parseSOA`. [VERIFIED]
 - **What `check-invariants` enforces:** `ENGINE_KEYS` (lines 47-49, 22 names) and `PARSER_KEYS` (lines 50-51). It does

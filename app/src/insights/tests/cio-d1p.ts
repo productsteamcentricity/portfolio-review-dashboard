@@ -5,12 +5,13 @@
 
 import type { CioTest } from '../finding.ts';
 import { evidenceClassOf } from '../finding.ts';
-import { CIO_D1, fofRatioGapsOf, isCompared, lagOf } from './cio-d1.ts';
+import { CIO_D1, fofRatioGapsOf, isCompared, isIndexTracker, lagOf } from './cio-d1.ts';
 import { PART2_DEFAULTS } from '../defaults.ts';
 import { draft, positiveAllowed } from '../draft.ts';
 import { asOfOf, bookOf, clean, derived, fundCr } from '../shared.ts';
 
-export type D1PFigures = { laggardsCr: number; fundsWithReturnsCr: number; shareOfFunds: number; fundsWithReturns: number; fundsCr: number; coverage: number };
+export type D1PFigures = { laggardsCr: number; fundsWithReturnsCr: number; shareOfFunds: number; fundsWithReturns: number; fundsCr: number; coverage: number;
+  /** D312: index funds and ETFs are left out, so the sentences speak of active funds; absent when none is held. */ activeOnly?: true };
 
 export const CIO_D1P: CioTest = {
   id: 'CIO-D1P', version: 1, section: 'return', family: 'performance',
@@ -19,7 +20,8 @@ export const CIO_D1P: CioTest = {
     if ('missing' in book) return { kind: 'missing', missing: [book.missing] };
     const d1 = CIO_D1.evaluate(facts);
     if (d1.kind === 'missing') return d1;
-    const funds = facts.funds.filter((f) => f.product.kind === 'value' && (f.product.v === 'MF' || f.product.v === 'ETF'));
+    const all = facts.funds.filter((f) => f.product.kind === 'value' && (f.product.v === 'MF' || f.product.v === 'ETF'));
+    const funds = all.filter((f) => !isIndexTracker(f)); // D312
     // W-201 round 2: only the funds read against a benchmark count (a fund with no benchmark row is not "not lagging")
     const withPerf = funds.filter((f) => f.perf.kind === 'value' && isCompared(f));
     const fundsCr = funds.reduce((t, f) => t + fundCr(f), 0);
@@ -32,7 +34,7 @@ export const CIO_D1P: CioTest = {
     const cls = evidenceClassOf({ coverage, asOfs: [...new Set(withPerf.map((f) => asOfOf(f.perf, facts.asOf)))], reviewAsOf: facts.asOf });
     if (share >= PART2_DEFAULTS.positiveLaggardMaxShare) return { kind: 'silent', reason: `persistent laggards hold ${clean(share * 100)}% of the fund money with returns` };
     if (!positiveAllowed(cls.cls)) return { kind: 'silent', reason: 'returns cover too little of the fund money for a positive' };
-    const figures: D1PFigures = { laggardsCr: lagCr, fundsWithReturnsCr: perfCr, shareOfFunds: clean(share), fundsWithReturns: withPerf.length, fundsCr: clean(fundsCr), coverage: clean(coverage) };
+    const figures: D1PFigures = { laggardsCr: lagCr, fundsWithReturnsCr: perfCr, shareOfFunds: clean(share), fundsWithReturns: withPerf.length, fundsCr: clean(fundsCr), coverage: clean(coverage), ...(funds.length < all.length ? { activeOnly: true as const } : {}) };
     return { kind: 'findings', findings: [draft({ subjects: ['book:fund-returns'], valueCr: perfCr, bookCr: book.cr, severity: 'positive', material: true, cls, coverage, figures,
       evidence: [derived(facts, 'd1p.laggardsCr', lagCr, 'cr'), derived(facts, 'd1p.shareOfFunds', share, 'ratio', coverage),
         // W-218 (V-199 item 11): the count and the money the text prints

@@ -350,7 +350,7 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
   for (const client of vm.clients) {
     const nameMarks = [...new Set(client.rows.flatMap((r) => r.markers))];
     const essential = client.notes.filter((x) => x === CLIENT_NEGATIVE_TOTAL_NOTE || x === ZERO_TOTAL_NOTE);
-    const missing = (rows: readonly HoldingsRowVM[]): boolean => rows.some((r) => numeric.some((id) => r.cells[id].text === MISSING_MARKER) || (r.level === 'item' && (r.purchaseDate === '' || r.distributor === '')));
+    const missing = (rows: readonly HoldingsRowVM[]): boolean => rows.some((r) => numeric.some((id) => [MISSING_MARKER, DECK_EMPTY.unknown].includes(r.cells[id].text)) || (r.level === 'item' && (r.purchaseDate === '' || r.distributor === '')));
     const foot = clientFootnote([
       opts.asOnText ? `Portfolio as on ${xmlSafe(opts.asOnText)}.` : '', ...essential, client.caption, missing(client.rows) ? NA_NOTE : '', ...markerNotes(client.notes, nameMarks),
     ], measure);

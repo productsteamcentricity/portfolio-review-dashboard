@@ -18,6 +18,7 @@ import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { CHROME, FOOTNOTE_LINES, typeSize } from '../../../app/src/exports/pptx/chrome.ts';
 import { C24_METHOD, C24_NAMES, C24_SOURCE_BASE, C24_SOURCE_MIXED, renderC24 } from '../../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 import { faultLines, packageFaults, readPackage } from '../../helpers/pptx-package.ts';
+import { withLaggards } from '../../helpers/laggard-benchmarks.ts';
 import type { Slide } from '../../helpers/slide-inventory.ts';
 import { deckOf } from './sheet-deck.ts';
 
@@ -58,12 +59,16 @@ const WORDS = ['Alder', 'Birch', 'Cedar', 'Holly', 'Larch', 'Maple', 'Olive', 'H
 const nm = (i: number, long: boolean): string => (long ? `Sample ${WORDS[i]} Opportunities Fund - Regular Plan - Growth` : `Sample ${WORDS[i]} Fund`);
 const ONE_CLIENT = [{ id: 'cl_A', label: 'Sample Client A', displayLabel: null }];
 const TWO_CLIENTS = [...ONE_CLIENT, { id: 'cl_B', label: 'Sample Client B', displayLabel: null }];
-function scopesOf(holdings: Any[], fund: Any[], clients: Any[] = ONE_CLIENT, hasDistributor = false): ReturnsScopeVM[] {
+function scopesOf(book: Any[], fund: Any[], clients: Any[] = ONE_CLIENT, hasDistributor = false): ReturnsScopeVM[] {
+  // the one covered line of a family is behind its own benchmark flows, so it is among the laggards beside the b lines
+  const covered = hasDistributor || book.length <= 5 ? [] : book.filter((h) => fund.some((t) => t.instrumentName === h.instrumentName));
+  const holdings = withLaggards(book, covered.map((h) => h.id));
+  const bench = covered.flatMap((h) => [tx(h.instrumentName, 0, -1000), tx(h.instrumentName, 365, 1200)]).map((t) => ({ ...t, side: 'bench' }));
   const review: Any = {
     clients, distributors: hasDistributor ? [{ id: 'd_1', label: 'Sample Dist One' }, { id: 'd_2', label: 'Sample Dist Two' }] : [], holdings,
     asOn: { kind: 'value', v: D0 + 900 },
   };
-  return buildReturnsVM(returnsForReview(review, { sourceId: SRC, fund, bench: [], hasDistributor } as Any), review).scopes;
+  return buildReturnsVM(returnsForReview(review, { sourceId: SRC, fund, bench, hasDistributor } as Any), review).scopes;
 }
 const redeemedOnly = (): Any[] => [tx('Sample Redeemed Fund', 0, -1000), tx('Sample Redeemed Fund', 365, 1100)];
 /** TC-19's shapes: N base-XIRR holdings; 'one' adds a first holding the IRR file covers (a mixed scope). */
@@ -98,7 +103,7 @@ test('(1) every scope is one slide, its footnote the date, the scope, the method
     assert.equal(r.pages, 1, scope.pickerLabel);
     assert.equal(r.rows[0], LISTS.reduce((a, id) => a + scope.lists.find((l) => l.id === id)!.rows.length, 0));
     const f = r.foots[0]!;
-    assert.ok(f.startsWith(`Portfolio as on 30 Sep 2026. ${scope.kind === 'family' ? '' : `${scope.pickerLabel}. `}${C24_METHOD} XIRR: `), f);
+    assert.ok(f.startsWith(`Portfolio as on 30 Sep 2026. ${scope.kind === 'family' ? '' : `${scope.pickerLabel}. `}${[scope.notRankedText, scope.laggardsNotRankedText].filter(Boolean).map((x) => `${x} `).join('')}${C24_METHOD} XIRR: `), f);
     if (source) assert.ok(f.endsWith(source), f);
     assert.ok(lines(f) <= FOOTNOTE_LINES && !f.includes('Fund'), f);
     assert.deepEqual(r.notes, ['']);

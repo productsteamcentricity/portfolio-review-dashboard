@@ -6,12 +6,17 @@
 //     scheme is blank, left out of the cost and of the coverage.
 //   - OD-10 (KI-012, KI-035, KI-060): the plan, the distributor and the analyst's ratios belong to one family; nothing is
 //     stored in the browser, so a ratio above 300 bps is never cut on a reload.
+//   - CR-0036 (item 7 of the owner's brief of 26 Dec 2026): each holding is priced at the ratio of the plan it is held in
+//     (heldPlanOf): `d` for a Direct plan, `r` for a Regular one, and `r` for a key that is itself one plan (an ETF, a scheme
+//     the file lists only as Direct). With no ratio for that plan the scheme is NA and out of the weighted cost: the cost is
+//     the average over the value that has a ratio, and the coverage says how much that is. One figure: this one.
 // Everything else is the live page's: schemes are the included holdings grouped by instrument name; a weight is the
-// scheme's market value over the book's (or the distributor's) market value; the weighted cost is the sum of ratio x
-// weight over the priced schemes; PMS 1.5% and AIF 2.5% (matched, or "AIF" in the name or category); Sovereign Gold
+// scheme's market value over the book's (or the distributor's) market value; PMS 1.5% and AIF 2.5% (matched, or "AIF" in the name or category); Sovereign Gold
 // Bonds 0; bonds, NCDs, deposits, unlisted shares and listed shares 0; anything else blank.
 
 import type { Holding } from '../model/holding.ts';
+import { isDirectKey } from './match/rekey.ts';
+import { isMutualFundHolding } from './classify/mutual-fund.ts';
 
 export type CostPlan = 'regular' | 'direct';
 export type CostGroupKey = 'MF' | 'SIF' | 'PMS' | 'AIF' | 'Other';
@@ -22,7 +27,12 @@ export type ErTable = Readonly<Record<string, ErRow>>;
 /** Where a scheme's ratio comes from. */
 export type ErSource = 'analyst' | 'sgb' | 'er-file' | 'pms-default' | 'aif-default' | 'no-fee' | 'none';
 
+/** The plan a scheme is held in, by its name (match/rekey.ts isDirectKey, as every reader of the plan): Direct where the name
+ * says so, else Regular. */
+export const heldPlanOf = (name: string): CostPlan => (isDirectKey(name) ? 'direct' : 'regular');
+
 export type CostChoice = {
+  /** The list the Performance section shows (OD-10). No cost reads it: each holding is priced at its own plan (CR-0036). */
   plan: CostPlan;
   /** A distributor's name as the base file gives it (trimmed), or null for every distributor. */
   distributor: string | null;
@@ -39,7 +49,10 @@ export type CostScheme = {
   wt: number;
   er: number | null;
   source: ErSource;
+  /** Ratio x the scheme's share of the value that has a ratio (CR-0036): the contributions add to the weighted cost. */
   contrib: number | null;
+  /** The plan its ratio is read at; null outside mutual funds and SIFs. */
+  plan: CostPlan | null;
   /** True when the analyst's ratio is in use. */
   edited: boolean;
 };
@@ -47,7 +60,6 @@ export type CostScheme = {
 export type CostGroup = { key: CostGroupKey; schemes: CostScheme[]; cmv: number; contrib: number };
 
 export type CostResult = {
-  plan: CostPlan;
   /** The distributor applied (null: all); a name the book does not have is dropped, as on the live page. */
   distributor: string | null;
   /** Every distributor of the book, by market value, largest first. */
@@ -56,12 +68,14 @@ export type CostResult = {
   totalCmv: number;
   schemes: CostScheme[];
   groups: CostGroup[];
-  /** Sum of ratio x weight over the priced schemes (a fraction). */
+  /** The average ratio over the priced value (a fraction): the sum of the contributions. */
   wtdSum: number;
   /** Crore of the priced schemes. */
   covCmv: number;
   /** The weighted cost of the whole book, whatever the distributor (the IPS Portfolio Cost row reads it). */
   fullWtdSum: number;
+  /** Crore of the whole book's priced schemes (the base of `fullWtdSum`). */
+  fullCovCmv: number;
   /** Schemes without a ratio (OD-9). */
   blanks: number;
 };
@@ -79,8 +93,12 @@ export function costGroupOf(h: Holding): Exclude<CostGroupKey, 'Other'> | null {
   return ref.productClass === 'MF' || ref.productClass === 'SIF' || ref.productClass === 'PMS' || ref.productClass === 'AIF' ? ref.productClass : null;
 }
 
-/** Each scheme's ratio is looked up in the Expense Ratio file as the live page does (_ertLookup, _ertByRaw). */
-export function erLookup(table: ErTable): { byKey(k: string): ErRow | null; byName(name: string): ErRow | null } {
+/** Each scheme's ratio is looked up in the Expense Ratio file as the live page does (_ertRowFor, _ertLookup, _ertByRaw).
+ * `rowFor` is the one lookup (CR-0036, round 2): a holding whose own name is a row of the file is priced from that row, and where
+ * that row lacks a plan's ratio, from the row of the same scheme and plan under another option or spelling (samePlan: "HSBC Liquid
+ * Fund-Reg(W-IDCW)" is "HSBC Liquid Fund(G)"); never from another plan ("-Ret", "-Inst", an unclaimed-amounts plan) or another
+ * scheme its name resembles. Only a name the file does not list takes the row of the scheme it is matched to. */
+export function erLookup(table: ErTable): { byKey(k: string): ErRow | null; byName(name: string): ErRow | null; rowFor(name: string, key: string | null | undefined): ErRow | null } {
   const norm = (k: string): string => k.replace(/Fund of Funds/gi, 'FoF').replace(/Fund of Fund/gi, 'FoF');
   const stripPay = (k: string): string => String(k).replace(/\s*\((?:G|B|D|IDCW[^)]*|MD|QD|HD|AD|DD|WD|FN|Growth|Bonus|Div(?:idend)?|Payout|Reinv[^)]*)\)\s*$/i, '').trim().toLowerCase();
   let base: Map<string, ErRow> | null = null;
@@ -106,18 +124,49 @@ export function erLookup(table: ErTable): { byKey(k: string): ErRow | null; byNa
     const rn = norm(name).replace(/\s*[-–\s]+(regular|direct)\s*(plan\s*)?(growth|dividend|idcw\S*)?\s*$/i, '').trim();
     return byKey(`${rn}-Reg(G)`);
   };
-  return { byKey, byName };
+  const samePlan = (k: string): string => norm(k).toLowerCase()
+    .replace(/\s*\((?:g|growth|b|bonus|d|div(?:idend)?|payout|(?:[a-z]{1,2}-)?idcw[^)]*|md|qd|hd|ad|dd|wd|fn)\)\s*$/, '')
+    .replace(/[\s-]+(?:reg|regular)(?:\s+plan)?$/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  let plans: Map<string, ErRow> | null = null;
+  const planIndex = (): Map<string, ErRow> => {
+    if (plans) return plans;
+    plans = new Map();
+    for (const k of Object.keys(table)) {
+      // the growth option's row first, as the file's base row (baseIndex)
+      const id = samePlan(k), row = table[k] as ErRow, at = plans.get(id), g = /\(g\)\s*$/i.test(k);
+      plans.set(id, g ? { r: row.r ?? at?.r ?? null, d: row.d ?? at?.d ?? null } : { r: at?.r ?? row.r, d: at?.d ?? row.d });
+    }
+    return plans;
+  };
+  const rowFor = (name: string, key: string | null | undefined): ErRow | null => {
+    const mine = own(name) ?? own(norm(name));
+    if (!mine) return key ? byKey(key) : byName(name);
+    const alias = planIndex().get(samePlan(name));
+    // a Direct plan's own row gives that plan's ratio (in the file's one column); the Regular ratio is on the matched scheme's row
+    if (isDirectKey(name)) {
+      const held = mine.r ?? alias?.r ?? null;
+      return { r: key && isDirectKey(key) ? held : (key ? byKey(key)?.r : null) ?? null, d: held ?? mine.d };
+    }
+    return { r: mine.r ?? alias?.r ?? null, d: mine.d ?? alias?.d ?? null };
+  };
+  return { byKey, byName, rowFor };
 }
 
-type Raw = { name: string; cmv: number; category: string; group: CostGroupKey; key: string | null; directEq: boolean };
+/** The ratio of each plan of a scheme (CR-0036): a scheme with only a Direct plan has one ratio on its row, the Direct plan's. */
+export function planRatios(row: ErRow | null, key: string | null | undefined): { r: number | null; d: number | null } {
+  return { r: row?.r ?? null, d: (key && isDirectKey(key) ? row?.r ?? row?.d : row?.d) ?? null };
+}
 
-function ratioOf(sc: Raw, plan: CostPlan, overrides: CostChoice['overrides'], er: ReturnType<typeof erLookup> | null): { er: number | null; source: ErSource; edited: boolean } {
+type Raw = { name: string; cmv: number; category: string; group: CostGroupKey; key: string | null; directEq: boolean; /** a mutual fund by its product (classify/mutual-fund.ts) */ mf: boolean };
+
+function ratioOf(sc: Raw, overrides: CostChoice['overrides'], er: ReturnType<typeof erLookup> | null): { er: number | null; source: ErSource; edited: boolean } {
   if (/sovereign gold bond|\bsgb/i.test(sc.name.toLowerCase())) return { er: 0, source: 'sgb', edited: false };
   const o = Object.prototype.hasOwnProperty.call(overrides, sc.name) ? overrides[sc.name] : undefined;
   if (o != null) return { er: o, source: 'analyst', edited: true };
-  if (sc.group === 'MF' || sc.group === 'SIF') {
-    const row = er === null ? null : sc.key ? er.byKey(sc.key) : er.byName(sc.name);
-    const v = row ? (plan === 'direct' ? row.d : row.r) : null;
+  // a mutual fund the data does not know has no fee-free rule: its own row of the file, or NA
+  if (sc.group === 'MF' || sc.group === 'SIF' || (sc.group === 'Other' && sc.mf)) {
+    const row = er === null ? null : er.rowFor(sc.name, sc.key);
+    const v = planRatios(row, sc.key)[heldPlanOf(sc.name) === 'direct' ? 'd' : 'r'];
     return v != null ? { er: v, source: 'er-file', edited: false } : { er: null, source: 'none', edited: false };
   }
   if (sc.group === 'PMS') return { er: PMS_DEFAULT, source: 'pms-default', edited: false };
@@ -132,22 +181,24 @@ function ratioOf(sc: Raw, plan: CostPlan, overrides: CostChoice['overrides'], er
 
 const cmvOf = (h: Holding): number => (h.inclusion.status === 'included' && h.cmv.kind === 'value' ? h.cmv.v : 0);
 
-function schemesOf(holdings: readonly Holding[], tcmv: number, plan: CostPlan, overrides: CostChoice['overrides'], er: ReturnType<typeof erLookup> | null) {
+function schemesOf(holdings: readonly Holding[], tcmv: number, overrides: CostChoice['overrides'], er: ReturnType<typeof erLookup> | null) {
   const map = new Map<string, Raw>();
   for (const h of holdings) {
     const k = h.instrumentName;
     let sc = map.get(k);
     if (!sc) {
       const group = costGroupOf(h);
-      sc = { name: k, cmv: 0, category: h.categoryLabel ?? '', group: group ?? 'Other', key: group ? (h.instrument?.vendorKey ?? null) : null, directEq: h.instrument?.productClass === 'EQUITY' };
+      sc = { name: k, cmv: 0, category: h.categoryLabel ?? '', group: group ?? 'Other', key: group ? (h.instrument?.vendorKey ?? null) : null, directEq: h.instrument?.productClass === 'EQUITY', mf: isMutualFundHolding(h) };
       map.set(k, sc);
     }
     sc.cmv += cmvOf(h);
   }
-  const list: CostScheme[] = [...map.values()].map((sc) => {
-    const r = ratioOf(sc, plan, overrides, er);
+  const priced = [...map.values()].map((sc) => ({ sc, r: ratioOf(sc, overrides, er) }));
+  const covered = priced.reduce((t, x) => t + (x.r.er != null ? x.sc.cmv : 0), 0);
+  const list: CostScheme[] = priced.map(({ sc, r }) => {
     const wt = sc.cmv / tcmv;
-    return { name: sc.name, category: sc.category, group: sc.group, cmv: sc.cmv, wt, er: r.er, source: r.source, contrib: r.er != null ? r.er * wt : null, edited: r.edited };
+    return { name: sc.name, category: sc.category, group: sc.group, cmv: sc.cmv, wt, er: r.er, source: r.source, contrib: r.er != null ? (covered > 0 ? (r.er * sc.cmv) / covered : 0) : null,
+      plan: sc.group === 'MF' || sc.group === 'SIF' ? heldPlanOf(sc.name) : null, edited: r.edited };
   }).sort((a, b) => b.cmv - a.cmv);
   let wsum = 0;
   let cov = 0;
@@ -170,8 +221,8 @@ export function portfolioCost(holdings: readonly Holding[], choice: CostChoice, 
   let totalCmv = distributor ? view.reduce((t, h) => t + cmvOf(h), 0) : fullCmv;
   if (!(totalCmv > 0)) totalCmv = 1;
   const er = table ? erLookup(table) : null;
-  const v = schemesOf(view, totalCmv, choice.plan, choice.overrides, er);
-  const fullWtdSum = distributor ? schemesOf(included, fullCmv, choice.plan, choice.overrides, er).wtdSum : v.wtdSum;
+  const v = schemesOf(view, totalCmv, choice.overrides, er);
+  const full = distributor ? schemesOf(included, fullCmv, choice.overrides, er) : v;
   const groups: CostGroup[] = GROUP_ORDER.map((key) => {
     const schemes = v.schemes.filter((s) => s.group === key);
     return {
@@ -181,7 +232,12 @@ export function portfolioCost(holdings: readonly Holding[], choice: CostChoice, 
     };
   }).filter((g) => g.schemes.length > 0);
   return {
-    plan: choice.plan, distributor, distributors, totalCmv, schemes: v.schemes, groups, wtdSum: v.wtdSum, covCmv: v.covCmv, fullWtdSum,
+    distributor, distributors, totalCmv, schemes: v.schemes, groups, wtdSum: v.wtdSum, covCmv: v.covCmv, fullWtdSum: full.wtdSum, fullCovCmv: full.covCmv,
     blanks: v.schemes.filter((s) => s.er == null).length,
   };
 }
+
+/** The cost of the whole book: every distributor, with the analyst's ratios. CR-0036: the one result the cost section, its slide, the IPS
+ * row and the CIO pages read. */
+export const bookCost = (holdings: readonly Holding[], choice: CostChoice | null | undefined, table: ErTable | null): CostResult =>
+  portfolioCost(holdings, { ...(choice ?? { plan: 'regular', distributor: null, overrides: {} }), distributor: null }, table);

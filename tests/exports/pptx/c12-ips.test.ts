@@ -128,7 +128,6 @@ describe('W-180: the screen deck carries C-12 as section 2 shows it', () => {
     store.dispatch({ type: 'accept' });
     acknowledgeAllCatalogue(store);
     store.dispatch({ type: 'ips-profile', profile: 2 });
-    store.dispatch({ type: 'cost-plan', plan: 'direct' });
     const st = store.get();
     const table = refdataBlock('MF_ER_TABLE') as never;
     const inp = { ...deckInputsOf(st)!, irrReturns: null, cost: { choice: st.cost, erTable: table } };
@@ -144,6 +143,6 @@ describe('W-180: the screen deck carries C-12 as section 2 shows it', () => {
     assert.equal(pages.length, 1);
     assert.deepEqual(tableText(pages[0]!).slice(1), merged(vm.rows.map(c12Texts)));
     assert.ok(pages[0]!.shapes.some((x) => (x.text ?? '').startsWith('IPS PROFILE COMPLIANCE: GROWTH')));
-    assert.ok(vm.slide.notes[0]!.includes('on the Direct plan'));
+    assert.ok(vm.slide.notes[0]!.includes('each fund at the plan it is held in'), vm.slide.notes[0]);
   });
 });

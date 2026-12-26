@@ -42,8 +42,8 @@ const D5_KIND: Readonly<Record<string, string>> = {
 
 const TABLE: readonly Entry[] = [
   // A1 many funds, few companies
-  { re: /^a1\.distinctCompanies$/, make: L('Distinct companies held through the equity funds', 'count', 'lookthrough') },
-  { re: /^a1\.positions$/, make: L('Company positions across the equity funds', 'count', 'lookthrough') },
+  { re: /^a1\.distinctCompanies$/, make: L('Different companies in the equity looked through', 'count', 'lookthrough') },
+  { re: /^a1\.positions$/, make: L('Stock positions in the equity looked through', 'count', 'lookthrough') },
   { re: /^a1\.perCompany$/, make: L('Positions per distinct company', 'ratio', 'lookthrough') },
   { re: /^a1\.effectiveFunds$/, make: L('Effective number of equity funds (by value)', 'ratio', 'base') },
   { re: /^a1\.equityFundsCr$/, make: L('Amount in every equity fund, with a holdings list or not', 'amount', 'base') },
@@ -157,7 +157,7 @@ const TABLE: readonly Entry[] = [
   { re: /^h2c\.assumedBp$/, make: L('Of which the fee the cost section assumes for PMS and AIF', 'bp-book', 'cost') },
   { re: /^h2c\.disclosedCr$/, make: L('Amount priced at disclosed ratios', 'amount', 'cost') },
   { re: /^h2c\.assumedCr$/, make: L('Amount priced at the fee the cost section assumes for PMS and AIF', 'amount', 'cost') },
-  { re: /^h2c\.nilCr$/, make: L('Amount in funds with no ratio, counted at nil', 'amount', 'cost') },
+  { re: /^h2c\.nilCr$/, make: L('Amount in funds with no ratio, left out', 'amount', 'cost') },
   { re: /^h2c\.notCountedCr$/, make: L('PMS and AIF money the cost row does not include', 'amount', 'cost') },
   { re: /^h2c\.ceilingBp$/, make: L('Cost ceiling (IPS profile)', 'limit', 'ips') },
   { re: /^h2c\.overBp$/, make: L('Above the ceiling', 'bp-book', 'cost') },
@@ -195,7 +195,7 @@ export const TEST_BASIS: Readonly<Record<string, { name: string; method: string 
   'CIO-B5': { name: 'Single holding and top five', method: 'the share of the portfolio in the largest holding and in the five largest, against the profile\'s limit for one scheme' },
   'CIO-C2': { name: 'Direct shares also held through funds', method: 'the share of the directly held shares in companies the funds also hold' },
   'CIO-C3': { name: 'A large holding behind its benchmark', method: 'a holding of 10% or more of the portfolio whose return since purchase trails its benchmark, priced on its value' },
-  'CIO-D1': { name: 'Funds that trail their benchmarks', method: 'funds behind their benchmarks on more than one of one, three and five years; a cash, index or exchange-traded fund, or a fund of such funds, only beyond its own expense ratio plus 25 basis points' },
+  'CIO-D1': { name: 'Funds that trail their benchmarks', method: 'funds behind their benchmarks on more than one of one, three and five years; an index fund or ETF is not judged on its gap to its own index; a cash fund, or a fund of index funds, only beyond its own expense ratio plus 25 basis points' },
   'CIO-D1P': { name: 'Few funds trail their benchmarks', method: 'the share of the fund money with returns held in funds that trail their benchmarks' },
   'CIO-D2': { name: 'Fund readings by value', method: 'each fund\'s reading from the analyst\'s Screener pack where it is loaded, else from its returns against its benchmark, with the money in each reading' },
   'CIO-D4': { name: 'Gain from one holding', method: 'each holding\'s gain (market value less invested) and the share of the portfolio\'s gain the largest gives' },

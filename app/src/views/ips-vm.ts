@@ -15,7 +15,7 @@
 import { MISSING_MARKER } from '../config/formats.ts';
 import { IPS_KEYS as IPS_KEYS_ORDER } from '../engine/ips-rows.ts';
 import { IPS_PROFILES, IPS_ROWS, ipsActuals, ipsArbitrage, ipsDeviation, ipsUnclassed, ipsUnsplitHybrid, parseIpsRange, roundBp4, roundShare4, type IpsActual, type IpsInput, type IpsKey, type IpsSchemeLine, type IpsUnit } from '../engine/ips.ts';
-import { portfolioCost, type CostChoice, type CostPlan, type ErTable } from '../engine/cost.ts';
+import { bookCost, type CostChoice, type CostPlan, type ErTable } from '../engine/cost.ts';
 import {
   CATEGORY_NOT_MEASURED, categoryActuals, categoryText, NO_IPS_OVERRIDES, resolveIps,
   type CategoryActuals, type CategoryId, type IpsOverrides, type ResolvedIps,
@@ -297,7 +297,7 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
   const adjSlide = adjustedSlideSentence(resolved);
   const scheme = schemeEvidence(actuals.snScheme);
   const evidence = scheme === null ? [] : [scheme];
-  const basis = `Equity and Debt are each class's market value plus the hybrid schemes' equity and debt sleeves, over the book's market value. The Portfolio Cost row is the whole book's weighted cost on the ${PLAN_WORD[plan]} plan.`;
+  const basis = `Equity and Debt are each class's market value plus the hybrid schemes' equity and debt sleeves, over the book's market value. The Portfolio Cost row is the whole book's weighted cost (each fund at the plan it is held in). Modified duration counts the debt funds and the debt part of hybrid funds.`;
   const unsplitText = unsplitSentence(unsplit);
   const unclassedText = unclassedSentence(unclassed);
   const arbitrageText = arbitrageSentence(arbitrage);
@@ -331,7 +331,7 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
  * (the distributor of section 9 does not apply: the live row read the full-book cost). */
 export function ipsVMOf(inp: { review: Pick<Review, 'holdings' | 'totals' | 'assets' | 'liquidity'> & { displayUnit?: DisplayUnit }; lookthrough: ReviewLookthrough | null; choice: CostChoice; erTable: ErTable | null; profile: number; overrides?: IpsOverrides }): IpsVM {
   const family = inp.lookthrough?.scopes.find((s) => s.basis.scope.kind === 'family') ?? null;
-  const cost = portfolioCost(inp.review.holdings, { ...inp.choice, distributor: null }, inp.erTable);
+  const cost = bookCost(inp.review.holdings, inp.choice, inp.erTable);
   const ips: IpsInput = {
     holdings: inp.review.holdings, totals: inp.review.totals, assets: inp.review.assets, liquidity: inp.review.liquidity, family,
     lookthroughs: inp.lookthrough ? new Map(inp.lookthrough.holdings.map((x) => [x.holdingId, x])) : null, cost,

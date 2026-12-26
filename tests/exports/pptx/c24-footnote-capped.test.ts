@@ -16,6 +16,7 @@ import { STATUS } from '../../../app/src/model/status.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import { plural } from '../../../app/src/views/format.ts';
 import { buildOverviewWorkbook, workbookInputFrom } from '../../../app/src/exports/xlsx/overview-workbook.ts';
+import { withLaggards } from '../../helpers/laggard-benchmarks.ts';
 import { fixtureById, nodeWiring, reviewOf } from '../../helpers/node-wiring.ts';
 import { irrFixtures } from '../../fixtures/make-irr-files.ts';
 
@@ -54,12 +55,13 @@ const nm = (i: number, long: boolean): string => (long ? `Sample ${TREES[i]} Opp
 
 /** One client, N holdings; the IRR file covers none of them (one redeemed instrument only) or only the first. */
 function family(N: number, long: boolean, cover: 'none' | 'one'): ReturnsScopeVM {
-  const holdings = Array.from({ length: N }, (_, i) => holding(`h${i}`, nm(i, long), 1 + (N - i) * 0.1, i % 5 === 4 ? -3 : 6 + (i % 7)));
+  const holdings = withLaggards(Array.from({ length: N }, (_, i) => holding(`h${i}`, nm(i, long), 1 + (N - i) * 0.1, i % 5 === 4 ? -3 : 6 + (i % 7))), cover === 'one' ? ['h0'] : []);
   const fund: Any[] = [];
   if (cover === 'one') fund.push(tx(holdings[0].instrumentName, 0, -1000), tx(holdings[0].instrumentName, 365, 1050));
   else fund.push(tx('Sample Redeemed Fund', 0, -1000), tx('Sample Redeemed Fund', 365, 1100));
   const review: Any = { clients: [{ id: 'cl_A', label: 'Sample Client A', displayLabel: null }], distributors: [], holdings, asOn: { kind: 'value', v: D0 + 900 } };
-  const vm = buildReturnsVM(returnsForReview(review, { sourceId: SRC, fund, bench: [], hasDistributor: false } as Any), review);
+  const bench: Any[] = cover === 'one' && N > 5 ? [tx(holdings[0].instrumentName, 0, -1000), tx(holdings[0].instrumentName, 365, 1200)].map((t) => ({ ...t, side: 'bench' })) : [];
+  const vm = buildReturnsVM(returnsForReview(review, { sourceId: SRC, fund, bench, hasDistributor: false } as Any), review);
   return vm.scopes.find((s) => s.kind === 'family')!;
 }
 

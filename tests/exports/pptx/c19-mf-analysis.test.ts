@@ -19,7 +19,7 @@ import type { HoldingId } from '../../../app/src/model/ids.ts';
 import { mfAnalysis, type MfRiskTable } from '../../../app/src/engine/mf-analysis.ts';
 import { ageLine, buildMfaVM, type MfaVM } from '../../../app/src/views/mfa-vm.ts';
 import { C18_NAMES, renderC18 } from '../../../app/src/exports/pptx/components/C-18-mf-overview.ts';
-import { c19AgeLine, C19_LEGEND, C19_NAMES, C19_WEIGHT, renderC19 } from '../../../app/src/exports/pptx/components/C-19-mf-analysis.ts';
+import { c19AgeLine, C19_PASSIVE, C19_LEGEND, C19_NAMES, C19_WEIGHT, renderC19 } from '../../../app/src/exports/pptx/components/C-19-mf-analysis.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { colour } from '../../../app/src/exports/pptx/chrome.ts';
 import type { Slide } from '../../helpers/slide-inventory.ts';
@@ -55,13 +55,13 @@ describe('C-18 and C-19: the MF Analysis slides', () => {
     const cat = vm.slides.c19[0]!;
     assert.equal(vm.slides.c19.length, 1);
     assert.deepEqual(cat.pages[0]!.map((r) => r.cells.map((c) => c.text)), [
-      ['Universe Avg (4 Flexi Cap funds)', '—', '—', '0.95', '12.50', '1.50', '1.43', '0.90', '91.25', '15.33%'],
+      ['Universe Avg (4 active Flexi Cap funds; Info Ratio: 3; 3Y Rolling: 3)', '—', '—', '0.95', '12.50', '1.50', '1.43', '0.90', '91.25', '15.33%'],
       ['Nifty 500 - TRI', '—', '—', '1.00', '14.47', '—', '0.74', '0.59', '100.00', '16.07%'],
       ['Kappa Flexi Cap Fund-Reg(G)', '0.60', '50.00%', '0.90', '12.00', '2.00', '1.50', '1.00', '85.00', '15.00%'],
       ['Lambda Flexi Cap Fund-Reg(G)', '0.40', '33.33%', '1.10', '14.00', '0.00', '1.00', '0.60', '105.00', '11.00%'],
       ['Nu Flexi Cap Fund-Reg(G)', '0.20', '16.67%', '—', '—', '—', '—', '—', '—', '—'],
     ]);
-    assert.equal(cat.sub, 'RR Category: Flexi Cap · 4 funds in universe · Benchmarks: Nifty 500 - TRI');
+    assert.equal(cat.sub, 'RR Category: Flexi Cap · Averaged: 4 active Flexi Cap funds; Info Ratio: 3; 3Y Rolling: 3 · Benchmarks: Nifty 500 - TRI');
     assert.deepEqual(vm.age, '1 fund launched less than 5 years ago: risk ratios and rolling returns not shown.');
     const kappa = vm.categories[0]!.funds[0]!;
     assert.deepEqual([kappa.fund.verdict.label, kappa.fund.verdict.above, kappa.fund.verdict.below], ['strong overall profile', 6, 1]);
@@ -136,9 +136,26 @@ describe('C-18 and C-19: the MF Analysis slides', () => {
     assert.ok(tbl.rows.find((r) => r.cells[0]!.text === long)!.h > tbl.rows[2]!.h * 1.3, 'the long name takes more than one line');
   });
 
+  test('CR-0036: the colours are against the active funds of the category; an index fund and an ETF have no colour, and the footnote says so', async () => {
+    assert.match(C19_LEGEND, /average of the active funds of its category/);
+    const risk = { ...RISK, 'Kappa Nifty 50 Index Fund-Reg(G)': { ...RISK['Kappa Flexi Cap Fund-Reg(G)'], cat: 'Flexi Cap', beta: 0.7 } };
+    const draw = async (hs: Holding[]) => {
+      const vm = present(buildMfaVM(mfAnalysis({ holdings: hs, risk, benchmarks: BENCH, inception: { ...INCEPTION, 'Kappa Nifty 50 Index Fund-Reg(G)': { inception: '2015-01-01' } }, riskDate: '30 Nov 2026' }), { unit: 'crore', asOn: '30 Sep 2026' }));
+      const { inv, result } = await deckOf((pptx) => renderC19(pptx, vm.slides.c19, { ...opts, ageLine: vm.age }));
+      return { s: inv.slides[0]!, result, foot: inv.slides[0]!.shapes.find((x) => x.name === 'chrome footnote')!.text };
+    };
+    const d = await draw([...BOOK(), h('Kappa Nifty 50 Index Fund-Reg(G)', 0.3)]);
+    const row = table(d.s, C19_NAMES.table).rows.findIndex((r) => r.cells[0]!.text === 'Kappa Nifty 50 Index Fund-Reg(G)');
+    assert.ok(row > 0 && d.result.figures.some((f) => f.cell === `table:${row}:5` && f.text === '0.70'));
+    assert.ok(d.result.figures.filter((f) => f.cell.startsWith(`table:${row}:`)).every((f) => f.tone === null));
+    assert.ok(d.foot.includes(C19_PASSIVE), d.foot);
+    assert.ok(!(await draw(BOOK())).foot.includes(C19_PASSIVE));
+  });
+
   test('V-231: the sentence on the fund ages says what the cells print, NA', () => {
     const said = c19AgeLine(ageLine(1, 1));
     assert.equal(said, '1 fund launched less than 5 years ago: risk ratios and rolling returns NA \u00b7 1 fund whose age could not be resolved: risk ratios and rolling returns NA.');
+    assert.equal(c19AgeLine(ageLine(0, 0, 2)), '2 funds more than 5 years old without a 3-year rolling return in the risk data: shown as NA.');
     assert.deepEqual([c19AgeLine(null), ageLine(0, 2)!.includes('shown blank')], ['', true], 'the screen keeps its own words');
   });
 

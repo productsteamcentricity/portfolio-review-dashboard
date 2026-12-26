@@ -229,7 +229,7 @@ const { memoryPrefs } = await import('../helpers/sample-review.ts');
 const { bookById } = await import('../parity/both-books.ts');
 const { smallIpsDifferences } = await import('../../app/src/insights/pages-stage3.ts');
 const { REFS: REFS4 } = await import('../parity/cio-both.ts');
-function sweepOn(profile: number) {
+function sweepOn(profile: number, ceiling?: number) {
   const b = bookById('sweep-1');
   const store = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
   store.dispatch({ type: 'file-picked', fileName: 'sweep-1.xlsx', bytes: b.base });
@@ -237,16 +237,17 @@ function sweepOn(profile: number) {
   store.dispatch({ type: 'as-on', day: b.asOn.day });
   if (b.irr) { store.dispatch({ type: 'irr-picked', fileName: 'sweep-1-irr.xlsx', bytes: b.irr }); store.dispatch({ type: 'irr-accept' }); }
   store.dispatch({ type: 'ips-profile', profile });
+  if (ceiling !== undefined) store.dispatch({ type: 'ips-limit', key: 'portCost', band: { min: 0, max: ceiling } });
   const x = cioStage3OfState(store.get(), REFS4);
   assert.ok(x && !('why' in x), 'the stage 3 pages are drawn');
   return x as { pages: Array<{ id: string; text: { sections: Array<{ heading: string; items: Array<{ text: string }> }> } }>; facts: { detail?: { ips?: { kind: string; v: { rows: Array<{ key: string; breach: boolean; actual: number | null; max: number }> } } } } };
 }
 const SMALL = /small differences? from the IPS limits (?:is|are) shown in the IPS section and not discussed here\./;
 describe('(4) a breach the CIO pages leave out for size is counted on the Data and methodology page', () => {
-  test('sweep-1 on Growth: the cost row is outside its 110 ceiling, not discussed, and counted once', () => {
-    const x = sweepOn(2);
+  test('sweep-1 against an own ceiling of 120: the cost row (120.43) is outside it, not discussed, and counted once', () => {
+    const x = sweepOn(2, 120);
     const cost = x.facts.detail!.ips!.v.rows.find((r) => r.key === 'portCost')!;
-    assert.equal(cost.max, 110);
+    assert.equal(cost.max, 120);
     assert.equal(cost.breach, true, `the IPS section shows the cost row outside: ${cost.actual}`);
     const text = (id: string): string => x.pages.find((p) => p.id === id)!.text.sections.flatMap((s) => s.items.map((i) => i.text)).join(' ');
     assert.doesNotMatch(text('points'), /ceiling/, 'no discussion point on the cost');

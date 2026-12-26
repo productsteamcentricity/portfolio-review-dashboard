@@ -2,8 +2,8 @@
 // The per-client holding sheets (app/src/engine/aggregate/holdings-sheet.ts) on a synthetic base file: the order,
 // excluded holdings left out (OD-8), and (CR-0028, KI-535) every asset and product row of several holdings by the sleeve rule: the pooled
 // transactions of its holdings that have them, shown at 90% of its value or more with the share, else blank with the
-// reason (a blank is never 0, KI-006, KI-100); a row of one holding is that holding's figure. The Grand Total is
-// the IRR hook's figure, or its holdings' figures weighted by market value (the owner's ruling of 23 Dec 2026).
+// reason (a blank is never 0, KI-006, KI-100); a row of one holding is that holding's figure. The Grand Total
+// follows the same rule over the client's holdings (CR-0036, the owner's brief of 26 Dec 2026, in place of his 23 Dec ruling).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,8 +11,6 @@ import { isLoaded, loadBaseFile } from '../../../app/src/ingest/load-base.ts';
 import { computeHoldingsSheets } from '../../../app/src/engine/aggregate/holdings-sheet.ts';
 import type { HoldingFlowIndex } from '../../../app/src/engine/returns/sleeve-xirr.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
-import { missing, present } from '../../../app/src/engine/value.ts';
-import type { Value } from '../../../app/src/model/value.ts';
 import { loadSheetJS } from '../../helpers/sheetjs.ts';
 import { displayPct } from '../../../app/src/views/format.ts';
 import { valueCells } from '../../../app/src/exports/xlsx/spec.ts';
@@ -86,27 +84,21 @@ describe('CR-0028: the sleeve rule on the sheets', () => {
     const shares = a.rows.find((r) => r.level === 'product' && r.label === 'Shares')!;
     assert.equal(shares.xirrSource, 'holding');
     assert.equal(v(shares.xirr), 20);
-    /* the Grand Total averages the holdings that have a figure, by market value: (2 x 10 + 4 x 7 + 1 x 20) / 7 */
+    /* CR-0036 (item 8): the Grand Total too, never the average by market value, (2 x 10 + 4 x 7 + 1 x 20) / 7 = 9.71 */
     const grand = a.rows.find((r) => r.level === 'grand')!;
-    assert.equal(grand.xirrSource, 'cmv-weighted');
-    assert.ok(Math.abs(v(grand.xirr)! - 68 / 7) < 1e-9);
-    assert.ok(Math.abs(v(grand.xirrCoveragePct!)! - 70) < 1e-9);
-    assert.ok(a.partial && a.partial.withoutXirr === 1 && a.partial.withoutBmXirr === 0);
+    assert.equal(grand.xirrSource, 'irr');
+    assert.ok(grand.xirr.kind === 'missing' && /no IRR file is loaded/.test(grand.xirr.reason) && grand.bmXirr.kind === 'missing');
   });
 
-  test('the Grand Total is the hook\'s figure where it gives one, a gap stays blank (KI-100), null keeps the average', () => {
-    const gap = missing(STATUS.NOT_AVAILABLE, 'the solver found no rate');
-    const of = (g: { fund: Value; bench: Value } | null) => computeHoldingsSheets(H, { flows: FLOWS, grand: () => g })[1]!;
-    const s = of({ fund: gap, bench: present(9, 'pct') });
-    const grand = s.rows.find((r) => r.level === 'grand')!;
-    assert.equal(grand.xirrSource, 'irr');
-    assert.equal(grand.xirr.kind, 'missing');
-    assert.equal(v(grand.bmXirr), 9);
-    assert.equal(grand.xirrCoveragePct, undefined);
-    assert.equal(s.irrGrandBlank, true);
-    assert.equal(of(null).rows.find((r) => r.level === 'grand')!.xirrSource, 'cmv-weighted');
-    /* the hook moves no other row */
-    assert.deepEqual(s.rows.slice(0, -1), computeHoldingsSheets(H, { flows: FLOWS })[1]!.rows.slice(0, -1));
+  test('CR-0036: the Grand Total pools the client\'s holdings by the same rule: 7 of 10 Cr have transactions, none; all of them, one XIRR', () => {
+    const grand = (hs: typeof H) => computeHoldingsSheets(hs, { flows: FLOWS }).at(-1)!.rows.find((r) => r.level === 'grand')!;
+    const part = grand(H);
+    assert.ok(part.xirr.kind === 'missing' && /hold 70% of its value, under 90%/.test(part.xirr.reason), JSON.stringify(part.xirr));
+    /* A1, A4 and A3: -300 on day 0, 110 + 120 + 107 = 337 a year later: 337 / 300 - 1 = 12.3333% (their average by value is 9.71%) */
+    const all = grand(H.filter((h) => ['Fund A1', 'Stock A4', 'Bond A3'].includes(h.instrumentName)));
+    assert.ok(Math.abs(v(all.xirr)! - 37 / 3) < 1e-9, JSON.stringify(all.xirr));
+    assert.equal(all.xirrSource, 'irr');
+    assert.equal(all.xirrCoveragePct, undefined);
   });
 
   test('Equity: A1 and A4 hold 3 of 6 Cr: under 90%, blank; Equity / Mutual Funds: A1 holds 2 of 5: blank', () => {

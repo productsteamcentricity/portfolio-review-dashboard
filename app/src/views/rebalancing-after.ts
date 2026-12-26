@@ -458,7 +458,7 @@ export function draftRationale(fundHoldings: readonly Holding[], review: Pick<Re
       const use = tenorsOf(b.cols, row.r);
       if (use.length) {
         let txt = joinWords(use.map((c) => `${c} ${fixed2((row.r[c] as { v: number }).v)}%`));
-        const bench = g.benchmarks[0];
+        const bench = row.bench; // CR-0036: the fund's own category's
         // CR-0018 (live rbDraft, 17 Dec patch): a row of another date says its date and is not set against the benchmark
         if (row.ownAsOn) { if (row.ownAsOn.kind === 'value') txt += ` (as on ${formatDay(row.ownAsOn.v)})`; } else if (bench) {
           const bc = use.filter((c) => bench.r[c]?.kind === 'value');

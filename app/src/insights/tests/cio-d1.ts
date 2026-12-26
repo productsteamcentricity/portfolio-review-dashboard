@@ -37,6 +37,10 @@ export const isTrackingFoF = (f: FundFact): boolean => {
  * D260: a fund of funds of such funds (any other fund of funds is none of these by its name alone). */
 export const isCostTracked = (f: FundFact): boolean => isCashFund(f) || f.passive === true || (f.product.kind === 'value' && f.product.v === 'ETF')
   || (/\betfs?\b|\bbees\b/i.test(f.label) && !FOF.test(f.label)) || isTrackingFoF(f);
+/** D312 (the Moderator's decision of 26 Dec 2026, for the owner to overturn): an index fund or ETF (not a fund of funds) is no
+ * laggard for trailing its own total return index: that gap is its cost and tracking difference (CIO-D6 prints it). */
+export const isIndexTracker = (f: FundFact): boolean => !FOF.test(`${f.label} ${f.category ?? ''}`)
+  && (f.passive === true || (f.product.kind === 'value' && f.product.v === 'ETF') || /\betfs?\b|\bbees\b/i.test(f.label));
 /** D260: the ratio the rule sets against a fund of funds' gap is its own on file; whether it includes the underlying scheme's
  * own ratio is not known from the data (a named gap; never an assumed underlying ratio). */
 export const FOF_RATIO_UNKNOWN = 'whether its expense ratio on file includes the underlying scheme\'s own ratio is not known from the data';
@@ -78,7 +82,7 @@ function ownTerOf(f: FundFact, facts: PortfolioFacts): number | null {
 }
 
 export function lagOf(f: FundFact, facts: PortfolioFacts): Omit<LaggardRow, 'fund' | 'benchmark'> | null {
-  if (f.perf.kind !== 'value') return null;
+  if (f.perf.kind !== 'value' || isIndexTracker(f)) return null;
   const row = f.perf.v;
   const hs = facts.holdings.filter((h) => h.fundKey === f.key && val(h.valueCr) !== null);
   const planCr = (p: 'regular' | 'direct'): number => hs.filter((h) => h.plan.kind === 'value' && h.plan.v === p).reduce((t, h) => t + val(h.valueCr)!, 0);
@@ -122,7 +126,9 @@ export const CIO_D1: CioTest = {
       const p = funds[0]!.perf;
       return { kind: 'missing', missing: [p.kind === 'missing' ? missingFact('funds[].perf', p) : absent('funds[].perf', 'no fund has returns')] };
     }
-    const withPerf = withReturns.filter(isCompared);
+    const compared = withReturns.filter(isCompared);
+    const withPerf = compared.filter((f) => !isIndexTracker(f)); // D312
+    if (withPerf.length === 0 && compared.length > 0) return { kind: 'silent', reason: 'every fund read against a benchmark is an index fund or ETF' };
     if (withPerf.length === 0) {
       const u = uncomparedOf(facts);
       return { kind: 'missing', missing: [absent('funds[].perf.bench', `the returns of ${u.funds} funds could not be read against a benchmark${u.why ? `: ${u.why}` : ''}`)] };
@@ -147,7 +153,7 @@ export const CIO_D1: CioTest = {
       const rupees = clean(xs.reduce((t, x) => t + x.row.rupeesPerYear, 0));
       const t = rupeeTest(rupees, book.cr);
       const inSleeve = withPerf.filter((f) => (f.assetClass ?? 'Unknown') === sleeve);
-      const sleeveCr = funds.filter((f) => (f.assetClass ?? 'Unknown') === sleeve).reduce((s, f) => s + fundCr(f), 0);
+      const sleeveCr = funds.filter((f) => !isIndexTracker(f) && (f.assetClass ?? 'Unknown') === sleeve).reduce((s, f) => s + fundCr(f), 0);
       const coverage = sleeveCr > 0 ? inSleeve.reduce((s, f) => s + fundCr(f), 0) / sleeveCr : 0;
       const cls = evidenceClassOf({ coverage: Math.min(1, coverage), asOfs: xs.map((x) => asOfOf(x.f.perf, facts.asOf)), reviewAsOf: facts.asOf });
       const figures: D1Figures = { sleeve, funds: xs.length, laggardsCr: cr, shareOfBook: clean(cr / book.cr), rupeesPerYear: rupees, laggards: xs.map((x) => x.row),

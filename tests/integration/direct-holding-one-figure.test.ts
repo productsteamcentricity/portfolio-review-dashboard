@@ -1,9 +1,9 @@
 // covers: E-71 E-84 E-147 KI-054 PERF-06 PERF-07
-// W-150 through the REAL store (base file, MF Monitors, rules, composer, deck): ONE deck states ONE figure per holding.
-// Since W-108c the fund-quality findings (PERF-06 / PERF-07 on the Review Snapshot and the Observations slide) read a
-// Direct-plan holding at its Direct figures; the Performance slide (C-22, the Regular-plans list) now prints that
-// holding on its own row at the same figures, marked "d" (CLAUDE.md rule 3; D136 (3) and D137 (6), the Moderator's
-// decisions under the owner's delegation of 10 Dec 2026, he can overturn them). Permanent cross-output test (ticket test
+// CR-0036 (item 10 of the owner's brief of 26 Dec 2026), through the REAL store (base file, MF Monitors, rules, composer, deck):
+// the Performance slide (C-22) prints every fund at the Regular plan's figures, a Direct-plan holding marked "d". The
+// fund-quality findings (PERF-06 / PERF-07 on the Review Snapshot and the Observations slide), E-147 and Portfolio Quants
+// still read such a holding at its own plan (W-108c), so one deck states two returns for it, each true of the plan it
+// names: EXPECTED GAP MG-2 (tests/helpers/metric-gaps.ts), counted here. W-150 had closed it by a Direct row on C-22. (Ticket test
 // 3; amendment 5 of the ticket check TC-25: not vacuous). Invented names; a reference-data scheme name only through
 // a large-cap pair chosen by property (tests/helpers/direct-laggard.ts; TF.MF_NAME and its Direct twin in October 2026).
 // Fixture monitors: Alpha Flexi Regular 4.40 / 6.60 / 7.70, Direct 4.00 / 6.00 / 7.00;
@@ -24,6 +24,7 @@ import { slideInventory } from '../helpers/slide-inventory.ts';
 import { ymdToDay } from '../../app/src/engine/dates.ts';
 import { directLaggard } from '../helpers/direct-laggard.ts';
 import { DIRECT_HOLDING_MARKER } from '../../app/src/views/performance.ts';
+import { EXPECTED_GAP } from '../helpers/metric-gaps.ts';
 import { displayPct } from '../../app/src/views/format.ts';
 
 const C1 = 'Vela Client One', C2 = 'Vela Client Two', ADV = 'Vela Adviser North';
@@ -89,7 +90,7 @@ function quotesOf(D: Deck, names: readonly string[]): Array<{ name: string; teno
   for (const name of names) {
     const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     for (const l of D.lines) for (const m of l.matchAll(new RegExp(`${esc} (1Y|3Y|5Y): (-?[0-9.]+%)`, 'g'))) {
-      const r = D.c22.get(name + DIRECT_HOLDING_MARKER);
+      const r = D.c22.get(name + DIRECT_HOLDING_MARKER) ?? D.c22.get(LAG.regular + DIRECT_HOLDING_MARKER); // the row bears the first holding's name
       out.push({ name, tenor: m[1]!, quoted: m[2]!, c22: r?.[m[1]!] === undefined ? undefined : `${r[m[1]!]}%` });
     }
   }
@@ -99,55 +100,47 @@ function quotesOf(D: Deck, names: readonly string[]): Array<{ name: string; teno
 const NO_COMPARE = 'Fund quality: 1 test could not be assessed: no fund could be compared with its benchmark on any reading.';
 const txt = (x: { kind: string }) => { const d = displayPct(x as never); return d.text + (d.marker ?? ''); };
 
-describe('W-150: one deck, one figure per Direct-plan holding (Review Snapshot / Observations against the Performance slide)', () => {
+describe('CR-0036: the Performance slide is on the Regular plan; what the findings quote for a Direct holding is EXPECTED GAP MG-2', () => {
+  let differ = 0;
   let quoted = 0;
-  test('the October pair with a Direct Liquid sheet: C-13 / C-07 "6.80%" equals C-22\'s marked row "6.80%"; the Regular row keeps 6.90%', async () => {
+  const count = (D: Deck, names: readonly string[]): void => { for (const x of quotesOf(D, names)) { assert.ok(x.c22, `${x.name}: a marked row`); quoted++; if (x.c22 !== x.quoted) differ++; } };
+  test('the October pair with a Direct Liquid sheet: one marked row at the Regular 6.90%', async () => {
     const D = await deckOf([liq(ALD, 6e6), liq(ALR, 4e6, { client: C2 })], { reg: '2026-Nov-02', dir: '31-Oct-2026' });
-    const q = quotesOf(D, [ALD]);
-    assert.ok(q.length >= 1, 'a finding quotes the Direct holding');
-    for (const x of q) assert.equal(x.c22, x.quoted, `${x.name} ${x.tenor}`);
-    assert.equal(D.c22.get(ALD + DIRECT_HOLDING_MARKER)?.['1Y'], '6.80');
-    assert.equal(D.c22.get(ALR)?.['1Y'], '6.90');
-    assert.ok(!D.c22.has(ALD), 'no unmarked row of the Direct name');
-    quoted += q.length;
+    assert.equal(D.c22.get(ALD + DIRECT_HOLDING_MARKER)?.['1Y'], '6.90');
+    assert.deepEqual([D.c22.has(ALR), D.c22.has(ALD)], [false, false], 'one row a scheme');
+    count(D, [ALD]);
   });
 
-  test('embedded data only (W8): the Direct twin\'s quoted figures equal its C-22 cells', async () => {
+  test('embedded data only: the scheme\'s one row', async () => {
     const D = await deckOf([lc(LAG.regular, 1e7), lc(LAG.direct, 3e7, { client: C2 })], 'none');
-    const q = quotesOf(D, [LAG.direct]);
-    assert.ok(q.length >= 1, 'a finding quotes the Direct holding');
-    for (const x of q) assert.equal(x.c22, x.quoted, `${x.tenor}`);
-    quoted += q.length;
+    assert.ok(D.c22.has(LAG.regular + DIRECT_HOLDING_MARKER) && !D.c22.has(LAG.regular) && !D.c22.has(LAG.direct));
+    count(D, [LAG.direct]);
   });
 
-  test('W1 (only the Direct plan): C-22\'s 3Y / 5Y text equals E-147\'s, 6.00% / 7.00%', async () => {
+  test('only the Direct plan: C-22 prints the Regular 6.60% / 7.70%, E-147 the plan held, 6.00% / 7.00%', async () => {
     const D = await deckOf([af(AFD, 3e7)]);
     const e = D.perf.weighted!.find((x) => x.scope === 'family')!;
     const r = D.c22.get(AFD + DIRECT_HOLDING_MARKER)!;
-    assert.deepEqual([r['3Y'], r['5Y']], [txt(e.byTenor['3y'].figure!.value), txt(e.byTenor['5y'].figure!.value)].map((x) => x.replace('%', '')));
-    assert.deepEqual([r['3Y'], r['5Y']], ['6.00', '7.00']);
-    for (const x of quotesOf(D, [AFD])) { assert.equal(x.c22, x.quoted); quoted += 1; }
+    assert.deepEqual([r['3Y'], r['5Y']], ['6.60', '7.70']);
+    assert.deepEqual([txt(e.byTenor['3y'].figure!.value), txt(e.byTenor['5y'].figure!.value)], ['6.00%', '7.00%']);
+    count(D, [AFD]);
   });
 
-  test('both plans, two clients (W3): two rows, the Regular 4.40 / 6.60 / 7.70 and the marked Direct 4.00 / 6.00 / 7.00', async () => {
+  test('both plans, two clients: one row at 4.40 / 6.60 / 7.70', async () => {
     const D = await deckOf([af(AF, 1e7), af(AFD, 3e7, { client: C2 })]);
-    assert.deepEqual([D.c22.get(AF)?.['1Y'], D.c22.get(AF)?.['3Y'], D.c22.get(AF)?.['5Y']], ['4.40', '6.60', '7.70']);
-    assert.deepEqual([D.c22.get(AFD + DIRECT_HOLDING_MARKER)?.['1Y'], D.c22.get(AFD + DIRECT_HOLDING_MARKER)?.['3Y']], ['4.00', '6.00']);
-    for (const x of quotesOf(D, [AFD])) { assert.equal(x.c22, x.quoted); quoted += 1; }
+    const r = D.c22.get(AFD + DIRECT_HOLDING_MARKER) ?? D.c22.get(AF + DIRECT_HOLDING_MARKER);
+    assert.deepEqual([r?.['1Y'], r?.['3Y'], r?.['5Y']], ['4.40', '6.60', '7.70']);
+    count(D, [AFD]);
   });
 
-  test('a Direct holding with no Direct record (W5b): C-07 "could not be assessed" beside a blank row, never 6.90% under the Direct name', async () => {
+  test('a Direct holding with no Direct record: the Regular figures, marked; the findings say no fund could be compared', async () => {
     const D = await deckOf([liq(ALD, 6e6)]);
     assert.ok(D.lines.some((t) => t.startsWith(NO_COMPARE)));
-    const r = D.c22.get(ALD)!;
-    assert.ok(Object.values(r).every((c) => c === 'NA'), JSON.stringify(r));
-    assert.ok(D.lines.some((t) => t.includes(`1 fund has no Direct plan in the Direct data, so the row is blank: ${ALD}.`)));
-    // no deck says no fund could be compared while C-22 prints a fund figure
-    const printed = [...D.c22.entries()].filter(([, cells]) => Object.values(cells).some((c) => /^-?\d/.test(c)));
-    assert.deepEqual(printed.filter(([k]) => k === ALD || k === ALD + DIRECT_HOLDING_MARKER), []);
+    assert.equal(D.c22.get(ALD + DIRECT_HOLDING_MARKER)?.['1Y'], '6.90');
   });
 
-  test('the loop is not vacuous: Direct-plan figures were quoted and compared', () => {
-    assert.ok(quoted >= 3, `quoted ${quoted}`);
+  test('EXPECTED GAP MG-2: exactly these figures of the findings differ from the slide\'s row', () => {
+    const g = EXPECTED_GAP.find((x) => x.id === 'MG-2')!;
+    assert.deepEqual([quoted, differ], [g.places, g.places]);
   });
 });

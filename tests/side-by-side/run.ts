@@ -125,7 +125,12 @@ export function syntheticCases(sample = 'sample'): Case[] {
   // the new build keys clients by their exact label (D9) and leaves it out as an IRR-only client (OD-4)
   const variantIrr = toWorkbook(xlsx, standardSheets().map((s) => ({ ...s, rows: s.rows.map((r, i) => (i > 0 && r[0] === 'Sample Client A' ? ['Mr. Sample Client A', ...r.slice(1)] : r)) })));
   const match = withIsinColumn(xlsx, buildVariants(xlsx, MATCH_BOOK, 'match').find((f) => f.id === 'match-standard')!.bytes, MATCH_BOOK.map((h) => h.isin));
+  // CR-0036 (item 8): a total has an XIRR only where 90% of its value has transactions, so the standard book's totals are NA; the
+  // covered book makes the holdings without transactions a hundredth of their size, so its totals have one
+  const covered = buildVariants(xlsx, SYNTHETIC_BOOK.map((h) => (/Bluechip|Corporate Bond|Balanced Advantage/.test(h.name) ? h : { ...h, invested: h.invested / 100, mv: h.mv / 100 })), 'covered').find((f) => f.id === 'covered-standard')!;
   return [
+    { id: 'covered-irr-standard', input: { baseBytes: covered.bytes, irrBytes: irr.bytes, asOn: '30 Sep 2026', label: 'Covered' } },
+    { id: 'covered-irr-variant', input: { baseBytes: covered.bytes, irrBytes: variantIrr, asOn: '30 Sep 2026', label: 'Covered' } },
     { id: 'matching-probe', input: { baseBytes: match, irrBytes: null, asOn: '30 Sep 2026', label: 'Matching probe' } },
     { id: 'performance-probe', input: { baseBytes: buildVariants(xlsx, PERF_BOOK, 'perf').find((f) => f.id === 'perf-standard')!.bytes, irrBytes: null, asOn: '30 Sep 2026', label: 'Performance probe' } },
     { id: 'syn-standard-irr-variant', input: { baseBytes: syn.bytes, irrBytes: variantIrr, asOn: '30 Sep 2026', label: 'Synthetic' } },
