@@ -13,8 +13,8 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   [CR-0036](docs/change-requests/CR-0036-figure-corrections.md).
 - New: `app/src/metrics/metrics.ts` (each metric once) and a test that fails when two places state one metric differently
   (`tests/parity/metric-consistency.test.ts`; two registered gaps, KI-565 and KI-566).
-- `index.html` MD5 `3B5F960279AA82F1CC3C4CEA03F0070A` (main) → `B4BF1C8E99A2C6020CF9F8F94CCDF6A1` (15,881,966 → 15,887,699 bytes, SHA-256
-  `965443ce3d17d4281eb449b90d16433ec782e5cbccf9c2ccd3eb4f2ea9b8fdc0`): `tools/patches/2026-12-26-w260-1` to `-7`, the last the insights bundle (``).
+- `index.html` MD5 `3B5F960279AA82F1CC3C4CEA03F0070A` (main) → `7078642605B1D241CEEC6FF6CD126A06` (15,881,966 → 15,888,501 bytes, SHA-256
+  `58b9cef7a1dcc6ee46894709c42cb6601ef6086fc37f15fa29d5f4473a1e1211`): `tools/patches/2026-12-26-w260-1` to `-8`, the seventh the insights bundle (`insights-f96dddd1.js`).
 
 ### Changed (W-258, CR-0034, KI-545, KI-562; in review)
 - **A CIO sentence prints a share on the side of the edge its verdict takes:** the asset allocation item and page 1's overall view

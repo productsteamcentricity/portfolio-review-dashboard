@@ -3193,11 +3193,15 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       var OV_CASH=/treps|tri.?party\s*repo|cblo|ccil|net\s*receivable|reverse\s*repo|liquid\s*bees|overnight/i;
       var wmap={};
       stocks.forEach(function(s){ var nm=normCo(s[0]); if(!nm) return; var sn=String(s[0]||""); if(OV_CASH.test(sn)||/^cash\b/i.test(sn.trim())||/\brepo\b/i.test(sn)) return; var w=+s[1]||0; if(w<=0) return; wmap[nm]=(wmap[nm]||0)+w; });
-      var _ovEntry={key:key,label:label,w:wmap,asset:h.asset||"",product:h.product||"",category:h.category||"",clients:[_ovCl],distributors:[_ovDs]};
+      /* CR-0036 (item 11): a hybrid fund (routed to both sleeves, or its record has both) and a PMS or AIF strategy are not compared in pairs */
+      var _ovRec=h.eqKey?null:HY[h.hyKey];
+      var _ovHyb=!!(_ovRec&&_ovRec.eq&&_ovRec.db)||(h.anAsset==="hybrid"&&!h.directEquity);
+      var _ovStr=h.perfSrc==="PMS"||h.perfSrc==="AIF"||/\bpms\b|portfolio management|\baif\b|alternative/i.test(h.product||"");
+      var _ovEntry={key:key,label:label,w:wmap,asset:h.asset||"",product:h.product||"",category:h.category||"",clients:[_ovCl],distributors:[_ovDs],compared:!_ovHyb&&!_ovStr};
       ovByKey[key]=_ovEntry;
       ovFunds.push(_ovEntry);
     });
-    var overlap={eligible: ovFunds.length>=2, funds: ovFunds.map(function(f){return f.label;}), meta: ovFunds.map(function(f){return {label:f.label,asset:f.asset,product:f.product,category:f.category,clients:(f.clients||[]).slice(),distributors:(f.distributors||[]).slice()};}), matrix:[]};
+    var overlap={eligible: ovFunds.length>=2, funds: ovFunds.map(function(f){return f.label;}), open: ovFunds.map(function(f,i,a){return f.compared||a.filter(function(x){return x.compared;}).length<2;}), meta: ovFunds.map(function(f){return {label:f.label,asset:f.asset,product:f.product,category:f.category,clients:(f.clients||[]).slice(),distributors:(f.distributors||[]).slice()};}), matrix:[]};
     for (var i2=0;i2<ovFunds.length;i2++){
       var rrow=[];
       for (var j2=0;j2<ovFunds.length;j2++){
@@ -3523,7 +3527,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       SW.weaknesses.push("The portfolio shows concentration in "+concFacts.join("; ")+" — this raises manager-, sector- and house-level concentration risk.");
     }
     var hiPairs=[];
-    for (var oi=0;oi<overlap.matrix.length;oi++) for(var oj=oi+1;oj<overlap.matrix.length;oj++){ if(overlap.matrix[oi][oj]>40) hiPairs.push([overlap.funds[oi],overlap.funds[oj],overlap.matrix[oi][oj]]); }
+    for (var oi=0;oi<overlap.matrix.length;oi++) for(var oj=oi+1;oj<overlap.matrix.length;oj++){ if(overlap.open[oi]&&overlap.open[oj]&&overlap.matrix[oi][oj]>40) hiPairs.push([overlap.funds[oi],overlap.funds[oj],overlap.matrix[oi][oj]]); }
     if (hiPairs.length){
       hiPairs.sort(function(a,b){return b[2]-a[2];});
       var p0=hiPairs[0];
@@ -21498,7 +21502,7 @@ var __CIO_INSIGHTS = (() => {
         return "The largest named fund house is "+mx.amc+" at "+mx.pct.toFixed(2)+"%, within the "+ENGINE.aiaAmcCap+"% per-AMC cap, and the named houses cover "+p2(ng.named)+"% of the mutual-fund book. AMC not given: "+p2(ng.pct)+"% ("+ngN+") has no AMC in the base file, so diversification across fund houses cannot be confirmed.";
       })();
       if(model.equityAnalytics.hasData){ var s0=model.equityAnalytics.sectors[0]; var top10=model.equityAnalytics.stocks.slice(0,10).reduce(function(t,x){return t+x.pct;},0); o.equity=(s0?s0.k+" is the largest sector at "+s0.pct.toFixed(2)+"% of equity; ":"")+"the top-10 stocks account for "+top10.toFixed(2)+"% of the equity sleeve."; }
-      var ov=model.overlap; if(ov&&ov.eligible){ var mx=0,pa=null; for(var i=0;i<ov.matrix.length;i++)for(var j=i+1;j<ov.matrix.length;j++){ if(ov.matrix[i][j]>mx){mx=ov.matrix[i][j];pa=[ov.funds[i],ov.funds[j]];} } o.overlap=pa?("Highest overlap: "+pa[0]+" & "+pa[1]+" at "+mx.toFixed(2)+"% — consolidating highly-overlapping schemes reduces duplication."):"No fund pair shows material overlap."; }
+      var ov=model.overlap; if(ov&&ov.eligible){ var mx=0,pa=null; for(var i=0;i<ov.matrix.length;i++)for(var j=i+1;j<ov.matrix.length;j++){ if((!ov.open||(ov.open[i]&&ov.open[j]))&&ov.matrix[i][j]>mx){mx=ov.matrix[i][j];pa=[ov.funds[i],ov.funds[j]];} } o.overlap=pa?("Highest overlap: "+pa[0]+" & "+pa[1]+" at "+mx.toFixed(2)+"% — consolidating highly-overlapping schemes reduces duplication."):"No fund pair shows material overlap."; }
       var under=model.holdings.filter(function(h){return h.xirrFrac!=null&&h.bmxirrFrac!=null&&h.xirrFrac<h.bmxirrFrac;}).length;
       o.perf=under+" of "+model.holdings.length+" holdings are trailing their benchmark XIRR — review the laggards for replacement with stronger category alternatives.";
       return o;
@@ -22023,7 +22027,7 @@ var __CIO_INSIGHTS = (() => {
       var ovv = model.overlapView || model.overlap;
       var so = base("Overlap Matrix \u2014 Mutual Funds / PMS");
       try{
-        var __ob=model.overlap; if(typeof ovTh==="undefined"||ovTh==null) ovTh=0; if(typeof ovSel==="undefined"||!ovSel||ovSel.length!==__ob.funds.length) ovSel=__ob.funds.map(function(){return true;});
+        var __ob=model.overlap; if(typeof ovTh==="undefined"||ovTh==null) ovTh=0; if(typeof ovSel==="undefined"||!ovSel||ovSel.length!==__ob.funds.length) ovSel=__ob.open.slice();
         var __cv=overlapCanvas(__ob);
         if(__cv){ var iw=__cv.width/96, ih=__cv.height/96, mw=12.6, mh=5.55, sc=Math.min(mw/iw, mh/ih, 1.6), dw=iw*sc, dh=ih*sc; so.addImage({data:__cv.toDataURL("image/png"),x:(W-dw)/2,y:1.05,w:dw,h:dh}); }
       }catch(e){}
@@ -22077,7 +22081,7 @@ var __CIO_INSIGHTS = (() => {
         CD.schemes.forEach(function(sc){ if(sc.cmv>0){ if(sc.er==null) noRatio++; holdings2.push({name:sc.name,er:sc.er,cmv:sc.cmv,cat:sc.cat||'Other',perfSrc:sc.perfSrc||'Other'}); } });
       }
       /* KPI boxes on page 1 */
-      [[(wtdSum*10000).toFixed(2)+' bps','Weighted Avg Cost'],[(wtdSum*100).toFixed(3)+'%','Expense Ratio'],['Rs '+(wtdSum*covCMV).toFixed(2)+' Cr','Est. Annual Cost']].forEach(function(kp,i){
+      [[covCMV>0?(wtdSum*10000).toFixed(2)+' bps':'NA','Weighted Avg Cost'],[covCMV>0?(wtdSum*100).toFixed(3)+'%':'NA','Expense Ratio'],[covCMV>0?'Rs '+(wtdSum*covCMV).toFixed(2)+' Cr':'NA','Est. Annual Cost']].forEach(function(kp,i){
         existingSlide.addShape("rect",{x:0.3+i*2.4,y:0.95,w:2.1,h:0.85,fill:{color:'000000'}});
         existingSlide.addText(kp[0],{x:0.3+i*2.4,y:0.98,w:2.1,h:0.48,fontFace:F,fontSize:14,bold:true,color:'BD9568',align:'center'});
         existingSlide.addText(kp[1],{x:0.3+i*2.4,y:1.46,w:2.1,h:0.28,fontFace:F,fontSize:7.5,color:'FFFFFF',align:'center'});
@@ -22103,7 +22107,7 @@ var __CIO_INSIGHTS = (() => {
           allRows2.push({type:'data',h:h});
         });
         var grpErSum2=grp.reduce(function(t,h){return t+(h.er!=null?h.er*10000:0);},0);
-        allRows2.push({type:'subtot',label:gk+' Subtotal',cmv:grpCMV2,wt:grpCMV2/totalCMV,contrib:grpContr2,erSum:grpErSum2});
+        allRows2.push({type:'subtot',label:gk+' Subtotal',cmv:grpCMV2,wt:grpCMV2/totalCMV,contrib:grpContr2,erSum:grpErSum2,priced:grp.some(function(h){return h.er!=null;})});
       });
       allRows2.push({type:'grandtot'});
       var colW=[3.2,1.2,1.2,1.2,1.2]; var startX=0.18;
@@ -22132,10 +22136,10 @@ var __CIO_INSIGHTS = (() => {
             tblRows.push([mc(h.name,'left'),mc(h.cmv.toFixed(2)),mc((wt*100).toFixed(2)+'%'),mc(h.er==null?'NA':(h.er*10000).toFixed(0)),mc(contrib==null?'NA':(contrib*10000).toFixed(2))]);
           } else if(row.type==='subtot'){
             var st=function(t,al){ return {text:String(t),options:{bold:true,color:'000000',fill:{color:'F0E8DE'},align:al||'center',valign:'middle',fontFace:F,fontSize:7.5}}; };
-            tblRows.push([st(row.label,'left'),st(row.cmv.toFixed(2)),st((row.wt*100).toFixed(2)+'%'),st((row.erSum||0).toFixed(2)),st((row.contrib*10000).toFixed(2))]);
+            tblRows.push([st(row.label,'left'),st(row.cmv.toFixed(2)),st((row.wt*100).toFixed(2)+'%'),st((row.erSum||0).toFixed(2)),st(row.priced?(row.contrib*10000).toFixed(2):'NA')]);
           } else if(row.type==='grandtot'){
             var gt=function(t,al){ return {text:t,options:{bold:true,color:'FFFFFF',fill:{color:'000000'},align:al||'center',valign:'middle',fontFace:F,fontSize:7.5}}; };
-            tblRows.push([gt('TOTAL WEIGHTED AVG COST','left'),gt(totalCMV.toFixed(2)),gt('100.00%'),gt(totErSum2.toFixed(2)),gt((wtdSum*10000).toFixed(2))]);
+            tblRows.push([gt('TOTAL WEIGHTED AVG COST','left'),gt(totalCMV.toFixed(2)),gt('100.00%'),gt(totErSum2.toFixed(2)),gt(covCMV>0?(wtdSum*10000).toFixed(2):'NA')]);
           }
         });
         s.addTable(tblRows,{x:startX,y:tableTopY,w:colW.reduce(function(a,b){return a+b;},0),colW:colW,rowH:ROW_H_COST,fontFace:F,border:{type:'solid',pt:0.3,color:'D9D9D9'}});
@@ -22776,7 +22780,7 @@ var __CIO_INSIGHTS = (() => {
         var _pov=_pm&&_pm.overlap;
         if(!_pov||!_pov.eligible) return;
         if(typeof ovThPost==='undefined'||ovThPost==null) ovThPost=0;
-        if(typeof ovSelPost==='undefined'||!ovSelPost||ovSelPost.length!==_pov.funds.length) ovSelPost=_pov.funds.map(function(){return true;});
+        if(typeof ovSelPost==='undefined'||!ovSelPost||ovSelPost.length!==_pov.funds.length) ovSelPost=_pov.open.slice();
         var _so=base('Post-Rebalancing Overlap Matrix \u2014 Mutual Funds / PMS');
         var _cv=overlapCanvas(_pov,ovSelPost,ovThPost);
         if(_cv){ var iw=_cv.width/96, ih=_cv.height/96, mw=12.6, mh=5.55, sc=Math.min(mw/iw, mh/ih, 1.6), dw=iw*sc, dh=ih*sc; _so.addImage({data:_cv.toDataURL('image/png'),x:(W-dw)/2,y:1.05,w:dw,h:dh}); }
@@ -25503,7 +25507,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
   function renderOverlapPanel(host, ov, st, title, subNote){
     var s=host;
     if(!ov || !ov.eligible){ s.innerHTML='<div class="card"><div class="empty">Overlap matrix needs at least 2 funds with stock-level reference data.</div></div>'; return; }
-    if(!st.sel || st.sel.length!==ov.funds.length) st.sel=ov.funds.map(function(){return true;});
+    if(!st.sel || st.sel.length!==ov.funds.length) st.sel=ov.open.slice();
     var checks=ov.funds.map(function(f,i){return '<label><input type="checkbox" data-i="'+i+'" '+(st.sel[i]?'checked':'')+'> '+(i+1)+'. '+f+'</label>';}).join('');
     s.innerHTML='<div class="card"><h3>'+title+'</h3>'+
       '<div class="sub">Overlap = Σ min(weight A, weight B) across stocks held in both funds (pairs ≥99.50% shown as a full 100% match). Analytics as on '+model.meta.dataDates.analytics+'.'+(subNote||'')+' Filtering by Client or Distributor selects the funds that holder owns any part of; the percentages remain whole-portfolio scheme weights and are not re-based to that holder.</div>'+
@@ -30576,12 +30580,12 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
         '<td>'+grpCMV.toFixed(2)+'</td>'+
         '<td>'+(grpCMV/totalCMV*100).toFixed(2)+'%</td>'+
         '<td>'+grp.reduce(function(t,sc){return t+(sc.er!=null?sc.er*10000:0);},0).toFixed(2)+'</td>'+
-        '<td>'+(grpContrib*10000).toFixed(2)+' bps</td></tr>';
+        '<td>'+(grp.some(function(sc){return sc.er!=null;})?(grpContrib*10000).toFixed(2)+' bps':'NA')+'</td></tr>';
     });
 
     tblHtml+='<tr class="grandtot"><td colspan="2">'+(selDist?(_esc(selDist)+' — WEIGHTED AVG COST'):'PORTFOLIO WEIGHTED AVG COST')+'</td>'+
       '<td>'+totalCMV.toFixed(2)+'</td><td>100.00%</td><td>'+schemes.reduce(function(t,sc){return t+(sc.er!=null?sc.er*10000:0);},0).toFixed(2)+'</td>'+
-      '<td>'+(wtdSum*10000).toFixed(2)+' bps</td></tr></tbody></table>';
+      '<td>'+(covCMV>0?(wtdSum*10000).toFixed(2)+' bps':'NA')+'</td></tr></tbody></table>';
 
     var distOpts='<option value="">All Distributors</option>'+distNames.map(function(d){ return '<option value="'+_esc(d)+'"'+(d===selDist?' selected':'')+'>'+_esc(d)+'</option>'; }).join('');
     var distSelHtml = distNames.length ? (
@@ -30599,9 +30603,9 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       '<h3 style="font-family:Cambria,serif;font-size:15px;margin:0 0 12px;color:#000;">Portfolio Cost Analysis</h3>'+
       toggleHtml+
       '<div class="cost-summary">'+
-        '<div class="cost-kpi"><div class="cv">'+(wtdSum*10000).toFixed(1)+' bps</div><div class="cl">Weighted Avg Cost</div></div>'+
-        '<div class="cost-kpi"><div class="cv">'+(wtdSum*100).toFixed(3)+'%</div><div class="cl">Expense Ratio (%)</div></div>'+
-        '<div class="cost-kpi"><div class="cv">Rs '+(wtdSum*covCMV).toFixed(2)+' Cr</div><div class="cl">Est. Annual Cost</div></div>'+
+        '<div class="cost-kpi"><div class="cv">'+(covCMV>0?(wtdSum*10000).toFixed(1)+' bps':'NA')+'</div><div class="cl">Weighted Avg Cost</div></div>'+
+        '<div class="cost-kpi"><div class="cv">'+(covCMV>0?(wtdSum*100).toFixed(3)+'%':'NA')+'</div><div class="cl">Expense Ratio (%)</div></div>'+
+        '<div class="cost-kpi"><div class="cv">'+(covCMV>0?'Rs '+(wtdSum*covCMV).toFixed(2)+' Cr':'NA')+'</div><div class="cl">Est. Annual Cost</div></div>'+
         '<div class="cost-kpi" style="background:#444"><div class="cv" style="font-size:16px">'+(covCMV/totalCMV*100).toFixed(1)+'%</div><div class="cl">Coverage</div></div>'+
       '</div>'+
       tblHtml+

@@ -7,8 +7,9 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { aboveFundHouseCap, FUND_HOUSE_CAP_PCT, houseShareText } from '../../app/src/config/fund-house-cap.ts';
 import { categoryBenchmarks, riskBenchmarks } from '../../app/src/engine/mf-analysis.ts';
-import { deckDataInput } from '../fixtures/deck-data-book.ts';
-import { loadLegacyHost } from '../fixtures/make-books.ts';
+import { deckDataBook, deckDataInput } from '../fixtures/deck-data-book.ts';
+import { bookBytes, loadLegacyHost } from '../fixtures/make-books.ts';
+import { loadSheetJS } from '../helpers/sheetjs.ts';
 import { readFileSync } from 'node:fs';
 import { deckLines } from '../helpers/metric-statements.ts';
 import { runLive } from './both-live.ts';
@@ -17,14 +18,14 @@ import { runNew } from './both-new.ts';
 type Lines = Record<'live' | 'new', string[]>;
 type Kind = 'irr' | 'partial' | 'base';
 type Lag = { name: string; basis: string; gap: number };
-type Run = { lines: Lines; laggards: Lag[] };
+type Run = { lines: Lines; laggards: Lag[]; opened: string[] };
 const cache = new Map<Kind, Promise<Run>>();
 const run = (k: Kind): Promise<Run> => {
   if (!cache.has(k)) cache.set(k, (async () => {
     const l = await runLive(deckDataInput(k)), n = await runNew(deckDataInput(k));
     const text = async (b: Uint8Array): Promise<string[]> => (await deckLines(b)).map((x) => x.text);
     return { lines: { live: await text(l.deck), new: await text(n.deck) },
-      laggards: l.model.contribLag.laggards };
+      laggards: l.model.contribLag.laggards, opened: l.model.overlap.funds.filter((_f: string, i: number) => l.model.overlap.open[i]) };
   })());
   return cache.get(k)!;
 };
@@ -106,6 +107,17 @@ describe('CR-0036 item 7: the cost at the plan held', () => {
     const ips = await every('irr', /^Portfolio Cost \| Portfolio Cost|\| Portfolio Cost \|/);
     for (const s of SIDES) assert.ok(ips[s].some((t) => /97 bps/.test(t)), `${s}: ${ips[s].join(' // ')}`);
   });
+  test('a book with no ratio on file at all: NA on both, never a cost of nil', async () => {
+    const [row] = deckDataBook();
+    const book = [{ ...row!, name: 'Sample Unknown Opportunities Fund', amc: 'Sample House', cat: 'Thematic Fund' }];
+    const input = { ...deckDataInput('base'), id: 'no-ratio', base: bookBytes(loadSheetJS(), book) };
+    const l = await runLive(input), n = await runNew(input);
+    for (const [s, deck] of [['live', l.deck], ['new', n.deck]] as const) {
+      const t = (await deckLines(deck)).map((x) => x.text).filter((x) => /^TOTAL WEIGHTED AVG COST/.test(x));
+      assert.equal(t.length, 1, s);
+      assert.equal(cells(t[0]!).at(-1), 'NA', `${s}: ${t[0]}`);
+    }
+  });
 });
 
 describe('CR-0036 item 8: the XIRR of several holdings', () => {
@@ -125,6 +137,15 @@ describe('CR-0036 item 8: the XIRR of several holdings', () => {
     const b = await grand('base');
     assert.deepEqual(b.live, b.new);
     assert.ok(b.new.length > 0 && b.new.every((c) => c[0] === 'NA' && c[1] === 'NA'));
+  });
+});
+
+describe('CR-0036 item 11: the funds compared in pairs', () => {
+  test('the overlap matrix opens with the same funds on both, without the hybrid funds', async () => {
+    const { opened, lines } = await run('irr');
+    assert.equal(opened.length, 9);
+    assert.ok(!opened.some((n) => /Balanced Advantage|Equity Savings/.test(n)), opened.join(', '));
+    assert.ok(lines.new.some((t) => t.includes('The 9 funds form 36 pairs.')), 'the new slide counts their pairs');
   });
 });
 

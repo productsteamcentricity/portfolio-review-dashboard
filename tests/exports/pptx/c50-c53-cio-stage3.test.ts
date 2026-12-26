@@ -45,11 +45,13 @@ const OPTS = { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 
 // W-243 (release/batch-4 step 2): re-pinned from the printed values. The four pages' slides now stand on the content layout
 // "Content, dark title band" (chromeSlide, as every other content slide since CR-0022): the band, rule, foot band and logo are the
 // layout's, not the slide's (tests/exports/pptx/w243-cio-slides-layout.test.ts).
+// W-260 (CR-0036): re-pinned from the printed values, in both zones where they differ: the figure rules of the change record move the decks,
+// the workbooks and the view-models; before and after were compared line by line on six seeded books, not part by part here.
 const PINS: Readonly<Record<string, string>> = {
   lookthrough: '97c490fc53c4d0941d4f3034c0b4ccc2190ec13d3417df2ceb898edc0e42744f',
   liquidity: 'e45c9f2743d65e4c36e827eb258b35d1cb1309fdaf842bff097c2ae79efea622',
-  points: '10769851d3eca74a89b31709990a29a3c401adc09c86e4254b9f41fe03bdb382',
-  methodology: 'dc9c851f7df4faaa5f368ac8a4dbfe7106f142ee588af463ffea311b2585120b',
+  points: '02a6a64e67caac82c9a5cbacdadf82e7c645b198a0b1ffe582789e16c6ae798c',
+  methodology: '701101a53b12ab60419b5c99a0925d56b2f0c4bfa512c2b78e2cc13329e3c203',
 };
 
 const b = sweep1();

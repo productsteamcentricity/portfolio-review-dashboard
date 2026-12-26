@@ -348,9 +348,11 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // Round 3 (the owner's ruling of 23 Dec 2026, "Keep the Grand Total as it is today"): re-pinned again from the printed values.
 // The Grand Total cells are main's; the asset and product rows (the sleeve rule) and the captions keep these off main's digests.
 // Compared part by part on family-a: only the holdings slides, the client sheets and the Audit Log's digest lines move.
+// W-260 (CR-0036): re-pinned from the printed values: the laggards are ranked against the benchmark (the fund behind its own is one),
+// the cost, the fund-house cap, the Grand Total and the labels follow the change record; compared line by line on six books.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '34576ac4e5a7ea03bdae39e8e0bab00c0be767a4c99f4af9006f2619708aace3', book: 'b1261c5caf6f87108d90794e49bf22687ab5953db2eb9fcaa30d445bde22f50b', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
-  ZULU: { deck: '15ac9e3ef77a0603a04421f9637c5b55acfe336070f8fc370d97c26e83baa689', book: '5eba28fd0e87fd2d1063d24a21f3e1d22052758a2442ddf113acdd1663111e61', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
+  Z2: { deck: 'e98dd76787fca8ad20ac58f0cbd967992810c32ca214bdbb93229b8b089387cc', book: '4c3f2c34a407c8d873a35439f8bc857cbb83271b7bcd6e71a02786e4c7d2ab76', vm: 'b8f7247a493d87aa8ff4858219f330159bde4c498e8d922669a961ac92fc9a90' },
+  ZULU: { deck: '5924de9df3563cdbbf0a51f6af7b76aa0b70256eceb800bfe4832a4d70daba7e', book: '9679575868acc80d42e3d11a7fcb5fa3dff63370301bf190f232a703af57e15d', vm: '3b7e068971f694b81836836bc094d5fc2ca9ebcad8bbf5e0685eafd90a2d339e' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {
@@ -365,5 +367,5 @@ test('protection: Z2 and the two-families IRR fixture give the same deck, workbo
   if (process.env.W144B_PRINT) console.log(JSON.stringify(got));
   assert.deepEqual(got, PINNED);
   const z2 = scopeVM(books.Z2!.get('family')!, 'family');
-  assert.deepEqual(z2.lines.map((l: any) => [l.allocation.display.text, l.xirr.display.text, l.contribution.display.text, l.roleText]), [['75.00%', '12.00%', '9.00 pp', 'Contributor'], ['50.00%', '-5.00%', '-2.50 pp', 'Contributor; drag']]);
+  assert.deepEqual(z2.lines.map((l: any) => [l.allocation.display.text, l.xirr.display.text, l.contribution.display.text, l.roleText]), [['75.00%', '12.00%', '9.00 pp', 'Contributor'], ['50.00%', '-5.00%', '-2.50 pp', 'Contributor; laggard; drag']]);
 });

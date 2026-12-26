@@ -14,10 +14,10 @@
 | 4. Benchmarks | One category-to-benchmark map, the Performance table's: Large & Mid Cap on Nifty LargeMidcap 250 TRI, Multi Cap on Nifty 500 Multicap 50:25:25 TRI. An index with no risk figures on file prints NA, never another index's figures. |
 | 5. Risk table | The legend says which way is better for each column; a figure that prints the same as the average is not coloured; a count names the funds over five years old with no three-year rolling return. |
 | 6. Laggards | Ranked on the return against the benchmark: XIRR less benchmark XIRR where the holding has both, else the three-year, else the one-year return less the category benchmark's. Only lines behind their benchmark are listed. Liquid and overnight funds are left out. |
-| 7. Cost | A fund is costed at the ratio of the plan held. With no ratio on file for that plan it reads NA and is left out of the weighted cost, and the value covered is stated. One portfolio cost, in basis points, everywhere. |
+| 7. Cost | A fund is costed at the ratio of the plan held. With no ratio on file for that plan it reads NA and is left out of the weighted cost, and the value covered is stated; with no ratio at all the cost is NA. One portfolio cost, in basis points, everywhere. |
 | 8. XIRR of several holdings | The pooled transactions of the holdings, when those with transactions hold 90% of the value or more, else NA; the Grand Total and the benchmark XIRR too. No average of XIRRs is printed (in place of the owner's ruling of 23 Dec 2026 on the Grand Total). |
 | 10. Performance sheets | Regular plan figures for every fund; a fund held in the Direct plan is marked, and the note says so. |
-| 11. Counts | Stock positions: the company lines of the equity looked through, holding by holding; companies: the different ones among them. Fund pairs: the funds with a company list, without hybrid funds and without PMS and AIF strategies. |
+| 11. Counts | Stock positions: the company lines of the equity looked through, holding by holding; companies: the different ones among them. Fund pairs: the funds with a company list, without hybrid funds and without PMS and AIF strategies; the overlap matrix opens with them ticked, and the sentence on the highest overlap reads them. |
 | 12. Debt averages | Modified duration and yield to maturity are weighted over the debt funds and the debt part of hybrid funds, and each label says so. |
 
 ## One data layer
@@ -41,7 +41,7 @@ No three-year rolling return is on file for 25 funds more than five years old (K
 
 ## Changes
 
-- `index.html`: main's page `3B5F960279AA82F1CC3C4CEA03F0070A` + `2026-12-26-w260-1` to `-7` → `B4BF1C8E99A2C6020CF9F8F94CCDF6A1` (15,881,966 → 15,887,699 bytes, SHA-256
-  `965443ce3d17d4281eb449b90d16433ec782e5cbccf9c2ccd3eb4f2ea9b8fdc0`); a second run writes nothing. The insights bundle is ``.
-- Records: KI-353 closed, KI-565 to KI-571 opened, CHANGELOG, PROJECT_STATE, the parity matrix (E-23, E-29, E-30, E-33, E-35, E-39,
+- `index.html`: main's page `3B5F960279AA82F1CC3C4CEA03F0070A` + `2026-12-26-w260-1` to `-8` → `7078642605B1D241CEEC6FF6CD126A06` (15,881,966 → 15,888,501 bytes, SHA-256
+  `58b9cef7a1dcc6ee46894709c42cb6601ef6086fc37f15fa29d5f4473a1e1211`); a second run writes nothing. The insights bundle is `insights-f96dddd1.js`.
+- Records: KI-353 closed, KI-565 to KI-572 opened, CHANGELOG, PROJECT_STATE, the parity matrix (E-23, E-29, E-30, E-33, E-35, E-39,
   E-40, E-55, E-57, E-92, U-26).

@@ -41,10 +41,12 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // Round 7 (D277: the SWOT's S6 and O9 only where the sleeves with a figure hold 90% of the value): re-pinned from the printed
 // values. Compared part by part with round 6 (847680a6): the decks of F06-no-benchmark, F07-stale-monitors and F14-gold-and-cash
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
-const MAIN_DECKS = 'a485543c95ead21d534e3690a5214e5fd625ae15434891edd75f66eacfb31510';
+// W-260 (CR-0036): re-pinned from the printed values, in both zones where they differ: the figure rules of the change record move the decks,
+// the workbooks and the view-models; before and after were compared line by line on six seeded books, not part by part here.
+const MAIN_DECKS = '0ab4d1f0cd076824608f365aa0c889c45b038452e8178f3c30eb8bb086d8666d';
 const MAIN_TWO = [
-  'pptx 15ac9e3ef77a0603a04421f9637c5b55acfe336070f8fc370d97c26e83baa689 xlsx 2959bbf770b27a53463e61d9ffc150c3d35caac974071922448f0df1ed611e8a',
-  'pptx 7a5c3e41ee050b8a46503fa06664a4e7df456043b7c49ece0d4d92f73e7f511f xlsx e99a1d19bce03678453a510ecc4480fb7ad2c77a59bd290a9e593834fa489c86',
+  'pptx 5924de9df3563cdbbf0a51f6af7b76aa0b70256eceb800bfe4832a4d70daba7e xlsx f861dbeb5d2efec4c418137d1631c9c21d3800cd7a9926bac656b2d47e59d1b9',
+  'pptx afafb34f346c3f14e164324beb0c52898bebbcda54e5c92c0cebb8bdc97e8481 xlsx 83cd8a01380b019075822ebabe2fd12a6fcb3cbee2a09421677b5a061b6e6cb8',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */

@@ -58,6 +58,7 @@ export function blankSentence(n: number): string {
 export function buildCostVM(r: CostResult): CostVM {
   const t = r.totalCmv;
   const rows: CostRowVM[] = [];
+  const total = totalText(r);
   for (const g of r.groups) {
     rows.push({ kind: 'group', group: g.key, label: g.key });
     for (const s of g.schemes) {
@@ -67,16 +68,16 @@ export function buildCostVM(r: CostResult): CostVM {
         edited: s.edited, missing: s.er == null,
       });
     }
-    rows.push({ kind: 'subtotal', label: `${g.key} Subtotal`, cmv: g.cmv.toFixed(2), weight: pct(g.cmv / t, 2), erBps: '', contribution: `${bps(g.contrib, 2)} bps` });
+    rows.push({ kind: 'subtotal', label: `${g.key} Subtotal`, cmv: g.cmv.toFixed(2), weight: pct(g.cmv / t, 2), erBps: '', contribution: g.schemes.some((x) => x.er !== null) ? `${bps(g.contrib, 2)} bps` : NO_RATIO });
   }
   rows.push({
     kind: 'total', label: r.distributor ? `${r.distributor}: WEIGHTED AVG COST` : 'PORTFOLIO WEIGHTED AVG COST',
-    cmv: t.toFixed(2), weight: '100.00%', erBps: '', contribution: `${bps(r.wtdSum, 2)} bps`,
+    cmv: t.toFixed(2), weight: '100.00%', erBps: '', contribution: total(`${bps(r.wtdSum, 2)} bps`),
   });
   const kpis: CostKpi[] = [
-    { id: 'cost-bps', label: 'Weighted Avg Cost', text: `${bps(r.wtdSum, 1)} bps` },
-    { id: 'cost-pct', label: 'Expense Ratio (%)', text: pct(r.wtdSum, 3) },
-    { id: 'annual', label: 'Est. Annual Cost', text: `Rs ${(r.wtdSum * r.covCmv).toFixed(2)} Cr` },
+    { id: 'cost-bps', label: 'Weighted Avg Cost', text: total(`${bps(r.wtdSum, 1)} bps`) },
+    { id: 'cost-pct', label: 'Expense Ratio (%)', text: total(pct(r.wtdSum, 3)) },
+    { id: 'annual', label: 'Est. Annual Cost', text: total(`Rs ${(r.wtdSum * r.covCmv).toFixed(2)} Cr`) },
     { id: 'coverage', label: 'Coverage', text: pct(r.covCmv / t, 1) },
   ];
   const notes = [
@@ -88,11 +89,15 @@ export function buildCostVM(r: CostResult): CostVM {
   return { distributor: r.distributor, distributors: r.distributors, kpis, rows, notes, slide: slideOf(r) };
 }
 
+/** The weighted cost as text; NA when no holding has a ratio: an average of nothing is no cost of nil. */
+const totalText = (r: Pick<CostResult, 'covCmv'>) => (text: string): string => (r.covCmv > 0 ? text : NO_RATIO);
+
 /** A subtotal's ER cell is empty: the live page adds up the schemes' ratios there, which is no ratio of anything. */
 /** The live slide's rows: every scheme of a value, by group (a scheme with no ratio reads NA, last), largest ratio x CMV first; ratios in whole bps. */
 function slideOf(r: CostResult): CostVM['slide'] {
   const t = r.totalCmv;
   const rows: CostSlideRow[] = [];
+  const total = totalText(r);
   for (const g of r.groups) {
     const priced = g.schemes.filter((s) => s.cmv > 0).sort((a, b) => (b.er === null ? -1 : b.er * b.cmv) - (a.er === null ? -1 : a.er * a.cmv));
     if (priced.length === 0) continue;
@@ -105,9 +110,9 @@ function slideOf(r: CostResult): CostVM['slide'] {
       cmv += s.cmv;
       contrib += s.contrib ?? 0;
     }
-    rows.push({ kind: 'subtotal', cells: [`${g.key} Subtotal`, cmv.toFixed(2), pct(cmv / t, 2), '', bps(contrib, 2)] });
+    rows.push({ kind: 'subtotal', cells: [`${g.key} Subtotal`, cmv.toFixed(2), pct(cmv / t, 2), '', priced.some((x) => x.er !== null) ? bps(contrib, 2) : NO_RATIO] });
   }
-  rows.push({ kind: 'total', cells: ['TOTAL WEIGHTED AVG COST', t.toFixed(2), '100.00%', '', bps(r.wtdSum, 2)] });
+  rows.push({ kind: 'total', cells: ['TOTAL WEIGHTED AVG COST', t.toFixed(2), '100.00%', '', total(bps(r.wtdSum, 2))] });
   const notes = [
     'Weighted avg cost = Sum(Expense Ratio x share of the value that has a ratio).',
     `Mutual fund and SIF ratios: base expense ratios of the Expense Ratio file, ${COST_BASIS}. PMS default = ${bps(PMS_DEFAULT, 0)} bps, AIF default = ${bps(AIF_DEFAULT, 0)} bps.`,
@@ -119,9 +124,9 @@ function slideOf(r: CostResult): CostVM['slide'] {
     // the distributor is named in the footnote, not the title: a long name would not fit the title band
     title: 'Portfolio cost analysis',
     kpis: [
-      { id: 'bps', label: 'Weighted Avg Cost', text: `${bps(r.wtdSum, 2)} bps` },
-      { id: 'pct', label: 'Expense Ratio', text: pct(r.wtdSum, 3) },
-      { id: 'annual', label: 'Est. Annual Cost', text: `Rs ${(r.wtdSum * r.covCmv).toFixed(2)} Cr` },
+      { id: 'bps', label: 'Weighted Avg Cost', text: total(`${bps(r.wtdSum, 2)} bps`) },
+      { id: 'pct', label: 'Expense Ratio', text: total(pct(r.wtdSum, 3)) },
+      { id: 'annual', label: 'Est. Annual Cost', text: total(`Rs ${(r.wtdSum * r.covCmv).toFixed(2)} Cr`) },
     ],
     rows, notes,
   };

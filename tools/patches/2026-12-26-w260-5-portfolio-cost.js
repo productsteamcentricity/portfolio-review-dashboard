@@ -61,7 +61,7 @@ applyPatch("W-260 (CR-0036 item 7): one portfolio cost, each fund at the plan he
       "      [[(wtdSum*10000).toFixed(2)+' bps','Weighted Avg Cost'],[(wtdSum*100).toFixed(3)+'%','Expense Ratio'],['Rs '+(wtdSum*totalCMV).toFixed(2)+' Cr','Est. Annual Cost']].forEach(function(kp,i){",
     ].join('\n'),
     to: [
-      "      [[(wtdSum*10000).toFixed(2)+' bps','Weighted Avg Cost'],[(wtdSum*100).toFixed(3)+'%','Expense Ratio'],['Rs '+(wtdSum*covCMV).toFixed(2)+' Cr','Est. Annual Cost']].forEach(function(kp,i){",
+      "      [[covCMV>0?(wtdSum*10000).toFixed(2)+' bps':'NA','Weighted Avg Cost'],[covCMV>0?(wtdSum*100).toFixed(3)+'%':'NA','Expense Ratio'],[covCMV>0?'Rs '+(wtdSum*covCMV).toFixed(2)+' Cr':'NA','Est. Annual Cost']].forEach(function(kp,i){",
     ].join('\n') },
   { label: "exporters: var top2=holdings2;",
     from: [
@@ -406,7 +406,7 @@ applyPatch("W-260 (CR-0036 item 7): one portfolio cost, each fund at the plan he
       "        '<div class=\"cost-kpi\"><div class=\"cv\">Rs '+(wtdSum*totalCMV).toFixed(2)+' Cr</div><div class=\"cl\">Est. Annual Cost</div></div>'+",
     ].join('\n'),
     to: [
-      "        '<div class=\"cost-kpi\"><div class=\"cv\">Rs '+(wtdSum*covCMV).toFixed(2)+' Cr</div><div class=\"cl\">Est. Annual Cost</div></div>'+",
+      "        '<div class=\"cost-kpi\"><div class=\"cv\">'+(covCMV>0?'Rs '+(wtdSum*covCMV).toFixed(2)+' Cr':'NA')+'</div><div class=\"cl\">Est. Annual Cost</div></div>'+",
     ].join('\n') },
   { label: "page script: 'Mutual fund and SIF ratios are the base expense ratios of the Expense Ratio fil",
     from: [
@@ -431,4 +431,25 @@ applyPatch("W-260 (CR-0036 item 7): one portfolio cost, each fund at the plan he
       "    '</div>';",
       "",
     ].join('\n') },
+  { label: "exporters: a subtotal with no ratio under it",
+    from: "st((row.contrib*10000).toFixed(2))",
+    to: "st(row.priced?(row.contrib*10000).toFixed(2):'NA')" },
+  { label: "exporters: whether a group has a ratio",
+    from: "erSum:grpErSum2});",
+    to: "erSum:grpErSum2,priced:grp.some(function(h){return h.er!=null;})});" },
+  { label: "exporters: the total with no ratio at all",
+    from: "gt((wtdSum*10000).toFixed(2))",
+    to: "gt(covCMV>0?(wtdSum*10000).toFixed(2):'NA')" },
+  { label: "page script: a subtotal with no ratio under it",
+    from: "'<td>'+(grpContrib*10000).toFixed(2)+' bps</td></tr>';",
+    to: "'<td>'+(grp.some(function(sc){return sc.er!=null;})?(grpContrib*10000).toFixed(2)+' bps':'NA')+'</td></tr>';" },
+  { label: "page script: the total with no ratio at all",
+    from: "'<td>'+(wtdSum*10000).toFixed(2)+' bps</td></tr></tbody></table>';",
+    to: "'<td>'+(covCMV>0?(wtdSum*10000).toFixed(2)+' bps':'NA')+'</td></tr></tbody></table>';" },
+  { label: "page script: the cost tile with no ratio at all",
+    from: "<div class=\"cv\">'+(wtdSum*10000).toFixed(1)+' bps</div>",
+    to: "<div class=\"cv\">'+(covCMV>0?(wtdSum*10000).toFixed(1)+' bps':'NA')+'</div>" },
+  { label: "page script: the percent tile with no ratio at all",
+    from: "<div class=\"cv\">'+(wtdSum*100).toFixed(3)+'%</div>",
+    to: "<div class=\"cv\">'+(covCMV>0?(wtdSum*100).toFixed(3)+'%':'NA')+'</div>" },
 ]);
