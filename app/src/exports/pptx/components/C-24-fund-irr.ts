@@ -118,7 +118,7 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   const texts = lists.flatMap((l) => l.rows.flatMap((r) => c24Texts(r, l)));
   const footnote = clientFootnote([
     opts.asOnText ? `Portfolio as on ${opts.asOnText}.` : '', scope.kind === 'family' ? '' : `${scope.pickerLabel}.`,
-    rows.length > 0 ? C24_METHOD : '', opts.sourceSentence ? sourceOf(rows, scope.notes.some((x) => x.id === REFUSED_JOINS_NOTE)) : '', texts.includes('NA') ? NA_NOTE : '',
+    scope.notRankedText ?? '', rows.length > 0 ? C24_METHOD : '', opts.sourceSentence ? sourceOf(rows, scope.notes.some((x) => x.id === REFUSED_JOINS_NOTE)) : '', texts.includes('NA') ? NA_NOTE : '',
   ], measure).text;
   const figures: C24Figure[] = [];
   const spanned = (text: string, fill: ColourToken, ink: ColourToken, bold: boolean): PptxTableCell[] => {

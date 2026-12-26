@@ -62,7 +62,9 @@ export type PerformanceRowVM =
 /** D212 (the live Performance tab's other columns): `leadHeads` before the returns (Inception, AUM), `tailHeads` after them (the
  * scheme's market-cap split; on Debt MF its yield, maturity and duration). A column no fund of the table has a figure for is left
  * out; a benchmark row has none of them. */
-export type PerformanceBucketVM = { key: BucketKey; title: string; cols: Tenor[]; leadHeads: string[]; tailHeads: string[]; rows: PerformanceRowVM[]; notes: string[] };
+export type PerformanceBucketVM = { key: BucketKey; title: string; cols: Tenor[]; leadHeads: string[]; tailHeads: string[]; rows: PerformanceRowVM[]; notes: string[];
+  /** CR-0039: the notes on holdings of the bucket that have no row (not matched, or without returns) and their names; absent when none. */
+  notShown?: Array<{ note: string; names: string[] }> };
 /** E-147's table: one row per scope (the family, then each client), the 3Y and 5Y columns, one note per figure. */
 export type WeightedReturnsVM = { title: string; cols: string[]; rows: Array<{ name: string; cells: CellDisplay[] }>; notes: string[] };
 export type PerformanceVM = {
@@ -70,6 +72,8 @@ export type PerformanceVM = {
   directAvailable: boolean;
   buckets: PerformanceBucketVM[];
   notes: string[];
+  /** CR-0039: the holdings in no table, counted without their names (a slide's short form of `notes`); absent when there is none. */
+  noTable?: string[];
   empty: string | null;
   /** E-147; null when there is no mutual-fund holding or the engine was given no fund-return sources. */
   weighted: WeightedReturnsVM | null;
@@ -331,8 +335,10 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
   /* W-115c (D122 (1) and (10), D126; the Moderator's decisions under the owner's delegation of 10 Dec 2026, he can overturn
      them): ONE wording on the screen and the slide; a name listed is one of the client's holdings (a fund, a PMS strategy, an
      AIF or a share), so the sentence says "holding" and says it is the returns that are not shown */
-  if (unmatched.length > 0) notes.push(unmatched.length === 1 ? `1 holding is not matched to the return data, so its returns are not shown: ${names(unmatched)}.` : `${unmatched.length} holdings are not matched to the return data, so their returns are not shown: ${names(unmatched)}.`);
-  if (noReturns.length > 0) notes.push(`${plural(noReturns.length, 'holding has', 'holdings have')} no returns in the data and ${noReturns.length === 1 ? 'is' : 'are'} not shown: ${names(noReturns)}.`);
+  const notShown: Array<{ note: string; names: string[] }> = [];
+  const left = (note: string, list: readonly string[]): void => { notes.push(note); notShown.push({ note, names: list.map(plainText) }); };
+  if (unmatched.length > 0) left(unmatched.length === 1 ? `1 holding is not matched to the return data, so its returns are not shown: ${names(unmatched)}.` : `${unmatched.length} holdings are not matched to the return data, so their returns are not shown: ${names(unmatched)}.`, unmatched);
+  if (noReturns.length > 0) left(`${plural(noReturns.length, 'holding has', 'holdings have')} no returns in the data and ${noReturns.length === 1 ? 'is' : 'are'} not shown: ${names(noReturns)}.`, noReturns);
   /* W-115c (same decisions): one wording with the workbook's Note row (exports/xlsx/sheets/performance.ts) */
   if (missingBench.length > 0) notes.push(`Benchmark returns not in the data, so not shown: ${names(missingBench)}.`);
   /* W-115c (D126 (5), amendment c2 of the ticket check TC-21; the Moderator's decision under the owner's delegation of 10 Dec
@@ -350,7 +356,7 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
       : `The categories ${names(notRecognised)} were not recognised, so no benchmark is shown for them.`);
   }
   if (notAllEquity.length > 0) notes.push(`No benchmark is shown for ${names(notAllEquity)}: an equity index is used for a PMS or AIF group only when every holding in it is an equity holding.`);
-  return { key: b.key, title, cols: b.cols, leadHeads: lead.map((x) => x.head), tailHeads: tail.map((x) => x.head), rows, notes };
+  return { key: b.key, title, cols: b.cols, leadHeads: lead.map((x) => x.head), tailHeads: tail.map((x) => x.head), rows, notes, ...(notShown.length > 0 ? { notShown } : {}) };
 }
 
 export function buildPerformanceVM(res: PerformanceWithPack | null, plan: PerformancePlan = 'regular', opts: { clientLabels?: Readonly<Record<string, string>>; /** W-115c: the deck's forms (absent: the screen's) */ deck?: true } = {}): PerformanceVM {
@@ -358,20 +364,24 @@ export function buildPerformanceVM(res: PerformanceWithPack | null, plan: Perfor
   const direct = plan === 'direct' && res.direct !== null;
   const list = direct ? res.direct! : res.regular;
   const notes: string[] = [];
+  const noTable: string[] = [];
   const other = res.leftOut.filter((x) => x.reason === 'other-class');
   const unknown = res.leftOut.filter((x) => x.reason === 'mf-class-unknown');
   if (other.length > 0) {
     const labels = [...new Set(other.map((x) => x.classLabel ?? 'another class'))];
     notes.push(`${plural(other.length, 'holding is', 'holdings are')} of a class with no performance table (${names(labels)}): ${names(other.map((x) => x.name))}.`);
+    noTable.push(`${plural(other.length, 'holding', 'holdings')} (${names(labels)}) ${other.length === 1 ? 'has' : 'have'} no performance table.`);
   }
   if (unknown.length > 0) {
     notes.push(`${plural(unknown.length, 'mutual fund has', 'mutual funds have')} no asset class and no reference match, so ${unknown.length === 1 ? 'it is' : 'they are'} in no table: ${names(unknown.map((x) => x.name))}.`);
+    noTable.push(`${plural(unknown.length, 'mutual fund', 'mutual funds')} of no known asset class ${unknown.length === 1 ? 'is' : 'are'} in no table.`);
   }
   return {
     plan: direct ? 'direct' : 'regular',
     directAvailable: res.direct !== null,
     buckets: list.map((b) => bucketVM(b, direct ? 'direct' : 'regular', direct, opts.deck === true)),
     notes,
+    ...(noTable.length > 0 ? { noTable } : {}),
     empty: list.length === 0 ? 'No holding has a performance table.' : null,
     weighted: weightedVM(res.weighted, opts.clientLabels ?? {}, res.pack),
   };

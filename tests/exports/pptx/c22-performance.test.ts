@@ -9,14 +9,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PerformanceResult } from '../../../app/src/engine/returns/performance.ts';
-import { buildPerformanceVM, RETURNS_NOTE } from '../../../app/src/views/performance.ts';
+import { buildPerformanceVM, RETURNS_NOTE, type PerformanceVM } from '../../../app/src/views/performance.ts';
 import { resolveHoldings } from '../../../app/src/engine/match/resolve-holdings.ts';
 import { MISSING_MARKER } from '../../../app/src/config/formats.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
-import { C22_NAMES, C22_TITLE, c22Groups, c22Renderer, renderC22 } from '../../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
+import { C22_NAMES, C22_TITLE, c22Groups, c22Renderer, c23NoData, c23Renderer, renderC22 } from '../../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { buildDeckManifest, planDrift } from '../../../app/src/exports/pptx/deck-manifest.ts';
 import { plannedComponents, SLIDE_MANIFEST } from '../../../app/src/exports/pptx/manifest.ts';
 import { buildDeckFromIds } from '../../../app/src/exports/pptx/frame-build.ts';
+import { c23VM } from '../../../app/src/exports/pptx/screen-deck.ts';
 import { slideInventory, type Slide } from '../../helpers/slide-inventory.ts';
 import { committedMatchContext } from '../../helpers/match-blocks.ts';
 import { embeddedDayText, tableDayText } from '../../helpers/embedded-dates.ts';
@@ -235,4 +236,56 @@ test('the manifest: C-22 is included only when the review has a bucket ("data");
   assert.equal(buildDeckManifest({ mode: 'RO', data: { 'C-22': { present: true } } }).slides.find((s) => s.id === 'C-22')!.built, true);
   assert.deepEqual(plannedComponents(SLIDE_MANIFEST, standardVM()).map((p) => p.component.id), ['C-08']);
   assert.deepEqual(planDrift(SLIDE_MANIFEST), []);
+});
+
+/** The result with the only holdings of a bucket unmatched: its table has no row. */
+const emptied = (key: string): PerformanceResult => {
+  const res = structuredClone(RES);
+  for (const b of res.regular) if (b.key === key) for (const g of b.groups) for (const f of g.funds) { f.key = null; delete f.si; for (const c of b.cols) f.r[c] = { kind: 'missing', status: 'NOT AVAILABLE', reason: 'invented' } as never; }
+  return res;
+};
+
+test('CR-0039 (V-231 M2b): the holdings that are in no table are counted on the last slides, only when there are any', async () => {
+  const res = structuredClone(RES);
+  res.leftOut = [];
+  const plain = await deckOf((p) => renderC22(p, buildPerformanceVM(res, 'regular'), opts));
+  for (const s of plain.inv.slides) assert.ok(!/no performance table|no returns in the data\./.test(foot(s)), foot(s));
+  const other = (name: string, classLabel: string) => ({ holdingId: name, name, reason: 'other-class', classLabel }) as unknown as PerformanceResult['leftOut'][number];
+  res.leftOut = [other('Sample Bond One', 'Bonds'), other('Sample Bond Two', 'Bonds'), other('Sample NCD', 'NCDs')];
+  const { inv } = await deckOf((p) => renderC22(p, buildPerformanceVM(res, 'regular'), opts));
+  assert.ok(foot(inv.slides.at(-1)!).includes(' 3 holdings (Bonds and NCDs) have no performance table. '), foot(inv.slides.at(-1)!));
+  assert.ok(inv.slides.slice(0, -1).every((s) => !foot(s).includes('no performance table')));
+  for (const s of inv.slides) { assertLint(s); assert.ok(foot(s).includes(RETURNS_NOTE), foot(s)); }
+});
+
+test('CR-0039 (V-231, item 7): a bucket with no row is counted, and no slide\'s footnote names a fund of another bucket', async () => {
+  const vm = buildPerformanceVM(emptied('Hybrid MF'), 'regular');
+  const hybrid = vm.buckets.find((b) => b.key === 'Hybrid MF')!;
+  assert.equal(hybrid.rows.length, 0);
+  const lost = hybrid.notShown!.flatMap((x) => x.names);
+  assert.ok(lost.length > 0);
+  const { inv } = await deckOf((p) => renderC22(p, { ...vm, noTable: [] }, opts));
+  for (const s of inv.slides) for (const x of lost) assert.ok(!foot(s).includes(x), `${titleOf(s)}: ${foot(s)}`);
+  assert.ok(foot(inv.slides.at(-1)!).includes(` ${lost.length} ${lost.length === 1 ? 'holding (Hybrid MF) has' : 'holdings (Hybrid MF) have'} no returns in the data. `), foot(inv.slides.at(-1)!));
+});
+
+test('CR-0039 (V-231 M2a): C-23 names every proposed fund that has no row; too many names end in a count, never in nothing', async () => {
+  const draw = async (vm: PerformanceVM) => (await deckOf((p) => ({ ...c23Renderer(vm, cambria)(p as never, { id: 'C-23' } as never, { logo: null, previewMarker: null } as never) as { pages: number }, overflowNotes: [] }))).inv.slides;
+  const proposed = (names: readonly string[], res = RES): PerformanceVM => c23VM({
+    vm: buildPerformanceVM(res, 'regular'), amounts: new Map(), empty: null, noData: names.map((name) => ({ name, text: '0.40 Crore', from: 'Sample Old Fund' })),
+  });
+  assert.deepEqual(c23NoData(proposed(['Sample Unlisted Scheme'], { ...RES, regular: RES.regular.slice(3, 4) })), ['Sample Unlisted Scheme'], 'the name, without the money');
+  const one = await draw(proposed(['Sample Unlisted Scheme'], { ...RES, regular: RES.regular.slice(3, 4) }));
+  assert.ok(one.every((s) => s.tables.length > 0), 'a table prints');
+  assert.ok(foot(one.at(-1)!).includes(' No performance data for: Sample Unlisted Scheme. '), foot(one.at(-1)!));
+  assert.ok(!foot(one.at(-1)!).includes('no performance table'), 'said once');
+  // a fund that a bucket names (not matched to the return data) is in the same sentence
+  const lost = buildPerformanceVM(RES, 'regular').buckets.flatMap((b) => (b.notShown ?? []).flatMap((x) => x.names));
+  assert.ok(lost.length > 0);
+  const all = await draw(proposed([]));
+  const said = all.map(foot).join(' ');
+  for (const x of lost) assert.equal(said.split(x).length, 2, `${x} once in ${said}`);
+  const many = await draw(proposed(Array.from({ length: 40 }, (_x, i) => `Sample Unlisted Scheme Number ${i + 1}`)));
+  assert.match(foot(many.at(-1)!), /No performance data for: Sample Unlisted Scheme Number 1; .* and \d+ more\./);
+  for (const s of [...one, ...all, ...many]) assertLint(s);
 });

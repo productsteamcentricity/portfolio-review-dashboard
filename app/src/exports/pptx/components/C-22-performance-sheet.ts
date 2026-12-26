@@ -7,13 +7,15 @@
 // ("Performance Sheet: Equity MF (1/2)"); a short table shares a slide with the table before it when both fit at the full row
 // height, so no slide is nearly blank; a bucket with no row takes no slide of its own. The percent signs are in the footnote, not
 // in every cell. The footnote opens with each table's plan (Regular or Direct) and the date of its own data (KI-034). Every figure is the view-model's text;
-// nothing here computes a value, and a benchmark series not in the data is the view-model's note, never an all-dash row.
+// nothing here computes a value. The last slides' footnote counts the holdings that are in no table (C-23 names the proposed funds), and a benchmark series not in the data is the view-model's note, never an all-dash row.
 // The Direct Equity bucket is drawn as the view-model gives it (W-187, D214: in the family deck, as the live deck prints it);
 // its figures are the screen's: the 1Y, 3Y and 5Y CAGR of D-023 point 4 is not in the view-model. A31 wires the deck.
 
 import type { CellDisplay } from '../../../views/format.ts';
 import type { PerformanceBucketVM, PerformanceRowVM, PerformanceVM } from '../../../views/performance.ts';
 import { DIRECT_HOLDING_MARKER } from '../../../views/performance.ts';
+import { plural } from '../../../views/format.ts';
+import { RB } from '../../../views/rebalancing-after.ts';
 import type { Tenor } from '../../../engine/returns/performance.ts';
 import type { PptxPresentation } from '../pptxgen-types.ts';
 import { chromeSlide, colour, FONT, NO_MARGIN, type Logo, type SizeDeclaration } from '../chrome.ts';
@@ -78,7 +80,11 @@ const rowTexts = (r: PerformanceRowVM, b: PerformanceBucketVM): string[] => rowC
 const markOf = (r: PerformanceRowVM, marks: ReadonlySet<string>): string => (r.kind === 'fund' && r.marker && marks.has(r.marker) ? r.marker : '');
 
 /** W-177: `title`, C-23's own (the proposed funds' tables drawn as C-22 draws section 5's); absent: C-22's with the tables' names. */
-export type C22Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; title?: string };
+export type C22Options = {
+  logo: Logo | null; measure: Measure; previewMarker: string | null; title?: string;
+  /** CR-0039: C-23's proposed funds with no table (c23Absent); absent: C-22's holdings with none, counted. */
+  proposed?: readonly string[];
+};
 
 /** The room a table takes at the full least row height, and whether tables stand together in `pages` slides at it. */
 const rowsOf = (b: PerformanceBucketVM): number => b.rows.length + C22_LAYOUT.headerRows;
@@ -90,15 +96,23 @@ type Group = { tables: PerformanceBucketVM[]; notes: string[] };
 /** The tables of each run of slides: a table joins the one before it when both fit, with full rows, on the slides that one takes. */
 export function c22Groups(buckets: readonly PerformanceBucketVM[]): Group[] {
   const groups: Group[] = [];
-  let early: string[] = [];
   for (const b of buckets) {
     const last = groups[groups.length - 1];
-    if (b.rows.length === 0) { if (last) last.notes.push(...b.notes); else early.push(...b.notes); continue; }
+    if (b.rows.length === 0) continue; // its holdings are counted by c22NoTable
     const pages = last ? Math.max(1, Math.ceil((last.tables.reduce((a, x) => a + rowsOf(x), 0) * FIT.table.rowMin) / CONTENT_AREA.h)) : 1;
-    if (last && last.tables.length < C22_LAYOUT.most && roomy([...last.tables, b], pages)) { last.tables.push(b); last.notes.push(...b.notes); }
-    else { groups.push({ tables: [b], notes: [...early, ...b.notes] }); early = []; }
+    if (last && last.tables.length < C22_LAYOUT.most && roomy([...last.tables, b], pages)) { last.tables.push(b); last.notes.push(...b.notes); } else { groups.push({ tables: [b], notes: [...b.notes] }); }
   }
   return groups;
+}
+
+/** The names of a bucket's holdings that have no row. */
+const missingOf = (b: PerformanceBucketVM): string[] => (b.notShown ?? []).flatMap((x) => x.names);
+
+/** The holdings that are in no table of the sheet, counted: a class without a table, and a bucket none of whose holdings has returns. */
+export function c22NoTable(vm: Pick<PerformanceVM, 'buckets' | 'noTable'>): string[] {
+  const empty = vm.buckets.filter((b) => b.rows.length === 0 && missingOf(b).length > 0);
+  const count = empty.reduce((a, b) => a + missingOf(b).length, 0);
+  return [...(vm.noTable ?? []), ...(count > 0 ? [`${plural(count, 'holding', 'holdings')} (${names(empty)}) ${count === 1 ? 'has' : 'have'} no returns in the data.`] : [])];
 }
 
 type Placed = { b: PerformanceBucketVM; rows: PerformanceRowVM[]; table: FitTable<PerformanceRowVM>; page: FitTablePage<PerformanceRowVM> };
@@ -139,7 +153,7 @@ const names = (bs: readonly PerformanceBucketVM[]): string => bs.map((b) => deck
 const BENCH_DATE = 'Benchmarks as on ';
 
 /** A group's footnote, its sentences and how a slide of the group prints them (a mark's note and "NA" only where the slide has them): the plan and date of each table, the units, the basis of the returns, the marks, then what there is room for. */
-function footOf(g: Group, measure: Measure): { of: (placed: readonly Placed[]) => string; marks: Set<string> } {
+function footOf(g: Group, absent: (fits: (s: string) => boolean) => readonly string[], measure: Measure): { of: (placed: readonly Placed[]) => string; marks: Set<string> } {
   const mine = [...new Set(g.tables.flatMap((b) => b.rows.flatMap((r) => (r.kind === 'fund' && r.marker ? [r.marker] : []))))];
   const marked = markerNotes(g.notes, KNOWN_MARKERS.concat(DIRECT_HOLDING_MARKER));
   // Tables of one slide whose benchmarks have different dates: each date says whose it is.
@@ -148,8 +162,9 @@ function footOf(g: Group, measure: Measure): { of: (placed: readonly Placed[]) =
   const whose = (x: string): string => (several && dated(x) ? `${names(g.tables.filter((b) => b.notes.includes(x)))} b${x.slice(1)}` : x);
   const plain = g.notes.filter((x) => !marked.includes(x)).map(whose);
   const hasNA = (b: PerformanceBucketVM, rows: readonly PerformanceRowVM[]): boolean => rows.some((r) => rowTexts(r, b).includes(DECK_EMPTY.unknown));
+  const opening = [...g.tables.map((b) => `${b.title}.`), c22UnitNote(g.tables)];
   const foot = clientFootnote([
-    ...g.tables.map((b) => `${b.title}.`), c22UnitNote(g.tables), ...plain.slice(0, 1), ...markerNotes(marked, mine), g.tables.some((b) => hasNA(b, b.rows)) ? NA_NOTE : '', ...plain.slice(1),
+    ...opening, ...absent((s) => clientFootnote([...opening, s], measure).kept.length > opening.length), ...plain.slice(0, 1), ...markerNotes(marked, mine), g.tables.some((b) => hasNA(b, b.rows)) ? NA_NOTE : '', ...plain.slice(1),
   ], measure);
   const marks = new Set(mine.filter((m) => markerNotes(foot.kept, [m]).length > 0));
   return {
@@ -163,14 +178,17 @@ function footOf(g: Group, measure: Measure): { of: (placed: readonly Placed[]) =
 }
 
 export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C22Options): C22Result {
-  const vm = xmlSafeCopy({ buckets: source.buckets, notes: source.notes });
+  const vm = xmlSafeCopy({ buckets: source.buckets, notes: source.notes, noTable: source.noTable ?? [], proposed: opts.proposed ?? null });
   const { measure } = opts;
   const figures: C22Figure[] = [];
   let slideNo = 0;
   const titled = (bs: readonly PerformanceBucketVM[]): string => opts.title ?? `${C22_TITLE}: ${names(bs)}`;
-  const groups = c22Groups(vm.buckets);
+  // C-23 names those funds in one sentence of its own (c23Absent)
+  const own = (b: PerformanceBucketVM): PerformanceBucketVM => (vm.proposed ? { ...b, notes: b.notes.filter((x) => !(b.notShown ?? []).some((y) => y.note === x)) } : b);
+  const groups = c22Groups(vm.buckets.map(own));
   for (const g of groups) {
-    const foot = footOf(g, measure);
+    const last = g === groups[groups.length - 1];
+    const foot = footOf(g, (fits) => (!last ? [] : vm.proposed ? c23Absent(vm.proposed, fits) : c22NoTable(vm)), measure);
     const slides = layOut(g, foot.marks, measure);
     slides.forEach((placed, p) => {
       slideNo += 1;
@@ -217,10 +235,25 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
 /** W-177: C-23, the proposed funds' performance (live `proposedperf`), drawn as C-22 from the proposed funds' tables. */
 export const C23_ID = 'C-23';
 export const C23_TITLE = 'Performance: Proposed Funds';
+/** The view-model's sentence on the proposed funds with no performance record starts so (c23VM of screen-deck.ts). */
+const NO_DATA = `No performance data (${RB.proposedNoData.replace(/^These funds carry/, () => 'they carry')}): `;
+/** The proposed funds that have no row: those of the view-model's sentence, without the money, and those a bucket names. */
+export function c23NoData(vm: Pick<PerformanceVM, 'buckets' | 'notes'>): string[] {
+  const listed = vm.notes.filter((x) => x.startsWith(NO_DATA)).flatMap((x) => x.slice(NO_DATA.length).replace(/\.$/, () => '').split('; '));
+  return [...new Set([...listed.map((x) => x.replace(/ [\d,.]+ (Crore|Lakh)(, proposed against .*)?$/, () => '')), ...vm.buckets.flatMap(missingOf)])];
+}
+/** Their sentence: every name when the footnote holds them, else the first and the number of the others, never nothing. */
+function c23Absent(funds: readonly string[], fits: (s: string) => boolean): string[] {
+  if (funds.length === 0) return [];
+  const say = (k: number): string => (k === 0 ? `No performance data for ${plural(funds.length, 'proposed fund', 'proposed funds')}.`
+    : `No performance data for: ${funds.slice(0, k).join('; ')}${k < funds.length ? ` and ${funds.length - k} more` : ''}.`);
+  for (let k = funds.length; k > 0; k--) if (fits(say(k))) return [say(k)];
+  return [say(0)];
+}
 export function c23Renderer(vm: PerformanceVM, measure: Measure): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C23_ID) throw new Error(`the C-23 renderer cannot draw ${slide.id}`);
-    const r = renderC22(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, title: C23_TITLE });
+    const r = renderC22(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, title: C23_TITLE, proposed: c23NoData(vm) });
     return { pages: r.pages, charts: r.charts };
   };
 }

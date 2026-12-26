@@ -27,6 +27,10 @@ export const C19_SIZES = { dense: true, roles: {} } as const satisfies SizeDecla
 export const C19_LEGEND = "Green: better than the average of the fund's category; red: worse (for Beta, SD and Down Cap., lower is better).";
 export const C19_WEIGHT = "Wt %: share of the fund's category.";
 
+/** The screen's sentence on the fund ages with what this slide's cells print for the figures it leaves out: NA. */
+export const c19AgeLine = (screen: string | null): string => (screen ?? '').replace(/rolling returns not shown/, () => 'rolling returns NA')
+  .replace(/shown blank rather than assumed eligible/, () => 'risk ratios and rolling returns NA');
+
 export type C19Figure = { page: number; row: number; cell: string; text: string; tone: string | null };
 export type C19Result = { pages: number; overflowNotes: string[]; figures: C19Figure[]; footnotes: string[]; charts: [] };
 
@@ -58,7 +62,7 @@ export function renderC19(pptx: PptxPresentation, source: readonly C19Category[]
     cells: (l) => ({ texts: l.texts }), kinds: { isTotal: () => false, isGroupHeader: () => false },
   });
   const footnote = clientFootnote([
-    cats[0]?.dates ?? '', C19_LEGEND, C19_WEIGHT, lines.some((l) => l.texts.includes(DECK_EMPTY.unknown)) ? NA_NOTE : '', opts.ageLine ?? '',
+    cats[0]?.dates ?? '', C19_LEGEND, C19_WEIGHT, lines.some((l) => l.texts.includes(DECK_EMPTY.unknown)) ? NA_NOTE : '', c19AgeLine(opts.ageLine),
   ], measure).text;
   const figures: C19Figure[] = [];
   table.pages.forEach((page, p) => {

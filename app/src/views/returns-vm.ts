@@ -117,6 +117,9 @@ export type ReturnsScopeVM = {
   unitHeader?: '(Cr.)' | '(L)';
   /** "Contributions cover 5 holdings; 1 holding is left out (no XIRR, or no positive market value)." */
   coverageText: string;
+  /** CR-0039: the holdings coverageText counts as left out, as a slide says it: "2 holdings without an XIRR are not ranked."; absent
+   * when none is left out or no line is ranked. */
+  notRankedText?: string;
   /** W-152 (D152): the engine's Contributions.base where no contribution prints ('zero' or 'negative'); absent at a positive total. */
   contributionBase?: 'zero' | 'negative';
   unassigned: ReturnsUnassigned | null;

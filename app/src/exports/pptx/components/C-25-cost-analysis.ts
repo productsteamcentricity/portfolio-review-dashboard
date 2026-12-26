@@ -43,7 +43,8 @@ export function renderC25(pptx: PptxPresentation, source: CostVM, opts: { logo: 
   const table = fitTable<CostSlideRow>({
     box: CONTENT_AREA, header, rows: vm.rows, wrap: [0], shares: C25_LAYOUT.shares, dense: true, measure,
     cells: (r) => ({ texts: textsOf(r), bold: r.kind !== 'scheme' }),
-    kinds: { isTotal: (r) => r.kind === 'total', isGroupHeader: (r) => r.kind === 'group' }, reserve: underStrip(vm.rows),
+    // a continuation page repeats its group's row, as the performance sheet does
+    kinds: { isTotal: (r) => r.kind === 'total', isGroupHeader: (r) => r.kind === 'group', groupDepth: () => 0 }, reserve: underStrip(vm.rows),
   });
   const footnote = clientFootnote(vm.notes, measure).text;
   // the expense ratio is the weighted cost again, in % (the owner's brief, row 51): one of the two is enough

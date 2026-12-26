@@ -26,6 +26,9 @@ import { NOW, standardVM } from './sample-vm.ts';
 import { c25Renderer } from '../../../app/src/exports/pptx/components/C-25-cost-analysis.ts';
 import { portfolioCost } from '../../../app/src/engine/cost.ts';
 import { buildCostVM } from '../../../app/src/views/cost-vm.ts';
+import { contributorsVMOf } from '../../../app/src/views/returns.ts';
+import { familyBook } from '../../fixtures/deck-books.ts';
+import { storeOf } from '../../helpers/deck-books-run.ts';
 
 const w = nodeWiring();
 const { review } = reviewOf(w, fixtureById('syn-standard'));
@@ -179,4 +182,36 @@ test('through the frame builder: the preview marker; two builds byte-identical',
   const inv = await slideInventory(one.bytes, lib.JSZip);
   const s = inv.slides.find((x) => x.tables.some((t) => t.name === C24_NAMES.table('contributors')))!;
   assert.equal(s.shapes.find((x) => x.name === 'chrome preview marker')!.text, MARKER);
+});
+
+test('CR-0039 (V-231 M1): the holdings that are not ranked are counted with the reason, and only then', async () => {
+  const review = storeOf(familyBook(), w).get().review!;
+  const slideOf = async (holdings: typeof review.holdings, key = 'family') => {
+    const scope = contributorsVMOf(null, { ...review, holdings }).scopes.find((x) => x.key === key)!;
+    const { inv, result } = await deckOf((p) => renderC24(p, scope, { ...opts, sourceSentence: true, asOnText: '30 Sep 2026' }));
+    assert.equal(result.pages, inv.slides.length);
+    for (const s of inv.slides) assertLint(s);
+    return { foot: foot(inv.slides[0]!), scope, names: [...drawn(inv.slides, 'contributors'), ...drawn(inv.slides, 'laggards')].map((r) => r[0]!) };
+  };
+  const all = await slideOf(review.holdings);
+  assert.ok(!/ranked/.test(all.foot) && all.scope.notRankedText === undefined, all.foot);
+  // the two largest lines of the book without an XIRR: neither is on the slide, and the footnote says that two are missing
+  const cr = (h: (typeof review.holdings)[number]): number => (h.cmv.kind === 'value' ? h.cmv.v : 0);
+  const top = [...review.holdings].sort((a, b) => cr(b) - cr(a)).slice(0, 2);
+  const none = { kind: 'missing', status: 'NOT AVAILABLE', reason: 'invented' } as unknown as (typeof top)[number]['xirr'];
+  const blanked = await slideOf(review.holdings.map((h) => (top.includes(h) ? { ...h, xirr: none } : h)));
+  for (const h of top) assert.ok(!blanked.names.includes(h.instrumentName), h.instrumentName);
+  assert.match(blanked.scope.coverageText, /2 holdings are left out/);
+  assert.ok(blanked.foot.includes(' 2 holdings without an XIRR are not ranked. '), blanked.foot);
+  assert.ok(blanked.foot.includes(C24_METHOD) && blanked.foot.includes('XIRR: as given in the portfolio file.'), blanked.foot);
+  // the other reason, and both: one holding with no value besides
+  const novalue = await slideOf(review.holdings.map((h) => (h === top[0] ? { ...h, cmv: none } : h)));
+  assert.ok(novalue.foot.includes(' 1 holding without a positive market value is not ranked. '), novalue.foot);
+  const both = await slideOf(review.holdings.map((h) => (h === top[0] ? { ...h, cmv: none } : h === top[1] ? { ...h, xirr: none } : h)));
+  assert.ok(both.foot.includes(' 2 holdings without an XIRR or a positive market value are not ranked. '), both.foot);
+  // a client's slide counts its own holdings only
+  const client = `client:${top[0]!.clientId}`;
+  const mine = await slideOf(review.holdings.map((h) => (top.includes(h) ? { ...h, xirr: none } : h)), client);
+  const n = top.filter((h) => h.clientId === top[0]!.clientId).length;
+  assert.ok(mine.foot.includes(` ${n === 1 ? '1 holding without an XIRR is' : '2 holdings without an XIRR are'} not ranked. `), mine.foot);
 });

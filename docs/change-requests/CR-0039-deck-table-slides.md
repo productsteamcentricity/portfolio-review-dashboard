@@ -11,11 +11,11 @@
 | Slide | Rule |
 | --- | --- |
 | C-45 How many funds do the same job | One slide, one table: Category, Number of Funds, Fund Names, Value, Share. Most funds first, equal counts by value. A category of two or more funds is highlighted. One takeaway line. Where the names of a very long list do not fit the slide they are cut to "A, B and N more"; the count stays whole. The pairs, companies and reading tables stay on the screen and in the workbook |
-| C-24 Contributors and Laggards | One slide, two tables one above the other in the current dashboard's format, grown to fill the slide |
+| C-24 Contributors and Laggards | One slide, two tables one above the other in the current dashboard's format, grown to fill the slide. Holdings that are not ranked are counted in the footnote with the reason ("2 holdings without an XIRR are not ranked."), only when there are any |
 | C-19 Mutual Fund Analysis | One slide, every equity fund in one table with its category in a column, the benchmarks in a block at the bottom. The category average rows go; the footnote says that a colour is against the category average. A long list tightens to 9 pt and to narrower cell margins before it takes a second slide |
 | C-21 Holdings | One table a client, 11 to 14 pt. The header row and the Grand Total on every page. "NA" and its note only on a page that has one |
-| C-22, C-23 Performance | One table an asset group; up to three short groups share a slide. The figures without the percent sign, which the footnote states. A mark and its note only on the slide where the mark stands. A group with no fund to compare takes no slide |
-| C-12, C-20, C-25 | The same table style and fit. Still analyst toggles, off by default |
+| C-22, C-23 Performance | One table an asset group; up to three short groups share a slide. The figures without the percent sign, which the footnote states. A mark and its note only on the slide where the mark stands. A group with no fund to compare takes no slide. The last slides' footnote counts the holdings that are in no table ("3 holdings (Rupee bonds and NCDs) have no performance table."); C-23 names the proposed funds that have no row ("No performance data for: ..."), and ends in a count when the names do not fit |
+| C-12, C-20, C-25 | The same table style and fit. Still analyst toggles, off by default. C-25: the total on every page, and a group that runs over a page has its row repeated at the top of the next |
 
 On all of them: "NA" or "-" for an empty value, no em or en dash, two lines of footnote at most, empty slide notes, no text box
 but the title, the takeaway line and the footnote.
@@ -27,6 +27,21 @@ XIRR and of a refused join, the clients absent from the transactions file, the c
 opening sentence and the three further tables on C-45, the category average rows on C-19. The source line of the XIRR stays on C-24, and
 says when part of it is as given in the portfolio file.
 
+One rule limits this (the Moderator's decision D307 under the owner's delegation, for the owner to overturn): a note stays, in plain words
+and within the two lines, whenever a reader would otherwise take a part for the whole. So the counts of C-24 and C-22 and the names of
+C-23 above are on the slides.
+
+Also gone from the slides, and still on the screen:
+
+- **C-22:** the names of the holdings that have no performance table (the slide counts them); the reasons and the benchmark note of a
+  group that has no row (the slide counts its holdings).
+- **C-23:** "Already held in this portfolio: ..."; the money of a proposed fund that has no performance record.
+- **C-12:** the profile line under the title; the basis of Equity and of Debt; "the whole book's weighted cost on the Regular plan"; the
+  reason of each row that is not computed (among them "BBB and below in AA & below") and the definition of one scheme. Such a row prints
+  NA, and the footnote says "NA: not available".
+- **C-25:** the expense ratio in % (the same figure as the bps tile).
+- **C-19:** the words "shown blank" of a fund whose age is not known: the slide's sentence says NA, as its cells do.
+
 ## Decisions this replaces, for the deck only
 
 - The notes box on the slide and the slide notes of C-21, C-22, C-24 and C-45 (D139 and later).
@@ -35,6 +50,8 @@ says when part of it is as given in the portfolio file.
 
 ## Open
 
+- C-19's sentence on the colours is not true for Value funds, which are compared with the Contra funds' average, until batch 2 (the data
+  corrections) is merged. This batch is released after it, and the sentence then names the active funds of the category.
 - C-45 prints the share at one decimal, as the page's view-model gives it. That model is part of the current dashboard's insights
   bundle, which this batch may not change.
 

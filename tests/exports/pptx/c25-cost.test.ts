@@ -69,10 +69,18 @@ describe('C-25: the Portfolio cost slide', () => {
     const vm = vmOf(hs);
     const { inv, result } = await deckOf((pptx) => renderC25(pptx, vm, { logo: null, measure: cambria, previewMarker: null }));
     assert.ok(result.pages >= 2, `${result.pages} pages`);
-    const body = inv.slides.flatMap((s) => tableText(s).slice(1));
     const want = slideCells(vm);
     // the grand total closes every page: read once, every row is there in order
-    const once = body.filter((r, i) => r[0] !== 'TOTAL WEIGHTED AVG COST' || i === body.length - 1);
+    // a page that starts inside a group repeats the group's row first (V-231): no page opens without its group
+    const pageRows = inv.slides.map((s) => tableText(s).slice(1));
+    const groups = new Set(vm.slide.rows.filter((r) => r.kind === 'group').map((r) => (r.kind === 'group' ? r.label : '')));
+    pageRows.forEach((rows, i) => assert.ok(groups.has(rows[0]![0]!) && rows[0]![1] === '', `slide ${i + 1} opens with ${rows[0]![0]}`));
+    let open = '';
+    const repeats = new Set<string[]>();
+    for (const rows of pageRows) rows.forEach((r, k) => { if (groups.has(r[0]!) && r[1] === '') { if (k === 0 && r[0] === open) repeats.add(r); open = r[0]!; } });
+    assert.ok(repeats.size >= 1, 'a group runs over a page');
+    const flat = pageRows.flat();
+    const once = flat.filter((r, i) => !repeats.has(r) && (r[0] !== 'TOTAL WEIGHTED AVG COST' || i === flat.length - 1));
     assert.deepEqual(once.map((r) => r[0]), want.map((r) => r[0]), 'every row once, in order');
     inv.slides.forEach((s, i) => {
       assertContentArea(s);

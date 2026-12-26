@@ -24,7 +24,7 @@ import type {
 import type { Scope } from '../model/scope.ts';
 import { BLANK_LABEL } from '../engine/returns/irr-tree.ts';
 import { computeScopeReturns } from '../engine/returns/scope.ts';
-import { scopeKeyOf, scopeLabelOf } from '../engine/scope.ts';
+import { holdingInScope, scopeKeyOf, scopeLabelOf } from '../engine/scope.ts';
 import { formatDay } from '../engine/dates.ts';
 import { STATUS_PHRASE, displayMoney, displayNumber, displayPct, formatIndian, plainText, plural, scaleMoney, unitHeader } from './format.ts';
 import { NEGATIVE_TOTAL_NOTE, ZERO_TOTAL_NOTE } from './notes.ts';
@@ -408,6 +408,13 @@ function scopeVM(s: ReviewScopeReturns, review: ReturnsReviewOf, namesText: stri
     ? 'none is left out'
     : `${plural(c.coverage.excluded, 'holding is', 'holdings are')} left out (no XIRR, or no positive market value)`}.`;
 
+  // CR-0039: the same count with its reason, for the slide of the ranked lines.
+  const counted = new Set<string>(c.rows.flatMap((row) => row.holdingIds.map((id) => id as string)));
+  const leftOut = c.coverage.excluded === 0 || noShareText !== null ? [] : review.holdings.filter((h) => holdingInScope(h, s.scope) && !counted.has(h.id));
+  const valued = leftOut.filter((h) => h.cmv.kind === 'value' && h.cmv.v > 0).length;
+  const without = valued === leftOut.length ? 'an XIRR' : valued === 0 ? 'a positive market value' : 'an XIRR or a positive market value';
+  const notRankedText = leftOut.length === 0 ? null : `${plural(leftOut.length, 'holding', 'holdings')} without ${without} ${leftOut.length === 1 ? 'is' : 'are'} not ranked.`;
+
   let unassigned: ReturnsUnassigned | null = null;
   if (r.unassigned) {
     unassigned = {
@@ -517,6 +524,7 @@ function scopeVM(s: ReviewScopeReturns, review: ReturnsReviewOf, namesText: stri
     method: CONTRIBUTION_METHOD_TEXT[c.method],
     unitHeader: unitHeader(unit),
     coverageText,
+    ...(notRankedText !== null ? { notRankedText } : {}),
     ...(c.base !== 'positive' ? { contributionBase: c.base } : {}),
     unassigned,
     reconciled: rec.reconciled,

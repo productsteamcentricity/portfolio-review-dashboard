@@ -17,9 +17,9 @@ import assert from 'node:assert/strict';
 import type { Holding } from '../../../app/src/model/holding.ts';
 import type { HoldingId } from '../../../app/src/model/ids.ts';
 import { mfAnalysis, type MfRiskTable } from '../../../app/src/engine/mf-analysis.ts';
-import { buildMfaVM, type MfaVM } from '../../../app/src/views/mfa-vm.ts';
+import { ageLine, buildMfaVM, type MfaVM } from '../../../app/src/views/mfa-vm.ts';
 import { C18_NAMES, renderC18 } from '../../../app/src/exports/pptx/components/C-18-mf-overview.ts';
-import { C19_LEGEND, C19_NAMES, C19_WEIGHT, renderC19 } from '../../../app/src/exports/pptx/components/C-19-mf-analysis.ts';
+import { c19AgeLine, C19_LEGEND, C19_NAMES, C19_WEIGHT, renderC19 } from '../../../app/src/exports/pptx/components/C-19-mf-analysis.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { colour } from '../../../app/src/exports/pptx/chrome.ts';
 import type { Slide } from '../../helpers/slide-inventory.ts';
@@ -88,7 +88,7 @@ describe('C-18 and C-19: the MF Analysis slides', () => {
     assert.equal(tbl.rows[1]!.cells[4]!.runs[0]!.colour, colour('positive'), 'Kappa beta is green');
     assert.equal(tbl.rows[2]!.cells[4]!.runs[0]!.colour, colour('negative'), 'Lambda beta is red');
     assert.equal(s.shapes.find((x) => x.name === 'chrome title')!.text, 'MUTUAL FUND ANALYSIS: EQUITY FUNDS');
-    assert.equal(s.shapes.find((x) => x.name === 'chrome footnote')!.text, `Portfolio as on 30 Sep 2026. Risk ratios as on 30 Nov 2026. ${C19_LEGEND} ${C19_WEIGHT} NA: not available. ${vm.age!}`);
+    assert.equal(s.shapes.find((x) => x.name === 'chrome footnote')!.text, `Portfolio as on 30 Sep 2026. Risk ratios as on 30 Nov 2026. ${C19_LEGEND} ${C19_WEIGHT} NA: not available. ${c19AgeLine(vm.age)}`);
   });
 
   test('C-18: tiles, the category table largest first with the total, one bar per category', async () => {
@@ -130,6 +130,12 @@ describe('C-18 and C-19: the MF Analysis slides', () => {
     assert.ok(tableSizes(s)[0]! >= 9);
     const tbl = table(s, C19_NAMES.table);
     assert.ok(tbl.rows.find((r) => r.cells[0]!.text === long)!.h > tbl.rows[2]!.h * 1.3, 'the long name takes more than one line');
+  });
+
+  test('V-231: the sentence on the fund ages says what the cells print, NA', () => {
+    const said = c19AgeLine(ageLine(1, 1));
+    assert.equal(said, '1 fund launched less than 5 years ago: risk ratios and rolling returns NA \u00b7 1 fund whose age could not be resolved: risk ratios and rolling returns NA.');
+    assert.deepEqual([c19AgeLine(null), ageLine(0, 2)!.includes('shown blank')], ['', true], 'the screen keeps its own words');
   });
 
   test('no equity mutual fund: no view (the plan lists C-18 and C-19 as absent); no category: no C-19 slide', async () => {
