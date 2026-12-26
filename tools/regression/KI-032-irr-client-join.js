@@ -20,8 +20,8 @@
      bisection XIRR (actual/365) of the flows of the IRR client it must join,
      and each holding's XIRR / BMXIRR equal that IRR client's flows for the
      instrument of the same name (the synthetic names agree by construction);
-   - a client that must not join: the Grand Total is the base file's
-     CMV-weighted figure (xcov is set), every holding keeps its base-file XIRR /
+   - a client that must not join: the Grand Total has no figure
+     (no transactions to pool; CR-0036, item 8), every holding keeps its base-file XIRR /
      BMXIRR, and the § note says why, naming no one;
    - a variant join is named in the client's § note.
    Synthetic data only. Exit code 1 on any failure.
@@ -101,7 +101,7 @@ function checkClient(tag, r, name, to, from, notePart) {
     });
     ok(n > 0 && good === n, tag + ': ' + name + ' holdings take the transaction XIRR of the joined client (' + good + '/' + n + ')');
   } else {
-    ok(g.xcov != null, tag + ': ' + name + ' Grand Total is the base file\'s CMV-weighted figure (no join)');
+    ok(hold.length > 1 && g.xirr == null && g.bmxirr == null, tag + ': ' + name + ' Grand Total has no figure: there are no transactions to pool (no join; CR-0036)');
     const kept = hold.filter(h => { const b = r.baseX[h.client + '|' + h.name]; return b && near(h.xirrFrac, b.x) && near(h.bmxirrFrac, b.b); }).length;
     ok(hold.length > 0 && kept === hold.length, tag + ': ' + name + ' holdings keep the base file\'s XIRR / BMXIRR (' + kept + '/' + hold.length + ')');
   }
@@ -163,7 +163,7 @@ checkClient('sample names', r, B, null, null, 'Not joined to a client in the IRR
 /* 9. no IRR client near the name: the plain "no transactions" note, unchanged */
 r = runCase({ base: { [B]: 'Meera Iyer' }, irr: {}, drop: [B] });
 counts('no transactions', r, { exact: 1, variant: 0, refused: 0, none: 1 });
-checkClient('no transactions', r, 'Meera Iyer', null, null, '§ No transactions for this client in the IRR file: each holding\'s XIRR/BMXIRR is the base file\'s; the Grand Total averages them by market value.');
+checkClient('no transactions', r, 'Meera Iyer', null, null, '§ No transactions for this client in the IRR file: each holding\'s XIRR/BMXIRR is the base file\'s.');
 ok(String(r.m.clients.find(c => c.name === 'Meera Iyer').irrNote).indexOf('Not joined') < 0, 'no transactions: no "Not joined" sentence when no IRR client was near');
 
 /* Round 2 (financial review of d12eeeb): the marker words in brackets, the H.U.F. and U/G spellings, other holders
