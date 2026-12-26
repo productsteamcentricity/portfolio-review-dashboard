@@ -253,7 +253,7 @@ describe('AC-19 one holding, and 150 holdings (the deck\'s paging)', () => {
     assert.ok(holdings.length >= 2, `the holdings slide is paged: ${holdings.map((x) => x.title).join(', ')}`);
     holdings.forEach((x, i) => assert.equal(x.title, `PORTFOLIO HOLDINGS (${i + 1}/${holdings.length})`));
     for (const t of tableBottoms(r)) assert.ok(t.bottom <= CHROME.footnote.y, `slide ${t.slide} ${t.name} ends at ${t.bottom}, below the footnote line ${CHROME.footnote.y}`);
-    for (const { s } of holdings) for (const t of s.tables) assert.ok(t.y + t.rows.reduce((a, x) => a + x.h, 0) <= C21_LAYOUT.table.bottom, `slide ${s.index}: the holdings table ends above ${C21_LAYOUT.table.bottom}`);
+    for (const { s } of holdings) for (const t of s.tables) assert.ok(t.y + t.rows.reduce((a, x) => a + x.h, 0) <= C21_LAYOUT.table.bottom + 0.01 /* the file rounds each row's height */, `slide ${s.index}: the holdings table ends above ${C21_LAYOUT.table.bottom}`);
     const names = holdings.flatMap(({ s }) => s.tables.flatMap((t) => t.rows.map((x) => x.cells[0]?.text ?? ''))).filter((n) => n.startsWith('EXT Paging Fund'));
     assert.equal(names.length, 150, 'each holding once across the pages');
     assert.equal(new Set(names).size, 150);
