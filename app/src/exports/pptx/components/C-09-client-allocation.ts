@@ -187,15 +187,19 @@ export function renderEntityAllocation(
       ...drawn.flatMap((c) => assetRows.map((r) => r.cells[c.index] as Figure)),
     ];
     const ids = new Set(printed.flatMap((f) => f.notes));
+    // Why a share reads "NA" stays on the slide (D186 (3)): it comes before the names of the columns the chart leaves out.
+    const why = new Set(printed.filter((f) => f.value.kind !== 'value').flatMap((f) => f.notes));
+    const notesOf = (first: boolean): Array<string | null> => vm.notes.filter((x) => ids.has(x.id) && why.has(x.id) === first).map((x) => plainNote(x.text));
     const named = leftCols.filter((c) => !isNotGivenColumn(matrix, c)).length;
     const foot = deckFootnote([
       vm.meta.asOnText ? `Portfolio as on ${vm.meta.asOnText}.` : null,
+      ...notesOf(true),
       leftCols.length === 0 ? null : [
         leftOutOfChartSentence(matrix.level, leftCols.map((c) => c.label)),
         [...(named > 0 ? [leftOutCountSentence(matrix.level, named)] : []), ...(named < leftCols.length ? [leftOutOfChartSentence(matrix.level, leftCols.filter((c) => isNotGivenColumn(matrix, c)).map((c) => c.label))] : [])].join(' '),
       ],
       sentence(matrixNote(matrix, opts.withoutEntity)),
-      ...vm.notes.filter((x) => ids.has(x.id)).map((x) => plainNote(x.text)),
+      ...notesOf(false),
       staleSentence(printed),
     ], measure);
     for (const s of foot.dropped) if (!overflowNotes.includes(s)) overflowNotes.push(s);

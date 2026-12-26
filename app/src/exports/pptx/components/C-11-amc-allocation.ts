@@ -9,18 +9,19 @@
 import type { AmcVM } from '../../../views/overlap-vm.ts';
 import { unitName } from '../../../views/format.ts';
 import type { PptxPresentation } from '../pptxgen-types.ts';
-import { chromeSlide, type Logo } from '../chrome.ts';
+import { chromeSlide, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import type { BarLabels, BarRepair, ChartLabels } from '../postprocess.ts';
 import { deckFootnote, plainFigure, plainInsight, plainNote, staleSentence } from '../deck-notes.ts';
 import { FIT, fitChart } from '../fit.ts';
 import { addChartPanel, addInsightLine, addNativeChart, insightLineHeight } from '../native-objects.ts';
-import type { Box } from '../units.ts';
+import { inchBox, type Box } from '../units.ts';
 import { xmlSafeCopy } from './C-21-holdings-sheet.ts';
 
 export const C11_ID = 'C-11';
 export const C11_TITLE = 'AMC Allocation (Across Mutual Funds)';
+export const C11_NOT_DRAWN = 'Chart not drawn: no fund house has a share of the mutual fund book.';
 
 /** Points. `textBoxBudget`, `layering`: read by the tests only (title, footnote, preview marker, the insight). */
 export const C11_LAYOUT = {
@@ -61,8 +62,8 @@ export function renderC11(pptx: PptxPresentation, source: AmcVM, opts: C11Option
   const box: Box = { x: panel.x + L.pad.x, y: panel.y + L.pad.y, w: panel.w - 2 * L.pad.x, h: panel.h - 2 * L.pad.y };
   const bars = vm.rows.flatMap((r) => (r.kind !== 'total' && r.pct.shown.kind === 'value' ? [{ r, v: r.pct.shown.v }] : []));
   const unknown = vm.rows.filter((r) => r.kind !== 'total' && r.pct.shown.kind !== 'value');
-  if (bars.length === 0) throw new Error('C-11: no fund house has a share to draw');
-  const pages = Math.ceil(bars.length / c11HousesPerSlide(box.h));
+  // A book of nil or negative value has no shares: the panel says so, the footnote names the houses.
+  const pages = Math.max(1, Math.ceil(bars.length / c11HousesPerSlide(box.h)));
   const each = Math.ceil(bars.length / pages);
   const above = vm.rows.filter((r) => r.capStatus === 'above');
   const foot = deckFootnote([
@@ -80,6 +81,11 @@ export function renderC11(pptx: PptxPresentation, source: AmcVM, opts: C11Option
     const mine = bars.slice(p * each, (p + 1) * each);
     const slide = chromeSlide(pptx, { title: C11_TITLE, page: p + 1, pages, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
     addChartPanel(slide, panel, 'outlined', `${C11_ID} panel`);
+    if (insight) addInsightLine(slide, { x: L.area.x, y: panel.y + panel.h + L.gap, w: L.area.w, h: insightH }, insight, C11_ID);
+    if (mine.length === 0) {
+      slide.addText(C11_NOT_DRAWN, { ...inchBox(box), fontFace: FONT, fontSize: typeSize('body'), color: colour('textBody'), align: 'center', valign: 'middle', margin: NO_MARGIN, objectName: `${C11_ID} chart empty` });
+      continue;
+    }
     const categories = mine.map((b) => b.r.name);
     const { labelSize } = fitChart({ direction: 'bar', categories, dataLabels: ['100.00%'] }, box, measure);
     charts.push(addNativeChart(slide, {
@@ -87,7 +93,6 @@ export function renderC11(pptx: PptxPresentation, source: AmcVM, opts: C11Option
       categories, series: [{ name: '% of mutual fund book', values: mine.map((b) => b.v) }], labelSize, labelFormat: labelFormatOf(mine.map((b) => b.r.pct.display.text)), alerts: mine.flatMap((b, i) => (b.r.capStatus === 'above' ? [i] : [])),
     }));
     mine.forEach((b, i) => figures.push({ key: b.r.pct.key, page: p + 1, row: p * each + i + 1, text: plainFigure(b.r.pct) }));
-    if (insight) addInsightLine(slide, { x: L.area.x, y: panel.y + panel.h + L.gap, w: L.area.w, h: insightH }, insight, C11_ID);
   }
   return { pages, overflowNotes: foot.dropped, figures, charts, footnotes: Array.from({ length: pages }, () => foot.text), insight: insight ? { page: pages } : null };
 }

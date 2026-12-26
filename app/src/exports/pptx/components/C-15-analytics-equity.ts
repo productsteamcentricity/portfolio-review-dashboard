@@ -407,9 +407,10 @@ export function topTable(
 }
 
 /** The date of the equity holdings, from the view-model's date line ("Equity analytics as on ...; the hybrid ..."). */
+const NO_EQUITY_DATE = 'The source gives no date for the equity holdings.';
 const equityDate = (asOn: string): string => {
   const m = /^Equity analytics as on ([^;]+)/.exec(asOn);
-  return m ? `Equity holdings as on ${(m[1] as string).trim()}.` : 'The source gives no date for the equity holdings.';
+  return m ? `Equity holdings as on ${(m[1] as string).trim()}.` : NO_EQUITY_DATE;
 };
 
 export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Options): AnalyticsResult {
@@ -427,11 +428,14 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
   const unit = unitName(vm.unit);
   const printed = [vm.positions.total, vm.positions.unique, ...caps.map((r) => r.pct), ...sectors.map((r) => r.pct), ...companies.map((r) => r.pct)];
   const why = new Set(printed.filter((f) => plainFigure(f) !== f.display.text).flatMap((f) => f.notes));
+  const uploads = vmUploadItems(vm.contributors);
+  const date = equityDate(vm.asOn);
   const foot = deckFootnote([
     ...(opts.post?.lead ?? []),
-    equityDate(vm.asOn),
+    // Every holding read from an uploaded statement: the statement's own date, below, is the date.
+    uploads.length > 0 && uploads.length === vm.contributors.length && date === NO_EQUITY_DATE ? null : date,
     basisSentence(vm.coverage, 'equity', unit),
-    uploadSentence(vmUploadItems(vm.contributors), ['holding', 'holdings']),
+    uploadSentence(uploads, ['holding', 'holdings']),
     ...vm.notes.filter((x) => why.has(x.id)).map((x) => plainNote(x.text)),
     'The total number counts a stock once in each holding that owns it.',
     staleSentence(printed),
