@@ -38,7 +38,7 @@ import {
 } from '../helpers/two-families.ts';
 
 const AS_ON = ymdToDay(2026, 9, 30)!;
-const LOGO_KEY = `${PREF_PREFIX}logo`;
+const LOGO_KEY = `${PREF_PREFIX}logo-2`;
 
 // ---- the session: one store, the page's built-in logos, browser storage and the Screener store in memory ---------------------
 const { w, saved } = familyWiring();

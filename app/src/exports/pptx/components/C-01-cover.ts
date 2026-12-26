@@ -30,6 +30,8 @@ export const C01_LAYOUT = {
   bar: inches(13.01, 0.76, 0.06, 5.84),
   logo: inches(11.21, 0.215, 2.02, 0.44),
   text: inches(5.1, 1.4, 7.5, 4.7),
+  /** The circles lie over one another, the foot band over the gold one, and the bar ends on the band, as on the client's slide. */
+  layering: [{ under: 'C-01 gold circle', over: ['C-01 tan circle', 'C-01 white circle', 'chrome footer band'], contained: false }, { under: 'chrome footer band', over: ['C-01 bar'], contained: false }],
 } as const;
 
 export const C01_NAMES = { gold: 'C-01 gold circle', tan: 'C-01 tan circle', white: 'C-01 white circle', bar: 'C-01 bar', text: 'C-01 cover text' } as const;

@@ -11,7 +11,7 @@
 //      with their slides and states; the deck downloads are blocked with the gate's reasons until the High result is
 //      acknowledged;
 //      a click and Enter on a refused button start no download (W-56b C2); the scope gaps are named (F4);
-//   2. acknowledged: a pick (C-01 off) changes "n slides selected"; with the title C-02 off too (W-120: the Opening section
+//   2. acknowledged: a pick (C-01 off) changes "n slides selected"; with the title C-02 off from the start (CR-0037; the Opening section
 //      holds both), the section tick of Opening reads off;
 //   3. each kind of download by a real click: the full deck, the selected slides, Portfolio overview: the file saved under
 //      the screen's name, a zip package of more than 0 bytes;
@@ -140,8 +140,7 @@ try {
   await sleep(400);
   const after = await page.eval(TEXT('#deck-selected'));
   check(before !== after && /^1 slide selected|^\d+ slides selected/.test(after), '2. a pick changes "n slides selected"', { before, after });
-  await page.click(await page.eval(CENTRE('#deck-pick-C-02'))); // W-120: the title slide is in Opening too
-  await sleep(400);
+  // CR-0037: the title slide C-02, in Opening too, is a toggle and off from the start
   check(await page.eval(`document.getElementById('deck-pick-C-01').checked === false && document.getElementById('deck-pick-C-02').checked === false && document.getElementById('deck-section-opening').checked === false`), '2. the slides and their section tick read off');
 
   // 3

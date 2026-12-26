@@ -23,6 +23,8 @@ export const C06_LAYOUT = {
   picture: inches(0, 0.215, 8.34, 7.09),
   text: { x: 610.7, y: 126.2, w: 288, h: 174 } as Box,
   logo: inches(8.47, 4.344, 4.045, 0.88),
+  /** The photograph touches the top band; a preview build's marker is a little taller than the thin foot band. */
+  layering: [{ under: 'C-06 top line', over: ['C-06 photograph'], contained: false }, { under: 'C-06 photograph', over: ['chrome preview marker'], contained: false }, { under: 'chrome footer band', over: ['chrome preview marker'], contained: false }],
 } as const;
 export const C06_NAMES = { topLine: 'C-06 top line', picture: 'C-06 photograph', text: 'C-06 closing text' } as const;
 

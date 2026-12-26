@@ -230,7 +230,7 @@ for (const id of FAMILIES) {
       const snap = snapshotOf(r);
       assert.equal(snap.count, 1, 'exactly one Review Snapshot (C-07) in the deck');
       // D227: no verdict is written (SYN-01 is not built); the banner carries the Asset Allocation slide's own sentence.
-      assert.match(snap.verdict, /^INSIGHT {2}The portfolio holds /);
+      assert.match(snap.verdict, /^INSIGHT {2}The portfolio is reviewed against the Balanced risk profile, with /);
     });
 
     test('the fact table: every fact of the row, where it is on C-07 and what is printed', async () => {

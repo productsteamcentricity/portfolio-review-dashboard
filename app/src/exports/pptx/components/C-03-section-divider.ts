@@ -27,8 +27,8 @@ const CENTRE_OF: Readonly<Record<string, { x: number; y: number }>> = {
 export const C03_LAYOUT = {
   logoPlate: inches(11.09, 0.07, 2.19, 0.6),
   logo: inches(11.22, 0.16, 1.93, 0.42),
-  /** The ring and the title lie partly over the grey circle, and the logo on its plate, as on the client's slide. */
-  layering: [{ under: 'C-03 circle', over: ['C-03 ring', 'C-03 divider title'], contained: false }, { under: 'C-03 logo plate', over: ['placeholder logo'], contained: true }],
+  /** The ring and the title lie partly over the grey circle, the title's box over the ring's, and the logo on its plate over the line, as on the client's slide. */
+  layering: [{ under: 'C-03 circle', over: ['C-03 ring', 'C-03 divider title'], contained: false }, { under: 'C-03 ring', over: ['C-03 divider title'], contained: false }, { under: 'C-03 line', over: ['C-03 logo plate', 'placeholder logo'], contained: false }, { under: 'C-03 logo plate', over: ['placeholder logo'], contained: true }],
 } as const;
 
 export const C03_NAMES = { circle: 'C-03 circle', ring: 'C-03 ring', line: 'C-03 line', title: 'C-03 divider title', plate: 'C-03 logo plate' } as const;

@@ -96,7 +96,7 @@ describe('W-7: the full deck, in the manifest order', () => {
     // A33 (M4c): C-11 AMC allocation is offered for every scope with a mutual fund; C-15, C-16 and C-17 where the scope has the look-through.
     // syn-standard's synthetic schemes have no look-through record, so C-15, C-16 and C-17 are unavailable with their reasons.
     // A35 (M5): C-07 Review snapshot (Review Only mode) and C-13 observations (CON-01 fired for the family); W-185: C-14, the live page's SWOT.
-    assert.deepEqual(out.slideIds, ['C-01', 'C-02', 'C-03:portfolio-overview', 'C-07', 'C-08', 'C-18', 'C-10', 'C-11', 'C-24', 'C-19', 'C-44', 'C-13', 'C-14', 'C-03:holdings-performance', 'C-21', 'C-03:annexure', 'C-22', 'C-05', 'C-06']); // no equity fund looked through, so no C-45
+    assert.deepEqual(out.slideIds, ['C-01', 'C-03:portfolio-overview', 'C-07', 'C-08', 'C-18', 'C-10', 'C-11', 'C-24', 'C-19', 'C-44', 'C-13', 'C-14', 'C-03:holdings-performance', 'C-21', 'C-03:annexure', 'C-22', 'C-05', 'C-06']); // no equity fund looked through, so no C-45
     const kept = (w as NodeWiring).last.pptx!;
     assert.equal(kept.fileName, 'Family_Portfolio_Review_2026-09-30_PREVIEW.pptx');
     assert.ok(kept.bytes.length > 0);
@@ -104,16 +104,14 @@ describe('W-7: the full deck, in the manifest order', () => {
     assert.ok(slides.length >= out.slideIds.length);
     for (const s of slides) assert.ok(s.xml.includes(DECK_PREVIEW_MARKER), `slide ${s.index} shows the marker`);
     assert.equal(DECK_PREVIEW_MARKER, PREVIEW_MARKER);
-    // W-120 (D35): the title slide is slide 2: the report name, the family label as the review bar prints it, the as-on date.
-    // W-118a (D44, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): no label is
-    // typed here, so the review bar's default word "Family" is not printed: report name and date only.
+    // CR-0037: the front is the cover alone (C-02 is a toggle): the report name and the as-on date; no name is chosen and no label
+    // typed here, so neither is printed, nor the review bar's default word "Family".
     const [log, log1] = [store.get().exportLog, before + 1];
     store.dispatch({ type: 'deck-pick', id: 'C-09', on: true });
     const two = await store.exportFrameDeck({ kind: 'full' });
     assert.ok(two.kind === 'deck');
     assert.deepEqual(two.slideIds, out.slideIds.flatMap((id) => (id === 'C-08' ? [id, 'C-09'] : [id])), 'a ticked toggle is in the full deck, in its place (CR-0035)');
-    assert.deepEqual(slides[1]!.shapes.filter((o) => o.name.startsWith('C-02 ') && o.hasText).map((o) => o.text),
-      ['Portfolio Review', `Portfolio as on ${reviewBar(store.get()).asOnText}`]);
+    assert.deepEqual(slides[0]!.shapes.find((o) => o.name === 'C-01 cover text')!.text.split('\n').filter((t) => t.trim() !== ''), ['PORTFOLIO REVIEW', '30 September, 2026']);
     assert.deepEqual([reviewBar(store.get()).familyLabel, reviewBar(store.get()).asOnText], ['Family', '30 Sep 2026']);
     // One audit entry: the file name (family label redacted), its SHA-256 and the slides it holds.
     assert.equal(log.length, log1);
@@ -126,16 +124,16 @@ describe('W-7: the full deck, in the manifest order', () => {
     assert.equal(store.get().deckBusy, null);
   });
 
-  test('family-a without IRR data: cover, title, Portfolio Update, Portfolio Holdings & Analytics, Annexure (C-22), disclaimer, closing', async () => {
+  test('family-a without IRR data: cover, Portfolio Update, Portfolio Holdings & Analytics, Annexure (C-22), disclaimer, closing', async () => {
     const { store } = storeOf('family-a');
     const vm = screen(store);
     const full = vm.downloads.find((d) => d.id === 'full')!;
     // A33 (M4c): C-11 AMC allocation is offered for every scope with a mutual fund; C-15, C-16 and C-17 where the scope has the look-through.
-    assert.deepEqual(full.selection.ids, ['C-01', 'C-02', 'C-03:portfolio-overview', 'C-07', 'C-08', 'C-18', 'C-10', 'C-11', 'C-24', 'C-19', 'C-13', 'C-14', 'C-03:holdings-performance', 'C-21', 'C-15:current', 'C-16:current', 'C-17:current', 'C-03:annexure', 'C-22', 'C-05', 'C-06']); // W-186 (D213 (5)): C-24 from the base file's XIRRs, as live; CR-0035: the owner's order and default slides
+    assert.deepEqual(full.selection.ids, ['C-01', 'C-03:portfolio-overview', 'C-07', 'C-08', 'C-18', 'C-10', 'C-11', 'C-24', 'C-19', 'C-13', 'C-14', 'C-03:holdings-performance', 'C-21', 'C-15:current', 'C-16:current', 'C-17:current', 'C-03:annexure', 'C-22', 'C-05', 'C-06']); // W-186 (D213 (5)): C-24 from the base file's XIRRs, as live; CR-0035: the owner's order and default slides
     // Nothing dropped: every slide not in the deck is listed with its reason.
     const rows = vm.sections.flatMap((s) => s.rows);
-    assert.equal(full.left.length, rows.filter((r) => r.state === 'unavailable').length + 4);
-    assert.deepEqual(full.left.filter((l) => l.endsWith(REASON_OFF_BY_DEFAULT)).map((l) => l.slice(0, l.indexOf(':'))), ['Client Allocation', 'IPS compliance', 'Portfolio quants', 'Cost analysis']);
+    assert.equal(full.left.length, rows.filter((r) => r.state === 'unavailable').length + 5);
+    assert.deepEqual(full.left.filter((l) => l.endsWith(REASON_OFF_BY_DEFAULT)).map((l) => l.slice(0, l.indexOf(':'))), ['Title', 'Client Allocation', 'IPS compliance', 'Portfolio quants', 'Cost analysis']); // CR-0037: the title slide too
     assert.ok(!full.left.includes(`Contributors and laggards: ${R_C24_NONE}`)); // W-186: drawn without an IRR file
     // W-187 (D214): Holdings is in the family deck, listed once with the number of clients
     assert.ok(!full.left.some((l) => l.startsWith('Holdings:')));
@@ -163,7 +161,7 @@ describe('W-7: the full deck, in the manifest order', () => {
     assert.ok(out.kind === 'deck');
     // A33 (M4c): C-11 AMC allocation is offered for every scope with a mutual fund; C-15, C-16 and C-17 where the scope has the look-through.
     // A35: C-07 for every scope in Review Only mode; this client has no fired observation, so no C-13.
-    assert.deepEqual(out.slideIds, ['C-01', 'C-02', 'C-03:portfolio-overview', 'C-07', 'C-11', 'C-24', 'C-44', 'C-14', 'C-03:holdings-performance', 'C-21', 'C-05', 'C-06']); // CR-0035: the owner's order; C-35 is a toggle
+    assert.deepEqual(out.slideIds, ['C-01', 'C-03:portfolio-overview', 'C-07', 'C-11', 'C-24', 'C-44', 'C-14', 'C-03:holdings-performance', 'C-21', 'C-05', 'C-06']); // CR-0035: the owner's order; C-35 is a toggle
     const kept = (w as NodeWiring).last.pptx!;
     assert.match(kept.fileName, /^Family_Portfolio_Review_Client_\d_2026-09-30_PREVIEW\.pptx$/);
     // The holdings slide shows that client only: its section label is the client's title.
