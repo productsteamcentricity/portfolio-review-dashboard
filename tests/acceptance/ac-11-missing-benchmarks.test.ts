@@ -102,7 +102,7 @@ const OD4 = `1 instrument is left out of both the fund and the benchmark figures
 type Table = Array<Array<unknown>>;
 const sheet = (r: FamilyRun, name: string): Table => sheetTable(sheetByName(readXlsx(r.files.book.bytes), name)) as Table;
 const col = (t: Table, re: RegExp): number => { const j = t[0]!.findIndex((h) => typeof h === 'string' && re.test(h)); assert.ok(j >= 0, `a column ${re}`); return j; };
-const perfSlides = (r: FamilyRun) => r.fullInv.slides.filter((s) => s.shapes.some((x) => x.name === 'chrome title' && x.text === 'PERFORMANCE'));
+const perfSlides = (r: FamilyRun) => r.fullInv.slides.filter((s) => s.shapes.some((x) => x.name === 'chrome title' && x.text.startsWith('PERFORMANCE SHEET')));
 const footnotes = (r: FamilyRun): string[] => perfSlides(r).map((s) => s.shapes.find((x) => x.name === 'chrome footnote')!.text);
 const bucket = (vm: PerformanceVM, key: string) => vm.buckets.find((b) => b.key === key)!;
 
@@ -147,32 +147,30 @@ describe('AC-11 bench-gaps: the screen (section 5)', () => {
 });
 
 describe('AC-11 bench-gaps: the deck (C-22 slides of section 5)', () => {
-  test('the slide footnotes carry the three sentences; none carries them twice or for the control group', async () => {
+  test('the footnote says the funds left out, then the missing series; two lines at most (CR-0039); the screen carries every reason', async () => {
     const r = await family();
-    const notes = footnotes(r);
-    assert.equal(notes.length, 3, 'one slide each for Equity, Hybrid and Debt');
-    assert.equal(notes.filter((n) => n.includes(MISSING_SERIES)).length, 1);
-    assert.equal(notes.filter((n) => n.includes(DECK_NOT_RECOGNISED)).length, 1);
-    assert.equal(notes.filter((n) => n.includes(DECK_NOT_NAMED)).length, 1);
-    assert.ok(!notes.some((n) => n.includes(NOT_RECOGNISED) || n.includes(NOT_NAMED)), 'the screen\'s reasons are not on a slide');
-    assert.ok(notes[0]!.includes(MISSING_SERIES) && notes[0]!.includes(DECK_NOT_RECOGNISED), 'the Equity slide');
-    // D80: on the slide the fund left out is said before the benchmark reasons, so a short footnote keeps it on the face
+    const [n, ...more] = footnotes(r);
+    assert.deepEqual(more, [], 'the three short tables share one slide');
+    // D80: the fund left out is said before the benchmark reasons, so a full footnote keeps it on the face
     const UNMATCHED = '1 holding is not matched to the return data, so its returns are not shown: Aditya Birla SL Large Cap Fund-Reg(G).';
-    assert.ok(notes[0]!.includes(`${UNMATCHED} ${MISSING_SERIES} ${DECK_NOT_RECOGNISED}`), notes[0]);
-    assert.ok(notes[1]!.includes(DECK_NOT_NAMED), 'the Hybrid slide');
-    assert.ok(!/not in the data|not recognised|No benchmark is named|No benchmark is shown/.test(notes[2]!), 'the Debt slide has no gap');
-    assert.ok(notes.every((n) => n.includes(`A dash marks a figure that is missing: ${STATUS.NOT_AVAILABLE.toLowerCase()}`)), 'the dash of a cell is footnoted with its status');
+    assert.ok(n!.includes(`NA: not available. ${UNMATCHED} ${MISSING_SERIES} Benchmarks as on 31 Oct 2026.`), n);
+    assert.equal(n!.split(MISSING_SERIES).length, 2, 'once');
+    // no room for the two sentences of the categories without a benchmark: they are on the screen and in the sheet, and never cut
+    assert.ok(![DECK_NOT_RECOGNISED, DECK_NOT_NAMED, NOT_RECOGNISED, NOT_NAMED].some((x) => n!.includes(x)));
+    const screen = (r.screen['s5Performance'] as PerformanceVM).buckets.flatMap((b) => b.notes);
+    assert.ok([NOT_RECOGNISED, NOT_NAMED].every((x) => screen.includes(x)));
+    assert.ok(!perfSlides(r).some((s) => s.notes !== ''), 'no slide notes');
   });
 
   test('never a row of dashes: no table row of these slides is all dashes, and the missing series is not a row', async () => {
     const r = await family();
-    const rows = perfSlides(r).flatMap((s) => s.tables.filter((t) => t.name === 'C-22 table').flatMap((t) => t.rows.map((x) => x.cells.map((c) => c.text))));
-    assert.ok(rows.length >= 9, 'the three slides were read');
-    assert.deepEqual(rows.filter((x) => x.slice(1).some((c) => c !== '') && x.slice(1).every((c) => c === MISSING_MARKER)), [], 'no row of dashes');
+    const rows = perfSlides(r).flatMap((s) => s.tables.flatMap((t) => t.rows.map((x) => x.cells.map((c) => c.text))));
+    assert.ok(rows.length >= 9, 'the three tables were read');
+    assert.deepEqual(rows.filter((x) => x.slice(1).some((c) => c !== '') && x.slice(1).every((c) => c === MISSING_MARKER || c === 'NA' || c === '-')), [], 'no row of dashes');
     assert.deepEqual(rows.filter((x) => x[0] === 'Nifty 500 - TRI'), [], 'no row for the missing series');
     // the control: the benchmark that is in the data is a row with figures (hand: the invented monitor's 1M 0.60 and 1Y 7.00)
     const liq = rows.find((x) => x[0] === 'CRISIL Liquid Debt Index')!;
-    assert.ok(liq.includes('0.60%') && liq.includes('7.00%'));
+    assert.ok(liq.includes('0.60') && liq.includes('7.00'));
   });
 });
 
@@ -217,18 +215,15 @@ describe('AC-11 bench-gaps: comparisons are left out where a side is missing', (
     }
   });
 
-  test('OD-4: the instrument whose benchmark flows give no rate is left out of BOTH sides, and listed with its reason on the screen, in the notes of the slide and in the sheet', async () => {
+  test('OD-4: the instrument whose benchmark flows give no rate is left out of BOTH sides, and listed with its reason on the screen and in the sheet', async () => {
     const r = await family();
     const ret = JSON.stringify(r.screen['s5Returns']);
     assert.ok(ret.includes(OD4), 'screen');
-    // the C-24 slide: its footnote is cut short here (the slide says "More notes in the slide notes."), and the sentence is in
-    // the slide's notes, whole
-    const c24 = r.fullInv.slides.find((s) => s.shapes.some((x) => x.name === 'C-24 contributors table'))!;
-    assert.ok(c24.shapes.find((x) => x.name === 'chrome footnote')!.text.includes('More notes in the slide notes.'));
-    // W-141 re-pin (D111, the Moderator's decision under the owner's delegation of 10 Dec 2026; D102): the slide notes print
-    // the sentence whole without its id "(OD-4)"; the screen and the sheet keep it.
-    assert.ok(c24.notes.includes(OD4.replace('', '')), 'the slide notes');
-    assert.ok(!c24.notes.includes('(OD-4)'), 'no id in the slide notes');
+    // CR-0039: the C-24 slide says how its figures are made in two lines and carries no slide notes; this reason is a check for the
+    // analyst, on the screen and in the sheet
+    const c24 = r.fullInv.slides.find((s) => s.tables.some((t) => t.name === 'C-24 contributors table'))!;
+    assert.ok(!c24.shapes.find((x) => x.name === 'chrome footnote')!.text.includes('More notes'));
+    assert.equal(c24.notes, '');
     const fi = sheet(r, 'Fund IRR');
     const [part, label, fundX, benchX, flows] = [col(fi, /^Part$/), col(fi, /^Label$/), col(fi, /^Fund XIRR \(%\)$/), col(fi, /^Benchmark XIRR \(%\)$/), col(fi, /^Flows$/)];
     assert.ok(fi.some((x) => x[part] === 'Note' && x[label] === OD4), 'the sheet');

@@ -185,7 +185,7 @@ const slideTitle = (s: SlideInventory['slides'][number]): string => s.shapes.fin
 const footnote = (s: SlideInventory['slides'][number]): string => s.shapes.find((x) => x.name === 'chrome footnote')?.text ?? '';
 
 /** The slides (by title, page numbers dropped) whose footnote has no scope word in a family deck. */
-const FAMILY_ONLY = ['HOLDINGS', 'ASSET ALLOCATION', 'CLIENT ALLOCATION', 'CONTRIBUTORS AND LAGGARDS', 'DISTRIBUTOR ALLOCATION', 'PERFORMANCE', 'PORTFOLIO COST ANALYSIS', 'IPS PROFILE COMPLIANCE: BALANCED']; // W-187: HOLDINGS (the family deck's holdings pages name each client in the section label, not the family); W-175: C-25, the family only; W-180: C-12, the family only
+const FAMILY_ONLY = ['PORTFOLIO HOLDINGS', 'MUTUAL FUND ANALYSIS: EQUITY FUNDS', 'PERFORMANCE SHEET', 'ASSET ALLOCATION', 'CLIENT ALLOCATION', 'CONTRIBUTORS AND LAGGARDS', 'DISTRIBUTOR ALLOCATION', 'PORTFOLIO COST ANALYSIS', 'IPS PROFILE COMPLIANCE: BALANCED']; // W-187: HOLDINGS (the family deck's holdings pages name each client in the section label, not the family); W-175: C-25, the family only; W-180: C-12, the family only
 
 for (const def of [F1, F2, F3]) {
   describe(`AC-02 ${def.id}`, () => {
@@ -278,13 +278,13 @@ for (const def of [F1, F2, F3]) {
         const first = Object.keys(s.sheets)[0]!;
         assert.equal(first, 'Read Me and Controls');
         assert.deepEqual(s.sheets[first]!.find((q) => q[0] === 'Scope')!.slice(0, 2), ['Scope', s.kind === 'family' ? 'Family' : `${word}: ${s.label}`]);
-        // every content slide's scope label: the footnote names it (first, or after the as-on sentence on the contributors slide), or (the holdings slide) the client's own section label
+        // every content slide's scope label: the footnote names it (first, or after the as-on sentence on the contributors slide), or (the holdings slide, CR-0039) its title does
         const bare: string[] = [];
         for (const sl of s.deck.slides) {
           const t = slideTitle(sl);
           if (t === '' || t === 'DISCLAIMER') continue;
           const label = s.kind === 'family' ? 'Family' : `${word}: ${s.label}`;
-          const ok = footnote(sl).includes(`${label}. `) || footnote(sl).startsWith(`${label}.`) || (s.kind === 'client' && sl.shapes.some((x) => x.name === 'C-21 section label' && x.text === s.label));
+          const ok = footnote(sl).includes(`${label}. `) || footnote(sl).startsWith(`${label}.`) || (s.kind === 'client' && t.replace(/ \(\d+\/\d+\)$/, '') === `PORTFOLIO HOLDINGS: ${s.label}`.toUpperCase());
           if (!ok) bare.push(t);
         }
         // EXPECTED GAP (family scope only): the slides of the family-only components (asset allocation, client and distributor
@@ -292,9 +292,9 @@ for (const def of [F1, F2, F3]) {
         // begins its footnote with "Family." as the review snapshot, the fund-house and the observations slides do.
         // At a client or adviser scope every content slide carries the scope.
         if (s.kind === 'family') {
-          const base = [...new Set(bare.map((t) => t.replace(/ \(\d+\/\d+\)$/, '')))].sort();
+          const base = [...new Set(bare.map((t) => t.replace(/ \(\d+\/\d+\)$/, '').replace(/^(PORTFOLIO HOLDINGS|PERFORMANCE SHEET): .*$/, '$1')))].sort();
           assert.deepEqual(base.filter((t) => !FAMILY_ONLY.includes(t)), [], 'only family-only slides lack the scope word');
-          assert.ok(base.includes('ASSET ALLOCATION') && base.includes('PERFORMANCE'));
+          assert.ok(base.includes('ASSET ALLOCATION') && base.includes('PERFORMANCE SHEET'));
         }
         else assert.deepEqual(bare, [], `${s.label}: slides without the scope`);
         // never another client's name (nor an adviser with no holding in the scope), in any part of the deck or workbook

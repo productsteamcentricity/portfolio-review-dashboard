@@ -15,6 +15,7 @@ import { STATUS } from '../../app/src/model/status.ts';
 import type { PerformanceBucketVM, PerformanceVM } from '../../app/src/views/performance.ts';
 import { buildPerformanceVM, RETURNS_NOTE } from '../../app/src/views/performance.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
+import { CHROME, typeSize } from '../../app/src/exports/pptx/chrome.ts';
 import { C22_NAMES, renderC22 } from '../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { assertContentArea, assertLint, deckOf } from '../exports/pptx/sheet-deck.ts';
 import { loadTsx, render } from '../helpers/render-tsx.ts';
@@ -69,26 +70,17 @@ describe('bucketVM: a dropped group keeps its reasons (D84 (a)); the returns not
   });
 });
 
-describe('C-22: a table-less page among full ones (D84 (b))', () => {
-  test('one page per bucket; no table on the empty bucket\'s page only; same boxes but the table; inside the content area; lint clean', async () => {
+describe('C-22: a bucket with no table among full ones (D84 (b), CR-0039)', () => {
+  test('it takes no slide; its reason is in the footnote of the table before it; inside the content area; lint clean', async () => {
     const vm = vmOf(bucket('Equity MF', [SHOWN]), bucket('Hybrid MF', [NO_RETURNS]), bucket('Debt MF', [SHOWN]));
     const { inv, result } = await deckOf((p) => renderC22(p, vm, { logo: null, measure: cambria, previewMarker: null }));
-    assert.equal(result.pages, 3);
-    assert.deepEqual(inv.slides.map((s) => s.tables.length), [1, 0, 1]);
-    const names = (i: number): string[] => inv.slides[i]!.shapes.filter((x) => x.kind !== 'table').map((x) => x.name);
-    // W-140 (D107, the Moderator's decision under the owner's delegation of 10 Dec 2026): the empty page keeps the chrome,
-    // the section label and the footnote, and gains one shape, the notes box where the table would be
-    assert.deepEqual(names(1), [...names(0), C22_NAMES.notes], 'the empty page keeps every box of a full page and adds the notes box');
-    assert.ok(!names(0).includes(C22_NAMES.notes) && !names(2).includes(C22_NAMES.notes), 'no notes box on a page with a table');
-    assert.ok(!inv.slides[1]!.shapes.some((x) => x.name === C22_NAMES.table));
-    const empty = inv.slides[1]!;
-    assert.equal(empty.shapes.find((x) => x.name === C22_NAMES.sectionLabel)!.text, vm.buckets[1]!.title);
-    // the dash sentence explains figures of the page and the returns note figures shown: neither on a page with no row
-    // W-140 (D107): the bucket's notes are in the body now (before: `${title}. ${SENT_NO_RETURNS}` in the footnote)
-    assert.equal(empty.shapes.find((x) => x.name === 'chrome footnote')!.text, `${vm.buckets[1]!.title}.`);
-    assert.equal(empty.shapes.find((x) => x.name === C22_NAMES.notes)!.text, SENT_NO_RETURNS);
-    assert.ok(!result.figures.some((f) => f.page === 2), 'no figure on the empty page');
-    for (const s of inv.slides) { assertContentArea(s); assertLint(s); }
+    assert.equal(result.pages, 1);
+    const s = inv.slides[0]!;
+    assert.deepEqual(s.tables.map((t) => [t.name, t.rows[0]!.cells[0]!.text]), [[C22_NAMES.table(0), 'Equity MF'], [C22_NAMES.table(1), 'Debt MF']]);
+    assert.ok(!s.shapes.some((x) => x.name === C22_NAMES.notes), 'no notes box on a slide with a table');
+    assert.ok(s.shapes.find((x) => x.name === 'chrome footnote')!.text.includes(SENT_NO_RETURNS));
+    assert.ok(!result.figures.some((f) => f.bucket === 'Hybrid MF'), 'no figure of the empty bucket');
+    assertContentArea(s); assertLint(s);
   });
 });
 
@@ -110,21 +102,23 @@ describe('screen: the hook-free bucket component (D85 (3))', () => {
 });
 
 describe('family-a-fifty, Debt MF (the financial review\'s F4)', () => {
-  test('the "not matched" sentence and the benchmark-series sentence are in the body of the slide, in order (W-140, D107)', async () => {
+  test('the bucket with no table takes no slide of its own (CR-0039); its two sentences are on the screen, in order', async () => {
     const host = loadLegacyHost();
     const s = sampleFixtures(host);
     const f = overviewVariants(host.XLSX, s.book, 'family-a').find((x) => x.id === 'family-a-fifty')!;
     const r = await runFamily({ baseName: `${f.id}.xlsx`, base: f.bytes });
-    const slide = r.fullInv.slides.find((x) => x.shapes.some((y) => y.name === 'chrome title' && y.text === 'PERFORMANCE') && x.shapes.some((y) => y.text?.startsWith('Debt MF, ')))!;
-    const foot = slide.shapes.find((x) => x.name === 'chrome footnote')!.text;
-    // W-140 (D107, the Moderator's decision under the owner's delegation of 10 Dec 2026): before, the footnote held the
-    // unmatched sentence and "More notes in the slide notes.", and the benchmark sentence was in the slide notes; now both
-    // notes are in the body, in the view-model's order, the footnote is the caption and the slide notes are empty
-    const body = slide.shapes.find((x) => x.name === 'C-22 notes')!.text.split('\n');
-    assert.equal(body.length, 2, body.join(' | '));
-    assert.ok(body[0]!.startsWith('6 holdings are not matched to the return data, so their returns are not shown: '), body[0]);
-    assert.ok(body[1]!.startsWith('Benchmark returns not in the data, so not shown: '), body[1]);
-    assert.ok(foot.startsWith('Debt MF, ') && !foot.includes('not matched') && !foot.includes('More notes in the slide notes.'), foot);
-    assert.equal(slide.notes, '');
+    const b = (r.screen['s5Performance'] as PerformanceVM).buckets.find((x) => x.key === 'Debt MF')!;
+    assert.deepEqual(b.rows, []);
+    assert.equal(b.notes.length, 2, b.notes.join(' | '));
+    assert.ok(b.notes[0]!.startsWith('6 holdings are not matched to the return data, so their returns are not shown: '), b.notes[0]);
+    assert.ok(b.notes[1]!.startsWith('Benchmark returns not in the data, so not shown: '), b.notes[1]);
+    const slides = r.fullInv.slides.filter((x) => x.shapes.some((y) => y.name === 'chrome title' && y.text.startsWith('PERFORMANCE SHEET')));
+    assert.ok(slides.length > 0);
+    for (const x of slides) {
+      assert.ok(!x.tables.some((t) => t.rows[0]!.cells[0]!.text === 'Debt MF'));
+      const foot = x.shapes.find((y) => y.name === 'chrome footnote')!.text;
+      assert.ok(cambria.lines(foot, typeSize('footnote'), false, CHROME.footnote.w) <= 2 && !foot.includes('More notes'), foot);
+      assert.equal(x.notes, '');
+    }
   });
 });

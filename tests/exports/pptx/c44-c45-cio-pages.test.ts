@@ -22,7 +22,7 @@ import { runInsights } from '../../../app/src/insights/index.ts';
 import type { PortfolioFacts } from '../../../app/src/insights/facts.ts';
 import { cioDeckPage1, type CioRun, cioPage1VM, cioPage2VM, type CioState, NO_CIO } from '../../../app/src/views/cio-pages-vm.ts';
 import { C44_PER_SLIDE, renderC44 } from '../../../app/src/exports/pptx/components/C-44-portfolio-observations.ts';
-import { C45_NAMES, c45Insight, c45Rows, renderC45 } from '../../../app/src/exports/pptx/components/C-45-funds-same-job.ts';
+import { C45_NAMES, c45Insight, c45Names, c45Rows, renderC45 } from '../../../app/src/exports/pptx/components/C-45-funds-same-job.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { typeSize } from '../../../app/src/exports/pptx/chrome.ts';
 import { lintText } from '../../../app/src/exports/pptx/text-lint.ts';
@@ -147,6 +147,8 @@ describe('C-45 how many funds do the same job', () => {
     assert.equal(c45Insight([a, b, c]), '2 of the 3 categories hold two or more equity funds that do the same job; Flexi Cap Fund has the most, 3 funds with 50.0% of the equity fund value.');
     assert.ok(c45Insight([a, c]).startsWith('1 of the 2 categories holds two'));
     assert.ok(c45Insight([a, b]).startsWith('All 2 categories hold two'));
+    assert.equal(c45Names(['A Fund', 'B Fund', 'C Fund']), 'A Fund, B Fund, C Fund');
+    assert.equal(c45Names(['A Fund', 'B Fund', 'C Fund'], 1), 'A Fund and 2 more', 'a category with more names than the slide has room for');
     assert.equal(c45Insight([c]), 'No category holds more than one equity fund.');
     const vm = cioPage2VM(book('case-1'))!;
     assert.ok(vm.mode === 'page' && c45Rows(vm).reduce((x, r) => x + r.names.length, 0) === vm.funds.length);

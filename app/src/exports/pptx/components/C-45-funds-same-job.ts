@@ -60,6 +60,11 @@ export function c45Insight(rows: readonly C45Row[]): string {
   return `${lead} two or more equity funds that do the same job; ${top.category} has the most, ${top.count} funds with ${top.share} of the equity fund value.`;
 }
 
+/** A category's fund names; past `most`, how many more there are (its number of funds is the column beside). */
+export function c45Names(names: readonly string[], most = Infinity): string {
+  return names.length <= most ? names.map(deckText).join(', ') : `${names.slice(0, most).map(deckText).join(', ')} and ${names.length - most} more`;
+}
+
 export function renderC45(pptx: PptxPresentation, source: CioPage2VM, opts: C45Options): C45Result {
   if (!c45Included(source)) throw new Error('C-45: the portfolio has too few equity funds for the page');
   const vm = xmlSafeCopy(source);
@@ -68,11 +73,21 @@ export function renderC45(pptx: PptxPresentation, source: CioPage2VM, opts: C45O
   const insight = deckText(c45Insight(rows));
   const [area, line] = stackArea(CONTENT_AREA, [null, insightLineHeight(insight, CONTENT_AREA.w, measure)], C45_LAYOUT.gap) as [typeof CONTENT_AREA, typeof CONTENT_AREA];
   const header = ['Category', 'Number of Funds', 'Fund Names', headText(`Value (${deckUnitName('crore')})`), 'Share of Equity Funds'];
-  const texts = (r: C45Row): string[] => [deckText(r.category), String(r.count), r.names.map(deckText).join(', '), r.value, r.share];
-  const table = fitTable<C45Row>({
+  const texts = (r: C45Row, most: number): string[] => [deckText(r.category), String(r.count), c45Names(r.names, most), r.value, r.share];
+  const tableOf = (most: number) => fitTable<C45Row>({
     box: area, header, rows, wrap: [2, 0], dense: true, onePage: true, shares: C45_LAYOUT.shares, measure,
-    cells: (r) => ({ texts: texts(r), bold: r.count >= 2 }), kinds: { isTotal: () => false, isGroupHeader: () => false },
+    cells: (r) => ({ texts: texts(r, most), bold: r.count >= 2 }), kinds: { isTotal: () => false, isGroupHeader: () => false },
   });
+  // One category can hold more names than a slide has room for (a book of 150 funds): it then names as many as fit.
+  let most = Infinity;
+  let table = tableOf(most);
+  if (!table.fits) {
+    let lo = 1;
+    let hi = Math.max(...rows.map((r) => r.count));
+    while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); if (tableOf(mid).fits) lo = mid; else hi = mid; }
+    most = lo;
+    table = tableOf(most);
+  }
   // the family needs no scope label (the brief, 3.6); a client's or a distributor's deck names it
   const lead = observationLead(opts.scopeLabel, opts.asOnText).filter((s) => s !== 'Family.');
   const footnote = clientFootnote([...lead, rows.some((r) => r.count >= 2) ? 'Categories with two or more funds are shaded.' : ''], measure).text;
@@ -81,7 +96,7 @@ export function renderC45(pptx: PptxPresentation, source: CioPage2VM, opts: C45O
     const rowH = pageHeights(page);
     addFittedTable(slide, table, { x: area.x, y: area.y, name: C45_NAMES.table }, [
       header.map((h) => fittedCell(table, 'header', h)),
-      ...page.rows.map((r) => texts(r).map((t, c) => fittedCell(table, r.count >= 2 ? 'band' : 'body', t, { name: c === 0 || c === 2 }))
+      ...page.rows.map((r) => texts(r, most).map((t, c) => fittedCell(table, r.count >= 2 ? 'band' : 'body', t, { name: c === 0 || c === 2 }))
         .map((cell, c) => (c < 2 && r.count >= 2 ? { ...cell, options: { ...cell.options, bold: true } } : cell))),
     ], rowH);
     if (p === table.pages.length - 1) addInsightLine(slide, { ...line, y: Math.min(line.y, area.y + rowH.reduce((a, h) => a + h, 0) + C45_LAYOUT.gap) }, insight, C45_NAMES.insight);

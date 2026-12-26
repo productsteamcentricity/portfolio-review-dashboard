@@ -339,9 +339,9 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
   for (const client of vm.clients) {
     const nameMarks = [...new Set(client.rows.flatMap((r) => r.markers))];
     const essential = client.notes.filter((x) => x === CLIENT_NEGATIVE_TOTAL_NOTE || x === ZERO_TOTAL_NOTE);
-    const missing = client.rows.some((r) => numeric.some((id) => r.cells[id].text === MISSING_MARKER) || (r.level === 'item' && (r.purchaseDate === '' || r.distributor === '')));
+    const missing = (rows: readonly HoldingsRowVM[]): boolean => rows.some((r) => numeric.some((id) => r.cells[id].text === MISSING_MARKER) || (r.level === 'item' && (r.purchaseDate === '' || r.distributor === '')));
     const foot = clientFootnote([
-      opts.asOnText ? `Portfolio as on ${xmlSafe(opts.asOnText)}.` : '', ...essential, client.caption, missing ? NA_NOTE : '', ...markerNotes(client.notes, nameMarks),
+      opts.asOnText ? `Portfolio as on ${xmlSafe(opts.asOnText)}.` : '', ...essential, client.caption, missing(client.rows) ? NA_NOTE : '', ...markerNotes(client.notes, nameMarks),
     ], measure);
     const marks = new Set(nameMarks.filter((m) => markerNotes(foot.kept, [m]).length > 0));
     const table = fitTable<HoldingsRowVM>({
@@ -355,7 +355,7 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
       slideNo += 1;
       // Merges only where the distributor column is drawn: without it the result lists none (code review).
       const spans = cols.some((c) => c.id === 'distributor') ? distributorSpans(page.rows) : page.rows.map(() => 1);
-      const slide = chromeSlide(pptx, { title, page: p + 1, pages: table.pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+      const slide = chromeSlide(pptx, { title, page: p + 1, pages: table.pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.kept.filter((s) => s !== NA_NOTE || missing(page.rows)).join(' ') });
       addFittedTable(slide, table, { x: CONTENT_AREA.x, y: CONTENT_AREA.y, name: C21_NAMES.table }, [
         header.map((h) => fittedCell(table, 'header', h)), ...page.rows.map((r, i) => bodyRow(r, cols, spans[i] as number, table, marks)),
       ], pageHeights(page));
