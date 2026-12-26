@@ -47,16 +47,24 @@ Batch 1 assumed Balanced. Until the analyst selects a profile, the default revie
   fund house between 20% and 25% of the mutual fund money, which batch 1 passed, now fails, and slide C-44 prints the 20% cap. The limits for one issuer (15%), one sector (35%) and one line (10%) are also the framework's own; one stock has none.
 - **Findings that leave the default deck**, because only a profile gives their limit: an allocation outside its band, a cost above the
   ceiling, and the modified duration against its band. With them the overall view changes, and so do the lead lines of slides C-46
-  (Fund Quality and Risk) and C-47 (Cost Efficiency), which take the next finding.
+  (Fund Quality and Risk) and C-47 (Cost Efficiency), which take the next finding. Where the cost ceiling was C-47's only finding, the slide drops out of the default deck.
+- **Page 1** (section 3 and C-44) fills the places those findings leave: supporting findings enter, such as the exposure to one company
+  through many lines, disclosed fund costs or funds behind their benchmark, and another can give way, such as "Most of the direct equity
+  repeats the funds". The line on the largest sector is worded anew.
 - **No limit is attributed to a profile** (decision D302). The evidence panels and the sheets name the owner: "Cap for one fund house (the
   framework's own)", source "the framework's own limits", date "a fixed limit, no date", and the "Basis" line "against the framework's
   own cap". The introductions of Cost Efficiency and Debt Portfolio speak of no profile. The Data and Methodology page lists "the
   client's own risk limits" and "the client's own limit for the modified duration" among what was not given.
 - **Debt Portfolio** (page, slide C-48 and sheet): the issuers stand against the framework's 15.0% with "within" or "above", as the
-  page's sentences judge them, in place of two columns of reason marks; the line of the smaller issuers (each at most the smallest
-  one named) and the total read too; the durations have no ceiling column.
+  page's sentences judge them, in place of two columns of reason marks; the line of the smaller issuers and
+  the total carry no verdict ("not judged as a group", "not judged as a total"), because the table reads only the debt held through the
+  funds; the durations have no ceiling column.
 - **Discussion Points** (page, slide C-52 and sheet): the column reads "Beyond the limit", and a point that breaches none says "no stated
-  limit is breached".
+  limit is breached". The questions on the allocation band and on the cost above the ceiling leave, questions on the exposure to one
+  company come in, and the fund-house question gives the larger sum beyond the 20% limit.
+- **Data and Methodology** (page, slide C-53 and sheet): the counts change, with two more inputs not on file (the client's risk limits
+  and limit for the modified duration) and one source fewer without a date (the IPS table). The coverage of cost is counted on the
+  expense ratios of the plans held.
 
 Reason marks with another cause (a fund without a benchmark, terms not on file) are the same with and without a profile and stay. An
 analyst's own words are never rewritten. The rule is `views/profile-choice.ts` and `views/no-profile-tables.ts`; the insight engine and
