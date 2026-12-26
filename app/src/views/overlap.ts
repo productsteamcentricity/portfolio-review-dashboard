@@ -257,7 +257,8 @@ export function buildOverlapVM(input: OverlapViewInput): OverlapVM {
 
   return {
     meta: { unit, thresholdPct: selection.thresholdPct, thresholdText },
-    asOn: asOnSentence(result.funds, labels),
+    // W-260: the funds of the matrix, once it is drawn: a fund left unticked is not dated under it
+    asOn: asOnSentence(rows.length >= 2 ? rows.map((i) => result.funds[i]!) : result.funds, labels),
     measureNote: OVERLAP_MEASURE_NOTE,
     hybridNote,
     hybridFundIndexes,
