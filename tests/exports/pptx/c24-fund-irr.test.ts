@@ -181,7 +181,7 @@ test('F5: the notes that explain a figure never go to the slide notes; when they
   assert.equal(seen, 6);
 });
 
-test('F8: the C-24 scope placement is marked in the code as a house default (the C-21 title is the owner\'s since CR-0037)', () => {
+test('F8: the C-21 title and the C-24 scope placement are marked in the code as house defaults', () => {
   const src = (f: string): string => readFileSync(new URL(`../../../app/src/exports/pptx/components/${f}`, import.meta.url), 'utf8');
   /** The comment lines just above the first line that contains `code`. */
   const commentAbove = (text: string, code: string): string => {
@@ -192,6 +192,7 @@ test('F8: the C-24 scope placement is marked in the code as a house default (the
     for (let i = at - 1; i >= 0 && /^\s*(\/\/|\/\*\*|\*)/.test(lines[i]!); i--) out.unshift(lines[i]!.replace(/^\s*(\/\/|\/\*\*|\*\/|\*)/, '').trim());
     return out.join(' ');
   };
+  assert.match(commentAbove(src('C-21-holdings-sheet.ts'), 'export const C21_TITLE'), /default awaiting the owner/);
   assert.match(commentAbove(src('C-24-fund-irr.ts'), '`${scope.pickerLabel}.`'), /default awaiting the owner/);
 });
 
@@ -211,7 +212,8 @@ test('no IRR data, no slide; the tree page is refused; the manifest rule is "dat
   assert.equal(c24Included(VM), true);
   const c24 = SLIDE_MANIFEST.sections.flatMap((s) => s.components).find((c) => c.id === 'C-24')!;
   assert.equal(c24.include, 'data');
-  assert.equal(SLIDE_MANIFEST.sections.find((s) => s.components.includes(c24))!.id, 'analytics-overlap');
+  assert.equal(SLIDE_MANIFEST.sections.find((s) => s.components.includes(c24))!.id, 'analytics-overlap', 'the catalogue');
+  assert.equal(buildDeckManifest({ mode: 'RO', data: {} }).slides.find((s) => s.id === 'C-24')!.section, 'portfolio-overview', 'the deck: Portfolio Update (CR-0035, client-plan.ts)');
   assert.equal(buildDeckManifest({ mode: 'RO', data: {} }).slides.find((s) => s.id === 'C-24')!.dataPresent, false);
   assert.deepEqual(planDrift(SLIDE_MANIFEST), []);
   assert.deepEqual(plannedComponents(SLIDE_MANIFEST, standardVM()).map((p) => p.component.id), ['C-08']);
@@ -234,7 +236,7 @@ test('the tree page C-24:tree is not built: the default full selection never off
   assert.ok(!two.ids.includes('C-24:tree'), two.ids.join(' '));
   const ids = two.ids.filter((id) => id !== 'C-08'); // no renderer of it here
   const o = {
-    title: 'Synthetic', logo: null, mode: 'preview' as const, previewMarker: MARKER, disclaimer: null,
+    title: 'Synthetic', logo: null, artwork: null, coverText: null, mode: 'preview' as const, previewMarker: MARKER, disclaimer: null,
     // W-175: the Annexure now holds C-25 (always in a deck)
     content: { 'C-24': c24Renderer(VM, family.key, cambria), 'C-25': c25Renderer(buildCostVM(portfolioCost([], { plan: 'regular', distributor: null, overrides: {} }, null)), cambria) }, now: NOW,
   };
@@ -245,7 +247,7 @@ test('the tree page C-24:tree is not built: the default full selection never off
 test('through the frame builder: the preview marker; two builds byte-identical', async () => {
   const m = buildDeckManifest({ mode: 'RO', data: { 'C-24': { present: true } }, rendered: ['C-24'] });
   const o = {
-    title: 'Synthetic', logo: null, mode: 'preview' as const, previewMarker: MARKER, disclaimer: null,
+    title: 'Synthetic', logo: null, artwork: null, coverText: null, mode: 'preview' as const, previewMarker: MARKER, disclaimer: null,
     content: { 'C-24': c24Renderer(VM, family.key, cambria) }, now: NOW,
   };
   const one = await buildDeckFromIds(m, ['C-24', 'C-05'], o, lib);
