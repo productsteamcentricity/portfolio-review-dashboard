@@ -425,7 +425,9 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const all = x && x.overlap.unavailable === null && x.overlap.funds.length >= 2
         ? buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: x.overlap.funds.map((f) => f.index), thresholdPct: 0 }), holdings: inp.review.holdings, unit: inp.review.displayUnit })
         : null;
-      return c45Renderer(vm, plan.scope.label, asOnText, cambria, onC17 && all ? c45MatrixLine(all, vm, cambria) : null)(pptx, slide, ctx);
+      const product = new Map(r.facts.funds.map((f) => [f.key, f.product.kind === 'value' ? f.product.v : null]));
+      const line = onC17 && all && x ? c45MatrixLine(all, vm, cambria, x.overlap.funds.map((f) => ({ key: f.sourceKey, product: product.get(f.sourceKey) ?? null }))) : null;
+      return c45Renderer(vm, plan.scope.label, asOnText, cambria, line)(pptx, slide, ctx);
     },
     // W-211 (D257): the four supporting CIO pages, each with its section
     'C-46': s2Renderer, 'C-47': s2Renderer, 'C-48': s2Renderer, 'C-49': s2Renderer,

@@ -16,31 +16,38 @@ import { xmlSafeCopy } from './C-21-holdings-sheet.ts';
 import { observationLead } from './C-13-observations-narrative.ts';
 import { c17Capacity, c17Shown } from './C-17-overlap-matrix.ts';
 import type { OverlapVM } from '../../../views/overlap-vm.ts';
+import { fundName } from '../../../insights/language/format.ts';
 import { CIO_PAGE2_TITLE, type CioPage2VM } from '../../../views/cio-pages-vm.ts';
 
 export const C45_ID = 'C-45';
 export const C45_TITLE = CIO_PAGE2_TITLE;
 export const C45_NAMES = { table: `${C45_ID} table`, insight: `${C45_ID} insight` } as const;
-/** The line of the Overlap Matrix slide when it draws every fund of this page (c45MatrixLine). */
+/** The line on the Overlap Matrix slide when it holds every fund of this page. */
 export const C45_ON_C17 = 'The overlap of every pair of these funds is on the Overlap Matrix slide.';
-/** The line that points to the Overlap Matrix slide, given the matrix of every fund ticked there: true of what that slide shows. When it
- * is cut, what it shows (C-17's own words); when a fund of this page has no holdings list, no word of its pairs; null when the
- * matrix is not of the equity funds. */
-export function c45MatrixLine(matrix: OverlapVM, page: CioPage2VM, measure: Measure): string | null {
-  if (!c45Included(page) || page.heatFunds.length < 2) return null;
+/** A fund of the matrix, by its place in the engine's list: its key on this page, and its product. */
+export type C45MatrixFund = { key: string; product: string | null };
+/** What the deck's Overlap Matrix slide shows of this slide's funds (D315), given the matrix of every fund ticked there: which of them
+ * it holds, and the hybrid funds it leaves out. Null when it is not of the equity funds or holds no pair of this slide's. */
+export function c45MatrixLine(matrix: OverlapVM, page: CioPage2VM, measure: Measure, funds: readonly C45MatrixFund[]): string | null {
+  if (!c45Included(page)) return null;
   const pick = c17Shown(matrix, c17Capacity(measure));
   if (pick.hybrids) return null;
-  const shown = pick.vm.funds.length;
-  if (shown < pick.of) return `The Overlap Matrix slide shows ${shown} funds, the largest by value${pick.added ? ' and the pair with the highest overlap' : ''}.`;
-  return page.heatFunds.length < page.funds.length ? 'The overlap of every pair of these funds with a holdings list is on the Overlap Matrix slide.' : C45_ON_C17;
-}
-/** The page's sentence on the hybrid funds, for the deck: its matrix has none (CR-0038), while the screen's shows them. */
-export const deckHybridLine = (text: string): string => text
-  .replace(/Pairs with (.+?), the one hybrid fund that the overlap matrix holds, are left out here, as on page 1; the matrix shows them\./, (_all, name: string) => `Only pairs of equity funds are counted: pairs with ${name}, a hybrid fund, are left out.`)
-  .replace(/Pairs with any of the (.+?) hybrid funds that the overlap matrix holds are left out here, as on page 1; the matrix shows them\./, (_all, n: string) => `Only pairs of equity funds are counted: pairs with any of the ${n} hybrid funds are left out.`);
-/** That sentence alone, out of the page's lines: the slide prints no other of them (CR-0039). */
-export function c45HybridLines(lines: ReadonlyArray<{ text: string }>): string[] {
-  return lines.flatMap((l) => /Only pairs of equity funds are counted: .+? are left out\./.exec(deckHybridLine(l.text)) ?? []);
+  const shown = pick.vm.funds.map((f) => funds[f.index] as C45MatrixFund);
+  const keys = new Set(shown.map((f) => f.key));
+  const here = page.funds.length;
+  const on = page.funds.filter((f) => keys.has(f.key)).length;
+  if (on < 2) return null;
+  const hybrid = matrix.funds.find((f) => f.index === matrix.hybridFundIndexes[0]);
+  const out = pick.hybridsOut === 0 || !hybrid ? null
+    : pick.hybridsOut === 1 ? `airs with ${fundName(hybrid.label)}, a hybrid fund, are not on it.` : `airs with the ${pick.hybridsOut} hybrid funds are not on it.`;
+  if (shown.length < pick.of) {
+    const others = ['PMS', 'AIF', 'SIF'].filter((p) => shown.some((f) => f.product === p));
+    const kinds = others.length > 0 ? `, ${others.join(', ').replace(/, (?=[^,]*$)/, () => ' and ')} included` : '';
+    const which = pick.added ? `${shown.length} equity funds, the largest by value and the pair with the highest overlap${kinds}` : `the ${shown.length} largest equity funds by value${kinds}`;
+    return `The Overlap Matrix slide shows ${which}; ${on === here ? `all ${here}` : `${on} of the ${here}`} funds here are on it.${out ? ` P${out}` : ''}`;
+  }
+  if (on === here && !out) return C45_ON_C17;
+  return `The Overlap Matrix slide shows the overlap of these equity funds${on < here ? ' that have a holdings list' : ''}${out ? `; p${out}` : '.'}`;
 }
 /** Title, footnote, preview marker and the insight line. */
 export const C45_LAYOUT = { gap: 7.2, textBoxBudget: 4, /** Category, number of funds, fund names, value, share. */ shares: [2, 1.4, 5.8, 1.5, 1.7] } as const;
@@ -115,8 +122,8 @@ export function renderC45(pptx: PptxPresentation, source: CioPage2VM, opts: C45O
   }
   // the family needs no scope label (the brief, 3.6); a client's or a distributor's deck names it
   const lead = observationLead(opts.scopeLabel, opts.asOnText).filter((s) => s !== 'Family.');
-  // CR-0038: what the pairs and the Overlap Matrix slide hold comes before the note on the shading when room is short
-  const footnote = clientFootnote([...lead, ...c45HybridLines(vm.lines), opts.matrixLine ?? '', rows.some((r) => r.count >= 2) ? 'Categories with two or more funds are shaded.' : ''], measure).text;
+  // what the Overlap Matrix slide holds comes before the note on the shading when room is short; without that slide, no word of pairs (D315)
+  const footnote = clientFootnote([...lead, opts.matrixLine ?? '', rows.some((r) => r.count >= 2) ? 'Categories with two or more funds are shaded.' : ''], measure).text;
   table.pages.forEach((page, p) => {
     const slide = chromeSlide(pptx, { title: C45_TITLE, page: p + 1, pages: table.pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote });
     const rowH = pageHeights(page);

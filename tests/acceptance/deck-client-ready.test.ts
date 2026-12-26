@@ -157,7 +157,7 @@ describe('the client-ready checks', () => {
 describe('one basis for a figure said on two slides (review V-230)', () => {
   const wordsOf = (s: Slide): string => [...s.shapes.map((x) => x.text), ...s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text))), ...s.charts.flatMap((c) => c.categories)].join('\n');
   test('the overlap, the market-cap mix and the shares name what they are of; no slide points to what another does not show', async () => {
-    const seen = { overlap: 0, left: 0, mix: 0, basis: 0, cut: 0 };
+    const seen = { overlap: 0, left: 0, mix: 0, basis: 0, cut: 0, hybrid: 0 };
     for (const d of await DECKS()) d.inv.slides.forEach((s, i) => {
       const id = component(d.ofSlide[i]!);
       const at = `${d.book.id} ${d.ofSlide[i]}`;
@@ -171,7 +171,15 @@ describe('one basis for a figure said on two slides (review V-230)', () => {
         const m = d.inv.slides[d.ofSlide.indexOf('C-17:current')]!;
         assert.doesNotMatch(wordsOf(m), /Showing \d+ of \d+/, at);
       }
-      if (id === 'C-45' && /The Overlap Matrix slide shows 22 funds, the largest by value/.test(t)) seen.cut++;
+      if (id === 'C-45' && /Overlap Matrix slide/.test(t)) { // D315: counted again from the two slides as printed
+        const m = d.inv.slides[d.ofSlide.indexOf('C-17:current')]!;
+        const onMatrix = new Set(m.tables[0]!.rows.slice(1).map((r) => r.cells[0]!.text.replace(/^\d+\. /, '')));
+        const here = s.tables[0]!.rows.slice(1).flatMap((r) => r.cells[2]!.text.split(', '));
+        const on = here.filter((n) => onMatrix.has(n)).length;
+        if (/every pair/.test(t)) assert.equal(on, here.length, at);
+        else if (/the 22 largest equity funds by value/.test(t)) { seen.cut++; assert.equal(onMatrix.size, 22, at); assert.ok(t.includes(`PMS and AIF included; ${on} of the ${here.length} funds here are on it.`), `${at}: ${on} of ${here.length}`); }
+        else { seen.hybrid++; assert.match(t, /shows the overlap of these equity funds that have a holdings list; pairs with (.+), a hybrid fund, are not on it\./, at); assert.ok(on >= 2 && on < here.length, at); assert.ok(!onMatrix.has(/pairs with (.+), a hybrid fund/.exec(t)![1]!), at); }
+      }
     });
     assert.ok(Object.values(seen).every((n) => n > 0), JSON.stringify(seen));
   });
