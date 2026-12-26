@@ -1,16 +1,9 @@
-// What the placeholder slides share (cover C-01, title C-02, section divider C-03, closing C-06; deck-design-system.md §1,
-// §4): the black footer band with the preview marker (D-039 point 7), and the logo at the lower right, right edge 946.8 pt,
-// bottom 520 pt, with no black plate (Q-39). The footer band and the lower-right logo are the only objects below the
-// footnote line (y 495 pt) on these slides: they are chrome, as on every content slide.
-// D207 (carry-over of the live deck's divider artwork): on C-02, C-03 and C-06 the band is the live divider's, y 475 to 540, so
-// the logo, which is white, stands on black; and C-03 draws the live artwork (grey circle, gold ring, thin vertical line).
-// CR-0022: that band and the logo are objects of the slide layout "Divider, dark foot band" (footBandSlide), never of the
-// slide: View > Slide Master removes or replaces the logo once. The logo stands on black: its light form.
-//
-// DEFAULT AWAITING THE OWNER (design-system contradiction, not resolved here): §1 row "Logo, placeholder slides" puts
-// the logo's bottom at 520 pt, while §1 ("No object may extend below the footnote line (y 495 pt)") and §8 item 4 forbid
-// any object below 495. What is built keeps the specific row (bottom 520, on dividers and the closing slide). The two
-// options (keep bottom 520 and exempt the logo in §1; or move the logo up to bottom 495) are in the M9a report.
+// What the frame slides share (cover C-01, title C-02, section divider C-03, closing C-06; deck-design-system.md §1, §4): the black
+// foot band with the preview marker (D-039 point 7), the divider's artwork, and the two forms of the logo. CR-0037: the cover, the
+// dividers and the closing slide follow the client deck's measured geometry, the logo at the upper right (cover, dividers) or under
+// the closing words, on a layout of their own each (CR-0022: View > Slide Master removes or replaces the logo once).
+// C-02, off by default, keeps the layout "Divider, dark foot band" (footBandSlide): the band y 475 to 540 and the logo on it, right
+// edge 946.8 pt, bottom 520 pt, in its light form.
 
 import type { PptxPresentation, PptxSlide } from '../pptxgen-types.ts';
 import { SHAPE } from '../pptxgen-types.ts';
@@ -35,7 +28,13 @@ export function placeholderLogoBox(logo: { widthPx: number; heightPx: number }):
 
 export const PLACEHOLDER_NAMES = { logo: 'placeholder logo' } as const;
 
-/** The live divider's black band (measured on its 960 pt picture), behind the lower-right logo. */
+/** A box given in inches, as the client deck was measured. */
+export const inches = (x: number, y: number, w: number, h: number): Box => ({ x: x * 72, y: y * 72, w: w * 72, h: h * 72 });
+
+/** The logo's form for a white ground: its dark form; an uploaded logo as given. */
+export const logoOnWhite = (logo: Logo): string => logo.darkUri ?? logo.dataUri;
+
+/** The black foot band of the cover, the dividers and C-02 (y 6.60 to 7.50 in). */
 export const PLACEHOLDER_BAND: Box = { x: 0, y: 475, w: 960, h: 65 };
 
 export type FooterOptions = { previewMarker: string | null; /** The band drawn; the content slides' 19.4 pt band when absent. */ band?: Box };
@@ -51,7 +50,7 @@ export function addFooter(slide: PptxSlide, opts: FooterOptions): void {
   }
 }
 
-/** A placeholder slide (C-02, C-03, C-06) on the "Divider, dark foot band" layout: the live divider's band and the logo. */
+/** The title slide (C-02) on the "Divider, dark foot band" layout: the foot band and the logo. */
 export function footBandSlide(pptx: PptxPresentation, logo: Logo | null): FrameSlideObject {
   const name = layoutOf(pptx, LAYOUT_NAMES.footBand, logo, () => [
     { rect: { ...inchBox(PLACEHOLDER_BAND), fill: { color: colour('ink') }, line: { type: 'none' }, objectName: CHROME_NAMES.footerBand } },
@@ -94,19 +93,19 @@ function arc(c: Pt, r: number, a: number, b: number): PathPoint[] {
   });
 }
 
-/** The live divider's artwork in points, measured on its picture: the circles' centres and radii, and the thin line. Both
- * circles run off the slide's left edge (the ring off its top too), so each is drawn as the part on the slide. */
+/** The divider's artwork in points, measured on the client deck's (CR-0037): the circles' centres and radii, and the thin line. The
+ * circles run off the slide's left edge (the ring off its top too) and the disc under the band, so each is drawn as its part seen. */
 export const DIVIDER_ART = {
-  circle: { x: 143.5, y: 245.5, r: 213 },
-  ring: { x: 41.8, y: 47.3, r: 161.2, inner: 125.5 },
-  line: { x: 887.4, y: 0, w: 1.6, h: 475 } as Box,
+  circle: { x: 128.2, y: 259.2, r: 226.8 },
+  ring: { x: 43.2, y: 48.2, r: 160.6, inner: 123.8 },
+  line: { x: 887, y: 0, w: 3, h: PLACEHOLDER_BAND.y } as Box,
 } as const;
 
-/** The box round a circle's part on the slide (x and y at least 0). */
+/** The box round a circle's part on the slide above the foot band (x and y at least 0). */
 const onSlide = (c: { x: number; y: number; r: number }): Box => {
   const x = Math.max(0, c.x - c.r);
   const y = Math.max(0, c.y - c.r);
-  return { x, y, w: c.x + c.r - x, h: c.y + c.r - y };
+  return { x, y, w: c.x + c.r - x, h: Math.min(PLACEHOLDER_BAND.y, c.y + c.r) - y };
 };
 
 function addPath(slide: PptxSlide, box: Box, points: PathPoint[], fill: string, name: string): void {
@@ -120,17 +119,19 @@ function addPath(slide: PptxSlide, box: Box, points: PathPoint[], fill: string, 
   } as never);
 }
 
-/** The artwork: the grey circle, the gold ring over it and the thin line, as editable shapes. */
-export function addDividerArt(slide: PptxSlide, names: { circle: string; ring: string; line: string }): void {
-  const { circle: g, ring: o, line } = DIVIDER_ART;
-  const down = Math.acos(-g.x / g.r); // where the grey circle meets the left edge, below and above its centre
+/** The artwork: the grey circle and the gold ring over it, as editable shapes. The thin line is the layout's, under the logo. */
+export function addDividerArt(slide: PptxSlide, names: { circle: string; ring: string }): void {
+  const { circle: g, ring: o } = DIVIDER_ART;
+  const edge = Math.acos(-g.x / g.r); // where the grey disc meets the left edge, below and above its centre
+  const foot = Math.asin((PLACEHOLDER_BAND.y - g.y) / g.r); // and the foot band, right of its centre
   const at = (c: Pt, r: number, a: number): PathPoint => ({ x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) });
-  addPath(slide, onSlide(g), [{ ...(at(g, g.r, -down) as Pt), moveTo: true }, ...arc(g, g.r, -down, down), { close: true }], colour('stone'), names.circle);
+  addPath(slide, onSlide(g), [
+    { ...(at(g, g.r, -edge) as Pt), moveTo: true }, ...arc(g, g.r, -edge, foot), at(g, g.r, Math.PI - foot), ...arc(g, g.r, Math.PI - foot, edge), { close: true },
+  ], colour('dividerGrey'), names.circle);
   const top = (r: number): number => -Math.asin(o.y / r); // where a circle of the ring meets the top edge
   const left = (r: number): number => Math.acos(-o.x / r); // and the left edge
   addPath(slide, onSlide(o), [
     { ...(at(o, o.r, top(o.r)) as Pt), moveTo: true }, ...arc(o, o.r, top(o.r), left(o.r)),
     at(o, o.inner, left(o.inner)), ...arc(o, o.inner, left(o.inner), top(o.inner)), { close: true },
   ], colour('goldRing'), names.ring);
-  slide.addShape(SHAPE.rect, { ...inchBox(line), fill: { color: colour('ink') }, line: { type: 'none' }, objectName: names.line });
 }

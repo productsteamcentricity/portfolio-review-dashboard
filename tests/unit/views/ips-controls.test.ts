@@ -35,10 +35,11 @@ function storeWith(book = IPS_BOOK): Store {
   const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos: TF.pageLogos(), screener: TF.screenerPort().port });
   store.dispatch({ type: 'file-picked', fileName: 'ips.xlsx', bytes: baseWith(book as never) });
   store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'ips-profile', profile: 1 }); // CR-0037: chosen, never assumed
   acknowledgeAllCatalogue(store);
   return store;
 }
-const vmOf = (s: Store): IpsVM => { const st = s.get(); return ipsVMOf({ review: st.review!, lookthrough: st.lookthrough.result, choice: st.cost, erTable: TABLE, profile: st.ipsProfile }); };
+const vmOf = (s: Store): IpsVM => { const st = s.get(); return ipsVMOf({ review: st.review!, lookthrough: st.lookthrough.result, choice: st.cost, erTable: TABLE, profile: st.ipsProfile! }); };
 const rowOf = (vm: IpsVM, key: string) => vm.rows.find((r) => r.key === key)!;
 const pct = (x: number): string => `${(x * 100).toFixed(2)}%`;
 
@@ -61,7 +62,7 @@ describe('W-180: the IPS Profile compliance', () => {
     const w = lt.equity!.weightPct / 100, d = lt.debt!.weightPct / 100;
     assert.ok(w > 0.5 && w < 1 && Math.abs(w + d - 1) < 0.02, `the hybrid record's sleeves: ${w}, ${d}`);
     const vm = vmOf(s);
-    assert.equal(vm.profile, 1, 'Balanced, as the live page starts (CR-0025: the second of three)');
+    assert.equal(vm.profile, 1, 'Balanced, as chosen (CR-0025: the second of three)');
     assert.equal(rowOf(vm, 'effEq').actual, pct((5 + w) / 10));
     assert.equal(rowOf(vm, 'effDebt').actual, pct((2.5 + Math.min(d, 1 - w)) / 10));
     assert.equal(rowOf(vm, 'reit').actual, '5.00%');
@@ -88,7 +89,7 @@ describe('W-180: the IPS Profile compliance', () => {
     const s = storeWith();
     const IpsBlock = (await loadTsx(FILE))['IpsBlock'] as (p: unknown) => unknown;
     const picked: number[] = [];
-    const on = { profile: (i: number) => { picked.push(i); s.dispatch({ type: 'ips-profile', profile: i }); }, plan: () => {} };
+    const on = { profile: (i: number | null) => { picked.push(i!); s.dispatch({ type: 'ips-profile', profile: i }); }, plan: () => {} };
     const sel = find(IpsBlock({ vm: vmOf(s), on }), (p) => p['id'] === 'ips-profile')[0]!;
     (sel.props['onChange'] as (e: unknown) => void)({ currentTarget: { value: '0' } });
     assert.deepEqual(picked, [0]);
@@ -116,7 +117,7 @@ describe('W-180: the IPS Profile compliance', () => {
     assert.match(vmOf(s).notes.join(' '), /on the Direct plan/);
     s.dispatch({ type: 'ips-profile', profile: 2 });
     s.dispatch({ type: 'file-picked', fileName: 'next.xlsx', bytes: baseWith(IPS_BOOK as never) });
-    assert.deepEqual([s.get().cost.plan, s.get().ipsProfile], ['regular', IPS_DEFAULT_PROFILE]);
+    assert.deepEqual([s.get().cost.plan, s.get().ipsProfile], ['regular', null]);
   });
 
   test('CR-0027 round 2 (D268 A): a hybrid with no split on file is on no row and stated once, under the table', async () => {

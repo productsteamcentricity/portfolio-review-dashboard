@@ -1,54 +1,78 @@
-// C-01 cover (deck-design-system.md §4; E-138): the brand cover. The supplied artwork is not in the repository, so
-// without an image the cover is a native placeholder (ink ground, gold ring, the cover text, a gold rule): no
-// full-slide picture and nothing that names a client. With an image (a PNG or JPEG data URI the caller supplies)
-// the picture is the whole slide content, fitted inside the content box (x 13 to 947, y 13 to 495) with its aspect.
-// The cover carries no logo (§1). The placeholder's layout and its default text are defaults awaiting the owner.
+// C-01 cover (CR-0037; brief C1): the client deck's cover, redrawn as shapes to its measured geometry: a white ground, a gold, a tan
+// and a white circle at the upper left, a thin black bar at the right, the black foot band, and the logo at the upper right in its
+// form for a white ground (an object of the slide's layout, CR-0022). One text box, centred on the slide's height, holds everything:
+// "PORTFOLIO REVIEW" (44 pt bold), the name chosen for the review (28 pt bold, capitals) and the review's as-on date (16 pt bold
+// italic, right: "5 March, 2031").
+//
+// No name chosen: no name line, the date only. No date set: no date line. Never a guessed name, never "Family", never today's date.
+// The box here is taller than the client file's (0.90 in, which its text overflows evenly above and below); it has the same centre,
+// so the words stand at the same places and inside their box.
+// CR-0037 replaces the black placeholder cover and its optional picture (E-138, "awaiting the owner").
 
-import type { PptxPresentation } from '../pptxgen-types.ts';
-import { colour, FONT, NO_MARGIN, typeSize } from '../chrome.ts';
+import type { PptxPresentation, PptxTextRun } from '../pptxgen-types.ts';
+import { SHAPE } from '../pptxgen-types.ts';
+import { CHROME_NAMES, colour, fitLogo, FONT, LAYOUT_NAMES, layoutOf, typeSize, type Logo } from '../chrome.ts';
+import type { Measure } from '../measure.ts';
+import { deckLongDate } from '../deck-format.ts';
 import { xmlSafe } from '../postprocess.ts';
 import { inchBox, type Box } from '../units.ts';
-import { addFooter, addRing, type FrameSlideObject } from './placeholder-chrome.ts';
+import { addPreviewMarker, inches, logoOnWhite, PLACEHOLDER_BAND, PLACEHOLDER_NAMES } from './placeholder-chrome.ts';
 
 export const C01_ID = 'C-01';
-/** Default cover text: awaiting the owner (the documents define no cover wording). */
+/** The report's name, on the cover (in capitals) and on the title slide C-02. */
 export const COVER_DEFAULT_TEXT = 'Portfolio Review';
 
+/** Measured on the client deck's slide 1, in inches; the logo's box is a little taller than the client's, whose logo is trimmed closer. */
 export const C01_LAYOUT = {
-  ring: { x: 60, y: 170, w: 200, h: 200 } as Box,
-  ringWidth: 5,
-  text: { x: 300, y: 225, w: 647, h: 80 } as Box,
-  rule: { x: 300, y: 313, w: 160, h: 3.6 } as Box,
-  artwork: { x: 13, y: 13, w: 934, h: 482 } as Box,
+  gold: inches(-1.35, 0.45, 6.31, 6.31),
+  tan: inches(-1.63, -1.56, 4.46, 4.46),
+  white: inches(-0.63, -0.56, 2.46, 2.46),
+  bar: inches(13.01, 0.76, 0.06, 5.84),
+  logo: inches(11.21, 0.215, 2.02, 0.44),
+  text: inches(5.1, 1.4, 7.5, 4.7),
+  /** The circles lie over one another, the foot band over the gold one, and the bar ends on the band, as on the client's slide. */
+  layering: [{ under: 'C-01 gold circle', over: ['C-01 tan circle', 'C-01 white circle', 'chrome footer band'], contained: false }, { under: 'chrome footer band', over: ['C-01 bar'], contained: false }],
 } as const;
 
-export const C01_NAMES = { ring: 'C-01 ring', text: 'C-01 cover text', rule: 'C-01 rule', artwork: 'C-01 cover artwork' } as const;
+export const C01_NAMES = { gold: 'C-01 gold circle', tan: 'C-01 tan circle', white: 'C-01 white circle', bar: 'C-01 bar', text: 'C-01 cover text' } as const;
 
-export type CoverArtwork = { dataUri: string; widthPx: number; heightPx: number };
-export type CoverOptions = { text: string | null; artwork: CoverArtwork | null; previewMarker: string | null };
+/** The name is set smaller only when it takes more than three lines, and never under 16 pt. */
+const NAME_LINES = 3;
+const NAME_FLOOR = 16;
+/** PptxGenJS' own insets of a text box, as the client's (0.1 in left and right). */
+const INSET = 7.2;
 
-/** The artwork fitted into the artwork box: aspect kept, centred. */
-export function fitArtwork(a: { widthPx: number; heightPx: number }, box: Box = C01_LAYOUT.artwork): Box {
-  if (!(a.widthPx > 0) || !(a.heightPx > 0)) throw new RangeError('cover artwork size must be positive');
-  const scale = Math.min(box.w / a.widthPx, box.h / a.heightPx);
-  const w = a.widthPx * scale;
-  const h = a.heightPx * scale;
-  return { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w, h };
+export type CoverOptions = { name: string | null; asOnDay: number | null; logo: Logo | null; previewMarker: string | null; measure: Measure };
+
+/** The size the cover's name is set at. */
+export function coverNameSize(name: string, measure: Measure): number {
+  let z = typeSize('coverName');
+  while (z > NAME_FLOOR && measure.lines(name, z, true, C01_LAYOUT.text.w - 2 * INSET) > NAME_LINES) z -= 1;
+  return z;
 }
 
 export function renderC01(pptx: PptxPresentation, opts: CoverOptions): void {
-  const slide = pptx.addSlide() as FrameSlideObject;
-  slide.background = { color: colour('ink') };
-  if (opts.artwork) {
-    if (!/^data:image\/(?:png|jpeg);base64,/.test(opts.artwork.dataUri)) throw new Error('the cover artwork must be a PNG or JPEG data URI');
-    slide.addImage({ data: opts.artwork.dataUri, ...inchBox(fitArtwork(opts.artwork)), altText: 'Cover artwork', objectName: C01_NAMES.artwork });
-  } else {
-    addRing(slide, C01_LAYOUT.ring, C01_NAMES.ring, C01_LAYOUT.ringWidth);
-    slide.addText(xmlSafe(opts.text ?? COVER_DEFAULT_TEXT), {
-      ...inchBox(C01_LAYOUT.text), fontFace: FONT, fontSize: typeSize('titleSlideName'), bold: true, color: colour('white'),
-      align: 'left', valign: 'middle', margin: NO_MARGIN, wrap: true, objectName: C01_NAMES.text,
-    });
-    slide.addShape('rect', { ...inchBox(C01_LAYOUT.rule), fill: { color: colour('gold') }, line: { type: 'none' }, objectName: C01_NAMES.rule });
-  }
-  addFooter(slide, { previewMarker: opts.previewMarker });
+  const layout = layoutOf(pptx, LAYOUT_NAMES.cover, opts.logo, () => [
+    ...(opts.logo ? [{ image: { data: logoOnWhite(opts.logo), ...inchBox(fitLogo(opts.logo, C01_LAYOUT.logo)), altText: 'Logo', objectName: PLACEHOLDER_NAMES.logo } }] : []),
+  ]);
+  const slide = pptx.addSlide({ masterName: layout });
+  const circle = (box: Box, fill: string, name: string): void => { slide.addShape(SHAPE.ellipse, { ...inchBox(box), fill: { color: fill }, line: { type: 'none' }, objectName: name }); };
+  circle(C01_LAYOUT.gold, colour('gold'), C01_NAMES.gold);
+  circle(C01_LAYOUT.tan, colour('tan'), C01_NAMES.tan);
+  circle(C01_LAYOUT.white, colour('white'), C01_NAMES.white);
+  // the band is the slide's own here: the gold circle runs under it, and a layout's objects lie under the slide's
+  slide.addShape(SHAPE.rect, { ...inchBox(PLACEHOLDER_BAND), fill: { color: colour('ink') }, line: { type: 'none' }, objectName: CHROME_NAMES.footerBand });
+  slide.addShape(SHAPE.rect, { ...inchBox(C01_LAYOUT.bar), fill: { color: colour('ink') }, line: { type: 'none' }, objectName: C01_NAMES.bar });
+
+  const title = typeSize('coverTitle');
+  const name = xmlSafe(opts.name ?? '').trim().toUpperCase();
+  const blank = (): PptxTextRun => ({ text: ' ', options: { fontSize: title, breakLine: true, align: 'center' } });
+  const runs: PptxTextRun[] = [
+    { text: COVER_DEFAULT_TEXT.toUpperCase(), options: { fontSize: title, bold: true, breakLine: true, align: 'center' } },
+    ...(name === '' ? [] : [blank(), { text: name, options: { fontSize: coverNameSize(name, opts.measure), bold: true, breakLine: true, align: 'center' as const } }]),
+    ...(opts.asOnDay === null ? [] : [blank(), blank(), { text: deckLongDate(opts.asOnDay), options: { fontSize: typeSize('coverDate'), bold: true, italic: true, align: 'right' as const } }]),
+  ];
+  delete (runs[runs.length - 1]!.options as { breakLine?: boolean }).breakLine;
+  slide.addText(runs, { ...inchBox(C01_LAYOUT.text), fontFace: FONT, color: colour('ink'), valign: 'middle', margin: [INSET, INSET, 3.6, 3.6], wrap: true, objectName: C01_NAMES.text });
+  addPreviewMarker(slide, opts.previewMarker);
 }

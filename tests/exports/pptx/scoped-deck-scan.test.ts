@@ -449,7 +449,7 @@ describe('W-118c: the title slide of a scoped deck names its scope and nobody el
         assert.ok(boxes.includes(`${word}: ${sc.label}\nPortfolio as on 30 Sep 2026`), `${sc.name}: the scope line and the date line, in one box; boxes ${JSON.stringify(boxes)}`);
         assert.deepEqual(boxes.filter((b) => b !== `${word}: ${sc.label}\nPortfolio as on 30 Sep 2026`), label === null ? ['Portfolio Review'] : ['Portfolio Review', FAMILY_LABEL], `${sc.name}: nothing else on the slide`);
         for (const other of [ALPHA, BETA, GAMMA, EAST, WEST].filter((x) => x !== sc.label)) assert.ok(!boxes.join('\n').includes(other), `${sc.name}: ${other} is not on the title slide`);
-        assert.equal(title, `${label ?? 'Family'} Portfolio review, ${position[sc.name]}`, `${sc.name}: the property holds the position only`);
+        assert.equal(title, `${label === null ? '' : `${label} `}Portfolio review, ${position[sc.name]}`, `${sc.name}: the property holds the position only`);
         for (const n of [ALPHA, BETA, GAMMA, EAST, WEST]) assert.ok(!title.includes(n), `no name in the file title: ${n}`);
       }
     }
@@ -476,10 +476,11 @@ describe('W-118c: the title slide of a scoped deck names its scope and nobody el
       store.dispatch({ type: 'scope-picked', key: `client:${id}` });
       assert.equal(store.get().scopeKey, `client:${id}`);
       acknowledgeAllCatalogue(store);
+      store.dispatch({ type: 'deck-pick', id: 'C-02', on: true }); // a toggle since CR-0037
       const d = await made(store, w, 'alike', 'full', () => store.exportFrameDeck({ kind: 'full' }) as never);
       const { boxes, title } = await titleOf(d);
       assert.deepEqual(boxes, ['Portfolio Review', `Client: Zeno Alpha (in the base file: ${spelling})\nPortfolio as on 30 Sep 2026`], `${position}: the ending is printed today (EXPECTED GAP)`);
-      assert.equal(title, `Family Portfolio review, ${position}`, 'the property: the position, never the name (D54)');
+      assert.equal(title, `Portfolio review, ${position}`, 'the property: the position, never the name (D54)');
       assert.ok(!/\(\d of \d\)/.test(boxes.join('')), 'no numbered ending');
     }
     // a client that is not alike prints no ending (the earlier test); the scan of out-of-scope names is not affected: Gamma is in neither deck

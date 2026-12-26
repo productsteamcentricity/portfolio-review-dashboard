@@ -162,7 +162,7 @@ test('the tree page C-24:tree is not built: the default full selection never off
   assert.ok(!two.ids.includes('C-24:tree'), two.ids.join(' '));
   const ids = two.ids.filter((id) => id !== 'C-08'); // no renderer of it here
   const o = {
-    title: 'Synthetic', logo: null, artwork: null, coverText: null, mode: 'preview' as const, previewMarker: MARKER, disclaimer: null,
+    title: 'Synthetic', logo: null, mode: 'preview' as const, previewMarker: MARKER, disclaimer: null,
     // W-175: the Annexure now holds C-25 (always in a deck)
     content: { 'C-24': c24Renderer(VM, family.key, cambria), 'C-25': c25Renderer(buildCostVM(portfolioCost([], { plan: 'regular', distributor: null, overrides: {} }, null)), cambria) }, now: NOW,
   };
@@ -173,7 +173,7 @@ test('the tree page C-24:tree is not built: the default full selection never off
 test('through the frame builder: the preview marker; two builds byte-identical', async () => {
   const m = buildDeckManifest({ mode: 'RO', data: { 'C-24': { present: true } }, rendered: ['C-24'] });
   const o = {
-    title: 'Synthetic', logo: null, artwork: null, coverText: null, mode: 'preview' as const, previewMarker: MARKER, disclaimer: null,
+    title: 'Synthetic', logo: null, mode: 'preview' as const, previewMarker: MARKER, disclaimer: null,
     content: { 'C-24': c24Renderer(VM, family.key, cambria) }, now: NOW,
   };
   const one = await buildDeckFromIds(m, ['C-24', 'C-05'], o, lib);

@@ -103,12 +103,18 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // dividers and the size and paging of the holdings and performance tables (C-21, C-22, C-23), the workbooks by the Audit Log line that
 // carries the deck's size and digest. Compared slide by slide with main 28ecd9a7 on the deck-scan families and the three deck books: every
 // other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
+// CR-0037 (W-261, the client-ready deck, batch 3): re-pinned from the printed values, the Balanced profile now chosen by the test.
+// Compared slide by slide with batch 1 (c980388a) on the 20 deck-scan families and the three deck books: the cover, dividers,
+// Market Update slides, disclaimer and closing slide are redrawn, the Asset Allocation sentence names the chosen profile (C-07,
+// C-08, C-13; the Observations sheet) and C-21's title reads "Portfolio Holdings"; every other text, figure, place, chart and note is equal.
 // CR-0039 (W-263, batch 5, the table slides): re-pinned from the printed values. The decks move by the slides C-12, C-19 to C-25 and C-45
 // only; every other slide of the 20 deck-scan families equals main's (c8d10f40), compared slide by slide. The two-families workbooks
 // move only by the Audit Log line on the deck (its bytes and SHA-256), compared cell by cell. No section 4 (vm) digest moves.
 // CR-0039 round 2 (review V-231): re-pinned from the printed values. On the 20 deck-scan families 21 of 471 slides move, by their footnote
 // only (C-19, C-22, C-24); the two-families workbooks move by the Audit Log line on the deck. No section 4 (vm) digest moves.
-const W115A_DECKS = '921e17f03e7b95c049746baadfea53de253828d33930a9b1bcce5e93dde04379';
+// CR-0039, merge of main 9a90ecfa (CR-0037): re-pinned from the printed values; on the 20 deck-scan families every slide of the table types
+// is as before the merge (C-45's share has two decimals) and every other slide is main's, compared slide by slide.
+const W115A_DECKS = '0cfb340bbb741698ec02b826fb0079224f5c0a8ef473fd404e2fee1ccd545aa3';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
@@ -144,8 +150,8 @@ const W115A_DECKS = '921e17f03e7b95c049746baadfea53de253828d33930a9b1bcce5e93dde
 // values. Compared part by part with round 6 (847680a6): the decks of F06-no-benchmark, F07-stale-monitors and F14-gold-and-cash
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
 const TWO_FAMILIES = [
-  'pptx fdede9d7fb1a3ec69b93c4824f7d48c9c97264ddbad89fbcc121a584eac25505 xlsx 8ead56dc1e1137739fee2e2ab69489259d34f6f9cc90b01a55efe66ead58c991',
-  'pptx 15c3635cbd2c0552d4cc4bd14d5ab35b4a12260dbb89b863cdd9f68e2352c8ec xlsx 5e8223b7684a68d6dd66515d8dbaac4a7ab851607299f3201555c5ec5570325f',
+  'pptx ff4431912f10b65b1be58ccae5523bced4ef872649ed90e0745ce6ddce8b9646 xlsx f587f4bceb1c88292e95a3571b369c38504b5099cd7c47993dcac81181bb8459',
+  'pptx caae05bb1ae72922bcfaf50da63f6ce2624f6c4c03177464a54628644215e777 xlsx 1a1d6032b6e9a1c6ecbea9e24d036e1447182594c6d25bac754eba51617849f5',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {
@@ -155,7 +161,7 @@ async function deckAndBook(f: TF.FamilyDef): Promise<string> {
   const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos, screener: scr.port });
   store.dispatch({ type: 'logo', logo: logos[0]! });
   store.dispatch({ type: 'file-picked', fileName: 'f.xlsx', bytes: TF.baseBytes(f) });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30)! });
   store.dispatch({ type: 'irr-picked', fileName: 'ext-irr.xlsx', bytes: TF.irrBytes(f) });
   store.dispatch({ type: 'irr-accept' });

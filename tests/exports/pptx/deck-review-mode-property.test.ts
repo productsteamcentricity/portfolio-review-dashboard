@@ -95,7 +95,7 @@ const synth: ContentRenderer = (pptx, s, ctx) => {
 };
 const CONTENT = Object.fromEntries(['C-04', 'C-08', 'C-21', 'C-15', 'C-27', 'C-25'].map((c) => [c, synth]));
 const frameOpts = (over: Partial<FrameOptions> = {}): FrameOptions => ({
-  title: 'Synthetic Family Portfolio review', logo: null, artwork: null, coverText: null, mode: 'preview', previewMarker: 'Preview build, not for client use', now: NOW, disclaimer: null, content: CONTENT, ...over,
+  title: 'Synthetic Family Portfolio review', logo: null, mode: 'preview', previewMarker: 'Preview build, not for client use', now: NOW, disclaimer: null, content: CONTENT, ...over,
 });
 
 test('the frame builder (the screen builder\'s core) names RO and RB, none writes nothing; RB is tested here because the store refuses it today', async () => {

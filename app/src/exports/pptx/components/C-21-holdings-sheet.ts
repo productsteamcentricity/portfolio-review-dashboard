@@ -272,6 +272,8 @@ function bodyRow(r: HoldingsRowVM, cols: readonly Col[], span: number, table: Pi
 }
 
 export type C21Options = {
+  /** The name chosen for the review, in the title; null or left out: none. */
+  name?: string | null;
   logo: Logo | null;
   measure: Measure;
   previewMarker: string | null;
@@ -373,7 +375,7 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
 }
 
 /** C-21 as a content renderer of the frame builder (frame-build.ts): the deck's slide is C-21 itself. */
-export function c21Renderer(vm: HoldingsVM, measure: Measure, extra: Pick<C21Options, 'columns' | 'asOnText' | 'subtotals'> = {}): ContentRenderer {
+export function c21Renderer(vm: HoldingsVM, measure: Measure, extra: Pick<C21Options, 'columns' | 'asOnText' | 'subtotals' | 'name'> = {}): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C21_ID) throw new Error(`the C-21 renderer cannot draw ${slide.id}`);
     const r = renderC21(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, ...extra });

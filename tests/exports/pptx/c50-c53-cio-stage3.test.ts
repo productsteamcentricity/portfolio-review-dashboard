@@ -57,7 +57,7 @@ function sweep1() {
   const x = bookById('sweep-1');
   const store = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
   store.dispatch({ type: 'file-picked', fileName: 'sweep-1.xlsx', bytes: x.base });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   store.dispatch({ type: 'as-on', day: x.asOn.day });
   if (x.irr) { store.dispatch({ type: 'irr-picked', fileName: 'sweep-1-irr.xlsx', bytes: x.irr }); store.dispatch({ type: 'irr-accept' }); }
   const r = cioStage3OfState(store.get());

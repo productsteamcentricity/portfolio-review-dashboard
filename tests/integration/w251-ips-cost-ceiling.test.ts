@@ -74,7 +74,7 @@ const costSentences = (t: string): string[] => sentences(t).filter((s) => /ceili
 async function newSide(c: Case): Promise<Side | null> {
   const store = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
   store.dispatch({ type: 'file-picked', fileName: 'w251.xlsx', bytes: c.base });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   store.dispatch({ type: 'as-on', day: NOV.day });
   for (const [name, bps] of Object.entries(c.ratios)) store.dispatch({ type: 'cost-er', name, bps });
   if (c.own) store.dispatch({ type: 'ips-limit', key: 'portCost', band: { min: 0, max: c.ceiling } });

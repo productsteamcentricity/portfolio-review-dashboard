@@ -28,21 +28,26 @@ export async function deckOf<R>(draw: (pptx: PptxPresentation) => R): Promise<{ 
   return { bytes, inv: await slideInventory(bytes, lib.JSZip), result };
 }
 
-const AREA = CONTENT_AREA;
-const BOTTOM = AREA.y + AREA.h;
-
-/** §1 and §8 item 4: every object inside the content area (CR-0039: fit.ts CONTENT_AREA, 0.10 in at the sides, down to 6.88 in), chrome aside. */
-export function assertContentArea(s: Slide): void {
+/** §1 and §8 item 4: every object inside the content area, chrome aside: a table slide's by default (CR-0039: fit.ts CONTENT_AREA, 0.10 in at the
+ * sides, down to 6.88 in), or the slide's own (CR-0037). */
+const AREA = { left: CONTENT_AREA.x, right: CONTENT_AREA.x + CONTENT_AREA.w, top: 70, bottom: CONTENT_AREA.y + CONTENT_AREA.h };
+export function assertContentArea(s: Slide, area: { left: number; right: number; top: number; bottom: number } = AREA): void {
   for (const o of s.shapes) {
     if (o.name.startsWith('chrome ')) continue;
-    assert.ok(o.x >= AREA.x - 0.05 && o.x + o.w <= AREA.x + AREA.w + 0.05, `slide ${s.index}: ${o.name} at ${o.x} to ${o.x + o.w}, outside the content area`);
-    assert.ok(o.y >= 70 - 0.05 && o.y + o.h <= BOTTOM + 0.05, `slide ${s.index}: ${o.name} ends at ${o.y + o.h}, below ${BOTTOM}`);
+    assert.ok(o.x >= area.left - 0.05 && o.x + o.w <= area.right + 0.05, `slide ${s.index}: ${o.name} outside x ${area.left} to ${area.right}`);
+    assert.ok(o.y >= area.top - 0.05 && o.y + o.h <= area.bottom + 0.05, `slide ${s.index}: ${o.name} at ${o.y} to ${o.y + o.h}, not in ${area.top} to ${area.bottom}`);
   }
   for (const t of s.tables) {
     const bottom = t.y + t.rows.reduce((a, r) => a + r.h, 0);
-    assert.ok(bottom <= BOTTOM + 0.05, `slide ${s.index}: table ${t.name} ends at ${bottom}, below the footnote line`);
+    assert.ok(bottom <= area.bottom + 0.05, `slide ${s.index}: table ${t.name} ends at ${bottom}, below the footnote line`);
   }
 }
+
+/** A text as every slide prints it (CR-0035): an en or em dash as a hyphen. */
+export const asPrinted = (t: string): string => t.replace(/[\u2013\u2014]/g, '-');
+
+/** CR-0037: a Market Update slide takes the width of the slide from the header bar down to the foot band, as the client deck's; it has no footnote. */
+export const MARKET_AREA = { left: 0, right: 960, top: 64.8, bottom: 520.6 } as const;
 
 /** §2.5 and §8 item 8: every text of the slide (shapes and table cells) passes lintText. */
 export function assertLint(s: Slide): void {

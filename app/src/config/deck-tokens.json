@@ -6,7 +6,17 @@
     "exitRow": "#FBE5D6",
     "exitAction": "#FDE9D9",
     "contributorBand": "#C6E0B4",
-    "contributorInk": "#1E5631"
+    "contributorInk": "#1E5631",
+    "marketGold": "#B79165",
+    "dividerGrey": "#F5F5F5",
+    "noteGrey": "#595959"
+  },
+  "type": {
+    "coverTitle": 44,
+    "coverName": 28,
+    "coverDate": 16,
+    "dividerTitleLarge": 53,
+    "closingText": 70
   },
   "fit": {
     "tableMin": 10,

@@ -65,9 +65,9 @@ const c02 = (s: Slide) => s.shapes.filter((o) => o.name.startsWith('C-02 ') && o
 const LABEL = 'Synthetic Scope Family';
 
 describe('W-118a: the title property (D54) and the title slide (D55, D44) at each scope, with and without a typed label', () => {
-  test('family scope: property unchanged; no label: report name and date only (no "Family"); a typed label: as W-120', async () => {
+  test('family scope: the property without a scope; no label: report name and date only (no "Family"); a typed label: as W-120', async () => {
     const none = await deckAt(undefined, 'family');
-    assert.equal(none.title, 'Family Portfolio review');
+    assert.equal(none.title, 'Portfolio review', 'CR-0037: no default "Family" in the property');
     assert.deepEqual(c02(none.slides[1]!), ['Portfolio Review', 'Portfolio as on 30 Sep 2026']);
     const typed = await deckAt(LABEL, 'family');
     assert.equal(typed.title, `${LABEL} Portfolio review`);
@@ -81,7 +81,7 @@ describe('W-118a: the title property (D54) and the title slide (D55, D44) at eac
         const d = await deckAt(label, scope);
         const n = new RegExp(`_Portfolio_Review_${word}_(\\d+)_2026-09-30_PREVIEW\\.pptx$`).exec(d.fileName);
         assert.ok(n, d.fileName);
-        assert.equal(d.title, `${label ?? 'Family'} Portfolio review, ${word} ${n[1]}`);
+        assert.equal(d.title, `${label === undefined ? '' : `${label} `}Portfolio review, ${word} ${n[1]}`);
         assert.ok(d.scopeLabel.startsWith(`${word}: `), d.scopeLabel);
         assert.deepEqual(c02(d.slides[1]!), label === undefined
           ? ['Portfolio Review', `${d.scopeLabel}\nPortfolio as on 30 Sep 2026`]

@@ -42,7 +42,7 @@ type Title = { familyLabel: string | null; asOnText: string | null; scopeLabel?:
 async function build(titleSlide: Title, over: { logo?: typeof LOGO | null; mode?: 'RO' | 'RB' } = {}): Promise<{ bytes: Uint8Array; slides: Slide[]; built: string[]; first: number[] }> {
   const m = buildDeckManifest({ mode: over.mode ?? 'RO', data: {}, rendered: ['C-08'] });
   const out = await buildDeckFromIds(m, IDS, {
-    title: 'Synthetic Family Portfolio review', logo: over.logo === undefined ? LOGO : over.logo, artwork: null, coverText: null,
+    title: 'Synthetic Family Portfolio review', logo: over.logo === undefined ? LOGO : over.logo, 
     mode: 'preview', previewMarker: MARKER, disclaimer: null, content: { 'C-08': synth }, now: NOW,
     ...(titleSlide === undefined ? {} : { titleSlide }),
   }, lib);

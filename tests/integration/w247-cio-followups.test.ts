@@ -233,7 +233,7 @@ function sweepOn(profile: number) {
   const b = bookById('sweep-1');
   const store = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
   store.dispatch({ type: 'file-picked', fileName: 'sweep-1.xlsx', bytes: b.base });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   store.dispatch({ type: 'as-on', day: b.asOn.day });
   if (b.irr) { store.dispatch({ type: 'irr-picked', fileName: 'sweep-1-irr.xlsx', bytes: b.irr }); store.dispatch({ type: 'irr-accept' }); }
   store.dispatch({ type: 'ips-profile', profile });
@@ -330,7 +330,7 @@ describe('(5) round 2: the Single Scheme name and the allocation figures agree w
   test('family-a (Balanced): the new dashboard names the row\'s line, with the figure B5 and the IPS row carry', () => {
     const store = (ba as unknown as { storeOf: never }) && createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
     const b = bookById('family-a');
-    store.dispatch({ type: 'file-picked', fileName: 'family-a.xlsx', bytes: b.base }); store.dispatch({ type: 'accept' }); store.dispatch({ type: 'as-on', day: b.asOn.day });
+    store.dispatch({ type: 'file-picked', fileName: 'family-a.xlsx', bytes: b.base }); store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */ store.dispatch({ type: 'as-on', day: b.asOn.day });
     if (b.irr) { store.dispatch({ type: 'irr-picked', fileName: 'family-a-irr.xlsx', bytes: b.irr }); store.dispatch({ type: 'irr-accept' }); }
     let scopes = 0;
     for (const sc of ['family', ...store.get().lookthrough.result!.scopes.map((s) => s.basis.key).filter((k) => k !== 'family')]) {

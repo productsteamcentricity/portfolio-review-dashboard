@@ -16,6 +16,8 @@ D-033).
 **Since 26 Dec 2026 (CR-0035) for the deck:** the content area, the sizes of type and rows (`fit.ts`: 9 to 14 pt, a slide more only
 when the rows do not fit), the table styles, the chart helpers, the default order and the toggles are those of
 [CR-0035](../change-requests/CR-0035-client-ready-deck.md); where sections 2.2, 2.3, 6 and 7 below differ, CR-0035 holds.
+The cover, dividers, Market Update slides, disclaimer and closing slide are those of
+[CR-0037](../change-requests/CR-0037-deck-cover-names-profile.md).
 The table slides C-12, C-19 to C-25 and C-45: [CR-0039](../change-requests/CR-0039-deck-table-slides.md) holds, also over sections 4 and 5.
 
 ## 1. Canvas and chrome

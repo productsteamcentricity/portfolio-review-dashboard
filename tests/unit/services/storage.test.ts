@@ -12,17 +12,26 @@ import { memoryPrefs } from '../../helpers/sample-review.ts';
 const PNG_URI = 'data:image/png;base64,iVBORw0KGgo=';
 
 describe('the preferences', () => {
-  test('the logo is kept under prd.next.v1.logo and read back', () => {
+  test('the logo is kept under prd.next.v1.logo-2 and read back', () => {
     const { prefs, raw } = memoryPrefs();
     assert.equal(PREF_PREFIX, 'prd.next.v1.');
     prefs.write('logo', 'onedigital');
-    assert.deepEqual([...raw.entries()], [['prd.next.v1.logo', 'onedigital']]);
+    assert.deepEqual([...raw.entries()], [['prd.next.v1.logo-2', 'onedigital']]);
     assert.equal(prefs.read('logo'), 'onedigital');
     prefs.write('logo', PNG_URI);
     assert.equal(prefs.read('logo'), PNG_URI);
     prefs.write('logo', null);
     assert.equal(raw.size, 0);
     assert.equal(prefs.read('logo'), null);
+  });
+
+  test('CR-0037: a choice kept under the former name is removed at the first read and never used; one made after it is kept', () => {
+    const { prefs, raw } = memoryPrefs({ 'prd.next.v1.logo': 'gpc' });
+    assert.equal(prefs.read('logo'), null);
+    assert.equal(raw.size, 0);
+    prefs.write('logo', 'gpc');
+    assert.equal(prefs.read('logo'), 'gpc', 'chosen again on purpose: kept');
+    assert.deepEqual([...raw.keys()], ['prd.next.v1.logo-2']);
   });
 
   test('only the key "logo" can be written, and only a logo value', () => {
@@ -37,7 +46,7 @@ describe('the preferences', () => {
   });
 
   test('a stored value that is not a logo value is ignored on read', () => {
-    const { prefs } = memoryPrefs({ 'prd.next.v1.logo': 'Some client name' });
+    const { prefs } = memoryPrefs({ 'prd.next.v1.logo-2': 'Some client name' });
     assert.equal(prefs.read('logo'), null);
   });
 
