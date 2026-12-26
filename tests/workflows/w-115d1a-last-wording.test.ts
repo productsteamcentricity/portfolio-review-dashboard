@@ -11,7 +11,7 @@ import { families, fullDeckOf, type Fam } from '../helpers/w115a-families.ts';
 import { deckTexts } from '../helpers/deck-engine-text-scan.ts';
 import { bookRow } from '../helpers/lookthrough.ts';
 import * as TF from '../helpers/two-families.ts';
-import { C17_BANDS, C17_LEGEND_LEAD, C17_MATRIX_LABEL } from '../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
+import { C17_BANDS } from '../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
 import { HEAT_BAND_FROM_PCT } from '../../app/src/views/overlap.ts';
 import { c13LeftOutSentence } from '../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
 import { CONTINUED_NOT_IN_DECK, CONTINUED_S3 } from '../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
@@ -107,15 +107,13 @@ describe('W-115d1a: the client deck through the real store (pointers and untrue 
 });
 
 describe('W-115d1a: the deck forms, unit level', () => {
-  test('amendment 4: each legend label states the cut-offs of HEAT_BAND_FROM_PCT; the lead has no pointer; the deck title', () => {
+  test('amendment 4: each legend label states the cut-offs of HEAT_BAND_FROM_PCT', () => {
     const nums = (s: string) => (s.match(/\d+/g) ?? []).map(Number);
     const [low, med, high, very] = C17_BANDS;
     assert.deepEqual(nums(low.label), [HEAT_BAND_FROM_PCT.medium]);
     assert.deepEqual(nums(med.label), [HEAT_BAND_FROM_PCT.medium, HEAT_BAND_FROM_PCT.high]);
     assert.deepEqual(nums(high.label), [HEAT_BAND_FROM_PCT.high, HEAT_BAND_FROM_PCT['very-high']]);
     assert.deepEqual(nums(very.label), [HEAT_BAND_FROM_PCT['very-high']]);
-    assert.equal(C17_LEGEND_LEAD, 'Colours on this slide:');
-    assert.equal(C17_MATRIX_LABEL, 'Overlap of these funds');
   });
   test('A7: both continuation notes read " (the full text is not in this deck)"', () => {
     assert.equal(CONTINUED_NOT_IN_DECK, ' (the full text is not in this deck)');

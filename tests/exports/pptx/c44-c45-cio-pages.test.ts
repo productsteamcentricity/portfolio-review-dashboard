@@ -15,6 +15,7 @@
 //     downloads; the earlier cards (C-13, C-14) only when ticked.
 // Synthetic books only.
 
+import { plainReading } from '../../../app/src/exports/pptx/deck-notes.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { case1, case2, case3, case4, case5, case6, case7, case8 } from '../../fixtures/insight-books.ts';
@@ -123,10 +124,11 @@ describe('C-45 how many funds do the same job', () => {
       const { inv, result } = await deckOf((p) => renderC45(p, vm, OPTS, null, C45_ON_C17));
       assert.equal(result.matrixPages, 0);
       const opening = inv.slides[0]!.shapes.find((o) => o.name === 'C-45 opening')!;
-      assert.equal(opening.text, vm.opening);
+      assert.equal(opening.text, plainReading(vm.opening));
+      for (const t of textsOf(inv)) assert.doesNotMatch(t, /Consistent outperformer|Persistent underperformer|Overlapping exposure|sub-?scale/i);
       const tables = inv.slides.flatMap((s) => s.tables);
       const funds = tables.filter((t) => t.name === 'C-45 funds table').flatMap((t) => t.rows.slice(1).map((row) => row.cells.map((c) => c.text)));
-      assert.deepEqual(funds, vm.funds.map((f) => [f.label, f.category, f.value, f.share, f.reading]));
+      assert.deepEqual(funds, vm.funds.map((f) => [f.label, f.category, f.value, f.share, plainReading(f.reading)]), 'CR-0038: the readings in the deck\'s plain words');
       const pairs = tables.filter((t) => t.name === 'C-45 pairs table').flatMap((t) => t.rows.slice(1).map((row) => row.cells[2]!.text));
       assert.deepEqual(pairs, vm.pairs.slice(0, 6).map((p) => p.overlap));
       assert.ok(tables.some((t) => t.name === 'C-45 categories table') && tables.some((t) => t.name === 'C-45 companies table'));

@@ -97,14 +97,18 @@ describe('C-18 and C-19: the MF Analysis slides', () => {
     const s = inv.slides[0]!;
     assertContentArea(s);
     assertLint(s);
-    assert.deepEqual(texts(s, C18_NAMES.table), [c18.cols, ...c18.rows, c18.total]);
-    for (const k of c18.kpis) assert.equal(s.shapes.find((x) => x.name === `${C18_NAMES.kpi(k.id)} value`)!.text, k.text);
+    assert.deepEqual(texts(s, C18_NAMES.table), [c18.cols.map((c) => c.replace('(Cr.)', '(\u20B9\u00A0Crore)')), ...c18.rows, c18.total]);
+    // CR-0038: the KPIs one row of a table; the categories one native chart in a black-bordered panel, in the table's unit, labelled.
+    const strip = s.tables.find((x) => x.name === 'C-18 kpi strip')!;
+    assert.deepEqual(strip.rows.map((r) => r.cells.filter((c) => c.text !== '').map((c) => c.runs[0]!.text)), [c18.kpis.map((k) => k.text)]);
     assert.deepEqual(c18.chart, { unit: 'Cr', labels: ['Large Cap Fund', 'Flexi Cap Fund'], values: [2, 1.2] });
-    assert.equal(s.shapes.find((x) => x.name === C18_NAMES.barValue(0))!.text, '2.00');
-    assert.ok(s.shapes.find((x) => x.name === C18_NAMES.bar(0))!.w > s.shapes.find((x) => x.name === C18_NAMES.bar(1))!.w, 'the larger bar is longer');
-    assert.equal(s.charts.length, 0, 'native shapes, no chart object');
+    const c = s.charts[0]!;
+    assert.deepEqual([s.charts.length, c.type, c.categories, c.values], [1, 'barChart', ['Large Cap Fund', 'Flexi Cap Fund'], [2, 1.2]]);
+    assert.match(c.xml, /formatCode="#,##0\.00"/);
+    const panel = s.shapes.find((x) => x.name === C18_NAMES.panel)!;
+    assert.deepEqual([panel.text, panel.line], ['CMV by category (\u20B9 Crore)', { width: 1, colour: '000000' }]);
     const foot = s.shapes.find((x) => x.name === 'chrome footnote')!.text;
-    assert.ok(foot.startsWith('Family. *Equity Mutual Funds only. CMV in ₹ Crore. As on 30 Sep 2026. Risk ratios as on 30 Nov 2026. 3Y Rolling from NAV data (30 Nov 2021 to 30 Nov 2026).'), foot);
+    assert.equal(foot, 'Equity Mutual Funds only. CMV in \u20B9 Crore. As on 30 Sep 2026.');
   });
 
   test('many funds and long names: ten funds a slide, the universe and benchmark rows on each, a wrapped name never cut', async () => {

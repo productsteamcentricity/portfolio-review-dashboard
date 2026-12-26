@@ -17,7 +17,6 @@ import { neverRankedLead } from '../../../app/src/engine/lookthrough/equity.ts';
 import { buildLookthroughContext } from '../../../app/src/engine/lookthrough/provider.ts';
 import { buildMatchContext } from '../../../app/src/engine/match/resolve-holdings.ts';
 import { refdataBlock } from '../../helpers/legacy-engine.ts';
-import { C17_LEGEND_LEAD, C17_MATRIX_LABEL } from '../../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
 import { C24_SOURCE_BASE, C24_SOURCE_IRR, C24_SOURCE_MIXED, C24_SOURCE_MIXED_REFUSED } from '../../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 import {
   DECK_FEWER_EQUITY_FUNDS, DECK_NO_COMPANY_LIST, DECK_NO_COMPANY_LISTED, DECK_NO_MF, deckPlainReason, deckReasonOf, noneFiredDeckReason, R_FEWER_EQUITY_FUNDS,
@@ -106,7 +105,6 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
     assert.equal(overlapCountSentence(zero(2, 1), true), 'The 2 funds form 1 pair');
     assert.equal(overlapCountSentence(zero(3, 3), true), 'The 3 funds form 3 pairs');
     assert.equal(overlapCountSentence(zero(3, 3)), '3 of 3 pairs among the 3 selected funds are at or above 0.00%');
-    assert.equal(C17_MATRIX_LABEL, 'Overlap of these funds');
   });
 
   test('U4: no "largest fund house" sentence when its share is missing; the cap sentence stays (deck form)', () => {
@@ -218,10 +216,6 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
     const deck = buildHoldingsVM(review, { deck: true }).clients[0]!;
     assert.deepEqual(deck.notes, ['Equity, Equity / Mutual Funds: XIRR and benchmark XIRR are blank. No transactions file is loaded, so there are no transactions to pool.']);
     assert.deepEqual(deck.notes.flatMap((n) => formsOf(n)), []);
-  });
-
-  test('U9: "Colours on this slide:"', () => {
-    assert.equal(C17_LEGEND_LEAD, 'Colours on this slide:');
   });
 });
 

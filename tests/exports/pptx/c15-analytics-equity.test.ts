@@ -1,7 +1,7 @@
 // covers: E-58 DA-15 BR-6.2
-// C-15 equity analytics (A33, plan M4c) on the synthetic look-through of tests/exports/xlsx/analytics-sample.ts, answers by
+// C-15 equity analytics on one slide (CR-0038), on the synthetic look-through of tests/exports/xlsx/analytics-sample.ts, answers by
 // hand: equity looked through 100 Cr; market cap Large 42 + 20 = 62.00%, Mid 18.00%, Small 20.00%; Infosys 0.6 x 40 + 0.4 x 20
-// = 32.00%. Every figure printed is the view-model's text, in the content area, every slide marked; equity never folded under 2%.
+// = 32.00%. Two counts, two native charts, the largest companies, at most twenty; every figure is the view-model's text.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,77 +9,85 @@ import { sample } from '../xlsx/analytics-sample.ts';
 import { equityVM } from '../../../app/src/views/lookthrough.ts';
 import type { EquityVM } from '../../../app/src/views/lookthrough-vm.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
-import { c15Included, renderC15, C15_TITLE } from '../../../app/src/exports/pptx/components/C-15-analytics-equity.ts';
+import { c15Included, c15Renderer, renderC15, TOP_LINES } from '../../../app/src/exports/pptx/components/C-15-analytics-equity.ts';
+import type { Slide } from '../../helpers/slide-inventory.ts';
+import { chartDetail } from '../../helpers/slide-inventory.ts';
 import { assertContentArea, assertLint, deckOf, MARKER } from './sheet-deck.ts';
 
 const s = sample();
 const family = s.lt.scopes.find((x) => x.basis.key === 'family')!;
 const vmOf = (): EquityVM => equityVM(family, { unit: 'crore', holdingLabel: s.label });
 const draw = (vm: EquityVM) => deckOf((pptx) => renderC15(pptx, vm, { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 'Family' }));
-const cells = (inv: Awaited<ReturnType<typeof draw>>['inv']): string[] => inv.slides.flatMap((sl) => sl.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text))));
+const footOf = (s: Slide): string => s.shapes.find((x) => x.name === 'chrome footnote')!.text;
+const texts = (sl: Slide, name: string): string[][] => sl.tables.find((t) => t.name === name)!.rows.map((r) => r.cells.map((c) => c.text));
 
 describe('C-15 equity analytics', () => {
-  test('market cap 62.00 / 18.00 / 20.00 with bars; every printed figure is the view-model text', async () => {
+  test('one slide: the two counts, market cap 62.00 / 18.00 / 20.00 as columns, the sectors as bars, the companies as a table', async () => {
     const vm = vmOf();
     assert.ok(c15Included(vm));
-    assert.deepEqual(vm.marketCap.rows.map((r) => r.pct.display.text), ['62.00%', '18.00%', '20.00%']);
     const { inv, result } = await draw(vm);
-    const all = cells(inv);
-    // The coverage is partial (100 of 105 Cr: the gold ETF has no analytics), so each share carries the p mark.
-    for (const t of ['62.00%p', '18.00%p', '20.00%p']) assert.ok(all.includes(t), t);
-    // Every figure the slide records is printed where it says, with the view-model's text.
-    const byKey = new Map<string, string>();
-    const add = (f: { key: string; display: { text: string; marker: string | null } }) => byKey.set(f.key, f.display.text + (f.display.marker ?? ''));
-    for (const t of [vm.marketCap, vm.sectors, vm.companies]) [...t.rows, ...(t.total ? [t.total] : [])].forEach((r) => { add(r.cr); add(r.pct); });
-    [vm.positions.total, vm.positions.unique, vm.topThreeSectors].forEach(add);
+    assert.deepEqual([result.pages, inv.slides.length], [1, 1]);
+    const sl = inv.slides[0]!;
+    assert.equal(sl.shapes.find((o) => o.name === 'chrome title')!.text, 'EQUITY ANALYTICS');
+    const kpis = sl.tables.find((t) => t.name === 'C-15 kpi strip')!.rows[0]!.cells.filter((c) => c.text !== '');
+    assert.deepEqual(kpis.map((c) => c.runs[0]!.text), [vm.positions.total.display.text, vm.positions.unique.display.text]);
+    const cap = sl.charts.find((c) => /marketCap|market-cap|cap/.test(c.name))!;
+    const sec = sl.charts.find((c) => /sector/.test(c.name))!;
+    assert.deepEqual([cap.type, chartDetail(cap.xml).bar!.dir, cap.values], ['barChart', 'col', [62, 18, 20]]);
+    assert.deepEqual([sec.type, chartDetail(sec.xml).bar!.dir], ['barChart', 'bar']);
+    assert.ok(vm.sectors.rows.every((r) => sec.categories.includes(r.label)), 'every sector named');
+    for (const c of [cap, sec]) {
+      assert.match(c.xml, /<c:tickLblSkip val="1"\/>/, 'no label left out');
+      assert.equal(chartDetail(c.xml).catAxis!.rotation, 0);
+    }
+    const t = texts(sl, 'C-15 companies table');
+    assert.deepEqual(t[0], [`Top ${t.length - 1} Underlying Stocks`, '% of equity']);
+    assert.match(t[1]!.join(' '), /^Infosys.* 32\.00%$/);
+    assertContentArea(sl);
+    assertLint(sl);
+    assert.ok(sl.xml.includes(MARKER));
+    assert.equal(sl.notes, '');
+    assert.ok(!/Coverage|\bp marks|Family\./.test(footOf(sl)), footOf(sl));
+    // Every figure the slide records carries the view-model's text, without a marker.
+    const byKey = new Map([vm.marketCap, vm.sectors, vm.companies].flatMap((x) => x.rows.map((r) => [r.pct.key, r.pct.display.text] as const)).concat([vm.positions.total, vm.positions.unique].map((f) => [f.key, f.display.text] as const)));
     for (const f of result.figures) assert.equal(f.text, byKey.get(f.key), f.key);
-    assert.ok(result.figures.length >= 3 * 2 + 3);
-    // Bars for the market-cap rows (not for the total), never for the companies table.
-    const bars = inv.slides.flatMap((sl) => sl.shapes.filter((o) => / bar \d+$/.test(o.name)).map((o) => o.name));
-    assert.ok(bars.filter((n) => n.includes('marketCap')).length === 3, bars.join(' | '));
-    assert.ok(!bars.some((n) => n.includes('companies')));
+    assert.ok(result.figures.length >= 3 + 2 + 2);
   });
 
-  test('every slide: marker, title, content area, text rules; the scope, date, coverage and basis on the slide', async () => {
+  test('the twenty largest companies, never a fold line; a sector of 1.50% is still drawn (equity is not folded under 2%)', async () => {
     const vm = vmOf();
-    const { inv, result } = await draw(vm);
-    assert.equal(inv.slides.length, result.pages);
-    for (const sl of inv.slides) {
-      assert.ok(sl.xml.includes(MARKER), `slide ${sl.index} marked`);
-      assert.ok(sl.shapes.some((o) => o.name === 'chrome title' && o.text.toUpperCase().startsWith(C15_TITLE.toUpperCase())));
-      assertContentArea(sl);
-      assertLint(sl);
-      const onSlide = sl.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-15 notes').map((o) => o.text).join(' ');
-      for (const t of ['Family.', `${vm.asOn}.`, `Coverage: ${vm.coverage.text}.`, vm.mix.text]) assert.ok(onSlide.includes(t), `${t} on slide ${sl.index}`);
-    }
+    const c0 = vm.companies.rows.find((r) => r.kind === 'component')!;
+    const many = Array.from({ length: 30 }, (_x, i) => ({ ...c0, key: `lt.equity.companies.m${i}`, label: `Made Up Company ${i + 1} Ltd.`, pct: { ...c0.pct, key: `lt.equity.companies.m${i}.pct`, value: { ...c0.pct.value, v: 3 - i * 0.01 } as never, shown: { ...c0.pct.shown, v: 3 - i * 0.01 } as never, display: { ...c0.pct.display, text: `${(3 - i * 0.01).toFixed(2)}%` } } }));
+    const s0 = vm.sectors.rows[0]!;
+    const tiny = { ...s0, key: 'lt.equity.sectors.tiny', label: 'Tiny sector', pct: { ...s0.pct, key: 'lt.equity.sectors.tiny.pct', shown: { ...s0.pct.shown, v: 1.5 } as never, value: { ...s0.pct.value, v: 1.5 } as never, display: { ...s0.pct.display, text: '1.50%' } } };
+    const { inv } = await draw({ ...vm, companies: { ...vm.companies, rows: many }, sectors: { ...vm.sectors, rows: [...vm.sectors.rows, tiny] } });
+    const t = texts(inv.slides[0]!, 'C-15 companies table');
+    assert.equal(TOP_LINES, 20);
+    assert.deepEqual([t.length, t[0]![0], t[1]![0], t.at(-1)![0]], [21, 'Top 20 Underlying Stocks', 'Made Up Company 1 Ltd.', 'Made Up Company 20 Ltd.']);
+    assert.ok(inv.slides[0]!.charts.some((c) => c.categories.includes('Tiny sector') && c.values.includes(1.5)));
+    assertContentArea(inv.slides[0]!);
   });
 
-  test('equity is never folded under 2%: a sector of 1.50% stays a line (AC-07 "equity untouched")', async () => {
+  test('long notes and long names: still one slide, a footnote of two lines, the rest reported', async () => {
     const vm = vmOf();
-    const small = { ...vm.sectors.rows[0]!, key: 'lt.equity.sectors.tiny', label: 'Tiny sector' };
-    const pct = { ...small.pct, display: { ...small.pct.display, text: '1.50%' } };
-    const v2: EquityVM = { ...vm, sectors: { ...vm.sectors, rows: [...vm.sectors.rows, { ...small, pct, bar: 1.5 }] } };
-    const { inv } = await draw(v2);
-    const all = cells(inv);
-    assert.ok(all.includes('Tiny sector') && all.includes('1.50%p'));
-    assert.ok(!all.some((t) => /under 2%/.test(t)));
-  });
-
-  test('W-62c (c): forced overflow: scope, date, coverage, basis, bar scale and every note of a printed figure stay on the slide; no overlap', async () => {
-    const vm = vmOf();
-    const extra = Array.from({ length: 14 }, (_x, k) => ({ id: `long-${k}`, text: `Synthetic note ${k} of a market-cap figure: it must stay on the slide whatever its length, as the rule says, never only in the notes.` }));
+    const extra = Array.from({ length: 14 }, (_x, k) => ({ id: `long-${k}`, text: `Synthetic note ${k} of a market-cap figure in one long plain sentence that takes its room on the line whatever its length.` }));
     const r0 = vm.marketCap.rows[0]!;
-    const v2: EquityVM = { ...vm, companiesNotRanked: 'A long general sentence. '.repeat(30).trim(), notes: [...vm.notes, ...extra],
-      marketCap: { ...vm.marketCap, rows: [{ ...r0, pct: { ...r0.pct, notes: [...r0.pct.notes, ...extra.map((e) => e.id)] } }, ...vm.marketCap.rows.slice(1)] } };
-    const { inv } = await draw(v2);
-    const page = inv.slides.find((s) => s.tables.some((t) => t.name === 'C-15 marketCap table'))!;
-    const t = page.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-15 notes').map((o) => o.text).join(' ');
-    for (const x of ['Family.', `${vm.asOn}`, `Coverage: ${vm.coverage.text}.`, vm.mix.text, 'Each bar runs from 0 to 100%', ...extra.map((e) => e.text)]) assert.ok(t.includes(x), x.slice(0, 50));
-    for (const s of inv.slides) {
-      assertContentArea(s);
-      const box = s.shapes.find((o) => o.name === 'C-15 notes');
-      if (box) for (const tb of s.tables) assert.ok(tb.y + tb.h <= box.y + 0.05, `slide ${s.index}: ${tb.name} overlaps the notes box`);
-    }
+    const { inv, result } = await draw({ ...vm, notes: [...vm.notes, ...extra],
+      companies: { ...vm.companies, rows: vm.companies.rows.map((r) => ({ ...r, label: `${r.label} ${'With A Very Long Synthetic Name '.repeat(4)}`.trim() })) },
+      marketCap: { ...vm.marketCap, rows: [{ ...r0, pct: { ...r0.pct, notes: [...r0.pct.notes, ...extra.map((e) => e.id)] } }, ...vm.marketCap.rows.slice(1)] } });
+    assert.equal(result.pages, 1);
+    assert.ok(cambria.lines(footOf(inv.slides[0]!), 8, false, 931) <= 2);
+    assert.ok(texts(inv.slides[0]!, 'C-15 companies table')[1]![0]!.endsWith('...'), 'a long name is cut with an ellipsis');
+    assertContentArea(inv.slides[0]!);
+  });
+
+  test('the proposed portfolio: the same slide, "(PROPOSED)" in the title, chart names of its own, no insight', async () => {
+    const lead = ['Synthetic lead sentence of the proposed portfolio.'];
+    const { inv } = await deckOf((pptx) => c15Renderer(vmOf(), 'Family', cambria, { title: '', lead } as never)(pptx, { id: 'C-15:post' } as never, { logo: null, previewMarker: MARKER } as never));
+    const sl = inv.slides[0]!;
+    assert.deepEqual([inv.slides.length, sl.shapes.find((o) => o.name === 'chrome title')!.text], [1, 'EQUITY ANALYTICS (PROPOSED)']);
+    assert.ok(sl.charts.length === 2 && sl.charts.every((c) => c.name.endsWith(' proposed')), sl.charts.map((c) => c.name).join());
+    assert.ok(footOf(sl).startsWith(lead[0]!), footOf(sl));
   });
 
   test('no equity look-through: no slide (the renderer refuses, the inclusion rule is false)', () => {

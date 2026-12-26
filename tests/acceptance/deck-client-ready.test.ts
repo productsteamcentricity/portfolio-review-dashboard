@@ -26,33 +26,16 @@ const EXPECTED_GAPS: ReadonlyArray<readonly [id: string, check: CheckId, closes:
   ['C-07', 'difference', 'B6', 8], // "pp" or "percentage points"
   ['C-07', 'footnote', 'B6', 30], // more than two lines
   ['C-07', 'internal', 'B6', 62], // a pointer to what the deck lacks
-  ['C-08', 'internal', 'B4', 6], // coverage diagnostics
-  ['C-11', 'internal', 'B4', 8], // "Family." as a scope label
   ['C-12', 'dash', 'B5', 40], // a dash
   ['C-12', 'internal', 'B5', 8], // "More notes in the slide notes"
   ['C-12', 'notes', 'B5', 8], // notes printed for the analyst
   ['C-13', 'difference', 'B6', 2], // "pp" or "percentage points"
   ['C-13', 'internal', 'B6', 4], // "Family." as a scope label
   ['C-14', 'internal', 'B6', 2], // "Family." as a scope label
-  ['C-15:current', 'footnote', 'B4', 28], // more than two lines
-  ['C-15:current', 'internal', 'B4', 1000], // "Family." as a scope label
-  ['C-15:post', 'footnote', 'B7', 8], // more than two lines
-  ['C-15:post', 'internal', 'B7', 332], // "Family." as a scope label
-  ['C-16:current', 'footnote', 'B4', 92], // more than two lines
-  ['C-16:current', 'internal', 'B4', 16], // "Family." as a scope label
-  ['C-16:post', 'footnote', 'B7', 16], // more than two lines
-  ['C-16:post', 'internal', 'B7', 4], // "Family." as a scope label
-  ['C-17:current', 'footnote', 'B4', 72], // more than two lines
-  ['C-17:current', 'internal', 'B4', 392], // "Family." as a scope label
-  ['C-17:current', 'notes', 'B4', 22], // notes printed for the analyst
-  ['C-17:post', 'footnote', 'B7', 6], // more than two lines
-  ['C-17:post', 'internal', 'B7', 16], // "More notes in the slide notes"
-  ['C-17:post', 'notes', 'B7', 2], // notes printed for the analyst
-  ['C-18', 'internal', 'B4', 8], // "Family." as a scope label
   ['C-19', 'dash', 'B5', 422], // a dash
   ['C-19', 'internal', 'B5', 50], // "Family." as a scope label
-  ['C-20:current', 'dash', 'B4', 11], // a dash
-  ['C-20:current', 'internal', 'B4', 20], // "Family." as a scope label
+  ['C-20:current', 'dash', 'B5', 11], // a dash
+  ['C-20:current', 'internal', 'B5', 20], // "Family." as a scope label
   ['C-21', 'dash', 'B5', 126], // a dash
   ['C-21', 'footnote', 'B5', 10], // more than two lines
   ['C-22', 'dash', 'B5', 160], // a dash
@@ -66,14 +49,13 @@ const EXPECTED_GAPS: ReadonlyArray<readonly [id: string, check: CheckId, closes:
   ['C-40', 'internal', 'B7', 1], // "More notes in the slide notes"
   ['C-40', 'notes', 'B7', 1], // notes printed for the analyst
   ['C-44', 'internal', 'B6', 14], // "Family." as a scope label
-  ['C-45', 'internal', 'B4', 130], // a "Reading" label
   ['C-46', 'internal', 'B6', 142], // a "Reading" label
   ['C-47', 'internal', 'B6', 18], // "Family." as a scope label
   ['C-48', 'internal', 'B6', 6], // "Family." as a scope label
   ['C-49', 'internal', 'B6', 4], // "Family." as a scope label
 ];
 /** Only ever lowered. */
-const EXPECTED_GAP_COUNT = 51;
+const EXPECTED_GAP_COUNT = 33;
 
 /** Plan ids that no deck here holds, so no check above has read them and they have no object ceiling. C-34 to C-38 and C-50 to C-53
  * are built, but these books have no data or tick for them; the others are not built. A type leaves this list when a deck holds it. */
@@ -84,8 +66,8 @@ const NOT_EXERCISED: readonly string[] = [
 
 /** The most objects a slide of the type has, the layout's own (title band, rule, foot band, logo) among them. */
 const OBJECT_CEILING: Readonly<Record<string, number>> = {
-  'C-01': 4, 'C-02': 6, 'C-03': 6, 'C-04': 21, 'C-05': 7, 'C-06': 5, 'C-07': 63, 'C-08': 30, 'C-09': 12,
-  'C-10': 12, 'C-11': 22, 'C-12': 8, 'C-13': 17, 'C-14': 17, 'C-15': 37, 'C-16': 37, 'C-17': 14, 'C-18': 51,
+  'C-01': 4, 'C-02': 6, 'C-03': 6, 'C-04': 21, 'C-05': 7, 'C-06': 5, 'C-07': 63, 'C-08': 14, 'C-09': 9,
+  'C-10': 9, 'C-11': 9, 'C-12': 8, 'C-13': 17, 'C-14': 17, 'C-15': 15, 'C-16': 11, 'C-17': 9, 'C-18': 10,
   'C-19': 8, 'C-20': 21, 'C-21': 10, 'C-22': 9, 'C-23': 8, 'C-24': 15, 'C-25': 19, 'C-26': 9, 'C-27': 8,
   'C-28': 8, 'C-29': 17, 'C-40': 21, 'C-44': 15, 'C-45': 24, 'C-46': 64, 'C-47': 50, 'C-48': 35, 'C-49': 44,
 };
@@ -126,12 +108,12 @@ describe('the books', () => {
 describe('the default deck: the owner\'s slides in his order, one divider per section', () => {
   test('the outline of each book, by hand from the order of CR-0035', async () => {
     const [small, large, family, plan] = await DECKS();
-    assert.equal(outline(small!), 'C-01, C-02, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-11, C-24, C-19 x2, C-44, C-03:holdings-performance, C-21, C-15:current x2, C-16:current x2, C-17:current, C-46, C-03:annexure, C-22 x2, C-47, C-05, C-06');
-    assert.equal(outline(large!), 'C-01, C-02, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45 x3, C-24, C-19 x10, C-44, C-03:holdings-performance, C-21 x5, C-15:current x2, C-16:current x2, C-48 x3, C-17:current x8, C-46 x4, C-49 x2, C-03:annexure, C-22 x6, C-47 x4, C-05, C-06');
-    assert.equal(outline(family!), 'C-01, C-02, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45 x2, C-24, C-19 x8, C-44, C-03:holdings-performance, C-21 x3, C-15:current x2, C-16:current x2, C-17:current x2, C-46 x2, C-03:annexure, C-22 x5, C-47 x2, C-05, C-06');
+    assert.equal(outline(small!), 'C-01, C-02, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-11, C-24, C-19 x2, C-44, C-03:holdings-performance, C-21, C-15:current, C-16:current, C-17:current, C-46, C-03:annexure, C-22 x2, C-47, C-05, C-06');
+    assert.equal(outline(large!), 'C-01, C-02, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45 x3, C-24, C-19 x10, C-44, C-03:holdings-performance, C-21 x5, C-15:current, C-16:current, C-48 x3, C-17:current, C-46 x4, C-49 x2, C-03:annexure, C-22 x6, C-47 x4, C-05, C-06');
+    assert.equal(outline(family!), 'C-01, C-02, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45 x2, C-24, C-19 x8, C-44, C-03:holdings-performance, C-21 x3, C-15:current, C-16:current, C-17:current, C-46 x2, C-03:annexure, C-22 x5, C-47 x2, C-05, C-06');
     // C-46 to C-49 are here by their own lines, some ticked by default, as before CR-0035
     // C-13 and C-14 are in this one because the rebalancing tests' family ticks the earlier cards in section 3
-    assert.equal(outline(plan!), 'C-01, C-02, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45 x2, C-24, C-19 x5, C-44, C-13 x2, C-14, C-03:holdings-performance, C-21 x2, C-15:current x2, C-16:current x2, C-17:current, C-46 x2, C-03:rebalancing, C-27, C-15:post x2, C-16:post x2, C-17:post, C-03:annexure, C-22 x7, C-23 x2, C-47 x2, C-05, C-06');
+    assert.equal(outline(plan!), 'C-01, C-02, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45 x2, C-24, C-19 x5, C-44, C-13 x2, C-14, C-03:holdings-performance, C-21 x2, C-15:current, C-16:current, C-17:current, C-46 x2, C-03:rebalancing, C-27, C-15:post, C-16:post, C-17:post, C-03:annexure, C-22 x7, C-23 x2, C-47 x2, C-05, C-06');
   });
 
   test('the dividers\' titles, in order', async () => {

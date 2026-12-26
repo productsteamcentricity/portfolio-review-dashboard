@@ -125,7 +125,6 @@ describe('W-98: one sentence on how a hybrid or arbitrage fund is measured', () 
     assert.equal(p.vm.hybridNote, list);
     assert.ok(!p.vm.hybridNote!.includes('measured'), 'the list does not repeat the sentence');
     assert.equal(count(p.slideText, MEASURE), 1, 'the slide: once');
-    assert.ok(p.slideText.includes(list) || p.slideText.includes('This applies to 2 funds of the matrix'), p.slideText);
     const pairs = p.sh.rows.filter((x) => p.at(x, H.row) === 'Pair');
     assert.equal(pairs.length, 3);
     for (const x of pairs) assert.equal(count(String(p.at(x, H.note)), MEASURE), 1);
@@ -136,13 +135,12 @@ describe('W-98: one sentence on how a hybrid or arbitrage fund is measured', () 
     for (const t of [...p.cells, p.slideText, p.vm.measureNote, p.vm.hybridNote!]) assert.ok(!dash(t), t);
   });
 
-  test('a book without a hybrid fund: the sentence alone (screen, slide, every Pair row), no list, no Hybrid funds row', async () => {
+  test('a book without a hybrid fund: the sentence alone (screen, every Pair row), no list, no Hybrid funds row', async () => {
     const p = await everyPlace(without);
     assert.equal(p.vm.measureNote, MEASURE);
     assert.equal(p.vm.hybridNote, null);
     assert.deepEqual(p.vm.hybridFundIndexes, []);
-    assert.equal(count(p.slideText, MEASURE), 1);
-    assert.ok(!p.slideText.includes('This applies to'));
+    assert.equal(count(p.slideText, MEASURE), 0, 'CR-0038: no hybrid fund in the deck\'s matrix, no sentence on how one is measured');
     const pairs = p.sh.rows.filter((x) => p.at(x, H.row) === 'Pair');
     assert.equal(pairs.length, 3);
     for (const x of pairs) assert.equal(count(String(p.at(x, H.note)), MEASURE), 1);
@@ -164,7 +162,7 @@ describe('W-98: one sentence on how a hybrid or arbitrage fund is measured', () 
       const xml = (await readSlideXml(p.bytes)).join(' ');
       const all = [p.vm.measureNote, p.vm.hybridNote ?? '', ...p.vm.notes.map((n) => n.text), p.slideText, xml, ...p.cells];
       for (const t of all) for (const old of OLD) assert.ok(!t.includes(old), `${old} in ${t.slice(0, 120)}`);
-      assert.ok(xml.includes('no overlap'), 'the sentence is in the slide XML');
+      assert.equal(xml.includes('no overlap'), r === withHybrid, 'the sentence is in the slide XML where a hybrid fund is');
     }
   });
 });

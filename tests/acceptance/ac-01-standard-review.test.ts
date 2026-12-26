@@ -31,6 +31,7 @@ import { plannedComponents, SLIDE_MANIFEST } from '../../app/src/exports/pptx/ma
 import { fixtureById, nodeWiring, reviewOf, type NodeWiring } from '../helpers/node-wiring.ts';
 import { loadSheetJS } from '../helpers/sheetjs.ts';
 import { loadPptxGenJS } from '../helpers/pptxgenjs.ts';
+import { plainFigure } from '../../app/src/exports/pptx/deck-notes.ts';
 import { slideInventory, textAt, type SlideInventory } from '../helpers/slide-inventory.ts';
 import { readXlsx, sheetByName, sheetTable, type ReadWorkbook } from '../helpers/xlsx-read.ts';
 import { closeTo, evaluateAll, isError, readWorkbookForEval } from '../helpers/formula-eval.ts';
@@ -234,18 +235,18 @@ for (const c of CASES) {
 
       const c08 = deck.components.find((x) => x.id === 'C-08')!.result;
       const byKey = figuresByKey(vm);
-      const pieLabels = new Map(vm.charts.asset.slices.concat(vm.charts.liquidity.slices).map((s) => [s.pct.key, s.label]));
+      const pieLabels = new Map(vm.charts.asset.slices.concat(vm.charts.liquidity.slices).map((s) => [s.pct.key, `${s.category} ${s.pct.display.text}`]));
       const placed = new Set<string>();
       for (const loc of c08.figures) {
         const got = textAt(inv.slides[loc.page - 1]!, loc.cell);
         placed.add(loc.key);
         if (loc.cell.startsWith('pie:')) {
-          // A pie label is the view-model's label; PowerPoint may break it into lines, so white space is not compared.
-          assert.equal((got ?? '').replace(/\s+/g, ''), (pieLabels.get(loc.key) ?? '').replace(/\s+/g, ''), loc.cell);
+          // CR-0038: every slice is labelled, the category and the share as the table prints it (textAt reads a line break as a space).
+          assert.equal(got, pieLabels.get(loc.key), loc.cell);
         } else {
           const f = byKey.get(loc.key);
           assert.ok(f, `figure ${loc.key} is in the view-model`);
-          assert.equal(got, f.display.text + (f.display.marker ?? ''), `${loc.cell} (${loc.key})`);
+          assert.equal(got, plainFigure(f), `${loc.cell} (${loc.key})`);
         }
       }
       for (const id of ['invested', 'cmv', 'gain'] as const) assert.ok(placed.has(vm.kpis.find((k) => k.id === id)!.figure.key), `KPI ${id} on the slide`);
@@ -308,7 +309,10 @@ for (const c of CASES) {
       for (const k of vm.kpis.filter((x) => ['invested', 'cmv', 'gain'].includes(x.id))) assert.ok(k.label.endsWith(c.header), k.label);
       assert.ok(vm.allocation.headers[1].endsWith(c.header) && vm.allocation.headers[2].endsWith(c.header), vm.allocation.headers.join(' | '));
       const slideText = inv.slides.map((s) => s.shapes.map((x) => x.text).join('\n') + s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((x) => x.text))).join('\n')).join('\n');
-      assert.ok(slideText.includes(c.header), `the slide shows ${c.header}`);
+      // CR-0038: the deck names the unit with the rupee sign, in full; a space that does not break
+      const said = { '(Cr.)': '\u20B9\u00A0Crore', '(L)': '\u20B9\u00A0Lakh' } as Record<string, string>;
+      assert.ok(slideText.includes(`(${said[c.header]})`) && !slideText.includes(said[c.other]!), `the slide shows ${said[c.header]}`);
+      assert.ok(!slideText.includes(c.header), 'and not the screen\'s short form');
       assert.ok(!slideText.includes(c.other), `the slide never shows ${c.other}`);
       for (const name of ['Holdings (as loaded)', 'Portfolio Overview', 'Client Allocation', 'Distributor Allocation']) {
         const head = sheetTable(sheetByName(book, name))[0]!.map((x) => String(x ?? ''));

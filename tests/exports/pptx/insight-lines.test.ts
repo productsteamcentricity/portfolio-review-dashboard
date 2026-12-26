@@ -19,6 +19,7 @@ import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import { newInsights } from '../../parity/insights-compare.ts';
 import { renderC08 } from '../../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
+import { plainInsight } from '../../../app/src/exports/pptx/deck-notes.ts';
 import { typeSize } from '../../../app/src/exports/pptx/chrome.ts';
 import type { PptxPresentation } from '../../../app/src/exports/pptx/pptxgen-types.ts';
 
@@ -39,25 +40,24 @@ function familyA(mode: 'RO' | 'RB' = 'RO'): { store: Store; w: NodeWiring } {
 const overlaps = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean =>
   a.x < b.x + b.w - 0.01 && b.x < a.x + a.w - 0.01 && a.y < b.y + b.h - 0.01 && b.y < a.y + a.h - 0.01;
 
-test('W-187: family-a deck: one insight on C-08, C-11, C-15 and C-17, the view-models\' sentence, over no table, at its own sizes', async () => {
+test('W-187: family-a deck: one insight on C-08, C-11 and C-15, the view-models\' sentence, over no table, at its own sizes', async () => {
   const { store, w } = familyA();
   tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
   const out = await store.exportFrameDeck({ kind: 'full' });
   assert.ok(out.kind === 'deck');
   const slides: Slide[] = (await slideInventory(w.last.pptx!.bytes, lib.JSZip)).slides;
   const want = newInsights(store, 'RO');
-  const byComp: Record<string, keyof typeof want> = { 'C-08': 'asset', 'C-11': 'amc', 'C-15': 'equity', 'C-17': 'overlap' };
+  // CR-0038: one rounded box, without the markers of the screen; C-17's sentence is its footnote, on the funds the slide shows.
+  const byComp: Record<string, keyof typeof want> = { 'C-08': 'asset', 'C-11': 'amc', 'C-15': 'equity' };
   for (const [comp, kind] of Object.entries(byComp)) {
-    const boxes = slides.flatMap((s) => s.shapes.filter((o) => o.name === `${comp} insight text`).map((o) => ({ s, o })));
+    const boxes = slides.flatMap((s) => s.shapes.filter((o) => o.name === `${comp} insight`).map((o) => ({ s, o })));
     assert.equal(boxes.length, 1, `${comp}: one insight`);
     const { s, o } = boxes[0]!;
-    assert.equal(o.text.replace(/\s+/g, ' ').trim(), `INSIGHT ${want[kind]}`.replace(/&/g, () => '&'));
-    // Its runs: the label at insightLabel bold, the sentence at insightText, never smaller.
-    assert.deepEqual(o.runs.map((r) => r.size), [typeSize('insightLabel'), typeSize('insightText')]);
-    const panel = s.shapes.find((x) => x.name === `${comp} insight`)!;
-    for (const t of s.shapes.filter((x) => x.kind === 'table')) assert.ok(!overlaps(panel, t), `${comp}: the insight covers ${t.name}`);
-    for (const n of s.shapes.filter((x) => x.name === 'chrome footnote' || / notes$/.test(x.name))) assert.ok(!overlaps(panel, n), `${comp}: over ${n.name}`);
+    assert.equal(o.text.replace(/\s+/g, ' ').trim(), `INSIGHT ${plainInsight(want[kind]!)}`);
+    assert.ok(o.runs.every((r, i) => r.size !== null && r.size >= typeSize(i === 0 ? 'insightLabel' : 'insightText')), `${comp}: ${o.runs.map((r) => r.size).join()}`);
+    for (const t of s.shapes.filter((x) => x.kind === 'table' || x.kind === 'chart' || x.name === 'chrome footnote')) assert.ok(!overlaps(o, t), `${comp}: the insight covers ${t.name}`);
   }
+  assert.ok(!slides.some((s) => s.shapes.some((o) => /^C-17 insight/.test(o.name))));
   // No insight on the slides live prints none for: debt analytics, holdings, performance.
   assert.ok(!slides.some((s) => s.shapes.some((o) => /^C-(16|21|22) insight/.test(o.name))));
 });
@@ -67,7 +67,6 @@ test('W-187: C-08: under the table where it ends; a sentence the room cannot hol
   const vm = store.get().vm!;
   const c08 = (insight?: string) => renderC08(new lib.PptxGenJS() as PptxPresentation, vm, { logo: null, measure: cambria, previewMarker: null, ...(insight === undefined ? {} : { insight }) });
   assert.deepEqual(c08('A sentence that needs a line.').insight, { page: 1 });
-  // family-a's table ends at about 300 pt of the 495 pt page: some 30 lines of 9.5 pt text do not fit under it.
   const long = Array.from({ length: 120 }, (_x, i) => `Clause ${i + 1} of a sentence too long for the room.`).join(' ');
   assert.equal(c08(long).insight, 'left-out');
   assert.equal(c08().insight, null);
