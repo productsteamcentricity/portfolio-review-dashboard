@@ -145,7 +145,7 @@ function drawChart(slide: PptxSlide, chart: PieChart, figures: FigureLocation[],
   shares.forEach((x, k) => figures.push({ key: x.s.pct.key, page, cell: `pie:${chart.id}:${k}` }));
   return addNativeChart(slide, {
     kind: whole ? 'pie' : 'bar', objectName: C08_NAMES.pie(chart.id), altText: C08_LAYOUT.altText[chart.id], box,
-    categories: shares.map((x) => x.s.category), series: [{ name: C08_LAYOUT.seriesName[chart.id], values: shares.map((x) => x.v) }], fills: whole ? shares.map((x) => x.s.colour) : undefined, labelSize: C08_LAYOUT.chartLabel,
+    categories: shares.map((x) => x.s.category), series: [{ name: C08_LAYOUT.seriesName[chart.id], values: shares.map((x) => x.v) }], partColours: whole ? shares.map((x) => x.s.colour) : undefined, labelSize: C08_LAYOUT.chartLabel,
   });
 }
 

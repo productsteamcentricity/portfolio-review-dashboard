@@ -64,7 +64,7 @@ export type NativeChartSpec = {
   /** The first category stands at the top of a bar chart, as in the list. One value per category in each series. A pie or a doughnut has one series, and its values, like a 100% stacked chart's, are shares in percent. */
   series: ReadonlyArray<{ name: string; values: readonly number[] }>;
   /** The colours fixed by name (KI-150: an asset class keeps its colour whatever stands beside it): one per slice of a pie or a doughnut, one per series of a 100% stacked chart. The palette in order when left out. */
-  fills?: readonly string[];
+  partColours?: readonly string[];
   /** Categories drawn in the alert red (a breach, a loss), by index: a chart of one series. */
   alerts?: readonly number[];
   /** The number format of a bar's label; "0.00" with a percent sign when left out. */
@@ -155,7 +155,7 @@ export function addNativeChart(slide: PptxSlide, spec: NativeChartSpec): ChartLa
   checkSpec(spec);
   const size = spec.labelSize ?? typeSize('chartLabel');
   const text = colour('textBody');
-  const fillOf = (i: number): string => (spec.fills?.[i] !== undefined ? normaliseColour(spec.fills[i]) : paletteColour(i));
+  const fillOf = (i: number): string => (spec.partColours?.[i] !== undefined ? normaliseColour(spec.partColours[i]) : paletteColour(i));
   if (spec.kind === 'stacked100') {
     const labels = addPercentStackedBar(slide, {
       objectName: spec.objectName, altText: spec.altText, box: spec.box, categories: spec.categories,

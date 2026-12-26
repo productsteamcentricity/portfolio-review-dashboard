@@ -237,7 +237,7 @@ export function renderEntityAllocation(
           // One name per chart (the post-processor finds a chart by its name): the block's number after it.
           kind: 'stacked100', objectName: `${names.chart} ${pg.block + 1}`, altText: spec.heading, box, categories, labelSize,
           series: mix.assets.map((a, k) => ({ name: a, values: drawn.map((c) => (c.shares as number[])[k] as number) })),
-          fills: mix.assets.map(categoryColour),
+          partColours: mix.assets.map(categoryColour),
           // A part too thin for its label's height carries none; the table above has its amount.
           labelMinPct: Math.ceil((labelSize * 1.05 * 100) / Math.max(1, box.h - 5 * labelSize)),
         }));
