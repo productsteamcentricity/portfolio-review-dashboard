@@ -105,7 +105,7 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // dividers and the size and paging of the holdings and performance tables (C-21, C-22, C-23), the workbooks by the Audit Log line that
 // carries the deck's size and digest. Compared slide by slide with main 28ecd9a7 on the deck-scan families and the three deck books: every
 // other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
-const W115A_DECKS = 'ab1e33b0d1bf4d1ceff49ab455a6e3a7aadf2d4f6970e792a5a4577a437bce3c';
+const W115A_DECKS = '3260d9476a3486c3084edaf3f117ecab443bdbb434ba7e33f5f7859c2fd07025';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs

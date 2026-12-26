@@ -209,11 +209,13 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
   for (const r of s.rows) {
     if (r.level === 'asset') asset = r;
     if (r.level === 'item' && r.holdingSource !== 'irr-file') continue;
-    if (r.level !== 'item' && (once || r.xirrSource !== 'irr')) continue;
+    if (r.level !== 'item' && r.xirrSource !== 'irr') continue;
     const why = (v: Value<number>): string | null => (v.kind === 'missing' ? sentence(v.reason) : null);
     const fx = why(r.xirr);
     const bx = why(r.bmXirr);
     if (fx === null && bx === null) continue;
+    /* the caption has said it: only another reason (a negative market value) is listed */
+    if (once && r.level !== 'item' && [fx, bx].every((x) => x === null || x.startsWith('No transactions file is loaded'))) continue;
     const from = r.level === 'item' ? (deck ? ' from the transactions file' : ' from the IRR file') : '';
     const gone = r.level === 'item' ? 'blank' : NA_XIRR;
     const path = plainText(r.level === 'product' && asset ? `${asset.label} / ${r.label}` : r.label);

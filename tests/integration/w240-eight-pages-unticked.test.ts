@@ -48,7 +48,7 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
 // W-260 (CR-0036): re-pinned from the printed values, in both zones where they differ: the figure rules of the change record move the decks,
 // the workbooks and the view-models; before and after were compared line by line on six seeded books, not part by part here.
-const MAIN_DECKS = '5e9d520832d93b77996502822f18ca6d9c8d10382a1820a6dbc2228d6958395c';
+const MAIN_DECKS = '1ee2cf970bdba9bdb2c511180c32ed99f08778394b3716ae5f1eeb66f8a90a7d';
 const MAIN_TWO = [
   'pptx 93e3d4c5ff34e2ab8b2601e65ce7a24bf5c9039ef8c295074b0f86d237e9283e xlsx a6263b400855732987bbdfa5677ec7a04492a1de03a6dba737f1af1bf63a5ea4',
   'pptx 2527cf1319f0c1ddff0cc9ba32e0510ea8674beba96bb74a9425845fdabf218c xlsx 4c019bb441e6b74933ecd2b2bbfbfa1490bbbb853e2d77ad828c0957be7d6b13',

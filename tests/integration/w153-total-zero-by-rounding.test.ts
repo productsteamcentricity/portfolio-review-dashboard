@@ -646,7 +646,7 @@ const PINNED_W115A: Record<string, string> = {
   "F12-two-families-zulu": "edcec4cab6e590399ef9462379618747ef6f6edb9bd1d5a1476e55c1982f8f75",
   "F13-debt-only-invented": "8782b1235820b4e65b190cdfc03f2fb4dc12a31abce51ccf65d0dbcee75f94c7",
   "F14-gold-and-cash": "46d5bedef885c6d4525b366dce5873a93fae53edfd2c288ab0750fa251ec3134",
-  "F15-perf06-shares-missing": "1c9c6617fcdce1d38a7e6ce21c0edd9ab9c175f6a5fb94ec8970c9d72bce7b28",
+  "F15-perf06-shares-missing": "54bdca687de5a9dfc468b717fba417829e149e5fcd82d8e3abeb31e5dbfa2cdc",
   "F16-shares-partial-lookthrough": "c4228203714eab2e6404bc6b79e7ed5b150ff77dbeaad27d27fb68d607c5bfeb",
   "F17-shares-three-sectors": "fc9b42fc2e1de981dc448a9e732420a353db5561bd03fe1d05a3d729478ae94f",
   "F18-low-coverage-many-houses": "3f4b86e28af4711de749c8f39ea9e3c113d28bf52c465c5e151e133d7c5dc05f",
