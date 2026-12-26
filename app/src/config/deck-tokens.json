@@ -1,0 +1,21 @@
+{
+  "comment": "Design tokens of the client-ready deck alone (CR-0035). tokens.json is also part of the current dashboard's insights bundle and of the page's stylesheet, so what only the deck needs is here.",
+  "colour": {
+    "darkGround": "#161616",
+    "grey50": "#7F7F7F",
+    "exitRow": "#FBE5D6",
+    "exitAction": "#FDE9D9"
+  },
+  "fit": {
+    "tableMin": 10,
+    "tableDenseMin": 9,
+    "tableMax": 14,
+    "rowMin": 18.72,
+    "rowTight": 16.8,
+    "rowMax": 39.6,
+    "textMin": 12,
+    "textMax": 16,
+    "chartMin": 9,
+    "chartMax": 12
+  }
+}

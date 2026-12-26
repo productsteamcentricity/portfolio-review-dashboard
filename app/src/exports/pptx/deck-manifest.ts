@@ -10,9 +10,12 @@
 // closing). A component in slide-manifest.json takes its rule from there; a section there that disagrees with the plan
 // (another id, title or number) stops the module from loading (`planDrift`), so the two can never drift apart.
 // manifest.ts is bundled into the page through the deck wiring, so it is read here, never edited (the page stays
-// byte-identical). The order, the divider titles and the slides off by default are the owner's (CR-0035,
-// 26 Dec 2026; D285); they replace the design system's default order (Q-32, Q-40).
+// byte-identical). SECTIONS is the catalogue: every slide with its title and rule, in the design system's order (Q-32, Q-40).
+// The order of the deck, its divider titles and the slides off by default are the owner's (CR-0035, D285): client-plan.ts,
+// which buildDeckManifest reads. SECTIONS and the two files above stay as they are for a change of order: they are also in the
+// current dashboard's insights bundle (scripts/build-insights-legacy.mjs --check).
 
+import { CLIENT_PLAN, TOGGLES, WITH_REBALANCING_ONLY } from './client-plan.ts';
 import { NOT_BUILT_SLIDES, RENDERED_COMPONENTS, SLIDE_MANIFEST, type SlideManifest } from './manifest.ts';
 
 export type DeckMode = 'RO' | 'RB';
@@ -23,13 +26,7 @@ export type SlideRole = 'cover' | 'title' | 'divider' | 'content' | 'disclaimer'
 /** 'always': the slide needs no data of the review. 'data': it is present only when the review states so. */
 export type DataRule = 'always' | 'data';
 
-type SlideDef = {
-  id: string; title: string; role: SlideRole; rule: DataRule;
-  /** False for an analyst toggle: the slide is in a deck only when the analyst ticks it (CR-0035, D285). */
-  byDefault: boolean;
-  /** Modes whose deck may hold the slide; every mode of its section when absent. */
-  modes?: readonly DeckMode[];
-};
+type SlideDef = { id: string; title: string; role: SlideRole; rule: DataRule };
 type SectionDef = {
   id: string;
   title: string;
@@ -42,20 +39,11 @@ type SectionDef = {
   slides: readonly SlideDef[];
 };
 
-const c = (id: string, title: string, rule: DataRule = 'data', role: SlideRole = 'content'): SlideDef => ({ id, title, role, rule, byDefault: true });
-/** An analyst toggle: off by default (CR-0035, D285). Nothing is removed: a tick in the picker puts the slide in the deck. */
-const off = (id: string, title: string, rule: DataRule = 'data', role: SlideRole = 'content'): SlideDef => ({ ...c(id, title, rule, role), byDefault: false });
+const c = (id: string, title: string, rule: DataRule = 'data', role: SlideRole = 'content'): SlideDef => ({ id, title, role, rule });
 const BOTH: readonly DeckMode[] = ['RO', 'RB'];
 
 /**
- * The deck's sections and slides in order (CR-0035): the owner's client deck, one divider per section with its title. A slide
- * his order does not name is an analyst toggle, off by default (`off`, D285). Slide ids are component ids; ":variant" tells a
- * component's second use apart. A section id is a key, kept when its title changes ('portfolio-overview' is "Portfolio Update",
- * 'holdings-performance' "Portfolio Holdings & Analytics"): the picks, the audit and slide-manifest.json name it.
- * C-02 stays on although his order has one cover: it is the only front slide with the as-on date, the family label and the scope's
- * name. Batch B3 switches it off when the new cover carries the name and the date.
- * The CIO pages C-46 to C-53 follow their own lines' ticks on screen (a page with a ticked line is in the deck), with no second tick.
- * C-13 and C-14 keep the switch they have in section 3 (CR-0020), which is off by default: one tick, not two.
+ * Section 6 of the design system, in order. Slide ids are component ids; ":variant" tells a component's second use apart.
  * W-117a, decision D20 (the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): C-09
  * and C-10 take the screen's own titles, "Client Allocation" and "Distributor Allocation" (one fact, one wording).
  */
@@ -63,36 +51,45 @@ const SECTIONS: readonly SectionDef[] = [
   { id: 'opening', title: 'Opening', modes: BOTH, divider: false, downloadable: false, slides: [
     c('C-01', 'Cover', 'always', 'cover'), c('C-02', 'Title', 'always', 'title'),
   ] },
-  { id: 'market-update', title: 'Market Update', modes: BOTH, divider: true, downloadable: true, slides: [
+  { id: 'market-update', title: 'Market update', modes: BOTH, divider: true, downloadable: true, slides: [
     c('C-04', 'Market update'),
   ] },
-  { id: 'portfolio-overview', title: 'Portfolio Update', modes: BOTH, divider: true, downloadable: true, slides: [
-    c('C-07', 'Review snapshot'), c('C-08', 'Asset allocation'), off('C-09', 'Client Allocation'), c('C-18', 'Mutual fund equity overview'),
-    c('C-10', 'Distributor Allocation'), c('C-11', 'AMC allocation'), off('C-12', 'IPS compliance'),
-    c('C-45', 'How many funds do the same job'), c('C-24', 'Contributors and laggards'), c('C-19', 'Mutual fund analysis by category'),
-    off('C-20:current', 'Portfolio quants'), c('C-44', 'Portfolio Observations'), c('C-52', 'Discussion points'),
-    c('C-13', 'Observations'), c('C-14', 'SWOT'),
+  { id: 'review-snapshot', title: 'Review snapshot', modes: BOTH, divider: false, downloadable: true, slides: [
+    c('C-07', 'Review snapshot'),
   ] },
-  { id: 'holdings-performance', title: 'Portfolio Holdings & Analytics', modes: BOTH, divider: true, downloadable: true, slides: [
-    c('C-21', 'Holdings', 'always'), c('C-51', 'Liquidity and cash flow'),
-    c('C-15:current', 'Equity analytics'), c('C-50', 'Economic look-through'), c('C-16:current', 'Debt analytics'),
-    c('C-48', 'Debt portfolio'), c('C-17:current', 'Overlap matrix'), c('C-46', 'Fund quality and risk'), c('C-49', 'PMS and AIF'),
-    off('C-42', 'Historical analytics'), off('C-43', 'Drawdown comparison'),
+  { id: 'portfolio-overview', title: 'Portfolio overview', modes: BOTH, divider: true, downloadable: true, slides: [
+    c('C-08', 'Asset allocation'), c('C-09', 'Client Allocation'), c('C-10', 'Distributor Allocation'),
+    c('C-11', 'AMC allocation'), c('C-12', 'IPS compliance'),
   ] },
-  { id: 'rebalancing', title: 'Rebalancing Opportunities', modes: ['RB'], divider: true, downloadable: true, slides: [
-    c('C-27', 'Rebalancing proposal'), c('C-15:post', 'Equity analytics, post'), c('C-16:post', 'Debt analytics, post'),
-    c('C-17:post', 'Overlap matrix, post'), off('C-20:proposed', 'Portfolio quants, proposed'), off('C-30', 'Pre and post composition'),
-    off('C-31', 'Pre and post projection'), off('C-32', 'Redemption plan'), off('C-33', 'Transition plan'), off('C-39', 'Tax impact of the plan'),
-    off('C-28', 'Rebalancing holdings'), off('C-29', 'Rebalancing impact'), off('C-40', 'AI analyst'), off('C-26', 'Current vs sample'),
+  { id: 'observations', title: 'Observations', modes: BOTH, divider: false, downloadable: true, slides: [
+    // CR-0020 (D239): Portfolio Observations first; the earlier cards and the SWOT follow when the analyst ticks them
+    c('C-44', 'Portfolio Observations'), c('C-52', 'Discussion points'), c('C-13', 'Observations'), c('C-14', 'SWOT'), // W-232: C-52
+  ] },
+  { id: 'analytics-overlap', title: 'Analytics and overlap', modes: BOTH, divider: true, downloadable: true, slides: [
+    c('C-15:current', 'Equity analytics'), c('C-50', 'Economic look-through'), c('C-16:current', 'Debt analytics'), // W-232: C-50
+    c('C-48', 'Debt portfolio'), c('C-17:current', 'Overlap matrix'), // W-211: the CIO reading of the debt
+    c('C-45', 'How many funds do the same job'), // CR-0020 (D239): beside the overlap matrix
+    c('C-24', 'Contributors and laggards'), c('C-18', 'Mutual fund equity overview'), c('C-19', 'Mutual fund analysis by category'),
+    c('C-20:current', 'Portfolio quants'), c('C-42', 'Historical analytics'), c('C-43', 'Drawdown comparison'),
+  ] },
+  { id: 'holdings-performance', title: 'Holdings and performance', modes: BOTH, divider: true, downloadable: true, slides: [
+    c('C-21', 'Holdings', 'always'), c('C-51', 'Liquidity and cash flow'), c('C-22', 'Performance'), // W-232: C-51
+    c('C-46', 'Fund quality and risk'), c('C-49', 'PMS and AIF'), // W-211
+  ] },
+  { id: 'rebalancing', title: 'Rebalancing', modes: ['RB'], divider: true, downloadable: true, slides: [
+    c('C-20:proposed', 'Portfolio quants, proposed'), c('C-27', 'Rebalancing proposal'), c('C-30', 'Pre and post composition'),
+    c('C-31', 'Pre and post projection'), c('C-32', 'Redemption plan'), c('C-33', 'Transition plan'),
+    c('C-39', 'Tax impact of the plan'), c('C-28', 'Rebalancing holdings'), c('C-15:post', 'Equity analytics, post'),
+    c('C-16:post', 'Debt analytics, post'), c('C-17:post', 'Overlap matrix, post'), c('C-29', 'Rebalancing impact'),
+    c('C-23', 'Proposed funds performance'), c('C-40', 'AI analyst'), c('C-26', 'Current vs sample'),
   ] },
   { id: 'taxation', title: 'Taxation', modes: BOTH, divider: false, downloadable: true, slides: [
-    off('C-34', 'Long and short term gains'), off('C-35', 'Tax totals'), off('C-36', 'Tax by holding'),
-    off('C-37', 'Tax harvesting'), off('C-38', 'Tax losses'),
+    c('C-34', 'Long and short term gains'), c('C-35', 'Tax totals'), c('C-36', 'Tax by holding'),
+    c('C-37', 'Tax harvesting'), c('C-38', 'Tax losses'),
   ] },
   { id: 'annexure', title: 'Annexure', modes: BOTH, divider: true, downloadable: true, slides: [
-    c('C-22', 'Performance'), { ...c('C-23', 'Proposed funds performance'), modes: ['RB'] },
-    off('C-25', 'Cost analysis', 'always'), c('C-47', 'Cost efficiency'), off('C-41', 'Annexure by product'), off('C-24:tree', 'Fund IRR tree'),
-    c('C-53', 'Data and methodology'),
+    c('C-25', 'Cost analysis', 'always'), c('C-47', 'Cost efficiency'), c('C-41', 'Annexure by product'), c('C-24:tree', 'Fund IRR tree'), // W-211: C-47
+    c('C-53', 'Data and methodology'), // W-232: C-53, the last of the annexure
   ] },
   { id: 'closing', title: 'Closing', modes: BOTH, divider: false, downloadable: false, slides: [
     c('C-05', 'Disclaimer', 'always', 'disclaimer'), c('C-06', 'Thank you', 'always', 'closing'),
@@ -136,7 +133,29 @@ export function planDrift(m: SlideManifest): string[] {
 /** The refusal text for a drift, or null when plan and manifest agree. Returned to the deck builder, never thrown at import. */
 export function planDriftRefusal(m: SlideManifest): string | null {
   const drift = planDrift(m);
-  return drift.length ? `deck plan and slide-manifest.json disagree: ${drift.join('; ')}` : null;
+  if (drift.length) return `deck plan and slide-manifest.json disagree: ${drift.join('; ')}`;
+  const lost = clientPlanDrift(CLIENT_PLAN);
+  return lost.length ? `deck plan and client-plan.ts disagree: ${lost.join('; ')}` : null;
+}
+
+/** Where the client deck's order (client-plan.ts) and the catalogue disagree: every slide has one place in the order. */
+export function clientPlanDrift(plan: typeof CLIENT_PLAN): string[] {
+  const known = SECTIONS.flatMap((s) => s.slides.map((x) => x.id));
+  const placed = plan.flatMap((s) => s.slides);
+  return [
+    ...plan.filter((s) => !SECTIONS.some((x) => x.id === s.id)).map((s) => `section ${s.id} is not in the deck plan`),
+    ...known.filter((id) => !placed.includes(id)).map((id) => `${id} has no place in the client deck`),
+    ...placed.filter((id, i) => !known.includes(id) || placed.indexOf(id) !== i).map((id) => `${id} is unknown or has two places in the client deck`),
+  ];
+}
+
+/** The sections of the client deck: the catalogue's rules and slides in the order and under the titles of client-plan.ts. */
+function clientSections(mode: DeckMode): SectionDef[] {
+  const slideOf = new Map(SECTIONS.flatMap((s) => s.slides.map((x) => [x.id, x] as const)));
+  return CLIENT_PLAN.map(({ id, title, slides }) => ({
+    ...(SECTIONS.find((s) => s.id === id) as SectionDef), title,
+    slides: slides.filter((x) => mode === 'RB' || !WITH_REBALANCING_ONLY.includes(x)).map((x) => slideOf.get(x) as SlideDef),
+  })).filter((s) => s.modes.includes(mode));
 }
 
 /** The rule of a component: slide-manifest.json's when it lists the component, else the plan's. */
@@ -196,12 +215,12 @@ export function buildDeckManifest(facts: DeckFacts): DeckManifest {
   const sections: DeckSection[] = [];
   const slides: DeckSlide[] = [];
   const rendered = facts.rendered ?? RENDERED_COMPONENTS;
-  for (const def of SECTIONS.filter((s) => s.modes.includes(facts.mode))) {
-    const own: DeckSlide[] = def.slides.filter((s) => !s.modes || s.modes.includes(facts.mode)).map((s) => {
+  for (const def of clientSections(facts.mode)) {
+    const own: DeckSlide[] = def.slides.map((s) => {
       const status = ruleOf(SLIDE_MANIFEST, s) === 'always' ? ({ present: true } as DataStatus) : (Object.hasOwn(facts.data, s.id) ? facts.data[s.id] : undefined);
       const present = status?.present === true;
       const reason = present ? null : (status && !status.present && status.reason.trim() !== '' ? status.reason : REASON_NOT_STATED);
-      return { id: s.id, component: s.id.split(':')[0] as string, section: def.id, title: s.title, role: s.role, position: 0, dataPresent: present, reason, built: isBuilt(s.id, rendered), byDefault: s.byDefault };
+      return { id: s.id, component: s.id.split(':')[0] as string, section: def.id, title: s.title, role: s.role, position: 0, dataPresent: present, reason, built: isBuilt(s.id, rendered), byDefault: !TOGGLES.includes(s.id) };
     });
     const hasContent = own.some((s) => s.role === 'content' && s.dataPresent);
     const list: DeckSlide[] = def.divider

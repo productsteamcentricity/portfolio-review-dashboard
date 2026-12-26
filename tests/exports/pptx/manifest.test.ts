@@ -1,5 +1,5 @@
 // covers: U-16 U-45 E-52 E-49 U-49
-// The presentation manifest (architecture §15; deck-design-system.md §6): it lists C-08 in section 3, always
+// The presentation manifest (architecture §15; deck-design-system.md §6): it lists C-08 in section 4, always
 // included; a download exists only for a section with at least one slide (the KI-124 class); and the overview
 // download always yields at least one slide, even for a book with nothing to chart, whose panels say "Chart not
 // drawn" with the status in words.
@@ -16,14 +16,14 @@ import { REPO } from '../../helpers/pptxgenjs.ts';
 import { shapeNamed, textAt, type Slide } from '../../helpers/slide-inventory.ts';
 import { buildDeck, line, missing, standardVM } from './sample-vm.ts';
 
-test('the manifest file: section 3 Portfolio Update with C-08 asset-allocation, always included, in progress', () => {
+test('the manifest file: section 4 Portfolio overview with C-08 asset-allocation, always included, in progress', () => {
   const raw = JSON.parse(fs.readFileSync(path.join(REPO, 'app', 'src', 'config', 'slide-manifest.json'), 'utf8'));
   assert.deepEqual(raw, {
     version: 1,
-    // CR-0035: the owner's sections and titles; the slides of the earlier sections 3, 5, 6 and 7 moved into them
-    sections: [{ n: 3, id: 'portfolio-overview', title: 'Portfolio Update', components: [
+    sections: [{ n: 3, id: 'review-snapshot', title: 'Review snapshot', components: [
       // A35 (M5): C-07 (the Review Only variant), C-13 and C-14 registered
       { id: 'C-07', name: 'review-snapshot', include: 'data', variants: ['RO'], status: 'in progress' },
+    ] }, { n: 4, id: 'portfolio-overview', title: 'Portfolio overview', components: [
       { id: 'C-08', name: 'asset-allocation', include: 'always', variants: ['scope'], status: 'in progress' },
       // W-117a: C-09 Client Allocation registered (the family only; its data rule: the client matrix is shown)
       { id: 'C-09', name: 'client-allocation', include: 'data', variants: ['scope'], status: 'in progress' },
@@ -33,19 +33,14 @@ test('the manifest file: section 3 Portfolio Update with C-08 asset-allocation, 
       { id: 'C-11', name: 'amc-allocation', include: 'data', variants: ['scope'], status: 'in progress' },
       // W-180: C-12 IPS profile compliance registered (section 2's; always in a family deck, as C-25)
       { id: 'C-12', name: 'ips-compliance', include: 'always', variants: ['profile', 'plan'], status: 'in progress' },
-      // CR-0020 (W-202): C-45 how many funds do the same job, beside the Overlap Matrix
-      { id: 'C-45', name: 'funds-same-job', include: 'data', variants: ['matrix'], status: 'in progress' },
-      { id: 'C-24', name: 'fund-irr', include: 'data', variants: ['contributors', 'scope'], status: 'in progress' },
+    ] }, { n: 5, id: 'observations', title: 'Observations', components: [
       // CR-0020 (W-202): C-44 Portfolio Observations opens the section
       { id: 'C-44', name: 'portfolio-observations', include: 'data', variants: ['continuation'], status: 'in progress' },
       // W-232: C-52 the discussion points, after Portfolio Observations
       { id: 'C-52', name: 'cio-stage3-points', include: 'data', variants: ['continuation'], status: 'in progress' },
       { id: 'C-13', name: 'observations-narrative', include: 'data', variants: ['continuation'], status: 'in progress' },
       { id: 'C-14', name: 'swot', include: 'data', variants: [], status: 'in progress' },
-    ] }, { n: 4, id: 'holdings-performance', title: 'Portfolio Holdings & Analytics', components: [
-      { id: 'C-21', name: 'holdings-sheet', include: 'always', variants: ['client', 'columns'], status: 'in progress' },
-      // W-232: C-51 liquidity and cash flow, after Holdings
-      { id: 'C-51', name: 'cio-stage3-liquidity', include: 'data', variants: ['continuation'], status: 'in progress' },
+    ] }, { n: 6, id: 'analytics-overlap', title: 'Analytics and overlap', components: [
       { id: 'C-15', name: 'analytics-equity', include: 'data', variants: ['current', 'scope'], status: 'in progress' },
       // W-232: C-50 the economic look-through, after Equity analytics
       { id: 'C-50', name: 'cio-stage3-lookthrough', include: 'data', variants: ['continuation'], status: 'in progress' },
@@ -53,11 +48,18 @@ test('the manifest file: section 3 Portfolio Update with C-08 asset-allocation, 
       // W-211: C-48 the CIO reading of the debt portfolio, after Debt analytics
       { id: 'C-48', name: 'cio-reading-debt', include: 'data', variants: ['continuation'], status: 'in progress' },
       { id: 'C-17', name: 'overlap-matrix', include: 'data', variants: ['current', 'selection'], status: 'in progress' },
+      // CR-0020 (W-202): C-45 how many funds do the same job, beside the Overlap Matrix
+      { id: 'C-45', name: 'funds-same-job', include: 'data', variants: ['matrix'], status: 'in progress' },
+      { id: 'C-24', name: 'fund-irr', include: 'data', variants: ['contributors', 'scope'], status: 'in progress' },
+    ] }, { n: 7, id: 'holdings-performance', title: 'Holdings and performance', components: [
+      { id: 'C-21', name: 'holdings-sheet', include: 'always', variants: ['client', 'columns'], status: 'in progress' },
+      // W-232: C-51 liquidity and cash flow, after Holdings
+      { id: 'C-51', name: 'cio-stage3-liquidity', include: 'data', variants: ['continuation'], status: 'in progress' },
+      { id: 'C-22', name: 'performance-sheet', include: 'data', variants: ['bucket', 'plan'], status: 'in progress' },
       // W-211: C-46 fund quality and risk and C-49 PMS and AIF, after Performance
       { id: 'C-46', name: 'cio-reading-quality', include: 'data', variants: ['continuation'], status: 'in progress' },
       { id: 'C-49', name: 'cio-reading-alternates', include: 'data', variants: ['continuation'], status: 'in progress' },
-    ] }, { n: 6, id: 'annexure', title: 'Annexure', components: [
-      { id: 'C-22', name: 'performance-sheet', include: 'data', variants: ['bucket', 'plan'], status: 'in progress' },
+    ] }, { n: 9, id: 'annexure', title: 'Annexure', components: [
       // W-175: C-25 Portfolio cost analysis registered (section 9's; always in a family deck, as the plan has it)
       { id: 'C-25', name: 'cost-analysis', include: 'always', variants: ['plan', 'distributor'], status: 'in progress' },
       // W-211: C-47 the CIO reading of cost, after Cost analysis
@@ -98,7 +100,7 @@ function emptyVM(): OverviewVM {
 test('the overview download exists exactly when a slide would be produced', () => {
   for (const vm of [standardVM(), emptyVM()]) {
     assert.deepEqual(plannedComponents(SLIDE_MANIFEST, vm).map((p) => p.component.id), ['C-08']);
-    assert.deepEqual(sectionDownloads(SLIDE_MANIFEST, vm), [{ id: 'portfolio-overview', title: 'Portfolio Update', components: ['C-08'] }]);
+    assert.deepEqual(sectionDownloads(SLIDE_MANIFEST, vm), [{ id: 'portfolio-overview', title: 'Portfolio overview', components: ['C-08'] }]);
   }
   const none = { version: 1, sections: [{ n: 9, id: 'later', title: 'Later', components: [{ id: 'C-34', name: 'tax-lt-st', include: 'always' as const, variants: [], status: 'not started' as const }] }] };
   assert.deepEqual(sectionDownloads(none, standardVM()), [], 'no download for a section without a rendered component');

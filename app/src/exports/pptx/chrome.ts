@@ -1,6 +1,6 @@
 // Slide chrome of every content slide (deck-design-system.md §1): the black header bar with its gold rule, the
 // title, the logo, the footnote and the black footer band, which carries the preview marker on a preview build
-// (D-039). Positions in points on the 960 x 540 canvas. Colours and sizes come from tokens.json only.
+// (D-039). Positions in points on the 960 x 540 canvas. Colours and sizes come from tokens.json and, for the client-ready deck, deck-tokens.json only.
 // CR-0022: the logo is an object of each slide LAYOUT that carries it (two here: LAYOUT_NAMES), never of the slide and
 // not of the slide master, so View > Slide Master removes or replaces it once on each layout, for every slide on that
 // layout. A layout's objects lie under the slide's, so the header bar, its rule and the footer band are
@@ -8,10 +8,11 @@
 // The logo there stands on black: its light form (LogoAsset.dataUri).
 
 import tokens from '../../config/tokens.json' with { type: 'json' };
+import deckTokens from '../../config/deck-tokens.json' with { type: 'json' };
 import type { PptxMasterProps, PptxPresentation, PptxSlide, PptxTextMargin } from './pptxgen-types.ts';
 import { hex, inchBox, type Box } from './units.ts';
 
-export type ColourToken = keyof typeof tokens.colour;
+export type ColourToken = keyof typeof tokens.colour | keyof typeof deckTokens.colour;
 export type TypeRole = keyof typeof tokens.type;
 
 /** The deck font: the first family of the token font stack (Cambria). */
@@ -19,7 +20,7 @@ export const FONT: string = (tokens.font.split(',')[0] as string).trim();
 
 /** A colour token as PptxGenJS takes it ('RRGGBB'). */
 export function colour(name: ColourToken): string {
-  return hex(tokens.colour[name]);
+  return hex({ ...tokens.colour, ...deckTokens.colour }[name]);
 }
 
 /** A colour given as '#RRGGBB' or 'RRGGBB' (a view-model's category colour) as PptxGenJS takes it. */

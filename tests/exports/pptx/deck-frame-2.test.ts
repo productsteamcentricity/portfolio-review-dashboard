@@ -205,8 +205,8 @@ test('(d) nothing ticked but the cover (and the title): "nothing selected", not 
 test('(e) one source of truth: the plan derives rule, section and renderer list from manifest.ts and stops on drift', () => {
   assert.deepEqual(planDrift(SLIDE_MANIFEST), []);
   const altered = (over: object): SlideManifest => ({ version: 1, sections: [{ ...(SLIDE_MANIFEST.sections.find((x) => x.id === 'portfolio-overview') as SlideManifest['sections'][0]), ...over }] });
-  assert.deepEqual(planDrift(altered({ n: 5 })), ['section portfolio-overview: number 5 in the manifest, 3 in the plan']);
-  assert.deepEqual(planDrift(altered({ title: 'Overview' })), ['section portfolio-overview: title Overview in the manifest, Portfolio Update in the plan']);
+  assert.deepEqual(planDrift(altered({ n: 5 })), ['section portfolio-overview: number 5 in the manifest, 4 in the plan']);
+  assert.deepEqual(planDrift(altered({ title: 'Overview' })), ['section portfolio-overview: title Overview in the manifest, Portfolio overview in the plan']);
   assert.deepEqual(planDrift(altered({ id: 'elsewhere' })), ['section elsewhere is not in the deck plan']);
   assert.deepEqual(planDrift(altered({ components: [{ id: 'C-34', name: 'x', include: 'always', variants: [], status: 'not started' }] })), ['C-34 is in portfolio-overview in the manifest, not in the plan']);
   // Renderer list: manifest.ts RENDERED_COMPONENTS, plus the frame slides of this folder.

@@ -1,21 +1,21 @@
 // The fit-to-page helper of the client-ready deck (CR-0035): one place that sizes a table, a block of text and a chart to the
 // room a slide gives them. Few rows grow (type and row height), many rows tighten to the least size, and a further slide is made
 // only when the rows do not fit at the least size: the existing pagination (paginate.ts paginateTable) is then the fallback, with
-// the rows spread evenly over the slides, so no slide carries a few left-over rows. Limits: tokens.json "fit". Sizes in points.
+// the rows spread evenly over the slides, so no slide carries a few left-over rows. Limits: deck-tokens.json "fit". Sizes in points.
 // Nothing here writes to a slide, rounds a figure or changes a text: it measures and returns sizes.
 
-import tokens from '../../config/tokens.json' with { type: 'json' };
+import tokens from '../../config/deck-tokens.json' with { type: 'json' };
 import type { Measure } from './measure.ts';
 import { paginateTable, type Page, type RowKinds } from './paginate.ts';
 import { CHROME } from './chrome.ts';
 import type { Box } from './units.ts';
 
-const L = tokens.fit;
-
 /** The room of a slide's content: x 0.10 to 13.23 in, y 1.00 to 6.88 in. The footnote below it is CHROME.footnote. */
 export const CONTENT_AREA: Box = { x: 7.2, y: 72, w: 945.36, h: 423.36 };
 
-export const FIT = {
+// Two of the constants below read another value. They are marked pure so that a bundle that does not use them drops them: the
+// current dashboard's insights bundle reaches this file and must not carry it (scripts/build-insights-legacy.mjs --check).
+export const FIT = /* @__PURE__ */ ((L = tokens.fit) => ({
   /** Type of a table's body: 10 to 14 pt, a dense table down to 9 pt, in steps of half a point. */
   table: { min: L.tableMin, denseMin: L.tableDenseMin, max: L.tableMax, rowMin: L.rowMin, rowMax: L.rowMax, /** A dense table's least row (0.233 in, as the deck's rows were), only where it saves a page. */ rowTight: L.rowTight },
   /** Type of bullets and prose: 12 to 16 pt. */
@@ -33,10 +33,10 @@ export const FIT = {
   headerLines: [2, 3],
   /** Room left at the end of a line, so a text measured as one line is one line in PowerPoint. */
   slack: 0.75,
-} as const;
+}) as const)();
 
 /** The footnote's box (the slide chrome's), beside the content area. */
-export const FOOTNOTE_AREA: Box = CHROME.footnote;
+export const FOOTNOTE_AREA: Box = /* @__PURE__ */ (() => CHROME.footnote)();
 
 /** The sizes from `max` down to `min` in half points. */
 export function sizesDown(max: number, min: number): number[] {
