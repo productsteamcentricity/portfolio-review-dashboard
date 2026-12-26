@@ -9,7 +9,7 @@ import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
 import { chartDetail, slideInventory, type Slide } from '../../helpers/slide-inventory.ts';
 import { faultLines, packageFaults, readPackage } from '../../helpers/pptx-package.ts';
 import { orderFaults } from '../../helpers/bar-chart-checks.ts';
-import { addChartPanel, addHeading, addInsightLine, addKpiStrip, addNativeChart, CHART_PALETTE, insightLineHeight, type NativeChartSpec } from '../../../app/src/exports/pptx/native-objects.ts';
+import { addChartPanel, addHeading, addInsightLine, addKpiStrip, addNativeChart, CHART_OTHERS, CHART_PALETTE, insightLineHeight, paletteColour, type NativeChartSpec } from '../../../app/src/exports/pptx/native-objects.ts';
 import { postprocessDeck, type PostprocessSpec } from '../../../app/src/exports/pptx/postprocess.ts';
 import { colour, contrastRatio, FONT } from '../../../app/src/exports/pptx/chrome.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
@@ -94,6 +94,11 @@ test('doughnut: shares on the ring, no label position (PowerPoint allows none th
 /** The labels moved by hand: each one's place in its own chart, in points from its natural one. */
 const offsets = (xml: string): Array<{ idx: number; x: number; y: number }> =>
   [...xml.matchAll(/<c:dLbl><c:idx val="(\d+)"\/><c:layout><c:manualLayout><c:x val="([-\d.]+)"\/><c:y val="([-\d.]+)"\/>/g)].map((m) => ({ idx: Number(m[1]), x: Number(m[2]) * BOX.w, y: Number(m[3]) * BOX.h }));
+
+test('CR-0042: no two places of the palette share a colour, nor the one of the gathered parts', () => {
+  const all = Array.from({ length: 40 }, (_x, i) => paletteColour(i));
+  assert.equal(new Set([...all, colour(CHART_OTHERS)]).size, 41);
+});
 
 test('many small slices: the largest first, the small ones side by side on the right, their labels outside and a line height apart', async () => {
   const values = [2, 60, 3, 28, 1, 4, 2];

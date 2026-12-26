@@ -191,7 +191,7 @@ test('(c) the disclaimer is required: in every scope, and no deck is built witho
   await assert.rejects(buildDeckFromIds(M, ['C-01', 'C-03:annexure', 'C-25', 'C-06'], opts(), lib), /exactly one disclaimer slide/);
 });
 
-test('(d) nothing ticked but the cover : "nothing selected", not a deck', async () => {
+test('(d) nothing ticked but the cover: "nothing selected", not a deck', async () => {
   for (const ids of [['C-01'], ['C-01', 'C-06'], []]) {
     const r = await buildSelectedDeck(M, { scope: 'picked', ids }, opts(), lib);
     assert.equal(r.kind, 'nothing-selected');

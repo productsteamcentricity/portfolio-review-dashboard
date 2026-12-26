@@ -21,10 +21,19 @@ export const CHART_PALETTE: readonly ColourToken[] = ['gold', 'tan', 'grey75', '
 export const CHART_ALERT: ColourToken = 'negative';
 
 /** CR-0038: the further colours of a chart of more than five parts (eight asset classes, the ratings), so no two parts share one. */
-export const CHART_PALETTE_MORE: readonly ColourToken[] = ['goldDeep', 'cash', 'alternatives', 'greyBand'];
+export const CHART_PALETTE_MORE: readonly ColourToken[] = ['goldDeep', 'cash', 'alternatives', 'textLabel', 'warn', 'grey85'];
+/** CR-0042: the part that gathers the small ones ("Other ratings"); in no place of the palette, so no named part shares it. */
+export const CHART_OTHERS: ColourToken = 'brown';
 
-/** The palette's colour of the i-th series or slice; after the ninth, the first again. */
-export const paletteColour = (i: number): string => { const all = [...CHART_PALETTE, ...CHART_PALETTE_MORE]; return colour(all[i % all.length] as ColourToken); };
+/** The palette's colour of the i-th series or slice; after the last, the same ones in lighter tints (CR-0042), never the first again. */
+export const paletteColour = (i: number): string => {
+  const all = [...CHART_PALETTE, ...CHART_PALETTE_MORE];
+  const round = Math.floor(i / all.length);
+  const base = colour(all[i % all.length] as ColourToken);
+  if (round === 0) return base;
+  const light = round / (round + 1.7); // a step that repeats none of the palette (tested)
+  return normaliseColour([0, 2, 4].map((k) => { const v = parseInt(base.replace('#', '').slice(k, k + 2), 16); return Math.round(v + (255 - v) * light).toString(16).padStart(2, '0'); }).join('').toUpperCase());
+};
 
 /** The two panels: white with a 1 pt black line (fund overview, fund houses, distributors, analytics); light with a grey one (Asset Allocation). */
 export const CHART_PANEL = {
@@ -100,6 +109,8 @@ type RoundLabel = ChartLabels['points'][number];
  * CR-0038: where a pie or a doughnut stands in its box and where its labels go. The parts run from the largest to the smallest, so
  * the small ones lie side by side, and the first starts where that puts them on the right, at 3 o'clock: there their labels stand
  * one under the other, moved apart where they would touch. A share from LABEL_INSIDE_PCT up is labelled on its slice.
+ * CR-0042: when a doughnut's small parts take more than half the ring, they run up to 6 o'clock, so that the ones left of it are the
+ * largest of them; a label whose name does not fit beside the ring prints its share alone, and the legend names the part.
  */
 function roundLayout(kind: 'pie' | 'doughnut', box: Box, parts: readonly RoundPart[], size: number): { start: number; plot: { x: number; y: number; w: number; h: number }; points: RoundLabel[] } {
   const inside = LABEL_INSIDE_PCT[kind];
@@ -113,7 +124,8 @@ function roundLayout(kind: 'pie' | 'doughnut', box: Box, parts: readonly RoundPa
   const cx = small.length > 0 ? box.w * 0.4 : box.w / 2;
   const cy = H / 2;
   const tail = small.reduce((a, p) => a + p.share, 0) * 3.6;
-  const start = small.length === 0 ? 0 : Math.round((90 + tail / 2 + 360) % 360);
+  const end = 90 + tail / 2;
+  const start = small.length === 0 ? 0 : Math.round((kind === 'doughnut' ? Math.min(end, 180) : end) % 360);
   let at = start;
   type Out = { i: number; side: 1 | -1; y: number; natural: number };
   const outs: Out[] = [];
@@ -127,15 +139,22 @@ function roundLayout(kind: 'pie' | 'doughnut', box: Box, parts: readonly RoundPa
     outs.push({ i, side: Math.sin(mid) >= 0 ? 1 : -1, y, natural: kind === 'pie' ? y : cy - R * RING_MIDDLE * Math.cos(mid) });
     // Moved off the slice's edge, so that a pie's line to it shows.
     if (kind === 'pie') return { lines: [`${p.name} ${text}`], position: 'outEnd', offset: { x: share4(((Math.sin(mid) >= 0 ? 1 : -1) * size * 1.2) / box.w), y: 0 } };
-    const w = cambria.width(`${p.name} ${text}`, size, false);
-    const to = cx + (Math.sin(mid) >= 0 ? 1 : -1) * (R + size + w / 2);
-    return { lines: [`${p.name} ${text}`], position: 'outEnd', offset: { x: share4((to - cx - R * RING_MIDDLE * Math.sin(mid)) / box.w), y: 0 } };
+    const right = Math.sin(mid) >= 0;
+    const room = (right ? box.w - cx : cx) - R - size;
+    const said = cambria.width(`${p.name} ${text}`, size, false) <= room ? `${p.name} ${text}` : text;
+    const to = cx + (right ? 1 : -1) * (R + size + cambria.width(said, size, false) / 2);
+    return { lines: [said], position: 'outEnd', offset: { x: share4((to - cx - R * RING_MIDDLE * Math.sin(mid)) / box.w), y: 0 } };
   });
   const gap = size * 1.3;
   for (const side of [1, -1] as const) {
     const col = outs.filter((o) => o.side === side).sort((a, b) => a.y - b.y);
     const wanted = col.map((o) => o.y);
     col.forEach((o, k) => { if (k > 0) o.y = Math.max(o.y, (col[k - 1] as Out).y + gap); });
+    // CR-0042: a doughnut's column too long to move as one closes up from below, so that it ends above the legend.
+    const end = H - gap / 2;
+    if (kind === 'doughnut' && col.length > 1 && (col[col.length - 1] as Out).y - (col[0] as Out).y > end - gap / 2) {
+      for (let k = col.length - 1, limit = end; k >= 0; k--, limit -= gap) { const o = col[k] as Out; o.y = limit = Math.min(o.y, limit); }
+    }
     // The column keeps its middle, inside the box.
     const drift = col.reduce((a, o, k) => a + o.y - (wanted[k] as number), 0) / Math.max(1, col.length);
     const top = Math.max(gap / 2, Math.min((col[0]?.y ?? 0) - drift, H - gap / 2 - ((col[col.length - 1]?.y ?? 0) - (col[0]?.y ?? 0))));
@@ -199,7 +218,7 @@ export function addNativeChart(slide: PptxSlide, spec: NativeChartSpec): ChartLa
     });
     // The space ends the name's line: a reader that joins a label's two lines still shows them apart.
     return {
-      objectName: spec.objectName, font: FONT, sizePt: size, labelColour: text, borderColour: cats.length === 1 ? null : colour('white'), 
+      objectName: spec.objectName, font: FONT, sizePt: size, labelColour: text, borderColour: cats.length === 1 ? null : colour('white'),
       // CR-0042: PowerPoint draws a doughnut's lines through the first letters of a long label and leaves some out, so there are none: the label names its part and the legend has its colour.
       leaderLines: spec.kind === 'pie', points: place.points,
     };

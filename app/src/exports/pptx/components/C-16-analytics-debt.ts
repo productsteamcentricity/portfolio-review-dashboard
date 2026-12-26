@@ -10,11 +10,11 @@
 
 import type { DebtVM, LtRow } from '../../../views/lookthrough-vm.ts';
 import type { PptxPresentation } from '../pptxgen-types.ts';
-import { chromeSlide, type Logo } from '../chrome.ts';
+import { chromeSlide, colour, type Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import { deckFootnote, plainFigure, plainNote, proposedTitle, staleSentence, uploadSentence } from '../deck-notes.ts';
-import { addChartPanel, addHeading, addKpiStrip, addNativeChart, HEADING_H, KPI_STRIP_LAYOUT } from '../native-objects.ts';
+import { addChartPanel, addHeading, addKpiStrip, addNativeChart, CHART_OTHERS, HEADING_H, KPI_STRIP_LAYOUT, paletteColour } from '../native-objects.ts';
 import { fitChart } from '../fit.ts';
 import { SUM_TOLERANCE } from '../stacked-bar.ts';
 import type { Box } from '../units.ts';
@@ -24,6 +24,8 @@ import { ANALYTICS_LAYOUT, basisSentence, chartName, shareOf, topTable, TOP_LINE
 
 export const C16_ID = 'C-16';
 export const C16_TITLE = 'Debt Analytics';
+/** The engine's line of the small ratings. */
+const OTHER_RATINGS = /^Other ratings under (\S+)$/;
 
 const n = (s: string): string => `${C16_ID} ${s}`;
 export const C16_NAMES = { kpis: n('kpi strip'), label: n('ratings label'), panel: n('ratings panel'), chart: n('ratings chart'), table: n('issuers table') } as const;
@@ -85,11 +87,12 @@ export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Optio
     addChartPanel(slide, panel, 'outlined', C16_NAMES.panel);
     const box: Box = { x: panel.x + 6, y: panel.y + 6, w: panel.w - 12, h: panel.h - 12 };
     const values = ratings.map((r) => shareOf(r) as number);
-    const categories = ratings.map((r) => r.label.replace(/^Other ratings under (\S+)$/, (_all, line: string) => `Other ratings (each under ${line})`));
+    const categories = ratings.map((r) => r.label.replace(OTHER_RATINGS, (_all, line: string) => `Other ratings (each under ${line})`));
     // A line below zero (a hedge, net current assets) is no part of a ring: bars then, which show it.
     const ring = values.every((v) => v >= 0) && Math.abs(values.reduce((a, v) => a + v, 0) - 100) <= SUM_TOLERANCE;
     charts.push(addNativeChart(slide, {
       kind: ring ? 'doughnut' : 'bar', objectName: chartName(C16_NAMES.chart, opts.post), altText: 'Chart of the debt by credit rating, in percent', box, categories, series: [{ name: '% of debt', values }],
+      ...(ring ? { partColours: ratings.map((r, i) => (OTHER_RATINGS.test(r.label) ? colour(CHART_OTHERS) : paletteColour(i))) } : {}),
       labelSize: ring ? C16_LAYOUT.chartLabel : fitChart({ direction: 'bar', categories, dataLabels: ['100.00%'] }, box, measure).labelSize,
     }));
     put('ratings', ratings);

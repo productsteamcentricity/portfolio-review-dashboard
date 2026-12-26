@@ -5,7 +5,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 ## [Unreleased]
 
 ### Fixed (W-265, CR-0042, new dashboard's deck only; in review)
-- **Layout faults seen in PowerPoint:** the debt doughnut has no leader lines (they ran through its labels); the sector bars end before
+- **Layout faults seen in PowerPoint:** the debt doughnut has no leader lines (they ran through its labels), no label cut and no colour twice; the sector bars end before
   their figures; the overlap matrix has a grey diagonal and a darker top band; on C-09 and C-10 the share of a part too thin for its
   label stands in the table, in brackets; the fund-house footnote is in plain words; KPI cards have all their lines.
 - **The second title page (C-02) is no longer in the picker or in any deck.**

@@ -1,7 +1,7 @@
 // covers: U-07 E-52 E-73 E-74 E-113 BR-9.7
 // CR-0022 (W-204): the review's logo is an object of the slide LAYOUT, never of a slide (View > Slide Master removes or
 // replaces it once). Content slides use "Content, dark title band" (header bar, gold rule, footer band and the logo, its
-// light form on black); the title, divider and closing slides use "Divider, dark foot band" (the black foot band and the
+// light form on black); the divider and closing slides use "Divider, dark foot band" (the black foot band and the
 // logo on it); the cover has no logo. A layout is written only when a slide uses it. Each built-in logo's light form is
 // the one placed (every ground the deck puts it on is black); an upload is placed as given. Read back from the XML.
 
