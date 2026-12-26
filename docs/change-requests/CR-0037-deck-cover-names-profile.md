@@ -36,8 +36,31 @@ same value. The sentences that worded a profile from the equity share (85, 60, 4
 | Section 2, IPS | the choice and one line; no band, actual or verdict | the table, as before |
 | Section 2 and slides C-07, C-08: the Asset Allocation sentence | "The portfolio holds ..." | "The portfolio is reviewed against the <name> risk profile, with ..." |
 | Section 3, "Portfolio at a glance" | "The overall portfolio holds ..." | "The overall portfolio is reviewed against the <name> risk profile, with ..." |
-| The CIO pages | the tests that need a profile are not run, the others use the framework's own limits, named as limits and not as a profile's | as before |
+| The CIO pages, their slides C-44 to C-53 and their ten sheets | the tests that need a profile are not run; the others use the framework's own limits, named as the framework's (below) | as before |
 | Slide C-12 | unavailable, with its reason | a toggle, as before |
+
+### What changes when none is chosen (the default)
+
+Batch 1 assumed Balanced. Until the analyst selects a profile, the default review now differs from it as follows.
+
+- **The cap for one fund house is 20%** (the owner's brief, 6.1 item 1; decision D301), where the assumed Balanced allowed 25%. So a
+  fund house between 20% and 25% of the mutual fund money, which batch 1 passed, now fails, and slide C-44 prints the 20% cap. The limits for one issuer (15%), one sector (35%) and one line (10%) are also the framework's own; one stock has none.
+- **Findings that leave the default deck**, because only a profile gives their limit: an allocation outside its band, a cost above the
+  ceiling, and the modified duration against its band. With them the overall view changes, and so do the lead lines of slides C-46
+  (Fund Quality and Risk) and C-47 (Cost Efficiency), which take the next finding.
+- **No limit is attributed to a profile** (decision D302). The evidence panels and the sheets name the owner: "Cap for one fund house (the
+  framework's own)", source "the framework's own limits", date "a fixed limit, no date", and the "Basis" line "against the framework's
+  own cap". The introductions of Cost Efficiency and Debt Portfolio speak of no profile. The Data and Methodology page lists "the
+  client's own risk limits" and "the client's own limit for the modified duration" among what was not given.
+- **Debt Portfolio** (page, slide C-48 and sheet): the issuers stand against the framework's 15.0% with "within" or "above", as the
+  page's sentences judge them, in place of two columns of reason marks; the line of the smaller issuers (each at most the smallest
+  one named) and the total read too; the durations have no ceiling column.
+- **Discussion Points** (page, slide C-52 and sheet): the column reads "Beyond the limit", and a point that breaches none says "no stated
+  limit is breached".
+
+Reason marks with another cause (a fund without a benchmark, terms not on file) are the same with and without a profile and stay. An
+analyst's own words are never rewritten. The rule is `views/profile-choice.ts` and `views/no-profile-tables.ts`; the insight engine and
+the current dashboard are unchanged.
 
 ## The logo
 
@@ -56,6 +79,8 @@ in the bundle.
 
 ## Tests
 
-`tests/unit/views/profile-none.test.ts`, `tests/unit/views/deck-names.test.ts`, `tests/unit/ui/review-choices.test.ts`, and the measured
-places in `tests/exports/pptx/deck-frame.test.ts`. The gaps C-04 and C-05 (a dash) are closed in `tests/acceptance/deck-client-ready.test.ts`.
+`tests/unit/views/profile-none.test.ts` (every text of the pages and their evidence, every slide, every workbook cell),
+`tests/unit/views/deck-names.test.ts`, `tests/unit/ui/review-choices.test.ts`, and the measured
+places in `tests/exports/pptx/deck-frame.test.ts` (cover, dividers, closing slide) and
+`tests/exports/pptx/c04-market-update.test.ts` (the charts and the table of the market slides, within 0.02 in). The gaps C-04 and C-05 (a dash) are closed in `tests/acceptance/deck-client-ready.test.ts`.
 The object ceilings of C-01 (4 to 7) and C-03 (6 to 7) rise: the measured artwork has more shapes than the placeholders had.
