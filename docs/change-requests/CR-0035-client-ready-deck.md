@@ -15,9 +15,15 @@
 | `table-style.ts` | One style per row (header, asset class, product, grand total, category, benchmark, exit, body), three border variants, four borders a cell, the cell margins and the negative-return colour |
 | `native-objects.ts` | Native bar, column, 100% stacked, pie and doughnut charts with their labels, on a dark or a light panel; a KPI strip as one table row; an insight line as one text box |
 | `deck-format.ts` | Amounts in Rs Lakh or Rs Crore with one unit a slide, percentages at two decimals, dates; a difference below 1% in bps, from 1% as a percentage; "NA" or "-" where there is no value |
-| `tokens.json` | The colours and sizes of the above in one place, among them the dark ground `#161616` of the market slides |
+| `client-plan.ts` | The deck's order, divider titles and default-off slides, plain values; `deck-manifest.ts` keeps the catalogue of slides with their titles and rules, and refuses a plan that loses or doubles one |
+| `config/deck-tokens.json` | The colours and sizes of the above in one place, among them the dark ground `#161616` of the market slides |
 
 Two slides use the fit helper: Holdings (C-21) and Performance (C-22; C-23 follows it). The other slides move over in their batch.
+
+The current dashboard bundles part of `app/src` (its insight engine, `scripts/build-insights-legacy.mjs`), and that bundle reaches
+`tokens.json`, `slide-manifest.json`, `deck-manifest.ts`, `chrome.ts` and `fit.ts`. What only this deck needs is therefore in
+`client-plan.ts` and `deck-tokens.json`, and constants computed at import are marked pure: the bundle stays byte for byte as
+it is, which a test and CI check.
 
 ## The default deck
 

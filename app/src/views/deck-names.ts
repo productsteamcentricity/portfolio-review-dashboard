@@ -6,11 +6,11 @@
 import { NO_CONTROL } from './labels.ts';
 
 export type DeckNames = { picked: readonly string[]; typed: string };
-export const NO_DECK_NAMES: DeckNames = Object.freeze({ picked: Object.freeze([]) as readonly string[], typed: '' });
+export const NO_DECK_NAMES: DeckNames = /* @__PURE__ */ Object.freeze({ picked: /* @__PURE__ */ Object.freeze([]) as readonly string[], typed: '' });
 
 /** The longest name a cover holds in its lines (the names together, with what joins them). */
 export const MAX_DECK_NAME = 120;
-export const DECK_NAME_TOO_LONG = `The names together take more than ${MAX_DECK_NAME} characters, so none is printed: tick fewer, or type the name to print.`;
+export const DECK_NAME_TOO_LONG = 'The names together take more than 120 characters, so none is printed: tick fewer, or type the name to print.';
 
 /** A name as a slide prints it: control characters as spaces, runs of spaces as one, a long dash as a hyphen (D-029). */
 const clean = (s: string): string => s.replace(NO_CONTROL, ' ').replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, ' ').trim();

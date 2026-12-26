@@ -36,10 +36,10 @@ export const C03_NAMES = { circle: 'C-03 circle', ring: 'C-03 ring', line: 'C-03
 export type DividerOptions = { title: string; logo: Logo | null; previewMarker: string | null };
 
 /** The size token of a title and the box it is centred in. */
-export function dividerTitle(title: string): { role: 'dividerTitle' | 'dividerTitleLong'; box: Box } {
+export function dividerTitle(title: string): { role: 'dividerTitleLarge' | 'dividerTitle'; box: Box } {
   const c = CENTRE_OF[title] ?? CENTRE;
   return {
-    role: cambria.width(title, typeSize('dividerTitle'), true) <= LARGE_UP_TO ? 'dividerTitle' : 'dividerTitleLong',
+    role: cambria.width(title, typeSize('dividerTitleLarge'), true) <= LARGE_UP_TO ? 'dividerTitleLarge' : 'dividerTitle',
     box: { x: c.x - TITLE.w / 2, y: c.y - TITLE.h / 2, ...TITLE },
   };
 }

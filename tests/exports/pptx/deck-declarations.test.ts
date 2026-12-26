@@ -75,7 +75,7 @@ describe('W-109a docProps/app.xml: Cambria as the one font used', () => {
     // The sizes the frame draws, read from the tokens (CR-0037): 44 and 28 pt on the cover, 53 pt on a short divider title, 70 pt at the close.
     const inv = await slideInventory(build.bytes, lib.JSZip as never);
     const sizesOf = (name: string) => [...new Set(inv.slides.flatMap((s) => s.shapes.filter((x) => x.name === name).flatMap((x) => x.runs.map((r) => r.size))))];
-    assert.deepEqual([typeSize('coverTitle'), typeSize('coverName'), typeSize('dividerTitle'), typeSize('closingText')], [44, 28, 53, 70]);
+    assert.deepEqual([typeSize('coverTitle'), typeSize('coverName'), typeSize('dividerTitleLarge'), typeSize('closingText')], [44, 28, 53, 70]);
     assert.deepEqual(sizesOf('C-01 cover text'), [44, 28]);
     assert.deepEqual(sizesOf('C-03 divider title'), [53]);
     assert.deepEqual(sizesOf('C-06 closing text'), [70]);

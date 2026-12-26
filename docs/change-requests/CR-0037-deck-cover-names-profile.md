@@ -48,6 +48,12 @@ not used, so the page starts once on the Invictus logo. A logo chosen afterwards
 
 No picture was added. The logos and the closing photograph are the repository's own.
 
+## The current dashboard
+
+Its insights bundle is unchanged (`scripts/build-insights-legacy.mjs --check`): the colours and type sizes of these slides are in
+`config/deck-tokens.json` and the C-02 toggle in `client-plan.ts`, as CR-0035 keeps them. The chosen name and the chosen profile are not
+in the bundle.
+
 ## Tests
 
 `tests/unit/views/profile-none.test.ts`, `tests/unit/views/deck-names.test.ts`, `tests/unit/ui/review-choices.test.ts`, and the measured

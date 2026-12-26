@@ -138,7 +138,8 @@ import { C45_LAYOUT, C45_SIZES } from '../../app/src/exports/pptx/components/C-4
 type Tokens = { font: string; colour: Record<string, string>; category: Record<string, string>; liquidity: Record<string, string>; type: Record<string, number> };
 const TOKENS = JSON.parse(fs.readFileSync(path.join(REPO, 'app', 'src', 'config', 'tokens.json'), 'utf8')) as Tokens;
 const FACE = TOKENS.font.split(',')[0]!.trim();
-const T = TOKENS.type;
+// CR-0037: the client deck's own sizes are in deck-tokens.json, beside tokens.json (CR-0035)
+const T: Record<string, number> = { ...TOKENS.type, ...(JSON.parse(fs.readFileSync(path.join(REPO, 'app', 'src', 'config', 'deck-tokens.json'), 'utf8')) as Tokens).type };
 const hex = (token: string): string => TOKENS.colour[token]!.slice(1).toUpperCase();
 
 // ---- the family ---------------------------------------------------------------------------------------------------------
@@ -250,7 +251,7 @@ function roleSize(comp: string, name: string, kind: Shape['kind'], r: RunInfo): 
   if (n === 'C-07 attention N') return r.bold ? { role: 'attention diagnosis (§3, no token)', sizes: [DOC_ONLY.attentionDiagnosis!] } : { role: 'attention evidence (§3, no token)', sizes: [DOC_ONLY.attentionEvidence!] };
   if (/ (label|panel title|section label|heading)$/.test(n)) return { role: 'panelHeading', sizes: [T.panelHeading!] };
   if (n === 'C-01 cover text') return { role: 'cover (coverTitle, coverName, coverDate; CR-0037)', sizes: [T.coverTitle!, T.coverName!, T.coverDate!] };
-  if (n === 'C-03 divider title') return { role: 'divider title (dividerTitle, dividerTitleLong; CR-0037)', sizes: [T.dividerTitle!, T.dividerTitleLong!] };
+  if (n === 'C-03 divider title') return { role: 'divider title (dividerTitleLarge, dividerTitle; CR-0037)', sizes: [T.dividerTitleLarge!, T.dividerTitle!] };
   if (n === 'C-06 closing text') return { role: 'closing words (closingText; CR-0037)', sizes: [T.closingText!] };
   if (comp === 'C-13' && / bullets$/.test(n)) return { role: 'narrative observation body (§2.2 Q-44, no token)', sizes: [10, 10.5, 11] };
   if (/ insight text$/.test(n)) return r.bold ? { role: 'insight label (insightLabel)', sizes: [T.insightLabel!] } : { role: 'insight sentence (insightText)', sizes: [T.insightText!] }; // W-187
@@ -745,8 +746,8 @@ describe('AC-20 fonts and sizes', () => {
     assert.deepEqual([...f.used].filter((x) => !tokenSizes.has(x)).sort((a, b) => a - b), GAP_SIZES_NOT_TOKENS, 'sizes that are not tokens (W-109a: was 40 and 54, EXPECTED GAP)');
     // Known answers (D9): C-07 is dense; the declared roles resolve to the sizes built.
     assert.equal(C07_SIZES.dense, true);
-    assert.deepEqual([T.kpiValue, T.dense, T.insightLabel, T.insightText, T.body, T.titleSlideName, T.dividerTitle, T.titleSlideReport], [13.5, 8, 8.5, 9.5, 9, 54, 53, 28]);
-    assert.deepEqual([T.dividerTitleLong, T.coverTitle, T.coverName, T.coverDate, T.closingText], [40, 44, 28, 16, 70], 'CR-0037: the client deck\'s measured sizes');
+    assert.deepEqual([T.kpiValue, T.dense, T.insightLabel, T.insightText, T.body, T.titleSlideName, T.dividerTitle, T.titleSlideReport], [13.5, 8, 8.5, 9.5, 9, 54, 40, 28]);
+    assert.deepEqual([T.dividerTitleLarge, T.coverTitle, T.coverName, T.coverDate, T.closingText], [53, 44, 28, 16, 70], 'CR-0037: the client deck\'s measured sizes');
     // W-120: C-02 declares its three roles; the family label at titleSlideName, the report name and the date at titleSlideReport.
     assert.deepEqual(C02_SIZES.roles, { 'C-02 report name': 'titleSlideReport', 'C-02 family label': 'titleSlideName', 'C-02 date': 'titleSlideReport' });
   });
