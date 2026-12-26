@@ -212,7 +212,8 @@ test('no IRR data, no slide; the tree page is refused; the manifest rule is "dat
   assert.equal(c24Included(VM), true);
   const c24 = SLIDE_MANIFEST.sections.flatMap((s) => s.components).find((c) => c.id === 'C-24')!;
   assert.equal(c24.include, 'data');
-  assert.equal(SLIDE_MANIFEST.sections.find((s) => s.components.includes(c24))!.id, 'portfolio-overview'); // CR-0035
+  assert.equal(SLIDE_MANIFEST.sections.find((s) => s.components.includes(c24))!.id, 'analytics-overlap', 'the catalogue');
+  assert.equal(buildDeckManifest({ mode: 'RO', data: {} }).slides.find((s) => s.id === 'C-24')!.section, 'portfolio-overview', 'the deck: Portfolio Update (CR-0035, client-plan.ts)');
   assert.equal(buildDeckManifest({ mode: 'RO', data: {} }).slides.find((s) => s.id === 'C-24')!.dataPresent, false);
   assert.deepEqual(planDrift(SLIDE_MANIFEST), []);
   assert.deepEqual(plannedComponents(SLIDE_MANIFEST, standardVM()).map((p) => p.component.id), ['C-08']);
