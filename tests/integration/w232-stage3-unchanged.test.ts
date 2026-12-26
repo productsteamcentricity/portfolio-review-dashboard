@@ -58,10 +58,14 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0035's head c980388a on the four deck books: every other slide is equal; no section 4 (vm) digest moves.
 // Round 2 of CR-0038 moves them again by the wording of C-08, C-15, C-16, C-17 and C-45 alone; no figure moves.
 // Re-pinned again at the merge of CR-0037 (main 9a90ecfa): the decks carry both batches; no other cause.
-const BEFORE_DECKS = '18ecb83f573d7944263297a84fcbb02457a828151e166ea22cc66c384d0cc37a';
+// CR-0042 (W-265, layout faults seen in PowerPoint): re-pinned from the printed values. The decks move by the slides C-08 to C-11 and C-15
+// to C-18 (layout and words) and, where every slide is ticked, by the second title page C-02, now in no deck; the workbooks by the Audit
+// Log line that carries the deck's size, digest and slides. Compared part by part with main feb5b168 on the deck-scan families and the
+// two-families fixture: every other slide is equal once its number is set aside; no figure and no section 4 (vm) digest moves.
+const BEFORE_DECKS = '7c7151e6b5b2f2c83a76595393784aaea59404959dee0ea741b17a4a7baa7472';
 const BEFORE_TWO = [
-  'pptx 14f7a94318469dd96bd7b328f70e2e190f67c7cca936cfa10c0e3e8872048b49 xlsx 9f94dce134334f08c447ca5c9b6668969d7345da059ac97eb802ed25265bd520',
-  'pptx 42dbf199ff704591c9c7f7a444b641f763f83293399ff48fa379f58614570b57 xlsx a40e6d75c6a042768828ff8f046d9ed031c840b11e59e3740a1fc2a07ab02599',
+  'pptx fcc7ce99ed969c6970b980f081303e64f73062db69fb2775b1a2b38779c5fd18 xlsx c3b82dfded9b3b00175d6fcf0c669577d4b1b071337e75e8a807a684dff49280',
+  'pptx 04a8a4bef7974dcf1730cb0a55519d7e482c0a8cba7f1022b15143d19667e771 xlsx df8b2da7c34113ae1e1594d4fc9ee0efe43dea072cd240f3b6f5c1c094ac0d21',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */
