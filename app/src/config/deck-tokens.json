@@ -4,7 +4,9 @@
     "darkGround": "#161616",
     "grey50": "#7F7F7F",
     "exitRow": "#FBE5D6",
-    "exitAction": "#FDE9D9"
+    "exitAction": "#FDE9D9",
+    "contributorBand": "#C6E0B4",
+    "contributorInk": "#1E5631"
   },
   "fit": {
     "tableMin": 10,

@@ -2,7 +2,7 @@
 // (W-221, review V-203 item 2). Pure: the page's deck code (block 08, tools/patches/2026-12-21-cr0020-cio-pages.js) draws
 // exactly this plan. The new dashboard's C-45 rule (exports/pptx/components/C-45-funds-same-job.ts): every category and
 // every fund prints, what does not fit continues on the next slide, the type is never made smaller; the closest pairs and
-// the companies held across funds print their first C45_TOP rows (6), and here a line under the table says how many of
+// the companies held across funds print their first six rows, and here a line under the table says how many of
 // how many and that all are on the screen, so nothing is cut without a word. Every row's height is measured with the
 // repository's Cambria width table (exports/pptx/measure.ts), the same in Node and in the browser, so a slide never runs
 // into its foot band.
@@ -10,7 +10,7 @@
 import { cambria } from '../exports/pptx/measure.ts';
 import type { CioPage2VM } from '../views/cio-pages-vm.ts';
 
-/** The first rows of the closest pairs and of the companies (C-45's C45_TOP; a regression test pins the two equal). */
+/** The first rows of the closest pairs and of the companies. */
 export const DECK2_TOP = 6;
 /** The slide's frame on the current dashboard's deck, inches: the content box under the title band and above the foot. */
 export const DECK2_FRAME = { x: 0.35, w: 12.63, top: 1.08, textTop: 1.06, bottom: 6.85, gap: 0.15 } as const;

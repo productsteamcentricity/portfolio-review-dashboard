@@ -60,7 +60,7 @@ export type RationaleVM = { title: string; sub: string; paragraphs: Paragraph[];
 export type C18VM = { title: string; kpis: Array<{ id: string; label: string; text: string }>; cols: string[]; rows: string[][]; total: string[]; chart: { unit: string; labels: string[]; values: number[] }; notes: string[] };
 export type C19Row = { kind: 'universe' | 'benchmark' | 'fund'; cells: Cell[] };
 /** One category's slides: the universe and benchmark rows open each page, then at most FUNDS_PER_SLIDE funds. */
-export type C19Category = { title: string; sub: string; pages: C19Row[][] };
+export type C19Category = { title: string; sub: string; pages: C19Row[][]; /** CR-0039, read by the deck's one table: the unit of the CMV column ("₹ Lakh"), the category and the dates of the figures. */ unit: string; category: string; dates: string };
 export type MfaVM =
   | { present: false; lines: string[] }
   | {
@@ -141,7 +141,7 @@ export function buildMfaVM(r: MfaResult, o: { unit: DisplayUnit; asOn: string })
     { id: 'risk', label: 'With Risk Data', text: String(r.withRisk) },
     { id: 'rolling', label: 'With 3Y Rolling', text: String(r.withRolling) },
   ];
-  return { present: true, kpis, notes, age, categories, rationale, slides: { c18: c18Of(r, unit, o.asOn, notes), c19: c19Of(r, unit) } };
+  return { present: true, kpis, notes, age, categories, rationale, slides: { c18: c18Of(r, unit, o.asOn, notes), c19: c19Of(r, unit, o.asOn) } };
 }
 
 function c18Of(r: Extract<MfaResult, { present: true }>, unit: ReturnType<typeof unitOf>, asOn: string, notes: readonly string[]): C18VM {
@@ -169,7 +169,7 @@ function c18Of(r: Extract<MfaResult, { present: true }>, unit: ReturnType<typeof
   };
 }
 
-function c19Of(r: Extract<MfaResult, { present: true }>, unit: ReturnType<typeof unitOf>): C19Category[] {
+function c19Of(r: Extract<MfaResult, { present: true }>, unit: ReturnType<typeof unitOf>, asOn: string): C19Category[] {
   return r.categories.map((c) => {
     const bmKeys = c.benchmarks.map((b) => b.key);
     const sub = `${c.rrCat !== c.dispCat ? `RR Category: ${c.rrCat} · ` : ''}${c.uni.count ? `${c.uni.count} funds in universe · ` : ''}Benchmarks: ${bmKeys.length ? bmKeys.join(', ') : DASH}`;
@@ -182,7 +182,7 @@ function c19Of(r: Extract<MfaResult, { present: true }>, unit: ReturnType<typeof
     }));
     const n = Math.max(1, Math.ceil(funds.length / FUNDS_PER_SLIDE));
     const pages = Array.from({ length: n }, (_, p) => [universe, ...bms, ...funds.slice(p * FUNDS_PER_SLIDE, (p + 1) * FUNDS_PER_SLIDE)]);
-    return { title: `Mutual fund analysis: ${c.dispCat}`, sub, pages };
+    return { title: `Mutual fund analysis: ${c.dispCat}`, sub, pages, unit: unit.cap, category: c.dispCat, dates: [asOn && `Portfolio as on ${asOn}.`, (r.riskDate || asOn) && `Risk ratios as on ${r.riskDate || asOn}.`].filter(Boolean).join(' ') };
   });
 }
 
