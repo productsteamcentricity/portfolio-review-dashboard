@@ -223,40 +223,63 @@ describe('no ratio at all (M8)', () => {
 
 describe('an index fund or ETF gets no verdict for trailing its own index (D312, D313)', () => {
   const INDEX = /\bETFs?\b|\bIndex\b|BeES/i;
-  test('the SWOT and the laggards of both dashboards count active funds only, and say so', async () => {
-    const x = await second('irr');
+  const every = async (s: (typeof SIDES)[number]): Promise<string[]> => { const x = await second('irr'); return [...x.deck[s], ...x.book[s]]; };
+  const named = (t: string): string => /\(e\.g\. (.*?)\)[.;]/.exec(t)?.[1] ?? '';
+  test('the SWOT count of holdings behind, and the laggards, of both dashboards: without index funds and ETFs, and they say so', async () => {
     for (const s of SIDES) {
-      const all = [...x.deck[s], ...x.book[s]];
+      const all = await every(s);
       const w4 = all.filter((t) => /holdings.* are trailing their benchmark XIRR/.test(t));
-      assert.ok(w4.length > 0 && w4.every((t) => /\d+ of \d+ holdings other than index funds and ETFs are trailing/.test(t)), `${s} ${w4[0]}`);
-      const perf = all.filter((t) => /behind (?:its|their) category benchmark on trailing/.test(t));
-      assert.ok(perf.length > 0 && perf.every((t) => /, \d+ active funds? (?:is|are) behind/.test(t)), `${s} ${perf[0]}`);
-      for (const t of [...w4, ...perf]) assert.doesNotMatch(/\(e\.g\. (.*?)\)[.;]/.exec(t)?.[1] ?? '', INDEX, `${s} ${t}`);
-      assert.ok(all.some((t) => /index funds? or ETFs? is not ranked|index funds or ETFs are not ranked/.test(t)), s);
-      assert.deepEqual(all.filter((t) => /switch review|continued monitoring/.test(t) && /(?:ETF|Index Fund)[^,;]* lags? on/.test(t)), [], s);
+      assert.ok(w4.length > 0 && w4.every((t) => /\d+ of \d+ holdings other than index funds and ETFs are trailing/.test(t) && !INDEX.test(named(t))), `${s} ${w4[0]}`);
+      assert.ok(all.some((t) => /index fund or ETF is not ranked|index funds or ETFs are not ranked/.test(t)), s);
     }
   });
-  test('the AI Analyst: no performance verdict on an index fund, and return medians of the active funds, on both', async () => {
-    const x = await second('irr');
-    const plans = { live: liveAia(secondInput('irr').base, '30 Nov 2026').P, new: newAia(x.new.store, liveRanks()) };
+  test('the line "behind their category benchmark ... a further drag" counts and names active funds only, on both', async () => {
+    for (const s of SIDES) {
+      const drag = (await every(s)).filter((t) => /category benchmark on .* a further drag on the portfolio/.test(t));
+      assert.ok(drag.length > 0 && drag.every((t) => /, \d+ active funds? (?:is|are) behind (?:its|their) category benchmark/.test(t) && !INDEX.test(named(t))), `${s} ${drag[0]}`);
+    }
+  });
+  test('no call for a review of an index fund: the Observations, their sheet and the Review Snapshot of both', async () => {
+    for (const s of SIDES) assert.deepEqual((await every(s)).filter((t) => /switch review|continued monitoring/.test(t) && /(?:ETF|Index Fund)[^,;]* lags? on/.test(t)), [], s);
+    // the new slide exists and was read
+    assert.ok((await second('irr')).deck.new.some((t) => /REVIEW SNAPSHOT/i.test(t)));
+  });
+  const plans = async (): Promise<Record<(typeof SIDES)[number], ReturnType<typeof liveAia>['P']>> =>
+    ({ live: liveAia(secondInput('irr').base, '30 Nov 2026').P, new: newAia((await second('irr')).new.store, liveRanks()) as never });
+  test('the AI Analyst: no return vote on an index fund against the median of the Index schemes, and none on its gap, on both', async () => {
+    const p = await plans();
+    let read = 0;
+    for (const s of SIDES) for (const r of p[s].recs) {
+      if (!INDEX.test(r.name)) continue;
+      const g = r.signals.find((y: { id: string }) => y.id === 'perf')!, e = g.evidence as Record<string, unknown>;
+      read++;
+      assert.equal(g.verdict, 'na', `${s} ${r.name}`);
+      assert.equal(e['3YPeer'], undefined); assert.equal(e['5YPeer'], undefined);
+      assert.match(g.text, /its gap is its cost and tracking difference/);
+    }
+    assert.ok(read > 5, String(read));
+  });
+  test('the AI Analyst\'s 3Y and 5Y medians: active funds only, without the benchmark rows of the returns table, on both', async () => {
+    const p = await plans();
     const sheets = json<Record<string, { sheet?: string; bm?: boolean; r?: Record<string, number | null> }>>('MF_PERF');
-    const median = (sheet: string, t: string): number => {
-      const v = Object.entries(sheets).filter(([k, o]) => o.sheet === sheet && !o.bm && !isIndexFund(null, k, sheet) && typeof o.r?.[t] === 'number').map(([, o]) => o.r![t]!).sort((a, b) => a - b), h = v.length >> 1;
+    const median = (sheet: string, t: string, rows = false): number => {
+      const v = Object.entries(sheets).filter(([k, o]) => o.sheet === sheet && (rows || !o.bm) && !isIndexFund(null, k, sheet) && typeof o.r?.[t] === 'number').map(([, o]) => o.r![t]!).sort((a, b) => a - b), h = v.length >> 1;
       return Math.round((v.length % 2 ? v[h]! : (v[h - 1]! + v[h]!) / 2) * 100) / 100;
     };
-    let read = 0;
-    for (const s of SIDES) for (const r of plans[s].recs) {
-      const g = r.signals.find((y) => y.id === 'perf')!, e = g.evidence as Record<string, unknown>;
-      if (INDEX.test(r.name)) { assert.equal(g.verdict, 'na', `${s} ${r.name}`); assert.equal(e['3YPeer'], undefined); assert.match(g.text, /its gap is its cost and tracking difference/); continue; }
-      for (const t of ['3Y', '5Y']) if (e[`${t}Peer`] !== undefined) { read++; assert.equal(e[`${t}Peer`], median(String(e.peerCat), t), `${s} ${r.name} ${t}`); }
+    let read = 0, moved = 0;
+    for (const s of SIDES) for (const r of p[s].recs) {
+      if (INDEX.test(r.name)) continue;
+      const e = r.signals.find((y: { id: string }) => y.id === 'perf')!.evidence as Record<string, unknown>;
+      for (const t of ['3Y', '5Y']) if (e[`${t}Peer`] !== undefined) {
+        read++; if (median(String(e.peerCat), t) !== median(String(e.peerCat), t, true)) moved++;
+        assert.equal(e[`${t}Peer`], median(String(e.peerCat), t), `${s} ${r.name} ${t}`);
+      }
     }
-    assert.ok(read > 8, String(read));
-    assert.ok(Object.values(sheets).filter((o) => o.bm && !/^Index$/i.test(o.sheet ?? '')).length > 5, 'the table holds benchmark rows, which are no peers');
+    assert.ok(read > 8 && moved > 0, `${read} read, ${moved} that a benchmark row would move`);
   });
-  test('the disclosed cost of the funds: basis points of the value priced, on every place of both', async () => {
-    const x = await second('irr');
+  test('the disclosed cost of the funds: basis points of the value priced, in every place of both', async () => {
     for (const s of SIDES) {
-      const all = [...x.deck[s], ...x.book[s]].flatMap((t) => t.match(/Disclosed fund costs come to about [^•]*? on the funds priced, [\d,]+ basis points of [a-z ]+/g) ?? []);
+      const all = (await every(s)).flatMap((t) => t.match(/Disclosed fund costs come to about [^•]*? on the funds priced, [\d,]+ basis points of [a-z ]+/g) ?? []);
       assert.ok(all.length > 0, s);
       for (const t of all) assert.match(t, /, 90 basis points of the value priced$/, `${s} ${t}`);
     }
