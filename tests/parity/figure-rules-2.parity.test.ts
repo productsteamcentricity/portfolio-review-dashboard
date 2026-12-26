@@ -296,6 +296,41 @@ describe('an index fund or ETF gets no verdict for trailing its own index (D312,
       assert.ok(kept > 0, `${s}: no such holding in the books, ${topUps} top-ups`);
     }
   });
+  test('a very high overlap with a fund that no quality signal judges is red only for a fund of its own quality under 50 (D317), on both', async () => {
+    const book = async (id: string): Promise<Record<'live' | 'new', Plan>> => {
+      const B = (): BookInput => bookById(id) as BookInput, b = await both(id, B);
+      return { live: liveAia(B().base, '30 Nov 2026').P, new: newAia(b.new.store, liveRanks()) as never as Plan };
+    };
+    type Plan = ReturnType<typeof liveAia>['P'];
+    const s7 = await book('sweep-7'), s12 = await book('sweep-12'), two = await plans();
+    const W: Record<string, number> = { score: 22, perf: 18, risk: 15 }, V: Record<string, number> = { green: 100, amber: 50, red: 0 };
+    // the quality score worked again from the three verdicts; null when none of them judges
+    const quality = (r: Plan['recs'][number]): number | null => {
+      const q = r.signals.filter((y: { id: string; verdict: string }) => W[y.id] && y.verdict !== 'na') as { id: string; verdict: string }[];
+      return q.length ? q.reduce((n, y) => n + V[y.verdict]! * W[y.id]!, 0) / q.reduce((n, y) => n + W[y.id]!, 0) : null;
+    };
+    for (const s of SIDES) {
+      const seen = { amber: 0, red: 0, bothJudged: 0 };
+      for (const P of [s7[s], s12[s], two[s]]) {
+        const byName = new Map(P.recs.map((r) => [r.name, r]));
+        for (const r of P.recs) {
+          const o = r.signals.find((y: { id: string }) => y.id === 'overlap') as { verdict: string; text: string } | undefined;
+          const m = /^Very High overlap of [\d.]+% with (.+?)(, and this is the weaker of the two|, though this is the stronger of the two)?\.$/.exec(o?.text ?? '');
+          const other = m && byName.get(m[1]!); if (!o || !m || !other) continue;
+          const mine = quality(r), theirs = quality(other);
+          if (mine !== null && theirs !== null) { seen.bothJudged++; assert.equal(o.verdict, mine > theirs ? 'amber' : 'red', `${s} ${r.name}`); continue; }
+          const want = mine !== null && mine < 50 ? 'red' : 'amber'; seen[want]++;
+          assert.equal(o.verdict, want, `${s} ${r.name}: ${o.text}`);
+          assert.equal(m[2], undefined, `${s} ${r.name}: a comparison is stated`);
+        }
+      }
+      assert.ok(seen.amber > 0 && seen.red > 0 && seen.bothJudged > 0, `${s}: ${JSON.stringify(seen)}`);
+      const act = (P: Plan, n: RegExp): string => P.recs.filter((r) => n.test(r.name)).map((r) => r.action).join();
+      assert.equal(act(s12[s], /ESG Integration/), 'Retain', s);           // ahead of its benchmark, overlaps an index fund
+      assert.equal(act(s7[s], /^UTI BSE India Sector Leaders/), 'Retain', s); // an ETF under the 10% cap
+      assert.equal(act(s7[s], /^Parag Parikh Large Cap/), 'Exit', s);       // its own performance is red
+    }
+  });
   test('the disclosed cost of the funds: basis points of the value priced, in every place of both', async () => {
     for (const s of SIDES) {
       const all = (await every(s)).flatMap((t) => t.match(/Disclosed fund costs come to about [^•]*? on the funds priced, [\d,]+ basis points of [a-z ]+/g) ?? []);

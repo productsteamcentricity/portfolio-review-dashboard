@@ -4366,6 +4366,9 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     /* high overlap with a STRONGER holding is the case for acting on this one;
        with a weaker one it is the other holding that should move */
     if (vd === "red" && ev.weaker === "other") vd = "amber";
+    /* D317 (CR-0036): either fund without a verdict of Fund Score, Performance and Risk-reward leaves no comparison;
+       the overlap is then red only for a fund whose own quality score is under 50 */
+    if (vd === "red" && (mineC == null || theirs == null) && !(mineC != null && mineC < 50)) vd = "amber";
     return aiaSig("overlap", "Overlap", vd, ev,
       band + " overlap of " + aiaR2(best).toFixed(2) + "% with " + withName +
       (ev.weaker === "this" ? ", and this is the weaker of the two" :

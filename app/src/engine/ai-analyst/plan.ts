@@ -355,6 +355,9 @@ function sigOverlap(ov: AiaInput['overlap'], idxs: number[], comps: (number | nu
   }
   let vd: Verdict = best >= AIA_OV_BANDS[2] ? 'red' : best >= AIA_OV_BANDS[1] ? 'amber' : 'green';
   if (vd === 'red' && ev.weaker === 'other') vd = 'amber';
+  // D317 (CR-0036, for the owner to overturn): either fund without a verdict of Fund Score, Performance and Risk-reward leaves no
+  // comparison. The overlap is reported, and is red only for a fund whose own quality score is under 50.
+  if (vd === 'red' && (mineC == null || theirs == null) && !(mineC != null && mineC < 50)) vd = 'amber';
   return sig('overlap', 'Overlap', vd, ev, `${band} overlap of ${r2(best).toFixed(2)}% with ${withName}${
     ev.weaker === 'this' ? ', and this is the weaker of the two' : ev.weaker === 'other' ? ', though this is the stronger of the two' : ''}.`);
 }

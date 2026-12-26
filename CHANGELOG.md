@@ -53,12 +53,14 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   "active funds". The AI Analyst's 3Y and 5Y return medians are of active funds only, without the benchmark rows of the returns table.
 - **No released money into a holding that nothing judges** (D316, the Moderator's decision, for the owner to overturn): in the AI Analyst's
   plan a holding with a verdict from none of Fund Score, Performance and Risk-reward is no top-up destination, and its rationale says
-  that it is not scored against active peers. Its own action does not change.
+  that it is not scored against active peers.
+- **Missing evidence does not decide a sale** (D317, the Moderator's decision, for the owner to overturn): in a pair where either fund has
+  no such verdict, a very high overlap is red in the AI Analyst only for a fund whose own quality score is under 50, otherwise amber.
 - The disclosed cost of the funds in basis points is of the value priced, and the sentence says so.
 - New: `app/src/metrics/metrics.ts` (each metric once) and a test that fails when two places state one metric differently
   (`tests/parity/metric-consistency.test.ts`; two registered gaps, KI-565 and KI-566).
-- `index.html` MD5 `3B5F960279AA82F1CC3C4CEA03F0070A` (main) → `BD1A8B500377FC035F88B867E21BC2A1` (15,881,966 → 15,910,071 bytes, SHA-256
-  `664c1448d7b9169f474a1582569552d87c369f0c36b5d2bdb0da190762de35e8`): `tools/patches/2026-12-26-w260-1` to `-99`, the seventh the insights bundle (`insights-82ee9dd6.js`).
+- `index.html` MD5 `3B5F960279AA82F1CC3C4CEA03F0070A` (main) → `945EACB7536FCBF1A51909F2250E7F64` (15,881,966 → 15,910,382 bytes, SHA-256
+  `adb3733b9d01d921f79e219942a6dc20eb2e44ee655a25b4b609aa6afd4e06cf`): `tools/patches/2026-12-26-w260-1` to `-99` and `-99a`, the seventh the insights bundle (`insights-82ee9dd6.js`).
 
 ### Changed (W-258, CR-0034, KI-545, KI-562; in review)
 - **A CIO sentence prints a share on the side of the edge its verdict takes:** the asset allocation item and page 1's overall view
