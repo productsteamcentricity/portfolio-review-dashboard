@@ -117,7 +117,7 @@ describe('the default deck: the owner\'s slides in his order, one divider per se
     assert.equal(outline(family!), 'C-01, C-02, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45, C-24, C-19, C-44, C-03:holdings-performance, C-21 x3, C-15:current x2, C-16:current x2, C-17:current x2, C-46 x2, C-03:annexure, C-22 x2, C-47 x2, C-05, C-06');
     // C-46 to C-49 are here by their own lines, some ticked by default, as before CR-0035
     // C-13 and C-14 are in this one because the rebalancing tests' family ticks the earlier cards in section 3
-    assert.equal(outline(plan!), 'C-01, C-02, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45, C-24, C-19, C-44, C-13 x2, C-14, C-03:holdings-performance, C-21 x2, C-15:current x2, C-16:current x2, C-17:current, C-46 x2, C-03:rebalancing, C-27, C-15:post x2, C-16:post x2, C-17:post, C-03:annexure, C-22 x3, C-23 x2, C-47 x2, C-05, C-06');
+    assert.equal(outline(plan!), 'C-01, C-02, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45, C-24, C-19, C-44, C-13 x2, C-14, C-03:holdings-performance, C-21 x2, C-15:current x2, C-16:current x2, C-17:current, C-46 x2, C-03:rebalancing, C-27, C-15:post x2, C-16:post x2, C-17:post, C-03:annexure, C-22 x3, C-23, C-47 x2, C-05, C-06');
   });
 
   test('the dividers\' titles, in order', async () => {

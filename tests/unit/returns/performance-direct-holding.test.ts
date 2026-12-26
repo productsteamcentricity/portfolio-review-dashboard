@@ -184,7 +184,7 @@ describe('W-150 view and sheet: the mark, the one note, Plan / As On / Note', ()
 });
 
 describe('W-150 C-22: the marked row and its note on the slide; a split page carries the note only where the mark prints', () => {
-  test('40 Regular funds then one Direct-plan holding: the page with the "d" row protects the note, the other page has none; within the text-box budget a page', async () => {
+  test('40 Regular funds then one Direct-plan holding: the page with the "d" row has the note, the other page has none; within the text-box budget a page', async () => {
     const many: Record<string, PerfRecord> = { ...MF };
     const H: Holding[] = [];
     for (let i = 1; i <= 40; i += 1) { const k = `Orion Invented Fund ${i}-Reg(G)`; many[k] = rec({ '1Y': i / 10, '3Y': 1, '5Y': 2 }); H.push(h(k, 1, 'c1', k)); }

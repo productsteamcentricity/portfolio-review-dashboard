@@ -182,7 +182,7 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
   test('U6, U8: the Fund IRR slide\'s source sentences and the two named notes in their deck form', () => {
     for (const s of [C24_SOURCE_IRR, C24_SOURCE_BASE, C24_SOURCE_MIXED, C24_SOURCE_MIXED_REFUSED]) assert.deepEqual(formsOf(s), [], s);
     assert.equal(C24_SOURCE_IRR, 'XIRR: computed from the transactions file.');
-    assert.equal(C24_SOURCE_MIXED, "XIRR: computed from the transactions file, except a figure marked b, which uses the portfolio file's XIRR for its holdings without flows.");
+    assert.equal(C24_SOURCE_MIXED, 'XIRR: computed from the transactions file; as given in the portfolio file for holdings without transactions.');
     assert.equal(holdingsWithoutFlowsText(['A', 'B'], 2, { deck: true }), "2 holdings of this portfolio have no flow in the transactions file, so their contributions use the portfolio file's XIRR: A, B.");
     assert.equal(holdingsWithoutFlowsText(['A', 'B']), "2 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR: A, B.");
     assert.equal(refusedJoinsText(['A'], 1, { deck: true, contribution: 'some' }), "1 holding of this portfolio is not matched to the flows the transactions file holds under a similar name, so any contribution they have uses the portfolio file's XIRR: A.");

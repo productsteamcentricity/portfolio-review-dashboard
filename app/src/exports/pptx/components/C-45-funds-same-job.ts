@@ -35,17 +35,17 @@ export function c45Included(vm: CioPage2VM | null | undefined): vm is Extract<Ci
   return !!vm && vm.mode === 'page';
 }
 
-const amountOf = (r: C45Row): number => Number(r.value.replace(/,/g, ''));
+const amountOf = (r: C45Row): number => Number(r.value.replace(/,/g, () => ''));
 
 /** The categories with their funds' names, the most funds first, then the larger value. */
 export function c45Rows(vm: Extract<CioPage2VM, { mode: 'page' }>): C45Row[] {
   // The view-model lists the funds category by category, in the categories' order.
   let at = 0;
   return vm.categories.map((c) => {
-    const count = Number(c.funds.replace(/,/g, ''));
+    const count = Number(c.funds.replace(/,/g, () => ''));
     const names = vm.funds.slice(at, at + count).map((f) => f.label);
     at += count;
-    return { category: c.category, count, names, value: c.value.replace(/^Rs | Cr$/g, ''), share: c.share };
+    return { category: c.category, count, names, value: c.value.replace(/^Rs | Cr$/g, () => ''), share: c.share };
   }).sort((a, b) => b.count - a.count || amountOf(b) - amountOf(a));
 }
 

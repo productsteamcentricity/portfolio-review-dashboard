@@ -68,7 +68,7 @@ const cellOf = (r: PerformanceRowVM, t: Tenor): CellDisplay | null => (r.kind ==
 /** The scheme's facts of a row (D212), the ones before the returns or after them; nothing on a group or benchmark row. */
 const facts = (r: PerformanceRowVM, side: 'lead' | 'tail'): CellDisplay[] => (r.kind === 'fund' ? r[side] : []);
 /** A figure without its percent sign (c22UnitNote says it once). */
-const bare = (d: CellDisplay | null | undefined): string => figureText(d).replace(/%$/, '');
+const bare = (d: CellDisplay | null | undefined): string => figureText(d).replace(/%$/, () => '');
 
 /** The figures of a row, column by column. A group row prints none; a benchmark has none of a scheme's facts. */
 function rowCells(r: PerformanceRowVM, b: PerformanceBucketVM): Array<CellDisplay | null> {
@@ -138,8 +138,8 @@ const names = (bs: readonly PerformanceBucketVM[]): string => bs.map((b) => deck
 /** The view-model's sentence on the benchmarks' own date starts so (views/performance.ts). */
 const BENCH_DATE = 'Benchmarks as on ';
 
-/** A group's footnote: the plan and date of each table, the units, the basis of the returns, the marks, then what there is room for. */
-function footOf(g: Group, measure: Measure): { text: string; marks: Set<string> } {
+/** A group's footnote, its sentences and how a slide of the group prints them (a mark's note and "NA" only where the slide has them): the plan and date of each table, the units, the basis of the returns, the marks, then what there is room for. */
+function footOf(g: Group, measure: Measure): { of: (placed: readonly Placed[]) => string; marks: Set<string> } {
   const mine = [...new Set(g.tables.flatMap((b) => b.rows.flatMap((r) => (r.kind === 'fund' && r.marker ? [r.marker] : []))))];
   const marked = markerNotes(g.notes, KNOWN_MARKERS.concat(DIRECT_HOLDING_MARKER));
   // Tables of one slide whose benchmarks have different dates: each date says whose it is.
@@ -147,11 +147,19 @@ function footOf(g: Group, measure: Measure): { text: string; marks: Set<string> 
   const several = new Set(g.tables.flatMap((b) => b.notes.filter(dated))).size > 1;
   const whose = (x: string): string => (several && dated(x) ? `${names(g.tables.filter((b) => b.notes.includes(x)))} b${x.slice(1)}` : x);
   const plain = g.notes.filter((x) => !marked.includes(x)).map(whose);
-  const na = g.tables.some((b) => b.rows.some((r) => rowTexts(r, b).includes(DECK_EMPTY.unknown)));
+  const hasNA = (b: PerformanceBucketVM, rows: readonly PerformanceRowVM[]): boolean => rows.some((r) => rowTexts(r, b).includes(DECK_EMPTY.unknown));
   const foot = clientFootnote([
-    ...g.tables.map((b) => `${b.title}.`), c22UnitNote(g.tables), ...plain.slice(0, 1), ...markerNotes(marked, mine), na ? NA_NOTE : '', ...plain.slice(1),
+    ...g.tables.map((b) => `${b.title}.`), c22UnitNote(g.tables), ...plain.slice(0, 1), ...markerNotes(marked, mine), g.tables.some((b) => hasNA(b, b.rows)) ? NA_NOTE : '', ...plain.slice(1),
   ], measure);
-  return { text: foot.text, marks: new Set(mine.filter((m) => markerNotes(foot.kept, [m]).length > 0)) };
+  const marks = new Set(mine.filter((m) => markerNotes(foot.kept, [m]).length > 0));
+  return {
+    marks,
+    of: (placed) => {
+      const here = placed.flatMap(({ rows }) => rows.map((r) => markOf(r, marks))).filter((m) => m !== '');
+      const others = markerNotes(foot.kept, [...marks]).filter((x) => !markerNotes([x], here).length);
+      return foot.kept.filter((x) => !others.includes(x) && (x !== NA_NOTE || placed.some(({ b, rows }) => hasNA(b, rows)))).join(' ');
+    },
+  };
 }
 
 export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C22Options): C22Result {
@@ -166,7 +174,7 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
     const slides = layOut(g, foot.marks, measure);
     slides.forEach((placed, p) => {
       slideNo += 1;
-      const slide = chromeSlide(pptx, { title: titled(g.tables), page: p + 1, pages: slides.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+      const slide = chromeSlide(pptx, { title: titled(g.tables), page: p + 1, pages: slides.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.of(placed) });
       let y = CONTENT_AREA.y;
       placed.forEach(({ b, table, page }, i) => {
         const header = [g.tables.length > 1 ? b.key : C22_NAME_HEADER, ...b.leadHeads.map(headText), ...b.cols, ...b.tailHeads.map(headText)];

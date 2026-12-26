@@ -7,7 +7,7 @@
 import type { Figure } from '../../../views/overview-vm.ts';
 import type { ReturnsContributionRow, ReturnsList, ReturnsListId, ReturnsScopeVM, ReturnsVM } from '../../../views/returns-vm.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
-import { NO_CONTRIBUTOR_DECK_TEXT, NO_CONTRIBUTOR_TEXT } from '../../../views/returns.ts';
+import { NO_CONTRIBUTOR_DECK_TEXT, NO_CONTRIBUTOR_TEXT, REFUSED_JOINS_NOTE } from '../../../views/returns.ts';
 import { chromeSlide, colour, type ColourToken, type Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
@@ -70,7 +70,7 @@ export function c24Texts(r: ReturnsContributionRow, list: ReturnsList): string[]
 export function c24Band(list: ReturnsList): string {
   const word = (LOOK[list.id]?.word ?? list.title).toUpperCase();
   const by = list.rows.some((r) => against(r, list)) ? 'By Return Against Benchmark' : 'By Weighted Contribution';
-  return list.rows.length === 0 ? word : `TOP ${list.rows.length} ${list.rows.length === 1 ? word.replace(/S$/, '') : word} (${by})`;
+  return list.rows.length === 0 ? word : `TOP ${list.rows.length} ${list.rows.length === 1 ? word.replace(/S$/, () => '') : word} (${by})`;
 }
 
 /** The screen's sentence for a list with no line. */
@@ -80,6 +80,8 @@ export const C24_METHOD = 'Contribution = % allocation x XIRR: an approximation,
 export const C24_SOURCE_IRR = 'XIRR: computed from the transactions file.';
 export const C24_SOURCE_BASE = 'XIRR: as given in the portfolio file.';
 export const C24_SOURCE_MIXED = 'XIRR: computed from the transactions file; as given in the portfolio file for holdings without transactions.';
+/** The same where the scope has a holding whose join to the transactions file was refused (W-152). */
+export const C24_SOURCE_MIXED_REFUSED = 'XIRR: computed from the transactions file; as given in the portfolio file for holdings without transactions or not matched to them.';
 
 export type C24Options = {
   logo: Logo | null; measure: Measure; previewMarker: string | null;
@@ -89,10 +91,10 @@ export type C24Options = {
   asOnText?: string | null;
 };
 
-function sourceOf(rows: readonly ReturnsContributionRow[]): string {
+function sourceOf(rows: readonly ReturnsContributionRow[], refused: boolean): string {
   if (rows.length === 0 || rows.some((r) => r.xirrSource === undefined)) return '';
   if (rows.every((r) => r.xirrSource === 'irr')) return C24_SOURCE_IRR;
-  return rows.every((r) => r.xirrSource === 'base') ? C24_SOURCE_BASE : C24_SOURCE_MIXED;
+  return rows.every((r) => r.xirrSource === 'base') ? C24_SOURCE_BASE : refused ? C24_SOURCE_MIXED_REFUSED : C24_SOURCE_MIXED;
 }
 
 type Line = { list: ReturnsList } & ({ kind: 'band' | 'head' | 'empty' } | { kind: 'row'; row: ReturnsContributionRow });
@@ -116,7 +118,7 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   const texts = lists.flatMap((l) => l.rows.flatMap((r) => c24Texts(r, l)));
   const footnote = clientFootnote([
     opts.asOnText ? `Portfolio as on ${opts.asOnText}.` : '', scope.kind === 'family' ? '' : `${scope.pickerLabel}.`,
-    rows.length > 0 ? C24_METHOD : '', opts.sourceSentence ? sourceOf(rows) : '', texts.includes('NA') ? NA_NOTE : '',
+    rows.length > 0 ? C24_METHOD : '', opts.sourceSentence ? sourceOf(rows, scope.notes.some((x) => x.id === REFUSED_JOINS_NOTE)) : '', texts.includes('NA') ? NA_NOTE : '',
   ], measure).text;
   const figures: C24Figure[] = [];
   const spanned = (text: string, fill: ColourToken, ink: ColourToken, bold: boolean): PptxTableCell[] => {
