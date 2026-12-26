@@ -46,7 +46,7 @@ const CASES: Case[] = [
   // (the pair's overlap is a figure of the month's data: 43.96% on 31 Oct 2026, 44.29% on 30 Nov 2026, the sum over common
   // companies of the smaller weight worked from EQUITY_ANALYTICS by a separate script)
   // W-163 fix round (the Moderator's decision D193): the C-07 sentence names how many funds were compared
-  { fam: byId('F10-aif-mf-house-cap'), on: { 'REVIEW SNAPSHOT': ['Overlap: the highest pair of the 2 funds compared is 3P INDIA EQUITY FUND 1 and Aditya Birla SL Large Cap Fund-Reg(G), 44.29%.'], 'OVERLAP MATRIX': ['The 2 funds form 1 pair. Largest pair', 'Colours on this slide:', 'Overlap of these funds'] } },
+  { fam: byId('F10-aif-mf-house-cap'), on: { 'REVIEW SNAPSHOT': ['Overlap: the highest pair of the 2 funds compared is 3P INDIA EQUITY FUND 1 and Aditya Birla SL Large Cap Fund-Reg(G), 44.29%.'], 'OVERLAP MATRIX': ['Highest overlap: 3P INDIA EQUITY FUND 1 and Aditya Birla SL Large Cap Fund-Reg(G) at 44.29%.', 'Overlap of each pair, % of the fund'] /* CR-0038 */ } },
   // A2: the threshold 99%
   // W-163 fix round (D193): the 2 funds of F05 with a company list, all ticked
   { fam: { id: 'K16-f05-threshold-99', book: F05(), thr: 99 }, on: { 'REVIEW SNAPSHOT': ['A dash marks a fact left blank, no pair of the 2 funds compared is at or above 99.00%: Overlap.'] } },

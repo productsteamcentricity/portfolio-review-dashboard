@@ -298,8 +298,9 @@ describe('W-81 d: the workbook and the decks print the date', () => {
     const slides = await inv(w.last.pptx!.bytes);
     const text = slides.map(slideText).join('\n');
     const c15 = slides.filter((sl) => sl.shapes.some((o) => o.name.startsWith('C-15 ')));
-    assert.ok(c15.length > 0 && c15.every((sl) => slideText(sl).includes(`${PMS_NAME} (${MARK})`) && slideText(sl).includes(LT_UPLOAD_DATES_TEXT_TYPED_DECK)), 'C-15: the line and the dated sentence');
-    assert.ok(c15.every((sl) => slideText(sl).includes(`the uploaded client statement as on ${SHOWN}, the date the analyst typed`)), 'C-15: the heading names the typed date');
+    // CR-0038: C-15 and C-17 count the uploaded statements with their date; the fund's name and the word for the date stay on
+    // screen, in the workbook and on C-07.
+    assert.ok(c15.length === 1 && c15.every((sl) => slideText(sl).includes(`1 holding is read from an uploaded statement (${SHOWN}).`) && !slideText(sl).includes('gives no date')), slideText(c15[0]!));
     assert.ok(!text.includes('date not stated') && !text.includes(LT_UPLOAD_DATES_TEXT) && !text.includes('the only data with a recorded date'), 'no undated sentence in the deck');
   });
 });

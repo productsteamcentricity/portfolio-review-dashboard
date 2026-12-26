@@ -13,7 +13,7 @@ import { AMC_CAP_PCT, amcHouseNames, computeAmc } from '../../../app/src/engine/
 import { AMC_NOT_GIVEN_LABEL, buildAmcVM } from '../../../app/src/views/amc.ts';
 import type { AmcVM } from '../../../app/src/views/overlap-vm.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
-import { bookEdges, C11_LAYOUT, c11HousesPerSlide, c11Included, renderC11 } from '../../../app/src/exports/pptx/components/C-11-amc-allocation.ts';
+import { bookEdges, C11_LAYOUT, C11_NOT_DRAWN, c11HousesPerSlide, c11Included, renderC11 } from '../../../app/src/exports/pptx/components/C-11-amc-allocation.ts';
 import { colour } from '../../../app/src/exports/pptx/chrome.ts';
 import { flowBlocks } from '../../../app/src/exports/pptx/paginate.ts';
 import type { Slide } from '../../helpers/slide-inventory.ts';
@@ -65,6 +65,16 @@ describe('C-11 AMC allocation', () => {
     assert.deepEqual(inv.slides[0]!.charts[0]!.pointColours.map((x) => x === colour('negative').replace('#', '')), [true, true, true, true, false, false]);
     assert.ok(footOf(inv.slides[0]!).includes(`Per-AMC cap = ${vm.cap.text};`) && vm.cap.text!.startsWith('18.5'), footOf(inv.slides[0]!));
     assert.ok(footOf((await draw(vmOf(40))).inv.slides[0]!).includes('; no fund house is above it.'));
+  });
+
+  test('a book with no share at all (every house of nil or negative value): the slide says the chart is not drawn, no deck refuses', async () => {
+    const vm = vmOf(AMC_CAP_PCT);
+    const none = { ...vm, rows: vm.rows.map((r) => ({ ...r, capStatus: null, pct: { ...r.pct, shown: { kind: 'missing', status: 'NOT APPLICABLE', reason: 'invented' } } })) } as unknown as AmcVM;
+    const { inv } = await draw(none);
+    assert.deepEqual([inv.slides.length, inv.slides[0]!.charts.length], [1, 0]);
+    assert.equal(inv.slides[0]!.shapes.find((o) => o.name === 'C-11 chart empty')!.text, C11_NOT_DRAWN);
+    assert.ok(footOf(inv.slides[0]!).includes('Not drawn, no share known: Bravo, Alpha'), footOf(inv.slides[0]!));
+    assertContentArea(inv.slides[0]!);
   });
 
   test('a client scope (no cap test): shares only, no cap in words, no red bar', async () => {
