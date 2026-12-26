@@ -113,6 +113,8 @@ import { C11_LAYOUT } from '../../app/src/exports/pptx/components/C-11-amc-alloc
 import { C09_SIZES, C10_SIZES, ENTITY_LAYOUT } from '../../app/src/exports/pptx/components/C-09-client-allocation.ts';
 import { C13_LAYOUT, C13_SIZES, renderC13 } from '../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
 import closingPicture from '../../app/src/config/closing-picture.json' with { type: 'json' };
+import { C01_LAYOUT } from '../../app/src/exports/pptx/components/C-01-cover.ts';
+import { C06_LAYOUT } from '../../app/src/exports/pptx/components/C-06-closing.ts';
 import { C03_LAYOUT } from '../../app/src/exports/pptx/components/C-03-section-divider.ts';
 import { C05_SIZES } from '../../app/src/exports/pptx/components/C-05-disclaimer.ts';
 import { C02_LAYOUT, C02_SIZES } from '../../app/src/exports/pptx/components/C-02-title.ts';
@@ -136,7 +138,8 @@ import { C45_LAYOUT, C45_SIZES } from '../../app/src/exports/pptx/components/C-4
 type Tokens = { font: string; colour: Record<string, string>; category: Record<string, string>; liquidity: Record<string, string>; type: Record<string, number> };
 const TOKENS = JSON.parse(fs.readFileSync(path.join(REPO, 'app', 'src', 'config', 'tokens.json'), 'utf8')) as Tokens;
 const FACE = TOKENS.font.split(',')[0]!.trim();
-const T = TOKENS.type;
+// CR-0037: the client deck's own sizes are in deck-tokens.json, beside tokens.json (CR-0035)
+const T: Record<string, number> = { ...TOKENS.type, ...(JSON.parse(fs.readFileSync(path.join(REPO, 'app', 'src', 'config', 'deck-tokens.json'), 'utf8')) as Tokens).type };
 const hex = (token: string): string => TOKENS.colour[token]!.slice(1).toUpperCase();
 
 // ---- the family ---------------------------------------------------------------------------------------------------------
@@ -247,8 +250,9 @@ function roleSize(comp: string, name: string, kind: Shape['kind'], r: RunInfo): 
   if (n === 'C-07 verdict text') return r.bold ? { role: 'verdict label (insightLabel)', sizes: [T.insightLabel!] } : { role: 'verdict sentence (§3, no token)', sizes: [DOC_ONLY.verdictSentence!] };
   if (n === 'C-07 attention N') return r.bold ? { role: 'attention diagnosis (§3, no token)', sizes: [DOC_ONLY.attentionDiagnosis!] } : { role: 'attention evidence (§3, no token)', sizes: [DOC_ONLY.attentionEvidence!] };
   if (/ (label|panel title|section label|heading)$/.test(n)) return { role: 'panelHeading', sizes: [T.panelHeading!] };
-  if (n === 'C-01 cover text') return { role: 'title slide (titleSlideName; the report name titleSlideReport, §2.2)', sizes: [T.titleSlideName!, T.titleSlideReport!] };
-  if (n === 'C-03 divider title' || n === 'C-06 closing text') return { role: 'divider title (dividerTitle)', sizes: [T.dividerTitle!] };
+  if (n === 'C-01 cover text') return { role: 'cover (coverTitle, coverName, coverDate; CR-0037)', sizes: [T.coverTitle!, T.coverName!, T.coverDate!] };
+  if (n === 'C-03 divider title') return { role: 'divider title (dividerTitleLarge, dividerTitle; CR-0037)', sizes: [T.dividerTitleLarge!, T.dividerTitle!] };
+  if (n === 'C-06 closing text') return { role: 'closing words (closingText; CR-0037)', sizes: [T.closingText!] };
   if (comp === 'C-13' && / bullets$/.test(n)) return { role: 'narrative observation body (§2.2 Q-44, no token)', sizes: [10, 10.5, 11] };
   if (/ insight text$/.test(n)) return r.bold ? { role: 'insight label (insightLabel)', sizes: [T.insightLabel!] } : { role: 'insight sentence (insightText)', sizes: [T.insightText!] }; // W-187
   if (/ (bullets|empty|placeholder|none)$/.test(n)) return { role: 'body', sizes: [T.body!] };
@@ -318,7 +322,7 @@ const DECLARED_ELSEWHERE: string[] = ['C-02 | C-02 family label', 'C-09 | C-09 m
 // drawn and checked against C02_SIZES in tests/exports/pptx/c02-title.test.ts (cases (a), (b) and the W-118a block).
 type Layering = ReadonlyArray<{ readonly under: string; readonly over: readonly string[]; readonly contained: boolean }>;
 /** Declared layering by component (§8 item 5). C-08's entries name the chrome too, which every content slide has. */
-const DECLARED_LAYERING: Readonly<Record<string, Layering>> = { 'C-03': C03_LAYOUT.layering, 'C-08': C08_LAYOUT.layering, 'C-11': C11_LAYOUT.layering };
+const DECLARED_LAYERING: Readonly<Record<string, Layering>> = { 'C-01': C01_LAYOUT.layering, 'C-03': C03_LAYOUT.layering, 'C-06': C06_LAYOUT.layering, 'C-08': C08_LAYOUT.layering, 'C-11': C11_LAYOUT.layering };
 /** Declared text-box budgets (§8 item 7, decision D10). PINNED: the components pinned at this deck set's largest count. */
 /**
  * W-134 (D87 (1), the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): C-13's budget in
@@ -655,7 +659,7 @@ describe('AC-20 tables and pictures', () => {
 
   test('pictures: only the supplied logo and the closing slide\'s photograph (D207); every image part and what references it', async () => {
     const logos = pageLogos();
-    const logoBytes = [...logos, closingPicture].map((l) => Buffer.from(l.dataUri.replace(/^data:image\/\w+;base64,/, ''), 'base64'));
+    const logoBytes = [...logos.flatMap((l) => [l.dataUri, ...(l.darkUri ? [l.darkUri] : [])]), closingPicture.dataUri].map((u) => Buffer.from(u.replace(/^data:image\/\w+;base64,/, ''), 'base64'));
     const referers = new Set<string>();
     for (const d of await DECKS()) {
       const pkg = readPackage(d.bytes);
@@ -678,8 +682,8 @@ describe('AC-20 tables and pictures', () => {
       assert.deepEqual(d.inv.backgroundPictures, [], `${d.label}: no background picture on a master or layout`);
       for (const s of d.inv.slides) assert.ok(![...s.xml.matchAll(/<p:bg>[\s\S]*?<\/p:bg>/g)].some((m) => m[0].includes('<a:blip')), `${d.label} slide ${s.index}: no background picture`);
     }
-    // The cover (C-01) draws its artwork as native shapes today: no artwork is supplied (frame-build opts.artwork null).
-    assert.deepEqual(uniq([...referers]), ['C-02 placeholder logo', 'C-03 placeholder logo', 'C-05 chrome logo', 'C-06 C-06 photograph', 'C-06 placeholder logo', 'C-07 chrome logo', 'C-08 chrome logo', 'C-09 chrome logo', 'C-10 chrome logo', 'C-11 chrome logo', 'C-12 chrome logo', 'C-13 chrome logo', 'C-14 chrome logo',
+    // The cover (C-01) draws its artwork as native shapes; its one picture is the logo, in the form for a white ground (CR-0037).
+    assert.deepEqual(uniq([...referers]), ['C-01 placeholder logo', 'C-02 placeholder logo', 'C-03 placeholder logo', 'C-05 chrome logo', 'C-06 C-06 photograph', 'C-06 placeholder logo', 'C-07 chrome logo', 'C-08 chrome logo', 'C-09 chrome logo', 'C-10 chrome logo', 'C-11 chrome logo', 'C-12 chrome logo', 'C-13 chrome logo', 'C-14 chrome logo',
       'C-15 chrome logo', 'C-16 chrome logo', 'C-17 chrome logo', 'C-18 chrome logo', 'C-19 chrome logo', 'C-20 chrome logo', 'C-21 chrome logo', 'C-22 chrome logo', 'C-24 chrome logo', 'C-25 chrome logo', 'C-35 chrome logo', 'C-44 chrome logo', 'C-45 chrome logo']); // W-176; CR-0020
   });
 });
@@ -743,6 +747,7 @@ describe('AC-20 fonts and sizes', () => {
     // Known answers (D9): C-07 is dense; the declared roles resolve to the sizes built.
     assert.equal(C07_SIZES.dense, true);
     assert.deepEqual([T.kpiValue, T.dense, T.insightLabel, T.insightText, T.body, T.titleSlideName, T.dividerTitle, T.titleSlideReport], [13.5, 8, 8.5, 9.5, 9, 54, 40, 28]);
+    assert.deepEqual([T.dividerTitleLarge, T.coverTitle, T.coverName, T.coverDate, T.closingText], [53, 44, 28, 16, 70], 'CR-0037: the client deck\'s measured sizes');
     // W-120: C-02 declares its three roles; the family label at titleSlideName, the report name and the date at titleSlideReport.
     assert.deepEqual(C02_SIZES.roles, { 'C-02 report name': 'titleSlideReport', 'C-02 family label': 'titleSlideName', 'C-02 date': 'titleSlideReport' });
   });
@@ -779,6 +784,8 @@ describe('AC-20 geometry: the slide, the content area, overlaps, placeholders', 
         const comp = compOfSlide(s);
         for (const sh of s.shapes) {
           const b = box(sh);
+          // CR-0037: the cover's three circles run off the upper left, as the client deck's own; nothing else may
+          if (comp === 'C-01' && /^C-01 (gold|tan|white) circle$/.test(sh.name)) { assert.ok(b.r > 0 && b.b > 0 && b.r <= 960 && b.b <= 540); continue; }
           assert.ok(b.l >= -EPS && b.t >= -EPS && b.r <= 960 + EPS && b.b <= 540 + EPS, `${d.label} slide ${s.index} ${sh.name} (${sh.x}, ${sh.y}, ${sh.w} x ${sh.h}) runs off the slide`);
           if (PLACEHOLDER_SLIDES.has(comp) || comp === 'C-02' || isChrome(sh.name)) continue;
           if (b.l < 13 - EPS || b.r > 947 + EPS || b.t < 70 - EPS || b.b > 495 + EPS) out.push(`${comp} | ${roleName(sh.name)}`);
@@ -828,6 +835,7 @@ describe('AC-20 geometry: the slide, the content area, overlaps, placeholders', 
         assert.ok(!/<p:ph\b/.test(s.xml), `${d.label} slide ${s.index}: a placeholder`);
         for (const sh of s.shapes) {
           assert.ok(sh.w > 0 && sh.h > 0, `${d.label} slide ${s.index} ${sh.name}: zero size`);
+          if (sh.name === 'C-03 logo plate') { assert.equal(sh.layer, 'layout'); continue; } // the layout's rounded box behind the logo: a layout has no other rounded shape
           if (sh.hasText) assert.notEqual(sh.text.trim(), '', `${d.label} slide ${s.index} ${sh.name}: an empty text box`);
         }
       }

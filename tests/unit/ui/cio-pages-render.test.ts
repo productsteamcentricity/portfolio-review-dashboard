@@ -37,7 +37,7 @@ function storeOf(id: string): Store {
   const b = bookById(id as never);
   const store = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
   store.dispatch({ type: 'file-picked', fileName: `${id}.xlsx`, bytes: b.base });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   store.dispatch({ type: 'as-on', day: b.asOn.day });
   return store;
 }

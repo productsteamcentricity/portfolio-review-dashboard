@@ -118,7 +118,7 @@ function withPageBlocks<T>(run: () => T): T {
 export function storeOf(c: RepCase, bytes: Uint8Array): Store {
   const store = createStore({ wiring: uploadWiring(), prefs: memoryPrefs().prefs, logos: [] });
   store.dispatch({ type: 'file-picked', fileName: `${c.id}.xlsx`, bytes });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   if (store.get().upload.stage !== 'review') throw new Error(`${c.id}: the base file was not accepted: ${JSON.stringify(store.get().upload.error)}`);
   store.dispatch({ type: 'as-on', day: AS_ON.day });
   store.dispatch({ type: 'family-label', label: FAMILY });

@@ -13,29 +13,29 @@ const pie = (slices: Array<[string, number]>) => ({ charts: { asset: { slices: s
 const caps = (rows: Array<[string, number, string | null]>) => ({ marketCap: { rows: rows.map(([label, v, m]) => ({ label, pct: fig(v, `${v.toFixed(2)}%`, m) })) } }) as never;
 const LONG_DASH = /[–—]/;
 
-describe('asset (C-08): the risk profile bands 85, 60, 40 on the equity share', () => {
-  const cases: Array<[number, string]> = [[85, 'an aggressive'], [84.99, 'a growth-oriented'], [60, 'a growth-oriented'], [59.99, 'a balanced'], [40, 'a balanced'], [39.99, 'a conservative'], [0, 'a conservative']];
-  for (const [eq, words] of cases) {
-    test(`equity ${eq}%: ${words}`, () => {
-      const s = assetInsight(pie([['Equity', eq], ['Debt', 100 - eq]]), null)!;
-      assert.equal(s, `The portfolio reflects ${words} risk profile, with ${eq.toFixed(2)}% equity, ${(100 - eq).toFixed(2)}% debt.`);
-    });
-  }
-  test('every class whose name says equity counts (live /equity/i); a name of more than one capital keeps its case', () => {
-    const s = assetInsight(pie([['Equity', 50], ['Global Equity', 10], ['REITs/InvITs', 40]]), null)!;
-    assert.equal(s, 'The portfolio reflects a growth-oriented risk profile, with 50.00% equity, 10.00% Global Equity, 40.00% REITs/InvITs.');
+describe('asset (C-08): the profile the analyst chose, never one read off the equity share (CR-0037)', () => {
+  test('no profile chosen: the mix alone at any equity share; a chosen one is named, whatever the mix', () => {
+    for (const eq of [100, 85, 60, 40, 0]) {
+      const p = pie([['Equity', eq], ['Debt', 100 - eq]]);
+      const mix = `${eq.toFixed(2)}% equity, ${(100 - eq).toFixed(2)}% debt.`;
+      assert.equal(assetInsight(p, null, null), `The portfolio holds ${mix}`);
+      assert.equal(assetInsight(p, null, 'Growth'), `The portfolio is reviewed against the Growth risk profile, with ${mix}`);
+    }
+  });
+  test('a class name of more than one capital keeps its case', () => {
+    assert.equal(assetInsight(pie([['Equity', 50], ['Global Equity', 10], ['REITs/InvITs', 40]]), null, null), 'The portfolio holds 50.00% equity, 10.00% Global Equity, 40.00% REITs/InvITs.');
   });
   test('the market-cap mix of the equity looked through; a partial share said once in words', () => {
-    const full = assetInsight(pie([['Equity', 100]]), caps([['Large Cap', 60, null], ['Mid Cap', 25, null], ['Small Cap', 15, null]]))!;
-    assert.equal(full, 'The portfolio reflects an aggressive risk profile, with 100.00% equity. Market-cap mix: Large 60.00%, Mid 25.00%, Small 15.00%.');
-    const part = assetInsight(pie([['Equity', 100]]), caps([['Large Cap', 60, 'p'], ['Others', 40, 'p']]))!;
+    const full = assetInsight(pie([['Equity', 100]]), caps([['Large Cap', 60, null], ['Mid Cap', 25, null], ['Small Cap', 15, null]]), null)!;
+    assert.equal(full, 'The portfolio holds 100.00% equity. Market-cap mix: Large 60.00%, Mid 25.00%, Small 15.00%.');
+    const part = assetInsight(pie([['Equity', 100]]), caps([['Large Cap', 60, 'p'], ['Others', 40, 'p']]), null)!;
     assert.ok(part.endsWith('Market-cap mix (partial coverage): Large 60.00%, Others 40.00%.'), part);
   });
   test('no slice, or a slice without a figure: no sentence (never a guessed figure)', () => {
-    assert.equal(assetInsight(pie([]), null), null);
+    assert.equal(assetInsight(pie([]), null, null), null);
     const p = pie([['Equity', 50]]) as unknown as { charts: { asset: { slices: Array<{ pct: { display: { text: string } } }> } } };
     p.charts.asset.slices[0]!.pct.display.text = MISSING_MARKER;
-    assert.equal(assetInsight(p as never, null), null);
+    assert.equal(assetInsight(p as never, null, null), null);
   });
 });
 
@@ -99,6 +99,6 @@ describe('overlap (C-17): the highest pair of the matrix', () => {
     assert.equal(overlapInsight(ov([[100, null], [null, 100]]), 'RO'), 'No fund pair shows material overlap.');
   });
   test('no long dash in any sentence (D-029)', () => {
-    for (const s of [overlapInsight(ov([[100, 5], [5, 100]]), 'RB'), assetInsight(pie([['Equity', 70], ['Debt', 30]]), null)]) assert.ok(!LONG_DASH.test(s!), s!);
+    for (const s of [overlapInsight(ov([[100, 5], [5, 100]]), 'RB'), assetInsight(pie([['Equity', 70], ['Debt', 30]]), null, null)]) assert.ok(!LONG_DASH.test(s!), s!);
   });
 });

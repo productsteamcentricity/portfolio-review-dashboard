@@ -26,6 +26,7 @@ import { computeAssetAllocation, computeLiquidity } from '../engine/aggregate/al
 import { computeTotals, isIncluded } from '../engine/aggregate/totals.ts';
 import { isDirectEquityProduct } from '../engine/match/resolve-holdings.ts';
 import { isCommodityHolding } from '../engine/classify/commodity.ts';
+import { profileNameOf } from './profile-choice.ts'; // CR-0037
 import { formatDay } from '../engine/dates.ts';
 import { sleeveXirr } from '../engine/returns/sleeve-xirr.ts';
 import { swotOf, swotShown, type SwotBook, type SwotHolding, type SwotMode, type SwotPerfBucket, type SwotResult, type SwotShown, type SwotWeight } from '../observations/swot.ts';
@@ -39,6 +40,8 @@ export type SwotInputs = {
   performance: PerformanceResult | null;
   irrReturns: ReviewReturns | null;
   mode: SwotMode;
+  /** The risk profile chosen for the review (an index of IPS_PROFILES); left out or null: none, and the glance names none. */
+  profile?: number | null;
 };
 
 export type SwotVM = {
@@ -199,6 +202,7 @@ export function glanceBookOf(inp: Omit<SwotInputs, 'mode'>, scope: ScopeLookthro
   const amc = scope && scope.amc.capPct !== null && scope.amc.bookHoldings > 0 ? scope.amc : null;
   const ng = amc?.notGiven ?? null;
   return {
+    profile: profileNameOf(inp.profile),
     assets, products: [...products].map(([k, cmv]) => ({ k, cmv })), totalCmv: total,
     mcap: eq ? components(eq.marketCap) : null,
     debt: debt ? { ytm: num(debt.ytm.value), modDur: num(debt.modifiedDuration.value), highGradePct: components(debt.ratings).filter((r) => /sov|aaa|a1\+/i.test(r.k)).reduce((s, r) => s + r.pct, 0) } : null,

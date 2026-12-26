@@ -5,12 +5,17 @@ import type { Store } from '../../app/src/ui/store.ts';
 import { deckInputsOf } from '../../app/src/ui/store.ts';
 import type { LegacyHost } from '../fixtures/make-books.ts';
 import { amcInsight, assetInsight, equityInsight, overlapInsight } from '../../app/src/views/insights.ts';
+import { profileNameOf } from '../../app/src/views/profile-choice.ts';
 import { deckLookthroughOf, deckOverlapSelection } from '../../app/src/views/deck-picker-vm.ts';
 import { equityVM } from '../../app/src/views/lookthrough.ts';
 import { screenLookthroughOptions } from '../../app/src/exports/pptx/screen-deck.ts';
 import { buildAmcVM } from '../../app/src/views/amc.ts';
 import { buildOverlapVM } from '../../app/src/views/overlap.ts';
 import { selectOverlap } from '../../app/src/engine/overlap.ts';
+
+/** CR-0037 (the owner's brief): the live sentence words a risk profile from the equity share; the new build names only the one the
+ * analyst chose, none here. The rest of the sentence (every class and share, the market-cap mix) is compared as it stands. */
+export const withoutLiveProfile = (s: string | null): string | null => s === null ? null : s.replace(/^The portfolio reflects an? (?:aggressive|growth-oriented|balanced|conservative) risk profile, with /, 'The portfolio holds ');
 
 export type Sentences = { asset: string | null; amc: string | null; equity: string | null; overlap: string | null };
 
@@ -53,7 +58,7 @@ export function newInsights(store: Store, mode: 'RO' | 'RB'): Sentences {
     ? buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: deckOverlapSelection(x, inp.overlap), thresholdPct: inp.overlap.thresholdPct }), holdings: inp.review.holdings, unit: inp.review.displayUnit })
     : null;
   return {
-    asset: assetInsight(inp.overview, eq),
+    asset: assetInsight(inp.overview, eq, profileNameOf(store.get().ipsProfile)),
     amc: x && amcVM ? amcInsight(x.amc, amcVM, mode) : null,
     equity: x && eq ? equityInsight(eq, x.equity.sectorTop3.keys[0] ?? null) : null,
     overlap: ov ? overlapInsight(ov, mode) : null,

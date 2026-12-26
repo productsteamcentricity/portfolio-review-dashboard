@@ -76,7 +76,7 @@ async function frameDeck(c: Composition, rules: AnyRule[], edits: Record<string,
     'C-13': c13Renderer(vm, 'Family', '31 Oct 2026', cambria),
   };
   const r = await buildSelectedDeck(M, { scope: 'full' }, {
-    title: 'Synthetic Family Portfolio review', logo: null, artwork: null, coverText: null, mode: 'preview', previewMarker: MARKER,
+    title: 'Synthetic Family Portfolio review', logo: null, mode: 'preview', previewMarker: MARKER,
     disclaimer: { text: 'Synthetic approved disclaimer.', source: 'synthetic' }, content, now: NOW,
   }, lib);
   assert.equal(r.kind, 'deck');

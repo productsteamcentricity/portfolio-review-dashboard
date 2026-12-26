@@ -80,7 +80,7 @@ async function frameDeck(c: Composition, rules: AnyRule[], edits: Record<string,
     ...(withC14 ? { 'C-14': c14Renderer({ composition: { ...c, swot: { ...c.swot, O: { pointers: [{ observationId: 'synthetic', text: 'A synthetic opportunity pointer.' }], empty: false } } }, vm, rules: RULES, narrativeIds: p.narrativeIds, observationsInDeck: true }, 'Family', '31 Oct 2026', cambria) } : {}),
   };
   const r = await buildSelectedDeck(M, { scope: 'full' }, {
-    title: 'Synthetic Family Portfolio review', logo: null, artwork: null, coverText: null, mode: 'preview', previewMarker: MARKER,
+    title: 'Synthetic Family Portfolio review', logo: null, mode: 'preview', previewMarker: MARKER,
     disclaimer: { text: 'Synthetic approved disclaimer.', source: 'synthetic' }, content, now: NOW,
   }, lib);
   assert.equal(r.kind, 'deck');

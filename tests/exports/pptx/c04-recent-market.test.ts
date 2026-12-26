@@ -24,7 +24,7 @@ import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { pngDataUri } from './sample-vm.ts';
 import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
 import { slideInventory, type Shape, type Slide } from '../../helpers/slide-inventory.ts';
-import { assertContentArea, deckOf, MARKER } from './sheet-deck.ts';
+import { asPrinted, assertContentArea, MARKET_AREA, deckOf, MARKER } from './sheet-deck.ts';
 
 const lib = loadPptxGenJS();
 const read = readMarketData(RAW);
@@ -148,9 +148,9 @@ test('1. the block holds the two slides last, every cell, arrow, bullet, bold an
 
 test('2. the full deck: eight Market Update slides in order, the two last; a native table with every cell and arrow; bullets, sources and note as runs; no picture', async () => {
   const { out, slides, market } = await screenDeck(reviewedStore().store);
-  assert.deepEqual(out.slideIds.slice(0, 4), ['C-01', 'C-02', 'C-03:market-update', 'C-04']);
+  assert.deepEqual(out.slideIds.slice(0, 3), ['C-01', 'C-03:market-update', 'C-04']);
   assert.deepEqual(market.map(titleOf), ['EQUITY UPDATE', 'EQUITY UPDATE', 'DEBT UPDATE', 'COMMODITY UPDATE', 'COMMODITY UPDATE', 'OVERALL MARKET UPDATE', TITLE, TITLE]);
-  assert.deepEqual(slides.slice(3, 11).map((s) => s.index), market.map((s) => s.index), 'the eight follow the divider, one after the other');
+  assert.deepEqual(slides.slice(2, 10).map((s) => s.index), market.map((s) => s.index), 'the eight follow the divider, one after the other');
   const [r7, r8] = [market[6]!, market[7]!];
   const T = tableOf(r7);
   assert.equal(r7.tables.length, 1, 'one PowerPoint table');
@@ -166,27 +166,27 @@ test('2. the full deck: eight Market Update slides in order, the two last; a nat
   assert.ok(T.rows.flat().every((c) => c.runs.every((r) => r.size === 16)), 'the owner\'s 16 pt in a normal month');
   // bullets, sources, note
   const bul7 = named(r7, 'C-04 bullets')[0]!;
-  assert.deepEqual(paraMarks(spXml(r7, bul7.name)), KB1, 'slide 7: the two bullets');
+  assert.deepEqual(paraMarks(spXml(r7, bul7.name)), KB1.map(asPrinted), 'slide 7: the two bullets');
   assert.equal((spXml(r7, bul7.name).match(/<a:buChar char="&#x2022;"/g) ?? []).length, 2);
   const texts = named(r7, 'C-04 text');
   const src = texts.find((o) => o.text.startsWith('Source'))!;
   const note = texts.find((o) => o.text.startsWith('*Data'))!;
-  assert.deepEqual(src.text.split('\n'), KSRC, 'the three source lines');
+  assert.deepEqual(src.text.split('\n'), KSRC.map(asPrinted), 'the three source lines');
   assert.ok(src.runs.every((r) => r.size === 10) && src.x < 40 && src.y + src.h > 470, 'small, at the lower left');
-  assert.deepEqual(paraMarks(spXml(r7, note.name)), [KNOTE], 'the note, "th," raised');
+  assert.deepEqual(paraMarks(spXml(r7, note.name)), [asPrinted(KNOTE)], 'the note, "th," raised');
   assert.ok(note.runs.every((r) => r.italic) && /algn="r"/.test(spXml(r7, note.name)) && note.x > 600 && note.y > 460, 'in italics at the lower right');
   const bul8 = named(r8, 'C-04 bullets')[0]!;
-  assert.deepEqual(paraMarks(spXml(r8, bul8.name)), KB2, `slide 8: the eight bullets with their ${boldRuns(KB2)} bold and 5 raised runs`);
+  assert.deepEqual(paraMarks(spXml(r8, bul8.name)), KB2.map(asPrinted), `slide 8: the eight bullets with their ${boldRuns(KB2)} bold and 5 raised runs`);
   assert.equal((spXml(r8, bul8.name).match(/<a:buChar char="&#x2022;"/g) ?? []).length, 8, 'eight bullet paragraphs');
-  assert.ok(/<a:spcAft><a:spcPts val="1400"\/>/.test(spXml(r8, bul8.name)), 'a gap between bullets');
+  assert.ok(/<a:spcAft><a:spcPts val="1600"\/>/.test(spXml(r8, bul8.name)), 'a gap between bullets');
   assert.ok(bul8.runs.filter((r) => r.superscript).every((r) => r.text === 'th') && bul8.runs.filter((r) => r.superscript).length === 5);
   for (const s of [r7, r8]) {
-    assertContentArea(s);
+    assertContentArea(s, MARKET_AREA);
     assertNoOverlap(s);
     assert.equal(s.shapes.filter((o) => o.kind === 'picture').length, 0, 'no picture (no logo in this deck)');
     assert.equal(s.charts.length, 0, 'no chart');
     assert.ok(s.xml.includes(MARKER), 'the preview marker');
-    assert.deepEqual(s.shapes.filter((o) => o.name === 'chrome footnote').map((o) => o.text), ['Market update as of December 2026'], 'D201');
+    assert.deepEqual(s.shapes.filter((o) => o.name === 'chrome footnote'), [], 'CR-0037: no footnote, as the client deck');
     assert.equal(s.shapes.find((o) => o.name === 'chrome title')?.text ?? titleOf(s), TITLE);
   }
   // with a logo: the logo is the only picture of either slide
@@ -223,7 +223,7 @@ test('3. an edited cell, a changed arrow and an edited bullet reach the deck thr
   assert.equal(T.body[3]![5], '0.10%|Dr', 'an added arrow');
   assert.equal(T.body[0]![2], '7.90%|-', 'a removed arrow');
   const b8 = paraMarks(spXml(market[7]!, named(market[7]!, 'C-04 bullets')[0]!.name));
-  assert.deepEqual(b8, [...KB2.slice(0, 7), 'W196 edited **bullet** on 4^th^ Dec', 'a bullet added on screen'], 'the untouched bullets keep their runs');
+  assert.deepEqual(b8, [...KB2.slice(0, 7).map(asPrinted), 'W196 edited **bullet** on 4^th^ Dec', 'a bullet added on screen'], 'the untouched bullets keep their runs');
   // Reset this slide
   store.dispatch({ type: 'market-reset', index: 6 });
   assert.deepEqual((at()[6]!.slide as RecentTableSlide).rows.map((r) => [...r.labels, ...r.values.map(cellOf)]), KROWS, 'reset: the slide as built in');
@@ -303,12 +303,12 @@ test('6. fitting: every text half as long again fits at or above the floor; far 
   const lg = await renderDeck(recentOnly(long));
   const words = lg.inv.slides.flatMap((s) => [...s.shapes.map((o) => o.text), ...s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text)))]).join('\n');
   for (const s of lg.inv.slides) {
-    assertContentArea(s);
+    assertContentArea(s, MARKET_AREA);
     assertNoOverlap(s);
     for (const o of s.shapes) for (const r of o.runs) assert.ok(r.size === null || r.size >= C04_FLOOR_PT, `${o.name}: ${r.size} pt`);
   }
   const t7 = long[0] as RecentTableSlide;
-  for (const t of [t7.rows[3]!.labels[1]!, t7.sources[2]!, plainOf((long[1] as RecentBulletsSlide).bullets[1] as MarketRich), plainOf(t7.bullets[1]!)]) assert.ok(words.includes(t), `nothing cut: ${t.slice(0, 30)}`);
+  for (const t of [t7.rows[3]!.labels[1]!, t7.sources[2]!, plainOf((long[1] as RecentBulletsSlide).bullets[1] as MarketRich), plainOf(t7.bullets[1]!)]) assert.ok(words.includes(asPrinted(t)), `nothing cut: ${t.slice(0, 30)}`);
   const sizes = lg.inv.slides.flatMap((s) => s.shapes.flatMap((o) => o.runs.map((r) => r.size ?? 99)));
   assert.ok(Math.min(...sizes) >= C04_FLOOR_PT, `smallest ${Math.min(...sizes)} pt`);
   const huge = copy(S7());

@@ -57,7 +57,7 @@ async function run(b: BookInput): Promise<NewRun> {
   const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos });
   store.dispatch({ type: 'logo', logo: logos[0]! });
   store.dispatch({ type: 'file-picked', fileName: `${b.id}.xlsx`, bytes: b.base });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   if (store.get().upload.stage !== 'review') throw new Error(`${b.id}: the base file was not accepted: ${JSON.stringify(store.get().upload.error)}`);
   store.dispatch({ type: 'as-on', day: b.asOn.day });
   store.dispatch({ type: 'family-label', label: b.family });

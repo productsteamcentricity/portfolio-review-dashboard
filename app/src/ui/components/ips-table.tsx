@@ -17,16 +17,20 @@ import { categoryText, IPS_LIMIT_CEILING, limitProblem, type Band, type Category
 import { UNIT_WORD, type IpsKey } from '../../engine/ips-rows.ts';
 import { IPS_ROWS } from '../../engine/ips.ts';
 import { Group } from './group.tsx';
+import { ProfileSelect } from './review-choices.tsx'; // CR-0037
+import { NO_PROFILE_LINE, type ProfileChoice } from '../../views/profile-choice.ts';
 import { NotesFold } from './notes-fold.tsx';
 
 export function IpsSection({ store, state }: { store: Store; state: AppState }) {
   const review = state.review;
   const lt = state.lookthrough.result;
-  const vm = useMemo(() => (review === null ? null : ipsVMOf({ review, lookthrough: lt, choice: state.cost, erTable: readBlock('MF_ER_TABLE'), profile: state.ipsProfile, overrides: state.ipsAdjust.overrides })),
+  const vm = useMemo(() => (review === null || state.ipsProfile === null ? null : ipsVMOf({ review, lookthrough: lt, choice: state.cost, erTable: readBlock('MF_ER_TABLE'), profile: state.ipsProfile, overrides: state.ipsAdjust.overrides })),
     [review, lt, state.cost, state.ipsProfile, state.ipsAdjust.overrides]);
+  const pickProfile = (profile: ProfileChoice): void => store.dispatch({ type: 'ips-profile', profile });
+  if (review !== null && state.ipsProfile === null) return <IpsNoProfile onPick={pickProfile} notice={state.ipsAdjust.notice} />;
   if (vm === null) return <Group id="group-ips" title={IPS_TITLE}><p class="muted">{IPS_EMPTY}</p></Group>;
   return <IpsBlock vm={vm} notice={state.ipsAdjust.notice} on={{
-    profile: (profile) => store.dispatch({ type: 'ips-profile', profile }),
+    profile: pickProfile,
     plan: (plan) => store.dispatch({ type: 'cost-plan', plan }),
     limit: (key, band) => store.dispatch({ type: 'ips-limit', key, band }),
     category: (id, value) => store.dispatch({ type: 'ips-category', id, value }),
@@ -35,7 +39,8 @@ export function IpsSection({ store, state }: { store: Store; state: AppState }) 
 }
 
 export type IpsHandlers = {
-  profile(i: number): void; plan(p: CostPlan): void;
+  /** CR-0037: null takes the choice back. */
+  profile(i: ProfileChoice): void; plan(p: CostPlan): void;
   /** CR-0025: the analyst's own band (null: the profile's), own category target (null: the profile's), every value reset. */
   limit?(key: IpsKey, band: Band | null): void; category?(id: CategoryId, value: CategoryTarget | null): void; reset?(): void;
 };
@@ -157,15 +162,27 @@ export function PlanSwitch({ plan, on, label = 'Plan' }: { plan: CostPlan; on(p:
   );
 }
 
+/** CR-0037: no profile chosen: the choice alone, no band, actual or status. Hook-free. */
+export function IpsNoProfile({ onPick, notice = null }: { onPick(i: ProfileChoice): void; notice?: string | null }) {
+  return (
+    <Group id="group-ips" title={IPS_TITLE}>
+      <p>
+        <label class="field-label" for="ips-profile">Profile:</label>{' '}
+        <ProfileSelect id="ips-profile" value={null} onPick={onPick} describedBy="ips-no-profile" />
+      </p>
+      {notice ? <p class="muted" id="ips-reset-notice" role="status">{notice}</p> : null}
+      <p class="muted" id="ips-no-profile">{NO_PROFILE_LINE}</p>
+    </Group>
+  );
+}
+
 /** The IPS group. Hook-free, so a test renders it. */
 export function IpsBlock({ vm, on, notice = null }: { vm: IpsVM; on: IpsHandlers; notice?: string | null }) {
   return (
     <Group id="group-ips" title={IPS_TITLE} note={`${vm.label}, ${PLAN_WORD[vm.plan]} plan`}>
       <p>
         <label class="field-label" for="ips-profile">Profile:</label>{' '}
-        <select id="ips-profile" value={String(vm.profile)} onChange={(e) => on.profile(parseInt((e.currentTarget as HTMLSelectElement).value, 10))}>
-          {vm.profiles.map((p, i) => <option key={p} value={String(i)}>{p}</option>)}
-        </select>
+        <ProfileSelect id="ips-profile" value={vm.profile} onPick={on.profile} />
       </p>
       {notice ? <p class="muted" id="ips-reset-notice" role="status">{notice}</p> : null}
       <PlanSwitch plan={vm.plan} on={on.plan} />

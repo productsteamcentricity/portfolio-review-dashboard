@@ -53,12 +53,12 @@ describe('KI-020: the logo shows in the review bar at once', () => {
     const mem = memoryPrefs();
     const first = createStore({ wiring, prefs: mem.prefs, logos: [BUILT_IN] });
     first.dispatch({ type: 'logo', logo: BUILT_IN });
-    assert.equal(mem.raw.get('prd.next.v1.logo'), 'brand-a');
+    assert.equal(mem.raw.get('prd.next.v1.logo-2'), 'brand-a');
     assert.equal(createStore({ wiring, prefs: mem.prefs, logos: [BUILT_IN] }).get().logo, BUILT_IN);
     first.dispatch({ type: 'logo', logo: UPLOADED });
     const restored = createStore({ wiring, prefs: mem.prefs, logos: [BUILT_IN] }).get().logo;
     assert.deepEqual(restored && [restored.id, restored.dataUri, restored.widthPx, restored.heightPx], ['uploaded', UPLOADED.dataUri, 80, 10]);
     // A built-in id that this build does not carry restores nothing.
-    assert.equal(createStore({ wiring, prefs: memoryPrefs({ 'prd.next.v1.logo': 'gone' }).prefs, logos: [] }).get().logo, null);
+    assert.equal(createStore({ wiring, prefs: memoryPrefs({ 'prd.next.v1.logo-2': 'gone' }).prefs, logos: [] }).get().logo, null);
   });
 });

@@ -117,7 +117,7 @@ export async function runFamily(f: FamilyInput): Promise<FamilyRun> {
   const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos, screener: scr.port });
   store.dispatch({ type: 'logo', logo: logos[0]! });
   store.dispatch({ type: 'file-picked', fileName: f.baseName, bytes: f.base });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   store.dispatch({ type: 'as-on', day: AS_ON });
   if (store.get().upload.stage !== 'review') throw new Error(`the base file was not accepted: ${JSON.stringify(store.get().upload.error)}`);
   if (f.familyLabel !== undefined) store.dispatch({ type: 'family-label', label: f.familyLabel });
