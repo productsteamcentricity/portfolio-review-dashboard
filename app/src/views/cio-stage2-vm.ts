@@ -27,7 +27,8 @@ import { printedFindings, stage2Pages, STAGE2_PAGE_PURPOSE, STAGE2_PAGE_TITLES, 
 import type { Cell, ChartData, Column, EvidenceTable } from '../insights/pages-stage2-tables.ts';
 import { bpsNumber, date as dateText, money, moneyUnitOf } from '../insights/language/format.ts';
 import { evidenceTextLint } from '../insights/evidence-labels.ts';
-import { CIO_TAG, cioEvidenceFor, type CioEvidenceVM, type CioItemVM, type CioState, NO_CIO } from './cio-pages-vm.ts';
+import { CIO_TAG, cioEvidenceFor, profiled, type CioEvidenceVM, type CioItemVM, type CioState, NO_CIO } from './cio-pages-vm.ts';
+import { tablesWithoutProfile } from './no-profile-tables.ts';
 
 export const STAGE2_IDS: readonly Stage2PageId[] = ['quality', 'cost', 'debt', 'alternates'];
 /** The block's heading on screen ("CIO reading: <page title>"). */
@@ -49,6 +50,15 @@ export const S2_DECK_DEFAULT: Readonly<Record<S2Kind, boolean>> = { support: tru
 export type CioStage2 = { pages: Stage2Page[]; facts: PortfolioFacts; byId: ReadonlyMap<string, InsightFinding>; pool: InsightFinding[]; scopeKey: string; asOf: string };
 /** What the stage-2 adapter needs beyond the scope's stage-1 facts (the MF Analysis, the tax lots, the cost section's inputs). */
 export type CioStage2Extra = Omit<Stage2Input, 'facts'>;
+
+/** Pages of a review without a profile: none is named, and the tables hold the framework's own limits only. */
+export const withoutProfilePages = <T extends { evidence: { tables: EvidenceTable[] } }>(ps: readonly T[]): T[] =>
+  ps.map((p) => pageWithoutProfile({ ...p, evidence: { ...p.evidence, tables: tablesWithoutProfile(p.evidence.tables) } }));
+/** What a page is for, without a profile: the two introductions that speak of its limits (STAGE2_PAGE_PURPOSE). */
+const PURPOSE_NO_PROFILE: Readonly<Partial<Record<Stage2PageId, string>>> = {
+  cost: 'What the portfolio pays for its funds, and where a fee is paid twice or above the cheaper plan.',
+  debt: 'The credit, the maturities and the rate sensitivity of the debt, each issuer against the framework\'s own limit.',
+};
 
 const memo = new WeakMap<InsightRun, { key: string; out: CioStage2 }>();
 
@@ -82,7 +92,7 @@ export function cioStage2Of(r: { run: InsightRun; facts: PortfolioFacts }, extra
   const p2 = page2PageOf(core, state);
   const onPage1 = printedFindings([p1, p2], core);
   const made = stage2Pages({ run: core, stage2: s2, facts, onPage1 }, state);
-  const pages = facts.detail?.profile?.kind === 'value' ? made : pageWithoutProfile(made); // CR-0037: no profile chosen, none named
+  const pages = profiled(facts) ? made : withoutProfilePages(made);
   const byId = new Map<string, InsightFinding>();
   const add = (f: InsightFinding): void => { byId.set(f.id, f); for (const c of f.children ?? []) add(c); };
   for (const res of [...r.run.results, ...s2]) if (res.kind === 'fired') for (const f of res.findings) add(f);
@@ -303,7 +313,7 @@ export function cioStage2PageVM(b: CioStage2, id: Stage2PageId, st: CioState = N
     tables.push(tableVM(t));
   }
   return {
-    id, title: STAGE2_PAGE_TITLES[id], purpose: STAGE2_PAGE_PURPOSE[id], scopeKey: scope, asOf: b.asOf, sections, tables, fullTables: p.evidence.tables, links,
+    id, title: STAGE2_PAGE_TITLES[id], purpose: (profiled(b.facts) ? undefined : PURPOSE_NO_PROFILE[id]) ?? STAGE2_PAGE_PURPOSE[id], scopeKey: scope, asOf: b.asOf, sections, tables, fullTables: p.evidence.tables, links,
     charts: chartsOf(p, names, b.asOf, riskAsOf), chartData: p.evidence.charts,
     nothingOnly: sections.length === 1 && sections[0]!.kind === 'nothing',
     pointer: p.pointer ?? null,

@@ -17,7 +17,6 @@
 // points, the points table holds the rows of the points ticked; the first seven columns of a table are on screen, in the order
 // below, and the rest open under "More columns".
 
-import { pageWithoutProfile } from './profile-choice.ts'; // CR-0037
 import type { EvidenceClass, InsightFinding } from '../insights/finding.ts';
 import type { PortfolioFacts } from '../insights/facts.ts';
 import type { PageItem } from '../insights/language/pages-text.ts';
@@ -28,8 +27,8 @@ import type { Stage3Display } from '../insights/pages-stage3-tables.ts';
 import type { ChartData, EvidenceTable } from '../insights/pages-stage2-tables.ts';
 import { date as dateText, money, sharePct } from '../insights/language/format.ts';
 import { evidenceTextLint } from '../insights/evidence-labels.ts';
-import { CIO_TAG, cioEvidenceFor, type CioEvidenceVM, type CioItemVM, type CioState, NO_CIO } from './cio-pages-vm.ts';
-import { tableVM, type CioStage2, type S2ChartVM, type S2TableVM } from './cio-stage2-vm.ts';
+import { CIO_TAG, cioEvidenceFor, profiled, type CioEvidenceVM, type CioItemVM, type CioState, NO_CIO } from './cio-pages-vm.ts';
+import { tableVM, withoutProfilePages, type CioStage2, type S2ChartVM, type S2TableVM } from './cio-stage2-vm.ts';
 
 export const STAGE3_IDS: readonly Stage3PageId[] = ['lookthrough', 'liquidity', 'points', 'methodology'];
 /** The heading of the points on screen, on the slide and in the sheet (the page's own words, printStage3Page). */
@@ -66,7 +65,7 @@ export function cioStage3Of(b: CioStage2, input: () => Stage3Input, key = '', pe
   const run = runStage3Insights(f, input());
   const results = [...runAllInsights(f).results, ...runStage2Insights(f), ...run.results];
   const made = stage3Pages({ facts: f, stage3: run, results });
-  const pages = f.detail?.profile?.kind === 'value' ? made : pageWithoutProfile(made); // CR-0037: no profile chosen, none named
+  const pages = profiled(f) ? made : withoutProfilePages(made); // CR-0037
   const byId = new Map<string, InsightFinding>();
   const add = (x: InsightFinding): void => { byId.set(x.id, x); for (const c of x.children ?? []) add(c); };
   for (const r of results) if (r.kind === 'fired') for (const x of r.findings) add(x);

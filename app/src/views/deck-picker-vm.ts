@@ -75,9 +75,9 @@ export const PICKER_TITLE = 'Presentation';
 
 /** W-175: section 9's cost is the family's book (or one distributor's), so C-25 is drawn at the family scope only. */
 export const R_C25_SCOPE = 'Drawn for the family only: the cost analysis of section 9 is the family\'s book';
-/** W-180: the IPS compliance of section 2 is measured on the family's book, so C-12 is drawn at the family scope only. */
 /** CR-0037: nothing is tested against a profile nobody chose. */
 export const R_C12_PROFILE = 'Select the risk profile in section 1 first: nothing is tested against a profile that was not chosen';
+/** W-180: the IPS compliance of section 2 is measured on the family's book, so C-12 is drawn at the family scope only. */
 export const R_C12_SCOPE = 'Drawn for the family only: the IPS compliance of section 2 is measured on the family\'s book';
 /** W-181: section 5's MF Analysis is the family's equity funds, so C-18 and C-19 are drawn at the family scope only. */
 export const R_MFA_SCOPE = 'Drawn for the family only: the MF Analysis of section 5 is the family\'s equity funds';
