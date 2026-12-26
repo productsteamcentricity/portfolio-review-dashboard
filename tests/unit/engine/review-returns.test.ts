@@ -43,8 +43,11 @@ describe('returnsForReview', () => {
   test('each scope equals computeScopeReturns for it, with the default join', () => {
     for (const s of r.scopes) assert.deepEqual(s.result, computeScopeReturns(s.scope, irr, run.review.holdings), s.key);
     const family = r.scopes[0]!.result;
-    assert.equal(family.fund.xirr.kind, 'value', 'the family has a fund XIRR');
-    assert.equal(family.bench.xirr.kind, 'value', 'the family has a benchmark XIRR');
+    // CR-0036 item 8 (round 2): two holdings of this book have no transactions, so the total is under 90% cover: NA, with the reason
+    for (const x of [family.fund, family.bench]) {
+      assert.equal(x.gap, 'under-coverage');
+      assert.match(x.xirr.kind === 'missing' ? x.xirr.reason : '', /^its holdings with transactions hold \d+% of its value, under 90%$/);
+    }
     assert.ok(family.unassigned !== null, 'the family has the unassigned line (the file has a DISTRIBUTOR column)');
   });
 
@@ -120,13 +123,15 @@ describe('irr-matched: non-empty adviser scopes (gap 1)', () => {
     assert.deepEqual(m.scopes.map((s) => s.label), ['Family', 'Sample Client A', 'Sample Client B', 'Centricity', 'Other Distributor']);
   });
 
-  test('Centricity: fund XIRR 7.7634% and benchmark 5.8658% over A\'s Bluechip, three flows', () => {
+  test('Centricity: fund XIRR 7.7634% and benchmark 5.8658% of A\'s Bluechip, three flows; its total is under 90% cover, so NA', () => {
     const c = adviser('Centricity');
     assert.equal(c.reconciliation.reconciled, true);
-    const fund = num(c.fund.xirr, 'fund');
+    assert.deepEqual([c.fund.gap, c.bench.gap], ['under-coverage', 'under-coverage']);
+    const leaf = c.tree.find((n) => n.level === 'instrument')!;
+    const fund = num(leaf.fund.xirr, 'fund');
     assert.ok(Math.abs(fund - 7.7634) < 0.0005, `fund ${fund}`);
     assert.ok(Math.abs(npvAtEnd([[0, -10000], [366, -5000], [730, 17000]], fund / 100)) < 0.01, 'the rate solves the hand-worked equation');
-    const bench = num(c.bench.xirr, 'bench');
+    const bench = num(leaf.bench.xirr, 'bench');
     assert.ok(Math.abs(bench - 5.8658) < 0.0005, `bench ${bench}`);
     assert.ok(Math.abs(npvAtEnd([[0, -10000], [366, -5000], [730, 16500]], bench / 100)) < 0.01);
     assert.equal(c.fund.flows, 3);
@@ -166,9 +171,10 @@ describe('irr-matched: non-empty adviser scopes (gap 1)', () => {
     }
   });
 
-  test('Other Distributor: fund XIRR 1.1^(365/366) - 1 over A\'s Corporate Bond, no benchmark, the PMS without flows', () => {
+  test('Other Distributor: fund XIRR 1.1^(365/366) - 1 of A\'s Corporate Bond, no benchmark; with the PMS without flows its total is NA', () => {
     const o = adviser('Other Distributor');
-    assert.ok(Math.abs(num(o.fund.xirr, 'fund') - (1.1 ** (365 / 366) - 1) * 100) < 1e-6, 'fund');
+    assert.equal(o.fund.gap, 'under-coverage');
+    assert.ok(Math.abs(num(o.tree.find((n) => n.level === 'instrument')!.fund.xirr, 'fund') - (1.1 ** (365 / 366) - 1) * 100) < 1e-6, 'fund');
     assert.equal(o.bench.xirr.kind, 'missing');
     assert.equal(o.bench.gap, 'no-benchmark');
     assert.equal(o.fund.flows, 2);

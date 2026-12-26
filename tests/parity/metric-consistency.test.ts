@@ -9,12 +9,15 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deckDataInput } from '../fixtures/deck-data-book.ts';
+import { secondBook, secondInput } from '../fixtures/deck-data-book-2.ts';
 import { FILE_BLOCK_TEXT } from '../helpers/node-wiring.ts';
 import { htmlLines, screenLines, type Line } from '../helpers/screen-text.ts';
 import { EXPECTED_GAP, type Gap } from '../helpers/metric-gaps.ts';
-import { bookLines, deckLines, states, statementsOf, type Statement } from '../helpers/metric-statements.ts';
+import { benchmarksStated, bookLines, costStated, deckLines, states, statementsOf, totalsStated, type Statement } from '../helpers/metric-statements.ts';
 import { METRICS, metricsOf, type MetricId } from '../../app/src/metrics/metrics.ts';
 import type { Value } from '../../app/src/model/value.ts';
+import { bookBytes } from '../fixtures/make-books.ts';
+import { loadSheetJS } from '../helpers/sheetjs.ts';
 import { bookById } from './both-books.ts';
 import { same } from './both-dashboards.ts';
 import { newSide, readBook, readDeck, type Side } from './both-facts.ts';
@@ -25,7 +28,7 @@ const TABLE = JSON.parse(FILE_BLOCK_TEXT('refdata-MF_ER_TABLE')!) as never;
 const BOOKS: ReadonlyArray<readonly [string, () => BookInput]> = [
   ['deck-data-irr', () => deckDataInput('irr')], ['family-a', () => ({ ...bookById('family-a'), plan: [] })], ['sweep-1', () => ({ ...bookById('sweep-1'), plan: [] })],
 ];
-type Read = { metrics: Record<MetricId, Value<number>>; statements: Array<Statement & { side: 'live' | 'new' }>; sides: Record<'live' | 'new', Side> };
+type Read = { lines: Record<'live' | 'new', Line[]>; metrics: Record<MetricId, Value<number>>; statements: Array<Statement & { side: 'live' | 'new' }>; sides: Record<'live' | 'new', Side> };
 const cache = new Map<string, Promise<Read>>();
 const read = (id: string, input: () => BookInput): Promise<Read> => {
   if (!cache.has(id)) cache.set(id, (async () => {
@@ -40,7 +43,7 @@ const read = (id: string, input: () => BookInput): Promise<Read> => {
     const names = { names: [...new Set(held.map((h) => h.name!))], clients: [...new Set(held.map((h) => h.client!))] };
     const next = await readDeck(n.deck, names, newSide());
     for (const c of n.clientDecks) await readDeck(c.deck, names, next, c.client);
-    return { metrics, statements: (['new', 'live'] as const).flatMap((side) => statementsOf(lines[side]).map((x) => ({ ...x, side }))),
+    return { lines, metrics, statements: (['new', 'live'] as const).flatMap((side) => statementsOf(lines[side]).map((x) => ({ ...x, side }))),
       sides: { new: readBook(n.book, names, next), live: readBook(l.book, names, await readDeck(l.deck, names)) } };
   })());
   return cache.get(id)!;
@@ -70,6 +73,44 @@ describe('CR-0036: a metric states one value wherever it is printed', () => {
         assert.deepEqual(differ, []);
         assert.ok(compared > 500, `${side}: ${compared} compared`);
       }
+    });
+  }
+
+  /* round 2: three readings the metric list cannot hold, because each has a value a scope, a fund or a book may lack */
+  const oneValue = (xs: ReadonlyArray<{ key: string; value: string; place: string }>): string[] => {
+    const by = new Map<string, Map<string, string>>();
+    for (const x of xs) { const m = by.get(x.key) ?? new Map<string, string>(); if (!m.has(x.value)) m.set(x.value, x.place); by.set(x.key, m); }
+    return [...by].filter(([, m]) => m.size > 1).map(([k, m]) => `${k}: ${[...m].map(([v, p]) => `${v} (${p})`).join(' / ')}`);
+  };
+  for (const [id, input] of [['deck-data-partial', () => deckDataInput('partial')], ['deck-data-2-partial', () => secondInput('partial')], ['deck-data-2-irr', () => secondInput('irr')]] as const) {
+    test(`${id}: the XIRR of a total or a subtotal is one figure, or NA, on every sheet and screen of both`, async () => {
+      const { lines } = await read(id, input);
+      const all = (['new', 'live'] as const).flatMap((s) => totalsStated(lines[s]).map((x) => ({ ...x, place: `${s} ${x.place}` })));
+      assert.ok(new Set(all.map((x) => x.place.split(':')[0])).size >= 5 && new Set(all.map((x) => x.key)).size >= 5, `${all.length} read`);
+      if (/partial/.test(id)) assert.ok(all.some((x) => x.value === 'NA'), 'a total under 90% cover is among them');
+      assert.deepEqual(oneValue(all), []);
+    });
+  }
+  test('a fund is set against one index wherever its return is set against a benchmark, and the tracking table gives the same gap', async () => {
+    const { lines } = await read('deck-data-2-irr', () => secondInput('irr'));
+    const all = (['new', 'live'] as const).flatMap((s) => benchmarksStated(lines[s]).map((x) => ({ ...x, place: `${s} ${x.place}` })));
+    assert.ok(all.filter((x) => x.kind === 'index').length > 5 && all.some((x) => x.kind === 'gap'), `${all.length} read`);
+    assert.deepEqual(oneValue(all.filter((x) => x.kind === 'index')), []);
+    // the gap in basis points, from the table's exact figures or from the two printed ones: a basis point apart at most
+    const gaps = new Map<string, number[]>();
+    for (const x of all) if (x.kind === 'gap') gaps.set(x.key, [...(gaps.get(x.key) ?? []), Number(x.value)]);
+    assert.ok([...gaps.values()].some((g) => g.length > 1), 'a gap is stated twice');
+    assert.deepEqual([...gaps].filter(([, g]) => Math.max(...g) - Math.min(...g) > 1).map(([k, g]) => `${k}: ${g.join(', ')}`), []);
+  });
+  const none = (): BookInput => ({ ...secondInput('base'), id: 'no-ratio', base: bookBytes(loadSheetJS(), [{ ...secondBook()[0]!, name: 'Sample Unknown Opportunities Fund', amc: 'Sample House', cat: 'Thematic Fund' }]) });
+  const retail = (): BookInput => ({ ...secondInput('base'), id: 'retail', base: bookBytes(loadSheetJS(), secondBook().filter((r) => /Floating Rate|Value Fund|PSU Bank/.test(r.name))) });
+  for (const [id, input] of [['no-ratio', none], ['retail', retail], ['deck-data-2-irr', () => secondInput('irr')]] as const) {
+    test(`${id}: the portfolio cost and its rupees a year are one figure, or none, on every slide, sheet and screen of both`, async () => {
+      const { lines } = await read(id, input);
+      const all = (['new', 'live'] as const).flatMap((s) => costStated(lines[s]).map((x) => ({ ...x, place: `${s} ${x.place}` })));
+      for (const s of ['new', 'live']) assert.ok(all.some((x) => x.place.startsWith(s) && /IPS/.test(x.key)) && all.some((x) => x.place.startsWith(s) && /TOTAL/.test(x.key)), `${s}: ${all.map((x) => x.key).join('; ')}`);
+      assert.deepEqual(oneValue(all.map((x) => ({ ...x, key: x.unit }))), []);
+      if (id === 'no-ratio') assert.ok(all.every((x) => x.value === 'NA'), JSON.stringify(all));
     });
   }
 

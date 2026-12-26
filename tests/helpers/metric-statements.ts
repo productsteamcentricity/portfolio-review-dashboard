@@ -49,6 +49,71 @@ export function statementsOf(lines: readonly Line[]): Statement[] {
 /** A printed figure states a value when it is the value at the number of decimals printed. */
 export const states = (printed: string, value: number): boolean => { const dp = /\.(\d+)/.exec(printed)?.[1]!.length ?? 0; return Math.abs(Number(printed) - value) <= 0.5 * 10 ** -dp + 1e-9; };
 
+type Keyed = { key: string; value: string; place: string };
+const dp2 = (s: string | undefined): string => { const x = Number((s ?? '').replace(/%$/, '')); return s && Number.isFinite(x) ? x.toFixed(2) : 'NA'; };
+
+/** The XIRR of each scope and of each asset class of a client, from the client sheets and slides' Grand Total and asset rows, the
+ * Fund IRR sheet and the Analytics screen: 'NA' when none is printed. */
+export function totalsStated(lines: readonly Line[]): Keyed[] {
+  const out: Keyed[] = [];
+  let client = '';
+  for (const { place, text } of lines) {
+    const c = text.split(' | ').map((x) => x.trim());
+    if (place === 'sheet Fund IRR' || (/^screen/.test(place) && /^(?:Portfolio|Client|Asset class) \| /.test(text) && c.length >= 6)) {
+      const tree = c[1] === 'Tree' && c[0] === 'Family', live = place === 'sheet Fund IRR' && /^(?:Total Portfolio|Client|Asset)$/.test(c[0]!);
+      if (place === 'sheet Fund IRR' && !tree && !live) continue;
+      const [level, name, x] = tree ? [c[2]!, c[3]!, c[4]] : live ? [c[0]!, c[1]!, c[3]] : [c[0]!, c[1]!, c[2]];
+      if (/^(?:Portfolio|Total Portfolio)$/.test(level) && name === 'Total Portfolio') { client = ''; out.push({ key: 'family', value: dp2(x), place }); }
+      else if (level === 'Client') { client = name; if (tree || live) out.push({ key: client, value: dp2(x), place }); }
+      else if (/^Asset/.test(level) && client && (tree || live)) out.push({ key: `${client}, ${name}`, value: dp2(x), place });
+      else if (/^screen/.test(place) && level === 'Client') out.push({ key: name, value: dp2(x), place });
+      continue;
+    }
+    const sheet = /^sheet (Sample Client \w)$/.exec(place);
+    if (!sheet) continue;
+    // the new sheet: "Asset class | Equity | ..." and "Grand Total | Grand Total | ...", its XIRR in the 14th column; the live one its 8th
+    if (c[0] === 'Asset class' || (c[0] === 'Grand Total' && c[1] === 'Grand Total')) out.push({ key: c[0] === 'Asset class' ? `${sheet[1]}, ${c[1]}` : sheet[1]!, value: dp2(c[13]), place });
+    else if (/^(?:Equity|Debt|Hybrid|Grand Total)$/.test(c[0]!) && c[1] === '' && c.length <= 9) out.push({ key: c[0] === 'Grand Total' ? sheet[1]! : `${sheet[1]}, ${c[0]}`, value: dp2(c[7]), place });
+  }
+  return out;
+}
+
+const plainFund = (s: string): string => s.replace(/^.*?(?:e\.g\. |Evidence: |; |\), |• )/, '').replace(/-Reg\(G\)$|\(G\)$|\(G\)-Direct Plan$/, '').replace(/ Fund$/, '').trim();
+/** The index a fund's return is set against, and the gap in basis points, from the findings, the SWOT and the tracking table. */
+export function benchmarksStated(lines: readonly Line[]): Array<Keyed & { kind: 'index' | 'gap' }> {
+  const out: Array<Keyed & { kind: 'index' | 'gap' }> = [];
+  const add = (fund: string, period: string, index: string, gap: number | null, place: string): void => {
+    out.push({ kind: 'index', key: plainFund(fund), value: index.replace(/ - TRI$/i, '').toLowerCase().trim(), place });
+    if (gap !== null) out.push({ kind: 'gap', key: `${plainFund(fund)} ${period}`, value: String(gap), place });
+  };
+  const bp = (a: string, b: string): number => Math.round((Number(a) - Number(b)) * 100);
+  for (const { place, text } of lines) {
+    for (const m of text.matchAll(/([A-Z][^:;•]*?) ([135]Y): (-?[\d.]+)% against (.+?) (-?[\d.]+)%,/g)) add(m[1]!, m[2]!, m[4]!, bp(m[3]!, m[5]!), place);
+    const over = /trailing ([135])-year/.exec(text)?.[1];
+    for (const m of text.matchAll(/(?:e\.g\. |\), )(.+?) \((-?[\d.]+)% vs (.+?) (-?[\d.]+)%\)/g)) add(m[1]!, `${over ?? '?'}Y`, m[3]!, over ? bp(m[2]!, m[4]!) : null, place);
+    const t = /^(.+?) \| [\d.]+ \| ([^|]+ - TRI) \| (-?\d+) \| (-?\d+) \| /.exec(text);
+    if (t) { add(t[1]!, '1Y', t[2]!, Number(t[3]), place); add(t[1]!, '3Y', t[2]!, Number(t[4]), place); }
+  }
+  return out;
+}
+
+/** The portfolio's cost in basis points (to a whole one) and in rupees a year, or 'NA', in each place that has a line for it. */
+export function costStated(lines: readonly Line[]): Array<Keyed & { unit: 'bps' | 'rupees' }> {
+  const out: Array<Keyed & { unit: 'bps' | 'rupees' }> = [];
+  for (const { place, text } of lines) {
+    const c = text.split('|').map((x) => x.trim());
+    const bps = (key: string, s: string | undefined): void => { const x = Number((s ?? '').replace(/ bps$/, '').replace(/,/g, '')); out.push({ unit: 'bps', key, value: s && /\d/.test(s) && Number.isFinite(x) ? String(Math.round(x)) : 'NA', place }); };
+    const ips = c.findIndex((x, i) => x === 'Portfolio Cost' && c[i + 1] === 'Portfolio Cost');
+    if (ips >= 0 && /^Max/.test(c[ips + 2] ?? '')) bps('IPS Portfolio Cost', c[ips + 3]);
+    if (/^(?:PORTFOLIO|TOTAL) WEIGHTED AVG COST$/.test(c[0]!)) bps('TOTAL WEIGHTED AVG COST', c.filter((x) => x !== '').at(-1));
+    const spent = /costs ([\d.,]+) basis points a year on (?:its|the)/.exec(text);
+    if (spent) bps('the sentence', spent[1]);
+    const rs = c.find((x) => /^Rs [\d,.]+( (?:Cr|lakh))?$/.test(x));
+    if (/^Portfolio cost \(the IPS Portfolio Cost row\)$/.test(c[0]!) && rs) out.push({ unit: 'rupees', key: 'the cost page', value: rs, place });
+  }
+  return out;
+}
+
 /** Each paragraph, table row and tile of a deck, with its slide's number and title. */
 export async function deckLines(bytes: Uint8Array): Promise<Line[]> {
   const inv = await slideInventory(bytes, loadPptxGenJS().JSZip as never);

@@ -1,0 +1,172 @@
+// covers: E-23 E-29 E-30 E-33 E-35 E-39 E-40 E-57 E-92
+// CR-0036 round 2: the rules that stand behind a figure, compared rule by rule on every scheme of the reference data, then on
+// what the two dashboards print for the second seeded book (tests/fixtures/deck-data-book-2.ts).
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { categoryBenchmarks, type MfRiskTable } from '../../app/src/engine/mf-analysis.ts';
+import { erLookup, type ErTable } from '../../app/src/engine/cost.ts';
+import { isIndexFund, ownIndexKey } from '../../app/src/engine/returns/own-index.ts';
+import { riskOnFile } from '../../app/src/engine/risk-on-file.ts';
+import { deckDataBook } from '../fixtures/deck-data-book.ts';
+import { secondInput } from '../fixtures/deck-data-book-2.ts';
+import { bookBytes, loadLegacyHost } from '../fixtures/make-books.ts';
+import { loadSheetJS } from '../helpers/sheetjs.ts';
+import { liveAia, liveRanks, newAia } from '../helpers/ai-analyst.ts';
+import { bookLines, deckLines } from '../helpers/metric-statements.ts';
+import { runLive, type BookInput, type LiveRun } from './both-live.ts';
+import { runNew, type NewRun } from './both-new.ts';
+
+const json = <T>(f: string): T => JSON.parse(readFileSync(new URL(`../../data/refdata/${f}.json`, import.meta.url), 'utf8')) as T;
+const PERF = json<Record<string, { sheet?: string }>>('MF_PERF');
+const RISK = json<MfRiskTable>('MF_RISK');
+const BENCH = json<Record<string, { name?: string }>>('BENCH_RET');
+const ER = json<ErTable>('MF_ER_TABLE');
+const { E } = loadLegacyHost();
+
+type Both = { live: LiveRun; new: NewRun; deck: Record<'live' | 'new', string[]>; book: Record<'live' | 'new', string[]> };
+const cache = new Map<string, Promise<Both>>();
+const both = (id: string, input: () => BookInput): Promise<Both> => {
+  if (!cache.has(id)) cache.set(id, (async () => {
+    const l = await runLive(input()), n = await runNew(input());
+    const deck = async (b: Uint8Array): Promise<string[]> => (await deckLines(b)).map((x) => x.text);
+    const book = (b: Uint8Array): string[] => bookLines(b).map((x) => `${x.place}: ${x.text}`);
+    return { live: l, new: n, deck: { live: await deck(l.deck), new: await deck(n.deck) }, book: { live: book(l.book), new: book(n.book) } };
+  })());
+  return cache.get(id)!;
+};
+const SIDES = ['live', 'new'] as const;
+const second = (k: 'base' | 'irr' | 'partial'): Promise<Both> => both(k, () => secondInput(k));
+const cells = (t: string): string[] => t.split(' | ').map((c) => c.trim());
+
+describe('a risk record that is not on file (M1)', () => {
+  test('the same records, field by field, on both', () => {
+    const plain = (x: unknown): unknown => JSON.parse(JSON.stringify(x));
+    assert.deepEqual(plain(E.riskOnFile(RISK)), plain(riskOnFile(RISK)));
+  });
+  test('no record left out lends its figures, and no other fund\'s record answers for its name', () => {
+    for (const k of Object.keys(RISK)) if (!(k in riskOnFile(RISK))) assert.equal(E.riskOnFile(RISK)[k], undefined, k);
+  });
+});
+
+describe('an index fund or ETF is read against its own index (M2)', () => {
+  test('every scheme of the performance table: an index fund or not, and which index, alike on both', () => {
+    let own = 0, none = 0;
+    for (const k of Object.keys(PERF)) {
+      const cat = PERF[k]!.sheet ?? null;
+      assert.equal(!!E.isIndexFund(cat, k), isIndexFund(cat, k), k);
+      if (!isIndexFund(cat, k)) continue;
+      const mine = ownIndexKey(k, BENCH), theirs = E.ownIndexOf(k, { BENCH_RET: BENCH }) as { label: string } | null;
+      assert.equal(theirs?.label ?? null, mine === null ? null : BENCH[mine]!.name, k);
+      if (mine === null) none++; else own++;
+    }
+    assert.ok(own > 400 && none > 200, `${own} with their own index, ${none} without`);
+  });
+  test('the two decks: each index fund against its own index, and no gap where the index is not on file', async () => {
+    const { deck } = await second('irr');
+    const about = (s: 'live' | 'new', re: RegExp): string[] => deck[s].filter((t) => re.test(t));
+    for (const s of SIDES) {
+      assert.ok(!about(s, /(?:PSU Bank ETF|Quality 50 Index Fund-Reg\(G\)|LargeMidcap 250 Index Fund\(G\)[^|]{0,14})(?: \dY:)? ?(?:\(|: )?-?[\d.]+% (?:against|vs) Nifty 50(?:0)? - TRI/i).length, s);
+      assert.deepEqual(about(s, /HDFC BSE 500 ETF \(-?[\d.]+% vs/), [], `${s}: an index not on file gives no gap`);
+    }
+    assert.ok(about('new', /Kotak Nifty PSU Bank ETF 1Y: [\d.]+% against NIFTY PSU BANK - TRI/).length > 0);
+    assert.ok(about('new', /HDFC BSE 500 ETF \| 0\.33 \| 7\.4% \| [^|]*\| \[b\] \| \[c\] \| \[b\]/).length > 0);
+  });
+});
+
+describe('a scheme with only a Direct plan says so (M3)', () => {
+  test('the same words on both, and never that every fund shows the Regular plan', async () => {
+    const { deck } = await second('irr');
+    for (const s of SIDES) {
+      assert.ok(deck[s].some((t) => /† 1 scheme has only a Direct plan: the figures are that plan's\./.test(t)), s);
+      assert.deepEqual(deck[s].filter((t) => /as for every fund of this table/.test(t)), [], s);
+    }
+  });
+});
+
+describe('a total under 90% cover is NA wherever it is printed (M4)', () => {
+  test('the Fund IRR sheet and the client sheet of each dashboard', async () => {
+    const { live, new: n, book } = await second('partial');
+    const rows = (s: 'live' | 'new', re: RegExp): string[] => book[s].filter((t) => /^sheet Fund IRR:/.test(t) && re.test(t));
+    const total = { live: rows('live', /: Total Portfolio \|/), new: rows('new', /: Family \|.*\| Total Portfolio \|/) };
+    for (const s of SIDES) assert.equal(total[s].length, 1, s);
+    assert.match(total.live[0]!, /\| NA \| NA \| NA$/);
+    assert.doesNotMatch(total.new[0]!, /\d+\.\d+/);
+    for (const s of SIDES) assert.ok(rows(s, /under 90%/).length > 0, `${s}: the reason stands on the sheet`);
+    const node = (live.model.irr as Array<{ label: string; fund: number | null; under?: number }>).find((r) => r.label === 'Total Portfolio')!;
+    assert.deepEqual([node.fund, node.under], [null, 1]);
+    const scope = n.store.get().irr.returns!.scopes.find((x) => x.scope.kind === 'family')!;
+    assert.equal(scope.result.fund.xirr.kind, 'missing', 'the Analytics screen reads this figure');
+  });
+  test('a client whose holdings all have transactions keeps its figure', async () => {
+    const { book } = await second('partial');
+    for (const s of SIDES) assert.ok(book[s].some((t) => /^sheet Fund IRR:/.test(t) && /Sample Client B \|/.test(t) && /9\.6[45]/.test(t)), s);
+  });
+});
+
+describe('every fund category has its line of the one benchmark map (M5)', () => {
+  const NO_LINE = /global|gold|silver|multi asset|balanced advantage|dynamic asset|equity savings|solution|children|fund of funds|\bfofs?\b|etfs?\b|debt|bond|liquid|overnight|money market|duration|gilt|credit|floater|floating|arbitrage|hybrid|psu|retirement|income|target|life ?cycle|other|short & mid term|^equity oriented$/i; // the last is the table's list of indexes, not of funds
+  test('no equity category of the performance or risk table is without a benchmark, on both', () => {
+    const cats = new Set<string>(['Value / Contra Fund', 'Value / Contra', 'Value or Contra Fund']);
+    for (const k of Object.keys(PERF)) if (PERF[k]!.sheet) cats.add(PERF[k]!.sheet!);
+    for (const k of Object.keys(RISK)) { const c = (RISK[k] as { cat?: string }).cat; if (c) cats.add(c); }
+    const without = [...cats].filter((c) => categoryBenchmarks(c).length === 0);
+    assert.deepEqual(without.filter((c) => !NO_LINE.test(c)), []);
+    assert.deepEqual([...categoryBenchmarks('Value / Contra Fund')], ['Nifty 500 - TRI']);
+    for (const c of cats) assert.equal(E.riskBenchmarks(c).length === 0, categoryBenchmarks(c).length === 0, c);
+  });
+  test('the HSBC Value fund is read, on both', async () => {
+    const { deck } = await second('irr');
+    for (const s of SIDES) assert.ok(!deck[s].some((t) => /HSBC Value[^|]*\|[^\n]*Insufficient history/.test(t)), s);
+  });
+});
+
+describe('one lookup of an expense ratio (M6)', () => {
+  /* the current page's lookup, by the figure its Cost tab prints: every name of the file without a Regular ratio, held once */
+  test('every name without a Regular ratio resolves alike on both, never to another plan or scheme', async () => {
+    const names = Object.keys(ER).filter((k) => ER[k]!.r == null);
+    const [row] = deckDataBook();
+    const rows = names.map((name, i) => ({ ...row!, name, folio: `ERN-${i}`, asset: 'Debt', cat: 'Liquid', amc: 'Sample House' }));
+    const l = await runLive({ ...secondInput('base'), id: 'er-names', base: bookBytes(loadSheetJS(), rows) });
+    const live = new Map([...(l.html['s-cost'] ?? l.html['cost'] ?? '').matchAll(/data-name="([^"]+)"[^>]*? value="([^"]*)"/g)].map((m) => [decodeURIComponent(m[1]!), m[2]!]));
+    const er = erLookup(ER);
+    const priced: string[] = [];
+    for (const name of names) {
+      const r = er.rowFor(name, null)?.r ?? null;
+      assert.equal(live.get(name), r === null ? '' : (r * 10000).toFixed(1), name);
+      if (r !== null) priced.push(name);
+    }
+    assert.equal(names.length, 167);
+    assert.equal(priced.length, 31);
+    assert.equal(er.rowFor('Aditya Birla SL Floating Rate Fund-Ret(G)', 'Aditya Birla SL Floating Interest Rates Fund(G)')!.r, null, 'a retail plan is not the Regular plan of the scheme');
+    assert.equal(er.rowFor('HSBC Liquid Fund-Reg(W-IDCW)', null)!.r, ER['HSBC Liquid Fund(G)']!.r, 'another option of the same plan is that plan');
+    assert.equal(er.rowFor('A scheme the file does not list', 'HSBC Liquid Fund(G)')!.r, ER['HSBC Liquid Fund(G)']!.r);
+  });
+});
+
+describe('the AI Analyst\'s return test (M7)', () => {
+  test('exactly 1.00 is not above 1; folios on one side keep their evidence, folios on two sides have none', async () => {
+    const { new: n } = await second('base');
+    const plans = { live: liveAia(secondInput('base').base, '30 Nov 2026').P, new: newAia(n.store, liveRanks()) };
+    for (const s of SIDES) {
+      const text = JSON.stringify(plans[s]);
+      assert.match(text, /a gap of \+1\.00pp/, s);
+      assert.match(text, /Each of its 2 folios has its own XIRR, every one more than 1pp above its own benchmark \(gaps of \+2\.20pp to \+3\.10pp\)/, s);
+      assert.doesNotMatch(text, /Each of its 2 folios[^"]*-8\.30pp/, `${s}: folios on two sides give no evidence`);
+    }
+  });
+});
+
+describe('no ratio at all (M8)', () => {
+  test('the IPS cost row prints no cost, as the cost slide does, on both', async () => {
+    const [row] = deckDataBook();
+    const x = await both('no-ratio', () => ({ ...secondInput('base'), id: 'no-ratio', base: bookBytes(loadSheetJS(), [{ ...row!, name: 'Sample Unknown Opportunities Fund', amc: 'Sample House', cat: 'Thematic Fund' }]) }));
+    for (const s of SIDES) {
+      const ips = x.deck[s].filter((t) => /\| Portfolio Cost \| Portfolio Cost \|/.test(t));
+      assert.ok(ips.length > 0, s);
+      for (const t of ips) assert.doesNotMatch(cells(t).slice(4).join(' | '), /\d/, `${s}: ${t}`);
+      assert.deepEqual(x.deck[s].filter((t) => /costs 0 basis points|\b0(?:\.00)? bps\b/.test(t)), [], s);
+    }
+  });
+});
