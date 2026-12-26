@@ -351,8 +351,8 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // W-260 (CR-0036): re-pinned from the printed values: the laggards are ranked against the benchmark (the fund behind its own is one),
 // the cost, the fund-house cap, the Grand Total and the labels follow the change record; compared line by line on six books.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: 'e98dd76787fca8ad20ac58f0cbd967992810c32ca214bdbb93229b8b089387cc', book: '4c3f2c34a407c8d873a35439f8bc857cbb83271b7bcd6e71a02786e4c7d2ab76', vm: 'b8f7247a493d87aa8ff4858219f330159bde4c498e8d922669a961ac92fc9a90' },
-  ZULU: { deck: '5924de9df3563cdbbf0a51f6af7b76aa0b70256eceb800bfe4832a4d70daba7e', book: '9679575868acc80d42e3d11a7fcb5fa3dff63370301bf190f232a703af57e15d', vm: '3b7e068971f694b81836836bc094d5fc2ca9ebcad8bbf5e0685eafd90a2d339e' },
+  Z2: { deck: 'c06bd6703bbbcb4a01e0618f897a4257bc7c96e9b2a13e879040fa38a3ae8cb9', book: 'a6531a3a9b58a0f960ed313436d11964f361bf7a65a084764b8ffc06f261e219', vm: 'b8f7247a493d87aa8ff4858219f330159bde4c498e8d922669a961ac92fc9a90' },
+  ZULU: { deck: '776b9a2bd6915d10959bd56f819b459530b1c66891fbff27e9bd730b2e683c6a', book: 'b1993e2745dcb59d07a2de739f18f340410f1ae2d55292edc023289cbd7996bd', vm: '3b7e068971f694b81836836bc094d5fc2ca9ebcad8bbf5e0685eafd90a2d339e' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

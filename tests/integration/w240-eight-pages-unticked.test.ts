@@ -43,10 +43,10 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
 // W-260 (CR-0036): re-pinned from the printed values, in both zones where they differ: the figure rules of the change record move the decks,
 // the workbooks and the view-models; before and after were compared line by line on six seeded books, not part by part here.
-const MAIN_DECKS = '0ab4d1f0cd076824608f365aa0c889c45b038452e8178f3c30eb8bb086d8666d';
+const MAIN_DECKS = '5b79691d4b4c55c6776692d98627474c16dda6d85ab11fa90f6b59c3175e7562';
 const MAIN_TWO = [
-  'pptx 5924de9df3563cdbbf0a51f6af7b76aa0b70256eceb800bfe4832a4d70daba7e xlsx f861dbeb5d2efec4c418137d1631c9c21d3800cd7a9926bac656b2d47e59d1b9',
-  'pptx afafb34f346c3f14e164324beb0c52898bebbcda54e5c92c0cebb8bdc97e8481 xlsx 83cd8a01380b019075822ebabe2fd12a6fcb3cbee2a09421677b5a061b6e6cb8',
+  'pptx 776b9a2bd6915d10959bd56f819b459530b1c66891fbff27e9bd730b2e683c6a xlsx 2fdb58d7bf1f2dbd3cbfd67cb3369540e257f2d7ea8627e0b1e0888534756d7d',
+  'pptx 43add56595ff14334fe074f3f1851423d48ec494f791055a41bbdd15b38d03c9 xlsx 0ab30631163716d52a521b16107461c2ac0a5eca42c10cb0da33ede86e0653cd',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */

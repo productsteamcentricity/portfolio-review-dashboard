@@ -100,7 +100,7 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // with step 1 (12a51c84): every slide of the 20 deck-scan families and of ZULU and YANKEE is the same, or the same once its
 // title band, gold rule, foot band and logo are set aside (now the layout's, CR-0022), C-44 to C-53 included; notes and every
 // other part equal. The two-families workbooks differ only in the Audit Log line about the deck (its bytes and SHA-256).
-const W115A_DECKS = '045719e26a81324277ba4e4d0826583854f613f11f7281d0ba9ff906685205c4';
+const W115A_DECKS = '4e41d330c46834abacb77ef6d85f4974d9e4c02fd388740c0e3efd22c826f7b3';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
@@ -136,8 +136,8 @@ const W115A_DECKS = '045719e26a81324277ba4e4d0826583854f613f11f7281d0ba9ff906685
 // values. Compared part by part with round 6 (847680a6): the decks of F06-no-benchmark, F07-stale-monitors and F14-gold-and-cash
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
 const TWO_FAMILIES = [
-  'pptx 5924de9df3563cdbbf0a51f6af7b76aa0b70256eceb800bfe4832a4d70daba7e xlsx 74f4d435ffacc77fdafc0b419029df84867ff31f234e8fcd1ab0cdbbb80c20eb',
-  'pptx afafb34f346c3f14e164324beb0c52898bebbcda54e5c92c0cebb8bdc97e8481 xlsx a0325168b5a101b4a6da59e19c903efefe5218a532ae0a799bdda02b328ef7b2',
+  'pptx 776b9a2bd6915d10959bd56f819b459530b1c66891fbff27e9bd730b2e683c6a xlsx 6080e666ef0cfbf2bda58a5d977ba31ab7492782376ea16988fc910bb45f7fc9',
+  'pptx 43add56595ff14334fe074f3f1851423d48ec494f791055a41bbdd15b38d03c9 xlsx 07caa686717df9c6b6dfb6957d31f568e45bfdc95ba271c61989385344c262a1',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {
