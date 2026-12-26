@@ -169,7 +169,9 @@ test('N7 (family = one client below zero): screen, C-24 and the Fund IRR sheet g
   assert.equal(s.coverageText, NEGATIVE_TOTAL_NOTE);
   assert.equal(s.lines.length, 0);
   assert.equal(s.notes.filter((n: any) => /total market value/.test(n.text)).length, 0, 'no dash note for the rows');
-  assert.equal(s.headline.fund.display.text, '12.00%', 'the scope XIRR is unchanged');
+  // CR-0036, item 8: a total is NA where the share its transactions cover cannot be measured, as the client sheet's Grand Total is
+  assert.deepEqual([s.headline.fund.display.text, s.headline.fund.value.reason?.includes('cannot be measured')], ['—', true], 'the scope XIRR follows the cover rule');
+  assert.ok([...fam.book].some(([, v]) => /^Grand Total: XIRR and BMXIRR are NA\. .*cannot be measured\.$/.test(v)), 'the client sheet says the same');
   const cl = scopeVM(fam, 'client');
   assert.equal(cl.coverageText, CLIENT_NEGATIVE_TOTAL_NOTE, 'a client scope takes the client sentence');
   const c24 = fam.deck.filter((x) => x.startsWith('CONTRIBUTORS AND LAGGARDS'));
@@ -357,8 +359,8 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // W-260 (CR-0036): re-pinned from the printed values: the laggards are ranked against the benchmark (the fund behind its own is one),
 // the cost, the fund-house cap, the Grand Total and the labels follow the change record; compared line by line on six books.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: 'c06bd6703bbbcb4a01e0618f897a4257bc7c96e9b2a13e879040fa38a3ae8cb9', book: 'a6531a3a9b58a0f960ed313436d11964f361bf7a65a084764b8ffc06f261e219', vm: 'b8f7247a493d87aa8ff4858219f330159bde4c498e8d922669a961ac92fc9a90' },
-  ZULU: { deck: '776b9a2bd6915d10959bd56f819b459530b1c66891fbff27e9bd730b2e683c6a', book: 'b1993e2745dcb59d07a2de739f18f340410f1ae2d55292edc023289cbd7996bd', vm: '3b7e068971f694b81836836bc094d5fc2ca9ebcad8bbf5e0685eafd90a2d339e' },
+  Z2: { deck: '639c9d4a90e46572b9ed7bbc216443b453dc16789fc3347d6156147d7e950557', book: 'a36e380a6fc4edb79c845cdded091844e11dec49782eb7babe02c3f0b98669ab', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
+  ZULU: { deck: 'fe9b798919c1670b01194cf753de467a380f407f85fb7ce2d65e01d884b45caf', book: 'd36cd902e3e46b98d80f698f1a0b5653b4359f087cbbd9e4fc976c6b94eb92c7', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

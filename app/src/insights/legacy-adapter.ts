@@ -17,7 +17,7 @@
 
 import { STATUS } from '../model/status.ts';
 import type { DayNumber, MissingValue, Provenance, Unit, Value } from '../model/value.ts';
-import { erLookup, heldPlanOf, type ErTable } from '../engine/cost.ts';
+import { erLookup, heldPlanOf, planRatios, type ErTable } from '../engine/cost.ts';
 import { isFundOfFundsName, isPassiveName } from '../engine/lookthrough/index-proxy.ts';
 import { companyIdentity, namesNoCompany, type StockIndex } from '../engine/lookthrough/company.ts';
 import { isHedgedScheme } from '../engine/lookthrough/hybrid.ts';
@@ -312,12 +312,13 @@ function terOf(h: Any, product: Value<ProductKind>, er: ReturnType<typeof erLook
     return { regular: m, direct: m };
   }
   if (er === null) { const m = gap(STATUS.NOT_AVAILABLE, 'the page carries no Expense Ratio file'); return { regular: m, direct: m }; }
-  const row = er.rowFor(String(h.name), h.perfKey ? String(h.perfKey) : null);
+  const key = h.perfKey ? String(h.perfKey) : null;
+  const row = planRatios(er.rowFor(String(h.name), key), key);
   const prov: Provenance = { sources: ['MF_ER_TABLE'], method: 'insights legacy adapter: the Expense Ratio file (engine/cost.ts erLookup), base ratio in basis points' };
   if (input.erAsOf) prov.asOf = input.erAsOf;
   const one = (x: number | null | undefined, plan: string): Value<number> => (typeof x === 'number' && Number.isFinite(x)
     ? have(Math.round(x * 1e4 * 1e6) / 1e6, 'bp', prov) : gap(STATUS.NOT_AVAILABLE, `the Expense Ratio file gives no ${plan} base ratio for this scheme`));
-  return { regular: one(row?.r, 'Regular'), direct: one(row?.d, 'Direct') };
+  return { regular: one(row.r, 'Regular'), direct: one(row.d, 'Direct') };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -770,8 +771,7 @@ function costOf(input: LegacyFactsInput, rows: Any[]): IpsCostFact | null {
     if (s.perfSrc === 'PMS' && s.er === 0.015) { assumed.PMS.cr += cr; assumed.PMS.bp += s.er * wt * 1e4; continue; }
     if ((s.perfSrc === 'AIF' || s.perfSrc === 'Other') && s.er === 0.025) { assumed.AIF.cr += cr; assumed.AIF.bp += s.er * wt * 1e4; continue; }
     const key = rows.find((h) => String(h.name) === name)?.perfKey;
-    const row = er ? er.rowFor(name, key ? String(key) : null) : null; // the section's own lookup
-    const file = row ? (heldPlanOf(name) === 'direct' && !(key && isDirectKey(String(key))) ? row.d : row.r) : null;
+    const file = planRatios(er ? er.rowFor(name, key ? String(key) : null) : null, key ? String(key) : null)[heldPlanOf(name) === 'direct' ? 'd' : 'r']; // the section's own lookup
     if (typeof file === 'number' && Math.abs(file - s.er) < 1e-12) { disclosedBp += s.er * wt * 1e4; disclosedCr += cr; groups.add(s.perfSrc); continue; }
     return null;
   }

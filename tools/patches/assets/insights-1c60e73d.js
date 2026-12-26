@@ -8616,6 +8616,10 @@ var __CIO_INSIGHTS = (() => {
     };
     return { byKey, byName, rowFor };
   }
+  function planRatios(row2, key) {
+    var _a3, _b3, _c2;
+    return { r: (_a3 = row2 == null ? void 0 : row2.r) != null ? _a3 : null, d: (_c2 = key && isDirectKey(key) ? (_b3 = row2 == null ? void 0 : row2.r) != null ? _b3 : row2 == null ? void 0 : row2.d : row2 == null ? void 0 : row2.d) != null ? _c2 : null };
+  }
 
   // app/src/engine/returns/portfolio-returns.ts
   var WEIGHTED_RETURN_LABEL = "weighted average return of current holdings";
@@ -9722,11 +9726,12 @@ var __CIO_INSIGHTS = (() => {
       const m = gap2(STATUS.NOT_AVAILABLE, "the page carries no Expense Ratio file");
       return { regular: m, direct: m };
     }
-    const row2 = er.rowFor(String(h.name), h.perfKey ? String(h.perfKey) : null);
+    const key = h.perfKey ? String(h.perfKey) : null;
+    const row2 = planRatios(er.rowFor(String(h.name), key), key);
     const prov = { sources: ["MF_ER_TABLE"], method: "insights legacy adapter: the Expense Ratio file (engine/cost.ts erLookup), base ratio in basis points" };
     if (input.erAsOf) prov.asOf = input.erAsOf;
     const one = (x, plan) => typeof x === "number" && Number.isFinite(x) ? have2(Math.round(x * 1e4 * 1e6) / 1e6, "bp", prov) : gap2(STATUS.NOT_AVAILABLE, `the Expense Ratio file gives no ${plan} base ratio for this scheme`);
-    return { regular: one(row2 == null ? void 0 : row2.r, "Regular"), direct: one(row2 == null ? void 0 : row2.d, "Direct") };
+    return { regular: one(row2.r, "Regular"), direct: one(row2.d, "Direct") };
   }
   var MF_BUCKET = /^(Equity|Debt|Hybrid|Commodity) MF\b/;
   function perfIndex(model, dd) {
@@ -10245,8 +10250,7 @@ var __CIO_INSIGHTS = (() => {
         continue;
       }
       const key = (_d = rows.find((h) => String(h.name) === name)) == null ? void 0 : _d.perfKey;
-      const row2 = er ? er.rowFor(name, key ? String(key) : null) : null;
-      const file = row2 ? heldPlanOf(name) === "direct" && !(key && isDirectKey(String(key))) ? row2.d : row2.r : null;
+      const file = planRatios(er ? er.rowFor(name, key ? String(key) : null) : null, key ? String(key) : null)[heldPlanOf(name) === "direct" ? "d" : "r"];
       if (typeof file === "number" && Math.abs(file - s3.er) < 1e-12) {
         disclosedBp += s3.er * wt * 1e4;
         disclosedCr += cr;

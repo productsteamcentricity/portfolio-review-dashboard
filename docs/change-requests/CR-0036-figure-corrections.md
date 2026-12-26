@@ -45,7 +45,7 @@ No three-year rolling return is on file for 25 funds more than five years old (K
 
 ## Changes
 
-- `index.html`: main's page `3B5F960279AA82F1CC3C4CEA03F0070A` + `2026-12-26-w260-1` to `-95` → `12D56EF1F322CFB9D796E0346FA6E3B8` (15,881,966 → 15,902,147 bytes, SHA-256
-  `a89c5317eaaff9236d711e45d9c82013e39d5a6f705e95b411a979252b44aea4`); a second run writes nothing. The insights bundle is `insights-a4dbd6ef.js`.
+- `index.html`: main's page `3B5F960279AA82F1CC3C4CEA03F0070A` + `2026-12-26-w260-1` to `-95` → `69E898C7C7A0C01602B5F00E5B1352FC` (15,881,966 → 15,902,417 bytes, SHA-256
+  `8fe935eaf40ed22fbf4b03fea1b4bb2343d1f7a0d2f956063ee535d4a46d65a0`); a second run writes nothing. The insights bundle is `insights-1c60e73d.js`.
 - Records: KI-353 closed, KI-565 to KI-572 opened, CHANGELOG, PROJECT_STATE, the parity matrix (E-23, E-29, E-30, E-33, E-35, E-39,
   E-40, E-55, E-57, E-92, U-26).

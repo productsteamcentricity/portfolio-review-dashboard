@@ -147,6 +147,11 @@ export function erLookup(table: ErTable): { byKey(k: string): ErRow | null; byNa
   return { byKey, byName, rowFor };
 }
 
+/** The ratio of each plan of a scheme (CR-0036): a scheme with only a Direct plan has one ratio on its row, the Direct plan's. */
+export function planRatios(row: ErRow | null, key: string | null | undefined): { r: number | null; d: number | null } {
+  return { r: row?.r ?? null, d: (key && isDirectKey(key) ? row?.r ?? row?.d : row?.d) ?? null };
+}
+
 type Raw = { name: string; cmv: number; category: string; group: CostGroupKey; key: string | null; directEq: boolean; /** a mutual fund by its product (classify/mutual-fund.ts) */ mf: boolean };
 
 function ratioOf(sc: Raw, overrides: CostChoice['overrides'], er: ReturnType<typeof erLookup> | null): { er: number | null; source: ErSource; edited: boolean } {
@@ -156,7 +161,7 @@ function ratioOf(sc: Raw, overrides: CostChoice['overrides'], er: ReturnType<typ
   // a mutual fund the data does not know has no fee-free rule: its own row of the file, or NA
   if (sc.group === 'MF' || sc.group === 'SIF' || (sc.group === 'Other' && sc.mf)) {
     const row = er === null ? null : er.rowFor(sc.name, sc.key);
-    const v = row ? (heldPlanOf(sc.name) === 'direct' && !(sc.key && isDirectKey(sc.key)) ? row.d : row.r) : null;
+    const v = planRatios(row, sc.key)[heldPlanOf(sc.name) === 'direct' ? 'd' : 'r'];
     return v != null ? { er: v, source: 'er-file', edited: false } : { er: null, source: 'none', edited: false };
   }
   if (sc.group === 'PMS') return { er: PMS_DEFAULT, source: 'pms-default', edited: false };

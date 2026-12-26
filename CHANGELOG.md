@@ -28,8 +28,8 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   AI Analyst judges the return gap at its printed decimals and says that its highest overlap counts hybrid funds (KI-570, KI-572).
 - New: `app/src/metrics/metrics.ts` (each metric once) and a test that fails when two places state one metric differently
   (`tests/parity/metric-consistency.test.ts`; two registered gaps, KI-565 and KI-566).
-- `index.html` MD5 `3B5F960279AA82F1CC3C4CEA03F0070A` (main) → `12D56EF1F322CFB9D796E0346FA6E3B8` (15,881,966 → 15,902,147 bytes, SHA-256
-  `a89c5317eaaff9236d711e45d9c82013e39d5a6f705e95b411a979252b44aea4`): `tools/patches/2026-12-26-w260-1` to `-95`, the seventh the insights bundle (`insights-a4dbd6ef.js`).
+- `index.html` MD5 `3B5F960279AA82F1CC3C4CEA03F0070A` (main) → `69E898C7C7A0C01602B5F00E5B1352FC` (15,881,966 → 15,902,417 bytes, SHA-256
+  `8fe935eaf40ed22fbf4b03fea1b4bb2343d1f7a0d2f956063ee535d4a46d65a0`): `tools/patches/2026-12-26-w260-1` to `-95`, the seventh the insights bundle (`insights-1c60e73d.js`).
 
 ### Changed (W-258, CR-0034, KI-545, KI-562; in review)
 - **A CIO sentence prints a share on the side of the edge its verdict takes:** the asset allocation item and page 1's overall view

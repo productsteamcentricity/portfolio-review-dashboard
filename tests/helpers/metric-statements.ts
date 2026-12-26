@@ -108,6 +108,9 @@ export function costStated(lines: readonly Line[]): Array<Keyed & { unit: 'bps' 
     if (/^(?:PORTFOLIO|TOTAL) WEIGHTED AVG COST$/.test(c[0]!)) bps('TOTAL WEIGHTED AVG COST', c.filter((x) => x !== '').at(-1));
     const spent = /costs ([\d.,]+) basis points a year on (?:its|the)/.exec(text);
     if (spent) bps('the sentence', spent[1]);
+    // the disclosed cost of the funds is the portfolio cost where no PMS or AIF fee is assumed
+    const disclosed = /Disclosed fund costs come to about [^,]*(?:,\d+)* a year on the funds priced, ([\d,]+) basis points of the portfolio\./.exec(text);
+    if (disclosed) bps('the disclosed cost', disclosed[1]);
     const rs = c.find((x) => /^Rs [\d,.]+( (?:Cr|lakh))?$/.test(x));
     if (/^Portfolio cost \(the IPS Portfolio Cost row\)$/.test(c[0]!) && rs) out.push({ unit: 'rupees', key: 'the cost page', value: rs, place });
   }

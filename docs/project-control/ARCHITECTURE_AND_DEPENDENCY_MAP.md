@@ -63,7 +63,7 @@ Sizes and line counts: [VERIFIED by the architecture investigator's scratch extr
 ### 2.2 The ENGINE API (block 07)
 - The engine is one IIFE. Its `API` object is at block 07 line 3262 and holds 21 keys: `palette, FONT, amcDisplay,
   amcKey, normalize, matchInstrument, matchPMS, resolveBench, benchmarkFor, bucketDefs, parseBaseRows, assetLabel,
-  computeReview, computeTaxation, taxClassOf, xirr, aiaCompute, aiaWeights, aiaAmcCap, aiaOvBands, fmt`, and since CR-0036 `riskBenchmarks, houseShareText, heldDirect`. [VERIFIED]
+  computeReview, computeTaxation, taxClassOf, xirr, aiaCompute, aiaWeights, aiaAmcCap, aiaOvBands, fmt`, and since CR-0036 `riskBenchmarks, houseShareText, heldDirect, riskOnFile, fundRiskBenchmarks, ownIndexOf, isIndexFund`. [VERIFIED]
 - Key functions: `parseBaseRows` (line 782), `assetLabel` (771), `computeReview` (1052), `computeTaxation` (339),
   `taxClassOf` (278), `xirr` (983), `amcKey` (84). [VERIFIED]
 - The exporters add `ENGINE.buildPPTX` and `ENGINE.buildXLSX` (block 08 lines 2271-2272). The parsers add

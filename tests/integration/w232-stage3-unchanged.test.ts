@@ -51,10 +51,10 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
 // W-260 (CR-0036): re-pinned from the printed values, in both zones where they differ: the figure rules of the change record move the decks,
 // the workbooks and the view-models; before and after were compared line by line on six seeded books, not part by part here.
-const BEFORE_DECKS = 'bb1326cb8eadc1bd8aed9574681c16fa4eecaab9834513b994728e7a8801f93f';
+const BEFORE_DECKS = 'c9db4265e74cf5b87c8a1d3af093ee8e264526ef5d693c1dc95c235a4ae002d6';
 const BEFORE_TWO = [
-  'pptx 776b9a2bd6915d10959bd56f819b459530b1c66891fbff27e9bd730b2e683c6a xlsx 7896e79cf68cfce4886a927837bd9c584a850060b340276eff4bad4b89abfb6b',
-  'pptx 43add56595ff14334fe074f3f1851423d48ec494f791055a41bbdd15b38d03c9 xlsx ffe157bc7358d70a9811208082ac5c27b6b510dd573ed9bc4359a551893aa477',
+  'pptx fe9b798919c1670b01194cf753de467a380f407f85fb7ce2d65e01d884b45caf xlsx 530622340e72fbcab591a6bbce7e61d8669e04ea3c8ac42ff9e46001349866ff',
+  'pptx 3940d8c66f6f18e940ae362ce3f3a01150bd4dd6b8132c210f984a5ee7a217c7 xlsx 9a7d338c784a3dd242106b93731f3484b193e3a36d65503734005b859b31611e',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */

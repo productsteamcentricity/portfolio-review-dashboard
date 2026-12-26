@@ -17,7 +17,7 @@ import type { PortfolioQuants } from '../model/returns.ts';
 import { STATUS } from '../model/status.ts';
 import type { MissingValue, Provenance, Unit, Value } from '../model/value.ts';
 import { dayToIso } from '../engine/dates.ts';
-import { erLookup, type ErTable } from '../engine/cost.ts';
+import { erLookup, planRatios, type ErTable } from '../engine/cost.ts';
 import { isFundOfFundsName, isPassiveName } from '../engine/lookthrough/index-proxy.ts';
 import { exclusionReason } from '../engine/lookthrough/provider.ts';
 import { isDirectKey } from '../engine/match/rekey.ts';
@@ -187,13 +187,13 @@ function terOf(h: Holding, product: Value<ProductKind>, er: ReturnType<typeof er
     return { regular: m, direct: m };
   }
   const key = h.instrument?.vendorKey;
-  const row = er.rowFor(h.instrumentName, key);
+  const row = planRatios(er.rowFor(h.instrumentName, key), key);
   const prov: Provenance = { sources: ['MF_ER_TABLE'], method: `${METHOD} the Expense Ratio file (engine/cost.ts erLookup), base ratio in basis points` };
   if (input.erAsOf) prov.asOf = input.erAsOf;
   const one = (x: number | null | undefined, plan: string): Value<number> => (typeof x === 'number' && Number.isFinite(x)
     ? have(Math.round(x * 1e4 * 1e6) / 1e6, 'bp', prov)
     : gap(STATUS.NOT_AVAILABLE, `the Expense Ratio file gives no ${plan} base ratio for this scheme`));
-  return { regular: one(row?.r, 'Regular'), direct: one(row?.d, 'Direct') };
+  return { regular: one(row.r, 'Regular'), direct: one(row.d, 'Direct') };
 }
 
 function perfOf(hs: readonly HoldingFact[], input: NextFactsInput): FundFact['perf'] {
