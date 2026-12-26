@@ -247,10 +247,19 @@ r = runCase({ base: { [A]: 'U. G. Shenoy' }, irr: { [A]: 'Udupi Ganesh Shenoy' }
 counts('the full name against U.G. initials', r, { exact: 1, variant: 0, refused: 0, none: 1 });
 checkClient('the full name against U.G. initials', r, 'U. G. Shenoy', null, null, '§ No transactions for this client in the IRR file');
 
-/* 10. the family Fund IRR tree groups by the IRR file's own labels: the same with and without the renames */
-const famXirr = (rr) => { const t = (rr.m.irr || []).find(x => x.level === 0); return t ? [t.fund, t.bench] : null; };
-const f0 = famXirr(runCase({ base: {}, irr: {} })), f1 = famXirr(runCase({ base: { [A]: 'Rajesh Shah' }, irr: { [A]: 'Rajesh Shah HUF' } }));
-ok(f0 && f1 && near(f0[0], f1[0]) && near(f0[1], f1[1]), 'family Fund IRR tree: unchanged by the client join');
+/* 10. the family Fund IRR tree groups by the IRR file's own labels, whatever the join. Its total follows the cover rule (CR-0036,
+   item 8): a refused client's holdings have no transactions, so with client B's alone, under 90% of the value, there is no total.
+   The former check asked for the same total here; it was drawn on the transactions of a client the join had refused. */
+const tree = (rr, l) => (rr.m.irr || []).filter(x => x.level === l).map(x => [x.fund, x.bench]);
+const same = (x, y) => x.length > 0 && x.length === y.length && x.every((v, i) => near(v[0], y[i][0]) && near(v[1], y[i][1]));
+const f0 = runCase({ base: {}, irr: {} }), f1 = runCase({ base: { [A]: 'Rajesh Shah' }, irr: { [A]: 'Rajesh Shah HUF' } }),
+      f2 = runCase({ base: { [A]: 'Rajesh Shah HUF' }, irr: { [A]: 'Rajesh Shah HUF' } });
+{ const all = f1.m.holdings.reduce((t, h) => t + h.cmvCr, 0), joined = f1.m.holdings.filter(h => h.client === B).reduce((t, h) => t + h.cmvCr, 0);
+  ok(f1.m.irrJoin.refused === 1 && joined / all < 0.9, 'family Fund IRR tree: the refused join leaves transactions on ' + (joined / all * 100).toFixed(1) + '% of the value (precondition)'); }
+ok(tree(f0, 0).length === 1 && tree(f0, 0)[0][0] != null && tree(f0, 0)[0][1] != null, 'family Fund IRR tree: a total when both clients join');
+ok(tree(f1, 0).length === 1 && tree(f1, 0)[0][0] == null && tree(f1, 0)[0][1] == null, 'family Fund IRR tree: no total when the join is refused (NA, under 90% cover)');
+ok(same(tree(f0, 0), tree(f2, 0)), 'family Fund IRR tree: the total is unchanged when both files carry the same name');
+ok(same(tree(f0, 1), tree(f1, 1)) && same(tree(f0, 1), tree(f2, 1)), 'family Fund IRR tree: the client rows are unchanged by the client join');
 
 console.log(fail ? `\n${fail} check(s) FAILED` : '\nall KI-032 checks passed');
 process.exit(fail ? 1 : 0);
