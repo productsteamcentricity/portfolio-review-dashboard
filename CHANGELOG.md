@@ -4,6 +4,15 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (W-262, CR-0038, new dashboard's deck only; in review)
+- **The allocation and analytics slides follow the owner's client layout:** C-08, C-09 to C-11, C-15 to C-18, with native charts, one
+  KPI row, and labels on every pie slice. Equity analytics, debt analytics and the overlap matrix are one slide each, current and
+  proposed. C-45: wording only.
+- **The deck's overlap matrix holds equity funds only,** at most 22 (the largest, always with the closest pair); the screen still
+  shows hybrid funds. The debt slide no longer prints credit buckets, the in-default line or issuers after the 20th.
+- The overlap, the market-cap mix and the shares of the equity and debt slides say what they are of (hybrid funds named).
+- No figure, screen or workbook changes. Record: [CR-0038](docs/change-requests/CR-0038-client-ready-deck-analytics.md).
+
 ### Changed (W-261, CR-0037, new dashboard only; in review)
 - **The risk profile is selected, not assumed:** section 1 asks for it once the base file is read; none is chosen at the start (it was
   Balanced). Without one, section 2 shows no IPS table, slide C-12 is unavailable and no sentence names a profile; a CIO test that needs

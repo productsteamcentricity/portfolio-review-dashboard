@@ -377,7 +377,7 @@ describe('W-118c: the allocation slides are unavailable at a scope (D24, R_C08_S
         // and no slide of the built deck carries their titles
         const inv = await slideInventory(d.bytes, loadPptxGenJS().JSZip as never);
         const titles = inv.slides.map((x) => x.shapes.map((y) => y.text).join('|'));
-        for (const t of ['CLIENT ALLOCATION', 'DISTRIBUTOR ALLOCATION', 'ASSET ALLOCATION']) {
+        for (const t of ['ASSET ALLOCATION: CLIENT LEVEL', 'ASSET ALLOCATION: DISTRIBUTOR LEVEL', 'ASSET ALLOCATION']) {
           assert.equal(titles.some((x) => x.split('|').some((p) => p.startsWith(t))), sc.kind === 'family', `${sc.name}: a slide titled ${t} is ${sc.kind === 'family' ? '' : 'not '}in the deck`);
         }
       }
@@ -402,7 +402,7 @@ describe('W-118c: a slide of a scoped deck whose own words say "family" is liste
     const { typed } = await SESSIONS();
     // By hand, the three sentences a scoped deck may hold, each true of the scope and none a statement that the slide shows the family:
     //  P1 (C-07, every scope): the asset allocation is drawn for the family only: C-08 is unavailable at a scope (R_C08_SCOPE).
-    //  P2 (C-07 and C-11, where the deck has the fund-house slide): the cap is tested on the family only; the scope shows shares with no cap test.
+    //  P2 (C-07 only since CR-0038, whose C-11 at a scope draws no cap at all; where the deck has the fund-house slide): the cap is tested on the family only; the scope shows shares with no cap test.
     // W-115a1 re-pin (D106 "drawn for the family only" without "in this build"; D109 and ticket check 19 amendment 6: the rule
     // family's "no rule of this family fired ... (evaluated: DIV-03)" is gone (P3 no longer printed); D119 (2), (3): the count of
     // tests not run on a client or adviser scope, true of the scope (CON-01, CON-02 run on the family only, ruleRunsOnScope):
@@ -420,9 +420,9 @@ describe('W-118c: a slide of a scoped deck whose own words say "family" is liste
       const p4 = P4.includes(sc.name) ? 'Concentration: 2 tests are run on the family only.' : '2 tests are run on the family only.';
       const expected = [P1, p4, ...(d.slideIds.includes('C-11') ? [P2] : []), ...(sc.name === 'Gamma' ? [P5] : [])].sort();
       assert.deepEqual(distinct, expected, `${sc.name}: the sentences that say family`);
-      // the slides that carry them: C-07's slide (third of the deck), and C-11's where it is drawn
+      // the slides that carry them: C-07's slide (third of the deck), and not C-11's (CR-0038)
       const slides = [...new Set(found.filter((x) => x.sentence === P2).map((x) => x.slide))];
-      assert.deepEqual(slides, d.slideIds.includes('C-11') ? [d.slideIds.indexOf('C-07') + 1, d.slideIds.indexOf('C-11') + 1] : [], `${sc.name}: P2 on the snapshot and the fund-house slide`);
+      assert.deepEqual(slides, d.slideIds.includes('C-11') ? [d.slideIds.indexOf('C-07') + 1] : [], `${sc.name}: P2 on the snapshot`);
     }
   });
 });

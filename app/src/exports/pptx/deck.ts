@@ -10,8 +10,8 @@ import type { JSZipStatic, PptxPresentation } from './pptxgen-types.ts';
 import { FONT } from './chrome.ts';
 import { cambria } from './measure.ts';
 import { plannedComponents, SLIDE_MANIFEST } from './manifest.ts';
-import { postprocessDeck, xmlSafe, type ChartLabels } from './postprocess.ts';
-import { renderC08, type C08Result } from './components/C-08-asset-allocation.ts';
+import { postprocessDeck, xmlSafe, type BarLabels, type BarRepair, type ChartLabels } from './postprocess.ts';
+import { renderC08, type C08Result } from './components/C-08-allocation-slide.ts';
 
 export type PptxLib = { PptxGenJS: new () => PptxPresentation; JSZip: JSZipStatic };
 export type DeckOptions = {
@@ -48,7 +48,7 @@ export async function buildOverviewDeckDetailed(vm: OverviewVM, opts: DeckOption
   pptx.subject = DECK_SUBJECT;
   pptx.author = 'Portfolio Review';
   pptx.company = 'Centricity';
-  const charts: ChartLabels[] = [];
+  const charts: Array<ChartLabels | BarLabels | BarRepair> = [];
   const components: DeckBuild['components'] = [];
   let slides = 0;
   for (const { component } of plannedComponents(SLIDE_MANIFEST, vm)) {

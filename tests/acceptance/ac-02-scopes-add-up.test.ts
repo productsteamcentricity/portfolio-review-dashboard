@@ -185,6 +185,8 @@ const slideTitle = (s: SlideInventory['slides'][number]): string => s.shapes.fin
 const footnote = (s: SlideInventory['slides'][number]): string => s.shapes.find((x) => x.name === 'chrome footnote')?.text ?? '';
 
 /** The slides (by title, page numbers dropped) whose footnote has no scope word in a family deck. */
+/** CR-0038: the allocation and analytics slides whose footnote no longer names the scope. */
+const NO_SCOPE_WORD = /^(ASSET ALLOCATION: |AMC ALLOCATION|EQUITY ANALYTICS|DEBT ANALYTICS|OVERLAP MATRIX|MUTUAL FUND ANALYSIS: EQUITY PORTFOLIO OVERVIEW)/;
 const FAMILY_ONLY = ['PORTFOLIO HOLDINGS', 'ASSET ALLOCATION', 'CLIENT ALLOCATION', 'CONTRIBUTORS AND LAGGARDS', 'DISTRIBUTOR ALLOCATION', 'PERFORMANCE', 'PORTFOLIO COST ANALYSIS', 'IPS PROFILE COMPLIANCE: BALANCED']; // W-187: HOLDINGS (the family deck's holdings pages name each client in the section label, not the family); W-175: C-25, the family only; W-180: C-12, the family only
 
 for (const def of [F1, F2, F3]) {
@@ -293,10 +295,12 @@ for (const def of [F1, F2, F3]) {
         // At a client or adviser scope every content slide carries the scope.
         if (s.kind === 'family') {
           const base = [...new Set(bare.map((t) => t.replace(/ \(\d+\/\d+\)$/, '')))].sort();
-          assert.deepEqual(base.filter((t) => !FAMILY_ONLY.includes(t)), [], 'only family-only slides lack the scope word');
+          assert.deepEqual(base.filter((t) => !FAMILY_ONLY.includes(t) && !NO_SCOPE_WORD.test(t)), [], 'only family-only slides lack the scope word');
           assert.ok(base.includes('ASSET ALLOCATION') && base.includes('PERFORMANCE'));
         }
-        else assert.deepEqual(bare, [], `${s.label}: slides without the scope`);
+        // CR-0038 (the client-ready deck, the owner's brief of 26 Dec 2026): the allocation and analytics slides keep a footnote of
+        // one or two lines without the scope word; the title slide C-02 (checked above) names the scope of the whole deck.
+        else assert.deepEqual([...new Set(bare)].filter((t) => !NO_SCOPE_WORD.test(t)), [], `${s.label}: slides without the scope`);
         // never another client's name (nor an adviser with no holding in the scope), in any part of the deck or workbook
         const held = def.book.filter((b) => (s.kind === 'client' ? b.client === s.label : b.dist === s.label));
         const allowed = new Set(held.flatMap((b) => [b.client, b.dist]).concat([s.label]));

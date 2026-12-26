@@ -332,12 +332,13 @@ describe('W-95 the workbook and the decks print the same words', () => {
       const of = (id: string) => slides.filter((sl) => sl.shapes.some((o) => o.name.startsWith(`${id} `)));
       // W-115d1a re-pin (D148 (6), D151; ticket item A6): a slide prints the deck form of the dates sentence; the workbook keeps section 4's
       const c15 = of('C-15');
-      assert.ok(c15.length > 0 && c15.every((sl) => slideText(sl).includes(`${PMS_NAME} (${mark})`) && slideText(sl).includes(LT_UPLOAD_DATES_TEXT_DECK_OF.get(sentence)!)), 'C-15: the line and the dates sentence');
-      assert.ok(c15.every((sl) => slideText(sl).includes(`the uploaded client statement as on ${shown}, ${day === AS_ON_30_SEP_2026 ? 'the review\'s as-on date' : 'the latest Valuation Date in the base file'}`)), 'C-15: the heading says which date');
+      // CR-0038: C-15 and C-17 count the uploaded statements with their date; the fund's name and the word for the date stay on
+      // screen, in the workbook and on C-07.
+      assert.ok(c15.length === 1 && c15.every((sl) => slideText(sl).includes(`1 holding is read from an uploaded statement (${shown}).`) && !slideText(sl).includes('gives no date')), slideText(c15[0]!));
       const c07 = of('C-07');
       assert.ok(c07.length > 0 && c07.every((sl) => slideText(sl).includes(LT_UPLOAD_DATES_TEXT_DECK_OF.get(sentence)!)), 'C-07: the dates sentence');
       const c17 = of('C-17');
-      assert.ok(c17.every((sl) => slideText(sl).includes(`(${mark})`)), 'C-17: the fund with its mark');
+      assert.ok(c17.every((sl) => slideText(sl).includes(`1 fund is read from an uploaded statement (${shown}).`)), 'C-17: the fund counted with its date');
       const text = slides.map(slideText).join('\n');
       assert.ok(!text.includes('date not stated') && !text.includes(LT_UPLOAD_DATES_TEXT), 'no undated sentence in the deck');
     });

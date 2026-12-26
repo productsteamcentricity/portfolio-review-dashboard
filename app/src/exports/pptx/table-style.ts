@@ -15,7 +15,7 @@ export const TABLE_BORDER = {
 export type TableBorder = keyof typeof TABLE_BORDER;
 
 /** 0.05 in above and below, 0.10 in left and right: the margins the fit helper measures with. */
-export const TABLE_MARGIN: PptxCellMargin = FIT.margin;
+export const TABLE_MARGIN: PptxCellMargin = /* @__PURE__ */ (() => FIT.margin)();
 
 type RowLook = { fill: ColourToken; text: ColourToken; bold: boolean; italic: boolean };
 
@@ -50,13 +50,15 @@ export type TableCellOptions = {
   /** A negative return or difference: red, but on a black row, where its minus sign shows it. */
   negative?: boolean;
   colspan?: number;
+  /** The margins a fitted table was measured with (fit.ts FitTable.margin), when they are the tighter ones (CR-0038). */
+  margin?: PptxCellMargin;
 };
 
 /** One cell of a table: a row kind, its text, and whether it is a name or a negative figure. */
 export function tableCell(kind: TableRowKind, text: string | PptxTextRun[], o: TableCellOptions = {}): PptxTableCell {
   const look: RowLook = TABLE_ROW[kind];
   const red = o.negative === true && look.fill !== 'ink';
-  const [top, right, bottom, left] = TABLE_MARGIN;
+  const [top, right, bottom, left] = o.margin ?? TABLE_MARGIN;
   const options: PptxCellOptions = {
     bold: look.bold, italic: look.italic, color: colour(red ? 'negative' : look.text), fill: { color: colour(look.fill) },
     align: o.name === true && kind !== 'header' ? 'left' : 'center', valign: 'middle', border: cellBorders(o.border), margin: [top, right, bottom, left + (o.indent ?? 0)],

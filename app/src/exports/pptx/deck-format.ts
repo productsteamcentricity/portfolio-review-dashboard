@@ -12,7 +12,7 @@ import { displayRounded, formatIndian } from '../../views/format.ts';
 /** An empty cell: the figure is not known, or there is nothing to show (no holding of that kind). */
 export const DECK_EMPTY = { unknown: 'NA', none: '-' } as const;
 
-const RUPEE = String.fromCharCode(0x20b9);
+const RUPEE = /* @__PURE__ */ String.fromCharCode(0x20b9);
 const UNIT: Readonly<Record<DisplayUnit, { short: string; name: string }>> = { crore: { short: 'Cr', name: 'Crore' }, lakh: { short: 'L', name: 'Lakh' } };
 
 /** The one unit of a slide: Crore when its largest amount (in Crore) prints as 1.00 or more, else Lakh. */

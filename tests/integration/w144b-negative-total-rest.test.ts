@@ -358,9 +358,14 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // The decks move by the redrawn cover, dividers, Market Update slides, disclaimer and closing slide, by the Asset Allocation
 // sentence that names the profile and by C-21's title, the workbooks by that sentence and the Audit Log line of the deck (compared
 // slide by slide with batch 1 on the deck-scan families and the three deck books); no section 4 (vm) digest moves.
+// CR-0038 (W-262, the client-ready deck, batch 4): re-pinned from the printed values. The decks move by the slides C-08 to C-11, C-15 to
+// C-18 and the footnote of C-45, the workbooks by the Audit Log line that carries the deck's size and digest. Compared slide by slide with
+// CR-0035's head c980388a on the four deck books: every other slide is equal; no section 4 (vm) digest moves.
+// Round 2 of CR-0038 moves them again by the wording of C-08, C-15, C-16, C-17 and C-45 alone; no figure moves.
+// Re-pinned again at the merge of CR-0037 (main 9a90ecfa): the decks carry both batches; no other cause.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '3b33d6cb9ac8294c7dd7749010e69ba1208bd80e1d296d7c176010173fb12794', book: 'a5c890bf08a02ffcbd37d62949ec90bf3a98a4c7c4ae563b405283a0b9b56252', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
-  ZULU: { deck: 'ff4431912f10b65b1be58ccae5523bced4ef872649ed90e0745ce6ddce8b9646', book: 'ad531a1247087d422491e5f51197e3d0e6419979008e24e4c17b08096688979e', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
+  Z2: { deck: '0ae1c799a2d1cd1f766f338265a8c229cc8aa84ed05b49532f1b9af8cfe20e67', book: 'f89f6f227acc095e5f286a253fc3aadfb79e8ed72babcdbf08c1854a5be5b051', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
+  ZULU: { deck: '14f7a94318469dd96bd7b328f70e2e190f67c7cca936cfa10c0e3e8872048b49', book: 'eac745f9e6e870d5a7e9a5527552ac7809ec0f6d4a0556b05f767bcb794269f8', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

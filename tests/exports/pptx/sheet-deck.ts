@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import type { PptxPresentation } from '../../../app/src/exports/pptx/pptxgen-types.ts';
 import { DECK_LAYOUT } from '../../../app/src/exports/pptx/deck.ts';
 import { FONT } from '../../../app/src/exports/pptx/chrome.ts';
-import { postprocessDeck } from '../../../app/src/exports/pptx/postprocess.ts';
+import { postprocessDeck, type PostprocessSpec } from '../../../app/src/exports/pptx/postprocess.ts';
 import { lintText, type TextRun } from '../../../app/src/exports/pptx/text-lint.ts';
 import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
 import { slideInventory, type Slide, type SlideInventory } from '../../helpers/slide-inventory.ts';
@@ -23,7 +23,7 @@ export async function deckOf<R>(draw: (pptx: PptxPresentation) => R): Promise<{ 
   pptx.title = 'Synthetic test deck';
   const result = draw(pptx);
   const raw = await pptx.write({ outputType: 'uint8array' });
-  const bytes = await postprocessDeck(raw instanceof Uint8Array ? raw : new Uint8Array(raw as ArrayBuffer), { now: NOW(), charts: [] }, lib.JSZip);
+  const bytes = await postprocessDeck(raw instanceof Uint8Array ? raw : new Uint8Array(raw as ArrayBuffer), { now: NOW(), charts: (result as { charts?: PostprocessSpec['charts'] } | undefined)?.charts ?? [] }, lib.JSZip);
   return { bytes, inv: await slideInventory(bytes, lib.JSZip), result };
 }
 

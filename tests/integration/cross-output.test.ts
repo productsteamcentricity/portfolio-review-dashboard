@@ -19,7 +19,8 @@ import { slideInventory, textAt } from '../helpers/slide-inventory.ts';
 import { readWorkbookForEval, evaluateAll, closeTo } from '../helpers/formula-eval.ts';
 import { numberFormatAt, readXlsx, sheetByName, sheetTable } from '../helpers/xlsx-read.ts';
 import { excelFormatText, withoutZeroSign } from '../helpers/excel-text.ts';
-import { renderC09, renderC10 } from '../../app/src/exports/pptx/components/C-09-client-allocation.ts';
+import { plainFigure } from '../../app/src/exports/pptx/deck-notes.ts';
+import { holdingText, renderC09, renderC10 } from '../../app/src/exports/pptx/components/C-09-client-allocation.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
 import { postprocessDeck } from '../../app/src/exports/pptx/postprocess.ts';
 import type { PptxPresentation } from '../../app/src/exports/pptx/pptxgen-types.ts';
@@ -83,7 +84,7 @@ for (const id of FIXTURES) {
           assert.ok(loc.key.startsWith('clients.'), loc.key);
           const t = textAt(c09.slides[loc.page - 1]!, loc.cell);
           const f = figures.get(loc.key)!;
-          assert.equal(t, f.display.text + (f.display.marker ?? ''), `C-09 ${loc.key} page ${loc.page}`);
+          assert.equal(t, holdingText(f), `C-09 ${loc.key} page ${loc.page}`);
           slideText.set(loc.key, t);
           if (sheetCell.has(loc.key)) c09Joined += 1;
         }
@@ -101,7 +102,7 @@ for (const id of FIXTURES) {
           assert.ok(loc.key.startsWith('distributors.'), loc.key);
           const t = textAt(c10.slides[loc.page - 1]!, loc.cell);
           const f = figures.get(loc.key)!;
-          assert.equal(t, f.display.text + (f.display.marker ?? ''), `C-10 ${loc.key} page ${loc.page}`);
+          assert.equal(t, holdingText(f), `C-10 ${loc.key} page ${loc.page}`);
           slideText.set(loc.key, t);
           if (sheetCell.has(loc.key)) c10Joined += 1;
         }
@@ -120,7 +121,8 @@ for (const id of FIXTURES) {
         const text = f.display.text;
         if (slideText.has(key)) {
           outputs.push('slide');
-          assert.equal(slideText.get(key), text + (f.display.marker ?? ''), `${key}: slide text`);
+          // CR-0038: the deck prints no marker, NA for a missing figure, and a dash where a client or distributor holds nothing
+          assert.equal(slideText.get(key), /^(clients|distributors)\./.test(key) ? holdingText(f) : plainFigure(f), `${key}: slide text`);
         }
         const at = sheetCell.get(key);
         if (at) {
@@ -143,17 +145,13 @@ for (const id of FIXTURES) {
       assert.ok(shared >= 10, `${shared} figures are shared by two or more outputs`);
       // syn-big-return: Commodity's row and its product row, (0.2 - 0.01) / 0.01 x 100 = 1,900.00% in all three.
       if (id === 'syn-big-return') assert.equal(bigReturns, 2, 'two sheet cells read 1,900.00%');
-      // The pie labels on the slide are the screen's labels on two lines: the category, a line break, the percent
-      // (D-039 point 6); a pie of one slice prints no label (the legend and the table carry its 100%).
+      // CR-0038: every slice of a pie carries its label, the category and the share as the screen's table prints it.
       const pieLocs = deck.deck!.components[0]!.result.figures.filter((l) => l.cell.startsWith('pie:'));
+      const slices = [...vm.charts.asset.slices, ...vm.charts.liquidity.slices].filter((x) => x.pct.shown.kind === 'value');
+      assert.equal(pieLocs.length, slices.length);
       for (const loc of pieLocs) {
-        const [, chart, i] = loc.cell.split(':') as [string, 'asset' | 'liquidity', string];
-        const slice = vm.charts[chart].slices[Number(i)]!;
-        assert.ok(slice.label !== null, `${loc.cell}: a label printed on the slide is a screen label`);
-        assert.equal(textAt(inv.slides[loc.page - 1]!, loc.cell), slice.label.replace(/ (?=[^ ]+$)/, '\n'), `${loc.cell}`);
-      }
-      for (const p of [vm.charts.asset, vm.charts.liquidity]) {
-        if (p.slices.length === 1) assert.ok(!pieLocs.some((l) => l.cell.startsWith(`pie:${p.id}:`)), `${p.id}: a pie of one slice prints no label`);
+        const slice = slices.find((x) => x.pct.key === loc.key)!;
+        assert.equal(textAt(inv.slides[loc.page - 1]!, loc.cell), `${slice.category} ${slice.pct.display.text}`, `${loc.cell}`);
       }
     });
 

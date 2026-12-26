@@ -53,10 +53,7 @@ const allowed = new Set([...Object.values(tokens.colour), ...tokens.ramp].map((c
 function roleOf(name: string): string {
   if (name === 'chrome title') return 'title';
   if (name === 'chrome footnote' || name === 'chrome preview marker') return 'footnote';
-  if (/ kpi \w+ value$/.test(name)) return 'kpiValue';
-  if (/ kpi \w+ label$/.test(name)) return 'kpiLabel';
-  if (name === 'C-08 section label' || / panel title$/.test(name)) return 'panelHeading';
-  if (name === 'C-08 table') return 'table';
+  if (name === 'C-08 section label' || / panel$/.test(name)) return 'panelHeading';
   if (/ pie empty$/.test(name)) return 'body';
   throw new Error(`no role for ${name}`);
 }
@@ -82,17 +79,22 @@ test('every colour on the slides and in the charts is a token colour', async () 
   }
 });
 
-test('every text run has the size of its role\'s token', async () => {
+// CR-0038: the table and the charts of C-08 are sized to their room by fit.ts; every size stays inside its limits.
+const LIMITS: Readonly<Record<string, readonly [number, number]>> = { 'C-08 table': [10, 14], chart: [9, 12] };
+const inLimits = (kind: string, size: number | null, what: string): void => { const [lo, hi] = LIMITS[kind]!; assert.ok(size! >= lo && size! <= hi, `${what}: ${size}`); };
+
+test('every text run has the size of its role\'s token, or a size inside the limits of the fit helper', async () => {
   for (const s of await decks()) {
     for (const sh of s.shapes) {
       if (sh.kind === 'picture' || sh.kind === 'chart' || sh.runs.length === 0) continue;
+      if (sh.name === 'C-08 table') { for (const r of sh.runs) inLimits('C-08 table', r.size, `slide ${s.index} ${sh.name}`); continue; }
+      if (sh.name === 'C-08 kpi strip') { assert.deepEqual([...new Set(sh.runs.map((r) => r.size))].sort((a, b) => a! - b!), [tokens.type.kpiLabel, tokens.type.kpiValue]); continue; }
       const size = tokens.type[roleOf(sh.name)];
       for (const r of sh.runs) assert.equal(r.size, size, `slide ${s.index} ${sh.name} run ${JSON.stringify(r.text)}`);
     }
     for (const c of s.charts) {
-      assert.equal(c.legend?.size, tokens.type.legend, `${c.name} legend`);
-      assert.equal(c.defaults.size, tokens.type.chartLabel, `${c.name} label defaults`);
-      for (const l of c.labels.filter((x) => !x.deleted)) assert.equal(l.size, tokens.type.chartLabel, `${c.name} label ${l.idx}`);
+      assert.equal(c.legend, null, `${c.name}: its labels name every slice, no legend`);
+      for (const l of c.labels.filter((x) => !x.deleted)) inLimits('chart', l.size, `${c.name} label ${l.idx}`);
     }
   }
 });

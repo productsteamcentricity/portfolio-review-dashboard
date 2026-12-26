@@ -133,7 +133,7 @@ describe('W-85: the list of the hybrid funds when a hybrid fund is in the overla
     assert.equal(r.o.funds.find((f) => f.label === KILO)!.provider, 'soa-upload');
     assert.ok(r.o.funds.every((f) => f.label !== LIMA), 'a fund of funds is not in the matrix');
   });
-  test('the screen and the slide: the hybrid funds ticked; the sheet: every hybrid fund of its list', async () => {
+  test('the screen: the hybrid funds ticked; the slide: how a hybrid is measured; the sheet: every hybrid fund of its list', async () => {
     const vm = vmOf(r);
     assert.equal(vm.hybridNote, `This applies to: 2. ${HOTEL}; 3. ${INDIA}; 4. ${JULIET}; 5. ${KILO}.`);
     assert.equal(vmOf(r, [0, 2]).hybridNote, `This applies to: 3. ${INDIA}.`);
@@ -141,11 +141,12 @@ describe('W-85: the list of the hybrid funds when a hybrid fund is in the overla
     assert.equal(vmOf(r, [0]).hybridNote, null);
     assert.equal(vm.measureNote, OVERLAP_MEASURE_NOTE);
     const { inv } = await deckOf((pptx) => renderC17(pptx, vm, { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 'Family' }));
-    for (const sl of inv.slides) {
-      const on = sl.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-17 notes').map((o) => o.text).join(' ');
-      assert.ok(on.includes(vm.measureNote) && on.includes(vm.hybridNote!), on);
-      assertContentArea(sl);
-    }
+    // CR-0038: the deck's matrix is of equity funds; one alone is no matrix, so every fund stays and the slide says how a hybrid is measured.
+    assert.equal(inv.slides.length, 1);
+    const matrix = inv.slides[0]!.tables.find((t) => t.name === 'C-17 matrix')!;
+    assert.equal(matrix.rows.length, 1 + 5);
+    assert.ok(inv.slides[0]!.shapes.find((o) => o.name === 'chrome footnote')!.text.includes(vm.measureNote));
+    assertContentArea(inv.slides[0]!);
     const sh = overlapSheet({ result: r.lt, error: null }, r.label);
     const at = (x: (typeof sh.rows)[number], h: string): unknown => (x[col(h, sh)] as { v?: unknown } | null)?.v ?? null;
     const notes = sh.rows.filter((x) => at(x, H.row) === 'Note' && at(x, H.fundA) === 'Hybrid funds');

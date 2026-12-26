@@ -106,7 +106,7 @@ import { deckOf as deckOf2 } from '../exports/pptx/sheet-deck.ts';
 import { deckInputsOf, deckSourceOf } from '../../app/src/ui/store.ts';
 import { deckPlanOf, DECK_PREVIEW_MARKER } from '../../app/src/views/deck-picker-vm.ts';
 import { buildPicker } from '../../app/src/exports/pptx/deck-picker.ts';
-import { C08_LAYOUT } from '../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
+import { C08_LAYOUT } from '../../app/src/exports/pptx/components/C-08-allocation-slide.ts';
 import type { SizeDeclaration, TextBoxBudget } from '../../app/src/exports/pptx/chrome.ts';
 import { C07_LAYOUT, C07_SIZES } from '../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
 import { C11_LAYOUT } from '../../app/src/exports/pptx/components/C-11-amc-allocation.ts';
@@ -234,12 +234,15 @@ const DOC_ONLY: Record<string, number> = { factValue: 11, verdictHeadline: 11.5,
 
 type RunInfo = { size: number | null; bold: boolean; italic: boolean; colour: string | null; text: string };
 /** CR-0035: components whose tables are sized to the page: any half point from the dense minimum to the greatest table size. */
-const FITTED = new Set(['C-21', 'C-22', 'C-23']);
+const FITTED = new Set(['C-08', 'C-09', 'C-10', 'C-15', 'C-16', 'C-17', 'C-18', 'C-21', 'C-22', 'C-23']); // CR-0038: the allocation and analytics slides
 const FIT_SIZES = sizesDown(FIT.table.max, FIT.table.denseMin);
+/** CR-0038: the text of a native chart, sized to its box (fit.ts), or the chart label's own size. */
+const CHART_SIZES = [...sizesDown(FIT.chart.max, FIT.chart.min), T.chartLabel!];
 /** The size a run's role asks (a number, or the sizes allowed), from the shape's name (§2.2, §3); null: no role known. */
 function roleSize(comp: string, name: string, kind: Shape['kind'], r: RunInfo): { role: string; sizes: number[] } | null {
   const n = roleName(name);
   if (r.italic && r.colour === hex('textFootnote')) return { role: 'footnote (italic #6B6B6B run)', sizes: [T.footnote!] };
+  if (kind === 'table' && / kpi strip$/.test(n)) return { role: 'KPI strip (kpiValue over kpiLabel, CR-0038)', sizes: [T.kpiValue!, T.kpiLabel!] };
   if (kind === 'table' && FITTED.has(comp)) return { role: 'table sized to the page (tokens.json fit, CR-0035)', sizes: FIT_SIZES };
   if (kind === 'table') return comp === 'C-19' || comp === 'C-20' ? { role: 'table (dense component)', sizes: [T.table!, T.dense!] } : { role: 'table', sizes: [T.table!] };
   if (n === 'chrome title') return { role: 'title', sizes: [T.title!] };
@@ -249,7 +252,9 @@ function roleSize(comp: string, name: string, kind: Shape['kind'], r: RunInfo): 
   if (n === 'C-07 Fn value') return { role: 'facts strip value (§3, no token)', sizes: [DOC_ONLY.factValue!] };
   if (n === 'C-07 verdict text') return r.bold ? { role: 'verdict label (insightLabel)', sizes: [T.insightLabel!] } : { role: 'verdict sentence (§3, no token)', sizes: [DOC_ONLY.verdictSentence!] };
   if (n === 'C-07 attention N') return r.bold ? { role: 'attention diagnosis (§3, no token)', sizes: [DOC_ONLY.attentionDiagnosis!] } : { role: 'attention evidence (§3, no token)', sizes: [DOC_ONLY.attentionEvidence!] };
-  if (/ (label|panel title|section label|heading)$/.test(n)) return { role: 'panelHeading', sizes: [T.panelHeading!] };
+  if (/ insight$/.test(n)) return { role: 'insight (insightLabel, insightText)', sizes: [T.insightLabel!, T.insightText!] };
+  if (n === 'C-17 legend') return { role: 'legend of the matrix (insightText)', sizes: [T.insightText!] };
+  if (/ (label|panel title|section label|heading|panel)$/.test(n)) return { role: 'panelHeading', sizes: [T.panelHeading!] };
   if (n === 'C-01 cover text') return { role: 'cover (coverTitle, coverName, coverDate; CR-0037)', sizes: [T.coverTitle!, T.coverName!, T.coverDate!] };
   if (n === 'C-03 divider title') return { role: 'divider title (dividerTitleLarge, dividerTitle; CR-0037)', sizes: [T.dividerTitleLarge!, T.dividerTitle!] };
   if (n === 'C-06 closing text') return { role: 'closing words (closingText; CR-0037)', sizes: [T.closingText!] };
@@ -322,7 +327,7 @@ const DECLARED_ELSEWHERE: string[] = ['C-02 | C-02 family label', 'C-09 | C-09 m
 // drawn and checked against C02_SIZES in tests/exports/pptx/c02-title.test.ts (cases (a), (b) and the W-118a block).
 type Layering = ReadonlyArray<{ readonly under: string; readonly over: readonly string[]; readonly contained: boolean }>;
 /** Declared layering by component (§8 item 5). C-08's entries name the chrome too, which every content slide has. */
-const DECLARED_LAYERING: Readonly<Record<string, Layering>> = { 'C-01': C01_LAYOUT.layering, 'C-03': C03_LAYOUT.layering, 'C-06': C06_LAYOUT.layering, 'C-08': C08_LAYOUT.layering, 'C-11': C11_LAYOUT.layering };
+const DECLARED_LAYERING: Readonly<Record<string, Layering>> = { 'C-01': C01_LAYOUT.layering, 'C-03': C03_LAYOUT.layering, 'C-06': C06_LAYOUT.layering, 'C-08': C08_LAYOUT.layering };
 /** Declared text-box budgets (§8 item 7, decision D10). PINNED: the components pinned at this deck set's largest count. */
 /**
  * W-134 (D87 (1), the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): C-13's budget in
@@ -341,8 +346,8 @@ const BUDGETS: Readonly<Record<string, TextBoxBudget>> = {
   'C-18': C18_LAYOUT.textBoxBudget, 'C-19': C19_LAYOUT.textBoxBudget, // W-181
   'C-44': C44_LAYOUT.textBoxBudget, 'C-45': C45_LAYOUT.textBoxBudget, // CR-0020
 };
-// W-187: C-15 is no longer pinned: its insight box is on the first page or the last, and these decks put it on the last
-const PINNED = ['C-07', 'C-11', 'C-16', 'C-17'];
+// CR-0038: the allocation and analytics slides are one slide each, their budgets small and declared beside their layouts.
+const PINNED = ['C-07'];
 
 type InvDeck = { label: string; inv: SlideInventory };
 type SizeFaults = { off: string[]; unknown: string[]; dense: string[]; badKeys: string[]; notProduced: string[]; used: Set<number> };
@@ -433,8 +438,8 @@ describe('AC-20 the decks under test (Review Only, family scope and one client)'
     // W-117a: the Client Allocation C-09 (the family has two clients) after C-08, over two slides (its table continues).
     // W-117c: the Distributor Allocation C-10 (the family now has two distributors) after C-09, over two slides likewise.
     // CR-0035: the owner's order, with every analyst toggle ticked (runFamily): C-09, C-12, C-20, C-25 and C-35 are off by default.
-    assert.deepEqual(comps(fam!.decks[0]!), ['C-01', 'C-02', 'C-03', 'C-07', 'C-08', 'C-09', 'C-18', 'C-10', 'C-11', 'C-12', 'C-12', 'C-45', 'C-24', 'C-19', 'C-19', 'C-19', 'C-20', 'C-44', 'C-13', 'C-13', 'C-14', 'C-03', 'C-21', 'C-21', 'C-15', 'C-15', 'C-16', 'C-16', 'C-17', 'C-35', 'C-03', 'C-22', 'C-22', 'C-22', 'C-22', 'C-25', 'C-05', 'C-06']); // W-187: C-21, each client's holdings in the family deck (two clients); W-176: C-35 (no holding is placed in a tax class, so C-34 and C-36 to C-38 are absent)
-    assert.deepEqual(comps(cli!.decks[0]!), ['C-01', 'C-02', 'C-03', 'C-07', 'C-11', 'C-45', 'C-24', 'C-20', 'C-44', 'C-14', 'C-03', 'C-21', 'C-15', 'C-15', 'C-17', 'C-35', 'C-05', 'C-06']); // W-176: C-35 at the client's scope
+    assert.deepEqual(comps(fam!.decks[0]!), ['C-01', 'C-02', 'C-03', 'C-07', 'C-08', 'C-09', 'C-18', 'C-10', 'C-11', 'C-12', 'C-12', 'C-45', 'C-24', 'C-19', 'C-19', 'C-19', 'C-20', 'C-44', 'C-13', 'C-13', 'C-14', 'C-03', 'C-21', 'C-21', 'C-15', 'C-16', 'C-17', 'C-35', 'C-03', 'C-22', 'C-22', 'C-22', 'C-22', 'C-25', 'C-05', 'C-06']); // W-187: C-21, each client's holdings in the family deck (two clients); W-176: C-35 (no holding is placed in a tax class, so C-34 and C-36 to C-38 are absent)
+    assert.deepEqual(comps(cli!.decks[0]!), ['C-01', 'C-02', 'C-03', 'C-07', 'C-11', 'C-45', 'C-24', 'C-20', 'C-44', 'C-14', 'C-03', 'C-21', 'C-15', 'C-17', 'C-35', 'C-05', 'C-06']); // W-176: C-35 at the client's scope
     assert.deepEqual(fam!.decks.map((d) => d.label.replace('family ', '')), ['full deck', 'section 2 slide', 'section download portfolio-overview', 'section download holdings-performance', 'section download taxation', 'section download annexure']); // CR-0035: the owner's sections
     assert.deepEqual(cli!.decks.map((d) => d.label.replace('client one ', '')), ['full deck', 'section 2 slide', 'section download portfolio-overview', 'section download holdings-performance', 'section download taxation']);
     // NOT TESTABLE YET: the With Rebalancing deck (RB). The plan is Review Only; the RB mode is not built.
@@ -513,7 +518,8 @@ describe('AC-20 charts: native, each with an embedded workbook whose cells equal
     // C-15 and C-16 are drawn as shapes beside native tables: the owner-accepted default for the analytics slides.
     // W-117a: C-09's 100% stacked column chart, in the family's full deck and its portfolio-overview download (family only).
     // W-117c: C-10's chart likewise (the family has two distributors).
-    assert.deepEqual(counts, { 'C-08 asset pie': 4, 'C-08 liquidity pie': 4, 'C-09 mix chart 1': 2, 'C-10 mix chart 1': 2 });
+    // CR-0038: C-11, C-15, C-16 and C-18 draw native charts too, in place of bars drawn as shapes.
+    assert.deepEqual(counts, { 'C-08 asset pie': 4, 'C-08 liquidity pie': 4, 'C-09 mix chart 1': 2, 'C-10 mix chart 1': 2, 'C-11 chart': 4, 'C-15 marketCap chart': 4, 'C-15 sectors chart': 4, 'C-16 ratings chart': 2, 'C-18 chart': 2 });
   });
 
   test('each chart\'s cached values and categories equal its workbook\'s cells (every series); the asset pie by hand', async () => {
@@ -553,13 +559,13 @@ describe('AC-20 charts: native, each with an embedded workbook whose cells equal
     assert.deepEqual(nums.map((v) => Math.round(v * 1e4) / 1e4), [72.7273, 19.4805, 7.7922]);
     // W-117a, C-09 by hand (W-134: with the three matched funds): One 2.50 + 1.80 + 0.40 + 0.20 Equity, 0.60 Hybrid (5.50 Cr);
     // Two 1.20 + 0.30 Debt, 0.70 Equity (2.20 Cr). Each client's mix of ITS market value: One Equity 4.90 / 5.50 =
-    // 89.0909%, Hybrid 10.9091%; Two Equity 0.70 / 2.20 = 31.8182%, Debt 68.1818%. Series in ASSET_ORDER (Equity, Debt, Hybrid); the labels the app's one-decimal text.
+    // 89.0909%, Hybrid 10.9091%; Two Equity 0.70 / 2.20 = 31.8182%, Debt 68.1818%. Series in ASSET_ORDER (Equity, Debt, Hybrid); the labels two decimals (CR-0038), none on a segment lower than its text (Hybrid: the table above gives it).
     const bar = fam.inv.slides.flatMap((s) => s.charts).find((c) => c.name === 'C-09 mix chart 1')!;
     const x = chartDetail(bar.xml);
     assert.deepEqual(x.series.map((sr) => sr.name), ['Equity', 'Debt', 'Hybrid']);
     assert.deepEqual(x.series[0]!.categories, [ONE, TWO]);
     assert.deepEqual(x.series.map((sr) => sr.values.map((v) => Math.round(v * 1e4) / 1e4)), [[89.0909, 31.8182], [0, 68.1818], [10.9091, 0]]);
-    assert.deepEqual(x.series.map((sr) => sr.labels.map((l) => (l.deleted ? null : l.text))), [['89.1%', '31.8%'], [null, '68.2%'], ['10.9%', null]]);
+    assert.deepEqual(x.series.map((sr) => sr.labels.map((l) => (l.deleted ? null : l.text))), [['89.09%', '31.82%'], [null, '68.18%'], [null, null]]);
     // W-117c, C-10 by hand (W-134: with the three matched funds): AQZ Adviser 2.50 + 1.80 + 0.40 + 0.20 Equity (4.90), 1.20 +
     // 0.30 Debt (1.50), 0.60 Hybrid (7.00 Cr); AQZ Adviser Two 0.70 Equity (0.70 Cr); family 7.70. Mix of each distributor's
     // own market value: Adviser Equity 4.90 / 7.00 = 70.0000%, Debt 1.50 / 7.00 = 21.4286%, Hybrid 0.60 / 7.00 = 8.5714%;
@@ -569,12 +575,19 @@ describe('AC-20 charts: native, each with an embedded workbook whose cells equal
     assert.deepEqual(x10.series.map((sr) => sr.name), ['Equity', 'Debt', 'Hybrid']);
     assert.deepEqual(x10.series[0]!.categories, [ADV, ADV2]);
     assert.deepEqual(x10.series.map((sr) => sr.values.map((v) => Math.round(v * 1e4) / 1e4)), [[70, 100], [21.4286, 0], [8.5714, 0]]);
-    assert.deepEqual(x10.series.map((sr) => sr.labels.map((l) => (l.deleted ? null : l.text))), [['70.0%', '100.0%'], ['21.4%', null], ['8.6%', null]]);
+    assert.deepEqual(x10.series.map((sr) => sr.labels.map((l) => (l.deleted ? null : l.text))), [['70.00%', '100.00%'], ['21.43%', null], [null, null]]);
   });
 
   test('legend colours by category name (§2.1, §2.4) and the slice outlines', async () => {
     for (const d of await DECKS()) {
       for (const c of d.inv.slides.flatMap((s) => s.charts)) {
+        if (c.type === 'barChart' && !/ mix chart \d+$/.test(c.name)) {
+          // CR-0038: one series, its bars gold, a breach (a house above the cap) red; no legend.
+          assert.ok(c.pointColours.every((x) => x === hex('gold') || x === hex('negative')), `${d.label} ${c.name}`);
+          assert.deepEqual([orderFaults(c.xml), c.legend, c.gridlines], [[], null, false], `${d.label} ${c.name}`);
+          continue;
+        }
+        if (c.type === 'doughnutChart') { assert.ok(c.pointColours.every((x) => x !== null) && c.legend !== null, c.name); continue; }
         if (c.type === 'barChart') {
           // A 100% stacked column chart (W-117a0, stacked-bar.ts): one series per category name, its colour that name's
           // token on every series; the schema's element order; labels checked in the sizes test.
@@ -582,16 +595,15 @@ describe('AC-20 charts: native, each with an embedded workbook whose cells equal
           assert.deepEqual(x.series.map((s) => s.colour), x.series.map((s) => hex(TOKENS.category[s.name]!)), `${d.label} ${c.name}`);
           assert.deepEqual(orderFaults(c.xml), [], `${d.label} ${c.name}`);
           assert.deepEqual([x.bar?.grouping, x.bar?.overlap, c.gridlines], ['percentStacked', 100, false], `${d.label} ${c.name}`);
-          assert.equal(c.legend?.size, T.legend);
+          assert.ok(CHART_SIZES.includes(c.legend!.size!), `${c.legend!.size}`);
           assert.equal(c.legend?.font, FACE);
           continue;
         }
         const map = c.name === 'C-08 liquidity pie' ? TOKENS.liquidity : TOKENS.category;
         assert.deepEqual(c.pointColours, c.categories.map((k) => hex(map[k]!)), `${d.label} ${c.name}`);
         if (c.categories.length === 1) assert.deepEqual([c.seriesLine, ...c.pointLines], [null, null], `${d.label} ${c.name}: one slice, no outline`);
-        else for (const l of [c.seriesLine, ...c.pointLines]) assert.deepEqual(l, { width: 0.75, colour: hex('grey75') }, `${d.label} ${c.name}`);
-        assert.equal(c.legend?.size, T.legend);
-        assert.equal(c.legend?.font, FACE);
+        else for (const l of [c.seriesLine, ...c.pointLines]) assert.deepEqual(l, { width: 0.75, colour: hex('white') }, `${d.label} ${c.name}`);
+        assert.equal(c.legend, null, 'CR-0038: a pie\'s labels name every slice');
       }
     }
   });
@@ -603,7 +615,7 @@ describe('AC-20 tables and pictures', () => {
     for (const d of await DECKS()) {
       for (const s of d.inv.slides) {
         for (const sh of s.shapes) {
-          if (/ (table|matrix|legend)$/.test(sh.name)) assert.equal(sh.kind, 'table', `${d.label} slide ${s.index} ${sh.name}`);
+          if (/ (table|matrix|kpi strip)$/.test(sh.name)) assert.equal(sh.kind, 'table', `${d.label} slide ${s.index} ${sh.name}`);
           if (sh.kind === 'table') names.add(roleName(sh.name));
         }
         // A grid: three or more rows of three or more text boxes sharing their left edges. The KPI tiles and the C-07 facts
@@ -616,9 +628,8 @@ describe('AC-20 tables and pictures', () => {
         assert.ok(shared.length < 3, `${d.label} slide ${s.index}: a grid of loose text boxes`);
       }
     }
-    assert.deepEqual(uniq([...names]), ['C-08 table', 'C-09 table', 'C-10 table', 'C-11 houses table', 'C-12 table', 'C-15 companies table', 'C-15 counts table', 'C-15 marketCap table', 'C-15 sectors table',
-      'C-16 buckets table', 'C-16 bucketsOfCredit table', 'C-16 inDefault table', 'C-16 issuers table', 'C-16 key table', 'C-16 ratings table',
-      'C-17 legend', 'C-17 matrix', 'C-18 table', 'C-19 table', 'C-20 table', 'C-21 table', 'C-22 table', 'C-24 contributors table', 'C-24 laggards table', 'C-25 table', 'C-35 asset table', 'C-35 grand table', 'C-35 product table', 'C-45 categories table', 'C-45 companies table', 'C-45 funds table', 'C-45 pairs table']); // W-176; CR-0020: C-45
+    assert.deepEqual(uniq([...names]), ['C-08 kpi strip', 'C-08 table', 'C-09 table', 'C-10 table', 'C-12 table', 'C-15 companies table', 'C-15 kpi strip',
+      'C-16 issuers table', 'C-16 kpi strip', 'C-17 matrix', 'C-18 kpi strip', 'C-18 table', 'C-19 table', 'C-20 table', 'C-21 table', 'C-22 table', 'C-24 contributors table', 'C-24 laggards table', 'C-25 table', 'C-35 asset table', 'C-35 grand table', 'C-35 product table', 'C-45 categories table', 'C-45 companies table', 'C-45 funds table', 'C-45 pairs table']); // W-176; CR-0020: C-45
     // W-133 (D84 (b)): a C-22 slide draws a table only when its bucket has a fund to show. W-134: the family now holds matched
     // funds, so its Equity MF and Debt MF slides draw one (its Hybrid MF and PMS slides, with no matched fund, draw none).
     const c22Tables = (d: Deck): number => d.inv.slides.flatMap((s) => s.shapes).filter((x) => x.kind === 'table' && roleName(x.name) === 'C-22 table').length;
@@ -723,17 +734,15 @@ describe('AC-20 fonts and sizes', () => {
     for (const d of await DECKS()) {
       for (const s of d.inv.slides) {
         for (const c of s.charts) {
-          f.used.add(c.legend!.size!);
-          assert.equal(c.defaults.size, T.chartLabel, `${d.label} ${c.name} label defaults`);
-          for (const l of c.labels.filter((x) => !x.deleted)) { assert.equal(l.size, T.chartLabel); assert.equal(l.font, FACE); }
-          // Every series (a bar chart has one per category name; W-117a0): its defaults and every label written.
+          // CR-0038: a chart's text is sized to its box.
+          const say = (size: number | null, what: string): void => { f.used.add(size!); assert.ok(CHART_SIZES.includes(size!), `${d.label} ${c.name} ${what}: ${size}`); };
+          if (c.legend) say(c.legend.size, 'legend');
+          for (const l of c.labels.filter((x) => !x.deleted)) { say(l.size, 'label'); assert.equal(l.font, FACE); }
+          // Every series (a bar chart has one per category name; W-117a0): every label written.
           const x = chartDetail(c.xml);
-          for (const sr of x.series) {
-            assert.equal(sr.defaults.size, T.chartLabel, `${d.label} ${c.name} ${sr.name} label defaults`);
-            for (const l of sr.labels.filter((y) => !y.deleted)) { assert.equal(l.size, T.chartLabel); assert.equal(l.font, FACE); }
-          }
-          // W-117a (review V-122 follow-up F1): the axis tick labels at chartLabel (stacked-bar.ts STACKED_BAR_SIZES).
-          for (const a of [x.catAxis, x.valAxis]) if (a) { f.used.add(a.size!); assert.equal(a.font, FACE, `${d.label} ${c.name} axis`); assert.equal(a.size, T.chartLabel, `${d.label} ${c.name} axis size`); }
+          for (const sr of x.series) for (const l of sr.labels.filter((y) => !y.deleted)) { say(l.size, sr.name); assert.equal(l.font, FACE); }
+          // W-117a (review V-122 follow-up F1): the axis tick labels too.
+          for (const a of [x.catAxis, x.valAxis]) if (a) { say(a.size, 'axis'); assert.equal(a.font, FACE, `${d.label} ${c.name} axis`); }
         }
       }
     }
@@ -742,7 +751,7 @@ describe('AC-20 fonts and sizes', () => {
     assert.deepEqual(f.off, GAP_SIZES, 'runs not at their role\'s or their declared size (W-109a: was 8 lines, EXPECTED GAP)');
     assert.deepEqual(f.dense, [], 'the dense size only in a component declared dense');
     assert.deepEqual(f.notProduced, DECLARED_ELSEWHERE, 'every declared role is drawn by these decks or by deck-declarations.test.ts');
-    const tokenSizes = new Set([...Object.values(T), ...FIT_SIZES]);
+    const tokenSizes = new Set([...Object.values(T), ...FIT_SIZES, ...CHART_SIZES]);
     assert.deepEqual([...f.used].filter((x) => !tokenSizes.has(x)).sort((a, b) => a - b), GAP_SIZES_NOT_TOKENS, 'sizes that are not tokens (W-109a: was 40 and 54, EXPECTED GAP)');
     // Known answers (D9): C-07 is dense; the declared roles resolve to the sizes built.
     assert.equal(C07_SIZES.dense, true);
@@ -797,7 +806,6 @@ describe('AC-20 geometry: the slide, the content area, overlaps, placeholders', 
 
   test('no two data tables overlap; overlapping objects are only the layering (one inside the other)', async () => {
     const partial: string[] = [];
-    let c11Declared = 0;
     for (const d of await DECKS()) {
       for (const s of d.inv.slides) {
         const comp = compOfSlide(s);
@@ -807,24 +815,16 @@ describe('AC-20 geometry: the slide, the content area, overlaps, placeholders', 
           for (const b of s.shapes.slice(i + 1)) {
             if (!intersects(a, b) || contains(a, b) || contains(b, a)) continue;
             // Declared layering that is not containment, by role name: C-08's gold rule along the lower edge of the header bar
-            // (chrome, every content slide); C-11's cap line across the house bars (W-109a; was an EXPECTED GAP).
-            if (declaredOverlap(a.name, b.name, DECLARED_LAYERING)) { if (comp === 'C-11') c11Declared++; continue; }
+            // (chrome, every content slide). CR-0038: C-11's bars and cap line are one native chart now.
+            if (declaredOverlap(a.name, b.name, DECLARED_LAYERING)) continue;
             partial.push(`${comp} | ${roleName(a.name)} / ${roleName(b.name)}`);
           }
         }
       }
     }
     assert.deepEqual(uniq(partial), GAP_OVERLAPS, 'objects that overlap without declared layering (W-109a: was C-11, EXPECTED GAP)');
-    // C-11's declaration is used (the family's slides draw the cap line across the bars) and names roles its slides have; a
-    // client's C-11 has no cap line and its slides pass without it.
-    assert.ok(c11Declared > 0, 'the C-11 layering is used');
-    const c11 = (await DECKS()).flatMap((d) => d.inv.slides.filter((s) => compOfSlide(s) === 'C-11'));
-    const roles = (s: Slide) => new Set(s.shapes.map((x) => roleName(x.name)));
-    assert.ok(c11.some((s) => roles(s).has(C11_LAYOUT.layering[0].under) && roles(s).has(C11_LAYOUT.layering[0].over[0])));
-    assert.ok(c11.some((s) => !roles(s).has('C-11 cap line')), 'a C-11 slide with no cap line');
-    // Negative control: without the C-11 declaration the overlap is found again.
-    assert.ok(!declaredOverlap('C-11 houses bar 2', 'C-11 cap line', { 'C-08': C08_LAYOUT.layering }));
-    assert.ok(declaredOverlap('C-11 houses bar 2', 'C-11 cap line', DECLARED_LAYERING));
+    // Negative control: a layering nobody declares is no declared overlap.
+    assert.ok(!declaredOverlap('C-11 panel', 'C-11 insight', DECLARED_LAYERING));
     assert.ok(declaredOverlap('chrome header bar', 'chrome header rule', DECLARED_LAYERING), 'C-08\'s declaration still read by full name');
   });
 
@@ -883,9 +883,9 @@ describe('AC-20 no excessive text boxes or redundant shapes', () => {
       if (typeof b === 'number') assert.equal(b, Math.max(m.first, m.continued), c);
       else assert.deepEqual([b.first, b.continued], [m.first, m.continued], c);
     }
-    // W-187: C-11 and C-17 add the insight's text box (5 and 6); C-15 (first 10, continued 6) is no longer pinned
-    assert.deepEqual(Object.fromEntries(PINNED.map((c) => [c, BUDGETS[c]])), { 'C-07': 34, 'C-11': 5, 'C-16': { first: 10, continued: 6 }, 'C-17': 6 });
-    assert.deepEqual(BUDGETS['C-15'], { first: 10, continued: 6 });
+    // CR-0038: at most six text boxes on C-15 (two headings and the insight), four on C-11, C-16, C-17 and C-18
+    assert.deepEqual(Object.fromEntries(PINNED.map((c) => [c, BUDGETS[c]])), { 'C-07': 34 });
+    assert.deepEqual(['C-11', 'C-15', 'C-16', 'C-17', 'C-18'].map((c) => BUDGETS[c]), [4, C15_LAYOUT.textBoxBudget, 4, 4, 4]);
     // W-120: C-02 declares 4 (report name, family label, date, preview marker). W-118a (D44, the Moderator's decision under
     // the owner's delegation of 10 Dec 2026, he can overturn it): these decks type no family label, so the default word
     // "Family" draws no label box and their title slides draw 3 (the family deck: report name, date, marker; the client
@@ -942,7 +942,8 @@ describe('AC-20 no excessive text boxes or redundant shapes', () => {
     };
     assert.deepEqual(budgetFaults(plusOne('C-13', true, 10 - f.max['C-13']!.first + 1), BUDGETS).over, [...GAP_OVER_DECLARED_BUDGET, 'C-13 | first slide | 11 text boxes, declared 10'].sort());
     assert.deepEqual(budgetFaults(plusOne('C-13', true, 10 - f.max['C-13']!.first), BUDGETS).over, [...GAP_OVER_DECLARED_BUDGET].sort(), 'a slide AT the budget passes');
-    assert.deepEqual(budgetFaults(plusOne('C-16', false), BUDGETS).over, [...GAP_OVER_DECLARED_BUDGET, 'C-16 | continued slide | 7 text boxes, declared 6'].sort());
+    const c16 = f.max['C-16']!.first;
+    assert.deepEqual(budgetFaults(plusOne('C-16', true, 5 - c16), BUDGETS).over, [...GAP_OVER_DECLARED_BUDGET, 'C-16 | first slide | 5 text boxes, declared 4'].sort());
     assert.deepEqual(budgetFaults(decks, { ...BUDGETS, 'C-17': undefined as unknown as number }).without, ['C-17']);
   });
 

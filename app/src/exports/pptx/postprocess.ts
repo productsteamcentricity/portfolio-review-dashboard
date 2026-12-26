@@ -41,7 +41,7 @@ export type ChartLabels = {
    * One per slice, in slice order: the lines of its label (the category, then its percent), each written as a run
    * with a line break between them, or null for no label.
    */
-  points: Array<{ lines: readonly string[] | null; position: LabelPosition; /** The label's own colour on its slice; absent, the chart's. */ labelColour?: string }>;
+  points: Array<{ lines: readonly string[] | null; position: LabelPosition; /** The label's own colour on its slice; absent, the chart's. */ labelColour?: string; /** CR-0038: how far the label is moved from its place, as shares of the chart's width and height. */ offset?: { x: number; y: number } }>;
   /** CR-0035: a line from a label outside the pie to its slice; absent, none. */
   leaderLines?: boolean;
 };
@@ -178,6 +178,9 @@ function runProps(spec: Pick<ChartLabels, 'sizePt' | 'labelColour' | 'font'>, ta
 }
 
 /** The data labels of a pie series: one per slice, then the series defaults. A doughnut's (`ring`) name no position: PowerPoint allows none. */
+/** The line from a label moved off its slice to the slice. */
+const leaderLine = (ink: string): string => `<c:leaderLines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="${ink}"/></a:solidFill></a:ln></c:spPr></c:leaderLines>`;
+
 export function pieLabelsXml(spec: ChartLabels, ring = false): string {
   const noFill = `<c:spPr><a:noFill/>${NO_LINE}</c:spPr>`;
   const fmt = '<c:numFmt formatCode="0.0%" sourceLinked="0"/>';
@@ -187,12 +190,13 @@ export function pieLabelsXml(spec: ChartLabels, ring = false): string {
     if (p.lines === null || p.lines.length === 0) return `<c:dLbl><c:idx val="${idx}"/><c:delete val="1"/></c:dLbl>`;
     const own = p.labelColour === undefined ? rPr : runProps({ ...spec, labelColour: p.labelColour }, 'a:rPr');
     const runs = p.lines.map((line) => `<a:r>${own}<a:t>${xmlEscape(line)}</a:t></a:r>`).join(`<a:br>${own}</a:br>`);
-    return `<c:dLbl><c:idx val="${idx}"/><c:tx><c:rich>${LABEL_BODY}<a:lstStyle/><a:p>${runs}</a:p></c:rich></c:tx>${fmt}${noFill}`
+    const moved = p.offset === undefined ? '' : `<c:layout><c:manualLayout><c:x val="${p.offset.x}"/><c:y val="${p.offset.y}"/></c:manualLayout></c:layout>`;
+    return `<c:dLbl><c:idx val="${idx}"/>${moved}<c:tx><c:rich>${LABEL_BODY}<a:lstStyle/><a:p>${runs}</a:p></c:rich></c:tx>${fmt}${noFill}`
       + `${at(p.position)}${SHOW_FLAGS}${LABEL_SEPARATOR}</c:dLbl>`;
   });
   return `<c:dLbls>${points.join('')}${fmt}${noFill}`
     + `<c:txPr>${LABEL_BODY}<a:lstStyle/><a:p><a:pPr>${runProps(spec, 'a:defRPr')}</a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`
-    + `${at('bestFit')}${SHOW_FLAGS}${LABEL_SEPARATOR}<c:showLeaderLines val="${spec.leaderLines ? 1 : 0}"/></c:dLbls>`;
+    + `${at('bestFit')}${SHOW_FLAGS}${LABEL_SEPARATOR}<c:showLeaderLines val="${spec.leaderLines ? 1 : 0}"/>${spec.leaderLines ? leaderLine(spec.labelColour) : ''}</c:dLbls>`;
 }
 
 const LINE = /<a:ln\b[^>]*?(?:\/>|>[\s\S]*?<\/a:ln>)/g;
@@ -314,6 +318,14 @@ export function pointsBeforeLabels(chartXml: string): string {
     const points = (ser.match(/<c:dPt>[\s\S]*?<\/c:dPt>/g) ?? []).join('');
     const at = ser.indexOf('<c:dLbls>');
     return points === '' || at < 0 ? ser : ser.slice(0, at) + points + ser.slice(at).replace(/<c:dPt>[\s\S]*?<\/c:dPt>/g, () => '');
+  });
+}
+
+/** CR-0038: every category's label is drawn: PowerPoint leaves some out on its own when it finds the axis crowded. The element's place in CT_CatAx is before c:noMultiLvlLbl. A label with no turn of its own is pinned level, for PowerPoint turns the labels of a crowded axis too. */
+export function everyCategoryLabel(chartXml: string): string {
+  return chartXml.replace(/<c:catAx>[\s\S]*?<\/c:catAx>/g, (axis) => {
+    const ax = axis.replace(/<a:bodyPr\/>/g, () => '<a:bodyPr rot="0" vert="horz"/>');
+    return ax.includes('<c:tickLblSkip') ? ax : ax.replace(/<c:noMultiLvlLbl\b/, () => '<c:tickLblSkip val="1"/><c:noMultiLvlLbl');
   });
 }
 
@@ -492,10 +504,10 @@ export async function postprocessDeck(bytes: Uint8Array, spec: PostprocessSpec, 
         if (!chart) throw new Error(`${objectName}: chart part ${part} missing`);
         const xml = await chart.async('string');
         if ('kind' in labels && labels.kind === 'bar') {
-          replaced.set(part, rewriteBarLabels(xml, labels));
+          replaced.set(part, everyCategoryLabel(rewriteBarLabels(xml, labels)));
           barParts.add(part);
         } else if ('kind' in labels && labels.kind === 'repair') {
-          replaced.set(part, pointsBeforeLabels(dropStrayAxes(xml)));
+          replaced.set(part, everyCategoryLabel(pointsBeforeLabels(dropStrayAxes(xml))));
           barParts.add(part);
         } else replaced.set(part, rewritePieLabels(xml, labels as ChartLabels));
         done.add(objectName);

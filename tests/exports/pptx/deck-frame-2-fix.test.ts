@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { buildDeckManifest, type DeckFacts, type DeckManifest } from '../../../app/src/exports/pptx/deck-manifest.ts';
 import { SLIDE_MANIFEST } from '../../../app/src/exports/pptx/manifest.ts';
 import { buildDeckFromIds, buildSectionsDeck, buildSelectedDeck, type ContentRenderer, type FrameBuild } from '../../../app/src/exports/pptx/frame-build.ts';
-import { renderC08 } from '../../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
+import { renderC08 } from '../../../app/src/exports/pptx/components/C-08-allocation-slide.ts';
 import { C05_NAMES, DISCLAIMER_PLACEHOLDER, disclaimerGuard } from '../../../app/src/exports/pptx/components/C-05-disclaimer.ts';
 import { chromeSlide } from '../../../app/src/exports/pptx/chrome.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';

@@ -33,11 +33,11 @@ import { buildScreenDeck, DECK_STALE, scanMarker, screenLookthroughOptions, scre
 import { debtVM, equityVM, LT_UPLOAD_CELL_NO_DATE, LT_UPLOAD_DATES_TEXT_DECK } from '../../app/src/views/lookthrough.ts';
 import { buildOverlapVM } from '../../app/src/views/overlap.ts';
 import { selectOverlap } from '../../app/src/engine/overlap.ts';
-import { notCoveredPointer, notCoveredSentence, renderC17 } from '../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
+import { renderC17 } from '../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
 const asBytes = (x: unknown): Uint8Array => (x instanceof Uint8Array ? x : new Uint8Array(x as ArrayBuffer));
 import { chromeSlide } from '../../app/src/exports/pptx/chrome.ts';
 import { sectionErrorOf } from '../../app/src/views/error-card.ts';
-import { renderC08 } from '../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
+import { renderC08 } from '../../app/src/exports/pptx/components/C-08-allocation-slide.ts';
 import { CONTINUED, renderC21, SUBTOTAL_NOTE } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
 import { renderC22 } from '../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
@@ -622,21 +622,19 @@ describe('the workbook: the look-through sheets', () => {
   });
 });
 
-test('B2: C-08 keeps the note of a marker it prints ("p") on the slide when the footnote overflows', async () => {
+test('B2, CR-0038: C-08 prints no marker and no note on one; many notes keep the footnote to two lines, nothing in the slide notes', async () => {
   const vm = buildOverviewVM(sampleReview('blank-invested'));
-  const fill = Array.from({ length: 6 }, (_x, i) => ({ id: `fill${i}`, text: `Synthetic filler note ${i + 1}, long enough to take room in the footnote band so the page overflows into the speaker notes.` }));
+  const fill = Array.from({ length: 6 }, (_x, i) => ({ id: `fill${i}`, text: `Synthetic filler note ${i + 1}, long enough to take room in the footnote band so that not every note has its place there.` }));
   const k0 = vm.kpis[0]!;
   const forced = { ...vm, notes: [...fill, ...vm.notes], kpis: [{ ...k0, figure: { ...k0.figure, notes: [...fill.map((f) => f.id), ...k0.figure.notes] } }, ...vm.kpis.slice(1)] } as typeof vm;
-  const { inv: deck } = await deckOf((p) => renderC08(p, forced, { logo: null, measure: cambria, previewMarker: PREVIEW_MARKER }));
+  const { inv: deck, result } = await deckOf((p) => renderC08(p, forced, { logo: null, measure: cambria, previewMarker: PREVIEW_MARKER }));
   const s = deck.slides[0]!;
   const printed = [...s.shapes.map((o) => o.text), ...s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text)))].join(' ');
-  assert.match(printed, /\dp\b/, 'the slide prints a figure marked p');
-  const pNote = vm.notes.find((n) => n.text.startsWith('p:') || /marked p\b/.test(n.text))!;
-  assert.ok(pNote, 'the view-model has the p note');
-  const foot = s.shapes.find((o) => o.name === 'chrome footnote')!.text;
-  assert.ok(s.notes.length > 0, 'the footnote overflows to the speaker notes');
-  assert.ok(foot.includes(pNote.text), 'the p note stays on the slide');
-  assert.ok(!s.notes.includes(pNote.text), 'and is not only in the speaker notes');
+  assert.ok(vm.allocation.rows.some((r) => r.invested.display.marker === 'p'), 'the view-model marks a figure p');
+  assert.doesNotMatch(printed, /\dp\b|p marks|p: /);
+  assert.ok(cambria.lines(s.shapes.find((o) => o.name === 'chrome footnote')!.text, 8, false, 931) <= 2);
+  assert.equal(s.notes, '');
+  assert.ok(result.overflowNotes.length > 0, 'what did not fit is reported');
 });
 
 test('F2: the XIRR caption says the source of each row kind; C-21 and C-24 in a client deck each name their source', async () => {
@@ -959,6 +957,7 @@ test('H1: Sample Client A stays on one page (1 page at 09fe9a5), with its figure
 
 describe('A33: the four analytics slides in the deck of the screen', () => {
   const tableText = (s: Slide, name: string): string[] => (s.tables.find((t) => t.name === name)?.rows ?? []).flatMap((r) => r.cells.map((c) => c.text));
+  const footText = (s: Slide): string => s.shapes.find((o) => o.name === 'chrome footnote')!.text;
   const slidesOf = async (bytes: Uint8Array, title: string): Promise<Slide[]> => (await inv(bytes)).filter((s) => s.shapes.some((o) => o.name === 'chrome title' && o.text.startsWith(title.toUpperCase())));
 
   test('family-a, family scope: the four slides are pickable, drawn from the family\'s view-models, each slide marked', async () => {
@@ -977,19 +976,20 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     const eq = equityVM(lt, opts);
     const c15 = await slidesOf(bytes, 'Equity Analytics');
     assert.ok(c15.length >= 1);
-    const counts = tableText(c15[0]!, 'C-15 counts table');
-    assert.equal(counts[5], eq.positions.unique.display.text + (eq.positions.unique.display.marker ?? ''));
+    assert.equal(c15.length, 1, 'CR-0038: one slide');
+    const plain = (f: { display: { text: string } }): string => (f.display.text === '\u2014' ? 'NA' : f.display.text);
+    const kpis = (s: Slide, id: string): string[] => s.tables.find((t) => t.name === `${id} kpi strip`)!.rows[0]!.cells.filter((c) => c.text !== '').map((c) => c.runs[0]!.text);
+    assert.deepEqual(kpis(c15[0]!, 'C-15'), [plain(eq.positions.total), plain(eq.positions.unique)]);
     // C-16: the yield is the family's, with its date on the slide.
     const db = debtVM(lt, opts);
     const c16 = await slidesOf(bytes, 'Debt Analytics');
-    assert.equal(tableText(c16[0]!, 'C-16 key table')[5], db.ytm.figure.display.text + (db.ytm.figure.display.marker ?? ''));
-    assert.ok(c16.every((s) => s.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-16 notes').map((o) => o.text).join(' ').includes(db.asOn)));
-    // C-11: the family is cap-tested: the Cap column is printed.
+    assert.deepEqual([c16.length, kpis(c16[0]!, 'C-16')], [1, [plain(db.modifiedDuration.figure), plain(db.ytm.figure)]]);
+    // C-11: the family is cap-tested: the footnote gives the cap.
     const c11 = await slidesOf(bytes, 'AMC Allocation');
-    assert.ok(tableText(c11[0]!, 'C-11 houses table').includes('Cap'));
+    assert.ok(footText(c11[0]!).includes('Per-AMC cap = '), footText(c11[0]!));
   });
 
-  test('W-74: one holding read from an uploaded statement: C-15, C-17 and C-07 name it with section 4\'s mark on every page; none without', async () => {
+  test('W-74: one holding read from an uploaded statement: C-07 names it with section 4\'s mark, C-15 and C-17 count it; none without', async () => {
     const { store, w } = storeOf('family-a');
     await store.exportFrameDeck({ kind: 'full' });
     const UP = /uploaded statement|date not stated/i;
@@ -1010,15 +1010,14 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     assert.ok(out.kind === 'deck');
     const slides = await inv(out.bytes);
     const onSlide = (s: Slide, id: string): string => s.shapes.filter((o) => o.name === 'chrome footnote' || o.name === `${id} notes`).map((o) => o.text).join(' ');
-    const marked = `${name} (${LT_UPLOAD_CELL_NO_DATE})`;
     const c15 = await slidesOf(out.bytes, 'Equity Analytics');
-    // W-115d1a re-pin (D148 (6), D151; ticket item A6): the slides print the deck form of the dates sentence (no section pointer)
-    assert.ok(c15.length >= 1 && c15.every((s) => onSlide(s, 'C-15').includes(marked) && onSlide(s, 'C-15').includes(LT_UPLOAD_DATES_TEXT_DECK)), 'C-15: every page');
+    // CR-0038: C-15 and C-17 say how many holdings (funds) are read from a statement; the screen and the workbook name them.
+    assert.ok(c15.length === 1 && footText(c15[0]!).includes('1 holding is read from an uploaded statement (date not stated).'), footText(c15[0]!));
     const fund = fam.overlap.funds.find((f) => f.holdingIds.includes(id));
     assert.ok(fund && out.slideIds.includes('C-17:current') && out.slideIds.includes('C-07'), 'family-a: the holding is a fund of the overlap; C-17 and C-07 are in the deck');
     {
       const c17 = await slidesOf(out.bytes, 'Overlap Matrix');
-      assert.ok(c17.every((s) => onSlide(s, 'C-17').includes(`${fund.index + 1}. ${fund.label} (${LT_UPLOAD_CELL_NO_DATE})`)), 'C-17: every page');
+      assert.ok(c17.length === 1 && footText(c17[0]!).includes('1 fund is read from an uploaded statement (date not stated).'), footText(c17[0]!));
     }
     {
       const c07 = slides.filter((s) => s.shapes.some((o) => o.name === 'C-07 notes' || o.name === 'chrome footnote') && s.shapes.some((o) => o.name.startsWith('C-07')));
@@ -1032,7 +1031,7 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     }
   });
 
-  test('W-74b: the reviewer inputs (6 marked holdings of 300 characters; 1 of 1,000) build the full deck; the line stays on C-07, C-15, C-17; the notes name all', async () => {
+  test('W-74b: the reviewer inputs (6 marked holdings of 300 characters; 1 of 1,000) build the full deck; the line stays on C-07, C-15, C-17; the notes of C-07 name all', async () => {
     const { store } = storeOf('family-a');
     const st = store.get();
     const NO_DATE = { kind: 'missing', status: 'NOT AVAILABLE', reason: 'the uploaded statement states no date' } as const;
@@ -1063,7 +1062,12 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
       // W-74c: no built slide names the upload in its notes without the line on the slide itself
       for (const s of slides) if (/uploaded statement/.test(s.notes)) assert.ok(/read from an uploaded statement/.test(s.xml), `${n} x ${len} slide ${s.index}: the line is on the slide, not only in its notes`);
       const on = (s: Slide): string => s.shapes.filter((o) => o.name === 'chrome footnote' || / notes$/.test(o.name)).map((o) => o.text).join(' ');
-      for (const id of ['C-07', 'C-15', 'C-17']) {
+      for (const id of ['C-15', 'C-17']) { // CR-0038: by count, no name, no slide notes
+        const [sl, ...more] = slides.filter((s) => s.shapes.some((o) => o.name.startsWith(`${id} `)));
+        assert.ok(sl && more.length === 0, `${n} x ${len}: ${id} on one slide`);
+        assert.ok(/read from an uploaded statement/.test(footText(sl)) && sl.notes === '', `${n} x ${len} ${id}: ${footText(sl)}`);
+      }
+      for (const id of ['C-07']) {
         const ss = slides.filter((s) => s.shapes.some((o) => o.name.startsWith(`${id} `)));
         assert.ok(ss.length > 0, `${n} x ${len}: ${id} in the deck`);
         for (const s of ss) {
@@ -1094,16 +1098,15 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
       const lt = st.lookthrough.result!.scopes.find((x) => x.basis.key === key)!;
       const eq = equityVM(lt, screenLookthroughOptions({ ...deckInputsOf(st)!, irrReturns: st.irr.returns }));
       const c15 = await slidesOf(bytes, 'Equity Analytics');
-      const shown = c15.flatMap((s) => s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text))));
-      for (const r of eq.marketCap.rows) assert.ok(shown.includes(r.pct.display.text + (r.pct.display.marker ?? '')), r.label);
-      assert.ok(c15.every((s) => s.shapes.some((o) => o.name === 'chrome footnote' && o.text.startsWith(`${plan.scope.label}.`))), 'the client is named on every slide');
+      const cap = c15[0]!.charts.find((c) => c.name === 'C-15 marketCap chart')!;
+      assert.deepEqual(cap.categories, eq.marketCap.rows.map((r) => r.label));
+      assert.deepEqual(cap.values.map((v) => `${v!.toFixed(2)}%`), eq.marketCap.rows.map((r) => r.pct.display.text));
     } else {
       assert.ok(plan.picker.groups.flatMap((g) => g.entries).find((e) => e.id === 'C-15:current')!.reason);
     }
     assert.ok(out.slideIds.includes('C-11'));
     const c11 = await slidesOf(bytes, 'AMC Allocation');
-    assert.ok(!tableText(c11[0]!, 'C-11 houses table').includes('Cap'), 'no cap column for a client');
-    assert.ok(c11.every((s) => s.shapes.filter((o) => o.name === 'C-11 cap line').length === 0));
+    assert.ok(!/cap/i.test(footText(c11[0]!)), 'no cap for a client');
   });
 
   test('C-17 follows section 4: the funds ticked and the threshold; fewer than two ticked: unavailable with the reason', async () => {
@@ -1117,15 +1120,18 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     assert.ok(out.kind === 'deck' && out.slideIds.includes('C-17:current'));
     const c17 = await slidesOf((w as NodeWiring).last.pptx!.bytes, 'Overlap Matrix');
     const matrix = c17.flatMap((s) => s.tables.filter((t) => t.name === 'C-17 matrix'));
-    assert.equal(matrix.reduce((a, t) => a + t.rows.length - 1, 0), 3, 'three funds ticked, three rows');
+    // CR-0038: the equity funds among those ticked
+    const equity = lt.overlap.funds.slice(0, 3).filter((f) => !f.hybrid).length;
+    assert.equal(equity, 2);
+    assert.equal(matrix.reduce((a, t) => a + t.rows.length - 1, 0), equity, 'a row for each');
     const foot = c17.map((s) => s.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-17 notes').map((o) => o.text).join(' ')).join(' ');
-    assert.match(foot, /among these 3 funds (is|are) at or above 5\.00%/);
+    assert.ok(!/at or above/.test(foot), 'CR-0038: the threshold is the screen\'s; the slide prints every pair');
     store.dispatch({ type: 'overlap-funds', selected: [0] });
     const row = screen(store).sections.flatMap((x) => x.rows).find((r) => r.id === 'C-17:current')!;
     assert.equal(row.stateText, `Unavailable: ${R_C17_SELECTION}`);
   });
 
-  test('W-62b F-B1: C-17 basis (gross measure) and coverage (funds without a company list) stay on the slide, family, client and adviser', async () => {
+  test('W-62b F-B1: C-17 says how many funds have no company list, family, client and adviser', async () => {
     const { store, w } = storeOf('family-a');
     const keys = store.get().lookthrough.result!.scopes.map((x) => x.basis.key);
     const scopes = ['family', keys.find((k) => k.startsWith('client:'))!, keys.find((k) => k.startsWith('advisor:'))!];
@@ -1140,9 +1146,8 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
       const lt = st.lookthrough.result!.scopes.find((x) => x.basis.key === key)!;
       const vm = buildOverlapVM({ result: lt.overlap, selection: selectOverlap(lt.overlap, { selected: lt.overlap.funds.map((f) => f.index), thresholdPct: st.overlap.thresholdPct }), holdings: st.review!.holdings, unit: st.review!.displayUnit });
       for (const s of await slidesOf((w as NodeWiring).last.pptx!.bytes, 'Overlap Matrix')) {
-        const onSlide = s.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-17 notes').map((o) => o.text).join(' ');
-        assert.ok(onSlide.includes(vm.measureNote), `${key} slide ${s.index}: the gross basis on the slide`);
-        if (vm.notCovered.length) assert.ok(onSlide.includes(notCoveredSentence(vm)), `${key} slide ${s.index}: the coverage on the slide`);
+        if (vm.notCovered.length) assert.match(footText(s), new RegExp(`${vm.notCovered.length} funds? (has|have) no company list and (is|are) not shown\\.`), `${key} slide ${s.index}`);
+        assert.equal(s.notes, '');
         checked++;
       }
     }
@@ -1174,7 +1179,7 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     assert.ok(text.includes('=Client <b>&"\''), 'the label printed as text, control characters stripped');
   });
 
-  test('W-62c (b): C-17, client scope, forced overflow: 300 funds left out stay on the slide by count, their names behind a pointer; basis kept', async () => {
+  test('W-62c (b): C-17, client scope, forced overflow: 300 funds left out stay on the slide by count, in two lines, no name', async () => {
     const { store } = storeOf('family-a');
     const key = firstClientKey(store);
     store.dispatch({ type: 'scope-picked', key });
@@ -1182,26 +1187,19 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     const lt = st.lookthrough.result!.scopes.find((x) => x.basis.key === key)!;
     const vm = buildOverlapVM({ result: lt.overlap, selection: selectOverlap(lt.overlap, { selected: lt.overlap.funds.map((f) => f.index), thresholdPct: 0 }), holdings: st.review!.holdings, unit: st.review!.displayUnit });
     const cmv = vm.funds[0]!.cmv;
-    // 80 names still fit the box (they print in full); 300 do not.
     const many = Array.from({ length: 300 }, (_x, k) => ({ key: `overlap.notcovered.m${k}`, holdingId: `m${k}` as never, label: `Made Up Debt Fund ${k + 1} With A Long Name`, cmv, reason: 'no company list' }));
     const long = Array.from({ length: 10 }, (_x, k) => ({ id: `long-${k}`, text: `A long general note ${k} that only fills the footnote of this slide and explains no figure printed on it at all.` }));
     const notes = vm.notes.some((n) => n.id === 'not-covered') ? vm.notes : [...vm.notes, { id: 'not-covered', text: 'Funds held without a company list are not in the matrix and are in no percentage here; they are not at 0% overlap.' }];
     const v2 = { ...vm, notCovered: [...vm.notCovered, ...many], notes: [...notes, ...long] };
-    const plan = deckPlanOf(deckInputsOf(st)!);
     const { slides } = await (async () => {
       const pptx = new lib.PptxGenJS(); pptx.layout = 'LAYOUT_WIDE';
-      renderC17(pptx, v2, { logo: null, measure: cambria, previewMarker: DECK_PREVIEW_MARKER, scopeLabel: plan.scope.label });
+      renderC17(pptx, v2, { logo: null, measure: cambria, previewMarker: DECK_PREVIEW_MARKER, scopeLabel: 'Client: Synthetic' });
       return slideInventory(asBytes(await pptx.write({ outputType: 'uint8array' })), lib.JSZip);
     })();
-    for (const s of slides) {
-      const on = s.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-17 notes').map((o) => o.text).join(' ');
-      assert.ok(on.includes(notCoveredPointer(v2)), `slide ${s.index}: the count of the funds left out on the slide`);
-      assert.ok(on.includes(`${v2.notCovered.length} funds`));
-      assert.ok(on.includes(vm.measureNote) && on.startsWith(plan.scope.label), `slide ${s.index}: basis and scope on the slide`);
-      assert.ok(s.notes.includes('Made Up Debt Fund 300 With A Long Name'), `slide ${s.index}: the names in the notes under the slide`);
-      const box = s.shapes.find((o) => o.name === 'C-17 notes');
-      if (box) for (const t of s.tables) assert.ok(t.y + t.h <= box.y + 0.05, `slide ${s.index}: ${t.name} overlaps the notes box`);
-    }
+    assert.equal(slides.length, 1);
+    const on = footText(slides[0]!);
+    assert.ok(on.includes(`${v2.notCovered.length} funds have no company list and are not shown.`), on);
+    assert.ok(!on.includes('Made Up Debt Fund') && slides[0]!.notes === '' && cambria.lines(on, 8, false, 931) <= 2, on);
   });
 
   test('no look-through, or a scope without a mutual fund: unavailable with the reasons; the renderers are in the screen\'s map', () => {
@@ -1226,6 +1224,7 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
 // A35 (M5): the observation slides in the deck of the screen
 
 describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
+  const footText = (s: Slide): string => s.shapes.find((o) => o.name === 'chrome footnote')!.text;
   const slidesOf = async (bytes: Uint8Array, title: string): Promise<Slide[]> => (await inv(bytes)).filter((s) => s.shapes.some((o) => o.name === 'chrome title' && o.text.startsWith(title.toUpperCase())));
   const notesOn = (s: Slide, id: string): string => s.shapes.filter((o) => o.name === 'chrome footnote' || o.name === `${id} notes`).map((o) => o.text).join(' ');
 
@@ -1398,9 +1397,10 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
     const { createHash } = await import('node:crypto');
     // SHA-256 of the base main 5ba8f3e's output, same inputs and clock (computed on the base before this change); W-109a
     // re-took both: docProps/app.xml names Cambria as the one font used, every other part byte-identical to the base's.
+    // CR-0038 re-took both: this deck is the C-08 slide, now in the client-ready layout.
     const base: Record<string, string> = {
-      'syn-standard': 'd2e83977e4e06f521256e54b5255c4a8cd6a87e036f7e9f60bd4c361d6bf6949',
-      'family-a': '632e0bba7f9f9490025e652c85b72f69e8af521849d1f6bd8092521ab659a30c',
+      'syn-standard': '453fc479c3e397bbc3a2f8a17b58254a7fdbe54aae53f0c59595a3a4cefb6176',
+      'family-a': '0efb4e7e5b4c225c92c415c4507b463acaf965b3192feaefe3b4f2cae6ec162a',
     };
     for (const [id, sha] of Object.entries(base)) {
       const { store } = storeOf(id);

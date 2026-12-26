@@ -3,13 +3,15 @@
 // sliver's "0%" collides with its neighbour): every pie label on the slide is the view-model's text, the category
 // and its percent to one decimal (D-039), and a slice under 2.00 % has its label deleted while its value
 // stays in the table and the legend.
+// CR-0038 (the owner's brief of 26 Dec 2026, for the deck only; it replaces D-039's one decimal and its 2 % rule there): every slice
+// is labelled, at two decimals like the table, a small one outside with a leader line, so the pie needs no legend. The screen keeps D-039.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Slide } from '../helpers/slide-inventory.ts';
 import { buildDeck, makeVM, fig, type AssetSpec } from '../exports/pptx/sample-vm.ts';
 
-test('KI-091: one decimal, nothing under 2 %', async () => {
+test('KI-091: the screen: one decimal, nothing under 2 %; the slide: every slice at two decimals, as the table (CR-0038)', async () => {
   // CMV in Crore over a total of 10.00: shares 66.67, 19.13, 10.21, 2.00, 1.99 (the boundary pair) per cent.
   // Labels by hand: 'Equity 66.7%', 'Debt 19.1%', 'Hybrid 10.2%', 'Commodity 2.0%', none for REITs/InvITs.
   const a = (asset: AssetSpec['asset'], cmv: number, pct: number): AssetSpec => ({
@@ -28,11 +30,8 @@ test('KI-091: one decimal, nothing under 2 %', async () => {
   const { inv } = await buildDeck(vm);
   const s = inv.slides[0] as Slide;
   const pie = s.charts.find((c) => c.name === 'C-08 asset pie')!;
-  // On the slide each label is on two lines, the category and then the percent (D-039 point 6).
-  assert.deepEqual(pie.labels.map((l) => (l.deleted ? null : l.text)), ['Equity\n66.7%', 'Debt\n19.1%', 'Hybrid\n10.2%', 'Commodity\n2.0%', null]);
-  for (const l of pie.labels) if (!l.deleted) assert.match(l.text ?? '', /^\S.*\n\d+\.\d%$/);
-  assert.equal(pie.defaults.numFmt, '0.0%');
-  // The value under 2 % stays in the legend (its category) and in the table, to two decimals.
+  assert.deepEqual(pie.labels.map((l) => (l.deleted ? null : (l.text ?? '').replace(/\s+/g, ' '))), ['Equity 66.67%', 'Debt 19.13%', 'Hybrid 10.21%', 'Commodity 2.00%', 'REITs/InvITs 1.99%']);
+  // The value under 2 % is in the table, to two decimals.
   assert.equal(pie.categories[4], 'REITs/InvITs');
-  assert.ok(s.tables[0]!.rows.some((r) => r.cells[0]!.text === 'REITs/InvITs' && r.cells[3]!.text === '1.99%'));
+  assert.ok(s.tables.find((t) => t.name === 'C-08 table')!.rows.some((r) => r.cells[0]!.text === 'REITs/InvITs' && r.cells[3]!.text === '1.99%'));
 });

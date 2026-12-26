@@ -20,7 +20,7 @@ import { buildOverlapVM } from '../../app/src/views/overlap.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
 import { renderC15 } from '../../app/src/exports/pptx/components/C-15-analytics-equity.ts';
 import { renderC16 } from '../../app/src/exports/pptx/components/C-16-analytics-debt.ts';
-import { renderC17 } from '../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
+import { c17Capacity, renderC17 } from '../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
 import { c07Facts, renderC07 } from '../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
 import { renderC13 } from '../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
 import { renderC14 } from '../../app/src/exports/pptx/components/C-14-swot.ts';
@@ -56,16 +56,21 @@ function assertPages(slides: Array<{ index: number; notes: string; shapes: { nam
 
 describe('W-74b the line on the slides', () => {
   for (const [n, len] of [[1, 20], [6, 20], [60, 20], [6, 300], [1, 1000]] as const) {
-    test(`C-15 and C-16 with ${n} marked holdings of ${len} characters: every page carries the line; the notes name all past five`, async () => {
+    test(`C-15 and C-16 with ${n} marked holdings of ${len} characters: their count in a footnote of two lines, no name, no slide notes`, async () => {
+      const says = `${n} ${n === 1 ? 'holding is' : 'holdings are'} read from an uploaded statement (date not stated).`;
       const eq: EquityVM = { ...equityVM(family, { unit: 'crore', holdingLabel: S.label }), contributors: contributorsOf(n, len) as never };
-      const a = await deckOf((pptx) => renderC15(pptx, eq, opts));
-      assertPages(a.inv.slides, 'C-15', names(n, len));
       const db: DebtVM = { ...debtVM(family, { unit: 'crore', holdingLabel: S.label }), contributors: contributorsOf(n, len) as never };
+      const a = await deckOf((pptx) => renderC15(pptx, eq, opts));
       const b = await deckOf((pptx) => renderC16(pptx, db, opts));
-      assertPages(b.inv.slides, 'C-16', names(n, len));
+      for (const [d, id] of [[a, 'C-15'], [b, 'C-16']] as const) {
+        assert.equal(d.inv.slides.length, 1);
+        const t = onSlide(d.inv.slides[0]!, id);
+        assert.ok(t.includes(says), t);
+        assert.ok(!t.includes('Scheme 1') && d.inv.slides[0]!.notes === '' && cambria.lines(t, 8, false, 931) <= 2, t);
+      }
     });
 
-    test(`C-17 with ${n} marked funds of ${len} characters: the numbers of all, five names, all names in the notes`, async () => {
+    test(`C-17 with ${n} marked funds of ${len} characters: the count of those the slide shows, in a footnote of two lines`, async () => {
       const o = family.overlap;
       const base = buildOverlapVM({ result: o, selection: selectOverlap(o, { selected: o.funds.map((f) => f.index), thresholdPct: 0 }), holdings: S.review.holdings, unit: 'crore' });
       const m = Math.max(n, 2);
@@ -76,13 +81,11 @@ describe('W-74b the line on the slides', () => {
       const vm: OverlapVM = { ...base, funds, matrix: { fundIndexes: funds.map((f) => f.index), cells }, pairs: [] };
       const uploaded = new Map<number, UploadItem>(funds.slice(0, n).map((f) => [f.index, { ids: [`h${f.index}`], label: f.label, mark: LT_UPLOAD_CELL_NO_DATE }]));
       const { inv } = await deckOf((pptx) => renderC17(pptx, vm, { ...opts, uploaded }));
-      const numbered = funds.slice(0, n).map((f) => `${f.number}. ${cut(f.label)}`);
-      for (const sl of inv.slides) {
-        const t = onSlide(sl, 'C-17');
-        assert.ok(t.includes(LT_UPLOAD_DATES_TEXT_DECK));
-        assert.ok(t.includes(n === 1 ? 'fund 1' : n === 6 ? 'funds 1 to 6' : 'funds 1 to 60'), t.slice(0, 400));
-        if (n > 5 || t.includes(NAMED_IN_NOTES)) for (const x of numbered) assert.ok(sl.notes.includes(x), `notes name ${x.slice(0, 12)}`);
-      }
+      const shown = Math.min(n, c17Capacity(cambria));
+      assert.equal(inv.slides.length, 1);
+      const t = onSlide(inv.slides[0]!, 'C-17');
+      assert.ok(t.includes(`${shown} ${shown === 1 ? 'fund is' : 'funds are'} read from an uploaded statement (date not stated).`), t);
+      assert.ok(inv.slides[0]!.notes === '' && cambria.lines(t, 8, false, 931) <= 2, t);
     });
 
     test(`C-07 with ${n} marked holdings of ${len} characters builds, the line on the slide, the notes name all past five`, async () => {

@@ -10,7 +10,7 @@ import { buildDeckManifest, isBuilt, planDrift, type DeckFacts } from '../../../
 import { RENDERED_COMPONENTS, SLIDE_MANIFEST, type SlideManifest } from '../../../app/src/exports/pptx/manifest.ts';
 import { buildPicker, NOTHING_SELECTED, REASON_NO_PRODUCIBLE, resolveSelection, type SelectionRequest } from '../../../app/src/exports/pptx/deck-picker.ts';
 import { buildDeckFromIds, buildSectionsDeck, buildSelectedDeck, type ContentRenderer, type FrameBuild } from '../../../app/src/exports/pptx/frame-build.ts';
-import { renderC08 } from '../../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
+import { renderC08 } from '../../../app/src/exports/pptx/components/C-08-allocation-slide.ts';
 import { C05_NAMES, DISCLAIMER_PLACEHOLDER, disclaimerGuard } from '../../../app/src/exports/pptx/components/C-05-disclaimer.ts';
 import { C06_NAMES, CLOSING_DEFAULT_TEXT } from '../../../app/src/exports/pptx/components/C-06-closing.ts';
 import { chromeSlide } from '../../../app/src/exports/pptx/chrome.ts';

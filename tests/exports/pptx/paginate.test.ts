@@ -1,7 +1,7 @@
 // covers: E-52
 // Table pagination (deck-design-system.md §7; KI-122 rule): measured row heights, the header and the Grand Total
 // on every page, "(n/N)" titles, no asset row ending a page, nothing below 495 pt; continuation pages carry the
-// "(continued)" label at y 76 and the table from y 101.5, with no KPIs or charts.
+// "(continued)" label at y 76 and the table from y 100, with no KPIs or charts.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -68,10 +68,10 @@ test('a 30-row view-model paginates: header and Grand Total on every page, (n/N)
   const seen: string[] = [];
   for (const s of inv.slides) {
     assert.equal(shapeNamed(s, 'chrome title').text, `ASSET ALLOCATION (${s.index}/${n})`);
-    const t = s.tables[0];
-    assert.ok(t && s.tables.length === 1);
+    const t = s.tables.find((x) => x.name === 'C-08 table');
+    assert.ok(t && s.tables.length === (s.index === 1 ? 2 : 1), 'the KPI strip is a table too (CR-0038)');
     const first = t.rows[0]!;
-    assert.deepEqual(first.cells.map((c) => c.text), ['Asset Class', 'Investment Amount (Cr.)', 'Current Market Value (Cr.)', '% CMV']);
+    assert.deepEqual(first.cells.map((c) => c.text.replace(/\u00a0/g, ' ')), ['Asset Class', 'Investment Amount (₹ Crore)', 'Current Market Value (₹ Crore)', '% CMV']);
     assert.ok(first.cells.every((c) => c.fill === '000000'));
     const last = t.rows[t.rows.length - 1]!;
     assert.equal(last.cells[0]!.text, 'Grand Total');
@@ -86,7 +86,7 @@ test('a 30-row view-model paginates: header and Grand Total on every page, (n/N)
       near(t.y, 168.5);
       assert.equal(s.charts.length, 2);
     } else {
-      near(t.y, 101.5);
+      near(t.y, 100);
       const label = shapeNamed(s, 'C-08 section label');
       assert.equal(label.text, 'Allocation by Asset Class & Product (continued)');
       near(label.y, 76);
@@ -97,15 +97,15 @@ test('a 30-row view-model paginates: header and Grand Total on every page, (n/N)
   assert.deepEqual(seen, body, 'every row once, in order');
 });
 
-test('row heights are measured: one line is 16.8 pt, a wrapped label 27.6 pt', async () => {
+test('row heights are measured: a wrapped label has a taller row; every size inside the limits of fit.ts (CR-0038)', async () => {
   const { inv } = await buildDeck(manyProductsVM(5, 5));
-  const t = inv.slides[0]!.tables[0]!;
-  // Header: 'Current Market Value (Cr.)' bold 9 pt wraps in a 109 pt column: 2 x 10.8 + 6 = 27.6.
-  near(t.rows[0]!.h, 27.6);
-  near(t.rows[1]!.h, 16.8); // 1 x 10.8 + 6
+  const t = inv.slides[0]!.tables.find((x) => x.name === 'C-08 table')!;
+  const size = t.rows[1]!.cells[0]!.runs[0]!.size!;
+  assert.ok(size >= 10 && size <= 14, `${size} pt`);
+  const one = t.rows[1]!.h;
+  assert.ok(one >= 18.72 && one <= 39.6, `${one} pt`);
   const long = t.rows.find((x) => /Long Name/.test(x.cells[0]!.text));
-  assert.ok(long);
-  near(long.h, 27.6);
+  assert.ok(long && long.h > one, 'the wrapped label');
 });
 
 test('the standard sample fits on one page', async () => {

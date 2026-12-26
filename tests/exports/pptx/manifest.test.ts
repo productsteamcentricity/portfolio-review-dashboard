@@ -9,11 +9,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkManifest, plannedComponents, sectionDownloads, SLIDE_MANIFEST } from '../../../app/src/exports/pptx/manifest.ts';
-import { chartNotDrawnText } from '../../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
+import { chartNotDrawnText } from '../../../app/src/exports/pptx/components/C-08-allocation-slide.ts';
 import { MISSING_STATUSES, type MissingStatus } from '../../../app/src/model/status.ts';
 import type { OverviewVM } from '../../../app/src/views/overview-vm.ts';
 import { REPO } from '../../helpers/pptxgenjs.ts';
-import { shapeNamed, type Slide } from '../../helpers/slide-inventory.ts';
+import { shapeNamed, textAt, type Slide } from '../../helpers/slide-inventory.ts';
 import { buildDeck, line, missing, standardVM } from './sample-vm.ts';
 
 test('the manifest file: section 4 Portfolio overview with C-08 asset-allocation, always included, in progress', () => {
@@ -117,8 +117,9 @@ test('the overview download always yields at least one slide', async () => {
   assert.equal(s.charts.length, 0);
   assert.equal(shapeNamed(s, 'C-08 asset pie empty').text, 'Chart not drawn: not applicable.');
   assert.equal(shapeNamed(s, 'C-08 liquidity pie empty').text, 'Chart not drawn: not applicable.');
-  assert.deepEqual(s.tables[0]!.rows[1]!.cells.map((c) => c.text), ['Grand Total', '\u2014', '\u2014', '\u2014']);
-  assert.equal(shapeNamed(s, 'C-08 kpi cmv value').text, '\u2014');
+  // CR-0038: a missing figure is NA in the deck, never a dash
+  assert.deepEqual(s.tables.find((t) => t.name === 'C-08 table')!.rows[1]!.cells.map((c) => c.text), ['Grand Total', 'NA', 'NA', 'NA']);
+  assert.equal(textAt(s, 'kpi:cmv:'), 'NA');
 });
 
 test('L28: a chart not drawn names its status as the screen\'s notes word it, never the raw status', async () => {

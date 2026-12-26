@@ -53,10 +53,15 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // Compared slide by slide with batch 1 (c980388a) on the 20 deck-scan families and the three deck books: the cover, dividers,
 // Market Update slides, disclaimer and closing slide are redrawn, the Asset Allocation sentence names the chosen profile (C-07,
 // C-08, C-13; the Observations sheet) and C-21's title reads "Portfolio Holdings"; every other text, figure, place, chart and note is equal.
-const BEFORE_DECKS = '436c1017e223692db4d75f7e379a60e01269ad9ffb0926dd7a457d2091af1ec7';
+// CR-0038 (W-262, the client-ready deck, batch 4): re-pinned from the printed values. The decks move by the slides C-08 to C-11, C-15 to
+// C-18 and the footnote of C-45, the workbooks by the Audit Log line that carries the deck's size and digest. Compared slide by slide with
+// CR-0035's head c980388a on the four deck books: every other slide is equal; no section 4 (vm) digest moves.
+// Round 2 of CR-0038 moves them again by the wording of C-08, C-15, C-16, C-17 and C-45 alone; no figure moves.
+// Re-pinned again at the merge of CR-0037 (main 9a90ecfa): the decks carry both batches; no other cause.
+const BEFORE_DECKS = '18ecb83f573d7944263297a84fcbb02457a828151e166ea22cc66c384d0cc37a';
 const BEFORE_TWO = [
-  'pptx ff4431912f10b65b1be58ccae5523bced4ef872649ed90e0745ce6ddce8b9646 xlsx b75b2c1d13d4d0723b489d9af83bdddba0844fa542a1a2dd02d525e621005b14',
-  'pptx caae05bb1ae72922bcfaf50da63f6ce2624f6c4c03177464a54628644215e777 xlsx 0f41d6a5142ac55644674abdeefc672733b3bcf7537bcf63ca58489f0463ef46',
+  'pptx 14f7a94318469dd96bd7b328f70e2e190f67c7cca936cfa10c0e3e8872048b49 xlsx 9f94dce134334f08c447ca5c9b6668969d7345da059ac97eb802ed25265bd520',
+  'pptx 42dbf199ff704591c9c7f7a444b641f763f83293399ff48fa379f58614570b57 xlsx a40e6d75c6a042768828ff8f046d9ed031c840b11e59e3740a1fc2a07ab02599',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */
