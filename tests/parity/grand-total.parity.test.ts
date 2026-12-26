@@ -52,7 +52,7 @@ function run(id: string, base: Uint8Array, irr: Uint8Array | null): void {
 before(() => {
   const SB = require(path.join(REPO, 'tools', 'sleeve-xirr-book.js')) as Any;
   const { XLSX } = loadLegacyHost();
-  const books: Array<[string, Uint8Array, Uint8Array | null]> = syntheticCases('sample-grand-total').map((c) => [c.id, c.input.baseBytes, c.input.irrBytes]);
+  const books: Array<[string, Uint8Array, Uint8Array | null]> = syntheticCases('sample-grand-total').filter((c) => PINS.books[c.id]) /* the covered books are of CR-0036, after the pins */.map((c) => [c.id, c.input.baseBytes, c.input.irrBytes]);
   for (const [id, b] of [['sleeve-cases', SB.build(XLSX)], ['sleeve-family', SB.buildFamily(XLSX)]] as Array<[string, Any]>) books.push([id, new Uint8Array(b.baseBuf), new Uint8Array(b.irrBuf)]);
   for (const [id, base, irr] of books) {
     run(id, base, irr);
