@@ -110,7 +110,7 @@ describe('C-16 debt analytics', () => {
     const share = vm.coverage.share.display.text;
     const foot = async (x: DebtVM): Promise<string> => footOf((await draw(x)).inv.slides[0]!);
     const plain = await foot(vm);
-    assert.ok(plain.includes(`Holdings are known for ${share} by value of the investments that hold debt, any hybrid fund included; the shares are of that part, and the source gives no date for it.`), plain);
+    assert.ok(plain.includes(`Holdings are known for ${share} by value of the investments that hold debt, any hybrid fund included; the shares are of the debt in that part, and the source gives no date for it.`), plain);
     assert.doesNotMatch(plain, /pure debt fund|unknown|Crore|Lakh/);
     const text = '2 of 2 pure debt funds and 1 of 1 hybrid fund';
     const mixed = await foot({ ...vm, ytm: { ...vm.ytm, figure: vm.coverage.share, text }, modifiedDuration: { ...vm.modifiedDuration, figure: vm.coverage.share, text }, contributors: vm.contributors.map((c, i) => (i === 0 ? { ...c, provider: 'hybrid-vendor' as const } : c)) });

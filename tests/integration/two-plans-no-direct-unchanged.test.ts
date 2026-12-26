@@ -112,7 +112,7 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0035's head c980388a on the four deck books: every other slide is equal; no section 4 (vm) digest moves.
 // Round 2 of CR-0038 moves them again by the wording of C-08, C-15, C-16, C-17 and C-45 alone; no figure moves.
 // Re-pinned again at the merge of CR-0037 (main 9a90ecfa): the decks carry both batches; no other cause.
-const W115A_DECKS = '8759f4d3dc990f4d5710cb4b1c7694838ae0fbf41df6b3a34b3ea3e2a7d319d4';
+const W115A_DECKS = 'c6173d1832ccb6c7eef6135a8796363968facfade40df5be83d397753bf0d180';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
@@ -148,8 +148,8 @@ const W115A_DECKS = '8759f4d3dc990f4d5710cb4b1c7694838ae0fbf41df6b3a34b3ea3e2a7d
 // values. Compared part by part with round 6 (847680a6): the decks of F06-no-benchmark, F07-stale-monitors and F14-gold-and-cash
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
 const TWO_FAMILIES = [
-  'pptx 628ea8901d4351259a5e38e1f6b6b6fe1a85cf88c2cc1c9bc25943d1164c6025 xlsx 42bcc1b45c2ebaaa994f672844796dc35b8889bab54b8ef3a7f94be3ce946874',
-  'pptx 08a889ece8d1075a1b3ed721c13d0e2666e3708691fee0acdab764b2148d4909 xlsx 070cc2e34483b1c49bfd08f7f38a262403cd45a14b8328edf60c6ee2e3be8282',
+  'pptx 14f7a94318469dd96bd7b328f70e2e190f67c7cca936cfa10c0e3e8872048b49 xlsx f0763f43d960eb4ba8ca0aa485bf672b9164691a1337b09dbf723c435130acc8',
+  'pptx 42dbf199ff704591c9c7f7a444b641f763f83293399ff48fa379f58614570b57 xlsx e9722e952552c479328b93fad16ee205325b5e3c000842ca8925ab6a16526296',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {

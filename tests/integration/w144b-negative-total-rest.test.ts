@@ -365,7 +365,7 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // Re-pinned again at the merge of CR-0037 (main 9a90ecfa): the decks carry both batches; no other cause.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
   Z2: { deck: '0ae1c799a2d1cd1f766f338265a8c229cc8aa84ed05b49532f1b9af8cfe20e67', book: 'f89f6f227acc095e5f286a253fc3aadfb79e8ed72babcdbf08c1854a5be5b051', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
-  ZULU: { deck: '628ea8901d4351259a5e38e1f6b6b6fe1a85cf88c2cc1c9bc25943d1164c6025', book: '1f8600cc80a9dcba758fe0b440d8d17b20c3fbfadf1556237ed92a773327587b', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
+  ZULU: { deck: '14f7a94318469dd96bd7b328f70e2e190f67c7cca936cfa10c0e3e8872048b49', book: 'eac745f9e6e870d5a7e9a5527552ac7809ec0f6d4a0556b05f767bcb794269f8', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

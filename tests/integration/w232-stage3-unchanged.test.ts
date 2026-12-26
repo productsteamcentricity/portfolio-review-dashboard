@@ -58,10 +58,10 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0035's head c980388a on the four deck books: every other slide is equal; no section 4 (vm) digest moves.
 // Round 2 of CR-0038 moves them again by the wording of C-08, C-15, C-16, C-17 and C-45 alone; no figure moves.
 // Re-pinned again at the merge of CR-0037 (main 9a90ecfa): the decks carry both batches; no other cause.
-const BEFORE_DECKS = '930265270933a9386329723b736529de95fd3cd2bbacca56dcd3bded83e9bd2f';
+const BEFORE_DECKS = '18ecb83f573d7944263297a84fcbb02457a828151e166ea22cc66c384d0cc37a';
 const BEFORE_TWO = [
-  'pptx 628ea8901d4351259a5e38e1f6b6b6fe1a85cf88c2cc1c9bc25943d1164c6025 xlsx fa250ea8e3db7296e119cda53aafaa43c90a73356524ad26962c5bee8341d4c8',
-  'pptx 08a889ece8d1075a1b3ed721c13d0e2666e3708691fee0acdab764b2148d4909 xlsx 12a92e449589320ff314d7d9ed6f90cc08a1e44167a547b170a5c199070d5a34',
+  'pptx 14f7a94318469dd96bd7b328f70e2e190f67c7cca936cfa10c0e3e8872048b49 xlsx 9f94dce134334f08c447ca5c9b6668969d7345da059ac97eb802ed25265bd520',
+  'pptx 42dbf199ff704591c9c7f7a444b641f763f83293399ff48fa379f58614570b57 xlsx a40e6d75c6a042768828ff8f046d9ed031c840b11e59e3740a1fc2a07ab02599',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */

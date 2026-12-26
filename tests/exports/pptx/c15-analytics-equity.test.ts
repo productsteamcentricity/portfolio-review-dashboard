@@ -92,13 +92,13 @@ describe('C-15 equity analytics', () => {
 
   test('the basis sentence: the known part by value of the investments that hold equity, hybrid funds named, no amount', async () => {
     const vm = vmOf();
-    const known = (v: string): RegExp => new RegExp(`Holdings are known for ${v} by value of the investments that hold equity, any hybrid fund included; the shares are of that part\\.`);
+    const known = (v: string): RegExp => new RegExp(`Holdings are known for ${v} by value of the investments that hold equity, any hybrid fund included; the shares are of the equity in that part\\.`);
     const foot = footOf((await draw(vm)).inv.slides[0]!);
     assert.match(foot, known(vm.coverage.share.display.text.replace('.', '\\.')));
     assert.doesNotMatch(foot, /unknown|Crore|Lakh|₹/);
     const with2 = vm.contributors.map((c, i) => (i === 0 ? { ...c, provider: 'hybrid-vendor' as const } : c));
-    assert.equal(basisSentence({ coverage: vm.coverage, contributors: with2 }, 'equity'), `Holdings are known for ${vm.coverage.share.display.text} by value of the investments that hold equity, hybrid funds included; the shares are of that part.`);
-    assert.equal(basisSentence({ coverage: { ...vm.coverage, by: 'holdings', text: '1 of 2 holdings' }, contributors: [] }, 'equity'), 'Holdings are known for 1 of 2 of the investments that hold equity, any hybrid fund included; the shares are of that part.');
+    assert.equal(basisSentence({ coverage: vm.coverage, contributors: with2 }, 'equity'), `Holdings are known for ${vm.coverage.share.display.text} by value of the investments that hold equity, hybrid funds included; the shares are of the equity in that part.`);
+    assert.equal(basisSentence({ coverage: { ...vm.coverage, by: 'holdings', text: '1 of 2 holdings' }, contributors: [] }, 'equity'), 'Holdings are known for 1 of 2 of the investments that hold equity, any hybrid fund included; the shares are of the equity in that part.');
     const missing = { ...vm.coverage.share, value: { kind: 'missing', status: 'not available', reason: 'x' } as never };
     assert.equal(basisSentence({ coverage: { ...vm.coverage, share: missing, text: 'No synthetic value.' }, contributors: [] }, 'debt'), 'The shares are of the debt whose holdings are known, any hybrid fund included: No synthetic value.');
   });

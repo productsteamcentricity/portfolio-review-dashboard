@@ -380,7 +380,7 @@ export type AnalyticsResult = {
 export function basisSentence(vm: { coverage: LtCoverage; contributors: ReadonlyArray<Pick<LtContributor, 'provider'>> }, what: 'equity' | 'debt', tail = ''): string {
   const c = vm.coverage;
   const hybrids = vm.contributors.some((x) => x.provider === 'hybrid-vendor') ? 'hybrid funds included' : 'any hybrid fund included';
-  const of = `the investments that hold ${what}, ${hybrids}; the shares are of that part${tail}.`;
+  const of = `the investments that hold ${what}, ${hybrids}; the shares are of the ${what} in that part${tail}.`;
   if (c.share.value.kind !== 'value') return `The shares are of the ${what} whose holdings are known, ${hybrids}: ${c.text.replace(/\.$/, () => '')}.`;
   return c.by === 'market-value' ? `Holdings are known for ${c.share.display.text} by value of ${of}` : `Holdings are known for ${c.text.replace(/ holdings?$/, () => '')} of ${of}`;
 }

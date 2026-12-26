@@ -179,7 +179,7 @@ describe('one basis for a figure said on two slides (review V-230)', () => {
       if (id === 'C-16') assert.doesNotMatch(t, /Other ratings under/, at);
       if (id === 'C-17' && /Highest overlap/.test(t)) { seen.overlap++; assert.match(t, /Highest overlap among the equity funds: /, at); if (/hybrid funds? (?:is|are) not shown/.test(t)) seen.left++; }
       if (id === 'C-08' && /Market-cap mix/.test(t)) { seen.mix++; assert.match(t, /The market-cap mix is of the equity whose holdings are known\./, at); }
-      if (id === 'C-15' || id === 'C-16') { seen.basis++; assert.match(t, /Holdings are known for [\d.]+% by value of the investments that hold (?:equity|debt), (?:any hybrid fund|hybrid funds) included; the shares are of that part[.,]/, at); }
+      if (id === 'C-15' || id === 'C-16') { seen.basis++; assert.match(t, /Holdings are known for [\d.]+% by value of the investments that hold (equity|debt), (?:any hybrid fund|hybrid funds) included; the shares are of the \1 in that part[.,]/, at); }
       if (id === 'C-45' && /The overlap of every pair of these funds is on/.test(t)) {
         const m = d.inv.slides[d.ofSlide.indexOf('C-17:current')]!;
         assert.doesNotMatch(wordsOf(m), /Showing \d+ of \d+/, at);
