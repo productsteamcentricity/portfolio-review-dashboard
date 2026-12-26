@@ -69,7 +69,7 @@ import type { CioPagesExport, LookthroughExport, ObservationsExport, WorkbookSco
 import { workbookObservationsOf } from '../exports/xlsx/sheets/observations.ts';
 import type { ScreenDeckInput } from '../exports/pptx/screen-deck.ts';
 import type { SelectionRequest } from '../exports/pptx/deck-picker.ts';
-import { deckPlanOf, deckScopeOf, effectivePicks, togglePicks, type DeckInputs } from '../views/deck-picker-vm.ts';
+import { deckPlanOf, deckScopeOf, effectivePicks, togglePicks, withToggles, type DeckInputs } from '../views/deck-picker-vm.ts';
 import { pageIndexProxies } from '../data/index-proxy-sources.ts'; // A35: deckInputsOf only
 import { pageMarketUpdate } from '../data/market-update-source.ts'; // W-171: section 8 and deckInputsOf
 import { marketDeckOf, marketPicturesReduce, NO_MARKET, replacedByText, type MarketDeck, type MarketPictureAction, type MarketSlide, type MarketState } from '../views/market-update.ts';
@@ -885,8 +885,10 @@ export type DeckSource = { input: ScreenDeckInput; req: SelectionRequest; logo: 
 export function deckSourceOf(s: AppState, download: DeckDownload, packSha: string | null = null): DeckSource | null {
   const inputs = deckInputsOf(s, 'compute');
   if (!s.review || !inputs) return null;
-  const req: SelectionRequest = download.kind === 'full' ? { scope: 'full' }
-    : download.kind === 'section' ? { scope: 'section', sectionId: download.sectionId }
+  // CR-0035: a full deck and a section also hold the toggles the analyst ticked (the plan is made only when there are picks)
+  const toggles = s.deckPicks === null || download.kind === 'picked' ? {} : withToggles(deckPlanOf(inputs), s.deckPicks);
+  const req: SelectionRequest = download.kind === 'full' ? { scope: 'full', ...toggles }
+    : download.kind === 'section' ? { scope: 'section', sectionId: download.sectionId, ...toggles }
       : { scope: 'picked', ids: effectivePicks(deckPlanOf(inputs), s.deckPicks) };
   // The files carry the engine's audit and every export of this review so far, numbered audit:n.
   const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...planAuditOf(s), ...ipsAuditOf(s), ...s.exportLog]) };

@@ -3,8 +3,8 @@
   "sections": [
     {
       "n": 3,
-      "id": "review-snapshot",
-      "title": "Review snapshot",
+      "id": "portfolio-overview",
+      "title": "Portfolio Update",
       "components": [
         {
           "id": "C-07",
@@ -14,14 +14,7 @@
             "RO"
           ],
           "status": "in progress"
-        }
-      ]
-    },
-    {
-      "n": 4,
-      "id": "portfolio-overview",
-      "title": "Portfolio overview",
-      "components": [
+        },
         {
           "id": "C-08",
           "name": "asset-allocation",
@@ -67,14 +60,26 @@
             "plan"
           ],
           "status": "in progress"
-        }
-      ]
-    },
-    {
-      "n": 5,
-      "id": "observations",
-      "title": "Observations",
-      "components": [
+        },
+        {
+          "id": "C-45",
+          "name": "funds-same-job",
+          "include": "data",
+          "variants": [
+            "matrix"
+          ],
+          "status": "in progress"
+        },
+        {
+          "id": "C-24",
+          "name": "fund-irr",
+          "include": "data",
+          "variants": [
+            "contributors",
+            "scope"
+          ],
+          "status": "in progress"
+        },
         {
           "id": "C-44",
           "name": "portfolio-observations",
@@ -112,10 +117,29 @@
       ]
     },
     {
-      "n": 6,
-      "id": "analytics-overlap",
-      "title": "Analytics and overlap",
+      "n": 4,
+      "id": "holdings-performance",
+      "title": "Portfolio Holdings & Analytics",
       "components": [
+        {
+          "id": "C-21",
+          "name": "holdings-sheet",
+          "include": "always",
+          "variants": [
+            "client",
+            "columns"
+          ],
+          "status": "in progress"
+        },
+        {
+          "id": "C-51",
+          "name": "cio-stage3-liquidity",
+          "include": "data",
+          "variants": [
+            "continuation"
+          ],
+          "status": "in progress"
+        },
         {
           "id": "C-15",
           "name": "analytics-equity",
@@ -165,61 +189,6 @@
           "status": "in progress"
         },
         {
-          "id": "C-45",
-          "name": "funds-same-job",
-          "include": "data",
-          "variants": [
-            "matrix"
-          ],
-          "status": "in progress"
-        },
-        {
-          "id": "C-24",
-          "name": "fund-irr",
-          "include": "data",
-          "variants": [
-            "contributors",
-            "scope"
-          ],
-          "status": "in progress"
-        }
-      ]
-    },
-    {
-      "n": 7,
-      "id": "holdings-performance",
-      "title": "Holdings and performance",
-      "components": [
-        {
-          "id": "C-21",
-          "name": "holdings-sheet",
-          "include": "always",
-          "variants": [
-            "client",
-            "columns"
-          ],
-          "status": "in progress"
-        },
-        {
-          "id": "C-51",
-          "name": "cio-stage3-liquidity",
-          "include": "data",
-          "variants": [
-            "continuation"
-          ],
-          "status": "in progress"
-        },
-        {
-          "id": "C-22",
-          "name": "performance-sheet",
-          "include": "data",
-          "variants": [
-            "bucket",
-            "plan"
-          ],
-          "status": "in progress"
-        },
-        {
           "id": "C-46",
           "name": "cio-reading-quality",
           "include": "data",
@@ -240,10 +209,20 @@
       ]
     },
     {
-      "n": 9,
+      "n": 6,
       "id": "annexure",
       "title": "Annexure",
       "components": [
+        {
+          "id": "C-22",
+          "name": "performance-sheet",
+          "include": "data",
+          "variants": [
+            "bucket",
+            "plan"
+          ],
+          "status": "in progress"
+        },
         {
           "id": "C-25",
           "name": "cost-analysis",

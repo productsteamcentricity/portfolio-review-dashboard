@@ -18,7 +18,7 @@ import type { PptxLib } from './deck.ts';
 import type { Logo } from './chrome.ts';
 import { cambria } from './measure.ts';
 import { xmlSafe } from './postprocess.ts';
-import { buildSelectedDeck, type ContentRenderer, type SelectedDeck } from './frame-build.ts';
+import { buildSelectedDeck, type ContentRenderer, type SelectedDeck, type SlideNumbering } from './frame-build.ts';
 import { resolveSelection, type Selection, type SelectionRequest } from './deck-picker.ts';
 import { RENDERED_COMPONENTS } from './manifest.ts';
 import { renderC08 } from './components/C-08-asset-allocation.ts';
@@ -116,7 +116,7 @@ export const DECK_STALE = 'The deck was not saved: the review changed while it w
 export type ScreenDeckInput = DeckInputs & { irrReturns: ReviewReturns | null };
 
 export type ScreenDeck =
-  | { kind: 'deck'; bytes: Uint8Array; fileName: string; slideIds: string[]; slides: number; selection: Selection }
+  | { kind: 'deck'; bytes: Uint8Array; fileName: string; slideIds: string[]; slides: number; /** Where each plan slide sits in the file. */ numbering: SlideNumbering[]; selection: Selection }
   | { kind: 'nothing-selected'; reason: string; selection: Selection };
 
 /**
@@ -511,5 +511,5 @@ export async function buildScreenDeck(
   const what = req.scope === 'full' ? { kind: 'full' as const }
     : req.scope === 'section' ? { kind: 'section' as const, title: plan.manifest.sections.find((s) => s.id === req.sectionId)?.title ?? req.sectionId }
       : { kind: 'picked' as const };
-  return { kind: 'deck', bytes: out.deck.bytes, fileName: frameDeckFileName(inp.overview, what, plan.scope.filePart), slideIds: out.deck.built, slides: out.deck.slides, selection: out.selection };
+  return { kind: 'deck', bytes: out.deck.bytes, fileName: frameDeckFileName(inp.overview, what, plan.scope.filePart), slideIds: out.deck.built, slides: out.deck.slides, numbering: out.deck.numbering, selection: out.selection };
 }
