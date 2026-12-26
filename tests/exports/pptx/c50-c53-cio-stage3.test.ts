@@ -50,8 +50,8 @@ const OPTS = { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 
 const PINS: Readonly<Record<string, string>> = {
   lookthrough: '97c490fc53c4d0941d4f3034c0b4ccc2190ec13d3417df2ceb898edc0e42744f',
   liquidity: 'e45c9f2743d65e4c36e827eb258b35d1cb1309fdaf842bff097c2ae79efea622',
-  points: 'b83e7af52b2f067236cd0ef7539a8d9ee657ac497f31fc38958fb665943ec121',
-  methodology: '505625423b16a7883e914843aa76724305ce17bbcb656556c67bb04a0417d370',
+  points: '638ffffd97f2aa46864dbd9d569e240be91ca823af594eaf12685415e6615161',
+  methodology: 'dc9c851f7df4faaa5f368ac8a4dbfe7106f142ee588af463ffea311b2585120b',
 };
 
 const b = sweep1();

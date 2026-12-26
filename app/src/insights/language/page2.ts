@@ -51,7 +51,7 @@ function viewOf(p: Page2Data): { v: P2View; names: string[] } {
     high: hiB && lo && hiB !== lo && hiB.pairs > 0 ? { n: hiB.pairs, pct: hiB.bandPct } : null, noneAtLow: lo !== undefined && lo.pairs === 0 && p.pairsTotal > 0,
     regular: p.cost.regularGap && p.cost.regularGap.rupeesPerYear > 0 ? p.cost.regularGap.rupeesPerYear : null,
     disclosed: p.cost.disclosed && p.cost.disclosed.rupeesPerYear > 0 ? p.cost.disclosed.rupeesPerYear : null,
-    disclosedBps: p.cost.disclosed?.bpsOfBook ?? null, noFee: p.cost.disclosed && p.cost.disclosed.noFeeOnFileCr > 0 ? p.cost.disclosed.noFeeOnFileCr : null,
+    disclosedBps: p.cost.disclosed?.bpsOfPriced ?? null, noFee: p.cost.disclosed && p.cost.disclosed.noFeeOnFileCr > 0 ? p.cost.disclosed.noFeeOnFileCr : null,
     topCat: cat && cat.category.trim().toLowerCase() !== 'category not given' ? { name: categoryName(cat.category), n: cat.funds.length, cr: cat.valueCr, share: cat.shareOfEquityFundsPct } : null,
     topPair: pair ? { a: nm(pair.a), b: nm(pair.b), pct: pair.pct, sameMarket: pair.kind === 'index-active' } : null,
     company: co ? { label: co.label, n: co.via.length, cr: co.totalCr } : null,
@@ -106,7 +106,7 @@ const LINE_SMALL: Ph = [
   { id: 'p2.t.small', sentences: ['{count:small.n} holdings, {money:small.cr} in all, sit below the sub-scale floors.'] },
 ];
 const LINE_COST: Ph = [
-  { id: 'p2.t.cost', sentences: ['Disclosed fund costs come to about {inr:disclosed} a year on the funds priced, {bps:disclosedBps} of the portfolio[, with {money:noFee} of PMS and AIF carrying no fee on file].'] },
+  { id: 'p2.t.cost', sentences: ['Disclosed fund costs come to about {inr:disclosed} a year on the funds priced, {bps:disclosedBps} of the value priced[, with {money:noFee} of PMS and AIF carrying no fee on file].'] },
 ];
 const LINE_READINGS: Ph = [
   { id: 'p2.t.read', sentences: ['{name:r0.name}, the largest equity fund, {text:r0.reads}.'] },

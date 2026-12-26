@@ -36,7 +36,7 @@ const EXPECTED_GAPS: ReadonlyArray<readonly [id: string, check: CheckId, closes:
   ['C-20:current', 'internal', 'B5', 20], // "Family." as a scope label
   ['C-22', 'dash', 'B5', 160], // a dash
   ['C-23', 'dash', 'B7', 14], // a dash
-  ['C-24', 'difference', 'B5', 96], // "pp" or "percentage points"
+  ['C-24', 'difference', 'B5', 94], // "pp" or "percentage points"
   ['C-24', 'internal', 'B5', 8], // "Family." as a scope label
   ['C-26', 'dash', 'B7', 5], // a dash
   ['C-27', 'dash', 'B7', 12], // a dash

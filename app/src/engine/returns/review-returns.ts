@@ -146,7 +146,7 @@ export function baseClientsWithoutRowsOf(clients: ReturnsReviewInput['clients'],
 }
 
 /** The returns of every scope of the review over the accepted IRR file. Pure. */
-export function returnsForReview(review: ReturnsReviewInput, irr: IrrFileImport, opts: Partial<Pick<ScopeReturnsOptions, 'excess'>> = {}): ReviewReturns {
+export function returnsForReview(review: ReturnsReviewInput, irr: IrrFileImport, opts: Partial<Pick<ScopeReturnsOptions, 'excess' | 'indexFunds'>> = {}): ReviewReturns {
   const flows = holdingFlowIndexOf(review.holdings, irr);
   const display = new Map<ClientId, string>();
   for (const c of review.clients) if (c.displayLabel !== null) display.set(c.id, c.displayLabel);

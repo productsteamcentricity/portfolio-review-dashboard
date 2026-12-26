@@ -2099,17 +2099,20 @@ var __CIO_INSIGHTS = (() => {
     const share2 = new Map(s3.v.map((x) => [x.key, x.pct]));
     let sum = 0;
     for (const x of f.v) {
+      if (x.indexFund) continue;
       const p = share2.get(x.key);
       if (p === void 0) return null;
       sum += p;
     }
     return sum;
   }
-  var perf06CoverageClause = (pct3) => `funds making up ${fmtPct(pct3)} of the mutual fund book could be compared with their benchmarks on at least one reading`;
+  var perf06CoverageClause = (pct3, active = false) => `${active ? "active " : ""}funds making up ${fmtPct(pct3)} of the mutual fund book could be compared with their benchmarks on at least one reading`;
   function perf06OutcomeNote(m) {
     const cov = perf06BookCoverage(m);
     if (cov === null || cov < OBSERVATION_THRESHOLDS.values.coverage_silent * 100) return null;
-    return `${PERF_06_NEUTRAL_TEXT}; ${perf06CoverageClause(cov)}`;
+    const v = m["perf.byFund.vsBenchmark"];
+    const active = (v == null ? void 0 : v.kind) === "value" && isPerfFundRows(v.v) && v.v.some((x) => x.indexFund);
+    return `${active ? PERF_06_NEUTRAL_TEXT.replace("no fund", "no active fund") : PERF_06_NEUTRAL_TEXT}; ${perf06CoverageClause(cov, active)}`;
   }
   var PERF_06 = defineRule({
     id: "PERF-06",
@@ -2149,6 +2152,7 @@ var __CIO_INSIGHTS = (() => {
       const attention = /* @__PURE__ */ new Map();
       const watch = /* @__PURE__ */ new Map();
       for (const f of ctx.values.funds) {
+        if (f.indexFund) continue;
         const { lagging, inLine } = perfReadings(f);
         if (lagging.length === 0) continue;
         const x = { f, lagging, inLine };
@@ -2213,6 +2217,10 @@ var __CIO_INSIGHTS = (() => {
     return FOF.test(words4) && FOF_OF_TRACKERS.test(words4);
   };
   var isCostTracked = (f) => isCashFund(f) || f.passive === true || f.product.kind === "value" && f.product.v === "ETF" || /\betfs?\b|\bbees\b/i.test(f.label) && !FOF.test(f.label) || isTrackingFoF(f);
+  var isIndexTracker = (f) => {
+    var _a3;
+    return !FOF.test(`${f.label} ${(_a3 = f.category) != null ? _a3 : ""}`) && (f.passive === true || f.product.kind === "value" && f.product.v === "ETF" || /\betfs?\b|\bbees\b/i.test(f.label));
+  };
   var fofRatioGapsOf = (fs, facts) => fs.filter(isTrackingFoF).map((f) => ({ f, terBp: ownTerOf(f, facts) })).filter((x) => x.terBp !== null);
   var NO_TER_NOT_READ = "its own expense ratio is not on file, so its gap cannot be set against its cost";
   var comparedTenors = (f) => f.perf.kind !== "value" ? [] : ["1Y", "3Y", "5Y"].filter((t) => printedGapHundredths(f.perf.v, t) !== null);
@@ -2237,7 +2245,7 @@ var __CIO_INSIGHTS = (() => {
     return t.kind === "value" ? t.v : null;
   }
   function lagOf(f, facts) {
-    if (f.perf.kind !== "value") return null;
+    if (f.perf.kind !== "value" || isIndexTracker(f)) return null;
     const row2 = f.perf.v;
     const hs = facts.holdings.filter((h) => h.fundKey === f.key && val(h.valueCr) !== null);
     const planCr = (p) => hs.filter((h) => h.plan.kind === "value" && h.plan.v === p).reduce((t, h) => t + val(h.valueCr), 0);
@@ -2282,7 +2290,9 @@ var __CIO_INSIGHTS = (() => {
         const p = funds[0].perf;
         return { kind: "missing", missing: [p.kind === "missing" ? missingFact("funds[].perf", p) : absent("funds[].perf", "no fund has returns")] };
       }
-      const withPerf = withReturns.filter(isCompared);
+      const compared = withReturns.filter(isCompared);
+      const withPerf = compared.filter((f) => !isIndexTracker(f));
+      if (withPerf.length === 0 && compared.length > 0) return { kind: "silent", reason: "every fund read against a benchmark is an index fund or ETF" };
       if (withPerf.length === 0) {
         const u = uncomparedOf(facts);
         return { kind: "missing", missing: [absent("funds[].perf.bench", `the returns of ${u.funds} funds could not be read against a benchmark${u.why ? `: ${u.why}` : ""}`)] };
@@ -2316,7 +2326,7 @@ var __CIO_INSIGHTS = (() => {
         });
         const sleeveCr = funds.filter((f) => {
           var _a3;
-          return ((_a3 = f.assetClass) != null ? _a3 : "Unknown") === sleeve;
+          return !isIndexTracker(f) && ((_a3 = f.assetClass) != null ? _a3 : "Unknown") === sleeve;
         }).reduce((s3, f) => s3 + fundCr(f), 0);
         const coverage = sleeveCr > 0 ? inSleeve.reduce((s3, f) => s3 + fundCr(f), 0) / sleeveCr : 0;
         const cls = evidenceClassOf({ coverage: Math.min(1, coverage), asOfs: xs.map((x) => asOfOf(x.f.perf, facts.asOf)), reviewAsOf: facts.asOf });
@@ -3532,6 +3542,7 @@ var __CIO_INSIGHTS = (() => {
       const flagged = flaggedHoldings(facts);
       const findings = [];
       let anyReturns = false;
+      let tracker = false;
       for (const l of big) {
         const rs = l.holdings.map((h) => {
           var _a4;
@@ -3544,6 +3555,11 @@ var __CIO_INSIGHTS = (() => {
           return { id: h.id, xirr: val(r.xirr), bmXirr: val(r.bmXirr), gapBp: clean((val(r.bmXirr) - val(r.xirr)) * 100), days: val(r.holdingDays), valueCr: (_a4 = val(h.valueCr)) != null ? _a4 : 0 };
         });
         if (!hs.every((x) => x.gapBp >= p.c3MinGapBp)) continue;
+        const fund = facts.funds.find((f) => f.key === l.key);
+        if (fund && isIndexTracker(fund)) {
+          tracker = true;
+          continue;
+        }
         const rupees = clean(hs.reduce((t, x) => t + x.valueCr * RUPEES_PER_CR * x.gapBp / 1e4, 0));
         const bad2 = hs.filter((x) => flagged.has(x.id)).map((x) => x.id);
         const cls = bad2.length > 0 ? { cls: "data-limited", why: [`return data to confirm (CIO-D5): ${bad2.join(", ")}`] } : evidenceClassOf({ coverage: 1, asOfs: [], reviewAsOf: facts.asOf });
@@ -3565,7 +3581,7 @@ var __CIO_INSIGHTS = (() => {
         }));
       }
       if (!anyReturns) return { kind: "missing", missing: [{ fact: "detail.holdings[].returns", status: "NOT AVAILABLE IN SUPPLIED DATA", reason: `no line of ${p.c3MinLinePct}% of the book has an XIRR and a benchmark XIRR for every holding` }] };
-      if (findings.length === 0) return { kind: "silent", reason: "no large line is behind its benchmark" };
+      if (findings.length === 0) return { kind: "silent", reason: `no large line${tracker ? " other than an index fund or ETF" : ""} is behind its benchmark` };
       return { kind: "findings", findings };
     }
   };
@@ -3581,7 +3597,8 @@ var __CIO_INSIGHTS = (() => {
       if ("missing" in book) return { kind: "missing", missing: [book.missing] };
       const d1 = CIO_D1.evaluate(facts);
       if (d1.kind === "missing") return d1;
-      const funds = facts.funds.filter((f) => f.product.kind === "value" && (f.product.v === "MF" || f.product.v === "ETF"));
+      const all2 = facts.funds.filter((f) => f.product.kind === "value" && (f.product.v === "MF" || f.product.v === "ETF"));
+      const funds = all2.filter((f) => !isIndexTracker(f));
       const withPerf = funds.filter((f) => f.perf.kind === "value" && isCompared(f));
       const fundsCr = funds.reduce((t, f) => t + fundCr(f), 0);
       const perfCr = clean(withPerf.reduce((t, f) => t + fundCr(f), 0));
@@ -3591,7 +3608,7 @@ var __CIO_INSIGHTS = (() => {
       const cls = evidenceClassOf({ coverage, asOfs: [...new Set(withPerf.map((f) => asOfOf(f.perf, facts.asOf)))], reviewAsOf: facts.asOf });
       if (share2 >= PART2_DEFAULTS.positiveLaggardMaxShare) return { kind: "silent", reason: `persistent laggards hold ${clean(share2 * 100)}% of the fund money with returns` };
       if (!positiveAllowed(cls.cls)) return { kind: "silent", reason: "returns cover too little of the fund money for a positive" };
-      const figures = { laggardsCr: lagCr, fundsWithReturnsCr: perfCr, shareOfFunds: clean(share2), fundsWithReturns: withPerf.length, fundsCr: clean(fundsCr), coverage: clean(coverage) };
+      const figures = __spreadValues({ laggardsCr: lagCr, fundsWithReturnsCr: perfCr, shareOfFunds: clean(share2), fundsWithReturns: withPerf.length, fundsCr: clean(fundsCr), coverage: clean(coverage) }, funds.length < all2.length ? { activeOnly: true } : {});
       return { kind: "findings", findings: [draft({
         subjects: ["book:fund-returns"],
         valueCr: perfCr,
@@ -4676,7 +4693,7 @@ var __CIO_INSIGHTS = (() => {
         if (status !== "beyond-peers") caveats.push({ code: STATUS_CAVEAT[status], subjects: g.map((r) => r.fund), effect: "downgraded" });
         const beyond = status === "beyond-peers" ? g : [];
         const rupees = rupeesOf2(g);
-        const cr = clean(g.reduce((t2, r) => t2 + r.valueCr, 0));
+        const cr = clean(g.reduce((t, r) => t + r.valueCr, 0));
         const figures = {
           rows,
           findingFunds: g.map((r) => r.fund),
@@ -4699,13 +4716,12 @@ var __CIO_INSIGHTS = (() => {
           reviewAsOf: facts.asOf,
           proxies: status === "too-few-peers" ? [`fewer than ${d.d6MinPeers} other funds of the same index on file`] : []
         });
-        const t = rupeeTest(rupees, book.cr);
-        const material = status === "beyond-peers" && t.material;
+        const material = false;
         return draft({
           subjects: g.map((r) => r.fund),
           valueCr: cr,
           bookCr: book.cr,
-          severity: material ? t.severity : "watch",
+          severity: "watch",
           material,
           cls,
           coverage,
@@ -7384,17 +7400,17 @@ var __CIO_INSIGHTS = (() => {
     shape: "share",
     view: (f) => {
       const x = f.figures;
-      return { lag: positive(x.laggardsCr), withRet: x.fundsWithReturnsCr, share: x.shareOfFunds, n: x.fundsWithReturns, fundsCr: x.fundsCr, coverage: x.coverage };
+      return { act: x.activeOnly ? "active funds" : "funds", Act: x.activeOnly ? "Active funds" : "Funds", lag: positive(x.laggardsCr), withRet: x.fundsWithReturnsCr, share: x.shareOfFunds, n: x.fundsWithReturns, fundsCr: x.fundsCr, coverage: x.coverage };
     },
     names: () => [],
     headline: { kind: "share", path: "share", label: "of fund money in persistent laggards" },
     claim: [
-      { id: "d1p.c.none", fits: (v) => v.lag === null, sentences: ["None of the {count:n} funds read against their benchmarks, {money:withRet}, trails on more than one period."] },
-      { id: "d1p.c.small", fits: (v) => v.lag !== null, sentences: ["Funds that trail their benchmarks on more than one period hold {money:lag} of the {money:withRet} read against a benchmark, {share:share}."] },
-      { id: "d1p.c.level", fits: (v) => v.lag === null, sentences: ["Across the {money:withRet} in funds read against a benchmark, no fund is behind on more than one period."] }
+      { id: "d1p.c.none", fits: (v) => v.lag === null, sentences: ["None of the {count:n} {text:act} read against their benchmarks, {money:withRet}, trails on more than one period."] },
+      { id: "d1p.c.small", fits: (v) => v.lag !== null, sentences: ["{text:Act} that trail their benchmarks on more than one period hold {money:lag} of the {money:withRet} read against a benchmark, {share:share}."] },
+      { id: "d1p.c.level", fits: (v) => v.lag === null, sentences: ["Across the {money:withRet} in {text:act} read against a benchmark, no fund is behind on more than one period."] }
     ],
     implication: [
-      { id: "d1p.i.cover", sentences: ["The comparison covers {share:coverage} of the {money:fundsCr} in funds."] }
+      { id: "d1p.i.cover", sentences: ["The comparison covers {share:coverage} of the {money:fundsCr} in {text:act}."] }
     ]
   };
   var E1_CLAUSES = {
@@ -8121,7 +8137,7 @@ var __CIO_INSIGHTS = (() => {
     "CIO-H2C": "Nothing on this portfolio needs attention, and its cost is inside the profile: {bps:bps:vs} a year against a ceiling of {bps:ceiling}.",
     "CIO-B5": "Nothing on this portfolio needs attention; no line dominates it, the largest being {sharepct:top1}.",
     "CIO-B4": "Nothing on this portfolio needs attention; the largest fund house has {sharepct:largestPct:cap} of the fund money, inside a {sharepct:cap} cap.",
-    "CIO-D1P": "Nothing on this portfolio needs attention; across the {money:withRet} in funds read against a benchmark, none trails on more than one period.",
+    "CIO-D1P": "Nothing on this portfolio needs attention; across the {money:withRet} in {text:act} read against a benchmark, none trails on more than one period.",
     "CIO-B3": "Nothing on this portfolio needs attention; the largest sector, {name:sector}, is {sharepct:pct} of the equity.",
     "CIO-B1": "Nothing on this portfolio needs attention; the largest company is {sharepct:largest.pctOfEquity} of the equity looked through."
   };
@@ -8223,7 +8239,7 @@ var __CIO_INSIGHTS = (() => {
       noneAtLow: lo !== void 0 && lo.pairs === 0 && p.pairsTotal > 0,
       regular: p.cost.regularGap && p.cost.regularGap.rupeesPerYear > 0 ? p.cost.regularGap.rupeesPerYear : null,
       disclosed: p.cost.disclosed && p.cost.disclosed.rupeesPerYear > 0 ? p.cost.disclosed.rupeesPerYear : null,
-      disclosedBps: (_f = (_e = p.cost.disclosed) == null ? void 0 : _e.bpsOfBook) != null ? _f : null,
+      disclosedBps: (_f = (_e = p.cost.disclosed) == null ? void 0 : _e.bpsOfPriced) != null ? _f : null,
       noFee: p.cost.disclosed && p.cost.disclosed.noFeeOnFileCr > 0 ? p.cost.disclosed.noFeeOnFileCr : null,
       topCat: cat && cat.category.trim().toLowerCase() !== "category not given" ? { name: categoryName(cat.category), n: cat.funds.length, cr: cat.valueCr, share: cat.shareOfEquityFundsPct } : null,
       topPair: pair ? { a: nm(pair.a), b: nm(pair.b), pct: pair.pct, sameMarket: pair.kind === "index-active" } : null,
@@ -8286,7 +8302,7 @@ var __CIO_INSIGHTS = (() => {
     { id: "p2.t.small", sentences: ["{count:small.n} holdings, {money:small.cr} in all, sit below the sub-scale floors."] }
   ];
   var LINE_COST = [
-    { id: "p2.t.cost", sentences: ["Disclosed fund costs come to about {inr:disclosed} a year on the funds priced, {bps:disclosedBps} of the portfolio[, with {money:noFee} of PMS and AIF carrying no fee on file]."] }
+    { id: "p2.t.cost", sentences: ["Disclosed fund costs come to about {inr:disclosed} a year on the funds priced, {bps:disclosedBps} of the value priced[, with {money:noFee} of PMS and AIF carrying no fee on file]."] }
   ];
   var LINE_READINGS = [
     { id: "p2.t.read", sentences: ["{name:r0.name}, the largest equity fund, {text:r0.reads}."] }
@@ -10466,7 +10482,7 @@ var __CIO_INSIGHTS = (() => {
     "CIO-B5": { name: "Single holding and top five", method: "the share of the portfolio in the largest holding and in the five largest, against the profile's limit for one scheme" },
     "CIO-C2": { name: "Direct shares also held through funds", method: "the share of the directly held shares in companies the funds also hold" },
     "CIO-C3": { name: "A large holding behind its benchmark", method: "a holding of 10% or more of the portfolio whose return since purchase trails its benchmark, priced on its value" },
-    "CIO-D1": { name: "Funds that trail their benchmarks", method: "funds behind their benchmarks on more than one of one, three and five years; a cash, index or exchange-traded fund, or a fund of such funds, only beyond its own expense ratio plus 25 basis points" },
+    "CIO-D1": { name: "Funds that trail their benchmarks", method: "funds behind their benchmarks on more than one of one, three and five years; an index fund or ETF is not judged on its gap to its own index; a cash fund, or a fund of index funds, only beyond its own expense ratio plus 25 basis points" },
     "CIO-D1P": { name: "Few funds trail their benchmarks", method: "the share of the fund money with returns held in funds that trail their benchmarks" },
     "CIO-D2": { name: "Fund readings by value", method: "each fund's reading from the analyst's Screener pack where it is loaded, else from its returns against its benchmark, with the money in each reading" },
     "CIO-D4": { name: "Gain from one holding", method: "each holding's gain (market value less invested) and the share of the portfolio's gain the largest gives" },
@@ -10588,6 +10604,9 @@ var __CIO_INSIGHTS = (() => {
     return Math.sign(rupees) * Math.round(a / step) * step;
   }
   var houseCr = (cr) => houseRupees(cr * 1e7) / 1e7;
+
+  // app/src/engine/returns/index-holding.ts
+  var RULES = parseProductClassRules(PRODUCT_CLASS_RULES_default);
 
   // app/src/engine/returns/quants.ts
   function categoryLabelKey(label) {
@@ -11275,6 +11294,7 @@ var __CIO_INSIGHTS = (() => {
         for (const hi2 of c2.funds) {
           for (const lo of c2.funds) {
             if (((_b3 = hi2.scheme) != null ? _b3 : hi2.key) === ((_c2 = lo.scheme) != null ? _c2 : lo.key)) continue;
+            if (hi2.indexFund) continue;
             if (printed3(hi2.pct) > printed3(lo.pct) && at9(lo.r3y - hi2.r3y) >= gapBar) {
               weak.add(hi2.key);
               strongAll.add(lo.key);
@@ -14352,8 +14372,8 @@ var __CIO_INSIGHTS = (() => {
       { id: "d6.n.peers", fits: (v) => v.few, sentences: ["Fewer than {count:minPeers} other funds of the same index have both returns on file, so the gap is read against the fee alone, as reported in the returns table."] }
     ],
     implication: [
-      { id: "d6.i.follow", fits: (v) => v.beyond && v.one, sentences: ["On {share:sh} of the portfolio, the fund bought to follow an index gives back more than its fee explains, and more than the other funds on that index."] },
-      { id: "d6.i.followMany", fits: (v) => v.beyond && v.many, sentences: ["On {share:sh} of the portfolio, the funds bought to follow an index give back more than their fees explain, and more than the other funds on those indexes."] },
+      { id: "d6.i.follow", fits: (v) => v.beyond && v.one, sentences: ["On {share:sh} of the portfolio, the gap is the fund's cost and tracking difference; it is wider than the other funds on that index show."] },
+      { id: "d6.i.followMany", fits: (v) => v.beyond && v.many, sentences: ["On {share:sh} of the portfolio, the gaps are the funds' cost and tracking difference; they are wider than the other funds on those indexes show."] },
       { id: "d6.i.alike", fits: (v) => v.alike, sentences: ["On {share:sh} of the portfolio the gap comes with the index, not with the fund chosen: the other funds of that index show it too."] },
       { id: "d6.i.onePeriod", fits: (v) => v.onePeriod, sentences: ["On {share:sh} of the portfolio the gap is beyond the fee on both periods and wider than the other funds of that index show on one period only: one period is not enough to call it the fund's own."] },
       { id: "d6.i.few", fits: (v) => !v.beyond && !v.alike && !v.onePeriod, sentences: ["On {share:sh} of the portfolio the gap is beyond the fee; whether it is the fund's own or the cost of tracking the index is to be confirmed against other funds of that index."] }
@@ -15778,7 +15798,7 @@ var __CIO_INSIGHTS = (() => {
   };
 
   // app/src/exports/pptx/manifest.ts
-  var RULES2 = ["always", "data"];
+  var RULES3 = ["always", "data"];
   var STATUSES = ["not started", "in progress", "parity"];
   function checkManifest(m) {
     const problems = [];
@@ -15799,7 +15819,7 @@ var __CIO_INSIGHTS = (() => {
         }
         if (ids.has(c2.id)) problems.push(`${c2.id} appears twice`);
         ids.add(c2.id);
-        if (!RULES2.includes(String(c2.include))) problems.push(`${c2.id} has an unknown inclusion rule ${String(c2.include)}`);
+        if (!RULES3.includes(String(c2.include))) problems.push(`${c2.id} has an unknown inclusion rule ${String(c2.include)}`);
         if (!STATUSES.includes(String(c2.status))) problems.push(`${c2.id} has an unknown status ${String(c2.status)}`);
         if (!Array.isArray(c2.variants) || c2.variants.some((v) => typeof v !== "string")) problems.push(`${c2.id} has malformed variants`);
       }

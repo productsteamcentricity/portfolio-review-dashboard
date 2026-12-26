@@ -11,7 +11,7 @@
 //     drags every negative line, most negative first;
 //   - laggards (CR-0036, item 6 of the owner's brief of 26 Dec 2026): the five lines furthest behind their benchmark, by XIRR
 //     less benchmark XIRR, or where a line lacks either by its 3Y, else 1Y, return less its category benchmark's in the
-//     Performance table; never by contribution; liquid and overnight funds are not ranked.
+//     Performance table; never by contribution; liquid and overnight funds are not ranked, nor index funds and ETFs (D312).
 // One correction (E-29, "the all-negative guard"): when no line contributes positively, no line is called a
 // contributor.
 // W-144b (the Moderator's decisions D147 (2) and D149 under the owner's delegation of 10 Dec 2026): at a scope total of
@@ -43,6 +43,8 @@ export type ContributionInput = {
   excess?: { pct: number; tenor: '3Y' | '1Y' } | null;
   /** A liquid or overnight fund. */
   parked?: boolean;
+  /** D312: an index fund or ETF, never a laggard for trailing its index. */
+  indexFund?: boolean;
 };
 
 /** The pooled XIRR and benchmark XIRR of several holdings (engine/returns/sleeve-xirr.ts). */
@@ -113,9 +115,11 @@ export function computeContributions(inputs: readonly ContributionInput[], sourc
     : missing(STATUS.NOT_APPLICABLE, noShare, prov('market value over the scope\'s total market value')));
   let notRanked = 0;
   let parked = 0;
+  let indexFunds = 0;
   const behind: Array<LaggardRow & { gap: number; mv: number }> = [];
   for (const a of ranked ? all.values() : []) {
     if (a.ins.some((h) => h.parked)) { parked++; continue; }
+    if (a.ins.some((h) => h.indexFund)) { indexFunds++; continue; }
     const r = lineReturns.get(a.key)!;
     const ex = a.ins.find((h) => h.excess)?.excess ?? null;
     const x = r.fund.kind === 'value' && r.bench.kind === 'value' ? { gap: r.fund.v - r.bench.v, basis: 'xirr' as const } : ex ? { gap: ex.pct, basis: ex.tenor } : null;
@@ -144,5 +148,5 @@ export function computeContributions(inputs: readonly ContributionInput[], sourc
     included: includedHoldings,
     excluded: inputs.length - includedHoldings,
   };
-  return { method: 'allocation-x-xirr', rows, contributors, laggards, notRanked, parked, drags, allNegative, base, coverage };
+  return { method: 'allocation-x-xirr', rows, contributors, laggards, notRanked, parked, indexFunds, drags, allNegative, base, coverage };
 }

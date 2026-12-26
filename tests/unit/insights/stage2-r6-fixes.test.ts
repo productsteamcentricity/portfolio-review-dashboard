@@ -42,9 +42,10 @@ describe('fix 1: CIO-D6 materiality from the rupee test', () => {
     assert.equal(x.material, false);
     assert.equal(sectionOf(f, x.id), 'For information');
   });
-  test('above the floor it stays material (5 Cr, Rs 3,50,000 a year), its peers within their fees', () => {
+  test('above the floor (5 Cr, Rs 3,50,000 a year), its peers within their fees: still information, never material (D312)', () => {
     const f = bookOf([fund('UTI Nifty 50 Index', 5, [50, 20], 9.0, 10.8)], 100, NIFTY_PEERS);
-    assert.equal(d6(f)!.material, true);
+    assert.equal(d6(f)!.material, false);
+    assert.equal(sectionOf(f, d6(f)!.id), 'For information');
   });
 });
 
@@ -103,7 +104,7 @@ import { d6Rows, type D6Figures } from '../../../app/src/insights/tests/cio-d6.t
 import { evidenceRowsOf } from '../../../app/src/insights/language/bank/stage2-common.ts';
 
 describe('fix 2: CIO-D6 reads a fund against the other funds of its index (D259)', () => {
-  test('beyond its peers and material: "Needs attention"; the peers\' count and median gap beyond fee in the evidence rows', () => {
+  test('beyond its peers: "For information" (D312); the peers\' count and median gap beyond fee in the evidence rows', () => {
     // UTI: 1Y -100 bp, 3Y -120 bp, ratio 50: 50 and 70 beyond its fee; the peers' median 10: 40 and 60 more, both > 25
     const f = bookOf([fund('UTI Nifty 50 Index', 5, [50, 20], 9.0, 10.8)], 100, NIFTY_PEERS);
     const row = d6Rows(f)![0]!;
@@ -111,8 +112,8 @@ describe('fix 2: CIO-D6 reads a fund against the other funds of its index (D259)
     assert.deepEqual(row.beyondFeeBp, { '1Y': 50, '3Y': 70 });
     assert.equal(row.peerStatus, 'beyond-peers');
     const x = d6(f)!;
-    assert.equal(x.material, true); assert.equal(x.evidenceClass, 'high');
-    assert.equal(sectionOf(f, x.id), 'Needs attention');
+    assert.equal(x.material, false); assert.equal(x.evidenceClass, 'high');
+    assert.equal(sectionOf(f, x.id), 'For information');
     const ev = evidenceRowsOf(x).map((e) => `${e.label}: ${e.value}`);
     assert.ok(ev.includes('UTI Nifty 50 Index: other funds of its index read, three years: 3'), ev.join(' | '));
     assert.ok(ev.some((e) => /^UTI Nifty 50 Index: those funds' median gap beyond their fees, three years: 10 basis points/.test(e)), ev.join(' | '));
@@ -315,11 +316,11 @@ describe('fix 10: the wording', () => {
     assert.match(text, /One other index fund or ETF is not read: the fund's own return for the period is not on file, as for a fund younger than the period\./);
     assert.doesNotMatch(text, /or its total return is not on file/);
   });
-  test('several funds beyond their peers: "the funds ... give back more than their fees explain"', () => {
+  test('several funds beyond their peers: the gap is the cost and tracking difference, no verdict (D312)', () => {
     const peers: Peer[] = [...NIFTY_PEERS, ['A Nifty Smallcap 250 Index Fund-Reg(G)', 'regular', 9.7, 11.7, 20], ['B Nifty Smallcap 250 Index Fund-Reg(G)', 'regular', 9.7, 11.7, 20], ['C Nifty Smallcap 250 Index Fund-Reg(G)', 'regular', 9.7, 11.7, 20]];
     const f = bookOf([fund('UTI Nifty 50 Index', 5, [50, 20], 9.0, 10.8), fund('SBI Nifty Smallcap 250 Index', 5, [50, 20], 9.0, 10.8)], 100, peers);
     const text = composeObservation(d6(f)!)!.sentences.map((s) => s.text).join(' ');
-    assert.match(text, /the funds bought to follow an index give back more than their fees explain/);
-    assert.doesNotMatch(text, /the fund bought/);
+    assert.match(text, /the gaps are the funds' cost and tracking difference; they are wider than the other funds on those indexes show/);
+    assert.doesNotMatch(text, /the fund bought|give back more/);
   });
 });

@@ -90,7 +90,7 @@ export function benchmarksStated(lines: readonly Line[]): Array<Keyed & { kind: 
   for (const { place, text } of lines) {
     for (const m of text.matchAll(/([A-Z][^:;•]*?) ([135]Y): (-?[\d.]+)% against (.+?) (-?[\d.]+)%,/g)) add(m[1]!, m[2]!, m[4]!, bp(m[3]!, m[5]!), place);
     const over = /trailing ([135])-year/.exec(text)?.[1];
-    const behind = /(\d+) funds? (?:are|is) behind (?:their|its) category benchmark/.exec(text)?.[1];
+    const behind = /(\d+) (?:active )?funds? (?:are|is) behind (?:their|its) category benchmark/.exec(text)?.[1];
     if (over && behind) out.push({ kind: 'behind', key: `behind ${over}Y`, value: behind, place });
     for (const m of text.matchAll(/(?:e\.g\. |\), )(.+?) \((-?[\d.]+)% vs (.+?) (-?[\d.]+)%(?=\))/g)) add(m[1]!, `${over ?? '?'}Y`, m[3]!, over ? bp(m[2]!, m[4]!) : null, place);
     const t = /^(.+?) \| [\d.]+ \| ([^|]+ - TRI) \| (-?\d+) \| (-?\d+) \| /.exec(text);
@@ -129,7 +129,7 @@ export function costStated(lines: readonly Line[]): Array<Keyed & { unit: 'bps' 
     const spent = /costs ([\d.,]+) basis points a year on (?:its|the)/.exec(text);
     if (spent) bps('the sentence', spent[1]);
     // the disclosed cost of the funds is the portfolio cost where no PMS or AIF fee is assumed
-    const disclosed = /Disclosed fund costs come to about [^,]*(?:,\d+)* a year on the funds priced, ([\d,]+) basis points of the portfolio\./.exec(text);
+    const disclosed = /Disclosed fund costs come to about [^,]*(?:,\d+)* a year on the funds priced, ([\d,]+) basis points of the value priced\./.exec(text);
     if (disclosed) bps('the disclosed cost', disclosed[1]);
     const rs = c.find((x) => /^Rs [\d,.]+( (?:Cr|lakh))?$/.test(x));
     if (/^Portfolio cost \(the IPS Portfolio Cost row\)$/.test(c[0]!) && rs) out.push({ unit: 'rupees', key: 'the cost page', value: rs, place });

@@ -81,7 +81,7 @@ type Peers = { risk: Record<string, Record<string, number | null>>; perf: Record
 function peerTables(REF: AiaRefs): Peers {
   const risk: Record<string, Record<string, number[]>> = {};
   const perf: Record<string, Record<string, number[]>> = {};
-  // CR-0036 (KI-569): the risk medians are of active funds; index funds and ETFs are left out
+  // CR-0036 (KI-569, D313): the medians are of active funds; index funds and ETFs are left out
   const active = activePeers(REF.MF_RISK as MfRiskTable, REF.MF_PERF) as AiaRefs['MF_RISK'];
   for (const k of Object.keys(active)) {
     const o = active[k];
@@ -92,7 +92,7 @@ function peerTables(REF: AiaRefs): Peers {
   }
   for (const k of Object.keys(REF.MF_PERF)) {
     const o = REF.MF_PERF[k], s = o?.sheet;
-    if (!s || !o.r) continue;
+    if (!s || !o.r || o.bm === true || isIndexFund(null, k, s)) continue; // D313: the return medians are of active funds only as well; a benchmark row is not a fund
     const b = perf[s] ?? (perf[s] = { '3Y': [], '5Y': [] });
     for (const f of ['3Y', '5Y']) { const v = num(o.r[f]); if (v !== null) b[f]!.push(v); }
   }
@@ -179,7 +179,7 @@ function describe(key: string, REF: AiaRefs, peers: Peers): AiaDesc {
     if (r.status) d.status = r.status;
   }
   if (mp && mp.r) {
-    const pk = (mp.sheet && peers.perf[mp.sheet]) || null;
+    const pk = (mp.sheet && !isIndexFund(null, key, mp.sheet) && peers.perf[mp.sheet]) || null;
     for (const f of ['3Y', '5Y'] as const) {
       const v = num(mp.r[f]); if (v === null) continue;
       (d as Record<string, unknown>)[`r${f}`] = r2(v);
@@ -246,6 +246,11 @@ function folioText(gaps: readonly number[], v0: number): string {
 function sigPerf(h: Position, REF: AiaRefs, peers: Peers): Signal {
   const ev: Record<string, unknown> = {}, bits: string[] = [], votes: number[] = [];
   const x = num(h.xirrFrac), b = num(h.bmxirrFrac);
+  if ((h.pcls === 'MF' || h.pcls === 'ETF') && isIndexFund(h.category || null, h.perfKey || h.name, h.perfKey ? REF.MF_PERF[h.perfKey]?.sheet : undefined)) {
+    if (x === null || b === null) return sig('perf', 'Performance', 'na', ev, PASSIVE_PERF);
+    ev.xirr = r2(x * 100); ev.bmxirr = r2(b * 100); ev.gap = r2((x - b) * 100);
+    return sig('perf', 'Performance', 'na', ev, `Realised XIRR ${r2(x * 100).toFixed(2)}% against ${r2(b * 100).toFixed(2)}% for the benchmark on file, a gap of ${x >= b ? '+' : ''}${r2((x - b) * 100).toFixed(2)}pp. ${PASSIVE_PERF}`);
+  }
   if (x !== null && b !== null) {
     const gap = (x - b) * 100;
     const xi = r2(x * 100), bi = r2(b * 100), g = r2(gap);
@@ -279,6 +284,8 @@ function sigPerf(h: Position, REF: AiaRefs, peers: Peers): Signal {
   return sig('perf', 'Performance', mean <= 25 ? 'red' : mean >= 70 ? 'green' : 'amber', ev, `${bits.join('; ')}.`);
 }
 
+/** D312, D313: nor a performance verdict: no gap to a benchmark and no median of active funds is a reason to act on it. */
+const PASSIVE_PERF = 'An index fund or ETF is read against its own index, where its gap is its cost and tracking difference, not against the active funds of its category.';
 /** CR-0036 (KI-569): an index fund or ETF has no risk-reward verdict. */
 const PASSIVE_RISK = 'An index fund or ETF is read against its own index, not against the active funds of its category.';
 

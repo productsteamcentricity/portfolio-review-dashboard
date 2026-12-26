@@ -53,6 +53,7 @@ import { isIncluded } from '../aggregate/totals.ts';
 import { inMfBook } from '../aggregate/amc.ts';
 import { benchKey, ownBenchmarkName } from './performance.ts';
 import { OWN_INDEX_NOT_ON_FILE } from './own-index.ts';
+import { indexFundIds, isIndexHolding } from './index-holding.ts';
 import { dayToIso } from '../dates.ts';
 
 /** One fund's 3Y risk block as MF_RISK holds it (percent numbers for alpha, SD and downside capture; ratios else). */
@@ -200,6 +201,7 @@ export function portfolioQuants(
   const order: string[] = [];
   let returnsAsOn: Value<DayNumber> | null = null;
 
+  const indexIds = indexFundIds(perf);
   type Made = Omit<QuantsFund, 'key' | 'scheme' | 'plan' | 'name' | 'holdingIds' | 'valueCr' | 'sharePct' | 'category'>;
   const add = (key: string, name: string, ids: readonly HoldingId[], scheme: string, plan: QuantsFund['plan'], make: () => Made): void => {
     const known = accs.get(key);
@@ -210,7 +212,8 @@ export function portfolioQuants(
       return;
     }
     const base = make();
-    const fund: QuantsFund = { key, scheme, plan, name, category: null, holdingIds: [...ids], valueCr: missing(STATUS.NOT_AVAILABLE, 'not yet summed'), sharePct: missing(STATUS.NOT_AVAILABLE, 'not yet computed'), ...base };
+    const tracker = ids.some((id) => indexIds.has(id) || (byId.has(id) && isIndexHolding(byId.get(id)!))); // D312
+    const fund: QuantsFund = { key, scheme, plan, name, category: null, holdingIds: [...ids], valueCr: missing(STATUS.NOT_AVAILABLE, 'not yet summed'), sharePct: missing(STATUS.NOT_AVAILABLE, 'not yet computed'), ...base, ...(tracker ? { indexFund: true as const } : {}) };
     accs.set(key, { fund, values });
     order.push(key);
   };

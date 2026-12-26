@@ -63,6 +63,8 @@ export type PerfFundRow = {
   key: string; name: string; category: string | null;
   /** W-108d: the fund's scheme when it differs from `key` (absent: the scheme is `key`); PERF-07 reads it. */
   scheme?: string;
+  /** D312: an index fund or ETF, whose gap to its own index is cost and tracking difference: never a laggard here. */
+  indexFund?: boolean;
   r1y?: number; r3y?: number; r5y?: number;
   bench: string | null; benchWhy?: string;
   bm1y?: number; bm3y?: number; bm5y?: number;
@@ -238,6 +240,7 @@ export function perf06BookCoverage(m: ObservationInput['metrics']): number | nul
   const share = new Map(s.v.map((x) => [x.key, x.pct]));
   let sum = 0;
   for (const x of f.v) {
+    if (x.indexFund) continue; // D312
     const p = share.get(x.key);
     if (p === undefined) return null;
     sum += p;
@@ -247,8 +250,8 @@ export function perf06BookCoverage(m: ObservationInput['metrics']): number | nul
 
 /** The coverage clause in the words of ticket check 9, R1 (D5 REVISED R2: "on at least one reading"); one function, for
  * C-07's status line and for tile F11 (W-108b). `pct` is perf06BookCoverage's percent, printed as the texts print one. */
-export const perf06CoverageClause = (pct: number): string =>
-  `funds making up ${fmtPct(pct)} of the mutual fund book could be compared with their benchmarks on at least one reading`;
+export const perf06CoverageClause = (pct: number, active = false): string =>
+  `${active ? 'active ' : ''}funds making up ${fmtPct(pct)} of the mutual fund book could be compared with their benchmarks on at least one reading`;
 
 /** W-107a: PERF-06's outcome note for a SILENT result (rules/index.ts OUTCOME_NOTES; added by views/observations-vm.ts only
  * when the reason is exactly "trigger not met"): the neutral line and the coverage clause; null, and no line, when the
@@ -261,7 +264,10 @@ export const perf06CoverageClause = (pct: number): string =>
 export function perf06OutcomeNote(m: ObservationInput['metrics']): string | null {
   const cov = perf06BookCoverage(m);
   if (cov === null || cov < OBSERVATION_THRESHOLDS.values.coverage_silent * 100) return null;
-  return `${PERF_06_NEUTRAL_TEXT}; ${perf06CoverageClause(cov)}`;
+  // D312: with an index fund left out, the line speaks of active funds
+  const v = m['perf.byFund.vsBenchmark'];
+  const active = v?.kind === 'value' && isPerfFundRows(v.v) && v.v.some((x) => x.indexFund);
+  return `${active ? PERF_06_NEUTRAL_TEXT.replace('no fund', 'no active fund') : PERF_06_NEUTRAL_TEXT}; ${perf06CoverageClause(cov, active)}`;
 }
 
 export const PERF_06 = defineRule({
@@ -304,6 +310,7 @@ export const PERF_06 = defineRule({
     const attention = new Map<string, FundReadings[]>();
     const watch = new Map<string, { lagging: PerfTenor[]; funds: FundReadings[] }>();
     for (const f of ctx.values.funds) {
+      if (f.indexFund) continue; // D312 (the Moderator's decision of 26 Dec 2026): no verdict for trailing its own index
       const { lagging, inLine } = perfReadings(f);
       // OWNER QUESTION (ticket check 5, card 1), option (a) built: a fund lagging on no reading gets no finding, even when
       // it is in line on some. Option (b) ("a watch card saying it is in line") would replace this `continue` for a fund

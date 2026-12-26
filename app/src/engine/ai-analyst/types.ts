@@ -38,7 +38,7 @@ export type AiaRefs = {
   /** Vendor key -> rank; empty when no pack is loaded. */
   FUND_RANKS: Readonly<Record<string, AiaRank>>;
   FUND_RANKS_META: { cycle: string; listed: number; ranked: number } | null;
-  MF_PERF: Readonly<Record<string, { sheet?: string; aum?: number; inception?: string | null; r?: Record<string, number | null> } | undefined>>;
+  MF_PERF: Readonly<Record<string, { sheet?: string; /** a benchmark row of the return tables, not a fund */ bm?: boolean; aum?: number; inception?: string | null; r?: Record<string, number | null> } | undefined>>;
   MF_RISK: Readonly<Record<string, Record<string, unknown> | undefined>>;
   FUND_MGR: Readonly<Record<string, { stints?: Array<{ m: string; from: string; to?: string; cur?: boolean }>; inc?: string } | undefined>>;
   FUND_MGR_META: { asOf?: string } | null;

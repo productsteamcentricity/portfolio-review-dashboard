@@ -37,6 +37,8 @@ export type SwotHolding = {
   bmXirr: number | null;
   /** The reference table the holding is matched in (the live perfSrc): 'MF', 'PMS' or 'AIF', else null. */
   src: 'MF' | 'PMS' | 'AIF' | null;
+  /** D312: an index fund or ETF: not counted as trailing a benchmark. */
+  indexFund?: boolean;
   /** A listed share held directly by its product (the live heldShare / directEquity). */
   share: boolean;
   /** The stock reference gives the share an Indian company ISIN (INE..., IN9...). */
@@ -46,7 +48,7 @@ export type SwotHolding = {
 };
 
 export type SwotWeight = { k: string; pct: number };
-export type SwotPerfRow = { name: string; r: Partial<Record<'1Y' | '3Y' | '5Y', number>> };
+export type SwotPerfRow = { name: string; r: Partial<Record<'1Y' | '3Y' | '5Y', number>>; /** D312 */ indexFund?: true };
 export type SwotPerfGroup = { funds: SwotPerfRow[]; bench: SwotPerfRow | null };
 export type SwotPerfBucket = { cols: readonly string[]; groups: SwotPerfGroup[] };
 /** `xirr` null: the line's holdings have different XIRRs and no transactions to pool (CR-0036). */
@@ -225,9 +227,10 @@ export function swotOf(b: SwotBook): SwotResult {
     const top = eq.stocks.slice(0, n).reduce((t, x) => t + x.pct, 0);
     if (top >= (n === 10 ? 60 : 40)) out.weaknesses.push(fact('W3', `The top ${n} stocks account for ${pct2(top)} of the equity sleeve, concentrating returns in a narrow set of names.`));
   }
-  const under = sorted(rows.filter((h) => h.xirr !== null && h.bmXirr !== null && h.xirr < h.bmXirr), (x, y) => (x.xirr! - x.bmXirr!) - (y.xirr! - y.bmXirr!));
+  const judged = rows.filter((h) => !h.indexFund); // D312
+  const under = sorted(judged.filter((h) => h.xirr !== null && h.bmXirr !== null && h.xirr < h.bmXirr), (x, y) => (x.xirr! - x.bmXirr!) - (y.xirr! - y.bmXirr!));
   if (under.length) {
-    out.weaknesses.push(split('W4', `${under.length} of ${rows.length} holdings are trailing their benchmark XIRR (e.g. ${under.slice(0, 3).map((h) => h.name).join(', ')})`, '; ', 'these warrant review for possible replacement.'));
+    out.weaknesses.push(split('W4', `${under.length} of ${judged.length} holdings${judged.length < rows.length ? ' other than index funds and ETFs' : ''} are trailing their benchmark XIRR (e.g. ${under.slice(0, 3).map((h) => h.name).join(', ')})`, '; ', 'these warrant review for possible replacement.'));
   }
   const lows = rows.filter((h) => h.cmv / total * 100 < 1.5);
   if (lows.length >= 3) out.weaknesses.push(fact('W5', `${lows.length} holdings each sit below 1.50% of the portfolio, adding complexity without materially changing exposure (over-diversification).`));
@@ -308,6 +311,7 @@ export function swotOf(b: SwotBook): SwotResult {
   if (b.perf) {
     for (const [tenor, label, id] of [['1Y', 'trailing 1-year', 'T4'], ['3Y', 'trailing 3-year', 'T5'], ['5Y', 'trailing 5-year', 'T6']] as const) {
       const lag: { name: string; fund: number; bench: number; dev: number; benchName: string }[] = [];
+      let left = false; // D312: an index fund with both figures is left out, so the count is of active funds
       for (const bk of b.perf) {
         if (!bk.cols.includes(tenor)) continue;
         for (const g of bk.groups) {
@@ -315,6 +319,7 @@ export function swotOf(b: SwotBook): SwotResult {
           if (bv === undefined || !Number.isFinite(bv)) continue;
           for (const f of g.funds) {
             const fv = f.r[tenor];
+            if (f.indexFund) { if (fv !== undefined && Number.isFinite(fv)) left = true; continue; }
             if (fv !== undefined && Number.isFinite(fv) && fv < bv) lag.push({ name: f.name, fund: fv, bench: bv, dev: fv - bv, benchName: g.bench!.name });
           }
         }
@@ -322,7 +327,7 @@ export function swotOf(b: SwotBook): SwotResult {
       if (lag.length) {
         const top = sorted(lag, (x, y) => x.dev - y.dev).slice(0, 3).map((x) => `${x.name} (${pct2(x.fund)} vs ${x.benchName} ${pct2(x.bench)})`);
         const many = lag.length > 1;
-        out.threats.push(fact(id, `In the performance tables, ${lag.length} fund${many ? 's are' : ' is'} behind ${many ? 'their' : 'its'} category benchmark on ${label} returns (e.g. ${top.join(', ')}); continued relative weakness here is a further drag on the portfolio.`));
+        out.threats.push(fact(id, `In the performance tables, ${lag.length}${left ? ' active' : ''} fund${many ? 's are' : ' is'} behind ${many ? 'their' : 'its'} category benchmark on ${label} returns (e.g. ${top.join(', ')}); continued relative weakness here is a further drag on the portfolio.`));
       }
     }
   }

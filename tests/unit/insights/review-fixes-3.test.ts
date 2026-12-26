@@ -323,10 +323,10 @@ describe('round 5 (D255): a cost-tracked fund lags only beyond its ratio plus 25
     const r = r1(book([liquid(60, [20, 10])]));
     assert.equal(r.kind, 'fired');
   });
-  test('an index fund behind by its cost plus 40 bp fires; plus 10 bp is silent (index funds by the same rule)', () => {
+  test('an index fund is no laggard however far behind its own index (D312: its gap is its cost and tracking difference)', () => {
     const idx = (gap: number) => ({ key: 'Nifty Index', cr: 8, passive: true, cat: 'Index Funds', companies: [['A', 90]] as Array<[string, number]>, ter: [50, 20] as [number, number],
       holdings: [{ cr: 8, plan: 'regular' as const }], perf: { r1y: 12 - gap / 100, bm1y: 12, r3y: 13 - gap / 100, bm3y: 13 } });
-    assert.equal(r1(book([idx(90)])).kind, 'fired');
+    assert.equal(r1(book([idx(90)])).kind, 'silent');
     assert.equal(r1(book([idx(60)])).kind, 'silent');
   });
   test('a liquid fund with no expense ratio on file is not read, and named', () => {

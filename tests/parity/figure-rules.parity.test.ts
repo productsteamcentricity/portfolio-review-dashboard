@@ -145,7 +145,8 @@ describe('CR-0036 item 11: the funds compared in pairs', () => {
     const { opened, lines } = await run('irr');
     assert.equal(opened.length, 9);
     assert.ok(!opened.some((n) => /Balanced Advantage|Equity Savings/.test(n)), opened.join(', '));
-    assert.ok(lines.new.some((t) => t.includes('The 9 funds form 36 pairs.')), 'the new slide counts their pairs');
+    assert.ok(lines.new.some((t) => /\bthe 36 fund pairs\b/.test(t)), 'the new deck counts their pairs');
+    assert.ok(lines.new.some((t) => /^Highest overlap among the equity funds: .* 2 hybrid funds are not shown\./.test(t)), 'the slide says what it leaves out');
   });
 });
 
@@ -155,7 +156,11 @@ describe('CR-0036 items 10 and 12: what the performance and debt slides say', ()
     for (const s of SIDES) assert.match(x[s][0]!, /Regular [Pp]lan/, s);
   });
   test('the two debt averages name their basis', async () => {
-    const x = await every('irr', /^Modified duration in years \(debt funds and the debt part of hybrid funds\) \| /);
-    for (const s of SIDES) assert.equal(cells(x[s][0]!)[1], '2.85', s);
+    // the new slide gives the basis in its footnote, beside the figure
+    const LABEL = /^Modified duration in years \(debt funds and the debt part of hybrid funds\) \| /;
+    const { lines } = await run('irr');
+    assert.equal(cells(lines.live.find((t) => LABEL.test(t))!)[1], '2.85');
+    assert.ok(lines.new.some((t) => /^2\.85\s+(?:\| )?Avg Modified Duration \(yrs\)/.test(t)), 'the new figure');
+    assert.ok(lines.new.some((t) => /^YTM and duration.*, weighted by debt value, .*; the debt of hybrid funds is included\./.test(t)), 'its basis');
   });
 });

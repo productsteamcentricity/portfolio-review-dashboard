@@ -70,7 +70,7 @@ describe('an index fund or ETF is read against its own index (M2)', () => {
       assert.ok(!about(s, /(?:PSU Bank ETF|Quality 50 Index Fund-Reg\(G\)|LargeMidcap 250 Index Fund\(G\)[^|]{0,14})(?: \dY:)? ?(?:\(|: )?-?[\d.]+% (?:against|vs) Nifty 50(?:0)? - TRI/i).length, s);
       assert.deepEqual(about(s, /HDFC BSE 500 ETF \(-?[\d.]+% vs/), [], `${s}: an index not on file gives no gap`);
     }
-    assert.ok(about('new', /Kotak Nifty PSU Bank ETF 1Y: [\d.]+% against NIFTY PSU BANK - TRI/).length > 0);
+    assert.ok(about('new', /Kotak Nifty PSU Bank ETF \| [\d.]+ \| NIFTY PSU BANK - TRI \| /).length > 0);
     assert.ok(about('new', /HDFC BSE 500 ETF \| 0\.33 \| 7\.4% \| [^|]*\| \[b\] \| \[c\] \| \[b\]/).length > 0);
   });
 });
@@ -217,6 +217,48 @@ describe('no ratio at all (M8)', () => {
       assert.ok(ips.length > 0, s);
       for (const t of ips) assert.doesNotMatch(cells(t).slice(4).join(' | '), /\d/, `${s}: ${t}`);
       assert.deepEqual(x.deck[s].filter((t) => /costs 0 basis points|\b0(?:\.00)? bps\b/.test(t)), [], s);
+    }
+  });
+});
+
+describe('an index fund or ETF gets no verdict for trailing its own index (D312, D313)', () => {
+  const INDEX = /\bETFs?\b|\bIndex\b|BeES/i;
+  test('the SWOT and the laggards of both dashboards count active funds only, and say so', async () => {
+    const x = await second('irr');
+    for (const s of SIDES) {
+      const all = [...x.deck[s], ...x.book[s]];
+      const w4 = all.filter((t) => /holdings.* are trailing their benchmark XIRR/.test(t));
+      assert.ok(w4.length > 0 && w4.every((t) => /\d+ of \d+ holdings other than index funds and ETFs are trailing/.test(t)), `${s} ${w4[0]}`);
+      const perf = all.filter((t) => /behind (?:its|their) category benchmark on trailing/.test(t));
+      assert.ok(perf.length > 0 && perf.every((t) => /, \d+ active funds? (?:is|are) behind/.test(t)), `${s} ${perf[0]}`);
+      for (const t of [...w4, ...perf]) assert.doesNotMatch(/\(e\.g\. (.*?)\)[.;]/.exec(t)?.[1] ?? '', INDEX, `${s} ${t}`);
+      assert.ok(all.some((t) => /index funds? or ETFs? is not ranked|index funds or ETFs are not ranked/.test(t)), s);
+      assert.deepEqual(all.filter((t) => /switch review|continued monitoring/.test(t) && /(?:ETF|Index Fund)[^,;]* lags? on/.test(t)), [], s);
+    }
+  });
+  test('the AI Analyst: no performance verdict on an index fund, and return medians of the active funds, on both', async () => {
+    const x = await second('irr');
+    const plans = { live: liveAia(secondInput('irr').base, '30 Nov 2026').P, new: newAia(x.new.store, liveRanks()) };
+    const sheets = json<Record<string, { sheet?: string; bm?: boolean; r?: Record<string, number | null> }>>('MF_PERF');
+    const median = (sheet: string, t: string): number => {
+      const v = Object.entries(sheets).filter(([k, o]) => o.sheet === sheet && !o.bm && !isIndexFund(null, k, sheet) && typeof o.r?.[t] === 'number').map(([, o]) => o.r![t]!).sort((a, b) => a - b), h = v.length >> 1;
+      return Math.round((v.length % 2 ? v[h]! : (v[h - 1]! + v[h]!) / 2) * 100) / 100;
+    };
+    let read = 0;
+    for (const s of SIDES) for (const r of plans[s].recs) {
+      const g = r.signals.find((y) => y.id === 'perf')!, e = g.evidence as Record<string, unknown>;
+      if (INDEX.test(r.name)) { assert.equal(g.verdict, 'na', `${s} ${r.name}`); assert.equal(e['3YPeer'], undefined); assert.match(g.text, /its gap is its cost and tracking difference/); continue; }
+      for (const t of ['3Y', '5Y']) if (e[`${t}Peer`] !== undefined) { read++; assert.equal(e[`${t}Peer`], median(String(e.peerCat), t), `${s} ${r.name} ${t}`); }
+    }
+    assert.ok(read > 8, String(read));
+    assert.ok(Object.values(sheets).filter((o) => o.bm && !/^Index$/i.test(o.sheet ?? '')).length > 5, 'the table holds benchmark rows, which are no peers');
+  });
+  test('the disclosed cost of the funds: basis points of the value priced, on every place of both', async () => {
+    const x = await second('irr');
+    for (const s of SIDES) {
+      const all = [...x.deck[s], ...x.book[s]].flatMap((t) => t.match(/Disclosed fund costs come to about [^•]*? on the funds priced, [\d,]+ basis points of [a-z ]+/g) ?? []);
+      assert.ok(all.length > 0, s);
+      for (const t of all) assert.match(t, /, 90 basis points of the value priced$/, `${s} ${t}`);
     }
   });
 });

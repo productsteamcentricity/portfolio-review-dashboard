@@ -68,7 +68,7 @@ describe('CR-0036: a metric states one value wherever it is printed', () => {
           const g = f.file === 'deck' ? sides[side].facts.get(key.replace(/^deck/, 'workbook')) : undefined;
           if (!g || f.text === '' || g.text === '') continue; // an empty cell states nothing (a wide table names its distributor once)
           compared++;
-          if (!same(f.text.split('\n')[0]!.replace(/ \d+ compan(y|ies) in common$/, ''), g.text) && !(f.text === '—' && g.text === 'NA')) differ.push(`${side} ${key}: ${f.text} / ${g.text}`);
+          if (!same(f.text.split('\n')[0]!.replace(/ \d+ compan(y|ies) in common$/, ''), g.text) && !(f.text === '—' && g.text === 'NA') && !(f.text === '-' && Number(g.text) === 0)) differ.push(`${side} ${key}: ${f.text} / ${g.text}`);
         }
         assert.deepEqual(differ, []);
         assert.ok(compared > 500, `${side}: ${compared} compared`);

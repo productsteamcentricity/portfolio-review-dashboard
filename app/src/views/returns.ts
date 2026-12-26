@@ -26,6 +26,7 @@ import { BLANK_LABEL } from '../engine/returns/irr-tree.ts';
 import { STATUS } from '../model/status.ts';
 import { missing } from '../engine/value.ts';
 import { computeScopeReturns } from '../engine/returns/scope.ts';
+import { indexFundIds } from '../engine/returns/index-holding.ts';
 import { excessByHolding, type PerformanceResult } from '../engine/returns/performance.ts';
 import { scopeKeyOf, scopeLabelOf } from '../engine/scope.ts';
 import { formatDay } from '../engine/dates.ts';
@@ -235,10 +236,11 @@ export const CONTRIBUTION_HEAD = 'Contribution';
 export const AGAINST_HEAD = 'XIRR less Benchmark';
 /** CR-0036: the id and text of the note on how the laggards are ranked. */
 export const LAGGARDS_NOTE = 'laggards-basis';
-export function laggardsText(c: Pick<ScopeReturns['contributions'], 'laggards' | 'notRanked' | 'parked'>, any: boolean): string {
+export function laggardsText(c: Pick<ScopeReturns['contributions'], 'laggards' | 'notRanked' | 'parked' | 'indexFunds'>, any: boolean): string {
   const other = c.laggards.some((x) => x.basis !== 'xirr') ? ', or by 3Y (else 1Y) return less the category benchmark where marked' : '';
   const out = [
     ...(c.parked > 0 ? [`${plural(c.parked, 'liquid or overnight fund is', 'liquid or overnight funds are')} not ranked`] : []),
+    ...(c.indexFunds > 0 ? [`${plural(c.indexFunds, 'index fund or ETF is', 'index funds or ETFs are')} not ranked, as the gap to ${c.indexFunds === 1 ? 'its' : 'their'} own index is cost and tracking difference`] : []),
     ...(c.notRanked > 0 ? [`${plural(c.notRanked, 'line has', 'lines have')} no return against a benchmark`] : []),
   ];
   return `Laggards: ${any ? `ranked by XIRR less benchmark XIRR${other}, furthest behind first` : 'no line is behind its benchmark'}${out.length > 0 ? `; ${out.join('; ')}` : ''}.`;
@@ -584,14 +586,14 @@ export const BASE_XIRR_TEXT = "No transactions (IRR) file is loaded: each line's
  * every line's source is the base file, said by one note (BASE_XIRR_TEXT; the slide prints its own source sentence).
  */
 export function buildBaseContributionsVM(review: ReturnsReviewOf & Pick<Review, 'distributors'>, performance: PerformanceResult | null = null): ReturnsVM {
-  const excess = excessByHolding(performance);
+  const excess = excessByHolding(performance), indexFunds = indexFundIds(performance);
   const entities = { clients: review.clients, distributors: review.distributors };
   const scopes: Scope[] = [{ kind: 'family' }, ...review.clients.map((c): Scope => ({ kind: 'client', clientIds: [c.id] })),
     ...review.distributors.map((d): Scope => ({ kind: 'advisor', distributorIds: [d.id] }))];
   return {
     scopes: scopes.map((scope) => {
       const s: ReviewScopeReturns = {
-        scope, key: scopeKeyOf(scope), label: scopeLabelOf(scope, entities), result: computeScopeReturns(scope, null, review.holdings, { excess }),
+        scope, key: scopeKeyOf(scope), label: scopeLabelOf(scope, entities), result: computeScopeReturns(scope, null, review.holdings, { excess, indexFunds }),
         benchCoverage: { share: 0, basis: 'flows-in', included: 0, excluded: 0 },
       };
       const vm = scopeVM(s, review, null);

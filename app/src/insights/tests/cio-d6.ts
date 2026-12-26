@@ -21,6 +21,8 @@
 // by more than d6PeerMarginBp on both periods, with at least d6MinPeers peers on each. With fewer peers: at most "watch",
 // moderate evidence, the missing peers a named gap. A fund that trails with its peers: "For information", the cost of
 // tracking that index, never a fund that gives back more than its fee explains.
+// D312 (the Moderator's decision of 26 Dec 2026, for the owner to overturn): the gap is the fund's cost and tracking difference by
+// construction, so no finding here needs attention, whatever its peers show: the reading against them stays as information.
 
 import type { CioTest, Stage2Caveat } from '../finding.ts';
 import { evidenceClassOf } from '../finding.ts';
@@ -28,7 +30,7 @@ import type { FundFact, IndexPeerLine, IndexReturnLine, PortfolioFacts } from '.
 import { factorWordsOf, indexOfScheme, nameWords } from '../../engine/returns/own-index.ts';
 import { STAGE2_DEFAULTS } from '../defaults.ts';
 import { draft } from '../draft.ts';
-import { absent, asOfOf, bookOf, byValueThenKey, clean, derived, fundCr, fundRow, missingFact, RUPEES_PER_CR, rupeeTest, val } from '../shared.ts';
+import { absent, asOfOf, bookOf, byValueThenKey, clean, derived, fundCr, fundRow, missingFact, RUPEES_PER_CR, val } from '../shared.ts';
 
 export { factorWordsOf, indexOfScheme, nameWords };
 
@@ -193,11 +195,9 @@ export const CIO_D6: CioTest = {
         peerMarginBp: d.d6PeerMarginBp, minPeers: d.d6MinPeers, beyondPeers: beyond.map((r) => r.fund), beyondRupeesPerYear: rupeesOf(beyond), readCr, scopeCr, caveats, notReadHere: i === 0 };
       const cls = evidenceClassOf({ coverage: 1, asOfs: s2.indexReturns!.kind === 'value' && s2.indexReturns!.v.asOf ? [s2.indexReturns!.v.asOf] : [], reviewAsOf: facts.asOf,
         proxies: status === 'too-few-peers' ? [`fewer than ${d.d6MinPeers} other funds of the same index on file`] : [] });
-      // material by the rupee test on the money of the funds beyond their peers named in this line only; else "watch"
-      const t = rupeeTest(rupees, book.cr);
-      const material = status === 'beyond-peers' && t.material;
+      const material = false; // D312: the tracking difference is printed as information; it needs no attention and asks for no review
       return draft({
-        subjects: g.map((r) => r.fund), valueCr: cr, bookCr: book.cr, severity: material ? t.severity : 'watch', material, cls, coverage, figures,
+        subjects: g.map((r) => r.fund), valueCr: cr, bookCr: book.cr, severity: 'watch', material, cls, coverage, figures,
         evidence: [derived(facts, 'd6.trailingCr', cr, 'cr'), derived(facts, 'd6.rupeesPerYear', rupees, 'inr'),
           ...g.flatMap((r) => (['1Y', '3Y'] as const).map((p) => derived(facts, `d6.${r.fund}.td${p}`, (r.td[p] as { bp: number }).bp, 'bp'))),
           ...g.map((r) => derived(facts, `d6.${r.fund}.terBp`, r.terBp!, 'bp')),

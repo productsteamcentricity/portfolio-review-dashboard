@@ -368,8 +368,8 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // Round 2 of CR-0038 moves them again by the wording of C-08, C-15, C-16, C-17 and C-45 alone; no figure moves.
 // Re-pinned again at the merge of CR-0037 (main 9a90ecfa): the decks carry both batches; no other cause.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '0ae1c799a2d1cd1f766f338265a8c229cc8aa84ed05b49532f1b9af8cfe20e67', book: 'f89f6f227acc095e5f286a253fc3aadfb79e8ed72babcdbf08c1854a5be5b051', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
-  ZULU: { deck: '14f7a94318469dd96bd7b328f70e2e190f67c7cca936cfa10c0e3e8872048b49', book: 'eac745f9e6e870d5a7e9a5527552ac7809ec0f6d4a0556b05f767bcb794269f8', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
+  Z2: { deck: '2195367770d612c0845a5ab8a330e6648a32d56432d4fdfb73fdf2159bfa39e9', book: '0b2a0de7558c08d2e6544b06dd5f444050a8d3e55c77b59c25a9fe69c39f3383', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
+  ZULU: { deck: '1aba5f72ad080321e5d3cd45a65cd16b83400a3b255cf27d57114e852b0f338f', book: 'dba4ef236d84177c4cac8ba31d43dedbcb4ce2cf5eec6f50887bee82f6c95f37', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

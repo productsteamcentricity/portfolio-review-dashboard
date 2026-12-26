@@ -21,6 +21,7 @@ import type { Value } from '../model/value.ts';
 import { scopeKeyOf } from '../engine/scope.ts';
 import { computeScopeReturns } from '../engine/returns/scope.ts';
 import type { PerformanceResult } from '../engine/returns/performance.ts';
+import { indexFundIds, isIndexHolding } from '../engine/returns/index-holding.ts';
 import type { ReviewReturns } from '../engine/returns/review-returns.ts';
 import { computeAssetAllocation, computeLiquidity } from '../engine/aggregate/allocation.ts';
 import { computeTotals, isIncluded } from '../engine/aggregate/totals.ts';
@@ -100,7 +101,7 @@ function perfOf(perf: PerformanceResult | null, ids: ReadonlySet<string>): SwotP
     // CR-0036 (item 4): each fund against its own category's benchmark, so a group of several categories is read fund by fund
     groups: bk.groups.flatMap((g) => g.funds.map((f0) => ({
       // CR-0018: a PMS or AIF row of another date than its table is not compared (the live otherDate)
-      funds: [f0].filter((f) => f.ownAsOn === undefined && f.holdingIds.some((id) => ids.has(id))).map((f) => ({ name: f.name, r: rOf(f.r) })),
+      funds: [f0].filter((f) => f.ownAsOn === undefined && f.holdingIds.some((id) => ids.has(id))).map((f) => ({ name: f.name, r: rOf(f.r), ...(f.indexFund ? { indexFund: true as const } : {}) })),
       bench: f0.bench ? { name: f0.bench.name, r: rOf(f0.bench.r) } : null,
     }))),
   }));
@@ -144,6 +145,7 @@ export function swotBookOf(inp: Omit<SwotInputs, 'mode'>, scope: ScopeLookthroug
   const totals = computeTotals(holdings);
   const total = num(totals.cmv);
   if (total === null) return null;
+  const indexIds = indexFundIds(inp.performance); // D312
   const alloc = computeAssetAllocation(holdings, totals);
   const assets = alloc.assets.flatMap((a) => { const p = num(a.line.pct); return p === null ? [] : [{ k: a.asset as string, pct: p }]; });
   const liq = computeLiquidity(holdings, totals).lines.flatMap((l) => { const p = num(l.pct); return p === null ? [] : [{ k: l.label, pct: p }]; });
@@ -151,7 +153,7 @@ export function swotBookOf(inp: Omit<SwotInputs, 'mode'>, scope: ScopeLookthroug
   const ov = scope && scope.overlap.unavailable === null ? scope.overlap : null;
   const label = (i: number): string => ov?.funds.find((f) => f.index === i)?.label ?? '';
   return {
-    holdings: holdings.map(swotHoldingOf),
+    holdings: holdings.map((h) => (isIndexHolding(h) || indexIds.has(h.id) ? { ...swotHoldingOf(h), indexFund: true } : swotHoldingOf(h))),
     totalCmv: total,
     assets,
     liquidity: liq.length ? liq : null,

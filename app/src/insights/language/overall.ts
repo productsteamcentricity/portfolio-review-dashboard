@@ -63,7 +63,7 @@ const POSITIVE_LEADS: Readonly<Record<string, string>> = {
   'CIO-H2C': 'Nothing on this portfolio needs attention, and its cost is inside the profile: {bps:bps:vs} a year against a ceiling of {bps:ceiling}.',
   'CIO-B5': 'Nothing on this portfolio needs attention; no line dominates it, the largest being {sharepct:top1}.',
   'CIO-B4': 'Nothing on this portfolio needs attention; the largest fund house has {sharepct:largestPct:cap} of the fund money, inside a {sharepct:cap} cap.',
-  'CIO-D1P': 'Nothing on this portfolio needs attention; across the {money:withRet} in funds read against a benchmark, none trails on more than one period.',
+  'CIO-D1P': 'Nothing on this portfolio needs attention; across the {money:withRet} in {text:act} read against a benchmark, none trails on more than one period.',
   'CIO-B3': 'Nothing on this portfolio needs attention; the largest sector, {name:sector}, is {sharepct:pct} of the equity.',
   'CIO-B1': 'Nothing on this portfolio needs attention; the largest company is {sharepct:largest.pctOfEquity} of the equity looked through.',
 };

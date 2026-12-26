@@ -48,10 +48,14 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   AI Analyst judges the return gap at its printed decimals and says that its highest overlap counts hybrid funds (KI-570, KI-572).
 - **Category averages of active funds** (the owner's ruling of 26 Dec 2026, KI-569): index funds and ETFs are left out of the averages
   and medians a fund is judged against, and one that is held is read against its own index, not coloured.
+- **Index funds are not laggards** (D312, D313, the Moderator's decisions, for the owner to overturn): the gap of an index fund or ETF to its
+  index is its cost and tracking difference, so it is in no laggards list, count of funds behind or call for a review; the sentences say
+  "active funds". The AI Analyst's 3Y and 5Y return medians are of active funds only, without the benchmark rows of the returns table.
+- The disclosed cost of the funds in basis points is of the value priced, and the sentence says so.
 - New: `app/src/metrics/metrics.ts` (each metric once) and a test that fails when two places state one metric differently
   (`tests/parity/metric-consistency.test.ts`; two registered gaps, KI-565 and KI-566).
-- `index.html` MD5 `3B5F960279AA82F1CC3C4CEA03F0070A` (main) → `437A9E77FFE3E3B4EAF5313423D4A229` (15,881,966 → 15,905,710 bytes, SHA-256
-  `df8ec19968e5aaf08fb6c94d41d3428b0500889684f990ddc1972f1063b37dd6`): `tools/patches/2026-12-26-w260-1` to `-97`, the seventh the insights bundle (`insights-8104fc6b.js`).
+- `index.html` MD5 `3B5F960279AA82F1CC3C4CEA03F0070A` (main) → `A5830BDBBB05DDCFE073CF367A6BA5DF` (15,881,966 → 15,909,523 bytes, SHA-256
+  `f0f7d34d5a8b72c302d89c44d112a75aed8cbfd114ebbe2c0de1888466659b47`): `tools/patches/2026-12-26-w260-1` to `-98`, the seventh the insights bundle (`insights-82ee9dd6.js`).
 
 ### Changed (W-258, CR-0034, KI-545, KI-562; in review)
 - **A CIO sentence prints a share on the side of the edge its verdict takes:** the asset allocation item and page 1's overall view

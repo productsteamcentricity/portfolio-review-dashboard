@@ -262,6 +262,7 @@ export function buildOverlapVM(input: OverlapViewInput): OverlapVM {
     measureNote: OVERLAP_MEASURE_NOTE,
     hybridNote,
     hybridFundIndexes,
+    hybridsNotTicked: rows.length >= 2 ? result.funds.filter((f, i) => f.hybrid === true && !rows.includes(i)).length : 0,
     funds,
     matrix: { fundIndexes: rows, cells },
     pairs,

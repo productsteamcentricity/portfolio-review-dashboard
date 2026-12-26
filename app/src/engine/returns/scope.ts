@@ -46,6 +46,7 @@ import { normalize } from '../match/normalize.ts';
 import { wordsOf } from '../match/owner-aliases.ts';
 import { missing, present } from '../value.ts';
 import { asLoadedReturns, holdingBenchXirr, holdingFlowIndexOf, holdingFundXirr } from './holding-returns.ts';
+import { isIndexHolding } from './index-holding.ts';
 import { sleeveCover, sleeveXirr, type HoldingFlowIndex } from './sleeve-xirr.ts';
 
 // The scope key and membership come from engine/scope.ts (I-45; MOD-04 decision D8), re-exported for this module's callers.
@@ -249,6 +250,8 @@ export type ScopeReturnsOptions = {
   join?: HoldingJoin;
   /** CR-0036: each holding's 3Y (else 1Y) return less its category benchmark's (excessByHolding), for the laggards. */
   excess?: ReadonlyMap<HoldingId, NonNullable<ContributionInput['excess']>>;
+  /** D312: the holdings the returns table files as index funds (index-holding.ts indexFundIds), beside the rule on the name. */
+  indexFunds?: ReadonlySet<HoldingId>;
   /** CR-0036: the review's holding flow index, for a line of several holdings (built here when not given). */
   flows?: HoldingFlowIndex;
   /** No rule is defined yet (D13): without one every scope counts as reconciled. */
@@ -274,7 +277,7 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
       scope: key, fund: xirrGap(gap), bench: xirrGap(irr ? 'no-benchmark' : 'no-irr-file'), tree: [],
       reconciliation: { reconciled: true, reasons: [], irrOnlyClients: [], redeemed: [], invalidBenchmark: [], holdingsWithoutFlows: [], refusedJoins: [], notMatched: [] },
       unassigned: null,
-      contributions: computeContributions(inScope.map((h) => contributionInput(h, asLoadedReturns(h), opts.excess)), [h0(holdings)].filter(Boolean) as string[]),
+      contributions: computeContributions(inScope.map((h) => contributionInput(h, asLoadedReturns(h), opts)), [h0(holdings)].filter(Boolean) as string[]),
     };
   }
 
@@ -436,8 +439,8 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
   // does not reconcile blanks its own totals, not its holdings' figures, which are the same on every screen (D220).
   const contributions = computeContributions(inScope.map((h) => {
     const own = flowsOfHolding.get(h.id);
-    if (!own) return contributionInput(h, asLoadedReturns(h), opts.excess);
-    return contributionInput(h, { xirr: holdingFundXirr(own, irr.sourceId), bmXirr: holdingBenchXirr(benchOfHolding.get(h.id) ?? [], irr.sourceId) }, opts.excess, true); // W-186: the holding's own figure, one rule (holding-returns.ts)
+    if (!own) return contributionInput(h, asLoadedReturns(h), opts);
+    return contributionInput(h, { xirr: holdingFundXirr(own, irr.sourceId), bmXirr: holdingBenchXirr(benchOfHolding.get(h.id) ?? [], irr.sourceId) }, opts, true); // W-186: the holding's own figure, one rule (holding-returns.ts)
   }), [irr.sourceId], (ids) => {
     const at = new Map(inScope.map((h) => [h.id, h]));
     return sleeveXirr(ids.map((id) => at.get(id)!), flowIndex());
@@ -487,11 +490,12 @@ export function refusedCandidates(holdings: readonly Holding[], fund: readonly T
   return out;
 }
 
-function contributionInput(h: Holding, r: { xirr: Value<number>; bmXirr: Value<number> }, excess: ScopeReturnsOptions['excess'], fromFlows = false): ContributionInput {
+function contributionInput(h: Holding, r: { xirr: Value<number>; bmXirr: Value<number> }, opts: ScopeReturnsOptions, fromFlows = false): ContributionInput {
   return {
     holdingId: h.id, lineKey: normaliseLabel(h.instrumentName), label: h.instrumentName, cmvCr: h.cmv, xirrPct: r.xirr, bmXirrPct: r.bmXirr,
     ...(!fromFlows && h.contributionRate ? { ratePct: h.contributionRate } : {}),
-    excess: excess?.get(h.id) ?? null, parked: isParked(h.categoryLabel, h.instrumentName),
+    excess: opts.excess?.get(h.id) ?? null, parked: isParked(h.categoryLabel, h.instrumentName),
+    indexFund: isIndexHolding(h) || !!opts.indexFunds?.has(h.id),
   };
 }
 
