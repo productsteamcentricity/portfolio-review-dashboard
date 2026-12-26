@@ -28,78 +28,46 @@ test('KPI tile geometry: 154 x 47.5 with a 4 pt strip, the value at +6/+6 and th
   });
 });
 
-test('three KPI tiles at x 13, 173.5 and 334, y 76, in the tile style', async () => {
+test('C-08\'s KPI strip: one native table row at (13, 76.3), 475.2 x 47.5, the rupee sign and the unit (CR-0038)', async () => {
   const { inv } = await buildDeck(standardVM());
   const slide = inv.slides[0] as Slide;
-  const want: Array<[string, number, string, string]> = [
-    ['invested', 13, '3.40', 'Invested Value (Cr.)'],
-    ['cmv', 173.5, '4.00', 'Current Market Value (Cr.)'],
-    ['gain', 334, '0.60', 'Unrealised Gain/Loss (Cr.)'],
-  ];
-  for (const [id, x, value, label] of want) {
-    const tile = shapeNamed(slide, `C-08 kpi ${id} tile`);
-    at(tile, x, 76, 154, 47.5);
-    assert.equal(tile.fill, 'FCFAF7');
-    assert.deepEqual(tile.line, { width: 0.75, colour: 'D9D9D9' });
-    const strip = shapeNamed(slide, `C-08 kpi ${id} strip`);
-    at(strip, x, 76, 154, 4);
-    assert.equal(strip.fill, 'BD9568');
-    assert.equal(strip.line, null);
-    const v = shapeNamed(slide, `C-08 kpi ${id} value`);
-    at(v, x + 6, 82, 142, 22);
-    assert.equal(v.text, value);
-    for (const r of v.runs) assert.deepEqual([r.size, r.bold, r.colour, r.font], [13.5, true, '000000', 'Cambria']);
-    const l = shapeNamed(slide, `C-08 kpi ${id} label`);
-    at(l, x + 6, 104, 142, 15);
-    assert.equal(l.text, label);
-    for (const r of l.runs) assert.deepEqual([r.size, r.bold, r.colour, r.font], [7.5, false, '555555', 'Cambria']);
-  }
+  const strip = shapeNamed(slide, 'C-08 kpi strip');
+  at(strip, 13, 76.3, 475.2, 47.5);
+  assert.equal(strip.kind, 'table');
+  assert.ok(!slide.shapes.some((x) => / kpi \w+ (tile|strip|value|label)$/.test(x.name)), 'no loose boxes');
+  const cells = slide.tables.find((t) => t.name === 'C-08 kpi strip')!.rows[0]!.cells.filter((c) => c.text !== '');
+  assert.deepEqual(cells.map((c) => c.runs.map((r) => [r.text, r.size, r.bold, r.colour, r.font])), [
+    ['₹3.40 Cr', 'Invested Value'], ['₹4.00 Cr', 'Current Market Value'], ['₹0.60 Cr', 'Unrealised Gain/Loss'],
+  ].map(([v, l]) => [[v, 13.5, true, '000000', 'Cambria'], [l, 7.5, false, '777777', 'Cambria']]));
 });
 
-test('a negative KPI value is #931621; a marker is a superscript run of the same size in one paragraph', async () => {
+test('a negative KPI value is #931621, the sign before the rupee sign; a marker of an incomplete figure is not on the slide', async () => {
   const parts = standardParts();
   parts.kpi.gain = fig('totals.gain', -0.25, '-0.25');
   parts.kpi.invested = fig('totals.invested', 2.8, '2.80', { marker: 'p', coverage: 0.825 });
   const { inv } = await buildDeck(standardVM(parts));
-  const slide = inv.slides[0] as Slide;
-  const gain = shapeNamed(slide, 'C-08 kpi gain value');
-  assert.equal(gain.text, '-0.25');
-  assert.ok(gain.runs.every((r) => r.colour === '931621'));
-  const inv2 = shapeNamed(slide, 'C-08 kpi invested value');
-  assert.equal(inv2.paragraphs, 1);
-  assert.deepEqual(inv2.runs.map((r) => [r.text, r.size, r.superscript]), [['2.80', 13.5, false], ['p', 13.5, true]]);
-  assert.ok(!/<\/a:r><a:pPr/.test(slide.xml), 'paragraph properties come first, once');
+  const cells = (inv.slides[0] as Slide).tables.find((t) => t.name === 'C-08 kpi strip')!.rows[0]!.cells.filter((c) => c.text !== '');
+  assert.deepEqual([cells[0]!.runs[0]!.text, cells[2]!.runs[0]!.text, cells[2]!.runs[0]!.colour], ['₹2.80 Cr', '-₹0.25 Cr', '931621']);
 });
 
-test('section label: a gold 8.6 x 17.3 block at (13, 143) and 11 pt bold text at x 25.6, 462.4 wide', async () => {
+test('chart panels: rounded, #FBF7F1, 0.75 pt grey85, the 11 pt bold title in the panel itself; the section label is one text box', async () => {
   const { inv } = await buildDeck(standardVM());
   const slide = inv.slides[0] as Slide;
-  const block = shapeNamed(slide, 'C-08 section label block');
-  at(block, 13, 143, 8.6, 17.3);
-  assert.equal(block.fill, 'BD9568');
-  const text = shapeNamed(slide, 'C-08 section label');
-  at(text, 25.6, 143, 462.4, 17.3);
-  assert.equal(text.text, 'Allocation by Asset Class & Product');
-  for (const r of text.runs) assert.deepEqual([r.size, r.bold, r.colour], [11, true, '000000']);
-});
-
-test('chart panels: rounded, #FBF7F1, 0.75 pt grey85, with an 11 pt bold centred title', async () => {
-  const { inv } = await buildDeck(standardVM());
-  const slide = inv.slides[0] as Slide;
-  for (const [id, y, title] of [
-    ['asset', 72, 'Asset Allocation by Asset Class (% of total CMV)'],
-    ['liquidity', 285.5, 'Liquidity Structure (% of total CMV)'],
+  const label = shapeNamed(slide, 'C-08 section label');
+  at(label, 13, 144.5, 475.2, 18);
+  assert.equal(label.text, 'Allocation by Asset Class & Product');
+  for (const r of label.runs) assert.deepEqual([r.size, r.bold, r.colour], [11, true, '000000']);
+  for (const [id, y, h, title] of [
+    ['asset', 72, 210, 'Asset Allocation by Asset Class (% of total CMV)'],
+    ['liquidity', 290, 205, 'Liquidity Structure (% of total CMV)'],
   ] as const) {
     const panel = shapeNamed(slide, `C-08 ${id} panel`);
-    at(panel, 504, y, 443, 209.5);
+    at(panel, 504, y, 443, h);
     assert.equal(panel.geom, 'roundRect');
     assert.equal(panel.fill, 'FBF7F1');
     assert.deepEqual(panel.line, { width: 0.75, colour: 'D9D9D9' });
-    const t = shapeNamed(slide, `C-08 ${id} panel title`);
-    at(t, 514, y + 3, 423, 15);
-    assert.equal(t.text, title);
-    assert.ok(slide.xml.includes(`name="C-08 ${id} panel title"`));
-    for (const r of t.runs) assert.deepEqual([r.size, r.bold, r.colour], [11, true, '000000']);
+    assert.equal(panel.text, title);
+    for (const r of panel.runs) assert.deepEqual([r.size, r.bold, r.colour], [11, true, '000000']);
   }
 });
 

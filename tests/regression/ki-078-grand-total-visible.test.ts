@@ -15,7 +15,7 @@ test('KI-078: the Grand Total is on every page and never covered', async () => {
   const { inv } = await buildDeck(manyProductsVM(6, 9));
   assert.ok(inv.slides.length >= 3, `${inv.slides.length} pages`);
   for (const s of inv.slides) {
-    const t = s.tables[0];
+    const t = s.tables.find((x) => x.name === 'C-08 table'); // the KPI strip is a table too (CR-0038)
     assert.ok(t, `page ${s.index} has the table`);
     const last = t.rows[t.rows.length - 1]!;
     assert.deepEqual(last.cells.map((c) => c.text), ['Grand Total', '4.32', '5.40', '100.00%']);

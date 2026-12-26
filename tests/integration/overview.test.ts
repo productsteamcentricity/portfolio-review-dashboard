@@ -10,6 +10,8 @@ import type { OverviewVM } from '../../app/src/views/overview-vm.ts';
 import { OVERVIEW_ANSWERS, type Shown } from '../fixtures/overview-answers.ts';
 import { fixtureById, nodeWiring, reviewOf } from '../helpers/node-wiring.ts';
 import { loadPptxGenJS } from '../helpers/pptxgenjs.ts';
+import { plainFigure } from '../../app/src/exports/pptx/deck-notes.ts';
+import type { Figure } from '../../app/src/views/overview-vm.ts';
 import { slideInventory, textAt } from '../helpers/slide-inventory.ts';
 import { readWorkbookForEval, evaluateAll, isError, closeTo } from '../helpers/formula-eval.ts';
 import { readXlsx, sheetByName, sheetTable } from '../helpers/xlsx-read.ts';
@@ -48,27 +50,27 @@ for (const [id, ans] of Object.entries(OVERVIEW_ANSWERS)) {
       assert.equal(review.gate.blocking, 0, 'no Blocking result once the as-on date is set');
     });
 
-    test('the deck: the KPI and table text of C-08 are the screen figures, the pie labels the screen labels', async () => {
+    test('the deck: the KPI and table text of C-08 are the screen figures, the pie labels name every slice', async () => {
       const exported = await w.exportDeck(review, vm, null);
       const kept = w.last.pptx!;
       assert.equal(exported.bytes, kept.bytes.length);
       const inv = await slideInventory(kept.bytes, JSZip);
       const c08 = kept.deck!.components.find((c) => c.id === 'C-08')!.result;
-      const byKey = new Map<string, { display: { text: string; marker: string | null } }>();
+      const byKey = new Map<string, Figure>();
       for (const kpi of vm.kpis) byKey.set(kpi.figure.key, kpi.figure);
       for (const r of vm.allocation.rows) for (const f of [r.invested, r.cmv, r.pct, r.gain, r.absReturn, r.investedCoverage]) byKey.set(f.key, f);
-      const labels = new Map(vm.charts.asset.slices.concat(vm.charts.liquidity.slices).map((s) => [s.pct.key, s.label]));
+      const labels = new Map(vm.charts.asset.slices.concat(vm.charts.liquidity.slices).map((s) => [s.pct.key, `${s.category} ${s.pct.display.text}`]));
       let checked = 0;
       for (const loc of c08.figures) {
         const slide = inv.slides[loc.page - 1]!;
         const got = textAt(slide, loc.cell);
         if (loc.cell.startsWith('pie:')) {
-          // The screen label on two lines: the category, a line break, the percent (D-039 point 6).
-          assert.equal(got, labels.get(loc.key)?.replace(/ (?=[^ ]+$)/, '\n'), `${loc.cell}`);
+          // CR-0038: the category and the share as the table prints it, two decimals.
+          assert.equal(got, labels.get(loc.key), `${loc.cell}`);
         } else {
           const f = byKey.get(loc.key);
           assert.ok(f, `figure ${loc.key} is in the view-model`);
-          assert.equal(got, f.display.text + (f.display.marker ?? ''), `${loc.cell} (${loc.key})`);
+          assert.equal(got, plainFigure(f), `${loc.cell} (${loc.key})`);
         }
         checked += 1;
       }

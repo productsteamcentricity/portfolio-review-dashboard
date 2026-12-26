@@ -1,10 +1,9 @@
 // covers: E-59 DA-14 KI-002 KI-401 KI-402
-// C-17 overlap matrix (A33, plan M4c). Known answers by hand (tests/exports/xlsx/analytics-sample.ts): funds A and B have one
-// company in common, Infosys, min(40, 20) = 20.00%: the pair prints 20.00% and takes the 15% to under 35% fill. Fills of the
-// deck design system (§2.1) on the owner's cut-offs of 7 Dec 2026, 15, 35 and 50 (the screen's, W-85): 14.99% under 15;
-// 34.99% the 15 to 35 fill; 35.00% the 35 to 50 fill; 50.00% the top fill; the diagonal its own fill. A matrix of 12 funds
-// runs over two blocks of columns, no fund or pair dropped. W-85: the list of the hybrid funds ticked is on the
-// slide, by name, or by count when 30 hybrid funds' names do not fit.
+// C-17 overlap matrix on one slide (CR-0038). Known answers by hand (tests/exports/xlsx/analytics-sample.ts): funds A and B have one
+// company in common, Infosys, min(40, 20) = 20.00%: the pair prints 20.00% and takes the 15% to under 35% fill. Fills on the owner's
+// cut-offs of 7 Dec 2026, 15, 35 and 50 (the screen's, W-85): 14.99% under 15; 34.99% the 15 to 35 fill; 35.00% the 35 to 50 fill;
+// 50.00% the top fill; the diagonal its own fill. Equity funds only; one slide holds 22; beyond that the largest by value and
+// the pair with the highest overlap, and the footnote says how many of how many.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,8 +12,9 @@ import { selectOverlap } from '../../../app/src/engine/overlap.ts';
 import { buildOverlapVM } from '../../../app/src/views/overlap.ts';
 import type { OverlapCellVM, OverlapVM } from '../../../app/src/views/overlap-vm.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
-import { notCoveredSentence, C17_BANDS, C17_DIAGONAL, C17_INDEX_LINE, C17_LEGEND_LEAD, c17Fill, c17Included, hybridNotePointer, renderC17 } from '../../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
-import { assertContentArea, assertLint, deckOf, lib, MARKER } from './sheet-deck.ts';
+import { C17_BANDS, C17_DARK, C17_DIAGONAL, C17_LEGEND, c17Capacity, c17Fill, c17Grid, c17Included, c17Renderer, renderC17 } from '../../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
+import type { Slide } from '../../helpers/slide-inventory.ts';
+import { assertContentArea, assertLint, deckOf, MARKER } from './sheet-deck.ts';
 
 const s = sample();
 const family = s.lt.scopes.find((x) => x.basis.key === 'family')!;
@@ -22,17 +22,19 @@ function vmOf(): OverlapVM {
   const all = family.overlap.funds.map((f) => f.index);
   return buildOverlapVM({ result: family.overlap, selection: selectOverlap(family.overlap, { selected: all, thresholdPct: 0 }), holdings: s.review.holdings, unit: 'crore' });
 }
+const footOf = (s: Slide): string => s.shapes.find((x) => x.name === 'chrome footnote')!.text;
+const matrixOf = (sl: Slide) => sl.tables.find((t) => t.name === 'C-17 matrix')!;
 const draw = (vm: OverlapVM) => deckOf((pptx) => renderC17(pptx, vm, { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 'Family' }));
 const pctCell = (v: number): Pick<OverlapCellVM, 'kind' | 'figure'> => ({ kind: 'pair', figure: { key: 'k', value: { kind: 'value', v, unit: 'pct', prov: { sources: [], method: 'test' } }, shown: { kind: 'value', v, unit: 'pct', prov: { sources: [], method: 'test' } }, display: { text: `${v.toFixed(2)}%`, marker: null, footnoteStatus: null, negative: false }, notes: [] } });
 
-/** The view-model with `n` funds: the real pair cell copied into every pair (labels made up), for the pagination test. */
+/** The view-model with `n` funds: the real pair cell copied into every pair (labels made up), fund 1 the largest. */
 function wide(vm: OverlapVM, n: number): OverlapVM {
   const pair = vm.matrix.cells[0]!.find((c) => c.kind === 'pair')!;
   const self = vm.matrix.cells[0]!.find((c) => c.kind === 'self')!;
   const f0 = vm.funds[0]!;
-  const funds = Array.from({ length: n }, (_x, i) => ({ ...f0, index: i, number: i + 1, label: `Made Up Fund ${i + 1}`, selected: true }));
+  const funds = Array.from({ length: n }, (_x, i) => ({ ...f0, index: i, number: i + 1, label: `Made Up Fund ${i + 1}`, selected: true, cmv: { ...f0.cmv, value: { kind: 'value' as const, v: n - i, unit: 'crore', prov: { sources: [], method: 'test' } } as never } }));
   const cells = funds.map((_r, r) => funds.map((_c, c) => (r === c ? { ...self, key: `overlap.cell.${r}.${c}`, row: r, col: c } : { ...pair, key: `overlap.cell.${r}.${c}`, row: r, col: c, figure: { ...pair.figure!, key: `overlap.cell.${r}.${c}` } })));
-  return { ...vm, funds, matrix: { fundIndexes: funds.map((f) => f.index), cells }, pairs: [] };
+  return { ...vm, funds, matrix: { fundIndexes: funds.map((f) => f.index), cells }, pairs: [], hybridFundIndexes: [], notCovered: [] };
 }
 
 describe('C-17 overlap matrix', () => {
@@ -49,109 +51,101 @@ describe('C-17 overlap matrix', () => {
     assert.equal(c17Fill({ kind: 'pair', figure: { ...pctCell(1).figure!, value: { kind: 'missing', status: 'not available', reason: 'x' } as never } }), null);
   });
 
-  test('A and B: 20.00% with the 15 to 35 fill; numbered funds; legend under the matrix; the index line and the largest pair on the slide', async () => {
+  test('A and B: 20.00% with the 15 to 35 fill; numbered funds and columns; the legend once, above; every cell bordered; the dark panel', async () => {
     const vm = vmOf();
     assert.ok(c17Included(vm));
     const { inv, result } = await draw(vm);
     assert.equal(result.pages, 1);
     const sl = inv.slides[0]!;
-    const m = sl.tables.find((t) => t.name === 'C-17 matrix')!;
-    const texts = m.rows.flatMap((r) => r.cells.map((c) => c.text));
-    assert.ok(texts.includes('20.00%') && texts.includes('100.00%'), texts.join(' | '));
-    assert.ok(m.rows.slice(1).every((r, i) => r.cells[0]!.text.startsWith(`${i + 1}. `)));
-    const pair = result.fills.find((f) => f.key !== undefined && vm.matrix.cells.flat().find((c) => c.key === f.key)?.kind === 'pair')!;
-    assert.equal(pair.fill, C17_BANDS[1].fill);
-    const legend = sl.tables.find((t) => t.name === 'C-17 legend')!;
-    assert.equal(legend.rows[0]!.cells[0]!.text, C17_LEGEND_LEAD);
-    // W-115d1a re-pin (D150 (M3), D151; ticket check 27 amendment 4): no pointer to the screen; the labels state the cut-offs
-    assert.equal(C17_LEGEND_LEAD, 'Colours on this slide:');
-    // W-62b follow-up 3: the legend names the diagonal's fill; no ".." anywhere on the slide.
-    assert.equal(legend.rows[0]!.cells.at(-1)!.text, 'The same fund');
-    assert.equal(legend.rows[0]!.cells.at(-1)!.fill, C17_DIAGONAL.slice(1));
-    assert.ok(!sl.shapes.some((o) => /[^.][.][.](?![.])/.test(o.text)), 'no double full stop');
-    assert.ok(legend.y >= m.y + m.h, 'the legend sits under the matrix');
-    const foot = sl.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-17 notes').map((o) => o.text).join(' ');
-    for (const t of ['Family.', C17_INDEX_LINE, 'Largest pair: funds 1 and 2, 20.00%.']) assert.ok(foot.includes(t), `${t} in ${foot}`);
-    assert.ok(!/E-131/.test(foot));
+    assert.equal(sl.shapes.find((o) => o.name === 'chrome title')!.text, 'OVERLAP MATRIX');
+    const m = matrixOf(sl);
+    assert.deepEqual(m.rows[0]!.cells.map((c) => c.text), ['Fund', '1', '2']);
+    assert.deepEqual(m.rows.slice(1).map((r) => r.cells.slice(1).map((c) => c.text)), [['100.00%', '20.00%'], ['20.00%', '100.00%']]);
+    assert.ok(m.rows.slice(1).every((r, i) => r.cells[0]!.text === `${i + 1}. ${vm.funds[i]!.label}`));
+    assert.equal(m.rows[1]!.cells[2]!.fill, C17_BANDS[1].fill.slice(1));
+    assert.equal(m.rows[1]!.cells[1]!.fill, C17_DIAGONAL.slice(1));
+    assert.equal(m.rows[0]!.cells[0]!.fill, C17_DARK.ground.slice(1));
+    for (const r of m.rows) for (const c of r.cells) for (const e of ['L', 'R', 'T', 'B'] as const) assert.deepEqual(c.borders[e], { width: 0.5, colour: C17_DARK.line.slice(1) });
+    const legend = sl.shapes.filter((o) => o.name === 'C-17 legend');
+    assert.equal(legend.length, 1);
+    for (const b of C17_LEGEND) assert.ok(legend[0]!.text.includes(b.label), b.label);
+    assert.ok(legend[0]!.y + legend[0]!.h <= m.y + 0.1);
+    assert.equal(sl.tables.length, 1);
+    assert.equal(cambria.lines(footOf(sl), 8, false, 931), 1, 'a footnote of one line');
+    assert.ok(footOf(sl).includes('20.00%'), footOf(sl));
+    assert.equal(sl.notes, '');
     assertContentArea(sl);
     assertLint(sl);
     assert.ok(sl.xml.includes(MARKER));
   });
 
-  test('12 funds: two blocks of columns, every pair printed once, every slide marked and in the content area', async () => {
-    const vm = wide(vmOf(), 12);
-    const { inv, result } = await draw(vm);
-    assert.ok(result.pages >= 2);
-    assert.equal(result.figures.length, 12 * 11, 'every pair cell, the diagonal carries no figure');
-    assert.equal(new Set(result.figures.map((f) => f.key)).size, 12 * 11);
-    for (const sl of inv.slides) { assertContentArea(sl); assert.ok(sl.xml.includes(MARKER)); }
-  });
-
-  test('W-62b F-B1: forced overflow: the gross basis and the coverage stay on the slide; the extra notes go to the slide notes', async () => {
-    const vm = vmOf();
-    const long = Array.from({ length: 12 }, (_x, i) => ({ id: `extra-${i}`, text: `A long synthetic note number ${i} that has nothing to do with any figure on this slide and only fills the footnote.` }));
-    const nc = { key: 'overlap.notcovered.x', holdingId: 'x' as never, label: 'Made Up Debt Fund', cmv: vm.matrix.cells[0]![1]!.figure!, reason: 'no company list' };
-    const v2: OverlapVM = { ...vm, notCovered: [nc], notes: [...vm.notes.filter((n) => n.id !== 'not-covered'), { id: 'not-covered', text: 'Funds held without a company list are not in the matrix and are in no percentage here; they are not at 0% overlap.' }, ...long] };
-    const { inv } = await draw(v2);
-    for (const sl of inv.slides) {
-      const onSlide = sl.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-17 notes').map((o) => o.text).join(' ');
-      assert.ok(onSlide.includes(vm.measureNote), 'the gross basis on the slide');
-      assert.ok(onSlide.includes(notCoveredSentence(v2)), 'the coverage on the slide');
-      assert.ok(sl.notes.includes('A long synthetic note number 11'), 'the general notes overflow to the slide notes');
-      assertContentArea(sl);
-    }
-  });
-
-  test('W-62b follow-up 4: laying out 300 funds costs no more than its cells against 150 funds (the renderer, before the file is written); every pair printed once', (t) => {
-    // CPU time of this process, not wall time: the full suite runs test files side by side.
-    // KI-448: the limit is a RATIO, not a fixed number of seconds. A fixed 5 s failed on a busy machine with the
-    // renderer unchanged, because other jobs slow every size alike. 300 funds have 4.01 times the pair cells of 150;
-    // a layout whose cost grows faster than its cells (the search per cell this test was written against: 8 times and
-    // more) fails the ratio. The wide absolute bound only catches a renderer that is slow at every size.
-    const cpuOf = (n: number): { ms: number; figures: number } => {
+  test('every count of funds one slide holds: all of them, each pair once, at no less than the least size, long names cut', async () => {
+    const most = c17Capacity(cambria);
+    assert.equal(most, 22);
+    for (const n of [3, 8, 14, most]) {
       const vm = wide(vmOf(), n);
-      const pptx = new lib.PptxGenJS();
-      const t0 = process.cpuUsage();
-      const r = renderC17(pptx, vm, { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 'Family' });
-      const used = process.cpuUsage(t0);
-      return { ms: (used.user + used.system) / 1000, figures: r.figures.length };
-    };
-    cpuOf(60); // warm-up: the first call pays for compilation
-    const half = Math.min(cpuOf(150).ms, cpuOf(150).ms);
-    const first = cpuOf(300);
-    const full = Math.min(first.ms, cpuOf(300).ms);
-    t.diagnostic(`150 funds ${Math.round(half)} ms, 300 funds ${Math.round(full)} ms, ratio ${(full / half).toFixed(2)}`);
-    assert.ok(full < 6.5 * half, `300 funds ${Math.round(full)} ms against 150 funds ${Math.round(half)} ms: ratio ${(full / half).toFixed(2)}, cells 4.01`);
-    assert.ok(full < 20000, `${Math.round(full)} ms`);
-    assert.equal(first.figures, 300 * 299);
+      const { inv, result } = await draw({ ...vm, funds: vm.funds.map((f) => ({ ...f, label: `${f.label} ${'Of A Very Long Synthetic Name '.repeat(6)}`.trim() })) });
+      assert.deepEqual([result.pages, result.shown, result.of], [1, n, n]);
+      assert.equal(new Set(result.figures.map((f) => f.key)).size, n * (n - 1));
+      const m = matrixOf(inv.slides[0]!);
+      assert.equal(m.rows.length, n + 1);
+      for (const r of m.rows.slice(1)) assert.ok(r.cells[0]!.text.endsWith('...'), r.cells[0]!.text);
+      for (const r of m.rows) for (const c of r.cells) for (const x of c.runs) assert.ok(x.size! >= 9, `${n}: ${x.size}`);
+      assert.ok(!footOf(inv.slides[0]!).startsWith('Showing'));
+      assertContentArea(inv.slides[0]!);
+    }
+    assert.ok(c17Grid(most, ['1. A name'], cambria) && !c17Grid(most + 1, ['1. A name'], cambria));
   });
 
-  test('W-85: the list of the hybrid funds follows the measure sentence on the slide; 30 ticked hybrid funds: by count, the names in the notes', async () => {
+  test('more funds than the slide holds: the largest by value and the pair with the highest overlap, and the footnote counts both', async () => {
+    const n = c17Capacity(cambria) + 8;
+    const vm = wide(vmOf(), n);
+    // The two smallest funds overlap the most.
+    const top = pctCell(61.5).figure!;
+    for (const [r, c] of [[n - 2, n - 1], [n - 1, n - 2]] as const) vm.matrix.cells[r]![c] = { ...vm.matrix.cells[r]![c]!, figure: { ...top, key: `overlap.cell.${r}.${c}` } };
+    const { inv, result } = await draw(vm);
+    assert.deepEqual([result.pages, result.shown, result.of], [1, 22, n]);
+    const names = matrixOf(inv.slides[0]!).rows.slice(1).map((r) => r.cells[0]!.text);
+    assert.deepEqual([names[0], names[19], names[20], names[21]], ['1. Made Up Fund 1', '20. Made Up Fund 20', `21. Made Up Fund ${n - 1}`, `22. Made Up Fund ${n}`]);
+    assert.ok(footOf(inv.slides[0]!).startsWith(`Showing 22 of ${n} equity funds, the largest by value and the pair with the highest overlap.`), footOf(inv.slides[0]!));
+    // The highest pair among the largest: the plain sentence.
+    const plain = await draw(wide(vmOf(), n));
+    assert.ok(footOf(plain.inv.slides[0]!).startsWith(`Showing 22 of ${n} equity funds, the largest by value.`));
+  });
+
+  test('CR-0038: the hybrid funds are not in the deck\'s matrix; with fewer than two equity funds every fund stays and the measure is said', async () => {
+    const vm = wide(vmOf(), 4);
+    const mixed = await draw({ ...vm, hybridFundIndexes: [1] });
+    assert.deepEqual(matrixOf(mixed.inv.slides[0]!).rows.slice(1).map((r) => r.cells[0]!.text), ['1. Made Up Fund 1', '2. Made Up Fund 3', '3. Made Up Fund 4']);
+    // M1 of review V-230, D306: the highest overlap names its basis, and the funds left out are counted
+    const foot = footOf(mixed.inv.slides[0]!);
+    assert.match(foot, /^Highest overlap among the equity funds: Made Up Fund \d and Made Up Fund \d at 20\.00%\. 1 hybrid fund is not shown\./);
+    assert.ok(footOf((await draw({ ...wide(vmOf(), 5), hybridFundIndexes: [1, 3] })).inv.slides[0]!).includes(' 2 hybrid funds are not shown.'));
+    // The closest pair is the equity funds' own, whatever a hybrid fund overlaps.
+    const near = wide(vmOf(), 4);
+    for (const [r, c] of [[0, 1], [1, 0]] as const) near.matrix.cells[r]![c] = { ...near.matrix.cells[r]![c]!, figure: { ...pctCell(61.5).figure!, key: `overlap.cell.${r}.${c}` } };
+    const own = footOf((await draw({ ...near, hybridFundIndexes: [1] })).inv.slides[0]!);
+    assert.ok(own.startsWith('Highest overlap among the equity funds: ') && own.includes('20.00%') && !own.includes('61.50%'), own);
+    const post = await deckOf((p) => c17Renderer({ ...vm, hybridFundIndexes: [1] }, 'Family', cambria, undefined, { title: '', lead: [] })(p, { id: 'C-17:post' } as never, { logo: null, previewMarker: MARKER } as never));
+    assert.match(footOf(post.inv.slides[0]!), /^Highest overlap among the equity funds: .* 1 hybrid fund is not shown\./);
+    const all = await draw({ ...vm, hybridFundIndexes: [1, 2, 3] });
+    assert.ok(footOf(all.inv.slides[0]!).startsWith('Highest overlap: '), 'every fund is in it');
+    assert.doesNotMatch(footOf(all.inv.slides[0]!), /not shown/);
+    assert.equal(matrixOf(all.inv.slides[0]!).rows.length, 5);
+    assert.ok(footOf(all.inv.slides[0]!).includes(vm.measureNote), footOf(all.inv.slides[0]!));
+  });
+
+  test('funds without a company list are counted, not named; nothing goes to the slide notes', async () => {
     const vm = vmOf();
-    const named: OverlapVM = { ...vm, hybridNote: `This applies to: 2. ${vm.funds[1]!.label}.`, hybridFundIndexes: [1] };
-    const { inv } = await draw(named);
-    const on = inv.slides[0]!.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-17 notes').map((o) => o.text).join(' ');
-    assert.ok(on.includes(vm.measureNote) && on.includes(named.hybridNote!), on);
-    assertContentArea(inv.slides[0]!);
-    const w = wide(vm, 30);
-    const of30 = (suffix: string): OverlapVM => ({ ...w, hybridNote: `This applies to: ${w.funds.map((f) => `${f.number}. ${f.label}${suffix}`).join('; ')}.`, hybridFundIndexes: w.funds.map((f) => f.index) });
-    /* 30 ticked hybrid funds with short names: the names fit and stay on the slide, the matrix in the content area */
-    const fits = of30(' With A Long Synthetic Hybrid Name');
-    for (const sl of (await draw(fits)).inv.slides) {
-      const t = sl.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-17 notes').map((o) => o.text).join(' ');
-      assert.ok(t.includes(fits.hybridNote!), t);
-      assertContentArea(sl);
-    }
-    /* names too long for the note box: the pointer on the slide, the names in the notes under it */
-    const long = ` ${'With A Very Long Synthetic Hybrid Scheme Name '.repeat(5)}Regular Growth`;
-    for (const sl of (await draw(of30(long))).inv.slides) {
-      const t = sl.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-17 notes').map((o) => o.text).join(' ');
-      assert.ok(t.includes(hybridNotePointer(30)) && !t.includes('30. Made Up Fund 30'), t);
-      assert.ok(sl.notes.includes(`30. Made Up Fund 30${long}`), 'the names in the notes under the slide');
-      assertContentArea(sl);
-    }
-    assert.equal(hybridNotePointer(30), `This applies to 30 funds of the matrix, named in the notes under this slide.`);
-    assert.equal(hybridNotePointer(1), `This applies to 1 fund of the matrix, named in the notes under this slide.`);
+    const nc = { key: 'overlap.notcovered.x', holdingId: 'x' as never, label: 'Made Up Debt Fund', cmv: vm.matrix.cells[0]![1]!.figure!, reason: 'no company list' };
+    const sl = (await draw({ ...vm, notCovered: [nc] })).inv.slides[0]!;
+    assert.ok(footOf(sl).includes('1 fund has no company list and is not shown.') && !footOf(sl).includes('Made Up Debt Fund'), footOf(sl));
+    assert.equal(sl.notes, '');
+  });
+
+  test('the proposed portfolio: the same slide, "(PROPOSED)" in the title', async () => {
+    const { inv } = await deckOf((pptx) => c17Renderer(vmOf(), 'Family', cambria, undefined, { title: '', lead: ['Synthetic lead sentence.'] } as never)(pptx, { id: 'C-17:post' } as never, { logo: null, previewMarker: MARKER } as never));
+    assert.deepEqual([inv.slides.length, inv.slides[0]!.shapes.find((o) => o.name === 'chrome title')!.text], [1, 'OVERLAP MATRIX (PROPOSED)']);
   });
 
   test('fewer than two funds ticked: no slide', () => {

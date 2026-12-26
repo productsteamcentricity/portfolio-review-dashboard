@@ -107,6 +107,11 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // Compared slide by slide with batch 1 (c980388a) on the 20 deck-scan families and the three deck books: the cover, dividers,
 // Market Update slides, disclaimer and closing slide are redrawn, the Asset Allocation sentence names the chosen profile (C-07,
 // C-08, C-13; the Observations sheet) and C-21's title reads "Portfolio Holdings"; every other text, figure, place, chart and note is equal.
+// CR-0038 (W-262, the client-ready deck, batch 4): re-pinned from the printed values. The decks move by the slides C-08 to C-11, C-15 to
+// C-18 and the footnote of C-45, the workbooks by the Audit Log line that carries the deck's size and digest. Compared slide by slide with
+// CR-0035's head c980388a on the four deck books: every other slide is equal; no section 4 (vm) digest moves.
+// Round 2 of CR-0038 moves them again by the wording of C-08, C-15, C-16, C-17 and C-45 alone; no figure moves.
+// Re-pinned again at the merge of CR-0037 (main 9a90ecfa): the decks carry both batches; no other cause.
 // CR-0039 (W-263, batch 5, the table slides): re-pinned from the printed values. The decks move by the slides C-12, C-19 to C-25 and C-45
 // only; every other slide of the 20 deck-scan families equals main's (c8d10f40), compared slide by slide. The two-families workbooks
 // move only by the Audit Log line on the deck (its bytes and SHA-256), compared cell by cell. No section 4 (vm) digest moves.
@@ -114,7 +119,9 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // only (C-19, C-22, C-24); the two-families workbooks move by the Audit Log line on the deck. No section 4 (vm) digest moves.
 // CR-0039, merge of main 9a90ecfa (CR-0037): re-pinned from the printed values; on the 20 deck-scan families every slide of the table types
 // is as before the merge (C-45's share has two decimals, C-21's title follows CR-0037 with one client) and every other slide is main's, compared slide by slide.
-const W115A_DECKS = '6f7c11563d1ba1db206c1b895bd2af88130cfdef060577d5c5960b3a5770be82';
+// CR-0039, merge of main feb5b168 (CR-0038): re-pinned from the printed values; the decks carry both batches: the table slides as before
+// the merge but for C-45's sentences on its pairs and its matrix, every other slide main's, compared slide by slide.
+const W115A_DECKS = 'c6173d1832ccb6c7eef6135a8796363968facfade40df5be83d397753bf0d180';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
@@ -150,8 +157,8 @@ const W115A_DECKS = '6f7c11563d1ba1db206c1b895bd2af88130cfdef060577d5c5960b3a577
 // values. Compared part by part with round 6 (847680a6): the decks of F06-no-benchmark, F07-stale-monitors and F14-gold-and-cash
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
 const TWO_FAMILIES = [
-  'pptx f41735b41ef4c484da34b30da49584cc53d97aa3c1477625173f25e04cd33195 xlsx a99a4bdd12781405ab6c1a27652af04e967e7310e05679a6f5b6c7d981d0f45d',
-  'pptx 951e711df22ec1ef761cceeb8c1c68cf524606b659ec722cfd556f0d9e895ca2 xlsx 2c70bac5176f55f963d456d1b257c8f7ed36e9e4599197197a41b7f558e4da73',
+  'pptx 14f7a94318469dd96bd7b328f70e2e190f67c7cca936cfa10c0e3e8872048b49 xlsx f0763f43d960eb4ba8ca0aa485bf672b9164691a1337b09dbf723c435130acc8',
+  'pptx 42dbf199ff704591c9c7f7a444b641f763f83293399ff48fa379f58614570b57 xlsx e9722e952552c479328b93fad16ee205325b5e3c000842ca8925ab6a16526296',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {

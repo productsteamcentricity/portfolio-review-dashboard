@@ -13,21 +13,40 @@ import { deckPct, deckUnitName } from '../deck-format.ts';
 import { CONTENT_AREA, fitTable, stackArea } from '../fit.ts';
 import { addInsightLine, insightLineHeight } from '../native-objects.ts';
 import { xmlSafeCopy } from './C-21-holdings-sheet.ts';
-import type { UploadItem } from '../../upload-marks.ts';
 import { observationLead } from './C-13-observations-narrative.ts';
+import { c17Capacity, c17Shown } from './C-17-overlap-matrix.ts';
 import type { OverlapVM } from '../../../views/overlap-vm.ts';
 import { CIO_PAGE2_TITLE, type CioPage2VM } from '../../../views/cio-pages-vm.ts';
 
 export const C45_ID = 'C-45';
 export const C45_TITLE = CIO_PAGE2_TITLE;
 export const C45_NAMES = { table: `${C45_ID} table`, insight: `${C45_ID} insight` } as const;
-/** Read by screen-deck.ts, which says so when the deck's Overlap Matrix slide draws every fund; the slide no longer prints it. */
+/** The line of the Overlap Matrix slide when it draws every fund of this page (c45MatrixLine). */
 export const C45_ON_C17 = 'The overlap of every pair of these funds is on the Overlap Matrix slide.';
+/** The line that points to the Overlap Matrix slide, given the matrix of every fund ticked there: true of what that slide shows. When it
+ * is cut, what it shows (C-17's own words); when a fund of this page has no holdings list, no word of its pairs; null when the
+ * matrix is not of the equity funds. */
+export function c45MatrixLine(matrix: OverlapVM, page: CioPage2VM, measure: Measure): string | null {
+  if (!c45Included(page) || page.heatFunds.length < 2) return null;
+  const pick = c17Shown(matrix, c17Capacity(measure));
+  if (pick.hybrids) return null;
+  const shown = pick.vm.funds.length;
+  if (shown < pick.of) return `The Overlap Matrix slide shows ${shown} funds, the largest by value${pick.added ? ' and the pair with the highest overlap' : ''}.`;
+  return page.heatFunds.length < page.funds.length ? 'The overlap of every pair of these funds with a holdings list is on the Overlap Matrix slide.' : C45_ON_C17;
+}
+/** The page's sentence on the hybrid funds, for the deck: its matrix has none (CR-0038), while the screen's shows them. */
+export const deckHybridLine = (text: string): string => text
+  .replace(/Pairs with (.+?), the one hybrid fund that the overlap matrix holds, are left out here, as on page 1; the matrix shows them\./, (_all, name: string) => `Only pairs of equity funds are counted: pairs with ${name}, a hybrid fund, are left out.`)
+  .replace(/Pairs with any of the (.+?) hybrid funds that the overlap matrix holds are left out here, as on page 1; the matrix shows them\./, (_all, n: string) => `Only pairs of equity funds are counted: pairs with any of the ${n} hybrid funds are left out.`);
+/** That sentence alone, out of the page's lines: the slide prints no other of them (CR-0039). */
+export function c45HybridLines(lines: ReadonlyArray<{ text: string }>): string[] {
+  return lines.flatMap((l) => /Only pairs of equity funds are counted: .+? are left out\./.exec(deckHybridLine(l.text)) ?? []);
+}
 /** Title, footnote, preview marker and the insight line. */
 export const C45_LAYOUT = { gap: 7.2, textBoxBudget: 4, /** Category, number of funds, fund names, value, share. */ shares: [2, 1.4, 5.8, 1.5, 1.7] } as const;
 export const C45_SIZES = { dense: false, roles: {} } as const satisfies SizeDeclaration;
 
-export type C45Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string; asOnText: string | null };
+export type C45Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string; asOnText: string | null; /** c45MatrixLine: what the deck's Overlap Matrix slide shows of these funds. */ matrixLine?: string | null };
 export type C45Row = { category: string; count: number; names: string[]; value: string; share: string };
 export type C45Result = { pages: number; rows: C45Row[]; insight: string; footnotes: string[]; overflowNotes: string[]; charts: [] };
 
@@ -96,7 +115,8 @@ export function renderC45(pptx: PptxPresentation, source: CioPage2VM, opts: C45O
   }
   // the family needs no scope label (the brief, 3.6); a client's or a distributor's deck names it
   const lead = observationLead(opts.scopeLabel, opts.asOnText).filter((s) => s !== 'Family.');
-  const footnote = clientFootnote([...lead, rows.some((r) => r.count >= 2) ? 'Categories with two or more funds are shaded.' : ''], measure).text;
+  // CR-0038: what the pairs and the Overlap Matrix slide hold comes before the note on the shading when room is short
+  const footnote = clientFootnote([...lead, ...c45HybridLines(vm.lines), opts.matrixLine ?? '', rows.some((r) => r.count >= 2) ? 'Categories with two or more funds are shaded.' : ''], measure).text;
   table.pages.forEach((page, p) => {
     const slide = chromeSlide(pptx, { title: C45_TITLE, page: p + 1, pages: table.pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote });
     const rowH = pageHeights(page);
@@ -110,12 +130,12 @@ export function renderC45(pptx: PptxPresentation, source: CioPage2VM, opts: C45O
   return { pages: table.pages.length, rows, insight, footnotes: [footnote], overflowNotes: [], charts: [] };
 }
 
-/** C-45 for one scope's page 2, as a content renderer of the frame builder. The overlap view-model, the line that points to the
- * matrix and the uploaded statements are screen-deck.ts's arguments from before CR-0039: the slide prints nothing of them. */
-export function c45Renderer(vm: CioPage2VM, _matrix: OverlapVM | null, scopeLabel: string, asOnText: string | null, measure: Measure, _matrixLine: string | null = null, _upload?: readonly UploadItem[]): ContentRenderer {
+/** C-45 for one scope's page 2, as a content renderer of the frame builder. `matrixLine`: c45MatrixLine, null when the deck has no
+ * Overlap Matrix slide of every fund. */
+export function c45Renderer(vm: CioPage2VM, scopeLabel: string, asOnText: string | null, measure: Measure, matrixLine: string | null = null): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C45_ID) throw new Error(`the C-45 renderer cannot draw ${slide.id}`);
-    const r = renderC45(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, asOnText });
+    const r = renderC45(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, asOnText, matrixLine });
     return { pages: r.pages, charts: r.charts };
   };
 }

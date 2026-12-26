@@ -161,10 +161,10 @@ describe('W-144: a family total below zero (N1: -0.30 Cr; N4: Equity +0.20, Debt
     // C-08's table: label | invested | market value | share
     const c08 = o.deck.filter((l) => /^\d+ table: (Debt|Mutual Funds|Grand Total) \| 11\.00 \| -30\.00 \| [^|]+$/.test(l));
     assert.equal(c08.length, 3);
-    for (const l of c08) assert.match(l, /\| —$/);
+    for (const l of c08) assert.match(l, /\| NA$/); // CR-0038: the deck prints "NA", never an em dash
     assert.ok(o.deck.some((l) => l.includes('C-08 asset pie empty: Chart not drawn: not applicable.')));
     assert.ok(!o.deck.some((l) => l.includes('chart C-08 asset pie')), 'no asset pie drawn');
-    assert.ok(o.deck.some((l) => /table: % of total CMV \| — \| — \|/.test(l)), 'C-09 share row');
+    assert.ok(o.deck.some((l) => /table: % of total CMV \| NA \| NA \|/.test(l)), 'C-09 share row');
     const withSentence = o.deck.filter((l) => l.includes('chrome footnote') && l.includes(FAMILY));
     assert.equal(withSentence.length, 2, 'C-08 and C-09 footnotes');
     // W-180: a row of C-12 prints its IPS band ("35-100%"), which is a limit and no share

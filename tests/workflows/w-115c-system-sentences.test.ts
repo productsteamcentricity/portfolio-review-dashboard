@@ -33,14 +33,11 @@ const PRESENT: Readonly<Record<string, readonly string[]>> = {
   'F02-only-pms': [
     '2 holdings are not matched to the return data, so their returns are not shown: Alpha and Orion Invented Value PMS.',
   ],
-  'F05-two-matched-overlap': [
-    'A pair from 99.50% up prints 100.00%: the two are taken as the same portfolio.',
-    'Overlap with an index is not shown.',
-  ],
+  // CR-0038: the overlap slide has a one-line footnote; its definition and the index line stay on screen and in the workbook
+  'F05-two-matched-overlap': ['Highest overlap among the equity funds: '],
   'F12-two-families-zulu': [
     'No benchmark is shown for the category Other.',
     '1 holding is not matched to the return data, so its returns are not shown: ZQ1-PMS.',
-    'A pair from 99.50% up prints 100.00%: the two are taken as the same portfolio.',
   ],
   'F14-gold-and-cash': [
     'No benchmark is shown for the categories Gold ETF and Silver FoF.',

@@ -50,6 +50,11 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // Compared slide by slide with batch 1 (c980388a) on the 20 deck-scan families and the three deck books: the cover, dividers,
 // Market Update slides, disclaimer and closing slide are redrawn, the Asset Allocation sentence names the chosen profile (C-07,
 // C-08, C-13; the Observations sheet) and C-21's title reads "Portfolio Holdings"; every other text, figure, place, chart and note is equal.
+// CR-0038 (W-262, the client-ready deck, batch 4): re-pinned from the printed values. The decks move by the slides C-08 to C-11, C-15 to
+// C-18 and the footnote of C-45, the workbooks by the Audit Log line that carries the deck's size and digest. Compared slide by slide with
+// CR-0035's head c980388a on the four deck books: every other slide is equal; no section 4 (vm) digest moves.
+// Round 2 of CR-0038 moves them again by the wording of C-08, C-15, C-16, C-17 and C-45 alone; no figure moves.
+// Re-pinned again at the merge of CR-0037 (main 9a90ecfa): the decks carry both batches; no other cause.
 // CR-0039 (W-263, batch 5, the table slides): re-pinned from the printed values. The decks move by the slides C-12, C-19 to C-25 and C-45
 // only; every other slide of the 20 deck-scan families equals main's (c8d10f40), compared slide by slide. The two-families workbooks
 // move only by the Audit Log line on the deck (its bytes and SHA-256), compared cell by cell. No section 4 (vm) digest moves.
@@ -57,10 +62,12 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // only (C-19, C-22, C-24); the two-families workbooks move by the Audit Log line on the deck. No section 4 (vm) digest moves.
 // CR-0039, merge of main 9a90ecfa (CR-0037): re-pinned from the printed values; on the 20 deck-scan families every slide of the table types
 // is as before the merge (C-45's share has two decimals, C-21's title follows CR-0037 with one client) and every other slide is main's, compared slide by slide.
-const MAIN_DECKS = '99d519773ce3e4ea375c43bd43790ad3fbd9cacdf29d0d3181ec468b6ef849cd';
+// CR-0039, merge of main feb5b168 (CR-0038): re-pinned from the printed values; the decks carry both batches: the table slides as before
+// the merge but for C-45's sentences on its pairs and its matrix, every other slide main's, compared slide by slide.
+const MAIN_DECKS = '5e5fcc0fcea66e29ebd5f61bc6d4dbf01b01cce09615b5ee19b3a3a354fd29b4';
 const MAIN_TWO = [
-  'pptx f41735b41ef4c484da34b30da49584cc53d97aa3c1477625173f25e04cd33195 xlsx afbc9eb2fb53874741370bc35db0ec5c248282ebd8d88070de928366d9229ef6',
-  'pptx 951e711df22ec1ef761cceeb8c1c68cf524606b659ec722cfd556f0d9e895ca2 xlsx 0f5aa7aa0ba5e1380a4eee9bdda44bad28cc09501c0b44c8e73a926f705f251c',
+  'pptx 14f7a94318469dd96bd7b328f70e2e190f67c7cca936cfa10c0e3e8872048b49 xlsx 4dd0e9e47bc86ab640044be2504c848016db43d4867074f7c1e52623f0485e38',
+  'pptx 42dbf199ff704591c9c7f7a444b641f763f83293399ff48fa379f58614570b57 xlsx f7037dcb6b216801cdc5b2ad3de4ce06f1302726f90d9fa9994fdf0cf86b6adb',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */

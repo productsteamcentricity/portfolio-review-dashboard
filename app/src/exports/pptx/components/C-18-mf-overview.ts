@@ -1,108 +1,93 @@
-// C-18 Mutual fund equity overview (parity row E-63; U-30): the live page's "MUTUAL FUND ANALYSIS - EQUITY PORTFOLIO
-// OVERVIEW" slide (08_exporters.js) drawn from section 5's view-model (views/mfa-vm.ts `slides.c18`): three KPI tiles, the
-// category table (largest market value first, with the total) and the market value by category as bars. Every text is the
-// view-model's. The bars are native shapes with their value as text (editable), not a chart object: the deck's
-// post-processor repairs only pies and 100% stacked columns, and a plain PptxGenJS bar chart is refused by PowerPoint
-// without it (postprocess.ts, the third c:axId).
+// C-18 Mutual fund equity overview (CR-0038, to the client-ready deck's slide of that name; parity row E-63; U-30), drawn from
+// section 5's view-model (views/mfa-vm.ts `slides.c18`): three figures as one table row, the category table (largest market value
+// first, with the total) and, in a black-bordered panel, the market value by category as one native bar chart in the table's own
+// unit, each bar with its value. Every text and value is the view-model's.
 
-import { C18_BARS, type C18VM } from '../../../views/mfa-vm.ts';
-import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
-import { SHAPE } from '../pptxgen-types.ts';
-import { chromeSlide, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
-import { KPI, chartPanel, kpiTile } from '../blocks.ts';
-import { paginateTable } from '../paginate.ts';
+import type { C18VM } from '../../../views/mfa-vm.ts';
+import type { PptxPresentation } from '../pptxgen-types.ts';
+import { chromeSlide, FONT, type Logo, type SizeDeclaration } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
-import { inchBox } from '../units.ts';
+import { inchBox, type Box } from '../units.ts';
 import type { ContentRenderer } from '../frame-build.ts';
-import { addOverflow, C21_LAYOUT, fitFootnote, headerCell, measuredRowHeight, tableBorders, xmlSafeCopy } from './C-21-holdings-sheet.ts';
+import type { BarLabels, BarRepair, ChartLabels } from '../postprocess.ts';
+import { DECK_EMPTY, deckUnitName } from '../deck-format.ts';
+import { deckFootnote, headerUnit } from '../deck-notes.ts';
+import { MISSING_MARKER } from '../../../config/formats.ts';
+import { fitChart, fitTable } from '../fit.ts';
+import { addChartPanel, addKpiStrip, addNativeChart, KPI_STRIP_LAYOUT, PANEL_TITLE_H } from '../native-objects.ts';
+import { tableCell, type TableRowKind } from '../table-style.ts';
+import { xmlSafeCopy } from './C-21-holdings-sheet.ts';
 
 export const C18_ID = 'C-18';
 const n = (s: string): string => `${C18_ID} ${s}`;
-export const C18_NAMES = { table: n('table'), kpi: (id: string): string => n(`kpi ${id}`), panel: n('panel'), bar: (i: number): string => n(`bar ${i + 1}`), barLabel: (i: number): string => n(`bar label ${i + 1}`), barValue: (i: number): string => n(`bar value ${i + 1}`) } as const;
+export const C18_NAMES = { kpis: n('kpi strip'), table: n('table'), panel: n('panel'), chart: n('chart') } as const;
 
+/** Points, measured on the client-ready deck. */
 export const C18_LAYOUT = {
-  kpis: { x: 13, step: 156, y: 76 },
-  table: { x: 13, y: 132, continuedY: 76, bottom: 495, width: 450, colW: [230, 60, 80, 80] },
-  panel: { x: 486, y: 76, w: 461, h: 419, top: 26, pad: 10, labelW: 130, valueW: 52, maxBar: 22 },
-  /** Title, footnote, preview marker, three KPI values and labels, the panel title, and a label and a value per bar for
-   * at most the C18_BARS largest categories (the view-model cuts the chart there and says so). */
-  textBoxBudget: 10 + 2 * C18_BARS,
+  kpis: { x: 13, y: 77.8, w: 432 },
+  table: { x: 13, y: 140, w: 432, h: 355 } as Box,
+  /** The columns' measured widths, in inches. */
+  shares: [2.58, 1.14, 1.14, 1.14],
+  panel: { x: 460.8, y: 75.6, w: 486, h: 419.4 } as Box,
+  /** Title, footnote, preview marker, the panel's title. */
+  textBoxBudget: 4,
+  layering: [{ under: 'C-18 panel', over: ['C-18 chart'], contained: true }],
 } as const;
-
-/** The sizes built (D9): not dense; the bar labels and values at the chart label token. */
-export const C18_SIZES = { dense: false, roles: { 'C-18 bar label N': 'chartLabel', 'C-18 bar value N': 'chartLabel' } } as const satisfies SizeDeclaration;
+export const C18_SIZES = { dense: false, roles: { 'C-18 panel': 'panelHeading' } } as const satisfies SizeDeclaration;
 
 export type C18Figure = { page: number; cell: string; text: string };
-export type C18Result = { pages: number; overflowNotes: string[]; figures: C18Figure[]; footnotes: string[]; charts: [] };
+export type C18Result = { pages: number; overflowNotes: string[]; figures: C18Figure[]; footnotes: string[]; charts: Array<ChartLabels | BarLabels | BarRepair> };
 
-function bodyRow(cells: readonly string[], total: boolean, i: number): PptxTableCell[] {
-  const fill = { color: total ? colour('ink') : i % 2 ? colour('cream') : colour('white') };
-  return cells.map((t, c): PptxTableCell => ({ text: t, options: { valign: 'middle', border: tableBorders(), bold: total, color: total ? colour('white') : colour('ink'), fill, align: c === 0 ? 'left' : c === 1 ? 'center' : 'right' } }));
+/** The view-model's sentences this slide needs: what the table lists and its date. The risk ratios and the rolling returns it also
+ * dates are on other slides. */
+export function c18Sentences(notes: readonly string[]): string[] {
+  return notes.map((s) => s.replace(/^\*/, () => '').replace(/ Risk ratios as on .*$/, () => '')).filter((s) => !/risk ratios?|rolling/i.test(s));
 }
 
 export function renderC18(pptx: PptxPresentation, source: C18VM, opts: { logo: Logo | null; measure: Measure; previewMarker: string | null }): C18Result {
   const vm = xmlSafeCopy(source);
   const { measure } = opts;
-  const t = C18_LAYOUT.table;
-  const widths = [...t.colW];
-  const lefts = widths.map(() => C21_LAYOUT.table.margin[3] as number);
-  type R = { cells: string[]; total: boolean };
-  const rows: R[] = [...vm.rows.map((cells) => ({ cells, total: false })), { cells: vm.total, total: true }];
-  const headerH = measuredRowHeight(vm.cols, widths, lefts, true, measure);
-  const heights = rows.map((r) => measuredRowHeight(r.cells, widths, lefts, r.total, measure));
-  // C-18 is drawn for the family only, so its footnote names the family scope first, as every family slide should
-  const foot = fitFootnote(['Family.', ...vm.notes], measure);
-  const pages = paginateTable(rows, heights, { top: t.y, bottom: t.bottom }, { top: t.continuedY, bottom: t.bottom }, headerH, { isTotal: (r) => r.total, isGroupHeader: () => false, totalOnce: true });
+  const L = C18_LAYOUT;
+  const unit = deckUnitName(/^Cr/.test(vm.chart.unit) ? 'crore' : 'lakh');
+  const plain = (cells: readonly string[]): string[] => cells.map((t) => (t === MISSING_MARKER ? DECK_EMPTY.unknown : t));
+  type R = { cells: string[]; total: boolean; band: boolean };
+  const rows: R[] = [...vm.rows.map((cells, i) => ({ cells: plain(cells), total: false, band: i % 2 === 1 })), { cells: plain(vm.total), total: true, band: false }];
+  const header = vm.cols.map((c) => headerUnit(c, unit));
+  const fit = fitTable<R>({ box: L.table, header, rows, cells: (r) => ({ texts: r.cells, bold: r.total }), wrap: [0], shares: L.shares, dense: true, measure, kinds: { isTotal: (r) => r.total, isGroupHeader: () => false, totalOnce: true } });
+  const foot = deckFootnote(c18Sentences(vm.notes), measure);
   const figures: C18Figure[] = [];
-  const overflowNotes: string[] = [];
-  const footnotes: string[] = [];
-  pages.forEach((page, p) => {
-    const first = p === 0;
-    footnotes.push(foot.text);
-    const slide = chromeSlide(pptx, { title: vm.title, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
-    addOverflow(slide, foot.overflow, overflowNotes);
-    if (first) {
-      vm.kpis.forEach((k, i) => {
-        const labelLines = measure.lines(k.label, typeSize('kpiLabel'), false, KPI.w - 2 * KPI.pad) > 1 ? 2 : 1;
-        kpiTile(slide, C18_LAYOUT.kpis.x + i * C18_LAYOUT.kpis.step, C18_LAYOUT.kpis.y, { display: { text: k.text, marker: null, footnoteStatus: null, negative: false }, label: k.label, name: C18_NAMES.kpi(k.id), labelLines });
-        figures.push({ page: 1, cell: `kpi:${k.id}`, text: k.text });
-      });
-      bars(slide, vm, figures);
+  const charts: C18Result['charts'] = [];
+  const pages = fit.pages.length;
+  fit.pages.forEach((page, p) => {
+    const slide = chromeSlide(pptx, { title: vm.title, page: p + 1, pages, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+    if (p === 0) {
+      addKpiStrip(slide, { ...L.kpis, h: KPI_STRIP_LAYOUT.h }, vm.kpis.map((k) => ({ value: k.text === MISSING_MARKER ? DECK_EMPTY.unknown : k.text, label: k.label })), C18_ID);
+      vm.kpis.forEach((k) => figures.push({ page: 1, cell: `kpi:${k.id}`, text: k.text }));
+      addChartPanel(slide, L.panel, 'outlined', C18_NAMES.panel, `CMV by category (${unit})`);
+      if (vm.chart.values.length > 0) {
+        const box: Box = { x: L.panel.x + 8, y: L.panel.y + PANEL_TITLE_H, w: L.panel.w - 16, h: L.panel.h - PANEL_TITLE_H - 6 };
+        // The table's own names, whole: the view-model's chart labels are cut for the screen's canvas.
+        const categories = vm.chart.values.map((_v, i) => (vm.rows[i] as string[])[0] as string);
+        const labels = vm.chart.values.map((v) => v.toFixed(2));
+        const { labelSize } = fitChart({ direction: 'bar', categories, dataLabels: labels }, box, measure);
+        charts.push(addNativeChart(slide, {
+          kind: 'bar', objectName: C18_NAMES.chart, altText: `Bar chart of the market value of the equity mutual funds by category, in ${unit}`, box,
+          categories, series: [{ name: `CMV (${unit})`, values: vm.chart.values }], labelFormat: '#,##0.00', labelSize,
+        }));
+        categories.forEach((c, i) => figures.push({ page: 1, cell: `bar:${i + 1}`, text: `${c}=${labels[i] as string}` }));
+      }
     }
-    const y = first ? t.y : t.continuedY;
-    const rowH = [headerH, ...page.rows.map((r) => heights[rows.indexOf(r)] as number)];
-    slide.addTable([vm.cols.map(headerCell), ...page.rows.map((r) => bodyRow(r.cells, r.total, rows.indexOf(r)))], {
-      ...inchBox({ x: t.x, y, w: t.width, h: rowH.reduce((a, x) => a + x, 0) }),
-      colW: widths.map((w) => w / 72), rowH: rowH.map((h) => h / 72), fontFace: FONT, fontSize: typeSize('table'),
-      margin: C21_LAYOUT.table.margin, autoPage: false, objectName: C18_NAMES.table,
+    const rowH = [page.headerH, ...page.rowH];
+    slide.addTable([
+      header.map((t) => tableCell('header', t, { margin: fit.margin })),
+      ...page.rows.map((r) => { const kind: TableRowKind = r.total ? 'grandTotal' : r.band ? 'band' : 'body'; return r.cells.map((t, c) => tableCell(kind, t, { name: c === 0, margin: fit.margin })); }),
+    ], {
+      ...inchBox({ ...L.table, h: rowH.reduce((a, x) => a + x, 0) }), colW: fit.widths.map((w) => w / 72), rowH: rowH.map((h) => h / 72),
+      fontFace: FONT, fontSize: fit.size, margin: fit.margin, autoPage: false, objectName: C18_NAMES.table,
     });
     page.rows.forEach((r, i) => r.cells.forEach((text, ci) => figures.push({ page: p + 1, cell: `table:${i + 1}:${ci + 1}`, text })));
   });
-  return { pages: pages.length, overflowNotes, figures, footnotes, charts: [] };
-}
-
-/** The market value by category: one bar per category, longest for the largest, its value written after it. */
-function bars(slide: ReturnType<PptxPresentation['addSlide']>, vm: C18VM, figures: C18Figure[]): void {
-  const P = C18_LAYOUT.panel;
-  chartPanel(slide, { x: P.x, y: P.y, w: P.w, h: P.h }, { title: `CMV by category (${vm.chart.unit})`, name: C18_NAMES.panel });
-  const k = vm.chart.values.length;
-  if (k === 0) return;
-  const top = P.y + P.top;
-  const step = (P.h - P.top - P.pad) / k;
-  const h = Math.min(P.maxBar, step * 0.7);
-  const max = Math.max(...vm.chart.values.map((v) => Math.abs(v)), 0);
-  const x0 = P.x + P.pad + P.labelW;
-  const span = P.w - 2 * P.pad - P.labelW - P.valueW;
-  vm.chart.labels.forEach((label, i) => {
-    const v = vm.chart.values[i] as number;
-    const y = top + i * step + (step - h) / 2;
-    const w = max > 0 ? Math.max(0.5, (Math.abs(v) / max) * span) : 0.5;
-    const text = v.toFixed(2);
-    slide.addText(label, { ...inchBox({ x: P.x + P.pad, y, w: P.labelW - 6, h }), fontFace: FONT, fontSize: typeSize('chartLabel'), color: colour('textBody'), align: 'right', valign: 'middle', margin: NO_MARGIN, objectName: C18_NAMES.barLabel(i) });
-    slide.addShape(SHAPE.rect, { ...inchBox({ x: x0, y, w, h }), fill: { color: colour('gold') }, line: { color: colour('gold'), width: 0 }, objectName: C18_NAMES.bar(i) });
-    slide.addText(text, { ...inchBox({ x: x0 + w + 4, y, w: P.valueW - 4, h }), fontFace: FONT, fontSize: typeSize('chartLabel'), color: colour('ink'), align: 'left', valign: 'middle', margin: NO_MARGIN, objectName: C18_NAMES.barValue(i) });
-    figures.push({ page: 1, cell: `bar:${i + 1}`, text: `${label}=${text}` });
-  });
+  return { pages, overflowNotes: foot.dropped, figures, footnotes: Array.from({ length: pages }, () => foot.text), charts };
 }
 
 export function c18Renderer(vm: C18VM | null, measure: Measure): ContentRenderer {

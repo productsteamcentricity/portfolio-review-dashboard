@@ -127,7 +127,8 @@ test('X4: coverage of a total below zero is a dash; the note counts holdings; Re
   const all = [...slides.flatMap((x) => [x.footnote, x.notes, ...x.texts]), ...book.values()].join('\n');
   assert.ok(!all.includes('33.33'), 'no 10 / 30 share anywhere');
   assert.ok(!all.includes('% of market value'), 'no percent form of the partial note');
-  assert.ok(slides.some((x) => x.footnote.includes(COUNT_1_OF_2)));
+  // CR-0038: a slide prints no marker letter, so its footnote gives the note without it.
+  assert.ok(slides.some((x) => x.footnote.includes(COUNT_1_OF_2.replace('p: invested', () => 'Invested'))));
   assert.equal([...book.values()].filter((v) => v === COUNT_1_OF_2).length, 1, 'Read Me note once');
   const k = overviewK(book);
   for (const label of ['Debt', 'Mutual Funds', 'Grand Total']) {
@@ -211,27 +212,27 @@ test('worksheet N4 (total -30 L): every percent of the portfolio is "—" alone 
 });
 
 const NEG_SENTENCE = 'The total market value is below zero, so each share of it is not applicable.';
-const COUNT_FORM = (n: number): string => `${n} clients with a market value of 0 or less, or with a negative part, are left out of the chart; their names are in the notes under this slide.`;
+const COUNT_FORM = (n: number): string => `${n} clients with a market value of 0 or less, or with a negative part, are left out of the chart.`;
 
-test('C-09 S40n8: the names would push the dash reason off the slide, so the count form stands and the reason stays (D186 (3))', async () => {
+test('C-09 S40n8: the names would not fit beside the dash reason, so the count form stands and the reason stays (D186 (3))', async () => {
   const { slides } = await outputs(storeOf(sBook(8, 40)));
-  const c09 = slides.filter((x) => x.title.startsWith('CLIENT ALLOCATION'));
+  const c09 = slides.filter((x) => x.title.startsWith('ASSET ALLOCATION: CLIENT LEVEL'));
   assert.ok(c09.length >= 1);
   const first = c09[0]!;
   assert.ok(first.footnote.includes(COUNT_FORM(8)), first.footnote);
   assert.ok(first.footnote.includes(NEG_SENTENCE), first.footnote);
   assert.ok(!first.footnote.includes('Longname Invented Household 1'), 'the names left the footnote');
-  assert.ok(first.notes.includes('Longname Invented Household 8 Zeta Alpha'), 'the names are in the notes, where the count points');
+  assert.equal(first.notes, '', 'CR-0038: no speaker notes; the table names every client');
 });
 
 test('C-09 sweep S40/S70/S100 x 4..14 names: a slide that prints a dash for the total below zero carries its reason; no deck refuses', { timeout: 600_000 }, async () => {
   for (const len of [40, 70, 100]) {
     for (let n = 4; n <= 14; n += 2) {
       const { slides } = await outputs(storeOf(sBook(n, len)));
-      const c09 = slides.filter((x) => x.title.startsWith('CLIENT ALLOCATION'));
+      const c09 = slides.filter((x) => x.title.startsWith('ASSET ALLOCATION: CLIENT LEVEL'));
       assert.ok(c09.length >= 1, `S${len}n${n}`);
       for (const sl of c09) {
-        const dashes = sl.texts.some((t) => t.includes(MISSING_MARKER));
+        const dashes = sl.texts.some((t) => t.includes(MISSING_MARKER) || /\bNA\b/.test(t));
         if (dashes) assert.ok(sl.footnote.includes(NEG_SENTENCE), `S${len}n${n} ${sl.title}: ${sl.footnote}`);
       }
       // the names stay whole when they fit with the reason (the 4-name, 40-character page)
@@ -333,21 +334,21 @@ test('C-09 U3: only an unprotected note overflows: the names stay whole, the cou
   const book = [row(EQ, 'Equity', 5e6, { folio: 'Z1', cat: 'Large Cap Fund' }), row('Orion Invented Other Fund-Reg(G)', 'Invented Other', 1e6, { folio: 'Z9', cat: 'Invented Other' }),
     ...[1, 2, 3].flatMap((i) => [row(EQ, 'Equity', 1e6, { client: nm(i), folio: `P${i}`, cat: 'Large Cap Fund' }), row(CRD, 'Debt', -1e5, { client: nm(i), folio: `Q${i}`, cat: 'Credit Risk Fund' })])];
   const { slides } = await outputs(storeOf(book));
-  const first = slides.find((x) => x.title.startsWith('CLIENT ALLOCATION'))!;
+  const first = slides.find((x) => x.title.startsWith('ASSET ALLOCATION: CLIENT LEVEL'))!;
   for (const i of [1, 2, 3]) assert.ok(first.footnote.includes(`${nm(i).trim()},`) || first.footnote.includes(`${nm(i).trim()}.`), first.footnote);
   assert.ok(!first.footnote.includes('their names are in the notes'), first.footnote);
-  assert.match(first.notes, /^Unknown: holdings whose asset class is not recognised/, 'the unprotected note is what moved');
+  assert.ok(!first.footnote.includes('Unknown: holdings') && first.notes === '', 'CR-0038: the unprotected note is what is left out');
 });
 
 // V-170b's D40n8 on C-10: +10 L and eight distributors of -3 L with 40-character names, total -14 L.
-test('C-10 D40n8: the count form stands, the dash reason stays on the slide, the names go to the notes (D186 (3))', async () => {
+test('C-10 D40n8: the dash reason stays on the slide before the names of the distributors left out (D186 (3))', async () => {
   const nm = (i: number): string => (`Invented Distribution House ${i} `).padEnd(40, 'Quorra Basil ').slice(0, 40);
   const book = [row(EQ, 'Equity', 1e6, { folio: 'F0', cat: 'Large Cap Fund' }),
     ...Array.from({ length: 8 }, (_, i) => row(CRD, 'Debt', -3e5, { folio: `G${i}`, cat: 'Credit Risk Fund', dist: nm(i + 1) }))];
   const { slides } = await outputs(storeOf(book));
-  const first = slides.find((x) => x.title.startsWith('DISTRIBUTOR ALLOCATION'))!;
-  assert.ok(first.footnote.includes('8 distributors with a market value of 0 or less, or with a negative part, are left out of the chart; their names are in the notes under this slide.'), first.footnote);
+  const first = slides.find((x) => x.title.startsWith('ASSET ALLOCATION: DISTRIBUTOR LEVEL'))!;
+  // CR-0038: the reason comes first in the footnote, and the names, which now fit after it, stand whole.
   assert.ok(first.footnote.includes(NEG_SENTENCE), first.footnote);
-  assert.ok(!first.footnote.includes(nm(1).trim()), first.footnote);
-  assert.ok(first.notes.includes(nm(8).trim()), first.notes);
+  for (let i = 1; i <= 8; i++) assert.ok(first.footnote.includes(nm(i).trim()), first.footnote);
+  assert.equal(first.notes, '');
 });

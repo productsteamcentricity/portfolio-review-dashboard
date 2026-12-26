@@ -30,7 +30,7 @@ const GROUPS: Readonly<Record<string, string>> = { 'thematic / sectoral funds': 
 /** Column names that mean the same in the two files. */
 const FIELD: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(investment amount|invested value|invested|total invested value)$/, 'invested'], [/^(current market value|market value|cmv|value|total cmv)$/, 'cmv'],
-  [/^(total gain\/loss|gain\/loss|unrealised gain\/loss)$/, 'gain'], [/^(% cmv|% allocation|allocation|allocation %|allocation \(% cmv\)|% alloc|weight|wt%|wt %|wt% in category|share|% eq|% debt|% of mutual fund book|share of the book|%)$/, 'share'],
+  [/^(total gain\/loss|gain\/loss|unrealised gain\/loss)$/, 'gain'], [/^(% cmv|% allocation|allocation|allocation %|allocation \(% cmv\)|% alloc|weight|wt%|wt %|wt% in category|share|% eq|% debt|% of equity|% of debt|% of mutual fund book|share of the book|%)$/, 'share'],
   [/^(xirr|xirr %|fund xirr|fund irr)$/, 'xirr'], [/^(bmxirr|bmxirr %|benchmark irr|benchmark xirr)$/, 'bmxirr'], [/^(total|grand total)$/, 'total'],
   [/^(rebalanced % alloc.|% allocation after the plan)$/, 'share after'], [/^(total rebalanced cmv|market value after the plan)$/, 'cmv after'], [/^(deviation|change in % allocation)$/, 'deviation'],
   [/^(curr. alloc%|current alloc %)$/, 'current alloc'], [/^(curr. irr%|current exp. return %)$/, 'current return'], [/^(prop. alloc%|sample alloc %)$/, 'sample alloc'], [/^(prop. irr%|sample exp. return %)$/, 'sample return'],
@@ -39,7 +39,7 @@ const FIELD: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(client name)$/, 'client'], [/^(breach \( ?20%\)|against the 20.00% cap|cap)$/, 'cap'], [/^actioanables$/, 'actionables'], [/^absolute return %$/, 'absolute return'],
 ];
 export function fieldOf(h: string): string {
-  const c = canon(h.replace(/\((?:₹\s*)?(?:Cr|Crore|L|Lakhs?)\)/g, '')).replace(/\((cr.|%|crore|yrs|bps|pp|l|lakhs?|₹| )\)/g, '').replace(/\(\s*\)/g, '').trim();
+  const c = canon(h.replace(/\((?:₹\s*)?(?:Cr|Crore|L|Lakhs?)\)/g, '')).replace(/\( ?(cr.|%|crore|yrs|bps|pp|l|lakhs?|₹| )\)/g, '').replace(/\(\s*\)/g, '').trim();
   return FIELD.find(([re]) => re.test(c))?.[1] ?? c;
 }
 
@@ -106,7 +106,8 @@ function plain(rows: Table, subject: string, put: Put, o: { names: readonly stri
 const TITLES: ReadonlyArray<readonly [RegExp, string]> = [
   [/^IPS PROFILE/, 'ips'], [/^(ASSET ALLOCATION: DISTRIBUTOR|DISTRIBUTOR ALLOCATION)/, 'distributors'], [/^(ASSET ALLOCATION: CLIENT|CLIENT ALLOCATION)/, 'clients'], [/^ASSET ALLOCATION/, 'allocation'],
   [/^AMC ALLOCATION/, 'fund houses'], [/^(PORTFOLIO )?OBSERVATIONS/, 'observations'], [/^SWOT/, 'swot'], [/^REVIEW SNAPSHOT/, 'snapshot'], [/^(PORTFOLIO )?HOLDINGS\b/, 'holdings'],
-  [/^POST-REBALANCING ANALYTICS: EQUITY/, 'post equity'], [/^POST-REBALANCING ANALYTICS: DEBT/, 'post debt'], [/^POST-REBALANCING OVERLAP/, 'post overlap'],
+  [/^(POST-REBALANCING ANALYTICS: EQUITY|EQUITY ANALYTICS \(PROPOSED\))/, 'post equity'], [/^(POST-REBALANCING ANALYTICS: DEBT|DEBT ANALYTICS \(PROPOSED\))/, 'post debt'],
+  [/^(POST-REBALANCING OVERLAP|OVERLAP MATRIX \(PROPOSED\))/, 'post overlap'],
   [/^(PORTFOLIO ANALYTICS: EQUITY|EQUITY ANALYTICS)/, 'equity'], [/^(PORTFOLIO ANALYTICS: DEBT|DEBT ANALYTICS)/, 'debt'], [/^OVERLAP/, 'overlap'], [/^PORTFOLIO COST/, 'cost'],
   [/^(FUND IRR|CONTRIBUTORS)/, 'contributors'], [/^CURRENT VS SAMPLE/, 'current vs sample'], [/^MUTUAL FUND ANALYSIS/, 'mf analysis'], [/^PORTFOLIO QUANTS/, 'quants'],
   [/^PORTFOLIO REBALANCING/, 'rebalancing'], [/^REBALANCING HOLDING/, 'holding sheet'], [/^REBALANCING IMPACT/, 'impact'], [/^CENTRICITY AI/, 'ai analyst'],
@@ -118,6 +119,13 @@ const subjectOf = (title: string): string => TITLES.find(([re]) => re.test(title
 const TILE = /^[-−+]?(₹|Rs)? ?[-−]?[\d,]+(\.\d+)?%?p?( (Cr|L|Lakh|Crore|bps|yrs))?$|^—$|^\d+ of \d+$/;
 const tileLabel = (s: string): string => canon(s.replace(/\(Cr\.\)|\(Lakhs?\)|\(L\)|\(yrs\)/g, '').replace(/\(on .*$/, '').replace(/\(unclassified .*$/, '').replace(/ · .*$/, '').replace(/^Unrealised Gain\/Loss/, 'Total Gain / Loss').replace(/ \/ /g, '/')).replace(' / ', '/');
 
+/** The cells of a KPI strip (CR-0035: one table of one row, each cell the figure over its label); none for any other table. */
+const kpisOf = (t: { rows: ReadonlyArray<{ cells: ReadonlyArray<{ text: string }> }> }): Array<[string, string]> => {
+  if (t.rows.length !== 1) return [];
+  const cells = t.rows[0]!.cells.map((c) => c.text.trim()).filter((c) => c !== '').map((c) => c.split('\n'));
+  return cells.length > 0 && cells.every((c) => c.length === 2 && TILE.test(c[0]!)) ? cells.map((c) => [c[0]!, c[1]!]) : [];
+};
+
 const merge = (tables: Table[]): Table[] => {
   const by = new Map<string, Table>();
   for (const t of tables) { const k = t[0]!.join('|'); const x = by.get(k); if (x) x.push(...t.slice(1)); else by.set(k, t.map((r) => [...r])); }
@@ -126,6 +134,7 @@ const merge = (tables: Table[]): Table[] => {
 
 /** A strip of tiles drawn as one table: each cell a figure over its label (CR-0035). */
 const KPIS = / kpi strip$/;
+const isStrip = (t: { name: string } & Parameters<typeof kpisOf>[0]): boolean => KPIS.test(t.name) || kpisOf(t).length > 0;
 
 /** The performance bucket a slide or sheet block is about. */
 const bucketOf = (s: string): string => canon(/(Equity MF|Hybrid MF|Debt MF|Direct Equity|PMS|AIF|SIF|Other)/i.exec(s)?.[1] ?? '?');
@@ -150,10 +159,10 @@ export async function readDeck(bytes: Uint8Array, o: ReadOptions, side: Side = n
     for (const t of s.tables) for (const r of t.rows) side.text += `\n${r.cells.map((c) => c.text).join(' | ')}`;
     const texts = s.shapes.filter((x) => x.kind === 'shape' && x.text.trim()).map((x) => x.text.trim());
     if (sub !== 'market update' && sub !== 'mf analysis') for (let i = 0; i + 1 < texts.length; i++) if (TILE.test(texts[i]!) && !TILE.test(texts[i + 1]!) && texts[i + 1]!.length < 90) put(sub, 'tile', tileLabel(texts[i + 1]!), texts[i]!);
-    for (const t of s.tables) if (KPIS.test(t.name)) for (const r of t.rows) for (const c of r.cells) { const [v, l] = c.text.split('\n'); if (l) put(sub, 'tile', tileLabel(l), v); }
+    if (sub !== 'market update' && sub !== 'mf analysis') for (const t of s.tables) if (isStrip(t)) for (const r of t.rows) for (const c of r.cells) { const [v, l] = c.text.split('\n'); if (l) put(sub, 'tile', tileLabel(l), v); }
     if (sub === 'market update') for (const [i, c] of s.charts.entries()) c.categories.forEach((k, j) => put(sub, `${canon(title)} ${side.subjects.get(sub)} chart ${i + 1}`, k, String(c.values[j])));
   }
-  const tables = (sub: string, pick: (title: string) => boolean = () => true): Table[] => merge((bySubject.get(sub) ?? []).filter((x) => pick(x.title)).flatMap((x) => x.s.tables.filter((t) => !KPIS.test(t.name)).map((t) => t.rows.map((r) => r.cells.map((c) => cellText(c.text))))));
+  const tables = (sub: string, pick: (title: string) => boolean = () => true): Table[] => merge((bySubject.get(sub) ?? []).filter((x) => pick(x.title)).flatMap((x) => x.s.tables.filter((t) => !isStrip(t)).map((t) => t.rows.map((r) => r.cells.map((c) => cellText(c.text))))));
   const charts = (sub: string) => (bySubject.get(sub) ?? []).flatMap((x) => x.s.charts);
   const pct = (v: number): string => v.toFixed(2);
   for (const t of tables('ips')) { let type = ''; for (const r of t.slice(1)) { type = canon(r[1]!) || type; const k = `${type} > ${canon(r[2]!)}`; put('ips', k, 'range', r[3]); put('ips', k, 'actual', r[4]); put('ips', k, 'status', r[5]); } } // a merged cell names its type once
@@ -179,7 +188,7 @@ export async function readDeck(bytes: Uint8Array, o: ReadOptions, side: Side = n
   for (const t of tables('current vs sample')) { let g = ''; for (const r of t.slice(1)) { const l = canon(r[0]!).replace(/ nominal$/, ''); if (/^real /.test(l)) continue; if (['debt', 'equity', 'commodity', 'reits / invits'].includes(l) && g !== l) { g = l; continue; } r.forEach((v, i) => { if (i && v.trim()) put('current vs sample', /total|valuation|inflation/.test(l) ? l : `${g} > ${l}`, /^valuation/.test(l) ? (['', 'current', 'sample', 'delta'][t[0]!.length === 6 ? [0, 1, 0, 2, 0, 3][i]! : i] || 'x') : fieldOf(t[0]![i]!), v); }); } }
   // a benchmark is one thing whatever category it stands under: the client-ready deck prints each once (CR-0039)
   const mfa: Put = (s, k, field, v) => put(s, / tri$/.test(k) ? `benchmark > ${k.split(' > ').at(-1)}` : k, field, v);
-  for (const x of bySubject.get('mf analysis') ?? []) for (const t of x.s.tables) if (t.rows[0]!.cells[1]?.text === 'Category') oneTable(t.rows.map((r) => r.cells.map((c) => cellText(c.text))), mfa, o.names); else plain(t.rows.map((r) => r.cells.map((c) => c.text.replace(/Universe Avg \(.*/, 'Universe Avg'))), 'mf analysis', mfa, { names: o.names, prefix: canon(x.title.split(': ').slice(1).join(' ')).replace(/ \(\d.*$/, '') });
+  for (const x of bySubject.get('mf analysis') ?? []) for (const t of x.s.tables) if (isStrip(t)) continue; else if (t.rows[0]!.cells[1]?.text === 'Category') oneTable(t.rows.map((r) => r.cells.map((c) => cellText(c.text))), mfa, o.names); else plain(t.rows.map((r) => r.cells.map((c) => c.text.replace(/Universe Avg \(.*/, 'Universe Avg'))), 'mf analysis', mfa, { names: o.names, prefix: canon(x.title.split(': ').slice(1).join(' ')).replace(/ \(\d.*$/, '') });
   for (const t of tables('rebalancing')) plain(t, 'rebalancing', put, { names: o.names, label: 1 });
   for (const t of tables('holding sheet')) tree(t, 'holding sheet', put, { label: 1, client: 0, names: o.names });
   for (const x of bySubject.get('impact') ?? []) {

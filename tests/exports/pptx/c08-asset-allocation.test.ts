@@ -1,31 +1,30 @@
 // covers: E-52 DA-03 KI-150 KI-078 KI-091
-// Slide C-08 asset-allocation (deck-design-system.md §4 and the QA checks of §8; D-039) on the
-// hand-worked standard sample (sample-vm.ts): the inventory snapshot, the KPIs, the table, the two pies with their
-// colours fixed by category name (KI-150: never by position, never random), outlines, labels on two lines and legend,
-// the one-slice pie, the content area, overlaps, text boxes, repeats, embedded workbooks, the footnote and its
-// overflow, and two builds byte-identical. Set UPDATE_SNAPSHOTS=1 to rewrite the snapshot after a deliberate change.
+// Slide C-08 asset-allocation (CR-0038; the QA checks of deck-design-system.md §8; D-039) on the hand-worked standard sample
+// (sample-vm.ts): the inventory snapshot, the KPI strip, the table, the two pies with their colours fixed by category name
+// (KI-150: never by position, never random) and a label on every slice, the content area, overlaps, text boxes, repeats, embedded
+// workbooks, the footnote, and two builds byte-identical. Set UPDATE_SNAPSHOTS=1 to rewrite the snapshot after a deliberate change.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { C08_LAYOUT, DASH_FALLBACK, labelPosition, MORE_NOTES, pieLabelLines } from '../../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
-import { contrastRatio } from '../../../app/src/exports/pptx/chrome.ts';
+import { C08_LAYOUT, renderC08 } from '../../../app/src/exports/pptx/components/C-08-allocation-slide.ts';
+import { plainFigure } from '../../../app/src/exports/pptx/deck-notes.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import {
   chartRenames, dropMissingOverrides, oneParagraphPerCell, oneParagraphProperties, pieLabelsXml, renameReferences, rewritePieLabels,
   uniqueShapeIds,
 } from '../../../app/src/exports/pptx/postprocess.ts';
+import type { PptxPresentation } from '../../../app/src/exports/pptx/pptxgen-types.ts';
 import type { Figure, OverviewVM } from '../../../app/src/views/overview-vm.ts';
 import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
-import { kids, parseXml, shapeNamed, textAt, type Shape, type Slide, type SlideInventory } from '../../helpers/slide-inventory.ts';
-import { labelText, onTwoLines, pieLabels, seriesLines } from './pie-labels.ts';
+import { kids, parseXml, shapeNamed, slideInventory, type Shape, type Slide, type SlideInventory } from '../../helpers/slide-inventory.ts';
+import { labelText, pieLabels, seriesLines } from './pie-labels.ts';
 import { buildDeck, fig, manyProductsVM, missing, pngDataUri, sixSliceVM, standardParts, standardVM } from './sample-vm.ts';
 
 const SNAPSHOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '__snapshots__', 'c08-standard.json');
 const LOGO = { dataUri: pngDataUri(400, 100), widthPx: 400, heightPx: 100 };
-const EM = '\u2014';
 
 /** Category colours by name (deck-design-system.md §2.1 and §2.4), written out by hand. */
 const BY_NAME: Record<string, string> = {
@@ -95,24 +94,26 @@ test('the standard sample matches the committed inventory snapshot', async () =>
 // ---------------------------------------------------------------------------------------------------------------
 // Known answers of the standard sample
 
-test('three KPIs with their OD-18 labels and the hand-worked values', async () => {
+/** A label of a pie as a reader sees it, its line break a space. */
+const said = (xml: string, i: number): string => (labelText(xml, i) ?? '').replace(/\s+/g, () => ' ');
+
+test('the KPI strip: one row, three figures with the rupee sign and the unit over their OD-18 labels', async () => {
   const { inv } = await buildDeck(standardVM());
   const s = inv.slides[0] as Slide;
-  assert.deepEqual(
-    ['invested', 'cmv', 'gain'].map((id) => [shapeNamed(s, `C-08 kpi ${id} value`).text, shapeNamed(s, `C-08 kpi ${id} label`).text]),
-    [['3.40', 'Invested Value (Cr.)'], ['4.00', 'Current Market Value (Cr.)'], ['0.60', 'Unrealised Gain/Loss (Cr.)']],
-  );
-  assert.ok(!s.shapes.some((x) => / kpi (absReturn|holdings|clients) /.test(x.name)), 'the slide uses the first three KPIs only');
-  assert.ok(!s.shapes.some((x) => /insight/i.test(x.name)), 'no insight box in M1.4 (D-039)');
+  const t = s.tables.find((x) => x.name === 'C-08 kpi strip')!;
+  assert.equal(t.rows.length, 1);
+  assert.deepEqual(t.rows[0]!.cells.filter((c) => c.text !== '').map((c) => c.runs.map((r) => r.text)),
+    [['₹3.40 Cr', 'Invested Value'], ['₹4.00 Cr', 'Current Market Value'], ['₹0.60 Cr', 'Unrealised Gain/Loss']]);
+  const own = s.shapes.filter((x) => x.layer !== 'layout' && !x.name.startsWith('chrome '));
+  assert.deepEqual(own.map((x) => x.name).sort(), ['C-08 asset panel', 'C-08 asset pie', 'C-08 kpi strip', 'C-08 liquidity panel', 'C-08 liquidity pie', 'C-08 section label', 'C-08 table'], 'seven objects');
 });
 
-test('the table: hand-worked cells, row styles, borders, margins and alignment', async () => {
+test('the table: hand-worked cells, the unit in the header, row styles, borders, alignment, at its measured place', async () => {
   const { inv } = await buildDeck(standardVM());
-  const t = (inv.slides[0] as Slide).tables[0]!;
-  assert.deepEqual(t.colW, [180, 104, 119, 72]);
-  assert.deepEqual([t.x, t.y], [13, 168.5]);
+  const t = (inv.slides[0] as Slide).tables.find((x) => x.name === 'C-08 table')!;
+  assert.deepEqual([t.x, t.y, Math.round(t.w * 10) / 10], [13, 168.5, 475.2]);
   assert.deepEqual(t.rows.map((r) => r.cells.map((c) => c.text)), [
-    ['Asset Class', 'Investment Amount (Cr.)', 'Current Market Value (Cr.)', '% CMV'],
+    ['Asset Class', 'Investment Amount (₹\u00A0Crore)', 'Current Market Value (₹\u00A0Crore)', '% CMV'],
     ['Equity', '1.80', '2.22', '55.50%'],
     ['Mutual Funds', '1.20', '1.52', '38.00%'],
     ['PMS', '0.60', '0.70', '17.50%'],
@@ -130,24 +131,19 @@ test('the table: hand-worked cells, row styles, borders, margins and alignment',
     const c = t.rows[i]!.cells;
     return `${c[0]!.fill}/${c[0]!.runs[0]!.colour}/${c.every((x) => x.runs.every((r) => r.bold)) ? 'bold' : 'regular'}`;
   };
-  assert.equal(style(0), '000000/FFFFFF/bold');
-  assert.equal(style(1), 'BFBFBF/000000/bold');
-  assert.equal(style(2), 'FFFFFF/000000/regular');
-  assert.equal(style(12), '000000/FFFFFF/bold');
+  assert.deepEqual([style(0), style(1), style(2), style(12)], ['000000/FFFFFF/bold', 'BFBFBF/000000/bold', 'FFFFFF/000000/regular', '000000/FFFFFF/bold']);
   for (const row of t.rows) {
     for (const [i, c] of row.cells.entries()) {
-      for (const e of ['L', 'R', 'T', 'B'] as const) assert.deepEqual(c.borders[e], { width: 0.5, colour: 'D9D9D9' });
+      for (const e of ['L', 'R', 'T', 'B'] as const) assert.deepEqual(c.borders[e], { width: 1, colour: 'D9D9D9' });
       assert.equal(c.paragraphs, 1);
-      for (const r of c.runs) assert.deepEqual([r.size, r.font], [9, 'Cambria']);
+      for (const r of c.runs) assert.ok(r.size! >= 10 && r.size! <= 14 && r.font === 'Cambria', `${r.size}`);
       if (row !== t.rows[0]) assert.equal(c.align, i === 0 ? 'l' : 'ctr');
     }
   }
-  assert.deepEqual(t.rows[1]!.cells[0]!.margins, [3, 5, 3, 5]);
-  assert.deepEqual(t.rows[2]!.cells[0]!.margins, [3, 5, 3, 14], 'product labels indented');
-  assert.ok(t.rows[0]!.cells.every((c) => c.align === 'ctr'));
+  assert.ok(t.rows[2]!.cells[0]!.margins[3]! > t.rows[1]!.cells[0]!.margins[3]!, 'product labels indented');
 });
 
-test('missing, negative and partial cells: the dash alone, red on a light row, the marker as a superscript', async () => {
+test('missing, negative and partial cells: NA, red on a light row, no marker beside a figure', async () => {
   const parts = standardParts();
   (parts.assets[0]!.products[1] as { invested: number | null }).invested = null;
   const vm = standardVM(parts);
@@ -160,132 +156,52 @@ test('missing, negative and partial cells: the dash alone, red on a light row, t
   const total = vm.allocation.rows.at(-1)!;
   total.cmv = fig(total.cmv.key, -1, '-1.00');
   const { inv } = await buildDeck(vm);
-  const t = (inv.slides[0] as Slide).tables[0]!;
-  assert.equal(t.rows[3]!.cells[1]!.text, EM);
-  assert.equal(t.rows[3]!.cells[1]!.align, 'ctr');
+  const t = (inv.slides[0] as Slide).tables.find((x) => x.name === 'C-08 table')!;
+  assert.equal(t.rows[3]!.cells[1]!.text, 'NA');
   assert.equal(t.rows[3]!.cells[2]!.text, '-0.70');
   assert.ok(t.rows[3]!.cells[2]!.runs.every((r) => r.colour === '931621'), 'red on a product row');
   assert.equal(t.rows.at(-1)!.cells[2]!.text, '-1.00');
   assert.ok(t.rows.at(-1)!.cells[2]!.runs.every((r) => r.colour === 'FFFFFF'), 'white on the black Grand Total row');
-  const marked = t.rows[1]!.cells[1]!;
-  assert.equal(marked.paragraphs, 1);
-  assert.deepEqual(marked.runs.map((r) => [r.text, r.superscript, r.size]), [['1.20', false, 9], ['p', true, 9]]);
+  assert.deepEqual(t.rows[1]!.cells[1]!.runs.map((r) => r.text), ['1.20']);
 });
 
-test('pies: colours by category name, 0.75 pt #BFBFBF outlines, labels from the view-model, the small slice deleted', async () => {
-  const vm = standardVM();
-  const { inv } = await buildDeck(vm);
+test('pies: the largest first, colours by category name, every slice named with its share and a space between, the small ones outside', async () => {
+  const { inv } = await buildDeck(standardVM());
   const s = inv.slides[0] as Slide;
-  assert.equal(s.charts.length, 2);
-  for (const c of s.charts) {
-    const chart = c.name === 'C-08 asset pie' ? vm.charts.asset : vm.charts.liquidity;
-    assert.equal(c.type, 'pieChart');
-    assert.equal(c.series, 1);
-    assert.deepEqual(c.categories, chart.slices.map((x) => x.category));
-    assert.deepEqual(c.pointColours, c.categories.map((x) => BY_NAME[x]), 'colour by category name');
-    for (const l of c.pointLines) assert.deepEqual(l, { width: 0.75, colour: 'BFBFBF' });
-    assert.deepEqual(c.seriesLine, { width: 0.75, colour: 'BFBFBF' });
-    assert.ok(!/F9F9F9/i.test(c.xml), 'no #F9F9F9 outline');
-    assert.equal(c.gridlines, false);
-    assert.ok(!c.xml.includes('majorGridlines'));
-    assert.deepEqual(c.legend, { position: 'b', size: 9, font: 'Cambria' });
-    assert.deepEqual([c.defaults.numFmt, c.defaults.separator, c.defaults.position], ['0.0%', '\n', 'bestFit']);
-    assert.equal(c.labels.length, chart.slices.length);
-    chart.slices.forEach((slice, i) => {
-      const l = c.labels.find((x) => x.idx === i)!;
-      if (slice.label === null) assert.equal(l.deleted, true, `${slice.category} label deleted`);
-      else {
-        assert.deepEqual([l.deleted, l.size, l.font, l.colour], [false, 9, 'Cambria', '222222']);
-        assert.equal(labelText(c.xml, i), onTwoLines(slice.label), `${slice.category}: the view-model's label on two lines`);
-      }
-    });
-  }
   const asset = s.charts.find((c) => c.name === 'C-08 asset pie')!;
-  assert.deepEqual(asset.labels.map((l) => labelText(asset.xml, l.idx)), ['Equity\n55.5%', 'Debt\n23.5%', 'Hybrid\n11.5%', 'Commodity\n8.0%', null]);
+  assert.deepEqual(asset.categories, ['Equity', 'Debt', 'Hybrid', 'Commodity', 'REITs/InvITs']);
   assert.deepEqual(asset.values, [55.5, 23.5, 11.5, 8, 1.5]);
+  assert.deepEqual(asset.labels.map((l) => said(asset.xml, l.idx)), ['Equity 55.50%', 'Debt 23.50%', 'Hybrid 11.50%', 'Commodity 8.00%', 'REITs/InvITs 1.50%']);
+  assert.deepEqual(asset.labels.map((l) => l.position), ['ctr', 'outEnd', 'outEnd', 'outEnd', 'outEnd']);
   assert.equal(asset.descr, 'Pie chart of asset classes by share of total market value');
   const liq = s.charts.find((c) => c.name === 'C-08 liquidity pie')!;
-  assert.deepEqual(liq.labels.map((l) => labelText(liq.xml, l.idx)), ['Open Ended\n92.5%', 'Close Ended\n7.5%']);
+  assert.deepEqual(liq.labels.map((l) => said(liq.xml, l.idx)), ['Open Ended 92.50%', 'Close Ended 7.50%']);
   assert.equal(liq.descr, 'Pie chart of liquidity categories by share of total market value');
-});
-
-test('L3: each label is the category, a line break, then the percent, in a text body that never wraps', async () => {
-  // The Office acceptance of 27 Oct 2026: PowerPoint caps a pie label's width, so 'Commodity 3.9%' on one line broke
-  // inside the word ('Commodi / ty 3.9%'); two runs with a break between them, unwrapped, render whole.
-  assert.deepEqual(pieLabelLines({ category: 'Commodity', label: 'Commodity 3.9%' }), ['Commodity', '3.9%']);
-  assert.deepEqual(pieLabelLines({ category: 'REITs/InvITs', label: 'REITs/InvITs 13.8%' }), ['REITs/InvITs', '13.8%']);
-  assert.deepEqual(pieLabelLines({ category: 'Open Ended', label: 'Open Ended 100.0%' }), ['Open Ended', '100.0%']);
-  assert.deepEqual(pieLabelLines({ category: 'Open Ended', label: null }), null);
-  assert.deepEqual(pieLabelLines({ category: '', label: ' 4.0%' }), ['4.0%'], 'an empty category leaves no empty line');
-  assert.deepEqual(pieLabelLines({ category: 'Other', label: 'Others 4.0%' }), ['Others', '4.0%'], 'otherwise split at the last space');
-
-  const { inv } = await buildDeck(sixSliceVM());
-  const asset = (inv.slides[0] as Slide).charts.find((c) => c.name === 'C-08 asset pie')!;
-  const read = pieLabels(asset.xml);
-  // Six slices, all at 2 % or more (sixSliceVM: 40, 25, 15, 10, 6 and 4 per cent).
-  assert.deepEqual(read.labels.map((l) => l.lines), [
-    ['Equity', '40.0%'], ['Debt', '25.0%'], ['Hybrid', '15.0%'], ['Commodity', '10.0%'], ['REITs/InvITs', '6.0%'], ['Unknown', '4.0%'],
-  ]);
-  const props = { size: 9, font: 'Cambria', colour: '222222' };
-  for (const l of read.labels) {
-    assert.deepEqual([l.wrap, l.paragraphs, l.separator], ['none', 1, '\n'], `label ${l.idx}`);
-    assert.deepEqual(l.runs, [props, props], `label ${l.idx}: two runs in the label's font`);
-    assert.deepEqual(l.breaks, [props], `label ${l.idx}: one break, in the label's font`);
+  for (const c of [asset, liq]) {
+    assert.equal(c.type, 'pieChart');
+    assert.deepEqual(c.pointColours, c.categories.map((x) => BY_NAME[x]), 'colour by category name');
+    for (const l of c.pointLines) assert.deepEqual(l, { width: 0.75, colour: 'FFFFFF' });
+    assert.equal(c.legend, null, 'the labels name every slice');
+    for (const l of pieLabels(c.xml).labels) assert.equal(l.wrap, 'none', 'a label never wraps inside a word');
   }
-  assert.deepEqual(read.defaults, { wrap: 'none', separator: '\n', position: 'bestFit' });
-  assert.ok(!/<a:bodyPr\/>/.test(asset.xml.slice(asset.xml.indexOf('<c:dLbls>'), asset.xml.indexOf('</c:dLbls>'))), 'no label body that wraps');
+  assert.deepEqual(['asset', 'liquidity'].map((id) => shapeNamed(s, `C-08 ${id} panel`).text), ['Asset Allocation by Asset Class (% of total CMV)', 'Liquidity Structure (% of total CMV)']);
 });
 
-test('L2: a pie of one slice has no label and no outline; the legend and the table carry its 100%', async () => {
-  // sixSliceVM's liquidity pie is one slice, Open Ended 100 %; its asset pie has six and keeps labels and outlines.
-  const vm = sixSliceVM();
-  assert.deepEqual(vm.charts.liquidity.slices.map((x) => [x.category, x.label]), [['Open Ended', 'Open Ended 100.0%']]);
-  const { inv, c08 } = await buildDeck(vm);
-  const s = inv.slides[0] as Slide;
-  const liq = s.charts.find((c) => c.name === 'C-08 liquidity pie')!;
-  assert.deepEqual(liq.categories, ['Open Ended']);
-  assert.deepEqual(liq.values, [100]);
-  assert.deepEqual(liq.labels.map((l) => [l.idx, l.deleted]), [[0, true]], 'the one label is deleted');
-  assert.deepEqual(liq.pointLines, [null], 'no outline on the slice');
-  assert.equal(liq.seriesLine, null, 'no outline on the series');
-  assert.deepEqual(seriesLines(liq.xml), ['<a:ln><a:noFill/></a:ln>', '<a:ln><a:noFill/></a:ln>'], 'the series line and the slice line are no line');
-  assert.deepEqual(liq.legend, { position: 'b', size: 9, font: 'Cambria' }, 'the legend names the slice');
-  assert.ok(!c08.figures.some((f) => f.cell.startsWith('pie:liquidity:')), 'no pie label is printed, so none is registered');
-
-  const asset = s.charts.find((c) => c.name === 'C-08 asset pie')!;
-  assert.equal(asset.labels.filter((l) => !l.deleted).length, 6);
-  for (const l of asset.pointLines) assert.deepEqual(l, { width: 0.75, colour: 'BFBFBF' });
-  assert.deepEqual(asset.seriesLine, { width: 0.75, colour: 'BFBFBF' });
-  assert.deepEqual(c08.figures.filter((f) => f.cell.startsWith('pie:')).map((f) => f.cell),
-    ['pie:asset:0', 'pie:asset:1', 'pie:asset:2', 'pie:asset:3', 'pie:asset:4', 'pie:asset:5']);
-
-  // The view-model may already give the one slice no label: the slide is the same.
-  const unlabelled = sixSliceVM();
-  unlabelled.charts.liquidity.slices[0]!.label = null;
-  const again = await buildDeck(unlabelled);
-  const liq2 = (again.inv.slides[0] as Slide).charts.find((c) => c.name === 'C-08 liquidity pie')!;
-  assert.equal(liq2.xml, liq.xml);
-
-  // A slice of 0 beside the one drawn: still one slice on the face of the pie.
-  const withZero = sixSliceVM();
-  const zero = fig('alloc.liquidity.Close Ended.pct', 0, '0.00%', { unit: 'pct' });
-  withZero.charts.liquidity.slices.push({ category: 'Close Ended', colour: '#BFBFBF', pct: zero, label: null });
-  const z = (await buildDeck(withZero)).inv.slides[0] as Slide;
-  const liq3 = z.charts.find((c) => c.name === 'C-08 liquidity pie')!;
-  assert.deepEqual(liq3.labels.map((l) => l.deleted), [true, true]);
-  assert.deepEqual(liq3.pointLines, [null, null]);
-});
-
-test('a label reads at 4.5:1 or better: inside a light slice, outside a dark one', async () => {
-  // #222222 on #808080 (Commodity): luminances 0.0160 and 0.2159, (0.2159 + 0.05) / (0.0160 + 0.05) = 4.03.
-  assert.ok(Math.abs(contrastRatio('222222', '808080') - 4.03) < 0.01);
-  assert.ok(contrastRatio('#222222', '#8C6B43') < 4.5);
-  assert.deepEqual(['#DBC8B2', '#BD9568', '#BFBFBF', '#808080', '#8C6B43', '#D9D9D9'].map(labelPosition), ['bestFit', 'bestFit', 'bestFit', 'outEnd', 'outEnd', 'bestFit']);
+test('a pie of one slice carries its label; no outline', async () => {
   const { inv } = await buildDeck(sixSliceVM());
-  const asset = (inv.slides[0] as Slide).charts.find((c) => c.name === 'C-08 asset pie')!;
-  assert.deepEqual(asset.labels.map((l) => [asset.categories[l.idx], l.position]), [
-    ['Equity', 'bestFit'], ['Debt', 'bestFit'], ['Hybrid', 'bestFit'], ['Commodity', 'outEnd'], ['REITs/InvITs', 'outEnd'], ['Unknown', 'bestFit'],
-  ]);
+  const liq = (inv.slides[0] as Slide).charts.find((c) => c.name === 'C-08 liquidity pie')!;
+  assert.deepEqual([liq.categories, liq.values], [['Open Ended'], [100]]);
+  assert.equal(said(liq.xml, 0), 'Open Ended 100.00%');
+  assert.deepEqual(seriesLines(liq.xml), ['<a:ln><a:noFill/></a:ln>', '<a:ln><a:noFill/></a:ln>']);
+});
+
+test('shares that are no parts of a whole (a class below zero) are bars, not a pie', async () => {
+  const vm = standardVM();
+  const debt = vm.charts.asset.slices[1]!;
+  debt.pct = fig(debt.pct.key, -23.5, '-23.50%', { unit: 'pct' });
+  const c = (await buildDeck(vm)).inv.slides[0]!.charts.find((x) => x.name === 'C-08 asset pie')!;
+  assert.equal(c.type, 'barChart');
+  assert.deepEqual(c.values, [55.5, -23.5, 11.5, 8, 1.5]);
 });
 
 test('KI-150: six slices keep their colours over three builds and in a shuffled order', async () => {
@@ -298,6 +214,31 @@ test('KI-150: six slices keep their colours over three builds and in a shuffled 
   const want = { Equity: 'DBC8B2', Debt: 'BD9568', Hybrid: 'BFBFBF', Commodity: '808080', 'REITs/InvITs': '8C6B43', Unknown: 'D9D9D9' };
   for (let i = 0; i < 3; i++) assert.deepEqual(await colours(sixSliceVM()), want);
   assert.deepEqual(await colours(sixSliceVM(['Unknown', 'Hybrid', 'Equity', 'REITs/InvITs', 'Debt', 'Commodity'])), want);
+});
+
+test('the insight stands in one box under the table, without a marker', async () => {
+  const pptx = new (loadPptxGenJS().PptxGenJS)() as PptxPresentation;
+  pptx.layout = 'LAYOUT_WIDE';
+  const r = renderC08(pptx, standardVM(), { logo: null, measure: cambria, insight: 'Large 60.00% (p) and Mid 40.00% (partial coverage).' });
+  const inv = await slideInventory((await pptx.write({ outputType: 'uint8array' })) as Uint8Array, loadPptxGenJS().JSZip);
+  const s = inv.slides[0]!;
+  const box = shapeNamed(s, 'C-08 insight');
+  const t = shapeNamed(s, 'C-08 table');
+  assert.equal(box.text, 'INSIGHT  Large 60.00% and Mid 40.00%.');
+  assert.ok(Math.abs(box.y - (t.y + t.h + 10)) < 0.2 && box.y + box.h <= 495);
+  assert.deepEqual(r.insight, { page: 1 });
+});
+
+test('the market-cap mix names its basis in the footnote, and only where the mix is printed', async () => {
+  const footOf = async (insight: string): Promise<string> => {
+    const pptx = new (loadPptxGenJS().PptxGenJS)() as PptxPresentation;
+    pptx.layout = 'LAYOUT_WIDE';
+    renderC08(pptx, standardVM(), { logo: null, measure: cambria, insight });
+    return shapeNamed((await slideInventory((await pptx.write({ outputType: 'uint8array' })) as Uint8Array, loadPptxGenJS().JSZip)).slides[0]!, 'chrome footnote').text;
+  };
+  const basis = 'The market-cap mix is of the equity whose holdings are known.';
+  assert.ok((await footOf('A mix. Market-cap mix (partial coverage): Large 60.00%, Mid 40.00%.')).startsWith(`Portfolio as on 30 Sep 2026. ${basis}`));
+  assert.ok(!(await footOf('A mix.')).includes(basis));
 });
 
 test('the deck title names the family; the dates are the export clock', async () => {
@@ -377,7 +318,7 @@ test('§8 item 2: every chart is native with its embedded workbook; the only pic
       const pics = s.shapes.filter((x) => x.kind === 'picture');
       assert.deepEqual(pics.map((p) => p.name), ['chrome logo']);
     }
-    for (const t of deck.inv.slides.flatMap((s) => s.tables)) assert.equal(t.name, 'C-08 table', 'the table is native');
+    for (const t of deck.inv.slides.flatMap((s) => s.tables)) assert.ok(['C-08 table', 'C-08 kpi strip'].includes(t.name), 'the tables are native');
   }
 });
 
@@ -436,32 +377,22 @@ test('§8 item 7: a figure prints at most once per slide, except the declared re
       assert.ok(pair.keys.every((k) => first.includes(k)), `the declared pair ${pair.keys.join(' and ')} is on page 1`);
     }
   }
-  const { inv } = await buildDeck(standardVM());
-  const s = inv.slides[0] as Slide;
-  const total = s.tables[0]!.rows.at(-1)!.cells;
-  assert.deepEqual([shapeNamed(s, 'C-08 kpi invested value').text, shapeNamed(s, 'C-08 kpi cmv value').text], [total[1]!.text, total[2]!.text]);
 });
 
-test('every figure location reads back the figure\'s display (or the slice label) from the slide', async () => {
+test('every figure location reads back the figure\'s own text from the slide', async () => {
   for (const { vm, deck } of await sampleDecks()) {
     const byKey = new Map<string, Figure>();
     for (const k of vm.kpis) byKey.set(k.figure.key, k.figure);
     for (const r of vm.allocation.rows) for (const f of [r.invested, r.cmv, r.pct]) byKey.set(f.key, f);
-    const labels = new Map<string, string | null>();
-    for (const c of [vm.charts.asset, vm.charts.liquidity]) c.slices.forEach((sl, i) => labels.set(`pie:${c.id}:${i}`, sl.label));
+    for (const c of [vm.charts.asset, vm.charts.liquidity]) for (const sl of c.slices) byKey.set(sl.pct.key, sl.pct);
     assert.ok(deck.c08.figures.length > 10);
     for (const loc of deck.c08.figures) {
       const slide = deck.inv.slides[loc.page - 1] as Slide;
-      if (loc.cell.startsWith('pie:')) {
-        const [, chart, i] = loc.cell.split(':') as [string, string, string];
-        const c = slide.charts.find((x) => x.name === `C-08 ${chart} pie`)!;
-        assert.equal(labelText(c.xml, Number(i)), onTwoLines(labels.get(loc.cell) ?? null), loc.cell);
-      } else {
-        const got = textAt(slide, loc.cell);
-        const f = byKey.get(loc.key);
-        assert.ok(f, `figure ${loc.key}`);
-        assert.equal(got, f.display.text + (f.display.marker ?? ''), `${loc.key} at ${loc.cell}`);
-      }
+      const text = plainFigure(byKey.get(loc.key)!);
+      const [where, a, b] = loc.cell.split(':') as [string, string, string];
+      if (where === 'pie') assert.ok(said(slide.charts.find((x) => x.name === `C-08 ${a} pie`)!.xml, Number(b)).endsWith(` ${text}`), loc.cell);
+      else if (where === 'kpi') assert.ok(slide.tables.find((x) => x.name === 'C-08 kpi strip')!.rows[0]!.cells.some((c) => c.runs[0]?.text === `₹${text} Cr`), loc.cell);
+      else assert.equal(slide.tables.find((x) => x.name === 'C-08 table')!.rows[Number(a)]!.cells[Number(b)]!.text, text, loc.cell);
     }
   }
 });
@@ -561,10 +492,10 @@ test('hostile labels: escaped, control characters dropped, registry keys kept', 
   const vm = hostileVM();
   const { inv, c08 } = await buildDeck(vm);
   const s = inv.slides[0] as Slide;
-  const labels = s.tables[0]!.rows.map((r) => r.cells[0]!.text);
+  const labels = s.tables.find((x) => x.name === 'C-08 table')!.rows.map((r) => r.cells[0]!.text);
   assert.deepEqual(labels.slice(1, 6), ['Equity', 'R&D <Growth> "Fund" ', '__proto__', 'Debt', 'constructor']);
   const liq = s.charts.find((c) => c.name === 'C-08 liquidity pie')!;
-  assert.deepEqual([liq.categories[0], pieLabels(liq.xml).labels[0]!.lines], ['Open & <Ended>', ['Open & <Ended>', '92.5%']]);
+  assert.deepEqual([liq.categories[0], said(liq.xml, 0)], ['Open & <Ended>', 'Open & <Ended> 92.50%']);
   assert.equal(inv.core.title, 'Family & <Co>  Portfolio overview');
   assert.ok(c08.figures.some((f) => f.key === 'alloc.product.Equity.R&D <Growth> "Fund" \u0001.cmv'), 'the key is the view-model\'s');
   assert.ok(c08.figures.some((f) => f.key === 'alloc.product.Equity.__proto__.cmv'));
@@ -672,64 +603,21 @@ test('L20: the excluded holdings are the view-model\'s note alone, and no senten
   }
 });
 
-// W-56c H2 changed this test. Before: the 8 notes, all reasons of the one dashed figure (gain), were ordinary sentences,
-// so the footnote kept those that fit, ended "More notes in the slide notes." and moved the rest. Now the reasons of a
-// dash the slide prints are protected like the notes of a marker: the as-on date and the reasons that fit stay, and
-// since they do not all fit the two lines the footnote ends with DASH_FALLBACK (not MORE_NOTES), the rest going to the
-// slide notes. Still: two lines at most, every note once, in order, nothing dropped.
-test('a dash whose reasons exceed the two lines: the reasons that fit stay, the footnote ends with the bounded fallback, the rest go to the notes', async () => {
-  const parts = standardParts();
-  const notes = Array.from({ length: 8 }, (_, i) => ({ id: `n${i}`, text: `Synthetic note ${i + 1} explains a status of a figure on this slide in one plain sentence.` }));
-  parts.notes = notes;
-  parts.kpi.gain = missing('totals.gain', 'NOT AVAILABLE IN SUPPLIED DATA', notes.map((n) => n.id));
-  const { inv, c08 } = await buildDeck(standardVM(parts));
-  const s = inv.slides[0] as Slide;
-  const foot = shapeNamed(s, 'chrome footnote').text;
-  assert.ok(foot.startsWith('Portfolio as on 30 Sep 2026.'), 'the as-on date first');
-  assert.ok(foot.endsWith(DASH_FALLBACK));
-  assert.ok(!foot.includes(MORE_NOTES));
-  assert.ok(cambria.lines(foot, 8, false, 931) <= 2, 'two lines at most');
-  assert.ok(c08.overflowNotes.length > 0);
-  const shown = notes.filter((n) => foot.includes(n.text));
-  assert.ok(shown.length > 0, 'the reasons that fit stay on the slide');
-  assert.deepEqual([...shown, ...c08.overflowNotes.map((t) => notes.find((n) => n.text === t)!)], notes, 'every note once, in order');
-  assert.equal(s.notes, c08.overflowNotes.join(' '));
-});
-
-test('W-56c H2: the reason of a dash stays on the slide when other notes overflow; identical reasons are one sentence', async () => {
+test('CR-0038: more notes than two lines hold: the reasons of a missing figure first, two lines, nothing in the slide notes, the rest reported', async () => {
   const parts = standardParts();
   const fill = Array.from({ length: 8 }, (_, i) => ({ id: `f${i}`, text: `Synthetic general note ${i + 1} about a figure of this slide in one plain sentence.` }));
   const reason = { id: 'why', text: 'A dash marks a figure that is missing: not available in supplied data.' };
-  const same = { id: 'why-again', text: reason.text };
-  parts.notes = [...fill, reason, same];
-  parts.kpi.cmv = fig('totals.cmv', 4, '4.00', { notes: fill.map((f) => f.id) });
+  parts.notes = [...fill, reason, { id: 'why-again', text: reason.text }, { id: 'mark', text: 'p marks a figure from part of the data.' }];
+  parts.kpi.cmv = fig('totals.cmv', 4, '4.00', { notes: [...fill.map((f) => f.id), 'mark'] });
   parts.kpi.gain = missing('totals.gain', 'NOT AVAILABLE IN SUPPLIED DATA', ['why', 'why-again']);
-  const { inv } = await buildDeck(standardVM(parts));
-  const s = inv.slides[0] as Slide;
-  const foot = shapeNamed(s, 'chrome footnote').text;
-  assert.ok(foot.includes(reason.text), 'the dash reason is on the slide');
-  assert.equal(foot.split(reason.text).length, 2, 'once');
-  assert.ok(foot.endsWith(MORE_NOTES), 'the reason fits: the ordinary overflow line');
-  assert.ok(!s.notes.includes(reason.text));
-});
-
-test('W-56c FU-2: more protected notes than the band holds: the fallback line shows, nothing is drawn outside the band, no note is dropped', async () => {
-  const parts = standardParts();
-  const reasons = Array.from({ length: 12 }, (_, i) => ({ id: `r${i}`, text: `Synthetic reason ${i + 1}: this figure is missing because a synthetic source gives no value.` }));
-  parts.notes = reasons;
-  parts.kpi.gain = missing('totals.gain', 'NOT AVAILABLE IN SUPPLIED DATA', reasons.slice(0, 6).map((n) => n.id));
-  parts.kpi.cmv = missing('totals.cmv', 'NOT AVAILABLE IN SUPPLIED DATA', reasons.slice(6).map((n) => n.id));
   const { inv, c08 } = await buildDeck(standardVM(parts));
   const s = inv.slides[0] as Slide;
-  const box = shapeNamed(s, 'chrome footnote');
-  assert.ok(box.text.endsWith(DASH_FALLBACK));
-  assert.ok(cambria.lines(box.text, 8, false, 931) <= 2, 'the footnote fits its two lines');
-  assert.ok(box.y >= 495 - 0.05 && box.y + box.h <= 540 + 0.05, 'the footnote box stays in its band');
-  for (const o of s.shapes) if (!o.name.startsWith('chrome ')) assert.ok(o.y + o.h <= 495 + 0.05, `${o.name} above the footnote line`);
-  const shown = reasons.filter((n) => box.text.includes(n.text));
-  const moved = reasons.filter((n) => s.notes.includes(n.text));
-  assert.deepEqual([...shown, ...moved], reasons, 'every reason once: on the slide or in the notes under it');
-  assert.deepEqual(c08.overflowNotes, moved.map((n) => n.text));
+  const foot = shapeNamed(s, 'chrome footnote').text;
+  assert.ok(foot.startsWith('Portfolio as on 30 Sep 2026. NA marks a figure that is missing: not available in supplied data. Synthetic general note 1 '), foot);
+  assert.ok(cambria.lines(foot, 8, false, 931) <= 2);
+  assert.ok(!foot.includes('p marks') && !foot.includes('slide notes'));
+  assert.equal(s.notes, '');
+  assert.deepEqual([...fill.filter((x) => foot.includes(x.text)).map((x) => x.text), ...c08.overflowNotes], fill.map((x) => x.text), 'every note once: printed or reported');
 });
 
 test('a continuation page footnotes only the notes of its own rows', async () => {
