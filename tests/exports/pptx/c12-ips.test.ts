@@ -132,7 +132,7 @@ describe('W-180: the screen deck carries C-12 as section 2 shows it', () => {
     const inp = { ...deckInputsOf(st)!, irrReturns: null, cost: { choice: st.cost, erTable: table } };
     assert.equal(inp.ipsProfile, 2, 'the deck reads the profile of section 2 (Growth, CR-0025)');
     const lib = loadPptxGenJS();
-    const deck = await buildScreenDeck(inp, { scope: 'section', sectionId: 'portfolio-overview' }, { logo: null, now: () => '2026-12-17T00:00:00.000Z' }, lib);
+    const deck = await buildScreenDeck(inp, { scope: 'section', sectionId: 'portfolio-overview', include: ['C-12'] }, { logo: null, now: () => '2026-12-17T00:00:00.000Z' }, lib);
     assert.equal(deck.kind, 'deck');
     if (deck.kind !== 'deck') return;
     assert.ok(deck.slideIds.includes('C-12'), deck.slideIds.join(' '));

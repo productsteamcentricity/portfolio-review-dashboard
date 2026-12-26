@@ -11,6 +11,7 @@
 // The deck-wide privacy scan at a client and an adviser scope and the stale-export cases are a later tests-only piece
 // (W-118c), not this file. The C-07 to C-10 slides are not touched. Synthetic fixtures and labels only.
 
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore, deckInputsOf, reviewBar, type Store } from '../../app/src/ui/store.ts';
@@ -50,6 +51,7 @@ async function deckAt(label: string | undefined, scope: 'family' | 'client' | 'a
     assert.ok(key, `family-a has a ${scope} scope`);
     store.dispatch({ type: 'scope-picked', key });
   }
+  tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
   const out = await store.exportFrameDeck({ kind: 'full' });
   assert.ok(out.kind === 'deck');
   const kept = w.last.pptx!;

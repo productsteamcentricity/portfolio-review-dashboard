@@ -8,6 +8,7 @@
 // for the Moderator, c13ContinuationLabel). Through the real rules, composer, view-model, renderers and the frame builder,
 // read back as zip/XML. Synthetic names only.
 
+import { tickEverySlide } from '../../helpers/every-slide.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluateRules, type AnyRule } from '../../../app/src/observations/framework.ts';
@@ -165,6 +166,7 @@ describe('W-119b A: an analyst\'s edited text longer than a slide continues; it 
       if (kind === 'run') { for (let i = 0; text.length < 6000; i++) text += `${text ? ' ' : ''}word${i} of the note on this house`; text = text.slice(0, 6000).replace(/\s+\S*$/, ''); }
       else text = NOTE(60);
       store.dispatch({ type: 'observation-edit', key: a.key, scopeKey: 'family', ruleId: a.ruleId, fingerprint: a.fingerprint, textGenerated: a.text!, text });
+      tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
       const out = await store.exportFrameDeck({ kind: 'full' });
       assert.ok(out.kind === 'deck', JSON.stringify(out).slice(0, 300));
       const slides = (await slideInventory((w as NodeWiring).last.pptx!.bytes, lib.JSZip)).slides.filter(C13);

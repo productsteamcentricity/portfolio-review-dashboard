@@ -6,6 +6,7 @@
 // sweep-1 book goes through the real store: H1's rupees equal the cost section's Regular-over-Direct figure on the same
 // holdings, and the page-2 opening prints the same rupees on the screen view-model, on slide C-45 and in the workbook sheet.
 
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { refdataBlock } from '../helpers/legacy-engine.ts';
@@ -62,6 +63,7 @@ test('sweep-1 with the page\'s reference data: H1 equals the cost section; the p
   const vm = cioPage2VM(r)!;
   assert.ok(vm.mode === 'page' && vm.opening.includes(words), vm.mode === 'page' ? vm.opening : vm.text);
   // the slide
+  tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
   const out = await store.exportFrameDeck({ kind: 'full' });
   assert.equal(out.kind, 'deck');
   const inv = await slideInventory(wiring.last.pptx!.bytes, lib.JSZip);
@@ -115,6 +117,7 @@ for (const id of ['family-a', 'sweep-1'] as const) {
     const vm = cioPage1VM(r, cioStateOf(store.get()))!;
     const items = vm.sections.flatMap((s) => s.items).filter((i) => i.testIds.some((t) => ['CIO-H1', 'CIO-H2', 'CIO-H2C', 'CIO-D1'].includes(t)));
     assert.ok(items.length > 0, 'a cost or laggard item on page 1');
+    tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
     const out = await store.exportFrameDeck({ kind: 'full' });
     assert.equal(out.kind, 'deck');
     const inv = await slideInventory(wiring.last.pptx!.bytes, lib.JSZip);

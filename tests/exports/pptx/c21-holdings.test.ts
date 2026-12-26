@@ -118,19 +118,40 @@ test('the standard book: one page per client, the view-model\'s rows, columns an
   assert.equal(a.shapes.find((o) => o.name === 'chrome footnote')!.text, [vm.clients[0]!.caption, ...vm.clients[0]!.notes, 'A dash marks a figure that is missing: not available in supplied data.'].join(' '));
 });
 
-test('a 40-row client: sort, three pages, header and Grand Total on each, four merges, a negative Grand Total', async () => {
+test('CR-0035: a short table fills its slide; eighteen funds, two slides before, are one', async () => {
+  const tableOf = async (equity: number, debt: number) => {
+    const { vm } = bigClient(equity, debt);
+    const { inv } = await deckOf((p) => renderC21(p, vm, opts));
+    return inv.slides.map((s) => s.tables[0]!);
+  };
+  const [short] = await tableOf(2, 0);
+  assert.ok(short!.rows[0]!.cells[0]!.runs[0]!.size >= 13, 'two funds: large type');
+  assert.ok(short!.rows.slice(1).every((r) => Math.abs(r.h - 39.6) < 0.02), 'and the greatest row, 0.55 in');
+  // By hand at 9 pt with 3 pt margins: 21 body rows of 16.8 = 352.8 and a header of two lines 27.6, 380.4 of 393.5 pt. With the
+  // rows of 18.72 pt they would need 393.12 + 28.8.
+  const long = await tableOf(18, 0);
+  assert.deepEqual(long.map((t) => t.rows.length), [22]);
+  const h = long[0]!.rows.reduce((a, r) => a + r.h, 0);
+  assert.ok(h > 392 && h <= 393.6, `the table fills the content area (${h.toFixed(1)})`);
+});
+
+test('a 40-row client: sort, three pages, header and Grand Total on each, five merges, a negative Grand Total', async () => {
   const { vm } = bigClient(20, 15);
   const rows = vm.clients[0]!.rows;
   assert.equal(rows.length, 40);
   const { inv, result } = await deckOf((p) => renderC21(p, vm, opts));
-  // Known answer, by hand: header 3 lines (the measured "Current Market Value (Cr.)" in its 74 pt column) =
-  // 3 x 10.8 + 6 = 38.4 pt; every other row one line = 16.8 pt. Room 495 - 101.5 = 393.5; less the header and the
-  // Grand Total, 338.3 pt = 20 rows of 16.8 (336). Body rows 39: page 1 takes 20 (Equity, Mutual Funds, ranks 1 to
-  // 18). W-43b (F4): a continuation page repeats its open asset and product rows, which take two of its 20 rows: page 2
-  // Equity, Mutual Funds repeated, ranks 19 and 20, Debt, Mutual Funds, Debt instruments 1 to 14 (2 + 18); page 3 Debt,
-  // Mutual Funds repeated and the last Debt instrument. Three pages (round one, without the repeats: two, 22 and 21 rows).
+  // CR-0035 (fit.ts; the fixed 9 pt and the measured 16.8 pt rows it replaces were design defaults). By hand at the least size:
+  // header two lines of 9 pt = 28.8 pt, rows 18.72 pt; 393.5 - 28.8 leaves 19 rows, 18 of them body. Body rows 39 and the
+  // repeated asset and product rows (W-43b, F4) need three pages. Spread evenly: page 1 Equity, Mutual Funds, ranks 1 to 13;
+  // page 2 the two repeated, ranks 14 to 20, Debt, Mutual Funds, Debt 1 to 4; page 3 the two repeated and the last 11. At three
+  // pages the type is 12.5 pt: header 2 x 15 + 7.2 = 37.2 pt, and the rows grow to (393.5 - 37.2) / 16 = 22.27 pt.
   assert.equal(result.pages, 3);
-  assert.deepEqual(inv.slides.map((s) => s.tables[0]!.rows.length), [22, 22, 5]);
+  assert.deepEqual(inv.slides.map((s) => s.tables[0]!.rows.length), [17, 17, 15]);
+  for (const s of inv.slides) {
+    const [head, ...rest] = s.tables[0]!.rows;
+    assert.ok(Math.abs(head!.h - 37.2) < 0.02 && rest.every((r) => Math.abs(r.h - 22.27) < 0.02), 'one row height on every page');
+    assert.deepEqual([...new Set(s.tables[0]!.rows.flatMap((r) => r.cells.flatMap((c) => c.runs.map((u) => u.size))))], [12.5]);
+  }
   assert.deepEqual(inv.slides.map((s) => s.shapes.find((o) => o.name === 'chrome title')!.text), ['HOLDINGS (1/3)', 'HOLDINGS (2/3)', 'HOLDINGS (3/3)']);
   assert.deepEqual(inv.slides.map((s) => s.shapes.find((o) => o.name === C21_NAMES.sectionLabel)!.text), ['Sample Client A', 'Sample Client A (continued)', 'Sample Client A (continued)']);
   assert.deepEqual(inv.slides.slice(1).map((s) => [1, 2].map((r) => cellText(s, r, 0))), [['Equity', 'Mutual Funds'], ['Debt', 'Mutual Funds']]);
@@ -142,14 +163,13 @@ test('a 40-row client: sort, three pages, header and Grand Total on each, four m
     assertLint(s);
   }
   // Q-34, sort within product: the instruments were given scrambled; the slide lists them by CMV, highest first.
-  const eqCmv = [...inv.slides[0]!.tables[0]!.rows.slice(3, 21), ...inv.slides[1]!.tables[0]!.rows.slice(3, 5)].map((r) => r.cells[4]!.text);
+  const eqCmv = [...inv.slides[0]!.tables[0]!.rows.slice(3, 16), ...inv.slides[1]!.tables[0]!.rows.slice(3, 10)].map((r) => r.cells[4]!.text);
   assert.deepEqual(eqCmv, Array.from({ length: 20 }, (_x, i) => (0.10 + (20 - i) * 0.01).toFixed(2)));
   assert.equal(cellText(inv.slides[0]!, 3, 0), 'Synthetic Equity Fund 20');
-  // Merges, by hand: page 1 holds Equity ranks 1 to 18: Alpha 1 and 2 (span 2), Beta 3 alone, Alpha 4 to 18 (span 15).
-  // Page 2: Alpha 19 and 20 (span 2: the same label as rank 18 is not merged across the page break), then 14 Debt rows
-  // all Beta (span 14); page 3 the last Debt row alone. Four merged cells (round one: [2, 15] on page 2, no page 3).
-  assert.deepEqual(inv.slides.map(rowSpans), [[2, 15], [2, 14], []]);
-  assert.equal(result.merges.length, 4);
+  // Merges, by hand: page 1 holds Equity ranks 1 to 13: Alpha 1 and 2 (span 2), Beta 3 alone, Alpha 4 to 13 (span 10).
+  // Page 2: Alpha 14 to 20 (span 7: not merged across the page break), then 4 Debt rows all Beta; page 3 the last 11.
+  assert.deepEqual(inv.slides.map(rowSpans), [[2, 10], [7, 4], [11]]);
+  assert.equal(result.merges.length, 5);
   // KI-090, §2.3: every instrument's gain is -0.02 in red; the Grand Total's -0.70 (35 x -0.02) stays white on black.
   const p1 = inv.slides[0]!.tables[0]!;
   assert.equal(p1.rows[3]!.cells[5]!.text, '-0.02');
@@ -161,8 +181,8 @@ test('a 40-row client: sort, three pages, header and Grand Total on each, four m
 });
 
 test('KI-122: a page never ends with a group header; the asset and product rows move with their instruments', async () => {
-  // Equity 16 and Debt 15: by hand the first 20 body rows would end with Debt and its Mutual Funds row (rows 19, 20);
-  // both move, so page 1 holds 18 body rows and page 2 starts with Debt.
+  // Equity 16 and Debt 15: at the least size 18 body rows fit a page (CR-0035); page 1 holds Equity's 18, and page 2 starts
+  // with Debt, whose two group rows never close page 1.
   const { vm } = bigClient(16, 15);
   const { inv } = await deckOf((p) => renderC21(p, vm, opts));
   assert.equal(inv.slides.length, 2);

@@ -9,6 +9,7 @@
 // view-models, the full deck and the workbook (synthetic, invented names).
 // Not here: the Contributors allocation (W-144b) and the worksheet's own percent function (the worksheet lane).
 
+import { tickEverySlide } from '../../helpers/every-slide.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { baseWith } from '../../helpers/full-review.ts';
@@ -67,6 +68,7 @@ function storeOf(id: Fam) {
 /** The full deck (every text, table row and chart, slide by slide) and every workbook cell of the current scope. */
 async function exportsOf(store: ReturnType<typeof storeOf>['store'], saved: ReturnType<typeof storeOf>['saved']): Promise<Out> {
   saved.length = 0;
+  tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
   const r = await store.exportFrameDeck({ kind: 'full' });
   assert.equal((r as { kind: string }).kind, 'deck');
   await store.exportWorkbook();

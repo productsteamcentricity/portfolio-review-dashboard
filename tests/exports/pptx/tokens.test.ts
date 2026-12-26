@@ -34,6 +34,14 @@ test('tokens.json holds the M1.4 contract: the appended colours, the category an
   assert.deepEqual(Object.keys(tokens).slice(0, 7), ['_comment', 'font', 'colour', 'category', 'liquidity', 'ramp', 'type']);
 });
 
+test('CR-0035: deck-tokens.json, the client-ready deck\'s own: four colours and the limits of the fit-to-page helper', () => {
+  const own = JSON.parse(fs.readFileSync(path.join(REPO, 'app', 'src', 'config', 'deck-tokens.json'), 'utf8')) as { colour: Record<string, string>; fit: unknown };
+  assert.deepEqual(own.colour, { darkGround: '#161616', grey50: '#7F7F7F', exitRow: '#FBE5D6', exitAction: '#FDE9D9' });
+  assert.deepEqual(Object.keys(own.colour).filter((k) => k in tokens.colour), [], 'no name of tokens.json is used twice');
+  // points; rows 0.26 to 0.55 in
+  assert.deepEqual(own.fit, { tableMin: 10, tableDenseMin: 9, tableMax: 14, rowMin: 18.72, rowTight: 16.8, rowMax: 39.6, textMin: 12, textMax: 16, chartMin: 9, chartMax: 12 });
+});
+
 const allowed = new Set([...Object.values(tokens.colour), ...tokens.ramp].map((c) => c.slice(1).toUpperCase()));
 
 /** The role of each named text box, and so its size token. */

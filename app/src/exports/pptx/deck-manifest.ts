@@ -10,8 +10,12 @@
 // closing). A component in slide-manifest.json takes its rule from there; a section there that disagrees with the plan
 // (another id, title or number) stops the module from loading (`planDrift`), so the two can never drift apart.
 // manifest.ts is bundled into the page through the deck wiring, so it is read here, never edited (the page stays
-// byte-identical). The order is the design system's default (Q-32, Q-40 "Proceeding on default"), awaiting the owner.
+// byte-identical). SECTIONS is the catalogue: every slide with its title and rule, in the design system's order (Q-32, Q-40).
+// The order of the deck, its divider titles and the slides off by default are the owner's (CR-0035, D285): client-plan.ts,
+// which buildDeckManifest reads. SECTIONS and the two files above stay as they are for a change of order: they are also in the
+// current dashboard's insights bundle (scripts/build-insights-legacy.mjs --check).
 
+import { CLIENT_PLAN, TOGGLES, WITH_REBALANCING_ONLY } from './client-plan.ts';
 import { NOT_BUILT_SLIDES, RENDERED_COMPONENTS, SLIDE_MANIFEST, type SlideManifest } from './manifest.ts';
 
 export type DeckMode = 'RO' | 'RB';
@@ -129,7 +133,29 @@ export function planDrift(m: SlideManifest): string[] {
 /** The refusal text for a drift, or null when plan and manifest agree. Returned to the deck builder, never thrown at import. */
 export function planDriftRefusal(m: SlideManifest): string | null {
   const drift = planDrift(m);
-  return drift.length ? `deck plan and slide-manifest.json disagree: ${drift.join('; ')}` : null;
+  if (drift.length) return `deck plan and slide-manifest.json disagree: ${drift.join('; ')}`;
+  const lost = clientPlanDrift(CLIENT_PLAN);
+  return lost.length ? `deck plan and client-plan.ts disagree: ${lost.join('; ')}` : null;
+}
+
+/** Where the client deck's order (client-plan.ts) and the catalogue disagree: every slide has one place in the order. */
+export function clientPlanDrift(plan: typeof CLIENT_PLAN): string[] {
+  const known = SECTIONS.flatMap((s) => s.slides.map((x) => x.id));
+  const placed = plan.flatMap((s) => s.slides);
+  return [
+    ...plan.filter((s) => !SECTIONS.some((x) => x.id === s.id)).map((s) => `section ${s.id} is not in the deck plan`),
+    ...known.filter((id) => !placed.includes(id)).map((id) => `${id} has no place in the client deck`),
+    ...placed.filter((id, i) => !known.includes(id) || placed.indexOf(id) !== i).map((id) => `${id} is unknown or has two places in the client deck`),
+  ];
+}
+
+/** The sections of the client deck: the catalogue's rules and slides in the order and under the titles of client-plan.ts. */
+function clientSections(mode: DeckMode): SectionDef[] {
+  const slideOf = new Map(SECTIONS.flatMap((s) => s.slides.map((x) => [x.id, x] as const)));
+  return CLIENT_PLAN.map(({ id, title, slides }) => ({
+    ...(SECTIONS.find((s) => s.id === id) as SectionDef), title,
+    slides: slides.filter((x) => mode === 'RB' || !WITH_REBALANCING_ONLY.includes(x)).map((x) => slideOf.get(x) as SlideDef),
+  })).filter((s) => s.modes.includes(mode));
 }
 
 /** The rule of a component: slide-manifest.json's when it lists the component, else the plan's. */
@@ -166,6 +192,8 @@ export type DeckSlide = {
   reason: string | null;
   /** A renderer exists in this build. */
   built: boolean;
+  /** False for an analyst toggle: in a deck only when ticked (CR-0035). */
+  byDefault: boolean;
 };
 
 export type DeckSection = {
@@ -187,16 +215,16 @@ export function buildDeckManifest(facts: DeckFacts): DeckManifest {
   const sections: DeckSection[] = [];
   const slides: DeckSlide[] = [];
   const rendered = facts.rendered ?? RENDERED_COMPONENTS;
-  for (const def of SECTIONS.filter((s) => s.modes.includes(facts.mode))) {
+  for (const def of clientSections(facts.mode)) {
     const own: DeckSlide[] = def.slides.map((s) => {
       const status = ruleOf(SLIDE_MANIFEST, s) === 'always' ? ({ present: true } as DataStatus) : (Object.hasOwn(facts.data, s.id) ? facts.data[s.id] : undefined);
       const present = status?.present === true;
       const reason = present ? null : (status && !status.present && status.reason.trim() !== '' ? status.reason : REASON_NOT_STATED);
-      return { id: s.id, component: s.id.split(':')[0] as string, section: def.id, title: s.title, role: s.role, position: 0, dataPresent: present, reason, built: isBuilt(s.id, rendered) };
+      return { id: s.id, component: s.id.split(':')[0] as string, section: def.id, title: s.title, role: s.role, position: 0, dataPresent: present, reason, built: isBuilt(s.id, rendered), byDefault: !TOGGLES.includes(s.id) };
     });
     const hasContent = own.some((s) => s.role === 'content' && s.dataPresent);
     const list: DeckSlide[] = def.divider
-      ? [{ id: `C-03:${def.id}`, component: 'C-03', section: def.id, title: def.title, role: 'divider', position: 0, dataPresent: hasContent, reason: hasContent ? null : REASON_EMPTY_SECTION, built: true }, ...own]
+      ? [{ id: `C-03:${def.id}`, component: 'C-03', section: def.id, title: def.title, role: 'divider', position: 0, dataPresent: hasContent, reason: hasContent ? null : REASON_EMPTY_SECTION, built: true, byDefault: true }, ...own]
       : own;
     sections.push({ id: def.id, title: def.title, order: sections.length + 1, hasContent, downloadable: def.downloadable, slides: list });
     slides.push(...list);

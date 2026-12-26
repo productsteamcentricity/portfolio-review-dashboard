@@ -1,0 +1,70 @@
+// The deck of a book of tests/fixtures/deck-books.ts, through the real store and the Node wiring, as an analyst who uploads the
+// base file, accepts it and downloads: nothing ticked or unticked (the page as it opens). The page's embedded blocks are the
+// committed reference data, so the month's Market Update, the MF Analysis and the cost ratios are there as in the browser.
+// The Office file is read as zip/XML; PowerPoint is never started.
+
+import { createStore, deckInputsOf, type DeckDownload, type Store } from '../../app/src/ui/store.ts';
+import { ymdToDay } from '../../app/src/engine/dates.ts';
+import { bookBytes } from '../fixtures/make-books.ts';
+import type { DeckBook } from '../fixtures/deck-books.ts';
+import { loadSheetJS } from './sheetjs.ts';
+import { loadPptxGenJS } from './pptxgenjs.ts';
+import { memoryPrefs } from './sample-review.ts';
+import { acknowledgeAllCatalogue } from './catalogue-ack.ts';
+import { FILE_BLOCK_TEXT, NODE_BUILD, nodeWiring, type NodeWiring } from './node-wiring.ts';
+import { pageLogos } from './two-families.ts';
+import { planned } from './rebalancing-plan.ts';
+import { tickEverySlide } from './every-slide.ts';
+import { slideInventory, type SlideInventory } from './slide-inventory.ts';
+import { deckPlanOf, type DeckPlan } from '../../app/src/views/deck-picker-vm.ts';
+
+/** The page's blocks, as the browser finds them (data/refdata.ts reads the document). */
+export function withPageBlocks(): void {
+  (globalThis as unknown as { document: unknown }).document = {
+    getElementById: (id: string) => { const t = FILE_BLOCK_TEXT(id); return t === null ? null : { textContent: t }; },
+  };
+}
+
+export function storeOf(b: DeckBook, w: NodeWiring): Store {
+  withPageBlocks();
+  const logos = pageLogos();
+  const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos });
+  store.dispatch({ type: 'logo', logo: logos[0]! });
+  store.dispatch({ type: 'file-picked', fileName: `deck-${b.id}.xlsx`, bytes: bookBytes(loadSheetJS(), b.book) });
+  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30)! });
+  if (store.get().upload.stage !== 'review') throw new Error(`${b.id}: the base file was not accepted`);
+  acknowledgeAllCatalogue(store, { earlierCards: false });
+  return store;
+}
+
+/** `ofSlide`: the plan id of every slide of the file, in file order. */
+export type BookDeck = { book: DeckBook; bytes: Uint8Array; inv: SlideInventory; slideIds: string[]; ofSlide: string[]; plan: DeckPlan; store: Store };
+
+const wiringOf = (channel: 'preview' | 'release'): NodeWiring => nodeWiring({ ...NODE_BUILD, channel } as typeof NODE_BUILD);
+
+type DeckOpts = { channel?: 'preview' | 'release'; download?: DeckDownload; toggles?: boolean };
+async function deckOfStore(book: DeckBook, store: Store, w: NodeWiring, opts: DeckOpts): Promise<BookDeck> {
+  if (opts.toggles) tickEverySlide(store);
+  const out = await store.exportFrameDeck(opts.download ?? { kind: 'full' });
+  if (out.kind !== 'deck') throw new Error(`${book.id}: no deck (${JSON.stringify(out)})`);
+  const bytes = w.last.pptx!.bytes;
+  const ofSlide = w.last.pptx!.numbering!.flatMap((n) => Array<string>(n.pages).fill(n.id));
+  return { book, bytes, inv: await slideInventory(bytes, loadPptxGenJS().JSZip as never), slideIds: out.slideIds, ofSlide, plan: deckPlanOf(deckInputsOf(store.get(), 'compute')!), store };
+}
+
+/** The default client deck of a book, on the preview channel or (`channel: 'release'`) the release channel; `toggles`: every
+ * slide the analyst can tick is ticked. */
+export function deckOfBook(b: DeckBook, opts: DeckOpts = {}): Promise<BookDeck> {
+  const w = wiringOf(opts.channel ?? 'preview');
+  return deckOfStore(b, storeOf(b, w), w, opts);
+}
+
+/** The With Rebalancing deck of the rebalancing tests' synthetic family and plan (tests/helpers/rebalancing-plan.ts). */
+export function rebalancingDeck(opts: DeckOpts = {}): Promise<BookDeck> {
+  const w = wiringOf(opts.channel ?? 'preview');
+  withPageBlocks();
+  const store = planned(w);
+  store.dispatch({ type: 'review-mode', mode: 'RB' });
+  return deckOfStore({ id: 'rebalancing', title: 'a family with a rebalancing plan', holdings: store.get().review!.holdings.length, members: 2, distributors: 2, book: [] }, store, w, opts);
+}

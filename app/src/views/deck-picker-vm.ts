@@ -39,7 +39,7 @@ import type { PerformanceResult } from '../engine/returns/performance.ts';
 import type { OverviewVM } from './overview-vm.ts';
 import type { ReturnsVM } from './returns-vm.ts';
 import { buildDeckManifest, isBuilt, REASON_EMPTY_SECTION, type DataStatus, type DeckManifest, type DeckMode } from '../exports/pptx/deck-manifest.ts';
-import { buildPicker, REASON_NOT_BUILT, resolveSelection, type PickerState, type PickerVM, type Selection, type SelectionRequest } from '../exports/pptx/deck-picker.ts';
+import { buildPicker, REASON_NOT_BUILT, resolveSelection, type PickerState, type PickerVM, type Selection, tickedToggles, type SelectionRequest } from '../exports/pptx/deck-picker.ts';
 import { buildPerformanceVM, type PerformanceVM } from './performance.ts';
 import { computeHoldingsSheets } from '../engine/aggregate/holdings-sheet.ts';
 import { PREVIEW_MARKER } from './overview.ts';
@@ -552,7 +552,13 @@ export type DeckPickerScreenVM = {
   gate: ReviewGate;
 };
 
-/** The picks in force: the analyst's, else the defaults (every selectable slide). */
+/** CR-0035: the toggles the analyst ticked, for a full or a section request; nothing when none is. */
+export function withToggles(plan: DeckPlan, picks: readonly string[] | null): { include?: string[] } {
+  const include = tickedToggles(plan.manifest, picks);
+  return include.length ? { include } : {};
+}
+
+/** The picks in force: the analyst's, else the defaults (every selectable slide that is on by default). */
 export function effectivePicks(plan: DeckPlan, picks: readonly string[] | null): string[] {
   return picks === null ? [...plan.picker.defaultSelection] : [...picks];
 }
@@ -607,9 +613,9 @@ export function deckPickerScreen(plan: DeckPlan, inp: { overview: OverviewVM; pi
     };
   };
   const downloads: DeckDownloadVM[] = [
-    download('full', 'Download the full deck (PowerPoint)', 'Preparing the full deck', { scope: 'full' }, { kind: 'full' }),
+    download('full', 'Download the full deck (PowerPoint)', 'Preparing the full deck', { scope: 'full', ...withToggles(plan, inp.picks) }, { kind: 'full' }),
     download('picked', 'Download the selected slides (PowerPoint)', 'Preparing the selected slides', { scope: 'picked', ids: picks }, { kind: 'picked' }),
-    ...plan.picker.downloads.map((d) => download(`section:${d.sectionId}`, `Download ${d.title} (PowerPoint)`, `Preparing ${d.title}`, { scope: 'section', sectionId: d.sectionId }, { kind: 'section', title: d.title })),
+    ...plan.picker.downloads.map((d) => download(`section:${d.sectionId}`, `Download ${d.title} (PowerPoint)`, `Preparing ${d.title}`, { scope: 'section', sectionId: d.sectionId, ...withToggles(plan, inp.picks) }, { kind: 'section', title: d.title })),
   ];
   const gaps = new Map<string, string[]>();
   for (const s of plan.manifest.slides) {

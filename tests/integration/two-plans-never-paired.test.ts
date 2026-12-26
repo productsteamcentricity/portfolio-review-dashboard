@@ -8,6 +8,7 @@
 // benchmark 8.00 (1.60 in the "below both" case). Invented names; Delta is a scheme the Regular block carries only as a
 // Direct plan (read 'regular', its own scheme).
 
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { baseWith } from '../helpers/full-review.ts';
@@ -87,6 +88,7 @@ async function run(rows: unknown[], mon: Mon, exportAt?: 'family' | number): Pro
   });
   if (exportAt === undefined) return { scopes, deck: '', book: '' };
   if (exportAt !== 'family') store.dispatch({ type: 'scope-picked', key: keys[exportAt + 1]! });
+  tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
   await store.exportFrameDeck({ kind: 'full' });
   await store.exportWorkbook();
   const inv = await slideInventory(saved.find((s) => s.kind === 'pptx')!.bytes, loadPptxGenJS().JSZip as never);

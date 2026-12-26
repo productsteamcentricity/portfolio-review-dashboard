@@ -155,10 +155,10 @@ describe('W-175: the screen deck carries C-25 as section 9 shows it', () => {
     const inp = { ...deckInputsOf(st)!, irrReturns: null };
     assert.deepEqual(inp.cost!.choice, st.cost, 'the deck reads the choices of section 9');
     const lib = loadPptxGenJS();
-    const deck = await buildScreenDeck({ ...inp, cost: { choice: st.cost, erTable: TABLE } }, { scope: 'section', sectionId: 'annexure' }, { logo: null, now: () => '2026-12-17T00:00:00.000Z' }, lib);
+    const deck = await buildScreenDeck({ ...inp, cost: { choice: st.cost, erTable: TABLE } }, { scope: 'section', sectionId: 'annexure', include: ['C-25'] }, { logo: null, now: () => '2026-12-17T00:00:00.000Z' }, lib);
     assert.equal(deck.kind, 'deck');
     if (deck.kind !== 'deck') return;
-    assert.deepEqual(deck.slideIds, ['C-25', 'C-05'], 'a section deck: C-25 and the disclaimer');
+    assert.deepEqual(deck.slideIds, ['C-22', 'C-25', 'C-05'], 'a section deck: Performance, C-25 (ticked, CR-0035) and the disclaimer');
     const inv = await slideInventory(deck.bytes, lib.JSZip);
     const vm = buildCostVM(portfolioCost(st.review!.holdings, st.cost, TABLE));
     const cost = inv.slides.find((x) => x.tables.some((t) => t.name === 'C-25 table'))!;

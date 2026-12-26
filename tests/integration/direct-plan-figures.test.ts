@@ -12,6 +12,7 @@
 // quality "could not be assessed" when the two files' dates differ. The evidence fingerprint of PERF-06 changes where a
 // Direct fund's figures replace the Regular ones (an analyst's edit then shows "evidence changed", by design).
 
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -89,6 +90,7 @@ async function load(book: { rows?: readonly unknown[]; bytes?: Uint8Array; irr?:
   const quants = (hs: Holding[], key: string) => portfolioQuants(hs, perf, { scope: key as never, risk: null, perfCoversMore: true });
   const perf06 = (key: string): Array<{ share: number; text: string }> => comp(key).shown.filter((o) => o.observation.ruleId === 'PERF-06').map((o) => ({ share: o.observation.affectedShare as number, text: o.observation.evidence.map((e) => String(e.value)).join(' ; ') }));
   const files = async (): Promise<{ deck: string[]; book: string }> => {
+    tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
     await store.exportFrameDeck({ kind: 'full' });
     await store.exportWorkbook();
     const d = saved.find((s) => s.kind === 'pptx')!;

@@ -115,13 +115,13 @@ describe('C-46 to C-49 on sweep-1', () => {
     const ids = plan.manifest.sections.flatMap((s) => s.slides.map((x) => ({ id: x.id, sec: s.id, included: x.dataPresent })));
     const at = (id: string) => ids.find((x) => x.id === id)!;
     assert.equal(at('C-46').sec, 'holdings-performance'); assert.equal(at('C-49').sec, 'holdings-performance');
-    assert.equal(at('C-48').sec, 'analytics-overlap'); assert.equal(at('C-47').sec, 'annexure');
+    assert.equal(at('C-48').sec, 'holdings-performance'); assert.equal(at('C-47').sec, 'annexure');
     for (const pid of STAGE2_IDS) {
       const vm = cioStage2PageVM(bundle, pid, cioStateOf(store.get()));
       assert.equal(at(C46_IDS[pid]).included, !vm.nothingOnly, pid);
     }
     const order = ids.map((x) => x.id);
-    assert.ok(order.indexOf('C-16:current') < order.indexOf('C-48') && order.indexOf('C-22') < order.indexOf('C-46') && order.indexOf('C-25') < order.indexOf('C-47'));
+    assert.ok(order.indexOf('C-16:current') < order.indexOf('C-48') && order.indexOf('C-17:current') < order.indexOf('C-46') && order.indexOf('C-25') < order.indexOf('C-47'));
     assert.ok(buildDeckManifest({ mode: 'RB', data: {} }).sections.some((s) => s.slides.some((x) => x.id === 'C-46')), 'in both review modes');
   });
 });

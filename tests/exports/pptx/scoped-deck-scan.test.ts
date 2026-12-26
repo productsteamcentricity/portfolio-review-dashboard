@@ -26,6 +26,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { tickEverySlide } from '../../helpers/every-slide.ts';
 import type { Store } from '../../../app/src/ui/store.ts';
 import { createStore, deckInputsOf, deckSourceOf, scopeKeys } from '../../../app/src/ui/store.ts';
 import { bookRow } from '../../helpers/lookthrough.ts';
@@ -138,6 +139,7 @@ async function session(familyLabel: string | null, withSections: boolean): Promi
     store.dispatch({ type: 'scope-picked', key: sc.key });
     assert.equal(store.get().scopeKey, sc.key);
     acknowledgeAllCatalogue(store);
+    tickEverySlide(store); // CR-0035: the scan reads every slide, the analyst toggles too
     decks.push(await made(store, w, sc.name, 'full', () => store.exportFrameDeck({ kind: 'full' }) as never));
     if (!withSections) continue;
     const plan = deckPlanOf(deckInputsOf(store.get())!);
@@ -236,7 +238,8 @@ describe('W-118c: a deck made for one client or one adviser holds nothing of ano
     // live, and the analytics section is offered: 3. W-185: its SWOT has a sentence, so the observations section is offered too: 4
     // CR-0020 (the eight further CIO pages, drawn at every scope): an adviser's holdings and performance section now carries a
     // CIO page with a line ticked by default (C-46, fund quality and risk), so it is offered: 5
-    assert.deepEqual(['family', 'Alpha', 'Beta', 'Gamma', 'East', 'West'].map(per), [6, 5, 5, 4, 5, 5]);
+    // CR-0035: the owner's sections (Portfolio Update, Portfolio Holdings & Analytics, Annexure): the family 3, every other scope the first 2
+    assert.deepEqual(['family', 'Alpha', 'Beta', 'Gamma', 'East', 'West'].map(per), [3, 2, 2, 2, 2, 2]);
   });
 
   for (const which of ['typed', 'untyped'] as const) {
@@ -361,7 +364,7 @@ describe('W-118c: the allocation slides are unavailable at a scope (D24, R_C08_S
             assert.equal(row.dataPresent, true, `${id} at the family`);
             assert.ok(d.slideIds.includes(id), `${id} is in the family deck`);
             assert.equal(entry.state, 'selectable');
-            assert.ok(offered, `${id} is offered at the family`);
+            assert.equal(offered, id !== 'C-09', `${id} is offered at the family (CR-0035: C-09 is an analyst toggle, in the section when ticked)`);
           } else {
             assert.equal(row.dataPresent, false, `${sc.name}: ${id} has no data`);
             assert.equal(row.reason, REASONS[id], `${sc.name}: ${id} reason`);

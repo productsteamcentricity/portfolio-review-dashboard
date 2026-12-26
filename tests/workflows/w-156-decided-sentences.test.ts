@@ -3,6 +3,7 @@
 // 2026; he can overturn them; ticket check 29's binding amendments) and the scan's four forms (D163 (5), in
 // w-115d1b-scan.test.ts). The words are decided: each is pinned whole. Every case is chosen by data, never by matching words.
 // All names and figures invented. Run in Asia/Kolkata and in UTC: the dates print the same.
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Holding } from '../../app/src/model/holding.ts';
@@ -262,6 +263,7 @@ async function deckLines(id: string, dir: string, book: unknown[]): Promise<Reco
   for (const scope of ['family', ...st.review.clients.map((c) => `client:${c.id}`)]) {
     if (scope !== 'family') store.dispatch({ type: 'scope-picked', key: scope } as never);
     saved.length = 0;
+    tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
     await store.exportFrameDeck({ kind: 'full' });
     const deck = saved.find((s) => s.kind === 'pptx')!;
     const inv = await slideInventory(deck.bytes, loadPptxGenJS().JSZip as never);

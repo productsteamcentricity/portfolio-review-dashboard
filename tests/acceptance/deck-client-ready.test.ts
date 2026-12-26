@@ -1,0 +1,242 @@
+// covers: AC-20 E-73 E-74 U-45 U-46 U-49
+// CR-0035: the client-ready checks (tests/helpers/deck-checks.ts) on every slide type the exported deck can hold, over the three
+// synthetic books of tests/fixtures/deck-books.ts (small, large, a multi-member family) and a With Rebalancing deck, on the
+// release channel, by default and with every analyst toggle ticked; and the default slide list of each book, by hand.
+//
+// A check is never weakened for today's deck. What fails today is in EXPECTED_GAPS, one line per slide type and check, with the
+// batch of the programme that closes it and the number of places that fail over the eight decks; the test compares list and
+// numbers exactly, so a gap that is closed must leave the list and a new one, of a listed kind too, fails. OBJECT_CEILING is today's largest count per slide type and is exact too: it can only be lowered.
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DECK_BOOKS, familyBook, largeBook, smallBook } from '../fixtures/deck-books.ts';
+import { deckOfBook, rebalancingDeck, type BookDeck } from '../helpers/deck-books-run.ts';
+import { checkSlide, footnoteLines, objectCount, type CheckId, type Finding } from '../helpers/deck-checks.ts';
+import { loadPptxGenJS } from '../helpers/pptxgenjs.ts';
+import type { Slide } from '../helpers/slide-inventory.ts';
+
+/** The batches of the programme (CR-0035): B3 cover, dividers, market slides, closing; B4 allocation and analytics slides; B5 tables,
+ * holdings, performance; B6 commentary; B7 rebalancing and acceptance. */
+type Batch = 'B3' | 'B4' | 'B5' | 'B6' | 'B7';
+
+const EXPECTED_GAPS: ReadonlyArray<readonly [id: string, check: CheckId, closes: Batch, count: number]> = [
+  ['C-04', 'dash', 'B3', 24], // a dash
+  ['C-05', 'dash', 'B3', 8], // a dash
+  ['C-07', 'dash', 'B6', 24], // a dash
+  ['C-07', 'difference', 'B6', 8], // "pp" or "percentage points"
+  ['C-07', 'footnote', 'B6', 30], // more than two lines
+  ['C-07', 'internal', 'B6', 62], // a pointer to what the deck lacks
+  ['C-08', 'internal', 'B4', 6], // coverage diagnostics
+  ['C-11', 'internal', 'B4', 8], // "Family." as a scope label
+  ['C-12', 'dash', 'B5', 40], // a dash
+  ['C-12', 'internal', 'B5', 8], // "More notes in the slide notes"
+  ['C-12', 'notes', 'B5', 8], // notes printed for the analyst
+  ['C-13', 'difference', 'B6', 2], // "pp" or "percentage points"
+  ['C-13', 'internal', 'B6', 4], // "Family." as a scope label
+  ['C-14', 'internal', 'B6', 2], // "Family." as a scope label
+  ['C-15:current', 'footnote', 'B4', 28], // more than two lines
+  ['C-15:current', 'internal', 'B4', 1000], // "Family." as a scope label
+  ['C-15:post', 'footnote', 'B7', 8], // more than two lines
+  ['C-15:post', 'internal', 'B7', 332], // "Family." as a scope label
+  ['C-16:current', 'footnote', 'B4', 92], // more than two lines
+  ['C-16:current', 'internal', 'B4', 16], // "Family." as a scope label
+  ['C-16:post', 'footnote', 'B7', 16], // more than two lines
+  ['C-16:post', 'internal', 'B7', 4], // "Family." as a scope label
+  ['C-17:current', 'footnote', 'B4', 72], // more than two lines
+  ['C-17:current', 'internal', 'B4', 392], // "Family." as a scope label
+  ['C-17:current', 'notes', 'B4', 22], // notes printed for the analyst
+  ['C-17:post', 'footnote', 'B7', 6], // more than two lines
+  ['C-17:post', 'internal', 'B7', 16], // "More notes in the slide notes"
+  ['C-17:post', 'notes', 'B7', 2], // notes printed for the analyst
+  ['C-18', 'internal', 'B4', 8], // "Family." as a scope label
+  ['C-19', 'dash', 'B5', 422], // a dash
+  ['C-19', 'internal', 'B5', 50], // "Family." as a scope label
+  ['C-20:current', 'dash', 'B4', 11], // a dash
+  ['C-20:current', 'internal', 'B4', 20], // "Family." as a scope label
+  ['C-21', 'dash', 'B5', 126], // a dash
+  ['C-21', 'footnote', 'B5', 10], // more than two lines
+  ['C-22', 'dash', 'B5', 160], // a dash
+  ['C-23', 'dash', 'B7', 14], // a dash
+  ['C-24', 'difference', 'B5', 98], // "pp" or "percentage points"
+  ['C-24', 'internal', 'B5', 8], // "Family." as a scope label
+  ['C-26', 'dash', 'B7', 5], // a dash
+  ['C-27', 'dash', 'B7', 12], // a dash
+  ['C-40', 'dash', 'B7', 36], // a dash
+  ['C-40', 'difference', 'B7', 7], // "pp" joined to the figure
+  ['C-40', 'internal', 'B7', 1], // "More notes in the slide notes"
+  ['C-40', 'notes', 'B7', 1], // notes printed for the analyst
+  ['C-44', 'internal', 'B6', 14], // "Family." as a scope label
+  ['C-45', 'internal', 'B4', 130], // a "Reading" label
+  ['C-46', 'internal', 'B6', 142], // a "Reading" label
+  ['C-47', 'internal', 'B6', 18], // "Family." as a scope label
+  ['C-48', 'internal', 'B6', 6], // "Family." as a scope label
+  ['C-49', 'internal', 'B6', 4], // "Family." as a scope label
+];
+/** Only ever lowered. */
+const EXPECTED_GAP_COUNT = 51;
+
+/** Plan ids that no deck here holds, so no check above has read them and they have no object ceiling. C-34 to C-38 and C-50 to C-53
+ * are built, but these books have no data or tick for them; the others are not built. A type leaves this list when a deck holds it. */
+const NOT_EXERCISED: readonly string[] = [
+  'C-20:proposed', 'C-24:tree', 'C-30', 'C-31', 'C-32', 'C-33', 'C-34', 'C-35', 'C-36', 'C-37',
+  'C-38', 'C-39', 'C-41', 'C-42', 'C-43', 'C-50', 'C-51', 'C-52', 'C-53',
+];
+
+/** The most objects a slide of the type has, the layout's own (title band, rule, foot band, logo) among them. */
+const OBJECT_CEILING: Readonly<Record<string, number>> = {
+  'C-01': 4, 'C-02': 6, 'C-03': 6, 'C-04': 21, 'C-05': 7, 'C-06': 5, 'C-07': 63, 'C-08': 30, 'C-09': 12,
+  'C-10': 12, 'C-11': 22, 'C-12': 8, 'C-13': 17, 'C-14': 17, 'C-15': 37, 'C-16': 37, 'C-17': 14, 'C-18': 51,
+  'C-19': 8, 'C-20': 21, 'C-21': 10, 'C-22': 9, 'C-23': 8, 'C-24': 15, 'C-25': 19, 'C-26': 9, 'C-27': 8,
+  'C-28': 8, 'C-29': 17, 'C-40': 21, 'C-44': 15, 'C-45': 24, 'C-46': 64, 'C-47': 50, 'C-48': 35, 'C-49': 44,
+};
+
+const component = (id: string): string => id.split(':')[0]!;
+const DECKS = (() => {
+  let p: Promise<BookDeck[]> | null = null;
+  return () => (p ??= (async () => {
+    const out: BookDeck[] = [];
+    for (const toggles of [false, true]) {
+      for (const book of DECK_BOOKS) out.push(await deckOfBook(book(), { channel: 'release', toggles }));
+      out.push(await rebalancingDeck({ channel: 'release', toggles }));
+    }
+    return out;
+  })());
+})();
+
+/** The components of a deck with the pages each takes, in file order: "C-04 x8". */
+const outline = (d: BookDeck): string => d.slideIds.map((id) => {
+  const n = d.ofSlide.filter((x) => x === id).length;
+  return n === 1 ? id : `${id} x${n}`;
+}).join(', ');
+
+describe('the books', () => {
+  test('three synthetic books: under five holdings; over fifty with PMS, AIF and bonds; a family of several members', () => {
+    const [small, large, family] = [smallBook(), largeBook(), familyBook()];
+    assert.deepEqual(DECK_BOOKS.map((b) => b().id), ['small', 'large', 'family']);
+    for (const b of [small, large, family]) assert.equal(b.book.length, b.holdings, b.id);
+    assert.ok(small.holdings < 5);
+    assert.ok(large.holdings > 50);
+    const members = (b: typeof small): number => new Set(b.book.map((r) => r.client)).size;
+    assert.equal(members(family), family.members);
+    assert.ok(family.members >= 3);
+    for (const b of [small, large, family]) for (const r of b.book) assert.match(String(r.client), /^Sample /, 'a member is synthetic by name');
+  });
+});
+
+describe('the default deck: the owner\'s slides in his order, one divider per section', () => {
+  test('the outline of each book, by hand from the order of CR-0035', async () => {
+    const [small, large, family, plan] = await DECKS();
+    assert.equal(outline(small!), 'C-01, C-02, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-11, C-24, C-19 x2, C-44, C-03:holdings-performance, C-21, C-15:current x2, C-16:current x2, C-17:current, C-46, C-03:annexure, C-22 x2, C-47, C-05, C-06');
+    assert.equal(outline(large!), 'C-01, C-02, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45 x3, C-24, C-19 x10, C-44, C-03:holdings-performance, C-21 x5, C-15:current x2, C-16:current x2, C-48 x3, C-17:current x8, C-46 x4, C-49 x2, C-03:annexure, C-22 x6, C-47 x4, C-05, C-06');
+    assert.equal(outline(family!), 'C-01, C-02, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45 x2, C-24, C-19 x8, C-44, C-03:holdings-performance, C-21 x3, C-15:current x2, C-16:current x2, C-17:current x2, C-46 x2, C-03:annexure, C-22 x5, C-47 x2, C-05, C-06');
+    // C-46 to C-49 are here by their own lines, some ticked by default, as before CR-0035
+    // C-13 and C-14 are in this one because the rebalancing tests' family ticks the earlier cards in section 3
+    assert.equal(outline(plan!), 'C-01, C-02, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45 x2, C-24, C-19 x5, C-44, C-13 x2, C-14, C-03:holdings-performance, C-21 x2, C-15:current x2, C-16:current x2, C-17:current, C-46 x2, C-03:rebalancing, C-27, C-15:post x2, C-16:post x2, C-17:post, C-03:annexure, C-22 x7, C-23 x2, C-47 x2, C-05, C-06');
+  });
+
+  test('the dividers\' titles, in order', async () => {
+    const plan = (await DECKS())[3]!;
+    assert.deepEqual(plan.inv.slides.flatMap((s) => s.shapes.filter((x) => x.name === 'C-03 divider title').map((x) => x.text)),
+      ['Market Update', 'Portfolio Update', 'Portfolio Holdings & Analytics', 'Rebalancing Opportunities', 'Annexure']);
+  });
+});
+
+describe('the client-ready checks', () => {
+  test('every slide of every deck: what fails is the list of expected gaps, line for line', async () => {
+    const found = new Map<string, { count: number; first: string }>();
+    for (const d of await DECKS()) {
+      d.inv.slides.forEach((s, i) => {
+        const id = d.ofSlide[i]!;
+        const ceiling = OBJECT_CEILING[component(id)];
+        assert.ok(ceiling !== undefined, `${id} has no object ceiling`);
+        for (const f of checkSlide(s, id, ceiling)) {
+          const have = found.get(`${f.id} ${f.check}`) ?? { count: 0, first: `${d.book.id} slide ${f.page}: ${f.detail}` };
+          found.set(`${f.id} ${f.check}`, { ...have, count: have.count + f.count });
+        }
+      });
+    }
+    const known = new Map(EXPECTED_GAPS.map(([id, check, , count]) => [`${id} ${check}`, count]));
+    assert.deepEqual([...found].filter(([k]) => !known.has(k)).map(([k, v]) => `${k} ${v.count} | ${v.first}`), [], 'a new failure: fix the slide, do not list it');
+    assert.deepEqual([...known.keys()].filter((k) => !found.has(k)), [], 'a gap that is closed: take its line out of EXPECTED_GAPS and lower the count');
+    assert.deepEqual([...found].filter(([k, v]) => known.get(k) !== v.count).map(([k, v]) => `${k}: ${v.count} places, ${known.get(k)} in the list`), [], 'more places: fix the slide; fewer: lower the number in the list');
+    assert.equal(known.size, EXPECTED_GAPS.length, 'one line per slide type and check');
+    assert.equal(EXPECTED_GAPS.length, EXPECTED_GAP_COUNT);
+  });
+
+  test('the slide types no deck here holds are named: they are not checked', async () => {
+    const decks = await DECKS();
+    const plan = new Set(decks.flatMap((d) => d.plan.manifest.slides.map((s) => s.id)));
+    const seen = new Set(decks.flatMap((d) => d.ofSlide));
+    assert.deepEqual([...plan].filter((id) => !seen.has(id)).sort(), [...NOT_EXERCISED].sort());
+  });
+
+  test('the object ceilings are the largest counts of these decks: a slide with fewer objects lowers its ceiling', async () => {
+    const most: Record<string, number> = {};
+    for (const d of await DECKS()) d.inv.slides.forEach((s, i) => { const c = component(d.ofSlide[i]!); most[c] = Math.max(most[c] ?? 0, objectCount(s)); });
+    assert.deepEqual(most, { ...OBJECT_CEILING });
+  });
+
+  test('the release deck shows no preview marker in any part of the file; a deck of the preview channel fails the check', async () => {
+    const preview = await deckOfBook(smallBook());
+    const at = preview.ofSlide.indexOf('C-06');
+    assert.deepEqual(checkSlide(preview.inv.slides[at]!, 'C-06', 99).map((f) => f.check), ['internal']);
+    const release = (await DECKS())[0]!;
+    const zip = await loadPptxGenJS().JSZip.loadAsync(release.bytes);
+    for (const [name, f] of Object.entries(zip.files)) if (!f.dir && /\.(?:xml|rels)$/.test(name)) assert.doesNotMatch(await f.async('string'), /preview build|not for client use/i, name);
+  });
+});
+
+describe('the checks themselves: a slide doctored for each', () => {
+  type ShapeEdit = Partial<Slide['shapes'][number]>;
+  /** The closing slide of the small book, which passes every check, with one shape changed and other parts replaced. */
+  const doctored = async (edit: ShapeEdit, over: Partial<Slide> = {}): Promise<Finding[]> => {
+    const d = (await DECKS())[0]!;
+    const s = structuredClone(d.inv.slides[d.ofSlide.indexOf('C-06')]!);
+    Object.assign(s.shapes.find((x) => x.name === 'C-06 closing text')!, edit);
+    return checkSlide({ ...s, ...over }, 'C-21', 12);
+  };
+  const run = { text: '', size: 8, font: 'Cambria', colour: '6B6B6B', alpha: null, bold: false, italic: true, superscript: false };
+  const footnote = (text: string): ShapeEdit => ({ kind: 'shape', text, runs: [{ ...run, text }], x: 13, y: 498, w: 931, h: 19, insets: [0, 0, 0, 0] });
+
+  test('the slide as it is passes', async () => assert.deepEqual(await doctored({}), []));
+  test('a footnote: two lines pass, three fail', async () => {
+    // 8 pt Cambria: "word " is about 21 pt wide, so 931 pt hold 43 to 45 of them
+    assert.deepEqual(await doctored(footnote('word '.repeat(80).trim())), []);
+    assert.deepEqual((await doctored(footnote('word '.repeat(110).trim()))).map((f) => [f.check, f.detail]), [['footnote', '3 lines']]);
+    assert.deepEqual((await doctored(footnote('one\ntwo\nthree'))).map((f) => f.check), ['footnote'], 'line breaks count');
+    // upright black text is a footnote by its name, or by its place in the band above the foot band
+    const plain = { ...footnote('one\ntwo\nthree'), runs: [{ ...run, italic: false, colour: '000000', text: 'one\ntwo\nthree' }] };
+    assert.deepEqual((await doctored(plain)).map((f) => f.check), ['footnote'], 'by place');
+    assert.deepEqual((await doctored({ ...plain, y: 300, name: 'C-21 footnote' })).map((f) => f.check), ['footnote'], 'by name');
+    assert.deepEqual(await doctored({ ...plain, y: 300 }), [], 'a text elsewhere is not one');
+    const s = structuredClone((await DECKS())[0]!.inv.slides[0]!);
+    assert.equal(footnoteLines(s), 0, 'the cover has none');
+  });
+  test('a chart\'s series names are read, and a finding counts its places', async () => {
+    const d = (await DECKS())[0]!;
+    const chart = d.inv.slides.flatMap((s) => s.charts).find((c) => /<c:ser>[\s\S]*?<c:tx>[\s\S]*?<c:v>[^<]+<\/c:v>/.test(c.xml))!;
+    const named = (name: string) => ({ ...chart, xml: chart.xml.replace(/(<c:ser>[\s\S]*?<c:tx>[\s\S]*?<c:v>)[^<]+/, (_m, head: string) => head + name) });
+    const of = (f: Finding[]): unknown => f.map((x) => [x.check, x.count]);
+    assert.deepEqual(of(await doctored({ text: '' }, { charts: [named('Fund')] })), of(await doctored({ text: '' }, { charts: [chart] })));
+    assert.ok((await doctored({}, { charts: [named('Fund, 0.68pp ahead')] })).some((x) => x.check === 'difference'));
+    assert.deepEqual(of(await doctored({ text: 'a — b' }, { notes: 'c — d' })), [['dash', 2], ['notes', 1]]);
+  });
+
+  test('dashes, differences, internal words, notes, objects, places', async () => {
+    const checks = async (text: string): Promise<CheckId[]> => (await doctored({ text })).map((f) => f.check);
+    assert.deepEqual(await checks('Large Cap — 67%'), ['dash']);
+    assert.deepEqual(await checks('2020–2026'), ['dash']);
+    assert.deepEqual(await checks('Large-cap 67%'), []);
+    for (const t of ['0.68 pp behind', '0.68pp', '0.68 p.p.', '0.68 p. p. behind', 'ahead by 3 pts', '3pts', '1 pt', 'by 2 percentage points', '1.2 percentage-point', 'ahead by 3 points']) assert.deepEqual(await checks(t), ['difference'], t);
+    for (const t of ['68 bps', '8.70%', 'appropriate', 'App', 'These points', 'opts for debt', 'the top part']) assert.deepEqual(await checks(t), [], t);
+    for (const t of ['Reading', 'More notes in the slide notes.', 'One finding is not in this deck.', 'Read from holdings.xlsx', 'Family. Portfolio as on 30 Sep 2026',
+      'Large 67% (partial coverage)', 'below the sub-scale floors', 'Diagnosis', 'Consistent outperformer; Overlapping exposure', 'Preview build, not for client use']) assert.deepEqual(await checks(t), ['internal'], t);
+    for (const t of ['Sample Family', 'Sample Family Portfolio review', 'The evidence supports it']) assert.deepEqual(await checks(t), [], t);
+    assert.deepEqual((await doctored({ runs: [{ ...run, italic: false, text: 'p', superscript: true }] })).map((f) => f.check), ['internal']);
+    assert.deepEqual((await doctored({}, { notes: 'A note for the analyst' })).map((f) => f.check), ['notes']);
+    assert.deepEqual((await doctored({ x: 900, w: 80 })).map((f) => f.check), ['outside']);
+    const d = (await DECKS())[0]!;
+    const s = d.inv.slides[d.ofSlide.indexOf('C-06')]!;
+    assert.deepEqual(checkSlide(s, 'C-06', objectCount(s) - 1).map((f) => f.check), ['objects']);
+  });
+});
