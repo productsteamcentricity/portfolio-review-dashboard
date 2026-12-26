@@ -54,7 +54,7 @@ function storeOf(id: string): Store {
   const b = bookById(id as never);
   const store = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
   store.dispatch({ type: 'file-picked', fileName: `${id}.xlsx`, bytes: b.base });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   store.dispatch({ type: 'as-on', day: b.asOn.day });
   if (b.irr) { store.dispatch({ type: 'irr-picked', fileName: `${id}-irr.xlsx`, bytes: b.irr }); store.dispatch({ type: 'irr-accept' }); }
   return store;
@@ -146,7 +146,7 @@ for (const id of ['family-a', 'sweep-1'] as const) {
       // a new base file: nothing carries
       const b2 = bookById(id === 'family-a' ? 'sweep-1' : 'family-a' as never);
       store.dispatch({ type: 'file-picked', fileName: 'next.xlsx', bytes: b2.base });
-      store.dispatch({ type: 'accept' });
+      store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
       assert.deepEqual(cioStateOf(store.get()).edits, {});
       assert.deepEqual(cioStateOf(store.get()).ticks, {});
     });

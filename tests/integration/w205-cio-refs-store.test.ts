@@ -32,7 +32,7 @@ test('sweep-1 with the page\'s reference data: H1 equals the cost section; the p
   const wiring = nodeWiring();
   const store = createStore({ wiring, prefs: memoryPrefs().prefs, logos: [] });
   store.dispatch({ type: 'file-picked', fileName: 'sweep-1.xlsx', bytes: b.base });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   store.dispatch({ type: 'as-on', day: b.asOn.day });
   acknowledgeAllCatalogue(store, { earlierCards: false });
   const r = cioRunOfState(store.get());
@@ -79,7 +79,7 @@ test('D255 on sweep-1: JM Overnight trails by 108, 88 and 72 bp against its own 
   const b = bookById('sweep-1');
   const store = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
   store.dispatch({ type: 'file-picked', fileName: 'sweep-1.xlsx', bytes: b.base });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   store.dispatch({ type: 'as-on', day: b.asOn.day });
   if (b.irr) { store.dispatch({ type: 'irr-picked', fileName: 'sweep-1-irr.xlsx', bytes: b.irr }); store.dispatch({ type: 'irr-accept' }); }
   const r = cioRunOfState(store.get());
@@ -105,7 +105,7 @@ for (const id of ['family-a', 'sweep-1'] as const) {
     const wiring = nodeWiring();
     const store = createStore({ wiring, prefs: memoryPrefs().prefs, logos: [] });
     store.dispatch({ type: 'file-picked', fileName: `${id}.xlsx`, bytes: b.base });
-    store.dispatch({ type: 'accept' });
+    store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
     store.dispatch({ type: 'as-on', day: b.asOn.day });
     if (b.irr) { store.dispatch({ type: 'irr-picked', fileName: `${id}-irr.xlsx`, bytes: b.irr }); store.dispatch({ type: 'irr-accept' }); }
     acknowledgeAllCatalogue(store, { earlierCards: false });

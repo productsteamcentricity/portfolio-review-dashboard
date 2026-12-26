@@ -13,6 +13,17 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - The overlap, the market-cap mix and the shares of the equity and debt slides say what they are of (hybrid funds named).
 - No figure, screen or workbook changes. Record: [CR-0038](docs/change-requests/CR-0038-client-ready-deck-analytics.md).
 
+### Changed (W-261, CR-0037, new dashboard only; in review)
+- **The risk profile is selected, not assumed:** section 1 asks for it once the base file is read; none is chosen at the start (it was
+  Balanced). Without one, section 2 shows no IPS table, slide C-12 is unavailable and no sentence names a profile; a CIO test that needs
+  one is not run. The Asset Allocation sentences no longer word a profile from the equity share: they name the one chosen, or none.
+- **The deck carries the name the analyst picks:** section 1 lists the names of the base file to tick, or takes a typed one; the cover,
+  "Portfolio Holdings: <name>" and the file's title print it. None chosen: none printed, and no default "Family".
+- **Cover, dividers, Market Update slides, disclaimer and closing slide** at the client deck's measured places, as editable shapes and
+  text; no market footnote; the title slide C-02 is a toggle, off by default.
+- **Logo:** the browser's earlier stored choice is dropped once and the Invictus logo stands; a choice made afterwards is kept.
+- No figure changes. Record: [CR-0037](docs/change-requests/CR-0037-deck-cover-names-profile.md).
+
 ### Changed (W-259, CR-0035, new dashboard's deck only; in review)
 - **The deck's order and defaults are the owner's:** Market Update, Portfolio Update, Portfolio Holdings & Analytics, Rebalancing
   Opportunities, Annexure, one divider each. C-09, IPS (C-12), Quants (C-20), Cost (C-25) and the

@@ -58,7 +58,7 @@ function storeOf(id: Fam) {
   const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos, screener: TF.screenerPort().port });
   store.dispatch({ type: 'logo', logo: logos[0]! });
   store.dispatch({ type: 'file-picked', fileName: `${id}.xlsx`, bytes: baseWith(BOOKS[id]) });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30)! });
   assert.equal(store.get().upload.stage, 'review');
   acknowledgeAllCatalogue(store);

@@ -43,7 +43,9 @@ import { portfolioCost } from '../../engine/cost.ts';
 import { buildCostVM } from '../../views/cost-vm.ts';
 import { c12Renderer } from './components/C-12-ips-compliance.ts'; // W-180
 import { ipsVMOf } from '../../views/ips-vm.ts';
-import { IPS_DEFAULT_PROFILE } from '../../engine/ips.ts';
+import { deckNameOf, NO_DECK_NAMES } from '../../views/deck-names.ts'; // CR-0037
+import { isProfile, profileNameOf } from '../../views/profile-choice.ts'; // CR-0037
+import { DEFAULT_FAMILY_LABEL } from '../../views/labels.ts';
 import { c18Renderer } from './components/C-18-mf-overview.ts'; // W-181
 import { c19Renderer } from './components/C-19-mf-analysis.ts';
 import { deckMfaVM } from '../../views/deck-picker-vm.ts';
@@ -284,7 +286,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     'C-08': (pptx, _slide, ctx) => {
       // W-187: the live insight line, with the market-cap mix of the scope's equity looked through when there is one
       const x = deckLookthroughOf(inp, plan.scope.key);
-      const insight = assetInsight(overview, x ? equityVM(x, screenLookthroughOptions(inp)) : null);
+      const insight = assetInsight(overview, x ? equityVM(x, screenLookthroughOptions(inp)) : null, profileNameOf(inp.ipsProfile));
       const r = renderC08(pptx, overview, { logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker, insight });
       return { pages: r.pages, charts: r.charts };
     },
@@ -306,7 +308,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const all = buildHoldingsVM(inp.review, { returns: inp.irrReturns, deck: true });
       const vm = plan.scope.kind === 'family' ? all : { ...all, clients: all.clients.filter((c) => plan.scope.clientIds.includes(c.key)) };
       if (vm.clients.length === 0) throw new Error('C-21: the scope names no client of this review');
-      return c21Renderer(vm, cambria, { asOnText, subtotals: 'where-group-starts' })(pptx, slide, ctx);
+      return c21Renderer(vm, cambria, { asOnText, subtotals: 'where-group-starts', name: deckNameOf(inp.deckNames ?? NO_DECK_NAMES) })(pptx, slide, ctx);
     },
     'C-22': (pptx, slide, ctx) => c22Renderer(deckPerformanceVM(inp.performance).vm, cambria)(pptx, slide, ctx),
     // C-20b: section 5's Portfolio quants block for the deck's scope (the same view-model)
@@ -397,7 +399,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       if (slide.id !== C07_ID) throw new Error(`the C-07 renderer cannot draw ${slide.id}`);
       // W-156 (D163 (4)(b)): the date gap, from the scope's own funds (data only)
       const directDateGap = directDateGapOf(x, inp.review.holdings, inp.performance);
-      const r = renderC07(pptx, { vm: o.vm, composition: o.composition, facts, rules: RULES, noObservations, observationsInDeck: c13InDeck, ...(c13LeftOut.size > 0 ? { c13LeftOut } : {}), equityLookedThrough, headlines: [assetInsight(overview, eqVM), assetInsight(overview, null)], ...(directDateGap ? { directDateGap } : {}) }, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, scopeLabel: plan.scope.label, asOnText });
+      const r = renderC07(pptx, { vm: o.vm, composition: o.composition, facts, rules: RULES, noObservations, observationsInDeck: c13InDeck, ...(c13LeftOut.size > 0 ? { c13LeftOut } : {}), equityLookedThrough, headlines: [assetInsight(overview, eqVM, profileNameOf(inp.ipsProfile)), assetInsight(overview, null, profileNameOf(inp.ipsProfile))], ...(directDateGap ? { directDateGap } : {}) }, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, scopeLabel: plan.scope.label, asOnText });
       const printed = new Set([...r.working, ...r.attention]);
       snapshotIds = new Set([...o.vm.groups.flatMap((g) => g.items), ...o.vm.qualifiers].filter((c) => printed.has(c.key)).map((c) => c.id));
       return { pages: r.pages, charts: r.charts };
@@ -435,7 +437,8 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     // W-180: section 2's IPS compliance, for the profile chosen there and the plan of the one Regular/Direct switch (family only)
     'C-12': (pptx, slide, ctx) => {
       const cost = inp.cost ?? { choice: { plan: 'regular' as const, distributor: null, overrides: {} }, erTable: null };
-      return c12Renderer(ipsVMOf({ review: inp.review, lookthrough: inp.lookthrough, choice: cost.choice, erTable: cost.erTable, profile: inp.ipsProfile ?? IPS_DEFAULT_PROFILE, ...(inp.ipsOverrides ? { overrides: inp.ipsOverrides } : {}) }), cambria)(pptx, slide, ctx);
+      if (!isProfile(inp.ipsProfile)) throw new Error('C-12 needs the risk profile the analyst chose'); // the plan leaves it out without one
+      return c12Renderer(ipsVMOf({ review: inp.review, lookthrough: inp.lookthrough, choice: cost.choice, erTable: cost.erTable, profile: inp.ipsProfile, ...(inp.ipsOverrides ? { overrides: inp.ipsOverrides } : {}) }), cambria)(pptx, slide, ctx);
     },
     // W-181: section 5's MF Analysis (the family's book; the plan leaves both out at another scope)
     'C-18': (pptx, slide, ctx) => { const v = deckMfaVM(inp); return c18Renderer(v.present ? v.slides.c18 : null, cambria)(pptx, slide, ctx); },
@@ -486,14 +489,17 @@ export async function buildScreenDeck(
   const plan = deckPlanOf(inp);
   // W-118a: the scope's position as the file name gives it ("Client_1" -> "Client 1"); null at family scope.
   const scopeWord = plan.scope.kind === 'family' || plan.scope.filePart === null ? null : plan.scope.filePart.replace(/_/g, () => ' ');
+  const label = inp.overview.meta.familyLabel;
+  const titleName = deckNameOf(inp.deckNames ?? NO_DECK_NAMES) ?? (label === DEFAULT_FAMILY_LABEL ? null : label);
   const content = { ...screenRenderers(inp, plan, resolveSelection(plan.manifest, req).ids), ...(opts.renderers ?? {}) };
   for (const c of RENDERED_COMPONENTS) if (!content[c]) throw new Error(`no screen renderer for ${c}`);
   const out: SelectedDeck = await buildSelectedDeck(plan.manifest, req, {
     // W-118a (D54, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): at a client or
     // adviser scope the file's title property adds the POSITION the file name carries (", Client 1" / ", Adviser 2"), never
     // a name; a family deck's property is unchanged. Set here only (pptx.title), never in postprocessDeck.
-    title: `${inp.overview.meta.familyLabel} Portfolio review${scopeWord === null ? '' : `, ${scopeWord}`}`,
-    logo: opts.logo, artwork: null, coverText: null, closingText: null,
+    // CR-0037: the name chosen for the cover, else a family label the analyst typed; never the default "Family".
+    title: `${titleName === null ? '' : `${titleName} `}Portfolio review${scopeWord === null ? '' : `, ${scopeWord}`}`,
+    logo: opts.logo, cover: { name: deckNameOf(inp.deckNames ?? NO_DECK_NAMES), asOnDay: inp.overview.meta.asOnDay }, closingText: null,
     // C-02 (W-120, D35): the family label as the review bar prints it and the analyst-set as-on date. W-118a (D55, D58):
     // at a client or adviser scope the scope's label (the words the other slides print), and its position word.
     titleSlide: {

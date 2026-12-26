@@ -30,6 +30,7 @@ export type PptxRunOptions = {
   color?: string;
   superscript?: boolean;
   breakLine?: boolean;
+  align?: 'left' | 'center' | 'right';
   /** A bulleted paragraph (C-04): the bullet's Unicode code point in hex and its hanging indent in points. */
   bullet?: { code: string; indent?: number };
 };
@@ -48,6 +49,8 @@ export type PptxTextOptions = PptxRunOptions & {
   line?: PptxLine;
   /** Space after each paragraph, in points. */
   paraSpaceAfter?: number;
+  /** Extra space between letters, in points. */
+  charSpacing?: number;
   fit?: 'none' | 'shrink' | 'resize';
   wrap?: boolean;
   /** The outline of the text box itself (CR-0035: the insight line is one rounded text box). */
@@ -179,6 +182,8 @@ export type PptxChartOptions = {
 
 export type PptxImageOptions = {
   data: string;
+  /** A crop, in inches: the picture is w x h, and the part of the given size from x, y is shown at the slide's x, y. */
+  sizing?: { type: 'crop'; x: number; y: number; w: number; h: number };
   x: number;
   y: number;
   w: number;
@@ -198,11 +203,11 @@ export interface PptxSlide {
   addNotes(notes: string): PptxSlide;
 }
 
-/** CR-0022: a slide layout's ground and objects (shapes and pictures only here). */
+/** CR-0022: a slide layout's ground and objects (shapes, pictures and text boxes only here). */
 export type PptxMasterProps = {
   title: string;
   background?: { color: string };
-  objects: Array<{ rect: PptxShapeOptions } | { image: PptxImageOptions }>;
+  objects: Array<{ rect: PptxShapeOptions } | { image: PptxImageOptions } | { text: { text: string; options: PptxTextOptions } }>;
 };
 
 export interface PptxPresentation {

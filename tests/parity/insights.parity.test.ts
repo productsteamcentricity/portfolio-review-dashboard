@@ -21,7 +21,7 @@ import { memoryPrefs } from '../helpers/sample-review.ts';
 import { acknowledgeAllCatalogue } from '../helpers/catalogue-ack.ts';
 import { loadLegacyHost } from '../fixtures/make-books.ts';
 import { ymdToDay } from '../../app/src/engine/dates.ts';
-import { liveInsights, liveModel, newInsights, type Sentences } from './insights-compare.ts';
+import { liveInsights, withoutLiveProfile, liveModel, newInsights, type Sentences } from './insights-compare.ts';
 
 const host = loadLegacyHost();
 const KINDS: Array<keyof Sentences> = ['asset', 'amc', 'equity', 'overlap'];
@@ -30,6 +30,7 @@ const KINDS: Array<keyof Sentences> = ['asset', 'amc', 'equity', 'overlap'];
 function explained(kind: keyof Sentences, live: string, partial: boolean): string {
   let s = live;
   if (kind === 'asset') {
+    s = withoutLiveProfile(s)!; // D7: the new sentence names only the profile the analyst chose (CR-0037)
     s = s.replace(/ · /g, () => ', '); // D1
     if (partial) s = s.replace('Market-cap mix:', () => 'Market-cap mix (partial coverage):'); // D2
   }
@@ -43,7 +44,7 @@ function explained(kind: keyof Sentences, live: string, partial: boolean): strin
 }
 
 for (const id of ['family-a', 'family-b']) {
-  test(`W-187 parity, ${id}: the live sentences and the new, every difference one of D1 to D6`, () => {
+  test(`W-187 parity, ${id}: the live sentences and the new, every difference one of D1 to D7`, () => {
     const f = fixtureById(id);
     const live = liveInsights(liveModel(host, f.bytes));
     const store = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });

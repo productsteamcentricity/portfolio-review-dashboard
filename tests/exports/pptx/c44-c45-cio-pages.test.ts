@@ -201,7 +201,7 @@ describe('C-44 and C-45 in the decks of the screen (sweep-1, synthetic)', () => 
     const b = bookById('sweep-1');
     const store = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
     store.dispatch({ type: 'file-picked', fileName: 'sweep-1.xlsx', bytes: b.base });
-    store.dispatch({ type: 'accept' });
+    store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
     store.dispatch({ type: 'as-on', day: b.asOn.day });
     acknowledgeAllCatalogue(store, { earlierCards: false });
     return store;

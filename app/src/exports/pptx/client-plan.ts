@@ -5,8 +5,8 @@
 // "Portfolio Holdings & Analytics"): the picks and the audit name it. Plain values only, nothing computed at import: the
 // current dashboard's insights bundle reaches this file through the picker's view-model and must not carry it.
 //
-// C-02 stays on although his order has one cover: it is the only front slide with the as-on date, the family label and the
-// scope's name. Batch B3 switches it off when the new cover carries the name and the date.
+// C-02 is a toggle (CR-0037): his order has one cover, which carries the chosen name and the as-on date. C-02 adds the family label
+// and, at a client's or a distributor's scope, that scope's name.
 // The CIO pages C-46 to C-53 follow their own lines' ticks on screen (a page with a ticked line is in the deck), with no second
 // tick. C-13 and C-14 keep the switch they have in section 3 (CR-0020), which is off by default: one tick, not two.
 
@@ -31,7 +31,7 @@ export const CLIENT_PLAN: readonly ClientSection[] = [
 
 /** Slides his order does not name: analyst toggles, off by default (D285). A tick in the picker puts one in the deck. */
 export const TOGGLES: readonly string[] = [
-  'C-09', 'C-12', 'C-20:current', 'C-42', 'C-43', 'C-20:proposed', 'C-30', 'C-31', 'C-32', 'C-33', 'C-39', 'C-28', 'C-29', 'C-40', 'C-26',
+  'C-02', 'C-09', 'C-12', 'C-20:current', 'C-42', 'C-43', 'C-20:proposed', 'C-30', 'C-31', 'C-32', 'C-33', 'C-39', 'C-28', 'C-29', 'C-40', 'C-26',
   'C-34', 'C-35', 'C-36', 'C-37', 'C-38', 'C-25', 'C-41', 'C-24:tree',
 ];
 

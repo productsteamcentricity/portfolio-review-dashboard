@@ -5,7 +5,7 @@
 
 import type { DisplayUnit } from '../../model/review.ts';
 import type { Value } from '../../model/value.ts';
-import { formatDay } from '../../engine/dates.ts';
+import { dayToYmd, formatDay } from '../../engine/dates.ts';
 import { fromCrore } from '../../engine/units.ts';
 import { displayRounded, formatIndian } from '../../views/format.ts';
 
@@ -53,6 +53,17 @@ export function deckDifference(v: number, opts: { signed?: boolean } = {}): stri
 
 /** A date in a table or a footnote: "7 Mar 2027". */
 export const deckDate = (day: number): string => formatDay(day);
+
+const LONG_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] as const;
+
+/** The cover's date: "5 March, 2031". */
+export function deckLongDate(day: number): string {
+  const { y, m, d } = dayToYmd(day);
+  return `${d} ${LONG_MONTHS[m - 1] as string}, ${y}`;
+}
+
+/** A given text (a month's market sentences, the disclaimer) as a slide prints it: a hyphen where it holds an en or em dash. */
+export const plainDashes = (t: string): string => t.replace(/[\u2013\u2014]/g, () => '-');
 
 /** A Value as the deck prints it, by one of the functions above; a missing one is "NA". No marker is printed beside a figure. */
 export function deckValue(x: Value<number>, print: (v: number) => string): string {

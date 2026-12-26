@@ -129,7 +129,7 @@ async function runDef(def: Def): Promise<Run> {
   const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos, screener: screenerPort().port });
   store.dispatch({ type: 'logo', logo: logos[0]! });
   store.dispatch({ type: 'file-picked', fileName: 'aqz-scopes.xlsx', bytes: baseWith(def.book) });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   store.dispatch({ type: 'as-on', day: AS_ON });
   if (store.get().upload.stage !== 'review') throw new Error('the base file was not accepted');
   if (def.familyLabel) store.dispatch({ type: 'family-label', label: def.familyLabel });
@@ -187,7 +187,7 @@ const footnote = (s: SlideInventory['slides'][number]): string => s.shapes.find(
 /** The slides (by title, page numbers dropped) whose footnote has no scope word in a family deck. */
 /** CR-0038: the allocation and analytics slides whose footnote no longer names the scope. */
 const NO_SCOPE_WORD = /^(ASSET ALLOCATION: |AMC ALLOCATION|EQUITY ANALYTICS|DEBT ANALYTICS|OVERLAP MATRIX|MUTUAL FUND ANALYSIS: EQUITY PORTFOLIO OVERVIEW)/;
-const FAMILY_ONLY = ['HOLDINGS', 'ASSET ALLOCATION', 'CLIENT ALLOCATION', 'CONTRIBUTORS AND LAGGARDS', 'DISTRIBUTOR ALLOCATION', 'PERFORMANCE', 'PORTFOLIO COST ANALYSIS', 'IPS PROFILE COMPLIANCE: BALANCED']; // W-187: HOLDINGS (the family deck's holdings pages name each client in the section label, not the family); W-175: C-25, the family only; W-180: C-12, the family only
+const FAMILY_ONLY = ['PORTFOLIO HOLDINGS', 'ASSET ALLOCATION', 'CLIENT ALLOCATION', 'CONTRIBUTORS AND LAGGARDS', 'DISTRIBUTOR ALLOCATION', 'PERFORMANCE', 'PORTFOLIO COST ANALYSIS', 'IPS PROFILE COMPLIANCE: BALANCED']; // W-187: HOLDINGS (the family deck's holdings pages name each client in the section label, not the family); W-175: C-25, the family only; W-180: C-12, the family only
 
 for (const def of [F1, F2, F3]) {
   describe(`AC-02 ${def.id}`, () => {
@@ -276,7 +276,7 @@ for (const def of [F1, F2, F3]) {
         const date = title.shapes.find((x) => x.name === 'C-02 date')!.text;
         if (s.kind === 'family') assert.ok(!/Client:|Adviser:/.test(date));
         else assert.ok(date.startsWith(`${word}: ${s.label}`), `title slide: ${date}`);
-        assert.ok(s.deckParts['docProps/core.xml']!.includes(`${def.familyLabel ?? 'Family'} Portfolio review${s.kind === 'family' ? '' : `, ${word} ${at + 1}`}</dc:title>`));
+        assert.ok(s.deckParts['docProps/core.xml']!.includes(`>${def.familyLabel ? `${def.familyLabel} ` : ''}Portfolio review${s.kind === 'family' ? '' : `, ${word} ${at + 1}`}</dc:title>`));
         const first = Object.keys(s.sheets)[0]!;
         assert.equal(first, 'Read Me and Controls');
         assert.deepEqual(s.sheets[first]!.find((q) => q[0] === 'Scope')!.slice(0, 2), ['Scope', s.kind === 'family' ? 'Family' : `${word}: ${s.label}`]);

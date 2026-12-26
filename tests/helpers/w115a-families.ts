@@ -64,7 +64,7 @@ export async function fullDeckOf(f: Fam, before?: (store: ReturnType<typeof crea
   const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos, screener: scr.port });
   store.dispatch({ type: 'logo', logo: logos[0]! });
   store.dispatch({ type: 'file-picked', fileName: `${f.id}.xlsx`, bytes: f.bytes ?? baseWith(f.book! as never) });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   const ao = f.asOn ?? [2026, 9, 30];
   store.dispatch({ type: 'as-on', day: ymdToDay(ao[0], ao[1], ao[2])! });
   if (store.get().upload.stage !== 'review') throw new Error(`${f.id}: base refused`);

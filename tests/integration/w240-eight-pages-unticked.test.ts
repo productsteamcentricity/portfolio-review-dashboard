@@ -46,14 +46,19 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // dividers and the size and paging of the holdings and performance tables (C-21, C-22, C-23), the workbooks by the Audit Log line that
 // carries the deck's size and digest. Compared slide by slide with main 28ecd9a7 on the deck-scan families and the three deck books: every
 // other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
+// CR-0037 (W-261, the client-ready deck, batch 3): re-pinned from the printed values, the Balanced profile now chosen by the test.
+// Compared slide by slide with batch 1 (c980388a) on the 20 deck-scan families and the three deck books: the cover, dividers,
+// Market Update slides, disclaimer and closing slide are redrawn, the Asset Allocation sentence names the chosen profile (C-07,
+// C-08, C-13; the Observations sheet) and C-21's title reads "Portfolio Holdings"; every other text, figure, place, chart and note is equal.
 // CR-0038 (W-262, the client-ready deck, batch 4): re-pinned from the printed values. The decks move by the slides C-08 to C-11, C-15 to
 // C-18 and the footnote of C-45, the workbooks by the Audit Log line that carries the deck's size and digest. Compared slide by slide with
 // CR-0035's head c980388a on the four deck books: every other slide is equal; no section 4 (vm) digest moves.
 // Round 2 of CR-0038 moves them again by the wording of C-08, C-15, C-16, C-17 and C-45 alone; no figure moves.
-const MAIN_DECKS = '08b8839b8313f593e2d9effcfe526f699209f77bb637d32fe878ab0da339cf6a';
+// Re-pinned again at the merge of CR-0037 (main 9a90ecfa): the decks carry both batches; no other cause.
+const MAIN_DECKS = '6be3a989aecf041d92657b19491338419ea34f77ddd0c10d16f194251c91570f';
 const MAIN_TWO = [
-  'pptx ba52d9bf2895d1af349320296012f3c196667431f8c881dc16560cf539a3ac6e xlsx 12560a4d8a440b0744aad84d0e5c391a14e58933fbc0f2eb9b7bb483f5f22790',
-  'pptx 8b3f0efd8c2a0e7927f82ae1f4b7ff9adcf2bdcac0b7500a95b7187fda52a189 xlsx 1ddbffb91579ba8b364efe883533e66a4f53b23d3ad4f13a754dedb4be6c726f',
+  'pptx 628ea8901d4351259a5e38e1f6b6b6fe1a85cf88c2cc1c9bc25943d1164c6025 xlsx a88ddac021cd87a90e8242d42c1200cb0e0c151492125f95fc4aceb76b7d296c',
+  'pptx 08a889ece8d1075a1b3ed721c13d0e2666e3708691fee0acdab764b2148d4909 xlsx 584d525ad083b54b3f1d07f90dd1b825de7628dd11fc44f413b40ab5777106a0',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */
@@ -99,7 +104,7 @@ test('the two-families fixture: with the eight pages unticked the decks are main
     const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos, screener: scr.port });
     store.dispatch({ type: 'logo', logo: logos[0]! });
     store.dispatch({ type: 'file-picked', fileName: 'f.xlsx', bytes: TF.baseBytes(f) });
-    store.dispatch({ type: 'accept' });
+    store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
     store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30)! });
     store.dispatch({ type: 'irr-picked', fileName: 'ext-irr.xlsx', bytes: TF.irrBytes(f) });
     store.dispatch({ type: 'irr-accept' });

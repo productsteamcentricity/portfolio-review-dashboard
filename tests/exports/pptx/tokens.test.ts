@@ -34,10 +34,15 @@ test('tokens.json holds the M1.4 contract: the appended colours, the category an
   assert.deepEqual(Object.keys(tokens).slice(0, 7), ['_comment', 'font', 'colour', 'category', 'liquidity', 'ramp', 'type']);
 });
 
-test('CR-0035: deck-tokens.json, the client-ready deck\'s own: four colours and the limits of the fit-to-page helper', () => {
-  const own = JSON.parse(fs.readFileSync(path.join(REPO, 'app', 'src', 'config', 'deck-tokens.json'), 'utf8')) as { colour: Record<string, string>; fit: unknown };
-  assert.deepEqual(own.colour, { darkGround: '#161616', grey50: '#7F7F7F', exitRow: '#FBE5D6', exitAction: '#FDE9D9' });
+test('CR-0035: deck-tokens.json, the client-ready deck\'s own: its colours, its type sizes and the limits of the fit-to-page helper', () => {
+  const own = JSON.parse(fs.readFileSync(path.join(REPO, 'app', 'src', 'config', 'deck-tokens.json'), 'utf8')) as { colour: Record<string, string>; type: Record<string, number>; fit: unknown };
+  assert.deepEqual(own.colour, { darkGround: '#161616', grey50: '#7F7F7F', exitRow: '#FBE5D6', exitAction: '#FDE9D9',
+    // CR-0037: the client deck's Market Update gold, its divider's light disc and its note grey
+    marketGold: '#B79165', dividerGrey: '#F5F5F5', noteGrey: '#595959' });
+  // CR-0037: the measured sizes of the cover, of a divider's title on one line and of the closing words
+  assert.deepEqual(own.type, { coverTitle: 44, coverName: 28, coverDate: 16, dividerTitleLarge: 53, closingText: 70 });
   assert.deepEqual(Object.keys(own.colour).filter((k) => k in tokens.colour), [], 'no name of tokens.json is used twice');
+  assert.deepEqual(Object.keys(own.type).filter((k) => k in tokens.type), [], 'no size name of tokens.json is used twice');
   // points; rows 0.26 to 0.55 in
   assert.deepEqual(own.fit, { tableMin: 10, tableDenseMin: 9, tableMax: 14, rowMin: 18.72, rowTight: 16.8, rowMax: 39.6, textMin: 12, textMax: 16, chartMin: 9, chartMax: 12 });
 });

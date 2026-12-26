@@ -28,7 +28,7 @@ import { CHROME_NAMES, FONT, type Logo } from './chrome.ts';
 import { cambria, type Measure } from './measure.ts';
 import type { PptxPresentation } from './pptxgen-types.ts';
 import { postprocessDeck, xmlSafe, type BarLabels, type BarRepair, type ChartLabels } from './postprocess.ts';
-import { renderC01, type CoverArtwork } from './components/C-01-cover.ts';
+import { renderC01 } from './components/C-01-cover.ts';
 import { renderC02 } from './components/C-02-title.ts';
 import { renderC03 } from './components/C-03-section-divider.ts';
 import { C05_NAMES, DISCLAIMER_PLACEHOLDER_MARKER, disclaimerGuard, renderC05, visibleForm, type DisclaimerText } from './components/C-05-disclaimer.ts';
@@ -60,11 +60,10 @@ export type FrameOptions = {
   /** The file's title property. */
   title: string;
   logo: Logo | null;
-  artwork: CoverArtwork | null;
-  coverText: string | null;
+  /** The cover's name (null: no name line) and the review's as-on date (null: no date line); absent or null: neither. */
+  cover?: { name: string | null; asOnDay: number | null } | null;
   /**
-   * The title slide's (C-02) family label and the review's as-on date; absent or null: the report name only (as
-   * coverText null). W-118a (D55, D58): scopeLabel, the scope's label at a client or adviser scope (null at family
+   * The title slide's (C-02) family label and the review's as-on date; absent or null: the report name only. W-118a (D55, D58): scopeLabel, the scope's label at a client or adviser scope (null at family
    * scope), and scopeWord, the file name's position word printed in its place when the label cannot fit.
    */
   titleSlide?: { familyLabel: string | null; asOnText: string | null; scopeLabel?: string | null; scopeWord?: string | null } | null;
@@ -147,7 +146,7 @@ export async function buildDeckFromIds(manifest: DeckManifest, ids: readonly str
     if (sourceIn !== null && sourceIn !== undefined && typeof sourceIn !== 'string') throw new Error('the disclaimer source must be a string or null');
     disclaimer = { text: `${textIn}`, source: typeof sourceIn === 'string' ? `${sourceIn}` : null };
   }
-  if (opts.logo && !/^data:image\/(?:png|jpeg);base64,/.test(opts.logo.dataUri)) throw new Error('the logo must be a PNG or JPEG data URI');
+  if (opts.logo && ![opts.logo.dataUri, opts.logo.darkUri ?? opts.logo.dataUri].every((u) => /^data:image\/(?:png|jpeg);base64,/.test(u))) throw new Error('the logo must be a PNG or JPEG data URI');
   const wanted = new Set(ids);
   for (const id of wanted) if (!manifest.slides.some((s) => s.id === id)) throw new Error(`${id} is not a slide of this deck`);
   const plan = manifest.slides.filter((s) => wanted.has(s.id));
@@ -190,7 +189,7 @@ export async function buildDeckFromIds(manifest: DeckManifest, ids: readonly str
   for (const s of plan) {
     let pages = 1;
     const before = producedSlides(pptx);
-    if (s.role === 'cover') renderC01(pptx, { text: opts.coverText, artwork: opts.artwork, previewMarker: marker });
+    if (s.role === 'cover') renderC01(pptx, { name: opts.cover?.name ?? null, asOnDay: opts.cover?.asOnDay ?? null, logo: opts.logo, previewMarker: marker, measure: opts.measure ?? cambria });
     else if (s.role === 'title') {
       renderC02(pptx, {
         familyLabel: opts.titleSlide?.familyLabel ?? null, asOnText: opts.titleSlide?.asOnText ?? null,

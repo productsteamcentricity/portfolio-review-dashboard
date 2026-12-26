@@ -57,6 +57,9 @@ describe('W-166: the text in its one home', () => {
   });
 });
 
+/** The paragraphs as the slide prints them: no long dash (CR-0035's rule), an empty line after the first (CR-0037). */
+const PRINTED = [P1, '', P2, P3].map((t) => t.replace(/[\u2013\u2014]/g, '-'));
+
 describe('W-166: the slide', () => {
   test('native, editable text: the three paragraphs apart, centred, at 14 pt as the live slide (D207), inside its box, none shrunk, at every logo', async () => {
     const logos = [null, { dataUri: pngDataUri(400, 100), widthPx: 400, heightPx: 100 }, { dataUri: pngDataUri(100, 400), widthPx: 100, heightPx: 400 }, { dataUri: pngDataUri(1000, 100), widthPx: 1000, heightPx: 100 }];
@@ -66,18 +69,20 @@ describe('W-166: the slide', () => {
       const box = inv.slides[0]!.shapes.find((o) => o.name === C05_NAMES.text)!;
       assert.ok(box, 'the text box');
       assert.equal(box.hasText, true);
-      assert.deepEqual(box.text.split('\n'), [P1, P2, P3]);
-      assert.equal(box.paragraphs, 3);
+      assert.deepEqual(box.text.split('\n'), PRINTED);
+      assert.equal(box.paragraphs, 4, 'an empty line after the first paragraph, as the client deck (CR-0037)');
       assert.ok(box.runs.every((r) => r.size === typeSize('disclaimer') && r.font === 'Cambria'));
       assert.ok(!inv.slides[0]!.shapes.some((o) => o.name === C05_NAMES.placeholder));
       assert.ok(box.x >= 13 - 0.05 && box.x + box.w <= 947 + 0.05 && box.y + box.h <= 495 + 0.05);
       assert.match(inv.slides[0]!.xml, /algn="ctr"/);
-      assert.match(inv.slides[0]!.xml, /<a:spcAft>/);
       assert.doesNotMatch(inv.slides[0]!.xml, /normAutofit|spAutoFit/);
       // The lines by the measure, with the gaps, inside the body box.
       const size = typeSize('disclaimer');
-      const lines = [P1, P2, P3].reduce((n, t) => n + cambria.lines(t, size, false, C05_LAYOUT.body.w), 0);
-      assert.ok(lines * size * C05_LAYOUT.lineFactor + 2 * C05_LAYOUT.paraGap <= C05_LAYOUT.body.h, `${lines} lines`);
+      const lines = PRINTED.reduce((n, t) => n + Math.max(1, cambria.lines(t, size, false, C05_LAYOUT.body.w)), 0);
+      assert.ok(lines * size * C05_LAYOUT.lineFactor <= C05_LAYOUT.body.h, `${lines} lines`);
+      const frame = inv.slides[0]!.shapes.find((o) => o.name === C05_NAMES.frame)!;
+      [frame.x, frame.y, frame.w, frame.h].forEach((v, i) => assert.ok(Math.abs(v / 72 - [0.4, 1.07, 12.64, 3.63][i]!) <= 0.02, `the measured frame: ${v / 72}`));
+      assert.ok(box.text.includes('INA000018559'), 'the registration number');
       assert.ok(!inv.slides[0]!.shapes.some((o) => o.text.includes(DISCLAIMER_PLACEHOLDER_MARKER)));
     }
   });
@@ -139,7 +144,7 @@ describe('W-166: every deck the app makes', () => {
         assert.equal(boxes.length, 1, 'one disclaimer slide');
         const box = boxes[0];
         assert.ok(box, `${key} ${download.kind}: the disclaimer text box`);
-        assert.deepEqual(box!.text.split('\n'), [P1, P2, P3], `${key} ${download.kind}`);
+        assert.deepEqual(box!.text.split('\n'), PRINTED, `${key} ${download.kind}`);
         for (const s of slides) {
           assert.ok(!s.xml.includes(DISCLAIMER_PLACEHOLDER_MARKER), 'no placeholder');
           assert.ok(!s.shapes.some((o) => o.name === C05_NAMES.placeholder));

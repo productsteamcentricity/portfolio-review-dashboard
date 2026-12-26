@@ -26,7 +26,7 @@ import { GLANCE_BLOCK, GLANCE_HEADINGS, GLANCE_TITLE } from '../../observations/
 import { boxLines, keptLine, SWOT_QUADRANTS, SWOT_TITLE } from '../../observations/swot.ts';
 // CR-0020 (D239.1): Portfolio Observations first; the earlier cards and the SWOT in a collapsed block below it
 import { cioRunOfState, cioStateOf } from '../store.ts';
-import { cioEditOf, cioPage1VM } from '../../views/cio-pages-vm.ts';
+import { cioEditOf, cioPage1Shown } from '../../views/cio-pages-vm.ts';
 import { CioPage1 } from '../components/cio-page1.tsx';
 import { CioStage3For } from '../components/cio-stage3.tsx'; // W-232: Discussion points, after Portfolio Observations
 
@@ -49,13 +49,13 @@ export function S3Observations({ store, state }: { store: Store; state: AppState
   } else {
     const { composition, lead } = compositionFor(state.lookthrough, state.scopeKey, 'RO', dayToIso(asOn.v), { performance: state.performance, holdings: review.holdings }, indexStateOf(pageIndexProxies(), review.holdings));
     const vm = observationsVM(composition, obs.edits);
-    const sw = { review, lookthrough: state.lookthrough, scopeKey: state.scopeKey, performance: state.performance, irrReturns: state.irr.returns, mode: obs.mode };
+    const sw = { review, lookthrough: state.lookthrough, scopeKey: state.scopeKey, performance: state.performance, irrReturns: state.irr.returns, mode: obs.mode, profile: state.ipsProfile };
     const swot = swotVM(sw);
     // W-185 addition: the live page's Current Portfolio sentences at the top, without those a shown card already states
     const glance = glanceVM(sw, new Set(composition.shown.map((c) => c.observation.ruleId)));
     const run = cioRunOfState(state);
     const cio = cioStateOf(state);
-    const page1 = run && !('why' in run) ? cioPage1VM(run, cio) : null;
+    const page1 = run && !('why' in run) ? cioPage1Shown(run, cio) : null;
     body = (
       <>
       {page1

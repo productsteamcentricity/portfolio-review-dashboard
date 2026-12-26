@@ -200,7 +200,7 @@ test('through the frame builder: the preview marker on every page; two builds by
   const vm = buildPerformanceVM(RES, 'regular');
   const m = buildDeckManifest({ mode: 'RO', data: { 'C-22': { present: true } }, rendered: ['C-22'] });
   const o = {
-    title: 'Synthetic', logo: null, artwork: null, coverText: null, mode: 'preview' as const, previewMarker: MARKER, disclaimer: null,
+    title: 'Synthetic', logo: null, mode: 'preview' as const, previewMarker: MARKER, disclaimer: null,
     content: { 'C-22': c22Renderer(vm, cambria) }, now: NOW,
   };
   const one = await buildDeckFromIds(m, ['C-22', 'C-05'], o, lib);
