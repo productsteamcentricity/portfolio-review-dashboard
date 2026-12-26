@@ -59,10 +59,11 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // to C-18 (layout and words) and, where every slide is ticked, by the second title page C-02, now in no deck; the workbooks by the Audit
 // Log line that carries the deck's size, digest and slides. Compared part by part with main feb5b168 on the deck-scan families and the
 // two-families fixture: every other slide is equal once its number is set aside; no figure and no section 4 (vm) digest moves.
-const MAIN_DECKS = '45f23e9be5177941bb0e8d34f36886ff437877174c406974d33f595e6943e853';
+// Round 2 of CR-0042 moves them again by the footnote of C-11 and the colours of C-16's chart alone (compared part by part with round 1).
+const MAIN_DECKS = '0e3b33dbfba6a9e77d063339379be556244534477d81e64a4f39254c97a16b7a';
 const MAIN_TWO = [
-  'pptx fcc7ce99ed969c6970b980f081303e64f73062db69fb2775b1a2b38779c5fd18 xlsx a36d9ec2447c6342ee51bbceaae322092bdfcccb72af2c11a55460d538041463',
-  'pptx 04a8a4bef7974dcf1730cb0a55519d7e482c0a8cba7f1022b15143d19667e771 xlsx 7b7aa2077637f4ad36e4ef29d3f68e563c4a81372c709bc508b68b6e748a86a3',
+  'pptx efc8c14d4542fed169c21bef10f11044d2648752703a68d0bd64d0d7a2b1e023 xlsx c841ec7c8672fc78556f64280bf4c8d0c241659341c27dfcd9ac2809ca142b73',
+  'pptx 674c6bfec6749fd97a35bc1d3e6c5d622732e4ad9b8b53027370c3529cc1c7a9 xlsx b839e02f6d256ef337590c6b867262ed31c876ebfecfb3d00cea4b0e55ddf4cd',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */

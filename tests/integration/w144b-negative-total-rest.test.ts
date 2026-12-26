@@ -367,9 +367,10 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // to C-18 (layout and words) and, where every slide is ticked, by the second title page C-02, now in no deck; the workbooks by the Audit
 // Log line that carries the deck's size, digest and slides. Compared part by part with main feb5b168 on the deck-scan families and the
 // two-families fixture: every other slide is equal once its number is set aside; no figure and no section 4 (vm) digest moves.
+// Round 2 of CR-0042 moves them again by the footnote of C-11 and the colours of C-16's chart alone (compared part by part with round 1).
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
   Z2: { deck: '402ae8665da4b1528703e1ab4058ed3af9a9611f825059404395d2b80a995770', book: '18f5bb674255ac896c1b6847e1254490c971dd5a801948493847e87c685e4e38', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
-  ZULU: { deck: 'fcc7ce99ed969c6970b980f081303e64f73062db69fb2775b1a2b38779c5fd18', book: '862ff4818c632cfda361fc1f44bf80dae550a99f5e2fceaa545e9caf32010d08', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
+  ZULU: { deck: 'efc8c14d4542fed169c21bef10f11044d2648752703a68d0bd64d0d7a2b1e023', book: '723ebc206b37902b98c333da58a0850b228fe52b510c53cc4efaf6881f233a78', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

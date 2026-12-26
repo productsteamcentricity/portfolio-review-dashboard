@@ -415,6 +415,7 @@ const REAL: Record<string, () => Uint8Array> = {
 // to C-18 (layout and words) and, where every slide is ticked, by the second title page C-02, now in no deck; the workbooks by the Audit
 // Log line that carries the deck's size, digest and slides. Compared part by part with main feb5b168 on the deck-scan families and the
 // two-families fixture: every other slide is equal once its number is set aside; no figure and no section 4 (vm) digest moves.
+// Round 2 of CR-0042 moves them again by the footnote of C-11 and the colours of C-16's chart alone (compared part by part with round 1).
 const PINNED_REAL: Record<string, { errors: number; deck: string; book: string; vm: string }> = {
   "S3 family": { errors: 0, deck: "6ab17a0b8ce9d32d7bde210e74cac79dad65be70a95aeae8367450256e40ffbe", book: "a2ff1ae234fbaffe5206005bf24b055996eaa9f2a8c29db4bb27768dbd927894", vm: "0895ecf34288f2a1ee7795567d82129089f20457490db530b60df99afc4cde3d" },
   "S3 client:cl_c8532b731408": { errors: 0, deck: "1f77c6272a4e741563e46a7e059126686e6443466048bd77bb766aae8d3c2b73", book: "bde95dffab99d1b4bbc2e1e9a4d8ffe4f82e1c420492e24b58495cf55324c15e", vm: "0895ecf34288f2a1ee7795567d82129089f20457490db530b60df99afc4cde3d" },
@@ -583,6 +584,7 @@ test('F2: the adviser sheet\'s Grand Total holds 0 for -33 + 22 + 11 lakh in eit
 // to C-18 (layout and words) and, where every slide is ticked, by the second title page C-02, now in no deck; the workbooks by the Audit
 // Log line that carries the deck's size, digest and slides. Compared part by part with main feb5b168 on the deck-scan families and the
 // two-families fixture: every other slide is equal once its number is set aside; no figure and no section 4 (vm) digest moves.
+// Round 2 of CR-0042 moves them again by the footnote of C-11 and the colours of C-16's chart alone (compared part by part with round 1).
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
   "Zp family": { deck: "8cbb96f880b1a2cfc31ba601d6139130bde94b82aa630483608c6fc4982293d4", book: "770bf3a2e456e7e13a3409bef9388b5ec8dd192e68449cdae70e9eb77cf47f83", vm: "706170f219d509bc8fce1af373506eea8b0023c75390abba185df7d1bd324e75" },
   "Zp client:cl_c8532b731408": { deck: "c1ed2f19cc4ef797167dc1edbd9345401880705bae7a28236b44c46da5da013f", book: "72d9482aceb1aedcf5b444ea3e2988db76fc28dd8f1a0c2e7efb44a65c7e399a", vm: "706170f219d509bc8fce1af373506eea8b0023c75390abba185df7d1bd324e75" },
@@ -666,6 +668,7 @@ const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
 // to C-18 (layout and words) and, where every slide is ticked, by the second title page C-02, now in no deck; the workbooks by the Audit
 // Log line that carries the deck's size, digest and slides. Compared part by part with main feb5b168 on the deck-scan families and the
 // two-families fixture: every other slide is equal once its number is set aside; no figure and no section 4 (vm) digest moves.
+// Round 2 of CR-0042 moves them again by the footnote of C-11 and the colours of C-16's chart alone (compared part by part with round 1).
 const PINNED_W115A: Record<string, string> = {
   "F01-no-fund-matched": "78bedbe0ff1e138563a7aee2af85934c4627d395274d3889202b7747381cb191",
   "F02-only-pms": "56bde15c78eb9881eab765906a0ee875e703042a5b38fca75e8cd8d95322c2df",
@@ -676,17 +679,17 @@ const PINNED_W115A: Record<string, string> = {
   "F07-stale-monitors": "0a6192db97ff9e5c22eef3d3a85ce73e22ebb58581034fbd7af8f08f6197dab9",
   "F08-refused-monitor": "89c7864aebd3ceec4562fec7392ea50d8f18d5a083cd9f0098193cd48dea5988",
   "F09-no-monitors": "3628b15c89c1ed0a0f4135345679694e01477cb57e6fc49d2a2beda9b20af4b2",
-  "F10-aif-mf-house-cap": "37b05dea22e3ba12b8e7838f16db42e0baab6ea34584964a8797280d481164c3",
+  "F10-aif-mf-house-cap": "11da820e786b5813799a1bc716f2a34b4a675fa7ec7acf99936607df4e4bde9f",
   "F11-synthetic-book-pack-scope": "1d7d58d5263ae4c5853d677dae7ad47be7fe37f7df8293f867c35b2df89de45e",
-  "F12-two-families-zulu": "606e199b7cdc83205ec65810b5444c89b47480c17a55e3837371377e18a57b81",
+  "F12-two-families-zulu": "d0691e8c9b59c27432e4d7b0420c6bed2bfcf388c029b32f7cbe0152bd64902e",
   "F13-debt-only-invented": "6d7d69148dff77a399fe5ed6005231c1273d35049662c154f6d01b8adb1aa1cc",
   "F14-gold-and-cash": "944c994ee99d19af879b01586777e7b845bc47039e8e66d0ef805392a5f04168",
   "F15-perf06-shares-missing": "58e900661754808f303520caa1bb689ba85265735df21284fc2bf17ecae3ae53",
-  "F16-shares-partial-lookthrough": "b4ce62f5e727a3814a2fe765ec3d8871242de92331dc02b702cc9a8e279ef4e9",
+  "F16-shares-partial-lookthrough": "8a8e3118e6d02483b189b636d1912ae1381a1af1c6707ce29a498d659ed919ab",
   "F17-shares-three-sectors": "5b80cd5e016db3550928fa05769164f4345748583867894ed672118415f0f5fe",
-  "F18-low-coverage-many-houses": "2e34d58613057027b1f875ad3feaae9160f2b59e15033b196cfc48895f084676",
-  "family-a-all-classes": "599b1c6778a9e149cc7af0aaf00aaaa2925a858e98e2eb8d20dfd8c637224e43",
-  "family-a-fifty": "9b5a841a0ad7f73f38114c8019ffe3c0b90b97b0c248f84077f54c5f74efb3b2",
+  "F18-low-coverage-many-houses": "193ebf3a972c9b7d8ebb411041ed2fa29145d79eb109b87dc4fd4b8cfcbe4f1e",
+  "family-a-all-classes": "35c4f22ec9acd168be324c1b4ae447aa4848b488a205191b24f78fa670632330",
+  "family-a-fifty": "14486c72df6ca586f517e843d11f05ae7caa1523ada81a903910485035f18360",
 };
 test('protection: healthy books (1 paisa either side, 1 rupee, three decimals, a Crore file at twelve decimals, N6, N7) and the w115a families do not move', async () => {
   const books: Record<string, [Uint8Array, Uint8Array]> = {
