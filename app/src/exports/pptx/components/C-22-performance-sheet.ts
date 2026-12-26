@@ -18,12 +18,12 @@ import type { Tenor } from '../../../engine/returns/performance.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import { chromeSlide, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
 import { sectionLabel } from '../blocks.ts';
-import { paginateTable } from '../paginate.ts';
+import { fitTable } from '../fit.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import {
-  addOverflow, C21_LAYOUT, displayText, fitFootnote, headerCell, markedRuns, markerNotes, measuredRowHeight, notesForPage, statusSentences, tableBorders, xmlSafeCopy,
+  addOverflow, C21_LAYOUT, displayText, fitFootnote, headerCell, markedRuns, markerNotes, notesForPage, statusSentences, tableBorders, xmlSafeCopy,
 } from './C-21-holdings-sheet.ts';
 
 export const C22_ID = 'C-22';
@@ -100,9 +100,8 @@ function nameText(r: PerformanceRowVM): string {
 /** The scheme's facts of a row (D212), the ones before the returns or after them; nothing on a group or benchmark row. */
 const facts = (r: PerformanceRowVM, side: 'lead' | 'tail'): CellDisplay[] => (r.kind === 'fund' ? r[side] : []);
 
-function bodyRow(r: PerformanceRowVM, b: PerformanceBucketVM): PptxTableCell[] {
+function bodyRow(r: PerformanceRowVM, b: PerformanceBucketVM, m: readonly number[]): PptxTableCell[] {
   const s = rowStyle(r.kind);
-  const m = C21_LAYOUT.table.margin;
   const base = { bold: s.bold, italic: s.italic, color: s.text, fill: { color: s.fill }, valign: 'middle' as const, border: tableBorders() };
   const name: PptxTableCell = {
     text: markedRuns(r.name, r.kind === 'fund' && r.marker ? [r.marker] : []),
@@ -185,21 +184,24 @@ function tableLessOf(b: PerformanceBucketVM, sectionNotes: readonly string[], me
   return { body, foot: fitFootnote([`${b.title}.`, ...rest, ...sectionNotes], measure, []) };
 }
 
-/** The pages of one bucket's table. */
-function bucketPages(b: PerformanceBucketVM, widths: readonly number[], headerH: number, measure: Measure, sectionNotes: readonly string[]) {
+/**
+ * One bucket's table sized to its page (CR-0035, fit.ts): the type and the rows grow to fill it, and a further page is made only
+ * when the rows do not fit at the least size. The widths wanted are those of c22Widths.
+ */
+function bucketTable(b: PerformanceBucketVM, header: readonly string[], figureW: readonly number[], measure: Measure, sectionNotes: readonly string[]) {
   const t = C22_LAYOUT.table;
-  const lefts = (r: PerformanceRowVM | null): number[] => widths.map((_w, i) => (i === 0 && r ? t.indent[r.kind] : C21_LAYOUT.table.margin[3] as number));
-  const heights = b.rows.map((r) => measuredRowHeight(
-    [nameText(r), ...b.leadHeads.map((_h, i) => facts(r, 'lead')[i]?.text ?? ''), ...b.cols.map((c) => { const d = cellOf(r, c); return d ? displayText(d) : ''; }), ...b.tailHeads.map((_h, i) => facts(r, 'tail')[i]?.text ?? '')], widths, lefts(r), rowStyle(r.kind).bold, measure,
-  ));
-  const room = { top: t.y, bottom: t.bottom };
-  const pages = paginateTable(b.rows, heights, room, room, headerH, {
+  return fitTable<PerformanceRowVM>({
+    box: { x: t.x, y: t.y, w: t.width, h: t.bottom - t.y }, header, rows: b.rows, wrap: [0], dense: true, measure,
+    shares: c22Widths(b, figureW, measure),
+    cells: (r) => ({
+      texts: [nameText(r), ...b.leadHeads.map((_h, i) => facts(r, 'lead')[i]?.text ?? ''), ...b.cols.map((c) => { const d = cellOf(r, c); return d ? displayText(d) : ''; }), ...b.tailHeads.map((_h, i) => facts(r, 'tail')[i]?.text ?? '')],
+      bold: rowStyle(r.kind).bold, indent: t.indent[r.kind],
+    }),
     // A continuation page repeats its group row above its first fund or benchmark row (review F4).
-    isTotal: () => false, isGroupHeader: (r) => r.kind === 'group', groupDepth: () => 0,
+    kinds: { isTotal: () => false, isGroupHeader: (r) => r.kind === 'group', groupDepth: () => 0 },
     // the section's notes counted on every page: they move to the notes first, so they never make a page shorter
-    fits: (rows) => footOf(b, rows, sectionNotes, measure).fits,
+    reserve: (rows) => (footOf(b, rows, sectionNotes, measure).fits ? 0 : null),
   });
-  return { pages, heightOf: new Map(b.rows.map((r, i) => [r, heights[i] as number])) };
 }
 
 export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C22Options): C22Result {
@@ -214,10 +216,8 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
     const f = t.withFacts;
     const dense = b.leadHeads.length + b.tailHeads.length > 0;
     const figureW = [...b.leadHeads.map((h) => (h === 'Inception' ? f.inceptionW : f.factW)), ...b.cols.map(() => (dense ? f.tenorW : t.tenorW)), ...b.tailHeads.map((h) => (h === 'Proposed' ? f.inceptionW : f.factW))];
-    const widths = c22Widths(b, figureW, measure);
     const header = [C22_NAME_HEADER, ...b.leadHeads, ...b.cols, ...b.tailHeads];
-    const headerH = measuredRowHeight(header, widths, widths.map(() => C21_LAYOUT.table.margin[3] as number), true, measure);
-    const { pages, heightOf } = bucketPages(b, widths, headerH, measure, vm.notes);
+    const { pages, widths, size, margin } = bucketTable(b, header, figureW, measure, vm.notes);
     pages.forEach((page, p) => {
       slideNo += 1;
       const last = bi === lastBucket && p === pages.length - 1;
@@ -233,12 +233,12 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
       // D84 (b), the Moderator's decision under the owner's delegation of 10 Dec 2026 (he can overturn it): a bucket with
       // no row draws no table (no header-only table); its title, its notes in the body (D107) and its footnote carry it.
       if (page.rows.length > 0) {
-        const rows: PptxTableCell[][] = [header.map(headerCell), ...page.rows.map((r) => bodyRow(r, b))];
-        const rowH = [headerH, ...page.rows.map((r) => heightOf.get(r) as number)];
+        const rows: PptxTableCell[][] = [header.map(headerCell), ...page.rows.map((r) => bodyRow(r, b, margin))];
+        const rowH = [page.headerH, ...page.rowH];
         slide.addTable(rows, {
           ...inchBox({ x: t.x, y: t.y, w: t.width, h: rowH.reduce((a, x) => a + x, 0) }),
-          colW: widths.map((w) => w / 72), rowH: rowH.map((h) => h / 72), fontFace: FONT, fontSize: typeSize('table'),
-          margin: C21_LAYOUT.table.margin, autoPage: false, objectName: C22_NAMES.table,
+          colW: widths.map((w) => w / 72), rowH: rowH.map((h) => h / 72), fontFace: FONT, fontSize: size,
+          margin, autoPage: false, objectName: C22_NAMES.table,
         });
       } else if (tableLess && tableLess.body.length > 0) {
         // D107 (the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the bucket's

@@ -287,7 +287,7 @@ describe('CR-0025: the deck and the workbook say it', () => {
     const inp = { ...deckInputsOf(st)!, irrReturns: null, cost: { choice: st.cost, erTable: TABLE } };
     assert.equal(inp.ipsOverrides, st.ipsAdjust.overrides);
     const lib = loadPptxGenJS();
-    const deck = await buildScreenDeck(inp, { scope: 'section', sectionId: 'portfolio-overview' }, { logo: null, now: () => '2026-12-21T00:00:00.000Z' }, lib);
+    const deck = await buildScreenDeck(inp, { scope: 'section', sectionId: 'portfolio-overview', include: ['C-12'] }, { logo: null, now: () => '2026-12-21T00:00:00.000Z' }, lib);
     assert.equal(deck.kind, 'deck');
     if (deck.kind !== 'deck') return;
     const pages = (await slideInventory(deck.bytes, lib.JSZip)).slides.filter((x) => x.tables.some((t) => t.name === C12_NAMES.table));

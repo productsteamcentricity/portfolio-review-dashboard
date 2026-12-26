@@ -6,7 +6,7 @@
 //
 // Text is never cut: a text that does not fit its box is set smaller, down to 70% of its size and never under 8 pt (§2.2
 // dense); one that still does not fit refuses the deck with a sentence naming the slide and the box. Colours are the deck's
-// tokens (the owner's deck's brown #B79165 is drawn as gold, its grey #7F7F7F as commodity, its dark ground as ink).
+// tokens (the owner's deck's brown #B79165 is drawn as gold, its grey #7F7F7F as commodity, its dark ground #161616 as darkGround, CR-0035).
 //
 // W-196 (the live page's CR-0019): the two Recent Market Updates slides after the six: a native table (black heading row, grey
 // bold label columns, white value cells, thin borders) whose arrows are coloured glyph runs inside their cell, bullets of bold
@@ -189,7 +189,7 @@ function drawSlide(pptx: PptxPresentation, d: MarketSlide, n: number, opts: C04O
   const dark = d.layout === 'flows' || d.layout === 'line';
   // D201: the edition month in the slide's footnote place (below the content area, so no text box moves)
   const slide = chromeSlide(pptx, { title: xmlSafe(d.title), page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote: xmlSafe(opts.footnote ?? '') });
-  if (dark) slide.background = { color: colour('ink') };
+  if (dark) slide.background = { color: colour('darkGround') };
   const c: Ctx = { slide, n, measure: opts.measure, k: 0 };
   const GOLD = colour('gold');
   const TAN = colour('tan');

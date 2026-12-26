@@ -6,6 +6,7 @@
 // name, the Audit Log; W-205 round 3) or anything written to the console.
 // Rank and count are unusual numbers (rank 913 of 977) so that a leak is found by the figure itself. Synthetic book only.
 
+import { tickEverySlide } from '../../helpers/every-slide.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -105,6 +106,7 @@ describe('no Screener rank: a pack loaded through the store reaches the readings
         const P2 = (await loadTsx(path.join(REPO, 'app', 'src', 'ui', 'components', 'cio-page2.tsx')))['CioPage2'] as never;
         if (vm2.mode === 'page') assert.doesNotMatch(render(h(P2, { vm: vm2, matrix: null, scopeLabel: 'Family' })).text, new RegExp(`\\b(${RANK}|${OF})\\b`));
         // the full deck: every slide's XML and notes, and its file name
+        tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
         const out = await store.exportFrameDeck({ kind: 'full' });
         assert.ok(out.kind === 'deck', JSON.stringify(out));
         if (out.kind !== 'deck') return;

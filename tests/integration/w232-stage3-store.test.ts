@@ -103,12 +103,12 @@ describe('sweep-1: the deck and the workbook', () => {
     };
     let ids = at(deckInputsOf(store.get(), 'compute')!);
     const of = (id: string) => ids.find((x) => x.id === id)!;
-    assert.equal(of('C-52').sec, 'observations'); assert.equal(of('C-50').sec, 'analytics-overlap');
+    assert.equal(of('C-52').sec, 'portfolio-overview'); assert.equal(of('C-50').sec, 'holdings-performance'); // CR-0035
     assert.equal(of('C-51').sec, 'holdings-performance'); assert.equal(of('C-53').sec, 'annexure');
     const order = ids.map((x) => x.id);
     assert.ok(order.indexOf('C-44') < order.indexOf('C-52') && order.indexOf('C-52') < order.indexOf('C-13'), 'C-52 after Portfolio Observations');
     assert.ok(order.indexOf('C-15:current') < order.indexOf('C-50') && order.indexOf('C-50') < order.indexOf('C-16:current'), 'C-50 after Equity analytics');
-    assert.ok(order.indexOf('C-21') < order.indexOf('C-51') && order.indexOf('C-51') < order.indexOf('C-22'), 'C-51 after Holdings');
+    assert.ok(order.indexOf('C-21') < order.indexOf('C-51') && order.indexOf('C-51') < order.indexOf('C-15:current'), 'C-51 after Holdings');
     assert.equal(order.filter((x) => x.startsWith('C-')).slice(-3)[0], 'C-53', 'C-53 last of the annexure, before the closing slides');
     for (const pid of STAGE3_IDS) { assert.equal(of(C50_IDS[pid]).included, false, `${pid}: no stage-3 finding on sweep-1, nothing ticked`); assert.equal(of(C50_IDS[pid]).reason, R_S2_UNTICKED); }
     // one point ticked

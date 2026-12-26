@@ -18,6 +18,7 @@
 //   MF-only: one fund written "MF", 6 Cr. W-165 (D195) closes amendment 5's known gap: it is the book's one fund, 6 / 6 =
 //       100.00%, compared with its benchmark, so fund quality prints the neutral line as in B1 (before: "could not be assessed").
 
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { baseWith } from '../helpers/full-review.ts';
@@ -79,6 +80,7 @@ async function load(book: readonly unknown[]) {
   const comp = (key: string) => compositionFor(ltArg, key, 'RO', '2026-09-30', { performance: perf, holdings: review.holdings } as never).composition;
   const quants = (hs: Holding[], key: string) => portfolioQuants(hs, perf, { scope: key as never, risk: null, perfCoversMore: true });
   const fundQualityRow = async (): Promise<string> => {
+    tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
     await store.exportFrameDeck({ kind: 'full' });
     const d = saved.find((s: { kind: string }) => s.kind === 'pptx')!;
     const inv = await slideInventory(d.bytes, loadPptxGenJS().JSZip as never);

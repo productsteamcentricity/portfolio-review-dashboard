@@ -88,7 +88,7 @@ const FRAME_FACTS = {
   mode: 'RB', rendered: ['C-04', 'C-08', 'C-15', 'C-21', 'C-27', 'C-25'],
   data: { 'C-04': { present: true }, 'C-27': { present: true }, 'C-15:current': { present: true } },
 } as Parameters<typeof buildDeckManifest>[0];
-const IDS = ['C-01', 'C-03:market-update', 'C-03:portfolio-overview', 'C-03:analytics-overlap', 'C-03:holdings-performance', 'C-03:rebalancing', 'C-03:annexure', 'C-02', 'C-04', 'C-08', 'C-15:current', 'C-21', 'C-27', 'C-25', 'C-05', 'C-06'];
+const IDS = ['C-01', 'C-03:market-update', 'C-03:portfolio-overview', 'C-03:holdings-performance', 'C-03:rebalancing', 'C-03:annexure', 'C-02', 'C-04', 'C-08', 'C-15:current', 'C-21', 'C-27', 'C-25', 'C-05', 'C-06'];
 const synth: ContentRenderer = (pptx, s, ctx) => {
   chromeSlide(pptx, { title: s.title, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: '' });
   return { pages: 1, charts: [] };

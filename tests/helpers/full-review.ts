@@ -4,6 +4,7 @@
 // the three files and the state walker are W-86's (tests/helpers/two-families.ts); this file only puts them in one run and
 // lists the forbidden texts. Synthetic files only; the Office files are read as zip/XML, never by Excel or PowerPoint.
 
+import { tickEverySlide } from './every-slide.ts';
 import type { AppState } from '../../app/src/ui/store.ts';
 import type { BookRow } from '../fixtures/make-books.ts';
 import { createStore, scenarioStatusOf } from '../../app/src/ui/store.ts';
@@ -147,6 +148,7 @@ export async function runFamily(f: FamilyInput): Promise<FamilyRun> {
   }
   // CR-0020 (D239.1): the decks under test keep C-13 and C-14 beside the CIO pages unless earlierCards is false
   acknowledgeAllCatalogue(store, { earlierCards: f.earlierCards ?? true });
+  tickEverySlide(store); // CR-0035: these tests read every slide, the analyst toggles too
   const out = await store.exportFrameDeck({ kind: 'full' });
   if (out.kind !== 'deck') throw new Error(`no full deck: ${JSON.stringify(out)}`);
   await store.exportDeck();

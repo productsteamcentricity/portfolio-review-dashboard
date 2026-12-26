@@ -8,6 +8,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { h } from 'preact';
+import { tickEverySlide } from '../../helpers/every-slide.ts';
 import { deckInputsOf, rbChecksOf, type Store } from '../../../app/src/ui/store.ts';
 import { nodeWiring, type NodeWiring } from '../../helpers/node-wiring.ts';
 import { familyA, planned, entry } from '../../helpers/rebalancing-plan.ts';
@@ -15,6 +16,7 @@ import { proseCopy } from '../../../app/src/exports/pptx/prose.ts'; // the slide
 import { holdSheetVM, draftRationale, pairRows, RB } from '../../../app/src/views/rebalancing-after.ts';
 import { afterPlanScreenVM, rbDeckVMs } from '../../../app/src/views/rebalancing-after-screen.ts';
 import { deckPlanOf, R_RB_INVALID, R_RB_SCOPE, RB_SLIDES } from '../../../app/src/views/deck-picker-vm.ts';
+import { resolveSelection } from '../../../app/src/exports/pptx/deck-picker.ts';
 import { addRowInput } from '../../../app/src/views/worksheet-vm.ts';
 import { c27Rows, c28Rows, renderWide, C27_HEADS, C27_COLW, C28_TITLE, C27_TITLE } from '../../../app/src/exports/pptx/components/C-27-rebalancing.ts';
 import { rebalancingRows, REBALANCING_SHEET, REBALANCING_HEADERS } from '../../../app/src/exports/xlsx/sheets/rebalancing.ts';
@@ -117,21 +119,24 @@ describe('W-177 B: the With Rebalancing mode', () => {
 
 describe('W-177 C: the slides of a With Rebalancing deck', () => {
   let cached: { store: Store; w: NodeWiring; slides: Slide[]; ids: string[] } | null = null;
+  const rebalancingOf = (ids: readonly string[]): string[] => ids.slice(ids.indexOf('C-03:rebalancing') + 1, ids.indexOf('C-03:annexure'));
   const rbDeck = async () => {
     if (cached) return cached;
     const w = nodeWiring();
     const store = planned(w);
     store.dispatch({ type: 'review-mode', mode: 'RB' });
+    assert.deepEqual(rebalancingOf(resolveSelection(deckPlanOf(deckInputsOf(store.get(), 'compute')!).manifest, { scope: 'full' }).ids), ['C-27', 'C-15:post', 'C-16:post', 'C-17:post'], 'by default: the owner\'s order (CR-0035)');
+    tickEverySlide(store); // the analyst toggles too
     const out = await store.exportFrameDeck({ kind: 'full' });
     assert.ok(out.kind === 'deck');
     cached = { store, w, slides: await inv(w.last.pptx!.bytes), ids: out.slideIds };
     return cached;
   };
 
-  test('in the live deck\'s order: proposal, holding sheet, analytics and overlap after the plan, impact, proposed funds', async () => {
+  test('in the owner\'s order (CR-0035): proposal, analytics and overlap after the plan, then the toggles; the proposed funds in the Annexure', async () => {
     const { ids } = await rbDeck();
-    const rb = ids.slice(ids.indexOf('C-03:rebalancing') + 1, ids.indexOf('C-03:annexure'));
-    assert.deepEqual(rb, ['C-27', 'C-28', 'C-15:post', 'C-16:post', 'C-17:post', 'C-29', 'C-23', 'C-40', 'C-26']);
+    assert.deepEqual(rebalancingOf(ids), ['C-27', 'C-15:post', 'C-16:post', 'C-17:post', 'C-28', 'C-29', 'C-40', 'C-26']);
+    assert.equal(ids.indexOf('C-23'), ids.indexOf('C-22') + 1);
     assert.equal(ids.filter((x) => x === 'C-07').length, 1, 'the Review Only snapshot');
   });
 

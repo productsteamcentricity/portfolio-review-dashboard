@@ -30,6 +30,7 @@
 //   F2: Cara (Large Cap) 1.00 / 0.80 - 1 = 25 %; Dev 0.40 / 0.30 - 1 = 33.3333 %; Esha 1.20 / 0.90 - 1 = 33.3333 %;
 //     adviser X (Cara + Esha) 2.20 / 1.70 - 1 = 29.4118 %; adviser Y (Dev) 33.3333 %; family 2.60 / 2.00 - 1 = 30 %.
 
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -139,6 +140,7 @@ async function runDef(def: Def): Promise<Run> {
   for (const sc of store.get().lookthrough.result!.scopes) {
     store.dispatch({ type: 'scope-picked', key: sc.basis.key });
     acknowledgeAllCatalogue(store);
+    tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
     const out = await store.exportFrameDeck({ kind: 'full' });
     if (out.kind !== 'deck') throw new Error(`no deck at ${sc.basis.key}`);
     await store.exportWorkbook();

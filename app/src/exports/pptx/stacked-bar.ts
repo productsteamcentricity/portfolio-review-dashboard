@@ -46,6 +46,10 @@ export type StackedBarSpec = {
   labelMinPct: number;
   /** Rotation of the category labels, in degrees (0, or -45 / -90 for long names). */
   categoryLabelRotation: 0 | -45 | -90;
+  /** Decimals of a label: 1 when left out (D22); the client-ready deck prints 2 (CR-0035). */
+  labelDecimals?: 1 | 2;
+  /** Type size of every text of the chart; the chart label and legend tokens when left out. */
+  textSize?: number;
 };
 
 /** How far a category's shares may add up away from 100 (rounding of the caller's inputs), in percentage points. */
@@ -66,9 +70,9 @@ export const STACKED_BAR_SIZES: SizeDeclaration = {
 };
 
 /** The label of one segment: the app's one-decimal percent text, or null under the threshold or at 0. */
-export function segmentLabel(share: number, labelMinPct: number): string | null {
+export function segmentLabel(share: number, labelMinPct: number, decimals: 1 | 2 = 1): string | null {
   if (!(share > 0) || displayRounded(share, 2) < labelMinPct) return null;
-  return displayPct({ kind: 'value', v: share, unit: 'pct', prov: { sources: [], method: 'chart share' } }, 1).text;
+  return displayPct({ kind: 'value', v: share, unit: 'pct', prov: { sources: [], method: 'chart share' } }, decimals).text;
 }
 
 function check(spec: StackedBarSpec): void {
@@ -100,6 +104,9 @@ export function addPercentStackedBar(slide: PptxSlide, spec: StackedBarSpec): Ba
   const categories = spec.categories.map(xmlSafe);
   const text = colour('textBody');
   const axisLine = colour('grey75');
+  const size = spec.textSize ?? typeSize('chartLabel');
+  const decimals = spec.labelDecimals ?? 1;
+  const format = decimals === 1 ? BAR_LABEL_FORMAT : '0.00"%"';
   slide.addChart(
     CHART.bar,
     spec.series.map((s) => ({ name: xmlSafe(s.name), labels: categories, values: [...s.values] })),
@@ -108,15 +115,15 @@ export function addPercentStackedBar(slide: PptxSlide, spec: StackedBarSpec): Ba
       barDir: 'col', barGrouping: 'percentStacked',
       chartColors: spec.series.map((s) => normaliseColour(s.colour)),
       showValue: true, showLabel: false, showPercent: false, showTitle: false,
-      dataLabelFormatCode: BAR_LABEL_FORMAT, dataLabelColor: text, dataLabelFontFace: FONT,
-      dataLabelFontSize: typeSize('chartLabel'), dataLabelFontBold: false, dataLabelPosition: 'ctr',
-      showLegend: true, legendPos: 'b', legendFontFace: FONT, legendFontSize: typeSize('legend'), legendColor: text,
+      dataLabelFormatCode: format, dataLabelColor: text, dataLabelFontFace: FONT,
+      dataLabelFontSize: size, dataLabelFontBold: false, dataLabelPosition: 'ctr',
+      showLegend: true, legendPos: 'b', legendFontFace: FONT, legendFontSize: spec.textSize ?? typeSize('legend'), legendColor: text,
       // The value axis of a 100% stacked chart: 0 to 1 is 0% to 100%; no gridlines (deck-design-system.md §2.4).
       valAxisMinVal: 0, valAxisMaxVal: 1, valAxisLabelFormatCode: '0%',
-      valAxisLabelFontFace: FONT, valAxisLabelFontSize: typeSize('chartLabel'), valAxisLabelColor: text,
+      valAxisLabelFontFace: FONT, valAxisLabelFontSize: size, valAxisLabelColor: text,
       valAxisLineShow: true, valAxisLineColor: axisLine, valGridLine: { style: 'none' }, catGridLine: { style: 'none' },
       catAxisLabelRotate: spec.categoryLabelRotation,
-      catAxisLabelFontFace: FONT, catAxisLabelFontSize: typeSize('chartLabel'), catAxisLabelColor: text,
+      catAxisLabelFontFace: FONT, catAxisLabelFontSize: size, catAxisLabelColor: text,
       catAxisLineShow: true, catAxisLineColor: axisLine,
       altText: xmlSafe(spec.altText), objectName: spec.objectName,
     },
@@ -125,9 +132,9 @@ export function addPercentStackedBar(slide: PptxSlide, spec: StackedBarSpec): Ba
     kind: 'bar',
     objectName: spec.objectName,
     font: FONT,
-    sizePt: typeSize('chartLabel'),
+    sizePt: size,
     labelColour: text,
-    formatCode: BAR_LABEL_FORMAT,
-    series: spec.series.map((s) => ({ points: s.values.map((v) => segmentLabel(v, spec.labelMinPct)) })),
+    formatCode: format,
+    series: spec.series.map((s) => ({ points: s.values.map((v) => segmentLabel(v, spec.labelMinPct, decimals)) })),
   };
 }

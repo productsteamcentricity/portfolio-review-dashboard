@@ -15,6 +15,7 @@
 // to F18 do not move.
 // W-260 (CR-0036): re-pinned from the printed values, in both zones where they differ: the figure rules of the change record move the decks,
 // the workbooks and the view-models; before and after were compared line by line on six seeded books, not part by part here.
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -100,6 +101,10 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // with step 1 (12a51c84): every slide of the 20 deck-scan families and of ZULU and YANKEE is the same, or the same once its
 // title band, gold rule, foot band and logo are set aside (now the layout's, CR-0022), C-44 to C-53 included; notes and every
 // other part equal. The two-families workbooks differ only in the Audit Log line about the deck (its bytes and SHA-256).
+// CR-0035 (W-259, the client-ready deck, batch 1): re-pinned from the printed values. The decks move by their order, their
+// dividers and the size and paging of the holdings and performance tables (C-21, C-22, C-23), the workbooks by the Audit Log line that
+// carries the deck's size and digest. Compared slide by slide with main 28ecd9a7 on the deck-scan families and the three deck books: every
+// other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
 const W115A_DECKS = '4e41d330c46834abacb77ef6d85f4974d9e4c02fd388740c0e3efd22c826f7b3';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
@@ -153,6 +158,7 @@ async function deckAndBook(f: TF.FamilyDef): Promise<string> {
   store.dispatch({ type: 'irr-accept' });
   for (const m of TF.MONITORS()) store.dispatch({ type: 'monitor-picked', kind: m.kind, fileName: m.fileName, bytes: m.bytes });
   acknowledgeAllCatalogue(store);
+  tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
   await store.exportFrameDeck({ kind: 'full' } as never);
   await store.exportWorkbook();
   return saved.map((s) => `${s.kind} ${sha(s.bytes)}`).join(' ');

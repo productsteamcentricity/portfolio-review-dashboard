@@ -10,6 +10,7 @@
 //     the reference data is read before anything else (tests/helpers/cio-page-refs.ts), so the cost items are among the
 //     panels: CIO-H2C on family-a, CIO-H1 on sweep-1 (ticket W218).
 
+import { tickEverySlide } from '../../helpers/every-slide.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -113,6 +114,7 @@ for (const id of ['family-a', 'sweep-1'] as const) {
         for (const row of t.slice(1)) row.forEach((c, j) => { if (j !== hidden && typeof c === 'string') assert.equal(evidenceTextLint(c), null, `${name}: ${c}`); });
       }
       assert.ok(wb.sheets.find((s) => s.name === SHEETS.cioPage1)!.xml.includes('hidden="1"'), 'the id column is hidden');
+      tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
       const out = await store.exportFrameDeck({ kind: 'full' });
       if (out.kind === 'deck') {
         const inv = await slideInventory(wiring.last.pptx!.bytes, lib.JSZip);

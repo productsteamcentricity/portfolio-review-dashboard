@@ -103,13 +103,16 @@ function checkEditable(slides: Slide[]): void {
 // ---------------------------------------------------------------------------------------------------------------
 // Known answers: slide count and order
 
+// CR-0035: Cost analysis C-25 is an analyst toggle, off by default: it is in a deck of sections only because the Annexure has no
+// other slide here. Full: the default deck.
 const ALL = ['C-01', 'C-02', 'C-03:market-update', 'C-04', 'C-03:portfolio-overview', 'C-08', 'C-03:holdings-performance', 'C-21', 'C-03:annexure', 'C-25', 'C-05', 'C-06'];
 
-test('all sections: 12 slides in plan order (W-120: the title slide C-02 after the cover; was 11); the same as the full deck; empty sections reported', async () => {
+test('all sections: 12 slides in plan order (W-120: the title slide C-02 after the cover); the full deck without the Annexure of toggles; empty sections reported', async () => {
   const sel = resolveSelection(M, { scope: 'sections', sectionIds: DOWNLOADABLE });
   assert.deepEqual(sel.ids, ALL);
-  assert.deepEqual(resolveSelection(M, { scope: 'full' }).ids, ALL);
-  assert.deepEqual(sel.left, ['review-snapshot', 'observations', 'analytics-overlap', 'taxation'].map((id) => ({ id, reason: REASON_NO_PRODUCIBLE })));
+  assert.deepEqual(resolveSelection(M, { scope: 'full' }).ids, ALL.filter((id) => id !== 'C-03:annexure' && id !== 'C-25'));
+  assert.deepEqual(resolveSelection(M, { scope: 'full', include: ['C-25'] }).ids, ALL, 'Cost analysis ticked');
+  assert.deepEqual(sel.left, [{ id: 'taxation', reason: REASON_NO_PRODUCIBLE }]);
   const { build, slides } = await deckOf(DOWNLOADABLE);
   assert.equal(build.slides, 12);
   assert.equal(slides.length, 12);
@@ -139,7 +142,7 @@ test('two non-adjacent sections, asked in reverse: plan order, numbered for the 
   assert.deepEqual(build.built, ['C-01', 'C-02', 'C-03:market-update', 'C-04', 'C-03:annexure', 'C-25', 'C-05', 'C-06']);
   assert.deepEqual(build.sections.map((s) => [s.id, s.first, s.slides]), [['opening', 1, 2], ['market-update', 3, 2], ['annexure', 5, 2], ['closing', 7, 2]]);
   assert.deepEqual(disclaimerSlides(slides), [7]);
-  assert.deepEqual(slides.map((s) => s.shapes.find((o) => o.name === 'C-03 divider title')?.text ?? null), [null, null, 'Market update', null, 'Annexure', null, null, null]);
+  assert.deepEqual(slides.map((s) => s.shapes.find((o) => o.name === 'C-03 divider title')?.text ?? null), [null, null, 'Market Update', null, 'Annexure', null, null, null]);
   checkPackage(build.bytes);
   checkEditable(slides);
 });
@@ -149,8 +152,7 @@ test('a section that is empty: alone it is "nothing selected"; beside another it
   assert.equal(alone.kind, 'nothing-selected');
   assert.equal(alone.kind === 'nothing-selected' ? alone.reason : '', NOTHING_SELECTED);
   assert.deepEqual(alone.selection.left, [{ id: 'taxation', reason: REASON_NO_PRODUCIBLE }]);
-  // Analytics has a divider in the plan but nothing to produce here.
-  const { build, slides } = await deckOf(['analytics-overlap', 'annexure']);
+  const { build, slides } = await deckOf(['taxation', 'annexure']);
   assert.deepEqual(build.built, ['C-01', 'C-02', 'C-03:annexure', 'C-25', 'C-05', 'C-06']);
   assert.deepEqual(disclaimerSlides(slides), [5]);
   checkPackage(build.bytes);
@@ -161,8 +163,8 @@ test('a section that is empty: alone it is "nothing selected"; beside another it
 
 test('(a) a section with no slide never leaves a divider: the builder refuses it, whatever the request', async () => {
   const rb = buildDeckManifest({ mode: 'RB', data: {}, rendered: ['C-08'] });
-  // Rebalancing and Market update have no data, Analytics no renderer: their dividers are refused.
-  for (const id of ['C-03:market-update', 'C-03:analytics-overlap', 'C-03:rebalancing']) {
+  // Rebalancing and Market update have no data, Holdings no renderer: their dividers are refused.
+  for (const id of ['C-03:market-update', 'C-03:holdings-performance', 'C-03:rebalancing']) {
     await assert.rejects(buildDeckFromIds(rb, ['C-01', id, 'C-08', 'C-05'], opts({ content: { 'C-08': c08 } }), lib), new RegExp(`${id} cannot be in the deck`));
   }
 });
@@ -202,7 +204,7 @@ test('(d) nothing ticked but the cover (and the title): "nothing selected", not 
 
 test('(e) one source of truth: the plan derives rule, section and renderer list from manifest.ts and stops on drift', () => {
   assert.deepEqual(planDrift(SLIDE_MANIFEST), []);
-  const altered = (over: object): SlideManifest => ({ version: 1, sections: [{ ...(SLIDE_MANIFEST.sections.find((x) => x.id === 'portfolio-overview') as SlideManifest['sections'][0]), ...over }] }); // A35: by id (review-snapshot is first now)
+  const altered = (over: object): SlideManifest => ({ version: 1, sections: [{ ...(SLIDE_MANIFEST.sections.find((x) => x.id === 'portfolio-overview') as SlideManifest['sections'][0]), ...over }] });
   assert.deepEqual(planDrift(altered({ n: 5 })), ['section portfolio-overview: number 5 in the manifest, 4 in the plan']);
   assert.deepEqual(planDrift(altered({ title: 'Overview' })), ['section portfolio-overview: title Overview in the manifest, Portfolio overview in the plan']);
   assert.deepEqual(planDrift(altered({ id: 'elsewhere' })), ['section elsewhere is not in the deck plan']);

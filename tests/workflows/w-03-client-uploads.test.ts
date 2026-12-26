@@ -20,6 +20,7 @@
 //     are as typed (60.00, 20.00);
 //   - no holding of Client B or of the adviser Other Distributor is Alpha, so their section 4 never moves.
 
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AppState, Store } from '../../app/src/ui/store.ts';
@@ -329,6 +330,7 @@ describe('W-3: exports after an upload', () => {
     }
     // the deck: a full deck of the same state is saved
     const logged = store.get().exportLog.length;
+    tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
     const out = await store.exportFrameDeck({ kind: 'full' });
     assert.equal(out.kind, 'deck');
     assert.equal(store.get().exportLog.length, logged + 1, 'one audit entry');
@@ -380,6 +382,7 @@ describe('W-3: C-13 and C-14 after an upload (W-74b)', () => {
     const a = client(store.get(), 'Sample Client A');
     store.dispatch({ type: 'scope-picked', key: a.basis.key });
     acknowledgeAllCatalogue(store);
+    tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
     const out = await store.exportFrameDeck({ kind: 'full' });
     assert.ok(out.kind === 'deck' && out.slideIds.includes('C-13') && out.slideIds.includes('C-14'), out.kind === 'deck' ? out.slideIds.join(',') : out.kind);
     const slides = (await slideInventory(w.last.pptx!.bytes, loadPptxGenJS().JSZip)).slides;
@@ -389,7 +392,7 @@ describe('W-3: C-13 and C-14 after an upload (W-74b)', () => {
       for (const sl of ss) assert.ok(onSlide(sl, id).includes(OBS_LINE) && onSlide(sl, id).includes(LT_UPLOAD_DATES_TEXT_AS_ON_DECK), `${id}: ${onSlide(sl, id)}`);
     }
     // the observations section alone (C-13 and C-14 picked as one download)
-    const sec = await store.exportFrameDeck({ kind: 'section', sectionId: 'observations' });
+    const sec = await store.exportFrameDeck({ kind: 'section', sectionId: 'portfolio-overview' });
     assert.equal(sec.kind, 'deck');
     const secSlides = (await slideInventory(w.last.pptx!.bytes, loadPptxGenJS().JSZip)).slides;
     const obs = [...slidesOf(secSlides, 'C-13'), ...slidesOf(secSlides, 'C-14')];
@@ -424,7 +427,7 @@ describe('W-3: a marked figure on a slide always carries the line on the slide (
       store.dispatch({ type: 'client-upload-picked', kind: 'soa', fileName: 'big.xlsx', bytes: xlsxOf({ Statement: [SOA_HEADER, ...rows] }) });
       store.dispatch({ type: 'scope-picked', key: client(store.get(), 'Sample Client A').basis.key });
       acknowledgeAllCatalogue(store);
-      for (const d of [{ kind: 'section', sectionId: 'observations' }, { kind: 'full' }] as const) {
+      for (const d of [{ kind: 'section', sectionId: 'portfolio-overview' }, { kind: 'full' }] as const) {
         const before = w.last.pptx;
         let refused: string | null = null;
         try {
@@ -484,6 +487,7 @@ describe('W-3: exports with a statement no holding uses (W-74)', () => {
     const book = readXlsx(w.last.xlsx!.bytes);
     const text = [...(book as unknown as { sheets: Array<{ name: string }> }).sheets].map((sh) => JSON.stringify(sheetTable(sheetByName(book, sh.name)))).join('\n');
     assert.ok(!/uploaded statement|date not stated/i.test(text));
+    tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
     const out = await store.exportFrameDeck({ kind: 'full' });
     assert.equal(out.kind, 'deck');
     const inv = (await slideInventory(w.last.pptx!.bytes, loadPptxGenJS().JSZip)).slides;

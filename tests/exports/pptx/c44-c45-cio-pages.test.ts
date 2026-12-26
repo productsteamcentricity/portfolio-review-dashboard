@@ -176,8 +176,8 @@ describe('C-44 and C-45 in the decks of the screen (sweep-1, synthetic)', () => 
     const data = { 'C-44': { present: true }, 'C-45': { present: true } } as const;
     for (const mode of ['RO', 'RB'] as const) {
       const ids = buildDeckManifest({ mode, data }).slides.map((s) => s.id);
-      assert.ok(ids.indexOf('C-44') >= 0 && ids.indexOf('C-44') < ids.indexOf('C-13'), `${mode}: C-44 opens the Observations section`);
-      assert.equal(ids.indexOf('C-45'), ids.indexOf('C-17:current') + 1, `${mode}: C-45 beside the Overlap Matrix`);
+      assert.ok(ids.indexOf('C-44') >= 0 && ids.indexOf('C-44') < ids.indexOf('C-13'), `${mode}: C-44 before the earlier cards`);
+      assert.equal(ids.indexOf('C-45'), ids.indexOf('C-12') + 1, `${mode}: C-45 in Portfolio Update, after the allocations (CR-0035)`);
     }
     const store = storeOf();
     const peek = deckPlanOf(deckInputsOf(store.get())!).manifest.slides;
@@ -206,10 +206,8 @@ describe('C-44 and C-45 in the decks of the screen (sweep-1, synthetic)', () => 
     if (out.kind !== 'deck') return;
     assert.ok(out.slideIds.includes('C-44') && out.slideIds.includes('C-45'));
     assert.ok(!out.slideIds.includes('C-13') && !out.slideIds.includes('C-14'));
-    const sec = await store.exportFrameDeck({ kind: 'section', sectionId: 'observations' });
-    assert.ok(sec.kind === 'deck' && sec.slideIds.includes('C-44'));
-    const ana = await store.exportFrameDeck({ kind: 'section', sectionId: 'analytics-overlap' });
-    assert.ok(ana.kind === 'deck' && ana.slideIds.includes('C-45'));
+    const sec = await store.exportFrameDeck({ kind: 'section', sectionId: 'portfolio-overview' });
+    assert.ok(sec.kind === 'deck' && sec.slideIds.includes('C-44') && sec.slideIds.includes('C-45'), 'both in Portfolio Update (CR-0035)');
   });
 
   test('the heat map: C-17\'s native table on its own slide, titled for page 2', async () => {

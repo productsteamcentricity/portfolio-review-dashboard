@@ -140,7 +140,7 @@ describe('C-26 prints the view-model, cell for cell', () => {
     const st = store(BOOK);
     const inp = deckInputsOf(st.get())!;
     const vm = st.cvs();
-    const deck = await buildScreenDeck({ ...inp, mode: 'RB', cvs: vm, irrReturns: null }, { scope: 'section', sectionId: 'rebalancing' }, { logo: null, now: () => '2026-10-24T00:00:00.000Z' }, lib);
+    const deck = await buildScreenDeck({ ...inp, mode: 'RB', cvs: vm, irrReturns: null }, { scope: 'section', sectionId: 'rebalancing', include: ['C-26'] }, { logo: null, now: () => '2026-10-24T00:00:00.000Z' }, lib);
     assert.equal(deck.kind, 'deck');
     if (deck.kind !== 'deck') return;
     assert.ok(deck.slideIds.includes('C-26'), deck.slideIds.join(' '));

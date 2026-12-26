@@ -26,7 +26,7 @@ import { FONT } from './chrome.ts';
 import { MODE_LABEL } from '../../views/observations-vm.ts';
 import type { ObservationMode } from '../../model/observation.ts';
 
-export type LabelPosition = 'bestFit' | 'outEnd';
+export type LabelPosition = 'bestFit' | 'outEnd' | 'ctr';
 
 /** The labels of one pie chart, found on its slide by the chart's object name. */
 export type ChartLabels = {
@@ -41,7 +41,9 @@ export type ChartLabels = {
    * One per slice, in slice order: the lines of its label (the category, then its percent), each written as a run
    * with a line break between them, or null for no label.
    */
-  points: Array<{ lines: readonly string[] | null; position: LabelPosition }>;
+  points: Array<{ lines: readonly string[] | null; position: LabelPosition; /** The label's own colour on its slice; absent, the chart's. */ labelColour?: string }>;
+  /** CR-0035: a line from a label outside the pie to its slice; absent, none. */
+  leaderLines?: boolean;
 };
 
 /**
@@ -57,12 +59,19 @@ export type BarLabels = {
   labelColour: string;
   /** The number format a label reset in PowerPoint takes (the value is a percent number: 59.3 is 59.3%). */
   formatCode: string;
-  series: ReadonlyArray<{ points: ReadonlyArray<string | null> }>;
+  /** `labelColour`: the series' own, where the deck's text colour does not read on its fill; absent, the chart's. */
+  series: ReadonlyArray<{ points: ReadonlyArray<string | null>; labelColour?: string }>;
 };
+
+/** CR-0035: a clustered bar or column chart (native-chart.ts): its labels stay as PptxGenJS writes them; its part and workbook are repaired. */
+export type BarRepair = { kind: 'repair'; objectName: string };
+
+/** The name ending of a KPI strip (native-chart.ts, blocks): the one table whose cells keep their two paragraphs. */
+export const KPI_STRIP = 'kpi strip';
 
 export type PostprocessSpec = {
   now: string;
-  charts: ReadonlyArray<ChartLabels | BarLabels>;
+  charts: ReadonlyArray<ChartLabels | BarLabels | BarRepair>;
   /**
    * W-109b (D7, the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the review mode
    * the deck was made in. Written into docProps/core.xml as `cp:category`, the screen's own label (MODE_LABEL), and nowhere
@@ -99,8 +108,16 @@ export function oneParagraphProperties(xml: string): string {
   });
 }
 
-/** Joins the paragraphs of each table cell into one: the first one's properties, every run, the last end mark. */
+/**
+ * Joins the paragraphs of each table cell into one: the first one's properties, every run, the last end mark. A KPI strip keeps
+ * its cells' two paragraphs (the figure, then its label).
+ */
 export function oneParagraphPerCell(xml: string): string {
+  const strip = new RegExp(`<p:cNvPr\\b[^>]*\\bname="[^"]*${KPI_STRIP}"`);
+  return xml.split(/(<p:graphicFrame>[\s\S]*?<\/p:graphicFrame>)/).map((part) => (strip.test(part) && part.startsWith('<p:graphicFrame>') ? part : joinCells(part))).join('');
+}
+
+function joinCells(xml: string): string {
   return xml.replace(/(<a:tc>\s*<a:txBody>)([\s\S]*?)(<\/a:txBody>)/g, (all, open: string, body: string, close: string) => {
     const paras = body.match(/<a:p>[\s\S]*?<\/a:p>/g);
     if (!paras || paras.length < 2) return all;
@@ -160,27 +177,29 @@ function runProps(spec: Pick<ChartLabels, 'sizePt' | 'labelColour' | 'font'>, ta
     + `<a:solidFill><a:srgbClr val="${spec.labelColour}"/></a:solidFill><a:latin typeface="${xmlEscape(spec.font)}"/></${tag}>`;
 }
 
-/** The data labels of a pie series: one per slice, then the series defaults. */
-export function pieLabelsXml(spec: ChartLabels): string {
+/** The data labels of a pie series: one per slice, then the series defaults. A doughnut's (`ring`) name no position: PowerPoint allows none. */
+export function pieLabelsXml(spec: ChartLabels, ring = false): string {
   const noFill = `<c:spPr><a:noFill/>${NO_LINE}</c:spPr>`;
   const fmt = '<c:numFmt formatCode="0.0%" sourceLinked="0"/>';
   const rPr = runProps(spec, 'a:rPr');
+  const at = (pos: string): string => (ring ? '' : `<c:dLblPos val="${pos}"/>`);
   const points = spec.points.map((p, idx) => {
     if (p.lines === null || p.lines.length === 0) return `<c:dLbl><c:idx val="${idx}"/><c:delete val="1"/></c:dLbl>`;
-    const runs = p.lines.map((line) => `<a:r>${rPr}<a:t>${xmlEscape(line)}</a:t></a:r>`).join(`<a:br>${rPr}</a:br>`);
+    const own = p.labelColour === undefined ? rPr : runProps({ ...spec, labelColour: p.labelColour }, 'a:rPr');
+    const runs = p.lines.map((line) => `<a:r>${own}<a:t>${xmlEscape(line)}</a:t></a:r>`).join(`<a:br>${own}</a:br>`);
     return `<c:dLbl><c:idx val="${idx}"/><c:tx><c:rich>${LABEL_BODY}<a:lstStyle/><a:p>${runs}</a:p></c:rich></c:tx>${fmt}${noFill}`
-      + `<c:dLblPos val="${p.position}"/>${SHOW_FLAGS}${LABEL_SEPARATOR}</c:dLbl>`;
+      + `${at(p.position)}${SHOW_FLAGS}${LABEL_SEPARATOR}</c:dLbl>`;
   });
   return `<c:dLbls>${points.join('')}${fmt}${noFill}`
     + `<c:txPr>${LABEL_BODY}<a:lstStyle/><a:p><a:pPr>${runProps(spec, 'a:defRPr')}</a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`
-    + `<c:dLblPos val="bestFit"/>${SHOW_FLAGS}${LABEL_SEPARATOR}<c:showLeaderLines val="0"/></c:dLbls>`;
+    + `${at('bestFit')}${SHOW_FLAGS}${LABEL_SEPARATOR}<c:showLeaderLines val="${spec.leaderLines ? 1 : 0}"/></c:dLbls>`;
 }
 
 const LINE = /<a:ln\b[^>]*?(?:\/>|>[\s\S]*?<\/a:ln>)/g;
 
-/** Rewrites the labels and the outlines of a one-series pie chart part. */
+/** Rewrites the labels and the outlines of a one-series pie or doughnut chart part. */
 export function rewritePieLabels(chartXml: string, spec: ChartLabels): string {
-  if ((chartXml.match(/<c:ser>/g) ?? []).length !== 1 || !chartXml.includes('<c:pieChart>')) {
+  if ((chartXml.match(/<c:ser>/g) ?? []).length !== 1 || !/<c:(?:pie|doughnut)Chart>/.test(chartXml)) {
     throw new Error(`${spec.objectName}: not a one-series pie chart`);
   }
   const cat = /<c:cat>[\s\S]*?<c:ptCount val="(\d+)"\/>/.exec(chartXml);
@@ -191,7 +210,7 @@ export function rewritePieLabels(chartXml: string, spec: ChartLabels): string {
   if (labels.length !== 1) throw new Error(`${spec.objectName}: expected one data label block, found ${labels.length}`);
   // A function, not the block as a replacement string: a label holding $& or $' would otherwise splice the old block
   // or the rest of the part into the new one (N14).
-  const block = pieLabelsXml(spec);
+  const block = pieLabelsXml(spec, chartXml.includes('<c:doughnutChart>'));
   let xml = chartXml.replace(labels[0] as string, () => block);
   if (spec.borderColour === null) {
     // No outline: every line of the series and of its data points (all before the data labels) is no line.
@@ -237,13 +256,14 @@ export function barLabelsXml(spec: BarLabels, seriesIndex: number): string {
   if (!series) throw new Error(`${spec.objectName}: no labels for series ${seriesIndex}`);
   const fmt = `<c:numFmt formatCode="${xmlEscape(spec.formatCode)}" sourceLinked="0"/>`;
   const noFill = `<c:spPr><a:noFill/>${NO_LINE}</c:spPr>`;
-  const rPr = runProps(spec, 'a:rPr');
+  const own = series.labelColour === undefined ? spec : { ...spec, labelColour: series.labelColour };
+  const rPr = runProps(own, 'a:rPr');
   const points = series.points.map((text, idx) => {
     if (text === null || text === '') return `<c:dLbl><c:idx val="${idx}"/><c:delete val="1"/></c:dLbl>`;
     return `<c:dLbl><c:idx val="${idx}"/><c:tx><c:rich>${LABEL_BODY}<a:lstStyle/><a:p><a:r>${rPr}<a:t>${xmlEscape(text)}</a:t></a:r></a:p></c:rich></c:tx>`
       + `${fmt}${noFill}<c:dLblPos val="${BAR_LABEL_POSITION}"/>${BAR_SHOW_FLAGS}</c:dLbl>`;
   });
-  return `<c:dLbls>${points.join('')}${barLabelDefaults(spec)}</c:dLbls>`;
+  return `<c:dLbls>${points.join('')}${barLabelDefaults(own)}</c:dLbls>`;
 }
 
 /** The group part of a c:dLbls block (no c:dLbl): format, no fill, the token font, centred, values shown. */
@@ -285,9 +305,22 @@ export function rewriteBarLabels(chartXml: string, spec: BarLabels): string {
   // The chart-level block sits after the last series (CT_BarChart); it takes the same defaults.
   const lastSer = out.lastIndexOf('</c:ser>') + '</c:ser>'.length;
   const tail = out.slice(lastSer).replace(/<c:dLbls>[\s\S]*?<\/c:dLbls>/, () => `<c:dLbls>${barLabelDefaults(spec)}</c:dLbls>`);
+  return dropStrayAxes(chartXml.slice(0, start) + out.slice(0, lastSer) + tail + chartXml.slice(end));
+}
+
+/** Puts the data points of a bar series before its labels, their place in CT_BarSer (PptxGenJS writes them after). */
+export function pointsBeforeLabels(chartXml: string): string {
+  return chartXml.replace(/<c:ser>[\s\S]*?<\/c:ser>/g, (ser) => {
+    const points = (ser.match(/<c:dPt>[\s\S]*?<\/c:dPt>/g) ?? []).join('');
+    const at = ser.indexOf('<c:dLbls>');
+    return points === '' || at < 0 ? ser : ser.slice(0, at) + points + ser.slice(at).replace(/<c:dPt>[\s\S]*?<\/c:dPt>/g, () => '');
+  });
+}
+
+/** Drops the axis ids of a bar chart part that name no axis: PptxGenJS writes a third in every 2-D bar chart, one more than CT_BarChart allows. */
+export function dropStrayAxes(chartXml: string): string {
   const axes = new Set([...chartXml.matchAll(/<c:(?:catAx|valAx|dateAx|serAx)>\s*<c:axId val="(\d+)"\/>/g)].map((m) => m[1] as string));
-  const fixedTail = tail.replace(/<c:axId val="(\d+)"\/>/g, (all, id: string) => (axes.has(id) ? all : ''));
-  return chartXml.slice(0, start) + out.slice(0, lastSer) + fixedTail + chartXml.slice(end);
+  return chartXml.replace(/<c:barChart>[\s\S]*?<\/c:barChart>/g, (body) => body.replace(/<c:axId val="(\d+)"\/>/g, (all, id: string) => (axes.has(id) ? all : '')));
 }
 
 /**
@@ -460,6 +493,9 @@ export async function postprocessDeck(bytes: Uint8Array, spec: PostprocessSpec, 
         const xml = await chart.async('string');
         if ('kind' in labels && labels.kind === 'bar') {
           replaced.set(part, rewriteBarLabels(xml, labels));
+          barParts.add(part);
+        } else if ('kind' in labels && labels.kind === 'repair') {
+          replaced.set(part, pointsBeforeLabels(dropStrayAxes(xml)));
           barParts.add(part);
         } else replaced.set(part, rewritePieLabels(xml, labels as ChartLabels));
         done.add(objectName);

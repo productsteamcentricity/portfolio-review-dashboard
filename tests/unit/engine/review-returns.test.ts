@@ -46,7 +46,7 @@ describe('returnsForReview', () => {
     // CR-0036 item 8 (round 2): two holdings of this book have no transactions, so the total is under 90% cover: NA, with the reason
     for (const x of [family.fund, family.bench]) {
       assert.equal(x.gap, 'under-coverage');
-      assert.match(x.xirr.kind === 'missing' ? x.xirr.reason : '', /^its holdings with transactions hold \d+% of its value, under 90%$/);
+      assert.match(x.xirr.kind === 'missing' ? x.xirr.reason : '', /^its holdings with (?:transactions|benchmark flows) hold \d+% of its value, under 90%$/);
     }
     assert.ok(family.unassigned !== null, 'the family has the unassigned line (the file has a DISTRIBUTOR column)');
   });

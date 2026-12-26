@@ -11,7 +11,7 @@ export const SHAPE = { rect: 'rect', roundRect: 'roundRect', ellipse: 'ellipse' 
 export type ShapeName = (typeof SHAPE)[keyof typeof SHAPE];
 
 /** Chart type names (PptxGenJS ChartType values). */
-export const CHART = { pie: 'pie', bar: 'bar', line: 'line' } as const;
+export const CHART = { pie: 'pie', bar: 'bar', line: 'line', doughnut: 'doughnut' } as const;
 export type ChartName = (typeof CHART)[keyof typeof CHART];
 
 export type PptxFill = { color: string; transparency?: number };
@@ -50,6 +50,10 @@ export type PptxTextOptions = PptxRunOptions & {
   paraSpaceAfter?: number;
   fit?: 'none' | 'shrink' | 'resize';
   wrap?: boolean;
+  /** The outline of the text box itself (CR-0035: the insight line is one rounded text box). */
+  shape?: ShapeName;
+  /** Corner radius of a roundRect text box, in inches. */
+  rectRadius?: number;
   objectName?: string;
 };
 
@@ -138,6 +142,10 @@ export type PptxChartOptions = {
   // Bar charts (stacked-bar.ts; PptxGenJS 3.12 option names). A percentStacked chart's value axis runs from 0 to 1
   // (1 is 100%), and PptxGenJS writes c:overlap 100 for any stacked grouping.
   barDir?: 'col' | 'bar';
+  /** The gap between two slots, in percent of a bar's width. */
+  barGapWidthPct?: number;
+  /** The hole of a doughnut, in percent of its diameter. */
+  holeSize?: number;
   barGrouping?: 'clustered' | 'stacked' | 'percentStacked';
   valAxisMinVal?: number;
   valAxisMaxVal?: number;

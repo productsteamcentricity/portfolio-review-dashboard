@@ -8,6 +8,7 @@
 // equity, -30 L debt: the Debt row (own CMV -30 L) 100 -> blank, Equity row 100 and the 142.86 share unchanged.
 // Worksheet N4 (+20 L equity, -50 L debt, total -30 L): Exit 20 / -30 = -66.67%, Partial 50% 10 / -30 = -33.33%, Top-Up
 // 10 / -30 = -33.33% -> "—" alone; P1 (100 L + 40 L): Top-Up 10 / 140 = 7.14% stays.
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore, scenarioStatusOf } from '../../app/src/ui/store.ts';
@@ -70,6 +71,7 @@ type Slide = { title: string; footnote: string; notes: string; texts: string[] }
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function outputs(store: any): Promise<{ slides: Slide[]; book: Map<string, string> }> {
   store.saved.length = 0;
+  tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
   const r = await store.exportFrameDeck({ kind: 'full' });
   assert.equal(r?.kind, 'deck', 'a deck never refuses (D26)');
   await store.exportWorkbook();

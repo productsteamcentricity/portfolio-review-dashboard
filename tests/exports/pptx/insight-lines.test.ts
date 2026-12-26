@@ -3,6 +3,7 @@
 // blocks (sections 2 and 4) under their tables. The box never covers a table and keeps its own type sizes; a slide with no
 // room leaves it out and says so in the renderer's result.
 
+import { tickEverySlide } from '../../helpers/every-slide.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -40,6 +41,7 @@ const overlaps = (a: { x: number; y: number; w: number; h: number }, b: { x: num
 
 test('W-187: family-a deck: one insight on C-08, C-11, C-15 and C-17, the view-models\' sentence, over no table, at its own sizes', async () => {
   const { store, w } = familyA();
+  tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
   const out = await store.exportFrameDeck({ kind: 'full' });
   assert.ok(out.kind === 'deck');
   const slides: Slide[] = (await slideInventory(w.last.pptx!.bytes, lib.JSZip)).slides;

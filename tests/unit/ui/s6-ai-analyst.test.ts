@@ -5,6 +5,7 @@
 // tests/unit/ai-analyst/plan.test.ts; here: the controls, each slide cell for cell against its view-model (also with long
 // names, many rows and no holding acted on), the sheet, and the Review Only files unchanged. Read as zip and XML only.
 
+import { tickEverySlide } from '../../helpers/every-slide.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Store } from '../../../app/src/ui/store.ts';
@@ -112,6 +113,7 @@ async function rbFiles(): Promise<{ store: Store; w: NodeWiring; slides: Slide[]
   store.applyAiDraft();
   store.dispatch({ type: 'plan-cash', on: true });
   store.dispatch({ type: 'review-mode', mode: 'RB' });
+  tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
   const out = await store.exportFrameDeck({ kind: 'full' });
   assert.ok(out.kind === 'deck');
   await store.exportWorkbook();
@@ -121,10 +123,10 @@ let cached: ReturnType<typeof rbFiles> | null = null;
 const rb = () => (cached ??= rbFiles());
 
 describe('W-178: C-40, the With Rebalancing deck only', () => {
-  test('after the proposed funds\' performance, in the live deck\'s place; the summary as its view-model; absent at a client scope', async () => {
+  test('a toggle of the Rebalancing section, after the analytics (CR-0035); the summary as its view-model; absent at a client scope', async () => {
     const { ids, slides, store } = await rb();
     const at = ids.indexOf('C-40');
-    assert.ok(at > ids.indexOf('C-23') && at < ids.indexOf('C-05'));
+    assert.ok(at > ids.indexOf('C-17:post') && at < ids.indexOf('C-03:annexure'));
     const P = store.get().aiAnalyst!;
     const s = c40Summary(P, 'crore');
     const sum = titled(slides, `${C40_TITLE}: Rebalancing Plan`);
@@ -176,6 +178,7 @@ describe('W-178: C-40, the With Rebalancing deck only', () => {
       if (!withAi) delete (w as { aiAnalystRefs?: unknown }).aiAnalystRefs;
       const store = familyA(w);
       assert.equal(store.get().aiAnalyst?.ok ?? false, withAi);
+      tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
       const out = await store.exportFrameDeck({ kind: 'full' });
       assert.ok(out.kind === 'deck' && !out.slideIds.includes('C-40'));
       const deck = w.last.pptx!.bytes;

@@ -10,6 +10,7 @@
 //   through "SIP" is decided by the holding, engine/match/resolve-holdings.ts isShareHolding), so its returns, weights,
 //   look-through, overlap and tax are those of the same fund written "Mutual Funds".
 
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { baseWith } from '../helpers/full-review.ts';
@@ -63,6 +64,7 @@ async function run(p: typeof BASE) {
   for (const m of TF.MONITORS()) store.dispatch({ type: 'monitor-picked', kind: m.kind, fileName: m.fileName, bytes: m.bytes });
   acknowledgeAllCatalogue(store);
   const st = store.get();
+  tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
   await store.exportFrameDeck({ kind: 'full' });
   await store.exportWorkbook();
   const d = saved.find((s: { kind: string }) => s.kind === 'pptx')!;

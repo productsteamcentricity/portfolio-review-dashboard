@@ -7,6 +7,7 @@
 // Synthetic books only.
 
 import crypto from 'node:crypto';
+import { tickEverySlide } from './every-slide.ts';
 import { cioRunOfState, cioStage2OfState, cioStage3OfState, cioStateOf, type Store } from '../../app/src/ui/store.ts';
 import { cioPage1VM, cioPage2VM, type CioRefs, type CioRun } from '../../app/src/views/cio-pages-vm.ts';
 import { cioStage2PageVM, STAGE2_IDS, type CioStage2 } from '../../app/src/views/cio-stage2-vm.ts';
@@ -76,6 +77,7 @@ export async function cioTenOutputsOf(id: (typeof PARITY_BOOKS)[number]): Promis
     e.s2.forEach((vm, i) => { pins[`${at} ${STAGE2_IDS[i]}-vm`] = sha(JSON.stringify(vm)); });
     e.s3.forEach((vm, i) => { pins[`${at} ${STAGE3_IDS[i]}-vm`] = sha(JSON.stringify(vm)); });
     const deck = async (what: string): Promise<void> => {
+      tickEverySlide(store); // CR-0035: these digests are of the full deck, the analyst toggles too
       const out = await store.exportFrameDeck({ kind: 'full' });
       if (out.kind !== 'deck') throw new Error(`${at} ${what}: no deck (${JSON.stringify(out)})`);
       pins[`${at} deck ${what}`] = out.result.sha256;

@@ -22,7 +22,7 @@ import { MISSING_MARKER, PARTIAL_MARKER, STALE_MARKER } from '../../../config/fo
 import type { PptxBorder, PptxCellOptions, PptxPresentation, PptxTableCell, PptxTextRun } from '../pptxgen-types.ts';
 import { chromeSlide, CHROME, colour, FONT, FOOTNOTE_LINES, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
 import { sectionLabel } from '../blocks.ts';
-import { paginateTable, type Page } from '../paginate.ts';
+import { fitTable } from '../fit.ts';
 import type { Measure } from '../measure.ts';
 import { xmlSafe } from '../postprocess.ts';
 import { inchBox } from '../units.ts';
@@ -266,11 +266,6 @@ function cellText(r: HoldingsRowVM, id: HoldingsColumnId): string {
   return displayText(r.cells[id]);
 }
 
-function lefts(r: HoldingsRowVM | null, cols: readonly Col[]): number[] {
-  const t = C21_LAYOUT.table;
-  return cols.map((c) => (c.id === 'name' && r ? t.indent[r.level] : (t.margin[3] as number)));
-}
-
 /** The merge runs of one page: for each row index (in `rows`), the span of its distributor cell (0: covered). */
 export function distributorSpans(rows: readonly HoldingsRowVM[]): number[] {
   const spans = rows.map(() => 1);
@@ -288,7 +283,7 @@ export function distributorSpans(rows: readonly HoldingsRowVM[]): number[] {
   return spans;
 }
 
-function bodyRow(r: HoldingsRowVM, cols: readonly Col[], span: number, shown: { suffix: string; blank: boolean } = { suffix: '', blank: false }): PptxTableCell[] {
+function bodyRow(r: HoldingsRowVM, cols: readonly Col[], span: number, margin: readonly number[], shown: { suffix: string; blank: boolean } = { suffix: '', blank: false }): PptxTableCell[] {
   const s = rowStyle(r.level);
   const t = C21_LAYOUT.table;
   const out: PptxTableCell[] = [];
@@ -301,7 +296,7 @@ function bodyRow(r: HoldingsRowVM, cols: readonly Col[], span: number, shown: { 
       // W-56c H3: a row printed without figures prints no marker either (its note would explain nothing on the page).
       const runs = shown.blank ? r.name : markedRuns(r.name, r.markers);
       const named = shown.suffix === '' ? runs : typeof runs === 'string' ? `${runs}${shown.suffix}` : [...runs, { text: shown.suffix }];
-      out.push({ text: named, options: { ...base, align: 'left', margin: [t.margin[0] as number, t.margin[1] as number, t.margin[2] as number, t.indent[r.level]] } });
+      out.push({ text: named, options: { ...base, align: 'left', margin: [margin[0] as number, margin[1] as number, margin[2] as number, t.indent[r.level]] } });
     } else if (c.id === 'purchaseDate' || c.id === 'distributor') {
       const text = c.id === 'purchaseDate' ? r.purchaseDate : r.distributor;
       out.push({ text, options: { ...base, align: 'center', ...(c.id === 'distributor' && span > 1 ? { rowspan: span } : {}) } });
@@ -374,8 +369,6 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
   const cols = c21Columns(vm as HoldingsVM, opts.columns);
   const once = opts.subtotals === 'where-group-starts';
   const isGroup = (r: HoldingsRowVM): boolean => r.level === 'asset' || r.level === 'product';
-  const widths = cols.map((c) => c.width);
-  const headerH = measuredRowHeight(cols.map((c) => c.label), widths, cols.map(() => t.margin[3] as number), true, measure);
 
   type Client = (typeof vm.clients)[number];
   // A page's footnote: the as-on date, the caption, the view-model's notes, the status of every dash or marker the page
@@ -406,36 +399,33 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
     const r = fitFootnote(sentences, measure, protectedNotes);
     return { text: r.text, box: [] as string[], overflow: r.overflow, fits: r.fits };
   };
-  type Plan = { client: Client; pages: Page<HoldingsRowVM>[]; heights: Map<HoldingsRowVM, number> };
-  const plans: Plan[] = vm.clients.map((client) => {
-    // A group row is measured with " (continued)" when it may be repeated so (subtotals 'where-group-starts').
-    const heights = client.rows.map((r) => measuredRowHeight(cols.map((c) => (once && c.id === 'name' && isGroup(r) ? `${cellText(r, c.id)}${CONTINUED}` : cellText(r, c.id))), widths, lefts(r, cols), rowStyle(r.level).bold, measure));
-    const room = { top: t.y, bottom: t.bottom };
-    const heightOf = new Map(client.rows.map((r, i) => [r, heights[i] as number]));
-    const pages = paginateTable(client.rows, heights, room, room, headerH, {
-      isTotal: (r) => r.level === 'grand',
-      isGroupHeader: (r) => r.level === 'asset' || r.level === 'product',
-      // A continuation page repeats its asset and product rows above its first row (review F4).
-      groupDepth: (r) => (r.level === 'asset' ? 0 : 1),
-      // With subtotals 'where-group-starts' any page may need SUBTOTAL_NOTE: counted on every page.
-      // W-56c H1: a row breaks the page for the footnote only when the page fitted without it: when the protected
-      // sentences overflow even so, the bounded fallback holds them and the rows keep coming (no page of one row each).
-      // W-56c H1 (d): the rows' room on a page is what its on-slide notes box leaves.
-      fits: (rows) => {
-        if (!once) return (footOf(client, rows) as { fits?: boolean }).fits !== false;
-        const used = headerH + rows.reduce((a, r) => a + (heightOf.get(r) as number), 0);
-        return used + noteBoxHeight(footOf(client, rows, once).box, measure) <= t.bottom - t.y + 1e-9;
+  // CR-0035 (fit.ts): each client's table is sized to its page: the type and the rows grow to fill it, and a further page is made
+  // only when the rows do not fit at the least size.
+  const plans = vm.clients.map((client) => ({
+    client,
+    table: fitTable<HoldingsRowVM>({
+      box: { x: t.x, y: t.y, w: t.width, h: t.bottom - t.y }, header: cols.map((c) => c.label), rows: client.rows, dense: true, measure,
+      shares: cols.map((c) => c.width), wrap: cols.flatMap((c, i) => (c.id === 'name' || c.id === 'distributor' ? [i] : [])),
+      // A group row is measured with " (continued)" when it may be repeated so (subtotals 'where-group-starts').
+      cells: (r) => ({ texts: cols.map((c) => (once && c.id === 'name' && isGroup(r) ? `${cellText(r, c.id)}${CONTINUED}` : cellText(r, c.id))), bold: rowStyle(r.level).bold, indent: t.indent[r.level] }),
+      kinds: {
+        isTotal: (r) => r.level === 'grand', isGroupHeader: isGroup,
+        // A continuation page repeats its asset and product rows above its first row (review F4).
+        groupDepth: (r) => (r.level === 'asset' ? 0 : 1), totalOnce: once,
       },
-      totalOnce: once,
-    });
-    return { client, pages, heights: new Map(client.rows.map((r, i) => [r, heights[i] as number])) };
-  });
+      // With subtotals 'where-group-starts' a page of a longer table needs SUBTOTAL_NOTE. W-56c H1: a row breaks the page for the
+      // footnote only when the page fitted without it: when the protected sentences overflow even so, the bounded fallback holds them
+      // and the rows keep coming (no page of one row each); (d): the rows' room on a page is what its on-slide notes box leaves.
+      reserve: (rows, many) => (once ? noteBoxHeight(footOf(client, rows, many).box, measure) : (footOf(client, rows) as { fits?: boolean }).fits !== false ? 0 : null),
+    }),
+  }));
 
   const figures: C21Figure[] = [];
   const merges: C21Merge[] = [];
   const overflowNotes: string[] = [];
   let slideNo = 0;
-  for (const { client, pages, heights } of plans) {
+  for (const { client, table } of plans) {
+    const { pages, widths, size, margin } = table;
     pages.forEach((page, p) => {
       slideNo += 1;
       const shown = page.rows.map((r, i) => {
@@ -458,12 +448,12 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
       sectionLabel(slide, C21_LAYOUT.sectionLabel.x, C21_LAYOUT.sectionLabel.y, C21_LAYOUT.sectionLabel.textW, {
         text: page.continued ? `${client.title} (continued)` : client.title, name: C21_NAMES.sectionLabel,
       });
-      const rows: PptxTableCell[][] = [cols.map((c) => headerCell(c.label)), ...page.rows.map((r, i) => bodyRow(r, cols, spans[i] as number, shown[i]))];
-      const rowH = [headerH, ...page.rows.map((r) => heights.get(r) as number)];
+      const rows: PptxTableCell[][] = [cols.map((c) => headerCell(c.label)), ...page.rows.map((r, i) => bodyRow(r, cols, spans[i] as number, margin, shown[i]))];
+      const rowH = [page.headerH, ...page.rowH];
       slide.addTable(rows, {
         ...inchBox({ x: t.x, y: t.y, w: t.width, h: rowH.reduce((a, b) => a + b, 0) }),
-        colW: widths.map((w) => w / 72), rowH: rowH.map((h) => h / 72), fontFace: FONT, fontSize: typeSize('table'),
-        margin: t.margin, autoPage: false, objectName: C21_NAMES.table,
+        colW: widths.map((w) => w / 72), rowH: rowH.map((h) => h / 72), fontFace: FONT, fontSize: size,
+        margin, autoPage: false, objectName: C21_NAMES.table,
       });
       page.rows.forEach((r, i) => {
         const vmRow = client.rows.indexOf(r);

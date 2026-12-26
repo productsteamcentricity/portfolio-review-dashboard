@@ -3,9 +3,11 @@
 // (deck-manifest.ts); renders nothing; the screen is a later piece.
 //
 // Q-40 default rules, as the documents give them:
-//   full deck          every slide that can be produced, dividers and the disclaimer included;
+//   full deck          every slide that can be produced and is on by default, dividers and the disclaimer included, and
+//                      every analyst toggle the analyst ticked (CR-0035, D285; until then every slide that can be produced);
 //   picked deck        the slides picked, the disclaimer always, a divider wherever a picked slide sits in its section;
-//   single section     that section's own content slides and the disclaimer ("Disclaimer always (compliance)"): no
+//   single section     that section's own content slides (its toggles when ticked, or when it has no other slide)
+//                      and the disclaimer ("Disclaimer always (compliance)"): no
 //                      divider, no cover, no thank you;
 //   sections subset    the cover, the chosen sections (divider and content slides each), the disclaimer and the
 //                      closing: the ticket's per-section download. DEFAULT AWAITING THE OWNER: Q-40 speaks of one
@@ -51,7 +53,7 @@ export type PickerVM = {
   mode: DeckManifest['mode'];
   groups: PickerGroup[];
   totals: { slides: number; selectable: number; unavailable: number; selectedByDefault: number };
-  /** The default picks: every selectable slide, in deck order. */
+  /** The default picks: every selectable slide that is on by default, in deck order. */
   defaultSelection: string[];
   downloads: SectionDownload[];
 };
@@ -61,6 +63,7 @@ export function producible(s: DeckSlide): boolean {
   return s.dataPresent && s.built;
 }
 
+export const REASON_NO_SLIDE_ON = 'No slide of the section is in this deck';
 export const REASON_NO_PRODUCIBLE = 'No slide of the section can be produced yet';
 
 /**
@@ -83,15 +86,19 @@ function entryOf(m: DeckManifest, s: DeckSlide): PickerEntry {
   if (reason !== null) return { ...base, state: 'unavailable', selectedByDefault: false, reason };
   if (s.role === 'divider') return { ...base, state: 'automatic', selectedByDefault: false, reason: null };
   if (s.role === 'disclaimer') return { ...base, state: 'always', selectedByDefault: false, reason: null };
-  // Cover, title and closing are tickable and on by default: DEFAULT AWAITING THE OWNER (Q-40 is silent on the cover
-  // and the title; it puts the thank-you on by default in picker decks).
-  return { ...base, state: 'selectable', selectedByDefault: true, reason: null };
+  // Cover and closing are tickable and on by default (Q-40); a toggle is tickable and off (CR-0035, D285).
+  return { ...base, state: 'selectable', selectedByDefault: s.byDefault, reason: null };
 }
 
-/** The slides of a section's single-section download: its producible content slides only. */
-function sectionSlides(m: DeckManifest, sectionId: string): DeckSlide[] {
+/**
+ * The slides of a section's single-section download: its producible content slides that are on by default or in `include`
+ * (the ticked toggles). A section with toggles only (Taxation) gives them all: its download is the analyst's ask for them.
+ */
+function sectionSlides(m: DeckManifest, sectionId: string, include: readonly string[] = []): DeckSlide[] {
   const s = m.sections.find((x) => x.id === sectionId);
-  return s && s.downloadable ? s.slides.filter((x) => x.role === 'content' && producible(x)) : [];
+  const can = s && s.downloadable ? s.slides.filter((x) => x.role === 'content' && producible(x)) : [];
+  const on = can.filter((x) => x.byDefault || include.includes(x.id));
+  return on.length ? on : can;
 }
 
 export function sectionDownloadsOf(m: DeckManifest): SectionDownload[] {
@@ -121,9 +128,9 @@ export function buildPicker(m: DeckManifest): PickerVM {
 }
 
 export type SelectionRequest =
-  | { scope: 'full' }
+  | { scope: 'full'; /** Analyst toggles ticked in the picker (CR-0035). */ include?: readonly string[] }
   | { scope: 'picked'; ids: readonly string[] }
-  | { scope: 'section'; sectionId: string }
+  | { scope: 'section'; sectionId: string; include?: readonly string[] }
   | { scope: 'sections'; sectionIds: readonly string[] };
 
 export type Selection = {
@@ -136,6 +143,14 @@ export type Selection = {
   /** Nothing to download, and why; null otherwise. When set, `ids` is empty. */
   empty: string | null;
 };
+
+/** Why a toggle is not in the full deck (CR-0035, D285). */
+export const REASON_OFF_BY_DEFAULT = 'Off by default: tick it to add it';
+
+/** The toggles among the picks: what a full deck or a section adds to its default slides. */
+export function tickedToggles(m: DeckManifest, picks: readonly string[] | null): string[] {
+  return picks === null ? [] : m.slides.filter((s) => !s.byDefault && picks.includes(s.id)).map((s) => s.id);
+}
 
 export const DISCLAIMER_ID = 'C-05';
 export const NOTHING_SELECTED = 'Nothing selected: no content slide would be in the deck';
@@ -150,13 +165,20 @@ export function resolveSelection(m: DeckManifest, req: SelectionRequest): Select
   if (req.scope === 'full') {
     for (const s of m.slides) {
       const r = unavailableReason(m, s);
-      if (r === null) want.add(s.id); else if (s.role !== 'disclaimer') left.push({ id: s.id, reason: r });
+      if (r === null && (s.byDefault || req.include?.includes(s.id))) want.add(s.id);
+      else if (s.role !== 'disclaimer') left.push({ id: s.id, reason: r ?? REASON_OFF_BY_DEFAULT });
+    }
+    // A divider needs a slide of its section in this deck: a section whose only slides are toggles left off has none.
+    for (const s of m.slides) {
+      if (s.role !== 'divider' || !want.has(s.id) || m.slides.some((x) => x.section === s.section && x.role === 'content' && want.has(x.id))) continue;
+      want.delete(s.id);
+      left.push({ id: s.id, reason: REASON_NO_SLIDE_ON });
     }
   } else if (req.scope === 'section') {
     const sec = m.sections.find((x) => x.id === req.sectionId);
     if (!sec) return { ids: [], left: [], missingRequired: [], empty: `No section ${req.sectionId} in this deck` };
     if (!sec.downloadable) return { ids: [], left: [], missingRequired: [], empty: `${sec.title} has no download of its own` };
-    for (const s of sectionSlides(m, req.sectionId)) want.add(s.id);
+    for (const s of sectionSlides(m, req.sectionId, req.include)) want.add(s.id);
   } else if (req.scope === 'sections') {
     const chosen = new Set<string>();
     for (const id of req.sectionIds) {
@@ -168,9 +190,10 @@ export function resolveSelection(m: DeckManifest, req: SelectionRequest): Select
     }
     for (const s of m.slides) {
       if (!ok(s)) continue;
-      if (s.section === 'opening' || s.role === 'closing') want.add(s.id);
-      else if (chosen.has(s.section) && (s.role === 'divider' || s.role === 'content')) want.add(s.id);
+      if (s.byDefault && (s.section === 'opening' || s.role === 'closing')) want.add(s.id);
+      else if (chosen.has(s.section) && s.role === 'divider') want.add(s.id);
     }
+    for (const id of chosen) for (const s of sectionSlides(m, id)) want.add(s.id);
   } else {
     for (const id of req.ids) {
       const s = m.slides.find((x) => x.id === id);

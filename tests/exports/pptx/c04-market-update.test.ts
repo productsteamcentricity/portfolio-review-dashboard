@@ -168,9 +168,11 @@ test('2. the full screen deck builds the six slides natively after the title, wi
   const store = storeOf();
   const { out, slides, market } = await screenDeck(store);
   assert.deepEqual(out.slideIds.slice(0, 4), ['C-01', 'C-02', 'C-03:market-update', 'C-04'], 'first section after the title, with its divider');
-  assert.equal(slides[2]!.shapes.find((o) => o.name === 'C-03 divider title')?.text, 'Market update');
+  assert.equal(slides[2]!.shapes.find((o) => o.name === 'C-03 divider title')?.text, 'Market Update');
   assert.equal(market.length, 8, '2a: the six and the two Recent Market Updates slides (W-196)');
   assert.deepEqual(slides.slice(3, 11).map((s) => s.index), market.map((s) => s.index), 'the eight slides follow the divider');
+  // CR-0035: the ground of the owner's dark slides (institutional activity, gold, crude), #161616, apart from the black bars
+  assert.deepEqual(market.map((s) => /<p:bg>[\s\S]*?srgbClr val="([0-9A-F]{6})"/.exec(s.xml)?.[1] ?? null).map((c) => c === '161616'), [false, true, false, true, true, false, false, false]);
   const all = market.flatMap((s) => textOf(s.xml));
   const chartWords = new Set(['Global Indices Performance', 'Nifty 50', '04-Dec-26', '04-Apr-26', 'Gold', 'Brent Crude', 'Residual Maturity in year', 'Prices (hundred USD)', 'Prices (USD/bbl)']);
   const missing = KT.flat().filter((t) => !all.includes(t) && !all.includes(t.trim()) && !chartWords.has(t));

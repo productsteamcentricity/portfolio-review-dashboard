@@ -1,0 +1,39 @@
+// The order of the client-ready deck (CR-0035; the owner's order of 26 Dec 2026): one divider per section with its title, and
+// the slides that are off by default. The slides themselves, with their titles and data rules, are the catalogue's
+// (deck-manifest.ts SECTIONS); every slide of it has one place here (deck-manifest.ts clientPlanDrift, a test and a refusal).
+// A section id is a key, kept when its title changes ('portfolio-overview' is "Portfolio Update", 'holdings-performance'
+// "Portfolio Holdings & Analytics"): the picks and the audit name it. Plain values only, nothing computed at import: the
+// current dashboard's insights bundle reaches this file through the picker's view-model and must not carry it.
+//
+// C-02 stays on although his order has one cover: it is the only front slide with the as-on date, the family label and the
+// scope's name. Batch B3 switches it off when the new cover carries the name and the date.
+// The CIO pages C-46 to C-53 follow their own lines' ticks on screen (a page with a ticked line is in the deck), with no second
+// tick. C-13 and C-14 keep the switch they have in section 3 (CR-0020), which is off by default: one tick, not two.
+
+export type ClientSection = { id: string; title: string; slides: readonly string[] };
+
+export const CLIENT_PLAN: readonly ClientSection[] = [
+  { id: 'opening', title: 'Opening', slides: ['C-01', 'C-02'] },
+  { id: 'market-update', title: 'Market Update', slides: ['C-04'] },
+  { id: 'portfolio-overview', title: 'Portfolio Update', slides: [
+    'C-07', 'C-08', 'C-09', 'C-18', 'C-10', 'C-11', 'C-12', 'C-45', 'C-24', 'C-19', 'C-20:current', 'C-44', 'C-52', 'C-13', 'C-14',
+  ] },
+  { id: 'holdings-performance', title: 'Portfolio Holdings & Analytics', slides: [
+    'C-21', 'C-51', 'C-15:current', 'C-50', 'C-16:current', 'C-48', 'C-17:current', 'C-46', 'C-49', 'C-42', 'C-43',
+  ] },
+  { id: 'rebalancing', title: 'Rebalancing Opportunities', slides: [
+    'C-27', 'C-15:post', 'C-16:post', 'C-17:post', 'C-20:proposed', 'C-30', 'C-31', 'C-32', 'C-33', 'C-39', 'C-28', 'C-29', 'C-40', 'C-26',
+  ] },
+  { id: 'taxation', title: 'Taxation', slides: ['C-34', 'C-35', 'C-36', 'C-37', 'C-38'] },
+  { id: 'annexure', title: 'Annexure', slides: ['C-22', 'C-23', 'C-25', 'C-47', 'C-41', 'C-24:tree', 'C-53'] },
+  { id: 'closing', title: 'Closing', slides: ['C-05', 'C-06'] },
+];
+
+/** Slides his order does not name: analyst toggles, off by default (D285). A tick in the picker puts one in the deck. */
+export const TOGGLES: readonly string[] = [
+  'C-09', 'C-12', 'C-20:current', 'C-42', 'C-43', 'C-20:proposed', 'C-30', 'C-31', 'C-32', 'C-33', 'C-39', 'C-28', 'C-29', 'C-40', 'C-26',
+  'C-34', 'C-35', 'C-36', 'C-37', 'C-38', 'C-25', 'C-41', 'C-24:tree',
+];
+
+/** Slides of a section of both modes that only a With Rebalancing deck may hold. */
+export const WITH_REBALANCING_ONLY: readonly string[] = ['C-23'];

@@ -6,6 +6,7 @@
 // is an XIRR of 12.00%; -> +95,000 is -5.00%. N7: lines of 10 L, 10 L and -50 L: total -30 L, so 10 / -30 = -33.33% was
 // printed before; now no allocation, contribution or role is given. Z2: 30 L (12%), 20 L (-5%), -10 L: total 40 L:
 // 75.00% x 12.00% = 9.00 pp, 50.00% x -5.00% = -2.50 pp, unchanged.
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -76,6 +77,7 @@ async function run(base: Uint8Array, irr: Uint8Array): Promise<Map<string, Out>>
     acknowledgeAllCatalogue(store);
     saved.length = 0;
     const errors: string[] = [];
+    tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
     try { await store.exportFrameDeck({ kind: 'full' }); } catch (e) { errors.push(String((e as Error).message)); }
     try { await store.exportWorkbook(); } catch (e) { errors.push(String((e as Error).message)); }
     const d = saved.find((s) => s.kind === 'pptx');
@@ -348,6 +350,10 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // Round 3 (the owner's ruling of 23 Dec 2026, "Keep the Grand Total as it is today"): re-pinned again from the printed values.
 // The Grand Total cells are main's; the asset and product rows (the sleeve rule) and the captions keep these off main's digests.
 // Compared part by part on family-a: only the holdings slides, the client sheets and the Audit Log's digest lines move.
+// CR-0035 (W-259, the client-ready deck, batch 1): re-pinned from the printed values. The decks move by their order, their
+// dividers and the size and paging of the holdings and performance tables (C-21, C-22, C-23), the workbooks by the Audit Log line that
+// carries the deck's size and digest. Compared slide by slide with main 28ecd9a7 on the deck-scan families and the three deck books: every
+// other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
 // W-260 (CR-0036): re-pinned from the printed values: the laggards are ranked against the benchmark (the fund behind its own is one),
 // the cost, the fund-house cap, the Grand Total and the labels follow the change record; compared line by line on six books.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {

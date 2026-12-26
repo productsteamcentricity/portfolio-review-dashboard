@@ -7,6 +7,7 @@
 // through the real engine and the store: the sheet's Slide Text of each card is printed in C-13's bullets of the same review.
 // Synthetic data only.
 
+import { tickEverySlide } from '../../helpers/every-slide.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { CellSpec, SheetSpec } from '../../../app/src/exports/xlsx/spec.ts';
@@ -235,6 +236,7 @@ describe('through the real engine and the store (family-a): the sheet\'s Slide T
     acknowledgeAllCatalogue(store);
     await store.exportWorkbook();
     const t = sheetTable(sheetByName(readXlsx((w as NodeWiring).last.xlsx!.bytes), SHEETS.observations));
+    tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
     const out = await store.exportFrameDeck({ kind: 'full' });
     assert.ok(out.kind === 'deck');
     const slides = (await slideInventory((w as NodeWiring).last.pptx!.bytes, lib.JSZip)).slides

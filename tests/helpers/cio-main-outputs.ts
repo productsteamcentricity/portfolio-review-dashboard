@@ -51,7 +51,7 @@ export async function cioOutputsOf(id: (typeof PARITY_BOOKS)[number]): Promise<{
     pins[`${at} texts`] = sha(JSON.stringify(r.run.text));
     pins[`${at} page1-vm`] = sha(JSON.stringify(cioPage1VM(r, cioStateOf(s))));
     pins[`${at} page2-vm`] = sha(JSON.stringify(cioPage2VM(r)));
-    for (const sectionId of ['observations', 'analytics-overlap']) {
+    for (const sectionId of ['portfolio-overview']) {
       const out = await store.exportFrameDeck({ kind: 'section', sectionId });
       if (out.kind !== 'deck') throw new Error(`${at} ${sectionId}: no deck (${JSON.stringify(out)})`);
       pins[`${at} deck ${sectionId}`] = out.result.sha256;

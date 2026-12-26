@@ -4,6 +4,17 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (W-259, CR-0035, new dashboard's deck only; in review)
+- **The deck's order and defaults are the owner's:** Market Update, Portfolio Update, Portfolio Holdings & Analytics, Rebalancing
+  Opportunities, Annexure, one divider each. C-09, IPS (C-12), Quants (C-20), Cost (C-25) and the
+  slides C-26 and C-28 to C-43 are analyst toggles, off by default; none is deleted. The title slide C-02 stays on until the new
+  cover carries the name and the date; the CIO pages C-46 to C-53 follow their own ticks on screen.
+- **The holdings and performance tables are sized to the slide:** few rows grow to fill it, many tighten, and a second slide is made
+  only when the rows do not fit at the least size, with the rows spread evenly.
+- Helpers for the later batches (fit to page, native charts, KPI strip, table style, deck formatter) and checks on every exported
+  deck, with the known gaps in a counted list. No figure or sentence changes. Record:
+  [CR-0035](docs/change-requests/CR-0035-client-ready-deck.md).
+
 ### Changed (W-260, CR-0036, KI-353; in review)
 - **One rule for each figure, on both dashboards, on screen and in decks** (the owner's brief of 26 Dec 2026): one fund-house cap of
   20%; a Value fund beside the Value funds; one benchmark map, with NA where an index has no risk figure on file; laggards ranked on

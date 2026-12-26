@@ -2,6 +2,7 @@
 // The permanent scan of a client deck's text (w-115a, w-115b) on a WITH REBALANCING deck: family-a with the AI Analyst's draft
 // applied as the plan. No engine text, decision id or working mark on any slide or notes page, and no long dash inside a
 // sentence or a title (D-029); the approved disclaimer (C-05) keeps its own punctuation.
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { familyAWithPack } from '../helpers/ai-analyst.ts';
@@ -15,6 +16,7 @@ test('a With Rebalancing deck: no engine text, no decision id, no long dash insi
   store.applyAiDraft();
   store.dispatch({ type: 'plan-cash', on: true });
   store.dispatch({ type: 'review-mode', mode: 'RB' });
+  tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
   const out = await store.exportFrameDeck({ kind: 'full' });
   assert.ok(out.kind === 'deck');
   for (const id of ['C-27', 'C-28', 'C-29', 'C-40']) assert.ok(out.slideIds.includes(id), `${id} is in the deck`);

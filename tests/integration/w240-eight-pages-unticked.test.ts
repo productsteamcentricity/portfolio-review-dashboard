@@ -7,6 +7,7 @@
 //   - the two-families fixture of W-108d pin 2 (synthetic): its decks equal main's; its workbooks, written without the eight
 //     page sheets (their Read Me rows and Audit Log lines go with them), equal main's pins, byte for byte.
 
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -41,6 +42,10 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // Round 7 (D277: the SWOT's S6 and O9 only where the sleeves with a figure hold 90% of the value): re-pinned from the printed
 // values. Compared part by part with round 6 (847680a6): the decks of F06-no-benchmark, F07-stale-monitors and F14-gold-and-cash
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
+// CR-0035 (W-259, the client-ready deck, batch 1): re-pinned from the printed values. The decks move by their order, their
+// dividers and the size and paging of the holdings and performance tables (C-21, C-22, C-23), the workbooks by the Audit Log line that
+// carries the deck's size and digest. Compared slide by slide with main 28ecd9a7 on the deck-scan families and the three deck books: every
+// other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
 // W-260 (CR-0036): re-pinned from the printed values, in both zones where they differ: the figure rules of the change record move the decks,
 // the workbooks and the view-models; before and after were compared line by line on six seeded books, not part by part here.
 const MAIN_DECKS = '5b79691d4b4c55c6776692d98627474c16dda6d85ab11fa90f6b59c3175e7562';
@@ -99,6 +104,7 @@ test('the two-families fixture: with the eight pages unticked the decks are main
     for (const m of TF.MONITORS()) store.dispatch({ type: 'monitor-picked', kind: m.kind, fileName: m.fileName, bytes: m.bytes });
     acknowledgeAllCatalogue(store);
     untickEight(store);
+    tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
     await store.exportFrameDeck({ kind: 'full' } as never);
     await store.exportWorkbook();
     out.push(saved.map((s) => `${s.kind} ${sha(s.bytes)}`).join(' '));

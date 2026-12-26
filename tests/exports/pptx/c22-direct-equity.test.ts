@@ -35,7 +35,7 @@ test('W-187: family-a: C-22 draws the Direct Equity table, row for row and figur
   assert.deepEqual(deck.cols, screen.cols);
   const plan = deckPlanOf(deckInputsOf(s)!);
   assert.equal(plan.notes['C-22'], NOTE_C22_PLAN, 'no "left out" note');
-  const out = await store.exportFrameDeck({ kind: 'section', sectionId: 'holdings-performance' });
+  const out = await store.exportFrameDeck({ kind: 'section', sectionId: 'annexure' }); // CR-0035: the performance sheets' section
   assert.ok(out.kind === 'deck');
   const slides = (await slideInventory(w.last.pptx!.bytes, lib.JSZip)).slides;
   const de = slides.filter((sl) => (sl.shapes.find((o) => o.name === 'C-22 section label')?.text ?? '').startsWith(deck.title));

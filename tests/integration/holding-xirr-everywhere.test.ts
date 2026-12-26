@@ -8,6 +8,7 @@
 // workbook, in the AI Analyst's input and in the drafted rationale; Holdings (as loaded) keeps 14.25. Removing the file,
 // accepting it again and picking a new base file each give the figures that order of loading should give.
 
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore } from '../../app/src/ui/store.ts';
@@ -86,6 +87,7 @@ describe('one holding\'s XIRR on every output (W-186, D213)', () => {
     // a client deck: C-21 and C-24
     const key = store.get().irr.vm!.scopes.find((x) => x.pickerLabel === 'Client: Sample Client A')!.key;
     store.dispatch({ type: 'scope-picked', key });
+    tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
     const out = await store.exportFrameDeck({ kind: 'full' });
     assert.ok(out.kind === 'deck' && out.slideIds.includes('C-21') && out.slideIds.includes('C-24'));
     const slides = (await slideInventory(w.last.pptx!.bytes, lib.JSZip)).slides;

@@ -44,7 +44,7 @@ test('1. the full deck: one slide for each picture, in order, in place of the mo
   assert.equal(before.slides.length - slides.length, 5, 'three pictures for the eight built-in slides (W-196)');
   assert.ok(!slides.some((s) => BUILT_IN.test(s.xml)), 'no built-in slide');
   assert.deepEqual(picturesOf(slides).map((s) => s.index), [4, 5, 6]);
-  assert.equal(slides[2]!.shapes.find((o) => o.name === 'C-03 divider title')?.text, 'Market update', 'the divider keeps its title');
+  assert.equal(slides[2]!.shapes.find((o) => o.name === 'C-03 divider title')?.text, 'Market Update', 'the divider keeps its title');
   const pkg = readPackage(bytes);
   for (const [i, p] of [A, B, C].entries()) {
     const s = slides[3 + i]!;

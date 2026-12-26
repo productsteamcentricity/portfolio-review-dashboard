@@ -6,6 +6,7 @@
 // overturn them), with ticket check 28's binding amendments. Synthetic, invented names only. Hand figures: 10 + 20 - 30
 // lakh cancels exactly (float +5.55e-17 Cr): 0; -5 + 3 + 1 + 1 lakh (float -2.78e-17 Cr): 0; 10,00,000.006 +
 // 19,99,999.996 - 30,00,000.004 rupees is a real -0.002 rupee: kept, as at the base; +-0.01 and +-0.001 rupee: kept.
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -76,6 +77,7 @@ async function run(base: Uint8Array, irr: Uint8Array): Promise<Map<string, Out>>
     acknowledgeAllCatalogue(store);
     saved.length = 0;
     const errors: string[] = [];
+    tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
     try { await store.exportFrameDeck({ kind: 'full' }); } catch (e) { errors.push(String((e as Error).message)); }
     try { await store.exportWorkbook(); } catch (e) { errors.push(String((e as Error).message)); }
     const d = saved.find((s) => s.kind === 'pptx');
@@ -397,6 +399,10 @@ const REAL: Record<string, () => Uint8Array> = {
 // title band, gold rule, foot band and logo moving to the slide layout (CR-0022), the workbooks through their Audit Log line
 // about the deck; no section 4 (vm) hash moved. These books were not compared part by part here; the deck-scan families and the
 // two-families fixture were (tests/integration/two-plans-no-direct-unchanged.test.ts).
+// CR-0035 (W-259, the client-ready deck, batch 1): re-pinned from the printed values. The decks move by their order, their
+// dividers and the size and paging of the holdings and performance tables (C-21, C-22, C-23), the workbooks by the Audit Log line that
+// carries the deck's size and digest. Compared slide by slide with main 28ecd9a7 on the deck-scan families and the three deck books: every
+// other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
 // W-260 (CR-0036): re-pinned from the printed values, in both zones where they differ: the figure rules of the change record move the decks,
 // the workbooks and the view-models; before and after were compared line by line on six seeded books, not part by part here.
 const PINNED_REAL: Record<string, { errors: number; deck: string; book: string; vm: string }> = {
@@ -551,6 +557,10 @@ test('F2: the adviser sheet\'s Grand Total holds 0 for -33 + 22 + 11 lakh in eit
 // title band, gold rule, foot band and logo moving to the slide layout (CR-0022), the workbooks through their Audit Log line
 // about the deck; no section 4 (vm) hash moved. These books were not compared part by part here; the deck-scan families and the
 // two-families fixture were (tests/integration/two-plans-no-direct-unchanged.test.ts).
+// CR-0035 (W-259, the client-ready deck, batch 1): re-pinned from the printed values. The decks move by their order, their
+// dividers and the size and paging of the holdings and performance tables (C-21, C-22, C-23), the workbooks by the Audit Log line that
+// carries the deck's size and digest. Compared slide by slide with main 28ecd9a7 on the deck-scan families and the three deck books: every
+// other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
   "Zp family": { deck: "0eb42716ca65bc363c5c382a6e3b794bc1631b5b7564bc048109f6b1a16c7886", book: "ca1010cd9a5b68890f741c16d46191e38c9a158a1511d55943008bdffe441e59", vm: "4a695c6f0dcef912ad945b98b6ee2ea1aabd869a16d3da57c8d597e106ed4596" },
   "Zp client:cl_c8532b731408": { deck: "fc8c379053032e4ca3cd5425317ea401508b99cc601c0da4c2aaf5d033929ab4", book: "34edbe3191732bee7913e9db5f1af2a08161bddf9eb6f9d28b20df3128b9e2c2", vm: "4a695c6f0dcef912ad945b98b6ee2ea1aabd869a16d3da57c8d597e106ed4596" },
@@ -617,6 +627,10 @@ const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
 // Round 7 (D277: the SWOT's S6 and O9 only where the sleeves with a figure hold 90% of the value): re-pinned from the printed
 // values. Compared part by part with round 6 (847680a6): the decks of F06-no-benchmark, F07-stale-monitors and F14-gold-and-cash
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
+// CR-0035 (W-259, the client-ready deck, batch 1): re-pinned from the printed values. The decks move by their order, their
+// dividers and the size and paging of the holdings and performance tables (C-21, C-22, C-23), the workbooks by the Audit Log line that
+// carries the deck's size and digest. Compared slide by slide with main 28ecd9a7 on the deck-scan families and the three deck books: every
+// other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
 const PINNED_W115A: Record<string, string> = {
   "F01-no-fund-matched": "762f5a5faf76e62671947310de4875fe1b8de5fa59d924345ee58539b38d3217",
   "F02-only-pms": "f0b78883968d8a74d9dc899f2dd762b4f14efeccd04f5e01b9fccdefd9df2032",
