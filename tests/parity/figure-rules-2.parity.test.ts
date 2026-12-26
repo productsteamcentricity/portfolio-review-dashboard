@@ -15,6 +15,7 @@ import { bookBytes, loadLegacyHost } from '../fixtures/make-books.ts';
 import { loadSheetJS } from '../helpers/sheetjs.ts';
 import { liveAia, liveRanks, newAia } from '../helpers/ai-analyst.ts';
 import { bookLines, deckLines } from '../helpers/metric-statements.ts';
+import { bookById } from './both-books.ts';
 import { runLive, type BookInput, type LiveRun } from './both-live.ts';
 import { runNew, type NewRun } from './both-new.ts';
 
@@ -276,6 +277,24 @@ describe('an index fund or ETF gets no verdict for trailing its own index (D312,
       }
     }
     assert.ok(read > 8 && moved > 0, `${read} read, ${moved} that a benchmark row would move`);
+  });
+  test('released money never goes to a holding that Fund Score, Performance and Risk-reward leave unjudged (D316), on both', async () => {
+    const S7 = (): BookInput => bookById('sweep-7') as BookInput, s7 = await both('sweep-7', S7);
+    const sweep = { live: liveAia(S7().base, '30 Nov 2026').P, new: newAia(s7.new.store, liveRanks()) as never as ReturnType<typeof liveAia>['P'] };
+    const second2 = await plans();
+    for (const s of SIDES) {
+      let kept = 0, topUps = 0;
+      for (const P of [sweep[s], second2[s]]) {
+        const unjudged = P.recs.filter((r) => r.signals.every((y: { id: string; verdict: string }) => !['score', 'perf', 'risk'].includes(y.id) || y.verdict === 'na'));
+        const names = new Set(unjudged.map((r) => r.name));
+        for (const r of P.recs) for (const d of r.destinations) if (d.kind === 'Top-Up') { topUps++; assert.ok(!names.has(d.name), `${s}: ${r.name} tops up ${d.name}`); }
+        // those the pool would otherwise take: kept, a high composite, room under the cap
+        kept += unjudged.filter((r) => r.action === 'Retain' && r.composite! >= 70 && r.wt < 10).length;
+        for (const r of unjudged) assert.ok(r.rationale.some((c) => /^It is not scored against active peers: /.test(c.text)), `${s} ${r.name}`);
+        for (const r of P.recs) if (!names.has(r.name)) assert.ok(!r.rationale.some((c) => /not scored against active peers/.test(c.text)), `${s} ${r.name}`);
+      }
+      assert.ok(kept > 0, `${s}: no such holding in the books, ${topUps} top-ups`);
+    }
   });
   test('the disclosed cost of the funds: basis points of the value priced, in every place of both', async () => {
     for (const s of SIDES) {

@@ -471,6 +471,10 @@ function sigImpact(h: Position, wt: number, ovSig: Signal, amcPct: number | null
 }
 
 /** The composite over AVAILABLE signals only: 'na' leaves numerator and denominator. */
+/** D316 (CR-0036, the Moderator's decision of 27 Dec 2026, for the owner to overturn): no verdict from Fund Score, Performance or
+ * Risk-reward. The composite then says nothing of whether the fund is good, so the holding is no top-up destination. */
+export const aiaUnjudged = (signals: readonly Signal[]): boolean => signals.every((s) => !['score', 'perf', 'risk'].includes(s.id) || s.verdict === 'na');
+
 export function aiaComposite(signals: readonly Signal[]): { value: number | null; assessed: number; of: number } {
   let n = 0, d = 0, c = 0;
   for (const s of signals) {
@@ -603,7 +607,7 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
   const heldNames = new Set(positions.map((g) => g.key));
 
   // Pool A: strong existing holdings with headroom.
-  const poolA: Cand[] = assessable.filter((it) => it.action === 'Retain' && it.composite !== null && it.composite >= 70 && it.wt < AIA_WT_MAX).map((it) => ({
+  const poolA: Cand[] = assessable.filter((it) => it.action === 'Retain' && it.composite !== null && it.composite >= 70 && it.wt < AIA_WT_MAX && !aiaUnjudged(it.signals)).map((it) => ({
     kind: 'Top-Up', name: it.h.name, amc: it.h.amcDisplay, amcKey: it.h.mfBook ? it.h.amcKey : '', mfBook: it.h.mfBook,
     product: it.h.product, asset: it.h.asset, pcls: it.h.pcls, quality: it.composite!, cmv: it.h.cmvCr,
     headroom: ((AIA_WT_MAX - it.wt) / 100) * total, desc: describe(it.h.perfKey || it.h.name, REF, peers),
@@ -817,6 +821,7 @@ function rationale(it: Item, unit: AiaInput['unit'], eps: number, total: number,
     o.push({ kind: 'reason', id: s.id, label: s.label, verdict: s.verdict, text: s.text });
   }
   if (action === 'Retain' && !o.some((x) => x.kind === 'reason')) o.push({ kind: 'reason', id: '', label: '', verdict: 'green', text: 'No signal argues for action on this holding.' });
+  if (aiaUnjudged(it.signals)) o.push({ kind: 'constraint', text: 'It is not scored against active peers: none of Fund Score, Performance and Risk-reward gives it a verdict, so released money does not go to it.' });
   if (it.degraded) o.push({ kind: 'constraint', text: it.degraded });
   for (const d of it.destinations ?? []) {
     const lead = `${m(d.amount)} ${d.kind === 'Top-Up' ? 'tops up ' : 'opens a position in '}${d.name}${

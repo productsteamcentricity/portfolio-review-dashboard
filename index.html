@@ -4549,6 +4549,8 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
      denominator and never behaves like red. At the current data vintage 77%
      of funds carry no score and 96% carry no manager history, so this is the
      single most load-bearing rule in the engine. */
+  /* D316 (CR-0036): no verdict from Fund Score, Performance or Risk-reward. Such a holding is no top-up destination. */
+  function aiaUnjudged(signals){ return signals.every(function(s){ return ["score", "perf", "risk"].indexOf(s.id) < 0 || s.verdict === "na"; }); }
   function aiaComposite(signals){
     var num = 0, den = 0, n = 0;
     signals.forEach(function(s){
@@ -4708,7 +4710,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
 
     /* Pool A — existing holdings that are strong and have headroom */
     var poolA = assessable.filter(function(it){
-      return it.action === "Retain" && it.composite != null && it.composite >= 70 && it.wt < AIA_WT_MAX;
+      return it.action === "Retain" && it.composite != null && it.composite >= 70 && it.wt < AIA_WT_MAX && !aiaUnjudged(it.signals);   /* D316 */
     }).map(function(it){
       /* KI-061: a top-up outside the mutual-fund book has no house to test or book */
       return { kind: "Top-Up", name: it.h.name, key: it.h.perfKey, amc: it.h.amcDisplay,
@@ -5016,6 +5018,8 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     if (it.action === "Retain" && !out.some(function(o){ return o.kind === "reason"; }))
       out.push({ kind: "reason", id: "", label: "", verdict: "green",
                  text: "No signal argues for action on this holding." });
+    if (aiaUnjudged(it.signals))   /* D316 */
+      out.push({ kind: "constraint", text: "It is not scored against active peers: none of Fund Score, Performance and Risk-reward gives it a verdict, so released money does not go to it." });
 
     if (it.degraded) out.push({ kind: "constraint", text: it.degraded });
 

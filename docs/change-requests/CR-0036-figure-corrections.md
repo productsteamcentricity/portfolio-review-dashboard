@@ -15,6 +15,7 @@
 | 5. Risk table | The legend says which way is better for each column; a figure that prints the same as the average is not coloured; a count names the funds over five years old with no three-year rolling return. |
 | 6. Laggards | Ranked on the return against the benchmark: XIRR less benchmark XIRR where the holding has both, else the three-year, else the one-year return less the category benchmark's. Only lines behind their benchmark are listed. Liquid and overnight funds are left out, and so are index funds and ETFs (D312). |
 | 6b. Index funds behind their index | D312 and D313, the Moderator's decisions of 26 Dec 2026, for the owner to overturn. The gap of an index fund or ETF to its own total return index is its cost and tracking difference by construction. It gives no laggard verdict, no call for a review and no count of funds or holdings behind a benchmark, in the observations, the SWOT, the laggards, the CIO pages and the AI Analyst; where such funds are left out of a count the sentence speaks of active funds. The tables, the tracking table first, still print the gap; the finding on tracking is information and needs no attention. No tolerance is applied to it. The AI Analyst gives an index fund no performance verdict. |
+| 6c. Released money | D316, the Moderator's decision of 27 Dec 2026, for the owner to overturn. A holding with a verdict from none of the AI Analyst's three signals Fund Score, Performance and Risk-reward (most index funds and ETFs) is no top-up destination: its composite rests on overlap, manager, weight, tax and impact alone. Its rationale says that it is not scored against active peers. The action on the holding itself follows the same rules as before, so one above the 10% weight cap, or with a high overlap, can still be trimmed. |
 | 7. Cost | A fund is costed at the ratio of the plan held. With no ratio on file for that plan it reads NA and is left out of the weighted cost, and the value covered is stated; with no ratio at all the cost is NA, in the IPS row too. A name the Expense Ratio file lists is priced from its own row, or from the row of the same scheme and plan under another option (the weekly payout of a Regular plan is the Regular plan); never from another plan or scheme its name resembles. One portfolio cost, in basis points, everywhere. |
 | 8. XIRR of several holdings | The pooled transactions of the holdings, when those with transactions hold 90% of the value or more, else NA; the Grand Total, the Fund IRR sheet, the Analytics screen and the benchmark XIRR too. No average of XIRRs is printed (in place of the owner's ruling of 23 Dec 2026 on the Grand Total). The AI Analyst judges the gap at the two decimals it prints; a position of several folios with no one XIRR keeps its return evidence only when every folio passes the same test against its own benchmark. |
 | 10. Performance sheets | Regular plan figures for every fund; a fund held in the Direct plan is marked, and the note says so. A scheme with only a Direct plan shows that plan's figures and is marked too. |
@@ -44,11 +45,14 @@ No three-year rolling return is on file for 25 funds more than five years old (K
   record near a cut.
 - The same file holds the tests of D312 and D313 and of the base of the disclosed cost. The side-by-side kit has a covered book, whose
   totals have an XIRR (`tests/side-by-side/run.ts`).
+- Fix round 3: the test of D316 in the same file (both dashboards, two books). Restated, each with its reason beside it:
+  `tools/regression/KI-032`, `KI-061`, `LP16-KI051` and `tests/unit/engine/irr-aggregate.test.ts` (item 8's cover rule, D316, item 7's
+  one cost function).
 - `tests/fixtures/deck-data-book.ts`: the seeded book, with an IRR file, with a holding left out of it, and without one.
 
 ## Changes
 
-- `index.html`: main's page `3B5F960279AA82F1CC3C4CEA03F0070A` + `2026-12-26-w260-1` to `-98` → `A5830BDBBB05DDCFE073CF367A6BA5DF` (15,881,966 → 15,909,523 bytes, SHA-256
-  `f0f7d34d5a8b72c302d89c44d112a75aed8cbfd114ebbe2c0de1888466659b47`); a second run writes nothing. The insights bundle is `insights-82ee9dd6.js`.
-- Records: KI-353 closed, KI-565 to KI-574 opened, CHANGELOG, PROJECT_STATE, the parity matrix (E-23, E-29, E-30, E-33, E-35, E-39,
+- `index.html`: main's page `3B5F960279AA82F1CC3C4CEA03F0070A` + `2026-12-26-w260-1` to `-99` → `BD1A8B500377FC035F88B867E21BC2A1` (15,881,966 → 15,910,071 bytes, SHA-256
+  `664c1448d7b9169f474a1582569552d87c369f0c36b5d2bdb0da190762de35e8`); a second run writes nothing. The insights bundle is `insights-82ee9dd6.js`.
+- Records: KI-353 closed, KI-565 to KI-575 opened, CHANGELOG, PROJECT_STATE, the parity matrix (E-23, E-29, E-30, E-33, E-35, E-39,
   E-40, E-55, E-57, E-92, U-26).
