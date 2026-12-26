@@ -9,7 +9,7 @@ import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
 import { chartDetail, slideInventory, type Slide } from '../../helpers/slide-inventory.ts';
 import { faultLines, packageFaults, readPackage } from '../../helpers/pptx-package.ts';
 import { orderFaults } from '../../helpers/bar-chart-checks.ts';
-import { addChartPanel, addInsightLine, addKpiStrip, addNativeChart, CHART_PALETTE, insightLineHeight, type NativeChartSpec } from '../../../app/src/exports/pptx/native-objects.ts';
+import { addChartPanel, addHeading, addInsightLine, addKpiStrip, addNativeChart, CHART_PALETTE, insightLineHeight, type NativeChartSpec } from '../../../app/src/exports/pptx/native-objects.ts';
 import { postprocessDeck, type PostprocessSpec } from '../../../app/src/exports/pptx/postprocess.ts';
 import { colour, contrastRatio, FONT } from '../../../app/src/exports/pptx/chrome.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
@@ -71,8 +71,9 @@ test('100% stacked: two-decimal labels that read on their fill, none under 2%', 
 test('pie: each slice says its name and share; a small one outside with a line; one slice still has its label', async () => {
   const { slide } = await slideOf((s) => [addNativeChart(s, chart({ kind: 'pie' }))]);
   const c = slide.charts[0]!;
-  assert.deepEqual(c.labels.map((l) => [l.text, l.position]), [['One \n71.50%', 'ctr'], ['Two \n24.20%', 'ctr'], ['Three \n4.30%', 'outEnd']]);
-  assert.match(c.xml, /<c:showLeaderLines val="1"\/>/);
+  assert.deepEqual(c.labels.map((l) => [l.text, l.position]), [['One \n71.50%', 'ctr'], ['Two 24.20%', 'outEnd'], ['Three 4.30%', 'outEnd']]);
+  assert.match(c.xml, /<c:showLeaderLines val="1"\/><c:leaderLines>/);
+  assert.equal(c.legend, null, 'the labels name every slice');
   assert.match(c.xml, /<a:br>/, 'the name and the share stand on two lines');
   const one = await slideOf((s) => [addNativeChart(s, chart({ kind: 'pie', categories: ['Open Ended'], series: [{ name: 'L', values: [100] }] }))]);
   assert.deepEqual(one.slide.charts[0]!.labels.map((l) => l.deleted), [false]);
@@ -83,8 +84,59 @@ test('doughnut: shares on the ring, no label position (PowerPoint allows none th
   const c = slide.charts[0]!;
   assert.match(c.xml, /<c:doughnutChart>/);
   assert.doesNotMatch(c.xml, /<c:dLblPos/);
-  assert.deepEqual(c.labels.map((l) => l.text), ['71.50%', '24.20%', '4.30%']);
+  assert.deepEqual(c.labels.map((l) => l.text), ['71.50%', '24.20%', 'Three 4.30%'], 'a small part is named outside the ring');
+  assert.match(c.xml, /<c:showLeaderLines val="1"\/><c:leaderLines>/);
   assert.ok(c.legend);
+});
+
+/** The labels moved by hand: each one's place in its own chart, in points from its natural one. */
+const offsets = (xml: string): Array<{ idx: number; x: number; y: number }> =>
+  [...xml.matchAll(/<c:dLbl><c:idx val="(\d+)"\/><c:layout><c:manualLayout><c:x val="([-\d.]+)"\/><c:y val="([-\d.]+)"\/>/g)].map((m) => ({ idx: Number(m[1]), x: Number(m[2]) * BOX.w, y: Number(m[3]) * BOX.h }));
+
+test('many small slices: the largest first, the small ones side by side on the right, their labels outside and a line height apart', async () => {
+  const values = [2, 60, 3, 28, 1, 4, 2];
+  const names = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Epsilon', 'Zeta', 'Eta'];
+  for (const kind of ['pie', 'doughnut'] as const) {
+    const { slide } = await slideOf((s) => [addNativeChart(s, chart({ kind, categories: names, series: [{ name: 'S', values }], labelSize: 10 }))]);
+    const c = slide.charts[0]!;
+    assert.deepEqual(c.categories, ['Beta', 'Delta', 'Zeta', 'Gamma', 'Alpha', 'Eta', 'Epsilon']);
+    assert.deepEqual(c.values, [60, 28, 4, 3, 2, 2, 1]);
+    assert.equal(c.pointColours[0], colour(CHART_PALETTE[1]!), 'a slice keeps the colour of its place in the list given');
+    assert.equal(new Set(c.pointColours).size, 7, 'seven slices, seven colours');
+    const moved = offsets(c.xml);
+    assert.deepEqual(moved.map((m) => m.idx), [2, 3, 4, 5, 6]);
+    assert.ok(moved.every((m) => m.x > 0), 'to the right of the slice');
+    // Where each label ends up: the natural place on the circle plus the offset.
+    const plot = /<c:plotArea>[\s\S]*?<\/c:layout>/.exec(c.xml)![0];
+    const at = (tag: 'y' | 'h'): number => Number((tag === 'y' ? /<c:y\s+val="([^"]+)"/ : /<c:h\s+val="([^"]+)"/).exec(plot)![1]);
+    const [top, h] = [at('y') * BOX.h, at('h') * BOX.h];
+    const start = Number(/<c:firstSliceAng val="(\d+)"/.exec(c.xml)![1]);
+    const radius = kind === 'pie' ? h / 2 + 10 : (h / 2) * 0.775;
+    const ys = moved.map((m) => {
+      const before = c.values.slice(0, m.idx).reduce((a: number, v) => a + (v as number), 0) + (c.values[m.idx] as number) / 2;
+      return top + h / 2 - radius * Math.cos(((start + before * 3.6) * Math.PI) / 180) + m.y;
+    });
+    ys.forEach((y, i) => { assert.ok(y > 0 && y < BOX.h, `${kind} ${i}: inside the chart`); if (i > 0) assert.ok(y - ys[i - 1]! >= 12.9, `${kind}: labels ${i - 1} and ${i} are ${y - ys[i - 1]!} pt apart`); });
+  }
+});
+
+test('bars: every category labelled, none turned, the first at the top, the axis from 0', async () => {
+  const names = Array.from({ length: 25 }, (_x, i) => `Name ${i + 1}`);
+  const { slide } = await slideOf((s) => [addNativeChart(s, chart({ kind: 'bar', categories: names, alerts: undefined, series: [{ name: 'S', values: names.map((_n, i) => 50 - i) }] }))]);
+  const xml = slide.charts[0]!.xml;
+  assert.match(xml, /<c:catAx>[\s\S]*<c:orientation val="maxMin"\/>[\s\S]*<c:tickLblSkip val="1"\/><c:noMultiLvlLbl[\s\S]*<\/c:catAx>/);
+  assert.match(xml, /<c:valAx>[\s\S]*<c:min val="0"\/>/);
+  const cat = /<c:catAx>[\s\S]*?<\/c:catAx>/.exec(xml)![0];
+  assert.deepEqual([...new Set([...xml.matchAll(/<a:latin typeface="([^"]+)"/g)].map((m) => m[1]))], ['Cambria'], 'the hidden axis too: one font in the file');
+  assert.deepEqual([...cat.matchAll(/<a:bodyPr[^>]*>/g)].map((m) => m[0]), ['<a:bodyPr rot="0" vert="horz"/>'], 'pinned level, so that PowerPoint does not turn them');
+  assert.deepEqual(orderFaults(xml), []);
+  const below = await slideOf((s) => [addNativeChart(s, chart({ kind: 'bar', alerts: undefined, series: [{ name: 'S', values: [5, -2, 1] }] }))]);
+  assert.doesNotMatch(below.slide.charts[0]!.xml, /<c:min val/, 'a value below zero keeps its bar');
+});
+
+test('a panel with a title and a heading are one object each', async () => {
+  const { slide } = await slideOf((s) => { addChartPanel(s, BOX, 'light', 'a', 'A title'); addHeading(s, BOX, 'A heading', 'b'); return []; });
+  assert.deepEqual(slide.shapes.map((x) => [x.name, x.geom, x.text]), [['a', 'roundRect', 'A title'], ['b', 'rect', 'A heading']]);
 });
 
 test('what cannot be drawn truthfully is refused', () => {

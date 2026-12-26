@@ -476,15 +476,20 @@ export function shapeNamed(s: Slide, name: string): Shape {
  */
 export function textAt(s: Slide, cell: string): string | null {
   const [kind, a, b] = cell.split(':');
-  if (kind === 'kpi') return shapeNamed(s, `C-08 kpi ${a} value`).text;
+  if (kind === 'kpi') {
+    // CR-0038: the strip's cells in the order of the KPIs, the figure on the first line with the rupee sign and the unit around it.
+    const at = ['invested', 'cmv', 'gain'].indexOf(a as string);
+    const cells = s.tables.find((x) => x.name === 'C-08 kpi strip')?.rows[0]?.cells.filter((c) => c.text !== '') ?? [];
+    return cells[at]?.runs[0]?.text.replace(/^(-?)\u20B9/, '$1').replace(/ (Cr|L)$/, '') ?? null;
+  }
   if (kind === 'table') {
-    const t = s.tables[0];
+    const t = s.tables.find((x) => x.name.endsWith(' table'));
     return t?.rows[Number(a)]?.cells[Number(b)]?.text ?? null;
   }
   if (kind === 'pie') {
     const c = s.charts.find((x) => x.name === `C-08 ${a} pie`);
     const l = c?.labels.find((x) => x.idx === Number(b));
-    return l && !l.deleted ? l.text : null;
+    return l && !l.deleted ? (l.text ?? '').replace(/\s+/g, () => ' ') : null;
   }
   throw new Error(`unknown location ${cell}`);
 }

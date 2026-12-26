@@ -62,6 +62,8 @@ import { observationsSheet, type ObservationsExport } from './sheets/observation
 import { cioPage1Sheet, cioPage2Sheet, cioUploadNote, type CioPagesExport } from './sheets/cio-pages.ts';
 import { cioStage2Sheets } from './sheets/cio-stage2.ts'; // W-211
 import { cioStage3Sheets } from './sheets/cio-stage3.ts'; // W-232
+import { profiled } from '../../views/cio-pages-vm.ts';
+import { sheetWithoutProfile } from '../../views/profile-choice.ts';
 export type { CioPagesExport } from './sheets/cio-pages.ts';
 export type { ObservationsExport } from './sheets/observations.ts';
 // W-118b2 (D19, D24 revised (b), D36): the scope picked on the page and section 4's overlap choice.
@@ -462,9 +464,11 @@ export function overviewSheets(input: WorkbookInput): { ctx: BuildContext; sheet
   if (input.observations) sheets.push(observationsSheet(input.observations, { asOnText: input.vm.meta.asOnText, label, ...(input.lookthrough ? { lookthrough: input.lookthrough } : {}), ...(scoped ? { scopeKey: key } : {}) })); // W-89; W-118b2
   if (input.cioPages) {
     const up = cioUploadNote(input.lookthrough, key, label);
-    sheets.push(cioPage1Sheet(input.cioPages, up), cioPage2Sheet(input.cioPages, up)); // CR-0020 (W-205 round 3)
-    if (input.cioPages.stage2 !== undefined) sheets.push(...cioStage2Sheets(input.cioPages.stage2, input.cioPages.state, input.cioPages.scopeLabel)); // W-211
-    if (input.cioPages.stage3 !== undefined) sheets.push(...cioStage3Sheets(input.cioPages.stage3, input.cioPages.state, input.cioPages.scopeLabel)); // W-232
+    const cio = [cioPage1Sheet(input.cioPages, up), cioPage2Sheet(input.cioPages, up)]; // CR-0020 (W-205 round 3)
+    if (input.cioPages.stage2 !== undefined) cio.push(...cioStage2Sheets(input.cioPages.stage2, input.cioPages.state, input.cioPages.scopeLabel)); // W-211
+    if (input.cioPages.stage3 !== undefined) cio.push(...cioStage3Sheets(input.cioPages.stage3, input.cioPages.state, input.cioPages.scopeLabel)); // W-232
+    const run = input.cioPages.run;
+    sheets.push(...(run && 'facts' in run && !profiled(run.facts) ? cio.map(sheetWithoutProfile) : cio)); // CR-0037
   }
   if (input.lookthrough) {
     sheets.push(equityAnalyticsSheet(input.lookthrough, label, key), debtAnalyticsSheet(input.lookthrough, label, key), overlapSheet(input.lookthrough, label, key, input.overlap));

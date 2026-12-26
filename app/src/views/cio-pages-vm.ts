@@ -34,6 +34,7 @@ import { portfolioQuants } from '../engine/returns/quants.ts';
 import { dayToIso } from '../engine/dates.ts';
 import { scopeHoldingsOf } from './observations-vm.ts';
 import { formatIndian } from './format.ts';
+import { pageWithoutProfile } from './profile-choice.ts'; // CR-0037
 import type { IpsOverrides } from '../engine/ips-profiles.ts'; // W-241 (CR-0025)
 
 export const CIO_PAGE1_TITLE = 'Portfolio Observations';
@@ -81,7 +82,8 @@ export type CioInput = {
   scopeKey: string;
   performance: PerformanceResult | null;
   irrReturns: ReviewReturns | null;
-  ipsProfile: number;
+  /** Null: none chosen (CR-0037). */
+  ipsProfile: number | null;
   /** W-241 (CR-0025): the analyst's own IPS values over the profile (state.ipsAdjust.overrides), so the pages' IPS sentences
    * read the bands section 2 and slide C-12 read; absent: none. Replaced on every change, never changed in place. */
   ipsOverrides?: IpsOverrides;
@@ -131,12 +133,13 @@ export function cioRunOf(inp: CioInput, peek = false): CioRun | undefined {
   if (!scope) return { why: inp.lookthroughError ? `${CIO_NO_LOOKTHROUGH.replace(/\.$/, '')}: ${inp.lookthroughError}.` : CIO_NO_LOOKTHROUGH };
   const r = inp.refs;
   const key = [idOf(inp.review.holdings), idOf(inp.lookthrough), idOf(inp.performance), idOf(inp.irrReturns), idOf(inp.readings),
-    idOf(r.erTable), idOf(r.fundManagers), idOf(r.stocks), r.erAsOf ?? '', r.fundManagersAsOf ?? '', inp.ipsProfile, asOn.v, idOf(inp.cost), idOf(inp.ipsOverrides)].join('|');
+    idOf(r.erTable), idOf(r.fundManagers), idOf(r.stocks), r.erAsOf ?? '', r.fundManagersAsOf ?? '', inp.ipsProfile ?? '-', asOn.v, idOf(inp.cost), idOf(inp.ipsOverrides)].join('|');
   const hit = memo.get(scope);
   if (hit && hit.key === key) return hit.out;
   if (peek) return undefined;
   const facts = cioFactsOf(inp, scope, dayToIso(asOn.v));
-  const out: CioRun = { run: runInsights(facts), facts };
+  const made = runInsights(facts);
+  const out: CioRun = { run: inp.ipsProfile === null ? { ...made, text: pageWithoutProfile(made.text) } : made, facts };
   memo.set(scope, { key, out });
   return out;
 }
@@ -414,12 +417,28 @@ function evidenceOf(item: PageItem, fs: readonly InsightFinding[], labelOf: (k: 
   };
 }
 
+/** CR-0037: a profile was chosen for the review the facts are of. */
+export const profiled = (f: PortfolioFacts): boolean => f.detail?.profile?.kind === 'value';
+/** An evidence panel as shown: with no profile chosen, its labels, bases and sources name the framework as the limits' owner. */
+const evidenceShown = (f: PortfolioFacts, ev: CioEvidenceVM): CioEvidenceVM => (profiled(f) ? ev : pageWithoutProfile(ev));
+/** Page 1 as this dashboard shows it: cioPage1VM (which the current dashboard shares, so it is left as it is) with the evidence
+ * panels as shown. The items' texts are the run's; an analyst's own words are never touched. */
+export function cioPage1Shown(r: { run: InsightRun; facts: PortfolioFacts }, st: CioState = NO_CIO): CioPage1VM | null {
+  const vm = cioPage1VM(r, st);
+  if (!vm || profiled(r.facts)) return vm;
+  const shown = (it: CioItemVM): CioItemVM => {
+    let ev: CioEvidenceVM | null = null;
+    return Object.defineProperty({ ...it, evidence: undefined as unknown as CioEvidenceVM }, 'evidence', { enumerable: true, get: () => (ev ??= evidenceShown(r.facts, it.evidence)) });
+  };
+  return { ...vm, sections: vm.sections.map((s) => ({ ...s, items: s.items.map(shown) })) };
+}
+
 /** W-211: the evidence panel of an item of another CIO page (the four stage-2 pages): the same panel, names, bases, sources
  * and dates as page 1's, for the findings `fs` the item rests on; `pool` gives the names of every finding of the run. */
 export function cioEvidenceFor(facts: PortfolioFacts, item: PageItem, fs: readonly InsightFinding[], pool: readonly InsightFinding[]): CioEvidenceVM {
   const labels = new Map(facts.funds.map((f) => [f.key, f.label]));
   const labelOf = (k: string): string => labels.get(k) ?? k;
-  return evidenceOf(item, fs, labelOf, evidenceCtx(facts, labelOf, pool));
+  return evidenceShown(facts, evidenceOf(item, fs, labelOf, evidenceCtx(facts, labelOf, pool)));
 }
 
 /** W-218: the evidence panel of any findings of a run (a supporting finding off page 1 included), as an item of their own
@@ -430,7 +449,7 @@ export function cioEvidenceOfFindings(r: { run: InsightRun; facts: PortfolioFact
   const fs = findingIds.map((id) => byId.get(id)).filter((f): f is InsightFinding => f !== undefined);
   const labels = new Map(r.facts.funds.map((f) => [f.key, f.label]));
   const labelOf = (k: string): string => labels.get(k) ?? k;
-  return evidenceOf({ text: '', findingIds: [...findingIds], evidence: [], links: [], names: [] }, fs, labelOf, evidenceCtx(r.facts, labelOf, all));
+  return evidenceShown(r.facts, evidenceOf({ text: '', findingIds: [...findingIds], evidence: [], links: [], names: [] }, fs, labelOf, evidenceCtx(r.facts, labelOf, all)));
 }
 
 const evidenceMemo = new WeakMap<InsightRun, Map<string, CioEvidenceVM>>();

@@ -25,10 +25,10 @@ for (const f of fams) {
     const all = r.texts.map((x) => x.text).join('\n');
     for (const s of [...(f.id.startsWith('B0') ? [] : PRESENT_ALL), ...(PRESENT_W115B[f.id] ?? [])]) assert.ok(all.includes(s), `${f.id}: "${s}" is printed`);
     for (const s of ABSENT_W115B) assert.ok(!all.includes(s), `${f.id}: "${s}" is not printed`);
-    // amendments 4 and 6: the company lead of B01 is on C-15's speaker notes, in its deck form
+    // amendments 4 and 6 put the company lead of B01 on C-15's speaker notes; CR-0038: those notes are empty and the lead is nowhere
     if (f.id === 'B01-hybrid-zero-lines') {
       const notes = r.texts.filter((x) => x.part.includes('notesSlides')).map((x) => x.text).join('\n');
-      assert.ok(notes.includes(LT_DECK.companiesLead), 'the company lead is on a notes page');
+      assert.ok(!notes.includes(LT_DECK.companiesLead), 'no company lead on a notes page');
     }
   });
 }

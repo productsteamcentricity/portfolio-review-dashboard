@@ -99,7 +99,7 @@ function open(): Open {
 function load(store: Store, name: string, bytes: Uint8Array): void {
   store.dispatch({ type: 'file-picked', fileName: name, bytes });
   store.dispatch({ type: 'as-on', day: AS_ON_30_SEP_2026 });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   assert.equal(store.get().upload.stage, 'review');
   for (const h of store.get().review!.issues.filter((i) => i.severity === 'High' && i.status === 'open')) store.dispatch({ type: 'acknowledge', resultId: h.id });
   assert.ok(store.get().lookthrough.result, 'the look-through is computed');

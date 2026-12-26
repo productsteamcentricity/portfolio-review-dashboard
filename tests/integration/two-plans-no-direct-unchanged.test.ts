@@ -105,7 +105,16 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // dividers and the size and paging of the holdings and performance tables (C-21, C-22, C-23), the workbooks by the Audit Log line that
 // carries the deck's size and digest. Compared slide by slide with main 28ecd9a7 on the deck-scan families and the three deck books: every
 // other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
-const W115A_DECKS = '3260d9476a3486c3084edaf3f117ecab443bdbb434ba7e33f5f7859c2fd07025';
+// CR-0037 (W-261, the client-ready deck, batch 3): re-pinned from the printed values, the Balanced profile now chosen by the test.
+// Compared slide by slide with batch 1 (c980388a) on the 20 deck-scan families and the three deck books: the cover, dividers,
+// Market Update slides, disclaimer and closing slide are redrawn, the Asset Allocation sentence names the chosen profile (C-07,
+// C-08, C-13; the Observations sheet) and C-21's title reads "Portfolio Holdings"; every other text, figure, place, chart and note is equal.
+// CR-0038 (W-262, the client-ready deck, batch 4): re-pinned from the printed values. The decks move by the slides C-08 to C-11, C-15 to
+// C-18 and the footnote of C-45, the workbooks by the Audit Log line that carries the deck's size and digest. Compared slide by slide with
+// CR-0035's head c980388a on the four deck books: every other slide is equal; no section 4 (vm) digest moves.
+// Round 2 of CR-0038 moves them again by the wording of C-08, C-15, C-16, C-17 and C-45 alone; no figure moves.
+// Re-pinned again at the merge of CR-0037 (main 9a90ecfa): the decks carry both batches; no other cause.
+const W115A_DECKS = 'c6173d1832ccb6c7eef6135a8796363968facfade40df5be83d397753bf0d180';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
@@ -141,8 +150,8 @@ const W115A_DECKS = '3260d9476a3486c3084edaf3f117ecab443bdbb434ba7e33f5f7859c2fd
 // values. Compared part by part with round 6 (847680a6): the decks of F06-no-benchmark, F07-stale-monitors and F14-gold-and-cash
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
 const TWO_FAMILIES = [
-  'pptx 93e3d4c5ff34e2ab8b2601e65ce7a24bf5c9039ef8c295074b0f86d237e9283e xlsx ec1fe61541d4ca3a91a373c123d4d4f51b23257c7cf96680adca9759c6ae1be2',
-  'pptx 2527cf1319f0c1ddff0cc9ba32e0510ea8674beba96bb74a9425845fdabf218c xlsx 143c0fd5785c9a403d18803daec0bcdb18f3737456b905f3553ed3062751b3ff',
+  'pptx 14f7a94318469dd96bd7b328f70e2e190f67c7cca936cfa10c0e3e8872048b49 xlsx f0763f43d960eb4ba8ca0aa485bf672b9164691a1337b09dbf723c435130acc8',
+  'pptx 42dbf199ff704591c9c7f7a444b641f763f83293399ff48fa379f58614570b57 xlsx e9722e952552c479328b93fad16ee205325b5e3c000842ca8925ab6a16526296',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {
@@ -152,7 +161,7 @@ async function deckAndBook(f: TF.FamilyDef): Promise<string> {
   const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos, screener: scr.port });
   store.dispatch({ type: 'logo', logo: logos[0]! });
   store.dispatch({ type: 'file-picked', fileName: 'f.xlsx', bytes: TF.baseBytes(f) });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30)! });
   store.dispatch({ type: 'irr-picked', fileName: 'ext-irr.xlsx', bytes: TF.irrBytes(f) });
   store.dispatch({ type: 'irr-accept' });

@@ -41,7 +41,7 @@ function storeWith(book = BOOK): Store {
   const logos = TF.pageLogos();
   const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos, screener: TF.screenerPort().port });
   store.dispatch({ type: 'file-picked', fileName: 'cost.xlsx', bytes: baseWith(book as never) });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   acknowledgeAllCatalogue(store);
   return store;
 }

@@ -168,8 +168,8 @@ describe('W-177 C: the slides of a With Rebalancing deck', () => {
     assert.ok(impact.length >= 1);
     const cells = impact.flatMap((s) => s.tables.flatMap((t) => t.rows.slice(1).map((r) => r.cells.slice(0, 4).map((c) => c.text))));
     for (const t of v.impact.equity!) for (const r of t.rows.slice(0, 14)) assert.ok(cells.some((c) => JSON.stringify(c) === JSON.stringify([r.label, r.cur, r.post, r.change])), `${t.title}: ${r.label}`);
-    assert.ok(titled(slides, `${RB.postTitle}: Equity`).length >= 1);
-    assert.ok(titled(slides, RB.overlapTitle).length >= 1);
+    assert.ok(titled(slides, 'Equity Analytics (Proposed)').length === 1);
+    assert.ok(titled(slides, 'Overlap Matrix (Proposed)').length === 1);
     assert.ok(titled(slides, 'Performance: Proposed Funds').length >= 1);
   });
 

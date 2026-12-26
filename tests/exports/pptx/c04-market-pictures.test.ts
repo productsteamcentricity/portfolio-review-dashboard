@@ -43,11 +43,11 @@ test('1. the full deck: one slide for each picture, in order, in place of the mo
   assert.deepEqual(ids, before.ids, 'the same plan slides: the pictures are C-04, after its divider');
   assert.equal(before.slides.length - slides.length, 5, 'three pictures for the eight built-in slides (W-196)');
   assert.ok(!slides.some((s) => BUILT_IN.test(s.xml)), 'no built-in slide');
-  assert.deepEqual(picturesOf(slides).map((s) => s.index), [4, 5, 6]);
-  assert.equal(slides[2]!.shapes.find((o) => o.name === 'C-03 divider title')?.text, 'Market Update', 'the divider keeps its title');
+  assert.deepEqual(picturesOf(slides).map((s) => s.index), [3, 4, 5]);
+  assert.equal(slides[1]!.shapes.find((o) => o.name === 'C-03 divider title')?.text, 'Market Update', 'the divider keeps its title');
   const pkg = readPackage(bytes);
   for (const [i, p] of [A, B, C].entries()) {
-    const s = slides[3 + i]!;
+    const s = slides[2 + i]!;
     const own = s.shapes.filter((o) => o.kind === 'picture');
     assert.deepEqual(own.map((o) => [o.name, o.descr, o.x, o.y, o.w, o.h]), [[`C-04 picture ${i + 1}`, `Market Update picture ${i + 1} of 3`, 0, 0, 960, 540]], 'full bleed; no logo');
     assert.equal(s.shapes[0]!.kind, 'picture', 'the picture lies under the marker');

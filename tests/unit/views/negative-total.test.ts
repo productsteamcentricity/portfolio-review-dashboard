@@ -58,7 +58,7 @@ function storeOf(id: Fam) {
   const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos, screener: TF.screenerPort().port });
   store.dispatch({ type: 'logo', logo: logos[0]! });
   store.dispatch({ type: 'file-picked', fileName: `${id}.xlsx`, bytes: baseWith(BOOKS[id]) });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30)! });
   assert.equal(store.get().upload.stage, 'review');
   acknowledgeAllCatalogue(store);
@@ -161,10 +161,10 @@ describe('W-144: a family total below zero (N1: -0.30 Cr; N4: Equity +0.20, Debt
     // C-08's table: label | invested | market value | share
     const c08 = o.deck.filter((l) => /^\d+ table: (Debt|Mutual Funds|Grand Total) \| 11\.00 \| -30\.00 \| [^|]+$/.test(l));
     assert.equal(c08.length, 3);
-    for (const l of c08) assert.match(l, /\| —$/);
+    for (const l of c08) assert.match(l, /\| NA$/); // CR-0038: the deck prints "NA", never an em dash
     assert.ok(o.deck.some((l) => l.includes('C-08 asset pie empty: Chart not drawn: not applicable.')));
     assert.ok(!o.deck.some((l) => l.includes('chart C-08 asset pie')), 'no asset pie drawn');
-    assert.ok(o.deck.some((l) => /table: % of total CMV \| — \| — \|/.test(l)), 'C-09 share row');
+    assert.ok(o.deck.some((l) => /table: % of total CMV \| NA \| NA \|/.test(l)), 'C-09 share row');
     const withSentence = o.deck.filter((l) => l.includes('chrome footnote') && l.includes(FAMILY));
     assert.equal(withSentence.length, 2, 'C-08 and C-09 footnotes');
     // W-180: a row of C-12 prints its IPS band ("35-100%"), which is a limit and no share

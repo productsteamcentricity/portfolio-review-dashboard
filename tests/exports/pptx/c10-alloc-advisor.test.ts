@@ -30,10 +30,9 @@ import { FONT, typeSize } from '../../../app/src/exports/pptx/chrome.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import type { PptxPresentation } from '../../../app/src/exports/pptx/pptxgen-types.ts';
 import {
-  C10_HEADING, C10_SIZES, ENTITY_CHART_NOT_DRAWN, ENTITY_LAYOUT, entityNames, leftOutOfChartSentence, renderC09, renderC10,
+  C10_HEADING, ENTITY_CHART_NOT_DRAWN, ENTITY_LAYOUT, entityNames, holdingText, leftOutCountSentence, leftOutOfChartSentence, renderC09, renderC10,
 } from '../../../app/src/exports/pptx/components/C-09-client-allocation.ts';
 import { entityMixOf } from '../../../app/src/views/entity-mix.ts';
-import { ROUNDING_SENTENCE } from '../../../app/src/views/amc.ts';
 import { hiddenMatrixSentence } from '../../../app/src/ui/matrix-text.ts';
 import type { OverviewVM } from '../../../app/src/views/overview-vm.ts';
 import { createStore, deckInputsOf } from '../../../app/src/ui/store.ts';
@@ -113,45 +112,43 @@ describe('C-10 the hand example, cell by cell', () => {
     assert.ok(Math.abs(vm.matrices.client.columns.reduce((t, c) => t + valueOf(c.cmv), 0) - fam) < 1e-6);
   });
 
-  test('title, heading, chart, the table beside it (D209), every cell the screen\'s own text', async () => {
+  test('title, table, chart: every cell by hand, a dash for nothing held, the unit in the header', async () => {
     const { bytes, result, inv } = await deck(vm, review.totals.counts.withoutDistributor);
     assert.equal(result.pages, 1);
     assert.deepEqual(faultLines(packageFaults(readPackage(bytes))), []);
     const s = inv.slides[0]!;
-    assert.deepEqual(inv.slides.map((x) => x.shapes.find((y) => y.name === 'chrome title')!.text), ['DISTRIBUTOR ALLOCATION']);
-    assert.equal(s.shapes.find((x) => x.name === N.heading)!.text, C10_HEADING);
-    assert.equal(C10_HEADING, 'Asset mix of each distributor (% of that distributor\'s market value)');
-    assert.equal(s.shapes.find((x) => x.name === N.tableLabel)!.text, `Distributor Allocation ${vm.meta.unitHeader}`);
-    const pagesText = inv.slides.map((x) => x.tables.find((y) => y.name === N.table)!.rows.map((r) => r.cells.map((c) => c.text)));
-    for (const p of pagesText) {
-      assert.deepEqual(p[0], ['Asset Class', 'East', 'West', 'Total']);
-      assert.deepEqual(p.slice(-2).map((r) => r[0]), ['Grand Total', '% of total CMV']);
-    }
-    const text = [pagesText[0]![0]!, ...pagesText.flatMap((p) => p.slice(1, -2)), ...pagesText[0]!.slice(-2)];
-    m.rows.forEach((r, i) => assert.deepEqual(text[i + 1], [r.label, ...r.cells.map((f) => f.display.text), r.total.display.text]));
-    assert.deepEqual(text[m.rows.length + 1], ['% of total CMV', ...m.columns.map((c) => c.share.display.text), '']);
-    const byKey = new Map(m.rows.flatMap((r) => [...r.cells, r.total]).concat(m.columns.map((c) => c.share)).map((f) => [f.key, f]));
+    const HEAD = 'Asset mix of each distributor (% of CMV)';
+    assert.equal(C10_HEADING, HEAD);
+    assert.equal(s.shapes.find((y) => y.name === 'chrome title')!.text, 'ASSET ALLOCATION: DISTRIBUTOR LEVEL');
+    // CR-0038: the table over the full width, the chart in its panel under it, on one slide; the unit in the header; no marker.
+    const table = s.shapes.find((x) => x.name === N.table)!;
+    const panel = s.shapes.find((x) => x.name === N.panel)!;
+    const frame = s.shapes.find((x) => x.name === `${N.chart} 1`)!;
+    assert.deepEqual([table.x, table.w, panel.x, panel.w].map(Math.round), [13, 934, 13, 934]);
+    assert.ok(table.y + table.h <= panel.y && frame.y >= panel.y && frame.y + frame.h <= panel.y + panel.h && panel.y + panel.h <= 495.1);
+    assert.deepEqual([panel.text, panel.line], [HEAD, { width: 1, colour: '000000' }]);
+    assert.equal(frame.kind, 'chart', 'a native chart, not a picture');
+    assert.equal(s.shapes.filter((x) => !x.name.startsWith('chrome') && x.layer !== 'layout').length, 3, 'the table, the panel and the chart');
+    assert.deepEqual(s.tables[0]!.rows.map((r) => r.cells.map((c) => c.text)), [
+      ['Asset Class (₹ Crore)', 'East', 'West', 'Total'],
+      ['Equity', '4.50', '-', '4.50'], ['Mutual Funds', '4.50', '-', '4.50'], ['Debt', '1.00', '4.00', '5.00'], ['Mutual Funds', '1.00', '4.00', '5.00'],
+      ['Hybrid', '-', '0.50', '0.50'], ['Mutual Funds', '-', '0.50', '0.50'], ['Grand Total', '5.50', '4.50', '10.00'], ['% of total CMV', '55.00%', '45.00%', ''],
+    ]);
+    const byKey = new Map([...m.rows.flatMap((r) => [...r.cells, r.total]).map((f) => [f.key, holdingText(f)] as const), ...m.columns.map((c) => [c.share.key, c.share.display.text] as const)]);
     assert.ok(result.figures.length > 0);
     for (const loc of result.figures) {
       assert.ok(loc.key.startsWith('distributors.'), loc.key);
-      assert.equal(textAt(inv.slides[loc.page - 1]!, loc.cell), byKey.get(loc.key)!.display.text, loc.key);
+      assert.equal(textAt(inv.slides[loc.page - 1]!, loc.cell), byKey.get(loc.key)!, loc.key);
     }
-    const c = s.charts.find((x) => x.name === `${N.chart} 1`)!;
-    const frame = s.shapes.find((x) => x.name === `${N.chart} 1`)!;
-    assert.equal(frame.kind, 'chart');
-    assert.deepEqual([frame.x, frame.y, frame.w, frame.h].map((x) => Math.round(x * 10) / 10), [13, 99.5, 458, 245]);
+    const c = s.charts[0]!;
     assert.equal(c.descr, C10_HEADING);
     assert.deepEqual(orderFaults(c.xml), []);
     const d = chartDetail(c.xml);
     assert.deepEqual([d.bar?.dir, d.bar?.grouping], ['col', 'percentStacked']);
     assert.deepEqual(d.series.map((x) => x.name), ['Equity', 'Debt', 'Hybrid']);
     assert.deepEqual(d.series[0]!.categories, ['East', 'West']);
-    assert.deepEqual(d.series.map((x) => x.labels.map((l) => (l.deleted ? null : l.text))), [['81.8%', null], ['18.2%', '88.9%'], [null, '11.1%']]);
-    for (const x of d.series) for (const l of x.labels.filter((y) => !y.deleted)) assert.deepEqual([l.size, l.font], [typeSize('chartLabel'), FONT]);
-    assert.equal(c.legend?.size, typeSize('legend'));
+    assert.deepEqual(d.series.map((x) => x.labels.map((l) => (l.deleted ? null : l.text))), [['81.82%', null], ['18.18%', '88.89%'], [null, '11.11%']]);
     assert.equal(footOf(s), 'Portfolio as on 30 Sep 2026. 2 distributors.');
-    assert.ok(!footOf(s).includes(ROUNDING_SENTENCE));
-    for (const name of [N.heading, N.tableLabel]) for (const r of s.shapes.find((x) => x.name === name)!.runs) assert.equal(r.size, typeSize(C10_SIZES.roles[name] as 'panelHeading'));
     // Two charts in one deck (C-09 then C-10): distinct chart parts and embedded workbooks.
     const pptx = new lib.PptxGenJS() as PptxPresentation;
     pptx.layout = 'LAYOUT_WIDE';
@@ -181,12 +178,12 @@ describe('C-10 holdings that name no distributor, left out of the chart, roundin
     assert.equal(review.totals.counts.withoutDistributor, 1);
     const { inv } = await deck(vm, review.totals.counts.withoutDistributor);
     const s = inv.slides[0]!;
-    assert.deepEqual(s.tables[0]!.rows[0]!.cells.map((c) => c.text), ['Asset Class', ...m.columns.map((c) => c.label), 'Total']);
+    assert.deepEqual(s.tables[0]!.rows[0]!.cells.map((c) => c.text), ['Asset Class (₹ Crore)', ...m.columns.map((c) => c.label), 'Total']);
     assert.deepEqual(chartDetail(s.charts[0]!.xml).series[0]!.categories, m.columns.map((c) => c.label));
     assert.ok(footOf(s).includes('2 distributors, and 1 holding with no distributor.'), footOf(s));
   });
 
-  test('a negative part and a zero column: in the table, out of the chart, named with "Distributors ..." (D49 a); the rounding sentence', async () => {
+  test('a negative part and a zero column: in the table, out of the chart, named with "Distributors ..." (D49 a)', async () => {
     const { review, vm } = run([...HAND,
       row('Four', 'Equity', 1.01, { dist: 'North' }), row('Four', 'Debt', 1.01, { dist: 'North' }), row('Four', 'Hybrid', 1.01, { dist: 'North' }),
       row('Five', 'Equity', 2.0, { dist: 'South' }), row('Five', 'Debt', -0.5, { dist: 'South' }),
@@ -202,62 +199,43 @@ describe('C-10 holdings that name no distributor, left out of the chart, roundin
     const sentenceText = `Distributors with a market value of 0 or less, or with a negative part, are left out of the chart: ${leftOut.join(', ')}.`;
     assert.equal(leftOutOfChartSentence('distributor', leftOut), sentenceText);
     assert.ok(footOf(s).includes(sentenceText), footOf(s));
-    assert.ok(footOf(s).includes(ROUNDING_SENTENCE), footOf(s));
     assert.deepEqual(result.layout[0]!.leftOut, leftOut);
-    assert.deepEqual(chartDetail(s.charts[0]!.xml).series.map((x) => x.labels[cats.indexOf('North')]!.text), ['33.3%', '33.3%', '33.3%']);
+    assert.deepEqual(chartDetail(s.charts[0]!.xml).series.map((x) => x.labels[cats.indexOf('North')]!.text), ['33.33%', '33.33%', '33.33%']);
   });
 });
 
 describe('D49 (e) and code review F2 in the shared builder (C-10 and C-09)', () => {
   // Unknown (an asset name the app does not recognise) is the last class: its table row lands on slide 2, its segment
   // is drawn on slide 1.
-  // Six clients and six distributors: more than the five columns that stand beside the chart (D209).
+  // Six clients and six distributors, and enough rows that the table takes a slide of its own.
   const rows = [...HAND, row('One', 'Mystery Bucket', 0.8, { dist: 'East' }),
     ...['North', 'South', 'Central', 'Coast'].map((d, i) => row(`Client ${i + 4}`, 'Equity', 1, { dist: d }))];
   for (const level of ['distributor', 'client'] as const) {
-    test(`${level}: the note that explains the Unknown segment prints on the chart's slide`, async () => {
+    test(`${level}: the note that explains the Unknown class prints where its row and its segment stand`, async () => {
       const { review, vm } = run(rows, `c10-unknown-${level}`);
       const unknown = vm.notes.find((x) => x.id === 'unknown')!;
       assert.ok(unknown, 'the review has the unknown note');
-      const { inv, result } = await deck(vm, review.totals.counts.withoutDistributor, level, review.totals.counts.withoutClient);
-      assert.ok(result.pages >= 2);
-      const s1 = inv.slides[0]!;
-      assert.ok(s1.charts.length === 1);
-      assert.ok(chartDetail(s1.charts[0]!.xml).series.some((x) => x.name === 'Unknown'));
-      assert.ok(!s1.tables[0]!.rows.some((r) => r.cells[0]!.text === 'Unknown'), 'the Unknown row is not on the chart slide');
-      assert.ok(footOf(s1).includes(unknown.text), footOf(s1));
-      assert.ok(inv.slides.some((x, i) => i > 0 && x.tables[0]!.rows.some((r) => r.cells[0]!.text === 'Unknown') && footOf(x).includes(unknown.text)));
+      const { inv } = await deck(vm, review.totals.counts.withoutDistributor, level, review.totals.counts.withoutClient);
+      const drawn = inv.slides.filter((x) => x.charts.some((c) => chartDetail(c.xml).series.some((y) => y.name === 'Unknown')));
+      const listed = inv.slides.filter((x) => x.tables.some((t) => t.rows.some((r) => r.cells[0]!.text === 'Unknown')));
+      assert.deepEqual([drawn.length, listed.length], [1, 1]);
+      for (const x of [...drawn, ...listed]) assert.ok(footOf(x).includes(unknown.text), footOf(x));
     });
   }
 
-  test('every distributor of a block left out with 40-character names: the sentence stays on the slide, whole', async () => {
+  test('every column of a block left out: "Chart not drawn." in the panel, and the footnote says who, or how many when the names do not fit', async () => {
     const names = Array.from({ length: 10 }, (_x, i) => `Distributor ${String(i + 1).padStart(2, '0')} With A Long Name Here`.padEnd(40, 'x'));
-    for (const n of names) assert.equal(n.length, 40);
-    const { review, vm } = run(names.flatMap((d, i) => [row(`C${i}`, 'Equity', 1 + i * 0.01, { dist: d }), row(`C${i}`, 'Debt', -0.1, { dist: d })]), 'c10-allout');
-    const { inv, result } = await deck(vm, review.totals.counts.withoutDistributor);
-    const s = inv.slides[0]!;
-    assert.equal(s.charts.length, 0);
-    const leftOut = vm.matrices.distributor.columns.map((c) => c.label);
-    const sentenceText = leftOutOfChartSentence('distributor', leftOut);
-    assert.ok(!result.overflowNotes.includes(sentenceText), 'not moved to the speaker notes');
-    const note = s.shapes.find((x) => x.name === N.chartEmpty)!;
-    assert.equal(note.text, `${ENTITY_CHART_NOT_DRAWN} ${sentenceText}`);
-    // D53 (W-117c; the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it).
-    assert.equal(ENTITY_CHART_NOT_DRAWN, 'Chart not drawn.');
-    for (const r of note.runs) assert.equal(r.size, typeSize('body'));
-    assert.ok(!footOf(s).includes(sentenceText));
-    const boxes = s.shapes.filter((x) => x.hasText && x.text.trim() !== '').length;
-    assert.ok(boxes <= (ENTITY_LAYOUT.textBoxBudget as number), `${boxes} text boxes`);
-  });
-
-  test('short names, every column left out: D53, the note and the sentence in the box, the footnote without it', async () => {
-    const { review, vm } = run([row('Alpha', 'Equity', 1.0, { dist: 'P' }), row('Alpha', 'Debt', -0.2, { dist: 'P' }), row('Beta', 'Equity', 1.0, { dist: 'Q' }), row('Beta', 'Hybrid', -0.1, { dist: 'Q' })]);
-    const { inv, result } = await deck(vm, review.totals.counts.withoutDistributor);
-    const s = inv.slides[0]!;
-    // D53 (W-117c; the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it).
-    assert.equal(s.shapes.find((x) => x.name === N.chartEmpty)!.text, 'Chart not drawn. Distributors with a market value of 0 or less, or with a negative part, are left out of the chart: Q, P.');
-    assert.equal(footOf(s), 'Portfolio as on 30 Sep 2026. 2 distributors.');
-    assert.deepEqual([s.notes, result.overflowNotes], ['', []]);
+    const long = run(names.flatMap((d, i) => [row(`C${i}`, 'Equity', 1 + i * 0.01, { dist: d }), row(`C${i}`, 'Debt', -0.1, { dist: d })]), 'c10-allout');
+    const a = (await deck(long.vm, 0)).inv.slides[0]!;
+    assert.equal(a.charts.length, 0);
+    assert.equal(a.shapes.find((x) => x.name === N.chartEmpty)!.text, ENTITY_CHART_NOT_DRAWN);
+    assert.ok(footOf(a).includes(leftOutCountSentence('distributor', 10)), footOf(a));
+    assert.ok(a.shapes.filter((x) => x.hasText && x.text.trim() !== '').length <= (ENTITY_LAYOUT.textBoxBudget as number));
+    const short = run([row('Alpha', 'Equity', 1.0, { dist: 'P' }), row('Alpha', 'Debt', -0.2, { dist: 'P' }), row('Beta', 'Equity', 1.0, { dist: 'Q' }), row('Beta', 'Hybrid', -0.1, { dist: 'Q' })], 'c10-allout-short');
+    const b = (await deck(short.vm, 0)).inv.slides[0]!;
+    assert.equal(b.shapes.find((x) => x.name === N.chartEmpty)!.text, 'Chart not drawn.');
+    assert.equal(footOf(b), 'Portfolio as on 30 Sep 2026. Distributors with a market value of 0 or less, or with a negative part, are left out of the chart: Q, P. 2 distributors.');
+    assert.equal(b.notes, '');
   });
 });
 
@@ -274,7 +252,7 @@ describe('C-10 many distributors, long and hostile names', () => {
       const cats = inv.slides.flatMap((s) => s.charts.flatMap((c) => chartDetail(c.xml).series[0]!.categories));
       assert.deepEqual([...cats].sort(), vm.matrices.distributor.columns.map((c) => c.label).sort());
       inv.slides.forEach((s, i) => {
-        assert.equal(s.shapes.find((x) => x.name === 'chrome title')!.text, result.pages > 1 ? `DISTRIBUTOR ALLOCATION (${i + 1}/${result.pages})` : 'DISTRIBUTOR ALLOCATION');
+        assert.equal(s.shapes.find((x) => x.name === 'chrome title')!.text, result.pages > 1 ? `ASSET ALLOCATION: DISTRIBUTOR LEVEL (${i + 1}/${result.pages})` : 'ASSET ALLOCATION: DISTRIBUTOR LEVEL');
         for (const sh of s.shapes) {
           if (sh.name.startsWith('chrome')) continue;
           assert.ok(sh.x >= 13 - 0.05 && sh.x + sh.w <= 947 + 0.05 && sh.y >= 70 - 0.05 && sh.y + sh.h <= 495 + 0.05, `slide ${i + 1} ${sh.name}`);
@@ -326,7 +304,7 @@ describe('C-10 in the picker and the store: the family only (D21, D36), the scre
     assert.deepEqual([r.title, r.dataPresent, r.built, r.section], ['Distributor Allocation', true, true, 'portfolio-overview']);
     const ids = plan.manifest.slides.map((x) => x.id);
     assert.equal(ids.indexOf('C-10'), ids.indexOf('C-18') + 1); // CR-0035: after the mutual fund overview
-    const order = fam.fullInv.slides.map((x) => (x.shapes.some((y) => y.name === N9.heading) ? 'C-09' : x.shapes.some((y) => y.name === N.heading) ? 'C-10' : null)).filter((x) => x !== null);
+    const order = fam.fullInv.slides.map((x) => (x.shapes.some((y) => y.name === N9.panel) ? 'C-09' : x.shapes.some((y) => y.name === N.panel) ? 'C-10' : null)).filter((x) => x !== null);
     assert.deepEqual(order, ['C-09', 'C-10'], 'C-10 follows C-09 in the full deck');
     assert.equal(R_C10_SCOPE, 'Drawn for the family only: the Distributor Allocation compares the distributors of the whole family');
 

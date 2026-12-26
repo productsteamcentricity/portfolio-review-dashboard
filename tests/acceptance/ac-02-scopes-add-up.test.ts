@@ -133,7 +133,7 @@ async function runDef(def: Def): Promise<Run> {
   const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos, screener: screenerPort().port });
   store.dispatch({ type: 'logo', logo: logos[0]! });
   store.dispatch({ type: 'file-picked', fileName: 'aqz-scopes.xlsx', bytes: baseWith(def.book) });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   store.dispatch({ type: 'as-on', day: AS_ON });
   if (store.get().upload.stage !== 'review') throw new Error('the base file was not accepted');
   if (def.familyLabel) store.dispatch({ type: 'family-label', label: def.familyLabel });
@@ -189,7 +189,9 @@ const slideTitle = (s: SlideInventory['slides'][number]): string => s.shapes.fin
 const footnote = (s: SlideInventory['slides'][number]): string => s.shapes.find((x) => x.name === 'chrome footnote')?.text ?? '';
 
 /** The slides (by title, page numbers dropped) whose footnote has no scope word in a family deck. */
-const FAMILY_ONLY = ['HOLDINGS', 'ASSET ALLOCATION', 'CLIENT ALLOCATION', 'CONTRIBUTORS AND LAGGARDS', 'DISTRIBUTOR ALLOCATION', 'PERFORMANCE', 'PORTFOLIO COST ANALYSIS', 'IPS PROFILE COMPLIANCE: BALANCED']; // W-187: HOLDINGS (the family deck's holdings pages name each client in the section label, not the family); W-175: C-25, the family only; W-180: C-12, the family only
+/** CR-0038: the allocation and analytics slides whose footnote no longer names the scope. */
+const NO_SCOPE_WORD = /^(ASSET ALLOCATION: |AMC ALLOCATION|EQUITY ANALYTICS|DEBT ANALYTICS|OVERLAP MATRIX|MUTUAL FUND ANALYSIS: EQUITY PORTFOLIO OVERVIEW)/;
+const FAMILY_ONLY = ['PORTFOLIO HOLDINGS', 'ASSET ALLOCATION', 'CLIENT ALLOCATION', 'CONTRIBUTORS AND LAGGARDS', 'DISTRIBUTOR ALLOCATION', 'PERFORMANCE', 'PORTFOLIO COST ANALYSIS', 'IPS PROFILE COMPLIANCE: BALANCED']; // W-187: HOLDINGS (the family deck's holdings pages name each client in the section label, not the family); W-175: C-25, the family only; W-180: C-12, the family only
 
 for (const def of [F1, F2, F3]) {
   describe(`AC-02 ${def.id}`, () => {
@@ -281,7 +283,7 @@ for (const def of [F1, F2, F3]) {
         const date = title.shapes.find((x) => x.name === 'C-02 date')!.text;
         if (s.kind === 'family') assert.ok(!/Client:|Adviser:/.test(date));
         else assert.ok(date.startsWith(`${word}: ${s.label}`), `title slide: ${date}`);
-        assert.ok(s.deckParts['docProps/core.xml']!.includes(`${def.familyLabel ?? 'Family'} Portfolio review${s.kind === 'family' ? '' : `, ${word} ${at + 1}`}</dc:title>`));
+        assert.ok(s.deckParts['docProps/core.xml']!.includes(`>${def.familyLabel ? `${def.familyLabel} ` : ''}Portfolio review${s.kind === 'family' ? '' : `, ${word} ${at + 1}`}</dc:title>`));
         const first = Object.keys(s.sheets)[0]!;
         assert.equal(first, 'Read Me and Controls');
         assert.deepEqual(s.sheets[first]!.find((q) => q[0] === 'Scope')!.slice(0, 2), ['Scope', s.kind === 'family' ? 'Family' : `${word}: ${s.label}`]);
@@ -300,10 +302,12 @@ for (const def of [F1, F2, F3]) {
         // At a client or adviser scope every content slide carries the scope.
         if (s.kind === 'family') {
           const base = [...new Set(bare.map((t) => t.replace(/ \(\d+\/\d+\)$/, '')))].sort();
-          assert.deepEqual(base.filter((t) => !FAMILY_ONLY.includes(t)), [], 'only family-only slides lack the scope word');
+          assert.deepEqual(base.filter((t) => !FAMILY_ONLY.includes(t) && !NO_SCOPE_WORD.test(t)), [], 'only family-only slides lack the scope word');
           assert.ok(base.includes('ASSET ALLOCATION') && base.includes('PERFORMANCE'));
         }
-        else assert.deepEqual(bare, [], `${s.label}: slides without the scope`);
+        // CR-0038 (the client-ready deck, the owner's brief of 26 Dec 2026): the allocation and analytics slides keep a footnote of
+        // one or two lines without the scope word; the title slide C-02 (checked above) names the scope of the whole deck.
+        else assert.deepEqual([...new Set(bare)].filter((t) => !NO_SCOPE_WORD.test(t)), [], `${s.label}: slides without the scope`);
         // never another client's name (nor an adviser with no holding in the scope), in any part of the deck or workbook
         const held = def.book.filter((b) => (s.kind === 'client' ? b.client === s.label : b.dist === s.label));
         const allowed = new Set(held.flatMap((b) => [b.client, b.dist]).concat([s.label]));

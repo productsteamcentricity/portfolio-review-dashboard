@@ -17,8 +17,9 @@ import { flowBlocks, type FlowBlock } from '../paginate.ts';
 import { addOverflow, C21_LAYOUT, headerCell, measuredRowHeight, noteBoxHeight, tableBorders, xmlSafeCopy } from './C-21-holdings-sheet.ts';
 import { FLOW_LAYOUT, MAX_NOTE_BOX, placeLevel } from './C-15-analytics-equity.ts';
 import { uploadLevels, uploadPageDetails, type UploadItem } from '../../upload-marks.ts';
-import { observationLead } from './C-13-observations-narrative.ts';
-import { renderC17 } from './C-17-overlap-matrix.ts';
+import { xmlSafe } from '../postprocess.ts';
+import { plainReading } from '../deck-notes.ts';
+import { c17Capacity, c17Shown, renderC17 } from './C-17-overlap-matrix.ts';
 import type { OverlapVM } from '../../../views/overlap-vm.ts';
 import { CIO_PAGE2_TITLE, type CioPage2VM } from '../../../views/cio-pages-vm.ts';
 
@@ -29,6 +30,21 @@ export const C45_MATRIX_TITLE = 'Mutual Funds: overlap of the equity funds';
 /** The line that stands for the heat map when the deck's Overlap Matrix slide (C-17) already draws every fund (a default
  * awaiting the owner). */
 export const C45_ON_C17 = 'The overlap of every pair of these funds is on the Overlap Matrix slide.';
+/** The line that points to the Overlap Matrix slide, given the matrix of every fund ticked there: true of what that slide shows. When it
+ * is cut, what it shows (C-17's own words); when a fund of this page has no holdings list, no word of its pairs; null when the
+ * matrix is not of the equity funds. */
+export function c45MatrixLine(matrix: OverlapVM, page: CioPage2VM, measure: Measure): string | null {
+  if (!c45Included(page) || page.heatFunds.length < 2) return null;
+  const pick = c17Shown(matrix, c17Capacity(measure));
+  if (pick.hybrids) return null;
+  const shown = pick.vm.funds.length;
+  if (shown < pick.of) return `The Overlap Matrix slide shows ${shown} funds, the largest by value${pick.added ? ' and the pair with the highest overlap' : ''}.`;
+  return page.heatFunds.length < page.funds.length ? 'The overlap of every pair of these funds with a holdings list is on the Overlap Matrix slide.' : C45_ON_C17;
+}
+/** The page's sentence on the hybrid funds, for the deck: its matrix has none (CR-0038), while the screen's shows them. */
+export const deckHybridLine = (text: string): string => text
+  .replace(/Pairs with (.+?), the one hybrid fund that the overlap matrix holds, are left out here, as on page 1; the matrix shows them\./, (_all, name: string) => `Only pairs of equity funds are counted: pairs with ${name}, a hybrid fund, are left out.`)
+  .replace(/Pairs with any of the (.+?) hybrid funds that the overlap matrix holds are left out here, as on page 1; the matrix shows them\./, (_all, n: string) => `Only pairs of equity funds are counted: pairs with any of the ${n} hybrid funds are left out.`);
 /** Rows of the closest pairs and of the companies on the slide (the screen lists the engine's fifteen). Defaults awaiting the owner. */
 export const C45_TOP = 6;
 export const C45_LAYOUT = { x: 13, w: 934, lineHeight: 10.8, gap: 10, textBoxBudget: 12 } as const;
@@ -36,7 +52,7 @@ export const C45_SIZES = { dense: false, roles: { 'C-45 opening': 'body', 'C-45 
 
 type Row = string[];
 const BLOCKS = {
-  funds: { label: 'Equity funds', head: ['Fund', 'Category', 'Value', 'Share', 'Reading'], w: [0.31, 0.2, 0.15, 0.1, 0.24] },
+  funds: { label: 'Equity funds', head: ['Fund', 'Category', 'Value', 'Share', 'View'], w: [0.31, 0.2, 0.15, 0.1, 0.24] },
   categories: { label: 'Categories', head: ['Category', 'Funds', 'Value', 'Share of equity funds'], w: [0.42, 0.13, 0.2, 0.25] },
   pairs: { label: 'Closest pairs', head: ['Fund', 'Fund', 'Overlap', 'Companies in common'], w: [0.33, 0.33, 0.14, 0.2] },
   companies: { label: 'Companies held through the most funds', head: ['Company', 'Funds', 'Exposure'], w: [0.55, 0.15, 0.3] },
@@ -55,18 +71,19 @@ export function c45Included(vm: CioPage2VM | null | undefined): vm is Extract<Ci
 
 export function renderC45(pptx: PptxPresentation, source: CioPage2VM, opts: C45Options, matrix?: OverlapVM | null, matrixLine: string | null = null): C45Result {
   if (!c45Included(source)) throw new Error('C-45: the portfolio has too few equity funds for the page');
-  const vm = xmlSafeCopy(source);
+  const whole = xmlSafeCopy(source);
+  const vm = { ...whole, opening: plainReading(whole.opening) };
   const { measure } = opts;
   const L = C45_LAYOUT;
   const margin = C21_LAYOUT.table.margin[3] as number;
   const colW = Math.min(...FLOW_LAYOUT.columns.map((c) => c.w));
   const widths = (id: BlockId, w: number): number[] => BLOCKS[id].w.map((f) => f * w);
   const rowsOf: Record<BlockId, Row[]> = {
-    funds: vm.funds.map((f) => [f.label, f.category, f.value, f.share, f.reading]),
+    funds: vm.funds.map((f) => [f.label, f.category, f.value, f.share, plainReading(f.reading)]),
     categories: vm.categories.map((c) => [c.category, c.funds, c.value, c.share]),
     pairs: vm.pairs.slice(0, C45_TOP).map((p) => [p.a, p.b, p.overlap, p.common]),
     companies: vm.companies.slice(0, C45_TOP).map((c) => [c.label, c.funds, c.value]),
-    lines: [...vm.lines.map((l) => [l.text]), ...(matrixLine ? [[matrixLine]] : [])],
+    lines: [...vm.lines.map((l) => [plainReading(deckHybridLine(l.text))]), ...(matrixLine ? [[matrixLine]] : [])],
   };
   const height = (id: BlockId, row: Row, bold: boolean): number => {
     const w = widths(id, colW);
@@ -76,7 +93,7 @@ export function renderC45(pptx: PptxPresentation, source: CioPage2VM, opts: C45O
     id, labelH: FLOW_LAYOUT.labelH, headerH: BLOCKS[id].head.length > 0 ? height(id, [...BLOCKS[id].head], true) : 0,
     rows: rowsOf[id], heights: rowsOf[id].map((r) => height(id, r, false)),
   }));
-  const notes = observationLead(opts.scopeLabel, opts.asOnText);
+  const notes = opts.asOnText ? [`Portfolio as on ${xmlSafe(opts.asOnText)}.`] : [];
   // W-205 round 3 (W-74c): a slide that prints a figure read from an uploaded statement carries the line on the slide itself;
   // the CIO pages read the look-through throughout, so the line prints whenever the scope has such a holding (DEFAULT AWAITING
   // THE OWNER). The forms of uploadLevels in order, the first whose box fits the notes' room.

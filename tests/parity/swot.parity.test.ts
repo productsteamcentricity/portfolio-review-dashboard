@@ -42,7 +42,8 @@ const PERIODIC = /^Periodic rebalancing is recommended/;
 /** The glance (W-185 addition): the live Current Portfolio wording as the new build words it (no long dash; "given" for "in the
  * base file"; the product sentence split at its proposal). */
 export function liveGlanceWording(s: string): string[] {
-  const t = s
+  // CR-0037: the new sentence names only the profile the analyst chose (none here); the live one words it from the equity share
+  const t = s.replace(/^The overall portfolio asset allocation reflects an? (?:aggressive|growth-oriented|balanced|conservative) risk profile, with /, 'The overall portfolio holds ')
     .replace(' \u2014 a large-cap-led', ', a large-cap-led').replace(' \u2014 a mid/small-cap tilt', ', a mid/small-cap tilt').replace(' \u2014 broadly spread', ', broadly spread')
     .replace(/no AMC in the base file/g, 'no AMC given').replace('carry an AMC in the base file.', 'carry an AMC.').replace(/has no AMC\) in the base file \(/, 'has no AMC) given (')
     .replace(' in the base file (AMC not given', ' given (AMC not given');
@@ -55,8 +56,8 @@ let gCompared = 0;
 function glanceReason(d: { run: string; side: string; text: string }): string | null {
   const t = d.text;
   if (/-(header-row-6|note-sheet-first)$/.test(d.run)) return 'the live page does not read this base-file layout (base-file ledger)';
-  if (/-odd-asset-labels$/.test(d.run) && /^The overall portfolio asset allocation/.test(t)) return 'OD-7: an unrecognised Asset Name is Unknown (the live page reads the label)';
-  if (d.run === 'sweep' && /^The overall portfolio asset allocation|^The debt book carries/.test(t)) return 'the look-through figures (look-through ledger: market caps, yield, duration, ratings)';
+  if (/-odd-asset-labels$/.test(d.run) && /^The overall portfolio holds /.test(t)) return 'OD-7: an unrecognised Asset Name is Unknown (the live page reads the label)';
+  if (d.run === 'sweep' && /^The overall portfolio holds |^The debt book carries/.test(t)) return 'the look-through figures (look-through ledger: market caps, yield, duration, ratings)';
   return null;
 }
 

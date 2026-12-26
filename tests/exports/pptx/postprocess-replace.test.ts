@@ -46,7 +46,7 @@ test('the helpers that build text from data also keep $ patterns', () => {
     '<dcterms:created xsi:type="dcterms:W3CDTF">2026-10-24T00:00:00Z</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">2026-10-24T00:00:00Z</dcterms:modified>');
 });
 
-test('a whole deck: liquidity labels from the file holding $ patterns read back as written, on two lines', async () => {
+test('a whole deck: liquidity labels from the file holding $ patterns read back as written, a space before the share (CR-0038)', async () => {
   const parts = standardParts();
   const labels = ["Gold $' Fund", 'T+3 $$ $&'];
   const vm = standardVM({
@@ -60,7 +60,7 @@ test('a whole deck: liquidity labels from the file holding $ patterns read back 
   const s = inv.slides[0] as Slide;
   const chart = s.charts.find((c) => c.name === 'C-08 liquidity pie')!;
   assert.deepEqual(chart.categories, labels, 'the categories PptxGenJS wrote');
-  assert.deepEqual(pieLabels(chart.xml).labels.map((l) => l.lines), [[labels[0], '92.5%'], [labels[1], '7.5%']]);
+  assert.deepEqual(pieLabels(chart.xml).labels.map((l) => l.lines), [[`${labels[0]} `, '92.50%'], [`${labels[1]} 7.50%`]]);
   assert.equal((chart.xml.match(/<c:dLbls>/g) ?? []).length, 1);
 });
 

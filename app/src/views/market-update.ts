@@ -402,22 +402,6 @@ export type ChartDrawing = {
   legend: Array<{ x: number; y: number; name: string; series: number }>;
 };
 
-/** The month a block's label names, written out for the deck's footnote ("Dec 2026" -> "December 2026"); the label as it is
- * when it names no month; null without a label (nothing is printed then). */
-export function editionMonth(label: string | null): string | null {
-  if (label === null || label.trim() === '') return null;
-  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  const m = /^\s*([A-Za-z]{3})[A-Za-z]*\.?\s+(\d{4})\s*$/.exec(label);
-  const full = m ? MONTHS.find((x) => x.slice(0, 3).toLowerCase() === (m[1] as string).toLowerCase()) : undefined;
-  return full ? `${full} ${m![2]}` : label.trim();
-}
-
-/** The footnote every C-04 slide carries (D201): the edition month of the block, or null without a label. */
-export function marketFootnote(label: string | null): string | null {
-  const month = editionMonth(label);
-  return month === null ? null : `Market update as of ${month}`;
-}
-
 /** Room under a negative bar for its value label, above the category names (pixels of the drawing). */
 const NEG_LABEL_ROOM = 16;
 

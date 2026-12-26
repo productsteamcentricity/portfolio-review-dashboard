@@ -120,38 +120,27 @@ describe('W-74 the slides', () => {
   const onSlide = (sl: { shapes: { name: string; text: string }[] }, id: string): string => sl.shapes.filter((o) => o.name === 'chrome footnote' || o.name === `${id} notes`).map((o) => o.text).join(' ');
   const opts = { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 'Family' };
 
-  test('C-15: the line and the dates sentence on every page, on the slide itself; none without an upload', async () => {
+  // CR-0038: a footnote of two lines: the holdings (or funds) read from a statement by count; the screen and the workbook name them.
+  test('C-15: the count of the holdings read from a statement; none without an upload', async () => {
     const vm = equityVM(familyOf(uploaded([FUND_A, FUND_B])), { unit: 'crore', holdingLabel: S.label });
     const { inv } = await deckOf((pptx) => renderC15(pptx, vm, opts));
-    const line = `${UPLOAD_LINE_LEAD.slide[1]}: ${mark(FUND_A)} and ${mark(FUND_B)}.`;
-    for (const sl of inv.slides) {
-      const t = onSlide(sl, 'C-15');
-      assert.ok(t.includes(line) || t.includes(`${UPLOAD_LINE_LEAD.slide[1]}: ${mark(FUND_B)} and ${mark(FUND_A)}.`), t);
-      assert.ok(t.includes(LT_UPLOAD_DATES_TEXT_DECK), `slide ${sl.index}`);
-    }
+    assert.ok(onSlide(inv.slides[0]!, 'C-15').includes('2 holdings are read from an uploaded statement (date not stated).'), onSlide(inv.slides[0]!, 'C-15'));
     const plain = await deckOf((pptx) => renderC15(pptx, equityVM(familyOf(S.lt), { unit: 'crore', holdingLabel: S.label }), opts));
     assert.ok(plain.inv.slides.every((sl) => !UP.test(onSlide(sl, 'C-15') + sl.notes)));
   });
 
-  test('C-16: the debt holding read from a statement, on every page', async () => {
+  test('C-16: the debt holding read from a statement', async () => {
     const vm = debtVM(familyOf(uploaded([DELTA])), { unit: 'crore', holdingLabel: S.label });
     const { inv } = await deckOf((pptx) => renderC16(pptx, vm, opts));
-    for (const sl of inv.slides) {
-      const t = onSlide(sl, 'C-16');
-      assert.ok(t.includes(`${UPLOAD_LINE_LEAD.slide[0]}: ${mark(DELTA)}.`) && t.includes(LT_UPLOAD_DATES_TEXT_DECK), t);
-    }
+    assert.ok(onSlide(inv.slides[0]!, 'C-16').includes('1 holding is read from an uploaded statement (date not stated).'), onSlide(inv.slides[0]!, 'C-16'));
   });
 
-  test('C-17: the marked fund listed by number and name in the protected notes of every page', async () => {
+  test('C-17: the fund read from a statement', async () => {
     const lt = uploaded([FUND_A]);
     const o = familyOf(lt).overlap;
     const vm = buildOverlapVM({ result: o, selection: selectOverlap(o, { selected: o.funds.map((f) => f.index), thresholdPct: 0 }), holdings: S.review.holdings, unit: 'crore' });
     const { inv } = await deckOf((pptx) => renderC17(pptx, vm, { ...opts, uploaded: overlapUploadItems(o) }));
-    const n = o.funds.find((f) => f.label === FUND_A)!.index + 1;
-    for (const sl of inv.slides) {
-      const t = onSlide(sl, 'C-17');
-      assert.ok(t.includes(`${UPLOAD_LINE_LEAD.overlapSlide[0]} (fund ${n}): ${n}. ${mark(FUND_A)}.`) && t.includes(LT_UPLOAD_DATES_TEXT_DECK), t);
-    }
+    assert.ok(onSlide(inv.slides[0]!, 'C-17').includes('1 fund is read from an uploaded statement (date not stated).'), onSlide(inv.slides[0]!, 'C-17'));
     assert.equal(overlapUploadItems(familyOf(S.lt).overlap).size, 0, 'no upload: no fund marked');
   });
 

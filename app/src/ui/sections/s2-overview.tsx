@@ -4,6 +4,7 @@
 // (views/overview.ts), which the slide and the workbook also read. M4b V6 (W-37): the fund houses of the page's scope follow the
 // allocation charts (components/amc-table.tsx, views/amc.ts on the engine's AmcConcentration).
 
+import { profileNameOf } from '../../views/profile-choice.ts'; // CR-0037
 import type { AppState, Store } from '../store.ts';
 import type { ChartLib } from '../chart-lib.ts';
 import { Group } from '../components/group.tsx';
@@ -46,7 +47,7 @@ export function S2Overview({ store, state, chart }: { store: Store; state: AppSt
 
       <Group id="group-allocation" title="Asset and product allocation" note={`Amounts in ${vm.meta.unit === 'lakh' ? 'Lakh' : 'Crore'}`}>
         <AllocationTable id="allocation-table" caption="Asset class and product" headers={vm.allocation.headers} rows={vm.allocation.rows} />
-        <InsightLine id="allocation-insight" text={assetInsight(vm, familyEquity)} />
+        <InsightLine id="allocation-insight" text={assetInsight(vm, familyEquity, profileNameOf(state.ipsProfile))} />
       </Group>
 
       <Group id="group-charts" title="Allocation charts" note="% of total current market value">

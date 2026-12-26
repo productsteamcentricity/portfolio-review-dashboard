@@ -12,7 +12,7 @@ import { buildPicker, NOTHING_SELECTED, REASON_NO_SLIDE_ON, REASON_NOT_BUILT, RE
 import { buildDeckFromIds, type ContentRenderer } from '../../../app/src/exports/pptx/frame-build.ts';
 import { chromeSlide } from '../../../app/src/exports/pptx/chrome.ts';
 import { placeholderLogoBox } from '../../../app/src/exports/pptx/components/placeholder-chrome.ts';
-import { COVER_DEFAULT_TEXT, fitArtwork } from '../../../app/src/exports/pptx/components/C-01-cover.ts';
+import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
 import { slideInventory, type Slide } from '../../helpers/slide-inventory.ts';
 import { NOW, pngDataUri } from './sample-vm.ts';
@@ -60,8 +60,8 @@ const RB_SECTION: Array<[string, string, boolean, string | null]> = [
 ];
 
 /** The analyst toggles, off by default (CR-0035, D285), by hand: every slide the owner's order does not name. */
-// C-02 stays on until the new cover carries the name and the date; the CIO pages C-46 to C-53 follow their own lines' ticks.
-const OFF = ['C-09', 'C-12', 'C-20:current', 'C-42', 'C-43',
+// C-02 is one of them since the cover carries the name and the date (CR-0037); the CIO pages C-46 to C-53 follow their own lines' ticks.
+const OFF = ['C-02', 'C-09', 'C-12', 'C-20:current', 'C-42', 'C-43',
   'C-20:proposed', 'C-30', 'C-31', 'C-32', 'C-33', 'C-39', 'C-28', 'C-29', 'C-40', 'C-26',
   'C-34', 'C-35', 'C-36', 'C-37', 'C-38', 'C-25', 'C-41', 'C-24:tree'];
 
@@ -91,8 +91,8 @@ test('CR-0035: the slides off by default; a tick adds one to the full deck and t
   const m = buildDeckManifest({ mode: 'RB', data: has, rendered: ids });
   assert.deepEqual(m.slides.filter((s) => !s.byDefault).map((s) => s.id).sort(), [...OFF].sort());
   const full = resolveSelection(m, { scope: 'full' });
-  assert.deepEqual(full.ids, ['C-01', 'C-02', 'C-03:market-update', 'C-04', 'C-03:holdings-performance', 'C-21', 'C-46', 'C-03:rebalancing', 'C-27', 'C-03:annexure', 'C-23', 'C-05', 'C-06']);
-  assert.deepEqual(full.left.filter((l) => l.reason === REASON_OFF_BY_DEFAULT).map((l) => l.id), ['C-26', 'C-34', 'C-25'], 'never dropped silently');
+  assert.deepEqual(full.ids, ['C-01', 'C-03:market-update', 'C-04', 'C-03:holdings-performance', 'C-21', 'C-46', 'C-03:rebalancing', 'C-27', 'C-03:annexure', 'C-23', 'C-05', 'C-06']);
+  assert.deepEqual(full.left.filter((l) => l.reason === REASON_OFF_BY_DEFAULT).map((l) => l.id), ['C-02', 'C-26', 'C-34', 'C-25'], 'never dropped silently');
   const picks = [...buildPicker(m).defaultSelection, 'C-26', 'C-34'];
   assert.deepEqual(tickedToggles(m, picks), ['C-26', 'C-34']);
   assert.deepEqual(tickedToggles(m, null), []);
@@ -142,11 +142,11 @@ test('the picker: groups by section, defaults, counts, unavailable entries with 
   assert.deepEqual(overview.counts, { selectable: 1, always: 0, automatic: 1, unavailable: 14, selectedByDefault: 1 });
   assert.deepEqual(g('market-update').entries.map((e) => e.reason), [EMPTY, 'No market update pages in the folder']);
   assert.deepEqual(g('closing').entries.map((e) => [e.id, e.state, e.reason]), [['C-05', 'always', null], ['C-06', 'selectable', null]]);
-  // W-120: the title slide C-02 is built, tickable and on by default right after the cover (CR-0035: until the new cover carries the name and the date).
-  assert.deepEqual(p.defaultSelection, ['C-01', 'C-02', 'C-08', 'C-06']);
-  assert.deepEqual(g('opening').entries.map((e) => [e.id, e.state, e.selectedByDefault]), [['C-01', 'selectable', true], ['C-02', 'selectable', true]]);
+  // W-120: the title slide C-02 is built and tickable right after the cover; CR-0037: off by default.
+  assert.deepEqual(p.defaultSelection, ['C-01', 'C-08', 'C-06']);
+  assert.deepEqual(g('opening').entries.map((e) => [e.id, e.state, e.selectedByDefault]), [['C-01', 'selectable', true], ['C-02', 'selectable', false]]);
   // 4 selectable, 1 always (the disclaimer), 1 automatic (the overview divider), the rest unavailable.
-  assert.deepEqual(p.totals, { slides: RO.length, selectable: 4, unavailable: RO.length - 6, selectedByDefault: 4 });
+  assert.deepEqual(p.totals, { slides: RO.length, selectable: 4, unavailable: RO.length - 6, selectedByDefault: 3 });
   assert.deepEqual(p.downloads, [{ sectionId: 'portfolio-overview', title: 'Portfolio Update', slideIds: ['C-08'] }]);
 });
 
@@ -154,8 +154,8 @@ test('selection under the Q-40 default rules', () => {
   const m = buildDeckManifest({ mode: 'RO', data, rendered: M14 });
   // Full deck: what can be produced now, in order; every other slide is reported with its reason.
   const full = resolveSelection(m, { scope: 'full' });
-  assert.deepEqual(full.ids, ['C-01', 'C-02', 'C-03:portfolio-overview', 'C-08', 'C-05', 'C-06']);
-  assert.equal(full.left.length, RO.length - 6);
+  assert.deepEqual(full.ids, ['C-01', 'C-03:portfolio-overview', 'C-08', 'C-05', 'C-06']);
+  assert.equal(full.left.length, RO.length - 5);
   assert.deepEqual(full.left.find((l) => l.id === 'C-22'), { id: 'C-22', reason: REASON_NOT_BUILT });
   // Picked deck: the pick, its divider and the disclaimer (always).
   const pick = resolveSelection(m, { scope: 'picked', ids: ['C-08', 'C-09', 'C-03:annexure', 'C-99'] });
@@ -176,7 +176,7 @@ test('two sections never put a divider beside a divider: a divider needs a produ
   // Rebalancing has data (C-27) but no renderer: its divider is not offered, so no divider ends the deck.
   const full = resolveSelection(m, { scope: 'full' });
   assert.ok(!full.ids.includes('C-03:rebalancing'));
-  assert.deepEqual(full.ids, ['C-01', 'C-02', 'C-03:portfolio-overview', 'C-08', 'C-05', 'C-06']);
+  assert.deepEqual(full.ids, ['C-01', 'C-03:portfolio-overview', 'C-08', 'C-05', 'C-06']);
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -192,7 +192,7 @@ const synth: ContentRenderer = (pptx, s, ctx) => {
 };
 const CONTENT = { 'C-04': synth, 'C-08': synth, 'C-21': synth, 'C-15': synth, 'C-27': synth, 'C-25': synth };
 const opts = (over: Partial<Parameters<typeof buildDeckFromIds>[2]> = {}) => ({
-  title: 'Synthetic Family Portfolio review', logo: LOGO, artwork: null, coverText: null, mode: 'preview' as 'final' | 'preview', previewMarker: MARKER, now: NOW,
+  title: 'Synthetic Family Portfolio review', logo: LOGO, mode: 'preview' as 'final' | 'preview', previewMarker: MARKER, now: NOW,
   disclaimer: null, content: CONTENT, ...over,
 });
 
@@ -208,8 +208,9 @@ const TITLES = ['Market Update', 'Portfolio Update', 'Portfolio Holdings & Analy
 const ORDER = ['C-01', 'C-02', 'C-03:market-update', 'C-04', 'C-03:portfolio-overview', 'C-08', 'C-03:holdings-performance', 'C-21', 'C-15:current', 'C-03:rebalancing', 'C-27', 'C-03:annexure', 'C-25', 'C-05', 'C-06'];
 
 const near = (a: number, b: number, what: string): void => assert.ok(Math.abs(a - b) <= 0.05, `${what}: ${a} is not ${b}`);
-const BELOW_OK = new Set(['chrome footer band', 'chrome preview marker', 'placeholder logo']);
 const FRAME_NAMES = /^(C-0[1236] |chrome footer band|chrome preview marker|placeholder logo)/;
+/** The cover's name in these tests, invented. */
+const COVER = { name: 'Sample Family', asOnDay: ymdToDay(2031, 3, 5) };
 
 async function frame(over = {}): Promise<{ bytes: Uint8Array; slides: Slide[]; build: Awaited<ReturnType<typeof buildDeckFromIds>> }> {
   const m = buildDeckManifest(FULL_FACTS);
@@ -225,37 +226,33 @@ test('a deck of the cover, five dividers, their content, disclaimer and closing:
   assert.equal(build.slides, 15);
   assert.deepEqual(build.built, ORDER);
   assert.equal(slides.length, 15);
-  // Cover: ink ground, the ring, the default text in 54 pt bold white Cambria, a gold rule; no logo.
+  // Cover (CR-0037): a white ground, three circles, the bar and the band; one text box, no name line without a name.
   const cover = slides[0] as Slide;
-  assert.match(cover.xml, /<p:bg>[\s\S]*?<a:srgbClr val="000000"\/>/);
+  assert.doesNotMatch(cover.xml, /<p:bg>/);
+  assert.deepEqual(['gold circle', 'tan circle', 'white circle', 'bar'].map((n) => cover.shapes.find((s) => s.name === `C-01 ${n}`)!.geom), ['ellipse', 'ellipse', 'ellipse', 'rect']);
   const text = cover.shapes.find((s) => s.name === 'C-01 cover text')!;
-  assert.equal(text.text, COVER_DEFAULT_TEXT);
-  assert.deepEqual(text.runs.map((r) => [r.text, r.size, r.font, r.colour, r.bold]), [[COVER_DEFAULT_TEXT, 54, 'Cambria', 'FFFFFF', true]]);
-  const ring = cover.shapes.find((s) => s.name === 'C-01 ring')!;
-  assert.equal(ring.geom, 'ellipse');
-  assert.equal(ring.fill, null);
-  assert.deepEqual(ring.line, { width: 5, colour: 'C69958' });
-  assert.equal(cover.shapes.find((s) => s.name === 'C-01 rule')!.fill, 'BD9568');
-  assert.equal(cover.shapes.filter((s) => s.kind === 'picture').length, 0);
-  // Dividers: white ground, title 40 pt bold black, in plan order, logo lower right.
+  assert.deepEqual(text.runs.filter((r) => r.text.trim() !== '').map((r) => [r.text, r.size, r.font, r.colour, r.bold]), [['PORTFOLIO REVIEW', 44, 'Cambria', '000000', true]]);
+  assert.equal(cover.shapes.filter((s) => s.hasText && s.text.trim() !== '' && s.name !== 'chrome preview marker').length, 1, 'one text box');
+  // Dividers: white ground, the title bold black in plan order (53 pt, the two long ones 40 pt), the logo at the upper right.
   FRAME_IDS.slice(1).forEach((id, i) => {
     const s = at(slides, id);
-    assert.match(s.xml, /<p:bg>[\s\S]*?<a:srgbClr val="FFFFFF"\/>/);
     const t = s.shapes.find((x) => x.name === 'C-03 divider title')!;
     assert.equal(t.text, TITLES[i]);
-    assert.deepEqual(t.runs.map((r) => [r.size, r.font, r.colour, r.bold]), [[40, 'Cambria', '000000', true]]);
-    // D207: the live divider's artwork as editable shapes (grey circle, gold ring, thin line) and its black band, y 475 to 540.
-    assert.deepEqual(['C-03 circle', 'C-03 ring', 'C-03 line', 'chrome footer band'].map((n) => s.shapes.find((x) => x.name === n)!.fill), ['F2F0EC', 'C69958', '000000', '000000']);
+    assert.deepEqual(t.runs.map((r) => [r.size, r.font, r.colour, r.bold]), [[TITLES[i]!.length > 20 ? 40 : 53, 'Cambria', '000000', true]]);
+    // The client divider's artwork as editable shapes (grey disc, gold ring, thin line) and its black band, y 475 to 540.
+    assert.deepEqual(['C-03 circle', 'C-03 ring', 'C-03 line', 'chrome footer band'].map((n) => s.shapes.find((x) => x.name === n)!.fill), ['F5F5F5', 'C69958', '000000', '000000']);
     const band = s.shapes.find((x) => x.name === 'chrome footer band')!;
     near(band.y, 475, 'band top');
     near(band.h, 65, 'band height');
     const logo = s.shapes.find((x) => x.name === 'placeholder logo')!;
-    // 400 x 100 px: scale min(178.8 / 400, 38.9 / 100) = min(0.447, 0.389) = 0.389, so 155.6 x 38.9.
-    near(logo.x + logo.w, 946.8, 'logo right edge');
-    near(logo.y + logo.h, 520, 'logo bottom');
-    assert.ok(logo.y >= band.y, 'the white logo stands on the black band');
-    near(logo.h, 38.9, 'logo height');
-    near(logo.w, 155.6, 'logo width');
+    // 400 x 100 px in the logo's place (1.93 x 0.42 in from 11.22, 0.16): 0.42 in high, 1.68 in wide; on its black plate.
+    const plate = s.shapes.find((x) => x.name === 'C-03 logo plate')!;
+    near(logo.h, 0.42 * 72, 'logo height');
+    near(logo.w, 1.68 * 72, 'logo width');
+    assert.ok(logo.x >= plate.x && logo.y >= plate.y && logo.x + logo.w <= plate.x + plate.w + 0.05 && logo.y + logo.h <= plate.y + plate.h, 'the logo stands on its plate');
+    assert.equal(plate.fill, '000000');
+    const order = s.shapes.map((x) => x.name);
+    assert.ok(order.indexOf('C-03 line') < order.indexOf('C-03 logo plate'), 'the thin line runs under the plate');
   });
 });
 
@@ -275,26 +272,38 @@ test('AC-20: every text object is text; no picture but the logo; the preview mar
   for (const s of release.slides) assert.ok(!s.shapes.some((x) => x.name === 'chrome preview marker'));
 });
 
-test('every frame object inside x 13 to 947 (the artwork of C-03 and C-06: on the slide) and above y 495, except the footer band, its marker and the lower-right logo', async () => {
-  const { slides } = await frame({ artwork: null });
-  const withArt = await frame({ artwork: { dataUri: pngDataUri(1600, 900), widthPx: 1600, heightPx: 900 } });
-  const frames = (xs: Slide[]): Slide[] => ['C-01', 'C-02', ...FRAME_IDS.slice(1), 'C-06'].map((id) => at(xs, id));
-  for (const s of [...frames(slides), ...frames(withArt.slides)]) {
-    for (const o of s.shapes) {
-      assert.match(o.name, FRAME_NAMES);
-      const art = /^C-0[36] (circle|ring|line|top line|photograph)$/.test(o.name);
-      if (art) assert.ok(o.x >= 0 && o.x + o.w <= 960 && o.y >= 0 && o.y + o.h <= 475.05, `${o.name}: on the slide, above the band`);
-      else if (o.name !== 'chrome footer band') assert.ok(o.x >= 13 - 0.05 && o.x + o.w <= 947 + 0.05, `${o.name}: x ${o.x}..${o.x + o.w}`);
-      if (!BELOW_OK.has(o.name)) assert.ok(o.y >= 0 && o.y + o.h <= 495 + 0.05, `${o.name}: bottom ${o.y + o.h}`);
-    }
-  }
-  // Cover artwork 1600 x 900 into 934 x 482: scale min(0.58375, 0.53556) = 0.53556, 856.9 x 482 at (51.55, 13).
-  const art = withArt.slides[0]!.shapes.find((o) => o.name === 'C-01 cover artwork')!;
-  near(art.w, 856.9, 'artwork width'); near(art.h, 482, 'artwork height'); near(art.x, 51.55, 'artwork x'); near(art.y, 13, 'artwork y');
-  assert.equal(withArt.slides[0]!.shapes.some((o) => o.name === 'C-01 cover text'), false, 'artwork replaces the placeholder text');
-  assert.deepEqual(fitArtwork({ widthPx: 934, heightPx: 482 }), { x: 13, y: 13, w: 934, h: 482 });
+test('the cover with a name and a date: the name in capitals 28 pt bold centred, the date 16 pt bold italic at the right; each only when given (CR-0037)', async () => {
+  const lines = async (cover: { name: string | null; asOnDay: number | null }) => (at((await frame({ cover })).slides, 'C-01').shapes.find((x) => x.name === 'C-01 cover text')!).runs
+    .filter((r) => r.text.trim() !== '').map((r) => [r.text, r.size, r.bold, r.italic ?? false]);
+  const title = ['PORTFOLIO REVIEW', 44, true, false];
+  const date = ['5 March, 2031', 16, true, true];
+  assert.deepEqual(await lines(COVER), [title, ['SAMPLE FAMILY', 28, true, false], date]);
+  assert.deepEqual(await lines({ ...COVER, name: null }), [title, date], 'no name chosen: no name line, never a guessed one');
+  assert.deepEqual(await lines({ ...COVER, asOnDay: null }), [title, ['SAMPLE FAMILY', 28, true, false]], 'no date set: never today');
+  const xml = at((await frame({ cover: COVER })).slides, 'C-01').xml;
+  assert.deepEqual([...xml.matchAll(/<a:pPr[^>]*algn="(\w+)"/g)].map((m) => m[1]).filter((x) => x === 'r').length > 0, true, 'the date is right aligned');
+});
+
+test('the cover, the dividers and the closing slide stand at the measured places (inches, within 0.02)', async () => {
+  const { slides } = await frame({ cover: COVER });
+  const box = (id: string, name: string): number[] => { const o = at(slides, id).shapes.find((x) => x.name === name)!; return [o.x, o.y, o.w, o.h].map((v) => v / 72); };
+  const same = (id: string, name: string, want: number[]): void => box(id, name).forEach((v, i) => assert.ok(Math.abs(v - want[i]!) <= 0.02, `${id} ${name}: ${box(id, name)} is not ${want}`));
+  same('C-01', 'C-01 gold circle', [-1.35, 0.45, 6.31, 6.31]);
+  same('C-01', 'C-01 tan circle', [-1.63, -1.56, 4.46, 4.46]);
+  same('C-01', 'C-01 white circle', [-0.63, -0.56, 2.46, 2.46]);
+  same('C-01', 'C-01 bar', [13.01, 0.76, 0.06, 5.84]);
+  const [x, y, w, h] = box('C-01', 'C-01 cover text') as [number, number, number, number];
+  assert.ok(Math.abs(x - 5.1) <= 0.02 && Math.abs(w - 7.5) <= 0.02 && Math.abs(y + h / 2 - 3.75) <= 0.02, 'the text box has the measured width and centre');
+  same('C-03:annexure', 'C-03 logo plate', [11.09, 0.07, 2.19, 0.6]);
+  same('C-03:annexure', 'C-03 line', [12.32, 0, 0.04, 6.6]);
+  same('C-06', 'C-06 photograph', [0, 0.215, 8.34, 7.09]);
   const lb = placeholderLogoBox({ widthPx: 1000, heightPx: 100 });
   near(lb.x, 768, 'wide logo x'); near(lb.y, 502.12, 'wide logo y'); near(lb.w, 178.8, 'wide logo w'); near(lb.h, 17.88, 'wide logo h');
+  // nothing of the frame but the cover's circles, which run off the slide as the client's do, leaves the slide
+  for (const id of ['C-01', 'C-02', ...FRAME_IDS.slice(1), 'C-06']) for (const o of at(slides, id).shapes) {
+    assert.match(o.name, FRAME_NAMES);
+    if (!/^C-01 \w+ circle$/.test(o.name)) assert.ok(o.x >= -0.05 && o.y >= -0.05 && o.x + o.w <= 960.1 && o.y + o.h <= 540.05, `${id} ${o.name}`);
+  }
 });
 
 test('the file: title property, theme fonts, Cambria only, tokens only, no en or em dash', async () => {
@@ -315,14 +324,14 @@ test('the builder refuses what the plan cannot produce, a deck with no content, 
   // A divider whose section has no slide in this build would stand alone.
   await assert.rejects(buildDeckFromIds(m, ['C-03:annexure', 'C-08', 'C-05'], opts(), lib), /C-03:annexure would stand alone/);
   await assert.rejects(buildDeckFromIds(m, IDS, opts({ logo: { ...LOGO, dataUri: '/etc/logo.png' } }), lib), /PNG or JPEG data URI/);
-  await assert.rejects(buildDeckFromIds(m, IDS, opts({ artwork: { dataUri: 'x', widthPx: 1, heightPx: 1 } }), lib), /PNG or JPEG data URI/);
+  await assert.rejects(buildDeckFromIds(m, IDS, opts({ logo: { ...LOGO, darkUri: 'x' } }), lib), /PNG or JPEG data URI/);
 });
 
 test('a title with markup characters and control characters stays one editable text run', async () => {
   const m = buildDeckManifest(FULL_FACTS);
-  const { bytes } = await buildDeckFromIds(m, ['C-01', 'C-25', 'C-05'], opts({ coverText: 'A & B <C> \u0001 "D"' }), lib);
+  const { bytes } = await buildDeckFromIds(m, ['C-01', 'C-25', 'C-05'], opts({ cover: { name: 'A & b <C> \u0001 "D"', asOnDay: null } }), lib);
   const s = (await slideInventory(bytes, lib.JSZip)).slides[0]!;
-  assert.equal(s.shapes.find((o) => o.name === 'C-01 cover text')!.text, 'A & B <C>  "D"');
+  assert.deepEqual(s.shapes.find((o) => o.name === 'C-01 cover text')!.runs.map((r) => r.text).filter((t) => t.trim() !== ''), ['PORTFOLIO REVIEW', 'A & B <C>  "D"']);
 });
 
 test('deterministic: two builds of the same plan, options and clock are byte-identical', async () => {

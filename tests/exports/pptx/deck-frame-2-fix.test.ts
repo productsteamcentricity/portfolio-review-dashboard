@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { buildDeckManifest, type DeckFacts, type DeckManifest } from '../../../app/src/exports/pptx/deck-manifest.ts';
 import { SLIDE_MANIFEST } from '../../../app/src/exports/pptx/manifest.ts';
 import { buildDeckFromIds, buildSectionsDeck, buildSelectedDeck, type ContentRenderer, type FrameBuild } from '../../../app/src/exports/pptx/frame-build.ts';
-import { renderC08 } from '../../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
+import { renderC08 } from '../../../app/src/exports/pptx/components/C-08-allocation-slide.ts';
 import { C05_NAMES, DISCLAIMER_PLACEHOLDER, disclaimerGuard } from '../../../app/src/exports/pptx/components/C-05-disclaimer.ts';
 import { chromeSlide } from '../../../app/src/exports/pptx/chrome.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
@@ -28,7 +28,7 @@ const synth: ContentRenderer = (pptx, s, ctx) => {
 const CONTENT = { 'C-04': synth, 'C-21': synth, 'C-25': synth };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const opts = (over: Record<string, unknown> = {}): any => ({
-  title: 'Synthetic Family Portfolio review', logo: LOGO, artwork: null, coverText: null, mode: 'final', previewMarker: null,
+  title: 'Synthetic Family Portfolio review', logo: LOGO, mode: 'final', previewMarker: null,
   disclaimer: { text: TEXT, source: null }, content: CONTENT, now: NOW, ...over,
 });
 const FACTS: DeckFacts = { mode: 'RO', rendered: ['C-04', 'C-08', 'C-21', 'C-25'], data: { 'C-04': { present: true } } };

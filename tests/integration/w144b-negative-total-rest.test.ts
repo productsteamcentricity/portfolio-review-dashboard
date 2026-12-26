@@ -62,7 +62,7 @@ async function run(base: Uint8Array, irr: Uint8Array): Promise<Map<string, Out>>
   const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos, screener: scr.port });
   store.dispatch({ type: 'logo', logo: logos[0]! });
   store.dispatch({ type: 'file-picked', fileName: 'w144b.xlsx', bytes: base });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30)! });
   assert.equal(store.get().upload.stage, 'review');
   store.dispatch({ type: 'irr-picked', fileName: 'w144b-irr.xlsx', bytes: irr });
@@ -358,9 +358,18 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
 // W-260 (CR-0036): re-pinned from the printed values: the laggards are ranked against the benchmark (the fund behind its own is one),
 // the cost, the fund-house cap, the Grand Total and the labels follow the change record; compared line by line on six books.
+// CR-0037 (W-261, the client-ready deck, batch 3): re-pinned from the printed values, the Balanced profile now chosen by the test.
+// The decks move by the redrawn cover, dividers, Market Update slides, disclaimer and closing slide, by the Asset Allocation
+// sentence that names the profile and by C-21's title, the workbooks by that sentence and the Audit Log line of the deck (compared
+// slide by slide with batch 1 on the deck-scan families and the three deck books); no section 4 (vm) digest moves.
+// CR-0038 (W-262, the client-ready deck, batch 4): re-pinned from the printed values. The decks move by the slides C-08 to C-11, C-15 to
+// C-18 and the footnote of C-45, the workbooks by the Audit Log line that carries the deck's size and digest. Compared slide by slide with
+// CR-0035's head c980388a on the four deck books: every other slide is equal; no section 4 (vm) digest moves.
+// Round 2 of CR-0038 moves them again by the wording of C-08, C-15, C-16, C-17 and C-45 alone; no figure moves.
+// Re-pinned again at the merge of CR-0037 (main 9a90ecfa): the decks carry both batches; no other cause.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '3414cffbd7806698dfd4021c2951c959804a6d534802b083c7b286dea1801691', book: '1a337c6e02faa33bf17002308db84447462c2671a63ca5a6b08fa942fcecd224', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
-  ZULU: { deck: '93e3d4c5ff34e2ab8b2601e65ce7a24bf5c9039ef8c295074b0f86d237e9283e', book: 'ea6447f0939fbddb99d952f76e60e51b0d69cee2c777baab5ac1081ee66b61d1', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
+  Z2: { deck: '0ae1c799a2d1cd1f766f338265a8c229cc8aa84ed05b49532f1b9af8cfe20e67', book: 'f89f6f227acc095e5f286a253fc3aadfb79e8ed72babcdbf08c1854a5be5b051', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
+  ZULU: { deck: '14f7a94318469dd96bd7b328f70e2e190f67c7cca936cfa10c0e3e8872048b49', book: 'eac745f9e6e870d5a7e9a5527552ac7809ec0f6d4a0556b05f767bcb794269f8', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

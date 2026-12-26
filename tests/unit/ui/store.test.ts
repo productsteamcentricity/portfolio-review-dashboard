@@ -199,7 +199,7 @@ describe('the family switch (KI-001, W-9)', () => {
     assert.equal(s.logo, LOGO);
     assert.equal(s.inputKey, key + 1);
     assert.equal(s.upload.fileName, 'one-standard.xlsx');
-    assert.equal(raw.get('prd.next.v1.logo'), LOGO.dataUri, 'the logo choice is kept in the browser');
+    assert.equal(raw.get('prd.next.v1.logo-2'), LOGO.dataUri, 'the logo choice is kept in the browser');
     assert.ok(!JSON.stringify(s.upload.loaded?.base.clients ?? []).includes('Sample Client B'), 'the new family only');
   });
 

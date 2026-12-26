@@ -47,7 +47,7 @@ function runsOf(s: Slide): TextRun[] {
     const context = / kpi \w+ value$/.test(sh.name) ? 'tile' : 'text';
     if (sh.text) runs.push({ text: sh.text, context });
   }
-  for (const t of s.tables) for (const r of t.rows) for (const c of r.cells) runs.push({ text: c.text, context: 'cell' });
+  for (const t of s.tables) for (const r of t.rows) for (const c of r.cells) if (c.text !== '') runs.push({ text: c.text, context: 'cell' }); // CR-0038: the KPI strip's gaps are empty cells
   for (const c of s.charts) {
     for (const l of c.labels) if (l.text) runs.push({ text: l.text, context: 'text' });
     for (const cat of c.categories) runs.push({ text: cat, context: 'text' });
@@ -74,6 +74,9 @@ test('the generated decks have no finding, with dashes for missing values', asyn
   }
   const { inv } = await buildDeck(standardVM(parts));
   const slide = inv.slides[0] as Slide;
-  assert.ok(runsOf(slide).some((r) => r.text === EM && r.context === 'tile'), 'a dash shows in a tile');
-  assert.ok(runsOf(slide).some((r) => r.text === EM && r.context === 'cell'), 'a dash shows in a cell');
+  // CR-0038 (the owner's brief: no em dash on a slide): a missing value prints "NA".
+  const strip = slide.tables.find((t) => t.name === 'C-08 kpi strip')!;
+  assert.deepEqual(strip.rows[0]!.cells.filter((c) => c.text !== '').map((c) => c.runs[0]!.text), ['NA', '₹4.00 Cr', 'NA']);
+  assert.ok(slide.tables.find((t) => t.name === 'C-08 table')!.rows.some((r) => r.cells.some((c) => c.text === 'NA')), 'NA in a cell');
+  assert.ok(!runsOf(slide).some((r) => r.text.includes(EM)), 'no em dash');
 });

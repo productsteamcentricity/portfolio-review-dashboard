@@ -20,7 +20,7 @@ import type { MissingStatus } from '../../../model/status.ts';
 import { STATUS } from '../../../model/status.ts';
 import { MISSING_MARKER, PARTIAL_MARKER, STALE_MARKER } from '../../../config/formats.ts';
 import type { PptxBorder, PptxCellOptions, PptxPresentation, PptxTableCell, PptxTextRun } from '../pptxgen-types.ts';
-import { chromeSlide, CHROME, colour, FONT, FOOTNOTE_LINES, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
+import { chromeSlide, CHROME, colour, FONT, FOOTNOTE_LINES, NO_MARGIN, slideTitle, typeSize, type Logo } from '../chrome.ts';
 import { sectionLabel } from '../blocks.ts';
 import { fitTable } from '../fit.ts';
 import type { Measure } from '../measure.ts';
@@ -30,12 +30,13 @@ import type { ContentRenderer } from '../frame-build.ts';
 import { MORE_NOTES } from './C-08-asset-allocation.ts';
 
 export const C21_ID = 'C-21';
-/**
- * The slide title (the deck plan's name of the component); the client is named in the section label.
- * A default awaiting the owner (owner question: keep "Holdings" with the client in the section label, or the client
- * in the title).
- */
-export const C21_TITLE = 'Holdings';
+/** The slide title (CR-0037, the client deck's): "Portfolio Holdings: <the name chosen for the review>". */
+export const C21_TITLE = 'Portfolio Holdings';
+/** The title with the name when it fits the title's line beside the page count; a name too long for it is on the cover only. */
+export function c21Title(name: string | null, measure: Measure, pages: number): string {
+  const full = name === null ? C21_TITLE : `${C21_TITLE}: ${xmlSafe(name)}`;
+  return measure.width(slideTitle(full, pages, pages), typeSize('title'), true) <= CHROME.title.w ? full : C21_TITLE;
+}
 
 const n = (s: string): string => `${C21_ID} ${s}`;
 export const C21_NAMES = { sectionLabel: n('section label'), table: n('table'), notes: n('notes') } as const;
@@ -312,6 +313,8 @@ function bodyRow(r: HoldingsRowVM, cols: readonly Col[], span: number, margin: r
 }
 
 export type C21Options = {
+  /** The name chosen for the review, in the title; null or left out: none. */
+  name?: string | null;
   logo: Logo | null;
   measure: Measure;
   previewMarker: string | null;
@@ -435,7 +438,7 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
       // Merges only where the distributor column is drawn: without it the result lists none (code review).
       const spans = cols.some((c) => c.id === 'distributor') ? distributorSpans(page.rows) : page.rows.map(() => 1);
       const foot = footOf(client, page.rows, once && pages.length > 1, new Set(page.rows.filter((_r, i) => shown[i]!.blank)));
-      const slide = chromeSlide(pptx, { title: C21_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+      const slide = chromeSlide(pptx, { title: c21Title(opts.name ?? null, measure, pages.length), page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
       addOverflow(slide, foot.overflow, overflowNotes);
       if (foot.box.length > 0) {
         // W-56c H1: the protected sentences the footnote cannot hold, on the slide just above the footnote line.
@@ -469,7 +472,7 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
 }
 
 /** C-21 as a content renderer of the frame builder (frame-build.ts): the deck's slide is C-21 itself. */
-export function c21Renderer(vm: HoldingsVM, measure: Measure, extra: Pick<C21Options, 'columns' | 'asOnText' | 'subtotals'> = {}): ContentRenderer {
+export function c21Renderer(vm: HoldingsVM, measure: Measure, extra: Pick<C21Options, 'columns' | 'asOnText' | 'subtotals' | 'name'> = {}): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C21_ID) throw new Error(`the C-21 renderer cannot draw ${slide.id}`);
     const r = renderC21(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, ...extra });

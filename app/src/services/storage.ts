@@ -13,6 +13,12 @@ export type Prefs = { read(key: 'logo'): string | null; write(key: 'logo', value
 /** The part of the Web Storage interface the helpers use. */
 export type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
+/** The name each choice is stored under. CR-0037: the logo's is new. A choice kept under the former name (the built-in placeholder of
+ * the first builds, for one) is removed at the first read and never used, so the page starts once on the firm's own logo; a logo
+ * chosen after that is kept as before. */
+const STORED: Readonly<Record<PrefKey, string>> = { logo: `${PREF_PREFIX}logo-2` };
+const FORMER_LOGO = `${PREF_PREFIX}logo`;
+
 const KEYS: ReadonlySet<string> = new Set<PrefKey>(['logo']);
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const LOGO_URI_RE = /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
@@ -40,7 +46,12 @@ export function prefsOn(storage: () => StorageLike | null | undefined): Prefs {
       const s = get();
       if (!s) return null;
       try {
-        const v = s.getItem(PREF_PREFIX + key);
+        s.removeItem(FORMER_LOGO);
+      } catch {
+        // storage blocked: the former choice is not read either way
+      }
+      try {
+        const v = s.getItem(STORED[key]);
         return typeof v === 'string' && validLogoPref(v) ? v : null;
       } catch {
         return null;
@@ -52,8 +63,8 @@ export function prefsOn(storage: () => StorageLike | null | undefined): Prefs {
       const s = get();
       if (!s) return;
       try {
-        if (value === null) s.removeItem(PREF_PREFIX + key);
-        else s.setItem(PREF_PREFIX + key, value);
+        if (value === null) s.removeItem(STORED[key]);
+        else s.setItem(STORED[key], value);
       } catch {
         // storage full or blocked: the choice lasts for this page only
       }

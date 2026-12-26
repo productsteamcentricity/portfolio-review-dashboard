@@ -34,10 +34,15 @@ test('tokens.json holds the M1.4 contract: the appended colours, the category an
   assert.deepEqual(Object.keys(tokens).slice(0, 7), ['_comment', 'font', 'colour', 'category', 'liquidity', 'ramp', 'type']);
 });
 
-test('CR-0035: deck-tokens.json, the client-ready deck\'s own: four colours and the limits of the fit-to-page helper', () => {
-  const own = JSON.parse(fs.readFileSync(path.join(REPO, 'app', 'src', 'config', 'deck-tokens.json'), 'utf8')) as { colour: Record<string, string>; fit: unknown };
-  assert.deepEqual(own.colour, { darkGround: '#161616', grey50: '#7F7F7F', exitRow: '#FBE5D6', exitAction: '#FDE9D9' });
+test('CR-0035: deck-tokens.json, the client-ready deck\'s own: its colours, its type sizes and the limits of the fit-to-page helper', () => {
+  const own = JSON.parse(fs.readFileSync(path.join(REPO, 'app', 'src', 'config', 'deck-tokens.json'), 'utf8')) as { colour: Record<string, string>; type: Record<string, number>; fit: unknown };
+  assert.deepEqual(own.colour, { darkGround: '#161616', grey50: '#7F7F7F', exitRow: '#FBE5D6', exitAction: '#FDE9D9',
+    // CR-0037: the client deck's Market Update gold, its divider's light disc and its note grey
+    marketGold: '#B79165', dividerGrey: '#F5F5F5', noteGrey: '#595959' });
+  // CR-0037: the measured sizes of the cover, of a divider's title on one line and of the closing words
+  assert.deepEqual(own.type, { coverTitle: 44, coverName: 28, coverDate: 16, dividerTitleLarge: 53, closingText: 70 });
   assert.deepEqual(Object.keys(own.colour).filter((k) => k in tokens.colour), [], 'no name of tokens.json is used twice');
+  assert.deepEqual(Object.keys(own.type).filter((k) => k in tokens.type), [], 'no size name of tokens.json is used twice');
   // points; rows 0.26 to 0.55 in
   assert.deepEqual(own.fit, { tableMin: 10, tableDenseMin: 9, tableMax: 14, rowMin: 18.72, rowTight: 16.8, rowMax: 39.6, textMin: 12, textMax: 16, chartMin: 9, chartMax: 12 });
 });
@@ -48,10 +53,7 @@ const allowed = new Set([...Object.values(tokens.colour), ...tokens.ramp].map((c
 function roleOf(name: string): string {
   if (name === 'chrome title') return 'title';
   if (name === 'chrome footnote' || name === 'chrome preview marker') return 'footnote';
-  if (/ kpi \w+ value$/.test(name)) return 'kpiValue';
-  if (/ kpi \w+ label$/.test(name)) return 'kpiLabel';
-  if (name === 'C-08 section label' || / panel title$/.test(name)) return 'panelHeading';
-  if (name === 'C-08 table') return 'table';
+  if (name === 'C-08 section label' || / panel$/.test(name)) return 'panelHeading';
   if (/ pie empty$/.test(name)) return 'body';
   throw new Error(`no role for ${name}`);
 }
@@ -77,17 +79,22 @@ test('every colour on the slides and in the charts is a token colour', async () 
   }
 });
 
-test('every text run has the size of its role\'s token', async () => {
+// CR-0038: the table and the charts of C-08 are sized to their room by fit.ts; every size stays inside its limits.
+const LIMITS: Readonly<Record<string, readonly [number, number]>> = { 'C-08 table': [10, 14], chart: [9, 12] };
+const inLimits = (kind: string, size: number | null, what: string): void => { const [lo, hi] = LIMITS[kind]!; assert.ok(size! >= lo && size! <= hi, `${what}: ${size}`); };
+
+test('every text run has the size of its role\'s token, or a size inside the limits of the fit helper', async () => {
   for (const s of await decks()) {
     for (const sh of s.shapes) {
       if (sh.kind === 'picture' || sh.kind === 'chart' || sh.runs.length === 0) continue;
+      if (sh.name === 'C-08 table') { for (const r of sh.runs) inLimits('C-08 table', r.size, `slide ${s.index} ${sh.name}`); continue; }
+      if (sh.name === 'C-08 kpi strip') { assert.deepEqual([...new Set(sh.runs.map((r) => r.size))].sort((a, b) => a! - b!), [tokens.type.kpiLabel, tokens.type.kpiValue]); continue; }
       const size = tokens.type[roleOf(sh.name)];
       for (const r of sh.runs) assert.equal(r.size, size, `slide ${s.index} ${sh.name} run ${JSON.stringify(r.text)}`);
     }
     for (const c of s.charts) {
-      assert.equal(c.legend?.size, tokens.type.legend, `${c.name} legend`);
-      assert.equal(c.defaults.size, tokens.type.chartLabel, `${c.name} label defaults`);
-      for (const l of c.labels.filter((x) => !x.deleted)) assert.equal(l.size, tokens.type.chartLabel, `${c.name} label ${l.idx}`);
+      assert.equal(c.legend, null, `${c.name}: its labels name every slice, no legend`);
+      for (const l of c.labels.filter((x) => !x.deleted)) inLimits('chart', l.size, `${c.name} label ${l.idx}`);
     }
   }
 });

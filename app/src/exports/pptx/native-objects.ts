@@ -5,9 +5,9 @@
 
 import type { PptxSlide, PptxTableCell } from './pptxgen-types.ts';
 import { CHART, SHAPE } from './pptxgen-types.ts';
-import { colour, contrastRatio, FONT, typeSize, type ColourToken } from './chrome.ts';
+import { colour, contrastRatio, FONT, normaliseColour, typeSize, type ColourToken } from './chrome.ts';
 import { insightHeight, PANEL_RADIUS } from './blocks.ts';
-import type { Measure } from './measure.ts';
+import { cambria, type Measure } from './measure.ts';
 import { KPI_STRIP, xmlSafe, type BarLabels, type BarRepair, type ChartLabels } from './postprocess.ts';
 import { addPercentStackedBar, SUM_TOLERANCE } from './stacked-bar.ts';
 import { deckPct } from './deck-format.ts';
@@ -20,8 +20,11 @@ import { inchBox, inches, type Box } from './units.ts';
 export const CHART_PALETTE: readonly ColourToken[] = ['gold', 'tan', 'grey75', 'grey50', 'ink'];
 export const CHART_ALERT: ColourToken = 'negative';
 
-/** The palette's colour of the i-th series or slice; after the fifth, the first again (a chart of more parts groups its small ones). */
-export const paletteColour = (i: number): string => colour(CHART_PALETTE[i % CHART_PALETTE.length] as ColourToken);
+/** CR-0038: the further colours of a chart of more than five parts (eight asset classes, the ratings), so no two parts share one. */
+export const CHART_PALETTE_MORE: readonly ColourToken[] = ['goldDeep', 'cash', 'alternatives', 'greyBand'];
+
+/** The palette's colour of the i-th series or slice; after the ninth, the first again. */
+export const paletteColour = (i: number): string => { const all = [...CHART_PALETTE, ...CHART_PALETTE_MORE]; return colour(all[i % all.length] as ColourToken); };
 
 /** The two panels: white with a 1 pt black line (fund overview, fund houses, distributors, analytics); light with a grey one (Asset Allocation). */
 export const CHART_PANEL = {
@@ -29,10 +32,26 @@ export const CHART_PANEL = {
   light: { fill: 'panel', line: 'grey85', width: 0.75 },
 } as const satisfies Record<string, { fill: ColourToken; line: ColourToken; width: number }>;
 
-/** The panel under a chart: one rounded rectangle. */
-export function addChartPanel(slide: PptxSlide, box: Box, style: keyof typeof CHART_PANEL, name: string): void {
+/** The panel under a chart: one rounded rectangle; `title` (CR-0038): the chart's title, at the top of the same object. */
+export function addChartPanel(slide: PptxSlide, box: Box, style: keyof typeof CHART_PANEL, name: string, title?: string): void {
   const p = CHART_PANEL[style];
+  if (title !== undefined) {
+    slide.addText(xmlSafe(title), {
+      ...inchBox(box), shape: SHAPE.roundRect, rectRadius: inches(PANEL_RADIUS), fill: { color: colour(p.fill) }, line: { type: 'solid', color: colour(p.line), width: p.width },
+      fontFace: FONT, fontSize: typeSize('panelHeading'), bold: true, color: colour('ink'), align: 'center', valign: 'top', margin: [7.2, 7.2, 3.6, 5], objectName: name,
+    });
+    return;
+  }
   slide.addShape(SHAPE.roundRect, { ...inchBox(box), fill: { color: colour(p.fill) }, line: { color: colour(p.line), width: p.width }, rectRadius: inches(PANEL_RADIUS), objectName: name });
+}
+
+/** Room a panel's title takes above its chart. */
+export const PANEL_TITLE_H = 22;
+
+/** CR-0038: a heading over a table or a panel: one text box, black and bold at the panel heading size. */
+export const HEADING_H = 18;
+export function addHeading(slide: PptxSlide, box: Box, text: string, name: string): void {
+  slide.addText(xmlSafe(text), { ...inchBox(box), fontFace: FONT, fontSize: typeSize('panelHeading'), bold: true, color: colour('ink'), align: 'left', valign: 'middle', margin: [0, 0, 0, 0], objectName: name });
 }
 
 export type NativeChartSpec = {
@@ -42,8 +61,10 @@ export type NativeChartSpec = {
   altText: string;
   box: Box;
   categories: readonly string[];
-  /** One value per category in each series. A pie or a doughnut has one series, and its values, like a 100% stacked chart's, are shares in percent. */
+  /** The first category stands at the top of a bar chart, as in the list. One value per category in each series. A pie or a doughnut has one series, and its values, like a 100% stacked chart's, are shares in percent. */
   series: ReadonlyArray<{ name: string; values: readonly number[] }>;
+  /** The colours fixed by name (KI-150: an asset class keeps its colour whatever stands beside it): one per slice of a pie or a doughnut, one per series of a 100% stacked chart. The palette in order when left out. */
+  partColours?: readonly string[];
   /** Categories drawn in the alert red (a breach, a loss), by index: a chart of one series. */
   alerts?: readonly number[];
   /** The number format of a bar's label; "0.00" with a percent sign when left out. */
@@ -54,8 +75,8 @@ export type NativeChartSpec = {
   labelMinPct?: number;
 };
 
-/** A share from which a pie's label stands on its slice; a smaller one's stands outside, with a line to it. */
-export const LABEL_INSIDE_PCT = 12;
+/** A share from which a label stands on its slice; a smaller one's stands outside, with a line to it. A pie's label carries the name too, so it needs the wider slice. */
+export const LABEL_INSIDE_PCT = { pie: 25, doughnut: 12 } as const;
 const PCT_FORMAT = '0.00"%"';
 
 function checkSpec(s: NativeChartSpec): void {
@@ -70,6 +91,62 @@ function checkSpec(s: NativeChartSpec): void {
   if (s.alerts !== undefined && (s.kind === 'stacked100' || s.series.length !== 1)) throw new RangeError(`${s.objectName}: alerts need a chart of one series`);
 }
 
+type RoundPart = { name: string; share: number; fill: string };
+type RoundLabel = ChartLabels['points'][number];
+
+/**
+ * CR-0038: where a pie or a doughnut stands in its box and where its labels go. The parts run from the largest to the smallest, so
+ * the small ones lie side by side, and the first starts where that puts them on the right, at 3 o'clock: there their labels stand
+ * one under the other, moved apart where they would touch. A share from LABEL_INSIDE_PCT up is labelled on its slice.
+ */
+function roundLayout(kind: 'pie' | 'doughnut', box: Box, parts: readonly RoundPart[], size: number): { start: number; plot: { x: number; y: number; w: number; h: number }; points: RoundLabel[] } {
+  const inside = LABEL_INSIDE_PCT[kind];
+  const small = parts.filter((p) => p.share > 0 && p.share < inside);
+  const legendH = kind === 'doughnut' ? size * 1.6 * Math.max(1, Math.ceil(parts.reduce((a, p) => a + cambria.width(p.name, size, false) + 18, 0) / (box.w * 0.9))) + 6 : 0;
+  const H = box.h - legendH;
+  const R = Math.min(H * 0.86, box.w * (small.length > 0 ? 0.44 : 0.6)) / 2;
+  const cx = small.length > 0 ? box.w * 0.4 : box.w / 2;
+  const cy = H / 2;
+  const tail = small.reduce((a, p) => a + p.share, 0) * 3.6;
+  const start = small.length === 0 ? 0 : Math.round((90 + tail / 2 + 360) % 360);
+  let at = start;
+  type Out = { i: number; side: 1 | -1; y: number; natural: number };
+  const outs: Out[] = [];
+  const points = parts.map((p, i): RoundLabel => {
+    const mid = ((at + p.share * 1.8) * Math.PI) / 180;
+    at += p.share * 3.6;
+    const text = deckPct(p.share);
+    if (p.share === 0) return { lines: null, position: 'bestFit' };
+    if (p.share >= inside) return { lines: kind === 'pie' ? [`${p.name} `, text] : [text], position: 'ctr', labelColour: labelOn(p.fill) };
+    const y = cy - (R + size) * Math.cos(mid);
+    outs.push({ i, side: Math.sin(mid) >= 0 ? 1 : -1, y, natural: kind === 'pie' ? y : cy - R * RING_MIDDLE * Math.cos(mid) });
+    // Moved off the slice's edge, so that the line to it shows.
+    if (kind === 'pie') return { lines: [`${p.name} ${text}`], position: 'outEnd', offset: { x: share4(((Math.sin(mid) >= 0 ? 1 : -1) * size * 1.2) / box.w), y: 0 } };
+    const w = cambria.width(`${p.name} ${text}`, size, false);
+    const to = cx + (Math.sin(mid) >= 0 ? 1 : -1) * (R + size + w / 2);
+    return { lines: [`${p.name} ${text}`], position: 'outEnd', offset: { x: share4((to - cx - R * RING_MIDDLE * Math.sin(mid)) / box.w), y: 0 } };
+  });
+  const gap = size * 1.3;
+  for (const side of [1, -1] as const) {
+    const col = outs.filter((o) => o.side === side).sort((a, b) => a.y - b.y);
+    const wanted = col.map((o) => o.y);
+    col.forEach((o, k) => { if (k > 0) o.y = Math.max(o.y, (col[k - 1] as Out).y + gap); });
+    // The column keeps its middle, inside the box.
+    const drift = col.reduce((a, o, k) => a + o.y - (wanted[k] as number), 0) / Math.max(1, col.length);
+    const top = Math.max(gap / 2, Math.min((col[0]?.y ?? 0) - drift, H - gap / 2 - ((col[col.length - 1]?.y ?? 0) - (col[0]?.y ?? 0))));
+    const by = top - (col[0]?.y ?? 0);
+    for (const o of col) {
+      const p = points[o.i] as RoundLabel;
+      points[o.i] = { ...p, offset: { x: p.offset?.x ?? 0, y: share4((o.y + by - o.natural) / box.h) } };
+    }
+  }
+  return { start, plot: { x: share4((cx - R) / box.w), y: share4((cy - R) / box.h), w: share4((2 * R) / box.w), h: share4((2 * R) / box.h) }, points };
+}
+const HOLE = 55;
+/** The middle of a doughnut's ring, as a share of its radius: a label's own place there. */
+const RING_MIDDLE = /* @__PURE__ */ (() => (1 + HOLE / 100) / 2)();
+const share4 = (x: number): number => Math.round(x * 10000) / 10000;
+
 /** The text colour that reads on a fill: the deck's body colour, or white on a dark fill. */
 const labelOn = (fill: string): string => (contrastRatio(fill, colour('textBody')) >= contrastRatio(fill, colour('white')) ? colour('textBody') : colour('white'));
 
@@ -78,13 +155,14 @@ export function addNativeChart(slide: PptxSlide, spec: NativeChartSpec): ChartLa
   checkSpec(spec);
   const size = spec.labelSize ?? typeSize('chartLabel');
   const text = colour('textBody');
+  const fillOf = (i: number): string => (spec.partColours?.[i] !== undefined ? normaliseColour(spec.partColours[i]) : paletteColour(i));
   if (spec.kind === 'stacked100') {
     const labels = addPercentStackedBar(slide, {
       objectName: spec.objectName, altText: spec.altText, box: spec.box, categories: spec.categories,
-      series: spec.series.map((s, i) => ({ name: s.name, values: s.values, colour: paletteColour(i) })),
+      series: spec.series.map((s, i) => ({ name: s.name, values: s.values, colour: fillOf(i) })),
       labelMinPct: spec.labelMinPct ?? 2, categoryLabelRotation: 0, labelDecimals: 2, textSize: size,
     });
-    return { ...labels, series: labels.series.map((s, i) => ({ ...s, labelColour: labelOn(paletteColour(i)) })) };
+    return { ...labels, series: labels.series.map((s, i) => ({ ...s, labelColour: labelOn(fillOf(i)) })) };
   }
   const cats = spec.categories.map(xmlSafe);
   const data = spec.series.map((s) => ({ name: xmlSafe(s.name), labels: cats, values: [...s.values] }));
@@ -97,32 +175,32 @@ export function addNativeChart(slide: PptxSlide, spec: NativeChartSpec): ChartLa
     const values = (data[0] as { values: number[] }).values;
     const total = values.reduce((a, v) => a + v, 0);
     if (!(Math.abs(total - 100) <= SUM_TOLERANCE)) throw new RangeError(`${spec.objectName}: the shares add up to ${total}, not 100`);
-    const fill = (i: number): string => (alert.has(i) ? colour(CHART_ALERT) : paletteColour(i));
-    slide.addChart(spec.kind === 'pie' ? CHART.pie : CHART.doughnut, data, {
-      ...common, chartColors: cats.map((_c, i) => fill(i)),
-      dataBorder: { pt: 0.75, color: colour('white') }, showPercent: true, showLabel: true, showValue: false, showLegend: true,
-      ...(spec.kind === 'doughnut' ? { holeSize: 55 } : { dataLabelPosition: 'bestFit' as const }),
+    // The largest first; a part keeps the colour of its place in the caller's list.
+    const parts: RoundPart[] = cats.map((c, i) => ({ name: c, share: values[i] as number, fill: alert.has(i) ? colour(CHART_ALERT) : fillOf(i) })).sort((a, b) => b.share - a.share);
+    const place = roundLayout(spec.kind, spec.box, parts, size);
+    slide.addChart(spec.kind === 'pie' ? CHART.pie : CHART.doughnut, [{ name: (data[0] as { name: string }).name, labels: parts.map((p) => p.name), values: parts.map((p) => p.share) }], {
+      ...common, chartColors: parts.map((p) => p.fill), firstSliceAng: place.start, layout: place.plot,
+      dataBorder: { pt: 0.75, color: colour('white') }, showPercent: true, showLabel: true, showValue: false,
+      // A pie's labels name every slice, so it needs no legend.
+      showLegend: spec.kind === 'doughnut',
+      ...(spec.kind === 'doughnut' ? { holeSize: HOLE } : { dataLabelPosition: 'bestFit' as const }),
     });
     // The space ends the name's line: a reader that joins a label's two lines still shows them apart.
-    // A pie's label names its slice; a doughnut's prints the share alone (its ring is narrow and its legend names the parts).
     return {
-      objectName: spec.objectName, font: FONT, sizePt: size, labelColour: text, borderColour: cats.length === 1 ? null : colour('white'), leaderLines: spec.kind === 'pie',
-      points: cats.map((c, i) => {
-        const share = values[i] as number;
-        if (share === 0) return { lines: null, position: 'bestFit' as const };
-        const inside = share >= LABEL_INSIDE_PCT || spec.kind === 'doughnut';
-        return { lines: spec.kind === 'pie' ? [`${c} `, deckPct(share)] : [deckPct(share)], position: inside ? 'ctr' as const : 'outEnd' as const, ...(inside ? { labelColour: labelOn(fill(i)) } : {}) };
-      }),
+      objectName: spec.objectName, font: FONT, sizePt: size, labelColour: text, borderColour: cats.length === 1 ? null : colour('white'), leaderLines: true, points: place.points,
     };
   }
   const line = colour('grey75');
   slide.addChart(CHART.bar, data, {
-    ...common, barDir: spec.kind === 'bar' ? 'bar' : 'col', barGrouping: 'clustered', barGapWidthPct: 60,
+    ...common, barDir: spec.kind === 'bar' ? 'bar' : 'col', barGrouping: 'clustered', barGapWidthPct: 60, catAxisLabelRotate: 0,
+    ...(spec.kind === 'bar' ? { catAxisOrientation: 'maxMin' as const } : {}),
+    // The axis starts at 0, so a bar's length is its value (PowerPoint starts it higher when the values are close).
+    ...(data.every((s) => s.values.every((v) => v >= 0)) ? { valAxisMinVal: 0 } : {}),
     // One series: a colour per bar, so a breach is red; several: a colour per series, named by the legend.
     chartColors: data.length === 1 ? (alert.size === 0 ? [paletteColour(0)] : cats.map((_c, i) => (alert.has(i) ? colour(CHART_ALERT) : paletteColour(0)))) : data.map((_s, i) => paletteColour(i)),
     showValue: true, showLabel: false, showPercent: false, showLegend: data.length > 1,
     dataLabelFormatCode: spec.labelFormat ?? PCT_FORMAT, dataLabelPosition: 'outEnd',
-    valAxisHidden: true, valGridLine: { style: 'none' }, catGridLine: { style: 'none' },
+    valAxisHidden: true, valAxisLabelFontFace: FONT, valAxisLabelFontSize: size, valAxisLabelColor: text, valGridLine: { style: 'none' }, catGridLine: { style: 'none' },
     catAxisLabelFontFace: FONT, catAxisLabelFontSize: size, catAxisLabelColor: text, catAxisLabelPos: 'low', catAxisLineShow: true, catAxisLineColor: line,
   });
   return { kind: 'repair', objectName: spec.objectName };
@@ -146,7 +224,7 @@ export function addKpiStrip(slide: PptxSlide, box: Box, items: readonly KpiStrip
   const cells: PptxTableCell[] = [];
   const colW: number[] = [];
   items.forEach((k, i) => {
-    if (i > 0) { cells.push({ text: '', options: { border: [none, none, none, none], fontSize: typeSize('kpiLabel') } }); colW.push(inches(gap)); }
+    if (i > 0) { cells.push({ text: '', options: { border: [none, none, none, none], margin: [0, 0, 0, 0], fontSize: typeSize('kpiLabel') } }); colW.push(inches(gap)); }
     cells.push({
       text: [
         { text: xmlSafe(k.value), options: { bold: true, fontSize: typeSize('kpiValue'), color: colour(k.negative === true ? 'negative' : 'ink'), breakLine: true } },

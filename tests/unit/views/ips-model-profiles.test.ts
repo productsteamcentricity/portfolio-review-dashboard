@@ -50,10 +50,11 @@ function storeWith(book = IPS_BOOK): { store: Store; w: ReturnType<typeof TF.fam
   const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos: TF.pageLogos(), screener: TF.screenerPort().port });
   store.dispatch({ type: 'file-picked', fileName: 'ips.xlsx', bytes: baseWith(book as never) });
   store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'ips-profile', profile: BALANCED }); // CR-0037: chosen, never assumed
   acknowledgeAllCatalogue(store);
   return { store, w };
 }
-const vmOf = (s: Store): IpsVM => { const st = s.get(); return ipsVMOf({ review: st.review!, lookthrough: st.lookthrough.result, choice: st.cost, erTable: TABLE, profile: st.ipsProfile, overrides: st.ipsAdjust.overrides }); };
+const vmOf = (s: Store): IpsVM => { const st = s.get(); return ipsVMOf({ review: st.review!, lookthrough: st.lookthrough.result, choice: st.cost, erTable: TABLE, profile: st.ipsProfile!, overrides: st.ipsAdjust.overrides }); };
 const rowOf = (vm: IpsVM, key: string) => vm.rows.find((r) => r.key === key)!;
 /** A full allocation adding to 100: 5 on each of the 20 rows but cash, and 0 on cash. */
 const fullRows = () => CATEGORY_IDS.map((c) => ({ category: c, target: c === 'cash' ? 0 : 5, min: null, max: null }));
@@ -270,7 +271,7 @@ describe('CR-0025: the resolved profile', () => {
     store.dispatch({ type: 'ips-limit', key: 'effEq', band: { min: 10, max: 30 } });
     store.dispatch({ type: 'ips-category', id: 'hybrid', value: { target: 10, min: null, max: null } });
     store.dispatch({ type: 'file-picked', fileName: 'next.xlsx', bytes: baseWith(IPS_BOOK as never) });
-    assert.deepEqual([store.get().ipsProfile, store.get().ipsAdjust], [IPS_DEFAULT_PROFILE, NO_IPS_ADJUST]);
+    assert.deepEqual([store.get().ipsProfile, store.get().ipsAdjust], [null, NO_IPS_ADJUST]);
     store.dispatch({ type: 'accept' });
     acknowledgeAllCatalogue(store);
     store.dispatch({ type: 'ips-limit', key: 'effEq', band: { min: 10, max: 30 } });

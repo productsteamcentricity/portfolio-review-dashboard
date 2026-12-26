@@ -137,15 +137,20 @@ describe('the Office acceptance cases (L4, L8, L24; N7, N9, N13)', async () => {
     // From 12 o'clock, clockwise: the slice runs from 45% to 55% of the circle, so its middle is at 50%, 180 degrees.
     assert.ok(closeTo((before + pct[4]! / 2) * 3.6, 180), 'REITs/InvITs centred on 6 o\'clock');
     assert.ok(slices.every((s) => s.label !== null), 'every slice is 2% or more, so each has a label');
-    // The deck starts its pie at 12 o'clock (firstSliceAng 0) and lists the six classes in its legend.
+    // The deck's pie (CR-0035 layout, CR-0038): the largest class first, every class with its own label (name, space, percent)
+    // outside with a leader line, no legend. The screen keeps its order and its label places above.
     await w.exportDeck(review, vm, null);
     const z = unzip(w.last.pptx!.bytes);
     const dec = new TextDecoder();
     const pies = z.entries.filter((e) => /^ppt\/charts\/chart\d+\.xml$/.test(e.name)).map((e) => dec.decode(e.data)).filter((x) => x.includes('<c:pieChart>'));
     const asset = pies.find((x) => x.includes('REITs/InvITs'));
     assert.ok(asset, 'the asset pie');
-    assert.match(asset!, /<c:firstSliceAng val="0"\/>/);
-    assert.match(asset!, /<c:legend>/);
+    const cat = /<c:cat>([\s\S]*?)<\/c:cat>/.exec(asset!)![1]!;
+    assert.deepEqual([...cat.matchAll(/<c:v>([^<]*)<\/c:v>/g)].map((m) => m[1]), ['Unknown', 'Equity', 'Debt', 'Hybrid', 'REITs/InvITs', 'Commodity']);
+    const labels = [...asset!.matchAll(/<c:dLbl>([\s\S]*?)<\/c:dLbl>/g)].map((m) => [...m[1]!.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((t) => t[1]).join(''));
+    for (const t of ['Equity 15.00%', 'Debt 15.00%', 'Hybrid 10.00%', 'REITs/InvITs 10.00%', 'Commodity 5.00%']) assert.ok(labels.includes(t), `${t}: ${labels.join(' | ')}`);
+    assert.match(asset!, /<c:showLeaderLines val="1"\/>/);
+    assert.doesNotMatch(asset!, /<c:legend>/);
     assert.ok(files.pptx.some((p) => (p as { id: string }).id === 'wired-syn-six-classes'), 'the Office run exports its slides as PNGs');
   });
 

@@ -6,9 +6,8 @@
 // fact (the live deck has no such mode).
 //
 // The live rules and what differs, by slide:
-//   - asset (C-08, section 2): equity share = the asset-class slices whose name says "equity"; at 85 or more "aggressive",
-//     60 or more "growth-oriented", 40 or more "balanced", else "conservative"; then every slice "<share> <class>"; then the
-//     market-cap mix of the equity looked through (the family's) when there is one. A class name is lower-cased only when
+//   - asset (C-08, section 2): the risk profile the analyst chose, and nothing about a profile when none is chosen (CR-0037, the
+//     owner's brief: live words one from the equity share); then every slice "<share> <class>"; then the market-cap mix of the equity looked through (the family's) when there is one. A class name is lower-cased only when
 //     it is one capitalised word ("Equity" -> "equity"; "REITs/InvITs" stays): live lower-cases every name.
 //   - amc (C-11, section 2's fund houses): only where the cap is tested (the family, OD-1); live has one family book only.
 //     The clause "the named houses cover x% of the mutual-fund book" is left out: no figure of the new build gives it.
@@ -51,25 +50,18 @@ function className(name: string): string {
   return /^[A-Z][a-z]+$/.test(name) ? name.toLowerCase() : name;
 }
 
-/** Live's thresholds (index.html INS.asset): the equity share in percent of total market value. */
-export const PROFILE_BANDS: ReadonlyArray<{ min: number; word: string }> = [
-  { min: 85, word: 'aggressive' }, { min: 60, word: 'growth-oriented' }, { min: 40, word: 'balanced' }, { min: -Infinity, word: 'conservative' },
-];
-
 /** The market-cap class as live names it in the sentence ("Large Cap" -> "Large"). */
 function capName(label: string): string {
   return label.replace(/ Cap$/, '');
 }
 
-/** C-08 and section 2's allocation: the risk profile and the asset mix, with the market-cap mix of the equity looked through. */
-export function assetInsight(overview: Pick<OverviewVM, 'charts'>, equity: Pick<EquityVM, 'marketCap'> | null): string | null {
+/** C-08 and section 2's allocation: the asset mix, with the market-cap mix of the equity looked through. `profile`: the risk profile
+ * the analyst chose for the review; null: the sentence names none (CR-0037: a profile is never read off the equity share). */
+export function assetInsight(overview: Pick<OverviewVM, 'charts'>, equity: Pick<EquityVM, 'marketCap'> | null, profile: string | null): string | null {
   const slices = overview.charts.asset.slices;
   if (slices.length === 0 || slices.some((s) => s.pct.value.kind !== 'value' || shown(s.pct.display) === null)) return null;
-  let eq = 0;
-  for (const s of slices) if (/equity/i.test(s.category) && s.pct.value.kind === 'value') eq += s.pct.value.v;
-  const word = (PROFILE_BANDS.find((b) => eq >= b.min) as { word: string }).word;
   const mix = slices.map((s) => `${shown(s.pct.display)} ${className(s.category)}`).join(', ');
-  let out = `The portfolio reflects ${word === 'aggressive' ? 'an' : 'a'} ${word} risk profile, with ${mix}.`;
+  let out = profile === null ? `The portfolio holds ${mix}.` : `The portfolio is reviewed against the ${profile} risk profile, with ${mix}.`;
   const caps = equity ? equity.marketCap.rows.filter((r) => shown(r.pct.display) !== null) : [];
   if (caps.length > 0 && caps.length === (equity?.marketCap.rows.length ?? 0)) {
     // The look-through's figures are not in C-08's table, so their markers are said in words, once, not beside each figure.

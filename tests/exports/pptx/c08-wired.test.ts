@@ -2,10 +2,8 @@
 // Slide C-08 built through the page's wiring (tests/helpers/node-wiring.ts: the real reader, engine, view-model and
 // deck) for the synthetic overview fixtures, whose answers are worked out by hand in tests/fixtures/overview-answers.ts,
 // and for the sample family (the M1.4 fix round, L2, L3 and L20):
-//   L2  a pie of one slice (every synthetic fixture has one liquidity bucket, Open Ended 100%) draws no label and no
-//       outline, and registers no pie label; a pie of two or more slices keeps its labels and 0.75 pt #BFBFBF outlines;
-//   L3  every label drawn is the hand-worked label on two lines, the category then the percent ('Commodity\n3.9%'),
-//       in a text body that never wraps, with a new line as the separator;
+//   L2, L3 (CR-0038)  every slice carries its label, the category and its share to two decimals with a space between, in a text
+//       body that never wraps, a pie of one slice too; two or more slices have white 0.75 pt outlines, one has none;
 //   L20 the footnote and the slide notes hold no sentence twice, and when holdings are excluded (OD-8) the one
 //       sentence about them is the view-model's 'excluded' note, naming the hand-worked count.
 
@@ -15,12 +13,12 @@ import { OVERVIEW_ANSWERS } from '../../fixtures/overview-answers.ts';
 import { fixtureById, nodeWiring, reviewOf } from '../../helpers/node-wiring.ts';
 import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
 import { slideInventory, type Chart, type Slide } from '../../helpers/slide-inventory.ts';
-import { onTwoLines, pieLabels, seriesLines } from './pie-labels.ts';
+import { pieLabels, seriesLines } from './pie-labels.ts';
 
 const { JSZip } = loadPptxGenJS();
 const FIXTURES = ['syn-standard', 'syn-lakh', 'syn-blank-invested', 'syn-na-cmv', 'syn-all-classes', 'syn-money-columns', 'syn-single-entity', 'syn-zero-cmv', 'family-a'];
 const NO_LINE = '<a:ln><a:noFill/></a:ln>';
-const OUTLINE = { width: 0.75, colour: 'BFBFBF' };
+const OUTLINE = { width: 0.75, colour: 'FFFFFF' };
 
 const sentencesOf = (text: string): string[] => text.split(/(?<=\.)\s+/).filter((x) => x !== '');
 
@@ -36,45 +34,26 @@ for (const id of FIXTURES) {
     const { review, vm } = reviewOf(w, fixtureById(id));
     const ans = OVERVIEW_ANSWERS[id];
 
-    test('L2 and L3: the pie labels on two lines, and a pie of one slice without label or outline', async () => {
+    test('L2 and L3: every slice labelled "Name x.xx%", the largest first; a pie of one slice without outline', async () => {
       await w.exportDeck(review, vm, null);
       const deck = w.last.pptx!;
       const s = (await slideInventory(deck.bytes, JSZip)).slides[0] as Slide;
       const figures = deck.deck!.components[0]!.result.figures;
       if (ans) {
-        // The hand-worked answers: the asset labels, and one liquidity bucket at 100%.
+        // The hand-worked answers: the asset classes, and one liquidity bucket at 100%.
         assert.deepEqual(vm.charts.asset.slices.map((x) => x.category), ans.chartLabels.map((x) => x.category));
         assert.deepEqual(ans.liquidity.map((l) => l.pct), [100]);
-        const asset = pieLabels(pie(s, 'asset').xml);
-        assert.deepEqual(asset.labels.map((l) => (l.deleted ? null : l.lines!.join('\n'))), ans.chartLabels.map((x) => onTwoLines(x.label)));
       }
       for (const chart of [vm.charts.asset, vm.charts.liquidity]) {
         const c = pie(s, chart.id);
+        const v = (x: (typeof chart.slices)[number]): number => (x.pct.shown.kind === 'value' ? x.pct.shown.v : 0);
+        const order = chart.slices.filter((x) => x.pct.shown.kind === 'value').sort((a, b) => v(b) - v(a));
         const read = pieLabels(c.xml);
-        const drawn = figures.filter((f) => f.cell.startsWith(`pie:${chart.id}:`)).map((f) => Number(f.cell.split(':')[2]));
-        if (chart.slices.length === 1) {
-          assert.deepEqual(read.labels.map((l) => l.deleted), [true], `${chart.id}: the one slice has no label`);
-          assert.deepEqual(c.pointLines, [null], `${chart.id}: no slice outline`);
-          assert.equal(c.seriesLine, null, `${chart.id}: no series outline`);
-          assert.ok(seriesLines(c.xml).every((l) => l === NO_LINE), `${chart.id}: every series line is no line`);
-          assert.deepEqual(drawn, [], `${chart.id}: no pie label registered`);
-          continue;
-        }
-        for (const l of c.pointLines) assert.deepEqual(l, OUTLINE, `${chart.id}: slice outline`);
-        assert.deepEqual(c.seriesLine, OUTLINE, `${chart.id}: series outline`);
-        assert.deepEqual(read.defaults, { wrap: 'none', separator: '\n', position: 'bestFit' });
-        chart.slices.forEach((slice, i) => {
-          const l = read.labels.find((x) => x.idx === i)!;
-          if (slice.label === null) {
-            assert.equal(l.deleted, true, `${slice.category}: no label`);
-            assert.ok(!drawn.includes(i));
-            return;
-          }
-          assert.deepEqual(l.lines, [slice.category, slice.label.slice(slice.category.length + 1)], `${slice.category}: two lines`);
-          assert.equal(l.lines!.join('\n'), onTwoLines(slice.label));
-          assert.deepEqual([l.wrap, l.paragraphs, l.runs.length, l.breaks.length, l.separator], ['none', 1, 2, 1, '\n'], `${slice.category}`);
-          assert.ok(drawn.includes(i), `${slice.category}: the label is registered`);
-        });
+        assert.deepEqual(read.labels.map((l) => l.lines!.join('').replace(/\s+/g, ' ')), order.map((x) => `${x.category} ${x.pct.display.text}`), chart.id);
+        for (const l of read.labels) assert.equal(l.wrap, 'none');
+        assert.deepEqual(figures.filter((f) => f.cell.startsWith(`pie:${chart.id}:`)).map((f) => f.key), order.map((x) => x.pct.key));
+        if (order.length === 1) assert.ok(seriesLines(c.xml).every((l) => l === NO_LINE), `${chart.id}: no outline`);
+        else for (const l of c.pointLines) assert.deepEqual(l, OUTLINE, `${chart.id}: slice outline`);
       }
     });
 

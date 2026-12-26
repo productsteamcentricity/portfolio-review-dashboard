@@ -19,7 +19,7 @@ import { createStore, deckInputsOf, type Store } from '../../../app/src/ui/store
 import { buildScreenDeck } from '../../../app/src/exports/pptx/screen-deck.ts';
 import { deckPlanOf } from '../../../app/src/views/deck-picker-vm.ts';
 import { readMarketData, marketDeckOf, formatMarketValue, formatCode, parseChartNumber, chartDrawing, withValue, withBulletAdded, withBulletRemoved,
-  marketSlidesOf, NO_MARKET, editionMonth, marketFootnote, MARKET_ALL_EXCLUDED, MARKET_NONE, type MarketData, type MarketDeck, type MarketSlide } from '../../../app/src/views/market-update.ts';
+  marketSlidesOf, NO_MARKET, MARKET_ALL_EXCLUDED, MARKET_NONE, type MarketData, type MarketDeck, type MarketSlide } from '../../../app/src/views/market-update.ts';
 import { pageMarketUpdate } from '../../../app/src/data/market-update-source.ts';
 import { blockId } from '../../../app/src/data/refdata.ts';
 import { C04_FLOOR_PT, renderC04 } from '../../../app/src/exports/pptx/components/C-04-market-update.ts';
@@ -30,7 +30,7 @@ import { memoryPrefs } from '../../helpers/sample-review.ts';
 import { acknowledgeAllCatalogue } from '../../helpers/catalogue-ack.ts';
 import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
 import { slideInventory, type Slide } from '../../helpers/slide-inventory.ts';
-import { assertContentArea, deckOf, MARKER } from './sheet-deck.ts';
+import { asPrinted, assertContentArea, MARKET_AREA, deckOf, MARKER } from './sheet-deck.ts';
 import { loadTsx, render } from '../../helpers/render-tsx.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
 
@@ -164,18 +164,18 @@ test('1. the embedded block holds every sentence and number of the six slides (C
   assert.equal((D0.slides[2] as Extract<MarketSlide, { layout: 'debt' }>).boxes[0]![1], 'CPI inflation rose to 6.17% in Nov-26 vs 6.09% in Oct-26.', '1f');
 });
 
-test('2. the full screen deck builds the six slides natively after the title, with seven charts and their numbers (CR-0017 2a to 2d)', async () => {
+test('2. the full screen deck builds the six slides natively after the cover, with seven charts and their numbers (CR-0017 2a to 2d)', async () => {
   const store = storeOf();
   const { out, slides, market } = await screenDeck(store);
-  assert.deepEqual(out.slideIds.slice(0, 4), ['C-01', 'C-02', 'C-03:market-update', 'C-04'], 'first section after the title, with its divider');
-  assert.equal(slides[2]!.shapes.find((o) => o.name === 'C-03 divider title')?.text, 'Market Update');
+  assert.deepEqual(out.slideIds.slice(0, 3), ['C-01', 'C-03:market-update', 'C-04'], 'first section after the cover, with its divider');
+  assert.equal(slides[1]!.shapes.find((o) => o.name === 'C-03 divider title')?.text, 'Market Update');
   assert.equal(market.length, 8, '2a: the six and the two Recent Market Updates slides (W-196)');
-  assert.deepEqual(slides.slice(3, 11).map((s) => s.index), market.map((s) => s.index), 'the eight slides follow the divider');
+  assert.deepEqual(slides.slice(2, 10).map((s) => s.index), market.map((s) => s.index), 'the eight slides follow the divider');
   // CR-0035: the ground of the owner's dark slides (institutional activity, gold, crude), #161616, apart from the black bars
   assert.deepEqual(market.map((s) => /<p:bg>[\s\S]*?srgbClr val="([0-9A-F]{6})"/.exec(s.xml)?.[1] ?? null).map((c) => c === '161616'), [false, true, false, true, true, false, false, false]);
   const all = market.flatMap((s) => textOf(s.xml));
   const chartWords = new Set(['Global Indices Performance', 'Nifty 50', '04-Dec-26', '04-Apr-26', 'Gold', 'Brent Crude', 'Residual Maturity in year', 'Prices (hundred USD)', 'Prices (USD/bbl)']);
-  const missing = KT.flat().filter((t) => !all.includes(t) && !all.includes(t.trim()) && !chartWords.has(t));
+  const missing = KT.flat().map(asPrinted).filter((t) => !all.includes(t) && !all.includes(t.trim()) && !chartWords.has(t));
   assert.deepEqual(missing, [], '2b every sentence is text in the deck');
   const parts = market.flatMap((s) => s.charts);
   assert.equal(parts.length, 7, '2c seven native charts');
@@ -190,11 +190,30 @@ test('2. the full screen deck builds the six slides natively after the title, wi
     assert.ok(parts[i]!.embedding !== null, `2d ${k}: the chart carries its workbook (editable in PowerPoint)`);
   });
   for (const s of market) {
-    assertContentArea(s);
+    assertContentArea(s, MARKET_AREA);
     assert.ok(s.xml.includes(MARKER), `slide ${s.index}: the preview marker`);
     assert.equal(s.shapes.filter((o) => o.kind === 'picture').length, 0, 'no picture without a logo');
     for (const o of s.shapes) for (const r of o.runs) assert.ok(r.size === null || r.size >= C04_FLOOR_PT, `${o.name}: ${r.size} pt`);
   }
+});
+
+test('CR-0037: every chart and the table of the market slides stand at the client deck\'s measured places (inches, within 0.02)', async () => {
+  const { market } = await screenDeck(storeOf());
+  // x, y, w, h as measured, slide by slide; the table's height follows its text, so it is held by x, y and width
+  const CHARTS = [[[0.21, 1.05, 5.81, 3.68], [6.2, 1.05, 6.98, 2.6], [6.2, 4.3, 6.98, 2.86]], [[1.35, 1.4, 11.8, 5.25]], [[0.16, 3.23, 8.19, 3.9]],
+    [[0.9, 1.05, 12.2, 6.05]], [[0.9, 1.05, 12.2, 6.05]], []];
+  const TABLES = [[], [], [], [], [], [], [[0.1, 1.01, 13.13]]];
+  const near = (what: string, have: number[], want: number[]): void => want.forEach((v, i) =>
+    assert.ok(Math.abs(have[i]! / 72 - v) <= 0.02, `${what}: ${have.map((x) => (x / 72).toFixed(3)).join(', ')} is not ${want.join(', ')}`));
+  assert.ok(market.length >= 7);
+  market.forEach((s, i) => {
+    const charts = s.shapes.filter((o) => o.kind === 'chart');
+    const tables = s.shapes.filter((o) => o.kind === 'table');
+    const [c, t] = [CHARTS[i] ?? [], TABLES[i] ?? []];
+    assert.deepEqual([charts.length, tables.length], [c.length, t.length], `market slide ${i + 1}`);
+    c.forEach((want, k) => near(`market slide ${i + 1}, chart ${k + 1}`, [charts[k]!.x, charts[k]!.y, charts[k]!.w, charts[k]!.h], want));
+    t.forEach((want, k) => near(`market slide ${i + 1}, table ${k + 1}`, [tables[k]!.x, tables[k]!.y, tables[k]!.w], want));
+  });
 });
 
 test('3. an edited bullet and an edited number reach the deck; HTML typed stays text (CR-0017 3a to 3e)', async () => {
@@ -282,7 +301,7 @@ test('6. layout: every shape on the slide; a text half as long again still fits;
   const all = marketDeckOf(D0, NO_MARKET) as MarketDeck;
   const base = await deck(all);
   assert.deepEqual(base.inv.slides.map((s) => s.shapes.filter((o) => o.kind === 'picture').length), [1, 1, 1, 1, 1, 1, 1, 1], '6a one logo per slide (eight slides, W-196)');
-  for (const s of base.inv.slides) assertContentArea(s);
+  for (const s of base.inv.slides) assertContentArea(s, MARKET_AREA);
   const long = copy(all);
   const grow = (o: Record<string, unknown>): void => {
     for (const [k, v] of Object.entries(o)) {
@@ -293,7 +312,7 @@ test('6. layout: every shape on the slide; a text half as long again still fits;
   };
   grow(long as unknown as Record<string, unknown>);
   const lg = await deck(long);
-  for (const s of lg.inv.slides) assertContentArea(s);
+  for (const s of lg.inv.slides) assertContentArea(s, MARKET_AREA);
   const sizes = lg.inv.slides.flatMap((s) => s.shapes.flatMap((o) => o.runs.map((r) => r.size ?? 99)));
   assert.ok(Math.min(...sizes) >= C04_FLOOR_PT, `6c smallest ${Math.min(...sizes)} pt`);
   const items = (long.slides[5] as Extract<MarketSlide, { layout: 'outlook' }>).sections[0]!.items;
@@ -351,20 +370,13 @@ test('F1: a line break typed or pasted into any text is stored as one space; the
 });
 const valueAtPath = (s: MarketSlide, p: ReadonlyArray<string | number>): unknown => p.reduce<unknown>((o, k) => (o as Record<string | number, unknown>)[k], s);
 
-test('F2 (D201): every C-04 slide says its month in the footnote place, from the block\'s label; no label, no line', async () => {
-  assert.deepEqual([editionMonth('Dec 2026'), editionMonth('Sept 2026'), editionMonth(null), editionMonth('  ')], ['December 2026', 'September 2026', null, null]);
-  assert.equal(marketFootnote('Dec 2026'), 'Market update as of December 2026');
+test('F2 (CR-0037; it replaces D201): no Market Update slide carries a footnote, whatever the block\'s label, as the client deck', async () => {
   const { market } = await screenDeck(storeOf());
   assert.equal(market.length, 8);
   for (const s of market) {
-    const f = s.shapes.filter((o) => o.name === 'chrome footnote');
-    assert.deepEqual(f.map((o) => o.text), ['Market update as of December 2026'], `slide ${s.index}`);
-    assert.ok(f[0]!.y >= 495 - 0.05, 'below the content area: no text box of the slide moves');
-    assertContentArea(s);
+    assert.deepEqual(s.shapes.filter((o) => o.name === 'chrome footnote'), [], `slide ${s.index}`);
+    assert.ok(!textOf(s.xml).some((t) => /Market update as of/i.test(t)), `slide ${s.index}`);
   }
-  const all = marketDeckOf(D0, NO_MARKET) as MarketDeck;
-  const none = await deckOf((pptx) => renderC04(pptx, { ...all, label: null }, { logo: null, previewMarker: MARKER, measure: cambria }));
-  assert.ok(none.inv.slides.every((s) => !s.shapes.some((o) => o.name === 'chrome footnote')), 'no label: no footnote');
 });
 
 test('F4: every "Add a bullet" button names its box, as the remove buttons do', async () => {
@@ -405,5 +417,6 @@ test('point 6: "Monthly SIP" stands once on slide 1, on screen and in the deck; 
   const words = market[0]!.shapes.flatMap((o) => (o.text ? [o.text] : []));
   assert.equal(words.filter((t) => t === 'Monthly SIP').length, 1, 'deck: one text box says Monthly SIP');
   assert.ok(!/<c:title>/.test(market[0]!.charts[2]!.xml), 'deck: the SIP chart has no title of its own');
-  assert.ok(market.every((s) => s.charts.every((c) => /<c:tickLblPos val="low"\/>/.test(c.xml))), 'deck: every chart has its axis names at the low end');
+  // CR-0037: the months of Institutional Activity stand at the top, as in the client deck
+  assert.deepEqual(market.map((s) => s.charts.every((c) => (s === market[1] ? /<c:tickLblPos val="high"\/>/ : /<c:tickLblPos val="low"\/>/).test(c.xml))), market.map(() => true), 'deck: the axis names at the low end, the months of the flows at the top');
 });
