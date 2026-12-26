@@ -129,7 +129,7 @@ async function runDef(def: Def): Promise<Run> {
   const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos, screener: screenerPort().port });
   store.dispatch({ type: 'logo', logo: logos[0]! });
   store.dispatch({ type: 'file-picked', fileName: 'aqz-scopes.xlsx', bytes: baseWith(def.book) });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   store.dispatch({ type: 'as-on', day: AS_ON });
   if (store.get().upload.stage !== 'review') throw new Error('the base file was not accepted');
   if (def.familyLabel) store.dispatch({ type: 'family-label', label: def.familyLabel });

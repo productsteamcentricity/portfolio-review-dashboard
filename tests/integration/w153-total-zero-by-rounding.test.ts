@@ -62,7 +62,7 @@ async function run(base: Uint8Array, irr: Uint8Array): Promise<Map<string, Out>>
   const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos, screener: scr.port });
   store.dispatch({ type: 'logo', logo: logos[0]! });
   store.dispatch({ type: 'file-picked', fileName: 'w144b.xlsx', bytes: base });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30)! });
   assert.equal(store.get().upload.stage, 'review');
   store.dispatch({ type: 'irr-picked', fileName: 'w144b-irr.xlsx', bytes: irr });

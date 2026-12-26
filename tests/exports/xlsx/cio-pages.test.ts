@@ -28,7 +28,7 @@ function setup(): { store: Store; wiring: ReturnType<typeof nodeWiring> } {
   const wiring = nodeWiring();
   const store = createStore({ wiring, prefs: memoryPrefs().prefs, logos: [] });
   store.dispatch({ type: 'file-picked', fileName: 'sweep-1.xlsx', bytes: b.base });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   store.dispatch({ type: 'as-on', day: b.asOn.day });
   acknowledgeAllCatalogue(store, { earlierCards: false });
   return { store, wiring };

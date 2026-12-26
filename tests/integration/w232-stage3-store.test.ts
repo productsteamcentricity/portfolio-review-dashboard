@@ -49,7 +49,7 @@ function storeOf(id: string) {
   const b = bookById(id as never);
   const store = createStore({ wiring, prefs: memoryPrefs().prefs, logos: [] });
   store.dispatch({ type: 'file-picked', fileName: `${id}.xlsx`, bytes: b.base });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   store.dispatch({ type: 'as-on', day: b.asOn.day });
   if (b.irr) { store.dispatch({ type: 'irr-picked', fileName: `${id}-irr.xlsx`, bytes: b.irr }); store.dispatch({ type: 'irr-accept' }); }
   return store;
@@ -87,7 +87,7 @@ describe('sweep-1: the stage-3 pages through the store', () => {
     // a new base file: nothing carries
     store.dispatch({ type: 'cio-edit', ...cioEditOf(it, vm.scopeKey, 'Kept for this family only.') });
     store.dispatch({ type: 'file-picked', fileName: 'next.xlsx', bytes: bookById('family-a' as never).base });
-    store.dispatch({ type: 'accept' });
+    store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
     assert.deepEqual(cioStateOf(store.get()).edits, {});
     assert.deepEqual(cioStateOf(store.get()).ticks, {});
   });

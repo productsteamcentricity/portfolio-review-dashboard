@@ -38,7 +38,7 @@ test('sweep-1: the four sheets, items as printed, every column as numbers, the r
   const wiring = nodeWiring();
   const store = createStore({ wiring, prefs: memoryPrefs().prefs, logos: [] });
   store.dispatch({ type: 'file-picked', fileName: 'sweep-1.xlsx', bytes: b.base });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   store.dispatch({ type: 'as-on', day: b.asOn.day });
   const s2 = cioStage2OfState(store.get());
   assert.ok(s2 && !('why' in s2));

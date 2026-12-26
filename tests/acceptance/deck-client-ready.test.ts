@@ -66,7 +66,7 @@ const EXPECTED_GAPS: ReadonlyArray<readonly [id: string, check: CheckId, closes:
   ['C-44', 'internal', 'B6', 14], // "Family." as a scope label
   ['C-45', 'internal', 'B4', 130], // a "Reading" label
   ['C-46', 'internal', 'B6', 142], // a "Reading" label
-  ['C-47', 'internal', 'B6', 18], // "Family." as a scope label
+  ['C-47', 'internal', 'B6', 17], // "Family." as a scope label
   ['C-48', 'internal', 'B6', 6], // "Family." as a scope label
   ['C-49', 'internal', 'B6', 4], // "Family." as a scope label
 ];
@@ -124,7 +124,8 @@ describe('the books', () => {
 describe('the default deck: the owner\'s slides in his order, one divider per section', () => {
   test('the outline of each book, by hand from the order of CR-0035', async () => {
     const [small, large, family, plan] = await DECKS();
-    assert.equal(outline(small!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-11, C-24, C-19 x2, C-44, C-03:holdings-performance, C-21, C-15:current x2, C-16:current x2, C-17:current, C-46, C-03:annexure, C-22 x2, C-47, C-05, C-06');
+    // no C-47 here since CR-0037: its one line was tested on a profile nobody had chosen
+    assert.equal(outline(small!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-11, C-24, C-19 x2, C-44, C-03:holdings-performance, C-21, C-15:current x2, C-16:current x2, C-17:current, C-46, C-03:annexure, C-22 x2, C-05, C-06');
     assert.equal(outline(large!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45 x3, C-24, C-19 x10, C-44, C-03:holdings-performance, C-21 x5, C-15:current x2, C-16:current x2, C-48 x3, C-17:current x8, C-46 x4, C-49 x2, C-03:annexure, C-22 x6, C-47 x4, C-05, C-06');
     assert.equal(outline(family!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45 x2, C-24, C-19 x8, C-44, C-03:holdings-performance, C-21 x3, C-15:current x2, C-16:current x2, C-17:current x2, C-46 x2, C-03:annexure, C-22 x5, C-47 x2, C-05, C-06');
     // C-46 to C-49 are here by their own lines, some ticked by default, as before CR-0035

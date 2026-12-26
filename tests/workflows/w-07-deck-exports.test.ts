@@ -62,7 +62,7 @@ function storeOf(id: string, o: { irr?: boolean; wiring?: Wiring; label?: string
   const f = fixtureById(id);
   store.dispatch({ type: 'file-picked', fileName: `${id}.xlsx`, bytes: f.bytes });
   for (const [k, v] of Object.entries(f.answers ?? {})) store.dispatch({ type: 'answer', field: k as 'xirr', choice: v as never });
-  store.dispatch({ type: 'accept' });
+  store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
   store.dispatch({ type: 'as-on', day: AS_ON });
   if (o.label) store.dispatch({ type: 'family-label', label: o.label });
   if (o.irr) {
@@ -244,7 +244,7 @@ describe('W-7: the gate, the picks reset, the current review', () => {
     const w = nodeWiring();
     const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos: [] });
     store.dispatch({ type: 'file-picked', fileName: 'syn-standard.xlsx', bytes: fixtureById('syn-standard').bytes });
-    store.dispatch({ type: 'accept' });
+    store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
     store.dispatch({ type: 'as-on', day: AS_ON });
     const gate = exportGateOf(store.get());
     assert.equal(gate.canExport, false);
@@ -320,7 +320,7 @@ describe('W-7: the gate, the picks reset, the current review', () => {
     const f = fixtureById('family-b');
     store.dispatch({ type: 'file-picked', fileName: 'family-b.xlsx', bytes: f.bytes });
     for (const [k, v] of Object.entries(f.answers ?? {})) store.dispatch({ type: 'answer', field: k as 'xirr', choice: v as never });
-    store.dispatch({ type: 'accept' });
+    store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
     store.dispatch({ type: 'as-on', day: AS_ON });
     store.dispatch({ type: 'family-label', label: 'Beta Synthetic Family' });
     acknowledgeAllCatalogue(store);
@@ -837,7 +837,7 @@ describe('C2: each refusal cause of the gate, on each deck download and the work
       const w = nodeWiring();
       const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos: [] });
       store.dispatch({ type: 'file-picked', fileName: 'syn-standard.xlsx', bytes: fixtureById('syn-standard').bytes });
-      store.dispatch({ type: 'accept' });
+      store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
       store.dispatch({ type: 'as-on', day: AS_ON });
       if (!name.startsWith('the catalogue')) acknowledgeAllCatalogue(store);
       cause(store);
