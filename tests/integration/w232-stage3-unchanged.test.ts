@@ -49,10 +49,13 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // dividers and the size and paging of the holdings and performance tables (C-21, C-22, C-23), the workbooks by the Audit Log line that
 // carries the deck's size and digest. Compared slide by slide with main 28ecd9a7 on the deck-scan families and the three deck books: every
 // other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
-const BEFORE_DECKS = '0c32e9509d6ae247582c309ab05403f272d80a804918497264f5028cffdc5059';
+// CR-0039 (W-263, batch 5, the table slides): re-pinned from the printed values. The decks move by the slides C-12, C-19 to C-25 and C-45
+// only; every other slide of the 20 deck-scan families equals main's (c8d10f40), compared slide by slide. The two-families workbooks
+// move only by the Audit Log line on the deck (its bytes and SHA-256), compared cell by cell. No section 4 (vm) digest moves.
+const BEFORE_DECKS = 'b1dee928429359f5ca599652c8afa4f63e4b298714e9be186f70c15d6337465d';
 const BEFORE_TWO = [
-  'pptx b2c112514cc3895fed479f58c642edbce6eb289802104baf8c536ab5f3bfc47e xlsx a70019234e2caf0c8b2446ecd0d9b543aff6771bc42731cac4a7ddd84341a24b',
-  'pptx c756b37c26846eca82ad2f75c0f03055b27d700a9f93cd4d59e34f5e11a4e00a xlsx 2ddd4769c0d00b2870c8ae69d1f943baaeb96fef64df2551ea7cfcbe6357be4c',
+  'pptx 62cc7e30abffa9780be964acd6442ec0cf07757b06b0961b59a12a77d779c73c xlsx 4774620348ca7a42a9bc4fab5b87746a0f4094a4dacf85c47190f6177d104e98',
+  'pptx a3410c2d75693e5a0a85c035cb6e58c60caa4383a990ac6626413bbb661f4b18 xlsx bcf584aef298d7ee9e94d674bde2e76a8bd8e339f5dd6be29882bb2286cb220a',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */
