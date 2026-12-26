@@ -253,6 +253,8 @@ export type ScopeReturnsOptions = {
   flows?: HoldingFlowIndex;
   /** No rule is defined yet (D13): without one every scope counts as reconciled. */
   reconcile?: ReconcileRule;
+  /** False: the pooled XIRRs without the 90% cover rule, for a test of the pooling alone. No screen or file passes it. */
+  cover?: false;
 };
 
 const flowsOf = (ts: readonly Transaction[]): CashFlow[] => ts.map((t) => ({ day: t.day, amount: t.amountRupees }));
@@ -396,7 +398,7 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
     const on = (r: XirrResult, why: MissingValue | null): XirrResult => (why && r.xirr.kind === 'value' ? { ...r, xirr: why, gap: 'under-coverage' } : r);
     return { ...n, fund: on(n.fund, c.fund), bench: on(n.bench, c.bench) };
   };
-  if (reconciliation.reconciled) for (let i = 0; i < tree.length; i++) tree[i] = covered(tree[i]!);
+  if (reconciliation.reconciled && opts.cover !== false) for (let i = 0; i < tree.length; i++) tree[i] = covered(tree[i]!);
   const root = tree[0]!;
   const guardedTree: IrrNode[] = reconciliation.reconciled ? tree
     : tree.map((n) => ({ ...n, fund: xirrGap('not-reconciled'), bench: xirrGap('not-reconciled') }));

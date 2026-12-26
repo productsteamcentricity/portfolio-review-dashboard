@@ -77,14 +77,14 @@ describe('CR-0036 items 3 and 4: the peer group and the one benchmark map', () =
   });
   test('Value funds stand beside the Value funds', async () => {
     const x = await every('irr', /RR Category: Value\b/);
-    for (const s of SIDES) assert.match(x[s][0]!, /RR Category: Value · 39 funds in universe/, s);
+    for (const s of SIDES) assert.match(x[s][0]!, /RR Category: Value · Averaged: 22 active Value funds; 3Y Rolling: 17 · Benchmarks: Nifty 500 - TRI/, s);
   });
 });
 
 describe('CR-0036 item 5: the colours\' legend', () => {
   test('says what each colour means, on both', async () => {
-    const x = await every('irr', /Green: better than the universe average/);
-    for (const s of SIDES) assert.match(x[s][0]!, /For Beta, SD and Down Capture lower is better; for the other coloured columns higher is better\. A figure that prints the same as the average is not coloured\./, s);
+    const x = await every('irr', /Green: better than the average of the category's active funds/);
+    for (const s of SIDES) assert.match(x[s][0]!, /For Beta, SD and Down Capture lower is better\. Not coloured: a figure that prints the same as the average, and an index fund or ETF, which is read against its own index\./, s);
   });
 });
 

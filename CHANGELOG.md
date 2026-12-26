@@ -26,10 +26,12 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   read against its own index, or has no gap; a fund with only a Direct plan is marked on the performance sheets; every XIRR total and
   subtotal follows the 90% cover rule, the Fund IRR sheet and the Analytics screen too; one expense-ratio lookup by the plan held; the
   AI Analyst judges the return gap at its printed decimals and says that its highest overlap counts hybrid funds (KI-570, KI-572).
+- **Category averages of active funds** (the owner's ruling of 26 Dec 2026, KI-569): index funds and ETFs are left out of the averages
+  and medians a fund is judged against, and one that is held is read against its own index, not coloured.
 - New: `app/src/metrics/metrics.ts` (each metric once) and a test that fails when two places state one metric differently
   (`tests/parity/metric-consistency.test.ts`; two registered gaps, KI-565 and KI-566).
-- `index.html` MD5 `3B5F960279AA82F1CC3C4CEA03F0070A` (main) → `69E898C7C7A0C01602B5F00E5B1352FC` (15,881,966 → 15,902,417 bytes, SHA-256
-  `8fe935eaf40ed22fbf4b03fea1b4bb2343d1f7a0d2f956063ee535d4a46d65a0`): `tools/patches/2026-12-26-w260-1` to `-95`, the seventh the insights bundle (`insights-1c60e73d.js`).
+- `index.html` MD5 `3B5F960279AA82F1CC3C4CEA03F0070A` (main) → `437A9E77FFE3E3B4EAF5313423D4A229` (15,881,966 → 15,905,710 bytes, SHA-256
+  `df8ec19968e5aaf08fb6c94d41d3428b0500889684f990ddc1972f1063b37dd6`): `tools/patches/2026-12-26-w260-1` to `-97`, the seventh the insights bundle (`insights-8104fc6b.js`).
 
 ### Changed (W-258, CR-0034, KI-545, KI-562; in review)
 - **A CIO sentence prints a share on the side of the edge its verdict takes:** the asset allocation item and page 1's overall view

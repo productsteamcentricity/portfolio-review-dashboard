@@ -5,10 +5,10 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { categoryBenchmarks, type MfRiskTable } from '../../app/src/engine/mf-analysis.ts';
-import { erLookup, type ErTable } from '../../app/src/engine/cost.ts';
+import { categoryBenchmarks, universeOf, type MfRiskTable } from '../../app/src/engine/mf-analysis.ts';
+import { erLookup, heldPlanOf, planRatios, type ErTable } from '../../app/src/engine/cost.ts';
 import { isIndexFund, ownIndexKey } from '../../app/src/engine/returns/own-index.ts';
-import { riskOnFile } from '../../app/src/engine/risk-on-file.ts';
+import { activePeers, riskOnFile } from '../../app/src/engine/risk-on-file.ts';
 import { deckDataBook } from '../fixtures/deck-data-book.ts';
 import { secondInput } from '../fixtures/deck-data-book-2.ts';
 import { bookBytes, loadLegacyHost } from '../fixtures/make-books.ts';
@@ -72,6 +72,42 @@ describe('an index fund or ETF is read against its own index (M2)', () => {
     }
     assert.ok(about('new', /Kotak Nifty PSU Bank ETF 1Y: [\d.]+% against NIFTY PSU BANK - TRI/).length > 0);
     assert.ok(about('new', /HDFC BSE 500 ETF \| 0\.33 \| 7\.4% \| [^|]*\| \[b\] \| \[c\] \| \[b\]/).length > 0);
+  });
+});
+
+describe('the averages of a category are of its active funds (KI-569, the owner\'s ruling of 26 Dec 2026)', () => {
+  test('the same records on both, and the averages the ruling was made on', () => {
+    const mine = activePeers(RISK, PERF);
+    assert.deepEqual(Object.keys(E.activePeers({ MF_RISK: RISK, MF_PERF: PERF })), Object.keys(mine));
+    assert.equal(Object.keys(riskOnFile(RISK)).length - Object.keys(mine).length, 487);
+    const u = universeOf(mine, RISK), at = (c: string): string[] => (['alpha', 'sharpe', 'dc'] as const).map((m) => Number(u[c]![m]).toFixed(2));
+    assert.deepEqual(at('Mid Cap'), ['1.26', '0.62', '90.56']);
+    assert.deepEqual(at('Thematic/Sectoral'), ['1.75', '0.46', '90.61']);
+    assert.deepEqual(at('Small Cap'), ['2.79', '0.50', '83.57']);
+    assert.deepEqual(at('Value'), ['-0.41', '0.51', '95.41']);
+    const before = universeOf(riskOnFile(RISK));
+    for (const c of ['Large Cap', 'Focused', 'Multi Cap', 'Contra']) assert.deepEqual(u[c], before[c], c);
+    assert.equal(u.Index!.count, 0, 'a category with no active fund has no average');
+    assert.equal(u.Index!.sharpe, null);
+  });
+  test('an index fund by its sheet of the returns table or by a word of its name; a fund of funds is none', () => {
+    for (const f of [isIndexFund, E.isIndexFund] as Array<(c: string | null, n: string, s?: unknown) => boolean>) {
+      assert.deepEqual([f(null, 'Sample Equal Weight Fund', 'Index'), f(null, 'Sample Nifty 50 ETF'), f('Index Funds', 'Sample 100 Fund'), f(null, 'Sample Gold BeES'), f(null, 'Sample Exchange Traded Scheme')], [true, true, true, true, true]);
+      assert.deepEqual([f(null, 'Sample Mid Cap Fund', 'Mid Cap'), f(null, 'Sample Nifty 50 ETF FOF'), f(null, 'Sample Indexed Growth Fund')], [false, false, false]);
+    }
+  });
+  test('an index fund that is held is not judged against the active funds, on either page or by the AI Analyst', async () => {
+    const x = await second('irr');
+    const plans = { live: liveAia(secondInput('irr').base, '30 Nov 2026').P, new: newAia(x.new.store, liveRanks()) };
+    for (const s of SIDES) {
+      const passive = plans[s].recs.filter((r) => /ETF|Index/.test(r.name));
+      assert.ok(passive.length >= 3, s);
+      for (const r of passive) assert.equal(r.signals.find((g) => g.id === 'risk')!.verdict, 'na', `${s} ${r.name}`);
+    }
+    const medians = (s: 'live' | 'new'): string[] => [...new Set(plans[s].recs.flatMap((r) => { const e = r.signals.find((g) => g.id === 'risk')!.evidence; return e.sharpePeer == null ? [] : [`${e.cat}: ${e.sharpePeer} ${e.sortinoPeer} ${e.alphaPeer} ${e.sdPeer}`]; }))].sort();
+    // the new one also leaves out the ratios of a fund under five years old, so it can quote fewer categories
+    assert.deepEqual(medians('new').filter((m) => !medians('live').includes(m)), []);
+    assert.ok(medians('new').includes('Mid Cap: 0.63 0.85 1.15 16.3'), medians('new').join('; '));
   });
 });
 
@@ -142,6 +178,20 @@ describe('one lookup of an expense ratio (M6)', () => {
     assert.equal(er.rowFor('Aditya Birla SL Floating Rate Fund-Ret(G)', 'Aditya Birla SL Floating Interest Rates Fund(G)')!.r, null, 'a retail plan is not the Regular plan of the scheme');
     assert.equal(er.rowFor('HSBC Liquid Fund-Reg(W-IDCW)', null)!.r, ER['HSBC Liquid Fund(G)']!.r, 'another option of the same plan is that plan');
     assert.equal(er.rowFor('A scheme the file does not list', 'HSBC Liquid Fund(G)')!.r, ER['HSBC Liquid Fund(G)']!.r);
+  });
+  test('a holding named as its Direct plan is priced from its own row, whatever scheme it is matched to, on both', async () => {
+    const names = Object.keys(ER).filter((k) => heldPlanOf(k) === 'direct' && (ER[k]!.r ?? ER[k]!.d) !== null).filter((_n, i) => i % 40 === 0);
+    assert.ok(names.length > 100, `${names.length} names`);
+    const [row] = deckDataBook();
+    const rows = names.map((name, i) => ({ ...row!, name, folio: `ERD-${i}`, asset: 'Debt', cat: 'Liquid', amc: 'Sample House' }));
+    const l = await runLive({ ...secondInput('base'), id: 'er-direct', base: bookBytes(loadSheetJS(), rows) });
+    const live = new Map([...(l.html['s-cost'] ?? l.html['cost'] ?? '').matchAll(/data-name="([^"]+)"[^>]*? value="([^"]*)"/g)].map((m) => [decodeURIComponent(m[1]!), m[2]!]));
+    const er = erLookup(ER);
+    for (const name of names) {
+      const own = ER[name]!.r ?? ER[name]!.d!;
+      assert.equal(live.get(name), (own * 10000).toFixed(1), `live: ${name}`);
+      for (const key of [null, name, 'HSBC Liquid Fund(G)']) assert.equal(planRatios(er.rowFor(name, key), key).d, own, `new: ${name} matched to ${key}`);
+    }
   });
 });
 

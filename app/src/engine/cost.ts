@@ -142,6 +142,11 @@ export function erLookup(table: ErTable): { byKey(k: string): ErRow | null; byNa
     const mine = own(name) ?? own(norm(name));
     if (!mine) return key ? byKey(key) : byName(name);
     const alias = planIndex().get(samePlan(name));
+    // a Direct plan's own row gives that plan's ratio (in the file's one column); the Regular ratio is on the matched scheme's row
+    if (isDirectKey(name)) {
+      const held = mine.r ?? alias?.r ?? null;
+      return { r: key && isDirectKey(key) ? held : (key ? byKey(key)?.r : null) ?? null, d: held ?? mine.d };
+    }
     return { r: mine.r ?? alias?.r ?? null, d: mine.d ?? alias?.d ?? null };
   };
   return { byKey, byName, rowFor };

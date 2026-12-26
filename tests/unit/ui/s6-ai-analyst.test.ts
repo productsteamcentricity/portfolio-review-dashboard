@@ -98,7 +98,7 @@ describe('W-178: the block in section 6 and its controls', () => {
     assert.ok(now.kind === 'applied');
     const a = appliedOf(store.get(), now.totals.released)!;
     assert.equal(a.warn, true);
-    assert.match(a.text, /^Applied, but the plan has been edited since: it releases ₹\d+\.\d\d Cr against this draft’s ₹3\.40 Cr\.$/);
+    assert.match(a.text, /^Applied, but the plan has been edited since: it releases ₹\d+\.\d\d Cr against this draft’s ₹3\.27 Cr\.$/);
     // apply again: the plan is the draft's again (old rows removed, new ones added, each with its audit entry)
     store.applyAiDraft();
     assert.equal(store.get().scenario.plan.rows.length, P.recs.length);

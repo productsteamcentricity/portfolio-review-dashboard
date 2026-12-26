@@ -11,7 +11,7 @@
 
 import type { DisplayUnit, Review } from '../model/review.ts';
 import { formatDay } from '../engine/dates.ts';
-import { mfAnalysis, isN, better, sameAsPrinted, type MfaInput, type MfaResult, type MfaFund, type MfaCategory, type Paragraph, type RiskMetric, type Universe } from '../engine/mf-analysis.ts';
+import { mfAnalysis, isN, better, sameAsPrinted, peersOf, type MfaInput, type MfaResult, type MfaFund, type MfaCategory, type Paragraph, type RiskMetric, type Universe } from '../engine/mf-analysis.ts';
 
 export const MFA_TITLE = 'MF Analysis';
 export const NO_EQUITY_MF = 'No Equity Mutual Fund rows found.';
@@ -20,7 +20,7 @@ export const NO_RISK = 'The risk ratios (MF_RISK) are not in this page, so every
 export const COLS = ['Fund Name', 'CMV', 'Wt %', 'Beta', 'SD (Ann.)', 'Alpha', 'Sortino', 'Sharpe', 'Corr.', 'Info Ratio', 'Down Cap.', '3Y Rolling', 'Rationale'] as const;
 export const SLIDE_COLS = ['Fund / Average / Benchmark', 'CMV', 'Wt% in category', 'Beta', 'SD (Ann.)', 'Alpha', 'Sortino', 'Sharpe', 'Down Cap.', '3Y Roll.'] as const;
 /** CR-0036: what the colours mean, metric by metric: the sentence says which way is better, as the cells are coloured. */
-export const LEGEND = 'Green: better than the universe average. Red: worse. For Beta, SD and Down Capture lower is better; for the other coloured columns higher is better. A figure that prints the same as the average is not coloured.';
+export const LEGEND = 'Green: better than the average of the category\'s active funds. Red: worse. For Beta, SD and Down Capture lower is better. Not coloured: a figure that prints the same as the average, and an index fund or ETF, which is read against its own index.';
 /** Printed for a ratio of a benchmark that the risk data does not hold: never another index's figure. */
 export const NO_BM = 'NA';
 export const NO_BM_NOTE = 'NA: the risk data holds no such figure for this benchmark.';
@@ -80,21 +80,30 @@ export type MfaVM =
 
 /** The screen's metric columns after Wt %: key, higher is better (null: never coloured), percent. */
 const SCREEN_M: ReadonlyArray<[RiskMetric, boolean | null, boolean]> = [['beta', false, false], ['sd', false, false], ['alpha', true, false], ['sortino', true, false], ['sharpe', true, false], ['corr', null, false], ['ir', true, false], ['dc', false, false], ['r3y', true, true]];
+const ALL_M = SCREEN_M.map(([m]) => m);
 const SLIDE_M: ReadonlyArray<[RiskMetric, boolean, boolean]> = [['beta', false, false], ['sd', false, false], ['alpha', true, false], ['sortino', true, false], ['sharpe', true, false], ['dc', false, false], ['r3y', true, true]];
 
 function fundCell(f: MfaFund, uni: Universe, m: RiskMetric, hi: boolean | null, pct: boolean): Cell {
   const v = f.rd[m];
   if (!isN(v)) return { text: DASH, tone: null };
   const text = pct ? pv(v) : fv(v);
-  const u = uni[m];
+  const u = peersOf(f, uni)[m];
   if (hi === null || !isN(u) || sameAsPrinted(v, u, pct)) return { text, tone: null };
   return { text, tone: better(v, u, hi) ? 'g' : 'r' };
+}
+/** The number of funds averaged, and each metric that fewer report (KI-569): "31 active Mid Cap funds; 3Y Rolling: 22". */
+export function averagedFunds(uni: Universe, rrCat: string): string {
+  const n = (m: RiskMetric): number => uni.n[m] ?? 0;
+  const hi = Math.max(...ALL_M.map(n));
+  if (hi === 0) return `no active ${rrCat} fund`;
+  const fewer = ALL_M.flatMap((m, i) => (n(m) < hi ? [`${COLS[i + 3]}: ${n(m)}`] : []));
+  return [`${hi} active ${rrCat} fund${hi === 1 ? '' : 's'}`, ...fewer].join('; ');
 }
 function uniCell(uni: Universe, m: RiskMetric, pct: boolean): Cell {
   const v = uni[m];
   const n = uni.n[m];
-  if (!isN(v) || n === 0) return { text: DASH, tone: null, title: `no fund in this category reports ${m}` };
-  return { text: pct ? pv(v) : fv(v), tone: null, title: `${n} of ${uni.count} funds contributed` };
+  if (!isN(v) || n === 0) return { text: DASH, tone: null, title: `no active fund in this category reports ${m}` };
+  return { text: pct ? pv(v) : fv(v), tone: null, title: `${n} of ${uni.count} active funds contributed` };
 }
 const bm = (f: (v: unknown) => string, v: unknown): string => (isN(v) ? f(v) : NO_BM);
 const plain = (text: string): Cell => ({ text, tone: null });
@@ -130,7 +139,7 @@ export function buildMfaVM(r: MfaResult, o: { unit: DisplayUnit; asOn: string })
     });
     return {
       title: c.dispCat, sub: catSub(c, unit),
-      universe: { label: 'Universe Avg', count: `(${c.uni.count} ${c.rrCat} funds)`, cells: [plain(DASH), plain(DASH), ...SCREEN_M.map(([m, , p]) => uniCell(c.uni, m, p))] },
+      universe: { label: 'Universe Avg', count: `(${averagedFunds(c.uni, c.rrCat)})`, cells: [plain(DASH), plain(DASH), ...SCREEN_M.map(([m, , p]) => uniCell(c.uni, m, p))] },
       benchmarks: c.benchmarks.map((b) => ({
         key: b.key,
         cells: [DASH, DASH, '1.00', bm(fv, b.sd), DASH, bm(fv, b.sortino), bm(fv, b.sharpe), DASH, DASH, '100.00', bm(pv, b.r3y)].map(plain),
@@ -179,8 +188,8 @@ function c18Of(r: Extract<MfaResult, { present: true }>, unit: ReturnType<typeof
 function c19Of(r: Extract<MfaResult, { present: true }>, unit: ReturnType<typeof unitOf>): C19Category[] {
   return r.categories.map((c) => {
     const bmKeys = c.benchmarks.map((b) => b.key);
-    const sub = `${c.rrCat !== c.dispCat ? `RR Category: ${c.rrCat} · ` : ''}${c.uni.count ? `${c.uni.count} funds in universe · ` : ''}Benchmarks: ${bmKeys.length ? bmKeys.join(', ') : DASH}`;
-    const universe: C19Row = { kind: 'universe', cells: [plain(`Universe Avg (${c.uni.count} ${c.rrCat} funds)`), plain(DASH), plain(DASH), ...SLIDE_M.map(([m, , p]) => plain(uniCell(c.uni, m, p).text))] };
+    const sub = `${c.rrCat !== c.dispCat ? `RR Category: ${c.rrCat} · ` : ''}Averaged: ${averagedFunds(c.uni, c.rrCat)} · Benchmarks: ${bmKeys.length ? bmKeys.join(', ') : DASH}`;
+    const universe: C19Row = { kind: 'universe', cells: [plain(`Universe Avg (${averagedFunds(c.uni, c.rrCat)})`), plain(DASH), plain(DASH), ...SLIDE_M.map(([m, , p]) => plain(uniCell(c.uni, m, p).text))] };
     const bms: C19Row[] = c.benchmarks.map((b) => ({ kind: 'benchmark', cells: [b.key, DASH, DASH, '1.00', bm(fv, b.sd), DASH, bm(fv, b.sortino), bm(fv, b.sharpe), '100.00', bm(pv, b.r3y)].map(plain) }));
     const funds: C19Row[] = c.funds.map((f) => ({
       kind: 'fund',

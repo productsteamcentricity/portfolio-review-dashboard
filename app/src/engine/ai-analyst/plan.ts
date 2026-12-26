@@ -19,7 +19,9 @@ import type {
 } from './types.ts';
 import { AMC_DISPLAY, amcDisplay, amcKey } from '../match/amc.ts';
 import { formatAmount } from './text.ts';
-import { ageStatus, type AgeStatus, type InceptionTable, type RiskRecord } from '../mf-analysis.ts';
+import { ageStatus, type AgeStatus, type InceptionTable, type MfRiskTable, type RiskRecord } from '../mf-analysis.ts';
+import { activePeers } from '../risk-on-file.ts';
+import { isIndexFund } from '../returns/own-index.ts';
 import type { Holding } from '../../model/holding.ts';
 
 /** The Centricity house cap per fund house, percent of the mutual-fund book (OD-1; the AMC tab's AMC_CAP_PCT). */
@@ -79,8 +81,10 @@ type Peers = { risk: Record<string, Record<string, number | null>>; perf: Record
 function peerTables(REF: AiaRefs): Peers {
   const risk: Record<string, Record<string, number[]>> = {};
   const perf: Record<string, Record<string, number[]>> = {};
-  for (const k of Object.keys(REF.MF_RISK)) {
-    const o = REF.MF_RISK[k];
+  // CR-0036 (KI-569): the risk medians are of active funds; index funds and ETFs are left out
+  const active = activePeers(REF.MF_RISK as MfRiskTable, REF.MF_PERF) as AiaRefs['MF_RISK'];
+  for (const k of Object.keys(active)) {
+    const o = active[k];
     const c = o && typeof o.cat === 'string' ? o.cat : '';
     if (!c) continue;
     const b = risk[c] ?? (risk[c] = { sharpe: [], sortino: [], alpha: [], sd: [] });
@@ -185,7 +189,7 @@ function describe(key: string, REF: AiaRefs, peers: Peers): AiaDesc {
     if (num(mp.aum) !== null) d.aum = r2(mp.aum!);
   }
   if (mr) {
-    const pr = (typeof mr.cat === 'string' && peers.risk[mr.cat]) || null;
+    const pr = (!isIndexFund(null, key, mp?.sheet) && typeof mr.cat === 'string' && peers.risk[mr.cat]) || null;
     for (const f of ['sharpe', 'alpha', 'sd'] as const) {
       const v = num(mr[f]); if (v === null) continue;
       d[f] = r2(v);
@@ -275,10 +279,14 @@ function sigPerf(h: Position, REF: AiaRefs, peers: Peers): Signal {
   return sig('perf', 'Performance', mean <= 25 ? 'red' : mean >= 70 ? 'green' : 'amber', ev, `${bits.join('; ')}.`);
 }
 
+/** CR-0036 (KI-569): an index fund or ETF has no risk-reward verdict. */
+const PASSIVE_RISK = 'An index fund or ETF is read against its own index, not against the active funds of its category.';
+
 // RULE 3: risk-reward ratios against category peers; volatility counts only when returns are already behind.
 function sigRisk(h: Position, REF: AiaRefs, peers: Peers): Signal {
   const o = h.perfKey ? REF.MF_RISK[h.perfKey] : undefined;
   if (!o) return sig('risk', 'Risk-reward', 'na', {}, 'No risk ratios published for this scheme.');
+  if (isIndexFund(h.category ?? null, h.perfKey!, REF.MF_PERF[h.perfKey!]?.sheet)) return sig('risk', 'Risk-reward', 'na', { cat: o.cat }, PASSIVE_RISK);
   const age = riskAge(h.perfKey, REF);
   if (age !== 'ok') {
     return sig('risk', 'Risk-reward', 'na', { age }, age === 'young'

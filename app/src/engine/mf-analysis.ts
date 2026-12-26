@@ -16,7 +16,7 @@
 import { isMutualFundHolding } from './classify/mutual-fund.ts';
 import { normalizeV2 } from './match/normalize.ts';
 import { isIndexFund, nameWords, ownIndexKey } from './returns/own-index.ts';
-import { riskOnFile } from './risk-on-file.ts';
+import { activePeers, riskOnFile } from './risk-on-file.ts';
 import type { Holding } from '../model/holding.ts';
 import perf from '../config/performance.json' with { type: 'json' };
 
@@ -28,7 +28,7 @@ export type MfRiskTable = Readonly<Record<string, RiskRecord>>;
 /** MF_BENCHMARKS: a benchmark's SD, Sortino, Sharpe and 3Y rolling return on the funds' basis. */
 export type MfBenchTable = Readonly<Record<string, Partial<Record<RiskMetric, number | string | null>>>>;
 /** MF_PERF entries, for the inception date only. */
-export type InceptionTable = Readonly<Record<string, { inception?: string | null }>>;
+export type InceptionTable = Readonly<Record<string, { inception?: string | null; sheet?: unknown }>>;
 
 export type AgeStatus = 'ok' | 'young' | 'unresolved';
 
@@ -117,8 +117,10 @@ export function formerRecord(match: (name: string) => RiskRecord | null, former:
 // ---- universe averages and categories ----
 export type Universe = { count: number } & Partial<Record<RiskMetric, number | null>> & { n: Partial<Record<RiskMetric, number>> };
 
-export function universeOf(table: MfRiskTable): Record<string, Universe> {
+/** The averages of `table`'s records; a category only `named` holds has none (no active fund). */
+export function universeOf(table: MfRiskTable, named: MfRiskTable = table): Record<string, Universe> {
   const groups: Record<string, RiskRecord[]> = {};
+  for (const k of Object.keys(named)) groups[((named[k] as RiskRecord).cat ?? '').trim() || 'Other'] ??= [];
   for (const k of Object.keys(table)) {
     const r = table[k] as RiskRecord;
     const c = (r.cat ?? '').trim() || 'Other';
@@ -269,6 +271,8 @@ export type MfaFund = {
   age: AgeStatus;
   /** The risk record after the gate. */
   rd: RiskRecord;
+  /** An index fund or ETF: never judged against the active funds of its category (KI-569). */
+  passive: boolean;
   rationale: Paragraph[];
   verdict: Verdict;
 };
@@ -330,8 +334,11 @@ export function noRollingReason(age: AgeStatus, d5: string): string {
   return age === 'ok' ? ': the risk data does not carry one, although the fund is more than 5 years old' : ': its launch date could not be resolved';
 }
 
+/** CR-0036 (KI-569): the assessment of an index fund or ETF. */
+export const PASSIVE_FUND = ' is an index fund or ETF: it is read against its own index, not against the average of the active funds.';
+
 /** The live buildRationale, as paragraphs of runs (bold where the live page wrote <b>). */
-export function rationaleOf(name: string, rrCat: string, rd: RiskRecord, uni: Universe, bms: readonly MfaBenchmark[], riskDate: string, verdict: Verdict, age: AgeStatus): Paragraph[] {
+export function rationaleOf(name: string, rrCat: string, rd: RiskRecord, uni: Universe, bms: readonly MfaBenchmark[], riskDate: string, verdict: Verdict, age: AgeStatus, passive = false): Paragraph[] {
   const paras: Paragraph[] = [];
   const t = (text: string): Run => ({ text });
   const b = (text: string): Run => ({ text, bold: true });
@@ -407,6 +414,10 @@ export function rationaleOf(name: string, rrCat: string, rd: RiskRecord, uni: Un
   }
 
   const d5 = minusYears(riskDate, 5);
+  if (passive) {
+    paras.push({ heading: 'Overall Assessment', runs: [b(name), t(PASSIVE_FUND)] });
+    return paras;
+  }
   if (verdict.tone === 'none') {
     paras.push({ heading: 'Overall Assessment', runs: [b(name), t(' is '), { text: verdict.label, bold: true, tone: verdict.tone }, t(`: none of its figures can be compared with the ${rrCat} category average. The risk ratios need a fund of five years or more with a record in the data.`)] });
     return paras;
@@ -420,20 +431,23 @@ export function rationaleOf(name: string, rrCat: string, rd: RiskRecord, uni: Un
 
 /** One fund under its spellings: the key its rows are joined on. Short words count ("Nifty IT" is not "Nifty"; V-186 N3). */
 const fundKey = (name: string): string => canon(name).split(' ').filter((t) => t !== '' && !JUNK.has(t)).sort().join(' ') || normStr(name);
+const NO_PEERS: Universe = { count: 0, n: {} };
+/** The averages a fund is judged against: its category's active funds; none for an index fund or ETF. */
+export const peersOf = (f: { passive: boolean }, uni: Universe): Universe => (f.passive ? NO_PEERS : uni);
 /** The fund's row of the analysis with its category's averages, or null (not an equity mutual fund, or not analysed). */
 export function mfaFundOf(r: MfaResult, name: string): { fund: MfaFund; uni: Universe } | null {
   if (!r.present) return null;
   const key = fundKey(name);
-  for (const c of r.categories) for (const fund of c.funds) if (fundKey(fund.name) === key) return { fund, uni: c.uni };
+  for (const c of r.categories) for (const fund of c.funds) if (fundKey(fund.name) === key) return { fund, uni: peersOf(fund, c.uni) };
   return null;
 }
 
-type Row = { h: Holding; name: string; cmv: number | null; holdings: number; rd: RiskRecord; dispCat: string; rrCat: string; age: AgeStatus };
+type Row = { h: Holding; name: string; cmv: number | null; holdings: number; rd: RiskRecord; dispCat: string; rrCat: string; age: AgeStatus; passive: boolean };
 
 /** The benchmarks a fund's sentences are set against: its category's, and for an index fund or ETF its own index only, where the
  * risk data holds it (CR-0036, item 4). */
 function ownBenchmarks(r: Row, category: readonly MfaBenchmark[], inp: MfaInput): readonly MfaBenchmark[] {
-  if (!isIndexFund(r.h.categoryLabel, r.name)) return category;
+  if (!r.passive) return category;
   const key = inp.benchRet ? ownIndexKey(r.name, inp.benchRet) : null;
   const words = key === null ? null : nameWords(inp.benchRet![key]!.name!).join(' ');
   return Object.keys(inp.benchmarks ?? {}).filter((k) => nameWords(k).join(' ') === words).map((k) => ({ key: k, ...(inp.benchmarks![k] ?? {}) }));
@@ -443,7 +457,7 @@ function ownBenchmarks(r: Row, category: readonly MfaBenchmark[], inp: MfaInput)
 export function mfAnalysis(inp: MfaInput): MfaResult {
   const table = riskOnFile(inp.risk ?? {});
   const match = riskMatcher(table);
-  const uniData = universeOf(table);
+  const uniData = universeOf(activePeers(inp.risk ?? {}, inp.inception), table);
   const bmTable = inp.benchmarks ?? {};
   let young = 0;
   let unresolved = 0;
@@ -457,7 +471,7 @@ export function mfAnalysis(inp: MfaInput): MfaResult {
     const rrCat = resolveRRCat(dispCat, uniData) ?? (rd.cat ?? 'Other');
     const age = ageStatus(h, rd, inp.inception, inp.riskDate);
     if (age === 'young') { young++; rd = mask(rd); } else if (age === 'unresolved') { unresolved++; rd = mask(rd); }
-    return { h, name: h.instrumentName, cmv: cmvOf(h), holdings: 1, rd, dispCat, rrCat, age };
+    return { h, name: h.instrumentName, cmv: cmvOf(h), holdings: 1, rd, dispCat, rrCat, age, passive: isIndexFund(h.categoryLabel, h.instrumentName, inp.inception?.[perfKeyOf(h) ?? '']?.sheet) };
   });
   if (enriched.length === 0) return { present: false, reason: 'no-equity-mf' };
 
@@ -486,8 +500,9 @@ export function mfAnalysis(inp: MfaInput): MfaResult {
     const uni = Object.prototype.hasOwnProperty.call(uniData, rrCat) ? uniData[rrCat] as Universe : { count: 0, n: {} };
     const benchmarks: MfaBenchmark[] = riskBenchmarks(rrCat).map((key) => ({ key, ...(bmTable[key] ?? {}) }));
     const funds: MfaFund[] = fr.map((r) => {
-      const verdict = verdictOf(r.rd, uni);
-      return { name: r.name, cmv: r.cmv, holdings: r.holdings, dispCat, rrCat: r.rrCat, age: r.age, rd: r.rd, verdict, rationale: rationaleOf(r.name, rrCat, r.rd, uni, ownBenchmarks(r, benchmarks, inp), inp.riskDate, verdict, r.age) };
+      const peers = peersOf(r, uni);
+      const verdict = verdictOf(r.rd, peers);
+      return { name: r.name, cmv: r.cmv, holdings: r.holdings, dispCat, rrCat: r.rrCat, age: r.age, rd: r.rd, passive: r.passive, verdict, rationale: rationaleOf(r.name, rrCat, r.rd, peers, ownBenchmarks(r, benchmarks, inp), inp.riskDate, verdict, r.age, r.passive) };
     });
     return { dispCat, rrCat, uni, benchmarks, funds, cmv: fr.reduce((a, r) => a + (r.cmv ?? 0), 0), holdings: fr.reduce((a, r) => a + r.holdings, 0) };
   });

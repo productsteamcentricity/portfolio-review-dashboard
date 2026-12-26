@@ -14,7 +14,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeScopeReturns, scopeKeyOf, holdingInScope, exactNameJoin } from '../../../app/src/engine/returns/scope.ts';
+import { computeScopeReturns as scopeReturns, scopeKeyOf, type ScopeReturnsOptions, holdingInScope, exactNameJoin } from '../../../app/src/engine/returns/scope.ts';
 import type { Holding } from '../../../app/src/model/holding.ts';
 import type { IrrFileImport, Transaction } from '../../../app/src/model/transactions.ts';
 import type { ClientId, DistributorId, HoldingId, SourceFileId, AccountId } from '../../../app/src/model/ids.ts';
@@ -24,6 +24,8 @@ import { missing, present } from '../../../app/src/engine/value.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import { solveXirr } from '../../../app/src/engine/returns/xirr.ts';
 
+/** The pooling alone, worked by hand below: the 90% cover rule (CR-0036) is off here and has its own test at the end. */
+const computeScopeReturns = (s: Parameters<typeof scopeReturns>[0], irr: IrrFileImport | null, hs: readonly Holding[], o: ScopeReturnsOptions = {}): ReturnType<typeof scopeReturns> => scopeReturns(s, irr, hs, { cover: false, ...o });
 const SRC = 'd'.repeat(64) as SourceFileId;
 const P = { sources: [], method: 'test' };
 const D0 = ymdToDay(2023, 4, 1)!;
@@ -314,5 +316,19 @@ describe('Gate B of 1bbca77, B1: a figure and its benchmark cover the same money
     assert.deepEqual([nodes[0]!.fund.flows, nodes[0]!.bench.flows, nodes[0]!.holdingIds], [4, 4, ['h1']]);
     near(v(nodes[0]!.fund), 15);
     near(v(nodes[0]!.bench), 3);
+  });
+});
+
+describe('the 90% cover rule on a scope (CR-0036)', () => {
+  // family: 5.0 of 6.5 Crore have flows with a rate (76.9%; Same Day's flows give none), 3 of 6.5 benchmark flows; client B: all
+  test('under 90% the total has no XIRR, with its reason; at or above, the pooled figure', () => {
+    const fam = scopeReturns({ kind: 'family' }, IRR, HOLDINGS);
+    assert.deepEqual([v(fam.fund), fam.fund.gap, v(fam.bench), fam.bench.gap], [null, 'under-coverage', null, 'under-coverage']);
+    assert.ok(fam.fund.xirr.kind === 'missing' && /76%/.test(fam.fund.xirr.reason) && /under 90%/.test(fam.fund.xirr.reason), JSON.stringify(fam.fund.xirr));
+    near(v(fam.tree.find((n) => n.level === 'instrument' && n.label === 'Sample Bluechip Fund')!.fund), 10);
+    near(v(scopeReturns({ kind: 'client', clientIds: [cB] }, IRR, HOLDINGS).fund), 50);
+    const small = HOLDINGS.map((h) => (h.id === 'hA2' || h.id === 'hA3' ? { ...h, cmv: present(0.2, 'cr', P) } : h)); // 5.0 of 5.4: 92.6%
+    const pooled = computeScopeReturns({ kind: 'family' }, IRR, small);
+    near(v(scopeReturns({ kind: 'family' }, IRR, small).fund), v(pooled.fund)!);
   });
 });

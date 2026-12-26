@@ -87,7 +87,7 @@ describe('gaps: no rate is never 0% (KI-006) nor a bracket edge (KI-047)', () =>
       'no-irr-file': STATUS.NOT_AVAILABLE, 'no-flows': STATUS.NOT_AVAILABLE, 'no-benchmark': STATUS.NOT_AVAILABLE,
       'one-sign': STATUS.INSUFFICIENT_EVIDENCE, 'one-date': STATUS.INSUFFICIENT_EVIDENCE, 'no-solution': STATUS.INSUFFICIENT_EVIDENCE,
       'not-reconciled': STATUS.INSUFFICIENT_EVIDENCE, 'under-one-year': STATUS.INSUFFICIENT_EVIDENCE,
-      'invalid-benchmark': STATUS.INVALID_SOURCE,
+      'invalid-benchmark': STATUS.INVALID_SOURCE, 'under-coverage': STATUS.NOT_AVAILABLE,
     });
     assert.equal(xirrGap('not-reconciled').xirr.kind, 'missing');
   });

@@ -71,7 +71,8 @@ function compareRun(run: string, host: LegacyHost, model: any, holdings: Paramet
   }
   for (const n of N.schemes) if (!L.schemes.some((s) => s.name === n.name)) push('scheme', 'presence', n.name, false, true);
   if (!near(L.wtdSum, N.wtdSum)) push('total', 'wtdSum', '*', L.wtdSum, N.wtdSum);
-  if (!near(L.fullWtdSum, N.fullWtdSum)) push('total', 'fullWtdSum', '*', L.fullWtdSum, N.fullWtdSum);
+  // no scheme with a ratio: the live page stores none, the engine a base of 0 (CR-0036)
+  if (N.fullCovCmv === 0 ? L.fullWtdSum !== null : !near(L.fullWtdSum, N.fullWtdSum)) push('total', 'fullWtdSum', '*', L.fullWtdSum, N.fullWtdSum);
   if (!near(L.totalCMV, N.totalCmv)) push('total', 'totalCMV', '*', L.totalCMV, N.totalCmv);
   if ((L.dist ?? null) !== N.distributor) push('total', 'distributor', '*', L.dist, N.distributor);
   const lk = kpisOf(L.html);

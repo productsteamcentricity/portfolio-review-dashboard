@@ -52,7 +52,8 @@ for (const id of ['irr-standard', 'irr-dates', 'irr-by-content', 'irr-two-fund-s
           assert.equal(withoutZeroSign(excelFormatText(v as number, numberFormatAt(wb, sheet, cell))), f.display.text, `${f.key}: ${at} reads as the screen text`);
         }
       }
-      if (id === 'irr-standard') assert.ok(present >= 6, `${present} present figures`);
+      // CR-0036: irr-standard covers under 90% of every scope's value, so each headline is a dash there; irr-by-content has none
+      if (id === 'irr-standard') assert.ok(figures.length >= 6 && present === 0, `${present} present figures of ${figures.length}`);
     });
 
     // Gate B C3: beyond the headline, every tree, allocation, contribution and unassigned figure of every scope.

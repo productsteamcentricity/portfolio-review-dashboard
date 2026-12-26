@@ -65,9 +65,11 @@ export function indexOfScheme<T extends IndexName>(name: string, indexes: readon
   return { index: tri.x };
 }
 
-/** An index fund or ETF: the passive word rule on the category or the name; a fund of funds is none. */
-export const isIndexFund = (category: string | null, name: string): boolean =>
-  !isFundOfFundsName(category) && !isFundOfFundsName(name) && (isPassiveName(category) || isPassiveName(name) || /\bbees\b/i.test(name));
+/** An index fund or ETF: the returns table files it on its "Index" sheet, or the passive word rule on the category or the name
+ * (Index, ETF, Exchange Traded, BeES); a fund of funds is none. The vendor files carry no such flag. The one rule: the owner's
+ * ruling of 26 Dec 2026 (KI-569) leaves these schemes out of the averages of active funds, and none is judged against those. */
+export const isIndexFund = (category: string | null, name: string, sheet?: unknown): boolean =>
+  !isFundOfFundsName(category) && !isFundOfFundsName(name) && (sheet === 'Index' || isPassiveName(category) || isPassiveName(name) || /\bbees\b/i.test(name));
 
 /** Why an index fund or ETF is set against no benchmark. */
 export const OWN_INDEX_NOT_ON_FILE = 'benchmark not identified: an index fund or ETF is read against its own index, and no total return series of it is on file';

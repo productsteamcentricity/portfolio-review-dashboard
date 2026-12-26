@@ -13,6 +13,7 @@
 // Pure.
 
 import type { MfRiskTable, RiskRecord } from './mf-analysis.ts';
+import { isIndexFund } from './returns/own-index.ts';
 
 export const RISK_RULE = { sdTimes: 2.9, alphaBelow: 40, r3yBelow: 0.18 } as const;
 
@@ -50,4 +51,11 @@ export function riskOnFile(table: MfRiskTable): MfRiskTable {
   done.set(table, out);
   done.set(out, out);
   return out;
+}
+
+/** CR-0036 (the owner's ruling of 26 Dec 2026, KI-569): the records every category average and median is made of: on file, and of an
+ * active fund. Index funds and ETFs are left out. `sheets` is the returns table (MF_PERF), whose sheet names an index fund. */
+export function activePeers(table: MfRiskTable, sheets: unknown): MfRiskTable {
+  const by = sheets as Readonly<Record<string, { sheet?: unknown } | undefined>> | null | undefined;
+  return Object.fromEntries(Object.entries(riskOnFile(table)).filter(([k]) => !isIndexFund(null, k, by?.[k]?.sheet)));
 }

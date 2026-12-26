@@ -626,7 +626,7 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
           if (own.ownAsOn) row.ownAsOn = own.ownAsOn;
         }
         if (heldDirect) row.heldDirect = true;
-        if (mfBucket && bucket !== 'Commodity MF' && isIndexFund(x.h.categoryLabel, x.h.instrumentName)) row.indexFund = true;
+        if (mfBucket && bucket !== 'Commodity MF' && isIndexFund(x.h.categoryLabel, x.h.instrumentName, x.record?.sheet)) row.indexFund = true;
         seen.set(dedup, row);
         const cluster = clusters.get(anchor);
         if (cluster) cluster.push(row);

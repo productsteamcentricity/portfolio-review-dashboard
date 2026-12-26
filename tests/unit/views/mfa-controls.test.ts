@@ -64,7 +64,7 @@ describe('W-181: the MF Analysis screen', () => {
     assert.deepEqual(heads, [...COLS]);
     const uni = find(tree, (p) => p['class'] === 'mfa-uni')[0]!;
     const titles = find(uni, (_p, v) => v.type === 'td' && typeof _p['title'] === 'string').map((v) => v.props['title']);
-    assert.ok(titles.includes('3 of 4 funds contributed') && titles.includes('4 of 4 funds contributed'), JSON.stringify(titles));
+    assert.ok(titles.includes('3 of 4 active funds contributed') && titles.includes('4 of 4 active funds contributed'), JSON.stringify(titles));
     const kappa = find(tree, (p) => p['data-key'] === 'mfa-row-f1')[0]!;
     const cls = find(kappa, (_p, v) => v.type === 'td').map((v) => v.props['class']);
     // CMV, Wt %, then beta..r3y: Kappa beats every average but IR (0.50, equal to the average: no colour) and the 3Y

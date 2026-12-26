@@ -80,19 +80,39 @@ export function totalsStated(lines: readonly Line[]): Keyed[] {
 
 const plainFund = (s: string): string => s.replace(/^.*?(?:e\.g\. |Evidence: |; |\), |• )/, '').replace(/-Reg\(G\)$|\(G\)$|\(G\)-Direct Plan$/, '').replace(/ Fund$/, '').trim();
 /** The index a fund's return is set against, and the gap in basis points, from the findings, the SWOT and the tracking table. */
-export function benchmarksStated(lines: readonly Line[]): Array<Keyed & { kind: 'index' | 'gap' }> {
-  const out: Array<Keyed & { kind: 'index' | 'gap' }> = [];
+export function benchmarksStated(lines: readonly Line[]): Array<Keyed & { kind: 'index' | 'gap' | 'behind' }> {
+  const out: Array<Keyed & { kind: 'index' | 'gap' | 'behind' }> = [];
   const add = (fund: string, period: string, index: string, gap: number | null, place: string): void => {
-    out.push({ kind: 'index', key: plainFund(fund), value: index.replace(/ - TRI$/i, '').toLowerCase().trim(), place });
+    out.push({ kind: 'index', key: plainFund(fund), value: index.toLowerCase().replace(/\btri\b|[^a-z0-9]/g, ''), place });
     if (gap !== null) out.push({ kind: 'gap', key: `${plainFund(fund)} ${period}`, value: String(gap), place });
   };
   const bp = (a: string, b: string): number => Math.round((Number(a) - Number(b)) * 100);
   for (const { place, text } of lines) {
     for (const m of text.matchAll(/([A-Z][^:;•]*?) ([135]Y): (-?[\d.]+)% against (.+?) (-?[\d.]+)%,/g)) add(m[1]!, m[2]!, m[4]!, bp(m[3]!, m[5]!), place);
     const over = /trailing ([135])-year/.exec(text)?.[1];
-    for (const m of text.matchAll(/(?:e\.g\. |\), )(.+?) \((-?[\d.]+)% vs (.+?) (-?[\d.]+)%\)/g)) add(m[1]!, `${over ?? '?'}Y`, m[3]!, over ? bp(m[2]!, m[4]!) : null, place);
+    const behind = /(\d+) funds? (?:are|is) behind (?:their|its) category benchmark/.exec(text)?.[1];
+    if (over && behind) out.push({ kind: 'behind', key: `behind ${over}Y`, value: behind, place });
+    for (const m of text.matchAll(/(?:e\.g\. |\), )(.+?) \((-?[\d.]+)% vs (.+?) (-?[\d.]+)%(?=\))/g)) add(m[1]!, `${over ?? '?'}Y`, m[3]!, over ? bp(m[2]!, m[4]!) : null, place);
     const t = /^(.+?) \| [\d.]+ \| ([^|]+ - TRI) \| (-?\d+) \| (-?\d+) \| /.exec(text);
     if (t) { add(t[1]!, '1Y', t[2]!, Number(t[3]), place); add(t[1]!, '3Y', t[2]!, Number(t[4]), place); }
+  }
+  return out;
+}
+
+/** The average of each category's active funds, metric by metric, and the number of funds behind it: from the average row of the
+ * screen and of the slides, and from the rebalancing sentences that quote it. */
+export function averagesStated(lines: readonly Line[]): Keyed[] {
+  const out: Keyed[] = [];
+  const COLS = { screen: ['beta', 'sd', 'alpha', 'sortino', 'sharpe', 'corr', 'ir', 'dc', 'r3y'], slide: ['beta', 'sd', 'alpha', 'sortino', 'sharpe', 'dc', 'r3y'] };
+  for (const { place, text } of lines) {
+    const row = /Universe Avg \|?\s*\(((?:\d+ active|no active) (.+?) funds?(?:; [^)]*)?)\)/.exec(text);
+    if (row) {
+      const c = text.slice(row.index + row[0].length).split('|').map((x) => x.trim()).filter((x) => /^(?:—|-?[\d.]+%?)$/.test(x)).slice(2);
+      const cols = c.length >= 9 ? COLS.screen : COLS.slide;
+      out.push({ key: `${row[2]} count`, value: row[1]!, place });
+      cols.forEach((m, i) => out.push({ key: `${row[2]} ${m}`, value: c[i] ?? 'missing', place }));
+    }
+    for (const m of text.matchAll(/Sharpe -?[\d.]+ vs (.+?) universe average (-?[\d.]+)/g)) out.push({ key: `${m[1]} sharpe`, value: m[2]!, place });
   }
   return out;
 }

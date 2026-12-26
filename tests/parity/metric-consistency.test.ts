@@ -13,7 +13,7 @@ import { secondBook, secondInput } from '../fixtures/deck-data-book-2.ts';
 import { FILE_BLOCK_TEXT } from '../helpers/node-wiring.ts';
 import { htmlLines, screenLines, type Line } from '../helpers/screen-text.ts';
 import { EXPECTED_GAP, type Gap } from '../helpers/metric-gaps.ts';
-import { benchmarksStated, bookLines, costStated, deckLines, states, statementsOf, totalsStated, type Statement } from '../helpers/metric-statements.ts';
+import { averagesStated, benchmarksStated, bookLines, costStated, deckLines, states, statementsOf, totalsStated, type Statement } from '../helpers/metric-statements.ts';
 import { METRICS, metricsOf, type MetricId } from '../../app/src/metrics/metrics.ts';
 import type { Value } from '../../app/src/model/value.ts';
 import { bookBytes } from '../fixtures/make-books.ts';
@@ -91,17 +91,30 @@ describe('CR-0036: a metric states one value wherever it is printed', () => {
       assert.deepEqual(oneValue(all), []);
     });
   }
-  test('a fund is set against one index wherever its return is set against a benchmark, and the tracking table gives the same gap', async () => {
-    const { lines } = await read('deck-data-2-irr', () => secondInput('irr'));
-    const all = (['new', 'live'] as const).flatMap((s) => benchmarksStated(lines[s]).map((x) => ({ ...x, place: `${s} ${x.place}` })));
-    assert.ok(all.filter((x) => x.kind === 'index').length > 5 && all.some((x) => x.kind === 'gap'), `${all.length} read`);
-    assert.deepEqual(oneValue(all.filter((x) => x.kind === 'index')), []);
-    // the gap in basis points, from the table's exact figures or from the two printed ones: a basis point apart at most
-    const gaps = new Map<string, number[]>();
-    for (const x of all) if (x.kind === 'gap') gaps.set(x.key, [...(gaps.get(x.key) ?? []), Number(x.value)]);
-    assert.ok([...gaps.values()].some((g) => g.length > 1), 'a gap is stated twice');
-    assert.deepEqual([...gaps].filter(([, g]) => Math.max(...g) - Math.min(...g) > 1).map(([k, g]) => `${k}: ${g.join(', ')}`), []);
-  });
+  for (const [id, input] of [...BOOKS, ['deck-data-2-irr', () => secondInput('irr')]] as ReadonlyArray<readonly [string, () => BookInput]>) {
+    test(`${id}: a fund is set against one index wherever its return is set against a benchmark, and the tracking table gives the same gap`, async () => {
+      const { lines } = await read(id, input);
+      const all = (['new', 'live'] as const).flatMap((s) => benchmarksStated(lines[s]).map((x) => ({ ...x, place: `${s} ${x.place}` })));
+      assert.ok(all.filter((x) => x.kind === 'index').length > 5 && all.some((x) => x.kind === 'gap') && all.some((x) => x.kind === 'behind'), `${all.length} read`);
+      assert.deepEqual(oneValue(all.filter((x) => x.kind === 'index')), []);
+      // how many funds are behind on each period: a fund with a benchmark on one dashboard and none on the other shows here
+      assert.deepEqual(oneValue(all.filter((x) => x.kind === 'behind')), []);
+      // the gap in basis points, from the table's exact figures or from the two printed ones: a basis point apart at most
+      const gaps = new Map<string, number[]>();
+      for (const x of all) if (x.kind === 'gap') gaps.set(x.key, [...(gaps.get(x.key) ?? []), Number(x.value)]);
+      assert.ok([...gaps.values()].some((g) => g.length > 1), 'a gap is stated twice');
+      assert.deepEqual([...gaps].filter(([, g]) => Math.max(...g) - Math.min(...g) > 1).map(([k, g]) => `${k}: ${g.join(', ')}`), []);
+    });
+  }
+  for (const [id, input] of [...BOOKS, ['deck-data-2-irr', () => secondInput('irr')]] as ReadonlyArray<readonly [string, () => BookInput]>) {
+    test(`${id}: a category has one average of its active funds, on every slide, screen and sentence of both`, async () => {
+      const { lines } = await read(id, input);
+      const all = (['new', 'live'] as const).flatMap((s) => averagesStated(lines[s]).map((x) => ({ ...x, place: `${s} ${x.place}` })));
+      for (const s of ['new slide', 'new screen', 'live slide', 'live screen']) assert.ok(all.some((x) => x.place.startsWith(s)), `${s}: ${[...new Set(all.map((x) => x.place))].join('; ')}`);
+      assert.deepEqual(oneValue(all), []);
+      assert.deepEqual(all.filter((x) => x.value === 'missing'), []);
+    });
+  }
   const none = (): BookInput => ({ ...secondInput('base'), id: 'no-ratio', base: bookBytes(loadSheetJS(), [{ ...secondBook()[0]!, name: 'Sample Unknown Opportunities Fund', amc: 'Sample House', cat: 'Thematic Fund' }]) });
   const retail = (): BookInput => ({ ...secondInput('base'), id: 'retail', base: bookBytes(loadSheetJS(), secondBook().filter((r) => /Floating Rate|Value Fund|PSU Bank/.test(r.name))) });
   for (const [id, input] of [['no-ratio', none], ['retail', retail], ['deck-data-2-irr', () => secondInput('irr')]] as const) {

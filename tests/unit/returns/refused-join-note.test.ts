@@ -87,7 +87,7 @@ describe('W-152: a refused join has its own true note (screen, sheet, slide); th
   const fund = [...A(R), ...B(CTRL)];
 
   test('engine: the refusal is data (refusedJoins, notMatched, refusedFor); the join, the b mark and every figure as before', () => {
-    const r = computeScopeReturns(FAMILY, irrOf(fund), holdings);
+    const r = computeScopeReturns(FAMILY, irrOf(fund), holdings, { cover: false }); // the pooling alone: a third of the value has flows (CR-0036)
     assert.deepEqual(r.reconciliation.refusedJoins, [{ holdingId: 'hH', clientId: 'c', irrNames: [R] }]);
     assert.deepEqual(r.reconciliation.notMatched, [{ clientId: 'c', instrumentName: R, flows: 2 }]);
     assert.deepEqual(r.reconciliation.redeemed, []);

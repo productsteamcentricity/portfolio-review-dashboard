@@ -115,7 +115,7 @@ const fromIrr = (r: HoldingsSheetRow): boolean => (r.xirrSource === 'irr' && (r.
  */
 const SLEEVE_WORDS = 'a row of several holdings, the Grand Total included, pools their transactions, at 90% cover or more, and is NA below that';
 /* the slide's shorter form: its footnote must leave room for the marker notes (C-21) */
-const SLEEVE_WORDS_DECK = 'rows of several holdings and the Grand Total pool their transactions (90% cover, else NA)';
+const SLEEVE_WORDS_DECK = 'rows of several holdings pool their transactions (90% cover, else NA)';
 /* CR-0028, CR-0036: `base` a table whose holdings' rows are all the base file's, `all` one whose holdings' rows are all the
    IRR file's, `rows` one that mixes the two */
 export const XIRR_CAPTION = {
@@ -131,12 +131,14 @@ export const XIRR_CAPTION = {
  * "transactions file" for the IRR file (D191 (1): "the transactions file" for "the IRR file's transactions"). The column header stays "BMXIRR %"; the screen and the workbook keep XIRR_CAPTION.
  */
 export const XIRR_CAPTION_DECK = {
+  /* no transactions file: the reason is the same for every such row, so the caption gives it once (two lines on the slide) */
+  none: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; a row of several holdings is ${NA_XIRR}, as no transactions file is loaded.`,
   base: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; ${SLEEVE_WORDS_DECK}.`,
   all: `XIRR and benchmark XIRR (BMXIRR): each holding's row is from the transactions file for this client; ${SLEEVE_WORDS_DECK}.`,
   rows: `XIRR and benchmark XIRR (BMXIRR): the rows marked ${SECTION} are from the transactions file for this client; the other holdings' rows are the portfolio file's figures; ${SLEEVE_WORDS_DECK}.`,
 } as const;
 
-function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = false): HoldingsClientVM {
+function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = false, noFile = false): HoldingsClientVM {
   // W-163 (D189 U5): the words a client slide prints (`deck`); the screen and the workbook keep theirs
   const cap = deck ? XIRR_CAPTION_DECK : XIRR_CAPTION;
   const bm = deck ? 'benchmark XIRR' : 'BMXIRR';
@@ -148,7 +150,8 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
   const itemIrr = items.filter((r) => r.holdingSource === 'irr-file').length;
   const all = itemIrr > 0 && itemIrr === items.length;
   const mixed = itemIrr > 0 && !all;
-  const caption = cap[itemIrr === 0 ? 'base' : all ? 'all' : 'rows'];
+  const once = deck && noFile;
+  const caption = once ? XIRR_CAPTION_DECK.none : cap[itemIrr === 0 ? 'base' : all ? 'all' : 'rows'];
   /* a share below 100% never reads 100.00% (S4) */
   const f = (v: number): string => { const x = (Math.round(v * 100) / 100).toFixed(2); return v < 100 && x === '100.00' ? '99.99' : x; };
   const notes: string[] = [];
@@ -206,7 +209,7 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
   for (const r of s.rows) {
     if (r.level === 'asset') asset = r;
     if (r.level === 'item' && r.holdingSource !== 'irr-file') continue;
-    if (r.level !== 'item' && r.xirrSource !== 'irr') continue;
+    if (r.level !== 'item' && (once || r.xirrSource !== 'irr')) continue;
     const why = (v: Value<number>): string | null => (v.kind === 'missing' ? sentence(v.reason) : null);
     const fx = why(r.xirr);
     const bx = why(r.bmXirr);
@@ -246,7 +249,7 @@ export function buildHoldingsVM(review: Review, opts: { returns?: ReviewReturns 
   const sheets = computeHoldingsSheets(review.holdings, { flows: opts.returns?.holdingFlows ?? null, deck });
   return {
     columns: holdingsColumns(review.displayUnit),
-    clients: sheets.map((s, i) => clientVM(s, review, i, opts.deck === true)),
+    clients: sheets.map((s, i) => clientVM(s, review, i, deck, !opts.returns?.holdingFlows)),
     empty: sheets.length === 0 ? 'No included holding: the holdings appear once a base file with market values is accepted.' : null,
   };
 }

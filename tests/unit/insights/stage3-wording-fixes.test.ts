@@ -159,7 +159,7 @@ describe('W-229 W7: no presumed action; the tables and the grammar', () => {
   test('no point of any book presumes an action; sweep-1 point 6 asks about the slab rate, with the tax as context', () => {
     for (const [id, ps] of ALL) for (const x of page(ps, 'points').points ?? []) assert.doesNotMatch(x.text, PRESUMED_ACTION, `${id}: ${x.text}`);
     const x6 = page(sw.pages, 'points').points!.find((q) => /tax/.test(q.text))!;
-    assert.equal(x6.text, 'On the figures as reported, what is the family\'s slab rate, on which the tax of up to Rs 0.64 Cr on the gains in the five lines behind their benchmarks, Rs 4.53 Cr, turns?');
+    assert.equal(x6.text, 'On the figures as reported, what is the family\'s slab rate, on which the tax of up to Rs 0.57 Cr on the gains in the five lines behind their benchmarks, Rs 3.96 Cr, turns?');
   });
   test('sweep-1: the holdings table lists the eight holdings outside the week buckets; the section table counts what is not placed apart', () => {
     const lq = page(sw.pages, 'liquidity');

@@ -8608,11 +8608,15 @@ var __CIO_INSIGHTS = (() => {
       return plans;
     };
     const rowFor = (name, key) => {
-      var _a3, _b3, _c2, _d, _e;
+      var _a3, _b3, _c2, _d, _e, _f, _g, _h, _i;
       const mine = (_a3 = own(name)) != null ? _a3 : own(norm(name));
       if (!mine) return key ? byKey(key) : byName(name);
       const alias = planIndex().get(samePlan(name));
-      return { r: (_c2 = (_b3 = mine.r) != null ? _b3 : alias == null ? void 0 : alias.r) != null ? _c2 : null, d: (_e = (_d = mine.d) != null ? _d : alias == null ? void 0 : alias.d) != null ? _e : null };
+      if (isDirectKey(name)) {
+        const held = (_c2 = (_b3 = mine.r) != null ? _b3 : alias == null ? void 0 : alias.r) != null ? _c2 : null;
+        return { r: key && isDirectKey(key) ? held : (_e = key ? (_d = byKey(key)) == null ? void 0 : _d.r : null) != null ? _e : null, d: held != null ? held : mine.d };
+      }
+      return { r: (_g = (_f = mine.r) != null ? _f : alias == null ? void 0 : alias.r) != null ? _g : null, d: (_i = (_h = mine.d) != null ? _h : alias == null ? void 0 : alias.d) != null ? _i : null };
     };
     return { byKey, byName, rowFor };
   }
@@ -15012,8 +15016,9 @@ var __CIO_INSIGHTS = (() => {
   var DAGGER = String.fromCharCode(8224);
   var DOUBLE_DAGGER = String.fromCharCode(8225);
   var SECTION = String.fromCharCode(167);
+  var NA_XIRR = "NA";
   var SLEEVE_WORDS = "a row of several holdings, the Grand Total included, pools their transactions, at 90% cover or more, and is NA below that";
-  var SLEEVE_WORDS_DECK = "rows of several holdings and the Grand Total pool their transactions (90% cover, else NA)";
+  var SLEEVE_WORDS_DECK = "rows of several holdings pool their transactions (90% cover, else NA)";
   var XIRR_CAPTION = {
     base: `XIRR and BMXIRR: each holding's row is the base file's figure; ${SLEEVE_WORDS}.`,
     /** W-186 (D213): every holding's row from the IRR file. */
@@ -15022,6 +15027,8 @@ var __CIO_INSIGHTS = (() => {
     rows: `XIRR and BMXIRR: the rows marked ${SECTION} are from the IRR file's transactions for this client; the other holdings' rows are the base file's figures; ${SLEEVE_WORDS}.`
   };
   var XIRR_CAPTION_DECK = {
+    /* no transactions file: the reason is the same for every such row, so the caption gives it once (two lines on the slide) */
+    none: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; a row of several holdings is ${NA_XIRR}, as no transactions file is loaded.`,
     base: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; ${SLEEVE_WORDS_DECK}.`,
     all: `XIRR and benchmark XIRR (BMXIRR): each holding's row is from the transactions file for this client; ${SLEEVE_WORDS_DECK}.`,
     rows: `XIRR and benchmark XIRR (BMXIRR): the rows marked ${SECTION} are from the transactions file for this client; the other holdings' rows are the portfolio file's figures; ${SLEEVE_WORDS_DECK}.`
@@ -16265,6 +16272,10 @@ var __CIO_INSIGHTS = (() => {
 
   // app/src/views/cvs-vm.ts
   var NO_CVS = Object.freeze({ cells: Object.freeze({}), unRet: Object.freeze({ cr: null, pr: null }), cmv: null, infl: null, action: null });
+
+  // app/src/views/mfa-vm.ts
+  var SCREEN_M = [["beta", false, false], ["sd", false, false], ["alpha", true, false], ["sortino", true, false], ["sharpe", true, false], ["corr", null, false], ["ir", true, false], ["dc", false, false], ["r3y", true, true]];
+  var ALL_M = SCREEN_M.map(([m]) => m);
 
   // app/src/observations/snapshot.ts
   var SNAPSHOT_FAMILIES = Object.freeze({
