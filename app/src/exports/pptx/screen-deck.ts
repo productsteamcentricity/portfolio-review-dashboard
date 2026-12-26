@@ -74,17 +74,16 @@ import disclaimerConfig from '../../config/disclaimer.json' with { type: 'json' 
 import { frameDeckFileName } from '../../views/labels.ts';
 import { overlapUploadItems, readsLookthrough, scopeUploadItems, type ObservationUpload, type UploadItem } from '../upload-marks.ts';
 // W-177: the With Rebalancing slides (the plan applied) and the post variants of C-15, C-16 and C-17
-import { c23Renderer } from './components/C-22-performance-sheet.ts';
+import { c23Renderer, type C23VM } from './components/C-22-performance-sheet.ts';
 import { c27Renderer, c28Renderer, c29Renderer } from './components/C-27-rebalancing.ts';
 import { c40Renderer } from './components/C-40-ai-analyst.ts'; // W-178
 import type { PostVariant } from './components/C-15-analytics-equity.ts';
 import { rbDeckVMs, type RbDeckVMs } from '../../views/rebalancing-after-screen.ts';
 import { RB, type AfterPlan, type ProposedPerfVM } from '../../views/rebalancing-after.ts';
-import type { PerformanceVM } from '../../views/performance.ts';
 import { amcInsight, assetInsight, equityInsight, overlapInsight } from '../../views/insights.ts'; // W-187 item 3
 // CR-0020 (W-202): the two CIO pages
 import { c44Renderer } from './components/C-44-portfolio-observations.ts';
-import { C45_ON_C17, c45Renderer } from './components/C-45-funds-same-job.ts';
+import { C45_ON_C17, c45Renderer, c45TwoDecimals } from './components/C-45-funds-same-job.ts';
 import { cioDeckPage1, cioPage1VM, cioPage2VM, type CioRun } from '../../views/cio-pages-vm.ts';
 import { lintText } from './text-lint.ts';
 import { c46Renderer, C46_PAGE_OF } from './components/C-46-cio-reading.ts'; // W-211
@@ -96,13 +95,14 @@ import { cioStage3PageVM, s3DeckPage } from '../../views/cio-stage3-vm.ts';
 const postOf = (title: string, lead: string, miss: string): PostVariant => ({ title, lead: [miss ? `${lead} ${miss}` : lead] });
 /** W-177: C-23's tables with the money proposed in each fund and the funds with no table (live renderProposedPerf), as the live
  * slide's last column (D212); the funds with no table as a note of the section (the last page's footnote, else the slide notes). */
-export function c23VM(p: ProposedPerfVM): PerformanceVM {
+export function c23VM(p: ProposedPerfVM): C23VM {
   const vm = p.vm!;
   const amountOf = (name: string): CellDisplay => ({ text: p.amounts.get(name)?.text ?? '', marker: null, footnoteStatus: null, negative: false });
   const existing = [...p.amounts].filter(([, a]) => a.existing).map(([name]) => name);
   const noData = p.noData.map((u) => `${u.name} ${u.text}${u.from ? `, proposed against ${u.from}` : ''}`);
   return {
     ...vm,
+    noData: p.noData.map((u) => u.name),
     buckets: vm.buckets.map((b) => ({ ...b, tailHeads: [...b.tailHeads, 'Proposed'], rows: b.rows.map((r) => (r.kind === 'fund' ? { ...r, tail: [...r.tail, amountOf(r.name)] } : r)) })),
     notes: [
       ...vm.notes, ...(existing.length ? [`Already held in this portfolio: ${existing.join('; ')}.`] : []),
@@ -415,7 +415,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     // CR-0020 (D239): how many funds do the same job, and the heat map of all the scope's funds (C-17's table)
     'C-45': (pptx, slide, ctx) => {
       const r = cioRun('C-45');
-      const vm = cioPage2VM(r);
+      const vm = c45TwoDecimals(cioPage2VM(r), r.run.page2);
       if (!vm) throw new Error('C-45: the engine has no page 2 for this portfolio');
       const x = deckLookthroughOf(inp, plan.scope.key);
       // the Overlap Matrix slide of this deck already draws every fund: no second copy, a pointer to it instead

@@ -15,11 +15,10 @@ import type { CellDisplay } from '../../../views/format.ts';
 import type { PerformanceBucketVM, PerformanceRowVM, PerformanceVM } from '../../../views/performance.ts';
 import { DIRECT_HOLDING_MARKER } from '../../../views/performance.ts';
 import { plural } from '../../../views/format.ts';
-import { RB } from '../../../views/rebalancing-after.ts';
 import type { Tenor } from '../../../engine/returns/performance.ts';
 import type { PptxPresentation } from '../pptxgen-types.ts';
 import { chromeSlide, colour, FONT, NO_MARGIN, type Logo, type SizeDeclaration } from '../chrome.ts';
-import { addFittedTable, clientFootnote, deckText, figureText, fittedCell, headText, NA_NOTE, pageHeights } from '../client-table.ts';
+import { addFittedTable, clientFootnote, deckText, figureText, fittedCell, footnoteFits, headText, NA_NOTE, pageHeights } from '../client-table.ts';
 import { DECK_EMPTY } from '../deck-format.ts';
 import { CONTENT_AREA, FIT, fitTable, fitText, type FitTable, type FitTablePage } from '../fit.ts';
 import type { Measure } from '../measure.ts';
@@ -152,27 +151,60 @@ const names = (bs: readonly PerformanceBucketVM[]): string => bs.map((b) => deck
 /** The view-model's sentence on the benchmarks' own date starts so (views/performance.ts). */
 const BENCH_DATE = 'Benchmarks as on ';
 
-/** A group's footnote, its sentences and how a slide of the group prints them (a mark's note and "NA" only where the slide has them): the plan and date of each table, the units, the basis of the returns, the marks, then what there is room for. */
-function footOf(g: Group, absent: (fits: (s: string) => boolean) => readonly string[], measure: Measure): { of: (placed: readonly Placed[]) => string; marks: Set<string> } {
+/** A sentence of a footnote. `rank` 0 is printed first when room is short (what the figures are and the holdings with none), 1 next (a
+ * table's own holdings with no returns, by their `short` count), 2 last; the sentences stand in their own order whatever their rank. */
+type Line = { text: string; rank: 0 | 1 | 2; short?: string };
+/** The sentences two footnote lines hold: by rank, then each short form made whole and the others in order, while they fit. */
+function fill(lines: readonly Line[], measure: Measure): string[] {
+  let at: string[] = lines.map(() => '');
+  const printed = (xs: readonly string[]): string[] => [...new Set(xs.filter((x) => x !== ''))];
+  const put = (i: number, text: string): void => {
+    const next = at.map((x, k) => (k === i ? deckText(text) : x));
+    if (footnoteFits(printed(next).join(' '), measure)) at = next;
+  };
+  for (const rank of [0, 1]) lines.forEach((l, i) => { if (l.rank === rank) put(i, l.short ?? l.text); });
+  lines.forEach((l, i) => put(i, l.text));
+  return printed(at);
+}
+
+/**
+ * A group's footnote, its sentences and how a slide of the group prints them (a mark's note and "NA" only where the slide has them):
+ * the plan and date of each table, the units, the holdings in no table, the basis of the returns, the marks, then what there is room
+ * for. `absent` gives the forms of the holdings in no table, the longest first: the longest one that takes no sentence on the figures away
+ * is printed, else the last.
+ */
+function footOf(g: Group, absent: ReadonlyArray<readonly string[]>, measure: Measure): { of: (placed: readonly Placed[]) => string; marks: Set<string> } {
   const mine = [...new Set(g.tables.flatMap((b) => b.rows.flatMap((r) => (r.kind === 'fund' && r.marker ? [r.marker] : []))))];
   const marked = markerNotes(g.notes, KNOWN_MARKERS.concat(DIRECT_HOLDING_MARKER));
   // Tables of one slide whose benchmarks have different dates: each date says whose it is.
   const dated = (x: string): boolean => x.startsWith(BENCH_DATE);
   const several = new Set(g.tables.flatMap((b) => b.notes.filter(dated))).size > 1;
   const whose = (x: string): string => (several && dated(x) ? `${names(g.tables.filter((b) => b.notes.includes(x)))} b${x.slice(1)}` : x);
-  const plain = g.notes.filter((x) => !marked.includes(x)).map(whose);
+  // A table's own holdings with no returns, counted; with several tables on the slide the count says whose they are.
+  const counts = new Map(g.tables.flatMap((b) => (b.notShown ?? []).map((x): [string, string] => [x.note, `${plural(x.names.length, 'holding', 'holdings')}${g.tables.length > 1 ? ` (${deckText(b.key)})` : ''} ${x.why}.`])));
+  const plain = g.notes.filter((x) => !marked.includes(x)).map((x, i): Line => {
+    const short = counts.get(x);
+    return short !== undefined ? { text: x, short, rank: 1 } : { text: whose(x), rank: i === 0 || dated(x) ? 0 : 2 };
+  });
   const hasNA = (b: PerformanceBucketVM, rows: readonly PerformanceRowVM[]): boolean => rows.some((r) => rowTexts(r, b).includes(DECK_EMPTY.unknown));
-  const opening = [...g.tables.map((b) => `${b.title}.`), c22UnitNote(g.tables)];
-  const foot = clientFootnote([
-    ...opening, ...absent((s) => clientFootnote([...opening, s], measure).kept.length > opening.length), ...plain.slice(0, 1), ...markerNotes(marked, mine), g.tables.some((b) => hasNA(b, b.rows)) ? NA_NOTE : '', ...plain.slice(1),
-  ], measure);
-  const marks = new Set(mine.filter((m) => markerNotes(foot.kept, [m]).length > 0));
+  const first = (text: string): Line => ({ text, rank: 0 });
+  const marksOf = markerNotes(marked, mine).map((text): Line => ({ text, rank: 2 }));
+  const linesOf = (list: readonly string[]): Line[] => [
+    ...g.tables.map((b) => first(`${b.title}.`)), first(c22UnitNote(g.tables)), ...list.map(first), ...plain.slice(0, 1), ...marksOf,
+    first(g.tables.some((b) => hasNA(b, b.rows)) ? NA_NOTE : ''), ...plain.slice(1),
+  ];
+  const last = absent[absent.length - 1] ?? [];
+  const least = fill(linesOf(last), measure);
+  const figures = [...linesOf([]).filter((l) => l.rank === 0), ...marksOf].map((l) => deckText(l.text)).filter((x) => least.includes(x));
+  const kept = absent.slice(0, -1).map((list) => ({ list, kept: fill(linesOf(list), measure) }))
+    .find((x) => [...figures, ...x.list.map(deckText)].every((s) => x.kept.includes(s)))?.kept ?? least;
+  const marks = new Set(mine.filter((m) => markerNotes(kept, [m]).length > 0));
   return {
     marks,
     of: (placed) => {
       const here = placed.flatMap(({ rows }) => rows.map((r) => markOf(r, marks))).filter((m) => m !== '');
-      const others = markerNotes(foot.kept, [...marks]).filter((x) => !markerNotes([x], here).length);
-      return foot.kept.filter((x) => !others.includes(x) && (x !== NA_NOTE || placed.some(({ b, rows }) => hasNA(b, rows)))).join(' ');
+      const others = markerNotes(kept, [...marks]).filter((x) => !markerNotes([x], here).length);
+      return kept.filter((x) => !others.includes(x) && (x !== NA_NOTE || placed.some(({ b, rows }) => hasNA(b, rows)))).join(' ');
     },
   };
 }
@@ -188,7 +220,7 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
   const groups = c22Groups(vm.buckets.map(own));
   for (const g of groups) {
     const last = g === groups[groups.length - 1];
-    const foot = footOf(g, (fits) => (!last ? [] : vm.proposed ? c23Absent(vm.proposed, fits) : c22NoTable(vm)), measure);
+    const foot = footOf(g, !last ? [] : vm.proposed ? c23Absent(vm.proposed) : [c22NoTable(vm)], measure);
     const slides = layOut(g, foot.marks, measure);
     slides.forEach((placed, p) => {
       slideNo += 1;
@@ -235,22 +267,20 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
 /** W-177: C-23, the proposed funds' performance (live `proposedperf`), drawn as C-22 from the proposed funds' tables. */
 export const C23_ID = 'C-23';
 export const C23_TITLE = 'Performance: Proposed Funds';
-/** The view-model's sentence on the proposed funds with no performance record starts so (c23VM of screen-deck.ts). */
-const NO_DATA = `No performance data (${RB.proposedNoData.replace(/^These funds carry/, () => 'they carry')}): `;
-/** The proposed funds that have no row: those of the view-model's sentence, without the money, and those a bucket names. */
-export function c23NoData(vm: Pick<PerformanceVM, 'buckets' | 'notes'>): string[] {
-  const listed = vm.notes.filter((x) => x.startsWith(NO_DATA)).flatMap((x) => x.slice(NO_DATA.length).replace(/\.$/, () => '').split('; '));
-  return [...new Set([...listed.map((x) => x.replace(/ [\d,.]+ (Crore|Lakh)(, proposed against .*)?$/, () => '')), ...vm.buckets.flatMap(missingOf)])];
+/** The proposed funds' tables, and the names of the proposed funds with no performance record (c23VM of screen-deck.ts). */
+export type C23VM = PerformanceVM & { noData: string[] };
+/** The proposed funds that have no row: those with no performance record and those a bucket names. */
+export function c23NoData(vm: Pick<C23VM, 'buckets' | 'noData'>): string[] {
+  return [...new Set([...vm.noData, ...vm.buckets.flatMap(missingOf)])];
 }
-/** Their sentence: every name when the footnote holds them, else the first and the number of the others, never nothing. */
-function c23Absent(funds: readonly string[], fits: (s: string) => boolean): string[] {
+/** Their sentence, from every name to the first and the number of the others, then their number alone: never nothing. */
+function c23Absent(funds: readonly string[]): string[][] {
   if (funds.length === 0) return [];
   const say = (k: number): string => (k === 0 ? `No performance data for ${plural(funds.length, 'proposed fund', 'proposed funds')}.`
     : `No performance data for: ${funds.slice(0, k).join('; ')}${k < funds.length ? ` and ${funds.length - k} more` : ''}.`);
-  for (let k = funds.length; k > 0; k--) if (fits(say(k))) return [say(k)];
-  return [say(0)];
+  return Array.from({ length: funds.length + 1 }, (_x, i) => [say(funds.length - i)]);
 }
-export function c23Renderer(vm: PerformanceVM, measure: Measure): ContentRenderer {
+export function c23Renderer(vm: C23VM, measure: Measure): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C23_ID) throw new Error(`the C-23 renderer cannot draw ${slide.id}`);
     const r = renderC22(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, title: C23_TITLE, proposed: c23NoData(vm) });

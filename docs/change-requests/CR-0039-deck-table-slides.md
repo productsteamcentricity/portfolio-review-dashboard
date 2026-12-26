@@ -10,11 +10,11 @@
 
 | Slide | Rule |
 | --- | --- |
-| C-45 How many funds do the same job | One slide, one table: Category, Number of Funds, Fund Names, Value, Share. Most funds first, equal counts by value. A category of two or more funds is highlighted. One takeaway line. Where the names of a very long list do not fit the slide they are cut to "A, B and N more"; the count stays whole. The pairs, companies and reading tables stay on the screen and in the workbook |
+| C-45 How many funds do the same job | One slide, one table: Category, Number of Funds, Fund Names, Value, Share (two decimals, as on C-18; the screen and the workbook keep one). Most funds first, equal counts by value. A category of two or more funds is highlighted. One takeaway line. Where the names of a very long list do not fit the slide they are cut to "A, B and N more"; the count stays whole. The pairs, companies and reading tables stay on the screen and in the workbook |
 | C-24 Contributors and Laggards | One slide, two tables one above the other in the current dashboard's format, grown to fill the slide. Holdings that are not ranked are counted in the footnote with the reason ("2 holdings without an XIRR are not ranked."), only when there are any |
 | C-19 Mutual Fund Analysis | One slide, every equity fund in one table with its category in a column, the benchmarks in a block at the bottom. The category average rows go; the footnote says that a colour is against the category average. A long list tightens to 9 pt and to narrower cell margins before it takes a second slide |
 | C-21 Holdings | One table a client, 11 to 14 pt. The header row and the Grand Total on every page. "NA" and its note only on a page that has one |
-| C-22, C-23 Performance | One table an asset group; up to three short groups share a slide. The figures without the percent sign, which the footnote states. A mark and its note only on the slide where the mark stands. A group with no fund to compare takes no slide. The last slides' footnote counts the holdings that are in no table ("3 holdings (Rupee bonds and NCDs) have no performance table."); C-23 names the proposed funds that have no row ("No performance data for: ..."), and ends in a count when the names do not fit |
+| C-22, C-23 Performance | One table an asset group; up to three short groups share a slide. The figures without the percent sign, which the footnote states. A mark and its note only on the slide where the mark stands. A group with no fund to compare takes no slide. The last slides' footnote counts the holdings that are in no table ("3 holdings (Rupee bonds and NCDs) have no performance table."); C-23 names the proposed funds that have no row ("No performance data for: ..."), and ends in a count when the names do not fit; the list is cut before it takes away the basis of the returns, the "NA" note, a mark's note or the benchmarks' date. A table's own holdings with no returns are named under it, or counted ("8 holdings are not matched to the return data, so their returns are not shown.") when the names do not fit |
 | C-12, C-20, C-25 | The same table style and fit. Still analyst toggles, off by default. C-25: the total on every page, and a group that runs over a page has its row repeated at the top of the next |
 
 On all of them: "NA" or "-" for an empty value, no em or en dash, two lines of footnote at most, empty slide notes, no text box
@@ -52,10 +52,8 @@ Also gone from the slides, and still on the screen:
 
 - C-19's sentence on the colours is not true for Value funds, which are compared with the Contra funds' average, until batch 2 (the data
   corrections) is merged. This batch is released after it, and the sentence then names the active funds of the category.
-- C-45 prints the share at one decimal, as the page's view-model gives it. That model is part of the current dashboard's insights
-  bundle, which this batch may not change.
 
 ## Tests
 
 `tests/exports/pptx/c12-*`, `c19-*`, `c20-*`, `c21-*`, `c22-*`, `c24-*`, `c25-*`, `c44-c45-cio-pages.test.ts`; the expected gaps of
-`tests/acceptance/deck-client-ready.test.ts` go from 51 to 37 and its object ceilings come down for nine slide types.
+`tests/acceptance/deck-client-ready.test.ts` go from 49 (main with CR-0037) to 35 and its object ceilings come down for nine slide types.

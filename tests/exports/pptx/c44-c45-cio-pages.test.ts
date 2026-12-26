@@ -28,7 +28,8 @@ import { typeSize } from '../../../app/src/exports/pptx/chrome.ts';
 import { lintText } from '../../../app/src/exports/pptx/text-lint.ts';
 import { ADVICE_WORDS } from '../../../app/src/observations/compose.ts';
 import { buildDeckManifest } from '../../../app/src/exports/pptx/deck-manifest.ts';
-import { assertContentArea, assertLint, deckOf, MARKER, spaced, tableSizes } from './sheet-deck.ts';
+import { assertContentArea, assertLint, deckOf, MARKER, spaced, tableSizes, lib } from './sheet-deck.ts';
+import { slideInventory } from '../../helpers/slide-inventory.ts';
 import { cioRunOfState, cioStateOf, createStore, deckInputsOf, type Store } from '../../../app/src/ui/store.ts';
 import { deckPlanOf } from '../../../app/src/views/deck-picker-vm.ts';
 import { nodeWiring } from '../../helpers/node-wiring.ts';
@@ -180,9 +181,9 @@ describe('C-45 how many funds do the same job', () => {
 });
 
 describe('C-44 and C-45 in the decks of the screen (sweep-1, synthetic)', () => {
-  const storeOf = (): Store => {
+  const storeOf = (wiring = nodeWiring()): Store => {
     const b = bookById('sweep-1');
-    const store = createStore({ wiring: nodeWiring(), prefs: memoryPrefs().prefs, logos: [] });
+    const store = createStore({ wiring, prefs: memoryPrefs().prefs, logos: [] });
     store.dispatch({ type: 'file-picked', fileName: 'sweep-1.xlsx', bytes: b.base });
     store.dispatch({ type: 'accept' }); store.dispatch({ type: 'ips-profile', profile: 1 }); /* Balanced, chosen (CR-0037: none is assumed) */
     store.dispatch({ type: 'as-on', day: b.asOn.day });
@@ -208,6 +209,19 @@ describe('C-44 and C-45 in the decks of the screen (sweep-1, synthetic)', () => 
     const ticked = deckPlanOf(deckInputsOf(store.get(), 'compute')!).manifest.slides;
     assert.equal(ticked.find((s) => s.id === 'C-13')!.dataPresent, true);
     assert.deepEqual(cioStateOf(store.get()).ticks, {});
+  });
+
+  test('D309: the deck prints C-45\'s shares at two decimals, the engine\'s own figures (table and takeaway)', async () => {
+    const w = nodeWiring();
+    const store = storeOf(w);
+    const page = ran(cioRunOfState(store.get())).run.page2!;
+    const out = await store.exportFrameDeck({ kind: 'section', sectionId: 'portfolio-overview' });
+    assert.equal(out.kind, 'deck');
+    const slide = (await slideInventory(w.last.pptx!.bytes, lib.JSZip)).slides.find((s) => s.tables.some((t) => t.name === C45_NAMES.table))!;
+    const rows = slide.tables[0]!.rows.slice(1).map((r) => r.cells.map((c) => c.text));
+    assert.ok(rows.length > 0 && rows.length === page.categories.length);
+    for (const c of page.categories) assert.equal(rows.find((r) => r[0] === c.category)![4], `${c.shareOfEquityFundsPct.toFixed(2)}%`, c.category);
+    if (rows[0]![1] !== '1') assert.ok(slide.shapes.some((o) => o.text.endsWith(` with ${rows[0]![4]} of the equity fund value.`)), 'the takeaway says the same share');
   });
 
   test('the full deck and the section downloads hold C-44 and C-45; an edit and an untick are what the deck prints', async () => {

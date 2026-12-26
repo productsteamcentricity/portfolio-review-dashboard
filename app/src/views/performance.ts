@@ -63,8 +63,9 @@ export type PerformanceRowVM =
  * scheme's market-cap split; on Debt MF its yield, maturity and duration). A column no fund of the table has a figure for is left
  * out; a benchmark row has none of them. */
 export type PerformanceBucketVM = { key: BucketKey; title: string; cols: Tenor[]; leadHeads: string[]; tailHeads: string[]; rows: PerformanceRowVM[]; notes: string[];
-  /** CR-0039: the notes on holdings of the bucket that have no row (not matched, or without returns) and their names; absent when none. */
-  notShown?: Array<{ note: string; names: string[] }> };
+  /** CR-0039: the notes on holdings of the bucket that have no row (not matched, or without returns), their names and the note's words
+   * after "1 holding" or "3 holdings", for a slide with room for the count alone; absent when none. */
+  notShown?: Array<{ note: string; names: string[]; why: string }> };
 /** E-147's table: one row per scope (the family, then each client), the 3Y and 5Y columns, one note per figure. */
 export type WeightedReturnsVM = { title: string; cols: string[]; rows: Array<{ name: string; cells: CellDisplay[] }>; notes: string[] };
 export type PerformanceVM = {
@@ -335,10 +336,14 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
   /* W-115c (D122 (1) and (10), D126; the Moderator's decisions under the owner's delegation of 10 Dec 2026, he can overturn
      them): ONE wording on the screen and the slide; a name listed is one of the client's holdings (a fund, a PMS strategy, an
      AIF or a share), so the sentence says "holding" and says it is the returns that are not shown */
-  const notShown: Array<{ note: string; names: string[] }> = [];
-  const left = (note: string, list: readonly string[]): void => { notes.push(note); notShown.push({ note, names: list.map(plainText) }); };
-  if (unmatched.length > 0) left(unmatched.length === 1 ? `1 holding is not matched to the return data, so its returns are not shown: ${names(unmatched)}.` : `${unmatched.length} holdings are not matched to the return data, so their returns are not shown: ${names(unmatched)}.`, unmatched);
-  if (noReturns.length > 0) left(`${plural(noReturns.length, 'holding has', 'holdings have')} no returns in the data and ${noReturns.length === 1 ? 'is' : 'are'} not shown: ${names(noReturns)}.`, noReturns);
+  const notShown: NonNullable<PerformanceBucketVM['notShown']> = [];
+  const left = (why: string, list: readonly string[]): void => {
+    const note = `${plural(list.length, 'holding', 'holdings')} ${why}: ${names(list)}.`;
+    notes.push(note);
+    notShown.push({ note, names: list.map(plainText), why });
+  };
+  if (unmatched.length > 0) left(unmatched.length === 1 ? 'is not matched to the return data, so its returns are not shown' : 'are not matched to the return data, so their returns are not shown', unmatched);
+  if (noReturns.length > 0) left(noReturns.length === 1 ? 'has no returns in the data and is not shown' : 'have no returns in the data and are not shown', noReturns);
   /* W-115c (same decisions): one wording with the workbook's Note row (exports/xlsx/sheets/performance.ts) */
   if (missingBench.length > 0) notes.push(`Benchmark returns not in the data, so not shown: ${names(missingBench)}.`);
   /* W-115c (D126 (5), amendment c2 of the ticket check TC-21; the Moderator's decision under the owner's delegation of 10 Dec

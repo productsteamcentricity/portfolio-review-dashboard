@@ -199,9 +199,10 @@ describe('KI-480: room on the slide (the longest realistic case)', () => {
     assert.ok(eq.includes('The categories Quark Mystery Fund and Another Mystery Category were not recognised, so no benchmark is shown for them.'));
     const s = slideOf(r, 'Equity MF');
     assert.ok(lines(foot(s)) <= FOOTNOTE_LINES, `${lines(foot(s))} lines`);
-    // the eight long names alone do not fit: that sentence stays on the screen and in the sheet, and the next that fits is printed
+    // the eight long names alone do not fit: they stay on the screen and in the sheet, and the slide counts them (D307)
     assert.ok(eq.some((n) => n.startsWith('8 holdings are not matched to the return data, so their returns are not shown: ')));
-    assert.ok(foot(s).includes(SERIES) && !foot(s).includes('8 holdings'), foot(s));
+    assert.match(foot(s), / 8 holdings( \(Equity MF\))? are not matched to the return data, so their returns are not shown\./);
+    assert.ok(!foot(s).includes('Zeta Invented Long Named'), foot(s));
     assert.equal(s.notes, '');
   });
 

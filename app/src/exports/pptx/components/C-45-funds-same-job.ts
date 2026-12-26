@@ -9,7 +9,7 @@ import { chromeSlide, type Logo, type SizeDeclaration } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import { addFittedTable, clientFootnote, deckText, fittedCell, headText, pageHeights } from '../client-table.ts';
-import { deckUnitName } from '../deck-format.ts';
+import { deckPct, deckUnitName } from '../deck-format.ts';
 import { CONTENT_AREA, fitTable, stackArea } from '../fit.ts';
 import { addInsightLine, insightLineHeight } from '../native-objects.ts';
 import { xmlSafeCopy } from './C-21-holdings-sheet.ts';
@@ -33,6 +33,12 @@ export type C45Result = { pages: number; rows: C45Row[]; insight: string; footno
 
 export function c45Included(vm: CioPage2VM | null | undefined): vm is Extract<CioPage2VM, { mode: 'page' }> {
   return !!vm && vm.mode === 'page';
+}
+
+/** The page with each category's share at two decimals, as the deck prints a share (C-18): the engine's own figure, formatted here. */
+export function c45TwoDecimals(vm: CioPage2VM | null, page: { categories: ReadonlyArray<{ shareOfEquityFundsPct: number }> } | null | undefined): CioPage2VM | null {
+  if (!c45Included(vm) || !page) return vm;
+  return { ...vm, categories: vm.categories.map((c, i) => { const v = page.categories[i]; return v ? { ...c, share: deckPct(v.shareOfEquityFundsPct) } : c; }) };
 }
 
 const amountOf = (r: C45Row): number => Number(r.value.replace(/,/g, () => ''));

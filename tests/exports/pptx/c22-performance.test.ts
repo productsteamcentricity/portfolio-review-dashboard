@@ -287,5 +287,36 @@ test('CR-0039 (V-231 M2a): C-23 names every proposed fund that has no row; too m
   for (const x of lost) assert.equal(said.split(x).length, 2, `${x} once in ${said}`);
   const many = await draw(proposed(Array.from({ length: 40 }, (_x, i) => `Sample Unlisted Scheme Number ${i + 1}`)));
   assert.match(foot(many.at(-1)!), /No performance data for: Sample Unlisted Scheme Number 1; .* and \d+ more\./);
-  for (const s of [...one, ...all, ...many]) assertLint(s);
+  // merge round 1, item 4: a long list is cut before it takes away a sentence on the figures of the slide
+  const dated = { ...RES, regular: RES.regular.filter((b) => ['Equity MF', 'Hybrid MF', 'Debt MF'].includes(b.key)) };
+  const figures = (s: Slide): boolean[] => [RETURNS_NOTE, 'NA: not available.', 'enchmarks as on '].map((x) => foot(s).includes(x));
+  assert.deepEqual(figures((await draw(proposed([], dated))).at(-1)!), [true, true, true], 'the slide has the three sentences without a long list');
+  const long = await draw(proposed(Array.from({ length: 12 }, (_x, i) => `Sample Very Long Named Unlisted Opportunities Scheme Number ${i + 1} Regular Plan Growth Option`), dated));
+  assert.deepEqual(figures(long.at(-1)!), [true, true, true], foot(long.at(-1)!));
+  assert.match(foot(long.at(-1)!), /No performance data for: Sample Very Long Named .* and \d+ more\./);
+  for (const s of [...one, ...all, ...many, ...long]) assertLint(s);
+});
+
+test('CR-0039 (V-231, delta check, item c): C-23 reads the names from their own field, whatever the words of the notes', () => {
+  const vm = c23VM({ vm: buildPerformanceVM({ ...RES, regular: RES.regular.slice(3, 4) }, 'regular'), amounts: new Map(), empty: null, noData: [{ name: 'Sample 2.50 Crore; Scheme', text: '0.40 Crore', from: 'Sample Old Fund' }] });
+  assert.deepEqual(vm.noData, ['Sample 2.50 Crore; Scheme']);
+  assert.deepEqual(c23NoData({ ...vm, notes: [] }), ['Sample 2.50 Crore; Scheme'], 'a name with an amount and a semicolon in it, and no note to read');
+});
+
+test('CR-0039 (V-231, delta check, item b; D307): a table\'s own holdings with no returns are counted when their names do not fit, before any later sentence', async () => {
+  const vm = buildPerformanceVM(RES, 'regular');
+  const why = 'are not matched to the return data, so their returns are not shown';
+  const lost = Array.from({ length: 8 }, (_x, i) => `Sample Very Long Named Opportunities Fund Number ${i + 1} Regular Plan Growth Option`);
+  const note = `8 holdings ${why}: ${lost.join(', ')}.`;
+  const later = 'No benchmark is shown for the categories Sample Mystery Category, Sample Other Category and Sample Third Category of the invented data of this test, which is a long sentence.';
+  const withNote = (key: string): PerformanceVM => ({ ...vm, noTable: [], buckets: vm.buckets.map((b) => (b.key === key ? { ...b, notes: [...b.notes, note, later], notShown: [{ note, names: lost, why }] } : { ...b, notShown: [], notes: b.notes.filter((x) => !(b.notShown ?? []).some((y) => y.note === x)) })) });
+  for (const key of ['Equity MF', 'Hybrid MF']) {
+    const { inv } = await deckOf((p) => renderC22(p, withNote(key), opts));
+    const i = c22Groups(vm.buckets).findIndex((g) => g.tables.some((b) => b.key === key));
+    const several = c22Groups(vm.buckets)[i]!.tables.length > 1;
+    const f = foot(inv.slides[i]!);
+    assert.ok(f.includes(`8 holdings${several ? ` (${key})` : ''} ${why}.`), f);
+    assert.ok(!f.includes(lost[0]!) && f.includes(RETURNS_NOTE), f);
+    assertLint(inv.slides[i]!);
+  }
 });
