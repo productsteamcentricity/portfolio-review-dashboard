@@ -680,12 +680,13 @@ const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
 // is as before the merge (C-45's share has two decimals, C-21's title follows CR-0037 with one client) and every other slide is main's, compared slide by slide.
 // CR-0039, merge of main feb5b168 (CR-0038): re-pinned from the printed values; the decks carry both batches: the table slides as before
 // the merge but for C-45's sentences on its pairs and its matrix, every other slide main's, compared slide by slide.
+// D315: re-pinned again, C-45's footnote alone.
 const PINNED_W115A: Record<string, string> = {
   "F01-no-fund-matched": "5abe302ec9f00baf73ae8da1f2639aeb5c5e2545a1b8e3d3d75bcfe21410f679",
   "F02-only-pms": "1d807d625fcddae9de43e28407e3dd12e580616ab2c40eeaf7d56b4d74d28515",
   "F03-only-shares": "16dc74b75d056054ae6bfe0d2be9e9dee380b5c6072b732b61eed14ec5fe4e9f",
   "F04-one-holding": "367258437309f9dcc8388b3d374664d5ffb34db10435540c4c4b9fac9301823e",
-  "F05-two-matched-overlap": "9d8088c04614482f050a6e46a867606f9aedc9d1fcdf622cd86048066dbd35c1",
+  "F05-two-matched-overlap": "d651d97da7932fb5676e077f149e33100044456eb005dcf763e56cdbbab3776d",
   "F06-no-benchmark": "aaf3033743796fec706399fcc4f8011fa6f8eed992ddb23d2053e351eba38f97",
   "F07-stale-monitors": "9452046ed18a4d215ec601903a994e5d8d1d4fb58dcac740f5de0ed36f3baf95",
   "F08-refused-monitor": "68b5b0441b37d7ed1a9da80917bdaebfe87c5913f5146a6cb11eb7bb0deb7bdc",
@@ -699,7 +700,7 @@ const PINNED_W115A: Record<string, string> = {
   "F16-shares-partial-lookthrough": "0bd8edfd877d95dc96d58833672fd04623b6524ee12ff8441cab3c26a3320db1",
   "F17-shares-three-sectors": "d1d2db25ede90399dee5d7dade63b093501cadf827262c8ffc02410fdd5ccf39",
   "F18-low-coverage-many-houses": "c48d961a690ec38266c2c4b3dec33c63298b474066d5367fe4a74b6394f8b346",
-  "family-a-all-classes": "75fb1fee53e6e10a7325132323ee34ceb6d27ffbecca1335ad4db883ec1b45f0",
+  "family-a-all-classes": "360d5c9da2e02274c63b2d2e4524c2903e473374693dbaefdc71b09736525c3a",
   "family-a-fifty": "727bd45290688686521038e9f4c94a2275f3546ce65518f8e829407d96d239c6",
 };
 test('protection: healthy books (1 paisa either side, 1 rupee, three decimals, a Crore file at twelve decimals, N6, N7) and the w115a families do not move', async () => {

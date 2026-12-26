@@ -172,7 +172,7 @@ describe('C-45 how many funds do the same job', () => {
   /** A matrix of `n` made up funds, those at `hybrids` hybrid. */
   const matrixOf = (n: number, o: { value?: (i: number) => number; pct?: (r: number, c: number) => number; hybrids?: number[] } = {}): OverlapVM => {
     const val = (v: number, unit: string) => ({ value: { kind: 'value', v, unit, prov: { sources: [], method: 'test' } } });
-    return { hybridFundIndexes: o.hybrids ?? [], funds: Array.from({ length: n }, (_x, i) => ({ index: i, label: `Made Up Fund ${i}`, cmv: val(o.value?.(i) ?? i, 'crore') })), matrix: { fundIndexes: Array.from({ length: n }, (_x, i) => i), cells: Array.from({ length: n }, (_x, r) => Array.from({ length: n }, (_y, c) => ({ figure: val(o.pct?.(r, c) ?? 10, 'pct') }))) } } as unknown as OverlapVM;
+    return { hybridFundIndexes: o.hybrids ?? [], funds: Array.from({ length: n }, (_x, i) => ({ index: i, label: `Made Up Fund ${i}`, cmv: val(o.value?.(i) ?? i, 'crore') })), matrix: { fundIndexes: Array.from({ length: n }, (_x, i) => i), cells: Array.from({ length: n }, (_x, r) => Array.from({ length: n }, (_y, c) => ({ figure: val(o.pct?.(r, c) ?? r + c, 'pct') }))) } } as unknown as OverlapVM;
   };
   /** A page of the funds with these keys. */
   const pageOf = (keys: string[]) => { const p = cioPage2VM(book('case-1'))!; assert.ok(p.mode === 'page'); return { ...p, funds: keys.map((key) => ({ ...p.funds[0]!, key })) }; };
@@ -193,7 +193,7 @@ describe('C-45 how many funds do the same job', () => {
   });
 
   test('D315: a matrix that is cut says how many of this slide\'s funds it holds', () => {
-    // 24 equity funds, the largest last: the slide holds k2 to k23
+    // 24 equity funds, the largest last and the closest pair the two largest: the slide holds k2 to k23
     const kind = (i: number): string => (i > 20 ? 'PMS' : i > 18 ? 'AIF' : 'MF');
     const line = (m: OverlapVM, page: string[], product: (i: number) => string = kind): string | null => c45MatrixLine(m, pageOf(page), cambria, fundsOf(m.funds.length, product));
     assert.equal(line(matrixOf(24), keysOf(0, 19)), 'The Overlap Matrix slide shows the 22 largest equity funds by value, PMS and AIF included; 17 of the 19 funds here are on it.');

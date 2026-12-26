@@ -64,7 +64,8 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // is as before the merge (C-45's share has two decimals, C-21's title follows CR-0037 with one client) and every other slide is main's, compared slide by slide.
 // CR-0039, merge of main feb5b168 (CR-0038): re-pinned from the printed values; the decks carry both batches: the table slides as before
 // the merge but for C-45's sentences on its pairs and its matrix, every other slide main's, compared slide by slide.
-const MAIN_DECKS = '1ffa204138e4498c7fe29a9cc829c62431a456d75ac019796bbb70f859c1a851';
+// D315: re-pinned again, C-45's footnote alone.
+const MAIN_DECKS = 'dd2f58a245fc6b5eab153df34f98b0e34cff1f73d8b23e2e881e893ef47db176';
 const MAIN_TWO = [
   'pptx 956656b3c52ae50380995dbb72550c7e6362aaeede90b003ed3031de9636130e xlsx 819fe2fa93ef0ba05ba22790fd54e46b29061b439a22031b9fdc829c37e0b24f',
   'pptx ed9db1a5fe0b20c901da86e9457c02bbfbec84f27e0b46a407d68c654a44391a xlsx a1bb636fe192518cec0262e90b13c1ad6be5f2ab8e3e5e3f2c52eba769127202',

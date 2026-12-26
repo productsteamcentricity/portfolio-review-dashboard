@@ -121,7 +121,8 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // is as before the merge (C-45's share has two decimals, C-21's title follows CR-0037 with one client) and every other slide is main's, compared slide by slide.
 // CR-0039, merge of main feb5b168 (CR-0038): re-pinned from the printed values; the decks carry both batches: the table slides as before
 // the merge but for C-45's sentences on its pairs and its matrix, every other slide main's, compared slide by slide.
-const W115A_DECKS = '2203a6ec5d5beee875082b4d645eb4059d2f7d044315b9d5192952e56e6480f6';
+// D315: re-pinned again, C-45's footnote alone.
+const W115A_DECKS = 'a59a0625faaca1ec60f2e0594c170e0222fba957a45e848411b4dfb5767d69aa';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs

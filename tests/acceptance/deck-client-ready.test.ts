@@ -7,6 +7,7 @@
 // batch of the programme that closes it and the number of places that fail over the eight decks; the test compares list and
 // numbers exactly, so a gap that is closed must leave the list and a new one, of a listed kind too, fails. OBJECT_CEILING is today's largest count per slide type and is exact too: it can only be lowered.
 
+import { fundName } from '../../app/src/insights/language/format.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DECK_BOOKS, familyBook, largeBook, smallBook } from '../fixtures/deck-books.ts';
@@ -173,7 +174,7 @@ describe('one basis for a figure said on two slides (review V-230)', () => {
       }
       if (id === 'C-45' && /Overlap Matrix slide/.test(t)) { // D315: counted again from the two slides as printed
         const m = d.inv.slides[d.ofSlide.indexOf('C-17:current')]!;
-        const onMatrix = new Set(m.tables[0]!.rows.slice(1).map((r) => r.cells[0]!.text.replace(/^\d+\. /, '')));
+        const onMatrix = new Set(m.tables[0]!.rows.slice(1).map((r) => fundName(r.cells[0]!.text.replace(/^\d+\. /, '').replace(/\.\.\.$/, '')))); // a long name is cut to its column
         const here = s.tables[0]!.rows.slice(1).flatMap((r) => r.cells[2]!.text.split(', '));
         const on = here.filter((n) => onMatrix.has(n)).length;
         if (/every pair/.test(t)) assert.equal(on, here.length, at);
