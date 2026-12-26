@@ -135,11 +135,18 @@ function layOut(g: Group, marks: ReadonlySet<string>, measure: Measure): Placed[
 /** The names of a slide's tables in its title: "Equity MF and Hybrid MF". */
 const names = (bs: readonly PerformanceBucketVM[]): string => bs.map((b) => deckText(b.key)).join(', ').replace(/, ([^,]*)$/, (_all, x: string) => ` and ${x}`);
 
+/** The view-model's sentence on the benchmarks' own date starts so (views/performance.ts). */
+const BENCH_DATE = 'Benchmarks as on ';
+
 /** A group's footnote: the plan and date of each table, the units, the basis of the returns, the marks, then what there is room for. */
 function footOf(g: Group, measure: Measure): { text: string; marks: Set<string> } {
   const mine = [...new Set(g.tables.flatMap((b) => b.rows.flatMap((r) => (r.kind === 'fund' && r.marker ? [r.marker] : []))))];
   const marked = markerNotes(g.notes, KNOWN_MARKERS.concat(DIRECT_HOLDING_MARKER));
-  const plain = g.notes.filter((x) => !marked.includes(x));
+  // Tables of one slide whose benchmarks have different dates: each date says whose it is.
+  const dated = (x: string): boolean => x.startsWith(BENCH_DATE);
+  const several = new Set(g.tables.flatMap((b) => b.notes.filter(dated))).size > 1;
+  const whose = (x: string): string => (several && dated(x) ? `${names(g.tables.filter((b) => b.notes.includes(x)))} b${x.slice(1)}` : x);
+  const plain = g.notes.filter((x) => !marked.includes(x)).map(whose);
   const na = g.tables.some((b) => b.rows.some((r) => rowTexts(r, b).includes(DECK_EMPTY.unknown)));
   const foot = clientFootnote([
     ...g.tables.map((b) => `${b.title}.`), c22UnitNote(g.tables), ...plain.slice(0, 1), ...markerNotes(marked, mine), na ? NA_NOTE : '', ...plain.slice(1),
@@ -184,7 +191,8 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
   // Nothing to put in a table: one slide says why, in the notes' own words (D84, D107).
   if (groups.length === 0) {
     slideNo = 1;
-    const notes = [...new Set([...vm.buckets.flatMap((b) => b.notes), ...vm.notes].map(deckText))];
+    const notes: string[] = [];
+    for (const x of [...vm.buckets.flatMap((b) => b.notes), ...vm.notes].map(deckText)) if (!notes.includes(x) && fitText([...notes, x], CONTENT_AREA, measure).fits) notes.push(x);
     const footnote = clientFootnote(vm.buckets.map((b) => `${b.title}.`), measure).text;
     const slide = chromeSlide(pptx, { title: titled(vm.buckets), page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote });
     if (notes.length > 0) {

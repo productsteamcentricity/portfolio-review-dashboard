@@ -50,6 +50,7 @@ export function renderC19(pptx: PptxPresentation, source: readonly C19Category[]
   const cats = xmlSafeCopy(source);
   const { measure } = opts;
   const lines = c19Lines(cats);
+  if (lines.length === 0) return { pages: 0, overflowNotes: [], figures: [], footnotes: [], charts: [] };
   const [, , , ...ratios] = SLIDE_COLS;
   const header = ['Fund', 'Category', headText(`CMV (${cats[0]?.unit ?? ''})`), 'Wt %', ...ratios];
   const table = fitTable<Line>({

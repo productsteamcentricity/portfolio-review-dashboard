@@ -1,20 +1,19 @@
 // covers: E-61 KI-090 M3
-// Slide C-24 fund-irr, contributors and laggards (deck-design-system.md §4, §6; Q-77, Q-48) on the synthetic standard
-// family with its synthetic IRR file (tests/fixtures/make-irr-files.ts, irr-standard): the two lists of a scope beside
-// each other, each figure equal to the returns view-model's string, the method and coverage in the footnote, an empty
-// list's sentence, a negative contribution in red, no slide without IRR data, the tree page refused, the text lint and
+// Slide C-24 fund-irr, contributors and laggards (Q-77, Q-48; CR-0039, the owner's brief of 26 Dec 2026) on the synthetic
+// standard family with its synthetic IRR file (tests/fixtures/make-irr-files.ts, irr-standard): the contributors over the
+// laggards of a scope, each table with its title row, each figure the returns view-model's (a contribution as a percentage),
+// an empty list's sentence, the drags not on the slide, no slide without IRR data, the tree page refused, the text lint and
 // content area, and the frame builder with its preview marker.
 
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import type { LoadedIrrFile } from '../../../app/src/ingest/load-irr.ts';
 import { returnsForReview } from '../../../app/src/engine/returns/review-returns.ts';
-import { buildReturnsVM, deckNoteText, ppFigure, printedOnDeck } from '../../../app/src/views/returns.ts';
+import { buildReturnsVM, ppFigure } from '../../../app/src/views/returns.ts';
 import type { ReturnsScopeVM } from '../../../app/src/views/returns-vm.ts';
 import { present } from '../../../app/src/engine/value.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
-import { C24_NAMES, c24Included, c24Renderer, renderC24 } from '../../../app/src/exports/pptx/components/C-24-fund-irr.ts';
+import { C24_METHOD, C24_NAMES, c24Included, c24Renderer, renderC24 } from '../../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 import { buildDeckManifest, isBuilt, planDrift } from '../../../app/src/exports/pptx/deck-manifest.ts';
 import { resolveSelection } from '../../../app/src/exports/pptx/deck-picker.ts';
 import { buildDeckFromIds } from '../../../app/src/exports/pptx/frame-build.ts';
@@ -22,7 +21,7 @@ import { plannedComponents, SLIDE_MANIFEST } from '../../../app/src/exports/pptx
 import { slideInventory, type Slide } from '../../helpers/slide-inventory.ts';
 import { fixtureById, nodeWiring, reviewOf } from '../../helpers/node-wiring.ts';
 import { irrFixtures } from '../../fixtures/make-irr-files.ts';
-import { assertContentArea, assertLint, deckOf, lib, MARKER } from './sheet-deck.ts';
+import { assertContentArea, assertLint, deckOf, lib, MARKER, spaced, tableSizes } from './sheet-deck.ts';
 import { NOW, standardVM } from './sample-vm.ts';
 import { c25Renderer } from '../../../app/src/exports/pptx/components/C-25-cost-analysis.ts';
 import { portfolioCost } from '../../../app/src/engine/cost.ts';
@@ -37,163 +36,87 @@ const family = VM.scopes.find((s) => s.kind === 'family')!;
 const foot = (s: Slide): string => s.shapes.find((o) => o.name === 'chrome footnote')?.text ?? '';
 const tableOf = (s: Slide, name: string) => s.tables.find((t) => t.name === name);
 
-test('the family: five contributors beside one laggard, every figure the view-model\'s string', async () => {
+const HEAD = ['Instrument', 'Market Value (₹ Cr)', '% Allocation', 'Fund XIRR (%)', 'Contribution (%)'];
+/** A list's lines as the deck prints them: the view-model's figures, the contribution's "pp" as a percentage. */
+const deckLines = (scope: ReturnsScopeVM, id: string): string[][] => scope.lists.find((l) => l.id === id)!.rows
+  .map((r) => [r.label, r.cmv!.display.text, r.allocation.display.text, r.xirr.display.text, r.contribution.display.text.replace(' pp', '%')]);
+/** The lines of a list on the slides: its table's rows under the title row and the column heads. */
+const drawn = (slides: readonly Slide[], id: 'contributors' | 'laggards'): string[][] =>
+  slides.flatMap((s) => tableOf(s, C24_NAMES.table(id))?.rows.slice(2).map((r) => r.cells.map((c) => c.text)) ?? []);
+const titleRow = (s: Slide, id: 'contributors' | 'laggards') => tableOf(s, C24_NAMES.table(id))!.rows[0]!.cells[0]!;
+
+test('the family: five contributors over one laggard, filling the page, every figure the view-model\'s', async () => {
   const { inv, result } = await deckOf((p) => renderC24(p, family, opts));
   assert.equal(result.pages, 1);
   const s = inv.slides[0]!;
   assert.equal(s.shapes.find((o) => o.name === 'chrome title')!.text, 'CONTRIBUTORS AND LAGGARDS');
   const c = tableOf(s, C24_NAMES.table('contributors'))!;
   const l = tableOf(s, C24_NAMES.table('laggards'))!;
-  assert.deepEqual(c.rows[0]!.cells.map((x) => x.text), ['Instrument', 'Market Value (Cr.)', 'Allocation', 'XIRR', 'Contribution']); // W-186 (W184-4): the live slide's column
-  // Known answer (the view-model's, hand-checked in the returns tests): the PMS leads with 27.14% x 16.00% = 4.34 pp;
-  // five contributors and the one other line as a laggard.
-  assert.deepEqual(c.rows.slice(1).map((r) => r.cells.map((x) => x.text)), family.lists[0]!.rows.map((r) => [r.label, r.cmv!.display.text, r.allocation.display.text, r.xirr.display.text, r.contribution.display.text]));
-  assert.deepEqual(c.rows[1]!.cells.slice(2).map((x) => x.text), ['27.14%', '16.00%', '4.34 pp']);
-  assert.equal(l.rows.length, 2);
+  assert.deepEqual(['contributors', 'laggards'].map((id) => titleRow(s, id as 'laggards').text), ['TOP 5 CONTRIBUTORS (By Weighted Contribution)', 'TOP 1 LAGGARD (By Weighted Contribution)']);
+  assert.deepEqual([titleRow(s, 'contributors').fill, titleRow(s, 'laggards').fill], ['C6E0B4', '931621'], 'the current dashboard\'s colours');
+  for (const t of [c, l]) assert.deepEqual(t.rows[1]!.cells.map((x) => spaced(x.text)), HEAD);
+  // Known answer (the view-model's, hand-checked in the returns tests): the PMS leads with 27.14% x 16.00% = 4.34%.
+  assert.deepEqual(drawn(inv.slides, 'contributors'), deckLines(family, 'contributors'));
+  assert.deepEqual(drawn(inv.slides, 'laggards'), deckLines(family, 'laggards'));
+  assert.deepEqual(c.rows[2]!.cells.slice(2).map((x) => x.text), ['27.14%', '16.00%', '4.34%']);
   for (const f of result.figures) {
     const [list, row, col] = f.cell.split(':') as [string, string, string];
-    const t = tableOf(s, C24_NAMES.table(list as 'contributors'))!;
-    assert.equal(t.rows[Number(row)]!.cells[Number(col)]!.text, f.text);
+    assert.equal(tableOf(s, C24_NAMES.table(list as 'contributors'))!.rows[Number(row)]!.cells[Number(col)]!.text, f.text);
   }
-  assert.equal(result.figures.length, (5 + 1) * 4); // W-186: four figures a line (the market value)
-  // Left and right columns of the analytics grid; centred figures; the borders of §2.3.
-  assert.equal(c.x, 13);
-  assert.equal(l.x, 486);
-  for (const t of [c, l]) for (const r of t.rows.slice(1)) {
+  assert.equal(result.figures.length, (5 + 1) * 4);
+  // One under the other, at one type size and with the same columns; centred figures; the borders of §2.3.
+  assert.equal(c.x, l.x);
+  assert.ok(l.y >= c.y + c.rows.reduce((a, r) => a + r.h, 0));
+  assert.deepEqual(tableSizes(s), [14]);
+  for (const t of [c, l]) for (const r of t.rows.slice(2)) {
     assert.equal(r.cells[0]!.align, 'l');
     for (const x of r.cells.slice(1)) assert.equal(x.align, 'ctr');
     for (const x of r.cells) assert.deepEqual(x.borders.T, { width: 0.5, colour: 'D9D9D9' });
   }
-  // The scope, the method and the coverage first in the footnote; the rest in the slide notes.
-  assert.ok(foot(s).startsWith('Family. Contribution in percentage points: allocation x XIRR (an approximation, not an attribution). Contributions cover 6 holdings; none is left out.'), foot(s));
-  const all = `${foot(s)} ${s.notes}`;
-  // W-141 re-pin (D111): the slide prints each note in its deck form, without its decision or parity id.
-  // W-115c re-pin (D126 (3)): a note a client slide does not print (the reconcile note) is left out.
-  for (const n of family.notes.filter((x) => !x.id.startsWith('missing-') && printedOnDeck(x, family))) assert.ok(all.includes(deckNoteText(n)), n.id);
-  assert.ok(!all.includes('reconcile rule'), 'the reconcile note is not on the slide');
-  assert.ok(s.shapes.filter((o) => o.hasText).length <= 7);
+  assert.equal(foot(s), C24_METHOD, 'the family needs no scope label');
+  assert.equal(s.notes, '');
   assertContentArea(s);
   assertLint(s);
 });
 
-test('a client with no laggard: the list\'s sentence instead of a table', async () => {
+test('a client with no laggard: the list\'s sentence in its table; the footnote names the client', async () => {
   const a = VM.scopes.find((s) => s.pickerLabel === 'Client: Sample Client A')!;
   const { inv } = await deckOf((p) => renderC24(p, a, opts));
   const s = inv.slides[0]!;
-  assert.equal(tableOf(s, C24_NAMES.table('laggards')), undefined);
-  // W-43b (F1): the screen's own words for an empty list, "<title>: <sentence>" (contributions-table.tsx).
-  assert.equal(s.shapes.find((o) => o.name === C24_NAMES.empty('laggards'))!.text, 'Laggards: No other line.');
-  assert.equal(tableOf(s, C24_NAMES.table('contributors'))!.rows.length, 4);
+  assert.deepEqual(tableOf(s, C24_NAMES.table('laggards'))!.rows.map((r) => r.cells[0]!.text), ['LAGGARDS', 'No other line.']);
+  assert.equal(drawn(inv.slides, 'contributors').length, 3);
+  assert.ok(foot(s).startsWith('Client: Sample Client A. '), foot(s));
   assertContentArea(s);
   assertLint(s);
 });
 
-/** The lists a slide deck draws, in order: each list's id and its lines (instrument, allocation, XIRR, contribution). */
-function listsDrawn(slides: readonly Slide[]): Array<{ id: string; lines: string[][]; empty: string | null }> {
-  const out: Array<{ id: string; lines: string[][]; empty: string | null }> = [];
-  for (const s of slides) {
-    for (const id of ['contributors', 'laggards', 'drags'] as const) {
-      const t = tableOf(s, C24_NAMES.table(id));
-      const e = s.shapes.find((o) => o.name === C24_NAMES.empty(id));
-      if (!t && !e) continue;
-      let entry = out.find((x) => x.id === id);
-      if (!entry) { entry = { id, lines: [], empty: null }; out.push(entry); }
-      if (t) entry.lines.push(...t.rows.slice(1).map((r) => r.cells.map((c) => c.text)));
-      if (e) entry.empty = e.text;
-    }
-  }
-  return out;
-}
-
-const vmLines = (scope: ReturnsScopeVM, id: string): string[][] =>
-  scope.lists.find((l) => l.id === id)!.rows.map((r) => [r.label, r.cmv!.display.text, r.allocation.display.text, r.xirr.display.text, r.contribution.display.text]);
-
-test('F1, the reviewer\'s case: a fund with a negative return is drawn among the drags, as on screen; no list is dropped', async () => {
-  // Client A of the standard family with the Flexi Cap fund's XIRR set to -5.00%: three lines, all contributors (the
-  // engine ranks by contribution whatever its sign), so no laggard; the Flexi Cap line is also the one drag. Known
-  // answer, the view-model's: 22.91% x -5.00% = -1.15 pp.
+test('CR-0039: a fund with a negative return: its XIRR red; the drags list stays on the screen', async () => {
+  // Client A of the standard family with the Flexi Cap fund's XIRR set to -5.00%: known answer, the view-model's:
+  // 22.91% x -5.00% = -1.15%.
   const w2 = nodeWiring();
   const { review: r2 } = reviewOf(w2, fixtureById('syn-standard'));
   for (const h of r2.holdings) if (h.instrumentName.startsWith('Sample Flexi')) h.xirr = { ...h.xirr, v: -5 } as typeof h.xirr;
   const vm2 = buildReturnsVM(returnsForReview(r2, loaded.irr), r2, { source: { ...loaded.source, stage: 'review' } });
   const a = vm2.scopes.find((s) => s.pickerLabel === 'Client: Sample Client A')!;
   assert.deepEqual(a.lists.map((l) => l.id), ['contributors', 'laggards', 'drags']);
-  const { inv, result } = await deckOf((p) => renderC24(p, a, opts));
-  const drawn = listsDrawn(inv.slides);
-  // Every list the view-model gives, in its order, every line with the view-model's strings.
-  assert.deepEqual(drawn.map((d) => d.id), ['contributors', 'laggards', 'drags']);
-  for (const d of drawn) assert.deepEqual(d.lines, vmLines(a, d.id), d.id);
-  assert.deepEqual(drawn.find((d) => d.id === 'drags')!.lines, [['Sample Flexi Cap Fund - Regular Plan - Growth', '0.45', '22.91%', '-5.00%', '-1.15 pp']]);
-  // The empty laggards list in the screen's own words (contributions-table.tsx: "<title>: <emptyText>").
-  assert.equal(drawn.find((d) => d.id === 'laggards')!.empty, 'Laggards: No other line.');
-  for (const f of result.figures) {
-    const [list, row, col] = f.cell.split(':') as [string, string, string];
-    assert.equal(tableOf(inv.slides[f.page - 1]!, C24_NAMES.table(list as 'drags'))!.rows[Number(row)]!.cells[Number(col)]!.text, f.text);
-  }
-  assert.equal(result.figures.length, (3 + 1) * 4);
-  for (const s of inv.slides) { assertContentArea(s); assertLint(s); }
+  const { inv } = await deckOf((p) => renderC24(p, a, opts));
+  assert.deepEqual(inv.slides[0]!.tables.map((t) => t.name), [C24_NAMES.table('contributors'), C24_NAMES.table('laggards')]);
+  for (const id of ['contributors', 'laggards'] as const) if (a.lists.find((l) => l.id === id)!.rows.length > 0) assert.deepEqual(drawn(inv.slides, id), deckLines(a, id));
+  const line = inv.slides[0]!.tables.flatMap((t) => t.rows).find((r) => r.cells[0]!.text.startsWith('Sample Flexi'))!;
+  assert.deepEqual(line.cells.slice(1).map((c) => c.text), ['0.45', '22.91%', '-5.00%', '-1.15%']);
+  assert.equal(line.cells[3]!.runs[0]!.colour, '931621');
 });
 
-test('F1: lists that do not fit one slide continue on a further slide, "(n/N)", never a line dropped', async () => {
+test('F1: a list that does not fit one slide continues on a further slide, "(n/N)", never a line dropped', async () => {
   const scope = structuredClone(family) as ReturnsScopeVM;
   const proto = scope.lists[0]!.rows[0]!;
-  const drags = scope.lists.find((l) => l.id === 'drags')!;
-  drags.rows = Array.from({ length: 30 }, (_x, i) => ({ ...structuredClone(proto), key: `syn-drag-${i}`, label: `Synthetic Drag Fund ${String(i + 1).padStart(2, '0')}` }));
+  scope.lists.find((l) => l.id === 'laggards')!.rows = Array.from({ length: 30 }, (_x, i) => ({ ...structuredClone(proto), key: `syn-${i}`, label: `Synthetic Fund ${String(i + 1).padStart(2, '0')}` }));
   const { inv, result } = await deckOf((p) => renderC24(p, scope, opts));
   assert.ok(result.pages >= 2, `pages ${result.pages}`);
   assert.deepEqual(inv.slides.map((s) => s.shapes.find((o) => o.name === 'chrome title')!.text), inv.slides.map((_s, i) => `CONTRIBUTORS AND LAGGARDS (${i + 1}/${inv.slides.length})`));
-  const drawn = listsDrawn(inv.slides);
-  assert.deepEqual(drawn.map((d) => d.id), ['contributors', 'laggards', 'drags']);
-  for (const d of drawn) assert.deepEqual(d.lines, vmLines(scope, d.id), d.id);
-  const later = inv.slides[1]!.shapes.find((o) => o.name === C24_NAMES.sectionLabel('drags'))!;
-  assert.equal(later.text, 'Drags (continued)');
+  const names = inv.slides.flatMap((s) => tableOf(s, C24_NAMES.table('laggards'))?.rows.map((r) => r.cells[0]!.text).filter((t) => t.startsWith('Synthetic')) ?? []);
+  assert.deepEqual(names, scope.lists.find((l) => l.id === 'laggards')!.rows.map((r) => r.label));
   for (const s of inv.slides) { assertContentArea(s); assertLint(s); }
-});
-
-test('F5: the notes that explain a figure never go to the slide notes; when they do not fit, the lists continue on a further slide', async () => {
-  // Six drags, each contribution explained by its own long note (about 190 characters): six notes cannot share one
-  // two-line footnote, so the drags run over further slides, each slide's footnote holding the notes of its own figures.
-  const scope = structuredClone(family) as ReturnsScopeVM;
-  const proto = scope.lists[0]!.rows[0]!;
-  const drags = scope.lists.find((l) => l.id === 'drags')!;
-  const noteText = (k: number): string => `Synthetic missing-value note ${k}: the contribution of this line is not available because its synthetic XIRR is missing from the supplied data of the test file here.`;
-  drags.rows = Array.from({ length: 6 }, (_x, i) => {
-    const r = structuredClone(proto);
-    r.key = `syn-drag-${i}`;
-    r.label = `Synthetic Drag Fund ${i + 1}`;
-    r.contribution = { ...r.contribution, notes: [`missing-syn-${i}`] };
-    return r;
-  });
-  scope.notes = [...scope.notes, ...drags.rows.map((_r, i) => ({ id: `missing-syn-${i}`, text: noteText(i + 1) }))] as typeof scope.notes;
-  const { inv, result } = await deckOf((p) => renderC24(p, scope, opts));
-  assert.ok(result.pages >= 2, `pages ${result.pages}`);
-  let seen = 0;
-  for (const s of inv.slides) {
-    const f = foot(s);
-    const t = tableOf(s, C24_NAMES.table('drags'));
-    for (const r of t?.rows.slice(1) ?? []) {
-      const k = Number(r.cells[0]!.text.replace('Synthetic Drag Fund ', ''));
-      seen += 1;
-      assert.ok(f.includes(noteText(k)), `slide ${s.index}: the note of drag ${k} is not in its footnote`);
-    }
-    for (let k = 1; k <= 6; k++) assert.ok(!s.notes.includes(noteText(k)), `slide ${s.index}: note ${k} in the slide notes`);
-  }
-  assert.equal(seen, 6);
-});
-
-test('F8: the C-21 title and the C-24 scope placement are marked in the code as house defaults', () => {
-  const src = (f: string): string => readFileSync(new URL(`../../../app/src/exports/pptx/components/${f}`, import.meta.url), 'utf8');
-  /** The comment lines just above the first line that contains `code`. */
-  const commentAbove = (text: string, code: string): string => {
-    const lines = text.split(String.fromCharCode(10));
-    const at = lines.findIndex((l) => l.includes(code));
-    assert.ok(at > 0, code);
-    const out: string[] = [];
-    for (let i = at - 1; i >= 0 && /^\s*(\/\/|\/\*\*|\*)/.test(lines[i]!); i--) out.unshift(lines[i]!.replace(/^\s*(\/\/|\/\*\*|\*\/|\*)/, '').trim());
-    return out.join(' ');
-  };
-  assert.match(commentAbove(src('C-21-holdings-sheet.ts'), 'export const C21_TITLE'), /default awaiting the owner/);
-  assert.match(commentAbove(src('C-24-fund-irr.ts'), '`${scope.pickerLabel}.`'), /default awaiting the owner/);
 });
 
 test('KI-090: a negative contribution is red', async () => {
@@ -201,8 +124,8 @@ test('KI-090: a negative contribution is red', async () => {
   const lag = scope.lists[1]!.rows[0]!;
   lag.contribution = ppFigure(lag.contribution.key, present(-0.72, 'pct', { sources: [], method: 'synthetic' }));
   const { inv } = await deckOf((p) => renderC24(p, scope, opts));
-  const cell = tableOf(inv.slides[0]!, C24_NAMES.table('laggards'))!.rows[1]!.cells[4]!;
-  assert.equal(cell.text, '-0.72 pp');
+  const cell = tableOf(inv.slides[0]!, C24_NAMES.table('laggards'))!.rows[2]!.cells[4]!;
+  assert.equal(cell.text, '-0.72%');
   assert.equal(cell.runs[0]!.colour, '931621');
 });
 

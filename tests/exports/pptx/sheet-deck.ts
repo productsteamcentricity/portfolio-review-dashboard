@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import type { PptxPresentation } from '../../../app/src/exports/pptx/pptxgen-types.ts';
 import { DECK_LAYOUT } from '../../../app/src/exports/pptx/deck.ts';
+import { CONTENT_AREA } from '../../../app/src/exports/pptx/fit.ts';
 import { FONT } from '../../../app/src/exports/pptx/chrome.ts';
 import { postprocessDeck } from '../../../app/src/exports/pptx/postprocess.ts';
 import { lintText, type TextRun } from '../../../app/src/exports/pptx/text-lint.ts';
@@ -27,16 +28,19 @@ export async function deckOf<R>(draw: (pptx: PptxPresentation) => R): Promise<{ 
   return { bytes, inv: await slideInventory(bytes, lib.JSZip), result };
 }
 
-/** §1 and §8 item 4: every object inside x 13 to 947 pt and above the footnote line (y 495 pt), chrome aside. */
+const AREA = CONTENT_AREA;
+const BOTTOM = AREA.y + AREA.h;
+
+/** §1 and §8 item 4: every object inside the content area (CR-0039: fit.ts CONTENT_AREA, 0.10 in at the sides, down to 6.88 in), chrome aside. */
 export function assertContentArea(s: Slide): void {
   for (const o of s.shapes) {
     if (o.name.startsWith('chrome ')) continue;
-    assert.ok(o.x >= 13 - 0.05 && o.x + o.w <= 947 + 0.05, `slide ${s.index}: ${o.name} outside x 13 to 947`);
-    assert.ok(o.y >= 70 - 0.05 && o.y + o.h <= 495 + 0.05, `slide ${s.index}: ${o.name} ends at ${o.y + o.h}, below 495`);
+    assert.ok(o.x >= AREA.x - 0.05 && o.x + o.w <= AREA.x + AREA.w + 0.05, `slide ${s.index}: ${o.name} at ${o.x} to ${o.x + o.w}, outside the content area`);
+    assert.ok(o.y >= 70 - 0.05 && o.y + o.h <= BOTTOM + 0.05, `slide ${s.index}: ${o.name} ends at ${o.y + o.h}, below ${BOTTOM}`);
   }
   for (const t of s.tables) {
     const bottom = t.y + t.rows.reduce((a, r) => a + r.h, 0);
-    assert.ok(bottom <= 495 + 0.05, `slide ${s.index}: table ${t.name} ends at ${bottom}, below the footnote line`);
+    assert.ok(bottom <= BOTTOM + 0.05, `slide ${s.index}: table ${t.name} ends at ${bottom}, below the footnote line`);
   }
 }
 
@@ -49,6 +53,12 @@ export function assertLint(s: Slide): void {
   ];
   assert.deepEqual(lintText(runs), [], `slide ${s.index}`);
 }
+
+/** A cell's or a head's text with its no-break space ("(₹ Cr)") as an ordinary one. */
+export const spaced = (t: string): string => t.replace(/\u00a0/g, () => ' ');
+
+/** The type sizes of a slide's tables, smallest first. */
+export const tableSizes = (s: Slide): number[] => [...new Set(s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.flatMap((c) => c.runs.flatMap((u) => (u.size === null ? [] : [u.size]))))))].sort((a, b) => a - b);
 
 /** The number of merged (rowSpan) cells in a slide's XML and their spans. */
 export function rowSpans(s: Slide): number[] {

@@ -7,9 +7,8 @@
 //     ADVICE_WORDS) pass on both slides of all eight books;
 //   - paging: a page that does not fit (every part ticked and a long analyst edit) continues on further slides, never in a
 //     smaller type, and at most six "Needs attention" items a slide;
-//   - C-45: the funds, categories, pairs and companies are real tables (a:tbl) with the view-model's cells; the opening is
-//     the engine's paragraph; the heat map is C-17's native table on its own slide, or a pointer line when the deck's
-//     Overlap Matrix slide already draws every fund;
+//   - C-45 (CR-0039): ONE slide, one real table (a:tbl) of the categories with their funds' names, the most funds first, the
+//     view-model's figures, a category of two funds or more shaded, and one insight line; no pairs, companies, prose or matrix;
 //   - no rank: with a pack-like rank in every fund's facts, no slide, table or note holds the rank figures;
 //   - the deck: both slides in the Review Only and the With Rebalancing plans, in the full deck and in their sections'
 //     downloads; the earlier cards (C-13, C-14) only when ticked.
@@ -23,15 +22,13 @@ import { runInsights } from '../../../app/src/insights/index.ts';
 import type { PortfolioFacts } from '../../../app/src/insights/facts.ts';
 import { cioDeckPage1, type CioRun, cioPage1VM, cioPage2VM, type CioState, NO_CIO } from '../../../app/src/views/cio-pages-vm.ts';
 import { C44_PER_SLIDE, renderC44 } from '../../../app/src/exports/pptx/components/C-44-portfolio-observations.ts';
-import { C45_MATRIX_TITLE, C45_ON_C17, renderC45 } from '../../../app/src/exports/pptx/components/C-45-funds-same-job.ts';
+import { C45_NAMES, c45Insight, c45Rows, renderC45 } from '../../../app/src/exports/pptx/components/C-45-funds-same-job.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { typeSize } from '../../../app/src/exports/pptx/chrome.ts';
 import { lintText } from '../../../app/src/exports/pptx/text-lint.ts';
 import { ADVICE_WORDS } from '../../../app/src/observations/compose.ts';
 import { buildDeckManifest } from '../../../app/src/exports/pptx/deck-manifest.ts';
-import { buildOverlapVM } from '../../../app/src/views/overlap.ts';
-import { selectOverlap } from '../../../app/src/engine/overlap.ts';
-import { assertContentArea, assertLint, deckOf, MARKER } from './sheet-deck.ts';
+import { assertContentArea, assertLint, deckOf, MARKER, spaced, tableSizes } from './sheet-deck.ts';
 import { cioRunOfState, cioStateOf, createStore, deckInputsOf, type Store } from '../../../app/src/ui/store.ts';
 import { deckPlanOf } from '../../../app/src/views/deck-picker-vm.ts';
 import { nodeWiring } from '../../helpers/node-wiring.ts';
@@ -115,26 +112,45 @@ describe('C-44 Portfolio Observations', () => {
 
 describe('C-45 how many funds do the same job', () => {
   for (const id of ['case-1', 'case-2', 'case-7']) {
-    test(`${id}: the opening, real tables with the view-model's cells, lint and the advice guard`, async () => {
+    test(`${id}: one slide, one table: every category with its funds, the most first; lint and the advice guard`, async () => {
       const r = book(id);
       const vm = cioPage2VM(r)!;
       assert.equal(vm.mode, 'page');
       if (vm.mode !== 'page') return;
-      const { inv, result } = await deckOf((p) => renderC45(p, vm, OPTS, null, C45_ON_C17));
-      assert.equal(result.matrixPages, 0);
-      const opening = inv.slides[0]!.shapes.find((o) => o.name === 'C-45 opening')!;
-      assert.equal(opening.text, vm.opening);
-      const tables = inv.slides.flatMap((s) => s.tables);
-      const funds = tables.filter((t) => t.name === 'C-45 funds table').flatMap((t) => t.rows.slice(1).map((row) => row.cells.map((c) => c.text)));
-      assert.deepEqual(funds, vm.funds.map((f) => [f.label, f.category, f.value, f.share, f.reading]));
-      const pairs = tables.filter((t) => t.name === 'C-45 pairs table').flatMap((t) => t.rows.slice(1).map((row) => row.cells[2]!.text));
-      assert.deepEqual(pairs, vm.pairs.slice(0, 6).map((p) => p.overlap));
-      assert.ok(tables.some((t) => t.name === 'C-45 categories table') && tables.some((t) => t.name === 'C-45 companies table'));
-      assert.ok(inv.slides.some((s) => s.shapes.some((o) => o.name === 'C-45 lines' && o.text.includes(C45_ON_C17))));
-      for (const s of inv.slides) { assertContentArea(s); assertLint(s); assert.doesNotMatch(s.xml, /<p:pic\b/); }
+      const { inv, result } = await deckOf((p) => renderC45(p, vm, OPTS));
+      assert.equal(result.pages, 1);
+      const s = inv.slides[0]!;
+      assert.deepEqual(s.tables.map((t) => t.name), [C45_NAMES.table]);
+      const [head, ...rows] = s.tables[0]!.rows;
+      assert.deepEqual(head!.cells.map((c) => spaced(c.text)), ['Category', 'Number of Funds', 'Fund Names', 'Value (₹ Crore)', 'Share of Equity Funds']);
+      // each category of the view-model once, its figures the view-model's, its funds by name
+      assert.equal(rows.length, vm.categories.length);
+      for (const c of vm.categories) {
+        const row = rows.find((x) => x.cells[0]!.text === c.category)!.cells.map((x) => x.text);
+        assert.deepEqual([row[1], row[3], row[4]], [c.funds, c.value.replace(/^Rs | Cr$/g, ''), c.share]);
+        assert.deepEqual(row[2]!.split(', ').sort(), vm.funds.filter((f) => f.category === c.category).map((f) => f.label).sort());
+      }
+      const counts = rows.map((x) => Number(x.cells[1]!.text));
+      assert.deepEqual(counts, [...counts].sort((a, b) => b - a));
+      rows.forEach((x, i) => assert.equal(x.cells[0]!.fill !== 'FFFFFF', counts[i]! >= 2, `${x.cells[0]!.text} shaded`));
+      assert.ok(s.shapes.some((o) => o.text.endsWith(result.insight)));
+      assert.ok(tableSizes(s)[0]! >= 9);
+      assert.equal(s.notes, '');
+      assertContentArea(s); assertLint(s); assert.doesNotMatch(s.xml, /<p:pic\b/);
       for (const t of textsOf(inv)) assert.doesNotMatch(t, ADVICE_WORDS);
     });
   }
+
+  test('the insight line counts the categories with two funds or more, by hand', () => {
+    const row = (category: string, count: number, value: string, share: string) => ({ category, count, names: [], value, share });
+    const [a, b, c] = [row('Flexi Cap Fund', 3, '2.00', '50.0%'), row('Large Cap Fund', 2, '1.00', '25.0%'), row('Mid Cap Fund', 1, '1.00', '25.0%')];
+    assert.equal(c45Insight([a, b, c]), '2 of the 3 categories hold two or more equity funds that do the same job; Flexi Cap Fund has the most, 3 funds with 50.0% of the equity fund value.');
+    assert.ok(c45Insight([a, c]).startsWith('1 of the 2 categories holds two'));
+    assert.ok(c45Insight([a, b]).startsWith('All 2 categories hold two'));
+    assert.equal(c45Insight([c]), 'No category holds more than one equity fund.');
+    const vm = cioPage2VM(book('case-1'))!;
+    assert.ok(vm.mode === 'page' && c45Rows(vm).reduce((x, r) => x + r.names.length, 0) === vm.funds.length);
+  });
 
   test('the eight books: the advice guard and the lint on every C-45 the engine gives', async () => {
     for (const c of CASES) {
@@ -208,24 +224,5 @@ describe('C-44 and C-45 in the decks of the screen (sweep-1, synthetic)', () => 
     assert.ok(!out.slideIds.includes('C-13') && !out.slideIds.includes('C-14'));
     const sec = await store.exportFrameDeck({ kind: 'section', sectionId: 'portfolio-overview' });
     assert.ok(sec.kind === 'deck' && sec.slideIds.includes('C-44') && sec.slideIds.includes('C-45'), 'both in Portfolio Update (CR-0035)');
-  });
-
-  test('the heat map: C-17\'s native table on its own slide, titled for page 2', async () => {
-    const store = storeOf();
-    const s = store.get();
-    const r = ran(cioRunOfState(s));
-    assert.ok(r && !('why' in r));
-    const vm = cioPage2VM(r)!;
-    assert.equal(vm.mode, 'page');
-    const x = s.lookthrough.result!.scopes.find((sc) => sc.basis.key === 'family')!;
-    const matrix = buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: x.overlap.funds.map((f) => f.index), thresholdPct: 0 }), holdings: s.review!.holdings, unit: s.review!.displayUnit });
-    const { inv, result } = await deckOf((p) => renderC45(p, vm, OPTS, matrix));
-    assert.ok(result.matrixPages >= 1);
-    const mx = inv.slides.slice(result.pages - result.matrixPages);
-    for (const sl of mx) {
-      assert.match(sl.shapes.find((o) => o.name === 'chrome title')!.text, new RegExp(`^${C45_MATRIX_TITLE.toUpperCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
-      assert.ok(sl.tables.some((t) => t.name === 'C-17 matrix'), 'a native table');
-      assert.doesNotMatch(sl.xml, /<p:pic\b/);
-    }
   });
 });

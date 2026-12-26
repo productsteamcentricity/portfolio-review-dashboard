@@ -75,7 +75,7 @@ export function renderC45(pptx: PptxPresentation, source: CioPage2VM, opts: C45O
   });
   // the family needs no scope label (the brief, 3.6); a client's or a distributor's deck names it
   const lead = observationLead(opts.scopeLabel, opts.asOnText).filter((s) => s !== 'Family.');
-  const footnote = clientFootnote([...lead, 'Categories with two or more funds are shaded.'], measure).text;
+  const footnote = clientFootnote([...lead, rows.some((r) => r.count >= 2) ? 'Categories with two or more funds are shaded.' : ''], measure).text;
   table.pages.forEach((page, p) => {
     const slide = chromeSlide(pptx, { title: C45_TITLE, page: p + 1, pages: table.pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote });
     const rowH = pageHeights(page);

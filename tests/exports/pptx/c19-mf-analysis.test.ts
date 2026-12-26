@@ -1,7 +1,8 @@
 // covers: E-63 U-30 E-12 KI-053
-// C-18 and C-19, section 5's MF Analysis on slides (W-181): each slide prints the view-model (views/mfa-vm.ts `slides`) cell
-// for cell, green and red as on the screen; a long name wraps and is never cut; many funds page ten to a slide with the
-// universe and benchmark rows on each; the age-gate line is in C-19's footnote; a book with no equity fund has no view.
+// C-18 and C-19, section 5's MF Analysis on slides (W-181): each prints the view-model (views/mfa-vm.ts `slides`) cell
+// for cell, green and red as on the screen. CR-0039: C-19 is ONE slide, every fund in one table with its category, the
+// benchmarks in a block at the bottom, no row of a category's average; a long name wraps and is never cut; the age-gate line is
+// in the footnote; a book with no equity fund has no view.
 // Figures hand-worked from an invented risk table (names invented):
 //   Flexi Cap universe of four funds: beta (0.9 + 1.1 + 1.0 + 0.8) / 4 = 0.95; SD (12 + 14 + 13 + 11) / 4 = 12.50;
 //   alpha (2 + 0 + 1 + 3) / 4 = 1.50; Sortino (1.5 + 1.0 + 1.2 + 2.0) / 4 = 1.425 -> 1.43; Sharpe (1.0 + 0.6 + 0.8 + 1.2) / 4 = 0.90; down capture
@@ -16,13 +17,13 @@ import assert from 'node:assert/strict';
 import type { Holding } from '../../../app/src/model/holding.ts';
 import type { HoldingId } from '../../../app/src/model/ids.ts';
 import { mfAnalysis, type MfRiskTable } from '../../../app/src/engine/mf-analysis.ts';
-import { buildMfaVM, LEGEND, SLIDE_COLS, type MfaVM } from '../../../app/src/views/mfa-vm.ts';
+import { buildMfaVM, type MfaVM } from '../../../app/src/views/mfa-vm.ts';
 import { C18_NAMES, renderC18 } from '../../../app/src/exports/pptx/components/C-18-mf-overview.ts';
-import { C19_NAMES, renderC19 } from '../../../app/src/exports/pptx/components/C-19-mf-analysis.ts';
+import { C19_LEGEND, C19_NAMES, C19_WEIGHT, renderC19 } from '../../../app/src/exports/pptx/components/C-19-mf-analysis.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { colour } from '../../../app/src/exports/pptx/chrome.ts';
 import type { Slide } from '../../helpers/slide-inventory.ts';
-import { assertContentArea, assertLint, deckOf } from './sheet-deck.ts';
+import { assertContentArea, assertLint, deckOf, spaced, tableSizes } from './sheet-deck.ts';
 
 let n = 0;
 function h(name: string, cmv: number, o: { cat?: string; key?: string } = {}): Holding {
@@ -73,18 +74,21 @@ describe('C-18 and C-19: the MF Analysis slides', () => {
     assertContentArea(s);
     assertLint(s);
     const t = texts(s, C19_NAMES.table);
-    assert.deepEqual(t[0], [...SLIDE_COLS]);
-    assert.deepEqual(t.slice(1), cat.pages[0]!.map((r) => r.cells.map((c) => c.text)));
+    assert.deepEqual(t[0]!.map(spaced), ['Fund', 'Category', 'CMV (₹ Crore)', 'Wt %', 'Beta', 'SD (Ann.)', 'Alpha', 'Sortino', 'Sharpe', 'Down Cap.', '3Y Roll.']);
+    assert.deepEqual(t.slice(1), [
+      ['Kappa Flexi Cap Fund-Reg(G)', 'Flexi Cap Fund', '0.60', '50.00%', '0.90', '12.00', '2.00', '1.50', '1.00', '85.00', '15.00%'],
+      ['Lambda Flexi Cap Fund-Reg(G)', 'Flexi Cap Fund', '0.40', '33.33%', '1.10', '14.00', '0.00', '1.00', '0.60', '105.00', '11.00%'],
+      ['Nu Flexi Cap Fund-Reg(G)', 'Flexi Cap Fund', '0.20', '16.67%', 'NA', 'NA', 'NA', 'NA', 'NA', 'NA', 'NA'],
+      ['Nifty 500 - TRI', 'Benchmark', '-', '-', '1.00', '14.47', '-', '0.74', '0.59', '100.00', '16.07%'],
+    ]);
     const tbl = table(s, C19_NAMES.table);
-    cat.pages[0]!.forEach((r, i) => r.cells.forEach((c, ci) => {
-      if (c.tone) assert.equal(tbl.rows[i + 1]!.cells[ci]!.runs[0]!.colour, c.tone === 'g' ? colour('positive') : colour('negative'), `row ${i + 1} cell ${ci + 1}`);
+    cat.pages[0]!.filter((r) => r.kind === 'fund').forEach((r, i) => r.cells.forEach((c, ci) => {
+      if (c.tone) assert.equal(tbl.rows[i + 1]!.cells[ci + 1]!.runs[0]!.colour, c.tone === 'g' ? colour('positive') : colour('negative'), `row ${i + 1} cell ${ci + 2}`);
     }));
-    assert.equal(tbl.rows[3]!.cells[3]!.runs[0]!.colour, colour('positive'), 'Kappa beta is green');
-    assert.equal(tbl.rows[4]!.cells[3]!.runs[0]!.colour, colour('negative'), 'Lambda beta is red');
-    assert.equal(s.shapes.find((x) => x.name === 'chrome title')!.text, 'MUTUAL FUND ANALYSIS: FLEXI CAP FUND');
-    const foot = s.shapes.find((x) => x.name === 'chrome footnote')!.text;
-    assert.ok(foot.includes(LEGEND) && foot.includes(vm.age!), foot);
-    assert.equal(s.shapes.find((x) => x.name === C19_NAMES.sub)!.text, cat.sub);
+    assert.equal(tbl.rows[1]!.cells[4]!.runs[0]!.colour, colour('positive'), 'Kappa beta is green');
+    assert.equal(tbl.rows[2]!.cells[4]!.runs[0]!.colour, colour('negative'), 'Lambda beta is red');
+    assert.equal(s.shapes.find((x) => x.name === 'chrome title')!.text, 'MUTUAL FUND ANALYSIS: EQUITY FUNDS');
+    assert.equal(s.shapes.find((x) => x.name === 'chrome footnote')!.text, `Portfolio as on 30 Sep 2026. Risk ratios as on 30 Nov 2026. ${C19_LEGEND} ${C19_WEIGHT} NA: not available. ${vm.age!}`);
   });
 
   test('C-18: tiles, the category table largest first with the total, one bar per category', async () => {
@@ -107,26 +111,25 @@ describe('C-18 and C-19: the MF Analysis slides', () => {
     assert.ok(foot.startsWith('Family. *Equity Mutual Funds only. CMV in ₹ Crore. As on 30 Sep 2026. Risk ratios as on 30 Nov 2026. 3Y Rolling from NAV data (30 Nov 2021 to 30 Nov 2026).'), foot);
   });
 
-  test('many funds and long names: ten funds a slide, the universe and benchmark rows on each, a wrapped name never cut', async () => {
+  test('CR-0039: 25 funds of two categories on one slide, each benchmark once, no average row; a wrapped name never cut', async () => {
     const long = 'Kappa Flexi Cap Fund of the Very Long Invented Name Series With Many Words For Wrapping Across Several Lines In Its Cell-Reg(G)';
-    const hs = [h(long, 1), ...Array.from({ length: 24 }, (_, i) => h(`Invented Flexi Cap Fund Series${101 + i}-Reg(G)`, 0.1 + i / 100))];
+    const hs = [h(long, 1), ...Array.from({ length: 22 }, (_, i) => h(`Invented Flexi Cap Fund Series${101 + i}-Reg(G)`, 0.1 + i / 100)), ...['Omicron', 'Rho'].map((x) => h(`${x} Large Cap Fund-Reg(G)`, 0.5, { cat: 'Large Cap Fund' }))];
     const vm = present(vmOf(hs));
-    const cat = vm.slides.c19[0]!;
-    assert.equal(cat.pages.length, 3);
+    assert.equal(vm.slides.c19.length, 2);
     const { inv, result } = await deckOf((pptx) => renderC19(pptx, vm.slides.c19, { ...opts, ageLine: vm.age }));
-    assert.ok(result.pages >= 3, `${result.pages} slides`);
-    const funds = inv.slides.flatMap((s) => texts(s, C19_NAMES.table).slice(1).filter((r) => r[0] !== cat.pages[0]![0]!.cells[0]!.text && r[0] !== 'Nifty 500 - TRI').map((r) => r[0]));
-    assert.deepEqual(funds, hs.map((x) => x.instrumentName), 'every fund once, in order');
-    inv.slides.forEach((s, i) => {
-      assertContentArea(s);
-      assertLint(s);
-      const t = texts(s, C19_NAMES.table);
-      assert.deepEqual(t[0], [...SLIDE_COLS]);
-      assert.ok(t.filter((r) => /^Universe Avg/.test(r[0]!)).length <= 1 && t.length - 1 <= 12, `slide ${i + 1}: ${t.length - 1} rows`);
-    });
-    const first = table(inv.slides[0]!, C19_NAMES.table);
-    const longRow = first.rows.find((r) => r.cells[0]!.text === long)!;
-    assert.ok(longRow.h > first.rows[1]!.h * 1.5, 'the long name takes more than one line');
+    assert.equal(result.pages, 1);
+    const s = inv.slides[0]!;
+    assertContentArea(s);
+    assertLint(s);
+    const names = texts(s, C19_NAMES.table).slice(1).map((r) => r[0]!);
+    const funds = names.filter((x) => /-Reg\(G\)$/.test(x));
+    assert.deepEqual([...funds].sort(), hs.map((x) => x.instrumentName).sort(), 'every fund once');
+    const marks = names.slice(funds.length);
+    assert.ok(marks.length >= 1 && marks.every((x) => / - TRI$/.test(x)) && new Set(marks).size === marks.length, marks.join(' | '));
+    assert.ok(names.every((x) => !/^Universe Avg/.test(x)));
+    assert.ok(tableSizes(s)[0]! >= 9);
+    const tbl = table(s, C19_NAMES.table);
+    assert.ok(tbl.rows.find((r) => r.cells[0]!.text === long)!.h > tbl.rows[2]!.h * 1.3, 'the long name takes more than one line');
   });
 
   test('no equity mutual fund: no view (the plan lists C-18 and C-19 as absent); no category: no C-19 slide', async () => {

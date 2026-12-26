@@ -1,6 +1,6 @@
 // covers: E-57 DA-23 D214 M9 (ticket item 1)
 // W-187 item 1 (D214): C-21 in the FAMILY deck. Every client's holdings sheet, one after the other in section 5's order
-// (largest market value first, the live deck's order), each paged on its own with its client's label as the section label,
+// (largest market value first, the live deck's order), each paged on its own with its client's label in the title (CR-0039),
 // the figures those of section 5's view-model. The picker lists Holdings once for the family with the number of clients.
 // A family of 30 clients and 600 holdings still builds (time and slides measured and printed).
 
@@ -18,7 +18,8 @@ import type { BookRow } from '../../fixtures/make-books.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import { deckPlanOf, noteC21Family } from '../../../app/src/views/deck-picker-vm.ts';
 import { buildHoldingsVM } from '../../../app/src/views/holdings.ts';
-import { displayText } from '../../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
+import { figureText } from '../../../app/src/exports/pptx/client-table.ts';
+import { C21_NAMES } from '../../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
 
 const lib = loadPptxGenJS();
 const CR = 10_000_000;
@@ -37,8 +38,9 @@ function storeWith(rows: readonly BookRow[], id: string): Store {
 }
 
 const holdingsSlides = async (bytes: Uint8Array): Promise<Slide[]> =>
-  (await slideInventory(bytes, lib.JSZip)).slides.filter((s) => s.shapes.some((o) => o.name === 'C-21 section label'));
-const labelOf = (s: Slide): string => s.shapes.find((o) => o.name === 'C-21 section label')!.text;
+  (await slideInventory(bytes, lib.JSZip)).slides.filter((s) => s.tables.some((t) => t.name === C21_NAMES.table));
+/** The client a slide names, in the title's capitals. */
+const labelOf = (s: Slide): string => s.shapes.find((o) => o.name === 'chrome title')!.text.replace('PORTFOLIO HOLDINGS: ', '').replace(/ \(\d+\/\d+\)$/, '');
 
 async function familyHoldings(store: Store): Promise<{ slides: Slide[]; ids: string[] }> {
   const out = await store.exportFrameDeck({ kind: 'section', sectionId: 'holdings-performance' });
@@ -68,7 +70,7 @@ test('W-187: three clients, the family deck: each client\'s sheet in section 5\'
   assert.ok(ids.indexOf('C-21') >= 0 && (ids.indexOf('C-22') < 0 || ids.indexOf('C-21') < ids.indexOf('C-22')));
   const vm = buildHoldingsVM(s.review!, { returns: null, deck: true });
   assert.deepEqual(vm.clients.map((c) => c.title), ['Gamma Client', 'Alpha Client', 'Beta Client']);
-  assert.deepEqual(slides.map(labelOf), vm.clients.map((c) => c.title));
+  assert.deepEqual(slides.map(labelOf), vm.clients.map((c) => c.title.toUpperCase()));
   // Each slide's last table row is its client's Grand Total, cell for cell the view-model's text.
   slides.forEach((sl, i) => {
     const t = sl.tables[0]!;
@@ -76,13 +78,13 @@ test('W-187: three clients, the family deck: each client\'s sheet in section 5\'
     const grand = vm.clients[i]!.rows.find((r) => r.level === 'grand')!;
     const numeric = vm.columns.filter((c) => c.id !== 'name' && c.id !== 'purchaseDate' && c.id !== 'distributor');
     const at = (id: string): number => vm.columns.findIndex((c) => c.id === id);
-    for (const c of numeric) assert.equal(last[at(c.id)], displayText(grand.cells[c.id as 'cmv']), `${vm.clients[i]!.title} ${c.id}`);
+    for (const c of numeric) assert.equal(last[at(c.id)], figureText(grand.cells[c.id as 'cmv']), `${vm.clients[i]!.title} ${c.id}`);
   });
   // No client id on a slide: the ids are per-review keys; the labels are the file's (or the analyst's).
   for (const c of vm.clients) for (const sl of slides) assert.ok(!sl.xml.includes(`>${c.key}<`), 'no client id printed');
 });
 
-test('W-187: an analyst\'s client label replaces the file\'s on the family deck\'s section label', async () => {
+test('W-187: an analyst\'s client label replaces the file\'s on the family deck\'s titles', async () => {
   const rows: BookRow[] = [
     bookRow({ client: 'Alpha Client', name: 'Alpha Equity Fund', asset: 'Equity', mv: 2 * CR }),
     bookRow({ client: 'Beta Client', name: 'Beta Equity Fund', asset: 'Equity', mv: 1 * CR }),
@@ -92,7 +94,7 @@ test('W-187: an analyst\'s client label replaces the file\'s on the family deck\
   store.dispatch({ type: 'client-label', clientId: id, label: 'Second Client' });
   acknowledgeAllCatalogue(store);
   const { slides } = await familyHoldings(store);
-  assert.deepEqual(slides.map(labelOf), ['Alpha Client', 'Second Client']);
+  assert.deepEqual(slides.map(labelOf), ['ALPHA CLIENT', 'SECOND CLIENT']);
 });
 
 test('W-187: 30 clients and 600 holdings: the family deck builds; every client once, in order, each paged on its own', async () => {
@@ -110,10 +112,10 @@ test('W-187: 30 clients and 600 holdings: the family deck builds; every client o
   const t2 = performance.now();
   const vm = buildHoldingsVM(store.get().review!, { returns: null, deck: true });
   assert.equal(vm.clients.length, 30);
-  // Every client in section 5's order (each client's pages together); a continuation page reads "(continued)".
+  // Every client in section 5's order (each client's pages together).
   const order: string[] = [];
-  for (const sl of slides) { const l = labelOf(sl).replace(/ \(continued\)$/, ''); if (order[order.length - 1] !== l) order.push(l); }
-  assert.deepEqual(order, vm.clients.map((c) => c.title));
+  for (const sl of slides) { const l = labelOf(sl); if (order[order.length - 1] !== l) order.push(l); }
+  assert.deepEqual(order, vm.clients.map((c) => c.title.toUpperCase()));
   const items = slides.reduce((a, sl) => a + sl.tables[0]!.rows.filter((r) => /^Synthetic Scheme/.test(r.cells[0]!.text)).length, 0);
   assert.equal(items, 600, 'every holding printed once');
   console.log(`W-187 measure: 30 clients, 600 holdings: review ${Math.round(t1 - t0)} ms, holdings section deck ${Math.round(t2 - t1)} ms, ${slides.length} holdings slides`);
