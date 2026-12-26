@@ -144,6 +144,8 @@ export type PptxChartOptions = {
   barDir?: 'col' | 'bar';
   /** The gap between two slots, in percent of a bar's width. */
   barGapWidthPct?: number;
+  /** Where a pie's or a doughnut's first slice starts, in degrees clockwise from 12 o'clock. */
+  firstSliceAng?: number;
   /** The hole of a doughnut, in percent of its diameter. */
   holeSize?: number;
   barGrouping?: 'clustered' | 'stacked' | 'percentStacked';
@@ -162,6 +164,8 @@ export type PptxChartOptions = {
   catAxisLabelFontFace?: string;
   catAxisLabelFontSize?: number;
   catAxisLabelColor?: string;
+  /** 'maxMin' puts a bar chart's first category at the top. */
+  catAxisOrientation?: 'minMax' | 'maxMin';
   catAxisLineShow?: boolean;
   catAxisLineColor?: string;
   /**

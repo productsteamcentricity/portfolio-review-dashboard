@@ -17,7 +17,8 @@ import { flowBlocks, type FlowBlock } from '../paginate.ts';
 import { addOverflow, C21_LAYOUT, headerCell, measuredRowHeight, noteBoxHeight, tableBorders, xmlSafeCopy } from './C-21-holdings-sheet.ts';
 import { FLOW_LAYOUT, MAX_NOTE_BOX, placeLevel } from './C-15-analytics-equity.ts';
 import { uploadLevels, uploadPageDetails, type UploadItem } from '../../upload-marks.ts';
-import { observationLead } from './C-13-observations-narrative.ts';
+import { xmlSafe } from '../postprocess.ts';
+import { plainReading } from '../deck-notes.ts';
 import { renderC17 } from './C-17-overlap-matrix.ts';
 import type { OverlapVM } from '../../../views/overlap-vm.ts';
 import { CIO_PAGE2_TITLE, type CioPage2VM } from '../../../views/cio-pages-vm.ts';
@@ -36,7 +37,7 @@ export const C45_SIZES = { dense: false, roles: { 'C-45 opening': 'body', 'C-45 
 
 type Row = string[];
 const BLOCKS = {
-  funds: { label: 'Equity funds', head: ['Fund', 'Category', 'Value', 'Share', 'Reading'], w: [0.31, 0.2, 0.15, 0.1, 0.24] },
+  funds: { label: 'Equity funds', head: ['Fund', 'Category', 'Value', 'Share', 'View'], w: [0.31, 0.2, 0.15, 0.1, 0.24] },
   categories: { label: 'Categories', head: ['Category', 'Funds', 'Value', 'Share of equity funds'], w: [0.42, 0.13, 0.2, 0.25] },
   pairs: { label: 'Closest pairs', head: ['Fund', 'Fund', 'Overlap', 'Companies in common'], w: [0.33, 0.33, 0.14, 0.2] },
   companies: { label: 'Companies held through the most funds', head: ['Company', 'Funds', 'Exposure'], w: [0.55, 0.15, 0.3] },
@@ -55,18 +56,19 @@ export function c45Included(vm: CioPage2VM | null | undefined): vm is Extract<Ci
 
 export function renderC45(pptx: PptxPresentation, source: CioPage2VM, opts: C45Options, matrix?: OverlapVM | null, matrixLine: string | null = null): C45Result {
   if (!c45Included(source)) throw new Error('C-45: the portfolio has too few equity funds for the page');
-  const vm = xmlSafeCopy(source);
+  const whole = xmlSafeCopy(source);
+  const vm = { ...whole, opening: plainReading(whole.opening) };
   const { measure } = opts;
   const L = C45_LAYOUT;
   const margin = C21_LAYOUT.table.margin[3] as number;
   const colW = Math.min(...FLOW_LAYOUT.columns.map((c) => c.w));
   const widths = (id: BlockId, w: number): number[] => BLOCKS[id].w.map((f) => f * w);
   const rowsOf: Record<BlockId, Row[]> = {
-    funds: vm.funds.map((f) => [f.label, f.category, f.value, f.share, f.reading]),
+    funds: vm.funds.map((f) => [f.label, f.category, f.value, f.share, plainReading(f.reading)]),
     categories: vm.categories.map((c) => [c.category, c.funds, c.value, c.share]),
     pairs: vm.pairs.slice(0, C45_TOP).map((p) => [p.a, p.b, p.overlap, p.common]),
     companies: vm.companies.slice(0, C45_TOP).map((c) => [c.label, c.funds, c.value]),
-    lines: [...vm.lines.map((l) => [l.text]), ...(matrixLine ? [[matrixLine]] : [])],
+    lines: [...vm.lines.map((l) => [plainReading(l.text)]), ...(matrixLine ? [[matrixLine]] : [])],
   };
   const height = (id: BlockId, row: Row, bold: boolean): number => {
     const w = widths(id, colW);
@@ -76,7 +78,7 @@ export function renderC45(pptx: PptxPresentation, source: CioPage2VM, opts: C45O
     id, labelH: FLOW_LAYOUT.labelH, headerH: BLOCKS[id].head.length > 0 ? height(id, [...BLOCKS[id].head], true) : 0,
     rows: rowsOf[id], heights: rowsOf[id].map((r) => height(id, r, false)),
   }));
-  const notes = observationLead(opts.scopeLabel, opts.asOnText);
+  const notes = opts.asOnText ? [`Portfolio as on ${xmlSafe(opts.asOnText)}.`] : [];
   // W-205 round 3 (W-74c): a slide that prints a figure read from an uploaded statement carries the line on the slide itself;
   // the CIO pages read the look-through throughout, so the line prints whenever the scope has such a holding (DEFAULT AWAITING
   // THE OWNER). The forms of uploadLevels in order, the first whose box fits the notes' room.

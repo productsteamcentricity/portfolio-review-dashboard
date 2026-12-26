@@ -1,45 +1,44 @@
-// C-11 amc-allocation (deck-design-system.md §4; parity rows E-55, DA-18; deck A slide 18): each fund house's share of the
-// scope's mutual-fund book as section 2 shows it (views/amc.ts buildAmcVM on the engine's AmcConcentration), largest first,
-// then the line "AMC not given", then the total; a bar per house, a line at the cap (`amc_cap_pct`, 20%) and the houses above
-// the cap in red, with their words ("Above the cap") beside them so a breach is told by text, not by colour alone. The cap
-// is tested on the family only (OD-1, the owner's ruling of 3 Dec 2026): a client's or an adviser's scope shows its shares
-// with no cap line, no cap column and no red bar, and says so (the view-model's sentence). "Above the cap" is the view-model's
-// verdict: strictly above (the engine's `computeAmc`, tolerance 1e-9), so a share of exactly 20.00% is within it.
-// Included when the scope's book has at least one house row. Every figure is the view-model's; the only arithmetic is the bar
-// lengths (each share over the longest bar's scale, the larger of the largest share and the cap).
-//
-// Defaults awaiting the owner: the bars drawn as shapes in a table column (no native chart: the deck draws pies only); the
-// column widths; the title.
+// C-11 amc-allocation (CR-0038, to the client-ready deck's AMC Allocation slide): each fund house's share of the scope's
+// mutual-fund book as section 2 shows it (views/amc.ts buildAmcVM on the engine's AmcConcentration), as ONE native bar chart over the
+// full width, largest first, the line "AMC not given" among them; the houses above the cap in red, and named by the insight line and
+// the footnote, so a breach is told by text, not by colour alone. The cap is the view-model's (`vm.cap`), never a number of this
+// file, and is tested on the family only (OD-1, the owner's ruling of 3 Dec 2026): another scope shows its shares with no cap.
+// "Above the cap" is the view-model's verdict: strictly above, so a share of exactly the cap is within it.
+// Included when the scope's book has at least one house row. Every figure is the view-model's; nothing is computed here.
 
-import type { AmcRowVM, AmcVM } from '../../../views/overlap-vm.ts';
-import { amcBookSentence, deckCapSentence } from '../../../views/amc.ts';
-import { unitHeader, unitName } from '../../../views/format.ts';
-import { displayText } from './C-21-holdings-sheet.ts';
+import type { AmcVM } from '../../../views/overlap-vm.ts';
+import { unitName } from '../../../views/format.ts';
 import type { PptxPresentation } from '../pptxgen-types.ts';
-import type { Logo } from '../chrome.ts';
+import { chromeSlide, type Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
+import type { BarLabels, BarRepair, ChartLabels } from '../postprocess.ts';
+import { deckFootnote, plainFigure, plainInsight, plainNote, staleSentence } from '../deck-notes.ts';
+import { FIT, fitChart } from '../fit.ts';
+import { addChartPanel, addInsightLine, addNativeChart, insightLineHeight } from '../native-objects.ts';
+import type { Box } from '../units.ts';
 import { xmlSafeCopy } from './C-21-holdings-sheet.ts';
-import { renderFlow, sentence, type FlowResult, type FlowRow, type FlowTable } from './C-15-analytics-equity.ts';
 
 export const C11_ID = 'C-11';
-/** The slide title (deck A's "AMC allocation"): a default awaiting the owner. */
-export const C11_TITLE = 'AMC Allocation';
+export const C11_TITLE = 'AMC Allocation (Across Mutual Funds)';
 
-/**
- * Declarations read by the tests only (nothing drawn changes). Text boxes a slide (§8 item 7; decision D10, the Moderator's
- * decision under the owner's delegation of 10 Dec 2026, he can overturn it): the largest count in the AC-20 test decks
- * (title, footnote, preview marker, the table label). Layering (§8 item 5), by shape role (bars are numbered per row): the
- * cap line is drawn across the house bars by design; it lies over them, not inside them. With no cap line (a client's or
- * an adviser's scope) the declaration is unused.
- */
+/** Points. `textBoxBudget`, `layering`: read by the tests only (title, footnote, preview marker, the insight). */
 export const C11_LAYOUT = {
-  textBoxBudget: 5, // W-187: and the insight's text box
-  layering: [{ under: 'C-11 houses bar N', over: ['C-11 cap line'], contained: false }, { under: 'C-11 insight', over: ['C-11 insight bar', 'C-11 insight text'], contained: true }],
+  area: { x: 13, y: 73.4, w: 934, h: 421.6 } as Box,
+  gap: 8,
+  /** The chart inside its panel. */
+  pad: { x: 11, y: 7 },
+  textBoxBudget: 4,
+  layering: [{ under: 'C-11 panel', over: ['C-11 chart', 'C-11 chart N'], contained: true }],
 } as const;
 
-/** Column widths in points: with the cap column (family) and without it. Defaults awaiting the owner. */
-export const C11_COLUMNS = { tested: [140, 45, 58, 58, 72, 80], untested: [170, 50, 65, 65, 103] } as const;
+/** Notes of the screen's table the slide says in its own words, or that explain a total it does not print. */
+const SAID_HERE: ReadonlySet<string> = new Set(['book-def', 'excluded-negative', 'amc-rounding', 'outside-book']);
+/** The labels' decimals: two, or more where the view-model prints more so that a share reads on its side of the cap. */
+const labelFormatOf = (texts: readonly string[]): string => `0.${'0'.repeat(Math.max(2, ...texts.map((t) => /\.(\d+)%$/.exec(t)?.[1]?.length ?? 0)))}"%"`;
+
+/** The most houses on one slide: a bar's slot holds its name at the least label size. */
+export const c11HousesPerSlide = (chartH: number): number => Math.floor((chartH * 0.92) / (FIT.chart.min * FIT.leading));
 
 /** Whether the slide exists: the scope's mutual-fund book has a house (or the "AMC not given" line). */
 export function c11Included(vm: AmcVM | null | undefined): boolean {
@@ -47,58 +46,59 @@ export function c11Included(vm: AmcVM | null | undefined): boolean {
 }
 
 export type C11Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string; asOnText: string | null; /** W-187: views/insights.ts amcInsight */ insight?: string | null };
+export type C11Figure = { key: string; page: number; row: number; text: string };
+export type C11Result = { pages: number; overflowNotes: string[]; figures: C11Figure[]; charts: Array<ChartLabels | BarLabels | BarRepair>; footnotes: string[]; insight: { page: number } | null };
 
-export function renderC11(pptx: PptxPresentation, source: AmcVM, opts: C11Options): FlowResult {
+export function renderC11(pptx: PptxPresentation, source: AmcVM, opts: C11Options): C11Result {
   if (!c11Included(source)) throw new Error('C-11: the scope has no mutual-fund book');
   const vm = xmlSafeCopy(source);
+  const { measure } = opts;
+  const L = C11_LAYOUT;
   const tested = vm.cap.tested && vm.cap.pct !== null && vm.cap.text !== null;
-  const value = (r: AmcRowVM): number => (r.pct.shown.kind === 'value' ? r.pct.shown.v : 0);
-  // Laying out the bars: the scale is the larger of the largest share and the cap, so the cap line sits inside the column.
-  const scale = Math.max(...vm.rows.map(value), tested ? (vm.cap.pct as number) : 0);
-  const barOf = (r: AmcRowVM): number | null => (scale > 0 && value(r) > 0 ? (value(r) / scale) * 100 : null);
-  const row = (r: AmcRowVM, total: boolean): FlowRow => ({
-    key: r.key, total,
-    cells: [{ text: r.name }, { text: String(r.holdingCount) }, { figure: r.cr }, { figure: r.pct }, ...(tested ? [{ text: r.capText ?? '' }] : [])],
-    bar: total ? null : barOf(r), barColour: r.capStatus === 'above' ? 'negative' : 'gold',
-  });
-  const u = unitHeader(vm.meta.unit);
-  const table: FlowTable = {
-    id: 'houses', label: 'Fund houses, shares of the mutual-fund book',
-    heads: ['Fund house', 'Holdings', u, 'Share', ...(tested ? ['Cap'] : [])],
-    colW: [...(tested ? C11_COLUMNS.tested : C11_COLUMNS.untested)],
-    rows: [...vm.rows.map((r) => row(r, false)), ...(vm.total ? [row(vm.total, true)] : [])],
-    bars: true,
-    capLine: tested && scale > 0 ? { at: (vm.cap.pct as number) / scale, name: 'cap line' } : null,
-  };
-  return renderFlow(pptx, {
-    id: C11_ID, title: C11_TITLE, tables: [table],
-    lead: [
-      sentence(opts.scopeLabel), ...(opts.asOnText ? [`Portfolio as on ${opts.asOnText}.`] : []), deckCapSentence(vm.capSentence),
-      ...(tested ? [`The vertical line marks the ${vm.cap.text as string} cap; a red bar is a house above it.`] : []),
-      `${amcBookSentence(vm)}.`,
-      ...bookEdges(vm),
-      tested ? `Each bar runs from 0 to the larger of the largest share and the ${vm.cap.text as string} cap.` : 'Each bar runs from 0 to the largest share.',
-    ],
-    general: [],
-    notes: vm.notes,
-    logo: opts.logo, measure: opts.measure, previewMarker: opts.previewMarker, insight: opts.insight ?? null,
-  });
+  const insight = opts.insight ? plainInsight(opts.insight) : null;
+  const insightH = insight ? insightLineHeight(insight, L.area.w, measure) : 0;
+  const panel: Box = { ...L.area, h: L.area.h - (insight ? insightH + L.gap : 0) };
+  const box: Box = { x: panel.x + L.pad.x, y: panel.y + L.pad.y, w: panel.w - 2 * L.pad.x, h: panel.h - 2 * L.pad.y };
+  const bars = vm.rows.flatMap((r) => (r.kind !== 'total' && r.pct.shown.kind === 'value' ? [{ r, v: r.pct.shown.v }] : []));
+  const unknown = vm.rows.filter((r) => r.kind !== 'total' && r.pct.shown.kind !== 'value');
+  if (bars.length === 0) throw new Error('C-11: no fund house has a share to draw');
+  const pages = Math.ceil(bars.length / c11HousesPerSlide(box.h));
+  const each = Math.ceil(bars.length / pages);
+  const above = vm.rows.filter((r) => r.capStatus === 'above');
+  const foot = deckFootnote([
+    'Weights normalised to the Mutual Fund book (100%).',
+    tested ? `Per-AMC cap = ${vm.cap.text as string}; ${above.length > 0 ? 'breaches shown in red' : 'no fund house is above it'}.` : null,
+    opts.asOnText ? `Portfolio as on ${opts.asOnText}.` : null,
+    unknown.length > 0 ? `Not drawn, no share known: ${unknown.map((r) => r.name).join(', ')}.` : null,
+    ...bookEdges(vm),
+    ...vm.notes.filter((x) => !SAID_HERE.has(x.id)).map((x) => plainNote(x.text)),
+    staleSentence(bars.map((b) => b.r.pct)),
+  ], measure);
+  const figures: C11Figure[] = [];
+  const charts: C11Result['charts'] = [];
+  for (let p = 0; p < pages; p++) {
+    const mine = bars.slice(p * each, (p + 1) * each);
+    const slide = chromeSlide(pptx, { title: C11_TITLE, page: p + 1, pages, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+    addChartPanel(slide, panel, 'outlined', `${C11_ID} panel`);
+    const categories = mine.map((b) => b.r.name);
+    const { labelSize } = fitChart({ direction: 'bar', categories, dataLabels: ['100.00%'] }, box, measure);
+    charts.push(addNativeChart(slide, {
+      kind: 'bar', objectName: pages === 1 ? `${C11_ID} chart` : `${C11_ID} chart ${p + 1}`, altText: 'Bar chart of the share of each fund house in the mutual fund book, in percent', box,
+      categories, series: [{ name: '% of mutual fund book', values: mine.map((b) => b.v) }], labelSize, labelFormat: labelFormatOf(mine.map((b) => b.r.pct.display.text)), alerts: mine.flatMap((b, i) => (b.r.capStatus === 'above' ? [i] : [])),
+    }));
+    mine.forEach((b, i) => figures.push({ key: b.r.pct.key, page: p + 1, row: p * each + i + 1, text: plainFigure(b.r.pct) }));
+    if (insight) addInsightLine(slide, { x: L.area.x, y: panel.y + panel.h + L.gap, w: L.area.w, h: insightH }, insight, C11_ID);
+  }
+  return { pages, overflowNotes: foot.dropped, figures, charts, footnotes: Array.from({ length: pages }, () => foot.text), insight: insight ? { page: pages } : null };
 }
 
-/**
- * W-62b follow-up 1: what the book leaves out, in the screen's words (amc-table.tsx) with the view-model's own figures: the
- * mutual-fund rows of negative value left out of the book and of every share, and the holdings outside the book. Protected
- * (they say what the shares are of); nothing when neither exists.
- */
+/** What the book leaves out, by count: the mutual-fund rows of negative value and the holdings that are no mutual fund. */
 export function bookEdges(vm: AmcVM): string[] {
-  const u = unitName(vm.meta.unit);
   const out: string[] = [];
-  if (vm.excluded.length > 0) {
-    out.push(`Mutual-fund rows of negative value, left out of the book and of every share: ${vm.excluded.map((x) => `${x.label} ${displayText(x.cmv.display)} ${u} (${x.reason})`).join('; ')}.`);
-  }
-  if (vm.outsideBook.holdingCount > 0) {
-    out.push(`Outside the mutual-fund book, in no share and outside the cap: ${vm.outsideBook.holdingCount === 1 ? '1 holding' : `${vm.outsideBook.holdingCount} holdings`}, ${displayText(vm.outsideBook.cmv.display)} ${u}.`);
-  }
+  const n = vm.excluded.length;
+  if (n > 0) out.push(`${n} mutual fund ${n === 1 ? 'holding' : 'holdings'} of negative value ${n === 1 ? 'is' : 'are'} left out of every share.`);
+  const k = vm.outsideBook.holdingCount;
+  if (k > 0) out.push(`Not a mutual fund, in no share: ${k} ${k === 1 ? 'holding' : 'holdings'}, ${plainFigure(vm.outsideBook.cmv)} ${unitName(vm.meta.unit)}.`);
   return out;
 }
 

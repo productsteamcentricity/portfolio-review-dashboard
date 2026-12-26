@@ -1,32 +1,30 @@
-// C-08 asset-allocation (deck-design-system.md §4; D-039): three KPIs (invested, market value,
-// unrealised gain or loss per OD-18), the asset and product table with its Grand Total, the asset-class pie and the
-// liquidity pie. W-187: the live insight line under the table, where it ends and when it fits. Every number is a Figure of the one view-model;
-// nothing here computes or rounds a value. The table runs over continuation pages, "(n/N)" in the title, with the
-// header and the Grand Total on every page; continuation pages carry neither KPIs nor charts.
+// C-08 asset-allocation (CR-0038, to the client-ready deck's Asset Allocation slide): three figures (invested, market value,
+// unrealised gain or loss per OD-18) as one table row, the asset and product table with its Grand Total, the insight in one box
+// under it, and on the right two panels: the asset classes and the liquidity, each a native pie whose every slice is labelled.
+// Every number is a Figure of the one view-model; nothing here computes or rounds a value. The table is sized by the fit helper;
+// rows that do not fit at its least size continue on a further slide, with the header and the Grand Total on every page.
 
-import type { AllocationRow, Figure, Kpi, KpiId, OverviewVM, PieChart, PieSlice } from '../../../views/overview-vm.ts';
+import type { AllocationRow, Figure, Kpi, KpiId, OverviewVM, PieChart } from '../../../views/overview-vm.ts';
 import { STATUS } from '../../../model/status.ts';
 import { STATUS_PHRASE } from '../../../views/format.ts';
-import type { PptxBorder, PptxPresentation, PptxSlide, PptxTableCell } from '../pptxgen-types.ts';
-import { CHART } from '../pptxgen-types.ts';
-import { chromeSlide, CHROME, colour, contrastRatio, FONT, FOOTNOTE_LINES, NO_MARGIN, normaliseColour, typeSize, type Logo } from '../chrome.ts';
-import { chartPanel, displayRuns, INSIGHT_PLACE, kpiTile, placeInsight, sectionLabel } from '../blocks.ts';
-import { INSIGHT_LABEL } from '../../../views/insights.ts';
-import { paginateRows } from '../paginate.ts';
+import type { PptxCellMargin, PptxPresentation, PptxSlide, PptxTableCell } from '../pptxgen-types.ts';
+import { chromeSlide, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
-import { xmlSafe, type ChartLabels, type LabelPosition } from '../postprocess.ts';
-// W-56b B2: the one rule of protected footnote sentences, shared with C-21 and C-22 (called only at render time).
-import { fitFootnote, markerNotes } from './C-21-holdings-sheet.ts';
-import { MISSING_MARKER } from '../../../config/formats.ts';
+import { xmlSafe, type BarLabels, type BarRepair, type ChartLabels } from '../postprocess.ts';
 import { inchBox, type Box } from '../units.ts';
+import { deckMoney, deckUnitName, deckValue } from '../deck-format.ts';
+import { deckFootnote, headerUnit, plainFigure, plainInsight, plainNote, staleSentence } from '../deck-notes.ts';
+import { fitTable } from '../fit.ts';
+import { addChartPanel, addHeading, addInsightLine, addKpiStrip, addNativeChart, HEADING_H, insightLineHeight, KPI_STRIP_LAYOUT, PANEL_TITLE_H } from '../native-objects.ts';
+import { SUM_TOLERANCE } from '../stacked-bar.ts';
+import { tableCell, type TableRowKind } from '../table-style.ts';
 
 export const C08_ID = 'C-08';
 export const C08_TITLE = 'Asset Allocation';
 export const MORE_NOTES = 'More notes in the slide notes.';
 /**
- * W-56c H2: the last line of a footnote whose protected notes (the as-on date, the notes of the markers and the reasons
- * of the dashes the page prints) do not all fit its two lines; the rest go to the slide notes. Bounded fallback: a
- * default awaiting the owner.
+ * W-56c H2: the last line of a footnote whose protected notes do not all fit its two lines; the rest go to the slide notes.
+ * Used by the slides of the later batches; C-08 itself carries no notes (CR-0038).
  */
 export const DASH_FALLBACK = 'Further reasons for a dash are in the notes under this slide.';
 
@@ -37,7 +35,7 @@ const n = (s: string): string => `${C08_ID} ${s}`;
 
 /** Object names on the slide; tests and the overlap rules refer to them. */
 export const C08_NAMES = {
-  kpi: (id: KpiSlot): string => n(`kpi ${id}`),
+  kpis: n('kpi strip'),
   sectionLabel: n('section label'),
   table: n('table'),
   panel: (id: ChartId): string => n(`${id} panel`),
@@ -48,271 +46,107 @@ export const C08_NAMES = {
 const KPI_SLOTS: readonly KpiSlot[] = ['invested', 'cmv', 'gain'];
 const CHART_IDS: readonly ChartId[] = ['asset', 'liquidity'];
 
+/** Points; measured on the client-ready deck (the panels end at the content area's edge, not at the slide's). */
 export const C08_LAYOUT = {
-  kpis: { ids: KPI_SLOTS, xs: [13, 173.5, 334], y: 76 },
-  sectionLabel: {
-    x: 13, y: 143, continuedY: 76, textW: 462.4,
-    text: 'Allocation by Asset Class & Product',
-    continuedText: 'Allocation by Asset Class & Product (continued)',
-  },
-  table: {
-    x: 13, y: 168.5, continuedY: 101.5, bottom: 495,
-    colW: [180, 104, 119, 72],
-    /** Line height of 9 pt Cambria (1.2 em) and the cell's top and bottom margins: row height = lines x 10.8 + 6. */
-    lineHeight: 10.8,
-    margin: [3, 5, 3, 5] as [number, number, number, number],
-    productIndent: 14,
-    border: 0.5,
-  },
-  panels: {
-    asset: { x: 504, y: 72, w: 443, h: 209.5 },
-    liquidity: { x: 504, y: 285.5, w: 443, h: 209.5 },
-  } as Record<ChartId, Box>,
-  pie: { x: 615.5, dy: 19.5, w: 220, h: 190 },
-  /**
-   * The pie's plot area when its legend wraps to two rows, as it does from 5 categories (M1.4 fix round 2, N13).
-   * Measured in PowerPoint (Office acceptance of 27 Oct 2026, the 220 x 190 pt chart): a two-row legend's top is at
-   * 148.6 pt and the pie PowerPoint places itself spans 16.5 to 128 pt, so a label outside a slice at 6 o'clock sat
-   * about 2.5 pt above the legend and read as part of it. The manual layout keeps that top and leaves 26 pt between
-   * the pie and the legend's top: the height of a two-line label (24.1 pt) and its gap to the slice. With fewer
-   * categories the legend is one row and PowerPoint places the pie itself.
-   */
-  piePlot: { minCategories: 5, top: 16.5, legendTop: 148.6, gapAboveLegend: 26 },
+  left: { x: 13, w: 475.2, bottom: 495 },
+  kpiY: 76.3,
+  heading: { y: 142, text: 'Allocation by Asset Class & Product', continued: 'Allocation by Asset Class & Product (continued)' },
+  tableY: 168.5,
+  continuedY: 100,
+  gap: 10,
+  /** The columns' measured widths, the row types' indent. */
+  shares: [2.14, 1.73, 1.73, 1.0],
+  productIndent: 14,
+  panels: { asset: { x: 504, y: 72, w: 443, h: 210 }, liquidity: { x: 504, y: 290, w: 443, h: 205 } } as Record<ChartId, Box>,
   altText: {
     asset: 'Pie chart of asset classes by share of total market value',
     liquidity: 'Pie chart of liquidity categories by share of total market value',
   } as Record<ChartId, string>,
   seriesName: { asset: 'Asset class', liquidity: 'Liquidity' } as Record<ChartId, string>,
-  /** A slice label is drawn where it fits (best fit) unless its text would read under 4.5:1 on the slice. */
-  labelContrast: 4.5,
-  /**
-   * Text boxes per slide (deck-design-system.md §8 item 7). First page: title, footnote, preview marker, three KPI
-   * values and three KPI labels, the section label, two panel titles, and a note in each panel whose chart is empty.
-   * Continuation pages: title, footnote, preview marker, section label.
-   */
-  textBoxBudget: { first: 15, continued: 5 }, // W-187: the insight's text box under the table (the page where the table ends)
-  /**
-   * Objects that may overlap (§8 item 5): each `over` object lies inside its `under` object, except the gold rule,
-   * which runs along the lower edge of the header bar.
-   */
+  chartLabel: 10,
+  /** Text boxes of a slide: title, footnote, preview marker, the heading, the insight, the two panels' titles and an empty chart's note in each. */
+  textBoxBudget: { first: 9, continued: 5 },
+  /** Objects that may overlap: each `over` object lies inside its `under` object, but the gold rule along the header bar's edge. */
   layering: [
     { under: 'chrome header bar', over: ['chrome title', 'chrome logo'], contained: true },
     { under: 'chrome header bar', over: ['chrome header rule'], contained: false },
     { under: 'chrome footer band', over: ['chrome preview marker'], contained: true },
-    ...KPI_SLOTS.map((id) => ({ under: `${n(`kpi ${id}`)} tile`, over: [`${n(`kpi ${id}`)} strip`, `${n(`kpi ${id}`)} value`, `${n(`kpi ${id}`)} label`], contained: true })),
-    ...CHART_IDS.map((id) => ({ under: n(`${id} panel`), over: [`${n(`${id} panel`)} title`, n(`${id} pie`), n(`${id} pie empty`)], contained: true })),
-    { under: n('insight'), over: [`${n('insight')} bar`, `${n('insight')} text`], contained: true },
+    ...(['asset', 'liquidity'] as const).map((id) => ({ under: n(`${id} panel`), over: [n(`${id} pie`), n(`${id} pie empty`)], contained: true })),
   ],
-  /**
-   * Figures printed more than once on one slide, by registry key (§8 item 7; '*' stands for one key segment). The
-   * KPI tiles show the Grand Total's invested value and market value; the asset pie labels show the table's % CMV to
-   * one decimal; the Grand Total repeats on every page of the paginated table.
-   */
+  /** Figures printed more than once on one slide, by registry key ('*' stands for one key segment). */
   repeats: [
-    { keys: ['totals.invested', 'alloc.total.invested'], reason: 'the KPI tile and the Grand Total row' },
-    { keys: ['totals.cmv', 'alloc.total.cmv'], reason: 'the KPI tile and the Grand Total row' },
-    { keys: ['alloc.asset.*.pct'], reason: 'the asset pie label repeats the table % CMV, to one decimal' },
+    { keys: ['totals.invested', 'alloc.total.invested'], reason: 'the KPI and the Grand Total row' },
+    { keys: ['totals.cmv', 'alloc.total.cmv'], reason: 'the KPI and the Grand Total row' },
+    { keys: ['alloc.asset.*.pct'], reason: 'the asset pie label repeats the table % CMV' },
     { keys: ['alloc.total.*'], reason: 'the Grand Total on every page of the paginated table' },
   ],
 } as const;
 
 /** Where a figure is printed: page (1-based) and cell ('kpi:<id>', 'table:<row>:<col>' with the header as row 0, or
- * 'pie:<chart>:<slice index>'). */
+ * 'pie:<chart>:<the slice as drawn, the largest first>'). */
 export type FigureLocation = { key: string; page: number; cell: string };
 
-/** W-187: where the insight went: drawn on a page, left out for want of room (reported), or none given. */
+/** Where the insight went: drawn on a page, left out for want of room (reported), or none given. */
 export type InsightPlacement = { page: number } | 'left-out' | null;
-export type C08Result = { pages: number; overflowNotes: string[]; figures: FigureLocation[]; charts: ChartLabels[]; insight: InsightPlacement };
+/** `overflowNotes`: sentences the footnote's two lines could not hold; they are not on the slide (the screen carries them). */
+export type C08Result = { pages: number; overflowNotes: string[]; figures: FigureLocation[]; charts: Array<ChartLabels | BarLabels | BarRepair>; insight: InsightPlacement };
 
 // ---------------------------------------------------------------------------------------------------------------
-// Table
-
-type RowStyle = { fill: string; text: string; bold: boolean };
-
-function rowStyle(kind: AllocationRow['kind']): RowStyle {
-  if (kind === 'asset') return { fill: colour('grey75'), text: colour('ink'), bold: true };
-  if (kind === 'total') return { fill: colour('ink'), text: colour('white'), bold: true };
-  return { fill: colour('white'), text: colour('ink'), bold: false };
-}
+// Table and footnote
 
 const TABLE_FIGURES = ['invested', 'cmv', 'pct'] as const;
+const ROW_KIND: Readonly<Record<'asset' | 'product' | 'total', TableRowKind>> = { asset: 'assetClass', product: 'body', total: 'grandTotal' };
+type Row = AllocationRow & { kind: 'asset' | 'product' | 'total' };
 
-function figureText(f: Figure): string {
-  return f.display.text + (f.display.marker ?? '');
+function bodyCells(row: Row, margin: PptxCellMargin): PptxTableCell[] {
+  const kind = ROW_KIND[row.kind];
+  return [
+    tableCell(kind, row.label, { border: 'allocation', margin, name: true, indent: row.kind === 'product' ? C08_LAYOUT.productIndent : 0 }),
+    ...TABLE_FIGURES.map((f) => tableCell(kind, plainFigure(row[f]), { border: 'allocation', margin, negative: row[f].display.negative })),
+  ];
 }
 
-function borders(): [PptxBorder, PptxBorder, PptxBorder, PptxBorder] {
-  const b: PptxBorder = { type: 'solid', pt: C08_LAYOUT.table.border, color: colour('grey85') };
-  return [b, b, b, b];
-}
-
-function leftMargin(kind: AllocationRow['kind']): number {
-  return kind === 'product' ? C08_LAYOUT.table.productIndent : (C08_LAYOUT.table.margin[3] as number);
-}
-
-/** Height in points of a table row whose cells hold these texts. */
-function rowHeight(texts: readonly string[], bold: boolean, firstLeft: number, measure: Measure): number {
-  const t = C08_LAYOUT.table;
-  const lines = texts.reduce((most, text, c) => {
-    const left = c === 0 ? firstLeft : (t.margin[3] as number);
-    const box = (t.colW[c] as number) - left - (t.margin[1] as number);
-    return Math.max(most, measure.lines(text, typeSize('table'), bold, box));
-  }, 1);
-  return lines * t.lineHeight + (t.margin[0] as number) + (t.margin[2] as number);
-}
-
-function headerCells(headers: readonly string[]): PptxTableCell[] {
-  return headers.map((h) => ({
-    text: h,
-    options: { bold: true, color: colour('white'), fill: { color: colour('ink') }, align: 'center', valign: 'middle', border: borders() },
-  }));
-}
-
-function bodyCells(row: AllocationRow): PptxTableCell[] {
-  const s = rowStyle(row.kind);
-  const t = C08_LAYOUT.table;
-  const label: PptxTableCell = {
-    text: row.label,
-    options: {
-      bold: s.bold, color: s.text, fill: { color: s.fill }, align: 'left', valign: 'middle', border: borders(),
-      margin: [t.margin[0] as number, t.margin[1] as number, t.margin[2] as number, leftMargin(row.kind)],
-    },
-  };
-  const numbers = TABLE_FIGURES.map((field): PptxTableCell => {
-    const f = row[field];
-    // Red marks a negative figure; on the black Grand Total row the text stays white and the minus sign shows it.
-    const text = f.display.negative && row.kind !== 'total' ? colour('negative') : s.text;
-    return {
-      text: f.display.marker ? displayRuns(f.display) : f.display.text,
-      options: { bold: s.bold, color: text, fill: { color: s.fill }, align: 'center', valign: 'middle', border: borders() },
-    };
-  });
-  return [label, ...numbers];
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// Footnote
-
-/**
- * The footnote of one page: the as-on date, then the notes its figures refer to, in the view-model's order, each
- * sentence once. The slide words nothing of its own: the excluded holdings are the view-model's 'excluded' note,
- * which the market value and the Grand Total refer to, so screen and slide say the same. What does not fit the
- * footnote's two lines goes to the slide notes.
- */
-export function footnoteFor(vm: OverviewVM, figures: readonly Figure[], measure: Measure): { text: string; overflow: string[]; fits: boolean } {
+/** The sentence a gain needs beside its figures: the KPI's own words say it already. */
+const GAIN_DEFINED = 'gain-def';
+/** The footnote of one page: the as-on date, then the notes its figures refer to, in the view-model's order, each sentence once. */
+function footnoteOf(vm: OverviewVM, figures: readonly Figure[], measure: Measure): { text: string; dropped: string[] } {
   const ids = new Set(figures.flatMap((f) => f.notes));
-  const sentences: string[] = [];
-  const add = (s: string): void => { if (!sentences.includes(s)) sentences.push(s); };
-  if (vm.meta.asOnText) add(`Portfolio as on ${vm.meta.asOnText}.`);
-  for (const note of vm.notes) if (ids.has(note.id)) add(note.text);
-  // W-56b B2, W-56c H2: protected, in this order: the as-on date, a note explaining a marker the page prints ("p",
-  // "s"), and the reasons of a dash the page prints (the notes a dashed figure refers to; identical reasons are one
-  // sentence, as every sentence is). They stay on the slide on overflow; the other sentences move to the slide notes
-  // first. If the protected ones alone exceed the two lines, those that fit stay, DASH_FALLBACK closes the footnote and
-  // the rest go to the slide notes (bounded fallback).
-  const asOn = vm.meta.asOnText ? [`Portfolio as on ${vm.meta.asOnText}.`] : [];
-  const dashIds = new Set(figures.filter((f) => f.display.text === MISSING_MARKER).flatMap((f) => f.notes));
-  const dashReasons = vm.notes.filter((x) => dashIds.has(x.id)).map((x) => x.text);
-  const protectedNotes = [...asOn, ...markerNotes(sentences, figures.map((f) => f.display.marker ?? '')), ...dashReasons];
-  const r = fitFootnote(sentences, measure, protectedNotes, DASH_FALLBACK);
-  // W-56c FU-2: the footnote is proven to fit its band; never drawn past it.
-  if (measure.lines(r.text, typeSize('footnote'), false, CHROME.footnote.w) > FOOTNOTE_LINES) throw new Error('C-08: the footnote does not fit its two lines');
-  return { text: r.text, overflow: r.overflow, fits: r.fits };
+  const dashed = new Set(figures.filter((f) => plainFigure(f) !== f.display.text).flatMap((f) => f.notes));
+  const mine = vm.notes.filter((x) => ids.has(x.id));
+  const ordered = [...mine.filter((x) => dashed.has(x.id)), ...mine.filter((x) => !dashed.has(x.id) && x.id !== GAIN_DEFINED), ...mine.filter((x) => x.id === GAIN_DEFINED && !dashed.has(x.id))];
+  return deckFootnote([vm.meta.asOnText ? `Portfolio as on ${vm.meta.asOnText}.` : null, ...ordered.map((x) => plainNote(x.text)), staleSentence(figures)], measure);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Charts
-
-export function labelPosition(sliceColour: string): LabelPosition {
-  return contrastRatio(colour('textBody'), normaliseColour(sliceColour)) >= C08_LAYOUT.labelContrast ? 'bestFit' : 'outEnd';
-}
-
-/**
- * The lines of a slice label on the slide: the view-model's text ('Equity 59.3%') as the category, then its percent
- * ('Equity', '59.3%'). PowerPoint caps the width of a pie label, so one line broke inside a word ("Commodi / ty
- * 3.9%"); two lines in a text body that never wraps keep both whole.
- */
-export function pieLabelLines(slice: Pick<PieSlice, 'category' | 'label'>): string[] | null {
-  const { category, label } = slice;
-  if (label === null) return null;
-  const cut = label.startsWith(`${category} `) ? category.length : label.lastIndexOf(' ');
-  const lines = (cut < 0 ? [label] : [label.slice(0, cut), label.slice(cut + 1)]).filter((l) => l !== '');
-  return lines.length ? lines : null;
-}
-
-/** The inner plot box of a chart, as fractions of the chart's width and height (PptxGenJS `layout`). */
-export type PlotLayout = { x: number; y: number; w: number; h: number };
-
-const r4 = (x: number): number => Math.round(x * 10000) / 10000;
-
-/**
- * The manual plot layout of a pie with this many categories (N13): from 5 categories, a square inner box centred
- * across the chart, its top at `piePlot.top` and its bottom `piePlot.gapAboveLegend` above the two-row legend's
- * top; null below 5, where PowerPoint places the pie. On the 220 x 190 pt chart the diameter is
- * 148.6 - 26 - 16.5 = 106.1 pt: x 0.2589, y 0.0868, w 0.4823, h 0.5584.
- */
-export function piePlotLayout(categories: number): PlotLayout | null {
-  const p = C08_LAYOUT.piePlot;
-  if (categories < p.minCategories) return null;
-  const { w, h } = C08_LAYOUT.pie;
-  const d = p.legendTop - p.gapAboveLegend - p.top;
-  return { x: r4((w - d) / 2 / w), y: r4(p.top / h), w: r4(d / w), h: r4(d / h) };
-}
 
 /** The text a chart that is not drawn shows: "Chart not drawn: " and its status as the screen's notes word it. */
 export function chartNotDrawnText(chart: Pick<PieChart, 'emptyStatus'>): string {
   return `Chart not drawn: ${STATUS_PHRASE[chart.emptyStatus ?? STATUS.NOT_AVAILABLE]}.`;
 }
 
-function pieChart(slide: PptxSlide, chart: PieChart, figures: FigureLocation[], page: number): ChartLabels | null {
+/** The liquidity panel's title names the unit as the asset panel's does. */
+function drawChart(slide: PptxSlide, chart: PieChart, figures: FigureLocation[], page: number): ChartLabels | BarLabels | BarRepair | null {
   const panel = C08_LAYOUT.panels[chart.id];
-  chartPanel(slide, panel, { title: chart.title, name: C08_NAMES.panel(chart.id) });
-  const box: Box = { x: C08_LAYOUT.pie.x, y: panel.y + C08_LAYOUT.pie.dy, w: C08_LAYOUT.pie.w, h: C08_LAYOUT.pie.h };
-  const present = chart.slices.filter((s) => s.pct.shown.kind === 'value');
-  if (chart.emptyStatus !== null || present.length === 0) {
+  addChartPanel(slide, panel, 'light', C08_NAMES.panel(chart.id), chart.title);
+  const box: Box = { x: panel.x + 6, y: panel.y + PANEL_TITLE_H, w: panel.w - 12, h: panel.h - PANEL_TITLE_H - 4 };
+  const shares = chart.slices.flatMap((s) => (s.pct.shown.kind === 'value' ? [{ s, v: s.pct.shown.v }] : []));
+  if (chart.emptyStatus !== null || shares.length === 0) {
     slide.addText(chartNotDrawnText(chart), {
-      ...inchBox(box), fontFace: FONT, fontSize: typeSize('body'), color: colour('textBody'), align: 'center',
+      ...inchBox(box), fontFace: FONT, fontSize: typeSize('panelHeading'), color: colour('textBody'), align: 'center',
       valign: 'middle', margin: NO_MARGIN, objectName: C08_NAMES.pieEmpty(chart.id),
     });
     return null;
   }
-  const colours = chart.slices.map((s) => normaliseColour(s.colour));
-  // The legend lists every slice; from 5 it wraps to two rows and the pie takes the manual plot layout (N13).
-  const layout = piePlotLayout(chart.slices.length);
-  slide.addChart(
-    CHART.pie,
-    [{
-      name: C08_LAYOUT.seriesName[chart.id],
-      labels: chart.slices.map((s) => s.category),
-      values: chart.slices.map((s) => (s.pct.shown.kind === 'value' ? s.pct.shown.v : 0)),
-    }],
-    {
-      ...inchBox(box),
-      chartColors: colours,
-      dataBorder: { pt: 0.75, color: colour('grey75') },
-      showLabel: true, showPercent: true, showValue: false, showTitle: false,
-      showLegend: true, legendPos: 'b', legendFontFace: FONT, legendFontSize: typeSize('legend'), legendColor: colour('textBody'),
-      dataLabelFormatCode: '0.0%', dataLabelColor: colour('textBody'), dataLabelFontFace: FONT,
-      dataLabelFontSize: typeSize('chartLabel'), dataLabelFontBold: false, dataLabelPosition: 'bestFit',
-      ...(layout ? { layout: { ...layout } } : {}),
-      altText: C08_LAYOUT.altText[chart.id], objectName: C08_NAMES.pie(chart.id),
-    },
-  );
-  // A pie of one slice (a family whose holdings are all open-ended, say) draws no label, since the legend and the
-  // table carry its 100%, and no outline, which would show as a radius at 12 o'clock (D-039 point 6).
-  const one = chart.slices.filter((s) => s.pct.shown.kind === 'value' && s.pct.shown.v > 0).length === 1;
-  const lines = chart.slices.map((s) => (one ? null : pieLabelLines(s)));
-  lines.forEach((l, i) => {
-    if (l !== null) figures.push({ key: (chart.slices[i] as PieSlice).pct.key, page, cell: `pie:${chart.id}:${i}` });
+  // Shares that do not add up to 100 (a class below zero lowers the total) are no parts of a whole: bars, not a pie.
+  const whole = Math.abs(shares.reduce((a, x) => a + x.v, 0) - 100) <= SUM_TOLERANCE && shares.every((x) => x.v >= 0);
+  // A pie's slices run from the largest (native-objects.ts), and so do their places in `figures`.
+  if (whole) shares.sort((p, q) => q.v - p.v);
+  shares.forEach((x, k) => figures.push({ key: x.s.pct.key, page, cell: `pie:${chart.id}:${k}` }));
+  return addNativeChart(slide, {
+    kind: whole ? 'pie' : 'bar', objectName: C08_NAMES.pie(chart.id), altText: C08_LAYOUT.altText[chart.id], box,
+    categories: shares.map((x) => x.s.category), series: [{ name: C08_LAYOUT.seriesName[chart.id], values: shares.map((x) => x.v) }], fills: whole ? shares.map((x) => x.s.colour) : undefined, labelSize: C08_LAYOUT.chartLabel,
   });
-  return {
-    objectName: C08_NAMES.pie(chart.id),
-    font: FONT,
-    sizePt: typeSize('chartLabel'),
-    labelColour: colour('textBody'),
-    borderColour: one ? null : colour('grey75'),
-    points: chart.slices.map((_s, i) => ({ lines: lines[i] as string[] | null, position: labelPosition(colours[i] as string) })),
-  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -350,79 +184,68 @@ export function renderC08(
      * the view-model's own marker stands (the overview deck, deck.ts); given (a string or null), it replaces it.
      */
     previewMarker?: string | null;
-    /** W-187 (D214 item 3): the insight sentence (views/insights.ts assetInsight), under the table where it ends, when it fits. */
+    /** W-187 (D214 item 3): the insight sentence (views/insights.ts assetInsight), under the table where it ends. */
     insight?: string | null;
   },
 ): C08Result {
   const vm = xmlSafeVM(source);
   const { measure } = opts;
-  const t = C08_LAYOUT.table;
-  const rows = vm.allocation.rows.filter((r) => r.kind === 'asset' || r.kind === 'product' || r.kind === 'total');
-  const headerHeight = rowHeight(vm.allocation.headers, true, t.margin[3] as number, measure);
-  const heights = rows.map((r) =>
-    rowHeight([r.label, ...TABLE_FIGURES.map((f) => figureText(r[f]))], rowStyle(r.kind).bold, leftMargin(r.kind), measure),
-  );
-  const heightOf = new Map(rows.map((r, i) => [r, heights[i] as number]));
+  const L = C08_LAYOUT;
+  const unit = vm.meta.unit;
+  const rows = vm.allocation.rows.filter((r): r is Row => r.kind === 'asset' || r.kind === 'product' || r.kind === 'total');
   const marker = opts.previewMarker === undefined ? vm.meta.previewMarker : opts.previewMarker === null ? null : xmlSafe(opts.previewMarker);
-  const tablePages = paginateRows(rows, heights, { top: t.y, bottom: t.bottom }, { top: t.continuedY, bottom: t.bottom }, headerHeight);
-  const pages = tablePages.length;
+  const sentence = opts.insight ? xmlSafe(plainInsight(opts.insight)) : null;
+  // A sentence taller than a quarter of the table's room is left out, and the result says so: the table comes first.
+  const insight = sentence && insightLineHeight(sentence, L.left.w, measure) <= (L.left.bottom - L.tableY) / 4 ? sentence : null;
+  const insightH = insight ? insightLineHeight(insight, L.left.w, measure) : 0;
+  const header = vm.allocation.headers.map((h) => headerUnit(h, deckUnitName(unit)));
+  const fit = fitTable<Row>({
+    box: { x: L.left.x, y: L.tableY, w: L.left.w, h: L.left.bottom - L.tableY - (insight ? insightH + L.gap : 0) },
+    header, rows, wrap: [0], shares: L.shares, dense: true, measure,
+    cells: (r) => ({ texts: [r.label, ...TABLE_FIGURES.map((f) => plainFigure(r[f]))], bold: r.kind !== 'product', indent: r.kind === 'product' ? L.productIndent + 7.2 : 7.2 }),
+    kinds: { isTotal: (r) => r.kind === 'total', isGroupHeader: (r) => r.kind === 'asset' },
+  });
+  const pages = fit.pages.length;
   const figures: FigureLocation[] = [];
   const overflowNotes: string[] = [];
-  const charts: ChartLabels[] = [];
-  let insight: InsightPlacement = opts.insight ? 'left-out' : null;
+  const charts: C08Result['charts'] = [];
 
-  tablePages.forEach((tp, p) => {
+  fit.pages.forEach((tp, p) => {
     const page = p + 1;
-    // The figures this page prints decide its footnote; the chrome goes first, under everything else.
+    const first = page === 1;
+    // The figures this page prints decide its footnote.
     const pageFigures: Figure[] = [
-      ...(page === 1 ? KPI_SLOTS.map((id) => kpiOf(vm, id).figure) : []),
+      ...(first ? KPI_SLOTS.map((id) => kpiOf(vm, id).figure) : []),
       ...tp.rows.flatMap((r) => TABLE_FIGURES.map((field) => r[field])),
-      ...(page === 1 ? CHART_IDS.flatMap((id) => vm.charts[id].slices.map((s) => s.pct)) : []),
+      ...(first ? CHART_IDS.flatMap((id) => vm.charts[id].slices.map((s) => s.pct)) : []),
     ];
-    const foot = footnoteFor(vm, pageFigures, measure);
+    const foot = footnoteOf(vm, pageFigures, measure);
+    for (const s of foot.dropped) if (!overflowNotes.includes(s)) overflowNotes.push(s);
     const slide = chromeSlide(pptx, { title: C08_TITLE, page, pages, logo: opts.logo, previewMarker: marker, footnote: foot.text });
-    if (foot.overflow.length) {
-      slide.addNotes(foot.overflow.join(' '));
-      for (const s of foot.overflow) if (!overflowNotes.includes(s)) overflowNotes.push(s);
-    }
-
-    if (page === 1) {
-      C08_LAYOUT.kpis.ids.forEach((id, i) => {
+    if (first) {
+      addKpiStrip(slide, { x: L.left.x, y: L.kpiY, w: L.left.w, h: KPI_STRIP_LAYOUT.h }, KPI_SLOTS.map((id) => {
         const k = kpiOf(vm, id);
-        kpiTile(slide, C08_LAYOUT.kpis.xs[i] as number, C08_LAYOUT.kpis.y, { display: k.figure.display, label: k.label, name: C08_NAMES.kpi(id) });
         figures.push({ key: k.figure.key, page, cell: `kpi:${id}` });
-      });
+        return { value: deckValue(k.figure.value, (v) => deckMoney(v, unit)), label: k.label.replace(/ \((?:Cr\.?|L)\)$/, () => ''), negative: k.figure.display.negative };
+      }), C08_ID);
     }
-    const label = C08_LAYOUT.sectionLabel;
-    sectionLabel(slide, label.x, tp.continued ? label.continuedY : label.y, label.textW, {
-      text: tp.continued ? label.continuedText : label.text, name: C08_NAMES.sectionLabel,
+    const tableY = first ? L.tableY : L.continuedY;
+    addHeading(slide, { x: L.left.x, y: tableY - HEADING_H - 6, w: L.left.w, h: HEADING_H }, first ? L.heading.text : L.heading.continued, C08_NAMES.sectionLabel);
+    const rowH = [tp.headerH, ...tp.rowH];
+    const h = rowH.reduce((a, b) => a + b, 0);
+    slide.addTable([header.map((t) => tableCell('header', t, { border: 'allocation', margin: fit.margin })), ...tp.rows.map((r) => bodyCells(r, fit.margin))], {
+      ...inchBox({ x: L.left.x, y: tableY, w: L.left.w, h }), colW: fit.widths.map((w) => w / 72), rowH: rowH.map((x) => x / 72),
+      fontFace: FONT, fontSize: fit.size, margin: fit.margin, autoPage: false, objectName: C08_NAMES.table,
     });
-
-    const tableY = tp.continued ? t.continuedY : t.y;
-    const cells: PptxTableCell[][] = [headerCells(vm.allocation.headers), ...tp.rows.map(bodyCells)];
-    const rowH = [headerHeight, ...tp.rows.map((r) => heightOf.get(r) as number)];
-    slide.addTable(cells, {
-      ...inchBox({ x: t.x, y: tableY, w: t.colW.reduce((a, b) => a + b, 0), h: rowH.reduce((a, b) => a + b, 0) }),
-      colW: t.colW.map((w) => w / 72), rowH: rowH.map((h) => h / 72), fontFace: FONT, fontSize: typeSize('table'),
-      margin: t.margin, autoPage: false, objectName: C08_NAMES.table,
-    });
-    tp.rows.forEach((r, i) => {
-      TABLE_FIGURES.forEach((field, c) => figures.push({ key: r[field].key, page, cell: `table:${i + 1}:${c + 1}` }));
-    });
-    // W-187: the insight under the table on the page where it ends (live: under the table, its width), when the room holds it.
-    if (opts.insight && page === pages) {
-      const top = tableY + rowH.reduce((a, b) => a + b, 0) + INSIGHT_PLACE.gap;
-      const w = t.colW.reduce((a, b) => a + b, 0);
-      if (placeInsight(slide, [{ x: t.x, y: top, w, h: t.bottom - top }], { label: INSIGHT_LABEL, text: xmlSafe(opts.insight), name: n('insight') }, measure)) insight = { page };
-    }
-
-    if (page === 1) {
+    tp.rows.forEach((r, i) => TABLE_FIGURES.forEach((field, c) => figures.push({ key: r[field].key, page, cell: `table:${i + 1}:${c + 1}` })));
+    if (insight && page === pages) addInsightLine(slide, { x: L.left.x, y: tableY + h + L.gap, w: L.left.w, h: insightH }, insight, C08_ID);
+    if (first) {
       for (const id of CHART_IDS) {
-        const spec = pieChart(slide, vm.charts[id], figures, page);
+        const spec = drawChart(slide, vm.charts[id], figures, page);
         if (spec) charts.push(spec);
       }
     }
   });
 
-  return { pages, overflowNotes, figures, charts, insight };
+  return { pages, overflowNotes, figures, charts, insight: insight ? { page: pages } : sentence ? 'left-out' : null };
 }

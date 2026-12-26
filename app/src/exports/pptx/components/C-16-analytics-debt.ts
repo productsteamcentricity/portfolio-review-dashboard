@@ -1,42 +1,36 @@
-// C-16 analytics-debt (deck-design-system.md §4, §2.3, §2.4 "Sub-2% rule" and "One dimension, one basis", §5; parity rows
-// E-58, DA-16, BR-6.3; AC-07, AC-08; deck A slide 16): the debt look-through of ONE scope as section 4 shows it
-// (views/lookthrough.ts debtVM): the debt exposure, the yield to maturity and the modified duration with their basis and
-// coverage; the three credit buckets with the lines beside them (never inside them) and the line in default; the three buckets
-// alone as shares of the credit exposure; the ratings as the source gives them; the issuers. Lines under 2% are folded into
-// "Others" by the engine (the view-model's folded row): the slide prints that row with its note and the components it took
-// (AC-07), and no note when nothing is folded (AC-08). A figure the view-model gives as missing prints the dash and the
-// footnote names its status, never 0. Included only when the scope has a debt look-through. Every figure is the view-model's;
-// the only arithmetic is the length of a share bar from the row's `bar`.
+// C-16 analytics-debt (CR-0038, the current dashboard's one-slide Debt slide; parity rows E-58, DA-16, BR-6.3): the debt
+// look-through of ONE scope on ONE slide: the average duration and yield, the credit ratings as a native doughnut, the twenty
+// largest issuers as a table. Section 4 (views/lookthrough.ts debtVM) is the source of every figure; nothing here computes a value.
+// The ratings under 2% stay the one line the engine folds them into ("Other ratings under 2%"); the issuers under 2% are listed by
+// name, from the same view-model (LtTable.foldedRows), so the table is the twenty largest lines and never a fold. The credit
+// buckets, the line in default and the lists of folded names are on the screen and in the workbook, not on the slide.
+// Included only when the scope has a debt look-through.
 //
-// Issuer shares are the view-model's (each issuer over the whole debt looked through): the top-30 rescaling of KI-039 is not
-// applied. Defaults awaiting the owner: the three-bucket chart is a bar column in the table (the deck's chart support draws pies
-// only; a native doughnut is a follow-up); the tables chosen (rating groups and debt sectors, on screen, are not on the slide);
-// the column widths; the title.
+// Issuer shares are the view-model's (each issuer over the whole debt looked through): the top-30 rescaling of KI-039 is not applied.
 
-import type { DebtVM, LtTable } from '../../../views/lookthrough-vm.ts';
-import { LT_DECK } from '../../../views/lookthrough.ts';
-import { unitHeader, unitName } from '../../../views/format.ts';
+import type { DebtVM, LtRow } from '../../../views/lookthrough-vm.ts';
+import { unitName } from '../../../views/format.ts';
 import type { PptxPresentation } from '../pptxgen-types.ts';
-import type { Logo } from '../chrome.ts';
+import { chromeSlide, type Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
-import { displayText, xmlSafeCopy } from './C-21-holdings-sheet.ts';
-import { uploadPageDetails, vmUploadItems } from '../../upload-marks.ts';
-import { BAR_SCALE_0_100, foldNoteText, type Detail, ltRows, renderFlow, sentence, type FlowResult, type FlowTable, type PostVariant } from './C-15-analytics-equity.ts';
+import { deckFootnote, plainFigure, plainNote, proposedTitle, staleSentence, uploadSentence } from '../deck-notes.ts';
+import { addChartPanel, addHeading, addKpiStrip, addNativeChart, HEADING_H, KPI_STRIP_LAYOUT } from '../native-objects.ts';
+import { fitChart } from '../fit.ts';
+import { SUM_TOLERANCE } from '../stacked-bar.ts';
+import type { Box } from '../units.ts';
+import { xmlSafeCopy } from './C-21-holdings-sheet.ts';
+import { vmUploadItems } from '../../upload-marks.ts';
+import { ANALYTICS_LAYOUT, basisSentence, chartName, shareOf, topTable, TOP_LINES, type AnalyticsResult, type PostVariant } from './C-15-analytics-equity.ts';
 
 export const C16_ID = 'C-16';
-/** The slide title (deck A's "Debt analytics"): a default awaiting the owner. */
 export const C16_TITLE = 'Debt Analytics';
 
-/** Column widths in points: defaults awaiting the owner. */
-export const C16_COLUMNS = { key: [353, 100], share: [173, 70, 70, 140] } as const;
+const n = (s: string): string => `${C16_ID} ${s}`;
+export const C16_NAMES = { kpis: n('kpi strip'), label: n('ratings label'), panel: n('ratings panel'), chart: n('ratings chart'), table: n('issuers table') } as const;
 
-/**
- * Text boxes a slide (§8 item 7; decision D10, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can
- * overturn it): the largest counts in the AC-20 test decks. First slide: title, footnote, preview marker, notes and the six
- * table labels; a continued slide: 6. Read by the tests only.
- */
-export const C16_LAYOUT = { textBoxBudget: { first: 10, continued: 6 } } as const;
+/** Title, footnote, preview marker, the heading. */
+export const C16_LAYOUT = { textBoxBudget: 4, chartLabel: 10, layering: [{ under: 'C-16 ratings panel', over: ['C-16 ratings chart', 'C-16 ratings chart proposed'], contained: true }] } as const;
 
 /** Whether the slide exists: debt looked through above 0 with a rating or issuer line (deck-picker-vm.ts tests the same facts
  * on the engine's result). */
@@ -46,81 +40,72 @@ export function c16Included(vm: DebtVM | null | undefined): boolean {
 
 export type C16Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string; post?: PostVariant };
 
-/**
- * The note of a fold (protected: its count and total), then the components it took, each with its share (AC-07: the full
- * detail). W-62c: the list is a name list (placeNotes): in full on the slide when it fits, else behind foldPointer.
- */
-export function foldSentences(t: LtTable): string[] {
-  if (t.foldNote === null) return [];
-  const note = foldNoteText(t.foldNote);
-  if (t.foldedRows.length === 0) return [note];
-  return [note, `Folded: ${t.foldedRows.map((r) => `${r.label} ${displayText(r.pct.display)}`).join('; ')}.`];
+/** The issuers by name, the largest first: the view-model's own lines and the ones its fold took. */
+export function topIssuers(vm: Pick<DebtVM, 'issuers'>): LtRow[] {
+  const value = (r: LtRow): number => shareOf(r) ?? Number.NEGATIVE_INFINITY;
+  return [...vm.issuers.rows.filter((r) => r.kind === 'component'), ...vm.issuers.foldedRows].filter((r) => value(r) > 0).sort((a, b) => value(b) - value(a)).slice(0, TOP_LINES);
 }
 
-/** W-62c: the line that stands for a long list of folded names: their count; the total is in the fold note beside it. */
-export function foldPointer(t: LtTable): string {
-  const n = t.foldedRows.length;
-  const noun = t.dimension === 'issuer' ? ['issuer', 'issuers'] : t.dimension === 'credit-rating' ? ['rating', 'ratings'] : ['line', 'lines'];
-  const folded = t.rows.find((r) => r.kind === 'folded')?.label ?? 'Others';
-  return `The names of the ${n === 1 ? `1 ${noun[0]}` : `${n} ${noun[1]}`} in "${folded}" are in the notes under this slide.`;
-}
+/** The date of the yield and the duration, from the view-model's date line. */
+const averagesDate = (asOn: string): string => { const m = / as on (\d{1,2} \w{3} \d{4})$/.exec(asOn.trim().replace(/\.$/, () => '')); return m ? ` as on ${m[1] as string}` : ''; };
 
-export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Options): FlowResult {
+export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Options): AnalyticsResult {
   if (!c16Included(source)) throw new Error('C-16: the scope has no debt look-through');
   const vm = xmlSafeCopy(source);
-  const u = unitHeader(vm.unit);
-  const share = (id: string, label: string, head: string, t: LtTable): FlowTable => ({ id, label, heads: [head, u, 'Share'], colW: [...C16_COLUMNS.share], rows: ltRows(t, true), bars: true });
-  const key: FlowTable = {
-    id: 'key', label: 'Debt exposure, yield and duration', heads: ['Line', 'Figure'], colW: [...C16_COLUMNS.key],
-    rows: [
-      { key: 'exposure', cells: [{ text: `Debt exposure (${unitName(vm.unit)})` }, { figure: vm.exposure }] },
-      { key: 'ytm', cells: [{ text: 'Yield to maturity' }, { figure: vm.ytm.figure }] },
-      { key: 'duration', cells: [{ text: 'Modified duration (years)' }, { figure: vm.modifiedDuration.figure }] },
-    ],
-  };
-  const inDefault: FlowTable = {
-    id: 'inDefault', label: 'In default', heads: ['Line', u, 'Share'], colW: [263, 95, 95],
-    rows: [{ key: vm.inDefault.key, cells: [{ text: vm.inDefault.label }, { figure: vm.inDefault.cr }, { figure: vm.inDefault.pct }] }],
-  };
-  const credit: FlowTable = {
-    id: 'bucketsOfCredit', label: 'The three buckets alone, shares of the credit exposure', heads: ['Bucket', u, 'Share'], colW: [...C16_COLUMNS.share],
-    rows: vm.bucketsOfCredit.map((r) => ({ key: r.key, cells: [{ text: r.label }, { figure: r.cr }, { figure: r.pct }], bar: r.bar })), bars: true,
-  };
-  const rowNotes = new Map<string, string>();
-  const rowDetails = new Map<string, Detail>();
-  for (const t of [vm.ratings, vm.issuers]) {
-    const f = t.rows.find((r) => r.kind === 'folded');
-    const [note, list] = foldSentences(t);
-    if (f && note) rowNotes.set(f.key, note);
-    if (f && list) rowDetails.set(f.key, { full: list, pointer: foldPointer(t) });
+  const { measure } = opts;
+  const L = ANALYTICS_LAYOUT;
+  const ratings = vm.ratings.rows.filter((r) => (shareOf(r) ?? 0) !== 0);
+  const issuers = topIssuers(vm);
+  const averages = [vm.modifiedDuration.figure, vm.ytm.figure];
+  const printed = [...averages, ...ratings.map((r) => r.pct), ...issuers.map((r) => r.pct)];
+  const why = new Set(printed.filter((f) => plainFigure(f) !== f.display.text).flatMap((f) => f.notes));
+  const hybrid = /hybrid fund/.test(vm.ytm.text) || /hybrid fund/.test(vm.modifiedDuration.text);
+  const covers = vm.ytm.text === vm.modifiedDuration.text ? vm.ytm.text : `${vm.ytm.text} (yield) and ${vm.modifiedDuration.text} (duration)`;
+  const foot = deckFootnote([
+    ...(opts.post?.lead ?? []),
+    averages.every((f) => plainFigure(f) !== f.display.text) ? null : `YTM and duration${averagesDate(vm.asOn)}, weighted by debt value, from ${covers}${hybrid ? '; the debt of hybrid funds is included' : ''}.`,
+    `${basisSentence(vm.coverage, 'debt', unitName(vm.unit)).replace(/\.$/, () => '')}; the source gives no date for them.`,
+    uploadSentence(vmUploadItems(vm.contributors), ['holding', 'holdings']),
+    ...vm.notes.filter((x) => why.has(x.id)).map((x) => plainNote(x.text)),
+    vm.coverage.outside,
+    staleSentence(printed),
+  ], measure);
+  const slide = chromeSlide(pptx, { title: opts.post?.title ?? C16_TITLE, page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+  const figures: AnalyticsResult['figures'] = [];
+  const put = (table: string, rows: ReadonlyArray<{ pct: LtRow['pct'] }>): void => rows.forEach((r, i) => figures.push({ key: r.pct.key, page: 1, table, row: i + 1, text: plainFigure(r.pct) }));
+  addKpiStrip(slide, { x: L.left.x, y: L.top, w: L.left.w, h: KPI_STRIP_LAYOUT.h }, [
+    { value: plainFigure(vm.modifiedDuration.figure), label: 'Avg Modified Duration (yrs)' }, { value: plainFigure(vm.ytm.figure), label: 'Avg YTM' },
+  ], C16_ID);
+  put('key', averages.map((pct) => ({ pct })));
+  const charts: AnalyticsResult['charts'] = [];
+  if (ratings.length > 0) {
+    const y = L.top + KPI_STRIP_LAYOUT.h + L.gap;
+    addHeading(slide, { x: L.left.x, y, w: L.left.w, h: HEADING_H }, 'Credit Rating Distribution (% of debt)', C16_NAMES.label);
+    const panel: Box = { x: L.left.x, y: y + HEADING_H + L.headingGap, w: L.left.w, h: L.bottom - y - HEADING_H - L.headingGap };
+    addChartPanel(slide, panel, 'outlined', C16_NAMES.panel);
+    const box: Box = { x: panel.x + 6, y: panel.y + 6, w: panel.w - 12, h: panel.h - 12 };
+    const values = ratings.map((r) => shareOf(r) as number);
+    const categories = ratings.map((r) => r.label);
+    // A line below zero (a hedge, net current assets) is no part of a ring: bars then, which show it.
+    const ring = values.every((v) => v >= 0) && Math.abs(values.reduce((a, v) => a + v, 0) - 100) <= SUM_TOLERANCE;
+    charts.push(addNativeChart(slide, {
+      kind: ring ? 'doughnut' : 'bar', objectName: chartName(C16_NAMES.chart, opts.post), altText: 'Chart of the debt by credit rating, in percent', box, categories, series: [{ name: '% of debt', values }],
+      labelSize: ring ? C16_LAYOUT.chartLabel : fitChart({ direction: 'bar', categories, dataLabels: ['100.00%'] }, box, measure).labelSize,
+    }));
+    put('ratings', ratings);
   }
-  return renderFlow(pptx, {
-    id: C16_ID, title: opts.post?.title ?? C16_TITLE,
-    tables: [
-      key,
-      share('buckets', 'Three credit buckets and the lines beside them, shares of the debt looked through', 'Line', vm.buckets),
-      inDefault,
-      credit,
-      share('ratings', 'Ratings as the source gives them, shares of the debt looked through', 'Rating', vm.ratings),
-      share('issuers', 'Issuers, shares of the debt looked through', 'Issuer', vm.issuers),
-    ],
-    lead: [
-      ...(opts.post?.lead ?? []), sentence(opts.scopeLabel), sentence(vm.asOn), sentence(`Coverage: ${vm.coverage.text}`), ...(vm.coverage.outside ? [vm.coverage.outside] : []),
-      `Yield: ${vm.ytm.basis}`, // W-115b: the yield's meaning in its deck form, without the working mark (TC-11 R15; D122 (10))
-      `Duration: ${vm.modifiedDuration.basis}`, LT_DECK.ytmMeaning, BAR_SCALE_0_100,
-    ],
-    general: [],
-    notes: vm.notes, rowNotes, rowDetails,
-    pageDetails: uploadPageDetails('slide', vmUploadItems(vm.contributors)), // W-74, W-74b: on every page (C-15)
-    logo: opts.logo, measure: opts.measure, previewMarker: opts.previewMarker,
-  });
+  if (issuers.length > 0) {
+    topTable(slide, { x: L.right.x, y: L.top, w: L.right.w, h: L.bottom - L.top }, { head: [`Top ${issuers.length} Issuers`, '% of debt'], rows: issuers, name: C16_NAMES.table, measure });
+    put('issuers', issuers);
+  }
+  return { pages: 1, overflowNotes: foot.dropped, figures, charts, footnotes: [foot.text], insight: null };
 }
 
-/** C-16 for one scope's view-model, as a content renderer of the frame builder; the post-rebalancing variant is refused. */
+/** C-16 for one scope's view-model, as a content renderer of the frame builder. The post variant's title is the slide's own with "(Proposed)". */
 export function c16Renderer(vm: DebtVM, scopeLabel: string, measure: Measure, post?: PostVariant): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== (post ? 'C-16:post' : 'C-16:current')) throw new Error(`the C-16 renderer cannot draw ${slide.id}`);
-    const r = renderC16(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, ...(post ? { post } : {}) });
+    const r = renderC16(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, ...(post ? { post: { ...post, title: proposedTitle(C16_TITLE) } } : {}) });
     return { pages: r.pages, charts: r.charts };
   };
 }

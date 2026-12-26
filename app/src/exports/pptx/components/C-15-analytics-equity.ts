@@ -1,22 +1,15 @@
-// C-15 analytics-equity (deck-design-system.md §4, §2.3, §2.4, §5; parity rows E-58, DA-15, BR-6.2; deck A slide 15): the
-// equity look-through of ONE scope as section 4 shows it (views/lookthrough.ts equityVM): the stock counts and the share of
-// the three largest sectors, the market-cap table, the top 10 sector lines, the top 20 company lines with their market cap,
-// the coverage line, the basis of the shares and the look-through's date. Never the debt sub-2% rule (the view-model folds
-// equity by count only, as the engine gives it). Included only when the scope has an equity look-through (no slide, never a
-// blank one). Every figure is a Figure of the view-model; nothing here computes a value: the only arithmetic is the length
-// of a share bar, laid out from the row's `bar` (0 to 100) given by the view-model.
+// C-15 analytics-equity (CR-0038, the current dashboard's one-slide Equity slide; parity rows E-58, DA-15, BR-6.2): the equity
+// look-through of ONE scope on ONE slide: the two stock counts, the market-cap split as columns, the ten largest sector lines as
+// bars, the twenty largest company lines as a table, the insight line. Section 4 (views/lookthrough.ts equityVM) is the source of
+// every figure; nothing here computes a value. Included only when the scope has an equity look-through.
 //
-// The flow helpers below (tables placed down two columns over as many slides as they need, a share bar column, the
-// protected footnote) are shared by C-16 and C-11.
-//
-// Defaults awaiting the owner, each marked where it is set: the share bars drawn as shapes in a table column (no native
-// chart: the deck's chart support draws pies only); the column widths; the slide title. Not built: the highlight of the three
-// largest sectors' bars (the view-model names them in words, `topThreeLabel`, and gives no keys to mark the rows by).
+// The flow helpers below (tables placed down two columns over as many slides as they need, a share bar column, the protected
+// footnote) are no longer C-15's own; the taxation, observation and CIO slides use them.
 
 import type { Figure, Note } from '../../../views/overview-vm.ts';
 import type { CellDisplay } from '../../../views/format.ts';
-import { unitHeader } from '../../../views/format.ts';
-import type { EquityVM, LtRow, LtTable } from '../../../views/lookthrough-vm.ts';
+import { unitName } from '../../../views/format.ts';
+import type { EquityVM, LtCoverage, LtRow, LtTable } from '../../../views/lookthrough-vm.ts';
 import type { PptxPresentation, PptxSlide, PptxTableCell } from '../pptxgen-types.ts';
 import { SHAPE } from '../pptxgen-types.ts';
 import { chromeSlide, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
@@ -25,13 +18,17 @@ import { INSIGHT_LABEL } from '../../../views/insights.ts';
 import { flowBlocks, type FlowBlock, type FlowColumn } from '../paginate.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox, type Box } from '../units.ts';
-import { xmlSafe } from '../postprocess.ts';
+import { xmlSafe, type BarLabels, type BarRepair, type ChartLabels } from '../postprocess.ts';
+import { cutToWidth, deckFootnote, plainFigure, plainInsight, plainNote, proposedTitle, staleSentence, uploadSentence } from '../deck-notes.ts';
+import { FIT, fitChart, fitTable } from '../fit.ts';
+import { addChartPanel, addHeading, addInsightLine, addKpiStrip, addNativeChart, HEADING_H, insightLineHeight, KPI_STRIP_LAYOUT } from '../native-objects.ts';
+import { tableCell } from '../table-style.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import {
   addOverflow, C21_LAYOUT, displayText, headerCell, markedRuns, measuredRowHeight, noteBoxHeight, splitFootnote, statusSentences, tableBorders, xmlSafeCopy,
 } from './C-21-holdings-sheet.ts';
 import { MORE_NOTES } from './C-08-asset-allocation.ts';
-import { uploadLevels, uploadPageDetails, vmUploadItems, type UploadDetail, type UploadLevel } from '../../upload-marks.ts';
+import { uploadLevels, vmUploadItems, type UploadDetail, type UploadLevel } from '../../upload-marks.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Shared flow (C-11, C-15, C-16)
@@ -318,25 +315,38 @@ export function ltRows(t: LtTable, bars: boolean): FlowRow[] {
 // C-15
 
 export const C15_ID = 'C-15';
-/** The slide title (deck A's "Equity analytics"): a default awaiting the owner. */
 export const C15_TITLE = 'Equity Analytics';
 
-/** Column widths in points: defaults awaiting the owner (the documents give the columns, not their widths). */
-export const C15_COLUMNS = {
-  counts: [353, 100],
-  share: [173, 70, 70, 140],
-  companies: [213, 80, 80, 80],
+const n15 = (s: string): string => `${C15_ID} ${s}`;
+export const C15_NAMES = {
+  kpis: n15('kpi strip'), capLabel: n15('marketCap label'), capPanel: n15('marketCap panel'), capChart: n15('marketCap chart'),
+  sectorLabel: n15('sectors label'), sectorPanel: n15('sectors panel'), sectorChart: n15('sectors chart'), table: n15('companies table'),
 } as const;
 
-/**
- * Text boxes a slide (§8 item 7; decision D10, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can
- * overturn it): the largest counts in the AC-20 test decks, C-15's own (C-11 and C-16 declare theirs; FLOW_LAYOUT is shared).
- * First slide: title, footnote, preview marker, notes and five table labels; a continued slide: 5. Read by the tests only.
- */
-export const C15_LAYOUT = {
-  textBoxBudget: { first: 10, continued: 6 }, // W-187: the insight's text box
-  layering: [{ under: 'C-15 insight', over: ['C-15 insight bar', 'C-15 insight text'], contained: true }],
+/** The two halves of the equity and the debt slide, in points, measured on the client-ready deck (its slides 20 and 21). */
+export const ANALYTICS_LAYOUT = {
+  left: { x: 13, w: 460.8 },
+  right: { x: 486, w: 461 },
+  top: 74,
+  /** Where the panels and the table end, over the insight line; without one they run to `end`. */
+  bottom: 495,
+  gap: 8,
+  headingGap: 5,
 } as const;
+
+/** Title, footnote, preview marker, two headings, the insight. */
+export const C15_LAYOUT = {
+  textBoxBudget: 6,
+  /** The market-cap panel's share of the left half's height; the sectors take the rest (ten bars). */
+  capShare: 0.4,
+  columnLabel: 9.5,
+  layering: [
+    { under: 'C-15 marketCap panel', over: ['C-15 marketCap chart', 'C-15 marketCap chart proposed'], contained: true },
+    { under: 'C-15 sectors panel', over: ['C-15 sectors chart', 'C-15 sectors chart proposed'], contained: true },
+  ],
+} as const;
+/** The most companies in the table. */
+export const TOP_LINES = 20;
 
 /** Whether the slide exists: equity looked through above 0 with a market-cap, sector or company line (deck-picker-vm.ts tests
  * the same facts on the engine's result). */
@@ -345,62 +355,128 @@ export function c15Included(vm: EquityVM | null | undefined): boolean {
     && (vm.marketCap.rows.length > 0 || vm.sectors.rows.length > 0 || vm.companies.rows.length > 0);
 }
 
-/** W-177: the post-rebalancing variant (the live page's `postan` / `rbovlp` slides): its title and the lead sentences that open its
- * footnote (what the after-list is, the proposed funds with no look-through data). Absent: the current slide, unchanged. */
+/** W-177: the slide of the portfolio after the rebalancing plan: its title and the sentences that open its footnote (what the
+ * after-list is, the proposed funds with no look-through data). Absent: the current slide. */
 export type PostVariant = { title: string; lead: string[] };
 export type C15Options = {
   logo: Logo | null; measure: Measure; previewMarker: string | null;
   post?: PostVariant;
-  /** The scope's words as section 4's picker gives them ("Family", "Client: ..."). */
+  /** The scope's words as section 4's picker gives them; the deck's title slide names the portfolio, so the slide does not print them. */
   scopeLabel: string;
   /** W-187: the live insight sentence (views/insights.ts equityInsight); none on the post variant (live prints none there). */
   insight?: string | null;
 };
+export type AnalyticsFigure = { key: string; page: number; table: string; row: number; text: string };
+export type AnalyticsResult = {
+  pages: number; overflowNotes: string[]; figures: AnalyticsFigure[]; charts: Array<ChartLabels | BarLabels | BarRepair>; footnotes: string[]; insight: { page: number } | null;
+};
 
-export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Options): FlowResult {
-  if (!c15Included(source)) throw new Error('C-15: the scope has no equity look-through');
-  const vm = xmlSafeCopy(source);
-  const u = unitHeader(vm.unit);
-  const share = (label: string, t: LtTable, id: string): FlowTable => ({
-    id, label, heads: [label.split(',')[0] as string, u, 'Share'], colW: [...C15_COLUMNS.share], rows: ltRows(t, true), bars: true,
+/** What the shares of a look-through slide are of: the part of the value whose holdings are known. */
+export function basisSentence(c: LtCoverage, what: 'equity' | 'debt', unit: string): string {
+  return c.by === 'market-value' ? `Shares are of the ${what} whose holdings are known: ${c.text.replace(/ (?:Crore|Lakh)$/, () => '')} ${unit} by market value.` : `Shares are of the ${what} whose holdings are known: ${c.text}.`;
+}
+
+/** The post-processor finds a chart by its name in the whole deck, so the proposed slide's charts carry their own. */
+export const chartName = (name: string, post: PostVariant | undefined): string => (post ? `${name} proposed` : name);
+
+/** A row and its value, for the lines a chart draws; `rows` whose share is not known are left out. */
+export const shareOf = (r: LtRow): number | null => (r.pct.shown.kind === 'value' ? r.pct.shown.v : null);
+
+/** The table on the right of an analytics slide: names and shares, twenty rows on bands of white and sand, sized to `box`. */
+export function topTable(
+  slide: PptxSlide, box: Box, spec: { head: readonly [string, string]; rows: ReadonlyArray<{ label: string; pct: Figure }>; name: string; measure: Measure },
+): void {
+  const { measure } = spec;
+  type R = { label: string; pct: Figure; band: boolean };
+  // A name that would wrap is cut with an ellipsis: every row is one line.
+  const rows: R[] = spec.rows.map((r, i) => ({ label: cutToWidth(r.label, box.w * 0.8 - 16, FIT.table.min, false, measure), pct: r.pct, band: i % 2 === 1 }));
+  const fit = fitTable<R>({
+    box, header: spec.head, rows, cells: (r) => ({ texts: [r.label, plainFigure(r.pct)] }), wrap: [0], shares: [5.3, 1.1], dense: true, measure,
+    kinds: { isTotal: () => false, isGroupHeader: () => false },
   });
-  const counts: FlowTable = {
-    id: 'counts', label: 'Stock counts and the largest sectors', heads: ['Line', 'Figure'], colW: [...C15_COLUMNS.counts],
-    rows: [
-      { key: 'positions.total', cells: [{ text: vm.positions.label }, { figure: vm.positions.total }] },
-      { key: 'positions.unique', cells: [{ text: 'Different companies' }, { figure: vm.positions.unique }] },
-      { key: 'top3', cells: [{ text: vm.topThreeLabel }, { figure: vm.topThreeSectors }] },
-    ],
-  };
-  const companyRows: FlowRow[] = [
-    ...vm.companies.rows.map((r) => ({ key: r.key, cells: [{ text: r.label }, { text: vm.companyMarketCap[r.key] ?? '' }, { figure: r.cr }, { figure: r.pct }] as FlowCell[] })),
-    ...(vm.companies.total ? [{ key: vm.companies.total.key, total: true, cells: [{ text: vm.companies.total.label }, { text: '' }, { figure: vm.companies.total.cr }, { figure: vm.companies.total.pct }] as FlowCell[] }] : []),
-  ];
-  const companies: FlowTable = { id: 'companies', label: `Top 20 company lines, ${vm.mix.shareOf}`, heads: ['Company', 'Market cap', u, 'Share'], colW: [...C15_COLUMNS.companies], rows: companyRows };
-  const rowNotes = new Map<string, string>();
-  const folded = (t: LtTable): void => { const f = t.rows.find((r) => r.kind === 'folded'); if (f && t.foldNote) rowNotes.set(f.key, foldNoteText(t.foldNote)); };
-  folded(vm.sectors);
-  folded(vm.companies);
-  // The lines left out of the three largest sectors are said where that figure is printed.
-  if (vm.sectorsNotRanked) rowNotes.set('top3', vm.sectorsNotRanked);
-  return renderFlow(pptx, {
-    id: C15_ID, title: opts.post?.title ?? C15_TITLE,
-    tables: [counts, share(`Market cap, ${vm.mix.shareOf}`, vm.marketCap, 'marketCap'), share(`Top 10 sector lines, ${vm.mix.shareOf}`, vm.sectors, 'sectors'), companies],
-    lead: [...(opts.post?.lead ?? []), sentence(opts.scopeLabel), sentence(vm.asOn), sentence(`Coverage: ${vm.coverage.text}`), vm.mix.text, BAR_SCALE_0_100],
-    // W-74, W-74b: the holdings read from an uploaded statement, with section 4's mark, and its dates sentence, on every page:
-    // five names (the rest in the notes under the slide), or the count alone when that does not fit
-    pageDetails: uploadPageDetails('slide', vmUploadItems(vm.contributors)),
-    general: [...(vm.companiesNotRanked ? [vm.companiesNotRanked] : [])],
-    notes: vm.notes, rowNotes,
-    logo: opts.logo, measure: opts.measure, previewMarker: opts.previewMarker, insight: opts.insight ?? null,
+  const page = fit.pages[0]!;
+  if (fit.pages.length > 1) throw new Error(`${spec.name}: ${rows.length} rows do not fit one slide`);
+  const rowH = [page.headerH, ...page.rowH];
+  slide.addTable([
+    spec.head.map((t) => tableCell('header', t, { margin: fit.margin })),
+    ...page.rows.map((r) => [tableCell(r.band ? 'band' : 'body', r.label, { name: true, margin: fit.margin }), tableCell(r.band ? 'band' : 'body', plainFigure(r.pct), { margin: fit.margin, negative: r.pct.display.negative })]),
+  ], {
+    ...inchBox({ ...box, h: rowH.reduce((a, b) => a + b, 0) }), colW: fit.widths.map((w) => w / 72), rowH: rowH.map((h) => h / 72),
+    fontFace: FONT, fontSize: fit.size, margin: fit.margin, autoPage: false, objectName: spec.name,
   });
 }
 
-/** C-15 for one scope's view-model, as a content renderer of the frame builder; the post-rebalancing variant is refused. */
+/** The date of the equity holdings, from the view-model's date line ("Equity analytics as on ...; the hybrid ..."). */
+const equityDate = (asOn: string): string => {
+  const m = /^Equity analytics as on ([^;]+)/.exec(asOn);
+  return m ? `Equity holdings as on ${(m[1] as string).trim()}.` : 'The source gives no date for the equity holdings.';
+};
+
+export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Options): AnalyticsResult {
+  if (!c15Included(source)) throw new Error('C-15: the scope has no equity look-through');
+  const vm = xmlSafeCopy(source);
+  const { measure } = opts;
+  const L = ANALYTICS_LAYOUT;
+  const insight = opts.insight ? xmlSafe(plainInsight(opts.insight)) : null;
+  const w = L.right.x + L.right.w - L.left.x;
+  const insightH = insight ? insightLineHeight(insight, w, measure) : 0;
+  const end = L.bottom - (insight ? insightH + L.gap : 0);
+  const caps = vm.marketCap.rows.filter((r) => shareOf(r) !== null);
+  const sectors = vm.sectors.rows.filter((r) => r.kind === 'component' && shareOf(r) !== null);
+  const companies = vm.companies.rows.filter((r) => r.kind === 'component').slice(0, TOP_LINES);
+  const unit = unitName(vm.unit);
+  const printed = [vm.positions.total, vm.positions.unique, ...caps.map((r) => r.pct), ...sectors.map((r) => r.pct), ...companies.map((r) => r.pct)];
+  const why = new Set(printed.filter((f) => plainFigure(f) !== f.display.text).flatMap((f) => f.notes));
+  const foot = deckFootnote([
+    ...(opts.post?.lead ?? []),
+    equityDate(vm.asOn),
+    basisSentence(vm.coverage, 'equity', unit),
+    uploadSentence(vmUploadItems(vm.contributors), ['holding', 'holdings']),
+    ...vm.notes.filter((x) => why.has(x.id)).map((x) => plainNote(x.text)),
+    'The total number counts a stock once in each holding that owns it.',
+    staleSentence(printed),
+  ], measure);
+  const slide = chromeSlide(pptx, { title: opts.post?.title ?? C15_TITLE, page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+  const figures: AnalyticsFigure[] = [];
+  const put = (table: string, rows: ReadonlyArray<{ pct: Figure }>): void => rows.forEach((r, i) => figures.push({ key: r.pct.key, page: 1, table, row: i + 1, text: plainFigure(r.pct) }));
+  addKpiStrip(slide, { x: L.left.x, y: L.top, w: L.left.w, h: KPI_STRIP_LAYOUT.h }, [
+    { value: plainFigure(vm.positions.total), label: 'Total Number of Stocks' }, { value: plainFigure(vm.positions.unique), label: 'Total Unique Number of Stocks' },
+  ], C15_ID);
+  put('counts', [{ pct: vm.positions.total }, { pct: vm.positions.unique }]);
+  const charts: AnalyticsResult['charts'] = [];
+  const area: Box = { x: L.left.x, y: L.top + KPI_STRIP_LAYOUT.h + L.gap, w: L.left.w, h: end - L.top - KPI_STRIP_LAYOUT.h - L.gap };
+  const blocks = [
+    ...(caps.length > 0 ? [{ id: 'marketCap', rows: caps, kind: 'column' as const, title: 'Market-Cap Allocation (% of equity)', part: sectors.length > 0 ? C15_LAYOUT.capShare : 1, names: [C15_NAMES.capLabel, C15_NAMES.capPanel, C15_NAMES.capChart] as const, alt: 'Column chart of the equity by market capitalisation, in percent' }] : []),
+    ...(sectors.length > 0 ? [{ id: 'sectors', rows: sectors, kind: 'bar' as const, title: `Top ${sectors.length === 1 ? 'Sector' : 'Sectors'} (% of equity)`, part: caps.length > 0 ? 1 - C15_LAYOUT.capShare : 1, names: [C15_NAMES.sectorLabel, C15_NAMES.sectorPanel, C15_NAMES.sectorChart] as const, alt: 'Bar chart of the largest sectors of the equity, in percent' }] : []),
+  ];
+  let y = area.y;
+  const headH = HEADING_H + L.headingGap;
+  const room = area.h - blocks.length * headH - (blocks.length - 1) * L.gap;
+  for (const b of blocks) {
+    addHeading(slide, { x: area.x, y, w: area.w, h: HEADING_H }, b.title, b.names[0]);
+    const panel: Box = { x: area.x, y: y + headH, w: area.w, h: room * b.part };
+    addChartPanel(slide, panel, 'outlined', b.names[1]);
+    const box: Box = { x: panel.x + 6, y: panel.y + 4, w: panel.w - 12, h: panel.h - 8 };
+    const categories = b.rows.map((r) => r.label);
+    const { labelSize: fitted } = fitChart({ direction: b.kind, categories, dataLabels: b.rows.map((r) => plainFigure(r.pct)) }, box, measure);
+    const labelSize = b.kind === 'column' ? Math.min(C15_LAYOUT.columnLabel, fitted) : fitted;
+    charts.push(addNativeChart(slide, { kind: b.kind, objectName: chartName(b.names[2], opts.post), altText: b.alt, box, categories, series: [{ name: '% of equity', values: b.rows.map((r) => shareOf(r) as number) }], labelSize }));
+    put(b.id, b.rows);
+    y = panel.y + panel.h + L.gap;
+  }
+  if (companies.length > 0) {
+    topTable(slide, { x: L.right.x, y: L.top, w: L.right.w, h: end - L.top }, { head: [`Top ${companies.length} Underlying Stocks`, '% of equity'], rows: companies, name: C15_NAMES.table, measure });
+    put('companies', companies);
+  }
+  if (insight) addInsightLine(slide, { x: L.left.x, y: end + L.gap, w, h: insightH }, insight, C15_ID);
+  return { pages: 1, overflowNotes: foot.dropped, figures, charts, footnotes: [foot.text], insight: insight ? { page: 1 } : null };
+}
+
+/** C-15 for one scope's view-model, as a content renderer of the frame builder. The post variant's title is the slide's own with "(Proposed)". */
 export function c15Renderer(vm: EquityVM, scopeLabel: string, measure: Measure, post?: PostVariant, insight: string | null = null): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== (post ? 'C-15:post' : 'C-15:current')) throw new Error(`the C-15 renderer cannot draw ${slide.id}`);
-    const r = renderC15(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, ...(post ? { post } : { insight }) });
+    const r = renderC15(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, ...(post ? { post: { ...post, title: proposedTitle(C15_TITLE) } } : { insight }) });
     return { pages: r.pages, charts: r.charts };
   };
 }
