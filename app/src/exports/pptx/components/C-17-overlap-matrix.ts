@@ -38,9 +38,10 @@ export const C17_BANDS = [
   { band: 'low', from: HEAT_BAND_FROM_PCT.low, fill: '#F2E9DC', label: 'Under 15%' },
   { band: 'medium', from: HEAT_BAND_FROM_PCT.medium, fill: '#DCC4A5', label: '15% to under 35%' },
   { band: 'high', from: HEAT_BAND_FROM_PCT.high, fill: '#C49A66', label: '35% to under 50%' },
-  { band: 'very-high', from: HEAT_BAND_FROM_PCT['very-high'], fill: '#A87B45', label: '50% and above' },
+  { band: 'very-high', from: HEAT_BAND_FROM_PCT['very-high'], fill: '#8C6A43', label: '50% and above' },
 ] as const;
-export const C17_DIAGONAL = '#B98C5A';
+/** CR-0042: a grey (grey75), outside the scale: a fund against itself is no overlap. */
+export const C17_DIAGONAL = '#BFBFBF';
 /** W-62b follow-up 3: the legend's swatches: the bands, then the diagonal's fill. */
 export const C17_LEGEND: ReadonlyArray<{ fill: string; label: string }> = [...C17_BANDS, { fill: C17_DIAGONAL, label: 'The same fund' }];
 /** The dark panel's colours, measured on the client-ready deck (not in tokens.json). */
@@ -96,12 +97,15 @@ const TABLE: Box = (() => {
 })();
 const [MT, MR, MB, ML] = C17_LAYOUT.margin;
 
+/** CR-0042: points of air beside "100.00%", kept where a size at most two points smaller gives it and cuts no further name. */
+const AIR = 5;
+
 type Grid = { size: number; rowH: number; nameW: number; colW: number; percent: boolean };
 /** The matrix of `n` funds at the largest type size that holds it, or null when the least size does not. */
 export function c17Grid(n: number, names: readonly string[], measure: Measure): Grid | null {
   const L = C17_LAYOUT;
-  const at = (size: number, percent: boolean): Grid | null => {
-    const least = Math.ceil(measure.width(percent ? '100.00%' : '100.00', size, false)) + ML + MR;
+  const at = (size: number, percent: boolean, air = 0): Grid | null => {
+    const least = Math.ceil(measure.width(percent ? '100.00%' : '100.00', size, false)) + ML + MR + air;
     const rowH = Math.min(L.rowMax, TABLE.h / (n + 1));
     if (rowH < Math.max(FIT.table.rowTight, size * FIT.leading + MT + MB)) return null;
     const longest = Math.max(...names.map((t) => measure.width(t, size, false))) + 12;
@@ -114,7 +118,12 @@ export function c17Grid(n: number, names: readonly string[], measure: Measure): 
   for (const percent of [true, false]) {
     for (let size: number = percent ? FIT.table.max : FIT.table.min; size >= (percent ? FIT.table.min : FIT.table.denseMin); size -= FIT.step) {
       const g = at(size, percent);
-      if (g) return g;
+      if (!g) continue;
+      const least = percent ? FIT.table.min : FIT.table.denseMin;
+      const cut = (x: Grid): number => names.filter((t) => measure.width(t, x.size, false) > x.nameW - 11).length;
+      const near = [0, 1, 2, 3, 4].map((k) => size - k * FIT.step).filter((s) => s >= least).flatMap((s) => at(s, percent, AIR) ?? []);
+      // The names whole as well, where one of these sizes holds them.
+      return near.find((x) => cut(x) === 0) ?? near.find((x) => cut(x) <= cut(g)) ?? g;
     }
   }
   return null;

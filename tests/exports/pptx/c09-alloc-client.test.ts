@@ -27,7 +27,7 @@ import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import type { PptxPresentation } from '../../../app/src/exports/pptx/pptxgen-types.ts';
 import { addPercentStackedBar } from '../../../app/src/exports/pptx/stacked-bar.ts';
 import {
-  C09_HEADING, ENTITY_CHART_NOT_DRAWN, ENTITY_LAYOUT, entityNames, holdingText, leftOutOfChartSentence, renderC09, shortNames,
+  C09_HEADING, ENTITY_CHART_NOT_DRAWN, ENTITY_LAYOUT, entityNames, holdingText, leftOutOfChartSentence, renderC09, shortNames, withoutEntitySentence,
 } from '../../../app/src/exports/pptx/components/C-09-client-allocation.ts';
 import { entityMixOf } from '../../../app/src/views/entity-mix.ts';
 import { hiddenMatrixSentence } from '../../../app/src/ui/matrix-text.ts';
@@ -68,6 +68,7 @@ const HAND: BookRow[] = [
   row('Three', 'Debt', 3.0, { dist: 'West' }),
 ];
 
+const vm09 = run(HAND).vm;
 const footOf = (s: Slide): string => s.shapes.find((x) => x.name === 'chrome footnote')?.text ?? '';
 const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-9;
 
@@ -108,7 +109,7 @@ describe('C-09 the hand example, cell by cell', () => {
       ['Equity', '3.00', '1.50', '-', '4.50'], ['Mutual Funds', '3.00', '1.50', '-', '4.50'],
       ['Debt', '1.00', '1.00', '3.00', '5.00'], ['Mutual Funds', '1.00', '1.00', '3.00', '5.00'],
       ['Hybrid', '-', '0.50', '-', '0.50'], ['Mutual Funds', '-', '0.50', '-', '0.50'],
-      ['Grand Total', '4.00', '3.00', '3.00', '10.00'], ['% of total CMV', '40.00%', '30.00%', '30.00%', ''],
+      ['Grand Total', '4.00', '3.00', '3.00', '10.00'], ['% of total CMV', '40.00%', '30.00%', '30.00%', '100.00%'],
     ]);
     for (const r of s.tables[0]!.rows) for (const c of r.cells) for (const e of ['L', 'R', 'T', 'B'] as const) assert.deepEqual(c.borders[e]?.colour, 'D9D9D9', 'visible borders');
     // Every figure location reads back its figure's text (the join of tests/integration/cross-output.test.ts).
@@ -125,7 +126,7 @@ describe('C-09 the hand example, cell by cell', () => {
     assert.deepEqual(d.series.map((x) => x.labels.map((l) => (l.deleted ? null : l.text))), [['75.00%', '50.00%', null], ['25.00%', '33.33%', '100.00%'], [null, '16.67%', null]]);
     assert.equal(d.catAxis!.rotation, 0, 'the names stand level');
     assert.ok(c.legend);
-    assert.equal(footOf(s), 'Portfolio as on 30 Sep 2026. 3 clients.');
+    assert.equal(footOf(s), 'Portfolio as on 30 Sep 2026.');
     assert.equal(s.notes, '');
     // The chart's embedded workbook holds the shares and the names as text.
     const files = unzip(bytes).files;
@@ -143,6 +144,55 @@ describe('C-09 the hand example, cell by cell', () => {
     const a = await deck(vm, 0);
     const b = await deck(vm, 0);
     assert.equal(Buffer.compare(Buffer.from(a.bytes), Buffer.from(b.bytes)), 0);
+  });
+});
+
+describe('CR-0042: every share of the chart can be read', () => {
+  /** The shares of the chart that carry no label, and the table's rows of asset classes, column by column. */
+  const read = (s: Slide, slides: Slide[]): { bare: Array<[string, string, number]>; cell: (asset: string, who: string) => string } => {
+    const d = chartDetail(s.charts[0]!.xml);
+    const bare = d.series.flatMap((x) => x.values.flatMap((v, i): Array<[string, string, number]> => ((v as number) > 0 && x.labels[i]!.deleted ? [[x.name, d.series[0]!.categories[i]!, v as number]] : [])));
+    const cell = (asset: string, who: string): string => {
+      for (const t of slides.flatMap((x) => x.tables)) {
+        const col = t.rows[0]!.cells.findIndex((c) => c.text === who);
+        const r = t.rows.find((x) => x.cells[0]!.text === asset);
+        if (col > 0 && r) return r.cells[col]!.text;
+      }
+      return '';
+    };
+    return { bare, cell };
+  };
+
+  test('a part too thin for its label: the table prints the share beside the amount of every class, and says what the brackets are', async () => {
+    const { review, vm } = run([...HAND, row('Four', 'Equity', 9.13), row('Four', 'Debt', 0.58), row('Four', 'Hybrid', 0.29)], 'c09-thin');
+    const { inv, result } = await deck(vm, review.totals.counts.withoutClient);
+    assert.equal(result.pages, 1);
+    const s = inv.slides[0]!;
+    const { bare, cell } = read(s, inv.slides);
+    assert.deepEqual(bare.map(([a, c]) => [a, c]), [['Debt', 'Four'], ['Hybrid', 'Four']]);
+    assert.deepEqual([cell('Equity', 'Four'), cell('Debt', 'Four'), cell('Hybrid', 'Four'), cell('Equity', 'One'), cell('Equity', 'Three')], ['9.13 (91.30%)', '0.58 (5.80%)', '0.29 (2.90%)', '3.00 (75.00%)', '-']);
+    const t = s.tables[0]!;
+    assert.equal(t.rows[0]!.cells[0]!.text, 'Asset Class (₹ Crore, % in brackets)');
+    assert.ok(t.rows.slice(1).every((r) => !r.cells.at(-1)!.text.includes('(')), 'the totals carry none');
+    assert.equal(footOf(s), "Portfolio as on 30 Sep 2026. In brackets: the asset class as a share of that client's market value.");
+  });
+
+  test('ten clients of four classes with thin parts: no share is lost, no page more than the plain table needs', async () => {
+    const rows = Array.from({ length: 10 }, (_x, i) => `Client ${i + 1}`).flatMap((c, i) => [row(c, 'Equity', 120 + i), row(c, 'Debt', 9 + i * 0.3), row(c, 'Hybrid', 4 + i * 0.1), row(c, 'Commodity', 2)]);
+    const { review, vm } = run(rows, 'c09-ten');
+    const { inv, result } = await deck(vm, review.totals.counts.withoutClient);
+    assert.ok(result.pages <= 2, `${result.pages} pages`);
+    const withChart = inv.slides.find((x) => x.charts.length > 0)!;
+    const { bare, cell } = read(withChart, inv.slides);
+    assert.ok(bare.length > 0);
+    for (const [a, c, v] of bare) assert.ok(cell(a, c).endsWith(`(${v.toFixed(2)}%)`), `${a} ${c}: ${cell(a, c)}`);
+  });
+
+  test('holdings that name no client keep their sentence; a count of the columns is not printed', () => {
+    const m = (n: number, ids: string[]) => withoutEntitySentence({ ...vm09.matrices.client, columns: ids.map((id) => ({ ...vm09.matrices.client.columns[0]!, id })) }, n);
+    assert.equal(m(2, ['a', 'b', 'client:none']), '2 holdings with no client.');
+    assert.equal(m(1, ['a', 'client:none']), '1 holding with no client.');
+    assert.equal(m(0, ['a', 'b']), null);
   });
 });
 
@@ -177,7 +227,7 @@ describe('C-09 left out of the chart', () => {
     const note = s.shapes.find((x) => x.name === N.chartEmpty)!;
     assert.equal(note.text, ENTITY_CHART_NOT_DRAWN);
     for (const r of note.runs) assert.equal(r.size, typeSize('panelHeading'));
-    assert.equal(footOf(s), `Portfolio as on 30 Sep 2026. ${leftOutOfChartSentence('client', ['Beta', 'Alpha'])} 2 clients.`);
+    assert.equal(footOf(s), `Portfolio as on 30 Sep 2026. ${leftOutOfChartSentence('client', ['Beta', 'Alpha'])}`);
   });
 });
 

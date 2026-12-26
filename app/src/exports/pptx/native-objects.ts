@@ -73,9 +73,11 @@ export type NativeChartSpec = {
   labelSize?: number;
   /** Shares under this percent carry no label in a 100% stacked chart (2 when left out). */
   labelMinPct?: number;
+  /** CR-0042: the axis of a bar chart ends past the longest bar by the width of its label. PowerPoint ends it at the bar, and prints the label on it, when the values are close. */
+  headRoom?: boolean;
 };
 
-/** A share from which a label stands on its slice; a smaller one's stands outside, with a line to it. A pie's label carries the name too, so it needs the wider slice. */
+/** A share from which a label stands on its slice; a smaller one's stands outside, a pie's with a line to it. A pie's label carries the name too, so it needs the wider slice. */
 export const LABEL_INSIDE_PCT = { pie: 25, doughnut: 12 } as const;
 const PCT_FORMAT = '0.00"%"';
 
@@ -102,7 +104,10 @@ type RoundLabel = ChartLabels['points'][number];
 function roundLayout(kind: 'pie' | 'doughnut', box: Box, parts: readonly RoundPart[], size: number): { start: number; plot: { x: number; y: number; w: number; h: number }; points: RoundLabel[] } {
   const inside = LABEL_INSIDE_PCT[kind];
   const small = parts.filter((p) => p.share > 0 && p.share < inside);
-  const legendH = kind === 'doughnut' ? size * 1.6 * Math.max(1, Math.ceil(parts.reduce((a, p) => a + cambria.width(p.name, size, false) + 18, 0) / (box.w * 0.9))) + 6 : 0;
+  // The legend on one line, or in as many equal columns as its longest name allows (PowerPoint's way, CR-0042).
+  const items = parts.map((p) => cambria.width(p.name, size, false) + 18);
+  const lines = items.reduce((a, w) => a + w, 0) <= box.w * 0.9 ? 1 : Math.ceil(parts.length / Math.max(1, Math.floor((box.w * 0.9) / Math.max(...items))));
+  const legendH = kind === 'doughnut' ? size * 1.8 * lines + 6 : 0;
   const H = box.h - legendH;
   const R = Math.min(H * 0.86, box.w * (small.length > 0 ? 0.44 : 0.6)) / 2;
   const cx = small.length > 0 ? box.w * 0.4 : box.w / 2;
@@ -120,7 +125,7 @@ function roundLayout(kind: 'pie' | 'doughnut', box: Box, parts: readonly RoundPa
     if (p.share >= inside) return { lines: kind === 'pie' ? [`${p.name} `, text] : [text], position: 'ctr', labelColour: labelOn(p.fill) };
     const y = cy - (R + size) * Math.cos(mid);
     outs.push({ i, side: Math.sin(mid) >= 0 ? 1 : -1, y, natural: kind === 'pie' ? y : cy - R * RING_MIDDLE * Math.cos(mid) });
-    // Moved off the slice's edge, so that the line to it shows.
+    // Moved off the slice's edge, so that a pie's line to it shows.
     if (kind === 'pie') return { lines: [`${p.name} ${text}`], position: 'outEnd', offset: { x: share4(((Math.sin(mid) >= 0 ? 1 : -1) * size * 1.2) / box.w), y: 0 } };
     const w = cambria.width(`${p.name} ${text}`, size, false);
     const to = cx + (Math.sin(mid) >= 0 ? 1 : -1) * (R + size + w / 2);
@@ -149,6 +154,13 @@ const share4 = (x: number): number => Math.round(x * 10000) / 10000;
 
 /** The text colour that reads on a fill: the deck's body colour, or white on a dark fill. */
 const labelOn = (fill: string): string => (contrastRatio(fill, colour('textBody')) >= contrastRatio(fill, colour('white')) ? colour('textBody') : colour('white'));
+
+/** CR-0042: where the value axis of a bar chart ends so that the label of its longest bar stands clear of it: the plot is what the category names leave of the box. */
+function axisEnd(width: number, categories: readonly string[], values: readonly number[], size: number): number {
+  const longest = Math.max(...values);
+  const plot = Math.max(width * 0.4, width - Math.max(...categories.map((c) => cambria.width(c, size, false))) - 24);
+  return share4(longest / (1 - (cambria.width(deckPct(longest), size, false) + 10) / plot));
+}
 
 /** Places a native chart and returns what the post-processor needs (a renderer's `charts`). Throws on an input it cannot draw truthfully. */
 export function addNativeChart(slide: PptxSlide, spec: NativeChartSpec): ChartLabels | BarLabels | BarRepair {
@@ -187,15 +199,18 @@ export function addNativeChart(slide: PptxSlide, spec: NativeChartSpec): ChartLa
     });
     // The space ends the name's line: a reader that joins a label's two lines still shows them apart.
     return {
-      objectName: spec.objectName, font: FONT, sizePt: size, labelColour: text, borderColour: cats.length === 1 ? null : colour('white'), leaderLines: true, points: place.points,
+      objectName: spec.objectName, font: FONT, sizePt: size, labelColour: text, borderColour: cats.length === 1 ? null : colour('white'), 
+      // CR-0042: PowerPoint draws a doughnut's lines through the first letters of a long label and leaves some out, so there are none: the label names its part and the legend has its colour.
+      leaderLines: spec.kind === 'pie', points: place.points,
     };
   }
   const line = colour('grey75');
+  const all = data.flatMap((s) => s.values);
   slide.addChart(CHART.bar, data, {
     ...common, barDir: spec.kind === 'bar' ? 'bar' : 'col', barGrouping: 'clustered', barGapWidthPct: 60, catAxisLabelRotate: 0,
     ...(spec.kind === 'bar' ? { catAxisOrientation: 'maxMin' as const } : {}),
     // The axis starts at 0, so a bar's length is its value (PowerPoint starts it higher when the values are close).
-    ...(data.every((s) => s.values.every((v) => v >= 0)) ? { valAxisMinVal: 0 } : {}),
+    ...(all.every((v) => v >= 0) ? { valAxisMinVal: 0, ...(spec.headRoom === true && spec.kind === 'bar' && all.some((v) => v > 0) ? { valAxisMaxVal: axisEnd(spec.box.w, cats, all, size) } : {}) } : {}),
     // One series: a colour per bar, so a breach is red; several: a colour per series, named by the legend.
     chartColors: data.length === 1 ? (alert.size === 0 ? [paletteColour(0)] : cats.map((_c, i) => (alert.has(i) ? colour(CHART_ALERT) : paletteColour(0)))) : data.map((_s, i) => paletteColour(i)),
     showValue: true, showLabel: false, showPercent: false, showLegend: data.length > 1,
@@ -220,11 +235,12 @@ export function addKpiStrip(slide: PptxSlide, box: Box, items: readonly KpiStrip
   const { gap, band } = KPI_STRIP_LAYOUT;
   const none = { type: 'none' as const, pt: 0, color: colour('white') };
   const side = { type: 'solid' as const, pt: 0.75, color: colour('grey85') };
+  // The empty cell carries its neighbours' lines (CR-0042): PowerPoint draws the edge two cells share as the last one written has it.
   const w = (box.w - gap * (items.length - 1)) / items.length;
   const cells: PptxTableCell[] = [];
   const colW: number[] = [];
   items.forEach((k, i) => {
-    if (i > 0) { cells.push({ text: '', options: { border: [none, none, none, none], margin: [0, 0, 0, 0], fontSize: typeSize('kpiLabel') } }); colW.push(inches(gap)); }
+    if (i > 0) { cells.push({ text: '', options: { border: [none, side, none, side], margin: [0, 0, 0, 0], fontSize: typeSize('kpiLabel') } }); colW.push(inches(gap)); }
     cells.push({
       text: [
         { text: xmlSafe(k.value), options: { bold: true, fontSize: typeSize('kpiValue'), color: colour(k.negative === true ? 'negative' : 'ink'), breakLine: true } },

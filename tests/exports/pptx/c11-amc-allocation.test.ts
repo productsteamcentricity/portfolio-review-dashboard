@@ -89,7 +89,10 @@ describe('C-11 AMC allocation', () => {
       bookRow({ name: 'Made Up PMS', asset: 'Equity', amc: 'Alpha', product: 'PMS', mv: 4 * CR, folio: 'P1' })];
     const hs = reviewOf(book).holdings.filter((h) => h.inclusion.status === 'included');
     const vm = buildAmcVM({ amc: computeAmc(hs, AMC_CAP_PCT, amcHouseNames(hs)), holdings: hs });
-    assert.deepEqual(bookEdges(vm), ['1 mutual fund holding of negative value is left out of every share.', 'Not a mutual fund, in no share: 1 holding, 4.00 Crore.']);
+    assert.deepEqual(bookEdges(vm), ['1 mutual fund holding of negative value is left out of every share.', 'The shares are of the mutual fund value; 1 holding that is not a mutual fund, ₹4.00 Crore, is not in them.']);
+    const outside = (holdingCount: number, over: object) => bookEdges({ ...vm, excluded: [], outsideBook: { ...vm.outsideBook, holdingCount, cmv: { ...vm.outsideBook.cmv, ...over } } });
+    assert.deepEqual(outside(3, {}), ['The shares are of the mutual fund value; 3 holdings that are not mutual funds, ₹4.00 Crore, are not in them.']);
+    assert.deepEqual(outside(2, { value: { kind: 'missing', status: 'not available', reason: 'x' } }), ['The shares are of the mutual fund value; 2 holdings that are not mutual funds are not in them.']);
     const foot = footOf((await draw(vm)).inv.slides[0]!);
     for (const x of bookEdges(vm)) assert.ok(foot.includes(x), foot);
     assert.deepEqual(bookEdges(vmOf(AMC_CAP_PCT)), []);

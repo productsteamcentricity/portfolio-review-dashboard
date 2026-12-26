@@ -52,7 +52,7 @@ describe('the store and the deck', () => {
     assert.equal(store.get().deckNames, NO_DECK_NAMES);
   });
 
-  test('no name chosen: the cover carries the date only, the holdings title and the file\'s title no name; C-02 is out', async () => {
+  test('no name chosen: the cover carries the date only, the holdings title and the file\'s title no name; there is one title page', async () => {
     const d = await deckOfBook(book, { channel: 'release' });
     assert.deepEqual(front(d), ['PORTFOLIO REVIEW', '30 September, 2026']);
     assert.ok(!d.slideIds.includes('C-02'));

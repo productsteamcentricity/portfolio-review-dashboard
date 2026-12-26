@@ -104,7 +104,7 @@ describe('W-7: the full deck, in the manifest order', () => {
     assert.ok(slides.length >= out.slideIds.length);
     for (const s of slides) assert.ok(s.xml.includes(DECK_PREVIEW_MARKER), `slide ${s.index} shows the marker`);
     assert.equal(DECK_PREVIEW_MARKER, PREVIEW_MARKER);
-    // CR-0037: the front is the cover alone (C-02 is a toggle): the report name and the as-on date; no name is chosen and no label
+    // CR-0037: the front is the cover alone: the report name and the as-on date; no name is chosen and no label
     // typed here, so neither is printed, nor the review bar's default word "Family".
     const [log, log1] = [store.get().exportLog, before + 1];
     store.dispatch({ type: 'deck-pick', id: 'C-09', on: true });
@@ -132,8 +132,8 @@ describe('W-7: the full deck, in the manifest order', () => {
     assert.deepEqual(full.selection.ids, ['C-01', 'C-03:portfolio-overview', 'C-07', 'C-08', 'C-18', 'C-10', 'C-11', 'C-24', 'C-19', 'C-13', 'C-14', 'C-03:holdings-performance', 'C-21', 'C-15:current', 'C-16:current', 'C-17:current', 'C-03:annexure', 'C-22', 'C-05', 'C-06']); // W-186 (D213 (5)): C-24 from the base file's XIRRs, as live; CR-0035: the owner's order and default slides
     // Nothing dropped: every slide not in the deck is listed with its reason.
     const rows = vm.sections.flatMap((s) => s.rows);
-    assert.equal(full.left.length, rows.filter((r) => r.state === 'unavailable').length + 5);
-    assert.deepEqual(full.left.filter((l) => l.endsWith(REASON_OFF_BY_DEFAULT)).map((l) => l.slice(0, l.indexOf(':'))), ['Title', 'Client Allocation', 'IPS compliance', 'Portfolio quants', 'Cost analysis']); // CR-0037: the title slide too
+    assert.equal(full.left.length, rows.filter((r) => r.state === 'unavailable').length + 4);
+    assert.deepEqual(full.left.filter((l) => l.endsWith(REASON_OFF_BY_DEFAULT)).map((l) => l.slice(0, l.indexOf(':'))), ['Client Allocation', 'IPS compliance', 'Portfolio quants', 'Cost analysis']);
     assert.ok(!full.left.includes(`Contributors and laggards: ${R_C24_NONE}`)); // W-186: drawn without an IRR file
     // W-187 (D214): Holdings is in the family deck, listed once with the number of clients
     assert.ok(!full.left.some((l) => l.startsWith('Holdings:')));
@@ -175,10 +175,10 @@ describe('W-7: the full deck, in the manifest order', () => {
 describe('W-7: picked decks and section downloads (Q-40)', () => {
   test('C-08 alone: its divider, C-08 and the disclaimer; the picks are exactly the slides asked for', async () => {
     const { store } = storeOf('syn-standard', { irr: true });
-    for (const id of ['C-01', 'C-02', 'C-07', 'C-09', 'C-10', 'C-11', 'C-12', 'C-13', 'C-14', 'C-24', 'C-18', 'C-19', 'C-21', 'C-22', 'C-35', 'C-25', 'C-06']) store.dispatch({ type: 'deck-pick', id, on: false }); // A33: C-11 too; A35: C-07, C-13; W-120: C-02; W-117a: C-09; W-117b: C-10
+    for (const id of ['C-01', 'C-07', 'C-09', 'C-10', 'C-11', 'C-12', 'C-13', 'C-14', 'C-24', 'C-18', 'C-19', 'C-21', 'C-22', 'C-35', 'C-25', 'C-06']) store.dispatch({ type: 'deck-pick', id, on: false }); // A33: C-11 too; A35: C-07, C-13; W-117a: C-09; W-117b: C-10
     const vm = screen(store);
     assert.deepEqual(vm.picks, ['C-08']);
-    assert.equal(vm.selectedText, '1 slide selected of 18 that can be picked.'); // W-176: C-35; W-117a: C-09 can be picked; W-117b: C-10
+    assert.equal(vm.selectedText, '1 slide selected of 17 that can be picked.'); // W-176: C-35; W-117a: C-09 can be picked; W-117b: C-10
     // The section tick reads mixed (C-11 not picked); every other assertion as before.
     const out = await store.exportFrameDeck({ kind: 'picked' });
     assert.ok(out.kind === 'deck');
@@ -199,11 +199,11 @@ describe('W-7: picked decks and section downloads (Q-40)', () => {
     // W-62b follow-up 6: a fully ticked section reads 'on'.
     assert.equal(screen(store).sections.find((x) => x.sectionId === 'portfolio-overview')!.tick, 'on');
     store.dispatch({ type: 'deck-pick-section', sectionId: 'opening', on: true });
-    assert.deepEqual(screen(store).picks, ['C-01', 'C-02', 'C-07', 'C-08', 'C-09', 'C-18', 'C-10', 'C-11', 'C-12', 'C-24', 'C-19', 'C-13', 'C-14', 'C-21', 'C-22']);
+    assert.deepEqual(screen(store).picks, ['C-01', 'C-07', 'C-08', 'C-09', 'C-18', 'C-10', 'C-11', 'C-12', 'C-24', 'C-19', 'C-13', 'C-14', 'C-21', 'C-22']);
     // A slide that cannot be picked is never added by a tick.
     store.dispatch({ type: 'deck-pick', id: 'C-14', on: true }); // W-187: C-21 can be picked in the family deck; C-14 cannot here
     store.dispatch({ type: 'deck-pick', id: 'C-05', on: false });
-    assert.deepEqual(screen(store).picks, ['C-01', 'C-02', 'C-07', 'C-08', 'C-09', 'C-18', 'C-10', 'C-11', 'C-12', 'C-24', 'C-19', 'C-13', 'C-14', 'C-21', 'C-22']);
+    assert.deepEqual(screen(store).picks, ['C-01', 'C-07', 'C-08', 'C-09', 'C-18', 'C-10', 'C-11', 'C-12', 'C-24', 'C-19', 'C-13', 'C-14', 'C-21', 'C-22']);
   });
 
   test('every section download holds at least one content slide, its own and the disclaimer only', async () => {
@@ -224,7 +224,7 @@ describe('W-7: picked decks and section downloads (Q-40)', () => {
 
   test('nothing selected: the reason is shown and no file is made', async () => {
     const { store, w } = storeOf('syn-standard', { irr: true });
-    for (const id of ['C-01', 'C-02', 'C-07', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-13', 'C-14', 'C-24', 'C-18', 'C-19', 'C-21', 'C-22', 'C-35', 'C-25']) store.dispatch({ type: 'deck-pick', id, on: false }); // A33: C-11 too; A35: C-07, C-13; W-117a: C-09; W-117b: C-10
+    for (const id of ['C-01', 'C-07', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-13', 'C-14', 'C-24', 'C-18', 'C-19', 'C-21', 'C-22', 'C-35', 'C-25']) store.dispatch({ type: 'deck-pick', id, on: false }); // A33: C-11 too; A35: C-07, C-13; W-117a: C-09; W-117b: C-10
     const picked = screen(store).downloads.find((d) => d.id === 'picked')!;
     assert.equal(picked.emptyText, NOTHING_SELECTED);
     assert.deepEqual(picked.selection.ids, []);
@@ -923,7 +923,7 @@ test('W-56c FU-1: an as-on change or a scope change while the deck is built: no 
 
 test('F6 (code): a picked deck after a recompute that keeps the picks: a pick no longer offered is left out with its reason', async () => {
   const { store } = storeOf('syn-standard', { irr: true });
-  for (const id of ['C-01', 'C-02', 'C-07', 'C-09', 'C-10', 'C-11', 'C-12', 'C-13', 'C-14', 'C-18', 'C-19', 'C-21', 'C-22', 'C-35', 'C-25', 'C-06']) store.dispatch({ type: 'deck-pick', id, on: false }); // W-176: C-35 too; A33: C-11 too; A35: C-07, C-13; W-117a: C-09; W-117b: C-10
+  for (const id of ['C-01', 'C-07', 'C-09', 'C-10', 'C-11', 'C-12', 'C-13', 'C-14', 'C-18', 'C-19', 'C-21', 'C-22', 'C-35', 'C-25', 'C-06']) store.dispatch({ type: 'deck-pick', id, on: false }); // W-176: C-35 too; A33: C-11 too; A35: C-07, C-13; W-117a: C-09; W-117b: C-10
   assert.deepEqual(store.get().deckPicks, ['C-08', 'C-24']);
   store.dispatch({ type: 'irr-remove' });
   acknowledgeAllCatalogue(store);
@@ -1398,9 +1398,10 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
     // SHA-256 of the base main 5ba8f3e's output, same inputs and clock (computed on the base before this change); W-109a
     // re-took both: docProps/app.xml names Cambria as the one font used, every other part byte-identical to the base's.
     // CR-0038 re-took both: this deck is the C-08 slide, now in the client-ready layout.
+    // CR-0042 re-took both: the KPI cards' left lines, drawn on both cells of an edge; every other part is equal.
     const base: Record<string, string> = {
-      'syn-standard': '453fc479c3e397bbc3a2f8a17b58254a7fdbe54aae53f0c59595a3a4cefb6176',
-      'family-a': '0efb4e7e5b4c225c92c415c4507b463acaf965b3192feaefe3b4f2cae6ec162a',
+      'syn-standard': '164ac946ba3db2f894ec56e2cf943b4e3331e1ddfdb76b4606d64d2a8a78a83f',
+      'family-a': '792291a36113febc314bcc7263459c9d59a6b080f6446b8a23df04710a07152d',
     };
     for (const [id, sha] of Object.entries(base)) {
       const { store } = storeOf(id);

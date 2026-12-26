@@ -4,7 +4,7 @@
 //   - docProps/app.xml: PptxGenJS lists Arial and Calibri as the fonts used (heading pair "Fonts Used" 2, titles of parts
 //     2 + 1 theme + N slides); after postprocessDeck it lists Cambria alone ("Fonts Used" 1, titles of parts N + 2), for a
 //     deck of any kind, and a hostile title or cover text never reaches it; a part of another shape is left as it is;
-//   - the cover text at the token titleSlideName (54 pt), the divider and closing titles at dividerTitle (40 pt), the sizes
+//   - the divider and closing titles at dividerTitle (40 pt), the sizes
 //     the components drew as constants before;
 //   - C-13's bullets of each driver (risk, return, both) at the declared body size (9 pt); the AC-20 decks draw only risk.
 // Synthetic names only.

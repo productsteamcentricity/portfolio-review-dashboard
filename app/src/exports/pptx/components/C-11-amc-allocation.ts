@@ -7,12 +7,12 @@
 // Included when the scope's book has at least one house row. Every figure is the view-model's; nothing is computed here.
 
 import type { AmcVM } from '../../../views/overlap-vm.ts';
-import { unitName } from '../../../views/format.ts';
 import type { PptxPresentation } from '../pptxgen-types.ts';
 import { chromeSlide, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import type { BarLabels, BarRepair, ChartLabels } from '../postprocess.ts';
+import { deckUnitName } from '../deck-format.ts';
 import { deckFootnote, plainFigure, plainInsight, plainNote, staleSentence } from '../deck-notes.ts';
 import { FIT, fitChart } from '../fit.ts';
 import { addChartPanel, addInsightLine, addNativeChart, insightLineHeight } from '../native-objects.ts';
@@ -103,7 +103,11 @@ export function bookEdges(vm: AmcVM): string[] {
   const n = vm.excluded.length;
   if (n > 0) out.push(`${n} mutual fund ${n === 1 ? 'holding' : 'holdings'} of negative value ${n === 1 ? 'is' : 'are'} left out of every share.`);
   const k = vm.outsideBook.holdingCount;
-  if (k > 0) out.push(`Not a mutual fund, in no share: ${k} ${k === 1 ? 'holding' : 'holdings'}, ${plainFigure(vm.outsideBook.cmv)} ${unitName(vm.meta.unit)}.`);
+  if (k > 0) {
+    const cmv = plainFigure(vm.outsideBook.cmv);
+    const amount = vm.outsideBook.cmv.value.kind === 'value' ? `, ${cmv.startsWith('-') ? '-' : ''}${deckUnitName(vm.meta.unit).replace(' ', () => cmv.replace('-', () => '') + ' ')},` : '';
+    out.push(`The shares are of the mutual fund value; ${k} ${k === 1 ? 'holding that is not a mutual fund' : 'holdings that are not mutual funds'}${amount} ${k === 1 ? 'is' : 'are'} not in them.`);
+  }
   return out;
 }
 

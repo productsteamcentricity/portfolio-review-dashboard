@@ -427,63 +427,37 @@ describe('W-118c: a slide of a scoped deck whose own words say "family" is liste
   });
 });
 
-// ---- the title slide (C-02) of a scoped deck (W-118a: D44, D54, D55, D58; read at 5b2fa12) ------------------------------------
-/** Slide 2's text boxes, the file title property, and what the deck's plan says. */
-async function titleOf(d: { bytes: Uint8Array }): Promise<{ boxes: string[]; title: string }> {
-  const inv = await slideInventory(d.bytes, loadPptxGenJS().JSZip as never);
-  const t = await deckText(d.bytes);
-  return { boxes: inv.slides[1]!.shapes.map((x) => x.text).filter((x) => x !== '' && x !== 'Preview build, not for client use'), title: /<dc:title>([^<]*)<\/dc:title>/.exec(t.parts['docProps/core.xml']!)![1]! };
-}
+// ---- the title property of a scoped deck (W-118a: D54; the second title page went with CR-0042) ---------------------------------
+const titleOf = async (d: { bytes: Uint8Array }): Promise<string> => /<dc:title>([^<]*)<\/dc:title>/.exec((await deckText(d.bytes)).parts['docProps/core.xml']!)![1]!;
 
-describe('W-118c: the title slide of a scoped deck names its scope and nobody else (D24, D54)', () => {
-  test('one client or one adviser: "Client: <label>" / "Adviser: <label>" and the date line, no other name; the file property holds the position, never a name', async () => {
+describe('W-118c: the title property of a scoped deck holds its position and no name (D24, D54)', () => {
+  test('one client or one adviser: the position in the file, never a name; the family deck: the typed label', async () => {
     const { typed, untyped } = await SESSIONS();
     // by hand: the file's first client is Alpha (first row), its first adviser East; so the positions are Client 1..3 in the order
     // Alpha, Beta, Gamma and Adviser 1, 2 in the order East, West (the file names carry the same numbers)
     const position: Record<string, string> = { Alpha: 'Client 1', Beta: 'Client 2', Gamma: 'Client 3', East: 'Adviser 1', West: 'Adviser 2' };
     for (const [s, label] of [[typed, FAMILY_LABEL], [untyped, null]] as const) {
       for (const sc of s.scopes.filter((x) => x.kind !== 'family')) {
-        const d = s.decks.find((x) => x.scope === sc.name && x.what === 'full')!;
-        const { boxes, title } = await titleOf(d);
-        const word = sc.kind === 'client' ? 'Client' : 'Adviser';
-        assert.ok(boxes.includes(`${word}: ${sc.label}\nPortfolio as on 30 Sep 2026`), `${sc.name}: the scope line and the date line, in one box; boxes ${JSON.stringify(boxes)}`);
-        assert.deepEqual(boxes.filter((b) => b !== `${word}: ${sc.label}\nPortfolio as on 30 Sep 2026`), label === null ? ['Portfolio Review'] : ['Portfolio Review', FAMILY_LABEL], `${sc.name}: nothing else on the slide`);
-        for (const other of [ALPHA, BETA, GAMMA, EAST, WEST].filter((x) => x !== sc.label)) assert.ok(!boxes.join('\n').includes(other), `${sc.name}: ${other} is not on the title slide`);
+        const title = await titleOf(s.decks.find((x) => x.scope === sc.name && x.what === 'full')!);
         assert.equal(title, `${label === null ? '' : `${label} `}Portfolio review, ${position[sc.name]}`, `${sc.name}: the property holds the position only`);
         for (const n of [ALPHA, BETA, GAMMA, EAST, WEST]) assert.ok(!title.includes(n), `no name in the file title: ${n}`);
       }
     }
-    // the family deck: no scope line; the typed label is the property's first words as before (W-120)
-    const fam = await titleOf(typed.decks.find((x) => x.scope === 'family' && x.what === 'full')!);
-    assert.deepEqual(fam.boxes, ['Portfolio Review', FAMILY_LABEL, 'Portfolio as on 30 Sep 2026']);
-    assert.equal(fam.title, `${FAMILY_LABEL} Portfolio review`);
+    assert.equal(await titleOf(typed.decks.find((x) => x.scope === 'family' && x.what === 'full')!), `${FAMILY_LABEL} Portfolio review`);
   });
 
-  // EXPECTED GAP (V-129b F2, read 11 Dec 2026; the wording is for decision D59 in a later piece): when the analyst relabels a client like another
-  // client, the picker tells the two apart by an ending, "(in the base file: <the file's own spelling>)", and the title slide prints the picker's label
-  // (screen-deck.ts scopeLabel = plan.scope.label; scope-options.ts). A client reading its own deck sees a working ending, and the file's spelling is the
-  // very name the relabel was meant to replace. What the rule wants: "no picker ending on the title slide": "Client: Zeno Alpha" alone (the position
-  // word of the file property is already the only disambiguation a deck needs). Asserted as it is today so that the suite stays green.
-  // The other ending, "(1 of 2)", needs two clients that are alike after the file's spelling is added; the file keys its clients on the spelling
-  // (D-039), so two clients of one file are never alike there and the ending cannot be reached through the store: not tested.
-  test('EXPECTED GAP: two clients with the same label: the title slide prints the picker\'s "(in the base file: ...)" ending; the property still holds the position only (D54)', async () => {
+  test('two clients with the same label: the property still holds the position only (D54), and no slide names a third client', async () => {
     const { store, w } = openStore();
     const beta = store.get().review!.clients.find((c) => c.label === BETA)!;
     const alpha = store.get().review!.clients.find((c) => c.label === ALPHA)!;
     store.dispatch({ type: 'client-label', clientId: beta.id, label: ALPHA });
-    const expected: Array<[string, string, string]> = [[beta.id, 'Zeno Beta', 'Client 2'], [alpha.id, 'Zeno Alpha', 'Client 1']];
-    for (const [id, spelling, position] of expected) {
+    for (const [id, position] of [[beta.id, 'Client 2'], [alpha.id, 'Client 1']] as const) {
       store.dispatch({ type: 'scope-picked', key: `client:${id}` });
       assert.equal(store.get().scopeKey, `client:${id}`);
       acknowledgeAllCatalogue(store);
-      store.dispatch({ type: 'deck-pick', id: 'C-02', on: true }); // a toggle since CR-0037
       const d = await made(store, w, 'alike', 'full', () => store.exportFrameDeck({ kind: 'full' }) as never);
-      const { boxes, title } = await titleOf(d);
-      assert.deepEqual(boxes, ['Portfolio Review', `Client: Zeno Alpha (in the base file: ${spelling})\nPortfolio as on 30 Sep 2026`], `${position}: the ending is printed today (EXPECTED GAP)`);
-      assert.equal(title, `Portfolio review, ${position}`, 'the property: the position, never the name (D54)');
-      assert.ok(!/\(\d of \d\)/.test(boxes.join('')), 'no numbered ending');
+      assert.equal(await titleOf(d), `Portfolio review, ${position}`, 'the property: the position, never the name (D54)');
     }
-    // a client that is not alike prints no ending (the earlier test); the scan of out-of-scope names is not affected: Gamma is in neither deck
     const inv = await slideInventory(w.last.pptx!.bytes, loadPptxGenJS().JSZip as never);
     assert.ok(!inv.slides.some((x) => x.shapes.some((y) => y.text.includes(GAMMA))), 'Gamma is on no slide of an alike client\'s deck');
   });

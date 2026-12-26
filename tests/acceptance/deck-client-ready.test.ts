@@ -64,7 +64,7 @@ const NOT_EXERCISED: readonly string[] = [
 
 /** The most objects a slide of the type has, the layout's own (title band, rule, foot band, logo) among them. */
 const OBJECT_CEILING: Readonly<Record<string, number>> = {
-  'C-01': 7, 'C-02': 6, 'C-03': 7, 'C-04': 20, 'C-05': 7, 'C-06': 5, 'C-07': 63, 'C-08': 14, 'C-09': 9,
+  'C-01': 7, 'C-03': 7, 'C-04': 20, 'C-05': 7, 'C-06': 5, 'C-07': 63, 'C-08': 14, 'C-09': 9,
   'C-10': 9, 'C-11': 9, 'C-12': 8, 'C-13': 17, 'C-14': 17, 'C-15': 15, 'C-16': 11, 'C-17': 9, 'C-18': 10,
   'C-19': 8, 'C-20': 21, 'C-21': 10, 'C-22': 9, 'C-23': 8, 'C-24': 15, 'C-25': 19, 'C-26': 9, 'C-27': 8,
   'C-28': 8, 'C-29': 17, 'C-40': 21, 'C-44': 15, 'C-45': 24, 'C-46': 64, 'C-47': 50, 'C-48': 35, 'C-49': 44,

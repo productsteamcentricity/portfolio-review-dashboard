@@ -472,7 +472,7 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
     const categories = b.rows.map((r) => r.label);
     const { labelSize: fitted } = fitChart({ direction: b.kind, categories, dataLabels: b.rows.map((r) => plainFigure(r.pct)) }, box, measure);
     const labelSize = b.kind === 'column' ? Math.min(C15_LAYOUT.columnLabel, fitted) : fitted;
-    charts.push(addNativeChart(slide, { kind: b.kind, objectName: chartName(b.names[2], opts.post), altText: b.alt, box, categories, series: [{ name: '% of equity', values: b.rows.map((r) => shareOf(r) as number) }], labelSize }));
+    charts.push(addNativeChart(slide, { kind: b.kind, objectName: chartName(b.names[2], opts.post), altText: b.alt, box, categories, series: [{ name: '% of equity', values: b.rows.map((r) => shareOf(r) as number) }], labelSize, headRoom: true }));
     put(b.id, b.rows);
     y = panel.y + panel.h + L.gap;
   }

@@ -97,7 +97,7 @@ describe('C-18 and C-19: the MF Analysis slides', () => {
     const s = inv.slides[0]!;
     assertContentArea(s);
     assertLint(s);
-    assert.deepEqual(texts(s, C18_NAMES.table), [c18.cols.map((c) => c.replace('(Cr.)', '(\u20B9\u00A0Crore)')), ...c18.rows, c18.total]);
+    assert.deepEqual(texts(s, C18_NAMES.table), [c18.cols.map((c) => c.replace('(Cr.)', '(\u20B9\u00A0Crore)')), ...c18.rows, ['Total', '4', '3.20', '100.00%']]); // CR-0042: the header names the unit
     // CR-0038: the KPIs one row of a table; the categories one native chart in a black-bordered panel, in the table's unit, labelled.
     const strip = s.tables.find((x) => x.name === 'C-18 kpi strip')!;
     assert.deepEqual(strip.rows.map((r) => r.cells.filter((c) => c.text !== '').map((c) => c.runs[0]!.text)), [c18.kpis.map((k) => k.text)]);

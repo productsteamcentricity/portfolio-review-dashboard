@@ -6,8 +6,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { CLIENT_PLAN, TOGGLES, WITH_REBALANCING_ONLY } from '../../../app/src/exports/pptx/client-plan.ts';
+import { CLIENT_PLAN, IN_NO_DECK, TOGGLES, WITH_REBALANCING_ONLY } from '../../../app/src/exports/pptx/client-plan.ts';
 import { buildDeckManifest, clientPlanDrift, planDriftRefusal } from '../../../app/src/exports/pptx/deck-manifest.ts';
+import { buildPicker } from '../../../app/src/exports/pptx/deck-picker.ts';
 import { SLIDE_MANIFEST } from '../../../app/src/exports/pptx/manifest.ts';
 import { REPO } from '../../helpers/pptxgenjs.ts';
 
@@ -29,6 +30,16 @@ test('the lists of toggles and of With Rebalancing slides name slides of the pla
   }
   const ids = (mode: 'RO' | 'RB'): string[] => buildDeckManifest({ mode, data: {} }).slides.map((s) => s.id);
   assert.deepEqual([ids('RO').includes('C-23'), ids('RB').includes('C-23')], [false, true]);
+});
+
+test('CR-0042: the cover is the one title page: C-02 is in no deck, no toggle, and the picker does not offer it', () => {
+  assert.deepEqual(IN_NO_DECK, ['C-02']);
+  assert.ok(![...CLIENT_PLAN.flatMap((s) => s.slides), ...TOGGLES].includes('C-02'));
+  for (const mode of ['RO', 'RB'] as const) {
+    const m = buildDeckManifest({ mode, data: {} });
+    assert.ok(!m.slides.some((s) => s.id === 'C-02'), mode);
+    assert.deepEqual(buildPicker(m).groups.find((g) => g.sectionId === 'opening')!.entries.map((e) => e.id), ['C-01'], mode);
+  }
 });
 
 test('the current dashboard\'s insights bundle is what app/src builds (the CI step "insights bundle", here so that npm test shows it)', async () => {
