@@ -25,6 +25,7 @@
 // read as text), the same content types, relationships, core and custom properties; and a raw byte search of every part,
 // binary or not, for family 1's markers.
 
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Store } from '../../app/src/ui/store.ts';
@@ -74,6 +75,7 @@ async function family(s: Session, f: FamilyDef, first: boolean, extras: boolean)
   }
   acknowledgeAllCatalogue(store);
   const before = s.saved.length;
+  tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
   const out = await store.exportFrameDeck({ kind: 'full' });
   if (out.kind !== 'deck') throw new Error(`no full deck: ${JSON.stringify(out)}`);
   await store.exportDeck();

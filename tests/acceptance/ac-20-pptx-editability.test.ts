@@ -88,6 +88,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { FIT, sizesDown } from '../../app/src/exports/pptx/fit.ts';
 import type { BookRow } from '../fixtures/make-books.ts';
 import type { Shape, Slide, SlideInventory } from '../helpers/slide-inventory.ts';
 import { chartDetail, slideInventory, parseXml, all, kid } from '../helpers/slide-inventory.ts';
@@ -197,16 +198,16 @@ async function runScope(scope: 'family' | 'client one'): Promise<Run> {
 /**
  * W-133 (D85 (1) and D86, the Moderator's decisions under the owner's delegation of 10 Dec 2026, he can overturn them): the
  * family's performance buckets have no fund to show, so its C-22 slides draw no table (D84 (b)). A dedicated one-fund family
- * (a matched Liquid fund with its benchmark) gives a drawn C-22 table, and its holdings-performance download goes through
+ * (a matched Liquid fund with its benchmark) gives a drawn C-22 table, and its Annexure download (CR-0035) goes through
  * every package check below.
  */
 async function runPerf(): Promise<Run> {
   const run = await runFamily({ baseName: 'aqz-perf.xlsx', base: baseWith([row('Alpha Liquid Fund-Reg(G)', 'Debt', 3000000, 2900000, { client: ONE, dist: ADV, amc: 'AQZ North Mutual Fund', folio: 'AQZ-P001', cat: 'Liquid Fund' })]) });
   const { w } = familyWiring();
-  const src = deckSourceOf(run.state, { kind: 'section', sectionId: 'holdings-performance' })!;
+  const src = deckSourceOf(run.state, { kind: 'section', sectionId: 'annexure' })!;
   const out = await w.exportFrameDeck!(src.input, src.req, src.logo);
   if (out.kind !== 'deck') throw new Error(`one-fund family: ${out.kind}`);
-  return { scope: 'one fund', run, decks: [await deckOf('one fund section download holdings-performance', w.last.pptx!.bytes)] };
+  return { scope: 'one fund', run, decks: [await deckOf('one fund section download annexure', w.last.pptx!.bytes)] };
 }
 const RUNS = (() => {
   let p: Promise<Run[]> | null = null;
@@ -229,10 +230,14 @@ const isChrome = (name: string): boolean => name.startsWith('chrome ') || name =
 const DOC_ONLY: Record<string, number> = { factValue: 11, verdictHeadline: 11.5, verdictSentence: 10.5, attentionDiagnosis: 10, attentionEvidence: 8.5, narrative: 10 };
 
 type RunInfo = { size: number | null; bold: boolean; italic: boolean; colour: string | null; text: string };
+/** CR-0035: components whose tables are sized to the page: any half point from the dense minimum to the greatest table size. */
+const FITTED = new Set(['C-21', 'C-22', 'C-23']);
+const FIT_SIZES = sizesDown(FIT.table.max, FIT.table.denseMin);
 /** The size a run's role asks (a number, or the sizes allowed), from the shape's name (§2.2, §3); null: no role known. */
 function roleSize(comp: string, name: string, kind: Shape['kind'], r: RunInfo): { role: string; sizes: number[] } | null {
   const n = roleName(name);
   if (r.italic && r.colour === hex('textFootnote')) return { role: 'footnote (italic #6B6B6B run)', sizes: [T.footnote!] };
+  if (kind === 'table' && FITTED.has(comp)) return { role: 'table sized to the page (tokens.json fit, CR-0035)', sizes: FIT_SIZES };
   if (kind === 'table') return comp === 'C-19' || comp === 'C-20' ? { role: 'table (dense component)', sizes: [T.table!, T.dense!] } : { role: 'table', sizes: [T.table!] };
   if (n === 'chrome title') return { role: 'title', sizes: [T.title!] };
   if (n === 'chrome footnote' || n === 'chrome preview marker' || / notes$/.test(n)) return { role: 'footnote', sizes: [T.footnote!] };
@@ -423,10 +428,11 @@ describe('AC-20 the decks under test (Review Only, family scope and one client)'
     // W-120: the title slide C-02 right after the cover in both full decks (the section downloads hold no frame).
     // W-117a: the Client Allocation C-09 (the family has two clients) after C-08, over two slides (its table continues).
     // W-117c: the Distributor Allocation C-10 (the family now has two distributors) after C-09, over two slides likewise.
-    assert.deepEqual(comps(fam!.decks[0]!), ['C-01', 'C-02', 'C-07', 'C-03', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-12', 'C-44', 'C-13', 'C-13', 'C-14', 'C-03', 'C-15', 'C-15', 'C-16', 'C-16', 'C-17', 'C-45', 'C-24', 'C-18', 'C-19', 'C-19', 'C-19', 'C-20', 'C-03', 'C-21', 'C-21', 'C-22', 'C-22', 'C-22', 'C-22', 'C-35', 'C-03', 'C-25', 'C-05', 'C-06']); // W-187: C-21, each client's holdings in the family deck (two clients); W-176: C-35 Tax totals (the IRR file is loaded; no holding of this book is placed in a tax class, so C-34 and C-36 to C-38 are absent); C-20b: the family's funds have a 3Y and 5Y return, so its Portfolio quants slide
-    assert.deepEqual(comps(cli!.decks[0]!), ['C-01', 'C-02', 'C-07', 'C-03', 'C-11', 'C-44', 'C-14', 'C-03', 'C-15', 'C-15', 'C-17', 'C-45', 'C-24', 'C-20', 'C-03', 'C-21', 'C-35', 'C-05', 'C-06']); // W-176: C-35 at the client's scope; C-20b: client one's too; CR-0020: C-44 and C-45 (C-45's heat map a pointer to C-17)
-    assert.deepEqual(fam!.decks.map((d) => d.label.replace('family ', '')), ['full deck', 'section 2 slide', 'section download review-snapshot', 'section download portfolio-overview', 'section download observations', 'section download analytics-overlap', 'section download holdings-performance', 'section download taxation', 'section download annexure']); // W-176
-    assert.deepEqual(cli!.decks.map((d) => d.label.replace('client one ', '')), ['full deck', 'section 2 slide', 'section download review-snapshot', 'section download portfolio-overview', 'section download observations', 'section download analytics-overlap', 'section download holdings-performance', 'section download taxation']); // W-176
+    // CR-0035: the owner's order, with every analyst toggle ticked (runFamily): C-09, C-12, C-20, C-25 and C-35 are off by default.
+    assert.deepEqual(comps(fam!.decks[0]!), ['C-01', 'C-02', 'C-03', 'C-07', 'C-08', 'C-09', 'C-18', 'C-10', 'C-11', 'C-12', 'C-12', 'C-45', 'C-24', 'C-19', 'C-19', 'C-19', 'C-20', 'C-44', 'C-13', 'C-13', 'C-14', 'C-03', 'C-21', 'C-21', 'C-15', 'C-15', 'C-16', 'C-16', 'C-17', 'C-35', 'C-03', 'C-22', 'C-22', 'C-22', 'C-22', 'C-25', 'C-05', 'C-06']); // W-187: C-21, each client's holdings in the family deck (two clients); W-176: C-35 (no holding is placed in a tax class, so C-34 and C-36 to C-38 are absent)
+    assert.deepEqual(comps(cli!.decks[0]!), ['C-01', 'C-02', 'C-03', 'C-07', 'C-11', 'C-45', 'C-24', 'C-20', 'C-44', 'C-14', 'C-03', 'C-21', 'C-15', 'C-15', 'C-17', 'C-35', 'C-05', 'C-06']); // W-176: C-35 at the client's scope
+    assert.deepEqual(fam!.decks.map((d) => d.label.replace('family ', '')), ['full deck', 'section 2 slide', 'section download portfolio-overview', 'section download holdings-performance', 'section download taxation', 'section download annexure']); // CR-0035: the owner's sections
+    assert.deepEqual(cli!.decks.map((d) => d.label.replace('client one ', '')), ['full deck', 'section 2 slide', 'section download portfolio-overview', 'section download holdings-performance', 'section download taxation']);
     // NOT TESTABLE YET: the With Rebalancing deck (RB). The plan is Review Only; the RB mode is not built.
     assert.equal(deckPlanOf(deckInputsOf(fam!.run.state)!).manifest.mode, 'RO');
   });
@@ -613,8 +619,8 @@ describe('AC-20 tables and pictures', () => {
     // funds, so its Equity MF and Debt MF slides draw one (its Hybrid MF and PMS slides, with no matched fund, draw none).
     const c22Tables = (d: Deck): number => d.inv.slides.flatMap((s) => s.shapes).filter((x) => x.kind === 'table' && roleName(x.name) === 'C-22 table').length;
     const decks = await DECKS();
-    assert.deepEqual(decks.filter((d) => c22Tables(d) > 0).map((d) => d.label), ['family full deck', 'family section download holdings-performance', 'one fund section download holdings-performance']);
-    for (const d of [decks[0]!, decks.find((x) => x.label === 'family section download holdings-performance')!]) {
+    assert.deepEqual(decks.filter((d) => c22Tables(d) > 0).map((d) => d.label), ['family full deck', 'family section download annexure', 'one fund section download annexure']);
+    for (const d of [decks[0]!, decks.find((x) => x.label === 'family section download annexure')!]) {
       const c22 = d.inv.slides.filter((s) => compOfSlide(s) === 'C-22');
       assert.deepEqual(c22.map((s) => [/^[A-Za-z]+/.exec(s.shapes.find((x) => x.name === 'C-22 section label')!.text)![0], s.tables.length]), [['Equity', 1], ['Hybrid', 0], ['Debt', 1], ['PMS', 0]], d.label);
     }
@@ -732,7 +738,7 @@ describe('AC-20 fonts and sizes', () => {
     assert.deepEqual(f.off, GAP_SIZES, 'runs not at their role\'s or their declared size (W-109a: was 8 lines, EXPECTED GAP)');
     assert.deepEqual(f.dense, [], 'the dense size only in a component declared dense');
     assert.deepEqual(f.notProduced, DECLARED_ELSEWHERE, 'every declared role is drawn by these decks or by deck-declarations.test.ts');
-    const tokenSizes = new Set(Object.values(T));
+    const tokenSizes = new Set([...Object.values(T), ...FIT_SIZES]);
     assert.deepEqual([...f.used].filter((x) => !tokenSizes.has(x)).sort((a, b) => a - b), GAP_SIZES_NOT_TOKENS, 'sizes that are not tokens (W-109a: was 40 and 54, EXPECTED GAP)');
     // Known answers (D9): C-07 is dense; the declared roles resolve to the sizes built.
     assert.equal(C07_SIZES.dense, true);

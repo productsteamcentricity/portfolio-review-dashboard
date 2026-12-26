@@ -325,7 +325,7 @@ describe('C-10 in the picker and the store: the family only (D21, D36), the scre
     const r = plan.manifest.slides.find((x) => x.id === 'C-10')!;
     assert.deepEqual([r.title, r.dataPresent, r.built, r.section], ['Distributor Allocation', true, true, 'portfolio-overview']);
     const ids = plan.manifest.slides.map((x) => x.id);
-    assert.equal(ids.indexOf('C-10'), ids.indexOf('C-09') + 1);
+    assert.equal(ids.indexOf('C-10'), ids.indexOf('C-18') + 1); // CR-0035: after the mutual fund overview
     const order = fam.fullInv.slides.map((x) => (x.shapes.some((y) => y.name === N9.heading) ? 'C-09' : x.shapes.some((y) => y.name === N.heading) ? 'C-10' : null)).filter((x) => x !== null);
     assert.deepEqual(order, ['C-09', 'C-10'], 'C-10 follows C-09 in the full deck');
     assert.equal(R_C10_SCOPE, 'Drawn for the family only: the Distributor Allocation compares the distributors of the whole family');

@@ -25,7 +25,7 @@ import {
   DECK_PREVIEW_MARKER, deckPickerScreen, deckPlanOf, deckPerformanceVM, NOTE_C22_PLAN, SCOPE_GAP_LEAD, R_C08_SCOPE, R_C09_SCOPE, R_C10_SCOPE, R_C21_SCOPE, noteC21Family, R_C22_SCOPE, R_C25_SCOPE, R_C12_SCOPE, R_MFA_SCOPE, R_C24_NONE,
   R_C11_NONE, R_C15_NONE, R_C16_NONE, R_C17_NONE, R_C17_SELECTION, R_LT_NONE, R_C07_RB, R_RB_NONE, R_C14_NONE, R_OBS_NONE, deckObservationsOf,
 } from '../../app/src/views/deck-picker-vm.ts';
-import { NOTHING_SELECTED, REASON_NOT_BUILT, resolveSelection } from '../../app/src/exports/pptx/deck-picker.ts';
+import { NOTHING_SELECTED, REASON_NOT_BUILT, REASON_OFF_BY_DEFAULT, resolveSelection } from '../../app/src/exports/pptx/deck-picker.ts';
 import { buildSelectedDeck, type ContentRenderer } from '../../app/src/exports/pptx/frame-build.ts';
 import { RENDERED_COMPONENTS } from '../../app/src/exports/pptx/manifest.ts';
 import { MARKET_NONE } from '../../app/src/views/market-update.ts';
@@ -90,13 +90,13 @@ describe('W-7: the full deck, in the manifest order', () => {
     const out = await store.exportFrameDeck({ kind: 'full' });
     assert.equal(out.kind, 'deck');
     if (out.kind !== 'deck') return;
-    // Known answer, by hand from deck-design-system.md §6 and Q-40: cover, the title C-02 (W-120), the Portfolio
-    // overview divider and C-08, the Analytics divider and C-24 (IRR data for the family), the Holdings and performance
-    // divider, C-21 (W-187, D214: every client's sheet in the family deck) and C-22 (performance tables), the disclaimer, the closing.
+    // Known answer, by hand from the owner's order (CR-0035, D285; it replaces deck-design-system.md §6 and Q-40): cover, title, Portfolio
+    // Update, Portfolio Holdings & Analytics with C-21 (W-187, D214: every client's sheet), Annexure with C-22, the disclaimer, the
+    // closing. Off by default: C-09, C-12, C-25, C-35.
     // A33 (M4c): C-11 AMC allocation is offered for every scope with a mutual fund; C-15, C-16 and C-17 where the scope has the look-through.
     // syn-standard's synthetic schemes have no look-through record, so C-15, C-16 and C-17 are unavailable with their reasons.
     // A35 (M5): C-07 Review snapshot (Review Only mode) and C-13 observations (CON-01 fired for the family); W-185: C-14, the live page's SWOT.
-    assert.deepEqual(out.slideIds, ['C-01', 'C-02', 'C-07', 'C-03:portfolio-overview', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-44', 'C-13', 'C-14', 'C-03:analytics-overlap', 'C-24', 'C-18', 'C-19', 'C-03:holdings-performance', 'C-21', 'C-22', 'C-35', 'C-03:annexure', 'C-25', 'C-05', 'C-06']); // CR-0020: C-44 opens Observations (no equity fund looked through, so no C-45); W-117a: C-09 Client Allocation (two clients); W-117b: C-10 Distributor Allocation (two distributors); W-176: C-35 Tax totals (the IRR file is loaded; no holding is placed in a class, so C-34, C-36 to C-38 are absent)
+    assert.deepEqual(out.slideIds, ['C-01', 'C-02', 'C-03:portfolio-overview', 'C-07', 'C-08', 'C-18', 'C-10', 'C-11', 'C-24', 'C-19', 'C-44', 'C-13', 'C-14', 'C-03:holdings-performance', 'C-21', 'C-03:annexure', 'C-22', 'C-05', 'C-06']); // no equity fund looked through, so no C-45
     const kept = (w as NodeWiring).last.pptx!;
     assert.equal(kept.fileName, 'Family_Portfolio_Review_2026-09-30_PREVIEW.pptx');
     assert.ok(kept.bytes.length > 0);
@@ -104,15 +104,19 @@ describe('W-7: the full deck, in the manifest order', () => {
     assert.ok(slides.length >= out.slideIds.length);
     for (const s of slides) assert.ok(s.xml.includes(DECK_PREVIEW_MARKER), `slide ${s.index} shows the marker`);
     assert.equal(DECK_PREVIEW_MARKER, PREVIEW_MARKER);
-    // W-120 (D35): slide 2 is the title slide: the report name, the family label as the review bar prints it, the as-on date.
+    // W-120 (D35): the title slide is slide 2: the report name, the family label as the review bar prints it, the as-on date.
     // W-118a (D44, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): no label is
     // typed here, so the review bar's default word "Family" is not printed: report name and date only.
+    const [log, log1] = [store.get().exportLog, before + 1];
+    store.dispatch({ type: 'deck-pick', id: 'C-09', on: true });
+    const two = await store.exportFrameDeck({ kind: 'full' });
+    assert.ok(two.kind === 'deck');
+    assert.deepEqual(two.slideIds, out.slideIds.flatMap((id) => (id === 'C-08' ? [id, 'C-09'] : [id])), 'a ticked toggle is in the full deck, in its place (CR-0035)');
     assert.deepEqual(slides[1]!.shapes.filter((o) => o.name.startsWith('C-02 ') && o.hasText).map((o) => o.text),
       ['Portfolio Review', `Portfolio as on ${reviewBar(store.get()).asOnText}`]);
     assert.deepEqual([reviewBar(store.get()).familyLabel, reviewBar(store.get()).asOnText], ['Family', '30 Sep 2026']);
     // One audit entry: the file name (family label redacted), its SHA-256 and the slides it holds.
-    const log = store.get().exportLog;
-    assert.equal(log.length, before + 1);
+    assert.equal(log.length, log1);
     const e = log[log.length - 1]!;
     assert.equal(e.kind, 'export');
     assert.equal(e.detail['slides'], out.slideIds.join(' '));
@@ -122,20 +126,20 @@ describe('W-7: the full deck, in the manifest order', () => {
     assert.equal(store.get().deckBusy, null);
   });
 
-  test('family-a without IRR data: cover, Portfolio overview, Holdings and performance (C-22), disclaimer, closing', async () => {
+  test('family-a without IRR data: cover, title, Portfolio Update, Portfolio Holdings & Analytics, Annexure (C-22), disclaimer, closing', async () => {
     const { store } = storeOf('family-a');
     const vm = screen(store);
     const full = vm.downloads.find((d) => d.id === 'full')!;
     // A33 (M4c): C-11 AMC allocation is offered for every scope with a mutual fund; C-15, C-16 and C-17 where the scope has the look-through.
-    assert.deepEqual(full.selection.ids, ['C-01', 'C-02', 'C-07', 'C-03:portfolio-overview', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-13', 'C-14', 'C-03:analytics-overlap', 'C-15:current', 'C-16:current', 'C-17:current', 'C-24', 'C-18', 'C-19', 'C-20:current', 'C-03:holdings-performance', 'C-21', 'C-22', 'C-03:annexure', 'C-25', 'C-05', 'C-06']); // W-186 (D213 (5)): C-24 from the base file's XIRRs, as live; W-180: C-12; W-175: the Annexure and C-25; C-20b: C-20 Portfolio quants (family-a's funds have returns); W-117a: C-09 Client Allocation (two clients); W-117b: C-10 Distributor Allocation (two distributors)
+    assert.deepEqual(full.selection.ids, ['C-01', 'C-02', 'C-03:portfolio-overview', 'C-07', 'C-08', 'C-18', 'C-10', 'C-11', 'C-24', 'C-19', 'C-13', 'C-14', 'C-03:holdings-performance', 'C-21', 'C-15:current', 'C-16:current', 'C-17:current', 'C-03:annexure', 'C-22', 'C-05', 'C-06']); // W-186 (D213 (5)): C-24 from the base file's XIRRs, as live; CR-0035: the owner's order and default slides
     // Nothing dropped: every slide not in the deck is listed with its reason.
     const rows = vm.sections.flatMap((s) => s.rows);
-    assert.equal(full.left.length, rows.filter((r) => r.state === 'unavailable').length);
+    assert.equal(full.left.length, rows.filter((r) => r.state === 'unavailable').length + 4);
+    assert.deepEqual(full.left.filter((l) => l.endsWith(REASON_OFF_BY_DEFAULT)).map((l) => l.slice(0, l.indexOf(':'))), ['Client Allocation', 'IPS compliance', 'Portfolio quants', 'Cost analysis']);
     assert.ok(!full.left.includes(`Contributors and laggards: ${R_C24_NONE}`)); // W-186: drawn without an IRR file
     // W-187 (D214): Holdings is in the family deck, listed once with the number of clients
     assert.ok(!full.left.some((l) => l.startsWith('Holdings:')));
     assert.equal(rows.find((r) => r.id === 'C-21')!.note, noteC21Family(2));
-    assert.ok(!full.left.some((l) => l.startsWith('Title:')), 'W-120: the title slide C-02 is built and in the deck');
     assert.equal(rows.find((r) => r.id === 'C-22')!.note, NOTE_C22_PLAN); // W-187 (D214): Direct Equity is in C-22
   });
 
@@ -157,10 +161,9 @@ describe('W-7: the full deck, in the manifest order', () => {
     assert.equal(rows.find((r) => r.id === 'C-21')!.stateText, 'Can be picked');
     const out = await store.exportFrameDeck({ kind: 'full' });
     assert.ok(out.kind === 'deck');
-    // Known answer: cover, Analytics divider, C-24, Holdings and performance divider, C-21, disclaimer, closing.
     // A33 (M4c): C-11 AMC allocation is offered for every scope with a mutual fund; C-15, C-16 and C-17 where the scope has the look-through.
     // A35: C-07 for every scope in Review Only mode; this client has no fired observation, so no C-13.
-    assert.deepEqual(out.slideIds, ['C-01', 'C-02', 'C-07', 'C-03:portfolio-overview', 'C-11', 'C-44', 'C-14', 'C-03:analytics-overlap', 'C-24', 'C-03:holdings-performance', 'C-21', 'C-35', 'C-05', 'C-06']); // W-176: C-35 at the deck's scope; CR-0020: C-44
+    assert.deepEqual(out.slideIds, ['C-01', 'C-02', 'C-03:portfolio-overview', 'C-07', 'C-11', 'C-24', 'C-44', 'C-14', 'C-03:holdings-performance', 'C-21', 'C-05', 'C-06']); // CR-0035: the owner's order; C-35 is a toggle
     const kept = (w as NodeWiring).last.pptx!;
     assert.match(kept.fileName, /^Family_Portfolio_Review_Client_\d_2026-09-30_PREVIEW\.pptx$/);
     // The holdings slide shows that client only: its section label is the client's title.
@@ -183,31 +186,33 @@ describe('W-7: picked decks and section downloads (Q-40)', () => {
     assert.ok(out.kind === 'deck');
     assert.deepEqual(out.slideIds, ['C-03:portfolio-overview', 'C-08', 'C-05']);
     assert.equal(out.result.fileName, 'Family_Selected_Slides_2026-09-30_PREVIEW.pptx');
-    // The section tick: on for Portfolio overview, off for Analytics, none where nothing can be picked.
+    // The section tick: mixed for Portfolio Update, off for the others.
     const tick = (id: string) => vm.sections.find((s) => s.sectionId === id)!.tick;
-    assert.deepEqual([tick('portfolio-overview'), tick('analytics-overlap'), tick('annexure'), tick('closing')], ['mixed', 'off', 'off', 'off']); // W-175: the Annexure has C-25 to pick
+    assert.deepEqual([tick('portfolio-overview'), tick('holdings-performance'), tick('annexure'), tick('closing')], ['mixed', 'off', 'off', 'off']);
   });
 
   test('a section tick picks every selectable slide of it; partly picked reads mixed', async () => {
     const { store } = storeOf('syn-standard', { irr: true });
     store.dispatch({ type: 'deck-pick-section', sectionId: 'opening', on: false });
     store.dispatch({ type: 'deck-pick-section', sectionId: 'closing', on: false });
-    assert.deepEqual(screen(store).picks, ['C-07', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-13', 'C-14', 'C-24', 'C-18', 'C-19', 'C-21', 'C-22', 'C-35', 'C-25']); // W-176: C-35; A33: C-11; A35: C-07, C-13; W-117a: C-09; W-117b: C-10
-    // W-62b follow-up 6: a fully ticked section reads 'on' (Portfolio overview: C-08 and C-11 both picked).
+    assert.deepEqual(screen(store).picks, ['C-07', 'C-08', 'C-18', 'C-10', 'C-11', 'C-24', 'C-19', 'C-13', 'C-14', 'C-21', 'C-22']); // CR-0035: the toggles are off
+    assert.equal(screen(store).sections.find((x) => x.sectionId === 'portfolio-overview')!.tick, 'mixed');
+    store.dispatch({ type: 'deck-pick-section', sectionId: 'portfolio-overview', on: true });
+    // W-62b follow-up 6: a fully ticked section reads 'on'.
     assert.equal(screen(store).sections.find((x) => x.sectionId === 'portfolio-overview')!.tick, 'on');
     store.dispatch({ type: 'deck-pick-section', sectionId: 'opening', on: true });
-    assert.deepEqual(screen(store).picks, ['C-01', 'C-02', 'C-07', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-13', 'C-14', 'C-24', 'C-18', 'C-19', 'C-21', 'C-22', 'C-35', 'C-25']);
+    assert.deepEqual(screen(store).picks, ['C-01', 'C-02', 'C-07', 'C-08', 'C-09', 'C-18', 'C-10', 'C-11', 'C-12', 'C-24', 'C-19', 'C-13', 'C-14', 'C-21', 'C-22']);
     // A slide that cannot be picked is never added by a tick.
     store.dispatch({ type: 'deck-pick', id: 'C-14', on: true }); // W-187: C-21 can be picked in the family deck; C-14 cannot here
     store.dispatch({ type: 'deck-pick', id: 'C-05', on: false });
-    assert.deepEqual(screen(store).picks, ['C-01', 'C-02', 'C-07', 'C-08', 'C-09', 'C-10', 'C-11', 'C-12', 'C-13', 'C-14', 'C-24', 'C-18', 'C-19', 'C-21', 'C-22', 'C-35', 'C-25']);
+    assert.deepEqual(screen(store).picks, ['C-01', 'C-02', 'C-07', 'C-08', 'C-09', 'C-18', 'C-10', 'C-11', 'C-12', 'C-24', 'C-19', 'C-13', 'C-14', 'C-21', 'C-22']);
   });
 
   test('every section download holds at least one content slide, its own and the disclaimer only', async () => {
     const { store } = storeOf('syn-standard', { irr: true });
     const vm = screen(store);
     const sections = vm.downloads.filter((d) => d.id.startsWith('section:'));
-    assert.deepEqual(sections.map((d) => d.id), ['section:review-snapshot', 'section:portfolio-overview', 'section:observations', 'section:analytics-overlap', 'section:holdings-performance', 'section:taxation', 'section:annexure']); // W-176
+    assert.deepEqual(sections.map((d) => d.id), ['section:portfolio-overview', 'section:holdings-performance', 'section:taxation', 'section:annexure']); // W-176; CR-0035: the owner's sections
     const plan = deckPlanOf(deckInputsOf(store.get())!);
     for (const d of sections) {
       const out = await store.exportFrameDeck({ kind: 'section', sectionId: d.id.slice('section:'.length) });
@@ -294,13 +299,13 @@ describe('W-7: the gate, the picks reset, the current review', () => {
   test('a deck is built from the current review: a new as-on date and label are in the next deck', async () => {
     const { store, w } = storeOf('syn-standard', { irr: true, label: 'First Label' });
     await store.exportFrameDeck({ kind: 'section', sectionId: 'portfolio-overview' });
-    assert.equal((w as NodeWiring).last.pptx!.fileName, 'First_Label_Portfolio_overview_2026-09-30_PREVIEW.pptx');
+    assert.equal((w as NodeWiring).last.pptx!.fileName, 'First_Label_Portfolio_Update_2026-09-30_PREVIEW.pptx');
     store.dispatch({ type: 'as-on', day: ymdToDay(2026, 10, 31) });
     store.dispatch({ type: 'family-label', label: 'Second Label' });
     acknowledgeAllCatalogue(store);
     await store.exportFrameDeck({ kind: 'section', sectionId: 'portfolio-overview' });
     const kept = (w as NodeWiring).last.pptx!;
-    assert.equal(kept.fileName, 'Second_Label_Portfolio_overview_2026-10-31_PREVIEW.pptx');
+    assert.equal(kept.fileName, 'Second_Label_Portfolio_Update_2026-10-31_PREVIEW.pptx');
     const text = (await inv(kept.bytes)).map(slideText).join('\n');
     assert.ok(text.includes('31 Oct 2026'));
     assert.ok(!text.includes('30 Sep 2026'));
@@ -772,9 +777,9 @@ test('F4: the built slides a scope leaves out are named above the buttons, apart
   // W-176: the Taxation slides with no figure for this book (no holding placed in a class), at the deck's scope
   const tx = [['Long and short term gains', 'No holding of the scope is placed in a tax class'], ['Tax by holding', 'No holding of the scope is held in lots'],
     ['Tax harvesting', 'No gain or loss to harvest in the scope'], ['Tax losses', 'No holding of the scope is at a loss']].map(([t, r]) => `${SCOPE_GAP_LEAD} ${t} (${r}).`);
-  assert.deepEqual(screen(store).scopeGaps, [mu, ...lt, pq, ...tx]);
+  assert.deepEqual(screen(store).scopeGaps, [mu, pq, ...lt, ...tx]);
   store.dispatch({ type: 'scope-picked', key: firstClientKey(store) });
-  assert.deepEqual(screen(store).scopeGaps, [mu, `${SCOPE_GAP_LEAD} Asset allocation (${R_C08_SCOPE}).`, `${SCOPE_GAP_LEAD} Client Allocation (${R_C09_SCOPE}).`, `${SCOPE_GAP_LEAD} Distributor Allocation (${R_C10_SCOPE}).`, `${SCOPE_GAP_LEAD} IPS compliance (${R_C12_SCOPE}).`, `${SCOPE_GAP_LEAD} Observations (No observation of this scope fired; of the 10 rules: 7 not evaluated, 1 did not fire, 2 not tested on this scope (section 3 lists them)).`, ...lt, `${SCOPE_GAP_LEAD} Mutual fund equity overview, Mutual fund analysis by category (${R_MFA_SCOPE}).`, pq, `${SCOPE_GAP_LEAD} Performance (${R_C22_SCOPE}).`, ...tx, `${SCOPE_GAP_LEAD} Cost analysis (${R_C25_SCOPE}).`]);
+  assert.deepEqual(screen(store).scopeGaps, [mu, `${SCOPE_GAP_LEAD} Asset allocation (${R_C08_SCOPE}).`, `${SCOPE_GAP_LEAD} Client Allocation (${R_C09_SCOPE}).`, `${SCOPE_GAP_LEAD} Mutual fund equity overview, Mutual fund analysis by category (${R_MFA_SCOPE}).`, `${SCOPE_GAP_LEAD} Distributor Allocation (${R_C10_SCOPE}).`, `${SCOPE_GAP_LEAD} IPS compliance (${R_C12_SCOPE}).`, pq, `${SCOPE_GAP_LEAD} Observations (No observation of this scope fired; of the 10 rules: 7 not evaluated, 1 did not fire, 2 not tested on this scope (section 3 lists them)).`, ...lt, ...tx, `${SCOPE_GAP_LEAD} Performance (${R_C22_SCOPE}).`, `${SCOPE_GAP_LEAD} Cost analysis (${R_C25_SCOPE}).`]);
   assert.ok(screen(store).scopeGaps.every((g) => !g.includes(REASON_NOT_BUILT)));
 });
 
@@ -932,7 +937,7 @@ test('F6 (code): a picked deck after a recompute that keeps the picks: a pick no
   assert.ok(!picked.left.includes(`Contributors and laggards: ${R_C24_NONE}`));
   const out = await store.exportFrameDeck({ kind: 'picked' });
   assert.ok(out.kind === 'deck');
-  assert.deepEqual(out.slideIds, ['C-03:portfolio-overview', 'C-08', 'C-03:analytics-overlap', 'C-24', 'C-05']);
+  assert.deepEqual(out.slideIds, ['C-03:portfolio-overview', 'C-08', 'C-24', 'C-05']); // CR-0035: one section
 });
 
 test('H1: Sample Client A stays on one page (1 page at 09fe9a5), with its figures, the as-on date and the caption on it', async () => {
@@ -1356,10 +1361,10 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
     assert.ok(out.kind === 'deck' && out.slideIds.includes('C-13'));
     let t = textOf(await c07Of());
     assert.ok(t.includes(IN) && !t.includes(OUT) && !t.includes(NONE), 'full deck: C-13 is in it');
-    out = await store.exportFrameDeck({ kind: 'section', sectionId: 'review-snapshot' });
-    assert.ok(out.kind === 'deck' && !out.slideIds.includes('C-13'));
+    out = await store.exportFrameDeck({ kind: 'section', sectionId: 'portfolio-overview' });
+    assert.ok(out.kind === 'deck' && out.slideIds.includes('C-13'));
     t = textOf(await c07Of());
-    assert.ok(t.includes(OUT) && !t.includes(IN) && t.includes(NONE), 'per-section deck');
+    assert.ok(t.includes(IN) && !t.includes(OUT) && !t.includes(NONE), 'per-section deck: C-13 is in the section too (CR-0035)');
     store.dispatch({ type: 'deck-pick', id: 'C-13', on: false });
     out = await store.exportFrameDeck({ kind: 'picked' });
     assert.ok(out.kind === 'deck' && out.slideIds.includes('C-07') && !out.slideIds.includes('C-13'));
@@ -1367,7 +1372,7 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
     assert.ok(t.includes(OUT) && !t.includes(IN) && t.includes(NONE), 'picked deck without C-13');
     for (const id of screen(store).picks.filter((x) => x !== 'C-07')) store.dispatch({ type: 'deck-pick', id, on: false });
     out = await store.exportFrameDeck({ kind: 'picked' });
-    assert.ok(out.kind === 'deck' && out.slideIds.filter((x) => x.startsWith('C-') && !['C-05'].includes(x)).join() === 'C-07', out.kind === 'deck' ? out.slideIds.join() : '');
+    assert.ok(out.kind === 'deck' && out.slideIds.filter((x) => x.startsWith('C-') && !['C-05'].includes(x)).join() === 'C-03:portfolio-overview,C-07' /* CR-0035: the Snapshot is a slide of Portfolio Update */, out.kind === 'deck' ? out.slideIds.join() : '');
     t = textOf(await c07Of());
     assert.ok(t.includes(OUT) && t.includes(NONE), 'C-07 alone');
   });
@@ -1384,7 +1389,7 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
     const st = store.get();
     const base = deckInputsOf(st)!;
     const lookthrough = { ...base.lookthrough!, scopes: base.lookthrough!.scopes.map((x) => (x.basis.key !== 'family' ? x : { ...x, overlap: { ...x.overlap, funds: x.overlap.funds.slice(0, 1) } })) };
-    const one = await buildScreenDeck({ ...base, lookthrough, overlap: { selected: null, thresholdPct: base.overlap.thresholdPct }, irrReturns: st.irr.returns }, { scope: 'section', sectionId: 'review-snapshot' }, { logo: null, now: () => '2026-10-24T00:00:00.000Z' }, lib);
+    const one = await buildScreenDeck({ ...base, lookthrough, overlap: { selected: null, thresholdPct: base.overlap.thresholdPct }, irrReturns: st.irr.returns }, { scope: 'picked', ids: ['C-07'] }, { logo: null, now: () => '2026-10-24T00:00:00.000Z' }, lib);
     assert.ok(one.kind === 'deck');
     on = notesOn((await slidesOf(one.bytes, 'Review Snapshot'))[0]!, 'C-07');
     assert.ok(on.includes('A dash marks a fact left blank, fewer than two funds of this portfolio have a company list: Overlap.'), on);

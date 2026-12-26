@@ -13,6 +13,7 @@
 // PERF-06 lines); with the October data at the same code the old values are reproduced.
 // The workbooks move with the figures and through their Audit Log line. The decks of F01 to F03, F06, F11, F13 and F15
 // to F18 do not move.
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -98,7 +99,11 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // with step 1 (12a51c84): every slide of the 20 deck-scan families and of ZULU and YANKEE is the same, or the same once its
 // title band, gold rule, foot band and logo are set aside (now the layout's, CR-0022), C-44 to C-53 included; notes and every
 // other part equal. The two-families workbooks differ only in the Audit Log line about the deck (its bytes and SHA-256).
-const W115A_DECKS = '48992ed22595949afb526905835e4b489c62ed198b46e8073aa3386f77908b5d';
+// CR-0035 (W-259, the client-ready deck, batch 1): re-pinned from the printed values. The decks move by their order, their
+// dividers and the size and paging of the holdings and performance tables (C-21, C-22, C-23), the workbooks by the Audit Log line that
+// carries the deck's size and digest. Compared slide by slide with main 28ecd9a7 on the deck-scan families and the three deck books: every
+// other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
+const W115A_DECKS = '35267d3543d110cb09a016dd58bb782876d03e3d206718ebb47384ca30934976';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
@@ -134,8 +139,8 @@ const W115A_DECKS = '48992ed22595949afb526905835e4b489c62ed198b46e8073aa3386f779
 // values. Compared part by part with round 6 (847680a6): the decks of F06-no-benchmark, F07-stale-monitors and F14-gold-and-cash
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
 const TWO_FAMILIES = [
-  'pptx 15ac9e3ef77a0603a04421f9637c5b55acfe336070f8fc370d97c26e83baa689 xlsx b05344179cc5cce721c0071d8fdccc671504ee51645c85707a1e5c621621467f',
-  'pptx 7a5c3e41ee050b8a46503fa06664a4e7df456043b7c49ece0d4d92f73e7f511f xlsx 62c876cd34b9c41db0e4cfe2dfdfd07ba0cefd8fe975d96dd67e53d5ffcd1240',
+  'pptx b2c112514cc3895fed479f58c642edbce6eb289802104baf8c536ab5f3bfc47e xlsx e31f57866f5978582e54b9d37ba27159696824c85079b91ee33044f0ad81adf0',
+  'pptx c756b37c26846eca82ad2f75c0f03055b27d700a9f93cd4d59e34f5e11a4e00a xlsx bb9783a84c9df44970940864796fa29698987f56e762b7a159678b1a6ea1432b',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {
@@ -151,6 +156,7 @@ async function deckAndBook(f: TF.FamilyDef): Promise<string> {
   store.dispatch({ type: 'irr-accept' });
   for (const m of TF.MONITORS()) store.dispatch({ type: 'monitor-picked', kind: m.kind, fileName: m.fileName, bytes: m.bytes });
   acknowledgeAllCatalogue(store);
+  tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
   await store.exportFrameDeck({ kind: 'full' } as never);
   await store.exportWorkbook();
   return saved.map((s) => `${s.kind} ${sha(s.bytes)}`).join(' ');

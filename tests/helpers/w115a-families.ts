@@ -2,6 +2,7 @@
 // through the real store (store.exportFrameDeck full), for the permanent deck scan (deck-engine-text-scan.ts). Invented names
 // only; reference-data scheme names only where a match is wanted (the fixtures' own).
 
+import { tickEverySlide } from './every-slide.ts';
 import { baseWith } from './full-review.ts';
 import { bookRow } from './lookthrough.ts';
 import * as TF from './two-families.ts';
@@ -95,6 +96,7 @@ export async function fullDeckOf(f: Fam, before?: (store: ReturnType<typeof crea
   acknowledgeAllCatalogue(store);
   before?.(store);
   if (f.picks) for (const id of f.only ? [...Array.from({ length: 30 }, (_x, i) => `C-${String(i + 1).padStart(2, '0')}`), 'C-20:current'] /* C-20b: its slide id has its variant */ : ['C-07', 'C-08', 'C-13', 'C-14']) store.dispatch({ type: 'deck-pick', id, on: f.picks.includes(id) } as never);
+  if (!f.picks) tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
   const out = await store.exportFrameDeck({ kind: f.picks ? 'picked' : 'full' } as never);
   if (out.kind !== 'deck') throw new Error(`${f.id}: no full deck`);
   const deck = saved.find((x: { kind: string }) => x.kind === 'pptx')!;

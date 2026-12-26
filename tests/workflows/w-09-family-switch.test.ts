@@ -16,6 +16,7 @@
 // and on structure, never on a generated sentence, an index figure or a line of section 4 other than the upload mark.
 // Each step is its own test; the steps share one store, in order (node:test runs a file's tests one after the other).
 
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AppState, Store } from '../../app/src/ui/store.ts';
@@ -84,6 +85,7 @@ let f1State: AppState;
 async function exportAll(): Promise<Out> {
   acknowledgeAllCatalogue(store);
   const n = saved.length;
+  tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
   const out = await store.exportFrameDeck({ kind: 'full' });
   assert.equal(out.kind, 'deck', 'the full deck is saved');
   await store.exportDeck();

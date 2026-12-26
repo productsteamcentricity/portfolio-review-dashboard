@@ -5,6 +5,7 @@
 // on Read Me) and the channel's own name are taken out, both channels' files are the same. The page body is drawn through
 // the render tests' helper (tests/helpers/render-tsx.ts) for each of the nine sections, as the shell draws it (ui/App.tsx).
 
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -58,6 +59,7 @@ function filesOf(build: BuildStamp): Promise<Made> {
   if (!p) {
     p = (async () => {
       const { store, w } = storeOf(build);
+      tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
       const out = await store.exportFrameDeck({ kind: 'full' });
       assert.equal(out.kind, 'deck', `the ${build.channel} channel makes the full deck`);
       const deck = { ...w.last.pptx!, slideIds: out.kind === 'deck' ? out.slideIds : [] };

@@ -9,6 +9,7 @@
 // Fixture monitors: Alpha Flexi Regular 4.40 / 6.60 / 7.70, Direct 4.00 / 6.00 / 7.00;
 // Alpha Liquid Regular 1Y 6.90 against CRISIL Liquid Debt Index 7.00; the October pair adds a Direct Liquid row at 6.80.
 
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { baseWith } from '../helpers/full-review.ts';
@@ -65,6 +66,7 @@ async function deckOf(rows: readonly unknown[], mon: Mon = 'all') {
   assert.equal(store.get().upload.stage, 'review');
   for (const m of monitorsOf(mon)) store.dispatch({ type: 'monitor-picked', kind: m.kind as never, fileName: m.fileName, bytes: m.bytes });
   acknowledgeAllCatalogue(store);
+  tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
   await store.exportFrameDeck({ kind: 'full' });
   const d = saved.find((s) => s.kind === 'pptx')!;
   const inv = await slideInventory(d.bytes, loadPptxGenJS().JSZip as never);

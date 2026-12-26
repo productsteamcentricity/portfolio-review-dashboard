@@ -6,6 +6,7 @@
 // Review Only deck or workbook carries neither. Synthetic data only (family-a of the fixtures, one plan built through the
 // worksheet's functions); the files are read as zip and XML, never opened in Office.
 
+import { tickEverySlide } from '../../helpers/every-slide.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PerformanceResult } from '../../../app/src/engine/returns/performance.ts';
@@ -126,6 +127,7 @@ describe('W-191: the proposed funds on the slide and in the workbook', () => {
       ['360 ONE Flexicap Fund-Reg(G)', '0.33 Crore', true, '360 ONE Flexicap Fund-Reg(G)'],
       ['360 ONE Liquid Fund-Reg(G)', '0.18 Crore', true, '360 ONE Liquid Fund-Reg(G)'],
     ]);
+    tickEverySlide(p); // CR-0035: every slide, the analyst toggles too
     await p.exportFrameDeck({ kind: 'full' });
     const slides = (await inv(w.last.pptx!.bytes)).filter((x) => x.shapes.some((o) => o.name === 'chrome title' && /PROPOSED FUNDS/.test(o.text)));
     assert.ok(slides.length > 0, 'C-23 is in the deck');
@@ -164,6 +166,7 @@ describe('W-191: the proposed funds on the slide and in the workbook', () => {
   test('Review Only: no proposed funds in the deck, no Proposed Funds sheet; the sheet\'s figures do not depend on the slide being built', async () => {
     const w = nodeWiring();
     const p = planned(w);
+    tickEverySlide(p); // CR-0035: every slide, the analyst toggles too
     const out = await p.exportFrameDeck({ kind: 'full' });
     assert.ok(out.kind === 'deck' && !out.slideIds.includes('C-23'));
     assert.ok(!(await inv(w.last.pptx!.bytes)).some((x) => x.shapes.some((o) => o.name === 'chrome title' && /PROPOSED FUNDS/.test(o.text))));

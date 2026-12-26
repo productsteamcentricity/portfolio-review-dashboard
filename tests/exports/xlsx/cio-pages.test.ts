@@ -104,7 +104,7 @@ describe('the CIO pages in the workbook (sweep-1 through the store)', () => {
     // W-205 round 5: the test's plain name shows; its id only in the hidden column
     assert.ok(figs.every((f) => typeof f[cTests!] === 'string' && !/CIO-/.test(String(f[cTests!])) && /^CIO-/.test(String(f[cIds!]))));
     // the deck prints the same edit (one model)
-    const out = await store.exportFrameDeck({ kind: 'section', sectionId: 'observations' });
+    const out = await store.exportFrameDeck({ kind: 'section', sectionId: 'portfolio-overview' });
     assert.ok(out.kind === 'deck');
     // the Audit Log line for the two pages
     const audit = sheetTable(sheetByName(wb, SHEETS.audit));

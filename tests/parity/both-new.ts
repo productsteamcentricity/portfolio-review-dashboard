@@ -1,6 +1,7 @@
 // The new dashboard on one book (W-184): the real store with the real wiring, the plan entered through the worksheet's own
 // functions, the full deck through the deck picker's export and the workbook through section 9's. Test code only.
 
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { createStore, type Store } from '../../app/src/ui/store.ts';
 import { FILE_BLOCK_TEXT, nodeWiring } from '../helpers/node-wiring.ts';
 import { memoryPrefs } from '../helpers/sample-review.ts';
@@ -70,6 +71,7 @@ async function run(b: BookInput): Promise<NewRun> {
     store.dispatch({ type: 'review-mode', mode: 'RB' });
   }
   acknowledgeAllCatalogue(store);
+  tickEverySlide(store); // CR-0035: the comparison reads every slide, the analyst toggles too
   const out = await store.exportFrameDeck({ kind: 'full' });
   if (out.kind !== 'deck') throw new Error(`${b.id}: no deck: ${JSON.stringify(out).slice(0, 400)}`);
   await store.exportWorkbook();

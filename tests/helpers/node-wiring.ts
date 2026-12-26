@@ -89,7 +89,7 @@ export const NODE_BUILD: BuildStamp = {
   ],
 };
 
-export type Kept = { fileName: string; bytes: Uint8Array; deck?: DeckBuild; slideIds?: string[] };
+export type Kept = { fileName: string; bytes: Uint8Array; deck?: DeckBuild; slideIds?: string[]; numbering?: Array<{ id: string; first: number; pages: number }> };
 export type NodeWiring = Wiring & { last: { pptx: Kept | null; xlsx: Kept | null } };
 
 /** The Wiring of the page, in Node: the last exported bytes per kind are kept on `last` instead of downloaded. */
@@ -123,7 +123,7 @@ export function nodeWiring(build: BuildStamp = NODE_BUILD, nowIso: string = NODE
       const deck = await buildScreenDeck(input, req, { logo, now }, lib);
       if (deck.kind === 'nothing-selected') return { kind: 'nothing-selected', reason: deck.reason };
       if (stillCurrent && !stillCurrent()) return { kind: 'stale', reason: DECK_STALE }; // W-56b C4
-      last.pptx = { fileName: deck.fileName, bytes: deck.bytes, slideIds: deck.slideIds };
+      last.pptx = { fileName: deck.fileName, bytes: deck.bytes, slideIds: deck.slideIds, numbering: deck.numbering };
       return { kind: 'deck', result: finish('pptx', input.overview, deck.bytes, deck.fileName), slideIds: deck.slideIds };
     },
     now,

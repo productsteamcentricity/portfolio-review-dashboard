@@ -7,6 +7,7 @@
 //   - the two-families fixture of W-108d pin 2 (synthetic): its decks equal main's; its workbooks, written without the eight
 //     page sheets (their Read Me rows and Audit Log lines go with them), equal main's pins, byte for byte.
 
+import { tickEverySlide } from '../helpers/every-slide.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -41,10 +42,14 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // Round 7 (D277: the SWOT's S6 and O9 only where the sleeves with a figure hold 90% of the value): re-pinned from the printed
 // values. Compared part by part with round 6 (847680a6): the decks of F06-no-benchmark, F07-stale-monitors and F14-gold-and-cash
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
-const MAIN_DECKS = 'a485543c95ead21d534e3690a5214e5fd625ae15434891edd75f66eacfb31510';
+// CR-0035 (W-259, the client-ready deck, batch 1): re-pinned from the printed values. The decks move by their order, their
+// dividers and the size and paging of the holdings and performance tables (C-21, C-22, C-23), the workbooks by the Audit Log line that
+// carries the deck's size and digest. Compared slide by slide with main 28ecd9a7 on the deck-scan families and the three deck books: every
+// other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
+const MAIN_DECKS = '320d90d0b391d27451dfa657f5d17cc5f8e40d4d6c3069004f340cfbecc280d8';
 const MAIN_TWO = [
-  'pptx 15ac9e3ef77a0603a04421f9637c5b55acfe336070f8fc370d97c26e83baa689 xlsx 2959bbf770b27a53463e61d9ffc150c3d35caac974071922448f0df1ed611e8a',
-  'pptx 7a5c3e41ee050b8a46503fa06664a4e7df456043b7c49ece0d4d92f73e7f511f xlsx e99a1d19bce03678453a510ecc4480fb7ad2c77a59bd290a9e593834fa489c86',
+  'pptx b2c112514cc3895fed479f58c642edbce6eb289802104baf8c536ab5f3bfc47e xlsx 6e4a3dbf585cfb9248721e5161bea4c30e36bc471a2514d0dbce9db500820608',
+  'pptx c756b37c26846eca82ad2f75c0f03055b27d700a9f93cd4d59e34f5e11a4e00a xlsx 6adbb5d31511a613691db6701ebcdbd7876d9713a361200dffc11ad159db78a0',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */
@@ -97,6 +102,7 @@ test('the two-families fixture: with the eight pages unticked the decks are main
     for (const m of TF.MONITORS()) store.dispatch({ type: 'monitor-picked', kind: m.kind, fileName: m.fileName, bytes: m.bytes });
     acknowledgeAllCatalogue(store);
     untickEight(store);
+    tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
     await store.exportFrameDeck({ kind: 'full' } as never);
     await store.exportWorkbook();
     out.push(saved.map((s) => `${s.kind} ${sha(s.bytes)}`).join(' '));
