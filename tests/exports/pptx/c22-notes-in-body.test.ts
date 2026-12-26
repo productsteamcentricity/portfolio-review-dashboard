@@ -33,7 +33,7 @@ const render = (vm: PerformanceVM) => deckOf((p) => renderC22(p, vm, { logo: nul
 const shape = (s: { shapes: Array<{ name: string; text: string }> }, name: string) => s.shapes.find((x) => x.name === name);
 
 describe('C-22: a bucket with no table (CR-0039)', () => {
-  test('beside tables: no slide of its own; its note is in the footnote of the table before it', async () => {
+  test('beside tables: no slide of its own; the last footnote counts its holding and does not name it (V-231)', async () => {
     const vm = vmOf(bucket('Equity MF', [SHOWN]), bucket('Hybrid MF', [NO_RETURNS]), bucket('Debt MF', [SHOWN]));
     const { inv } = await render(vm);
     assert.equal(inv.slides.length, 1);
@@ -41,7 +41,8 @@ describe('C-22: a bucket with no table (CR-0039)', () => {
     assert.equal(shape(s, 'chrome title')!.text, 'PERFORMANCE SHEET: EQUITY MF AND DEBT MF');
     assert.equal(s.tables.length, 2);
     assert.ok(!s.shapes.some((x) => x.name === C22_NAMES.notes));
-    assert.ok(shape(s, 'chrome footnote')!.text.includes('Alpha Empty Liquid Fund'), shape(s, 'chrome footnote')!.text);
+    const foot = shape(s, 'chrome footnote')!.text;
+    assert.ok(foot.includes(' 1 holding (Hybrid MF) has no returns in the data. ') && !foot.includes('Alpha Empty Liquid Fund'), foot);
     assertContentArea(s); assertLint(s);
   });
 

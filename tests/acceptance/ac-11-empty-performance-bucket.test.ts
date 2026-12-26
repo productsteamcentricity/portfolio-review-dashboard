@@ -71,14 +71,14 @@ describe('bucketVM: a dropped group keeps its reasons (D84 (a)); the returns not
 });
 
 describe('C-22: a bucket with no table among full ones (D84 (b), CR-0039)', () => {
-  test('it takes no slide; its reason is in the footnote of the table before it; inside the content area; lint clean', async () => {
+  test('it takes no slide; the last footnote counts its holding with the reason, without its name (V-231); inside the content area; lint clean', async () => {
     const vm = vmOf(bucket('Equity MF', [SHOWN]), bucket('Hybrid MF', [NO_RETURNS]), bucket('Debt MF', [SHOWN]));
     const { inv, result } = await deckOf((p) => renderC22(p, vm, { logo: null, measure: cambria, previewMarker: null }));
     assert.equal(result.pages, 1);
     const s = inv.slides[0]!;
     assert.deepEqual(s.tables.map((t) => [t.name, t.rows[0]!.cells[0]!.text]), [[C22_NAMES.table(0), 'Equity MF'], [C22_NAMES.table(1), 'Debt MF']]);
     assert.ok(!s.shapes.some((x) => x.name === C22_NAMES.notes), 'no notes box on a slide with a table');
-    assert.ok(s.shapes.find((x) => x.name === 'chrome footnote')!.text.includes(SENT_NO_RETURNS));
+    assert.ok(s.shapes.find((x) => x.name === 'chrome footnote')!.text.includes(' 1 holding (Hybrid MF) has no returns in the data. '));
     assert.ok(!result.figures.some((f) => f.bucket === 'Hybrid MF'), 'no figure of the empty bucket');
     assertContentArea(s); assertLint(s);
   });

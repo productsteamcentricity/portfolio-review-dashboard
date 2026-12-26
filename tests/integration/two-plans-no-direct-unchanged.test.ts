@@ -106,7 +106,9 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0039 (W-263, batch 5, the table slides): re-pinned from the printed values. The decks move by the slides C-12, C-19 to C-25 and C-45
 // only; every other slide of the 20 deck-scan families equals main's (c8d10f40), compared slide by slide. The two-families workbooks
 // move only by the Audit Log line on the deck (its bytes and SHA-256), compared cell by cell. No section 4 (vm) digest moves.
-const W115A_DECKS = '4ec0503b0dd4464cf205a7d6ba2084eb811698ea9528877e3286c57991524f15';
+// CR-0039 round 2 (review V-231): re-pinned from the printed values. On the 20 deck-scan families 21 of 471 slides move, by their footnote
+// only (C-19, C-22, C-24); the two-families workbooks move by the Audit Log line on the deck. No section 4 (vm) digest moves.
+const W115A_DECKS = '921e17f03e7b95c049746baadfea53de253828d33930a9b1bcce5e93dde04379';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
@@ -142,8 +144,8 @@ const W115A_DECKS = '4ec0503b0dd4464cf205a7d6ba2084eb811698ea9528877e3286c579915
 // values. Compared part by part with round 6 (847680a6): the decks of F06-no-benchmark, F07-stale-monitors and F14-gold-and-cash
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
 const TWO_FAMILIES = [
-  'pptx 62cc7e30abffa9780be964acd6442ec0cf07757b06b0961b59a12a77d779c73c xlsx 0ad769c1f7e9157b23052256c4288d02b0632d02d1b5e6927b3d2bd1ec358335',
-  'pptx a3410c2d75693e5a0a85c035cb6e58c60caa4383a990ac6626413bbb661f4b18 xlsx 0f09b05611048e261666fd741ecf0059a5278ff35c45898da1b0585d90b59336',
+  'pptx fdede9d7fb1a3ec69b93c4824f7d48c9c97264ddbad89fbcc121a584eac25505 xlsx 8ead56dc1e1137739fee2e2ab69489259d34f6f9cc90b01a55efe66ead58c991',
+  'pptx 15c3635cbd2c0552d4cc4bd14d5ab35b4a12260dbb89b863cdd9f68e2352c8ec xlsx 5e8223b7684a68d6dd66515d8dbaac4a7ab851607299f3201555c5ec5570325f',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {

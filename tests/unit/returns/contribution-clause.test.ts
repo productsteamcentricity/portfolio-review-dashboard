@@ -250,7 +250,9 @@ describe('W-154, CR-0039: the Contributors slide (C-24) says its XIRR source in 
       const { inv, result } = await deckOf((p) => renderC24(p, scope(), opts));
       assert.equal(result.pages, 1);
       const s: Any = inv.slides[0];
-      assert.equal(face(s), `Portfolio as on 30 Sep 2026. Contribution = % allocation x XIRR: an approximation, not an attribution. ${source}`);
+      // CR-0039 (V-231 M1): the holdings below zero have no contribution, and the slide counts them
+      const below = holdings.filter((h) => h.cmv.v < 0).length;
+      assert.equal(face(s), `Portfolio as on 30 Sep 2026. ${below} ${below === 1 ? 'holding' : 'holdings'} without a positive market value ${below === 1 ? 'is' : 'are'} not ranked. Contribution = % allocation x XIRR: an approximation, not an attribution. ${source}`);
       assert.equal(s.notes, '');
       assert.ok(scope().notes.length > 0, 'the screen has the notes');
     });

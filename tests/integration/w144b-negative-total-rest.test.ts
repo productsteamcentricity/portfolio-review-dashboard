@@ -357,9 +357,13 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // CR-0039 (W-263, batch 5, the table slides): re-pinned from the printed values. The decks move by the slides C-12, C-19 to C-25 and C-45
 // only; every other slide of the 20 deck-scan families equals main's (c8d10f40), compared slide by slide. The two-families workbooks
 // move only by the Audit Log line on the deck (its bytes and SHA-256), compared cell by cell. No section 4 (vm) digest moves.
+// CR-0039 round 2 (review V-231): re-pinned from the printed values. On the 20 deck-scan families 21 of 471 slides move, by their footnote
+// only (C-19, C-22, C-24); the two-families workbooks move by the Audit Log line on the deck. No section 4 (vm) digest moves.
+/** CR-0039 added ReturnsScopeVM.notRankedText, the slide's sentence, to the view-model; the digests are of what was there before it. */
+const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedText' ? undefined : v);
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '47a256bedfb519588d038e388cbdabaebb3f981974239f742a2f20d702bd140a', book: 'c4d2e34da0f9c6a50890146d22708ccd9a63594c4ebae481410e7571f711efad', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
-  ZULU: { deck: '62cc7e30abffa9780be964acd6442ec0cf07757b06b0961b59a12a77d779c73c', book: 'fbb8ab75c3a2dc5c8a9ccf08d855df6d104f31467b99a870c06229611b40c843', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
+  Z2: { deck: '7a084d28d92d78e1174f7247f0d040de5f946dce34cd7207176a26a33f31072a', book: '681846a2714b55f4cdd8ed0b3826db133d61cc93c615c61e86a7c93074f5ff0f', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
+  ZULU: { deck: 'fdede9d7fb1a3ec69b93c4824f7d48c9c97264ddbad89fbcc121a584eac25505', book: 'cfdb0e2a6396a885e3b07c78a2a4c9ece58292a21456aaac1a2e7beb74ed4e68', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {
@@ -369,7 +373,7 @@ test('protection: Z2 and the two-families IRR fixture give the same deck, workbo
   const got: Record<string, { deck: string; book: string; vm: string }> = {};
   for (const [id, m] of Object.entries(books)) {
     const f = m.get('family')!;
-    got[id] = { deck: sha(f.deckBytes!), book: sha(f.bookBytes!), vm: createHash('sha256').update(JSON.stringify(f.vm.scopes)).digest('hex') };
+    got[id] = { deck: sha(f.deckBytes!), book: sha(f.bookBytes!), vm: createHash('sha256').update(JSON.stringify(f.vm.scopes, withoutNotRanked)).digest('hex') };
   }
   if (process.env.W144B_PRINT) console.log(JSON.stringify(got));
   assert.deepEqual(got, PINNED);

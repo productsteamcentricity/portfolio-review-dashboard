@@ -49,10 +49,12 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0039 (W-263, batch 5, the table slides): re-pinned from the printed values. The decks move by the slides C-12, C-19 to C-25 and C-45
 // only; every other slide of the 20 deck-scan families equals main's (c8d10f40), compared slide by slide. The two-families workbooks
 // move only by the Audit Log line on the deck (its bytes and SHA-256), compared cell by cell. No section 4 (vm) digest moves.
-const MAIN_DECKS = '9de1cb413e10dbac2587e7ec30852bf15b6ae7bf2d658213c781df6abd87c12c';
+// CR-0039 round 2 (review V-231): re-pinned from the printed values. On the 20 deck-scan families 21 of 471 slides move, by their footnote
+// only (C-19, C-22, C-24); the two-families workbooks move by the Audit Log line on the deck. No section 4 (vm) digest moves.
+const MAIN_DECKS = '8dc6ec1dd4b52a2b71fb305b699a72d43641056abb954300141f92e63e0b4344';
 const MAIN_TWO = [
-  'pptx 62cc7e30abffa9780be964acd6442ec0cf07757b06b0961b59a12a77d779c73c xlsx 6fbcdf0e576ad205605b6cc0125ba95d5bb027e0deca89fe9550537991c41d5b',
-  'pptx a3410c2d75693e5a0a85c035cb6e58c60caa4383a990ac6626413bbb661f4b18 xlsx 9cd534a8e272d23fa7fe0090746a7ddfd2afee40ccd6ff4d41187f110e88eea4',
+  'pptx fdede9d7fb1a3ec69b93c4824f7d48c9c97264ddbad89fbcc121a584eac25505 xlsx b2c8d71d7f11d882115efde56e64b635c37a564ce6ba5d44922ba746946b31bf',
+  'pptx 15c3635cbd2c0552d4cc4bd14d5ab35b4a12260dbb89b863cdd9f68e2352c8ec xlsx 2ae15f765b5dec2196b73698dd664a59decd8bfecb5913201ad5f7c7ae122491',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */
