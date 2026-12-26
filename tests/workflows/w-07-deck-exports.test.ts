@@ -1399,9 +1399,10 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
     const { createHash } = await import('node:crypto');
     // SHA-256 of the base main 5ba8f3e's output, same inputs and clock (computed on the base before this change); W-109a
     // re-took both: docProps/app.xml names Cambria as the one font used, every other part byte-identical to the base's.
+    // CR-0038 re-took both: this deck is the C-08 slide, now in the client-ready layout.
     const base: Record<string, string> = {
-      'syn-standard': 'd2e83977e4e06f521256e54b5255c4a8cd6a87e036f7e9f60bd4c361d6bf6949',
-      'family-a': '632e0bba7f9f9490025e652c85b72f69e8af521849d1f6bd8092521ab659a30c',
+      'syn-standard': '453fc479c3e397bbc3a2f8a17b58254a7fdbe54aae53f0c59595a3a4cefb6176',
+      'family-a': '0efb4e7e5b4c225c92c415c4507b463acaf965b3192feaefe3b4f2cae6ec162a',
     };
     for (const [id, sha] of Object.entries(base)) {
       const { store } = storeOf(id);

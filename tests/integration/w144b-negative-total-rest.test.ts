@@ -354,9 +354,12 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // dividers and the size and paging of the holdings and performance tables (C-21, C-22, C-23), the workbooks by the Audit Log line that
 // carries the deck's size and digest. Compared slide by slide with main 28ecd9a7 on the deck-scan families and the three deck books: every
 // other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
+// CR-0038 (W-262, the client-ready deck, batch 4): re-pinned from the printed values. The decks move by the slides C-08 to C-11, C-15 to
+// C-18 and the footnote of C-45, the workbooks by the Audit Log line that carries the deck's size and digest. Compared slide by slide with
+// CR-0035's head c980388a on the four deck books: every other slide is equal; no section 4 (vm) digest moves.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: 'b92aacc93fa8b67b06efc3db15c83e92e1b9adc7cdafcdc634258ec7b450b0b9', book: 'e297fac283286e3dd0d67fa776377b8281666f4d5c892d30e0a796a7088b1510', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
-  ZULU: { deck: 'b2c112514cc3895fed479f58c642edbce6eb289802104baf8c536ab5f3bfc47e', book: '47253b2b1d72ea46ab873903fd07a8ea49f6ead2ace5a1932490fa16478a6ce6', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
+  Z2: { deck: 'be112b74a1c59efca0af32e1fb29855f43e5b38d5e26ab55022c274cf2e48e94', book: '90b19bb8147bb9a5786833dcac9393d6621e6f4b4266d65e0dbe403f2e5c1939', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
+  ZULU: { deck: 'fce5257251fbb3b603513c8093f4f56f0297f3a982da815243bf758893c6b697', book: 'bae4759a172c9adf11955b63d1f8f39f8962fc73db4d698cb7c10f304e2b6eae', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {
