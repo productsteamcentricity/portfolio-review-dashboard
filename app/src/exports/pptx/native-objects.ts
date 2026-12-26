@@ -144,7 +144,7 @@ function roundLayout(kind: 'pie' | 'doughnut', box: Box, parts: readonly RoundPa
 }
 const HOLE = 55;
 /** The middle of a doughnut's ring, as a share of its radius: a label's own place there. */
-const RING_MIDDLE = (1 + HOLE / 100) / 2;
+const RING_MIDDLE = /* @__PURE__ */ (() => (1 + HOLE / 100) / 2)();
 const share4 = (x: number): number => Math.round(x * 10000) / 10000;
 
 /** The text colour that reads on a fill: the deck's body colour, or white on a dark fill. */

@@ -17,7 +17,7 @@ import type { AllocationRow, EntityMatrixVM, Figure, Kpi, Note, OverviewVM, PieC
 import type { AssetKey } from '../../../app/src/model/review.ts';
 import type { MissingStatus } from '../../../app/src/model/status.ts';
 import type { Unit, Value } from '../../../app/src/model/value.ts';
-import type { C08Result } from '../../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
+import type { C08Result } from '../../../app/src/exports/pptx/components/C-08-allocation-slide.ts';
 import { buildOverviewDeckDetailed, type DeckBuild, type DeckOptions } from '../../../app/src/exports/pptx/deck.ts';
 import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
 import { slideInventory, type SlideInventory } from '../../helpers/slide-inventory.ts';

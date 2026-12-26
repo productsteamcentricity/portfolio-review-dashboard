@@ -37,7 +37,7 @@ import { renderC17 } from '../../app/src/exports/pptx/components/C-17-overlap-ma
 const asBytes = (x: unknown): Uint8Array => (x instanceof Uint8Array ? x : new Uint8Array(x as ArrayBuffer));
 import { chromeSlide } from '../../app/src/exports/pptx/chrome.ts';
 import { sectionErrorOf } from '../../app/src/views/error-card.ts';
-import { renderC08 } from '../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
+import { renderC08 } from '../../app/src/exports/pptx/components/C-08-allocation-slide.ts';
 import { CONTINUED, renderC21, SUBTOTAL_NOTE } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
 import { renderC22 } from '../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';

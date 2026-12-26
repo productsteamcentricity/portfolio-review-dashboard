@@ -17,7 +17,7 @@ import { loadTsx, render } from '../../helpers/render-tsx.ts';
 import { REPO } from '../../helpers/sheetjs.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import { newInsights } from '../../parity/insights-compare.ts';
-import { renderC08 } from '../../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
+import { renderC08 } from '../../../app/src/exports/pptx/components/C-08-allocation-slide.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { plainInsight } from '../../../app/src/exports/pptx/deck-notes.ts';
 import { typeSize } from '../../../app/src/exports/pptx/chrome.ts';

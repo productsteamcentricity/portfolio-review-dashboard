@@ -43,3 +43,7 @@
 `c11-amc-allocation`, `c15-analytics-equity`, `c16-analytics-debt`, `c17-overlap-matrix`, `c19-mf-analysis`, `c44-c45-cio-pages`. In
 `tests/acceptance/deck-client-ready.test.ts` 18 expected gaps are closed (51 to 33) and the object ceilings are C-08 14, C-09 to C-11 9,
 C-15 15, C-16 11, C-17 9, C-18 10. PowerPoint itself has not opened these slides: that check is the owner's.
+
+After the merge of batch 1's final state, slide C-08 is in `components/C-08-allocation-slide.ts`. `C-08-asset-allocation.ts` keeps, word for
+word, the names and the layout the current dashboard's insights bundle carries, so that the committed bundle does not change
+(`node scripts/build-insights-legacy.mjs --check`). Every deck comes out byte for byte as before the merge.

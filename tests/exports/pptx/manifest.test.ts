@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkManifest, plannedComponents, sectionDownloads, SLIDE_MANIFEST } from '../../../app/src/exports/pptx/manifest.ts';
-import { chartNotDrawnText } from '../../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
+import { chartNotDrawnText } from '../../../app/src/exports/pptx/components/C-08-allocation-slide.ts';
 import { MISSING_STATUSES, type MissingStatus } from '../../../app/src/model/status.ts';
 import type { OverviewVM } from '../../../app/src/views/overview-vm.ts';
 import { REPO } from '../../helpers/pptxgenjs.ts';

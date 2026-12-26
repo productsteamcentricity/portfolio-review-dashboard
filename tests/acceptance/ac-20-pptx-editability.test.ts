@@ -106,7 +106,7 @@ import { deckOf as deckOf2 } from '../exports/pptx/sheet-deck.ts';
 import { deckInputsOf, deckSourceOf } from '../../app/src/ui/store.ts';
 import { deckPlanOf, DECK_PREVIEW_MARKER } from '../../app/src/views/deck-picker-vm.ts';
 import { buildPicker } from '../../app/src/exports/pptx/deck-picker.ts';
-import { C08_LAYOUT } from '../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
+import { C08_LAYOUT } from '../../app/src/exports/pptx/components/C-08-allocation-slide.ts';
 import type { SizeDeclaration, TextBoxBudget } from '../../app/src/exports/pptx/chrome.ts';
 import { C07_LAYOUT, C07_SIZES } from '../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
 import { C11_LAYOUT } from '../../app/src/exports/pptx/components/C-11-amc-allocation.ts';

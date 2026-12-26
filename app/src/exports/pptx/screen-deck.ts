@@ -21,7 +21,7 @@ import { xmlSafe } from './postprocess.ts';
 import { buildSelectedDeck, type ContentRenderer, type SelectedDeck, type SlideNumbering } from './frame-build.ts';
 import { resolveSelection, type Selection, type SelectionRequest } from './deck-picker.ts';
 import { RENDERED_COMPONENTS } from './manifest.ts';
-import { renderC08 } from './components/C-08-asset-allocation.ts';
+import { renderC08 } from './components/C-08-allocation-slide.ts';
 import { renderC09, renderC10 } from './components/C-09-client-allocation.ts';
 import { c21Renderer } from './components/C-21-holdings-sheet.ts';
 import { c22Renderer } from './components/C-22-performance-sheet.ts';

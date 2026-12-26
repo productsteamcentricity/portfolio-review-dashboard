@@ -318,10 +318,11 @@ export const C15_ID = 'C-15';
 export const C15_TITLE = 'Equity Analytics';
 
 const n15 = (s: string): string => `${C15_ID} ${s}`;
-export const C15_NAMES = {
+// Marked pure: the current dashboard's insights bundle reaches this file and must drop what it does not use.
+export const C15_NAMES = /* @__PURE__ */ (() => ({
   kpis: n15('kpi strip'), capLabel: n15('marketCap label'), capPanel: n15('marketCap panel'), capChart: n15('marketCap chart'),
   sectorLabel: n15('sectors label'), sectorPanel: n15('sectors panel'), sectorChart: n15('sectors chart'), table: n15('companies table'),
-} as const;
+} as const))();
 
 /** The two halves of the equity and the debt slide, in points, measured on the client-ready deck (its slides 20 and 21). */
 export const ANALYTICS_LAYOUT = {

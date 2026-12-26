@@ -30,10 +30,10 @@ export function deckFootnote(sentences: readonly FootSentence[], measure: Measur
   return { text: kept.join(' '), dropped };
 }
 
-const MARKED = new RegExp(` \\((?:${PARTIAL_MARKER}|${STALE_MARKER})\\)`, 'g');
+const marked = (): RegExp => new RegExp(` \\((?:${PARTIAL_MARKER}|${STALE_MARKER})\\)`, 'g');
 
 /** A sentence of views/insights.ts as the deck prints it: no marker after a figure, no words on the data's coverage. */
-export const plainInsight = (text: string): string => text.replace(MARKED, () => '').replace(/ \((?:partial coverage|stale data)(?:, (?:partial coverage|stale data))*\)/g, () => '');
+export const plainInsight = (text: string): string => text.replace(marked(), () => '').replace(/ \((?:partial coverage|stale data)(?:, (?:partial coverage|stale data))*\)/g, () => '');
 
 /** A view-model's note as the deck prints it; null for one that only explains a marker the deck does not print. */
 export function plainNote(text: string): string | null {

@@ -11,7 +11,7 @@ import { FONT } from './chrome.ts';
 import { cambria } from './measure.ts';
 import { plannedComponents, SLIDE_MANIFEST } from './manifest.ts';
 import { postprocessDeck, xmlSafe, type BarLabels, type BarRepair, type ChartLabels } from './postprocess.ts';
-import { renderC08, type C08Result } from './components/C-08-asset-allocation.ts';
+import { renderC08, type C08Result } from './components/C-08-allocation-slide.ts';
 
 export type PptxLib = { PptxGenJS: new () => PptxPresentation; JSZip: JSZipStatic };
 export type DeckOptions = {

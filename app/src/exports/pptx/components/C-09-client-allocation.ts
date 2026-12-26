@@ -23,7 +23,7 @@ import { FIT, fitChart, fitTable, type FitTable } from '../fit.ts';
 import { addChartPanel, addNativeChart, PANEL_TITLE_H } from '../native-objects.ts';
 import { tableCell, type TableRowKind } from '../table-style.ts';
 import { inchBox, type Box } from '../units.ts';
-import { xmlSafeVM, type FigureLocation } from './C-08-asset-allocation.ts';
+import { xmlSafeVM, type FigureLocation } from './C-08-allocation-slide.ts';
 import { sentence } from './C-15-analytics-equity.ts';
 
 /** What tells the client slide (C-09) and the distributor slide (C-10) apart. */

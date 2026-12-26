@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { C08_LAYOUT, renderC08 } from '../../../app/src/exports/pptx/components/C-08-asset-allocation.ts';
+import { C08_LAYOUT, renderC08 } from '../../../app/src/exports/pptx/components/C-08-allocation-slide.ts';
 import { plainFigure } from '../../../app/src/exports/pptx/deck-notes.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import {
