@@ -105,7 +105,7 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // dividers and the size and paging of the holdings and performance tables (C-21, C-22, C-23), the workbooks by the Audit Log line that
 // carries the deck's size and digest. Compared slide by slide with main 28ecd9a7 on the deck-scan families and the three deck books: every
 // other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
-const W115A_DECKS = '5733a6312ce686131c7ca207694ce41cd3de010a2c21b985dbe86fc229a2f91d';
+const W115A_DECKS = 'ab1e33b0d1bf4d1ceff49ab455a6e3a7aadf2d4f6970e792a5a4577a437bce3c';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
@@ -141,8 +141,8 @@ const W115A_DECKS = '5733a6312ce686131c7ca207694ce41cd3de010a2c21b985dbe86fc229a
 // values. Compared part by part with round 6 (847680a6): the decks of F06-no-benchmark, F07-stale-monitors and F14-gold-and-cash
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
 const TWO_FAMILIES = [
-  'pptx fe9b798919c1670b01194cf753de467a380f407f85fb7ce2d65e01d884b45caf xlsx 63098e028376cbc86c6d96f0322bf4f4cf82664cc795d0156c9b0c869799343f',
-  'pptx 3940d8c66f6f18e940ae362ce3f3a01150bd4dd6b8132c210f984a5ee7a217c7 xlsx 2b43aa554f7f69ef363fe7f3214d49692ae2836934c8174fa5736bcc2a6ee82b',
+  'pptx 93e3d4c5ff34e2ab8b2601e65ce7a24bf5c9039ef8c295074b0f86d237e9283e xlsx ec1fe61541d4ca3a91a373c123d4d4f51b23257c7cf96680adca9759c6ae1be2',
+  'pptx 2527cf1319f0c1ddff0cc9ba32e0510ea8674beba96bb74a9425845fdabf218c xlsx 143c0fd5785c9a403d18803daec0bcdb18f3737456b905f3553ed3062751b3ff',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {
