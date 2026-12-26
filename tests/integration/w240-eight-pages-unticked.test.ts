@@ -46,10 +46,14 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // dividers and the size and paging of the holdings and performance tables (C-21, C-22, C-23), the workbooks by the Audit Log line that
 // carries the deck's size and digest. Compared slide by slide with main 28ecd9a7 on the deck-scan families and the three deck books: every
 // other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
-const MAIN_DECKS = '320d90d0b391d27451dfa657f5d17cc5f8e40d4d6c3069004f340cfbecc280d8';
+// CR-0037 (W-261, the client-ready deck, batch 3): re-pinned from the printed values, the Balanced profile now chosen by the test.
+// Compared slide by slide with batch 1 (c980388a) on the 20 deck-scan families and the three deck books: the cover, dividers,
+// Market Update slides, disclaimer and closing slide are redrawn, the Asset Allocation sentence names the chosen profile (C-07,
+// C-08, C-13; the Observations sheet) and C-21's title reads "Portfolio Holdings"; every other text, figure, place, chart and note is equal.
+const MAIN_DECKS = '3397a378d505aecbdd1d40a4c181f995cc2536d11a897781a7a3a84235166d90';
 const MAIN_TWO = [
-  'pptx b2c112514cc3895fed479f58c642edbce6eb289802104baf8c536ab5f3bfc47e xlsx 6e4a3dbf585cfb9248721e5161bea4c30e36bc471a2514d0dbce9db500820608',
-  'pptx c756b37c26846eca82ad2f75c0f03055b27d700a9f93cd4d59e34f5e11a4e00a xlsx 6adbb5d31511a613691db6701ebcdbd7876d9713a361200dffc11ad159db78a0',
+  'pptx ff4431912f10b65b1be58ccae5523bced4ef872649ed90e0745ce6ddce8b9646 xlsx 2ce4795b5bf23f8a8f484638dd596a675ee3e2706095ffc27fe40d1263aae03c',
+  'pptx caae05bb1ae72922bcfaf50da63f6ce2624f6c4c03177464a54628644215e777 xlsx 76149e41ba896cbb390cfd32afdda0eea54d57cab1526d549ab51920b91524d2',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */
