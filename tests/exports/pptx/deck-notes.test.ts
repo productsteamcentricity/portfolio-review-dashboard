@@ -17,7 +17,7 @@ test('the footnote: each sentence once, in order, in its fullest form that fits;
 });
 
 test('no marker beside a figure, and none explained; a dash is "NA"', () => {
-  assert.equal(plainInsight('Largest is 41.25% (p) and 8.63% (s) (partial coverage, stale data).'), 'Largest is 41.25% and 8.63%.');
+  assert.equal(plainInsight('Largest is 41.25% (p) and 8.77% (s) (partial coverage, stale data).'), 'Largest is 41.25% and 8.77%.');
   assert.equal(plainNote('p marks a figure from part of the data.'), null);
   assert.equal(plainNote('A dash marks a figure that is missing.'), 'NA marks a figure that is missing.');
   assert.equal(plainNote('Why a dash: no date.'), 'Why NA: no date.');

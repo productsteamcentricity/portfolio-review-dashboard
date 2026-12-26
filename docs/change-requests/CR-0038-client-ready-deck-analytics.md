@@ -13,7 +13,7 @@
 | C-08 Asset allocation | one KPI row with the rupee sign and the unit, the table, the insight in one box, two pie panels whose labels name every slice | the pies' legends |
 | C-10 Distributor level (and C-09 client level, a toggle) | the table over a 100% stacked chart, both the full width; "-" for an empty cell, never 0.00 | the notes on rounding and marks |
 | C-11 AMC allocation (across mutual funds) | one native bar chart, a house above the cap in red, the insight below. The cap is the engine's own value | the holdings count, the amounts, the cap column, the total row, the cap line |
-| C-18 MF equity portfolio overview | one KPI row, the category table and a column chart in Rs Lakh, as the table | the notes on risk and rolling returns |
+| C-18 MF equity portfolio overview | one KPI row, the category table and a bar chart in the table's own unit (Rs Lakh or Rs Crore) | the notes on risk and rolling returns |
 | C-15 Equity analytics (and proposed) | one slide: two counts, market caps, the ten largest sectors, the top 20 stocks, one insight | the amounts, the market cap of each stock, the "Other sectors" and total rows, the top-three-sectors line |
 | C-16 Debt analytics (and proposed) | one slide: modified duration and yield, a doughnut of ratings, the top 20 issuers, a footnote of two lines at most | the two tables of credit buckets, the in-default table, the exposure amount, the amounts, the issuers after the 20th |
 | C-17 Overlap matrix (and proposed) | one slide: a native table on the dark panel, numbered columns, one legend, a one-line footnote | hybrid funds, the share of each fund in named companies, "No company in common" beside a nil overlap, the pair counts and the index line |
