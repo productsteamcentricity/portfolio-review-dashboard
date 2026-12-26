@@ -75,13 +75,16 @@ test('rating groups, ratings, sectors and issuers: every engine line, the sub-2%
   assert.ok(!sheet.rows.some((r) => cell(sheet, r, H.kind) === 'folded'), 'no folded line: the sheet keeps the full detail');
 });
 
+/** CR-0036 (item 12): the averages' names say what they count (this book holds no hybrid fund with a debt part). */
+const BASIS = ' (debt funds)';
+
 test('YTM and modified duration: the engine\'s figures, with their basis and coverage', () => {
-  const ytm = rowsOf(sheet, 'Yield').find((r) => cell(sheet, r, H.name) === 'Yield to maturity')!;
+  const ytm = rowsOf(sheet, 'Yield').find((r) => cell(sheet, r, H.name) === `Yield to maturity${BASIS}`)!;
   assert.equal(cell(sheet, ytm, H.value), num(d.ytm.value));
   assert.equal(cell(sheet, ytm, H.value), 7);
   assert.ok(String(cell(sheet, ytm, H.note)).includes(LT_DEBT_YTM_MEANING));
   assert.ok(String(cell(sheet, ytm, H.note)).includes(LT_DEBT_AVERAGE_BASIS));
-  const md = rowsOf(sheet, 'Yield').find((r) => cell(sheet, r, H.name) === 'Modified duration')!;
+  const md = rowsOf(sheet, 'Yield').find((r) => cell(sheet, r, H.name) === `Modified duration in years${BASIS}`)!;
   assert.equal(cell(sheet, md, H.value), num(d.modifiedDuration.value));
   assert.equal(cell(sheet, md, H.unit), 'years');
   const cov = rowsOf(sheet, 'Coverage').find((r) => cell(sheet, r, H.name) === 'Coverage share')!;
@@ -150,13 +153,13 @@ test('F2: the MF Monitor\'s own date is printed beside yield and duration, as th
   const sh = debtAnalyticsSheet({ result: S.lt, error: null, mfAsOn: asOn }, S.label);
   const vm = debtVM(family, { unit: 'crore', holdingLabel: S.label, mfAsOn: asOn });
   assert.ok(vm.asOn.includes(formatDay(day)));
-  for (const name of ['Yield to maturity', 'Modified duration']) {
+  for (const name of [`Yield to maturity${BASIS}`, `Modified duration in years${BASIS}`]) {
     const r = rowsOf(sh, 'Yield').find((x) => cell(sh, x, H.name) === name)!;
     assert.ok(String(cell(sh, r, H.note)).includes(vm.asOn), name);
     assert.equal(cell(sh, r, H.asOn), dayToExcelSerial(day), name);
   }
   /* without the date in the input the sheet says the date is not passed to it, never that the yield has none */
-  const ytm0 = rowsOf(sheet, 'Yield').find((r) => cell(sheet, r, H.name) === 'Yield to maturity')!;
+  const ytm0 = rowsOf(sheet, 'Yield').find((r) => cell(sheet, r, H.name) === `Yield to maturity${BASIS}`)!;
   assert.ok(String(cell(sheet, ytm0, H.note)).includes(MF_DATE_NOT_PASSED));
   assert.equal(cell(sheet, ytm0, H.asOn), null);
 });

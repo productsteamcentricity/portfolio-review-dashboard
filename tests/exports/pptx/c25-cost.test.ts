@@ -32,7 +32,7 @@ const tableText = (s: Slide): string[][] => s.tables.find((t) => t.name === C25_
 const slideCells = (vm: CostVM): string[][] => vm.slide.rows.map((r) => (r.kind === 'group' ? [r.label, '', '', '', ''] : [...r.cells]));
 
 describe('C-25: the Portfolio cost slide', () => {
-  test('cell for cell the view-model: tiles, header, groups, subtotals, the total; a blank scheme is left out with its sentence (OD-9)', async () => {
+  test('cell for cell the view-model: tiles, header, groups, subtotals, the total; a scheme with no ratio is NA, left out of the average, with its sentence (OD-9, CR-0036)', async () => {
     const hs = [
       h('Kappa Flexi Cap Fund-Reg(G)', 0.6, { cls: 'MF', key: 'Kappa Flexi Cap Fund-Reg(G)' }),
       h('Lambda Liquid Fund-Reg(G)', 0.3, { cls: 'MF', key: 'Lambda Liquid Fund-Reg(G)', cat: 'Liquid' }),
@@ -40,8 +40,8 @@ describe('C-25: the Portfolio cost slide', () => {
       h('Unmatched Sigma Fund', 0.1),
     ];
     const vm = vmOf(hs);
-    // hand-worked: (0.0175 x 0.6 + 0.0025 x 0.3 + 0.015 x 0.5) / 1.5 = 0.01875 / 1.5 = 125.00 bps
-    assert.equal(vm.slide.kpis[0]!.text, '125.00 bps');
+    // hand-worked: (0.0175 x 0.6 + 0.0025 x 0.3 + 0.015 x 0.5) / 1.4 = 0.01875 / 1.4 = 133.93 bps on 1.4 of 1.5 Cr
+    assert.equal(vm.slide.kpis[0]!.text, '133.93 bps');
     const { inv, result } = await deckOf((pptx) => renderC25(pptx, vm, { logo: null, measure: cambria, previewMarker: null }));
     assert.equal(result.pages, 1);
     const s = inv.slides[0]!;
@@ -50,11 +50,11 @@ describe('C-25: the Portfolio cost slide', () => {
     const t = tableText(s);
     assert.deepEqual(t[0], [...COST_SLIDE_COLS]);
     assert.deepEqual(t.slice(1), slideCells(vm));
-    assert.deepEqual(t.slice(1).map((r) => r[0]), ['MF', 'Kappa Flexi Cap Fund-Reg(G)', 'Lambda Liquid Fund-Reg(G)', 'MF Subtotal', 'PMS', 'Orion Value PMS', 'PMS Subtotal', 'TOTAL WEIGHTED AVG COST']);
-    assert.deepEqual(t.at(-1), ['TOTAL WEIGHTED AVG COST', '1.50', '100.00%', '', '125.00']);
+    assert.deepEqual(t.slice(1).map((r) => r[0]), ['MF', 'Kappa Flexi Cap Fund-Reg(G)', 'Lambda Liquid Fund-Reg(G)', 'MF Subtotal', 'PMS', 'Orion Value PMS', 'PMS Subtotal', 'Other', 'Unmatched Sigma Fund', 'Other Subtotal', 'TOTAL WEIGHTED AVG COST']);
+    assert.deepEqual(t.at(-1), ['TOTAL WEIGHTED AVG COST', '1.50', '100.00%', '', '133.93']);
     for (const k of vm.slide.kpis) assert.equal(s.shapes.find((x) => x.name === `${C25_NAMES.kpi(k.id)} value`)!.text, k.text);
     const foot = s.shapes.find((x) => x.name === 'chrome footnote')!.text;
-    assert.ok(foot.includes('One scheme has no expense ratio and is not shown or counted.'), foot);
+    assert.ok(foot.includes('One scheme has no expense ratio for the plan held: NA, left out of the cost.'), foot);
   });
 
   test('a long name wraps inside its cell; many schemes page with the header on each page and the total once, last', async () => {
@@ -84,12 +84,14 @@ describe('C-25: the Portfolio cost slide', () => {
     assert.ok(longRow.h > first.rows[1]!.h * 1.5, 'the long name takes more than one line');
   });
 
-  test('an empty book: no priced scheme, one page with the tiles and the total', async () => {
+  test('a book with no ratio at all: NA, one page with the tiles and the total', async () => {
     const vm = vmOf([h('Unmatched Sigma Fund', 0.4)]);
     const { inv, result } = await deckOf((pptx) => renderC25(pptx, vm, { logo: null, measure: cambria, previewMarker: null }));
     assert.equal(result.pages, 1);
-    assert.deepEqual(tableText(inv.slides[0]!).slice(1), [['TOTAL WEIGHTED AVG COST', '0.40', '100.00%', '', '0.00']]);
-    assert.equal(vm.slide.kpis[0]!.text, '0.00 bps');
+    assert.deepEqual(tableText(inv.slides[0]!).slice(1), [
+      ['Other', '', '', '', ''], ['Unmatched Sigma Fund', '0.40', '100.00%', 'NA', 'NA'], ['Other Subtotal', '0.40', '100.00%', '', 'NA'],
+      ['TOTAL WEIGHTED AVG COST', '0.40', '100.00%', '', 'NA']]);
+    assert.deepEqual(vm.slide.kpis.map((k) => k.text), ['NA', 'NA', 'NA'], 'an average of nothing is NA, no cost of nil (CR-0036)');
   });
 
   test('the distributor chosen re-bases the slide and names it in the footnote', async () => {

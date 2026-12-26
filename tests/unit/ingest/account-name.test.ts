@@ -210,7 +210,7 @@ describe('no figure moves on a fuller book: the review, the view-models and ever
     };
   };
 
-  test('the known answers of the book: 1.005 Cr in five holdings, the merged holding 0.25 Cr with its XIRR weighted by market value', () => {
+  test('the known answers of the book: 1.005 Cr in five holdings, the merged holding 0.25 Cr, with no XIRR of its own', () => {
     const x = run(fullBook('Sample Client A (Joint)'));
     const t = x.r.review.totals.cmv;
     // 12,00,000 + 8,00,000 + 5,00,000 + 65,00,000 + 9,00,000 + 1,50,000 rupees = 1,00,50,000 = 1.005 Cr; the bond row has no market value.
@@ -218,8 +218,10 @@ describe('no figure moves on a fuller book: the review, the view-models and ever
     assert.equal(x.r.review.holdings.length, 5);
     const m = x.r.review.holdings[0]!;
     assert.ok(m.cmv.kind === 'value' && Math.abs(m.cmv.v - 0.25) < 1e-12);
-    // (11.2 x 12 + 14.5 x 8 + 9 x 5) / 25 = 295.4 / 25 = 11.816
-    assert.ok(m.xirr.kind === 'value' && Math.abs(m.xirr.v - 11.816) < 1e-9, JSON.stringify(m.xirr));
+    // CR-0036 (item 8): three XIRRs and no transactions, so none is printed; the average by market value,
+    // (11.2 x 12 + 14.5 x 8 + 9 x 5) / 25 = 295.4 / 25 = 11.816, is kept for the contribution alone
+    assert.ok(m.xirr.kind === 'missing' && /3 folios with different XIRRs are merged/.test(m.xirr.reason), JSON.stringify(m.xirr));
+    assert.ok(m.contributionRate?.kind === 'value' && Math.abs(m.contributionRate.v - 11.816) < 1e-9);
     assert.deepEqual(m.mergeGaps, ['invested']);
   });
 

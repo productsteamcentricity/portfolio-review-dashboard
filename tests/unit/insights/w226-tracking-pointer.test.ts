@@ -43,7 +43,7 @@ function bundleOf(f: PortfolioFacts): CioStage2 {
   for (const r of [...run.results, ...s2]) if (r.kind === 'fired') for (const x of r.findings) add(x);
   return { pages, facts: f, byId, pool: [...byId.values()], scopeKey: 'family', asOf: f.asOf } as unknown as CioStage2;
 }
-const POINTER = `One more index-fund reading is not printed here and two index-fund readings above are shortened to fit: the table below, ${TRACKING_TABLE_TITLE}, gives each fund's own figures and its standing against the other funds of its index.`;
+const POINTER = `One more index-fund reading is not printed here and three index-fund readings above are shortened to fit: the table below, ${TRACKING_TABLE_TITLE}, gives each fund's own figures and its standing against the other funds of its index.`;
 const clean = (t: string): boolean => lintText([{ text: t, context: 'text' }]).length === 0;
 
 describe('the tracking table carries each fund\'s standing against the other funds of its index', () => {

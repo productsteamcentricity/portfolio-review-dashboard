@@ -54,13 +54,13 @@ describe('C-18 and C-19: the MF Analysis slides', () => {
     const cat = vm.slides.c19[0]!;
     assert.equal(vm.slides.c19.length, 1);
     assert.deepEqual(cat.pages[0]!.map((r) => r.cells.map((c) => c.text)), [
-      ['Universe Avg (4 Flexi Cap funds)', '—', '—', '0.95', '12.50', '1.50', '1.43', '0.90', '91.25', '15.33%'],
+      ['Universe Avg (4 active Flexi Cap funds; Info Ratio: 3; 3Y Rolling: 3)', '—', '—', '0.95', '12.50', '1.50', '1.43', '0.90', '91.25', '15.33%'],
       ['Nifty 500 - TRI', '—', '—', '1.00', '14.47', '—', '0.74', '0.59', '100.00', '16.07%'],
       ['Kappa Flexi Cap Fund-Reg(G)', '0.60', '50.00%', '0.90', '12.00', '2.00', '1.50', '1.00', '85.00', '15.00%'],
       ['Lambda Flexi Cap Fund-Reg(G)', '0.40', '33.33%', '1.10', '14.00', '0.00', '1.00', '0.60', '105.00', '11.00%'],
       ['Nu Flexi Cap Fund-Reg(G)', '0.20', '16.67%', '—', '—', '—', '—', '—', '—', '—'],
     ]);
-    assert.equal(cat.sub, 'RR Category: Flexi Cap · 4 funds in universe · Benchmarks: Nifty 500 - TRI');
+    assert.equal(cat.sub, 'RR Category: Flexi Cap · Averaged: 4 active Flexi Cap funds; Info Ratio: 3; 3Y Rolling: 3 · Benchmarks: Nifty 500 - TRI');
     assert.deepEqual(vm.age, '1 fund launched less than 5 years ago: risk ratios and rolling returns not shown.');
     const kappa = vm.categories[0]!.funds[0]!;
     assert.deepEqual([kappa.fund.verdict.label, kappa.fund.verdict.above, kappa.fund.verdict.below], ['strong overall profile', 6, 1]);

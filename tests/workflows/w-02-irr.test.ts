@@ -102,8 +102,9 @@ describe('W-2: base file, IRR file, returns, workbook', () => {
     const family = scopeOf(vm, s.scopeKey)!;
     assert.equal(family.key, 'family');
     assert.equal(family.headline.fund.key, 'returns.family.fund');
-    assert.notEqual(family.headline.fund.display.text, MISSING_MARKER);
-    assert.match(family.headline.fund.display.text, /^\d+\.\d\d%$/);
+    // CR-0036: the holdings with transactions hold under 90% of the family's value, so it has no XIRR
+    assert.equal(family.headline.fund.display.text, MISSING_MARKER);
+    assert.ok(family.headline.fund.shown.kind === 'missing' && /under 90%/.test(family.headline.fund.shown.reason));
     assert.equal(vm.source!.role, 'irr-file');
     const register = buildSourceRegister([...s.review!.sources, vm.source!]);
     assert.deepEqual(register.rows.map((r) => r.role), ['Base file (holdings)', 'Transactions (IRR) file']);
@@ -119,8 +120,10 @@ describe('W-2: base file, IRR file, returns, workbook', () => {
     assert.equal(store.get().scopeKey, key);
     const c = scopeOf(store.get().irr.vm!, key)!;
     assert.equal(c.kind, 'advisor');
-    assert.equal(c.headline.fund.display.text, '7.76%');
-    assert.equal(c.headline.bench.display.text, '5.87%');
+    // CR-0036: under 90% cover the scope has no XIRR; its one instrument with transactions keeps the hand-worked figures
+    assert.deepEqual([c.headline.fund.display.text, c.headline.bench.display.text], [MISSING_MARKER, MISSING_MARKER]);
+    const blue = c.tree.find((t) => t.level === 'instrument')!;
+    assert.deepEqual([blue.fund.display.text, blue.bench.display.text], ['7.76%', '5.87%']);
     assert.equal(c.headline.flowsText, '3 fund flows from 1 Apr 2023 to 31 Mar 2025');
     assert.deepEqual(c.tree.filter((t) => t.level === 'instrument').map((t) => t.label), ['Sample Bluechip Fund - Regular Plan - Growth']);
     const without = c.notes.find((n) => n.id === 'holdings-without-flows')!;
@@ -163,7 +166,9 @@ describe('W-2: base file, IRR file, returns, workbook', () => {
     const adviser = fundIrr.find((r) => r[1] === 'Headline' && r[3] === 'Adviser: Centricity');
     assert.ok(adviser, 'the adviser scope has its headline row');
     const fundXirr = adviser[4]; // column E, Fund XIRR (%)
-    assert.ok(typeof fundXirr === 'number' && Math.abs(fundXirr - 7.7634) < 0.0005, `Centricity fund XIRR ${String(fundXirr)}`);
+    assert.equal(fundXirr ?? null, null, 'under 90% cover: a blank cell (CR-0036)');
+    const line = fundIrr.find((r) => r[0] === 'Centricity' && r[1] === 'Tree' && r[2] === 'Instrument')!;
+    assert.ok(typeof line[4] === 'number' && Math.abs(line[4] - 7.7634) < 0.0005, `Bluechip fund XIRR ${String(line[4])}`);
     assert.equal(store.get().exportLog.filter((e) => e.kind === 'export').length, 1); // M13 (W-51): beside the catalogue acknowledgement
   });
 

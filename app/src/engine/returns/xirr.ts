@@ -34,6 +34,7 @@ export const GAP_STATUS: Readonly<Record<XirrGap, MissingStatus>> = {
   'one-date': STATUS.INSUFFICIENT_EVIDENCE,
   'no-solution': STATUS.INSUFFICIENT_EVIDENCE,
   'not-reconciled': STATUS.INSUFFICIENT_EVIDENCE,
+  'under-coverage': STATUS.NOT_AVAILABLE,
   'under-one-year': STATUS.INSUFFICIENT_EVIDENCE,
   'invalid-benchmark': STATUS.INVALID_SOURCE,
 };
@@ -45,6 +46,7 @@ const GAP_REASON: Readonly<Record<XirrGap, string>> = {
   'one-sign': 'the cash flows are all paid in or all paid out, so no rate of return exists',
   'one-date': 'every cash flow falls on one day, so no rate of return exists',
   'no-solution': 'the cash flows have no rate of return the solver can find',
+  'under-coverage': 'the holdings with transactions hold under 90% of its value',
   'not-reconciled': 'the flows of this scope do not reconcile to its holdings',
   'under-one-year': 'the flows span less than one year',
   'invalid-benchmark': 'the benchmark flows are invalid',

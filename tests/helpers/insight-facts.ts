@@ -58,8 +58,14 @@ export function book(specs: FundSpec[], opts: { totalCr?: number; pairs?: Overla
     schema: FACTS_SCHEMA, scopeKey: 'family', asOf: AS_OF, totalValueCr: v(Math.round(total * 1e9) / 1e9, 'cr'),
     holdings, funds: built.map((b) => b.fund),
     overlap: opts.pairs === null ? gap('no matrix') : v(opts.pairs ?? [], 'pct'),
-    equityPositions: gap('not used'),
+    equityPositions: positionsIn(specs),
   };
+}
+
+/** CR-0036: the equity look-through's own count, which the pages state: every line of the funds' lists, and the companies apart. */
+function positionsIn(specs: readonly FundSpec[]): PortfolioFacts['equityPositions'] {
+  const lists = specs.flatMap((s) => (s.companies ? [s.companies] : []));
+  return lists.length === 0 ? gap('no company list') : v({ total: lists.reduce((t, l) => t + l.length, 0), unique: new Set(lists.flatMap((l) => l.map(([k]) => k))).size }, 'count');
 }
 
 /** The overlap of two hand company lists, as the engine defines it (sum of the smaller weights), for building pairs. */

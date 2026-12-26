@@ -35,6 +35,33 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   deck, with the known gaps in a counted list. No figure or sentence changes. Record:
   [CR-0035](docs/change-requests/CR-0035-client-ready-deck.md).
 
+### Changed (W-260, CR-0036, KI-353; in review)
+- **One rule for each figure, on both dashboards, on screen and in decks** (the owner's brief of 26 Dec 2026): one fund-house cap of
+  20%; a Value fund beside the Value funds; one benchmark map, with NA where an index has no risk figure on file; laggards ranked on
+  the return against the benchmark; each fund costed at the plan held, NA when that ratio is not on file; the XIRR of several
+  holdings, the Grand Total included, from pooled transactions or NA; Regular plan figures on the performance sheets; one basis for
+  stock positions, companies and fund pairs; the debt averages labelled with their basis. Record:
+  [CR-0036](docs/change-requests/CR-0036-figure-corrections.md).
+- **Round 2:** a risk record or three-year rolling return far outside its category is read as not on file; an index fund or ETF is
+  read against its own index, or has no gap; a fund with only a Direct plan is marked on the performance sheets; every XIRR total and
+  subtotal follows the 90% cover rule, the Fund IRR sheet and the Analytics screen too; one expense-ratio lookup by the plan held; the
+  AI Analyst judges the return gap at its printed decimals and says that its highest overlap counts hybrid funds (KI-570, KI-572).
+- **Category averages of active funds** (the owner's ruling of 26 Dec 2026, KI-569): index funds and ETFs are left out of the averages
+  and medians a fund is judged against, and one that is held is read against its own index, not coloured.
+- **Index funds are not laggards** (D312, D313, the Moderator's decisions, for the owner to overturn): the gap of an index fund or ETF to its
+  index is its cost and tracking difference, so it is in no laggards list, count of funds behind or call for a review; the sentences say
+  "active funds". The AI Analyst's 3Y and 5Y return medians are of active funds only, without the benchmark rows of the returns table.
+- **No released money into a holding that nothing judges** (D316, the Moderator's decision, for the owner to overturn): in the AI Analyst's
+  plan a holding with a verdict from none of Fund Score, Performance and Risk-reward is no top-up destination, and its rationale says
+  that it is not scored against active peers.
+- **Missing evidence does not decide a sale** (D317, the Moderator's decision, for the owner to overturn): in a pair where either fund has
+  no such verdict, a very high overlap is red in the AI Analyst only for a fund whose own quality score is under 50, otherwise amber.
+- The disclosed cost of the funds in basis points is of the value priced, and the sentence says so.
+- New: `app/src/metrics/metrics.ts` (each metric once) and a test that fails when two places state one metric differently
+  (`tests/parity/metric-consistency.test.ts`; two registered gaps, KI-565 and KI-566).
+- `index.html` MD5 `3B5F960279AA82F1CC3C4CEA03F0070A` (main) → `945EACB7536FCBF1A51909F2250E7F64` (15,881,966 → 15,910,382 bytes, SHA-256
+  `adb3733b9d01d921f79e219942a6dc20eb2e44ee655a25b4b609aa6afd4e06cf`): `tools/patches/2026-12-26-w260-1` to `-99` and `-99a`, the seventh the insights bundle (`insights-82ee9dd6.js`).
+
 ### Changed (W-258, CR-0034, KI-545, KI-562; in review)
 - **A CIO sentence prints a share on the side of the edge its verdict takes:** the asset allocation item and page 1's overall view
   (both dashboards) and the hidden-sector item (new dashboard), at one decimal, or two, or four, the first that shows the share

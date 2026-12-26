@@ -53,7 +53,7 @@ export type SbsPerfRow = {
 /** One XIRR scope: the family, a client (by label) or an adviser (by label). */
 export type SbsScope = { key: string; kind: 'family' | 'client' | 'advisor'; label: string; xirr: number | null; bmxirr: number | null };
 
-/** One contributors/laggards line. */
+/** One contributors/laggards line; `contribPp` of a laggard is its return less its benchmark's (CR-0036). */
 export type SbsContribution = { key: string; list: 'contributors' | 'laggards' | 'drags'; rank: number; cmvCr: number; contribPp: number };
 
 export type SbsSide = {

@@ -233,7 +233,7 @@ function emptyLine(id: Stage2PageId, facts: PortfolioFacts | undefined, results:
     if (quiet('CIO-D3')) parts.push(/no active diversified/.test(reason('CIO-D3')) ? 'no actively managed diversified fund is large enough to read on its risk' : 'no fund of size is behind its category on alpha while taking its benchmark\'s full falls');
     else if (res('CIO-D3')?.kind === 'not-evaluated') parts.push('the funds\' three-year risk records are not on file');
     if (quiet('CIO-D4')) parts.push('no one line carries the gain');
-    if (quiet('CIO-C3')) parts.push('no large line trails its benchmark on the client\'s cash flows');
+    if (quiet('CIO-C3')) parts.push(`no large line${/index fund/.test(reason('CIO-C3')) ? ' other than an index fund or ETF' : ''} trails its benchmark on the client's cash flows`);
     lead = cr > 0 ? 'Nothing to report on the {money:cr} in equity funds' : 'Nothing to report on fund quality: the {money:book} portfolio holds no equity fund';
     view = { cr, book };
   } else if (id === 'cost') {

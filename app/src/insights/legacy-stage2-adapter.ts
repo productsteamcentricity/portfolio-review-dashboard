@@ -102,7 +102,7 @@ function riskOf(inp: LegacyStage2Input, rows: Array<{ id: string; h: Any }>): St
   const riskDate = inp.ref.DATA_DATES?.risk;
   if (typeof riskDate !== 'string' || parseDayText(riskDate) === null) return gap(STATUS.NOT_AVAILABLE, 'the page gives no date for its risk ratios (REFDATA.DATA_DATES.risk)');
   const m = mfAnalysis({
-    holdings: rows.map((r) => asHolding(r.id, r.h)), risk, benchmarks: inp.ref.MF_BENCHMARKS ?? {}, inception: inp.ref.MF_PERF ?? null,
+    holdings: rows.map((r) => asHolding(r.id, r.h)), risk, benchmarks: inp.ref.MF_BENCHMARKS ?? {}, inception: inp.ref.MF_PERF ?? null, benchRet: inp.ref.BENCH_RET ?? null,
     riskDate, formerNames: formerNamesOf(inp.ref.OWNER_FUND_ALIASES),
   });
   if (!m.present) return gap(STATUS.NOT_APPLICABLE, 'the scope holds no equity mutual fund (MF Analysis)');

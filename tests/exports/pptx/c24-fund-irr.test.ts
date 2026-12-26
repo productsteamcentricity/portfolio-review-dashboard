@@ -37,7 +37,7 @@ const family = VM.scopes.find((s) => s.kind === 'family')!;
 const foot = (s: Slide): string => s.shapes.find((o) => o.name === 'chrome footnote')?.text ?? '';
 const tableOf = (s: Slide, name: string) => s.tables.find((t) => t.name === name);
 
-test('the family: five contributors beside one laggard, every figure the view-model\'s string', async () => {
+test('the family: five contributors beside the lines behind their benchmark, every figure the view-model\'s string', async () => {
   const { inv, result } = await deckOf((p) => renderC24(p, family, opts));
   assert.equal(result.pages, 1);
   const s = inv.slides[0]!;
@@ -46,16 +46,18 @@ test('the family: five contributors beside one laggard, every figure the view-mo
   const l = tableOf(s, C24_NAMES.table('laggards'))!;
   assert.deepEqual(c.rows[0]!.cells.map((x) => x.text), ['Instrument', 'Market Value (Cr.)', 'Allocation', 'XIRR', 'Contribution']); // W-186 (W184-4): the live slide's column
   // Known answer (the view-model's, hand-checked in the returns tests): the PMS leads with 27.14% x 16.00% = 4.34 pp;
-  // five contributors and the one other line as a laggard.
+  // CR-0036: the laggards are the lines behind their benchmark, furthest first, by XIRR less benchmark XIRR in the last column.
   assert.deepEqual(c.rows.slice(1).map((r) => r.cells.map((x) => x.text)), family.lists[0]!.rows.map((r) => [r.label, r.cmv!.display.text, r.allocation.display.text, r.xirr.display.text, r.contribution.display.text]));
   assert.deepEqual(c.rows[1]!.cells.slice(2).map((x) => x.text), ['27.14%', '16.00%', '4.34 pp']);
-  assert.equal(l.rows.length, 2);
+  assert.deepEqual(l.rows[0]!.cells.map((x) => x.text), ['Instrument', 'Market Value (Cr.)', 'Allocation', 'XIRR', 'XIRR less Benchmark']);
+  assert.deepEqual(l.rows.slice(1).map((r) => r.cells.map((x) => x.text)), vmLines(family, 'laggards'));
+  assert.equal(l.rows.length, 3);
   for (const f of result.figures) {
     const [list, row, col] = f.cell.split(':') as [string, string, string];
     const t = tableOf(s, C24_NAMES.table(list as 'contributors'))!;
     assert.equal(t.rows[Number(row)]!.cells[Number(col)]!.text, f.text);
   }
-  assert.equal(result.figures.length, (5 + 1) * 4); // W-186: four figures a line (the market value)
+  assert.equal(result.figures.length, (5 + 2) * 4); // W-186: four figures a line (the market value)
   // Left and right columns of the analytics grid; centred figures; the borders of §2.3.
   assert.equal(c.x, 13);
   assert.equal(l.x, 486);
@@ -77,12 +79,13 @@ test('the family: five contributors beside one laggard, every figure the view-mo
 });
 
 test('a client with no laggard: the list\'s sentence instead of a table', async () => {
-  const a = VM.scopes.find((s) => s.pickerLabel === 'Client: Sample Client A')!;
+  const real = VM.scopes.find((s) => s.pickerLabel === 'Client: Sample Client A')!;
+  const a = { ...real, lists: real.lists.map((l) => (l.id === 'laggards' ? { ...l, rows: [], emptyText: 'No line is behind its benchmark.' } : l)) };
   const { inv } = await deckOf((p) => renderC24(p, a, opts));
   const s = inv.slides[0]!;
   assert.equal(tableOf(s, C24_NAMES.table('laggards')), undefined);
   // W-43b (F1): the screen's own words for an empty list, "<title>: <sentence>" (contributions-table.tsx).
-  assert.equal(s.shapes.find((o) => o.name === C24_NAMES.empty('laggards'))!.text, 'Laggards: No other line.');
+  assert.equal(s.shapes.find((o) => o.name === C24_NAMES.empty('laggards'))!.text, 'Laggards: No line is behind its benchmark.');
   assert.equal(tableOf(s, C24_NAMES.table('contributors'))!.rows.length, 4);
   assertContentArea(s);
   assertLint(s);
@@ -106,11 +109,12 @@ function listsDrawn(slides: readonly Slide[]): Array<{ id: string; lines: string
 }
 
 const vmLines = (scope: ReturnsScopeVM, id: string): string[][] =>
-  scope.lists.find((l) => l.id === id)!.rows.map((r) => [r.label, r.cmv!.display.text, r.allocation.display.text, r.xirr.display.text, r.contribution.display.text]);
+  scope.lists.find((l) => l.id === id)!.rows.map((r) => [r.label, r.cmv!.display.text, r.allocation.display.text, r.xirr.display.text, (id === 'laggards' ? r.against! : r.contribution).display.text]);
 
 test('F1, the reviewer\'s case: a fund with a negative return is drawn among the drags, as on screen; no list is dropped', async () => {
   // Client A of the standard family with the Flexi Cap fund's XIRR set to -5.00%: three lines, all contributors (the
-  // engine ranks by contribution whatever its sign), so no laggard; the Flexi Cap line is also the one drag. Known
+  // engine ranks by contribution whatever its sign); the Flexi Cap line is the one drag and, 17.10 pp behind its benchmark's
+  // 12.10%, the first laggard too (CR-0036). Known
   // answer, the view-model's: 22.91% x -5.00% = -1.15 pp.
   const w2 = nodeWiring();
   const { review: r2 } = reviewOf(w2, fixtureById('syn-standard'));
@@ -124,13 +128,12 @@ test('F1, the reviewer\'s case: a fund with a negative return is drawn among the
   assert.deepEqual(drawn.map((d) => d.id), ['contributors', 'laggards', 'drags']);
   for (const d of drawn) assert.deepEqual(d.lines, vmLines(a, d.id), d.id);
   assert.deepEqual(drawn.find((d) => d.id === 'drags')!.lines, [['Sample Flexi Cap Fund - Regular Plan - Growth', '0.45', '22.91%', '-5.00%', '-1.15 pp']]);
-  // The empty laggards list in the screen's own words (contributions-table.tsx: "<title>: <emptyText>").
-  assert.equal(drawn.find((d) => d.id === 'laggards')!.empty, 'Laggards: No other line.');
+  assert.deepEqual(drawn.find((d) => d.id === 'laggards')!.lines[0], ['Sample Flexi Cap Fund - Regular Plan - Growth', '0.45', '22.91%', '-5.00%', '-17.10 pp']);
   for (const f of result.figures) {
     const [list, row, col] = f.cell.split(':') as [string, string, string];
     assert.equal(tableOf(inv.slides[f.page - 1]!, C24_NAMES.table(list as 'drags'))!.rows[Number(row)]!.cells[Number(col)]!.text, f.text);
   }
-  assert.equal(result.figures.length, (3 + 1) * 4);
+  assert.equal(result.figures.length, (3 + 1 + 1) * 4);
   for (const s of inv.slides) { assertContentArea(s); assertLint(s); }
 });
 
@@ -195,10 +198,10 @@ test('F8: the C-24 scope placement is marked in the code as a house default (the
   assert.match(commentAbove(src('C-24-fund-irr.ts'), '`${scope.pickerLabel}.`'), /default awaiting the owner/);
 });
 
-test('KI-090: a negative contribution is red', async () => {
+test('KI-090: a figure below zero is red', async () => {
   const scope = structuredClone(family) as ReturnsScopeVM;
   const lag = scope.lists[1]!.rows[0]!;
-  lag.contribution = ppFigure(lag.contribution.key, present(-0.72, 'pct', { sources: [], method: 'synthetic' }));
+  lag.against = ppFigure(lag.contribution.key, present(-0.72, 'pct', { sources: [], method: 'synthetic' }));
   const { inv } = await deckOf((p) => renderC24(p, scope, opts));
   const cell = tableOf(inv.slides[0]!, C24_NAMES.table('laggards'))!.rows[1]!.cells[4]!;
   assert.equal(cell.text, '-0.72 pp');

@@ -6,12 +6,12 @@ import { deckInputsOf } from '../../app/src/ui/store.ts';
 import type { LegacyHost } from '../fixtures/make-books.ts';
 import { amcInsight, assetInsight, equityInsight, overlapInsight } from '../../app/src/views/insights.ts';
 import { profileNameOf } from '../../app/src/views/profile-choice.ts';
-import { deckLookthroughOf, deckOverlapSelection } from '../../app/src/views/deck-picker-vm.ts';
+import { deckLookthroughOf } from '../../app/src/views/deck-picker-vm.ts';
 import { equityVM } from '../../app/src/views/lookthrough.ts';
 import { screenLookthroughOptions } from '../../app/src/exports/pptx/screen-deck.ts';
 import { buildAmcVM } from '../../app/src/views/amc.ts';
 import { buildOverlapVM } from '../../app/src/views/overlap.ts';
-import { selectOverlap } from '../../app/src/engine/overlap.ts';
+import { selectOverlap, tickedFunds } from '../../app/src/engine/overlap.ts';
 
 /** CR-0037 (the owner's brief): the live sentence words a risk profile from the equity share; the new build names only the one the
  * analyst chose, none here. The rest of the sentence (every class and share, the market-cap mix) is compared as it stands. */
@@ -36,7 +36,7 @@ export function liveInsights(model: any): Sentences {
     return 'The largest named fund house is ' + mx.amc + ' at ' + mx.pct.toFixed(2) + '%, within the 20% per-AMC cap, and the named houses cover ' + p2(ng.named) + '% of the mutual-fund book. AMC not given: ' + p2(ng.pct) + '% (' + ngN + ') has no AMC in the base file, so diversification across fund houses cannot be confirmed.';
   })();
   if (model.equityAnalytics.hasData) { const s0 = model.equityAnalytics.sectors[0]; const top10 = model.equityAnalytics.stocks.slice(0, 10).reduce(function (t: number, x: any) { return t + x.pct; }, 0); o.equity = (s0 ? s0.k + ' is the largest sector at ' + s0.pct.toFixed(2) + '% of equity; ' : '') + 'the top-10 stocks account for ' + top10.toFixed(2) + '% of the equity sleeve.'; }
-  const ov = model.overlap; if (ov && ov.eligible) { let mx = 0, pa: any = null; for (let i = 0; i < ov.matrix.length; i++) for (let j = i + 1; j < ov.matrix.length; j++) { if (ov.matrix[i][j] > mx) { mx = ov.matrix[i][j]; pa = [ov.funds[i], ov.funds[j]]; } } o.overlap = pa ? ('Highest overlap: ' + pa[0] + ' & ' + pa[1] + ' at ' + mx.toFixed(2) + '% \u2014 consolidating highly-overlapping schemes reduces duplication.') : 'No fund pair shows material overlap.'; }
+  const ov = model.overlap; if (ov && ov.eligible) { let mx = 0, pa: any = null; for (let i = 0; i < ov.matrix.length; i++) for (let j = i + 1; j < ov.matrix.length; j++) { if ((!ov.open || (ov.open[i] && ov.open[j])) && ov.matrix[i][j] > mx) { mx = ov.matrix[i][j]; pa = [ov.funds[i], ov.funds[j]]; } } o.overlap = pa ? ('Highest overlap: ' + pa[0] + ' & ' + pa[1] + ' at ' + mx.toFixed(2) + '% \u2014 consolidating highly-overlapping schemes reduces duplication.') : 'No fund pair shows material overlap.'; }
   return { asset: o.asset ?? null, amc: o.amc ?? null, equity: o.equity ?? null, overlap: o.overlap ?? null };
 }
 
@@ -55,7 +55,7 @@ export function newInsights(store: Store, mode: 'RO' | 'RB'): Sentences {
   const eq = x ? equityVM(x, screenLookthroughOptions(inp)) : null;
   const amcVM = x ? buildAmcVM({ amc: x.amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }) : null;
   const ov = x && x.overlap.unavailable === null && x.overlap.funds.length >= 2
-    ? buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: deckOverlapSelection(x, inp.overlap), thresholdPct: inp.overlap.thresholdPct }), holdings: inp.review.holdings, unit: inp.review.displayUnit })
+    ? buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: tickedFunds(x.overlap, inp.overlap.selected), thresholdPct: inp.overlap.thresholdPct }), holdings: inp.review.holdings, unit: inp.review.displayUnit })
     : null;
   return {
     asset: assetInsight(inp.overview, eq, profileNameOf(store.get().ipsProfile)),

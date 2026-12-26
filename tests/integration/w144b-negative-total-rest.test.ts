@@ -169,7 +169,9 @@ test('N7 (family = one client below zero): screen, C-24 and the Fund IRR sheet g
   assert.equal(s.coverageText, NEGATIVE_TOTAL_NOTE);
   assert.equal(s.lines.length, 0);
   assert.equal(s.notes.filter((n: any) => /total market value/.test(n.text)).length, 0, 'no dash note for the rows');
-  assert.equal(s.headline.fund.display.text, '12.00%', 'the scope XIRR is unchanged');
+  // CR-0036, item 8: a total is NA where the share its transactions cover cannot be measured, as the client sheet's Grand Total is
+  assert.deepEqual([s.headline.fund.display.text, s.headline.fund.value.reason?.includes('cannot be measured')], ['—', true], 'the scope XIRR follows the cover rule');
+  assert.ok([...fam.book].some(([, v]) => /^Grand Total: XIRR and BMXIRR are NA\. .*cannot be measured\.$/.test(v)), 'the client sheet says the same');
   const cl = scopeVM(fam, 'client');
   assert.equal(cl.coverageText, CLIENT_NEGATIVE_TOTAL_NOTE, 'a client scope takes the client sentence');
   const c24 = fam.deck.filter((x) => x.startsWith('CONTRIBUTORS AND LAGGARDS'));
@@ -354,6 +356,8 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // dividers and the size and paging of the holdings and performance tables (C-21, C-22, C-23), the workbooks by the Audit Log line that
 // carries the deck's size and digest. Compared slide by slide with main 28ecd9a7 on the deck-scan families and the three deck books: every
 // other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
+// W-260 (CR-0036): re-pinned from the printed values: the laggards are ranked against the benchmark (the fund behind its own is one),
+// the cost, the fund-house cap, the Grand Total and the labels follow the change record; compared line by line on six books.
 // CR-0037 (W-261, the client-ready deck, batch 3): re-pinned from the printed values, the Balanced profile now chosen by the test.
 // The decks move by the redrawn cover, dividers, Market Update slides, disclaimer and closing slide, by the Asset Allocation
 // sentence that names the profile and by C-21's title, the workbooks by that sentence and the Audit Log line of the deck (compared
@@ -364,8 +368,8 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // Round 2 of CR-0038 moves them again by the wording of C-08, C-15, C-16, C-17 and C-45 alone; no figure moves.
 // Re-pinned again at the merge of CR-0037 (main 9a90ecfa): the decks carry both batches; no other cause.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '0ae1c799a2d1cd1f766f338265a8c229cc8aa84ed05b49532f1b9af8cfe20e67', book: 'f89f6f227acc095e5f286a253fc3aadfb79e8ed72babcdbf08c1854a5be5b051', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
-  ZULU: { deck: '14f7a94318469dd96bd7b328f70e2e190f67c7cca936cfa10c0e3e8872048b49', book: 'eac745f9e6e870d5a7e9a5527552ac7809ec0f6d4a0556b05f767bcb794269f8', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
+  Z2: { deck: '2195367770d612c0845a5ab8a330e6648a32d56432d4fdfb73fdf2159bfa39e9', book: '0b2a0de7558c08d2e6544b06dd5f444050a8d3e55c77b59c25a9fe69c39f3383', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
+  ZULU: { deck: '1aba5f72ad080321e5d3cd45a65cd16b83400a3b255cf27d57114e852b0f338f', book: 'dba4ef236d84177c4cac8ba31d43dedbcb4ce2cf5eec6f50887bee82f6c95f37', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {
@@ -380,5 +384,5 @@ test('protection: Z2 and the two-families IRR fixture give the same deck, workbo
   if (process.env.W144B_PRINT) console.log(JSON.stringify(got));
   assert.deepEqual(got, PINNED);
   const z2 = scopeVM(books.Z2!.get('family')!, 'family');
-  assert.deepEqual(z2.lines.map((l: any) => [l.allocation.display.text, l.xirr.display.text, l.contribution.display.text, l.roleText]), [['75.00%', '12.00%', '9.00 pp', 'Contributor'], ['50.00%', '-5.00%', '-2.50 pp', 'Contributor; drag']]);
+  assert.deepEqual(z2.lines.map((l: any) => [l.allocation.display.text, l.xirr.display.text, l.contribution.display.text, l.roleText]), [['75.00%', '12.00%', '9.00 pp', 'Contributor'], ['50.00%', '-5.00%', '-2.50 pp', 'Contributor; laggard; drag']]);
 });

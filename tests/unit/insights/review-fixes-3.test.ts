@@ -82,9 +82,9 @@ describe('review item 2 (D243.2): the cost is the IPS row, the assumed fee named
     assert.ok(Math.abs(x.ips.disclosed.bp + x.ips.assumedBp - x.ips.bp) < 1e-9, 'disclosed and assumed add to the row');
     assert.equal(h.evidenceClass, 'moderate', 'partial data');
     const t = r.text.page1!.sections.slice(1).flatMap((s) => s.items).find((i) => i.findingIds.includes(h.findingId))!.text;
-    // D246 N1: one base per figure (each part of the portfolio), the money behind each part named
-    assert.match(t, /Disclosed ratios on Rs [\d.]+ Cr of mutual funds give (\d+) basis points of the portfolio; the fee the cost section assumes for (PMS and AIF|PMS|AIF) on Rs [\d.]+ Cr gives (\d+) basis points, not disclosed\./);
-    const [total, disc, asm] = [/costs (\d+) basis points/, /give (\d+) basis points of the portfolio/, /gives (\d+) basis points/].map((re) => Number(t.match(re)![1]));
+    // D246 N1: one base per figure (each part of the money with a ratio, CR-0036), the money behind each part named
+    assert.match(t, /Disclosed ratios on Rs [\d.]+ Cr of mutual funds give (\d+) basis points; the fee the cost section assumes for (PMS and AIF|PMS|AIF) on Rs [\d.]+ Cr gives (\d+) basis points, not disclosed\./);
+    const [total, disc, asm] = [/costs (\d+) basis points/, /give (\d+) basis points;/, /gives (\d+) basis points/].map((re) => Number(t.match(re)![1]));
     assert.equal(disc! + asm!, total, t);
     // the reviewer's book 2: Rs 20.00 Cr of PMS and AIF (16 + 4) that the cost row counts nowhere is named as not included
     assert.match(t, /Rs 20\.00 Cr of PMS and AIF is not included/);
@@ -323,10 +323,10 @@ describe('round 5 (D255): a cost-tracked fund lags only beyond its ratio plus 25
     const r = r1(book([liquid(60, [20, 10])]));
     assert.equal(r.kind, 'fired');
   });
-  test('an index fund behind by its cost plus 40 bp fires; plus 10 bp is silent (index funds by the same rule)', () => {
+  test('an index fund is no laggard however far behind its own index (D312: its gap is its cost and tracking difference)', () => {
     const idx = (gap: number) => ({ key: 'Nifty Index', cr: 8, passive: true, cat: 'Index Funds', companies: [['A', 90]] as Array<[string, number]>, ter: [50, 20] as [number, number],
       holdings: [{ cr: 8, plan: 'regular' as const }], perf: { r1y: 12 - gap / 100, bm1y: 12, r3y: 13 - gap / 100, bm3y: 13 } });
-    assert.equal(r1(book([idx(90)])).kind, 'fired');
+    assert.equal(r1(book([idx(90)])).kind, 'silent');
     assert.equal(r1(book([idx(60)])).kind, 'silent');
   });
   test('a liquid fund with no expense ratio on file is not read, and named', () => {

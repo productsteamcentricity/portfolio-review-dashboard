@@ -21,7 +21,7 @@
 
 import type { Holding } from '../../model/holding.ts';
 import type { CashFlow } from '../../model/returns.ts';
-import type { Value } from '../../model/value.ts';
+import type { MissingValue, Value } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import { xirr } from './xirr.ts';
@@ -70,9 +70,9 @@ export function sleeveShareOk(coveredPaisa: number, totalPaisa: number): boolean
 }
 
 /** The sleeve rule over the members (included holdings of the row); `flows` null when no IRR file is loaded. */
-export function sleeveXirr(members: readonly Holding[], flows: HoldingFlowIndex | null | undefined, opts: { deck?: boolean } = {}): SleeveXirr {
+export function sleeveXirr(members: readonly Holding[], flows: HoldingFlowIndex | null | undefined, opts: { deck?: boolean; /** one holding is measured as several are (sleeveCover) */ evenOne?: boolean } = {}): SleeveXirr {
   const irrFile = opts.deck === true ? 'the transactions file' : 'the IRR file';
-  if (members.length === 1) {
+  if (members.length === 1 && !opts.evenOne) {
     const h = members[0]!;
     return { fund: h.xirr, bench: h.bmXirr, coverage: null, benchCoverage: null, one: true };
   }
@@ -138,4 +138,14 @@ export function sleeveXirr(members: readonly Holding[], flows: HoldingFlowIndex 
     ? (() => { const r = one(B, 'bench'); return r.v.kind === 'missing' && r.v.status === f.v.status && /under 90%/.test(r.v.reason) ? { v: f.v, c: r.c } : r; })()
     : one(B, 'bench');
   return { fund: f.v, bench: b.v, coverage: f.c, benchCoverage: b.c, one: false };
+}
+
+/** CR-0036 (item 8): why a total taken over flows (the Fund IRR tree and its scope's headline, redeemed schemes included) prints no
+ * XIRR on a side: the holdings it stands for have transactions for under 90% of their market value, as the client sheet's rows.
+ * Null on a side whose share is enough, and on both when it stands for no present holding. */
+export function sleeveCover(members: readonly Holding[], flows: HoldingFlowIndex): { fund: MissingValue | null; bench: MissingValue | null } {
+  if (members.length === 0) return { fund: null, bench: null };
+  const s = sleeveXirr(members, flows, { evenOne: true });
+  const gap = (v: Value<number>, c: number | null): MissingValue | null => (v.kind === 'missing' && (c === null || c < SLEEVE_MIN_COVERAGE) ? v : null);
+  return { fund: gap(s.fund, s.coverage), bench: gap(s.bench, s.benchCoverage) };
 }

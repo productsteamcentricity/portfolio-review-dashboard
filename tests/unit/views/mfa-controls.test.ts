@@ -64,7 +64,7 @@ describe('W-181: the MF Analysis screen', () => {
     assert.deepEqual(heads, [...COLS]);
     const uni = find(tree, (p) => p['class'] === 'mfa-uni')[0]!;
     const titles = find(uni, (_p, v) => v.type === 'td' && typeof _p['title'] === 'string').map((v) => v.props['title']);
-    assert.ok(titles.includes('3 of 4 funds contributed') && titles.includes('4 of 4 funds contributed'), JSON.stringify(titles));
+    assert.ok(titles.includes('3 of 4 active funds contributed') && titles.includes('4 of 4 active funds contributed'), JSON.stringify(titles));
     const kappa = find(tree, (p) => p['data-key'] === 'mfa-row-f1')[0]!;
     const cls = find(kappa, (_p, v) => v.type === 'td').map((v) => v.props['class']);
     // CMV, Wt %, then beta..r3y: Kappa beats every average but IR (0.50, equal to the average: no colour) and the 3Y
@@ -86,7 +86,7 @@ describe('W-181: the MF Analysis screen', () => {
     const rat = text(find(tree, (p) => p['data-key'] === 'mfa-rat-f1')[0]);
     assert.ok(rat.startsWith('Flexi Cap Fund (Flexi Cap) · CMV 0.60 Cr.'), rat);
     for (const head of ['Volatility & Risk', 'Risk-Adjusted Performance', '3-Year Rolling Return', 'Benchmark Correlation', 'Overall Assessment']) assert.ok(rat.includes(head), head);
-    assert.ok(rat.includes('presents a strong overall profile within the Flexi Cap category (6 metrics above universe avg, 1 below)'), rat);
+    assert.ok(rat.includes('presents a strong overall profile within the Flexi Cap category (6 metrics better than the universe average, 1 worse)'), rat);
     assert.ok(rat.includes('Against the Nifty 500 - TRI benchmark (16.07%), the fund underperforms by 1.07%'), rat);
     assert.ok(rat.endsWith('Analysis based on 30 Nov 2026 Risk Ratios data & 3Y rolling returns computed from NAV data (30 Nov 2021–30 Nov 2026). For informational use only.'), rat);
     assert.equal(find(tree, (p) => p['class'] === 'mfa-verdict mfa-verdict-strong').length, 1);

@@ -5,8 +5,8 @@
 import { useMemo } from 'preact/hooks';
 import type { AppState, Store } from '../store.ts';
 import { readBlock } from '../../data/refdata.ts';
-import { portfolioCost, type CostPlan } from '../../engine/cost.ts';
-import { ALL_DISTRIBUTORS, buildCostVM, COST_COLS, COST_TITLE, EDIT_HINT, PLAN_WORD, REBASED, type CostVM } from '../../views/cost-vm.ts';
+import { portfolioCost } from '../../engine/cost.ts';
+import { ALL_DISTRIBUTORS, buildCostVM, COST_COLS, COST_TITLE, EDIT_HINT, REBASED, type CostVM } from '../../views/cost-vm.ts';
 import { MISSING_MARKER } from '../../config/formats.ts';
 import { Group } from '../components/group.tsx';
 import { NotesFold } from '../components/notes-fold.tsx';
@@ -20,13 +20,15 @@ export function S9Annexure({ store, state }: { store: Store; state: AppState }) 
   const vm = useMemo(() => (review === null ? null : buildCostVM(portfolioCost(review.holdings, state.cost, readBlock('MF_ER_TABLE')))), [review, state.cost]);
   if (vm === null) return <div class="empty-state"><p class="empty-lead">{ANNEXURE_EMPTY}</p></div>;
   return <><CioReadingFor store={store} state={state} page="cost" picker /><CostBlock vm={vm} on={{
-    plan: (plan) => store.dispatch({ type: 'cost-plan', plan }),
     distributor: (name) => store.dispatch({ type: 'cost-distributor', name }),
     er: (name, bps) => store.dispatch({ type: 'cost-er', name, bps }),
   }} /><CioStage3For store={store} state={state} page="methodology" /></>; // W-211 (D257): Cost efficiency, at the top of the Portfolio Cost; W-232: Data and methodology, last
 }
 
-export type CostHandlers = { plan(p: CostPlan): void; distributor(name: string | null): void; er(name: string, bps: number | null): void };
+/** CR-0036: every ratio is of the plan the holding is held in; there is no plan to choose. */
+export const COST_HELD = 'Each fund at the plan held';
+
+export type CostHandlers = { distributor(name: string | null): void; er(name: string, bps: number | null): void };
 
 /** The Portfolio Cost group. Hook-free, so a test renders it. */
 export function CostBlock({ vm, on }: { vm: CostVM; on: CostHandlers }) {
@@ -35,12 +37,7 @@ export function CostBlock({ vm, on }: { vm: CostVM; on: CostHandlers }) {
     on.er(name, Number.isFinite(v) && v >= 0 ? v : null);
   };
   return (
-    <Group id="group-cost" title={COST_TITLE} note={`${PLAN_WORD[vm.plan]} plan${vm.distributor ? `, ${vm.distributor}` : ''}`}>
-      <div class="chips" role="group" aria-label="Plan">
-        {(['regular', 'direct'] as const).map((p) => (
-          <button type="button" key={p} class={`chip-toggle${vm.plan === p ? ' on' : ''}`} aria-pressed={vm.plan === p ? 'true' : 'false'} onClick={() => on.plan(p)}>{PLAN_WORD[p]}</button>
-        ))}
-      </div>
+    <Group id="group-cost" title={COST_TITLE} note={`${COST_HELD}${vm.distributor ? `, ${vm.distributor}` : ''}`}>
       {vm.distributors.length ? (
         <p>
           <label class="field-label" for="cost-distributor">Distributor</label>{' '}

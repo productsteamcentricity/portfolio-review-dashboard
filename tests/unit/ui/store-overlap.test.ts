@@ -9,6 +9,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Wiring } from '../../../app/src/ui/wiring.ts';
 import { createStore, NO_OVERLAP, overlapFundCount, scopeKeys } from '../../../app/src/ui/store.ts';
+import { tickedFunds } from '../../../app/src/engine/overlap.ts';
 import { nodeWiring } from '../../helpers/node-wiring.ts';
 import { memoryPrefs } from '../../helpers/sample-review.ts';
 import { sweepBook } from '../../helpers/lookthrough.ts';
@@ -34,15 +35,18 @@ function choose(store: ReturnType<typeof accepted>): void {
 }
 
 describe('W-33: the overlap choices in the store', () => {
-  test('a fund unticked from "every fund" leaves the others ticked; ticked again it is back; every fund is null again', () => {
+  test('a fund unticked from "every equity fund" leaves the others ticked; ticked again it is back; every equity fund is null again', () => {
     const store = accepted();
     const n = overlapFundCount(store.get());
     assert.equal(store.get().overlap, NO_OVERLAP);
+    // CR-0036 (item 11): no choice made is every equity fund, the pairs every count of pairs reads; the hybrids start unticked
+    const equity = tickedFunds(store.get().lookthrough.result!.scopes.find((x) => x.basis.key === store.get().scopeKey)!.overlap, null);
+    assert.ok(equity.length < n && equity.includes(1));
     store.dispatch({ type: 'overlap-fund', index: 1, on: false });
-    assert.equal(store.get().overlap.selected!.length, n - 1);
+    assert.equal(store.get().overlap.selected!.length, equity.length - 1);
     assert.ok(!store.get().overlap.selected!.includes(1));
     store.dispatch({ type: 'overlap-fund', index: 1, on: true });
-    assert.equal(store.get().overlap.selected!.length, n);
+    assert.equal(store.get().overlap.selected!.length, equity.length);
     store.dispatch({ type: 'overlap-funds', selected: [] });
     assert.deepEqual(store.get().overlap.selected, []);
     store.dispatch({ type: 'overlap-funds', selected: null });

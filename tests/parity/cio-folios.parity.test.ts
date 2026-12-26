@@ -75,14 +75,13 @@ for (const id of ['folios', 'folios-more'] as const) {
     const mid = one(MIDCAP, 'Sample Client B');
     assert.ok(near(mid.h.valueCr.v, (6200000 + 3813552.72) / 1e7), `the two folios' value: ${mid.h.valueCr.v}`);
     assert.ok(Math.abs(mid.r.investedCr.v - 0.6) < 1e-9, `the two folios' invested value: ${mid.r.investedCr.v}`);
-    const wx = (18.5 * 6200000 + 16.2 * 3813552.72) / (6200000 + 3813552.72);
-    assert.ok(Math.abs(mid.r.xirr.v - wx) < 1e-9, `the value-weighted XIRR ${mid.r.xirr.v}, ${wx} by hand`);
+    // CR-0036 (item 8): two folios' XIRRs (18.5% and 16.2%) are not averaged by value; without their cash flows the holding has none
+    assert.equal(mid.r.xirr.kind, 'missing', 'two different XIRRs and no cash flows: none');
     assert.equal(mid.r.purchaseDate.v, '2022-11-21', 'the earliest purchase date');
     const flexi = one(FLEXI, 'Sample Client A');
     assert.equal(flexi.r.investedCr.kind, 'missing', 'one of three folios has no invested value: the holding has none, never a partial sum (KI-007)');
     assert.equal(flexi.r.purchaseDate.v, '2021-12-01', 'the earliest of three purchase dates, though not the first row');
-    const wf = (12.4 * 2400000 + 14.9 * 1900000 + 9.3 * 2208714.52) / 6508714.52;
-    assert.ok(Math.abs(flexi.r.xirr.v - wf) < 1e-9, `the value-weighted XIRR of three folios ${flexi.r.xirr.v}, ${wf} by hand`);
+    assert.equal(flexi.r.xirr.kind, 'missing', 'three different XIRRs and no cash flows: none');
     // rows that are NOT one holding stay apart: a Direct plan beside its Regular plan, one scheme held by two clients, a
     // segregated portfolio beside its scheme
     one('Aditya Birla SL Large Cap Fund(G)-Direct Plan', 'Sample Client A');
@@ -116,7 +115,7 @@ test('W-239: rows that differ in client, instrument, product or distributor are 
   assert.equal(two.length, 1);
   assert.equal(two[0].cmvCr, 4);
   assert.equal(two[0].invCr, null, 'one folio without an invested value: none (KI-007)');
-  assert.ok(Math.abs(two[0].xirrFrac - (0.1 * 1 + 0.2 * 3) / 4) < 1e-15, 'value-weighted');
+  assert.equal(two[0].xirrFrac, null, 'two different XIRRs are never averaged (CR-0036)');
   assert.equal(two[0].purchaseDate, '1 Dec 2023', 'the earliest');
   assert.equal(two[0].days, 131, 'the earliest folio\'s days: both count to 10 Apr 2024');
 });

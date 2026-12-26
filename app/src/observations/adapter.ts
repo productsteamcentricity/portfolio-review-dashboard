@@ -231,6 +231,8 @@ export type PerfFundRowOut = {
   /** W-108d: the fund's scheme (QuantsFund.scheme), present only when it differs from `key` (a Direct-plan fund), so a
    * book with no Direct-plan holding gives the same rows as before. */
   scheme?: string;
+  /** D312: an index fund or ETF. */
+  indexFund?: boolean;
   r1y?: number; r3y?: number; r5y?: number;
   bench: string | null; benchWhy?: string;
   bm1y?: number; bm3y?: number; bm5y?: number;
@@ -243,6 +245,7 @@ const TENOR_FIELDS = [['1Y', 'r1y', 'bm1y'], ['3Y', 'r3y', 'bm3y'], ['5Y', 'r5y'
 export function fundRowOut(f: QuantsFund): PerfFundRowOut {
   const row: PerfFundRowOut = { key: f.key, name: f.name, category: f.category, bench: f.benchmark.name };
   if (f.scheme !== f.key) row.scheme = f.scheme;
+  if (f.indexFund) row.indexFund = true;
   if (f.benchmark.name === null) row.benchWhy = f.benchmark.why;
   for (const [t, r, bm] of TENOR_FIELDS) {
     const fv = f.r[t];

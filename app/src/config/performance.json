@@ -25,7 +25,8 @@
       { "match": "^ (elss|tax saver)( funds?)? $| equity linked savings ", "bench": ["Nifty 500 - TRI"] },
       { "match": " dividend yield ", "bench": ["Nifty 500 - TRI"] },
       { "match": "^ contra( funds?)? $", "bench": ["Nifty 500 - TRI"] },
-      { "match": "^ value( funds?)? $", "bench": ["Nifty 500 - TRI"] } ] },
+      { "match": "^ value( funds?)? $", "bench": ["Nifty 500 - TRI"] },
+      { "match": "^ value (or |and )?contra( funds?)? $", "bench": ["Nifty 500 - TRI"] } ] },
     { "label": "Mid Cap Funds", "members": [
       { "match": "^ mid ?cap( funds?)? $", "bench": ["Nifty Midcap 150 - TRI"] } ] },
     { "label": "Small Cap Funds", "members": [

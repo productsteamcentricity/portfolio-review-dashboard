@@ -1,14 +1,14 @@
 // covers: U-27 E-60 OD-9 OD-10 KI-060 KI-035
-// Section 9's Portfolio Cost controls (W-175): the plan switch, the distributor filter that re-bases the weights and the
+// Section 9's Portfolio Cost controls (W-175; CR-0036): the ratio of the plan held, the distributor filter that re-bases the weights and the
 // tiles, an analyst's ratio typed in a scheme's cell (350 bps kept, KI-060), double-click to reset, and the choices cleared
 // with the family (OD-10). Figures hand-worked from the committed Expense Ratio file:
 //   A Aditya Birla SL Large Cap Fund-Reg(G)  0.6 Cr  North  r 0.0134  d 0.0079
 //   B 360 ONE Liquid Fund-Reg(G)             0.3 Cr  South  r 0.0030  d 0.0020
 //   C Sovereign Gold Bond 2.50% 2031         0.1 Cr  North  0 (no expense ratio)
 //   D Sample Unknown Opportunities Fund      0.1 Cr  South  unmatched: blank (OD-9)
-// Regular, all: (0.0134 x 0.6 + 0.003 x 0.3) / 1.1 = 0.00894 / 1.1 = 81.27 bps; coverage 1.0 / 1.1 = 90.9%.
-// Direct, all: (0.0079 x 0.6 + 0.002 x 0.3) / 1.1 = 48.55 bps. North: 0.0134 x 0.6 / 0.7 = 114.86 bps, coverage 100%.
-// A at 350 bps: (0.035 x 0.6 + 0.0009) / 1.1 = 199.09 bps. Invented names.
+// CR-0036 (item 7): D has no ratio, so it is left out of the average and the coverage says so: all, (0.0134 x 0.6 +
+// 0.003 x 0.3) / 1.0 = 89.40 bps on 1.0 of 1.1 Cr, 90.9%. With A held in the Direct plan (0.0079): 0.00564 / 1.0 = 56.40 bps.
+// North: 0.0134 x 0.6 / 0.7 = 114.86 bps, coverage 100%. A at 350 bps: 0.0219 / 1.0 = 219.00 bps. Invented names.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -60,20 +60,22 @@ function find(node: unknown, pass: (p: Record<string, unknown>) => boolean, out:
 }
 
 describe('W-175: the Portfolio Cost controls', () => {
-  test('Regular and Direct, hand-worked', () => {
+  test('each fund at the plan held, hand-worked', () => {
     const s = storeWith();
     let vm = vmOf(s);
-    assert.equal(kpi(vm, 'cost-bps'), '81.3 bps');
-    assert.equal(kpi(vm, 'cost-pct'), '0.813%');
+    assert.equal(kpi(vm, 'cost-bps'), '89.4 bps');
+    assert.equal(kpi(vm, 'cost-pct'), '0.894%');
     assert.equal(kpi(vm, 'annual'), 'Rs 0.01 Cr');
     assert.equal(kpi(vm, 'coverage'), '90.9%');
     const d = vm.rows.find((r) => r.kind === 'scheme' && r.name === 'Sample Unknown Opportunities Fund');
-    assert.ok(d && d.kind === 'scheme' && d.missing && d.erBps === '—' && d.contribution === '—', 'OD-9: a dash, never an estimate');
+    assert.ok(d && d.kind === 'scheme' && d.missing && d.erBps === 'NA' && d.contribution === 'NA', 'OD-9: NA, never an estimate');
     assert.ok(vm.notes.some((n) => /One scheme has no expense ratio/.test(n)));
     s.dispatch({ type: 'cost-plan', plan: 'direct' });
-    vm = vmOf(s);
-    assert.equal(kpi(vm, 'cost-bps'), '48.5 bps');
-    assert.equal(vm.slide.kpis[0]!.text, '48.55 bps');
+    assert.equal(kpi(vmOf(s), 'cost-bps'), '89.4 bps', 'the Performance section\'s plan moves no cost');
+    const DIRECT = 'Aditya Birla SL Large Cap Fund(G)-Direct Plan';
+    vm = vmOf(storeWith([row(DIRECT, 'Equity', 6e6, { amc: 'Aditya', cat: 'Large Cap Fund', dist: 'Vela Adviser North', folio: 'C1' }), ...BOOK.slice(1)]));
+    assert.equal(kpi(vm, 'cost-bps'), '56.4 bps');
+    assert.equal(vm.slide.kpis[0]!.text, '56.40 bps');
   });
 
   test('the distributor filter re-bases the weights, the tiles and the slide; a name the book does not have is dropped', () => {
@@ -90,7 +92,7 @@ describe('W-175: the Portfolio Cost controls', () => {
     assert.ok(total.kind === 'total' && total.cells[1] === '0.70' && total.cells[4] === '114.86');
     // the IPS Portfolio Cost row reads the whole book's cost, whatever the filter
     const st = s.get();
-    assert.equal(portfolioCost(st.review!.holdings, st.cost, TABLE).fullWtdSum.toFixed(8), (0.00894 / 1.1).toFixed(8));
+    assert.equal(portfolioCost(st.review!.holdings, st.cost, TABLE).fullWtdSum.toFixed(8), (0.00894 / 1.0).toFixed(8));
     s.dispatch({ type: 'cost-distributor', name: 'No Such Adviser' });
     assert.equal(vmOf(s).distributor, null);
   });
@@ -99,33 +101,31 @@ describe('W-175: the Portfolio Cost controls', () => {
     const s = storeWith();
     const CostBlock = (await loadTsx(FILE))['CostBlock'] as (p: unknown) => unknown;
     const calls: Array<[string, number | null]> = [];
-    const on = { plan: () => {}, distributor: () => {}, er: (n: string, b: number | null) => { calls.push([n, b]); s.dispatch({ type: 'cost-er', name: n, bps: b }); } };
+    const on = { distributor: () => {}, er: (n: string, b: number | null) => { calls.push([n, b]); s.dispatch({ type: 'cost-er', name: n, bps: b }); } };
     const inputOf = (vm: CostVM): V => find(CostBlock({ vm, on }), (p) => p['aria-label'] === `Expense ratio of ${A} in bps`)[0]!;
     let input = inputOf(vmOf(s));
     assert.equal(input.props['value'], '134.0');
     (input.props['onChange'] as (e: unknown) => void)({ currentTarget: { value: '350' } });
     let vm = vmOf(s);
-    assert.equal(kpi(vm, 'cost-bps'), '199.1 bps');
+    assert.equal(kpi(vm, 'cost-bps'), '219.0 bps');
     input = inputOf(vm);
     assert.equal(input.props['value'], '350.0');
     assert.equal(input.props['data-edited'], 'true');
     (input.props['onDblClick'] as () => void)();
     vm = vmOf(s);
-    assert.equal(kpi(vm, 'cost-bps'), '81.3 bps');
+    assert.equal(kpi(vm, 'cost-bps'), '89.4 bps');
     (inputOf(vm).props['onChange'] as (e: unknown) => void)({ currentTarget: { value: '' } });
     assert.deepEqual(calls, [[A, 350], [A, null], [A, null]]);
     assert.deepEqual(s.get().cost.overrides, {});
   });
 
-  test('the screen: the plan buttons, the distributor list and every row of the view-model', async () => {
+  test('the screen: no plan to choose, the distributor list and every row of the view-model', async () => {
     const s = storeWith();
     const CostBlock = (await loadTsx(FILE))['CostBlock'] as (p: unknown) => unknown;
     const vm = vmOf(s);
-    const r = render(CostBlock({ vm, on: { plan: () => {}, distributor: () => {}, er: () => {} } }));
-    for (const w of ['Regular', 'Direct', 'All Distributors', 'Vela Adviser North', 'PORTFOLIO WEIGHTED AVG COST', 'MF Subtotal', 'Other Subtotal', ...vm.notes]) assert.ok(r.text.includes(w), w);
-    const plans: string[] = [];
-    for (const b of find(CostBlock({ vm, on: { plan: (p: string) => plans.push(p), distributor: () => {}, er: () => {} } }), (p) => 'aria-pressed' in p)) (b.props['onClick'] as () => void)();
-    assert.deepEqual(plans, ['regular', 'direct']);
+    const r = render(CostBlock({ vm, on: { distributor: () => {}, er: () => {} } }));
+    for (const w of ['Each fund at the plan held', 'All Distributors', 'Vela Adviser North', 'PORTFOLIO WEIGHTED AVG COST', 'MF Subtotal', 'Other Subtotal', ...vm.notes]) assert.ok(r.text.includes(w), w);
+    assert.equal(find(CostBlock({ vm, on: { distributor: () => {}, er: () => {} } }), (p) => 'aria-pressed' in p).length, 0);
   });
 
   test('OD-10: the choices belong to the family; a new base file starts on Regular, every distributor, no analyst ratio', () => {

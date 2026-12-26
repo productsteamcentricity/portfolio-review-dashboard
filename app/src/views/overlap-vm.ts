@@ -114,6 +114,8 @@ export type OverlapVM = {
   hybridNote: string | null;
   /** W-85: the engine indexes of the funds `hybridNote` names, in index order (empty when it is null). */
   hybridFundIndexes: number[];
+  /** CR-0036: the hybrid funds with a company list that are not ticked (they are left out of the comparison until ticked). */
+  hybridsNotTicked?: number;
   /** All funds of the matrix, in index order. */
   funds: OverlapFundVM[];
   /** The funds picked: a row and a column each, in index order; cells[r][c] pairs selected funds r and c. */

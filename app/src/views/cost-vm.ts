@@ -7,7 +7,6 @@
 // "AIF default = 200 bps" while its code applies 250 bps: the note now says 250; the grand total's label carries no em dash
 // (D-029).
 
-import { MISSING_MARKER } from '../config/formats.ts';
 import { AIF_DEFAULT, PMS_DEFAULT, type CostGroupKey, type CostPlan, type CostResult } from '../engine/cost.ts';
 
 export const COST_TITLE = 'Portfolio Cost Analysis';
@@ -17,6 +16,14 @@ export const PLAN_WORD: Readonly<Record<CostPlan, string>> = { regular: 'Regular
 export const ALL_DISTRIBUTORS = 'All Distributors';
 export const REBASED = 'Re-based to this distributor';
 export const EDIT_HINT = 'Type a ratio in any ER cell to override it. Double-click or clear the cell to reset.';
+
+/** CR-0036: a scheme with no ratio for the plan it is held in. */
+export const NO_RATIO = 'NA';
+/** How a cost is worked, on the screen and the slide. */
+export const COST_BASIS = 'each at the plan it is held in';
+/** The cost is an average over the value that has a ratio; said only when some value has none. */
+export const coverageSentence = (r: Pick<CostResult, 'covCmv' | 'totalCmv'>): string | null => (r.covCmv < r.totalCmv - 1e-9
+  ? `The cost is the average over the ${pct(r.covCmv / r.totalCmv, 1)} of the value that has a ratio.` : null);
 
 const bps = (er: number, d: number): string => (er * 10000).toFixed(d);
 const pct = (x: number, d: number): string => `${(x * 100).toFixed(d)}%`;
@@ -33,7 +40,6 @@ export type CostSlideRow =
   | { kind: 'scheme' | 'subtotal' | 'total'; cells: [string, string, string, string, string] };
 
 export type CostVM = {
-  plan: CostPlan;
   distributor: string | null;
   distributors: string[];
   kpis: CostKpi[];
@@ -45,76 +51,82 @@ export type CostVM = {
 /** The sentence of OD-9: how many schemes have no base ratio, so are a dash and out of the cost and the coverage. */
 export function blankSentence(n: number): string {
   return n === 1
-    ? 'One scheme has no expense ratio: it is shown with a dash and left out of the cost and the coverage.'
-    : `${n} schemes have no expense ratio: each is shown with a dash and left out of the cost and the coverage.`;
+    ? 'One scheme has no expense ratio for the plan held: it is shown as NA and left out of the cost and the coverage.'
+    : `${n} schemes have no expense ratio for the plan held: each is shown as NA and left out of the cost and the coverage.`;
 }
 
 export function buildCostVM(r: CostResult): CostVM {
   const t = r.totalCmv;
   const rows: CostRowVM[] = [];
+  const total = totalText(r);
   for (const g of r.groups) {
     rows.push({ kind: 'group', group: g.key, label: g.key });
     for (const s of g.schemes) {
       rows.push({
         kind: 'scheme', group: g.key, name: s.name, category: s.category, cmv: s.cmv.toFixed(2), weight: pct(s.wt, 2),
-        erBps: s.er != null ? bps(s.er, 1) : MISSING_MARKER, contribution: s.contrib != null ? bps(s.contrib, 2) : MISSING_MARKER,
+        erBps: s.er != null ? bps(s.er, 1) : NO_RATIO, contribution: s.contrib != null ? bps(s.contrib, 2) : NO_RATIO,
         edited: s.edited, missing: s.er == null,
       });
     }
-    rows.push({ kind: 'subtotal', label: `${g.key} Subtotal`, cmv: g.cmv.toFixed(2), weight: pct(g.cmv / t, 2), erBps: '', contribution: `${bps(g.contrib, 2)} bps` });
+    rows.push({ kind: 'subtotal', label: `${g.key} Subtotal`, cmv: g.cmv.toFixed(2), weight: pct(g.cmv / t, 2), erBps: '', contribution: g.schemes.some((x) => x.er !== null) ? `${bps(g.contrib, 2)} bps` : NO_RATIO });
   }
   rows.push({
     kind: 'total', label: r.distributor ? `${r.distributor}: WEIGHTED AVG COST` : 'PORTFOLIO WEIGHTED AVG COST',
-    cmv: t.toFixed(2), weight: '100.00%', erBps: '', contribution: `${bps(r.wtdSum, 2)} bps`,
+    cmv: t.toFixed(2), weight: '100.00%', erBps: '', contribution: total(`${bps(r.wtdSum, 2)} bps`),
   });
   const kpis: CostKpi[] = [
-    { id: 'cost-bps', label: 'Weighted Avg Cost', text: `${bps(r.wtdSum, 1)} bps` },
-    { id: 'cost-pct', label: 'Expense Ratio (%)', text: pct(r.wtdSum, 3) },
-    { id: 'annual', label: 'Est. Annual Cost', text: `Rs ${(r.wtdSum * t).toFixed(2)} Cr` },
+    { id: 'cost-bps', label: 'Weighted Avg Cost', text: total(`${bps(r.wtdSum, 1)} bps`) },
+    { id: 'cost-pct', label: 'Expense Ratio (%)', text: total(pct(r.wtdSum, 3)) },
+    { id: 'annual', label: 'Est. Annual Cost', text: total(`Rs ${(r.wtdSum * r.covCmv).toFixed(2)} Cr`) },
     { id: 'coverage', label: 'Coverage', text: pct(r.covCmv / t, 1) },
   ];
   const notes = [
-    `Mutual fund and SIF ratios are the ${PLAN_WORD[r.plan]} plan base expense ratios of the Expense Ratio file. PMS default = ${bps(PMS_DEFAULT, 0)} bps, AIF default = ${bps(AIF_DEFAULT, 0)} bps. Bonds, deposits, unlisted and listed shares and Sovereign Gold Bonds carry no expense ratio. Edit any ER cell to override.`,
+    `Mutual fund and SIF ratios are the base expense ratios of the Expense Ratio file, ${COST_BASIS}. PMS default = ${bps(PMS_DEFAULT, 0)} bps, AIF default = ${bps(AIF_DEFAULT, 0)} bps. Bonds, deposits, unlisted and listed shares and Sovereign Gold Bonds carry no expense ratio. Edit any ER cell to override.`,
     ...(r.blanks > 0 ? [blankSentence(r.blanks)] : []),
+    ...(coverageSentence(r) !== null ? [coverageSentence(r)!] : []),
     ...(r.distributor ? [`Showing only products distributed by ${r.distributor}; weights, KPIs and the downloadable slide are re-based to this distributor's CMV.`] : []),
   ];
-  return { plan: r.plan, distributor: r.distributor, distributors: r.distributors, kpis, rows, notes, slide: slideOf(r) };
+  return { distributor: r.distributor, distributors: r.distributors, kpis, rows, notes, slide: slideOf(r) };
 }
 
+/** The weighted cost as text; NA when no holding has a ratio: an average of nothing is no cost of nil. */
+const totalText = (r: Pick<CostResult, 'covCmv'>) => (text: string): string => (r.covCmv > 0 ? text : NO_RATIO);
+
 /** A subtotal's ER cell is empty: the live page adds up the schemes' ratios there, which is no ratio of anything. */
-/** The live slide's rows: the priced schemes only, by group, largest ratio x CMV first; ratios in whole bps. */
+/** The live slide's rows: every scheme of a value, by group (a scheme with no ratio reads NA, last), largest ratio x CMV first; ratios in whole bps. */
 function slideOf(r: CostResult): CostVM['slide'] {
   const t = r.totalCmv;
   const rows: CostSlideRow[] = [];
+  const total = totalText(r);
   for (const g of r.groups) {
-    const priced = g.schemes.filter((s) => s.er != null && s.cmv > 0).sort((a, b) => (b.er as number) * b.cmv - (a.er as number) * a.cmv);
+    const priced = g.schemes.filter((s) => s.cmv > 0).sort((a, b) => (b.er === null ? -1 : b.er * b.cmv) - (a.er === null ? -1 : a.er * a.cmv));
     if (priced.length === 0) continue;
     rows.push({ kind: 'group', label: g.key });
     let cmv = 0;
     let contrib = 0;
     for (const s of priced) {
-      const er = s.er as number;
       const wt = s.cmv / t;
-      rows.push({ kind: 'scheme', cells: [s.name, s.cmv.toFixed(2), pct(wt, 2), bps(er, 0), bps(er * wt, 2)] });
+      rows.push({ kind: 'scheme', cells: [s.name, s.cmv.toFixed(2), pct(wt, 2), s.er === null ? NO_RATIO : bps(s.er, 0), s.contrib === null ? NO_RATIO : bps(s.contrib, 2)] });
       cmv += s.cmv;
-      contrib += er * wt;
+      contrib += s.contrib ?? 0;
     }
-    rows.push({ kind: 'subtotal', cells: [`${g.key} Subtotal`, cmv.toFixed(2), pct(cmv / t, 2), '', bps(contrib, 2)] });
+    rows.push({ kind: 'subtotal', cells: [`${g.key} Subtotal`, cmv.toFixed(2), pct(cmv / t, 2), '', priced.some((x) => x.er !== null) ? bps(contrib, 2) : NO_RATIO] });
   }
-  rows.push({ kind: 'total', cells: ['TOTAL WEIGHTED AVG COST', t.toFixed(2), '100.00%', '', bps(r.wtdSum, 2)] });
+  rows.push({ kind: 'total', cells: ['TOTAL WEIGHTED AVG COST', t.toFixed(2), '100.00%', '', total(bps(r.wtdSum, 2))] });
   const notes = [
-    'Weighted avg cost = Sum(Expense Ratio x CMV weight).',
-    `Mutual fund and SIF ratios: ${PLAN_WORD[r.plan]} plan base expense ratios of the Expense Ratio file. PMS default = ${bps(PMS_DEFAULT, 0)} bps, AIF default = ${bps(AIF_DEFAULT, 0)} bps.`,
-    ...(r.blanks > 0 ? [`${r.blanks === 1 ? 'One scheme has' : `${r.blanks} schemes have`} no expense ratio and ${r.blanks === 1 ? 'is' : 'are'} not shown or counted.`] : []),
+    'Weighted avg cost = Sum(Expense Ratio x share of the value that has a ratio).',
+    `Mutual fund and SIF ratios: base expense ratios of the Expense Ratio file, ${COST_BASIS}. PMS default = ${bps(PMS_DEFAULT, 0)} bps, AIF default = ${bps(AIF_DEFAULT, 0)} bps.`,
+    ...(r.blanks > 0 ? [`${r.blanks === 1 ? 'One scheme has' : `${r.blanks} schemes have`} no expense ratio for the plan held: NA, left out of the cost.`] : []),
+    ...(coverageSentence(r) !== null ? [coverageSentence(r)!] : []),
     ...(r.distributor ? [`Filtered to distributor: ${r.distributor} (weights re-based to this distributor).`] : []),
   ];
   return {
     // the distributor is named in the footnote, not the title: a long name would not fit the title band
     title: 'Portfolio cost analysis',
     kpis: [
-      { id: 'bps', label: 'Weighted Avg Cost', text: `${bps(r.wtdSum, 2)} bps` },
-      { id: 'pct', label: 'Expense Ratio', text: pct(r.wtdSum, 3) },
-      { id: 'annual', label: 'Est. Annual Cost', text: `Rs ${(r.wtdSum * t).toFixed(2)} Cr` },
+      { id: 'bps', label: 'Weighted Avg Cost', text: total(`${bps(r.wtdSum, 2)} bps`) },
+      { id: 'pct', label: 'Expense Ratio', text: total(pct(r.wtdSum, 3)) },
+      { id: 'annual', label: 'Est. Annual Cost', text: total(`Rs ${(r.wtdSum * r.covCmv).toFixed(2)} Cr`) },
     ],
     rows, notes,
   };

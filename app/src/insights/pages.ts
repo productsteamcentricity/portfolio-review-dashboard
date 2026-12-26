@@ -11,7 +11,7 @@ import { readingsOf } from './readings.ts';
 import { categoryKey } from './tests/cio-a3.ts';
 import { D030, INSIGHT_DEFAULTS } from './defaults.ts';
 import {
-  bookOf, byValueThenKey, clean, effectiveNumber, fundCr, fundRow, holdingRow, isEquityFund, linesOf, pairRows, positionsOf, sharedCompanies, subScale,
+  bookOf, byValueThenKey, clean, effectiveNumber, fundCr, fundRow, holdingRow, isEquityFund, linesOf, comparedPairs, sharedCompanies, subScale,
 } from './shared.ts';
 import type { H1Figures } from './tests/cio-h1.ts';
 import type { H2Figures } from './tests/cio-h2.ts';
@@ -77,8 +77,7 @@ export function page2Data(facts: PortfolioFacts, sel: Selection): Page2Data | nu
     return { category: fs[0]!.category?.trim() || k, funds: fs.map((f) => fundRow(f, book.cr)), valueCr: cr, shareOfEquityFundsPct: clean(eqCr > 0 ? (cr / eqCr) * 100 : 0) };
   }).sort((a, b) => b.valueCr - a.valueCr || (a.category < b.category ? -1 : 1));
   const fundsByKey = new Map(facts.funds.map((f) => [f.key, f]));
-  const eqKeys = new Set(eq.map((f) => f.key));
-  const pairs = facts.overlap.kind === 'value' ? pairRows(facts.overlap.v, fundsByKey).filter((p) => eqKeys.has(p.a) && eqKeys.has(p.b)) : [];
+  const pairs = comparedPairs(facts);
   const strategies = facts.funds.filter((f) => f.product.kind === 'value' && (f.product.v === 'PMS' || f.product.v === 'AIF'));
   const small = subScale(linesOf(facts), book.cr).small;
   const heatFunds = [...new Set(pairs.flatMap((p) => [p.a, p.b]))].map((k) => fundsByKey.get(k)!).sort(byValueThenKey);
@@ -94,7 +93,7 @@ export function page2Data(facts: PortfolioFacts, sel: Selection): Page2Data | nu
     pairsTotal: pairs.length,
     topPairs: pairs.slice(0, INSIGHT_DEFAULTS.topPairs),
     commonCompanies: sharedCompanies(listed).slice(0, INSIGHT_DEFAULTS.topCompanies),
-    positions: listed.length > 0 ? positionsOf(listed) : null,
+    positions: facts.equityPositions.kind === 'value' ? { positions: facts.equityPositions.v.total, distinct: facts.equityPositions.v.unique } : null,
     effectiveFunds: effectiveNumber(listed.map(fundCr)),
     duplicates: { twoPlans: allOf(sel, 'CIO-A5').map((f) => f.rows.holdings), twoDistributors: allOf(sel, 'CIO-A7').map((f) => f.rows.holdings) },
     subScale: {

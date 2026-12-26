@@ -17,10 +17,10 @@ describe('book 2: mutual funds, PMS and AIF', () => {
     assert.equal(top.evidenceClass, 'moderate', 'an assumed fee is never high confidence');
     const h = top.figures as H2CFigures;
     assert.deepEqual([h.profile, h.ceilingBp, h.ips!.bookCr, h.ips!.assumedCr], ['Balanced (adjusted by the analyst)', 90, 110, 33]);
-    assert.ok(near(h.ips!.assumedBp, ((24 * 250 + 9 * 150) / 110), 1e-6), `AIF Rs 24 Cr at 250 bp and PMS Rs 9 Cr at 150 bp over Rs 110 Cr: ${h.ips!.assumedBp}`);
+    assert.ok(near(h.ips!.assumedBp, ((24 * 250 + 9 * 150) / 79), 1e-6), `AIF Rs 24 Cr at 250 bp and PMS Rs 9 Cr at 150 bp over the Rs 79 Cr with a ratio (CR-0036; Rs 31 Cr of PMS is left out): ${h.ips!.assumedBp}`);
     assert.deepEqual(h.ips!.notCounted, [{ group: 'PMS', cr: 31 }], 'PMS 12 + 10 + 9');
-    const cost = run.text.page1!.sections.flatMap((s) => s.items).find((i) => i.findingIds.includes(top.id))!.text;
-    assert.match(cost, /gives 67 basis points, not disclosed/);
+    const cost = run.text.page1!.sections.filter((s) => s.heading === 'Needs attention').flatMap((s) => s.items).find((i) => i.findingIds.includes(top.id))!.text;
+    assert.match(cost, /gives 93 basis points, not disclosed/);
     assert.match(cost, /Rs 31\.00 Cr of PMS is not included/);
   });
   test('page 1 leads with equity above its band (Rs 12 Cr over 80% of Rs 110 Cr) and carries the four-fund overlap group (Rs 21 Cr)', () => {

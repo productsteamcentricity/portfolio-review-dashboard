@@ -145,8 +145,16 @@ ok(RULES.filter(r => r.beforePmsAifSif).map(r => r.label).join('|') === 'GIFT Ci
   ok(u.pcls === 'Unlisted shares' && !u.directEquity && u.heldShare === true, '9. "Unlisted shares": not direct equity, still a share held directly (zero fund fee)');
   ok(l.directEquity === true && l.heldShare === true, '9. control: a listed share is direct equity and held directly');
   const html = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'index.html'), 'utf8');
-  ok(html.split('directEq:!!(h.directEquity||h.heldShare)').length === 3 && html.indexOf('directEq:!!h.directEquity') < 0,
-    '9. the Cost tab and its fallback read heldShare, so an unlisted share keeps its zero fund fee');
+  /* the fee itself, not a count of source lines: CR-0036 (item 7) made the Cost tab's and the slides' two copies of the cost code one
+     function, costBook. Control: without heldShare the same holding has no fee on file (null) */
+  { const a = html.indexOf('  function costBook(hlds, tcmv){'), b = html.indexOf('  window.costBook=costBook;', a);
+    ok(a > 0 && b > a && html.indexOf('window.costBook(model.holdings') > 0, '9. one cost function, and the slides call it');
+    const costBook = new Function('window', 'ENGINE', html.slice(a, b) + '; return costBook;')({ MF_ER_TABLE: {} }, E);
+    const er = (p, n, shares) => { const m = run(p, n).m;
+      return costBook(m.holdings.map(h => shares ? h : Object.assign({}, h, { heldShare: false })), m.totalCMV).schemes.find(x => x.name === n).er; };
+    ok(er('Unlisted shares', 'Synthetic Holdings Pvt Ltd', true) === 0, '9. an unlisted share keeps its zero fund fee');
+    ok(er('Unlisted shares', 'Synthetic Holdings Pvt Ltd', false) === null, '9. control: without heldShare it has no fee on file');
+    ok(er('Equity Shares', 'HDFC Bank Ltd.', true) === 0 && er('Mutual Fund', 'Synthetic Unknown Opportunities Fund', true) === null, '9. control: a listed share is free, an unknown fund has no fee on file'); }
   /* the financial review of round 3: an unlisted share stays in the Direct Equity performance bucket (not "Equity MF")
      and counts as "Direct Unlisted investment" on the IPS sheet, as before LP-16 */
   const pb = run('Unlisted shares', 'Synthetic Unlisted Co Pvt Ltd').m.performance.buckets || [],

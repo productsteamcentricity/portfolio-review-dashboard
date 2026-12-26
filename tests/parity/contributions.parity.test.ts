@@ -3,13 +3,16 @@
 // engine/returns/contributions.ts on the same synthetic base books, without an IRR file: the base-file XIRR feeds both
 // (with an IRR file the legacy overwrites xirrFrac with the transaction XIRR, which scope.ts takes per D11). Lines,
 // allocation, XIRR, contribution and the three lists must agree. The one correction (the all-negative guard) does not
-// arise on these books, which have positive lines.
+// arise on these books, which have positive lines. CR-0036 (item 6): both pages rank the laggards by XIRR less benchmark XIRR;
+// their order, gap and basis, and the counts of the lines not ranked, are compared too. No synthetic scheme is in the
+// performance tables, so no line falls back to its 3Y or 1Y excess return here (tests/parity/figure-rules.parity.test.ts).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readWorkbook } from '../../app/src/ingest/workbook.ts';
 import { parseBaseFile } from '../../app/src/ingest/base-file.ts';
-import { computeContributions } from '../../app/src/engine/returns/contributions.ts';
+import { computeContributions, isParked } from '../../app/src/engine/returns/contributions.ts';
+import type { Contributions } from '../../app/src/model/returns.ts';
 import type { SourceFileId } from '../../app/src/model/ids.ts';
 import { normaliseLabel } from '../../app/src/engine/ids.ts';
 import { loadSheetJS } from '../helpers/sheetjs.ts';
@@ -27,9 +30,11 @@ const NEG_BOOK: BookRow[] = SYNTHETIC_BOOK.map((h, i) => (
 const SRC = 'f'.repeat(64) as SourceFileId;
 const xlsx = loadSheetJS();
 const host = loadLegacyHost();
-type LegacyLine = { name: string; cmv: number; alloc: number; fund: number; contrib: number };
+type LegacyLine = { name: string; cmv: number; alloc: number; fund: number | null; contrib: number };
+type LegacyLaggard = { name: string; cmv: number; alloc: number; fund: number | null; gap: number; basis: string };
+type LegacyLag = { contributors: LegacyLine[]; laggards: LegacyLaggard[]; drags: LegacyLine[]; parked: number; notRanked: number };
 
-function legacyContrib(bytes: Uint8Array): { contributors: LegacyLine[]; laggards: LegacyLine[]; drags: LegacyLine[] } {
+function legacyContrib(bytes: Uint8Array): LegacyLag {
   const wb = host.XLSX.read(bytes, { type: 'array', cellDates: true });
   const sh = wb.Sheets['Base File'] ? wb.Sheets['Base File'] : wb.Sheets[wb.SheetNames[0]];
   const rows = host.E.parseBaseRows(host.XLSX.utils.sheet_to_json(sh, { header: 1, raw: true }));
@@ -37,6 +42,16 @@ function legacyContrib(bytes: Uint8Array): { contributors: LegacyLine[]; laggard
 }
 
 const close = (a: number, b: number): void => assert.ok(Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b)), `${a} != ${b}`);
+const num = (v: { kind: string; v?: number }): number => (v.kind === 'value' ? v.v! : NaN);
+function sameLaggards(legacy: LegacyLag, ours: Contributions, id: string, keyOf: (n: string) => string): void {
+  assert.deepEqual(ours.laggards.map((x) => [x.key, x.basis]), legacy.laggards.map((x) => [keyOf(x.name), x.basis]), `${id} laggards`);
+  legacy.laggards.forEach((x, i) => {
+    const r = ours.laggards[i]!;
+    close(num(r.cmv), x.cmv); close(num(r.allocationPct), x.alloc); close(num(r.againstPp), x.gap);
+    if (x.fund === null) assert.equal(r.xirr.kind, 'missing'); else close(num(r.xirr), x.fund);
+  });
+  assert.deepEqual([ours.parked, ours.notRanked], [legacy.parked, legacy.notRanked], `${id}: not ranked`);
+}
 
 describe('contributions equal the legacy contribLag on the synthetic books (end to end, where the base readers agree)', () => {
   // Books whose base-file reading differs by a classified decision (tests/parity/base-file-ledger.json: OD-3 XIRR units,
@@ -49,7 +64,8 @@ describe('contributions equal the legacy contribLag on the synthetic books (end 
       const legacy = legacyContrib(f.bytes);
       const imp = parseBaseFile(readWorkbook(xlsx, f.bytes), { sourceId: SRC, now: () => '2026-11-25T00:00:00.000Z' });
       const ours = computeContributions(imp.holdings.filter((h) => h.inclusion.status === 'included').map((h) => ({
-        holdingId: h.id, lineKey: normaliseLabel(h.instrumentName), label: h.instrumentName, cmvCr: h.cmv, xirrPct: h.xirr,
+        holdingId: h.id, lineKey: normaliseLabel(h.instrumentName), label: h.instrumentName, cmvCr: h.cmv, xirrPct: h.xirr, bmXirrPct: h.bmXirr,
+        ...(h.contributionRate ? { ratePct: h.contributionRate } : {}), parked: isParked(h.categoryLabel, h.instrumentName),
       })));
       const byKey = new Map(ours.rows.map((r) => [r.key, r]));
       const check = (list: LegacyLine[], keys: string[], name: string): void => {
@@ -58,13 +74,13 @@ describe('contributions equal the legacy contribLag on the synthetic books (end 
           const r = byKey.get(normaliseLabel(x.name))!;
           close(r.cmv.kind === 'value' ? r.cmv.v : NaN, x.cmv);
           close(r.allocationPct.kind === 'value' ? r.allocationPct.v : NaN, x.alloc);
-          close(r.xirr.kind === 'value' ? r.xirr.v : NaN, x.fund);
+          if (x.fund === null) assert.equal(r.xirr.kind, 'missing'); else close(num(r.xirr), x.fund);
           // The legacy contrib is alloc (%) x XIRR (fraction): percentage points, as contributionPp.
           close(r.contributionPp.kind === 'value' ? r.contributionPp.v : NaN, x.contrib);
         }
       };
       check(legacy.contributors, ours.contributors, 'contributors');
-      check(legacy.laggards, ours.laggards, 'laggards');
+      sameLaggards(legacy, ours, f.id, normaliseLabel);
       check(legacy.drags, ours.drags, 'drags');
     });
   }
@@ -78,17 +94,18 @@ describe('contributions equal the legacy contribLag on the legacy rows themselve
     test(f.id, () => {
       const wb = host.XLSX.read(f.bytes, { type: 'array', cellDates: true });
       const sh = wb.Sheets['Base File'] ? wb.Sheets['Base File'] : wb.Sheets[wb.SheetNames[0]];
-      const rows = host.E.parseBaseRows(host.XLSX.utils.sheet_to_json(sh, { header: 1, raw: true })) as Array<{ name: string; cmvCr: number; xirrFrac: number | null }>;
+      const rows = host.E.parseBaseRows(host.XLSX.utils.sheet_to_json(sh, { header: 1, raw: true })) as Array<{ name: string; category?: string; cmvCr: number; xirrFrac: number | null; bmxirrFrac: number | null; contribRate?: number | null }>;
       if (!rows.length) return;
       const legacy = host.E.computeReview(rows, host.REF, { familyName: 'Sample Family', asOnDate: '30 Sep 2026' }).contribLag;
       const P = { sources: [], method: 'legacy row' };
+      const frac = (x: number | null | undefined) => (x == null ? { kind: 'missing' as const, status: 'NOT AVAILABLE IN SUPPLIED DATA' as const, reason: 'n' } : { kind: 'value' as const, v: x * 100, unit: 'pct' as const, prov: P });
       const ours = computeContributions(rows.map((r, i) => ({
         holdingId: `h${i}` as never, lineKey: r.name, label: r.name,
         cmvCr: Number.isFinite(r.cmvCr) ? { kind: 'value' as const, v: r.cmvCr, unit: 'cr' as const, prov: P } : { kind: 'missing' as const, status: 'NOT AVAILABLE IN SUPPLIED DATA' as const, reason: 'n' },
-        xirrPct: r.xirrFrac == null ? { kind: 'missing' as const, status: 'NOT AVAILABLE IN SUPPLIED DATA' as const, reason: 'n' } : { kind: 'value' as const, v: r.xirrFrac * 100, unit: 'pct' as const, prov: P },
+        xirrPct: frac(r.xirrFrac), bmXirrPct: frac(r.bmxirrFrac), ...(r.contribRate == null ? {} : { ratePct: frac(r.contribRate) }), parked: isParked(r.category ?? null, r.name),
       })));
       const byKey = new Map(ours.rows.map((r) => [r.key, r]));
-      for (const [name, list, keys] of [['contributors', legacy.contributors, ours.contributors], ['laggards', legacy.laggards, ours.laggards], ['drags', legacy.drags, ours.drags]] as const) {
+      for (const [name, list, keys] of [['contributors', legacy.contributors, ours.contributors], ['drags', legacy.drags, ours.drags]] as const) {
         assert.deepEqual(keys, (list as LegacyLine[]).map((x) => x.name), `${f.id} ${name}`);
         for (const x of list as LegacyLine[]) {
           const r = byKey.get(x.name)!;
@@ -96,6 +113,7 @@ describe('contributions equal the legacy contribLag on the legacy rows themselve
           close(r.contributionPp.kind === 'value' ? r.contributionPp.v : NaN, x.contrib);
         }
       }
+      sameLaggards(legacy, ours, f.id, (n) => n);
     });
   }
 });
@@ -108,7 +126,7 @@ describe('the negative-and-tie book exercises drags and ties (financial review o
     const rows = host.E.parseBaseRows(host.XLSX.utils.sheet_to_json(sh, { header: 1, raw: true }));
     const lag = host.E.computeReview(rows, host.REF, { familyName: 'Sample Family', asOnDate: '30 Sep 2026' }).contribLag;
     assert.ok(lag.drags.length >= 2, `${lag.drags.length} drags`);
-    const all = [...lag.contributors, ...lag.laggards] as LegacyLine[];
+    const all = [...lag.contributors] as LegacyLine[];
     assert.ok(all.some((a, i) => all.some((b, j) => i !== j && a.contrib === b.contrib)), 'a tie among the listed lines');
   });
 });

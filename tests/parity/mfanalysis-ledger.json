@@ -27,7 +27,7 @@
       "field": "html",
       "legacy": {
         "re": [
-          "weak relative profile requiring close monitoring</b>.*\\(0 metrics above universe avg, 0 below\\)"
+          "weak relative profile requiring close monitoring</b>.*\\(0 metrics better than the universe average, 0 worse\\)"
         ]
       },
       "new": {

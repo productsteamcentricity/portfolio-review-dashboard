@@ -140,7 +140,8 @@ describe('W-229 W6: page 15 in plain words, one row an input', () => {
       assert.ok(own.includes(`In all, ${rows.length} inputs are not on file.`), own.join(' | '));
     }
     const sc = table(page(swc.pages, 'methodology'), 'methodology.gaps').rows.map((r) => cellText(r.cells.input));
-    assert.ok(sc.includes('the fund returns against their benchmarks for the rest of the value concerned, on file for 39.5% of it'), sc.join(' | '));
+    // CR-0036 (item 4): the one benchmark map names an index for every fund category, so the returns are no longer a gap here
+    assert.ok(!sc.some((t) => /^the fund returns against their benchmarks/.test(t)), sc.join(' | '));
   });
   test('family-a: the coverage reason of the cost is the row of the fee not on file; the exit-load terms are last', () => {
     const rows = table(page(fam.pages, 'methodology'), 'methodology.gaps').rows.map((r) => cellText(r.cells.input));

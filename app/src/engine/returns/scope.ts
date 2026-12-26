@@ -32,11 +32,11 @@ import type { IrrFileImport, Transaction } from '../../model/transactions.ts';
 import type { Holding } from '../../model/holding.ts';
 import type { ClientId, DistributorId, HoldingId } from '../../model/ids.ts';
 import type { CashFlow, IrrNode, IrrReconciliation, ScopeReturns, UnassignedFlows, XirrResult } from '../../model/returns.ts';
-import type { Value } from '../../model/value.ts';
+import type { MissingValue, Value } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
 import { BLANK_LABEL, buildIrrTree } from './irr-tree.ts';
 import type { HoldingJoin } from './irr-tree.ts';
-import { computeContributions } from './contributions.ts';
+import { computeContributions, isParked } from './contributions.ts';
 import type { ContributionInput } from './contributions.ts';
 import { solveXirr, xirr, xirrGap } from './xirr.ts';
 import { keyOf, normaliseLabel } from '../ids.ts';
@@ -45,7 +45,9 @@ import type { TokenCache } from '../match/instrument.ts';
 import { normalize } from '../match/normalize.ts';
 import { wordsOf } from '../match/owner-aliases.ts';
 import { missing, present } from '../value.ts';
-import { asLoadedReturns, holdingFundXirr } from './holding-returns.ts';
+import { asLoadedReturns, holdingBenchXirr, holdingFlowIndexOf, holdingFundXirr } from './holding-returns.ts';
+import { isIndexHolding } from './index-holding.ts';
+import { sleeveCover, sleeveXirr, type HoldingFlowIndex } from './sleeve-xirr.ts';
 
 // The scope key and membership come from engine/scope.ts (I-45; MOD-04 decision D8), re-exported for this module's callers.
 export { scopeKeyOf, holdingInScope } from '../scope.ts';
@@ -246,8 +248,16 @@ export type ScopeReturnsOptions = {
   clientLabel?: (clientId: ClientId, labelAsWritten: string) => string;
   /** The holdings join; defaults to the engine/match join over the review's holdings and the IRR fund flows (D9). */
   join?: HoldingJoin;
+  /** CR-0036: each holding's 3Y (else 1Y) return less its category benchmark's (excessByHolding), for the laggards. */
+  excess?: ReadonlyMap<HoldingId, NonNullable<ContributionInput['excess']>>;
+  /** D312: the holdings the returns table files as index funds (index-holding.ts indexFundIds), beside the rule on the name. */
+  indexFunds?: ReadonlySet<HoldingId>;
+  /** CR-0036: the review's holding flow index, for a line of several holdings (built here when not given). */
+  flows?: HoldingFlowIndex;
   /** No rule is defined yet (D13): without one every scope counts as reconciled. */
   reconcile?: ReconcileRule;
+  /** False: the pooled XIRRs without the 90% cover rule, for a test of the pooling alone. No screen or file passes it. */
+  cover?: false;
 };
 
 const flowsOf = (ts: readonly Transaction[]): CashFlow[] => ts.map((t) => ({ day: t.day, amount: t.amountRupees }));
@@ -267,7 +277,7 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
       scope: key, fund: xirrGap(gap), bench: xirrGap(irr ? 'no-benchmark' : 'no-irr-file'), tree: [],
       reconciliation: { reconciled: true, reasons: [], irrOnlyClients: [], redeemed: [], invalidBenchmark: [], holdingsWithoutFlows: [], refusedJoins: [], notMatched: [] },
       unassigned: null,
-      contributions: computeContributions(inScope.map((h) => contributionInput(h, asLoadedReturns(h).xirr)), [h0(holdings)].filter(Boolean) as string[]),
+      contributions: computeContributions(inScope.map((h) => contributionInput(h, asLoadedReturns(h), opts)), [h0(holdings)].filter(Boolean) as string[]),
     };
   }
 
@@ -347,10 +357,14 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
   // left out of the scope's aggregates for its benchmark, or held through another distributor, still has the holding's
   // transaction XIRR, and the holding is not "without flows".
   const flowsOfHolding = new Map<HoldingId, Transaction[]>();
+  const benchOfHolding = new Map<HoldingId, Transaction[]>();
   for (const ts of familyByInstr.values()) {
     for (const id of scopedJoin(ts[0]!.clientId, ts[0]!.instrumentName)) {
       const l = flowsOfHolding.get(id);
       if (l) l.push(...ts); else flowsOfHolding.set(id, [...ts]);
+      const bs = benchByInstr.get(kOf(ts[0]!)) ?? [];
+      const bl = benchOfHolding.get(id);
+      if (bl) bl.push(...bs); else benchOfHolding.set(id, [...bs]);
     }
   }
   const holdingsWithoutFlows = inScope.filter((h) => !flowsOfHolding.has(h.id)).map((h) => h.id);
@@ -365,6 +379,29 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
     refusedJoins, notMatched,
   };
   const guard = (r: XirrResult, flows: readonly Transaction[]): XirrResult => (reconciliation.reconciled ? r : xirrGap('not-reconciled', flowsOf(flows)));
+  // CR-0036 (item 8): a total (portfolio, client, asset, product) of a node whose holdings have transactions for under 90% of
+  // their market value has no XIRR, as the client sheet's rows. Its holdings: those its instruments join, and those with no
+  // transactions that the base file files under the same label; the root's are the scope's.
+  let ownIndex: HoldingFlowIndex | undefined;
+  const flowIndex = (): HoldingFlowIndex => opts.flows ?? (ownIndex ??= holdingFlowIndexOf(holdings, irr, join));
+  const counted = inScope.filter((h) => h.inclusion.status === 'included');
+  const withNode = new Map(tree.map((n) => [n.key, n]));
+  const membersOf = (n: IrrNode): Holding[] => {
+    if (n.level === 'portfolio') return counted;
+    if (n.level === 'client') return counted.filter((h) => h.clientId === n.clientId);
+    const joined = new Set(n.holdingIds);
+    const asset = n.level === 'asset' ? n : withNode.get(n.parentKey!)!;
+    const filed = (h: Holding): boolean => [h.assetClass, h.assetLabel].some((l) => normaliseLabel(l) === normaliseLabel(asset.label))
+      && (n.level === 'asset' || normaliseLabel(h.productLabel) === normaliseLabel(n.label));
+    return counted.filter((h) => h.clientId === n.clientId && (joined.has(h.id) || (!flowsOfHolding.has(h.id) && filed(h))));
+  };
+  const covered = (n: IrrNode): IrrNode => {
+    if (n.level === 'instrument') return n;
+    const c = sleeveCover(membersOf(n), flowIndex());
+    const on = (r: XirrResult, why: MissingValue | null): XirrResult => (why && r.xirr.kind === 'value' ? { ...r, xirr: why, gap: 'under-coverage' } : r);
+    return { ...n, fund: on(n.fund, c.fund), bench: on(n.bench, c.bench) };
+  };
+  if (reconciliation.reconciled && opts.cover !== false) for (let i = 0; i < tree.length; i++) tree[i] = covered(tree[i]!);
   const root = tree[0]!;
   const guardedTree: IrrNode[] = reconciliation.reconciled ? tree
     : tree.map((n) => ({ ...n, fund: xirrGap('not-reconciled'), bench: xirrGap('not-reconciled') }));
@@ -402,9 +439,12 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
   // does not reconcile blanks its own totals, not its holdings' figures, which are the same on every screen (D220).
   const contributions = computeContributions(inScope.map((h) => {
     const own = flowsOfHolding.get(h.id);
-    if (!own) return contributionInput(h, asLoadedReturns(h).xirr);
-    return contributionInput(h, holdingFundXirr(own, irr.sourceId)); // W-186: the holding's own figure, one rule (holding-returns.ts)
-  }), [irr.sourceId]);
+    if (!own) return contributionInput(h, asLoadedReturns(h), opts);
+    return contributionInput(h, { xirr: holdingFundXirr(own, irr.sourceId), bmXirr: holdingBenchXirr(benchOfHolding.get(h.id) ?? [], irr.sourceId) }, opts, true); // W-186: the holding's own figure, one rule (holding-returns.ts)
+  }), [irr.sourceId], (ids) => {
+    const at = new Map(inScope.map((h) => [h.id, h]));
+    return sleeveXirr(ids.map((id) => at.get(id)!), flowIndex());
+  });
 
   return {
     scope: key,
@@ -450,8 +490,13 @@ export function refusedCandidates(holdings: readonly Holding[], fund: readonly T
   return out;
 }
 
-function contributionInput(h: Holding, x: Value<number>): ContributionInput {
-  return { holdingId: h.id, lineKey: normaliseLabel(h.instrumentName), label: h.instrumentName, cmvCr: h.cmv, xirrPct: x };
+function contributionInput(h: Holding, r: { xirr: Value<number>; bmXirr: Value<number> }, opts: ScopeReturnsOptions, fromFlows = false): ContributionInput {
+  return {
+    holdingId: h.id, lineKey: normaliseLabel(h.instrumentName), label: h.instrumentName, cmvCr: h.cmv, xirrPct: r.xirr, bmXirrPct: r.bmXirr,
+    ...(!fromFlows && h.contributionRate ? { ratePct: h.contributionRate } : {}),
+    excess: opts.excess?.get(h.id) ?? null, parked: isParked(h.categoryLabel, h.instrumentName),
+    indexFund: isIndexHolding(h) || !!opts.indexFunds?.has(h.id),
+  };
 }
 
 function groupByKey(ts: readonly Transaction[], key: (t: Transaction) => string): Map<string, Transaction[]> {

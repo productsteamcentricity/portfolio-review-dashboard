@@ -208,17 +208,18 @@ export type IpsRowFact = {
   /** W-247: the holdings that line adds (1: one holding). */
   subjectHoldings?: number | null;
 };
-/** The IPS "Portfolio Cost" row's figure split by where each part comes from (engine/cost.ts portfolioCost, the plan the
- * cost section has chosen): fees disclosed in the Expense Ratio file (or entered by the analyst), and the fee the cost
- * section assumes for PMS and AIF (1.5% and 2.5%); basis points of the scope's whole book, as the row prints them. */
+/** The IPS "Portfolio Cost" row's figure split by where each part comes from (engine/cost.ts portfolioCost, each
+ * holding at the plan it is held in): fees disclosed in the Expense Ratio file (or entered by the analyst), and the fee the cost
+ * section assumes for PMS and AIF (1.5% and 2.5%); basis points of the scope's value that
+ * has a ratio (`pricedCr`, CR-0036), as the row prints them. */
 export type IpsCostFact = {
-  plan: 'regular' | 'direct'; bookCr: number; bp: number;
+  bookCr: number; pricedCr: number; bp: number;
   disclosed: { bp: number; cr: number };
   assumed: Array<{ group: 'PMS' | 'AIF'; cr: number; feeBp: number; bp: number }>;
-  /** Shares, bonds and gold bonds at no fund fee; funds without a ratio (counted at nothing in the row). */
+  /** Shares, bonds and gold bonds at no fund fee; funds without a ratio (left out of the row). */
   noFeeCr: number; blankCr: number;
   /** W-205 round 2 (D246 N1): what the disclosed part is made of (the cost groups with a ratio on file: MF, SIF, ...); the
-   * funds with no ratio on file, counted at nil in the row; PMS and AIF money the row counts nowhere (not resolved as PMS or
+   * funds with no ratio on file, left out of the row; PMS and AIF money the row counts nowhere (not resolved as PMS or
    * AIF, so neither disclosed nor assumed). */
   disclosedGroups?: string[]; nilFundCr?: number; notCounted?: Array<{ group: 'PMS' | 'AIF'; cr: number }>;
 };
@@ -298,7 +299,7 @@ export type IndexReturnFacts = { asOf: string | null; indexes: IndexReturnLine[]
 /** One line of the cost section: a scheme's value, its ratio as a fraction (null: none on file), where the ratio comes
  * from ('er-file', 'analyst', 'pms-default', 'aif-default', 'sgb', 'no-fee', ...), and its rupees a year. */
 export type Stage2CostLine = { name: string; group: string; cr: number; er: number | null; source: string; rupeesPerYear: number | null; edited: boolean };
-export type Stage2CostFacts = { plan: 'regular' | 'direct'; bookCr: number; totalBp: number; lines: Stage2CostLine[] };
+export type Stage2CostFacts = { bookCr: number; pricedCr: number; totalBp: number; lines: Stage2CostLine[] };
 
 /** The year's rules of the tax figure (engine/tax/rules.ts TAX_RULES_V1 for the financial year of the tax date). */
 export type TaxYearFacts = {

@@ -93,6 +93,16 @@ export type {
   BaseField, BaseFileCounts, BaseFileImport, ColumnUse, MoneyField, MoneyFinding,
 } from '../model/base-file.ts';
 
+/** CR-0036: the merged folios' XIRR and benchmark XIRR, with the rate their contribution uses when they state no one XIRR. */
+function foldedReturns<M extends { cmv: Value<number>; xirr: Value<number>; bmXirr: Value<number> }>(members: M[], prov: Provenance): Pick<Holding, 'xirr' | 'bmXirr' | 'contributionRate' | 'folioRates'> {
+  const x = mergedXirr(members, (m) => m.xirr, prov);
+  const b = mergedXirr(members, (m) => m.bmXirr, prov);
+  const of = (v: Value<number>): number | null => (v.kind === 'value' ? v.v : null);
+  const split = (x.value.kind === 'missing' && x.rate.kind === 'value') || (b.value.kind === 'missing' && b.rate.kind === 'value');
+  return { xirr: x.value, bmXirr: b.value, ...(x.value.kind === 'missing' && x.rate.kind === 'value' ? { contributionRate: x.rate } : {}),
+    ...(split ? { folioRates: members.map((m) => ({ xirr: of(m.xirr), bmXirr: of(m.bmXirr) })) } : {}) };
+}
+
 const has = (h: string, s: string): boolean => h.indexOf(s) >= 0;
 const isCr = (h: string): boolean => has(h, 'cr');
 const isLk = (h: string): boolean => has(h, 'lakh') || has(h, 'lac');
@@ -963,8 +973,7 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
       invested,
       cmv,
       fileGain,
-      xirr: merged ? mergedXirr(members, (m) => m.xirr, total, mProv) : first.xirr,
-      bmXirr: merged ? mergedXirr(members, (m) => m.bmXirr, total, mProv) : first.bmXirr,
+      ...(merged ? foldedReturns(members, mProv) : { xirr: first.xirr, bmXirr: first.bmXirr }),
       holdingDays: dates.holdingDays,
       mergeGaps,
       inclusion,

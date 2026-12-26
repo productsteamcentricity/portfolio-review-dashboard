@@ -505,6 +505,8 @@ export type OverlapFund = {
    * several blocks is excluded, a fund of funds is excluded, a fund with no record has no company list), so no unknown is
    * read as false here. Read by the overlap's list of the hybrid funds (views/overlap.ts hybridFundsNote). */
   hybrid: boolean;
+  /** CR-0036: a PMS or AIF strategy, which the count of fund pairs leaves out (engine/overlap.ts comparedFunds). */
+  strategy?: true;
 };
 
 /**

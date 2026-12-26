@@ -41,6 +41,7 @@ import type { ClientId, HoldingId } from '../../model/ids.ts';
 import type { ScopeKey } from '../../model/scope.ts';
 import type { FundHoldingInput, FundReturnSource, FundWeightedResult } from './portfolio-returns.ts';
 import { weightedFundReturn } from './portfolio-returns.ts';
+import { isIndexFund, ownIndexKey } from './own-index.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import { dayToYmd, formatDay, parseDayText, ymdToDay } from '../dates.ts';
@@ -99,7 +100,7 @@ export type PerformanceSources = {
 /** 'not-applicable' outside the MF buckets and for an unmatched fund. 'single-plan': in the Direct list an ETF (its one
  * plan's figures); in the Regular list a scheme the Regular block carries only as a Direct plan (S3). 'direct-holding'
  * (W-150): in the Regular list, a holding of a Direct plan on its own row at its Direct twin's figures (mfPlanRead). */
-export type Plan = 'regular' | 'direct' | 'single-plan' | 'no-direct-twin' | 'not-applicable' | 'direct-holding';
+export type Plan = 'regular' | 'direct' | 'single-plan' | 'no-direct-twin' | 'not-applicable';
 
 /**
  * How a row's since-inception figure is stated (KI-302). 'annualised': the data's own figure, for a fund at least one
@@ -130,6 +131,19 @@ export type FundRow = {
   si?: SinceInception;
   mcap: Partial<Record<'Large' | 'Mid' | 'Small' | 'Others', Value<number>>>;
   debt: Partial<Record<'YTM' | 'AvgMat' | 'ModDur', Value<number>>>;
+  /** CR-0036 (item 10): in the Regular list, a row standing for a holding of the Direct plan (alone, or beside its Regular
+   * holding): the figures are the Regular plan's all the same, and the row says so. */
+  heldDirect?: true;
+  /** CR-0036 (item 4): the benchmark of the fund's own category, by the one map (config/performance.json): every sentence and
+   * reading that compares the fund uses this row, never another member's of its group; absent when the map names none or no
+   * series carries it. */
+  bench?: BenchRow;
+  /** CR-0036 (item 4): an index fund or ETF of the equity, hybrid or debt tables: its `bench` is its own index's row, absent when
+   * that index's returns are not on file; never its category's. */
+  indexFund?: true;
+  /** CR-0036 (item 6): the fund's 3Y return, else its 1Y, less the same tenor of its own category's benchmark, both of this
+   * table; absent when the category names none or a figure is missing. */
+  excess?: { pct: number; tenor: '3Y' | '1Y'; bench: string };
   /** CR-0018: the date of a PMS or AIF row whose record is of another date than its table; absent elsewhere. */
   ownAsOn?: Value<DayNumber>;
 };
@@ -163,9 +177,6 @@ export type PerfBucket = {
   singlePlanAsOn?: Value<DayNumber>;
   /** CR-0016: true on the SIF bucket of the Direct list when its rows are the SIFs' Direct plans. */
   directPlans?: true;
-  /** W-150: in the Regular list, the date of the Direct block whose figures its 'direct-holding' rows show; absent
-   * elsewhere. */
-  directHoldingAsOn?: Value<DayNumber>;
   groups: PerfGroup[];
 };
 export type PerformanceResult = {
@@ -222,6 +233,13 @@ export type WeightedReturnRow = {
    * B of d93da80: the client rows then do not add up to the family, and the view says so). */
   withoutClient?: number;
 };
+
+/** CR-0036 (item 6): each holding's return less its category benchmark's, from the Regular list of the Performance tables. */
+export function excessByHolding(p: PerformanceResult | null): Map<HoldingId, NonNullable<FundRow['excess']>> {
+  const out = new Map<HoldingId, NonNullable<FundRow['excess']>>();
+  for (const b of p?.regular ?? []) for (const g of b.groups) for (const f of g.funds) if (f.excess) for (const id of f.holdingIds) out.set(id, f.excess);
+  return out;
+}
 
 type Member = { match: string; debtOnly?: boolean; bench?: string[]; benchIfHeld?: Array<{ name: string; fundName: string }>; rank?: number };
 type Cfg = {
@@ -436,6 +454,13 @@ function benchRow(name: string, cols: readonly Tenor[], bench: ReturnType<typeof
   return any ? { name: rec.name ?? name, r } : null;
 }
 
+/** An index fund's own index as a benchmark row (engine/returns/own-index.ts); an equity table's only: the index table names
+ * no debt index fund's index. */
+function ownIndexRow(schemeName: string, bucket: BucketKey, cols: readonly Tenor[], bench: ReturnType<typeof benchOf>): BenchRow | null {
+  const key = bucket === 'Equity MF' && bench.book ? ownIndexKey(schemeName, bench.book) : null;
+  return key === null ? null : benchRow(bench.book![key]!.name!, cols, bench);
+}
+
 function fundRow(name: string, key: string | null, record: PerfRecord | null, cols: readonly Tenor[], plan: Plan, source: string, ids: HoldingId[], priceDay?: PriceDay): FundRow {
   const r: FundRow['r'] = {};
   for (const c of cols) r[c] = record ? num(record.r?.[c], 'pct', `no ${c} return in ${source}`, source) : NO_FIGURE(key ? `no ${c} return in ${source}` : 'the holding is not matched to reference data');
@@ -482,6 +507,15 @@ function groupsOf(bucket: BucketKey, cats: readonly string[]): GroupSpec[] {
   /* hybrid and debt in the table's risk order (Q-45); PMS, AIF and the rest keep the order of first appearance */
   if (bucket === 'Hybrid MF' || bucket === 'Debt MF') specs.sort((a, b) => (a.rank - b.rank) || (a.i - b.i));
   return specs.map((x) => x.spec);
+}
+
+/** The benchmark a member of the table names for a fund: the one of a condition its name meets, else the member's first. */
+const memberBench = (m: Member, fundName: string): string | undefined => (m.benchIfHeld ?? []).find((cb) => re(cb.fundName).test(categoryKey(fundName)))?.name ?? m.bench?.[0];
+
+/** CR-0036 (item 4): the benchmark the one map names for a fund of a mutual-fund category, or null. */
+export function ownBenchmarkName(bucket: BucketKey, category: string, fundName = ''): string | null {
+  const m = groupsOf(bucket, [category])[0]?.members[0];
+  return m ? memberBench(m, fundName) ?? null : null;
 }
 
 /** CR-0020 (W-235): whether the performance table names a benchmark for a category of a bucket: the member of the table the
@@ -545,29 +579,19 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
     for (const c of g.cats) {
       for (const x of byCat.get(c)!) {
         const anchor = x.key ?? `name:${x.h.instrumentName}`;
-        /* W-150 (CLAUDE.md rule 3; D136 (3) and D137 (6), the Moderator's decisions under the owner's delegation of 10 Dec
-           2026, he can overturn them): in the Regular list a Direct-plan holding is read at the plan W-108c's mfPlanRead
-           gives it, with the Direct table E-147 and Portfolio Quants read: its own row at its Direct twin's figures, or,
-           with no Direct record, the blank row; never the Regular figure under its name, never merged with the Regular row */
-        const pr = !direct && mfBucket && x.key ? mfPlanRead(x.h, planIndex) : null;
-        const twinRecord = pr?.plan === 'direct' ? s.MF_DIRECT?.[pr.key] : undefined;
-        const dedup = pr?.plan === 'direct' && twinRecord ? `direct:${pr.key}` : pr?.plan === 'direct' || pr?.plan === 'direct-no-record' ? `direct-no-record:${anchor}` : anchor;
+        /* CR-0036 (item 10, the owner's brief of 26 Dec 2026; it replaces W-150's own row at the Direct figures): the Regular
+           list shows the Regular plan's figures for every fund, one row per scheme; a row a Direct-plan holding stands in is
+           marked (heldDirect) */
+        const heldDirect = !direct && mfBucket && x.key !== null && !isDirectKey(x.key) && isDirectKey(x.h.instrumentName);
+        const dedup = anchor;
         const known = seen.get(dedup);
-        if (known) { known.holdingIds.push(x.h.id); continue; }
+        if (known) { known.holdingIds.push(x.h.id); if (heldDirect) known.heldDirect = true; continue; }
         let row: FundRow;
         let own: string | null = null;
         const name = bucket === 'PMS' && x.key ? x.key : x.h.instrumentName;
         /* CR-0026: a mutual fund with no Regular record reads, in the Direct list, the Direct record of its own name */
         const ownNoKey = ownIx && !x.key ? directOwnByName(x.h.instrumentName, ownIx.ix, ownIx.opts) : null;
-        if (pr?.plan === 'direct' && twinRecord) {
-          row = fundRow(name, pr.key, twinRecord, cols, 'direct-holding', 'MF_PERF_DIRECT', [x.h.id], s.priceDay?.MF_DIRECT);
-        } else if (pr?.plan === 'direct' || pr?.plan === 'direct-no-record') {
-          /* the Direct list's blank row; its key stays the scheme the holding is matched to (the account's plan has no
-             figure); the Regular list keeps its own list of names (PerformanceResult.noDirectTwin is the Direct list's) */
-          row = fundRow(name, x.key, null, cols, 'no-direct-twin', 'MF_PERF_DIRECT', [x.h.id]);
-          for (const t of cols) row.r[t] = missing(STATUS.NOT_AVAILABLE, 'no Direct plan of this scheme in the Direct data');
-          noTwin.push(name);
-        } else if (direct && mfBucket && x.key) {
+        if (direct && mfBucket && x.key) {
           const twin = directTwin(x.key, directKeys);
           if (twin !== null) row = fundRow(name, twin, s.MF_DIRECT![twin]!, cols, 'direct', 'MF_PERF_DIRECT', [x.h.id], s.priceDay?.MF_DIRECT);
           /* a single-plan ETF shows the Regular block's figures, so its age is counted to that block's price day (N8) */
@@ -601,6 +625,8 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
           row = fundRow(`${name}${own.text}`, x.key, x.record, cols, plan, source, [x.h.id], priceDayOfBucket(s, bucket));
           if (own.ownAsOn) row.ownAsOn = own.ownAsOn;
         }
+        if (heldDirect) row.heldDirect = true;
+        if (mfBucket && bucket !== 'Commodity MF' && isIndexFund(x.h.categoryLabel, x.h.instrumentName, x.record?.sheet)) row.indexFund = true;
         seen.set(dedup, row);
         const cluster = clusters.get(anchor);
         if (cluster) cluster.push(row);
@@ -632,6 +658,26 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
       if (b) benchmarks.push(b);
       else missingBenchmarks.push(n);
     }
+    /* CR-0036: each fund against its own category's benchmark, never another member's of the group */
+    if (members.length > 0) {
+      for (const c of g.cats) {
+        const m = bucket === 'Equity MF' ? g.members[g.cats.indexOf(c)] : members[0];
+        if (!m) continue;
+        for (const x of byCat.get(c)!) {
+          const row = seen.get(x.key ?? `name:${x.h.instrumentName}`);
+          if (!row || row.bench) continue;
+          const bn = row.indexFund ? undefined : memberBench(m, x.h.instrumentName);
+          const b = row.indexFund ? ownIndexRow(x.h.instrumentName, bucket, cols, bench) : bn === undefined ? null : benchRow(bn, cols, bench);
+          if (!b) continue;
+          row.bench = b;
+          if (row.ownAsOn) continue; // CR-0018: a row of another date is not set against the table's benchmark
+          for (const t of ['3Y', '1Y'] as const) {
+            const fr = row.r[t], br = b.r[t];
+            if (fr?.kind === 'value' && br?.kind === 'value') { row.excess = { pct: fr.v - br.v, tenor: t, bench: b.name }; break; }
+          }
+        }
+      }
+    }
     const noBenchmarkNamed = hasBenchmarks && names.length === 0;
     /* Commodity MF has no member table: gold and silver have no benchmark named until the Products team names one (OD-7),
        which is not an unrecognised label (S-A of the delta review, 27 Nov 2026) */
@@ -644,7 +690,6 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
   const out: PerfBucket = { key: bucket, cols, mcap: def.mcap, debt: def.debt, hasBenchmarks, asOn, benchAsOn, groups };
   if (sifDirect) out.directPlans = true;
   if (direct && mfBucket && groups.some((g) => g.funds.some((f) => f.plan === 'single-plan'))) out.singlePlanAsOn = asOnOfBucket(s, bucket, false);
-  if (!direct && mfBucket && groups.some((g) => g.funds.some((f) => f.plan === 'direct-holding'))) out.directHoldingAsOn = asOnOfBucket(s, bucket, true);
   return out;
 }
 

@@ -8,6 +8,9 @@
 // Gate B of d6401f6 (B1, B2, F4; MOD-05's decisions): the exact label first, an ambiguous normalised label a missing
 // value; a figure only when the node's holdings are the line's (else a missing value naming the case and the counts);
 // the blank marker never a scope label; every result with its basis 'irr-tree'.
+// CR-0036 (item 8): a client, asset or product node has an XIRR only when the holdings with transactions hold 90% of its value or
+// more. In the standard file A's Flexi Cap has no flow, so A's client and Equity nodes are gaps (it was their figure on part of the
+// value); `covered` is the same file with Flexi Cap's flows, twice Bluechip's on the same days, so the pooled rate is Bluechip's own.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -53,17 +56,34 @@ function ownIds(ret: Returns, clientId: ClientId, scope: Scope): Scope['holdingI
 const agg = (ret: Returns, clientId: ClientId, scope: Scope) =>
   irrAggregateFor(ret, clientId, scope.holdingIds.length === 0 ? { ...scope, holdingIds: ownIds(ret, clientId, scope) } : scope);
 
+const covered = (() => {
+  const row = (client: string, name: string, asset: string, y: number, m: number, d: number, amount: number, closing = false) =>
+    fundRow(client, name, 'SYN-1', asset, dateCell(y, m, d), closing ? null : 'Purchase', closing ? 'Closing' : null, null, amount, null);
+  const flows = (name: string, times: number) => [row('Sample Client A', name, 'Equity', 2023, 4, 1, -10000 * times),
+    row('Sample Client A', name, 'Equity', 2024, 4, 1, -5000 * times), row('Sample Client A', name, 'Equity', 2025, 3, 31, 17000 * times, true)];
+  return returnsForReview(run.review, loadIrr(toWorkbook(loadSheetJS(), [{ name: 'SI Xirr', rows: [FUND_HEADER,
+    ...flows('Sample Bluechip Fund - Regular Plan - Growth', 1), ...flows('Sample Flexi Cap Fund - Regular Plan - Growth', 2),
+    row('Sample Client A', 'Sample Corporate Bond Fund - Regular Plan - Growth', 'Debt', 2023, 6, 15, -20000),
+    row('Sample Client A', 'Sample Corporate Bond Fund - Regular Plan - Growth', 'Debt', 2024, 6, 15, 22000, true)] }])));
+})();
+const underCover = (v: { kind: string; reason?: string }): boolean => v.kind === 'missing' && /under 90%/.test(v.reason ?? '');
+
 describe('irrAggregateFor', () => {
-  test('client: the client node\'s fund and benchmark XIRR', () => {
+  test('client: the client node\'s fund and benchmark XIRR; a gap when under 90% of its value has transactions', () => {
     const r = agg(standard, A!, { holdingIds: [] })!;
     const n = nodeOf('client', A!, 'Sample Client A');
     assert.deepEqual(r, { fund: n.fund.xirr, bench: n.bench.xirr, basis: 'irr-tree' });
-    assert.equal(r.fund.kind, 'value');
+    assert.ok(underCover(r.fund), JSON.stringify(r.fund));
+    const c = agg(covered, A!, { holdingIds: [] })!;
+    const cn = covered.scopes[0]!.result.tree.find((x) => x.level === 'client' && x.clientId === A)!;
+    assert.deepEqual(c, { fund: cn.fund.xirr, bench: cn.bench.xirr, basis: 'irr-tree' });
+    assert.equal(c.fund.kind, 'value');
   });
 
-  test('asset: the asset node under that client (A\'s Equity is its Bluechip only, 7.76%)', () => {
+  test('asset: the asset node under that client (A\'s Equity, 7.76% when its flows cover it, a gap on Bluechip\'s alone)', () => {
+    assert.equal(pct(agg(covered, A!, { asset: 'Equity', holdingIds: [] })!.fund), 7.76);
     const r = agg(standard, A!, { asset: 'Equity', holdingIds: [] })!;
-    assert.equal(pct(r.fund), 7.76);
+    assert.ok(underCover(r.fund), JSON.stringify(r.fund));
     const eq = tree.find((n) => n.level === 'asset' && n.clientId === A && n.label === 'Equity')!;
     assert.deepEqual(r, { fund: eq.fund.xirr, bench: eq.bench.xirr, basis: 'irr-tree' });
     const debt = agg(standard, A!, { asset: 'Debt', holdingIds: [] })!;
@@ -229,11 +249,13 @@ describe('Gate B of d6401f6, B2: the node stands for the line only when it holds
     assert.equal(m.reason, 'XIRR covers 1 of 1 holding on this line: the node also holds 1 holding not on this line.');
   });
 
-  test('the exact set gives the node\'s figures: A\'s Debt line (the Bond), A\'s Equity line of Bluechip alone, in any order', () => {
+  test('the exact set gives the node\'s figures: A\'s Debt line (the Bond), A\'s covered Equity line, in any order', () => {
     const debt = tree.find((n) => n.level === 'asset' && n.clientId === A && n.label === 'Debt')!;
     assert.deepEqual(agg(standard, A!, { asset: 'Debt', holdingIds: [hBond!] }), { fund: debt.fund.xirr, bench: debt.bench.xirr, basis: 'irr-tree' });
-    const r = agg(standard, A!, { asset: 'Equity', product: 'Mutual Funds', holdingIds: [hBlue!, hBlue!] })!;
+    const r = agg(covered, A!, { asset: 'Equity', product: 'Mutual Funds', holdingIds: [hFlexi!, hBlue!, hBlue!] })!;
     assert.equal(pct(r.fund), 7.76, 'a repeated id is the same set');
+    // Bluechip alone is the standard node's own set, but that node stands for A's Equity, 42% of which has no flow (CR-0036, item 8)
+    assert.ok(underCover(agg(standard, A!, { asset: 'Equity', product: 'Mutual Funds', holdingIds: [hBlue!] })!.fund));
     const client = tree.find((n) => n.level === 'client' && n.clientId === A)!;
     assert.deepEqual(agg(standard, A!, { holdingIds: [hBond!, hBlue!] }), { fund: client.fund.xirr, bench: client.bench.xirr, basis: 'irr-tree' });
   });
@@ -249,7 +271,8 @@ describe('Gate B of d6401f6, F4: the blank marker is never a scope label', () =>
     assert.equal(agg(blank, A!, { asset: ` ${dash} `, holdingIds: [] }), null);
     // A blank product under "Equity": the product dash marker is refused the same way.
     const noProduct = (row: ReturnType<typeof fundRow>) => row.map((c, i) => (i === 5 ? '' : c));
-    const blankProduct = returnsOf([noProduct(fr(BLUE, 'Equity', 2023, 4, 1, -10000)), noProduct(fr(BLUE, 'Equity', 2025, 3, 31, 12000, true))],
+    // Flexi Cap has flows too, so the asset node covers A's Equity and has a figure (CR-0036, item 8)
+    const blankProduct = returnsOf([BLUE, FLEXI].flatMap((x) => [noProduct(fr(x, 'Equity', 2023, 4, 1, -10000)), noProduct(fr(x, 'Equity', 2025, 3, 31, 12000, true))]),
       [br(BLUE, 2023, 4, 1, -10000), br(BLUE, 2025, 3, 31, 11500)]);
     assert.ok(blankProduct.scopes[0]!.result.tree.some((n) => n.level === 'product' && n.label === dash), 'the tree has the blank product node');
     assert.equal(agg(blankProduct, A!, { asset: 'Equity', product: dash, holdingIds: [] }), null);
