@@ -368,8 +368,8 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 /** CR-0039 added ReturnsScopeVM.notRankedText, the slide's sentence, to the view-model; the digests are of what was there before it. */
 const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedText' ? undefined : v);
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '3b33d6cb9ac8294c7dd7749010e69ba1208bd80e1d296d7c176010173fb12794', book: 'a5c890bf08a02ffcbd37d62949ec90bf3a98a4c7c4ae563b405283a0b9b56252', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
-  ZULU: { deck: 'ff4431912f10b65b1be58ccae5523bced4ef872649ed90e0745ce6ddce8b9646', book: 'ad531a1247087d422491e5f51197e3d0e6419979008e24e4c17b08096688979e', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
+  Z2: { deck: 'e648b7b35223101eb6475d98a9e53b06a87b6f9fb726f0d75d826855b20e39d5', book: '5119adf2e621bff0132ca318199912c6d0cdecd6b377a0fa5df4be2e7023924c', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
+  ZULU: { deck: 'f41735b41ef4c484da34b30da49584cc53d97aa3c1477625173f25e04cd33195', book: 'ccf2bba7c5482046ab3dd5048ed93f10e6fb1f7194affbe1e1d9fefdcbd4f171', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

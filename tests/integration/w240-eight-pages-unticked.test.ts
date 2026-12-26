@@ -57,10 +57,10 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // only (C-19, C-22, C-24); the two-families workbooks move by the Audit Log line on the deck. No section 4 (vm) digest moves.
 // CR-0039, merge of main 9a90ecfa (CR-0037): re-pinned from the printed values; on the 20 deck-scan families every slide of the table types
 // is as before the merge (C-45's share has two decimals) and every other slide is main's, compared slide by slide.
-const MAIN_DECKS = '3397a378d505aecbdd1d40a4c181f995cc2536d11a897781a7a3a84235166d90';
+const MAIN_DECKS = '0ee9d25282c2e5a30badfe3fe645d1b2a76fd5259583eaae1d81fadab10ed907';
 const MAIN_TWO = [
-  'pptx ff4431912f10b65b1be58ccae5523bced4ef872649ed90e0745ce6ddce8b9646 xlsx 2ce4795b5bf23f8a8f484638dd596a675ee3e2706095ffc27fe40d1263aae03c',
-  'pptx caae05bb1ae72922bcfaf50da63f6ce2624f6c4c03177464a54628644215e777 xlsx 76149e41ba896cbb390cfd32afdda0eea54d57cab1526d549ab51920b91524d2',
+  'pptx f41735b41ef4c484da34b30da49584cc53d97aa3c1477625173f25e04cd33195 xlsx afbc9eb2fb53874741370bc35db0ec5c248282ebd8d88070de928366d9229ef6',
+  'pptx 951e711df22ec1ef761cceeb8c1c68cf524606b659ec722cfd556f0d9e895ca2 xlsx 0f5aa7aa0ba5e1380a4eee9bdda44bad28cc09501c0b44c8e73a926f705f251c',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */

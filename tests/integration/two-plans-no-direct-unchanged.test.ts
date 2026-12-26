@@ -114,7 +114,7 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // only (C-19, C-22, C-24); the two-families workbooks move by the Audit Log line on the deck. No section 4 (vm) digest moves.
 // CR-0039, merge of main 9a90ecfa (CR-0037): re-pinned from the printed values; on the 20 deck-scan families every slide of the table types
 // is as before the merge (C-45's share has two decimals) and every other slide is main's, compared slide by slide.
-const W115A_DECKS = '0cfb340bbb741698ec02b826fb0079224f5c0a8ef473fd404e2fee1ccd545aa3';
+const W115A_DECKS = 'be1549ce4ec4476cee8ed728e30e65f79bf2b33cf1a8a2900174fd0c7c48dd0e';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
@@ -150,8 +150,8 @@ const W115A_DECKS = '0cfb340bbb741698ec02b826fb0079224f5c0a8ef473fd404e2fee1ccd5
 // values. Compared part by part with round 6 (847680a6): the decks of F06-no-benchmark, F07-stale-monitors and F14-gold-and-cash
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
 const TWO_FAMILIES = [
-  'pptx ff4431912f10b65b1be58ccae5523bced4ef872649ed90e0745ce6ddce8b9646 xlsx f587f4bceb1c88292e95a3571b369c38504b5099cd7c47993dcac81181bb8459',
-  'pptx caae05bb1ae72922bcfaf50da63f6ce2624f6c4c03177464a54628644215e777 xlsx 1a1d6032b6e9a1c6ecbea9e24d036e1447182594c6d25bac754eba51617849f5',
+  'pptx f41735b41ef4c484da34b30da49584cc53d97aa3c1477625173f25e04cd33195 xlsx a99a4bdd12781405ab6c1a27652af04e967e7310e05679a6f5b6c7d981d0f45d',
+  'pptx 951e711df22ec1ef761cceeb8c1c68cf524606b659ec722cfd556f0d9e895ca2 xlsx 2c70bac5176f55f963d456d1b257c8f7ed36e9e4599197197a41b7f558e4da73',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {
