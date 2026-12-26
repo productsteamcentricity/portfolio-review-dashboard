@@ -14,7 +14,7 @@
 
 import { aboveFundHouseCap, FUND_HOUSE_CAP_PCT } from '../../config/fund-house-cap.ts';
 import type {
-  AiaAction, AiaDesc, AiaDestination, AiaHolding, AiaInput, AiaMember, AiaNotAssessed, AiaRec, AiaRefs, AiaResult, RationaleClause,
+  AiaAction, AiaDesc, AiaDestination, AiaHolding, FolioRate, AiaInput, AiaMember, AiaNotAssessed, AiaRec, AiaRefs, AiaResult, RationaleClause,
   AiaTax, Signal, SignalId, Verdict,
 } from './types.ts';
 import { AMC_DISPLAY, amcDisplay, amcKey } from '../match/amc.ts';
@@ -107,7 +107,7 @@ function peerTables(REF: AiaRefs): Peers {
 /** A position: one scheme, merging the plans and clients it is held by (Changes.docx: one rebalancing decision). */
 export type Position = Omit<AiaHolding, 'id' | 'client' | 'name'> & {
   key: string; name: string; client: string; clients: string[]; plans: string[]; merged: boolean; members: AiaMember[];
-  holdingIds: AiaHolding['id'][];
+  holdingIds: AiaHolding['id'][]; /** every folio's own XIRR and benchmark XIRR */ rates: FolioRate[];
 };
 function planOf(name: string): string {
   if (/\bdirect\b/i.test(name)) return 'Direct';
@@ -115,7 +115,7 @@ function planOf(name: string): string {
   return '';
 }
 export function aiaPositions(holdings: readonly AiaHolding[], pooled?: AiaInput['pooled']): Position[] {
-  type G = { key: string; h: AiaHolding; members: AiaMember[]; cmvCr: number; invCr: number | null; glCr: number; clients: Set<string>; plans: Set<string>; ids: AiaHolding['id'][]; x: Array<number | null>; b: Array<number | null> };
+  type G = { key: string; h: AiaHolding; members: AiaMember[]; cmvCr: number; invCr: number | null; glCr: number; clients: Set<string>; plans: Set<string>; ids: AiaHolding['id'][]; x: Array<number | null>; b: Array<number | null>; rates: FolioRate[] };
   /* CR-0036 (item 8): a position of several holdings has the XIRR of their pooled transactions, or the one rate they all
      state, else none; never an average */
   const one = (xs: ReadonlyArray<number | null>): number | null => (xs[0] != null && xs.every((x) => x !== null && Math.abs(x - xs[0]!) <= 1e-8) ? xs[0]! : null);
@@ -125,7 +125,7 @@ export function aiaPositions(holdings: readonly AiaHolding[], pooled?: AiaInput[
     const k = h.perfKey || h.name;
     let g = byKey.get(k);
     if (!g) {
-      g = { key: k, h, members: [], cmvCr: 0, invCr: 0, glCr: 0, clients: new Set(), plans: new Set(), ids: [], x: [], b: [] };
+      g = { key: k, h, members: [], cmvCr: 0, invCr: 0, glCr: 0, clients: new Set(), plans: new Set(), ids: [], x: [], b: [], rates: [] };
       byKey.set(k, g);
       order.push(g);
     }
@@ -138,6 +138,7 @@ export function aiaPositions(holdings: readonly AiaHolding[], pooled?: AiaInput[
     if (h.client) g.clients.add(h.client);
     if (pl) g.plans.add(pl);
     g.x.push(h.xirrFrac); g.b.push(h.bmxirrFrac);
+    g.rates.push(...(h.xirrFrac !== null && h.bmxirrFrac !== null ? [{ x: h.xirrFrac, b: h.bmxirrFrac }] : h.folioRates ?? [{ x: null, b: null }]));
     if ((h.cmvCr || 0) > (g.h.cmvCr || 0)) g.h = h; // the largest member represents the group
   }
   return order.map((g) => {
@@ -146,7 +147,7 @@ export function aiaPositions(holdings: readonly AiaHolding[], pooled?: AiaInput[
     const clients = [...g.clients].sort();
     return {
       key: g.key, name: merged ? g.key : h.name, client: clients.join(', '), clients, plans: [...g.plans].sort(), merged,
-      members: g.members.slice().sort((a, b) => b.cmv - a.cmv), holdingIds: g.ids,
+      members: g.members.slice().sort((a, b) => b.cmv - a.cmv), holdingIds: g.ids, rates: g.rates,
       perfKey: h.perfKey, cmvCr: g.cmvCr, invCr: g.invCr, glCr: g.glCr,
       xirrFrac: (merged ? pooled?.[g.key]?.fund : undefined) ?? one(g.x), bmxirrFrac: (merged ? pooled?.[g.key]?.bench : undefined) ?? one(g.b),
       amcDisplay: h.amcDisplay, amcKey: h.amcKey, mfBook: h.mfBook, product: h.product, asset: h.asset, category: h.category, pcls: h.pcls,
@@ -230,6 +231,13 @@ function sigScore(h: Position, REF: AiaRefs, packLoaded: boolean): Signal {
     `Ranked ${r.rank} of ${r.of} in ${r.cat}${r.score != null ? `, Centricity score ${r.score.toFixed(2)}/100` : ''}.`);
 }
 
+const gapVote = (g: number): number => (g < -2 ? 0 : g > 1 ? 100 : 50);
+function folioText(gaps: readonly number[], v0: number): string {
+  const s = (g: number): string => (g >= 0 ? '+' : '') + g.toFixed(2);
+  const lo = gaps[0]!, hi = gaps[gaps.length - 1]!;
+  return `Each of its ${gaps.length} folios has its own XIRR, every one ${v0 === 100 ? 'more than 1pp above' : v0 === 0 ? 'more than 2pp below' : 'between 2pp below and 1pp above'} its own benchmark (${lo === hi ? `a gap of ${s(lo)}pp` : `gaps of ${s(lo)}pp to ${s(hi)}pp`})`;
+}
+
 // RULE 2: the realised XIRR against the benchmark XIRR, then trailing 3Y and 5Y against the category.
 function sigPerf(h: Position, REF: AiaRefs, peers: Peers): Signal {
   const ev: Record<string, unknown> = {}, bits: string[] = [], votes: number[] = [];
@@ -238,8 +246,17 @@ function sigPerf(h: Position, REF: AiaRefs, peers: Peers): Signal {
     const gap = (x - b) * 100;
     const xi = r2(x * 100), bi = r2(b * 100), g = r2(gap);
     ev.xirr = xi; ev.bmxirr = bi; ev.gap = g;
-    votes.push(gap < -2 ? 0 : gap > 1 ? 100 : 50);
+    votes.push(gapVote(g)); // CR-0036: on the gap as printed, two decimals: exactly 1.00 is not above 1
     bits.push(`Realised XIRR ${xi.toFixed(2)}% against benchmark ${bi.toFixed(2)}% — a gap of ${gap >= 0 ? '+' : ''}${g.toFixed(2)}pp`);
+  } else if (h.rates.length > 1 && h.rates.every((r) => num(r.x) !== null && num(r.b) !== null)) {
+    /* CR-0036: folios with no one XIRR and no transactions to pool: evidence only when every folio passes the same test against
+       its own benchmark; mixed, or a folio without its figures: none */
+    const gaps = h.rates.map((r) => r2((r.x! - r.b!) * 100)).sort((p, q) => p - q), v0 = gapVote(gaps[0]!);
+    if (gaps.every((g) => gapVote(g) === v0)) {
+      ev.folios = gaps.length; ev.gapLow = gaps[0]!; ev.gapHigh = gaps[gaps.length - 1]!;
+      votes.push(v0);
+      bits.push(folioText(gaps, v0));
+    }
   }
   const mp = h.perfKey ? REF.MF_PERF[h.perfKey] : undefined;
   if (mp && mp.r && mp.sheet && peers.perf[mp.sheet]) {

@@ -39,7 +39,9 @@ export type XirrGap =
   | 'no-solution'
   | 'not-reconciled'
   | 'under-one-year'
-  | 'invalid-benchmark';
+  | 'invalid-benchmark'
+  /** CR-0036: a total over holdings whose transactions hold under 90% of its market value (or no share can be measured). */
+  | 'under-coverage';
 
 /** One XIRR (E-26: the legacy solver ported as is) over a set of flows. */
 export type XirrResult = {

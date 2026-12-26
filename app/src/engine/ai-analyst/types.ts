@@ -5,6 +5,7 @@ import type { HoldingId } from '../../model/ids.ts';
 import type { DisplayUnit } from '../../model/review.ts';
 
 /** One included holding, as the live engine reads a base-file row (model.holdings). */
+export type FolioRate = { x: number | null; b: number | null };
 export type AiaHolding = {
   id: HoldingId;
   name: string;
@@ -16,6 +17,8 @@ export type AiaHolding = {
   glCr: number;
   xirrFrac: number | null;
   bmxirrFrac: number | null;
+  /** The folios' own figures, as fractions, when the holding has no one XIRR (Holding.folioRates). */
+  folioRates?: ReadonlyArray<FolioRate>;
   amcDisplay: string;
   /** The house key (engine/match/amc.ts amcKey); '' when no AMC is given. */
   amcKey: string;

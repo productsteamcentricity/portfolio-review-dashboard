@@ -1927,7 +1927,8 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     {label:'ELSS',                      re:/^(elss|tax\s*saver)(\s*fund)?s?$|equity\s*linked\s*savings/i,  bench:['Nifty 500 - TRI']},
     {label:'Dividend Yield',            re:/dividend\s*yield/i,                                            bench:['Nifty 500 - TRI']},
     {label:'Contra',                    re:/^contra(\s*fund)?s?$/i,                                        bench:['Nifty 500 - TRI']},
-    {label:'Value',                     re:/^value(\s*fund)?s?$/i,                                         bench:['Nifty 500 - TRI']}
+    {label:'Value',                     re:/^value(\s*fund)?s?$/i,                                         bench:['Nifty 500 - TRI']},
+    {label:'Value / Contra',            re:/^value\s*(\/|&|and|or)?\s*contra(\s*fund)?s?$/i,               bench:['Nifty 500 - TRI']}   /* CR-0036: a base file's combined label */
   ];
   /* CR-0036: the one fund house cap (percent of the mutual-fund book), read by the AMC tab, slide and sheet, the IPS row, the CIO
      pages and the AI Analyst. A share is judged as every share against a limit (CR-0033): at four decimals of a percentage
@@ -1952,6 +1953,71 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     if(!g) return null;
     var o=(g.own||[]).filter(function(x){ return x.re.test(c); })[0];
     return o?o.name:g.bench[0];
+  }
+  /* CR-0036: an index fund or ETF is read against its OWN index wherever a return is set against a benchmark (the SWOT lines, the
+     rebalancing rationale, the MF Analysis sentences, the CIO pages, the laggards): the index of the returns table whose name the
+     scheme's name holds, word for word, the longest winning; a scheme whose name goes on with a factor word that index lacks
+     follows one the table does not hold. Only a total return series counts; where it is not on file there is no figure and no
+     sentence. The new dashboard: app/src/engine/returns/own-index.ts, the same rule. */
+  function ixWords(x){ return String(x||'').toLowerCase().replace(/&/g,' and ').replace(/([a-z])(\d)/g,'$1 $2').replace(/(\d)([a-z])/g,'$1 $2').split(/[^a-z0-9]+/).filter(Boolean); }
+  function ixRun(hay,run){ for(var i=0;run.length&&i+run.length<=hay.length;i++){ var j=0; while(j<run.length&&hay[i+j]===run[j]) j++; if(j===run.length) return i; } return -1; }
+  var _ixIn=null, _ixList=null, _ixFactor=null;
+  function isIndexFund(cat,name){
+    var w=function(x){ return ' '+String(x||'').toLowerCase().replace(/([a-z])(\d)/g,'$1 $2').replace(/[^a-z0-9]+/g,' ').trim()+' '; }, c=w(cat), n=w(name);
+    var fof=/ (fofs?|fund of funds?) /, ix=/ (index|etfs?|exchange traded) /;
+    return !fof.test(c)&&!fof.test(n)&&(ix.test(c)||ix.test(n)||/\bbees\b/i.test(String(name||'')));
+  }
+  function ownIndexOf(name,REF){
+    var BR=(REF&&REF.BENCH_RET)||{};
+    if(BR!==_ixIn){
+      _ixIn=BR; _ixFactor={};
+      _ixList=Object.keys(BR).filter(function(k){ return BR[k]&&typeof BR[k].name==='string'; }).sort().map(function(k){
+        return {key:k,name:BR[k].name,tri:/\btri\b|total return/i.test(BR[k].name),w:ixWords(BR[k].name).filter(function(x){ return x!=='tri'&&x!=='index'; })}; });
+      _ixList.forEach(function(a){ _ixList.forEach(function(b){ if(!b.w.length||b.w.length>=a.w.length) return; var at=ixRun(a.w,b.w); if(at<0) return;
+        a.w.slice(0,at).concat(a.w.slice(at+b.w.length)).forEach(function(x){ if(!/^\d+$/.test(x)) _ixFactor[x]=1; }); }); });
+    }
+    var hay=ixWords(name), hits=_ixList.filter(function(x){ return ixRun(hay,x.w)>=0; });
+    if(!hits.length) return null;
+    var L=Math.max.apply(null,hits.map(function(x){ return x.w.length; })), top=hits.filter(function(x){ return x.w.length===L; }), run=top[0].w;
+    if(top.some(function(x){ return x.w.join(' ')!==run.join(' '); })) return null;
+    if(hay.slice(ixRun(hay,run)+L).some(function(x){ return _ixFactor[x]===1&&run.indexOf(x)<0; })) return null;
+    var t=top.filter(function(x){ return x.tri; })[0];
+    return t?{type:'bench',label:t.name,r:BR[t.key].r||{}}:null;
+  }
+  /* marks a Performance row of an index fund or ETF and gives it its own index's row (null: not on file) */
+  function markIndexFund(row,h,bucket,REF){
+    if(!/^(Equity|Hybrid|Debt) MF$/.test(bucket)||!isIndexFund(h.category,h.name)) return row;
+    row.indexFund=true; row.ownBench=bucket==='Equity MF'?ownIndexOf(h.name,REF):null;
+    return row;
+  }
+  /* the benchmarks a fund's MF Analysis sentences are set against: its category's, or for an index fund its own index where the
+     risk data holds it */
+  function fundRiskBenchmarks(h,cat,REF){
+    if(!isIndexFund(h.category,h.name)) return riskBenchmarks(cat);
+    var o=ownIndexOf(h.name,REF);
+    return Object.keys((REF&&REF.MF_BENCHMARKS)||{}).filter(function(k){ return o&&ixWords(k).join(' ')===ixWords(o.label).join(' '); });
+  }
+  /* CR-0036: a risk record that cannot be the fund's is read as not on file: against its category's median, a standard deviation of
+     more than 2.9 times it with an alpha more than 40 points below it (a unit split the NAV series does not adjust for); a rolling
+     return alone, when it is more than 18 points below. The new dashboard's app/src/engine/risk-on-file.ts is the same rule and
+     says how each cut was found. The table is read, never changed. */
+  var RISK_RULE={sdTimes:2.9,alphaBelow:40,r3yBelow:0.18}, _riskIn=null, _riskOut=null;
+  function riskOnFile(table){
+    if(!table||table===_riskOut) return table||{};
+    if(table===_riskIn) return _riskOut;
+    var nm=function(x){ return x==null||x===''||isNaN(Number(x))?null:Number(x); }, cat=function(r){ return (r.cat||'').trim()||'Other'; };
+    var med=function(xs){ if(!xs.length) return null; xs.sort(function(a,b){ return a-b; }); var h=xs.length>>1; return xs.length%2?xs[h]:(xs[h-1]+xs[h])/2; };
+    var by={}, out={}, FS=['sd','alpha','r3y'];
+    Object.keys(table).forEach(function(k){ var r=table[k], b=by[cat(r)]||(by[cat(r)]={sd:[],alpha:[],r3y:[]}); FS.forEach(function(f){ var v=nm(r[f]); if(v!=null) b[f].push(v); }); });
+    Object.keys(by).forEach(function(c){ FS.forEach(function(f){ by[c][f]=med(by[c][f]); }); });
+    Object.keys(table).forEach(function(k){
+      var r=table[k], m=by[cat(r)], sd=nm(r.sd), al=nm(r.alpha), roll=nm(r.r3y);
+      if(sd!=null&&al!=null&&m.sd!=null&&m.alpha!=null&&sd>RISK_RULE.sdTimes*m.sd&&al<m.alpha-RISK_RULE.alphaBelow) return;
+      if(roll!=null&&m.r3y!=null&&roll<m.r3y-RISK_RULE.r3yBelow){ var c={}; Object.keys(r).forEach(function(f){ c[f]=r[f]; }); c.r3y=null; r=c; }
+      out[k]=r;
+    });
+    _riskIn=table; _riskOut=out;
+    return out;
   }
   /* the benchmark rows of an MF Analysis category: its own, and the indices the table also lists for reference */
   function riskBenchmarks(cat){
@@ -2236,7 +2302,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       var M=h._mem; delete h._mem; delete h._pd;
       if(!M||M.length<2) return;
       var _rx=_folioRate(M,'x'), _rb=_folioRate(M,'b');
-      h.xirrFrac=_rx.v; h.bmxirrFrac=_rb.v; if(_rx.gap) h.contribRate=_rx.rate; if(_rx.gap||_rb.gap) h.folioGap=true;
+      h.xirrFrac=_rx.v; h.bmxirrFrac=_rb.v; if(_rx.gap) h.contribRate=_rx.rate; if(_rx.gap||_rb.gap){ h.folioGap=true; h.folioRates=M.map(function(x){ return {x:x.x,b:x.b}; }); }   /* each folio's own figures, for the AI Analyst's test of every folio (aiaSigPerf); never averaged */
       /* KI-140 (KI-113 extended to units, D-035): units add up only when every folio has them. A folio
          without units leaves the merged units blank, never a partial sum, and marks the holding so that
          Taxation does not reconcile a fund priced in units on its invested value instead. */
@@ -2704,8 +2770,8 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     /* CR-0028 round 4 (D277): a sentence that ranks the asset sleeves is stated only when the sleeves with the figures it
        compares hold at least 90% of the scope's market value (whole paisa; `without` = the values of the sleeves with none) */
     function sleevesRankable(without,totalCr){ return without.reduce(function(s,v){ return s+Math.abs(sleevePaisa(v)); },0)*10<=sleevePaisa(totalCr); }
-    function sleeveXirr(hs){
-      if(hs.length===1){ var h1=hs[0];
+    function sleeveXirr(hs,evenOne){
+      if(hs.length===1&&!evenOne){ var h1=hs[0];
         return {one:true, f:h1.xirrFrac, b:h1.bmxirrFrac, cov:null, bc:null, why:null, bwhy:null}; }
       var tot=0, neg=false;
       hs.forEach(function(h){ var v=h.cmvCr||0; if(v<0) neg=true; tot+=sleevePaisa(v); });
@@ -2733,6 +2799,29 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       if(F.v==null&&B.v==null&&F.keys&&F.keys.length&&B.keys&&B.covd===F.covd&&B.withF===F.withF&&B.noRate===F.noRate&&/under 90%/.test(B.why||"")&&/under 90%/.test(F.why||"")) B.why=F.why;
       return {one:false, f:F.v, b:B.v, cov:F.c, bc:B.c, why:F.why, bwhy:B.why};
     }
+
+    /* CR-0036 (item 8): a total of the Fund IRR sheet (portfolio, client, asset, product) whose holdings have transactions for under
+       90% of their market value has no XIRR, as the client sheet's rows. Its holdings: those its instruments resolve to, and those
+       with no transactions that the base file files under the same label; a node that stands for no present holding keeps its
+       figure. The new dashboard: engine/returns/scope.ts. */
+    if(irrTree&&IRRO) (function(){
+      var nl=function(x){ return String(x==null?"":x).replace(/\s+/g," ").trim().toLowerCase(); };
+      var at={}; REF.IRR.fund.forEach(function(t){ at[nc(t.client)+"||"+t.instrument]={a:t.asset||"\u2014",p:t.product||"\u2014"}; });
+      var cl=null, as=null, hs=[];
+      irrTree.forEach(function(n){
+        if(n.level===4) return;
+        if(n.level===1){ cl=n.label; hs=rows.filter(function(h){ return resolveClient(h.client)===nc(cl); }); } if(n.level===2) as=n.label;
+        var ms=n.level===0?rows:hs;
+        if(n.level>1) ms=hs.filter(function(h){
+          var k=irrKey(h), o=k&&gFi[k]&&gFi[k].length?at[k]:null;
+          if(o) return o.a===as&&(n.level===2||o.p===n.label);
+          return nl(h.asset)===nl(as)&&(n.level===2||nl(h.product)===nl(n.label)); });
+        if(!ms.length) return;
+        var s=sleeveXirr(ms,true);
+        if(s.f==null&&(s.cov==null||s.cov<SLEEVE_MIN)){ if(n.fund!=null) n.under=1; n.fund=null; }
+        if(s.b==null&&(s.bc==null||s.bc<SLEEVE_MIN)){ if(n.bench!=null) n.under=1; n.bench=null; }
+      });
+    })();
 
     /* ---- ASSET ALLOCATION (asset -> product -> grand) ---- */
     var assetOrder=["Equity","Debt","Hybrid","Commodity","REITs/InvITs"];
@@ -3258,16 +3347,17 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
           }
           if (!h.perfKey) {
             if(seen[h.name])return; seen[h.name]=1;
-            brows.push({type:"fund",name:h.name,unmatched:true,inception:"—",aum:null,r:{},mcap:{}}); return;
+            brows.push(markIndexFund({type:"fund",name:h.name,unmatched:true,inception:"—",aum:null,r:{},mcap:{}},h,bd.key,REF)); return;
           }
           /* CR-0036 (item 10): the Regular list shows the Regular plan's figures for every fund; a row a Direct-plan holding stands in
              says so */
-          var _hd=/ MF$/.test(bd.key)&&!ltDirect(h.perfKey)&&ltDirect(h.name);
+          var _mf=/ MF$/.test(bd.key), _hd=_mf&&!ltDirect(h.perfKey)&&ltDirect(h.name);
           if (seen[h.perfKey]){ if(_hd&&seen[h.perfKey]!==1) seen[h.perfKey].heldDirect=true; return; }
           var src = h.perfSrc==="PMS"?PMSP[h.perfKey]:(h.perfSrc==="AIF"?AIFP[h.perfKey]:(h.perfSrc==="SIF"?SIFP[h.perfKey]:MFP[h.perfKey]));
-          brows.push({type:"fund",name:(h.perfSrc==="PMS"?h.perfKey:h.name)+perfNote(h.perfSrc,src,REF),otherDate:perfOtherDate(h.perfSrc,src,REF),key:h.perfKey,inception:src.inception,aum:src.aum,
-            r:src.r||{}, mcap:src.mcap||{}, debt:src.debt||{}});
+          brows.push(markIndexFund({type:"fund",name:(h.perfSrc==="PMS"?h.perfKey:h.name)+perfNote(h.perfSrc,src,REF),otherDate:perfOtherDate(h.perfSrc,src,REF),key:h.perfKey,inception:src.inception,aum:src.aum,
+            r:src.r||{}, mcap:src.mcap||{}, debt:src.debt||{}},h,bd.key,REF));
           seen[h.perfKey]=brows[brows.length-1]; if(_hd) seen[h.perfKey].heldDirect=true;
+          if(_mf&&ltDirect(h.perfKey)) seen[h.perfKey].directOnly=true;   /* the data holds only a Direct plan of the scheme */
         }); });
         // benchmark row(s) under the group — real TRI returns from BENCH_RET
         // (SIF and Direct Equity have no TRI benchmark)
@@ -3324,7 +3414,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
           _g.cats.forEach(function(_c){ byCat[_c].forEach(function(h){
             if (seen[h.perfKeyDirect]) return; seen[h.perfKeyDirect]=1;
             var src=MFD[h.perfKeyDirect]||MFP[h.perfKeyDirect];   /* CR-0021: a single-plan record */
-            brows.push({type:"fund",name:h.name,key:h.perfKeyDirect,inception:src.inception,aum:src.aum,r:src.r||{},mcap:src.mcap||{},debt:src.debt||{}});
+            brows.push(markIndexFund({type:"fund",name:h.name,key:h.perfKeyDirect,inception:src.inception,aum:src.aum,r:src.r||{},mcap:src.mcap||{},debt:src.debt||{}},h,bd.key,REF));
           }); });
         if (bd.key!=="SIF"){
           if(_g.bench&&_g.bench.length){ _g.bench.forEach(function(_bn){ var b=benchByName(_bn,REF); if(b) brows.push({type:"bench",label:b.name,r:b.r}); }); }
@@ -3646,8 +3736,8 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       var cat=perfCat(h,REF), grp=(perfByBucket[bk]||[]).filter(function(x){ return perfCat(x,REF)===cat; });
       var book=REF[bk+"_PERF"]||{};
       var bn=ownBench(cat,bk,h.name,grp.every(function(x){ return x.asset==="Equity"; }),grp.every(function(x){ return x.asset==="Debt"||/debt/i.test((book[x.perfKey]||{}).category||""); }));
-      if(!bn) return null;
-      var BR=(perfOwnDate(bk,REF)&&REF.PA_BENCH)||REF.BENCH_RET||{}, b=BR[normBench(bn)], ts=["3Y","1Y"];
+      var BR=(perfOwnDate(bk,REF)&&REF.PA_BENCH)||REF.BENCH_RET||{}, b=bn?BR[normBench(bn)]:null, ts=["3Y","1Y"];
+      if(/^(Equity|Hybrid|Debt) MF$/.test(bk)&&isIndexFund(h.category,h.name)) b=bk==="Equity MF"?ownIndexOf(h.name,REF):null;
       if(!b) return null;
       for(var i=0;i<2;i++){ var x=(src.r||{})[ts[i]], y=(b.r||{})[ts[i]]; if(typeof x==="number"&&isFinite(x)&&typeof y==="number"&&isFinite(y)) return {gap:x-y,basis:ts[i]}; }
       return null;
@@ -3707,7 +3797,14 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
         var buf=[];
         bk.rows.forEach(function(r){
           if (r.type==="sub"){ buf=[]; return; }
-          if (r.type==="fund"){ if(!r.otherDate) buf.push(r); return; }   /* CR-0018 */
+          if (r.type==="fund"){
+            if(r.otherDate) return;   /* CR-0018 */
+            if(!r.indexFund){ buf.push(r); return; }
+            /* CR-0036: an index fund against its own index, or no reading */
+            var iv=((r.ownBench||{}).r||{})[tenor], xv=(r.r||{})[tenor];
+            if(iv!=null&&!isNaN(iv)&&xv!=null&&!isNaN(xv)&&xv<iv) perfLaggards.push({name:r.name, fund:xv, bench:iv, dev:xv-iv, benchName:r.ownBench.label});
+            return;
+          }
           if (r.type==="bench"){
             var bv=(r.r||{})[tenor];
             if (bv!=null && !isNaN(bv)){
@@ -3936,7 +4033,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
      of 0.32 is unremarkable for a debt fund and poor for a small cap. */
   function aiaPeerTables(REF){
     var risk = {}, perf = {};
-    var MR = REF.MF_RISK || {}, MP = REF.MF_PERF || {};
+    var MR = riskOnFile(REF.MF_RISK), MP = REF.MF_PERF || {};
     Object.keys(MR).forEach(function(k){
       var o = MR[k], c = o && o.cat; if (!c) return;
       var b = risk[c] || (risk[c] = { sharpe: [], sortino: [], alpha: [], sd: [] });
@@ -3992,6 +4089,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       if (h.client) g._clients[h.client] = 1;
       if (pl) g._plans[pl] = 1;
       g._x.push(h.xirrFrac); g._b.push(h.bmxirrFrac);
+      g.rates = (g.rates || []).concat(h.xirrFrac != null && h.bmxirrFrac != null ? [{x:h.xirrFrac, b:h.bmxirrFrac}] : h.folioRates || [{x:null, b:null}]);
       /* the largest member represents the group for anything plan-agnostic */
       if ((h.cmvCr || 0) > (g.h.cmvCr || 0)) g.h = h;
     });
@@ -4025,7 +4123,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
      a scheme with no risk row yields a shorter description, never a guess. */
   function aiaDescribe(key, REF, peers){
     var d = { key: key }, r = (REF.FUND_RANKS || {})[key], mp = (REF.MF_PERF || {})[key],
-        mr = (REF.MF_RISK || {})[key];
+        mr = riskOnFile(REF.MF_RISK)[key];
     if (r){
       if (r.cat) d.cat = r.cat;
       if (r.rank != null && r.of != null){ d.rank = r.rank; d.of = r.of; }
@@ -4117,6 +4215,13 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
      is the most defensible number on the tab, so it leads. Trailing 3Y/5Y
      against category peers supplements it.
      ======================================================================= */
+  function aiaGapVote(g){ return g < -2 ? 0 : (g > 1 ? 100 : 50); }
+  function aiaFolioText(gaps, v0){
+    function s(g){ return (g >= 0 ? "+" : "") + g.toFixed(2); }
+    var lo = gaps[0], hi = gaps[gaps.length - 1];
+    return "Each of its " + gaps.length + " folios has its own XIRR, every one " + (v0 === 100 ? "more than 1pp above" : v0 === 0 ? "more than 2pp below" : "between 2pp below and 1pp above") +
+      " its own benchmark (" + (lo === hi ? "a gap of " + s(lo) + "pp" : "gaps of " + s(lo) + "pp to " + s(hi) + "pp") + ")";
+  }
   function aiaSigPerf(h, REF, peers){
     var ev = {}, bits = [], votes = [];
     var x = aiaNum(h.xirrFrac), b = aiaNum(h.bmxirrFrac);
@@ -4124,9 +4229,19 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       /* fractions, not percentages — base-file columns 16-18. x100 once. */
       var gap = (x - b) * 100;
       ev.xirr = aiaR2(x * 100); ev.bmxirr = aiaR2(b * 100); ev.gap = aiaR2(gap);
-      votes.push(gap < -2 ? 0 : (gap > 1 ? 100 : 50));
+      votes.push(aiaGapVote(ev.gap));   /* CR-0036: on the gap as printed, two decimals: exactly 1.00 is not above 1 */
       bits.push("Realised XIRR " + ev.xirr.toFixed(2) + "% against benchmark " +
         ev.bmxirr.toFixed(2) + "% — a gap of " + (gap >= 0 ? "+" : "") + ev.gap.toFixed(2) + "pp");
+    }
+    /* CR-0036: folios with no one XIRR and no transactions to pool: evidence only when every folio passes the same test against its
+       own benchmark; mixed, or a folio without its figures: none */
+    else if (h.rates && h.rates.length > 1 && h.rates.every(function(r){ return aiaNum(r.x) != null && aiaNum(r.b) != null; })){
+      var gaps = h.rates.map(function(r){ return aiaR2((r.x - r.b) * 100); }).sort(function(p, q){ return p - q; }), v0 = aiaGapVote(gaps[0]);
+      if (gaps.every(function(g){ return aiaGapVote(g) === v0; })){
+        ev.folios = gaps.length; ev.gapLow = gaps[0]; ev.gapHigh = gaps[gaps.length - 1];
+        votes.push(v0);
+        bits.push(aiaFolioText(gaps, v0));
+      }
     }
     var mp = (REF.MF_PERF || {})[h.perfKey];
     if (mp && mp.r && mp.sheet && peers.perf[mp.sheet]){
@@ -4154,7 +4269,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
      not a complete row.
      ======================================================================= */
   function aiaSigRisk(h, REF, peers){
-    var o = (REF.MF_RISK || {})[h.perfKey];
+    var o = riskOnFile(REF.MF_RISK)[h.perfKey];
     if (!o) return aiaSig("risk", "Risk-reward", "na", {}, "No risk ratios published for this scheme.");
     var pk = peers.risk[o.cat] || null, ev = { cat: o.cat }, bits = [], votes = [];
     [["sharpe", "Sharpe", 1], ["sortino", "Sortino", 1], ["alpha", "Alpha", 1]].forEach(function(t){
@@ -4911,14 +5026,14 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
 
   var API = {
     palette:C, FONT:FONT, amcDisplay:amcDisplay, amcKey:amcKey, normalize:normalize, matchInstrument:matchInstrument,
-    matchPMS:matchPMS, perfDated:perfDated, perfNote:perfNote, resolveBench:resolveBench, benchmarkFor:benchmarkFor, riskBenchmarks:riskBenchmarks, bucketDefs:BUCKET_DEFS,
+    matchPMS:matchPMS, perfDated:perfDated, perfNote:perfNote, resolveBench:resolveBench, benchmarkFor:benchmarkFor, riskBenchmarks:riskBenchmarks, riskOnFile:riskOnFile, fundRiskBenchmarks:fundRiskBenchmarks, ownIndexOf:ownIndexOf, isIndexFund:isIndexFund, bucketDefs:BUCKET_DEFS,
     parseBaseRows:parseBaseRows, assetLabel:assetLabel, computeReview:computeReview,
     computeTaxation:computeTaxation, taxClassOf:taxClassOf, taxClassify:taxClassify, xirr:xirr,
     taxApplyAssumptions:taxApplyAssumptions, taxAssumeFor:taxAssumeFor, taxDefaults:TAX_HARVEST_DEFAULTS,
     aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, houseShareText:houseShareText, heldDirect:ltDirect, aiaOvBands:AIA_OV_BANDS,
     fmt:{pct2:pct2,cr2:cr2,ws:ws}
   };
-  /* CR-0020 (W-206): the shared insight engine (insights-f96dddd1.js, SHA-256 f96dddd198c3f0c24d4d94db31e40ed727b82764242f3115cf7691a852246832), built by
+  /* CR-0020 (W-206): the shared insight engine (insights-a4dbd6ef.js, SHA-256 a4dbd6efb82f4528b5997059d45b06d760af971ca4a8d1b65b45b9cbd8da033d), built by
      scripts/build-insights-legacy.mjs from app/src/insights; never edit it here. The glue hands the adapter this
      engine's company key (normCo) and builds the stock index once per STOCK_RET.
      W-221: the asset is ES2015 syntax (the oldest the build can write); it is evaluated inside try, and every call into it
@@ -9195,7 +9310,229 @@ var __CIO_INSIGHTS = (() => {
     }
   };
 
-  // app/src/insights/tests/cio-d6.ts
+  // app/src/config/index-proxies.json
+  var index_proxies_default = {
+    ruleVersion: 1,
+    status: "default awaiting the owner (Q-30 names no fund)",
+    indexes: ["Nifty 50", "Nifty 100", "Nifty 500", "Nifty Midcap 150", "Nifty Smallcap 250", "Nifty LargeMidcap 250"]
+  };
+
+  // app/src/engine/dates.ts
+  var MS_PER_DAY = 864e5;
+  var SERIAL_TOLERANCE_DAYS = 1 / 1440;
+  function ymdToDay(y, m, d) {
+    if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return null;
+    if (y < 1e3 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+    const t = Date.UTC(y, m - 1, d);
+    const back = new Date(t);
+    if (back.getUTCFullYear() !== y || back.getUTCMonth() !== m - 1 || back.getUTCDate() !== d) return null;
+    return t / MS_PER_DAY;
+  }
+
+  // app/src/engine/classify/tables/category-benchmarks.json
+  var category_benchmarks_default = {
+    _about: "The one category-to-benchmark table (E-92, merged from the two reference maps MF_CAT_BM and BENCHMARKS; E-30). Every pairing is copied from those files unchanged; a class or category with no row has no documented benchmark and gets none (never a guess). Keys are compared by categoryKey() in benchmarks.ts: exact after case, '&' and punctuation are normalised, never by first-match substring (KI-303). The PMS and AIF rows are the whole-class pairing the reference data gives; which index each PMS or AIF category takes is open (KI-303, owner question). Two rows may name the same index in two spellings (for example 'Nifty 500 - TRI' and 'NIFTY 500 TRI'); indexKey() reads them as one.",
+    rows: [
+      {
+        category: "Dividend Yield Fund",
+        benchmark: "Nifty 500 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "ELSS",
+        benchmark: "Nifty 500 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Flexi Cap Fund",
+        benchmark: "Nifty 500 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Focused Fund",
+        benchmark: "Nifty 500 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Hybrid",
+        benchmark: "Nifty 500 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Index Fund / ETF",
+        benchmark: "Nifty 50 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "International / FOF",
+        benchmark: "Nifty 500 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Large & Mid Cap Fund",
+        benchmark: "Nifty LargeMidcap 250 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Large Cap Fund",
+        benchmark: "Nifty 100 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Long-Short / SIF",
+        benchmark: "Nifty 500 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Mid Cap Fund",
+        benchmark: "Nifty Midcap 150 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Multi Cap Fund",
+        benchmark: "Nifty 500 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Sectoral / Thematic",
+        benchmark: "Nifty 500 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Small Cap Fund",
+        benchmark: "Nifty Smallcap 250 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Value / Contra Fund",
+        benchmark: "Nifty 500 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "AIF",
+        benchmark: "BSE 500 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Aggressive Hybrid Fund",
+        benchmark: "CRISIL Hybrid 35+65 Aggressive Index",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Balanced Advantage",
+        benchmark: "NIFTY 50 Hybrid Composite Debt 50:50 Index",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Contra Funds",
+        benchmark: "NIFTY 500 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Corporate Bond",
+        benchmark: "CRISIL Corporate Bond A-II Index",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Dividend Yield Funds",
+        benchmark: "NIFTY 500 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Dynamic Bond",
+        benchmark: "CRISIL Dynamic Bond A-III Index",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Equity PMS",
+        benchmark: "BSE 500 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Flexi Cap Funds",
+        benchmark: "NIFTY 500 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Focused Funds",
+        benchmark: "NIFTY 500 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Large Cap Funds",
+        benchmark: "NIFTY 100 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Large and Mid Cap Funds",
+        benchmark: "NIFTY LargeMidcap 250 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Liquid",
+        benchmark: "CRISIL Liquid Debt A-I Index",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Mid Cap Funds",
+        benchmark: "NIFTY Midcap 150 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Multi Cap Funds",
+        benchmark: "NIFTY 500 Multicap 50:25:25 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "PMS",
+        benchmark: "BSE 500 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Short Duration",
+        benchmark: "CRISIL Short Duration Debt A-II Index",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Small Cap Funds",
+        benchmark: "NIFTY Smallcap 250 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Tax Saving/ELSS",
+        benchmark: "NIFTY 500 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Thematic Funds",
+        benchmark: "NIFTY 500 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Value Funds",
+        benchmark: "NIFTY 500 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      }
+    ]
+  };
+
+  // app/src/engine/classify/benchmarks.ts
+  function categoryKey2(label) {
+    return String(label != null ? label : "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, " ").trim().replace(/ funds?$/, "").replace(/ /g, "");
+  }
+  var BENCHMARK_ROWS = category_benchmarks_default.rows;
+
+  // app/src/engine/lookthrough/index-proxy.ts
+  var INDEX_PROXY_RULE_VERSION = index_proxies_default.ruleVersion;
+  var INDEX_NAMES = index_proxies_default.indexes;
+  var words = (s3) => s3.toLowerCase().replace(/([a-z])(\d)/g, "$1 $2").replace(/[^a-z0-9]+/g, " ").trim();
+  var FUND_OF_FUNDS = /(^| )(fofs?|fund of funds?)( |$)/;
+  var PASSIVE_WORDS = /(^| )(index|etfs?|exchange traded)( |$)/;
+  var isPassiveName = (s3) => s3 !== null && PASSIVE_WORDS.test(words(s3));
+  var isFundOfFundsName = (s3) => s3 !== null && FUND_OF_FUNDS.test(words(s3));
+  var NOT_EQUITY_WITH_INDEX = "not an equity scheme with an index of its own";
+
+  // app/src/engine/returns/own-index.ts
   function nameWords(s3) {
     return s3.toLowerCase().replace(/&/g, " and ").replace(/([a-z])(\d)/g, "$1 $2").replace(/(\d)([a-z])/g, "$1 $2").split(/[^a-z0-9]+/).filter((w) => w !== "");
   }
@@ -9240,6 +9577,9 @@ var __CIO_INSIGHTS = (() => {
     const tri = (_a3 = top.find((h) => h.x.totalReturn)) != null ? _a3 : top[0];
     return { index: tri.x };
   }
+  var OWN_INDEX_NOT_ON_FILE = "benchmark not identified: an index fund or ETF is read against its own index, and no total return series of it is on file";
+
+  // app/src/insights/tests/cio-d6.ts
   var CASH2 = /liquid|overnight|money\s*market|arbitrage/i;
   var FOF2 = /\bfofs?\b|fund\s+of\s+funds?\b/i;
   var ETF = /\betfs?\b|\bbees\b|exchange traded/i;
@@ -13048,13 +13388,13 @@ var __CIO_INSIGHTS = (() => {
 
   // app/src/insights/language/pages-text.ts
   var KEEP = { claim: 0, link: 1, lead: 2, implication: 2.5, class: 3, evidence: 4, notes: 5, discussion: 6 };
-  var words = (s3) => s3.trim().split(/\s+/).filter((w) => w !== "").length;
+  var words2 = (s3) => s3.trim().split(/\s+/).filter((w) => w !== "").length;
   function trimmed(sentences) {
     var _a3, _b3;
     const firstEv = sentences.findIndex((s3) => s3.role === "evidence");
     const kept = sentences.map((s3, i) => i === firstEv || s3.role === "evidence" && s3.tests.includes("CIO-H1") ? __spreadProps(__spreadValues({}, s3), { role: "lead" }) : s3);
     const dropped = [];
-    const over2 = () => kept.reduce((t, s3) => t + splitSentences(s3.text).length, 0) > PAGE1_DEFAULTS.page1Sentences || kept.reduce((t, s3) => t + words(s3.text), 0) > PAGE1_DEFAULTS.page1HardWords;
+    const over2 = () => kept.reduce((t, s3) => t + splitSentences(s3.text).length, 0) > PAGE1_DEFAULTS.page1Sentences || kept.reduce((t, s3) => t + words2(s3.text), 0) > PAGE1_DEFAULTS.page1HardWords;
     while (over2()) {
       let at = -1;
       for (let i = kept.length - 1; i >= 0; i--) {
@@ -13297,230 +13637,27 @@ var __CIO_INSIGHTS = (() => {
       const rn = norm(name).replace(/\s*[-–\s]+(regular|direct)\s*(plan\s*)?(growth|dividend|idcw\S*)?\s*$/i, "").trim();
       return byKey(`${rn}-Reg(G)`);
     };
-    return { byKey, byName };
-  }
-
-  // app/src/config/index-proxies.json
-  var index_proxies_default = {
-    ruleVersion: 1,
-    status: "default awaiting the owner (Q-30 names no fund)",
-    indexes: ["Nifty 50", "Nifty 100", "Nifty 500", "Nifty Midcap 150", "Nifty Smallcap 250", "Nifty LargeMidcap 250"]
-  };
-
-  // app/src/engine/dates.ts
-  var MS_PER_DAY = 864e5;
-  var SERIAL_TOLERANCE_DAYS = 1 / 1440;
-  function ymdToDay(y, m, d) {
-    if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return null;
-    if (y < 1e3 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31) return null;
-    const t = Date.UTC(y, m - 1, d);
-    const back = new Date(t);
-    if (back.getUTCFullYear() !== y || back.getUTCMonth() !== m - 1 || back.getUTCDate() !== d) return null;
-    return t / MS_PER_DAY;
-  }
-
-  // app/src/engine/classify/tables/category-benchmarks.json
-  var category_benchmarks_default = {
-    _about: "The one category-to-benchmark table (E-92, merged from the two reference maps MF_CAT_BM and BENCHMARKS; E-30). Every pairing is copied from those files unchanged; a class or category with no row has no documented benchmark and gets none (never a guess). Keys are compared by categoryKey() in benchmarks.ts: exact after case, '&' and punctuation are normalised, never by first-match substring (KI-303). The PMS and AIF rows are the whole-class pairing the reference data gives; which index each PMS or AIF category takes is open (KI-303, owner question). Two rows may name the same index in two spellings (for example 'Nifty 500 - TRI' and 'NIFTY 500 TRI'); indexKey() reads them as one.",
-    rows: [
-      {
-        category: "Dividend Yield Fund",
-        benchmark: "Nifty 500 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "ELSS",
-        benchmark: "Nifty 500 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Flexi Cap Fund",
-        benchmark: "Nifty 500 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Focused Fund",
-        benchmark: "Nifty 500 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Hybrid",
-        benchmark: "Nifty 500 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Index Fund / ETF",
-        benchmark: "Nifty 50 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "International / FOF",
-        benchmark: "Nifty 500 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Large & Mid Cap Fund",
-        benchmark: "Nifty LargeMidcap 250 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Large Cap Fund",
-        benchmark: "Nifty 100 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Long-Short / SIF",
-        benchmark: "Nifty 500 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Mid Cap Fund",
-        benchmark: "Nifty Midcap 150 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Multi Cap Fund",
-        benchmark: "Nifty 500 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Sectoral / Thematic",
-        benchmark: "Nifty 500 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Small Cap Fund",
-        benchmark: "Nifty Smallcap 250 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Value / Contra Fund",
-        benchmark: "Nifty 500 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "AIF",
-        benchmark: "BSE 500 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Aggressive Hybrid Fund",
-        benchmark: "CRISIL Hybrid 35+65 Aggressive Index",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Balanced Advantage",
-        benchmark: "NIFTY 50 Hybrid Composite Debt 50:50 Index",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Contra Funds",
-        benchmark: "NIFTY 500 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Corporate Bond",
-        benchmark: "CRISIL Corporate Bond A-II Index",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Dividend Yield Funds",
-        benchmark: "NIFTY 500 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Dynamic Bond",
-        benchmark: "CRISIL Dynamic Bond A-III Index",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Equity PMS",
-        benchmark: "BSE 500 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Flexi Cap Funds",
-        benchmark: "NIFTY 500 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Focused Funds",
-        benchmark: "NIFTY 500 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Large Cap Funds",
-        benchmark: "NIFTY 100 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Large and Mid Cap Funds",
-        benchmark: "NIFTY LargeMidcap 250 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Liquid",
-        benchmark: "CRISIL Liquid Debt A-I Index",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Mid Cap Funds",
-        benchmark: "NIFTY Midcap 150 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Multi Cap Funds",
-        benchmark: "NIFTY 500 Multicap 50:25:25 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "PMS",
-        benchmark: "BSE 500 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Short Duration",
-        benchmark: "CRISIL Short Duration Debt A-II Index",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Small Cap Funds",
-        benchmark: "NIFTY Smallcap 250 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Tax Saving/ELSS",
-        benchmark: "NIFTY 500 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Thematic Funds",
-        benchmark: "NIFTY 500 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Value Funds",
-        benchmark: "NIFTY 500 TRI",
-        source: "data/refdata/BENCHMARKS.json"
+    const samePlan = (k) => norm(k).toLowerCase().replace(/\s*\((?:g|growth|b|bonus|d|div(?:idend)?|payout|(?:[a-z]{1,2}-)?idcw[^)]*|md|qd|hd|ad|dd|wd|fn)\)\s*$/, "").replace(/[\s-]+(?:reg|regular)(?:\s+plan)?$/, "").replace(/[^a-z0-9]+/g, " ").trim();
+    let plans = null;
+    const planIndex = () => {
+      var _a3, _b3, _c2, _d, _e, _f;
+      if (plans) return plans;
+      plans = /* @__PURE__ */ new Map();
+      for (const k of Object.keys(table)) {
+        const id = samePlan(k), row2 = table[k], at = plans.get(id), g = /\(g\)\s*$/i.test(k);
+        plans.set(id, g ? { r: (_b3 = (_a3 = row2.r) != null ? _a3 : at == null ? void 0 : at.r) != null ? _b3 : null, d: (_d = (_c2 = row2.d) != null ? _c2 : at == null ? void 0 : at.d) != null ? _d : null } : { r: (_e = at == null ? void 0 : at.r) != null ? _e : row2.r, d: (_f = at == null ? void 0 : at.d) != null ? _f : row2.d });
       }
-    ]
-  };
-
-  // app/src/engine/classify/benchmarks.ts
-  function categoryKey2(label) {
-    return String(label != null ? label : "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, " ").trim().replace(/ funds?$/, "").replace(/ /g, "");
+      return plans;
+    };
+    const rowFor = (name, key) => {
+      var _a3, _b3, _c2, _d, _e;
+      const mine = (_a3 = own(name)) != null ? _a3 : own(norm(name));
+      if (!mine) return key ? byKey(key) : byName(name);
+      const alias = planIndex().get(samePlan(name));
+      return { r: (_c2 = (_b3 = mine.r) != null ? _b3 : alias == null ? void 0 : alias.r) != null ? _c2 : null, d: (_e = (_d = mine.d) != null ? _d : alias == null ? void 0 : alias.d) != null ? _e : null };
+    };
+    return { byKey, byName, rowFor };
   }
-  var BENCHMARK_ROWS = category_benchmarks_default.rows;
-
-  // app/src/engine/lookthrough/index-proxy.ts
-  var INDEX_PROXY_RULE_VERSION = index_proxies_default.ruleVersion;
-  var INDEX_NAMES = index_proxies_default.indexes;
-  var words2 = (s3) => s3.toLowerCase().replace(/([a-z])(\d)/g, "$1 $2").replace(/[^a-z0-9]+/g, " ").trim();
-  var FUND_OF_FUNDS = /(^| )(fofs?|fund of funds?)( |$)/;
-  var PASSIVE_WORDS = /(^| )(index|etfs?|exchange traded)( |$)/;
-  var isPassiveName = (s3) => s3 !== null && PASSIVE_WORDS.test(words2(s3));
-  var isFundOfFundsName = (s3) => s3 !== null && FUND_OF_FUNDS.test(words2(s3));
-  var NOT_EQUITY_WITH_INDEX = "not an equity scheme with an index of its own";
 
   // app/src/engine/returns/portfolio-returns.ts
   var WEIGHTED_RETURN_LABEL = "weighted average return of current holdings";
@@ -13678,7 +13815,8 @@ var __CIO_INSIGHTS = (() => {
         { match: "^ (elss|tax saver)( funds?)? $| equity linked savings ", bench: ["Nifty 500 - TRI"] },
         { match: " dividend yield ", bench: ["Nifty 500 - TRI"] },
         { match: "^ contra( funds?)? $", bench: ["Nifty 500 - TRI"] },
-        { match: "^ value( funds?)? $", bench: ["Nifty 500 - TRI"] }
+        { match: "^ value( funds?)? $", bench: ["Nifty 500 - TRI"] },
+        { match: "^ value (or |and )?contra( funds?)? $", bench: ["Nifty 500 - TRI"] }
       ] },
       { label: "Mid Cap Funds", members: [
         { match: "^ mid ?cap( funds?)? $", bench: ["Nifty Midcap 150 - TRI"] }
@@ -14626,7 +14764,7 @@ var __CIO_INSIGHTS = (() => {
       const m = gap2(STATUS.NOT_AVAILABLE, "the page carries no Expense Ratio file");
       return { regular: m, direct: m };
     }
-    const row2 = h.perfKey ? er.byKey(String(h.perfKey)) : er.byName(String(h.name));
+    const row2 = er.rowFor(String(h.name), h.perfKey ? String(h.perfKey) : null);
     const prov = { sources: ["MF_ER_TABLE"], method: "insights legacy adapter: the Expense Ratio file (engine/cost.ts erLookup), base ratio in basis points" };
     if (input.erAsOf) prov.asOf = input.erAsOf;
     const one = (x, plan) => typeof x === "number" && Number.isFinite(x) ? have2(Math.round(x * 1e4 * 1e6) / 1e6, "bp", prov) : gap2(STATUS.NOT_AVAILABLE, `the Expense Ratio file gives no ${plan} base ratio for this scheme`);
@@ -14668,7 +14806,7 @@ var __CIO_INSIGHTS = (() => {
   }
   var normBench = (s3) => String(s3 != null ? s3 : "").toLowerCase().replace(/\btri\b/g, "").replace(/[^a-z0-9]/g, "");
   function perfOfFund(hs, ix) {
-    var _a3, _b3, _c2;
+    var _a3, _b3, _c2, _d;
     const cands = hs.filter((h) => h.mfBook && (h.perfSrc === "MF" || !h.perfKey)).map((h) => {
       const direct = isDirectKey(String(h.name)) && h.perfKeyDirect ? ix.direct.get(String(h.perfKeyDirect)) : void 0;
       return { h, hit: direct != null ? direct : ix.regular.get(h.perfKey ? String(h.perfKey) : `name:${String(h.name)}`) };
@@ -14678,20 +14816,23 @@ var __CIO_INSIGHTS = (() => {
     const r = best.hit.row, cat = best.h.category ? String(best.h.category) : null;
     let bench = null, benchWhy;
     const bs = best.hit.benches;
-    if (!namesBenchmarkFor(best.hit.bucket, cat != null ? cat : "Other")) benchWhy = "benchmark not identified: the performance table names no benchmark row for the group";
+    if (r.indexFund) {
+      bench = (_a3 = r.ownBench) != null ? _a3 : null;
+      if (!bench) benchWhy = OWN_INDEX_NOT_ON_FILE;
+    } else if (!namesBenchmarkFor(best.hit.bucket, cat != null ? cat : "Other")) benchWhy = "benchmark not identified: the performance table names no benchmark row for the group";
     else if (bs.length === 1) bench = bs[0];
     else if (bs.length === 0) benchWhy = "benchmark not identified: the performance sheet names no benchmark row for the group";
     else {
       const own = cat === null ? null : ownBenchmarkName(best.hit.bucket, cat, String(best.h.name));
-      bench = own !== null ? (_a3 = bs.find((b) => normBench(b.label) === normBench(own))) != null ? _a3 : null : null;
+      bench = own !== null ? (_b3 = bs.find((b) => normBench(b.label) === normBench(own))) != null ? _b3 : null : null;
       if (!bench) benchWhy = "benchmark not identified: the group has several benchmark rows and none is the one the benchmark table names for the fund's category";
     }
     const row2 = { key: r.key ? String(r.key) : `name:${String(best.h.name)}`, name: String(best.h.name), category: cat, bench: bench ? String(bench.label) : null };
     if (benchWhy) row2.benchWhy = benchWhy;
     for (const [t, f, b] of [["1Y", "r1y", "bm1y"], ["3Y", "r3y", "bm3y"], ["5Y", "r5y", "bm5y"]]) {
-      const fv = num((_b3 = r.r) == null ? void 0 : _b3[t]);
+      const fv = num((_c2 = r.r) == null ? void 0 : _c2[t]);
       if (fv !== null) row2[f] = fv;
-      const bv = bench ? num((_c2 = bench.r) == null ? void 0 : _c2[t]) : null;
+      const bv = bench ? num((_d = bench.r) == null ? void 0 : _d[t]) : null;
       if (bv !== null) row2[b] = bv;
     }
     const prov = { sources: ["MF_PERF", "BENCH_RET"], method: `${METHOD} performance sheet (computeReview performance)` };
@@ -15090,7 +15231,7 @@ var __CIO_INSIGHTS = (() => {
     );
   }
   function costOf(input, rows) {
-    var _a3, _b3, _c2, _d, _e, _f, _g;
+    var _a3, _b3, _c2, _d;
     const c2 = input.cost;
     if (!c2 || c2.dist) return null;
     const er = input.erTable ? erLookup(input.erTable) : null;
@@ -15145,11 +15286,8 @@ var __CIO_INSIGHTS = (() => {
         assumed.AIF.bp += s3.er * wt * 1e4;
         continue;
       }
-      const row2 = er ? (
-        /* the section's own lookup key */
-        (_f = er.byKey((_e = (_d = rows.find((h) => String(h.name) === name)) == null ? void 0 : _d.perfKey) != null ? _e : "")) != null ? _f : er.byName(name)
-      ) : null;
-      const key = (_g = rows.find((h) => String(h.name) === name)) == null ? void 0 : _g.perfKey;
+      const key = (_d = rows.find((h) => String(h.name) === name)) == null ? void 0 : _d.perfKey;
+      const row2 = er ? er.rowFor(name, key ? String(key) : null) : null;
       const file = row2 ? heldPlanOf(name) === "direct" && !(key && isDirectKey(String(key))) ? row2.d : row2.r : null;
       if (typeof file === "number" && Math.abs(file - s3.er) < 1e-12) {
         disclosedBp += s3.er * wt * 1e4;
@@ -19903,6 +20041,7 @@ var __CIO_INSIGHTS = (() => {
     "one-date": STATUS.INSUFFICIENT_EVIDENCE,
     "no-solution": STATUS.INSUFFICIENT_EVIDENCE,
     "not-reconciled": STATUS.INSUFFICIENT_EVIDENCE,
+    "under-coverage": STATUS.NOT_AVAILABLE,
     "under-one-year": STATUS.INSUFFICIENT_EVIDENCE,
     "invalid-benchmark": STATUS.INVALID_SOURCE
   };
@@ -22353,7 +22492,7 @@ var __CIO_INSIGHTS = (() => {
     /* ---- PORTFOLIO REBALANCING ---- */
     if(SHOW('mfanalysis')) (function(){
       var REF=global.REFDATA||{};
-      var MFR=REF.MF_RISK||{};
+      var MFR=ENGINE.riskOnFile(REF.MF_RISK);
       var BMDATA=REF.MF_BENCHMARKS||{};
       if(!Object.keys(MFR).length) return;
 
@@ -22893,7 +23032,7 @@ var __CIO_INSIGHTS = (() => {
                   cell(worse?"worse":(better?"improved":"unchanged"),
                        {align:'center',color:(worse?C.red:(better?"2E7D32":"000000"))}) ]);
       };
-      dirRow("Highest overlap between two holdings", sm.overlapBefore, sm.overlapAfter, "%", true);
+      dirRow("Highest overlap between two holdings, including hybrid funds", sm.overlapBefore, sm.overlapAfter, "%", true);
       /* KI-120: the Before figure is the house that was largest before the plan, the After figure the
          house that is largest after it; when they differ the label names both, in the columns' order */
       var _amcBW=sm.amcBeforeWho, _amcAW=sm.amcAfterWho;
@@ -23471,7 +23610,7 @@ var __CIO_INSIGHTS = (() => {
       for (var p=0;p<pages;p++){
         var s=base("Performance Sheet — "+bk.key + (pages>1?" ("+(p+1)+"/"+pages+")":""));
         var hrow = header.map(function(h,idx){ return cell(h,{bold:true,color:"FFFFFF",fill:{color:C.black},align: idx<1?"left":(idx===1?"center":"right"),fontSize:7.5}); });
-        var trows=[hrow], _hd=false;
+        var trows=[hrow], _shown=[];
         allRows.slice(p*per,(p+1)*per).forEach(function(o){
           if (o.sub!=null){
             var rr=[cell(o.sub,{bold:true,fill:{color:C.greyL},color:C.black,fontSize:8})];
@@ -23487,8 +23626,8 @@ var __CIO_INSIGHTS = (() => {
             trows.push(rb);
           } else {
             var r=o.fund;
-            if(r.heldDirect) _hd=true;
-            var line=[cell(r.name+(r.heldDirect?" d":""),{fontSize:7.5})];
+            _shown.push(r);
+            var line=[cell(r.name+(window.planMark(r)?" "+window.planMark(r):""),{fontSize:7.5})];
             line.push(cell(isoToDMY(r.inception||"—"),{align:"center",fontSize:7.5}));
             line.push(cell(num(r.aum)?"—":Math.round(r.aum).toLocaleString("en-IN"),{align:"right",fontSize:7.5}));
             cols.forEach(function(cc){ var v=(r.r||{})[cc]; var t=num(v)?"—":(Math.round(v*100)/100).toFixed(2); line.push(cell(t,{align:"right",color:(!num(v)&&v<0)?C.red:C.black,fontSize:7.5})); });
@@ -23503,7 +23642,7 @@ var __CIO_INSIGHTS = (() => {
         var colW=[firstW,incW,aumW]; for (var c2=0;c2<rest;c2++) colW.push(restW);
         s.addTable(trows,{x:0.18,y:1.10,w:12.97,colW:colW,rowH:0.27,fontFace:F,fontSize:7.5,valign:"middle",border:{type:"solid",color:"D9D9D9",pt:0.5}});
         var _own=/\(as on ([^)]+)\)$/.exec(bk.key);   /* CR-0018 */
-        foot(s,"*Performance as on "+(_own?_own[1]:(_pDir&&model.performance.directAsOn)||model.meta.dataDates.performance)+(model.performance.hasDirect&&!_own&&!/^Direct Equity/.test(bk.key)?(" · "+(_pDir?"Direct":"Regular")+" Plan"):"")+". Benchmark (TRI) rows in honey. Annualised for ≥1Y. Missing data shown as —."+(_hd?" "+window.HELD_DIRECT_NOTE:""));
+        foot(s,"*Performance as on "+(_own?_own[1]:(_pDir&&model.performance.directAsOn)||model.meta.dataDates.performance)+(model.performance.hasDirect&&!_own&&!/^Direct Equity/.test(bk.key)?(" · "+(_pDir?"Direct":"Regular")+" Plan"):"")+". Benchmark (TRI) rows in honey. Annualised for ≥1Y. Missing data shown as —."+window.planNotes(_shown,bk.rows));
       }
     });
     if(SHOW('proposedperf')) (function __propPerfSlides(){
@@ -23779,7 +23918,7 @@ var __CIO_INSIGHTS = (() => {
     /* 8. Performance */
     var pf=[];
     pf.push(["*Performance as on "+model.meta.dataDates.performance+(model.performance.hasDirect?(" · "+(model.performance.plan==='dir'?"Direct":"Regular")+" Plan"):"")+". Annualised for ≥1Y. Returns in %. Missing data shown as —."]);
-    if(model.performance.buckets.some(function(bk){ return bk.rows.some(function(r){ return r.heldDirect; }); })) pf.push([window.HELD_DIRECT_NOTE]);
+    model.performance.buckets.forEach(function(bk){ var t=window.planNotes(bk.rows); if(t) pf.push([bk.key+":"+t]); });
     pf.push([]);
     model.performance.buckets.forEach(function(bk){
       var cols=bk.cols;
@@ -23795,7 +23934,7 @@ var __CIO_INSIGHTS = (() => {
           if (bk.debt)["YTM","AvgMat","ModDur"].forEach(function(){row.push("—");});
           pf.push(row); }
         else {
-          var line=[r.name+(r.heldDirect?" d":""),isoToDMY(r.inception||"—"),num(r.aum)?"—":Math.round(r.aum)];
+          var line=[r.name+(window.planMark(r)?" "+window.planMark(r):""),isoToDMY(r.inception||"—"),num(r.aum)?"—":Math.round(r.aum)];
           cols.forEach(function(cc){ var v=(r.r||{})[cc]; line.push(num(v)?"—":Math.round(v*100)/100); });
           if (bk.mcap)["Large","Mid","Small","Others"].forEach(function(mk){ var v=(r.mcap||{})[mk]; line.push(num(v)?"—":Math.round(v*100)/100); });
           if (bk.debt)["YTM","AvgMat","ModDur"].forEach(function(dk){ var v=(r.debt||{})[dk]; line.push(num(v)?"—":Math.round(v*100)/100); });
@@ -23862,8 +24001,9 @@ var __CIO_INSIGHTS = (() => {
       model.irr.forEach(function(r){
         var f=r.fund!=null?Math.round(r.fund*1e4)/100:null, b=r.bench!=null?Math.round(r.bench*1e4)/100:null;
         var df=(f!=null&&b!=null)?Math.round((f-b)*100)/100:null;
-        ir.push([lvN[r.level], (r.level>0?Array(r.level+1).join("    "):"")+r.label, r.benchName||"", f==null?"\u2014":f, b==null?"\u2014":b, df==null?"\u2014":df]);
+        ir.push([lvN[r.level], (r.level>0?Array(r.level+1).join("    "):"")+r.label, r.benchName||"", f==null?(r.under?"NA":"\u2014"):f, b==null?(r.under?"NA":"\u2014"):b, df==null?(r.under?"NA":"\u2014"):df]);
       });
+      if(model.irr.some(function(r){ return r.under; })) ir.push([],["NA: the holdings with transactions hold under 90% of the row's value."]);   /* CR-0036 item 8 */
       aoa("Fund IRR", ir, {cols:[{wch:14},{wch:52},{wch:30},{wch:13},{wch:16},{wch:13}]});
     }
 
@@ -24172,7 +24312,13 @@ var __CIO_INSIGHTS = (() => {
     return /\bdirect\b/i.test(name)?a[1]:a[0];
   }
   /* CR-0036 (item 10): the note of a Performance row a Direct-plan holding stands in, on the tab, the slide and the sheet */
-  window.HELD_DIRECT_NOTE="d Held in the Direct plan: the figures shown are the Regular plan's, as for every fund of this table.";
+  window.planNotes=function(rows,all){
+    var n=rows.filter(function(r){ return r.directOnly; }).length, d=rows.some(function(r){ return r.heldDirect; });
+    var mixed=(all||rows).some(function(r){ return r.directOnly; });
+    return (n?" \u2020 "+n+(n===1?" scheme has":" schemes have")+" only a Direct plan: the figures are that plan's.":"")+
+      (d?" d Held in the Direct plan: the figures shown are the Regular plan's"+(mixed?".":", as for every fund of this table."):"");
+  };
+  window.planMark=function(r){ return r.directOnly?"\u2020":(r.heldDirect?"d":""); };
   function mfaRiskMatcher(table,perf){
     table=table||{};
     var dir=function(k){ return /\b(direct|dir)\b/i.test(k); }, by={};
@@ -26017,13 +26163,13 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
           if(bk.mcap)c+='<td>—</td><td>—</td><td>—</td><td>—</td>';
           if(bk.debt)c+='<td>—</td><td>—</td><td>—</td>';
           return c+'</tr>'; }
-        var line='<tr><td>'+r.name+(r.heldDirect?' <sup>d</sup>':'')+'</td><td style="text-align:center">'+isoToDMY(r.inception||'—')+'</td><td>'+(r.aum==null?'—':Math.round(r.aum).toLocaleString('en-IN'))+'</td>';
+        var line='<tr><td>'+r.name+(window.planMark(r)?' <sup>'+window.planMark(r)+'</sup>':'')+'</td><td style="text-align:center">'+isoToDMY(r.inception||'—')+'</td><td>'+(r.aum==null?'—':Math.round(r.aum).toLocaleString('en-IN'))+'</td>';
         cols.forEach(function(cc){var v=(r.r||{})[cc];line+='<td'+neg(v)+'>'+(v==null||isNaN(v)?'—':v.toFixed(2))+'</td>';});
         if(bk.mcap)['Large','Mid','Small','Others'].forEach(function(mk){var v=(r.mcap||{})[mk];line+='<td>'+(v==null||isNaN(v)?'—':v.toFixed(2))+'</td>';});
         if(bk.debt)['YTM','AvgMat','ModDur'].forEach(function(dk){var v=(r.debt||{})[dk];line+='<td>'+(v==null||isNaN(v)?'—':v.toFixed(2))+'</td>';});
         return line+'</tr>';
       }).join('');
-      html+='<div class="card"><h3>Performance Sheet — '+bk.key+(P.hasDirect?(' ('+(planDir?'Direct':'Regular')+' Plan)'):'')+'</h3><div class="sub">*Performance as on '+asOn+(P.hasDirect?(' · '+(planDir?'Direct':'Regular')+' Plan'):'')+'. Annualised for ≥1Y. Missing data shown as —.'+(bk.rows.some(function(r){ return r.heldDirect; })?' '+window.HELD_DIRECT_NOTE:'')+'</div>'+
+      html+='<div class="card"><h3>Performance Sheet — '+bk.key+(P.hasDirect?(' ('+(planDir?'Direct':'Regular')+' Plan)'):'')+'</h3><div class="sub">*Performance as on '+asOn+(P.hasDirect?(' · '+(planDir?'Direct':'Regular')+' Plan'):'')+'. Annualised for ≥1Y. Missing data shown as —.'+window.planNotes(bk.rows)+'</div>'+
         '<div style="overflow:auto;"><table class="cz pfw" style="font-size:11.5px;"><tr>'+head+'</tr>'+body+'</table></div></div>';
     });
     s.innerHTML=dlBar('perf')+html+'<div id="perf-proposed"></div>';
@@ -26356,7 +26502,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
        an exit-only stash would go stale (previous client's funds) rather than absent. */
     window.__MFA_DATA = null;
     if(!s) return;
-    var REF=window.REFDATA, MFR=REF.MF_RISK||{}, BM=REF.MF_BENCHMARKS||{};
+    var REF=window.REFDATA, MFR=ENGINE.riskOnFile(REF.MF_RISK), BM=REF.MF_BENCHMARKS||{};
     if(!model){
       s.innerHTML='<div class="card"><p style="font-family:Cambria;font-size:13px;color:#888;">Upload a base file to view MF Analysis.</p></div>';
       return;
@@ -26842,7 +26988,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
           name:h.name,
           cat:dispCat+(rrCat!==dispCat?' ('+rrCat+')':''),
           cmv:model.unit.t(cmv)+' '+model.unit.lab,
-          html:buildRationale(h,uni,bmKeys)
+          html:buildRationale(h,uni,ENGINE.fundRiskBenchmarks(h,rrCat,REF))
         };
 
         function col(v,m,hiGood,pct_){
@@ -27317,7 +27463,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       bks.forEach(function(bk){
         var pend=[];
         function flush(bench){
-          pend.forEach(function(fr){ if(fr.key && !idx[fr.key]) idx[fr.key]={row:fr,bench:bench||null,cols:bk.cols||[],bucket:bk.key}; });
+          pend.forEach(function(fr){ if(fr.key && !idx[fr.key]) idx[fr.key]={row:fr,bench:fr.indexFund?fr.ownBench:(bench||null),cols:bk.cols||[],bucket:bk.key}; });
           pend=[];
         }
         (bk.rows||[]).forEach(function(r){
@@ -28942,7 +29088,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
         + ' → ' + (whoB ? whoB + ' ' : '') + b.toFixed(2) + (suffix || '') + word + '</span>';
     };
     var eff = [];
-    var e1 = mark('highest overlap', sm.overlapBefore, sm.overlapAfter, true, '%'); if (e1) eff.push(e1);
+    var e1 = mark('highest overlap, including hybrid funds:', sm.overlapBefore, sm.overlapAfter, true, '%'); if (e1) eff.push(e1);
     /* KI-120: the before figure is the house that was largest before the plan (amcBeforeWho), the
        after figure the house that is largest after it (amcAfterWho). When they differ, each figure
        is named with its own house; when they are the same house it is named once. */
@@ -30482,12 +30628,26 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
       var idx={__src:_ERT}; Object.keys(_ERT).forEach(function(k){ var b=_stripPay(k); if(!b) return; if(!idx[b]||/\(g\)\s*$/i.test(k)) idx[b]=_ERT[k]; }); window.__ERT_BASE=idx; return idx; };
     var _ertLookup=function(k){ if(!k) return null; var r=_ERT[k]||_ERT[_ertNorm(k)]; if(r) return r; var b=_stripPay(_ertNorm(k)); return (b&&_ertBase()[b])||null; };
     var _ertByRaw=function(nm){ return _ertLookup(_ertNorm(nm).replace(/\s*[-–\s]+(regular|direct)\s*(plan\s*)?(growth|dividend|idcw\S*)?\s*$/i,'').trim()+'-Reg(G)'); };
+    /* CR-0036 round 2: the one lookup. A holding whose own name is a row of the file is priced from that row, and where that row lacks
+       the plan's ratio, from the row of the same scheme and plan under another option or spelling; never from another plan ("-Ret",
+       "-Inst", an unclaimed-amounts plan) or another scheme its name resembles. Only a name the file does not list takes the row
+       of the scheme it is matched to. */
+    var _samePlan=function(k){ return _ertNorm(String(k)).toLowerCase()
+      .replace(/\s*\((?:g|growth|b|bonus|d|div(?:idend)?|payout|(?:[a-z]{1,2}-)?idcw[^)]*|md|qd|hd|ad|dd|wd|fn)\)\s*$/,'')
+      .replace(/[\s-]+(?:reg|regular)(?:\s+plan)?$/,'').replace(/[^a-z0-9]+/g,' ').trim(); };
+    var _ertPlans=function(){ if(window.__ERT_PLANS&&window.__ERT_PLANS.src===_ERT) return window.__ERT_PLANS.idx;
+      var idx={}; Object.keys(_ERT).forEach(function(k){ var id='='+_samePlan(k), o=idx[id]||(idx[id]={r:null,d:null}); g=/\(g\)\s*$/i.test(k), e=_ERT[k]; if(e.r!=null&&(g||o.r==null)) o.r=e.r; if(e.d!=null&&(g||o.d==null)) o.d=e.d; });
+      window.__ERT_PLANS={src:_ERT,idx:idx}; return idx; };
+    var _ertRowFor=function(nm,key){ var own=function(k){ return Object.prototype.hasOwnProperty.call(_ERT,k)?_ERT[k]:null; }, m=own(nm)||own(_ertNorm(nm));
+      if(!m) return key?_ertLookup(key):_ertByRaw(nm);
+      var al=_ertPlans()['='+_samePlan(nm)]||{}; return {r:m.r!=null?m.r:al.r, d:m.d!=null?m.d:al.d}; };
     function getER(sc){
       /* Sovereign Gold Bonds carry no expense ratio */
       if(/sovereign gold bond|\bsgb/i.test((sc.name||'').toLowerCase())) return 0;
       if(OVR[sc.name]!=null) return OVR[sc.name];
-      if(sc.perfSrc==='MF'||sc.perfSrc==='SIF'){
-        var row=sc.perfKey?_ertLookup(sc.perfKey):_ertByRaw(String(sc.name||''));
+      /* a mutual fund the data does not know has no fee-free rule: its own row of the file, or NA */
+      if(sc.perfSrc==='MF'||sc.perfSrc==='SIF'||(!sc.perfSrc&&sc.mf)){
+        var row=_ertRowFor(String(sc.name||''),sc.perfKey);
         var v=row?((ENGINE.heldDirect(sc.name)&&!(sc.perfKey&&ENGINE.heldDirect(sc.perfKey)))?row.d:row.r):null;
         return v!=null?v:null;
       }
@@ -30504,7 +30664,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     var sm={};
     (hlds||[]).forEach(function(h){
       var k=h.name;
-      if(!sm[k]) sm[k]={name:k,cmv:0,cat:h.category||'',perfKey:h.perfKey||null,perfSrc:h.perfSrc||null,directEq:!!(h.directEquity||h.heldShare)};
+      if(!sm[k]) sm[k]={name:k,cmv:0,cat:h.category||'',perfKey:h.perfKey||null,perfSrc:h.perfSrc||null,directEq:!!(h.directEquity||h.heldShare),mf:!!h.mfBook};
       sm[k].cmv+=(+h.cmvCr||0);
     });
     var list=Object.keys(sm).map(function(k){ sm[k].er=getER(sm[k]); return sm[k]; });
@@ -30539,7 +30699,8 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     var _view=costBook(viewHoldings, totalCMV);
     var schemes=_view.schemes, wtdSum=_view.wtdSum, covCMV=_view.covCMV;
     /* full-portfolio weighted cost (independent of the distributor filter) for IPS + other consumers */
-    var fullWtd = selDist ? costBook(_allHoldings, fullCMV).wtdSum : wtdSum;
+    /* null, never 0, when no scheme has a ratio: the IPS Portfolio Cost row and the CIO pages then print no cost */
+    var _full = selDist ? costBook(_allHoldings, fullCMV) : _view, fullWtd = _full.covCMV>0 ? _full.wtdSum : null;
     try{ window.__PORT_COST_FULL=fullWtd; }catch(e){}
     try{ window.__COST_DATA={schemes:schemes,wtdSum:wtdSum,totalCMV:totalCMV,covCMV:covCMV,dist:selDist||null,fullWtdSum:fullWtd}; }catch(e){}
     try{ if(CIO_DRAWN) setTimeout(function(){ try{ renderCio(); }catch(e){} },0); }catch(e){}   /* CR-0020 (W-206) */

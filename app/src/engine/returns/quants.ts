@@ -36,7 +36,7 @@
 //     with Nifty 500 (the overlap engine's piece, A27).
 //   - The fund's benchmark (PERF-06, PERF-07): its group's single benchmark row; with several, the row the
 //     performance table names for the fund's category (ownBenchmarkName, CR-0036: the one map); else none, "benchmark not
-//     identified". A fund and a benchmark of different as-on dates are not compared: "dates differ".
+//     identified". An index fund or ETF: its own index, or none (engine/returns/own-index.ts). A fund and a benchmark of different as-on dates are not compared: "dates differ".
 //   - Direct equity's share of equity (PERF-10): the direct-equity holdings' value over the value of the holdings of
 //     asset class Equity together with the direct-equity holdings (the base is a default awaiting the owner).
 // Pure: the performance result, the holdings and the risk table are arguments.
@@ -52,6 +52,7 @@ import { missing, present } from '../value.ts';
 import { isIncluded } from '../aggregate/totals.ts';
 import { inMfBook } from '../aggregate/amc.ts';
 import { benchKey, ownBenchmarkName } from './performance.ts';
+import { OWN_INDEX_NOT_ON_FILE } from './own-index.ts';
 import { dayToIso } from '../dates.ts';
 
 /** One fund's 3Y risk block as MF_RISK holds it (percent numbers for alpha, SD and downside capture; ratios else). */
@@ -108,12 +109,14 @@ function sumValues(values: readonly Value<number>[], what: string): Value<number
 export const BENCH_DATES_DIFFER = 'dates differ: the fund\'s returns and the benchmark\'s are of different as-on dates';
 
 /** The benchmark of one fund in its group (see the header). */
-function fundBenchmark(group: PerfGroup, category: string | null, bucket: PerfBucket, fundName: string): QuantsFundBenchmark {
+function fundBenchmark(group: PerfGroup, category: string | null, bucket: PerfBucket, fund: FundRow): QuantsFundBenchmark {
   const rows = group.benchmarks;
-  let row = rows.length === 1 ? rows[0]! : null;
-  if (rows.length === 0) return { name: null, why: 'benchmark not identified: the performance table names no benchmark row for the group' };
+  // CR-0036 (item 4): an index fund or ETF is read against its own index, or against none
+  let row = fund.indexFund ? fund.bench ?? null : rows.length === 1 ? rows[0]! : null;
+  if (fund.indexFund && row === null) return { name: null, why: OWN_INDEX_NOT_ON_FILE };
+  if (row === null && rows.length === 0) return { name: null, why: 'benchmark not identified: the performance table names no benchmark row for the group' };
   if (row === null) {
-    const own = category === null ? null : ownBenchmarkName(bucket.key, category, fundName); // CR-0036: the one benchmark map
+    const own = category === null ? null : ownBenchmarkName(bucket.key, category, fund.name); // CR-0036: the one benchmark map
     const want = own === null ? null : benchKey(own);
     row = want === null ? null : rows.find((b) => benchKey(b.name) === want) ?? null;
     // a default awaiting the owner: several rows and none named by the benchmark table for the category
@@ -248,7 +251,7 @@ export function portfolioQuants(
         const mixed = row.holdingIds.some((id) => { const p = reads[id]?.plan; return p === 'direct' || p === 'direct-no-record'; });
         if (!mixed) {
           const cat = categoryOf(ids, byId);
-          add(regularKey, row.name, ids, row.key === null ? regularKey : schemeOf(ids, regularKey), row.key === null ? 'unmatched' : 'regular', () => ({ r: tenorsOf(row), asOn: bucket.asOn, benchmark: fundBenchmark(g, cat.category, bucket, row.name) }));
+          add(regularKey, row.name, ids, row.key === null ? regularKey : schemeOf(ids, regularKey), row.key === null ? 'unmatched' : 'regular', () => ({ r: tenorsOf(row), asOn: bucket.asOn, benchmark: fundBenchmark(g, cat.category, bucket, row) }));
           continue;
         }
         /* the row holds a Direct-plan holding: each plan is its own fund, read at its own figures */
@@ -257,13 +260,13 @@ export function portfolioQuants(
           const pr = reads[id];
           let key = regularKey;
           let plan: QuantsFund['plan'] = row.key === null ? 'unmatched' : 'regular';
-          let make = (pids: readonly HoldingId[]): ReturnType<typeof noRecord> => ({ r: tenorsOf(row), asOn: bucket.asOn, benchmark: fundBenchmark(g, categoryOf(pids, byId).category, bucket, row.name) });
+          let make = (pids: readonly HoldingId[]): ReturnType<typeof noRecord> => ({ r: tenorsOf(row), asOn: bucket.asOn, benchmark: fundBenchmark(g, categoryOf(pids, byId).category, bucket, row) });
           if (pr?.plan === 'direct') {
             const d = directRowOf(bucket.key, pr.key, id);
             if (d) {
               key = pr.key;
               plan = 'direct';
-              make = (pids) => ({ r: tenorsOf(d.row), asOn: d.b.asOn, benchmark: fundBenchmark(d.g, categoryOf(pids, byId).category, d.b, d.row.name) });
+              make = (pids) => ({ r: tenorsOf(d.row), asOn: d.b.asOn, benchmark: fundBenchmark(d.g, categoryOf(pids, byId).category, d.b, d.row) });
             } else {
               key = `direct-no-record:${regularKey}`;
               plan = 'direct-no-record';

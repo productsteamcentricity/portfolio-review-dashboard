@@ -41,6 +41,7 @@ import type { ClientId, HoldingId } from '../../model/ids.ts';
 import type { ScopeKey } from '../../model/scope.ts';
 import type { FundHoldingInput, FundReturnSource, FundWeightedResult } from './portfolio-returns.ts';
 import { weightedFundReturn } from './portfolio-returns.ts';
+import { isIndexFund, ownIndexKey } from './own-index.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import { dayToYmd, formatDay, parseDayText, ymdToDay } from '../dates.ts';
@@ -137,6 +138,9 @@ export type FundRow = {
    * reading that compares the fund uses this row, never another member's of its group; absent when the map names none or no
    * series carries it. */
   bench?: BenchRow;
+  /** CR-0036 (item 4): an index fund or ETF of the equity, hybrid or debt tables: its `bench` is its own index's row, absent when
+   * that index's returns are not on file; never its category's. */
+  indexFund?: true;
   /** CR-0036 (item 6): the fund's 3Y return, else its 1Y, less the same tenor of its own category's benchmark, both of this
    * table; absent when the category names none or a figure is missing. */
   excess?: { pct: number; tenor: '3Y' | '1Y'; bench: string };
@@ -450,6 +454,13 @@ function benchRow(name: string, cols: readonly Tenor[], bench: ReturnType<typeof
   return any ? { name: rec.name ?? name, r } : null;
 }
 
+/** An index fund's own index as a benchmark row (engine/returns/own-index.ts); an equity table's only: the index table names
+ * no debt index fund's index. */
+function ownIndexRow(schemeName: string, bucket: BucketKey, cols: readonly Tenor[], bench: ReturnType<typeof benchOf>): BenchRow | null {
+  const key = bucket === 'Equity MF' && bench.book ? ownIndexKey(schemeName, bench.book) : null;
+  return key === null ? null : benchRow(bench.book![key]!.name!, cols, bench);
+}
+
 function fundRow(name: string, key: string | null, record: PerfRecord | null, cols: readonly Tenor[], plan: Plan, source: string, ids: HoldingId[], priceDay?: PriceDay): FundRow {
   const r: FundRow['r'] = {};
   for (const c of cols) r[c] = record ? num(record.r?.[c], 'pct', `no ${c} return in ${source}`, source) : NO_FIGURE(key ? `no ${c} return in ${source}` : 'the holding is not matched to reference data');
@@ -615,6 +626,7 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
           if (own.ownAsOn) row.ownAsOn = own.ownAsOn;
         }
         if (heldDirect) row.heldDirect = true;
+        if (mfBucket && bucket !== 'Commodity MF' && isIndexFund(x.h.categoryLabel, x.h.instrumentName)) row.indexFund = true;
         seen.set(dedup, row);
         const cluster = clusters.get(anchor);
         if (cluster) cluster.push(row);
@@ -654,8 +666,8 @@ function buildBucket(bucket: BucketKey, routed: readonly Routed[], s: Performanc
         for (const x of byCat.get(c)!) {
           const row = seen.get(x.key ?? `name:${x.h.instrumentName}`);
           if (!row || row.bench) continue;
-          const bn = memberBench(m, x.h.instrumentName);
-          const b = bn === undefined ? null : benchRow(bn, cols, bench);
+          const bn = row.indexFund ? undefined : memberBench(m, x.h.instrumentName);
+          const b = row.indexFund ? ownIndexRow(x.h.instrumentName, bucket, cols, bench) : bn === undefined ? null : benchRow(bn, cols, bench);
           if (!b) continue;
           row.bench = b;
           if (row.ownAsOn) continue; // CR-0018: a row of another date is not set against the table's benchmark

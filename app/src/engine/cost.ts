@@ -16,6 +16,7 @@
 
 import type { Holding } from '../model/holding.ts';
 import { isDirectKey } from './match/rekey.ts';
+import { isMutualFundHolding } from './classify/mutual-fund.ts';
 
 export type CostPlan = 'regular' | 'direct';
 export type CostGroupKey = 'MF' | 'SIF' | 'PMS' | 'AIF' | 'Other';
@@ -92,8 +93,12 @@ export function costGroupOf(h: Holding): Exclude<CostGroupKey, 'Other'> | null {
   return ref.productClass === 'MF' || ref.productClass === 'SIF' || ref.productClass === 'PMS' || ref.productClass === 'AIF' ? ref.productClass : null;
 }
 
-/** Each scheme's ratio is looked up in the Expense Ratio file as the live page does (_ertLookup, _ertByRaw). */
-export function erLookup(table: ErTable): { byKey(k: string): ErRow | null; byName(name: string): ErRow | null } {
+/** Each scheme's ratio is looked up in the Expense Ratio file as the live page does (_ertRowFor, _ertLookup, _ertByRaw).
+ * `rowFor` is the one lookup (CR-0036, round 2): a holding whose own name is a row of the file is priced from that row, and where
+ * that row lacks a plan's ratio, from the row of the same scheme and plan under another option or spelling (samePlan: "HSBC Liquid
+ * Fund-Reg(W-IDCW)" is "HSBC Liquid Fund(G)"); never from another plan ("-Ret", "-Inst", an unclaimed-amounts plan) or another
+ * scheme its name resembles. Only a name the file does not list takes the row of the scheme it is matched to. */
+export function erLookup(table: ErTable): { byKey(k: string): ErRow | null; byName(name: string): ErRow | null; rowFor(name: string, key: string | null | undefined): ErRow | null } {
   const norm = (k: string): string => k.replace(/Fund of Funds/gi, 'FoF').replace(/Fund of Fund/gi, 'FoF');
   const stripPay = (k: string): string => String(k).replace(/\s*\((?:G|B|D|IDCW[^)]*|MD|QD|HD|AD|DD|WD|FN|Growth|Bonus|Div(?:idend)?|Payout|Reinv[^)]*)\)\s*$/i, '').trim().toLowerCase();
   let base: Map<string, ErRow> | null = null;
@@ -119,17 +124,38 @@ export function erLookup(table: ErTable): { byKey(k: string): ErRow | null; byNa
     const rn = norm(name).replace(/\s*[-–\s]+(regular|direct)\s*(plan\s*)?(growth|dividend|idcw\S*)?\s*$/i, '').trim();
     return byKey(`${rn}-Reg(G)`);
   };
-  return { byKey, byName };
+  const samePlan = (k: string): string => norm(k).toLowerCase()
+    .replace(/\s*\((?:g|growth|b|bonus|d|div(?:idend)?|payout|(?:[a-z]{1,2}-)?idcw[^)]*|md|qd|hd|ad|dd|wd|fn)\)\s*$/, '')
+    .replace(/[\s-]+(?:reg|regular)(?:\s+plan)?$/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  let plans: Map<string, ErRow> | null = null;
+  const planIndex = (): Map<string, ErRow> => {
+    if (plans) return plans;
+    plans = new Map();
+    for (const k of Object.keys(table)) {
+      // the growth option's row first, as the file's base row (baseIndex)
+      const id = samePlan(k), row = table[k] as ErRow, at = plans.get(id), g = /\(g\)\s*$/i.test(k);
+      plans.set(id, g ? { r: row.r ?? at?.r ?? null, d: row.d ?? at?.d ?? null } : { r: at?.r ?? row.r, d: at?.d ?? row.d });
+    }
+    return plans;
+  };
+  const rowFor = (name: string, key: string | null | undefined): ErRow | null => {
+    const mine = own(name) ?? own(norm(name));
+    if (!mine) return key ? byKey(key) : byName(name);
+    const alias = planIndex().get(samePlan(name));
+    return { r: mine.r ?? alias?.r ?? null, d: mine.d ?? alias?.d ?? null };
+  };
+  return { byKey, byName, rowFor };
 }
 
-type Raw = { name: string; cmv: number; category: string; group: CostGroupKey; key: string | null; directEq: boolean };
+type Raw = { name: string; cmv: number; category: string; group: CostGroupKey; key: string | null; directEq: boolean; /** a mutual fund by its product (classify/mutual-fund.ts) */ mf: boolean };
 
 function ratioOf(sc: Raw, overrides: CostChoice['overrides'], er: ReturnType<typeof erLookup> | null): { er: number | null; source: ErSource; edited: boolean } {
   if (/sovereign gold bond|\bsgb/i.test(sc.name.toLowerCase())) return { er: 0, source: 'sgb', edited: false };
   const o = Object.prototype.hasOwnProperty.call(overrides, sc.name) ? overrides[sc.name] : undefined;
   if (o != null) return { er: o, source: 'analyst', edited: true };
-  if (sc.group === 'MF' || sc.group === 'SIF') {
-    const row = er === null ? null : sc.key ? er.byKey(sc.key) : er.byName(sc.name);
+  // a mutual fund the data does not know has no fee-free rule: its own row of the file, or NA
+  if (sc.group === 'MF' || sc.group === 'SIF' || (sc.group === 'Other' && sc.mf)) {
+    const row = er === null ? null : er.rowFor(sc.name, sc.key);
     const v = row ? (heldPlanOf(sc.name) === 'direct' && !(sc.key && isDirectKey(sc.key)) ? row.d : row.r) : null;
     return v != null ? { er: v, source: 'er-file', edited: false } : { er: null, source: 'none', edited: false };
   }
@@ -152,7 +178,7 @@ function schemesOf(holdings: readonly Holding[], tcmv: number, overrides: CostCh
     let sc = map.get(k);
     if (!sc) {
       const group = costGroupOf(h);
-      sc = { name: k, cmv: 0, category: h.categoryLabel ?? '', group: group ?? 'Other', key: group ? (h.instrument?.vendorKey ?? null) : null, directEq: h.instrument?.productClass === 'EQUITY' };
+      sc = { name: k, cmv: 0, category: h.categoryLabel ?? '', group: group ?? 'Other', key: group ? (h.instrument?.vendorKey ?? null) : null, directEq: h.instrument?.productClass === 'EQUITY', mf: isMutualFundHolding(h) };
       map.set(k, sc);
     }
     sc.cmv += cmvOf(h);

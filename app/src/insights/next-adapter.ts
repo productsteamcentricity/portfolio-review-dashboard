@@ -187,7 +187,7 @@ function terOf(h: Holding, product: Value<ProductKind>, er: ReturnType<typeof er
     return { regular: m, direct: m };
   }
   const key = h.instrument?.vendorKey;
-  const row = key ? er.byKey(key) : er.byName(h.instrumentName);
+  const row = er.rowFor(h.instrumentName, key);
   const prov: Provenance = { sources: ['MF_ER_TABLE'], method: `${METHOD} the Expense Ratio file (engine/cost.ts erLookup), base ratio in basis points` };
   if (input.erAsOf) prov.asOf = input.erAsOf;
   const one = (x: number | null | undefined, plan: string): Value<number> => (typeof x === 'number' && Number.isFinite(x)

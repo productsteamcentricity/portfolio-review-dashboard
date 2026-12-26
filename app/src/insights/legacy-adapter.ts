@@ -23,6 +23,7 @@ import { companyIdentity, namesNoCompany, type StockIndex } from '../engine/look
 import { isHedgedScheme } from '../engine/lookthrough/hybrid.ts';
 import { isDirectKey } from '../engine/match/rekey.ts';
 import { nameKey } from '../engine/match/normalize.ts';
+import { OWN_INDEX_NOT_ON_FILE } from '../engine/returns/own-index.ts';
 import { namesBenchmarkFor, ownBenchmarkName, type BucketKey } from '../engine/returns/performance.ts';
 import { ARBITRAGE_CLASSES, allocationBasisOf, allocationShares, IPS_CLASSES, ipsDeviation, isArbitrageFund, parseIpsRange, type ArbitrageFund, type HybridSplit } from '../engine/ips.ts';
 import { fnv1a64, idFactory, keyOf } from '../engine/ids.ts';
@@ -311,7 +312,7 @@ function terOf(h: Any, product: Value<ProductKind>, er: ReturnType<typeof erLook
     return { regular: m, direct: m };
   }
   if (er === null) { const m = gap(STATUS.NOT_AVAILABLE, 'the page carries no Expense Ratio file'); return { regular: m, direct: m }; }
-  const row = h.perfKey ? er.byKey(String(h.perfKey)) : er.byName(String(h.name));
+  const row = er.rowFor(String(h.name), h.perfKey ? String(h.perfKey) : null);
   const prov: Provenance = { sources: ['MF_ER_TABLE'], method: 'insights legacy adapter: the Expense Ratio file (engine/cost.ts erLookup), base ratio in basis points' };
   if (input.erAsOf) prov.asOf = input.erAsOf;
   const one = (x: number | null | undefined, plan: string): Value<number> => (typeof x === 'number' && Number.isFinite(x)
@@ -367,7 +368,9 @@ function perfOfFund(hs: Any[], ix: PerfIndex): FundFact['perf'] {
   // W-235 (CP-02): a fund is read against a benchmark only where the new dashboard's performance table names one for its
   // category (engine/returns/performance.ts namesBenchmarkFor, imported); the current sheet's category fallback row
   // (07_engine.js resolveBench) is no benchmark of the fund's own, so the reading is not made, and the reason is named
-  if (!namesBenchmarkFor(best.hit!.bucket, cat ?? 'Other')) benchWhy = 'benchmark not identified: the performance table names no benchmark row for the group';
+  // CR-0036 (item 4): an index fund or ETF is read against its own index's row (07_engine.js ownIndexOf), or against none
+  if (r.indexFund) { bench = r.ownBench ?? null; if (!bench) benchWhy = OWN_INDEX_NOT_ON_FILE; }
+  else if (!namesBenchmarkFor(best.hit!.bucket, cat ?? 'Other')) benchWhy = 'benchmark not identified: the performance table names no benchmark row for the group';
   else if (bs.length === 1) bench = bs[0];
   else if (bs.length === 0) benchWhy = 'benchmark not identified: the performance sheet names no benchmark row for the group';
   else {
@@ -766,8 +769,8 @@ function costOf(input: LegacyFactsInput, rows: Any[]): IpsCostFact | null {
     if (analyst) { disclosedBp += s.er * wt * 1e4; disclosedCr += cr; groups.add(s.perfSrc); continue; }
     if (s.perfSrc === 'PMS' && s.er === 0.015) { assumed.PMS.cr += cr; assumed.PMS.bp += s.er * wt * 1e4; continue; }
     if ((s.perfSrc === 'AIF' || s.perfSrc === 'Other') && s.er === 0.025) { assumed.AIF.cr += cr; assumed.AIF.bp += s.er * wt * 1e4; continue; }
-    const row = er ? (/* the section's own lookup key */ er.byKey(rows.find((h) => String(h.name) === name)?.perfKey ?? '') ?? er.byName(name)) : null;
     const key = rows.find((h) => String(h.name) === name)?.perfKey;
+    const row = er ? er.rowFor(name, key ? String(key) : null) : null; // the section's own lookup
     const file = row ? (heldPlanOf(name) === 'direct' && !(key && isDirectKey(String(key))) ? row.d : row.r) : null;
     if (typeof file === 'number' && Math.abs(file - s.er) < 1e-12) { disclosedBp += s.er * wt * 1e4; disclosedCr += cr; groups.add(s.perfSrc); continue; }
     return null;

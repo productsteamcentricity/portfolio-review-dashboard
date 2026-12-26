@@ -25,64 +25,12 @@
 import type { CioTest, Stage2Caveat } from '../finding.ts';
 import { evidenceClassOf } from '../finding.ts';
 import type { FundFact, IndexPeerLine, IndexReturnLine, PortfolioFacts } from '../facts.ts';
+import { factorWordsOf, indexOfScheme, nameWords } from '../../engine/returns/own-index.ts';
 import { STAGE2_DEFAULTS } from '../defaults.ts';
 import { draft } from '../draft.ts';
 import { absent, asOfOf, bookOf, byValueThenKey, clean, derived, fundCr, fundRow, missingFact, RUPEES_PER_CR, rupeeTest, val } from '../shared.ts';
 
-/** Words of a name, lower case, letters and digits apart ("Midcap150" -> "midcap 150"), "&" as "and". */
-export function nameWords(s: string): string[] {
-  return s.toLowerCase().replace(/&/g, ' and ').replace(/([a-z])(\d)/g, '$1 $2').replace(/(\d)([a-z])/g, '$1 $2').split(/[^a-z0-9]+/).filter((w) => w !== '');
-}
-const INDEX_WORDS_DROPPED = new Set(['tri', 'index']);
-const indexWords = (name: string): string[] => nameWords(name).filter((w) => !INDEX_WORDS_DROPPED.has(w));
-const containsRun = (hay: readonly string[], run: readonly string[]): boolean => {
-  if (run.length === 0 || run.length > hay.length) return false;
-  for (let i = 0; i + run.length <= hay.length; i++) if (run.every((w, j) => hay[i + j] === w)) return true;
-  return false;
-};
-
-/** W-217 (V-198 finding 7): the factor and strategy words of the table, derived from its own index names, never a list
- * of ours: each word (not a number) an index name adds to a broader index name of the same table ("Nifty200 Value 30" adds
- * "value" to "NIFTY 200"; "Nifty100 Low Volatility 30" adds "low" and "volatility"; "Nifty Financial Services Ex-Bank" adds
- * "ex" and "bank"). */
-const FACTOR_CACHE = new WeakMap<readonly IndexReturnLine[], Set<string>>();
-export function factorWordsOf(indexes: readonly IndexReturnLine[]): Set<string> {
-  const hit = FACTOR_CACHE.get(indexes);
-  if (hit) return hit;
-  const ws = indexes.map((x) => indexWords(x.name));
-  const out = new Set<string>();
-  for (const a of ws) for (const b of ws) {
-    if (b.length === 0 || b.length >= a.length) continue;
-    const at = runAt(a, b);
-    if (at < 0) continue;
-    for (const w of [...a.slice(0, at), ...a.slice(at + b.length)]) if (!/^\d+$/.test(w)) out.add(w);
-  }
-  FACTOR_CACHE.set(indexes, out);
-  return out;
-}
-const runAt = (hay: readonly string[], run: readonly string[]): number => {
-  for (let i = 0; i + run.length <= hay.length; i++) if (run.every((w, j) => hay[i + j] === w)) return i;
-  return -1;
-};
-
-/** The index a scheme follows, from its name, or why none is identified. W-217: a scheme whose name, after its index's
- * words, carries a factor or strategy word of the table that its matched index lacks ("Nifty Midcap150 Value 50" against
- * "Nifty Midcap 150") follows an index the table does not hold: a named gap, never the parent index. */
-export function indexOfScheme(name: string, indexes: readonly IndexReturnLine[]): { index: IndexReturnLine } | { why: 'index-not-identified' | 'index-ambiguous' | 'index-factor-not-in-table' } {
-  const hay = nameWords(name);
-  const hits = indexes.map((x) => ({ x, w: indexWords(x.name) })).filter((h) => containsRun(hay, h.w));
-  if (hits.length === 0) return { why: 'index-not-identified' };
-  const longest = Math.max(...hits.map((h) => h.w.length));
-  const top = hits.filter((h) => h.w.length === longest);
-  const distinct = [...new Map(top.map((h) => [h.w.join(' '), h])).values()];
-  if (distinct.length > 1) return { why: 'index-ambiguous' };
-  const run = distinct[0]!.w;
-  const factors = factorWordsOf(indexes);
-  if (hay.slice(runAt(hay, run) + run.length).some((w) => factors.has(w) && !run.includes(w))) return { why: 'index-factor-not-in-table' };
-  // the same index listed twice (a total return line and a price line): the total return line
-  const tri = top.find((h) => h.x.totalReturn) ?? top[0]!;
-  return { index: tri.x };
-}
+export { factorWordsOf, indexOfScheme, nameWords };
 
 const CASH = /liquid|overnight|money\s*market|arbitrage/i;
 const FOF = /\bfofs?\b|fund\s+of\s+funds?\b/i;

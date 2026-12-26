@@ -106,7 +106,7 @@ export function aiaEffect(P: AiaResult): AiaEffect[] {
     const better = b < a - 0.005, worse = b > a + 0.005;
     out.push({ tone: worse ? 'worse' : better ? 'better' : 'same', text: `${label} ${whoA ? `${whoA} ` : ''}${a.toFixed(2)}% → ${whoB ? `${whoB} ` : ''}${b.toFixed(2)}%${worse ? ' (worse)' : better ? '' : ' (unchanged)'}` });
   };
-  mark('highest overlap', sm.overlapBefore, sm.overlapAfter);
+  mark('highest overlap, including hybrid funds:', sm.overlapBefore, sm.overlapAfter);
   const bw = sm.amcBeforeWho, aw = sm.amcAfterWho;
   if (bw && aw && bw !== aw) mark('largest AMC', sm.amcBefore, sm.amcAfter, bw, aw);
   else mark(`largest AMC${aw ? ` (${aw})` : ''}`, sm.amcBefore, sm.amcAfter);

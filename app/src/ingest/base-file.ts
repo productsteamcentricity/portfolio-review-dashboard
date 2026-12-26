@@ -94,9 +94,13 @@ export type {
 } from '../model/base-file.ts';
 
 /** CR-0036: the merged folios' XIRR and benchmark XIRR, with the rate their contribution uses when they state no one XIRR. */
-function foldedReturns<M extends { cmv: Value<number>; xirr: Value<number>; bmXirr: Value<number> }>(members: M[], prov: Provenance): Pick<Holding, 'xirr' | 'bmXirr' | 'contributionRate'> {
+function foldedReturns<M extends { cmv: Value<number>; xirr: Value<number>; bmXirr: Value<number> }>(members: M[], prov: Provenance): Pick<Holding, 'xirr' | 'bmXirr' | 'contributionRate' | 'folioRates'> {
   const x = mergedXirr(members, (m) => m.xirr, prov);
-  return { xirr: x.value, bmXirr: mergedXirr(members, (m) => m.bmXirr, prov).value, ...(x.value.kind === 'missing' && x.rate.kind === 'value' ? { contributionRate: x.rate } : {}) };
+  const b = mergedXirr(members, (m) => m.bmXirr, prov);
+  const of = (v: Value<number>): number | null => (v.kind === 'value' ? v.v : null);
+  const split = (x.value.kind === 'missing' && x.rate.kind === 'value') || (b.value.kind === 'missing' && b.rate.kind === 'value');
+  return { xirr: x.value, bmXirr: b.value, ...(x.value.kind === 'missing' && x.rate.kind === 'value' ? { contributionRate: x.rate } : {}),
+    ...(split ? { folioRates: members.map((m) => ({ xirr: of(m.xirr), bmXirr: of(m.bmXirr) })) } : {}) };
 }
 
 const has = (h: string, s: string): boolean => h.indexOf(s) >= 0;

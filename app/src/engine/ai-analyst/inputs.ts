@@ -19,6 +19,7 @@ import { holdingClass, parseProductClassRules } from '../match/product-class.ts'
 import rawRules from '../../../../data/refdata/PRODUCT_CLASS_RULES.json' with { type: 'json' };
 import { FUNDS_FILE } from '../returns/pack-sources.ts';
 import { formatAmount } from './text.ts';
+import { riskOnFile } from '../risk-on-file.ts';
 
 const RULES = parseProductClassRules(rawRules);
 
@@ -53,6 +54,7 @@ export function aiaHoldingOf(h: Holding, client: string, houseNames: ReadonlyMap
   return {
     id: h.id, name: h.instrumentName, client, perfKey: h.instrument?.vendorKey ?? null, cmvCr: cmv, invCr: inv,
     glCr: inv === null ? 0 : cmv - inv, xirrFrac: xirr, bmxirrFrac: bm,
+    ...(h.folioRates ? { folioRates: h.folioRates.map((r) => ({ x: r.xirr === null ? null : r.xirr / 100, b: r.bmXirr === null ? null : r.bmXirr / 100 })) } : {}),
     amcDisplay: (key && houseNames.get(key)) || amcDisplay(h.amcLabel ?? ''), amcKey: key, mfBook: inMfBook(h),
     product: h.product, asset: h.assetClass ?? h.assetLabel ?? '', category: h.categoryLabel ?? '',
     // M1 (V-185): a share held directly is its own class, never a destination for a fund's money (the live page leaves it
@@ -159,7 +161,7 @@ export function aiaRefsOf(blocks: { MF_PERF: unknown; MF_RISK: unknown; FUND_MGR
   return {
     FUND_RANKS: ranks?.ranks ?? {},
     FUND_RANKS_META: ranks ? { cycle: ranks.cycle, listed: ranks.listed, ranked: ranks.ranked } : null,
-    MF_PERF: obj(blocks.MF_PERF), MF_RISK: obj(blocks.MF_RISK), FUND_MGR: obj(blocks.FUND_MGR),
+    MF_PERF: obj(blocks.MF_PERF), MF_RISK: riskOnFile(obj(blocks.MF_RISK)) as AiaRefs['MF_RISK'], FUND_MGR: obj(blocks.FUND_MGR),
     FUND_MGR_META: isObj(blocks.FUND_MGR_META) ? (blocks.FUND_MGR_META as { asOf?: string }) : null,
     vintages,
   };

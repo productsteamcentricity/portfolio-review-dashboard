@@ -15,6 +15,8 @@
 
 import { isMutualFundHolding } from './classify/mutual-fund.ts';
 import { normalizeV2 } from './match/normalize.ts';
+import { isIndexFund, nameWords, ownIndexKey } from './returns/own-index.ts';
+import { riskOnFile } from './risk-on-file.ts';
 import type { Holding } from '../model/holding.ts';
 import perf from '../config/performance.json' with { type: 'json' };
 
@@ -34,6 +36,8 @@ export type MfaInput = {
   holdings: readonly Holding[];
   risk: MfRiskTable | null;
   benchmarks: MfBenchTable | null;
+  /** The index returns table (BENCH_RET), for its names: an index fund is set against its own index only (CR-0036, item 4). */
+  benchRet?: Readonly<Record<string, { name?: string } | undefined>> | null;
   inception: InceptionTable | null;
   /** The risk ratios' date as the live page writes it ("30 Nov 2026"): DATA_DATES.risk, else .performance, else the as-on. */
   riskDate: string;
@@ -426,9 +430,18 @@ export function mfaFundOf(r: MfaResult, name: string): { fund: MfaFund; uni: Uni
 
 type Row = { h: Holding; name: string; cmv: number | null; holdings: number; rd: RiskRecord; dispCat: string; rrCat: string; age: AgeStatus };
 
+/** The benchmarks a fund's sentences are set against: its category's, and for an index fund or ETF its own index only, where the
+ * risk data holds it (CR-0036, item 4). */
+function ownBenchmarks(r: Row, category: readonly MfaBenchmark[], inp: MfaInput): readonly MfaBenchmark[] {
+  if (!isIndexFund(r.h.categoryLabel, r.name)) return category;
+  const key = inp.benchRet ? ownIndexKey(r.name, inp.benchRet) : null;
+  const words = key === null ? null : nameWords(inp.benchRet![key]!.name!).join(' ');
+  return Object.keys(inp.benchmarks ?? {}).filter((k) => nameWords(k).join(' ') === words).map((k) => ({ key: k, ...(inp.benchmarks![k] ?? {}) }));
+}
+
 /** The MF Analysis of the book. */
 export function mfAnalysis(inp: MfaInput): MfaResult {
-  const table = inp.risk ?? {};
+  const table = riskOnFile(inp.risk ?? {});
   const match = riskMatcher(table);
   const uniData = universeOf(table);
   const bmTable = inp.benchmarks ?? {};
@@ -474,7 +487,7 @@ export function mfAnalysis(inp: MfaInput): MfaResult {
     const benchmarks: MfaBenchmark[] = riskBenchmarks(rrCat).map((key) => ({ key, ...(bmTable[key] ?? {}) }));
     const funds: MfaFund[] = fr.map((r) => {
       const verdict = verdictOf(r.rd, uni);
-      return { name: r.name, cmv: r.cmv, holdings: r.holdings, dispCat, rrCat: r.rrCat, age: r.age, rd: r.rd, verdict, rationale: rationaleOf(r.name, rrCat, r.rd, uni, benchmarks, inp.riskDate, verdict, r.age) };
+      return { name: r.name, cmv: r.cmv, holdings: r.holdings, dispCat, rrCat: r.rrCat, age: r.age, rd: r.rd, verdict, rationale: rationaleOf(r.name, rrCat, r.rd, uni, ownBenchmarks(r, benchmarks, inp), inp.riskDate, verdict, r.age) };
     });
     return { dispCat, rrCat, uni, benchmarks, funds, cmv: fr.reduce((a, r) => a + (r.cmv ?? 0), 0), holdings: fr.reduce((a, r) => a + r.holdings, 0) };
   });

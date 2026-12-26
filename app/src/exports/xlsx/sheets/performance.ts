@@ -26,7 +26,7 @@ import { STATUS } from '../../../model/status.ts';
 import { WEIGHTED_TENORS } from '../../../engine/returns/performance.ts';
 import { footnoteOf, TENOR_KEY, WEIGHTED_RETURN_LABEL } from '../../../engine/returns/portfolio-returns.ts';
 import type { PerformanceWithPack } from '../../../data/performance-sources.ts';
-import { DIRECT_HOLDING_NOTE, footnoteText, packNotes, scopeName, withoutClientNote } from '../../../views/performance.ts';
+import { directHoldingNote, footnoteText, packNotes, scopeName, withoutClientNote } from '../../../views/performance.ts';
 
 const TENORS: readonly Tenor[] = ['1M', '3M', '6M', '1Y', '2Y', '3Y', '5Y', '10Y', 'SI'];
 const PCT: StyleSpec = { fmt: 'pct', align: 'right' };
@@ -94,7 +94,7 @@ function bucketRows(push: (r: Row, style?: StyleSpec) => void, b: PerfBucket, pl
       /* CR-0018: a PMS or AIF row of another date than its table carries its own date (its name says it too) */
       if (f.ownAsOn) row.asOn = dateCell(f.ownAsOn);
       const dh = f.heldDirect === true;
-      const planNote = (mf || b.directPlans) && planList === 'Direct' ? PLAN_TEXT[f.plan] : dh ? DIRECT_HOLDING_NOTE.slice(0, -1) : '';
+      const planNote = (mf || b.directPlans) && planList === 'Direct' ? PLAN_TEXT[f.plan] : dh ? directHoldingNote(b).slice(0, -1) : '';
       /* KI-302: an absolute since-inception return says so, with what it was worked from */
       const siNote = f.si?.basis === 'absolute'
         ? `SI is an absolute return over ${f.si.days} days, from the fund's inception to the day its data is priced to: the fund is under one year old; the data's annualised figure is ${f.si.vendorAnnualised}%`
