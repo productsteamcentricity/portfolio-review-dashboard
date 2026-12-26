@@ -275,7 +275,7 @@ function bodyRow(r: HoldingsRowVM, cols: readonly Col[], span: number, table: Pi
 
 export type C21Options = {
   /** CR-0037: the name chosen for the review, in the title in place of the client's; null: none chosen, the title names nobody. Left
-   * out where the review has several clients: each table's title names its own. */
+   * out with several clients and in one scope's deck: each table's title names its own client. */
   name?: string | null;
   logo: Logo | null;
   measure: Measure;
