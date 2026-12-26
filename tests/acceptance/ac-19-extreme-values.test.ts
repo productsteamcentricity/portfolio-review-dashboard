@@ -132,7 +132,9 @@ describe('AC-19 extremes: a full review of the edge values', () => {
       { where: 'e', text: 'undefined' }, { where: 'f', text: '[object Object]' }, { where: 'g', text: '—%' }, { where: 'h', text: '0.00%' }]);
     assert.deepEqual(control.map((x) => x[0]), ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
     assert.ok(seenOf(r).length > 1000, 'the screens, the two decks and the workbook were read');
-    assert.ok(r.fullInv.slides.length >= 5 && r.fullInv.slides.some((s) => s.notes !== ''), 'the full deck has slides and notes');
+    // CR-0038 and CR-0039 together: no slide of this deck keeps slide notes any more
+    assert.ok(r.fullInv.slides.length >= 5);
+    assert.deepEqual(r.fullInv.slides.filter((s) => s.notes !== '').map((s) => s.index), [], 'slides with notes');
     assertClean(r, 'extremes');
     // W-106 (KI-436): the Audit Log's Detail leaves a null key out (app/src/exports/xlsx/sheets/audit-log.ts detailText): the
     // High result acknowledged without a reference is there, with its decision, and no "reference" key and no word "null".

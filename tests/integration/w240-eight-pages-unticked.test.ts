@@ -64,10 +64,10 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // is as before the merge (C-45's share has two decimals, C-21's title follows CR-0037 with one client) and every other slide is main's, compared slide by slide.
 // CR-0039, merge of main feb5b168 (CR-0038): re-pinned from the printed values; the decks carry both batches: the table slides as before
 // the merge but for C-45's sentences on its pairs and its matrix, every other slide main's, compared slide by slide.
-const MAIN_DECKS = '5e5fcc0fcea66e29ebd5f61bc6d4dbf01b01cce09615b5ee19b3a3a354fd29b4';
+const MAIN_DECKS = '1ffa204138e4498c7fe29a9cc829c62431a456d75ac019796bbb70f859c1a851';
 const MAIN_TWO = [
-  'pptx 14f7a94318469dd96bd7b328f70e2e190f67c7cca936cfa10c0e3e8872048b49 xlsx 4dd0e9e47bc86ab640044be2504c848016db43d4867074f7c1e52623f0485e38',
-  'pptx 42dbf199ff704591c9c7f7a444b641f763f83293399ff48fa379f58614570b57 xlsx f7037dcb6b216801cdc5b2ad3de4ce06f1302726f90d9fa9994fdf0cf86b6adb',
+  'pptx 956656b3c52ae50380995dbb72550c7e6362aaeede90b003ed3031de9636130e xlsx 819fe2fa93ef0ba05ba22790fd54e46b29061b439a22031b9fdc829c37e0b24f',
+  'pptx ed9db1a5fe0b20c901da86e9457c02bbfbec84f27e0b46a407d68c654a44391a xlsx a1bb636fe192518cec0262e90b13c1ad6be5f2ab8e3e5e3f2c52eba769127202',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */
