@@ -175,9 +175,9 @@ test('a change of a share: under 1% in bps, no sign and so no colour on a nil ch
   assert.deepEqual(['+0.71', '-6.34', '+7.89%', '-0.45%', '+0.00', '0.00%', 'NA'].map(deckChange), ['+71 bps', '-6.34%', '+7.89%', '-45 bps', '0 bps', '0 bps', 'NA']);
   assert.deepEqual(['+0.00%', '+0.0 Cr', '-0.00%', '+0.4 Cr', '\u2014'].map(c26Text), ['0.00%', '0.0 Cr', '0.00%', '+0.4 Cr', 'NA']);
   const row = (label: string, cur: string) => ({ key: label, label, cur, post: cur, change: '+0.00', negative: false, positive: false });
-  const rows = [row('Other issuers under 2%', '40.00'), row('Issuer A', '30.00'), row('Issuer B', '20.00'), row('Issuer C', '10.00')];
-  assert.deepEqual(c29Rows(rows, 14).map((r) => r[0]), ['Issuer A', 'Issuer B', 'Issuer C', 'Other issuers under 2%']);
-  assert.deepEqual(c29Rows(rows, 3).map((r) => r[0]), ['Issuer A', 'Issuer B', 'Other issuers under 2%']);
+  const rows = [row('Other issuers under 2%', '40.00'), row('Cash, repo and other lines that are not issuers', '35.00'), row('Issuer A', '30.00'), row('Issuer B', '20.00'), row('Issuer C', '10.00')];
+  assert.deepEqual(c29Rows(rows, 14).map((r) => r[0]), ['Issuer A', 'Issuer B', 'Issuer C', 'Other issuers under 2%', 'Cash, repo and other lines that are not issuers']);
+  assert.deepEqual(c29Rows(rows, 4).map((r) => r[0]), ['Issuer A', 'Issuer B', 'Other issuers under 2%', 'Cash, repo and other lines that are not issuers']);
 });
 
 test('a client slide spells the engine\'s label and the data\'s category as the others are', () => {

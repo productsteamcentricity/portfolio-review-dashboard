@@ -273,7 +273,7 @@ export const C29_LAYOUT = {
 /** The first `most` lines of a table: the lines that are no single name ("Other issuers under 2%", the cash the source does not list by
  * company) close it and are never left out. */
 export function c29Rows(rows: readonly ImpactRowVM[], most: number): string[][] {
-  const rest = rows.filter((r) => /^(?:Others?|Cash and other assets)\b/.test(r.label));
+  const rest = rows.filter((r) => /^(?:Others?|Cash and other assets|Cash, repo and other lines)\b/.test(r.label));
   const own = rows.filter((r) => !rest.includes(r));
   return [...own.slice(0, Math.max(0, most - rest.length)), ...rest].map((r) => [r.label, r.cur, r.post, deckChange(r.change)].map(deckText));
 }
