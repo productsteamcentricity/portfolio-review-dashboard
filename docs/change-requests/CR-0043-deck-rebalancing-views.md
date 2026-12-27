@@ -14,7 +14,7 @@
 | C-15 Equity Analytics (Proposed) | no insight line | the current slide's line, from the figures after the plan |
 | C-16 Debt Analytics, both | a rating's colour was its rank on the slide | a rating has one colour, so the pair compares by colour |
 | C-22 Performance Sheet | nothing marks a fund the plan sells | the drawing is there (`exited`, tint `#FBE5D6`, "Shaded: sold whole in the plan."); the deck passes it once CR-0041 has landed |
-| C-22 Performance Sheet, tables | Value and ELSS funds inside "Diversified Funds"; no 2Y on Debt MF; the shares under "Other" | "Value Funds" and "ELSS Funds" have their own headings after the thematic funds, each with its category's benchmark; Debt MF has the 2Y returns on file of funds and benchmarks (NA where there is none, no column when no fund has one); "Shares". The screen and the workbook stay as they are |
+| C-22 Performance Sheet, tables | Value and ELSS funds inside "Diversified Funds"; no 2Y on Debt MF; the shares under "Other" | "Value Funds" and "ELSS Funds" have their own headings after the thematic funds, each with its category's benchmark; Debt MF has the 2Y returns on file of funds and benchmarks (NA where there is none, no column when no fund has one); "Shares"; a short table is not left alone on a slide. The screen and the workbook stay as they are |
 | C-17 Overlap matrix, both | two to four funds gave very tall rows, the header too | the header at most 40 pt, a fund's row at most 100 pt; the footnote counts the equity funds with a company list and the other holdings without one |
 | C-18 MF equity overview | a few rows left half the column blank; "% of MF Book" and "Total MF Funds" were of the equity funds only | the rows grow and the chart's panel ends with the table; "Share of Equity Funds" and "Total Equity Funds" |
 | C-12 IPS, C-26 Current vs Sample | equity and debt shares differ from the asset allocation slide without a word on why | with a hybrid fund in the book: "Hybrid funds are split here into their equity and debt parts, so the shares differ from the asset allocation slide." |
@@ -24,7 +24,7 @@
 | C-25 | "PMS default = 150 bps" beside PMS lines shown as NA | the assumed fee is said of a PMS or AIF in the reference data; the others have no expense ratio in the data |
 | C-25 beside C-12 | the weighted cost at two decimals on one, whole on the other | whole bps on both; the parts of the total keep two decimals |
 | C-28 Rebalancing Holding Sheet | 7 pt, the last slide half blank | sized to its slides, the rows spread evenly; the tints named in the footnote; a change under 1% in bps |
-| C-29 Rebalancing Impact | tables running on in a second column, the added-up line among the largest | one slide each for equity and debt, three tables from top to foot, the added-up line last; a change under 1% in bps |
+| C-29 Rebalancing Impact | tables running on in a second column, the added-up line among the largest | one slide each for equity and debt, three tables from top to foot, the lines that are no single name last; a change under 1% in bps |
 | Every slide | "Investements", "Small cap Fund" | "Investments", "Small Cap Fund" |
 | C-48, C-49 (KI-582) | shares at one decimal beside slides at two | two decimals, from the unrounded value; the screen and the workbook keep the engine's text |
 | C-05 Disclaimer | "Data and information used in this post" | "Data and information used in this presentation" |
