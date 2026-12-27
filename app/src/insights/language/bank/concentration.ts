@@ -287,17 +287,19 @@ export const C2_CLAUSES: ClauseSet<C2View> = {
 export type F1View = {
   pos: boolean; issuer: string; total: number; pct: number; debt: number; limit: number; lines: number; routes: Route[]; sovereign: number | null;
   largest: string | null; largestPct: number | null; hg: number | null;
+  /** CR-0040 (KI-577): the IPS single-issuer row is within its limit, so a sentence may say that no issuer passes it. */
+  within: boolean;
 };
 
 const f1View = (f: InsightFinding): F1View => {
   if (isPos(f)) {
     const x = f.figures as F1PositiveFigures;
-    return { pos: true, issuer: '', total: 0, pct: 0, debt: x.debtCr, limit: x.limitPct, lines: 0, routes: [], sovereign: null, largest: x.largest?.label ?? null, largestPct: x.largest?.pctOfDebt ?? null, hg: x.highGradePctOfCredit };
+    return { pos: true, issuer: '', total: 0, pct: 0, debt: x.debtCr, limit: x.limitPct, lines: 0, routes: [], sovereign: null, largest: x.largest?.label ?? null, largestPct: x.largest?.pctOfDebt ?? null, hg: x.highGradePctOfCredit, within: x.issuerRowNotWithin !== true };
   }
   const x = f.figures as F1Figures;
   return {
     pos: false, issuer: x.issuer.label, total: x.totalCr, pct: x.pctOfDebt, debt: x.debtCr, limit: x.limitPct, lines: x.lines, routes: routesOf({ directCr: x.directCr, viaFundsCr: x.viaFundsCr }),
-    sovereign: positive(x.sovereignCr), largest: null, largestPct: null, hg: null,
+    sovereign: positive(x.sovereignCr), largest: null, largestPct: null, hg: null, within: false,
   };
 };
 
@@ -310,8 +312,9 @@ export const F1_CLAUSES: ClauseSet<F1View> = {
     { id: 'f1.c.one', fits: (v) => !v.pos, sentences: ['One issuer, {name:issuer}, carries {sharepct:pct:limit} of the {money:debt} in debt, above the {sharepct:limit} single-issuer limit.'] },
     { id: 'f1.c.lent', fits: (v) => !v.pos, sentences: ['{money:total} of the debt, {sharepct:pct:limit}, is lent to {name:issuer}.'] },
     { id: 'f1.c.of', fits: (v) => !v.pos, sentences: ['Of {money:debt} in debt, {name:issuer} accounts for {money:total}, or {sharepct:pct:limit}.'] },
-    { id: 'f1.p.spread', fits: (v) => v.pos, sentences: ['The {money:debt} in debt is spread: the largest issuer, {name:largest}, is {sharepct:largestPct:limit} of it against a {sharepct:limit} limit[, and {sharepct:hg} of the credit is high grade].'] },
-    { id: 'f1.p.grade', fits: (v) => v.pos, sentences: ['{sharepct:hg} of the credit in the {money:debt} of debt is high grade, and no issuer passes the {sharepct:limit} limit.'] },
+    { id: 'f1.p.spread', fits: (v) => v.pos && v.within, sentences: ['The {money:debt} in debt is spread: the largest issuer, {name:largest}, is {sharepct:largestPct:limit} of it against a {sharepct:limit} limit[, and {sharepct:hg} of the credit is high grade].'] },
+    { id: 'f1.p.grade', fits: (v) => v.pos && v.within, sentences: ['{sharepct:hg} of the credit in the {money:debt} of debt is high grade, and no issuer passes the {sharepct:limit} limit.'] },
+    { id: 'f1.p.credit', fits: (v) => v.pos && !v.within, sentences: ['{sharepct:hg} of the credit in the {money:debt} of debt is high grade.'] },
   ],
   evidence: [
     { id: 'f1.e.routes', fits: (v) => !v.pos && v.routes.length > 1, sentences: ['It is held {list:routes:route}.'] },

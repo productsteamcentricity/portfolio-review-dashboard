@@ -6,6 +6,7 @@
 import { notAnIssuer } from '../engine/lookthrough/issuer-lines.ts';
 import type { DetailFacts, FundFact, HoldingFact, IpsFacts, IpsLimits, IpsRowFact, PortfolioFacts } from './facts.ts';
 import type { MissingFact } from './finding.ts';
+import { PART2_DEFAULTS } from './defaults.ts';
 import { roundTo } from './language/format.ts';
 import { absent, clean, companiesOf, fundCr, missingFact, val } from './shared.ts';
 
@@ -150,6 +151,18 @@ export const ipsRowOf = (d: DetailFacts, key: string): IpsRowFact | null => ipsO
  * and the table both print is judged the same way. D270: the one rule of all five limits of the CIO pages (stock B1, sector B3,
  * fund house B4, scheme B5, issuer F1) and of the debt page's issuer table; a figure exactly at the limit is inside it. */
 export const aboveIpsMax = (pct: number, maxPct: number): boolean => roundTo(pct, 4) > maxPct;
+
+/** CR-0040 (KI-577): whether the scope's largest issuer is at or under the single-issuer limit AS THE IPS ROW COUNTS IT: government
+ * bonds and Treasury Bills count (the owner's ruling of 27 Dec 2026). The row's own verdict; where the scope has no such row (no
+ * profile chosen), the same count, every issuer line of the debt look-through, against the limit CIO-F1 reads. False where neither
+ * can be read. The one condition for any sentence that says no issuer is above the limit. */
+export function singleIssuerWithin(d: DetailFacts): boolean {
+  const row = ipsRowOf(d, 'snIssuer');
+  if (row) return row.actual !== null && !row.breach;
+  if (d.debt.kind === 'missing') return false;
+  const limitPct = d.profile.kind === 'value' ? d.profile.v.singleIssuerDebtPct : PART2_DEFAULTS.f1IssuerMinPctOfDebt;
+  return !d.debt.v.issuers.some((i) => notAnIssuer(i.label) === null && aboveIpsMax(i.pct, limitPct));
+}
 
 /** W-205 (D243.1, review item 3): a company's share of the scope's equity exposure as the IPS single-stock row reads it (the
  * look-through's company series), with that exposure; null when the look-through gives no company series. */

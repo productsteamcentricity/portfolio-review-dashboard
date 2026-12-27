@@ -3431,6 +3431,13 @@ var __CIO_INSIGHTS = (() => {
     return (_b3 = (_a3 = ipsOf(d)) == null ? void 0 : _a3.rows.find((r) => r.key === key)) != null ? _b3 : null;
   };
   var aboveIpsMax = (pct3, maxPct) => roundTo(pct3, 4) > maxPct;
+  function singleIssuerWithin(d) {
+    const row2 = ipsRowOf(d, "snIssuer");
+    if (row2) return row2.actual !== null && !row2.breach;
+    if (d.debt.kind === "missing") return false;
+    const limitPct = d.profile.kind === "value" ? d.profile.v.singleIssuerDebtPct : PART2_DEFAULTS.f1IssuerMinPctOfDebt;
+    return !d.debt.v.issuers.some((i) => notAnIssuer(i.label) === null && aboveIpsMax(i.pct, limitPct));
+  }
   function equityShareOf(d) {
     var _a3;
     const eq = d.equity;
@@ -4298,7 +4305,7 @@ var __CIO_INSIGHTS = (() => {
       const hg = det.d.debt.kind === "value" ? det.d.debt.v.highGradePctOfCredit : null;
       if (findings.length === 0 && hg !== null && hg >= PART2_DEFAULTS.positiveHighGradeMinPct && positiveAllowed(cls.cls)) {
         const top = ex.issuers[0];
-        const figures = { largest: top ? { key: top.key, label: top.label, pctOfDebt: clean(top.totalCr / ex.debtCr * 100) } : null, limitPct, highGradePctOfCredit: hg, debtCr: ex.debtCr, coverage: clean(coverage) };
+        const figures = __spreadValues({ largest: top ? { key: top.key, label: top.label, pctOfDebt: clean(top.totalCr / ex.debtCr * 100) } : null, limitPct, highGradePctOfCredit: hg, debtCr: ex.debtCr, coverage: clean(coverage) }, singleIssuerWithin(det.d) ? {} : { issuerRowNotWithin: true });
         findings.push(draft({
           subjects: ["book:debt"],
           valueCr: ex.debtCr,
@@ -7435,7 +7442,7 @@ var __CIO_INSIGHTS = (() => {
     var _a3, _b3, _c2, _d;
     if (isPos(f)) {
       const x2 = f.figures;
-      return { pos: true, issuer: "", total: 0, pct: 0, debt: x2.debtCr, limit: x2.limitPct, lines: 0, routes: [], sovereign: null, largest: (_b3 = (_a3 = x2.largest) == null ? void 0 : _a3.label) != null ? _b3 : null, largestPct: (_d = (_c2 = x2.largest) == null ? void 0 : _c2.pctOfDebt) != null ? _d : null, hg: x2.highGradePctOfCredit };
+      return { pos: true, issuer: "", total: 0, pct: 0, debt: x2.debtCr, limit: x2.limitPct, lines: 0, routes: [], sovereign: null, largest: (_b3 = (_a3 = x2.largest) == null ? void 0 : _a3.label) != null ? _b3 : null, largestPct: (_d = (_c2 = x2.largest) == null ? void 0 : _c2.pctOfDebt) != null ? _d : null, hg: x2.highGradePctOfCredit, within: x2.issuerRowNotWithin !== true };
     }
     const x = f.figures;
     return {
@@ -7450,7 +7457,8 @@ var __CIO_INSIGHTS = (() => {
       sovereign: positive(x.sovereignCr),
       largest: null,
       largestPct: null,
-      hg: null
+      hg: null,
+      within: false
     };
   };
   var F1_CLAUSES = {
@@ -7468,8 +7476,9 @@ var __CIO_INSIGHTS = (() => {
       { id: "f1.c.one", fits: (v) => !v.pos, sentences: ["One issuer, {name:issuer}, carries {sharepct:pct:limit} of the {money:debt} in debt, above the {sharepct:limit} single-issuer limit."] },
       { id: "f1.c.lent", fits: (v) => !v.pos, sentences: ["{money:total} of the debt, {sharepct:pct:limit}, is lent to {name:issuer}."] },
       { id: "f1.c.of", fits: (v) => !v.pos, sentences: ["Of {money:debt} in debt, {name:issuer} accounts for {money:total}, or {sharepct:pct:limit}."] },
-      { id: "f1.p.spread", fits: (v) => v.pos, sentences: ["The {money:debt} in debt is spread: the largest issuer, {name:largest}, is {sharepct:largestPct:limit} of it against a {sharepct:limit} limit[, and {sharepct:hg} of the credit is high grade]."] },
-      { id: "f1.p.grade", fits: (v) => v.pos, sentences: ["{sharepct:hg} of the credit in the {money:debt} of debt is high grade, and no issuer passes the {sharepct:limit} limit."] }
+      { id: "f1.p.spread", fits: (v) => v.pos && v.within, sentences: ["The {money:debt} in debt is spread: the largest issuer, {name:largest}, is {sharepct:largestPct:limit} of it against a {sharepct:limit} limit[, and {sharepct:hg} of the credit is high grade]."] },
+      { id: "f1.p.grade", fits: (v) => v.pos && v.within, sentences: ["{sharepct:hg} of the credit in the {money:debt} of debt is high grade, and no issuer passes the {sharepct:limit} limit."] },
+      { id: "f1.p.credit", fits: (v) => v.pos && !v.within, sentences: ["{sharepct:hg} of the credit in the {money:debt} of debt is high grade."] }
     ],
     evidence: [
       { id: "f1.e.routes", fits: (v) => !v.pos && v.routes.length > 1, sentences: ["It is held {list:routes:route}."] }

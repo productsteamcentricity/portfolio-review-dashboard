@@ -10,12 +10,13 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **Gold and silver holdings count toward neither the equity nor the debt sleeve** in the look-through and its coverage (KI-542). The
   asset-allocation classes do not change.
 - **Bonds held directly are in the issuer rows,** by the issuer their name gives, and so in every reading of the limit for one issuer (KI-576).
-- **Cash, repo, TREPS, the clearing corporation, Treasury Bills, gold and silver ETFs, fund units and the source's "Other Assets" are not issuers:** their share is
-  stated beside the issuers. A company with "gold", "commodity" or "overnight" in its name is an issuer.
+- **Cash, repo, TREPS, the clearing corporation, gold and silver ETFs, fund units and the source's "Other Assets" are not issuers:** their share is
+  stated beside the issuers. A company with "gold", "commodity" or "overnight" in its name is an issuer. Government bonds and Treasury Bills
+  count toward the single-issuer limit, and a CIO page says that no issuer passes it only where that IPS row is within it (KI-577).
 - **A company's ordinary and partly paid shares are one stock.** The current page's CIO page 1 states the high-grade share of the credit,
   as the new dashboard does.
-- `index.html` MD5 `945EACB7536FCBF1A51909F2250E7F64` (main) → `FC2073D21B0393C3BE05F219FE984739` (15,910,382 → 15,940,857 bytes, SHA-256
-  `f1b163a7cb3015e712ecfeb3c848f3d4980739379b92d92094749b81dd570f26`): `tools/patches/2026-12-27-w264-1` to `-5`, the fifth the insights bundle (`insights-9377cd8c.js`).
+- `index.html` MD5 `945EACB7536FCBF1A51909F2250E7F64` (main) → `E4F6C355876303AE0A4A6C69F2D4BFE2` (15,910,382 → 15,941,585 bytes, SHA-256
+  `f8c78594a87079e96982fa7e2e97c84aedfe8ad48f22dfd004c93db134be0084`): `tools/patches/2026-12-27-w264-1` to `-5`, the fifth the insights bundle (`insights-56757e45.js`).
   Record: [CR-0040](docs/change-requests/CR-0040-debt-rating-issuers.md).
 
 ### Fixed (W-265, CR-0042, new dashboard's deck only; in review)
