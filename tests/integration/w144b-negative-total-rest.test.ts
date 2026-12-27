@@ -388,8 +388,8 @@ const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedTe
 // CR-0041 re-took the digests that moved: the words of the commentary slides, of the workbook's Portfolio Observations and Observations
 // sheets and of the cost note. No figure moved.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '984ef4ae63975d13baaabc98a557fc150f9b42c82995ac24c769ba241963b4bd', book: '69374175f210c639c25ae00f99fc7d48ba94d997a4bf23abcbc61c6d7901cb30', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
-  ZULU: { deck: 'e217e161262eb0f4c8b579e2ba91ba0ac14f4ffe2f1fde59263cb0a4775ba9b0', book: 'e10b268826108b6b49b91cf805a71df518ece58830419a582be1f761316e9817', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
+  Z2: { deck: 'c64e081c575f505ca189165b94b922a416f45c4080aac90ec7babaa005a3914d', book: '305ab5834780ca86fed6dc60bae12606e9a352a413283949cd9b77cd071900f1', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
+  ZULU: { deck: '9a6883b81e03e4afff7f693b3b348b8da4b064fc4393a26f1210bd9a0641047a', book: '5e53969c5fc5b8e9840199500e5565f7204dfe60cf536fc3b98d22d200fbd723', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

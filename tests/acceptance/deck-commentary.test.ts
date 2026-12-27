@@ -1,8 +1,9 @@
 // covers: AC-20 E-114 U-46
 // CR-0041: the commentary of the exported deck read as a client reads it, over the eight decks of deck-client-ready.test.ts (three
 // synthetic books and a With Rebalancing deck, by default and with every tick): the Review Snapshot and Portfolio Observations hold
-// what the owner's brief asks, every figure of a snapshot line is printed by the slide it comes from, and no sentence of the deck
-// says another again.
+// what the owner's brief asks, every figure of a line is the one of its source and of the name it is said of, no sentence claims what
+// a slide's figures contradict, no two give opposite advice, and no fact is said on two slides. The checks are functions of
+// tests/helpers/commentary-checks.ts; each is shown failing on a broken sentence.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +11,10 @@ import { DECK_BOOKS } from '../fixtures/deck-books.ts';
 import { deckOfBook, rebalancingDeck, type BookDeck } from '../helpers/deck-books-run.ts';
 import { chartDetail, type Slide } from '../helpers/slide-inventory.ts';
 import { NOT_FOR_A_CLIENT } from '../../app/src/commentary/say.ts';
+import { adviceFaults, claimFaults, commentaryOf, ctxOf, factsOfDeck, figureFaults, namesOf, planOf, repeatFaults, SNAPSHOT_SOURCE, snapshotFaults, type Ctx, type Fact } from '../helpers/commentary-checks.ts';
 import { SLIDE_NAMES } from '../../app/src/commentary/slide.ts';
+import { SOURCES, type Source } from '../../app/src/commentary/sources.ts';
+import { PART_KNOWN } from '../../app/src/commentary/snapshot.ts';
 import { MOST_BULLETS } from '../../app/src/commentary/page1.ts';
 import { PROVISIONAL_PLAN } from '../../app/src/views/ai-analyst-vm.ts';
 
@@ -33,15 +37,11 @@ const words = (s: Slide): string => [...s.shapes.map((x) => x.text), ...s.tables
   ...s.charts.flatMap((c) => chartDetail(c.xml).series.flatMap((se) => [...se.categories, ...(se.values ?? []).map((v) => `${Number(v).toFixed(2)}%`)]))].join('\n');
 const onSlide = (d: BookDeck, id: string): string => slidesOf(d, id).map(words).join('\n');
 const bulletsOf = (d: BookDeck, id: 'C-07' | 'C-44'): string[] => slidesOf(d, id).flatMap((s) => shape(s, `${id} text`).split('\n')).filter((t) => t !== '');
-const FIGURE = /₹[\d,.]+(?: (?:Cr|L))?|\d[\d,]*(?:\.\d+)?(?:%| bps)|\d[\d,]*\.\d+/g;
+/** The checks' reading of a deck, once a deck. */
+const ctxs = new WeakMap<BookDeck, Ctx>();
+const ctx = (d: BookDeck): Ctx => { let c = ctxs.get(d); if (!c) ctxs.set(d, c = ctxOf(d)); return c; };
 
 describe('the Review Snapshot', () => {
-  /** Where each line's figures are printed again. */
-  const SOURCE: Readonly<Record<string, readonly string[]>> = {
-    'Asset allocation.': ['C-08'], 'Market caps.': ['C-08', 'C-15:current'], 'Largest sectors.': ['C-15:current'], 'Largest stocks.': ['C-15:current'], 'Fund houses.': ['C-11'],
-    'Highest overlap.': ['C-17:current'], 'Debt funds.': ['C-16:current'],
-  };
-
   test('one text box of seven to ten lines, at 13 pt or more, each under a bold label', async () => {
     for (const [i, d] of (await DECKS()).entries()) {
       const [s, ...more] = slidesOf(d, 'C-07');
@@ -61,30 +61,32 @@ describe('the Review Snapshot', () => {
     assert.equal(lines[5], 'Fund houses. SBI runs 40.00% and Axis 40.00% of the mutual fund book, above the cap of 20% for one house.');
   });
 
-  test('every figure is one its own slide prints', async () => {
+  test('every figure is its slide\'s, in the row of the name it is said of', async () => {
     const seen = new Set<string>();
     for (const [i, d] of (await DECKS()).entries()) for (const l of bulletsOf(d, 'C-07')) {
-      const label = Object.keys(SOURCE).find((k) => l.startsWith(k));
-      if (!label) continue;
-      const src = SOURCE[label]!.map((id) => onSlide(d, id)).join('\n');
-      if (src === '') continue;
-      seen.add(label);
-      // the ten largest together: the slide draws them and prints no total of its own on every book
-      for (const f of l.replace(/; the ten largest.*$/, '').match(FIGURE) ?? []) assert.ok(src.includes(f) || (/^\d+%$/.test(f) && src.includes(`${f.slice(0, -1)}.00%`)), `${name(d, i)}: ${label} ${f}`);
+      seen.add(Object.keys(SNAPSHOT_SOURCE).find((k) => l.startsWith(k)) ?? l);
+      assert.deepEqual(snapshotFaults(l, ctx(d)), [], name(d, i));
     }
-    assert.deepEqual([...seen].sort(), Object.keys(SOURCE).sort());
+    // none of these books carries a transactions file, so the Return line has no figure (tests/unit/commentary: with one)
+    assert.deepEqual([...seen].sort(), Object.keys(SNAPSHOT_SOURCE).filter((k) => k !== 'Return.').sort());
   });
 
-  test('the highest overlap is the pair and the figure of the Overlap Matrix slide (D306)', async () => {
-    let n = 0;
-    for (const [i, d] of (await DECKS()).entries()) {
-      const m = /^Highest overlap\. (.+) and (.+) hold ([\d.]+%) in common/.exec(bulletsOf(d, 'C-07').find((l) => l.startsWith('Highest overlap')) ?? '');
-      if (!m) continue;
-      n++;
-      const slide = onSlide(d, 'C-17:current');
-      for (const part of m.slice(1)) assert.ok(slide.includes(part!) || slide.includes(part!.replace('%', '')), `${name(d, i)}: ${part} is not on the slide: ${slide.slice(0, 600)}`);
-    }
-    assert.ok(n >= 6, String(n));
+  test('the check fails on a swapped pair, a wrong total, another pair\'s overlap and a wrong gain', async () => {
+    const [small, large] = await DECKS();
+    const broken = (d: BookDeck, start: string, from: string | RegExp, to: string): void => {
+      const l = bulletsOf(d, 'C-07').find((x) => x.startsWith(start))!;
+      const b = l.replace(from, () => to);
+      assert.notEqual(b, l, start);
+      assert.notDeepEqual(snapshotFaults(b, ctx(d)), [], b);
+    };
+    broken(small!, 'Largest sectors.', 'Bank is 27.46%, Automobile & Ancillaries 11.48%', 'Bank is 11.48%, Automobile & Ancillaries 27.46%');
+    broken(small!, 'Largest stocks.', '39.97%', '40.97%');
+    broken(small!, 'Value and gain.', '(25.00%)', '(20.00%)');
+    broken(small!, 'Market caps.', 'mid cap 14.78%', 'mid cap 9.27%');
+    broken(small!, 'Debt funds.', '7.82%', '7.28%');
+    broken(large!, 'Highest overlap.', 'Axis Nifty 50 Index', 'Axis Large Cap');
+    broken(large!, 'Furthest behind', '16.60%', '9.90%');
+    broken(large!, 'Fund houses.', 'Axis runs 30.11% and HDFC 25.81%', 'Axis runs 25.81% and HDFC 30.11%');
   });
 });
 
@@ -103,30 +105,94 @@ describe('Portfolio Observations', () => {
         assert.ok(box.runs.some((r) => r.bold && r.text.trim() !== '' && b.startsWith(r.text.trim())), `${name(d, i)}: ${b}`);
         const see = / See ([^.]+)\.$/.exec(b)?.[1];
         if (see === undefined) continue;
-        assert.ok(titles.has(see), see);
-        assert.ok(printed.some((t) => t.includes(see.toLowerCase())), `${name(d, i)}: no slide is titled ${see}`);
+        const named = [...titles].filter((t) => see.includes(t));
+        assert.ok(named.length === 1 || named.length === 2, see);
+        assert.equal(named.reduce((x, t) => x.replace(t, () => ''), see).replace(/,| and /g, '').trim(), '', see);
+        for (const t of named) assert.ok(printed.some((p) => p.includes(t.toLowerCase())), `${name(d, i)}: no slide is titled ${t}`);
       }
     }
   });
 
-  test('the slide an observation names prints a figure of it', async () => {
+  test('every figure is its source\'s: in the row of the name it is said of, or worked out again', async () => {
     let n = 0;
-    const bad: string[] = [];
     for (const [i, d] of (await DECKS()).entries()) for (const b of bulletsOf(d, 'C-44')) {
-      const see = / See ([^.]+)\.$/.exec(b)?.[1];
-      const id = Object.keys(SLIDE_NAMES).find((k) => SLIDE_NAMES[k] === see);
-      if (!id) continue;
-      const t = onSlide(d, id);
-      const bare = (f: string): string => f.replace(/^₹| (?:Cr|L)$|%$/g, '');
-      // a gap is worked from the two returns the fund's row prints, so the Performance slide is known by the fund itself; the cost
-      // slide prints the same cost in bps
-      const fund = see === SLIDE_NAMES['C-22'] ? / ?([^.;]+?) has trailed /.exec(b)?.[1] ?? /gaps are (.+?), [\d.]+(?:%| bps) over/.exec(b)?.[1] : undefined;
-      const cost = see === SLIDE_NAMES['C-25'] && [...t.matchAll(/([\d.]+) bps/g)].some((m) => b.includes(`${(Number(m[1]) / 100).toFixed(2)}%`));
-      if (!((b.match(FIGURE) ?? []).some((f) => t.includes(bare(f))) || (fund !== undefined && t.includes(fund)) || cost)) bad.push(`${name(d, i)}: ${see} prints no figure of "${b}"`);
+      const hit = [...factsOfDeck(d)].find(([t]) => b.startsWith(t));
+      assert.ok(hit, `${name(d, i)}: no figures are kept for "${b}"`);
+      assert.deepEqual(figureFaults(b, hit[1], ctx(d)), [], `${name(d, i)}: ${b}`);
       n++;
     }
-    assert.deepEqual(bad, []);
-    assert.ok(n > 30, String(n));
+    assert.ok(n > 50, String(n));
+  });
+
+  test('every bullet names a slide, and that slide prints a figure of it or the figures one of them is worked from', async () => {
+    for (const [i, d] of (await DECKS()).entries()) for (const b of bulletsOf(d, 'C-44')) {
+      const see = / See ([^.]+)\.$/.exec(b)?.[1];
+      // the Regular plans' cost has no slide of its own
+      if (see === undefined) { assert.match(b, /^The plans held cost more/, `${name(d, i)}: ${b}`); continue; }
+      for (const s of Object.values(SLIDE_NAMES).filter((x) => see.includes(x))) {
+        const ids = Object.keys(SLIDE_NAMES).filter((k) => SLIDE_NAMES[k] === s);
+        const t = ids.map((id) => onSlide(d, id)).join('\n').toLowerCase();
+        const facts = [...factsOfDeck(d)].find(([x]) => b.startsWith(x))![1].filter((f) => f.text !== '');
+        const worked = facts.some((f) => { const src: Source | undefined = (SOURCES as Readonly<Record<string, Source>>)[f.source]; return src?.kind === 'derived' && src.slides.some((x) => ids.includes(x)); });
+        assert.ok(worked || facts.some((f) => t.includes(f.text.replace(/^\u20b9| (?:Cr|L)$|%$/g, () => '').toLowerCase())), `${name(d, i)}: ${s} prints nothing of "${b}"`);
+      }
+    }
+  });
+
+  const said = (...xs: Array<[string, string]>): Fact[] => xs.map(([text, source]) => ({ text, source }));
+  const COST = 'There are many funds here but fewer separate ideas. Six of the funds (₹23.00 Cr) are all in Large Cap. Their Regular plans cost ₹0.41 Cr a year more than Direct.';
+  test('the check fails on a cost of every fund said of six (the sentence of 37b543de), and passes on the cost of the six', async () => {
+    const c = ctx((await DECKS())[1]!);
+    const facts = (v: string): Fact[] => said(['Six', 'count'], ['₹23.00 Cr', 'category value'], ['Large Cap', 'name'], [v, 'Regular cost of the funds named']);
+    assert.deepEqual(figureFaults(COST, facts('₹0.41 Cr'), c), ['₹0.41 Cr (Regular cost of the funds named) is not what its parts give']);
+    assert.deepEqual(figureFaults(COST.replace('0.41', '0.10'), facts('₹0.10 Cr'), c), []);
+  });
+  test('the check fails on two figures of a sentence swapped, on one right and two wrong, and on a figure no rule was given', async () => {
+    const d = (await DECKS())[1]!, c = ctx(d);
+    const [text, facts] = [...factsOfDeck(d)].find(([t]) => /widest gaps/.test(t))!;
+    assert.deepEqual(figureFaults(text, facts, c), []);
+    const swap = (t: string): string => t.replace('12.92%', '#').replace('3.44%', '12.92%').replace('#', '3.44%');
+    assert.equal(figureFaults(swap(text), facts, c).length, 2);
+    const wrong = (t: string): string => t.replace('12.92%', '12.29%').replace('3.44%', '4.34%');
+    assert.equal(figureFaults(wrong(text), facts.map((f) => ({ ...f, text: wrong(f.text) })), c).length, 2);
+    assert.deepEqual(figureFaults(`${text} It is 9.99%.`, facts, c), ['9.99% is no figure the rule was given']);
+  });
+  test('two houses over the cap: the total is the sum of the two shares as printed, 30.11% and 25.81%', async () => {
+    const d = (await DECKS())[1]!;
+    const b = bulletsOf(d, 'C-44').find((x) => x.startsWith('Two fund houses'))!;
+    assert.match(b, /^Two fund houses hold 55\.92% of the fund money/);
+    const facts = said(['55.91%', 'houses above the cap'], ['Axis', 'name'], ['HDFC', 'name'], ['20%', 'limit']);
+    assert.equal(figureFaults(b.replace('55.92%', '55.91%'), facts, ctx(d)).length, 1);
+  });
+
+  test('no sentence claims what a slide\'s figures contradict; the claims of 37b543de do', async () => {
+    const all = await DECKS();
+    for (const [i, d] of all.entries()) assert.deepEqual(claimFaults(commentaryOf(d), ctx(d)), [], name(d, i));
+    const on = (text: string) => [{ at: 'C-44', text }];
+    assert.ok(claimFaults(on('None of the six active funds that could be compared (₹5.75 Cr) trails its benchmark on more than one of the one, three and five year periods.'), ctx(all[3]!)).length > 0);
+    for (const i of [0, 2]) assert.equal(claimFaults(on('99.67% of the credit is high grade, and National Bank For Agriculture & Rural Development, the largest issuer, is 6.98% against a limit of 15%.'), ctx(all[i]!)).length, 1);
+  });
+
+  test('the coverage of the equity is said under the observations wherever it is said under the Snapshot', async () => {
+    let n = 0;
+    for (const [i, d] of (await DECKS()).entries()) {
+      const has = (id: string): boolean => slidesOf(d, id).every((s) => shape(s, 'chrome footnote').includes(PART_KNOWN));
+      assert.equal(has('C-44'), has('C-07'), name(d, i));
+      if (has('C-44')) n++;
+    }
+    assert.equal(n, 6);
+  });
+
+  test('a fund\'s gap is one figure on the Observations and on Fund Quality and Risk; a share has two decimals there', async () => {
+    let n = 0;
+    for (const [i, d] of (await DECKS()).entries()) {
+      const rows = slidesOf(d, 'C-46').flatMap((s) => s.tables.flatMap((t) => t.rows.map((r) => r.cells.map((c) => c.text)))).filter((r) => r.length === 7 && r[2]!.endsWith('%'));
+      assert.ok(rows.length > 1, name(d, i));
+      for (const r of rows) assert.match(r[2]!, /^\d+\.\d\d%$/);
+      for (const r of rows) for (const x of [r[4]!, r[6]!]) assert.match(x, /^$|^\[\w\]$|^-?(?:\d{1,2} bps|\d+\.\d\d%)$/, `${name(d, i)} ${r[0]}`);
+      for (const m of bulletsOf(d, 'C-44').join(' ').matchAll(/(HDFC [A-Z][\w ]+?), ([\d.]+(?:%| bps)) over one year/g)) { n++; assert.equal(rows.find((r) => r[0] === m[1])?.[6], `-${m[2]}`); }
+    }
+    assert.ok(n >= 2, String(n));
   });
 
   test('an index fund or ETF is never called behind its benchmark or put up for review (D312)', async () => {
@@ -146,6 +212,38 @@ describe('the whole deck', () => {
   /** The sentences of the deck's commentary, with where each is. */
   const sentences = (d: BookDeck): Array<{ at: string; t: string }> => d.inv.slides.flatMap((s, i) => s.shapes.filter((x) => COMMENTARY.test(x.name)).flatMap((x) =>
     x.text.replace(/\bINSIGHT\s+/g, () => '').split(/\n|(?<=[.!?])\s+(?=[A-Z₹])/).map((t) => t.trim()).filter((t) => t.split(/\s+/).length >= 5 && !t.startsWith('See ')).map((t) => ({ at: `${d.ofSlide[i]} ${x.name}`, t }))));
+
+  test('no two sentences give opposite advice on one fund or house, and none sends money to a fund it does not name', async () => {
+    let plans = 0;
+    for (const [i, d] of (await DECKS()).entries()) {
+      const n = namesOf(ctx(d)), plan = planOf(d);
+      plans += plan.length;
+      assert.deepEqual(adviceFaults(commentaryOf(d), plan, [...n.funds, ...n.houses], n.houseOf), [], name(d, i));
+    }
+    assert.ok(plans >= 5, String(plans));
+  });
+  test('the advice check fails on the sentences of 37b543de: stop adding and the one ahead; a named fund; its house; the plan', async () => {
+    const d = (await DECKS())[0]!, n = namesOf(ctx(d)), names = [...n.funds, ...n.houses];
+    const at = (text: string) => ({ at: 'C-44', text });
+    const stop = at('SBI Large Cap is large enough to move the whole portfolio. It is 40.00% of the value. We would stop adding to it and bring it down over more than one tax year, not in one sale.');
+    const faults = (...t: string[]): string[] => adviceFaults([stop, ...t.map(at)], [], names, n.houseOf);
+    assert.deepEqual(faults(), []);
+    assert.equal(faults('None is behind its peers, and ₹24.00 L is in one that is ahead. We would let these run, and give new money to the one ahead first.').length, 1);
+    assert.ok(faults('We would give new money for equity to SBI Large Cap first.').length >= 1);
+    assert.ok(adviceFaults([at('Axis runs more of the fund money than the cap allows. We would send new money to other houses first, and lower this one only where tax allows.'), at('We would give new money for equity to Axis Flexi Cap first.')], [], names, n.houseOf).length >= 1);
+    assert.ok(adviceFaults([at('We would give new money for equity to Axis Flexi Cap first.')], [{ name: 'Axis Flexi Cap', side: 'less' }], names, n.houseOf).length === 1);
+  });
+
+  test('no figure is said of one thing on two slides, whatever the words', async () => {
+    for (const [i, d] of (await DECKS()).entries()) assert.deepEqual(repeatFaults(commentaryOf(d), namesOf(ctx(d)).all), [], name(d, i));
+  });
+  test('the repetition check fails on the same fact in other words, and not on one figure of two things', async () => {
+    const all = namesOf(ctx((await DECKS())[0]!)).all;
+    const two = (a: string, b: string): number => repeatFaults([{ at: 'C-07', text: a }, { at: 'C-44', text: b }], all).length;
+    assert.equal(two('Asset allocation. Equity is 70.00% and debt is 30.00% of the value.', 'The equity market will decide the result. Equity is 70.00% of the value and debt 30.00%.'), 2);
+    assert.equal(two('Bank is 27.46%, Automobile & Ancillaries 11.48% of the equity.', 'No one sector rules the equity. Bank, the largest, is 27.46% of it.'), 1);
+    assert.equal(two('SBI runs 40.00% of the mutual fund book.', 'SBI Large Cap is 40.00% of the value.'), 0);
+  });
 
   test('no sentence is said twice, on one slide or on two', async () => {
     for (const [i, d] of (await DECKS()).entries()) {

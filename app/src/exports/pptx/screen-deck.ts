@@ -57,12 +57,8 @@ import { uploadSentence } from './deck-notes.ts';
 import { equityDate } from './components/C-15-analytics-equity.ts';
 import type { ObservationsVM } from '../../views/observations-vm.ts';
 import type { Composition } from '../../observations/compose.ts';
-import { type DirectDateGap, negativeMfSentence } from './deck-reasons.ts';
+import { negativeMfSentence } from './deck-reasons.ts';
 import type { Holding } from '../../model/holding.ts';
-import type { DayNumber } from '../../model/value.ts';
-import type { PerformanceResult } from '../../engine/returns/performance.ts';
-import { BENCH_DATES_DIFFER, portfolioQuants } from '../../engine/returns/quants.ts';
-import { scopeHoldingsOf } from '../../views/observations-vm.ts';
 import { displayText } from './components/C-21-holdings-sheet.ts';
 import { unitName, type CellDisplay } from '../../views/format.ts';
 import type { AmcVM } from '../../views/overlap-vm.ts';
@@ -85,9 +81,13 @@ import { c40Renderer } from './components/C-40-ai-analyst.ts'; // W-178
 import type { PostVariant } from './components/C-15-analytics-equity.ts';
 import { rbDeckVMs, type RbDeckVMs } from '../../views/rebalancing-after-screen.ts';
 import { RB, type AfterPlan, type ProposedPerfVM } from '../../views/rebalancing-after.ts';
-import { amcInsight, assetInsight, equityInsight, overlapInsight } from '../../views/insights.ts'; // W-187 item 3
+import { overlapInsight } from '../../views/insights.ts';
+import { deckAmcInsight, deckAssetInsight, deckEquityInsight } from '../../commentary/insight-lines.ts'; // W-187 item 3; CR-0041
 // CR-0020 (W-202): the two CIO pages
 import { observationBullets } from '../../commentary/slide.ts'; // CR-0041
+import { regularGaps, saidOf } from '../../commentary/page1.ts';
+import { deckQuality } from '../../commentary/fund-quality.ts';
+import { PART_KNOWN } from '../../commentary/snapshot.ts';
 import { c44Renderer } from './components/C-44-portfolio-observations.ts';
 import { c45MatrixLine, c45Renderer, c45TwoDecimals } from './components/C-45-funds-same-job.ts';
 import { cioPage1VM, cioPage2VM, type CioRun } from '../../views/cio-pages-vm.ts';
@@ -153,36 +153,6 @@ export function observationPointers(vm: ObservationsVM, c13InDeck: boolean, scop
   return { leftOut, narrativeIds };
 }
 
-/**
- * W-156 (the Moderator's decisions D163 (4)(b), D179 (1) and D181 (2) under the owner's delegation of 10 Dec 2026; he can
- * overturn them; ticket check 29 amendment 3): the date gap that explains every fund of the scope not compared, or null. The
- * scope's funds are those the rule saw (the call observations-vm.ts returnsOfScope makes). Every fund of the scope must be a
- * Direct-plan fund whose benchmark was refused with quants.ts's BENCH_DATES_DIFFER (compared exactly; the "not known" reason
- * never qualifies) and that has a 1Y, 3Y or 5Y figure (the compared tenors, D181 (2)); its Direct table's as-on and its
- * benchmarks' as-on (the Direct bucket that holds its row) are values, one of each across the funds, and differ. A compared
- * fund leaves no fund unexplained only if there is none: any fund compared, or any other fund, gives null. Data only.
- */
-export function directDateGapOf(scope: ScopeLookthrough | null, holdings: readonly Holding[], perf: PerformanceResult | null): DirectDateGap | null {
-  if (!scope || !perf) return null;
-  const q = portfolioQuants(scopeHoldingsOf(scope, holdings), perf, { scope: scope.basis.key, risk: null, perfCoversMore: true });
-  if (q.funds.length === 0) return null;
-  const direct = new Set<number>();
-  const bench = new Set<number>();
-  for (const f of q.funds) {
-    if (f.plan !== 'direct' || f.benchmark.name !== null || f.benchmark.why !== BENCH_DATES_DIFFER) return null;
-    if (!(['1Y', '3Y', '5Y'] as const).some((t) => f.r[t].kind === 'value')) return null;
-    const b = (perf.direct ?? []).find((bk) => bk.groups.some((g) => g.funds.some((row) => row.plan === 'direct' && row.key === f.key && f.holdingIds.some((id) => row.holdingIds.includes(id)))));
-    if (!b || b.asOn.kind !== 'value' || !b.benchAsOn || b.benchAsOn.kind !== 'value') return null;
-    direct.add(b.asOn.v);
-    bench.add(b.benchAsOn.v);
-  }
-  if (direct.size !== 1 || bench.size !== 1) return null;
-  const [d] = [...direct];
-  const [bm] = [...bench];
-  if (d === bm) return null;
-  return { directAsOn: d as DayNumber, benchAsOn: bm as DayNumber, funds: q.funds.length };
-}
-
 /** The renderers of the content components, for this review and scope; each view-model is made when its slide is drawn. */
 export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: readonly string[]): Record<string, ContentRenderer> {
   // W-66c N2: the slides of THIS deck (the picks, a section, or the full deck), so a pointer names only a slide it holds.
@@ -244,9 +214,12 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     const s2 = inp.cio?.stage2;
     if (!s2) throw new Error(`${id}: the supporting CIO pages are not computed for this deck`);
     if ('why' in s2) throw new Error(`${id}: ${s2.why}`);
-    const page = s2DeckPage(cioStage2PageVM(s2, C46_PAGE_OF[id]!, inp.cio!.state), (t) => lintText([{ text: t, context: 'text' }]).length === 0);
+    const whole = cioStage2PageVM(s2, C46_PAGE_OF[id]!, inp.cio!.state);
+    const page = s2DeckPage(whole, (t) => lintText([{ text: t, context: 'text' }]).length === 0);
     if (!page) throw new Error(`${id}: the page has nothing to say`);
-    return page;
+    // CR-0041: the fund table in the figures the deck's other slides print
+    const r = inp.cio!.run;
+    return id === 'C-46' && r && !('why' in r) ? deckQuality(page, whole.fullTables, r.facts, regularGaps(inp.performance, r.facts), r.run) : page;
   };
   const s2Renderer: ContentRenderer = (pptx, slide, ctx) => c46Renderer(deckWords(s2Page(slide.id)), footLabel, asOnText, cambria, cioUpload())(pptx, slide, ctx);
   // W-232: the four stage-3 pages, each with its section
@@ -286,7 +259,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     'C-08': (pptx, _slide, ctx) => {
       // W-187: the live insight line, with the market-cap mix of the scope's equity looked through when there is one
       const x = deckLookthroughOf(inp, plan.scope.key);
-      const insight = assetInsight(overview, x ? equityVM(x, screenLookthroughOptions(inp)) : null, profileNameOf(inp.ipsProfile));
+      const insight = deckAssetInsight(overview, x ? equityVM(x, screenLookthroughOptions(inp)) : null, profileNameOf(inp.ipsProfile));
       const r = renderC08(pptx, overview, { logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker, insight });
       return { pages: r.pages, charts: r.charts };
     },
@@ -328,7 +301,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       if (slide.id === 'C-15:post') { const { v } = rb('C-15'); return c15Renderer(v.post.equity!, scopeLabel, cambria, postOf(`${RB.postTitle} — Equity`, RB.postSub, v.miss))(pptx, slide, ctx); }
       const x = lt('C-15');
       const vm = equityVM(x, screenLookthroughOptions(inp));
-      return c15Renderer(vm, scopeLabel, cambria, undefined, equityInsight(vm, x.equity.sectorTop3.keys[0] ?? null))(pptx, slide, ctx);
+      return c15Renderer(vm, scopeLabel, cambria, undefined, deckEquityInsight(vm, x.equity.sectorTop3.keys[0] ?? null))(pptx, slide, ctx);
     },
     'C-16': (pptx, slide, ctx) => {
       if (slide.id === 'C-16:post') { const { v } = rb('C-16'); return c16Renderer(v.post.debt!, scopeLabel, cambria, postOf(`${RB.postTitle} — Debt`, RB.postSub, v.miss))(pptx, slide, ctx); }
@@ -377,7 +350,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const partial = hasEquity && eq !== null && eq.topTen.figure.display.marker !== null;
       const r = renderSnapshot(pptx, facts, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, footnote: [
         footLabel ? `${footLabel}.` : null, asOnText ? `Portfolio as on ${asOnText}.` : null, negativeMfOf(amc), hasEquity && eq ? equityDate(eq.asOn) : null,
-        partial ? 'Shares of the equity are of the part whose holdings are known.' : null, uploadSentence(cioUpload(), ['holding', 'holdings']),
+        partial ? PART_KNOWN : null, uploadSentence(cioUpload(), ['holding', 'holdings']),
       ] });
       return { pages: r.pages, charts: r.charts };
     },
@@ -386,8 +359,12 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const r = cioRun('C-44');
       const vm = cioPage1VM(r, inp.cio!.state);
       if (!vm) throw new Error('C-44: the engine wrote no page 1 for this portfolio');
-      const page = observationBullets(vm, (t) => lintText([{ text: t, context: 'text' }]).length === 0, new Set(ids), plan.scope.kind === 'client' || (plan.scope.kind === 'family' && inp.review.clients.length === 1)); // CR-0041
-      return c44Renderer(page, asOnText, cambria, cioUpload(), footLabel)(pptx, slide, ctx); // W-205 round 3: W-74c's line
+      const page = observationBullets(vm, (t) => lintText([{ text: t, context: 'text' }]).length === 0, new Set(ids), saidOf(inp.cio!.run)); // CR-0041
+      // the coverage of the equity its sentences read (the sectors, the companies): the Snapshot's note
+      const x44 = deckLookthroughOf(inp, plan.scope.key);
+      const eq44 = x44 ? equityVM(x44, screenLookthroughOptions(inp)) : null;
+      const part = eq44 !== null && eq44.topTen.figure.display.marker !== null && page.bullets.some((b) => /\bequity\b/.test(b.text)) ? PART_KNOWN : null;
+      return c44Renderer(page, asOnText, cambria, cioUpload(), footLabel, part)(pptx, slide, ctx); // W-205 round 3: W-74c's line
     },
     // CR-0020 (D239): how many funds do the same job, and the heat map of the funds compared (C-17's table; CR-0036: the one
     // basis of a pair, engine/overlap.ts comparedFunds, as the page's own sentences)
@@ -428,7 +405,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     'C-11': (pptx, slide, ctx) => {
       const amc = lt('C-11').amc;
       const vm = buildAmcVM({ amc, holdings: inp.review.holdings, unit: inp.review.displayUnit });
-      return c11Renderer(vm, scopeLabel, asOnText, cambria, amcInsight(amc, vm, inp.mode))(pptx, slide, ctx);
+      return c11Renderer(vm, scopeLabel, asOnText, cambria, deckAmcInsight(amc, vm, inp.mode))(pptx, slide, ctx);
     },
   };
 }

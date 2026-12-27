@@ -128,7 +128,7 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // layout and every other slide is main's, compared slide by slide.
 // CR-0041 re-took the digests that moved: the words of the commentary slides, of the workbook's Portfolio Observations and Observations
 // sheets and of the cost note. No figure moved.
-const W115A_DECKS = '4f1f62fb64ae899d6b60889f8ee9e97490469023c293225313a833eb7470fbe3';
+const W115A_DECKS = '9c5d12518005b47375638138243bcc6676c29e8d128eb056fc1adb5fe8378242';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
@@ -165,8 +165,8 @@ const W115A_DECKS = '4f1f62fb64ae899d6b60889f8ee9e97490469023c293225313a833eb747
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
 // CR-0042 (W-265): re-pinned for the reasons given at W115A_DECKS.
 const TWO_FAMILIES = [
-  'pptx e217e161262eb0f4c8b579e2ba91ba0ac14f4ffe2f1fde59263cb0a4775ba9b0 xlsx 4455c13a313b5ed550b6c2f2cedf9cd5dc77a6f075cfa0a0f80f94699f6693ad',
-  'pptx 5a6b9a1d428e1bd9bd43cd7b2333a647440197650f92850e43ab79dd4e9cb3a7 xlsx 700eeaf78a7d3c34352dad9d79a3935f387679ffdcc9940c96c964fc76649c27',
+  'pptx 9a6883b81e03e4afff7f693b3b348b8da4b064fc4393a26f1210bd9a0641047a xlsx 8879d29d77a9886ff29ab7eb1cf8ba05582f81a14d4db73981910f71d5b4cb94',
+  'pptx ecc53bb55ff98c5bfdd264b94dfe7731021e64887edfc638445c4217ba619c0c xlsx 8a8972b1f484fcce7d573f88690c3dad96a3ee9372a204958b22ccdb78e3dbe6',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {

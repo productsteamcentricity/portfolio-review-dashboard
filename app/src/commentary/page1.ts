@@ -12,9 +12,24 @@ import { displayRounded } from '../views/format.ts';
 import { cioPage1VM, type CioRun, type CioState } from '../views/cio-pages-vm.ts';
 import { slideUnit } from '../exports/pptx/deck-format.ts';
 import { checked, Said } from './say.ts';
-import { itemText, overallText, tidy, type Scene, type Tenor } from './observations.ts';
+import type { E2Figures } from '../insights/tests/cio-e2.ts';
+import { itemText, LEFT_OFF, overallText, tidy, type Scene, type Tenor } from './observations.ts';
 
 type Ran = { run: InsightRun; facts: PortfolioFacts };
+/** What the deck's plan does, by the holdings it touches: the AI Analyst's lines and the scenario's rows (the store's own objects). */
+export type PlanRead = {
+  analyst: { recs: ReadonlyArray<{ action: string; members: ReadonlyArray<{ id: string }> }> } | null;
+  scenario: { rows: ReadonlyArray<{ action: string; holdingIds?: readonly string[] }> } | null;
+};
+const LESS: ReadonlySet<string> = new Set(['Exit', 'Partial Rebalance']);
+/** The holdings a plan reduces or exits. */
+export const reducedBy = (p: PlanRead | null): ReadonlySet<string> => new Set([
+  ...(p?.analyst?.recs ?? []).filter((r) => LESS.has(r.action)).flatMap((r) => r.members.map((m) => m.id)),
+  ...(p?.scenario?.rows ?? []).filter((r) => LESS.has(r.action)).flatMap((r) => r.holdingIds ?? []),
+]);
+
+/** The figures of each text a page was given, for the slide's references and the tests. */
+export type SaidOf = ReadonlyMap<string, ReadonlyArray<{ text: string; source: string }>>;
 
 /** The gap between a fund's Regular figure and its benchmark's, both as printed, for every fund of the scope (D293). */
 export function regularGaps(perf: PerformanceResult | null, facts: PortfolioFacts): Scene['regularGap'] {
@@ -30,14 +45,18 @@ export function regularGaps(perf: PerformanceResult | null, facts: PortfolioFact
 
 const findingsOf = (run: InsightRun): Map<string, InsightFinding> => new Map([...run.selection.ranked, ...run.selection.supporting, ...run.selection.toConfirm].map((f) => [f.id, f]));
 
-/** Page 1 with its items' texts written by the rules; `perf`: the returns the deck's Performance sheet prints. */
-export function wordedPage1(r: Ran, perf: PerformanceResult | null): PageText | null {
+/** Page 1 with its items' texts written by the rules; `perf`: the returns the deck's Performance sheet prints; `plan`: what the deck
+ * proposes; `keep` is given the figures of each text. */
+export function wordedPage1(r: Ran, perf: PerformanceResult | null, plan: PlanRead | null = null, keep?: Map<string, ReadonlyArray<{ text: string; source: string }>>): PageText | null {
   const page = r.run.text.page1;
   if (!page) return null;
   const { facts } = r;
   const unit = slideUnit(facts.totalValueCr.kind === 'value' ? [facts.totalValueCr.v] : []);
   const byId = findingsOf(r.run);
-  const scene = (): Scene => ({ facts, said: new Said(unit), regularGap: regularGaps(perf, facts) });
+  const onItems = page.sections.flatMap((x) => (x.heading === 'To confirm' ? [] : x.items.flatMap((it) => it.findingIds.map((id) => byId.get(id)).filter((f): f is InsightFinding => f !== undefined))));
+  const equityFull = onItems.some((f) => f.testId === 'CIO-E2' && ((f.figures as unknown as Partial<E2Figures>).out ?? []).some((o) => o.side === 'above' && /equity/i.test(o.label)));
+  const fixed = { facts, regularGap: regularGaps(perf, facts), reduced: reducedBy(plan), onPage: new Set<string>(onItems.map((f) => f.testId)), equityFull };
+  const scene = (): Scene => ({ ...fixed, said: new Said(unit) });
   const foldedInto = new Map<string, InsightFinding[]>();
   for (const x of r.run.page1?.folded ?? []) { const f = byId.get(x.findingId); if (f) foldedInto.set(x.into, [...(foldedInto.get(x.into) ?? []), f]); }
   const said = new Set<string>();
@@ -50,12 +69,15 @@ export function wordedPage1(r: Ran, perf: PerformanceResult | null): PageText | 
       if (sec.heading === 'Overall view') {
         const t = overallText(s, band);
         const ok = t === null ? null : once(checked(t, s.said));
+        if (ok !== null) keep?.set(ok, s.said.facts);
         // the shape of the portfolio is no finding: it rests on the review's own values
         return ok === null ? [{ ...it, text: tidy(it.text, unit) }] : [{ ...it, text: ok, findingIds: [], links: [], evidence: [], names: s.said.facts.filter((f) => f.source === 'name').map((f) => f.text) }];
       }
       const parent = it.findingIds.map((id) => byId.get(id)).find((f) => f !== undefined);
       const t = parent && sec.heading !== 'To confirm' ? itemText(parent, foldedInto.get(parent.id) ?? [], s) : null;
+      if (t === LEFT_OFF) return [];
       const ok = t === null ? null : once(checked(t, s.said));
+      if (ok !== null) keep?.set(ok, s.said.facts);
       if (ok === null) return [{ ...it, text: tidy(it.text, unit) }];
       const names = s.said.facts.filter((f) => f.source === 'name').map((f) => f.text);
       return [{ ...it, text: ok, evidence: it.evidence.map((x) => tidy(x, unit)), names: [...new Set([...it.names, ...names])] }];
@@ -64,14 +86,20 @@ export function wordedPage1(r: Ran, perf: PerformanceResult | null): PageText | 
   return { ...page, sections };
 }
 
-const memo = new WeakMap<InsightRun, { perf: PerformanceResult | null; out: Ran }>();
-/** The run with page 1 in these words; the same object for the same run and returns. */
-export function wordedRun(r: CioRun, perf: PerformanceResult | null): CioRun {
+const memo = new WeakMap<InsightRun, { perf: PerformanceResult | null; plan: PlanRead | null; out: Ran }>();
+const saidBy = new WeakMap<InsightRun, SaidOf>();
+/** The figures of the texts of a worded run; empty for any other. */
+export const saidOf = (r: CioRun | null): SaidOf => (r && !('why' in r) ? saidBy.get(r.run) : undefined) ?? new Map();
+const samePlan = (a: PlanRead | null, b: PlanRead | null): boolean => (a?.analyst ?? null) === (b?.analyst ?? null) && (a?.scenario ?? null) === (b?.scenario ?? null);
+/** The run with page 1 in these words; the same object for the same run, returns and plan. */
+export function wordedRun(r: CioRun, perf: PerformanceResult | null, plan: PlanRead | null = null): CioRun {
   if ('why' in r) return r;
   const hit = memo.get(r.run);
-  if (hit && hit.perf === perf) return hit.out;
-  const out: Ran = { ...r, run: { ...r.run, text: { ...r.run.text, page1: wordedPage1(r, perf) } } };
-  memo.set(r.run, { perf, out });
+  if (hit && hit.perf === perf && samePlan(hit.plan, plan)) return hit.out;
+  const said = new Map<string, ReadonlyArray<{ text: string; source: string }>>();
+  const out: Ran = { ...r, run: { ...r.run, text: { ...r.run.text, page1: wordedPage1(r, perf, plan, said) } } };
+  saidBy.set(out.run, said);
+  memo.set(r.run, { perf, plan, out });
   return out;
 }
 

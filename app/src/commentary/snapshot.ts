@@ -15,6 +15,9 @@ import type { Value } from '../model/value.ts';
 import { highestPair } from '../views/insights.ts';
 import { checked, companyName, joinList, Said } from './say.ts';
 
+/** The footnote of a slide whose shares of the equity leave out the holdings nobody lists. */
+export const PART_KNOWN = 'Shares of the equity are of the part whose holdings are known.';
+
 export type SnapshotSources = {
   scope: 'family' | 'client' | 'advisor';
   unit: DisplayUnit;

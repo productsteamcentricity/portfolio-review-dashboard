@@ -9,6 +9,9 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   we would do and the slide that shows it; the Review Snapshot is one text box of labelled lines. The insight lines of the allocation,
   fund-house, equity and overlap slides are reworded. The screen and the workbook print the same observations.
 - **A sentence is printed only from computed figures:** one with a number that is not among them is refused (`app/src/commentary`).
+- **A share is stated once:** the Review Snapshot has the plain shares; the observations and the insight lines say what they mean. New money
+  is suggested only for a named fund that nothing else in the deck speaks against. Fund Quality and Risk prints its shares at two decimals
+  and its gaps as the Performance slide has them.
 - The AI Analyst's plan made without the MF Screener pack says that it is provisional, on the slide, the screen and the workbook.
 - One wording for dates, a date said once a footnote; no "Family." or "Reading" label, no differences in points on the commentary slides.
 - The cost note says that the weighted cost and the annual cost both cover only the part of the value that has a ratio.

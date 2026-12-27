@@ -8,6 +8,7 @@ import type { DisplayUnit } from '../model/review.ts';
 import { deckDifference, deckMoney, deckPct } from '../exports/pptx/deck-format.ts';
 import { ADVICE_WORDS } from '../observations/compose.ts';
 import { count, countDigits, fundName, joinList } from '../insights/language/format.ts';
+import type { SourceId } from './sources.ts';
 
 export { joinList };
 
@@ -15,11 +16,13 @@ export { joinList };
 export const companyName = (label: string): string => label.replace(/[\s,]+(?:Ltd|Limited|Pvt|Inc)\.?$/i, () => '').trim();
 
 export class Said {
-  /** Every figure and name printed, with where it came from. */
+  /** Every figure and name printed, with where it came from (sources.ts, for an observation). */
   readonly facts: Array<{ text: string; source: string }> = [];
   readonly unit: DisplayUnit;
   constructor(unit: DisplayUnit) { this.unit = unit; }
   private keep(text: string, source: string): string { this.facts.push({ text, source }); return text; }
+  /** A slide's evidence a sentence rests on without printing its figure (the Snapshot prints it). */
+  rests(source: SourceId): void { this.facts.push({ text: '', source }); }
   /** A share or a return, a percent number: "47.17%". */
   pct(v: number, source: string): string { return this.keep(deckPct(v), source); }
   /** A limit or a range, whole where it is whole: "20%". */

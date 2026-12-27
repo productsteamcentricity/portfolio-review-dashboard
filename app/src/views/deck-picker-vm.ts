@@ -52,7 +52,9 @@ import type { AfterPlan } from './rebalancing-after.ts';
 import type { AiaResult } from '../engine/ai-analyst/types.ts'; // W-178
 import { rbDeckVMs } from './rebalancing-after-screen.ts';
 import type { Composition } from '../observations/compose.ts';
-import { compositionFor, indexStateOf, NO_AS_ON_LEAD, observationsVM, type ObservationEdit, type ObservationsVM } from './observations-vm.ts';
+import { compositionFor, indexStateOf, NO_AS_ON_LEAD, observationsVM, scopeHoldingsOf, type ObservationEdit, type ObservationsVM } from './observations-vm.ts';
+import { portfolioQuants } from '../engine/returns/quants.ts';
+import { directNames, sayDirect } from '../commentary/direct-plan.ts';
 import { dayToIso } from '../engine/dates.ts';
 import { deckTextOf } from '../exports/pptx/components/C-13-observations-narrative.ts';
 import { hiddenMatrixSentence } from '../ui/matrix-text.ts';
@@ -212,7 +214,12 @@ export function deckObservationsOf(inp: DeckInputs, scopeKey: string): DeckObser
     { result: inp.lookthrough, error: inp.lookthroughError }, scopeKey, 'RO', dayToIso(asOn.v),
     { performance: inp.performance, holdings: inp.review.holdings }, indexStateOf(inp.indexProxies, inp.review.holdings),
   );
-  return { composition, vm: observationsVM(composition, inp.observations.edits) };
+  const vm = observationsVM(composition, inp.observations.edits);
+  const scope = inp.lookthrough?.scopes.find((s) => s.basis.key === scopeKey) ?? inp.lookthrough?.scopes[0];
+  if (!scope || !inp.performance) return { composition, vm };
+  // CR-0041: a line read at the Direct plan says so
+  const quants = portfolioQuants(scopeHoldingsOf(scope, inp.review.holdings), inp.performance, { scope: scope.basis.key, risk: null, perfCoversMore: true });
+  return { composition, vm: sayDirect(vm, directNames(quants)) };
 }
 
 /**

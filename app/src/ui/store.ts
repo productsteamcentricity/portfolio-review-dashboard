@@ -369,7 +369,7 @@ export function cioRunOfState(s: AppState, refs: CioRefs = pageCioRefs(), peek =
 /** CR-0041: that run with page 1 in the commentary's words, for the screen, the workbook and the deck alike. */
 export function cioWordedRunOfState(s: AppState, refs: CioRefs = pageCioRefs(), peek = false): CioRun | null {
   const r = cioRunOfState(s, refs, peek);
-  return r && wordedRun(r, s.performance);
+  return r && wordedRun(r, s.performance, { analyst: s.aiAnalyst ?? null, scenario: s.scenario.plan });
 }
 
 /** CR-0041: the analyst's state of the CIO pages with the default ticks of page 1 held to the slide's number of bullets

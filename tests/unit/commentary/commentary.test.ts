@@ -6,9 +6,12 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { companyName, leadOf, refusal, Said } from '../../../app/src/commentary/say.ts';
-import { closestPair, deckWords, itemText, tidy, withoutRepeats } from '../../../app/src/commentary/observations.ts';
-import { capped, inDeckOrder, MOST_BULLETS, wordedPage1, wordedRun } from '../../../app/src/commentary/page1.ts';
+import { closestPair, deckWords, itemText, LEFT_OFF, mayTakeMoney, regularCostOf, tidy, withoutRepeats, type Scene } from '../../../app/src/commentary/observations.ts';
+import { capped, inDeckOrder, MOST_BULLETS, reducedBy, saidOf, wordedPage1, wordedRun } from '../../../app/src/commentary/page1.ts';
 import { observationBullets } from '../../../app/src/commentary/slide.ts';
+import { snapshotFacts, type SnapshotSources } from '../../../app/src/commentary/snapshot.ts';
+import { deckAmcInsight, deckEquityInsight } from '../../../app/src/commentary/insight-lines.ts';
+import { directNames, sayDirect } from '../../../app/src/commentary/direct-plan.ts';
 import { runInsights } from '../../../app/src/insights/index.ts';
 import type { B5Figures } from '../../../app/src/insights/tests/cio-b5.ts';
 import type { PortfolioFacts } from '../../../app/src/insights/facts.ts';
@@ -18,6 +21,8 @@ import { bookFacts } from '../../helpers/insight-books-run.ts';
 const CASES = [books.case1, books.case2, books.case3, books.case4, books.case5, books.case6, books.case7, books.case8];
 const ran = CASES.map((mk) => { const c = mk(); const facts = bookFacts(c.id, c.book, (c as { bonds?: never }).bonds); return { id: c.id, facts, run: runInsights(facts) }; });
 const page = (n: number) => wordedPage1(ran[n - 1]!, null)!;
+const sceneOf = (facts: PortfolioFacts, over: Partial<Scene> = {}): Scene => ({ facts, said: new Said('crore'), regularGap: () => null, reduced: new Set(), onPage: new Set(), equityFull: false, ...over });
+const have = (v: unknown) => ({ kind: 'value', v });
 const items = (n: number) => page(n).sections.flatMap((s) => s.items.map((i) => ({ ...i, heading: s.heading })));
 const saying = (n: number, start: string): string => {
   const hit = items(n).find((i) => i.text.startsWith(start));
@@ -61,25 +66,25 @@ describe('the observations of the synthetic books', () => {
     assert.match(t, /has earned ₹3\.50 Cr, 83\.33% of the gain; everything else has made 5\.26% on the money put in\./);
   });
   test('case 4: one company through three routes, by hand (3.00 + 0.35 + 5.15 = 8.50)', () => assert.match(saying(4, 'Bajaj Finance is a larger bet'), /it is ₹8\.50 Cr, 42\.\d\d% of the portfolio: ₹3\.00 Cr in shares, ₹0\.35 Cr through two funds and ₹5\.15 Cr as its debt\./));
-  test('case 6: a tenth off the shares of 12.00 Cr is 1.20 Cr', () => assert.match(saying(6, 'The equity market will decide'), /down about ₹1\.20 Cr, against ₹8\.00 Cr held in debt/));
+  test('case 6: a tenth off the shares of 12.00 Cr is 1.20 Cr', () => assert.match(saying(6, 'The debt held would cover an ordinary fall in the market.'), /down about ₹1\.20 Cr, against ₹8\.00 Cr held in debt/));
   test('case 3 and 5: over the profile\'s range, and inside it', () => {
-    assert.match(saying(3, 'The portfolio carries more equity than the Balanced profile allows.'), /Equity is 80\.00% of the portfolio, above the range of 40% to 60% by ₹5\.00 Cr, and debt is 20\.00%, below its range\./);
-    assert.match(saying(5, 'The mix of assets suits the Balanced profile.'), /equity, at 50\.00% against 40% to 60%/);
+    assert.match(saying(3, 'The portfolio carries more equity than the Balanced profile allows.'), /Equity is above the range of 40% to 60% by ₹5\.00 Cr, and debt is below its range\./);
+    assert.match(saying(5, 'The mix of assets suits the Balanced profile.'), /the closest to an edge is equity, whose range is 40% to 60%/);
   });
   test('one line over the limit: a larger liquid fund, or the scheme with its plans added, is said beside it', () => {
     const r = ran[7]!;
     const f = [...r.run.selection.ranked, ...r.run.selection.supporting].find((x) => x.testId === 'CIO-B5' && (x.figures as B5Figures).rule === 'line') ?? r.run.selection.ranked[0]!;
     const line = (label: string, pct: number) => ({ key: label, label, valueCr: pct / 10, pct });
     const base = { lines: 3, limitPct: 10, rule: 'line', topHoldings: 2, topIsFund: true, largest: line('Sample Alpha Fund', 14), largestNonLiquid: null, ipsRowPct: null, ipsRowName: null, top5Pct: 100 };
-    const say = (o: object) => itemText({ ...f, testId: 'CIO-B5', severity: 'attention', figures: { ...base, ...o } } as never, [], { facts: r.facts, said: new Said('crore'), regularGap: () => null })!;
-    assert.match(say({}), /against a limit of 10% for one scheme\. We would/);
-    assert.match(say({ largest: line('Sample Liquid Fund', 22), largestNonLiquid: line('Sample Alpha Fund', 14) }), /It is 14\.00% of the value.*for one scheme; Sample Liquid is larger, at 22\.00%, but is a liquid fund, held as cash\. We/);
-    assert.match(say({ ipsRowPct: 16.5, ipsRowOwn: true }), /for one scheme; with every plan and holder added, it is 16\.50%\. We/);
-    assert.match(say({ ipsRowPct: 14.004 }), /for one scheme\. We would/, 'the same figure as printed is not said again');
+    const say = (o: object) => itemText({ ...f, testId: 'CIO-B5', severity: 'attention', figures: { ...base, ...o } } as never, [], sceneOf(r.facts)) as string;
+    assert.match(say({}), /against a limit of 10%\. We would/);
+    assert.match(say({ largest: line('Sample Liquid Fund', 22), largestNonLiquid: line('Sample Alpha Fund', 14) }), /It is 14\.00% of the value.*against a limit of 10%; Sample Liquid is larger, at 22\.00%, but is a liquid fund, held as cash\. We/);
+    assert.match(say({ ipsRowPct: 16.5, ipsRowOwn: true }), /against a limit of 10%; with every plan and holder added, it is 16\.50%\. We/);
+    assert.match(say({ ipsRowPct: 14.004 }), /against a limit of 10%\. We would/, 'the same figure as printed is not said again');
   });
   test('a class with nothing in it is nil, never 0.00%', () => { for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) for (const i of items(n)) assert.doesNotMatch(i.text, /\b0\.00%|₹0\.00|-0 bps/, i.text); });
   test('case 4: a fund house with one pair of funds: the two are named, not "a group of two"', () => {
-    assert.match(saying(4, 'Several equity funds own much the same shares.'), /Axis Large Cap and Mirae Asset Large Cap, worth ₹9\.00 Cr together, share 56\.10% of their holdings\./);
+    assert.match(saying(4, 'Several equity funds own much the same shares.'), /Axis Large Cap and Mirae Asset Large Cap, worth ₹9\.00 Cr together, share more than \d+% of their holdings\./);
   });
   test('every text of the page is a rule\'s own except what is to be confirmed: none falls back to the engine\'s words', () => {
     for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) {
@@ -87,12 +92,15 @@ describe('the observations of the synthetic books', () => {
       for (const i of items(n)) if (i.heading !== 'To confirm' && !/^Nothing/.test(i.heading)) assert.ok(!old.has(i.text), `case ${n}: ${i.text}`);
     }
   });
-  test('no text is on a page twice, and the findings, their order and their sections are the engine\'s', () => {
+  test('no text is on a page twice; the findings, their order and their sections are the engine\'s, less one that repeats the funds\' standing', () => {
     for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) {
       const texts = items(n).map((i) => i.text);
       assert.equal(new Set(texts).size, texts.length);
       const shapeOf = (p: { sections: ReadonlyArray<{ heading: string; items: ReadonlyArray<{ findingIds: readonly string[] }> }> }) => p.sections.filter((s) => s.heading !== 'Overall view').map((s) => [s.heading, s.items.map((i) => i.findingIds)]);
-      assert.deepEqual(shapeOf(page(n)), shapeOf(ran[n - 1]!.run.text.page1!));
+      const own = shapeOf(page(n)), engine = shapeOf(ran[n - 1]!.run.text.page1!);
+      const left = engine.flatMap(([, ids]) => (ids as string[][]).flat()).filter((id) => !own.some(([, ids]) => (ids as string[][]).flat().includes(id)));
+      assert.ok(left.every((id) => id.startsWith('CIO-D1P@')), left.join());
+      assert.deepEqual(own, engine.map(([h, ids]) => [h, (ids as string[][]).filter((x) => !x.some((id) => left.includes(id)))]).filter(([, ids]) => ids!.length > 0));
     }
   });
   test('a figure that is not known: the sentence is not written', () => {
@@ -109,6 +117,104 @@ describe('the observations of the synthetic books', () => {
   test('one run gives one worded run, so a downloaded file is not taken for out of date', () => {
     const r = ran[2]!;
     assert.equal(wordedRun(r, null), wordedRun(r, null));
+  });
+});
+
+describe('the money of new purchases, and the cost of the funds named', () => {
+  // six funds of 5 Cr in a book of 100 Cr, one house each unless said
+  const book = (over: Record<string, { cr?: number; house?: string; xirr?: number; bm?: number }> = {}, houses: Array<{ key: string; name: string; breach: boolean }> = []): PortfolioFacts => {
+    const keys = ['A', 'B'];
+    const f = (k: string) => ({ key: k, label: `Sample ${k} Fund`, holdingIds: [`h${k}`], fundHouse: over[k]?.house ?? `House ${k}`, passive: false, ter: { regular: have(150), direct: have(k === 'A' ? 50 : 100) } });
+    const h = (k: string) => ({ id: `h${k}`, name: `Sample ${k} Fund`, fundKey: k, schemeKey: k, fundHouse: over[k]?.house ?? `House ${k}`, valueCr: have(over[k]?.cr ?? 5), assetClass: 'Equity', product: have('MF'), plan: have('regular') });
+    const rest = { id: 'rest', name: 'Sample Deposit', fundKey: null, schemeKey: 'rest', fundHouse: null, valueCr: have(90), assetClass: 'Debt', product: have('OTHER'), plan: have('n') };
+    return {
+      totalValueCr: have(100), funds: keys.map(f), holdings: [...keys.map(h), rest],
+      detail: { profile: have({ singleSchemePct: 10 }), fundHouses: have({ houses }), holdings: Object.fromEntries(keys.map((k) => [`h${k}`, { returns: { xirr: have(over[k]?.xirr ?? 12), bmXirr: have(over[k]?.bm ?? 10) } }])) },
+    } as unknown as PortfolioFacts;
+  };
+  const to = (facts: PortfolioFacts, over: Partial<Scene> = {}): string[] => mayTakeMoney(['A', 'B'], sceneOf(facts, over));
+  test('a fund ahead of its peers may take it, unless the deck says less of it anywhere', () => {
+    assert.deepEqual(to(book()), ['A', 'B']);
+    assert.deepEqual(to(book({ A: { cr: 10 } })), ['B'], 'at the limit for one scheme');
+    assert.deepEqual(to(book({}, [{ key: 'x', name: 'House A', breach: true }])), ['B'], 'a house above the cap');
+    assert.deepEqual(to(book(), { reduced: new Set(['hB']) }), ['A'], 'the plan reduces it');
+    assert.deepEqual(to(book(), { regularGap: (k, t) => (k === 'B' && t !== '5Y' ? 0.05 : null) }), ['A'], 'it prints behind on two periods');
+    assert.deepEqual(to(book({ A: { xirr: 9 } })), ['B'], 'the purchases trail their benchmark');
+    assert.deepEqual(to(book(), { equityFull: true }), [], 'more equity than the profile allows');
+  });
+  test('what a plan reduces: a partial sale and an exit, of the AI Analyst or of the scenario; not a top-up', () => {
+    const rec = (action: string, id: string) => ({ action, members: [{ id }] });
+    assert.deepEqual([...reducedBy({ analyst: { recs: [rec('Partial Rebalance', 'a'), rec('Retain', 'b'), rec('Exit', 'c')] }, scenario: { rows: [{ action: 'Exit', holdingIds: ['d'] }, { action: 'Top-Up', holdingIds: ['e'] }, { action: 'New Addition' }] } })], ['a', 'c', 'd']);
+    assert.equal(reducedBy(null).size, 0);
+  });
+  test('the cost of the Regular plans of the funds named, by hand: 5 Cr at 1.00% more, not the 5 Cr at 0.50% beside it', () => {
+    assert.equal(regularCostOf(book(), ['A']), 0.05);
+    assert.ok(Math.abs(regularCostOf(book(), ['A', 'B'])! - 0.075) < 1e-9);
+    assert.equal(regularCostOf(book(), []), null);
+  });
+});
+
+describe('claims a printed figure can contradict', () => {
+  const r = ran[0]!;
+  const d1p = { testId: 'CIO-D1P', severity: 'positive', figures: { laggardsCr: 0, fundsWithReturns: 2, fundsWithReturnsCr: 10 } } as never;
+  const facts = { ...r.facts, funds: [{ key: 'A', label: 'Sample A Fund', passive: false }, { key: 'I', label: 'Sample Index Fund', passive: true }] } as unknown as PortfolioFacts;
+  test('no fund trails: said only while none prints behind on two periods, and never beside the funds\' standing against their peers', () => {
+    assert.match(itemText(d1p, [], sceneOf(facts)) as string, /^The active funds are keeping up with their benchmarks\. None of the two that could be compared/);
+    assert.equal(itemText(d1p, [], sceneOf(facts, { regularGap: (k, t) => (k === 'A' && t !== '1Y' ? 0.05 : null) })), LEFT_OFF);
+    assert.match(itemText(d1p, [], sceneOf(facts, { regularGap: (k) => (k === 'I' ? 0.4 : null) })) as string, /keeping up/, 'an index fund is not judged');
+    assert.equal(itemText(d1p, [], sceneOf(facts, { onPage: new Set(['CIO-D2']) })), LEFT_OFF);
+  });
+  test('the largest issuer is the one the slide lists first, or first after the Government of India', () => {
+    const f1 = { testId: 'CIO-F1', severity: 'positive', figures: { largest: { key: 's', label: 'Sample Bank Ltd.', pctOfDebt: 7 }, limitPct: 15, highGradePctOfCredit: 99, debtCr: 10, coverage: 1 } } as never;
+    const say = (...issuers: Array<[string, number]>): string => itemText(f1, [], sceneOf({ detail: { debt: have({ issuers: issuers.map(([label, pct]) => ({ key: label, label, pct })) }) } } as unknown as PortfolioFacts)) as string;
+    assert.match(say(['Sample Bank Ltd.', 7], ['Other', 3]), /and Sample Bank, the largest issuer, is 7\.00% of the debt/);
+    assert.match(say(['Government of India', 8], ['Sample Bank Ltd.', 7]), /Sample Bank, the largest issuer after the Government of India, is 7\.00%/);
+    assert.doesNotMatch(say(['Sample House', 9], ['Sample Bank Ltd.', 7]), /largest issuer|Sample Bank/);
+  });
+});
+
+describe('the lines of the Snapshot and under the titles', () => {
+  test('the return, when the transactions file gives one: the portfolio and the benchmark, by hand', () => {
+    const fig = (v: number | null) => ({ key: 'x', value: v === null ? { kind: 'missing', status: 'NOT AVAILABLE', reason: 'no transactions file' } : have(v), display: { text: '', marker: null } });
+    const src = (fund: number | null, bench: number | null): SnapshotSources => ({ scope: 'family', unit: 'crore', overview: { kpis: [], allocation: { rows: [] } }, client: null, equity: null, debt: null, amc: null, overlap: null, returns: { headline: { fund: fig(fund), bench: fig(bench) }, lists: [] } }) as unknown as SnapshotSources;
+    const line = (a: number | null, b: number | null): string | undefined => snapshotFacts(src(a, b)).find((x) => x.id === 'return')?.text;
+    assert.equal(line(12.345, 11.2), 'The portfolio has earned 12.35% a year (XIRR), against 11.20% a year had the same money gone into the benchmarks.');
+    assert.equal(line(12.345, null), 'The portfolio has earned 12.35% a year (XIRR).');
+    assert.equal(line(null, null), undefined, 'no transactions file: no line, never a dash');
+  });
+  test('a title\'s line says what the shares mean and repeats none of them', () => {
+    const house = (name: string, pct: number, capStatus: string) => ({ kind: 'house', name, capStatus, pct: { value: have(pct), display: { text: `${pct.toFixed(2)}%`, marker: null } } });
+    const amc = (...rows: ReturnType<typeof house>[]) => ({ cap: { tested: true, pct: 20, text: '20.00%' }, breachNames: [], rows }) as never;
+    const none = { notGiven: null, capPct: 20 } as never;
+    assert.equal(deckAmcInsight(none, amc(house('A', 40, 'above'), house('B', 35, 'above'), house('C', 13, 'ok'), house('D', 12, 'ok')), 'RO'), 'A and B are each above the cap and together run more than all other fund houses combined; the other two are each inside the cap.');
+    assert.equal(deckAmcInsight(none, amc(house('A', 30, 'above'), house('C', 19, 'ok')), 'RB'), 'A is above the cap; the other house is inside the cap. New money placed with other houses would bring it down without a forced exit.');
+    assert.equal(deckAmcInsight(none, amc(house('A', 60, 'above'), house('B', 40, 'above')), 'RB'), 'Every fund house held is over the cap, so only a new house would spread the money.');
+    const row = (label: string, pct: number) => ({ key: `lt.equity.sectors.${label}`, label, kind: 'line', pct: { value: have(pct), display: { text: `${pct}%`, marker: null } } });
+    const eq = (a: number, b: number) => ({ sectors: { rows: [row('Bank', a), row('IT', b)] }, topThreeLabel: 'Bank, IT', topTen: { count: 0 } }) as never;
+    assert.equal(deckEquityInsight(eq(30, 15), 'Bank'), 'Bank is the largest sector, at least twice the weight of IT, the next.');
+    assert.equal(deckEquityInsight(eq(30, 16), 'Bank'), 'Bank is the largest sector, ahead of IT, the next.');
+  });
+  test('the slides a bullet names are the ones that print its figures, two at most; a text keeps its figures by run', () => {
+    const r = wordedRun(ran[3]!, null);
+    const kept = saidOf(r);
+    assert.ok(kept.size > 3);
+    assert.equal(saidOf(ran[3]!).size, 0);
+    const item = { key: 'k', kind: 'right', testIds: ['CIO-D2'], generated: 'A text.', inDeck: true, edit: null, edited: false };
+    const vm = { sections: [{ items: [item] }] } as unknown as Parameters<typeof observationBullets>[0];
+    const see = (inDeck: string[], ...sources: string[]): string => observationBullets(vm, () => true, new Set(inDeck), new Map([['A text.', sources.map((source) => ({ text: '1%', source }))]])).bullets[0]!.see;
+    assert.equal(see(['C-46', 'C-19', 'C-22'], 'funds ahead', 'gap to benchmark'), ' See Performance, and Fund Quality and Risk.');
+    assert.equal(see(['C-15:current', 'C-17:current', 'C-18'], 'stock counts', 'closest pair', 'category value'), ' See Equity Analytics and Overlap Matrix.');
+    assert.equal(see(['C-08'], 'line share'), '', 'no slide of the deck prints it');
+  });
+});
+
+describe('the plan an evidence line reads (KI-566)', () => {
+  const names = directNames({ funds: [{ plan: 'direct', name: 'Sample Fund - Dir (G)' }, { plan: 'direct', name: 'Sample Fund(G)-Direct Plan' }, { plan: 'regular', name: 'Sample Fund(G)' }] } as unknown as Parameters<typeof directNames>[0]);
+  test('a fund read at its Direct plan says so, once; a name that says it, a Regular fund and an analyst\'s own words stay', () => {
+    assert.deepEqual(names, ['Sample Fund - Dir (G)']);
+    const vm = { text: 'Sample Fund - Dir (G) 1Y: 5.00% against Sample Index 6.00%; Sample Fund(G) 3Y: 7.00%.', parts: [{ text: 'Sample Fund - Dir (G) 5Y: 5.00%' }], edit: { text: 'Sample Fund - Dir (G) 1Y: mine' }, fingerprint: 'Sample Fund - Dir (G) 1Y: x' };
+    assert.deepEqual(sayDirect(vm, names), { ...vm, text: 'Sample Fund - Dir (G) (Direct plan) 1Y: 5.00% against Sample Index 6.00%; Sample Fund(G) 3Y: 7.00%.', parts: [{ text: 'Sample Fund - Dir (G) (Direct plan) 5Y: 5.00%' }] });
+    assert.equal(sayDirect(sayDirect(vm, names), names).text, sayDirect(vm, names).text);
   });
 });
 
@@ -145,6 +251,7 @@ describe('the engine\'s own sentences in the deck\'s words', () => {
   test('how a fund stands is said in a client\'s words, one fund or several', () => {
     assert.equal(tidy('One reads as a consistent outperformer, three read in line with peers and one has too short a history to read.', 'crore'), 'One is ahead of its peers, three are in line with peers and one is not scored against active peers.');
     assert.equal(tidy('Two read as persistent underperformers.', 'crore'), 'Two are behind their peers.');
+    assert.equal(tidy('Sample A and Sample B, Rs 14.00 Cr together, read Persistent underperformer on their returns against their benchmarks, 19.2% of the equity fund money.', 'crore'), 'Sample A and Sample B, ₹14.00 Cr together, are behind on returns against their own benchmarks, 19.2% of the equity fund money.');
   });
   test('labels of a page, however deep', () => assert.deepEqual(deckWords({ a: ['Reading', 'Value (Rs Cr)'], b: { c: 'Data as of 31 Aug 2026.' }, n: 4 }), { a: ['View', 'Value (₹ Crore)'], b: { c: 'Data as on 31 Aug 2026.' }, n: 4 }));
   test('an analyst\'s own words are never reworded', () => {
