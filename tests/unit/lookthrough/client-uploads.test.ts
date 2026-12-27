@@ -227,7 +227,7 @@ describe('W-188 (D215): the bonds file feeds the debt look-through of a bond hel
     assert.deepEqual([delta.provider, rowsOf(delta.debt!.ratings)], ['debt-vendor', { AAA: 100 }]);
   });
 
-  test('the debt block: exposure 6 Cr; two bonds of one issuer add (Golf Finance 3 of 6 = 50%); ratings and buckets', () => {
+  test('the debt block: exposure 6 Cr; two bonds of one issuer add (Golf Finance 3 of the 7 Cr the issuers are of); ratings and buckets', () => {
     const m = withClientUploads(sources(), null, bondsUp());
     const hs = holdings(BOOK);
     const ctx = buildLookthroughContext(m.sources, match);
@@ -235,8 +235,9 @@ describe('W-188 (D215): the bonds file feeds the debt look-through of a bond hel
     const d = computeDebt(items, committedRatingMap(), MF_PERF);
     assert.equal(d.exposure.kind === 'value' ? r6(d.exposure.v) : null, 6);
     const iss = Object.fromEntries(d.issuers.lines.filter((l) => l.kind === 'component').map((l) => [l.label, l.pct.kind === 'value' ? r6(l.pct.v) : null]));
-    // Golf 2 + India Corp 1 = 3 of 6; Hotel 1, Kilo 1, Omega (Delta) 1: each 16.666667
-    assert.deepEqual(iss, { 'Golf Finance Ltd': 50, 'Hotel Bank Ltd': 16.666667, 'Kilo Corp Ltd': 16.666667, 'Omega Finance Ltd.': 16.666667 });
+    // CR-0040 (item 4): Lima, a bond held directly that the file does not name, enters by its name; the issuer base is 6 + 1 = 7 Cr
+    // Golf 2 + India Corp 1 = 3 of 7; Hotel 1, Kilo 1, Lima 1, Omega (Delta) 1: each 14.285714
+    assert.deepEqual(iss, { 'Golf Finance Ltd': 42.857143, 'Hotel Bank Ltd': 14.285714, 'Kilo Corp Ltd': 14.285714, Lima: 14.285714, 'Omega Finance Ltd.': 14.285714 });
     const groups = Object.fromEntries(d.ratingGroups.lines.map((l) => [l.label, l.pct.kind === 'value' ? r6(l.pct.v) : null]));
     // Kilo's shares as the reader rounds them (4 places, as the live page): 66.6667 and 33.3333 of 1 Cr.
     // AAA: Golf 2 + Hotel 0.6 + Kilo 0.666667 + Delta 1 = 4.266667 of 6 = 71.111117; AA+: Hotel 0.4 = 6.666667;

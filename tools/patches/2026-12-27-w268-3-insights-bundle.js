@@ -5,7 +5,7 @@
    as an index fund is none, and the sentences say so. Nothing else of the page changes here.
 
    Anchored, each exactly once; a second run writes nothing. The swap needs the page to carry the bundle this script replaces
-   (insights-82ee9dd6.js, checked by its SHA-256) or the new one.
+   (insights-dfe13a89.js, checked by its SHA-256) or the new one.
 
      node tools/patches/2026-12-27-w268-3-insights-bundle.js
    ========================================================================== */
@@ -18,7 +18,7 @@ const { applyPatch } = require('../patch-lib.js');
 const sha256 = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
 
 /* ---- the insights bundle ---- */
-const OLD = { file: 'insights-82ee9dd6.js', sha256: '82ee9dd6cee25fdf5a56ebeeb63bd07291c8d6e798dfc5036f438a22d16f86b9' };
+const OLD = { file: 'insights-dfe13a89.js', sha256: 'dfe13a89f52be5fa2fc3e62768d1a46d83a8917c2b4ebad0a39348e5ea35c8d7' };
 const DIR = path.join(__dirname, 'assets');
 const M = JSON.parse(fs.readFileSync(path.join(DIR, 'insights.json'), 'utf8'));
 const ASSET = fs.readFileSync(path.join(DIR, M.file), 'utf8');

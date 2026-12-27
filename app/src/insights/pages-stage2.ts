@@ -27,6 +27,7 @@ import './language/bank/stage2-debt.ts';
 import './language/bank/stage2-alternates.ts';
 import { x4Line } from './language/bank/stage2-tax.ts';
 import { i2View, I2_CLAUSES } from './language/bank/stage2-debt.ts';
+import { singleIssuerWithin } from './exposure.ts';
 import { fundCr, isEquityFund, val } from './shared.ts';
 import { fundName } from './language/format.ts';
 import { houseCr } from './language/bank/stage2-common.ts';
@@ -209,8 +210,10 @@ function supportLine(refs: readonly InsightFinding[], facts: PortfolioFacts | un
     } else if (f.testId === 'CIO-F1' && (f.figures as { issuer?: unknown }).issuer) { // W-211: the positive F1 (no issuer over the limit) has no issuer
       const x = f.figures as unknown as F1Figures;
       names = [x.issuer.label];
-      r = renderSentence(x.directCr > 0 ? 'On the largest issuer, {name:i} is held for {money:direct} directly and {money:via} through the funds, across {count:lines} {text:lw}.'
-        : 'On the largest issuer, {name:i} is held only through the funds, {money:via} across {count:lines} {text:lw}.',
+      // CR-0040 (V-234 D3): "the largest issuer" only of the first row of the issuer table
+      const lead = x.notLargestRow ? 'On an issuer above the limit' : 'On the largest issuer';
+      r = renderSentence(x.directCr > 0 ? `${lead}, {name:i} is held for {money:direct} directly and {money:via} through the funds, across {count:lines} {text:lw}.`
+        : `${lead}, {name:i} is held only through the funds, {money:via} across {count:lines} {text:lw}.`,
         { i: x.issuer.label, direct: x.directCr, via: x.viaFundsCr, lines: x.lines, lw: x.lines === 1 ? 'line' : 'lines' }, ctx(names));
     }
     if (r) return { item: { text: r.text, findingIds: [], evidence: [], links: [f.id], names }, finding: f };
@@ -248,7 +251,7 @@ function emptyLine(id: Stage2PageId, facts: PortfolioFacts | undefined, results:
     const cr = facts ? sum(facts.holdings.filter((h) => h.assetClass === 'Debt').map((h) => val(h.valueCr) ?? 0)) : 0;
     if (cr > 0) {
       if (quiet('CIO-F2')) parts.push(/under \d+% of the book/.test(reason('CIO-F2')) ? 'the debt held through funds is too slight a part of the portfolio for a credit reading' : `paper rated AA or below is under a tenth of the debt held through funds${defaultUnknown(facts) ? '' : ', with none in default'}`);
-      if (quiet('CIO-F1')) parts.push('no issuer is above the single-issuer limit');
+      if (quiet('CIO-F1') && facts?.detail && singleIssuerWithin(facts.detail)) parts.push('no issuer is above the single-issuer limit');
       if (quiet('CIO-I2')) parts.push('the modified duration is inside the profile\'s band');
       if (/no bond directly/.test(reason('CIO-F3'))) parts.push('no bond is held directly');
     }
