@@ -693,17 +693,18 @@ const PINNED_W115A: Record<string, string> = {
   "F07-stale-monitors": "ed75ce7cf064f83cd79dfab33e868e5cadfaf4d0fa20d31a510d279d75163410",
   "F08-refused-monitor": "621b22de507f6fcd90011c535c4daa10899aa0931f45ee702eea5a6c9105918c",
   "F09-no-monitors": "e6cc4dbdd2f71ae83bfb93e2a90923e0f76aa8a7e9b9275d6b25dc90d632f39f",
-  "F10-aif-mf-house-cap": "9e799ab52e7b35fd60b457df09e58a2c838c1f2c9870d786fee0ddb7f2c3bdc6",
+  // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
+  "F10-aif-mf-house-cap": "b2f1217c16b8622aedbf604003fb197a19561996e1f86fc3130cf8e8d14c7a4d",
   "F11-synthetic-book-pack-scope": "17a17fdd7982a3307d630976e17d90726926c996f6c67691373b382fac005afc",
-  "F12-two-families-zulu": "4c720aec075656d8ea16dc6d89dd08c8bdec66c737d14214660bcb3bc4d2641b",
+  "F12-two-families-zulu": "fa892cde4e74eb79886582bff64f0d25115d97e4276e2a039c3005c96e417f03",
   "F13-debt-only-invented": "eb840a31b3017858d03c204e71be8c7b460c16314456b8f76773e2f2f8b8e052",
   "F14-gold-and-cash": "17d36adcfd917a9a9cda1e11fdf08a779ac36055e4a7bb692ea3e3e7ac9773a9",
   "F15-perf06-shares-missing": "0beb727399a0d1ef19ee05fa392b8e0298a344871f46bd6e773d714e5d2ff4b5",
   "F16-shares-partial-lookthrough": "92844c2fc8c07ee6babdadd7727d4eb591f33ac6fc12e6cd04fd128ff5a52e28",
   "F17-shares-three-sectors": "ce83b058e6bf41ea6c8b63e50415af9b5301c9818d6e536ab548281a48a09345",
   "F18-low-coverage-many-houses": "6b525c1a366d8e99932c4a5433dbd7dac278bc9621ed37e875d51ed533ee3ad8",
-  "family-a-all-classes": "62a03ba03644b3d00ae96bd1e4417fe304b96e6bab81ce600caaa4aebb36fef6",
-  "family-a-fifty": "5fd9b12d22459584397f05cbdc0fb71b9c469354e242cf1bd911e96625cdb2e5",
+  "family-a-all-classes": "50edc781207cd626d863d6c84c744adc0fc060899bc8b883ce4e85859cf2af80",
+  "family-a-fifty": "bd048a3e4de171a4b3082b56f11918848c858224f8a498a90f68f94f9defd3eb",
 };
 test('protection: healthy books (1 paisa either side, 1 rupee, three decimals, a Crore file at twelve decimals, N6, N7) and the w115a families do not move', async () => {
   const books: Record<string, [Uint8Array, Uint8Array]> = {

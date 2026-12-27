@@ -36,7 +36,7 @@ const EXPECTED_GAPS: ReadonlyArray<readonly [id: string, check: CheckId, closes:
   ['C-40', 'notes', 'B7', 1], // notes printed for the analyst
   ['C-44', 'internal', 'B6', 14], // "Family." as a scope label
   ['C-46', 'footnote', 'B6', 2], // three lines of one text each (W-260): the plan's fund table is a row shorter, so the chart's source and the table's reasons share a page
-  ['C-46', 'internal', 'B6', 142], // a "Reading" label
+  ['C-46', 'internal', 'B6', 143], // a "Reading" label (CR-0040: one more labelled line)
   ['C-47', 'internal', 'B6', 17], // "Family." as a scope label
   ['C-48', 'internal', 'B6', 6], // "Family." as a scope label
   ['C-49', 'internal', 'B6', 4], // "Family." as a scope label

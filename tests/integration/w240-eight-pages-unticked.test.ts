@@ -69,10 +69,14 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // D315: re-pinned again, C-45's footnote alone.
 // CR-0039, merge of main c2a2d665 (CR-0036): re-pinned from the printed values; the figures are CR-0036's, the table slides keep their
 // layout and every other slide is main's, compared slide by slide.
-const MAIN_DECKS = 'b38295d46001e5e3aa45dba519a6e8870723a3c17d2ae93f34896432349be2de';
+// CR-0040 (W-264, the debt piece): re-pinned from the printed values, compared with main 2a0e2939 slide by slide and cell by cell. Of the 20
+// deck-scan families four move: F10 and F12 by one company's partly paid shares counted with its stock (top ten, company count, the pair's
+// overlap 44.29% to 47.11%), family-a-all-classes by the largest issuers (Treasury Bills, Reverse Repo and two commodity ETFs are none), and
+// family-a-fifty by the bonds held directly (the single-issuer row is read and the debt slide prints). The two-families files move as F12 does.
+const MAIN_DECKS = '6ba7c210ef9153df0b2e422713b27d9989205418db522b82f19353af84df34e6';
 const MAIN_TWO = [
-  'pptx ec22dde7f4aae1a5f598795b7e0d819b0a45952bc2856c5f49079abfb9215b2c xlsx 60c91edbd74226e858c22a5eeb1d23820434c90698bc44f60cf78a2209e4c840',
-  'pptx 5a2817560b776110686de9c2ed49710c5c55a5fa8707d50abe4c3378f44a1cc9 xlsx 3950344ec8279d2ef00859a495d814828013fc9b1028a2a4b747b125cfe0e8df',
+  'pptx 142128f241e8f4399265d9a70f85c8430d5b12dfceccf9b225eac33d99f882b1 xlsx 56cd295428f3320dbb0d3f74581159ff6cace332f5981065742bcca43df57595',
+  'pptx 1f8b38bce8aa3d4bf62c635395ac201163acc5cc20111b710ab6902e48635eca xlsx b7dbe2aa05d46b48167830fd86b8518e288c6c779b30e0982fb1bdac28287100',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */
