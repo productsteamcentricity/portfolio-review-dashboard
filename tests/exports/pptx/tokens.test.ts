@@ -37,6 +37,7 @@ test('tokens.json holds the M1.4 contract: the appended colours, the category an
 test('CR-0035: deck-tokens.json, the client-ready deck\'s own: its colours, its type sizes and the limits of the fit-to-page helper', () => {
   const own = JSON.parse(fs.readFileSync(path.join(REPO, 'app', 'src', 'config', 'deck-tokens.json'), 'utf8')) as { colour: Record<string, string>; type: Record<string, number>; fit: unknown };
   assert.deepEqual(own.colour, { darkGround: '#161616', grey50: '#7F7F7F', exitRow: '#FBE5D6', exitAction: '#FDE9D9',
+    contributorBand: '#C6E0B4', contributorInk: '#1E5631', // CR-0039: the contributors' title row
     // CR-0037: the client deck's Market Update gold, its divider's light disc and its note grey
     marketGold: '#B79165', dividerGrey: '#F5F5F5', noteGrey: '#595959' });
   // CR-0037: the measured sizes of the cover, of a divider's title on one line and of the closing words

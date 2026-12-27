@@ -1,93 +1,88 @@
-// C-19 Mutual fund analysis by category (parity row E-63; U-30): the live page's per-category "MUTUAL FUND ANALYSIS"
-// slides (08_exporters.js) drawn from section 5's view-model (views/mfa-vm.ts `slides.c19`): per category, the line of its
-// risk category, universe size and benchmarks; the universe average row, the benchmark rows and at most ten funds a
-// slide, each metric cell green or red against the universe average as on the screen; the colour legend and the
-// age-gate line in the footnote. Dense (8 pt, deck-design-system.md: C-19 is declared dense). Every text is the
-// view-model's; a page whose names wrap past the table's room continues on the next slide with the header again.
+// C-19 Mutual fund analysis (parity row E-63; U-30; CR-0039, the owner's brief of 26 Dec 2026, C10): ONE slide, every equity
+// mutual fund in one table with its category, and the benchmarks of those categories in a block at the bottom, each once. The
+// rows of the category averages are not printed; a figure is green or red against the average of the active funds of its
+// fund's own category (CR-0036), which the footnote says; an index fund or ETF is not compared and has no colour. The figures and the colours are the view-model's (views/mfa-vm.ts `slides.c19`); nothing here computes one.
 
 import type { C19Category, C19Row } from '../../../views/mfa-vm.ts';
-import { LEGEND, NO_BM, NO_BM_NOTE, SLIDE_COLS } from '../../../views/mfa-vm.ts';
-import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
-import { chromeSlide, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
-import { paginateTable } from '../paginate.ts';
+import { SLIDE_COLS } from '../../../views/mfa-vm.ts';
+import type { PptxPresentation } from '../pptxgen-types.ts';
+import { chromeSlide, colour, type Logo, type SizeDeclaration } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
-import { inchBox } from '../units.ts';
 import type { ContentRenderer } from '../frame-build.ts';
-import { addOverflow, C21_LAYOUT, fitFootnote, headerCell, tableBorders, xmlSafeCopy } from './C-21-holdings-sheet.ts';
+import { addFittedTable, clientFootnote, deckText, fittedCell, headText, NA_NOTE, pageHeights } from '../client-table.ts';
+import { DECK_EMPTY } from '../deck-format.ts';
+import { CONTENT_AREA, fitTable } from '../fit.ts';
+import { xmlSafeCopy } from './C-21-holdings-sheet.ts';
 
 export const C19_ID = 'C-19';
-const n = (s: string): string => `${C19_ID} ${s}`;
-export const C19_NAMES = { table: n('table'), sub: n('categories line') } as const;
-
+export const C19_TITLE = 'Mutual Fund Analysis: Equity Funds';
+export const C19_NAMES = { table: `${C19_ID} table` } as const;
 export const C19_LAYOUT = {
-  sub: { x: 13, y: 74, w: 934, h: 14 },
-  table: { x: 13, y: 92, bottom: 495, width: 934, colW: [302, 72, 62, 62, 70, 62, 66, 62, 70, 66] },
-  /** Title, footnote, preview marker and the categories line. */
-  textBoxBudget: 4,
-  /** 8 pt Cambria at 1.2 em, and the cell's top and bottom margins. */
-  lineHeight: 9.6,
+  /** Fund, category, market value, weight, then the seven ratios. */
+  shares: [3.2, 1.7, 1, 1, 0.8, 0.8, 0.8, 0.8, 0.8, 0.85, 0.85],
+  /** Title, footnote, preview marker. */
+  textBoxBudget: 3,
 } as const;
+export const C19_SIZES = { dense: true, roles: {} } as const satisfies SizeDeclaration;
+export const C19_LEGEND = "Green: better than the average of the active funds of its category; red: worse (for Beta, SD and Down Cap., lower is better).";
+/** Printed when the slide has such a fund. */
+export const C19_PASSIVE = 'Index funds and ETFs are not compared with active funds and have no colour.';
+export const C19_WEIGHT = "Wt %: share of the fund's category.";
 
-/** The sizes built (D9): dense, the table at the dense token. */
-export const C19_SIZES = { dense: true, roles: { 'C-19 categories line': 'tableCaption' } } as const satisfies SizeDeclaration;
+/** The screen's sentence on the fund ages with what this slide's cells print for the figures it leaves out: NA. */
+export const c19AgeLine = (screen: string | null): string => (screen ?? '').replace(/rolling returns not shown/, () => 'rolling returns NA')
+  .replace(/shown blank rather than assumed eligible/, () => 'risk ratios and rolling returns NA').replace(/shown as \u2014/, () => 'shown as NA');
 
 export type C19Figure = { page: number; row: number; cell: string; text: string; tone: string | null };
 export type C19Result = { pages: number; overflowNotes: string[]; figures: C19Figure[]; footnotes: string[]; charts: [] };
 
-const margin = C21_LAYOUT.table.margin;
-function rowHeight(texts: readonly string[], bold: boolean, measure: Measure): number {
-  const lines = texts.reduce((most, t, c) => Math.max(most, measure.lines(t, typeSize('dense'), bold, (C19_LAYOUT.table.colW[c] as number) - (margin[1] as number) - (margin[3] as number))), 1);
-  return lines * C19_LAYOUT.lineHeight + (margin[0] as number) + (margin[2] as number);
-}
+type Line = { kind: 'fund' | 'benchmark'; texts: string[]; tones: C19Row['cells'][number]['tone'][] };
 
-function bodyRow(r: C19Row, i: number): PptxTableCell[] {
-  const fill = { color: r.kind === 'universe' ? colour('tan') : r.kind === 'benchmark' ? colour('stone') : i % 2 ? colour('cream') : colour('white') };
-  return r.cells.map((c, ci): PptxTableCell => ({
-    text: c.text,
-    options: {
-      valign: 'middle', border: tableBorders(), fill, align: ci === 0 ? 'left' : 'center',
-      bold: r.kind === 'universe' || c.tone !== null, italic: r.kind === 'benchmark' && ci === 0,
-      color: c.tone === 'g' ? colour('positive') : c.tone === 'r' ? colour('negative') : r.kind === 'universe' ? colour('brown') : colour('ink'),
-    },
-  }));
+/** The funds, category by category, then each benchmark once. */
+export function c19Lines(cats: readonly C19Category[]): Line[] {
+  const line = (r: C19Row, category: string): Line => {
+    const texts = r.cells.map((c) => c.text);
+    const bench = r.kind === 'benchmark';
+    // a benchmark has no value, weight or alpha: nothing to show, not a figure that is missing
+    const shown = texts.map((t, i) => (bench && (i === 1 || i === 2 || i === 5) ? DECK_EMPTY.none : deckText(t)));
+    return { kind: bench ? 'benchmark' : 'fund', texts: [shown[0] as string, deckText(category), ...shown.slice(1)], tones: [null, null, ...r.cells.slice(1).map((c) => c.tone)] };
+  };
+  const funds = cats.flatMap((c) => c.pages.flat().filter((r) => r.kind === 'fund').map((r) => line(r, c.category)));
+  const marks = cats.flatMap((c) => (c.pages[0] ?? []).filter((r) => r.kind === 'benchmark').map((r) => line(r, 'Benchmark')));
+  return [...funds, ...marks.filter((m, i) => marks.findIndex((x) => x.texts.join('\n') === m.texts.join('\n')) === i)];
 }
 
 export function renderC19(pptx: PptxPresentation, source: readonly C19Category[], opts: { logo: Logo | null; measure: Measure; previewMarker: string | null; ageLine: string | null }): C19Result {
   const cats = xmlSafeCopy(source);
   const { measure } = opts;
-  const t = C19_LAYOUT.table;
-  const headerH = rowHeight(SLIDE_COLS, true, measure);
-  // drawn for the family only: the footnote names the family scope first
-  const foot = fitFootnote(['Family.', LEGEND, ...(cats.some((c) => c.pages[0]?.some((r) => r.kind === 'benchmark' && r.cells.some((x) => x.text === NO_BM))) ? [NO_BM_NOTE] : []), ...(opts.ageLine ? [opts.ageLine] : [])], measure);
+  const lines = c19Lines(cats);
+  if (lines.length === 0) return { pages: 0, overflowNotes: [], figures: [], footnotes: [], charts: [] };
+  const [, , , ...ratios] = SLIDE_COLS;
+  const header = ['Fund', 'Category', headText(`CMV (${cats[0]?.unit ?? ''})`), 'Wt %', ...ratios];
+  const table = fitTable<Line>({
+    joined: true, box: CONTENT_AREA, header, rows: lines, wrap: [0, 1], shares: C19_LAYOUT.shares, dense: true, onePage: true, measure,
+    cells: (l) => ({ texts: l.texts }), kinds: { isTotal: () => false, isGroupHeader: () => false },
+  });
+  const footnote = clientFootnote([
+    cats[0]?.dates ?? '', C19_LEGEND, cats.some((c) => c.pages.some((p) => p.some((r) => r.passive))) ? C19_PASSIVE : '', C19_WEIGHT, lines.some((l) => l.texts.includes(DECK_EMPTY.unknown)) ? NA_NOTE : '', c19AgeLine(opts.ageLine),
+  ], measure).text;
   const figures: C19Figure[] = [];
-  const overflowNotes: string[] = [];
-  const footnotes: string[] = [];
-  let slides = 0;
-  for (const cat of cats) {
-    // each page of the view-model, split again only where wrapped names leave no room
-    const split = cat.pages.flatMap((rows) => {
-      const heights = rows.map((r) => rowHeight(r.cells.map((c) => c.text), r.kind !== 'fund', measure));
-      return paginateTable(rows, heights, { top: t.y, bottom: t.bottom }, { top: t.y, bottom: t.bottom }, headerH, { isTotal: () => false, isGroupHeader: () => false })
-        .map((p) => ({ rows: p.rows, heights: p.rows.map((r) => heights[rows.indexOf(r)] as number) }));
-    });
-    split.forEach((page, p) => {
-      slides++;
-      footnotes.push(foot.text);
-      const slide = chromeSlide(pptx, { title: cat.title, page: p + 1, pages: split.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
-      addOverflow(slide, foot.overflow, overflowNotes);
-      slide.addText(cat.sub, { ...inchBox(C19_LAYOUT.sub), fontFace: FONT, fontSize: typeSize('tableCaption'), italic: true, color: colour('textSub'), align: 'left', valign: 'middle', margin: NO_MARGIN, objectName: C19_NAMES.sub });
-      const rowH = [headerH, ...page.heights];
-      slide.addTable([SLIDE_COLS.map(headerCell), ...page.rows.map((r, i) => bodyRow(r, i))], {
-        ...inchBox({ x: t.x, y: t.y, w: t.width, h: rowH.reduce((a, x) => a + x, 0) }),
-        colW: t.colW.map((w) => w / 72), rowH: rowH.map((h) => h / 72), fontFace: FONT, fontSize: typeSize('dense'),
-        margin, autoPage: false, objectName: C19_NAMES.table,
-      });
-      page.rows.forEach((r, i) => r.cells.forEach((c, ci) => figures.push({ page: slides, row: i + 1, cell: `table:${i + 1}:${ci + 1}`, text: c.text, tone: c.tone })));
-    });
-  }
-  return { pages: slides, overflowNotes, figures, footnotes, charts: [] };
+  table.pages.forEach((page, p) => {
+    const slide = chromeSlide(pptx, { title: C19_TITLE, page: p + 1, pages: table.pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote });
+    addFittedTable(slide, table, { x: CONTENT_AREA.x, y: CONTENT_AREA.y, name: C19_NAMES.table }, [
+      header.map((h) => fittedCell(table, 'header', h)),
+      ...page.rows.map((l) => l.texts.map((t, c) => {
+        const cell = fittedCell(table, l.kind === 'benchmark' ? 'benchmark' : 'body', t, { name: c <= 1 });
+        const tone = l.tones[c];
+        return tone ? { ...cell, options: { ...cell.options, color: colour(tone === 'g' ? 'positive' : 'negative') } } : cell;
+      })),
+    ], pageHeights(page));
+    page.rows.forEach((l, i) => l.texts.forEach((text, c) => figures.push({ page: p + 1, row: lines.indexOf(l), cell: `table:${i + 1}:${c + 1}`, text, tone: l.tones[c] ?? null })));
+  });
+  return { pages: table.pages.length, overflowNotes: [], figures, footnotes: [footnote], charts: [] };
 }
 
+/** C-19 as a content renderer of the frame builder. */
 export function c19Renderer(cats: readonly C19Category[], ageLine: string | null, measure: Measure): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C19_ID) throw new Error(`the C-19 renderer cannot draw ${slide.id}`);

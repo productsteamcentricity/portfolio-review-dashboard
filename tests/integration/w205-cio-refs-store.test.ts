@@ -27,7 +27,7 @@ const { readXlsx, sheetByName, sheetTable } = await import('../helpers/xlsx-read
 const { slideInventory } = await import('../helpers/slide-inventory.ts');
 const { lib } = await import('../exports/pptx/sheet-deck.ts');
 
-test('sweep-1 with the page\'s reference data: H1 equals the cost section; the page-2 opening prints it on screen, slide and sheet', async () => {
+test('sweep-1 with the page\'s reference data: H1 equals the cost section; the page-2 opening prints it on screen and sheet, not on the one-table slide', async () => {
   const b = bookById('sweep-1');
   const wiring = nodeWiring();
   const store = createStore({ wiring, prefs: memoryPrefs().prefs, logos: [] });
@@ -66,8 +66,10 @@ test('sweep-1 with the page\'s reference data: H1 equals the cost section; the p
   const out = await store.exportFrameDeck({ kind: 'full' });
   assert.equal(out.kind, 'deck');
   const inv = await slideInventory(wiring.last.pptx!.bytes, lib.JSZip);
-  const opening = inv.slides.flatMap((s) => s.shapes.filter((o) => o.name === 'C-45 opening').map((o) => o.text));
-  assert.ok(opening.length === 1 && opening[0]!.includes(words), JSON.stringify(opening));
+  // CR-0039: the slide is one table and one takeaway line; the page's opening sentence is on the screen and in the workbook
+  const own = inv.slides.filter((s) => s.tables.some((t) => t.name === 'C-45 table'));
+  assert.equal(own.length, 1);
+  assert.ok(!own[0]!.shapes.some((o) => o.name === 'C-45 opening' || o.text.includes('Regular plans')));
   // the sheet
   await store.exportWorkbook();
   const t = sheetTable(sheetByName(readXlsx(wiring.last.xlsx!.bytes), SHEETS.cioPage2));

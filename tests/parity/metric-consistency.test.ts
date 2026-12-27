@@ -110,7 +110,7 @@ describe('CR-0036: a metric states one value wherever it is printed', () => {
     test(`${id}: a category has one average of its active funds, on every slide, screen and sentence of both`, async () => {
       const { lines } = await read(id, input);
       const all = (['new', 'live'] as const).flatMap((s) => averagesStated(lines[s]).map((x) => ({ ...x, place: `${s} ${x.place}` })));
-      for (const s of ['new slide', 'new screen', 'live slide', 'live screen']) assert.ok(all.some((x) => x.place.startsWith(s)), `${s}: ${[...new Set(all.map((x) => x.place))].join('; ')}`);
+      for (const s of ['new screen', 'live slide', 'live screen'] /* CR-0039: the new deck prints no row of averages; its colours are the view-model's */) assert.ok(all.some((x) => x.place.startsWith(s)), `${s}: ${[...new Set(all.map((x) => x.place))].join('; ')}`);
       assert.deepEqual(oneValue(all), []);
       assert.deepEqual(all.filter((x) => x.value === 'missing'), []);
     });

@@ -18,6 +18,13 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   `00fdde3d9e51a08f0a7f3920daead10698e34f26e5cf068e0db639e07d8adc00`): `tools/patches/2026-12-27-w264-1` to `-5`, the fifth the insights bundle (`insights-3e8ea2fa.js`).
   Record: [CR-0040](docs/change-requests/CR-0040-debt-rating-issuers.md).
 
+### Changed (W-263, CR-0039, new dashboard's deck only; in review)
+- **The table slides are one native table each, sized to the slide:** "How many funds do the same job", Contributors and Laggards and
+  Mutual Fund Analysis take one slide; short performance tables share a slide; the IPS, Quants and Cost toggles have the same style.
+- The slides say "NA" where a value is missing, carry two footnote lines at most and no slide notes. The reasons and the further tables
+  stay on the screen and in the workbook. No figure or verdict changes. Record:
+  [CR-0039](docs/change-requests/CR-0039-deck-table-slides.md).
+
 ### Changed (W-262, CR-0038, new dashboard's deck only; in review)
 - **The allocation and analytics slides follow the owner's client layout:** C-08, C-09 to C-11, C-15 to C-18, with native charts, one
   KPI row, and labels on every pie slice. Equity analytics, debt analytics and the overlap matrix are one slide each, current and

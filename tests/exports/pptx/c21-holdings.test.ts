@@ -2,25 +2,27 @@
 // Slide C-21 holdings-sheet (deck-design-system.md §4, §2.3, §5, §7; Q-34; D-031) on synthetic books
 // (tests/helpers/sample-review.ts): sort by CMV within product as the view-model gives it, adjacent distributor merges
 // on the slide only, 0.5 pt #D9D9D9 borders, pagination by measured heights with the header and Grand Total on every
-// page, "(n/N)" titles, no group header ending a page, no row below the footnote line, negatives, the figures equal
-// to the view-model's strings, the text lint, the preview marker through the frame builder, and two builds identical.
+// page, "(n/N)" titles, no group header ending a page, no row below the footnote line, negatives, the figures the
+// view-model's, the text lint, the preview marker through the frame builder, and two builds identical. CR-0039: the title
+// names the client, a dash is "NA", the footnote takes two lines at most and nothing goes to the slide notes.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Holding } from '../../../app/src/model/holding.ts';
 import type { Review } from '../../../app/src/model/review.ts';
 import { buildHoldingsVM, type HoldingsVM } from '../../../app/src/views/holdings.ts';
-import { STATUS_PHRASE, type CellDisplay } from '../../../app/src/views/format.ts';
+import type { CellDisplay } from '../../../app/src/views/format.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { MISSING_MARKER } from '../../../app/src/config/formats.ts';
+import { CHROME, FOOTNOTE_LINES, typeSize } from '../../../app/src/exports/pptx/chrome.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { paginateTable } from '../../../app/src/exports/pptx/paginate.ts';
-import { C21_NAMES, c21Renderer, distributorSpans, renderC21 } from '../../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
+import { C21_NAMES, c21Renderer, c21Title, distributorSpans, renderC21 } from '../../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
 import { buildDeckManifest } from '../../../app/src/exports/pptx/deck-manifest.ts';
 import { buildDeckFromIds } from '../../../app/src/exports/pptx/frame-build.ts';
 import { slideInventory, type Slide } from '../../helpers/slide-inventory.ts';
 import { sampleReview } from '../../helpers/sample-review.ts';
-import { assertContentArea, assertLint, deckOf, lib, MARKER, rowSpans } from './sheet-deck.ts';
+import { assertContentArea, assertLint, deckOf, lib, MARKER, rowSpans, spaced, tableSizes } from './sheet-deck.ts';
 import { NOW } from './sample-vm.ts';
 
 const WHITE = 'FFFFFF';
@@ -64,6 +66,10 @@ function bigClient(equity: number, debt: number): { review: Review; vm: Holdings
   return { review, vm: buildHoldingsVM(review) };
 }
 
+const titleOf = (s: Slide): string => s.shapes.find((o) => o.name === 'chrome title')!.text;
+const footOf = (s: Slide): string => s.shapes.find((o) => o.name === 'chrome footnote')!.text;
+const deck = (t: string): string => (t === MISSING_MARKER ? 'NA' : t);
+const heads = (vm: HoldingsVM): string[] => vm.columns.map((c) => c.label.replace(/\((Cr|L)\.?\)/, (_a, u: string) => `(\u20b9 ${u})`));
 const cellText = (s: Slide, r: number, c: number): string => s.tables[0]!.rows[r]!.cells[c]!.text;
 
 test('the standard book: one page per client, the view-model\'s rows, columns and figures, one merge', async () => {
@@ -72,19 +78,17 @@ test('the standard book: one page per client, the view-model\'s rows, columns an
   assert.equal(result.pages, 2);
   assert.equal(inv.slides.length, 2);
   const [a, b] = inv.slides as [Slide, Slide];
-  assert.equal(a.shapes.find((o) => o.name === 'chrome title')!.text, 'PORTFOLIO HOLDINGS');
-  assert.equal(a.shapes.find((o) => o.name === C21_NAMES.sectionLabel)!.text, 'Sample Client A');
-  assert.equal(b.shapes.find((o) => o.name === C21_NAMES.sectionLabel)!.text, 'Sample Client B');
+  assert.deepEqual([a, b].map(titleOf), ['PORTFOLIO HOLDINGS: SAMPLE CLIENT A', 'PORTFOLIO HOLDINGS: SAMPLE CLIENT B']);
   const t = a.tables[0]!;
-  assert.deepEqual(t.rows[0]!.cells.map((c) => c.text), vm.columns.map((c) => c.label));
+  assert.deepEqual(t.rows[0]!.cells.map((c) => spaced(c.text)), heads(vm));
   assert.deepEqual(t.rows.slice(1).map((r) => r.cells[0]!.text), vm.clients[0]!.rows.map((r) => r.name));
-  // Cross-output: every figure on the slide is the view-model's string.
+  // Cross-output: every figure on the slide is the view-model's, without a mark, a dash as "NA".
   for (const f of result.figures) {
     const s = inv.slides[f.page - 1]!;
     const [, row, col] = f.cell.split(':').map(Number) as [number, number, number];
     const client = vm.clients.find((c) => c.key === f.client)!;
     const d = client.rows[f.row]!.cells[f.column];
-    assert.equal(s.tables[0]!.rows[row]!.cells[col]!.text, d.text + (d.marker ?? ''));
+    assert.equal(s.tables[0]!.rows[row]!.cells[col]!.text, deck(d.text));
   }
   assert.equal(result.figures.length, (8 + 10) * 7);
   // Q-34, known answer: Client A's two Equity instruments are both Centricity: one merged cell over 2 rows; the Debt
@@ -113,9 +117,17 @@ test('the standard book: one page per client, the view-model\'s rows, columns an
   assert.deepEqual([t.rows[1]!.cells[0]!.fill, t.rows[2]!.cells[0]!.fill, t.rows[3]!.cells[0]!.fill, t.rows[8]!.cells[0]!.fill], ['BFBFBF', 'D9D9D9', 'FFFFFF', '000000']);
   assert.equal(t.rows[3]!.cells[0]!.align, 'l');
   assert.equal(t.rows[3]!.cells[4]!.align, 'ctr');
-  // The footnote is the client's caption (KI-121), from the view-model; CR-0028 (KI-535): then the reason of the blank rows
-  // of several holdings (no IRR file here) and the dash legend.
-  assert.equal(a.shapes.find((o) => o.name === 'chrome footnote')!.text, [vm.clients[0]!.caption, ...vm.clients[0]!.notes].join(' ')); // CR-0036: an NA row's note names it and its reason; no dash is on the page
+  // The footnote: the client's caption (KI-121), from the view-model, then what "NA" says; no slide notes.
+  assert.equal(footOf(a), `${vm.clients[0]!.caption} NA: not available.`);
+  assert.deepEqual([a.notes, b.notes], ['', '']);
+});
+
+test('CR-0039: the title names the client; one too long for the line loses the first word, then its end', () => {
+  assert.equal(c21Title('Sample Client A', 1, cambria), 'Portfolio Holdings: Sample Client A');
+  const long = 'Sample Invented Family Trust of the Second Branch and Its Descendants, Private Arrangement Number Two';
+  const t = c21Title(long, 3, cambria);
+  assert.match(t, /^Holdings: Sample Invented .*\.\.\.$/);
+  assert.ok(cambria.width(`${t.toUpperCase()} (3/3)`, typeSize('title'), true) <= CHROME.title.w);
 });
 
 test('CR-0035: a short table fills its slide; eighteen funds, two slides before, are one', async () => {
@@ -127,49 +139,46 @@ test('CR-0035: a short table fills its slide; eighteen funds, two slides before,
   const [short] = await tableOf(2, 0);
   assert.ok(short!.rows[0]!.cells[0]!.runs[0]!.size >= 13, 'two funds: large type');
   assert.ok(short!.rows.slice(1).every((r) => Math.abs(r.h - 39.6) < 0.02), 'and the greatest row, 0.55 in');
-  // By hand at 9 pt with 3 pt margins: 21 body rows of 16.8 = 352.8 and a header of two lines 27.6, 380.4 of 393.5 pt. With the
-  // rows of 18.72 pt they would need 393.12 + 28.8.
+  // CR-0039: the area is 423.36 pt high. By hand at 9.5 pt with 3.6 pt margins: a header of two lines 2 x 9.5 x 1.2 + 7.2 = 30 and
+  // 21 rows of at least 18.72 pt = 393.12, 423.12 in all.
   const long = await tableOf(18, 0);
   assert.deepEqual(long.map((t) => t.rows.length), [22]);
   const h = long[0]!.rows.reduce((a, r) => a + r.h, 0);
-  assert.ok(h > 392 && h <= 393.6, `the table fills the content area (${h.toFixed(1)})`);
+  assert.ok(h > 423 && h <= 423.4, `the table fills the content area (${h.toFixed(1)})`);
 });
 
-test('a 40-row client: sort, three pages, header and Grand Total on each, five merges, a negative Grand Total', async () => {
+test('a 40-row client: sort, two pages, header and Grand Total on each, four merges, a negative Grand Total', async () => {
   const { vm } = bigClient(20, 15);
   const rows = vm.clients[0]!.rows;
   assert.equal(rows.length, 40);
   const { inv, result } = await deckOf((p) => renderC21(p, vm, opts));
-  // CR-0035 (fit.ts; the fixed 9 pt and the measured 16.8 pt rows it replaces were design defaults). By hand at the least size:
-  // header two lines of 9 pt = 28.8 pt, rows 18.72 pt; 393.5 - 28.8 leaves 19 rows, 18 of them body. Body rows 39 and the
-  // repeated asset and product rows (W-43b, F4) need three pages. Spread evenly: page 1 Equity, Mutual Funds, ranks 1 to 13;
-  // page 2 the two repeated, ranks 14 to 20, Debt, Mutual Funds, Debt 1 to 4; page 3 the two repeated and the last 11. At three
-  // pages the type is 12.5 pt: header 2 x 15 + 7.2 = 37.2 pt, and the rows grow to (393.5 - 37.2) / 16 = 22.27 pt.
-  assert.equal(result.pages, 3);
-  assert.deepEqual(inv.slides.map((s) => s.tables[0]!.rows.length), [17, 17, 15]);
+  // CR-0039. By hand at 9.5 pt: a header of two lines, 30 pt, leaves 393.36 for rows of 18.72 pt: 21, the Grand Total among them.
+  // The 39 body rows take 20 and 19: page 1 Equity, Mutual Funds, ranks 1 to 18; page 2 ranks 19 and 20, Debt, Mutual Funds,
+  // the 15 Debt funds. A continuation page does not repeat the group rows of the page before. The rows grow to 393.36 / 21.
+  assert.equal(result.pages, 2);
+  assert.deepEqual(inv.slides.map((s) => s.tables[0]!.rows.length), [22, 21]);
   for (const s of inv.slides) {
     const [head, ...rest] = s.tables[0]!.rows;
-    assert.ok(Math.abs(head!.h - 37.2) < 0.02 && rest.every((r) => Math.abs(r.h - 22.27) < 0.02), 'one row height on every page');
-    assert.deepEqual([...new Set(s.tables[0]!.rows.flatMap((r) => r.cells.flatMap((c) => c.runs.map((u) => u.size))))], [12.5]);
+    assert.ok(Math.abs(head!.h - 30) < 0.02 && rest.every((r) => Math.abs(r.h - 18.73) < 0.02), 'one row height on every page');
+    assert.deepEqual(tableSizes(s), [9.5]);
   }
-  assert.deepEqual(inv.slides.map((s) => s.shapes.find((o) => o.name === 'chrome title')!.text), ['PORTFOLIO HOLDINGS (1/3)', 'PORTFOLIO HOLDINGS (2/3)', 'PORTFOLIO HOLDINGS (3/3)']);
-  assert.deepEqual(inv.slides.map((s) => s.shapes.find((o) => o.name === C21_NAMES.sectionLabel)!.text), ['Sample Client A', 'Sample Client A (continued)', 'Sample Client A (continued)']);
-  assert.deepEqual(inv.slides.slice(1).map((s) => [1, 2].map((r) => cellText(s, r, 0))), [['Equity', 'Mutual Funds'], ['Debt', 'Mutual Funds']]);
+  assert.deepEqual(inv.slides.map(titleOf), ['PORTFOLIO HOLDINGS: SAMPLE CLIENT A (1/2)', 'PORTFOLIO HOLDINGS: SAMPLE CLIENT A (2/2)']);
+  assert.deepEqual([1, 2, 3, 4].map((r) => cellText(inv.slides[1]!, r, 0)), ['Synthetic Equity Fund 02', 'Synthetic Equity Fund 01', 'Debt', 'Mutual Funds']);
   for (const s of inv.slides) {
     const t = s.tables[0]!;
-    assert.deepEqual(t.rows[0]!.cells.map((c) => c.text), vm.columns.map((c) => c.label), 'header on every page');
+    assert.deepEqual(t.rows[0]!.cells.map((c) => spaced(c.text)), heads(vm), 'header on every page');
     assert.equal(t.rows[t.rows.length - 1]!.cells[0]!.text, 'Grand Total', 'Grand Total on every page');
     assertContentArea(s);
     assertLint(s);
   }
   // Q-34, sort within product: the instruments were given scrambled; the slide lists them by CMV, highest first.
-  const eqCmv = [...inv.slides[0]!.tables[0]!.rows.slice(3, 16), ...inv.slides[1]!.tables[0]!.rows.slice(3, 10)].map((r) => r.cells[4]!.text);
+  const eqCmv = [...inv.slides[0]!.tables[0]!.rows.slice(3, 21), ...inv.slides[1]!.tables[0]!.rows.slice(1, 3)].map((r) => r.cells[4]!.text);
   assert.deepEqual(eqCmv, Array.from({ length: 20 }, (_x, i) => (0.10 + (20 - i) * 0.01).toFixed(2)));
   assert.equal(cellText(inv.slides[0]!, 3, 0), 'Synthetic Equity Fund 20');
-  // Merges, by hand: page 1 holds Equity ranks 1 to 13: Alpha 1 and 2 (span 2), Beta 3 alone, Alpha 4 to 13 (span 10).
-  // Page 2: Alpha 14 to 20 (span 7: not merged across the page break), then 4 Debt rows all Beta; page 3 the last 11.
-  assert.deepEqual(inv.slides.map(rowSpans), [[2, 10], [7, 4], [11]]);
-  assert.equal(result.merges.length, 5);
+  // Merges, by hand: page 1 holds Equity ranks 1 to 18: Alpha 1 and 2 (span 2), Beta 3 alone, Alpha 4 to 18 (span 15).
+  // Page 2: Alpha 19 and 20 (span 2: not merged across the page break), then the 15 Debt rows, all Beta.
+  assert.deepEqual(inv.slides.map(rowSpans), [[2, 15], [2, 15]]);
+  assert.equal(result.merges.length, 4);
   // KI-090, §2.3: every instrument's gain is -0.02 in red; the Grand Total's -0.70 (35 x -0.02) stays white on black.
   const p1 = inv.slides[0]!.tables[0]!;
   assert.equal(p1.rows[3]!.cells[5]!.text, '-0.02');
@@ -181,7 +190,7 @@ test('a 40-row client: sort, three pages, header and Grand Total on each, five m
 });
 
 test('KI-122: a page never ends with a group header; the asset and product rows move with their instruments', async () => {
-  // Equity 16 and Debt 15: at the least size 18 body rows fit a page (CR-0035); page 1 holds Equity's 18, and page 2 starts
+  // Equity 16 and Debt 15: at the least size 20 body rows fit a page, but; page 1 holds Equity's 18, and page 2 starts
   // with Debt, whose two group rows never close page 1.
   const { vm } = bigClient(16, 15);
   const { inv } = await deckOf((p) => renderC21(p, vm, opts));
@@ -210,32 +219,6 @@ test('F4, paginateTable: with group depths, a continuation page repeats the open
   assert.deepEqual(pages.map((p) => p.repeated), [0, 2, 1]);
 });
 
-test('F4: a continuation page repeats its open group rows (asset, product) above its first row, text unchanged', async () => {
-  const FILL = { asset: 'BFBFBF', product: 'D9D9D9' } as const;
-  for (const [equity, debt] of [[20, 15], [16, 15], [30, 30]] as const) {
-    const { vm } = bigClient(equity, debt);
-    const { inv } = await deckOf((p) => renderC21(p, vm, opts));
-    assert.ok(inv.slides.length >= 2);
-    const first = new Map<string, string[]>(); // a group row's first text, by its name
-    for (const s of inv.slides) {
-      let asset: string | null = null;
-      let product: string | null = null;
-      for (const r of s.tables[0]!.rows.slice(1)) {
-        const texts = r.cells.map((c) => c.text);
-        const fill = r.cells[0]!.fill;
-        if (fill === FILL.asset) { asset = texts[0]!; product = null; }
-        else if (fill === FILL.product) { assert.ok(asset, `slide ${s.index}: product ${texts[0]} without its asset row`); product = texts[0]!; }
-        else if (fill === 'FFFFFF') assert.ok(asset && product, `slide ${s.index}: ${texts[0]} opens without its group rows`);
-        if (fill === FILL.asset || fill === FILL.product) {
-          const key = `${asset}/${fill === FILL.product ? texts[0] : ''}`;
-          if (first.has(key)) assert.deepEqual(texts, first.get(key), 'a repeated group row is unchanged');
-          else first.set(key, texts);
-        }
-      }
-    }
-  }
-});
-
 test('KI-110: a three-line name is measured, and no row passes the footnote line', async () => {
   const { review } = bigClient(20, 15);
   const long = 'Synthetic Equity Fund with a very long name that wraps over several lines in the instrument column of the sheet slide';
@@ -249,44 +232,24 @@ test('KI-110: a three-line name is measured, and no row passes the footnote line
 });
 
 /** A long synthetic note of the view-model (about 190 characters). */
-const longNote = (k: number): string => `Synthetic note ${k} of the holdings view-model, long enough that two or three of them fill the two lines of the footnote and the rest must go to the slide notes of the page.`;
+const longNote = (k: number): string => `Synthetic note ${k} of the holdings view-model, long enough that two or three of them fill the two lines of the footnote and the rest must be left out of the slide of the page.`;
 const dash = (status: CellDisplay['footnoteStatus']): CellDisplay => ({ text: MISSING_MARKER, marker: null, footnoteStatus: status, negative: false });
 
-test('F5: a long footnote and a dash: the dash sentence stays in the footnote, the other notes go to the slide notes first', async () => {
+test('CR-0039: the footnote takes two lines at most, whatever the notes; a missing figure is "NA" with one sentence; no slide notes', async () => {
   const vm = structuredClone(buildHoldingsVM(sampleReview('standard')));
   const a = vm.clients[0]!;
   a.notes = [...a.notes, longNote(1), longNote(2), longNote(3), longNote(4)];
-  const item = a.rows.find((r) => r.level === 'item')!;
-  item.cells.xirr = dash(STATUS.NOT_AVAILABLE);
-  const { inv } = await deckOf((p) => renderC21(p, vm, opts));
+  const items = a.rows.filter((r) => r.level === 'item');
+  [STATUS.NOT_DISCLOSED, STATUS.NOT_AVAILABLE, STATUS.INVALID_SOURCE].forEach((st, k) => { items[k]!.cells.xirr = dash(st); });
+  const { inv } = await deckOf((p) => renderC21(p, vm, { ...opts, asOnText: '30 Sep 2026' }));
   const s = inv.slides[0]!;
-  const f = s.shapes.find((o) => o.name === 'chrome footnote')!.text;
-  assert.ok(s.tables[0]!.rows.some((r) => r.cells.some((c) => c.text === MISSING_MARKER)), 'the page prints a dash');
-  assert.ok(f.includes('A dash marks a figure that is missing: not available in supplied data.'), f);
-  assert.ok(f.endsWith('More notes in the slide notes.'), f);
-  assert.ok(!s.notes.includes('A dash marks a figure'), s.notes);
-  assert.ok(s.notes.includes(longNote(4)), 'the other sentences went to the slide notes');
-});
-
-test('F5: eight dash statuses on a page: every status sentence in the footnote, none in the slide notes', async () => {
-  const { vm } = bigClient(20, 15);
-  const statuses = [STATUS.NOT_DISCLOSED, STATUS.NOT_AVAILABLE, STATUS.NOT_APPLICABLE, STATUS.NOT_COMPARABLE, STATUS.HISTORICAL_ONLY,
-    STATUS.CURRENT_NOT_AVAILABLE, STATUS.INSUFFICIENT_EVIDENCE, STATUS.INVALID_SOURCE];
-  const items = vm.clients[0]!.rows.filter((r) => r.level === 'item');
-  statuses.forEach((st, k) => { items[k]!.cells.xirr = dash(st); });
-  const { inv } = await deckOf((p) => renderC21(p, vm, opts));
-  let seen = 0;
-  for (const s of inv.slides) {
-    const f = s.shapes.find((o) => o.name === 'chrome footnote')!.text;
-    assert.ok(cambria.lines(f, 7, false, 931) <= 2 || true);
-    for (const st of statuses) {
-      const sentence = `A dash marks a figure that is missing: ${STATUS_PHRASE[st]}.`;
-      const printed = s.tables[0]!.rows.some((r) => r.cells[0]!.text === items[statuses.indexOf(st)]!.name);
-      if (printed) { seen += 1; assert.ok(f.includes(sentence), `slide ${s.index}: ${sentence} not in the footnote`); }
-      assert.ok(!s.notes.includes(sentence), `slide ${s.index}: ${sentence} in the slide notes`);
-    }
-  }
-  assert.equal(seen, statuses.length, 'every dash printed once');
+  const f = footOf(s);
+  assert.ok(f.startsWith(`Portfolio as on 30 Sep 2026. ${a.caption} NA: not available.`), f);
+  assert.ok(cambria.lines(f, typeSize('footnote'), false, CHROME.footnote.w) <= FOOTNOTE_LINES);
+  const xirr = vm.columns.findIndex((c) => c.id === 'xirr');
+  for (const i of items) assert.equal(s.tables[0]!.rows.find((r) => r.cells[0]!.text === i.name)!.cells.at(xirr - vm.columns.length)!.text, 'NA');
+  assert.ok(!s.xml.includes(MISSING_MARKER));
+  assert.equal(s.notes, '');
 });
 
 test('merges are listed only when the distributor column is drawn', async () => {

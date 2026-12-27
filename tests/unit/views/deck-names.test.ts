@@ -68,4 +68,13 @@ describe('the store and the deck', () => {
     const titles = d.inv.slides.filter((_s, i) => d.ofSlide[i] === 'C-21').map((s) => s.shapes.find((o) => o.name === 'chrome title')!.text);
     assert.ok(titles.every((t) => t.startsWith('PORTFOLIO HOLDINGS: EXAMPLE FAMILY')), titles.join());
   });
+
+  test('a review of several clients: each holdings table is titled with its own client, whatever the cover prints (CR-0039)', async () => {
+    const family = DECK_BOOKS[2]!();
+    const members = [...new Set(family.book.map((r) => String(r.client).toUpperCase()))].sort();
+    assert.ok(members.length > 1);
+    const d = await deckOfBook(family, { channel: 'release', name: 'Example Family' });
+    const titles = d.inv.slides.filter((_s, i) => d.ofSlide[i] === 'C-21').map((s) => s.shapes.find((o) => o.name === 'chrome title')!.text);
+    assert.deepEqual([...new Set(titles.map((t) => t.replace(/^PORTFOLIO HOLDINGS: /, '').replace(/ \(\d+\/\d+\)$/, '')))].sort(), members);
+  });
 });

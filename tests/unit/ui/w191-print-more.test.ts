@@ -13,9 +13,8 @@ import type { PerformanceResult } from '../../../app/src/engine/returns/performa
 import { buildPerformanceVM, MCAP_HEADS, type PerformanceVM } from '../../../app/src/views/performance.ts';
 import { resolveHoldings } from '../../../app/src/engine/match/resolve-holdings.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
-import { C22_LAYOUT, c22Widths, renderC22 } from '../../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
-import { C21_LAYOUT } from '../../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
-import { typeSize } from '../../../app/src/exports/pptx/chrome.ts';
+import { c22Groups, renderC22 } from '../../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
+import { FIT } from '../../../app/src/exports/pptx/fit.ts';
 import { performanceSheet } from '../../../app/src/exports/xlsx/sheets/performance.ts';
 import { PROPOSED_FUNDS_SHEET, proposedFundsHeads, proposedFundsRows } from '../../../app/src/exports/xlsx/sheets/proposed-funds.ts';
 import { proposedDeckVM } from '../../../app/src/views/rebalancing-after-screen.ts';
@@ -54,20 +53,23 @@ describe('W-191: the market-cap columns on the performance slides', () => {
     const screen = buildPerformanceVM(res, 'regular');
     assert.deepEqual(deck.buckets.map((b) => b.key), ['Equity MF', 'Hybrid MF', 'Debt MF', 'PMS', 'AIF', 'SIF', 'Direct Equity']);
     const { inv: d } = await deckOf((p) => renderC22(p, deck, opts));
-    d.slides.forEach((s, i) => {
+    // CR-0039: short tables share a slide, in the view-model's order
+    const tables = d.slides.flatMap((s) => s.tables);
+    assert.equal(tables.length, c22Groups(deck.buckets).flatMap((g) => g.tables).length);
+    tables.forEach((t, i) => {
       const b = deck.buckets[i]!;
-      const head = s.tables[0]!.rows[0]!.cells.map((c) => c.text);
+      const head = t.rows[0]!.cells.map((c) => c.text);
       const split = res.regular[i]!.mcap;
       // the engine's split flag: Equity MF, Hybrid MF, PMS and AIF (the current dashboard's buckets with the split)
       assert.equal(split, ['Equity MF', 'Hybrid MF', 'PMS', 'AIF'].includes(b.key), b.key);
       if (split && b.tailHeads.length) assert.deepEqual(head.slice(-4), [...MCAP_HEADS], b.key);
       else assert.ok(!head.includes('Large'), b.key);
-      assert.deepEqual(head.slice(1, 1 + b.leadHeads.length), b.leadHeads);
+      assert.deepEqual(head.slice(1, 1 + b.leadHeads.length).map((h) => h.replace(/\s+/g, ' ')), b.leadHeads.map((h) => h.replace('(Cr.)', '(\u20b9 Cr)')));
     });
     // hand-worked: 48.256 -> 48.26 (half up), 12.50, 30.00, 9.244 -> 9.24; 48.26 + 12.50 + 30.00 + 9.24 = 100.00; AUM 2,419
     const want = ['30 Jun 2023', '2,419', '48.26%', '12.50%', '30.00%', '9.24%'];
     const row = d.slides[0]!.tables[0]!.rows.find((r) => r.cells[0]!.text === name)!.cells.map((c) => c.text);
-    assert.deepEqual([...row.slice(1, 3), ...row.slice(-4)], want, 'the slide');
+    assert.deepEqual([...row.slice(1, 3), ...row.slice(-4)], want.map((x) => x.replace('%', '')), 'the slide'); // CR-0039: the unit is in the footnote
     const sr = screen.buckets[0]!.rows.find((r) => r.kind === 'fund' && r.name === name)!;
     assert.ok(sr.kind === 'fund');
     assert.deepEqual([...sr.lead, ...sr.tail].map((c) => c.text), want, 'the screen');
@@ -79,7 +81,7 @@ describe('W-191: the market-cap columns on the performance slides', () => {
     assert.deepEqual(['Large (%)', 'Mid (%)', 'Small (%)', 'Others (%)'].map((h) => Math.round((num(h) as number) * 100) / 100), [48.26, 12.5, 30, 9.24]);
   });
 
-  test('a long name: the name column keeps its width, the figure columns give it back no narrower than their widest word, nothing is cut', async () => {
+  test('a long name with the widest table of the deck: the name wraps, no figure does, nothing is cut', async () => {
     const res = structuredClone(RES);
     const pms = res.regular.find((b) => b.key === 'PMS')!;
     const f = pms.groups.flatMap((g) => g.funds).find((x) => Object.values(x.r).some((y) => y?.kind === 'value'))!;
@@ -91,24 +93,15 @@ describe('W-191: the market-cap columns on the performance slides', () => {
     const vm = buildPerformanceVM(res, 'regular', { deck: true });
     // the proposed funds' slide adds its Proposed column: the widest table of the deck (8 returns, 2 facts before, 4 after, 1 more)
     const wide: PerformanceVM = { ...vm, buckets: vm.buckets.filter((b) => b.key === 'PMS').map((b) => ({ ...b, tailHeads: [...b.tailHeads, 'Proposed'], rows: b.rows.map((r) => (r.kind === 'fund' ? { ...r, tail: [...r.tail, { text: '1,23,456.78', marker: null, footnoteStatus: null, negative: false }] } : r)) })) };
-    const b = wide.buckets[0]!;
-    const t = C22_LAYOUT.table;
-    const declared = [...b.leadHeads.map((h) => (h === 'Inception' ? t.withFacts.inceptionW : t.withFacts.factW)), ...b.cols.map(() => t.withFacts.tenorW), ...b.tailHeads.map((h) => (h === 'Proposed' ? t.withFacts.inceptionW : t.withFacts.factW))];
-    assert.ok(t.width - declared.reduce((a, x) => a + x, 0) < t.nameMinW, 'the declared widths alone leave the name narrower than its minimum');
-    const widths = c22Widths(b, declared, cambria);
-    assert.equal(Math.round(widths.reduce((a, x) => a + x, 0) * 1000) / 1000, t.width, 'the table keeps its width');
-    assert.ok(widths[0]! >= t.nameMinW - 1e-9, `name column ${widths[0]}`);
-    const [, right, , left] = C21_LAYOUT.table.margin as number[];
-    const heads = [...b.leadHeads, ...b.cols, ...b.tailHeads];
-    heads.forEach((h, i) => {
-      const words = [h, ...b.rows.flatMap((r) => (r.kind === 'fund' ? [...r.lead, ...b.cols.map((c) => r.cells[c]!), ...r.tail] : r.kind === 'bench' ? b.cols.map((c) => r.cells[c]!) : []).slice(i, i + 1).filter(Boolean).map((c) => c.text))];
-      for (const w of words.flatMap((x) => x.split(/\s+/))) assert.ok(cambria.width(w, typeSize('table'), true) + left! + right! <= widths[i + 1]! + 1e-9, `${h}: "${w}" fits ${widths[i + 1]}`);
-    });
     const { inv: d } = await deckOf((p) => renderC22(p, wide, opts));
     const cell = d.slides[0]!.tables[0]!.rows.find((r) => r.cells[0]!.text === long);
     assert.ok(cell, 'the whole name is printed');
-    // the font is the table's own size, never below it
-    assert.ok(d.slides[0]!.tables[0]!.rows.flatMap((r) => r.cells).flatMap((c) => c.runs).every((r) => r.size === undefined || r.size >= typeSize('table')));
+    const t = d.slides[0]!.tables[0]!;
+    const size = t.rows[1]!.cells[0]!.runs[0]!.size!;
+    assert.ok(size >= FIT.table.denseMin);
+    assert.ok(cell!.h > size * 1.2 * 2, 'the name takes two lines or more');
+    // every word of a figure fits its column, 3.6 pt margins or more a side
+    t.rows.forEach((r, i) => r.cells.slice(1).forEach((c, k) => { for (const w of c.text.split(/\s+/)) assert.ok(cambria.width(w, size, i === 0) <= t.colW[k + 1]! - 7.2 + 0.05, `"${w}" in ${t.colW[k + 1]}`); }));
   });
 });
 
@@ -140,7 +133,7 @@ describe('W-191: the proposed funds on the slide and in the workbook', () => {
     const H = table[0]!;
     const col = (h: string): number => H.indexOf(h);
     const sheetRow = (n: string) => table.find((r) => r[col('Name')] === n && r[col('Row')] === 'Fund')!;
-    const slideRows = slides.flatMap((x) => x.tables[0]!.rows);
+    const slideRows = slides.flatMap((x) => x.tables.flatMap((t) => t.rows));
     const slideHead = slides[0]!.tables[0]!.rows[0]!.cells.map((c) => c.text);
     assert.deepEqual(slideHead.slice(-5), [...MCAP_HEADS, 'Proposed'], 'the equity table: the split, then the money proposed');
     for (const [name, a] of vm.amounts) {
@@ -149,9 +142,9 @@ describe('W-191: the proposed funds on the slide and in the workbook', () => {
       const sr = slideRows.find((x) => x.cells[0]!.text === name)!.cells.map((c) => c.text);
       assert.equal(sr.at(-1), a.text, `${name}: the slide's amount`);
       // every figure of the slide's row is the sheet's number
-      const heads = slides.find((x) => x.tables[0]!.rows.some((y) => y.cells[0]!.text === name))!.tables[0]!.rows[0]!.cells.map((c) => c.text);
+      const heads = slides.flatMap((x) => x.tables).find((t) => t.rows.some((y) => y.cells[0]!.text === name))!.rows[0]!.cells.map((c) => c.text);
       heads.forEach((h, i) => {
-        const j = h === 'Instrument Name' || h === 'Proposed' || h === 'Inception' ? -1 : col(h);
+        const j = i === 0 || h === 'Proposed' || h === 'Inception' ? -1 : col(h);
         if (j < 0) return;
         const t = sr[i]!;
         assert.equal(r[j] ?? null, /^-?[\d,.]+%?$/.test(t) ? Number(t.replace(/[,%]/g, '')) : null, `${name} ${h}`);

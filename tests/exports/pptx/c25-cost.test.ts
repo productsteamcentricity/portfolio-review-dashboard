@@ -1,7 +1,7 @@
 // covers: E-60 U-27 OD-9
 // C-25 Portfolio cost analysis (W-175): the slide prints section 9's view-model (views/cost-vm.ts `slide`) cell for cell; a
-// long name wraps and is never cut; many schemes page with the header on every page, a group never left without a row and
-// the grand total once, on the last page; a book with no priced scheme still gives one page with the total; and the screen
+// long name wraps and is never cut; many schemes page with the header and the grand total on every page and a group
+// never left without a row (CR-0039: as the holdings sheet); a book with no priced scheme still gives one page with the total; and the screen
 // deck carries C-25 with the plan and distributor chosen in section 9. Invented names.
 
 import { describe, test } from 'node:test';
@@ -10,10 +10,11 @@ import type { Holding } from '../../../app/src/model/holding.ts';
 import type { HoldingId } from '../../../app/src/model/ids.ts';
 import { portfolioCost, type ErTable } from '../../../app/src/engine/cost.ts';
 import { buildCostVM, COST_SLIDE_COLS, type CostVM } from '../../../app/src/views/cost-vm.ts';
-import { C25_LAYOUT, C25_NAMES, renderC25 } from '../../../app/src/exports/pptx/components/C-25-cost-analysis.ts';
+import { C25_NAMES, renderC25 } from '../../../app/src/exports/pptx/components/C-25-cost-analysis.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import type { Slide } from '../../helpers/slide-inventory.ts';
-import { assertContentArea, assertLint, deckOf } from './sheet-deck.ts';
+import { stripTop } from '../../../app/src/exports/pptx/client-table.ts';
+import { assertContentArea, assertLint, deckOf, spaced } from './sheet-deck.ts';
 
 const present = (v: number) => ({ kind: 'value' as const, v, unit: 'crore' });
 let n = 0;
@@ -29,6 +30,8 @@ function h(name: string, cmv: number, o: { key?: string; cls?: 'MF' | 'PMS' | 'A
 const TABLE: ErTable = { 'Kappa Flexi Cap Fund-Reg(G)': { r: 0.0175, d: 0.0065 }, 'Lambda Liquid Fund-Reg(G)': { r: 0.0025, d: 0.0015 } };
 const vmOf = (hs: Holding[], dist: string | null = null): CostVM => buildCostVM(portfolioCost(hs, { plan: 'regular', distributor: dist, overrides: {} }, TABLE));
 const tableText = (s: Slide): string[][] => s.tables.find((t) => t.name === C25_NAMES.table)!.rows.map((r) => r.cells.map((c) => c.text));
+const costTable = (s: Slide) => s.tables.find((t) => t.name === C25_NAMES.table)!;
+const HEAD = COST_SLIDE_COLS.map((c) => c.replace(/\((Cr|L)\.?\)/, (_a, u: string) => `(\u20b9 ${u})`));
 const slideCells = (vm: CostVM): string[][] => vm.slide.rows.map((r) => (r.kind === 'group' ? [r.label, '', '', '', ''] : [...r.cells]));
 
 describe('C-25: the Portfolio cost slide', () => {
@@ -48,40 +51,50 @@ describe('C-25: the Portfolio cost slide', () => {
     assertContentArea(s);
     assertLint(s);
     const t = tableText(s);
-    assert.deepEqual(t[0], [...COST_SLIDE_COLS]);
+    assert.deepEqual(t[0]!.map(spaced), HEAD);
     assert.deepEqual(t.slice(1), slideCells(vm));
     assert.deepEqual(t.slice(1).map((r) => r[0]), ['MF', 'Kappa Flexi Cap Fund-Reg(G)', 'Lambda Liquid Fund-Reg(G)', 'MF Subtotal', 'PMS', 'Orion Value PMS', 'PMS Subtotal', 'Other', 'Unmatched Sigma Fund', 'Other Subtotal', 'TOTAL WEIGHTED AVG COST']);
     assert.deepEqual(t.at(-1), ['TOTAL WEIGHTED AVG COST', '1.50', '100.00%', '', '133.93']);
-    for (const k of vm.slide.kpis) assert.equal(s.shapes.find((x) => x.name === `${C25_NAMES.kpi(k.id)} value`)!.text, k.text);
+    // the two figures of the strip; the expense ratio in % is the weighted cost again and is not printed
+    const strip = s.tables.find((x) => x.name.startsWith(C25_NAMES.kpis))!.rows[0]!.cells.map((c) => c.text).join(' ');
+    for (const k of vm.slide.kpis) assert.equal(strip.includes(k.text.replace(/^Rs /, () => '\u20b9')), k.id !== 'pct', `${k.id} in ${strip}`);
     const foot = s.shapes.find((x) => x.name === 'chrome footnote')!.text;
     assert.ok(foot.includes('One scheme has no expense ratio for the plan held: NA, left out of the cost.'), foot);
   });
 
-  test('a long name wraps inside its cell; many schemes page with the header on each page and the total once, last', async () => {
-    const long = 'Kappa Flexi Cap Fund of the Very Long Invented Name Series With Many Words For Wrapping Across Lines, Second Edition Of The Same Invented Series With Yet More Words-Reg(G)';
+  test('a long name wraps inside its cell; many schemes page with the header and the total on each page', async () => {
+    const long = 'Kappa Flexi Cap Fund of the Very Long Invented Name Series With Many Words For Wrapping Across Lines, Second Edition Of The Same Invented Series With Yet More Words-Reg(G)'.repeat(2);
     const hs = [h(long, 2, { cls: 'PMS', key: long }), ...Array.from({ length: 60 }, (_, i) => h(`Orion Invented PMS Strategy ${i + 1}`, 1 + i / 100, { cls: 'PMS', key: `P${i}` })),
       ...Array.from({ length: 8 }, (_, i) => h(`Sigma Invented AIF ${i + 1}`, 0.5, { cls: 'AIF', key: `A${i}` }))];
     const vm = vmOf(hs);
     const { inv, result } = await deckOf((pptx) => renderC25(pptx, vm, { logo: null, measure: cambria, previewMarker: null }));
     assert.ok(result.pages >= 2, `${result.pages} pages`);
-    const body = inv.slides.flatMap((s) => tableText(s).slice(1));
     const want = slideCells(vm);
-    // a continuation page repeats its open group's header row: drop the repeats to read the rows once
-    const once = body.filter((r, i) => r[1] !== '' || body.findIndex((b) => b[0] === r[0] && b[1] === '') === i);
+    // the grand total closes every page: read once, every row is there in order
+    // a page that starts inside a group repeats the group's row first (V-231): no page opens without its group
+    const pageRows = inv.slides.map((s) => tableText(s).slice(1));
+    const groups = new Set(vm.slide.rows.filter((r) => r.kind === 'group').map((r) => (r.kind === 'group' ? r.label : '')));
+    pageRows.forEach((rows, i) => assert.ok(groups.has(rows[0]![0]!) && rows[0]![1] === '', `slide ${i + 1} opens with ${rows[0]![0]}`));
+    let open = '';
+    const repeats = new Set<string[]>();
+    for (const rows of pageRows) rows.forEach((r, k) => { if (groups.has(r[0]!) && r[1] === '') { if (k === 0 && r[0] === open) repeats.add(r); open = r[0]!; } });
+    assert.ok(repeats.size >= 1, 'a group runs over a page');
+    const flat = pageRows.flat();
+    const once = flat.filter((r, i) => !repeats.has(r) && (r[0] !== 'TOTAL WEIGHTED AVG COST' || i === flat.length - 1));
     assert.deepEqual(once.map((r) => r[0]), want.map((r) => r[0]), 'every row once, in order');
     inv.slides.forEach((s, i) => {
       assertContentArea(s);
       assertLint(s);
       const tt = tableText(s);
-      assert.deepEqual(tt[0], [...COST_SLIDE_COLS]);
-      assert.equal(tt.slice(1).some((r) => r[0] === 'TOTAL WEIGHTED AVG COST'), i === inv.slides.length - 1);
-      assert.equal(s.shapes.some((x) => x.name.includes(' kpi ')), i === 0, 'the tiles on the first page only');
-      assert.equal(s.tables[0]!.y, i === 0 ? C25_LAYOUT.table.y : C25_LAYOUT.table.continuedY);
-      assert.notEqual(tt.at(-1)![1], '', `slide ${i + 1} does not end with a group header`);
+      assert.deepEqual(tt[0]!.map(spaced), HEAD);
+      assert.equal(tt.at(-1)![0], 'TOTAL WEIGHTED AVG COST');
+      assert.equal(s.tables.some((x) => x.name.startsWith(C25_NAMES.kpis)), i === 0, 'the tiles on the first page only');
+      assert.ok(Math.abs(costTable(s).y - stripTop(i === 0)) < 0.05);
+      assert.notEqual(tt.at(-2)![1], '', `slide ${i + 1} does not end with a group header`);
     });
-    const first = inv.slides[0]!.tables[0]!;
+    const first = costTable(inv.slides[0]!);
     const longRow = first.rows.find((r) => r.cells[0]!.text === long)!;
-    assert.ok(longRow.h > first.rows[1]!.h * 1.5, 'the long name takes more than one line');
+    assert.ok(longRow.h > first.rows[1]!.h + 5, 'the long name takes more than one line');
   });
 
   test('a book with no ratio at all: NA, one page with the tiles and the total', async () => {
