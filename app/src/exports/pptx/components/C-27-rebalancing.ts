@@ -20,7 +20,8 @@ import { xmlSafe } from '../postprocess.ts';
 import { proseCopy } from '../prose.ts';
 import { MORE_NOTES } from './C-08-asset-allocation.ts';
 import { addOverflow, C21_LAYOUT, fitFootnote, headerCell, measuredRowHeight, tableBorders } from './C-21-holdings-sheet.ts';
-import type { HoldSheetVM, ImpactRowVM, ImpactVM, SheetRowVM } from '../../../views/rebalancing-after.ts';
+import type { HoldingId } from '../../../model/ids.ts';
+import type { AppliedOutcome, HoldSheetVM, ImpactRowVM, ImpactVM, SheetRowVM } from '../../../views/rebalancing-after.ts';
 import { RB, RB_ROW_TOKEN } from '../../../views/rebalancing-after.ts';
 import type { WorksheetVM } from '../../../views/worksheet-vm.ts';
 import { WS } from '../../../views/worksheet-vm.ts';
@@ -157,8 +158,8 @@ export function c27Rows(vm: ProposalVM): ActionRow[] {
   return rows;
 }
 
-/** The names of the holdings the plan sells whole, for the performance sheet's tint (C-22). */
-export const exitedNames = (vm: ProposalVM): Set<string> => new Set(vm.rows.filter((r) => r.action === 'Exit').map((r) => r.name));
+/** The holdings of which nothing is left after the plan, for the performance sheet's tint (C-22): the plan's own keys, never a printed name. */
+export const soldWhole = (outcome: Pick<AppliedOutcome, 'changes'>): Set<HoldingId> => new Set(outcome.changes.filter((c) => c.before > 0 && c.after === 0).map((c) => c.holdingId));
 
 export const C27_EXIT_NOTE = 'Shaded: the whole holding is sold.';
 export const C27_TAX_NOTE = 'Tax and exit load: not assessed.';

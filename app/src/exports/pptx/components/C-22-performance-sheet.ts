@@ -16,6 +16,7 @@ import type { PerformanceBucketVM, PerformanceRowVM, PerformanceVM } from '../..
 import { DIRECT_HOLDING_MARKER } from '../../../views/performance.ts';
 import { plural } from '../../../views/format.ts';
 import type { Tenor } from '../../../engine/returns/performance.ts';
+import type { HoldingId } from '../../../model/ids.ts';
 import type { PptxPresentation } from '../pptxgen-types.ts';
 import { chromeSlide, colour, FONT, NO_MARGIN, type Logo, type SizeDeclaration } from '../chrome.ts';
 import { addFittedTable, clientFootnote, deckText, figureText, fittedCell, footnoteFits, headText, NA_NOTE, pageHeights } from '../client-table.ts';
@@ -83,8 +84,9 @@ export type C22Options = {
   logo: Logo | null; measure: Measure; previewMarker: string | null; title?: string;
   /** CR-0039: C-23's proposed funds with no table (c23Absent); absent: C-22's holdings with none, counted. */
   proposed?: readonly string[];
-  /** CR-0043: the names of the funds the adviser's plan sells whole (exitedNames of C-27): their rows are tinted and the footnote says so. */
-  exited?: ReadonlySet<string>;
+  /** CR-0043: the holdings the adviser's plan sells whole (soldWhole of C-27). A row is tinted, and the footnote says so, only when
+   * every holding it stands for is sold whole: a fund one member sells and another keeps is not. */
+  exited?: ReadonlySet<HoldingId>;
 };
 export const C22_EXIT_NOTE = 'Shaded: sold whole in the plan.';
 
@@ -231,7 +233,7 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
   const titled = (bs: readonly PerformanceBucketVM[]): string => opts.title ?? `${C22_TITLE}: ${names(bs)}`;
   // C-23 names those funds in one sentence of its own (c23Absent)
   const own = (b: PerformanceBucketVM): PerformanceBucketVM => (vm.proposed ? { ...b, notes: b.notes.filter((x) => !(b.notShown ?? []).some((y) => y.note === x)) } : b);
-  const isExit = (r: PerformanceRowVM): boolean => r.kind === 'fund' && opts.exited?.has(r.name) === true;
+  const isExit = (r: PerformanceRowVM): boolean => r.kind === 'fund' && (r.holdingIds ?? []).length > 0 && r.holdingIds!.every((id) => opts.exited?.has(id) === true);
   const kindOf = (r: PerformanceRowVM): TableRowKind => (isExit(r) ? 'exit' : KIND[r.kind]);
   const groups = c22Groups(vm.buckets.map(own));
   for (const g of groups) {
@@ -305,7 +307,7 @@ export function c23Renderer(vm: C23VM, measure: Measure): ContentRenderer {
 }
 
 /** C-22 as a content renderer of the frame builder (frame-build.ts). */
-export function c22Renderer(vm: PerformanceVM, measure: Measure, exited?: ReadonlySet<string>): ContentRenderer {
+export function c22Renderer(vm: PerformanceVM, measure: Measure, exited?: ReadonlySet<HoldingId>): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C22_ID) throw new Error(`the C-22 renderer cannot draw ${slide.id}`);
     const r = renderC22(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, ...(exited ? { exited } : {}) });

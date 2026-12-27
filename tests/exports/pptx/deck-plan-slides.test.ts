@@ -5,10 +5,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deckInputsOf } from '../../../app/src/ui/store.ts';
+import { deckPlanOf } from '../../../app/src/views/deck-picker-vm.ts';
 import { C22_EXIT_NOTE } from '../../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
-import { exitedNames } from '../../../app/src/exports/pptx/components/C-27-rebalancing.ts';
 import { C40_OWN, c40Text } from '../../../app/src/exports/pptx/components/C-40-ai-analyst.ts';
-import { smallBook } from '../../fixtures/deck-books.ts';
+import { smallBook, type DeckBook } from '../../fixtures/deck-books.ts';
+import { addRowInput } from '../../../app/src/views/worksheet-vm.ts';
+import { entry } from '../../helpers/rebalancing-plan.ts';
 import { checkSlide } from '../../helpers/deck-checks.ts';
 import { deckOfBook, rebalancingDeck, type BookDeck } from '../../helpers/deck-books-run.ts';
 import type { Slide } from '../../helpers/slide-inventory.ts';
@@ -25,10 +27,70 @@ test('C-15 Proposed: the current slide\'s line, said of the portfolio after the 
   assert.match(await after!, /After the plan, Bank is the largest sector, ahead of Healthcare, the next\.$/);
 });
 
+const tintedOf = (d: BookDeck): string[] => slidesOf(d, 'C-22').flatMap((s) => s.tables.flatMap((t) => t.rows.filter((r) => r.cells.every((c) => c.fill === 'FBE5D6')).map((r) => r.cells[0]!.text)));
+const ONE = 'Sample Member One', TWO = 'Sample Member Two';
+const SHARED = 'Axis Large Cap Fund-Reg(G)', PMS = 'Carnelian Shift Strategy';
+/** Two members hold the same large-cap fund; one of them holds a PMS, which the performance sheet prints under its return file's name. */
+function sharedBook(members: readonly string[]): DeckBook {
+  const row = (client: string, n: number, name: string, lakh: number, cat: string, over = {}) => ({
+    client, name, cat, asset: 'Equity', folio: `DX-${n}`, amc: 'Axis', product: 'Mutual Funds', dist: 'Centricity',
+    units: 900 + n, invested: lakh * 80_000, mv: lakh * 100_000, xirr: 11.2, bmxirr: 11.9, days: 760, purchase: [2024, 5, 13] as [number, number, number], ...over });
+  const all = [row(ONE, 1, SHARED, 126, 'Large Cap Fund'), row(ONE, 2, 'Axis Flexi Cap Fund-Reg(G)', 40, 'Flexi Cap Fund'),
+    row(ONE, 3, PMS, 55, 'PMS', { product: 'PMS', amc: '', units: null }), row(TWO, 4, SHARED, 33, 'Large Cap Fund'), row(TWO, 5, 'Axis Focused Fund-Reg(G)', 28, 'Focused Fund')];
+  const book = all.filter((r) => members.includes(r.client));
+  return { id: 'family', title: 'a fund two members hold', holdings: book.length, members: members.length, distributors: 1, book };
+}
+const exits = (list: ReadonlyArray<readonly [name: string, client: string]>) => (store: BookDeck['store']): void => {
+  for (const [name, client] of list) {
+    const e = entry(store, name);
+    store.dispatch({ type: 'plan-row-add', row: addRowInput(e, e.clients.find((c) => c.label === client)!.client as string, 'Exit', null)! });
+  }
+  store.dispatch({ type: 'plan-cash', on: true });
+};
+const sharedDeck = async (members: readonly string[], list: Parameters<typeof exits>[0]): Promise<BookDeck> => {
+  const d = await deckOfBook(sharedBook(members), { channel: 'release', rebalance: exits(list) });
+  assert.equal(slidesOf(d, 'C-27').length, 1, 'the deck has the plan');
+  return d;
+};
+const saysExit = (d: BookDeck): boolean => slidesOf(d, 'C-22').some((s) => textOf(s).includes(C22_EXIT_NOTE));
+
+test('C-22: a fund two members hold, sold whole by one of them only, is not tinted on the family\'s sheet; in a review of that member alone it is', async () => {
+  const family = await sharedDeck([ONE, TWO], [[SHARED, TWO]]);
+  assert.ok(textOf(slidesOf(family, 'C-22')[0]!).includes(SHARED));
+  assert.deepEqual(tintedOf(family), []);
+  assert.equal(saysExit(family), false);
+  const alone = await sharedDeck([TWO], [[SHARED, TWO]]);
+  assert.deepEqual(tintedOf(alone), [SHARED]);
+  assert.equal(saysExit(alone), true);
+});
+
+test('C-22: the same fund sold whole by both members is tinted on the family\'s sheet', async () => {
+  const d = await sharedDeck([ONE, TWO], [[SHARED, ONE], [SHARED, TWO]]);
+  assert.deepEqual(tintedOf(d), [SHARED]);
+  assert.equal(saysExit(d), true);
+});
+
+test('C-22: a PMS sold whole is tinted under the name its return file gives it', async () => {
+  const d = await sharedDeck([ONE, TWO], [[PMS, ONE]]);
+  assert.deepEqual(tintedOf(d), ['Carnelian Capital - Shift Strategy']);
+  assert.equal(saysExit(d), true);
+});
+
+test('C-22 and the plan are the family\'s: a deck of one client has neither, so its footnote never speaks of a sale', async () => {
+  const d = await sharedDeck([ONE, TWO], [[SHARED, TWO]]), store = d.store;
+  for (const id of ['C-22', 'C-27']) assert.equal(d.plan.manifest.slides.find((x) => x.id === id)?.dataPresent, true, `family ${id}`);
+  for (const kind of ['client', 'advisor']) {
+    store.dispatch({ type: 'scope-picked', key: store.get().lookthrough.result!.scopes.map((x) => x.basis.key).find((k) => k.startsWith(`${kind}:`))! });
+    const plan = deckPlanOf(deckInputsOf(store.get(), 'compute')!);
+    assert.equal(plan.scope.kind, kind);
+    for (const id of ['C-22', 'C-27']) assert.equal(plan.manifest.slides.find((x) => x.id === id)?.dataPresent ?? false, false, `${kind} ${id}`);
+  }
+});
+
 test('C-22: the funds the plan sells whole are tinted, and only those', async () => {
   const d = await rb(), a = deckInputsOf(d.store.get(), 'compute')!.scenario!.after!;
-  const sold = [...exitedNames(a.worksheet)];
-  const tinted = slidesOf(d, 'C-22').flatMap((s) => s.tables.flatMap((t) => t.rows.filter((r) => r.cells.every((c) => c.fill === 'FBE5D6')).map((r) => r.cells[0]!.text)));
+  const sold = a.worksheet.rows.filter((r) => r.action === 'Exit').map((r) => r.name);
+  const tinted = tintedOf(d);
   assert.ok(tinted.length > 0);
   assert.deepEqual(tinted.filter((x) => !sold.includes(x)), []);
   assert.ok(textOf(slidesOf(d, 'C-22')[0]!).includes(C22_EXIT_NOTE));

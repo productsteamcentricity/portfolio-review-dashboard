@@ -25,6 +25,7 @@
 import type { BucketKey, FundRow, PerfBucket, PerfGroup, PerformanceResult, SinceInception, Tenor, WeightedReturnRow } from '../engine/returns/performance.ts';
 import type { CellDisplay } from './format.ts';
 import type { DayNumber, Value } from '../model/value.ts';
+import type { HoldingId } from '../model/ids.ts';
 import { displayCount, displayNumber, displayPct, formatIndian, plainText, plural } from './format.ts';
 import { formatDay, ymdToDay } from '../engine/dates.ts';
 import { STATUS } from '../model/status.ts';
@@ -57,7 +58,8 @@ export const SI_NOT_SHOWN_TEXT: Readonly<Record<Extract<SinceInception, { basis:
 
 export type PerformanceRowVM =
   | { kind: 'group'; name: string }
-  | { kind: 'fund'; name: string; marker: string | null; cells: Partial<Record<Tenor, CellDisplay>>; lead: CellDisplay[]; tail: CellDisplay[] }
+  | { kind: 'fund'; name: string; marker: string | null; cells: Partial<Record<Tenor, CellDisplay>>; lead: CellDisplay[]; tail: CellDisplay[];
+    /** CR-0043, a deck only: every holding the row stands for (one row a fund, whoever holds it). */ holdingIds?: readonly HoldingId[] }
   | { kind: 'bench'; name: string; cells: Partial<Record<Tenor, CellDisplay>> };
 /** D212 (the live Performance tab's other columns): `leadHeads` before the returns (Inception, AUM), `tailHeads` after them (the
  * scheme's market-cap split; on Debt MF its yield, maturity and duration). A column no fund of the table has a figure for is left
@@ -301,7 +303,7 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
       for (const c of b.cols) cells[c] = displayPct(f.r[c]!);
       if (f.si?.basis === 'absolute' && cells.SI) { cells.SI = { ...cells.SI, marker: ABSOLUTE_MARKER }; absolute += 1; }
       if (f.si?.basis === 'not-shown') { const list = siNotShown.get(f.si.why) ?? []; list.push(f.name); siNotShown.set(f.si.why, list); }
-      rows.push({ kind: 'fund', name: plainText(f.name), marker: f.plan === 'single-plan' ? DAGGER : f.heldDirect ? DIRECT_HOLDING_MARKER : null, cells, lead: lead.map((x) => x.cell(f)), tail: tail.map((x) => x.cell(f)) });
+      rows.push({ kind: 'fund', name: plainText(f.name), marker: f.plan === 'single-plan' ? DAGGER : f.heldDirect ? DIRECT_HOLDING_MARKER : null, cells, lead: lead.map((x) => x.cell(f)), tail: tail.map((x) => x.cell(f)), ...(deck ? { holdingIds: f.holdingIds } : {}) });
     }
     for (const bm of g.benchmarks) {
       const cells: Partial<Record<Tenor, CellDisplay>> = {};

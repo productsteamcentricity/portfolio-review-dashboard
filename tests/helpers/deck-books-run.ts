@@ -46,7 +46,7 @@ export type BookDeck = { book: DeckBook; bytes: Uint8Array; inv: SlideInventory;
 
 const wiringOf = (channel: 'preview' | 'release'): NodeWiring => nodeWiring({ ...NODE_BUILD, channel } as typeof NODE_BUILD);
 
-type DeckOpts = { channel?: 'preview' | 'release'; download?: DeckDownload; toggles?: boolean; /** The name typed for the cover (CR-0037); none by default. */ name?: string; /** The risk profile chosen; none by default. */ profile?: number; /** As storeOf. */ screener?: ScreenerPort; blocks?: boolean };
+type DeckOpts = { channel?: 'preview' | 'release'; download?: DeckDownload; toggles?: boolean; /** The name typed for the cover (CR-0037); none by default. */ name?: string; /** The risk profile chosen; none by default. */ profile?: number; /** As storeOf. */ screener?: ScreenerPort; blocks?: boolean; /** The adviser's plan, made in the store: the deck is the With Rebalancing one. */ rebalance?: (store: Store) => void };
 async function deckOfStore(book: DeckBook, store: Store, w: NodeWiring, opts: DeckOpts): Promise<BookDeck> {
   if (opts.name) store.dispatch({ type: 'deck-name-typed', name: opts.name });
   if (opts.profile !== undefined) store.dispatch({ type: 'ips-profile', profile: opts.profile });
@@ -64,6 +64,7 @@ export async function deckOfBook(b: DeckBook, opts: DeckOpts = {}): Promise<Book
   const w = wiringOf(opts.channel ?? 'preview');
   const store = storeOf(b, w, opts);
   if (opts.screener) await store.screenerRefresh();
+  if (opts.rebalance) { opts.rebalance(store); store.dispatch({ type: 'review-mode', mode: 'RB' }); }
   return deckOfStore(b, store, w, opts);
 }
 

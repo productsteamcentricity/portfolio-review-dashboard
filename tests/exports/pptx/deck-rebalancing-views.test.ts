@@ -30,6 +30,7 @@ import { resolveHoldings } from '../../../app/src/engine/match/resolve-holdings.
 import { committedMatchContext } from '../../helpers/match-blocks.ts';
 import { present } from '../../../app/src/engine/value.ts';
 import type { FundRow } from '../../../app/src/engine/returns/performance.ts';
+import type { HoldingId } from '../../../app/src/model/ids.ts';
 import { DIFFERENCE } from '../../helpers/deck-checks.ts';
 import { deckOf } from './sheet-deck.ts';
 import { planned } from '../../helpers/rebalancing-plan.ts';
@@ -40,16 +41,16 @@ const opts = { logo: null, measure: cambria, previewMarker: null };
 
 test('C-22: the row of a fund the plan sells whole is tinted and the footnote says so, on its own slide only; without a plan nothing changes', async () => {
   const d = (text: string): CellDisplay => ({ text, negative: false }) as unknown as CellDisplay;
-  const fund = (name: string) => ({ kind: 'fund' as const, name, marker: null, cells: { '1Y': d('5.00%') }, lead: [], tail: [] });
+  const fund = (name: string) => ({ kind: 'fund' as const, name, marker: null, cells: { '1Y': d('5.00%') }, lead: [], tail: [], holdingIds: [`${name} of A`, `${name} of B`] });
   const vm = { buckets: [{ key: 'Equity MF', title: 'Regular plans', cols: ['1Y'], leadHeads: [], tailHeads: [], notes: [],
     rows: [{ kind: 'group', name: 'Large Cap' }, ...Array.from({ length: 40 }, (_x, i) => fund(`Fund ${i}`)), { kind: 'bench', name: 'Fund 1', cells: { '1Y': d('4.00%') } }] }], notes: [] } as unknown as PerformanceVM;
   const plain = await deckOf((pptx) => renderC22(pptx, vm, opts));
-  const sold = await deckOf((pptx) => renderC22(pptx, vm, { ...opts, exited: new Set(['Fund 1']) }));
+  const sold = await deckOf((pptx) => renderC22(pptx, vm, { ...opts, exited: new Set(['Fund 1 of A', 'Fund 1 of B', 'Fund 2 of A', 'Fund 3'] as HoldingId[]) }));
   const tinted = (x: typeof plain): string[] => x.inv.slides.flatMap((s) => s.tables.flatMap((t) => t.rows.filter((r) => r.cells.every((c) => c.fill === 'FBE5D6')).map((r) => r.cells[0]!.text)));
   const said = (x: typeof plain): boolean[] => x.inv.slides.map((s) => s.shapes.some((o) => o.name === 'chrome footnote' && o.text.includes(C22_EXIT_NOTE)));
   assert.deepEqual(tinted(plain), []);
   assert.ok(said(plain).every((x) => !x));
-  assert.deepEqual(tinted(sold), ['Fund 1'], 'the fund, not the benchmark of the same name');
+  assert.deepEqual(tinted(sold), ['Fund 1'], 'the fund, not the benchmark of the same name, nor a fund of which one holding stays, nor a printed name');
   assert.ok(sold.inv.slides.length > 1);
   assert.deepEqual(said(sold), said(sold).map((_x, i) => i === 0));
   assert.deepEqual(sold.result.figures, plain.result.figures);
