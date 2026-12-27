@@ -16,7 +16,7 @@ and #261).
   (W-258, CR-0034) are fixed and merged, 25 Dec 2026 (PR #289). CR-0036, the figure corrections of the owner's brief of 26 Dec
   2026 (W-260), is in review: KI-353 closes with it, KI-565 to KI-575 are open.
   CR-0040, the debt look-through's ratings and issuers on both dashboards (W-264), is in review: KI-129, KI-542 and KI-576 close
-  with it, KI-577 and KI-578 are questions for the owner.
+  with it, KI-577 and KI-578 by the owner's rulings of 27 Dec 2026.
 - **Published on 21 Dec 2026:** PR #278 (`feat/live-batch-3`, main `3904cfe`): CR-0023 (the current dashboard's look-through
   from a record of the holding's own scheme) and CR-0024 (the IPS single-scheme row, both dashboards); the page's MD5
   `CAE808D0191324B7988F5A180114E5A4`. PR #279 (`fix/cr0026-direct-own-name`, main `8b79d4c`): CR-0026, the new dashboard's

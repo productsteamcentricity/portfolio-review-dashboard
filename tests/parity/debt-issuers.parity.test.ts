@@ -159,7 +159,7 @@ describe('CR-0040: one book, the same rows on both dashboards', () => {
     same(y.live.debtAnalytics.issuers, y.debt.issuers, 'issuer');
     assert.deepEqual([...Object.keys(y.live.debtAnalytics.allPct.notIssuers), ...lines(y.debt.notIssuers).keys()], []);
   });
-  test('KI-577: government debt is an issuer until the owner rules: Treasury Bills at 40% of the debt lead the rows, over the 15% limit, on both; a TREPS line of the same size is no issuer', () => {
+  test('KI-577, the owner\'s ruling: government debt is an issuer: Treasury Bills at 40% of the debt lead the rows, over the 15% limit, on both; a TREPS line of the same size is no issuer', () => {
     const rec = { ...DEBT, issuer: { 'Treasury Bills': 40, 'Tri-Party Repo (TREPS)': 40, 'Omega Finance Ltd.': 20 } };
     const y = both([[debtKey, 'Debt', 'Mutual Fund', 10]], { ...RECORDS, DEBT_ANALYTICS: { ...REF.DEBT_ANALYTICS, [debtKey]: rec } } as typeof RECORDS);
     assert.deepEqual(y.live.debtAnalytics.issuers.map((r: Any) => [r.k, Math.round(r.pct * 1e6) / 1e6]), [['Treasury Bills', 40], ['Omega Finance Ltd.', 20]]);

@@ -58,7 +58,7 @@ export function notAnIssuer(label: string): NotAnIssuer | null {
   if (CLEARING_HOUSE.test(label)) return PLACEMENT;
   if (endsAsCompany(label)) return null; // a company, whatever words its name has
   if (isMoneyMarketLine(label)) return PLACEMENT;
-  if (TREASURY_BILL.test(label)) return null; // government debt: as on main until the owner rules (KI-577)
+  if (TREASURY_BILL.test(label)) return null; // the owner ruled on 27 Dec 2026: government bonds and Treasury Bills count toward the single-issuer limit (KI-577)
   const metal = metalOf(label);
   if (metal) return { what: 'gold or silver', mapLabel: metal };
   if (DERIVATIVE.test(label)) return { what: 'derivatives', mapLabel: 'Derivatives' };
