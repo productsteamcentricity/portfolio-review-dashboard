@@ -10,6 +10,7 @@ import type { CioTest } from '../finding.ts';
 import { evidenceClassOf } from '../finding.ts';
 import { PART2_DEFAULTS } from '../defaults.ts';
 import { draft, positiveAllowed } from '../draft.ts';
+import { cashLine } from '../../engine/classify/line-words.ts';
 import { aboveIpsMax, detailOf, expLines, exposureOf, profileOf, SOVEREIGN } from '../exposure.ts';
 import type { DetailFacts, PortfolioFacts } from '../facts.ts';
 import { asOfOf, bookOf, clean, derived, missingFact, shareSeverity } from '../shared.ts';
@@ -42,7 +43,7 @@ export function directBondSectors(facts: PortfolioFacts, d: DetailFacts): { bySe
     if (ex.debtSectors.kind === 'value' && ex.debtSectors.v.length > 0) continue; // classed by the look-through already
     const debtCr = (l.valueCr * ex.sleeves.v.debtPct) / 100;
     for (const i of ex.issuers.v) {
-      if (!(i.pct > 0) || CASH.test(i.label.trim())) continue;
+      if (!(i.pct > 0) || cashLine(i.label, CASH)) continue;
       const cr = (debtCr * i.pct) / 100;
       const sec = SOVEREIGN.test(i.label) ? undefined : sectorOf.get(i.key);
       if (sec === undefined) unclassedCr += cr;

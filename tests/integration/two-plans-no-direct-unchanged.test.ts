@@ -138,7 +138,8 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // overlap 44.29% to 47.11%), family-a-all-classes by the largest issuers (Treasury Bills, Reverse Repo and two commodity ETFs are none), and
 // family-a-fifty by the bonds held directly (the single-issuer row is read and the debt slide prints). The two-families files move as F12 does.
 // CR-0040, merge of main 5ffadab0 (CR-0042): re-pinned from the printed values; the decks carry both: CR-0042's layout, CR-0040's rows and shares.
-const W115A_DECKS = 'afec1bda36e513c60a5cee053523b16bd69a5f2cde450ad105e62e688eb32b34';
+// CR-0040, review round 1: of the 20 decks only family-a-all-classes moves, on its rating chart: "Others" is named "Non-credit items".
+const W115A_DECKS = '4b64a49b080327cea32f6fbeeda0e18da7936f2e1ac0212ac356420ca36fe0a5';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs

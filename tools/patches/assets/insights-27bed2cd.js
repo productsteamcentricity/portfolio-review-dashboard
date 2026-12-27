@@ -1924,6 +1924,30 @@ var __CIO_INSIGHTS = (() => {
     return String(s3 != null ? s3 : "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(" ").filter((w) => w !== "" && !DROP.has(w)).join(" ");
   }
 
+  // app/src/engine/classify/line-words.ts
+  var COMPANY_FORM = /\b(?:l\.?t\.?d|limited|pvt|private|p\.?l\.?c|llp|inc|corp|corporation|co)\b[.\s]*(?:(?:[-\u2013\u2014]\s*)?\([^)]*\)[.\s]*)?$/i;
+  var PAPER_WORD = /\b(?:debentures?|bonds?|ncds?|mlds?|cps?|cds?|commercial\s*papers?|certificates?\s*of\s*deposits?|equity|equities|shares?|sub[\s-]?debt)\b/i;
+  var FUND_WORD = /\((?:g|idcw|growth)\)|\betfs?\b|\bbees\b|\bexchange\s*traded\b|\bfunds?\b|\bfofs?\b|\bschemes?\b/i;
+  var SOVEREIGN_GOLD = /\bsovereign\s*gold\b|\bsgbs?\b/i;
+  var METAL = /\b(gold|silver|bullion|commodit(?:y|ies)|precious\s*metals?)\b/i;
+  var METAL_ITSELF = /^(?:physical\s+)?(?:gold|silver|bullion|commodit(?:y|ies)|precious\s*metals?)(?:[\s\-,.()/&]+(?:and|gold|silver|physical|bullion|metals?|mini|micro|petal|guinea|futures?|bars?|coins?|spot|mcx|kgs?|gms?|grams?|\d+(?:kgs?|gms?|g)?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\d*))*[\s).]*$/i;
+  var OVERNIGHT_ITSELF = /^overnight(?:[\s\-,.()/&]+(?:and|money|market|placements?|deposits?|lending|call|investments?|rates?|index|swaps?|\d+))*[\s).]*$/i;
+  var endsAsCompany = (name) => COMPANY_FORM.test(name.trim());
+  var saysCompanyOrPaper = (name) => endsAsCompany(name) || PAPER_WORD.test(name) && !FUND_WORD.test(name);
+  function metalOf(name) {
+    const s3 = name.trim();
+    if (!SOVEREIGN_GOLD.test(s3) && (saysCompanyOrPaper(s3) || !(METAL_ITSELF.test(s3) || METAL.test(s3) && FUND_WORD.test(s3)))) return null;
+    return /silver/i.test(s3) ? "Silver" : "Gold";
+  }
+  var REPO = /\btreps\b|\btri.?party\s*repo\b|\bcblo\b|\bccil\b|\brepo\b/i;
+  var overnightMoney = (s3) => OVERNIGHT_ITSELF.test(s3) || FUND_WORD.test(s3) && !saysCompanyOrPaper(s3);
+  function cashLine(name, words4) {
+    const s3 = name.trim();
+    if (endsAsCompany(s3)) return REPO.test(s3);
+    const t = overnightMoney(s3) ? s3 : s3.replace(/overnight/gi, " ").trim();
+    return words4.test(t) || /^cash\b/i.test(t) || /\brepo\b/i.test(t);
+  }
+
   // app/src/engine/lookthrough/company.ts
   var wordsOf2 = (s3) => s3.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(" ").filter((w) => w !== "");
   var OVERSEAS = /* @__PURE__ */ new Set(["inc", "co", "corp", "plc"]);
@@ -1932,10 +1956,10 @@ var __CIO_INSIGHTS = (() => {
     const w = wordsOf2(label);
     return w.some((x) => OVERSEAS.has(x)) && !w.some((x) => INDIAN.has(x));
   }
-  var CASH_LINE = /treps|tri.?party\s*repo|cblo|ccil|net\s*(?:receivable|current)|reverse\s*repo|liquid\s*bees|overnight|^cash\b|\brepo\b/i;
+  var CASH_WORDS = /treps|tri.?party\s*repo|cblo|ccil|net\s*(?:receivable|current)|reverse\s*repo|liquid\s*bees|overnight/i;
   function namesNoCompany(label) {
     const s3 = label.trim();
-    return s3 === "" || CASH_LINE.test(s3) || /^others?$/i.test(s3) || companyKey(s3) === "";
+    return s3 === "" || cashLine(s3, CASH_WORDS) || /^others?$/i.test(s3) || companyKey(s3) === "";
   }
   var ISIN_RE = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
   function buildStockIndex(stockRet) {
@@ -1975,9 +1999,6 @@ var __CIO_INSIGHTS = (() => {
     const s3 = stocks.get(k);
     return s3 ? { key: `isin:${s3.isin}`, label: s3.name } : { key: `name:${k}`, label };
   }
-
-  // app/src/engine/classify/commodity.ts
-  var COMMODITY_WORDS = /\b(gold|silver|bullion|commodit(?:y|ies)|precious\s*metals?)\b/;
 
   // app/src/config/index-proxies.json
   var index_proxies_default = {
@@ -2319,11 +2340,18 @@ var __CIO_INSIGHTS = (() => {
   var TREASURY_BILL = /treasury\s*bill|\bT-?bills?\b/i;
   var DERIVATIVE = /\bderivat/i;
   var FUND_UNITS = /\((?:g|idcw|growth)\)|\betfs?\b|\bbees\b/i;
+  var OTHER_ASSETS = /^other\s+assets$/i;
+  var CLEARING_HOUSE = /\bclearing\s+corporation\s+of\s+india\b/i;
+  var PLACEMENT = { what: "a money-market placement, not an issuer's paper", mapLabel: "Cash & Equivalent" };
   function notAnIssuer(label) {
     if (namesNoCompany(label)) return { what: "cash, repo or a line that names no issuer", mapLabel: "Cash & Equivalent" };
-    if (isMoneyMarketLine(label)) return { what: "a money-market placement, not an issuer's paper", mapLabel: "Cash & Equivalent" };
+    if (OTHER_ASSETS.test(label.trim())) return { what: `the source's "Other Assets", which it rates as cash or as fund units`, mapLabel: "Cash & Equivalent" };
+    if (CLEARING_HOUSE.test(label)) return PLACEMENT;
+    if (endsAsCompany(label)) return null;
+    if (isMoneyMarketLine(label)) return PLACEMENT;
     if (TREASURY_BILL.test(label)) return { what: "sovereign Treasury Bills, an instrument and not an issuer", mapLabel: "SOV" };
-    if (COMMODITY_WORDS.test(label.toLowerCase())) return { what: "gold or silver", mapLabel: /silver/i.test(label) ? "Silver" : "Gold" };
+    const metal = metalOf(label);
+    if (metal) return { what: "gold or silver", mapLabel: metal };
     if (DERIVATIVE.test(label)) return { what: "derivatives", mapLabel: "Derivatives" };
     if (FUND_UNITS.test(label)) return { what: "units of a fund", mapLabel: "Mutual Fund Units" };
     return null;
@@ -3540,7 +3568,7 @@ var __CIO_INSIGHTS = (() => {
       if (ex.debtSectors.kind === "value" && ex.debtSectors.v.length > 0) continue;
       const debtCr = l.valueCr * ex.sleeves.v.debtPct / 100;
       for (const i of ex.issuers.v) {
-        if (!(i.pct > 0) || CASH.test(i.label.trim())) continue;
+        if (!(i.pct > 0) || cashLine(i.label, CASH)) continue;
         const cr = debtCr * i.pct / 100;
         const sec = SOVEREIGN.test(i.label) ? void 0 : sectorOf.get(i.key);
         if (sec === void 0) unclassedCr += cr;
@@ -5215,6 +5243,114 @@ var __CIO_INSIGHTS = (() => {
     }
   };
 
+  // app/src/engine/lookthrough/others-rule.ts
+  var REST_MIN_PCT = 5e-3;
+
+  // app/src/engine/lookthrough/ratings.ts
+  var BUCKETS = ["high-grade", "unrated", "lower-grade"];
+  var BESIDE = ["derivatives", "non-credit"];
+  var GROUP_ORDER = ["SOV", "AAA/A1+", "AA+", "AA & Below", "Others", "UNRATED", "Cash & Equivalents"];
+  var NOT_RATINGS = "Non-credit items";
+  function ratingKey(label) {
+    return String(label != null ? label : "").replace(/\s+/g, " ").trim().replace(/ \(/g, "(").toUpperCase();
+  }
+  var PLACES = /* @__PURE__ */ new Set([...BUCKETS, ...BESIDE]);
+  var GROUPS = new Set(GROUP_ORDER);
+  function parseRatingMap(raw) {
+    const o = raw;
+    if (!o || typeof o !== "object" || typeof o.version !== "string" || o.version === "") throw new Error("rating map: no version");
+    if (o.approved !== null && typeof o.approved !== "string") throw new Error("rating map: approved is a date or null");
+    const labels = /* @__PURE__ */ new Map();
+    for (const p of Array.isArray(o.places) ? o.places : []) {
+      if (!p || !PLACES.has(String(p.id)) || labels.has(p.id) || typeof p.label !== "string" || p.label === "") throw new Error("rating map: places");
+      labels.set(p.id, p.label);
+    }
+    if (labels.size !== PLACES.size) throw new Error("rating map: places");
+    const suffixes = o.suffixes;
+    if (!Array.isArray(suffixes) || !suffixes.every((s3) => typeof s3 === "string" && s3 !== "")) throw new Error("rating map: suffixes");
+    if (!Array.isArray(o.grades) || !Array.isArray(o.labels)) throw new Error("rating map: grades and labels");
+    const byKey = /* @__PURE__ */ new Map();
+    const add2 = (label, r) => {
+      const key = ratingKey(label);
+      if (key === "" || byKey.has(key)) throw new Error(`rating map: "${label}" is blank or listed twice`);
+      byKey.set(key, { place: r.place, group: r.group, inDefault: r.inDefault === true });
+    };
+    for (const [rows, withSuffix] of [[o.grades, true], [o.labels, false]]) {
+      for (const row2 of rows) {
+        const r = row2;
+        if (!r || typeof r.label !== "string" || !PLACES.has(String(r.place)) || !GROUPS.has(String(r.group))) {
+          throw new Error(`rating map: bad row ${JSON.stringify(row2)}`);
+        }
+        add2(r.label, r);
+        if (withSuffix) for (const s3 of suffixes) add2(r.label + s3, r);
+      }
+    }
+    return { version: o.version, approved: o.approved, byKey, labels };
+  }
+  var AGENCY = /^\[?(?:CRISIL|ICRA|CARE(?:\s*EDGE)?|INDIA\s*RATINGS|IND|BRICKWORK|BWR|ACUITE|SMERA|FITCH|S&P|MOODY'?S)\]?\s*[-:]?\s*/i;
+  var OUTLOOK = /\s*\/\s*(?:STABLE|POSITIVE|NEGATIVE|DEVELOPING)$/i;
+  function ratingOf(map, label) {
+    var _a3, _b3;
+    return (_b3 = (_a3 = map.byKey.get(ratingKey(label))) != null ? _a3 : map.byKey.get(ratingKey(String(label != null ? label : "").trim().replace(AGENCY, "").replace(OUTLOOK, "")))) != null ? _b3 : null;
+  }
+  function ratingBuckets(ratings2, exposure, map, prov) {
+    const has = exposure > 0;
+    const none2 = missing(STATUS.NOT_APPLICABLE, "the scope has no debt exposure with look-through data", prov);
+    const cr = (x) => has ? present(x, "cr", prov) : none2;
+    const pct3 = (x) => has ? present(x / exposure * 100, "pct", prov) : none2;
+    const sums = /* @__PURE__ */ new Map();
+    const add2 = (id, a) => {
+      const s3 = sums.get(id);
+      if (s3) {
+        s3.cr += a.cr;
+        s3.ratings.push(a);
+      } else sums.set(id, { cr: a.cr, ratings: [a] });
+    };
+    let inDefault = 0;
+    const defaultPlaces = /* @__PURE__ */ new Set();
+    for (const a of ratings2) {
+      const m = ratingOf(map, a.label);
+      add2(m ? m.place : "unmapped", a);
+      if (m == null ? void 0 : m.inDefault) {
+        inDefault += a.cr;
+        if (a.cr !== 0) defaultPlaces.add(m.place);
+      }
+    }
+    const labelsOf = (id) => {
+      var _a3, _b3;
+      return [...(_b3 = (_a3 = sums.get(id)) == null ? void 0 : _a3.ratings) != null ? _b3 : []].sort((a, b) => b.cr - a.cr || (a.label < b.label ? -1 : 1)).map((a) => a.label);
+    };
+    const crOf = (id) => {
+      var _a3, _b3;
+      return (_b3 = (_a3 = sums.get(id)) == null ? void 0 : _a3.cr) != null ? _b3 : 0;
+    };
+    let credit = 0;
+    for (const id of BUCKETS) credit += crOf(id);
+    const line2 = (id, isCredit) => {
+      var _a3;
+      return {
+        id,
+        label: (_a3 = map.labels.get(id)) != null ? _a3 : id,
+        cr: cr(crOf(id)),
+        pct: pct3(crOf(id)),
+        pctOfCredit: !isCredit ? missing(STATUS.NOT_APPLICABLE, "the line is not credit exposure", prov) : has && credit > 0 ? present(crOf(id) / credit * 100, "pct", prov) : has ? missing(STATUS.NOT_APPLICABLE, "the scope has no credit exposure", prov) : none2,
+        ratings: labelsOf(id)
+      };
+    };
+    const un = sums.get("unmapped");
+    const rest = exposure - ratings2.reduce((s3, a) => s3 + a.cr, 0);
+    return {
+      creditExposure: cr(credit),
+      buckets: BUCKETS.map((b) => line2(b, true)),
+      beside: BESIDE.map((b) => line2(b, false)),
+      unmapped: un ? { ratings: labelsOf("unmapped"), cr: cr(un.cr), pct: pct3(un.cr) } : null,
+      notRated: has && Math.abs(rest / exposure * 100) >= REST_MIN_PCT ? { cr: cr(rest), pct: pct3(rest) } : null,
+      /* W-33 (review V-26 F7): the buckets the defaulted exposure sits in, in the buckets' order */
+      inDefault: { cr: cr(inDefault), pct: pct3(inDefault), places: [...BUCKETS, ...BESIDE].filter((id) => defaultPlaces.has(id)) },
+      map: { version: map.version, approved: map.approved }
+    };
+  }
+
   // app/src/insights/tests/cio-f2.ts
   var group = (label) => label.trim().toLowerCase().replace(/\s+/g, " ");
   var CIO_F2 = {
@@ -5235,7 +5371,7 @@ var __CIO_INSIGHTS = (() => {
       if (q.exposureCr / book.cr < d.f2MinDebtShare) return { kind: "silent", reason: `the debt looked through is under ${d.f2MinDebtShare * 100}% of the book` };
       const g = (re2) => clean(q.groups.filter((x) => re2.test(group(x.label))).reduce((t, x) => t + x.cr, 0));
       const low = g(/^aa & below$/);
-      const others = g(/^others$/);
+      const others = clean(q.groups.filter((x) => group(x.label) === group(NOT_RATINGS)).reduce((t, x) => t + x.cr, 0));
       const notClassified = clean(((_a3 = q.unmappedCr) != null ? _a3 : 0) + ((_b3 = q.notRatedCr) != null ? _b3 : 0) + others);
       const def = (_c2 = q.inDefaultCr) != null ? _c2 : 0;
       const coverage = Math.max(0, Math.min(1, (q.exposureCr - notClassified) / q.exposureCr));
@@ -8744,113 +8880,6 @@ var __CIO_INSIGHTS = (() => {
     return { r: (_a3 = row2 == null ? void 0 : row2.r) != null ? _a3 : null, d: (_c2 = key && isDirectKey(key) ? (_b3 = row2 == null ? void 0 : row2.r) != null ? _b3 : row2 == null ? void 0 : row2.d : row2 == null ? void 0 : row2.d) != null ? _c2 : null };
   }
 
-  // app/src/engine/lookthrough/others-rule.ts
-  var REST_MIN_PCT = 5e-3;
-
-  // app/src/engine/lookthrough/ratings.ts
-  var BUCKETS = ["high-grade", "unrated", "lower-grade"];
-  var BESIDE = ["derivatives", "non-credit"];
-  var GROUP_ORDER = ["SOV", "AAA/A1+", "AA+", "AA & Below", "Others", "UNRATED", "Cash & Equivalents"];
-  function ratingKey(label) {
-    return String(label != null ? label : "").replace(/\s+/g, " ").trim().replace(/ \(/g, "(").toUpperCase();
-  }
-  var PLACES = /* @__PURE__ */ new Set([...BUCKETS, ...BESIDE]);
-  var GROUPS = new Set(GROUP_ORDER);
-  function parseRatingMap(raw) {
-    const o = raw;
-    if (!o || typeof o !== "object" || typeof o.version !== "string" || o.version === "") throw new Error("rating map: no version");
-    if (o.approved !== null && typeof o.approved !== "string") throw new Error("rating map: approved is a date or null");
-    const labels = /* @__PURE__ */ new Map();
-    for (const p of Array.isArray(o.places) ? o.places : []) {
-      if (!p || !PLACES.has(String(p.id)) || labels.has(p.id) || typeof p.label !== "string" || p.label === "") throw new Error("rating map: places");
-      labels.set(p.id, p.label);
-    }
-    if (labels.size !== PLACES.size) throw new Error("rating map: places");
-    const suffixes = o.suffixes;
-    if (!Array.isArray(suffixes) || !suffixes.every((s3) => typeof s3 === "string" && s3 !== "")) throw new Error("rating map: suffixes");
-    if (!Array.isArray(o.grades) || !Array.isArray(o.labels)) throw new Error("rating map: grades and labels");
-    const byKey = /* @__PURE__ */ new Map();
-    const add2 = (label, r) => {
-      const key = ratingKey(label);
-      if (key === "" || byKey.has(key)) throw new Error(`rating map: "${label}" is blank or listed twice`);
-      byKey.set(key, { place: r.place, group: r.group, inDefault: r.inDefault === true });
-    };
-    for (const [rows, withSuffix] of [[o.grades, true], [o.labels, false]]) {
-      for (const row2 of rows) {
-        const r = row2;
-        if (!r || typeof r.label !== "string" || !PLACES.has(String(r.place)) || !GROUPS.has(String(r.group))) {
-          throw new Error(`rating map: bad row ${JSON.stringify(row2)}`);
-        }
-        add2(r.label, r);
-        if (withSuffix) for (const s3 of suffixes) add2(r.label + s3, r);
-      }
-    }
-    return { version: o.version, approved: o.approved, byKey, labels };
-  }
-  var AGENCY = /^\[?(?:CRISIL|ICRA|CARE(?:\s*EDGE)?|INDIA\s*RATINGS|IND|BRICKWORK|BWR|ACUITE|SMERA|FITCH|S&P|MOODY'?S)\]?\s*[-:]?\s*/i;
-  var OUTLOOK = /\s*\/\s*(?:STABLE|POSITIVE|NEGATIVE|DEVELOPING)$/i;
-  function ratingOf(map, label) {
-    var _a3, _b3;
-    return (_b3 = (_a3 = map.byKey.get(ratingKey(label))) != null ? _a3 : map.byKey.get(ratingKey(String(label != null ? label : "").trim().replace(AGENCY, "").replace(OUTLOOK, "")))) != null ? _b3 : null;
-  }
-  function ratingBuckets(ratings2, exposure, map, prov) {
-    const has = exposure > 0;
-    const none2 = missing(STATUS.NOT_APPLICABLE, "the scope has no debt exposure with look-through data", prov);
-    const cr = (x) => has ? present(x, "cr", prov) : none2;
-    const pct3 = (x) => has ? present(x / exposure * 100, "pct", prov) : none2;
-    const sums = /* @__PURE__ */ new Map();
-    const add2 = (id, a) => {
-      const s3 = sums.get(id);
-      if (s3) {
-        s3.cr += a.cr;
-        s3.ratings.push(a);
-      } else sums.set(id, { cr: a.cr, ratings: [a] });
-    };
-    let inDefault = 0;
-    const defaultPlaces = /* @__PURE__ */ new Set();
-    for (const a of ratings2) {
-      const m = ratingOf(map, a.label);
-      add2(m ? m.place : "unmapped", a);
-      if (m == null ? void 0 : m.inDefault) {
-        inDefault += a.cr;
-        if (a.cr !== 0) defaultPlaces.add(m.place);
-      }
-    }
-    const labelsOf = (id) => {
-      var _a3, _b3;
-      return [...(_b3 = (_a3 = sums.get(id)) == null ? void 0 : _a3.ratings) != null ? _b3 : []].sort((a, b) => b.cr - a.cr || (a.label < b.label ? -1 : 1)).map((a) => a.label);
-    };
-    const crOf = (id) => {
-      var _a3, _b3;
-      return (_b3 = (_a3 = sums.get(id)) == null ? void 0 : _a3.cr) != null ? _b3 : 0;
-    };
-    let credit = 0;
-    for (const id of BUCKETS) credit += crOf(id);
-    const line2 = (id, isCredit) => {
-      var _a3;
-      return {
-        id,
-        label: (_a3 = map.labels.get(id)) != null ? _a3 : id,
-        cr: cr(crOf(id)),
-        pct: pct3(crOf(id)),
-        pctOfCredit: !isCredit ? missing(STATUS.NOT_APPLICABLE, "the line is not credit exposure", prov) : has && credit > 0 ? present(crOf(id) / credit * 100, "pct", prov) : has ? missing(STATUS.NOT_APPLICABLE, "the scope has no credit exposure", prov) : none2,
-        ratings: labelsOf(id)
-      };
-    };
-    const un = sums.get("unmapped");
-    const rest = exposure - ratings2.reduce((s3, a) => s3 + a.cr, 0);
-    return {
-      creditExposure: cr(credit),
-      buckets: BUCKETS.map((b) => line2(b, true)),
-      beside: BESIDE.map((b) => line2(b, false)),
-      unmapped: un ? { ratings: labelsOf("unmapped"), cr: cr(un.cr), pct: pct3(un.cr) } : null,
-      notRated: has && Math.abs(rest / exposure * 100) >= REST_MIN_PCT ? { cr: cr(rest), pct: pct3(rest) } : null,
-      /* W-33 (review V-26 F7): the buckets the defaulted exposure sits in, in the buckets' order */
-      inDefault: { cr: cr(inDefault), pct: pct3(inDefault), places: [...BUCKETS, ...BESIDE].filter((id) => defaultPlaces.has(id)) },
-      map: { version: map.version, approved: map.approved }
-    };
-  }
-
   // data/owner/rating-map.json
   var rating_map_default = {
     table: "rating-map",
@@ -10119,7 +10148,7 @@ var __CIO_INSIGHTS = (() => {
       for (const s3 of (_a4 = stockList(recordOf(f.h, ref))) != null ? _a4 : []) {
         const sn = String((_b4 = s3[0]) != null ? _b4 : "");
         const k = keyCo(sn);
-        if (!k || OV_CASH.test(sn) || /^cash\b/i.test(sn.trim()) || /\brepo\b/i.test(sn) || !((+s3[1] || 0) > 0)) continue;
+        if (!k || cashLine(sn, OV_CASH) || !((+s3[1] || 0) > 0)) continue;
         m.add(k);
       }
       return m;

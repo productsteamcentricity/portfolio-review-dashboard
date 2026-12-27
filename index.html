@@ -1865,18 +1865,49 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
 
   /* ---------- direct-equity helpers ---------- */
   function normCo(s){ s=String(s||"").toLowerCase().replace(/[^a-z0-9 ]/g," ").replace(/\b(ltd|limited|the|inc|corp|co|of|india)\b/g," "); return s.replace(/\s+/g," ").trim(); }
+  /* CR-0040 (V-234, F1): what a name may say about a line: the new dashboard's engine/classify/line-words.ts, the same tests. Metal is
+     the metal itself or a fund that says it holds it; overnight money is the placement itself or such a fund. No such word counts in a
+     name that ends as a company, or that says it is a company's paper or share. */
+  var W_COMPANY_FORM=/\b(?:l\.?t\.?d|limited|pvt|private|p\.?l\.?c|llp|inc|corp|corporation|co)\b[.\s]*(?:(?:[-\u2013\u2014]\s*)?\([^)]*\)[.\s]*)?$/i;
+  var W_PAPER_WORD=/\b(?:debentures?|bonds?|ncds?|mlds?|cps?|cds?|commercial\s*papers?|certificates?\s*of\s*deposits?|equity|equities|shares?|sub[\s-]?debt)\b/i;
+  var W_FUND_WORD=/\((?:g|idcw|growth)\)|\betfs?\b|\bbees\b|\bexchange\s*traded\b|\bfunds?\b|\bfofs?\b|\bschemes?\b/i;
+  var W_SOVEREIGN_GOLD=/\bsovereign\s*gold\b|\bsgbs?\b/i;
+  var W_METAL=/\b(gold|silver|bullion|commodit(?:y|ies)|precious\s*metals?)\b/i;
+  var W_METAL_ITSELF=/^(?:physical\s+)?(?:gold|silver|bullion|commodit(?:y|ies)|precious\s*metals?)(?:[\s\-,.()/&]+(?:and|gold|silver|physical|bullion|metals?|mini|micro|petal|guinea|futures?|bars?|coins?|spot|mcx|kgs?|gms?|grams?|\d+(?:kgs?|gms?|g)?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\d*))*[\s).]*$/i;
+  var W_OVERNIGHT_ITSELF=/^overnight(?:[\s\-,.()/&]+(?:and|money|market|placements?|deposits?|lending|call|investments?|rates?|index|swaps?|\d+))*[\s).]*$/i;
+  var W_REPO=/\btreps\b|\btri.?party\s*repo\b|\bcblo\b|\bccil\b|\brepo\b/i;
+  function endsAsCompany(n){ return W_COMPANY_FORM.test(String(n||"").trim()); }
+  function saysCompanyOrPaper(n){ return endsAsCompany(n)||(W_PAPER_WORD.test(n)&&!W_FUND_WORD.test(n)); }
+  function metalOf(n){
+    var s=String(n||"").trim();
+    if(!W_SOVEREIGN_GOLD.test(s)&&(saysCompanyOrPaper(s)||!(W_METAL_ITSELF.test(s)||(W_METAL.test(s)&&W_FUND_WORD.test(s))))) return null;
+    return /silver/i.test(s)?"Silver":"Gold";
+  }
+  function cashLine(n,words){
+    var s=String(n||"").trim();
+    if(endsAsCompany(s)) return W_REPO.test(s);
+    var t=(W_OVERNIGHT_ITSELF.test(s)||(W_FUND_WORD.test(s)&&!saysCompanyOrPaper(s)))?s:s.replace(/overnight/gi," ").trim();
+    return words.test(t)||/^cash\b/i.test(t)||/\brepo\b/i.test(t);
+  }
+  function nameForMetal(h){
+    var n=String(h.name||""), p=String(h.product||"");
+    if(W_SOVEREIGN_GOLD.test(n)||W_SOVEREIGN_GOLD.test(p)) return n;
+    return saysCompanyOrPaper(n)||(W_PAPER_WORD.test(p)&&!W_FUND_WORD.test(p)&&!W_FUND_WORD.test(n))?"":n;
+  }
   /* CR-0040 (items 4 and 5): the lines of a debt look-through's issuer list that are no issuer, and the issuer of a bond held
      directly: the new dashboard's engine/lookthrough/issuer-lines.ts, the same two rules (tests/parity/debt-issuers.parity.test.ts
      reads every issuer name of the reference data through both). notAnIssuer returns the rating map's label the line stands for. */
   var MONEY_MARKET=[["treps"],["tri","party","repo"],["cblo"],["ccil"],["clearing","corporation","of","india"],["call","money"],["reverse","repo"],["repo","instruments"],["net","receivables"],["net","payables"],["net","current","asset"],["net","current","assets"],["cash","and","cash","equivalent"],["cash","and","cash","equivalents"]];
-  var NO_COMPANY=/treps|tri.?party\s*repo|cblo|ccil|net\s*(?:receivable|current)|reverse\s*repo|liquid\s*bees|overnight|^cash\b|\brepo\b/i;
+  var NO_COMPANY=/treps|tri.?party\s*repo|cblo|ccil|net\s*(?:receivable|current)|reverse\s*repo|liquid\s*bees|overnight/i;
   function notAnIssuer(label){
     var s=String(label||"").trim();
-    if(s===""||NO_COMPANY.test(s)||/^others?$/i.test(s)||normCo(s)==="") return "Cash & Equivalent";
+    if(s===""||cashLine(s,NO_COMPANY)||/^others?$/i.test(s)||normCo(s)==="") return "Cash & Equivalent";
+    if(/^other\s+assets$/i.test(s)||/\bclearing\s+corporation\s+of\s+india\b/i.test(s)) return "Cash & Equivalent";
+    if(endsAsCompany(s)) return null;
     var w=s.toLowerCase().replace(/&/g," and ").replace(/([a-z])(\d)/g,"$1 $2").replace(/(\d)([a-z])/g,"$1 $2").split(/[^a-z0-9]+/).filter(function(x){ return x!==""; });
     if(MONEY_MARKET.some(function(r){ for(var i=0;i+r.length<=w.length;i++){ if(r.every(function(x,j){ return w[i+j]===x; })) return true; } return false; })) return "Cash & Equivalent";
     if(/treasury\s*bill|\bT-?bills?\b/i.test(s)) return "SOV";
-    if(/\b(gold|silver|bullion|commodit(?:y|ies)|precious\s*metals?)\b/.test(s.toLowerCase())) return /silver/i.test(s)?"Silver":"Gold";
+    var metal=metalOf(s); if(metal) return metal;
     if(/\bderivat/i.test(s)) return "Derivatives";
     if(/\((?:g|idcw|growth)\)|\betfs?\b|\bbees\b/i.test(s)) return "Mutual Fund Units";
     return null;
@@ -1953,13 +1984,13 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
   function holdsCommodity(h){
     var a=String(h.asset||"").toLowerCase();
     if (a==="commodity"||a==="commodities") return true;
-    return /\b(gold|silver|bullion|precious\s*metals?)\b/.test(((h.name||"")+" "+(h.category||"")).toLowerCase());
+    return /\b(gold|silver|bullion|precious\s*metals?)\b/.test((nameForMetal(h)+" "+(h.category||"")).toLowerCase());   /* CR-0040 */
   }
   // Commodity funds (gold/silver/precious-metal) — excluded from equity & debt look-through analytics
   function isCommodity(h){
     var a=String(h.asset||"").toLowerCase();
     if (a==="commodity"||a==="commodities") return true;
-    var s=((h.name||"")+" "+(h.category||"")).toLowerCase();
+    var s=(nameForMetal(h)+" "+(h.category||"")).toLowerCase();   /* CR-0040 */
     return /\b(gold|silver|bullion|commodit(?:y|ies)|precious\s*metals?)\b/.test(s);
   }
 
@@ -2511,7 +2542,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
      with each suffix. A label that is not here has its own line, never a place by its letters. */
   var RATING_GROUPS={
     grades:{"AAA/A1+":["AAA","A1+"],"AA+":["AA+"],"AA & Below":["AA","AA-","A+","A","A-","BBB+","BBB","BBB-","BB+","BB","BB-","B+","B","B-","C","A1","A2+","A2","A3+","A3","A4+","A4","D"]},
-    labels:{"SOV":["SOV"],"Cash & Equivalents":["Cash & Equivalent"],"UNRATED":["UNRATED"],"Others":["Derivatives","Mutual Fund Units","REITs & InvITs","Deposits","Equity","ADR/GDR","Rights","Gold","Silver"]},
+    labels:{"SOV":["SOV"],"Cash & Equivalents":["Cash & Equivalent"],"UNRATED":["UNRATED"],"Non-credit items":["Derivatives","Mutual Fund Units","REITs & InvITs","Deposits","Equity","ADR/GDR","Rights","Gold","Silver"]},
     suffixes:["(CE)","(SO)","(IND)"] };
   function ratingKey(s){ return String(s==null?"":s).replace(/\s+/g," ").trim().replace(/ \(/g,"(").toUpperCase(); }
   var RATING_GROUP_OF=(function(){ var o={};
@@ -2523,7 +2554,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     function at(x){ x=ratingKey(x); return Object.prototype.hasOwnProperty.call(RATING_GROUP_OF,x)?RATING_GROUP_OF[x]:null; }
     return at(k)||at(String(k==null?"":k).trim().replace(RATING_AGENCY,"").replace(RATING_OUTLOOK,""))||"Rating label not in the map";
   }
-  function rgrank(g){ var o={"SOV":0,"AAA/A1+":1,"AA+":2,"AA & Below":3,"Others":4,"UNRATED":5,"Cash & Equivalents":6,"Rating label not in the map":7}; return (g in o)?o[g]:9; }
+  function rgrank(g){ var o={"SOV":0,"AAA/A1+":1,"AA+":2,"AA & Below":3,"Non-credit items":4,"UNRATED":5,"Cash & Equivalents":6,"Rating label not in the map":7}; return (g in o)?o[g]:9; }
   function computeReview(rows, REF, opts){
     opts = opts||{};
     var asOn = opts.asOnDate || "20 May 2026";
@@ -3137,7 +3168,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     var UQ_CASH=/treps|tri.?party\s*repo|cblo|ccil|net\s*receivable|reverse\s*repo|liquid\s*bees|overnight/i;
     function addUniq(name,src){
       var sn=String(name||"").trim(); if(!sn) return;
-      if (UQ_CASH.test(sn)||/^cash\b/i.test(sn)||/\brepo\b/i.test(sn)) return;
+      if (cashLine(sn,UQ_CASH)) return;   /* CR-0040 */
       var k=normCo(sn); if(!k) return;
       uqTotal++;                       // gross: one per stock line per scheme (same company in 2 schemes = 2)
       uniqStocks[k]=true; uqSrc[src]=true;
@@ -3398,7 +3429,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       // weight is <100% (~84% for a Nifty 50 fund) until complete-holdings data is loaded/rebuilt.
       var OV_CASH=/treps|tri.?party\s*repo|cblo|ccil|net\s*receivable|reverse\s*repo|liquid\s*bees|overnight/i;
       var wmap={};
-      oneStock(stocks).forEach(function(s){ var nm=normCo(s[0]); if(!nm) return; var sn=String(s[0]||""); if(OV_CASH.test(sn)||/^cash\b/i.test(sn.trim())||/\brepo\b/i.test(sn)) return; var w=+s[1]||0; if(w<=0) return; wmap[nm]=(wmap[nm]||0)+w; });
+      oneStock(stocks).forEach(function(s){ var nm=normCo(s[0]); if(!nm) return; var sn=String(s[0]||""); if(cashLine(sn,OV_CASH)) return; var w=+s[1]||0; if(w<=0) return; wmap[nm]=(wmap[nm]||0)+w; });
       /* CR-0036 (item 11): a hybrid fund (routed to both sleeves, or its record has both) and a PMS or AIF strategy are not compared in pairs */
       var _ovRec=h.eqKey?null:HY[h.hyKey];
       var _ovHyb=!!(_ovRec&&_ovRec.eq&&_ovRec.db)||(h.anAsset==="hybrid"&&!h.directEquity);
@@ -5163,13 +5194,13 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
   var API = {
     palette:C, FONT:FONT, amcDisplay:amcDisplay, amcKey:amcKey, normalize:normalize, matchInstrument:matchInstrument,
     matchPMS:matchPMS, perfDated:perfDated, perfNote:perfNote, resolveBench:resolveBench, benchmarkFor:benchmarkFor, riskBenchmarks:riskBenchmarks, riskOnFile:riskOnFile, activePeers:activePeers, fundRiskBenchmarks:fundRiskBenchmarks, ownIndexOf:ownIndexOf, isIndexFund:isIndexFund, isIndexHolding:isIndexHolding, bucketDefs:BUCKET_DEFS,
-    parseBaseRows:parseBaseRows, assetLabel:assetLabel, computeReview:computeReview, debtRules:{ratingGroups:RATING_GROUPS,ratingGroup:ratingGroup,notAnIssuer:notAnIssuer,bondIssuer:bondIssuer,partlyPaidOf:partlyPaidOf},
+    parseBaseRows:parseBaseRows, assetLabel:assetLabel, computeReview:computeReview, debtRules:{ratingGroups:RATING_GROUPS,ratingGroup:ratingGroup,notAnIssuer:notAnIssuer,bondIssuer:bondIssuer,partlyPaidOf:partlyPaidOf,metalOf:metalOf,cashLine:cashLine,nameForMetal:nameForMetal},
     computeTaxation:computeTaxation, taxClassOf:taxClassOf, taxClassify:taxClassify, xirr:xirr,
     taxApplyAssumptions:taxApplyAssumptions, taxAssumeFor:taxAssumeFor, taxDefaults:TAX_HARVEST_DEFAULTS,
     aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, houseShareText:houseShareText, heldDirect:ltDirect, aiaOvBands:AIA_OV_BANDS,
     fmt:{pct2:pct2,cr2:cr2,ws:ws}
   };
-  /* CR-0020 (W-206): the shared insight engine (insights-3e8ea2fa.js, SHA-256 3e8ea2fa3031aa2e52fe69f6bc4a0c0db9dc8ce4abaf67e196d2aa13920a284b), built by
+  /* CR-0020 (W-206): the shared insight engine (insights-27bed2cd.js, SHA-256 27bed2cdd9faf9529be1db3971c42d7eb79e47d339a438306d962339e4625028), built by
      scripts/build-insights-legacy.mjs from app/src/insights; never edit it here. The glue hands the adapter this
      engine's company key (normCo) and builds the stock index once per STOCK_RET.
      W-221: the asset is ES2015 syntax (the oldest the build can write); it is evaluated inside try, and every call into it
@@ -7102,6 +7133,30 @@ var __CIO_INSIGHTS = (() => {
     return String(s3 != null ? s3 : "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(" ").filter((w) => w !== "" && !DROP.has(w)).join(" ");
   }
 
+  // app/src/engine/classify/line-words.ts
+  var COMPANY_FORM = /\b(?:l\.?t\.?d|limited|pvt|private|p\.?l\.?c|llp|inc|corp|corporation|co)\b[.\s]*(?:(?:[-\u2013\u2014]\s*)?\([^)]*\)[.\s]*)?$/i;
+  var PAPER_WORD = /\b(?:debentures?|bonds?|ncds?|mlds?|cps?|cds?|commercial\s*papers?|certificates?\s*of\s*deposits?|equity|equities|shares?|sub[\s-]?debt)\b/i;
+  var FUND_WORD = /\((?:g|idcw|growth)\)|\betfs?\b|\bbees\b|\bexchange\s*traded\b|\bfunds?\b|\bfofs?\b|\bschemes?\b/i;
+  var SOVEREIGN_GOLD = /\bsovereign\s*gold\b|\bsgbs?\b/i;
+  var METAL = /\b(gold|silver|bullion|commodit(?:y|ies)|precious\s*metals?)\b/i;
+  var METAL_ITSELF = /^(?:physical\s+)?(?:gold|silver|bullion|commodit(?:y|ies)|precious\s*metals?)(?:[\s\-,.()/&]+(?:and|gold|silver|physical|bullion|metals?|mini|micro|petal|guinea|futures?|bars?|coins?|spot|mcx|kgs?|gms?|grams?|\d+(?:kgs?|gms?|g)?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\d*))*[\s).]*$/i;
+  var OVERNIGHT_ITSELF = /^overnight(?:[\s\-,.()/&]+(?:and|money|market|placements?|deposits?|lending|call|investments?|rates?|index|swaps?|\d+))*[\s).]*$/i;
+  var endsAsCompany = (name) => COMPANY_FORM.test(name.trim());
+  var saysCompanyOrPaper = (name) => endsAsCompany(name) || PAPER_WORD.test(name) && !FUND_WORD.test(name);
+  function metalOf(name) {
+    const s3 = name.trim();
+    if (!SOVEREIGN_GOLD.test(s3) && (saysCompanyOrPaper(s3) || !(METAL_ITSELF.test(s3) || METAL.test(s3) && FUND_WORD.test(s3)))) return null;
+    return /silver/i.test(s3) ? "Silver" : "Gold";
+  }
+  var REPO = /\btreps\b|\btri.?party\s*repo\b|\bcblo\b|\bccil\b|\brepo\b/i;
+  var overnightMoney = (s3) => OVERNIGHT_ITSELF.test(s3) || FUND_WORD.test(s3) && !saysCompanyOrPaper(s3);
+  function cashLine(name, words4) {
+    const s3 = name.trim();
+    if (endsAsCompany(s3)) return REPO.test(s3);
+    const t = overnightMoney(s3) ? s3 : s3.replace(/overnight/gi, " ").trim();
+    return words4.test(t) || /^cash\b/i.test(t) || /\brepo\b/i.test(t);
+  }
+
   // app/src/engine/lookthrough/company.ts
   var wordsOf2 = (s3) => s3.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(" ").filter((w) => w !== "");
   var OVERSEAS = /* @__PURE__ */ new Set(["inc", "co", "corp", "plc"]);
@@ -7110,10 +7165,10 @@ var __CIO_INSIGHTS = (() => {
     const w = wordsOf2(label);
     return w.some((x) => OVERSEAS.has(x)) && !w.some((x) => INDIAN.has(x));
   }
-  var CASH_LINE = /treps|tri.?party\s*repo|cblo|ccil|net\s*(?:receivable|current)|reverse\s*repo|liquid\s*bees|overnight|^cash\b|\brepo\b/i;
+  var CASH_WORDS = /treps|tri.?party\s*repo|cblo|ccil|net\s*(?:receivable|current)|reverse\s*repo|liquid\s*bees|overnight/i;
   function namesNoCompany(label) {
     const s3 = label.trim();
-    return s3 === "" || CASH_LINE.test(s3) || /^others?$/i.test(s3) || companyKey(s3) === "";
+    return s3 === "" || cashLine(s3, CASH_WORDS) || /^others?$/i.test(s3) || companyKey(s3) === "";
   }
   var ISIN_RE = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
   function buildStockIndex(stockRet) {
@@ -7153,9 +7208,6 @@ var __CIO_INSIGHTS = (() => {
     const s3 = stocks.get(k);
     return s3 ? { key: `isin:${s3.isin}`, label: s3.name } : { key: `name:${k}`, label };
   }
-
-  // app/src/engine/classify/commodity.ts
-  var COMMODITY_WORDS = /\b(gold|silver|bullion|commodit(?:y|ies)|precious\s*metals?)\b/;
 
   // app/src/config/index-proxies.json
   var index_proxies_default = {
@@ -7497,11 +7549,18 @@ var __CIO_INSIGHTS = (() => {
   var TREASURY_BILL = /treasury\s*bill|\bT-?bills?\b/i;
   var DERIVATIVE = /\bderivat/i;
   var FUND_UNITS = /\((?:g|idcw|growth)\)|\betfs?\b|\bbees\b/i;
+  var OTHER_ASSETS = /^other\s+assets$/i;
+  var CLEARING_HOUSE = /\bclearing\s+corporation\s+of\s+india\b/i;
+  var PLACEMENT = { what: "a money-market placement, not an issuer's paper", mapLabel: "Cash & Equivalent" };
   function notAnIssuer(label) {
     if (namesNoCompany(label)) return { what: "cash, repo or a line that names no issuer", mapLabel: "Cash & Equivalent" };
-    if (isMoneyMarketLine(label)) return { what: "a money-market placement, not an issuer's paper", mapLabel: "Cash & Equivalent" };
+    if (OTHER_ASSETS.test(label.trim())) return { what: `the source's "Other Assets", which it rates as cash or as fund units`, mapLabel: "Cash & Equivalent" };
+    if (CLEARING_HOUSE.test(label)) return PLACEMENT;
+    if (endsAsCompany(label)) return null;
+    if (isMoneyMarketLine(label)) return PLACEMENT;
     if (TREASURY_BILL.test(label)) return { what: "sovereign Treasury Bills, an instrument and not an issuer", mapLabel: "SOV" };
-    if (COMMODITY_WORDS.test(label.toLowerCase())) return { what: "gold or silver", mapLabel: /silver/i.test(label) ? "Silver" : "Gold" };
+    const metal = metalOf(label);
+    if (metal) return { what: "gold or silver", mapLabel: metal };
     if (DERIVATIVE.test(label)) return { what: "derivatives", mapLabel: "Derivatives" };
     if (FUND_UNITS.test(label)) return { what: "units of a fund", mapLabel: "Mutual Fund Units" };
     return null;
@@ -8718,7 +8777,7 @@ var __CIO_INSIGHTS = (() => {
       if (ex.debtSectors.kind === "value" && ex.debtSectors.v.length > 0) continue;
       const debtCr = l.valueCr * ex.sleeves.v.debtPct / 100;
       for (const i of ex.issuers.v) {
-        if (!(i.pct > 0) || CASH.test(i.label.trim())) continue;
+        if (!(i.pct > 0) || cashLine(i.label, CASH)) continue;
         const cr = debtCr * i.pct / 100;
         const sec = SOVEREIGN.test(i.label) ? void 0 : sectorOf.get(i.key);
         if (sec === void 0) unclassedCr += cr;
@@ -10393,6 +10452,114 @@ var __CIO_INSIGHTS = (() => {
     }
   };
 
+  // app/src/engine/lookthrough/others-rule.ts
+  var REST_MIN_PCT = 5e-3;
+
+  // app/src/engine/lookthrough/ratings.ts
+  var BUCKETS = ["high-grade", "unrated", "lower-grade"];
+  var BESIDE = ["derivatives", "non-credit"];
+  var GROUP_ORDER = ["SOV", "AAA/A1+", "AA+", "AA & Below", "Others", "UNRATED", "Cash & Equivalents"];
+  var NOT_RATINGS = "Non-credit items";
+  function ratingKey(label) {
+    return String(label != null ? label : "").replace(/\s+/g, " ").trim().replace(/ \(/g, "(").toUpperCase();
+  }
+  var PLACES = /* @__PURE__ */ new Set([...BUCKETS, ...BESIDE]);
+  var GROUPS = new Set(GROUP_ORDER);
+  function parseRatingMap(raw) {
+    const o = raw;
+    if (!o || typeof o !== "object" || typeof o.version !== "string" || o.version === "") throw new Error("rating map: no version");
+    if (o.approved !== null && typeof o.approved !== "string") throw new Error("rating map: approved is a date or null");
+    const labels = /* @__PURE__ */ new Map();
+    for (const p of Array.isArray(o.places) ? o.places : []) {
+      if (!p || !PLACES.has(String(p.id)) || labels.has(p.id) || typeof p.label !== "string" || p.label === "") throw new Error("rating map: places");
+      labels.set(p.id, p.label);
+    }
+    if (labels.size !== PLACES.size) throw new Error("rating map: places");
+    const suffixes = o.suffixes;
+    if (!Array.isArray(suffixes) || !suffixes.every((s3) => typeof s3 === "string" && s3 !== "")) throw new Error("rating map: suffixes");
+    if (!Array.isArray(o.grades) || !Array.isArray(o.labels)) throw new Error("rating map: grades and labels");
+    const byKey = /* @__PURE__ */ new Map();
+    const add2 = (label, r) => {
+      const key = ratingKey(label);
+      if (key === "" || byKey.has(key)) throw new Error(`rating map: "${label}" is blank or listed twice`);
+      byKey.set(key, { place: r.place, group: r.group, inDefault: r.inDefault === true });
+    };
+    for (const [rows, withSuffix] of [[o.grades, true], [o.labels, false]]) {
+      for (const row2 of rows) {
+        const r = row2;
+        if (!r || typeof r.label !== "string" || !PLACES.has(String(r.place)) || !GROUPS.has(String(r.group))) {
+          throw new Error(`rating map: bad row ${JSON.stringify(row2)}`);
+        }
+        add2(r.label, r);
+        if (withSuffix) for (const s3 of suffixes) add2(r.label + s3, r);
+      }
+    }
+    return { version: o.version, approved: o.approved, byKey, labels };
+  }
+  var AGENCY = /^\[?(?:CRISIL|ICRA|CARE(?:\s*EDGE)?|INDIA\s*RATINGS|IND|BRICKWORK|BWR|ACUITE|SMERA|FITCH|S&P|MOODY'?S)\]?\s*[-:]?\s*/i;
+  var OUTLOOK = /\s*\/\s*(?:STABLE|POSITIVE|NEGATIVE|DEVELOPING)$/i;
+  function ratingOf(map, label) {
+    var _a3, _b3;
+    return (_b3 = (_a3 = map.byKey.get(ratingKey(label))) != null ? _a3 : map.byKey.get(ratingKey(String(label != null ? label : "").trim().replace(AGENCY, "").replace(OUTLOOK, "")))) != null ? _b3 : null;
+  }
+  function ratingBuckets(ratings2, exposure, map, prov) {
+    const has = exposure > 0;
+    const none2 = missing(STATUS.NOT_APPLICABLE, "the scope has no debt exposure with look-through data", prov);
+    const cr = (x) => has ? present(x, "cr", prov) : none2;
+    const pct3 = (x) => has ? present(x / exposure * 100, "pct", prov) : none2;
+    const sums = /* @__PURE__ */ new Map();
+    const add2 = (id, a) => {
+      const s3 = sums.get(id);
+      if (s3) {
+        s3.cr += a.cr;
+        s3.ratings.push(a);
+      } else sums.set(id, { cr: a.cr, ratings: [a] });
+    };
+    let inDefault = 0;
+    const defaultPlaces = /* @__PURE__ */ new Set();
+    for (const a of ratings2) {
+      const m = ratingOf(map, a.label);
+      add2(m ? m.place : "unmapped", a);
+      if (m == null ? void 0 : m.inDefault) {
+        inDefault += a.cr;
+        if (a.cr !== 0) defaultPlaces.add(m.place);
+      }
+    }
+    const labelsOf = (id) => {
+      var _a3, _b3;
+      return [...(_b3 = (_a3 = sums.get(id)) == null ? void 0 : _a3.ratings) != null ? _b3 : []].sort((a, b) => b.cr - a.cr || (a.label < b.label ? -1 : 1)).map((a) => a.label);
+    };
+    const crOf = (id) => {
+      var _a3, _b3;
+      return (_b3 = (_a3 = sums.get(id)) == null ? void 0 : _a3.cr) != null ? _b3 : 0;
+    };
+    let credit = 0;
+    for (const id of BUCKETS) credit += crOf(id);
+    const line2 = (id, isCredit) => {
+      var _a3;
+      return {
+        id,
+        label: (_a3 = map.labels.get(id)) != null ? _a3 : id,
+        cr: cr(crOf(id)),
+        pct: pct3(crOf(id)),
+        pctOfCredit: !isCredit ? missing(STATUS.NOT_APPLICABLE, "the line is not credit exposure", prov) : has && credit > 0 ? present(crOf(id) / credit * 100, "pct", prov) : has ? missing(STATUS.NOT_APPLICABLE, "the scope has no credit exposure", prov) : none2,
+        ratings: labelsOf(id)
+      };
+    };
+    const un = sums.get("unmapped");
+    const rest = exposure - ratings2.reduce((s3, a) => s3 + a.cr, 0);
+    return {
+      creditExposure: cr(credit),
+      buckets: BUCKETS.map((b) => line2(b, true)),
+      beside: BESIDE.map((b) => line2(b, false)),
+      unmapped: un ? { ratings: labelsOf("unmapped"), cr: cr(un.cr), pct: pct3(un.cr) } : null,
+      notRated: has && Math.abs(rest / exposure * 100) >= REST_MIN_PCT ? { cr: cr(rest), pct: pct3(rest) } : null,
+      /* W-33 (review V-26 F7): the buckets the defaulted exposure sits in, in the buckets' order */
+      inDefault: { cr: cr(inDefault), pct: pct3(inDefault), places: [...BUCKETS, ...BESIDE].filter((id) => defaultPlaces.has(id)) },
+      map: { version: map.version, approved: map.approved }
+    };
+  }
+
   // app/src/insights/tests/cio-f2.ts
   var group = (label) => label.trim().toLowerCase().replace(/\s+/g, " ");
   var CIO_F2 = {
@@ -10413,7 +10580,7 @@ var __CIO_INSIGHTS = (() => {
       if (q.exposureCr / book.cr < d.f2MinDebtShare) return { kind: "silent", reason: `the debt looked through is under ${d.f2MinDebtShare * 100}% of the book` };
       const g = (re2) => clean(q.groups.filter((x) => re2.test(group(x.label))).reduce((t, x) => t + x.cr, 0));
       const low = g(/^aa & below$/);
-      const others = g(/^others$/);
+      const others = clean(q.groups.filter((x) => group(x.label) === group(NOT_RATINGS)).reduce((t, x) => t + x.cr, 0));
       const notClassified = clean(((_a3 = q.unmappedCr) != null ? _a3 : 0) + ((_b3 = q.notRatedCr) != null ? _b3 : 0) + others);
       const def = (_c2 = q.inDefaultCr) != null ? _c2 : 0;
       const coverage = Math.max(0, Math.min(1, (q.exposureCr - notClassified) / q.exposureCr));
@@ -13922,113 +14089,6 @@ var __CIO_INSIGHTS = (() => {
     return { r: (_a3 = row2 == null ? void 0 : row2.r) != null ? _a3 : null, d: (_c2 = key && isDirectKey(key) ? (_b3 = row2 == null ? void 0 : row2.r) != null ? _b3 : row2 == null ? void 0 : row2.d : row2 == null ? void 0 : row2.d) != null ? _c2 : null };
   }
 
-  // app/src/engine/lookthrough/others-rule.ts
-  var REST_MIN_PCT = 5e-3;
-
-  // app/src/engine/lookthrough/ratings.ts
-  var BUCKETS = ["high-grade", "unrated", "lower-grade"];
-  var BESIDE = ["derivatives", "non-credit"];
-  var GROUP_ORDER = ["SOV", "AAA/A1+", "AA+", "AA & Below", "Others", "UNRATED", "Cash & Equivalents"];
-  function ratingKey(label) {
-    return String(label != null ? label : "").replace(/\s+/g, " ").trim().replace(/ \(/g, "(").toUpperCase();
-  }
-  var PLACES = /* @__PURE__ */ new Set([...BUCKETS, ...BESIDE]);
-  var GROUPS = new Set(GROUP_ORDER);
-  function parseRatingMap(raw) {
-    const o = raw;
-    if (!o || typeof o !== "object" || typeof o.version !== "string" || o.version === "") throw new Error("rating map: no version");
-    if (o.approved !== null && typeof o.approved !== "string") throw new Error("rating map: approved is a date or null");
-    const labels = /* @__PURE__ */ new Map();
-    for (const p of Array.isArray(o.places) ? o.places : []) {
-      if (!p || !PLACES.has(String(p.id)) || labels.has(p.id) || typeof p.label !== "string" || p.label === "") throw new Error("rating map: places");
-      labels.set(p.id, p.label);
-    }
-    if (labels.size !== PLACES.size) throw new Error("rating map: places");
-    const suffixes = o.suffixes;
-    if (!Array.isArray(suffixes) || !suffixes.every((s3) => typeof s3 === "string" && s3 !== "")) throw new Error("rating map: suffixes");
-    if (!Array.isArray(o.grades) || !Array.isArray(o.labels)) throw new Error("rating map: grades and labels");
-    const byKey = /* @__PURE__ */ new Map();
-    const add2 = (label, r) => {
-      const key = ratingKey(label);
-      if (key === "" || byKey.has(key)) throw new Error(`rating map: "${label}" is blank or listed twice`);
-      byKey.set(key, { place: r.place, group: r.group, inDefault: r.inDefault === true });
-    };
-    for (const [rows, withSuffix] of [[o.grades, true], [o.labels, false]]) {
-      for (const row2 of rows) {
-        const r = row2;
-        if (!r || typeof r.label !== "string" || !PLACES.has(String(r.place)) || !GROUPS.has(String(r.group))) {
-          throw new Error(`rating map: bad row ${JSON.stringify(row2)}`);
-        }
-        add2(r.label, r);
-        if (withSuffix) for (const s3 of suffixes) add2(r.label + s3, r);
-      }
-    }
-    return { version: o.version, approved: o.approved, byKey, labels };
-  }
-  var AGENCY = /^\[?(?:CRISIL|ICRA|CARE(?:\s*EDGE)?|INDIA\s*RATINGS|IND|BRICKWORK|BWR|ACUITE|SMERA|FITCH|S&P|MOODY'?S)\]?\s*[-:]?\s*/i;
-  var OUTLOOK = /\s*\/\s*(?:STABLE|POSITIVE|NEGATIVE|DEVELOPING)$/i;
-  function ratingOf(map, label) {
-    var _a3, _b3;
-    return (_b3 = (_a3 = map.byKey.get(ratingKey(label))) != null ? _a3 : map.byKey.get(ratingKey(String(label != null ? label : "").trim().replace(AGENCY, "").replace(OUTLOOK, "")))) != null ? _b3 : null;
-  }
-  function ratingBuckets(ratings2, exposure, map, prov) {
-    const has = exposure > 0;
-    const none2 = missing(STATUS.NOT_APPLICABLE, "the scope has no debt exposure with look-through data", prov);
-    const cr = (x) => has ? present(x, "cr", prov) : none2;
-    const pct3 = (x) => has ? present(x / exposure * 100, "pct", prov) : none2;
-    const sums = /* @__PURE__ */ new Map();
-    const add2 = (id, a) => {
-      const s3 = sums.get(id);
-      if (s3) {
-        s3.cr += a.cr;
-        s3.ratings.push(a);
-      } else sums.set(id, { cr: a.cr, ratings: [a] });
-    };
-    let inDefault = 0;
-    const defaultPlaces = /* @__PURE__ */ new Set();
-    for (const a of ratings2) {
-      const m = ratingOf(map, a.label);
-      add2(m ? m.place : "unmapped", a);
-      if (m == null ? void 0 : m.inDefault) {
-        inDefault += a.cr;
-        if (a.cr !== 0) defaultPlaces.add(m.place);
-      }
-    }
-    const labelsOf = (id) => {
-      var _a3, _b3;
-      return [...(_b3 = (_a3 = sums.get(id)) == null ? void 0 : _a3.ratings) != null ? _b3 : []].sort((a, b) => b.cr - a.cr || (a.label < b.label ? -1 : 1)).map((a) => a.label);
-    };
-    const crOf = (id) => {
-      var _a3, _b3;
-      return (_b3 = (_a3 = sums.get(id)) == null ? void 0 : _a3.cr) != null ? _b3 : 0;
-    };
-    let credit = 0;
-    for (const id of BUCKETS) credit += crOf(id);
-    const line2 = (id, isCredit) => {
-      var _a3;
-      return {
-        id,
-        label: (_a3 = map.labels.get(id)) != null ? _a3 : id,
-        cr: cr(crOf(id)),
-        pct: pct3(crOf(id)),
-        pctOfCredit: !isCredit ? missing(STATUS.NOT_APPLICABLE, "the line is not credit exposure", prov) : has && credit > 0 ? present(crOf(id) / credit * 100, "pct", prov) : has ? missing(STATUS.NOT_APPLICABLE, "the scope has no credit exposure", prov) : none2,
-        ratings: labelsOf(id)
-      };
-    };
-    const un = sums.get("unmapped");
-    const rest = exposure - ratings2.reduce((s3, a) => s3 + a.cr, 0);
-    return {
-      creditExposure: cr(credit),
-      buckets: BUCKETS.map((b) => line2(b, true)),
-      beside: BESIDE.map((b) => line2(b, false)),
-      unmapped: un ? { ratings: labelsOf("unmapped"), cr: cr(un.cr), pct: pct3(un.cr) } : null,
-      notRated: has && Math.abs(rest / exposure * 100) >= REST_MIN_PCT ? { cr: cr(rest), pct: pct3(rest) } : null,
-      /* W-33 (review V-26 F7): the buckets the defaulted exposure sits in, in the buckets' order */
-      inDefault: { cr: cr(inDefault), pct: pct3(inDefault), places: [...BUCKETS, ...BESIDE].filter((id) => defaultPlaces.has(id)) },
-      map: { version: map.version, approved: map.approved }
-    };
-  }
-
   // data/owner/rating-map.json
   var rating_map_default = {
     table: "rating-map",
@@ -15297,7 +15357,7 @@ var __CIO_INSIGHTS = (() => {
       for (const s3 of (_a4 = stockList(recordOf(f.h, ref))) != null ? _a4 : []) {
         const sn = String((_b4 = s3[0]) != null ? _b4 : "");
         const k = keyCo(sn);
-        if (!k || OV_CASH.test(sn) || /^cash\b/i.test(sn.trim()) || /\brepo\b/i.test(sn) || !((+s3[1] || 0) > 0)) continue;
+        if (!k || cashLine(sn, OV_CASH) || !((+s3[1] || 0) > 0)) continue;
         m.add(k);
       }
       return m;

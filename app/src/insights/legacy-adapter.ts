@@ -21,6 +21,7 @@ import { erLookup, heldPlanOf, planRatios, type ErTable } from '../engine/cost.t
 import { isFundOfFundsName, isPassiveName } from '../engine/lookthrough/index-proxy.ts';
 import { companyIdentity, joinPartlyPaid, namesNoCompany, partlyPaidOf, type StockIndex } from '../engine/lookthrough/company.ts';
 import { bondIssuer } from '../engine/lookthrough/issuer-lines.ts';
+import { cashLine } from '../engine/classify/line-words.ts';
 import { parseRatingMap, ratingBuckets } from '../engine/lookthrough/ratings.ts';
 import ratingMapFile from '../../../data/owner/rating-map.json' with { type: 'json' };
 import { isHedgedScheme } from '../engine/lookthrough/hybrid.ts';
@@ -416,7 +417,7 @@ function overlapOf(model: Any, rows: Any[], ref: LegacyFactsInput['ref'], normCo
     const m = new Set<string>();
     for (const s of stockList(recordOf(f!.h, ref)) ?? []) {
       const sn = String(s[0] ?? ''); const k = keyCo(sn);
-      if (!k || OV_CASH.test(sn) || /^cash\b/i.test(sn.trim()) || /\brepo\b/i.test(sn) || !((+s[1] || 0) > 0)) continue;
+      if (!k || cashLine(sn, OV_CASH) || !((+s[1] || 0) > 0)) continue;
       m.add(k);
     }
     return m;

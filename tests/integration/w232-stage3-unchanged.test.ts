@@ -84,7 +84,7 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // overlap 44.29% to 47.11%), family-a-all-classes by the largest issuers (Treasury Bills, Reverse Repo and two commodity ETFs are none), and
 // family-a-fifty by the bonds held directly (the single-issuer row is read and the debt slide prints). The two-families files move as F12 does.
 // CR-0040, merge of main 5ffadab0 (CR-0042): re-pinned from the printed values; the decks carry both: CR-0042's layout, CR-0040's rows and shares.
-const BEFORE_DECKS = '9d1b54c57fdd7923179c7c856b2a04ed708f1513a649aa8cf4ecfc7e062ffbc5';
+const BEFORE_DECKS = '030f2bc1826b7edb4b525583877e90ab719f9c1dda4cde963b832530e886e640';
 const BEFORE_TWO = [
   'pptx 34aebd8d65e04ce0ed807c247b99d7b780e13a752b04b13da2d16ca90a46edc3 xlsx 334bf42f300872744b4d63e0e98e544cf33de1c6bdbba5dc0930e0021347b46f',
   'pptx d13588440a2d64fca0c38248ee739ac688e7415bc7eb12405aa0da11c529acdf xlsx c3c4425afd783ea526c53487a62a94919fbec87939eab1f7c024ce7b76bc3404',

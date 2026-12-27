@@ -8,10 +8,13 @@
 // paper of an issuer a limit covers, so none stands among the issuers or is read against the single-issuer limit. The value stays
 // in the base, on a line beside the issuers.
 //
+// A word inside a company's name decides nothing (V-234 F1): "gold", "commodity" or "overnight" counts only in the name of the metal or
+// the placement itself, or of a fund (engine/classify/line-words.ts).
+//
 // What a name alone cannot settle stays an issuer: a REIT or an InvIT (its units and its bonds have one name), the corporate debt
 // market development fund, and the Government of India (an issuer; how a limit reads it is each reader's own rule).
 
-import { COMMODITY_WORDS } from '../classify/commodity.ts';
+import { endsAsCompany, metalOf } from '../classify/line-words.ts';
 import { companyKey } from '../match/resolve-holdings.ts';
 import { nameWords } from '../returns/own-index.ts';
 import { parseIssuer } from '../../ingest/vendor/analytics.ts';
@@ -41,11 +44,23 @@ const FUND_UNITS = /\((?:g|idcw|growth)\)|\betfs?\b|\bbees\b/i;
 /** Why a line is no issuer, and the label of the house rating map it stands for. */
 export type NotAnIssuer = { what: string; mapLabel: 'Cash & Equivalent' | 'SOV' | 'Gold' | 'Silver' | 'Derivatives' | 'Mutual Fund Units' };
 
+/** "Other Assets": the source rates it "Cash & Equivalent" or "Mutual Fund Units", to the last decimal, in each of the 37 schemes that
+ * have the line (November 2026); the map files neither as an issuer's paper. */
+const OTHER_ASSETS = /^other\s+assets$/i;
+
+/** The counterparty of tri-party repo: a company by name, a placement by what the line is. */
+const CLEARING_HOUSE = /\bclearing\s+corporation\s+of\s+india\b/i;
+const PLACEMENT: NotAnIssuer = { what: 'a money-market placement, not an issuer\'s paper', mapLabel: 'Cash & Equivalent' };
+
 export function notAnIssuer(label: string): NotAnIssuer | null {
   if (namesNoCompany(label)) return { what: 'cash, repo or a line that names no issuer', mapLabel: 'Cash & Equivalent' };
-  if (isMoneyMarketLine(label)) return { what: 'a money-market placement, not an issuer\'s paper', mapLabel: 'Cash & Equivalent' };
+  if (OTHER_ASSETS.test(label.trim())) return { what: 'the source\'s "Other Assets", which it rates as cash or as fund units', mapLabel: 'Cash & Equivalent' };
+  if (CLEARING_HOUSE.test(label)) return PLACEMENT;
+  if (endsAsCompany(label)) return null; // a company, whatever words its name has
+  if (isMoneyMarketLine(label)) return PLACEMENT;
   if (TREASURY_BILL.test(label)) return { what: 'sovereign Treasury Bills, an instrument and not an issuer', mapLabel: 'SOV' };
-  if (COMMODITY_WORDS.test(label.toLowerCase())) return { what: 'gold or silver', mapLabel: /silver/i.test(label) ? 'Silver' : 'Gold' };
+  const metal = metalOf(label);
+  if (metal) return { what: 'gold or silver', mapLabel: metal };
   if (DERIVATIVE.test(label)) return { what: 'derivatives', mapLabel: 'Derivatives' };
   if (FUND_UNITS.test(label)) return { what: 'units of a fund', mapLabel: 'Mutual Fund Units' };
   return null;

@@ -10,6 +10,7 @@
 // with an overseas form and no Indian one never takes the listed company's ISIN and keeps a key of its own. Five names in
 // the reference data of October 2026 (tests/unit/lookthrough/rules.test.ts).
 
+import { cashLine } from '../classify/line-words.ts';
 import { companyKey } from '../match/resolve-holdings.ts';
 
 type Block = Readonly<Record<string, unknown>>;
@@ -28,11 +29,11 @@ export function isOverseasName(label: string): boolean {
 }
 
 /** Lines of an equity list that name no company: cash and repo (the live page's test for its unique count and the
- * overlap, 07_engine.js UQ_CASH), and the source's own "Others". */
-const CASH_LINE = /treps|tri.?party\s*repo|cblo|ccil|net\s*(?:receivable|current)|reverse\s*repo|liquid\s*bees|overnight|^cash\b|\brepo\b/i;
+ * overlap, 07_engine.js UQ_CASH), and the source's own "Others". A company with such a word in its name is a company (CR-0040). */
+const CASH_WORDS = /treps|tri.?party\s*repo|cblo|ccil|net\s*(?:receivable|current)|reverse\s*repo|liquid\s*bees|overnight/i;
 export function namesNoCompany(label: string): boolean {
   const s = label.trim();
-  return s === '' || CASH_LINE.test(s) || /^others?$/i.test(s) || companyKey(s) === '';
+  return s === '' || cashLine(s, CASH_WORDS) || /^others?$/i.test(s) || companyKey(s) === '';
 }
 
 /** STOCK_RET as an index: normalised name to ISIN and official name. */

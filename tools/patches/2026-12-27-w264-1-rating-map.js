@@ -6,8 +6,9 @@
    RATING_GROUPS below is that map's group of every label, held equal to the
    file by tests/parity/debt-issuers.parity.test.ts). A label that is no credit
    rating (derivatives, ADR/GDR, rights, fund units, gold, silver) stands in
-   "Others", outside the credit ratings, in the rating table and in the IPS
-   rows. A label the map does not carry has a line of its own and is never
+   the map's group "Others", outside the credit ratings, in the rating table
+   and in the IPS rows. The group is printed as "Non-credit items",
+   as on the new dashboard. A label the map does not carry has a line of its own and is never
    placed by its letters. An agency's name before a grade and an outlook after
    it are read past, as on the new dashboard (engine/lookthrough/ratings.ts).
 
@@ -39,7 +40,7 @@ applyPatch("CR-0040 (item 1): the rating groups by the house rating map", [
       "     with each suffix. A label that is not here has its own line, never a place by its letters. */",
       "  var RATING_GROUPS={",
       "    grades:{\"AAA/A1+\":[\"AAA\",\"A1+\"],\"AA+\":[\"AA+\"],\"AA & Below\":[\"AA\",\"AA-\",\"A+\",\"A\",\"A-\",\"BBB+\",\"BBB\",\"BBB-\",\"BB+\",\"BB\",\"BB-\",\"B+\",\"B\",\"B-\",\"C\",\"A1\",\"A2+\",\"A2\",\"A3+\",\"A3\",\"A4+\",\"A4\",\"D\"]},",
-      "    labels:{\"SOV\":[\"SOV\"],\"Cash & Equivalents\":[\"Cash & Equivalent\"],\"UNRATED\":[\"UNRATED\"],\"Others\":[\"Derivatives\",\"Mutual Fund Units\",\"REITs & InvITs\",\"Deposits\",\"Equity\",\"ADR/GDR\",\"Rights\",\"Gold\",\"Silver\"]},",
+      "    labels:{\"SOV\":[\"SOV\"],\"Cash & Equivalents\":[\"Cash & Equivalent\"],\"UNRATED\":[\"UNRATED\"],\"Non-credit items\":[\"Derivatives\",\"Mutual Fund Units\",\"REITs & InvITs\",\"Deposits\",\"Equity\",\"ADR/GDR\",\"Rights\",\"Gold\",\"Silver\"]},",
       "    suffixes:[\"(CE)\",\"(SO)\",\"(IND)\"] };",
       "  function ratingKey(s){ return String(s==null?\"\":s).replace(/\\s+/g,\" \").trim().replace(/ \\(/g,\"(\").toUpperCase(); }",
       "  var RATING_GROUP_OF=(function(){ var o={};",
@@ -54,5 +55,5 @@ applyPatch("CR-0040 (item 1): the rating groups by the house rating map", [
     ].join('\n') },
   { label: "engine: the rank of a label the map does not carry",
     from: "  function rgrank(g){ var o={\"SOV\":0,\"AAA/A1+\":1,\"AA+\":2,\"AA & Below\":3,\"Others\":4,\"UNRATED\":5,\"Cash & Equivalents\":6}; return (g in o)?o[g]:9; }",
-    to: "  function rgrank(g){ var o={\"SOV\":0,\"AAA/A1+\":1,\"AA+\":2,\"AA & Below\":3,\"Others\":4,\"UNRATED\":5,\"Cash & Equivalents\":6,\"Rating label not in the map\":7}; return (g in o)?o[g]:9; }" },
+    to: "  function rgrank(g){ var o={\"SOV\":0,\"AAA/A1+\":1,\"AA+\":2,\"AA & Below\":3,\"Non-credit items\":4,\"UNRATED\":5,\"Cash & Equivalents\":6,\"Rating label not in the map\":7}; return (g in o)?o[g]:9; }" },
 ]);

@@ -5,7 +5,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeDebt, NOT_ISSUERS, REST_ISSUERS } from '../../../app/src/engine/lookthrough/debt.ts';
+import { computeDebt, NOT_ISSUERS, NOT_RATINGS, REST_ISSUERS } from '../../../app/src/engine/lookthrough/debt.ts';
 import { computeEquity } from '../../../app/src/engine/lookthrough/equity.ts';
 import { itemsOf } from '../../../app/src/engine/lookthrough/block.ts';
 import { bondIssuer, notAnIssuer } from '../../../app/src/engine/lookthrough/issuer-lines.ts';
@@ -35,10 +35,15 @@ const RECORD = { sector: { Finance: 100 }, rating: { AAA: 50, 'AA+': 10, Derivat
 
 describe('CR-0040 item 1: the credit rating mix', () => {
   const d = computeDebt(items([[debtKey, 'Debt', 'Mutual Fund', 10]], ctx(RECORD)), committedRatingMap(), base.sources.MF_PERF);
-  test('the labels the map places outside the credit ratings are one line, "Others", in the ratings and in the groups', () => {
-    assert.deepEqual(pct(d.ratings), { AAA: 50, 'AA+': 10, Others: 40 });
-    assert.equal(d.ratings.lines.find((l) => l.label === 'Others')!.kind, 'not-itemised', 'no credit rating, so no component');
-    assert.deepEqual(pct(d.ratingGroups), { 'AAA/A1+': 50, 'AA+': 10, Others: 40 });
+  test('the labels the map places outside the credit ratings are one line, "Non-credit items", in the ratings and in the groups', () => {
+    assert.deepEqual(pct(d.ratings), { AAA: 50, 'AA+': 10, 'Non-credit items': 40 });
+    assert.equal(d.ratings.lines.find((l) => l.label === NOT_RATINGS)!.kind, 'not-itemised', 'no credit rating, so no component');
+    assert.deepEqual(pct(d.ratingGroups), { 'AAA/A1+': 50, 'AA+': 10, [NOT_RATINGS]: 40 });
+  });
+  test('V-234 F6: a line that would print as 0.00 joins "Other ratings under 2%"; the full detail keeps it, and the whole adds to 100', () => {
+    const s = computeDebt(items([[debtKey, 'Debt', 'Mutual Fund', 10]], ctx({ ...RECORD, rating: { AAA: 98.996, 'AA+': 1, Derivatives: 0.004 } })), committedRatingMap(), base.sources.MF_PERF).ratings;
+    assert.deepEqual(s.shown.map((l) => [l.label, Math.round(v(l.pct) * 1e6) / 1e6]), [['AAA', 98.996], ['Other ratings under 2%', 1.004]]);
+    assert.deepEqual(pct(s), { AAA: 98.996, 'AA+': 1, [NOT_RATINGS]: 0.004 });
   });
 });
 

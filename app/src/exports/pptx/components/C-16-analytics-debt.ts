@@ -55,7 +55,7 @@ export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Optio
   const vm = xmlSafeCopy(source);
   const { measure } = opts;
   const L = ANALYTICS_LAYOUT;
-  const ratings = vm.ratings.rows.filter((r) => (shareOf(r) ?? 0) !== 0);
+  const ratings = vm.ratings.rows.filter((r) => Math.abs(shareOf(r) ?? 0) >= 0.005); // no part that prints as 0.00%
   const issuers = topIssuers(vm);
   const averages = [vm.modifiedDuration.figure, vm.ytm.figure];
   const printed = [...averages, ...ratings.map((r) => r.pct), ...issuers.map((r) => r.pct)];

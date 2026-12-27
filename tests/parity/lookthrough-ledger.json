@@ -25,10 +25,10 @@
       "kind": "rating-group",
       "class": "correction",
       "reference": "KI-129 (N-1); Q-46, the Moderator's default, pending the owner",
-      "description": "\"Derivatives\" and \"ADR/GDR\" are not credit ratings. The legacy placed them by their first letter in \"AA & Below\"; they are in \"Others\" here. The two groups differ by the same amount; every other group is equal.",
+      "description": "\"Derivatives\" and \"ADR/GDR\" are not credit ratings. The legacy placed them by their first letter in \"AA & Below\"; they are in \"Non-credit items\" here. The two groups differ by the same amount; every other group is equal.",
       "labels": [
         "AA & Below",
-        "Others"
+        "Non-credit items"
       ],
       "fixtures": [
         "sweep"

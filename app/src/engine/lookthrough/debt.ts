@@ -13,7 +13,7 @@ import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import { blockOf, exposureOf, publicBlock, type Item } from './block.ts';
 import { addAmount, buildSeries, DEBT_OTHERS_THRESHOLD_PCT, underLabel, type Amount } from './others-rule.ts';
-import { BESIDE, GROUP_ORDER, groupAmounts, ratingBuckets, ratingOf, type RatingMap } from './ratings.ts';
+import { BESIDE, GROUP_ORDER, NOT_RATINGS, groupAmounts, ratingBuckets, ratingOf, type RatingMap } from './ratings.ts';
 
 /** The rating group of cash and cash equivalents (GROUP_ORDER's last). */
 const CASH_GROUP = 'Cash & Equivalents';
@@ -23,9 +23,9 @@ import { issuerKey, notAnIssuer } from './issuer-lines.ts';
 
 export const REST_ISSUERS = 'Issuers the source does not list';
 export const REST_DEBT = 'Not classified by the source';
-/** CR-0040: the line beside the issuers, and the line beside the credit ratings (the map's own group of those labels). */
+/** CR-0040: the line beside the issuers, and the line beside the credit ratings (ratings.ts). */
 export const NOT_ISSUERS = 'Cash, repo, Treasury Bills and other lines that are not issuers';
-export const NOT_RATINGS = 'Others';
+export { NOT_RATINGS } from './ratings.ts';
 
 /** E-33: a pure debt mutual fund by its category and name (the live page's reNotPureDebt, 07_engine.js). */
 const NOT_PURE_DEBT = /arbitrage|hybrid|equity savings|balanced|multi[ -]?asset|dynamic asset|asset alloc|conservative|aggressive|solution|retirement|children|fund of fund|\bfof\b/i;
@@ -191,7 +191,7 @@ export function computeDebt(items: readonly Item[], map: RatingMap, mfPerf: Bloc
     ...publicBlock(b),
     buckets: ratingBuckets(ratings, b.total, map, b.prov),
     ratingGroups: buildSeries({ ...common, dimension: 'rating-group', amounts: groupAmounts(ratings, map), order: GROUP_ORDER, rule: { kind: 'none' }, restLabel: REST_DEBT }),
-    ratings: buildSeries({ ...common, dimension: 'credit-rating', amounts: ratings.filter((a) => !notCredit.includes(a)), beside: besideLine('not-credit', NOT_RATINGS, notCredit), rule: under, foldedLabel: folded('ratings'), restLabel: REST_DEBT }),
+    ratings: buildSeries({ ...common, dimension: 'credit-rating', amounts: ratings.filter((a) => !notCredit.includes(a)), beside: besideLine('not-credit', NOT_RATINGS, notCredit), foldSmallBeside: true, rule: under, foldedLabel: folded('ratings'), restLabel: REST_DEBT }),
     sectors: buildSeries({ ...common, dimension: 'debt-sector', amounts: [...sector.values()], rule: under, foldedLabel: folded('sectors'), restLabel: REST_DEBT }),
     issuers: buildSeries({ ...issuerCommon, dimension: 'issuer', amounts: issuerLines.filter((a) => !notIssuers.includes(a)), beside: besideLine('not-issuers', NOT_ISSUERS, notIssuers), rule: under, foldedLabel: folded('issuers'), restLabel: REST_ISSUERS }),
     notIssuers: buildSeries({ ...issuerCommon, dimension: 'issuer', amounts: notIssuers, beside: [{ key: 'issuers', label: 'The issuers and what the source does not list', cr: b.total + directCr - sumOf(notIssuers) }], rule: { kind: 'none' }, restLabel: REST_ISSUERS }),

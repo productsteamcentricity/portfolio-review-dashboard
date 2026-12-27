@@ -724,7 +724,7 @@ const PINNED_W115A: Record<string, string> = {
   "F16-shares-partial-lookthrough": "84b894599421986e2a97f89afca37e57c0c72c3d057cce2e9c75fd72f83d8587",
   "F17-shares-three-sectors": "4b1117ca029d419bfddb1afba45918066f4c637ebd278e2379966885e6819ff7",
   "F18-low-coverage-many-houses": "1ef9b2e42ab103b4ba53f1b5e629a67f02eafd914542fab08e85e6a9ca13f377",
-  "family-a-all-classes": "6d251e624f8ee9067920f22a5e50c6d8f1d41eab33bb5e4858fd0056348c6fe4",
+  "family-a-all-classes": "1c0100947ad8c3090362ad38da9fc8bf68b626a4c8d8c2f7f3fd0a061d04faf2",
   "family-a-fifty": "a4bcec19006c9579c15e1c27acddf6d6e4c812968197162b956916cefbd5b515",
 };
 test('protection: healthy books (1 paisa either side, 1 rupee, three decimals, a Crore file at twelve decimals, N6, N7) and the w115a families do not move', async () => {

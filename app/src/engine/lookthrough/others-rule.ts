@@ -42,6 +42,8 @@ export type SeriesInput = {
   /** CR-0040: lines that belong to the basis and are not of the dimension (no issuer, no credit rating): after the components, never
    * folded, never ranked. */
   beside?: readonly Amount[];
+  /** CR-0040 (V-234 F6): a line beside that would print as 0.00 joins the folded line, where there is one. */
+  foldSmallBeside?: boolean;
   /** The label of the folded line. */
   foldedLabel?: string;
   /** The label of the line for what the source does not itemise. */
@@ -85,11 +87,12 @@ export function buildSeries(s: SeriesInput): LookthroughSeries {
     out.shown = out.lines;
     return out;
   }
+  const tiny = (s.foldSmallBeside ? s.beside ?? [] : []).filter((a) => a.cr > 0 && (a.cr / s.exposure) * 100 < REST_MIN_PCT);
   let foldedCr = 0;
-  for (const { a } of folded) foldedCr += a.cr;
+  for (const a of [...folded.map((c) => c.a), ...tiny]) foldedCr += a.cr;
   const foldedLine = line('rest:folded', s.foldedLabel ?? 'Others', 'folded', foldedCr);
-  out.shown = [...kept.map((c) => c.line), foldedLine, ...beside, ...rest];
-  out.folded = { count: folded.length, pct: foldedLine.pct, keys: folded.map((c) => c.a.key) };
+  out.shown = [...kept.map((c) => c.line), foldedLine, ...beside.filter((l) => !tiny.some((a) => l.key === `beside:${a.key}`)), ...rest];
+  out.folded = { count: folded.length + tiny.length, pct: foldedLine.pct, keys: [...folded.map((c) => c.a.key), ...tiny.map((a) => `beside:${a.key}`)] };
   return out;
 }
 

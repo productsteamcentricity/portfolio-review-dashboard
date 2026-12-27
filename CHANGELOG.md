@@ -6,16 +6,16 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ### Changed (W-264, CR-0040, both dashboards; in review)
 - **The credit ratings hold credit ratings only:** derivatives, ADR/GDR, rights, fund units, REIT and InvIT units, deposits, gold and silver
-  stand in "Others", by the house rating map, in the rating tables and slides, the workbook and the IPS rating rows (KI-129).
+  stand in "Non-credit items", by the house rating map, in the rating tables and slides, the workbook and the IPS rating rows (KI-129).
 - **Gold and silver holdings count toward neither the equity nor the debt sleeve** in the look-through and its coverage (KI-542). The
   asset-allocation classes do not change.
 - **Bonds held directly are in the issuer rows,** by the issuer their name gives, and so in every reading of the limit for one issuer (KI-576).
-- **Cash, repo, TREPS, the clearing corporation, Treasury Bills, gold and silver ETFs and fund units are not issuers:** their share is
-  stated beside the issuers.
+- **Cash, repo, TREPS, the clearing corporation, Treasury Bills, gold and silver ETFs, fund units and the source's "Other Assets" are not issuers:** their share is
+  stated beside the issuers. A company with "gold", "commodity" or "overnight" in its name is an issuer.
 - **A company's ordinary and partly paid shares are one stock.** The current page's CIO page 1 states the high-grade share of the credit,
   as the new dashboard does.
-- `index.html` MD5 `945EACB7536FCBF1A51909F2250E7F64` (main) → `08395AAD238DE9E099B3CD8A8D54BBF0` (15,910,382 → 15,935,019 bytes, SHA-256
-  `00fdde3d9e51a08f0a7f3920daead10698e34f26e5cf068e0db639e07d8adc00`): `tools/patches/2026-12-27-w264-1` to `-5`, the fifth the insights bundle (`insights-3e8ea2fa.js`).
+- `index.html` MD5 `945EACB7536FCBF1A51909F2250E7F64` (main) → `79BD68DE8914AE042B383BF27827C74B` (15,910,382 → 15,939,874 bytes, SHA-256
+  `2786e48b48e8b0b3af5032f6dbac34df7f89149d7c319f216e1da5588aeeacc7`): `tools/patches/2026-12-27-w264-1` to `-5`, the fifth the insights bundle (`insights-27bed2cd.js`).
   Record: [CR-0040](docs/change-requests/CR-0040-debt-rating-issuers.md).
 
 ### Fixed (W-265, CR-0042, new dashboard's deck only; in review)

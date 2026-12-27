@@ -1,5 +1,5 @@
 /* ============================================================================
-   2026-12-27 - W-264 (CR-0040, items 4 and 5): the issuer rows of the debt
+   2026-12-27 - W-264 (CR-0040, items 3 to 5): the issuer rows of the debt
    look-through hold issuers, and hold the bonds held directly.
 
    - A bond held directly has no look-through record. Its name gives its
@@ -10,7 +10,14 @@
    - Cash, repo, Treasury Bills, gold and silver, derivatives and fund units
      are no issuers. They leave the issuer rows and the single-issuer row, and
      stand beside them (allPct.notIssuers) with their share stated.
-   The new dashboard: app/src/engine/lookthrough/issuer-lines.ts and debt.ts.
+   - What a line is does not come from a word in a company's name: "gold",
+     "commodity" or "overnight" counts only in the name of the metal or the
+     placement itself, or of a fund.
+   - The debt look-through keeps the share of every rating label beside its
+     groups, so that the CIO pages read the high-grade share of the credit by
+     the house rating map, as on the new dashboard.
+   The new dashboard: app/src/engine/lookthrough/issuer-lines.ts and debt.ts,
+   app/src/engine/classify/line-words.ts.
 
    Each anchor occurs exactly once; a second run writes nothing.
 
@@ -24,18 +31,49 @@ applyPatch("CR-0040 (items 4 and 5): the issuer rows of the debt look-through", 
     from: "  function normCo(s){ s=String(s||\"\").toLowerCase().replace(/[^a-z0-9 ]/g,\" \").replace(/\\b(ltd|limited|the|inc|corp|co|of|india)\\b/g,\" \"); return s.replace(/\\s+/g,\" \").trim(); }",
     to: [
       "  function normCo(s){ s=String(s||\"\").toLowerCase().replace(/[^a-z0-9 ]/g,\" \").replace(/\\b(ltd|limited|the|inc|corp|co|of|india)\\b/g,\" \"); return s.replace(/\\s+/g,\" \").trim(); }",
+      "  /* CR-0040 (V-234, F1): what a name may say about a line: the new dashboard's engine/classify/line-words.ts, the same tests. Metal is",
+      "     the metal itself or a fund that says it holds it; overnight money is the placement itself or such a fund. No such word counts in a",
+      "     name that ends as a company, or that says it is a company's paper or share. */",
+      "  var W_COMPANY_FORM=/\\b(?:l\\.?t\\.?d|limited|pvt|private|p\\.?l\\.?c|llp|inc|corp|corporation|co)\\b[.\\s]*(?:(?:[-\\u2013\\u2014]\\s*)?\\([^)]*\\)[.\\s]*)?$/i;",
+      "  var W_PAPER_WORD=/\\b(?:debentures?|bonds?|ncds?|mlds?|cps?|cds?|commercial\\s*papers?|certificates?\\s*of\\s*deposits?|equity|equities|shares?|sub[\\s-]?debt)\\b/i;",
+      "  var W_FUND_WORD=/\\((?:g|idcw|growth)\\)|\\betfs?\\b|\\bbees\\b|\\bexchange\\s*traded\\b|\\bfunds?\\b|\\bfofs?\\b|\\bschemes?\\b/i;",
+      "  var W_SOVEREIGN_GOLD=/\\bsovereign\\s*gold\\b|\\bsgbs?\\b/i;",
+      "  var W_METAL=/\\b(gold|silver|bullion|commodit(?:y|ies)|precious\\s*metals?)\\b/i;",
+      "  var W_METAL_ITSELF=/^(?:physical\\s+)?(?:gold|silver|bullion|commodit(?:y|ies)|precious\\s*metals?)(?:[\\s\\-,.()/&]+(?:and|gold|silver|physical|bullion|metals?|mini|micro|petal|guinea|futures?|bars?|coins?|spot|mcx|kgs?|gms?|grams?|\\d+(?:kgs?|gms?|g)?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\d*))*[\\s).]*$/i;",
+      "  var W_OVERNIGHT_ITSELF=/^overnight(?:[\\s\\-,.()/&]+(?:and|money|market|placements?|deposits?|lending|call|investments?|rates?|index|swaps?|\\d+))*[\\s).]*$/i;",
+      "  var W_REPO=/\\btreps\\b|\\btri.?party\\s*repo\\b|\\bcblo\\b|\\bccil\\b|\\brepo\\b/i;",
+      "  function endsAsCompany(n){ return W_COMPANY_FORM.test(String(n||\"\").trim()); }",
+      "  function saysCompanyOrPaper(n){ return endsAsCompany(n)||(W_PAPER_WORD.test(n)&&!W_FUND_WORD.test(n)); }",
+      "  function metalOf(n){",
+      "    var s=String(n||\"\").trim();",
+      "    if(!W_SOVEREIGN_GOLD.test(s)&&(saysCompanyOrPaper(s)||!(W_METAL_ITSELF.test(s)||(W_METAL.test(s)&&W_FUND_WORD.test(s))))) return null;",
+      "    return /silver/i.test(s)?\"Silver\":\"Gold\";",
+      "  }",
+      "  function cashLine(n,words){",
+      "    var s=String(n||\"\").trim();",
+      "    if(endsAsCompany(s)) return W_REPO.test(s);",
+      "    var t=(W_OVERNIGHT_ITSELF.test(s)||(W_FUND_WORD.test(s)&&!saysCompanyOrPaper(s)))?s:s.replace(/overnight/gi,\" \").trim();",
+      "    return words.test(t)||/^cash\\b/i.test(t)||/\\brepo\\b/i.test(t);",
+      "  }",
+      "  function nameForMetal(h){",
+      "    var n=String(h.name||\"\"), p=String(h.product||\"\");",
+      "    if(W_SOVEREIGN_GOLD.test(n)||W_SOVEREIGN_GOLD.test(p)) return n;",
+      "    return saysCompanyOrPaper(n)||(W_PAPER_WORD.test(p)&&!W_FUND_WORD.test(p)&&!W_FUND_WORD.test(n))?\"\":n;",
+      "  }",
       "  /* CR-0040 (items 4 and 5): the lines of a debt look-through's issuer list that are no issuer, and the issuer of a bond held",
       "     directly: the new dashboard's engine/lookthrough/issuer-lines.ts, the same two rules (tests/parity/debt-issuers.parity.test.ts",
       "     reads every issuer name of the reference data through both). notAnIssuer returns the rating map's label the line stands for. */",
       "  var MONEY_MARKET=[[\"treps\"],[\"tri\",\"party\",\"repo\"],[\"cblo\"],[\"ccil\"],[\"clearing\",\"corporation\",\"of\",\"india\"],[\"call\",\"money\"],[\"reverse\",\"repo\"],[\"repo\",\"instruments\"],[\"net\",\"receivables\"],[\"net\",\"payables\"],[\"net\",\"current\",\"asset\"],[\"net\",\"current\",\"assets\"],[\"cash\",\"and\",\"cash\",\"equivalent\"],[\"cash\",\"and\",\"cash\",\"equivalents\"]];",
-      "  var NO_COMPANY=/treps|tri.?party\\s*repo|cblo|ccil|net\\s*(?:receivable|current)|reverse\\s*repo|liquid\\s*bees|overnight|^cash\\b|\\brepo\\b/i;",
+      "  var NO_COMPANY=/treps|tri.?party\\s*repo|cblo|ccil|net\\s*(?:receivable|current)|reverse\\s*repo|liquid\\s*bees|overnight/i;",
       "  function notAnIssuer(label){",
       "    var s=String(label||\"\").trim();",
-      "    if(s===\"\"||NO_COMPANY.test(s)||/^others?$/i.test(s)||normCo(s)===\"\") return \"Cash & Equivalent\";",
+      "    if(s===\"\"||cashLine(s,NO_COMPANY)||/^others?$/i.test(s)||normCo(s)===\"\") return \"Cash & Equivalent\";",
+      "    if(/^other\\s+assets$/i.test(s)||/\\bclearing\\s+corporation\\s+of\\s+india\\b/i.test(s)) return \"Cash & Equivalent\";",
+      "    if(endsAsCompany(s)) return null;",
       "    var w=s.toLowerCase().replace(/&/g,\" and \").replace(/([a-z])(\\d)/g,\"$1 $2\").replace(/(\\d)([a-z])/g,\"$1 $2\").split(/[^a-z0-9]+/).filter(function(x){ return x!==\"\"; });",
       "    if(MONEY_MARKET.some(function(r){ for(var i=0;i+r.length<=w.length;i++){ if(r.every(function(x,j){ return w[i+j]===x; })) return true; } return false; })) return \"Cash & Equivalent\";",
       "    if(/treasury\\s*bill|\\bT-?bills?\\b/i.test(s)) return \"SOV\";",
-      "    if(/\\b(gold|silver|bullion|commodit(?:y|ies)|precious\\s*metals?)\\b/.test(s.toLowerCase())) return /silver/i.test(s)?\"Silver\":\"Gold\";",
+      "    var metal=metalOf(s); if(metal) return metal;",
       "    if(/\\bderivat/i.test(s)) return \"Derivatives\";",
       "    if(/\\((?:g|idcw|growth)\\)|\\betfs?\\b|\\bbees\\b/i.test(s)) return \"Mutual Fund Units\";",
       "    return null;",
@@ -83,6 +121,24 @@ applyPatch("CR-0040 (items 4 and 5): the issuer rows of the debt look-through", 
       "  }",
       "  function issuerKey(label){ return normCo(label)||String(label).trim().toLowerCase(); }",
     ].join('\n') },
+  { label: "engine: a fund that holds metal, by its name (the look-through)",
+    from: "    return /\\b(gold|silver|bullion|precious\\s*metals?)\\b/.test(((h.name||\"\")+\" \"+(h.category||\"\")).toLowerCase());",
+    to: "    return /\\b(gold|silver|bullion|precious\\s*metals?)\\b/.test((nameForMetal(h)+\" \"+(h.category||\"\")).toLowerCase());   /* CR-0040 */" },
+  { label: "engine: a fund that holds metal, by its name (the performance groups)",
+    from: [
+      "    var s=((h.name||\"\")+\" \"+(h.category||\"\")).toLowerCase();",
+      "    return /\\b(gold|silver|bullion|commodit",
+    ].join('\n'),
+    to: [
+      "    var s=(nameForMetal(h)+\" \"+(h.category||\"\")).toLowerCase();   /* CR-0040 */",
+      "    return /\\b(gold|silver|bullion|commodit",
+    ].join('\n') },
+  { label: "engine: cash lines in the count of companies",
+    from: "      if (UQ_CASH.test(sn)||/^cash\\b/i.test(sn)||/\\brepo\\b/i.test(sn)) return;",
+    to: "      if (cashLine(sn,UQ_CASH)) return;   /* CR-0040 */" },
+  { label: "engine: cash lines in the overlap",
+    from: "if(OV_CASH.test(sn)||/^cash\\b/i.test(sn.trim())||/\\brepo\\b/i.test(sn)) return;",
+    to: "if(cashLine(sn,OV_CASH)) return;" },
   { label: "engine: the bonds held directly and the lines that are no issuer",
     from: "    function pctMap(obj,exp){ var o={}; Object.keys(obj).forEach(function(k){ o[k]=exp?obj[k]/exp*100:0; }); return o; }   /* CR-0019 */",
     to: [
@@ -114,7 +170,7 @@ applyPatch("CR-0040 (items 4 and 5): the issuer rows of the debt look-through", 
     to: [
       "      issuers: normArr(_issuers,_issExp).slice(0,20),",
       "      directBonds:_dirBonds, directNote:_dirNote, issuerNote:_issNote,   /* CR-0040 */",
-      "      allPct: { sectors: pctMap(db_sector,db_exp), issuers: pctMap(_issuers,_issExp), notIssuers: pctMap(_notIssuers,_issExp) },   /* CR-0019, CR-0040 */",
+      "      allPct: { sectors: pctMap(db_sector,db_exp), issuers: pctMap(_issuers,_issExp), notIssuers: pctMap(_notIssuers,_issExp), ratings: pctMap(db_rating,db_exp) },   /* CR-0019, CR-0040 */",
     ].join('\n') },
   { label: "analytics tab: an issuer name from the base file is escaped",
     from: "      var iss=da.issuers.map(function(it){return '<tr><td>'+it.k+'</td><td>'+it.pct.toFixed(2)+'</td></tr>';}).join('');",

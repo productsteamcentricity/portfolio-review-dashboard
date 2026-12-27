@@ -43,6 +43,7 @@ import { companyKey, isShareHolding, type MatchContext } from '../match/resolve-
 import { holdingClass, nonMfRule } from '../match/product-class.ts';
 import { buildStockIndex, companyIdentity, isOverseasName, joinPartlyPaid, namesNoCompany, partlyPaidOf, type StockIndex } from './company.ts';
 import { bondIssuer } from './issuer-lines.ts';
+import { nameForMetal } from '../classify/line-words.ts';
 import { cashLineOf, hedgedPctOfRows, hybridSleeves, isArbitrageCategory, isHedgedScheme, netIntoCash, readNegativeRows, reduceMix, type NegativeCashRow } from './hybrid.ts';
 import { UPLOADED_RECORD_METHOD } from './client-uploads.ts'; // W-95: the method of an uploaded record's date, by its source
 
@@ -84,7 +85,7 @@ const isGoldBond = (h: Holding): boolean => GOLD_BOND.test(h.product) || GOLD_BO
 const nameAndCategory = (h: Holding): string => `${h.instrumentName} ${h.categoryLabel ?? ''}`;
 const isFundOfFunds = (h: Holding): boolean => FUND_OF_FUNDS.test(nameAndCategory(h));
 /** The live page's test, kept for the yield and duration averages of E-33 only (parity); the look-through uses isBullion. */
-export const isCommodityHolding = (h: Holding): boolean => h.assetClass === 'Commodity' || COMMODITY.test(nameAndCategory(h));
+export const isCommodityHolding = (h: Holding): boolean => h.assetClass === 'Commodity' || COMMODITY.test(`${nameForMetal(h.instrumentName, h.product)} ${h.categoryLabel ?? ''}`);
 /** The MF_PERF sheets that hold the gold and silver ETFs and funds of funds, and nothing else. */
 const BULLION_SHEETS: ReadonlySet<unknown> = new Set(['Gold', 'Silver']);
 function isBullion(h: Holding, mfPerf: Block | null): boolean {
