@@ -9,6 +9,7 @@ import type { CioTest, DraftFinding } from '../finding.ts';
 import { evidenceClassOf } from '../finding.ts';
 import type { FundFact, HoldingFact, PortfolioFacts } from '../facts.ts';
 import { D030, PART2_DEFAULTS } from '../defaults.ts';
+import { isTrackerFundOfFunds } from '../../engine/returns/own-index.ts';
 import { perfReadings, printedGapHundredths, type PerfFundRow, type PerfTenor } from '../../observations/rules/perf-06.ts';
 import { absent, asOfOf, bookOf, byValueThenKey, clean, derived, fundCr, fundRow, missingFact, RUPEES_PER_CR, rupeeTest, val } from '../shared.ts';
 
@@ -37,16 +38,18 @@ export const isTrackingFoF = (f: FundFact): boolean => {
  * D260: a fund of funds of such funds (any other fund of funds is none of these by its name alone). */
 export const isCostTracked = (f: FundFact): boolean => isCashFund(f) || f.passive === true || (f.product.kind === 'value' && f.product.v === 'ETF')
   || (/\betfs?\b|\bbees\b/i.test(f.label) && !FOF.test(f.label)) || isTrackingFoF(f);
-/** D312 (the Moderator's decision of 26 Dec 2026, for the owner to overturn): an index fund or ETF (not a fund of funds) is no
- * laggard for trailing its own total return index: that gap is its cost and tracking difference (CIO-D6 prints it). */
-export const isIndexTracker = (f: FundFact): boolean => !FOF.test(`${f.label} ${f.category ?? ''}`)
+/** D312 (the Moderator's decision of 26 Dec 2026, for the owner to overturn): an index fund or ETF is no
+ * laggard for trailing its own total return index: that gap is its cost and tracking difference (CIO-D6 prints it). CR-0044 (the
+ * owner's ruling of 27 Dec 2026): nor is a fund of funds that holds index funds or ETFs. */
+export const isIndexTracker = (f: FundFact): boolean => isTrackerFundOfFunds(f.category, f.label) || !FOF.test(`${f.label} ${f.category ?? ''}`)
   && (f.passive === true || (f.product.kind === 'value' && f.product.v === 'ETF') || /\betfs?\b|\bbees\b/i.test(f.label));
 /** D260: the ratio the rule sets against a fund of funds' gap is its own on file; whether it includes the underlying scheme's
  * own ratio is not known from the data (a named gap; never an assumed underlying ratio). */
 export const FOF_RATIO_UNKNOWN = 'whether its expense ratio on file includes the underlying scheme\'s own ratio is not known from the data';
-/** D260: the tracking funds of funds read against their own ratio, with that ratio. */
+/** D260: the tracking funds of funds read against their own ratio, with that ratio; none that is read like an index fund
+ * (CR-0044): it is not judged. */
 export const fofRatioGapsOf = (fs: readonly FundFact[], facts: PortfolioFacts): Array<{ f: FundFact; terBp: number }> =>
-  fs.filter(isTrackingFoF).map((f) => ({ f, terBp: ownTerOf(f, facts) })).filter((x): x is { f: FundFact; terBp: number } => x.terBp !== null);
+  fs.filter((f) => isTrackingFoF(f) && !isIndexTracker(f)).map((f) => ({ f, terBp: ownTerOf(f, facts) })).filter((x): x is { f: FundFact; terBp: number } => x.terBp !== null);
 /** D255: why a cost-tracked fund is not read as a laggard: its own expense ratio is not on file. */
 export const NO_TER_NOT_READ = 'its own expense ratio is not on file, so its gap cannot be set against its cost';
 
@@ -128,7 +131,7 @@ export const CIO_D1: CioTest = {
     }
     const compared = withReturns.filter(isCompared);
     const withPerf = compared.filter((f) => !isIndexTracker(f)); // D312
-    if (withPerf.length === 0 && compared.length > 0) return { kind: 'silent', reason: 'every fund read against a benchmark is an index fund or ETF' };
+    if (withPerf.length === 0 && compared.length > 0) return { kind: 'silent', reason: `every fund read against a benchmark is an index fund or ETF${compared.some((f) => isTrackerFundOfFunds(f.category, f.label)) ? ', or a fund of funds that holds them' : ''}` };
     if (withPerf.length === 0) {
       const u = uncomparedOf(facts);
       return { kind: 'missing', missing: [absent('funds[].perf.bench', `the returns of ${u.funds} funds could not be read against a benchmark${u.why ? `: ${u.why}` : ''}`)] };

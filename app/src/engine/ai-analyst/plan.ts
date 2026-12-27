@@ -21,7 +21,7 @@ import { AMC_DISPLAY, amcDisplay, amcKey } from '../match/amc.ts';
 import { formatAmount } from './text.ts';
 import { ageStatus, type AgeStatus, type InceptionTable, type MfRiskTable, type RiskRecord } from '../mf-analysis.ts';
 import { activePeers } from '../risk-on-file.ts';
-import { isIndexFund } from '../returns/own-index.ts';
+import { HOLDS_TRACKERS, isIndexFund, isTrackerFundOfFunds } from '../returns/own-index.ts';
 import type { Holding } from '../../model/holding.ts';
 
 /** The Centricity house cap per fund house, percent of the mutual-fund book (OD-1; the AMC tab's AMC_CAP_PCT). */
@@ -218,11 +218,23 @@ const sig = (id: SignalId, label: string, verdict: Verdict, evidence: Record<str
 /** The D-026 reason a holding has no Fund Score when no pack is loaded. */
 export const NO_PACK_SCORE = 'No MF Screener data pack is loaded, so no Centricity score or rank is read for this scheme.';
 
+/** An index fund, an ETF, or a fund of funds that holds them (own-index.ts, the one rule), by the position's category and scheme. */
+const isTracker = (h: Position, REF: AiaRefs): boolean => (h.pcls === 'MF' || h.pcls === 'ETF')
+  && isIndexFund(h.category || null, h.perfKey || h.name, h.perfKey ? REF.MF_PERF[h.perfKey]?.sheet : undefined);
+/** A tracker's sentence, in the words of its kind (CR-0044). */
+const inWords = (h: Position, text: string): string =>
+  (isTrackerFundOfFunds(h.category || null, h.perfKey || h.name) ? text.replace('An index fund or ETF', `A${HOLDS_TRACKERS.slice(1)}`).replace('an index fund or ETF', HOLDS_TRACKERS) : text);
+
 // RULE 1: Fund Score / rank in category. Unscored is never a negative signal.
 function sigScore(h: Position, REF: AiaRefs, packLoaded: boolean): Signal {
   if (!packLoaded) return sig('score', 'Fund Score', 'na', {}, NO_PACK_SCORE);
   const r = h.perfKey ? REF.FUND_RANKS[h.perfKey] : undefined;
   if (!r) return sig('score', 'Fund Score', 'na', {}, 'No Centricity score for this scheme this cycle.');
+  // CR-0044: the score is built for active funds, so it is no verdict on an index fund or ETF; the rank on file is stated
+  if (isTracker(h, REF)) {
+    return sig('score', 'Fund Score', 'na', { status: r.status, cat: r.cat, ...(r.rank != null && r.of != null ? { rank: r.rank, of: r.of, score: r.score } : {}) },
+      `${r.rank != null && r.of != null ? `Ranked ${r.rank} of ${r.of} in ${r.cat}` : r.status || 'Not ranked this cycle'}. ${inWords(h, PASSIVE_SCORE)}`);
+  }
   if (r.rank == null || r.of == null) {
     const st = r.status || 'Not ranked this cycle';
     const warn = /warning/i.test(st);
@@ -246,10 +258,10 @@ function folioText(gaps: readonly number[], v0: number): string {
 function sigPerf(h: Position, REF: AiaRefs, peers: Peers): Signal {
   const ev: Record<string, unknown> = {}, bits: string[] = [], votes: number[] = [];
   const x = num(h.xirrFrac), b = num(h.bmxirrFrac);
-  if ((h.pcls === 'MF' || h.pcls === 'ETF') && isIndexFund(h.category || null, h.perfKey || h.name, h.perfKey ? REF.MF_PERF[h.perfKey]?.sheet : undefined)) {
-    if (x === null || b === null) return sig('perf', 'Performance', 'na', ev, PASSIVE_PERF);
+  if (isTracker(h, REF)) {
+    if (x === null || b === null) return sig('perf', 'Performance', 'na', ev, inWords(h, PASSIVE_PERF));
     ev.xirr = r2(x * 100); ev.bmxirr = r2(b * 100); ev.gap = r2((x - b) * 100);
-    return sig('perf', 'Performance', 'na', ev, `Realised XIRR ${r2(x * 100).toFixed(2)}% against ${r2(b * 100).toFixed(2)}% for the benchmark on file, a gap of ${x >= b ? '+' : ''}${r2((x - b) * 100).toFixed(2)}pp. ${PASSIVE_PERF}`);
+    return sig('perf', 'Performance', 'na', ev, `Realised XIRR ${r2(x * 100).toFixed(2)}% against ${r2(b * 100).toFixed(2)}% for the benchmark on file, a gap of ${x >= b ? '+' : ''}${r2((x - b) * 100).toFixed(2)}pp. ${inWords(h, PASSIVE_PERF)}`);
   }
   if (x !== null && b !== null) {
     const gap = (x - b) * 100;
@@ -286,6 +298,8 @@ function sigPerf(h: Position, REF: AiaRefs, peers: Peers): Signal {
 
 /** D312, D313: nor a performance verdict: no gap to a benchmark and no median of active funds is a reason to act on it. */
 const PASSIVE_PERF = 'An index fund or ETF is read against its own index, where its gap is its cost and tracking difference, not against the active funds of its category.';
+/** CR-0044: nor a verdict from the Fund Score, which is built for active funds. */
+const PASSIVE_SCORE = 'The Centricity score is built for active funds, so it gives no verdict on an index fund or ETF.';
 /** CR-0036 (KI-569): an index fund or ETF has no risk-reward verdict. */
 const PASSIVE_RISK = 'An index fund or ETF is read against its own index, not against the active funds of its category.';
 
@@ -293,7 +307,7 @@ const PASSIVE_RISK = 'An index fund or ETF is read against its own index, not ag
 function sigRisk(h: Position, REF: AiaRefs, peers: Peers): Signal {
   const o = h.perfKey ? REF.MF_RISK[h.perfKey] : undefined;
   if (!o) return sig('risk', 'Risk-reward', 'na', {}, 'No risk ratios published for this scheme.');
-  if (isIndexFund(h.category ?? null, h.perfKey!, REF.MF_PERF[h.perfKey!]?.sheet)) return sig('risk', 'Risk-reward', 'na', { cat: o.cat }, PASSIVE_RISK);
+  if (isIndexFund(h.category ?? null, h.perfKey!, REF.MF_PERF[h.perfKey!]?.sheet)) return sig('risk', 'Risk-reward', 'na', { cat: o.cat }, inWords(h, PASSIVE_RISK));
   const age = riskAge(h.perfKey, REF);
   if (age !== 'ok') {
     return sig('risk', 'Risk-reward', 'na', { age }, age === 'young'
@@ -588,7 +602,9 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
   // HARD RULE: no single metric triggers a full redemption.
   for (const it of assessable) {
     const comp = it.composite!, wt = it.wt;
-    const target = aiaTargetWeight(comp);
+    // CR-0044 (the owner's ruling of 27 Dec 2026): an index fund, an ETF or a fund of funds that holds them is never cut on a
+    // score. The composite of its remaining signals sizes nothing; the 10% weight cap, a rule for every holding, still does.
+    const target = isTracker(it.h, REF) ? AIA_WT_MAX : aiaTargetWeight(comp);
     const canExit = it.faults.length >= 2 && it.priorityReds.length >= 1 && comp < 50 && it.h.cmvCr > 0; // M6: nothing to sell at 0
     if (canExit) { it.action = 'Exit'; it.release = it.h.cmvCr; it.targetWt = 0; }
     else if (wt > AIA_WT_MAX || wt > target) {

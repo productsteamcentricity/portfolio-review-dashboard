@@ -91,10 +91,10 @@ describe('the averages of a category are of its active funds (KI-569, the owner\
     assert.equal(u.Index!.count, 0, 'a category with no active fund has no average');
     assert.equal(u.Index!.sharpe, null);
   });
-  test('an index fund by its sheet of the returns table or by a word of its name; a fund of funds is none', () => {
+  test('an index fund by its sheet of the returns table or by a word of its name; so is a fund of funds that holds them (CR-0044: it was none), and no other', () => {
     for (const f of [isIndexFund, E.isIndexFund] as Array<(c: string | null, n: string, s?: unknown) => boolean>) {
-      assert.deepEqual([f(null, 'Sample Equal Weight Fund', 'Index'), f(null, 'Sample Nifty 50 ETF'), f('Index Funds', 'Sample 100 Fund'), f(null, 'Sample Gold BeES'), f(null, 'Sample Exchange Traded Scheme')], [true, true, true, true, true]);
-      assert.deepEqual([f(null, 'Sample Mid Cap Fund', 'Mid Cap'), f(null, 'Sample Nifty 50 ETF FOF'), f(null, 'Sample Indexed Growth Fund')], [false, false, false]);
+      assert.deepEqual([f(null, 'Sample Equal Weight Fund', 'Index'), f(null, 'Sample Nifty 50 ETF'), f('Index Funds', 'Sample 100 Fund'), f(null, 'Sample Gold BeES'), f(null, 'Sample Exchange Traded Scheme'), f(null, 'Sample Nifty 50 ETF FOF')], [true, true, true, true, true, true]);
+      assert.deepEqual([f(null, 'Sample Mid Cap Fund', 'Mid Cap'), f(null, 'Sample Multi Asset Omni FOF'), f(null, 'Sample Indexed Growth Fund')], [false, false, false]);
     }
   });
   test('an index fund that is held is not judged against the active funds, on either page or by the AI Analyst', async () => {

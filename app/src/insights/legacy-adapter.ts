@@ -23,7 +23,7 @@ import { companyIdentity, namesNoCompany, type StockIndex } from '../engine/look
 import { isHedgedScheme } from '../engine/lookthrough/hybrid.ts';
 import { isDirectKey } from '../engine/match/rekey.ts';
 import { nameKey } from '../engine/match/normalize.ts';
-import { OWN_INDEX_NOT_ON_FILE } from '../engine/returns/own-index.ts';
+import { isTrackerFundOfFunds, ownIndexNotOnFile } from '../engine/returns/own-index.ts';
 import { namesBenchmarkFor, ownBenchmarkName, type BucketKey } from '../engine/returns/performance.ts';
 import { ARBITRAGE_CLASSES, allocationBasisOf, allocationShares, IPS_CLASSES, ipsDeviation, isArbitrageFund, parseIpsRange, type ArbitrageFund, type HybridSplit } from '../engine/ips.ts';
 import { fnv1a64, idFactory, keyOf } from '../engine/ids.ts';
@@ -248,7 +248,7 @@ export function legacyFactsOf(input: LegacyFactsInput): PortfolioFacts {
     return {
       key, label, holdingIds: hs.map((h) => h.id), valueCr: have(value, 'cr', { sources: [], method: `${METHOD} holdings (cmvCr), summed over the fund's holdings` }),
       product: hs[0]!.product, assetClass: same(hs.map((h) => h.assetClass)), category, fundHouse: same(hs.map((h) => h.fundHouse)),
-      passive: isFundOfFundsName(label) || isFundOfFundsName(category) ? null : isPassiveName(category) || isPassiveName(label),
+      passive: isTrackerFundOfFunds(category, label) || (isFundOfFundsName(label) || isFundOfFundsName(category) ? null : isPassiveName(category) || isPassiveName(label)),
       // W-221: the new dashboard's rule (lookthrough/provider.ts, a holding routed to both sleeves): the page's own routing
       // (07_engine.js anAsset "hybrid": a Hybrid tag, an arbitrage category, a Debt-tagged hybrid scheme), with or without a
       // record, unless it is a commodity fund or its record has a debt part only
@@ -370,7 +370,7 @@ function perfOfFund(hs: Any[], ix: PerfIndex): FundFact['perf'] {
   // category (engine/returns/performance.ts namesBenchmarkFor, imported); the current sheet's category fallback row
   // (07_engine.js resolveBench) is no benchmark of the fund's own, so the reading is not made, and the reason is named
   // CR-0036 (item 4): an index fund or ETF is read against its own index's row (07_engine.js ownIndexOf), or against none
-  if (r.indexFund) { bench = r.ownBench ?? null; if (!bench) benchWhy = OWN_INDEX_NOT_ON_FILE; }
+  if (r.indexFund) { bench = r.ownBench ?? null; if (!bench) benchWhy = ownIndexNotOnFile(cat, String(best.h.name)); }
   else if (!namesBenchmarkFor(best.hit!.bucket, cat ?? 'Other')) benchWhy = 'benchmark not identified: the performance table names no benchmark row for the group';
   else if (bs.length === 1) bench = bs[0];
   else if (bs.length === 0) benchWhy = 'benchmark not identified: the performance sheet names no benchmark row for the group';

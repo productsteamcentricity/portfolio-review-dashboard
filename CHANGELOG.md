@@ -4,6 +4,14 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (W-268, CR-0044, both dashboards; in review)
+- **A fund of funds that holds index funds or ETFs is treated like an index fund** (the owner's ruling of 27 Dec 2026): out of the
+  medians that judge active funds, never a laggard, read against its own index or against none. The scheme's name decides: 117 of 203
+  funds of funds, and 5 gold funds. Active, Omni and feeder funds are read as before.
+- **The AI Analyst never cuts an index fund, an ETF or such a fund of funds on a score** (his ruling of the same day): only the 10%
+  weight cap still trims one, to the cap. The Fund Score gives it no verdict.
+- `index.html`: MD5 `945EACB7536FCBF1A51909F2250E7F64` → `E881027AD57B9238848886C77CAB7ED2` (15,910,382 → 15,915,595 bytes). Record: [CR-0044](docs/change-requests/CR-0044-index-fof-and-score.md).
+
 ### Fixed (W-265, CR-0042, new dashboard's deck only; in review)
 - **Layout faults seen in PowerPoint:** the debt doughnut has no leader lines (they ran through its labels), no label cut and no colour twice; the sector bars end before
   their figures; the overlap matrix has a grey diagonal and a darker top band; on C-09 and C-10 the share of a part too thin for its

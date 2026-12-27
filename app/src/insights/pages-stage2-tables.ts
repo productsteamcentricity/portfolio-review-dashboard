@@ -19,6 +19,7 @@ import { STAGE2_DEFAULTS } from './defaults.ts';
 import { d6Reads, d6Rows, nameWords, type D6Gap, type D6Row } from './tests/cio-d6.ts';
 import { daysBetween } from '../observations/framework.ts';
 import { namesNoCompany } from '../engine/lookthrough/company.ts';
+import { isTrackerFundOfFunds } from '../engine/returns/own-index.ts';
 import { COMMODITY_WORDS } from '../engine/classify/commodity.ts';
 import { nonMfRule, parseProductClassRules } from '../engine/match/product-class.ts';
 import rawProductClassRules from '../../../data/refdata/PRODUCT_CLASS_RULES.json' with { type: 'json' };
@@ -120,7 +121,7 @@ export function qualityEvidence(f: PortfolioFacts): PageEvidence {
       cells.alpha = gapC(`${why}`); cells.dc = gapC(`${why}`); cells.asOf = gapC(`${why}`);
     } else {
       const v = rec.v;
-      cells.alpha = fd.passive === true ? gapC('an index fund is read on how it tracks its index, not on alpha') : v.alpha === null ? gapC('no three-year alpha') : v.categoryAlpha === null ? gapC('no category figure')
+      cells.alpha = fd.passive === true ? gapC(isTrackerFundOfFunds(fd.category, fd.label) ? 'a fund of funds that holds index funds is not read on alpha' : 'an index fund is read on how it tracks its index, not on alpha') : v.alpha === null ? gapC('no three-year alpha') : v.categoryAlpha === null ? gapC('no category figure')
         : num((v.alpha - v.categoryAlpha) * 100, bps((v.alpha - v.categoryAlpha) * 100));
       cells.dc = v.downCapture === null ? gapC('no downside capture') : num(v.downCapture, sharePct(v.downCapture));
       cells.asOf = riskAsOf ? txt(date(riskAsOf)) : gapC('no date on the record');

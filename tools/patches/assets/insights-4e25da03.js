@@ -1336,83 +1336,12 @@ var __CIO_INSIGHTS = (() => {
     }
   };
 
-  // app/src/views/format.ts
-  function pow10n(k) {
-    let p = BigInt(1);
-    const ten = BigInt(10);
-    for (let i = 0; i < k; i++) p *= ten;
-    return p;
-  }
-  var EXCEL_DIGITS = 15;
-  function excelFixed(v, decimals) {
-    if (!Number.isFinite(v)) throw new RangeError(`cannot format ${String(v)}`);
-    if (!Number.isInteger(decimals) || decimals < 0 || decimals > 20) throw new RangeError(`bad decimals ${String(decimals)}`);
-    const a = Math.abs(v);
-    let scaled;
-    if (a === 0) scaled = BigInt(0);
-    else {
-      const m = /^(\d)\.(\d+)e([+-]\d+)$/.exec(a.toExponential(EXCEL_DIGITS - 1));
-      if (!m) throw new RangeError(`cannot format ${String(v)}`);
-      const digits = BigInt(`${m[1]}${m[2]}`);
-      const shift = Number(m[3]) - (EXCEL_DIGITS - 1) + decimals;
-      if (shift >= 0) scaled = digits * pow10n(shift);
-      else {
-        const unit = pow10n(-shift);
-        const q = digits / unit;
-        scaled = digits % unit * BigInt(2) >= unit ? q + BigInt(1) : q;
-      }
-    }
-    const s3 = scaled.toString().padStart(decimals + 1, "0");
-    return decimals === 0 ? s3 : `${s3.slice(0, -decimals)}.${s3.slice(-decimals)}`;
-  }
-  function displayRounded(v, decimals = DEFAULT_DECIMALS) {
-    const n3 = Number(excelFixed(v, decimals));
-    return v < 0 && n3 !== 0 ? -n3 : n3;
-  }
-  function formatIndian(v, decimals = DEFAULT_DECIMALS) {
-    const fixed = excelFixed(v, decimals);
-    const [int, frac] = fixed.split(".");
-    let grouped2 = int;
-    if (int.length > 3) {
-      const last3 = int.slice(-3);
-      const rest = int.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ",");
-      grouped2 = `${rest},${last3}`;
-    }
-    const body = frac === void 0 ? grouped2 : `${grouped2}.${frac}`;
-    const isZero = /^[0.]*$/.test(fixed);
-    return v < 0 && !isZero ? `-${body}` : body;
-  }
-  function displayNumber(x, decimals = DEFAULT_DECIMALS) {
-    if (x.kind === "missing") {
-      return { text: MISSING_MARKER, marker: null, footnoteStatus: x.status, negative: false };
-    }
-    const text = formatIndian(x.v, decimals);
-    const negative = x.v < 0 && text.startsWith("-");
-    if (x.stale) return { text, marker: STALE_MARKER, footnoteStatus: STATUS.STALE, negative };
-    if (x.coverage !== void 0 && x.coverage < 1) {
-      return { text, marker: PARTIAL_MARKER, footnoteStatus: STATUS.PARTIAL, negative };
-    }
-    return { text, marker: null, footnoteStatus: null, negative };
-  }
-  function displayPct(x, decimals = DEFAULT_DECIMALS) {
-    const d = displayNumber(x, decimals);
-    return x.kind === "missing" ? d : __spreadProps(__spreadValues({}, d), { text: `${d.text}%` });
-  }
-  var STATUS_PHRASE = {
-    [STATUS.NOT_DISCLOSED]: "not disclosed",
-    [STATUS.NOT_AVAILABLE]: "not available in supplied data",
-    [STATUS.NOT_APPLICABLE]: "not applicable",
-    [STATUS.NOT_COMPARABLE]: "not comparable",
-    [STATUS.HISTORICAL_ONLY]: "historical only",
-    [STATUS.CURRENT_NOT_AVAILABLE]: "current data not available",
-    [STATUS.INSUFFICIENT_EVIDENCE]: "insufficient evidence",
-    [STATUS.INVALID_SOURCE]: "invalid source data",
-    [STATUS.STALE]: "stale data",
-    [STATUS.PARTIAL]: "partial coverage"
+  // app/src/config/index-proxies.json
+  var index_proxies_default = {
+    ruleVersion: 1,
+    status: "default awaiting the owner (Q-30 names no fund)",
+    indexes: ["Nifty 50", "Nifty 100", "Nifty 500", "Nifty Midcap 150", "Nifty Smallcap 250", "Nifty LargeMidcap 250"]
   };
-  function plainText(s3) {
-    return s3.replace(/[\u2013\u2014]/g, "-").replace(/\s+/g, " ").trim();
-  }
 
   // app/src/engine/value.ts
   function present(v, unit, prov, extra) {
@@ -1432,6 +1361,18 @@ var __CIO_INSIGHTS = (() => {
     const out = { kind: "missing", status, reason };
     if (prov) out.prov = prov;
     return out;
+  }
+
+  // app/src/engine/dates.ts
+  var MS_PER_DAY = 864e5;
+  var SERIAL_TOLERANCE_DAYS = 1 / 1440;
+  function ymdToDay(y, m, d) {
+    if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return null;
+    if (y < 1e3 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+    const t = Date.UTC(y, m - 1, d);
+    const back = new Date(t);
+    if (back.getUTCFullYear() !== y || back.getUTCMonth() !== m - 1 || back.getUTCDate() !== d) return null;
+    return t / MS_PER_DAY;
   }
 
   // app/src/engine/match/name-lists.ts
@@ -1965,6 +1906,349 @@ var __CIO_INSIGHTS = (() => {
   // app/src/engine/lookthrough/provider.ts
   var BLANK_SECTOR = "Sector not given by the source";
 
+  // app/src/engine/classify/tables/category-benchmarks.json
+  var category_benchmarks_default = {
+    _about: "The one category-to-benchmark table (E-92, merged from the two reference maps MF_CAT_BM and BENCHMARKS; E-30). Every pairing is copied from those files unchanged; a class or category with no row has no documented benchmark and gets none (never a guess). Keys are compared by categoryKey() in benchmarks.ts: exact after case, '&' and punctuation are normalised, never by first-match substring (KI-303). The PMS and AIF rows are the whole-class pairing the reference data gives; which index each PMS or AIF category takes is open (KI-303, owner question). Two rows may name the same index in two spellings (for example 'Nifty 500 - TRI' and 'NIFTY 500 TRI'); indexKey() reads them as one.",
+    rows: [
+      {
+        category: "Dividend Yield Fund",
+        benchmark: "Nifty 500 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "ELSS",
+        benchmark: "Nifty 500 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Flexi Cap Fund",
+        benchmark: "Nifty 500 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Focused Fund",
+        benchmark: "Nifty 500 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Hybrid",
+        benchmark: "Nifty 500 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Index Fund / ETF",
+        benchmark: "Nifty 50 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "International / FOF",
+        benchmark: "Nifty 500 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Large & Mid Cap Fund",
+        benchmark: "Nifty LargeMidcap 250 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Large Cap Fund",
+        benchmark: "Nifty 100 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Long-Short / SIF",
+        benchmark: "Nifty 500 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Mid Cap Fund",
+        benchmark: "Nifty Midcap 150 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Multi Cap Fund",
+        benchmark: "Nifty 500 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Sectoral / Thematic",
+        benchmark: "Nifty 500 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Small Cap Fund",
+        benchmark: "Nifty Smallcap 250 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "Value / Contra Fund",
+        benchmark: "Nifty 500 - TRI",
+        source: "data/refdata/MF_CAT_BM.json"
+      },
+      {
+        category: "AIF",
+        benchmark: "BSE 500 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Aggressive Hybrid Fund",
+        benchmark: "CRISIL Hybrid 35+65 Aggressive Index",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Balanced Advantage",
+        benchmark: "NIFTY 50 Hybrid Composite Debt 50:50 Index",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Contra Funds",
+        benchmark: "NIFTY 500 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Corporate Bond",
+        benchmark: "CRISIL Corporate Bond A-II Index",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Dividend Yield Funds",
+        benchmark: "NIFTY 500 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Dynamic Bond",
+        benchmark: "CRISIL Dynamic Bond A-III Index",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Equity PMS",
+        benchmark: "BSE 500 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Flexi Cap Funds",
+        benchmark: "NIFTY 500 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Focused Funds",
+        benchmark: "NIFTY 500 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Large Cap Funds",
+        benchmark: "NIFTY 100 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Large and Mid Cap Funds",
+        benchmark: "NIFTY LargeMidcap 250 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Liquid",
+        benchmark: "CRISIL Liquid Debt A-I Index",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Mid Cap Funds",
+        benchmark: "NIFTY Midcap 150 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Multi Cap Funds",
+        benchmark: "NIFTY 500 Multicap 50:25:25 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "PMS",
+        benchmark: "BSE 500 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Short Duration",
+        benchmark: "CRISIL Short Duration Debt A-II Index",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Small Cap Funds",
+        benchmark: "NIFTY Smallcap 250 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Tax Saving/ELSS",
+        benchmark: "NIFTY 500 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Thematic Funds",
+        benchmark: "NIFTY 500 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      },
+      {
+        category: "Value Funds",
+        benchmark: "NIFTY 500 TRI",
+        source: "data/refdata/BENCHMARKS.json"
+      }
+    ]
+  };
+
+  // app/src/engine/classify/benchmarks.ts
+  function categoryKey2(label) {
+    return String(label != null ? label : "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, " ").trim().replace(/ funds?$/, "").replace(/ /g, "");
+  }
+  var BENCHMARK_ROWS = category_benchmarks_default.rows;
+
+  // app/src/engine/lookthrough/index-proxy.ts
+  var INDEX_PROXY_RULE_VERSION = index_proxies_default.ruleVersion;
+  var INDEX_NAMES = index_proxies_default.indexes;
+  var words = (s3) => s3.toLowerCase().replace(/([a-z])(\d)/g, "$1 $2").replace(/[^a-z0-9]+/g, " ").trim();
+  var FUND_OF_FUNDS = /(^| )(fofs?|fund of funds?)( |$)/;
+  var PASSIVE_WORDS = /(^| )(index|etfs?|exchange traded)( |$)/;
+  var isPassiveName = (s3) => s3 !== null && PASSIVE_WORDS.test(words(s3));
+  var isFundOfFundsName = (s3) => s3 !== null && FUND_OF_FUNDS.test(words(s3));
+  var NOT_EQUITY_WITH_INDEX = "not an equity scheme with an index of its own";
+
+  // app/src/engine/returns/own-index.ts
+  var PASSIVE_HOLDER = /(^| )(passive|index|etfs?|exchange traded|bees)( |$)/;
+  var NAMES_INDEX = /(^| )(nifty|sensex|bse|nasdaq|bharat 22|bharat bond|g sec|gsec)( |$)/;
+  var METAL = /(^| )(gold|silver)( |$)/;
+  var METAL_FUND = /(^| )(gold|silver)( savings)? fund( |$)/;
+  var NOT_METAL = /(^| )(mining|world|global|overseas)( |$)/;
+  var PICKS_FUNDS = /(^| )(active|omni)( |$)/;
+  function isTrackerFundOfFunds(category, name) {
+    const n3 = name.toLowerCase().replace(/([a-z])(\d)/g, "$1 $2").replace(/[^a-z0-9]+/g, " ").trim();
+    if (PICKS_FUNDS.test(n3)) return false;
+    const metal = !NOT_METAL.test(n3);
+    if (isFundOfFundsName(name) || isFundOfFundsName(category)) return PASSIVE_HOLDER.test(n3) || NAMES_INDEX.test(n3) || metal && METAL.test(n3);
+    return metal && METAL_FUND.test(n3);
+  }
+  function nameWords(s3) {
+    return s3.toLowerCase().replace(/&/g, " and ").replace(/([a-z])(\d)/g, "$1 $2").replace(/(\d)([a-z])/g, "$1 $2").split(/[^a-z0-9]+/).filter((w) => w !== "");
+  }
+  var INDEX_WORDS_DROPPED = /* @__PURE__ */ new Set(["tri", "index"]);
+  var indexWords = (name) => nameWords(name).filter((w) => !INDEX_WORDS_DROPPED.has(w));
+  var containsRun = (hay, run2) => {
+    if (run2.length === 0 || run2.length > hay.length) return false;
+    for (let i = 0; i + run2.length <= hay.length; i++) if (run2.every((w, j) => hay[i + j] === w)) return true;
+    return false;
+  };
+  var FACTOR_CACHE = /* @__PURE__ */ new WeakMap();
+  function factorWordsOf(indexes) {
+    const hit = FACTOR_CACHE.get(indexes);
+    if (hit) return hit;
+    const ws = indexes.map((x) => indexWords(x.name));
+    const out = /* @__PURE__ */ new Set();
+    for (const a of ws) for (const b of ws) {
+      if (b.length === 0 || b.length >= a.length) continue;
+      const at = runAt(a, b);
+      if (at < 0) continue;
+      for (const w of [...a.slice(0, at), ...a.slice(at + b.length)]) if (!/^\d+$/.test(w)) out.add(w);
+    }
+    FACTOR_CACHE.set(indexes, out);
+    return out;
+  }
+  var runAt = (hay, run2) => {
+    for (let i = 0; i + run2.length <= hay.length; i++) if (run2.every((w, j) => hay[i + j] === w)) return i;
+    return -1;
+  };
+  function indexOfScheme(name, indexes) {
+    var _a3;
+    const hay = nameWords(name);
+    const hits = indexes.map((x) => ({ x, w: indexWords(x.name) })).filter((h) => containsRun(hay, h.w));
+    if (hits.length === 0) return { why: "index-not-identified" };
+    const longest = Math.max(...hits.map((h) => h.w.length));
+    const top = hits.filter((h) => h.w.length === longest);
+    const distinct = [...new Map(top.map((h) => [h.w.join(" "), h])).values()];
+    if (distinct.length > 1) return { why: "index-ambiguous" };
+    const run2 = distinct[0].w;
+    const factors = factorWordsOf(indexes);
+    if (hay.slice(runAt(hay, run2) + run2.length).some((w) => factors.has(w) && !run2.includes(w))) return { why: "index-factor-not-in-table" };
+    const tri = (_a3 = top.find((h) => h.x.totalReturn)) != null ? _a3 : top[0];
+    return { index: tri.x };
+  }
+  var OWN_INDEX_NOT_ON_FILE = "benchmark not identified: an index fund or ETF is read against its own index, and no total return series of it is on file";
+  var HOLDS_TRACKERS = "a fund of funds that holds index funds or ETFs";
+  var ownIndexNotOnFile = (category, name) => isTrackerFundOfFunds(category, name) ? OWN_INDEX_NOT_ON_FILE.replace("an index fund or ETF", HOLDS_TRACKERS) : OWN_INDEX_NOT_ON_FILE;
+
+  // app/src/views/format.ts
+  function pow10n(k) {
+    let p = BigInt(1);
+    const ten = BigInt(10);
+    for (let i = 0; i < k; i++) p *= ten;
+    return p;
+  }
+  var EXCEL_DIGITS = 15;
+  function excelFixed(v, decimals) {
+    if (!Number.isFinite(v)) throw new RangeError(`cannot format ${String(v)}`);
+    if (!Number.isInteger(decimals) || decimals < 0 || decimals > 20) throw new RangeError(`bad decimals ${String(decimals)}`);
+    const a = Math.abs(v);
+    let scaled;
+    if (a === 0) scaled = BigInt(0);
+    else {
+      const m = /^(\d)\.(\d+)e([+-]\d+)$/.exec(a.toExponential(EXCEL_DIGITS - 1));
+      if (!m) throw new RangeError(`cannot format ${String(v)}`);
+      const digits = BigInt(`${m[1]}${m[2]}`);
+      const shift = Number(m[3]) - (EXCEL_DIGITS - 1) + decimals;
+      if (shift >= 0) scaled = digits * pow10n(shift);
+      else {
+        const unit = pow10n(-shift);
+        const q = digits / unit;
+        scaled = digits % unit * BigInt(2) >= unit ? q + BigInt(1) : q;
+      }
+    }
+    const s3 = scaled.toString().padStart(decimals + 1, "0");
+    return decimals === 0 ? s3 : `${s3.slice(0, -decimals)}.${s3.slice(-decimals)}`;
+  }
+  function displayRounded(v, decimals = DEFAULT_DECIMALS) {
+    const n3 = Number(excelFixed(v, decimals));
+    return v < 0 && n3 !== 0 ? -n3 : n3;
+  }
+  function formatIndian(v, decimals = DEFAULT_DECIMALS) {
+    const fixed = excelFixed(v, decimals);
+    const [int, frac] = fixed.split(".");
+    let grouped2 = int;
+    if (int.length > 3) {
+      const last3 = int.slice(-3);
+      const rest = int.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ",");
+      grouped2 = `${rest},${last3}`;
+    }
+    const body = frac === void 0 ? grouped2 : `${grouped2}.${frac}`;
+    const isZero = /^[0.]*$/.test(fixed);
+    return v < 0 && !isZero ? `-${body}` : body;
+  }
+  function displayNumber(x, decimals = DEFAULT_DECIMALS) {
+    if (x.kind === "missing") {
+      return { text: MISSING_MARKER, marker: null, footnoteStatus: x.status, negative: false };
+    }
+    const text = formatIndian(x.v, decimals);
+    const negative = x.v < 0 && text.startsWith("-");
+    if (x.stale) return { text, marker: STALE_MARKER, footnoteStatus: STATUS.STALE, negative };
+    if (x.coverage !== void 0 && x.coverage < 1) {
+      return { text, marker: PARTIAL_MARKER, footnoteStatus: STATUS.PARTIAL, negative };
+    }
+    return { text, marker: null, footnoteStatus: null, negative };
+  }
+  function displayPct(x, decimals = DEFAULT_DECIMALS) {
+    const d = displayNumber(x, decimals);
+    return x.kind === "missing" ? d : __spreadProps(__spreadValues({}, d), { text: `${d.text}%` });
+  }
+  var STATUS_PHRASE = {
+    [STATUS.NOT_DISCLOSED]: "not disclosed",
+    [STATUS.NOT_AVAILABLE]: "not available in supplied data",
+    [STATUS.NOT_APPLICABLE]: "not applicable",
+    [STATUS.NOT_COMPARABLE]: "not comparable",
+    [STATUS.HISTORICAL_ONLY]: "historical only",
+    [STATUS.CURRENT_NOT_AVAILABLE]: "current data not available",
+    [STATUS.INSUFFICIENT_EVIDENCE]: "insufficient evidence",
+    [STATUS.INVALID_SOURCE]: "invalid source data",
+    [STATUS.STALE]: "stale data",
+    [STATUS.PARTIAL]: "partial coverage"
+  };
+  function plainText(s3) {
+    return s3.replace(/[\u2013\u2014]/g, "-").replace(/\s+/g, " ").trim();
+  }
+
   // app/src/engine/lookthrough/figures.ts
   var CATCH_ALL_SECTORS = ["Others", "Miscellaneous"];
   var NOT_GIVEN_SECTORS = [BLANK_SECTOR];
@@ -2219,9 +2503,9 @@ var __CIO_INSIGHTS = (() => {
   var isCostTracked = (f) => isCashFund(f) || f.passive === true || f.product.kind === "value" && f.product.v === "ETF" || /\betfs?\b|\bbees\b/i.test(f.label) && !FOF.test(f.label) || isTrackingFoF(f);
   var isIndexTracker = (f) => {
     var _a3;
-    return !FOF.test(`${f.label} ${(_a3 = f.category) != null ? _a3 : ""}`) && (f.passive === true || f.product.kind === "value" && f.product.v === "ETF" || /\betfs?\b|\bbees\b/i.test(f.label));
+    return isTrackerFundOfFunds(f.category, f.label) || !FOF.test(`${f.label} ${(_a3 = f.category) != null ? _a3 : ""}`) && (f.passive === true || f.product.kind === "value" && f.product.v === "ETF" || /\betfs?\b|\bbees\b/i.test(f.label));
   };
-  var fofRatioGapsOf = (fs, facts) => fs.filter(isTrackingFoF).map((f) => ({ f, terBp: ownTerOf(f, facts) })).filter((x) => x.terBp !== null);
+  var fofRatioGapsOf = (fs, facts) => fs.filter((f) => isTrackingFoF(f) && !isIndexTracker(f)).map((f) => ({ f, terBp: ownTerOf(f, facts) })).filter((x) => x.terBp !== null);
   var NO_TER_NOT_READ = "its own expense ratio is not on file, so its gap cannot be set against its cost";
   var comparedTenors = (f) => f.perf.kind !== "value" ? [] : ["1Y", "3Y", "5Y"].filter((t) => printedGapHundredths(f.perf.v, t) !== null);
   var isCompared = (f) => comparedTenors(f).length > 0;
@@ -2292,7 +2576,7 @@ var __CIO_INSIGHTS = (() => {
       }
       const compared = withReturns.filter(isCompared);
       const withPerf = compared.filter((f) => !isIndexTracker(f));
-      if (withPerf.length === 0 && compared.length > 0) return { kind: "silent", reason: "every fund read against a benchmark is an index fund or ETF" };
+      if (withPerf.length === 0 && compared.length > 0) return { kind: "silent", reason: `every fund read against a benchmark is an index fund or ETF${compared.some((f) => isTrackerFundOfFunds(f.category, f.label)) ? ", or a fund of funds that holds them" : ""}` };
       if (withPerf.length === 0) {
         const u = uncomparedOf(facts);
         return { kind: "missing", missing: [absent("funds[].perf.bench", `the returns of ${u.funds} funds could not be read against a benchmark${u.why ? `: ${u.why}` : ""}`)] };
@@ -3525,6 +3809,7 @@ var __CIO_INSIGHTS = (() => {
   var flaggedHoldings = (facts) => new Set(returnIssues(facts).flatMap((i) => i.holdingIds));
 
   // app/src/insights/tests/cio-c3.ts
+  var OR_HOLDER = "an index fund, an ETF or a fund of funds that holds them";
   var CIO_C3 = {
     id: "CIO-C3",
     version: 1,
@@ -3542,7 +3827,7 @@ var __CIO_INSIGHTS = (() => {
       const flagged = flaggedHoldings(facts);
       const findings = [];
       let anyReturns = false;
-      let tracker = false;
+      let tracker = false, fof = false;
       for (const l of big) {
         const rs = l.holdings.map((h) => {
           var _a4;
@@ -3558,6 +3843,7 @@ var __CIO_INSIGHTS = (() => {
         const fund = facts.funds.find((f) => f.key === l.key);
         if (fund && isIndexTracker(fund)) {
           tracker = true;
+          fof || (fof = isTrackerFundOfFunds(fund.category, fund.label));
           continue;
         }
         const rupees = clean(hs.reduce((t, x) => t + x.valueCr * RUPEES_PER_CR * x.gapBp / 1e4, 0));
@@ -3581,7 +3867,7 @@ var __CIO_INSIGHTS = (() => {
         }));
       }
       if (!anyReturns) return { kind: "missing", missing: [{ fact: "detail.holdings[].returns", status: "NOT AVAILABLE IN SUPPLIED DATA", reason: `no line of ${p.c3MinLinePct}% of the book has an XIRR and a benchmark XIRR for every holding` }] };
-      if (findings.length === 0) return { kind: "silent", reason: `no large line${tracker ? " other than an index fund or ETF" : ""} is behind its benchmark` };
+      if (findings.length === 0) return { kind: "silent", reason: `no large line${tracker ? ` other than ${fof ? OR_HOLDER : "an index fund or ETF"}` : ""} is behind its benchmark` };
       return { kind: "findings", findings };
     }
   };
@@ -4284,275 +4570,6 @@ var __CIO_INSIGHTS = (() => {
       return { kind: "findings", findings };
     }
   };
-
-  // app/src/config/index-proxies.json
-  var index_proxies_default = {
-    ruleVersion: 1,
-    status: "default awaiting the owner (Q-30 names no fund)",
-    indexes: ["Nifty 50", "Nifty 100", "Nifty 500", "Nifty Midcap 150", "Nifty Smallcap 250", "Nifty LargeMidcap 250"]
-  };
-
-  // app/src/engine/dates.ts
-  var MS_PER_DAY = 864e5;
-  var SERIAL_TOLERANCE_DAYS = 1 / 1440;
-  function ymdToDay(y, m, d) {
-    if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return null;
-    if (y < 1e3 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31) return null;
-    const t = Date.UTC(y, m - 1, d);
-    const back = new Date(t);
-    if (back.getUTCFullYear() !== y || back.getUTCMonth() !== m - 1 || back.getUTCDate() !== d) return null;
-    return t / MS_PER_DAY;
-  }
-
-  // app/src/engine/classify/tables/category-benchmarks.json
-  var category_benchmarks_default = {
-    _about: "The one category-to-benchmark table (E-92, merged from the two reference maps MF_CAT_BM and BENCHMARKS; E-30). Every pairing is copied from those files unchanged; a class or category with no row has no documented benchmark and gets none (never a guess). Keys are compared by categoryKey() in benchmarks.ts: exact after case, '&' and punctuation are normalised, never by first-match substring (KI-303). The PMS and AIF rows are the whole-class pairing the reference data gives; which index each PMS or AIF category takes is open (KI-303, owner question). Two rows may name the same index in two spellings (for example 'Nifty 500 - TRI' and 'NIFTY 500 TRI'); indexKey() reads them as one.",
-    rows: [
-      {
-        category: "Dividend Yield Fund",
-        benchmark: "Nifty 500 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "ELSS",
-        benchmark: "Nifty 500 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Flexi Cap Fund",
-        benchmark: "Nifty 500 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Focused Fund",
-        benchmark: "Nifty 500 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Hybrid",
-        benchmark: "Nifty 500 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Index Fund / ETF",
-        benchmark: "Nifty 50 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "International / FOF",
-        benchmark: "Nifty 500 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Large & Mid Cap Fund",
-        benchmark: "Nifty LargeMidcap 250 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Large Cap Fund",
-        benchmark: "Nifty 100 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Long-Short / SIF",
-        benchmark: "Nifty 500 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Mid Cap Fund",
-        benchmark: "Nifty Midcap 150 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Multi Cap Fund",
-        benchmark: "Nifty 500 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Sectoral / Thematic",
-        benchmark: "Nifty 500 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Small Cap Fund",
-        benchmark: "Nifty Smallcap 250 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "Value / Contra Fund",
-        benchmark: "Nifty 500 - TRI",
-        source: "data/refdata/MF_CAT_BM.json"
-      },
-      {
-        category: "AIF",
-        benchmark: "BSE 500 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Aggressive Hybrid Fund",
-        benchmark: "CRISIL Hybrid 35+65 Aggressive Index",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Balanced Advantage",
-        benchmark: "NIFTY 50 Hybrid Composite Debt 50:50 Index",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Contra Funds",
-        benchmark: "NIFTY 500 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Corporate Bond",
-        benchmark: "CRISIL Corporate Bond A-II Index",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Dividend Yield Funds",
-        benchmark: "NIFTY 500 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Dynamic Bond",
-        benchmark: "CRISIL Dynamic Bond A-III Index",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Equity PMS",
-        benchmark: "BSE 500 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Flexi Cap Funds",
-        benchmark: "NIFTY 500 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Focused Funds",
-        benchmark: "NIFTY 500 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Large Cap Funds",
-        benchmark: "NIFTY 100 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Large and Mid Cap Funds",
-        benchmark: "NIFTY LargeMidcap 250 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Liquid",
-        benchmark: "CRISIL Liquid Debt A-I Index",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Mid Cap Funds",
-        benchmark: "NIFTY Midcap 150 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Multi Cap Funds",
-        benchmark: "NIFTY 500 Multicap 50:25:25 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "PMS",
-        benchmark: "BSE 500 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Short Duration",
-        benchmark: "CRISIL Short Duration Debt A-II Index",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Small Cap Funds",
-        benchmark: "NIFTY Smallcap 250 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Tax Saving/ELSS",
-        benchmark: "NIFTY 500 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Thematic Funds",
-        benchmark: "NIFTY 500 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      },
-      {
-        category: "Value Funds",
-        benchmark: "NIFTY 500 TRI",
-        source: "data/refdata/BENCHMARKS.json"
-      }
-    ]
-  };
-
-  // app/src/engine/classify/benchmarks.ts
-  function categoryKey2(label) {
-    return String(label != null ? label : "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, " ").trim().replace(/ funds?$/, "").replace(/ /g, "");
-  }
-  var BENCHMARK_ROWS = category_benchmarks_default.rows;
-
-  // app/src/engine/lookthrough/index-proxy.ts
-  var INDEX_PROXY_RULE_VERSION = index_proxies_default.ruleVersion;
-  var INDEX_NAMES = index_proxies_default.indexes;
-  var words = (s3) => s3.toLowerCase().replace(/([a-z])(\d)/g, "$1 $2").replace(/[^a-z0-9]+/g, " ").trim();
-  var FUND_OF_FUNDS = /(^| )(fofs?|fund of funds?)( |$)/;
-  var PASSIVE_WORDS = /(^| )(index|etfs?|exchange traded)( |$)/;
-  var isPassiveName = (s3) => s3 !== null && PASSIVE_WORDS.test(words(s3));
-  var isFundOfFundsName = (s3) => s3 !== null && FUND_OF_FUNDS.test(words(s3));
-  var NOT_EQUITY_WITH_INDEX = "not an equity scheme with an index of its own";
-
-  // app/src/engine/returns/own-index.ts
-  function nameWords(s3) {
-    return s3.toLowerCase().replace(/&/g, " and ").replace(/([a-z])(\d)/g, "$1 $2").replace(/(\d)([a-z])/g, "$1 $2").split(/[^a-z0-9]+/).filter((w) => w !== "");
-  }
-  var INDEX_WORDS_DROPPED = /* @__PURE__ */ new Set(["tri", "index"]);
-  var indexWords = (name) => nameWords(name).filter((w) => !INDEX_WORDS_DROPPED.has(w));
-  var containsRun = (hay, run2) => {
-    if (run2.length === 0 || run2.length > hay.length) return false;
-    for (let i = 0; i + run2.length <= hay.length; i++) if (run2.every((w, j) => hay[i + j] === w)) return true;
-    return false;
-  };
-  var FACTOR_CACHE = /* @__PURE__ */ new WeakMap();
-  function factorWordsOf(indexes) {
-    const hit = FACTOR_CACHE.get(indexes);
-    if (hit) return hit;
-    const ws = indexes.map((x) => indexWords(x.name));
-    const out = /* @__PURE__ */ new Set();
-    for (const a of ws) for (const b of ws) {
-      if (b.length === 0 || b.length >= a.length) continue;
-      const at = runAt(a, b);
-      if (at < 0) continue;
-      for (const w of [...a.slice(0, at), ...a.slice(at + b.length)]) if (!/^\d+$/.test(w)) out.add(w);
-    }
-    FACTOR_CACHE.set(indexes, out);
-    return out;
-  }
-  var runAt = (hay, run2) => {
-    for (let i = 0; i + run2.length <= hay.length; i++) if (run2.every((w, j) => hay[i + j] === w)) return i;
-    return -1;
-  };
-  function indexOfScheme(name, indexes) {
-    var _a3;
-    const hay = nameWords(name);
-    const hits = indexes.map((x) => ({ x, w: indexWords(x.name) })).filter((h) => containsRun(hay, h.w));
-    if (hits.length === 0) return { why: "index-not-identified" };
-    const longest = Math.max(...hits.map((h) => h.w.length));
-    const top = hits.filter((h) => h.w.length === longest);
-    const distinct = [...new Map(top.map((h) => [h.w.join(" "), h])).values()];
-    if (distinct.length > 1) return { why: "index-ambiguous" };
-    const run2 = distinct[0].w;
-    const factors = factorWordsOf(indexes);
-    if (hay.slice(runAt(hay, run2) + run2.length).some((w) => factors.has(w) && !run2.includes(w))) return { why: "index-factor-not-in-table" };
-    const tri = (_a3 = top.find((h) => h.x.totalReturn)) != null ? _a3 : top[0];
-    return { index: tri.x };
-  }
-  var OWN_INDEX_NOT_ON_FILE = "benchmark not identified: an index fund or ETF is read against its own index, and no total return series of it is on file";
 
   // app/src/insights/tests/cio-d6.ts
   var CASH2 = /liquid|overnight|money\s*market|arbitrage/i;
@@ -6807,7 +6824,7 @@ var __CIO_INSIGHTS = (() => {
         return { n: b.funds, cr: positive(b.cr), share: b.share, funds, verb: b.funds === 1 ? "reads" : "read", has: b.funds === 1 ? "has" : "have", it: b.funds === 1 ? "the fund" : "the funds", byRank: rows.length > 0 && rows.every((r) => r.basis === "rank") };
       };
       const ranked = f.guards.find((q) => q.code === "rank-date");
-      return { pos: f.severity === "positive", total: x.fundsCr, n: x.funds, top: g("earns-its-place"), mid: g("average"), low: g("review"), role: g("role"), none: g("unscored"), rankedN: ranked ? ranked.subjects.length : null, names: rowNames(f) };
+      return { pos: f.severity === "positive", total: x.fundsCr, n: x.funds, top: g("earns-its-place"), mid: g("average"), low: g("review"), role: g("role"), roleFof: f.rows.funds.some((r) => isTrackerFundOfFunds(r.category, r.label) && x.readings.some((y) => y.fund === r.key && y.reading === "role")), none: g("unscored"), rankedN: ranked ? ranked.subjects.length : null, names: rowNames(f) };
     },
     names: (v) => v.names,
     headline: { kind: "share", path: "low.share", label: "of equity fund money read Persistent underperformer" },
@@ -6829,7 +6846,8 @@ var __CIO_INSIGHTS = (() => {
     ],
     notes: [
       { id: "d2.n.none", guard: "unscored-not-weak", sentences: ["{list:none.funds:nm}, {money:none.cr}, {text:none.has} Insufficient history, which is no verdict on {text:none.it}."] },
-      { id: "d2.n.role", sentences: ["{money:role.cr} in index funds is a Strategic allocation and is not judged against peers."] },
+      { id: "d2.n.rolefof", fits: (v) => v.roleFof, sentences: ["{money:role.cr} in index funds and in funds of funds that hold them is a Strategic allocation and is not judged against peers."] },
+      { id: "d2.n.role", fits: (v) => !v.roleFof, sentences: ["{money:role.cr} in index funds is a Strategic allocation and is not judged against peers."] },
       { id: "d2.n.cover", fits: (v) => v.cls !== "high", sentences: ["The readings, on the latest category comparison on file where there is one, cover {share:coverage} of the equity fund money."] },
       { id: "d2.n.date", guard: "rank-date", fits: (v) => v.cls === "high", sentences: ["{count:rankedN} of the readings rest on the latest category comparison on file."] }
     ],
@@ -9679,7 +9697,7 @@ var __CIO_INSIGHTS = (() => {
         assetClass: same(hs.map((h) => h.assetClass)),
         category,
         fundHouse: same(hs.map((h) => h.fundHouse)),
-        passive: isFundOfFundsName(label) || isFundOfFundsName(category) ? null : isPassiveName(category) || isPassiveName(label),
+        passive: isTrackerFundOfFunds(category, label) || (isFundOfFundsName(label) || isFundOfFundsName(category) ? null : isPassiveName(category) || isPassiveName(label)),
         // W-221: the new dashboard's rule (lookthrough/provider.ts, a holding routed to both sleeves): the page's own routing
         // (07_engine.js anAsset "hybrid": a Hybrid tag, an arbitrage category, a Debt-tagged hybrid scheme), with or without a
         // record, unless it is a commodity fund or its record has a debt part only
@@ -9801,7 +9819,7 @@ var __CIO_INSIGHTS = (() => {
     const bs = best.hit.benches;
     if (r.indexFund) {
       bench = (_a3 = r.ownBench) != null ? _a3 : null;
-      if (!bench) benchWhy = OWN_INDEX_NOT_ON_FILE;
+      if (!bench) benchWhy = ownIndexNotOnFile(cat, String(best.h.name));
     } else if (!namesBenchmarkFor(best.hit.bucket, cat != null ? cat : "Other")) benchWhy = "benchmark not identified: the performance table names no benchmark row for the group";
     else if (bs.length === 1) bench = bs[0];
     else if (bs.length === 0) benchWhy = "benchmark not identified: the performance sheet names no benchmark row for the group";
@@ -10482,7 +10500,7 @@ var __CIO_INSIGHTS = (() => {
     "CIO-B5": { name: "Single holding and top five", method: "the share of the portfolio in the largest holding and in the five largest, against the profile's limit for one scheme" },
     "CIO-C2": { name: "Direct shares also held through funds", method: "the share of the directly held shares in companies the funds also hold" },
     "CIO-C3": { name: "A large holding behind its benchmark", method: "a holding of 10% or more of the portfolio whose return since purchase trails its benchmark, priced on its value" },
-    "CIO-D1": { name: "Funds that trail their benchmarks", method: "funds behind their benchmarks on more than one of one, three and five years; an index fund or ETF is not judged on its gap to its own index; a cash fund, or a fund of index funds, only beyond its own expense ratio plus 25 basis points" },
+    "CIO-D1": { name: "Funds that trail their benchmarks", method: "funds behind their benchmarks on more than one of one, three and five years; an index fund, an ETF or a fund of funds that holds them is not judged on its gap to its own index; a cash fund, or another fund of funds named for an index, gold or silver, only beyond its own expense ratio plus 25 basis points" },
     "CIO-D1P": { name: "Few funds trail their benchmarks", method: "the share of the fund money with returns held in funds that trail their benchmarks" },
     "CIO-D2": { name: "Fund readings by value", method: "each fund's reading from the analyst's Screener pack where it is loaded, else from its returns against its benchmark, with the money in each reading" },
     "CIO-D4": { name: "Gain from one holding", method: "each holding's gain (market value less invested) and the share of the portfolio's gain the largest gives" },

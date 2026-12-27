@@ -19,6 +19,7 @@ import type { MissingValue, Provenance, Unit, Value } from '../model/value.ts';
 import { dayToIso } from '../engine/dates.ts';
 import { erLookup, planRatios, type ErTable } from '../engine/cost.ts';
 import { isFundOfFundsName, isPassiveName } from '../engine/lookthrough/index-proxy.ts';
+import { isTrackerFundOfFunds } from '../engine/returns/own-index.ts';
 import { exclusionReason } from '../engine/lookthrough/provider.ts';
 import { isDirectKey } from '../engine/match/rekey.ts';
 import { nameKey } from '../engine/match/normalize.ts';
@@ -146,7 +147,7 @@ export function nextFactsOf(input: NextFactsInput): PortfolioFacts {
       : have(Math.round(values.reduce((t, v) => t + (v as { v: number }).v, 0) * 1e9) / 1e9, 'cr', { sources: [], method: `${METHOD} Holding.cmv, summed over the fund's holdings` });
     const category = same(hs.map((h) => (h.category ?? '').trim().toLowerCase().replace(/\s+/g, ' '))) !== null ? (hs[0]!.category?.trim() || null) : null;
     const product = hs[0]!.product;
-    const passive = isFundOfFundsName(label) || isFundOfFundsName(category) ? null : isPassiveName(category) || isPassiveName(label);
+    const passive = isTrackerFundOfFunds(category, label) || (isFundOfFundsName(label) || isFundOfFundsName(category) ? null : isPassiveName(category) || isPassiveName(label));
     const hybrid = o?.hybrid ?? (rec ? rec.expected.includes('equity') && rec.expected.includes('debt') : false);
     const satellite = hs.some((h) => h.assetClass === 'Commodity') || isFundOfFundsName(label) || OVERSEAS.test(label) || OVERSEAS.test(category ?? '')
       || (rec?.exclusions.some((x) => x.code === 'commodity' || x.code === 'fund-of-funds') ?? false);

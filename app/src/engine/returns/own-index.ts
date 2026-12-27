@@ -6,6 +6,32 @@
 
 import { isFundOfFundsName, isPassiveName } from '../lookthrough/index-proxy.ts';
 
+// ---- funds of funds that hold index funds or ETFs (CR-0044) -----------------------------------------------------------
+//
+// The owner's ruling of 27 Dec 2026 ("Leave them out too"): such a fund of funds is treated like an index fund. No vendor file
+// says what a fund of funds holds, so the scheme's own name decides:
+//   1. a fund of funds (the word rule, on the name or the category) whose NAME says Passive, Index, ETF, Exchange Traded or
+//      BeES, or names an index a scheme can only track (Nifty, Sensex, BSE, Nasdaq, Bharat 22, Bharat Bond, G-Sec), or gold or
+//      silver (such a fund holds the metal's ETF);
+//   2. a gold or silver fund without those words ("SBI Gold Fund", "Nippon India Gold Savings Fund"): it holds the gold ETF;
+//   3. never one whose name says Active or Omni (it holds active funds, or a mix a manager chooses), nor, on the word gold or
+//      silver alone, a mining or world fund (it holds shares).
+// The category's words never make a fund of funds one of these: a label such as "ETFs, FOFs" names every kind. The live page
+// carries the same rule (07_engine.js holdsTrackers).
+const PASSIVE_HOLDER = /(^| )(passive|index|etfs?|exchange traded|bees)( |$)/;
+const NAMES_INDEX = /(^| )(nifty|sensex|bse|nasdaq|bharat 22|bharat bond|g sec|gsec)( |$)/;
+const METAL = /(^| )(gold|silver)( |$)/;
+const METAL_FUND = /(^| )(gold|silver)( savings)? fund( |$)/;
+const NOT_METAL = /(^| )(mining|world|global|overseas)( |$)/;
+const PICKS_FUNDS = /(^| )(active|omni)( |$)/;
+export function isTrackerFundOfFunds(category: string | null, name: string): boolean {
+  const n = name.toLowerCase().replace(/([a-z])(\d)/g, '$1 $2').replace(/[^a-z0-9]+/g, ' ').trim();
+  if (PICKS_FUNDS.test(n)) return false;
+  const metal = !NOT_METAL.test(n);
+  if (isFundOfFundsName(name) || isFundOfFundsName(category)) return PASSIVE_HOLDER.test(n) || NAMES_INDEX.test(n) || (metal && METAL.test(n));
+  return metal && METAL_FUND.test(n);
+}
+
 /** A line of the index returns table: its key, its name, and whether it is a total return series. */
 export type IndexName = { key: string; name: string; totalReturn: boolean };
 type Book = Readonly<Record<string, { name?: string } | undefined>>;
@@ -66,13 +92,26 @@ export function indexOfScheme<T extends IndexName>(name: string, indexes: readon
 }
 
 /** An index fund or ETF: the returns table files it on its "Index" sheet, or the passive word rule on the category or the name
- * (Index, ETF, Exchange Traded, BeES); a fund of funds is none. The vendor files carry no such flag. The one rule: the owner's
- * ruling of 26 Dec 2026 (KI-569) leaves these schemes out of the averages of active funds, and none is judged against those. */
+ * (Index, ETF, Exchange Traded, BeES); or a fund of funds that holds such funds (isTrackerFundOfFunds); any other fund of funds is
+ * none. The vendor files carry no such flag. The one rule: the owner's rulings of 26 Dec 2026 (KI-569) and 27 Dec 2026 (CR-0044)
+ * leave these schemes out of the averages of active funds, and none is judged against those. */
 export const isIndexFund = (category: string | null, name: string, sheet?: unknown): boolean =>
-  !isFundOfFundsName(category) && !isFundOfFundsName(name) && (sheet === 'Index' || isPassiveName(category) || isPassiveName(name) || /\bbees\b/i.test(name));
+  isTrackerFundOfFunds(category, name) || !isFundOfFundsName(category) && !isFundOfFundsName(name) && (sheet === 'Index' || isPassiveName(category) || isPassiveName(name) || /\bbees\b/i.test(name));
 
 /** Why an index fund or ETF is set against no benchmark. */
 export const OWN_INDEX_NOT_ON_FILE = 'benchmark not identified: an index fund or ETF is read against its own index, and no total return series of it is on file';
+/** CR-0044: the words for a fund of funds that holds index funds or ETFs. */
+export const HOLDS_TRACKERS = 'a fund of funds that holds index funds or ETFs';
+export const HOLD_TRACKERS = 'funds of funds that hold index funds or ETFs';
+/** CR-0044: `n` funds left out of a count, `fofs` of them funds of funds that hold index funds or ETFs, in one phrase. */
+export const trackersNamed = (n: number, fofs: number): string =>
+  `${n} ${fofs === 0 ? (n === 1 ? 'index fund or ETF' : 'index funds or ETFs') : fofs === n ? (n === 1 ? HOLDS_TRACKERS.slice(2) : HOLD_TRACKERS) : 'index funds, ETFs or funds of funds that hold them'}`;
+/** CR-0044: the funds a sentence does not count: " other than ...". */
+export const otherThanTrackers = (n: number, fofs: number): string =>
+  (n === 0 ? '' : ` other than ${fofs === 0 ? 'index funds and ETFs' : fofs === n ? HOLD_TRACKERS : 'index funds, ETFs and funds of funds that hold them'}`);
+/** Why a tracker is set against no benchmark, in the words of its kind. */
+export const ownIndexNotOnFile = (category: string | null, name: string): string =>
+  (isTrackerFundOfFunds(category, name) ? OWN_INDEX_NOT_ON_FILE.replace('an index fund or ETF', HOLDS_TRACKERS) : OWN_INDEX_NOT_ON_FILE);
 
 export const isTotalReturn = (name: string): boolean => /\btri\b|total return/i.test(name);
 

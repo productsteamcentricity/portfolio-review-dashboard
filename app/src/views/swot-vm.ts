@@ -22,6 +22,7 @@ import { scopeKeyOf } from '../engine/scope.ts';
 import { computeScopeReturns } from '../engine/returns/scope.ts';
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import { indexFundIds, isIndexHolding } from '../engine/returns/index-holding.ts';
+import { isTrackerFundOfFunds } from '../engine/returns/own-index.ts';
 import type { ReviewReturns } from '../engine/returns/review-returns.ts';
 import { computeAssetAllocation, computeLiquidity } from '../engine/aggregate/allocation.ts';
 import { computeTotals, isIncluded } from '../engine/aggregate/totals.ts';
@@ -153,7 +154,7 @@ export function swotBookOf(inp: Omit<SwotInputs, 'mode'>, scope: ScopeLookthroug
   const ov = scope && scope.overlap.unavailable === null ? scope.overlap : null;
   const label = (i: number): string => ov?.funds.find((f) => f.index === i)?.label ?? '';
   return {
-    holdings: holdings.map((h) => (isIndexHolding(h) || indexIds.has(h.id) ? { ...swotHoldingOf(h), indexFund: true } : swotHoldingOf(h))),
+    holdings: holdings.map((h) => (isIndexHolding(h) || indexIds.has(h.id) ? { ...swotHoldingOf(h), indexFund: true, ...(isTrackerFundOfFunds(h.categoryLabel, h.instrumentName) ? { indexFof: true } : {}) } : swotHoldingOf(h))),
     totalCmv: total,
     assets,
     liquidity: liq.length ? liq : null,
