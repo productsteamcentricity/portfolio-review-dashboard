@@ -8,7 +8,8 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **Government paper, REITs and InvITs are read against the single-issuer limit in every table, sentence and note,** as the IPS row counts
   them (the owner's rulings of 27 Dec 2026). No verdict of the IPS row moves.
 - **A debt fund's look-through record is found by one rule:** where the new dashboard's own match finds none, it takes the record the
-  current page reads (KI-585).
+  current page reads (KI-585). One exception, on the new dashboard only: a segregated portfolio's record is read only for a holding whose
+  name names one (KI-533).
 - **The AI Analyst's "Expected effect" on a fund house takes off the amount the plan cuts,** over the mutual fund book (KI-587, current
   page).
 - `index.html`: MD5 `99F5ECB66D52EB37AF73B8196537E4B4` (CR-0044) → `8D095AC4E58AE35866E3789213F023A4` (15,949,456 → 15,949,211 bytes). Record: [CR-0046](docs/change-requests/CR-0046-debt-followups.md).
