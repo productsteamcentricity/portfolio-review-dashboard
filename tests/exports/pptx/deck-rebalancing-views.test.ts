@@ -205,9 +205,9 @@ test('the workbook\'s Proposed Funds sheet keeps the engine\'s groups and has no
   const bucket = (key: string, groups: unknown[]) => ({ key, cols: ['1Y'], mcap: false, debt: false, hasBenchmarks: true, asOn: pct(1), benchAsOn: null, groups });
   const debtIndex = { name: 'Index D', r: { '1Y': pct(6.25) } };
   const proposedPerformance = {
-    regular: [bucket('Equity MF', [group('Diversified Funds', [fund('v', 7.25, index), fund('e', 8.25, index), fund('m', 9.25, index)], [index])]), bucket('Debt MF', [group('Liquid', [fund('d', 5.25)], [debtIndex])])],
+    regular: [bucket('Equity MF', [group('Diversified Funds', [fund('v', 7.25, index), fund('e', 8.25, index), fund('m', 9.37, index)], [index])]), bucket('Debt MF', [group('Liquid', [fund('d', 5.31)], [debtIndex])])],
     direct: null, noDirectTwin: [], leftOut: [],
-    deck: { debt2Y: { funds: { d: pct(5.75) }, benchmarks: { 'Index D': pct(6.75) } }, ownHeading: { v: 'Value Funds', e: 'ELSS Funds' } },
+    deck: { debt2Y: { funds: { d: pct(5.83) }, benchmarks: { 'Index D': pct(6.75) } }, ownHeading: { v: 'Value Funds', e: 'ELSS Funds' } },
   } as unknown as PerformanceWithPack;
   const after = { proposedPerformance, proposed: ['v', 'e', 'm', 'd'].map((id) => ({ name: `Fund ${id}`, paise: 10_000_000, holdingIds: [id], existing: true, from: [] })) } as unknown as Parameters<typeof proposedDeckVM>[0];
   const H = proposedFundsHeads('crore');
@@ -215,8 +215,8 @@ test('the workbook\'s Proposed Funds sheet keeps the engine\'s groups and has no
     .map((r) => ['Group', 'Row', 'Name', '1Y', '2Y'].map((h) => (r[H.indexOf(h)] as { v: unknown } | null)?.v ?? null));
   // the sheet as it was before CR-0043, written out by hand
   assert.deepEqual(sheet(proposedDeckVM(after, 'crore')), [
-    ['Diversified Funds', 'Fund', 'Fund v', 7.25, null], ['Diversified Funds', 'Fund', 'Fund e', 8.25, null], ['Diversified Funds', 'Fund', 'Fund m', 9.25, null],
-    ['Diversified Funds', 'Benchmark', 'Index A', 4.25, null], ['Liquid', 'Fund', 'Fund d', 5.25, null], ['Liquid', 'Benchmark', 'Index D', 6.25, null]]);
+    ['Diversified Funds', 'Fund', 'Fund v', 7.25, null], ['Diversified Funds', 'Fund', 'Fund e', 8.25, null], ['Diversified Funds', 'Fund', 'Fund m', 9.37, null],
+    ['Diversified Funds', 'Benchmark', 'Index A', 4.25, null], ['Liquid', 'Fund', 'Fund d', 5.31, null], ['Liquid', 'Benchmark', 'Index D', 6.25, null]]);
   const slide = proposedSlideVM(after, 'crore').vm!;
   assert.deepEqual(slide.buckets[0]!.rows.filter((r) => r.kind === 'group').map((r) => r.name), ['Diversified Funds', 'Value Funds', 'ELSS Funds']);
   assert.deepEqual(slide.buckets[1]!.cols, ['1Y', '2Y']);
