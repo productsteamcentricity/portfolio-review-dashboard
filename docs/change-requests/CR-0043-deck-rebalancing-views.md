@@ -13,7 +13,7 @@
 | Slide | Was | Now |
 | --- | --- | --- |
 | C-27, the plan | "Portfolio Rebalancing", 9 pt, a dash for an empty cell, a long footnote, a total on every page | "Portfolio Actions": one table sized to the slide, the holding sold whole tinted (`#FDE9D9`), "-" or "NA" for an empty cell, the total once, two footnote lines: what the tint is, "Tax and exit load: not assessed.", whose inputs the actions are. Several proposed funds of one holding stand one to a line, each beside its own amount however long its name |
-| C-15 Equity Analytics (Proposed) | no insight line | the current slide's line in the same words, from the figures after the plan |
+| C-15 Equity Analytics (Proposed) | no insight line | the current slide's line, said of the portfolio after the plan ("After the plan, ...") and from its figures |
 | C-16 Debt Analytics, both | a rating's colour was its rank on the slide | a rating has one colour, so the pair compares by colour |
 | C-22 Performance Sheet | nothing marks a fund the plan sells | its row is tinted (`#FBE5D6`) and the footnote says "Shaded: sold whole in the plan." |
 | C-22 Performance Sheet, C-23 Proposed Funds, tables | Value and ELSS funds inside "Diversified Funds"; no 2Y on Debt MF; the shares under "Other" | "Value Funds" and "ELSS Funds" have their own headings after the thematic funds, each with its category's benchmark; Debt MF has the 2Y returns on file of funds and benchmarks (NA where there is none, no column when no fund has one); "Shares"; a short table is not left alone on a slide. The screen and the workbook stay as they are: the workbook's Proposed Funds sheet keeps the engine's groups and an empty 2Y for a debt fund |
@@ -26,12 +26,12 @@
 | C-25 | "PMS default = 150 bps" beside PMS lines shown as NA | the assumed fee is said of a PMS or AIF in the reference data |
 | C-25 beside C-12 | the weighted cost at two decimals on one, whole on the other | whole bps on both, rounded once from the cost itself; the parts of the total keep two decimals |
 | C-25, C-46, C-47 | amounts in Crore in a deck in Lakh | one unit of money in a deck: the amounts are in the review's unit, from the unrounded value |
-| C-07 Review Snapshot | the portfolio of today only | with the adviser's plan in the deck, a second group, "After the proposed changes.": the facts the plan changes, from the view-models of the proposed slides. Neither a value nor a past return is said of a plan. The two groups share one slide; the second has one of its own only when both do not fit at 12 pt |
 | C-40 AI Analyst | a second plan beside the adviser's without a word on it; a fund's name joined to its action; a dash, "pp", a note for the analyst | "The AI Analyst's own draft, separate from the adviser's plan."; a line to a line; "NA" or "-"; a difference under 1% in bps; no slide notes. It stays off by default |
 | C-44, on a large single company or issuer | a breach of the issuer limit in the debt closed on advice about shares; "No single holding can decide the result" stood beside a company large over several lines | the action answers the limit passed: "We would place the next maturity or purchase elsewhere."; the strength is left off a page with a finding on one company or one issuer |
 | C-28 Rebalancing Holding Sheet | 7 pt, the last slide half blank | sized to its slides, the rows spread evenly; the tints named in the footnote; a change under 1% in bps |
 | C-29 Rebalancing Impact | tables running on in a second column, the added-up line among the largest | one slide each for equity and debt, three tables from top to foot, the lines that are no single name last; a change under 1% in bps; "Each column normalises to 100.00%" gives way to what the shares are of and what the lines of a shortened table add to |
 | Every slide | "Investements", "Small cap Fund" | "Investments", "Small Cap Fund" |
+| C-45 | its line repeated the share its own table gives and, on some books, Portfolio Observations too | the category and its number of funds |
 | C-48, C-49 (KI-582) | shares at one decimal beside slides at two | two decimals, from the unrounded value; the screen and the workbook keep the engine's text |
 | C-05 Disclaimer | "Data and information used in this post" | "Data and information used in this presentation" |
 | C-08, C-16 rings | with very many small parts the labels ran out of room | half of the small parts stand on each side of the ring |
@@ -44,6 +44,8 @@
 
 ## Open
 
+- The proposed Review Snapshot. A slide of its own is a new entry of the slide catalogue, which the current dashboard's insights bundle
+  carries, so it comes with a rebuild of that bundle; on the one Snapshot slide it does not fit the ten lines that slide may have.
 - C-19: a benchmark row says "Benchmark" without its category; the rows stand in the order of the categories.
 - A sentence of the engine on C-46 to C-53 keeps the unit it was written in: a small amount in a deck in Crore may read in Lakh there, and a
   fund's yearly fee is in rupees (KI-582).

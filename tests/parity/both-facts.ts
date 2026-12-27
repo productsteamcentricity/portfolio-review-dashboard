@@ -12,7 +12,7 @@ export type Side = { facts: Map<string, Fact>; sentences: Sentence[]; subjects: 
 export type ReadOptions = { names: readonly string[]; clients: readonly string[] };
 
 /** A label without its punctuation, case, marks and page numbers. */
-export const canon = (s: string): string => s.replace(/[⬚*]/g, ' ').replace(/\(existing\)/gi, ' ').toLowerCase().replace(/[^a-z0-9%.()&/+]+/g, ' ').replace(/\s+/g, ' ').replace(/\bnifty (?=\d)/g, 'nifty').replace(/\bcash & equivalent\b/g, 'cash & equivalents').trim();
+export const canon = (s: string): string => s.replace(/[⬚*]/g, ' ').replace(/\(existing\)/gi, ' ').toLowerCase().replace(/[^a-z0-9%.()&/+]+/g, ' ').replace(/\s+/g, ' ').replace(/\bnifty (?=\d)/g, 'nifty').replace(/\binvestements\b/g, 'investments').replace(/\bcash & equivalent\b/g, 'cash & equivalents').trim();
 const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const iso = (y: number, m: number, d: number): string => `${y < 100 ? 2000 + y : y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 const serialIso = (n: number): string => new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 86400000).toISOString().slice(0, 10);
@@ -29,6 +29,7 @@ const GROUPS: Readonly<Record<string, string>> = { 'thematic / sectoral funds': 
 
 /** Column names that mean the same in the two files. */
 const FIELD: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^share of equity funds$/, '% of mf book'], // CR-0043 names the base of the share
   [/^(investment amount|invested value|invested|total invested value)$/, 'invested'], [/^(current market value|market value|cmv|value|total cmv)$/, 'cmv'],
   [/^(total gain\/loss|gain\/loss|unrealised gain\/loss)$/, 'gain'], [/^(% cmv|% allocation|allocation|allocation %|allocation \(% cmv\)|% alloc|weight|wt%|wt %|wt% in category|share|% eq|% debt|% of equity|% of debt|% of mutual fund book|share of the book|%)$/, 'share'],
   [/^(xirr|xirr %|fund xirr|fund irr)$/, 'xirr'], [/^(bmxirr|bmxirr %|benchmark irr|benchmark xirr)$/, 'bmxirr'], [/^(total|grand total)$/, 'total'],
@@ -36,7 +37,7 @@ const FIELD: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(curr. alloc%|current alloc %)$/, 'current alloc'], [/^(curr. irr%|current exp. return %)$/, 'current return'], [/^(prop. alloc%|sample alloc %)$/, 'sample alloc'], [/^(prop. irr%|sample exp. return %)$/, 'sample return'],
   [/^(post %|post rebal %)$/, 'post'], [/^current %$/, 'current'], [/^(contribution|contribution %)$/, 'contribution'], [/^(avg mat|avg maturity)$/, 'avg maturity'], [/^(mod dur|mod duration)$/, 'mod duration'],
   [/^(unclass.|unclassified)$/, 'unclassified'], [/^(distributor name)$/, 'distributor'], [/^(asset name|asset name \(as given\)|asset name \(as given)$/, 'asset'], [/^product name$/, 'product'], [/^category name$/, 'category'], [/^(avg. holding days|holding days|average holding days)$/, 'days'],
-  [/^(client name)$/, 'client'], [/^(breach \( ?20%\)|against the 20.00% cap|cap)$/, 'cap'], [/^actioanables$/, 'actionables'], [/^absolute return %$/, 'absolute return'],
+  [/^(client name)$/, 'client'], [/^(breach \( ?20%\)|against the 20.00% cap|cap)$/, 'cap'], [/^(actioanables|action)$/, 'actionables'], [/^% of holding$/, 'share'], [/^absolute return %$/, 'absolute return'],
 ];
 export function fieldOf(h: string): string {
   const c = canon(h.replace(/\((?:₹\s*)?(?:Cr|Crore|L|Lakhs?)\)/g, '')).replace(/\( ?(cr.|%|crore|yrs|bps|pp|l|lakhs?|₹| )\)/g, '').replace(/\(\s*\)/g, '').trim();
@@ -57,6 +58,15 @@ type Table = string[][];
 const cellText = (s: string): string => (/^(NA|-)$/.test(s.trim()) ? '—' : s);
 /** The same where "-" is a value of nothing, not a figure that is missing. */
 const naText = (s: string): string => (s.trim() === 'NA' ? '—' : s);
+/** CR-0043: a difference under 1% is in basis points in the new deck; the live one has it in %, to two decimals. */
+export const changeText = (s: string): string => s.trim().replace(/^([+-]?\d+) bps$/, (_all, n: string) => `${n.startsWith('-') ? '-' : '+'}${(Math.abs(Number(n)) / 100).toFixed(2)}`);
+/** CR-0043: the new deck gives a holding's proposed funds a row each, its own cells joined over them; the live one has them line by line in one cell. */
+export const oneRowEach = (t: Table): Table => t.reduce<Table>((out, r) => {
+  const last = out.at(-1);
+  if (out.length > 1 && last && r[1]!.trim() === '' && !blankRow(r)) last.forEach((c, i) => { if (r[i]!.trim() !== '') last[i] = `${c}\n${r[i]}`; });
+  else out.push([...r]);
+  return out;
+}, []);
 const blankRow = (r: readonly string[]): boolean => r.slice(1).every((c) => c.trim() === '');
 const isClass = (label: string): boolean => CLASSES.includes(canon(label));
 
@@ -113,7 +123,7 @@ const TITLES: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(POST-REBALANCING OVERLAP|OVERLAP MATRIX \(PROPOSED\))/, 'post overlap'],
   [/^(PORTFOLIO ANALYTICS: EQUITY|EQUITY ANALYTICS)/, 'equity'], [/^(PORTFOLIO ANALYTICS: DEBT|DEBT ANALYTICS)/, 'debt'], [/^OVERLAP/, 'overlap'], [/^PORTFOLIO COST/, 'cost'],
   [/^(FUND IRR|CONTRIBUTORS)/, 'contributors'], [/^CURRENT VS SAMPLE/, 'current vs sample'], [/^MUTUAL FUND ANALYSIS/, 'mf analysis'], [/^PORTFOLIO QUANTS/, 'quants'],
-  [/^PORTFOLIO REBALANCING/, 'rebalancing'], [/^REBALANCING HOLDING/, 'holding sheet'], [/^REBALANCING IMPACT/, 'impact'], [/^CENTRICITY AI/, 'ai analyst'],
+  [/^PORTFOLIO (REBALANCING|ACTIONS)/, 'rebalancing'], [/^REBALANCING HOLDING/, 'holding sheet'], [/^REBALANCING IMPACT/, 'impact'], [/^CENTRICITY AI/, 'ai analyst'],
   [/^TAXATION: LONG/, 'tax classes'], [/^TAXATION: TOTALS/, 'tax totals'], [/^TAXATION: HOLDING/, 'tax holdings'], [/^TAX HARVEST/, 'tax harvesting'], [/^TAX(ATION)?\b.*LOSS/, 'tax losses'],
   [/^PERFORMANCE( SHEET)?: PROPOSED/, 'proposed funds'], [/^PERFORMANCE/, 'performance'], [/^(EQUITY|DEBT|COMMODITY|OVERALL MARKET) UPDATE/, 'market update'], [/^(DISCLAIMER|THANK YOU)/, 'closing'],
 ];
@@ -196,7 +206,7 @@ export async function readDeck(bytes: Uint8Array, o: ReadOptions, side: Side = n
   // a benchmark is one thing whatever category it stands under: the client-ready deck prints each once (CR-0039)
   const mfa: Put = (s, k, field, v) => put(s, / tri$/.test(k) ? `benchmark > ${k.split(' > ').at(-1)}` : k, field, v);
   for (const x of bySubject.get('mf analysis') ?? []) for (const t of x.s.tables) if (isStrip(t)) continue; else if (t.rows[0]!.cells[1]?.text === 'Category') oneTable(t.rows.map((r) => r.cells.map((c) => c.text)), mfa, o.names); else plain(t.rows.map((r) => r.cells.map((c) => c.text.replace(/Universe Avg \(.*/, 'Universe Avg'))), 'mf analysis', mfa, { names: o.names, prefix: canon(x.title.split(': ').slice(1).join(' ')).replace(/ \(\d.*$/, '') });
-  for (const t of tables('rebalancing')) plain(t, 'rebalancing', put, { names: o.names, label: 1 });
+  for (const t of tables('rebalancing')) plain(oneRowEach(t), 'rebalancing', put, { names: o.names, label: 1 });
   for (const t of tables('holding sheet')) tree(t, 'holding sheet', put, { label: 1, client: 0, names: o.names });
   for (const x of bySubject.get('impact') ?? []) {
     const debt = /DEBT/i.test(x.title);
@@ -238,7 +248,7 @@ function putter(side: Side, file: Fact['file']): Put {
     if (text === null || text === undefined || !field) return;
     if (/equity|debt/.test(subject)) { const l = lineOf(key === 'tile' ? field : key); if (l !== null) { key = 'tile'; field = l; } }
     const cap = field === 'cap' ? { yes: 'above the cap', no: 'within the cap' }[canon(text)] : undefined;
-    const f: Fact = { file, subject, key, field, text: cap ?? text.trim() };
+    const f: Fact = { file, subject, key, field, text: cap ?? (/^(change|delta)/.test(field) ? changeText(text) : text.trim()) };
     const id = `${file}|${subject}|${key}|${field}`;
     const old = side.facts.get(id);
     if (old && old.text !== f.text) { if (old.text === '') side.facts.set(id, f); else side.clashes.push(`${id}: ${old.text} / ${f.text}`); return; }

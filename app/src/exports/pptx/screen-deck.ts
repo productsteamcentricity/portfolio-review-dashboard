@@ -87,7 +87,7 @@ import { deckAmcInsight, deckAssetInsight, deckEquityInsight } from '../../comme
 import { observationBullets } from '../../commentary/slide.ts'; // CR-0041
 import { regularGaps, saidOf } from '../../commentary/page1.ts';
 import { deckQuality, inDeckUnit } from '../../commentary/fund-quality.ts';
-import { afterFacts, PART_KNOWN } from '../../commentary/snapshot.ts';
+import { PART_KNOWN } from '../../commentary/snapshot.ts';
 import { c44Renderer } from './components/C-44-portfolio-observations.ts';
 import { c45MatrixLine, c45Renderer, c45TwoDecimals } from './components/C-45-funds-same-job.ts';
 import { cioPage1VM, cioPage2VM, type CioRun } from '../../views/cio-pages-vm.ts';
@@ -97,6 +97,8 @@ import { cioStage2PageVM, s2DeckPage } from '../../views/cio-stage2-vm.ts';
 import { c50Renderer, C50_PAGE_OF } from './components/C-50-cio-stage3.ts'; // W-232
 import { cioStage3PageVM, s3DeckPage } from '../../views/cio-stage3-vm.ts';
 
+/** CR-0043: the current slide's line, said of the portfolio after the plan (it opens with a sector's name). */
+const afterThePlan = (t: string | null): string | null => (t === null ? null : `After the plan, ${t}`);
 /** W-177: the post variant of an analytics slide (the live `postan` titles and sub-line, with the live rbMissNote). */
 const postOf = (title: string, lead: string, miss: string): PostVariant => ({ title, lead: [miss ? `${lead} ${miss}` : lead] });
 /** W-177: C-23's tables with the money proposed in each fund and the funds with no table (live renderProposedPerf), as the live
@@ -301,7 +303,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       return c24Renderer(contributorsVMOf(inp.returns, inp.review, inp.performance), plan.scope.key, cambria, { sourceSentence: true, asOnText })(pptx, slide, ctx);
     },
     'C-15': (pptx, slide, ctx) => {
-      if (slide.id === 'C-15:post') { const { a, v } = rb('C-15'); return c15Renderer(v.post.equity!, scopeLabel, cambria, postOf(`${RB.postTitle} — Equity`, RB.postSub, v.miss), deckEquityInsight(v.post.equity!, a.postScope?.equity.sectorTop3.keys[0] ?? null))(pptx, slide, ctx); }
+      if (slide.id === 'C-15:post') { const { a, v } = rb('C-15'); return c15Renderer(v.post.equity!, scopeLabel, cambria, postOf(`${RB.postTitle} — Equity`, RB.postSub, v.miss), afterThePlan(deckEquityInsight(v.post.equity!, a.postScope?.equity.sectorTop3.keys[0] ?? null)))(pptx, slide, ctx); }
       const x = lt('C-15');
       const vm = equityVM(x, screenLookthroughOptions(inp));
       return c15Renderer(vm, scopeLabel, cambria, undefined, deckEquityInsight(vm, x.equity.sectorTop3.keys[0] ?? null))(pptx, slide, ctx);
@@ -349,19 +351,11 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
         scope: plan.scope.kind, unit: slideUnit(cmv?.kind === 'value' ? [cmv.v] : []), overview, client, equity: eq, debt: x ? debtVM(x, screenLookthroughOptions(inp)) : null, amc, overlap,
         returns: contributorsVMOf(inp.returns, inp.review, inp.performance).scopes.find((s) => s.key === plan.scope.key) ?? null,
       });
-      // CR-0043: the plan's figures, from the view-models of its own slides (the family's: the plan has no other scope)
-      const plan2 = showsPlan ? rb('C-07') : null;
-      const post = plan2?.a.postScope ?? null;
-      const after = plan2 ? afterFacts(facts, {
-        unit: slideUnit(cmv?.kind === 'value' ? [cmv.v] : []), assets: plan2.a.assets, equity: plan2.v.post.equity, debt: plan2.v.post.debt,
-        amc: post && post.amc.houses.length > 0 ? buildAmcVM({ amc: post.amc, holdings: plan2.a.outcome.after, unit: inp.review.displayUnit }) : null,
-        overlap: plan2.v.overlap ? c17Shown(plan2.v.overlap, c17Capacity(cambria)).vm : null,
-      }) : [];
       const hasEquity = facts.some((f) => f.id === 'caps' || f.id === 'sectors' || f.id === 'stocks');
-      const partial = hasEquity && [eq, plan2?.v.post.equity ?? null].some((x) => x !== null && x.topTen.figure.display.marker !== null);
-      const r = renderSnapshot(pptx, facts, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, after, footnote: [
+      const partial = hasEquity && eq !== null && eq.topTen.figure.display.marker !== null;
+      const r = renderSnapshot(pptx, facts, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, footnote: [
         footLabel ? `${footLabel}.` : null, asOnText ? `Portfolio as on ${asOnText}.` : null, negativeMfOf(amc), hasEquity && eq ? equityDate(eq.asOn) : null,
-        partial ? PART_KNOWN : null, uploadSentence(cioUpload(), ['holding', 'holdings']), plan2?.v.miss || null,
+        partial ? PART_KNOWN : null, uploadSentence(cioUpload(), ['holding', 'holdings']),
       ] });
       return { pages: r.pages, charts: r.charts };
     },

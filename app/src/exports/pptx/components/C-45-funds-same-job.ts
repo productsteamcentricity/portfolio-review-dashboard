@@ -81,7 +81,7 @@ export function c45Rows(vm: Extract<CioPage2VM, { mode: 'page' }>): C45Row[] {
   }).sort((a, b) => b.count - a.count || amountOf(b) - amountOf(a));
 }
 
-/** The one line under the table. */
+/** The one line under the table; the share it had is in the table and may be said on Portfolio Observations (CR-0043). */
 export function c45Insight(rows: readonly C45Row[]): string {
   const many = rows.filter((r) => r.count >= 2);
   if (many.length === 0) return 'No category holds more than one equity fund.';
@@ -89,7 +89,7 @@ export function c45Insight(rows: readonly C45Row[]): string {
   const lead = many.length === rows.length
     ? rows.length === 1 ? 'The only category holds' : `All ${rows.length} categories hold`
     : `${many.length} of the ${rows.length} categories ${many.length === 1 ? 'holds' : 'hold'}`;
-  return `${lead} two or more equity funds that do the same job; ${top.category} has the most, ${top.count} funds with ${top.share} of the equity fund value.`;
+  return `${lead} two or more equity funds that do the same job; ${top.category} has the most, ${top.count} funds.`;
 }
 
 /** A category's fund names; past `most`, how many more there are (its number of funds is the column beside). */

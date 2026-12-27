@@ -1,55 +1,28 @@
 // covers: CR-0043
-// CR-0043, on whole decks: what the slides beside the adviser's plan say of it (the facts after the plan on the Review Snapshot, the tint
-// of a fund sold whole on the performance sheet, the AI Analyst's draft named as another plan), and one unit of money in a deck.
+// CR-0043, on whole decks: what the slides beside the adviser's plan say of it (the tint of a fund sold whole on
+// the performance sheet, the AI Analyst's draft named as another plan), and one unit of money in a deck.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { afterPlanScreenVM } from '../../../app/src/views/rebalancing-after-screen.ts';
 import { deckInputsOf } from '../../../app/src/ui/store.ts';
-import { AFTER_PLAN, type SnapshotFact } from '../../../app/src/commentary/snapshot.ts';
-import { renderSnapshot } from '../../../app/src/exports/pptx/components/C-07-snapshot.ts';
 import { C22_EXIT_NOTE } from '../../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { exitedNames } from '../../../app/src/exports/pptx/components/C-27-rebalancing.ts';
 import { C40_OWN, c40Text } from '../../../app/src/exports/pptx/components/C-40-ai-analyst.ts';
-import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { smallBook } from '../../fixtures/deck-books.ts';
 import { checkSlide } from '../../helpers/deck-checks.ts';
 import { deckOfBook, rebalancingDeck, type BookDeck } from '../../helpers/deck-books-run.ts';
 import type { Slide } from '../../helpers/slide-inventory.ts';
-import { deckOf } from './sheet-deck.ts';
 
 const once = <T>(f: () => Promise<T>): (() => Promise<T>) => { let p: Promise<T> | null = null; return () => (p ??= f()); };
 const rb = once(() => rebalancingDeck({ channel: 'release', toggles: true }));
 const small = once(() => deckOfBook(smallBook(), { channel: 'release', toggles: true }));
 const slidesOf = (d: BookDeck, id: string): Slide[] => d.inv.slides.filter((_s, i) => d.ofSlide[i] === id);
 const textOf = (s: Slide): string => [...s.shapes.map((x) => x.text), ...s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text)))].join('\n');
-const snapshot = (d: BookDeck): string[] => slidesOf(d, 'C-07').flatMap((s) => s.shapes.find((x) => x.name === 'C-07 text')!.text.split('\n'));
 
-test('C-07: the facts the plan changes, on the same slide, each figure the plan\'s own as section 6 has it; none without a plan', async () => {
-  const d = await rb();
-  assert.equal(slidesOf(d, 'C-07').length, 1);
-  const lines = snapshot(d), at = lines.indexOf(AFTER_PLAN);
-  assert.ok(at > 0);
-  const now = lines.slice(0, at), after = lines.slice(at + 1);
-  assert.deepEqual(after.map((l) => l.replace(/\. .*$/, () => '')), ['Asset allocation', 'Market caps', 'Largest sectors', 'Largest stocks', 'Fund houses', 'Debt funds'], 'neither the value nor a past return is said of a plan');
-  assert.ok(after.every((l) => !now.includes(l)), 'a fact the plan leaves as it is, is not said again');
-  const s = d.store.get(), a = deckInputsOf(s, 'compute')!.scenario!.after!;
-  const screen = afterPlanScreenVM(a, s.review!, { thresholdPct: s.overlap.thresholdPct });
-  assert.ok(screen.kind === 'after');
-  const own = JSON.stringify([screen.allocation, screen.houses, screen.post]);
-  const figures = after.flatMap((l) => l.match(/\d+\.\d\d/g) ?? []);
-  assert.ok(figures.length > 15);
-  for (const f of figures) assert.ok(own.includes(f), `${f} is not a figure of the plan`);
-  assert.ok(!(snapshot(await small())).includes(AFTER_PLAN));
-});
-
-test('C-07: facts that do not fit one slide with those after the plan go to a slide of their own; no fact is lost', async () => {
-  const fact = (i: number): SnapshotFact => ({ id: `f${i}`, label: `Fact ${i}.`, text: 'a sentence of some length on the portfolio, as the slide has it. '.repeat(4).trim(), figures: [] });
-  const facts = Array.from({ length: 10 }, (_x, i) => fact(i)), after = Array.from({ length: 7 }, (_x, i) => fact(100 + i));
-  const { inv, result } = await deckOf((pptx) => renderSnapshot(pptx, facts, { logo: null, measure: cambria, previewMarker: null, footnote: [], after }));
-  assert.equal(result.pages, 2);
-  const texts = inv.slides.map((s) => s.shapes.find((x) => x.name === 'C-07 text')!.text.split('\n'));
-  assert.deepEqual([texts[0]!.length, texts[1]!.length, texts[1]![0]], [10, 8, AFTER_PLAN]);
+test('C-15 Proposed: the current slide\'s line, said of the portfolio after the plan, from its own table', async () => {
+  const [now, after] = (['C-15:current', 'C-15:post'] as const).map((id) => rb().then((d) => slidesOf(d, id)[0]!.shapes.find((x) => x.name === 'C-15 insight')!.text));
+  assert.match(await now!, /Bank is the largest sector, ahead of Healthcare, the next\.$/);
+  assert.match(await after!, /After the plan, Bank is the largest sector, ahead of Healthcare, the next\.$/);
 });
 
 test('C-22: the funds the plan sells whole are tinted, and only those', async () => {

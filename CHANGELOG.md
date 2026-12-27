@@ -11,8 +11,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   Quants and Cost slides, "Share of Equity Funds", a footnote on hybrid funds beside the IPS shares, two decimals on C-48 and C-49.
 - **The holding sheet and the impact slides of the plan are sized to the slide:** equity and debt have one impact slide each. A change under
   1% is in basis points; the weighted cost is in whole basis points.
-- **Beside the adviser's plan:** the Review Snapshot has the facts after the plan, the Performance slides tint a fund sold whole, and the AI
-  Analyst's draft says that it is a separate plan.
+- **Beside the adviser's plan:** the Performance slides tint a fund sold whole, and the AI Analyst's draft says that it is a separate plan.
 - **Portfolio Observations:** a breach of the issuer limit in the debt closes on the debt's action; "No single holding can decide the result" is
   left off beside a finding on one company or issuer.
 - One unit of money in a deck, on the cost and fund-quality slides too.

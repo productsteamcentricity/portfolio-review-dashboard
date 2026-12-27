@@ -146,7 +146,7 @@ describe('C-45 how many funds do the same job', () => {
   test('the insight line counts the categories with two funds or more, by hand', () => {
     const row = (category: string, count: number, value: string, share: string) => ({ category, count, names: [], value, share });
     const [a, b, c] = [row('Flexi Cap Fund', 3, '2.00', '50.0%'), row('Large Cap Fund', 2, '1.00', '25.0%'), row('Mid Cap Fund', 1, '1.00', '25.0%')];
-    assert.equal(c45Insight([a, b, c]), '2 of the 3 categories hold two or more equity funds that do the same job; Flexi Cap Fund has the most, 3 funds with 50.0% of the equity fund value.');
+    assert.equal(c45Insight([a, b, c]), '2 of the 3 categories hold two or more equity funds that do the same job; Flexi Cap Fund has the most, 3 funds.');
     assert.ok(c45Insight([a, c]).startsWith('1 of the 2 categories holds two'));
     assert.ok(c45Insight([a, b]).startsWith('All 2 categories hold two'));
     assert.equal(c45Names(['A Fund', 'B Fund', 'C Fund']), 'A Fund, B Fund, C Fund');
@@ -277,7 +277,7 @@ describe('C-44 and C-45 in the decks of the screen (sweep-1, synthetic)', () => 
     for (const x of slide.shapes) assert.doesNotMatch(x.text, /matrix|\bpairs?\b/i, 'D315: a deck without the Overlap Matrix slide');
     assert.ok(rows.length > 0 && rows.length === page.categories.length);
     for (const c of page.categories) assert.equal(rows.find((r) => r[0] === c.category)![4], `${c.shareOfEquityFundsPct.toFixed(2)}%`, c.category);
-    if (rows[0]![1] !== '1') assert.ok(slide.shapes.some((o) => o.text.endsWith(` with ${rows[0]![4]} of the equity fund value.`)), 'the takeaway says the same share');
+    if (rows[0]![1] !== '1') assert.ok(slide.shapes.some((o) => o.text.endsWith(`${rows[0]![0]} has the most, ${rows[0]![1]} funds.`)), 'the takeaway says the same count');
   });
 
   test('the full deck and the section downloads hold C-44 and C-45; an edit and an untick are what the deck prints', async () => {
