@@ -12,7 +12,7 @@ import { REPO } from '../helpers/sheetjs.ts';
 import { loadTsx, render } from '../helpers/render-tsx.ts';
 import { deckInputsOf, type AppState } from '../../app/src/ui/store.ts';
 import { observationsSheet, ROW_NOT_EVALUATED, workbookObservationsOf } from '../../app/src/exports/xlsx/sheets/observations.ts';
-import { families, familiesW115b, familiesW115d1b, fullDeckOf, notOnDeck, type Fam } from '../helpers/w115a-families.ts';
+import { families, familiesW115b, familiesW115d1b, fullDeckOf, missingOf, notOnDeck, sectorFaults, type Fam } from '../helpers/w115a-families.ts';
 import { countsByForm, deckTexts, scanDeck } from '../helpers/deck-engine-text-scan.ts';
 import {
   couldNotBeAssessed, couldNotBeAssessedCounted, deckLeftOutReason, deckLeftOutSentence, EVERY_PART_WITHHELD, hiddenRow, leftOutRow, LINT_NOT_READY,
@@ -175,10 +175,12 @@ describe('W-115d1b: the client decks through the real store', () => {
   test('every family named here exists', () => { for (const id of [...Object.keys(WANT), ...Object.keys(ABSENT)]) assert.ok(ids.has(id), id); });
   for (const f of fams.filter((x) => WANT[x.id] || ABSENT[x.id] || familiesW115d1b().some((y) => y.id === x.id))) {
     test(`${f.id}: the after sentences, no program word and no asserted form on any slide or notes page`, async () => {
-      const { bytes, names } = await fullDeckOf(f);
+      let state!: AppState;
+      const { bytes, names } = await fullDeckOf(f, (store) => { state = store.get(); });
       const texts = await deckTexts(bytes);
       const all = texts.map((t) => t.text).join('\n');
-      for (const s of WANT[f.id] ?? []) assert.ok(all.includes(s), `${f.id}: "${s}"`);
+      assert.deepEqual(missingOf(all, WANT[f.id] ?? []), [], `${f.id}: required sentences the deck lacks`);
+      assert.deepEqual(sectorFaults(texts, state), [], `${f.id}: the sectors the Snapshot names (CR-0041, D334)`);
       for (const s of ABSENT[f.id] ?? []) assert.ok(!all.includes(s), `${f.id}: "${s}" must not print`);
       assert.deepEqual(notOnDeck(texts), [], `${f.id}: a line about what was not tested or not printed (CR-0041)`);
       assert.ok(!all.includes(R_OBS_NONE) && !all.includes(R_OBS_NO_TEXT), `${f.id}: a picker sentence on a slide`);

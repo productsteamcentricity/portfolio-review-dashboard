@@ -87,12 +87,14 @@ describe('W-115d1a: the client deck through the real store (pointers and untrue 
       const all = texts.map((t) => String(t.text)).join('\n');
       const hits = texts.filter((t) => POINTER.test(String(t.text))).map((t) => `${t.part}: ${String(t.text).slice(0, 160)}`);
       assert.deepEqual(hits, [], `${c.fam.id}: a pointer to the screen`);
+      const missing: string[] = []; // all of them in one report (CR-0041)
       for (const [title, want] of Object.entries(c.on ?? {})) {
         const slides = [...byPart.values()].filter((ts) => ts.includes(title));
         assert.ok(slides.length > 0, `${c.fam.id}: no ${title} slide`);
-        for (const s of want) assert.ok(slides.some((ts) => ts.join(' ').includes(s)), `${c.fam.id} ${title}: "${s}"`);
+        missing.push(...want.filter((s) => !slides.some((ts) => ts.join(' ').includes(s))).map((s) => `${title}: ${s}`));
       }
-      for (const s of c.anywhere ?? []) assert.ok(all.includes(s), `${c.fam.id}: "${s}"`);
+      missing.push(...(c.anywhere ?? []).filter((s) => !all.includes(s)));
+      assert.deepEqual(missing, [], `${c.fam.id}: required sentences the deck lacks`);
       for (const s of c.absent ?? []) assert.ok(!all.includes(s), `${c.fam.id}: "${s}" must not print`);
       if (c.firstOnly) {
         const num = (p: string) => Number(p.match(/slide(\d+)\.xml$/)?.[1] ?? 1e9);

@@ -100,7 +100,13 @@ found nothing, or is not printed). No slide and no notes page of any test family
 `tests/helpers/w115a-families.ts`, and the client-ready check of `tests/helpers/deck-checks.ts` for the two sentences. The analyst reads
 on the screen, in the slide picker and in the workbook's Observations sheet that no observation is shown, how many tests could not be
 evaluated and why (`tests/workflows/w-115d1b-one-voice.test.ts`). That some tests are not built yet was said on the Snapshot slide only:
-no screen and no sheet said it before this record either.
+no screen and no sheet said it before this record either (a follow-up below).
+
+By decision D334, on rule 3.6: "Not counted among the top three sectors: Others ..." has left the deck. It may, because on every test family whose
+Snapshot names sectors the part without a sector is smaller than the last one named; the scans hold that. The row "Overlap: no finding on the
+data supplied ..." gave way to the highest overlap, held against the Overlap slide, and "the asset allocation is drawn for the family only" to
+the client's own allocation. The review against the risk profile reads "Reviewed against the Balanced risk profile, the portfolio leans on
+equity alone." on Asset Allocation. The scans list every required sentence a deck lacks, not the first.
 
 Two lines in the engine's own words left the observations through the rule that an item without words of its own is not ticked by default:
 a line on the largest holding (family F14) and one on two fund houses above the cap (family-a-all-classes), which two worded bullets of the
@@ -126,6 +132,9 @@ same slide say. The digests of those decks were taken again for that reason as w
 
 ## Follow-ups
 
+- Batch B7: when the unclassified bucket is at least as large as the third named sector, the sector sentence says the sectors are of the
+  classified part. No test family has it.
+- For the owner: should the analyst's screen say which tests of a kind do not exist yet? The deck no longer does.
 - On other books than the eight named ones a company's, a fund's or the debt's figure of Portfolio Observations can stand in an engine
   finding of C-46 or C-48 too, a stock's gap on C-07 in one of C-46, and, when the file names no fund house for some funds, a house's
   share on C-07 in the line of C-11.
