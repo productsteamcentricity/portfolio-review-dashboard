@@ -11,7 +11,7 @@ import { DECK_BOOKS } from '../fixtures/deck-books.ts';
 import { deckOfBook, rebalancingDeck, type BookDeck } from '../helpers/deck-books-run.ts';
 import { chartDetail, type Slide } from '../helpers/slide-inventory.ts';
 import { NOT_FOR_A_CLIENT } from '../../app/src/commentary/say.ts';
-import { adviceFaults, claimFaults, commentaryOf, ctxOf, factsOfDeck, figureFaults, namesOf, planOf, repeatFaults, SNAPSHOT_SOURCE, snapshotFaults, type Ctx, type Fact } from '../helpers/commentary-checks.ts';
+import { adviceFaults, claimFaults, commentaryOf, ctxOf, factsOfDeck, figureFaults, figuresIn, limitFaults, namesOf, planOf, repeatFaults, SNAPSHOT_SOURCE, snapshotFaults, type Ctx, type Fact } from '../helpers/commentary-checks.ts';
 import { SLIDE_NAMES } from '../../app/src/commentary/slide.ts';
 import { SOURCES, type Source } from '../../app/src/commentary/sources.ts';
 import { PART_KNOWN } from '../../app/src/commentary/snapshot.ts';
@@ -84,6 +84,8 @@ describe('the Review Snapshot', () => {
     broken(small!, 'Value and gain.', '(25.00%)', '(20.00%)');
     broken(small!, 'Market caps.', 'mid cap 14.78%', 'mid cap 9.27%');
     broken(small!, 'Debt funds.', '7.82%', '7.28%');
+    const worth = bulletsOf(large!, 'C-07').find((x) => x.startsWith('Value and gain.'))!, [value, , cost] = figuresIn(worth).filter((f) => f.startsWith('\u20b9'));
+    assert.notDeepEqual(snapshotFaults(worth.replace(value!, '#').replace(cost!, value!).replace('#', cost!), ctx(large!)), [], 'value and cost swapped');
     broken(large!, 'Highest overlap.', 'Axis Nifty 50 Index', 'Axis Large Cap');
     broken(large!, 'Furthest behind', '16.60%', '9.90%');
     broken(large!, 'Fund houses.', 'Axis runs 30.11% and HDFC 25.81%', 'Axis runs 25.81% and HDFC 30.11%');
@@ -139,6 +141,19 @@ describe('Portfolio Observations', () => {
     }
   });
 
+  test('the stock counts stand over their own labels, and a limit is the one of its thing', async () => {
+    const d = (await DECKS())[1]!, c = ctx(d);
+    const [text, facts] = [...factsOfDeck(d)].find(([t]) => t.includes('stock positions'))!;
+    const swapped = text.replace('2,016', '#').replace('574', '2,016').replace('#', '574');
+    assert.notEqual(swapped, text);
+    assert.equal(figureFaults(swapped, facts, c).length, 2);
+    let limits = 0;
+    for (const [i, x] of (await DECKS()).entries()) for (const b of bulletsOf(x, 'C-44')) { assert.deepEqual(limitFaults(b, ctx(x)), [], `${name(x, i)}: ${b}`); if (/(?:cap|limit) of \d/.test(b)) limits++; }
+    assert.ok(limits > 8, String(limits));
+    for (const t of ['against a cap of 25% of the mutual fund book.', 'are each above the cap of 25% for one house.', 'Sample is above the limit for one scheme. It is 14.00% of the value, against a limit of 15%.', 'above the 15% limit for one scheme.',
+      'One issuer carries too much of the debt. Sample is 22.00% of it (\u20b91.00 Cr), against a limit of 25%.', 'is 6.98% of the debt against a limit of 25%.', 'inside the limit of 15% of the equity for one stock.', 'inside the limit of 30%, and \u20b95.32 Cr of the debt is lent to it.']) assert.equal(limitFaults(t, c).length, 1, t);
+  });
+
   const said = (...xs: Array<[string, string]>): Fact[] => xs.map(([text, source]) => ({ text, source }));
   const COST = 'There are many funds here but fewer separate ideas. Six of the funds (₹23.00 Cr) are all in Large Cap. Their Regular plans cost ₹0.41 Cr a year more than Direct.';
   test('the check fails on a cost of every fund said of six (the sentence of 37b543de), and passes on the cost of the six', async () => {
@@ -170,6 +185,7 @@ describe('Portfolio Observations', () => {
     for (const [i, d] of all.entries()) assert.deepEqual(claimFaults(commentaryOf(d), ctx(d)), [], name(d, i));
     const on = (text: string) => [{ at: 'C-44', text }];
     assert.ok(claimFaults(on('None of the six active funds that could be compared (₹5.75 Cr) trails its benchmark on more than one of the one, three and five year periods.'), ctx(all[3]!)).length > 0);
+    assert.ok(claimFaults(on('Every active fund has kept up with its benchmark.'), ctx(all[3]!)).length > 0);
     for (const i of [0, 2]) assert.equal(claimFaults(on('99.67% of the credit is high grade, and National Bank For Agriculture & Rural Development, the largest issuer, is 6.98% against a limit of 15%.'), ctx(all[i]!)).length, 1);
   });
 
@@ -230,6 +246,7 @@ describe('the whole deck', () => {
     assert.deepEqual(faults(), []);
     assert.equal(faults('None is behind its peers, and ₹24.00 L is in one that is ahead. We would let these run, and give new money to the one ahead first.').length, 1);
     assert.ok(faults('We would give new money for equity to SBI Large Cap first.').length >= 1);
+    for (const t of ['We would buy more of SBI Large Cap.', 'We would increase the holding of SBI Large Cap.', 'We would increase SBI Large Cap.']) assert.ok(faults(t).length >= 1, t);
     assert.ok(adviceFaults([at('Axis runs more of the fund money than the cap allows. We would send new money to other houses first, and lower this one only where tax allows.'), at('We would give new money for equity to Axis Flexi Cap first.')], [], names, n.houseOf).length >= 1);
     assert.ok(adviceFaults([at('We would give new money for equity to Axis Flexi Cap first.')], [{ name: 'Axis Flexi Cap', side: 'less' }], names, n.houseOf).length === 1);
   });

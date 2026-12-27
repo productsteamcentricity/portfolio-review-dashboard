@@ -118,7 +118,16 @@ type Kinded = { kind: string; testIds: readonly string[] };
 export const topicOf = (i: Kinded): number => (i.kind === 'overall' ? 0 : i.kind === 'nothing' || i.kind === 'confirm' ? 8 : ORDER[i.testIds[0] ?? ''] ?? 7);
 export const inDeckOrder = <T extends Kinded>(items: readonly T[]): T[] => items.map((x, i) => ({ x, i })).sort((a, b) => topicOf(a.x) - topicOf(b.x) || a.i - b.i).map(({ x }) => x);
 
-/** The analyst's state with the default ticks beyond MOST_BULLETS taken off: a second finding of one kind first, then the strengths
+/** The items no rule worded (a figure missing, a sentence `checked` refused, a sentence said already): the engine's own sentence stays
+ * on the page for the analyst, but is not put on the slide unless he ticks it. A run that was not worded has none. */
+function unworded(r: Ran, st: CioState): string[] {
+  const said = saidBy.get(r.run);
+  if (!said) return [];
+  return (cioPage1VM(r, { ...st, ticks: {} })?.sections ?? []).flatMap((s) => s.items)
+    .filter((i) => i.inDeck && i.edit === null && (i.kind === 'overall' || i.kind === 'attention' || i.kind === 'right') && !said.has(i.generated)).map((i) => i.key);
+}
+
+/** The analyst's state with the default ticks of the items no rule worded taken off, and those beyond MOST_BULLETS: a second finding of one kind first, then the strengths
  * ranked last, then the findings ranked last. A tick the analyst set himself always stands. */
 export function capped(r: CioRun | null, st: CioState): CioState {
   if (!r || 'why' in r) return st;
@@ -131,9 +140,10 @@ export function capped(r: CioRun | null, st: CioState): CioState {
 }
 const cappedMemo = new WeakMap<CioState, { run: InsightRun; out: CioState }>();
 function cappedOf(r: Ran, st: CioState): CioState {
-  const on = (cioPage1VM(r, { ...st, ticks: {} })?.sections ?? []).flatMap((s) => s.items).filter((i) => i.inDeck);
+  const raw = new Set(unworded(r, st));
+  const on = (cioPage1VM(r, { ...st, ticks: {} })?.sections ?? []).flatMap((s) => s.items).filter((i) => i.inDeck && !raw.has(i.key));
   let over = on.length - MOST_BULLETS;
-  if (over <= 0) return st;
+  if (over <= 0 && raw.size === 0) return st;
   const open = on.filter((i) => i.kind !== 'overall');
   const kinds = new Set<string>();
   const cost = open.map((i, n) => {
@@ -143,7 +153,7 @@ function cappedOf(r: Ran, st: CioState): CioState {
     kinds.add(k);
     return { key: i.key, rank: (again ? 0 : i.kind === 'right' ? 1 : 2) * 1000 - n };
   }).sort((a, b) => a.rank - b.rank);
-  const off: Record<string, boolean> = {};
+  const off: Record<string, boolean> = Object.fromEntries([...raw].map((k) => [k, false]));
   for (const c of cost) { if (over <= 0) break; off[c.key] = false; over--; }
   return { ...st, ticks: { ...off, ...st.ticks } };
 }

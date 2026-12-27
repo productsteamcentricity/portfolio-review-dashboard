@@ -31,6 +31,7 @@ import type { H1Figures } from '../insights/tests/cio-h1.ts';
 import type { H2CFigures } from '../insights/tests/cio-h2c.ts';
 import type { X1Figures } from '../insights/tests/cio-x1.ts';
 import { categoryName } from '../insights/language/format.ts';
+import { deckPct } from '../exports/pptx/deck-format.ts';
 import { plainReading } from '../exports/pptx/deck-notes.ts';
 import { displayRounded } from '../views/format.ts';
 import { PART2_DEFAULTS } from '../insights/defaults.ts';
@@ -201,13 +202,14 @@ const houseRule: Rule = (f, _all, s) => {
   return `${said.count(x.over.length, 'count', true)} fund houses hold ${said.pct(total, 'houses above the cap')} of the fund money between them. ${joinList(more > 0 ? [...names, `${said.count(more, 'count')} more`] : names)} are each above the cap of ${cap} for one house. A change of team or of style at ${x.over.length === 2 ? 'either' : 'any of them'} would reach a large part of the portfolio at once. We would direct new money to other houses, and bring these down in steps that respect tax and exit load.`;
 };
 
-/** The sentence a finding folded into another item leaves there. */
-export function foldedText(f: InsightFinding, s: Scene): string | null {
+/** The sentence a finding folded into another item leaves there; `main`: that item's own text, whose figures are not said again. */
+export function foldedText(f: InsightFinding, s: Scene, main = ''): string | null {
   if (f.testId === 'CIO-B5') {
     const x = figures<B5Figures>(f);
     const top = x.largestNonLiquid ?? x.largest;
     if (top.pct <= x.limitPct) return null;
-    return `${s.said.fund(top.label)} alone is ${s.said.pct(top.pct, 'line share')} of the portfolio, above the ${s.said.limit(x.limitPct, 'limit')} limit for one ${x.topIsFund ? 'scheme' : 'holding'}.`;
+    if (main.includes(`${deckPct(top.pct)} of the portfolio`)) return `At that size it is above the ${s.said.limit(x.limitPct, 'limit')} limit for one ${x.topIsFund ? 'scheme' : 'holding'}.`;
+    return `${x.topIsFund ? s.said.fund(top.label) : s.said.company(top.label)} alone is ${s.said.pct(top.pct, 'line share')} of the portfolio, above the ${s.said.limit(x.limitPct, 'limit')} limit for one ${x.topIsFund ? 'scheme' : 'holding'}.`;
   }
   if (f.testId === 'CIO-X1') {
     const x = figures<X1Figures>(f);
@@ -324,7 +326,7 @@ const RULES: Readonly<Record<string, Rule>> = {
       const x = figures<B1PositiveFigures>(f);
       if (!x.largest) return null;
       said.rests('sector');
-      return `No single company can do serious harm. ${said.company(x.largest.label)} is the largest across shares and funds, and it is inside the limit of ${said.limit(x.limitPct, 'limit')} of the equity for one stock. We would keep it so by counting what the funds hold before buying any share directly.`;
+      return `No single company can do serious harm. ${said.company(x.largest.label)} is the largest across shares and funds, and it is inside the limit of ${said.limit(x.limitPct, 'limit')} of the equity for one stock. We would keep it so by counting what the funds hold before adding any share directly.`;
     }
     const x = figures<B1Figures>(f);
     const name = said.company(x.company.label);
@@ -361,7 +363,8 @@ const RULES: Readonly<Record<string, Rule>> = {
     }
     const top = x.largest;
     const b1 = byTest(all, 'CIO-B1');
-    const share = b1 && top ? `, ${said.pct(figures<B1Figures>(b1).shareOfBook * 100, 'company')} of the portfolio once its debt is added` : '';
+    // without its debt the company's share is the one of the equity the Snapshot gives
+    const share = b1 && top && figures<B1Figures>(b1).viaDebtCr > 0.005 ? `, ${said.pct(figures<B1Figures>(b1).shareOfBook * 100, 'company')} of the portfolio once its debt is added` : '';
     return text(
       `${x.shareOfDirect > 0.995 ? 'Every rupee' : said.pct(x.shareOfDirect * 100, 'direct shares')} of the direct shares is in a company the funds already own.`,
       `That is ${said.money(x.overlappedCr, 'direct shares')} in ${said.count(x.overlappedCompanies, 'count')} ${plural(x.overlappedCompanies, 'company', 'companies')}.`,
@@ -396,13 +399,23 @@ const RULES: Readonly<Record<string, Rule>> = {
   'CIO-D1P': (f, _all, s) => {
     const x = figures<D1PFigures>(f);
     const { said } = s;
-    if (x.laggardsCr > 0) return null;
     // the finding reads a gap of its own size as level; a client reads the Performance slide, so a fund that prints behind on two
     // periods contradicts it. And the item on the funds' standing against their peers says the same thing.
-    const trails = s.facts.funds.some((q) => q.passive !== true && TENORS.filter((t) => (s.regularGap(q.key, t) ?? 0) > 0).length > 1);
-    if (trails || s.onPage.has('CIO-D2')) return LEFT_OFF;
+    const trailing = s.facts.funds.filter((q) => q.passive !== true && TENORS.filter((t) => (s.regularGap(q.key, t) ?? 0) > 0).length > 1);
+    if (s.onPage.has('CIO-D2')) return LEFT_OFF;
+    if (x.laggardsCr > 0) {
+      // the funds behind hold under a twentieth of the money: said while the slide prints the same funds, and CIO-D1 does not name them
+      const compared = s.facts.funds.some((q) => TENORS.some((t) => s.regularGap(q.key, t) !== null));
+      const cr = trailing.reduce((t, q) => t + s.facts.holdings.filter((h) => h.fundKey === q.key).reduce((u, h) => u + (val<number>(h.valueCr) ?? 0), 0), 0);
+      if (s.onPage.has('CIO-D1') || x.laggardsCr < 0.005 || (compared && Math.abs(cr - x.laggardsCr) > 0.005)) return LEFT_OFF;
+      const periods = 'on more than one of the one, three and five year periods';
+      const who = trailing.length === 1 ? `Only ${said.fund(trailing[0]!.label)} is behind ${periods}, and it holds` : trailing.length === 2 ? `Only ${joinList(trailing.map((q) => said.fund(q.label)))} are behind ${periods}, and they hold` : `Funds behind ${periods} hold`;
+      return `Little of the fund money trails its benchmark. ${who} ${said.money(x.laggardsCr, 'funds behind their benchmarks')}, ${said.pct(x.shareOfFunds * 100, 'funds behind their benchmarks')} of the ${said.money(x.fundsWithReturnsCr, 'funds compared')} that could be compared. We would ask for the reason there, and look first at the mix of assets and the size of each holding.`;
+    }
+    if (trailing.length > 0) return LEFT_OFF;
     said.rests('gap to benchmark');
-    return `The active funds are keeping up with their benchmarks. None of the ${said.count(x.fundsWithReturns, 'count')} that could be compared (${said.money(x.fundsWithReturnsCr, 'funds compared')}) trails on more than one of the one, three and five year periods. The mix of assets and the size of each holding deserve the attention first.`;
+    const n = said.count(x.fundsWithReturns, 'count'), cr = said.money(x.fundsWithReturnsCr, 'funds compared');
+    return `The active funds are keeping up with their benchmarks. ${x.fundsWithReturns === 1 ? `Only ${n} could be compared (${cr}), and it does not trail` : `${x.fundsWithReturns === 2 ? 'Neither' : 'None'} of the ${n} that could be compared (${cr}) trails`} on more than one of the one, three and five year periods. The mix of assets and the size of each holding deserve the attention first.`;
   },
   'CIO-D2': (f, _all, s) => {
     const x = figures<D2Figures>(f);
@@ -528,7 +541,7 @@ export function itemText(parent: InsightFinding, folded: readonly InsightFinding
   if (!rule) return null;
   const main = rule(parent, parent.children && parent.children.length > 0 ? parent.children : [parent], s);
   if (main === null || main === LEFT_OFF) return main;
-  const extra = folded.map((f) => foldedText(f, s)).filter((x): x is string => x !== null && !main.includes(x));
+  const extra = folded.map((f) => foldedText(f, s, main)).filter((x): x is string => x !== null && !main.includes(x));
   if (extra.length === 0) return main;
   // a folded finding goes in before the last sentence, which says what we would do
   const at = main.lastIndexOf('. We would ');

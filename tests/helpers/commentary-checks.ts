@@ -3,6 +3,7 @@
 //   - figureFaults: every figure of an observation is on a slide of its source, in the row that carries the name it is said of, or is
 //     worked out again here from the slides or the review's holdings (never with the code that wrote the sentence);
 //   - snapshotFaults: the same for a line of the Review Snapshot, whose every figure is printed by the slide of its label;
+//   - limitFaults: a limit is the one of the risk profile chosen, else the framework's own, for the thing the sentence says it limits;
 //   - claimFaults: a sentence that says no fund trails, or names the largest issuer, against what the Performance and Debt slides print;
 //   - adviceFaults: no two sentences of a deck give opposite advice on one fund, fund house or an unnamed "one";
 //   - repeatFaults: no figure is said of one subject on two slides, whatever the words.
@@ -12,7 +13,7 @@ import { chartDetail, type Slide } from './slide-inventory.ts';
 import { cioWordedRunOfState } from '../../app/src/ui/store.ts';
 import { saidOf } from '../../app/src/commentary/page1.ts';
 import { SOURCES, type Source } from '../../app/src/commentary/sources.ts';
-import type { PortfolioFacts } from '../../app/src/insights/facts.ts';
+import type { IpsLimits, PortfolioFacts } from '../../app/src/insights/facts.ts';
 import type { InsightFinding } from '../../app/src/insights/finding.ts';
 import { fundName } from '../../app/src/insights/language/format.ts';
 
@@ -143,6 +144,19 @@ const WORK: Readonly<Record<string, Work>> = {
 const FIGURE = /\u20b9[\d,.]*\d(?: (?:Cr|L))?|\d[\d,]*(?:\.\d+)?(?:%| bps)|\d[\d,]*\.\d+/g;
 export const figuresIn = (t: string): string[] => t.match(FIGURE) ?? [];
 
+/** The limit each phrase speaks of: the one of the risk profile chosen, else the framework's own. */
+const LIMITS: ReadonlyArray<readonly [RegExp, (p: IpsLimits | null) => number]> = [
+  [/cap of ([\d.]+)% (?:for one house|of the mutual fund book)/g, (p) => p?.singleAmcPct ?? 20],
+  [/limit of ([\d.]+)% (?:for one issuer|\(one issuer\))|of the debt against a limit of ([\d.]+)%|too much of the debt\..*?against a limit of ([\d.]+)%/g, (p) => p?.singleIssuerDebtPct ?? 15],
+  [/limit of ([\d.]+)% (?:of the equity )?for one stock/g, (p) => p?.singleStockPct ?? 10],
+  [/one scheme\..*?against a limit of ([\d.]+)%|above the ([\d.]+)% limit for one scheme/g, (p) => p?.singleSchemePct ?? 10],
+  [/(?:limit of|over the) ([\d.]+)%(?: for one sector|, and \u20b9| of the equity allowed)/g, (p) => p?.singleSectorEquityPct ?? 35],
+];
+export const limitFaults = (text: string, c: Ctx): string[] => LIMITS.flatMap(([re, of]) => [...text.matchAll(re)].flatMap((m) => {
+  const said = Number(m.slice(1).find((x) => x !== undefined)), own = of(v<IpsLimits>(c.facts.detail?.profile));
+  return said === own ? [] : [`${said}% is said as a limit of ${own}%: "${m[0].slice(-60)}"`];
+}));
+
 /** What is wrong with the figures of an observation, or nothing. `facts`: its figures and names in the order they are said. */
 export function figureFaults(text: string, facts: readonly Fact[], c: Ctx): string[] {
   const bad: string[] = [];
@@ -168,7 +182,8 @@ export function figureFaults(text: string, facts: readonly Fact[], c: Ctx): stri
       const name = (here[here.length - 1] ?? after[0] ?? before[before.length - 1] ?? names[0])?.text ?? '';
       if (work) return work(f.text, name, c, said);
       const rows = c.rows.filter((r) => src.slides.includes(r.slide));
-      if (f.source === 'stock counts') return rows.some((r) => r.text.replace(/,/g, '').includes(f.text.replace(/,/g, '')));
+      // each count stands over its own label: the companies are the unique stocks, the positions all of them
+      if (f.source === 'stock counts') return rows.some((r) => r.text.replace(/,/g, '').includes(`${f.text.replace(/,/g, '')}\nTotal ${said.slice(i + f.text.length).startsWith(' companies') ? 'Unique ' : ''}Number`));
       const label = f.source === 'debt value' ? 'Debt' : f.source === 'class counting hybrids' ? said.slice(0, i).match(/\b(equity|debt|hybrid|commodity)\b/gi)?.pop() ?? '' : name;
       return rows.some((r) => (r.text.split(' | ').some((x) => plain(x) === plain(label)) || (f.source === 'class counting hybrids' && r.text.toLowerCase().includes(label.toLowerCase()))) && holds(r.text, f.text));
     });
@@ -207,6 +222,7 @@ export function snapshotFaults(line: string, c: Ctx): string[] {
       if (Math.abs(most - numbers(f)[0]!) > 0.005) bad.push(`${label} ${f} is not the highest of the matrix (${most})`);
       continue;
     }
+    if (label === 'Value and gain.' && f.startsWith('\u20b9') && f === figuresIn(rest)[0] && !near(f, total(c), 'cr')) bad.push(`${label} ${f} is not the value of the portfolio`);
     if (label === 'Value and gain.' && f.endsWith('%')) {
       const cost = c.facts.holdings.reduce((t, h) => t + (v<number>(c.facts.detail?.holdings[h.id]?.returns.investedCr) ?? NaN), 0);
       if (!near(f, Math.abs(total(c) / cost - 1) * 100, 'pct')) bad.push(`${label} ${f} is not the gain over the cost`);
@@ -225,7 +241,7 @@ export function snapshotFaults(line: string, c: Ctx): string[] {
 export function claimFaults(texts: readonly { at: string; text: string }[], c: Ctx): string[] {
   const bad: string[] = [];
   for (const { at, text } of texts) {
-    if (/None of the [\w-]+ (?:active funds )?that could be compared.*? trails|trails (?:its|their) benchmarks? on (?:none|no more than one)/i.test(text)) {
+    if (/does not trail on more than one|(?:None|Neither) of the [\w-]+ (?:active funds )?that could be compared.*? trails|trails (?:its|their) benchmarks? on (?:none|no more than one)|\b(?:every|all|each)\b[^.]*\bfunds?\b[^.]*\b(?:kept|keeps?|keeping) (?:up|pace) with (?:its|their) benchmark/i.test(text)) {
       for (const f of c.facts.funds) {
         if (f.passive === true) continue;
         const name = fundName(f.label);
@@ -249,7 +265,7 @@ export function claimFaults(texts: readonly { at: string; text: string }[], c: C
 // ---- advice
 
 export type Said1 = { at: string; text: string };
-const MORE = /(?:give|send|direct|place|put|move)s? (?:any )?new money (?:for equity )?(?:to|in|into) ([^.;]+)|(?:raise|add to|build up|top up|let) ([^.;]+)|\bdirect new money (there)|new money placed with ([^.;]+?) would/gi;
+const MORE = /(?:give|send|direct|place|put|move)s? (?:any )?new money (?:for equity )?(?:to|in|into) ([^.;]+)|(?:raise|add to|build up|top up|let|buy more of|increase(?: the holding (?:of|in))?) ([^.;]+)|\bdirect new money (there)|new money placed with ([^.;]+?) would/gi;
 const LESS = /(?:stop adding to|bring|lower|reduce|exit|trim|sell|let) ([^.;]+?)(?= down| go\b| over| only|[.;,]|$| would| by )/gi;
 const NOT_MORE = /(?:before adding(?: to)?|without adding(?: to)?|stop adding(?: to)?|before adding any more)/i;
 const OTHERS = /\bother (?:houses|fund houses)\b/i;

@@ -12,8 +12,10 @@ A rules layer, `app/src/commentary/`; there is no language model in the product.
 
 - `say.ts`: every figure a sentence prints goes through one formatter and is kept in a list. A sentence that holds a number not on that
   list, a word of the program, a dash, a difference in points, or a word of the no-advice guard (`ADVICE_WORDS`) is not printed.
-- `observations.ts`: one rule per finding of page 1 of the CIO pages. A rule whose figure is missing writes nothing; the engine's own
-  sentence then stands, in the deck's number style.
+- `observations.ts`: one rule per finding of page 1 of the CIO pages. A rule whose figure is missing writes nothing.
+- An item no rule has worded (a figure missing, a sentence refused, a sentence said already) keeps the engine's sentence on the screen's
+  page and in the workbook, and is not ticked for the slide: the analyst may tick it or write his own. So the slide never prints the
+  engine's raw sentence by itself, and nothing disappears unseen. That a rule's sentence is never refused for its words is held by a test.
 - `page1.ts`: the page with those sentences. The findings, their order in the engine, their keys and an analyst's edits are untouched;
   the screen, the workbook and the slide print the same words. The engine's own run is not changed (`ui/store.ts cioRunOfState`), so its
   tests against the current page stand; the new dashboard shows `cioWordedRunOfState`. An analyst's own words are never reworded.
@@ -100,12 +102,23 @@ keeps its statuses. `tests/acceptance/ac-03-review-only.test.ts` follows the bri
 - `tests/acceptance/deck-commentary.test.ts`: those checks over eight decks, and each of them failing on broken sentences (a swapped pair, a
   cost of every fund said of six, two wrong figures beside a right one); no sentence is said twice; the words, the dates, the coverage note.
 - `tests/unit/commentary/commentary.test.ts`: the formatter, the refusal, the observations of eight synthetic books against sums by hand.
+- `tests/unit/commentary/every-rule.test.ts`: every rule, for a strength and for a finding, in every branch, with invented figures that satisfy
+  it, passes the word rules; no literal of a rule holds a banned word; a rule without a case here fails the test.
+- `tests/acceptance/deck-commentary-books.test.ts`, `deck-commentary-no-cost.test.ts`: a spread of synthetic books of 4 to 40 holdings
+  (`tests/helpers/varied-books.ts`) with and without a risk profile, the MF Screener pack and the cost data, and the rebalancing deck built
+  first in its process: no bullet in the engine's words, none refused, no figure twice (except where Fund Quality and Risk or Debt Details
+  repeats it in the engine's own finding: a follow-up), no opposite advice, every limit the profile's.
 - `tests/acceptance/deck-client-ready.test.ts`: the expected gaps are 6 (30 before this record's base, 19 after batch 5); object ceilings lowered (C-07 63 to 7, C-44 15 to 7, C-46 to
   C-49 by one).
 - `tests/parity/insights.parity.test.ts`: the insight lines hold the current page's figures and names; the words are no longer its.
 
 ## Follow-ups
 
+- On other books than the eight named ones a company's, a fund's or the debt's figure of Portfolio Observations can stand in an engine
+  finding of C-46 or C-48 too, a stock's gap on C-07 in one of C-46, and, when the file names no fund house for some funds, a house's
+  share on C-07 in the line of C-11.
+- The checks do not hold a count in words ("six funds") against its source, nor work out again the share of the gain, the value of a
+  group of funds, a sector's distance above its limit and the weighted cost on books other than the eight.
 - The engine's sentences on C-46 to C-49 keep one-decimal percentages, except the share of the equity fund money. KI-582.
 - `components/C-07-review-snapshot.ts` draws no deck any more, but the insights bundle of the current page is built through it
   (`legacy-entry.ts` reaches `C-14-swot.ts`, which reads its title): removing it, or moving that constant, changes the bundle's bytes.

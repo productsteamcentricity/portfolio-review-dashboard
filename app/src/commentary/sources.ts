@@ -48,6 +48,7 @@ export const SOURCES = {
   'gap to benchmark': derived('the fund\'s return and its benchmark\'s, both as printed, one less the other', PERFORMANCE),
   'funds ahead': derived('the funds ahead of their peers, over the equity funds', QUALITY, 'C-19'),
   'funds behind': derived('the funds behind their peers, added', QUALITY, 'C-19'),
+  'funds behind their benchmarks': derived('the funds that print behind on two periods or more, added', PERFORMANCE),
   'funds compared': derived('the active funds with a benchmark, added', PERFORMANCE),
   'high grade': derived('the high-grade ratings over the credit', DEBT),
   'issuer': printed(DEBT),

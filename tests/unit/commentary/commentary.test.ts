@@ -12,6 +12,7 @@ import { observationBullets } from '../../../app/src/commentary/slide.ts';
 import { snapshotFacts, type SnapshotSources } from '../../../app/src/commentary/snapshot.ts';
 import { deckAmcInsight, deckEquityInsight } from '../../../app/src/commentary/insight-lines.ts';
 import { directNames, sayDirect } from '../../../app/src/commentary/direct-plan.ts';
+import { cioPage1VM } from '../../../app/src/views/cio-pages-vm.ts';
 import { runInsights } from '../../../app/src/insights/index.ts';
 import type { B5Figures } from '../../../app/src/insights/tests/cio-b5.ts';
 import type { PortfolioFacts } from '../../../app/src/insights/facts.ts';
@@ -159,7 +160,7 @@ describe('claims a printed figure can contradict', () => {
   const d1p = { testId: 'CIO-D1P', severity: 'positive', figures: { laggardsCr: 0, fundsWithReturns: 2, fundsWithReturnsCr: 10 } } as never;
   const facts = { ...r.facts, funds: [{ key: 'A', label: 'Sample A Fund', passive: false }, { key: 'I', label: 'Sample Index Fund', passive: true }] } as unknown as PortfolioFacts;
   test('no fund trails: said only while none prints behind on two periods, and never beside the funds\' standing against their peers', () => {
-    assert.match(itemText(d1p, [], sceneOf(facts)) as string, /^The active funds are keeping up with their benchmarks\. None of the two that could be compared/);
+    assert.match(itemText(d1p, [], sceneOf(facts)) as string, /^The active funds are keeping up with their benchmarks\. Neither of the two that could be compared/);
     assert.equal(itemText(d1p, [], sceneOf(facts, { regularGap: (k, t) => (k === 'A' && t !== '1Y' ? 0.05 : null) })), LEFT_OFF);
     assert.match(itemText(d1p, [], sceneOf(facts, { regularGap: (k) => (k === 'I' ? 0.4 : null) })) as string, /keeping up/, 'an index fund is not judged');
     assert.equal(itemText(d1p, [], sceneOf(facts, { onPage: new Set(['CIO-D2']) })), LEFT_OFF);
@@ -233,6 +234,21 @@ describe('which bullets, and in what order', () => {
     if (first) assert.equal(capped(r, { ...st, ticks: { [first]: true } }).ticks[first], true);
     assert.equal(capped(null, st), st);
     assert.equal(MOST_BULLETS, 8);
+  });
+  test('an item no rule could word stays on the page in the engine\'s words and is not put on the slide, unless the analyst ticks or edits it', () => {
+    const r = ran[2]!;
+    // the class of one holding is not known: the shape of the portfolio cannot be said
+    const facts = { ...r.facts, holdings: r.facts.holdings.map((h, i) => (i === 0 ? { ...h, assetClass: null } : h)) } as unknown as PortfolioFacts;
+    const w = wordedRun({ facts, run: { ...r.run } } as never, null) as { run: typeof r.run };
+    const text = w.run.text.page1!.sections[0]!.items[0]!.text;
+    assert.equal(text, tidy(r.run.text.page1!.sections[0]!.items[0]!.text, 'crore'));
+    const st = { ticks: {}, edits: {}, analyst: {} } as unknown as Parameters<typeof capped>[1];
+    const over = (x: typeof st) => cioPage1VM(w as never, capped(w as never, x))!.sections.flatMap((s) => s.items).find((i) => i.kind === 'overall')!;
+    const one = over(st);
+    assert.deepEqual([one.text, one.inDeck], [text, false]);
+    assert.equal(over({ ...st, ticks: { [one.key]: true } }).inDeck, true, 'his tick stands');
+    assert.equal(over({ ...st, edits: { [one.key]: { text: 'His own words.', editedAt: 'x', fingerprint: one.fingerprint } } } as never).inDeck, true, 'his words are his');
+    assert.equal(cioPage1VM(r, capped(r, st))!.sections[0]!.items[0]!.inDeck, true, 'a run that was not worded is left as it is');
   });
   test('a bullet names a slide only when the deck has it, and never under an analyst\'s own words', () => {
     const item = { key: 'k', kind: 'attention', testIds: ['CIO-B4'], text: 'A text.', inDeck: true, edit: null, edited: false };
