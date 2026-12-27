@@ -36,3 +36,17 @@ test('runLive waits for the work the page scheduled: no timer of the page outliv
     assert.equal(g.scrollTo, before);
   } finally { g.setTimeout = own; }
 });
+
+test('a page timer that never ends does not hold the run for ever: it stops by name (V-226 F9)', async () => {
+  const g = globalThis as Any;
+  const own = g.setTimeout;
+  // the page's scroll comes back only after a minute
+  g.setTimeout = (f: (...a: unknown[]) => void, ms?: number, ...a: unknown[]) => own(f, ms === 120 ? 60_000 : ms, ...a);
+  const wrapped = g.setTimeout, before = g.document;
+  try {
+    const base = bookBytes(loadSheetJS(), [bookRow({ name: 'Aditya Birla SL Large Cap Fund-Reg(G)', asset: 'Equity', product: 'Mutual Funds', cat: 'Large Cap Fund', mv: 1e9, folio: 'W266-1' })]);
+    await assert.rejects(runLive({ id: 'w266', base, asOn: { text: '30 Nov 2026', day: ymdToDay(2026, 11, 30)! as number }, family: 'Sample Family', plan: [], timerCapMs: 200 }), /a timer of the page was still waiting after 200 ms \(book w266\)/);
+    assert.equal(g.setTimeout, wrapped, 'the timers are handed back as they were');
+    assert.equal(g.document, before);
+  } finally { g.setTimeout = own; }
+});

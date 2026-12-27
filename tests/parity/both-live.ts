@@ -5,6 +5,7 @@
 // copied by hand; the script is read from index.html and one line is added in memory, before its last line, that hands the
 // page's own functions to the test. Test code only: synthetic books.
 
+import { clearTimeout as clearOwnTimer, setTimeout as ownTimer } from 'node:timers';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -26,7 +27,9 @@ export type PlanRow = {
 };
 export type BookInput = { id: string; base: Uint8Array; irr?: Uint8Array | null; asOn: { text: string; day: number }; family: string; plan?: readonly PlanRow[];
   /** W-251: the page's saved settings before it loads (localStorage keys, e.g. cost_overrides, the analyst's ratios). */
-  storage?: Readonly<Record<string, string>> };
+  storage?: Readonly<Record<string, string>>;
+  /** V-226 F9: how long a run waits for the page's timers (30 s). */
+  timerCapMs?: number };
 export type LiveRun = { deck: Uint8Array; book: Uint8Array; model: Any; html: Record<string, string>; errors: string[] };
 
 type El = Record<string, Any>;
@@ -85,6 +88,8 @@ const HOOK = `
 let script: vm.Script | null = null;
 let host: Any = null;
 
+const cap30 = (b: BookInput): number => b.timerCapMs ?? 30_000;
+
 /** Loads a book into the live page and takes its deck and its workbook. */
 export async function runLive(b: BookInput): Promise<LiveRun> {
   const g = globalThis as Any;
@@ -139,9 +144,18 @@ export async function runLive(b: BookInput): Promise<LiveRun> {
     const out = XLSX.write(E.buildXLSX(model, XLSX), { type: 'array', bookType: 'xlsx', cellStyles: true });
     return { deck, book: new Uint8Array(out), model, html: { ...html }, errors };
   } finally {
-    if (waiting.size > 0) await new Promise<void>((done) => { quiet = done; });
+    // a timer of the page that sets itself again for ever would hold the run without a word: it ends after 30 s, by name.
+    // The cap is this harness's timer, not the page's: it goes past the global setTimeout, which a test may be watching
+    let endless = false;
+    if (waiting.size > 0) {
+      await new Promise<void>((done) => {
+        const cap = ownTimer(() => { endless = true; for (const t of waiting) keep.clearTimeout.call(g, t); waiting.clear(); done(); }, cap30(b));
+        quiet = () => { clearOwnTimer(cap); done(); };
+      });
+    }
     g.setTimeout = keep.setTimeout; g.clearTimeout = keep.clearTimeout;
     g.document = keep.document; g.Chart = keep.Chart; g.console = keep.console; g.scrollTo = keep.scrollTo;
+    if (endless) throw new Error(`runLive: a timer of the page was still waiting after ${cap30(b)} ms (book ${b.id})`);
   }
 }
 

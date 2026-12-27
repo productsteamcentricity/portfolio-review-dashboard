@@ -141,7 +141,7 @@ describe('W-108c: a Direct-plan holding is read at its Direct figures (store lev
     assert.deepEqual([v(two!.total.metrics.r3y), v(two!.total.metrics.r5y)], [6, 7]);
   });
 
-  test('W5b (only the Direct Liquid plan, no Direct record): PERF-06 is not evaluated; C-07 says could not be assessed; no 6.90% under the Direct name', async () => {
+  test('W5b (only the Direct Liquid plan, no Direct record): PERF-06 is not evaluated; no slide says so (CR-0041); no 6.90% under the Direct name', async () => {
     const L = await load({ rows: FAM.W5b });
     for (const [k] of L.scopes) {
       assert.deepEqual(L.perf06(k), [], k);
@@ -150,7 +150,7 @@ describe('W-108c: a Direct-plan holding is read at its Direct figures (store lev
     const q = L.quants(L.scopes[0]![1], 'family');
     assert.deepEqual(q.funds.map((f) => [f.name, f.key, f.r['1Y'].kind]), [[ALD, `direct-no-record:${ALR}`, 'missing']]);
     const out = await L.files();
-    assert.ok(out.deck.some((t) => t.startsWith(NO_COMPARE)), 'the C-07 row');
+    assert.ok(!out.deck.some((t) => /could not be assessed/.test(t)), 'no line without a figure');
     assert.ok(!out.deck.some((t) => t.includes(`${ALD} lags`) || t.includes(`Evidence: ${OLD_ALD}`)), 'no finding on the Regular figure under the Direct name');
     assert.ok(!out.book.includes(OLD_ALD), 'the workbook\'s Observations sheet has no such row');
   });

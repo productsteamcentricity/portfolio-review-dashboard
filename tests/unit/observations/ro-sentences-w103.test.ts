@@ -21,6 +21,7 @@ import { observationsVM, type ObservationEdit } from '../../../app/src/views/obs
 import { deckTextOf, renderC13 } from '../../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
 import { c07Facts, partsText, renderC07 } from '../../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
+import { deckWords } from '../../../app/src/commentary/observations.ts'; // CR-0041: the sheet's Slide Text is in the slide's words
 import { OBSERVATIONS_HEADERS, observationsSheet } from '../../../app/src/exports/xlsx/sheets/observations.ts';
 import { figure } from '../../helpers/observation-example-rule.ts';
 import { deckOf, MARKER } from '../../exports/pptx/sheet-deck.ts';
@@ -146,11 +147,11 @@ describe('W-103 PERF-07 in Review Only: "comfortably" and the smaller-cheques cl
     assert.deepEqual(card!.parts.map((p) => [p.label, p.text]), [['Evidence', P7_EV], ['Diagnosis', P7_SENT]]);
     assert.equal(partsText(card!), `Diagnosis: ${P7_SENT} Evidence: ${P7_EV}`);
     assert.deepEqual(deckTextOf(card!), { text: P7_RO, edited: false, setAside: null });
-    assert.equal(sheetRows(ro)[0]![OBSERVATIONS_HEADERS.slide], P7_RO);
+    assert.equal(sheetRows(ro)[0]![OBSERVATIONS_HEADERS.slide], deckWords(P7_RO));
     const rb = compose(perf07M(ONE_WEAK), 'RB');
     assert.deepEqual(rb.shown.map((x) => x.text?.full), [P7_RB]);
     assert.ok(P7_RB.includes('comfortably') && P7_RB.includes('smaller cheques'));
-    assert.equal(sheetRows(rb)[0]![OBSERVATIONS_HEADERS.slide], P7_RB);
+    assert.equal(sheetRows(rb)[0]![OBSERVATIONS_HEADERS.slide], deckWords(P7_RB));
   });
 
   test('two weak funds: RO "Alpha Fund and Gamma Fund lag ... that Beta Fund beat."', () => {

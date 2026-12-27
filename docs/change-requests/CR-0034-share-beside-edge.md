@@ -28,8 +28,12 @@ No category target is loaded, so the category table shows only with an analyst's
 - **The IPS table's functions,** the 22 percent bands of the new dashboard's profiles, 3,960,088 shares: no difference.
 - **The allocation item,** six bands, 2,268,024 shares: no verdict differs. The sentence differs on 72,781: 72,747 lie up to 0.05
   points beyond an edge (7,215 of them up to 0.005), the reach of a one-decimal print, and 34 are on an edge by the verdict.
+  With an analyst's own edge of two decimals the reach is up to 0.10 points (12.15007% against 12.25%), as the edge itself is
+  printed at one decimal (review V-226 F7).
 - **The sector sentence,** five limits, 1,249,975 shares above them: 25,511 differ, all up to 0.05 points above the limit.
-- **The category table,** five ranges, 945,020 shares: 5,150 rows differ, all within 0.005 points beyond an edge.
+- **The category table,** five ranges, 945,020 shares: 5,150 rows differ, all within 0.005 points beyond an edge. That holds for
+  ranges of up to two decimals. With three or more, a row can also go from Outside range to Within, up to 0.0017 points inside
+  the edge, and from Within to Outside, up to 0.00044 points beyond it; each is a correction (review V-226 F2).
 - **An analyst's own band,** 1,040,026 shares around 13 edges: no verdict differs; beside an edge of up to two decimals no print does.
 - In the two sentences and the category table no share outside its band or limit prints on the edge or inside it.
 

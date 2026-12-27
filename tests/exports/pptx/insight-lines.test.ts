@@ -19,6 +19,13 @@ import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import { newInsights } from '../../parity/insights-compare.ts';
 import { renderC08 } from '../../../app/src/exports/pptx/components/C-08-allocation-slide.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
+import { deckAmcInsight, deckAssetInsight, deckEquityInsight } from '../../../app/src/commentary/insight-lines.ts';
+import { deckInputsOf } from '../../../app/src/ui/store.ts';
+import { deckLookthroughOf } from '../../../app/src/views/deck-picker-vm.ts';
+import { equityVM } from '../../../app/src/views/lookthrough.ts';
+import { screenLookthroughOptions } from '../../../app/src/exports/pptx/screen-deck.ts';
+import { buildAmcVM } from '../../../app/src/views/amc.ts';
+import { profileNameOf } from '../../../app/src/views/profile-choice.ts';
 import { plainInsight } from '../../../app/src/exports/pptx/deck-notes.ts';
 import { typeSize } from '../../../app/src/exports/pptx/chrome.ts';
 import type { PptxPresentation } from '../../../app/src/exports/pptx/pptxgen-types.ts';
@@ -40,13 +47,20 @@ function familyA(mode: 'RO' | 'RB' = 'RO'): { store: Store; w: NodeWiring } {
 const overlaps = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): boolean =>
   a.x < b.x + b.w - 0.01 && b.x < a.x + a.w - 0.01 && a.y < b.y + b.h - 0.01 && b.y < a.y + a.h - 0.01;
 
-test('W-187: family-a deck: one insight on C-08, C-11 and C-15, the view-models\' sentence, over no table, at its own sizes', async () => {
+test('W-187: family-a deck: one insight on C-08, C-11 and C-15, the deck\'s sentence without a figure, over no table, at its own sizes', async () => {
   const { store, w } = familyA();
   tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
   const out = await store.exportFrameDeck({ kind: 'full' });
   assert.ok(out.kind === 'deck');
   const slides: Slide[] = (await slideInventory(w.last.pptx!.bytes, lib.JSZip)).slides;
-  const want = newInsights(store, 'RO');
+  const inp = deckInputsOf(store.get())!, x = deckLookthroughOf(inp, 'family')!, eq = equityVM(x, screenLookthroughOptions(inp));
+  // CR-0041: the Review Snapshot states the shares; the line says what they mean
+  const want = {
+    asset: deckAssetInsight(inp.overview, eq, profileNameOf(store.get().ipsProfile)),
+    amc: deckAmcInsight(x.amc, buildAmcVM({ amc: x.amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }), 'RO'),
+    equity: deckEquityInsight(eq, x.equity.sectorTop3.keys[0] ?? null),
+  };
+  for (const s of Object.values(want)) assert.doesNotMatch(s!, /\d%|\d\.\d|\u20b9/);
   // CR-0038: one rounded box, without the markers of the screen; C-17's sentence is its footnote, on the funds the slide shows.
   const byComp: Record<string, keyof typeof want> = { 'C-08': 'asset', 'C-11': 'amc', 'C-15': 'equity' };
   for (const [comp, kind] of Object.entries(byComp)) {

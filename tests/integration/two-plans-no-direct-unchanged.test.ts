@@ -126,6 +126,8 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // D315: re-pinned again, C-45's footnote alone.
 // CR-0039, merge of main c2a2d665 (CR-0036): re-pinned from the printed values; the figures are CR-0036's, the table slides keep their
 // layout and every other slide is main's, compared slide by slide.
+// CR-0041 re-took the digests that moved: the words of the commentary slides, of the workbook's Portfolio Observations and Observations
+// sheets and of the cost note. No figure moved.
 // CR-0042 (W-265, layout faults seen in PowerPoint): re-pinned from the printed values. The decks move by the slides C-08 to C-11 and C-15
 // to C-18 (layout and words) and, where every slide is ticked, by the second title page C-02, now in no deck; the workbooks by the Audit
 // Log line that carries the deck's size, digest and slides. Compared part by part with main feb5b168 on the deck-scan families and the
@@ -143,7 +145,7 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0043 (W-267, the rebalancing views and the layout follow-ups): re-pinned from the printed values. The decks move by the layout and words
 // of the slides CR-0043 lists; the workbooks by the Audit Log line that carries the deck's size and digest. On the four deck books, compared
 // cell by cell with main d95c44eb, no figure changes value or goes; the added ones are 2Y returns. No section 4 (vm) digest moves.
-const W115A_DECKS = 'b4bb6eb9b72ca740e0cc3282472606c584faecbc8cd4abb4ba9f1b995005d944';
+const W115A_DECKS = '894d0beff782038c85e117768c91c5bfca0b8a609a4f916c11bbb89b573a321c';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
@@ -180,8 +182,8 @@ const W115A_DECKS = 'b4bb6eb9b72ca740e0cc3282472606c584faecbc8cd4abb4ba9f1b99500
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
 // CR-0042 (W-265): re-pinned for the reasons given at W115A_DECKS.
 const TWO_FAMILIES = [
-  'pptx 2500dfe2c16a68f69deee32558413f5227baa582d98584dbf886791942ea02d9 xlsx 44181b3144029b6525b8d1c0d635c2b4cdb7545d995b2807a4a03fd35009cb4b',
-  'pptx 25cf88a116d29c3365c4df1a0ab2e0ba46ce3f44c671451b785f0a9f4db91709 xlsx 5c9a9a6fabfeea6103042e2aa23e94872738c48f23a2f63b922f7f172ee18578',
+  'pptx 33004404fc34b2b4b99658c2c99372f4b9cd517faece3e2069fd699fb56a1069 xlsx 6ed76df1687b1fe953ed3e89843ecf58dccd43eb94f7e3c87529bb0bad43ae59',
+  'pptx 07cd4a67bf648a5b3701f8617a52d09deea062ad6de51a7052c5fd1dbf2cf061 xlsx 4ae065f8c16096c3e985151d567b3fa84fb6fcf5004bb0dacd54dcb0281d9def',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {

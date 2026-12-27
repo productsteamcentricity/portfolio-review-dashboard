@@ -15,7 +15,6 @@ import { BENCH_DATES_DIFFER, portfolioQuants } from '../../app/src/engine/return
 import { parseProductClassRules } from '../../app/src/engine/match/product-class.ts';
 import { buildPerformanceVM, DIRECT_HOLDING_MARKER, DIRECT_HOLDING_NOTE } from '../../app/src/views/performance.ts';
 import { couldNotBeAssessed, couldNotBeAssessedCounted, dateGapCause, R_NO_COMPARE, R_NO_EQUITY } from '../../app/src/exports/pptx/deck-reasons.ts';
-import { directDateGapOf } from '../../app/src/exports/pptx/screen-deck.ts';
 import { STATUS } from '../../app/src/model/status.ts';
 import { refdataBlock } from '../helpers/legacy-engine.ts';
 import { baseWith } from '../helpers/full-review.ts';
@@ -64,8 +63,6 @@ const fundSrc = (s: PerformanceSources): FundReturnSource[] => [{
   plans: { regular: { asOn: s.asOn.MF!, funds: s.MF as never }, direct: { asOn: s.asOn.MF_DIRECT!, funds: s.MF_DIRECT as never } },
 }];
 const perfOf = (H: Holding[], s: PerformanceSources): PerformanceResult => computePerformance(H, s, { fundSources: fundSrc(s) });
-const scopeOf = (H: Holding[]) => ({ basis: { key: 'family', holdingIds: H.map((x) => x.id) } }) as never;
-const gapOf = (H: Holding[], s: PerformanceSources) => directDateGapOf(scopeOf(H), H, perfOf(H, s));
 
 describe('(a) D163 (4)(a): the counted fallback carries its count; the uncounted fallback (D109) is unchanged', () => {
   const r = (id: string) => ({ kind: 'not-evaluated', ruleId: id, ruleVersion: 1, missing: [{ path: 'perf.x', status: 'missing', reason: 'x' }], reason: 'x' }) as never;
@@ -92,60 +89,10 @@ describe('(b) D163 (4)(b), D179 (1), D181 (2): the date gap\'s cause, from data 
     // the cause goes only after R_NO_COMPARE: a rule without a plain reason still gives the fallback
     assert.equal(couldNotBeAssessedCounted('Fund quality', [noCompare, other], { directDateGap: one }), 'Fund quality: 2 tests could not be assessed on the data supplied.');
   });
-  test('directDateGapOf: set only when every fund is a Direct fund refused for the gap, with a figure, and both dates are values that differ', () => {
-    assert.ok(BENCH_DATES_DIFFER.startsWith('dates differ: '));
-    assert.deepEqual(gapOf([h(AFD, 3, 'c1', AF)], src(OCT15)), { directAsOn: OCT15, benchAsOn: OCT31, funds: 1 });
-    // two Direct funds of one date: the plural (funds, not holdings: two holdings of one fund count once)
-    assert.deepEqual(gapOf([h(AFD, 3, 'c1', AF), h(BFD, 2, 'c2', BF)], src(OCT15)), { directAsOn: OCT15, benchAsOn: OCT31, funds: 2 });
-    assert.deepEqual(gapOf([h(AFD, 3, 'c1', AF), h(AFD, 1, 'c2', AF)], src(OCT15))?.funds, 1);
-    // same dates: compared, no gap
-    assert.equal(gapOf([h(AFD, 3, 'c1', AF)], src(OCT31)), null);
-    // a compared Regular fund beside it (P4's family): no cause
-    assert.equal(gapOf([h(AFD, 3, 'c1', AF), h(BF, 2, 'c2', BF)], src(OCT15)), null);
-    // a Direct fund with no Direct record beside it (H6c, H3): the gap does not explain it
-    assert.equal(gapOf([h(AFD, 3, 'c1', AF), h(EFD, 2, 'c1', EF)], src(OCT15)), null);
-    assert.equal(gapOf([h(EFD, 2, 'c1', EF)], src(OCT15)), null);
-    // D181 (2): a Direct fund with a record but no 1Y, 3Y or 5Y figure: not explained by the dates
-    assert.equal(gapOf([h(CFD, 2, 'c1', CF)], src(OCT15)), null);
-    assert.equal(gapOf([h(AFD, 3, 'c1', AF), h(CFD, 2, 'c1', CF)], src(OCT15)), null);
-    // the benchmarks' date not known: quants' "not known" reason never qualifies
-    assert.equal(gapOf([h(AFD, 3, 'c1', AF)], src(OCT15, { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: 'x' } as never)), null);
-    // no performance, no scope, no fund
-    assert.equal(directDateGapOf(null, [], null), null);
-    assert.equal(gapOf([], src(OCT15)), null);
-  });
   test('the quants fund the rule sees carries the exact constant (the deck compares it, never words)', () => {
     const H = [h(AFD, 3, 'c1', AF)];
     const q = portfolioQuants(H, perfOf(H, src(OCT15)), { scope: 'family' as never, risk: null, perfCoversMore: true });
     assert.deepEqual(q.funds.map((f) => [f.plan, f.benchmark.name, f.benchmark.name === null ? f.benchmark.why : '']), [['direct', null, BENCH_DATES_DIFFER]]);
-  });
-  // V-169a F1 and F3: two Direct funds of one bucket, Direct 15 Oct, benchmarks 31 Oct (the gap, plural), then the second fund's
-  // Direct row moved: to a group of its own with no benchmark row (F1), or to a second Direct bucket of another date (F3)
-  const H2 = [h(AFD, 3, 'c1', AF), h(BFD, 2, 'c2', BF)];
-  const twoDirect =(move: (row: PerformanceResult['regular'][number]['groups'][number]['funds'][number], b: PerformanceResult['regular'][number]) => PerformanceResult['regular']): PerformanceResult => {
-    const p = perfOf(H2, src(OCT15));
-    const eq = p.direct!.find((b) => b.key === 'Equity MF')!;
-    const row = eq.groups.flatMap((g) => g.funds).find((f) => f.key === BFD)!;
-    const rest = { ...eq, groups: eq.groups.map((g) => ({ ...g, funds: g.funds.filter((f) => f !== row) })) };
-    return { ...p, direct: [...p.direct!.filter((b) => b !== eq), ...move(row, rest)] };
-  };
-  const gap2 = (p: PerformanceResult) => directDateGapOf(scopeOf(H2), H2, p);
-  test('F1: a Direct fund whose group has no benchmark row ("benchmark not identified") beside a fund refused for the gap: no cause', () => {
-    assert.deepEqual(gap2(twoDirect((row, rest) => [rest])), null, 'control: with no Direct row the second fund has no record');
-    const p = twoDirect((row, rest) => [{ ...rest, groups: [...rest.groups, { ...rest.groups[0]!, label: 'Unbenchmarked', funds: [row], benchmarks: [] }] }]);
-    const q = portfolioQuants(H2, p, { scope: 'family' as never, risk: null, perfCoversMore: true });
-    assert.deepEqual(q.funds.map((f) => [f.plan, f.benchmark.name === null && f.benchmark.why === BENCH_DATES_DIFFER]), [['direct', true], ['direct', false]]);
-    assert.ok(p.direct!.every((b) => b.benchAsOn?.kind === 'value'), 'the bucket keeps its benchmarks\' date');
-    assert.equal(gap2(p), null);
-  });
-  test('F3: two Direct buckets of different dates (one Direct date is not known for the scope): no cause', () => {
-    const OCT10 = OCT15 - 5;
-    const p = twoDirect((row, rest) => [rest, { ...rest, asOn: day(OCT10), groups: [{ ...rest.groups[0]!, funds: [row] }] }]);
-    const q = portfolioQuants(H2, p, { scope: 'family' as never, risk: null, perfCoversMore: true });
-    assert.deepEqual(q.funds.map((f) => [f.plan, f.benchmark.name === null ? f.benchmark.why : '']), [['direct', BENCH_DATES_DIFFER], ['direct', BENCH_DATES_DIFFER]]);
-    assert.equal(gap2(p), null);
-    // control: the same split at ONE date gives the plural gap
-    assert.deepEqual(gap2(twoDirect((row, rest) => [rest, { ...rest, groups: [{ ...rest.groups[0]!, funds: [row] }] }])), { directAsOn: OCT15, benchAsOn: OCT31, funds: 2 });
   });
   test('F2: the cause goes only after R_NO_COMPARE: another plain reason with the date gap in the context prints as at the base', () => {
     const eq = { kind: 'not-evaluated', ruleId: 'CON-02', ruleVersion: 1, missing: [{ path: 'lookthrough.equity.top10Pct', status: STATUS.NOT_AVAILABLE, reason: 'x' }], reason: 'x' } as never;
@@ -247,7 +194,7 @@ function monitors(dir: string) {
     { kind: 'mf-direct', fileName: 'dir.xlsx', bytes: TF.xlsxOf(d.names, d.sheets as never, true) },
   ];
 }
-/** The Fund quality row of the Review Snapshot and the d note of the Performance slide, per scope. */
+/** The Fund quality row of a slide (CR-0041: none, the Review Snapshot holds facts only) and the d note of the Performance slide, per scope. */
 async function deckLines(id: string, dir: string, book: unknown[]): Promise<Record<string, { fq: string | null; d: string[]; further: boolean }>> {
   const { w, saved } = TF.familyWiring(); const scr = TF.screenerPort(); const logos = TF.pageLogos();
   const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos, screener: scr.port });
@@ -274,35 +221,28 @@ async function deckLines(id: string, dir: string, book: unknown[]): Promise<Reco
   }
   return out;
 }
-const NC = `Fund quality: 1 test could not be assessed: ${R_NO_COMPARE}`;
-const TAIL = '. 1 other test found nothing. Some tests of this kind are not yet part of this review.';
-const ONE = ', because the Direct plan\'s figures (as on 20 Oct 2026) are of another date than the benchmarks (as on 31 Oct 2026)';
-const TWO = ', because the Direct plans\' figures (as on 20 Oct 2026) are of another date than the benchmarks (as on 31 Oct 2026)';
+/** CR-0041: no slide says that a test could not be run, at any scope; the reason itself is tested above. */
+const noRow = (x: Record<string, { fq: string | null }>): void => assert.deepEqual(Object.values(x).map((v) => v.fq), Object.values(x).map(() => null));
 const D20 = 'd Held in the Direct plan: the figures shown are the Regular plan\'s, as for every fund of this table.';
 
-describe('through the store: the Review Snapshot per scope; the Performance slide\'s d note unchanged where its footnote dates the benchmarks', { timeout: 600_000 }, () => {
-  test('P1 (one Direct fund, Direct 20 Oct, benchmarks 31 Oct): the cause, family and client; C-22 d note', async () => {
+describe('through the store: no line about a test not run, per scope (CR-0041); the Performance slide\'s d note unchanged where its footnote dates the benchmarks', { timeout: 600_000 }, () => {
+  test('P1 (one Direct fund, Direct 20 Oct, benchmarks 31 Oct): family and client; C-22 d note', async () => {
     const x = await deckLines('P1', '20-Oct-2026', [mc(OMD, 5e6)]);
-    assert.equal(x.family!.fq, `${NC}${ONE}${TAIL}`);
-    assert.equal(x['client:1']!.fq, `${NC}${ONE}${TAIL}`);
+    noRow(x);
     assert.deepEqual(x.family!.d, [D20]);
     assert.ok(!x.family!.further && !x['client:1']!.further);
   });
-  test('P2 (two Direct funds, two clients): plural on the family, singular on each client', async () => {
+  test('P2 (two Direct funds, two clients)', async () => {
     const x = await deckLines('P2', '20-Oct-2026', [mc(OMD, 5e6), mc(OGD, 2e6, { client: C2 })]);
-    assert.equal(x.family!.fq, `${NC}${TWO}${TAIL}`);
-    assert.equal(x['client:1']!.fq, `${NC}${ONE}${TAIL}`);
-    assert.equal(x['client:2']!.fq, `${NC}${ONE}${TAIL}`);
+    assert.equal(Object.keys(x).length, 3);
+    noRow(x);
   });
-  test('P4 (Direct 20 Oct in client 1, a compared Regular fund in client 2): no line on the family and client 2; the cause on client 1 only', async () => {
+  test('P4 (Direct 20 Oct in client 1, a compared Regular fund in client 2)', async () => {
     const x = await deckLines('P4', '20-Oct-2026', [mc(OMD, 5e6), mc(OF, 2e6, { client: C2 })]);
-    assert.equal(x.family!.fq, null);
-    assert.equal(x['client:1']!.fq, `${NC}${ONE}${TAIL}`);
-    assert.equal(x['client:2']!.fq, null);
+    noRow(x);
   });
-  test('P5 (same dates): compared, no line, no cause', async () => {
+  test('P5 (same dates): compared, no line', async () => {
     const x = await deckLines('P5', '31-Oct-2026', [mc(OMD, 5e6)]);
-    assert.ok(x.family!.fq !== null && !x.family!.fq.includes('because'));
-    assert.ok(!x.family!.fq.startsWith(NC));
+    noRow(x);
   });
 });

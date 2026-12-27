@@ -28,6 +28,7 @@ for (const n of ['MF_ER_TABLE', 'FUND_MGR', 'FUND_MGR_META', 'STOCK_RET', 'MF_RI
 const { performanceSourcesFrom } = await import('../../app/src/data/performance-sources.ts');
 assert.ok(performanceSourcesFrom().BENCH);
 const { cioStage3OfState, cioStateOf, createStore, deckInputsOf } = await import('../../app/src/ui/store.ts');
+const { deckWords } = await import('../../app/src/commentary/observations.ts');
 const { cioStage3PageVM, STAGE3_IDS } = await import('../../app/src/views/cio-stage3-vm.ts');
 const { cioEditOf } = await import('../../app/src/views/cio-pages-vm.ts');
 const { deckPlanOf, R_S2_UNTICKED } = await import('../../app/src/views/deck-picker-vm.ts');
@@ -123,7 +124,7 @@ describe('sweep-1: the deck and the workbook', () => {
     const c52 = inv.slides.filter((s) => s.shapes.some((o) => o.name === 'C-52 text'));
     assert.equal(c52.length >= 1, true, 'C-52 drawn');
     const text = c52[0]!.shapes.find((o) => o.name === 'C-52 text')!.text;
-    assert.ok(text.includes(`2. ${p.text}`), 'the point by its number');
+    assert.ok(text.includes(`2. ${deckWords(p.text)}`), 'the point by its number');
     const rows = c52.flatMap((s) => s.tables.filter((t) => t.name === 'C-52 points.list table').flatMap((t) => t.rows.slice(1)));
     assert.deepEqual(rows.map((r) => r.cells[0]!.text), [String(p.rank)], 'its row only');
     store.dispatch({ type: 'cio-tick', key: p.key, on: false });

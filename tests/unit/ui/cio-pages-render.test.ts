@@ -18,7 +18,7 @@ import path from 'node:path';
 import { h } from 'preact';
 import { REPO } from '../../helpers/sheetjs.ts';
 import { loadTsx, render } from '../../helpers/render-tsx.ts';
-import { cioRunOfState, cioStateOf, createStore, type AppState, type Store } from '../../../app/src/ui/store.ts';
+import { cioWordedRunOfState, cioShownStateOf, createStore, type AppState, type Store } from '../../../app/src/ui/store.ts';
 import { CIO_STALE, cioEditOf, cioPage1VM, cioPage2VM, type CioRun } from '../../../app/src/views/cio-pages-vm.ts';
 import { nodeWiring } from '../../helpers/node-wiring.ts';
 import { memoryPrefs } from '../../helpers/sample-review.ts';
@@ -46,7 +46,7 @@ describe('CIO page 1 in section 3', () => {
   test('the parts, the texts, the ticks; the earlier cards collapsed below; evidence only while open; an edit and a stale one', async () => {
     const store = storeOf('sweep-1');
     const s = store.get();
-    const vm = cioPage1VM(ran(cioRunOfState(s)), cioStateOf(s))!;
+    const vm = cioPage1VM(ran(cioWordedRunOfState(s)), cioShownStateOf(s))!;
     const r = render(h(await S3() as never, { store, state: s }));
     assert.ok(r.byId.has('group-cio-page1'));
     assert.ok(r.text.indexOf('Portfolio Observations') < r.text.indexOf('Earlier observation cards'));
@@ -69,7 +69,7 @@ describe('CIO page 1 in section 3', () => {
     assert.doesNotMatch(r3.byId.get('cio-edit-note-attention-1')!, new RegExp(CIO_STALE));
     // the evidence moves under the edit: stale
     const st = store.get();
-    const cio = cioStateOf(st);
+    const cio = cioShownStateOf(st);
     const stale = { ...st, observations: { ...st.observations, cio: { ...cio, edits: { [first.key]: { ...cio.edits[first.key]!, fingerprint: 'fp1_0000000000000000' } } } } };
     const r4 = render(h(await S3() as never, { store, state: stale }));
     assert.match(r4.byId.get('cio-edit-note-attention-1')!, new RegExp(`${CIO_STALE}.*Back to the engine's text`));
@@ -80,7 +80,7 @@ describe('CIO page 2 in section 4', () => {
   test('sweep-1: the opening, the funds with the reading labels, the heat map; no rank', async () => {
     const store = storeOf('sweep-1');
     const s = store.get();
-    const vm = cioPage2VM(ran(cioRunOfState(s)))!;
+    const vm = cioPage2VM(ran(cioWordedRunOfState(s)))!;
     assert.equal(vm.mode, 'page');
     if (vm.mode !== 'page') return;
     // section 4 keeps state of its own (hooks), so the page component is drawn as section 4 draws it, with every fund's matrix

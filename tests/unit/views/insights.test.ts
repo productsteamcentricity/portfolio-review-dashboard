@@ -17,19 +17,24 @@ describe('asset (C-08): the profile the analyst chose, never one read off the eq
   test('no profile chosen: the mix alone at any equity share; a chosen one is named, whatever the mix', () => {
     for (const eq of [100, 85, 60, 40, 0]) {
       const p = pie([['Equity', eq], ['Debt', 100 - eq]]);
-      const mix = `${eq.toFixed(2)}% equity, ${(100 - eq).toFixed(2)}% debt.`;
-      assert.equal(assetInsight(p, null, null), `The portfolio holds ${mix}`);
-      assert.equal(assetInsight(p, null, 'Growth'), `The portfolio is reviewed against the Growth risk profile, with ${mix}`);
+      // CR-0041: the class at half of the value or more is the one the portfolio leans on
+      const [top, other, a, b] = eq >= 50 ? ['equity', 'debt', eq, 100 - eq] as const : ['debt', 'equity', 100 - eq, eq] as const;
+      const said = `the portfolio leans on ${top}, at ${a.toFixed(2)}% of its value; ${other} is ${b.toFixed(2)}%.`;
+      assert.equal(assetInsight(p, null, null), `T${said.slice(1)}`);
+      assert.equal(assetInsight(p, null, 'Growth'), `Reviewed against the Growth risk profile, ${said}`);
     }
   });
   test('a class name of more than one capital keeps its case', () => {
-    assert.equal(assetInsight(pie([['Equity', 50], ['Global Equity', 10], ['REITs/InvITs', 40]]), null, null), 'The portfolio holds 50.00% equity, 10.00% Global Equity, 40.00% REITs/InvITs.');
+    assert.equal(assetInsight(pie([['Equity', 50], ['Global Equity', 10], ['REITs/InvITs', 40]]), null, null), 'The portfolio leans on equity, at 50.00% of its value; REITs/InvITs is 40.00% and Global Equity 10.00%.');
+  });
+  test('no class at half of the value: none is said to lead', () => {
+    assert.equal(assetInsight(pie([['Equity', 49.99], ['Debt', 30], ['Hybrid', 20.01]]), null, null), 'No asset class holds half of the portfolio: equity is 49.99%, debt 30.00% and hybrid 20.01%.');
   });
   test('the market-cap mix of the equity looked through; a partial share said once in words', () => {
     const full = assetInsight(pie([['Equity', 100]]), caps([['Large Cap', 60, null], ['Mid Cap', 25, null], ['Small Cap', 15, null]]), null)!;
-    assert.equal(full, 'The portfolio holds 100.00% equity. Market-cap mix: Large 60.00%, Mid 25.00%, Small 15.00%.');
+    assert.equal(full, 'The portfolio leans on equity, at 100.00% of its value. Within the equity, large caps are 60.00%, mid caps 25.00% and small caps 15.00%.');
     const part = assetInsight(pie([['Equity', 100]]), caps([['Large Cap', 60, 'p'], ['Others', 40, 'p']]), null)!;
-    assert.ok(part.endsWith('Market-cap mix (partial coverage): Large 60.00%, Others 40.00%.'), part);
+    assert.ok(part.endsWith('Within the equity (partial coverage), large caps are 60.00% and others 40.00%.'), part);
   });
   test('no slice, or a slice without a figure: no sentence (never a guessed figure)', () => {
     assert.equal(assetInsight(pie([]), null, null), null);
@@ -45,22 +50,22 @@ describe('amc (C-11): the live branches, the cap tested only', () => {
   const ng = (capSafe: boolean | null) => ({ capPct: 20, notGiven: { holdingIds: [], cr: { kind: 'value', v: 1 }, pct: { kind: 'value', v: 1 }, capSafe } }) as never;
   const none = { capPct: 20, notGiven: null } as never;
   test('one breach, two breaches; the action sentence in Review with Rebalancing only', () => {
-    assert.equal(amcInsight(none, vm([row('house', 'Alpha', 20.01, true), row('house', 'Beta', 20)]), 'RO'), 'Alpha (20.01%) breaches the 20.00% per-AMC cap.');
+    assert.equal(amcInsight(none, vm([row('house', 'Alpha', 20.01, true), row('house', 'Beta', 20)]), 'RO'), 'Alpha (20.01%) is above the 20.00% cap for one fund house.');
     assert.equal(amcInsight(none, vm([row('house', 'Alpha', 30, true), row('house', 'Beta', 25, true)]), 'RB'),
-      'Alpha (30.00%), Beta (25.00%) breach the 20.00% per-AMC cap. Trimming toward the cap reduces house-level concentration.');
+      'Alpha (30.00%) and Beta (25.00%) are each above the 20.00% cap for one fund house. New money placed with other houses would bring them down without a forced exit.');
   });
-  test('exactly at the cap is within it (the view-model\'s verdict): well diversified', () => {
-    assert.equal(amcInsight(none, vm([row('house', 'Alpha', 20), row('house', 'Beta', 20)]), 'RO'), 'AMC exposure is well diversified. The largest fund house is Alpha at 20.00%, within the 20.00% per-AMC cap.');
+  test('exactly at the cap is within it (the view-model\'s verdict)', () => {
+    assert.equal(amcInsight(none, vm([row('house', 'Alpha', 20), row('house', 'Beta', 20)]), 'RO'), 'No fund house is above the 20.00% cap. The largest, Alpha, runs 20.00% of the mutual fund book.');
   });
   test('AMC not given: with a breach; capSafe; not capSafe; only funds without a house', () => {
     assert.equal(amcInsight(ng(false), vm([row('house', 'Alpha', 25, true), row('not-given', 'AMC not given', 5, false, 2)]), 'RO'),
-      'Alpha (25.00%) breaches the 20.00% per-AMC cap. AMC not given: 5.00% of the mutual-fund book (2 holdings) has no AMC.');
+      'Alpha (25.00%) is above the 20.00% cap for one fund house. A further 5.00% of the mutual fund book (2 holdings) names no fund house.');
     assert.equal(amcInsight(ng(true), vm([row('house', 'Alpha', 15), row('not-given', 'AMC not given', 3)]), 'RO'),
-      'AMC exposure is well diversified. The largest fund house is Alpha at 15.00%, within the 20.00% per-AMC cap even if it held all 3.00% of the mutual-fund book that has no AMC (1 holding).');
+      'No fund house is above the 20.00% cap. The largest, Alpha, runs 15.00% of the mutual fund book, and would stay inside the cap even with all 3.00% of the book that names no house (1 holding).');
     assert.equal(amcInsight(ng(false), vm([row('house', 'Alpha', 18), row('not-given', 'AMC not given', 7, false, 3)]), 'RO'),
-      'The largest named fund house is Alpha at 18.00%, within the 20.00% per-AMC cap. AMC not given: 7.00% (3 holdings) has no AMC, so diversification across fund houses cannot be confirmed.');
+      'The largest named fund house, Alpha, runs 18.00% of the mutual fund book, inside the 20.00% cap. The house of a further 7.00% (3 holdings) is not known, so the spread across houses cannot be confirmed.');
     assert.equal(amcInsight(ng(true), vm([row('not-given', 'AMC not given', 100, false, 2)]), 'RO'),
-      'None of the 2 mutual-fund holdings has an AMC (AMC not given, 100.00% of the mutual-fund book), so concentration by fund house cannot be assessed.');
+      'None of the 2 mutual fund holdings names its fund house (100.00% of the mutual fund book), so concentration by house cannot be assessed.');
   });
   test('a client or adviser scope (no cap test): no sentence', () => {
     assert.equal(amcInsight({ capPct: null, notGiven: null } as never, vm([row('house', 'Alpha', 60)], false), 'RB'), null);
@@ -73,13 +78,13 @@ describe('equity (C-15): the largest ranked sector and the top-10 share', () => 
     topTen: { figure: fig(top, `${top.toFixed(2)}%`, marker), count, notes: [] },
   }) as never;
   test('live words with the engine\'s ranked sector (a catch-all line first in the table is not "the largest sector")', () => {
-    const vm = eq([['Others', 'Others', 30], ['Bank', 'Bank', 18.15]], 24.28, 10);
-    assert.equal(equityInsight(vm, 'Bank'), 'Bank is the largest sector at 18.15% of equity; the top 10 stocks account for 24.28% of the equity sleeve.');
+    const vm = eq([['Others', 'Others', 30], ['Bank', 'Bank', 18.40]], 24.60, 10);
+    assert.equal(equityInsight(vm, 'Bank'), 'Bank is the largest sector, at 18.40% of the equity, and the ten largest stocks are 24.60% of it.');
   });
   test('fewer than ten ranked; one ranked; no sector ranked; a partial figure keeps its mark', () => {
-    assert.equal(equityInsight(eq([['Bank', 'Bank', 50]], 80, 4), 'Bank'), 'Bank is the largest sector at 50.00% of equity; the top 4 stocks account for 80.00% of the equity sleeve.');
-    assert.equal(equityInsight(eq([], 100, 1), null), 'The one stock ranked accounts for 100.00% of the equity sleeve.');
-    assert.equal(equityInsight(eq([['Bank', 'Bank', 18.15]], 24.28, 10, 'p'), 'Bank'), 'Bank is the largest sector at 18.15% (p) of equity; the top 10 stocks account for 24.28% (p) of the equity sleeve.');
+    assert.equal(equityInsight(eq([['Bank', 'Bank', 50]], 80, 4), 'Bank'), 'Bank is the largest sector, at 50.00% of the equity, and the 4 largest stocks are 80.00% of it.');
+    assert.equal(equityInsight(eq([], 100, 1), null), 'The one stock ranked is 100.00% of the equity.');
+    assert.equal(equityInsight(eq([['Bank', 'Bank', 18.40]], 24.60, 10, 'p'), 'Bank'), 'Bank is the largest sector, at 18.40% (p) of the equity, and the ten largest stocks are 24.60% (p) of it.');
   });
 });
 
@@ -92,7 +97,10 @@ describe('overlap (C-17): the highest pair of the matrix', () => {
   test('the largest pair; on a tie the first in matrix order (live); the action sentence in RB only', () => {
     const m = [[100, 12, 30], [12, 100, 30], [30, 30, 100]];
     assert.equal(overlapInsight(ov(m), 'RO'), 'Highest overlap: Fund A and Fund C at 30.00%.');
-    assert.equal(overlapInsight(ov(m), 'RB'), 'Highest overlap: Fund A and Fund C at 30.00%. Consolidating highly-overlapping schemes reduces duplication.');
+    assert.equal(overlapInsight(ov(m), 'RB'), 'Highest overlap: Fund A and Fund C at 30.00%.', 'CR-0041: under half of the holdings, no fund stands in for the other');
+    const half = [[100, 50], [50, 100]];
+    assert.equal(overlapInsight(ov(half), 'RB'), 'Highest overlap: Fund A and Fund B at 50.00%. Keeping one of the two would lose little variety.');
+    assert.equal(overlapInsight(ov(half), 'RO'), 'Highest overlap: Fund A and Fund B at 50.00%.');
   });
   test('every pair at 0, or no figure: "No fund pair shows material overlap." (live)', () => {
     assert.equal(overlapInsight(ov([[100, 0], [0, 100]]), 'RB'), 'No fund pair shows material overlap.');

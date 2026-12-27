@@ -12,7 +12,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cioRunOfState, cioStateOf, createStore, type Store } from '../../../app/src/ui/store.ts';
+import { cioWordedRunOfState, cioShownStateOf, createStore, type Store } from '../../../app/src/ui/store.ts';
 import { cioDeckPage1, cioEditOf, cioPage1VM, cioPage2VM, type CioRun } from '../../../app/src/views/cio-pages-vm.ts';
 import { SHEETS } from '../../../app/src/exports/xlsx/sheet-names.ts';
 import { CIO_P1_HEADERS, CIO_P2_HEADERS, cioPage1Sheet } from '../../../app/src/exports/xlsx/sheets/cio-pages.ts';
@@ -40,12 +40,12 @@ describe('W-221 (review V-203 item 8): a stale edit reads the same in the deck a
   test('the sheet prints the engine\'s text, as the deck does, and its note keeps the analyst\'s words and says why', () => {
     const { store } = setup();
     const s0 = store.get();
-    const r = ran(cioRunOfState(s0));
-    const vm0 = cioPage1VM(r, cioStateOf(s0))!;
+    const r = ran(cioWordedRunOfState(s0));
+    const vm0 = cioPage1VM(r, cioShownStateOf(s0))!;
     const it = vm0.sections.find((x) => x.kind === 'attention')!.items[0]!;
     // an edit made on other figures: its fingerprint is not the item's now
     const e = { ...cioEditOf(it, vm0.scopeKey, 'The analyst words this on the earlier figures.'), fingerprint: 'an earlier fingerprint' };
-    const st = { ...cioStateOf(s0), edits: { [it.key]: e } };
+    const st = { ...cioShownStateOf(s0), edits: { [it.key]: e } };
     const vm = cioPage1VM(r, st)!;
     const deck = cioDeckPage1(vm, () => true);
     assert.ok(deck.setAside.some((x) => x.kind === 'stale'));
@@ -65,7 +65,7 @@ describe('the CIO pages in the workbook (sweep-1 through the store)', () => {
   test('page 1: an item row per item as printed (edit beside the engine text, the tick), figure rows with real numbers and bases', async () => {
     const { store, wiring } = setup();
     const s0 = store.get();
-    const vm0 = cioPage1VM(ran(cioRunOfState(s0)), cioStateOf(s0))!;
+    const vm0 = cioPage1VM(ran(cioWordedRunOfState(s0)), cioShownStateOf(s0))!;
     const att = vm0.sections.find((x) => x.kind === 'attention')!.items;
     store.dispatch({ type: 'cio-edit', ...cioEditOf(att[0]!, vm0.scopeKey, 'The analyst words the first matter herself.') });
     store.dispatch({ type: 'cio-tick', key: att[1]!.key, on: false });
@@ -79,7 +79,7 @@ describe('the CIO pages in the workbook (sweep-1 through the store)', () => {
     const [cRow, cSec, cDeck, cText, cEngine, cTests, cValue, cBase, cItem, cIds] = ['row', 'section', 'inDeck', 'text', 'engine', 'test', 'value', 'base', 'item', 'ids'].map((k) => col(H, CIO_P1_HEADERS[k as keyof typeof CIO_P1_HEADERS]));
     const items = t.filter((r) => r[cRow!] === 'Item');
     const s = store.get();
-    const vm = cioPage1VM(ran(cioRunOfState(s)), cioStateOf(s))!;
+    const vm = cioPage1VM(ran(cioWordedRunOfState(s)), cioShownStateOf(s))!;
     const flat = vm.sections.flatMap((x) => x.items.map((i) => ({ heading: x.heading, i })));
     assert.equal(items.length, flat.length);
     flat.forEach(({ heading, i }, k) => {
@@ -126,7 +126,7 @@ describe('the CIO pages in the workbook (sweep-1 through the store)', () => {
     const H = t[0]!;
     const [cTable, cA, cB, cValue, cShare, cPct, cCount, cText] = ['table', 'a', 'b', 'value', 'share', 'pct', 'count', 'text'].map((k) => col(H, CIO_P2_HEADERS[k as keyof typeof CIO_P2_HEADERS]));
     const s = store.get();
-    const r = ran(cioRunOfState(s));
+    const r = ran(cioWordedRunOfState(s));
     const vm2 = cioPage2VM(r)!;
     assert.equal(vm2.mode, 'page');
     if (vm2.mode !== 'page') return;

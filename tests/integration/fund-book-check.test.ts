@@ -89,17 +89,17 @@ async function load(book: readonly unknown[]) {
   const ltArg = (lt && 'result' in lt ? lt : { result: null, error: 'no look-through' }) as never;
   const comp = (key: string) => compositionFor(ltArg, key, 'RO', '2026-09-30', { performance: perf, holdings: review.holdings } as never).composition;
   const quants = (hs: Holding[], key: string) => portfolioQuants(hs, perf, { scope: key as never, risk: null, perfCoversMore: true });
-  const fundQualityRow = async (): Promise<string> => {
+  /** CR-0041: the Review Snapshot has facts only; a test that found nothing has no line on any slide. */
+  const fundQualityLines = async (): Promise<string[]> => {
     tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
     await store.exportFrameDeck({ kind: 'full' });
     const d = saved.find((s: { kind: string }) => s.kind === 'pptx')!;
     const inv = await slideInventory(d.bytes, loadPptxGenJS().JSZip as never);
     const texts = inv.slides.flatMap((s) => s.shapes.filter((x) => x.kind !== 'table').map((x) => x.text.replace(/\s+/g, ' ')));
-    const hit = texts.filter((t) => t.startsWith('Fund quality: '));
-    assert.equal(hit.length, 1, 'one fund-quality row on the Review Snapshot');
-    return hit[0]!;
+    assert.ok(texts.some((t) => t.startsWith('Value and gain. ')), 'the Review Snapshot is drawn');
+    return texts.filter((t) => t.includes('Fund quality: ') || t.includes('total is not known'));
   };
-  return { review, perf, scopes, comp, quants, fundQualityRow };
+  return { review, perf, scopes, comp, quants, fundQualityLines };
 }
 
 const ids = (xs: readonly string[]) => [...xs].sort().join(',');
@@ -132,13 +132,13 @@ describe('W-108b: the lines that were wrong (hand-checked)', () => {
     assert.deepEqual(q.funds.map((f) => [f.name, v(f.sharePct)]), [[AF, 100]]);
     const fam = L.perf.weighted!.find((x) => x.scope === 'family')!;
     assert.equal(footnoteOf(fam.byTenor['3y']!)!.includes('covers'), false, 'no coverage clause: 6 of 6 Cr covered, nothing excluded (was "3Y covers 60.0% of MF value; 1 holding not matched to a fund excluded")');
-    assert.equal(await L.fundQualityRow(), `Fund quality: no finding on the data supplied. No fund lags its benchmark on two or more readings; funds making up 100.00% of the mutual fund book could be compared with their benchmarks on at least one reading. Some tests of this kind are not yet part of this review.`);
+    assert.deepEqual(await L.fundQualityLines(), []);
   });
 
   test('B2 (fund 4 Cr + security 6 Cr): 4 / 4 = 100.00% is above D78\'s floor, so the neutral line prints (was 40.00%: no line)', async () => {
     const L = await load(FAMS.B2);
     assert.equal(reasonOf(L.comp('family'), 'PERF-06'), `trigger not met; ${CLAUSE('100.00%')}`);
-    assert.equal(await L.fundQualityRow(), `Fund quality: no finding on the data supplied. No fund lags its benchmark on two or more readings; funds making up 100.00% of the mutual fund book could be compared with their benchmarks on at least one reading. Some tests of this kind are not yet part of this review.`);
+    assert.deepEqual(await L.fundQualityLines(), []);
   });
 
   test('B4 (a "Cash" row of -0.10 Cr): PERF-07 is evaluated and the clause prints (was "the mutual-fund book\'s total is not known")', async () => {
@@ -146,9 +146,7 @@ describe('W-108b: the lines that were wrong (hand-checked)', () => {
     const c = L.comp('family');
     assert.equal(reasonOf(c, 'PERF-07'), 'trigger not met');
     assert.equal(reasonOf(c, 'PERF-06'), `trigger not met; ${CLAUSE('100.00%')}`);
-    const row = await L.fundQualityRow();
-    assert.ok(!row.includes('total is not known'), row);
-    assert.ok(row.includes('funds making up 100.00% of the mutual fund book'), row);
+    assert.deepEqual(await L.fundQualityLines(), []);
   });
 
   test('B6 ("Mutual Fund SIF" and "Mutual Fund (GIFT City)" 2 Cr each): funds of the book with no returns; both books 10 Cr; 6 / 10 = 60.00% compared', async () => {
@@ -187,6 +185,6 @@ describe('W-108b: the lines that were wrong (hand-checked)', () => {
     const c = L.comp('family');
     assert.equal(reasonOf(c, 'PERF-07'), 'trigger not met');
     assert.equal(reasonOf(c, 'PERF-06'), `trigger not met; ${CLAUSE('100.00%')}`);
-    assert.equal(await L.fundQualityRow(), `Fund quality: no finding on the data supplied. No fund lags its benchmark on two or more readings; funds making up 100.00% of the mutual fund book could be compared with their benchmarks on at least one reading. Some tests of this kind are not yet part of this review.`);
+    assert.deepEqual(await L.fundQualityLines(), []);
   });
 });

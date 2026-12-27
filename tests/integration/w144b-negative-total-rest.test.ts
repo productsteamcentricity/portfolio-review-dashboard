@@ -388,10 +388,12 @@ const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedTe
 // CR-0043 (W-267, the rebalancing views and the layout follow-ups): re-pinned from the printed values. The decks move by the layout and words
 // of the slides CR-0043 lists; the workbooks by the Audit Log line that carries the deck's size and digest. On the four deck books, compared
 // cell by cell with main d95c44eb, no figure changes value or goes; the added ones are 2Y returns. No section 4 (vm) digest moves.
+// CR-0041 re-took the digests that moved: the words of the commentary slides, of the workbook's Portfolio Observations and Observations
+// sheets and of the cost note. No figure moved.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: 'f1fbc49fff4755ac3b2aaabc7aff5f6e5e1b43784fc76d2a5317e2a729706471', book: '545473be8d38bd780a071c0f4b0c9d172943697f0f43c57784b0a200af561b7b', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
+  Z2: { deck: 'c64e081c575f505ca189165b94b922a416f45c4080aac90ec7babaa005a3914d', book: '305ab5834780ca86fed6dc60bae12606e9a352a413283949cd9b77cd071900f1', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
   // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
-  ZULU: { deck: '2500dfe2c16a68f69deee32558413f5227baa582d98584dbf886791942ea02d9', book: '3c32fcb69544204d045c7ccfb47ff7e79d518df04e5d5385d4e2248d14f3f531', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
+  ZULU: { deck: '33004404fc34b2b4b99658c2c99372f4b9cd517faece3e2069fd699fb56a1069', book: '52998b99e0e7dfaecb5ee7914b1ed5b229953a18db63380d0e11d57b48e3c228', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

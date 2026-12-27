@@ -418,7 +418,7 @@ export function topTable(
 
 /** The date of the equity holdings, from the view-model's date line ("Equity analytics as on ...; the hybrid ..."). */
 const NO_EQUITY_DATE = 'The source gives no date for the equity holdings.';
-const equityDate = (asOn: string): string => {
+export const equityDate = (asOn: string): string => {
   const m = /^Equity analytics as on ([^;]+)/.exec(asOn);
   return m ? `Equity holdings as on ${(m[1] as string).trim()}.` : NO_EQUITY_DATE;
 };

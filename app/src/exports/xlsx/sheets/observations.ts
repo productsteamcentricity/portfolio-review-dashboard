@@ -51,6 +51,7 @@ import { xmlSafeCopy } from '../../pptx/components/C-21-holdings-sheet.ts';
 import { observationUploadDetails, readsLookthrough, scopeUploadItems, UPLOAD_NOTE_ROW, uploadNotes } from '../../upload-marks.ts';
 import { RULES } from '../../../observations/rules/index.ts';
 import { formatIndian } from '../../../views/format.ts';
+import { deckWords, withoutRepeats } from '../../../commentary/observations.ts'; // CR-0041
 
 /**
  * What the workbook writes the sheet from: the family scope's view-model as section 3 and the deck run it, the screen's own lead
@@ -141,12 +142,14 @@ export function observationsSheet(obs: ObservationsExport, opts: ObservationsShe
   if (asOn !== undefined) rows.push(noteRow(asOn));
   if (obs.glance) rows.push(...glanceRows(obs.glance));
 
+  // CR-0041: the Slide Text is what the slide prints, in the deck's words; the other columns keep the working forms
+  const onSlide = withoutRepeats(deckWords(vm));
   const left: { ruleId: string; reason: string }[] = [];
   const cardRows: Row[] = [];
   const printed: string[] = [];
-  for (const g of vm.groups) {
-    for (const card of g.items) {
-      const t = deckTextOf(card);
+  for (const [gi, g] of vm.groups.entries()) {
+    for (const [i, card] of g.items.entries()) {
+      const t = deckTextOf(onSlide.groups[gi]!.items[i]!);
       if ('leftOut' in t) { left.push({ ruleId: card.ruleId, reason: t.leftOut }); continue; }
       printed.push(card.ruleId);
       cardRows.push(cardRow(card, g.heading, g.note, t));
