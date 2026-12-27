@@ -13,7 +13,7 @@ import { AMC_CAP_PCT, amcHouseNames, computeAmc } from '../../../app/src/engine/
 import { AMC_NOT_GIVEN_LABEL, buildAmcVM } from '../../../app/src/views/amc.ts';
 import type { AmcVM } from '../../../app/src/views/overlap-vm.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
-import { bookEdges, C11_LAYOUT, C11_NOT_DRAWN, c11HousesPerSlide, c11Included, renderC11 } from '../../../app/src/exports/pptx/components/C-11-amc-allocation.ts';
+import { bookEdges, bookSentence, C11_LAYOUT, C11_NOT_DRAWN, c11HousesPerSlide, c11Included, renderC11 } from '../../../app/src/exports/pptx/components/C-11-amc-allocation.ts';
 import { colour } from '../../../app/src/exports/pptx/chrome.ts';
 import { flowBlocks } from '../../../app/src/exports/pptx/paginate.ts';
 import type { Slide } from '../../helpers/slide-inventory.ts';
@@ -89,10 +89,16 @@ describe('C-11 AMC allocation', () => {
       bookRow({ name: 'Made Up PMS', asset: 'Equity', amc: 'Alpha', product: 'PMS', mv: 4 * CR, folio: 'P1' })];
     const hs = reviewOf(book).holdings.filter((h) => h.inclusion.status === 'included');
     const vm = buildAmcVM({ amc: computeAmc(hs, AMC_CAP_PCT, amcHouseNames(hs)), holdings: hs });
-    assert.deepEqual(bookEdges(vm), ['1 mutual fund holding of negative value is left out of every share.', 'Not a mutual fund, in no share: 1 holding, 4.00 Crore.']);
+    assert.deepEqual(bookEdges(vm), ['1 mutual fund holding of negative value is left out of every share.']);
+    const OF = 'Weights normalised to the Mutual Fund book (100%)';
+    assert.equal(bookSentence(vm), `${OF}; 1 holding that is not a mutual fund, ₹4.00 Crore, is not in it.`);
+    const outside = (holdingCount: number, over: object) => bookSentence({ ...vm, outsideBook: { ...vm.outsideBook, holdingCount, cmv: { ...vm.outsideBook.cmv, ...over } } });
+    assert.equal(outside(3, {}), `${OF}; 3 holdings that are not mutual funds, ₹4.00 Crore, are not in it.`);
+    assert.equal(outside(2, { value: { kind: 'missing', status: 'not available', reason: 'x' } }), `${OF}; 2 holdings that are not mutual funds are not in it.`);
     const foot = footOf((await draw(vm)).inv.slides[0]!);
-    for (const x of bookEdges(vm)) assert.ok(foot.includes(x), foot);
-    assert.deepEqual(bookEdges(vmOf(AMC_CAP_PCT)), []);
+    for (const x of [bookSentence(vm), ...bookEdges(vm)]) assert.ok(foot.includes(x), foot);
+    assert.equal(foot.match(/mutual fund (book|value)/gi)!.length, 1, 'what the shares are of is said once');
+    assert.deepEqual([bookSentence(vmOf(AMC_CAP_PCT)), bookEdges(vmOf(AMC_CAP_PCT))], [`${OF}.`, []]);
   });
 
   test('the insight in one box under the chart, without a marker; many notes keep the footnote to two lines and are reported', async () => {

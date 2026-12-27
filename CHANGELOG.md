@@ -18,6 +18,13 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   `00fdde3d9e51a08f0a7f3920daead10698e34f26e5cf068e0db639e07d8adc00`): `tools/patches/2026-12-27-w264-1` to `-5`, the fifth the insights bundle (`insights-3e8ea2fa.js`).
   Record: [CR-0040](docs/change-requests/CR-0040-debt-rating-issuers.md).
 
+### Fixed (W-265, CR-0042, new dashboard's deck only; in review)
+- **Layout faults seen in PowerPoint:** the debt doughnut has no leader lines (they ran through its labels), no label cut and no colour twice; the sector bars end before
+  their figures; the overlap matrix has a grey diagonal and a darker top band; on C-09 and C-10 the share of a part too thin for its
+  label stands in the table, in brackets; the fund-house footnote is in plain words; KPI cards have all their lines.
+- **The second title page (C-02) is no longer in the picker or in any deck.**
+- No figure, screen or workbook changes. Record: [CR-0042](docs/change-requests/CR-0042-deck-visual-fixes.md).
+
 ### Changed (W-263, CR-0039, new dashboard's deck only; in review)
 - **The table slides are one native table each, sized to the slide:** "How many funds do the same job", Contributors and Laggards and
   Mutual Fund Analysis take one slide; short performance tables share a slide; the IPS, Quants and Cost toggles have the same style.

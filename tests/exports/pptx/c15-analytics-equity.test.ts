@@ -33,6 +33,9 @@ describe('C-15 equity analytics', () => {
     assert.deepEqual(kpis.map((c) => c.runs[0]!.text), [vm.positions.total.display.text, vm.positions.unique.display.text]);
     const cap = sl.charts.find((c) => /marketCap|market-cap|cap/.test(c.name))!;
     const sec = sl.charts.find((c) => /sector/.test(c.name))!;
+    // CR-0042: the slide asks for the head room: the axis of the sectors ends past the longest bar, room for its label
+    const end = Number(/<c:valAx>[\s\S]*?<c:max val="([^"]+)"/.exec(sec.xml)?.[1]);
+    assert.ok(end > Math.max(...(sec.values as number[])) * 1.05, `the sectors' axis ends at ${end}`);
     assert.deepEqual([cap.type, chartDetail(cap.xml).bar!.dir, cap.values], ['barChart', 'col', [62, 18, 20]]);
     assert.deepEqual([sec.type, chartDetail(sec.xml).bar!.dir], ['barChart', 'bar']);
     assert.ok(vm.sectors.rows.every((r) => sec.categories.includes(r.label)), 'every sector named');

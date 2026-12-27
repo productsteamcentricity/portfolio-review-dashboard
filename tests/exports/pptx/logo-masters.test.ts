@@ -1,7 +1,7 @@
-// covers: U-07 E-52 E-73 E-74 E-113
+// covers: U-07 E-52 E-73 E-74 E-113 BR-9.7
 // CR-0022 (W-204): the review's logo is an object of the slide LAYOUT, never of a slide (View > Slide Master removes or
 // replaces it once). Content slides use "Content, dark title band" (header bar, gold rule, footer band and the logo, its
-// light form on black); the title, divider and closing slides use "Divider, dark foot band" (the black foot band and the
+// light form on black); the divider and closing slides use "Divider, dark foot band" (the black foot band and the
 // logo on it); the cover has no logo. A layout is written only when a slide uses it. Each built-in logo's light form is
 // the one placed (every ground the deck puts it on is black); an upload is placed as given. Read back from the XML.
 
@@ -29,7 +29,7 @@ const synth: ContentRenderer = (pptx, s, ctx) => {
   return { pages: 1, charts: [] };
 };
 const FACTS: DeckFacts = { mode: 'RB', rendered: ['C-04', 'C-08', 'C-15', 'C-21', 'C-27', 'C-25'], data: { 'C-04': { present: true }, 'C-27': { present: true }, 'C-15:current': { present: true } } };
-const IDS = ['C-01', 'C-02', 'C-03:market-update', 'C-04', 'C-03:portfolio-overview', 'C-08', 'C-21', 'C-25', 'C-05', 'C-06'];
+const IDS = ['C-01', 'C-03:market-update', 'C-04', 'C-03:portfolio-overview', 'C-08', 'C-21', 'C-25', 'C-05', 'C-06'];
 
 async function frameDeck(logo: { dataUri: string; widthPx: number; heightPx: number } | null, ids = IDS) {
   const build = await buildDeckFromIds(buildDeckManifest(FACTS), ids, {
@@ -49,12 +49,12 @@ test('a frame deck: no slide holds a picture of the logo; its layouts do, the li
   const slideImgs = [...images].filter(([p]) => /^ppt\/slides\//.test(p)).flatMap(([, b]) => b);
   assert.ok(!slideImgs.some((b) => b.equals(bytesOf(logo.dataUri)) || b.equals(bytesOf(logo.darkUri!))), 'no slide part refers to the logo');
   const layouts = [...images].filter(([p, b]) => /^ppt\/slideLayouts\//.test(p) && b.length);
-  assert.equal(layouts.length, 5, 'the cover, title, divider, content and closing layouts carry the logo');
+  assert.equal(layouts.length, 4, 'the cover, divider, content and closing layouts carry the logo');
   for (const [p, b] of layouts) assert.equal(b.length, 1, `${p}: once`);
   assert.equal(layouts.filter(([, b]) => b[0]!.equals(bytesOf(logo.darkUri!))).length, 2, 'the dark form on the two white layouts, the cover and the closing slide');
-  assert.equal(layouts.filter(([, b]) => b[0]!.equals(bytesOf(logo.dataUri))).length, 3, 'the light form on the others');
+  assert.equal(layouts.filter(([, b]) => b[0]!.equals(bytesOf(logo.dataUri))).length, 2, 'the light form on the others');
   const byId = new Map(built.map((id, i) => [id, inv.slides[i]!]));
-  for (const [id, name] of [['C-01', LAYOUT_NAMES.cover], ['C-02', LAYOUT_NAMES.footBand], ['C-03:market-update', LAYOUT_NAMES.divider], ['C-03:portfolio-overview', LAYOUT_NAMES.divider], ['C-06', LAYOUT_NAMES.closing]]) assert.equal(byId.get(id!)!.layout.name, name, id);
+  for (const [id, name] of [['C-01', LAYOUT_NAMES.cover], ['C-03:market-update', LAYOUT_NAMES.divider], ['C-03:portfolio-overview', LAYOUT_NAMES.divider], ['C-06', LAYOUT_NAMES.closing]]) assert.equal(byId.get(id!)!.layout.name, name, id);
   for (const id of ['C-04', 'C-08', 'C-21', 'C-25', 'C-05']) assert.equal(byId.get(id)!.layout.name, LAYOUT_NAMES.content, id);
   for (const s of inv.slides) {
     assert.ok(!s.shapes.some((x) => x.kind === 'picture' && x.layer !== 'layout' && /logo/.test(x.name)), `slide ${s.index}: no logo of its own`);
@@ -84,7 +84,7 @@ test('an upload is placed as given (no second form); no logo: the layouts carry 
   const up = { dataUri: pngDataUri(400, 100), widthPx: 400, heightPx: 100 };
   const a = await frameDeck(up);
   const lay = [...a.images].filter(([p, b]) => /slideLayouts/.test(p) && b.length);
-  assert.ok(lay.length === 5 && lay.every(([, b]) => b.length === 1 && b[0]!.equals(bytesOf(up.dataUri))));
+  assert.ok(lay.length === 4 && lay.every(([, b]) => b.length === 1 && b[0]!.equals(bytesOf(up.dataUri))));
   const none = await frameDeck(null);
   assert.ok(![...none.images].some(([p, b]) => /slideLayouts/.test(p) && b.length), 'no picture on a layout (the closing photograph is its slide\'s)');
   assert.ok(none.inv.slides.filter((s) => s.layout.name === LAYOUT_NAMES.content).every((s) => s.shapes.some((x) => x.name === 'chrome header bar' && x.layer === 'layout')));

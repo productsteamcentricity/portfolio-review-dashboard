@@ -69,14 +69,22 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // D315: re-pinned again, C-45's footnote alone.
 // CR-0039, merge of main c2a2d665 (CR-0036): re-pinned from the printed values; the figures are CR-0036's, the table slides keep their
 // layout and every other slide is main's, compared slide by slide.
+// CR-0042 (W-265, layout faults seen in PowerPoint): re-pinned from the printed values. The decks move by the slides C-08 to C-11 and C-15
+// to C-18 (layout and words) and, where every slide is ticked, by the second title page C-02, now in no deck; the workbooks by the Audit
+// Log line that carries the deck's size, digest and slides. Compared part by part with main feb5b168 on the deck-scan families and the
+// two-families fixture: every other slide is equal once its number is set aside; no figure and no section 4 (vm) digest moves.
+// Round 2 of CR-0042 moves them again by the footnote of C-11 and the colours of C-16's chart alone (compared part by part with round 1).
+// CR-0042, merge of main 2a0e2939 (CR-0036, CR-0039): re-pinned from the printed values; every slide but C-08 to C-11 and C-15 to C-18 is main's,
+// compared part by part on the deck-scan families; the figures are main's and no section 4 (vm) digest moves.
 // CR-0040 (W-264, the debt piece): re-pinned from the printed values, compared with main 2a0e2939 slide by slide and cell by cell. Of the 20
 // deck-scan families four move: F10 and F12 by one company's partly paid shares counted with its stock (top ten, company count, the pair's
 // overlap 44.29% to 47.11%), family-a-all-classes by the largest issuers (Treasury Bills, Reverse Repo and two commodity ETFs are none), and
 // family-a-fifty by the bonds held directly (the single-issuer row is read and the debt slide prints). The two-families files move as F12 does.
-const MAIN_DECKS = '6ba7c210ef9153df0b2e422713b27d9989205418db522b82f19353af84df34e6';
+// CR-0040, merge of main 5ffadab0 (CR-0042): re-pinned from the printed values; the decks carry both: CR-0042's layout, CR-0040's rows and shares.
+const MAIN_DECKS = '5fe8b0622921bb32c1c968532da22098dc68457f632444f335129ec8ad17ef6e';
 const MAIN_TWO = [
-  'pptx 142128f241e8f4399265d9a70f85c8430d5b12dfceccf9b225eac33d99f882b1 xlsx 56cd295428f3320dbb0d3f74581159ff6cace332f5981065742bcca43df57595',
-  'pptx 1f8b38bce8aa3d4bf62c635395ac201163acc5cc20111b710ab6902e48635eca xlsx b7dbe2aa05d46b48167830fd86b8518e288c6c779b30e0982fb1bdac28287100',
+  'pptx 34aebd8d65e04ce0ed807c247b99d7b780e13a752b04b13da2d16ca90a46edc3 xlsx 051374a67408bfbd9141514b73f50cedc8ee322480ce8acd3680868ca2f57475',
+  'pptx d13588440a2d64fca0c38248ee739ac688e7415bc7eb12405aa0da11c529acdf xlsx ce0a6734b80b46b400b0667efc46e0634bc31e38148f1e730a305a69a7b21952',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */

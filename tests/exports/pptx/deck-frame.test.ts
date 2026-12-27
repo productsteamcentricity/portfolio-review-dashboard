@@ -11,7 +11,6 @@ import { buildDeckManifest, type DeckFacts, REASON_EMPTY_SECTION, REASON_NOT_STA
 import { buildPicker, NOTHING_SELECTED, REASON_NO_SLIDE_ON, REASON_NOT_BUILT, REASON_OFF_BY_DEFAULT, resolveSelection, tickedToggles } from '../../../app/src/exports/pptx/deck-picker.ts';
 import { buildDeckFromIds, type ContentRenderer } from '../../../app/src/exports/pptx/frame-build.ts';
 import { chromeSlide } from '../../../app/src/exports/pptx/chrome.ts';
-import { placeholderLogoBox } from '../../../app/src/exports/pptx/components/placeholder-chrome.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
 import { slideInventory, type Slide } from '../../helpers/slide-inventory.ts';
@@ -34,7 +33,7 @@ const data: DeckFacts['data'] = {
 const PU = 'portfolio-overview'; // the key of "Portfolio Update"
 const HA = 'holdings-performance'; // the key of "Portfolio Holdings & Analytics"
 const RO: Array<[string, string, boolean, string | null]> = [
-  ['C-01', 'opening', true, null], ['C-02', 'opening', true, null],
+  ['C-01', 'opening', true, null],
   ['C-03:market-update', 'market-update', false, EMPTY], ['C-04', 'market-update', false, 'No market update pages in the folder'],
   ['C-03:portfolio-overview', PU, true, null], ['C-07', PU, true, null], ['C-08', PU, true, null], ['C-09', PU, false, NS], ['C-18', PU, false, NS],
   ['C-10', PU, false, NS], ['C-11', PU, false, NS], ['C-12', PU, true, null], // W-180: C-12 'always' (manifest)
@@ -60,8 +59,8 @@ const RB_SECTION: Array<[string, string, boolean, string | null]> = [
 ];
 
 /** The analyst toggles, off by default (CR-0035, D285), by hand: every slide the owner's order does not name. */
-// C-02 is one of them since the cover carries the name and the date (CR-0037); the CIO pages C-46 to C-53 follow their own lines' ticks.
-const OFF = ['C-02', 'C-09', 'C-12', 'C-20:current', 'C-42', 'C-43',
+// The CIO pages C-46 to C-53 follow their own lines' ticks.
+const OFF = ['C-09', 'C-12', 'C-20:current', 'C-42', 'C-43',
   'C-20:proposed', 'C-30', 'C-31', 'C-32', 'C-33', 'C-39', 'C-28', 'C-29', 'C-40', 'C-26',
   'C-34', 'C-35', 'C-36', 'C-37', 'C-38', 'C-25', 'C-41', 'C-24:tree'];
 
@@ -92,7 +91,7 @@ test('CR-0035: the slides off by default; a tick adds one to the full deck and t
   assert.deepEqual(m.slides.filter((s) => !s.byDefault).map((s) => s.id).sort(), [...OFF].sort());
   const full = resolveSelection(m, { scope: 'full' });
   assert.deepEqual(full.ids, ['C-01', 'C-03:market-update', 'C-04', 'C-03:holdings-performance', 'C-21', 'C-46', 'C-03:rebalancing', 'C-27', 'C-03:annexure', 'C-23', 'C-05', 'C-06']);
-  assert.deepEqual(full.left.filter((l) => l.reason === REASON_OFF_BY_DEFAULT).map((l) => l.id), ['C-02', 'C-26', 'C-34', 'C-25'], 'never dropped silently');
+  assert.deepEqual(full.left.filter((l) => l.reason === REASON_OFF_BY_DEFAULT).map((l) => l.id), ['C-26', 'C-34', 'C-25'], 'never dropped silently');
   const picks = [...buildPicker(m).defaultSelection, 'C-26', 'C-34'];
   assert.deepEqual(tickedToggles(m, picks), ['C-26', 'C-34']);
   assert.deepEqual(tickedToggles(m, null), []);
@@ -125,7 +124,7 @@ test('the picker: groups by section, defaults, counts, unavailable entries with 
   const p = buildPicker(buildDeckManifest({ mode: 'RO', data, rendered: M14 }));
   assert.equal(p.groups.length, 7);
   const g = (id: string) => p.groups.find((x) => x.sectionId === id)!;
-  // Built today: C-01, C-02 (W-120), C-03, C-05, C-06 and C-08. Present but not built: C-07, C-15, C-20, C-21, C-22, C-25.
+  // Built today: C-01, C-03, C-05, C-06 and C-08. Present but not built: C-07, C-15, C-20, C-21, C-22, C-25.
   const holdings = g('holdings-performance');
   assert.deepEqual(holdings.entries.map((e) => [e.id, e.state, e.reason]), [
     ['C-03:holdings-performance', 'unavailable', 'No slide of the section can be produced yet'],
@@ -142,11 +141,11 @@ test('the picker: groups by section, defaults, counts, unavailable entries with 
   assert.deepEqual(overview.counts, { selectable: 1, always: 0, automatic: 1, unavailable: 14, selectedByDefault: 1 });
   assert.deepEqual(g('market-update').entries.map((e) => e.reason), [EMPTY, 'No market update pages in the folder']);
   assert.deepEqual(g('closing').entries.map((e) => [e.id, e.state, e.reason]), [['C-05', 'always', null], ['C-06', 'selectable', null]]);
-  // W-120: the title slide C-02 is built and tickable right after the cover; CR-0037: off by default.
+  // CR-0042: the cover is the one title page.
   assert.deepEqual(p.defaultSelection, ['C-01', 'C-08', 'C-06']);
-  assert.deepEqual(g('opening').entries.map((e) => [e.id, e.state, e.selectedByDefault]), [['C-01', 'selectable', true], ['C-02', 'selectable', false]]);
-  // 4 selectable, 1 always (the disclaimer), 1 automatic (the overview divider), the rest unavailable.
-  assert.deepEqual(p.totals, { slides: RO.length, selectable: 4, unavailable: RO.length - 6, selectedByDefault: 3 });
+  assert.deepEqual(g('opening').entries.map((e) => [e.id, e.state, e.selectedByDefault]), [['C-01', 'selectable', true]]);
+  // 3 selectable, 1 always (the disclaimer), 1 automatic (the overview divider), the rest unavailable.
+  assert.deepEqual(p.totals, { slides: RO.length, selectable: 3, unavailable: RO.length - 5, selectedByDefault: 3 });
   assert.deepEqual(p.downloads, [{ sectionId: 'portfolio-overview', title: 'Portfolio Update', slideIds: ['C-08'] }]);
 });
 
@@ -202,10 +201,10 @@ const FULL_FACTS: DeckFacts = {
   data: { 'C-04': { present: true }, 'C-27': { present: true }, 'C-15:current': { present: true } },
 };
 const FRAME_IDS = ['C-01', 'C-03:market-update', 'C-03:portfolio-overview', 'C-03:holdings-performance', 'C-03:rebalancing', 'C-03:annexure'];
-const IDS = [...FRAME_IDS, 'C-02', 'C-04', 'C-08', 'C-15:current', 'C-21', 'C-27', 'C-25', 'C-05', 'C-06'];
+const IDS = [...FRAME_IDS, 'C-04', 'C-08', 'C-15:current', 'C-21', 'C-27', 'C-25', 'C-05', 'C-06'];
 const TITLES = ['Market Update', 'Portfolio Update', 'Portfolio Holdings & Analytics', 'Rebalancing Opportunities', 'Annexure']; // CR-0035: the owner's words
 /** The deck order of IDS: the plan's positions, not the order of IDS. */
-const ORDER = ['C-01', 'C-02', 'C-03:market-update', 'C-04', 'C-03:portfolio-overview', 'C-08', 'C-03:holdings-performance', 'C-21', 'C-15:current', 'C-03:rebalancing', 'C-27', 'C-03:annexure', 'C-25', 'C-05', 'C-06'];
+const ORDER = ['C-01', 'C-03:market-update', 'C-04', 'C-03:portfolio-overview', 'C-08', 'C-03:holdings-performance', 'C-21', 'C-15:current', 'C-03:rebalancing', 'C-27', 'C-03:annexure', 'C-25', 'C-05', 'C-06'];
 
 const near = (a: number, b: number, what: string): void => assert.ok(Math.abs(a - b) <= 0.05, `${what}: ${a} is not ${b}`);
 const FRAME_NAMES = /^(C-0[1236] |chrome footer band|chrome preview marker|placeholder logo)/;
@@ -222,10 +221,9 @@ const at = (slides: Slide[], id: string): Slide => slides[ORDER.indexOf(id)] as 
 
 test('a deck of the cover, five dividers, their content, disclaimer and closing: count, order, text, fonts, colours', async () => {
   const { slides, build } = await frame();
-  // W-120: the title slide C-02 second; CR-0035: 15 slides, one divider fewer.
-  assert.equal(build.slides, 15);
+  assert.equal(build.slides, 14);
   assert.deepEqual(build.built, ORDER);
-  assert.equal(slides.length, 15);
+  assert.equal(slides.length, 14);
   // Cover (CR-0037): a white ground, three circles, the bar and the band; one text box, no name line without a name.
   const cover = slides[0] as Slide;
   assert.doesNotMatch(cover.xml, /<p:bg>/);
@@ -297,10 +295,8 @@ test('the cover, the dividers and the closing slide stand at the measured places
   same('C-03:annexure', 'C-03 logo plate', [11.09, 0.07, 2.19, 0.6]);
   same('C-03:annexure', 'C-03 line', [12.32, 0, 0.04, 6.6]);
   same('C-06', 'C-06 photograph', [0, 0.215, 8.34, 7.09]);
-  const lb = placeholderLogoBox({ widthPx: 1000, heightPx: 100 });
-  near(lb.x, 768, 'wide logo x'); near(lb.y, 502.12, 'wide logo y'); near(lb.w, 178.8, 'wide logo w'); near(lb.h, 17.88, 'wide logo h');
   // nothing of the frame but the cover's circles, which run off the slide as the client's do, leaves the slide
-  for (const id of ['C-01', 'C-02', ...FRAME_IDS.slice(1), 'C-06']) for (const o of at(slides, id).shapes) {
+  for (const id of ['C-01', ...FRAME_IDS.slice(1), 'C-06']) for (const o of at(slides, id).shapes) {
     assert.match(o.name, FRAME_NAMES);
     if (!/^C-01 \w+ circle$/.test(o.name)) assert.ok(o.x >= -0.05 && o.y >= -0.05 && o.x + o.w <= 960.1 && o.y + o.h <= 540.05, `${id} ${o.name}`);
   }

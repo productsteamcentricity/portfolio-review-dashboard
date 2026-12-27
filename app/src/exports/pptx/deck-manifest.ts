@@ -15,7 +15,7 @@
 // which buildDeckManifest reads. SECTIONS and the two files above stay as they are for a change of order: they are also in the
 // current dashboard's insights bundle (scripts/build-insights-legacy.mjs --check).
 
-import { CLIENT_PLAN, TOGGLES, WITH_REBALANCING_ONLY } from './client-plan.ts';
+import { CLIENT_PLAN, TOGGLES, IN_NO_DECK, WITH_REBALANCING_ONLY } from './client-plan.ts';
 import { NOT_BUILT_SLIDES, RENDERED_COMPONENTS, SLIDE_MANIFEST, type SlideManifest } from './manifest.ts';
 
 export type DeckMode = 'RO' | 'RB';
@@ -96,8 +96,8 @@ const SECTIONS: readonly SectionDef[] = [
   ] },
 ];
 
-/** The frame slides this folder renders itself (frame-build.ts): cover, title (W-120), divider, disclaimer, closing. */
-export const FRAME_COMPONENTS: readonly string[] = ['C-01', 'C-02', 'C-03', 'C-05', 'C-06'];
+/** The frame slides this folder renders itself (frame-build.ts): cover, divider, disclaimer, closing. */
+export const FRAME_COMPONENTS: readonly string[] = ['C-01', 'C-03', 'C-05', 'C-06'];
 
 /**
  * Whether a slide has a renderer: a frame slide always; a content component when it is in `rendered`, by default
@@ -138,13 +138,13 @@ export function planDriftRefusal(m: SlideManifest): string | null {
   return lost.length ? `deck plan and client-plan.ts disagree: ${lost.join('; ')}` : null;
 }
 
-/** Where the client deck's order (client-plan.ts) and the catalogue disagree: every slide has one place in the order. */
+/** Where the client deck's order (client-plan.ts) and the catalogue disagree: every slide but those in no deck has one place in the order. */
 export function clientPlanDrift(plan: typeof CLIENT_PLAN): string[] {
   const known = SECTIONS.flatMap((s) => s.slides.map((x) => x.id));
   const placed = plan.flatMap((s) => s.slides);
   return [
     ...plan.filter((s) => !SECTIONS.some((x) => x.id === s.id)).map((s) => `section ${s.id} is not in the deck plan`),
-    ...known.filter((id) => !placed.includes(id)).map((id) => `${id} has no place in the client deck`),
+    ...known.filter((id) => !placed.includes(id) && !IN_NO_DECK.includes(id)).map((id) => `${id} has no place in the client deck`),
     ...placed.filter((id, i) => !known.includes(id) || placed.indexOf(id) !== i).map((id) => `${id} is unknown or has two places in the client deck`),
   ];
 }

@@ -12,19 +12,19 @@
 import type { EntityMatrixVM, Figure, MatrixRow, OverviewVM } from '../../../views/overview-vm.ts';
 import { entityMixOf, type EntityMixColumn } from '../../../views/entity-mix.ts';
 import { categoryColour } from '../../../views/colours.ts';
-import { isNotGivenColumn, matrixNote } from '../../../ui/matrix-text.ts';
+import { isNotGivenColumn } from '../../../ui/matrix-text.ts';
 import type { PptxCellMargin, PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import { chromeSlide, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration, type TextBoxBudget } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import type { BarLabels, BarRepair, ChartLabels } from '../postprocess.ts';
-import { deckUnitName, DECK_EMPTY } from '../deck-format.ts';
+import { deckPct, deckUnitName, DECK_EMPTY } from '../deck-format.ts';
 import { cutToWidth, deckFootnote, plainFigure, plainNote, staleSentence } from '../deck-notes.ts';
 import { FIT, fitChart, fitTable, type FitTable } from '../fit.ts';
 import { addChartPanel, addNativeChart, PANEL_TITLE_H } from '../native-objects.ts';
+import { segmentLabel } from '../stacked-bar.ts';
 import { tableCell, type TableRowKind } from '../table-style.ts';
 import { inchBox, type Box } from '../units.ts';
 import { xmlSafeVM, type FigureLocation } from './C-08-allocation-slide.ts';
-import { sentence } from './C-15-analytics-equity.ts';
 
 /** What tells the client slide (C-09) and the distributor slide (C-10) apart. */
 export type EntityAllocationSpec = {
@@ -49,6 +49,14 @@ export const leftOutOfChartSentence = (level: EntityMatrixVM['level'], labels: r
 /** The sentence that stands for the names when they do not fit (D61, D65), without a pointer: the deck has no slide notes. */
 export const leftOutCountSentence = (level: EntityMatrixVM['level'], n: number): string =>
   `${n} ${level === 'client' ? 'client' : 'distributor'}${n === 1 ? '' : 's'} with a market value of 0 or less, or with a negative part, ${n === 1 ? 'is' : 'are'} left out of the chart.`;
+
+/** CR-0042: the holdings that name no client (or distributor); null when every one does. The columns are not counted: the table shows them. */
+export function withoutEntitySentence(matrix: EntityMatrixVM, n: number): string | null {
+  return n > 0 && matrix.columns.some((c) => isNotGivenColumn(matrix, c)) ? `${n} ${n === 1 ? 'holding' : 'holdings'} with no ${matrix.level}.` : null;
+}
+
+/** CR-0042: what the brackets of the table hold, on a slide whose chart has a part too thin for its label. */
+export const inBracketsSentence = (level: EntityMatrixVM['level']): string => `In brackets: the asset class as a share of that ${level}'s market value.`;
 
 /** The note in the panel of a chart that is not drawn (D53). */
 export const ENTITY_CHART_NOT_DRAWN = 'Chart not drawn.';
@@ -139,21 +147,38 @@ export function renderEntityAllocation(
   const A = L.area;
   const names = entityNames(spec.id);
   const mix = entityMixOf(matrix);
+  const assetRows = matrix.rows.filter((r) => r.kind === 'asset');
   const widest = Math.min(L.cols, matrix.columns.length);
   const labels = shortNames(matrix.columns.map((c) => c.label)).map((x) => columnName(x, A.w / (widest + 3) - 18, measure));
   const body: BodyRow[] = [
     ...matrix.rows.map((r): BodyRow => ({ kind: r.kind, label: r.label, cells: r.cells, total: r.total })),
     { kind: 'share', label: MATRIX_WORDS.share, cells: matrix.columns.map((c) => c.share), total: null },
   ];
-  const textOf = (r: BodyRow, f: Figure | null): string => (f === null ? '' : r.kind === 'share' ? plainFigure(f) : holdingText(f));
+  const shareTotal = matrix.columns.every((c) => c.share.value.kind === 'value') ? '100.00%' : '';
+  // CR-0042: with `shares`, an asset class's amount is followed by its share of the column, the chart's own figure.
+  const shareText = (r: BodyRow, c: number): string => {
+    const s = mix.columns[c]?.shares?.[assetRows.findIndex((x) => x.cells === r.cells)];
+    return r.kind !== 'asset' || s === undefined || s === 0 ? '' : ` (${deckPct(s).replace(/^0\.00%$/, () => '<0.01%')})`;
+  };
+  const textOf = (r: BodyRow, f: Figure | null, c: number | null, shares: boolean): string =>
+    (f === null ? shareTotal : r.kind === 'share' ? plainFigure(f) : `${holdingText(f)}${shares && c !== null ? shareText(r, c) : ''}`);
+  const headerOf = (cols: readonly number[], shares: boolean): string[] => [`${MATRIX_WORDS.assetClass} (${deckUnitName(vm.meta.unit)}${shares ? ', % in brackets' : ''})`, ...cols.map((c) => labels[c] as string), MATRIX_WORDS.total];
+  /** The chart of a panel: its box, its label size and the least share that carries a label. */
+  const chartOf = (panel: Box, drawn: readonly EntityMixColumn[]): { box: Box; categories: string[]; labelSize: number; labelMinPct: number } => {
+    const box: Box = { x: panel.x + 12, y: panel.y + PANEL_TITLE_H, w: panel.w - 24, h: panel.h - PANEL_TITLE_H - 5 };
+    const categories = drawn.map((c) => labels[c.index] as string);
+    // Small labels, so that the thin parts carry theirs.
+    const labelSize = Math.min(L.chartLabel, fitChart({ direction: 'column', categories, dataLabels: ['100.00%'] }, box, measure).labelSize);
+    // A part too thin for its label's height carries none; its share is then in the table.
+    return { box, categories, labelSize, labelMinPct: Math.ceil((labelSize * 1.05 * 100) / Math.max(1, box.h - 5 * labelSize)) };
+  };
 
-  type Page = { block: number; cols: number[]; table: { fit: FitTable<BodyRow>; part: FitTable<BodyRow>['pages'][number]; h: number } | null; chart: Box | null };
-  const pages: Page[] = [];
-  for (let from = 0, block = 0; from < matrix.columns.length; from += L.cols, block++) {
-    const cols = matrix.columns.slice(from, from + L.cols).map((_c, k) => from + k);
+  type Page = { block: number; cols: number[]; shares: boolean; table: { fit: FitTable<BodyRow>; part: FitTable<BodyRow>['pages'][number]; h: number } | null; chart: Box | null };
+  const blockPages = (block: number, cols: number[], shares: boolean): Page[] => {
+    const pages: Page[] = [];
     const fitted = (h: number): FitTable<BodyRow> => fitTable<BodyRow>({
-      box: { ...A, h }, header: [`${MATRIX_WORDS.assetClass} (${deckUnitName(vm.meta.unit)})`, ...cols.map((c) => labels[c] as string), MATRIX_WORDS.total], rows: body,
-      cells: (r) => ({ texts: [r.label, ...cols.map((c) => textOf(r, r.cells[c] as Figure)), textOf(r, r.total)], bold: r.kind === 'asset' || r.kind === 'total', indent: r.kind === 'product' ? 7.2 + L.productIndent : 7.2 }),
+      box: { ...A, h }, header: headerOf(cols, shares), rows: body,
+      cells: (r) => ({ texts: [r.label, ...cols.map((c) => textOf(r, r.cells[c] as Figure, c, shares)), textOf(r, r.total, null, shares)], bold: r.kind === 'asset' || r.kind === 'total', indent: r.kind === 'product' ? 7.2 + L.productIndent : 7.2 }),
       wrap: [0], shares: [2, ...cols.map(() => 1), 1], dense: true, measure,
       kinds: { isTotal: (r) => r.kind === 'share', totalOnce: true, isGroupHeader: (r) => r.kind === 'asset' },
     });
@@ -162,19 +187,29 @@ export function renderEntityAllocation(
     if (together.pages.length === 1) {
       const part = together.pages[0]!;
       const h = heightOf(part);
-      pages.push({ block, cols, table: { fit: together, part, h }, chart: { x: A.x, y: A.y + h + L.gap, w: A.w, h: A.h - h - L.gap } });
+      pages.push({ block, cols, shares, table: { fit: together, part, h }, chart: { x: A.x, y: A.y + h + L.gap, w: A.w, h: A.h - h - L.gap } });
     } else {
       const alone = fitted(A.h);
-      for (const part of alone.pages) pages.push({ block, cols, table: { fit: alone, part, h: heightOf(part) }, chart: null });
-      pages.push({ block, cols, table: null, chart: { ...A } });
+      for (const part of alone.pages) pages.push({ block, cols, shares, table: { fit: alone, part, h: heightOf(part) }, chart: null });
+      pages.push({ block, cols, shares, table: null, chart: { ...A } });
     }
+    return pages;
+  };
+  const pages: Page[] = [];
+  for (let from = 0, block = 0; from < matrix.columns.length; from += L.cols, block++) {
+    const cols = matrix.columns.slice(from, from + L.cols).map((_c, k) => from + k);
+    const plain = blockPages(block, cols, false);
+    const drawn = cols.map((c) => mix.columns[c] as EntityMixColumn).filter((c) => c.shares !== null);
+    const panel = plain.find((p) => p.chart !== null)?.chart;
+    const least = panel && drawn.length > 0 ? chartOf(panel, drawn).labelMinPct : 0;
+    const thin = drawn.some((c) => (c.shares as number[]).some((s) => s > 0 && segmentLabel(s, least, 2) === null));
+    pages.push(...(thin ? blockPages(block, cols, true) : plain));
   }
 
   const figures: FigureLocation[] = [];
   const overflowNotes: string[] = [];
   const charts: EntityAllocationResult['charts'] = [];
   const layout: EntityAllocationResult['layout'] = [];
-  const assetRows = matrix.rows.filter((r) => r.kind === 'asset');
 
   pages.forEach((pg, p) => {
     const page = p + 1;
@@ -194,11 +229,12 @@ export function renderEntityAllocation(
     const foot = deckFootnote([
       vm.meta.asOnText ? `Portfolio as on ${vm.meta.asOnText}.` : null,
       ...notesOf(true),
+      pg.shares && pg.table ? inBracketsSentence(matrix.level) : null,
       leftCols.length === 0 ? null : [
         leftOutOfChartSentence(matrix.level, leftCols.map((c) => c.label)),
         [...(named > 0 ? [leftOutCountSentence(matrix.level, named)] : []), ...(named < leftCols.length ? [leftOutOfChartSentence(matrix.level, leftCols.filter((c) => isNotGivenColumn(matrix, c)).map((c) => c.label))] : [])].join(' '),
       ],
-      sentence(matrixNote(matrix, opts.withoutEntity)),
+      withoutEntitySentence(matrix, opts.withoutEntity),
       ...notesOf(false),
       staleSentence(printed),
     ], measure);
@@ -209,10 +245,10 @@ export function renderEntityAllocation(
     if (pg.table) {
       const { fit, part, h } = pg.table;
       const m: PptxCellMargin = fit.margin;
-      const header: PptxTableCell[] = [`${MATRIX_WORDS.assetClass} (${deckUnitName(vm.meta.unit)})`, ...pg.cols.map((c) => labels[c] as string), MATRIX_WORDS.total].map((t) => tableCell('header', t, { margin: m }));
+      const header: PptxTableCell[] = headerOf(pg.cols, pg.shares).map((t) => tableCell('header', t, { margin: m }));
       slide.addTable([header, ...rows.map((r) => [
         tableCell(ROW_KIND[r.kind], r.label, { name: true, margin: m, indent: r.kind === 'product' ? L.productIndent : 0 }),
-        ...[...pg.cols.map((c) => r.cells[c] as Figure), r.total].map((f) => tableCell(ROW_KIND[r.kind], textOf(r, f), { margin: m, negative: f !== null && f.display.negative })),
+        ...[...pg.cols.map((c) => [r.cells[c] as Figure, c] as const), [r.total, null] as const].map(([f, c]) => tableCell(ROW_KIND[r.kind], textOf(r, f, c, pg.shares), { margin: m, negative: f !== null && f.display.negative })),
       ])], {
         ...inchBox({ x: A.x, y: A.y, w: A.w, h }), colW: fit.widths.map((w) => w / 72), rowH: [part.headerH, ...part.rowH].map((x) => x / 72),
         fontFace: FONT, fontSize: fit.size, margin: m, autoPage: false, objectName: names.table,
@@ -224,22 +260,17 @@ export function renderEntityAllocation(
     }
     if (pg.chart) {
       addChartPanel(slide, pg.chart, 'outlined', names.panel, spec.heading);
-      const box: Box = { x: pg.chart.x + 12, y: pg.chart.y + PANEL_TITLE_H, w: pg.chart.w - 24, h: pg.chart.h - PANEL_TITLE_H - 5 };
+      const { box, categories, labelSize, labelMinPct } = chartOf(pg.chart, drawn);
       if (drawn.length === 0) {
         slide.addText(ENTITY_CHART_NOT_DRAWN, {
           ...inchBox(box), fontFace: FONT, fontSize: typeSize('panelHeading'), color: colour('textBody'), align: 'center', valign: 'middle', margin: NO_MARGIN, objectName: names.chartEmpty,
         });
       } else {
-        const categories = drawn.map((c) => labels[c.index] as string);
-        // Small labels, so that the thin parts carry theirs.
-        const labelSize = Math.min(L.chartLabel, fitChart({ direction: 'column', categories, dataLabels: ['100.00%'] }, box, measure).labelSize);
         charts.push(addNativeChart(slide, {
           // One name per chart (the post-processor finds a chart by its name): the block's number after it.
           kind: 'stacked100', objectName: `${names.chart} ${pg.block + 1}`, altText: spec.heading, box, categories, labelSize,
           series: mix.assets.map((a, k) => ({ name: a, values: drawn.map((c) => (c.shares as number[])[k] as number) })),
-          partColours: mix.assets.map(categoryColour),
-          // A part too thin for its label's height carries none; the table above has its amount.
-          labelMinPct: Math.ceil((labelSize * 1.05 * 100) / Math.max(1, box.h - 5 * labelSize)),
+          partColours: mix.assets.map(categoryColour), labelMinPct,
         }));
       }
     }

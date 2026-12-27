@@ -240,7 +240,7 @@
          "fill": null,
          "align": null,
          "margins": [0,0,0,0],
-         "borders": [null,null,null,null]
+         "borders": ["L 0.75 D9D9D9","R 0.75 D9D9D9",null,null]
         },
         {
          "runs": ["₹4.00 Cr|13.5|Cambria|000000|b","Current Market Value|7.5|Cambria|777777|"],
@@ -256,7 +256,7 @@
          "fill": null,
          "align": null,
          "margins": [0,0,0,0],
-         "borders": [null,null,null,null]
+         "borders": ["L 0.75 D9D9D9","R 0.75 D9D9D9",null,null]
         },
         {
          "runs": ["₹0.60 Cr|13.5|Cambria|000000|b","Unrealised Gain/Loss|7.5|Cambria|777777|"],

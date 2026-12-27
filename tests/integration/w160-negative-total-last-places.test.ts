@@ -327,10 +327,10 @@ test('D188 (1): coverage of a positive line outside 0 to 100 is not applicable (
 });
 
 // V-170a follow-up 1: U3 (+50 L, a +10 L fund of an asset class the page does not recognise, three clients of +10 L with a
-// -1 L part, names of 112 characters): the names fit with the as-on date and the client count; only the UNPROTECTED
+// -1 L part, names of 124 characters; 112 before CR-0042 took the count of the clients off the footnote): the names fit with the as-on date; only the UNPROTECTED
 // "Unknown" note goes to the slide notes, so the names stay whole (no count form).
 test('C-09 U3: only an unprotected note overflows: the names stay whole, the count form is not used', async () => {
-  const nm = (i: number): string => (`Longname Invented Household ${i} `).padEnd(112, 'Zeta Alpha ').slice(0, 112);
+  const nm = (i: number): string => (`Longname Invented Household ${i} `).padEnd(124, 'Zeta Alpha ').slice(0, 124);
   const book = [row(EQ, 'Equity', 5e6, { folio: 'Z1', cat: 'Large Cap Fund' }), row('Orion Invented Other Fund-Reg(G)', 'Invented Other', 1e6, { folio: 'Z9', cat: 'Invented Other' }),
     ...[1, 2, 3].flatMap((i) => [row(EQ, 'Equity', 1e6, { client: nm(i), folio: `P${i}`, cat: 'Large Cap Fund' }), row(CRD, 'Debt', -1e5, { client: nm(i), folio: `Q${i}`, cat: 'Credit Risk Fund' })])];
   const { slides } = await outputs(storeOf(book));

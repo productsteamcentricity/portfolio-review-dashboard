@@ -507,12 +507,6 @@ export async function buildScreenDeck(
     // CR-0037: the name chosen for the cover, else a family label the analyst typed; never the default "Family".
     title: `${titleName === null ? '' : `${titleName} `}Portfolio review${scopeWord === null ? '' : `, ${scopeWord}`}`,
     logo: opts.logo, cover: { name: deckNameOf(inp.deckNames ?? NO_DECK_NAMES), asOnDay: inp.overview.meta.asOnDay }, closingText: null,
-    // C-02 (W-120, D35): the family label as the review bar prints it and the analyst-set as-on date. W-118a (D55, D58):
-    // at a client or adviser scope the scope's label (the words the other slides print), and its position word.
-    titleSlide: {
-      familyLabel: inp.overview.meta.familyLabel, asOnText: inp.overview.meta.asOnText,
-      scopeLabel: plan.scope.kind === 'family' ? null : plan.scope.label, scopeWord,
-    },
     reviewMode: inp.mode, // W-109b (D7): the review mode as a file property of the deck, no slide text
     ...(release ? { mode: 'final' as const, previewMarker: null } : { mode: 'preview' as const, previewMarker: DECK_PREVIEW_MARKER }),
     disclaimer: APPROVED_DISCLAIMER,

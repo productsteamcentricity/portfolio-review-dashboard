@@ -19,7 +19,7 @@ import { inchBox, type Box } from '../units.ts';
 import { addPreviewMarker, inches, logoOnWhite, PLACEHOLDER_BAND, PLACEHOLDER_NAMES } from './placeholder-chrome.ts';
 
 export const C01_ID = 'C-01';
-/** The report's name, on the cover (in capitals) and on the title slide C-02. */
+/** The report's name, on the cover (in capitals). */
 export const COVER_DEFAULT_TEXT = 'Portfolio Review';
 
 /** Measured on the client deck's slide 1, in inches; the logo's box is a little taller than the client's, whose logo is trimmed closer. */

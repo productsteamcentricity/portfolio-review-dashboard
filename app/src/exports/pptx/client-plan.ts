@@ -5,15 +5,14 @@
 // "Portfolio Holdings & Analytics"): the picks and the audit name it. Plain values only, nothing computed at import: the
 // current dashboard's insights bundle reaches this file through the picker's view-model and must not carry it.
 //
-// C-02 is a toggle (CR-0037): his order has one cover, which carries the chosen name and the as-on date. C-02 adds the family label
-// and, at a client's or a distributor's scope, that scope's name.
+// The cover is the one title page (CR-0042): C-02, the second one, is in the catalogue and in no deck.
 // The CIO pages C-46 to C-53 follow their own lines' ticks on screen (a page with a ticked line is in the deck), with no second
 // tick. C-13 and C-14 keep the switch they have in section 3 (CR-0020), which is off by default: one tick, not two.
 
 export type ClientSection = { id: string; title: string; slides: readonly string[] };
 
 export const CLIENT_PLAN: readonly ClientSection[] = [
-  { id: 'opening', title: 'Opening', slides: ['C-01', 'C-02'] },
+  { id: 'opening', title: 'Opening', slides: ['C-01'] },
   { id: 'market-update', title: 'Market Update', slides: ['C-04'] },
   { id: 'portfolio-overview', title: 'Portfolio Update', slides: [
     'C-07', 'C-08', 'C-09', 'C-18', 'C-10', 'C-11', 'C-12', 'C-45', 'C-24', 'C-19', 'C-20:current', 'C-44', 'C-52', 'C-13', 'C-14',
@@ -31,9 +30,12 @@ export const CLIENT_PLAN: readonly ClientSection[] = [
 
 /** Slides his order does not name: analyst toggles, off by default (D285). A tick in the picker puts one in the deck. */
 export const TOGGLES: readonly string[] = [
-  'C-02', 'C-09', 'C-12', 'C-20:current', 'C-42', 'C-43', 'C-20:proposed', 'C-30', 'C-31', 'C-32', 'C-33', 'C-39', 'C-28', 'C-29', 'C-40', 'C-26',
+  'C-09', 'C-12', 'C-20:current', 'C-42', 'C-43', 'C-20:proposed', 'C-30', 'C-31', 'C-32', 'C-33', 'C-39', 'C-28', 'C-29', 'C-40', 'C-26',
   'C-34', 'C-35', 'C-36', 'C-37', 'C-38', 'C-25', 'C-41', 'C-24:tree',
 ];
+
+/** Slides of the catalogue that no deck holds and the picker does not offer. */
+export const IN_NO_DECK: readonly string[] = ['C-02'];
 
 /** Slides of a section of both modes that only a With Rebalancing deck may hold. */
 export const WITH_REBALANCING_ONLY: readonly string[] = ['C-23'];
