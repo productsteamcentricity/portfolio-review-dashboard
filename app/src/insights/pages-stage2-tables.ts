@@ -13,14 +13,12 @@ import { bps, crBeside, date, fundName, money, ratio, share, sharePct, sharePctB
 import { years2 } from './language/bank/stage2-common.ts';
 import { readingsOf } from './readings.ts';
 import { byValueThenKey, fundCr, isEquityFund, val } from './shared.ts';
-import { aboveIpsMax, ipsRowOf, SOVEREIGN } from './exposure.ts';
+import { aboveIpsMax, ipsRowOf, nonIssuerOf, SOVEREIGN } from './exposure.ts';
+export { nonIssuerOf } from './exposure.ts';
 import { datableBondsOf, maturityYearOf } from './tests/cio-f3.ts';
 import { STAGE2_DEFAULTS } from './defaults.ts';
 import { d6Reads, d6Rows, nameWords, type D6Gap, type D6Row } from './tests/cio-d6.ts';
 import { daysBetween } from '../observations/framework.ts';
-import { notAnIssuer } from '../engine/lookthrough/issuer-lines.ts';
-import { nonMfRule, parseProductClassRules } from '../engine/match/product-class.ts';
-import rawProductClassRules from '../../../data/refdata/PRODUCT_CLASS_RULES.json' with { type: 'json' };
 
 /** A cell: a number with its printed text, a named gap, or a text. W-208 round 5 (D257 follow-up): a gap carries a short
  * `code` the screen prints in the cell; the reason itself (`gap`, unchanged) is listed once under the table, in the table's
@@ -257,18 +255,6 @@ function oneUnit(rows: TableRow[], key: string): void {
     const tail = / \(assumed\)$/.test(c.text) ? ' (assumed)' : '';
     r.cells[key] = num(c.n, `${money(c.n / 1e7, unit)}${tail}`);
   }
-}
-
-/** W-217 (V-198 finding 9): a line of the debt look-through's issuer list that is no issuer, by the rules the dashboard
- * already has: the look-through's one rule for issuer lines (CR-0040, engine/lookthrough/issuer-lines.ts notAnIssuer: cash and
- * repo, money-market placements, gold and silver, derivatives, fund units), and here also REIT and InvIT
- * units (the product-class rules' "REITs and InvITs"); else null (an issuer). */
-const PRODUCT_RULES = parseProductClassRules(rawProductClassRules);
-export function nonIssuerOf(label: string): string | null {
-  const none = notAnIssuer(label);
-  if (none) return none.what;
-  if (nonMfRule(label, PRODUCT_RULES)?.label === 'REITs and InvITs') return 'REIT or InvIT units';
-  return null;
 }
 
 export function costEvidence(f: PortfolioFacts): PageEvidence {

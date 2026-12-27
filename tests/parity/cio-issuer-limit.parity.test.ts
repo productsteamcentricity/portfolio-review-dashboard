@@ -4,7 +4,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { singleIssuerWithin } from '../../app/src/insights/exposure.ts';
+import { isLargestIssuerRow, singleIssuerWithin } from '../../app/src/insights/exposure.ts';
 import type { DetailFacts } from '../../app/src/insights/facts.ts';
 import { LIMIT_BOOKS, limitScopes, type LimitScope } from '../helpers/cio-issuer-limit.ts';
 
@@ -15,6 +15,16 @@ test('the one condition: the IPS row\'s verdict, or without a row the same count
   } as unknown as DetailFacts);
   assert.deepEqual([at({ actual: 15, breach: false }, null), at({ actual: 15.01, breach: true }, null), at({ actual: null, breach: false }, null)], [true, false, false]);
   assert.deepEqual([at(null, [['Treasury Bills', 15]]), at(null, [['Treasury Bills', 15.01]]), at(null, [['Government of India', 40]]), at(null, [['TREPS', 40]]), at(null, null)], [true, false, false, true, false]);
+});
+
+test('V-234 D3: the largest issuer is the first row of the issuer table, at the share stated; with no table, the IPS row\'s figure', () => {
+  const at = (label: string, pct: number, lines: Array<[string, number]>, actual: number | null = null): boolean => isLargestIssuerRow({
+    ips: { kind: 'value', v: { rows: [{ key: 'snIssuer', actual, breach: false }] } },
+    debt: lines.length > 0 ? { kind: 'value', v: { issuers: lines.map(([l, p]) => ({ key: l, label: l, pct: p })) } } : { kind: 'missing' },
+  } as unknown as DetailFacts, label, pct);
+  const S = 'Sigma Bank Ltd.', REIT = 'Embassy Office Parks REIT';
+  assert.deepEqual([at(S, 8, [['Government of India', 14], [S, 8]]), at(S, 8, [['Treasury Bills', 9], [S, 8]]), at(S, 8, [['TREPS', 30], [S, 8]]), at(S, 8, [[S, 8], ['Omega Finance Ltd.', 8]]), at(S, 8, [[S, 9]]), at(REIT, 8, [[REIT, 8]])], [false, false, true, false, false, false]);
+  assert.deepEqual([at(S, 100, [], 100), at(S, 60, [], 100), at(S, 100, [])], [true, false, false]);
 });
 
 describe('KI-577: the CIO pages and the IPS single-issuer row agree, at every family, client and adviser scope of the 13 books', () => {

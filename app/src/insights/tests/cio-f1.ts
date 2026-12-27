@@ -10,16 +10,20 @@ import type { CioTest, DraftFinding } from '../finding.ts';
 import { evidenceClassOf } from '../finding.ts';
 import { PART2_DEFAULTS } from '../defaults.ts';
 import { draft, positiveAllowed } from '../draft.ts';
-import { aboveIpsMax, detailOf, exposures, profileOf, singleIssuerWithin, sumCr } from '../exposure.ts';
+import { aboveIpsMax, detailOf, exposures, isLargestIssuerRow, issuerRowsOf, profileOf, singleIssuerWithin, sumCr } from '../exposure.ts';
 import { absent, asOfOf, bookOf, clean, derived, shareSeverity } from '../shared.ts';
 
 export type F1Figures = {
   issuer: { key: string; label: string }; totalCr: number; pctOfDebt: number; directCr: number; viaFundsCr: number; lines: number;
   debtCr: number; limitPct: number; sovereignCr: number; coverage: number;
+  /** CR-0040 (V-234 D3): another row of the issuer table (government paper, another company) is larger; another is above the limit too. */
+  notLargestRow?: true; othersAbove?: true;
 };
 export type F1PositiveFigures = { largest: { key: string; label: string; pctOfDebt: number } | null; limitPct: number; highGradePctOfCredit: number; debtCr: number; coverage: number;
   /** CR-0040 (KI-577): the IPS single-issuer row, which counts government debt, is not within its limit: no sentence says no issuer passes it. */
-  issuerRowNotWithin?: true };
+  issuerRowNotWithin?: true;
+  /** CR-0040 (V-234 D3): `largest`, F1's largest company, is not the first row of the issuer table: no sentence calls it the largest issuer. */
+  notLargestRow?: true };
 
 export const CIO_F1: CioTest = {
   id: 'CIO-F1', version: 1, section: 'risk', family: 'debt',
@@ -38,10 +42,12 @@ export const CIO_F1: CioTest = {
     const asOfs = det.d.debt.kind === 'value' ? [asOfOf(det.d.debt, facts.asOf)] : [];
     const cls = evidenceClassOf({ coverage, asOfs, reviewAsOf: facts.asOf });
     const guards = ex.sovereignCr > 0 ? [{ code: 'sovereign-excluded' as const, subjects: ['sovereign'], effect: 'excluded' as const }] : [];
+    const above = issuerRowsOf(det.d).filter((r) => aboveIpsMax(r.pct, limitPct)).length;
     const findings: DraftFinding[] = ex.issuers.filter((i) => aboveIpsMax((i.totalCr / ex.debtCr) * 100, limitPct)).map((i) => {
       const figures: F1Figures = {
         issuer: { key: i.key, label: i.label }, totalCr: i.totalCr, pctOfDebt: clean((i.totalCr / ex.debtCr) * 100), directCr: i.directCr, viaFundsCr: i.viaFundsCr,
         lines: new Set(i.via.map((v) => v.line)).size, debtCr: ex.debtCr, limitPct, sovereignCr: ex.sovereignCr, coverage: clean(coverage),
+        ...(isLargestIssuerRow(det.d, i.label, (i.totalCr / ex.debtCr) * 100) ? {} : { notLargestRow: true as const }), ...(above > 1 ? { othersAbove: true as const } : {}),
       };
       return draft({
         subjects: [`company:${i.key}`], valueCr: i.totalCr, bookCr: book.cr, severity: shareSeverity(i.totalCr / book.cr), material: true, cls, coverage, figures,
@@ -53,7 +59,8 @@ export const CIO_F1: CioTest = {
     const hg = det.d.debt.kind === 'value' ? det.d.debt.v.highGradePctOfCredit : null;
     if (findings.length === 0 && hg !== null && hg >= PART2_DEFAULTS.positiveHighGradeMinPct && positiveAllowed(cls.cls)) {
       const top = ex.issuers[0];
-      const figures: F1PositiveFigures = { largest: top ? { key: top.key, label: top.label, pctOfDebt: clean((top.totalCr / ex.debtCr) * 100) } : null, limitPct, highGradePctOfCredit: hg, debtCr: ex.debtCr, coverage: clean(coverage), ...(singleIssuerWithin(det.d) ? {} : { issuerRowNotWithin: true as const }) };
+      const figures: F1PositiveFigures = { largest: top ? { key: top.key, label: top.label, pctOfDebt: clean((top.totalCr / ex.debtCr) * 100) } : null, limitPct, highGradePctOfCredit: hg, debtCr: ex.debtCr, coverage: clean(coverage), ...(singleIssuerWithin(det.d) ? {} : { issuerRowNotWithin: true as const }),
+        ...(top && isLargestIssuerRow(det.d, top.label, (top.totalCr / ex.debtCr) * 100) ? {} : { notLargestRow: true as const }) };
       findings.push(draft({ subjects: ['book:debt'], valueCr: ex.debtCr, bookCr: book.cr, severity: 'positive', material: true, cls, coverage, figures,
         evidence: [derived(facts, 'f1.highGradePctOfCredit', hg, 'pct'), derived(facts, 'f1.largestPctOfDebt', figures.largest?.pctOfDebt ?? 0, 'pct', coverage)], guards }));
     }

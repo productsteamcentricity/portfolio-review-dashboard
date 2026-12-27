@@ -15,8 +15,8 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   count toward the single-issuer limit, and a CIO page says that no issuer passes it only where that IPS row is within it (KI-577).
 - **A company's ordinary and partly paid shares are one stock.** The current page's CIO page 1 states the high-grade share of the credit,
   as the new dashboard does.
-- `index.html` MD5 `945EACB7536FCBF1A51909F2250E7F64` (main) → `E4F6C355876303AE0A4A6C69F2D4BFE2` (15,910,382 → 15,941,585 bytes, SHA-256
-  `f8c78594a87079e96982fa7e2e97c84aedfe8ad48f22dfd004c93db134be0084`): `tools/patches/2026-12-27-w264-1` to `-5`, the fifth the insights bundle (`insights-56757e45.js`).
+- `index.html` MD5 `945EACB7536FCBF1A51909F2250E7F64` (main) → `E8FC6A260232250D44A2FD5207D51FD9` (15,910,382 → 15,943,424 bytes, SHA-256
+  `9c7827c373bfccc9e3e8ccd02c2058b85f0841fb244a7b2035de3b9caa22396f`): `tools/patches/2026-12-27-w264-1` to `-5`, the fifth the insights bundle (`insights-dfe13a89.js`).
   Record: [CR-0040](docs/change-requests/CR-0040-debt-rating-issuers.md).
 
 ### Fixed (W-265, CR-0042, new dashboard's deck only; in review)

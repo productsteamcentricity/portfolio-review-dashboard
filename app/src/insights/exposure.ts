@@ -4,7 +4,9 @@
 // with its value and reason, and counted out of the coverage.
 
 import { notAnIssuer } from '../engine/lookthrough/issuer-lines.ts';
-import type { DetailFacts, FundFact, HoldingFact, IpsFacts, IpsLimits, IpsRowFact, PortfolioFacts } from './facts.ts';
+import { nonMfRule, parseProductClassRules } from '../engine/match/product-class.ts';
+import rawProductClassRules from '../../../data/refdata/PRODUCT_CLASS_RULES.json' with { type: 'json' };
+import type { DetailFacts, ExposureLine, FundFact, HoldingFact, IpsFacts, IpsLimits, IpsRowFact, PortfolioFacts } from './facts.ts';
 import type { MissingFact } from './finding.ts';
 import { PART2_DEFAULTS } from './defaults.ts';
 import { roundTo } from './language/format.ts';
@@ -152,6 +154,18 @@ export const ipsRowOf = (d: DetailFacts, key: string): IpsRowFact | null => ipsO
  * fund house B4, scheme B5, issuer F1) and of the debt page's issuer table; a figure exactly at the limit is inside it. */
 export const aboveIpsMax = (pct: number, maxPct: number): boolean => roundTo(pct, 4) > maxPct;
 
+/** W-217 (V-198 finding 9): a line of the debt look-through's issuer list that is no issuer, by the rules the dashboard
+ * already has: the look-through's one rule for issuer lines (CR-0040, engine/lookthrough/issuer-lines.ts notAnIssuer: cash and
+ * repo, money-market placements, gold and silver, derivatives, fund units), and here also REIT and InvIT
+ * units (the product-class rules' "REITs and InvITs"); else null (an issuer). */
+const PRODUCT_RULES = parseProductClassRules(rawProductClassRules);
+export function nonIssuerOf(label: string): string | null {
+  const none = notAnIssuer(label);
+  if (none) return none.what;
+  if (nonMfRule(label, PRODUCT_RULES)?.label === 'REITs and InvITs') return 'REIT or InvIT units';
+  return null;
+}
+
 /** CR-0040 (KI-577): whether the scope's largest issuer is at or under the single-issuer limit AS THE IPS ROW COUNTS IT: government
  * bonds and Treasury Bills count (the owner's ruling of 27 Dec 2026). The row's own verdict; where the scope has no such row (no
  * profile chosen), the same count, every issuer line of the debt look-through, against the limit CIO-F1 reads. False where neither
@@ -161,7 +175,21 @@ export function singleIssuerWithin(d: DetailFacts): boolean {
   if (row) return row.actual !== null && !row.breach;
   if (d.debt.kind === 'missing') return false;
   const limitPct = d.profile.kind === 'value' ? d.profile.v.singleIssuerDebtPct : PART2_DEFAULTS.f1IssuerMinPctOfDebt;
-  return !d.debt.v.issuers.some((i) => notAnIssuer(i.label) === null && aboveIpsMax(i.pct, limitPct));
+  return !issuerRowsOf(d).some((i) => aboveIpsMax(i.pct, limitPct));
+}
+/** The issuer table's rows, the largest first, as the IPS single-issuer row reads them (its figure is the first row's share). */
+export function issuerRowsOf(d: DetailFacts): ExposureLine[] {
+  return d.debt.kind === 'missing' ? [] : d.debt.v.issuers.filter((i) => notAnIssuer(i.label) === null).sort((a, b) => b.pct - a.pct || byText(a.label, b.label));
+}
+/** CR-0040 (V-234 D3): whether a company CIO-F1 names, at the share it states, IS the first row of the issuer table: government paper
+ * is a row of the table and never a company of F1's, and a REIT or InvIT is an issuer that the CIO debt page lists apart. Where the
+ * scope has no look-through rows (only bonds held directly), the IPS row's own figure decides. The one condition for any sentence that
+ * calls a company the largest issuer or the one borrower. */
+export function isLargestIssuerRow(d: DetailFacts, label: string, pct: number): boolean {
+  if (nonIssuerOf(label) !== null) return false;
+  const [top, next] = issuerRowsOf(d);
+  if (top === undefined) return Math.abs((ipsRowOf(d, 'snIssuer')?.actual ?? NaN) - pct) < 0.005;
+  return top.label === label && Math.abs(top.pct - pct) < 0.005 && !(next && next.pct === top.pct);
 }
 
 /** W-205 (D243.1, review item 3): a company's share of the scope's equity exposure as the IPS single-stock row reads it (the

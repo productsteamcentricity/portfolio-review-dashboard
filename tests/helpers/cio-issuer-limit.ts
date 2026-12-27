@@ -15,7 +15,7 @@ import { secondInput } from '../fixtures/deck-data-book-2.ts';
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any -- the live page is untyped JavaScript
 export const LIMIT_BOOKS = ['two-irr', 'two-base', 'two-partial', 'deck-data-irr', 'deck-data-base', 'deck-data-partial', 'family-a', 'family-b', 'sweep-1', 'sweep-7', 'sweep-12', 'real-names', 'folios-more'] as const;
-export type LimitScope = { book: string; side: 'page' | 'new'; scope: string; actual: number | null; within: boolean; positive: string[]; above: string[] };
+export type LimitScope = { book: string; side: 'page' | 'new'; scope: string; actual: number | null; within: boolean; positive: string[]; above: string[]; facts: Any; texts: string[] };
 
 const inputOf = (id: string): BookInput => (id.startsWith('two-') ? secondInput(id.slice(4) as never) : id.startsWith('deck-data-') ? deckDataInput(id.slice(10) as never) : bookById(id as never)) as BookInput;
 const sentences = (t: string): string[] => t.split('\n').map((l) => l.replace(/^(- |\d+\. )/, '')).flatMap((l) => l.split(/(?<=\.)\s+(?=[A-Z0-9])/)).filter((s) => s !== '');
@@ -27,7 +27,7 @@ export const saysAbove = (s: string): boolean => /\babove the [\d.]+% (?:the IPS
 const scopeOf = (book: string, side: 'page' | 'new', scope: string, facts: Any, texts: string[]): LimitScope => {
   const ips = facts.detail.ips, row = ips.kind === 'value' ? ips.v.rows.find((r: Any) => r.key === 'snIssuer') : null;
   const all = [...new Set(texts.flatMap(sentences))];
-  return { book, side, scope, actual: row?.actual ?? null, within: !!row && row.actual !== null && !row.breach, positive: all.filter(saysWithin), above: all.filter(saysAbove) };
+  return { book, side, scope, actual: row?.actual ?? null, within: !!row && row.actual !== null && !row.breach, positive: all.filter(saysWithin), above: all.filter(saysAbove), facts, texts: all };
 };
 const strings = (x: unknown): string[] => (typeof x === 'string' ? [x] : x && typeof x === 'object' ? Object.values(x).flatMap(strings) : []);
 

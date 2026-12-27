@@ -207,8 +207,10 @@ function supportLine(refs: readonly InsightFinding[], facts: PortfolioFacts | un
     } else if (f.testId === 'CIO-F1' && (f.figures as { issuer?: unknown }).issuer) { // W-211: the positive F1 (no issuer over the limit) has no issuer
       const x = f.figures as unknown as F1Figures;
       names = [x.issuer.label];
-      r = renderSentence(x.directCr > 0 ? 'On the largest issuer, {name:i} is held for {money:direct} directly and {money:via} through the funds, across {count:lines} {text:lw}.'
-        : 'On the largest issuer, {name:i} is held only through the funds, {money:via} across {count:lines} {text:lw}.',
+      // CR-0040 (V-234 D3): "the largest issuer" only of the first row of the issuer table
+      const lead = x.notLargestRow ? 'On an issuer above the limit' : 'On the largest issuer';
+      r = renderSentence(x.directCr > 0 ? `${lead}, {name:i} is held for {money:direct} directly and {money:via} through the funds, across {count:lines} {text:lw}.`
+        : `${lead}, {name:i} is held only through the funds, {money:via} across {count:lines} {text:lw}.`,
         { i: x.issuer.label, direct: x.directCr, via: x.viaFundsCr, lines: x.lines, lw: x.lines === 1 ? 'line' : 'lines' }, ctx(names));
     }
     if (r) return { item: { text: r.text, findingIds: [], evidence: [], links: [f.id], names }, finding: f };
