@@ -41,7 +41,9 @@ by the cuts that are no longer made; the destinations of the other cuts follow t
 - `tests/parity/funds-of-trackers.parity.test.ts` with the seeded book `tests/fixtures/tracker-book.ts`: the name rule on every scheme
   of the returns table, the sentences, the medians worked again from the table, the verdicts, the cap, and three books in which no index
   fund or ETF is cut under the cap; on both dashboards.
-- Restated, each with its reason beside it: `tests/parity/figure-rules-2.parity.test.ts` (a fund of funds of ETFs is an index fund by
+- Restated, each with its reason beside it: `tests/parity/contributions.parity.test.ts` (its books hold a
+  gold ETF fund of funds; the rule is fed in as the app feeds it, and the count of index funds not ranked is compared),
+  `tests/parity/figure-rules-2.parity.test.ts` (a fund of funds of ETFs is an index fund by
   the rule), `tests/unit/insights/review-fixes-4.test.ts` (a gold ETF fund of funds is no laggard; the expense-ratio rule of D260 stays
   for a fund of funds that names an ETF and is an Omni fund).
 
@@ -53,4 +55,4 @@ by the cuts that are no longer made; the destinations of the other cuts follow t
   `insights-4e25da03.js`.
 - New dashboard: `engine/returns/own-index.ts` (`isTrackerFundOfFunds`, asked by `isIndexFund`), `engine/ai-analyst/plan.ts`,
   `insights/tests/cio-d1.ts`, and the sentences that count what is left out.
-- Records: KI-575 closed, CHANGELOG, PROJECT_STATE, the parity matrix (E-23, E-29, E-30, E-33, E-47, E-92).
+- Records: KI-575 closed, CHANGELOG, PROJECT_STATE, the parity matrix (E-29, E-47).
