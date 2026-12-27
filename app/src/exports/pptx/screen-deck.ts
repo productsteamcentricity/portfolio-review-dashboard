@@ -79,18 +79,17 @@ import disclaimerConfig from '../../config/disclaimer.json' with { type: 'json' 
 import { frameDeckFileName } from '../../views/labels.ts';
 import { overlapUploadItems, readsLookthrough, scopeUploadItems, type ObservationUpload, type UploadItem } from '../upload-marks.ts';
 // W-177: the With Rebalancing slides (the plan applied) and the post variants of C-15, C-16 and C-17
-import { c23Renderer } from './components/C-22-performance-sheet.ts';
+import { c23Renderer, type C23VM } from './components/C-22-performance-sheet.ts';
 import { c27Renderer, c28Renderer, c29Renderer } from './components/C-27-rebalancing.ts';
 import { c40Renderer } from './components/C-40-ai-analyst.ts'; // W-178
 import type { PostVariant } from './components/C-15-analytics-equity.ts';
 import { rbDeckVMs, type RbDeckVMs } from '../../views/rebalancing-after-screen.ts';
 import { RB, type AfterPlan, type ProposedPerfVM } from '../../views/rebalancing-after.ts';
-import type { PerformanceVM } from '../../views/performance.ts';
 import { amcInsight, assetInsight, equityInsight, overlapInsight } from '../../views/insights.ts'; // W-187 item 3
 // CR-0020 (W-202): the two CIO pages
 import { observationBullets } from '../../commentary/slide.ts'; // CR-0041
 import { c44Renderer } from './components/C-44-portfolio-observations.ts';
-import { c45MatrixLine, c45Renderer } from './components/C-45-funds-same-job.ts';
+import { c45MatrixLine, c45Renderer, c45TwoDecimals } from './components/C-45-funds-same-job.ts';
 import { cioPage1VM, cioPage2VM, type CioRun } from '../../views/cio-pages-vm.ts';
 import { lintText } from './text-lint.ts';
 import { c46Renderer, C46_PAGE_OF } from './components/C-46-cio-reading.ts'; // W-211
@@ -102,13 +101,14 @@ import { cioStage3PageVM, s3DeckPage } from '../../views/cio-stage3-vm.ts';
 const postOf = (title: string, lead: string, miss: string): PostVariant => ({ title, lead: [miss ? `${lead} ${miss}` : lead] });
 /** W-177: C-23's tables with the money proposed in each fund and the funds with no table (live renderProposedPerf), as the live
  * slide's last column (D212); the funds with no table as a note of the section (the last page's footnote, else the slide notes). */
-export function c23VM(p: ProposedPerfVM): PerformanceVM {
+export function c23VM(p: ProposedPerfVM): C23VM {
   const vm = p.vm!;
   const amountOf = (name: string): CellDisplay => ({ text: p.amounts.get(name)?.text ?? '', marker: null, footnoteStatus: null, negative: false });
   const existing = [...p.amounts].filter(([, a]) => a.existing).map(([name]) => name);
   const noData = p.noData.map((u) => `${u.name} ${u.text}${u.from ? `, proposed against ${u.from}` : ''}`);
   return {
     ...vm,
+    noData: p.noData.map((u) => u.name),
     buckets: vm.buckets.map((b) => ({ ...b, tailHeads: [...b.tailHeads, 'Proposed'], rows: b.rows.map((r) => (r.kind === 'fund' ? { ...r, tail: [...r.tail, amountOf(r.name)] } : r)) })),
     notes: [
       ...vm.notes, ...(existing.length ? [`Already held in this portfolio: ${existing.join('; ')}.`] : []),
@@ -304,11 +304,13 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       // The client of the scope only, with section 5's IRR hook (its subtotals from the IRR file), as section 5 shows it.
       // W-187 (D214): at the family scope every client's sheet, one after the other in section 5's order (as the live deck),
       // each paged on its own with its client's label (views/holdings.ts: the analyst's label, else the file's) as the
-      // section label.
+      // title.
+      // CR-0037: the whole review of one client has the name chosen for it in the title, or none; with several clients, and at a
+      // client's or a distributor's scope (AC-02), each table its client's.
       const all = buildHoldingsVM(inp.review, { returns: inp.irrReturns, deck: true });
       const vm = plan.scope.kind === 'family' ? all : { ...all, clients: all.clients.filter((c) => plan.scope.clientIds.includes(c.key)) };
       if (vm.clients.length === 0) throw new Error('C-21: the scope names no client of this review');
-      return c21Renderer(vm, cambria, { asOnText, subtotals: 'where-group-starts', name: deckNameOf(inp.deckNames ?? NO_DECK_NAMES) })(pptx, slide, ctx);
+      return c21Renderer(vm, cambria, { asOnText, subtotals: 'where-group-starts', ...(plan.scope.kind === 'family' && all.clients.length === 1 ? { name: deckNameOf(inp.deckNames ?? NO_DECK_NAMES) } : {}) })(pptx, slide, ctx);
     },
     'C-22': (pptx, slide, ctx) => c22Renderer(deckPerformanceVM(inp.performance).vm, cambria)(pptx, slide, ctx),
     // C-20b: section 5's Portfolio quants block for the deck's scope (the same view-model)
@@ -374,7 +376,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const hasEquity = facts.some((f) => f.id === 'caps' || f.id === 'sectors' || f.id === 'stocks');
       const partial = hasEquity && eq !== null && eq.topTen.figure.display.marker !== null;
       const r = renderSnapshot(pptx, facts, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, footnote: [
-        asOnText ? `Portfolio as on ${asOnText}.` : null, negativeMfOf(amc), hasEquity && eq ? equityDate(eq.asOn) : null,
+        footLabel ? `${footLabel}.` : null, asOnText ? `Portfolio as on ${asOnText}.` : null, negativeMfOf(amc), hasEquity && eq ? equityDate(eq.asOn) : null,
         partial ? 'Shares of the equity are of the part whose holdings are known.' : null, uploadSentence(cioUpload(), ['holding', 'holdings']),
       ] });
       return { pages: r.pages, charts: r.charts };
@@ -384,24 +386,26 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const r = cioRun('C-44');
       const vm = cioPage1VM(r, inp.cio!.state);
       if (!vm) throw new Error('C-44: the engine wrote no page 1 for this portfolio');
-      const page = observationBullets(vm, (t) => lintText([{ text: t, context: 'text' }]).length === 0, new Set(ids)); // CR-0041
-      return c44Renderer(page, asOnText, cambria, cioUpload())(pptx, slide, ctx); // W-205 round 3: W-74c's line
+      const page = observationBullets(vm, (t) => lintText([{ text: t, context: 'text' }]).length === 0, new Set(ids), plan.scope.kind === 'client' || (plan.scope.kind === 'family' && inp.review.clients.length === 1)); // CR-0041
+      return c44Renderer(page, asOnText, cambria, cioUpload(), footLabel)(pptx, slide, ctx); // W-205 round 3: W-74c's line
     },
     // CR-0020 (D239): how many funds do the same job, and the heat map of the funds compared (C-17's table; CR-0036: the one
     // basis of a pair, engine/overlap.ts comparedFunds, as the page's own sentences)
     'C-45': (pptx, slide, ctx) => {
       const r = cioRun('C-45');
-      const vm = cioPage2VM(r);
+      const vm = c45TwoDecimals(cioPage2VM(r), r.run.page2);
       if (!vm) throw new Error('C-45: the engine has no page 2 for this portfolio');
       const x = deckLookthroughOf(inp, plan.scope.key);
-      // the Overlap Matrix slide of this deck already draws every fund compared (CR-0036): no second copy, a pointer to it instead
+      // the Overlap Matrix slide of this deck holds every fund compared (CR-0036): a line says what it shows of them (CR-0039)
       const compared = x ? tickedFunds(x.overlap, null) : [];
       const onMatrix = x ? tickedFunds(x.overlap, inp.overlap.selected) : [];
       const onC17 = !!x && ids.includes('C-17:current') && x.overlap.unavailable === null && compared.every((i) => onMatrix.includes(i));
       const all = x && x.overlap.unavailable === null && x.overlap.funds.length >= 2
         ? buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: onC17 ? onMatrix : compared, thresholdPct: 0 }), holdings: inp.review.holdings, unit: inp.review.displayUnit })
         : null;
-      return c45Renderer(vm, onC17 ? null : all, footLabel, asOnText, cambria, onC17 && all ? c45MatrixLine(all, vm, cambria) : null, cioUpload())(pptx, slide, ctx);
+      const product = new Map(r.facts.funds.map((f) => [f.key, f.product.kind === 'value' ? f.product.v : null]));
+      const line = onC17 && all && x ? c45MatrixLine(all, vm, cambria, x.overlap.funds.map((f) => ({ key: f.sourceKey, label: f.label, hybrid: f.hybrid, product: product.get(f.sourceKey) ?? null }))) : null;
+      return c45Renderer(vm, plan.scope.label, asOnText, cambria, line)(pptx, slide, ctx);
     },
     // W-211 (D257): the four supporting CIO pages, each with its section
     'C-46': s2Renderer, 'C-47': s2Renderer, 'C-48': s2Renderer, 'C-49': s2Renderer,

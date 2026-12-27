@@ -329,7 +329,7 @@ for (const id of FAMILIES) {
       const ea = sheet(r, 'Equity Analytics');
       const asOn = col(ea, /^As On$/);
       const note = col(ea, /^Note$/);
-      assert.ok(ea.some((x) => typeof x[note] === 'string' && EQUITY_DATE.test(x[note])), 'the equity analytics date, in a note');
+      assert.ok(ea.some((x) => typeof x[note] === 'string' && /Equity analytics as on \d{1,2} [A-Z][a-z]{2} \d{4}/.test(x[note])), 'the equity analytics date, in a note');
       const caps = ea.filter((x) => x[0] === 'Market cap');
       const sectors = ea.filter((x) => x[0] === 'Sector');
       assert.ok(caps.length >= 3 && sectors.length >= 3);
@@ -408,14 +408,16 @@ for (const id of FAMILIES) {
 describe('AC-03 family A without IRR: the performance fact on the trailing basis, the basis named', () => {
   test('the Performance slide (C-22) carries the trailing returns with their date and basis; the Snapshot has no Return line', async () => {
     const r = await RUNS['family-a-no-irr']();
-    const perf = r.fullInv.slides.filter((s) => s.shapes.some((x) => x.name === 'chrome title' && x.text === 'PERFORMANCE'));
-    const eq = perf.find((s) => s.shapes.some((x) => x.name === 'C-22 section label' && x.text.startsWith('Equity MF, Regular plans, as on ')))!;
-    assert.ok(eq, 'the equity performance slide with its as-on date');
+    // CR-0039: short tables share a slide, the title names them, and the footnote opens with each table's plan and date
+    const eq = r.fullInv.slides.find((s) => s.shapes.some((x) => x.name === 'chrome title' && x.text.startsWith('PERFORMANCE SHEET: EQUITY MF')))!;
+    assert.ok(eq, 'the equity performance slide');
     const foot = eq.shapes.find((x) => x.name === 'chrome footnote')!.text;
+    assert.match(foot, /^Equity MF, Regular plans, as on \d/, 'its as-on date');
     assert.ok(foot.includes('Returns up to one year are absolute; returns over one year are annualised.'), 'the basis named');
     const t = eq.tables.find((x) => x.name === 'C-22 table')!;
     const alpha = t.rows.find((x) => x.cells[0]?.text === ALPHA)!;
-    assert.equal(alpha.cells[t.rows[0]!.cells.findIndex((c) => c.text === '3Y')]!.text, '6.60%');
+    assert.equal(alpha.cells[t.rows[0]!.cells.findIndex((c) => c.text === '3Y')]!.text, '6.60');
+    assert.ok(foot.includes('Returns, market cap split and YTM in %.') || foot.includes('Returns and market cap split in %.'), 'the unit');
     // the benchmark of the fund's category is a status with its footnote (the series is not in the month's data)
     assert.match(foot, /Benchmark returns not in the data, so not shown: /);
     // EXPECTED GAP: no portfolio-level figure on the trailing basis (architecture §11 F7: "the weighted average 3Y return of

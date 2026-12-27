@@ -20,6 +20,7 @@ The rows of C-08 to C-11 and C-15 to C-18 below are replaced, for the deck, by
 [CR-0038](../change-requests/CR-0038-client-ready-deck-analytics.md).
 The cover, dividers, Market Update slides, disclaimer and closing slide are those of
 [CR-0037](../change-requests/CR-0037-deck-cover-names-profile.md).
+The table slides C-12, C-19 to C-25 and C-45: [CR-0039](../change-requests/CR-0039-deck-table-slides.md) holds, also over sections 4 and 5.
 
 ## 1. Canvas and chrome
 

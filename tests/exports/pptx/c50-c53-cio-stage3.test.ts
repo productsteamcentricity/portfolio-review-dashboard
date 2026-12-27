@@ -48,8 +48,8 @@ const OPTS = { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 
 // W-260 (CR-0036): re-pinned from the printed values, in both zones where they differ: the figure rules of the change record move the decks,
 // the workbooks and the view-models; before and after were compared line by line on six seeded books, not part by part here.
 const PINS: Readonly<Record<string, string>> = {
-  lookthrough: '97c490fc53c4d0941d4f3034c0b4ccc2190ec13d3417df2ceb898edc0e42744f',
-  liquidity: 'e45c9f2743d65e4c36e827eb258b35d1cb1309fdaf842bff097c2ae79efea622',
+  lookthrough: '7bf9204190dda8b021dd31a1d43919cb6fbcd786c7b55c2509522f934e902862',
+  liquidity: '324b112e85c03a0774dfc3629a96bc99cdb89a77455aef331d774013de5b81c8',
   points: '638ffffd97f2aa46864dbd9d569e240be91ca823af594eaf12685415e6615161',
   methodology: 'dc9c851f7df4faaa5f368ac8a4dbfe7106f142ee588af463ffea311b2585120b',
 };
@@ -89,7 +89,7 @@ describe('C-50 to C-53 on sweep-1, every line ticked', () => {
         for (const g of got) assert.equal(g.rows[0]!.cells.length, t.visible);
         assert.equal(got.reduce((n, g) => n + g.rows.length - 1, 0), t.rows.length, `${t.id}: every row, nothing cut`);
       }
-      if (page.charts.length > 0) assert.ok(inv.slides[0]!.shapes.some((o) => o.name === `${id} chart bar`) && inv.slides[0]!.shapes.some((o) => o.name === `${id} chart source`));
+      if (page.charts.length > 0) assert.ok(inv.slides[0]!.shapes.some((o) => o.name === `${id} chart bar`) && inv.slides[0]!.shapes.find((o) => o.name === 'chrome footnote')!.text.includes(page.charts[0]!.source.split(' Data as on ')[0]!), 'CR-0041: the chart\'s source is in the footnote');
       for (const s of inv.slides) {
         assertContentArea(s); assertLint(s); assert.doesNotMatch(s.xml, /<p:pic\b/);
         for (const o of s.shapes.filter((x) => x.name === `${id} text`)) for (const r of o.runs) assert.ok(r.size === null || r.size === typeSize('body'));

@@ -367,9 +367,22 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // CR-0035's head c980388a on the four deck books: every other slide is equal; no section 4 (vm) digest moves.
 // Round 2 of CR-0038 moves them again by the wording of C-08, C-15, C-16, C-17 and C-45 alone; no figure moves.
 // Re-pinned again at the merge of CR-0037 (main 9a90ecfa): the decks carry both batches; no other cause.
+// CR-0039 (W-263, batch 5, the table slides): re-pinned from the printed values. The decks move by the slides C-12, C-19 to C-25 and C-45
+// only; every other slide of the 20 deck-scan families equals main's (c8d10f40), compared slide by slide. The two-families workbooks
+// move only by the Audit Log line on the deck (its bytes and SHA-256), compared cell by cell. No section 4 (vm) digest moves.
+// CR-0039 round 2 (review V-231): re-pinned from the printed values. On the 20 deck-scan families 21 of 471 slides move, by their footnote
+// only (C-19, C-22, C-24); the two-families workbooks move by the Audit Log line on the deck. No section 4 (vm) digest moves.
+// CR-0039, merge of main 9a90ecfa (CR-0037): re-pinned from the printed values; on the 20 deck-scan families every slide of the table types
+// is as before the merge (C-45's share has two decimals, C-21's title follows CR-0037 with one client) and every other slide is main's, compared slide by slide.
+// CR-0039, merge of main feb5b168 (CR-0038): re-pinned from the printed values; the decks carry both batches: the table slides as before
+// the merge but for C-45's sentences on its pairs and its matrix, every other slide main's, compared slide by slide.
+/** CR-0039 added ReturnsScopeVM.notRankedText and laggardsNotRankedText, the slide's sentences, to the view-model; the digests are of what was there before it. */
+const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedText' || k === 'laggardsNotRankedText' ? undefined : v);
+// CR-0041 re-took the digests that moved: the words of the commentary slides, of the workbook's Portfolio Observations and Observations
+// sheets and of the cost note. No figure moved.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '2195367770d612c0845a5ab8a330e6648a32d56432d4fdfb73fdf2159bfa39e9', book: '0b2a0de7558c08d2e6544b06dd5f444050a8d3e55c77b59c25a9fe69c39f3383', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
-  ZULU: { deck: '1aba5f72ad080321e5d3cd45a65cd16b83400a3b255cf27d57114e852b0f338f', book: 'dba4ef236d84177c4cac8ba31d43dedbcb4ce2cf5eec6f50887bee82f6c95f37', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
+  Z2: { deck: 'c504323f4fd1646ede74af847e5ba155518e33738f90cda0b8326f470189704d', book: 'd9b06f43da4fedce856d0adaf9f05d9f5d5ba769a9bf9140566c36e291872d87', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
+  ZULU: { deck: 'bbf5ca88e8516f719b687cf2a488fba50195436bfe36907a71937402ea16bdef', book: '882e46b3ff3afcd474bf664bc14b8e40b4db53d2342f45f284fe45e1dc0f7c87', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {
@@ -379,7 +392,7 @@ test('protection: Z2 and the two-families IRR fixture give the same deck, workbo
   const got: Record<string, { deck: string; book: string; vm: string }> = {};
   for (const [id, m] of Object.entries(books)) {
     const f = m.get('family')!;
-    got[id] = { deck: sha(f.deckBytes!), book: sha(f.bookBytes!), vm: createHash('sha256').update(JSON.stringify(f.vm.scopes)).digest('hex') };
+    got[id] = { deck: sha(f.deckBytes!), book: sha(f.bookBytes!), vm: createHash('sha256').update(JSON.stringify(f.vm.scopes, withoutNotRanked)).digest('hex') };
   }
   if (process.env.W144B_PRINT) console.log(JSON.stringify(got));
   assert.deepEqual(got, PINNED);

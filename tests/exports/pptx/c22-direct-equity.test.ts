@@ -14,7 +14,7 @@ import { slideInventory } from '../../helpers/slide-inventory.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import { deckPerformanceVM, deckPlanOf, NOTE_C22_PLAN } from '../../../app/src/views/deck-picker-vm.ts';
 import { buildPerformanceVM } from '../../../app/src/views/performance.ts';
-import { displayText } from '../../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
+import { figureText } from '../../../app/src/exports/pptx/client-table.ts';
 
 const lib = loadPptxGenJS();
 
@@ -38,15 +38,16 @@ test('W-187: family-a: C-22 draws the Direct Equity table, row for row and figur
   const out = await store.exportFrameDeck({ kind: 'section', sectionId: 'annexure' }); // CR-0035: the performance sheets' section
   assert.ok(out.kind === 'deck');
   const slides = (await slideInventory(w.last.pptx!.bytes, lib.JSZip)).slides;
-  const de = slides.filter((sl) => (sl.shapes.find((o) => o.name === 'C-22 section label')?.text ?? '').startsWith(deck.title));
-  assert.ok(de.length >= 1, 'a Direct Equity page');
-  const printed = de.flatMap((sl) => sl.tables[0]!.rows.slice(1).map((r) => r.cells.map((c) => c.text)));
+  const de = slides.filter((sl) => sl.shapes.find((o) => o.name === 'chrome title')!.text.includes('DIRECT EQUITY'));
+  assert.ok(de.length >= 1, 'a slide with the Direct Equity table');
+  // beside other tables the table's first head is its name; alone, the slide holds no other
+  const printed = de.flatMap((sl) => (sl.tables.length === 1 ? sl.tables : sl.tables.filter((t) => t.rows[0]!.cells[0]!.text === 'Direct Equity'))).flatMap((t) => t.rows.slice(1).map((r) => r.cells.map((c) => c.text)));
   for (const r of deck.rows) {
     if (r.kind !== 'fund') continue;
     const line = printed.find((p) => p[0]!.startsWith(r.name));
     assert.ok(line, `${r.name} printed`);
     // Every return figure of the row, in the bucket's tenor order, as the screen prints it.
-    const tenors = deck.cols.map((c) => displayText(r.cells[c]!));
+    const tenors = deck.cols.map((c) => figureText(r.cells[c]!).replace(/%$/, ''));
     for (const t of tenors) assert.ok(line.includes(t), `${r.name}: ${t} in ${line.join(' | ')}`);
   }
 });

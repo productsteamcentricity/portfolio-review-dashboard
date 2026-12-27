@@ -130,7 +130,7 @@ const houseRule: Rule = (f, _all, s) => {
   const cap = said.limit(x.capPct, 'b4');
   if (x.over.length <= 1) {
     const n = schemesOf(facts, x.house);
-    return `${said.name(x.house)} runs more of the fund money than the cap for one house allows. It has ${said.pct(x.pctOfMfBook, 'b4')} of the mutual fund book, ${said.money(x.cr, 'b4')}${n > 1 ? ` in ${said.count(n, 'schemes of the house')} schemes` : ''}, against a cap of ${cap}. ${n > 1 ? 'Schemes of one house share its research and its risk control, so they can disappoint together. ' : ''}We would send new money to other houses first, and trim here only where tax and exit load allow.`;
+    return `${said.name(x.house)} runs more of the fund money than the cap for one house allows. It has ${said.pct(x.pctOfMfBook, 'b4')} of the mutual fund book, ${said.money(x.cr, 'b4')}${n > 1 ? ` in ${said.count(n, 'schemes of the house')} schemes` : ''}, against a cap of ${cap}. ${n > 1 ? 'Schemes of one house share its research and its risk control, so they can disappoint together. ' : ''}We would send new money to other houses first, and lower this one only where tax and exit load allow.`;
   }
   const total = x.over.reduce((t, h) => t + h.pctOfMfBook, 0);
   const list = x.over.slice(0, 3).map((h, i) => `${said.name(h.house)}${i === 0 ? ' runs' : ''} ${said.pct(h.pctOfMfBook, 'b4')}`);

@@ -140,20 +140,21 @@ describe('W-115d1b: hand decks', () => {
 
 /** The after sentences through the real store, by family (slide or notes page); and the program's words nowhere. */
 const WANT: Readonly<Record<string, readonly string[]>> = {
-  'F01-no-fund-matched': ['Fund quality: 1 test could not be assessed: no fund could be compared with its benchmark on any reading. 1 other test found nothing. Some tests of this kind are not yet part of this review.', 'No positive finding is shown on the data supplied.', 'A dash marks a fact not shown on this slide:'],
-  'F18-low-coverage-many-houses': ['Concentration: 1 finding; its text is not in this deck.', '1 finding; its text is not in this deck; of the 9 other tests, 7 could not be assessed on the data supplied and 2 found nothing.'],
-  'F02-only-pms': ['No finding for this portfolio; of the 10 tests, 10 could not be assessed on the data supplied.'],
-  'F11-synthetic-book-pack-scope': ['Concentration: 2 tests could not be assessed: this portfolio has no equity looked through. 2 tests are run on the family only.'],
+  // CR-0041: the Review Snapshot holds facts only. What a test could not assess, found nothing on or left out has no line on any
+  // slide (NO_STATUS below, for each family here); the functions that word it are tested above.
+  'F01-no-fund-matched': ['Value and gain.'],
+  'F18-low-coverage-many-houses': ['Value and gain.'],
+  'F02-only-pms': ['Value and gain.'],
+  'F11-synthetic-book-pack-scope': [],
   // W-185 (D211 (e)): C-14 prints the live page's SWOT, no longer the rule-bank pointers and their status sentences (those are
   // tested on renderC14 in tests/exports/pptx/c14-swot.test.ts); these decks keep only their other sentences
   'F16-shares-partial-lookthrough': [],
-  'K01-f17-picked-c07-c14': ['This deck has no Observations slide.'],
+  'K01-f17-picked-c07-c14': ['Value and gain.'],
   'K03-f17-only-c14': [],
-  // 3 further on the 30 Nov 2026 data (1 on October's): see tests/workflows/w-115d1a-last-wording.test.ts K04
-  'K04-n05-picked-c07': ['3 further findings needing attention are not on this slide. Their texts are not in this deck.', 'This deck has no Observations slide.'],
-  'K10-client-picked-c07-c14': ['Fund quality: 1 test could not be assessed: no fund could be compared with its benchmark on any reading.', 'This deck has no Observations slide.'],
-  'K11-zulu-adviser-picked-c07': ['A dash marks a fact left blank, an adviser\'s totals are not shown on this slide:', 'This deck has no Observations slide.'],
-  'K13-shares-lowlt-many-houses': ['Concentration: 2 tests could not be assessed: too little of the portfolio\'s equity is looked through. 2 other tests found nothing.', 'No finding for this portfolio; of the 10 tests, 7 could not be assessed on the data supplied and 3 found nothing.'],
+  'K04-n05-picked-c07': ['Value and gain.'],
+  'K10-client-picked-c07-c14': ['Value and gain.'],
+  'K11-zulu-adviser-picked-c07': [],
+  'K13-shares-lowlt-many-houses': ['Value and gain.'],
   'F12-two-families-zulu': ['Findings on this slide that use the look-through rest, for this holding, on an uploaded statement'],
 };
 const ABSENT: Readonly<Record<string, readonly string[]>> = {
@@ -161,6 +162,8 @@ const ABSENT: Readonly<Record<string, readonly string[]>> = {
   'F01-no-fund-matched': ['This deck has no Observations slide', 'No finding on the data supplied.'],
   'K19-f15-picked-c07-c13': ['This deck has no Observations slide'],
 };
+
+const NO_STATUS = /could not be assessed|found nothing|further findings?|not in this deck|A dash marks|has no Observations slide|run on the family only/;
 
 describe('W-115d1b: the client decks through the real store', () => {
   const fams: Fam[] = [...families(), ...familiesW115b(), ...familiesW115d1b()];
@@ -173,6 +176,7 @@ describe('W-115d1b: the client decks through the real store', () => {
       const all = texts.map((t) => t.text).join('\n');
       for (const s of WANT[f.id] ?? []) assert.ok(all.includes(s), `${f.id}: "${s}"`);
       for (const s of ABSENT[f.id] ?? []) assert.ok(!all.includes(s), `${f.id}: "${s}" must not print`);
+      assert.deepEqual(texts.filter((t) => NO_STATUS.test(t.text)).map((t) => `${t.part}: ${t.text.slice(0, 160)}`), [], `${f.id}: a line about what was not tested or not printed (CR-0041)`);
       assert.ok(!all.includes(R_OBS_NONE) && !all.includes(R_OBS_NO_TEXT), `${f.id}: a picker sentence on a slide`);
       assert.deepEqual(texts.filter((t) => PROGRAM.test(t.text)).map((t) => `${t.part}: ${t.text.slice(0, 160)}`), [], `${f.id}: a program word`);
       const r = await scanDeck(bytes, names);

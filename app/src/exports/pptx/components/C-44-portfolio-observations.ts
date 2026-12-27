@@ -64,6 +64,8 @@ export function drawBullets(slide: ReturnType<typeof chromeSlide>, p: BulletPage
 }
 
 export type C44Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; asOnText: string | null;
+  /** The client or adviser of the deck; empty for the family. */
+  scopeLabel?: string;
   /** The scope's holdings read from an uploaded statement (upload-marks.ts scopeUploadItems). */
   upload?: readonly UploadItem[] };
 export type C44Result = { pages: number; printed: Array<Array<{ kind: CioKind; text: string }>>; footnotes: string[]; size: number; charts: [] };
@@ -75,7 +77,7 @@ export function renderC44(pptx: PptxPresentation, page: ObservationBullets, opts
   const { measure } = opts;
   const { indent } = C44_LAYOUT;
   const foot = deckFootnote([
-    opts.asOnText ? `Portfolio as on ${opts.asOnText}.` : null, ...deckSetAsideSentences(page.setAside), uploadSentence(opts.upload ?? [], ['holding', 'holdings']),
+    opts.scopeLabel ? `${opts.scopeLabel}.` : null, opts.asOnText ? `Portfolio as on ${opts.asOnText}.` : null, ...deckSetAsideSentences(page.setAside), uploadSentence(opts.upload ?? [], ['holding', 'holdings']),
   ], measure);
   // An analyst's text may run over any page: at 12 pt a bullet longer than the box is cut at its sentences.
   const box = COMMENTARY_BOX;
@@ -104,10 +106,10 @@ export function renderC44(pptx: PptxPresentation, page: ObservationBullets, opts
 }
 
 /** C-44 for one scope's deck, as a content renderer of the frame builder. */
-export function c44Renderer(page: ObservationBullets, asOnText: string | null, measure: Measure, upload?: readonly UploadItem[]): ContentRenderer {
+export function c44Renderer(page: ObservationBullets, asOnText: string | null, measure: Measure, upload?: readonly UploadItem[], scopeLabel = ''): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C44_ID) throw new Error(`the C-44 renderer cannot draw ${slide.id}`);
-    const r = renderC44(pptx, page, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, asOnText, ...(upload ? { upload } : {}) });
+    const r = renderC44(pptx, page, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, asOnText, scopeLabel, ...(upload ? { upload } : {}) });
     return { pages: r.pages, charts: r.charts };
   };
 }

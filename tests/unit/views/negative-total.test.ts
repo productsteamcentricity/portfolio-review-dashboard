@@ -156,8 +156,9 @@ describe('W-144: a family total below zero (N1: -0.30 Cr; N4: Equity +0.20, Debt
   test('N1 deck and workbook: no share of the negative total; the dash and the sentence where the share stood', async () => {
     const { store, saved } = storeOf('N1');
     const o = await exportsOf(store, saved);
-    const f4 = o.deck.find((l) => l.includes('C-07 F4 value'))!;
-    assert.match(f4, /: Debt —$/);
+    // CR-0041: the Review Snapshot has no allocation line when the total is negative
+    const snap = o.deck.filter((l) => l.includes('C-07 text'));
+    assert.ok(snap.length > 0 && !snap.some((l) => l.includes('Asset allocation.')), snap.join(' | '));
     // C-08's table: label | invested | market value | share
     const c08 = o.deck.filter((l) => /^\d+ table: (Debt|Mutual Funds|Grand Total) \| 11\.00 \| -30\.00 \| [^|]+$/.test(l));
     assert.equal(c08.length, 3);
@@ -169,7 +170,7 @@ describe('W-144: a family total below zero (N1: -0.30 Cr; N4: Equity +0.20, Debt
     assert.equal(withSentence.length, 2, 'C-08 and C-09 footnotes');
     // W-180: a row of C-12 prints its IPS band ("35-100%"), which is a limit and no share
     // W-187: the family deck holds each client's Holdings (C-21), whose shares are of that client's own total: left to its own tests
-    const ofC21 = new Set(o.deck.filter((l) => l.includes('C-21')).map((l) => l.split(' ')[0]));
+    const ofC21 = new Set(o.deck.filter((l) => l.includes('chrome title: PORTFOLIO HOLDINGS: ')).map((l) => l.split(' ')[0]));
     assert.ok(ofC21.size > 0);
     assert.ok(!o.deck.filter((l) => !ofC21.has(l.split(' ')[0])).some((l) => /(?<!\d-)\b(100|166\.67|-66\.67)\.?\d*%/.test(l) && /table: (Debt|Mutual Funds|Grand Total|% of total CMV)/.test(l)));
     // the workbook: no share is written; the status says NOT APPLICABLE; the note is on Read Me and Controls
@@ -228,8 +229,7 @@ describe('W-144: a client total below zero inside a family total above zero (N2)
     const o = await exportsOf(store, saved);
     const c21 = o.deck.filter((l) => /table: (Debt|Mutual Funds|Grand Total|Orion Invented (Gilt|Credit) Fund-Reg\(G\)) \|/.test(l));
     assert.equal(c21.length, 5);
-    for (const l of c21) assert.equal(l.split(' | ')[6], DASH, l);
-    // the sentence travels with the client's notes (here to the slide notes: C-21's footnote is full; see GATEA)
+    for (const l of c21) assert.equal(l.split(' | ')[6], 'NA', l); // CR-0039
     assert.ok(o.deck.some((l) => l.includes(CLIENT)));
     const po = sheetRows(o, 'Portfolio Overview');
     const pc = col(po, '% CMV');
@@ -270,7 +270,7 @@ describe('W-144 fix round: the client sentence stays on the C-21 slide (D139)', 
     store.dispatch({ type: 'scope-picked', key: clientKeyOf(store, client) });
     acknowledgeAllCatalogue(store);
     const o = await exportsOf(store, saved);
-    const slides = new Set(o.deck.filter((l) => / C-21 section label: /.test(l)).map((l) => l.split(' ')[0]));
+    const slides = new Set(o.deck.filter((l) => /chrome title: PORTFOLIO HOLDINGS: /.test(l)).map((l) => l.split(' ')[0]));
     const of = (n: string) => o.deck.filter((l) => l.startsWith(`${n} `));
     return {
       onSlide: [...slides].flatMap((n) => of(n).filter((l) => !l.startsWith(`${n} notes:`))),
@@ -279,12 +279,10 @@ describe('W-144 fix round: the client sentence stays on the C-21 slide (D139)', 
       pages: slides.size,
     };
   }
-  test('N2 Esha Pal (a total below zero and the "both signs" XIRR note): the sentence is on the slide, not only in the slide notes; same rows and pages', async () => {
+  test('N2 Esha Pal (a total below zero and the "both signs" XIRR note): the sentence is on the slide; no slide notes; same rows and pages', async () => {
     const c = await c21Of('N2', 'Esha Pal');
     assert.ok(c.onSlide.some((l) => l.includes(CLIENT)), 'on the slide');
-    assert.ok(!c.notes.some((l) => l.includes(CLIENT)), 'not in the slide notes');
-    // CR-0036: the Grand Total is one of the NA rows, so their reason (CR-0028's) stands on the slide: the caption is short enough now
-    assert.ok(c.onSlide.some((l) => l.includes('Grand Total: XIRR and benchmark XIRR are NA. A holding on the row has a negative market value')), JSON.stringify([c.onSlide, c.notes]));
+    assert.ok(c.notes.every((l) => /notes: $/.test(l))); // CR-0039: the reason of a missing XIRR is on the screen and in the workbook
     assert.equal(c.tableRows, 6); // the header and five rows, as before the fix round
     assert.equal(c.pages, 1);
   });

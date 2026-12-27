@@ -63,10 +63,12 @@ const family = (k: string): Promise<FamilyRun> => {
 const screen = async (k: string): Promise<PerformanceVM> => (await family(k)).screen['s5Performance'] as PerformanceVM;
 const bucket = (vm: PerformanceVM, key: string) => vm.buckets.find((b) => b.key === key)!;
 const rowsOf = (vm: PerformanceVM, key: string): string[] => bucket(vm, key).rows.map((x) => `${x.kind}:${x.name}`);
-const perfSlides = (r: FamilyRun) => r.fullInv.slides.filter((s) => s.shapes.some((x) => x.name === 'chrome title' && x.text === 'PERFORMANCE'));
-const slideOf = (r: FamilyRun, key: string) => perfSlides(r).find((s) => s.shapes.some((x) => x.text?.startsWith(`${key}, `)))!;
+const perfSlides = (r: FamilyRun) => r.fullInv.slides.filter((s) => s.shapes.some((x) => x.name === 'chrome title' && x.text.startsWith('PERFORMANCE SHEET')));
+/** CR-0039: short tables share a slide; the slide whose footnote names the bucket, and the bucket's table on it. */
+const slideOf = (r: FamilyRun, key: string) => perfSlides(r).find((s) => s.shapes.find((x) => x.name === 'chrome footnote')!.text.includes(`${key}, `))!;
+const tableOf = (r: FamilyRun, key: string) => perfSlides(r).flatMap((s) => (s.tables.length === 1 && slideOf(r, key) === s ? s.tables : s.tables.filter((t) => t.rows[0]!.cells[0]!.text === key)))[0];
 const foot = (s: ReturnType<typeof slideOf>): string => s.shapes.find((x) => x.name === 'chrome footnote')!.text;
-/** W-140 (D107): the notes box of a C-22 page with no table, one paragraph per note ('' when the page has none). */
+/** W-140 (D107), CR-0039: the notes box of the one C-22 slide of a family with no table at all ('' when there is none). */
 const body = (s: ReturnType<typeof slideOf>): string => s.shapes.find((x) => x.name === 'C-22 notes')?.text ?? '';
 const lines = (t: string): number => cambria.lines(t, typeSize('footnote'), false, CHROME.footnote.w);
 
@@ -89,7 +91,9 @@ describe('KI-480 truth table: screen and slide', () => {
     const vm = await screen('v0');
     assert.deepEqual(rowsOf(vm, 'Debt MF'), ['group:Liquid Fund', 'fund:Alpha Liquid Fund-Reg(G)', 'bench:CRISIL Liquid Debt Index']);
     assert.deepEqual(bucket(vm, 'Debt MF').notes.slice(1), ['Benchmarks as on 31 Oct 2026.']);
-    assert.ok(!/not in the data|not recognised|No benchmark is named|not matched/.test(foot(slideOf(await family('v0'), 'Debt MF'))));
+    const t = tableOf(await family('v0'), 'Debt MF')!;
+    assert.deepEqual(t.rows.map((x) => x.cells[0]!.text), ['Debt MF', 'Liquid Fund', 'Alpha Liquid Fund-Reg(G)', 'CRISIL Liquid Debt Index']);
+    assert.ok(!foot(slideOf(await family('v0'), 'Debt MF')).includes('Liquid Debt Index'));
   });
 
   test('row 2: matched fund, series missing: the group and its fund are shown; the other group\'s missing series joins the sentence (check amendment 2)', async () => {
@@ -106,7 +110,7 @@ describe('KI-480 truth table: screen and slide', () => {
     // D80: the funds left out first, then the benchmark reasons (a short footnote keeps why rows are absent)
     assert.deepEqual(bucket(vm, 'Equity MF').notes.slice(1), [UNMATCHED_LC, JOINED, NOT_RECOGNISED]);
     const s = slideOf(await family('v0'), 'Equity MF');
-    assert.ok(foot(s).includes(`${UNMATCHED_LC} ${JOINED} ${DECK_NOT_RECOGNISED}`), foot(s));
+    assert.ok(foot(s).includes(`${UNMATCHED_LC} ${JOINED}`), foot(s));
     assert.ok(lines(foot(s)) <= FOOTNOTE_LINES && !foot(s).includes('More notes in the slide notes.'), 'it fits the footnote');
     // never a row for the missing series, and no row for the group (nothing to show)
     const cells = s.tables.flatMap((t) => t.rows.map((x) => x.cells[0]!.text));
@@ -119,29 +123,21 @@ describe('KI-480 truth table: screen and slide', () => {
     assert.deepEqual(rowsOf(vm, 'Debt MF'), []);
     // D85 (2): no returns note and no benchmarks' date (no benchmark row is printed): only why the fund is absent
     assert.deepEqual(bucket(vm, 'Debt MF').notes, [UNMATCHED_LIQ]);
-    const s = slideOf(await family('v3'), 'Debt MF');
-    assert.equal(s.tables.length, 0, 'no table on the slide');
-    // W-140 (D107, the Moderator's decision under the owner's delegation of 10 Dec 2026): the notes are in the body, the
-    // footnote keeps the bucket's caption (before: `${title}. ${UNMATCHED_LIQ}` in the footnote, the body empty)
-    assert.equal(foot(s), `${bucket(vm, 'Debt MF').title}.`);
-    assert.equal(body(s), UNMATCHED_LIQ);
-    assert.ok(!/Returns up to one year|Benchmarks as on|A dash marks/.test(foot(s)), foot(s));
+    // CR-0039: beside tables the bucket takes no slide; the footnote of the slide has no room for its sentence, the screen has it
+    const r = await family('v3');
+    assert.equal(tableOf(r, 'Debt MF'), undefined, 'no table on a slide');
+    assert.ok(perfSlides(r).every((x) => !foot(x).includes('Debt MF, ') && body(x) === '' && x.notes === ''));
   });
 
-  test('empty bucket (D84 (b)): a bucket whose only group has no fund to show draws no table; its title and its notes say why', async () => {
+  test('empty bucket (D84 (b)): a bucket whose only group has no fund to show draws no table and takes no slide; the screen\'s notes say why', async () => {
     // before W-133 (D66 EXPECTED GAP): the screen's table had no row and the C-22 slide a header row only
     const vm = await screen('v4');
     const b = bucket(vm, 'Hybrid MF');
     assert.deepEqual(b.rows, []);
     assert.deepEqual(b.notes, [UNMATCHED_BAL, NOT_NAMED]);
-    const s = slideOf(await family('v4'), 'Hybrid MF');
-    assert.equal(s.tables.length, 0, 'no header-only table');
-    // W-140 (D107): the two notes in the body, two paragraphs, in the view-model's order; the footnote is the caption
-    assert.equal(foot(s), `${b.title}.`);
-    assert.equal(body(s), `${UNMATCHED_BAL}\n${DECK_NOT_NAMED}`);
-    assert.ok(!/Returns up to one year|Benchmarks as on|A dash marks/.test(foot(s)), foot(s));
-    // the section label is the bucket's title, as the screen heads it
-    assert.ok(s.shapes.some((x) => x.text === b.title), 'the title is on the slide');
+    const r = await family('v4');
+    assert.equal(tableOf(r, 'Hybrid MF'), undefined, 'no header-only table');
+    assert.ok(perfSlides(r).every((x) => !foot(x).includes('Hybrid MF, ') && body(x) === '' && x.notes === '')); // CR-0039
   });
 
   test('mixed bucket (D84 (a)): a shown group keeps its rows and the benchmarks\' date; the row-less group and its benchmark row are gone', async () => {
@@ -158,7 +154,7 @@ describe('KI-480 truth table: screen and slide', () => {
     assert.deepEqual(s.tables[0]!.rows.map((x) => x.cells[0]!.text), ['Instrument Name', 'Liquid Fund', 'Alpha Liquid Fund-Reg(G)', 'CRISIL Liquid Debt Index']);
   });
 
-  test('every bucket empty (D86): one table-less slide per bucket, each with its title and the reasons; the deck keeps C-22', async () => {
+  test('every bucket empty (D86, CR-0039): one slide with every reason; the deck keeps C-22', async () => {
     const r = await runFamily({ baseName: 'acb-family.xlsx', base: baseWith([
       row('Zeta Invented Fund 4-Reg(G)', 'Debt', 6000000, { amc: 'ACB South Mutual Fund', folio: 'ACB-F003', cat: 'Liquid Fund' }),
       row('Zeta Invented Fund 5-Reg(G)', 'Hybrid', 6000000, { amc: 'ACB West Mutual Fund', folio: 'ACB-F004', cat: 'Balanced Advantage Fund' }),
@@ -176,14 +172,11 @@ describe('KI-480 truth table: screen and slide', () => {
       ['1 holding is not matched to the return data, so its returns are not shown: Zeta Invented Fund 4-Reg(G).'],
     ]);
     const slides = perfSlides(r);
-    assert.equal(slides.length, 3, 'one slide per bucket');
-    slides.forEach((s, i) => {
-      const b = vm.buckets[i]!;
-      assert.equal(s.tables.length, 0, b.key);
-      // W-140 (D107): each bucket's notes in its body, word for word and in order; the footnote is the caption
-      assert.equal(foot(s), `${b.title}.`);
-      assert.equal(body(s), b.notes.map((n) => (n === NOT_NAMED ? DECK_NOT_NAMED : n)).join('\n'));
-    });
+    assert.equal(slides.length, 1);
+    assert.equal(slides[0]!.tables.length, 0);
+    assert.equal(foot(slides[0]!), vm.buckets.map((b) => `${b.title}.`).join(' '));
+    // W-140 (D107): every bucket's notes in the body, word for word and in order
+    assert.equal(body(slides[0]!), vm.buckets.flatMap((b) => b.notes).map((n) => (n === NOT_NAMED ? DECK_NOT_NAMED : n)).join('\n'));
   });
 
   test('control: a bucket with no row-less group keeps its table, the returns note and the benchmarks\' date', async () => {
@@ -191,14 +184,14 @@ describe('KI-480 truth table: screen and slide', () => {
     const b = bucket(vm, 'Debt MF');
     assert.equal(JSON.stringify({ rows: b.rows.map((x) => `${x.kind}:${x.name}`), notes: b.notes }),
       JSON.stringify({ rows: ['group:Liquid Fund', 'fund:Alpha Liquid Fund-Reg(G)', 'bench:CRISIL Liquid Debt Index'], notes: [RETURNS_NOTE, 'Benchmarks as on 31 Oct 2026.'] }));
-    const s = slideOf(await family('v4'), 'Debt MF');
-    assert.equal(s.tables.length, 1);
-    assert.ok(foot(s).startsWith(`${b.title}. ${RETURNS_NOTE} Benchmarks as on 31 Oct 2026.`), foot(s));
+    const r = await family('v4');
+    assert.equal(tableOf(r, 'Debt MF')!.rows.length, 4);
+    assert.ok(foot(slideOf(r, 'Debt MF')).includes(`${b.title}.`) && foot(slideOf(r, 'Debt MF')).includes(RETURNS_NOTE));
   });
 });
 
 describe('KI-480: room on the slide (the longest realistic case)', () => {
-  test('three missing series, two unknown categories, eight unmatched long names: never a throw; the footnote keeps its two lines and the rest moves to the slide notes', async () => {
+  test('three missing series, two unknown categories, eight unmatched long names: never a throw; the footnote keeps its two lines, whole sentences only (CR-0039: no slide notes)', async () => {
     const r = await family('v5');
     const eq = bucket(r.screen['s5Performance'] as PerformanceVM, 'Equity MF').notes;
     const SERIES = 'Benchmark returns not in the data, so not shown: Nifty 100 - TRI (Large Cap Funds), Nifty 500 - TRI (Diversified Funds) and Nifty Midcap 150 - TRI (Mid Cap Funds).';
@@ -206,11 +199,11 @@ describe('KI-480: room on the slide (the longest realistic case)', () => {
     assert.ok(eq.includes('The categories Quark Mystery Fund and Another Mystery Category were not recognised, so no benchmark is shown for them.'));
     const s = slideOf(r, 'Equity MF');
     assert.ok(lines(foot(s)) <= FOOTNOTE_LINES, `${lines(foot(s))} lines`);
-    assert.ok(foot(s).endsWith('More notes in the slide notes.'), foot(s));
-    // the eight long names alone do not fit the two lines: fitFootnote stops at the first sentence that does not fit, so
-    // the unmatched sentence and every reason after it (D80 order) go to the slide notes, in order
-    assert.ok(s.notes.startsWith('8 holdings are not matched to the return data, so their returns are not shown: '), s.notes);
-    assert.ok(s.notes.includes(SERIES), s.notes);
+    // the eight long names alone do not fit: they stay on the screen and in the sheet, and the slide counts them (D307)
+    assert.ok(eq.some((n) => n.startsWith('8 holdings are not matched to the return data, so their returns are not shown: ')));
+    assert.match(foot(s), / 8 holdings( \(Equity MF\))? are not matched to the return data, so their returns are not shown\./);
+    assert.ok(!foot(s).includes('Zeta Invented Long Named'), foot(s));
+    assert.equal(s.notes, '');
   });
 
   test('V-132b case (D80): an empty table, five unmatched funds, five missing series: the body says why the funds are absent, then the benchmark reasons (W-140, D107)', async () => {

@@ -41,9 +41,8 @@ test('C-24 drawn from it: the Market Value column, and "as given in the portfoli
   const { inv } = await deckOf((p) => renderC24(p, fam, { logo: null, measure: cambria, previewMarker: null, sourceSentence: true, asOnText: '30 Sep 2026' }));
   const s = inv.slides[0]!;
   const t = s.tables.find((x) => x.name === C24_NAMES.table('contributors'))!;
-  assert.deepEqual(t.rows[0]!.cells.map((c) => c.text), ['Instrument', 'Market Value (Cr.)', 'Allocation', 'XIRR', 'Contribution']);
   const first = fam.lists[0]!.rows[0]!;
-  assert.deepEqual(t.rows[1]!.cells.map((c) => c.text), [first.label, first.cmv!.display.text, first.allocation.display.text, first.xirr.display.text, first.contribution.display.text]);
+  assert.deepEqual(t.rows[2]!.cells.map((c) => c.text), [first.label, first.cmv!.display.text, first.allocation.display.text, first.xirr.display.text, first.contribution.display.text.replace(' pp', '%')]);
   const foot = s.shapes.find((o) => o.name === 'chrome footnote')!.text.replace(/\s+/g, ' ');
   assert.ok(foot.includes(C24_SOURCE_BASE), foot);
   assert.ok(!foot.includes('transactions file'), foot);

@@ -247,7 +247,7 @@ function monitors(dir: string) {
     { kind: 'mf-direct', fileName: 'dir.xlsx', bytes: TF.xlsxOf(d.names, d.sheets as never, true) },
   ];
 }
-/** The Fund quality row of the Review Snapshot and the d note of the Performance slide, per scope. */
+/** The Fund quality row of a slide (CR-0041: none, the Review Snapshot holds facts only) and the d note of the Performance slide, per scope. */
 async function deckLines(id: string, dir: string, book: unknown[]): Promise<Record<string, { fq: string | null; d: string[]; further: boolean }>> {
   const { w, saved } = TF.familyWiring(); const scr = TF.screenerPort(); const logos = TF.pageLogos();
   const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos, screener: scr.port });
@@ -274,35 +274,28 @@ async function deckLines(id: string, dir: string, book: unknown[]): Promise<Reco
   }
   return out;
 }
-const NC = `Fund quality: 1 test could not be assessed: ${R_NO_COMPARE}`;
-const TAIL = '. 1 other test found nothing. Some tests of this kind are not yet part of this review.';
-const ONE = ', because the Direct plan\'s figures (as on 20 Oct 2026) are of another date than the benchmarks (as on 31 Oct 2026)';
-const TWO = ', because the Direct plans\' figures (as on 20 Oct 2026) are of another date than the benchmarks (as on 31 Oct 2026)';
+/** CR-0041: no slide says that a test could not be run, at any scope; the reason itself is tested above. */
+const noRow = (x: Record<string, { fq: string | null }>): void => assert.deepEqual(Object.values(x).map((v) => v.fq), Object.values(x).map(() => null));
 const D20 = 'd Held in the Direct plan: the figures shown are the Regular plan\'s, as for every fund of this table.';
 
-describe('through the store: the Review Snapshot per scope; the Performance slide\'s d note unchanged where its footnote dates the benchmarks', { timeout: 600_000 }, () => {
-  test('P1 (one Direct fund, Direct 20 Oct, benchmarks 31 Oct): the cause, family and client; C-22 d note', async () => {
+describe('through the store: no line about a test not run, per scope (CR-0041); the Performance slide\'s d note unchanged where its footnote dates the benchmarks', { timeout: 600_000 }, () => {
+  test('P1 (one Direct fund, Direct 20 Oct, benchmarks 31 Oct): family and client; C-22 d note', async () => {
     const x = await deckLines('P1', '20-Oct-2026', [mc(OMD, 5e6)]);
-    assert.equal(x.family!.fq, `${NC}${ONE}${TAIL}`);
-    assert.equal(x['client:1']!.fq, `${NC}${ONE}${TAIL}`);
+    noRow(x);
     assert.deepEqual(x.family!.d, [D20]);
     assert.ok(!x.family!.further && !x['client:1']!.further);
   });
-  test('P2 (two Direct funds, two clients): plural on the family, singular on each client', async () => {
+  test('P2 (two Direct funds, two clients)', async () => {
     const x = await deckLines('P2', '20-Oct-2026', [mc(OMD, 5e6), mc(OGD, 2e6, { client: C2 })]);
-    assert.equal(x.family!.fq, `${NC}${TWO}${TAIL}`);
-    assert.equal(x['client:1']!.fq, `${NC}${ONE}${TAIL}`);
-    assert.equal(x['client:2']!.fq, `${NC}${ONE}${TAIL}`);
+    assert.equal(Object.keys(x).length, 3);
+    noRow(x);
   });
-  test('P4 (Direct 20 Oct in client 1, a compared Regular fund in client 2): no line on the family and client 2; the cause on client 1 only', async () => {
+  test('P4 (Direct 20 Oct in client 1, a compared Regular fund in client 2)', async () => {
     const x = await deckLines('P4', '20-Oct-2026', [mc(OMD, 5e6), mc(OF, 2e6, { client: C2 })]);
-    assert.equal(x.family!.fq, null);
-    assert.equal(x['client:1']!.fq, `${NC}${ONE}${TAIL}`);
-    assert.equal(x['client:2']!.fq, null);
+    noRow(x);
   });
-  test('P5 (same dates): compared, no line, no cause', async () => {
+  test('P5 (same dates): compared, no line', async () => {
     const x = await deckLines('P5', '31-Oct-2026', [mc(OMD, 5e6)]);
-    assert.ok(x.family!.fq !== null && !x.family!.fq.includes('because'));
-    assert.ok(!x.family!.fq.startsWith(NC));
+    noRow(x);
   });
 });

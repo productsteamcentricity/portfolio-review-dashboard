@@ -82,7 +82,7 @@ describe('C-46 to C-49 on sweep-1', () => {
         assert.deepEqual(body, t.rows.map((r) => r.cells.slice(0, t.visible).map((c) => (c.code ? `[${c.code}]` : c.text))), `${t.id}: every row, in order`);
         if (t.notes.length > 0) assert.ok(inv.slides.some((s) => s.shapes.some((o) => o.name === `${id} ${t.id} reasons` && t.notes.every((x) => o.text.includes(x.text)))), 'the reasons once under the table');
       }
-      if (vm.charts.length > 0) assert.ok(inv.slides[0]!.shapes.some((o) => /chart (bar|point)$/.test(o.name)) && inv.slides[0]!.shapes.some((o) => o.name === `${id} chart source`));
+      if (vm.charts.length > 0) assert.ok(inv.slides[0]!.shapes.some((o) => /chart (bar|point)$/.test(o.name)) && inv.slides[0]!.shapes.find((o) => o.name === 'chrome footnote')!.text.includes(vm.charts[0]!.source.split(' Data as on ')[0]!), 'CR-0041: the chart\'s source is in the footnote');
       for (const s of inv.slides) {
         assertContentArea(s); assertLint(s); assert.doesNotMatch(s.xml, /<p:pic\b/);
         for (const o of s.shapes.filter((x) => x.name === `${id} text`)) for (const r of o.runs) assert.ok(r.size === null || r.size === typeSize('body'));

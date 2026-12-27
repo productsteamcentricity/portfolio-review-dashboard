@@ -6,10 +6,11 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { companyName, leadOf, refusal, Said } from '../../../app/src/commentary/say.ts';
-import { closestPair, deckWords, tidy, withoutRepeats } from '../../../app/src/commentary/observations.ts';
+import { closestPair, deckWords, itemText, tidy, withoutRepeats } from '../../../app/src/commentary/observations.ts';
 import { capped, inDeckOrder, MOST_BULLETS, wordedPage1, wordedRun } from '../../../app/src/commentary/page1.ts';
 import { observationBullets } from '../../../app/src/commentary/slide.ts';
 import { runInsights } from '../../../app/src/insights/index.ts';
+import type { B5Figures } from '../../../app/src/insights/tests/cio-b5.ts';
 import type { PortfolioFacts } from '../../../app/src/insights/facts.ts';
 import * as books from '../../fixtures/insight-books.ts';
 import { bookFacts } from '../../helpers/insight-books-run.ts';
@@ -64,6 +65,17 @@ describe('the observations of the synthetic books', () => {
   test('case 3 and 5: over the profile\'s range, and inside it', () => {
     assert.match(saying(3, 'The portfolio carries more equity than the Balanced profile allows.'), /Equity is 80\.00% of the portfolio, above the range of 40% to 60% by ₹5\.00 Cr, and debt is 20\.00%, below its range\./);
     assert.match(saying(5, 'The mix of assets suits the Balanced profile.'), /equity, at 50\.00% against 40% to 60%/);
+  });
+  test('one line over the limit: a larger liquid fund, or the scheme with its plans added, is said beside it', () => {
+    const r = ran[7]!;
+    const f = [...r.run.selection.ranked, ...r.run.selection.supporting].find((x) => x.testId === 'CIO-B5' && (x.figures as B5Figures).rule === 'line') ?? r.run.selection.ranked[0]!;
+    const line = (label: string, pct: number) => ({ key: label, label, valueCr: pct / 10, pct });
+    const base = { lines: 3, limitPct: 10, rule: 'line', topHoldings: 2, topIsFund: true, largest: line('Sample Alpha Fund', 14), largestNonLiquid: null, ipsRowPct: null, ipsRowName: null, top5Pct: 100 };
+    const say = (o: object) => itemText({ ...f, testId: 'CIO-B5', severity: 'attention', figures: { ...base, ...o } } as never, [], { facts: r.facts, said: new Said('crore'), regularGap: () => null })!;
+    assert.match(say({}), /against a limit of 10% for one scheme\. We would/);
+    assert.match(say({ largest: line('Sample Liquid Fund', 22), largestNonLiquid: line('Sample Alpha Fund', 14) }), /It is 14\.00% of the value.*for one scheme; Sample Liquid is larger, at 22\.00%, but is a liquid fund, held as cash\. We/);
+    assert.match(say({ ipsRowPct: 16.5, ipsRowOwn: true }), /for one scheme; with every plan and holder added, it is 16\.50%\. We/);
+    assert.match(say({ ipsRowPct: 14.004 }), /for one scheme\. We would/, 'the same figure as printed is not said again');
   });
   test('a class with nothing in it is nil, never 0.00%', () => { for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) for (const i of items(n)) assert.doesNotMatch(i.text, /\b0\.00%|₹0\.00|-0 bps/, i.text); });
   test('case 4: a fund house with one pair of funds: the two are named, not "a group of two"', () => {
@@ -135,6 +147,10 @@ describe('the engine\'s own sentences in the deck\'s words', () => {
     assert.equal(tidy('Two read as persistent underperformers.', 'crore'), 'Two are behind their peers.');
   });
   test('labels of a page, however deep', () => assert.deepEqual(deckWords({ a: ['Reading', 'Value (Rs Cr)'], b: { c: 'Data as of 31 Aug 2026.' }, n: 4 }), { a: ['View', 'Value (₹ Crore)'], b: { c: 'Data as on 31 Aug 2026.' }, n: 4 }));
+  test('an analyst\'s own words are never reworded', () => {
+    const x = deckWords({ items: [{ text: 'Reading: Rs 3 lakh.', edited: true }, { text: 'Rs 12.00 lakh', edited: false }] });
+    assert.deepEqual([x.items[0]!.text, x.items[1]!.text], ['Reading: Rs 3 lakh.', '₹12.00 L']);
+  });
 });
 
 describe('one sentence is printed once across the findings of a slide', () => {

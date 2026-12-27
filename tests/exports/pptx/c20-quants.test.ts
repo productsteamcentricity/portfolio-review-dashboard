@@ -24,11 +24,11 @@ import path from 'node:path';
 import { buildScreenDeck } from '../../../app/src/exports/pptx/screen-deck.ts';
 import { deckPlanOf, deckQuantsVM, R_LT_SCOPE } from '../../../app/src/views/deck-picker-vm.ts';
 import { isBuilt } from '../../../app/src/exports/pptx/deck-manifest.ts';
-import { buildQuantsVM, cellText, DASH_SENTENCE, P1_REASON, P_SENTENCE, R_NO_RETURN, TABLE_COLS, type QuantsVM } from '../../../app/src/views/quants-vm.ts';
+import { buildQuantsVM, cellText, P1_REASON, R_NO_RETURN, TABLE_COLS, type QuantsVM } from '../../../app/src/views/quants-vm.ts';
 import { R_BOOK_TOTAL, R_NO_MF } from '../../../app/src/exports/pptx/deck-reasons.ts';
-import { C20_LABEL, C20_LAYOUT, C20_NAMES, C20_TITLE, renderC20 } from '../../../app/src/exports/pptx/components/C-20-portfolio-quants.ts';
+import { C20_NAMES, C20_TITLE, renderC20 } from '../../../app/src/exports/pptx/components/C-20-portfolio-quants.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
-import { KPI } from '../../../app/src/exports/pptx/blocks.ts';
+import { figureText, stripTop } from '../../../app/src/exports/pptx/client-table.ts';
 import { assertContentArea, assertLint, deckOf, lib } from './sheet-deck.ts';
 import type { Holding } from '../../../app/src/model/holding.ts';
 import type { CellDisplay } from '../../../app/src/views/format.ts';
@@ -106,23 +106,22 @@ async function quantsDeck(store: Store, scopeKey: string) {
 
 const shape = (s: Slide, name: string) => s.shapes.find((x) => x.name === name);
 const tableText = (s: Slide): string[][] => s.tables.find((t) => t.name === C20_NAMES.table)!.rows.map((r) => r.cells.map((c) => c.text));
-/** The block's text as the view-model gives it: tiles, the table (header once), the sentences. */
+/** The block's text as the deck prints it (a mark is not printed, a dash is "NA"): the tiles and the table, its header once. */
 function vmText(v: Extract<QuantsVM, { present: true }>) {
   return {
-    tiles: v.tiles.map((t) => [t.label, cellText(t.display)]),
-    table: [[...v.cols], ...v.rows.map((r) => [r.name, ...r.cells.map(cellText)])],
-    sentences: v.sentences.map((s) => s.text),
+    tiles: v.tiles.map((t) => `${figureText(t.display)}${t.label}`),
+    table: [[...v.cols], ...v.rows.map((r) => [r.name, ...r.cells.map(figureText)])],
   };
 }
-/** The slide's text, read back from the file: tiles, the table rows of every page (header once), the footnotes and notes. */
-function slideText(slides: readonly Slide[], v: Extract<QuantsVM, { present: true }>) {
-  const first = slides[0]!;
-  const tiles = v.tiles.map((t) => [shape(first, `${C20_NAMES.kpi(t.id)} label`)!.text, shape(first, `${C20_NAMES.kpi(t.id)} value`)!.text]);
+/** The slide's text, read back from the file: the tiles (one table), the table rows of every page (header once), the footnotes. */
+function slideText(slides: readonly Slide[]) {
+  const tiles = slides[0]!.tables.find((t) => t.name.startsWith(C20_NAMES.kpis))!.rows[0]!.cells.map((c) => c.text.replace(/\n/g, '')).filter((t) => t !== '');
   const pages = slides.map(tableText);
   pages.forEach((p) => assert.deepEqual(p[0], [...TABLE_COLS], 'the header on every page'));
-  const said = slides.flatMap((s) => [shape(s, 'chrome footnote')!.text, s.notes]).join(' ');
-  return { tiles, table: [pages[0]![0]!, ...pages.flatMap((p) => p.slice(1))], said };
+  return { tiles, table: [pages[0]![0]!, ...pages.flatMap((p) => p.slice(1))], said: slides.map((s) => shape(s, 'chrome footnote')!.text).join(' ') };
 }
+/** The sentences on a mark or a dash: the deck prints neither (CR-0039). */
+const MARKS = new Set(['S5', 'S5-no-value', 'S6']);
 const FILE = path.join(REPO, 'app', 'src', 'ui', 'sections', 's5-quants.tsx');
 
 describe('C-20b test 5: the slide equals the view-model and the screen, cell for cell', () => {
@@ -136,7 +135,6 @@ describe('C-20b test 5: the slide equals the view-model and the screen, cell for
       [`Client: ${C2}`]: { tiles: ['1', '4.00%'], total: 'Total | 1 | 100.00 | 3.00 | 4.00 | —' },
       [`Adviser: ${ADV2}`]: { tiles: ['1', '4.00%'], total: 'Total | 1 | 100.00 | 3.00 | 4.00 | —' },
     };
-    const lines: string[] = [];
     for (const [label, w] of Object.entries(want)) {
       const d = await quantsDeck(store, label === 'Family' ? 'family' : keyOf(store, label));
       const v = d.vm;
@@ -145,47 +143,39 @@ describe('C-20b test 5: the slide equals the view-model and the screen, cell for
       assert.equal(d.slides.length, 1, label);
       const s = d.slides[0]!;
       assert.equal(shape(s, 'chrome title')!.text.toLowerCase(), C20_TITLE.toLowerCase());
-      assert.equal(shape(s, C20_NAMES.sectionLabel)!.text, C20_LABEL);
       const fromVm = vmText(v);
-      const fromSlide = slideText(d.slides, v);
+      const fromSlide = slideText(d.slides);
       assert.deepEqual(fromSlide.tiles, fromVm.tiles, label);
       assert.deepEqual(fromSlide.table, fromVm.table, label);
       assert.deepEqual(v.tiles.map((t) => cellText(t.display)), w.tiles, label);
-      assert.equal(fromSlide.table[fromSlide.table.length - 1]!.join(' | '), w.total, label);
-      // every sentence of the block is on the slide (footnote or its notes); no engine reason is (D102)
-      for (const x of fromVm.sentences) assert.ok(fromSlide.said.includes(x), `${label}: ${x}`);
+      assert.equal(fromSlide.table[fromSlide.table.length - 1]!.join(' | '), w.total.replace(/(\d)p\b/g, '$1').replace(/—/g, 'NA'), label);
+      // the sentences there is room for, never one on a mark; no engine reason is on the slide (D102)
+      const said = v.sentences.filter((x) => !MARKS.has(x.id) && x.text !== 'Family.').map((x) => x.text);
+      assert.ok(fromSlide.said.startsWith(said[0]!), `${label}: ${fromSlide.said}`);
+      for (const x of v.sentences) if (MARKS.has(x.id)) assert.ok(!fromSlide.said.includes(x.text), `${label}: ${x.text}`);
+      assert.equal(s.notes, '');
       for (const r of v.reasons) assert.ok(!fromSlide.said.includes(r), `${label}: reason on the slide: ${r}`);
       // the screen: the same tiles, cells and sentences, in order (s5-quants.tsx renders this view-model)
       const screen = (render(QuantsBlock({ vm: v })) as { text: string }).text;
       let at = 0;
-      for (const x of [...fromSlide.tiles.flat(), ...fromSlide.table.flat().map((c) => (c === '—' ? '— (' : c)), ...fromVm.sentences]) {
+      for (const x of [...v.tiles.flatMap((t) => [t.label, cellText(t.display)]), ...v.cols, ...v.rows.flatMap((r) => [r.name, ...r.cells.map((c) => (c.text === '—' ? '— (' : cellText(c)))]), ...v.sentences.map((x2) => x2.text)]) {
         const i = screen.indexOf(x, at);
         assert.ok(i >= 0, `${label}: "${x}" not on screen after ${at}`);
         at = i + x.length;
       }
-      if (label === 'Family') {
-        // the p sentence is protected on its page; the date sentence too
-        assert.ok(shape(s, 'chrome footnote')!.text.includes(P_SENTENCE));
-        fs.mkdirSync('C:/Temp/w172', { recursive: true });
-        if (process.env.W172_SAVE === '1') fs.writeFileSync('C:/Temp/w172/quants-deck.pptx', d.bytes);
-      }
-      lines.push(`== ${label} (${d.slides.length} slide)`, ...fromSlide.tiles.map((t) => `tile | ${t.join(' | ')}`), ...fromSlide.table.map((r) => r.join(' | ')), `footnote | ${shape(s, 'chrome footnote')!.text}`, `notes | ${s.notes}`);
     }
-    if (process.env.W172_SAVE === '1') fs.writeFileSync('C:/Temp/w172/quants-slide.txt', `${lines.join('\n')}\n`);
   });
 
-  test('40 categories with 116-character names: pages with the header each, no row cut, the Total once on the last page, the mark sentences on their pages', async () => {
+  test('40 categories with 116-character names: pages with the header each, no row cut, the Total once on the last page', async () => {
     const cell = (text: string, o: Partial<CellDisplay> = {}): CellDisplay => ({ text, marker: null, negative: false, footnoteStatus: null, ...o } as CellDisplay);
     const dash = cell('—', { footnoteStatus: STATUS.NOT_AVAILABLE });
-    const p = (t: string) => cell(t, { marker: 'p', footnoteStatus: STATUS.PARTIAL });
     const name = (i: number) => `Orion Invented Category ${String(i).padStart(2, '0')} `.padEnd(116, 'x');
-    const rows = Array.from({ length: 40 }, (_x, i) => ({ kind: 'category' as const, name: name(i), cells: [cell('1'), cell('2.50'), i === 3 ? dash : cell('6.10'), i === 35 ? p('7.00') : cell('7.20'), cell('8.30')] }));
+    const rows = Array.from({ length: 40 }, (_x, i) => ({ kind: 'category' as const, name: name(i), cells: [cell('1'), cell('2.50'), i === 3 ? dash : cell('6.10'), cell('7.20'), cell('8.30')] }));
     const vm: QuantsVM = {
       present: true, scopeKey: 'family', scopeLabel: 'Family', cols: TABLE_COLS,
       tiles: [{ id: 'funds', label: 'Funds', display: cell('40') }],
-      rows: [...rows, { kind: 'total', name: 'Total', cells: [cell('40'), cell('100.00'), cell('6.10'), p('7.19'), cell('8.30')] }],
-      sentences: [{ id: 'S1', text: 'Returns as on 31 Oct 2026, weighted by market value over the funds that have each return.' }, { id: 'S4', text: 'Risk ratios are not shown in this review.' }, { id: 'S5', text: DASH_SENTENCE }, { id: 'S6', text: P_SENTENCE }, { id: 'S7', text: 'Family.' }],
-      reasons: [], quants: null as never,
+      rows: [...rows, { kind: 'total', name: 'Total', cells: [cell('40'), cell('100.00'), cell('6.10'), cell('7.19'), cell('8.30')] }],
+      sentences: [{ id: 'S1', text: 'Returns as on 31 Oct 2026, weighted by market value over the funds that have each return.' }], reasons: [], quants: null as never,
     };
     const { inv, result } = await deckOf((pptx) => renderC20(pptx, vm, { logo: null, measure: cambria, previewMarker: null }));
     assert.ok(result.pages >= 2, `${result.pages} pages`);
@@ -194,32 +184,13 @@ describe('C-20b test 5: the slide equals the view-model and the screen, cell for
     inv.slides.forEach((s, i) => {
       assertContentArea(s);
       assertLint(s);
-      const t = tableText(s);
-      assert.deepEqual(t[0], [...TABLE_COLS]);
-      assert.equal(t.slice(1).some((r) => r[0] === 'Total'), i === inv.slides.length - 1, `slide ${i + 1}: the Total only on the last page`);
-      assert.equal(shape(s, C20_NAMES.sectionLabel)!.text, i === 0 ? C20_LABEL : `${C20_LABEL} (continued)`);
-      assert.equal(s.shapes.some((x) => x.name.includes(' kpi ')), i === 0, 'the tiles on the first page only');
-      assert.equal(s.tables[0]!.y, i === 0 ? C20_LAYOUT.table.y : C20_LAYOUT.table.continuedY);
-      const foot = shape(s, 'chrome footnote')!.text;
-      const cells = t.slice(1).flat();
-      assert.equal(foot.includes(DASH_SENTENCE), cells.includes('—'), `slide ${i + 1}: S5 where a dash prints`);
-      assert.equal(foot.includes(P_SENTENCE), cells.some((c) => c.endsWith('p')), `slide ${i + 1}: S6 where a p prints`);
-      assert.ok(foot.includes(vm.sentences[0]!.text), 'the date sentence on every page');
+      assert.deepEqual(tableText(s)[0], [...TABLE_COLS]);
+      assert.equal(s.tables.some((t) => t.name.startsWith(C20_NAMES.kpis)), i === 0, 'the tiles on the first page only');
+      assert.ok(Math.abs(s.tables.find((t) => t.name === C20_NAMES.table)!.y - stripTop(i === 0)) < 0.05);
+      assert.equal(shape(s, 'chrome footnote')!.text, `${vm.sentences[0]!.text} NA: not available.`);
     });
   });
 
-  test('a tile label longer than one line (the weighted average return of current holdings) gets the two-line label box, inside the tile', async () => {
-    const store = await load(A, 'kappa');
-    const d = await quantsDeck(store, 'family');
-    const s = d.slides[0]!;
-    for (const id of ['r3y', 'r5y']) {
-      const tile = shape(s, `${C20_NAMES.kpi(id)} tile`)!, label = shape(s, `${C20_NAMES.kpi(id)} label`)!, value = shape(s, `${C20_NAMES.kpi(id)} value`)!;
-      assert.equal(cambria.lines(label.text, 7.5, false, KPI.w - 2 * KPI.pad), 2, label.text);
-      assert.ok(label.y >= value.y + value.h - 0.05 && label.y + label.h <= tile.y + tile.h + 0.05, `${id}: the label box under the value, inside the tile`);
-    }
-    const funds = shape(s, `${C20_NAMES.kpi('funds')} label`)!;
-    assert.ok(Math.abs(funds.h - KPI.labelH) < 0.05, 'a one-line label keeps the standard box');
-  });
 });
 
 describe('C-20b test 6: the picker\'s reasons, the proposed variant, the engine-text scan', () => {

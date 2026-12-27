@@ -7,6 +7,7 @@
 // batch of the programme that closes it and the number of places that fail over the eight decks; the test compares list and
 // numbers exactly, so a gap that is closed must leave the list and a new one, of a listed kind too, fails. OBJECT_CEILING is today's largest count per slide type and is exact too: it can only be lowered.
 
+import { fundName } from '../../app/src/insights/language/format.ts';
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DECK_BOOKS, familyBook, largeBook, smallBook } from '../fixtures/deck-books.ts';
@@ -20,17 +21,6 @@ import type { Slide } from '../helpers/slide-inventory.ts';
 type Batch = 'B3' | 'B4' | 'B5' | 'B6' | 'B7';
 
 const EXPECTED_GAPS: ReadonlyArray<readonly [id: string, check: CheckId, closes: Batch, count: number]> = [
-  ['C-12', 'dash', 'B5', 40], // a dash
-  ['C-12', 'internal', 'B5', 8], // "More notes in the slide notes"
-  ['C-12', 'notes', 'B5', 8], // notes printed for the analyst
-  ['C-19', 'dash', 'B5', 446], // a dash
-  ['C-19', 'internal', 'B5', 50], // "Family." as a scope label
-  ['C-20:current', 'dash', 'B5', 11], // a dash
-  ['C-20:current', 'internal', 'B5', 20], // "Family." as a scope label
-  ['C-22', 'dash', 'B5', 160], // a dash
-  ['C-23', 'dash', 'B7', 14], // a dash
-  ['C-24', 'difference', 'B5', 94], // "pp" or "percentage points"
-  ['C-24', 'internal', 'B5', 8], // "Family." as a scope label
   ['C-26', 'dash', 'B7', 5], // a dash
   ['C-27', 'dash', 'B7', 12], // a dash
   ['C-40', 'dash', 'B7', 31], // a dash
@@ -39,9 +29,8 @@ const EXPECTED_GAPS: ReadonlyArray<readonly [id: string, check: CheckId, closes:
   ['C-40', 'notes', 'B7', 1], // notes printed for the analyst
 ];
 /** Only ever lowered. */
-// CR-0036 closed two gaps of C-21 and lists one of C-46. C-19's count rises with the figures, not the layout: it prints a dash where
-// a figure is not on file. CR-0041 closed the gaps of the commentary slides (C-07, C-13, C-14, C-44 and C-46 to C-49).
-const EXPECTED_GAP_COUNT = 16;
+// CR-0041 closed the gaps of the commentary slides (C-07, C-13, C-14, C-44 and C-46 to C-49).
+const EXPECTED_GAP_COUNT = 6;
 
 /** Plan ids that no deck here holds, so no check above has read them and they have no object ceiling. C-34 to C-38 and C-50 to C-53
  * are built, but these books have no data or tick for them; the others are not built. A type leaves this list when a deck holds it. */
@@ -53,9 +42,9 @@ const NOT_EXERCISED: readonly string[] = [
 /** The most objects a slide of the type has, the layout's own (title band, rule, foot band, logo) among them. */
 const OBJECT_CEILING: Readonly<Record<string, number>> = {
   'C-01': 7, 'C-02': 6, 'C-03': 7, 'C-04': 20, 'C-05': 7, 'C-06': 5, 'C-07': 7, 'C-08': 14, 'C-09': 9,
-  'C-10': 9, 'C-11': 9, 'C-12': 8, 'C-13': 17, 'C-14': 17, 'C-15': 15, 'C-16': 11, 'C-17': 9, 'C-18': 10,
-  'C-19': 8, 'C-20': 21, 'C-21': 9, 'C-22': 9, 'C-23': 8, 'C-24': 15, 'C-25': 19, 'C-26': 9, 'C-27': 8,
-  'C-28': 8, 'C-29': 17, 'C-40': 21, 'C-44': 7, 'C-45': 24, 'C-46': 63, 'C-47': 49, 'C-48': 34, 'C-49': 43,
+  'C-10': 9, 'C-11': 9, 'C-12': 7, 'C-13': 17, 'C-14': 17, 'C-15': 15, 'C-16': 11, 'C-17': 9, 'C-18': 10,
+  'C-19': 7, 'C-20': 8, 'C-21': 7, 'C-22': 9, 'C-23': 7, 'C-24': 8, 'C-25': 8, 'C-26': 9, 'C-27': 8,
+  'C-28': 8, 'C-29': 17, 'C-40': 21, 'C-44': 7, 'C-45': 8, 'C-46': 63, 'C-47': 49, 'C-48': 34, 'C-49': 43,
 };
 
 const component = (id: string): string => id.split(':')[0]!;
@@ -96,12 +85,12 @@ describe('the default deck: the owner\'s slides in his order, one divider per se
     const [small, large, family, plan] = await DECKS();
     // CR-0036: the overlap of a large family takes two pages fewer (hybrid funds, PMS and AIF open unticked), the plan's fund table one
     // no C-47 here since CR-0037: its one line was tested on a profile nobody had chosen
-    assert.equal(outline(small!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-11, C-24, C-19 x2, C-44, C-03:holdings-performance, C-21, C-15:current, C-16:current, C-17:current, C-46, C-03:annexure, C-22 x2, C-05, C-06');
-    assert.equal(outline(large!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45 x3, C-24, C-19 x10, C-44, C-03:holdings-performance, C-21 x5, C-15:current, C-16:current, C-48 x3, C-17:current, C-46 x4, C-49 x2, C-03:annexure, C-22 x6, C-47 x4, C-05, C-06');
-    assert.equal(outline(family!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45 x2, C-24, C-19 x8, C-44, C-03:holdings-performance, C-21 x3, C-15:current, C-16:current, C-17:current, C-46 x2, C-03:annexure, C-22 x5, C-47 x2, C-05, C-06');
+    assert.equal(outline(small!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-11, C-24, C-19, C-44, C-03:holdings-performance, C-21, C-15:current, C-16:current, C-17:current, C-46, C-03:annexure, C-22, C-05, C-06');
+    assert.equal(outline(large!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45, C-24, C-19, C-44, C-03:holdings-performance, C-21 x5, C-15:current, C-16:current, C-48 x3, C-17:current, C-46 x4, C-49 x2, C-03:annexure, C-22 x5, C-47 x4, C-05, C-06');
+    assert.equal(outline(family!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45, C-24, C-19, C-44, C-03:holdings-performance, C-21 x3, C-15:current, C-16:current, C-17:current, C-46 x2, C-03:annexure, C-22 x2, C-47 x2, C-05, C-06');
     // C-46 to C-49 are here by their own lines, some ticked by default, as before CR-0035
     // C-13 and C-14 are in this one because the rebalancing tests' family ticks the earlier cards in section 3
-    assert.equal(outline(plan!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45 x2, C-24, C-19 x5, C-44, C-13 x2, C-14, C-03:holdings-performance, C-21 x2, C-15:current, C-16:current, C-17:current, C-46, C-03:rebalancing, C-27, C-15:post, C-16:post, C-17:post, C-03:annexure, C-22 x7, C-23 x2, C-47 x2, C-05, C-06');
+    assert.equal(outline(plan!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45, C-24, C-19, C-44, C-13 x2, C-14, C-03:holdings-performance, C-21 x2, C-15:current, C-16:current, C-17:current, C-46, C-03:rebalancing, C-27, C-15:post, C-16:post, C-17:post, C-03:annexure, C-22 x3, C-23, C-47 x2, C-05, C-06');
   });
 
   test('the dividers\' titles, in order', async () => {
@@ -159,7 +148,7 @@ describe('the client-ready checks', () => {
 describe('one basis for a figure said on two slides (review V-230)', () => {
   const wordsOf = (s: Slide): string => [...s.shapes.map((x) => x.text), ...s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text))), ...s.charts.flatMap((c) => c.categories)].join('\n');
   test('the overlap, the market-cap mix and the shares name what they are of; no slide points to what another does not show', async () => {
-    const seen = { overlap: 0, left: 0, mix: 0, basis: 0, cut: 0 };
+    const seen = { overlap: 0, left: 0, mix: 0, basis: 0, cut: 0, hybrid: 0 };
     for (const d of await DECKS()) d.inv.slides.forEach((s, i) => {
       const id = component(d.ofSlide[i]!);
       const at = `${d.book.id} ${d.ofSlide[i]}`;
@@ -173,7 +162,15 @@ describe('one basis for a figure said on two slides (review V-230)', () => {
         const m = d.inv.slides[d.ofSlide.indexOf('C-17:current')]!;
         assert.doesNotMatch(wordsOf(m), /Showing \d+ of \d+/, at);
       }
-      if (id === 'C-45' && /The Overlap Matrix slide shows 22 funds, the largest by value/.test(t)) seen.cut++;
+      if (id === 'C-45' && /Overlap Matrix slide/.test(t)) { // D315: counted again from the two slides as printed
+        const m = d.inv.slides[d.ofSlide.indexOf('C-17:current')]!;
+        const onMatrix = new Set(m.tables[0]!.rows.slice(1).map((r) => fundName(r.cells[0]!.text.replace(/^\d+\. /, '').replace(/\.\.\.$/, '')))); // a long name is cut to its column
+        const here = s.tables[0]!.rows.slice(1).flatMap((r) => r.cells[2]!.text.split(', '));
+        const on = here.filter((n) => onMatrix.has(n)).length;
+        if (/every pair/.test(t)) assert.equal(on, here.length, at);
+        else if (/the 22 largest equity funds by value/.test(t)) { seen.cut++; assert.equal(onMatrix.size, 22, at); assert.ok(t.includes(`equity funds by value; ${on} of the ${here.length} funds here are on it.`), `${at}: ${on} of ${here.length}`); }
+        else { seen.hybrid++; assert.match(t, /shows the overlap of these equity funds that have a holdings list; pairs with (.+), a hybrid fund, are not on it\./, at); assert.ok(on >= 2 && on < here.length, at); assert.ok(!onMatrix.has(/pairs with (.+), a hybrid fund/.exec(t)![1]!), at); }
+      }
     });
     assert.ok(Object.values(seen).every((n) => n > 0), JSON.stringify(seen));
   });
