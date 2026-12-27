@@ -126,10 +126,10 @@ describe('C-17 overlap matrix', () => {
     assert.deepEqual([result.pages, result.shown, result.of], [1, 22, n]);
     const names = matrixOf(inv.slides[0]!).rows.slice(1).map((r) => r.cells[0]!.text);
     assert.deepEqual([names[0], names[19], names[20], names[21]], ['1. Made Up Fund 1', '20. Made Up Fund 20', `21. Made Up Fund ${n - 1}`, `22. Made Up Fund ${n}`]);
-    assert.ok(footOf(inv.slides[0]!).startsWith(`Showing 22 of ${n} equity funds, the largest by value and the pair with the highest overlap.`), footOf(inv.slides[0]!));
+    assert.ok(footOf(inv.slides[0]!).startsWith(`Showing 22 of ${n} equity funds with a company list, the largest by value and the pair with the highest overlap.`), footOf(inv.slides[0]!));
     // The highest pair among the largest: the plain sentence.
     const plain = await draw(wide(vmOf(), n));
-    assert.ok(footOf(plain.inv.slides[0]!).startsWith(`Showing 22 of ${n} equity funds, the largest by value.`));
+    assert.ok(footOf(plain.inv.slides[0]!).startsWith(`Showing 22 of ${n} equity funds with a company list, the largest by value.`));
   });
 
   test('CR-0038: the hybrid funds are not in the deck\'s matrix; with fewer than two equity funds every fund stays and the measure is said', async () => {

@@ -8,6 +8,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { IPS_PROFILES, IPS_ROWS, type IpsActual, type IpsKey } from '../../../app/src/engine/ips.ts';
 import { buildIpsVM, type IpsVM } from '../../../app/src/views/ips-vm.ts';
+import { deckSpelling } from '../../../app/src/exports/pptx/client-table.ts';
 import { C12_NAMES, C12_RANGE_NOTE, c12Texts, renderC12 } from '../../../app/src/exports/pptx/components/C-12-ips-compliance.ts';
 import { colour } from '../../../app/src/exports/pptx/chrome.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
@@ -93,7 +94,7 @@ describe('C-12: the IPS profile compliance slide', () => {
     const long = { ...vm, rows: vm.rows.map((r) => ({ ...r, particulars: `${r.particulars} ${"with a long explanatory clause that wraps over lines ".repeat(3).trim()}` })) };
     const { inv } = await draw(long);
     assert.ok(inv.slides.length > 1);
-    assert.deepEqual(inv.slides.flatMap((s) => tableText(s).slice(1)).map((r) => r[2]), long.rows.map((r) => r.particulars));
+    assert.deepEqual(inv.slides.flatMap((s) => tableText(s).slice(1)).map((r) => r[2]), long.rows.map((r) => deckSpelling(r.particulars)));
     for (const s of inv.slides) assertContentArea(s);
   });
 

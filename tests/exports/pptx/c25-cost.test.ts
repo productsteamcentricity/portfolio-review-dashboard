@@ -116,6 +116,6 @@ describe('C-25: the Portfolio cost slide', () => {
     const s = inv.slides[0]!;
     assert.equal(s.shapes.find((x) => x.name === 'chrome title')!.text, 'PORTFOLIO COST ANALYSIS');
     assert.ok(s.shapes.find((x) => x.name === 'chrome footnote')!.text.includes('Filtered to distributor: Vela Adviser South (weights re-based to this distributor).'));
-    assert.deepEqual(tableText(s).at(-1), ['TOTAL WEIGHTED AVG COST', '0.40', '100.00%', '', '25.00']);
+    assert.deepEqual(tableText(s).at(-1), ['TOTAL WEIGHTED AVG COST', '0.40', '100.00%', '', '25 bps']);
   });
 });
