@@ -1,7 +1,7 @@
 // covers: E-71 E-127 DA-24 BR-7.3 KI-034 KI-073 AC-11 M3
 // Slide C-22 performance-sheet (deck-design-system.md §4, §2.3, §5; Q-45) on the synthetic family of the performance
 // view-model's tests (family-a, matched by the page's matcher against the committed reference data): the tables of the
-// buckets in the view-model's order, the group order of Q-45, the columns (no 2Y on Debt MF), every column centred except
+// buckets in the view-model's order, the group order of Q-45, the columns (no 2Y on the screen's Debt MF; the deck's own is in deck-rebalancing-views.test.ts), every column centred except
 // the names, the benchmark rows' style, each plan's own date in the footnote (KI-034), a missing benchmark series never an
 // all-dash row (KI-073, AC-11), pagination, the figures the view-model's, the text lint, and the frame builder with its
 // preview marker. CR-0039: short tables share a slide, the title names the slide's tables, no figure carries a percent sign.

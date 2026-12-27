@@ -82,6 +82,12 @@ test('wanted shares are kept, but no column is narrower than its longest text', 
   assert.ok(thin.widths[1]! >= cambria.width('Value', 14, true) + 14.4);
 });
 
+test('CR-0043: a least width holds whatever the shares ask, and a text of lines is as wide as its longest line', () => {
+  const t = fitTable(spec(rows(5), { shares: [1000, 1], least: { 1: 300 } }));
+  assert.ok(t.widths[1]! >= 300 - 0.01);
+  assert.ok(Math.abs(t.widths[0]! + t.widths[1]! - CONTENT_AREA.w) < 0.01);
+});
+
 test('a header of many words is widened to two lines, or to three where two would wrap a name', () => {
   const t = fitTable(spec(rows(4), { header: ['Name', 'Current Market Value of the Holding (Cr.)'], shares: [1000, 1] }));
   assert.ok(cambria.lines('Current Market Value of the Holding (Cr.)', t.size, true, t.widths[1]! - 14.4) <= 2);

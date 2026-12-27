@@ -32,7 +32,9 @@ const vmOf = (hs: Holding[], dist: string | null = null): CostVM => buildCostVM(
 const tableText = (s: Slide): string[][] => s.tables.find((t) => t.name === C25_NAMES.table)!.rows.map((r) => r.cells.map((c) => c.text));
 const costTable = (s: Slide) => s.tables.find((t) => t.name === C25_NAMES.table)!;
 const HEAD = COST_SLIDE_COLS.map((c) => c.replace(/\((Cr|L)\.?\)/, (_a, u: string) => `(\u20b9 ${u})`));
-const slideCells = (vm: CostVM): string[][] => vm.slide.rows.map((r) => (r.kind === 'group' ? [r.label, '', '', '', ''] : [...r.cells]));
+/** CR-0043: the weighted cost prints in whole basis points, as on the IPS slide. */
+const whole = (t: string): string => `${Math.round(Number.parseFloat(t))} bps`;
+const slideCells = (vm: CostVM): string[][] => vm.slide.rows.map((r) => (r.kind === 'group' ? [r.label, '', '', '', ''] : r.kind === 'total' && r.cells[4] !== 'NA' ? [...r.cells.slice(0, 4), whole(r.cells[4]!)] : [...r.cells]));
 
 describe('C-25: the Portfolio cost slide', () => {
   test('cell for cell the view-model: tiles, header, groups, subtotals, the total; a scheme with no ratio is NA, left out of the average, with its sentence (OD-9, CR-0036)', async () => {
@@ -54,12 +56,12 @@ describe('C-25: the Portfolio cost slide', () => {
     assert.deepEqual(t[0]!.map(spaced), HEAD);
     assert.deepEqual(t.slice(1), slideCells(vm));
     assert.deepEqual(t.slice(1).map((r) => r[0]), ['MF', 'Kappa Flexi Cap Fund-Reg(G)', 'Lambda Liquid Fund-Reg(G)', 'MF Subtotal', 'PMS', 'Orion Value PMS', 'PMS Subtotal', 'Other', 'Unmatched Sigma Fund', 'Other Subtotal', 'TOTAL WEIGHTED AVG COST']);
-    assert.deepEqual(t.at(-1), ['TOTAL WEIGHTED AVG COST', '1.50', '100.00%', '', '133.93']);
+    assert.deepEqual(t.at(-1), ['TOTAL WEIGHTED AVG COST', '1.50', '100.00%', '', '134 bps']);
     // the two figures of the strip; the expense ratio in % is the weighted cost again and is not printed
     const strip = s.tables.find((x) => x.name.startsWith(C25_NAMES.kpis))!.rows[0]!.cells.map((c) => c.text).join(' ');
-    for (const k of vm.slide.kpis) assert.equal(strip.includes(k.text.replace(/^Rs /, () => '\u20b9')), k.id !== 'pct', `${k.id} in ${strip}`);
+    for (const k of vm.slide.kpis) assert.equal(strip.includes(k.id === 'bps' ? whole(k.text) : k.text.replace(/^Rs /, () => '\u20b9')), k.id !== 'pct', `${k.id} in ${strip}`);
     const foot = s.shapes.find((x) => x.name === 'chrome footnote')!.text;
-    assert.ok(foot.includes('One scheme has no expense ratio for the plan held: NA, left out of the cost.'), foot);
+    assert.ok(foot.includes('One scheme has no expense ratio in the data: NA, left out of the cost.'), foot);
   });
 
   test('a long name wraps inside its cell; many schemes page with the header and the total on each page', async () => {

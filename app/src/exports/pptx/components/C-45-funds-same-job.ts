@@ -132,7 +132,7 @@ export function renderC45(pptx: PptxPresentation, source: CioPage2VM, opts: C45O
       ...page.rows.map((r) => texts(r, most).map((t, c) => fittedCell(table, r.count >= 2 ? 'band' : 'body', t, { name: c === 0 || c === 2 }))
         .map((cell, c) => (c < 2 && r.count >= 2 ? { ...cell, options: { ...cell.options, bold: true } } : cell))),
     ], rowH);
-    if (p === table.pages.length - 1) addInsightLine(slide, { ...line, y: Math.min(line.y, area.y + rowH.reduce((a, h) => a + h, 0) + C45_LAYOUT.gap) }, insight, C45_NAMES.insight);
+    if (p === table.pages.length - 1) addInsightLine(slide, { ...line, y: Math.min(line.y, area.y + rowH.reduce((a, h) => a + h, 0) + C45_LAYOUT.gap) }, insight, C45_ID);
   });
   return { pages: table.pages.length, rows, insight, footnotes: [footnote], overflowNotes: [], charts: [] };
 }

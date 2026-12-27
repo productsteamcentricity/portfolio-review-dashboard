@@ -17,8 +17,9 @@ import { holdSheetVM, draftRationale, pairRows, RB } from '../../../app/src/view
 import { afterPlanScreenVM, rbDeckVMs } from '../../../app/src/views/rebalancing-after-screen.ts';
 import { deckPlanOf, R_RB_INVALID, R_RB_SCOPE, RB_SLIDES } from '../../../app/src/views/deck-picker-vm.ts';
 import { resolveSelection } from '../../../app/src/exports/pptx/deck-picker.ts';
+import { deckChange } from '../../../app/src/exports/pptx/deck-format.ts';
 import { addRowInput } from '../../../app/src/views/worksheet-vm.ts';
-import { c27Rows, c28Rows, renderWide, C27_HEADS, C27_COLW, C28_TITLE, C27_TITLE } from '../../../app/src/exports/pptx/components/C-27-rebalancing.ts';
+import { c27Heads, c27Rows, c28Rows, c29Rows, renderC27, renderWide, C28_TITLE, C27_TITLE, type ProposalVM } from '../../../app/src/exports/pptx/components/C-27-rebalancing.ts';
 import { rebalancingRows, REBALANCING_SHEET, REBALANCING_HEADERS } from '../../../app/src/exports/xlsx/sheets/rebalancing.ts';
 import { slideInventory, type Slide } from '../../helpers/slide-inventory.ts';
 import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
@@ -144,19 +145,26 @@ describe('W-177 C: the slides of a With Rebalancing deck', () => {
     const { store, slides } = await rbDeck();
     const after = store.get().afterPlan!;
     // the inventory reads a cell's lines joined: compare without the line breaks
-    const flat = (rows: string[][]): string[][] => rows.map((r) => r.map((c) => c.replace(/\n/g, '')));
+    const flat = (rows: string[][]): string[][] => rows.map((r) => r.map((c) => c.replace(/\n/g, () => '')));
     const c27 = titled(slides, C27_TITLE).flatMap((s) => tableText(s).slice(1));
-    assert.deepEqual(tableText(titled(slides, C27_TITLE)[0]!)[0], [...C27_HEADS]);
-    assert.deepEqual(c27, flat(proseCopy(c27Rows(after.worksheet)).map((r) => r.cells.map((c) => c.text))));
+    assert.deepEqual(tableText(titled(slides, C27_TITLE)[0]!)[0], c27Heads(after.worksheet));
+    assert.deepEqual(flat(c27), flat(proseCopy(c27Rows(after.worksheet)).map((r) => r.cells)));
     // D209: amounts in two decimals as on the live slide (the screen's box keeps the stored digits)
     for (const r of c27) for (const t of r.slice(0, 7)) assert.ok(!/\d\.\d{3,}/.test(t), t);
-    assert.equal(C27_COLW.reduce((a, b) => a + b, 0), 934);
+    // CR-0043: the rows of a holding sold whole carry the exit tint, in the cells about that holding only
+    const drawn = titled(slides, C27_TITLE).flatMap((s) => s.tables[0]!.rows.slice(1));
+    const tint = c27Rows(after.worksheet).map((r) => (r.exit ? 5 : 0));
+    assert.ok(tint.includes(5) && tint.filter((x) => x === 0).length > 1);
+    assert.deepEqual(drawn.map((r) => r.cells.filter((c) => c.fill === 'FDE9D9').length), tint);
     const v = rbDeckVMs(deckInputsOf(store.get())!, after);
     const sheet = titled(slides, C28_TITLE);
-    assert.deepEqual(tableText(sheet[0]!)[0], proseCopy([...RB.sheetHeads]));
+    assert.deepEqual(tableText(sheet[0]!)[0]!.map((t) => t.replace(/\n/g, () => ' ')), proseCopy([...RB.sheetHeads]));
     // continued pages repeat the open asset and product rows above their first row: compare the rows each page adds
     const printed = sheet.flatMap((s) => tableText(s).slice(1));
-    const want = proseCopy(c28Rows(v.sheet)).map((r) => r.cells.map((c) => c.text));
+    const want = proseCopy(c28Rows(v.sheet)).map((r) => r.cells);
+    // the changes of the shares as the brief writes a difference: under 1% in bps
+    assert.deepEqual(c28Rows(v.sheet).map((r) => r.cells.slice(0, 8)), v.sheet.rows.map((r) => [r.client, r.label, r.inv, r.cmv, r.alloc, r.prop, r.reb, r.rebAlloc]));
+    assert.deepEqual(c28Rows(v.sheet).map((r) => r.cells[8]), v.sheet.rows.map((r) => deckChange(r.dev)));
     for (const row of want) assert.ok(printed.some((x) => JSON.stringify(x) === JSON.stringify(row)), row[1]);
     assert.equal(printed.at(-1)![1], 'Grand Total');
   });
@@ -165,9 +173,10 @@ describe('W-177 C: the slides of a With Rebalancing deck', () => {
     const { store, slides } = await rbDeck();
     const v = rbDeckVMs(deckInputsOf(store.get())!, store.get().afterPlan!);
     const impact = titled(slides, `${RB.impactTitle}: Equity`);
-    assert.ok(impact.length >= 1);
+    assert.equal(impact.length, 1, 'one slide');
     const cells = impact.flatMap((s) => s.tables.flatMap((t) => t.rows.slice(1).map((r) => r.cells.slice(0, 4).map((c) => c.text))));
-    for (const t of v.impact.equity!) for (const r of t.rows.slice(0, 14)) assert.ok(cells.some((c) => JSON.stringify(c) === JSON.stringify([r.label, r.cur, r.post, r.change])), `${t.title}: ${r.label}`);
+    for (const t of v.impact.equity!) for (const r of c29Rows(t.rows, 10)) assert.ok(cells.some((c) => JSON.stringify(c) === JSON.stringify(r)), `${t.title}: ${r[0]}`);
+    for (const t of v.impact.equity!) for (const r of c29Rows(t.rows, 99)) { const x = t.rows.find((y) => y.label === r[0])!; assert.deepEqual(r, [x.label, x.cur, x.post, deckChange(x.change)]); }
     assert.ok(titled(slides, 'Equity Analytics (Proposed)').length === 1);
     assert.ok(titled(slides, 'Overlap Matrix (Proposed)').length === 1);
     assert.ok(titled(slides, 'Performance: Proposed Funds').length >= 1);
@@ -177,13 +186,37 @@ describe('W-177 C: the slides of a With Rebalancing deck', () => {
     const pptx = new lib.PptxGenJS() as unknown as PptxPresentation;
     pptx.defineLayout?.({ name: 'W', width: 13.333, height: 7.5 });
     const long = 'A synthetic fund with a very long name that wraps over several lines of its column '.repeat(3);
-    const rows = Array.from({ length: 70 }, (_, i) => ({ key: `r${i}`, cells: C27_HEADS.map((_h, c) => ({ text: c === 1 ? `${i} ${long}` : `${i}.${c}` })) }));
-    const r = renderWide(pptx, { id: 'C-27', title: C27_TITLE, label: 'x', heads: C27_HEADS, colW: C27_COLW, rows: [...rows, { key: 'grand', total: true, cells: C27_HEADS.map(() => ({ text: 'T' })) }], lead: ['Synthetic.'], general: [], logo: null, measure: cambria, previewMarker: 'Preview build, not for client use' });
+    const HEADS = ['Client', 'Fund', 'Amount', 'Share', 'Rationale'], COLW = [100, 334, 100, 100, 300];
+    const rows = Array.from({ length: 70 }, (_, i) => ({ key: `r${i}`, cells: HEADS.map((_h, c) => ({ text: c === 1 ? `${i} ${long}` : `${i}.${c}` })) }));
+    const r = renderWide(pptx, { id: 'C-27', title: C27_TITLE, label: 'x', heads: HEADS, colW: COLW, rows: [...rows, { key: 'grand', total: true, cells: HEADS.map(() => ({ text: 'T' })) }], lead: ['Synthetic.'], general: [], logo: null, measure: cambria, previewMarker: 'Preview build, not for client use' });
     assert.ok(r.pages > 5);
     for (const row of rows) assert.equal(r.figures.filter((f) => f.row === row.key && f.col === 1).length, 1, row.key);
     assert.equal(r.figures.filter((f) => f.row === 'grand' && f.col === 0).length, r.pages, 'the total closes every page');
-    const empty = renderWide(pptx, { id: 'C-27', title: C27_TITLE, label: 'x', heads: C27_HEADS, colW: C27_COLW, rows: [], lead: [], general: [], logo: null, measure: cambria, previewMarker: null });
+    const empty = renderWide(pptx, { id: 'C-27', title: C27_TITLE, label: 'x', heads: HEADS, colW: COLW, rows: [], lead: [], general: [], logo: null, measure: cambria, previewMarker: null });
     assert.deepEqual([empty.pages, empty.figures.length], [1, 0]);
+  });
+
+  test('CR-0043: Portfolio Actions with forty holdings and long rationales: every holding once, the total on the last page only, nothing under the footnote', async () => {
+    const vm = planned().get().afterPlan!.worksheet as ProposalVM;
+    const one = vm.rows[0]!;
+    const many = (n: number, words: number): ProposalVM => ({ ...vm, rows: Array.from({ length: n }, (_, i) => ({ ...one, key: `r${i}`, name: `Synthetic fund ${i} with a long name`, rationale: 'word '.repeat(words).trim() })) });
+    const build = async (v: ProposalVM): Promise<{ r: ReturnType<typeof renderC27>; slides: Slide[] }> => {
+      const pptx = new lib.PptxGenJS() as unknown as PptxPresentation;
+      pptx.layout = 'LAYOUT_WIDE';
+      const r = renderC27(pptx, v, { asOnText: '30 Sep 2026', logo: null, measure: cambria, previewMarker: null });
+      return { r, slides: await inv((await pptx.write({ outputType: 'uint8array' })) as Uint8Array) };
+    };
+    const { r, slides } = await build(many(40, 60));
+    assert.ok(r.pages > 1);
+    assert.equal(slides.length, r.pages);
+    for (let i = 0; i < 40; i++) assert.equal(r.figures.filter((f) => f.row === `r${i}` && f.col === 1).length, 1);
+    assert.deepEqual([...new Set(r.figures.filter((f) => f.row === 'grand').map((f) => f.page))], [r.pages]);
+    for (const s of slides) for (const x of s.shapes.filter((o) => o.name === 'C-27 table')) assert.ok(x.y + x.h <= 496, `${x.y + x.h}`);
+    assert.ok(r.footnote.includes('Tax and exit load: not assessed.') && r.footnote.includes('Shaded: the whole holding is sold.'), r.footnote);
+    // a rationale longer than a slide is cut at a word, and said by its three dots
+    const long = await build(many(1, 3000));
+    assert.equal(long.r.pages, 1);
+    assert.match(long.r.figures.find((f) => f.row === 'r0' && f.col === 7)!.text, /word\.\.\.$/);
   });
 });
 

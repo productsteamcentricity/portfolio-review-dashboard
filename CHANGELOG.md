@@ -4,6 +4,17 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (W-267, CR-0043, new dashboard's deck only; in review)
+- **The plan's slide is "Portfolio Actions":** one table sized to the slide, the holdings sold whole tinted, tax and exit load stated as not
+  assessed. The proposed equity slide has its insight line, and a debt rating keeps its colour on the current and the proposed slide.
+- **Layout and words:** the overlap matrix and the equity overview with few funds, the labels of the Market Update charts, KPI cards of the
+  Quants and Cost slides, "Share of Equity Funds", a footnote on hybrid funds beside the IPS shares, two decimals on C-48 and C-49.
+- **The holding sheet and the impact slides of the plan are sized to the slide:** equity and debt have one impact slide each. A change under
+  1% is in basis points; the weighted cost is in whole basis points.
+- **Performance slides:** Value and ELSS funds have their own headings, Debt MF its 2Y returns on file. The screen and workbook stay.
+- The disclaimer says "used in this presentation" (was "used in this post").
+- No calculation changes. Record: [CR-0043](docs/change-requests/CR-0043-deck-rebalancing-views.md).
+
 ### Fixed (W-265, CR-0042, new dashboard's deck only; in review)
 - **Layout faults seen in PowerPoint:** the debt doughnut has no leader lines (they ran through its labels), no label cut and no colour twice; the sector bars end before
   their figures; the overlap matrix has a grey diagonal and a darker top band; on C-09 and C-10 the share of a part too thin for its

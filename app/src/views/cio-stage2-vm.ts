@@ -29,6 +29,7 @@ import { bpsNumber, date as dateText, money, moneyUnitOf } from '../insights/lan
 import { evidenceTextLint } from '../insights/evidence-labels.ts';
 import { CIO_TAG, cioEvidenceFor, profiled, type CioEvidenceVM, type CioItemVM, type CioState, NO_CIO } from './cio-pages-vm.ts';
 import { tablesWithoutProfile } from './no-profile-tables.ts';
+import { formatIndian } from './format.ts';
 
 export const STAGE2_IDS: readonly Stage2PageId[] = ['quality', 'cost', 'debt', 'alternates'];
 /** The block's heading on screen ("CIO reading: <page title>"). */
@@ -343,6 +344,29 @@ export type S2DeckPage = {
   tables: S2TableVM[]; charts: S2ChartVM[];
 };
 
+/** CR-0043 (KI-582): the shares the engine holds as a fraction of 1; every other percentage of the two pages is a percent number. */
+const OF_ONE: ReadonlySet<string> = new Set(['debt.maturities.share', 'alternates.lines.share']);
+const ONE_DECIMAL = /^-?[\d,]+\.\d%$/;
+const twoDecimals = (v: number): string => `${formatIndian(v)}%`;
+
+/**
+ * CR-0043 (KI-582): the tables and the bars of the debt page (C-48) and of the PMS and AIF page (C-49) with their percentages at the
+ * two decimals of the deck's other slides, from the unrounded figure. The engine prints one, and more only beside a limit that one or
+ * two would misplace: a cell that has more is left as it is. The screen and the workbook keep the engine's text.
+ */
+export function deckShares(vm: S2PageVM): Pick<S2DeckPage, 'tables' | 'charts'> {
+  if (vm.id !== 'debt' && vm.id !== 'alternates') return { tables: vm.tables, charts: vm.charts };
+  const tables = vm.tables.map((t) => {
+    const raw = vm.fullTables.find((x) => x.id === t.id);
+    if (!raw || raw.rows.length !== t.rows.length) return t;
+    return { ...t, rows: t.rows.map((r, i) => ({ ...r, cells: r.cells.map((c, k) => {
+      const x = raw.rows[i]!.cells[t.keys[k]!];
+      return x && 'n' in x && ONE_DECIMAL.test(c.text) ? { ...c, text: twoDecimals(OF_ONE.has(`${t.id}.${t.keys[k]}`) ? x.n * 100 : x.n) } : c;
+    }) })) };
+  });
+  return { tables, charts: vm.charts.map((c) => (c.id === 'debt.ratings' ? { ...c, bars: c.bars.map((b) => ({ ...b, text: twoDecimals(b.value) })) } : c)) };
+}
+
 /** The slide's content of a page, or null when the page has nothing to say (only its "Nothing to report" line). */
 export function s2DeckPage(vm: S2PageVM, clean: (t: string) => boolean): S2DeckPage | null {
   if (vm.nothingOnly) return null;
@@ -355,5 +379,5 @@ export function s2DeckPage(vm: S2PageVM, clean: (t: string) => boolean): S2DeckP
       return { text: i.generated, edited: false };
     }),
   })).filter((s) => s.items.length > 0);
-  return { id: vm.id, title: vm.title, sections, setAside, pointer: vm.pointer, tables: vm.tables, charts: vm.charts };
+  return { id: vm.id, title: vm.title, sections, setAside, pointer: vm.pointer, ...deckShares(vm) };
 }

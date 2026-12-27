@@ -18,6 +18,7 @@ import { C26_LAYOUT, C26_NAMES, c26AllocationRows, c26ProjectionRows, c26Text, r
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { deckPlanOf, R_C26_SCOPE } from '../../../app/src/views/deck-picker-vm.ts';
 import { buildScreenDeck } from '../../../app/src/exports/pptx/screen-deck.ts';
+import { deckChange } from '../../../app/src/exports/pptx/deck-format.ts';
 import { slideInventory, type Slide } from '../../helpers/slide-inventory.ts';
 import { assertContentArea, assertLint, deckOf, lib } from './sheet-deck.ts';
 
@@ -61,9 +62,9 @@ describe('C-26 prints the view-model, cell for cell', () => {
       let i = 1;
       for (const g of vm.groups) {
         assert.deepEqual(alloc[i++], [g.label, g.currAlloc, g.currRet, g.propAlloc, g.propRet, '']);
-        for (const r of g.rows) assert.deepEqual(alloc[i++], [c26Text(r.label), ...r.cells.map((c) => `${c.text}%`), r.deltaText]); // D-029: 'Debt – AIF' reads 'Debt AIF'
+        for (const r of g.rows) assert.deepEqual(alloc[i++], [c26Text(r.label), ...r.cells.map((c) => `${c.text}%`), deckChange(r.deltaText)]); // D-029: 'Debt – AIF' reads 'Debt AIF'
       }
-      assert.deepEqual(alloc[i++], [CVS.unallocated, vm.unalloc!.caText, typed ? '8.00%' : '—', vm.unalloc!.paText, '—', vm.unalloc!.deltaText]);
+      assert.deepEqual(alloc[i++], [CVS.unallocated, vm.unalloc!.caText, typed ? '8.00%' : '—', vm.unalloc!.paText, '—', deckChange(vm.unalloc!.deltaText)]);
       assert.deepEqual(alloc[i++], [CVS.grand, vm.grand.currAlloc, vm.grand.currRet, vm.grand.propAlloc, vm.grand.propRet, '']);
       assert.equal(alloc.length, i);
       const proj = tableText(s, C26_NAMES.projections);
@@ -74,7 +75,7 @@ describe('C-26 prints the view-model, cell for cell', () => {
         assert.deepEqual(proj[3 + 2 * k], [CVS.real, y.cr, y.pr, '']);
       });
       assert.equal(shape(s, C26_NAMES.note)!.text, c26Text(vm.slideNote!), 'the slide statement, no instruction to the analyst');
-      assert.ok(typed || shape(s, C26_NAMES.note)!.text.endsWith('are shown as a dash.'), 'D-029: no dash in the text');
+      assert.ok(typed || shape(s, C26_NAMES.note)!.text.endsWith('are shown as NA.'), 'D-029: no dash in the text');
       assert.ok(!vm.slideNote!.includes('Enter an expected return'));
       assert.equal(shape(s, 'chrome footnote')!.text, CVS.slideIllustrative);
       assert.ok(shape(s, C26_NAMES.lead)!.text.startsWith(`Portfolio CMV: ₹ ${vm.cmvText} Cr`));

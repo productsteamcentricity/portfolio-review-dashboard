@@ -59,7 +59,7 @@ export function renderC20(pptx: PptxPresentation, source: QuantsVM, opts: C20Opt
   table.pages.forEach((page, p) => {
     const first = p === 0;
     const slide = chromeSlide(pptx, { title: C20_TITLE, page: p + 1, pages: table.pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote });
-    if (first) addKpiStrip(slide, { ...CONTENT_AREA, h: KPI_STRIP_LAYOUT.h }, vm.tiles.map((k) => ({ value: figureText(k.display), label: k.label, negative: k.display.negative })), C20_NAMES.kpis);
+    if (first) addKpiStrip(slide, { ...CONTENT_AREA, h: KPI_STRIP_LAYOUT.h }, vm.tiles.map((k) => ({ value: figureText(k.display), label: k.label, negative: k.display.negative })), C20_NAMES.kpis, true);
     addFittedTable(slide, table, { x: CONTENT_AREA.x, y: stripTop(first), name: C20_NAMES.table }, [
       header.map((h) => fittedCell(table, 'header', h)),
       ...page.rows.map((r) => texts(r).map((t, c) => fittedCell(table, r.kind === 'total' ? 'grandTotal' : 'body', t, { name: c === 0, negative: c > 0 && r.cells[c - 1]!.negative }))),

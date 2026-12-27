@@ -158,7 +158,7 @@ describe('C-17 overlap matrix', () => {
     const vm = vmOf();
     const nc = { key: 'overlap.notcovered.x', holdingId: 'x' as never, label: 'Made Up Debt Fund', cmv: vm.matrix.cells[0]![1]!.figure!, reason: 'no company list' };
     const sl = (await draw({ ...vm, notCovered: [nc] })).inv.slides[0]!;
-    assert.ok(footOf(sl).includes('1 fund has no company list and is not shown.') && !footOf(sl).includes('Made Up Debt Fund'), footOf(sl));
+    assert.ok(footOf(sl).includes('1 other holding has no company list and is not shown.') && !footOf(sl).includes('Made Up Debt Fund'), footOf(sl));
     assert.equal(sl.notes, '');
   });
 

@@ -16,9 +16,12 @@ import { inchBox } from './units.ts';
 /** The sentence that explains "NA", once, on a slide that prints it. */
 export const NA_NOTE = 'NA: not available.';
 
+/** CR-0043: a label the engine spells wrong, and a category the data writes "Small cap Fund" among "Mid Cap Fund" and "Large Cap Fund". */
+export const deckSpelling = (t: string): string => t.replace(/\bInvestements\b/g, () => 'Investments').replace(/\b(Large|Mid|Small|Multi|Flexi) cap (?=Funds?\b)/g, (_all, size: string) => `${size} Cap `);
+
 /** A text as the client deck prints it: a dash alone is "NA", a long dash inside a text a hyphen. */
 export function deckText(text: string): string {
-  return text === MISSING_MARKER ? DECK_EMPTY.unknown : text.replace(/[\u2013\u2014]/g, () => '-');
+  return text === MISSING_MARKER ? DECK_EMPTY.unknown : deckSpelling(text.replace(/[\u2013\u2014]/g, () => '-'));
 }
 
 /** A figure's text without its marker: the deck prints none beside a figure. */

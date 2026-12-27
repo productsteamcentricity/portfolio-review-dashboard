@@ -27,6 +27,22 @@ export const C16_TITLE = 'Debt Analytics';
 /** The engine's line of the small ratings. */
 const OTHER_RATINGS = /^Other ratings under (\S+)$/;
 
+/** CR-0043: a rating keeps its colour whatever stands beside it, so the current and the proposed ring compare: its place here is its place
+ * in the palette, the ones a book holds most often first. A rating of no place takes the next colours, in the order of the slide. */
+const RATING_ORDER: readonly string[] = [
+  'SOV', 'AAA', 'A1+', 'AA+', 'AA', 'UNRATED', 'CASH & EQUIVALENT', 'AA-', 'REITS & INVITS', 'AAA(SO)', 'A+', 'AAA(CE)', 'AAA(IND)', 'DERIVATIVES', 'DEPOSITS', 'A', 'A-',
+  'AA-(IND)', 'AA(SO)', 'AA(CE)', 'AA+(SO)', 'A+(SO)', 'A+(CE)', 'A(CE)', 'D', 'MUTUAL FUND UNITS', 'EQUITY',
+];
+/** The colours of the ratings of a slide; the line of the small ones has its own. */
+export function ratingColours(labels: readonly string[]): string[] {
+  let next = RATING_ORDER.length;
+  return labels.map((l) => {
+    if (OTHER_RATINGS.test(l)) return colour(CHART_OTHERS);
+    const at = RATING_ORDER.indexOf(l.trim().split(/\s+/).join(' ').split(' (').join('(').toUpperCase());
+    return paletteColour(at >= 0 ? at : next++);
+  });
+}
+
 const n = (s: string): string => `${C16_ID} ${s}`;
 export const C16_NAMES = { kpis: n('kpi strip'), label: n('ratings label'), panel: n('ratings panel'), chart: n('ratings chart'), table: n('issuers table') } as const;
 
@@ -92,7 +108,7 @@ export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Optio
     const ring = values.every((v) => v >= 0) && Math.abs(values.reduce((a, v) => a + v, 0) - 100) <= SUM_TOLERANCE;
     charts.push(addNativeChart(slide, {
       kind: ring ? 'doughnut' : 'bar', objectName: chartName(C16_NAMES.chart, opts.post), altText: 'Chart of the debt by credit rating, in percent', box, categories, series: [{ name: '% of debt', values }],
-      ...(ring ? { partColours: ratings.map((r, i) => (OTHER_RATINGS.test(r.label) ? colour(CHART_OTHERS) : paletteColour(i))) } : {}),
+      ...(ring ? { partColours: ratingColours(ratings.map((r) => r.label)) } : {}),
       labelSize: ring ? C16_LAYOUT.chartLabel : fitChart({ direction: 'bar', categories, dataLabels: ['100.00%'] }, box, measure).labelSize,
     }));
     put('ratings', ratings);

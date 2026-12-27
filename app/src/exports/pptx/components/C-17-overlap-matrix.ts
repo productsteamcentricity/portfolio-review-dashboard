@@ -52,8 +52,8 @@ export const C17_LAYOUT = {
   panel: { x: 13, y: 72, w: 934, h: 423 } as Box,
   pad: 6,
   legendH: 18,
-  /** A number column at its widest, the row's tallest, and the name column's least and greatest share of the width. */
-  colMax: 160, rowMax: 130, name: { min: 190, max: 0.45 },
+  /** A number column at its widest, the tallest header and fund row (CR-0043: a few funds do not stretch over the panel), and the name column's least and greatest share of the width. */
+  colMax: 160, headMax: 40, rowMax: 100, name: { min: 190, max: 0.45 },
   /** Cell margins [top, right, bottom, left]. */
   margin: [1.5, 1, 1.5, 1] as [number, number, number, number],
   nameMargin: [1.5, 3, 1.5, 6] as [number, number, number, number],
@@ -100,20 +100,21 @@ const [MT, MR, MB, ML] = C17_LAYOUT.margin;
 /** CR-0042: points of air beside "100.00%", kept where a size at most two points smaller gives it and cuts no further name. */
 const AIR = 5;
 
-type Grid = { size: number; rowH: number; nameW: number; colW: number; percent: boolean };
+type Grid = { size: number; headH: number; rowH: number; nameW: number; colW: number; percent: boolean };
 /** The matrix of `n` funds at the largest type size that holds it, or null when the least size does not. */
 export function c17Grid(n: number, names: readonly string[], measure: Measure): Grid | null {
   const L = C17_LAYOUT;
   const at = (size: number, percent: boolean, air = 0): Grid | null => {
     const least = Math.ceil(measure.width(percent ? '100.00%' : '100.00', size, false)) + ML + MR + air;
-    const rowH = Math.min(L.rowMax, TABLE.h / (n + 1));
+    const headH = Math.min(L.headMax, TABLE.h / (n + 1));
+    const rowH = Math.min(L.rowMax, (TABLE.h - headH) / n);
     if (rowH < Math.max(FIT.table.rowTight, size * FIT.leading + MT + MB)) return null;
     const longest = Math.max(...names.map((t) => measure.width(t, size, false))) + 12;
     const nameW = Math.min(Math.max(L.name.min, Math.min(longest, TABLE.w * L.name.max)), TABLE.w - n * least);
     if (nameW < L.name.min) return null;
     // Columns share the room up to their widest; the names take what is left, so the table fills the panel's width.
     const colW = Math.min(L.colMax, (TABLE.w - nameW) / n);
-    return { size, rowH, nameW: TABLE.w - n * colW, colW, percent };
+    return { size, headH, rowH, nameW: TABLE.w - n * colW, colW, percent };
   };
   for (const percent of [true, false]) {
     for (let size: number = percent ? FIT.table.max : FIT.table.min; size >= (percent ? FIT.table.min : FIT.table.denseMin); size -= FIT.step) {
@@ -191,12 +192,12 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
   const left = vm.notCovered.length;
   const hybridsOut = pick.hybridsOut + (vm.hybridsNotTicked ?? 0);
   const sentences = [
-    n < pick.of ? `Showing ${n} of ${pick.of} equity funds, ${pick.added ? 'the largest by value and the pair with the highest overlap' : 'the largest by value'}.` : null,
+    n < pick.of ? `Showing ${n} of ${pick.of} equity funds with a company list, ${pick.added ? 'the largest by value and the pair with the highest overlap' : 'the largest by value'}.` : null,
     highest,
     hybridsOut > 0 ? `${hybridsOut} hybrid ${hybridsOut === 1 ? 'fund is' : 'funds are'} not shown.` : null,
     ...(opts.post?.lead ?? []).map((x) => (x.includes(';') ? `${x.slice(0, x.indexOf(';'))}.` : x)),
     pick.hybrids && vm.hybridFundIndexes.length > 0 ? vm.measureNote : null,
-    left > 0 ? `${left} ${left === 1 ? 'fund has' : 'funds have'} no company list and ${left === 1 ? 'is' : 'are'} not shown.` : null,
+    left > 0 ? `${left} other ${left === 1 ? 'holding has' : 'holdings have'} no company list and ${left === 1 ? 'is' : 'are'} not shown.` : null,
     uploadSentence(uploads, ['fund', 'funds']),
     listsDate(vm.asOn),
   ];
@@ -204,7 +205,7 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
   const one = deckFootnote(sentences, measure, 1);
   const foot = one.dropped.length === 0 ? one : deckFootnote(sentences, measure);
   const slide = chromeSlide(pptx, { title: opts.post?.title ?? C17_TITLE, page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
-  const tableH = g.rowH * (n + 1);
+  const tableH = g.headH + g.rowH * n;
   slide.addShape(SHAPE.rect, { ...inchBox({ ...L.panel, h: TABLE.y - L.panel.y + tableH + L.pad }), fill: { color: normaliseColour(C17_DARK.ground) }, line: { color: normaliseColour(C17_DARK.ground), width: 0.75 }, objectName: `${C17_ID} panel` });
   slide.addText([
     { text: `Overlap of each pair, % of the fund${g.percent ? '' : ' (figures in %)'}`, options: { bold: true } },
@@ -233,7 +234,7 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
     ]),
   ];
   slide.addTable(rows, {
-    ...inchBox({ x: TABLE.x, y: TABLE.y, w: TABLE.w, h: tableH }), colW: [g.nameW, ...vm.funds.map(() => g.colW)].map((w) => w / 72), rowH: rows.map(() => g.rowH / 72),
+    ...inchBox({ x: TABLE.x, y: TABLE.y, w: TABLE.w, h: tableH }), colW: [g.nameW, ...vm.funds.map(() => g.colW)].map((w) => w / 72), rowH: rows.map((_r, i) => (i === 0 ? g.headH : g.rowH) / 72),
     fontFace: FONT, fontSize: g.size, margin: [...L.margin], autoPage: false, objectName: `${C17_ID} matrix`,
   });
   return { pages: 1, shown: n, of: pick.of, overflowNotes: foot.dropped, figures, charts: [], fills, footnotes: [foot.text], insight: null };

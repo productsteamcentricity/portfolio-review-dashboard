@@ -49,7 +49,8 @@ export const BANNED: ReadonlyArray<readonly [string, RegExp]> = [
   ['the preview marker', /preview build|not for client use/i],
 ];
 
-const DIFFERENCE = /(?:\b|\d)pp\b|\bp\.\s?p\.|\bpercentage[- ]points?\b|\d\s*(?:points?|pts?)\b/i;
+/** "0.5pp", "ppt", "p.p", "%-pts", "pct points", "2.5-point": a difference in points; "14 pt" is a type size. */
+export const DIFFERENCE = /(?:\b|\d)pp[ts]?\b|\bp\.\s?p\b|%[\s-]*(?:points?|pts?)\b|\b(?:percentage|percent|pct)[\s-]*(?:points?|pts?)\b|\d[\s-]*(?:points?|pts)\b/i;
 const DASH = /[–—]/;
 
 /** Every text of a slide: text boxes, table cells, chart series names, categories and labels, then the notes. */
