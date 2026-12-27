@@ -4821,6 +4821,8 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     var assessable = [];
     items.forEach(function(it){
       if (it.composite == null || it.assessed < 3){
+        /* CR-0044 (D336): the 10% cap holds for a tracker without a view of it */
+        if (aiaIsTracker(it.h, REF) && aiaR2(it.h.cmvCr - AIA_WT_MAX / 100 * total) > 0){ it.capOnly = true; it.composite = null; assessable.push(it); return; }
         var why = it.signals.filter(function(s){ return s.verdict === "na"; }).map(function(s){ return s.label; });
         out.notAssessed.push({ name: it.h.name, client: it.h.client, product: it.h.product,
           amc: it.h.amcDisplay, cmv: aiaR2(it.h.cmvCr), wt: aiaR2(it.wt),
@@ -4844,7 +4846,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       /* HARD RULE, the doc's only emphasised sentence: no single metric
          triggers a full redemption. Two independent faults, one of them from
          rules 1-4, and the composite must actually be weak. */
-      var canExit = (it.faults.length >= 2 && it.priorityReds.length >= 1 && comp < 50);
+      var canExit = (!it.capOnly && it.faults.length >= 2 && it.priorityReds.length >= 1 && comp < 50);
       if (canExit){
         it.action = "Exit"; it.release = it.h.cmvCr; it.targetWt = 0;
       } else if (wt > AIA_WT_MAX || wt > target){
@@ -5112,7 +5114,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
 
     out.summary = {
       holdings: positions.length, baseRows: model.holdings.length, merged: out.merged,
-      assessed: assessable.length, notAssessed: out.notAssessed.length,
+      assessed: assessable.filter(function(it){ return !it.capOnly; }).length, notAssessed: out.notAssessed.length,
       released: released, deployed: deployed, unfunded: unfunded,
       sources: sources.length, destinations: Object.keys(newFunds).length,
       exits: exits,
@@ -5189,6 +5191,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     if (aiaUnjudged(it.signals))   /* D316 */
       out.push({ kind: "constraint", text: "It is not scored against active peers: none of Fund Score, Performance and Risk-reward gives it a verdict, so released money does not go to it." });
 
+    if (it.capOnly) out.push({ kind: "constraint", text: aiaKindWords(it.h, "Only " + it.assessed + " of " + it.ofSignals + " signals have data, too few to form a view. The " + AIA_WT_MAX + "% weight cap applies to an index fund or ETF all the same, so the holding is trimmed to the cap.") });
     if (it.degraded) out.push({ kind: "constraint", text: it.degraded });
 
     (it.destinations || []).forEach(function(d){
@@ -5227,7 +5230,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
 
   var API = {
     palette:C, FONT:FONT, amcDisplay:amcDisplay, amcKey:amcKey, normalize:normalize, matchInstrument:matchInstrument,
-    matchPMS:matchPMS, perfDated:perfDated, perfNote:perfNote, resolveBench:resolveBench, benchmarkFor:benchmarkFor, riskBenchmarks:riskBenchmarks, riskOnFile:riskOnFile, activePeers:activePeers, otherThanTrackers:otherThanTrackers, fundRiskBenchmarks:fundRiskBenchmarks, ownIndexOf:ownIndexOf, isIndexFund:isIndexFund, isIndexHolding:isIndexHolding, bucketDefs:BUCKET_DEFS,
+    matchPMS:matchPMS, perfDated:perfDated, perfNote:perfNote, resolveBench:resolveBench, benchmarkFor:benchmarkFor, riskBenchmarks:riskBenchmarks, riskOnFile:riskOnFile, activePeers:activePeers, otherThanTrackers:otherThanTrackers, holdsTrackers:holdsTrackers, fundRiskBenchmarks:fundRiskBenchmarks, ownIndexOf:ownIndexOf, isIndexFund:isIndexFund, isIndexHolding:isIndexHolding, bucketDefs:BUCKET_DEFS,
     parseBaseRows:parseBaseRows, assetLabel:assetLabel, computeReview:computeReview, debtRules:{ratingGroups:RATING_GROUPS,ratingGroup:ratingGroup,notAnIssuer:notAnIssuer,bondIssuer:bondIssuer,partlyPaidOf:partlyPaidOf,metalOf:metalOf,cashLine:cashLine,nameForMetal:nameForMetal,isSovereignGold:isSovereignGold},
     computeTaxation:computeTaxation, taxClassOf:taxClassOf, taxClassify:taxClassify, xirr:xirr,
     taxApplyAssumptions:taxApplyAssumptions, taxAssumeFor:taxAssumeFor, taxDefaults:TAX_HARVEST_DEFAULTS,
@@ -24987,11 +24990,12 @@ var __CIO_INSIGHTS = (() => {
   function mfaPassive(h,REF){ return ENGINE.isIndexFund(h.category,h.name,(((REF||{}).MF_PERF||{})[h.perfKey]||{}).sheet); }
   var MFA_PASSIVE=' is an index fund or ETF: it is read against its own index, not against the average of the active funds.';
   var MFA_NO_BM_NOTE='NA: the risk data holds no such figure for this benchmark.';
+  function mfaPassiveText(h){ return ENGINE.holdsTrackers(h.category,h.name)?MFA_PASSIVE.replace('an index fund or ETF','a fund of funds that holds index funds or ETFs'):MFA_PASSIVE; }
   function mfaNoRolling(status,d5){
     if(status==='young') return d5?': it was launched after '+d5:': it was launched less than 5 years ago';
     return status==='ok'?': the risk data does not carry one, although the fund is more than 5 years old':': its launch date could not be resolved';
   }
-  try{ window.MFA_GATE={universe:mfaUniverse,averaged:mfaAveraged,passive:mfaPassive,passiveText:MFA_PASSIVE,same:mfaSame,peerCategory:mfaPeerCategory,legend:MFA_LEGEND,noBmNote:MFA_NO_BM_NOTE,noRolling:mfaNoRolling,status:mfaAgeStatus,mask:mfaMask,metrics:MFA_METRICS,minusYears:ddMinusYears,riskMatcher:mfaRiskMatcher,fundWords:mfaFundWords}; }catch(e){}
+  try{ window.MFA_GATE={universe:mfaUniverse,averaged:mfaAveraged,passive:mfaPassive,passiveText:mfaPassiveText,same:mfaSame,peerCategory:mfaPeerCategory,legend:MFA_LEGEND,noBmNote:MFA_NO_BM_NOTE,noRolling:mfaNoRolling,status:mfaAgeStatus,mask:mfaMask,metrics:MFA_METRICS,minusYears:ddMinusYears,riskMatcher:mfaRiskMatcher,fundWords:mfaFundWords}; }catch(e){}
   function r4(x){ return Math.round(x*1e4)/1e4; }
   /* SheetJS cellDates lands a serial 10 s before local midnight in Asia/Kolkata (the 1899 epoch
      offset is +5:21, today's +5:30), so the calendar day read off it was one day early for every
@@ -27412,7 +27416,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
         +'This analysis is based on '+_ddP+' risk ratios and 3-year rolling returns computed from NAV data'+(_ddP5?(' ('+_ddP5+' \u2013 '+_ddP+')'):'')+'.'
         +'</p>');
 
-      if(window.MFA_GATE.passive(h,REF)) paras[paras.length-1]='<p><u><b>Overall Assessment</b></u><br><b>'+nm+'</b>'+window.MFA_GATE.passiveText+'</p>';   /* CR-0036 (KI-569) */
+      if(window.MFA_GATE.passive(h,REF)) paras[paras.length-1]='<p><u><b>Overall Assessment</b></u><br><b>'+nm+'</b>'+window.MFA_GATE.passiveText(h)+'</p>';   /* CR-0036 (KI-569) */
 
       if(!paras.length) return '<p style="color:#888;font-size:12px;">Insufficient data available for detailed rationale.</p>';
       return paras.join('');

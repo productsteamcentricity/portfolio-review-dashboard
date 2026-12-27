@@ -9,8 +9,9 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   medians that judge active funds, never a laggard, read against its own index or against none. The scheme's name decides: 117 of 203
   funds of funds, and 5 gold funds. Active, Omni and feeder funds are read as before.
 - **The AI Analyst never cuts an index fund, an ETF or such a fund of funds on a score** (his ruling of the same day): only the 10%
-  weight cap still trims one, to the cap. The Fund Score gives it no verdict.
-- `index.html`: MD5 `945EACB7536FCBF1A51909F2250E7F64` → `E881027AD57B9238848886C77CAB7ED2` (15,910,382 → 15,915,595 bytes). Record: [CR-0044](docs/change-requests/CR-0044-index-fof-and-score.md).
+  weight cap still trims one, to the cap, and it does so also where the plan has too little data to form a view of the fund. The Fund
+  Score gives it no verdict. The MF Analysis names such a fund of funds as one.
+- `index.html`: MD5 `E8FC6A260232250D44A2FD5207D51FD9` (main) → `99F5ECB66D52EB37AF73B8196537E4B4` (15,943,424 → 15,949,456 bytes). Record: [CR-0044](docs/change-requests/CR-0044-index-fof-and-score.md).
 
 ### Changed (W-264, CR-0040, both dashboards; in review)
 - **The credit ratings hold credit ratings only:** derivatives, ADR/GDR, rights, fund units, REIT and InvIT units, deposits, gold and silver

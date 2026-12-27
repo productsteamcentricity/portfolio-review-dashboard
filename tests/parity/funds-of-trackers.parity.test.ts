@@ -9,10 +9,11 @@ import { readFileSync } from 'node:fs';
 import { isIndexFund } from '../../app/src/engine/returns/own-index.ts';
 import { isFundOfFundsName } from '../../app/src/engine/lookthrough/index-proxy.ts';
 import { loadLegacyHost } from '../fixtures/make-books.ts';
-import { OMNI, TRACKERS, TRACKER_FOFS, trackerInput } from '../fixtures/tracker-book.ts';
+import { OMNI, THIN_ETF, THIN_OVER, THIN_UNDER, TRACKERS, TRACKER_FOFS, thinInput, trackerInput } from '../fixtures/tracker-book.ts';
 import { secondInput } from '../fixtures/deck-data-book-2.ts';
 import { liveAia, liveRanks, newAia } from '../helpers/ai-analyst.ts';
 import { bookLines, deckLines } from '../helpers/metric-statements.ts';
+import { aiaCards } from '../../app/src/views/ai-analyst-vm.ts';
 import { bookById } from './both-books.ts';
 import { runLive, type BookInput } from './both-live.ts';
 import { runNew } from './both-new.ts';
@@ -132,6 +133,33 @@ describe('the seeded book (A and B)', () => {
       }
       assert.equal(over, 2, s);
     }
+  });
+});
+
+describe('the 10% cap holds without a view of the fund (D336)', () => {
+  test('under three signals: above the cap it is trimmed to the cap, with no composite and the reason; under the cap it is listed as not assessed', async () => {
+    const l = await runLive(thinInput()), n = await runNew(thinInput());
+    const plans = { live: liveAia(thinInput().base, '30 Nov 2026').P, new: newAia(n.store, liveRanks()) as never as Plan };
+    for (const s of SIDES) {
+      const P = plans[s];
+      for (const name of THIN_OVER) {
+        const r = P.recs.find((x) => x.name === name);
+        assert.ok(r, `${s}: ${name} is in the plan`);
+        assert.deepEqual([r.action, r.targetWt, r.composite], ['Partial Rebalance', 10, null], `${s} ${name}`);
+        assert.ok(r.assessed < 3 && Math.abs(r.release - (r.cmv - 0.5)) <= 0.005 + 1e-9, `${s} ${name}: ${r.assessed} signals, ${r.release} released of ${r.cmv}`);
+        assert.ok(r.rationale.some((x) => x.text === `Only ${r.assessed} of 8 signals have data, too few to form a view. The 10% weight cap applies to a fund of funds that holds index funds or ETFs all the same, so the holding is trimmed to the cap.`), `${s} ${name}: ${JSON.stringify(r.rationale)}`);
+        assert.ok(!P.notAssessed.some((x) => x.name === name), `${s} ${name}: once in the plan`);
+      }
+      const etf = P.recs.find((x) => x.name === THIN_ETF)!;
+      assert.deepEqual([etf.assessed >= 3, etf.action, etf.targetWt], [true, 'Partial Rebalance', 10], `${s} ${THIN_ETF}`);
+      assert.ok(P.notAssessed.some((x) => x.name === THIN_UNDER) && !P.recs.some((x) => x.name === THIN_UNDER), `${s}: ${THIN_UNDER}`);
+      assert.deepEqual([P.summary!.assessed + THIN_OVER.length + P.summary!.notAssessed, P.recs.length + P.notAssessed.length], [P.summary!.holdings, P.summary!.holdings], s);
+    }
+    const why = /Only 2 of 8 signals have data, too few to form a view/;
+    assert.ok((await deckLines(l.deck)).some((y) => why.test(y.text)), 'live: the deck says why');
+    const cards = aiaCards(plans.new as never, 'crore').filter((c) => THIN_OVER.includes(c.name));
+    assert.equal(cards.length, THIN_OVER.length);
+    for (const c of cards) { assert.match(c.meta, / composite —\/100 · assessed on 2 of 8 signals$/); assert.ok(c.rationale.some((y) => why.test(y.text)), `new: the card of ${c.name}`); }
   });
 });
 

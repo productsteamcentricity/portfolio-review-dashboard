@@ -31,8 +31,25 @@ export const TRACKERS = ROWS.map((r) => r[0]).filter((n) => /ETF|Index Fund|FOF-
 export const TRACKER_FOFS = ROWS.slice(0, 4).map((r) => r[0]);
 export const OMNI = 'Kotak Multi Asset Omni FOF(G)';
 
-export function trackerBook(): BookRow[] {
-  return ROWS.map(([name, c, asset, cat, amc, invested, mv, purchase, xirr, bmxirr], i) => ({
+/** D336: such funds of funds with no current manager on file, in a book without a transactions file, so with under three signals:
+ * above the 10% cap (30% and 14% of the book) and under it (5%); an ETF above it with an overlap reading, so with three; and active
+ * funds. */
+const THIN: typeof ROWS = [
+  ['SBI Nifty Midcap 150 Momentum 50 ETF FOF-Reg(G)', 'A', 'Equity', 'Fund of Funds', 'SBI', 12500000, 15000000, [2025, 4, 9], 8.3, 11.7],
+  ['HDFC Nifty Metal ETF FOF-Reg(G)', 'B', 'Equity', 'Fund of Funds', 'HDFC', 6200000, 7000000, [2025, 6, 11], 7.7, 9.1],
+  ['Motilal Oswal Nifty Metal ETF', 'A', 'Equity', 'Index Funds', 'Motilal Oswal', 5300000, 6000000, [2025, 5, 20], 7.3, 9.1],
+  ['Quant Silver ETF FOF-Reg(G)', 'B', 'Commodity', 'Silver', 'Quant', 2100000, 2500000, [2025, 7, 16], 10.4, 12.3],
+  ['HDFC Mid Cap Fund-Reg(G)', 'A', 'Equity', 'Mid Cap Fund', 'HDFC', 4100000, 6100000, [2023, 5, 8], 17.3, 14.2],
+  ['HSBC Value Fund-Reg(G)', 'B', 'Equity', 'Value / Contra Fund', 'HSBC', 3600000, 4900000, [2023, 7, 3], 8.2, 11.3],
+  ['Nippon India Multi Cap Fund(G)', 'B', 'Equity', 'Multi Cap Fund', 'Nippon India', 2900000, 4400000, [2023, 8, 17], 9.8, 12.9],
+  ['ICICI Pru Balanced Advantage Fund(G)', 'A', 'Hybrid', 'Balanced Advantage', 'ICICI Prudential', 3300000, 4100000, [2024, 2, 1], 8.8, 8.1],
+];
+export const THIN_OVER = THIN.slice(0, 2).map((r) => r[0]);
+export const THIN_ETF = THIN[2]![0];
+export const THIN_UNDER = THIN[3]![0];
+
+export function trackerBook(rows: typeof ROWS = ROWS): BookRow[] {
+  return rows.map(([name, c, asset, cat, amc, invested, mv, purchase, xirr, bmxirr], i) => ({
     client: `Sample Client ${c}`, name, asset, cat, amc, product: 'Mutual Funds', folio: `TRK-${300 + i}`, dist: 'Centricity', units: Math.round(mv / 40),
     invested, mv, xirr, bmxirr, days: ymdToDay(...AS_ON)! - ymdToDay(...purchase)!, purchase,
   }));
@@ -42,3 +59,6 @@ export function trackerInput(kind: 'base' | 'irr'): BookInput {
   return { id: `trackers-${kind}`, base: bookBytes(loadSheetJS(), b), irr: kind === 'base' ? null : deckDataFlows(b, []),
     asOn: { text: '30 Nov 2026', day: ymdToDay(...AS_ON)! as number }, family: 'Sample Family', plan: [] };
 }
+export const thinInput = (): BookInput => ({
+  id: 'trackers-thin', base: bookBytes(loadSheetJS(), trackerBook(THIN)), irr: null, asOn: { text: '30 Nov 2026', day: ymdToDay(...AS_ON)! as number }, family: 'Sample Family', plan: [],
+});

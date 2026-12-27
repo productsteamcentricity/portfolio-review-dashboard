@@ -30,6 +30,8 @@ const diffs: Diff[] = [];
 let runs = 0;
 let cells = 0;
 let fundsCompared = 0;
+/** CR-0044: what each side calls a fund no average of active funds is for. */
+const passiveWords = new Set<string>();
 
 const row = (o: Partial<BookRow> & Pick<BookRow, 'name' | 'cat' | 'asset' | 'product' | 'mv'>, i: number): BookRow => ({
   client: 'Sample Client A', folio: `MFA-${i}`, amc: '', dist: 'Centricity', units: null, invested: o.mv * 0.8, xirr: 8, bmxirr: 8, days: 400, purchase: [2024, 1, 15], ...o,
@@ -44,6 +46,7 @@ const MFA_BOOK: BookRow[] = [
   row({ name: 'HDFC Balanced Advantage Fund(G)', cat: 'Balanced Advantage', asset: 'Equity', product: 'Mutual Funds', mv: 2000000 }, 6),
   row({ name: 'Motilal Oswal Midcap Fund-Reg(G)', cat: 'Mid Cap Fund', asset: 'Equity', product: 'Mutual Funds', mv: 0 }, 7),
   row({ name: 'Bandhan Nifty 50 Index Fund-Reg(G)', cat: 'Index Fund / ETF', asset: 'Equity', product: 'Mutual Funds', mv: 1500000 }, 8),
+  row({ name: 'Quantum Nifty 50 ETF FOF-Reg(G)', cat: 'Index Funds', asset: 'Equity', product: 'Mutual Funds', mv: 1700000 }, 9), // CR-0044
 ];
 
 const strip = (s: string): string => s.replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').trim();
@@ -130,6 +133,7 @@ function compareRun(run: string, model: any, host: ReturnType<typeof loadLegacyH
   }
   const lr = Object.values(L.rationale);
   const nr = Object.values(vm.rationale);
+  for (const [side, name, html] of [...lr.map((l) => ['live', l.name, l.html] as const), ...nr.map((n) => ['new', n.title, asLiveHtml(n.paragraphs)] as const)]) if (/it is read against its own index/.test(html)) passiveWords.add(`${side} ${name}: ${/<\/b> is (.*?):/.exec(html.slice(html.indexOf('Overall Assessment')))?.[1]}`);
   if (lr.length !== nr.length) push('rationale', 'count', '*', lr.length, nr.length);
   lr.forEach((l, i) => {
     const n = nr[i];
@@ -172,6 +176,13 @@ describe(`MF Analysis parity (TZ=${process.env.TZ ?? 'system'})`, () => {
     assert.ok(runs >= 10, `${runs} runs`);
     assert.ok(fundsCompared >= 40, `${fundsCompared} fund rows compared`);
     assert.ok(cells >= 600, `${cells} cells compared`);
+  });
+
+  test('a fund of funds that holds an ETF is called one, not an index fund or ETF (CR-0044)', () => {
+    for (const s of ['live', 'new']) {
+      assert.ok(passiveWords.has(`${s} Quantum Nifty 50 ETF FOF-Reg(G): a fund of funds that holds index funds or ETFs`), [...passiveWords].join('\n'));
+      assert.ok(passiveWords.has(`${s} Bandhan Nifty 50 Index Fund-Reg(G): an index fund or ETF`), [...passiveWords].join('\n'));
+    }
   });
 
   test('every difference is classified, and every ledger entry is used', () => {

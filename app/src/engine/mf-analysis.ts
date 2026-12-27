@@ -15,7 +15,7 @@
 
 import { isMutualFundHolding } from './classify/mutual-fund.ts';
 import { normalizeV2 } from './match/normalize.ts';
-import { isIndexFund, nameWords, ownIndexKey } from './returns/own-index.ts';
+import { HOLDS_TRACKERS, isIndexFund, isTrackerFundOfFunds, nameWords, ownIndexKey } from './returns/own-index.ts';
 import { activePeers, riskOnFile } from './risk-on-file.ts';
 import type { Holding } from '../model/holding.ts';
 import perf from '../config/performance.json' with { type: 'json' };
@@ -335,10 +335,13 @@ export function noRollingReason(age: AgeStatus, d5: string): string {
 }
 
 /** CR-0036 (KI-569): the assessment of an index fund or ETF. */
-export const PASSIVE_FUND = ' is an index fund or ETF: it is read against its own index, not against the average of the active funds.';
+const PASSIVE_FUND = ' is an index fund or ETF: it is read against its own index, not against the average of the active funds.';
+/** The same in the words of its kind (CR-0044): a fund of funds that holds index funds or ETFs is named as one. */
+export const passiveFundText = (category: string | null, name: string): string =>
+  (isTrackerFundOfFunds(category, name) ? PASSIVE_FUND.replace('an index fund or ETF', HOLDS_TRACKERS) : PASSIVE_FUND);
 
 /** The live buildRationale, as paragraphs of runs (bold where the live page wrote <b>). */
-export function rationaleOf(name: string, rrCat: string, rd: RiskRecord, uni: Universe, bms: readonly MfaBenchmark[], riskDate: string, verdict: Verdict, age: AgeStatus, passive = false): Paragraph[] {
+export function rationaleOf(name: string, rrCat: string, rd: RiskRecord, uni: Universe, bms: readonly MfaBenchmark[], riskDate: string, verdict: Verdict, age: AgeStatus, passiveText: string | null = null): Paragraph[] {
   const paras: Paragraph[] = [];
   const t = (text: string): Run => ({ text });
   const b = (text: string): Run => ({ text, bold: true });
@@ -414,8 +417,8 @@ export function rationaleOf(name: string, rrCat: string, rd: RiskRecord, uni: Un
   }
 
   const d5 = minusYears(riskDate, 5);
-  if (passive) {
-    paras.push({ heading: 'Overall Assessment', runs: [b(name), t(PASSIVE_FUND)] });
+  if (passiveText !== null) {
+    paras.push({ heading: 'Overall Assessment', runs: [b(name), t(passiveText)] });
     return paras;
   }
   if (verdict.tone === 'none') {
@@ -502,7 +505,7 @@ export function mfAnalysis(inp: MfaInput): MfaResult {
     const funds: MfaFund[] = fr.map((r) => {
       const peers = peersOf(r, uni);
       const verdict = verdictOf(r.rd, peers);
-      return { name: r.name, cmv: r.cmv, holdings: r.holdings, dispCat, rrCat: r.rrCat, age: r.age, rd: r.rd, passive: r.passive, verdict, rationale: rationaleOf(r.name, rrCat, r.rd, peers, ownBenchmarks(r, benchmarks, inp), inp.riskDate, verdict, r.age, r.passive) };
+      return { name: r.name, cmv: r.cmv, holdings: r.holdings, dispCat, rrCat: r.rrCat, age: r.age, rd: r.rd, passive: r.passive, verdict, rationale: rationaleOf(r.name, rrCat, r.rd, peers, ownBenchmarks(r, benchmarks, inp), inp.riskDate, verdict, r.age, r.passive ? passiveFundText(r.h.categoryLabel, r.h.instrumentName) : null) };
     });
     return { dispCat, rrCat, uni, benchmarks, funds, cmv: fr.reduce((a, r) => a + (r.cmv ?? 0), 0), holdings: fr.reduce((a, r) => a + r.holdings, 0) };
   });

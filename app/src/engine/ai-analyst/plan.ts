@@ -505,6 +505,8 @@ export function aiaComposite(signals: readonly Signal[]): { value: number | null
 type Item = {
   h: Position; wt: number; ovIdxs: number[]; signals: Signal[]; composite: number | null; assessed: number; ofSignals: number;
   faults: Signal[]; priorityReds: Signal[]; conviction: number;
+  /** CR-0044, D336: under three signals, so no view of the fund, but above the 10% cap: trimmed to the cap and nothing else. */
+  capOnly?: true;
   action?: AiaAction; release: number; targetWt?: number; destinations?: Pick_[]; unfunded?: number; degraded?: string; amcCapped?: boolean;
   rationale?: RationaleClause[];
 };
@@ -588,6 +590,8 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
   const assessable: Item[] = [];
   for (const it of items) {
     if (it.composite === null || it.assessed < 3) {
+      // CR-0044 (D336): the 10% cap holds for an index fund, an ETF or a fund of funds that holds them without a view of it
+      if (isTracker(it.h, REF) && it.h.cmvCr - (AIA_WT_MAX / 100) * total > eps) { it.capOnly = true; it.composite = null; assessable.push(it); continue; }
       const why = it.signals.filter((s) => s.verdict === 'na').map((s) => s.label);
       out.notAssessed.push({
         name: it.h.name, client: it.h.client, product: it.h.product, amc: it.h.amcDisplay, cmv: it.h.cmvCr, wt: r2(it.wt),
@@ -605,7 +609,7 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
     // CR-0044 (the owner's ruling of 27 Dec 2026): an index fund, an ETF or a fund of funds that holds them is never cut on a
     // score. The composite of its remaining signals sizes nothing; the 10% weight cap, a rule for every holding, still does.
     const target = isTracker(it.h, REF) ? AIA_WT_MAX : aiaTargetWeight(comp);
-    const canExit = it.faults.length >= 2 && it.priorityReds.length >= 1 && comp < 50 && it.h.cmvCr > 0; // M6: nothing to sell at 0
+    const canExit = !it.capOnly && it.faults.length >= 2 && it.priorityReds.length >= 1 && comp < 50 && it.h.cmvCr > 0; // M6: nothing to sell at 0
     if (canExit) { it.action = 'Exit'; it.release = it.h.cmvCr; it.targetWt = 0; }
     else if (wt > AIA_WT_MAX || wt > target) {
       const keep = (Math.min(wt, target) / 100) * total;
@@ -789,7 +793,7 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
   for (const s of sources) for (const d of s.destinations ?? []) if (d.kind === 'New Addition') newFunds.add(d.name);
   const exits = assessable.filter((it) => it.action === 'Exit').length;
   out.summary = {
-    holdings: positions.length, baseRows: input.holdings.length, merged: out.merged, assessed: assessable.length, notAssessed: out.notAssessed.length,
+    holdings: positions.length, baseRows: input.holdings.length, merged: out.merged, assessed: assessable.filter((it) => !it.capOnly).length, notAssessed: out.notAssessed.length,
     released: clean(released), deployed: clean(deployed), unfunded: clean(unfunded), sources: sources.length, destinations: newFunds.size, exits,
     overlapBefore: maxOvBefore === null ? null : r2(maxOvBefore), overlapAfter: maxOvAfter === null ? null : r2(maxOvAfter),
     amcBefore: maxAmcBefore === null ? null : r2(maxAmcBefore), amcAfter: maxAmcAfter === null ? null : r2(maxAmcAfter),
@@ -841,6 +845,7 @@ function rationale(it: Item, unit: AiaInput['unit'], eps: number, total: number,
   }
   if (action === 'Retain' && !o.some((x) => x.kind === 'reason')) o.push({ kind: 'reason', id: '', label: '', verdict: 'green', text: 'No signal argues for action on this holding.' });
   if (aiaUnjudged(it.signals)) o.push({ kind: 'constraint', text: 'It is not scored against active peers: none of Fund Score, Performance and Risk-reward gives it a verdict, so released money does not go to it.' });
+  if (it.capOnly) o.push({ kind: 'constraint', text: inWords(it.h, `Only ${it.assessed} of ${it.ofSignals} signals have data, too few to form a view. The ${AIA_WT_MAX}% weight cap applies to an index fund or ETF all the same, so the holding is trimmed to the cap.`) });
   if (it.degraded) o.push({ kind: 'constraint', text: it.degraded });
   for (const d of it.destinations ?? []) {
     const lead = `${m(d.amount)} ${d.kind === 'Top-Up' ? 'tops up ' : 'opens a position in '}${d.name}${

@@ -2,7 +2,7 @@
 
 - **Asked:** the owner, two rulings of 27 Dec 2026. (A) On funds of funds that hold index funds or ETFs: "Leave them out too". (B) On an
   index fund or ETF in the AI Analyst's plan: "No, never on score alone".
-- **Status:** in review (W-268, branch `fix/index-fof-and-score`, on `origin/main` `5ffadab`).
+- **Status:** in review (W-268, branch `fix/index-fof-and-score`, cut from `origin/main` `5ffadab`, main `d95c44eb` merged in).
 - **Follows:** CR-0036 (the owner's ruling "Leave them out" for index funds and ETFs, KI-569; D312, D313, D316, D317).
 
 ## The rules (both dashboards)
@@ -10,7 +10,8 @@
 **A. A fund of funds that holds index funds or ETFs is treated like an index fund.** It is out of the averages and medians that judge
 active funds, is never a laggard, is never counted or named behind a benchmark, is never called up for a review for trailing one, and
 reads "Strategic allocation" in the portfolio observations, and
-is read against its own index where that index's total return series is on file, else against none.
+is read against its own index where that index's total return series is on file and the base file files the fund under Equity, else against
+none (KI-586).
 
 No vendor file says what a fund of funds holds, so the scheme's own name decides:
 
@@ -29,18 +30,22 @@ medians of the sheets that file funds of funds.
 | --- | --- |
 | Exit: two red signals or more, one of them Fund Score, Performance or Overlap, and a composite under 50 | cannot happen: Fund Score, Performance and Risk-reward give no verdict, and an overlap with a fund nothing judges is amber (D317) |
 | Reduce to 6% or 3%: the composite under 70 or under 50 | removed: a score alone |
-| Reduce to 10%: the weight above the 10% cap | kept: the cap of every holding |
+| Reduce to 10%: the weight above the 10% cap | kept, with fewer than three signals too (D336): the plan then forms no view of the fund, shows no composite, trims it to the cap and says why; under the cap such a fund stays in "Not assessed" |
 | The analyst's own instruction in the Rebalancing section | kept |
 
 The Fund Score line states the rank on file, where there is one, and that the score is built for active funds and gives no verdict. A
 fund of funds that holds index funds or ETFs is named as that in every sentence that counts what is left out. The released total falls
-by the cuts that are no longer made; the destinations of the other cuts follow the same rules as before.
+by the cuts that are no longer made; the destinations of the other cuts follow the same rules as before. The plan has no rule for an
+index fund that tracks badly, and an overlap alone cuts none.
+
+The MF Analysis calls such a fund of funds "a fund of funds that holds index funds or ETFs" too, not an index fund or ETF.
 
 ## Tests
 
 - `tests/parity/funds-of-trackers.parity.test.ts` with the seeded book `tests/fixtures/tracker-book.ts`: the name rule on every scheme
-  of the returns table, the sentences, the medians worked again from the table, the verdicts, the cap, and three books in which no index
+  of the returns table, the sentences, the medians worked again from the table, the verdicts, the cap, the cap without a view of the fund (D336), and three books in which no index
   fund or ETF is cut under the cap; on both dashboards.
+- `tests/parity/mfanalysis.parity.test.ts`: an ETF fund of funds in its book, and what each page calls it.
 - Restated, each with its reason beside it: `tests/parity/contributions.parity.test.ts` (its books hold a
   gold ETF fund of funds; the rule is fed in as the app feeds it, and the count of index funds not ranked is compared),
   `tests/parity/figure-rules-2.parity.test.ts` (a fund of funds of ETFs is an index fund by
@@ -49,10 +54,10 @@ by the cuts that are no longer made; the destinations of the other cuts follow t
 
 ## Changes
 
-- `index.html`: `2026-12-27-w268-1-funds-of-trackers.js`, `-2-no-cut-on-score.js`, `-3-insights-bundle.js`: main's page `945EACB7536FCBF1A51909F2250E7F64` →
-  `E881027AD57B9238848886C77CAB7ED2` (15,910,382 → 15,915,595 bytes, SHA-256
-  `e9a94630a9c2eaa7d1310263f062c77283bded8466b63b0ea80cf1c07ff166b4`); a second run writes nothing. The insights bundle is
-  `insights-4e25da03.js`.
+- `index.html`: `2026-12-27-w268-1-funds-of-trackers.js`, `-2-no-cut-on-score.js`, `-3-insights-bundle.js`: main's page
+  `E8FC6A260232250D44A2FD5207D51FD9` → `99F5ECB66D52EB37AF73B8196537E4B4` (15,943,424 → 15,949,456 bytes, SHA-256
+  `4f1229fe7101bd04ee255d92d4c12755a90b0166cc03a602a90eda8c40f76782`); a second run writes nothing. The insights bundle is
+  `insights-d9613265.js`.
 - New dashboard: `engine/returns/own-index.ts` (`isTrackerFundOfFunds`, asked by `isIndexFund`), `engine/ai-analyst/plan.ts`,
   `insights/tests/cio-d1.ts`, and the sentences that count what is left out.
-- Records: KI-575 closed, CHANGELOG, PROJECT_STATE, the parity matrix (E-29, E-47).
+- Records: KI-575 closed, CHANGELOG, PROJECT_STATE, the parity matrix (E-29, E-47). Two faults left as they are: KI-586, KI-587.
