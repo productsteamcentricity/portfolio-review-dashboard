@@ -101,7 +101,7 @@ test('D255 on sweep-1: JM Overnight trails by 108, 88 and 72 bp against its own 
 for (const id of ['family-a', 'sweep-1'] as const) {
   test(`${id}: the items of H1, H2, H2C and D1 print alike on screen, slide and sheet`, async () => {
     const { cioPage1VM } = await import('../../app/src/views/cio-pages-vm.ts');
-    const { cioStateOf } = await import('../../app/src/ui/store.ts');
+    const { cioShownStateOf, cioWordedRunOfState } = await import('../../app/src/ui/store.ts');
     const b = bookById(id);
     const wiring = nodeWiring();
     const store = createStore({ wiring, prefs: memoryPrefs().prefs, logos: [] });
@@ -115,7 +115,11 @@ for (const id of ['family-a', 'sweep-1'] as const) {
     if (!r || 'why' in r) return;
     const fired = new Set(r.run.results.filter((x) => x.kind === 'fired').map((x) => x.testId));
     for (const t of ['CIO-H2', 'CIO-H2C']) assert.ok(fired.has(t), `${t} runs with the Expense Ratio file`);
-    const vm = cioPage1VM(r, cioStateOf(store.get()))!;
+    // CR-0041: the page as the new dashboard shows it, in the commentary's words
+    const shown = cioWordedRunOfState(store.get());
+    assert.ok(shown && !('why' in shown));
+    if (!shown || 'why' in shown) return;
+    const vm = cioPage1VM(shown, cioShownStateOf(store.get()))!;
     const items = vm.sections.flatMap((s) => s.items).filter((i) => i.testIds.some((t) => ['CIO-H1', 'CIO-H2', 'CIO-H2C', 'CIO-D1'].includes(t)));
     assert.ok(items.length > 0, 'a cost or laggard item on page 1');
     tickEverySlide(store); // CR-0035: every slide, the analyst toggles too

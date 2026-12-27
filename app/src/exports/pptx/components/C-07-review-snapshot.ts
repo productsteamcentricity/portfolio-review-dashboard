@@ -1,3 +1,5 @@
+// CR-0041: no deck draws this any more (C-07-snapshot.ts does); its helpers are still tested. To be removed with batch 7.
+//
 // C-07 review-snapshot, Review Only variant (deck-design-system.md §4 row C-07, §3 "Verdict banner"; architecture §11; rule
 // bank §4 item 9; deck A slide 4 geometry; plan piece A35, M5): exactly one a deck, Review Only mode only (the With
 // Rebalancing variant is not built; deck-picker-vm.ts says so). From the top:

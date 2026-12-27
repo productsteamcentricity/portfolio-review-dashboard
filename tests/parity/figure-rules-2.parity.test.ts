@@ -72,7 +72,7 @@ describe('an index fund or ETF is read against its own index (M2)', () => {
       assert.deepEqual(about(s, /HDFC BSE 500 ETF \(-?[\d.]+% vs/), [], `${s}: an index not on file gives no gap`);
     }
     assert.ok(about('new', /Kotak Nifty PSU Bank ETF \| [\d.]+ \| NIFTY PSU BANK - TRI \| /).length > 0);
-    assert.ok(about('new', /HDFC BSE 500 ETF \| 0\.33 \| 7\.4% \| [^|]*\| \[b\] \| \[c\] \| \[b\]/).length > 0);
+    assert.ok(about('new', /HDFC BSE 500 ETF \| 0\.33 \| 7\.(?:3[5-9]|4[0-4])% \| [^|]*\| \[b\] \| \[c\] \| \[b\]/).length > 0);
   });
 });
 

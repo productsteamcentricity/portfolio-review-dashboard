@@ -8,7 +8,8 @@ import { bookRow } from './lookthrough.ts';
 import * as TF from './two-families.ts';
 import * as mb from '../fixtures/make-books.ts';
 import * as mm from '../fixtures/make-monitors.ts';
-import { createStore } from '../../app/src/ui/store.ts';
+import { createStore, deckInputsOf, type AppState } from '../../app/src/ui/store.ts';
+import { deckLookthroughOf } from '../../app/src/views/deck-picker-vm.ts';
 import { memoryPrefs } from './sample-review.ts';
 import { acknowledgeAllCatalogue } from './catalogue-ack.ts';
 import { dayToIso, ymdToDay } from '../../app/src/engine/dates.ts';
@@ -106,22 +107,60 @@ export async function fullDeckOf(f: Fam, before?: (store: ReturnType<typeof crea
 
 /** The plain sentence each family must print (so the scan cannot pass by absence): E1-E10 as decided (D103, D106, D109, D119).
  * W-115d1b re-pinned to one voice (the Moderator's decisions D148, D150, D151 under the owner's delegation of 10 Dec 2026; he can
- * overturn each; ticket check 27 amendments 1 to 3, 6): "finding", "found nothing", the count of B2, the status tail. */
+ * overturn each; ticket check 27 amendments 1 to 3, 6). CR-0041 (the owner's brief 3.6 and C4; the Moderator's decision D332): a line
+ * about what was not tested, found nothing or is not printed stands on no slide or notes page, so it left this list for NOT_ON_DECK. */
 export const PRESENT: Readonly<Record<string, readonly string[]>> = {
-  'F01-no-fund-matched': ['Overlap: could not be assessed: fewer than two funds of the portfolio have a company list.', 'Fund quality: 1 test could not be assessed: no fund could be compared with its benchmark on any reading.', '1 other test found nothing.'],
-  'F02-only-pms': ['Concentration: could not be assessed: this portfolio holds no mutual fund of positive value; this portfolio has no equity looked through.', 'Fund quality: could not be assessed: this portfolio holds no mutual fund of positive value.', 'No finding for this portfolio; of the 10 tests, 10 could not be assessed on the data supplied.'],
-  'F03-only-shares': ['Concentration: 2 findings; their texts are not in this deck.', 'Overlap: could not be assessed: the portfolio holds fewer than two funds with equity.', '2 findings; their texts are not in this deck; of the 8 other tests, 8 could not be assessed on the data supplied.'],
-  'F05-two-matched-overlap': ['Overlap: no finding on the data supplied. No pair of the 2 funds with a company list is at or above 35.00%'],
+  'F01-no-fund-matched': ['Value and gain.'],
+  'F02-only-pms': ['Value and gain.'],
+  'F03-only-shares': ['Value and gain.'],
+  'F05-two-matched-overlap': ['Highest overlap. Aditya Birla SL Large Cap and Abakkus Flexi Cap hold 29.94% in common, the most of the equity funds compared.'],
   'F10-aif-mf-house-cap': ['A part of a finding on this slide is withheld; the other parts are printed.'],
-  'F11-synthetic-book-pack-scope': ['Concentration: 2 tests could not be assessed: this portfolio has no equity looked through.', '2 tests are run on the family only.', '7 could not be assessed on the data supplied, 1 found nothing and 2 are run on the family only.', 'the asset allocation is drawn for the family only:'],
+  'F11-synthetic-book-pack-scope': ['Value and gain.', 'Asset allocation. Equity is 54.59% and debt is 45.41% of the value.'],
   'F12-two-families-zulu': ['A part of a finding on this slide is withheld; the other parts are printed.'],
   // W-115a2 W-185: the SWOT boxes of F16 and F17 print their own sentences (the live page's four boxes), no longer E9's pointer lines
   'F16-shares-partial-lookthrough': ['Data quality: partial coverage.', 'Concentration in Orion Invented Mutual Fund raises AMC-specific risk'],
   'F17-shares-three-sectors': ['the top 3 sectors (Bank 40.00%, FMCG 30.00%, IT 30.00% = 100.00% of the equity sleeve', 'Concentrated exposure to Bank (40.00% of equity)'],
-  'F18-low-coverage-many-houses': ['Concentration: 1 finding; its text is not in this deck.', '1 finding; its text is not in this deck; of the 9 other tests, 7 could not be assessed on the data supplied and 2 found nothing.'],
+  'F18-low-coverage-many-houses': ['Value and gain.'],
 };
-/** Every family: the banner (D227: the allocation insight) and the not-built tail (D102). */
-export const PRESENT_ALL: readonly string[] = [' risk profile, with ', 'Some tests of this kind are not yet part of this review.'];
+/** Every family: the review against the risk profile (D227). CR-0041 (the Moderator's decision D334): four decks said it on the Snapshot's
+ * banner and the Asset Allocation insight only, which say it in the commentary's words now: F11 (one client's scope, no Asset Allocation
+ * slide) on the CIO page. */
+const PROFILE_LINE: Readonly<Record<string, string>> = {
+  'F02-only-pms': 'Reviewed against the Balanced risk profile, the portfolio leans on equity alone.',
+  'F03-only-shares': 'Reviewed against the Balanced risk profile, the portfolio leans on equity alone.',
+  'F18-low-coverage-many-houses': 'Reviewed against the Balanced risk profile, the portfolio leans on equity alone.',
+  'F11-synthetic-book-pack-scope': 'The mix of assets suits the Balanced profile.',
+};
+export const presentAll = (id: string): readonly string[] => [PROFILE_LINE[id] ?? ' risk profile, with '];
+/** Every required sentence a deck lacks, in one list (never the first alone: a second one missing was hidden behind it, CR-0041). */
+export const missingOf = (all: string, required: readonly string[]): string[] => required.filter((s) => !all.includes(s));
+/** CR-0041, D334: the Snapshot names the largest sectors without a note on what the source does not classify; true while that part is
+ * smaller than the last sector named. A deck where it is not is a fault (the figures are the engine's, for the deck's scope). */
+export function sectorFaults(texts: readonly { part: string; text: string }[], s: AppState): string[] {
+  const line = texts.find((t) => t.text.startsWith('Largest sectors. '))?.text;
+  if (!line) return [];
+  const e = deckLookthroughOf(deckInputsOf(s, 'compute')!, s.scopeKey)!.equity;
+  const pct = (key: string): number => { const p = e.sectors.lines.find((l) => l.key === key)!.pct; return p.kind === 'value' ? p.v : NaN; };
+  const last = pct(e.sectorTop3.keys.at(-1)!), printed = Number([...line.matchAll(/(\d+\.\d\d)%/g)].at(-1)![1]);
+  const rest = e.sectors.lines.filter((l) => l.kind !== 'component' || e.sectorTop3.notRanked.some((x) => x.key === l.key)).reduce((n, l) => n + pct(l.key), 0);
+  return [
+    ...(Math.abs(last - printed) <= 0.0051 ? [] : [`the last sector named is printed at ${printed}%, the engine has ${last}%`]),
+    ...(rest < last ? [] : [`the part without a sector is ${rest}%, the last sector named ${last}%`]),
+  ];
+}
+/** CR-0041, D334: the Snapshot's highest overlap is the one the Overlap slide shows. */
+export function overlapFaults(texts: readonly { part: string; text: string }[]): string[] {
+  const said = texts.find((t) => t.text.startsWith('Highest overlap. '));
+  if (!said) return [];
+  const pct = said.text.match(/hold (\d+\.\d\d%) in common/)?.[1];
+  const slide = texts.find((t) => t.part !== said.part && t.text.startsWith('Highest overlap among the equity funds: '));
+  return pct && slide?.text.includes(pct) && texts.some((t) => t.part === slide.part && t.text.trim() === pct) ? [] : [`"${said.text}" against the Overlap slide "${slide?.text ?? 'none'}"`];
+}
+/** On no slide or notes page of any family (CR-0041; the owner's brief 3.6 and C4; the Moderator's decision D332): the two sentences
+ * "This deck has no Observations slide." and "Some tests of this kind are not yet part of this review.", and every status line of the kind. The
+ * screen and the workbook keep theirs (tests/workflows/w-115d1b-one-voice.test.ts). */
+export const NOT_ON_DECK = /could not be assessed|found nothing|further findings?|not in this deck|A dash marks|has no Observations slide|run on the family only|not yet part of this review/;
+export const notOnDeck = (texts: readonly { part: string; text: string }[]): string[] => texts.filter((t) => NOT_ON_DECK.test(t.text)).map((t) => `${t.part}: ${t.text.slice(0, 160)}`);
 
 // ---- W-115b: the working marks off the client deck (the owner's ruling 24 of 10 Dec 2026; the Moderator's decisions D102,
 // D111, D113, D122, D123, D126 under the owner's delegation of 10 Dec 2026, he can overturn each; ticket check 21 amendments
@@ -142,15 +181,17 @@ export function familiesW115b(): Fam[] {
  * 19.37%). */
 // CR-0038 (the client-ready deck, for the deck only): the notes of method, the folded lines and the catch-all lines of C-15 and C-16 are
 // no longer on their slides or notes; the screen and the workbook keep them.
+// CR-0041 (the owner's brief 3.6; D334): the note "Not counted among the top three sectors" left the deck; sectorFaults holds why it may.
 export const PRESENT_W115B: Readonly<Record<string, readonly string[]>> = {
   'F03-only-shares': ['The total number counts a stock once in each holding that owns it.'],
   // the fund weights from the base: 1.00 / 6.00 Crore = 16.67%, 4.00 / 6.00 = 66.67%
-  'F10-aif-mf-house-cap': ['Fund weights: 3P INDIA EQUITY FUND 1 16.67%, Aditya Birla SL Large Cap Fund-Reg(G) 66.67% of the portfolio\'s market value.', 'Not counted among the top three sectors: Others 2.16% (a catch-all line of the source).'],
-  'F12-two-families-zulu': ['Not counted among the top three sectors: Others 4.42% (a catch-all line of the source).', 'Fund weights: Aditya Birla SL Large Cap Fund-Reg(G) 27.37%, 3P INDIA EQUITY FUND 1 40.'],
+  'F10-aif-mf-house-cap': ['Fund weights: 3P INDIA EQUITY FUND 1 16.67%, Aditya Birla SL Large Cap Fund-Reg(G) 66.67% of the portfolio\'s market value.'],
+  'F12-two-families-zulu': ['Fund weights: Aditya Birla SL Large Cap Fund-Reg(G) 27.37%, 3P INDIA EQUITY FUND 1 40.'],
   'family-a-all-classes': ['by value of the investments that hold debt, '],
   'B01-hybrid-zero-lines': ['The total number counts a stock once in each holding that owns it.'],
   'B02-f10-edited-div03': ['Fund weights: 3P INDIA EQUITY FUND 1 16.67%, Aditya Birla SL Large Cap Fund-Reg(G) 66.67% of the portfolio\'s market value.'],
-  'B03-f10-picked-no-observations': ['This deck has no Observations slide. '],
+  // CR-0041, D332: no pointer to the missing Observations slide (NOT_ON_DECK)
+  'B03-f10-picked-no-observations': ['Value and gain.'],
 };
 /** W-115b: text that must be absent from every slide and notes page of every family (the marks' sentences and pointers). */
 export const ABSENT_W115B: readonly string[] = ['Diagnosis withheld', 'the observations are in section 3 of the review', 'The three credit buckets and the lines beside them', 'Folding lines under 2%', 'as the live page does', 'this screen lists', 'Not counted among the largest sectors (the top sectors together above), though in the total and in the table, as a row of its own or inside the row Other sectors: Others 2.16%, inside the row Other sectors (a catch-all line of the source). The source\'s catch-all sector lines ("Others", "Miscellaneous") are never ranked. Concentration'];

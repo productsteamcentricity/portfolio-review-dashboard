@@ -31,7 +31,7 @@ import { c26Renderer } from './components/C-26-current-vs-sample.ts'; // W-179
 import { c11Renderer } from './components/C-11-amc-allocation.ts';
 import { c15Renderer } from './components/C-15-analytics-equity.ts';
 import { c16Renderer } from './components/C-16-analytics-debt.ts';
-import { c17Renderer } from './components/C-17-overlap-matrix.ts';
+import { c17Capacity, c17Renderer, c17Shown } from './components/C-17-overlap-matrix.ts';
 import { c13LeftOutKeys, c13Renderer, deckTextOf } from './components/C-13-observations-narrative.ts';
 import { c14SwotRenderer } from './components/C-14-swot.ts';
 import { deckGlanceOf, deckSwotOf } from '../../views/deck-picker-vm.ts';
@@ -49,15 +49,16 @@ import { DEFAULT_FAMILY_LABEL } from '../../views/labels.ts';
 import { c18Renderer } from './components/C-18-mf-overview.ts'; // W-181
 import { c19Renderer } from './components/C-19-mf-analysis.ts';
 import { deckMfaVM } from '../../views/deck-picker-vm.ts';
-import { C07_ID, C07_WORDS, c07Facts, c07OverlapHigh, renderC07 } from './components/C-07-review-snapshot.ts';
+import { C07_ID, renderSnapshot } from './components/C-07-snapshot.ts'; // CR-0041
+import { deckWords, withoutRepeats } from '../../commentary/observations.ts';
+import { snapshotFacts } from '../../commentary/snapshot.ts';
+import { slideUnit } from './deck-format.ts';
+import { uploadSentence } from './deck-notes.ts';
+import { equityDate } from './components/C-15-analytics-equity.ts';
 import type { ObservationsVM } from '../../views/observations-vm.ts';
 import type { Composition } from '../../observations/compose.ts';
-import { deckPlainReason, type DirectDateGap, negativeMfSentence, NO_C13_DECK, NO_FINDING_DECK, noneFiredDeckReason } from './deck-reasons.ts';
+import { negativeMfSentence } from './deck-reasons.ts';
 import type { Holding } from '../../model/holding.ts';
-import type { DayNumber } from '../../model/value.ts';
-import type { PerformanceResult } from '../../engine/returns/performance.ts';
-import { BENCH_DATES_DIFFER, portfolioQuants } from '../../engine/returns/quants.ts';
-import { scopeHoldingsOf } from '../../views/observations-vm.ts';
 import { displayText } from './components/C-21-holdings-sheet.ts';
 import { unitName, type CellDisplay } from '../../views/format.ts';
 import type { AmcVM } from '../../views/overlap-vm.ts';
@@ -80,11 +81,16 @@ import { c40Renderer } from './components/C-40-ai-analyst.ts'; // W-178
 import type { PostVariant } from './components/C-15-analytics-equity.ts';
 import { rbDeckVMs, type RbDeckVMs } from '../../views/rebalancing-after-screen.ts';
 import { RB, type AfterPlan, type ProposedPerfVM } from '../../views/rebalancing-after.ts';
-import { amcInsight, assetInsight, equityInsight, overlapInsight } from '../../views/insights.ts'; // W-187 item 3
+import { overlapInsight } from '../../views/insights.ts';
+import { deckAmcInsight, deckAssetInsight, deckEquityInsight } from '../../commentary/insight-lines.ts'; // W-187 item 3; CR-0041
 // CR-0020 (W-202): the two CIO pages
+import { observationBullets } from '../../commentary/slide.ts'; // CR-0041
+import { regularGaps, saidOf } from '../../commentary/page1.ts';
+import { deckQuality } from '../../commentary/fund-quality.ts';
+import { PART_KNOWN } from '../../commentary/snapshot.ts';
 import { c44Renderer } from './components/C-44-portfolio-observations.ts';
 import { c45MatrixLine, c45Renderer, c45TwoDecimals } from './components/C-45-funds-same-job.ts';
-import { cioDeckPage1, cioPage1VM, cioPage2VM, type CioRun } from '../../views/cio-pages-vm.ts';
+import { cioPage1VM, cioPage2VM, type CioRun } from '../../views/cio-pages-vm.ts';
 import { lintText } from './text-lint.ts';
 import { c46Renderer, C46_PAGE_OF } from './components/C-46-cio-reading.ts'; // W-211
 import { cioStage2PageVM, s2DeckPage } from '../../views/cio-stage2-vm.ts';
@@ -147,46 +153,17 @@ export function observationPointers(vm: ObservationsVM, c13InDeck: boolean, scop
   return { leftOut, narrativeIds };
 }
 
-/**
- * W-156 (the Moderator's decisions D163 (4)(b), D179 (1) and D181 (2) under the owner's delegation of 10 Dec 2026; he can
- * overturn them; ticket check 29 amendment 3): the date gap that explains every fund of the scope not compared, or null. The
- * scope's funds are those the rule saw (the call observations-vm.ts returnsOfScope makes). Every fund of the scope must be a
- * Direct-plan fund whose benchmark was refused with quants.ts's BENCH_DATES_DIFFER (compared exactly; the "not known" reason
- * never qualifies) and that has a 1Y, 3Y or 5Y figure (the compared tenors, D181 (2)); its Direct table's as-on and its
- * benchmarks' as-on (the Direct bucket that holds its row) are values, one of each across the funds, and differ. A compared
- * fund leaves no fund unexplained only if there is none: any fund compared, or any other fund, gives null. Data only.
- */
-export function directDateGapOf(scope: ScopeLookthrough | null, holdings: readonly Holding[], perf: PerformanceResult | null): DirectDateGap | null {
-  if (!scope || !perf) return null;
-  const q = portfolioQuants(scopeHoldingsOf(scope, holdings), perf, { scope: scope.basis.key, risk: null, perfCoversMore: true });
-  if (q.funds.length === 0) return null;
-  const direct = new Set<number>();
-  const bench = new Set<number>();
-  for (const f of q.funds) {
-    if (f.plan !== 'direct' || f.benchmark.name !== null || f.benchmark.why !== BENCH_DATES_DIFFER) return null;
-    if (!(['1Y', '3Y', '5Y'] as const).some((t) => f.r[t].kind === 'value')) return null;
-    const b = (perf.direct ?? []).find((bk) => bk.groups.some((g) => g.funds.some((row) => row.plan === 'direct' && row.key === f.key && f.holdingIds.some((id) => row.holdingIds.includes(id)))));
-    if (!b || b.asOn.kind !== 'value' || !b.benchAsOn || b.benchAsOn.kind !== 'value') return null;
-    direct.add(b.asOn.v);
-    bench.add(b.benchAsOn.v);
-  }
-  if (direct.size !== 1 || bench.size !== 1) return null;
-  const [d] = [...direct];
-  const [bm] = [...bench];
-  if (d === bm) return null;
-  return { directAsOn: d as DayNumber, benchAsOn: bm as DayNumber, funds: q.funds.length };
-}
-
 /** The renderers of the content components, for this review and scope; each view-model is made when its slide is drawn. */
 export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: readonly string[]): Record<string, ContentRenderer> {
   // W-66c N2: the slides of THIS deck (the picks, a section, or the full deck), so a pointer names only a slide it holds.
   const ids = deckIds ?? resolveSelection(plan.manifest, { scope: 'full' }).ids;
-  const c13InDeck = ids.includes('C-13');
   const asOnText = inp.overview.meta.asOnText;
   // W-163 (D189 U7): the overview as the slides print it (its notes in their deck form); the screen keeps inp.overview
   const overview: OverviewVM = { ...inp.overview, notes: deckOverviewNotes(inp.overview.notes, inp.review) };
   // W-62b C-B2: the scope's words (a client's or an adviser's name from the base file) made XML-safe once, for every slide.
   const scopeLabel = xmlSafe(plan.scope.label);
+  // CR-0041: a footnote names a client or an adviser, never "Family."
+  const footLabel = plan.scope.kind === 'family' ? '' : plan.scope.label;
   // A33: the look-through of the deck's scope only: a figure of another scope never reaches these slides.
   const lt = (id: string): ScopeLookthrough => {
     const x = deckLookthroughOf(inp, plan.scope.key);
@@ -214,8 +191,6 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     const label = screenLookthroughOptions(inp).holdingLabel!;
     return x ? scopeUploadItems(x, (id) => xmlSafe(label(id as never))) : [];
   };
-  // W-119b: the pointers of C-07 and C-14, once for the deck (observationPointers)
-  let pointers: ReturnType<typeof observationPointers> | null = null;
   // W-115d1a (the Moderator's decision D151 (1) under the owner's delegation of 10 Dec 2026; he can overturn it; ticket check 27
   // amendment 1): the sentence naming the scope's mutual-fund holdings of negative market value, read from the engine's own list
   // of funds left out of the fund-house figures (the scope's `amc.excluded`); names and figures from the AMC view-model's
@@ -228,11 +203,6 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     return negativeMfSentence(vm.excluded.map((e) => ({ label: xmlSafe(e.label), figure: displayText(e.cmv.display) })), unitName(vm.meta.unit), plan.scope.kind);
   };
   const c13Extra = (): string[] => { if (ids.includes('C-07')) return []; const s = negativeMfOf(null); return s ? [s] : []; };
-  const pointersOf = (o: { vm: ObservationsVM; composition: Composition }) => (pointers ??= observationPointers(o.vm, c13InDeck, plan.scope.label, asOnText, cambria, obsUpload(), o.composition, c13Extra()));
-  // W-115a2 fix (D140 (1), the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the
-  // observation ids the Review Snapshot of THIS deck printed (C-07 is drawn before C-14 in every deck order), so the SWOT box
-  // says a finding is on that slide only when it is; empty when the deck has no Review Snapshot; null = not drawn yet.
-  let snapshotIds: ReadonlySet<string> | null = ids.includes('C-07') ? null : new Set<string>();
   // CR-0020: the CIO pages' run for the deck's scope (the store's, made with the deck's inputs)
   const cioRun = (id: string): Extract<CioRun, { run: unknown }> => {
     const r = inp.cio?.run ?? null;
@@ -244,11 +214,14 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     const s2 = inp.cio?.stage2;
     if (!s2) throw new Error(`${id}: the supporting CIO pages are not computed for this deck`);
     if ('why' in s2) throw new Error(`${id}: ${s2.why}`);
-    const page = s2DeckPage(cioStage2PageVM(s2, C46_PAGE_OF[id]!, inp.cio!.state), (t) => lintText([{ text: t, context: 'text' }]).length === 0);
+    const whole = cioStage2PageVM(s2, C46_PAGE_OF[id]!, inp.cio!.state);
+    const page = s2DeckPage(whole, (t) => lintText([{ text: t, context: 'text' }]).length === 0);
     if (!page) throw new Error(`${id}: the page has nothing to say`);
-    return page;
+    // CR-0041: the fund table in the figures the deck's other slides print
+    const r = inp.cio!.run;
+    return id === 'C-46' && r && !('why' in r) ? deckQuality(page, whole.fullTables, r.facts, regularGaps(inp.performance, r.facts), r.run) : page;
   };
-  const s2Renderer: ContentRenderer = (pptx, slide, ctx) => c46Renderer(s2Page(slide.id), plan.scope.label, asOnText, cambria, cioUpload())(pptx, slide, ctx);
+  const s2Renderer: ContentRenderer = (pptx, slide, ctx) => c46Renderer(deckWords(s2Page(slide.id)), footLabel, asOnText, cambria, cioUpload())(pptx, slide, ctx);
   // W-232: the four stage-3 pages, each with its section
   const s3Page = (id: string) => {
     const s3 = inp.cio?.stage3;
@@ -258,7 +231,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     if (!page) throw new Error(`${id}: no part of the page is ticked for the deck`);
     return page;
   };
-  const s3Renderer: ContentRenderer = (pptx, slide, ctx) => c50Renderer(s3Page(slide.id), plan.scope.label, asOnText, cambria, cioUpload())(pptx, slide, ctx);
+  const s3Renderer: ContentRenderer = (pptx, slide, ctx) => c50Renderer(deckWords(s3Page(slide.id)), footLabel, asOnText, cambria, cioUpload())(pptx, slide, ctx);
   // W-177: the plan applied, and the view-models of its slides (once a deck)
   const rb = (id: string): { a: AfterPlan; v: RbDeckVMs } => {
     const a = inp.scenario?.after;
@@ -286,7 +259,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     'C-08': (pptx, _slide, ctx) => {
       // W-187: the live insight line, with the market-cap mix of the scope's equity looked through when there is one
       const x = deckLookthroughOf(inp, plan.scope.key);
-      const insight = assetInsight(overview, x ? equityVM(x, screenLookthroughOptions(inp)) : null, profileNameOf(inp.ipsProfile));
+      const insight = deckAssetInsight(overview, x ? equityVM(x, screenLookthroughOptions(inp)) : null, profileNameOf(inp.ipsProfile));
       const r = renderC08(pptx, overview, { logo: ctx.logo, measure: cambria, previewMarker: ctx.previewMarker, insight });
       return { pages: r.pages, charts: r.charts };
     },
@@ -328,7 +301,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       if (slide.id === 'C-15:post') { const { v } = rb('C-15'); return c15Renderer(v.post.equity!, scopeLabel, cambria, postOf(`${RB.postTitle} — Equity`, RB.postSub, v.miss))(pptx, slide, ctx); }
       const x = lt('C-15');
       const vm = equityVM(x, screenLookthroughOptions(inp));
-      return c15Renderer(vm, scopeLabel, cambria, undefined, equityInsight(vm, x.equity.sectorTop3.keys[0] ?? null))(pptx, slide, ctx);
+      return c15Renderer(vm, scopeLabel, cambria, undefined, deckEquityInsight(vm, x.equity.sectorTop3.keys[0] ?? null))(pptx, slide, ctx);
     },
     'C-16': (pptx, slide, ctx) => {
       if (slide.id === 'C-16:post') { const { v } = rb('C-16'); return c16Renderer(v.post.debt!, scopeLabel, cambria, postOf(`${RB.postTitle} — Debt`, RB.postSub, v.miss))(pptx, slide, ctx); }
@@ -346,64 +319,39 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const o = observations('C-13');
       // W-185 addition: "Portfolio at a glance" first, without the sentences a card of this run states
       const g = deckGlanceOf(inp, plan.scope.key, new Set(o.composition.shown.map((c) => c.observation.ruleId)));
-      const first = g && glanceIncluded(g) ? renderGlance(pptx, g, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, scopeLabel: plan.scope.label, asOnText, ...(obsUpload() ? { upload: obsUpload()! } : {}) }).pages : 0;
-      const r = c13Renderer(o.vm, plan.scope.label, asOnText, cambria, obsUpload(), o.composition, c13Extra())(pptx, slide, ctx);
+      const first = g && glanceIncluded(g) ? renderGlance(pptx, g, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, scopeLabel: footLabel, asOnText, ...(obsUpload() ? { upload: obsUpload()! } : {}) }).pages : 0;
+      const r = c13Renderer(withoutRepeats(deckWords(o.vm)), footLabel, asOnText, cambria, obsUpload(), o.composition, c13Extra())(pptx, slide, ctx);
       return { ...r, pages: r.pages + first };
     },
     'C-14': (pptx, slide, ctx) => {
       // W-185 (D211 (e)): the SWOT of the live page for the deck's scope and mode, the sentences of section 3's four boxes
       const vm = deckSwotOf(inp, plan.scope.key);
       if (!vm) throw new Error('C-14: the scope has no total market value to share out');
-      return c14SwotRenderer(vm, plan.scope.label, asOnText, cambria, obsUpload())(pptx, slide, ctx);
+      return c14SwotRenderer(vm, footLabel, asOnText, cambria, obsUpload())(pptx, slide, ctx);
     },
+    // CR-0041: the facts of the review, each figure from the view-model of its own slide for THIS scope
     'C-07': (pptx, slide, ctx) => {
-      // W-66b B1: the facts strip from the view-models the deck has for THIS scope, each built as the screen builds it: the
-      // overview (the family), the client's holdings sheet (section 5), the equity look-through and fund houses (section 4),
-      // and the overlap of the funds ticked in section 4 (as C-17).
-      const o = observations('C-07');
+      if (slide.id !== C07_ID) throw new Error(`the C-07 renderer cannot draw ${slide.id}`);
       const x = deckLookthroughOf(inp, plan.scope.key);
       const client = plan.scope.kind === 'client'
         ? buildHoldingsVM(inp.review, { returns: inp.irrReturns, deck: true }).clients.find((c) => plan.scope.clientIds.includes(c.key)) ?? null : null;
       const sel = x && x.overlap.unavailable === null ? tickedFunds(x.overlap, inp.overlap.selected) : [];
-      // W-66c N3: the true reason of an F10 dash: the scope's overlap itself, or fewer than two funds ticked in section 4.
-      // W-163 (D189 U3, U8): "portfolio" for "scope"; the engine's reason through the deck's exact list (deckPlainReason)
-      const overlapWhy = !x ? 'this page carries no look-through for this portfolio'
-        : x.overlap.unavailable !== null ? `${C07_WORDS.noOverlap}: ${xmlSafe(deckPlainReason(x.overlap.unavailable.reason))}`
-          : x.overlap.funds.length < 2 ? 'fewer than two funds of this portfolio have a company list'
-            // W-115d1a (D148 (6), D151; ticket item A3): no pointer to the screen's section
-            : sel.length < 2 ? 'fewer than two funds are in the overlap' : null;
       const overlap = x && sel.length >= 2
-        ? buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: sel, thresholdPct: inp.overlap.thresholdPct }), holdings: inp.review.holdings, unit: inp.review.displayUnit })
+        ? c17Shown(buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: sel, thresholdPct: inp.overlap.thresholdPct }), holdings: inp.review.holdings, unit: inp.review.displayUnit }), c17Capacity(cambria)).vm
         : null;
       const amc = x && (x.amc.houses.length > 0 || x.amc.notGiven !== null) ? buildAmcVM({ amc: x.amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }) : null;
-      // W-107a: the F10 note's share of the pairs compared at or above the high-overlap threshold (CR-0036: engine/overlap.ts comparedFunds)
-      const overlapHigh = x && overlap ? c07OverlapHigh(x.overlap) : null;
-      const eqVM = x ? equityVM(x, screenLookthroughOptions(inp)) : null;
-      // W-115d1b (ticket check 27 amendment 4; the Moderator's decision D145 (2) under the owner's delegation of 10 Dec 2026, he
-      // can overturn it): the number of sectors the engine ranks for the scope, for the "Not counted among ..." line
-      const facts = c07Facts({ overview, scope: plan.scope.kind, client, equity: eqVM, amc, overlap, overlapWhy, overlapHigh, negativeMf: negativeMfOf(amc), ...(x ? { overlapUploaded: overlapUploadItems(x.overlap), sectorsRanked: x.equity.sectorTop3.n } : {}) });
-      // W-66b F2: a deck with no Observations slide says so on C-07.
-      const c13 = plan.manifest.slides.find((sl) => sl.id === 'C-13');
-      // W-115a1 (E8; the Moderator's decisions D103, D106, D109 under the owner's delegation of 10 Dec 2026, he can overturn them;
-      // ticket check 19 amendment 4): when no observation is shown, the deck form of the picker's reason (deck-reasons.ts
-      // noneFiredDeckReason; no "rules", no "not evaluated", no section pointer); the picker keeps its own line
-      // W-115d1b (ticket check 27 amendment 1; the Moderator's decisions D148 (6) and D151 (3) under the owner's delegation of 10
-      // Dec 2026, he can overturn them), by branch, never by words: no finding shown -> the deck reason, or NO_FINDING_DECK when it
-      // is null; every other deck without an Observations slide (C-13 not picked; findings shown but none printable) ->
-      // NO_C13_DECK alone. The picker's own words (R_OBS_NONE, R_OBS_NO_TEXT) never print on a slide; the picker keeps them.
-      const noObservations = c13 && !c13.dataPresent && o.composition.shown.length === 0
-        ? (noneFiredDeckReason(o.composition, new Set(o.vm.notTested.map((r) => r.ruleId))) ?? NO_FINDING_DECK)
-        : (c13 && !c13.dataPresent) || !c13InDeck ? NO_C13_DECK : null;
-      const c13LeftOut = pointersOf(o).leftOut;
-      // W-115a1: the F5/F6 test (c07Facts: equity looked through when its exposure is a positive value), for the concentration row
-      const equityLookedThrough = !!eqVM && eqVM.exposure.value.kind === 'value' && eqVM.exposure.value.v > 0;
-      // as c07Renderer does, keeping the result: the card keys printed under "What is working" and "What needs attention"
-      if (slide.id !== C07_ID) throw new Error(`the C-07 renderer cannot draw ${slide.id}`);
-      // W-156 (D163 (4)(b)): the date gap, from the scope's own funds (data only)
-      const directDateGap = directDateGapOf(x, inp.review.holdings, inp.performance);
-      const r = renderC07(pptx, { vm: o.vm, composition: o.composition, facts, rules: RULES, noObservations, observationsInDeck: c13InDeck, ...(c13LeftOut.size > 0 ? { c13LeftOut } : {}), equityLookedThrough, headlines: [assetInsight(overview, eqVM, profileNameOf(inp.ipsProfile)), assetInsight(overview, null, profileNameOf(inp.ipsProfile))], ...(directDateGap ? { directDateGap } : {}) }, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, scopeLabel: plan.scope.label, asOnText });
-      const printed = new Set([...r.working, ...r.attention]);
-      snapshotIds = new Set([...o.vm.groups.flatMap((g) => g.items), ...o.vm.qualifiers].filter((c) => printed.has(c.key)).map((c) => c.id));
+      const eq = x ? equityVM(x, screenLookthroughOptions(inp)) : null;
+      const cmv = overview.kpis.find((k) => k.id === 'cmv')?.figure.value;
+      const facts = snapshotFacts({
+        scope: plan.scope.kind, unit: slideUnit(cmv?.kind === 'value' ? [cmv.v] : []), overview, client, equity: eq, debt: x ? debtVM(x, screenLookthroughOptions(inp)) : null, amc, overlap,
+        returns: contributorsVMOf(inp.returns, inp.review, inp.performance).scopes.find((s) => s.key === plan.scope.key) ?? null,
+      });
+      const hasEquity = facts.some((f) => f.id === 'caps' || f.id === 'sectors' || f.id === 'stocks');
+      const partial = hasEquity && eq !== null && eq.topTen.figure.display.marker !== null;
+      const r = renderSnapshot(pptx, facts, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, footnote: [
+        footLabel ? `${footLabel}.` : null, asOnText ? `Portfolio as on ${asOnText}.` : null, negativeMfOf(amc), hasEquity && eq ? equityDate(eq.asOn) : null,
+        partial ? PART_KNOWN : null, uploadSentence(cioUpload(), ['holding', 'holdings']),
+      ] });
       return { pages: r.pages, charts: r.charts };
     },
     // CR-0020 (D239): Portfolio Observations, the ticked parts as the analyst left them (views/cio-pages-vm.ts)
@@ -411,8 +359,12 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const r = cioRun('C-44');
       const vm = cioPage1VM(r, inp.cio!.state);
       if (!vm) throw new Error('C-44: the engine wrote no page 1 for this portfolio');
-      const page = cioDeckPage1(vm, (t) => lintText([{ text: t, context: 'text' }]).length === 0);
-      return c44Renderer(page, plan.scope.label, asOnText, cambria, cioUpload())(pptx, slide, ctx); // W-205 round 3: W-74c's line
+      const page = observationBullets(vm, (t) => lintText([{ text: t, context: 'text' }]).length === 0, new Set(ids), saidOf(inp.cio!.run)); // CR-0041
+      // the coverage of the equity its sentences read (the sectors, the companies): the Snapshot's note
+      const x44 = deckLookthroughOf(inp, plan.scope.key);
+      const eq44 = x44 ? equityVM(x44, screenLookthroughOptions(inp)) : null;
+      const part = eq44 !== null && eq44.topTen.figure.display.marker !== null && page.bullets.some((b) => /\bequity\b/.test(b.text)) ? PART_KNOWN : null;
+      return c44Renderer(page, asOnText, cambria, cioUpload(), footLabel, part)(pptx, slide, ctx); // W-205 round 3: W-74c's line
     },
     // CR-0020 (D239): how many funds do the same job, and the heat map of the funds compared (C-17's table; CR-0036: the one
     // basis of a pair, engine/overlap.ts comparedFunds, as the page's own sentences)
@@ -453,7 +405,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     'C-11': (pptx, slide, ctx) => {
       const amc = lt('C-11').amc;
       const vm = buildAmcVM({ amc, holdings: inp.review.holdings, unit: inp.review.displayUnit });
-      return c11Renderer(vm, scopeLabel, asOnText, cambria, amcInsight(amc, vm, inp.mode))(pptx, slide, ctx);
+      return c11Renderer(vm, scopeLabel, asOnText, cambria, deckAmcInsight(amc, vm, inp.mode))(pptx, slide, ctx);
     },
   };
 }

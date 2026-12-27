@@ -26,6 +26,7 @@ import { observationsVM } from '../../../app/src/views/observations-vm.ts';
 import { deckTextOf } from '../../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
 import { partsText } from '../../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
 import { emptyStatus } from '../../../app/src/exports/pptx/components/C-14-swot.ts';
+import { deckWords } from '../../../app/src/commentary/observations.ts'; // CR-0041: the sheet's Slide Text is in the slide's words
 import { observationsSheet } from '../../../app/src/exports/xlsx/sheets/observations.ts';
 import type { Value } from '../../../app/src/model/value.ts';
 
@@ -421,7 +422,7 @@ describe('W-101: any two readings or all three, the frozen readings phrase, one 
     assert.deepEqual(slot.map((x) => x.observation.subject), ['behind on 1Y+5Y']);
     const rows = sheetRowsOf(funds);
     assert.equal(rows.length, 1);
-    assert.deepEqual([rows[0]!.ruleId, rows[0]!.subject, rows[0]!.severity, rows[0]!.evidence, rows[0]!.generated, rows[0]!.slide], ['PERF-06', 'behind on 1Y+5Y', 'attention', ev, `${dia} ${ev}`, `${dia} ${ev}`]);
+    assert.deepEqual([rows[0]!.ruleId, rows[0]!.subject, rows[0]!.severity, rows[0]!.evidence, rows[0]!.generated, rows[0]!.slide], ['PERF-06', 'behind on 1Y+5Y', 'attention', ev, `${dia} ${ev}`, deckWords(`${dia} ${ev}`)]);
   });
 });
 

@@ -1,0 +1,29 @@
+// C-07 Review Snapshot (CR-0041: the owner's format): the title and ONE text box, a bullet for each fact of commentary/snapshot.ts,
+// its label in bold; no tiles, no cards of findings, no fact without its figure. One slide, 14 pt or less, and a footnote of two
+// lines at most. It replaces the renderer of C-07-review-snapshot.ts, which no deck draws any more.
+
+import type { PptxPresentation } from '../pptxgen-types.ts';
+import { chromeSlide, type Logo } from '../chrome.ts';
+import type { Measure } from '../measure.ts';
+import { xmlSafe } from '../postprocess.ts';
+import { deckFootnote, type FootSentence } from '../deck-notes.ts';
+import type { SnapshotFact } from '../../../commentary/snapshot.ts';
+import { C07_ID, C07_TITLE } from './C-07-review-snapshot.ts';
+import { C44_LAYOUT, COMMENTARY_BOX, drawBullets, fitBullets, type RichBullet } from './C-44-portfolio-observations.ts';
+
+export { C07_ID, C07_TITLE };
+export const C07_MAX_PT = 14;
+/** Printed when no figure of the scope is known (a scope of no value). */
+export const C07_NOTHING = 'No figure of this portfolio is available for this slide.';
+
+export type SnapshotOptions = { logo: Logo | null; measure: Measure; previewMarker: string | null; footnote: readonly FootSentence[] };
+export type SnapshotResult = { pages: 1; printed: string[]; footnote: string; size: number; charts: [] };
+
+export function renderSnapshot(pptx: PptxPresentation, facts: readonly SnapshotFact[], opts: SnapshotOptions): SnapshotResult {
+  const foot = deckFootnote(opts.footnote, opts.measure);
+  const slide = chromeSlide(pptx, { title: C07_TITLE, page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
+  const bullets: RichBullet[] = facts.length === 0 ? [[{ text: C07_NOTHING }]] : facts.map((f) => [{ text: `${xmlSafe(f.label)} `, bold: true }, { text: xmlSafe(f.text) }]);
+  const page = fitBullets(bullets, COMMENTARY_BOX, C07_MAX_PT, C44_LAYOUT.indent, opts.measure)[0]!;
+  drawBullets(slide, page, COMMENTARY_BOX, C44_LAYOUT.indent, `${C07_ID} text`);
+  return { pages: 1, printed: facts.map((f) => `${f.label} ${f.text}`), footnote: foot.text, size: page.size, charts: [] };
+}

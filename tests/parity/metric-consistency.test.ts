@@ -132,13 +132,13 @@ describe('CR-0036: a metric states one value wherever it is printed', () => {
     for (const id of Object.keys(METRICS) as MetricId[]) for (const side of ['new', 'live'] as const) {
       const at = r.statements.filter((s) => s.metric === id && s.side === side);
       const kinds = new Set(at.map((s) => s.place.split(' ')[0]));
-      assert.ok(kinds.has('slide') && kinds.has('screen') && at.length >= 2, `${side} ${id}: ${at.map((s) => s.place).join('; ') || 'nowhere'}`);
+      assert.ok((kinds.has('slide') || (side === 'new' && id === 'fundPairs' /* CR-0041: how many pairs were compared is on the screen and in the workbook, no longer in a sentence of the deck */)) && kinds.has('screen') && at.length >= 2, `${side} ${id}: ${at.map((s) => s.place).join('; ') || 'nowhere'}`);
     }
   });
 
   test('the expected gaps: exactly these statements, no more and no fewer', async () => {
     const all = (await Promise.all(BOOKS.map(async ([id, input]) => wrong(await read(id, input))))).flat();
-    for (const g of EXPECTED_GAP.filter((x) => x.test.endsWith('metric-consistency.test.ts'))) { assert.equal(all.filter((s) => gapOf(s) === g).length, g.places, g.id); assert.ok(g.why.length > 20 && /^B\d/.test(g.closes), g.id); }
+    for (const g of EXPECTED_GAP.filter((x) => x.test.endsWith('metric-consistency.test.ts'))) { assert.equal(all.filter((s) => gapOf(s) === g).length, g.places, `${g.id}: ${all.filter((s) => gapOf(s) === g).map((s) => `${s.side} ${s.place} ${s.printed}`).join('; ')}`); assert.ok(g.why.length > 20 && /^B\d/.test(g.closes), g.id); }
     assert.equal(EXPECTED_GAP.length, 2);
   });
 

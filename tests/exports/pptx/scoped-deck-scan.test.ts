@@ -400,29 +400,12 @@ describe('W-118c: a slide of a scoped deck whose own words say "family" is liste
   }
   test('at every client and adviser scope: the sentences that name the family, each accounted for by hand', async () => {
     const { typed } = await SESSIONS();
-    // By hand, the three sentences a scoped deck may hold, each true of the scope and none a statement that the slide shows the family:
-    //  P1 (C-07, every scope): the asset allocation is drawn for the family only: C-08 is unavailable at a scope (R_C08_SCOPE).
-    //  P2 (C-07 only since CR-0038, whose C-11 at a scope draws no cap at all; where the deck has the fund-house slide): the cap is tested on the family only; the scope shows shares with no cap test.
-    // W-115a1 re-pin (D106 "drawn for the family only" without "in this build"; D109 and ticket check 19 amendment 6: the rule
-    // family's "no rule of this family fired ... (evaluated: DIV-03)" is gone (P3 no longer printed); D119 (2), (3): the count of
-    // tests not run on a client or adviser scope, true of the scope (CON-01, CON-02 run on the family only, ruleRunsOnScope):
-    //  P4 (C-07's concentration row at every client and adviser scope): "2 tests are run on the family only.", led by
-    //      "Concentration: " where nothing else of the family could not be assessed (Beta, East);
-    //  P5 (C-07's footnote at Gamma, the deck with no Observations slide; E8): "... and 2 are run on the family only."
-    const P1 = 'A dash marks a fact left blank, the asset allocation is drawn for the family only: Asset allocation.';
-    const P2 = 'The fund-house cap is tested on the family only: this portfolio shows shares with no cap test.';
-    const P4 = ['Beta', 'East'];
-    const P5 = 'No finding for this portfolio; of the 10 tests, 8 could not be assessed on the data supplied and 2 are run on the family only.';
+    // CR-0041: the Review Snapshot has facts of the scope only, so no sentence speaks of what is drawn or tested on the family.
     for (const sc of typed.scopes.filter((x) => x.kind !== 'family')) {
       const d = typed.decks.find((x) => x.scope === sc.name && x.what === 'full')!;
       const found = await familySentences(d);
       const distinct = [...new Set(found.map((x) => x.sentence))].sort();
-      const p4 = P4.includes(sc.name) ? 'Concentration: 2 tests are run on the family only.' : '2 tests are run on the family only.';
-      const expected = [P1, p4, ...(d.slideIds.includes('C-11') ? [P2] : []), ...(sc.name === 'Gamma' ? [P5] : [])].sort();
-      assert.deepEqual(distinct, expected, `${sc.name}: the sentences that say family`);
-      // the slides that carry them: C-07's slide (third of the deck), and not C-11's (CR-0038)
-      const slides = [...new Set(found.filter((x) => x.sentence === P2).map((x) => x.slide))];
-      assert.deepEqual(slides, d.slideIds.includes('C-11') ? [d.slideIds.indexOf('C-07') + 1] : [], `${sc.name}: P2 on the snapshot`);
+      assert.deepEqual(distinct, [], `${sc.name}: the sentences that say family`);
     }
   });
 });

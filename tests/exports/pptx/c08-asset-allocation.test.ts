@@ -237,7 +237,7 @@ test('the market-cap mix names its basis in the footnote, and only where the mix
     return shapeNamed((await slideInventory((await pptx.write({ outputType: 'uint8array' })) as Uint8Array, loadPptxGenJS().JSZip)).slides[0]!, 'chrome footnote').text;
   };
   const basis = 'The market-cap mix is of the equity whose holdings are known.';
-  assert.ok((await footOf('A mix. Market-cap mix (partial coverage): Large 60.00%, Mid 40.00%.')).startsWith(`Portfolio as on 30 Sep 2026. ${basis}`));
+  assert.ok((await footOf('A mix. Within the equity, large caps are 60.00% and mid caps 40.00%.')).startsWith(`Portfolio as on 30 Sep 2026. ${basis}`));
   assert.ok(!(await footOf('A mix.')).includes(basis));
 });
 

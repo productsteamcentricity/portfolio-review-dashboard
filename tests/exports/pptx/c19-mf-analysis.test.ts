@@ -112,7 +112,7 @@ describe('C-18 and C-19: the MF Analysis slides', () => {
     const panel = s.shapes.find((x) => x.name === C18_NAMES.panel)!;
     assert.deepEqual([panel.text, panel.line], ['CMV by category (\u20B9 Crore)', { width: 1, colour: '000000' }]);
     const foot = s.shapes.find((x) => x.name === 'chrome footnote')!.text;
-    assert.equal(foot, 'Equity Mutual Funds only. CMV in \u20B9 Crore. As on 30 Sep 2026.');
+    assert.equal(foot, 'Equity Mutual Funds only. CMV in \u20B9 Crore. Portfolio as on 30 Sep 2026.');
   });
 
   test('CR-0039: 25 funds of two categories on one slide, each benchmark once, no average row; a wrapped name never cut', async () => {

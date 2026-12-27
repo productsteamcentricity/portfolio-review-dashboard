@@ -11,8 +11,9 @@ import { loadSheetJS } from './sheetjs.ts';
 import { loadPptxGenJS } from './pptxgenjs.ts';
 import { memoryPrefs } from './sample-review.ts';
 import { acknowledgeAllCatalogue } from './catalogue-ack.ts';
-import { FILE_BLOCK_TEXT, NODE_BUILD, nodeWiring, type NodeWiring } from './node-wiring.ts';
+import { FILE_BLOCK_TEXT, fixtureById, NODE_BUILD, nodeWiring, type NodeWiring } from './node-wiring.ts';
 import { pageLogos } from './two-families.ts';
+import type { ScreenerPort } from '../../app/src/ui/wiring.ts';
 import { planned } from './rebalancing-plan.ts';
 import { tickEverySlide } from './every-slide.ts';
 import { slideInventory, type SlideInventory } from './slide-inventory.ts';
@@ -25,10 +26,12 @@ export function withPageBlocks(): void {
   };
 }
 
-export function storeOf(b: DeckBook, w: NodeWiring): Store {
-  withPageBlocks();
+/** `blocks: false`: the page's blocks (the cost ratios among them) are not there; for the first book of a process only, since the store
+ * reads them once. */
+export function storeOf(b: DeckBook, w: NodeWiring, opts: { screener?: ScreenerPort; blocks?: boolean } = {}): Store {
+  if (opts.blocks !== false) withPageBlocks();
   const logos = pageLogos();
-  const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos });
+  const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos, ...(opts.screener ? { screener: opts.screener } : {}) });
   store.dispatch({ type: 'logo', logo: logos[0]! });
   store.dispatch({ type: 'file-picked', fileName: `deck-${b.id}.xlsx`, bytes: bookBytes(loadSheetJS(), b.book) });
   store.dispatch({ type: 'accept' });
@@ -43,7 +46,7 @@ export type BookDeck = { book: DeckBook; bytes: Uint8Array; inv: SlideInventory;
 
 const wiringOf = (channel: 'preview' | 'release'): NodeWiring => nodeWiring({ ...NODE_BUILD, channel } as typeof NODE_BUILD);
 
-type DeckOpts = { channel?: 'preview' | 'release'; download?: DeckDownload; toggles?: boolean; /** The name typed for the cover (CR-0037); none by default. */ name?: string; /** The risk profile chosen; none by default. */ profile?: number };
+type DeckOpts = { channel?: 'preview' | 'release'; download?: DeckDownload; toggles?: boolean; /** The name typed for the cover (CR-0037); none by default. */ name?: string; /** The risk profile chosen; none by default. */ profile?: number; /** As storeOf. */ screener?: ScreenerPort; blocks?: boolean };
 async function deckOfStore(book: DeckBook, store: Store, w: NodeWiring, opts: DeckOpts): Promise<BookDeck> {
   if (opts.name) store.dispatch({ type: 'deck-name-typed', name: opts.name });
   if (opts.profile !== undefined) store.dispatch({ type: 'ips-profile', profile: opts.profile });
@@ -57,15 +60,19 @@ async function deckOfStore(book: DeckBook, store: Store, w: NodeWiring, opts: De
 
 /** The default client deck of a book, on the preview channel or (`channel: 'release'`) the release channel; `toggles`: every
  * slide the analyst can tick is ticked. */
-export function deckOfBook(b: DeckBook, opts: DeckOpts = {}): Promise<BookDeck> {
+export async function deckOfBook(b: DeckBook, opts: DeckOpts = {}): Promise<BookDeck> {
   const w = wiringOf(opts.channel ?? 'preview');
-  return deckOfStore(b, storeOf(b, w), w, opts);
+  const store = storeOf(b, w, opts);
+  if (opts.screener) await store.screenerRefresh();
+  return deckOfStore(b, store, w, opts);
 }
 
 /** The With Rebalancing deck of the rebalancing tests' synthetic family and plan (tests/helpers/rebalancing-plan.ts). */
 export function rebalancingDeck(opts: DeckOpts = {}): Promise<BookDeck> {
   const w = wiringOf(opts.channel ?? 'preview');
-  withPageBlocks();
+  // making the family's base file takes the page's document away: made first, so that the first deck of a process has the blocks too
+  fixtureById('family-a');
+  if (opts.blocks !== false) withPageBlocks();
   const store = planned(w);
   store.dispatch({ type: 'review-mode', mode: 'RB' });
   return deckOfStore({ id: 'rebalancing', title: 'a family with a rebalancing plan', holdings: store.get().review!.holdings.length, members: 2, distributors: 2, book: [] }, store, w, opts);

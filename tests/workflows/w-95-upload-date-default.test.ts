@@ -336,7 +336,7 @@ describe('W-95 the workbook and the decks print the same words', () => {
       // screen, in the workbook and on C-07.
       assert.ok(c15.length === 1 && c15.every((sl) => slideText(sl).includes(`1 holding is read from an uploaded statement (${shown}).`) && !slideText(sl).includes('gives no date')), slideText(c15[0]!));
       const c07 = of('C-07');
-      assert.ok(c07.length > 0 && c07.every((sl) => slideText(sl).includes(LT_UPLOAD_DATES_TEXT_DECK_OF.get(sentence)!)), 'C-07: the dates sentence');
+      assert.ok(c07.length > 0 && c07.every((sl) => slideText(sl).includes(`1 holding is read from an uploaded statement (${shown}).`)), `C-07 counts it too (CR-0041): ${slideText(c07[0]!)}`);
       const c17 = of('C-17');
       assert.ok(c17.every((sl) => slideText(sl).includes(`1 fund is read from an uploaded statement (${shown}).`)), 'C-17: the fund counted with its date');
       const text = slides.map(slideText).join('\n');

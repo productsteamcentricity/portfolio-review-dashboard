@@ -6,18 +6,17 @@
 // fact (the live deck has no such mode).
 //
 // The live rules and what differs, by slide:
-//   - asset (C-08, section 2): the risk profile the analyst chose, and nothing about a profile when none is chosen (CR-0037, the
-//     owner's brief: live words one from the equity share); then every slice "<share> <class>"; then the market-cap mix of the equity looked through (the family's) when there is one. A class name is lower-cased only when
-//     it is one capitalised word ("Equity" -> "equity"; "REITs/InvITs" stays): live lower-cases every name.
-//   - amc (C-11, section 2's fund houses): only where the cap is tested (the family, OD-1); live has one family book only.
-//     The clause "the named houses cover x% of the mutual-fund book" is left out: no figure of the new build gives it.
-//     "Trimming toward the cap reduces house-level concentration." proposes an action: cut in Review Only.
+//   - asset (C-08, section 2): the class the portfolio leans on (half of the value or more) or that none does, the other classes,
+//     the risk profile only when the analyst chose one (CR-0037), then the market-cap mix of the equity looked through.
+//   - amc (C-11, section 2's fund houses): only where the cap is tested (the family, OD-1). What new money could do about a
+//     house above the cap proposes an action: cut in Review Only.
 //   - equity (C-15, section 4): the largest RANKED sector (the engine's sectorTop3, which never ranks catch-all lines, the
-//     owner's ruling of 4 Dec 2026; live takes the first sector line) and the engine's top-10 company share ("top-10 stocks"
-//     in live; "the top N" when fewer than ten are ranked).
+//     owner's ruling of 4 Dec 2026; live takes the first sector line) and the engine's top-10 company share.
 //   - overlap (C-17, section 4): the highest pair among the funds in the matrix (the funds ticked in section 4; live: every
-//     eligible fund), the first such pair in matrix order on a tie (as live). "Consolidating highly-overlapping schemes
-//     reduces duplication." proposes an action: cut in Review Only.
+//     eligible fund), the first such pair in matrix order on a tie (as live); from half of the holdings, what keeping one of the
+//     two would cost, cut in Review Only.
+// CR-0041: the words are the owner's commentary standard, no longer live's (the finding first, then what follows from it); the
+// rules, the figures and their order of choice are live's.
 //   - live builds no insight for debt analytics (C-16), the post-rebalancing analytics, or performance (its `perf` line is
 //     built but never printed): none here either.
 
@@ -50,23 +49,35 @@ function className(name: string): string {
   return /^[A-Z][a-z]+$/.test(name) ? name.toLowerCase() : name;
 }
 
-/** The market-cap class as live names it in the sentence ("Large Cap" -> "Large"). */
+/** The market-cap class in the sentence ("Large Cap" -> "large caps"). */
 function capName(label: string): string {
-  return label.replace(/ Cap$/, '');
+  return label.replace(/ Cap$/, ' caps').toLowerCase();
 }
+
+/** "a, b and c". */
+const list = (xs: readonly string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+const num = (f: { value: { kind: string; v?: unknown } }): number => (f.value.kind === 'value' ? (f.value.v as number) : 0);
+/** An asset class at or above this share is the one the portfolio leans on; a pair of funds at or above it is nearly one fund. */
+const HALF = 50;
 
 /** C-08 and section 2's allocation: the asset mix, with the market-cap mix of the equity looked through. `profile`: the risk profile
  * the analyst chose for the review; null: the sentence names none (CR-0037: a profile is never read off the equity share). */
 export function assetInsight(overview: Pick<OverviewVM, 'charts'>, equity: Pick<EquityVM, 'marketCap'> | null, profile: string | null): string | null {
   const slices = overview.charts.asset.slices;
   if (slices.length === 0 || slices.some((s) => s.pct.value.kind !== 'value' || shown(s.pct.display) === null)) return null;
-  const mix = slices.map((s) => `${shown(s.pct.display)} ${className(s.category)}`).join(', ');
-  let out = profile === null ? `The portfolio holds ${mix}.` : `The portfolio is reviewed against the ${profile} risk profile, with ${mix}.`;
+  const ranked = [...slices].sort((a, b) => num(b.pct) - num(a.pct));
+  const mix = (of: typeof ranked): string => list(of.map((s, i) => `${className(s.category)} ${i === 0 ? 'is ' : ''}${shown(s.pct.display)}`));
+  const top = ranked[0]!;
+  const against = profile === null ? '' : `Reviewed against the ${profile} risk profile, `;
+  const lead = num(top.pct) >= HALF
+    ? `the portfolio leans on ${className(top.category)}, at ${shown(top.pct.display)} of its value${ranked.length > 1 ? `; ${mix(ranked.slice(1))}` : ''}.`
+    : `no asset class holds half of the portfolio: ${mix(ranked)}.`;
+  let out = against + (against === '' ? lead.charAt(0).toUpperCase() + lead.slice(1) : lead);
   const caps = equity ? equity.marketCap.rows.filter((r) => shown(r.pct.display) !== null) : [];
   if (caps.length > 0 && caps.length === (equity?.marketCap.rows.length ?? 0)) {
     // The look-through's figures are not in C-08's table, so their markers are said in words, once, not beside each figure.
     const marks = new Set(caps.flatMap((r) => (r.pct.display.marker ? [r.pct.display.marker] : [])));
-    out += ` Market-cap mix${markerWords(marks)}: ${caps.map((r) => `${capName(r.label)} ${r.pct.display.text}`).join(', ')}.`;
+    out += ` Within the equity${markerWords(marks)}, ${list(caps.map((r, i) => `${capName(r.label)} ${i === 0 ? 'are ' : ''}${r.pct.display.text}`))}.`;
   }
   return out;
 }
@@ -82,38 +93,36 @@ export function amcInsight(amc: Pick<AmcConcentration, 'notGiven' | 'capPct'>, v
   const ngPct = ng ? shown(ng.pct.display) : null;
   if ((ng && ngPct === null) || houses.some((h) => shown(h.pct.display) === null)) return null;
   const above = houses.filter((h) => h.capStatus === 'above');
+  const one = above.length === 1;
   if (above.length > 0) {
-    const names = above.map((h) => `${h.name} (${shown(h.pct.display)})`).join(', ');
-    return `${names} ${above.length > 1 ? 'breach' : 'breaches'} the ${cap} per-AMC cap.`
-      + (mode === 'RB' ? ' Trimming toward the cap reduces house-level concentration.' : '')
-      + (ng ? ` AMC not given: ${ngPct} of the mutual-fund book (${ngN}) has no AMC.` : '');
+    return `${list(above.map((h) => `${h.name} (${shown(h.pct.display)})`))} ${one ? 'is' : 'are each'} above the ${cap} cap for one fund house.`
+      + (mode === 'RB' ? ` New money placed with other houses would bring ${one ? 'it' : 'them'} down without a forced exit.` : '')
+      + (ng ? ` A further ${ngPct} of the mutual fund book (${ngN}) names no fund house.` : '');
   }
   const mx = houses[0] ?? null;
-  if (!ng) return mx ? `AMC exposure is well diversified. The largest fund house is ${mx.name} at ${shown(mx.pct.display)}, within the ${cap} per-AMC cap.` : null;
   if (!mx) {
-    return `${ng.holdingCount > 1 ? `None of the ${ng.holdingCount} mutual-fund holdings has an AMC` : 'The only mutual-fund holding has no AMC'} (AMC not given, ${ngPct} of the mutual-fund book), so concentration by fund house cannot be assessed.`;
+    return ng ? `${ng.holdingCount > 1 ? `None of the ${ng.holdingCount} mutual fund holdings names` : 'The only mutual fund holding does not name'} its fund house (${ngPct} of the mutual fund book), so concentration by house cannot be assessed.` : null;
   }
-  if (amc.notGiven?.capSafe === true) {
-    return `AMC exposure is well diversified. The largest fund house is ${mx.name} at ${shown(mx.pct.display)}, within the ${cap} per-AMC cap even if it held all ${ngPct} of the mutual-fund book that has no AMC (${ngN}).`;
-  }
-  return `The largest named fund house is ${mx.name} at ${shown(mx.pct.display)}, within the ${cap} per-AMC cap. AMC not given: ${ngPct} (${ngN}) has no AMC, so diversification across fund houses cannot be confirmed.`;
+  const safe = `No fund house is above the ${cap} cap. The largest, ${mx.name}, runs ${shown(mx.pct.display)} of the mutual fund book`;
+  if (!ng) return `${safe}.`;
+  if (amc.notGiven?.capSafe === true) return `${safe}, and would stay inside the cap even with all ${ngPct} of the book that names no house (${ngN}).`;
+  return `The largest named fund house, ${mx.name}, runs ${shown(mx.pct.display)} of the mutual fund book, inside the ${cap} cap. The house of a further ${ngPct} (${ngN}) is not known, so the spread across houses cannot be confirmed.`;
 }
 
 /** C-15 and section 4's equity: the largest ranked sector and the top-10 company share (live INS.equity). `firstSector` is
  * the engine's largest ranked sector key (ScopeLookthrough equity.sectorTop3.keys[0]), null when none is ranked. */
 export function equityInsight(vm: Pick<EquityVM, 'sectors' | 'topTen'>, firstSector: string | null): string | null {
   const row = firstSector === null ? null : vm.sectors.rows.find((r) => r.key === `lt.equity.sectors.${firstSector}`) ?? null;
-  const sector = row && shown(row.pct.display) !== null ? `${row.label} is the largest sector at ${shown(row.pct.display)} of equity; ` : '';
+  const sector = row && shown(row.pct.display) !== null ? `${row.label} is the largest sector, at ${shown(row.pct.display)} of the equity` : null;
   const top = vm.topTen.count > 0 ? shown(vm.topTen.figure.display) : null;
-  if (top === null) return sector === '' ? null : `${sector.slice(0, -2)}.`;
-  const lead = vm.topTen.count >= 10 ? 'the top 10 stocks' : vm.topTen.count === 1 ? 'the one stock ranked' : `the top ${vm.topTen.count} stocks`;
-  const s = `${sector}${lead} account${vm.topTen.count === 1 ? 's' : ''} for ${top} of the equity sleeve.`;
-  return s.charAt(0).toUpperCase() + s.slice(1);
+  if (top === null) return sector === null ? null : `${sector}.`;
+  const n = vm.topTen.count;
+  const stocks = n === 1 ? 'the one stock ranked is' : `the ${n >= 10 ? 'ten' : n} largest stocks are`;
+  return sector === null ? `${stocks.charAt(0).toUpperCase()}${stocks.slice(1)} ${top} of the equity.` : `${sector}, and ${stocks} ${top} of it.`;
 }
 
-/** C-17 and section 4's overlap: the highest pair of the matrix (live INS.overlap). */
-export function overlapInsight(vm: Pick<OverlapVM, 'matrix' | 'funds' | 'unavailable'>, mode: InsightMode): string | null {
-  if (vm.unavailable !== null || vm.matrix.fundIndexes.length < 2) return null;
+/** The pair of funds of the matrix that share most, with the figure as the matrix prints it; null when no pair shares anything. */
+export function highestPair(vm: Pick<OverlapVM, 'matrix' | 'funds'>): { a: string; b: string; text: string; v: number } | null {
   let best: { v: number; text: string; r: number; c: number } | null = null;
   vm.matrix.cells.forEach((row, r) => row.forEach((cell, c) => {
     if (c <= r || cell.kind !== 'pair' || !cell.figure || cell.figure.value.kind !== 'value') return;
@@ -121,7 +130,14 @@ export function overlapInsight(vm: Pick<OverlapVM, 'matrix' | 'funds' | 'unavail
     if (t !== null && cell.figure.value.v > (best?.v ?? 0)) best = { v: cell.figure.value.v, text: t, r, c };
   }));
   const b = best as { v: number; text: string; r: number; c: number } | null;
-  if (b === null) return 'No fund pair shows material overlap.';
   const label = (i: number): string => vm.funds.find((f) => f.index === vm.matrix.fundIndexes[i])?.label ?? '';
-  return `Highest overlap: ${label(b.r)} and ${label(b.c)} at ${b.text}.` + (mode === 'RB' ? ' Consolidating highly-overlapping schemes reduces duplication.' : '');
+  return b === null ? null : { a: label(b.r), b: label(b.c), text: b.text, v: b.v };
+}
+
+/** C-17 and section 4's overlap: the highest pair of the matrix (live INS.overlap). */
+export function overlapInsight(vm: Pick<OverlapVM, 'matrix' | 'funds' | 'unavailable'>, mode: InsightMode): string | null {
+  if (vm.unavailable !== null || vm.matrix.fundIndexes.length < 2) return null;
+  const b = highestPair(vm);
+  if (b === null) return 'No fund pair shows material overlap.';
+  return `Highest overlap: ${b.a} and ${b.b} at ${b.text}.` + (mode === 'RB' && b.v >= HALF ? ' Keeping one of the two would lose little variety.' : '');
 }

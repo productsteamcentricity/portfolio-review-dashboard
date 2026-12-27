@@ -41,6 +41,7 @@ export const BANNED: ReadonlyArray<readonly [string, RegExp]> = [
   ['a "Reading" label', /(?:^|\n)\s*Reading\s*(?:$|\n|:)/],
   ['"More notes in the slide notes"', /more notes in|slide notes/i],
   ['a pointer to what the deck lacks', /not in this deck|no Observations slide|this deck has no/i],
+  ['a pointer to what the review does not test', /not yet part of this review/i], // CR-0041, brief 3.6 and C4 (decision D332)
   ['a file name', /\b[\w-]+\.(?:xlsx?|xlsm|csv|json|pptx|pdf|zip)\b/i],
   ['"Family." as a scope label', /(?:^|[\n.]\s*)Family\.(?:\s|$)/],
   ['coverage diagnostics', /partial coverage|in named companies|sub-?scale|coverage of the look-?through|look-?through coverage/i],
