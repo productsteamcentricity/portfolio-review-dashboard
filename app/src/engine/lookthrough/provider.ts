@@ -41,7 +41,8 @@ import { bondKey } from './bond-name.ts';
 import { lookThroughKey, rekeyBlock } from '../match/rekey.ts';
 import { companyKey, isShareHolding, type MatchContext } from '../match/resolve-holdings.ts';
 import { holdingClass, nonMfRule } from '../match/product-class.ts';
-import { buildStockIndex, companyIdentity, isOverseasName, namesNoCompany, type StockIndex } from './company.ts';
+import { buildStockIndex, companyIdentity, isOverseasName, joinPartlyPaid, namesNoCompany, partlyPaidOf, type StockIndex } from './company.ts';
+import { bondIssuer } from './issuer-lines.ts';
 import { cashLineOf, hedgedPctOfRows, hybridSleeves, isArbitrageCategory, isHedgedScheme, netIntoCash, readNegativeRows, reduceMix, type NegativeCashRow } from './hybrid.ts';
 import { UPLOADED_RECORD_METHOD } from './client-uploads.ts'; // W-95: the method of an uploaded record's date, by its source
 
@@ -245,6 +246,7 @@ type DebtSleeve = NonNullable<HoldingLookthrough['debt']>;
 
 function companies(list: unknown, stocks: StockIndex): EquitySleeve['companies'] {
   const out: EquitySleeve['companies'] = [];
+  const partly: EquitySleeve['companies'] = [];
   if (!Array.isArray(list)) return out;
   for (const s of list as unknown[]) {
     const [name, weight, mcap] = (Array.isArray(s) ? s : []) as unknown[];
@@ -252,9 +254,11 @@ function companies(list: unknown, stocks: StockIndex): EquitySleeve['companies']
     const pct = num(weight);
     if (pct === null || namesNoCompany(label)) continue;
     const id = companyIdentity(label, stocks);
-    out.push({ key: id.key, label: id.label, pct, marketCap: typeof mcap === 'string' && mcap !== '' ? mcap : null });
+    const isPartly = partlyPaidOf(label) !== null; // its own market cap is the line's, not the company's
+    out.push({ key: id.key, label: id.label, pct, marketCap: !isPartly && typeof mcap === 'string' && mcap !== '' ? mcap : null });
+    if (isPartly) partly.push(out.at(-1)!);
   }
-  return out;
+  return joinPartlyPaid(out, partly); // CR-0040 (item 6): one stock
 }
 
 /** An equity record: its market-cap mix adds up to the share of the value that is equity exposure (100). */
@@ -346,14 +350,15 @@ export function lookthroughOf(h: Holding, ctx: LookthroughContext): HoldingLookt
     /* W-29 (condition 4): a blank label is a line of its own, never merged with the source's own "Others" */
     const text = (x: unknown, blank: string): string => (typeof x === 'string' && x.trim() !== '' ? oneSpace(x) : blank);
     const listed = ctx.stocks.get(key);
-    const id = listed ? { key: `isin:${listed.isin}`, label: listed.name } : companyIdentity(h.instrumentName, ctx.stocks);
+    const partly = partlyPaidOf(h.instrumentName) !== null; // CR-0040 (item 6)
+    const id = listed && !partly ? { key: `isin:${listed.isin}`, label: listed.name } : companyIdentity(h.instrumentName, ctx.stocks);
     out.provider = 'direct-equity';
     out.resolvedPct = RESOLVED('STOCK_INFO');
     out.sourceKey = key;
     out.asOn = ctx.sources.asOn.STOCK_INFO ?? noDate('the stock reference records no date');
     out.equity = {
       weightPct: 100, marketCap: [{ label: text(r[0], BLANK_MARKET_CAP), pct: 100 }], sectors: [{ label: text(r[1], BLANK_SECTOR), pct: 100 }],
-      companies: [{ key: id.key, label: id.label, pct: 100, marketCap: text(r[0], BLANK_MARKET_CAP) }], hedgedPct: 0,
+      companies: [{ key: id.key, label: id.label, pct: 100, marketCap: partly ? null : text(r[0], BLANK_MARKET_CAP) }], hedgedPct: 0,
     };
     return out;
   }
@@ -362,6 +367,8 @@ export function lookthroughOf(h: Holding, ctx: LookthroughContext): HoldingLookt
   if (cls.kind === 'other') {
     /* W-188 (D215): a bond held directly, named in the bonds file: its debt look-through, the whole value in debt */
     const bond = cls.productClass === 'BOND' ? bondRecordOf(h, ctx) : null;
+    /* CR-0040 (item 4): without a record its rating and sector are not known, but its name gives its issuer */
+    if (bond === null && cls.productClass === 'BOND') out.bondIssuer = bondIssuer(h.instrumentName);
     if (bond === null) return exclude('class-without-data', cls.label);
     out.expected = ['debt'];
     return readRecord(h, out, { block: 'DEBT_ANALYTICS', key: bond, uploaded: true, bonds: true }, ctx);

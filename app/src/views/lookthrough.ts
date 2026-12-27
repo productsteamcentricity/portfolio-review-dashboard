@@ -675,6 +675,9 @@ export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Debt
       : '';
     return { figure, label: debtAverageLabel(id === 'ytm' ? 'Yield to maturity' : 'Modified duration', a.hybridIncluded > 0), text, base: baseFig, basis: `${ctx.deck ? LT_DEBT_AVERAGE_BASIS_DECK : LT_DEBT_AVERAGE_BASIS} ${text} ${verb} the figure${part}.${rest}${out}` };
   };
+  /* CR-0040 (item 4) */
+  const direct = d.issuerBase.directBonds;
+  const hasDirect = direct.holdingIds.length > 0;
   return {
     unit: o.unit,
     ...base,
@@ -685,7 +688,9 @@ export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Debt
     ratingGroups: table(ctx, 'lt.debt.ratingGroups', d.ratingGroups, d.exposure, 'group'),
     ratings: table(ctx, 'lt.debt.ratings', d.ratings, d.exposure, 'rating', q47),
     sectors: table(ctx, 'lt.debt.sectors', d.sectors, d.exposure, 'sector', q47),
-    issuers: table(ctx, 'lt.debt.issuers', d.issuers, d.exposure, 'issuer', q47),
+    issuers: table(ctx, 'lt.debt.issuers', d.issuers, d.issuerBase.exposure, 'issuer', q47),
+    issuersOf: hasDirect ? 'the debt looked through and the bonds held directly' : 'the debt looked through',
+    directBonds: hasDirect ? `The issuer shares include ${plural(direct.holdingIds.length, 'bond', 'bonds')} held directly (${displayMoney(direct.cr, ctx.unit).text} ${unitName(ctx.unit)}): each share is of the debt looked through and ${direct.holdingIds.length === 1 ? 'that bond' : 'those bonds'} together.` : null,
     ytm: avg('ytm', d.ytm, 'pct'),
     modifiedDuration: avg('modifiedDuration', d.modifiedDuration, 'years'),
     asOn: debtAsOn(o.mfAsOn),

@@ -50,8 +50,36 @@ export function buildStockIndex(stockRet: Block | null): StockIndex {
   return out;
 }
 
+/** CR-0040 (item 6): how the sources mark a company's partly paid shares: the words "partly paid", with "rights issue" before
+ * them or not, to the end of the name, or the exchange symbol in brackets that ends in PP ("(TATASTEELPP)"). */
+const PARTLY_PAID_WORDS = /[\s\-\u2013\u2014(.]*(?:\brights\s+issue\s+)?\bpartly[\s-]*paid.*$/i;
+const PARTLY_PAID_SYMBOL = /[\s\-\u2013\u2014]*\([A-Z0-9&]{3,}PP\)[\s.]*$/;
+
+/** The company's own name on a line of its partly paid shares; null for any other line. A company's ordinary and partly paid
+ * shares are one stock. */
+export function partlyPaidOf(label: string): string | null {
+  const s = label.trim();
+  const m = PARTLY_PAID_WORDS.exec(s) ?? PARTLY_PAID_SYMBOL.exec(s);
+  if (!m) return null;
+  const company = s.slice(0, m.index).trim();
+  if (companyKey(company) === '') return null;
+  return /\b(?:ltd|co|corp|inc)$/i.test(company) ? `${company}.` : company;
+}
+
+/** One fund's company lines with the partly paid lines of a company joined to its ordinary line, in place. */
+export function joinPartlyPaid<T extends { key: string; pct: number }>(lines: T[], partly: readonly T[]): T[] {
+  for (const p of partly) {
+    const own = lines.find((x) => x !== p && x.key === p.key);
+    if (!own) continue;
+    own.pct += p.pct;
+    lines.splice(lines.indexOf(p), 1);
+  }
+  return lines;
+}
+
 /** The identity of a company line of a fund. */
-export function companyIdentity(label: string, stocks: StockIndex): CompanyIdentity {
+export function companyIdentity(line: string, stocks: StockIndex): CompanyIdentity {
+  const label = partlyPaidOf(line) ?? line;
   const k = companyKey(label);
   if (isOverseasName(label)) return { key: `name:${k} (overseas)`, label };
   const s = stocks.get(k);

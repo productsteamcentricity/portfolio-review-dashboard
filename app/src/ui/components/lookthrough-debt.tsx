@@ -115,8 +115,9 @@ export function DebtLookthrough({ vm, scopeLabel, shownNotes = [] }: { vm: DebtV
         <CoverageLine id="lt-debt-mix-coverage" coverage={vm.coverage} />
         <div class="group-cols">
           <DebtSeries id="lt-debt-sectors" caption="Sectors, shares of the debt looked through" t={vm.sectors} unit={unit} labelHead="Sector" />
-          <DebtSeries id="lt-debt-issuers" caption="Issuers, shares of the debt looked through" t={vm.issuers} unit={unit} labelHead="Issuer" />
+          <DebtSeries id="lt-debt-issuers" caption={`Issuers, shares of ${vm.issuersOf}`} t={vm.issuers} unit={unit} labelHead="Issuer" />
         </div>
+        {vm.directBonds ? <p class="muted" id="lt-debt-direct-bonds">{vm.directBonds}</p> : null}
       </Group>
 
       <Group id="group-lt-debt-holdings" title="Debt holdings included and left out">

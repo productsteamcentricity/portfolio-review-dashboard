@@ -3,6 +3,7 @@
 // every list in a stated order. Exposure is copied weight times value, never estimated: a line without a list is listed
 // with its value and reason, and counted out of the coverage.
 
+import { notAnIssuer } from '../engine/lookthrough/issuer-lines.ts';
 import type { DetailFacts, FundFact, HoldingFact, IpsFacts, IpsLimits, IpsRowFact, PortfolioFacts } from './facts.ts';
 import type { MissingFact } from './finding.ts';
 import { roundTo } from './language/format.ts';
@@ -32,7 +33,7 @@ export const exposureOf = (d: DetailFacts, l: ExpLine) => (l.fund ? d.funds[l.fu
 
 /** Non-issuer debt lines: cash, repo, current assets and the source's "Others" (company.ts namesNoCompany's rule), and
  * sovereign paper, which an issuer limit does not cover (counted apart). */
-const CASH_ISSUER = /treps|tri.?party|cblo|net\s*(?:receivable|current)|current\s*asset|reverse\s*repo|\brepo\b|^cash\b|cash\s*&|^others?$/i;
+/** CR-0040: the lines of an issuer list that are no issuer, by the one rule both dashboards read (sovereign paper is counted first). */
 export const SOVEREIGN = /government of india|\bgoi\b|treasury bill|t-?bill|g-?sec|state development loan|\bsdl\b|sovereign/i;
 
 export type CompanyExposure = {
@@ -113,8 +114,8 @@ export function exposures(facts: PortfolioFacts, d: DetailFacts): Exposures {
     for (const i of iss.v) {
       const cr = (debtCr * i.pct) / 100;
       if (!(i.pct > 0)) continue;
-      if (CASH_ISSUER.test(i.label.trim())) { out.cashCr += cr; continue; }
       if (SOVEREIGN.test(i.label)) { out.sovereignCr += cr; continue; }
+      if (notAnIssuer(i.label)) { out.cashCr += cr; continue; }
       const route = l.holding ? 'direct' : 'fund';
       add(issuers, i.key, i.label, route, l.key, i.pct, cr);
       add(companies, i.key, i.label, 'debt', l.key, clean((sl.v.debtPct * i.pct) / 100), cr);
