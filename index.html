@@ -5218,7 +5218,9 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     if (imp && imp.evidence){
       var e = imp.evidence, gains = [];
       if (e.weightBefore != null && it.action !== "Retain")
-        gains.push("weight " + e.weightBefore.toFixed(2) + "% → " + Number(e.weightAfter).toFixed(2) + "%");
+        /* KI-588: the head's target after a partial cut, nothing after an exit (it redeems the whole holding) */
+        gains.push("weight " + e.weightBefore.toFixed(2) + "% → " + 
+          aiaR2(it.action === "Partial Rebalance" && it.targetWt != null ? it.targetWt : 0).toFixed(2) + "%");
       /* CR-0046: less the amount the plan cuts, over the mutual fund book (the base of a house's share) */
       var cut = it.action === "Partial Rebalance" && it.targetWt != null ? it.h.cmvCr - it.targetWt / 100 * total : it.release;
       if (e.amcBefore != null && it.action !== "Retain" && aboveHouseCap(e.amcBefore))
