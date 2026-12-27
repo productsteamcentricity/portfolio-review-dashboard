@@ -35,7 +35,10 @@ medians of the sheets that file funds of funds.
 
 The Fund Score line states the rank on file, where there is one, and that the score is built for active funds and gives no verdict. A
 fund of funds that holds index funds or ETFs is named as that in every sentence that counts what is left out. The released total falls
-by the cuts that are no longer made; the destinations of the other cuts follow the same rules as before. The plan has no rule for an
+by the cuts that are no longer made; the destinations of the other cuts follow the same rules as before. A purchase can disappear: where
+the money left for a new fund falls under the 2% floor for a new position, it stays unplaced. In the 13 test books read family by family
+every fund bought before is still bought; for one client of one book taken alone, a Value fund is no longer bought and the unplaced money
+rises, on both dashboards. The plan has no rule for an
 index fund that tracks badly, and an overlap alone cuts none.
 
 The MF Analysis calls such a fund of funds "a fund of funds that holds index funds or ETFs" too, not an index fund or ETF.
@@ -55,6 +58,8 @@ The MF Analysis calls such a fund of funds "a fund of funds that holds index fun
 - The synthetic sample book holds a gold ETF fund of funds, which is no longer ranked: `tests/exports/pptx/c24-fund-irr.test.ts` (one
   laggard, and the footnote's words) and `tests/unit/views/base-contributions.test.ts`. Re-pinned, each compared with main: one deck of
   the 20 deck-scan families (F14-gold-and-cash, by that footnote alone) and the methodology slide of the CIO pages.
+- The deck's commentary (CR-0041) on a book that holds such funds: none is named as behind its benchmark, and every observation passes
+  the commentary's own checks; in the parity file above. No sentence of CR-0041's eight test decks moves.
 
 ## Changes
 

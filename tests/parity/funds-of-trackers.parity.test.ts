@@ -7,10 +7,13 @@ import { before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { isIndexFund } from '../../app/src/engine/returns/own-index.ts';
+import { fundName } from '../../app/src/insights/language/format.ts';
 import { isFundOfFundsName } from '../../app/src/engine/lookthrough/index-proxy.ts';
 import { loadLegacyHost } from '../fixtures/make-books.ts';
-import { OMNI, THIN_ETF, THIN_OVER, THIN_UNDER, TRACKERS, TRACKER_FOFS, thinInput, trackerInput } from '../fixtures/tracker-book.ts';
+import { OMNI, THIN_ETF, THIN_OVER, THIN_UNDER, TRACKERS, TRACKER_FOFS, thinInput, trackerBook, trackerInput } from '../fixtures/tracker-book.ts';
 import { secondInput } from '../fixtures/deck-data-book-2.ts';
+import { deckOfBook } from '../helpers/deck-books-run.ts';
+import { observationFaults } from '../helpers/varied-books.ts';
 import { liveAia, liveRanks, newAia } from '../helpers/ai-analyst.ts';
 import { bookLines, deckLines } from '../helpers/metric-statements.ts';
 import { aiaCards } from '../../app/src/views/ai-analyst-vm.ts';
@@ -89,7 +92,9 @@ describe('the seeded book (A and B)', () => {
         const own = rows.filter((t) => t.split(' | ').some((c) => c.replace(/^Funds: /, '').startsWith(n)) && !/reads|read as/.test(t));
         assert.ok(own.length > 0 && own.every((t) => /Strategic allocation/.test(t)), `${s} ${n}: ${own[0]}`);
       }
-      assert.ok(texts[s].some((t) => /in index funds and in funds of funds that hold them is a Strategic allocation and is not judged against peers/.test(t)), s);
+      // the new deck (CR-0041) says it on Fund Quality and Risk, in the count of the funds' standing
+      const role = s === 'live' ? /in index funds and in funds of funds that hold them is a Strategic allocation and is not judged against peers/ : /are index funds, or funds of funds that hold them, held for their role/;
+      assert.ok(texts[s].some((t) => role.test(t)), s);
       for (const t of texts[s]) assert.doesNotMatch(t, /(?:Quantum Nifty 50 ETF FOF|Motilal Oswal Nasdaq 100 FOF)[^.|]* reads? [^.]*(?:underperformer|Insufficient)/, s);
     }
   });
@@ -178,5 +183,17 @@ describe('an index fund or ETF is never cut on a score alone (B)', () => {
       }
     }
     for (const s of SIDES) assert.ok(seen[s] > 8 && thin[s] > 0, `${s}: ${seen[s]} read, ${thin[s]} under a composite of 70`);
+  });
+});
+
+describe('the deck\'s commentary (CR-0041) on a book that holds such funds', () => {
+  test('none is named as behind its benchmark, and every observation passes the commentary\'s own checks', async () => {
+    const book = trackerBook();
+    const d = await deckOfBook({ id: 'trackers' as never, title: 'funds that hold index funds', holdings: book.length, members: 2, distributors: 1, book }, { channel: 'release', toggles: true });
+    const lines = d.inv.slides.flatMap((s, i) => (d.ofSlide[i] === 'C-07' || d.ofSlide[i] === 'C-44' ? s.shapes.flatMap((x) => x.text.split('\n')) : []));
+    const judged = lines.filter((t) => /Furthest behind|not yet paid|trailed/.test(t));
+    assert.ok(judged.length > 0);
+    for (const t of judged) for (const n of TRACKERS) assert.ok(!t.includes(fundName(n)), `${n}: ${t}`);
+    assert.deepEqual(observationFaults(d).bad, []);
   });
 });

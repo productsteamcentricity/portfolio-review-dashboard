@@ -52,7 +52,7 @@ const PINS: Readonly<Record<string, string>> = {
   lookthrough: '7fc2fdbbf3c08ea1dc8114efb545614988a17dd3338601c420f9d1d33045760a',
   liquidity: '324b112e85c03a0774dfc3629a96bc99cdb89a77455aef331d774013de5b81c8',
   points: '638ffffd97f2aa46864dbd9d569e240be91ca823af594eaf12685415e6615161',
-  // CR-0044: re-pinned from the printed value; the page reads this book's three funds of funds that hold index funds or ETFs as index funds are read
+  // CR-0044: re-pinned from the printed value; one fund of funds of this book that holds index funds is read as an index fund, so it leaves the funds without enough history
   methodology: '1caf3b199f098ce8110ecf0420e5551a138e3881b211ae0c8ebcba896e81486c',
 };
 
