@@ -376,13 +376,20 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // is as before the merge (C-45's share has two decimals, C-21's title follows CR-0037 with one client) and every other slide is main's, compared slide by slide.
 // CR-0039, merge of main feb5b168 (CR-0038): re-pinned from the printed values; the decks carry both batches: the table slides as before
 // the merge but for C-45's sentences on its pairs and its matrix, every other slide main's, compared slide by slide.
+// CR-0042 (W-265, layout faults seen in PowerPoint): re-pinned from the printed values. The decks move by the slides C-08 to C-11 and C-15
+// to C-18 (layout and words) and, where every slide is ticked, by the second title page C-02, now in no deck; the workbooks by the Audit
+// Log line that carries the deck's size, digest and slides. Compared part by part with main feb5b168 on the deck-scan families and the
+// two-families fixture: every other slide is equal once its number is set aside; no figure and no section 4 (vm) digest moves.
+// Round 2 of CR-0042 moves them again by the footnote of C-11 and the colours of C-16's chart alone (compared part by part with round 1).
+// CR-0042, merge of main 2a0e2939 (CR-0036, CR-0039): re-pinned from the printed values; every slide but C-08 to C-11 and C-15 to C-18 is main's,
+// compared part by part on the deck-scan families; the figures are main's and no section 4 (vm) digest moves.
 /** CR-0039 added ReturnsScopeVM.notRankedText and laggardsNotRankedText, the slide's sentences, to the view-model; the digests are of what was there before it. */
 const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedText' || k === 'laggardsNotRankedText' ? undefined : v);
 // CR-0041 re-took the digests that moved: the words of the commentary slides, of the workbook's Portfolio Observations and Observations
 // sheets and of the cost note. No figure moved.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: 'c504323f4fd1646ede74af847e5ba155518e33738f90cda0b8326f470189704d', book: 'd9b06f43da4fedce856d0adaf9f05d9f5d5ba769a9bf9140566c36e291872d87', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
-  ZULU: { deck: 'bbf5ca88e8516f719b687cf2a488fba50195436bfe36907a71937402ea16bdef', book: '882e46b3ff3afcd474bf664bc14b8e40b4db53d2342f45f284fe45e1dc0f7c87', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
+  Z2: { deck: '984ef4ae63975d13baaabc98a557fc150f9b42c82995ac24c769ba241963b4bd', book: '69374175f210c639c25ae00f99fc7d48ba94d997a4bf23abcbc61c6d7901cb30', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
+  ZULU: { deck: 'e217e161262eb0f4c8b579e2ba91ba0ac14f4ffe2f1fde59263cb0a4775ba9b0', book: 'e10b268826108b6b49b91cf805a71df518ece58830419a582be1f761316e9817', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

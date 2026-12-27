@@ -132,7 +132,7 @@ describe('C-10 the hand example, cell by cell', () => {
     assert.deepEqual(s.tables[0]!.rows.map((r) => r.cells.map((c) => c.text)), [
       ['Asset Class (₹ Crore)', 'East', 'West', 'Total'],
       ['Equity', '4.50', '-', '4.50'], ['Mutual Funds', '4.50', '-', '4.50'], ['Debt', '1.00', '4.00', '5.00'], ['Mutual Funds', '1.00', '4.00', '5.00'],
-      ['Hybrid', '-', '0.50', '0.50'], ['Mutual Funds', '-', '0.50', '0.50'], ['Grand Total', '5.50', '4.50', '10.00'], ['% of total CMV', '55.00%', '45.00%', ''],
+      ['Hybrid', '-', '0.50', '0.50'], ['Mutual Funds', '-', '0.50', '0.50'], ['Grand Total', '5.50', '4.50', '10.00'], ['% of total CMV', '55.00%', '45.00%', '100.00%'],
     ]);
     const byKey = new Map([...m.rows.flatMap((r) => [...r.cells, r.total]).map((f) => [f.key, holdingText(f)] as const), ...m.columns.map((c) => [c.share.key, c.share.display.text] as const)]);
     assert.ok(result.figures.length > 0);
@@ -148,7 +148,7 @@ describe('C-10 the hand example, cell by cell', () => {
     assert.deepEqual(d.series.map((x) => x.name), ['Equity', 'Debt', 'Hybrid']);
     assert.deepEqual(d.series[0]!.categories, ['East', 'West']);
     assert.deepEqual(d.series.map((x) => x.labels.map((l) => (l.deleted ? null : l.text))), [['81.82%', null], ['18.18%', '88.89%'], [null, '11.11%']]);
-    assert.equal(footOf(s), 'Portfolio as on 30 Sep 2026. 2 distributors.');
+    assert.equal(footOf(s), 'Portfolio as on 30 Sep 2026.');
     // Two charts in one deck (C-09 then C-10): distinct chart parts and embedded workbooks.
     const pptx = new lib.PptxGenJS() as PptxPresentation;
     pptx.layout = 'LAYOUT_WIDE';
@@ -180,7 +180,7 @@ describe('C-10 holdings that name no distributor, left out of the chart, roundin
     const s = inv.slides[0]!;
     assert.deepEqual(s.tables[0]!.rows[0]!.cells.map((c) => c.text), ['Asset Class (₹ Crore)', ...m.columns.map((c) => c.label), 'Total']);
     assert.deepEqual(chartDetail(s.charts[0]!.xml).series[0]!.categories, m.columns.map((c) => c.label));
-    assert.ok(footOf(s).includes('2 distributors, and 1 holding with no distributor.'), footOf(s));
+    assert.ok(footOf(s).endsWith('2026. 1 holding with no distributor.'), footOf(s));
   });
 
   test('a negative part and a zero column: in the table, out of the chart, named with "Distributors ..." (D49 a)', async () => {
@@ -234,7 +234,7 @@ describe('D49 (e) and code review F2 in the shared builder (C-10 and C-09)', () 
     const short = run([row('Alpha', 'Equity', 1.0, { dist: 'P' }), row('Alpha', 'Debt', -0.2, { dist: 'P' }), row('Beta', 'Equity', 1.0, { dist: 'Q' }), row('Beta', 'Hybrid', -0.1, { dist: 'Q' })], 'c10-allout-short');
     const b = (await deck(short.vm, 0)).inv.slides[0]!;
     assert.equal(b.shapes.find((x) => x.name === N.chartEmpty)!.text, 'Chart not drawn.');
-    assert.equal(footOf(b), 'Portfolio as on 30 Sep 2026. Distributors with a market value of 0 or less, or with a negative part, are left out of the chart: Q, P. 2 distributors.');
+    assert.equal(footOf(b), 'Portfolio as on 30 Sep 2026. Distributors with a market value of 0 or less, or with a negative part, are left out of the chart: Q, P.');
     assert.equal(b.notes, '');
   });
 });

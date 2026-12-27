@@ -7,12 +7,12 @@
 // Included when the scope's book has at least one house row. Every figure is the view-model's; nothing is computed here.
 
 import type { AmcVM } from '../../../views/overlap-vm.ts';
-import { unitName } from '../../../views/format.ts';
 import type { PptxPresentation } from '../pptxgen-types.ts';
 import { chromeSlide, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import type { BarLabels, BarRepair, ChartLabels } from '../postprocess.ts';
+import { deckUnitName } from '../deck-format.ts';
 import { deckFootnote, plainFigure, plainInsight, plainNote, staleSentence } from '../deck-notes.ts';
 import { FIT, fitChart } from '../fit.ts';
 import { addChartPanel, addInsightLine, addNativeChart, insightLineHeight } from '../native-objects.ts';
@@ -67,7 +67,7 @@ export function renderC11(pptx: PptxPresentation, source: AmcVM, opts: C11Option
   const each = Math.ceil(bars.length / pages);
   const above = vm.rows.filter((r) => r.capStatus === 'above');
   const foot = deckFootnote([
-    'Weights normalised to the Mutual Fund book (100%).',
+    bookSentence(vm),
     tested ? `Per-AMC cap = ${vm.cap.text as string}; ${above.length > 0 ? 'breaches shown in red' : 'no fund house is above it'}.` : null,
     opts.asOnText ? `Portfolio as on ${opts.asOnText}.` : null,
     unknown.length > 0 ? `Not drawn, no share known: ${unknown.map((r) => r.name).join(', ')}.` : null,
@@ -97,14 +97,20 @@ export function renderC11(pptx: PptxPresentation, source: AmcVM, opts: C11Option
   return { pages, overflowNotes: foot.dropped, figures, charts, footnotes: Array.from({ length: pages }, () => foot.text), insight: insight ? { page: pages } : null };
 }
 
-/** What the book leaves out, by count: the mutual-fund rows of negative value and the holdings that are no mutual fund. */
-export function bookEdges(vm: AmcVM): string[] {
-  const out: string[] = [];
-  const n = vm.excluded.length;
-  if (n > 0) out.push(`${n} mutual fund ${n === 1 ? 'holding' : 'holdings'} of negative value ${n === 1 ? 'is' : 'are'} left out of every share.`);
+/** What the shares are of, and the holdings that are no mutual fund, by count and amount (CR-0042: one sentence). */
+export function bookSentence(vm: AmcVM): string {
+  const of = 'Weights normalised to the Mutual Fund book (100%)';
   const k = vm.outsideBook.holdingCount;
-  if (k > 0) out.push(`Not a mutual fund, in no share: ${k} ${k === 1 ? 'holding' : 'holdings'}, ${plainFigure(vm.outsideBook.cmv)} ${unitName(vm.meta.unit)}.`);
-  return out;
+  if (k === 0) return `${of}.`;
+  const cmv = plainFigure(vm.outsideBook.cmv);
+  const amount = vm.outsideBook.cmv.value.kind === 'value' ? `, ${cmv.startsWith('-') ? '-' : ''}${deckUnitName(vm.meta.unit).replace(' ', () => cmv.replace('-', () => '') + ' ')},` : '';
+  return `${of}; ${k} ${k === 1 ? 'holding that is not a mutual fund' : 'holdings that are not mutual funds'}${amount} ${k === 1 ? 'is' : 'are'} not in it.`;
+}
+
+/** The mutual-fund rows of negative value, by count. */
+export function bookEdges(vm: AmcVM): string[] {
+  const n = vm.excluded.length;
+  return n === 0 ? [] : [`${n} mutual fund ${n === 1 ? 'holding' : 'holdings'} of negative value ${n === 1 ? 'is' : 'are'} left out of every share.`];
 }
 
 export function c11Renderer(vm: AmcVM, scopeLabel: string, asOnText: string | null, measure: Measure, insight: string | null = null): ContentRenderer {

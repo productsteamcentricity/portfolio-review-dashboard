@@ -132,7 +132,7 @@ describe('W-166: every deck the app makes', () => {
     for (const key of scopes) {
       assert.ok(key);
       store.dispatch({ type: 'scope-picked', key });
-      for (const id of ['C-01', 'C-02', 'C-07', 'C-09', 'C-10', 'C-11', 'C-13', 'C-24', 'C-22', 'C-06']) store.dispatch({ type: 'deck-pick', id, on: false });
+      for (const id of ['C-01', 'C-07', 'C-09', 'C-10', 'C-11', 'C-13', 'C-24', 'C-22', 'C-06']) store.dispatch({ type: 'deck-pick', id, on: false });
       store.dispatch({ type: 'deck-pick', id: 'C-08', on: true });
       for (const download of [{ kind: 'full' as const }, { kind: 'picked' as const }, { kind: 'section' as const, sectionId: 'portfolio-overview' }]) {
         const out = await store.exportFrameDeck(download);

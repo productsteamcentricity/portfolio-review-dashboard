@@ -44,6 +44,9 @@ export function c18Sentences(notes: readonly string[]): string[] {
   return notes.map((s) => s.replace(/^\*/, () => '').replace(/(^|\. )As on (?=\d)/, (_m, a: string) => `${a}Portfolio as on `).replace(/ Risk ratios as on .*$/, () => '')).filter((s) => !/risk ratios?|rolling/i.test(s));
 }
 
+/** CR-0042: an amount whose unit the column's header already names ("(\u20b9 Lakh)"). */
+const inHeader = (t: string, unit: string): boolean => new RegExp(`^-?\u20b9.* ${unit.endsWith('Crore') ? 'Cr' : 'L'}$`).test(t);
+
 export function renderC18(pptx: PptxPresentation, source: C18VM, opts: { logo: Logo | null; measure: Measure; previewMarker: string | null }): C18Result {
   const vm = xmlSafeCopy(source);
   const { measure } = opts;
@@ -51,7 +54,7 @@ export function renderC18(pptx: PptxPresentation, source: C18VM, opts: { logo: L
   const unit = deckUnitName(/^Cr/.test(vm.chart.unit) ? 'crore' : 'lakh');
   const plain = (cells: readonly string[]): string[] => cells.map((t) => (t === MISSING_MARKER ? DECK_EMPTY.unknown : t));
   type R = { cells: string[]; total: boolean; band: boolean };
-  const rows: R[] = [...vm.rows.map((cells, i) => ({ cells: plain(cells), total: false, band: i % 2 === 1 })), { cells: plain(vm.total), total: true, band: false }];
+  const rows: R[] = [...vm.rows.map((cells, i) => ({ cells: plain(cells), total: false, band: i % 2 === 1 })), { cells: plain(vm.total).map((t) => (inHeader(t, unit) ? t.replace(/\u20b9| (?:L|Cr)$/g, () => '') : t)), total: true, band: false }];
   const header = vm.cols.map((c) => headerUnit(c, unit));
   const fit = fitTable<R>({ box: L.table, header, rows, cells: (r) => ({ texts: r.cells, bold: r.total }), wrap: [0], shares: L.shares, dense: true, measure, kinds: { isTotal: (r) => r.total, isGroupHeader: () => false, totalOnce: true } });
   const foot = deckFootnote(c18Sentences(vm.notes), measure);
@@ -61,7 +64,7 @@ export function renderC18(pptx: PptxPresentation, source: C18VM, opts: { logo: L
   fit.pages.forEach((page, p) => {
     const slide = chromeSlide(pptx, { title: vm.title, page: p + 1, pages, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
     if (p === 0) {
-      addKpiStrip(slide, { ...L.kpis, h: KPI_STRIP_LAYOUT.h }, vm.kpis.map((k) => ({ value: k.text === MISSING_MARKER ? DECK_EMPTY.unknown : k.text, label: k.label })), C18_ID);
+      addKpiStrip(slide, { ...L.kpis, h: KPI_STRIP_LAYOUT.h }, vm.kpis.map((k) => ({ value: k.text === MISSING_MARKER ? DECK_EMPTY.unknown : k.text, label: k.label })), C18_ID, true);
       vm.kpis.forEach((k) => figures.push({ page: 1, cell: `kpi:${k.id}`, text: k.text }));
       addChartPanel(slide, L.panel, 'outlined', C18_NAMES.panel, `CMV by category (${unit})`);
       if (vm.chart.values.length > 0) {

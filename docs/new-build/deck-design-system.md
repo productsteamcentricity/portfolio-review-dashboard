@@ -21,6 +21,8 @@ The rows of C-08 to C-11 and C-15 to C-18 below are replaced, for the deck, by
 The cover, dividers, Market Update slides, disclaimer and closing slide are those of
 [CR-0037](../change-requests/CR-0037-deck-cover-names-profile.md).
 The table slides C-12, C-19 to C-25 and C-45: [CR-0039](../change-requests/CR-0039-deck-table-slides.md) holds, also over sections 4 and 5.
+Since 27 Dec 2026 [CR-0042](../change-requests/CR-0042-deck-visual-fixes.md) sets the doughnut's labels, the sector bars' axis, the overlap
+colours and the shares in the allocation tables, and C-02 is in no deck.
 
 ## 1. Canvas and chrome
 
@@ -70,7 +72,7 @@ No object may extend below the footnote line (y 495 pt) or outside x 13 to 947 p
 | `commodity` | `#808080` | Commodity |
 | Text greys | `#222222` body, `#555555` KPI label, `#6B6B6B` footnote, `#777777` sub-label | |
 | Rating ramp | `#8C6B43`, `#BD9568`, `#C9A876`, `#DCC4A5`, `#BFBFBF`, `#D9D9D9`, `#E5DACB` | rating detail and other ordered categories |
-| Overlap heat | `#F2E9DC` under 15%, `#DCC4A5` from 15% to under 35%, `#C49A66` from 35% to under 50%, `#A87B45` 50% and above, diagonal `#B98C5A` on white; the 35% and 50% boundaries are the overlapping and very-high pair thresholds of D-030 (the legacy bands were 15/30/50) | C-17 (native table, white ground) |
+| Overlap heat | `#F2E9DC` under 15%, `#DCC4A5` from 15% to under 35%, `#C49A66` from 35% to under 50%, `#8C6A43` 50% and above, diagonal grey `#BFBFBF` (both since CR-0042); the 35% and 50% boundaries are the overlapping and very-high pair thresholds of D-030 (the legacy bands were 15/30/50) | C-17 (native table, white ground) |
 
 **Fixed category colours** (chosen by category name, never by position; the legacy pie assigned by position, so Debt
 and Hybrid swapped colours between slides [DA §2.7]): Equity `tan`, Hybrid `grey75`, Debt `gold`, Commodity
@@ -164,8 +166,8 @@ footnote content. "Deck A" gives the reference slide; "Legacy" the exporter grou
 | Id | Component | Purpose and layout | Variants | Inclusion | Deck A | Legacy |
 |---|---|---|---|---|---|---|
 | C-01 | `cover` | Brand cover photo (supplied artwork, no client data) | none | full deck (Q-32) | 1 | none |
-| C-02 | `title` | Report type, family label, review date; native shapes (grey circle, gold ring, black rule and band); logo lower right | RO / RB report name | full deck | 2 | none |
-| C-03 | `section-divider` | Native divider with editable title and the live divider's artwork as shapes; logo lower right on the black band, y 475 to 540 (D207; the same band on C-02 and C-06) | per section | only when the section has at least one slide; never two in a row; none in single-section downloads (Q-40) | 20, 24, 25, 34 | dividers (images) |
+| C-02 | `title` | In no deck since CR-0042; was: report type, family label, review date; native shapes (grey circle, gold ring, black rule and band); logo lower right | RO / RB report name | full deck | 2 | none |
+| C-03 | `section-divider` | Native divider with editable title and the live divider's artwork as shapes; logo lower right on the black band, y 475 to 540 (D207; the same band on C-06) | per section | only when the section has at least one slide; never two in a row; none in single-section downloads (Q-40) | 20, 24, 25, 34 | dividers (images) |
 | C-04 | `market-update` | Monthly market pages from the folder, in folder order, analyst may exclude | images (v1) or native (Q-38) | first section after the title | 35-39 | Market Update images |
 | C-05 | `disclaimer` | Approved disclaimer text, native, 14 pt, centred in a thin frame as on the live slide (D207), standard chrome | none | every full and picker deck (Q-40) | 40 | image |
 | C-06 | `closing` | Thank-you slide: the live slide's photograph at the left, native text, logo lower right (D207) | none | full deck | 41 | image |
@@ -248,7 +250,7 @@ footnote content. "Deck A" gives the reference slide; "Legacy" the exporter grou
 Order recommended in Q-32; each line lists components in order. A section appears only with content; its divider
 (C-03) only then.
 
-1. Opening: C-01 cover, C-02 title.
+1. Opening: C-01 cover.
 2. Market update: C-03, C-04.
 3. Review Snapshot: C-07 (RO or RB).
 4. Portfolio overview: C-03, C-08, C-09, C-10, C-11, C-12.

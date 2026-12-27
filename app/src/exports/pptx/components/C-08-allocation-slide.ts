@@ -228,7 +228,7 @@ export function renderC08(
         const k = kpiOf(vm, id);
         figures.push({ key: k.figure.key, page, cell: `kpi:${id}` });
         return { value: deckValue(k.figure.value, (v) => deckMoney(v, unit)), label: k.label.replace(/ \((?:Cr\.?|L)\)$/, () => ''), negative: k.figure.display.negative };
-      }), C08_ID);
+      }), C08_ID, true);
     }
     const tableY = first ? L.tableY : L.continuedY;
     addHeading(slide, { x: L.left.x, y: tableY - HEADING_H - 6, w: L.left.w, h: HEADING_H }, first ? L.heading.text : L.heading.continued, C08_NAMES.sectionLabel);

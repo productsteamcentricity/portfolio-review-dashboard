@@ -74,10 +74,10 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // layout and every other slide is main's, compared slide by slide.
 // CR-0041 re-took the digests that moved: the words of the commentary slides, of the workbook's Portfolio Observations and Observations
 // sheets and of the cost note. No figure moved.
-const BEFORE_DECKS = '79d1e53f7dfd081f8bad173cc78234f66c74176725fb38cdbd7547bc2a9106a0';
+const BEFORE_DECKS = '10dd5456455bed93bb145aad68e86683979289705e74a57c484fd725daff70de';
 const BEFORE_TWO = [
-  'pptx bbf5ca88e8516f719b687cf2a488fba50195436bfe36907a71937402ea16bdef xlsx 9d1528d6be67c2c8589b81e21ee2a1bf56c208e6b05991316a35dda1fff9c4e5',
-  'pptx f2c0a6a5167522e46bfb60ca588bb08aa92d5c3d5e1320b354afd908d0e0fff4 xlsx 7369553997ddc01ddd2ca38568ed8ca8512516173331db9806aa64c19a9d076f',
+  'pptx e217e161262eb0f4c8b579e2ba91ba0ac14f4ffe2f1fde59263cb0a4775ba9b0 xlsx a1a184c356b6e4d603812049dc8f5278bd757ed89eab0f2faab9f79c3373d284',
+  'pptx 5a6b9a1d428e1bd9bd43cd7b2333a647440197650f92850e43ab79dd4e9cb3a7 xlsx dbd60a60155d9dd31197aded9b93f63b5853cfb135eaed923321fa6fb4f30823',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */

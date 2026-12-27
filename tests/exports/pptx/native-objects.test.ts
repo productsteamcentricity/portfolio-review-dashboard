@@ -9,7 +9,7 @@ import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
 import { chartDetail, slideInventory, type Slide } from '../../helpers/slide-inventory.ts';
 import { faultLines, packageFaults, readPackage } from '../../helpers/pptx-package.ts';
 import { orderFaults } from '../../helpers/bar-chart-checks.ts';
-import { addChartPanel, addHeading, addInsightLine, addKpiStrip, addNativeChart, CHART_PALETTE, insightLineHeight, type NativeChartSpec } from '../../../app/src/exports/pptx/native-objects.ts';
+import { addChartPanel, addHeading, addInsightLine, addKpiStrip, addNativeChart, CHART_OTHERS, CHART_PALETTE, insightLineHeight, paletteColour, type NativeChartSpec } from '../../../app/src/exports/pptx/native-objects.ts';
 import { postprocessDeck, type PostprocessSpec } from '../../../app/src/exports/pptx/postprocess.ts';
 import { colour, contrastRatio, FONT } from '../../../app/src/exports/pptx/chrome.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
@@ -85,13 +85,20 @@ test('doughnut: shares on the ring, no label position (PowerPoint allows none th
   assert.match(c.xml, /<c:doughnutChart>/);
   assert.doesNotMatch(c.xml, /<c:dLblPos/);
   assert.deepEqual(c.labels.map((l) => l.text), ['71.50%', '24.20%', 'Three 4.30%'], 'a small part is named outside the ring');
-  assert.match(c.xml, /<c:showLeaderLines val="1"\/><c:leaderLines>/);
+  // CR-0042: PowerPoint draws them through the labels' first letters and leaves some out
+  assert.match(c.xml, /<c:showLeaderLines val="0"\/><\/c:dLbls>/);
+  assert.doesNotMatch(c.xml, /<c:leaderLines>/);
   assert.ok(c.legend);
 });
 
 /** The labels moved by hand: each one's place in its own chart, in points from its natural one. */
 const offsets = (xml: string): Array<{ idx: number; x: number; y: number }> =>
   [...xml.matchAll(/<c:dLbl><c:idx val="(\d+)"\/><c:layout><c:manualLayout><c:x val="([-\d.]+)"\/><c:y val="([-\d.]+)"\/>/g)].map((m) => ({ idx: Number(m[1]), x: Number(m[2]) * BOX.w, y: Number(m[3]) * BOX.h }));
+
+test('CR-0042: no two places of the palette share a colour, nor the one of the gathered parts', () => {
+  const all = Array.from({ length: 40 }, (_x, i) => paletteColour(i));
+  assert.equal(new Set([...all, colour(CHART_OTHERS)]).size, 41);
+});
 
 test('many small slices: the largest first, the small ones side by side on the right, their labels outside and a line height apart', async () => {
   const values = [2, 60, 3, 28, 1, 4, 2];
@@ -159,8 +166,29 @@ test('panels: white with a 1 pt black line, or light with a 0.75 pt grey one; on
   ]);
 });
 
+test('CR-0042: with head room the axis ends past the longest bar by more than its label is wide; without it, or with nothing to draw, PowerPoint picks the end', async () => {
+  const end = async (o: Partial<NativeChartSpec>): Promise<number | null> => {
+    const { slide } = await slideOf((s) => [addNativeChart(s, chart({ kind: 'bar', labelSize: 12, headRoom: true, ...o }))]);
+    assert.deepEqual(orderFaults(slide.charts[0]!.xml), []);
+    const m = /<c:valAx>[\s\S]*?<c:max val="([^"]+)"/.exec(slide.charts[0]!.xml);
+    return m ? Number(m[1]) : null;
+  };
+  const label = (v: number): number => cambria.width(`${v.toFixed(2)}%`, 12, false);
+  for (const values of [[71.5, 24.2, 4.3], [9.71, 9.68, 9.6], [100, 0, 0], [0.04, 0.02, 0.01]]) {
+    for (const name of ['One', 'A Long Sector Name & Ancillaries']) {
+      const max = await end({ categories: [name, 'Two', 'Three'], series: [{ name: 'S', values }] });
+      const plot = BOX.w - cambria.width(name, 12, false) - 24;
+      assert.ok(plot * (1 - Math.max(...values) / max!) >= label(Math.max(...values)) + 5, `${name} ${values}: the axis ends at ${max}`);
+      assert.ok(Math.max(...values) / max! > 0.6, 'the bars still fill the chart');
+    }
+  }
+  assert.equal(await end({ headRoom: undefined }), null);
+  assert.equal(await end({ series: [{ name: 'S', values: [0, 0, 0] }] }), null);
+  assert.equal(await end({ series: [{ name: 'S', values: [5, -2, 1] }] }), null);
+});
+
 test('KPI strip: one table of one row; each cell holds the figure and, on its own line, the label; a gold band on top', async () => {
-  const { slide } = await slideOf((s) => { addKpiStrip(s, { x: 13, y: 76, w: 480, h: 47.5 }, [{ value: '₹71.50 L', label: 'Invested Value' }, { value: '-₹1.00 L', label: 'Gain or Loss', negative: true }], 'T-01'); return []; });
+  const { slide } = await slideOf((s) => { addKpiStrip(s, { x: 13, y: 76, w: 480, h: 47.5 }, [{ value: '₹71.50 L', label: 'Invested Value' }, { value: '-₹1.00 L', label: 'Gain or Loss', negative: true }], 'T-01', true); return []; });
   assert.deepEqual(slide.shapes.map((x) => x.kind), ['table']);
   const t = slide.tables[0]!;
   assert.equal(t.rows.length, 1);
@@ -170,6 +198,14 @@ test('KPI strip: one table of one row; each cell holds the figure and, on its ow
   assert.equal(b!.runs[0]!.colour, colour('negative'));
   assert.deepEqual(a!.borders.T, { width: 4.32, colour: colour('gold') });
   assert.equal(gap!.borders.B, null);
+  // CR-0042: the edge a card shares with the empty cell is drawn on both cells, so the second card has its left line too
+  const edge = { width: 0.75, colour: colour('grey85') };
+  assert.deepEqual([a!.borders.L, a!.borders.R, gap!.borders.L, gap!.borders.R, b!.borders.L, b!.borders.R], Array(6).fill(edge));
+  // without the option (the strips of C-20 and C-25) the empty cell has no line
+  const plain = await slideOf((x) => { addKpiStrip(x, { x: 13, y: 76, w: 480, h: 47.5 }, [{ value: '1', label: 'A' }, { value: '2', label: 'B' }], 'T-01'); return []; });
+  const empty = plain.slide.tables[0]!.rows[0]!.cells[1]!;
+  assert.deepEqual([empty.borders.L, empty.borders.R], [null, null]);
+  assert.equal(gap!.borders.T, null);
 });
 
 test('insight line: one text box holding the word and the sentence, tall enough for its lines', async () => {

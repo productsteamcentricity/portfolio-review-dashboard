@@ -453,7 +453,7 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
   const put = (table: string, rows: ReadonlyArray<{ pct: Figure }>): void => rows.forEach((r, i) => figures.push({ key: r.pct.key, page: 1, table, row: i + 1, text: plainFigure(r.pct) }));
   addKpiStrip(slide, { x: L.left.x, y: L.top, w: L.left.w, h: KPI_STRIP_LAYOUT.h }, [
     { value: plainFigure(vm.positions.total), label: 'Total Number of Stocks' }, { value: plainFigure(vm.positions.unique), label: 'Total Unique Number of Stocks' },
-  ], C15_ID);
+  ], C15_ID, true);
   put('counts', [{ pct: vm.positions.total }, { pct: vm.positions.unique }]);
   const charts: AnalyticsResult['charts'] = [];
   const area: Box = { x: L.left.x, y: L.top + KPI_STRIP_LAYOUT.h + L.gap, w: L.left.w, h: end - L.top - KPI_STRIP_LAYOUT.h - L.gap };
@@ -472,7 +472,7 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
     const categories = b.rows.map((r) => r.label);
     const { labelSize: fitted } = fitChart({ direction: b.kind, categories, dataLabels: b.rows.map((r) => plainFigure(r.pct)) }, box, measure);
     const labelSize = b.kind === 'column' ? Math.min(C15_LAYOUT.columnLabel, fitted) : fitted;
-    charts.push(addNativeChart(slide, { kind: b.kind, objectName: chartName(b.names[2], opts.post), altText: b.alt, box, categories, series: [{ name: '% of equity', values: b.rows.map((r) => shareOf(r) as number) }], labelSize }));
+    charts.push(addNativeChart(slide, { kind: b.kind, objectName: chartName(b.names[2], opts.post), altText: b.alt, box, categories, series: [{ name: '% of equity', values: b.rows.map((r) => shareOf(r) as number) }], labelSize, headRoom: true }));
     put(b.id, b.rows);
     y = panel.y + panel.h + L.gap;
   }

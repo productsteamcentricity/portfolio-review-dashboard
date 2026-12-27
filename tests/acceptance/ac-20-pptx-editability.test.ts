@@ -58,7 +58,7 @@
 //      (local Office acceptance: opens without repair; manual).
 //   app/src/config/tokens.json: "font": "Cambria, Georgia, 'Times New Roman', serif"; "type": title 22, panelHeading 11,
 //     tableCaption 8.5, kpiValue 13.5, kpiLabel 7.5, body 9, table 9, dense 8, footnote 8, legend 9, chartLabel 9,
-//     sectionBand 9.5, insightLabel 8.5, insightText 9.5, titleSlideName 54, dividerTitle 40 (W-109a, decision D9), titleSlideReport 28 (W-120, C-02).
+//     sectionBand 9.5, insightLabel 8.5, insightText 9.5, titleSlideName 54, dividerTitle 40 (W-109a, decision D9), titleSlideReport 28 (W-120; no slide since CR-0042).
 //
 // How a role is told from the XML: every shape the deck writes carries its component's name (`objectName`, read back as
 // p:cNvPr/@name: "chrome title", "C-08 kpi cmv value", "C-15 sectors table"); the role of each name is set out in ROLE_OF
@@ -116,7 +116,6 @@ import { C01_LAYOUT } from '../../app/src/exports/pptx/components/C-01-cover.ts'
 import { C06_LAYOUT } from '../../app/src/exports/pptx/components/C-06-closing.ts';
 import { C03_LAYOUT } from '../../app/src/exports/pptx/components/C-03-section-divider.ts';
 import { C05_SIZES } from '../../app/src/exports/pptx/components/C-05-disclaimer.ts';
-import { C02_LAYOUT, C02_SIZES } from '../../app/src/exports/pptx/components/C-02-title.ts';
 import { C15_LAYOUT } from '../../app/src/exports/pptx/components/C-15-analytics-equity.ts';
 import { C16_LAYOUT } from '../../app/src/exports/pptx/components/C-16-analytics-debt.ts';
 import { C17_LAYOUT } from '../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
@@ -319,12 +318,10 @@ const GAP_OVER_DECLARED_BUDGET: string[] = [];
 
 // ---- the declarations (W-109a) --------------------------------------------------------------------------------------------
 /** Each component's declared sizes (decision D9): keyed by component, roles keyed as roleName gives them. */
-const DECLARED_SIZES: Readonly<Record<string, SizeDeclaration>> = { 'C-02': C02_SIZES, 'C-05': C05_SIZES, 'C-09': C09_SIZES, 'C-10': C10_SIZES, 'C-13': { ...C13_SIZES, roles: { ...C13_SIZES.roles, ...C13_GLANCE_SIZES.roles } }, 'C-14': C14_SIZES, 'C-20': C20_SIZES, 'C-22': C22_SIZES, 'C-25': C25_SIZES, 'C-12': C12_SIZES, 'C-18': C18_SIZES, 'C-19': C19_SIZES, 'C-45': C45_SIZES }; // CR-0020: C-44, C-45 // W-180: C-12; W-175: C-25; C-20b: C-20; W-120: C-02; W-117a: C-09; W-117c: C-10; W-140 (D110): C-22
+const DECLARED_SIZES: Readonly<Record<string, SizeDeclaration>> = { 'C-05': C05_SIZES, 'C-09': C09_SIZES, 'C-10': C10_SIZES, 'C-13': { ...C13_SIZES, roles: { ...C13_SIZES.roles, ...C13_GLANCE_SIZES.roles } }, 'C-14': C14_SIZES, 'C-20': C20_SIZES, 'C-22': C22_SIZES, 'C-25': C25_SIZES, 'C-12': C12_SIZES, 'C-18': C18_SIZES, 'C-19': C19_SIZES, 'C-45': C45_SIZES }; // CR-0020: C-44, C-45 // W-180: C-12; W-175: C-25; C-20b: C-20; W-117a: C-09; W-117c: C-10; W-140 (D110): C-22
 /** Declared roles these decks do not draw (the family has no positive or "both" observation): each is drawn and checked
  * against its declaration in tests/exports/pptx/deck-declarations.test.ts. Any other declared role must be drawn here. */
-const DECLARED_ELSEWHERE: string[] = ['C-02 | C-02 family label', 'C-09 | C-09 mix chart empty', 'C-10 | C-10 mix chart empty', 'C-13 | C-13 both bullets', 'C-22 | C-22 notes']; // CR-0039: C-22's notes slide is drawn in tests/exports/pptx/c22-notes-in-body.test.ts; W-134: the matched funds fire PERF-06, so 'C-13 return bullets' is drawn here; W-117a: C-09's not-drawn note is drawn and checked in tests/exports/pptx/c09-alloc-client.test.ts; W-117c: C-10's in c10-alloc-advisor.test.ts
-// W-118a (D44): these decks type no family label, so C-02 draws no label box here; the label at titleSlideName (54 pt) is
-// drawn and checked against C02_SIZES in tests/exports/pptx/c02-title.test.ts (cases (a), (b) and the W-118a block).
+const DECLARED_ELSEWHERE: string[] = ['C-09 | C-09 mix chart empty', 'C-10 | C-10 mix chart empty', 'C-13 | C-13 both bullets', 'C-22 | C-22 notes']; // CR-0039: C-22's notes slide is drawn in tests/exports/pptx/c22-notes-in-body.test.ts; W-134: the matched funds fire PERF-06, so 'C-13 return bullets' is drawn here; W-117a: C-09's not-drawn note is drawn and checked in tests/exports/pptx/c09-alloc-client.test.ts; W-117c: C-10's in c10-alloc-advisor.test.ts
 type Layering = ReadonlyArray<{ readonly under: string; readonly over: readonly string[]; readonly contained: boolean }>;
 /** Declared layering by component (§8 item 5). C-08's entries name the chrome too, which every content slide has. */
 const DECLARED_LAYERING: Readonly<Record<string, Layering>> = { 'C-01': C01_LAYOUT.layering, 'C-03': C03_LAYOUT.layering, 'C-06': C06_LAYOUT.layering, 'C-08': C08_LAYOUT.layering };
@@ -337,7 +334,7 @@ const DECLARED_LAYERING: Readonly<Record<string, Layering>> = { 'C-01': C01_LAYO
  */
 const C13_TEST_BUDGET = C13_LAYOUT.textBoxBudget;
 const BUDGETS: Readonly<Record<string, TextBoxBudget>> = {
-  'C-02': C02_LAYOUT.textBoxBudget, 'C-07': 4, 'C-08': C08_LAYOUT.textBoxBudget, 'C-09': ENTITY_LAYOUT.textBoxBudget, 'C-10': ENTITY_LAYOUT.textBoxBudget, 'C-11': C11_LAYOUT.textBoxBudget, 'C-13': C13_TEST_BUDGET, 'C-14': C14_TEXT_BOX_BUDGET,
+  'C-07': 4, 'C-08': C08_LAYOUT.textBoxBudget, 'C-09': ENTITY_LAYOUT.textBoxBudget, 'C-10': ENTITY_LAYOUT.textBoxBudget, 'C-11': C11_LAYOUT.textBoxBudget, 'C-13': C13_TEST_BUDGET, 'C-14': C14_TEXT_BOX_BUDGET,
   'C-15': C15_LAYOUT.textBoxBudget, 'C-16': C16_LAYOUT.textBoxBudget, 'C-17': C17_LAYOUT.textBoxBudget, 'C-21': C21_LAYOUT.textBoxBudget,
   'C-20': C20_LAYOUT.textBoxBudget, 'C-22': C22_LAYOUT.textBoxBudget, 'C-24': C24_LAYOUT.textBoxBudget, // C-20b: C-20
   ...Object.fromEntries(['C-34', 'C-35', 'C-36', 'C-37', 'C-38'].map((c) => [c, C34_LAYOUT.textBoxBudget])), // W-176
@@ -435,12 +432,11 @@ describe('AC-20 the decks under test (Review Only, family scope and one client)'
   test('the components of the full decks and the downloads the picker offers', async () => {
     const [fam, cli] = await RUNS();
     const comps = (d: Deck): string[] => d.inv.slides.map(compOfSlide);
-    // W-120: the title slide C-02 right after the cover in both full decks (the section downloads hold no frame).
     // W-117a: the Client Allocation C-09 (the family has two clients) after C-08, over two slides (its table continues).
     // W-117c: the Distributor Allocation C-10 (the family now has two distributors) after C-09, over two slides likewise.
     // CR-0035: the owner's order, with every analyst toggle ticked (runFamily): C-09, C-12, C-20, C-25 and C-35 are off by default.
-    assert.deepEqual(comps(fam!.decks[0]!), ['C-01', 'C-02', 'C-03', 'C-07', 'C-08', 'C-09', 'C-18', 'C-10', 'C-11', 'C-12', 'C-45', 'C-24', 'C-19', 'C-20', 'C-44', 'C-13', 'C-13', 'C-14', 'C-03', 'C-21', 'C-21', 'C-15', 'C-16', 'C-17', 'C-35', 'C-03', 'C-22', 'C-25', 'C-05', 'C-06']); // W-187: C-21, each client's holdings in the family deck (two clients); W-176: C-35 (no holding is placed in a tax class, so C-34 and C-36 to C-38 are absent)
-    assert.deepEqual(comps(cli!.decks[0]!), ['C-01', 'C-02', 'C-03', 'C-07', 'C-11', 'C-45', 'C-24', 'C-20', 'C-44', 'C-14', 'C-03', 'C-21', 'C-15', 'C-17', 'C-35', 'C-05', 'C-06']); // W-176: C-35 at the client's scope
+    assert.deepEqual(comps(fam!.decks[0]!), ['C-01', 'C-03', 'C-07', 'C-08', 'C-09', 'C-18', 'C-10', 'C-11', 'C-12', 'C-45', 'C-24', 'C-19', 'C-20', 'C-44', 'C-13', 'C-13', 'C-14', 'C-03', 'C-21', 'C-21', 'C-15', 'C-16', 'C-17', 'C-35', 'C-03', 'C-22', 'C-25', 'C-05', 'C-06']); // W-187: C-21, each client's holdings in the family deck (two clients); W-176: C-35 (no holding is placed in a tax class, so C-34 and C-36 to C-38 are absent)
+    assert.deepEqual(comps(cli!.decks[0]!), ['C-01', 'C-03', 'C-07', 'C-11', 'C-45', 'C-24', 'C-20', 'C-44', 'C-14', 'C-03', 'C-21', 'C-15', 'C-17', 'C-35', 'C-05', 'C-06']); // W-176: C-35 at the client's scope
     assert.deepEqual(fam!.decks.map((d) => d.label.replace('family ', '')), ['full deck', 'section 2 slide', 'section download portfolio-overview', 'section download holdings-performance', 'section download taxation', 'section download annexure']); // CR-0035: the owner's sections
     assert.deepEqual(cli!.decks.map((d) => d.label.replace('client one ', '')), ['full deck', 'section 2 slide', 'section download portfolio-overview', 'section download holdings-performance', 'section download taxation']);
     // NOT TESTABLE YET: the With Rebalancing deck (RB). The plan is Review Only; the RB mode is not built.
@@ -699,7 +695,7 @@ describe('AC-20 tables and pictures', () => {
       for (const s of d.inv.slides) assert.ok(![...s.xml.matchAll(/<p:bg>[\s\S]*?<\/p:bg>/g)].some((m) => m[0].includes('<a:blip')), `${d.label} slide ${s.index}: no background picture`);
     }
     // The cover (C-01) draws its artwork as native shapes; its one picture is the logo, in the form for a white ground (CR-0037).
-    assert.deepEqual(uniq([...referers]), ['C-01 placeholder logo', 'C-02 placeholder logo', 'C-03 placeholder logo', 'C-05 chrome logo', 'C-06 C-06 photograph', 'C-06 placeholder logo', 'C-07 chrome logo', 'C-08 chrome logo', 'C-09 chrome logo', 'C-10 chrome logo', 'C-11 chrome logo', 'C-12 chrome logo', 'C-13 chrome logo', 'C-14 chrome logo',
+    assert.deepEqual(uniq([...referers]), ['C-01 placeholder logo', 'C-03 placeholder logo', 'C-05 chrome logo', 'C-06 C-06 photograph', 'C-06 placeholder logo', 'C-07 chrome logo', 'C-08 chrome logo', 'C-09 chrome logo', 'C-10 chrome logo', 'C-11 chrome logo', 'C-12 chrome logo', 'C-13 chrome logo', 'C-14 chrome logo',
       'C-15 chrome logo', 'C-16 chrome logo', 'C-17 chrome logo', 'C-18 chrome logo', 'C-19 chrome logo', 'C-20 chrome logo', 'C-21 chrome logo', 'C-22 chrome logo', 'C-24 chrome logo', 'C-25 chrome logo', 'C-35 chrome logo', 'C-44 chrome logo', 'C-45 chrome logo']); // W-176; CR-0020
   });
 });
@@ -761,8 +757,6 @@ describe('AC-20 fonts and sizes', () => {
     // Known answers (D9): the declared roles resolve to the sizes built.
     assert.deepEqual([T.kpiValue, T.dense, T.insightLabel, T.insightText, T.body, T.titleSlideName, T.dividerTitle, T.titleSlideReport], [13.5, 8, 8.5, 9.5, 9, 54, 40, 28]);
     assert.deepEqual([T.dividerTitleLarge, T.coverTitle, T.coverName, T.coverDate, T.closingText], [53, 44, 28, 16, 70], 'CR-0037: the client deck\'s measured sizes');
-    // W-120: C-02 declares its three roles; the family label at titleSlideName, the report name and the date at titleSlideReport.
-    assert.deepEqual(C02_SIZES.roles, { 'C-02 report name': 'titleSlideReport', 'C-02 family label': 'titleSlideName', 'C-02 date': 'titleSlideReport' });
   });
 
   test('sizes, negative controls: a doctored deck or declaration fails the check', async () => {
@@ -797,7 +791,7 @@ describe('AC-20 geometry: the slide, the content area, overlaps, placeholders', 
           // CR-0037: the cover's three circles run off the upper left, as the client deck's own; nothing else may
           if (comp === 'C-01' && /^C-01 (gold|tan|white) circle$/.test(sh.name)) { assert.ok(b.r > 0 && b.b > 0 && b.r <= 960 && b.b <= 540); continue; }
           assert.ok(b.l >= -EPS && b.t >= -EPS && b.r <= 960 + EPS && b.b <= 540 + EPS, `${d.label} slide ${s.index} ${sh.name} (${sh.x}, ${sh.y}, ${sh.w} x ${sh.h}) runs off the slide`);
-          if (PLACEHOLDER_SLIDES.has(comp) || comp === 'C-02' || isChrome(sh.name)) continue;
+          if (PLACEHOLDER_SLIDES.has(comp) || isChrome(sh.name)) continue;
           if (b.l < CONTENT_AREA.x - EPS || b.r > CONTENT_AREA.x + CONTENT_AREA.w + EPS || b.t < 70 - EPS || b.b > CONTENT_AREA.y + CONTENT_AREA.h + EPS) out.push(`${comp} | ${roleName(sh.name)}`);
         }
       }
@@ -887,12 +881,6 @@ describe('AC-20 no excessive text boxes or redundant shapes', () => {
     // CR-0038: at most six text boxes on C-15 (two headings and the insight), four on C-11, C-16, C-17 and C-18
     assert.deepEqual(Object.fromEntries(PINNED.map((c) => [c, BUDGETS[c]])), { 'C-07': 4, 'C-44': 4 });
     assert.deepEqual(['C-11', 'C-15', 'C-16', 'C-17', 'C-18'].map((c) => BUDGETS[c]), [4, C15_LAYOUT.textBoxBudget, 4, 4, 4]);
-    // W-120: C-02 declares 4 (report name, family label, date, preview marker). W-118a (D44, the Moderator's decision under
-    // the owner's delegation of 10 Dec 2026, he can overturn it): these decks type no family label, so the default word
-    // "Family" draws no label box and their title slides draw 3 (the family deck: report name, date, marker; the client
-    // deck: report name, the date box holding the scope line and the date, marker). The 4-box case is pinned in c02-title.
-    assert.equal(BUDGETS['C-02'], 4);
-    assert.deepEqual(f.max['C-02'], { first: 3, continued: 0 });
     // CR-0039: the table slides draw three text boxes (title, footnote, preview marker): no label and no notes box.
     for (const c of ['C-20', 'C-21', 'C-24', 'C-25']) { assert.equal(BUDGETS[c], 3, c); assert.equal(f.max[c]!.first, 3, c); }
     // W-134 (D87 (1)): C-13's budget is what the component can draw. A slide with the risk, return and both drivers (the

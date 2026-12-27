@@ -22,6 +22,7 @@ import { observationsVM, type ObservationCard, type ObservationEdit } from '../.
 import { deckTextOf, renderC13, c13Included } from '../../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
 import { c07Facts, CONTINUED_C13, partsText, renderC07 } from '../../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
+import { deckWords } from '../../../app/src/commentary/observations.ts'; // CR-0041: the sheet's Slide Text is in the slide's words
 import { OBSERVATIONS_HEADERS, observationsSheet } from '../../../app/src/exports/xlsx/sheets/observations.ts';
 import { MAX_CELL_TEXT } from '../../../app/src/exports/xlsx/xml.ts';
 import { figure } from '../../helpers/observation-example-rule.ts';
@@ -117,7 +118,7 @@ describe('W-116 (a) the hand example: the band drops Gamma (0.05 behind) and Del
       const [r] = p7Rows(c);
       assert.equal(r![OBSERVATIONS_HEADERS.evidence], EV);
       assert.equal(r![OBSERVATIONS_HEADERS.generated], `${sent} ${EV}`);
-      assert.equal(r![OBSERVATIONS_HEADERS.slide], `${sent} ${EV}`);
+      assert.equal(r![OBSERVATIONS_HEADERS.slide], deckWords(`${sent} ${EV}`));
     });
   }
 
