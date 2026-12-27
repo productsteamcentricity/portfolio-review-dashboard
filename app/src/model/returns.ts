@@ -177,6 +177,8 @@ export type Contributions = {
   parked: number;
   /** D312: index funds and ETFs, not ranked: their gap to their index is cost and tracking difference. */
   indexFunds: number;
+  /** CR-0044: how many of them are funds of funds that hold index funds or ETFs; absent when none is. */
+  indexFofs?: number;
   /** Keys of every line with a negative contribution, most negative first. */
   drags: string[];
   /** The all-negative guard: true when no line contributes positively, so no line is called a contributor. */

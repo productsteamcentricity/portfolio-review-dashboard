@@ -67,7 +67,8 @@ export type FundFact = {
   assetClass: string | null;
   category: string | null;
   fundHouse: string | null;
-  /** An index fund or ETF (true), an active fund (false), not known (null). */
+  /** An index fund, an ETF or a fund of funds that holds them (CR-0044) (true), an active fund (false), not known (null: any
+   * other fund of funds). */
   passive: boolean | null;
   /** Held in both sleeves (a hybrid): its company weights are a share of the whole fund, equity and debt together. */
   hybrid: boolean;

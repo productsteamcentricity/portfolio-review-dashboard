@@ -52,7 +52,7 @@ import { missing, present } from '../value.ts';
 import { isIncluded } from '../aggregate/totals.ts';
 import { inMfBook } from '../aggregate/amc.ts';
 import { benchKey, ownBenchmarkName } from './performance.ts';
-import { OWN_INDEX_NOT_ON_FILE } from './own-index.ts';
+import { ownIndexNotOnFile } from './own-index.ts';
 import { indexFundIds, isIndexHolding } from './index-holding.ts';
 import { dayToIso } from '../dates.ts';
 
@@ -114,7 +114,7 @@ function fundBenchmark(group: PerfGroup, category: string | null, bucket: PerfBu
   const rows = group.benchmarks;
   // CR-0036 (item 4): an index fund or ETF is read against its own index, or against none
   let row = fund.indexFund ? fund.bench ?? null : rows.length === 1 ? rows[0]! : null;
-  if (fund.indexFund && row === null) return { name: null, why: OWN_INDEX_NOT_ON_FILE };
+  if (fund.indexFund && row === null) return { name: null, why: ownIndexNotOnFile(category, fund.name) };
   if (row === null && rows.length === 0) return { name: null, why: 'benchmark not identified: the performance table names no benchmark row for the group' };
   if (row === null) {
     const own = category === null ? null : ownBenchmarkName(bucket.key, category, fund.name); // CR-0036: the one benchmark map

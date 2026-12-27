@@ -11,6 +11,7 @@ import type { ClauseSet } from '../clauses.ts';
 import { tenorWord } from '../format.ts';
 import { labelOf, positive, rowNames, tenorsText } from './views.ts';
 import { MAX_NUMBERS } from '../lint.ts';
+import { isTrackerFundOfFunds } from '../../../engine/returns/own-index.ts';
 
 /** The owner's labels (18 Dec 2026): the only readings ever printed. */
 export const READING_LABEL: Readonly<Record<Reading, string>> = Object.freeze({
@@ -84,7 +85,7 @@ export const D1_CLAUSES: ClauseSet<D1View> = {
 
 /** byRank (W-223): every fund of the group is read on a category rank (the analyst's pack), so "category" may be said. */
 type Group = { n: number; cr: number | null; share: number; funds: Array<{ name: string }>; verb: string; has: string; it: string; byRank: boolean };
-export type D2View = { pos: boolean; total: number; n: number; top: Group; mid: Group; low: Group; role: Group; none: Group; rankedN: number | null; names: string[] };
+export type D2View = { pos: boolean; total: number; n: number; top: Group; mid: Group; low: Group; role: Group; /** CR-0044: one of them is a fund of funds that holds index funds or ETFs. */ roleFof: boolean; none: Group; rankedN: number | null; names: string[] };
 
 export const D2_CLAUSES: ClauseSet<D2View> = {
   testId: 'CIO-D2', shape: 'split',
@@ -97,7 +98,7 @@ export const D2_CLAUSES: ClauseSet<D2View> = {
       return { n: b.funds, cr: positive(b.cr), share: b.share, funds, verb: b.funds === 1 ? 'reads' : 'read', has: b.funds === 1 ? 'has' : 'have', it: b.funds === 1 ? 'the fund' : 'the funds', byRank: rows.length > 0 && rows.every((r) => r.basis === 'rank') };
     };
     const ranked = f.guards.find((q) => q.code === 'rank-date');
-    return { pos: f.severity === 'positive', total: x.fundsCr, n: x.funds, top: g('earns-its-place'), mid: g('average'), low: g('review'), role: g('role'), none: g('unscored'), rankedN: ranked ? ranked.subjects.length : null, names: rowNames(f) };
+    return { pos: f.severity === 'positive', total: x.fundsCr, n: x.funds, top: g('earns-its-place'), mid: g('average'), low: g('review'), role: g('role'), roleFof: f.rows.funds.some((r) => isTrackerFundOfFunds(r.category, r.label) && x.readings.some((y) => y.fund === r.key && y.reading === 'role')), none: g('unscored'), rankedN: ranked ? ranked.subjects.length : null, names: rowNames(f) };
   },
   names: (v) => v.names,
   headline: { kind: 'share', path: 'low.share', label: 'of equity fund money read Persistent underperformer' },
@@ -119,7 +120,8 @@ export const D2_CLAUSES: ClauseSet<D2View> = {
   ],
   notes: [
     { id: 'd2.n.none', guard: 'unscored-not-weak', sentences: ['{list:none.funds:nm}, {money:none.cr}, {text:none.has} Insufficient history, which is no verdict on {text:none.it}.'] },
-    { id: 'd2.n.role', sentences: ['{money:role.cr} in index funds is a Strategic allocation and is not judged against peers.'] },
+    { id: 'd2.n.rolefof', fits: (v) => v.roleFof, sentences: ['{money:role.cr} in index funds and in funds of funds that hold them is a Strategic allocation and is not judged against peers.'] },
+    { id: 'd2.n.role', fits: (v) => !v.roleFof, sentences: ['{money:role.cr} in index funds is a Strategic allocation and is not judged against peers.'] },
     { id: 'd2.n.cover', fits: (v) => v.cls !== 'high', sentences: ['The readings, on the latest category comparison on file where there is one, cover {share:coverage} of the equity fund money.'] },
     { id: 'd2.n.date', guard: 'rank-date', fits: (v) => v.cls === 'high', sentences: ['{count:rankedN} of the readings rest on the latest category comparison on file.'] },
   ],

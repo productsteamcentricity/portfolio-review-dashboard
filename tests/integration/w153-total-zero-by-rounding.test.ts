@@ -726,6 +726,7 @@ const PINNED_W115A: Record<string, string> = {
   "F11-synthetic-book-pack-scope": "6c449d1177fa8c30fe5fbbbf82ade9cff76deaabd09b77b89c57b935ff6a70b7",
   "F12-two-families-zulu": "39c0025a05e31b682c2b6436c3233a767f3b87102d664d10e3c52c7d97ad5648",
   "F13-debt-only-invented": "41c505b8f3d25de6a3ef3eba393116e777650399c4d2714b5f7e907e69e02f5a",
+  // CR-0044: F14 alone moves; the cause is listed in two-plans-no-direct-unchanged.test.ts
   "F14-gold-and-cash": "992aee0c77e10158e9bb27721b2cf85ea2c65b235da579deb4f3434c678a797b",
   "F15-perf06-shares-missing": "8b93913c75058281c5ca08f1acf7b150dfd317c70f729e4556d250d8ba6626d5",
   "F16-shares-partial-lookthrough": "e5ad3d42940c8fdfc24d7174aca2a9de9b492819f114bc92857ce681297f152e",

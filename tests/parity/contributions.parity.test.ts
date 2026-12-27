@@ -6,12 +6,16 @@
 // arise on these books, which have positive lines. CR-0036 (item 6): both pages rank the laggards by XIRR less benchmark XIRR;
 // their order, gap and basis, and the counts of the lines not ranked, are compared too. No synthetic scheme is in the
 // performance tables, so no line falls back to its 3Y or 1Y excess return here (tests/parity/figure-rules.parity.test.ts).
+// CR-0044: the books' gold ETF fund of funds is read like an index fund on both pages, so the rule is fed in as scope.ts does
+// and the count of index funds not ranked is compared.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readWorkbook } from '../../app/src/ingest/workbook.ts';
 import { parseBaseFile } from '../../app/src/ingest/base-file.ts';
 import { computeContributions, isParked } from '../../app/src/engine/returns/contributions.ts';
+import { isIndexFund } from '../../app/src/engine/returns/own-index.ts';
+import { isIndexHolding } from '../../app/src/engine/returns/index-holding.ts';
 import type { Contributions } from '../../app/src/model/returns.ts';
 import type { SourceFileId } from '../../app/src/model/ids.ts';
 import { normaliseLabel } from '../../app/src/engine/ids.ts';
@@ -32,7 +36,7 @@ const xlsx = loadSheetJS();
 const host = loadLegacyHost();
 type LegacyLine = { name: string; cmv: number; alloc: number; fund: number | null; contrib: number };
 type LegacyLaggard = { name: string; cmv: number; alloc: number; fund: number | null; gap: number; basis: string };
-type LegacyLag = { contributors: LegacyLine[]; laggards: LegacyLaggard[]; drags: LegacyLine[]; parked: number; notRanked: number };
+type LegacyLag = { contributors: LegacyLine[]; laggards: LegacyLaggard[]; drags: LegacyLine[]; parked: number; trackers: number; notRanked: number };
 
 function legacyContrib(bytes: Uint8Array): LegacyLag {
   const wb = host.XLSX.read(bytes, { type: 'array', cellDates: true });
@@ -50,7 +54,7 @@ function sameLaggards(legacy: LegacyLag, ours: Contributions, id: string, keyOf:
     close(num(r.cmv), x.cmv); close(num(r.allocationPct), x.alloc); close(num(r.againstPp), x.gap);
     if (x.fund === null) assert.equal(r.xirr.kind, 'missing'); else close(num(r.xirr), x.fund);
   });
-  assert.deepEqual([ours.parked, ours.notRanked], [legacy.parked, legacy.notRanked], `${id}: not ranked`);
+  assert.deepEqual([ours.parked, ours.indexFunds, ours.notRanked], [legacy.parked, legacy.trackers, legacy.notRanked], `${id}: not ranked`);
 }
 
 describe('contributions equal the legacy contribLag on the synthetic books (end to end, where the base readers agree)', () => {
@@ -65,7 +69,7 @@ describe('contributions equal the legacy contribLag on the synthetic books (end 
       const imp = parseBaseFile(readWorkbook(xlsx, f.bytes), { sourceId: SRC, now: () => '2026-11-25T00:00:00.000Z' });
       const ours = computeContributions(imp.holdings.filter((h) => h.inclusion.status === 'included').map((h) => ({
         holdingId: h.id, lineKey: normaliseLabel(h.instrumentName), label: h.instrumentName, cmvCr: h.cmv, xirrPct: h.xirr, bmXirrPct: h.bmXirr,
-        ...(h.contributionRate ? { ratePct: h.contributionRate } : {}), parked: isParked(h.categoryLabel, h.instrumentName),
+        ...(h.contributionRate ? { ratePct: h.contributionRate } : {}), parked: isParked(h.categoryLabel, h.instrumentName), indexFund: isIndexHolding(h),
       })));
       const byKey = new Map(ours.rows.map((r) => [r.key, r]));
       const check = (list: LegacyLine[], keys: string[], name: string): void => {
@@ -102,7 +106,7 @@ describe('contributions equal the legacy contribLag on the legacy rows themselve
       const ours = computeContributions(rows.map((r, i) => ({
         holdingId: `h${i}` as never, lineKey: r.name, label: r.name,
         cmvCr: Number.isFinite(r.cmvCr) ? { kind: 'value' as const, v: r.cmvCr, unit: 'cr' as const, prov: P } : { kind: 'missing' as const, status: 'NOT AVAILABLE IN SUPPLIED DATA' as const, reason: 'n' },
-        xirrPct: frac(r.xirrFrac), bmXirrPct: frac(r.bmxirrFrac), ...(r.contribRate == null ? {} : { ratePct: frac(r.contribRate) }), parked: isParked(r.category ?? null, r.name),
+        xirrPct: frac(r.xirrFrac), bmXirrPct: frac(r.bmxirrFrac), ...(r.contribRate == null ? {} : { ratePct: frac(r.contribRate) }), parked: isParked(r.category ?? null, r.name), indexFund: isIndexFund(r.category ?? null, r.name),
       })));
       const byKey = new Map(ours.rows.map((r) => [r.key, r]));
       for (const [name, list, keys] of [['contributors', legacy.contributors, ours.contributors], ['drags', legacy.drags, ours.drags]] as const) {

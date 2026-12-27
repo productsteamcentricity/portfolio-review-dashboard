@@ -15,9 +15,11 @@
 //     then F1 1.50 (above the 10% limit), F2, F3, F4 at 1.00 and F5 at 0.80; "the five largest lines hold 65.0%" counts the
 //     liquid fund and F1 to F4 (2 + 1.5 + 3 = 6.5), so those are the rows (adding up to 65.0%), never F5.
 //  6  D260: a fund of funds that names an index, an ETF, gold or silver is read against its own ratio plus 25 bp. Alpha Nifty
-//     50 ETF FoF (ratio 10 bp, gaps 20/18/19) trails by its cost only: not a laggard (it was one under the active rule);
-//     Beta Gold ETF FoF (ratio 30, gaps 80/75/70) trails beyond 55 on all three: a laggard; Gamma Global FoF (no tracking
-//     word, gaps 20/18/19) is read by the active rule: a laggard. The ratio set against a fund of funds' gap is carried with
+//     50 ETF FoF (ratio 10 bp, gaps 20/18/19) trails by its cost only: not a laggard (it was one under the active rule).
+//     CR-0044 (the owner's ruling of 27 Dec 2026): a fund of funds that holds index funds or ETFs is read like an index fund, so
+//     Beta Gold ETF FoF (ratio 30, gaps 80/75/70), a laggard before, is none. The rule stays for one that names an ETF and is
+//     none of those: Delta Gold ETF Omni FoF (the same figures) trails beyond 55 on all three: a laggard. Gamma Global FoF (no
+//     tracking word, gaps 20/18/19) is read by the active rule: a laggard. The ratio set against a fund of funds' gap is carried with
 //     the open question (whether it includes the underlying scheme's own ratio), never an assumed underlying ratio.
 //  8  no raw key in a label: the sleeve figure of book D at family scope is "Client A's debt holdings: pooled XIRR above
 //     the debt funds' yield", on the yield (never "sleeve:c1:Debt", never "against the benchmark").
@@ -160,13 +162,14 @@ describe('fix 6 (D260): a fund of funds of index, ETF, gold or silver funds is r
   const f = book([
     { key: 'Alpha Nifty 50 ETF FoF', cr: 3, cat: 'FoF Domestic', passive: null, ter: [10, 5], perf: gaps(20, 18, 19), companies: null },
     { key: 'Beta Gold ETF FoF', cr: 3, cls: 'Commodity', cat: 'FoF Domestic', passive: null, ter: [30, 10], perf: gaps(80, 75, 70), companies: null },
+    { key: 'Delta Gold ETF Omni FoF', cr: 3, cls: 'Commodity', cat: 'FoF Domestic', passive: null, ter: [30, 10], perf: gaps(80, 75, 70), companies: null },
     { key: 'Gamma Global FoF', cr: 4, cat: 'FoF Overseas', passive: null, ter: [100, 50], perf: gaps(20, 18, 19), companies: null },
   ]);
   const fund = (k: string) => f.funds.find((x) => x.key === k)!;
   test('cost-tracked or not, and the laggards', () => {
-    assert.deepEqual(['Alpha Nifty 50 ETF FoF', 'Beta Gold ETF FoF', 'Gamma Global FoF'].map((k) => isCostTracked(fund(k))), [true, true, false]);
-    assert.equal(lagOf(fund('Alpha Nifty 50 ETF FoF'), f), null, 'trails by its cost only');
-    assert.deepEqual(lagOf(fund('Beta Gold ETF FoF'), f)?.lagging, ['1Y', '3Y', '5Y']);
+    assert.deepEqual(['Alpha Nifty 50 ETF FoF', 'Beta Gold ETF FoF', 'Delta Gold ETF Omni FoF', 'Gamma Global FoF'].map((k) => isCostTracked(fund(k))), [true, true, true, false]);
+    for (const k of ['Alpha Nifty 50 ETF FoF', 'Beta Gold ETF FoF']) assert.equal(lagOf(fund(k), f), null, `${k}: read like an index fund`);
+    assert.deepEqual(lagOf(fund('Delta Gold ETF Omni FoF'), f)?.lagging, ['1Y', '3Y', '5Y']);
     assert.deepEqual(lagOf(fund('Gamma Global FoF'), f)?.lagging, ['1Y', '3Y', '5Y']);
   });
   test('the ratio set against a fund of funds\' gap is carried with the open question', () => {
@@ -174,7 +177,7 @@ describe('fix 6 (D260): a fund of funds of index, ETF, gold or silver funds is r
     assert.equal(r!.kind, 'fired');
     const ev = r!.kind === 'fired' ? r!.findings.flatMap((x) => x.evidence) : [];
     const fof = ev.filter((e) => /fofRatio/.test(e.metric));
-    assert.deepEqual(fof.map((e) => e.value).sort(), [10, 30]);
+    assert.deepEqual(fof.map((e) => e.value), [30], 'the fund the ratio is set against, not the two read like index funds');
     const l = figureLabelOf(fof[0]!.metric, (k) => k);
     assert.match(l!.label, /whether it includes the underlying scheme's own ratio is not known/);
   });

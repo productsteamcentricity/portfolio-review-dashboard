@@ -1,6 +1,6 @@
 // A reading per equity fund (CIO-D2, CIO-X1, page 2's reading table; FRAMEWORK D2 and the reference deck's "our reading").
 // The rules are defaults awaiting the owner (INSIGHT_DEFAULTS readingTopRankFrac, readingReviewRankFrac):
-//   - an index fund or ETF holds a role: 'role', never judged on rank;
+//   - an index fund, an ETF or a fund of funds that holds them (CR-0044) holds a role: 'role', never judged on rank;
 //   - with a rank in category from the analyst's pack: rank/of at or under 0.25 'earns-its-place' (the top quarter), above
 //     0.75 'review' (the bottom quarter, D238), else 'average' (the rank is an input, never printable evidence: D-026, decision 8a);
 //   - without a rank, on returns as PERF-06 reads them: lagging on two or more readings 'review'; ahead by 0.10 points or
