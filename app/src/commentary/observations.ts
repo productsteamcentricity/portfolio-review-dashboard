@@ -30,6 +30,7 @@ import type { F1Figures, F1PositiveFigures } from '../insights/tests/cio-f1.ts';
 import type { H1Figures } from '../insights/tests/cio-h1.ts';
 import type { H2CFigures } from '../insights/tests/cio-h2c.ts';
 import type { X1Figures } from '../insights/tests/cio-x1.ts';
+import { issuerRowsOf, nonIssuerOf } from '../insights/exposure.ts';
 import { categoryName } from '../insights/language/format.ts';
 import { deckPct } from '../exports/pptx/deck-format.ts';
 import { plainReading } from '../exports/pptx/deck-notes.ts';
@@ -495,19 +496,20 @@ const RULES: Readonly<Record<string, Rule>> = {
     const { said, facts } = s;
     if (f.severity === 'positive') {
       const x = figures<F1PositiveFigures>(f);
-      const issuers = val<{ issuers: Array<{ key: string; label: string; pct: number }> }>(facts.detail?.debt)?.issuers ?? [];
-      // the finding leaves the sovereign out; the slide lists it, so the issuer named is called what the slide shows it to be
-      const top = x.largest;
-      const larger = top ? issuers.filter((i) => i.key !== top.key && i.label !== top.label && i.pct > top.pctOfDebt) : [];
-      const place = !top || issuers.length === 0 ? null : larger.length === 0 ? 'the largest issuer' : larger.every((i) => /government of india|\bg-?sec\b|sovereign/i.test(i.label)) ? 'the largest issuer after the Government of India' : null;
+      // CR-0040: government paper counts as an issuer. The largest issuer is the first row of the issuer table, whoever it is, and no
+      // issuer is said to be inside the limit unless the IPS row is. Treasury Bills, a REIT or an InvIT are rows, but no name to put here.
+      const [first, next] = facts.detail ? issuerRowsOf(facts.detail) : [];
+      const top = first && first.pct !== next?.pct && nonIssuerOf(first.label) === null && !/\bbills?$/i.test(first.label) ? first : null;
+      const limit = (): string => said.limit(x.limitPct, 'limit');
+      const issuer = x.issuerRowNotWithin ? '' : top ? `, and ${/^government\b/i.test(top.label) ? 'the ' : ''}${said.name(companyName(top.label))}, the largest issuer, is ${said.pct(top.pct, 'issuer')} of the debt against a limit of ${limit()}` : `, and no issuer passes the limit of ${limit()}`;
       return text(
         'The debt is sound in quality, which leaves interest rates as its main risk.',
-        `${said.pct(x.highGradePctOfCredit, 'high grade')} of the credit is high grade${top && place ? `, and ${said.name(companyName(top.label))}, ${place}, is ${said.pct(top.pctOfDebt, 'issuer')} of the debt against a limit of ${said.limit(x.limitPct, 'limit')}` : `, and no company passes the limit of ${said.limit(x.limitPct, 'limit')} for one issuer`}.`,
+        `${said.pct(x.highGradePctOfCredit, 'high grade')} of the credit is high grade${issuer}.`,
         'We would match the maturity of the debt to the date the money is needed.',
       );
     }
     const x = figures<F1Figures>(f);
-    return `One issuer carries too much of the debt. ${said.company(x.issuer.label)} is ${said.pct(x.pctOfDebt, 'issuer')} of it (${said.money(x.totalCr, 'issuer')}), against a limit of ${said.limit(x.limitPct, 'limit')}. Debt is held for safety, and one name must not be able to undo it. We would place the next maturity or purchase elsewhere.`;
+    return `${x.othersAbove ? 'More than one issuer carries' : 'One issuer carries'} too much of the debt. ${said.company(x.issuer.label)} is ${said.pct(x.pctOfDebt, 'issuer')} of it (${said.money(x.totalCr, 'issuer')}), against a limit of ${said.limit(x.limitPct, 'limit')}. Debt is held for safety, and one name must not be able to undo it. We would place the next maturity or purchase elsewhere.`;
   },
   'CIO-H1': (f, _all, { said }) => {
     const x = figures<H1Figures>(f);

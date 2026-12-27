@@ -15,6 +15,7 @@ import { saidOf } from '../../app/src/commentary/page1.ts';
 import { SOURCES, type Source } from '../../app/src/commentary/sources.ts';
 import type { IpsLimits, PortfolioFacts } from '../../app/src/insights/facts.ts';
 import type { InsightFinding } from '../../app/src/insights/finding.ts';
+import { singleIssuerWithin } from '../../app/src/insights/exposure.ts';
 import { fundName } from '../../app/src/insights/language/format.ts';
 
 export type Fact = { text: string; source: string };
@@ -147,7 +148,7 @@ export const figuresIn = (t: string): string[] => t.match(FIGURE) ?? [];
 /** The limit each phrase speaks of: the one of the risk profile chosen, else the framework's own. */
 const LIMITS: ReadonlyArray<readonly [RegExp, (p: IpsLimits | null) => number]> = [
   [/cap of ([\d.]+)% (?:for one house|of the mutual fund book)/g, (p) => p?.singleAmcPct ?? 20],
-  [/limit of ([\d.]+)% (?:for one issuer|\(one issuer\))|of the debt against a limit of ([\d.]+)%|too much of the debt\..*?against a limit of ([\d.]+)%/g, (p) => p?.singleIssuerDebtPct ?? 15],
+  [/no issuer passes the limit of ([\d.]+)%|limit of ([\d.]+)% (?:for one issuer|\(one issuer\))|of the debt against a limit of ([\d.]+)%|too much of the debt\..*?against a limit of ([\d.]+)%/g, (p) => p?.singleIssuerDebtPct ?? 15],
   [/limit of ([\d.]+)% (?:of the equity )?for one stock/g, (p) => p?.singleStockPct ?? 10],
   [/one scheme\..*?against a limit of ([\d.]+)%|above the ([\d.]+)% limit for one scheme/g, (p) => p?.singleSchemePct ?? 10],
   [/(?:limit of|over the) ([\d.]+)%(?: for one sector|, and \u20b9| of the equity allowed)/g, (p) => p?.singleSectorEquityPct ?? 35],
@@ -249,15 +250,16 @@ export function claimFaults(texts: readonly { at: string; text: string }[], c: C
         if (behind.length > 1) bad.push(`${at}: ${name} prints behind its benchmark over ${behind.join(' and ')}`);
       }
     }
-    const m = /(?:and |^)([^,.]+), the largest issuer( after the Government of India)?,/.exec(text);
+    const m = /(?:and |^)(?:the )?([^,.]+), the largest issuer,/.exec(text);
     if (m) {
       const debt = c.rows.filter((r) => r.slide === 'C-16:current'), after = debt.slice(debt.findIndex((r) => /^Top \d+ Issuers \|/.test(r.text)) + 1);
       const stop = after.findIndex((r) => !/^[^|]+ \| [\d.]+%$/.test(r.text)), issuers = after.slice(0, stop < 0 ? undefined : stop).map((r) => ({ n: plain(r.text), v: numbers(r.text.split(' | ')[1]!)[0]! }));
       const own = issuers.find((i) => i.n === plain(m[1]!));
       const above = own ? issuers.filter((i) => i.v > own.v).map((i) => i.n) : ['the slide does not list it'];
-      const allowed = m[2] ? ['government of india'] : [];
-      if (above.some((n) => !allowed.includes(n)) || (m[2] && !above.includes('government of india'))) bad.push(`${at}: ${m[1]} is not the largest issuer${m[2] ?? ''}: ${above.join(', ')}`);
+      if (above.length > 0) bad.push(`${at}: ${m[1]} is not the largest issuer: ${above.join(', ')}`);
     }
+    // CR-0040: the limit for one issuer is met only where the IPS row, which counts government paper, is within it
+    if ((m || /no issuer passes the limit/.test(text)) && c.facts.detail && !singleIssuerWithin(c.facts.detail)) bad.push(`${at}: an issuer said to be inside the limit, and the IPS row is not within it`);
   }
   return bad;
 }

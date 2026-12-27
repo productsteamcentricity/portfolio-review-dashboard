@@ -41,7 +41,9 @@ import { bondKey } from './bond-name.ts';
 import { lookThroughKey, rekeyBlock } from '../match/rekey.ts';
 import { companyKey, isShareHolding, type MatchContext } from '../match/resolve-holdings.ts';
 import { holdingClass, nonMfRule } from '../match/product-class.ts';
-import { buildStockIndex, companyIdentity, isOverseasName, namesNoCompany, type StockIndex } from './company.ts';
+import { buildStockIndex, companyIdentity, isOverseasName, joinPartlyPaid, namesNoCompany, partlyPaidOf, type StockIndex } from './company.ts';
+import { bondIssuer } from './issuer-lines.ts';
+import { isSovereignGold, nameForMetal } from '../classify/line-words.ts';
 import { cashLineOf, hedgedPctOfRows, hybridSleeves, isArbitrageCategory, isHedgedScheme, netIntoCash, readNegativeRows, reduceMix, type NegativeCashRow } from './hybrid.ts';
 import { UPLOADED_RECORD_METHOD } from './client-uploads.ts'; // W-95: the method of an uploaded record's date, by its source
 
@@ -67,9 +69,6 @@ const FUND_OF_FUNDS = /\bfofs?\b|fund of funds?/i;
 /** The live page's isCommodity on name and category (07_engine.js:1064-1069). */
 const COMMODITY = /\b(gold|silver|bullion|commodit(?:y|ies)|precious\s*metals?)\b/i;
 const P2P = 'P2P lending';
-/** A sovereign gold bond by its product or its name: the words the product-class rules keep out of the bond classes
- * (data/refdata/PRODUCT_CLASS_RULES.json notIf). No fund, scheme or stock name of the reference data has them. */
-const GOLD_BOND = /\bsovereign gold\b|\bsgbs?\b/i;
 /** The `detail` of a gold bond's 'commodity' exclusion. */
 export const GOLD_BOND_DETAIL = 'Sovereign gold bond';
 /** W-29 (condition 4): the `detail` of an exclusion whose sentence must name what is missing. */
@@ -78,12 +77,13 @@ export const NO_WEIGHTS_DETAIL = 'no weights';
 /** A listed share whose market cap or sector the stock reference leaves blank: a line of its own. */
 export const BLANK_MARKET_CAP = 'Market cap not given by the source';
 export const BLANK_SECTOR = 'Sector not given by the source';
-const isGoldBond = (h: Holding): boolean => GOLD_BOND.test(h.product) || GOLD_BOND.test(h.instrumentName);
+/** By its product or its name. No fund, scheme or stock name of the reference data reads as one. */
+const isGoldBond = (h: Holding): boolean => isSovereignGold(h.product) || isSovereignGold(h.instrumentName);
 
 const nameAndCategory = (h: Holding): string => `${h.instrumentName} ${h.categoryLabel ?? ''}`;
 const isFundOfFunds = (h: Holding): boolean => FUND_OF_FUNDS.test(nameAndCategory(h));
 /** The live page's test, kept for the yield and duration averages of E-33 only (parity); the look-through uses isBullion. */
-export const isCommodityHolding = (h: Holding): boolean => h.assetClass === 'Commodity' || COMMODITY.test(nameAndCategory(h));
+export const isCommodityHolding = (h: Holding): boolean => h.assetClass === 'Commodity' || COMMODITY.test(`${nameForMetal(h.instrumentName, h.product)} ${h.categoryLabel ?? ''}`);
 /** The MF_PERF sheets that hold the gold and silver ETFs and funds of funds, and nothing else. */
 const BULLION_SHEETS: ReadonlySet<unknown> = new Set(['Gold', 'Silver']);
 function isBullion(h: Holding, mfPerf: Block | null): boolean {
@@ -245,6 +245,7 @@ type DebtSleeve = NonNullable<HoldingLookthrough['debt']>;
 
 function companies(list: unknown, stocks: StockIndex): EquitySleeve['companies'] {
   const out: EquitySleeve['companies'] = [];
+  const partly: EquitySleeve['companies'] = [];
   if (!Array.isArray(list)) return out;
   for (const s of list as unknown[]) {
     const [name, weight, mcap] = (Array.isArray(s) ? s : []) as unknown[];
@@ -252,9 +253,11 @@ function companies(list: unknown, stocks: StockIndex): EquitySleeve['companies']
     const pct = num(weight);
     if (pct === null || namesNoCompany(label)) continue;
     const id = companyIdentity(label, stocks);
-    out.push({ key: id.key, label: id.label, pct, marketCap: typeof mcap === 'string' && mcap !== '' ? mcap : null });
+    const isPartly = partlyPaidOf(label) !== null; // its own market cap is the line's, not the company's
+    out.push({ key: id.key, label: id.label, pct, marketCap: !isPartly && typeof mcap === 'string' && mcap !== '' ? mcap : null });
+    if (isPartly) partly.push(out.at(-1)!);
   }
-  return out;
+  return joinPartlyPaid(out, partly); // CR-0040 (item 6): one stock
 }
 
 /** An equity record: its market-cap mix adds up to the share of the value that is equity exposure (100). */
@@ -346,14 +349,15 @@ export function lookthroughOf(h: Holding, ctx: LookthroughContext): HoldingLookt
     /* W-29 (condition 4): a blank label is a line of its own, never merged with the source's own "Others" */
     const text = (x: unknown, blank: string): string => (typeof x === 'string' && x.trim() !== '' ? oneSpace(x) : blank);
     const listed = ctx.stocks.get(key);
-    const id = listed ? { key: `isin:${listed.isin}`, label: listed.name } : companyIdentity(h.instrumentName, ctx.stocks);
+    const partly = partlyPaidOf(h.instrumentName) !== null; // CR-0040 (item 6)
+    const id = listed && !partly ? { key: `isin:${listed.isin}`, label: listed.name } : companyIdentity(h.instrumentName, ctx.stocks);
     out.provider = 'direct-equity';
     out.resolvedPct = RESOLVED('STOCK_INFO');
     out.sourceKey = key;
     out.asOn = ctx.sources.asOn.STOCK_INFO ?? noDate('the stock reference records no date');
     out.equity = {
       weightPct: 100, marketCap: [{ label: text(r[0], BLANK_MARKET_CAP), pct: 100 }], sectors: [{ label: text(r[1], BLANK_SECTOR), pct: 100 }],
-      companies: [{ key: id.key, label: id.label, pct: 100, marketCap: text(r[0], BLANK_MARKET_CAP) }], hedgedPct: 0,
+      companies: [{ key: id.key, label: id.label, pct: 100, marketCap: partly ? null : text(r[0], BLANK_MARKET_CAP) }], hedgedPct: 0,
     };
     return out;
   }
@@ -362,6 +366,8 @@ export function lookthroughOf(h: Holding, ctx: LookthroughContext): HoldingLookt
   if (cls.kind === 'other') {
     /* W-188 (D215): a bond held directly, named in the bonds file: its debt look-through, the whole value in debt */
     const bond = cls.productClass === 'BOND' ? bondRecordOf(h, ctx) : null;
+    /* CR-0040 (item 4): without a record its rating and sector are not known, but its name gives its issuer */
+    if (bond === null && cls.productClass === 'BOND') out.bondIssuer = bondIssuer(h.instrumentName);
     if (bond === null) return exclude('class-without-data', cls.label);
     out.expected = ['debt'];
     return readRecord(h, out, { block: 'DEBT_ANALYTICS', key: bond, uploaded: true, bonds: true }, ctx);

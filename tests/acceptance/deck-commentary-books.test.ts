@@ -22,8 +22,12 @@ describe('the observations of a spread of synthetic books', () => {
   test('sixty books: every item on the slide is worded by a rule, and passes', async () => {
     const seen = new Set<string>();
     let items = 0;
-    for (const n of [...Array.from({ length: 58 }, (_x, i) => i + 1), 62, 116]) {
-      const p = page1Faults(await variedStore(variedBook(n)));
+    // book 62 once more without its bonds: with them their issuer is a company to look at (CR-0040), so no book of the spread has the
+    // positive of the largest company
+    const v62 = variedBook(62), noBonds = { ...v62, book: { ...v62.book, book: v62.book.book.filter((r) => r.product !== 'NCD') } };
+    assert.equal(noBonds.book.book.length, v62.book.book.length - 3);
+    for (const n of [...Array.from({ length: 58 }, (_x, i) => i + 1), 62, 116, 'noBonds' as const]) {
+      const p = page1Faults(await variedStore(n === 'noBonds' ? noBonds : variedBook(n)));
       assert.deepEqual(p.bad, [], `book ${n}`);
       assert.deepEqual(p.unworded.map((i) => i.generated), [], `book ${n}: in the engine's words on the page`);
       items += p.items.length;

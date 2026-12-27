@@ -74,10 +74,23 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // layout and every other slide is main's, compared slide by slide.
 // CR-0041 re-took the digests that moved: the words of the commentary slides, of the workbook's Portfolio Observations and Observations
 // sheets and of the cost note. No figure moved.
-const BEFORE_DECKS = '3c75df3170923754280b2c7491e825ad8ca842a34988f4481674fab033448808';
+// CR-0042 (W-265, layout faults seen in PowerPoint): re-pinned from the printed values. The decks move by the slides C-08 to C-11 and C-15
+// to C-18 (layout and words) and, where every slide is ticked, by the second title page C-02, now in no deck; the workbooks by the Audit
+// Log line that carries the deck's size, digest and slides. Compared part by part with main feb5b168 on the deck-scan families and the
+// two-families fixture: every other slide is equal once its number is set aside; no figure and no section 4 (vm) digest moves.
+// Round 2 of CR-0042 moves them again by the footnote of C-11 and the colours of C-16's chart alone (compared part by part with round 1).
+// CR-0042, merge of main 2a0e2939 (CR-0036, CR-0039): re-pinned from the printed values; every slide but C-08 to C-11 and C-15 to C-18 is main's,
+// compared part by part on the deck-scan families; the figures are main's and no section 4 (vm) digest moves.
+// CR-0040 (W-264, the debt piece): re-pinned from the printed values, compared with main 2a0e2939 slide by slide and cell by cell. Of the 20
+// deck-scan families four move: F10 and F12 by one company's partly paid shares counted with its stock (top ten, company count, the pair's
+// overlap 44.29% to 47.11%), family-a-all-classes by the largest issuers (Treasury Bills, Reverse Repo and two commodity ETFs are none), and
+// family-a-fifty by the bonds held directly (the single-issuer row is read and the debt slide prints). The two-families files move as F12 does.
+// CR-0040, merge of main 5ffadab0 (CR-0042): re-pinned from the printed values; the decks carry both: CR-0042's layout, CR-0040's rows and shares.
+// CR-0040, review round 3: of the 20 decks only family-a-all-classes moves: its largest issuers hold Treasury Bills (6.82%) again, as on main (KI-577).
+const BEFORE_DECKS = '0140e27272071ec42d4e4ba35a488116dfd4e95ce689a2225f8804f9557af7e2';
 const BEFORE_TWO = [
-  'pptx 9a6883b81e03e4afff7f693b3b348b8da4b064fc4393a26f1210bd9a0641047a xlsx 4e9794a8fa5b6f25966eaa04c337548de889939775f3567f17559fc6303790ad',
-  'pptx ecc53bb55ff98c5bfdd264b94dfe7731021e64887edfc638445c4217ba619c0c xlsx 1fe9de1d3f9f2e1c5a30ae80ec15f007e83b913d14f9f459189166a278ab2aa1',
+  'pptx 33004404fc34b2b4b99658c2c99372f4b9cd517faece3e2069fd699fb56a1069 xlsx bb65ed47ae79b0085d83863cb0b1c9154aa6e7f3d52ce8d80175fcd3825cb0c6',
+  'pptx 07cd4a67bf648a5b3701f8617a52d09deea062ad6de51a7052c5fd1dbf2cf061 xlsx f473505cf16be9f1a05e242549c5167a8199b759de6253b2d538541d210d13b9',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */

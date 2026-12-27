@@ -16,6 +16,9 @@ export const BUCKETS: readonly RatingBucketId[] = ['high-grade', 'unrated', 'low
 export const BESIDE: readonly NonCreditId[] = ['derivatives', 'non-credit'];
 /** The live page's order of the seven groups (07_engine.js rgrank). */
 export const GROUP_ORDER: readonly RatingGroupId[] = ['SOV', 'AAA/A1+', 'AA+', 'AA & Below', 'Others', 'UNRATED', 'Cash & Equivalents'];
+/** The words for the map's group "Others", on both dashboards: the labels that are no credit rating (the map's places "Non-credit
+ * holdings" and "Derivatives and hedges"). Named apart from "Other ratings under 2%", which are credit ratings. */
+export const NOT_RATINGS = 'Non-credit items';
 /** The group line of labels the map does not carry. */
 export const UNMAPPED_GROUP = 'Rating label not in the map';
 
@@ -86,7 +89,7 @@ export function groupAmounts(ratings: readonly Amount[], map: RatingMap): Amount
     const g = ratingOf(map, r.label)?.group ?? UNMAPPED_GROUP;
     const a = m.get(g);
     if (a) a.cr += r.cr;
-    else m.set(g, { key: g, label: g, cr: r.cr });
+    else m.set(g, { key: g, label: g === 'Others' ? NOT_RATINGS : g, cr: r.cr });
   }
   return [...m.values()];
 }

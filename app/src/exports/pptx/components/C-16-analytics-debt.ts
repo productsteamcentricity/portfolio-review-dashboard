@@ -55,7 +55,7 @@ export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Optio
   const vm = xmlSafeCopy(source);
   const { measure } = opts;
   const L = ANALYTICS_LAYOUT;
-  const ratings = vm.ratings.rows.filter((r) => (shareOf(r) ?? 0) !== 0);
+  const ratings = vm.ratings.rows.filter((r) => Math.abs(shareOf(r) ?? 0) >= 0.005); // no part that prints as 0.00%
   const issuers = topIssuers(vm);
   const averages = [vm.modifiedDuration.figure, vm.ytm.figure];
   const printed = [...averages, ...ratings.map((r) => r.pct), ...issuers.map((r) => r.pct)];
@@ -67,6 +67,7 @@ export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Optio
     ...(opts.post?.lead ?? []),
     averages.every((f) => plainFigure(f) !== f.display.text) ? null : `YTM and duration${averagesDate(vm.asOn)}, weighted by debt value, from ${covers}${hybrid ? '; the debt of hybrid funds is included' : '; no other debt is in these averages'}.`,
     basisSentence(vm, 'debt', ', and the source gives no date for it'),
+    issuers.length > 0 ? vm.directBonds : null, // CR-0040
     uploadSentence(vmUploadItems(vm.contributors), ['holding', 'holdings']),
     ...vm.notes.filter((x) => why.has(x.id)).map((x) => plainNote(x.text)),
     vm.coverage.outside,

@@ -70,8 +70,10 @@ of this rule.
   while the portfolio holds more equity than its profile allows or too little debt. With no fund left the clause is not written.
 - **A sentence gives way to a printed figure.** "No fund trails its benchmark" is not written when the Performance slide prints a fund
   behind on two periods, however small the gap, nor beside the observation on the funds' standing against their peers, which then gives
-  the widest printed gap. "The largest issuer" is the first row of Debt Analytics; when only the Government of India is above it, the
-  sentence says so (whether the sovereign counts toward the limit stays open: KI-577).
+  the widest printed gap. "The largest issuer" is the first row of Debt Analytics, the Government of India too, since government
+  paper counts as an issuer (CR-0040, KI-577). An issuer is said to be inside the limit, by name or as "no issuer passes the limit", only
+  where the IPS single-issuer row is within it; else the sentence stops at the high-grade share. Treasury Bills, a REIT or an InvIT in the
+  first row is not named: the sentence then says that no issuer passes the limit.
 - **One figure for a fund's gap to its benchmark:** C-46 prints the Regular figures' difference as the Performance slide has them, in the
   form of the other slides (bps under 1%, then a percentage), and its shares at two decimals. Beside main, 18 cells of the four test
   decks differ by one hundredth of a percent, the rounding of the two printed returns.
@@ -111,6 +113,10 @@ equity alone." on Asset Allocation. The scans list every required sentence a dec
 Two lines in the engine's own words left the observations through the rule that an item without words of its own is not ticked by default:
 a line on the largest holding (family F14) and one on two fund houses above the cap (family-a-all-classes), which two worded bullets of the
 same slide say. The digests of those decks were taken again for that reason as well as for the reworded sentences.
+
+After the merge of CR-0040 (main d95c44eb) the debt sentence names the Government of India where it is the first row of the issuer table.
+On the large test book an issuer above the limit through its bonds is now said on the slide. The digests of the seven files of whole decks
+were taken again on top of that record's, for the wording of this record only; the figures in them are that record's.
 
 ## Tests
 

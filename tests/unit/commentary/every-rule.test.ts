@@ -150,8 +150,8 @@ add('E2 another class', e2({ out: [row('Total Debt', (60 / 75.4) * 100, 'above',
 const f1p = (largest: unknown) => find('CIO-F1', 'positive', { largest, limitPct: 15, highGradePctOfCredit: 96.4 });
 const TOP = { key: 'm', label: 'Sample Mills Ltd.', pctOfDebt: 8.1 }, OWN = { key: 'm', label: 'Sample Mills Ltd.', pct: 8.1 };
 add('F1 sound', f1p(TOP), /Sample Mills, the largest issuer, is 8\.10%/, { facts: factsOf({ issuers: [OWN] }) });
-add('F1 sound, after the sovereign', f1p(TOP), /the largest issuer after the Government of India/, { facts: factsOf({ issuers: [{ key: 'g', label: 'Government of India', pct: 30 }, OWN] }) });
-add('F1 sound, no issuer named', f1p(null), /no company passes the limit of 15%/);
+add('F1 sound, the sovereign first', f1p(TOP), /and the Government of India, the largest issuer, is 14\.00%/, { facts: factsOf({ issuers: [{ key: 'g', label: 'Government of India', pct: 14 }, OWN] }) });
+add('F1 sound, no issuer named', f1p(null), /no issuer passes the limit of 15%/);
 add('F1', F1, /One issuer carries too much of the debt/);
 add('H1', H1, /The plans held cost more than they need to/);
 add('H1 with plans not stated', find('CIO-H1', 'attention', { ...(H1.figures as F), planNotStatedCr: 1.2 }), /₹1\.20 Cr in funds whose names do not state a plan/);

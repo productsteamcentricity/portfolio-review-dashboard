@@ -13,15 +13,19 @@ import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import { blockOf, exposureOf, publicBlock, type Item } from './block.ts';
 import { addAmount, buildSeries, DEBT_OTHERS_THRESHOLD_PCT, underLabel, type Amount } from './others-rule.ts';
-import { GROUP_ORDER, groupAmounts, ratingBuckets, ratingOf, type RatingMap } from './ratings.ts';
+import { BESIDE, GROUP_ORDER, NOT_RATINGS, groupAmounts, ratingBuckets, ratingOf, type RatingMap } from './ratings.ts';
 
 /** The rating group of cash and cash equivalents (GROUP_ORDER's last). */
 const CASH_GROUP = 'Cash & Equivalents';
 import { isCommodityHolding, type Block } from './provider.ts';
 import { debtSleeveWeight, SUM_TOLERANCE } from './hybrid.ts';
+import { issuerKey, notAnIssuer } from './issuer-lines.ts';
 
 export const REST_ISSUERS = 'Issuers the source does not list';
 export const REST_DEBT = 'Not classified by the source';
+/** CR-0040: the line beside the issuers, and the line beside the credit ratings (ratings.ts). */
+export const NOT_ISSUERS = 'Cash, repo and other lines that are not issuers';
+export { NOT_RATINGS } from './ratings.ts';
 
 /** E-33: a pure debt mutual fund by its category and name (the live page's reNotPureDebt, 07_engine.js). */
 const NOT_PURE_DEBT = /arbitrage|hybrid|equity savings|balanced|multi[ -]?asset|dynamic asset|asset alloc|conservative|aggressive|solution|retirement|children|fund of fund|\bfof\b/i;
@@ -133,6 +137,25 @@ function issuerCoverage(members: readonly Item[]): IssuerCoverage {
   return { pct, schemes, without };
 }
 
+const sumOf = (xs: readonly Amount[]): number => xs.reduce((s, a) => s + a.cr, 0);
+const besideLine = (key: string, label: string, xs: readonly Amount[]): Amount[] => (xs.length > 0 ? [{ key, label, cr: sumOf(xs) }] : []);
+
+/** CR-0040 (item 4): the bonds held directly without a record join the issuer their name gives: the look-through's own line of
+ * that issuer (its largest, when it is spelled in two ways), else a line of their own. */
+function addDirectBonds(issuer: Map<string, Amount>, items: readonly Item[]): Item[] {
+  const bonds = items.filter((x) => x.lt.bondIssuer !== undefined && x.cmv > 0);
+  const fromFunds = [...issuer.values()].sort((a, b) => b.cr - a.cr || (a.label < b.label ? -1 : 1));
+  const lineOf = new Map<string, string>();
+  for (const a of fromFunds) if (!lineOf.has(issuerKey(a.label))) lineOf.set(issuerKey(a.label), a.key);
+  for (const x of bonds) {
+    const name = x.lt.bondIssuer!;
+    const k = issuerKey(name);
+    if (!lineOf.has(k)) lineOf.set(k, name);
+    addAmount(issuer, lineOf.get(k)!, name, x.cmv);
+  }
+  return bonds;
+}
+
 export function computeDebt(items: readonly Item[], map: RatingMap, mfPerf: Block | null): DebtLookthrough {
   const b = blockOf(items, 'debt');
   const sector = new Map<string, Amount>();
@@ -153,6 +176,14 @@ export function computeDebt(items: readonly Item[], map: RatingMap, mfPerf: Bloc
     cashByHolding.push({ holdingId: x.h.id, exposureCr: exp, cashCr: cash });
   }
   const ratings = [...rating.values()];
+  const placeOf = (a: Amount): string | undefined => ratingOf(map, a.label)?.place;
+  const notCredit = ratings.filter((a) => (BESIDE as readonly (string | undefined)[]).includes(placeOf(a)));
+  const bonds = addDirectBonds(issuer, items);
+  const issuerLines = [...issuer.values()];
+  const notIssuers = issuerLines.filter((a) => notAnIssuer(a.label) !== null);
+  const directCr = bonds.reduce((s, x) => s + x.cmv, 0);
+  const issuerProv: Provenance = bonds.length === 0 ? b.prov : { ...b.prov, method: 'engine: the debt looked through and the market value of the bonds held directly without a look-through record' };
+  const issuerCommon = { basis: 'debt-exposure' as const, exposure: b.total + directCr, prov: issuerProv };
   const common = { basis: 'debt-exposure' as const, exposure: b.total, prov: b.prov };
   const under = { kind: 'under' as const, thresholdPct: DEBT_OTHERS_THRESHOLD_PCT };
   const folded = (what: string): string => underLabel(what, DEBT_OTHERS_THRESHOLD_PCT);
@@ -160,9 +191,14 @@ export function computeDebt(items: readonly Item[], map: RatingMap, mfPerf: Bloc
     ...publicBlock(b),
     buckets: ratingBuckets(ratings, b.total, map, b.prov),
     ratingGroups: buildSeries({ ...common, dimension: 'rating-group', amounts: groupAmounts(ratings, map), order: GROUP_ORDER, rule: { kind: 'none' }, restLabel: REST_DEBT }),
-    ratings: buildSeries({ ...common, dimension: 'credit-rating', amounts: ratings, rule: under, foldedLabel: folded('ratings'), restLabel: REST_DEBT }),
+    ratings: buildSeries({ ...common, dimension: 'credit-rating', amounts: ratings.filter((a) => !notCredit.includes(a)), beside: besideLine('not-credit', NOT_RATINGS, notCredit), foldSmallBeside: true, rule: under, foldedLabel: folded('ratings'), restLabel: REST_DEBT }),
     sectors: buildSeries({ ...common, dimension: 'debt-sector', amounts: [...sector.values()], rule: under, foldedLabel: folded('sectors'), restLabel: REST_DEBT }),
-    issuers: buildSeries({ ...common, dimension: 'issuer', amounts: [...issuer.values()], rule: under, foldedLabel: folded('issuers'), restLabel: REST_ISSUERS }),
+    issuers: buildSeries({ ...issuerCommon, dimension: 'issuer', amounts: issuerLines.filter((a) => !notIssuers.includes(a)), beside: besideLine('not-issuers', NOT_ISSUERS, notIssuers), rule: under, foldedLabel: folded('issuers'), restLabel: REST_ISSUERS }),
+    notIssuers: buildSeries({ ...issuerCommon, dimension: 'issuer', amounts: notIssuers, beside: [{ key: 'issuers', label: 'The issuers and what the source does not list', cr: b.total + directCr - sumOf(notIssuers) }], rule: { kind: 'none' }, restLabel: REST_ISSUERS }),
+    issuerBase: {
+      exposure: directCr > 0 ? present(b.total + directCr, 'cr', issuerProv) : b.exposure,
+      directBonds: { holdingIds: bonds.map((x) => x.h.id), cr: present(directCr, 'cr', issuerProv) },
+    },
     ...debtAverages(items, mfPerf, new Set(b.members.map((x) => x.h.id))),
     issuerCoverage: issuerCoverage(b.members),
     cashByHolding,

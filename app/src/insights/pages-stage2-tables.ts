@@ -13,15 +13,12 @@ import { bps, crBeside, date, fundName, money, ratio, share, sharePct, sharePctB
 import { years2 } from './language/bank/stage2-common.ts';
 import { readingsOf } from './readings.ts';
 import { byValueThenKey, fundCr, isEquityFund, val } from './shared.ts';
-import { aboveIpsMax, ipsRowOf, SOVEREIGN } from './exposure.ts';
+import { aboveIpsMax, ipsRowOf, nonIssuerOf, SOVEREIGN } from './exposure.ts';
+export { nonIssuerOf } from './exposure.ts';
 import { datableBondsOf, maturityYearOf } from './tests/cio-f3.ts';
 import { STAGE2_DEFAULTS } from './defaults.ts';
 import { d6Reads, d6Rows, nameWords, type D6Gap, type D6Row } from './tests/cio-d6.ts';
 import { daysBetween } from '../observations/framework.ts';
-import { namesNoCompany } from '../engine/lookthrough/company.ts';
-import { COMMODITY_WORDS } from '../engine/classify/commodity.ts';
-import { nonMfRule, parseProductClassRules } from '../engine/match/product-class.ts';
-import rawProductClassRules from '../../../data/refdata/PRODUCT_CLASS_RULES.json' with { type: 'json' };
 
 /** A cell: a number with its printed text, a named gap, or a text. W-208 round 5 (D257 follow-up): a gap carries a short
  * `code` the screen prints in the cell; the reason itself (`gap`, unchanged) is listed once under the table, in the table's
@@ -260,32 +257,6 @@ function oneUnit(rows: TableRow[], key: string): void {
   }
 }
 
-/** W-217 (V-198 finding 9): a line of the debt look-through's issuer list that is no issuer, by the rules the dashboard
- * already has: cash and repo (the look-through's own test for lines that name no company, company.ts namesNoCompany), gold
- * and silver (the commodity rule, classify/commodity.ts), REIT and InvIT units (the product-class rules' "REITs and
- * InvITs"); else null (an issuer). */
-const PRODUCT_RULES = parseProductClassRules(rawProductClassRules);
-/** W-222 (D263): money-market placements that are not an issuer's paper, as the debt look-through writes them, word for
- * word ("&" as "and"). The look-through carries no instrument or asset class per line, so this short pinned list of
- * money-market TERMS (never a fund house's or a company's own name) adds what the cash and repo rule does not see: call
- * money, and the clearing corporation's line (CCIL, the counterparty of tri-party repo). Measured both ways over every debt
- * look-through name of data/refdata (tests/unit/insights/stage2-r7-fixes.test.ts). */
-export const MONEY_MARKET_TERMS: readonly string[] = Object.freeze(['treps', 'tri party repo', 'cblo', 'ccil', 'clearing corporation of india', 'call money',
-  'reverse repo', 'repo instruments', 'net receivables', 'net payables', 'net current asset', 'net current assets', 'cash and cash equivalent', 'cash and cash equivalents']);
-const MM_RUNS = MONEY_MARKET_TERMS.map((t) => nameWords(t));
-const hasRun = (hay: readonly string[], run: readonly string[]): boolean => {
-  for (let i = 0; i + run.length <= hay.length; i++) if (run.every((w, j) => hay[i + j] === w)) return true;
-  return false;
-};
-export const isMoneyMarketLine = (label: string): boolean => { const w = nameWords(label); return MM_RUNS.some((r) => hasRun(w, r)); };
-export function nonIssuerOf(label: string): string | null {
-  if (namesNoCompany(label)) return 'cash, repo or a line that names no issuer';
-  if (isMoneyMarketLine(label)) return 'a money-market placement, not an issuer\'s paper';
-  if (COMMODITY_WORDS.test(label.toLowerCase())) return 'gold or silver';
-  if (nonMfRule(label, PRODUCT_RULES)?.label === 'REITs and InvITs') return 'REIT or InvIT units';
-  return null;
-}
-
 export function costEvidence(f: PortfolioFacts): PageEvidence {
   const c = f.stage2?.cost;
   if (!c || c.kind === 'missing') return { tables: [], charts: [] };
@@ -379,6 +350,8 @@ export function debtEvidence(f: PortfolioFacts): PageEvidence {
     const issuers = all.filter((i) => nonIssuerOf(i.label) === null);
     const others = all.filter((i) => nonIssuerOf(i.label) !== null);
     const top = issuers.slice(0, 10);
+    // CR-0040 (item 4): with bonds held directly the lines are shares of the debt looked through and those bonds together
+    const base = (d.debt.v.directBondsCr ?? 0) > 0 ? 'the debt looked through and the bonds held directly' : 'the debt looked through';
     const rest = issuers.slice(10);
     const sum = (xs: typeof all, k: 'cr' | 'pct'): number => xs.reduce((t, x) => t + x[k], 0);
     const iRows: TableRow[] = top.map((i) => ({ cells: {
@@ -388,9 +361,9 @@ export function debtEvidence(f: PortfolioFacts): PageEvidence {
     if (rest.length > 0) iRows.push({ kind: 'line', cells: { issuer: txt(`${rest.length} smaller issuer${rest.length === 1 ? '' : 's'}`), value: num(sum(rest, 'cr'), money(sum(rest, 'cr'), 'Cr')), share: num(sum(rest, 'pct'), sharePct(sum(rest, 'pct'))) } });
     iRows.push({ kind: 'total', cells: { issuer: txt('All issuers'), value: num(sum(issuers, 'cr'), money(sum(issuers, 'cr'), 'Cr')), share: num(sum(issuers, 'pct'), sharePct(sum(issuers, 'pct'))) } });
     tables.push({ id: 'debt.issuers', title: 'Largest issuers against the single-issuer limit', columns: [
-      { key: 'issuer', header: 'Issuer', unit: 'name', base: 'the debt looked through' },
+      { key: 'issuer', header: 'Issuer', unit: 'name', base },
       { key: 'value', header: 'Value', unit: 'Rs Cr', base: 'debt exposure' },
-      { key: 'share', header: 'Share of debt', unit: '%', base: 'the debt looked through' },
+      { key: 'share', header: 'Share of debt', unit: '%', base },
       { key: 'limit', header: 'Single-issuer limit', unit: '%', base: 'the IPS profile' },
       { key: 'status', header: 'Against the limit', unit: 'text', base: 'the single-issuer limit' },
     ], rows: iRows });
@@ -398,10 +371,10 @@ export function debtEvidence(f: PortfolioFacts): PageEvidence {
       const oRows: TableRow[] = others.map((i) => ({ cells: { line: txt(i.label), kind: txt(nonIssuerOf(i.label)!), value: num(i.cr, money(i.cr, 'Cr')), share: num(i.pct, sharePct(i.pct)) } }));
       oRows.push({ kind: 'total', cells: { line: txt('All lines that are not issuers'), value: num(sum(others, 'cr'), money(sum(others, 'cr'), 'Cr')), share: num(sum(others, 'pct'), sharePct(sum(others, 'pct'))) } });
       tables.push({ id: 'debt.nonIssuers', title: 'Lines of the debt look-through that are not issuers, not read against the single-issuer limit', columns: [
-        { key: 'line', header: 'Line', unit: 'name', base: 'the debt looked through' },
-        { key: 'kind', header: 'What it is', unit: 'text', base: 'the dashboard\'s own rules for cash and repo, money-market placements, gold and silver, REITs and InvITs' },
+        { key: 'line', header: 'Line', unit: 'name', base },
+        { key: 'kind', header: 'What it is', unit: 'text', base: 'the dashboard\'s own rules for cash and repo, money-market placements, gold and silver, derivatives, fund units, REITs and InvITs' },
         { key: 'value', header: 'Value', unit: 'Rs Cr', base: 'debt exposure' },
-        { key: 'share', header: 'Share of debt', unit: '%', base: 'the debt looked through' },
+        { key: 'share', header: 'Share of debt', unit: '%', base },
       ], rows: oRows });
     }
     charts.push({ id: 'debt.issuers', title: 'Issuer exposure', kind: 'bar', x: { label: 'Issuer', unit: 'name' }, y: { label: 'Share of debt', unit: '%' },

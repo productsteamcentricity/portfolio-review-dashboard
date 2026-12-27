@@ -144,7 +144,7 @@ describe('Portfolio Observations', () => {
   test('the stock counts stand over their own labels, and a limit is the one of its thing', async () => {
     const d = (await DECKS())[1]!, c = ctx(d);
     const [text, facts] = [...factsOfDeck(d)].find(([t]) => t.includes('stock positions'))!;
-    const swapped = text.replace('2,016', '#').replace('574', '2,016').replace('#', '574');
+    const swapped = text.replace('2,016', '#').replace('572', '2,016').replace('#', '572');
     assert.notEqual(swapped, text);
     assert.equal(figureFaults(swapped, facts, c).length, 2);
     let limits = 0;

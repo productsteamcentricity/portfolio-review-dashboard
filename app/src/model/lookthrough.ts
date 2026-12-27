@@ -128,6 +128,9 @@ export type HoldingLookthrough = {
      * default. */
     hedgedFrom?: 'rows' | 'flag';
   };
+  /** CR-0040 (item 4): the issuer of a bond held directly that has no look-through record, read from its name; its whole value
+   * counts in the issuer rows (DebtLookthrough.issuerBase). Absent for every other holding. */
+  bondIssuer?: string;
   debt: null | {
     /** The share of the holding's value that is debt exposure, percent number. */
     weightPct: number;
@@ -436,10 +439,17 @@ export type DebtLookthrough = LookthroughBlock & {
   buckets: RatingBuckets;
   /** The seven groups, in rank order; a group the scope does not hold has no line; never folded. */
   ratingGroups: LookthroughSeries;
-  /** Every rating label as the source gives it. */
+  /** Every credit rating label as the source gives it; the labels the house map places outside the credit ratings (derivatives,
+   * fund units, gold and silver, REITs, deposits) are one line beside them, "Others" (CR-0040, item 1). */
   ratings: LookthroughSeries;
   sectors: LookthroughSeries;
+  /** Shares of `issuerBase`: the issuers, one line for what is no issuer (its detail in `notIssuers`), and what the source does
+   * not list. */
   issuers: LookthroughSeries;
+  /** CR-0040 (item 5): the lines of the issuer lists that are no issuer (engine/lookthrough/issuer-lines.ts), shares of `issuerBase`. */
+  notIssuers: LookthroughSeries;
+  /** CR-0040 (item 4): what the issuer shares are of: the debt looked through and the bonds held directly without a record. */
+  issuerBase: { exposure: Value<number>; directBonds: { holdingIds: HoldingId[]; cr: Value<number> } };
   /** Yield to maturity, 'pct', and modified duration, 'years'. */
   ytm: DebtAverage;
   modifiedDuration: DebtAverage;

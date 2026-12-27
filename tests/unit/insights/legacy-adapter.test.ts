@@ -229,6 +229,40 @@ describe('W-221: the family scope reads each client\'s asset-class nodes of the 
   });
 });
 
+describe('CR-0040: the debt facts of the current page by the new dashboard\'s rules', () => {
+  const facts = (allPct: Record<string, unknown>, more: Record<string, unknown> = {}) => {
+    const f = legacyFactsOf(input({ model: { ...model(), debtAnalytics: { hasData: true, exposureCr: 4, funds: [], excluded: [], allPct: { sectors: {}, issuers: {}, ...allPct }, ratings: [], avgYTM: null, avgModDur: null, ...more } } }));
+    assert.equal(f.detail!.debt.kind, 'value');
+    return (f.detail!.debt as { v: { highGradePctOfCredit: number | null; coverage: number; directBondsCr?: number; issuers: Array<{ label: string; cr: number; pct: number }> } }).v;
+  };
+  test('item 3, known answer: sovereign, AAA/A1+ (with a suffix) and cash over the credit; derivatives, fund units and a label the map lacks are no credit', () => {
+    // high grade 25 + 20 + 5 + 10 = 60; unrated 8; lower grade 7 + 5 = 12; credit 80 of 100: 60 / 80 = 75%
+    const ratings = { SOV: 25, 'AAA(CE)': 20, 'A1+': 5, 'Cash & Equivalent': 10, UNRATED: 8, 'AA+': 7, AA: 5, Derivatives: 11, 'Mutual Fund Units': 6, 'No Such Label': 3 };
+    assert.ok(Math.abs(facts({ ratings }).highGradePctOfCredit! - 75) < 1e-9);
+  });
+  test('item 3, a named gap, never a default: no exposure by label from the page, or no credit exposure in it', () => {
+    for (const x of [{}, { ratings: {} }, { ratings: { Derivatives: 100 } }]) assert.equal(facts(x).highGradePctOfCredit, null);
+  });
+  test('item 2: a gold holding is in neither base of the coverage: 3 Cr read of 3 + 1, not of 3 + 1 + 6', () => {
+    assert.equal(facts({}, { funds: [{ name: 'A', cmv: 3 }], excluded: [{ name: 'B', cmv: 1, reason: 'x' }, { name: 'Gold ETF', cmv: 6, reason: 'x', commodity: true }] }).coverage, 0.75);
+  });
+  test('items 4 and 5: the issuer lines are shares of the debt looked through and the bonds held directly, the lines that are no issuer among them', () => {
+    const v = facts({ issuers: { 'Omega Finance Ltd.': 50 }, notIssuers: { 'Reverse Repo': 30 } }, { directBonds: { cr: 1, count: 1 } });
+    assert.deepEqual([v.directBondsCr, v.issuers.map((i) => [i.label, i.cr])], [1, [['Omega Finance Ltd.', 2.5], ['Reverse Repo', 1.5]]]);
+  });
+  test('item 4: a bond held directly is its issuer\'s; a sovereign gold bond, whatever words its name uses, has none (V-234 D1)', () => {
+    const issuersOf = (name: string): unknown => {
+      const m = model();
+      (m.holdings as unknown[]).push(h({ name, asset: 'Debt', category: '', product: 'Bonds', pcls: 'Bonds', mfBook: false, perfSrc: null, cmvCr: 1 }));
+      const x = legacyFactsOf(input({ model: m }));
+      const v = Object.values(x.detail!.holdings).map((d) => d.exposure.issuers).at(-1)!;
+      return v.kind === 'value' ? v.v.map((l) => [l.label, l.pct]) : null;
+    };
+    assert.deepEqual(issuersOf('9% Omega Gold Ltd NCD 2030'), [['Omega Gold Ltd', 100]]);
+    for (const n of ['SGB 2031 Series II', 'RBI Gold Bond', 'GOI Gold Bond', '2.50% Gold Bonds 2028']) assert.equal(issuersOf(n), null, n);
+  });
+});
+
 describe('W-206: the committed bundle is this code', () => {
   test('the asset of tools/patches/assets gives the same facts and text as the source', () => {
     const m = JSON.parse(fs.readFileSync(path.join(REPO, 'tools', 'patches', 'assets', 'insights.json'), 'utf8')) as { file: string; global: string };

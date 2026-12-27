@@ -165,12 +165,17 @@ describe('claims a printed figure can contradict', () => {
     assert.match(itemText(d1p, [], sceneOf(facts, { regularGap: (k) => (k === 'I' ? 0.4 : null) })) as string, /keeping up/, 'an index fund is not judged');
     assert.equal(itemText(d1p, [], sceneOf(facts, { onPage: new Set(['CIO-D2']) })), LEFT_OFF);
   });
-  test('the largest issuer is the one the slide lists first, or first after the Government of India', () => {
+  test('the largest issuer is the first row of the slide table, government paper too; no issuer is inside the limit unless the IPS row is (CR-0040)', () => {
     const f1 = { testId: 'CIO-F1', severity: 'positive', figures: { largest: { key: 's', label: 'Sample Bank Ltd.', pctOfDebt: 7 }, limitPct: 15, highGradePctOfCredit: 99, debtCr: 10, coverage: 1 } } as never;
-    const say = (...issuers: Array<[string, number]>): string => itemText(f1, [], sceneOf({ detail: { debt: have({ issuers: issuers.map(([label, pct]) => ({ key: label, label, pct })) }) } } as unknown as PortfolioFacts)) as string;
+    const row = (o: object, ...issuers: Array<[string, number]>): string => itemText({ ...(f1 as { figures: object }), figures: { ...(f1 as { figures: object }).figures, ...o } } as never, [], sceneOf({ detail: { debt: have({ issuers: issuers.map(([label, pct]) => ({ key: label, label, pct })) }) } } as unknown as PortfolioFacts)) as string;
+    const say = (...issuers: Array<[string, number]>): string => row({}, ...issuers);
     assert.match(say(['Sample Bank Ltd.', 7], ['Other', 3]), /and Sample Bank, the largest issuer, is 7\.00% of the debt/);
-    assert.match(say(['Government of India', 8], ['Sample Bank Ltd.', 7]), /Sample Bank, the largest issuer after the Government of India, is 7\.00%/);
-    assert.doesNotMatch(say(['Sample House', 9], ['Sample Bank Ltd.', 7]), /largest issuer|Sample Bank/);
+    assert.match(say(['Government of India', 8], ['Sample Bank Ltd.', 7]), /and the Government of India, the largest issuer, is 8\.00% of the debt against a limit of 15%/);
+    for (const label of ['Treasury Bills', 'Sample Office Parks REIT']) assert.match(say([label, 8], ['Sample Bank Ltd.', 7]), /high grade, and no issuer passes the limit of 15%\./, label);
+    assert.match(say(['TREPS', 40], ['Sample Bank Ltd.', 7]), /Sample Bank, the largest issuer, is 7\.00%/, 'cash is no issuer');
+    assert.match(row({ issuerRowNotWithin: true }, ['Government of India', 40], ['Sample Bank Ltd.', 7]), /99\.00% of the credit is high grade\. We/);
+    assert.match(say(['Sample House', 9], ['Sample Bank Ltd.', 7]), /Sample House, the largest issuer, is 9\.00%/);
+    assert.doesNotMatch(say(['Sample House', 7], ['Sample Bank Ltd.', 7]), /largest issuer/, 'two of one size');
   });
 });
 

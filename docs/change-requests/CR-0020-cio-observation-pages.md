@@ -123,7 +123,8 @@ with no ratio is counted at nil), so every page that states a coverage of one re
   current page offers (the family and each client) of both parity books and of a book with a scheme in two folios and another in
   three, the two pages print the same items, figures and order, the evidence panels equal, apart from two recorded differences:
   the equity coverage the sector item reads (CP-04, KI-542), and the high-grade share of credit, which the current page has no
-  rating bucket for and does not state (CP-07). The new dashboard's adviser scopes have no counterpart on the current page.
+  rating bucket for and does not state (CP-07). Both differences closed with
+  [CR-0040](CR-0040-debt-rating-issuers.md) (W-264). The new dashboard's adviser scopes have no counterpart on the current page.
   The holdings and their returns equal the new dashboard's field by field on every scope (`tests/parity/cio-folios.parity.test.ts`).
 - **Checks:** `tools/regression/CR-0020-cio-pages.js`; `tests/parity/cio-live-ips.test.ts` (no CIO sentence contradicts the
   same scope's IPS rows, or the IPS and Asset Allocation slides of the same deck); the adapter and deck-plan unit tests.

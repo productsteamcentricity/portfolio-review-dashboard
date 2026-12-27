@@ -276,6 +276,13 @@ function weightLines(rows: ReadonlyArray<{ label: string; pct: number }>, keyOf:
 function exposureFrom(rec: HoldingLookthrough | undefined, stocks: StockIndex): ExposureFacts {
   const why = !rec ? 'the holding has no look-through record'
     : rec.exclusions.length > 0 ? exclusionReason(rec.exclusions[0]!.code, rec.exclusions[0]!.sleeve, rec.exclusions[0]!.detail) : 'the look-through gives no sleeve for this holding';
+  // CR-0040 (item 4): a bond held directly with no record: its issuer is in its name, its rating and sector are not known
+  if (rec && rec.bondIssuer !== undefined) {
+    const m = gap(STATUS.NOT_AVAILABLE, why);
+    const p: Provenance = { sources: [], method: `${D_METHOD} HoldingLookthrough.bondIssuer (the issuer in the bond's name)` };
+    return { sleeves: have({ equityPct: 0, debtPct: 100, hedgedPct: 0 }, 'pct', p), sectors: m, marketCap: m, debtSectors: m, ratings: m,
+      issuers: have([{ key: companyIdentity(rec.bondIssuer, stocks).key, label: rec.bondIssuer, pct: 100 }], 'pct', p) };
+  }
   if (!rec || (rec.equity === null && rec.debt === null)) {
     const m = gap(STATUS.NOT_AVAILABLE, why);
     return { sleeves: m, sectors: m, marketCap: m, issuers: m, debtSectors: m, ratings: m };
@@ -299,6 +306,8 @@ function exposureFrom(rec: HoldingLookthrough | undefined, stocks: StockIndex): 
 
 const series = (s: LookthroughSeries): ExposureLine[] => s.lines.filter((l) => l.kind === 'component' && l.cr.kind === 'value' && l.pct.kind === 'value')
   .map((l) => ({ key: l.key, label: l.label, cr: (l.cr as { v: number }).v, pct: (l.pct as { v: number }).v }));
+
+const byPct = (xs: ExposureLine[]): ExposureLine[] => xs.sort((a, b) => b.pct - a.pct);
 
 function managersOf(h: Holding, input: NextDetailInput): Value<string[]> {
   if (!input.fundManagers) return gap(STATUS.NOT_AVAILABLE, input.noManagersWhy ?? 'the caller passed no fund-manager history');
@@ -435,7 +444,8 @@ export function nextFactsWithDetail(input: NextDetailInput): PortfolioFacts {
   const hg = s.debt.buckets.buckets.find((b) => b.id === 'high-grade');
   const debt: DetailFacts['debt'] = s.debt.exposure.kind === 'missing' ? s.debt.exposure
     : have({
-      exposureCr: s.debt.exposure.v, coverage: share(s.debt.coverage.share), sectors: series(s.debt.sectors), issuers: series(s.debt.issuers),
+      exposureCr: s.debt.exposure.v, coverage: share(s.debt.coverage.share), sectors: series(s.debt.sectors), issuers: byPct([...series(s.debt.issuers), ...series(s.debt.notIssuers)]),
+      ...(share(s.debt.issuerBase.directBonds.cr) > 0 ? { directBondsCr: share(s.debt.issuerBase.directBonds.cr) } : {}),
       highGradePctOfCredit: hg && hg.pctOfCredit.kind === 'value' ? hg.pctOfCredit.v : null,
       ytmPct: s.debt.ytm.value.kind === 'value' ? s.debt.ytm.value.v : null, durationYrs: s.debt.modifiedDuration.value.kind === 'value' ? s.debt.modifiedDuration.value.v : null,
     }, 'cr', lprov(s.debt, 'debt'));

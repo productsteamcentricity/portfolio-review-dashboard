@@ -183,6 +183,9 @@ export type DetailFacts = {
    * credit exposure; the weighted YTM (percent) and modified duration (years) of the debt funds. */
   debt: Value<{
     exposureCr: number; coverage: number; sectors: ExposureLine[]; issuers: ExposureLine[];
+    /** CR-0040 (item 4): the bonds held directly that the issuer lines hold beside the debt looked through, crore; absent for none. The
+     * issuer lines (issuers and lines that are none, engine/lookthrough/issuer-lines.ts) are shares of the two together. */
+    directBondsCr?: number;
     highGradePctOfCredit: number | null; ytmPct: number | null; durationYrs: number | null;
   }>;
   /** Value no sleeve looks through, holding by holding, with the engine's reasons (allocation notLookedThroughBy). */
