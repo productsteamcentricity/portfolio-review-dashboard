@@ -2,12 +2,11 @@
 // W-221 (review V-203 item 2): the plan the page's deck draws (app/src/insights/legacy-deck.ts) on the longest item set the
 // fixture books make (the longest fund names, categories and three-part readings, more funds, categories, pairs and
 // companies than a slide holds): every category and every fund prints once and in order, each table ends above the foot band,
-// the closest pairs and the companies print the new deck's first six (C-45's C45_TOP) with a line saying how many of how many.
+// the closest pairs and the companies print the new deck's first six (as C-45 did before CR-0039) with a line saying how many of how many.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deck2CutNote, deck2Plan, deck2RowHeight, DECK2_FRAME, DECK2_TOP } from '../../../app/src/insights/legacy-deck.ts';
-import { C45_TOP } from '../../../app/src/exports/pptx/components/C-45-funds-same-job.ts';
 import type { CioPage2VM } from '../../../app/src/views/cio-pages-vm.ts';
 
 const LONG_FUNDS = [
@@ -53,8 +52,8 @@ describe('W-221 the page-2 slides of the current dashboard', () => {
     // 25 such rows do not fit one slide: the funds take more than one, each with its header
     assert.ok(plan.slides.filter((s) => s.tables.some((x) => x.block === 'funds')).length >= 2);
   });
-  test('pairs and companies: the first six, as C-45, and a line naming how many of how many', () => {
-    assert.equal(DECK2_TOP, C45_TOP);
+  test('pairs and companies: the first six, and a line naming how many of how many', () => {
+    assert.equal(DECK2_TOP, 6);
     assert.equal(rowsOf('pairs').length, 6);
     assert.equal(rowsOf('companies').length, 6);
     const notes = plan.slides.flatMap((s) => s.notes.map((n) => n.text));

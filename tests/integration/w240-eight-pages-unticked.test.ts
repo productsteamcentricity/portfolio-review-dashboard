@@ -57,10 +57,22 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0035's head c980388a on the four deck books: every other slide is equal; no section 4 (vm) digest moves.
 // Round 2 of CR-0038 moves them again by the wording of C-08, C-15, C-16, C-17 and C-45 alone; no figure moves.
 // Re-pinned again at the merge of CR-0037 (main 9a90ecfa): the decks carry both batches; no other cause.
-const MAIN_DECKS = '1fe16d8c0eaafd9255cbeceea133b9607340ceeb1ff3b38ec667495cd3b4893a';
+// CR-0039 (W-263, batch 5, the table slides): re-pinned from the printed values. The decks move by the slides C-12, C-19 to C-25 and C-45
+// only; every other slide of the 20 deck-scan families equals main's (c8d10f40), compared slide by slide. The two-families workbooks
+// move only by the Audit Log line on the deck (its bytes and SHA-256), compared cell by cell. No section 4 (vm) digest moves.
+// CR-0039 round 2 (review V-231): re-pinned from the printed values. On the 20 deck-scan families 21 of 471 slides move, by their footnote
+// only (C-19, C-22, C-24); the two-families workbooks move by the Audit Log line on the deck. No section 4 (vm) digest moves.
+// CR-0039, merge of main 9a90ecfa (CR-0037): re-pinned from the printed values; on the 20 deck-scan families every slide of the table types
+// is as before the merge (C-45's share has two decimals, C-21's title follows CR-0037 with one client) and every other slide is main's, compared slide by slide.
+// CR-0039, merge of main feb5b168 (CR-0038): re-pinned from the printed values; the decks carry both batches: the table slides as before
+// the merge but for C-45's sentences on its pairs and its matrix, every other slide main's, compared slide by slide.
+// D315: re-pinned again, C-45's footnote alone.
+// CR-0039, merge of main c2a2d665 (CR-0036): re-pinned from the printed values; the figures are CR-0036's, the table slides keep their
+// layout and every other slide is main's, compared slide by slide.
+const MAIN_DECKS = 'b38295d46001e5e3aa45dba519a6e8870723a3c17d2ae93f34896432349be2de';
 const MAIN_TWO = [
-  'pptx 1aba5f72ad080321e5d3cd45a65cd16b83400a3b255cf27d57114e852b0f338f xlsx 911a618703eaac7d35f6192a71f3767b522cff7c552802699ed7a6fc5e7fd51d',
-  'pptx ad5950176a35e6bb5d94c0554676ed297b42192a9e4a77a8343ba1a406591698 xlsx 89fd30a8318901a8876b3b488805be1354a734e348a20bf5edcaac640f0a8892',
+  'pptx ec22dde7f4aae1a5f598795b7e0d819b0a45952bc2856c5f49079abfb9215b2c xlsx 60c91edbd74226e858c22a5eeb1d23820434c90698bc44f60cf78a2209e4c840',
+  'pptx 5a2817560b776110686de9c2ed49710c5c55a5fa8707d50abe4c3378f44a1cc9 xlsx 3950344ec8279d2ef00859a495d814828013fc9b1028a2a4b747b125cfe0e8df',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */

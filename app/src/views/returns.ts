@@ -26,9 +26,9 @@ import { BLANK_LABEL } from '../engine/returns/irr-tree.ts';
 import { STATUS } from '../model/status.ts';
 import { missing } from '../engine/value.ts';
 import { computeScopeReturns } from '../engine/returns/scope.ts';
+import { holdingInScope, scopeKeyOf, scopeLabelOf } from '../engine/scope.ts';
 import { indexFundIds } from '../engine/returns/index-holding.ts';
 import { excessByHolding, type PerformanceResult } from '../engine/returns/performance.ts';
-import { scopeKeyOf, scopeLabelOf } from '../engine/scope.ts';
 import { formatDay } from '../engine/dates.ts';
 import { STATUS_PHRASE, displayMoney, displayNumber, displayPct, formatIndian, plainText, plural, scaleMoney, unitHeader } from './format.ts';
 import { NEGATIVE_TOTAL_NOTE, ZERO_TOTAL_NOTE } from './notes.ts';
@@ -445,6 +445,22 @@ function scopeVM(s: ReviewScopeReturns, review: ReturnsReviewOf, namesText: stri
     ? 'none is left out'
     : `${plural(c.coverage.excluded, 'holding is', 'holdings are')} left out (no XIRR, or no positive market value)`}.`;
 
+  // CR-0039: the same count with its reason, for the slide of the ranked lines.
+  const counted = new Set<string>(c.rows.flatMap((row) => row.holdingIds.map((id) => id as string)));
+  const leftOut = c.coverage.excluded === 0 || noShareText !== null ? [] : review.holdings.filter((h) => holdingInScope(h, s.scope) && !counted.has(h.id));
+  // a holding of no positive value is in neither list; one without an XIRR may still be a laggard (CR-0036)
+  const valued = leftOut.filter((h) => h.cmv.kind === 'value' && h.cmv.v > 0).length;
+  const leftOutText = (n: number, without: string): string[] => (n === 0 ? [] : [`${plural(n, 'holding', 'holdings')} without ${without} ${n === 1 ? 'is' : 'are'} not ranked.`]);
+  const notRankedText = leftOut.length === 0 ? null
+    : [...leftOutText(leftOut.length - valued, 'a positive market value'), ...leftOutText(valued, 'an XIRR').map((x) => `Contributors: ${x}`)].join(' ');
+  const laggardsOut = noShareText !== null ? [] : [
+    ...(c.parked > 0 ? [plural(c.parked, 'liquid or overnight fund', 'liquid or overnight funds')] : []),
+    ...(c.indexFunds > 0 ? [plural(c.indexFunds, 'index fund or ETF', 'index funds or ETFs')] : []),
+    ...(c.notRanked > 0 ? [plural(c.notRanked, 'line with no return against a benchmark', 'lines with no return against a benchmark')] : []),
+  ];
+  const laggardsNotRankedText = laggardsOut.length === 0 ? null
+    : `Laggards: ${laggardsOut.join(', ').replace(/, (?=[^,]*$)/, () => ' and ')} ${c.parked + c.indexFunds + c.notRanked === 1 ? 'is' : 'are'} not ranked.`;
+
   let unassigned: ReturnsUnassigned | null = null;
   if (r.unassigned) {
     unassigned = {
@@ -555,6 +571,7 @@ function scopeVM(s: ReviewScopeReturns, review: ReturnsReviewOf, namesText: stri
     method: CONTRIBUTION_METHOD_TEXT[c.method],
     unitHeader: unitHeader(unit),
     coverageText,
+    ...(notRankedText !== null ? { notRankedText } : {}), ...(laggardsNotRankedText !== null ? { laggardsNotRankedText } : {}),
     ...(c.base !== 'positive' ? { contributionBase: c.base } : {}),
     unassigned,
     reconciled: rec.reconciled,

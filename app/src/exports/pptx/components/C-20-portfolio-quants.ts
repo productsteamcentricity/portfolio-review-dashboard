@@ -5,121 +5,68 @@
 // in the footnote. No score, rank or risk ratio; no engine reason (D102: the screen keeps its technical lines). Every text
 // is the view-model's; nothing here computes a figure.
 //
-// Pages: the tiles on the first page only; the table paginated with its header on every page and the Total once, on the
-// last page; a continuation page's table starts where the tiles were. On each page the dash and p sentences only where that
-// page prints a dash or a p, protected with the date sentence and D202's sentence; the others may move to the slide notes.
+// Pages (CR-0039): the tiles as one native strip on the first page; the table sized to the page, its header on every page and the
+// Total once, on the last. A figure is printed without a mark; a figure that is not known is "NA".
 
 import type { CellDisplay } from '../../../views/format.ts';
 import { type QuantsTableRow, type QuantsVM } from '../../../views/quants-vm.ts';
-import { STATUS } from '../../../model/status.ts';
-import { MISSING_MARKER, PARTIAL_MARKER } from '../../../config/formats.ts';
-import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
-import { chromeSlide, colour, FONT, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
-import { KPI, kpiTile, sectionLabel } from '../blocks.ts';
-import { paginateTable } from '../paginate.ts';
+import type { PptxPresentation } from '../pptxgen-types.ts';
+import { chromeSlide, type Logo, type SizeDeclaration } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
-import { inchBox } from '../units.ts';
 import type { ContentRenderer } from '../frame-build.ts';
-import { addOverflow, C21_LAYOUT, CONTINUED, displayText, fitFootnote, headerCell, markedRuns, measuredRowHeight, tableBorders, xmlSafeCopy } from './C-21-holdings-sheet.ts';
+import { addFittedTable, clientFootnote, deckText, figureText, fittedCell, NA_NOTE, pageHeights, stripTop, underStrip } from '../client-table.ts';
+import { DECK_EMPTY } from '../deck-format.ts';
+import { CONTENT_AREA, fitTable } from '../fit.ts';
+import { addKpiStrip, KPI_STRIP_LAYOUT } from '../native-objects.ts';
+import { xmlSafeCopy } from './C-21-holdings-sheet.ts';
 
 export const C20_ID = 'C-20';
 export const C20_SLIDE = 'C-20:current';
 export const C20_TITLE = 'Portfolio quants';
-/** The section label, the screen table's caption. */
-export const C20_LABEL = 'Portfolio quants by category';
 
 const n = (s: string): string => `${C20_ID} ${s}`;
-export const C20_NAMES = { sectionLabel: n('section label'), table: n('table'), kpi: (id: string): string => n(`kpi ${id}`) } as const;
+export const C20_NAMES = { table: n('table'), kpis: n('kpis') } as const;
 
 export const C20_LAYOUT = {
-  sectionLabel: { x: 13, y: 76, textW: 900 },
-  kpis: { x: 13, step: 156, y: 101.5 },
-  table: {
-    x: 13, y: 157, continuedY: 101.5, bottom: 495, width: 934,
-    /** Funds, Share of book (%), then each return; Category takes the rest (604). Defaults awaiting the owner. */
-    fundsW: 60, shareW: 90, tenorW: 60,
-  },
-  /** Title, footnote, preview marker, section label, three KPI values and three KPI labels. */
-  textBoxBudget: 10,
+  /** Category, funds, share of book, then each return. */
+  shares: [3.2, 1, 1.5, 1, 1, 1],
+  /** Title, footnote, preview marker. */
+  textBoxBudget: 3,
 } as const;
-
-/** The sizes built (D9): not dense; the tiles at the KPI tokens (blocks.ts kpiTile), the table at the table token. */
-export const C20_SIZES = { dense: false, roles: {} } as const satisfies SizeDeclaration;
+export const C20_SIZES = { dense: true, roles: {} } as const satisfies SizeDeclaration;
 
 export type C20Figure = { page: number; row: number; cell: string; text: string };
 export type C20Result = { pages: number; overflowNotes: string[]; figures: C20Figure[]; footnotes: string[]; charts: [] };
 export type C20Options = { logo: Logo | null; measure: Measure; previewMarker: string | null };
 
-const isDash = (d: CellDisplay, status: string): boolean => d.text === MISSING_MARKER && d.footnoteStatus === status;
-
-/** The footnote of a page: the view-model's sentences in its order, the mark sentences only where the page prints the mark. */
-function footOf(vm: Extract<QuantsVM, { present: true }>, cells: readonly CellDisplay[], measure: Measure) {
-  const has = {
-    S5: cells.some((d) => isDash(d, STATUS.NOT_AVAILABLE)),
-    'S5-no-value': cells.some((d) => isDash(d, STATUS.NOT_APPLICABLE)),
-    S6: cells.some((d) => d.marker === PARTIAL_MARKER),
-  } as Record<string, boolean>;
-  const sentences = vm.sentences.filter((s) => !(s.id in has) || has[s.id]).map((s) => s.text);
-  const marks = vm.sentences.filter((s) => has[s.id]).map((s) => s.text);
-  const protectedOnes = vm.sentences.filter((s) => s.id === 'S1' || s.id === 'negative').map((s) => s.text);
-  return fitFootnote(sentences, measure, [...protectedOnes, ...marks]);
-}
-
-function bodyRow(r: QuantsTableRow): PptxTableCell[] {
-  const total = r.kind === 'total';
-  const fill = { color: total ? colour('grey85') : colour('white') };
-  const base = { bold: total, color: colour('ink'), fill, valign: 'middle' as const, border: tableBorders() };
-  return [
-    { text: r.name, options: { ...base, align: 'left' } },
-    ...r.cells.map((d): PptxTableCell => ({ text: markedRuns(d.text, d.marker ? [d.marker] : []), options: { ...base, color: d.negative ? colour('negative') : colour('ink'), align: 'center' } })),
-  ];
-}
+/** The view-model's sentences on a mark or a dash: the deck prints neither. */
+const MARK_SENTENCES: ReadonlySet<string> = new Set(['S5', 'S5-no-value', 'S6']);
 
 export function renderC20(pptx: PptxPresentation, source: QuantsVM, opts: C20Options): C20Result {
   if (!source.present) throw new Error(`${C20_ID}: ${source.reason}`);
   const vm = xmlSafeCopy(source);
   const { measure } = opts;
-  const t = C20_LAYOUT.table;
-  const widths = [t.width - t.fundsW - t.shareW - 3 * t.tenorW, t.fundsW, t.shareW, t.tenorW, t.tenorW, t.tenorW];
-  const lefts = widths.map(() => C21_LAYOUT.table.margin[3] as number);
-  const headerH = measuredRowHeight([...vm.cols], widths, lefts, true, measure);
-  const heights = vm.rows.map((r) => measuredRowHeight([r.name, ...r.cells.map(displayText)], widths, lefts, r.kind === 'total', measure));
-  const tileCells = vm.tiles.map((k) => k.display);
-  const rowCells = (rows: readonly QuantsTableRow[]): CellDisplay[] => rows.flatMap((r) => r.cells);
-  const pages = paginateTable(vm.rows, heights, { top: t.y, bottom: t.bottom }, { top: t.continuedY, bottom: t.bottom }, headerH, {
-    isTotal: (r) => r.kind === 'total', isGroupHeader: () => false, totalOnce: true,
-    // the tiles' marks count on the first page only; a page whose protected sentences do not fit takes fewer rows
-    fits: (rows) => footOf(vm, rowCells(rows), measure).fits,
+  const texts = (r: QuantsTableRow): string[] => [deckText(r.name), ...r.cells.map((d: CellDisplay) => figureText(d))];
+  const header = vm.cols.map(deckText);
+  const table = fitTable<QuantsTableRow>({
+    joined: true, box: CONTENT_AREA, header, rows: vm.rows, wrap: [0], shares: C20_LAYOUT.shares, dense: true, measure,
+    cells: (r) => ({ texts: texts(r), bold: r.kind === 'total' }),
+    kinds: { isTotal: (r) => r.kind === 'total', isGroupHeader: () => false, totalOnce: true }, reserve: underStrip(vm.rows),
   });
-  const figures: C20Figure[] = [];
-  const overflowNotes: string[] = [];
-  const footnotes: string[] = [];
-  const kpiLabelW = KPI.w - 2 * KPI.pad;
-  pages.forEach((page, p) => {
+  const na = vm.rows.some((r) => texts(r).includes(DECK_EMPTY.unknown)) || vm.tiles.some((k) => figureText(k.display) === DECK_EMPTY.unknown);
+  const footnote = clientFootnote([...vm.sentences.filter((s) => !MARK_SENTENCES.has(s.id) && s.text !== 'Family.').map((s) => s.text), na ? NA_NOTE : ''], measure).text;
+  const figures: C20Figure[] = vm.tiles.map((k) => ({ page: 1, row: -1, cell: `kpi:${k.id}`, text: figureText(k.display) }));
+  table.pages.forEach((page, p) => {
     const first = p === 0;
-    const foot = footOf(vm, [...(first ? tileCells : []), ...rowCells(page.rows)], measure);
-    footnotes.push(foot.text);
-    const slide = chromeSlide(pptx, { title: C20_TITLE, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
-    addOverflow(slide, foot.overflow, overflowNotes);
-    sectionLabel(slide, C20_LAYOUT.sectionLabel.x, C20_LAYOUT.sectionLabel.y, C20_LAYOUT.sectionLabel.textW, { text: page.continued ? `${C20_LABEL}${CONTINUED}` : C20_LABEL, name: C20_NAMES.sectionLabel });
-    if (first) {
-      vm.tiles.forEach((k, i) => {
-        const labelLines = measure.lines(k.label, typeSize('kpiLabel'), false, kpiLabelW) > 1 ? 2 : 1;
-        kpiTile(slide, C20_LAYOUT.kpis.x + i * C20_LAYOUT.kpis.step, C20_LAYOUT.kpis.y, { display: k.display, label: k.label, name: C20_NAMES.kpi(k.id), labelLines });
-        figures.push({ page: p + 1, row: -1, cell: `kpi:${k.id}`, text: displayText(k.display) });
-      });
-    }
-    const y = first ? t.y : t.continuedY;
-    const rows: PptxTableCell[][] = [vm.cols.map(headerCell), ...page.rows.map(bodyRow)];
-    const rowH = [headerH, ...page.rows.map((r) => heights[vm.rows.indexOf(r)] as number)];
-    slide.addTable(rows, {
-      ...inchBox({ x: t.x, y, w: t.width, h: rowH.reduce((a, x) => a + x, 0) }),
-      colW: widths.map((w) => w / 72), rowH: rowH.map((h) => h / 72), fontFace: FONT, fontSize: typeSize('table'),
-      margin: C21_LAYOUT.table.margin, autoPage: false, objectName: C20_NAMES.table,
-    });
-    page.rows.forEach((r, i) => r.cells.forEach((d, ci) => figures.push({ page: p + 1, row: vm.rows.indexOf(r), cell: `table:${i + 1}:${ci + 1}`, text: displayText(d) })));
+    const slide = chromeSlide(pptx, { title: C20_TITLE, page: p + 1, pages: table.pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote });
+    if (first) addKpiStrip(slide, { ...CONTENT_AREA, h: KPI_STRIP_LAYOUT.h }, vm.tiles.map((k) => ({ value: figureText(k.display), label: k.label, negative: k.display.negative })), C20_NAMES.kpis);
+    addFittedTable(slide, table, { x: CONTENT_AREA.x, y: stripTop(first), name: C20_NAMES.table }, [
+      header.map((h) => fittedCell(table, 'header', h)),
+      ...page.rows.map((r) => texts(r).map((t, c) => fittedCell(table, r.kind === 'total' ? 'grandTotal' : 'body', t, { name: c === 0, negative: c > 0 && r.cells[c - 1]!.negative }))),
+    ], pageHeights(page));
+    page.rows.forEach((r, i) => r.cells.forEach((d, ci) => figures.push({ page: p + 1, row: vm.rows.indexOf(r), cell: `table:${i + 1}:${ci + 1}`, text: figureText(d) })));
   });
-  return { pages: pages.length, overflowNotes, figures, footnotes, charts: [] };
+  return { pages: table.pages.length, overflowNotes: [], figures, footnotes: table.pages.map(() => footnote), charts: [] };
 }
 
 /** C-20 as a content renderer of the frame builder: the current variant only (C-20:proposed is not built). */

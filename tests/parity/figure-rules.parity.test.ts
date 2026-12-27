@@ -70,21 +70,27 @@ describe('CR-0036 items 3 and 4: the peer group and the one benchmark map', () =
     assert.ok(checked.length >= 8, `${checked.length} categories compared`);
   });
   test('a benchmark with no risk figure prints NA in the same cells on both, never another index\'s', async () => {
-    for (const [re, name] of [[/Nifty LargeMidcap 250 - TRI \| — \| — \| 1\.00/, 'large and mid'], [/Nifty 500 Multicap 50:25:25 - TRI \| — \| — \| 1\.00/, 'multi']] as const) {
+    // the new slide (CR-0039) says "Benchmark" in its category column and "-" where a benchmark has no such column
+    for (const [re, name] of [[/Nifty LargeMidcap 250 - TRI \| (?:— \| —|Benchmark \| - \| -) \| 1\.00/, 'large and mid'], [/Nifty 500 Multicap 50:25:25 - TRI \| (?:— \| —|Benchmark \| - \| -) \| 1\.00/, 'multi']] as const) {
       const x = await every('irr', re);
-      for (const s of SIDES) assert.deepEqual(cells(x[s][0]!).slice(1), ['—', '—', '1.00', 'NA', '—', 'NA', 'NA', '100.00', 'NA'], `${s} ${name}`);
+      for (const s of SIDES) assert.deepEqual(cells(x[s][0]!).slice(1).filter((c) => c !== 'Benchmark').map((c) => (c === '-' ? '—' : c)), ['—', '—', '1.00', 'NA', '—', 'NA', 'NA', '100.00', 'NA'], `${s} ${name}`);
     }
   });
   test('Value funds stand beside the Value funds', async () => {
-    const x = await every('irr', /RR Category: Value\b/);
-    for (const s of SIDES) assert.match(x[s][0]!, /RR Category: Value · Averaged: 22 active Value funds; 3Y Rolling: 17 · Benchmarks: Nifty 500 - TRI/, s);
+    // the new slide (CR-0039) prints no average and no count: the fund stands under its own category, and its screen's averages are
+    // set against the live page's in metric-consistency.test.ts
+    const { lines } = await run('irr');
+    assert.ok(lines.new.some((t) => /^HSBC Value Fund-Reg\(G\) \| Value Fund \| /.test(t)));
+    const live = lines.live.filter((t) => /RR Category: Value\b/.test(t));
+    assert.match(live[0]!, /RR Category: Value · Averaged: 22 active Value funds; 3Y Rolling: 17 · Benchmarks: Nifty 500 - TRI/);
   });
 });
 
 describe('CR-0036 item 5: the colours\' legend', () => {
   test('says what each colour means, on both', async () => {
-    const x = await every('irr', /Green: better than the average of the category's active funds/);
-    for (const s of SIDES) assert.match(x[s][0]!, /For Beta, SD and Down Capture lower is better\. Not coloured: a figure that prints the same as the average, and an index fund or ETF, which is read against its own index\./, s);
+    const { lines } = await run('irr');
+    assert.ok(lines.new.some((t) => t.includes('Green: better than the average of the active funds of its category; red: worse (for Beta, SD and Down Cap., lower is better).')), 'the new slide, in its two lines (CR-0039)');
+    assert.match(lines.live.find((t) => t.includes("Green: better than the average of the category's active funds"))!, /For Beta, SD and Down Capture lower is better\. Not coloured: a figure that prints the same as the average, and an index fund or ETF, which is read against its own index\./);
   });
 });
 
@@ -145,7 +151,8 @@ describe('CR-0036 item 11: the funds compared in pairs', () => {
     const { opened, lines } = await run('irr');
     assert.equal(opened.length, 9);
     assert.ok(!opened.some((n) => /Balanced Advantage|Equity Savings/.test(n)), opened.join(', '));
-    assert.ok(lines.new.some((t) => /\bthe 36 fund pairs\b/.test(t)), 'the new deck counts their pairs');
+    // CR-0039: C-45 says what the matrix holds, not how many pairs; the count is on the screen (metric-consistency.test.ts)
+    assert.ok(lines.new.some((t) => /The Overlap Matrix slide shows the overlap of these equity funds.*; pairs with the 2 hybrid funds are not on it\./.test(t)), 'the new deck says what the matrix holds');
     assert.ok(lines.new.some((t) => /^Highest overlap among the equity funds: .* 2 hybrid funds are not shown\./.test(t)), 'the slide says what it leaves out');
   });
 });

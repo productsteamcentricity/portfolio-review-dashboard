@@ -88,7 +88,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { FIT, sizesDown } from '../../app/src/exports/pptx/fit.ts';
+import { CONTENT_AREA, FIT, sizesDown } from '../../app/src/exports/pptx/fit.ts';
 import type { BookRow } from '../fixtures/make-books.ts';
 import type { Shape, Slide, SlideInventory } from '../helpers/slide-inventory.ts';
 import { chartDetail, slideInventory, parseXml, all, kid } from '../helpers/slide-inventory.ts';
@@ -234,7 +234,7 @@ const DOC_ONLY: Record<string, number> = { factValue: 11, verdictHeadline: 11.5,
 
 type RunInfo = { size: number | null; bold: boolean; italic: boolean; colour: string | null; text: string };
 /** CR-0035: components whose tables are sized to the page: any half point from the dense minimum to the greatest table size. */
-const FITTED = new Set(['C-08', 'C-09', 'C-10', 'C-15', 'C-16', 'C-17', 'C-18', 'C-21', 'C-22', 'C-23']); // CR-0038: the allocation and analytics slides
+const FITTED = new Set(['C-08', 'C-09', 'C-10', 'C-12', 'C-15', 'C-16', 'C-17', 'C-18', 'C-19', 'C-20', 'C-21', 'C-22', 'C-23', 'C-24', 'C-25', 'C-45']); // CR-0038: the allocation and analytics slides; CR-0039: the table slides
 const FIT_SIZES = sizesDown(FIT.table.max, FIT.table.denseMin);
 /** CR-0038: the text of a native chart, sized to its box (fit.ts), or the chart label's own size. */
 const CHART_SIZES = [...sizesDown(FIT.chart.max, FIT.chart.min), T.chartLabel!];
@@ -244,7 +244,7 @@ function roleSize(comp: string, name: string, kind: Shape['kind'], r: RunInfo): 
   if (r.italic && r.colour === hex('textFootnote')) return { role: 'footnote (italic #6B6B6B run)', sizes: [T.footnote!] };
   if (kind === 'table' && / kpi strip$/.test(n)) return { role: 'KPI strip (kpiValue over kpiLabel, CR-0038)', sizes: [T.kpiValue!, T.kpiLabel!] };
   if (kind === 'table' && FITTED.has(comp)) return { role: 'table sized to the page (tokens.json fit, CR-0035)', sizes: FIT_SIZES };
-  if (kind === 'table') return comp === 'C-19' || comp === 'C-20' ? { role: 'table (dense component)', sizes: [T.table!, T.dense!] } : { role: 'table', sizes: [T.table!] };
+  if (kind === 'table') return { role: 'table', sizes: [T.table!] };
   if (n === 'chrome title') return { role: 'title', sizes: [T.title!] };
   if (n === 'chrome footnote' || n === 'chrome preview marker' || / notes$/.test(n)) return { role: 'footnote', sizes: [T.footnote!] };
   if (/ kpi \w+ value$/.test(n)) return { role: 'kpiValue', sizes: [T.kpiValue!] };
@@ -259,7 +259,7 @@ function roleSize(comp: string, name: string, kind: Shape['kind'], r: RunInfo): 
   if (n === 'C-03 divider title') return { role: 'divider title (dividerTitleLarge, dividerTitle; CR-0037)', sizes: [T.dividerTitleLarge!, T.dividerTitle!] };
   if (n === 'C-06 closing text') return { role: 'closing words (closingText; CR-0037)', sizes: [T.closingText!] };
   if (comp === 'C-13' && / bullets$/.test(n)) return { role: 'narrative observation body (§2.2 Q-44, no token)', sizes: [10, 10.5, 11] };
-  if (/ insight text$/.test(n)) return r.bold ? { role: 'insight label (insightLabel)', sizes: [T.insightLabel!] } : { role: 'insight sentence (insightText)', sizes: [T.insightText!] }; // W-187
+  if (/ insight (text|insight)$/.test(n)) return r.bold ? { role: 'insight label (insightLabel)', sizes: [T.insightLabel!] } : { role: 'insight sentence (insightText)', sizes: [T.insightText!] }; // W-187
   if (/ (bullets|empty|placeholder|none)$/.test(n)) return { role: 'body', sizes: [T.body!] };
   return null;
 }
@@ -296,8 +296,8 @@ const uniq = (xs: string[]): string[] => [...new Set(xs)].sort();
 //     and dividerTitle 40 (C-01, C-03, C-06 read them). The design document's §3 sizes (facts value 11, verdict 11.5 / 10.5,
 //     attention 10 / 8.5) and §2.2's "10 to 11 pt" for C-13 are not what is built: D9 keeps what is built.
 //   overlap: C-11 declares its cap line over the house bars (C11_LAYOUT.layering, by role).
-//   text-box budgets: every content component declares one (*_LAYOUT.textBoxBudget); C-08, C-21, C-22 and C-24 declared
-//     theirs before and keep them (D10 REVISED), except C-21, raised from 4 to the 5 it draws (D39, same delegation); the
+//   text-box budgets: every content component declares one (*_LAYOUT.textBoxBudget); C-08 declared its own
+//     before and keeps it (D10 REVISED); CR-0039 lowered those of the table slides; the
 //     others are pinned at the largest count of these decks.
 /** Runs whose size is not their role's (§2.2, §3), as "component | shape role | size -> role sizes". */
 const GAP_SIZES: string[] = [];
@@ -312,8 +312,7 @@ const GAP_SAME_GEOMETRY: string[] = [];
 /** Components drawn today with no declared text-box budget (§8 item 7). */
 const GAP_NO_BUDGET: string[] = [];
 /**
- * Slides above a declared budget (D10 REVISED keeps the budgets declared before W-109a). C-21 drew 5 against its 4 (the notes
- * box); decision D39 (the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it) raised it to 5.
+ * Slides above a declared budget (D10 REVISED keeps the budgets declared before W-109a).
  */
 const GAP_OVER_DECLARED_BUDGET: string[] = [];
 
@@ -322,7 +321,7 @@ const GAP_OVER_DECLARED_BUDGET: string[] = [];
 const DECLARED_SIZES: Readonly<Record<string, SizeDeclaration>> = { 'C-02': C02_SIZES, 'C-05': C05_SIZES, 'C-07': C07_SIZES, 'C-09': C09_SIZES, 'C-10': C10_SIZES, 'C-13': { ...C13_SIZES, roles: { ...C13_SIZES.roles, ...C13_GLANCE_SIZES.roles } }, 'C-14': C14_SIZES, 'C-20': C20_SIZES, 'C-22': C22_SIZES, 'C-25': C25_SIZES, 'C-12': C12_SIZES, 'C-18': C18_SIZES, 'C-19': C19_SIZES, 'C-44': C44_SIZES, 'C-45': C45_SIZES }; // CR-0020: C-44, C-45 // W-180: C-12; W-175: C-25; C-20b: C-20; W-120: C-02; W-117a: C-09; W-117c: C-10; W-140 (D110): C-22
 /** Declared roles these decks do not draw (the family has no positive or "both" observation): each is drawn and checked
  * against its declaration in tests/exports/pptx/deck-declarations.test.ts. Any other declared role must be drawn here. */
-const DECLARED_ELSEWHERE: string[] = ['C-02 | C-02 family label', 'C-09 | C-09 mix chart empty', 'C-10 | C-10 mix chart empty', 'C-13 | C-13 both bullets', 'C-44 | C-44 confirm text', 'C-44 | C-44 nothing text']; // CR-0020: C-44's parts unticked by default are drawn in tests/exports/pptx/c44-c45-cio-pages.test.ts; // W-134: the matched funds fire PERF-06, so 'C-13 return bullets' is drawn here; W-117a: C-09's not-drawn note is drawn and checked in tests/exports/pptx/c09-alloc-client.test.ts; W-117c: C-10's in c10-alloc-advisor.test.ts
+const DECLARED_ELSEWHERE: string[] = ['C-02 | C-02 family label', 'C-09 | C-09 mix chart empty', 'C-10 | C-10 mix chart empty', 'C-13 | C-13 both bullets', 'C-22 | C-22 notes', 'C-44 | C-44 confirm text', 'C-44 | C-44 nothing text']; // CR-0039: C-22's notes slide is drawn in tests/exports/pptx/c22-notes-in-body.test.ts; CR-0020: C-44's parts unticked by default are drawn in tests/exports/pptx/c44-c45-cio-pages.test.ts; // W-134: the matched funds fire PERF-06, so 'C-13 return bullets' is drawn here; W-117a: C-09's not-drawn note is drawn and checked in tests/exports/pptx/c09-alloc-client.test.ts; W-117c: C-10's in c10-alloc-advisor.test.ts
 // W-118a (D44): these decks type no family label, so C-02 draws no label box here; the label at titleSlideName (54 pt) is
 // drawn and checked against C02_SIZES in tests/exports/pptx/c02-title.test.ts (cases (a), (b) and the W-118a block).
 type Layering = ReadonlyArray<{ readonly under: string; readonly over: readonly string[]; readonly contained: boolean }>;
@@ -438,7 +437,7 @@ describe('AC-20 the decks under test (Review Only, family scope and one client)'
     // W-117a: the Client Allocation C-09 (the family has two clients) after C-08, over two slides (its table continues).
     // W-117c: the Distributor Allocation C-10 (the family now has two distributors) after C-09, over two slides likewise.
     // CR-0035: the owner's order, with every analyst toggle ticked (runFamily): C-09, C-12, C-20, C-25 and C-35 are off by default.
-    assert.deepEqual(comps(fam!.decks[0]!), ['C-01', 'C-02', 'C-03', 'C-07', 'C-08', 'C-09', 'C-18', 'C-10', 'C-11', 'C-12', 'C-12', 'C-45', 'C-24', 'C-19', 'C-19', 'C-19', 'C-20', 'C-44', 'C-13', 'C-13', 'C-14', 'C-03', 'C-21', 'C-21', 'C-15', 'C-16', 'C-17', 'C-35', 'C-03', 'C-22', 'C-22', 'C-22', 'C-22', 'C-25', 'C-05', 'C-06']); // W-187: C-21, each client's holdings in the family deck (two clients); W-176: C-35 (no holding is placed in a tax class, so C-34 and C-36 to C-38 are absent)
+    assert.deepEqual(comps(fam!.decks[0]!), ['C-01', 'C-02', 'C-03', 'C-07', 'C-08', 'C-09', 'C-18', 'C-10', 'C-11', 'C-12', 'C-45', 'C-24', 'C-19', 'C-20', 'C-44', 'C-13', 'C-13', 'C-14', 'C-03', 'C-21', 'C-21', 'C-15', 'C-16', 'C-17', 'C-35', 'C-03', 'C-22', 'C-25', 'C-05', 'C-06']); // W-187: C-21, each client's holdings in the family deck (two clients); W-176: C-35 (no holding is placed in a tax class, so C-34 and C-36 to C-38 are absent)
     assert.deepEqual(comps(cli!.decks[0]!), ['C-01', 'C-02', 'C-03', 'C-07', 'C-11', 'C-45', 'C-24', 'C-20', 'C-44', 'C-14', 'C-03', 'C-21', 'C-15', 'C-17', 'C-35', 'C-05', 'C-06']); // W-176: C-35 at the client's scope
     assert.deepEqual(fam!.decks.map((d) => d.label.replace('family ', '')), ['full deck', 'section 2 slide', 'section download portfolio-overview', 'section download holdings-performance', 'section download taxation', 'section download annexure']); // CR-0035: the owner's sections
     assert.deepEqual(cli!.decks.map((d) => d.label.replace('client one ', '')), ['full deck', 'section 2 slide', 'section download portfolio-overview', 'section download holdings-performance', 'section download taxation']);
@@ -630,15 +629,15 @@ describe('AC-20 tables and pictures', () => {
     }
     // CR-0036 (item 6): no line of these books is behind its benchmark, so C-24 draws its laggards sentence and no table
     assert.deepEqual(uniq([...names]), ['C-08 kpi strip', 'C-08 table', 'C-09 table', 'C-10 table', 'C-12 table', 'C-15 companies table', 'C-15 kpi strip',
-      'C-16 issuers table', 'C-16 kpi strip', 'C-17 matrix', 'C-18 kpi strip', 'C-18 table', 'C-19 table', 'C-20 table', 'C-21 table', 'C-22 table', 'C-24 contributors table', 'C-25 table', 'C-35 asset table', 'C-35 grand table', 'C-35 product table', 'C-45 categories table', 'C-45 companies table', 'C-45 funds table', 'C-45 pairs table']); // W-176; CR-0020: C-45
+      'C-16 issuers table', 'C-16 kpi strip', 'C-17 matrix', 'C-18 kpi strip', 'C-18 table', 'C-19 table', 'C-20 kpis kpi strip', 'C-20 table', 'C-21 table', 'C-22 table', 'C-22 table N', 'C-24 contributors table', 'C-24 laggards table', 'C-25 kpis kpi strip', 'C-25 table', 'C-35 asset table', 'C-35 grand table', 'C-35 product table', 'C-45 table']); // W-176; CR-0020: C-45
     // W-133 (D84 (b)): a C-22 slide draws a table only when its bucket has a fund to show. W-134: the family now holds matched
-    // funds, so its Equity MF and Debt MF slides draw one (its Hybrid MF and PMS slides, with no matched fund, draw none).
-    const c22Tables = (d: Deck): number => d.inv.slides.flatMap((s) => s.shapes).filter((x) => x.kind === 'table' && roleName(x.name) === 'C-22 table').length;
+    // funds, so its Equity MF and Debt MF tables are drawn, on one slide (CR-0039); Hybrid MF and PMS, with no matched fund, have none.
+    const c22Tables = (d: Deck): number => d.inv.slides.flatMap((s) => s.shapes).filter((x) => x.kind === 'table' && /^C-22 table/.test(x.name)).length;
     const decks = await DECKS();
     assert.deepEqual(decks.filter((d) => c22Tables(d) > 0).map((d) => d.label), ['family full deck', 'family section download annexure', 'one fund section download annexure']);
     for (const d of [decks[0]!, decks.find((x) => x.label === 'family section download annexure')!]) {
       const c22 = d.inv.slides.filter((s) => compOfSlide(s) === 'C-22');
-      assert.deepEqual(c22.map((s) => [/^[A-Za-z]+/.exec(s.shapes.find((x) => x.name === 'C-22 section label')!.text)![0], s.tables.length]), [['Equity', 1], ['Hybrid', 0], ['Debt', 1], ['PMS', 0]], d.label);
+      assert.deepEqual(c22.map((s) => s.tables.map((t) => t.rows[0]!.cells[0]!.text)), [['Equity MF', 'Debt MF']], d.label);
     }
   });
 
@@ -647,9 +646,9 @@ describe('AC-20 tables and pictures', () => {
     const deck = fam!.decks[0]!;
     const c22 = deck.inv.slides.filter((s) => compOfSlide(s) === 'C-22');
     const tableOf = (bucket: string): string[][] => {
-      const sl = c22.find((s) => s.shapes.find((x) => x.name === 'C-22 section label')!.text.startsWith(bucket))!;
-      assert.equal(sl.tables.length, 1, `${bucket}: one C-22 table`);
-      return sl.tables[0]!.rows.map((r) => r.cells.map((c) => c.runs.map((u) => u.text).join('')));
+      const mine = c22.flatMap((s) => s.tables).filter((t) => t.rows[0]!.cells[0]!.text === bucket);
+      assert.equal(mine.length, 1, `${bucket}: one C-22 table`);
+      return mine[0]!.rows.map((r) => r.cells.map((c) => c.runs.map((u) => u.text).join('')));
     };
     const eq = tableOf('Equity MF'), debt = tableOf('Debt MF');
     for (const [rows, name] of [[eq, MATCHED_FLEXI], [eq, MATCHED_INDEX], [debt, MATCHED_LIQUID]] as const) {
@@ -665,8 +664,8 @@ describe('AC-20 tables and pictures', () => {
     const names = deck.inv.slides.filter((s) => compOfSlide(s) === 'C-24').flatMap((s) => s.tables.flatMap((t) => t.rows.map((r) => r.cells[0]!.runs.map((u) => u.text).join(''))));
     // CR-0036 (item 6): the laggards are the lines behind their benchmark, and none is here, so the slide holds the five
     // contributors and says so (before, the lines with the smallest contribution filled the second table)
-    assert.equal(names.length, 6, 'the head and five contributors');
-    assert.ok(deck.inv.slides.filter((s) => compOfSlide(s) === 'C-24').some((s) => s.shapes.some((x) => x.name === 'C-24 laggards empty' && x.text === 'Laggards: No line is behind its benchmark.')));
+    assert.equal(names.length, 9, 'the title row, the head and five contributors; the laggards\' title row and its sentence');
+    assert.deepEqual(names.slice(7), ['LAGGARDS', 'No line is behind its benchmark.']);
     const c13 = deck.inv.slides.find((s) => compOfSlide(s) === 'C-13' && s.shapes.some((x) => x.name === 'C-13 risk bullets'))!; // W-185: after the glance page
     assert.deepEqual(['C-13 risk bullets', 'C-13 return bullets'].map((n) => c13.shapes.some((x) => x.name === n)), [true, true]);
     assert.ok(!c13.shapes.some((x) => x.name === 'C-13 both bullets'));
@@ -790,7 +789,7 @@ describe('AC-20 fonts and sizes', () => {
 });
 
 describe('AC-20 geometry: the slide, the content area, overlaps, placeholders', () => {
-  test('every object lies on the slide; on content slides every object but the chrome lies in the content area (x 13 to 947, y 70 to 495)', async () => {
+  test('every object lies on the slide; on content slides every object but the chrome lies in the content area (CR-0035: x 7.2 to 952.56, y 70 to 495.36)', async () => {
     const out: string[] = [];
     for (const d of await DECKS()) {
       for (const s of d.inv.slides) {
@@ -801,7 +800,7 @@ describe('AC-20 geometry: the slide, the content area, overlaps, placeholders', 
           if (comp === 'C-01' && /^C-01 (gold|tan|white) circle$/.test(sh.name)) { assert.ok(b.r > 0 && b.b > 0 && b.r <= 960 && b.b <= 540); continue; }
           assert.ok(b.l >= -EPS && b.t >= -EPS && b.r <= 960 + EPS && b.b <= 540 + EPS, `${d.label} slide ${s.index} ${sh.name} (${sh.x}, ${sh.y}, ${sh.w} x ${sh.h}) runs off the slide`);
           if (PLACEHOLDER_SLIDES.has(comp) || comp === 'C-02' || isChrome(sh.name)) continue;
-          if (b.l < 13 - EPS || b.r > 947 + EPS || b.t < 70 - EPS || b.b > 495 + EPS) out.push(`${comp} | ${roleName(sh.name)}`);
+          if (b.l < CONTENT_AREA.x - EPS || b.r > CONTENT_AREA.x + CONTENT_AREA.w + EPS || b.t < 70 - EPS || b.b > CONTENT_AREA.y + CONTENT_AREA.h + EPS) out.push(`${comp} | ${roleName(sh.name)}`);
         }
       }
     }
@@ -896,10 +895,8 @@ describe('AC-20 no excessive text boxes or redundant shapes', () => {
     // deck: report name, the date box holding the scope line and the date, marker). The 4-box case is pinned in c02-title.
     assert.equal(BUDGETS['C-02'], 4);
     assert.deepEqual(f.max['C-02'], { first: 3, continued: 0 });
-    // D39: C-21's budget follows what it draws (title, footnote, preview marker, section label, notes box).
-    assert.equal(BUDGETS['C-21'], 5);
-    // CR-0036 (item 8): the total rows need no note in these books, so their slides draw 4; the budget stays what it can draw
-    assert.equal(f.max['C-21']!.first, 4);
+    // CR-0039: the table slides draw three text boxes (title, footnote, preview marker): no label and no notes box.
+    for (const c of ['C-20', 'C-21', 'C-24', 'C-25']) { assert.equal(BUDGETS[c], 3, c); assert.equal(f.max[c]!.first, 3, c); }
     // W-134 (D87 (1)): C-13's budget is what the component can draw. A slide with the risk, return and both drivers (the
     // fullest the engine composes) counts 9 boxes (3 chrome + 3 x heading and bullets), a notes box makes 10; the matched
     // funds' slide (risk and return) counts fewer, so the budget holds for both; the app's constant still says 5 (EXPECTED GAP).
@@ -910,31 +907,13 @@ describe('AC-20 no excessive text boxes or redundant shapes', () => {
     assert.equal(full.inv.slides[0]!.shapes.filter((x) => x.hasText && x.text.trim() !== '').length, 9, 'risk + return + both: 3 chrome + 3 x (heading, bullets)');
     // W-115a2 (D87 (1)): was `assert.equal(C13_LAYOUT.textBoxBudget, 5, 'EXPECTED GAP ...')`; the app constant now says 10.
     assert.equal(C13_LAYOUT.textBoxBudget, 10, 'the app constant is what C-13 can draw (D87 (1))');
-    // W-115a2: C-22's budget by page. A page WITH a table draws title, footnote, preview marker and section label (4); a page
-    // with NO table adds the notes box (5, D107). Each C-22 page is checked against its own kind, so a table page carrying a
-    // fifth text box fails although the component's single budget (5) would let it pass; the largest of each kind is pinned.
-    assert.deepEqual(C22_LAYOUT.textBoxes, { table: 4, noTable: 5 });
-    assert.equal(C22_LAYOUT.textBoxBudget, Math.max(C22_LAYOUT.textBoxes.table, C22_LAYOUT.textBoxes.noTable));
-    const c22Max = { table: 0, noTable: 0 };
-    const c22Over = (ds: readonly InvDeck[]): string[] => {
-      const out: string[] = [];
-      for (const d of ds) for (const s of d.inv.slides) {
-        if (compOfSlide(s) !== 'C-22') continue;
-        const kind = s.shapes.some((x) => x.kind === 'table') ? 'table' : 'noTable';
-        const n = s.shapes.filter((x) => x.hasText && x.text.trim() !== '').length;
-        if (ds === decks) c22Max[kind] = Math.max(c22Max[kind], n);
-        if (n > C22_LAYOUT.textBoxes[kind]) out.push(`${d.label} slide ${s.index} | ${kind} | ${n} text boxes, declared ${C22_LAYOUT.textBoxes[kind]}`);
-      }
-      return out;
-    };
-    assert.deepEqual(c22Over(decks), [], 'every C-22 page within the budget of its kind');
-    assert.deepEqual(c22Max, C22_LAYOUT.textBoxes, 'the largest count of each kind in these decks equals its budget (a table page and a table-less page both drawn)');
-    // negative control: a fifth text box on a table page fails the by-page check, which the component's single budget misses
-    const doctored = decks.map((d) => ({ label: d.label, inv: structuredClone(d.inv) }));
-    const tp = doctored.flatMap((d) => d.inv.slides).find((x) => compOfSlide(x) === 'C-22' && x.shapes.some((y) => y.kind === 'table'))!;
-    tp.shapes.push({ ...tp.shapes.find((x) => x.hasText && x.text.trim() !== '')!, name: 'C-22 doctored' });
-    assert.equal(c22Over(doctored).length, 1, 'a table page with 5 text boxes fails');
-    assert.deepEqual(budgetFaults(doctored, BUDGETS).over.filter((x) => x.startsWith('C-22')), [], 'the single budget alone would let it pass');
+    // CR-0039: a C-22 slide with tables draws title, footnote and preview marker (3); the one slide of a family with no table adds
+    // the notes box (4; drawn in c22-notes-in-body.test.ts). A fourth text box on a table slide fails this check.
+    assert.deepEqual(C22_LAYOUT.textBoxes, { table: 3, noTable: 4 });
+    assert.equal(C22_LAYOUT.textBoxBudget, 4);
+    const c22 = decks.flatMap((d) => d.inv.slides).filter((x) => compOfSlide(x) === 'C-22');
+    assert.ok(c22.length > 0);
+    for (const x of c22) assert.deepEqual([x.tables.length > 0, x.shapes.filter((y) => y.hasText && y.text.trim() !== '').length], [true, C22_LAYOUT.textBoxes.table]);
     // Negative controls: one text box more than the budget on a doctored slide fails (a one-number and a two-number budget).
     const boxesOf = (s: Slide) => s.shapes.filter((x) => x.hasText && x.text.trim() !== '').length;
     /** Every deck copied; on the fullest slide of `comp` (first or continued), `extra` text boxes more. */

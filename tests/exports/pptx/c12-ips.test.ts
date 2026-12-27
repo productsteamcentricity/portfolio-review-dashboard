@@ -1,18 +1,18 @@
 // covers: CR-0024 E-51 U-17 OD-13 KI-018 CR-0027
 // C-12 IPS profile compliance (W-180): the slide prints section 2's view-model (views/ips-vm.ts) cell for cell, the status
-// in green within the band and in red beyond it; long particulars wrap and are never cut; rows that take more than one slide
-// are shared evenly, so no slide carries a single row (KI-018); a book with nothing to measure still gives every row, each
-// a dash; and the screen deck carries C-12 for the profile and plan chosen in section 2.
+// in green within the band and in red beyond it; CR-0039: the 28 rows are on ONE slide, the asset class and the asset type one merged
+// cell beside their rows; a book with nothing to measure still gives every row, each
+// "NA"; and the screen deck carries C-12 for the profile and plan chosen in section 2.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { IPS_PROFILES, IPS_ROWS, type IpsActual, type IpsKey } from '../../../app/src/engine/ips.ts';
 import { buildIpsVM, type IpsVM } from '../../../app/src/views/ips-vm.ts';
-import { C12_NAMES, c12Pages, c12Texts, renderC12 } from '../../../app/src/exports/pptx/components/C-12-ips-compliance.ts';
+import { C12_NAMES, C12_RANGE_NOTE, c12Texts, renderC12 } from '../../../app/src/exports/pptx/components/C-12-ips-compliance.ts';
 import { colour } from '../../../app/src/exports/pptx/chrome.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import type { Slide } from '../../helpers/slide-inventory.ts';
-import { assertContentArea, assertLint, deckOf } from './sheet-deck.ts';
+import { assertContentArea, assertLint, deckOf, rowSpans, tableSizes } from './sheet-deck.ts';
 
 /** Every actual 12.5% (1.25 yrs, 125 bps), the BBB row missing. */
 function actuals(over: Partial<Record<IpsKey, IpsActual>> = {}): Record<IpsKey, IpsActual> {
@@ -21,19 +21,21 @@ function actuals(over: Partial<Record<IpsKey, IpsActual>> = {}): Record<IpsKey, 
   return { ...out, rtBBB: { v: null, why: 'not measured apart' }, ...over };
 }
 const tableText = (s: Slide): string[][] => s.tables.find((t) => t.name === C12_NAMES.table)!.rows.map((r) => r.cells.map((c) => c.text));
+/** The rows as the slide prints them: a merged label once, over the rows it covers. */
+const merged = (rows: string[][]): string[][] => rows.map((r, i) => r.map((t, c) => (c < 2 && i > 0 && rows[i - 1]!.slice(0, c + 1).join('|') === r.slice(0, c + 1).join('|') ? '' : t)));
+const footOf = (s: Slide): string => s.shapes.find((x) => x.name === 'chrome footnote')!.text;
 const draw = (vm: IpsVM) => deckOf((pptx) => renderC12(pptx, vm, { logo: null, measure: cambria, previewMarker: null }));
 
 // W-243 (release/batch-4): CR-0027's tests name Balanced, as CR-0025 made main's tests do (index 2 of the five profiles was
 // Balanced; since CR-0025 index 2 is Growth).
 const BALANCED = IPS_PROFILES.indexOf('Balanced');
 describe('C-12: the IPS profile compliance slide', () => {
-  test('CR-0027 round 2 (D268 A): the sentence on the hybrids with no split on file stays on the slide, in the footnote, ahead of the other notes', async () => {
+  test('CR-0027 round 2 (D268 A): the sentence on the hybrids with no split on file stays on the slide, in the footnote', async () => {
     const want = 'Hybrid funds with no equity and debt split on file: Rs 1.05 Cr (3.00% of the portfolio), on no row.';
     const vm = buildIpsVM(actuals(), BALANCED, 'regular', { cr: 1.050222, share: 0.0300178 });
     assert.equal(vm.unsplit, want);
     const { result } = await draw(vm);
-    assert.ok(result.footnotes.length >= 1 && result.footnotes.every((t) => t.startsWith(want)), result.footnotes[0]);
-    assert.ok(!result.overflowNotes.includes(want), 'never only in the slide notes');
+    assert.ok(result.footnotes.length >= 1 && result.footnotes.every((t) => t.includes(want.replace('Rs ', '\u20b9'))), result.footnotes[0]);
     const none = await draw(buildIpsVM(actuals(), BALANCED, 'regular'));
     assert.ok(none.result.footnotes.every((t) => !t.includes('no equity and debt split')), 'nothing when there is none');
   });
@@ -44,10 +46,9 @@ describe('C-12: the IPS profile compliance slide', () => {
     assert.equal(vm.unclassed, two);
     assert.deepEqual(vm.slide.notes.slice(0, 2), [one, two]);
     const { result } = await draw(vm);
-    assert.ok(result.footnotes.length >= 1 && result.footnotes.every((t) => t.startsWith(`${one} ${two}`)), result.footnotes[0]);
-    assert.ok(!result.overflowNotes.includes(two), 'never only in the slide notes');
+    assert.ok(result.footnotes.length >= 1 && result.footnotes.every((t) => t.includes(`${one} ${two}`.replace(/Rs /g, () => '\u20b9'))), result.footnotes[0]);
     const alone = await draw(buildIpsVM(actuals(), BALANCED, 'regular', null, { cr: 0.5, share: 0.05 }));
-    assert.ok(alone.result.footnotes.every((t) => t.startsWith(two)), alone.result.footnotes[0]);
+    assert.ok(alone.result.footnotes.every((t) => t.includes(two.replace('Rs ', () => '\u20b9'))), alone.result.footnotes[0]);
     const none = await draw(buildIpsVM(actuals(), BALANCED, 'regular', null, null));
     assert.ok(none.result.footnotes.every((t) => !t.includes('no asset class for the IPS rows')), 'nothing when there is none');
   });
@@ -63,47 +64,48 @@ describe('C-12: the IPS profile compliance slide', () => {
       assert.ok(name.startsWith(row[2]!.slice('Single Scheme exposure: '.length).replace(/\.\.\. \(2 holdings\)$/, '')), row[2]);
     }
   });
-  test('cell for cell the view-model, every row once, shared evenly over the slides (KI-018); status colours', async () => {
+  test('CR-0039: one slide, cell for cell the view-model, the labels merged, status colours, the type size', async () => {
     const vm = buildIpsVM(actuals(), 1, 'regular');
     // hand-worked, Balanced: Equity 12.50% against 40-60% is -27.50%; Mid Cap 12.50% in 0-30% is Within; duration 1.25 yrs
     // in 0-3 Within; cost 125 bps against Max 75 bps is +50.00 bps
     const st = (k: string) => vm.rows.find((r) => r.key === k)!.status;
     assert.deepEqual([st('effEq'), st('mdCap'), st('modDur'), st('portCost'), st('rtBBB')], ['-27.50%', 'Within', 'Within', '+50.00 bps', '—']);
     const { inv, result } = await draw(vm);
-    assert.equal(result.pages, inv.slides.length);
-    const rows = inv.slides.flatMap((s) => { assertContentArea(s); assertLint(s); const t = tableText(s); assert.deepEqual(t[0], ['Asset Class', 'Asset Type', 'Particulars', 'IPS Range', 'Portfolio Actual', 'Status']); return t.slice(1); });
-    assert.deepEqual(rows, vm.rows.map(c12Texts));
-    const per = inv.slides.map((s) => tableText(s).length - 1);
-    assert.ok(Math.max(...per) - Math.min(...per) <= 1, `rows per slide ${per.join(', ')}`);
-    assert.equal(inv.slides[0]!.shapes.find((x) => x.name === C12_NAMES.profile)!.text, vm.slide.subtitle);
-    assert.ok(inv.slides[0]!.shapes.some((x) => (x.text ?? '').startsWith('IPS PROFILE COMPLIANCE: BALANCED')));
-    const xml = inv.slides.map((s) => s.xml).join('');
-    for (const c of [colour('positive'), colour('negative')]) assert.ok(xml.includes(c.replace('#', '').toUpperCase()) || xml.includes(c.replace('#', '')), c);
+    assert.equal(result.pages, 1);
+    const s = inv.slides[0]!;
+    assertContentArea(s); assertLint(s);
+    const [head, ...rows] = tableText(s);
+    assert.deepEqual(head, ['Asset Class', 'Asset Type', 'Particulars', 'IPS Range', 'Portfolio Actual', 'Status']);
+    assert.deepEqual(rows, merged(vm.rows.map(c12Texts)));
+    assert.equal(rowSpans(s).filter((x) => x > 1).length, rowSpans(s).length, 'only cells over two rows or more are merged');
+    // each merged label covers the rows of its section: the four sections' spans add up to the 28 rows
+    const sections = vm.rows.reduce<number[]>((a, r, i) => { if (i > 0 && r.section === vm.rows[i - 1]!.section) a[a.length - 1]! += 1; else a.push(1); return a; }, []);
+    assert.ok(sections.filter((x) => x > 1).every((x) => rowSpans(s).includes(x)), `${sections.join(' ')} in ${rowSpans(s).join(' ')}`);
+    assert.deepEqual(tableSizes(s), [9], '28 rows on one slide');
+    assert.ok(s.shapes.some((x) => (x.text ?? '').startsWith('IPS PROFILE COMPLIANCE: BALANCED')));
+    assert.equal(footOf(s), `${C12_RANGE_NOTE} NA: not available.`);
+    assert.equal(s.notes, '');
+    for (const c of [colour('positive'), colour('negative')]) assert.ok(s.xml.includes(c.replace('#', '')), c);
   });
 
-  test('long particulars wrap and are never cut; the pages stay even', async () => {
+  test('particulars that take two lines are printed whole; the table then takes a second slide', async () => {
     const vm = buildIpsVM(actuals(), 2, 'direct');
-    const long = { ...vm, rows: vm.rows.map((r) => ({ ...r, particulars: `${r.particulars} with a long explanatory clause that wraps over lines` })) };
+    const long = { ...vm, rows: vm.rows.map((r) => ({ ...r, particulars: `${r.particulars} ${"with a long explanatory clause that wraps over lines ".repeat(3).trim()}` })) };
     const { inv } = await draw(long);
-    const rows = inv.slides.flatMap((s) => tableText(s).slice(1));
-    assert.deepEqual(rows.map((r) => r[2]), long.rows.map((r) => r.particulars));
-    const per = inv.slides.map((s) => tableText(s).length - 1);
-    assert.ok(per.every((x) => x > 1) && Math.max(...per) - Math.min(...per) <= 1, per.join(', '));
+    assert.ok(inv.slides.length > 1);
+    assert.deepEqual(inv.slides.flatMap((s) => tableText(s).slice(1)).map((r) => r[2]), long.rows.map((r) => r.particulars));
+    for (const s of inv.slides) assertContentArea(s);
   });
 
-  test('many rows: the page split is even (27 that fit then 1 becomes 14 and 14)', () => {
-    assert.deepEqual(c12Pages(Array(28).fill(10), 270).map((p) => p.length), [14, 14]);
-    assert.deepEqual(c12Pages(Array(28).fill(10), 300).map((p) => p.length), [28]);
-    assert.deepEqual(c12Pages(Array(60).fill(10), 270).map((p) => p.length), [20, 20, 20]);
-  });
-
-  test('empty input: every actual missing gives every row with a dash, and the reasons in the footnote or the notes', async () => {
+  test('empty input: every actual missing gives every row with "NA"', async () => {
     const all = {} as Record<IpsKey, IpsActual>;
     for (const r of IPS_ROWS) all[r[4]] = { v: null, why: 'the book has no market value' };
     const vm = buildIpsVM(all, 1, 'regular');
     assert.ok(vm.rows.every((r) => r.actual === '—' && r.status === '—' && r.state === 'none'));
     const { inv } = await draw(vm);
-    assert.equal(inv.slides.flatMap((s) => tableText(s).slice(1)).length, 28);
+    const rows = inv.slides.flatMap((s) => tableText(s).slice(1));
+    assert.equal(rows.length, 28);
+    assert.ok(rows.every((r) => r[4] === 'NA' && r[5] === 'NA'));
   });
 });
 
@@ -138,7 +140,8 @@ describe('W-180: the screen deck carries C-12 as section 2 shows it', () => {
     const inv = await slideInventory(deck.bytes, lib.JSZip);
     const vm = ipsVMOf({ review: st.review!, lookthrough: st.lookthrough.result, choice: st.cost, erTable: table, profile: 2 });
     const pages = inv.slides.filter((x) => x.tables.some((t) => t.name === C12_NAMES.table));
-    assert.deepEqual(pages.flatMap((p) => tableText(p).slice(1)), vm.rows.map(c12Texts));
+    assert.equal(pages.length, 1);
+    assert.deepEqual(tableText(pages[0]!).slice(1), merged(vm.rows.map(c12Texts)));
     assert.ok(pages[0]!.shapes.some((x) => (x.text ?? '').startsWith('IPS PROFILE COMPLIANCE: GROWTH')));
     assert.ok(vm.slide.notes[0]!.includes('each fund at the plan it is held in'), vm.slide.notes[0]);
   });

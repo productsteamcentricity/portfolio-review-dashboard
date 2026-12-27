@@ -38,12 +38,13 @@ const asBytes = (x: unknown): Uint8Array => (x instanceof Uint8Array ? x : new U
 import { chromeSlide } from '../../app/src/exports/pptx/chrome.ts';
 import { sectionErrorOf } from '../../app/src/views/error-card.ts';
 import { renderC08 } from '../../app/src/exports/pptx/components/C-08-allocation-slide.ts';
-import { CONTINUED, renderC21, SUBTOTAL_NOTE } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
+import { MISSING_MARKER } from '../../app/src/config/formats.ts';
+import { renderC21 } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
 import { renderC22 } from '../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
 import { buildHoldingsVM, XIRR_CAPTION, XIRR_CAPTION_DECK, type HoldingsVM } from '../../app/src/views/holdings.ts';
-import { renderC24, C24_BASE_MARKER, C24_SOURCE_BASE, C24_SOURCE_IRR, C24_SOURCE_MIXED } from '../../app/src/exports/pptx/components/C-24-fund-irr.ts';
-import { buildReturnsVM, deckNoteText } from '../../app/src/views/returns.ts';
+import { renderC24, C24_SOURCE_BASE, C24_SOURCE_IRR, C24_SOURCE_MIXED } from '../../app/src/exports/pptx/components/C-24-fund-irr.ts';
+import { buildReturnsVM } from '../../app/src/views/returns.ts';
 import { buildPerformanceVM } from '../../app/src/views/performance.ts';
 import { buildOverviewVM, PREVIEW_MARKER } from '../../app/src/views/overview.ts';
 import { buildOverviewWorkbook, workbookInputFrom } from '../../app/src/exports/xlsx/overview-workbook.ts';
@@ -78,8 +79,11 @@ const screen = (store: Store) => {
   return deckPickerScreen(deckPlanOf(deckInputsOf(s)!), { overview: s.vm!, picks: s.deckPicks, gate: exportGateOf(s) });
 };
 const inv = async (bytes: Uint8Array): Promise<Slide[]> => (await slideInventory(bytes, lib.JSZip)).slides;
-/** W-56c H1: what a C-21 slide says under its table: the footnote and the notes box above the footnote line. */
-const onSlideNotes = (s: Slide): string => ['chrome footnote', 'C-21 notes'].map((n) => s.shapes.find((o) => o.name === n)?.text ?? '').join(' ');
+/** What a slide says under its table: the footnote (CR-0039: no notes box). */
+const onSlideNotes = (s: Slide): string => s.shapes.find((o) => o.name === 'chrome footnote')?.text ?? '';
+/** CR-0039: a holdings slide names its client in the title. */
+const HOLDINGS_TITLE = 'PORTFOLIO HOLDINGS: ';
+const holdingsClient = (s: Slide): string | null => { const t = s.shapes.find((o) => o.name === 'chrome title')?.text ?? ''; return t.startsWith(HOLDINGS_TITLE) ? t.slice(HOLDINGS_TITLE.length).replace(/ \(\d+\/\d+\)$/, '') : null; };
 const slideText = (s: Slide): string => [...s.shapes.map((o) => o.text), ...s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text))), s.notes].join('\n');
 const firstClientKey = (store: Store): string => store.get().lookthrough.result!.scopes.find((x) => x.basis.key.startsWith('client:'))!.basis.key;
 
@@ -164,11 +168,11 @@ describe('W-7: the full deck, in the manifest order', () => {
     assert.deepEqual(out.slideIds, ['C-01', 'C-03:portfolio-overview', 'C-07', 'C-11', 'C-24', 'C-44', 'C-14', 'C-03:holdings-performance', 'C-21', 'C-05', 'C-06']); // CR-0035: the owner's order; C-35 is a toggle
     const kept = (w as NodeWiring).last.pptx!;
     assert.match(kept.fileName, /^Family_Portfolio_Review_Client_\d_2026-09-30_PREVIEW\.pptx$/);
-    // The holdings slide shows that client only: its section label is the client's title.
+    // The holdings slide shows that client only, named in its title.
     const clientId = key.slice('client:'.length).split(',')[0]!;
     const title = buildHoldingsVM(store.get().review!).clients.find((c) => c.key === clientId)!.title;
-    const labels = (await inv(kept.bytes)).flatMap((s) => s.shapes.filter((o) => o.name === 'C-21 section label').map((o) => o.text));
-    assert.ok(labels.length > 0 && labels.every((t) => t === title || t === `${title} (continued)`), labels.join(' | '));
+    const labels = (await inv(kept.bytes)).map(holdingsClient).filter((t) => t !== null);
+    assert.ok(labels.length > 0 && labels.every((t) => t === title.toUpperCase()), labels.join(' | '));
   });
 });
 
@@ -428,139 +432,88 @@ function reviewerClient(markers: boolean): HoldingsVM {
   return { ...vm, clients: [{ ...client, notes: [...fill, ...client.notes] }] };
 }
 
-// The reviewer's two cases ran over 4 and 9 pages at 09fe9a5. W-56c H1: the protected notes no longer cut the rows of a page
-// (the notes box above the footnote line takes what it needs, per page), so both run over 4 pages, as their 59 rows need.
-for (const [markers, minPages] of [[false, 4], [true, 4]] as const) {
-  test(`B1, F1: C-21 in the deck, ${minPages}+ pages: each subtotal and the Grand Total print once; the sums add up`, async () => {
+// CR-0039: the 59 holdings of the reviewer's two cases take three pages with the notes or without: a footnote never costs rows.
+for (const [markers, pages] of [[false, 3], [true, 3]] as const) {
+  test(`B1, F1: C-21 in the deck, ${pages} pages, markers ${markers}: each subtotal prints once, the Grand Total on every page; the sums add up`, async () => {
     const vm = reviewerClient(markers);
     const client = vm.clients[0]!;
     const { inv: deck } = await deckOf((p) => renderC21(p, vm, { logo: null, measure: cambria, previewMarker: null, subtotals: 'where-group-starts', asOnText: '30 Sep 2026' }));
-    assert.equal(deck.slides.length, minPages, `${deck.slides.length} pages`);
+    assert.equal(deck.slides.length, pages);
     for (const s of deck.slides) assertContentArea(s);
     const cmvCol = vm.columns.findIndex((c) => c.id === 'cmv');
-    const groups = new Set(client.rows.filter((r) => r.level === 'asset' || r.level === 'product').map((r) => r.name));
     const num = (t: string): number => Number(t.replace(/[^0-9.\-]/g, ''));
-    let items = 0; let subtotals = 0; let grand = 0; let grandRows = 0; let sumAll = 0;
+    const body: string[] = [];
+    const totals: string[] = [];
+    let items = 0;
     const assetSubs: number[] = [];
-    deck.slides.forEach((s, p) => {
-      const last = p === deck.slides.length - 1;
-      const rows = s.tables[0]!.rows.slice(1);
-      const hasGrand = rows.some((r) => r.cells[0]!.text.startsWith('Grand Total'));
-      assert.equal(hasGrand, last, `page ${p + 1}: the Grand Total only on the last page`);
+    for (const s of deck.slides) {
+      const rows = s.tables[0]!.rows.slice(1).map((r) => ({ name: r.cells[0]!.text.replace(/[†‡§]/g, ''), cmv: r.cells[cmvCol]!.text, cells: r.cells.slice(1).map((c) => c.text) }));
+      const grand = rows.pop()!;
+      assert.ok(grand.name.startsWith('Grand Total'), 'the Grand Total closes every page');
+      totals.push(grand.cmv);
       for (const r of rows) {
-        const name = r.cells[0]!.text.replace(/[†‡§]/g, '');
-        const t = r.cells[cmvCol]!.text;
-        if (name.startsWith('Grand Total')) { grandRows++; grand = num(t); sumAll += num(t); continue; }
-        const base = name.endsWith(CONTINUED) ? name.slice(0, -CONTINUED.length) : name;
-        if (groups.has(base)) {
-          if (name.endsWith(CONTINUED)) assert.equal(t, '', `page ${p + 1}: "${name}" has no figure`);
-          else assert.notEqual(t, '', `page ${p + 1}: "${name}" carries the figures where the group starts`);
-          if (t !== '') { subtotals += num(t); sumAll += num(t); if (base === 'Equity' || base === 'Debt') assetSubs.push(num(t)); }
-          continue;
-        }
-        if (t !== '') { items += num(t); sumAll += num(t); }
+        body.push(r.name);
+        if (r.name.startsWith('Synthetic')) items += num(r.cmv);
+        else if (r.name === 'Equity' || r.name === 'Debt') assetSubs.push(num(r.cmv));
       }
+      // W-56c H1: every page prints a figure of a holding, the as-on date and the caption
+      assert.ok(rows.some((r) => r.name.startsWith('Synthetic') && r.cmv !== ''));
       const foot = onSlideNotes(s);
-      assert.ok(foot.includes(SUBTOTAL_NOTE), `page ${p + 1}: the subtotal note on every page`);
-      // W-56c H1: every page prints a figure of a holding, the as-on date and the caption.
-      assert.ok(rows.some((r) => r.cells[0]!.text.startsWith('Synthetic') && r.cells[cmvCol]!.text !== ''), `page ${p + 1}: a holding's figure`);
-      assert.ok(foot.includes('Portfolio as on 30 Sep 2026.') && foot.includes(client.caption), `page ${p + 1}: the as-on date and the caption`);
-      assert.ok(!s.notes.includes(client.caption) && !s.notes.includes('Portfolio as on'), `page ${p + 1}: neither only in the speaker notes`);
-      // W-56c H3: notes come from what is printed: a "p" note only with a printed p, a dash note only with a printed dash.
-      const printedCells = rows.flatMap((r) => r.cells.slice(1).map((c) => c.text));
-      if (/marked p\b|p marks/.test(foot)) assert.ok(printedCells.some((x) => /\dp$/.test(x)), `page ${p + 1}: a p note without a p`);
-      if (/A dash marks/.test(foot)) assert.ok(printedCells.includes('—'), `page ${p + 1}: a dash note without a dash`);
-      for (const r of rows) if (r.cells[0]!.text.endsWith(CONTINUED)) assert.ok(!/[†‡§]/.test(r.cells[0]!.text), `page ${p + 1}: a blank row prints no marker`);
-    });
-    assert.equal(grandRows, 1);
-    // By hand: the printed figures add up to the items + every group subtotal once + ONE Grand Total, and the Grand Total
-    // equals the asset subtotals (Equity, Debt) added.
-    assert.equal(Math.round(sumAll * 100), Math.round((items + subtotals + grand) * 100));
+      assert.ok(foot.includes('Portfolio as on 30 Sep 2026.') && foot.includes(client.caption), foot);
+      assert.equal(s.notes, '');
+      // W-56c H3: a mark is printed only beside its note, and a note only beside its mark
+      const cells = [...rows, grand].flatMap((r) => r.cells);
+      assert.equal(/marked p\b|p marks/.test(foot), cells.some((x) => /\dp$/.test(x)), foot);
+      assert.equal(foot.includes('NA: not available.'), cells.includes('NA'), foot);
+      assert.ok(!cells.includes('—'));
+    }
+    // By hand: every row of the view-model but the Grand Total once, in order; the figures add up to the one total printed.
+    assert.deepEqual(body, client.rows.filter((r) => r.level !== 'grand').map((r) => r.name));
+    assert.equal(new Set(totals).size, 1);
     assert.equal(assetSubs.length, 2);
-    assert.equal(Math.round(grand * 100), Math.round((assetSubs[0]! + assetSubs[1]!) * 100));
-    // The default mode is unchanged: the Grand Total on every page.
-    const { inv: every } = await deckOf((p) => renderC21(p, vm, { logo: null, measure: cambria, previewMarker: null }));
-    assert.ok(every.slides.every((s) => s.tables[0]!.rows.some((r) => r.cells[0]!.text.startsWith('Grand Total'))));
+    assert.equal(Math.round((assetSubs[0]! + assetSubs[1]!) * 100), Math.round(num(totals[0]!) * 100));
+    assert.equal(Math.round(items * 100), Math.round(num(totals[0]!) * 100));
   });
 }
 
-const FILLER = Array.from({ length: 8 }, (_x, i) => `Synthetic long note number ${i + 1} that takes room in the footnote band of the slide and must move to the speaker notes when it does not fit.`);
+const FILLER = Array.from({ length: 8 }, (_x, i) => `Synthetic long note number ${i + 1} that takes room in the footnote band of the slide and is left out when it does not fit.`);
 
-test('protected marker notes, C-21: the dagger, double dagger and "p" notes stay on an overflowing page', async () => {
-  const vm = buildHoldingsVM(sampleReview('standard'));
-  const c = vm.clients[0]!;
-  const rows = c.rows.map((r, i) => {
-    if (r.level === 'asset') return { ...r, markers: [DAGGER] };
-    if (r.level === 'item' && i === c.rows.findIndex((x) => x.level === 'item')) {
+// CR-0039 (the owner's brief of 26 Dec 2026: a footnote of two lines at most, no slide notes): a mark whose note does not fit is
+// not printed, so the reader never meets a mark without its meaning; the screen and the workbook keep both.
+for (const deck of [false, true]) {
+  test(`markers, C-21 (${deck ? 'deck words' : 'plain'}): a dagger, a double dagger or a "p" is on the slide with its note, or not at all`, async () => {
+    const vm = buildHoldingsVM(sampleReview('standard'), deck ? { deck: true } : {});
+    const c = vm.clients[0]!;
+    const first = c.rows.findIndex((x) => x.level === 'item');
+    const rows = c.rows.map((r, i) => {
+      if (r.level === 'asset') return { ...r, markers: [DAGGER] };
+      if (i !== first) return r;
       const id = Object.keys(r.cells)[0] as keyof typeof r.cells;
       return { ...r, markers: [DOUBLE_DAGGER], cells: { ...r.cells, [id]: { ...r.cells[id], marker: 'p' } } };
+    });
+    const notes = [`${DAGGER} The rows marked ${DAGGER} average only the holdings with a value (synthetic).`,
+      `${DOUBLE_DAGGER} Invested value counts only the holdings that have one (synthetic).`,
+      'A figure marked p counts only part of its row\'s holdings; the notes above give the counts.'];
+    for (const list of [notes, [...FILLER, ...notes]]) {
+      const one = { ...vm, clients: [{ ...c, rows, notes: list }] };
+      const { inv: d } = await deckOf((p) => renderC21(p, one, { logo: null, measure: cambria, previewMarker: null }));
+      let printed = 0;
+      for (const s of d.slides) {
+        const foot = onSlideNotes(s);
+        const names = s.tables[0]!.rows.slice(1).map((r) => r.cells[0]!.text).join(' ');
+        for (const m of [DAGGER, DOUBLE_DAGGER]) {
+          const n = notes.find((x) => x.startsWith(m))!;
+          if (names.includes(m)) { printed++; assert.ok(foot.includes(n), `slide ${s.index}: "${m}" without its note: ${foot}`); }
+          else assert.ok(!foot.includes(n), `slide ${s.index}: a "${m}" note without its mark`);
+        }
+        assert.equal(s.notes, '');
+      }
+      if (list === notes) assert.ok(printed > 0, 'with room, the marks are printed');
     }
-    return r;
   });
-  const notes = {
-    dagger: `${DAGGER} The rows marked ${DAGGER} average only the holdings with a value (synthetic).`,
-    double: `${DOUBLE_DAGGER} Invested value counts only the holdings that have one (synthetic).`,
-    p: 'A figure marked p counts only part of its row\'s holdings; the notes above give the counts.',
-  };
-  const one = { ...vm, clients: [{ ...c, rows, notes: [...FILLER, notes.dagger, notes.double, notes.p] }] };
-  const { inv: deck } = await deckOf((p) => renderC21(p, one, { logo: null, measure: cambria, previewMarker: null }));
-  for (const s of deck.slides) {
-    const foot = s.shapes.find((o) => o.name === 'chrome footnote')!.text;
-    assert.ok(s.notes.length > 0, 'the page overflows to the speaker notes');
-    for (const n of Object.values(notes)) assert.ok(foot.includes(n), `slide ${s.index}: "${n.slice(0, 20)}" stays on the slide`);
-  }
-});
+}
 
-test('protected marker notes, C-21 (deck words): the dagger, double dagger and "p" notes stay on an overflowing page', async () => {
-  const vm = buildHoldingsVM(sampleReview('standard'), { deck: true });
-  const c = vm.clients[0]!;
-  const rows = c.rows.map((r, i) => {
-    if (r.level === 'asset') return { ...r, markers: [DAGGER] };
-    if (r.level === 'item' && i === c.rows.findIndex((x) => x.level === 'item')) {
-      const id = Object.keys(r.cells)[0] as keyof typeof r.cells;
-      return { ...r, markers: [DOUBLE_DAGGER], cells: { ...r.cells, [id]: { ...r.cells[id], marker: 'p' } } };
-    }
-    return r;
-  });
-  const notes = {
-    dagger: `${DAGGER} The rows marked ${DAGGER} average only the holdings with a value (synthetic).`,
-    double: `${DOUBLE_DAGGER} Invested value counts only the holdings that have one (synthetic).`,
-    p: 'A figure marked p counts only part of its row\'s holdings; the notes above give the counts.',
-  };
-  const one = { ...vm, clients: [{ ...c, rows, notes: [...FILLER, notes.dagger, notes.double, notes.p] }] };
-  const { inv: deck } = await deckOf((p) => renderC21(p, one, { logo: null, measure: cambria, previewMarker: null }));
-  for (const s of deck.slides) {
-    const foot = s.shapes.find((o) => o.name === 'chrome footnote')!.text;
-    assert.ok(s.notes.length > 0, 'the page overflows to the speaker notes');
-    for (const n of Object.values(notes)) assert.ok(foot.includes(n), `slide ${s.index}: "${n.slice(0, 20)}" stays on the slide`);
-  }
-});
-
-test('W-56c F7: a page printing "p" (and no dagger) keeps the dagger notes the "p" note sends the reader to', async () => {
-  const vm = buildHoldingsVM(sampleReview('standard'));
-  const c = vm.clients[0]!;
-  const first = c.rows.findIndex((x) => x.level === 'item');
-  const rows = c.rows.map((r, i) => {
-    if (i !== first) return { ...r, markers: [] };
-    const id = Object.keys(r.cells)[0] as keyof typeof r.cells;
-    return { ...r, markers: [], cells: { ...r.cells, [id]: { ...r.cells[id], marker: 'p' } } };
-  });
-  const notes = {
-    dagger: `${DAGGER} The rows marked ${DAGGER} average only the holdings with a value (synthetic).`,
-    double: `${DOUBLE_DAGGER} Invested value counts only the holdings that have one (synthetic).`,
-    p: `A figure marked p counts only part of its row's holdings; the ${DAGGER} and ${DOUBLE_DAGGER} notes above give the counts.`,
-  };
-  const one = { ...vm, clients: [{ ...c, rows, notes: [...FILLER, notes.dagger, notes.double, notes.p] }] };
-  const { inv: deck } = await deckOf((p) => renderC21(p, one, { logo: null, measure: cambria, previewMarker: null, subtotals: 'where-group-starts' }));
-  for (const s of deck.slides) {
-    const foot = onSlideNotes(s);
-    if (!foot.includes(notes.p)) continue;
-    assert.ok(foot.includes(notes.dagger) && foot.includes(notes.double), `slide ${s.index}: the notes the p note names are on the slide`);
-  }
-  assert.ok(deck.slides.some((s) => onSlideNotes(s).includes(notes.p)));
-});
-
-test('protected marker notes, C-22: the "a" and dagger notes stay on an overflowing page', async () => {
+test('markers, C-22: the dagger is on the slide with its note, or not at all; a figure carries no mark', async () => {
   const { store } = storeOf('family-a');
   const perf = buildPerformanceVM(store.get().performance, 'regular');
   const b = perf.buckets.find((x) => x.rows.some((r) => r.kind === 'fund'))!;
@@ -570,13 +523,18 @@ test('protected marker notes, C-22: the "a" and dagger notes stay on an overflow
   const t = b.cols[0]!;
   const cell = fund.cells[t] ?? { text: '1.00', marker: null, negative: false, footnoteStatus: null };
   const marked = { ...fund, marker: DAGGER, cells: { ...fund.cells, [t]: { ...cell, marker: 'a' } } };
-  const notes = { a: 'a: 1 fund is under one year old, so its since-inception return is shown as an absolute return (synthetic).', dagger: `${DAGGER} 1 scheme has only a Direct plan: the figures are that plan's (synthetic).` };
-  const bucket = { ...b, rows: b.rows.map((r, i) => (i === fi ? marked : r)), notes: [...FILLER, notes.a, notes.dagger] };
-  const { inv: deck } = await deckOf((p) => renderC22(p, { ...perf, buckets: [bucket] }, { logo: null, measure: cambria, previewMarker: null }));
-  const page = deck.slides.find((s) => s.tables[0]!.rows.some((r) => r.cells[0]!.text.startsWith(fund.name)))!;
-  const foot = page.shapes.find((o) => o.name === 'chrome footnote')!.text;
-  assert.ok(page.notes.length > 0, 'the page overflows to the speaker notes');
-  for (const n of Object.values(notes)) assert.ok(foot.includes(n), `"${n.slice(0, 20)}" stays on the slide`);
+  const notes = ['a: 1 fund is under one year old, so its since-inception return is shown as an absolute return (synthetic).', `${DAGGER} 1 scheme has only a Direct plan: the figures are that plan's (synthetic).`];
+  for (const list of [notes, [...FILLER, ...notes]]) {
+    const bucket = { ...b, rows: b.rows.map((r, i) => (i === fi ? marked : r)), notes: list };
+    const { inv: deck } = await deckOf((p) => renderC22(p, { ...perf, buckets: [bucket] }, { logo: null, measure: cambria, previewMarker: null }));
+    const page = deck.slides.find((s) => s.tables[0]!.rows.some((r) => r.cells[0]!.text.startsWith(fund.name)))!;
+    const row = page.tables[0]!.rows.find((r) => r.cells[0]!.text.startsWith(fund.name))!;
+    const foot = onSlideNotes(page);
+    assert.equal(row.cells[0]!.text.endsWith(DAGGER), foot.includes(notes[1]!), foot);
+    assert.ok(!row.cells.slice(1).some((c) => /\da$/.test(c.text)) && !foot.includes(notes[0]!), foot);
+    if (list === notes) assert.ok(foot.includes(notes[1]!), foot);
+    assert.equal(page.notes, '');
+  }
 });
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -669,7 +627,7 @@ test('F2: the XIRR caption says the source of each row kind; C-21 and C-24 in a 
   assert.ok(foots.some((f) => Object.values(XIRR_CAPTION_DECK).some((x) => f.includes(x))), 'C-21 names its sources'); // W-186: the caption of D213
 });
 
-test('W-56c N1: the family deck ties every C-24 XIRR to its true source on the slide; the D11 note stays on the slide', async () => {
+test('W-56c N1: the family deck ties every C-24 XIRR to its true source on the slide', async () => {
   const { store, w } = storeOf('syn-standard', { irr: true });
   const out = await store.exportFrameDeck({ kind: 'full' });
   assert.ok(out.kind === 'deck');
@@ -678,44 +636,31 @@ test('W-56c N1: the family deck ties every C-24 XIRR to its true source on the s
   const rows = fam.lists.flatMap((l) => l.rows);
   const kinds = new Set(rows.map((r) => r.xirrSource));
   assert.ok(kinds.has('irr') && (kinds.has('base') || kinds.has('mixed')), 'the family scope has both kinds of line (the reviewer case)');
-  // W-141 re-pin (D111, the Moderator's decision under the owner's delegation of 10 Dec 2026): the slide prints the note's
-  // deck form, without "(D11)" (here all names fit: the full list, the base file's order).
-  const d11 = deckNoteText(fam.notes.find((x) => x.id === 'holdings-without-flows')!);
   const slides = (await inv((w as NodeWiring).last.pptx!.bytes)).filter((s) => s.tables.some((t) => t.name.startsWith('C-24 ')));
   assert.ok(slides.length > 0);
   let base = 0;
   for (const s of slides) {
     const foot = onSlideNotes(s);
     assert.ok(!foot.includes("not the base file's figures"), 'the false sentence is gone');
-    for (const t of s.tables.filter((x) => x.name.startsWith('C-24 '))) {
-      for (const r of t.rows.slice(1)) {
-        const label = r.cells[0]!.text;
-        const row = rows.find((x) => x.label === label)!;
-        assert.ok(row, label);
-        const xirr = r.cells[3]!.text; // W-186: XIRR is the fourth column (Market Value the second)
-        const usesBase = row.xirrSource === 'base' || row.xirrSource === 'mixed';
-        // each figure is tied by the sentence or the marker to its true source
-        if (usesBase) {
-          base += 1;
-          assert.equal(xirr, row.xirr.display.text + C24_BASE_MARKER, `${label} is marked`);
-          assert.ok(foot.includes(C24_SOURCE_MIXED), 'the sentence names the marked rows');
-          assert.ok(foot.includes(d11), 'the D11 note is on the slide');
-        } else {
-          assert.equal(xirr, row.xirr.display.text, `${label} carries no marker`);
-          assert.ok(foot.includes(C24_SOURCE_IRR) || foot.includes(C24_SOURCE_MIXED));
-        }
-      }
+    // a figure of the portfolio file is not marked: the footnote says in one sentence which lines take it (CR-0039)
+    const kinds = new Set<string>();
+    for (const r of s.tables.flatMap((t) => t.rows)) {
+      const row = rows.find((x) => x.label === r.cells[0]!.text);
+      if (!row) continue;
+      assert.equal(r.cells[3]!.text, row.xirr.display.text === MISSING_MARKER ? 'NA' : row.xirr.display.text, row.label); // W-186: the fourth column
+      kinds.add(row.xirrSource === 'irr' ? 'irr' : 'base');
+      if (row.xirrSource !== 'irr') base += 1;
     }
-    // nothing about a figure's source is only in the speaker notes
-    assert.ok(!s.notes.includes(d11) || foot.includes(d11));
-    assert.ok(!s.notes.includes('XIRR: '));
+    assert.ok(kinds.size > 0);
+    assert.ok(foot.includes(kinds.size === 2 ? C24_SOURCE_MIXED : kinds.has('irr') ? C24_SOURCE_IRR : C24_SOURCE_BASE), foot);
+    assert.equal(s.notes, '');
   }
-  assert.ok(base >= 3, 'the base-file lines (Flexi Cap, Gold, the PMS) are printed and marked');
+  assert.ok(base >= 3, 'the base-file lines (Flexi Cap, Gold, the PMS) are printed');
   // W-56c F6 (second half): C-24 names the as-on date on every slide
   for (const s of slides) assert.ok(onSlideNotes(s).startsWith(`Portfolio as on ${store.get().vm!.meta.asOnText}.`), `slide ${s.index}: the as-on date`);
 });
 
-test('W-56c N1: a page of IRR-file lines only, or of base-file lines only, says so in one sentence and prints no marker', async () => {
+test('W-56c N1: a page of IRR-file lines only, or of base-file lines only, says so in one sentence', async () => {
   const { store } = storeOf('syn-standard', { irr: true });
   const rvm = buildReturnsVM(store.get().irr.returns!, store.get().review!);
   const fam = rvm.scopes.find((x) => x.key === 'family')!;
@@ -727,37 +672,29 @@ test('W-56c N1: a page of IRR-file lines only, or of base-file lines only, says 
       const foot = onSlideNotes(s);
       assert.ok(foot.includes(kind === 'irr' ? C24_SOURCE_IRR : C24_SOURCE_BASE), kind);
       assert.ok(!foot.includes(C24_SOURCE_MIXED));
-      for (const t of s.tables) for (const r of t.rows.slice(1)) assert.ok(!r.cells[3]!.text.endsWith(C24_BASE_MARKER), 'no marker'); // W-186: the fourth column
     }
   }
 });
 
-test('F3: a marker note only beside its marker; a dash names itself as a dash; the reason of a dash stays on the slide', async () => {
+test('F3: a marker note only beside its marker; a missing figure is "NA", explained on the slide', async () => {
   const { store, w } = storeOf('syn-standard', { irr: true });
   const key = firstClientKey(store);
   store.dispatch({ type: 'scope-picked', key });
   const out = await store.exportFrameDeck({ kind: 'section', sectionId: 'holdings-performance' });
   assert.ok(out.kind === 'deck');
-  const slides = (await inv((w as NodeWiring).last.pptx!.bytes)).filter((s) => s.shapes.some((o) => o.name === 'C-21 section label'));
+  const slides = (await inv((w as NodeWiring).last.pptx!.bytes)).filter((s) => holdingsClient(s) !== null);
   assert.ok(slides.length > 0);
-  // W-163 (D189 U5): the slide's own words (the deck form of the view-model)
-  const vm = buildHoldingsVM(store.get().review!, { returns: store.get().irr.returns, deck: true });
-  const client = vm.clients.find((c) => c.key === key.slice('client:'.length).split(',')[0])!;
-  let dashReasons = 0;
+  let missing = 0;
   for (const s of slides) {
     const foot = onSlideNotes(s);
     const cells = s.tables[0]!.rows.slice(1).flatMap((r) => r.cells.slice(1).map((c) => c.text));
     const names = s.tables[0]!.rows.slice(1).map((r) => r.cells[0]!.text);
     if (/p marks a figure/.test(foot) || /marked p\b/.test(foot)) assert.ok(cells.some((t) => /\dp$/.test(t)), `slide ${s.index}: a p note without a p`);
     for (const m of [DAGGER, DOUBLE_DAGGER]) if (foot.includes(`${m} `)) assert.ok(names.some((n) => n.includes(m)), `slide ${s.index}: a ${m} note without its marker`);
-    // The reasons of the dashes this page prints: in the footnote, never only in the speaker notes.
-    const dashed = s.tables[0]!.rows.slice(1).filter((r) => r.cells.slice(1).some((c) => c.text === '—')).map((r) => r.cells[0]!.text.replace(/[†‡§]/g, ''));
-    for (const n of client.notes.filter((x) => /: (XIRR|BMXIRR|benchmark XIRR)[^.]* blank/.test(x))) {
-      const path = n.slice(0, n.indexOf(': '));
-      if (dashed.some((d) => path.includes(d))) { dashReasons++; assert.ok(foot.includes(n), `slide ${s.index}: "${n.slice(0, 40)}" stays on the slide`); }
-    }
+    assert.ok(!cells.includes('—'));
+    if (cells.includes('NA')) { missing++; assert.ok(foot.includes('NA: not available.'), foot); }
   }
-  assert.ok(dashReasons > 0, 'the case has a dash with its reason (the reviewer\'s Grand Total XIRR)');
+  assert.ok(missing > 0, 'the case has a missing figure (the reviewer\'s Grand Total XIRR)');
 });
 
 test('F4: the built slides a scope leaves out are named above the buttons, apart from the slides not built', () => {
@@ -940,7 +877,7 @@ test('H1: Sample Client A stays on one page (1 page at 09fe9a5), with its figure
   const { store, w } = storeOf('syn-standard', { irr: true });
   store.dispatch({ type: 'scope-picked', key: firstClientKey(store) });
   await store.exportFrameDeck({ kind: 'section', sectionId: 'holdings-performance' });
-  const pages = (await inv((w as NodeWiring).last.pptx!.bytes)).filter((s) => s.shapes.some((o) => o.name === 'C-21 section label'));
+  const pages = (await inv((w as NodeWiring).last.pptx!.bytes)).filter((s) => holdingsClient(s) !== null);
   assert.equal(pages.length, 1);
   const s = pages[0]!;
   const notes = onSlideNotes(s);

@@ -18,7 +18,7 @@ import {
   buildReturnsVM, contributionFormOf, deckNoteText, holdingsWithoutFlowsText, refusedJoinsText,
 } from '../../../app/src/views/returns.ts';
 import { fundIrrSheet } from '../../../app/src/exports/xlsx/sheets/fund-irr.ts';
-import { C24_BASE_MARKER, C24_SOURCE_MIXED_REFUSED, renderC24 } from '../../../app/src/exports/pptx/components/C-24-fund-irr.ts';
+import { C24_SOURCE_MIXED, C24_SOURCE_BASE, C24_SOURCE_MIXED_REFUSED, renderC24 } from '../../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { missing, present } from '../../../app/src/engine/value.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
@@ -229,77 +229,45 @@ describe('W-154: the Fund IRR sheet prints the screen note (with "(D11)")', () =
   });
 });
 
-describe('W-154: the Contributors slide (C-24): face, notes, k-largest and count-only forms; pages as on the base', () => {
+// CR-0039 (the owner's brief of 26 Dec 2026): the slide says in one sentence where its XIRRs come from and names no holding; the
+// notes on the holdings without flows, and on the refused ones, are on the screen and in the workbook. One page always.
+describe('W-154, CR-0039: the Contributors slide (C-24) says its XIRR source in one sentence; the notes stay on the screen', () => {
   const face = (s: Any) => s.shapes.find((x: Any) => x.name === 'chrome footnote').text.replace(/\s+/g, ' ');
-  const notesOf = (s: Any) => String(s.notes).replace(/\s+/g, ' ');
-  test('G5 mixed with short names: the face carries the full deck form of the mixed note; the b row stays marked', async () => {
-    const { scope } = vmOf([holding('hG', 'Invented Gilt', 0.2, 7.5), holding('hR', 'Invented Credit', -0.1, 6), holding('hC', 'Invented Ctrl', 0.3, 22.22)], B('Invented Ctrl'));
-    const { inv, result } = await deckOf((p) => renderC24(p, scope(), opts));
-    assert.equal(result.pages, 1);
-    const all = `${face(inv.slides[0])} ${notesOf(inv.slides[0])}`;
-    assert.ok(all.includes("2 holdings of this portfolio have no flow in the transactions file, so any contribution they have uses the portfolio file's XIRR: Invented Gilt, Invented Credit."), all);
-    assert.doesNotMatch(all, /\(D11\)/);
-    assert.ok(inv.slides[0].tables.some((t: Any) => t.rows.some((rw: Any) => rw.cells[3]?.text === `7.50%${C24_BASE_MARKER}` /* W-186: XIRR is the fourth column */)));
-  });
-  test('(i) 6 refused + 3 left out on one C-24: the refused note is mixed in its shortened form; pages as on the base (1)', async () => {
-    const names = ['Flexi Cap', 'Focused', 'Value', 'Small Cap', 'Multi Asset', 'Dividend Yield', 'Large Cap', 'Mid Cap', 'ELSS'];
-    const holdings = [...names.map((x, i) => holding(`h${i}`, `Invented Lyra ${x} Fund - Direct Plan - Growth`, i < 6 ? 9 - i : -0.5, 11.11)), holding('hC', CTRL, 1, 22.22)];
-    const fund = [...names.flatMap((x) => A(`Invented Lyra ${x} Fund Direct-Growth (Non-Demat)`)), ...B(CTRL)];
-    const { scope, note } = vmOf(holdings, fund);
-    assert.equal(note('refused-joins').contribution, 'some');
-    assert.match(text(note('refused-joins'))!, /^9 holdings of this scope are not matched to the flows the IRR file holds under a similar name, so any contribution they have uses the base file's XIRR: /);
-    const { inv, result } = await deckOf((p) => renderC24(p, scope(), opts));
-    assert.equal(result.pages, 1);
-    const s = inv.slides[0];
-    assert.ok(face(s).includes('Family.'), face(s));
-    assert.ok(face(s).includes(C24_SOURCE_MIXED_REFUSED), face(s));
-    const all = `${face(s)} ${notesOf(s)}`;
-    assert.match(all, /9 holdings of this portfolio are not matched to the flows the transactions file holds under a similar name, so any contribution they have uses the portfolio file's XIRR(\.| ?: )/);
-    assert.doesNotMatch(all, /\(D11\)/);
-  });
-  test('(ii) D158 (1) 3+3 book with one holding of each list at -1 Cr: both notes mixed and count-only on the notes page; 1 page; scope label on the face', async () => {
-    const names = ['Flexi Cap', 'Focused', 'Value'];
-    const gone = ['Gilt', 'Liquid', 'Overnight'];
-    const holdings = [
-      ...names.map((x, i) => holding(`h${i}`, `Invented Lyra ${x} Fund - Direct Plan - Growth`, i === 2 ? -1 : 6 - 2 * i, 11.11)),
-      ...gone.map((x, i) => holding(`g${i}`, `Invented Lyra ${x} Fund - Direct Plan - Growth`, i === 2 ? -1 : 5 - 2 * i, 7.5)),
-      holding('hC', CTRL, 1, 22.22),
-    ];
-    const fund = [...names.flatMap((x) => A(`Invented Lyra ${x} Fund Direct-Growth (Non-Demat)`)), ...B(CTRL)];
-    const { scope, note } = vmOf(holdings, fund);
-    assert.equal(note('refused-joins').contribution, 'some'); assert.equal(note('holdings-without-flows').contribution, 'some');
-    const { inv, result } = await deckOf((p) => renderC24(p, scope(), opts));
-    assert.equal(result.pages, 1);
-    const s = inv.slides[0];
-    assert.ok(face(s).includes('Family.') && face(s).includes(C24_SOURCE_MIXED_REFUSED), face(s));
-    assert.ok(notesOf(s).includes("3 holdings of this portfolio have no flow in the transactions file, so any contribution they have uses the portfolio file's XIRR."), notesOf(s));
-    assert.ok(notesOf(s).includes("3 holdings of this portfolio are not matched to the flows the transactions file holds under a similar name, so any contribution they have uses the portfolio file's XIRR."), notesOf(s));
-  });
+  const lyra = (x: string) => `Invented Lyra ${x} Fund - Direct Plan - Growth`;
+  const flows = (xs: string[]) => [...xs.flatMap((x) => A(`Invented Lyra ${x} Fund Direct-Growth (Non-Demat)`)), ...B(CTRL)];
+  const nine = ['Flexi Cap', 'Focused', 'Value', 'Small Cap', 'Multi Asset', 'Dividend Yield', 'Large Cap', 'Mid Cap', 'ELSS'];
+  const three = nine.slice(0, 3);
+  const DB = 'Invented Orion Dynamic Bond Fund - Direct Plan - Growth';
+  const cases: Array<[string, Any[], Any[], string]> = [
+    ['G5: two holdings without flows, one left out', [holding('hG', 'Invented Gilt', 0.2, 7.5), holding('hR', 'Invented Credit', -0.1, 6), holding('hC', 'Invented Ctrl', 0.3, 22.22)], B('Invented Ctrl'), C24_SOURCE_MIXED],
+    ['nine refused, three left out', [...nine.map((x, i) => holding(`h${i}`, lyra(x), i < 6 ? 9 - i : -0.5, 11.11)), holding('hC', CTRL, 1, 22.22)], flows(nine), C24_SOURCE_BASE] /* the five lines printed are refused ones */,
+    ['three refused and three without flows', [...three.map((x, i) => holding(`h${i}`, lyra(x), i === 2 ? -1 : 6 - 2 * i, 11.11)), ...['Gilt', 'Liquid', 'Overnight'].map((x, i) => holding(`g${i}`, lyra(x), i === 2 ? -1 : 5 - 2 * i, 7.5)), holding('hC', CTRL, 1, 22.22)], flows(three), C24_SOURCE_MIXED_REFUSED],
+    ['K3: long names', [holding('hD', DB, 0.1, 11.11), holding('hG', GILT, 0.05, 11.11), holding('hR', CREDIT, -0.02, 11.11), holding('hC', CTRL, 0.1, 22.22)], B(CTRL), C24_SOURCE_MIXED],
+  ];
+  /** CR-0036: what the laggards' ranking leaves out, by hand: no holding here has a benchmark's return, and one is a liquid fund. */
+  const LEFT: Record<string, string> = {
+    'G5: two holdings without flows, one left out': 'Laggards: 2 lines with no return against a benchmark are not ranked. ',
+    'nine refused, three left out': 'Laggards: 7 lines with no return against a benchmark are not ranked. ',
+    'three refused and three without flows': 'Laggards: 1 liquid or overnight fund and 4 lines with no return against a benchmark are not ranked. ',
+    'K3: long names': 'Laggards: 3 lines with no return against a benchmark are not ranked. ',
+  };
+  for (const [name, holdings, fund, source] of cases) {
+    test(name, async () => {
+      const { scope } = vmOf(holdings, fund);
+      const { inv, result } = await deckOf((p) => renderC24(p, scope(), opts));
+      assert.equal(result.pages, 1);
+      const s: Any = inv.slides[0];
+      // CR-0039 (V-231 M1): the holdings below zero have no contribution, and the slide counts them
+      const below = holdings.filter((h) => h.cmv.v < 0).length;
+      assert.equal(face(s), `Portfolio as on 30 Sep 2026. ${below} ${below === 1 ? 'holding' : 'holdings'} without a positive market value ${below === 1 ? 'is' : 'are'} not ranked. ${LEFT[name]}Contribution = % allocation x XIRR: an approximation, not an attribution. ${source}`);
+      assert.equal(s.notes, '');
+      assert.ok(scope().notes.length > 0, 'the screen has the notes');
+    });
+  }
   test('G1 none on the slide: no "contribution uses" of the left-out holding anywhere', async () => {
     const { scope } = vmOf([holding('hR', 'Invented Credit', -0.1, 6), holding('hG', 'Invented Gilt', 0.2, 7.5, { xirr: null }), holding('hC', 'Invented Ctrl', 0.3, 22.22)], B('Invented Ctrl'));
     const { inv } = await deckOf((p) => renderC24(p, scope(), opts));
-    for (const s of inv.slides as Any[]) assert.doesNotMatch(`${face(s)} ${notesOf(s)}`, /contributions? uses?|contribution they have/);
-  });
-});
-
-describe('W-154 (ticket check 29, amendment 6; D185; W-163, D192): K3 keeps the base\'s page and k, the scope label moves to the notes', () => {
-  // TC-29's book K3: three holdings without flows (two contribute, one left out at -2 L) beside a joined control. With
-  // D178's longer "where given" clause the scope label went to the slide notes (then an EXPECTED GAP); D185's shorter
-  // clause keeps the base's face: one page, k = 2, "Family." on the face as on the base 7c4e30c.
-  // W-163 (D192, accepted by the Moderator under the owner's delegation): the longer words "portfolio file" move the label
-  // "Family." from the face to the slide's notes (D114's mechanism); page, k = 2, the true count 3 and the note's names stay.
-  const DB = 'Invented Orion Dynamic Bond Fund - Direct Plan - Growth';
-  test('K3 mixed D11 note shortened to k = 2 on one page; "Family." on the notes page (W-163, D192)', async () => {
-    const { scope } = vmOf([holding('hD', DB, 0.1, 11.11), holding('hG', GILT, 0.05, 11.11), holding('hR', CREDIT, -0.02, 11.11), holding('hC', CTRL, 0.1, 22.22)], B(CTRL));
-    const { inv, result } = await deckOf((p) => renderC24(p, scope(), opts));
-    assert.equal(result.pages, 1);
-    const s: Any = inv.slides[0];
-    const face = s.shapes.find((x: Any) => x.name === 'chrome footnote').text.replace(/\s+/g, ' ');
-    const notes = String(s.notes).replace(/\s+/g, ' ');
-    assert.ok(face.includes(`3 holdings of this portfolio have no flow in the transactions file, so any contribution they have uses the portfolio file's XIRR: ${DB}, ${GILT} and 1 other holding.`), face);
-    assert.ok(face.startsWith('Portfolio as on 30 Sep 2026. Contribution in percentage points'), face);
-    assert.ok(!face.includes('Family.'), face);
-    assert.ok(notes.startsWith('Family. Contributions cover 3 holdings; 1 holding is left out'), notes);
+    for (const s of inv.slides as Any[]) assert.doesNotMatch(face(s), /contributions? uses?|contribution they have/);
   });
 });
 

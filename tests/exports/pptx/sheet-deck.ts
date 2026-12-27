@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import type { PptxPresentation } from '../../../app/src/exports/pptx/pptxgen-types.ts';
 import { DECK_LAYOUT } from '../../../app/src/exports/pptx/deck.ts';
+import { CONTENT_AREA } from '../../../app/src/exports/pptx/fit.ts';
 import { FONT } from '../../../app/src/exports/pptx/chrome.ts';
 import { postprocessDeck, type PostprocessSpec } from '../../../app/src/exports/pptx/postprocess.ts';
 import { lintText, type TextRun } from '../../../app/src/exports/pptx/text-lint.ts';
@@ -27,8 +28,10 @@ export async function deckOf<R>(draw: (pptx: PptxPresentation) => R): Promise<{ 
   return { bytes, inv: await slideInventory(bytes, lib.JSZip), result };
 }
 
-/** §1 and §8 item 4: every object inside x 13 to 947 pt and above the footnote line (y 495 pt), chrome aside. */
-export function assertContentArea(s: Slide, area: { left: number; right: number; top: number; bottom: number } = { left: 13, right: 947, top: 70, bottom: 495 }): void {
+/** §1 and §8 item 4: every object inside the content area, chrome aside: a table slide's by default (CR-0039: fit.ts CONTENT_AREA, 0.10 in at the
+ * sides, down to 6.88 in), or the slide's own (CR-0037). */
+const AREA = { left: CONTENT_AREA.x, right: CONTENT_AREA.x + CONTENT_AREA.w, top: 70, bottom: CONTENT_AREA.y + CONTENT_AREA.h };
+export function assertContentArea(s: Slide, area: { left: number; right: number; top: number; bottom: number } = AREA): void {
   for (const o of s.shapes) {
     if (o.name.startsWith('chrome ')) continue;
     assert.ok(o.x >= area.left - 0.05 && o.x + o.w <= area.right + 0.05, `slide ${s.index}: ${o.name} outside x ${area.left} to ${area.right}`);
@@ -55,6 +58,12 @@ export function assertLint(s: Slide): void {
   ];
   assert.deepEqual(lintText(runs), [], `slide ${s.index}`);
 }
+
+/** A cell's or a head's text with its no-break space ("(₹ Cr)") as an ordinary one. */
+export const spaced = (t: string): string => t.replace(/\u00a0/g, () => ' ');
+
+/** The type sizes of a slide's tables, smallest first. */
+export const tableSizes = (s: Slide): number[] => [...new Set(s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.flatMap((c) => c.runs.flatMap((u) => (u.size === null ? [] : [u.size]))))))].sort((a, b) => a - b);
 
 /** The number of merged (rowSpan) cells in a slide's XML and their spans. */
 export function rowSpans(s: Slide): number[] {
