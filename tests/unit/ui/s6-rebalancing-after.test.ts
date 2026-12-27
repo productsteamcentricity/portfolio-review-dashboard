@@ -148,12 +148,15 @@ describe('W-177 C: the slides of a With Rebalancing deck', () => {
     const flat = (rows: string[][]): string[][] => rows.map((r) => r.map((c) => c.replace(/\n/g, () => '')));
     const c27 = titled(slides, C27_TITLE).flatMap((s) => tableText(s).slice(1));
     assert.deepEqual(tableText(titled(slides, C27_TITLE)[0]!)[0], c27Heads(after.worksheet));
-    assert.deepEqual(flat(c27), flat(proseCopy(c27Rows(after.worksheet)).map((r) => r.cells)));
+    // CR-0043: a row with several proposed funds is drawn as one line to a fund, its other cells joined over them
+    const lines = proseCopy(c27Rows(after.worksheet)).flatMap((r) => (r.funds.length < 2 ? [r.cells] : r.funds.map((x, i) => r.cells.map((t, c) => (c === 5 ? x[0] : c === 6 ? x[1] : i === 0 ? t : '')))));
+    assert.ok(lines.length > c27Rows(after.worksheet).length, 'the plan has a holding with two proposed funds');
+    assert.deepEqual(flat(c27), flat(lines));
     // D209: amounts in two decimals as on the live slide (the screen's box keeps the stored digits)
     for (const r of c27) for (const t of r.slice(0, 7)) assert.ok(!/\d\.\d{3,}/.test(t), t);
     // CR-0043: the rows of a holding sold whole carry the exit tint, in the cells about that holding only
     const drawn = titled(slides, C27_TITLE).flatMap((s) => s.tables[0]!.rows.slice(1));
-    const tint = c27Rows(after.worksheet).map((r) => (r.exit ? 5 : 0));
+    const tint = c27Rows(after.worksheet).flatMap((r) => [r.exit ? 5 : 0, ...r.funds.slice(1).map(() => 0)]);
     assert.ok(tint.includes(5) && tint.filter((x) => x === 0).length > 1);
     assert.deepEqual(drawn.map((r) => r.cells.filter((c) => c.fill === 'FDE9D9').length), tint);
     const v = rbDeckVMs(deckInputsOf(store.get())!, after);

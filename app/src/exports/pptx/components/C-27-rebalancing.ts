@@ -101,14 +101,16 @@ export function renderWide(pptx: PptxPresentation, input: WideSpec): WideResult 
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// C-27 Portfolio Actions (CR-0043; live __rebalSlides): one row per row of the plan, its proposed funds one per line, sized to the page.
+// C-27 Portfolio Actions (CR-0043; live __rebalSlides): one row per row of the plan, each of its proposed funds in a line of its own beside its amount, sized to the page.
 // One table, not the client deck's table and commentary box, so that each holding keeps its own proposed funds and its own rationale.
 
 const RUPEE_UNIT = (vm: ProposalVM): string => `(${deckUnitName(vm.unit).replace(' ', () => '\u00a0')})`;
 export const c27Heads = (vm: ProposalVM): string[] => ['Client', 'Holding', `Amount ${RUPEE_UNIT(vm)}`, '% of Holding', 'Action', 'Proposed Funds', `Amount ${RUPEE_UNIT(vm)} / %`, 'Rationale'];
 export const C27_LAYOUT = {
-  /** The rationale's column is at least this wide, in points; the holding's and the proposed funds' names wrap before it gives more. */
+  /** The rationale's column is at least this wide, in points, when a rationale needs it; the holding's and the proposed funds' names wrap before it gives more. */
   rationale: 250,
+  /** The holding's column: a name takes two or three words to a line. */
+  holding: 140,
   /** A rationale too long for a page of its own is cut at a word to the first of these lengths that fits; the workbook has it whole. */
   cuts: [900, 500, 250],
   /** A plan of a few rows fills the slide: its rows grow to at most this height. */
@@ -123,7 +125,7 @@ const twoDp = (text: string): string => (/^-?\d+\.\d{3,}$/.test(text) ? Number(t
 
 export type ProposalVM = Extract<WorksheetVM, { kind: 'review' }>;
 /** A row of the slide; `exit`: the whole holding is sold. */
-export type ActionRow = { key: string; cells: string[]; exit: boolean; total: boolean };
+export type ActionRow = { key: string; cells: string[]; exit: boolean; total: boolean; /** Each proposed fund with its amount, in the order of the cells' lines. */ funds: Array<[name: string, amount: string]> };
 
 /** The rows of the proposal slide, from the worksheet's own rows and strip (the screen's view-model). */
 export function c27Rows(vm: ProposalVM): ActionRow[] {
@@ -132,24 +134,24 @@ export function c27Rows(vm: ProposalVM): ActionRow[] {
     const sub = [r.asset, r.product, r.category].filter((x) => x !== '').join(' \u00b7 ');
     const amount = twoDp(r.amount.kind === 'exit' ? r.amount.text : r.amount.kind === 'qty' ? r.amount.amount : r.amount.kind === 'add' ? r.amount.amount : '');
     const pct = r.amount.kind === 'exit' ? `${r.amount.pct}%` : r.amount.kind === 'qty' && r.amount.pct !== '' ? `${r.amount.pct}%` : none;
-    const dests = r.dests ?? [];
+    const funds = (r.dests ?? []).map((d): [string, string] => [deckText(d.name), deckText(`${twoDp(d.cell.amount)} / ${d.cell.pct === '' ? none : `${d.cell.pct}%`}`)]);
     return {
-      key: r.key, exit: r.action === 'Exit', total: false,
+      key: r.key, exit: r.action === 'Exit', total: false, funds,
       cells: [
         r.clientText || none,
         sub ? `${r.name}\n${sub}` : r.name,
         r.ofText && r.amount.kind !== 'retain' ? `${amount}\n${r.ofText}` : (amount || (r.ofText ?? '').replace(/^of /, () => '')) || none,
         pct,
         r.action,
-        dests.length ? dests.map((d) => d.name).join('\n') : none,
-        dests.length ? dests.map((d) => `${twoDp(d.cell.amount)} / ${d.cell.pct === '' ? none : `${d.cell.pct}%`}`).join('\n') : none,
+        funds.map((x) => x[0]).join('\n') || none,
+        funds.map((x) => x[1]).join('\n') || none,
         r.rationale || none,
       ].map(deckText),
     };
   });
   const strip = (id: string): string => vm.strip.find((s) => s.id === id)?.text ?? '';
   rows.push({
-    key: 'grand', exit: false, total: true,
+    key: 'grand', exit: false, total: true, funds: [],
     cells: ['Grand Total', 'Amount Being Rebalanced', strip('ws-strip-released'), '', '', 'Proposed for Redeployment', strip('ws-strip-deployed'), `${vm.strip[4]!.label}: ${strip('ws-strip-unallocated')}`].map(deckText),
   });
   return rows;
@@ -167,6 +169,16 @@ export function c27Lead(vm: ProposalVM, asOnText: string | null): string[] {
   ];
 }
 
+const FUNDS = 5;
+/** The heights of the lines of a row, one to a proposed fund: what its name needs and an equal part of the room left. */
+function fundHeights(table: FitTable<ActionRow>, r: ActionRow, h: number, measure: Measure): number[] {
+  if (r.funds.length < 2) return [h];
+  const [top, right, bottom, left] = table.margin;
+  const need = r.funds.map((x) => Math.max(...x.map((t, k) => measure.lines(t, table.size, false, table.widths[FUNDS + k]! - left - right))) * table.size * FIT.leading + top + bottom);
+  const spare = Math.max(0, h - need.reduce((a, n) => a + n, 0)) / need.length;
+  return need.map((n) => n + spare);
+}
+
 export type C27Result = { pages: number; figures: WideFigure[]; footnote: string; charts: [] };
 export function renderC27(pptx: PptxPresentation, vm: ProposalVM, opts: { asOnText: string | null; logo: Logo | null; measure: Measure; previewMarker: string | null }): C27Result {
   const { measure } = opts;
@@ -175,9 +187,13 @@ export function renderC27(pptx: PptxPresentation, vm: ProposalVM, opts: { asOnTe
   const all = proseCopy(c27Rows(vm));
   const last = header.length - 1;
   const cutAt = (t: string, n: number): string => (t.length <= n ? t : `${t.slice(0, n).replace(/\s+\S*$/, () => '')}...`);
+  // a rationale column of short words or none leaves its room to the names
+  const rationale = Math.min(L.rationale, Math.max(...all.map((r) => measure.width(r.cells[last]!, FIT.table.max, r.total))) + FIT.margin[1] + FIT.margin[3] + FIT.slack);
+  // a line more between two funds: each stands in a cell of its own, with its margins
+  const texts = (r: ActionRow): string[] => (r.funds.length < 2 ? r.cells : r.cells.map((t, c) => (c === FUNDS || c === FUNDS + 1 ? r.funds.map((x) => x[c - FUNDS]).join('\n \n') : t)));
   const fitted = (rows: readonly ActionRow[]): FitTable<ActionRow> => fitTable<ActionRow>({
-    joined: true, box: CONTENT_AREA, header, rows, wrap: [last, 1, 5, 0], shares: [1, 2.4, 1, 0.9, 1, 2.4, 1.2, 4], least: { [last]: L.rationale }, rowMax: L.rowMax, dense: true, measure,
-    cells: (r) => ({ texts: r.cells, bold: r.total }), kinds: { isTotal: (r) => r.total, isGroupHeader: () => false, totalOnce: true },
+    joined: true, box: CONTENT_AREA, header, rows, wrap: [last, 1, 5, 0], shares: [1, 2.4, 1, 0.9, 1, 2.4, 1.2, 4], least: { 1: L.holding, [last]: rationale }, rowMax: L.rowMax, dense: true, measure,
+    cells: (r) => ({ texts: texts(r), bold: r.total }), kinds: { isTotal: (r) => r.total, isGroupHeader: () => false, totalOnce: true },
   });
   let table = fitted(all);
   for (const n of L.cuts) {
@@ -190,11 +206,17 @@ export function renderC27(pptx: PptxPresentation, vm: ProposalVM, opts: { asOnTe
     const slide = chromeSlide(pptx, { title: C27_TITLE, page: p + 1, pages: table.pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote });
     addFittedTable(slide, table, { x: CONTENT_AREA.x, y: CONTENT_AREA.y, name: ACTIONS_TABLE }, [
       header.map((h) => fittedCell(table, 'header', h, { border: 'ink' })),
-      ...page.rows.map((r) => r.cells.map((t, c) => {
-        const cell = fittedCell(table, r.total ? 'grandTotal' : r.exit && c < L.sold ? 'exitAction' : 'body', t, { border: 'ink', name: c < 2 || c === 5 || c === last });
-        return c === 4 ? { ...cell, options: { ...cell.options, bold: true } } : cell;
-      })),
-    ], pageHeights(page));
+      ...page.rows.flatMap((r) => {
+        const span = Math.max(1, r.funds.length);
+        const cellAt = (t: string, c: number): PptxTableCell => fittedCell(table, r.total ? 'grandTotal' : r.exit && c < L.sold ? 'exitAction' : 'body', t, { border: 'ink', name: c < 2 || c === FUNDS || c === last });
+        const first = r.cells.map((t, c) => {
+          const own = span > 1 && (c === FUNDS || c === FUNDS + 1);
+          const cell = cellAt(own ? r.funds[0]![c - FUNDS]! : t, c);
+          return { ...cell, options: { ...cell.options, ...(c === 4 ? { bold: true } : {}), ...(span > 1 && !own ? { rowspan: span } : {}) } } as PptxTableCell;
+        });
+        return [first, ...r.funds.slice(1).map((x) => x.map((t, k) => cellAt(t, FUNDS + k)))];
+      }),
+    ], [page.headerH, ...page.rows.flatMap((r, i) => fundHeights(table, r, page.rowH[i]!, measure))]);
     for (const r of page.rows) r.cells.forEach((text, col) => figures.push({ page: p + 1, row: r.key, col, text }));
   });
   return { pages: table.pages.length, figures, footnote, charts: [] };
@@ -278,6 +300,17 @@ export function c29Rows(rows: readonly ImpactRowVM[], most: number): string[][] 
   return [...own.slice(0, Math.max(0, most - rest.length)), ...rest].map((r) => [r.label, r.cur, r.post, deckChange(r.change)].map(deckText));
 }
 
+/** What the shares are of, and what the lines of a table that leaves some out add to (the printed figures, added). */
+export function c29Lead(part: 'Equity' | 'Debt', tables: ReadonlyArray<{ title: string; rows: readonly string[][] }>): string[] {
+  const added = (rows: readonly string[][], c: number): number => rows.reduce((a, r) => a + Math.round(Number(r[c]) * 100), 0);
+  const short = tables.flatMap((t) => {
+    const [cur, post] = [added(t.rows, 1), added(t.rows, 2)];
+    // rounding alone moves a full table by half a hundredth a line at most
+    return [cur, post].every((x) => Math.abs(x - 10000) <= Math.max(1, t.rows.length / 2)) ? [] : [`${t.title}: the lines shown add to ${(cur / 100).toFixed(2)}% now and ${(post / 100).toFixed(2)}% after the plan; the smaller ones are left out.`];
+  });
+  return [`Shares are of the ${part.toLowerCase()} part of the portfolio, now and after the plan.`, ...short, 'A change reflects a shift in mix, not in value.'];
+}
+
 export function c29Renderer(vm: ImpactVM, measure: Measure): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C29_ID) throw new Error(`the C-29 renderer cannot draw ${slide.id}`);
@@ -308,8 +341,7 @@ export function c29Renderer(vm: ImpactVM, measure: Measure): ContentRenderer {
         placed.push({ ...d, x: A.x + w + L.gap, y: A.y });
       }
       if (placed.some(broken)) throw new Error(`C-29: a table of ${part} does not fit its side of the slide`);
-      const cut = placed.some((d) => d.most < d.t.rows.length);
-      const footnote = clientFootnote(proseCopy([`${RB.impactSub} A change reflects a shift in mix, not in value.`, ...(cut ? ['Each table prints its largest lines.'] : []), ...(vm.note ? [vm.note] : [])]), measure).text;
+      const footnote = clientFootnote(proseCopy([...c29Lead(part, placed.map((d) => ({ title: d.t.title, rows: d.table.pages[0]!.rows }))), ...(vm.note ? [vm.note] : [])]), measure).text;
       const at = chromeSlide(pptx, { title: `${C29_TITLE}: ${part}`, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote });
       for (const d of placed) {
         const page = d.table.pages[0]!;

@@ -19,7 +19,7 @@ import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { deckShares } from '../../../app/src/views/cio-stage2-vm.ts';
 import type { PerformanceBucketVM, PerformanceVM } from '../../../app/src/views/performance.ts';
 import type { CellDisplay } from '../../../app/src/views/format.ts';
-import { c29Rows } from '../../../app/src/exports/pptx/components/C-27-rebalancing.ts';
+import { c27Rows, c29Lead, c29Rows, renderC27, type ProposalVM } from '../../../app/src/exports/pptx/components/C-27-rebalancing.ts';
 import { c26Text } from '../../../app/src/exports/pptx/components/C-26-current-vs-sample.ts';
 import { deckChange } from '../../../app/src/exports/pptx/deck-format.ts';
 import { deckText } from '../../../app/src/exports/pptx/client-table.ts';
@@ -32,6 +32,9 @@ import { present } from '../../../app/src/engine/value.ts';
 import type { FundRow } from '../../../app/src/engine/returns/performance.ts';
 import { DIFFERENCE } from '../../helpers/deck-checks.ts';
 import { deckOf } from './sheet-deck.ts';
+import { planned } from '../../helpers/rebalancing-plan.ts';
+import { proposedDeckVM, proposedSlideVM } from '../../../app/src/views/rebalancing-after-screen.ts';
+import { proposedFundsHeads, proposedFundsRows } from '../../../app/src/exports/xlsx/sheets/proposed-funds.ts';
 
 const opts = { logo: null, measure: cambria, previewMarker: null };
 
@@ -192,4 +195,72 @@ test('C-22: a short table is not left alone after a run of several slides; the t
   assert.deepEqual(keys([table('A', 24), table('B', 6), table('C', 2)]), ['A+B+C'], 'nothing left alone: as before');
   assert.deepEqual(keys([table('A', 8), table('B', 3), table('C', 2), table('D', 3)]), ['A+B+C', 'D'], 'a run of one slide keeps its tables');
   assert.deepEqual(c22Groups([table('A', 24), table('B', 6), table('C', 2), table('D', 3)])[1]!.notes, ['B note', 'C note', 'D note']);
+});
+
+test('the workbook\'s Proposed Funds sheet keeps the engine\'s groups and has no 2Y on a debt fund; slide C-23 has both', () => {
+  const pct = (v: number) => present(v, 'pct', { sources: ['synthetic'], method: 'test' });
+  const index = { name: 'Index A', r: { '1Y': pct(4.25) } };
+  const fund = (id: string, y1: number, bench?: typeof index): FundRow => ({ name: `Fund ${id}`, key: id, holdingIds: [id], plan: 'regular', inception: null, aum: pct(1), r: { '1Y': pct(y1) }, mcap: {}, debt: {}, ...(bench ? { bench } : {}) }) as unknown as FundRow;
+  const group = (label: string, funds: FundRow[], benchmarks: unknown[]) => ({ label, funds, benchmarks, missingBenchmarks: [], noBenchmarkNamed: false, noBenchmarkReason: null });
+  const bucket = (key: string, groups: unknown[]) => ({ key, cols: ['1Y'], mcap: false, debt: false, hasBenchmarks: true, asOn: pct(1), benchAsOn: null, groups });
+  const debtIndex = { name: 'Index D', r: { '1Y': pct(6.25) } };
+  const proposedPerformance = {
+    regular: [bucket('Equity MF', [group('Diversified Funds', [fund('v', 7.25, index), fund('e', 8.25, index), fund('m', 9.25, index)], [index])]), bucket('Debt MF', [group('Liquid', [fund('d', 5.25)], [debtIndex])])],
+    direct: null, noDirectTwin: [], leftOut: [],
+    deck: { debt2Y: { funds: { d: pct(5.75) }, benchmarks: { 'Index D': pct(6.75) } }, ownHeading: { v: 'Value Funds', e: 'ELSS Funds' } },
+  } as unknown as PerformanceWithPack;
+  const after = { proposedPerformance, proposed: ['v', 'e', 'm', 'd'].map((id) => ({ name: `Fund ${id}`, paise: 10_000_000, holdingIds: [id], existing: true, from: [] })) } as unknown as Parameters<typeof proposedDeckVM>[0];
+  const H = proposedFundsHeads('crore');
+  const sheet = (vm: ReturnType<typeof proposedDeckVM>): unknown[][] => proposedFundsRows({ proposed: vm, unit: 'crore' }).filter((r) => r.length === H.length)
+    .map((r) => ['Group', 'Row', 'Name', '1Y', '2Y'].map((h) => (r[H.indexOf(h)] as { v: unknown } | null)?.v ?? null));
+  // the sheet as it was before CR-0043, written out by hand
+  assert.deepEqual(sheet(proposedDeckVM(after, 'crore')), [
+    ['Diversified Funds', 'Fund', 'Fund v', 7.25, null], ['Diversified Funds', 'Fund', 'Fund e', 8.25, null], ['Diversified Funds', 'Fund', 'Fund m', 9.25, null],
+    ['Diversified Funds', 'Benchmark', 'Index A', 4.25, null], ['Liquid', 'Fund', 'Fund d', 5.25, null], ['Liquid', 'Benchmark', 'Index D', 6.25, null]]);
+  const slide = proposedSlideVM(after, 'crore').vm!;
+  assert.deepEqual(slide.buckets[0]!.rows.filter((r) => r.kind === 'group').map((r) => r.name), ['Diversified Funds', 'Value Funds', 'ELSS Funds']);
+  assert.deepEqual(slide.buckets[1]!.cols, ['1Y', '2Y']);
+});
+
+test('C-22: a benchmark with no figures is still named when its fund has its own heading, and that heading borrows no other benchmark', () => {
+  const pct = (v: number) => present(v, 'pct', { sources: ['synthetic'], method: 'test' });
+  const other = { name: 'Index B', r: { '1Y': pct(4) } };
+  const fund = (id: string): FundRow => ({ name: `Fund ${id}`, key: id, holdingIds: [id], plan: 'regular', inception: null, aum: pct(1), r: { '1Y': pct(3) }, mcap: {}, debt: {} }) as unknown as FundRow;
+  const vm = (ids: string[]) => buildPerformanceVM({
+    regular: [{ key: 'Equity MF', cols: ['1Y'], mcap: false, debt: false, hasBenchmarks: true, asOn: pct(1), benchAsOn: null, groups: [{ label: 'Diversified Funds', funds: ids.map(fund), benchmarks: [other], missingBenchmarks: ['Index Z'], noBenchmarkNamed: false, noBenchmarkReason: null }] }],
+    direct: null, noDirectTwin: [], leftOut: [], deck: { debt2Y: { funds: {}, benchmarks: {} }, ownHeading: { v: 'Value Funds' } },
+  } as unknown as PerformanceWithPack, 'regular', { deck: true }).buckets[0]!;
+  for (const ids of [['v'], ['v', 'm']]) {
+    const b = vm(ids);
+    assert.equal(b.notes.filter((n) => n.includes('Index Z')).length, 1, b.notes.join(' | '));
+    assert.deepEqual(b.rows.slice(b.rows.findIndex((r) => r.name === 'Value Funds')).map((r) => r.name), ['Value Funds', 'Fund v']);
+  }
+});
+
+test('C-27: each amount stands in the row of its own fund, however long the names; a column without rationales leaves its room to the names', async () => {
+  const vm = planned().get().afterPlan!.worksheet as ProposalVM;
+  const one = vm.rows[0]!;
+  const names = ['Synthetic Banking and Public Sector Undertaking Debt Opportunities and Income Fund-Regular Plan(G)', 'Synthetic Short Duration Fund-Reg(G)', 'Synthetic Large and Mid Cap Equity Growth Opportunities Series Seven Fund-Regular Plan(G)'];
+  const dest = one.dests![0]!;
+  const dests = names.map((name, i) => ({ ...dest, name, cell: { ...dest.cell, amount: `0.${i + 1}1`, pct: `${i + 1}1.00` } }));
+  const draw = (rationale: string) => deckOf((pptx) => renderC27(pptx, { ...vm, rows: [{ ...one, dests, rationale }, ...vm.rows.slice(1).map((r) => ({ ...r, rationale }))] } as ProposalVM, { asOnText: '30 Sep 2026', ...opts }));
+  for (const rationale of ['', 'word '.repeat(60).trim()]) {
+    const { inv } = await draw(rationale);
+    const t = inv.slides[0]!.tables[0]!;
+    assert.deepEqual(names.map((n) => t.rows.filter((r) => r.cells.some((c) => c.text === n)).map((r) => r.cells.map((c) => c.text).filter((x) => /^0\.\d1 \/ /.test(x)))), names.map((_n, i) => [[`0.${i + 1}1 / ${i + 1}1.00%`]]));
+    // each name fits the height of its own row, and the table the slide
+    const size = t.rows[1]!.cells[0]!.runs[0]!.size!;
+    for (const n of names) assert.ok(t.rows.find((r) => r.cells.some((c) => c.text === n))!.h >= cambria.lines(n, size, false, t.colW[5]! - 14.4) * size * 1.17, n);
+    const frame = inv.slides[0]!.shapes.find((x) => x.name === 'C-27 table')!;
+    assert.ok(frame.y + frame.h <= 496, `${frame.y + frame.h}`);
+    assert.ok(t.colW[1]! >= 139.9 && (rationale === '' ? t.colW[7]! < 249 : t.colW[7]! >= 249.9), t.colW.join());
+  }
+  assert.deepEqual(c27Rows(vm)[0]!.funds.map((x) => x[0]).join('\n'), c27Rows(vm)[0]!.cells[5]);
+});
+
+test('C-29: the footnote says what the shares are of, and what the lines of a table that leaves some out add to', () => {
+  const full = { title: 'Sector', rows: [['A', '60.01', '50.00', ''], ['Others', '39.99', '50.01', '']] };
+  const cut = { title: 'Top Issuers', rows: [['A', '40.10', '30.20', ''], ['B', '20.20', '30.30', '']] };
+  assert.deepEqual(c29Lead('Debt', [full, cut]), ['Shares are of the debt part of the portfolio, now and after the plan.', 'Top Issuers: the lines shown add to 60.30% now and 60.50% after the plan; the smaller ones are left out.', 'A change reflects a shift in mix, not in value.']);
+  assert.equal(c29Lead('Equity', [full]).length, 2);
 });

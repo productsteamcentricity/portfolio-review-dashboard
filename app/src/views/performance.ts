@@ -386,15 +386,19 @@ export function deckBuckets(list: readonly PerfBucket[], deck: DeckPerformance |
     const own: PerfGroup[] = [];
     const rest = b.groups.flatMap((g): PerfGroup[] => {
       if (!g.funds.some((f) => headingOf(f) !== undefined)) return [g];
-      // each part keeps the benchmarks of its own funds' categories; a fund with none (an index fund) leaves the group's
+      // each part keeps the benchmarks of its own funds' categories; funds with none leave the group's under the group's own heading only.
+      // A benchmark with no figures in the data is named once, on the first part of the group.
       const part = (label: string, funds: FundRow[]): PerfGroup => {
         const named = new Set(funds.filter((f) => !f.indexFund).map((f) => f.bench?.name));
         const mine = g.benchmarks.filter((x) => named.has(x.name));
-        return { ...g, label, funds, benchmarks: mine.length > 0 ? mine : g.benchmarks };
+        return { ...g, label, funds, benchmarks: mine.length === 0 && label === g.label ? g.benchmarks : mine, missingBenchmarks: [] };
       };
-      for (const h of ['Value Funds', 'ELSS Funds'] as const) { const xs = g.funds.filter((f) => headingOf(f) === h); if (xs.length > 0) own.push({ ...part(h, xs), missingBenchmarks: [] }); }
+      const at0 = own.length;
+      for (const h of ['Value Funds', 'ELSS Funds'] as const) { const xs = g.funds.filter((f) => headingOf(f) === h); if (xs.length > 0) own.push(part(h, xs)); }
       const others = g.funds.filter((f) => headingOf(f) === undefined);
-      return others.length > 0 ? [part(g.label, others)] : [];
+      if (others.length > 0) return [{ ...part(g.label, others), missingBenchmarks: g.missingBenchmarks }];
+      own[at0] = { ...own[at0]!, missingBenchmarks: g.missingBenchmarks };
+      return [];
     });
     if (own.length === 0) return b;
     const after = Math.max(rest.findIndex((g) => /^(Global Funds|Fund of Funds)$/.test(g.label)), -1);
@@ -402,10 +406,10 @@ export function deckBuckets(list: readonly PerfBucket[], deck: DeckPerformance |
   });
 }
 
-export function buildPerformanceVM(res: PerformanceWithPack | null, plan: PerformancePlan = 'regular', opts: { clientLabels?: Readonly<Record<string, string>>; /** W-115c: the deck's forms (absent: the screen's) */ deck?: true } = {}): PerformanceVM {
+export function buildPerformanceVM(res: PerformanceWithPack | null, plan: PerformancePlan = 'regular', opts: { clientLabels?: Readonly<Record<string, string>>; /** W-115c: the deck's forms (absent: the screen's) */ deck?: true; /** CR-0043: with `deck`, the deck's sentences on the tables as the engine groups them, without deckBuckets (the workbook) */ asGrouped?: true } = {}): PerformanceVM {
   if (!res) return { plan: 'regular', directAvailable: false, buckets: [], notes: [], empty: 'The performance tables appear once a base file is accepted in section 1.', weighted: null };
   const direct = plan === 'direct' && res.direct !== null;
-  const list = direct ? res.direct! : opts.deck === true ? deckBuckets(res.regular, res.deck) : res.regular;
+  const list = direct ? res.direct! : opts.deck === true && opts.asGrouped !== true ? deckBuckets(res.regular, res.deck) : res.regular;
   const notes: string[] = [];
   const noTable: string[] = [];
   const other = res.leftOut.filter((x) => x.reason === 'other-class');

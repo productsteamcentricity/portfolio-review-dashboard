@@ -17,7 +17,7 @@ import { c22Groups, renderC22 } from '../../../app/src/exports/pptx/components/C
 import { FIT } from '../../../app/src/exports/pptx/fit.ts';
 import { performanceSheet } from '../../../app/src/exports/xlsx/sheets/performance.ts';
 import { PROPOSED_FUNDS_SHEET, proposedFundsHeads, proposedFundsRows } from '../../../app/src/exports/xlsx/sheets/proposed-funds.ts';
-import { proposedDeckVM } from '../../../app/src/views/rebalancing-after-screen.ts';
+import { proposedDeckVM, proposedSlideVM } from '../../../app/src/views/rebalancing-after-screen.ts';
 import { c23VM } from '../../../app/src/exports/pptx/screen-deck.ts';
 import { committedMatchContext } from '../../helpers/match-blocks.ts';
 import { fixtureById, nodeWiring, reviewOf } from '../../helpers/node-wiring.ts';
@@ -146,6 +146,8 @@ describe('W-191: the proposed funds on the slide and in the workbook', () => {
       heads.forEach((h, i) => {
         const j = i === 0 || h === 'Proposed' || h === 'Inception' ? -1 : col(h);
         if (j < 0) return;
+        // CR-0043: the 2Y return of a debt fund is on the slide only; the sheet's cell stays empty
+        if (h === '2Y' && r[0] === vm.vm!.buckets.find((b) => b.key === 'Debt MF')!.title) { assert.equal(r[j] ?? null, null, `${name}: no 2Y on the sheet`); return; }
         const t = sr[i]!;
         assert.equal(r[j] ?? null, /^-?[\d,.]+%?$/.test(t) ? Number(t.replace(/[,%]/g, '')) : null, `${name} ${h}`);
       });
@@ -177,7 +179,11 @@ describe('W-191: the proposed funds on the slide and in the workbook', () => {
     const p = planned();
     p.dispatch({ type: 'review-mode', mode: 'RB' });
     const s = p.get();
-    const vm = proposedDeckVM(s.afterPlan!, s.review!.displayUnit);
+    // CR-0043: the slide's own form, whose debt table adds the 2Y returns; its other tables are the sheet's
+    const vm = proposedSlideVM(s.afterPlan!, s.review!.displayUnit);
+    const sheet = proposedDeckVM(s.afterPlan!, s.review!.displayUnit);
+    assert.deepEqual(vm.vm!.buckets.filter((b) => b.key !== 'Debt MF'), sheet.vm!.buckets.filter((b) => b.key !== 'Debt MF'));
+    assert.deepEqual(vm.amounts, sheet.amounts);
     const c23 = c23VM(vm);
     c23.buckets.forEach((b, i) => {
       assert.deepEqual(b.tailHeads, [...vm.vm!.buckets[i]!.tailHeads, 'Proposed']);
