@@ -21,7 +21,7 @@ import { erLookup, heldPlanOf, planRatios, type ErTable } from '../engine/cost.t
 import { isFundOfFundsName, isPassiveName } from '../engine/lookthrough/index-proxy.ts';
 import { companyIdentity, joinPartlyPaid, namesNoCompany, partlyPaidOf, type StockIndex } from '../engine/lookthrough/company.ts';
 import { bondIssuer } from '../engine/lookthrough/issuer-lines.ts';
-import { cashLine } from '../engine/classify/line-words.ts';
+import { cashLine, isSovereignGold } from '../engine/classify/line-words.ts';
 import { parseRatingMap, ratingBuckets } from '../engine/lookthrough/ratings.ts';
 import ratingMapFile from '../../../data/owner/rating-map.json' with { type: 'json' };
 import { isHedgedScheme } from '../engine/lookthrough/hybrid.ts';
@@ -458,7 +458,7 @@ function exposureFrom(h: Any, rec: Rec | null, stocks: StockIndex, excl: Map<str
   }
   // CR-0040 (item 4): a bond held directly with no record: its issuer is in its name, its rating and sector are not known
   const product = legacyProduct(h);
-  if (!rec && h.ltCommodity !== true && product.kind === 'value' && product.v === 'BOND') {
+  if (!rec && h.ltCommodity !== true && !isSovereignGold(h.name) && !isSovereignGold(h.product) && product.kind === 'value' && product.v === 'BOND') {
     const issuer = bondIssuer(String(h.name)), m = gap(STATUS.NOT_AVAILABLE, why);
     const p: Provenance = { sources: [], method: `${METHOD} the issuer in the bond's name` };
     return { sleeves: have({ equityPct: 0, debtPct: 100, hedgedPct: 0 }, 'pct', p), sectors: m, marketCap: m, debtSectors: m, ratings: m,

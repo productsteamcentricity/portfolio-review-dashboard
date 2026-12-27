@@ -1929,14 +1929,16 @@ var __CIO_INSIGHTS = (() => {
   var PAPER_WORD = /\b(?:debentures?|bonds?|ncds?|mlds?|cps?|cds?|commercial\s*papers?|certificates?\s*of\s*deposits?|equity|equities|shares?|sub[\s-]?debt)\b/i;
   var FUND_WORD = /\((?:g|idcw|growth)\)|\betfs?\b|\bbees\b|\bexchange\s*traded\b|\bfunds?\b|\bfofs?\b|\bschemes?\b/i;
   var SOVEREIGN_GOLD = /\bsovereign\s*gold\b|\bsgbs?\b/i;
+  var GOLD_BOND_NAME = /^[\d.%\s]*(?:(?:rbi|goi|gov(?:ernmen)?t\.?(?:\s+of\s+india)?|reserve\s+bank\s+of\s+india)\s+)?[\d.%\s]*gold\s*bonds?(?:[\s\-,()/]+(?:series|srs?\.?|tranche|scheme|issue|of|due|maturing|rbi|goi|[ivxl]+|\d[\d.%]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\d*))*[\s).]*$/i;
   var METAL = /\b(gold|silver|bullion|commodit(?:y|ies)|precious\s*metals?)\b/i;
   var METAL_ITSELF = /^(?:physical\s+)?(?:gold|silver|bullion|commodit(?:y|ies)|precious\s*metals?)(?:[\s\-,.()/&]+(?:and|gold|silver|physical|bullion|metals?|mini|micro|petal|guinea|futures?|bars?|coins?|spot|mcx|kgs?|gms?|grams?|\d+(?:kgs?|gms?|g)?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\d*))*[\s).]*$/i;
   var OVERNIGHT_ITSELF = /^overnight(?:[\s\-,.()/&]+(?:and|money|market|placements?|deposits?|lending|call|investments?|rates?|index|swaps?|\d+))*[\s).]*$/i;
+  var isSovereignGold = (s3) => SOVEREIGN_GOLD.test(s3 != null ? s3 : "") || GOLD_BOND_NAME.test(s3 != null ? s3 : "");
   var endsAsCompany = (name) => COMPANY_FORM.test(name.trim());
   var saysCompanyOrPaper = (name) => endsAsCompany(name) || PAPER_WORD.test(name) && !FUND_WORD.test(name);
   function metalOf(name) {
     const s3 = name.trim();
-    if (!SOVEREIGN_GOLD.test(s3) && (saysCompanyOrPaper(s3) || !(METAL_ITSELF.test(s3) || METAL.test(s3) && FUND_WORD.test(s3)))) return null;
+    if (!isSovereignGold(s3) && (saysCompanyOrPaper(s3) || !(METAL_ITSELF.test(s3) || METAL.test(s3) && FUND_WORD.test(s3)))) return null;
     return /silver/i.test(s3) ? "Silver" : "Gold";
   }
   var REPO = /\btreps\b|\btri.?party\s*repo\b|\bcblo\b|\bccil\b|\brepo\b/i;
@@ -10188,7 +10190,7 @@ var __CIO_INSIGHTS = (() => {
       };
     }
     const product = legacyProduct(h);
-    if (!rec && h.ltCommodity !== true && product.kind === "value" && product.v === "BOND") {
+    if (!rec && h.ltCommodity !== true && !isSovereignGold(h.name) && !isSovereignGold(h.product) && product.kind === "value" && product.v === "BOND") {
       const issuer = bondIssuer(String(h.name)), m = gap2(STATUS.NOT_AVAILABLE, why);
       const p = { sources: [], method: `${METHOD} the issuer in the bond's name` };
       return {

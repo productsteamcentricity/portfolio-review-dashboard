@@ -43,7 +43,7 @@ import { companyKey, isShareHolding, type MatchContext } from '../match/resolve-
 import { holdingClass, nonMfRule } from '../match/product-class.ts';
 import { buildStockIndex, companyIdentity, isOverseasName, joinPartlyPaid, namesNoCompany, partlyPaidOf, type StockIndex } from './company.ts';
 import { bondIssuer } from './issuer-lines.ts';
-import { nameForMetal } from '../classify/line-words.ts';
+import { isSovereignGold, nameForMetal } from '../classify/line-words.ts';
 import { cashLineOf, hedgedPctOfRows, hybridSleeves, isArbitrageCategory, isHedgedScheme, netIntoCash, readNegativeRows, reduceMix, type NegativeCashRow } from './hybrid.ts';
 import { UPLOADED_RECORD_METHOD } from './client-uploads.ts'; // W-95: the method of an uploaded record's date, by its source
 
@@ -69,9 +69,6 @@ const FUND_OF_FUNDS = /\bfofs?\b|fund of funds?/i;
 /** The live page's isCommodity on name and category (07_engine.js:1064-1069). */
 const COMMODITY = /\b(gold|silver|bullion|commodit(?:y|ies)|precious\s*metals?)\b/i;
 const P2P = 'P2P lending';
-/** A sovereign gold bond by its product or its name: the words the product-class rules keep out of the bond classes
- * (data/refdata/PRODUCT_CLASS_RULES.json notIf). No fund, scheme or stock name of the reference data has them. */
-const GOLD_BOND = /\bsovereign gold\b|\bsgbs?\b/i;
 /** The `detail` of a gold bond's 'commodity' exclusion. */
 export const GOLD_BOND_DETAIL = 'Sovereign gold bond';
 /** W-29 (condition 4): the `detail` of an exclusion whose sentence must name what is missing. */
@@ -80,7 +77,8 @@ export const NO_WEIGHTS_DETAIL = 'no weights';
 /** A listed share whose market cap or sector the stock reference leaves blank: a line of its own. */
 export const BLANK_MARKET_CAP = 'Market cap not given by the source';
 export const BLANK_SECTOR = 'Sector not given by the source';
-const isGoldBond = (h: Holding): boolean => GOLD_BOND.test(h.product) || GOLD_BOND.test(h.instrumentName);
+/** By its product or its name. No fund, scheme or stock name of the reference data reads as one. */
+const isGoldBond = (h: Holding): boolean => isSovereignGold(h.product) || isSovereignGold(h.instrumentName);
 
 const nameAndCategory = (h: Holding): string => `${h.instrumentName} ${h.categoryLabel ?? ''}`;
 const isFundOfFunds = (h: Holding): boolean => FUND_OF_FUNDS.test(nameAndCategory(h));

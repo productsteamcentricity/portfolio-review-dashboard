@@ -12,7 +12,7 @@ import { itemsOf } from '../../app/src/engine/lookthrough/block.ts';
 import { computeDebt } from '../../app/src/engine/lookthrough/debt.ts';
 import { computeEquity } from '../../app/src/engine/lookthrough/equity.ts';
 import { bondIssuer, notAnIssuer } from '../../app/src/engine/lookthrough/issuer-lines.ts';
-import { cashLine, metalOf, nameForMetal } from '../../app/src/engine/classify/line-words.ts';
+import { cashLine, isSovereignGold, metalOf, nameForMetal } from '../../app/src/engine/classify/line-words.ts';
 import { partlyPaidOf } from '../../app/src/engine/lookthrough/company.ts';
 import { NOT_RATINGS, ratingOf, UNMAPPED_GROUP } from '../../app/src/engine/lookthrough/ratings.ts';
 import { present } from '../../app/src/engine/value.ts';
@@ -25,6 +25,8 @@ const R = (): Any => { assert.ok(E.debtRules, 'the current page has no rules of 
 const map = committedRatingMap();
 const CR = 1e7;
 
+/** Sovereign gold bonds as base files name them. */
+const GOLD_BONDS = ['SGB 2031 Series II', 'RBI Gold Bond', 'GOI Gold Bond', '2.50% Gold Bonds 2028'];
 /** Every name the reference data's look-through records use: rating labels, issuers, companies. */
 const names = (() => {
   const ratings = new Set<string>(), issuers = new Set<string>(), companies = new Set<string>();
@@ -54,13 +56,16 @@ describe('CR-0040: one rule for a label on both dashboards', () => {
   test('the words for metal and for overnight money, over every name of the reference data and made-up companies', () => {
     const words = /treps|tri.?party\s*repo|cblo|ccil|net\s*(?:receivable|current)|reverse\s*repo|liquid\s*bees|overnight/i;
     const made = ['Omega Gold Ltd', 'Omega Gold NCD 2029', 'Omega Silver Private Limited', 'Omega Bullion Pvt. Ltd.', 'Omega Commodities Equity', 'Overnight Couriers Ltd.', 'Overnight Couriers', 'Overnight', 'Omega Overnight Fund', 'Omega Repo Clearing Ltd.',
-      'Gold', 'Gold 995', 'Silver Mini', '2.50% Sovereign Gold Bond 2031', 'Omega Gold ETF', 'Omega Gold Bond', 'Kengold (India) Ltd.', 'Omega Gold Ltd. - (Rights Entitlements (REs))', ''];
+      'Gold', 'Gold 995', 'Silver Mini', '2.50% Sovereign Gold Bond 2031', 'Omega Gold ETF', 'Omega Gold Bond', ...GOLD_BONDS, 'Government of India Gold Bond', 'Gold Bond Omega Ltd NCD', 'Kengold (India) Ltd.', 'Omega Gold Ltd. - (Rights Entitlements (REs))', ''];
     const listed = Object.values(REF.STOCK_RET as Record<string, { n?: string }>).map((r) => r.n ?? '');
     for (const n of [...names.issuers, ...names.companies, ...listed, ...made]) {
       assert.equal(R().metalOf(n), metalOf(n), `metal "${n}"`); assert.equal(R().cashLine(n, words), cashLine(n, words), `cash "${n}"`); assert.equal(R().notAnIssuer(n), notAnIssuer(n)?.mapLabel ?? null, `issuer "${n}"`);
+      assert.equal(R().isSovereignGold(n), isSovereignGold(n), `gold bond "${n}"`);
       for (const product of ['Bonds', 'Mutual Fund', 'NCD', 'Unlisted Equity']) assert.equal(R().nameForMetal({ name: n, product }), nameForMetal(n, product), `${product} "${n}"`);
     }
-    assert.deepEqual(made.filter((n) => metalOf(n) !== null), ['Gold', 'Gold 995', 'Silver Mini', '2.50% Sovereign Gold Bond 2031', 'Omega Gold ETF']);
+    assert.deepEqual(made.filter((n) => metalOf(n) !== null), ['Gold', 'Gold 995', 'Silver Mini', '2.50% Sovereign Gold Bond 2031', 'Omega Gold ETF', ...GOLD_BONDS, 'Government of India Gold Bond']);
+    assert.deepEqual(made.filter(isSovereignGold), ['2.50% Sovereign Gold Bond 2031', ...GOLD_BONDS, 'Government of India Gold Bond']);
+    assert.deepEqual([...names.issuers, ...names.companies, ...listed].filter(isSovereignGold), []);
     assert.deepEqual(made.filter((n) => cashLine(n, words)), ['Overnight', 'Omega Overnight Fund', 'Omega Repo Clearing Ltd.']);
   });
   test('the issuer of a bond held directly, over bond names and every issuer name', () => {
@@ -71,6 +76,23 @@ describe('CR-0040: one rule for a label on both dashboards', () => {
     let hit = 0;
     for (const n of [...names.companies, ...names.issuers, 'Omega Steel Ltd partly paid up', 'Omega Steel Ltd. - (OMEGASTLPP)', 'Partly Paid Shares']) { const c = partlyPaidOf(n); if (c) hit++; assert.equal(R().partlyPaidOf(n), c, n); }
     assert.ok(hit >= 5, `${hit} partly paid lines`);
+  });
+});
+
+describe('CR-0040: "Other Assets" is no issuer, by the source\'s own ratings', () => {
+  // The decision rests on each month's data: a month in which a scheme rates the line otherwise fails here, and it is decided again.
+  test('every scheme with the line rates it as cash, or as units of funds and metal: the source\'s rating equals those issuer lines only with "Other Assets" among them', () => {
+    const recs = [...Object.values(REF.DEBT_ANALYTICS as Record<string, Any>), ...Object.values(REF.HYBRID_ANALYTICS as Record<string, Any>).map((r) => r.db)].filter((d) => d?.issuer?.['Other Assets'] !== undefined);
+    assert.ok(recs.length > 0, 'the line is still in the data');
+    const sum = (o: Record<string, number>, of: (k: string) => boolean): number => Object.keys(o).filter(of).reduce((t, k) => t + o[k]!, 0);
+    const CASH = ['Cash & Equivalent'], UNITS = ['Mutual Fund Units', 'Gold', 'Silver'];
+    for (const d of recs) {
+      const line = d.issuer['Other Assets'] as number;
+      const gapOf = (labels: string[]): number => Math.abs(sum(d.rating, (k) => labels.includes(k)) - sum(d.issuer, (k) => k === 'Other Assets' || (k !== 'Other Assets' && labels.includes(notAnIssuer(k)?.mapLabel ?? ''))));
+      const best = Math.min(gapOf(CASH), gapOf(UNITS));
+      // the source rounds each line to four decimals; a line smaller than the rounding decides nothing and moves nothing
+      assert.ok(best < 0.002 || Math.abs(line) < 0.02, `Other Assets ${line}: neither its cash rating nor its fund units hold it (${best} apart)`);
+    }
   });
 });
 
@@ -126,6 +148,13 @@ describe('CR-0040: one book, the same rows on both dashboards', () => {
     same(y.live.debtAnalytics.issuers, y.debt.issuers, 'issuer');
     assert.deepEqual(rows(asLines(y.live.debtAnalytics.allPct.notIssuers)).sort(), [['Omega Gold ETF', 7], ['Omega Silver ETF', 5], ['Other Assets', 5]]);
     same(asLines(y.live.debtAnalytics.allPct.notIssuers), y.debt.notIssuers, 'not an issuer');
+  });
+  for (const name of GOLD_BONDS) test(`V-234 D1: a sovereign gold bond held directly, "${name}", beside a debt fund of equal size: no issuer and in no issuer's base, on both`, () => {
+    const rec = { ...DEBT, issuer: { 'Sigma Bank Ltd.': 80, 'Omega Finance Ltd.': 20 } };
+    const y = both([[debtKey, 'Debt', 'Mutual Fund', 10], [name, 'Debt', 'Bonds', 10]], { ...RECORDS, DEBT_ANALYTICS: { ...REF.DEBT_ANALYTICS, [debtKey]: rec } } as typeof RECORDS);
+    assert.deepEqual(y.live.debtAnalytics.issuers.map((r: Any) => [r.k, Math.round(r.pct * 1e6) / 1e6]), [['Sigma Bank Ltd.', 80], ['Omega Finance Ltd.', 20]]);
+    same(y.live.debtAnalytics.issuers, y.debt.issuers, 'issuer');
+    assert.deepEqual([...Object.keys(y.live.debtAnalytics.allPct.notIssuers), ...lines(y.debt.notIssuers).keys()], []);
   });
   test('the same in the equity look-through: a company with "Overnight" in its name is a company in the rows, the counts and the overlap', () => {
     const e = equity([['Overnight Couriers Ltd.', 40, 'Small Cap'], ['ITC Ltd.', 60, 'Large Cap']]);

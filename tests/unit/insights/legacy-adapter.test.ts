@@ -250,6 +250,17 @@ describe('CR-0040: the debt facts of the current page by the new dashboard\'s ru
     const v = facts({ issuers: { 'Omega Finance Ltd.': 50 }, notIssuers: { 'Reverse Repo': 30 } }, { directBonds: { cr: 1, count: 1 } });
     assert.deepEqual([v.directBondsCr, v.issuers.map((i) => [i.label, i.cr])], [1, [['Omega Finance Ltd.', 2.5], ['Reverse Repo', 1.5]]]);
   });
+  test('item 4: a bond held directly is its issuer\'s; a sovereign gold bond, whatever words its name uses, has none (V-234 D1)', () => {
+    const issuersOf = (name: string): unknown => {
+      const m = model();
+      (m.holdings as unknown[]).push(h({ name, asset: 'Debt', category: '', product: 'Bonds', pcls: 'Bonds', mfBook: false, perfSrc: null, cmvCr: 1 }));
+      const x = legacyFactsOf(input({ model: m }));
+      const v = Object.values(x.detail!.holdings).map((d) => d.exposure.issuers).at(-1)!;
+      return v.kind === 'value' ? v.v.map((l) => [l.label, l.pct]) : null;
+    };
+    assert.deepEqual(issuersOf('9% Omega Gold Ltd NCD 2030'), [['Omega Gold Ltd', 100]]);
+    for (const n of ['SGB 2031 Series II', 'RBI Gold Bond', 'GOI Gold Bond', '2.50% Gold Bonds 2028']) assert.equal(issuersOf(n), null, n);
+  });
 });
 
 describe('W-206: the committed bundle is this code', () => {

@@ -56,7 +56,7 @@ applyPatch("CR-0040 (item 6): one company, one stock", [
     to: "          oneStock(e.stocks).forEach(function(st){ addPct(eq_stock,st[0],st[1]/100*Cv); if(!st.partly) eq_stock_mcap[st[0]]=st[2];" },
   { label: "engine: the rules of CR-0040, read by the tests",
     from: "parseBaseRows:parseBaseRows, assetLabel:assetLabel, computeReview:computeReview,",
-    to: "parseBaseRows:parseBaseRows, assetLabel:assetLabel, computeReview:computeReview, debtRules:{ratingGroups:RATING_GROUPS,ratingGroup:ratingGroup,notAnIssuer:notAnIssuer,bondIssuer:bondIssuer,partlyPaidOf:partlyPaidOf,metalOf:metalOf,cashLine:cashLine,nameForMetal:nameForMetal}," },
+    to: "parseBaseRows:parseBaseRows, assetLabel:assetLabel, computeReview:computeReview, debtRules:{ratingGroups:RATING_GROUPS,ratingGroup:ratingGroup,notAnIssuer:notAnIssuer,bondIssuer:bondIssuer,partlyPaidOf:partlyPaidOf,metalOf:metalOf,cashLine:cashLine,nameForMetal:nameForMetal,isSovereignGold:isSovereignGold}," },
   { label: "engine: the overlap weights",
     from: "      stocks.forEach(function(s){ var nm=normCo(s[0]);",
     to: "      oneStock(stocks).forEach(function(s){ var nm=normCo(s[0]);" },

@@ -1872,15 +1872,17 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
   var W_PAPER_WORD=/\b(?:debentures?|bonds?|ncds?|mlds?|cps?|cds?|commercial\s*papers?|certificates?\s*of\s*deposits?|equity|equities|shares?|sub[\s-]?debt)\b/i;
   var W_FUND_WORD=/\((?:g|idcw|growth)\)|\betfs?\b|\bbees\b|\bexchange\s*traded\b|\bfunds?\b|\bfofs?\b|\bschemes?\b/i;
   var W_SOVEREIGN_GOLD=/\bsovereign\s*gold\b|\bsgbs?\b/i;
+  var W_GOLD_BOND_NAME=/^[\d.%\s]*(?:(?:rbi|goi|gov(?:ernmen)?t\.?(?:\s+of\s+india)?|reserve\s+bank\s+of\s+india)\s+)?[\d.%\s]*gold\s*bonds?(?:[\s\-,()/]+(?:series|srs?\.?|tranche|scheme|issue|of|due|maturing|rbi|goi|[ivxl]+|\d[\d.%]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\d*))*[\s).]*$/i;
   var W_METAL=/\b(gold|silver|bullion|commodit(?:y|ies)|precious\s*metals?)\b/i;
   var W_METAL_ITSELF=/^(?:physical\s+)?(?:gold|silver|bullion|commodit(?:y|ies)|precious\s*metals?)(?:[\s\-,.()/&]+(?:and|gold|silver|physical|bullion|metals?|mini|micro|petal|guinea|futures?|bars?|coins?|spot|mcx|kgs?|gms?|grams?|\d+(?:kgs?|gms?|g)?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\d*))*[\s).]*$/i;
   var W_OVERNIGHT_ITSELF=/^overnight(?:[\s\-,.()/&]+(?:and|money|market|placements?|deposits?|lending|call|investments?|rates?|index|swaps?|\d+))*[\s).]*$/i;
   var W_REPO=/\btreps\b|\btri.?party\s*repo\b|\bcblo\b|\bccil\b|\brepo\b/i;
+  function isSovereignGold(s){ return W_SOVEREIGN_GOLD.test(s||"")||W_GOLD_BOND_NAME.test(s||""); }
   function endsAsCompany(n){ return W_COMPANY_FORM.test(String(n||"").trim()); }
   function saysCompanyOrPaper(n){ return endsAsCompany(n)||(W_PAPER_WORD.test(n)&&!W_FUND_WORD.test(n)); }
   function metalOf(n){
     var s=String(n||"").trim();
-    if(!W_SOVEREIGN_GOLD.test(s)&&(saysCompanyOrPaper(s)||!(W_METAL_ITSELF.test(s)||(W_METAL.test(s)&&W_FUND_WORD.test(s))))) return null;
+    if(!isSovereignGold(s)&&(saysCompanyOrPaper(s)||!(W_METAL_ITSELF.test(s)||(W_METAL.test(s)&&W_FUND_WORD.test(s))))) return null;
     return /silver/i.test(s)?"Silver":"Gold";
   }
   function cashLine(n,words){
@@ -1891,7 +1893,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
   }
   function nameForMetal(h){
     var n=String(h.name||""), p=String(h.product||"");
-    if(W_SOVEREIGN_GOLD.test(n)||W_SOVEREIGN_GOLD.test(p)) return n;
+    if(isSovereignGold(n)||isSovereignGold(p)) return n;
     return saysCompanyOrPaper(n)||(W_PAPER_WORD.test(p)&&!W_FUND_WORD.test(p)&&!W_FUND_WORD.test(n))?"":n;
   }
   /* CR-0040 (items 4 and 5): the lines of a debt look-through's issuer list that are no issuer, and the issuer of a bond held
@@ -3301,7 +3303,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       var at={};
       Object.keys(db_issuer).sort(function(a,b){ return (db_issuer[b]-db_issuer[a])||(a<b?-1:1); }).forEach(function(k){ var n=issuerKey(k); if(at[n]==null) at[n]=k; });
       rows.forEach(function(h){
-        if(!(h.cmvCr>0)||h.heldShare||h.ltCommodity||h.__fedDb||!/bond|ncd|debenture/i.test(h.pcls||"")) return;
+        if(!(h.cmvCr>0)||h.heldShare||h.ltCommodity||isSovereignGold(h.name)||isSovereignGold(h.product)||h.__fedDb||!/bond|ncd|debenture/i.test(h.pcls||"")) return;
         var is=bondIssuer(h.name), n=issuerKey(is); if(at[n]==null) at[n]=is;
         addPct(db_issuer,at[n],h.cmvCr); _dirBonds.cr+=h.cmvCr; _dirBonds.count++;
       });
@@ -5194,13 +5196,13 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
   var API = {
     palette:C, FONT:FONT, amcDisplay:amcDisplay, amcKey:amcKey, normalize:normalize, matchInstrument:matchInstrument,
     matchPMS:matchPMS, perfDated:perfDated, perfNote:perfNote, resolveBench:resolveBench, benchmarkFor:benchmarkFor, riskBenchmarks:riskBenchmarks, riskOnFile:riskOnFile, activePeers:activePeers, fundRiskBenchmarks:fundRiskBenchmarks, ownIndexOf:ownIndexOf, isIndexFund:isIndexFund, isIndexHolding:isIndexHolding, bucketDefs:BUCKET_DEFS,
-    parseBaseRows:parseBaseRows, assetLabel:assetLabel, computeReview:computeReview, debtRules:{ratingGroups:RATING_GROUPS,ratingGroup:ratingGroup,notAnIssuer:notAnIssuer,bondIssuer:bondIssuer,partlyPaidOf:partlyPaidOf,metalOf:metalOf,cashLine:cashLine,nameForMetal:nameForMetal},
+    parseBaseRows:parseBaseRows, assetLabel:assetLabel, computeReview:computeReview, debtRules:{ratingGroups:RATING_GROUPS,ratingGroup:ratingGroup,notAnIssuer:notAnIssuer,bondIssuer:bondIssuer,partlyPaidOf:partlyPaidOf,metalOf:metalOf,cashLine:cashLine,nameForMetal:nameForMetal,isSovereignGold:isSovereignGold},
     computeTaxation:computeTaxation, taxClassOf:taxClassOf, taxClassify:taxClassify, xirr:xirr,
     taxApplyAssumptions:taxApplyAssumptions, taxAssumeFor:taxAssumeFor, taxDefaults:TAX_HARVEST_DEFAULTS,
     aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, houseShareText:houseShareText, heldDirect:ltDirect, aiaOvBands:AIA_OV_BANDS,
     fmt:{pct2:pct2,cr2:cr2,ws:ws}
   };
-  /* CR-0020 (W-206): the shared insight engine (insights-27bed2cd.js, SHA-256 27bed2cdd9faf9529be1db3971c42d7eb79e47d339a438306d962339e4625028), built by
+  /* CR-0020 (W-206): the shared insight engine (insights-152d1dea.js, SHA-256 152d1deac895413c3dc01d9e21973eea492aecc80cff9e0b6d155b0289e31a44), built by
      scripts/build-insights-legacy.mjs from app/src/insights; never edit it here. The glue hands the adapter this
      engine's company key (normCo) and builds the stock index once per STOCK_RET.
      W-221: the asset is ES2015 syntax (the oldest the build can write); it is evaluated inside try, and every call into it
@@ -7138,14 +7140,16 @@ var __CIO_INSIGHTS = (() => {
   var PAPER_WORD = /\b(?:debentures?|bonds?|ncds?|mlds?|cps?|cds?|commercial\s*papers?|certificates?\s*of\s*deposits?|equity|equities|shares?|sub[\s-]?debt)\b/i;
   var FUND_WORD = /\((?:g|idcw|growth)\)|\betfs?\b|\bbees\b|\bexchange\s*traded\b|\bfunds?\b|\bfofs?\b|\bschemes?\b/i;
   var SOVEREIGN_GOLD = /\bsovereign\s*gold\b|\bsgbs?\b/i;
+  var GOLD_BOND_NAME = /^[\d.%\s]*(?:(?:rbi|goi|gov(?:ernmen)?t\.?(?:\s+of\s+india)?|reserve\s+bank\s+of\s+india)\s+)?[\d.%\s]*gold\s*bonds?(?:[\s\-,()/]+(?:series|srs?\.?|tranche|scheme|issue|of|due|maturing|rbi|goi|[ivxl]+|\d[\d.%]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\d*))*[\s).]*$/i;
   var METAL = /\b(gold|silver|bullion|commodit(?:y|ies)|precious\s*metals?)\b/i;
   var METAL_ITSELF = /^(?:physical\s+)?(?:gold|silver|bullion|commodit(?:y|ies)|precious\s*metals?)(?:[\s\-,.()/&]+(?:and|gold|silver|physical|bullion|metals?|mini|micro|petal|guinea|futures?|bars?|coins?|spot|mcx|kgs?|gms?|grams?|\d+(?:kgs?|gms?|g)?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\d*))*[\s).]*$/i;
   var OVERNIGHT_ITSELF = /^overnight(?:[\s\-,.()/&]+(?:and|money|market|placements?|deposits?|lending|call|investments?|rates?|index|swaps?|\d+))*[\s).]*$/i;
+  var isSovereignGold = (s3) => SOVEREIGN_GOLD.test(s3 != null ? s3 : "") || GOLD_BOND_NAME.test(s3 != null ? s3 : "");
   var endsAsCompany = (name) => COMPANY_FORM.test(name.trim());
   var saysCompanyOrPaper = (name) => endsAsCompany(name) || PAPER_WORD.test(name) && !FUND_WORD.test(name);
   function metalOf(name) {
     const s3 = name.trim();
-    if (!SOVEREIGN_GOLD.test(s3) && (saysCompanyOrPaper(s3) || !(METAL_ITSELF.test(s3) || METAL.test(s3) && FUND_WORD.test(s3)))) return null;
+    if (!isSovereignGold(s3) && (saysCompanyOrPaper(s3) || !(METAL_ITSELF.test(s3) || METAL.test(s3) && FUND_WORD.test(s3)))) return null;
     return /silver/i.test(s3) ? "Silver" : "Gold";
   }
   var REPO = /\btreps\b|\btri.?party\s*repo\b|\bcblo\b|\bccil\b|\brepo\b/i;
@@ -15397,7 +15401,7 @@ var __CIO_INSIGHTS = (() => {
       };
     }
     const product = legacyProduct(h);
-    if (!rec && h.ltCommodity !== true && product.kind === "value" && product.v === "BOND") {
+    if (!rec && h.ltCommodity !== true && !isSovereignGold(h.name) && !isSovereignGold(h.product) && product.kind === "value" && product.v === "BOND") {
       const issuer = bondIssuer(String(h.name)), m = gap2(STATUS.NOT_AVAILABLE, why);
       const p = { sources: [], method: `${METHOD} the issuer in the bond's name` };
       return {
