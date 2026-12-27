@@ -39,7 +39,8 @@ but the modified duration (KI-573).
   every status of the issuer table is the limit's own verdict, the first row's the IPS row's.
 - `tests/helpers/generated-debt-books.ts` holds a REIT in some of its books (`cio-issuer-sentences.parity.test.ts`).
 - `tools/regression/CR-0046-expected-effect.js` for the current page.
-- Restated: `tests/unit/views/profile-none.test.ts`, `tests/unit/insights/stage2-r6-fixes.test.ts`.
+- Restated: `tests/unit/views/profile-none.test.ts`, `tests/unit/insights/stage2-r6-fixes.test.ts`, `tests/unit/commentary/commentary.test.ts`
+  (a REIT may be named the largest issuer). Pins moved: `tests/parity/cio-batch4-step2-pins.json` (items 1 and 2).
 
 ## The page
 
