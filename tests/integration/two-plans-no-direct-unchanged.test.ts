@@ -128,7 +128,7 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // layout and every other slide is main's, compared slide by slide.
 // CR-0041 re-took the digests that moved: the words of the commentary slides, of the workbook's Portfolio Observations and Observations
 // sheets and of the cost note. No figure moved.
-const W115A_DECKS = '9c5d12518005b47375638138243bcc6676c29e8d128eb056fc1adb5fe8378242';
+const W115A_DECKS = 'a81a5c5aa7a69d762369e8bbb9b01b812372eadf6ecb8c9b7308e6690b075ffd';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs

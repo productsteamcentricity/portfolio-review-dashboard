@@ -71,7 +71,7 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // layout and every other slide is main's, compared slide by slide.
 // CR-0041 re-took the digests that moved: the words of the commentary slides, of the workbook's Portfolio Observations and Observations
 // sheets and of the cost note. No figure moved.
-const MAIN_DECKS = '22660456ac79f312020374ba52b9cf141e1d613016804e09896498bdec8305e1';
+const MAIN_DECKS = 'a9d1a9ddf151bcff2e3b6a44f6a4b5736a11fe0d221a7b35f225193998d30846';
 const MAIN_TWO = [
   'pptx 9a6883b81e03e4afff7f693b3b348b8da4b064fc4393a26f1210bd9a0641047a xlsx 3b25d18a739229d8f10c0ad5f30b60383a7454e5ac2a5d47600b223c67d2fe97',
   'pptx ecc53bb55ff98c5bfdd264b94dfe7731021e64887edfc638445c4217ba619c0c xlsx 4a7cca530f3ecf4493cdd48c3999bbf6b0ce8fb42fb0a71e84437a438a055fcc',
