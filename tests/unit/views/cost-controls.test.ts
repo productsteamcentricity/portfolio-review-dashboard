@@ -163,7 +163,11 @@ describe('W-175: the screen deck carries C-25 as section 9 shows it', () => {
     const vm = buildCostVM(portfolioCost(st.review!.holdings, st.cost, TABLE));
     const cost = inv.slides.find((x) => x.tables.some((t) => t.name === 'C-25 table'))!;
     const cells = cost.tables.find((t) => t.name === 'C-25 table')!.rows.slice(1).map((r) => r.cells.map((c) => c.text));
-    assert.deepEqual(cells, vm.slide.rows.map((r) => (r.kind === 'group' ? [r.label, '', '', '', ''] : [...r.cells])));
+    // CR-0043: the slide's total row says its cost in whole bps, with the unit; every other cell is the view-model's
+    const want = vm.slide.rows.map((r) => (r.kind === 'group' ? [r.label, '', '', '', ''] : [...r.cells]));
+    assert.equal(want.at(-1)!.at(-1), '300.00');
+    want.at(-1)![4] = '300 bps';
+    assert.deepEqual(cells, want);
     // A at 350 bps over North's 0.7 Cr: 0.035 x 0.6 / 0.7 = 300.00 bps
     assert.equal(vm.slide.kpis[0]!.text, '300.00 bps');
   });

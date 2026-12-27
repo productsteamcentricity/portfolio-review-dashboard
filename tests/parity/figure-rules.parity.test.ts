@@ -109,7 +109,9 @@ describe('CR-0036 item 6: the laggards', () => {
 describe('CR-0036 item 7: the cost at the plan held', () => {
   test('one figure for the portfolio, on both', async () => {
     const x = await every('irr', /^TOTAL WEIGHTED AVG COST/);
-    for (const s of SIDES) assert.equal(cells(x[s][0]!).at(-1), '96.57', s);
+    // CR-0043: the new deck's total row says the figure in whole bps, with its unit; the figure is the live page's
+    assert.equal(cells(x.live[0]!).at(-1), '96.57', 'live');
+    assert.equal(cells(x.new[0]!).at(-1), '97 bps', 'new');
     const ips = await every('irr', /^Portfolio Cost \| Portfolio Cost|\| Portfolio Cost \|/);
     for (const s of SIDES) assert.ok(ips[s].some((t) => /97 bps/.test(t)), `${s}: ${ips[s].join(' // ')}`);
   });

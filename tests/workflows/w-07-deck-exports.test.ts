@@ -1083,7 +1083,7 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
       const lt = st.lookthrough.result!.scopes.find((x) => x.basis.key === key)!;
       const vm = buildOverlapVM({ result: lt.overlap, selection: selectOverlap(lt.overlap, { selected: lt.overlap.funds.map((f) => f.index), thresholdPct: st.overlap.thresholdPct }), holdings: st.review!.holdings, unit: st.review!.displayUnit });
       for (const s of await slidesOf((w as NodeWiring).last.pptx!.bytes, 'Overlap Matrix')) {
-        if (vm.notCovered.length) assert.match(footText(s), new RegExp(`${vm.notCovered.length} funds? (has|have) no company list and (is|are) not shown\\.`), `${key} slide ${s.index}`);
+        if (vm.notCovered.length) assert.match(footText(s), new RegExp(`${vm.notCovered.length} other holdings? (has|have) no company list and (is|are) not shown\\.`), `${key} slide ${s.index}`);
         assert.equal(s.notes, '');
         checked++;
       }
@@ -1135,7 +1135,7 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     })();
     assert.equal(slides.length, 1);
     const on = footText(slides[0]!);
-    assert.ok(on.includes(`${v2.notCovered.length} funds have no company list and are not shown.`), on);
+    assert.ok(on.includes(`${v2.notCovered.length} other holdings have no company list and are not shown.`), on);
     assert.ok(!on.includes('Made Up Debt Fund') && slides[0]!.notes === '' && cambria.lines(on, 8, false, 931) <= 2, on);
   });
 

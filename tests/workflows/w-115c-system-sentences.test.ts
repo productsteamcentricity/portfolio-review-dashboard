@@ -137,7 +137,11 @@ describe('W-115c: the performance notes, screen and deck', () => {
   test('the deck flag absent is the screen: every note but the two category reasons is the same in both', () => {
     for (const plan of ['regular', 'direct'] as const) {
       const s = buildPerformanceVM(res, plan), d = buildPerformanceVM(res, plan, { deck: true });
-      assert.deepEqual(d.buckets.map((b) => b.rows), s.buckets.map((b) => b.rows), 'rows and figures equal');
+      // CR-0043: the deck's debt table adds the 2Y return; every other cell is the screen's
+      const without2Y = (rows: readonly unknown[]) => rows.map((r) => { const x = r as { cells?: Record<string, unknown> }; if (!x.cells) return r; const { '2Y': _y, ...cells } = x.cells; return { ...x, cells }; });
+      for (const b of d.buckets) if (b.key !== 'Debt MF') assert.ok(!JSON.stringify(b.rows).includes('"2Y"'), `${b.key}: no 2Y`);
+      assert.ok(!JSON.stringify(s.buckets).includes('"2Y"'), 'the screen has no 2Y');
+      assert.deepEqual(d.buckets.map((b) => without2Y(b.rows)), s.buckets.map((b) => b.rows), 'rows and figures equal');
       const strip = (n: readonly string[]) => n.filter((x) => !/^No benchmark is (named yet|shown for the categor)|was not recognised|were not recognised/.test(x));
       assert.deepEqual(d.buckets.map((b) => strip(b.notes)), s.buckets.map((b) => strip(b.notes)));
     }

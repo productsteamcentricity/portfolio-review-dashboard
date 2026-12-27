@@ -85,10 +85,13 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // family-a-fifty by the bonds held directly (the single-issuer row is read and the debt slide prints). The two-families files move as F12 does.
 // CR-0040, merge of main 5ffadab0 (CR-0042): re-pinned from the printed values; the decks carry both: CR-0042's layout, CR-0040's rows and shares.
 // CR-0040, review round 3: of the 20 decks only family-a-all-classes moves: its largest issuers hold Treasury Bills (6.82%) again, as on main (KI-577).
-const BEFORE_DECKS = 'de811174e7fe5024ac13f52af4e6e21f32dda59434e2f553fa0b562d44e870b2';
+// CR-0043 (W-267, the rebalancing views and the layout follow-ups): re-pinned from the printed values. The decks move by the layout and words
+// of the slides CR-0043 lists (on these families C-05, C-12, C-17 to C-20, C-25, C-45 and C-49); the workbooks by the Audit Log line that
+// carries the deck's size and digest. No figure changes value and no section 4 (vm) digest moves.
+const BEFORE_DECKS = '7fd953d0c4023d0c7f98d5e2df6c2f17aa367535f1591c4c1d589faf2e6212c4';
 const BEFORE_TWO = [
-  'pptx 34aebd8d65e04ce0ed807c247b99d7b780e13a752b04b13da2d16ca90a46edc3 xlsx 334bf42f300872744b4d63e0e98e544cf33de1c6bdbba5dc0930e0021347b46f',
-  'pptx d13588440a2d64fca0c38248ee739ac688e7415bc7eb12405aa0da11c529acdf xlsx c3c4425afd783ea526c53487a62a94919fbec87939eab1f7c024ce7b76bc3404',
+  'pptx 2500dfe2c16a68f69deee32558413f5227baa582d98584dbf886791942ea02d9 xlsx a1d2fb060d5bedd81fdf81ea3b655702097ca6f1ac714b67bc2f874748fcfaa9',
+  'pptx 25cf88a116d29c3365c4df1a0ab2e0ba46ce3f44c671451b785f0a9f4db91709 xlsx 470750fd1a4a0b1a350caa863b072dba606eec2d9f40ed6e295352a20ee9ee6d',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */
