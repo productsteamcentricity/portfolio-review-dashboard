@@ -27,7 +27,7 @@ import type { ObservationMode } from '../../model/observation.ts';
 import { CHROME_NAMES, FONT, type Logo } from './chrome.ts';
 import { cambria, type Measure } from './measure.ts';
 import type { PptxPresentation } from './pptxgen-types.ts';
-import { postprocessDeck, xmlSafe, type BarLabels, type BarRepair, type ChartLabels } from './postprocess.ts';
+import { postprocessDeck, xmlSafe, type BarLabels, type BarRepair, type PointLabels, type ChartLabels } from './postprocess.ts';
 import { renderC01 } from './components/C-01-cover.ts';
 import { renderC03 } from './components/C-03-section-divider.ts';
 import { C05_NAMES, DISCLAIMER_PLACEHOLDER_MARKER, disclaimerGuard, renderC05, visibleForm, type DisclaimerText } from './components/C-05-disclaimer.ts';
@@ -39,7 +39,7 @@ import { renderC06 } from './components/C-06-closing.ts';
  */
 export type ContentRenderer = (
   pptx: PptxPresentation, slide: DeckSlide, ctx: { logo: Logo | null; previewMarker: string | null },
-) => { pages: number; charts: ReadonlyArray<ChartLabels | BarLabels | BarRepair> };
+) => { pages: number; charts: ReadonlyArray<ChartLabels | BarLabels | BarRepair | PointLabels> };
 
 export type BuildMode = 'final' | 'preview';
 
@@ -177,7 +177,7 @@ export async function buildDeckFromIds(manifest: DeckManifest, ids: readonly str
   pptx.subject = 'Portfolio review';
   pptx.author = 'Portfolio Review';
   pptx.company = 'Centricity';
-  const charts: Array<ChartLabels | BarLabels | BarRepair> = [];
+  const charts: Array<ChartLabels | BarLabels | BarRepair | PointLabels> = [];
   const numbering: SlideNumbering[] = [];
   let next = 1;
   for (const s of plan) {

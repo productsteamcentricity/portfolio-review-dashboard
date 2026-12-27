@@ -23,6 +23,22 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   Score gives it no verdict. The MF Analysis names such a fund of funds as one.
 - `index.html`: MD5 `E8FC6A260232250D44A2FD5207D51FD9` (main) → `99F5ECB66D52EB37AF73B8196537E4B4` (15,943,424 → 15,949,456 bytes). Record: [CR-0044](docs/change-requests/CR-0044-index-fof-and-score.md).
 
+### Changed (W-267, CR-0043, new dashboard's deck only; in review)
+- **The plan's slide is "Portfolio Actions":** one table sized to the slide, the holdings sold whole tinted, tax and exit load stated as not
+  assessed. The proposed equity slide has its insight line, and a debt rating keeps its colour on the current and the proposed slide.
+- **Layout and words:** the overlap matrix and the equity overview with few funds, the labels of the Market Update charts, KPI cards of the
+  Quants and Cost slides, "Share of Equity Funds", a footnote on hybrid funds beside the IPS shares, two decimals on C-48 and C-49.
+- **The holding sheet and the impact slides of the plan are sized to the slide:** equity and debt have one impact slide each. A change under
+  1% is in basis points; the weighted cost is in whole basis points.
+- **Beside the adviser's plan:** the Performance slides tint a fund sold whole, and the AI Analyst's draft says that it is a separate plan.
+- **Portfolio Observations:** a breach of the issuer limit in the debt closes on the debt's action; "No single holding can decide the result" is
+  left off beside a finding on one company or issuer.
+- One unit of money in a deck, on the cost and fund-quality slides too.
+- **Performance slides:** Value and ELSS funds have their own headings, Debt MF its 2Y returns on file, on C-22 and C-23.
+  The screen's tables and the workbook, its Proposed Funds sheet too, stay as they were.
+- The disclaimer says "used in this presentation" (was "used in this post").
+- No calculation changes. Record: [CR-0043](docs/change-requests/CR-0043-deck-rebalancing-views.md).
+
 ### Changed (W-266, CR-0041, new dashboard only; in review)
 - **The commentary reads as an adviser's:** Portfolio Observations is one text box of six to eight observations, each with its figure, what
   we would do and the slide that shows it; the Review Snapshot is one text box of labelled lines. The insight lines of the allocation,

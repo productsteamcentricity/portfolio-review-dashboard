@@ -363,7 +363,7 @@ export type C15Options = {
   post?: PostVariant;
   /** The scope's words as section 4's picker gives them; the deck's title slide names the portfolio, so the slide does not print them. */
   scopeLabel: string;
-  /** W-187: the live insight sentence (views/insights.ts equityInsight); none on the post variant (live prints none there). */
+  /** W-187: the live insight sentence (views/insights.ts equityInsight). CR-0043: on the post variant too, so the pair is laid out alike. */
   insight?: string | null;
 };
 export type AnalyticsFigure = { key: string; page: number; table: string; row: number; text: string };
@@ -488,7 +488,7 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
 export function c15Renderer(vm: EquityVM, scopeLabel: string, measure: Measure, post?: PostVariant, insight: string | null = null): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== (post ? 'C-15:post' : 'C-15:current')) throw new Error(`the C-15 renderer cannot draw ${slide.id}`);
-    const r = renderC15(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, ...(post ? { post: { ...post, title: proposedTitle(C15_TITLE) } } : { insight }) });
+    const r = renderC15(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, insight: insight, ...(post ? { post: { ...post, title: proposedTitle(C15_TITLE) } } : {}) });
     return { pages: r.pages, charts: r.charts };
   };
 }

@@ -27,7 +27,7 @@ import { CHART, SHAPE } from '../pptxgen-types.ts';
 import { chromeSlide, colour, FONT, type Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import { plainDashes } from '../deck-format.ts';
-import { xmlSafe as safeText } from '../postprocess.ts';
+import { xmlSafe as safeText, type MovedLabel, type PointLabels } from '../postprocess.ts';
 import { inchBox, type Box } from '../units.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import { addFooter, inches } from './placeholder-chrome.ts';
@@ -83,7 +83,7 @@ export function richLines(runs: readonly MarketRun[], z: number, width: number, 
   return lines;
 }
 
-type Ctx = { slide: PptxSlide; n: number; measure: Measure; k: number };
+type Ctx = { slide: PptxSlide; n: number; measure: Measure; k: number; moved: PointLabels[] };
 
 /** One text box, fitted; nothing when the text is empty. */
 function text(c: Ctx, t: string, box: Box, size: number, what: string, o: Omit<PptxTextOptions, 'x' | 'y' | 'w' | 'h'> & { bold?: boolean } = {}): void {
@@ -167,24 +167,54 @@ function shape(c: Ctx, box: Box, fill: string): void {
   c.slide.addShape(SHAPE.roundRect, { ...inchBox(box), rectRadius: 0.12, fill: { color: fill }, line: { type: 'none' }, objectName: `C-04 box ${++c.k}` });
 }
 
+/** The size of a chart's figures, in points, and the share of a chart's height its plot takes. */
+const LABEL_PT = 9;
+const PLOT = 0.75;
+/** CR-0043: a line's figures stand clear of it: above a peak, under a dip, and up and away from the line where it climbs or falls. */
+export function lineLabels(values: readonly number[], halfWidth: number): MovedLabel[] {
+  return values.map((v, i): MovedLabel => {
+    const before = values[i - 1] ?? v, after = values[i + 1] ?? v;
+    if (v <= before && v <= after && (v < before || v < after)) return { position: 'b' };
+    if (v >= before && v >= after) return { position: 't' };
+    return { position: 't', offset: { x: v > before ? -halfWidth : halfWidth, y: 0 } };
+  });
+}
+/** CR-0043: the figure of a segment too short to hold it stands past the end of its bar, when no other segment follows it there. */
+export function stackLabels(series: ReadonlyArray<readonly number[]>, heightPt: number): Array<Array<MovedLabel | null>> {
+  const cats = series[0]?.map((_v, i) => series.map((s) => s[i] ?? 0)) ?? [];
+  const side = (up: boolean): number => Math.max(0, ...cats.map((vs) => vs.reduce((a, v) => a + (v > 0 === up ? Math.abs(v) : 0), 0)));
+  const perUnit = (heightPt * PLOT) / Math.max(1e-9, side(true) + side(false));
+  return series.map((s, k) => s.map((v, i) => {
+    const tall = Math.abs(v) * perUnit;
+    const beyond = series.some((o, j) => j > k && (o[i] ?? 0) !== 0 && ((o[i] ?? 0) > 0) === (v > 0));
+    if (v === 0 || beyond || tall >= LABEL_PT * LINE) return null;
+    return { offset: { x: 0, y: ((v > 0 ? -1 : 1) * (tall + LABEL_PT * LINE)) / 2 / heightPt } };
+  }));
+}
+
 /** A native chart with its data (series names, labels and values as the slide holds them) and its number format. */
 function chart(c: Ctx, ch: MarketChart, box: Box, name: string, o: Partial<PptxChartOptions>): void {
   const code = formatCode(ch.fmt);
   const data = ch.series.map((s, k) => ({ name: xmlSafe(s.name || name || ch.title || `Series ${k + 1}`), labels: ch.cats.map(xmlSafe), values: [...s.values] }));
-  const small = 9;
+  const small = LABEL_PT;
+  const named = `C-04 chart ${++c.k}`;
+  const values = data.map((s) => s.values);
+  const labels = ch.type === 'line' && o.showValue !== false ? values.map((v) => lineLabels(v, 0.02)) : o.barGrouping === 'stacked' ? stackLabels(values, box.h) : null;
+  const own = labels?.some((s) => s.some((x) => x !== null)) ? `${named} of slide ${c.n}` : null; // one name in the deck, for the labels are moved by it
+  if (labels && own) c.moved.push({ kind: 'points', objectName: own, series: labels });
   c.slide.addChart(ch.type === 'line' ? CHART.line : CHART.bar, data, {
     ...inchBox(box), chartColors: [colour('gold')], showValue: true, showLegend: ch.series.length > 1, legendPos: 'b', legendFontFace: FONT, legendFontSize: 10,
     dataLabelFormatCode: code, valAxisLabelFormatCode: code, dataLabelFontFace: FONT, dataLabelFontSize: small,
     catAxisLabelFontFace: FONT, catAxisLabelFontSize: small, valAxisLabelFontFace: FONT, valAxisLabelFontSize: small, valGridLine: { style: 'none' },
-    titleFontFace: FONT, catAxisLabelPos: 'low', altText: xmlSafe(ch.title || name || 'Market Update chart'), objectName: `C-04 chart ${++c.k}`, ...o,
+    titleFontFace: FONT, catAxisLabelPos: 'low', altText: xmlSafe(ch.title || name || 'Market Update chart'), objectName: own ?? named, ...(o.barGrouping === 'clustered' ? { barGapWidthPct: 60 } : {}), ...o,
   });
 }
 
-function drawSlide(pptx: PptxPresentation, d: MarketSlide, n: number, opts: C04Options): void {
+function drawSlide(pptx: PptxPresentation, d: MarketSlide, n: number, opts: C04Options): PointLabels[] {
   const dark = d.layout === 'flows' || d.layout === 'line';
   const slide = chromeSlide(pptx, { title: xmlSafe(d.title), page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote: '' });
   if (dark) slide.background = { color: colour('darkGround') };
-  const c: Ctx = { slide, n, measure: opts.measure, k: 0 };
+  const c: Ctx = { slide, n, measure: opts.measure, k: 0, moved: [] };
   const GOLD = colour('gold');
   const MARKET = colour('marketGold');
   const TAN = colour('tan');
@@ -254,6 +284,7 @@ function drawSlide(pptx: PptxPresentation, d: MarketSlide, n: number, opts: C04O
       bullets(c, sec.items, inches(0.42, by + 0.04, 12.5, bh - 0.08), k === 1 ? 11 : 11.5, sec.head.trim() || `box ${k + 1}`, INK);
     });
   }
+  return c.moved;
 }
 
 /** The whole slide: the live page's 13.333 x 7.5 in at 0, 0. Its "contain" sizing names the box itself as the picture's size, so
@@ -272,20 +303,20 @@ export type C04Options = { logo: Logo | null; previewMarker: string | null; meas
 
 /** Draws the Market Update slides kept in the deck (or the pictures in their place), one deck slide each; throws when a text does
  * not fit (in words). */
-export function renderC04(pptx: PptxPresentation, deck: MarketDeck, opts: C04Options): { pages: number } {
+export function renderC04(pptx: PptxPresentation, deck: MarketDeck, opts: C04Options): { pages: number; charts: PointLabels[] } {
   const pictures = deck.pictures ?? [];
   if (pictures.length > 0) {
     pictures.forEach((p, i) => drawPicture(pptx, p, i + 1, pictures.length, opts.previewMarker));
-    return { pages: pictures.length };
+    return { pages: pictures.length, charts: [] };
   }
   if (deck.slides.length === 0) throw new Error('C-04: no Market Update slide is kept in the deck');
-  deck.slides.forEach((d, i) => drawSlide(pptx, d, deck.numbers[i] ?? i + 1, opts));
-  return { pages: deck.slides.length };
+  const charts = deck.slides.flatMap((d, i) => drawSlide(pptx, d, deck.numbers[i] ?? i + 1, opts));
+  return { pages: deck.slides.length, charts };
 }
 
 export function c04Renderer(deck: MarketDeck, measure: Measure): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C04_ID) throw new Error(`the C-04 renderer cannot draw ${slide.id}`);
-    return { pages: renderC04(pptx, deck, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure }).pages, charts: [] };
+    return renderC04(pptx, deck, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure });
   };
 }

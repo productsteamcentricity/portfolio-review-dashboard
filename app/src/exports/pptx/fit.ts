@@ -77,6 +77,10 @@ export type FitTableSpec<T> = {
   wrap: readonly number[];
   /** Wanted widths of the columns, in any unit: a column gets its share unless its longest text needs more. */
   shares?: readonly number[];
+  /** CR-0043: the least width of a column in points, by its index: a long text in it wraps at that width at the narrowest. */
+  least?: Readonly<Record<number, number>>;
+  /** CR-0043: the greatest height the body rows grow to, for a table of few rows with long texts; absent: FIT.table.rowMax. */
+  rowMax?: number;
   /** A dense table (holdings, performance, overlap) may go down to 9 pt. */
   dense?: boolean;
   /** CR-0039: a dense table the brief wants on ONE slide: when the tight rows still need a second page, the margins above and below
@@ -121,7 +125,7 @@ function columnWidths<T>(spec: FitTableSpec<T>, rows: readonly FitRow[], size: n
   const [, right, , left] = FIT.margin;
   const word = (t: string, bold: boolean): number => Math.max(0, ...t.split(spec.joined ? /[ \n]+/ : /\s+/).map((w) => measure.width(w, size, bold)));
   const pad = (r: FitRow | null, c: number): number => (c === 0 && r?.indent !== undefined ? r.indent : left) + right + FIT.slack;
-  const floor = spec.header.map((h, c) => Math.max(word(h, true) + pad(null, c), ...rows.map((r) => word(r.texts[c] ?? '', r.bold === true) + pad(r, c))));
+  const floor = spec.header.map((h, c) => Math.max(spec.least?.[c] ?? 0, word(h, true) + pad(null, c), ...rows.map((r) => word(r.texts[c] ?? '', r.bold === true) + pad(r, c))));
   if (cut) {
     let over = sum(floor) - spec.box.w;
     for (const c of spec.wrap) {
@@ -138,7 +142,9 @@ function columnWidths<T>(spec: FitTableSpec<T>, rows: readonly FitRow[], size: n
     while (measure.lines(h, size, true, w - left - right) > most) w += 2;
     return w;
   });
-  const text = spec.header.map((_h, c) => Math.max(floor[c] as number, ...rows.map((r) => measure.width(r.texts[c] ?? '', size, r.bold === true) + pad(r, c))));
+  // A text of several lines is as wide as its longest line.
+  const wide = (t: string, bold: boolean): number => (t.includes('\n') ? Math.max(...t.split('\n').map((x) => measure.width(x, size, bold))) : measure.width(t, size, bold));
+  const text = spec.header.map((_h, c) => Math.max(floor[c] as number, ...rows.map((r) => wide(r.texts[c] ?? '', r.bold === true) + pad(r, c))));
   const W = spec.box.w;
   const natural = FIT.headerLines.map((most) => headed(most).map((w, c) => Math.max(w, text[c] as number))).find((ws) => sum(ws) <= W) ?? text;
   if (sum(floor) > W + 1e-9) return null;
@@ -287,7 +293,7 @@ export function fitTable<T>(given: FitTableSpec<T>): FitTable<T> {
   }
   const heightOf = new Map(spec.rows.map((r, i) => [r, best.heights[i] as number]));
   const own = pages.map((p) => [best.headerH, ...p.rows.map((r) => heightOf.get(r) as number)]);
-  const level = Math.min(...pages.map((p, i) => fillHeight(own[i] as number[], spec.box.h - (spec.reserve?.(p.rows, pages.length > 1) ?? 0), FIT.table.rowMax)));
+  const level = Math.min(...pages.map((p, i) => fillHeight(own[i] as number[], spec.box.h - (spec.reserve?.(p.rows, pages.length > 1) ?? 0), spec.rowMax ?? FIT.table.rowMax)));
   const fits = pages.every((p, i) => {
     const keep = spec.reserve ? spec.reserve(p.rows, pages.length > 1) : 0;
     return keep !== null && sum(own[i] as number[]) + keep <= spec.box.h + 1e-6;
@@ -295,7 +301,7 @@ export function fitTable<T>(given: FitTableSpec<T>): FitTable<T> {
   return {
     size: best.size, widths: best.widths, wrapped: best.wrapped, fits, margin: best.margin,
     pages: pages.map((p, i) => {
-      const [headerH, ...rowH] = (own[i] as number[]).map((h) => Math.max(h, level)) as [number, ...number[]];
+      const [headerH, ...rowH] = (own[i] as number[]).map((h, r) => Math.max(h, r === 0 || spec.kinds.isTotal(p.rows[r - 1] as T) ? Math.min(level, FIT.table.rowMax) : level)) as [number, ...number[]];
       return { ...p, headerH, rowH };
     }),
   };

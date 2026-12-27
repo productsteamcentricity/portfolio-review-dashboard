@@ -385,12 +385,17 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // compared part by part on the deck-scan families; the figures are main's and no section 4 (vm) digest moves.
 /** CR-0039 added ReturnsScopeVM.notRankedText and laggardsNotRankedText, the slide's sentences, to the view-model; the digests are of what was there before it. */
 const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedText' || k === 'laggardsNotRankedText' ? undefined : v);
+// CR-0043 at the merge of main ff544ad5 (CR-0041): re-pinned from the printed values on top of it. Compared with that main on the deck books, no
+// figure changes value; a workbook moves by the Audit Log line on its deck and, with a large company, by the two observations of D339.
+// CR-0043 (W-267, the rebalancing views and the layout follow-ups): re-pinned from the printed values. The decks move by the layout and words
+// of the slides CR-0043 lists; the workbooks by the Audit Log line that carries the deck's size and digest. On the four deck books, compared
+// cell by cell with main d95c44eb, no figure changes value or goes; the added ones are 2Y returns. No section 4 (vm) digest moves.
 // CR-0041 re-took the digests that moved: the words of the commentary slides, of the workbook's Portfolio Observations and Observations
 // sheets and of the cost note. No figure moved.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: 'c64e081c575f505ca189165b94b922a416f45c4080aac90ec7babaa005a3914d', book: '305ab5834780ca86fed6dc60bae12606e9a352a413283949cd9b77cd071900f1', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
+  Z2: { deck: 'b023eaefaac2941d7a11ee617f7ce40ec774a8f6627af054969337fb2cf0875f', book: '8fef38300fecfbb7aec9ebba83c8403c88be87ced4091894b503c7bfddbbe7fd', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
   // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
-  ZULU: { deck: '33004404fc34b2b4b99658c2c99372f4b9cd517faece3e2069fd699fb56a1069', book: '52998b99e0e7dfaecb5ee7914b1ed5b229953a18db63380d0e11d57b48e3c228', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
+  ZULU: { deck: '543350a570395928d0446a4278434a3a104864e2a32a47f32c2d3ee1a339b3a3', book: 'bd5ae22a8641d34bfb8594622d3b6fd8c3f60c696fce9db04c6bea80a787d63c', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

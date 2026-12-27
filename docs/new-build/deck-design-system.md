@@ -23,6 +23,8 @@ The cover, dividers, Market Update slides, disclaimer and closing slide are thos
 The table slides C-12, C-19 to C-25 and C-45: [CR-0039](../change-requests/CR-0039-deck-table-slides.md) holds, also over sections 4 and 5.
 Since 27 Dec 2026 [CR-0042](../change-requests/CR-0042-deck-visual-fixes.md) sets the doughnut's labels, the sector bars' axis, the overlap
 colours and the shares in the allocation tables, and C-02 is in no deck.
+[CR-0043](../change-requests/CR-0043-deck-rebalancing-views.md) sets C-27 ("Portfolio Actions"), the exit tint, one colour for each debt
+rating and the places of the Market Update charts' labels.
 
 ## 1. Canvas and chrome
 

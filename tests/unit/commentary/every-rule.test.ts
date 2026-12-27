@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { leadOf, NOT_FOR_A_CLIENT, refusal, Said } from '../../../app/src/commentary/say.ts';
-import { itemText, LEFT_OFF, overallText, type Scene, type Tenor } from '../../../app/src/commentary/observations.ts';
+import { concentrated, itemText, LEFT_OFF, overallText, type Scene, type Tenor } from '../../../app/src/commentary/observations.ts';
 import type { InsightFinding } from '../../../app/src/insights/finding.ts';
 import type { PortfolioFacts } from '../../../app/src/insights/facts.ts';
 import { REPO } from '../../helpers/sheetjs.ts';
@@ -41,7 +41,7 @@ function factsOf(o: { funds?: Fund[]; debt?: number; other?: number; pairs?: unk
   } as unknown as PortfolioFacts;
 }
 const FACTS = factsOf();
-const scene = (over: Partial<Scene> = {}): Scene => ({ facts: FACTS, said: new Said('crore'), regularGap: () => null, reduced: new Set(), onPage: new Set(), equityFull: false, ...over });
+const scene = (over: Partial<Scene> = {}): Scene => ({ facts: FACTS, said: new Said('crore'), regularGap: () => null, reduced: new Set(), onPage: new Set(), equityFull: false, oneName: false, ...over });
 /** The gaps the Performance slide prints, by fund and period. */
 const gaps = (g: Record<string, Partial<Record<Tenor, number>>>) => (k: string, t: Tenor): number | null => g[k]?.[t] ?? null;
 
@@ -74,7 +74,9 @@ const F1 = find('CIO-F1', 'attention', { issuer: { key: 'i', label: 'Sample Mill
 add('B1, inside the limit', find('CIO-B1', 'positive', { largest: { key: 'c', label: 'Sample Mills Ltd.', totalCr: 2, shareOfBook: 0.03, pctOfEquity: 6 }, limitPct: 10 }), /inside the limit of 10%/);
 add('B1, three routes', b1(), /₹3\.00 Cr in shares, ₹0\.35 Cr through two funds and ₹5\.15 Cr as its debt/);
 add('B1, one route and above the limit', b1({ directCr: 0, viaDebtCr: 0, viaFundsCr: 8.5, fundsHolding: 1, aboveLimit: true }), /above the limit of 10% for one stock/);
-add('B1 with the issuer', merged('CIO-B1', b1(), F1), /It is also 22\.40% of the debt/);
+add('B1 with the issuer', merged('CIO-B1', b1(), F1), /It is also 22\.40% of the debt, against a limit of 15% for one issuer\. We would place the next maturity or purchase elsewhere\.$/);
+add('B1 with the issuer, both limits passed', merged('CIO-B1', b1({ aboveLimit: true }), F1), /above the limit of 10% for one stock\..*We would place the next maturity or purchase elsewhere, and count what the funds already hold before adding to the share\.$/);
+add('B1 without a breach in the debt keeps the action on the share', b1(), /We would count what the funds already hold before adding to the share\.$/);
 const b3 = (sev: string, o: F = {}) => find('CIO-B3', sev, { sector: 'Banks', pctOfEquity: 31.4, limitPct: 25, debtCr: 0, next: [{ sector: 'Energy', pctOfEquity: 9 }], ...o });
 add('B3 above', b3('attention'), /above the limit for one sector/);
 add('B3 above, no next, lent to as well', b3('attention', { next: [], debtCr: 4 }), /₹4\.00 Cr is lent to the same sector/);
@@ -203,6 +205,13 @@ describe('no rule is refused by the commentary\'s own word rules', () => {
     const lines = RULES_TEXT.split('\n').map((l) => l.replace(/^\s*(?:\/\/|\*|\/\*).*$/, ''));
     const bad = lines.flatMap((l) => [...l.matchAll(/`(?:[^`\\]|\\.)*`|'(?:[^'\\\n]|\\.)*'/g)].map((m) => m[0]).flatMap((t) => NOT_FOR_A_CLIENT.filter(([what, re]) => what !== 'a missing figure' && re.test(t)).map(([what]) => `${what}: ${t.slice(0, 160)}`)));
     assert.deepEqual(bad, []);
+  });
+  test('no single holding: left off beside a finding on one company or one issuer, alone or as a part of another (D339)', () => {
+    const strength = b5('positive', { largest: line('Sample A Fund', 6) });
+    assert.equal(itemText(strength, [], scene({ oneName: true })), LEFT_OFF);
+    assert.match(itemText(strength, [], scene()) as string, /^No single holding can decide/);
+    const calm = find('CIO-B1', 'positive', {});
+    for (const [fs, is] of [[[b1()], true], [[F1], true], [[merged('CIO-C2', c2('attention'), b1())], true], [[calm, b3('attention'), house(['House A', 31.2]), f1p(TOP), strength], false], [[], false]] as const) assert.equal(concentrated(fs), is);
   });
   test('few funds behind: left off where another item says it, or where the Performance slide prints another sum', () => {
     const say = (over: Partial<Scene>) => itemText(FEW, [], scene(over));

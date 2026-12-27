@@ -36,24 +36,28 @@ export type C25Result = { pages: number; overflowNotes: string[]; figures: C25Fi
 const KIND = { group: 'assetClass', scheme: 'body', subtotal: 'product', total: 'grandTotal' } as const satisfies Record<CostSlideRow['kind'], TableRowKind>;
 const textsOf = (r: CostSlideRow): string[] => (r.kind === 'group' ? [r.label, '', '', '', ''] : r.cells.map((t, i) => deckText(i === 0 ? plainText(t) : t)));
 
+/** CR-0043: the view-model's sentence on a fee that is assumed: a PMS or an AIF the data does not know has no ratio on the slide, so the
+ * assumed fee is said of the known ones. */
+export const costNote = (t: string): string => t.replace(/PMS default = (\S+) bps, AIF default = (\S+) bps\./, (_all, pms: string, aif: string) => `A PMS in the reference data is taken at ${pms} bps, an AIF at ${aif} bps.`);
+
 export function renderC25(pptx: PptxPresentation, source: CostVM, opts: { logo: Logo | null; measure: Measure; previewMarker: string | null }): C25Result {
   const vm = xmlSafeCopy(source).slide;
   const { measure } = opts;
-  const header = COST_SLIDE_COLS.map(headText);
+  const header = COST_SLIDE_COLS(vm.unit).map((h) => headText(h));
   const table = fitTable<CostSlideRow>({
     joined: true, box: CONTENT_AREA, header, rows: vm.rows, wrap: [0], shares: C25_LAYOUT.shares, dense: true, measure,
     cells: (r) => ({ texts: textsOf(r), bold: r.kind !== 'scheme' }),
     // a continuation page repeats its group's row, as the performance sheet does
     kinds: { isTotal: (r) => r.kind === 'total', isGroupHeader: (r) => r.kind === 'group', groupDepth: () => 0 }, reserve: underStrip(vm.rows),
   });
-  const footnote = clientFootnote(vm.notes, measure).text;
+  const footnote = clientFootnote(vm.notes.map(costNote), measure).text;
   // the expense ratio is the weighted cost again, in % (the owner's brief, row 51): one of the two is enough
-  const kpis = vm.kpis.filter((k) => k.id !== 'pct').map((k) => ({ ...k, text: k.text.replace(/^Rs /, () => '\u20b9') }));
+  const kpis = vm.kpis.filter((k) => k.id !== 'pct');
   const figures: C25Figure[] = kpis.map((k) => ({ page: 1, row: -1, cell: `kpi:${k.id}`, text: k.text }));
   table.pages.forEach((page, p) => {
     const first = p === 0;
     const slide = chromeSlide(pptx, { title: vm.title, page: p + 1, pages: table.pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote });
-    if (first) addKpiStrip(slide, { ...CONTENT_AREA, h: KPI_STRIP_LAYOUT.h }, kpis.map((k) => ({ value: k.text, label: k.label })), C25_NAMES.kpis);
+    if (first) addKpiStrip(slide, { ...CONTENT_AREA, h: KPI_STRIP_LAYOUT.h }, kpis.map((k) => ({ value: k.text, label: k.label })), C25_NAMES.kpis, true);
     addFittedTable(slide, table, { x: CONTENT_AREA.x, y: stripTop(first), name: C25_NAMES.table }, [
       header.map((h) => fittedCell(table, 'header', h)),
       ...page.rows.map((r) => textsOf(r).map((t, c) => fittedCell(table, KIND[r.kind], t, { name: c === 0 }))),

@@ -82,9 +82,16 @@ export function afterPlanScreenVM(after: AfterPlan | null, review: Pick<Review, 
   };
 }
 
-/** W-191: the proposed funds' tables in the deck's forms, the one view-model of slide C-23 and of the workbook's Proposed Funds sheet. */
+/** W-191: the proposed funds' tables of the workbook's Proposed Funds sheet: the deck's sentences, the engine's own groups and columns. */
 export function proposedDeckVM(after: Pick<AfterPlan, 'proposed' | 'proposedPerformance'>, unit: DisplayUnit): ProposedPerfVM {
-  const perf = after.proposedPerformance ? buildPerformanceVM(after.proposedPerformance, 'regular', { deck: true }) : null;
+  return proposedOf(after, unit, { deck: true, asGrouped: true });
+}
+/** CR-0043: the same tables as slide C-23 prints them: the 2Y returns of the debt funds, the headings of the performance sheet. */
+export function proposedSlideVM(after: Pick<AfterPlan, 'proposed' | 'proposedPerformance'>, unit: DisplayUnit): ProposedPerfVM {
+  return proposedOf(after, unit, { deck: true });
+}
+function proposedOf(after: Pick<AfterPlan, 'proposed' | 'proposedPerformance'>, unit: DisplayUnit, form: { deck: true; asGrouped?: true }): ProposedPerfVM {
+  const perf = after.proposedPerformance ? buildPerformanceVM(after.proposedPerformance, 'regular', form) : null;
   return proposedPerfVM(after.proposed, perf, after.proposedPerformance, unit);
 }
 
@@ -103,7 +110,7 @@ export function rbDeckVMs(inp: { review: Pick<Review, 'holdings' | 'clients' | '
   const cur = scopeVMs(after.curScope, o);
   const why = after.ltError !== null ? `${POST_FAILED} ${after.ltError}` : after.postScope === null ? POST_NONE : null;
   const miss = missNoteOf(after, unit);
-  const proposed = proposedDeckVM(after, unit);
+  const proposed = proposedSlideVM(after, unit);
   const out: RbDeckVMs = {
     post: { ...post, why }, overlap: postOverlapVM(after, review, unit, inp.overlap.thresholdPct),
     impact: impactVM(cur, post, miss, { cur: after.curScope, post: after.postScope }), proposed, sheet: holdSheetVM(review, after.plan, after.outcome), miss,

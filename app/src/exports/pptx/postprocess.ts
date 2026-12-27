@@ -66,12 +66,20 @@ export type BarLabels = {
 /** CR-0035: a clustered bar or column chart (native-chart.ts): its labels stay as PptxGenJS writes them; its part and workbook are repaired. */
 export type BarRepair = { kind: 'repair'; objectName: string };
 
+/** CR-0043: labels of single points moved off a line or a neighbour (C-04): per series and per point, where the label stands beside its point
+ * and how far it is moved from there, as shares of the chart's width and height; null leaves the label where the chart puts it. */
+export type MovedLabel = { position?: 't' | 'b'; offset?: { x: number; y: number } };
+export type PointLabels = { kind: 'points'; objectName: string; series: ReadonlyArray<ReadonlyArray<MovedLabel | null>> };
+
 /** The name ending of a KPI strip (native-chart.ts, blocks): the one table whose cells keep their two paragraphs. */
 export const KPI_STRIP = 'kpi strip';
+/** CR-0043: the tables whose cells keep their lines too: Portfolio Actions (a holding over its product, a proposed fund to a line) and
+ * the AI Analyst's (a fund over its plans, a holding over its action). */
+export const LINED_TABLES: readonly string[] = ['C-27 table', 'C-40 table'];
 
 export type PostprocessSpec = {
   now: string;
-  charts: ReadonlyArray<ChartLabels | BarLabels | BarRepair>;
+  charts: ReadonlyArray<ChartLabels | BarLabels | BarRepair | PointLabels>;
   /**
    * W-109b (D7, the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the review mode
    * the deck was made in. Written into docProps/core.xml as `cp:category`, the screen's own label (MODE_LABEL), and nowhere
@@ -110,10 +118,10 @@ export function oneParagraphProperties(xml: string): string {
 
 /**
  * Joins the paragraphs of each table cell into one: the first one's properties, every run, the last end mark. A KPI strip keeps
- * its cells' two paragraphs (the figure, then its label).
+ * its cells' two paragraphs (the figure, then its label), and the tables of LINED_TABLES their lines.
  */
 export function oneParagraphPerCell(xml: string): string {
-  const strip = new RegExp(`<p:cNvPr\\b[^>]*\\bname="[^"]*${KPI_STRIP}"`);
+  const strip = new RegExp(`<p:cNvPr\\b[^>]*\\bname="(?:[^"]*${KPI_STRIP}|${LINED_TABLES.join('|')})"`);
   return xml.split(/(<p:graphicFrame>[\s\S]*?<\/p:graphicFrame>)/).map((part) => (strip.test(part) && part.startsWith('<p:graphicFrame>') ? part : joinCells(part))).join('');
 }
 
@@ -310,6 +318,27 @@ export function rewriteBarLabels(chartXml: string, spec: BarLabels): string {
   const lastSer = out.lastIndexOf('</c:ser>') + '</c:ser>'.length;
   const tail = out.slice(lastSer).replace(/<c:dLbls>[\s\S]*?<\/c:dLbls>/, () => `<c:dLbls>${barLabelDefaults(spec)}</c:dLbls>`);
   return dropStrayAxes(chartXml.slice(0, start) + out.slice(0, lastSer) + tail + chartXml.slice(end));
+}
+
+/** CR-0043: gives single points of a chart part their own label place; the label's text, number format and font stay the series' own. */
+export function movePointLabels(chartXml: string, spec: PointLabels): string {
+  let k = 0;
+  const out = chartXml.replace(/<c:ser>[\s\S]*?<\/c:ser>/g, (ser) => {
+    const points = spec.series[k++];
+    const block = /<c:dLbls>([\s\S]*?)<\/c:dLbls>/.exec(ser);
+    const count = /<c:val>[\s\S]*?<c:ptCount val="(\d+)"\/>/.exec(ser);
+    if (!points || !block || !count || Number(count[1]) !== points.length) throw new Error(`${spec.objectName}: the labels do not match series ${k}`);
+    const own = (block[1] as string).replace(/<c:showLeaderLines[^>]*\/>/, () => '');
+    const moved = points.map((p, idx) => {
+      if (p === null) return '';
+      const layout = p.offset ? `<c:layout><c:manualLayout><c:x val="${p.offset.x}"/><c:y val="${p.offset.y}"/></c:manualLayout></c:layout>` : '';
+      const rest = p.position === undefined ? own : own.replace(/<c:dLblPos val="[^"]*"\/>/, () => '').replace('<c:showLegendKey', () => `<c:dLblPos val="${p.position}"/><c:showLegendKey`);
+      return `<c:dLbl><c:idx val="${idx}"/>${layout}${rest}</c:dLbl>`;
+    });
+    return ser.replace('<c:dLbls>', () => `<c:dLbls>${moved.join('')}`);
+  });
+  if (k !== spec.series.length) throw new Error(`${spec.objectName}: ${k} series for ${spec.series.length} label sets`);
+  return out;
 }
 
 /** Puts the data points of a bar series before its labels, their place in CT_BarSer (PptxGenJS writes them after). */
@@ -509,7 +538,8 @@ export async function postprocessDeck(bytes: Uint8Array, spec: PostprocessSpec, 
         } else if ('kind' in labels && labels.kind === 'repair') {
           replaced.set(part, everyCategoryLabel(pointsBeforeLabels(dropStrayAxes(xml))));
           barParts.add(part);
-        } else replaced.set(part, rewritePieLabels(xml, labels as ChartLabels));
+        } else if ('kind' in labels && labels.kind === 'points') replaced.set(part, movePointLabels(xml, labels));
+        else replaced.set(part, rewritePieLabels(xml, labels as ChartLabels));
         done.add(objectName);
       }
     }

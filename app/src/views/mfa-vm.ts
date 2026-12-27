@@ -172,10 +172,10 @@ function c18Of(r: Extract<MfaResult, { present: true }>, unit: ReturnType<typeof
     title: 'Mutual fund analysis: equity portfolio overview',
     kpis: [
       { id: 'cmv', label: 'Total Equity MF CMV', text: unit.m(tot) },
-      { id: 'funds', label: 'Total MF Funds', text: String(r.funds) },
+      { id: 'funds', label: 'Total Equity Funds', text: String(r.funds) },
       { id: 'categories', label: 'SEBI Categories', text: String(r.categories.length) },
     ],
-    cols: ['Category', '# Funds', `CMV (${unit.lab})`, '% of MF Book'],
+    cols: ['Category', '# Funds', `CMV (${unit.lab})`, 'Share of Equity Funds'],
     rows,
     total: ['Total', String(r.funds), unit.m(tot), '100.00%'],
     // in the review's unit, as the table beside it (the live chart is in Crore whatever the unit, so a small book reads 0.00);
