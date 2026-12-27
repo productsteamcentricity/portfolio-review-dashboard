@@ -385,10 +385,13 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // compared part by part on the deck-scan families; the figures are main's and no section 4 (vm) digest moves.
 /** CR-0039 added ReturnsScopeVM.notRankedText and laggardsNotRankedText, the slide's sentences, to the view-model; the digests are of what was there before it. */
 const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedText' || k === 'laggardsNotRankedText' ? undefined : v);
+// CR-0043 (W-267, the rebalancing views and the layout follow-ups): re-pinned from the printed values. The decks move by the layout and words
+// of the slides CR-0043 lists; the workbooks by the Audit Log line that carries the deck's size and digest. On the four deck books, compared
+// cell by cell with main d95c44eb, no figure changes value or goes; the added ones are 2Y returns. No section 4 (vm) digest moves.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '2d34e2f8c5badcbd5feb3a850252aa5d2136ba8167f8dfbad0773d6ec7c7daa4', book: 'fed8b4d39c27d75d2c8d23364ba95e128b651b172838b6d37d0df955a11af5bc', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
+  Z2: { deck: 'f1fbc49fff4755ac3b2aaabc7aff5f6e5e1b43784fc76d2a5317e2a729706471', book: '545473be8d38bd780a071c0f4b0c9d172943697f0f43c57784b0a200af561b7b', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
   // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
-  ZULU: { deck: '34aebd8d65e04ce0ed807c247b99d7b780e13a752b04b13da2d16ca90a46edc3', book: 'acde45d035db04e352ee2c8433b982f1ff155c20af65c1106d73524f66435a33', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
+  ZULU: { deck: '2500dfe2c16a68f69deee32558413f5227baa582d98584dbf886791942ea02d9', book: '3c32fcb69544204d045c7ccfb47ff7e79d518df04e5d5385d4e2248d14f3f531', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {
