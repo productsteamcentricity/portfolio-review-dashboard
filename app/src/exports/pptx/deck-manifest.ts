@@ -15,7 +15,7 @@
 // which buildDeckManifest reads. SECTIONS and the two files above stay as they are for a change of order: they are also in the
 // current dashboard's insights bundle (scripts/build-insights-legacy.mjs --check).
 
-import { CLIENT_PLAN, TOGGLES, IN_NO_DECK, WITH_REBALANCING_ONLY } from './client-plan.ts';
+import { CLIENT_PLAN, DECK_ONLY, IN_NO_DECK, TOGGLES, WITH_REBALANCING_ONLY } from './client-plan.ts';
 import { NOT_BUILT_SLIDES, RENDERED_COMPONENTS, SLIDE_MANIFEST, type SlideManifest } from './manifest.ts';
 
 export type DeckMode = 'RO' | 'RB';
@@ -140,7 +140,7 @@ export function planDriftRefusal(m: SlideManifest): string | null {
 
 /** Where the client deck's order (client-plan.ts) and the catalogue disagree: every slide but those in no deck has one place in the order. */
 export function clientPlanDrift(plan: typeof CLIENT_PLAN): string[] {
-  const known = SECTIONS.flatMap((s) => s.slides.map((x) => x.id));
+  const known = [...SECTIONS.flatMap((s) => s.slides), ...DECK_ONLY].map((x) => x.id);
   const placed = plan.flatMap((s) => s.slides);
   return [
     ...plan.filter((s) => !SECTIONS.some((x) => x.id === s.id)).map((s) => `section ${s.id} is not in the deck plan`),
@@ -151,7 +151,7 @@ export function clientPlanDrift(plan: typeof CLIENT_PLAN): string[] {
 
 /** The sections of the client deck: the catalogue's rules and slides in the order and under the titles of client-plan.ts. */
 function clientSections(mode: DeckMode): SectionDef[] {
-  const slideOf = new Map(SECTIONS.flatMap((s) => s.slides.map((x) => [x.id, x] as const)));
+  const slideOf = new Map([...SECTIONS.flatMap((s) => s.slides), ...DECK_ONLY].map((x) => [x.id, x as SlideDef] as const));
   return CLIENT_PLAN.map(({ id, title, slides }) => ({
     ...(SECTIONS.find((s) => s.id === id) as SectionDef), title,
     slides: slides.filter((x) => mode === 'RB' || !WITH_REBALANCING_ONLY.includes(x)).map((x) => slideOf.get(x) as SlideDef),

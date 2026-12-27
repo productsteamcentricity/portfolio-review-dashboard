@@ -14,6 +14,7 @@ import { acknowledgeAllCatalogue } from './catalogue-ack.ts';
 import { FILE_BLOCK_TEXT, fixtureById, NODE_BUILD, nodeWiring, type NodeWiring } from './node-wiring.ts';
 import { pageLogos } from './two-families.ts';
 import type { ScreenerPort } from '../../app/src/ui/wiring.ts';
+import { addRowInput, worksheetVM } from '../../app/src/views/worksheet-vm.ts';
 import { planned } from './rebalancing-plan.ts';
 import { tickEverySlide } from './every-slide.ts';
 import { slideInventory, type SlideInventory } from './slide-inventory.ts';
@@ -46,11 +47,13 @@ export type BookDeck = { book: DeckBook; bytes: Uint8Array; inv: SlideInventory;
 
 const wiringOf = (channel: 'preview' | 'release'): NodeWiring => nodeWiring({ ...NODE_BUILD, channel } as typeof NODE_BUILD);
 
-type DeckOpts = { channel?: 'preview' | 'release'; download?: DeckDownload; toggles?: boolean; /** The name typed for the cover (CR-0037); none by default. */ name?: string; /** The risk profile chosen; none by default. */ profile?: number; /** As storeOf. */ screener?: ScreenerPort; blocks?: boolean; /** The adviser's plan, made in the store: the deck is the With Rebalancing one. */ rebalance?: (store: Store) => void };
+type DeckOpts = { channel?: 'preview' | 'release'; download?: DeckDownload; toggles?: boolean; /** The name typed for the cover (CR-0037); none by default. */ name?: string; /** The risk profile chosen; none by default. */ profile?: number; /** As storeOf. */ screener?: ScreenerPort; blocks?: boolean; /** The adviser's plan, made in the store: the deck is the With Rebalancing one. */ rebalance?: (store: Store) => void; /** The scope picked (a client's or an adviser's key); the family by default. */ scope?: string; /** What the analyst does last before the download. */ after?: (store: Store) => void };
 async function deckOfStore(book: DeckBook, store: Store, w: NodeWiring, opts: DeckOpts): Promise<BookDeck> {
   if (opts.name) store.dispatch({ type: 'deck-name-typed', name: opts.name });
   if (opts.profile !== undefined) store.dispatch({ type: 'ips-profile', profile: opts.profile });
+  if (opts.scope) store.dispatch({ type: 'scope-picked', key: opts.scope });
   if (opts.toggles) tickEverySlide(store);
+  opts.after?.(store);
   const out = await store.exportFrameDeck(opts.download ?? { kind: 'full' });
   if (out.kind !== 'deck') throw new Error(`${book.id}: no deck (${JSON.stringify(out)})`);
   const bytes = w.last.pptx!.bytes;
@@ -77,4 +80,12 @@ export function rebalancingDeck(opts: DeckOpts = {}): Promise<BookDeck> {
   const store = planned(w);
   store.dispatch({ type: 'review-mode', mode: 'RB' });
   return deckOfStore({ id: 'rebalancing', title: 'a family with a rebalancing plan', holdings: store.get().review!.holdings.length, members: 2, distributors: 2, book: [] }, store, w, opts);
+}
+
+/** The least plan: the largest fund stays as it is. With it a deck of any book can be the With Rebalancing one, the AI Analyst's draft in it. */
+export function keepOne(store: Store): void {
+  const vm = worksheetVM(store.get(), { status: store.scenarioStatus(), list: store.fundList() });
+  if (vm.kind !== 'review') throw new Error('no review');
+  const e = vm.entries[0]!;
+  store.dispatch({ type: 'plan-row-add', row: addRowInput(e, e.clients[0]!.client as string, 'Retain', null)! });
 }

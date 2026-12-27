@@ -1132,7 +1132,7 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     assert.equal(e.reason, R_C11_NONE);
     // W-177: the post-rebalancing variants are built; without a plan in the inputs they are unavailable with the reason.
     const rb = deckPlanOf({ ...inputs, mode: 'RB' }).picker.groups.flatMap((g) => g.entries);
-    for (const id of ['C-15:post', 'C-16:post', 'C-17:post']) assert.equal(rb.find((x) => x.id === id)!.reason, R_RB_NONE, id);
+    for (const id of ['C-07:post', 'C-15:post', 'C-16:post', 'C-17:post']) assert.equal(rb.find((x) => x.id === id)!.reason, R_RB_NONE, id);
     assert.equal(REASON_NOT_BUILT, 'Not built yet in this version');
   });
 });

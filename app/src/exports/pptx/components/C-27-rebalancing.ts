@@ -125,19 +125,25 @@ export const C27_LAYOUT = {
 const twoDp = (text: string): string => (/^-?\d+\.\d{3,}$/.test(text) ? Number(text).toFixed(2) : text);
 
 export type ProposalVM = Extract<WorksheetVM, { kind: 'review' }>;
-/** A row of the slide; `exit`: the whole holding is sold. */
+/** A row of the slide; `exit`: nothing of the holding is left after the plan. */
 export type ActionRow = { key: string; cells: string[]; exit: boolean; total: boolean; /** Each proposed fund with its amount, in the order of the cells' lines. */ funds: Array<[name: string, amount: string]> };
 
-/** The rows of the proposal slide, from the worksheet's own rows and strip (the screen's view-model). */
-export function c27Rows(vm: ProposalVM): ActionRow[] {
+/** The rows of the proposal slide, from the worksheet's own rows and strip (the screen's view-model). `sold`: the holdings of which nothing
+ * is left after the plan (soldWhole), so that a row is tinted as C-22 tints it, whatever its action is called; absent: the exits. */
+export function c27Rows(vm: ProposalVM, sold?: ReadonlySet<HoldingId>): ActionRow[] {
   const none = DECK_EMPTY.none;
+  const planRow = new Map(vm.plan.rows.map((r) => [r.id as string, r]));
+  const gone = (rowId: string, action: string): boolean => {
+    const r = planRow.get(rowId);
+    return sold && r ? (r.action === 'Exit' || r.action === 'Partial Rebalance') && r.holdingIds.length > 0 && r.holdingIds.every((id) => sold.has(id)) : action === 'Exit';
+  };
   const rows: ActionRow[] = vm.rows.map((r) => {
     const sub = [r.asset, r.product, r.category].filter((x) => x !== '').join(' \u00b7 ');
     const amount = twoDp(r.amount.kind === 'exit' ? r.amount.text : r.amount.kind === 'qty' ? r.amount.amount : r.amount.kind === 'add' ? r.amount.amount : '');
     const pct = r.amount.kind === 'exit' ? `${r.amount.pct}%` : r.amount.kind === 'qty' && r.amount.pct !== '' ? `${r.amount.pct}%` : none;
     const funds = (r.dests ?? []).map((d): [string, string] => [deckText(d.name), deckText(`${twoDp(d.cell.amount)} / ${d.cell.pct === '' ? none : `${d.cell.pct}%`}`)]);
     return {
-      key: r.key, exit: r.action === 'Exit', total: false, funds,
+      key: r.key, exit: gone(r.rowId, r.action), total: false, funds,
       cells: [
         r.clientText || none,
         sub ? `${r.name}\n${sub}` : r.name,
@@ -163,9 +169,9 @@ export const soldWhole = (outcome: Pick<AppliedOutcome, 'changes'>): Set<Holding
 
 export const C27_EXIT_NOTE = 'Shaded: the whole holding is sold.';
 export const C27_TAX_NOTE = 'Tax and exit load: not assessed.';
-export function c27Lead(vm: ProposalVM, asOnText: string | null): string[] {
+export function c27Lead(vm: ProposalVM, asOnText: string | null, sold?: ReadonlySet<HoldingId>): string[] {
   return [
-    ...(asOnText ? [`Holdings as on ${asOnText}.`] : []), ...(vm.rows.some((r) => r.action === 'Exit') ? [C27_EXIT_NOTE] : []), C27_TAX_NOTE,
+    ...(asOnText ? [`Holdings as on ${asOnText}.`] : []), ...(c27Rows(vm, sold).some((r) => r.exit) ? [C27_EXIT_NOTE] : []), C27_TAX_NOTE,
     ...(vm.line ? [vm.line] : []), WS.adviser, `${WS.w3}; ${WS.w8}`,
   ];
 }
@@ -181,11 +187,11 @@ function fundHeights(table: FitTable<ActionRow>, r: ActionRow, h: number, measur
 }
 
 export type C27Result = { pages: number; figures: WideFigure[]; footnote: string; charts: [] };
-export function renderC27(pptx: PptxPresentation, vm: ProposalVM, opts: { asOnText: string | null; logo: Logo | null; measure: Measure; previewMarker: string | null }): C27Result {
+export function renderC27(pptx: PptxPresentation, vm: ProposalVM, opts: { asOnText: string | null; logo: Logo | null; measure: Measure; previewMarker: string | null; sold?: ReadonlySet<HoldingId> }): C27Result {
   const { measure } = opts;
   const L = C27_LAYOUT;
   const header = c27Heads(vm).map(xmlSafe);
-  const all = proseCopy(c27Rows(vm));
+  const all = proseCopy(c27Rows(vm, opts.sold));
   const last = header.length - 1;
   const cutAt = (t: string, n: number): string => (t.length <= n ? t : `${t.slice(0, n).replace(/\s+\S*$/, () => '')}...`);
   // a rationale column of short words or none leaves its room to the names
@@ -201,7 +207,7 @@ export function renderC27(pptx: PptxPresentation, vm: ProposalVM, opts: { asOnTe
     if (table.fits) break;
     table = fitted(all.map((r) => ({ ...r, cells: r.cells.map((t, c) => (c === last ? cutAt(t, n) : t)) })));
   }
-  const footnote = clientFootnote(proseCopy(c27Lead(vm, opts.asOnText)), measure).text;
+  const footnote = clientFootnote(proseCopy(c27Lead(vm, opts.asOnText, opts.sold)), measure).text;
   const figures: WideFigure[] = [];
   table.pages.forEach((page, p) => {
     const slide = chromeSlide(pptx, { title: C27_TITLE, page: p + 1, pages: table.pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote });
@@ -223,10 +229,10 @@ export function renderC27(pptx: PptxPresentation, vm: ProposalVM, opts: { asOnTe
   return { pages: table.pages.length, figures, footnote, charts: [] };
 }
 
-export function c27Renderer(vm: ProposalVM, asOnText: string | null, measure: Measure): ContentRenderer {
+export function c27Renderer(vm: ProposalVM, asOnText: string | null, measure: Measure, sold?: ReadonlySet<HoldingId>): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C27_ID) throw new Error(`the C-27 renderer cannot draw ${slide.id}`);
-    const r = renderC27(pptx, vm, { asOnText, logo: ctx.logo, measure, previewMarker: ctx.previewMarker });
+    const r = renderC27(pptx, vm, { asOnText, logo: ctx.logo, measure, previewMarker: ctx.previewMarker, ...(sold ? { sold } : {}) });
     return { pages: r.pages, charts: r.charts };
   };
 }

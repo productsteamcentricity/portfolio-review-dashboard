@@ -10,8 +10,9 @@ import { rebalancingDeck } from '../helpers/deck-books-run.ts';
 import { observationFaults, page1Faults, variedBook, variedDeck, variedStore } from '../helpers/varied-books.ts';
 
 describe('the observations of a spread of synthetic books', () => {
+  // CR-0047: the Review Snapshot (Proposed) is one more in each; C-46 and C-47 (two slides) are out of the default one
   test('the rebalancing deck, the first deck of the process: with its cost data, by default and with every tick', async () => {
-    for (const [toggles, slides] of [[false, 44], [true, 57]] as const) {
+    for (const [toggles, slides] of [[false, 42], [true, 58]] as const) {
       const d = await rebalancingDeck({ channel: 'release', toggles });
       assert.equal(d.inv.slides.length, slides);
       const f = observationFaults(d);

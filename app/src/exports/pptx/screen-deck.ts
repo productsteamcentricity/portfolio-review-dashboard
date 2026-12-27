@@ -49,7 +49,7 @@ import { DEFAULT_FAMILY_LABEL } from '../../views/labels.ts';
 import { c18Renderer } from './components/C-18-mf-overview.ts'; // W-181
 import { c19Renderer } from './components/C-19-mf-analysis.ts';
 import { deckMfaVM } from '../../views/deck-picker-vm.ts';
-import { C07_ID, renderSnapshot } from './components/C-07-snapshot.ts'; // CR-0041
+import { C07_ID, C07_POST_ID, renderSnapshot } from './components/C-07-snapshot.ts'; // CR-0041
 import { deckWords, withoutRepeats } from '../../commentary/observations.ts';
 import { snapshotFacts } from '../../commentary/snapshot.ts';
 import { slideUnit } from './deck-format.ts';
@@ -61,7 +61,7 @@ import { negativeMfSentence } from './deck-reasons.ts';
 import type { Holding } from '../../model/holding.ts';
 import { displayText } from './components/C-21-holdings-sheet.ts';
 import { unitName, type CellDisplay } from '../../views/format.ts';
-import type { AmcVM } from '../../views/overlap-vm.ts';
+import type { AmcVM, OverlapVM } from '../../views/overlap-vm.ts';
 import type { Measure } from './measure.ts';
 import { RULES } from '../../observations/rules/index.ts';
 import { debtVM, equityVM, type LookthroughViewOptions } from '../../views/lookthrough.ts';
@@ -81,11 +81,14 @@ import { c40Renderer } from './components/C-40-ai-analyst.ts'; // W-178
 import type { PostVariant } from './components/C-15-analytics-equity.ts';
 import { rbDeckVMs, type RbDeckVMs } from '../../views/rebalancing-after-screen.ts';
 import { RB, type AfterPlan, type ProposedPerfVM } from '../../views/rebalancing-after.ts';
-import { overlapInsight } from '../../views/insights.ts';
+import { highestPair, overlapInsight } from '../../views/insights.ts';
 import { deckAmcInsight, deckAssetInsight, deckEquityInsight } from '../../commentary/insight-lines.ts'; // W-187 item 3; CR-0041
 // CR-0020 (W-202): the two CIO pages
 import { observationBullets } from '../../commentary/slide.ts'; // CR-0041
-import { regularGaps, saidOf } from '../../commentary/page1.ts';
+import { deckRun, regularGaps, saidOf } from '../../commentary/page1.ts';
+import { adviserPlan, analystPlan, LEFT_ALONE, movesOf, ONE_STAYS, type PlanOnDeck, type Target } from '../../commentary/plan.ts'; // CR-0047
+import { proposedFacts, type Side } from '../../commentary/snapshot-proposed.ts';
+import { fundName } from '../../insights/language/format.ts';
 import { deckQuality, inDeckUnit } from '../../commentary/fund-quality.ts';
 import { PART_KNOWN } from '../../commentary/snapshot.ts';
 import { c44Renderer } from './components/C-44-portfolio-observations.ts';
@@ -99,6 +102,22 @@ import { cioStage3PageVM, s3DeckPage } from '../../views/cio-stage3-vm.ts';
 
 /** CR-0043: the current slide's line, said of the portfolio after the plan (it opens with a sector's name). */
 const afterThePlan = (t: string | null): string | null => (t === null ? null : `After the plan, ${t}`);
+/** CR-0047: the plans the slides of a deck show: the adviser's (C-27, C-28, C-29) and the AI Analyst's draft (C-40). */
+export function deckPlans(inp: Pick<DeckInputs, 'scenario' | 'review'>, ids: readonly string[]): PlanOnDeck[] {
+  const after = inp.scenario?.after, P = inp.scenario?.aiAnalyst;
+  const held = new Set<string>(inp.review.holdings.map((h) => h.id));
+  return [
+    ...(after && ['C-27', 'C-28', 'C-29'].some((id) => ids.includes(id))
+      ? [adviserPlan(after.plan.rows, [...held], (after.postScope?.amc.houses ?? []).filter((h) => h.holdingIds.some((id) => !held.has(id))).flatMap((h) => [h.key, h.name]), soldWhole(after.outcome))] : []),
+    ...(P && ids.includes('C-40') ? [analystPlan(P.recs)] : []),
+  ];
+}
+/** The mutual funds of a scope's fund-house figures, each scheme once, whatever its plan. */
+const fundsOf = (x: ScopeLookthrough | null, holdings: readonly Holding[]): number | null => {
+  if (!x) return null;
+  const ids = new Set<string>([...x.amc.houses.flatMap((h) => h.holdingIds), ...(x.amc.notGiven?.holdingIds ?? [])]);
+  return new Set(holdings.filter((h) => ids.has(h.id)).map((h) => fundName(h.instrumentName).toLowerCase())).size;
+};
 /** W-177: the post variant of an analytics slide (the live `postan` titles and sub-line, with the live rbMissNote). */
 const postOf = (title: string, lead: string, miss: string): PostVariant => ({ title, lead: [miss ? `${lead} ${miss}` : lead] });
 /** W-177: C-23's tables with the money proposed in each fund and the funds with no table (live renderProposedPerf), as the live
@@ -243,10 +262,42 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
   };
   // CR-0043: this deck shows the adviser's plan, so the slides beside it speak of it
   const showsPlan = !!inp.scenario?.after && ['C-27', 'C-28', 'C-29'].some((id) => ids.includes(id));
+  // CR-0047: no sentence of the deck advises against a plan it shows
+  const plans = deckPlans(inp, ids);
+  const everyPlan = (agrees: typeof LEFT_ALONE, targets: readonly Target[]): boolean => plans.every((p) => { const m = movesOf(p, targets); return m.ms.length === 0 || agrees(m.ms, m.at); });
+  /** The funds the current Overlap Matrix slide shows. */
+  const pairsNow = (x: ScopeLookthrough | null): OverlapVM | null => {
+    const sel = x && x.overlap.unavailable === null ? tickedFunds(x.overlap, inp.overlap.selected) : [];
+    return x && sel.length >= 2
+      ? c17Shown(buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: sel, thresholdPct: inp.overlap.thresholdPct }), holdings: inp.review.holdings, unit: inp.review.displayUnit }), c17Capacity(cambria)).vm
+      : null;
+  };
+  const amcOf = (x: ScopeLookthrough | null, holdings: readonly Holding[]): AmcVM | null =>
+    (x && (x.amc.houses.length > 0 || x.amc.notGiven !== null) ? buildAmcVM({ amc: x.amc, holdings, unit: inp.review.displayUnit }) : null);
+  /** CR-0047: the Review Snapshot (Proposed): the figures of the current slides and of the proposed ones, side by side. */
+  const proposedSnapshot = (pptx: Parameters<ContentRenderer>[0], ctx: Parameters<ContentRenderer>[2]): ReturnType<ContentRenderer> => {
+    const { a, v } = rb(C07_POST_ID);
+    const x = deckLookthroughOf(inp, plan.scope.key);
+    const opts = screenLookthroughOptions(inp);
+    const now: Side = { assets: inp.review.assets, equity: x ? equityVM(x, opts) : null, whole: x?.equity ?? null, debt: x ? debtVM(x, opts) : null, amc: amcOf(x, inp.review.holdings), overlap: pairsNow(x), funds: fundsOf(x, inp.review.holdings) };
+    const after: Side = { assets: a.assets, equity: v.post.equity, whole: a.postScope?.equity ?? null, debt: v.post.debt, amc: amcOf(a.postScope, a.outcome.after), overlap: v.overlap ? c17Shown(v.overlap, c17Capacity(cambria)).vm : null, funds: fundsOf(a.postScope, a.outcome.after) };
+    const t = a.outcome.totals;
+    const facts = proposedFacts({ unit: slideUnit([t.portfolio / 1e9, t.portfolioAfter / 1e9]), totals: t, now, after });
+    const partial = [now.equity, after.equity].some((e) => e !== null && e.topTen.figure.display.marker !== null) && facts.some((f) => ['caps', 'sectors', 'stocks'].includes(f.id));
+    const r = renderSnapshot(pptx, facts, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, post: true, footnote: [
+      RB.postSub, asOnText ? `Portfolio as on ${asOnText}.` : null, partial ? PART_KNOWN : null, v.miss || null, uploadSentence(cioUpload(), ['holding', 'holdings']),
+    ] });
+    return { pages: r.pages, charts: r.charts };
+  };
+  /** Whether each plan of the deck keeps one of the closest pair and exits the other, as the matrix's line then advises. */
+  const pairOne = (o: ScopeLookthrough['overlap'], vm: Parameters<typeof overlapInsight>[0]): boolean => {
+    const top = highestPair(vm);
+    return top === null || everyPlan(ONE_STAYS, [top.a, top.b].map((label) => ({ label, ids: o.funds.find((f) => f.label === label)?.holdingIds ?? [] })));
+  };
   return {
     // W-176: section 7's Taxation slides, at the deck's scope (store.ts taxOfDeck)
     ...taxRenderers(inp.tax ?? { kind: 'none', text: 'No Taxation figures: section 7 has none for this review' }, cambria, scopeLabel),
-    'C-27': (pptx, slide, ctx) => c27Renderer(rb('C-27').a.worksheet, asOnText, cambria)(pptx, slide, ctx),
+    'C-27': (pptx, slide, ctx) => c27Renderer(rb('C-27').a.worksheet, asOnText, cambria, soldWhole(rb('C-27').a.outcome))(pptx, slide, ctx),
     'C-28': (pptx, slide, ctx) => c28Renderer(rb('C-28').v.sheet, cambria)(pptx, slide, ctx),
     'C-29': (pptx, slide, ctx) => c29Renderer(rb('C-29').v.impact, cambria)(pptx, slide, ctx),
     'C-23': (pptx, slide, ctx) => c23Renderer(c23VM(rb('C-23').v.proposed), cambria)(pptx, slide, ctx),
@@ -318,7 +369,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const x = lt('C-17');
       const selection = selectOverlap(x.overlap, { selected: tickedFunds(x.overlap, inp.overlap.selected), thresholdPct: inp.overlap.thresholdPct });
       const vm = buildOverlapVM({ result: x.overlap, selection, holdings: inp.review.holdings, unit: inp.review.displayUnit });
-      return c17Renderer(vm, scopeLabel, cambria, overlapUploadItems(x.overlap), undefined, overlapInsight(vm, inp.mode))(pptx, slide, ctx);
+      return c17Renderer(vm, scopeLabel, cambria, overlapUploadItems(x.overlap), undefined, overlapInsight(vm, pairOne(x.overlap, vm) ? inp.mode : 'RO'))(pptx, slide, ctx);
     },
     'C-13': (pptx, slide, ctx) => {
       const o = observations('C-13');
@@ -336,15 +387,12 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     },
     // CR-0041: the facts of the review, each figure from the view-model of its own slide for THIS scope
     'C-07': (pptx, slide, ctx) => {
+      if (slide.id === C07_POST_ID) return proposedSnapshot(pptx, ctx);
       if (slide.id !== C07_ID) throw new Error(`the C-07 renderer cannot draw ${slide.id}`);
       const x = deckLookthroughOf(inp, plan.scope.key);
       const client = plan.scope.kind === 'client'
         ? buildHoldingsVM(inp.review, { returns: inp.irrReturns, deck: true }).clients.find((c) => plan.scope.clientIds.includes(c.key)) ?? null : null;
-      const sel = x && x.overlap.unavailable === null ? tickedFunds(x.overlap, inp.overlap.selected) : [];
-      const overlap = x && sel.length >= 2
-        ? c17Shown(buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: sel, thresholdPct: inp.overlap.thresholdPct }), holdings: inp.review.holdings, unit: inp.review.displayUnit }), c17Capacity(cambria)).vm
-        : null;
-      const amc = x && (x.amc.houses.length > 0 || x.amc.notGiven !== null) ? buildAmcVM({ amc: x.amc, holdings: inp.review.holdings, unit: inp.review.displayUnit }) : null;
+      const overlap = pairsNow(x), amc = amcOf(x, inp.review.holdings);
       const eq = x ? equityVM(x, screenLookthroughOptions(inp)) : null;
       const cmv = overview.kpis.find((k) => k.id === 'cmv')?.figure.value;
       const facts = snapshotFacts({
@@ -361,10 +409,10 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     },
     // CR-0020 (D239): Portfolio Observations, the ticked parts as the analyst left them (views/cio-pages-vm.ts)
     'C-44': (pptx, slide, ctx) => {
-      const r = cioRun('C-44');
+      const r = deckRun(cioRun('C-44'), plans) as ReturnType<typeof cioRun>; // CR-0047: in the words of this deck
       const vm = cioPage1VM(r, inp.cio!.state);
       if (!vm) throw new Error('C-44: the engine wrote no page 1 for this portfolio');
-      const page = observationBullets(vm, (t) => lintText([{ text: t, context: 'text' }]).length === 0, new Set(ids), saidOf(inp.cio!.run)); // CR-0041
+      const page = observationBullets(vm, (t) => lintText([{ text: t, context: 'text' }]).length === 0, new Set(ids), saidOf(r)); // CR-0041
       // the coverage of the equity its sentences read (the sectors, the companies): the Snapshot's note
       const x44 = deckLookthroughOf(inp, plan.scope.key);
       const eq44 = x44 ? equityVM(x44, screenLookthroughOptions(inp)) : null;
@@ -410,7 +458,9 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     'C-11': (pptx, slide, ctx) => {
       const amc = lt('C-11').amc;
       const vm = buildAmcVM({ amc, holdings: inp.review.holdings, unit: inp.review.displayUnit });
-      return c11Renderer(vm, scopeLabel, asOnText, cambria, deckAmcInsight(amc, vm, inp.mode))(pptx, slide, ctx);
+      // the line on new money for other houses stands only beside a plan that leaves the houses above the cap as they are
+      const above = amc.houses.filter((h) => vm.rows.some((r) => r.key === `amc.house.${h.key}` && r.capStatus === 'above')).map((h): Target => ({ label: h.name, ids: h.holdingIds, houses: [h.key, h.name] }));
+      return c11Renderer(vm, scopeLabel, asOnText, cambria, deckAmcInsight(amc, vm, everyPlan(LEFT_ALONE, above) ? inp.mode : 'RO'))(pptx, slide, ctx);
     },
   };
 }

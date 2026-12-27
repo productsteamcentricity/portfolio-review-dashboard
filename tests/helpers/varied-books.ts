@@ -12,7 +12,7 @@ import { saidOf } from '../../app/src/commentary/page1.ts';
 import { tidy } from '../../app/src/commentary/observations.ts';
 import { leadOf, refusal } from '../../app/src/commentary/say.ts';
 import type { ScreenerPort } from '../../app/src/ui/wiring.ts';
-import { adviceFaults, claimFaults, commentaryOf, ctxOf, limitFaults, namesOf, planOf, repeatFaults } from './commentary-checks.ts';
+import { adviceFaults, claimFaults, commentaryOf, ctxOf, deckFigureFaults, limitFaults, namesOf, planOf, repeatFaults } from './commentary-checks.ts';
 import { deckOfBook, storeOf, type BookDeck } from './deck-books-run.ts';
 import { liveRanksPack, packPort } from './ai-analyst.ts';
 import { nodeWiring } from './node-wiring.ts';
@@ -87,11 +87,12 @@ export function observationFaults(d: BookDeck): { bullets: number; bad: string[]
   const p = page1Faults(d.store), c = ctxOf(d), all = commentaryOf(d), names = namesOf(c);
   const own = all.filter((t) => t.at === 'C-44'), leads = own.map((t) => leadOf(t.text).lead);
   // a whole portfolio in equity is 100.00% of one thing and of another
-  const twice = repeatFaults(all, names.all).filter((t) => /\bC-44\b/.test(t) && !t.startsWith('100.0'));
+  // the proposed Snapshot sets the figures now beside the ones after the plan: said again on purpose
+  const twice = repeatFaults(all.filter((t) => t.at !== 'C-07:post'), names.all).filter((t) => /\bC-44\b/.test(t) && !t.startsWith('100.0'));
   return {
     bullets: own.length,
     bad: [
-      ...p.bad, ...own.flatMap((t) => limitFaults(t.text, c)), ...claimFaults(own, c),
+      ...p.bad, ...deckFigureFaults(d, c).bad, ...own.flatMap((t) => limitFaults(t.text, c)), ...claimFaults(own, c),
       ...adviceFaults(all, planOf(d), [...names.funds, ...names.houses], names.houseOf),
       ...leads.filter((l, i) => l === '' || leads.indexOf(l) !== i).map((l) => `opens twice, or with no finding: "${l}"`),
       ...twice.filter((t) => !/\bC-4[68]\b/.test(t)),

@@ -4,6 +4,17 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (W-271, CR-0047, new dashboard's deck only; in review)
+- **Portfolio Observations beside a plan:** where the plan shown in the deck does otherwise with a fund, line or house, the sentence states
+  the finding and what the plan does, in place of its advice. The lines under the titles of C-11 and C-17 follow the same rule.
+- **A fund's standing names its measure:** its category peers or its benchmark, with the periods; the Review Snapshot's funds furthest behind
+  are "on the return since purchase (XIRR)".
+- **New slide "Review Snapshot (Proposed)"** in a With Rebalancing deck with a plan: seven to ten lines, each now and after the plan.
+- **Portfolio Actions (C-27)** tints a holding of which nothing is left after the plan, as the Performance slides do; C-22 says why a heading
+  of index funds alone has no benchmark row.
+- **Fund Quality and Risk, Cost Efficiency, Debt Portfolio, PMS and AIF (C-46 to C-49)** are off by default; a tick puts one in the deck.
+- No calculation changes. Record: [CR-0047](docs/change-requests/CR-0047-deck-followups.md).
+
 ### Changed (W-268, CR-0044, both dashboards; in review)
 - **A fund of funds that holds index funds or ETFs is treated like an index fund** (the owner's ruling of 27 Dec 2026): out of the
   medians that judge active funds, never a laggard, read against its own index or against none. The scheme's name decides: 117 of 203

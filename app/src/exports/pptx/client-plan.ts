@@ -15,7 +15,7 @@ export const CLIENT_PLAN: readonly ClientSection[] = [
   { id: 'opening', title: 'Opening', slides: ['C-01'] },
   { id: 'market-update', title: 'Market Update', slides: ['C-04'] },
   { id: 'portfolio-overview', title: 'Portfolio Update', slides: [
-    'C-07', 'C-08', 'C-09', 'C-18', 'C-10', 'C-11', 'C-12', 'C-45', 'C-24', 'C-19', 'C-20:current', 'C-44', 'C-52', 'C-13', 'C-14',
+    'C-07', 'C-07:post', 'C-08', 'C-09', 'C-18', 'C-10', 'C-11', 'C-12', 'C-45', 'C-24', 'C-19', 'C-20:current', 'C-44', 'C-52', 'C-13', 'C-14',
   ] },
   { id: 'holdings-performance', title: 'Portfolio Holdings & Analytics', slides: [
     'C-21', 'C-51', 'C-15:current', 'C-50', 'C-16:current', 'C-48', 'C-17:current', 'C-46', 'C-49', 'C-42', 'C-43',
@@ -32,10 +32,17 @@ export const CLIENT_PLAN: readonly ClientSection[] = [
 export const TOGGLES: readonly string[] = [
   'C-09', 'C-12', 'C-20:current', 'C-42', 'C-43', 'C-20:proposed', 'C-30', 'C-31', 'C-32', 'C-33', 'C-39', 'C-28', 'C-29', 'C-40', 'C-26',
   'C-34', 'C-35', 'C-36', 'C-37', 'C-38', 'C-25', 'C-41', 'C-24:tree',
+  'C-46', 'C-47', 'C-48', 'C-49', // CR-0047: until they are drawn again as the client slides are
 ];
 
 /** Slides of the catalogue that no deck holds and the picker does not offer. */
 export const IN_NO_DECK: readonly string[] = ['C-02'];
 
 /** Slides of a section of both modes that only a With Rebalancing deck may hold. */
-export const WITH_REBALANCING_ONLY: readonly string[] = ['C-23'];
+export const WITH_REBALANCING_ONLY: readonly string[] = ['C-23', 'C-07:post'];
+
+/** CR-0047: slides of the new dashboard's deck and picker that the catalogue (deck-manifest.ts SECTIONS) does not list: the current
+ * dashboard's insights bundle carries that catalogue and must stay as it is. An entry moves into SECTIONS after the switch-over. */
+export const DECK_ONLY: ReadonlyArray<{ id: string; title: string; rule: 'data'; role: 'content' }> = [
+  { id: 'C-07:post', title: 'Review snapshot, post', rule: 'data', role: 'content' },
+];

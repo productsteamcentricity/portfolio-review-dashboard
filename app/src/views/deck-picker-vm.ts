@@ -378,7 +378,7 @@ export function deckPerformanceVM(performance: PerformanceResult | null): { vm: 
 
 /** W-177: the With Rebalancing slides this piece draws, in deck order (the live deck's: rebal, rebalhold, postan, rbovlp,
  * rbimpact, proposedperf). */
-export const RB_SLIDES: readonly string[] = ['C-27', 'C-28', 'C-15:post', 'C-16:post', 'C-17:post', 'C-29', 'C-23'];
+export const RB_SLIDES: readonly string[] = ['C-27', 'C-28', 'C-07:post', 'C-15:post', 'C-16:post', 'C-17:post', 'C-29', 'C-23'];
 /** W-177: the reasons of the With Rebalancing slides. Defaults awaiting the owner (their wording; the family-only rule). */
 export const R_RB_SCOPE = 'The rebalancing plan is the family\'s: its slides are in a deck of the family scope only';
 export const R_RB_INVALID = 'The plan is not in this deck until the With Rebalancing checks are met';

@@ -277,6 +277,7 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
   const notNamed: string[] = [];
   const notRecognised: string[] = [];
   const notAllEquity: string[] = [];
+  const indexOnly: string[] = [];
   const noTwin: string[] = [];
   let absolute = 0;
   const siNotShown = new Map<string, string[]>();
@@ -295,6 +296,8 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
        fund row is not drawn, so no benchmark row stands alone; its reasons are already in the lists above */
     if (shown.length === 0) continue;
     rows.push({ kind: 'group', name: plainText(g.label) });
+    /* CR-0047: a heading of its own (deckBuckets) that holds index funds alone has no active fund a benchmark is read for */
+    if (deck && (g.label === 'Value Funds' || g.label === 'ELSS Funds') && g.benchmarks.length === 0 && shown.every((f) => f.indexFund)) indexOnly.push(g.label);
     for (const f of shown) {
       if (f.plan === 'no-direct-twin') noTwin.push(f.name);
       if (f.plan === 'single-plan') singlePlan += 1;
@@ -353,6 +356,7 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
     const none = [...notNamed, ...notRecognised];
     if (none.length > 0) notes.push(`No benchmark is shown for the ${none.length === 1 ? 'category' : 'categories'} ${names(none)}.`);
   }
+  if (indexOnly.length > 0) notes.push(`No benchmark is shown for ${names(indexOnly)}: index funds are not compared with active funds.`);
   if (!deck && notNamed.length > 0) notes.push(`No benchmark is named yet for ${names(notNamed)}.`);
   if (!deck && notRecognised.length > 0) {
     notes.push(notRecognised.length === 1

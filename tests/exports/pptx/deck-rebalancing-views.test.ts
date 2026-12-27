@@ -19,7 +19,7 @@ import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { deckShares } from '../../../app/src/views/cio-stage2-vm.ts';
 import type { PerformanceBucketVM, PerformanceVM } from '../../../app/src/views/performance.ts';
 import type { CellDisplay } from '../../../app/src/views/format.ts';
-import { c27Rows, c29Lead, c29Rows, renderC27, type ProposalVM } from '../../../app/src/exports/pptx/components/C-27-rebalancing.ts';
+import { C27_EXIT_NOTE, c27Lead, c27Rows, c29Lead, c29Rows, renderC27, soldWhole, type ProposalVM } from '../../../app/src/exports/pptx/components/C-27-rebalancing.ts';
 import { c26Text } from '../../../app/src/exports/pptx/components/C-26-current-vs-sample.ts';
 import { deckChange } from '../../../app/src/exports/pptx/deck-format.ts';
 import { deckText } from '../../../app/src/exports/pptx/client-table.ts';
@@ -172,6 +172,14 @@ test('C-22: Value and ELSS funds stand under their own headings after the themat
   const names = (deck: boolean) => buildPerformanceVM(res, 'regular', deck ? { deck: true } : {}).buckets[0]!.rows.map((r) => r.name);
   assert.deepEqual(names(true), ['Diversified Funds', 'Fund m', 'Index B', 'Thematic and Sectoral Funds', 'Fund t', 'Index A', 'Value Funds', 'Fund v', 'Index A', 'ELSS Funds', 'Fund e', 'Index A', 'Global Funds', 'Fund g']);
   assert.deepEqual(names(false).slice(0, 6), ['Diversified Funds', 'Fund v', 'Fund m', 'Fund e', 'Index A', 'Index B']);
+  // CR-0047: an index fund alone under a heading of its own has no benchmark row, and the note says why; beside an active fund it has one
+  const NOTE = 'No benchmark is shown for ELSS Funds: index funds are not compared with active funds.';
+  const notes = (elss: FundRow[], deck = true): string[] => {
+    const one = res.regular[0]!, g = one.groups[0]!;
+    const own = { ...res, regular: [{ ...one, groups: [{ ...g, funds: [...g.funds.filter((f) => f.key !== 'e'), ...elss] }, ...one.groups.slice(1)] }], deck: { ...res.deck, ownHeading: { v: 'Value Funds', e: 'ELSS Funds', x: 'ELSS Funds' } } } as unknown as PerformanceWithPack;
+    return buildPerformanceVM(own, 'regular', deck ? { deck: true } : {}).buckets[0]!.notes.filter((x) => x.includes('index funds'));
+  };
+  assert.deepEqual([notes([fund('x', undefined)]), notes([fund('x', undefined), fund('e', flexi)]), notes([fund('e', flexi)]), notes([fund('x', undefined)], false)], [[NOTE], [], [], []]);
 });
 
 test('a change of a share: under 1% in bps, no sign and so no colour on a nil change; "Others" lines close a table of the impact slide', () => {
@@ -256,6 +264,29 @@ test('C-27: each amount stands in the row of its own fund, however long the name
     assert.ok(t.colW[1]! >= 139.9 && (rationale === '' ? t.colW[7]! < 249 : t.colW[7]! >= 249.9), t.colW.join());
   }
   assert.deepEqual(c27Rows(vm)[0]!.funds.map((x) => x[0]).join('\n'), c27Rows(vm)[0]!.cells[5]);
+});
+
+test('CR-0047: a holding sold whole is tinted on C-27 as on C-22, whatever its action is called; one of which some is left is not', async () => {
+  const store = planned();
+  const row = store.get().scenario.plan.rows.find((r) => r.action === 'Partial Rebalance')!;
+  assert.ok(row.action === 'Partial Rebalance');
+  const draw = async (bp: number) => {
+    const { id, ...rest } = row;
+    store.dispatch({ type: 'plan-row-change', id, row: { ...rest, redeem: { basis: 'pct', bp } } as never });
+    const after = store.get().afterPlan!, sold = soldWhole(after.outcome);
+    const { inv } = await deckOf((pptx) => renderC27(pptx, after.worksheet as ProposalVM, { asOnText: null, logo: null, measure: cambria, previewMarker: null, sold }));
+    const s0 = inv.slides[0]!, at = s0.tables[0]!.rows.find((r) => r.cells.some((c) => c.text === 'Partial Rebalance'))!;
+    return { fills: at.cells.slice(0, 5).map((c) => c.fill), tinted: row.holdingIds.every((x) => sold.has(x)), of: at.cells.map((c) => c.text) };
+  };
+  const [whole, part] = [await draw(10000), await draw(9900)];
+  assert.ok(whole.of.includes('100.00%'), whole.of.join(' | '));
+  assert.deepEqual([whole.tinted, part.tinted], [true, false], 'the holdings C-22 tints');
+  assert.deepEqual(whole.fills, Array(5).fill('FDE9D9'));
+  assert.ok(part.fills.every((f) => f !== 'FDE9D9'), String(part.fills));
+  // the note stands when the only row sold whole is not called an exit
+  const vm = store.get().afterPlan!.worksheet as ProposalVM;
+  assert.ok(!c27Lead({ ...vm, rows: vm.rows.filter((r) => r.action !== 'Exit') }, null).includes(C27_EXIT_NOTE));
+  assert.ok(c27Lead({ ...vm, rows: vm.rows.filter((r) => r.action !== 'Exit') }, null, new Set(row.holdingIds)).includes(C27_EXIT_NOTE));
 });
 
 test('C-29: the footnote says what the shares are of, and what the lines of a table that leaves some out add to', () => {

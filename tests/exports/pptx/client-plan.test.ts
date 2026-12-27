@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { CLIENT_PLAN, IN_NO_DECK, TOGGLES, WITH_REBALANCING_ONLY } from '../../../app/src/exports/pptx/client-plan.ts';
+import { CLIENT_PLAN, DECK_ONLY, IN_NO_DECK, TOGGLES, WITH_REBALANCING_ONLY } from '../../../app/src/exports/pptx/client-plan.ts';
 import { buildDeckManifest, clientPlanDrift, planDriftRefusal } from '../../../app/src/exports/pptx/deck-manifest.ts';
 import { buildPicker } from '../../../app/src/exports/pptx/deck-picker.ts';
 import { SLIDE_MANIFEST } from '../../../app/src/exports/pptx/manifest.ts';
@@ -30,6 +30,18 @@ test('the lists of toggles and of With Rebalancing slides name slides of the pla
   }
   const ids = (mode: 'RO' | 'RB'): string[] => buildDeckManifest({ mode, data: {} }).slides.map((s) => s.id);
   assert.deepEqual([ids('RO').includes('C-23'), ids('RB').includes('C-23')], [false, true]);
+});
+
+test('CR-0047: the Review Snapshot (Proposed) follows the Review Snapshot, With Rebalancing only, on by default as the other proposed slides, and is not in the shared catalogue', () => {
+  assert.deepEqual(DECK_ONLY.map((s) => s.id), ['C-07:post']);
+  const catalogue = fs.readFileSync(path.join(REPO, 'app', 'src', 'exports', 'pptx', 'deck-manifest.ts'), 'utf8');
+  assert.ok(catalogue.includes("'C-15:post'") && !catalogue.includes("'C-07:post'"), 'the current dashboard\'s bundle carries that catalogue');
+  const of = (mode: 'RO' | 'RB') => buildDeckManifest({ mode, data: {} }).slides;
+  assert.ok(!of('RO').some((s) => s.id === 'C-07:post'));
+  const rb = of('RB'), at = rb.findIndex((s) => s.id === 'C-07:post');
+  assert.equal(rb[at - 1]!.id, 'C-07');
+  assert.deepEqual([rb[at]!.section, rb[at]!.built, rb[at]!.byDefault], ['portfolio-overview', true, true]);
+  assert.deepEqual(['C-15:post', 'C-16:post', 'C-17:post'].map((id) => rb.find((s) => s.id === id)!.byDefault), [true, true, true]);
 });
 
 test('CR-0042: the cover is the one title page: C-02 is in no deck, no toggle, and the picker does not offer it', () => {

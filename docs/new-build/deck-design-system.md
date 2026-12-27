@@ -25,6 +25,8 @@ Since 27 Dec 2026 [CR-0042](../change-requests/CR-0042-deck-visual-fixes.md) set
 colours and the shares in the allocation tables, and C-02 is in no deck.
 [CR-0043](../change-requests/CR-0043-deck-rebalancing-views.md) sets C-27 ("Portfolio Actions"), the exit tint, one colour for each debt
 rating and the places of the Market Update charts' labels.
+[CR-0047](../change-requests/CR-0047-deck-followups.md) adds the Review Snapshot (Proposed), a second Snapshot slide of a deck with a plan, and
+reads the advice of C-44, C-11 and C-17 against the plan in the same deck. C-46 to C-49 are analyst toggles since then.
 
 ## 1. Canvas and chrome
 

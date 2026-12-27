@@ -11,7 +11,7 @@ import { DECK_BOOKS } from '../fixtures/deck-books.ts';
 import { deckOfBook, rebalancingDeck, type BookDeck } from '../helpers/deck-books-run.ts';
 import { chartDetail, type Slide } from '../helpers/slide-inventory.ts';
 import { NOT_FOR_A_CLIENT } from '../../app/src/commentary/say.ts';
-import { adviceFaults, claimFaults, commentaryOf, ctxOf, factsOfDeck, figureFaults, figuresIn, limitFaults, namesOf, planOf, repeatFaults, SNAPSHOT_SOURCE, snapshotFaults, type Ctx, type Fact } from '../helpers/commentary-checks.ts';
+import { adviceFaults, claimFaults, commentaryOf, ctxOf, factsOfDeck, factsOfLine, figureFaults, figuresIn, limitFaults, namesOf, planOf, repeatFaults, SNAPSHOT_SOURCE, snapshotFaults, type Ctx, type Fact } from '../helpers/commentary-checks.ts';
 import { SLIDE_NAMES } from '../../app/src/commentary/slide.ts';
 import { SOURCES, type Source } from '../../app/src/commentary/sources.ts';
 import { PART_KNOWN } from '../../app/src/commentary/snapshot.ts';
@@ -118,9 +118,9 @@ describe('Portfolio Observations', () => {
   test('every figure is its source\'s: in the row of the name it is said of, or worked out again', async () => {
     let n = 0;
     for (const [i, d] of (await DECKS()).entries()) for (const b of bulletsOf(d, 'C-44')) {
-      const hit = [...factsOfDeck(d)].find(([t]) => b.startsWith(t));
-      assert.ok(hit, `${name(d, i)}: no figures are kept for "${b}"`);
-      assert.deepEqual(figureFaults(b, hit[1], ctx(d)), [], `${name(d, i)}: ${b}`);
+      const facts = factsOfLine(d, b);
+      assert.ok(facts, `${name(d, i)}: no figures are kept for "${b}"`);
+      assert.deepEqual(figureFaults(b, facts, ctx(d)), [], `${name(d, i)}: ${b}`);
       n++;
     }
     assert.ok(n > 50, String(n));
@@ -134,7 +134,7 @@ describe('Portfolio Observations', () => {
       for (const s of Object.values(SLIDE_NAMES).filter((x) => see.includes(x))) {
         const ids = Object.keys(SLIDE_NAMES).filter((k) => SLIDE_NAMES[k] === s);
         const t = ids.map((id) => onSlide(d, id)).join('\n').toLowerCase();
-        const facts = [...factsOfDeck(d)].find(([x]) => b.startsWith(x))![1].filter((f) => f.text !== '');
+        const facts = factsOfLine(d, b)!.filter((f) => f.text !== '');
         const worked = facts.some((f) => { const src: Source | undefined = (SOURCES as Readonly<Record<string, Source>>)[f.source]; return src?.kind === 'derived' && src.slides.some((x) => ids.includes(x)); });
         assert.ok(worked || facts.some((f) => t.includes(f.text.replace(/^\u20b9| (?:Cr|L)$|%$/g, () => '').toLowerCase())), `${name(d, i)}: ${s} prints nothing of "${b}"`);
       }
@@ -201,8 +201,10 @@ describe('Portfolio Observations', () => {
 
   test('a fund\'s gap is one figure on the Observations and on Fund Quality and Risk; a share has two decimals there', async () => {
     let n = 0;
-    for (const [i, d] of (await DECKS()).entries()) {
-      const rows = slidesOf(d, 'C-46').flatMap((s) => s.tables.flatMap((t) => t.rows.map((r) => r.cells.map((c) => c.text)))).filter((r) => r.length === 7 && r[2]!.endsWith('%'));
+    const decks = await DECKS();
+    // C-46 is a toggle since CR-0047: the table is the one of the same book's deck with every slide ticked
+    for (const [i, d] of decks.entries()) {
+      const rows = slidesOf(decks[4 + (i % 4)]!, 'C-46').flatMap((s) => s.tables.flatMap((t) => t.rows.map((r) => r.cells.map((c) => c.text)))).filter((r) => r.length === 7 && r[2]!.endsWith('%'));
       assert.ok(rows.length > 1, name(d, i));
       for (const r of rows) assert.match(r[2]!, /^\d+\.\d\d%$/);
       for (const r of rows) for (const x of [r[4]!, r[6]!]) assert.match(x, /^$|^\[\w\]$|^-?(?:\d{1,2} bps|\d+\.\d\d%)$/, `${name(d, i)} ${r[0]}`);
@@ -251,8 +253,9 @@ describe('the whole deck', () => {
     assert.ok(adviceFaults([at('We would give new money for equity to Axis Flexi Cap first.')], [{ name: 'Axis Flexi Cap', side: 'less' }], names, n.houseOf).length === 1);
   });
 
+  // the proposed Snapshot sets the figures now beside the ones after the plan (CR-0047): said again on purpose
   test('no figure is said of one thing on two slides, whatever the words', async () => {
-    for (const [i, d] of (await DECKS()).entries()) assert.deepEqual(repeatFaults(commentaryOf(d), namesOf(ctx(d)).all), [], name(d, i));
+    for (const [i, d] of (await DECKS()).entries()) assert.deepEqual(repeatFaults(commentaryOf(d).filter((x) => x.at !== 'C-07:post'), namesOf(ctx(d)).all), [], name(d, i));
   });
   test('the repetition check fails on the same fact in other words, and not on one figure of two things', async () => {
     const all = namesOf(ctx((await DECKS())[0]!)).all;
