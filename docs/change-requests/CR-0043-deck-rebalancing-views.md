@@ -50,5 +50,5 @@
 ## Tests
 
 `tests/exports/pptx/deck-rebalancing-views.test.ts`, `tests/exports/pptx/deck-plan-slides.test.ts`, `tests/unit/commentary/every-rule.test.ts` and
-`tests/acceptance/deck-commentary-books.test.ts` (the two sentences of C-44, on a book with bonds too), `tests/unit/ui/s6-rebalancing-after.test.ts` (C-27), `tests/unit/ui/w191-print-more.test.ts` (C-23 and its sheet), and the tests of the slides named.
+`tests/unit/commentary/bond-book.test.ts` (the two sentences of C-44, on a book with bonds too), `tests/unit/ui/s6-rebalancing-after.test.ts` (C-27), `tests/unit/ui/w191-print-more.test.ts` (C-23 and its sheet), and the tests of the slides named.
 `tests/acceptance/deck-client-ready.test.ts` has no expected gap left. The pinned decks move for these reasons alone.
