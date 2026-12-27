@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { IPS_PROFILES, IPS_ROWS, type IpsActual, type IpsKey } from '../../../app/src/engine/ips.ts';
 import { buildIpsVM, HYBRID_SPLIT_NOTE } from '../../../app/src/views/ips-vm.ts';
 import { C12_RANGE_NOTE, renderC12 } from '../../../app/src/exports/pptx/components/C-12-ips-compliance.ts';
-import { C22_EXIT_NOTE, renderC22 } from '../../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
+import { C22_EXIT_NOTE, c22Groups, renderC22 } from '../../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { ratingColours } from '../../../app/src/exports/pptx/components/C-16-analytics-debt.ts';
 import { lineLabels, stackLabels } from '../../../app/src/exports/pptx/components/C-04-market-update.ts';
 import { costNote } from '../../../app/src/exports/pptx/components/C-25-cost-analysis.ts';
@@ -17,7 +17,7 @@ import { addNativeChart, CHART_OTHERS } from '../../../app/src/exports/pptx/nati
 import { colour } from '../../../app/src/exports/pptx/chrome.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { deckShares } from '../../../app/src/views/cio-stage2-vm.ts';
-import type { PerformanceVM } from '../../../app/src/views/performance.ts';
+import type { PerformanceBucketVM, PerformanceVM } from '../../../app/src/views/performance.ts';
 import type { CellDisplay } from '../../../app/src/views/format.ts';
 import { c29Rows } from '../../../app/src/exports/pptx/components/C-27-rebalancing.ts';
 import { c26Text } from '../../../app/src/exports/pptx/components/C-26-current-vs-sample.ts';
@@ -183,4 +183,13 @@ test('a change of a share: under 1% in bps, no sign and so no colour on a nil ch
 test('a client slide spells the engine\'s label and the data\'s category as the others are', () => {
   assert.equal(deckText('Closed Ended Investements (Closed Ended Funds, MLDs, FMPs)'), 'Closed Ended Investments (Closed Ended Funds, MLDs, FMPs)');
   assert.deepEqual(['Small cap Fund', 'Mid Cap Fund', 'Small caps, 26.18% small-cap', 'Large cap Funds'].map(deckText), ['Small Cap Fund', 'Mid Cap Fund', 'Small caps, 26.18% small-cap', 'Large Cap Funds']);
+});
+
+test('C-22: a short table is not left alone after a run of several slides; the tables under the run\'s first one go to it', () => {
+  const table = (key: string, rows: number) => ({ key, notes: [`${key} note`], rows: Array.from({ length: rows }, (_x, i) => ({ kind: 'fund', name: `${key} ${i}` })) }) as unknown as PerformanceBucketVM;
+  const keys = (bs: PerformanceBucketVM[]): string[] => c22Groups(bs).map((g) => g.tables.map((b) => b.key).join('+'));
+  assert.deepEqual(keys([table('A', 24), table('B', 6), table('C', 2), table('D', 3)]), ['A', 'B+C+D']);
+  assert.deepEqual(keys([table('A', 24), table('B', 6), table('C', 2)]), ['A+B+C'], 'nothing left alone: as before');
+  assert.deepEqual(keys([table('A', 8), table('B', 3), table('C', 2), table('D', 3)]), ['A+B+C', 'D'], 'a run of one slide keeps its tables');
+  assert.deepEqual(c22Groups([table('A', 24), table('B', 6), table('C', 2), table('D', 3)])[1]!.notes, ['B note', 'C note', 'D note']);
 });

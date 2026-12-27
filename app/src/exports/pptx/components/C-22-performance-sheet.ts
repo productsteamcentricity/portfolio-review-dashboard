@@ -95,14 +95,25 @@ const roomy = (bs: readonly PerformanceBucketVM[], pages: number): boolean =>
 
 type Group = { tables: PerformanceBucketVM[]; notes: string[] };
 
-/** The tables of each run of slides: a table joins the one before it when both fit, with full rows, on the slides that one takes. */
+/** The slides tables take together at the full least row height. */
+const slidesOf = (bs: readonly PerformanceBucketVM[]): number => Math.max(1, Math.ceil((bs.reduce((a, b) => a + rowsOf(b), 0) * FIT.table.rowMin) / CONTENT_AREA.h));
+
+/** The tables of each run of slides: a table joins the one before it when both fit, with full rows, on the slides that one takes. A short
+ * table left alone after a run of several slides takes the tables under that run's first one with it, so no slide is half empty (CR-0043). */
 export function c22Groups(buckets: readonly PerformanceBucketVM[]): Group[] {
   const groups: Group[] = [];
   for (const b of buckets) {
     const last = groups[groups.length - 1];
     if (b.rows.length === 0) continue; // its holdings are counted by c22NoTable
-    const pages = last ? Math.max(1, Math.ceil((last.tables.reduce((a, x) => a + rowsOf(x), 0) * FIT.table.rowMin) / CONTENT_AREA.h)) : 1;
+    const pages = last ? slidesOf(last.tables) : 1;
     if (last && last.tables.length < C22_LAYOUT.most && roomy([...last.tables, b], pages)) { last.tables.push(b); last.notes.push(...b.notes); } else { groups.push({ tables: [b], notes: [...b.notes] }); }
+  }
+  const group = (tables: PerformanceBucketVM[]): Group => ({ tables, notes: tables.flatMap((b) => b.notes) });
+  for (let i = 1; i < groups.length; i += 1) {
+    const [first, ...under] = (groups[i - 1] as Group).tables as [PerformanceBucketVM, ...PerformanceBucketVM[]];
+    const here = (groups[i] as Group).tables, moved = [...under, ...here];
+    const short = here.length === 1 && rowsOf(here[0] as PerformanceBucketVM) * FIT.table.rowMax < CONTENT_AREA.h / 2;
+    if (short && under.length > 0 && slidesOf([first]) > 1 && moved.length <= C22_LAYOUT.most && roomy(moved, 1)) { groups[i - 1] = group([first]); groups[i] = group(moved); }
   }
   return groups;
 }
