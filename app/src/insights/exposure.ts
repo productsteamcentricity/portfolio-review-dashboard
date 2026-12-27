@@ -4,8 +4,6 @@
 // with its value and reason, and counted out of the coverage.
 
 import { notAnIssuer } from '../engine/lookthrough/issuer-lines.ts';
-import { nonMfRule, parseProductClassRules } from '../engine/match/product-class.ts';
-import rawProductClassRules from '../../../data/refdata/PRODUCT_CLASS_RULES.json' with { type: 'json' };
 import type { DetailFacts, ExposureLine, FundFact, HoldingFact, IpsFacts, IpsLimits, IpsRowFact, PortfolioFacts } from './facts.ts';
 import type { MissingFact } from './finding.ts';
 import { PART2_DEFAULTS } from './defaults.ts';
@@ -34,9 +32,9 @@ export function expLines(facts: PortfolioFacts): ExpLine[] {
 /** The exposure record of a line (the fund's, or the holding's own). */
 export const exposureOf = (d: DetailFacts, l: ExpLine) => (l.fund ? d.funds[l.fund.key]?.exposure : d.holdings[l.holding!.id]?.exposure);
 
-/** Non-issuer debt lines: cash, repo, current assets and the source's "Others" (company.ts namesNoCompany's rule), and
- * sovereign paper, which an issuer limit does not cover (counted apart). */
-/** CR-0040: the lines of an issuer list that are no issuer, by the one rule both dashboards read (sovereign paper is counted first). */
+/** Government paper, by its words. It is an issuer and counts toward the single-issuer limit like any other (the owner's ruling of 27
+ * Dec 2026, KI-577; CR-0046); CIO-F1 names companies, so it sums this paper apart from them. The lines of an issuer list that are no
+ * issuer (cash, repo and the like) are notAnIssuer's (CR-0040), and the government's are taken first. */
 export const SOVEREIGN = /government of india|\bgoi\b|treasury bill|t-?bill|g-?sec|state development loan|\bsdl\b|sovereign/i;
 
 export type CompanyExposure = {
@@ -156,15 +154,9 @@ export const aboveIpsMax = (pct: number, maxPct: number): boolean => roundTo(pct
 
 /** W-217 (V-198 finding 9): a line of the debt look-through's issuer list that is no issuer, by the rules the dashboard
  * already has: the look-through's one rule for issuer lines (CR-0040, engine/lookthrough/issuer-lines.ts notAnIssuer: cash and
- * repo, money-market placements, gold and silver, derivatives, fund units), and here also REIT and InvIT
- * units (the product-class rules' "REITs and InvITs"); else null (an issuer). */
-const PRODUCT_RULES = parseProductClassRules(rawProductClassRules);
-export function nonIssuerOf(label: string): string | null {
-  const none = notAnIssuer(label);
-  if (none) return none.what;
-  if (nonMfRule(label, PRODUCT_RULES)?.label === 'REITs and InvITs') return 'REIT or InvIT units';
-  return null;
-}
+ * repo, money-market placements, gold and silver, derivatives, fund units); else null (an issuer). A REIT or an InvIT is an issuer (the
+ * owner's ruling of 27 Dec 2026, "Keep counting them", KI-578; CR-0046), as in the issuer rows, their base and the IPS row. */
+export const nonIssuerOf = (label: string): string | null => notAnIssuer(label)?.what ?? null;
 
 /** CR-0040 (KI-577): whether the scope's largest issuer is at or under the single-issuer limit AS THE IPS ROW COUNTS IT: government
  * bonds and Treasury Bills count (the owner's ruling of 27 Dec 2026). The row's own verdict; where the scope has no such row (no
@@ -182,7 +174,7 @@ export function issuerRowsOf(d: DetailFacts): ExposureLine[] {
   return d.debt.kind === 'missing' ? [] : d.debt.v.issuers.filter((i) => notAnIssuer(i.label) === null).sort((a, b) => b.pct - a.pct || byText(a.label, b.label));
 }
 /** CR-0040 (V-234 D3): whether a company CIO-F1 names, at the share it states, IS the first row of the issuer table: government paper
- * is a row of the table and never a company of F1's, and a REIT or InvIT is an issuer that the CIO debt page lists apart. Where the
+ * is a row of the table and never a company of F1's; a REIT or an InvIT is an issuer like any other (CR-0046). Where the
  * scope has no look-through rows (only bonds held directly), the IPS row's own figure decides. The one condition for any sentence that
  * calls a company the largest issuer or the one borrower. */
 export function isLargestIssuerRow(d: DetailFacts, label: string, pct: number): boolean {

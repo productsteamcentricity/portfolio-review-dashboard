@@ -30,6 +30,7 @@ export function debtBooks(): DebtBook[] {
     const extra = (gov / 3 + n + s) % 2 === 1;
     const issuer: Record<string, number> = {};
     for (let i = 0; i < n; i++) issuer[NAMES[(i + n) % 5]!] = shares[i]!;
+    if (n === 2) issuer['Embassy Office Parks REIT'] = s === 1 ? 15.6 : 7; // a REIT is an issuer (KI-578, CR-0046)
     if (gov > 0) issuer['Government of India'] = extra ? gov * 0.6 : gov;
     if (extra) { if (gov > 0) issuer['Treasury Bills'] = gov * 0.4; issuer['Tri-Party Repo (TREPS)'] = 6; issuer['Omega Gold ETF'] = 2; }
     out.push({ id: `government ${gov}%, ${n} companies${['', ', one above', ', two above'][s]}${extra ? ', bills, repo and gold' : ''}`, issuer,

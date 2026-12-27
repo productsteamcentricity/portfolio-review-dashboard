@@ -262,7 +262,7 @@ describe('fix 9: the tables', () => {
     for (const r of t.rows) for (const c of Object.values(r.cells)) if ('gap' in c) assert.match(c.gap, /^(?!not read)\S/, c.gap);
     assert.match((t.rows[0]!.cells.asOf as { gap: string }).gap, /^no MF Analysis/);
   });
-  test('the debt issuer table: cash and repo, gold and silver, REIT units apart and never read against the limit; totals add up', () => {
+  test('the debt issuer table: cash and repo, gold and silver apart and never read against the limit; the government and a REIT are issuers (CR-0046); totals add up', () => {
     const base = withDetail(book([{ key: 'Debt Fund', cr: 20, cls: 'Debt', cat: 'Corporate Bond' }, { key: 'Eq', cr: 80 }]), { debt: { exposureCr: 20, coverage: 1 }, profile: BALANCED });
     const L = (label: string, pct: number) => ({ key: label, label, pct, cr: (20 * pct) / 100 });
     const issuers = [L('Government of India', 40), L('HDFC Bank Ltd.', 13), L('Tri-Party Repo (TREPS)', 13), L('Muthoot Finance Ltd.', 12), L('Reverse Repo', 5), L('ONE Gold ETF', 4),
@@ -272,8 +272,9 @@ describe('fix 9: the tables', () => {
     const ev = debtEvidence(f);
     const it = ev.tables.find((t) => t.id === 'debt.issuers')!; const ot = ev.tables.find((t) => t.id === 'debt.nonIssuers')!;
     const names = (t: typeof it, k: string) => t.rows.filter((r) => r.kind !== 'total').map((r) => (r.cells[k] as { t: string }).t);
-    assert.deepEqual(names(it, 'issuer'), ['Government of India', 'HDFC Bank Ltd.', 'Muthoot Finance Ltd.']);
-    assert.deepEqual(names(ot, 'line'), ['Tri-Party Repo (TREPS)', 'Net Current Asset', 'Reverse Repo', 'ONE Gold ETF', 'Embassy Office Parks REIT', 'ICICI Pru Silver ETF']);
+    assert.deepEqual(names(it, 'issuer'), ['Government of India', 'HDFC Bank Ltd.', 'Muthoot Finance Ltd.', 'Embassy Office Parks REIT']);
+    assert.deepEqual(it.rows.slice(0, 4).map((r) => (r.cells.status as { t: string }).t), ['above', 'within', 'within', 'within']);
+    assert.deepEqual(names(ot, 'line'), ['Tri-Party Repo (TREPS)', 'Net Current Asset', 'Reverse Repo', 'ONE Gold ETF', 'ICICI Pru Silver ETF']);
     assert.ok(!ot.columns.some((c) => c.key === 'status' || c.key === 'limit'), 'not read against the limit');
     const tot = (t: typeof it) => (t.rows.find((r) => r.kind === 'total')!.cells.share as { n: number }).n;
     assert.ok(Math.abs(tot(it) + tot(ot) - 100) < 1e-9, 'the two totals add up to the issuer list');

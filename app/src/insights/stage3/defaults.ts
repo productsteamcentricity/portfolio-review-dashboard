@@ -88,7 +88,7 @@ export const READING_CODES: Readonly<Record<string, string>> = Object.freeze({
   'plan-from-name': 'the plan is read from the scheme name', 'rating-map-default': 'the rating map in force is the default',
   'return-checked-by-d5': 'the return is checked by CIO-D5', 'satellite-not-clutter': 'satellites are not counted as clutter',
   'sector-label-match': 'the sector matched by its label', 'smart-beta-own-index': 'a smart-beta fund against its own index',
-  'sovereign-excluded': 'sovereign paper is left out of the issuer limit', 'unrated-not-junk': 'unrated paper is not read as junk',
+  'sovereign-excluded': 'government paper counts toward the single-issuer limit; it is read apart from the companies', 'unrated-not-junk': 'unrated paper is not read as junk',
   'window-three-years': 'a three-year window', 'young-fund-masked': 'a fund younger than the window is not read',
   // W-229 (V-206 recheck at 2943c7f1, W6): CIO-D6's readings against the other funds of the same index (nothing is lacking)
   'peers-trail-alike': 'the fund trails its index as the other funds on that index do', 'peers-beyond-one-period': 'the fund trails beyond the other funds on one period only',
