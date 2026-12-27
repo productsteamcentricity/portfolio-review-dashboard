@@ -4,8 +4,9 @@
   alike, and the layout points the reviews of [CR-0035](CR-0035-client-ready-deck.md) to [CR-0042](CR-0042-deck-visual-fixes.md) left open.
 - **Status:** in review (W-267, branch `feat/deck-rebalancing-views`, 27 Dec 2026).
 - **Scope:** layout and words of the slides below, in the new dashboard's deck only. No calculation, no screen figure, no workbook
-  figure and no current dashboard change. The new dashboard's screen changes in two sentences only: the disclaimer's word below, and the
-  Current vs Sample warning about its slide ("shows NA", was "shows a dash").
+  figure and no current dashboard change. The new dashboard's screen changes in these sentences only: the disclaimer's word below, the
+  Current vs Sample warning about its slide ("shows NA", was "shows a dash"), and the two observations of C-44, which the screen and the
+  workbook print as well.
 
 ## What changes
 
