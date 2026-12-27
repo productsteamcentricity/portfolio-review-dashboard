@@ -47,6 +47,7 @@ import { wordsOf } from '../match/owner-aliases.ts';
 import { missing, present } from '../value.ts';
 import { asLoadedReturns, holdingBenchXirr, holdingFlowIndexOf, holdingFundXirr } from './holding-returns.ts';
 import { isIndexHolding } from './index-holding.ts';
+import { isTrackerFundOfFunds } from './own-index.ts';
 import { sleeveCover, sleeveXirr, type HoldingFlowIndex } from './sleeve-xirr.ts';
 
 // The scope key and membership come from engine/scope.ts (I-45; MOD-04 decision D8), re-exported for this module's callers.
@@ -496,6 +497,7 @@ function contributionInput(h: Holding, r: { xirr: Value<number>; bmXirr: Value<n
     ...(!fromFlows && h.contributionRate ? { ratePct: h.contributionRate } : {}),
     excess: opts.excess?.get(h.id) ?? null, parked: isParked(h.categoryLabel, h.instrumentName),
     indexFund: isIndexHolding(h) || !!opts.indexFunds?.has(h.id),
+    ...(isIndexHolding(h) && isTrackerFundOfFunds(h.categoryLabel, h.instrumentName) ? { indexFof: true } : {}), // CR-0044
   };
 }
 

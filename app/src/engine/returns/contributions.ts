@@ -45,6 +45,8 @@ export type ContributionInput = {
   parked?: boolean;
   /** D312: an index fund or ETF, never a laggard for trailing its index. */
   indexFund?: boolean;
+  /** CR-0044: it is a fund of funds that holds index funds or ETFs (then `indexFund` too). */
+  indexFof?: boolean;
 };
 
 /** The pooled XIRR and benchmark XIRR of several holdings (engine/returns/sleeve-xirr.ts). */
@@ -116,10 +118,11 @@ export function computeContributions(inputs: readonly ContributionInput[], sourc
   let notRanked = 0;
   let parked = 0;
   let indexFunds = 0;
+  let indexFofs = 0;
   const behind: Array<LaggardRow & { gap: number; mv: number }> = [];
   for (const a of ranked ? all.values() : []) {
     if (a.ins.some((h) => h.parked)) { parked++; continue; }
-    if (a.ins.some((h) => h.indexFund)) { indexFunds++; continue; }
+    if (a.ins.some((h) => h.indexFund)) { indexFunds++; if (a.ins.some((h) => h.indexFof)) indexFofs++; continue; }
     const r = lineReturns.get(a.key)!;
     const ex = a.ins.find((h) => h.excess)?.excess ?? null;
     const x = r.fund.kind === 'value' && r.bench.kind === 'value' ? { gap: r.fund.v - r.bench.v, basis: 'xirr' as const } : ex ? { gap: ex.pct, basis: ex.tenor } : null;
@@ -148,5 +151,5 @@ export function computeContributions(inputs: readonly ContributionInput[], sourc
     included: includedHoldings,
     excluded: inputs.length - includedHoldings,
   };
-  return { method: 'allocation-x-xirr', rows, contributors, laggards, notRanked, parked, indexFunds, drags, allNegative, base, coverage };
+  return { method: 'allocation-x-xirr', rows, contributors, laggards, notRanked, parked, indexFunds, ...(indexFofs > 0 ? { indexFofs } : {}), drags, allNegative, base, coverage };
 }

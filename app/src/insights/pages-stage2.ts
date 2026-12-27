@@ -37,6 +37,8 @@ import { alternatesEvidence, costEvidence, debtEvidence, fundOfLine, qualityEvid
 import type { X4Figures } from './tests/cio-x4.ts';
 import type { I2Figures } from './tests/cio-i2.ts';
 import type { D3Figures } from './tests/cio-d3.ts';
+import { OR_HOLDER } from './tests/cio-c3.ts';
+import { isTrackerFundOfFunds } from '../engine/returns/own-index.ts';
 
 export type Stage2PageId = 'quality' | 'cost' | 'debt' | 'alternates';
 export type Stage2Page = {
@@ -177,9 +179,10 @@ function supportLine(refs: readonly InsightFinding[], facts: PortfolioFacts | un
       const book = facts.totalValueCr.kind === 'value' ? facts.totalValueCr.v : 0;
       const rows = book > 0 ? readingsOf(facts, book) : [];
       const n = (k: string): number => rows.filter((x) => x.reading === k).length;
+      const fof = rows.some((x) => x.reading === 'role' && facts.funds.some((y) => y.key === x.fund && isTrackerFundOfFunds(y.category, y.label))); // CR-0044
       const parts = ([
         [n('earns-its-place'), 'reads as a consistent outperformer', 'read as consistent outperformers'], [n('average'), 'reads in line with peers', 'read in line with peers'],
-        [n('review'), 'reads as a persistent underperformer', 'read as persistent underperformers'], [n('role'), 'is an index fund held for its role', 'are index funds held for their role'],
+        [n('review'), 'reads as a persistent underperformer', 'read as persistent underperformers'], [n('role'), fof ? 'is a fund of funds that holds index funds, held for its role' : 'is an index fund held for its role', fof ? 'are index funds, or funds of funds that hold them, held for their role' : 'are index funds held for their role'],
         [n('unscored'), 'has too short a history to read', 'have too short a history to read'],
       ] as Array<[number, string, string]>).filter((x) => x[0] > 0);
       // at most four numbers in the sentence: the total is left out when five groups are counted
@@ -236,7 +239,7 @@ function emptyLine(id: Stage2PageId, facts: PortfolioFacts | undefined, results:
     if (quiet('CIO-D3')) parts.push(/no active diversified/.test(reason('CIO-D3')) ? 'no actively managed diversified fund is large enough to read on its risk' : 'no fund of size is behind its category on alpha while taking its benchmark\'s full falls');
     else if (res('CIO-D3')?.kind === 'not-evaluated') parts.push('the funds\' three-year risk records are not on file');
     if (quiet('CIO-D4')) parts.push('no one line carries the gain');
-    if (quiet('CIO-C3')) parts.push(`no large line${/index fund/.test(reason('CIO-C3')) ? ' other than an index fund or ETF' : ''} trails its benchmark on the client's cash flows`);
+    if (quiet('CIO-C3')) parts.push(`no large line${reason('CIO-C3').includes(OR_HOLDER) ? ` other than ${OR_HOLDER}` : /index fund/.test(reason('CIO-C3')) ? ' other than an index fund or ETF' : ''} trails its benchmark on the client's cash flows`);
     lead = cr > 0 ? 'Nothing to report on the {money:cr} in equity funds' : 'Nothing to report on fund quality: the {money:book} portfolio holds no equity fund';
     view = { cr, book };
   } else if (id === 'cost') {

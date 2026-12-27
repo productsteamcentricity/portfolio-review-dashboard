@@ -16,6 +16,8 @@
 // A missing input silences the rules that read it (equity look-through, overlap, liquidity, performance tables, the IRR
 // file's contributions): never a zero or a guess in a sentence.
 
+import { otherThanTrackers } from '../engine/returns/own-index.ts';
+
 export type SwotQuadrantKey = 'strengths' | 'weaknesses' | 'opportunities' | 'threats';
 export const SWOT_QUADRANTS: readonly SwotQuadrantKey[] = ['strengths', 'weaknesses', 'opportunities', 'threats'];
 
@@ -39,6 +41,8 @@ export type SwotHolding = {
   src: 'MF' | 'PMS' | 'AIF' | null;
   /** D312: an index fund or ETF: not counted as trailing a benchmark. */
   indexFund?: boolean;
+  /** CR-0044: it is a fund of funds that holds index funds or ETFs (then `indexFund` too). */
+  indexFof?: boolean;
   /** A listed share held directly by its product (the live heldShare / directEquity). */
   share: boolean;
   /** The stock reference gives the share an Indian company ISIN (INE..., IN9...). */
@@ -230,7 +234,7 @@ export function swotOf(b: SwotBook): SwotResult {
   const judged = rows.filter((h) => !h.indexFund); // D312
   const under = sorted(judged.filter((h) => h.xirr !== null && h.bmXirr !== null && h.xirr < h.bmXirr), (x, y) => (x.xirr! - x.bmXirr!) - (y.xirr! - y.bmXirr!));
   if (under.length) {
-    out.weaknesses.push(split('W4', `${under.length} of ${judged.length} holdings${judged.length < rows.length ? ' other than index funds and ETFs' : ''} are trailing their benchmark XIRR (e.g. ${under.slice(0, 3).map((h) => h.name).join(', ')})`, '; ', 'these warrant review for possible replacement.'));
+    out.weaknesses.push(split('W4', `${under.length} of ${judged.length} holdings${otherThanTrackers(rows.length - judged.length, rows.filter((h) => h.indexFund && h.indexFof).length)} are trailing their benchmark XIRR (e.g. ${under.slice(0, 3).map((h) => h.name).join(', ')})`, '; ', 'these warrant review for possible replacement.'));
   }
   const lows = rows.filter((h) => h.cmv / total * 100 < 1.5);
   if (lows.length >= 3) out.weaknesses.push(fact('W5', `${lows.length} holdings each sit below 1.50% of the portfolio, adding complexity without materially changing exposure (over-diversification).`));
