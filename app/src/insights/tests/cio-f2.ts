@@ -13,6 +13,7 @@ import { evidenceClassOf } from '../finding.ts';
 import { D030, STAGE2_DEFAULTS } from '../defaults.ts';
 import { draft } from '../draft.ts';
 import { returnIssues } from '../return-checks.ts';
+import { NOT_RATINGS } from '../../engine/lookthrough/ratings.ts';
 import { absent, asOfOf, bookOf, clean, derived, missingFact, RUPEES_PER_CR, shareSeverity } from '../shared.ts';
 
 export type F2Figures = {
@@ -22,7 +23,7 @@ export type F2Figures = {
   aaPlusCr: number; unratedCr: number; sovereignAndAaaCr: number;
   /** W-217: null when the source does not carry the default amount (a named gap, never 0). */
   inDefaultCr: number | null;
-  /** Not classified: labels not in the map, ratings not given, the source's "Others" group. */
+  /** Not classified: labels not in the map, ratings not given, the labels that are no credit rating (the group NOT_RATINGS names). */
   notClassifiedCr: number; coverage: number;
   /** Holdings CIO-D5 flags for a debt return far above the debt yields. */
   returnFlags: string[];
@@ -46,7 +47,7 @@ export const CIO_F2: CioTest = {
     if (q.exposureCr / book.cr < d.f2MinDebtShare) return { kind: 'silent', reason: `the debt looked through is under ${d.f2MinDebtShare * 100}% of the book` };
     const g = (re: RegExp): number => clean(q.groups.filter((x) => re.test(group(x.label))).reduce((t, x) => t + x.cr, 0));
     const low = g(/^aa & below$/);
-    const others = g(/^others$/);
+    const others = clean(q.groups.filter((x) => group(x.label) === group(NOT_RATINGS)).reduce((t, x) => t + x.cr, 0));
     // W-217: a part the source does not carry (null) is not counted; the source's own groups are the whole exposure
     const notClassified = clean((q.unmappedCr ?? 0) + (q.notRatedCr ?? 0) + others);
     const def = q.inDefaultCr ?? 0;

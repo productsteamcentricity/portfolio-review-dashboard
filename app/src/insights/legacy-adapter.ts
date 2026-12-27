@@ -19,7 +19,11 @@ import { STATUS } from '../model/status.ts';
 import type { DayNumber, MissingValue, Provenance, Unit, Value } from '../model/value.ts';
 import { erLookup, heldPlanOf, planRatios, type ErTable } from '../engine/cost.ts';
 import { isFundOfFundsName, isPassiveName } from '../engine/lookthrough/index-proxy.ts';
-import { companyIdentity, namesNoCompany, type StockIndex } from '../engine/lookthrough/company.ts';
+import { companyIdentity, joinPartlyPaid, namesNoCompany, partlyPaidOf, type StockIndex } from '../engine/lookthrough/company.ts';
+import { bondIssuer } from '../engine/lookthrough/issuer-lines.ts';
+import { cashLine, isSovereignGold } from '../engine/classify/line-words.ts';
+import { parseRatingMap, ratingBuckets } from '../engine/lookthrough/ratings.ts';
+import ratingMapFile from '../../../data/owner/rating-map.json' with { type: 'json' };
 import { isHedgedScheme } from '../engine/lookthrough/hybrid.ts';
 import { isDirectKey } from '../engine/match/rekey.ts';
 import { nameKey } from '../engine/match/normalize.ts';
@@ -295,13 +299,16 @@ function companiesOf(h: Any, rec: Rec | null, stocks: StockIndex, excl: Map<stri
   if (h.directEquity) return gap(STATUS.NOT_APPLICABLE, 'a share held directly: no company list');
   const list = lookedThrough(h) ? stockList(rec) : null;
   const lines: CompanyLine[] = [];
+  const partly: CompanyLine[] = [];
   for (const s of list ?? []) {
     const label = String((Array.isArray(s) ? s[0] : '') ?? '').trim();
     const pct = num(Array.isArray(s) ? s[1] : null);
     if (pct === null || !(pct > 0) || namesNoCompany(label)) continue;
     const id = companyIdentity(label, stocks);
     lines.push({ key: id.key, label: id.label, pct });
+    if (partlyPaidOf(label) !== null) partly.push(lines.at(-1)!);
   }
+  joinPartlyPaid(lines, partly); // CR-0040 (item 6)
   if (lines.length === 0) return gap(STATUS.NOT_AVAILABLE, excl.get(h.name) ?? 'the look-through names no company for this fund');
   return have(lines, 'pct', dated({ sources: [rec!.kind === 'eq' ? 'EQUITY_ANALYTICS' : 'HYBRID_ANALYTICS'], method: `${METHOD} look-through record ${rec!.key}` }, dd.lt));
 }
@@ -410,7 +417,7 @@ function overlapOf(model: Any, rows: Any[], ref: LegacyFactsInput['ref'], normCo
     const m = new Set<string>();
     for (const s of stockList(recordOf(f!.h, ref)) ?? []) {
       const sn = String(s[0] ?? ''); const k = keyCo(sn);
-      if (!k || OV_CASH.test(sn) || /^cash\b/i.test(sn.trim()) || /\brepo\b/i.test(sn) || !((+s[1] || 0) > 0)) continue;
+      if (!k || cashLine(sn, OV_CASH) || !((+s[1] || 0) > 0)) continue;
       m.add(k);
     }
     return m;
@@ -448,6 +455,14 @@ function exposureFrom(h: Any, rec: Rec | null, stocks: StockIndex, excl: Map<str
     const mc = String(h.stockInfo[0] || 'Others'), sec = String(h.stockInfo[1] || 'Others');
     return { sleeves: have({ equityPct: 100, debtPct: 0, hedgedPct: 0 }, 'pct', prov), sectors: have([{ key: sec, label: sec, pct: 100 }], 'pct', prov),
       marketCap: have([{ key: mc, label: mc, pct: 100 }], 'pct', prov), issuers: noDebt, debtSectors: noDebt, ratings: noDebt };
+  }
+  // CR-0040 (item 4): a bond held directly with no record: its issuer is in its name, its rating and sector are not known
+  const product = legacyProduct(h);
+  if (!rec && h.ltCommodity !== true && !isSovereignGold(h.name) && !isSovereignGold(h.product) && product.kind === 'value' && product.v === 'BOND') {
+    const issuer = bondIssuer(String(h.name)), m = gap(STATUS.NOT_AVAILABLE, why);
+    const p: Provenance = { sources: [], method: `${METHOD} the issuer in the bond's name` };
+    return { sleeves: have({ equityPct: 0, debtPct: 100, hedgedPct: 0 }, 'pct', p), sectors: m, marketCap: m, debtSectors: m, ratings: m,
+      issuers: have([{ key: companyIdentity(issuer, stocks).key, label: issuer, pct: 100 }], 'pct', p) };
   }
   if (!rec || !lookedThrough(h)) { const m = gap(STATUS.NOT_AVAILABLE, why); return { sleeves: m, sectors: m, marketCap: m, issuers: m, debtSectors: m, ratings: m }; }
   const issuerLines = (o: Any): Value<WeightLine[]> => {
@@ -551,7 +566,8 @@ function managersOf(h: Any, ref: LegacyFactsInput['ref'], asOf: string | undefin
 /** A sleeve's coverage: the value its look-through read over the value routed to it (the Analytics tab's two lists). */
 function coverageOf(block: Any): number {
   const fed = (block.funds ?? []).reduce((t: number, f: Any) => t + (Number(f.cmv) || 0), 0);
-  const out = (block.excluded ?? []).reduce((t: number, f: Any) => t + (Number(f.cmv) || 0), 0);
+  // CR-0040 (item 2): gold and silver belong to neither sleeve, so they are in neither base
+  const out = (block.excluded ?? []).reduce((t: number, f: Any) => t + (f.commodity === true ? 0 : Number(f.cmv) || 0), 0);
   return fed + out > 0 ? fed / (fed + out) : 0;
 }
 const linesOf = (all: Any, exp: number, keyOf: (label: string) => string = (l) => l): ExposureLine[] => {
@@ -572,14 +588,27 @@ function equityOf(model: Any, stocks: StockIndex): DetailFacts['equity'] {
   }, 'cr', { sources: ['EQUITY_ANALYTICS', 'HYBRID_ANALYTICS', 'STOCK_INFO'], method: `${METHOD} equity look-through (equityAnalytics)` });
 }
 
+/** CR-0040 (item 3): the high-grade share of the credit exposure, as the new dashboard reads it (engine/lookthrough/ratings.ts, the
+ * house rating map): the page's rating labels, each a share of the debt exposure, through the same buckets. Null without the labels. */
+const RATING_MAP = parseRatingMap(ratingMapFile);
+function highGradeOf(d: Any, exp: number): number | null {
+  const all = d.allPct?.ratings;
+  if (!all || typeof all !== 'object' || !(exp > 0)) return null;
+  const amounts = Object.keys(all).map((k) => ({ key: k, label: k, cr: ((Number(all[k]) || 0) / 100) * exp }));
+  if (amounts.length === 0) return null;
+  const v = ratingBuckets(amounts, exp, RATING_MAP, { sources: ['DEBT_ANALYTICS', 'HYBRID_ANALYTICS'], method: `${METHOD} rating buckets` }).buckets.find((b) => b.id === 'high-grade')!.pctOfCredit;
+  return v.kind === 'value' ? v.v : null;
+}
+
 function debtOf(model: Any, stocks: StockIndex): DetailFacts['debt'] {
   const d = model.debtAnalytics;
   if (!d || !d.hasData) return gap(STATUS.NOT_AVAILABLE, 'the debt look-through matched no holding');
   const exp = Number(d.exposureCr) || 0;
+  const directCr = Number(d.directBonds?.cr) || 0; // CR-0040 (item 4)
   return have({
-    exposureCr: exp, coverage: coverageOf(d), sectors: linesOf(d.allPct?.sectors, exp), issuers: linesOf(d.allPct?.issuers, exp, (l) => companyIdentity(l, stocks).key),
-    // the current page groups ratings by their first letters (07_engine.js ratingGroup) and has no high-grade bucket of credit
-    highGradePctOfCredit: null, ytmPct: num(d.avgYTM), durationYrs: num(d.avgModDur),
+    exposureCr: exp, coverage: coverageOf(d), sectors: linesOf(d.allPct?.sectors, exp), issuers: linesOf({ ...d.allPct?.issuers, ...d.allPct?.notIssuers }, exp + directCr, (l) => companyIdentity(l, stocks).key),
+    ...(directCr > 0 ? { directBondsCr: directCr } : {}),
+    highGradePctOfCredit: highGradeOf(d, exp), ytmPct: num(d.avgYTM), durationYrs: num(d.avgModDur),
   }, 'cr', { sources: ['DEBT_ANALYTICS', 'HYBRID_ANALYTICS'], method: `${METHOD} debt look-through (debtAnalytics)` });
 }
 

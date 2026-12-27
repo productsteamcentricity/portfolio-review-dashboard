@@ -131,7 +131,7 @@ export function RebalancingAfter({ vm }: { vm: AfterPlanScreenVM }) {
               </ul>
               <div class="rb-side">
                 <LtTableView id="rb-post-ratings" caption="Credit ratings, share of the debt exposure" {...tableProps(post.debt.ratings)} unit={post.debt.unit} labelHead="Rating" />
-                <LtTableView id="rb-post-issuers" caption="Top issuers, share of the debt exposure" {...tableProps(post.debt.issuers)} unit={post.debt.unit} labelHead="Issuer" />
+                <LtTableView id="rb-post-issuers" caption={`Top issuers, share of ${post.debt.directBonds ? post.debt.issuersOf : 'the debt exposure'}`} {...tableProps(post.debt.issuers)} unit={post.debt.unit} labelHead="Issuer" />
               </div>
             </>
           )

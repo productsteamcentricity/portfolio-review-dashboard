@@ -125,7 +125,8 @@ describe('fix A and B: the result of the test as a whole', () => {
 });
 
 import { withDetail, BALANCED } from '../../helpers/insight-detail.ts';
-import { debtEvidence, nonIssuerOf, MONEY_MARKET_TERMS } from '../../../app/src/insights/pages-stage2-tables.ts';
+import { debtEvidence, nonIssuerOf } from '../../../app/src/insights/pages-stage2-tables.ts';
+import { MONEY_MARKET_TERMS } from '../../../app/src/engine/lookthrough/issuer-lines.ts';
 import { namesNoCompany } from '../../../app/src/engine/lookthrough/company.ts';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

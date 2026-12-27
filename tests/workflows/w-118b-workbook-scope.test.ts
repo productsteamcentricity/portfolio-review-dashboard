@@ -323,7 +323,7 @@ describe('W-118b2: the workbook follows the scope picked on the page', () => {
         // scope's own series; on the November 2026 data a multi-asset fund in scope lists an ETF that another client holds
         // among its debt issuers)
         const companyLabels = new Set(scope.equity.companies.lines.map((l) => l.label));
-        const issuerLabels = new Set(scope.debt.issuers.lines.map((l) => l.label));
+        const issuerLabels = new Set([...scope.debt.issuers.lines, ...scope.debt.notIssuers.lines].map((l) => l.label)); // CR-0040: a fund among them is listed as no issuer
         const lookthroughLabel = (name: string): boolean => companyLabels.has(name) || issuerLabels.has(name);
         const outsideNamed = (t: string): string[] => outScope.map((h) => h.instrumentName)
           .filter((n) => !inNames.has(n) && !lookthroughLabel(n) && t.includes(xmlText(n)));

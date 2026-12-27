@@ -161,6 +161,10 @@ export type DebtVM = LtBlockVM & {
   ratings: LtTable;
   sectors: LtTable;
   issuers: LtTable;
+  /** CR-0040 (item 4): what the issuer shares are of ("the debt looked through", with the bonds held directly named where there are
+   * any); `directBonds` is the sentence on them, null for none. */
+  issuersOf: string;
+  directBonds: string | null;
   ytm: LtDebtAverage;
   modifiedDuration: LtDebtAverage;
   /** W-32: the heading's date line: the debt and hybrid analytics record no date (never the equity date); yield and duration

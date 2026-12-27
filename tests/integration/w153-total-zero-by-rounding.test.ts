@@ -714,17 +714,19 @@ const PINNED_W115A: Record<string, string> = {
   "F07-stale-monitors": "dacd29d2dce7be44e3fd93551e1c81641777705c98595bd117187b1428a4872f",
   "F08-refused-monitor": "c3979e3e040bf84ba721a2a227b30aea80486eaafb4fdf6216c5884cfa0cac77",
   "F09-no-monitors": "fbd9a45f25d8a4af9d0211e7578d209a5e8df6319f59dc5dd43c0a9c70f28e57",
-  "F10-aif-mf-house-cap": "2a49ad4f251722dae0d6ca5a6175f56e804a4f22e26c8c284bed2b201b2a0a22",
+  // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
+  "F10-aif-mf-house-cap": "ff6d52fdade986d1ec394b4459ecec07e0b87e1354da4167312a2801c30140fc",
   "F11-synthetic-book-pack-scope": "b871250d7dc10e44d9f3bac5f38838c443c405ad456d65fe2815a3fb1d5af9e0",
-  "F12-two-families-zulu": "229409ca8ddcbbbf05e519f0f9a736b75afe53974577095064afaf16efdd2668",
+  "F12-two-families-zulu": "e08bc8e558bd8444111aedfa717f27cdfd04823e6c2061efb37e6721addd4c0f",
   "F13-debt-only-invented": "50872042613592ae34c2324b57da432bc8e58d288264c77673c21d83187eb474",
   "F14-gold-and-cash": "f31c78ec42b6f074b3ecb49056464727d0be6e3fb21760aecb836596fdf1a158",
   "F15-perf06-shares-missing": "d796464bb19b43c30220a09e29e1f53433125ddc137dc57dd344d334de9efeeb",
   "F16-shares-partial-lookthrough": "84b894599421986e2a97f89afca37e57c0c72c3d057cce2e9c75fd72f83d8587",
   "F17-shares-three-sectors": "4b1117ca029d419bfddb1afba45918066f4c637ebd278e2379966885e6819ff7",
   "F18-low-coverage-many-houses": "1ef9b2e42ab103b4ba53f1b5e629a67f02eafd914542fab08e85e6a9ca13f377",
-  "family-a-all-classes": "4f642c1cf5ef70d2258333e8eed9a0e79ad440c5a453fd09660715778b50634d",
-  "family-a-fifty": "7563ca47abfaf104f72ee1ea6da0509984936c3caca9e99c93e336281c9da647",
+  // CR-0040, review round 4: Treasury Bills are in the issuer table of this deck's DEBT ANALYTICS slide again (KI-577), every other slide equal
+  "family-a-all-classes": "f763b24611e00d8652f21786e21af04458a4314e26cb81842f86548b42eb757d",
+  "family-a-fifty": "a4bcec19006c9579c15e1c27acddf6d6e4c812968197162b956916cefbd5b515",
 };
 test('protection: healthy books (1 paisa either side, 1 rupee, three decimals, a Crore file at twelve decimals, N6, N7) and the w115a families do not move', async () => {
   const books: Record<string, [Uint8Array, Uint8Array]> = {
