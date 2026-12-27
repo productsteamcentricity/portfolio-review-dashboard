@@ -32,7 +32,7 @@ export const paletteColour = (i: number): string => {
   const base = colour(all[i % all.length] as ColourToken);
   if (round === 0) return base;
   const light = round / (round + 1.7); // a step that repeats none of the palette (tested)
-  return normaliseColour([0, 2, 4].map((k) => { const v = parseInt(base.replace('#', '').slice(k, k + 2), 16); return Math.round(v + (255 - v) * light).toString(16).padStart(2, '0'); }).join('').toUpperCase());
+  return normaliseColour([0, 2, 4].map((k) => { const v = parseInt(base.replace('#', () => '').slice(k, k + 2), 16); return Math.round(v + (255 - v) * light).toString(16).padStart(2, '0'); }).join('').toUpperCase());
 };
 
 /** The two panels: white with a 1 pt black line (fund overview, fund houses, distributors, analytics); light with a grey one (Asset Allocation). */
@@ -249,17 +249,18 @@ export type KpiStripItem = { value: string; label: string; negative?: boolean };
 export const KPI_STRIP_LAYOUT = { h: 47.5, band: 4.32, gap: 8.64 } as const;
 
 /** A row of KPI tiles as ONE table of one row: each figure over its label in one cell, a gold band on top, an empty cell between two. */
-export function addKpiStrip(slide: PptxSlide, box: Box, items: readonly KpiStripItem[], name: string): void {
+export function addKpiStrip(slide: PptxSlide, box: Box, items: readonly KpiStripItem[], name: string, everyLine = false): void {
   if (items.length === 0) throw new RangeError(`${name}: no figure to show`);
   const { gap, band } = KPI_STRIP_LAYOUT;
   const none = { type: 'none' as const, pt: 0, color: colour('white') };
   const side = { type: 'solid' as const, pt: 0.75, color: colour('grey85') };
-  // The empty cell carries its neighbours' lines (CR-0042): PowerPoint draws the edge two cells share as the last one written has it.
+  // `everyLine` (CR-0042; C-08, C-15, C-16, C-18): the empty cell carries its neighbours' lines, for PowerPoint draws the edge two cells share as the last one written has it.
+  const gapLine = everyLine ? side : none;
   const w = (box.w - gap * (items.length - 1)) / items.length;
   const cells: PptxTableCell[] = [];
   const colW: number[] = [];
   items.forEach((k, i) => {
-    if (i > 0) { cells.push({ text: '', options: { border: [none, side, none, side], margin: [0, 0, 0, 0], fontSize: typeSize('kpiLabel') } }); colW.push(inches(gap)); }
+    if (i > 0) { cells.push({ text: '', options: { border: [none, gapLine, none, gapLine], margin: [0, 0, 0, 0], fontSize: typeSize('kpiLabel') } }); colW.push(inches(gap)); }
     cells.push({
       text: [
         { text: xmlSafe(k.value), options: { bold: true, fontSize: typeSize('kpiValue'), color: colour(k.negative === true ? 'negative' : 'ink'), breakLine: true } },

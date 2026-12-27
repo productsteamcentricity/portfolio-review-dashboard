@@ -68,7 +68,7 @@ export type IpsInput = {
   /** The family scope's look-through (null: none computed), and each holding's record. */
   family: ScopeLookthrough | null;
   lookthroughs: ReadonlyMap<HoldingId, HoldingLookthrough> | null;
-  /** engine/cost.ts on the whole book for the plan chosen (the Portfolio Cost row reads `fullWtdSum`). */
+  /** engine/cost.ts on the whole book, each holding at its own plan (the Portfolio Cost row reads `fullWtdSum`). */
   cost: CostResult | null;
 };
 

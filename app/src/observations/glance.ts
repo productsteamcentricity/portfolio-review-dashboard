@@ -10,6 +10,7 @@
 // when that card is shown. "in the base file" reads "given" (a program word on a slide). CR-0037 (the owner's brief): the risk
 // profile is the one the analyst chose, never one worded from the equity share.
 
+import { houseShareText } from '../config/fund-house-cap.ts';
 import { pct2, type SwotSentence } from './swot.ts';
 
 export type GlanceHeading = 'asset' | 'product' | 'amc' | 'liquidity';
@@ -96,7 +97,7 @@ export function glanceOf(b: GlanceBook): GlanceResult {
     const ngSay = ng ? `${AMC_NOT_GIVEN}: ${ng.count} mutual-fund holding${many ? 's' : ''} (${pct2(ng.pct)} of the mutual-fund book) ${many ? 'have' : 'has'} no AMC given and ${many ? 'are' : 'is'} counted in no fund house's share.` : '';
     const breaches = amc.houses.filter((h) => h.breach);
     if (breaches.length) {
-      out.amc.push(fact('C1', `${breaches.map((x) => `${x.name} (${pct2(x.pct)})`).join(' and ')} breach${breaches.length > 1 ? '' : 'es'} Centricity's ${cap} per-AMC cap of the mutual-fund book.`, 'CON-01'));
+      out.amc.push(fact('C1', `${breaches.map((x) => `${x.name} (${houseShareText(x.pct, amc.capPct)})`).join(' and ')} breach${breaches.length > 1 ? '' : 'es'} Centricity's ${cap} per-AMC cap of the mutual-fund book.`, 'CON-01'));
       if (ng) out.amc.push(fact('C1b', ngSay));
       const dest = amc.houses.filter((h) => !h.breach && h.pct > 0 && h.name.trim() !== '').slice(0, 3).map((h) => h.name);
       if (dest.length) {

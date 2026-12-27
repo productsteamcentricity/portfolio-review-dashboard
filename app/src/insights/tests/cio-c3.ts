@@ -10,6 +10,7 @@ import { PART2_DEFAULTS } from '../defaults.ts';
 import { draft } from '../draft.ts';
 import { detailOf } from '../exposure.ts';
 import { flaggedHoldings } from '../return-checks.ts';
+import { isIndexTracker } from './cio-d1.ts';
 import { bookOf, clean, derived, holdingRow, linesOf, RUPEES_PER_CR, shareSeverity, val, rupeeTest } from '../shared.ts';
 
 export type C3Figures = {
@@ -31,12 +32,15 @@ export const CIO_C3: CioTest = {
     const flagged = flaggedHoldings(facts);
     const findings: DraftFinding[] = [];
     let anyReturns = false;
+    let tracker = false; // D312: an index fund or ETF is not behind for trailing its index
     for (const l of big) {
       const rs = l.holdings.map((h) => ({ h, r: det.d.holdings[h.id]?.returns }));
       if (rs.some((x) => !x.r || x.r.xirr.kind === 'missing' || x.r.bmXirr.kind === 'missing')) continue;
       anyReturns = true;
       const hs = rs.map(({ h, r }) => ({ id: h.id, xirr: val(r!.xirr)!, bmXirr: val(r!.bmXirr)!, gapBp: clean((val(r!.bmXirr)! - val(r!.xirr)!) * 100), days: val(r!.holdingDays), valueCr: val(h.valueCr) ?? 0 }));
       if (!hs.every((x) => x.gapBp >= p.c3MinGapBp)) continue;
+      const fund = facts.funds.find((f) => f.key === l.key);
+      if (fund && isIndexTracker(fund)) { tracker = true; continue; }
       const rupees = clean(hs.reduce((t, x) => t + (x.valueCr * RUPEES_PER_CR * x.gapBp) / 1e4, 0));
       const bad = hs.filter((x) => flagged.has(x.id)).map((x) => x.id);
       const cls = bad.length > 0 ? { cls: 'data-limited' as const, why: [`return data to confirm (CIO-D5): ${bad.join(', ')}`] } : evidenceClassOf({ coverage: 1, asOfs: [], reviewAsOf: facts.asOf });
@@ -51,7 +55,7 @@ export const CIO_C3: CioTest = {
       }));
     }
     if (!anyReturns) return { kind: 'missing', missing: [{ fact: 'detail.holdings[].returns', status: 'NOT AVAILABLE IN SUPPLIED DATA', reason: `no line of ${p.c3MinLinePct}% of the book has an XIRR and a benchmark XIRR for every holding` }] };
-    if (findings.length === 0) return { kind: 'silent', reason: 'no large line is behind its benchmark' };
+    if (findings.length === 0) return { kind: 'silent', reason: `no large line${tracker ? ' other than an index fund or ETF' : ''} is behind its benchmark` };
     return { kind: 'findings', findings };
   },
 };

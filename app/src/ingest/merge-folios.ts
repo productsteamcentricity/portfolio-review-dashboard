@@ -1,8 +1,8 @@
 // The merge of duplicate folios (E-02; D-041 point 2; KI-007, KI-113, KI-148): the arithmetic by which rows of one client,
 // instrument, product and distributor become one holding. Moved here unchanged from ingest/base-file.ts (W-239), so that the
 // new dashboard's reader and the current dashboard's insight adapter (insights/legacy-adapter.ts) import the one rule: a
-// market value and an invested value summed only when every folio has one, the market-value-weighted XIRR, the earliest
-// purchase date and the holding days that count to one date. Pure.
+// market value and an invested value summed only when every folio has one, one XIRR only when the folios agree on it (CR-0036:
+// never an average of XIRRs), the earliest purchase date and the holding days that count to one date. Pure.
 
 import type { DayNumber, MissingValue, Provenance, Value } from '../model/value.ts';
 import { STATUS } from '../model/status.ts';
@@ -30,22 +30,34 @@ export function sumAll<M>(members: M[], pick: (m: M) => Value<number>, unit: 'cr
   return { value: present(s, unit, { ...prov, method: `sum of ${members.length} merged folios` }), gap: false };
 }
 
+/** CR-0036: two XIRRs that are the same rate to a millionth of a percentage point. */
+const SAME_RATE = 1e-6;
+
 /**
- * The legacy CMV-weighted XIRR of merged folios: weights over members that have the value and a non-zero market
- * value; when no member qualifies, the first member's value. Coverage records the market value without one.
+ * CR-0036 (item 8, the owner's brief of 26 Dec 2026): the XIRR of merged folios. A market-value-weighted average of XIRRs is
+ * not an XIRR, so it is never `value`: folios that all state one rate have that rate (their pooled flows give it too), any
+ * others have none here, and the transactions file gives the holding its own (engine/returns/holding-returns.ts). `rate` is the
+ * folios' figures weighted by market value, for one use only, the holding's contribution (allocation x XIRR, summed folio by
+ * folio); it is never printed. A folio without a figure counts at the average of the others, as before.
  */
-export function mergedXirr<M extends { cmv: Value<number> }>(members: M[], pick: (m: M) => Value<number>, total: number,
-  prov: Provenance): Value<number> {
-  let w = 0;
-  let c = 0;
+export function mergedXirr<M extends { cmv: Value<number> }>(members: M[], pick: (m: M) => Value<number>,
+  prov: Provenance): { value: Value<number>; rate: Value<number> } {
+  const have: Array<{ x: number; cmv: number }> = [];
   for (const m of members) {
     const x = pick(m);
-    if (x.kind === 'value' && m.cmv.kind === 'value' && m.cmv.v !== 0) { w += x.v * m.cmv.v; c += m.cmv.v; }
+    if (x.kind === 'value') have.push({ x: x.v, cmv: m.cmv.kind === 'value' ? m.cmv.v : 0 });
   }
-  if (!(c > 0)) return pick(members[0]!);
-  const coverage = total > 0 ? c / total : 1;
-  const extra = coverage < 1 - 1e-12 && coverage >= 0 ? { coverage } : undefined;
-  return present(w / c, 'pct', { ...prov, method: `market-value-weighted over ${members.length} merged folios` }, extra);
+  if (have.length === 0) return { value: pick(members[0]!), rate: pick(members[0]!) };
+  const same = have.every((h) => Math.abs(h.x - have[0]!.x) <= SAME_RATE);
+  const c = have.reduce((s, h) => s + h.cmv, 0);
+  const rate = c > 0 ? present(have.reduce((s, h) => s + h.x * h.cmv, 0) / c, 'pct', { ...prov, method: `for the contribution only: ${members.length} merged folios, each at its own XIRR` })
+    : present(have[0]!.x, 'pct', prov);
+  if (same && have.length === members.length) {
+    return { value: present(have[0]!.x, 'pct', { ...prov, method: `the one XIRR ${members.length} merged folios state` }), rate };
+  }
+  return { value: missing(STATUS.NOT_AVAILABLE, same
+    ? `${members.length} folios are merged and not every one has an XIRR, and there are no transactions to pool`
+    : `${members.length} folios with different XIRRs are merged, and there are no transactions to pool`, prov), rate };
 }
 
 /** The merged holding days within a day of each other count to one date (D-041 point 2, the live page's tolerance). */

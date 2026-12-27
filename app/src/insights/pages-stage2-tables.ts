@@ -318,7 +318,7 @@ export function costEvidence(f: PortfolioFacts): PageEvidence {
       cells.rupees = l.rupeesPerYear === null ? gapC('not priced') : num(l.rupeesPerYear, `${money(l.rupeesPerYear / 1e7)} (assumed)`);
       cells.note = txt('PMS or AIF: the cost section\'s assumption, shown apart');
     } else if (l.er === null) {
-      cells.ratio = gapC('no ratio on file: counted at nil'); cells.rupees = gapC('counted at nil');
+      cells.ratio = gapC('no ratio on file for the plan held'); cells.rupees = gapC('left out');
     } else {
       cells.ratio = num(l.er * 1e4, bps(l.er * 1e4));
       cells.rupees = num(l.rupeesPerYear!, money(l.rupeesPerYear! / 1e7));
@@ -335,10 +335,10 @@ export function costEvidence(f: PortfolioFacts): PageEvidence {
     if (l.source === 'no-fee' || l.source === 'sgb') cells.note = txt('no fund fee');
     rows.push({ cells });
   }
-  const totalRs = (cost.totalBp / 1e4) * cost.bookCr * 1e7;
+  const totalRs = (cost.totalBp / 1e4) * cost.pricedCr * 1e7;
   rows.push({ kind: 'total', cells: {
-    line: txt('Portfolio cost (the IPS Portfolio Cost row)'), value: num(cost.bookCr, money(cost.bookCr, 'Cr')), ratio: num(cost.totalBp, bps(cost.totalBp)), rupees: num(totalRs, money(totalRs / 1e7)),
-    note: txt(`on the whole portfolio, ${cost.plan === 'regular' ? 'Regular' : 'Direct'} plan ratios, the PMS and AIF fee assumed`),
+    line: txt('Portfolio cost (the IPS Portfolio Cost row)'), value: num(cost.pricedCr, money(cost.pricedCr, 'Cr')), ratio: num(cost.totalBp, bps(cost.totalBp)), rupees: num(totalRs, money(totalRs / 1e7)),
+    note: txt(`on the ${cost.pricedCr < cost.bookCr - 0.005 ? 'value that has a ratio' : 'whole portfolio'}, each fund at the plan it is held in, the PMS and AIF fee assumed`),
   } });
   // W-217: one unit per money column, the column's own (rupees a year)
   for (const k of ['rupees', 'diffRs']) oneUnit(rows, k);

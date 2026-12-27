@@ -271,10 +271,13 @@
    "kind": "differs",
    "subject": "performance|proposed funds",
    "field": "^si$",
+   "key": "^(equity|hybrid|debt) mf",
    "file": "deck",
-   "new": "a$",
+   "books": [
+    "sweep"
+   ],
    "reference": "KI-302",
-   "note": "The since-inception return of a mutual fund under one year old is its absolute return, marked a."
+   "note": "The since-inception return of a mutual fund under one year old is its absolute return; the footnote says that returns up to one year are absolute (CR-0039: no mark in the cell)."
   },
   {
    "id": "BD-38",
@@ -334,6 +337,27 @@
    ],
    "reference": "OD-7 (the base file's asset class)",
    "note": "A fund of commodity companies that the base file files as Equity counts in the equity shares."
+  },
+  {
+   "id": "BD-43",
+   "status": "decided",
+   "file": "deck",
+   "kind": "only-live",
+   "subject": "mf analysis",
+   "key": "universe avg$",
+   "reference": "CR-0039",
+   "note": "The one-slide table of the client-ready deck has no row of category averages; the colours are against them, and the screen and the workbook print them."
+  },
+  {
+   "id": "BD-44",
+   "status": "decided",
+   "file": "deck",
+   "kind": "only-live",
+   "subject": "cost",
+   "key": "^tile$",
+   "field": "^expense ratio$",
+   "reference": "CR-0039",
+   "note": "The weighted average cost is printed once, in bps; the same figure in % is on the screen."
   }
  ]
 }

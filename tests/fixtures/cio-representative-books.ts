@@ -30,6 +30,10 @@ export const FORMER_MOD_AGGRESSIVE: Readonly<Partial<Record<IpsKey, Band>>> = {
   rtUR: { min: 0, max: 20 }, closedEnded: { min: 0, max: 30 }, reEstate: { min: 0, max: 5 }, portCost: { min: 0, max: 90 },
 };
 
+/** The former 25% fund-house limit, typed by the analyst (CR-0036 made the rule 20%): books 4, 7 and 8 have few funds, so a
+ * 20% cap would lead each of them, and each was written to show another finding first. Books 1, 2, 3, 5 and 6 read the rule. */
+export const FORMER_HOUSE_CAP: Readonly<Partial<Record<IpsKey, Band>>> = { snAMC: { min: 0, max: 25 } };
+
 const CR = 1e7;
 export type RepCase = {
   id: string;
@@ -138,7 +142,7 @@ export function rep4(): RepCase {
     r('Axis Liquid Fund-Reg(G)', 3, 'Liquid Fund', { asset: 'Debt', xirr: 6.6, bmxirr: 6.7 }),
   ];
   return {
-    id: 'rep-4', ipsProfile: 1, title: 'Rs 35 Cr: Bajaj Finance and Bajaj Finserv shares (Rs 7 Cr), Bajaj Finance NCDs (Rs 7 Cr), three equity funds, two debt funds', book,
+    id: 'rep-4', ipsProfile: 1, ipsOverrides: FORMER_HOUSE_CAP, title: 'Rs 35 Cr: Bajaj Finance and Bajaj Finserv shares (Rs 7 Cr), Bajaj Finance NCDs (Rs 7 Cr), three equity funds, two debt funds', book,
     bonds: [BONDS_HEAD, ['Bajaj Finance NCD 2029', 100, 'CRISIL AAA', 'Bajaj Finance Ltd.'], ['Bajaj Finance NCD 2031', 100, 'CRISIL AAA', 'Bajaj Finance Ltd.']],
     note: 'Built to show one company held as a share, as bonds and through funds. Hand arithmetic: Bajaj Finance direct = share Rs 5 Cr + NCDs 4+3 = Rs 12 Cr, 34.29% of the Rs 35 Cr book before the funds\' own holdings of it. Bajaj Finserv (Rs 2 Cr) belongs to the same group, but no group map is on file: the engine can join only the same company. Mutual funds 5+4+4+5+3 = Rs 21 Cr, HDFC 5+4 = Rs 9 Cr, 42.86%. The Finance sector (ticket W223, one rule for debt in a sector): equity Rs 7.76 Cr (the two shares 5+2 and the funds\' Finance weights Rs 0.76 Cr), 38.79% of the Rs 20 Cr of equity looked through; debt through the debt funds 5 x 41.44% + 3 x 34.96% = 2.07 + 1.05 = Rs 3.12 Cr, plus the NCDs 4+3 = Rs 7 Cr, whose issuer Bajaj Finance Ltd. is a Finance company (its share is held directly): Rs 10.12 Cr of Finance debt; the sector 7.76 + 10.12 = Rs 17.88 Cr, 51.08% of the Rs 35 Cr book. Bajaj Finance\'s own Rs 7.25 Cr of debt (NCDs 7.00 and 0.25 through the funds) is inside the 10.12.',
   };
@@ -189,7 +193,7 @@ export function rep7(): RepCase {
     r('ICICI Bank Ltd.', 0.8, '', { product: 'Direct Equity', units: 5000, xirr: 17.6, bmxirr: 12.1 }),
   ];
   return {
-    id: 'rep-7', ipsProfile: 2, title: 'Rs 8 Cr in five products: two banking funds, a bank ETF and two bank shares', book,
+    id: 'rep-7', ipsProfile: 2, ipsOverrides: FORMER_HOUSE_CAP, title: 'Rs 8 Cr in five products: two banking funds, a bank ETF and two bank shares', book,
     note: 'Built to show that five products can be one bet. Hand arithmetic: book 2.5+2+1.5+1.2+0.8 = Rs 8 Cr; every line is banks or financial services, so the sector is close to the whole equity; HDFC Bank direct Rs 1.2 Cr (15.00% of the book) before the funds\' and the ETF\'s own weight in it. Bank exposure is at least the two shares (Rs 2.0 Cr) and the bank index ETF (Rs 1.5 Cr): Rs 3.5 Cr, 43.75% of the equity, before the two sector funds\' bank weight.',
   };
 }
@@ -205,7 +209,7 @@ export function rep8(): RepCase {
     r('HSBC Corporate Bond Fund-Reg(G)', 5, 'Corporate Bond Fund', { asset: 'Debt', invested: 4.4e7, xirr: 7.5, bmxirr: 7.3 }),
   ];
   return {
-    id: 'rep-8', ipsProfile: 1, title: 'Rs 25 Cr: a gold ETF (Rs 8 Cr) carries the gain; three equity funds trail their benchmarks; a bond fund', book,
+    id: 'rep-8', ipsProfile: 1, ipsOverrides: FORMER_HOUSE_CAP, title: 'Rs 25 Cr: a gold ETF (Rs 8 Cr) carries the gain; three equity funds trail their benchmarks; a bond fund', book,
     note: 'Built to show a good headline return that one holding earns, and a gold ETF read against a money-market rate. Hand arithmetic: gain = value 25 less cost (3.2+4.7+3.8+2.6+4.4 = 18.7) = Rs 6.3 Cr; the gold ETF\'s gain 8 - 3.2 = Rs 4.8 Cr is 76.19% of it from 32.00% of the book. Commodities 8/25 = 32.00%, 22 points (Rs 5.5 Cr) above the 10% top of the Balanced band; the rest gain 25 - 8 - (18.7 - 3.2) = Rs 1.5 Cr on Rs 15.5 Cr invested, 9.68%. No transactions file, so the Equity sleeve (three funds, 12/25 = 48.00%) has no XIRR of its own; the two one-holding sleeves with one hold 13/25 = 52.00%, under the 90% the SWOT\'s standout sentence needs (CR-0028).',
   };
 }

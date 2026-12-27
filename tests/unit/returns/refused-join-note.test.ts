@@ -15,7 +15,7 @@ import { returnsForReview } from '../../../app/src/engine/returns/review-returns
 import { irrAggregateFor } from '../../../app/src/engine/returns/irr-aggregate.ts';
 import { buildReturnsVM, deckNoteText } from '../../../app/src/views/returns.ts';
 import { fundIrrSheet } from '../../../app/src/exports/xlsx/sheets/fund-irr.ts';
-import { C24_BASE_MARKER, C24_NAMES, C24_SOURCE_MIXED_REFUSED, renderC24 } from '../../../app/src/exports/pptx/components/C-24-fund-irr.ts';
+import { C24_NAMES, C24_SOURCE_BASE, C24_SOURCE_MIXED_REFUSED, renderC24 } from '../../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { missing, present } from '../../../app/src/engine/value.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
@@ -47,6 +47,8 @@ function holding(id: string, name: string, cmv: number, x: number, dist: string 
     holdingDays: missing(STATUS.NOT_AVAILABLE, 'n'), mergeGaps: [], inclusion: { status: 'included' },
   };
 }
+/** CR-0036: a line is a laggard only behind its benchmark, so a slide that is to print every row gives each holding one. */
+const behind = (h: Any, pp: number): Any => ({ ...h, bmXirr: present(h.xirr.v + pp, 'pct', P) });
 let row = 1;
 function tx(name: string, days: number, amount: number, dist: string | null): Any {
   row += 1;
@@ -85,7 +87,7 @@ describe('W-152: a refused join has its own true note (screen, sheet, slide); th
   const fund = [...A(R), ...B(CTRL)];
 
   test('engine: the refusal is data (refusedJoins, notMatched, refusedFor); the join, the b mark and every figure as before', () => {
-    const r = computeScopeReturns(FAMILY, irrOf(fund), holdings);
+    const r = computeScopeReturns(FAMILY, irrOf(fund), holdings, { cover: false }); // the pooling alone: a third of the value has flows (CR-0036)
     assert.deepEqual(r.reconciliation.refusedJoins, [{ holdingId: 'hH', clientId: 'c', irrNames: [R] }]);
     assert.deepEqual(r.reconciliation.notMatched, [{ clientId: 'c', instrumentName: R, flows: 2 }]);
     assert.deepEqual(r.reconciliation.redeemed, []);
@@ -130,18 +132,16 @@ describe('W-152: a refused join has its own true note (screen, sheet, slide); th
     assert.equal(g.fund.reason, 'XIRR covers 1 of 2 holdings on this line: 1 holding is not matched to the flows the IRR file holds under a similar name; the node also holds 1 instrument not matched to a holding (flows in the IRR file).');
   });
 
-  test('Contributors slide: the b variant and the refused note stay on the face (deck form); the not-matched note goes to the notes page', async () => {
+  test('Contributors slide (CR-0039): the footnote says a holding may be not matched; the notes are the screen\'s', async () => {
     const { fam } = vmOf(holdings, fund);
     const { inv } = await deckOf((p) => renderC24(p, fam, { logo: null, measure: cambria, previewMarker: null, sourceSentence: true, asOnText: '30 Sep 2026' }));
     const s: Any = inv.slides[0];
     const foot = s.shapes.find((x: Any) => x.name === 'chrome footnote').text.replace(/\s+/g, ' ');
     assert.ok(foot.includes(C24_SOURCE_MIXED_REFUSED), foot);
-    // These names are long: beside the protected sentences even one item does not fit the footnote's two lines, so the
-    // note keeps its count and names no holding (the count-only rule of W-141b, D114, as for the D11 note); the row stays b.
-    assert.ok(foot.includes("1 holding of this portfolio is not matched to the flows the transactions file holds under a similar name, so its contribution uses the portfolio file's XIRR. "), foot);
-    assert.ok(String(s.notes).replace(/\s+/g, ' ').includes(NOT_MATCHED_ONE.replace('', '')), String(s.notes));
+    assert.ok(!foot.includes(H));
+    assert.equal(s.notes, '');
     const tb = s.tables.find((x: Any) => x.name === C24_NAMES.table('contributors'));
-    assert.ok(tb.rows.some((rw: Any) => rw.cells.map((c: Any) => c.text).join(' | ') === `${H} | 2.00 | 66.67% | 11.11%${C24_BASE_MARKER} | 7.41 pp`)); // W-186: with its market value (2 Cr)
+    assert.ok(tb.rows.some((rw: Any) => rw.cells.map((c: Any) => c.text).join(' | ') === `${H} | 2.00 | 66.67% | 11.11% | 7.41%`)); // W-186: with its market value (2 Cr)
   });
 });
 
@@ -218,19 +218,18 @@ describe('W-152 with D152: a scope whose total market value is at or below zero 
 
 describe('W-152: six refused holdings on one Contributors slide: protected, shortened, no overflow', () => {
   const names = ['Flexi Cap', 'Focused', 'Value', 'Small Cap', 'Multi Asset', 'Dividend Yield'];
-  const holdings = [...names.map((x, i) => holding(`h${i}`, `Invented Lyra ${x} Fund - Direct Plan - Growth`, 6 - i, 11.11)), holding('hC', CTRL, 1, 22.22)];
+  const holdings = [...names.map((x, i) => behind(holding(`h${i}`, `Invented Lyra ${x} Fund - Direct Plan - Growth`, 6 - i, 11.11), 1 + i)), holding('hC', CTRL, 1, 22.22)];
   const fund = [...names.flatMap((x) => A(`Invented Lyra ${x} Fund Direct-Growth (Non-Demat)`)), ...B(CTRL)];
-  test('every b row stays marked; the refused note keeps the count 6 on the face; the slide lays out', async () => {
+  test('every line is printed; the one source sentence covers the refused holdings; the slide lays out', async () => {
     const { fam, note } = vmOf(holdings, fund);
     assert.match(note('refused-joins')!, /^6 holdings of this scope are not matched to the flows the IRR file holds under a similar name, so their contributions use the base file's XIRR: /);
     const { inv, result } = await deckOf((p) => renderC24(p, fam, { logo: null, measure: cambria, previewMarker: null, sourceSentence: true, asOnText: '30 Sep 2026' }));
-    assert.ok(result.pages >= 1);
-    const marked = (inv.slides as Any[]).flatMap((s) => s.tables.flatMap((t: Any) => t.rows.slice(1))).filter((rw: Any) => rw.cells[3].text.endsWith(C24_BASE_MARKER)) /* W-186: the fourth column */;
-    assert.ok(marked.length >= 6);
+    assert.equal(result.pages, 1);
+    const printed = (inv.slides as Any[]).flatMap((s) => s.tables.flatMap((t: Any) => t.rows.map((rw: Any) => rw.cells[0].text)));
+    for (const l of fam.lists.filter((x: Any) => x.id !== 'drags').flatMap((x: Any) => x.rows)) assert.ok(printed.includes(l.label), l.label);
     for (const s of inv.slides as Any[]) {
       const foot = s.shapes.find((x: Any) => x.name === 'chrome footnote').text.replace(/\s+/g, ' ');
-      assert.ok(foot.includes(C24_SOURCE_MIXED_REFUSED), foot);
-      assert.match(foot, /6 holdings of this portfolio are not matched to the flows the transactions file holds under a similar name, so their contributions use the portfolio file's XIRR(\.|: )/);
+      assert.ok(foot.includes(C24_SOURCE_BASE), foot); // the lines printed are the refused ones; the matched one is a drag (CR-0036's laggards)
       assert.doesNotMatch(foot, /\(D11\)/);
     }
   });
@@ -287,28 +286,25 @@ describe('W-152 fix round (code review F2; D158 (2), (3)): the cases the reviews
 });
 
 describe('W-152 fix round (D158 (1)): both notes count-only on one Contributors slide', () => {
-  // Three refused holdings and three holdings with truly no flows, long names: both notes would print count-only; the b
-  // sentence alone stays on the face, both notes go to the slide notes, and the rows keep one page (the base's pages).
+  // Three refused holdings and three holdings with truly no flows, long names.
   const names = ['Flexi Cap', 'Focused', 'Value'];
-  const gone = ['Gilt', 'Liquid', 'Overnight'];
+  const gone = ['Gilt', 'Credit Risk', 'Dynamic Bond'];
   const holdings = [
     ...names.map((x, i) => holding(`h${i}`, `Invented Lyra ${x} Fund - Direct Plan - Growth`, 6 - 2 * i, 11.11)),
-    ...gone.map((x, i) => holding(`g${i}`, `Invented Lyra ${x} Fund - Direct Plan - Growth`, 5 - 2 * i, 7.5)),
-    holding('hC', CTRL, 1, 22.22),
+    ...gone.map((x, i) => behind(holding(`g${i}`, `Invented Lyra ${x} Fund - Direct Plan - Growth`, 5 - 2 * i, 7.5), 1 + i)),
+    behind(holding('hC', CTRL, 1, 22.22), 1),
   ];
   const fund = [...names.flatMap((x) => A(`Invented Lyra ${x} Fund Direct-Growth (Non-Demat)`)), ...B(CTRL)];
-  test('one page; the face keeps the scope label and the b sentence; both count-only notes are on the notes page; every row printed', async () => {
+  test('one page; the source sentence covers both kinds; no slide notes; the lines are the view-model\'s', async () => {
     const { fam } = vmOf(holdings, fund);
     const { inv, result } = await deckOf((p) => renderC24(p, fam, { logo: null, measure: cambria, previewMarker: null, sourceSentence: true, asOnText: '30 Sep 2026' }));
     assert.equal(result.pages, 1);
     const s: Any = inv.slides[0];
     const foot = s.shapes.find((x: Any) => x.name === 'chrome footnote').text.replace(/\s+/g, ' ');
-    assert.ok(foot.includes('Family.') && foot.includes(C24_SOURCE_MIXED_REFUSED), foot);
-    const notes = String(s.notes).replace(/\s+/g, ' ');
-    assert.ok(notes.includes("3 holdings of this portfolio have no flow in the transactions file, so their contributions use the portfolio file's XIRR."), notes);
-    assert.ok(notes.includes("3 holdings of this portfolio are not matched to the flows the transactions file holds under a similar name, so their contributions use the portfolio file's XIRR."), notes);
-    const rows = s.tables.flatMap((t: Any) => t.rows.slice(1)).map((rw: Any) => rw.cells[0].text);
-    for (const h of holdings) assert.ok(rows.includes(h.instrumentName), h.instrumentName);
+    assert.ok(foot.includes(C24_SOURCE_BASE), foot); // the same here
+    assert.equal(s.notes, '');
+    const rows = s.tables.flatMap((t: Any) => t.rows).map((rw: Any) => rw.cells[0].text);
+    for (const l of fam.lists.filter((x: Any) => x.id !== 'drags').flatMap((x: Any) => x.rows)) assert.ok(rows.includes(l.label), l.label);
   });
 });
 

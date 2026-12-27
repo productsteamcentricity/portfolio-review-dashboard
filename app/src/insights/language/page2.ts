@@ -21,7 +21,7 @@ type P2View = {
   small: { n: number; cr: number } | null;
   twoPlans: string | null; twoDists: string | null;
   r0: { name: string; reads: string } | null;
-  /** W-205: funds with a holdings list (the base of positions and pairs); hybrid funds left out of the pairs. */
+  /** W-205: funds with a holdings list (the base of the pairs), named when it is not every fund; hybrid funds left out of the pairs. */
   withList: number; partList: boolean; hybridsOut: number | null; hybridName: string; onePair: boolean;
 };
 
@@ -51,7 +51,7 @@ function viewOf(p: Page2Data): { v: P2View; names: string[] } {
     high: hiB && lo && hiB !== lo && hiB.pairs > 0 ? { n: hiB.pairs, pct: hiB.bandPct } : null, noneAtLow: lo !== undefined && lo.pairs === 0 && p.pairsTotal > 0,
     regular: p.cost.regularGap && p.cost.regularGap.rupeesPerYear > 0 ? p.cost.regularGap.rupeesPerYear : null,
     disclosed: p.cost.disclosed && p.cost.disclosed.rupeesPerYear > 0 ? p.cost.disclosed.rupeesPerYear : null,
-    disclosedBps: p.cost.disclosed?.bpsOfBook ?? null, noFee: p.cost.disclosed && p.cost.disclosed.noFeeOnFileCr > 0 ? p.cost.disclosed.noFeeOnFileCr : null,
+    disclosedBps: p.cost.disclosed?.bpsOfPriced ?? null, noFee: p.cost.disclosed && p.cost.disclosed.noFeeOnFileCr > 0 ? p.cost.disclosed.noFeeOnFileCr : null,
     topCat: cat && cat.category.trim().toLowerCase() !== 'category not given' ? { name: categoryName(cat.category), n: cat.funds.length, cr: cat.valueCr, share: cat.shareOfEquityFundsPct } : null,
     topPair: pair ? { a: nm(pair.a), b: nm(pair.b), pct: pair.pct, sameMarket: pair.kind === 'index-active' } : null,
     company: co ? { label: co.label, n: co.via.length, cr: co.totalCr } : null,
@@ -70,23 +70,22 @@ const LEAD: Ph = [
   { id: 'p2.l.hold', fits: (v) => v.cats > 1, sentences: ['{count:eq} equity funds hold {money:eqCr}, {sharepct:eqShare} of the portfolio, across {count:cats} categories.'] },
   { id: 'p2.l.spread', fits: (v) => v.cats > 1, sentences: ['The {money:eqCr} in equity funds, {sharepct:eqShare} of the portfolio, is spread over {count:eq} funds in {count:cats} categories.'] },
 ];
+/** CR-0036: the equity look-through's own count, the one every page and slide states. */
 const HOLDINGS: Ph = [
-  { id: 'p2.h.resolve', fits: (v) => !v.partList, sentences: ['Their {count:positions} stock positions resolve to {count:distinct} companies.'] },
-  { id: 'p2.h.between', fits: (v) => !v.partList, sentences: ['Between them they hold {count:positions} stock positions in {count:distinct} companies.'] },
-  // W-205 (sentences): the base of the counts is named when not every fund has a holdings list
-  { id: 'p2.h.list', fits: (v) => v.partList, sentences: ['{count:withList} of the {count:eq} funds have a holdings list: their {count:positions} stock positions resolve to {count:distinct} companies.'] },
+  { id: 'p2.h.resolve', sentences: ['The {count:positions} stock positions of the portfolio\'s equity resolve to {count:distinct} companies.'] },
+  { id: 'p2.h.between', sentences: ['The portfolio\'s equity is {count:positions} stock positions in {count:distinct} companies.'] },
 ];
 const OVERLAP: Ph = [
-  { id: 'p2.o.all', fits: (v) => v.allBand !== null, sentences: ['All {count:pairs} fund pairs share {pct:allBand} or more of their holdings.'] },
-  { id: 'p2.o.some', fits: (v) => v.allBand === null, sentences: ['{count:low.n} of the {count:pairs} fund pairs share {pct:low.pct} or more of their holdings[, {count:high.n} of them {pct:high.pct} or more].'] },
-  { id: 'p2.o.of', fits: (v) => v.allBand === null, sentences: ['Of the {count:pairs} fund pairs, {count:low.n} share {pct:low.pct} or more of their holdings[ and {count:high.n} share {pct:high.pct} or more].'] },
-  { id: 'p2.o.none', fits: (v) => v.noneAtLow && !v.onePair, sentences: ['None of the {count:pairs} fund pairs shares more than a small part of its holdings.'] },
+  { id: 'p2.o.all', fits: (v) => v.allBand !== null, sentences: ['All {count:pairs} fund pairs share {pct:allBand} or more of their holdings[?partList , on the {count:withList} funds with a holdings list].'] },
+  { id: 'p2.o.some', fits: (v) => v.allBand === null, sentences: ['{count:low.n} of the {count:pairs} fund pairs share {pct:low.pct} or more of their holdings[, {count:high.n} of them {pct:high.pct} or more][?partList , on the {count:withList} funds with a holdings list].'] },
+  { id: 'p2.o.of', fits: (v) => v.allBand === null, sentences: ['Of the {count:pairs} fund pairs, {count:low.n} share {pct:low.pct} or more of their holdings[ and {count:high.n} share {pct:high.pct} or more][?partList , on the {count:withList} funds with a holdings list].'] },
+  { id: 'p2.o.none', fits: (v) => v.noneAtLow && !v.onePair, sentences: ['None of the {count:pairs} fund pairs shares more than a small part of its holdings[?partList , on the {count:withList} funds with a holdings list].'] },
   { id: 'p2.o.one', fits: (v) => v.noneAtLow && v.onePair, sentences: ['The one fund pair, {name:topPair.a} and {name:topPair.b}, shares no more than a small part of its holdings.'] },
 ];
-/** W-205 (review item 7): the pairs are those of the equity funds, as page 1 reads them; the page says what it leaves out. */
+/** W-205 (review item 7): the pairs are those compared (insights/shared.ts comparedPairs), as page 1 reads them; the page says what it leaves out. */
 const LEFT_OUT: Ph = [
-  { id: 'p2.x.hybrid1', fits: (v) => v.hybridsOut === 1, sentences: ['Pairs with {name:hybridName}, the one hybrid fund that the overlap matrix holds, are left out here, as on page 1; the matrix shows them.'] },
-  { id: 'p2.x.hybrid', fits: (v) => v.hybridsOut !== null && v.hybridsOut > 1, sentences: ['Pairs with any of the {count:hybridsOut} hybrid funds that the overlap matrix holds are left out here, as on page 1; the matrix shows them.'] },
+  { id: 'p2.x.hybrid1', fits: (v) => v.hybridsOut === 1, sentences: ['Pairs with {name:hybridName}, the one hybrid fund with a company list, are left out here, as on page 1.'] },
+  { id: 'p2.x.hybrid', fits: (v) => v.hybridsOut !== null && v.hybridsOut > 1, sentences: ['Pairs with any of the {count:hybridsOut} hybrid funds with a company list are left out here, as on page 1.'] },
 ];
 const COST: Ph = [
   { id: 'p2.c.of', sentences: ['Of about {inr:disclosed} a year in disclosed fund costs, {inr:regular} is the premium of Regular over Direct plans, going by the scheme names.'] },
@@ -107,7 +106,7 @@ const LINE_SMALL: Ph = [
   { id: 'p2.t.small', sentences: ['{count:small.n} holdings, {money:small.cr} in all, sit below the sub-scale floors.'] },
 ];
 const LINE_COST: Ph = [
-  { id: 'p2.t.cost', sentences: ['Disclosed fund costs come to about {inr:disclosed} a year on the funds priced, {bps:disclosedBps} of the portfolio[, with {money:noFee} of PMS and AIF carrying no fee on file].'] },
+  { id: 'p2.t.cost', sentences: ['Disclosed fund costs come to about {inr:disclosed} a year on the funds priced, {bps:disclosedBps} of the value priced[, with {money:noFee} of PMS and AIF carrying no fee on file].'] },
 ];
 const LINE_READINGS: Ph = [
   { id: 'p2.t.read', sentences: ['{name:r0.name}, the largest equity fund, {text:r0.reads}.'] },
@@ -165,7 +164,7 @@ export function page2Text(p: Page2Data, seed: string, page: PageState = newPage(
 /** Page 1's neutral line for the same-job family when it did not fire (FRAMEWORK b item 7): the data's own figures. */
 export function sameJobNeutralLine(p: Page2Data): string | null {
   const { v, names } = viewOf(p);
-  const r = renderSentence('The {count:eq} equity funds hold {count:distinct} companies between them, with no repetition across funds large enough to mark duplication.', v, { items: {}, names });
+  const r = renderSentence('The portfolio\'s equity is in {count:distinct} companies, with no repetition across the {count:eq} equity funds large enough to mark duplication.', v, { items: {}, names });
   return r ? r.text : null;
 }
 

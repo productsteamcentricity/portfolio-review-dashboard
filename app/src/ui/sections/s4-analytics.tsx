@@ -28,7 +28,7 @@ import type { OverlapChoice } from '../store.ts';
 import type { OverlapVM } from '../../views/overlap-vm.ts';
 import type { DisplayUnit, Review } from '../../model/review.ts';
 import { buildOverlapVM } from '../../views/overlap.ts';
-import { selectOverlap } from '../../engine/overlap.ts';
+import { selectOverlap, tickedFunds } from '../../engine/overlap.ts';
 import { OverlapScreen } from '../components/overlap-matrix.tsx';
 import { InsightLine } from '../components/insight-line.tsx'; // W-187: the live insight lines (C-15, C-17)
 import { equityInsight, overlapInsight } from '../../views/insights.ts';
@@ -91,8 +91,7 @@ export function overlapViewOf(scope: ScopeLookthrough, choice: OverlapChoice, re
   const key = JSON.stringify([choice.selected, choice.thresholdPct, unit, review.holdings.length]);
   const hit = overlapCache.get(scope);
   if (hit && hit.key === key) return hit.vm;
-  const all = scope.overlap.funds.map((f) => f.index);
-  const selection = selectOverlap(scope.overlap, { selected: choice.selected ?? all, thresholdPct: choice.thresholdPct });
+  const selection = selectOverlap(scope.overlap, { selected: tickedFunds(scope.overlap, choice.selected), thresholdPct: choice.thresholdPct });
   const vm = buildOverlapVM({ result: scope.overlap, selection, holdings: review.holdings, unit });
   overlapCache.set(scope, { key, vm });
   return vm;
@@ -120,7 +119,7 @@ export function S4Analytics({ store, state }: { store: Store; state: AppState })
   const allocation = vms?.allocation ?? null;
   const debt = vms?.debt ?? null;
   const returnsScope = returns?.scopes.find((s) => s.key === key) ?? null;
-  const baseScope = returns ? null : contributorsVMOf(null, review).scopes.find((s) => s.key === key && s.lists.some((l) => l.rows.length > 0)) ?? null;
+  const baseScope = returns ? null : contributorsVMOf(null, review, state.performance).scopes.find((s) => s.key === key && s.lists.some((l) => l.rows.length > 0)) ?? null;
   // W-78: one line while the statement slot of section 1 reports a refusal (only while that slot is usable, as the slot itself)
   const refused = baseAccepted(state) ? refusedUploadLine(state.clientUploads.soa) : null;
   return (
@@ -180,14 +179,14 @@ export function S4Analytics({ store, state }: { store: Store; state: AppState })
   );
 }
 
-/** CR-0020: the heat map of page 2: every fund of the scope's overlap (the engine's chart spec takes the same funds), once per
+/** CR-0020: the heat map of page 2: the funds compared (CR-0036: engine/overlap.ts comparedFunds, as the page's sentences), once per
  * scope result and unit, apart from section 4's own choice. */
 const allFundsCache = new WeakMap<ScopeLookthrough, { key: string; vm: OverlapVM }>();
 function allFundsOverlap(scope: ScopeLookthrough, review: Review): OverlapVM {
   const key = JSON.stringify([review.displayUnit, review.holdings.length]);
   const hit = allFundsCache.get(scope);
   if (hit && hit.key === key) return hit.vm;
-  const selection = selectOverlap(scope.overlap, { selected: scope.overlap.funds.map((f) => f.index), thresholdPct: 0 });
+  const selection = selectOverlap(scope.overlap, { selected: tickedFunds(scope.overlap, null), thresholdPct: 0 });
   const vm = buildOverlapVM({ result: scope.overlap, selection, holdings: review.holdings, unit: review.displayUnit });
   allFundsCache.set(scope, { key, vm });
   return vm;

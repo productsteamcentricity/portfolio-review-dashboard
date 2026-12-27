@@ -77,7 +77,7 @@ export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Optio
   const put = (table: string, rows: ReadonlyArray<{ pct: LtRow['pct'] }>): void => rows.forEach((r, i) => figures.push({ key: r.pct.key, page: 1, table, row: i + 1, text: plainFigure(r.pct) }));
   addKpiStrip(slide, { x: L.left.x, y: L.top, w: L.left.w, h: KPI_STRIP_LAYOUT.h }, [
     { value: plainFigure(vm.modifiedDuration.figure), label: 'Avg Modified Duration (yrs)' }, { value: plainFigure(vm.ytm.figure), label: 'Avg YTM' },
-  ], C16_ID);
+  ], C16_ID, true);
   put('key', averages.map((pct) => ({ pct })));
   const charts: AnalyticsResult['charts'] = [];
   if (ratings.length > 0) {

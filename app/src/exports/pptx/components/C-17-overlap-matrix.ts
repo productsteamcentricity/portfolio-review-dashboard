@@ -189,10 +189,11 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
     .map((x) => (pick.hybrids ? x : x.replace(/^Highest overlap:/, () => 'Highest overlap among the equity funds:').replace(/^No fund pair /, () => 'No pair of the equity funds ')));
   const uploads = vm.funds.flatMap((f) => { const u = opts.uploaded?.get(f.index); return u ? [u] : []; });
   const left = vm.notCovered.length;
+  const hybridsOut = pick.hybridsOut + (vm.hybridsNotTicked ?? 0);
   const sentences = [
     n < pick.of ? `Showing ${n} of ${pick.of} equity funds, ${pick.added ? 'the largest by value and the pair with the highest overlap' : 'the largest by value'}.` : null,
     highest,
-    pick.hybridsOut > 0 ? `${pick.hybridsOut} hybrid ${pick.hybridsOut === 1 ? 'fund is' : 'funds are'} not shown.` : null,
+    hybridsOut > 0 ? `${hybridsOut} hybrid ${hybridsOut === 1 ? 'fund is' : 'funds are'} not shown.` : null,
     ...(opts.post?.lead ?? []).map((x) => (x.includes(';') ? `${x.slice(0, x.indexOf(';'))}.` : x)),
     pick.hybrids && vm.hybridFundIndexes.length > 0 ? vm.measureNote : null,
     left > 0 ? `${left} ${left === 1 ? 'fund has' : 'funds have'} no company list and ${left === 1 ? 'is' : 'are'} not shown.` : null,

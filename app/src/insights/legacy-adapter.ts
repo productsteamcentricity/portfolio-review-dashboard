@@ -11,23 +11,24 @@
 // The shared rules are imported, never copied: the plan word test (match/rekey.ts isDirectKey), the scheme name key
 // (match/normalize.ts nameKey), the passive and fund-of-funds word tests (lookthrough/index-proxy.ts), the company identity
 // (lookthrough/company.ts companyIdentity and namesNoCompany), the Expense Ratio lookup (cost.ts erLookup), the benchmark
-// table for a group with several benchmark rows (classify/benchmarks.ts benchmarkOf), the IPS band parser (ips.ts).
+// map for a group with several benchmark rows (engine/returns/performance.ts ownBenchmarkName), the IPS band parser (ips.ts).
 // Pure: no browser global, no clock; the same inputs give the same facts. The page reaches it only through ENGINE.insights
 // (scripts/build-insights-legacy.mjs bundles it with the engine).
 
 import { STATUS } from '../model/status.ts';
 import type { DayNumber, MissingValue, Provenance, Unit, Value } from '../model/value.ts';
-import { erLookup, type ErTable } from '../engine/cost.ts';
+import { erLookup, heldPlanOf, planRatios, type ErTable } from '../engine/cost.ts';
 import { isFundOfFundsName, isPassiveName } from '../engine/lookthrough/index-proxy.ts';
 import { companyIdentity, namesNoCompany, type StockIndex } from '../engine/lookthrough/company.ts';
 import { isHedgedScheme } from '../engine/lookthrough/hybrid.ts';
 import { isDirectKey } from '../engine/match/rekey.ts';
 import { nameKey } from '../engine/match/normalize.ts';
-import { benchmarkOf } from '../engine/classify/benchmarks.ts';
-import { namesBenchmarkFor, type BucketKey } from '../engine/returns/performance.ts';
+import { OWN_INDEX_NOT_ON_FILE } from '../engine/returns/own-index.ts';
+import { namesBenchmarkFor, ownBenchmarkName, type BucketKey } from '../engine/returns/performance.ts';
 import { ARBITRAGE_CLASSES, allocationBasisOf, allocationShares, IPS_CLASSES, ipsDeviation, isArbitrageFund, parseIpsRange, type ArbitrageFund, type HybridSplit } from '../engine/ips.ts';
 import { fnv1a64, idFactory, keyOf } from '../engine/ids.ts';
 import { ymdToDay } from '../engine/dates.ts';
+import { FUND_HOUSE_CAP_PCT } from '../config/fund-house-cap.ts';
 import { mergedDateAndDays, mergedXirr, sumAll } from '../ingest/merge-folios.ts';
 import { planOf as nextPlanOf } from './next-adapter.ts';
 import type { PerfFundRow } from '../observations/rules/perf-06.ts';
@@ -59,7 +60,6 @@ export type LegacyIps = {
 /** The current page's cost section (window.__COST_DATA of 11_app_ui.js renderCost) and the analyst's ratios. */
 export type LegacyCost = {
   schemes: ReadonlyArray<{ name: string; cmv: number; er: number | null; perfSrc: string; cat?: string; directEq?: boolean }>;
-  isRegular: boolean;
   /** The cost section's distributor filter; with one set, the scheme list is that distributor's only. */
   dist: string | null;
   /** The whole book's weighted cost (window.__PORT_COST_FULL), a fraction: the IPS "Portfolio Cost" row. */
@@ -174,7 +174,7 @@ const mergeKeyOf = (h: Any): string => [String(h.client ?? ''), String(h.name ??
  * make them (the current page's parseBaseRows merges them before computeReview; the new dashboard's reader merges them
  * in ingest/base-file.ts). The page's model already holds one row per such key; should it ever hold two, they are merged
  * here by the new reader's own arithmetic (ingest/merge-folios.ts, imported, never copied): the market value summed, the
- * invested value summed only when every folio has one, the market-value-weighted XIRR and benchmark XIRR, the earliest
+ * invested value summed only when every folio has one, one XIRR only when the folios agree on it (CR-0036), the earliest
  * purchase date and the holding days that count to one date. Every other field is the first row's, as both readers keep.
  * So no two rows share one holding id and no folio's returns stand for another's. Rows in their first row's order.
  */
@@ -194,9 +194,8 @@ export function mergeFolios(rows: readonly Any[]): Any[] {
         purchaseDate: day !== null ? have<DayNumber>(day, 'date', prov) : gap(STATUS.NOT_AVAILABLE, 'blank') as Value<DayNumber>, holdingDays: val(h.days, 'count') };
     });
     const cmv = sumAll(ms, (m) => m.cmv, 'cr', 'market value', 'E-02', prov).value;
-    const total = cmv.kind === 'value' ? cmv.v : 0;
     const inv = sumAll(ms, (m) => m.invested, 'cr', 'invested value', 'KI-007', prov).value;
-    const x = mergedXirr(ms, (m) => m.xirr, total, prov), b = mergedXirr(ms, (m) => m.bmXirr, total, prov);
+    const x = mergedXirr(ms, (m) => m.xirr, prov).value, b = mergedXirr(ms, (m) => m.bmXirr, prov).value;
     const dd = mergedDateAndDays(ms, prov);
     const pd = dd.purchaseDate.kind === 'value' ? ms.find((m) => m.purchaseDate.kind === 'value' && m.purchaseDate.v === (dd.purchaseDate as { v: number }).v)!.h.purchaseDate : g[0].purchaseDate;
     const v = (y: Value<number>): number | null => (y.kind === 'value' ? y.v : null);
@@ -313,12 +312,13 @@ function terOf(h: Any, product: Value<ProductKind>, er: ReturnType<typeof erLook
     return { regular: m, direct: m };
   }
   if (er === null) { const m = gap(STATUS.NOT_AVAILABLE, 'the page carries no Expense Ratio file'); return { regular: m, direct: m }; }
-  const row = h.perfKey ? er.byKey(String(h.perfKey)) : er.byName(String(h.name));
+  const key = h.perfKey ? String(h.perfKey) : null;
+  const row = planRatios(er.rowFor(String(h.name), key), key);
   const prov: Provenance = { sources: ['MF_ER_TABLE'], method: 'insights legacy adapter: the Expense Ratio file (engine/cost.ts erLookup), base ratio in basis points' };
   if (input.erAsOf) prov.asOf = input.erAsOf;
   const one = (x: number | null | undefined, plan: string): Value<number> => (typeof x === 'number' && Number.isFinite(x)
     ? have(Math.round(x * 1e4 * 1e6) / 1e6, 'bp', prov) : gap(STATUS.NOT_AVAILABLE, `the Expense Ratio file gives no ${plan} base ratio for this scheme`));
-  return { regular: one(row?.r, 'Regular'), direct: one(row?.d, 'Direct') };
+  return { regular: one(row.r, 'Regular'), direct: one(row.d, 'Direct') };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -369,12 +369,14 @@ function perfOfFund(hs: Any[], ix: PerfIndex): FundFact['perf'] {
   // W-235 (CP-02): a fund is read against a benchmark only where the new dashboard's performance table names one for its
   // category (engine/returns/performance.ts namesBenchmarkFor, imported); the current sheet's category fallback row
   // (07_engine.js resolveBench) is no benchmark of the fund's own, so the reading is not made, and the reason is named
-  if (!namesBenchmarkFor(best.hit!.bucket, cat ?? 'Other')) benchWhy = 'benchmark not identified: the performance table names no benchmark row for the group';
+  // CR-0036 (item 4): an index fund or ETF is read against its own index's row (07_engine.js ownIndexOf), or against none
+  if (r.indexFund) { bench = r.ownBench ?? null; if (!bench) benchWhy = OWN_INDEX_NOT_ON_FILE; }
+  else if (!namesBenchmarkFor(best.hit!.bucket, cat ?? 'Other')) benchWhy = 'benchmark not identified: the performance table names no benchmark row for the group';
   else if (bs.length === 1) bench = bs[0];
   else if (bs.length === 0) benchWhy = 'benchmark not identified: the performance sheet names no benchmark row for the group';
   else {
-    const doc = cat === null ? null : benchmarkOf(cat);
-    bench = doc && doc.benchmark !== null ? bs.find((b) => normBench(b.label) === normBench(doc.benchmark)) ?? null : null;
+    const own = cat === null ? null : ownBenchmarkName(best.hit!.bucket, cat, String(best.h.name)); // CR-0036: the one map
+    bench = own !== null ? bs.find((b) => normBench(b.label) === normBench(own)) ?? null : null;
     if (!bench) benchWhy = 'benchmark not identified: the group has several benchmark rows and none is the one the benchmark table names for the fund\'s category';
   }
   const row: PerfFundRow = { key: r.key ? String(r.key) : `name:${String(best.h.name)}`, name: String(best.h.name), category: cat, bench: bench ? String(bench.label) : null };
@@ -596,13 +598,13 @@ function notLookedOf(model: Any, rows: Any[], facts: PortfolioFacts): DetailFact
   return have([...out.values()].sort((a, b) => byText(a.holdingId, b.holdingId)), 'cr', { sources: [], method: `${METHOD} look-through exclusions (equityAnalytics.excluded, debtAnalytics.excluded)` });
 }
 
-/** The AMC tab's rows: shares of the mutual-fund book, the 20% per-AMC cap the tab tests (KI-004). */
+/** The AMC tab's rows: shares of the mutual-fund book, the per-AMC cap the tab tests (KI-004; the page's own value, CR-0036). */
 function housesOf(model: Any): DetailFacts['fundHouses'] {
   const a = model.amc;
   if (!a || !(Number(a.mfTotal) > 0)) return gap(STATUS.NOT_AVAILABLE, 'the scope holds no mutual fund');
   const ng = a.notGiven && a.notGiven.count ? Number(a.notGiven.cmv ?? a.notGiven.cr ?? 0) || 0 : 0;
   return have({
-    capPct: 20, bookCr: Number(a.mfTotal), notGivenCr: ng,
+    capPct: num(a.capPct) ?? FUND_HOUSE_CAP_PCT, bookCr: Number(a.mfTotal), notGivenCr: ng,
     houses: (a.rows ?? []).map((r: Any) => ({ key: String(r.key ?? r.amc), name: String(r.amc), cr: Number(r.cmv) || 0, pct: Number(r.pct) || 0, breach: typeof r.breach === 'boolean' ? r.breach : null })),
   }, 'pct', { sources: [], method: `${METHOD} AMC tab (computeReview amc)` });
 }
@@ -740,7 +742,6 @@ function costOf(input: LegacyFactsInput, rows: Any[]): IpsCostFact | null {
   const c = input.cost;
   if (!c || c.dist) return null;
   const er = input.erTable ? erLookup(input.erTable) : null;
-  const plan = c.isRegular ? 'regular' : 'direct';
   const byName = new Map(c.schemes.map((s) => [s.name, s]));
   const cmvOf = new Map<string, number>();
   const prodOf = new Map<string, string>();
@@ -752,10 +753,12 @@ function costOf(input: LegacyFactsInput, rows: Any[]): IpsCostFact | null {
   const groups = new Set<string>();
   const notCounted = { PMS: 0, AIF: 0 };
   let total = 0;
+  /* CR-0036: the contributions are shares of the value that has a ratio, as the cost section's (engine/cost.ts) */
+  const pricedCr = [...cmvOf].reduce((t, [name, cr]) => t + (byName.get(name)?.er == null ? 0 : cr), 0);
   for (const [name, cr] of cmvOf) {
     const s = byName.get(name);
     if (!s) return null;
-    const wt = cr / book;
+    const wt = pricedCr > 0 ? cr / pricedCr : 0;
     if (s.er === null || s.er === undefined) {
       const pr = prodOf.get(name) ?? '';
       if (/\bpms\b|portfolio management/i.test(pr)) notCounted.PMS += cr; else if (/\baif\b|alternative/i.test(pr)) notCounted.AIF += cr; else nilCr += cr;
@@ -767,8 +770,8 @@ function costOf(input: LegacyFactsInput, rows: Any[]): IpsCostFact | null {
     if (analyst) { disclosedBp += s.er * wt * 1e4; disclosedCr += cr; groups.add(s.perfSrc); continue; }
     if (s.perfSrc === 'PMS' && s.er === 0.015) { assumed.PMS.cr += cr; assumed.PMS.bp += s.er * wt * 1e4; continue; }
     if ((s.perfSrc === 'AIF' || s.perfSrc === 'Other') && s.er === 0.025) { assumed.AIF.cr += cr; assumed.AIF.bp += s.er * wt * 1e4; continue; }
-    const row = er ? (/* the section's own lookup key */ er.byKey(rows.find((h) => String(h.name) === name)?.perfKey ?? '') ?? er.byName(name)) : null;
-    const file = row ? (plan === 'regular' ? row.r : row.d) : null;
+    const key = rows.find((h) => String(h.name) === name)?.perfKey;
+    const file = planRatios(er ? er.rowFor(name, key ? String(key) : null) : null, key ? String(key) : null)[heldPlanOf(name) === 'direct' ? 'd' : 'r']; // the section's own lookup
     if (typeof file === 'number' && Math.abs(file - s.er) < 1e-12) { disclosedBp += s.er * wt * 1e4; disclosedCr += cr; groups.add(s.perfSrc); continue; }
     return null;
   }
@@ -776,7 +779,7 @@ function costOf(input: LegacyFactsInput, rows: Any[]): IpsCostFact | null {
   const ORDER = ['MF', 'SIF', 'PMS', 'AIF', 'Other'];
   const full = input.scopeKey === 'family' && typeof c.fullWtdSum === 'number' ? c.fullWtdSum : total;
   return {
-    plan, bookCr: book, bp: full * 1e4, disclosed: { bp: disclosedBp, cr: disclosedCr },
+    bookCr: book, pricedCr, bp: full * 1e4, disclosed: { bp: disclosedBp, cr: disclosedCr },
     assumed: (['PMS', 'AIF'] as const).map((g) => ({ group: g, cr: assumed[g].cr, feeBp: g === 'PMS' ? 150 : 250, bp: assumed[g].bp })).filter((x) => x.cr > 0),
     noFeeCr, blankCr: nilCr + notCounted.PMS + notCounted.AIF,
     disclosedGroups: [...groups].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).map((g) => GROUP_WORD[g] ?? g), nilFundCr: nilCr,

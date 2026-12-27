@@ -75,8 +75,8 @@ describe('fix B: a finding never blames a fund for another fund\'s gap', () => {
     assert.deepEqual(uti.subjects, ['UTI Nifty 50 Index']);
     assert.equal(uti.affectedValueCr, 5); assert.equal(uti.affectedShare, 0.05);
     assert.equal((uti.figures as unknown as D6Figures).rupeesPerYear, 350000);
-    assert.equal(uti.material, true);
-    assert.equal(sectionOf(book4, uti.id), 'Needs attention');
+    assert.equal(uti.material, false); // D312: a tracking difference needs no attention
+    assert.equal(sectionOf(book4, uti.id), 'For information');
     for (const k of ['SBI Nifty Smallcap 250 Index', 'ICICI Nifty Midcap 150 Index', 'HDFC Nifty Bank Index']) {
       const x = of(k)[0]!;
       assert.deepEqual(x.subjects, [k]); assert.equal(x.material, false); assert.equal(x.severity, 'watch');
@@ -85,18 +85,16 @@ describe('fix B: a finding never blames a fund for another fund\'s gap', () => {
     // the rupees of the lines add up to the old single total: 17 Cr x 70 bp = Rs 11,90,000 a year
     assert.equal(xs.reduce((t, x) => t + (x.figures as unknown as D6Figures).rupeesPerYear, 0), 1190000);
     assert.equal(xs.reduce((t, x) => t + x.affectedValueCr, 0), 17);
-    // on the page: the attention line names UTI alone; every fund's name in exactly one D6 line
+    // on the page: no line needs attention; every fund's name in exactly one D6 line
     const pages = pagesOf(book4);
     const items = pages.flatMap((p) => p.text.sections.flatMap((s) => s.items.filter((i) => xs.some((x) => i.findingIds.includes(x.id))).map((i) => ({ heading: s.heading, text: JSON.stringify(i) }))));
     const att = items.filter((i) => i.heading === 'Needs attention');
-    assert.equal(att.length, 1);
-    assert.match(att[0]!.text, /UTI Nifty 50 Index/);
-    assert.doesNotMatch(att[0]!.text, /SBI|ICICI|HDFC/);
+    assert.equal(att.length, 0); // D312
     // the page's own sentences are four (STAGE2_OWN_SENTENCES): UTI's two, SBI's and ICICI's one each; HDFC's line has no
     // room and is left to the tracking table, where it has its own row; no fund is named in two lines
     for (const nm of ['UTI Nifty 50 Index', 'SBI Nifty Smallcap 250 Index', 'ICICI Nifty Midcap 150 Index']) assert.equal(items.filter((i) => i.text.includes(nm)).length, 1, nm);
     assert.equal(items.filter((i) => i.text.includes('HDFC Nifty Bank Index')).length, 0);
-    assert.equal(items.filter((i) => i.heading === 'For information').length, 2);
+    assert.equal(items.filter((i) => i.heading === 'For information').length, 3);
     assert.ok(trackingTable(book4)!.rows.some((r) => JSON.stringify(r.cells).includes('HDFC Nifty Bank Index')));
     assert.deepEqual(lintStage2Pages(pages, xs).map((l) => `${l.finding.rule}: ${l.finding.message}`), []);
   });

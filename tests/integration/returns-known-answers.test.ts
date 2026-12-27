@@ -80,12 +80,19 @@ function known(f: Figure, screen: string, value: number, row: number, column: st
   }
 }
 
+/** A total whose holdings with transactions hold under 90% of its value: a dash with its reason, and a blank cell. */
+function under(f: Figure, row: number, column: string): void {
+  assert.equal(f.display.text, '—', f.key);
+  assert.ok(f.shown.kind === 'missing' && /under 90%/.test(f.shown.reason), `${f.key}: ${JSON.stringify(f.shown)}`);
+  assert.equal(table[row]![col(column)] ?? null, null, `${f.key}: a blank cell`);
+}
+
 describe('irr-known: hand-worked answers on screen and in the sheet (Gate B C2)', () => {
-  test('family headline: fund 1.11% (200 / 18,000) and benchmark 0.56% (100 / 18,000)', () => {
+  test('family headline: its transactions cover under 90% of the value, so no XIRR, and the sheet cell is blank (CR-0036)', () => {
     const f = scope('Family');
     const r = rowOf('Family', 'Headline', (t) => t === 'Family');
-    known(f.headline.fund, '1.11%', (200 / 18000) * 100, r, 'Fund XIRR (%)', 'pct');
-    known(f.headline.bench, '0.56%', (100 / 18000) * 100, r, 'Benchmark XIRR (%)', 'pct');
+    under(f.headline.fund, r, 'Fund XIRR (%)');
+    under(f.headline.bench, r, 'Benchmark XIRR (%)');
   });
 
   test('tree: Bluechip 10.00% against 5.00%; Balanced Advantage -10.00% against -5.00%', () => {
@@ -109,7 +116,7 @@ describe('irr-known: hand-worked answers on screen and in the sheet (Gate B C2)'
     assert.equal(table[r]![col('Allocation (%)')], null, 'R5: nothing under Allocation');
   });
 
-  test('a negative contribution: Balanced Advantage in client B, -2.46 pp (24.5652% x -10%), "Contributor; drag"', () => {
+  test('a negative contribution: Balanced Advantage in client B, -2.46 pp (24.5652% x -10%), a drag, and the line furthest behind its benchmark (CR-0036)', () => {
     const b = scope('Client: Sample Client B');
     const line = b.lines.find((x) => x.label.startsWith('Sample Balanced Advantage'))!;
     assert.ok(line);
@@ -117,14 +124,15 @@ describe('irr-known: hand-worked answers on screen and in the sheet (Gate B C2)'
     known(line.contribution, '-2.46 pp', (0.339 / 1.38) * 100 * -10 / 100, r, 'Contribution (pp)', 'pp');
     known(line.allocation, '24.57%', (0.339 / 1.38) * 100, r, 'Allocation (%)', 'pct');
     known(line.xirr, '-10.00%', -10, r, 'Fund XIRR (%)', 'pct');
-    assert.equal(table[r]![col('Role')], 'Contributor; drag');
+    assert.equal(table[r]![col('Role')], 'Contributor; laggard; drag');
   });
 
-  test('Centricity: A\'s Bluechip alone, 10.00% against 5.00%', () => {
+  test('Centricity: A\'s Bluechip alone has transactions, under 90% of the value: no XIRR (CR-0036); the fund\'s own line reads 10.00%', () => {
     const c = scope('Adviser: Centricity');
     const r = rowOf('Centricity', 'Headline', (t) => t === 'Adviser: Centricity');
-    known(c.headline.fund, '10.00%', 10, r, 'Fund XIRR (%)', 'pct');
-    known(c.headline.bench, '5.00%', 5, r, 'Benchmark XIRR (%)', 'pct');
+    under(c.headline.fund, r, 'Fund XIRR (%)');
+    under(c.headline.bench, r, 'Benchmark XIRR (%)');
+    assert.equal(c.tree.find((x) => x.level === 'instrument')!.fund.display.text, '10.00%');
   });
 });
 

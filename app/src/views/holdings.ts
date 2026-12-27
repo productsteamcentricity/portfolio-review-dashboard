@@ -4,19 +4,19 @@
 //   - the columns of the live page: Instrument Name (always shown), Purchase Date, Distributor, Invested Value, Current
 //     Market Value, Total Gain/Loss (in the review's unit), Allocation %, XIRR %, BMXIRR %, Absolute Return %;
 //   - markers: ‡ where a holding has no invested value (KI-007), † where a row of several holdings is shown on part of
-//     its value (CR-0028: its holdings with transactions hold 90% or more, under 100%; the figure carries "p"), or where a
-//     Grand Total weighted by market value leaves holdings out (KI-006); each has its own note, with each row's share;
+//     its value (CR-0028: its holdings with transactions hold 90% or more, under 100%; the figure carries "p"), the Grand
+//     Total included; the note gives each row's share;
 //   - CR-0028 (KI-535): the asset and product rows are the sleeve rule's (engine/returns/sleeve-xirr.ts,
-//     through engine/aggregate/holdings-sheet.ts), never a CMV-weighted average; a row with no figure is a dash, its
-//     reason listed under the table; the Grand Total keeps its own rule (the owner's ruling of 23 Dec 2026: the client's
-//     figure over the IRR file's transactions, else the holdings' figures weighted by market value); the caption is per
-//     client (KI-121), follows the holdings' rows and says which figure the Grand Total is;
+//     through engine/aggregate/holdings-sheet.ts), never a CMV-weighted average; a row with no figure reads NA, its
+//     reason listed under the table; the Grand Total follows the same rule over the client's holdings (CR-0036, the owner's
+//     brief of 26 Dec 2026, in place of his ruling of 23 Dec), and reads NA where the rule gives none; the caption is per client
+//     (KI-121) and follows the holdings' rows;
 //   - section 5, the C-21 slide and the workbook's client sheets read the same accepted IRR file's
 //     returns, handed over whole (`returns`), so the rows and the Grand Total never read two files (the cross-output rule).
 // Sentences never contain an en or em dash (D-029).
 
 import type { Review } from '../model/review.ts';
-import type { ClientHoldingsSheet, HoldingsSheetRow, IrrGrandHook } from '../engine/aggregate/holdings-sheet.ts';
+import type { ClientHoldingsSheet, HoldingsSheetRow } from '../engine/aggregate/holdings-sheet.ts';
 import type { CellDisplay } from './format.ts';
 import type { Value } from '../model/value.ts';
 import type { ReviewReturns } from '../engine/returns/review-returns.ts';
@@ -28,7 +28,6 @@ import { NOT_GIVEN } from '../engine/aggregate/entities.ts';
 import { formatDay } from '../engine/dates.ts';
 import { displayMoney, displayPct, plainText, plural, unitHeader } from './format.ts';
 import { ZERO_TOTAL_NOTE } from './notes.ts';
-import { irrAggregateFor } from '../engine/returns/irr-aggregate.ts';
 import { sleevePct } from '../engine/returns/sleeve-xirr.ts';
 
 export type HoldingsColumnId = 'name' | 'purchaseDate' | 'distributor' | 'invested' | 'cmv' | 'gain' | 'allocation' | 'xirr' | 'bmXirr' | 'absReturn';
@@ -73,6 +72,14 @@ export function holdingsColumns(unit: Review['displayUnit']): HoldingsColumn[] {
 /* S4: the dagger whenever the figure carries "p" (a share below 100%), so the "p" legend always has its note */
 const short = (v: Value<number> | undefined): boolean => v !== undefined && v.kind === 'value' && v.v < 100;
 
+/** CR-0036: what a row of several holdings shows for an XIRR its transactions cannot give. The note that names the row gives the
+ * reason, so the cell asks for no sentence on a dash (its status is on the value, as in the workbook). */
+export const NA_XIRR = 'NA';
+const rateCell = (level: HoldingsSheetRow['level'], v: Value<number>): CellDisplay => {
+  const d = displayPct(v);
+  return level !== 'item' && v.kind === 'missing' ? { ...d, text: NA_XIRR, footnoteStatus: null } : d;
+};
+
 function rowVM(r: HoldingsSheetRow, unit: Review['displayUnit'], mixed: boolean): HoldingsRowVM {
   const markers: string[] = [];
   if (r.level === 'item' && r.invested.kind !== 'value') markers.push(DOUBLE_DAGGER);
@@ -88,8 +95,8 @@ function rowVM(r: HoldingsSheetRow, unit: Review['displayUnit'], mixed: boolean)
       cmv: displayMoney(r.cmv, unit),
       gain: displayMoney(r.gain, unit),
       allocation: displayPct(r.allocationPct),
-      xirr: displayPct(r.xirr),
-      bmXirr: displayPct(r.bmXirr),
+      xirr: rateCell(r.level, r.xirr),
+      bmXirr: rateCell(r.level, r.bmXirr),
       absReturn: displayPct(r.absReturnPct),
     },
     markers,
@@ -98,32 +105,25 @@ function rowVM(r: HoldingsSheetRow, unit: Review['displayUnit'], mixed: boolean)
 
 /** W-186 (D213): a row whose XIRR and BMXIRR are the IRR file's: a subtotal from its aggregates, or a holding joined to its
  * transactions (engine/returns/holding-returns.ts). */
-const fromIrr = (r: HoldingsSheetRow): boolean => (r.xirrSource === 'irr' && (r.level === 'grand' || r.xirr.kind === 'value' || r.bmXirr.kind === 'value')) || r.holdingSource === 'irr-file';
+const fromIrr = (r: HoldingsSheetRow): boolean => (r.xirrSource === 'irr' && (r.xirr.kind === 'value' || r.bmXirr.kind === 'value')) || r.holdingSource === 'irr-file';
 
 /**
  * W-56b F2: where each row's XIRR and BMXIRR come from, by row kind, as the screen and the C-21 slide say it (the caption).
  * A holding's row is the holding's own figure: the IRR file's when the holding is joined to its transactions (W-186, D213:
- * holdingSource 'irr-file'), else the base file's; an asset or product row of several holdings is the sleeve rule's; the
- * Grand Total is the client's figure from the IRR file ('irr') or its holdings' figures weighted by market value
- * ('cmv-weighted'), so the caption says which. No figure or source changes here: the words follow the sources.
+ * holdingSource 'irr-file'), else the base file's; every row of several holdings, the Grand Total included, is the sleeve
+ * rule's (CR-0036). No figure or source changes here: the words follow the sources.
  */
-const SLEEVE_WORDS = 'an asset or product row of several holdings pools their transactions, at 90% cover or more';
+const SLEEVE_WORDS = 'a row of several holdings, the Grand Total included, pools their transactions, at 90% cover or more, and is NA below that';
 /* the slide's shorter form: its footnote must leave room for the marker notes (C-21) */
-const SLEEVE_WORDS_DECK = 'asset and product rows of several holdings pool their transactions (90% cover)';
-const GRAND_WORDS = "the Grand Total is weighted by market value";
-const GRAND_IRR_WORDS = "the Grand Total takes all this client's transactions";
-/* CR-0028 (KI-535): `base` a table whose holdings' rows are all
-   the base file's, `all` one whose holdings' rows are all the IRR file's, `rows` one that mixes the two; each with
-   the Grand Total weighted by market value, and with `Irr` the Grand Total from the IRR file */
+const SLEEVE_WORDS_DECK = 'rows of several holdings pool their transactions (90% cover, else NA)';
+/* CR-0028, CR-0036: `base` a table whose holdings' rows are all the base file's, `all` one whose holdings' rows are all the
+   IRR file's, `rows` one that mixes the two */
 export const XIRR_CAPTION = {
-  base: `XIRR and BMXIRR: each holding's row is the base file's figure; ${SLEEVE_WORDS}; ${GRAND_WORDS}.`,
-  baseIrr: `XIRR and BMXIRR: each holding's row is the base file's figure; ${SLEEVE_WORDS}; ${GRAND_IRR_WORDS}.`,
+  base: `XIRR and BMXIRR: each holding's row is the base file's figure; ${SLEEVE_WORDS}.`,
   /** W-186 (D213): every holding's row from the IRR file. */
-  all: `XIRR and BMXIRR: each holding's row is from the IRR file's transactions for this client; ${SLEEVE_WORDS}; ${GRAND_WORDS}.`,
-  allIrr: `XIRR and BMXIRR: each holding's row is from the IRR file's transactions for this client; ${SLEEVE_WORDS}; ${GRAND_IRR_WORDS}.`,
+  all: `XIRR and BMXIRR: each holding's row is from the IRR file's transactions for this client; ${SLEEVE_WORDS}.`,
   /** W-186 (D213): some holding's row from the IRR file, and the table is not wholly from it. */
-  rows: `XIRR and BMXIRR: the rows marked ${SECTION} are from the IRR file's transactions for this client; the other holdings' rows are the base file's figures; ${SLEEVE_WORDS}; ${GRAND_WORDS}.`,
-  rowsIrr: `XIRR and BMXIRR: the rows marked ${SECTION} are from the IRR file's transactions for this client; the other holdings' rows are the base file's figures; ${SLEEVE_WORDS}; ${GRAND_IRR_WORDS}.`,
+  rows: `XIRR and BMXIRR: the rows marked ${SECTION} are from the IRR file's transactions for this client; the other holdings' rows are the base file's figures; ${SLEEVE_WORDS}.`,
 } as const;
 /**
  * W-163 (the Moderator's decision D189 (2) U5 under the owner's delegation of 10 Dec 2026; he can overturn it): the caption as
@@ -131,15 +131,14 @@ export const XIRR_CAPTION = {
  * "transactions file" for the IRR file (D191 (1): "the transactions file" for "the IRR file's transactions"). The column header stays "BMXIRR %"; the screen and the workbook keep XIRR_CAPTION.
  */
 export const XIRR_CAPTION_DECK = {
-  base: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; ${SLEEVE_WORDS_DECK}; ${GRAND_WORDS}.`,
-  baseIrr: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; ${SLEEVE_WORDS_DECK}; ${GRAND_IRR_WORDS}.`,
-  all: `XIRR and benchmark XIRR (BMXIRR): each holding's row is from the transactions file for this client; ${SLEEVE_WORDS_DECK}; ${GRAND_WORDS}.`,
-  allIrr: `XIRR and benchmark XIRR (BMXIRR): each holding's row is from the transactions file for this client; ${SLEEVE_WORDS_DECK}; ${GRAND_IRR_WORDS}.`,
-  rows: `XIRR and benchmark XIRR (BMXIRR): the rows marked ${SECTION} are from the transactions file for this client; the other holdings' rows are the portfolio file's figures; ${SLEEVE_WORDS_DECK}; ${GRAND_WORDS}.`,
-  rowsIrr: `XIRR and benchmark XIRR (BMXIRR): the rows marked ${SECTION} are from the transactions file for this client; the other holdings' rows are the portfolio file's figures; ${SLEEVE_WORDS_DECK}; ${GRAND_IRR_WORDS}.`,
+  /* no transactions file: the reason is the same for every such row, so the caption gives it once (two lines on the slide) */
+  none: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; a row of several holdings is ${NA_XIRR}, as no transactions file is loaded.`,
+  base: `XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; ${SLEEVE_WORDS_DECK}.`,
+  all: `XIRR and benchmark XIRR (BMXIRR): each holding's row is from the transactions file for this client; ${SLEEVE_WORDS_DECK}.`,
+  rows: `XIRR and benchmark XIRR (BMXIRR): the rows marked ${SECTION} are from the transactions file for this client; the other holdings' rows are the portfolio file's figures; ${SLEEVE_WORDS_DECK}.`,
 } as const;
 
-function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = false): HoldingsClientVM {
+function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = false, noFile = false): HoldingsClientVM {
   // W-163 (D189 U5): the words a client slide prints (`deck`); the screen and the workbook keep theirs
   const cap = deck ? XIRR_CAPTION_DECK : XIRR_CAPTION;
   const bm = deck ? 'benchmark XIRR' : 'BMXIRR';
@@ -151,9 +150,8 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
   const itemIrr = items.filter((r) => r.holdingSource === 'irr-file').length;
   const all = itemIrr > 0 && itemIrr === items.length;
   const mixed = itemIrr > 0 && !all;
-  const grandIrr = s.rows.some((r) => r.level === 'grand' && r.xirrSource === 'irr');
-  const kind = itemIrr === 0 ? 'base' : all ? 'all' : 'rows';
-  const caption = cap[grandIrr ? `${kind}Irr` as const : kind];
+  const once = deck && noFile;
+  const caption = once ? XIRR_CAPTION_DECK.none : cap[itemIrr === 0 ? 'base' : all ? 'all' : 'rows'];
   /* a share below 100% never reads 100.00% (S4) */
   const f = (v: number): string => { const x = (Math.round(v * 100) / 100).toFixed(2); return v < 100 && x === '100.00' ? '99.99' : x; };
   const notes: string[] = [];
@@ -189,7 +187,7 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
     let a: HoldingsSheetRow | null = null;
     for (const r of s.rows) {
       if (r.level === 'asset') a = r;
-      if (r.level === 'item' || r.level === 'grand') continue;
+      if (r.level === 'item') continue;
       const p = plainText(r.level === 'product' && a ? `${a.label} / ${r.label}` : r.label);
       const xp = short(r.xirrCoveragePct) ? sleevePct((r.xirrCoveragePct as { v: number }).v / 100, true) : null;
       const bp = short(r.bmXirrCoveragePct) ? sleevePct((r.bmXirrCoveragePct as { v: number }).v / 100, true) : null;
@@ -199,15 +197,6 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
     }
     if (parts.length > 0) notes.push(`${DAGGER} XIRR and ${bm} of the holdings with transactions only: ${parts.join('; ')}.`);
   }
-  /* the Grand Total weighted by market value (KI-006): what it leaves out, counted */
-  if (s.partial) {
-    notes.push(s.partial.byCount
-      ? `${DAGGER} The Grand Total averages only the holdings with a value: ${s.partial.withoutXirr} without XIRR (${f(s.partial.xirrCoveragePct)}% of the holdings covered), ${s.partial.withoutBmXirr} without ${bm} (${f(s.partial.bmXirrCoveragePct)}%); counted in holdings, as a market value is negative.`
-      : `${DAGGER} The Grand Total averages only the holdings with a value: ${s.partial.withoutXirr} without XIRR (${f(s.partial.xirrCoveragePct)}% of CMV covered), ${s.partial.withoutBmXirr} without ${bm} (${f(s.partial.bmXirrCoveragePct)}%).`);
-  }
-  /* N2: a Grand Total the IRR file cannot give is blank with its reason; never the CMV-weighted figure instead. S3 (the
-     follow-up's financial review): a CMV-weighted one that is NOT COMPARABLE (market values of both signs, N3) is listed the
-     same way; its other blanks are counted by the dagger note. */
   /* CR-0028 (rule 3: a blank and its reason): a row of several holdings with no figure is listed with the sleeve rule's
      reason, the rows of one reason together; a holding's blank from the IRR file (W-186, D213) is listed the same way */
   type Blank = { paths: string[]; text: string };
@@ -220,18 +209,20 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
   for (const r of s.rows) {
     if (r.level === 'asset') asset = r;
     if (r.level === 'item' && r.holdingSource !== 'irr-file') continue;
-    if ((r.level === 'asset' || r.level === 'product') && r.xirrSource !== 'irr') continue;
-    const why = (v: Value<number>): string | null =>
-      (v.kind === 'missing' && (r.xirrSource !== 'cmv-weighted' || v.status === STATUS.NOT_COMPARABLE) ? sentence(v.reason) : null);
+    if (r.level !== 'item' && r.xirrSource !== 'irr') continue;
+    const why = (v: Value<number>): string | null => (v.kind === 'missing' ? sentence(v.reason) : null);
     const fx = why(r.xirr);
     const bx = why(r.bmXirr);
     if (fx === null && bx === null) continue;
-    const from = r.level === 'item' || (r.level === 'grand' && r.xirrSource === 'irr') ? (deck ? ' from the transactions file' : ' from the IRR file') : '';
+    /* the caption has said it: only another reason (a negative market value) is listed */
+    if (once && r.level !== 'item' && [fx, bx].every((x) => x === null || x.startsWith('No transactions file is loaded'))) continue;
+    const from = r.level === 'item' ? (deck ? ' from the transactions file' : ' from the IRR file') : '';
+    const gone = r.level === 'item' ? 'blank' : NA_XIRR;
     const path = plainText(r.level === 'product' && asset ? `${asset.label} / ${r.label}` : r.label);
-    if (fx !== null && fx === bx) add(path, `XIRR and ${bm}${from} are blank. ${fx}`);
+    if (fx !== null && fx === bx) add(path, `XIRR and ${bm}${from} are ${gone}. ${fx}`);
     else {
-      if (fx !== null) add(path, `XIRR${from} is blank. ${fx}`);
-      if (bx !== null) add(path, `${bm}${from} is blank. ${bx}`);
+      if (fx !== null) add(path, `XIRR${from} is ${gone}. ${fx}`);
+      if (bx !== null) add(path, `${bm}${from} is ${gone}. ${bx}`);
     }
   }
   for (const b of blanks) notes.push(`${b.paths.join(', ')}: ${b.text}`);
@@ -253,21 +244,14 @@ function sentence(reason: string): string {
   return /[.!?]$/.test(c) ? c : c + '.';
 }
 
-/** The Grand Total's figure from the accepted IRR file's returns (engine/returns/irr-aggregate.ts), or undefined with none. */
-export function irrGrandFrom(returns: ReviewReturns | null | undefined, opts: { deck?: boolean } = {}): IrrGrandHook | undefined {
-  if (!returns) return undefined;
-  return (clientId, holdingIds) => (clientId === null ? null : irrAggregateFor(returns, clientId, { holdingIds: [...holdingIds] }, opts));
-}
-
-/** CR-0028: `returns` is the accepted IRR file's returns, null or absent with none: its holding flow index for the asset and
- *  product rows, its client figures for the Grand Total. */
+/** CR-0028: `returns` is the accepted IRR file's returns, null or absent with none: its holding flow index for the
+ *  rows of several holdings. */
 export function buildHoldingsVM(review: Review, opts: { returns?: ReviewReturns | null; deck?: boolean } = {}): HoldingsVM {
   const deck = opts.deck === true;
-  const grand = irrGrandFrom(opts.returns, { deck });
-  const sheets = computeHoldingsSheets(review.holdings, { flows: opts.returns?.holdingFlows ?? null, ...(grand ? { grand } : {}), deck });
+  const sheets = computeHoldingsSheets(review.holdings, { flows: opts.returns?.holdingFlows ?? null, deck });
   return {
     columns: holdingsColumns(review.displayUnit),
-    clients: sheets.map((s, i) => clientVM(s, review, i, opts.deck === true)),
+    clients: sheets.map((s, i) => clientVM(s, review, i, deck, !opts.returns?.holdingFlows)),
     empty: sheets.length === 0 ? 'No included holding: the holdings appear once a base file with market values is accepted.' : null,
   };
 }

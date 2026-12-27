@@ -66,7 +66,7 @@ import { FUND_HEADER, dateCell, fundRow, toWorkbook } from '../fixtures/make-irr
 import { baseWith, badSeen, rawPartHits, runFamily, seenOf, type FamilyRun } from '../helpers/full-review.ts';
 import { MISSING_MARKER } from '../../app/src/config/formats.ts';
 import { CHROME } from '../../app/src/exports/pptx/chrome.ts';
-import { C21_LAYOUT } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
+import { CONTENT_AREA } from '../../app/src/exports/pptx/fit.ts';
 import { UNREGISTERED_CHECKS } from '../../app/src/engine/validate/catalogue-2.ts';
 
 const ONE = 'EXT Client One';
@@ -114,8 +114,9 @@ function assertClean(r: FamilyRun, what: string, expected: (where: string) => bo
   assert.deepEqual(rawPartHits(r), [], `${what}: forbidden text in an XML part`);
 }
 
-/** The bottom of every table on every slide: above the footnote line (CHROME.footnote.y), and a holdings table above its own
- * bottom (C21_LAYOUT.table.bottom); a row is the row height the slide declares. */
+const CONTENT_BOTTOM = CONTENT_AREA.y + CONTENT_AREA.h;
+/** The bottom of every table on every slide: above the footnote line (CHROME.footnote.y), and a holdings table inside the
+ * content area; a row is the row height the slide declares. */
 function tableBottoms(r: FamilyRun): Array<{ slide: number; name: string; bottom: number; rows: number }> {
   return r.fullInv.slides.flatMap((s) => s.tables.map((t) => ({ slide: s.index, name: t.name, bottom: t.y + t.rows.reduce((a, x) => a + x.h, 0), rows: t.rows.length })));
 }
@@ -131,7 +132,9 @@ describe('AC-19 extremes: a full review of the edge values', () => {
       { where: 'e', text: 'undefined' }, { where: 'f', text: '[object Object]' }, { where: 'g', text: '—%' }, { where: 'h', text: '0.00%' }]);
     assert.deepEqual(control.map((x) => x[0]), ['a', 'b', 'c', 'd', 'e', 'f', 'g']);
     assert.ok(seenOf(r).length > 1000, 'the screens, the two decks and the workbook were read');
-    assert.ok(r.fullInv.slides.length >= 5 && r.fullInv.slides.some((s) => s.notes !== ''), 'the full deck has slides and notes');
+    // CR-0038 and CR-0039 together: no slide of this deck keeps slide notes any more
+    assert.ok(r.fullInv.slides.length >= 5);
+    assert.deepEqual(r.fullInv.slides.filter((s) => s.notes !== '').map((s) => s.index), [], 'slides with notes');
     assertClean(r, 'extremes');
     // W-106 (KI-436): the Audit Log's Detail leaves a null key out (app/src/exports/xlsx/sheets/audit-log.ts detailText): the
     // High result acknowledged without a reference is there, with its decision, and no "reference" key and no word "null".
@@ -249,11 +252,13 @@ describe('AC-19 one holding, and 150 holdings (the deck\'s paging)', () => {
     const r = await runFamily({ baseName: 'ext-paging.xlsx', base: baseWith(book), scopeClient: ONE });
     near(v(r.state.review!.totals.cmv, 'CMV'), 113.25, 'CMV');
     near(v(r.state.review!.totals.invested, 'invested'), 101.925, 'invested');
-    const holdings = r.fullInv.slides.map((s, i) => ({ s, title: titleOf(r, i) })).filter((x) => /^PORTFOLIO HOLDINGS \(\d+\/\d+\)$/.test(x.title));
+    const holdings = r.fullInv.slides.map((s, i) => ({ s, title: titleOf(r, i) })).filter((x) => /^PORTFOLIO HOLDINGS: .* \(\d+\/\d+\)$/.test(x.title));
     assert.ok(holdings.length >= 2, `the holdings slide is paged: ${holdings.map((x) => x.title).join(', ')}`);
-    holdings.forEach((x, i) => assert.equal(x.title, `PORTFOLIO HOLDINGS (${i + 1}/${holdings.length})`));
+    holdings.forEach((x, i) => assert.ok(x.title.endsWith(` (${i + 1}/${holdings.length})`), x.title));
     for (const t of tableBottoms(r)) assert.ok(t.bottom <= CHROME.footnote.y, `slide ${t.slide} ${t.name} ends at ${t.bottom}, below the footnote line ${CHROME.footnote.y}`);
-    for (const { s } of holdings) for (const t of s.tables) assert.ok(t.y + t.rows.reduce((a, x) => a + x.h, 0) <= C21_LAYOUT.table.bottom, `slide ${s.index}: the holdings table ends above ${C21_LAYOUT.table.bottom}`);
+    for (const { s } of holdings) for (const t of s.tables) assert.ok(t.y + t.rows.reduce((a, x) => a + x.h, 0) <= CONTENT_BOTTOM + 0.05, `slide ${s.index}: the holdings table ends above ${CONTENT_BOTTOM}`);
+    // CR-0039: 150 funds of one category do not all fit a cell of "How Many Funds Do the Same Job": it names what fits, and how many more
+    assert.ok(r.fullInv.slides.some((s) => s.tables.some((t) => t.name === 'C-45 table' && t.rows.some((x) => / and \d+ more$/.test(x.cells[2]!.text)))));
     const names = holdings.flatMap(({ s }) => s.tables.flatMap((t) => t.rows.map((x) => x.cells[0]?.text ?? ''))).filter((n) => n.startsWith('EXT Paging Fund'));
     assert.equal(names.length, 150, 'each holding once across the pages');
     assert.equal(new Set(names).size, 150);

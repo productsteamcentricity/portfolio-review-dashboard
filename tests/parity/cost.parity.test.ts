@@ -71,7 +71,8 @@ function compareRun(run: string, host: LegacyHost, model: any, holdings: Paramet
   }
   for (const n of N.schemes) if (!L.schemes.some((s) => s.name === n.name)) push('scheme', 'presence', n.name, false, true);
   if (!near(L.wtdSum, N.wtdSum)) push('total', 'wtdSum', '*', L.wtdSum, N.wtdSum);
-  if (!near(L.fullWtdSum, N.fullWtdSum)) push('total', 'fullWtdSum', '*', L.fullWtdSum, N.fullWtdSum);
+  // no scheme with a ratio: the live page stores none, the engine a base of 0 (CR-0036)
+  if (N.fullCovCmv === 0 ? L.fullWtdSum !== null : !near(L.fullWtdSum, N.fullWtdSum)) push('total', 'fullWtdSum', '*', L.fullWtdSum, N.fullWtdSum);
   if (!near(L.totalCMV, N.totalCmv)) push('total', 'totalCMV', '*', L.totalCMV, N.totalCmv);
   if ((L.dist ?? null) !== N.distributor) push('total', 'distributor', '*', L.dist, N.distributor);
   const lk = kpisOf(L.html);
@@ -97,6 +98,7 @@ before(() => {
     const { holdings } = resolveHoldings(loaded.base.holdings, ctx);
     const dists = [...new Set(holdings.map((h) => (h.distributorLabel ?? '').trim()).filter(Boolean))];
     const biggest = [...holdings].filter((h) => h.cmv.kind === 'value').sort((a, b) => (b.cmv as { v: number }).v - (a.cmv as { v: number }).v)[0];
+    // CR-0036 (item 7): each fund is priced at the plan it is held in, so a plan asked for (the Performance section's) moves nothing
     for (const direct of [false, true]) {
       compareRun(`${f.id} ${direct ? 'direct' : 'regular'}`, host, model, holdings, { direct }, fullTable as ErTable);
       for (const d of dists) compareRun(`${f.id} ${direct ? 'direct' : 'regular'} ${d}`, host, model, holdings, { direct, distributor: d }, fullTable as ErTable);
@@ -142,8 +144,8 @@ describe(`portfolio cost parity (TZ=${process.env.TZ ?? 'system'})`, () => {
     assert.deepEqual(ledger.entries.map((e) => e.id).filter((id) => !used.has(id)), [], 'unused ledger entries');
   });
 
-  test('with the full Expense Ratio file and no ratio of the analyst above 300 bps, the two pages agree exactly', () => {
-    const bad = diffs.filter((d) => !/without one fund|350 bps|^family-a-total-rows /.test(d.run));
+  test('with no ratio of the analyst above 300 bps the two pages agree exactly, a fund without a ratio among them (CR-0036: no house estimate)', () => {
+    const bad = diffs.filter((d) => !/350 bps|^family-a-total-rows /.test(d.run));
     assert.deepEqual(bad.map((d) => `${d.run} ${d.field} ${d.label}`), []);
   });
 });

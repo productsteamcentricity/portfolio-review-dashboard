@@ -1,6 +1,6 @@
 // CIO-H2 (new): total disclosed cost. FRAMEWORK a: each fund at the base expense ratio of the plan it is held in, in rupees
 // and basis points of the book; always relevant when the scope holds a fund. Decision 7a: no assumed PMS or AIF fee enters
-// it; their value is listed as "no fee on file". A mutual fund without its plan's ratio, or whose plan is not stated, is
+// it; their value is listed as "no fee on file". A mutual fund without its plan's ratio is
 // listed as not priced with its value (decision 6a). Listed shares and bonds carry no fund fee (the cost engine's rule).
 // Supporting information (material false): FRAMEWORK puts it on page 1 only above the profile's cost ceiling, which is no
 // fact of this part; it stays on its page (the cost page and page 2's cost of the structure).
@@ -28,11 +28,12 @@ export type H2Figures = {
 
 /** The plan whose ratio prices a fund holding (W-244: one rule for this test and the methodology page's cost row): an ETF,
  * or a holding whose plan does not apply (one plan), takes the file's one ratio, its Regular column; otherwise the plan
- * the holding states, or none when it states none. */
-export function planPricedAt(h: HoldingFact): 'regular' | 'direct' | null {
+ * the holding states, and Regular where its name states none (CR-0036: as the cost section and the performance tables read it, so
+ * that the pages and the cost section state one cost). */
+export function planPricedAt(h: HoldingFact): 'regular' | 'direct' {
   const p = h.product.kind === 'value' ? h.product.v : null;
   const singlePlan = p === 'ETF' || (h.plan.kind === 'missing' && h.plan.status === 'NOT APPLICABLE');
-  return singlePlan ? 'regular' : h.plan.kind === 'value' ? h.plan.v : null;
+  return singlePlan ? 'regular' : h.plan.kind === 'value' ? h.plan.v : 'regular';
 }
 
 export const CIO_H2: CioTest = {
@@ -56,7 +57,7 @@ export const CIO_H2: CioTest = {
       const f: FundFact | undefined = h.fundKey !== null ? funds.get(h.fundKey) : undefined;
       // an ETF (one plan) takes the file's one ratio, its Regular column
       const plan = planPricedAt(h);
-      const ter = f && plan ? f.ter[plan] : undefined;
+      const ter = f ? f.ter[plan] : undefined;
       if (ter && ter.kind === 'value') priced.push({ h, bps: ter.v, asOf: asOfOf(ter, facts.asOf) });
       else unpriced.push(h);
     }

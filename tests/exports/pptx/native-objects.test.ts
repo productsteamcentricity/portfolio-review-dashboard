@@ -188,7 +188,7 @@ test('CR-0042: with head room the axis ends past the longest bar by more than it
 });
 
 test('KPI strip: one table of one row; each cell holds the figure and, on its own line, the label; a gold band on top', async () => {
-  const { slide } = await slideOf((s) => { addKpiStrip(s, { x: 13, y: 76, w: 480, h: 47.5 }, [{ value: '₹71.50 L', label: 'Invested Value' }, { value: '-₹1.00 L', label: 'Gain or Loss', negative: true }], 'T-01'); return []; });
+  const { slide } = await slideOf((s) => { addKpiStrip(s, { x: 13, y: 76, w: 480, h: 47.5 }, [{ value: '₹71.50 L', label: 'Invested Value' }, { value: '-₹1.00 L', label: 'Gain or Loss', negative: true }], 'T-01', true); return []; });
   assert.deepEqual(slide.shapes.map((x) => x.kind), ['table']);
   const t = slide.tables[0]!;
   assert.equal(t.rows.length, 1);
@@ -201,6 +201,10 @@ test('KPI strip: one table of one row; each cell holds the figure and, on its ow
   // CR-0042: the edge a card shares with the empty cell is drawn on both cells, so the second card has its left line too
   const edge = { width: 0.75, colour: colour('grey85') };
   assert.deepEqual([a!.borders.L, a!.borders.R, gap!.borders.L, gap!.borders.R, b!.borders.L, b!.borders.R], Array(6).fill(edge));
+  // without the option (the strips of C-20 and C-25) the empty cell has no line
+  const plain = await slideOf((x) => { addKpiStrip(x, { x: 13, y: 76, w: 480, h: 47.5 }, [{ value: '1', label: 'A' }, { value: '2', label: 'B' }], 'T-01'); return []; });
+  const empty = plain.slide.tables[0]!.rows[0]!.cells[1]!;
+  assert.deepEqual([empty.borders.L, empty.borders.R], [null, null]);
   assert.equal(gap!.borders.T, null);
 });
 

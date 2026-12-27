@@ -23,7 +23,7 @@ export function ContributionsTable({ id, list, unitHeader }: { id: string; list:
             <th scope="col" class="num">Market Value {unitHeader ?? '(Cr.)'}</th>
             <th scope="col" class="num">Allocation</th>
             <th scope="col" class="num">XIRR</th>
-            <th scope="col" class="num">Contribution</th>
+            <th scope="col" class="num">{list.lastHead}</th>
           </tr>
         </thead>
         <tbody>
@@ -33,7 +33,7 @@ export function ContributionsTable({ id, list, unitHeader }: { id: string; list:
               {r.cmv ? <FigureCell figure={r.cmv} /> : <td class="num" />}
               <FigureCell figure={r.allocation} />
               <FigureCell figure={r.xirr} />
-              <FigureCell figure={r.contribution} />
+              <FigureCell figure={list.id === 'laggards' && r.against ? r.against : r.contribution} />
             </tr>
           ))}
         </tbody>

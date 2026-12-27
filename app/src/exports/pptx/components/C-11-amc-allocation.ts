@@ -3,7 +3,7 @@
 // full width, largest first, the line "AMC not given" among them; the houses above the cap in red, and named by the insight line and
 // the footnote, so a breach is told by text, not by colour alone. The cap is the view-model's (`vm.cap`), never a number of this
 // file, and is tested on the family only (OD-1, the owner's ruling of 3 Dec 2026): another scope shows its shares with no cap.
-// "Above the cap" is the view-model's verdict: strictly above, so a share of exactly the cap is within it.
+// "Above the cap" is the view-model's verdict: strictly above at four decimals (config/fund-house-cap.ts), so the cap itself is within.
 // Included when the scope's book has at least one house row. Every figure is the view-model's; nothing is computed here.
 
 import type { AmcVM } from '../../../views/overlap-vm.ts';

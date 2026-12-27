@@ -65,7 +65,7 @@ describe('evidence tables, read by hand', () => {
     ];
     // (0.018 + 0.69 + 0.03 + 0) Cr a year on 52 Cr = 0.738 / 52 = 141.92 bp; Rs 73,80,000 a year
     const totalBp = (0.738 / 52) * 1e4;
-    const f: PortfolioFacts = { ...base, stage2: { ...base.stage2!, cost: { kind: 'value', v: { plan: 'regular', bookCr: 52, totalBp, lines }, unit: 'inr', prov: { sources: ['test'], method: 'test' } } } };
+    const f: PortfolioFacts = { ...base, stage2: { ...base.stage2!, cost: { kind: 'value', v: { plan: 'regular', bookCr: 52, pricedCr: 52, totalBp, lines }, unit: 'inr', prov: { sources: ['test'], method: 'test' } } } };
     const tb = costEvidence(f).tables[0]!;
     wellFormed(tb);
     const total = tb.rows.find((r) => r.kind === 'total')!;

@@ -12,17 +12,20 @@
 //   OD-35 (with OD-19) the rationale's amounts are in the review's unit.
 //   D-026 Fund Score and rank come only from the MF Screener data pack the analyst loaded (AiaRefs.FUND_RANKS).
 
+import { aboveFundHouseCap, FUND_HOUSE_CAP_PCT } from '../../config/fund-house-cap.ts';
 import type {
-  AiaAction, AiaDesc, AiaDestination, AiaHolding, AiaInput, AiaMember, AiaNotAssessed, AiaRec, AiaRefs, AiaResult, RationaleClause,
+  AiaAction, AiaDesc, AiaDestination, AiaHolding, FolioRate, AiaInput, AiaMember, AiaNotAssessed, AiaRec, AiaRefs, AiaResult, RationaleClause,
   AiaTax, Signal, SignalId, Verdict,
 } from './types.ts';
 import { AMC_DISPLAY, amcDisplay, amcKey } from '../match/amc.ts';
 import { formatAmount } from './text.ts';
-import { ageStatus, type AgeStatus, type InceptionTable, type RiskRecord } from '../mf-analysis.ts';
+import { ageStatus, type AgeStatus, type InceptionTable, type MfRiskTable, type RiskRecord } from '../mf-analysis.ts';
+import { activePeers } from '../risk-on-file.ts';
+import { isIndexFund } from '../returns/own-index.ts';
 import type { Holding } from '../../model/holding.ts';
 
 /** The Centricity house cap per fund house, percent of the mutual-fund book (OD-1; the AMC tab's AMC_CAP_PCT). */
-export const AIA_AMC_CAP = 20;
+export const AIA_AMC_CAP = FUND_HOUSE_CAP_PCT;
 /** The per-fund permitted band, percent of the portfolio. */
 export const AIA_WT_MIN = 2;
 export const AIA_WT_MAX = 10;
@@ -78,8 +81,10 @@ type Peers = { risk: Record<string, Record<string, number | null>>; perf: Record
 function peerTables(REF: AiaRefs): Peers {
   const risk: Record<string, Record<string, number[]>> = {};
   const perf: Record<string, Record<string, number[]>> = {};
-  for (const k of Object.keys(REF.MF_RISK)) {
-    const o = REF.MF_RISK[k];
+  // CR-0036 (KI-569, D313): the medians are of active funds; index funds and ETFs are left out
+  const active = activePeers(REF.MF_RISK as MfRiskTable, REF.MF_PERF) as AiaRefs['MF_RISK'];
+  for (const k of Object.keys(active)) {
+    const o = active[k];
     const c = o && typeof o.cat === 'string' ? o.cat : '';
     if (!c) continue;
     const b = risk[c] ?? (risk[c] = { sharpe: [], sortino: [], alpha: [], sd: [] });
@@ -87,7 +92,7 @@ function peerTables(REF: AiaRefs): Peers {
   }
   for (const k of Object.keys(REF.MF_PERF)) {
     const o = REF.MF_PERF[k], s = o?.sheet;
-    if (!s || !o.r) continue;
+    if (!s || !o.r || o.bm === true || isIndexFund(null, k, s)) continue; // D313: the return medians are of active funds only as well; a benchmark row is not a fund
     const b = perf[s] ?? (perf[s] = { '3Y': [], '5Y': [] });
     for (const f of ['3Y', '5Y']) { const v = num(o.r[f]); if (v !== null) b[f]!.push(v); }
   }
@@ -106,22 +111,25 @@ function peerTables(REF: AiaRefs): Peers {
 /** A position: one scheme, merging the plans and clients it is held by (Changes.docx: one rebalancing decision). */
 export type Position = Omit<AiaHolding, 'id' | 'client' | 'name'> & {
   key: string; name: string; client: string; clients: string[]; plans: string[]; merged: boolean; members: AiaMember[];
-  holdingIds: AiaHolding['id'][];
+  holdingIds: AiaHolding['id'][]; /** every folio's own XIRR and benchmark XIRR */ rates: FolioRate[];
 };
 function planOf(name: string): string {
   if (/\bdirect\b/i.test(name)) return 'Direct';
   if (/\bregular\b|-reg\(/i.test(name)) return 'Regular';
   return '';
 }
-export function aiaPositions(holdings: readonly AiaHolding[]): Position[] {
-  type G = { key: string; h: AiaHolding; members: AiaMember[]; cmvCr: number; invCr: number | null; glCr: number; clients: Set<string>; plans: Set<string>; xw: number; xd: number; bw: number; bd: number; ids: AiaHolding['id'][] };
+export function aiaPositions(holdings: readonly AiaHolding[], pooled?: AiaInput['pooled']): Position[] {
+  type G = { key: string; h: AiaHolding; members: AiaMember[]; cmvCr: number; invCr: number | null; glCr: number; clients: Set<string>; plans: Set<string>; ids: AiaHolding['id'][]; x: Array<number | null>; b: Array<number | null>; rates: FolioRate[] };
+  /* CR-0036 (item 8): a position of several holdings has the XIRR of their pooled transactions, or the one rate they all
+     state, else none; never an average */
+  const one = (xs: ReadonlyArray<number | null>): number | null => (xs[0] != null && xs.every((x) => x !== null && Math.abs(x - xs[0]!) <= 1e-8) ? xs[0]! : null);
   const byKey = new Map<string, G>();
   const order: G[] = [];
   for (const h of holdings) {
     const k = h.perfKey || h.name;
     let g = byKey.get(k);
     if (!g) {
-      g = { key: k, h, members: [], cmvCr: 0, invCr: 0, glCr: 0, clients: new Set(), plans: new Set(), xw: 0, xd: 0, bw: 0, bd: 0, ids: [] };
+      g = { key: k, h, members: [], cmvCr: 0, invCr: 0, glCr: 0, clients: new Set(), plans: new Set(), ids: [], x: [], b: [], rates: [] };
       byKey.set(k, g);
       order.push(g);
     }
@@ -133,8 +141,8 @@ export function aiaPositions(holdings: readonly AiaHolding[]): Position[] {
     g.invCr = g.invCr === null || h.invCr === null ? null : g.invCr + h.invCr; // KI-007: blank stays blank
     if (h.client) g.clients.add(h.client);
     if (pl) g.plans.add(pl);
-    if (h.xirrFrac !== null) { g.xw += h.xirrFrac * (h.cmvCr || 0); g.xd += h.cmvCr || 0; }
-    if (h.bmxirrFrac !== null) { g.bw += h.bmxirrFrac * (h.cmvCr || 0); g.bd += h.cmvCr || 0; }
+    g.x.push(h.xirrFrac); g.b.push(h.bmxirrFrac);
+    g.rates.push(...(h.xirrFrac !== null && h.bmxirrFrac !== null ? [{ x: h.xirrFrac, b: h.bmxirrFrac }] : h.folioRates ?? [{ x: null, b: null }]));
     if ((h.cmvCr || 0) > (g.h.cmvCr || 0)) g.h = h; // the largest member represents the group
   }
   return order.map((g) => {
@@ -143,9 +151,9 @@ export function aiaPositions(holdings: readonly AiaHolding[]): Position[] {
     const clients = [...g.clients].sort();
     return {
       key: g.key, name: merged ? g.key : h.name, client: clients.join(', '), clients, plans: [...g.plans].sort(), merged,
-      members: g.members.slice().sort((a, b) => b.cmv - a.cmv), holdingIds: g.ids,
+      members: g.members.slice().sort((a, b) => b.cmv - a.cmv), holdingIds: g.ids, rates: g.rates,
       perfKey: h.perfKey, cmvCr: g.cmvCr, invCr: g.invCr, glCr: g.glCr,
-      xirrFrac: g.xd > 0 ? g.xw / g.xd : null, bmxirrFrac: g.bd > 0 ? g.bw / g.bd : null,
+      xirrFrac: (merged ? pooled?.[g.key]?.fund : undefined) ?? one(g.x), bmxirrFrac: (merged ? pooled?.[g.key]?.bench : undefined) ?? one(g.b),
       amcDisplay: h.amcDisplay, amcKey: h.amcKey, mfBook: h.mfBook, product: h.product, asset: h.asset, category: h.category, pcls: h.pcls,
     };
   });
@@ -171,7 +179,7 @@ function describe(key: string, REF: AiaRefs, peers: Peers): AiaDesc {
     if (r.status) d.status = r.status;
   }
   if (mp && mp.r) {
-    const pk = (mp.sheet && peers.perf[mp.sheet]) || null;
+    const pk = (mp.sheet && !isIndexFund(null, key, mp.sheet) && peers.perf[mp.sheet]) || null;
     for (const f of ['3Y', '5Y'] as const) {
       const v = num(mp.r[f]); if (v === null) continue;
       (d as Record<string, unknown>)[`r${f}`] = r2(v);
@@ -181,7 +189,7 @@ function describe(key: string, REF: AiaRefs, peers: Peers): AiaDesc {
     if (num(mp.aum) !== null) d.aum = r2(mp.aum!);
   }
   if (mr) {
-    const pr = (typeof mr.cat === 'string' && peers.risk[mr.cat]) || null;
+    const pr = (!isIndexFund(null, key, mp?.sheet) && typeof mr.cat === 'string' && peers.risk[mr.cat]) || null;
     for (const f of ['sharpe', 'alpha', 'sd'] as const) {
       const v = num(mr[f]); if (v === null) continue;
       d[f] = r2(v);
@@ -227,16 +235,37 @@ function sigScore(h: Position, REF: AiaRefs, packLoaded: boolean): Signal {
     `Ranked ${r.rank} of ${r.of} in ${r.cat}${r.score != null ? `, Centricity score ${r.score.toFixed(2)}/100` : ''}.`);
 }
 
+const gapVote = (g: number): number => (g < -2 ? 0 : g > 1 ? 100 : 50);
+function folioText(gaps: readonly number[], v0: number): string {
+  const s = (g: number): string => (g >= 0 ? '+' : '') + g.toFixed(2);
+  const lo = gaps[0]!, hi = gaps[gaps.length - 1]!;
+  return `Each of its ${gaps.length} folios has its own XIRR, every one ${v0 === 100 ? 'more than 1pp above' : v0 === 0 ? 'more than 2pp below' : 'between 2pp below and 1pp above'} its own benchmark (${lo === hi ? `a gap of ${s(lo)}pp` : `gaps of ${s(lo)}pp to ${s(hi)}pp`})`;
+}
+
 // RULE 2: the realised XIRR against the benchmark XIRR, then trailing 3Y and 5Y against the category.
 function sigPerf(h: Position, REF: AiaRefs, peers: Peers): Signal {
   const ev: Record<string, unknown> = {}, bits: string[] = [], votes: number[] = [];
   const x = num(h.xirrFrac), b = num(h.bmxirrFrac);
+  if ((h.pcls === 'MF' || h.pcls === 'ETF') && isIndexFund(h.category || null, h.perfKey || h.name, h.perfKey ? REF.MF_PERF[h.perfKey]?.sheet : undefined)) {
+    if (x === null || b === null) return sig('perf', 'Performance', 'na', ev, PASSIVE_PERF);
+    ev.xirr = r2(x * 100); ev.bmxirr = r2(b * 100); ev.gap = r2((x - b) * 100);
+    return sig('perf', 'Performance', 'na', ev, `Realised XIRR ${r2(x * 100).toFixed(2)}% against ${r2(b * 100).toFixed(2)}% for the benchmark on file, a gap of ${x >= b ? '+' : ''}${r2((x - b) * 100).toFixed(2)}pp. ${PASSIVE_PERF}`);
+  }
   if (x !== null && b !== null) {
     const gap = (x - b) * 100;
     const xi = r2(x * 100), bi = r2(b * 100), g = r2(gap);
     ev.xirr = xi; ev.bmxirr = bi; ev.gap = g;
-    votes.push(gap < -2 ? 0 : gap > 1 ? 100 : 50);
+    votes.push(gapVote(g)); // CR-0036: on the gap as printed, two decimals: exactly 1.00 is not above 1
     bits.push(`Realised XIRR ${xi.toFixed(2)}% against benchmark ${bi.toFixed(2)}% — a gap of ${gap >= 0 ? '+' : ''}${g.toFixed(2)}pp`);
+  } else if (h.rates.length > 1 && h.rates.every((r) => num(r.x) !== null && num(r.b) !== null)) {
+    /* CR-0036: folios with no one XIRR and no transactions to pool: evidence only when every folio passes the same test against
+       its own benchmark; mixed, or a folio without its figures: none */
+    const gaps = h.rates.map((r) => r2((r.x! - r.b!) * 100)).sort((p, q) => p - q), v0 = gapVote(gaps[0]!);
+    if (gaps.every((g) => gapVote(g) === v0)) {
+      ev.folios = gaps.length; ev.gapLow = gaps[0]!; ev.gapHigh = gaps[gaps.length - 1]!;
+      votes.push(v0);
+      bits.push(folioText(gaps, v0));
+    }
   }
   const mp = h.perfKey ? REF.MF_PERF[h.perfKey] : undefined;
   if (mp && mp.r && mp.sheet && peers.perf[mp.sheet]) {
@@ -255,10 +284,16 @@ function sigPerf(h: Position, REF: AiaRefs, peers: Peers): Signal {
   return sig('perf', 'Performance', mean <= 25 ? 'red' : mean >= 70 ? 'green' : 'amber', ev, `${bits.join('; ')}.`);
 }
 
+/** D312, D313: nor a performance verdict: no gap to a benchmark and no median of active funds is a reason to act on it. */
+const PASSIVE_PERF = 'An index fund or ETF is read against its own index, where its gap is its cost and tracking difference, not against the active funds of its category.';
+/** CR-0036 (KI-569): an index fund or ETF has no risk-reward verdict. */
+const PASSIVE_RISK = 'An index fund or ETF is read against its own index, not against the active funds of its category.';
+
 // RULE 3: risk-reward ratios against category peers; volatility counts only when returns are already behind.
 function sigRisk(h: Position, REF: AiaRefs, peers: Peers): Signal {
   const o = h.perfKey ? REF.MF_RISK[h.perfKey] : undefined;
   if (!o) return sig('risk', 'Risk-reward', 'na', {}, 'No risk ratios published for this scheme.');
+  if (isIndexFund(h.category ?? null, h.perfKey!, REF.MF_PERF[h.perfKey!]?.sheet)) return sig('risk', 'Risk-reward', 'na', { cat: o.cat }, PASSIVE_RISK);
   const age = riskAge(h.perfKey, REF);
   if (age !== 'ok') {
     return sig('risk', 'Risk-reward', 'na', { age }, age === 'young'
@@ -320,6 +355,9 @@ function sigOverlap(ov: AiaInput['overlap'], idxs: number[], comps: (number | nu
   }
   let vd: Verdict = best >= AIA_OV_BANDS[2] ? 'red' : best >= AIA_OV_BANDS[1] ? 'amber' : 'green';
   if (vd === 'red' && ev.weaker === 'other') vd = 'amber';
+  // D317 (CR-0036, for the owner to overturn): either fund without a verdict of Fund Score, Performance and Risk-reward leaves no
+  // comparison. The overlap is reported, and is red only for a fund whose own quality score is under 50.
+  if (vd === 'red' && (mineC == null || theirs == null) && !(mineC != null && mineC < 50)) vd = 'amber';
   return sig('overlap', 'Overlap', vd, ev, `${band} overlap of ${r2(best).toFixed(2)}% with ${withName}${
     ev.weaker === 'this' ? ', and this is the weaker of the two' : ev.weaker === 'other' ? ', though this is the stronger of the two' : ''}.`);
 }
@@ -422,7 +460,7 @@ function sigImpact(h: Position, wt: number, ovSig: Signal, amcPct: number | null
     ev.amcBefore = r2(amcPct);
     ev.amcAfter = r2(Math.max(0, amcPct - (book > 0 ? (h.cmvCr / book) * 100 : 0)));
     ev.amcCap = AIA_AMC_CAP;
-    if (amcPct > AIA_AMC_CAP) gains.push(`relieves ${h.amcDisplay} concentration of ${r2(amcPct).toFixed(2)}%, above the ${AIA_AMC_CAP}% house cap`);
+    if (aboveFundHouseCap(amcPct)) gains.push(`relieves ${h.amcDisplay} concentration of ${r2(amcPct).toFixed(2)}%, above the ${AIA_AMC_CAP}% house cap`);
   }
   if (wt > AIA_WT_MAX) { ev.weightBefore = r2(wt); ev.weightAfter = AIA_WT_MAX; gains.push(`brings the holding from ${r2(wt).toFixed(2)}% back to the ${AIA_WT_MAX}% cap`); }
   const oe = ovSig.evidence as { max?: number; band?: string; withName?: string };
@@ -436,6 +474,10 @@ function sigImpact(h: Position, wt: number, ovSig: Signal, amcPct: number | null
 }
 
 /** The composite over AVAILABLE signals only: 'na' leaves numerator and denominator. */
+/** D316 (CR-0036, the Moderator's decision of 27 Dec 2026, for the owner to overturn): no verdict from Fund Score, Performance or
+ * Risk-reward. The composite then says nothing of whether the fund is good, so the holding is no top-up destination. */
+export const aiaUnjudged = (signals: readonly Signal[]): boolean => signals.every((s) => !['score', 'perf', 'risk'].includes(s.id) || s.verdict === 'na');
+
 export function aiaComposite(signals: readonly Signal[]): { value: number | null; assessed: number; of: number } {
   let n = 0, d = 0, c = 0;
   for (const s of signals) {
@@ -498,7 +540,7 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
   }
   const asOn = REF.FUND_MGR_META?.asOf ?? null;
 
-  const positions = aiaPositions(input.holdings);
+  const positions = aiaPositions(input.holdings, input.pooled);
   out.merged = positions.filter((g) => g.merged).length;
   const pre = positions.map((h) => ({ h, wt: (h.cmvCr / total) * 100, sScore: sigScore(h, REF, input.packLoaded), sPerf: sigPerf(h, REF, peers), sRisk: sigRisk(h, REF, peers) }));
   const provisional = pre.map((p) => aiaComposite([p.sScore, p.sPerf, p.sRisk]).value);
@@ -568,7 +610,7 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
   const heldNames = new Set(positions.map((g) => g.key));
 
   // Pool A: strong existing holdings with headroom.
-  const poolA: Cand[] = assessable.filter((it) => it.action === 'Retain' && it.composite !== null && it.composite >= 70 && it.wt < AIA_WT_MAX).map((it) => ({
+  const poolA: Cand[] = assessable.filter((it) => it.action === 'Retain' && it.composite !== null && it.composite >= 70 && it.wt < AIA_WT_MAX && !aiaUnjudged(it.signals)).map((it) => ({
     kind: 'Top-Up', name: it.h.name, amc: it.h.amcDisplay, amcKey: it.h.mfBook ? it.h.amcKey : '', mfBook: it.h.mfBook,
     product: it.h.product, asset: it.h.asset, pcls: it.h.pcls, quality: it.composite!, cmv: it.h.cmvCr,
     headroom: ((AIA_WT_MAX - it.wt) / 100) * total, desc: describe(it.h.perfKey || it.h.name, REF, peers),
@@ -782,6 +824,7 @@ function rationale(it: Item, unit: AiaInput['unit'], eps: number, total: number,
     o.push({ kind: 'reason', id: s.id, label: s.label, verdict: s.verdict, text: s.text });
   }
   if (action === 'Retain' && !o.some((x) => x.kind === 'reason')) o.push({ kind: 'reason', id: '', label: '', verdict: 'green', text: 'No signal argues for action on this holding.' });
+  if (aiaUnjudged(it.signals)) o.push({ kind: 'constraint', text: 'It is not scored against active peers: none of Fund Score, Performance and Risk-reward gives it a verdict, so released money does not go to it.' });
   if (it.degraded) o.push({ kind: 'constraint', text: it.degraded });
   for (const d of it.destinations ?? []) {
     const lead = `${m(d.amount)} ${d.kind === 'Top-Up' ? 'tops up ' : 'opens a position in '}${d.name}${
@@ -804,7 +847,7 @@ function rationale(it: Item, unit: AiaInput['unit'], eps: number, total: number,
     const wtAfter = total > 0 ? r2(((it.h.cmvCr - it.release) / total) * 100) : 0;
     const amcAfter = e.amcBefore != null ? r2(Math.max(0, e.amcBefore - (it.h.mfBook && book > 0 ? (it.release / book) * 100 : 0))) : null;
     if (e.weightBefore != null && action !== 'Retain') gains.push(`weight ${e.weightBefore.toFixed(2)}% → ${(action === 'Partial Rebalance' && it.targetWt !== undefined ? r2(it.targetWt) : wtAfter).toFixed(2)}%`);
-    if (e.amcBefore != null && amcAfter !== null && action !== 'Retain' && e.amcBefore > AIA_AMC_CAP) gains.push(`AMC concentration ${e.amcBefore.toFixed(2)}% → ${amcAfter.toFixed(2)}%`);
+    if (e.amcBefore != null && amcAfter !== null && action !== 'Retain' && aboveFundHouseCap(e.amcBefore)) gains.push(`AMC concentration ${e.amcBefore.toFixed(2)}% → ${amcAfter.toFixed(2)}%`);
     if (e.overlapBefore != null && action === 'Exit') gains.push(`overlap of ${e.overlapBefore.toFixed(2)}% with ${e.overlapWith} removed`);
     if (gains.length) o.push({ kind: 'improvement', text: `Expected effect: ${gains.join('; ')}.` });
   }

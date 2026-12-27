@@ -1,13 +1,13 @@
-// CIO-A1 (rule bank DIV-01): many funds, few companies. FRAMEWORK a: positions over distinct companies of the equity funds
-// and the effective number of funds; relevant when the ratio is at least D-030's multiplicity flag (2) and equity funds hold
-// at least 20% of the book. Could mislead: index funds inflate positions (guard: the ratio without them is carried; if it
-// falls under the flag the finding is downgraded to watch); hybrids are left out (whole-fund weights); coverage.
+// CIO-A1 (rule bank DIV-01): many funds, few companies. FRAMEWORK a: positions over distinct companies of the whole equity
+// look-through (CR-0036) and the effective number of funds; relevant when the ratio is at least D-030's multiplicity flag (2) and equity funds hold
+// at least 20% of the book. Could mislead: index funds inflate positions (guard: the equity funds' ratio without them is carried; if it
+// falls under the flag the finding is downgraded to watch); coverage.
 
 import type { CioTest, Guard } from '../finding.ts';
 import { evidenceClassOf } from '../finding.ts';
 import { D030, INSIGHT_DEFAULTS } from '../defaults.ts';
 import {
-  absent, asOfOf, bookOf, byValueThenKey, clean, companiesOf, derived, effectiveNumber, fundCr, fundRow, isEquityFund,
+  absent, asOfOf, bookOf, byValueThenKey, clean, companiesOf, derived, effectiveNumber, fundCr, fundRow, isEquityFund, missingFact,
   positionsOf, sharedCompanies,
 } from '../shared.ts';
 
@@ -36,7 +36,9 @@ export const CIO_A1: CioTest = {
       const gap = eq.find((f) => f.companies.kind === 'missing');
       return { kind: 'missing', missing: [absent('funds[].companies', `no equity fund has a company list${gap && gap.companies.kind === 'missing' ? ` (${gap.companies.reason})` : ''}`)] };
     }
-    const { positions, distinct } = positionsOf(listed);
+    // CR-0036: the portfolio's own count, the equity look-through's, so every page and slide states one pair of figures
+    if (facts.equityPositions.kind === 'missing') return { kind: 'missing', missing: [missingFact('equityPositions', facts.equityPositions)] };
+    const { total: positions, unique: distinct } = facts.equityPositions.v;
     if (distinct === 0) return { kind: 'missing', missing: [absent('funds[].companies', 'the company lists name no company')] };
     const perCompany = clean(positions / distinct);
     const active = listed.filter((f) => f.passive !== true);
@@ -56,8 +58,6 @@ export const CIO_A1: CioTest = {
       guards.push({ code: 'index-inflates', subjects: index, effect: down ? 'downgraded' : 'noted' });
       if (down) severity = 'watch';
     }
-    const hyb = facts.funds.filter((f) => f.hybrid).map((f) => f.key).sort();
-    if (hyb.length > 0) guards.push({ code: 'hybrid-excluded', subjects: hyb, effect: 'excluded' });
     const coverage = eqCr > 0 ? listedCr / eqCr : 0;
     const cls = evidenceClassOf({ coverage, asOfs: listed.map((f) => asOfOf(f.companies, facts.asOf)), reviewAsOf: facts.asOf });
     const figures: A1Figures = {

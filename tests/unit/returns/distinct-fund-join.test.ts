@@ -231,7 +231,7 @@ describe('W-143 (e), (f): the plan pair (Direct 2 Cr, Regular 1 Cr) on every out
     assert.equal(r2(line(PA).contributionPp), 8); assert.equal(r2(line(PB).contributionPp), -1.67);
     assert.deepEqual(res.reconciliation.redeemed, []);
   });
-  test('Contributors and laggards slide (renderC24): the Regular row prints -5.00% and -1.67 pp', async () => {
+  test('Contributors and laggards slide (renderC24): the Regular row prints -5.00% and -1.67%', async () => {
     const { inv } = await deckOf((p) => renderC24(p, fam, { logo: null, measure: cambria, previewMarker: null, sourceSentence: true, asOnText: '30 Sep 2026' }));
     const lines: string[] = [];
     for (const s of inv.slides) for (const id of ['contributors', 'laggards', 'drags'] as const) {
@@ -240,7 +240,7 @@ describe('W-143 (e), (f): the plan pair (Direct 2 Cr, Regular 1 Cr) on every out
     }
     const reg = lines.filter((l) => l.startsWith(PB) || l.includes('Regular Plan'));
     assert.ok(reg.length > 0, lines.join('\n'));
-    for (const l of reg) { assert.match(l, /-5\.00%/); assert.match(l, /-1\.67 pp/); assert.doesNotMatch(l, /12\.00%/); }
+    for (const l of reg) { assert.match(l, /-5\.00%/); assert.match(l, /-1\.67%/); assert.doesNotMatch(l, /12\.00%/); }
   });
   test('Fund IRR sheet: each instrument node has Holdings 1 and nothing is "Redeemed"', () => {
     const sheet: Any = fundIrrSheet({ record() {} } as Any, vm);

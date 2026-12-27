@@ -71,7 +71,8 @@ for (const id of ['family-a', 'family-b']) {
         assert.ok(Math.abs(r.release - l.release) <= 0.005 + 1e-9, `${r.name}: release ${r.release} against ${l.release} (OD-19: the live page rounds to 0.01 Cr)`);
         assert.ok(Math.abs(r.cmv - l.cmv) <= 0.005 + 1e-9, r.name);
         assert.deepEqual(r.destinations.map((d) => [d.kind, d.name, d.why]), l.destinations.map((d) => [d.kind, d.name, d.why]), r.name);
-        r.destinations.forEach((d, k) => assert.ok(Math.abs(d.amount - l.destinations[k]!.amount) <= 0.01 + 1e-9, `${r.name} -> ${d.name}: ${d.amount} against ${l.destinations[k]!.amount}`));
+        // the live page rounds each release to 0.01 Cr and each headroom left by the one before it: up to three half-units
+        r.destinations.forEach((d, k) => assert.ok(Math.abs(d.amount - l.destinations[k]!.amount) <= 0.015 + 1e-9, `${r.name} -> ${d.name}: ${d.amount} against ${l.destinations[k]!.amount}`));
       });
       assert.deepEqual(N.notAssessed.map((x) => [x.name, x.reason]), L.notAssessed.map((x) => [x.name, x.reason]));
     });

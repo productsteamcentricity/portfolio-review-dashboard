@@ -27,7 +27,7 @@ const { readXlsx, sheetByName, sheetTable } = await import('../helpers/xlsx-read
 const { slideInventory } = await import('../helpers/slide-inventory.ts');
 const { lib } = await import('../exports/pptx/sheet-deck.ts');
 
-test('sweep-1 with the page\'s reference data: H1 equals the cost section; the page-2 opening prints it on screen, slide and sheet', async () => {
+test('sweep-1 with the page\'s reference data: H1 equals the cost section; the page-2 opening prints it on screen and sheet, not on the one-table slide', async () => {
   const b = bookById('sweep-1');
   const wiring = nodeWiring();
   const store = createStore({ wiring, prefs: memoryPrefs().prefs, logos: [] });
@@ -42,19 +42,18 @@ test('sweep-1 with the page\'s reference data: H1 equals the cost section; the p
   const h1 = [...sel.ranked, ...sel.supporting, ...sel.toConfirm].flatMap((f) => [f, ...(f.children ?? [])]).find((f) => f.testId === 'CIO-H1');
   assert.ok(h1, 'H1 runs with the Expense Ratio file');
   const rupees = (h1!.figures as { rupeesPerYear: number }).rupeesPerYear;
-  // the cost section's ratios (Regular and Direct, the same file) on the Regular holdings H1 prices, the two FoFs among them
-  const ER = refdataBlock('MF_ER_TABLE') as never;
+  // the cost section's values, and the Expense Ratio file's two ratios of each Regular holding H1 prices, the two FoFs among them
+  const ER = refdataBlock('MF_ER_TABLE') as unknown as Record<string, { r: number; d: number }>;
   const hs = store.get().review!.holdings.filter((h) => h.inclusion.status === 'included');
-  const reg = portfolioCost(hs, { plan: 'regular', distributor: null, overrides: {} }, ER);
-  const dir = portfolioCost(hs, { plan: 'direct', distributor: null, overrides: {} }, ER);
+  const reg = portfolioCost(hs, { plan: 'regular', distributor: null, overrides: {} }, ER as never);
   const funds = new Map(r.facts.funds.map((x) => [x.key, x]));
   const priced = [...new Set(r.facts.holdings.filter((h) => h.plan.kind === 'value' && h.plan.v === 'regular' && h.fundKey !== null
     && funds.get(h.fundKey)?.ter.regular.kind === 'value' && funds.get(h.fundKey)?.ter.direct.kind === 'value').map((h) => h.name))];
   for (const n of ['Quantum Nifty 50 ETF FOF-Reg(G)', 'Groww Gold ETF FOF-Reg(G)']) assert.ok(priced.includes(n), `${n}: priced in H1`);
   const section = priced.reduce((t, n) => {
     const a = reg.schemes.find((x) => x.name === n)!;
-    const d = dir.schemes.find((x) => x.name === n)!;
-    return t + a.cmv * 1e7 * (a.er! - d.er!);
+    assert.equal(a.er, ER[n]!.r, `${n}: priced at the plan held`);
+    return t + a.cmv * 1e7 * (a.er! - ER[n]!.d);
   }, 0);
   assert.ok(Math.abs(rupees - section) <= 1, `H1 ${rupees}, cost section ${section}`);
   assert.ok(Math.abs(rupees - 1773466.9236) <= 1, 'the known answer: Rs 17,73,467 a year');
@@ -67,8 +66,10 @@ test('sweep-1 with the page\'s reference data: H1 equals the cost section; the p
   const out = await store.exportFrameDeck({ kind: 'full' });
   assert.equal(out.kind, 'deck');
   const inv = await slideInventory(wiring.last.pptx!.bytes, lib.JSZip);
-  const opening = inv.slides.flatMap((s) => s.shapes.filter((o) => o.name === 'C-45 opening').map((o) => o.text));
-  assert.ok(opening.length === 1 && opening[0]!.includes(words), JSON.stringify(opening));
+  // CR-0039: the slide is one table and one takeaway line; the page's opening sentence is on the screen and in the workbook
+  const own = inv.slides.filter((s) => s.tables.some((t) => t.name === 'C-45 table'));
+  assert.equal(own.length, 1);
+  assert.ok(!own[0]!.shapes.some((o) => o.name === 'C-45 opening' || o.text.includes('Regular plans')));
   // the sheet
   await store.exportWorkbook();
   const t = sheetTable(sheetByName(readXlsx(wiring.last.xlsx!.bytes), SHEETS.cioPage2));

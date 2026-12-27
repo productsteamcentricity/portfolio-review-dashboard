@@ -22,9 +22,9 @@ describe('side-by-side: the legacy engine and the new build on the same syntheti
   const ledger = loadLedger();
   const used = new Set<string>();
 
-  test('nine synthetic cases, four with an IRR file', () => {
-    assert.equal(cases.length, 9);
-    assert.equal(cases.filter((c) => c.input.irrBytes !== null).length, 4);
+  test('eleven synthetic cases, six with an IRR file', () => {
+    assert.equal(cases.length, 11);
+    assert.equal(cases.filter((c) => c.input.irrBytes !== null).length, 6);
   });
 
   for (const c of cases) {
@@ -51,11 +51,14 @@ describe('side-by-side: the legacy engine and the new build on the same syntheti
         assert.ok(Object.values(row.returns).every((v) => v === null), `${c.id}: ${d.key} has a live-page figure (${d.ledger})`);
       }
       if (c.input.irrBytes) {
-        // the IRR path really ran (financial review of 5a39d92, finding 4): the family and every compared client have an
-        // XIRR on both sides (null against null would pass as "same")
+        // the IRR path really ran (financial review of 5a39d92, finding 4): where the holdings have transactions the family and
+        // every compared client have an XIRR on both sides (null against null would pass as "same"). CR-0036 (item 8): the
+        // standard and the probe book have them for under 90% of their value, and both sides print no total.
         const fam = (s: typeof legacy): number | null => s.scopes.find((x) => x.kind === 'family')?.xirr ?? null;
-        assert.ok(fam(legacy) !== null && fam(next) !== null, `${c.id}: family XIRR missing`);
-        for (const s of [legacy, next]) for (const x of s.scopes.filter((y) => y.kind === 'client')) assert.ok(x.xirr !== null, `${c.id}: ${s.engine} ${x.label} XIRR missing`);
+        const covered = /^(?:covered|sample)-/.test(c.id);
+        assert.equal(fam(legacy) !== null, covered, `${c.id}: legacy family XIRR`);
+        assert.equal(fam(next) !== null, covered && c.id !== 'covered-irr-variant', `${c.id}: new family XIRR`); // the variant: SB-06
+        if (covered) for (const s of [legacy, next]) for (const x of s.scopes.filter((y) => y.kind === 'client')) assert.ok(x.xirr !== null, `${c.id}: ${s.engine} ${x.label} XIRR missing`);
       }
     });
   }
@@ -323,7 +326,7 @@ describe('side-by-side: the legacy engine and the new build on the same syntheti
   });
 
   test('a client name variant in the IRR file: the live page joins it (KI-032), the new build does not (D9)', () => {
-    const { legacy, next, result } = runSides(cases.find((c) => c.id === 'syn-standard-irr-variant')!);
+    const { legacy, next, result } = runSides(cases.find((c) => c.id === 'covered-irr-variant')!);
     assert.ok(legacy.scopes.some((x) => x.kind === 'client' && x.label === 'Sample Client A' && x.xirr !== null), 'legacy: client A joined by variant');
     assert.ok(!next.scopes.some((x) => x.kind === 'client' && x.label === 'Sample Client A'), 'new: no flows for the exact label');
     const ids = new Set(result.diffs.map((d) => d.ledger));

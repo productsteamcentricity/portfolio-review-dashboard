@@ -118,7 +118,7 @@ describe('stage-2 page texts: known texts, one book per page at least', () => {
   test('Debt portfolio, book I: 5.20 years against 3.00; 20 Cr x 5.2% = Rs 1.04 Cr; the excess 2.2 years = Rs 44.0 lakh', () => {
     assert.equal(pageText(pagesOf(bookI(5.2)).pages, 'debt'), [
       'DEBT PORTFOLIO', '', 'Needs attention',
-      "1. Rate sensitivity is above the IPS profile's limit: a modified duration of 5.20 years against a ceiling of 3.00 years. Yields 100 basis points higher would cost the debt funds about Rs 1.04 Cr, 2.1% of the portfolio. The estimate, 5.2% of the debt funds' value, moves yields by the same amount at every maturity. Of that loss, about Rs 44.0 lakh comes from the years above the band.",
+      "1. Rate sensitivity is above the IPS profile's limit: a modified duration of 5.20 years against a ceiling of 3.00 years. Yields 100 basis points higher would cost the debt held through funds about Rs 1.04 Cr, 2.1% of the portfolio. The estimate, 5.2% of the value of the debt held through funds, moves yields by the same amount at every maturity. Of that loss, about Rs 44.0 lakh comes from the years above the band.",
       '',
     ].join('\n'));
   });

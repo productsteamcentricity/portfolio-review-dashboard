@@ -23,6 +23,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { baseWith } from '../helpers/full-review.ts';
 import { bookRow } from '../helpers/lookthrough.ts';
+import { regularMonitor } from '../fixtures/make-monitors.ts';
 import * as TF from '../helpers/two-families.ts';
 import { createStore } from '../../app/src/ui/store.ts';
 import { memoryPrefs } from '../helpers/sample-review.ts';
@@ -42,7 +43,7 @@ const ADV = 'Vela Adviser North';
 type Opt = Record<string, unknown>;
 const row = (name: string, asset: string, mv: number, o: Opt = {}) => bookRow({ name, asset, mv, invested: mv * 0.8, client: C1, dist: ADV, ...o } as never);
 const AF = 'Alpha Flexi Cap Fund-Reg(G)';
-const af = (mv: number, o: Opt = {}) => row(AF, 'Equity', mv, { amc: 'Vela South Mutual Fund', folio: 'M3', cat: 'Index Fund / ETF', ...o });
+const af = (mv: number, o: Opt = {}) => row(AF, 'Equity', mv, { amc: 'Vela South Mutual Fund', folio: 'M3', cat: 'Flexi Cap Fund', ...o });
 const gsec = (mv: number) => row('Orion Invented GOI 7.10% 2034', 'Debt', mv, { product: 'Government Securities', folio: 'G9', cat: 'Gilt', amc: '' });
 
 const FAMS = {
@@ -56,6 +57,15 @@ const FAMS = {
   MFONLY: [af(6e7, { product: 'MF' })],
 } as const;
 
+/** CR-0036: a Flexi Cap fund is read against the Nifty 500 TRI (an index category would set it against its own index), so the
+ * synthetic returns file carries that line here, with the figures of its Nifty 50 TRI line. */
+const regular500 = (): Uint8Array => {
+  const m = regularMonitor();
+  const flexi = m.sheets['Flexi Cap Fund'] as unknown[][];
+  flexi.push(['NIFTY 500 - TRI', ...flexi.find((x) => x[0] === 'NIFTY 50 - TRI')!.slice(1)]);
+  return TF.monitorBytes(m);
+};
+
 async function load(book: readonly unknown[]) {
   const { w, saved } = TF.familyWiring();
   const scr = TF.screenerPort();
@@ -66,7 +76,7 @@ async function load(book: readonly unknown[]) {
   store.dispatch({ type: 'accept' });
   store.dispatch({ type: 'as-on', day: ymdToDay(2026, 9, 30)! });
   assert.equal(store.get().upload.stage, 'review');
-  for (const m of TF.MONITORS()) store.dispatch({ type: 'monitor-picked', kind: m.kind, fileName: m.fileName, bytes: m.bytes });
+  for (const m of TF.MONITORS()) store.dispatch({ type: 'monitor-picked', kind: m.kind, fileName: m.fileName, bytes: m.kind === 'mf-regular' ? regular500() : m.bytes });
   acknowledgeAllCatalogue(store);
   const st = store.get();
   const review = st.review!;

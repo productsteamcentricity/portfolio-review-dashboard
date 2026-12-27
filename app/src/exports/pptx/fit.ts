@@ -29,6 +29,8 @@ export const FIT = /* @__PURE__ */ ((L = tokens.fit) => ({
   margin: [3.6, 7.2, 3.6, 7.2] as [number, number, number, number],
   /** The same with 3 pt above and below, for a dense table whose rows go down to rowTight. */
   tightMargin: [3, 7.2, 3, 7.2] as [number, number, number, number],
+  /** CR-0039: the margins above and below, widest first, of a dense table that must stay on one slide (`onePage`). */
+  onePagePads: [2.4, 1.8, 1.2, 0.6],
   /** Lines a header cell takes: its column is widened to the first of these that leaves every text of the rows on one line. */
   headerLines: [2, 3],
   /** Room left at the end of a line, so a text measured as one line is one line in PowerPoint. */
@@ -77,6 +79,11 @@ export type FitTableSpec<T> = {
   shares?: readonly number[];
   /** A dense table (holdings, performance, overlap) may go down to 9 pt. */
   dense?: boolean;
+  /** CR-0039: a dense table the brief wants on ONE slide: when the tight rows still need a second page, the margins above and below
+   * the text give way (never the 9 pt type) while that brings the table onto one page. */
+  onePage?: boolean;
+  /** CR-0039: a column is never narrower than two words joined by a no-break space (a rupee sign and its unit). */
+  joined?: boolean;
   kinds: Omit<RowKinds<T>, 'fits'>;
   /**
    * Points a page of these rows keeps free under the table (a notes box), or null when the page cannot be printed with them
@@ -100,7 +107,7 @@ export type FitTable<T> = {
   fits: boolean;
 };
 
-type Sized = { size: number; tight: boolean; widths: number[]; headerH: number; heights: number[]; wrapped: number; /** Header lines past three: a taller header counts against a size as a wrapped row does. */ tall: number };
+type Sized = { size: number; margin: [number, number, number, number]; widths: number[]; headerH: number; heights: number[]; wrapped: number; /** Header lines past three: a taller header counts against a size as a wrapped row does. */ tall: number };
 
 const sum = (xs: readonly number[]): number => xs.reduce((a, x) => a + x, 0);
 
@@ -112,7 +119,7 @@ const sum = (xs: readonly number[]): number => xs.reduce((a, x) => a + x, 0);
 function columnWidths<T>(spec: FitTableSpec<T>, rows: readonly FitRow[], size: number, cut: boolean): number[] | null {
   const { measure } = spec;
   const [, right, , left] = FIT.margin;
-  const word = (t: string, bold: boolean): number => Math.max(0, ...t.split(/\s+/).map((w) => measure.width(w, size, bold)));
+  const word = (t: string, bold: boolean): number => Math.max(0, ...t.split(spec.joined ? /[ \n]+/ : /\s+/).map((w) => measure.width(w, size, bold)));
   const pad = (r: FitRow | null, c: number): number => (c === 0 && r?.indent !== undefined ? r.indent : left) + right + FIT.slack;
   const floor = spec.header.map((h, c) => Math.max(word(h, true) + pad(null, c), ...rows.map((r) => word(r.texts[c] ?? '', r.bold === true) + pad(r, c))));
   if (cut) {
@@ -162,11 +169,12 @@ function columnWidths<T>(spec: FitTableSpec<T>, rows: readonly FitRow[], size: n
   }
 }
 
-function sizedAt<T>(spec: FitTableSpec<T>, rows: readonly FitRow[], size: number, tight: boolean, cut: boolean): Sized | null {
+function sizedAt<T>(spec: FitTableSpec<T>, rows: readonly FitRow[], size: number, tight: boolean, cut: boolean, pad?: number): Sized | null {
   const widths = columnWidths(spec, rows, size, cut);
   if (widths === null) return null;
-  const [top, right, bottom, left] = tight ? FIT.tightMargin : FIT.margin;
-  const least = tight ? FIT.table.rowTight : FIT.table.rowMin;
+  const margin: [number, number, number, number] = pad !== undefined ? [pad, FIT.margin[1], pad, FIT.margin[3]] : tight ? FIT.tightMargin : FIT.margin;
+  const [top, right, bottom, left] = margin;
+  const least = pad !== undefined ? 0 : tight ? FIT.table.rowTight : FIT.table.rowMin;
   const lines = (r: FitRow): number => r.texts.reduce((most, t, c) => {
     const box = (widths[c] as number) - (c === 0 && r.indent !== undefined ? r.indent : left) - right;
     return Math.max(most, spec.measure.lines(t, size, r.bold === true, box));
@@ -174,7 +182,7 @@ function sizedAt<T>(spec: FitTableSpec<T>, rows: readonly FitRow[], size: number
   const height = (n: number): number => Math.max(least, n * size * FIT.leading + top + bottom);
   const counts = rows.map(lines);
   const head = lines({ texts: spec.header, bold: true });
-  return { size, tight, widths, headerH: height(head), tall: Math.max(0, head - 3), heights: counts.map(height), wrapped: counts.filter((n) => n > 1).length };
+  return { size, margin, widths, headerH: height(head), tall: Math.max(0, head - 3), heights: counts.map(height), wrapped: counts.filter((n) => n > 1).length };
 }
 
 /** The pages at a size, with the page `h` points tall. */
@@ -238,8 +246,8 @@ export function fitTable<T>(given: FitTableSpec<T>): FitTable<T> {
   // The room a page keeps is asked once per set of rows: the sizes below try the same pages again and again.
   const spec: FitTableSpec<T> = given.reserve ? { ...given, reserve: remembered(given.rows, given.reserve) } : given;
   type Tried = Sized & { pages: Page<T>[] };
-  const at = (from: number, to: number, tight = false, cut = false): Tried[] => {
-    const sized = sizesDown(from, to).map((z) => sizedAt(spec, cells, z, tight, cut)).filter((s): s is Sized => s !== null);
+  const at = (from: number, to: number, tight = false, cut = false, pad?: number): Tried[] => {
+    const sized = sizesDown(from, to).map((z) => sizedAt(spec, cells, z, tight, cut, pad)).filter((s): s is Sized => s !== null);
     if (!spec.reserve) return sized.map((s) => ({ ...s, pages: pagesAt(spec, s, spec.box.h) }));
     // The kept room only adds pages: a size that needs more pages without it than another needs with it is out.
     const { reserve: _reserve, ...bare } = spec;
@@ -260,6 +268,10 @@ export function fitTable<T>(given: FitTableSpec<T>): FitTable<T> {
     const tighter = at(FIT.table.min, FIT.table.denseMin, true);
     const least = Math.min(...tighter.map((s) => s.pages.length));
     if (least < fewest) { tried = tighter; fewest = least; }
+    for (const pad of spec.onePage && fewest > 1 ? FIT.onePagePads : []) {
+      const one = at(FIT.table.denseMin, FIT.table.denseMin, true, false, pad);
+      if (one.length > 0 && one[0]!.pages.length === 1) { tried = one; fewest = 1; break; }
+    }
   }
   const best = tried.filter((s) => s.pages.length === fewest).reduce((a, s) => (s.wrapped + s.tall < a.wrapped + a.tall ? s : a));
   let pages = best.pages;
@@ -281,7 +293,7 @@ export function fitTable<T>(given: FitTableSpec<T>): FitTable<T> {
     return keep !== null && sum(own[i] as number[]) + keep <= spec.box.h + 1e-6;
   });
   return {
-    size: best.size, widths: best.widths, wrapped: best.wrapped, fits, margin: best.tight ? FIT.tightMargin : FIT.margin,
+    size: best.size, widths: best.widths, wrapped: best.wrapped, fits, margin: best.margin,
     pages: pages.map((p, i) => {
       const [headerH, ...rowH] = (own[i] as number[]).map((h) => Math.max(h, level)) as [number, ...number[]];
       return { ...p, headerH, rowH };

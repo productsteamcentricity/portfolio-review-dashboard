@@ -51,9 +51,10 @@ const FUND = 'Aditya Birla SL Large Cap Fund-Reg(G)';
 const NOV = { text: '30 Nov 2026', day: ymdToDay(2026, 11, 30)! as number };
 const FUND2 = '360 ONE Liquid Fund-Reg(G)';
 const BASE = bookBytes(loadSheetJS(), [bookRow({ name: FUND, asset: 'Equity', product: 'Mutual Funds', cat: 'Large Cap Fund', mv: 2e11, folio: 'W251-1' })]);
-/** Round 2: two funds, Rs 13,700 Cr and Rs 6,300 Cr (the review V-220's book). */
-const BASE2 = bookBytes(loadSheetJS(), [bookRow({ name: FUND, asset: 'Equity', product: 'Mutual Funds', cat: 'Large Cap Fund', mv: 1.37e11, folio: 'W251-1' }),
-  bookRow({ name: FUND2, asset: 'Debt', product: 'Mutual Funds', cat: 'Liquid', mv: 0.63e11, folio: 'W251-2' })]);
+/** Round 2: two funds, Rs 14,670 Cr and Rs 5,330 Cr. The weighted cost is a sum of ratio x value over the priced value (CR-0036), and on
+ * this split it lands a hair above 50 and 110 (the review V-220's split, 13,700 and 6,300, no longer does). */
+const BASE2 = bookBytes(loadSheetJS(), [bookRow({ name: FUND, asset: 'Equity', product: 'Mutual Funds', cat: 'Large Cap Fund', mv: 0.533e11, folio: 'W251-1' }),
+  bookRow({ name: FUND2, asset: 'Debt', product: 'Mutual Funds', cat: 'Liquid', mv: 1.467e11, folio: 'W251-2' })]);
 /** The current page's five ceilings, by its profile index (getIPSData PROFS). */
 const LIVE_CEILINGS = [50, 60, 75, 90, 110] as const;
 type Case = { base: Uint8Array; ratios: Record<string, number>; ceiling: number; own?: boolean };

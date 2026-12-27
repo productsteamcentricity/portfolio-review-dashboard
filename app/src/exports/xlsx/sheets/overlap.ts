@@ -19,7 +19,7 @@
 // scope picked on the page (scopeOf: its funds and pairs, nothing of the scope dropped) and section 4's overlap choice. With the
 // choice as the page starts it (every fund ticked, threshold 0) the sheet is as before. With another choice every fund and pair
 // stays, a fund row says in "Ticked" whether it is ticked, a pair row says in "Both ticked, at or above the threshold" (D46) whether
-// it is one of the pairs the screen counts at or above the threshold (membership in selectOverlap's pairs, the selection C-17 draws: deckOverlapSelection; no second
+// it is one of the pairs the screen counts at or above the threshold (membership in selectOverlap's pairs, the selection C-17 draws: engine/overlap.ts tickedFunds; no second
 // comparison with the threshold here), and one Note row gives the screen's count sentence (overlapCountSentence of the view-model
 // built as slide C-17 builds it), or R_C17_SELECTION when fewer than two funds are ticked.
 
@@ -31,8 +31,8 @@ import { SHEETS } from '../sheet-names.ts';
 import { STATUS } from '../../../model/status.ts';
 import { dayToExcelSerial } from '../../../engine/dates.ts';
 import { FAMILY_SCOPE_KEY, scopeNoteOf, scopeOf } from './equity-analytics.ts';
-import { selectOverlap } from '../../../engine/overlap.ts';
-import { deckOverlapSelection, R_C17_SELECTION } from '../../../views/deck-picker-vm.ts';
+import { selectOverlap, tickedFunds } from '../../../engine/overlap.ts';
+import { R_C17_SELECTION } from '../../../views/deck-picker-vm.ts';
 import { overlapUploadItems, UPLOAD_NOTE_ROW, uploadNotes } from '../../upload-marks.ts';
 import {
   buildOverlapVM, HEAT_LEGEND, heatBandLabel, hybridFundsNote, overlapCountSentence, OVERLAP_SCOPE_NOTE, LISTED_IN_PART_BELOW_PCT, LISTED_IN_PART_NOTE, OVERLAP_MEASURE_NOTE, overlapHeatBandOf,
@@ -58,7 +58,7 @@ const CHOICE_COLS: readonly Col[] = ['row', 'noA', 'fundA', 'noB', 'fundB', 'pct
 
 /** W-118b2: section 4's overlap choice (the store's OverlapChoice without its chips, which no export reads). */
 export type OverlapChoiceExport = { selected: number[] | null; thresholdPct: number };
-/** The choice as the page starts it: every fund ticked, threshold 0 (the store's NO_OVERLAP). */
+/** The choice as the page starts it: the funds compared ticked (engine/overlap.ts comparedFunds), threshold 0 (the store's NO_OVERLAP). */
 export function isFirstOverlapChoice(c: OverlapChoiceExport | undefined): boolean {
   return c === undefined || (c.selected === null && c.thresholdPct === 0);
 }
@@ -114,7 +114,7 @@ export function overlapSheet(lt: LookthroughExport, label: (id: string) => strin
     const hybridNote = o.funds.length < 2 ? null : hybridFundsNote(o.funds.filter((f) => f.hybrid === true).map((f) => ({ number: f.index + 1, label: f.label })));
     if (hybridNote !== null) rows.push({ row: strCell('Note'), fundA: strCell(HYBRID_NOTE_ROW), note: strCell(`${OVERLAP_MEASURE_NOTE} ${hybridNote}`) });
     /* W-118b2: the selection slide C-17 draws (screen-deck.ts), and the screen's count sentence of it */
-    const picked = withChoice ? deckOverlapSelection(got.scope, choice!) : [];
+    const picked = withChoice ? tickedFunds(got.scope.overlap, choice!.selected) : [];
     const selection = withChoice ? selectOverlap(o, { selected: picked, thresholdPct: choice!.thresholdPct }) : null;
     const listed = new Set((selection?.pairs ?? []).map((p) => `${p.a}|${p.b}`));
     if (withChoice && o.unavailable === null && o.funds.length >= 2) {

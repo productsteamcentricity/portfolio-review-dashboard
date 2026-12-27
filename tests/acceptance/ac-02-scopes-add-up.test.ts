@@ -67,6 +67,8 @@ type Def = {
   money: Record<string, { cmv: number; inv: number }>;
   /** Expected XIRR in percent by scope label, hand-worked above (only where the family has an IRR file). */
   xirr?: Record<string, number>;
+  /** The scopes whose holdings with transactions hold under 90% of the value (CR-0036): no XIRR. */
+  under90?: string[];
 };
 
 const IRR_DATES = [dateCell(2025, 9, 30), dateCell(2026, 9, 30)] as const;
@@ -91,6 +93,7 @@ const F1: Def = {
   irr: irrFile([['AQZ Alpha', 'AQZ Growth Fund', 'A1', 'AQZ Adv One', 15000000, 20000000], ['AQZ Bravo', 'AQZ Value Fund', 'B1', 'AQZ Adv One', 24000000, 30000000]]),
   money: { Family: { cmv: 65000000, inv: 52500000 }, 'AQZ Alpha': { cmv: 30000000, inv: 24000000 }, 'AQZ Bravo': { cmv: 35000000, inv: 28500000 }, 'AQZ Adv One': { cmv: 65000000, inv: 52500000 } },
   xirr: { Family: 28.2051282, 'AQZ Alpha': 33.3333333, 'AQZ Bravo': 25, 'AQZ Adv One': 28.2051282 },
+  under90: ['AQZ Bravo'],
 };
 const F2: Def = {
   id: 'F2 three clients, two advisers, one fund held by two clients', clients: ['AQZ Cara', 'AQZ Dev', 'AQZ Esha'], advisers: ['AQZ Adv X', 'AQZ Adv Y'], familyLabel: 'AQZ Family Two',
@@ -104,6 +107,7 @@ const F2: Def = {
   irr: irrFile([['AQZ Cara', MF_NAME, 'C1', 'AQZ Adv X', 8000000, 10000000], ['AQZ Dev', MF_NAME, 'D1', 'AQZ Adv Y', 3000000, 4000000], ['AQZ Esha', MF2_NAME, 'E1', 'AQZ Adv X', 9000000, 12000000]]),
   money: { Family: { cmv: 40000000, inv: 32000000 }, 'AQZ Cara': { cmv: 16000000, inv: 13000000 }, 'AQZ Dev': { cmv: 12000000, inv: 10000000 }, 'AQZ Esha': { cmv: 12000000, inv: 9000000 }, 'AQZ Adv X': { cmv: 28000000, inv: 22000000 }, 'AQZ Adv Y': { cmv: 12000000, inv: 10000000 } },
   xirr: { Family: 30, 'AQZ Cara': 25, 'AQZ Dev': 33.3333333, 'AQZ Esha': 33.3333333, 'AQZ Adv X': 29.4117647, 'AQZ Adv Y': 33.3333333 },
+  under90: ['Family', 'AQZ Cara', 'AQZ Dev', 'AQZ Adv X', 'AQZ Adv Y'],
 };
 const F3: Def = {
   id: 'F3 one client', clients: ['AQZ Solo'], advisers: ['AQZ Solo Adv'],
@@ -187,7 +191,7 @@ const footnote = (s: SlideInventory['slides'][number]): string => s.shapes.find(
 /** The slides (by title, page numbers dropped) whose footnote has no scope word in a family deck. */
 /** CR-0038: the allocation and analytics slides whose footnote no longer names the scope. */
 const NO_SCOPE_WORD = /^(ASSET ALLOCATION: |AMC ALLOCATION|EQUITY ANALYTICS|DEBT ANALYTICS|OVERLAP MATRIX|MUTUAL FUND ANALYSIS: EQUITY PORTFOLIO OVERVIEW)/;
-const FAMILY_ONLY = ['PORTFOLIO HOLDINGS', 'ASSET ALLOCATION', 'CLIENT ALLOCATION', 'CONTRIBUTORS AND LAGGARDS', 'DISTRIBUTOR ALLOCATION', 'PERFORMANCE', 'PORTFOLIO COST ANALYSIS', 'IPS PROFILE COMPLIANCE: BALANCED']; // W-187: HOLDINGS (the family deck's holdings pages name each client in the section label, not the family); W-175: C-25, the family only; W-180: C-12, the family only
+const FAMILY_ONLY = ['PORTFOLIO HOLDINGS', 'MUTUAL FUND ANALYSIS: EQUITY FUNDS', 'PERFORMANCE SHEET', 'ASSET ALLOCATION', 'CLIENT ALLOCATION', 'CONTRIBUTORS AND LAGGARDS', 'DISTRIBUTOR ALLOCATION', 'PORTFOLIO COST ANALYSIS', 'IPS PROFILE COMPLIANCE: BALANCED']; // W-187: HOLDINGS (the family deck's holdings pages name each client in the section label, not the family); W-175: C-25, the family only; W-180: C-12, the family only
 
 for (const def of [F1, F2, F3]) {
   describe(`AC-02 ${def.id}`, () => {
@@ -253,13 +257,16 @@ for (const def of [F1, F2, F3]) {
       const scopes = r.state.irr.returns!.scopes;
       for (const s of r.scopes) {
         const x = scopes.find((q) => q.key === s.key)!;
+        // CR-0036: a scope whose holdings with transactions hold under 90% of its value has no XIRR, never a part's as the whole's
+        if (def.under90?.includes(s.label)) { assert.equal(x.result.fund.gap, 'under-coverage', `${s.label}: ${JSON.stringify(x.result.fund.xirr)}`); continue; }
         assert.equal(x.result.fund.xirr.kind, 'value', `${s.label} has an XIRR`);
         const v = (x.result.fund.xirr as { v: number }).v;
         assert.ok(Math.abs(v - def.xirr[s.label]!) < 0.001, `${s.label}: ${v} against the hand-worked ${def.xirr[s.label]}`);
       }
-      const own = kindOf(r, 'client').map((c) => (scopes.find((q) => q.key === c.key)!.result.fund.xirr as { v: number }).v);
-      const family = (scopes.find((q) => q.key === 'family')!.result.fund.xirr as { v: number }).v;
-      assert.ok(own.some((v) => Math.abs(v - family) > 1), 'at least one client scope has an XIRR other than the family\'s');
+      const figure = (key: string): number | null => { const x = scopes.find((q) => q.key === key)!.result.fund.xirr; return x.kind === 'value' ? x.v : null; };
+      const own = kindOf(r, 'client').map((c) => figure(c.key)).filter((v) => v !== null);
+      const family = figure('family');
+      assert.ok(own.some((v) => family === null || Math.abs(v - family) > 1), 'at least one client scope has an XIRR other than the family\'s');
     });
 
     test('(d) every slide\'s scope label, both file names and the workbook\'s first sheet carry the scope of the export and no other client', async () => {
@@ -276,13 +283,13 @@ for (const def of [F1, F2, F3]) {
         const first = Object.keys(s.sheets)[0]!;
         assert.equal(first, 'Read Me and Controls');
         assert.deepEqual(s.sheets[first]!.find((q) => q[0] === 'Scope')!.slice(0, 2), ['Scope', s.kind === 'family' ? 'Family' : `${word}: ${s.label}`]);
-        // every content slide's scope label: the footnote names it (first, or after the as-on sentence on the contributors slide), or (the holdings slide) the client's own section label
+        // every content slide's scope label: the footnote names it (first, or after the as-on sentence on the contributors slide), or (the holdings slide, CR-0039) its title does
         const bare: string[] = [];
         for (const sl of s.deck.slides) {
           const t = slideTitle(sl);
           if (t === '' || t === 'DISCLAIMER') continue;
           const label = s.kind === 'family' ? 'Family' : `${word}: ${s.label}`;
-          const ok = footnote(sl).includes(`${label}. `) || footnote(sl).startsWith(`${label}.`) || (s.kind === 'client' && sl.shapes.some((x) => x.name === 'C-21 section label' && x.text === s.label));
+          const ok = footnote(sl).includes(`${label}. `) || footnote(sl).startsWith(`${label}.`) || (s.kind === 'client' && t.replace(/ \(\d+\/\d+\)$/, '') === `PORTFOLIO HOLDINGS: ${s.label}`.toUpperCase());
           if (!ok) bare.push(t);
         }
         // EXPECTED GAP (family scope only): the slides of the family-only components (asset allocation, client and distributor
@@ -290,9 +297,9 @@ for (const def of [F1, F2, F3]) {
         // begins its footnote with "Family." as the review snapshot, the fund-house and the observations slides do.
         // At a client or adviser scope every content slide carries the scope.
         if (s.kind === 'family') {
-          const base = [...new Set(bare.map((t) => t.replace(/ \(\d+\/\d+\)$/, '')))].sort();
+          const base = [...new Set(bare.map((t) => t.replace(/ \(\d+\/\d+\)$/, '').replace(/^(PORTFOLIO HOLDINGS|PERFORMANCE SHEET): .*$/, '$1')))].sort();
           assert.deepEqual(base.filter((t) => !FAMILY_ONLY.includes(t) && !NO_SCOPE_WORD.test(t)), [], 'only family-only slides lack the scope word');
-          assert.ok(base.includes('ASSET ALLOCATION') && base.includes('PERFORMANCE'));
+          assert.ok(base.includes('ASSET ALLOCATION') && base.includes('PERFORMANCE SHEET'));
         }
         // CR-0038 (the client-ready deck, the owner's brief of 26 Dec 2026): the allocation and analytics slides keep a footnote of
         // one or two lines without the scope word; the file's name and title property (checked above) hold the scope of the whole deck.

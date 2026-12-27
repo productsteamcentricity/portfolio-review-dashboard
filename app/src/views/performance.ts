@@ -62,7 +62,10 @@ export type PerformanceRowVM =
 /** D212 (the live Performance tab's other columns): `leadHeads` before the returns (Inception, AUM), `tailHeads` after them (the
  * scheme's market-cap split; on Debt MF its yield, maturity and duration). A column no fund of the table has a figure for is left
  * out; a benchmark row has none of them. */
-export type PerformanceBucketVM = { key: BucketKey; title: string; cols: Tenor[]; leadHeads: string[]; tailHeads: string[]; rows: PerformanceRowVM[]; notes: string[] };
+export type PerformanceBucketVM = { key: BucketKey; title: string; cols: Tenor[]; leadHeads: string[]; tailHeads: string[]; rows: PerformanceRowVM[]; notes: string[];
+  /** CR-0039: the notes on holdings of the bucket that have no row (not matched, or without returns), their names and the note's words
+   * after "1 holding" or "3 holdings", for a slide with room for the count alone; absent when none. */
+  notShown?: Array<{ note: string; names: string[]; why: string }> };
 /** E-147's table: one row per scope (the family, then each client), the 3Y and 5Y columns, one note per figure. */
 export type WeightedReturnsVM = { title: string; cols: string[]; rows: Array<{ name: string; cells: CellDisplay[] }>; notes: string[] };
 export type PerformanceVM = {
@@ -70,6 +73,8 @@ export type PerformanceVM = {
   directAvailable: boolean;
   buckets: PerformanceBucketVM[];
   notes: string[];
+  /** CR-0039: the holdings in no table, counted without their names (a slide's short form of `notes`); absent when there is none. */
+  noTable?: string[];
   empty: string | null;
   /** E-147; null when there is no mutual-fund holding or the engine was given no fund-return sources. */
   weighted: WeightedReturnsVM | null;
@@ -205,9 +210,7 @@ function weightedVM(rows: readonly WeightedReturnRow[] | null | undefined, label
 }
 
 const DAGGER = String.fromCharCode(0x2020);
-/** W-150 (D137 (6), the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it; not the
- * double dagger, which means "no invested value" on the holdings slide of the same deck): the mark of a Direct-plan
- * holding's own row in the Regular list. */
+/** CR-0036 (item 10): the mark of a row, in the Regular list, that stands for a holding of the Direct plan. */
 export const DIRECT_HOLDING_MARKER = 'd';
 
 /** "as on 31 Oct 2026"; for an uploaded file whose date text could not be read, that text (S5); else "not given". */
@@ -217,10 +220,10 @@ export function dateText(v: Value<DayNumber> | null): string {
   return 'as-on date not given in the data';
 }
 
-/** W-150 (D137 (6)): the note of the marked rows, word for word, without its mark (the workbook prints no mark). */
-export function directHoldingNoteText(asOn: Value<DayNumber> | null): string {
-  return `Held in the Direct plan: the figures are the Direct plan's, from the Direct plans' data, ${dateText(asOn)}.`;
-}
+/** CR-0036: the note of the marked rows, without its mark (the workbook prints no mark). A table that also shows a scheme with
+ * only a Direct plan does not say "as for every fund". */
+export const DIRECT_HOLDING_NOTE = "Held in the Direct plan: the figures shown are the Regular plan's, as for every fund of this table.";
+export const directHoldingNote = (b: PerfBucket): string => (b.groups.some((g) => g.funds.some((f) => f.plan === 'single-plan')) ? DIRECT_HOLDING_NOTE.replace(', as for every fund of this table', '') : DIRECT_HOLDING_NOTE);
 
 function names(list: readonly string[]): string {
   const xs = list.map(plainText);
@@ -293,12 +296,12 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
     for (const f of shown) {
       if (f.plan === 'no-direct-twin') noTwin.push(f.name);
       if (f.plan === 'single-plan') singlePlan += 1;
-      if (f.plan === 'direct-holding') directHolding += 1;
+      if (f.heldDirect) directHolding += 1;
       const cells: Partial<Record<Tenor, CellDisplay>> = {};
       for (const c of b.cols) cells[c] = displayPct(f.r[c]!);
       if (f.si?.basis === 'absolute' && cells.SI) { cells.SI = { ...cells.SI, marker: ABSOLUTE_MARKER }; absolute += 1; }
       if (f.si?.basis === 'not-shown') { const list = siNotShown.get(f.si.why) ?? []; list.push(f.name); siNotShown.set(f.si.why, list); }
-      rows.push({ kind: 'fund', name: plainText(f.name), marker: f.plan === 'single-plan' ? DAGGER : f.plan === 'direct-holding' ? DIRECT_HOLDING_MARKER : null, cells, lead: lead.map((x) => x.cell(f)), tail: tail.map((x) => x.cell(f)) });
+      rows.push({ kind: 'fund', name: plainText(f.name), marker: f.plan === 'single-plan' ? DAGGER : f.heldDirect ? DIRECT_HOLDING_MARKER : null, cells, lead: lead.map((x) => x.cell(f)), tail: tail.map((x) => x.cell(f)) });
     }
     for (const bm of g.benchmarks) {
       const cells: Partial<Record<Tenor, CellDisplay>> = {};
@@ -324,15 +327,20 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
       ? `${DAGGER} ${plural(singlePlan, 'ETF has', 'ETFs have')} a single plan: the figures are the fund's own, from the Regular plans' data, ${dateText(b.singlePlanAsOn ?? null)}.`
       : `${DAGGER} ${plural(singlePlan, 'scheme has', 'schemes have')} only a Direct plan: the figures are that plan's.`);
   }
-  /* W-150 (D137 (6)): one note for the marked rows, dated by the Direct block (D142's date rule, returnDataDay) */
-  if (directHolding > 0) notes.push(`${DIRECT_HOLDING_MARKER} ${directHoldingNoteText(b.directHoldingAsOn ?? null)}`);
+  if (directHolding > 0) notes.push(`${DIRECT_HOLDING_MARKER} ${directHoldingNote(b)}`);
   if (noTwin.length > 0) notes.push(`${plural(noTwin.length, 'fund has', 'funds have')} no Direct plan in the Direct data, so the row is blank: ${names(noTwin)}.`);
   /* D80: the funds left out come before the benchmark reasons, so a short footnote keeps why rows are absent */
   /* W-115c (D122 (1) and (10), D126; the Moderator's decisions under the owner's delegation of 10 Dec 2026, he can overturn
      them): ONE wording on the screen and the slide; a name listed is one of the client's holdings (a fund, a PMS strategy, an
      AIF or a share), so the sentence says "holding" and says it is the returns that are not shown */
-  if (unmatched.length > 0) notes.push(unmatched.length === 1 ? `1 holding is not matched to the return data, so its returns are not shown: ${names(unmatched)}.` : `${unmatched.length} holdings are not matched to the return data, so their returns are not shown: ${names(unmatched)}.`);
-  if (noReturns.length > 0) notes.push(`${plural(noReturns.length, 'holding has', 'holdings have')} no returns in the data and ${noReturns.length === 1 ? 'is' : 'are'} not shown: ${names(noReturns)}.`);
+  const notShown: NonNullable<PerformanceBucketVM['notShown']> = [];
+  const left = (why: string, list: readonly string[]): void => {
+    const note = `${plural(list.length, 'holding', 'holdings')} ${why}: ${names(list)}.`;
+    notes.push(note);
+    notShown.push({ note, names: list.map(plainText), why });
+  };
+  if (unmatched.length > 0) left(unmatched.length === 1 ? 'is not matched to the return data, so its returns are not shown' : 'are not matched to the return data, so their returns are not shown', unmatched);
+  if (noReturns.length > 0) left(noReturns.length === 1 ? 'has no returns in the data and is not shown' : 'have no returns in the data and are not shown', noReturns);
   /* W-115c (same decisions): one wording with the workbook's Note row (exports/xlsx/sheets/performance.ts) */
   if (missingBench.length > 0) notes.push(`Benchmark returns not in the data, so not shown: ${names(missingBench)}.`);
   /* W-115c (D126 (5), amendment c2 of the ticket check TC-21; the Moderator's decision under the owner's delegation of 10 Dec
@@ -350,7 +358,7 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
       : `The categories ${names(notRecognised)} were not recognised, so no benchmark is shown for them.`);
   }
   if (notAllEquity.length > 0) notes.push(`No benchmark is shown for ${names(notAllEquity)}: an equity index is used for a PMS or AIF group only when every holding in it is an equity holding.`);
-  return { key: b.key, title, cols: b.cols, leadHeads: lead.map((x) => x.head), tailHeads: tail.map((x) => x.head), rows, notes };
+  return { key: b.key, title, cols: b.cols, leadHeads: lead.map((x) => x.head), tailHeads: tail.map((x) => x.head), rows, notes, ...(notShown.length > 0 ? { notShown } : {}) };
 }
 
 export function buildPerformanceVM(res: PerformanceWithPack | null, plan: PerformancePlan = 'regular', opts: { clientLabels?: Readonly<Record<string, string>>; /** W-115c: the deck's forms (absent: the screen's) */ deck?: true } = {}): PerformanceVM {
@@ -358,20 +366,24 @@ export function buildPerformanceVM(res: PerformanceWithPack | null, plan: Perfor
   const direct = plan === 'direct' && res.direct !== null;
   const list = direct ? res.direct! : res.regular;
   const notes: string[] = [];
+  const noTable: string[] = [];
   const other = res.leftOut.filter((x) => x.reason === 'other-class');
   const unknown = res.leftOut.filter((x) => x.reason === 'mf-class-unknown');
   if (other.length > 0) {
     const labels = [...new Set(other.map((x) => x.classLabel ?? 'another class'))];
     notes.push(`${plural(other.length, 'holding is', 'holdings are')} of a class with no performance table (${names(labels)}): ${names(other.map((x) => x.name))}.`);
+    noTable.push(`${plural(other.length, 'holding', 'holdings')} (${names(labels)}) ${other.length === 1 ? 'has' : 'have'} no performance table.`);
   }
   if (unknown.length > 0) {
     notes.push(`${plural(unknown.length, 'mutual fund has', 'mutual funds have')} no asset class and no reference match, so ${unknown.length === 1 ? 'it is' : 'they are'} in no table: ${names(unknown.map((x) => x.name))}.`);
+    noTable.push(`${plural(unknown.length, 'mutual fund', 'mutual funds')} of no known asset class ${unknown.length === 1 ? 'is' : 'are'} in no table.`);
   }
   return {
     plan: direct ? 'direct' : 'regular',
     directAvailable: res.direct !== null,
     buckets: list.map((b) => bucketVM(b, direct ? 'direct' : 'regular', direct, opts.deck === true)),
     notes,
+    ...(noTable.length > 0 ? { noTable } : {}),
     empty: list.length === 0 ? 'No holding has a performance table.' : null,
     weighted: weightedVM(res.weighted, opts.clientLabels ?? {}, res.pack),
   };

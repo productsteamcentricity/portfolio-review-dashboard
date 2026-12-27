@@ -281,7 +281,7 @@ test('IV (invested 10 + 20 - 30 L): the invested total is 0, so the absolute ret
   }
   const b = m.get('family')!.book;
   assert.deepEqual([b.get('Portfolio Overview!R6C2'), b.get('Portfolio Overview!R6C6'), b.get('Portfolio Overview!R6C10'), b.get('Portfolio Overview!R6C12')], ['Grand Total', '0', undefined, 'Absolute Return: NOT APPLICABLE']);
-  assert.ok(m.get(keyOf(m, 'client:'))!.deck.some((x) => x.endsWith('table: Grand Total§ |  |  | 0.00 | 30.00 | 30.00 | 100.00% | — | — | —')));
+  assert.ok(m.get(keyOf(m, 'client:'))!.deck.some((x) => x.endsWith('table: Grand Total |  |  | 0.00 | 30.00 | 30.00 | 100.00% | NA | NA | NA')));
 });
 
 // W-153 fix round 2 (the Moderator's decision D162 under the owner's delegation of 10 Dec 2026, which corrects D154 (1)):
@@ -403,6 +403,8 @@ const REAL: Record<string, () => Uint8Array> = {
 // dividers and the size and paging of the holdings and performance tables (C-21, C-22, C-23), the workbooks by the Audit Log line that
 // carries the deck's size and digest. Compared slide by slide with main 28ecd9a7 on the deck-scan families and the three deck books: every
 // other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
+// W-260 (CR-0036): re-pinned from the printed values, in both zones where they differ: the figure rules of the change record move the decks,
+// the workbooks and the view-models; before and after were compared line by line on six seeded books, not part by part here.
 // CR-0037 (W-261, the client-ready deck, batch 3): re-pinned from the printed values, the Balanced profile now chosen by the test.
 // The decks move by the redrawn cover, dividers, Market Update slides, disclaimer and closing slide, by the Asset Allocation
 // sentence that names the profile and by C-21's title, the workbooks by that sentence and the Audit Log line of the deck (compared
@@ -411,93 +413,106 @@ const REAL: Record<string, () => Uint8Array> = {
 // C-18 and the footnote of C-45, the workbooks by the Audit Log line that carries the deck's size and digest. Compared slide by slide with
 // CR-0035's head c980388a on the four deck books: every other slide is equal; no section 4 (vm) digest moves.
 // Re-pinned again at the merge of CR-0037 (main 9a90ecfa): the decks carry both batches; no other cause.
+// CR-0039 (W-263, batch 5, the table slides): re-pinned from the printed values. The decks move by the slides C-12, C-19 to C-25 and C-45
+// only; every other slide of the 20 deck-scan families equals main's (c8d10f40), compared slide by slide. The two-families workbooks
+// move only by the Audit Log line on the deck (its bytes and SHA-256), compared cell by cell. No section 4 (vm) digest moves.
+// CR-0039 round 2 (review V-231): re-pinned from the printed values. On the 20 deck-scan families 21 of 471 slides move, by their footnote
+// only (C-19, C-22, C-24); the two-families workbooks move by the Audit Log line on the deck. No section 4 (vm) digest moves.
+// CR-0039, merge of main 9a90ecfa (CR-0037): re-pinned from the printed values; on the 20 deck-scan families every slide of the table types
+// is as before the merge (C-45's share has two decimals, C-21's title follows CR-0037 with one client) and every other slide is main's, compared slide by slide.
+// CR-0039, merge of main feb5b168 (CR-0038): re-pinned from the printed values; the decks carry both batches: the table slides as before
+// the merge but for C-45's sentences on its pairs and its matrix, every other slide main's, compared slide by slide.
 // CR-0042 (W-265, layout faults seen in PowerPoint): re-pinned from the printed values. The decks move by the slides C-08 to C-11 and C-15
 // to C-18 (layout and words) and, where every slide is ticked, by the second title page C-02, now in no deck; the workbooks by the Audit
 // Log line that carries the deck's size, digest and slides. Compared part by part with main feb5b168 on the deck-scan families and the
 // two-families fixture: every other slide is equal once its number is set aside; no figure and no section 4 (vm) digest moves.
 // Round 2 of CR-0042 moves them again by the footnote of C-11 and the colours of C-16's chart alone (compared part by part with round 1).
+// CR-0042, merge of main 2a0e2939 (CR-0036, CR-0039): re-pinned from the printed values; every slide but C-08 to C-11 and C-15 to C-18 is main's,
+// compared part by part on the deck-scan families; the figures are main's and no section 4 (vm) digest moves.
+/** CR-0039 added ReturnsScopeVM.notRankedText and laggardsNotRankedText, the slide's sentences, to the view-model; the digests are of what was there before it. */
+const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedText' || k === 'laggardsNotRankedText' ? undefined : v);
 const PINNED_REAL: Record<string, { errors: number; deck: string; book: string; vm: string }> = {
-  "S3 family": { errors: 0, deck: "6ab17a0b8ce9d32d7bde210e74cac79dad65be70a95aeae8367450256e40ffbe", book: "a2ff1ae234fbaffe5206005bf24b055996eaa9f2a8c29db4bb27768dbd927894", vm: "0895ecf34288f2a1ee7795567d82129089f20457490db530b60df99afc4cde3d" },
-  "S3 client:cl_c8532b731408": { errors: 0, deck: "1f77c6272a4e741563e46a7e059126686e6443466048bd77bb766aae8d3c2b73", book: "bde95dffab99d1b4bbc2e1e9a4d8ffe4f82e1c420492e24b58495cf55324c15e", vm: "0895ecf34288f2a1ee7795567d82129089f20457490db530b60df99afc4cde3d" },
-  "S3 advisor:ds_e7fb841f7877": { errors: 0, deck: "6245a12f7183b949ee30dad7f7e6bae2ab8993335d38c81bf767172c55b6a358", book: "e203ea7564a793756fab00aaafbf50157f366544505204be76aaa2a4dd05ad90", vm: "0895ecf34288f2a1ee7795567d82129089f20457490db530b60df99afc4cde3d" },
-  "B16 family": { errors: 0, deck: "264cf69179349d5db0eb61110eb06891029bea1a172f5b2327f3634990784741", book: "c6d985f9248de746de43f5b0aa999c37897dae2ea0d4a341b2d98df749c7f7d2", vm: "497a451228e5bc394a2871c6e4589e98c31d5883f5467e54b8a0ea7d3656f3e7" },
-  "B16 client:cl_c8532b731408": { errors: 0, deck: "e18aa2cafc41ebbb6e9e02c355fe955365dc5a90c37be04b3487e1e706b4ab1b", book: "179e56ca277355b7829afcfcd2a3e27280bf262a398504e9fe1e79028623fba3", vm: "497a451228e5bc394a2871c6e4589e98c31d5883f5467e54b8a0ea7d3656f3e7" },
-  "B16 advisor:ds_e7fb841f7877": { errors: 0, deck: "7a2cead60a9dc00ff146eb9786be96f4eff1cbc4da2f68ea51654fb29d0795e9", book: "4a089f78620b650334ea06b427ca75bb196cbddb0380c26136a50dffd5205289", vm: "497a451228e5bc394a2871c6e4589e98c31d5883f5467e54b8a0ea7d3656f3e7" },
-  "B18 family": { errors: 0, deck: "24e301f04783ca78fc907c5c3991e8e5f37aac40d69f335da2c5a6232d6ae3c4", book: "dce1bbc88a7b94091e31169842abbda288db00bdfc74facca5a61e5c6be800b5", vm: "5bb8e8ebf3b821e0a868398301e4ed768d0bc56bdc815f6936b6115654b05597" },
-  "B18 client:cl_c8532b731408": { errors: 0, deck: "44d3f0662c6bc1ad9add490e87e016956a7224f0919d507203c873e6497ef6f2", book: "821888616abde13c6a29e9c82cfab29408e681c5fad2eb0e64c2eb62e5d4a342", vm: "5bb8e8ebf3b821e0a868398301e4ed768d0bc56bdc815f6936b6115654b05597" },
-  "B18 advisor:ds_e7fb841f7877": { errors: 0, deck: "38b1014a5b156a5edc7c7c7dc21593bdc714470e8d0cee2ed91daab239796d77", book: "6087e320bf745ffc12a5112b5cc0dc6dcf904f1edc26e203bfff8828746c68d1", vm: "5bb8e8ebf3b821e0a868398301e4ed768d0bc56bdc815f6936b6115654b05597" },
-  "P001 family": { errors: 0, deck: "801db4b07502dcbdb91a5d1a65e7c906e068442fd0fda97e82aaba4d2f53062a", book: "2476310dcc6d9fdd95b83d3dd630117d73784d999d8f522edab857fd41797e0e", vm: "bb8b0f5d7739735ed0fa6550ab5b082edbbfacf2b836b5ac2940c2eb447abe86" },
-  "P001 client:cl_c8532b731408": { errors: 0, deck: "f86ac565921b9c04dce4e8d7d6a2131927526b239f30ba3bbe527533af8df8e1", book: "ccc6b7583e5eb180c829ed7cfc1ca91ef30f05f35f60a6b02573aacf00aee62a", vm: "bb8b0f5d7739735ed0fa6550ab5b082edbbfacf2b836b5ac2940c2eb447abe86" },
-  "P001 advisor:ds_e7fb841f7877": { errors: 0, deck: "a4cf3b2dd6b0798866385de29929abcd0aee9e124367195183e69cd3638f5074", book: "72fd8302227a30892c0024c28a4a2c0b670231d8b5c577debe40511d8fe3b5d9", vm: "bb8b0f5d7739735ed0fa6550ab5b082edbbfacf2b836b5ac2940c2eb447abe86" },
-  "M001 family": { errors: 0, deck: "6ab17a0b8ce9d32d7bde210e74cac79dad65be70a95aeae8367450256e40ffbe", book: "d4ef6d635856b0b623d9a0bda7d084c96890c08b66f1ac03f1e576f94c5c20cb", vm: "0895ecf34288f2a1ee7795567d82129089f20457490db530b60df99afc4cde3d" },
-  "M001 client:cl_c8532b731408": { errors: 0, deck: "1f77c6272a4e741563e46a7e059126686e6443466048bd77bb766aae8d3c2b73", book: "4a3ef87c71e129df2a685455d4d0664d528fa0360a9a8f5851a7919aedc2e82a", vm: "0895ecf34288f2a1ee7795567d82129089f20457490db530b60df99afc4cde3d" },
-  "M001 advisor:ds_e7fb841f7877": { errors: 0, deck: "6245a12f7183b949ee30dad7f7e6bae2ab8993335d38c81bf767172c55b6a358", book: "b92e7568ae2db6dff131759bb8b8e8db8380c0cecc4c5e6ddf8e08e65e43bd07", vm: "0895ecf34288f2a1ee7795567d82129089f20457490db530b60df99afc4cde3d" },
-  "HR1 family": { errors: 0, deck: "0653b84a66fa521837b8d549d1ce689afc301e91ac90b6075b3b5207409bcb14", book: "ebf73284cd2fbd52e5774655be9d1564a4ce5268f7ef57e61a49d563c3e3c535", vm: "05adaab0e1f20bbcf530dce43938a40557ebfb0e12949e401b11cef5433e0987" },
-  "HR1 client:cl_c8532b731408": { errors: 0, deck: "ac6fbaacb142e8df423907129afd5e2b6147f5a3435455d9a0ae3be63c073136", book: "0ce8b0497fe0e325b3f79e241dd3728ba0c4ec683d5befc7c96812857b038dfe", vm: "05adaab0e1f20bbcf530dce43938a40557ebfb0e12949e401b11cef5433e0987" },
-  "HR1 client:cl_033a95d46079": { errors: 0, deck: "81b7b3d5dc401cf4c70249a44ff186b4ee419b3e2a4eef3f7c2a6a6f437642e0", book: "f162fa7555255f270d444d191e656ceb855a928adad399a1c2762422e4a74256", vm: "05adaab0e1f20bbcf530dce43938a40557ebfb0e12949e401b11cef5433e0987" },
-  "HR1 advisor:ds_e7fb841f7877": { errors: 0, deck: "cced0f4574bcb3a8c4edc9e762b3e6ab83cf21997deb4ea581628d38ece85ac8", book: "dc2f51fc02d8f5061e1c91a261e5ca464a7c5533212e894dec90db0a694a3422", vm: "05adaab0e1f20bbcf530dce43938a40557ebfb0e12949e401b11cef5433e0987" },
-  "HR1 advisor:ds_e6b73a6a2535": { errors: 0, deck: "519c537ad1c2f1ea2cf423c8e58a3004ad3eb5bcbc982cd1080e734477b9b9ca", book: "c84d43288f58ade332b22607d8706e122175beb46ffb96d3f8f255c8aaba236d", vm: "05adaab0e1f20bbcf530dce43938a40557ebfb0e12949e401b11cef5433e0987" },
-  "HR2 family": { errors: 0, deck: "e2632d4f621a95b18cbb2173ea91eb65b9de5e1ebd0925ad05516dd257c0810b", book: "7233a0816e4367b92987157a69689ced4aac02dc26494b0597a4f5e7fd29cda8", vm: "07c170a3ddde327a376ff28bbb6c5a2f5f7bd3361acacc7acfdb7e6bb4d30cf7" },
-  "HR2 client:cl_c8532b731408": { errors: 0, deck: "2adbf08baf5baf469d5a8e61a5d60d12b8b725efa472964731d3f66b07b75f1a", book: "c9669639391dbcb013d37839fb0b3c1350a79e6c4c7129259ff8fe4bbb06d77c", vm: "07c170a3ddde327a376ff28bbb6c5a2f5f7bd3361acacc7acfdb7e6bb4d30cf7" },
-  "HR2 client:cl_033a95d46079": { errors: 0, deck: "ef2ca3742991b54182f013d8aa2b5e1e1208af7d84772ea8719476b48f497ffe", book: "b20c7b3c05525530f9de31a097ee02d16ea46f1dde4c566b7f107303eaced12c", vm: "07c170a3ddde327a376ff28bbb6c5a2f5f7bd3361acacc7acfdb7e6bb4d30cf7" },
-  "HR2 advisor:ds_e7fb841f7877": { errors: 0, deck: "600f399e379a48a4f4d1167adecccef345a3aff79be397bd28158e0ce6680b9d", book: "ffe38d290f99643131136f3ce249873ce05ae0c07c2a18d0d5d7f44aabe968d7", vm: "07c170a3ddde327a376ff28bbb6c5a2f5f7bd3361acacc7acfdb7e6bb4d30cf7" },
-  "HR2 advisor:ds_e6b73a6a2535": { errors: 0, deck: "2c7ccab1ddfb39302f2dd19690b794a63a5745690c5df82242b996d86ef9b97b", book: "c52f46675151500bf5b23962d94def5adf9577248216dd646c197fc0e8dbadf4", vm: "07c170a3ddde327a376ff28bbb6c5a2f5f7bd3361acacc7acfdb7e6bb4d30cf7" },
-  "HR3 family": { errors: 0, deck: "730bfdfd0e094297ac23e58e69c6df98ca94f8a80b6bf51473cd85167ee137ac", book: "002df9582f84f33c13d57d4261bb570732439f2ee1621083754f12a9e622c01d", vm: "5479a3985a41b3e96387081176785aee58bd6a5f1fe8852534d6f373747e3782" },
-  "HR3 client:cl_c8532b731408": { errors: 0, deck: "3e83bcde10126e1ed25a876134f24c65b21a0e30faec3b18bbe439abec6529c4", book: "6f5b4e2bb8a50ffca88b43cab514522ae1e21c4cf2a44ebfad31a96407c1f12c", vm: "5479a3985a41b3e96387081176785aee58bd6a5f1fe8852534d6f373747e3782" },
-  "HR3 client:cl_033a95d46079": { errors: 0, deck: "9042d69222873af43efd8e4cfb2b69fa3ff0378462c9d1b3045fc3786e81b866", book: "16a493c08ffc7320b37b844a53f94d3f1990fae3195f7df22a6a8e0fb439e06c", vm: "5479a3985a41b3e96387081176785aee58bd6a5f1fe8852534d6f373747e3782" },
-  "HR3 advisor:ds_e7fb841f7877": { errors: 0, deck: "61eb29c57ee3f5b620cd49df97d4490001dc6a0c68af6fb843a271e8067dc0d6", book: "79a6ab87737fadb7ce9282f32a99dd57351806e795bfdac2c7ca29a9f98268c4", vm: "5479a3985a41b3e96387081176785aee58bd6a5f1fe8852534d6f373747e3782" },
-  "HR3 advisor:ds_e6b73a6a2535": { errors: 0, deck: "d648f60b445004dfefddbfd6e723f2435273fbc699ead310d799c5954f2e007f", book: "cd3b5a93dcbcdcff205ea5ac2bfbca6a84f5e7f21cb4ac2d2b4058b21d2b0c6c", vm: "5479a3985a41b3e96387081176785aee58bd6a5f1fe8852534d6f373747e3782" },
-  "HR4 family": { errors: 0, deck: "c82df8b8a4ff134decb1a488909810bc69c4cb80ef444bef7092dd1d085d91ce", book: "e0a00aa2a57ec01266e3adf64cf96c61cc1728589e458158b6456b66b9976f4e", vm: "07d42e4eee83892b44c26b2b081ba08b0034b32777f3958debc47d55a74df29c" },
-  "HR4 client:cl_c8532b731408": { errors: 0, deck: "1476b132a4102237ea8103d4829138831a960a65c8098092324ba4e46b9d5d01", book: "c4aa97bccb6ac8a8d617eceefb6db2237eb89fbf828b3c49636a3e203590093b", vm: "07d42e4eee83892b44c26b2b081ba08b0034b32777f3958debc47d55a74df29c" },
-  "HR4 client:cl_033a95d46079": { errors: 0, deck: "fb27b1ce0207fa938ab7137eaecafe8d7d1b773916575b3ead7f8a9c050b707f", book: "3dcaa4ebeda9b4cb6b8fd517a7b9ec68d8c212d2f632644b3d467efbdf48e1e3", vm: "07d42e4eee83892b44c26b2b081ba08b0034b32777f3958debc47d55a74df29c" },
-  "HR4 advisor:ds_e7fb841f7877": { errors: 0, deck: "1e3afc95424ef2d54da8f43954352c9bd153177bcdf8df7ffea01a7687a24c44", book: "a0c13f68da8062a03b179ad20201d984e827168d4de95557600c130befbde2a8", vm: "07d42e4eee83892b44c26b2b081ba08b0034b32777f3958debc47d55a74df29c" },
-  "HR4 advisor:ds_e6b73a6a2535": { errors: 0, deck: "c3e61796be8f461dc745c97648a04a6b575730494959dbee42607938fe7df271", book: "b44f3df8088e157ec5a0801343158cf38b05f4e809234e44a5d5ab54316deeb8", vm: "07d42e4eee83892b44c26b2b081ba08b0034b32777f3958debc47d55a74df29c" },
-  "HL1 family": { errors: 0, deck: "47740e20b1cbec4ff977c0220afd2b957af050487d140bccabf9d7b5342024f2", book: "cdda756bcf09a817343619982182e989e8a0e073e90fd27511a652c89d8235cc", vm: "32594da63c1f64cd3af7dec17602b9d18b3be34ae87bae4686c4d7d73923968b" },
-  "HL1 client:cl_c8532b731408": { errors: 0, deck: "ac6fbaacb142e8df423907129afd5e2b6147f5a3435455d9a0ae3be63c073136", book: "3333c6733b7d53eb4e0ac8650c9ee6094ea8e15c2b39559cf1faa100c6c7056b", vm: "32594da63c1f64cd3af7dec17602b9d18b3be34ae87bae4686c4d7d73923968b" },
-  "HL1 client:cl_033a95d46079": { errors: 0, deck: "81b7b3d5dc401cf4c70249a44ff186b4ee419b3e2a4eef3f7c2a6a6f437642e0", book: "a632ef3a5fb299cdd8fa5d538f6708c08a8586d2b6835ddd8da5e1492613b188", vm: "32594da63c1f64cd3af7dec17602b9d18b3be34ae87bae4686c4d7d73923968b" },
-  "HL1 advisor:ds_e7fb841f7877": { errors: 0, deck: "cced0f4574bcb3a8c4edc9e762b3e6ab83cf21997deb4ea581628d38ece85ac8", book: "e181f7ce86090ced803e8cbfccca13f6f5664c37d16b6c2a57b341fb83a74ec0", vm: "32594da63c1f64cd3af7dec17602b9d18b3be34ae87bae4686c4d7d73923968b" },
-  "HL1 advisor:ds_e6b73a6a2535": { errors: 0, deck: "519c537ad1c2f1ea2cf423c8e58a3004ad3eb5bcbc982cd1080e734477b9b9ca", book: "adee63c043b352b2b47443a4cdadaacc4fa2317dbc3294b3ca8c921e40e5a60d", vm: "32594da63c1f64cd3af7dec17602b9d18b3be34ae87bae4686c4d7d73923968b" },
-  "HL2 family": { errors: 0, deck: "0e155397f59a898e9c359df8dbb585ec9d8e0767d52716464bfa482fb57ec6cd", book: "231a4a7c4aab8c2d69fab40ff4d53faeea448ed2e653d9fe4b461b5705db2e68", vm: "510095e7ca68059647eb1fe9e7e06f3a3eeddc0024fc0dfdbe15cc10c246435b" },
-  "HL2 client:cl_c8532b731408": { errors: 0, deck: "2adbf08baf5baf469d5a8e61a5d60d12b8b725efa472964731d3f66b07b75f1a", book: "8fb39ad7c068dab0281adeb7801f05c8acab0b435a13e9aab9cd9c27ffea74fd", vm: "510095e7ca68059647eb1fe9e7e06f3a3eeddc0024fc0dfdbe15cc10c246435b" },
-  "HL2 client:cl_033a95d46079": { errors: 0, deck: "ef2ca3742991b54182f013d8aa2b5e1e1208af7d84772ea8719476b48f497ffe", book: "ffe20dd0741d7a43d484da5a668298086bff8d17be59df733fe6d6e462c18b3f", vm: "510095e7ca68059647eb1fe9e7e06f3a3eeddc0024fc0dfdbe15cc10c246435b" },
-  "HL2 advisor:ds_e7fb841f7877": { errors: 0, deck: "600f399e379a48a4f4d1167adecccef345a3aff79be397bd28158e0ce6680b9d", book: "6d8ded1879bf8e69b6f949dadbf0fe07a842c436eddcef522b9addc5c87ca994", vm: "510095e7ca68059647eb1fe9e7e06f3a3eeddc0024fc0dfdbe15cc10c246435b" },
-  "HL2 advisor:ds_e6b73a6a2535": { errors: 0, deck: "2c7ccab1ddfb39302f2dd19690b794a63a5745690c5df82242b996d86ef9b97b", book: "9a102cf01ac63f4e61c894db64fafefbe09951d90b48701256fbb9f207d8d863", vm: "510095e7ca68059647eb1fe9e7e06f3a3eeddc0024fc0dfdbe15cc10c246435b" },
-  "HL3 family": { errors: 0, deck: "9693b3abaf951c267ddc31411b0049bc0097fb83a96b6237aa4cacc67d03ed6d", book: "dfa5d48ead7b2845d3a125eda022036648b5685432591662fd5afddf1a7a2807", vm: "a81ce38da88c6fa4a42a0f79546f3257369311f6c331e1daa4cd306b1cfa507d" },
-  "HL3 client:cl_c8532b731408": { errors: 0, deck: "368b146034ebf9cf657d1af25fe74beef9fc18376702946dea5a739fa9c55578", book: "56e1143c38ab12a1a4fc8d76229a3cd660b33ef520458a9005175432e430a1ba", vm: "a81ce38da88c6fa4a42a0f79546f3257369311f6c331e1daa4cd306b1cfa507d" },
-  "HL3 client:cl_033a95d46079": { errors: 0, deck: "fd4c643c51d473c353b07aa44dcb1b49a3eb6efc7d8c655a8be728b4568a9442", book: "262b44362cdc9e40abf01e42802038e07021b1465e4074e8f8feb9a3555ffdec", vm: "a81ce38da88c6fa4a42a0f79546f3257369311f6c331e1daa4cd306b1cfa507d" },
-  "HL3 advisor:ds_e7fb841f7877": { errors: 0, deck: "1215c091d062e928ed166206a82c6a1ea3c4fe3817cad2a0879150d26970a1fa", book: "16d7412823d6fbfece25ed329f20387c56b483bdc23f6fc2b2d0c7d7aed923c9", vm: "a81ce38da88c6fa4a42a0f79546f3257369311f6c331e1daa4cd306b1cfa507d" },
-  "HL3 advisor:ds_e6b73a6a2535": { errors: 0, deck: "1d6c448be5a783ba8e225af7f9e8a5909bbdbf67e53c973483d357304eb0469c", book: "f6b70da6d74693d3f8d53815e719a4079d3043eab45892b3ac7c71b592108dea", vm: "a81ce38da88c6fa4a42a0f79546f3257369311f6c331e1daa4cd306b1cfa507d" },
-  "HL4 family": { errors: 0, deck: "16087981deb726f18f268ed11f15fbb4c32772b468b8c04790b47c9709e396cb", book: "d1f6d9a222947f00dbbbba11796faede4d64d2b7b927d94e2b9561afc4bbddf6", vm: "b371664c1029eb44951258d6d36692699a091c97a09a99d4ee73301617cc48db" },
-  "HL4 client:cl_c8532b731408": { errors: 0, deck: "1476b132a4102237ea8103d4829138831a960a65c8098092324ba4e46b9d5d01", book: "f97ca13f263b06102421354e2c9478c7147961d9d95375902301da9e6cbbcc22", vm: "b371664c1029eb44951258d6d36692699a091c97a09a99d4ee73301617cc48db" },
-  "HL4 client:cl_033a95d46079": { errors: 0, deck: "fb27b1ce0207fa938ab7137eaecafe8d7d1b773916575b3ead7f8a9c050b707f", book: "8849d84083653cf63dd0de7f89aa3b1319538696ab024e1ff1e7b5152c4b6cd9", vm: "b371664c1029eb44951258d6d36692699a091c97a09a99d4ee73301617cc48db" },
-  "HL4 advisor:ds_e7fb841f7877": { errors: 0, deck: "1e3afc95424ef2d54da8f43954352c9bd153177bcdf8df7ffea01a7687a24c44", book: "316a771248d9207c7895a7541c5241be79aff59a4a70fba9f8c124b776fc835a", vm: "b371664c1029eb44951258d6d36692699a091c97a09a99d4ee73301617cc48db" },
-  "HL4 advisor:ds_e6b73a6a2535": { errors: 0, deck: "c3e61796be8f461dc745c97648a04a6b575730494959dbee42607938fe7df271", book: "f83e14922d9804409bbdbf1834e77d2e21eeeb001e38c3d209006de8c47003dc", vm: "b371664c1029eb44951258d6d36692699a091c97a09a99d4ee73301617cc48db" },
-  "HC1 family": { errors: 0, deck: "40f246dc838d00339ff12567ce2302fb4c7ae0c3cbe9acebc4dc9e22d913f4a3", book: "828fac89f5df5246f68dc5010650945825c4b15f0e6e47274c21a76cbcbcc326", vm: "0a843169780754010641bfb92c7d72b2b710cfbfe055aa05adfaa26efd6a8e5e" },
-  "HC1 client:cl_c8532b731408": { errors: 0, deck: "0b36af1ae2adc005f8648ba310f3a269bbd105fef698929e5f89c788d2b7ab71", book: "6703a203ecd0c601fa6b9b634e7d754afb844a1033ba48fab8199d0e64fd2e65", vm: "0a843169780754010641bfb92c7d72b2b710cfbfe055aa05adfaa26efd6a8e5e" },
-  "HC1 client:cl_033a95d46079": { errors: 0, deck: "b5b3fd9164ac0405099247e272d3d23937cf2f0fc231c5e90ee3ea0ac5e28732", book: "894c8a4d98309d1d77f5037c2be3a73667a5f1c85dcf45d209795bc3414edc80", vm: "0a843169780754010641bfb92c7d72b2b710cfbfe055aa05adfaa26efd6a8e5e" },
-  "HC1 advisor:ds_e7fb841f7877": { errors: 0, deck: "8d595629016f44066dcff70f9b83602a070af64da1b7528e27dd094a531b662a", book: "2952804731f905ffd446d9185f4d9f8918f4a871b73c041792f027a38266df6f", vm: "0a843169780754010641bfb92c7d72b2b710cfbfe055aa05adfaa26efd6a8e5e" },
-  "HC1 advisor:ds_e6b73a6a2535": { errors: 0, deck: "db0033e061934ca677410a96ba0722f8cf99fdee2b1352cc18e7dcf41f558d66", book: "5b7519ecc81ba833eb28cedaae5b40b149c489826ff44254d34d6884feeff9ff", vm: "0a843169780754010641bfb92c7d72b2b710cfbfe055aa05adfaa26efd6a8e5e" },
-  "HC2 family": { errors: 0, deck: "05b2ef2649a10633a06f016b0bfc69c88ca6a35d32df7766e321676844b272f1", book: "34de163b480bf04670cf8c954dc6d745cb14cbeca6b590caa4946e4f3ecf70a0", vm: "d42c017e318230bf51c24819b0f109b4878a0207a6afec8e8ceb4e1893fb278a" },
-  "HC2 client:cl_c8532b731408": { errors: 0, deck: "549201f5f887b237ff21c46c6fedab813fab736774a3dcb5ca0746bc2f74692c", book: "6e7f65a104c313922e482cc40abd9881c442ded70b23e5fc04899e892015dd24", vm: "d42c017e318230bf51c24819b0f109b4878a0207a6afec8e8ceb4e1893fb278a" },
-  "HC2 client:cl_033a95d46079": { errors: 0, deck: "6e820067a0ea6cf4cfe92fb5f5fa6500f8657886c506f392173b7ad4ef7c995c", book: "301ab3572c19c9edf3ae6b400291001cb92b873372ec4cb2b0cc25a202abfb5a", vm: "d42c017e318230bf51c24819b0f109b4878a0207a6afec8e8ceb4e1893fb278a" },
-  "HC2 advisor:ds_e7fb841f7877": { errors: 0, deck: "8863952fb513ae55471bfee37d6bfb95584cb336f1e822265bfba41b9e271eda", book: "13bc110ff092f32018115a8cec9c78d088b8282f8a899f5d09189d54cfba4fd1", vm: "d42c017e318230bf51c24819b0f109b4878a0207a6afec8e8ceb4e1893fb278a" },
-  "HC2 advisor:ds_e6b73a6a2535": { errors: 0, deck: "4a3a93c86f8e0b3140c636c92f521f5930e14b505a48c931f5c9fff0cffef853", book: "63799e283010b9bae97ab381f0e316842ffb6995379c0af04a471a73e7f13660", vm: "d42c017e318230bf51c24819b0f109b4878a0207a6afec8e8ceb4e1893fb278a" },
-  "HC3 family": { errors: 0, deck: "d3e912b3cb25c3a151beecc0f20feacb220a39938c2d141685cb2cf8ef7a767a", book: "ab45b0c283fba7d82546d90ee3e1ecfaf2ac791580eca9d7b9c724f1062b55f4", vm: "1daf1d86b12abccf7578c3a3d771a37b9d0d2d82db2db89139b5826a3e43b223" },
-  "HC3 client:cl_c8532b731408": { errors: 0, deck: "90644a8d50fd2affbe9b692bab24d6aaa8e92142127fc02dcaf4f82d0100ba0c", book: "7b786ea7adf730ce3471447ae9e56dba2c3b2ac1d68288ee664d6a7bf3c8fcfe", vm: "1daf1d86b12abccf7578c3a3d771a37b9d0d2d82db2db89139b5826a3e43b223" },
-  "HC3 client:cl_033a95d46079": { errors: 0, deck: "e27fca1f608d227cc403791b917896ea688690f451b0e37924ac732738aa71ad", book: "73e5d4135b4927590ca28e86f7add5234ebe43184c0c3ca01883f81217597a10", vm: "1daf1d86b12abccf7578c3a3d771a37b9d0d2d82db2db89139b5826a3e43b223" },
-  "HC3 advisor:ds_e7fb841f7877": { errors: 0, deck: "4d39b4d0155ba2e412ef1064f16c968834d08a8999025f55b58a067d8f24fef5", book: "e44fbf2833c609a3aa69eada3e8f2e7f267703c37f33dec931799d1eb64c3acc", vm: "1daf1d86b12abccf7578c3a3d771a37b9d0d2d82db2db89139b5826a3e43b223" },
-  "HC3 advisor:ds_e6b73a6a2535": { errors: 0, deck: "010ff7e3513b6a7590494270b230b63c4ba30122844ac85177c1e697c45f99d6", book: "24b3bc63f0694bda71eb292fba01feea4283217f1e502ab35a80a331bc5c0750", vm: "1daf1d86b12abccf7578c3a3d771a37b9d0d2d82db2db89139b5826a3e43b223" },
-  "HC4 family": { errors: 0, deck: "1ab8e4ba6e64284b59a20305c5b1d46c2130028a2b053c1e2b67d54d32fe088c", book: "99f386319104ce7417b44eb6d6abbaff67cae324482635d4e29be85a5cdf7112", vm: "aa9e2156c8b30689be86d971c7ea6500c42b20cbd3864f37a4f48c9785be14a1" },
-  "HC4 client:cl_c8532b731408": { errors: 0, deck: "320c5ab469ade8235c793521eb7566c832b7dfc92ccfb963971b9f3f8d24bc68", book: "c1bbb8c01a86a888524b297ac5fe486baa93b9b21ff5ece753b7254f13569fc8", vm: "aa9e2156c8b30689be86d971c7ea6500c42b20cbd3864f37a4f48c9785be14a1" },
-  "HC4 client:cl_033a95d46079": { errors: 0, deck: "7323045df8f04f44d8ccea9be77f9c8af5171ab1906437caddbb9135f8ebec45", book: "c4745bb12c9b72d597861692c0b4cd2335e8c91a1f26b18a8c649cd0801f882f", vm: "aa9e2156c8b30689be86d971c7ea6500c42b20cbd3864f37a4f48c9785be14a1" },
-  "HC4 advisor:ds_e7fb841f7877": { errors: 0, deck: "3cf7209aa1d48bf7109e49720f97e265fbab680d4d1b52ce79fd8d2aadcf125a", book: "baa83f0fa718bdc6ba1e794ec82a3e14c5946b7896d432c4906d145c4bdb000a", vm: "aa9e2156c8b30689be86d971c7ea6500c42b20cbd3864f37a4f48c9785be14a1" },
-  "HC4 advisor:ds_e6b73a6a2535": { errors: 0, deck: "d211944edb5b3a7466f0b7e955de844d48896df2c9af8db4f8001f656b6ed5b5", book: "3e98d83dd10bdfe307e93fad759329e0c3b9b7d6d7fc70e67250fd047a91659c", vm: "aa9e2156c8b30689be86d971c7ea6500c42b20cbd3864f37a4f48c9785be14a1" },
+  "S3 family": { errors: 0, deck: "7f3c01f418016c981d8275755f043484a502361f1d0476e9f4331f8b1724c911", book: "24d31c8eff92e7d16e449ce193f2209cf223fb0d4a42140e8f004dfbf9e72d30", vm: "5a5c15c408aea03fbb6fedc9a4d1cdeb12aab377398886ca92bf9462697a9739" },
+  "S3 client:cl_c8532b731408": { errors: 0, deck: "96da5be8f333a1f79c62eee8d3c3f6ccacc1dc797e83b5c0400799eed5e825a0", book: "14085b14a818664b7f93f9cb400482ff78bb4e30afd8d3cf29bc43997a3649b0", vm: "5a5c15c408aea03fbb6fedc9a4d1cdeb12aab377398886ca92bf9462697a9739" },
+  "S3 advisor:ds_e7fb841f7877": { errors: 0, deck: "f60e57bcccfc94532a20f8f8bb0e28edd3957cfe6605ecc81f1ef7fea0cfd3d4", book: "7f415bb08154228c0dc87ed1439e5775b6dd7a3c4dc26ad0ed82685aa30f7ea9", vm: "5a5c15c408aea03fbb6fedc9a4d1cdeb12aab377398886ca92bf9462697a9739" },
+  "B16 family": { errors: 0, deck: "c24c43915a3b5d89664808d74247d456f1d3d19e1e28d84ff03bd395da302c4a", book: "8c54eba079e8ab98c7bf22ef10f22d80b1c79179d3f14deb0263ce5f526991e8", vm: "625d4acd53506c78ab9fddaffd53774f798c099fcb319d572bcd20fb67c1018f" },
+  "B16 client:cl_c8532b731408": { errors: 0, deck: "9c867590a48094108a253996169e2682e82955807a22e71d95a13b70997d975d", book: "0d1b64c3a58327ade6f03dd73421ab7af119f4dffb9ac9df573305888b67eed8", vm: "625d4acd53506c78ab9fddaffd53774f798c099fcb319d572bcd20fb67c1018f" },
+  "B16 advisor:ds_e7fb841f7877": { errors: 0, deck: "9686e139704a72596170464b79ea23173c10f4960a926d04553d86171a2415a8", book: "9a877f0c067ac5a3c50a30371b2550e081eda7f9eb3bd1a4ee0674c189839636", vm: "625d4acd53506c78ab9fddaffd53774f798c099fcb319d572bcd20fb67c1018f" },
+  "B18 family": { errors: 0, deck: "9d7889ba2f7ab27deda6f94dac6f9ac58b5d06ed2698b67bdca5eb9ff2be738a", book: "9bc8a9a394fb7f2acae334a34466c0bcab68426d0fa3facafe74ad7f45c29e1b", vm: "9a1e4c816f40bbf331258d63fa2d8ee83468553f3fb4dfb70d6539597b49dbb4" },
+  "B18 client:cl_c8532b731408": { errors: 0, deck: "f37b4c259fb25e9dfa784d4fb3716eccfb8e839a58bd2500c61e785d4ee4a803", book: "856ab02677e54e629dd417fbb772083cda2b2407e24e18999759c7437048b17d", vm: "9a1e4c816f40bbf331258d63fa2d8ee83468553f3fb4dfb70d6539597b49dbb4" },
+  "B18 advisor:ds_e7fb841f7877": { errors: 0, deck: "5c2fe4348b9a3b4144037a06c3ea568960b78aef2a7fabc2792a76acfaab0589", book: "124895521c885603c475a7339508f40455bf887ad13253645cf8060c3cd1c66a", vm: "9a1e4c816f40bbf331258d63fa2d8ee83468553f3fb4dfb70d6539597b49dbb4" },
+  "P001 family": { errors: 0, deck: "7aa4df372fc41a6991cdf83d08d74a591dbd529cb1ae15542369b0debfd1b38a", book: "34ad4731acbba13939065981abba7192c58c565b7c6b501747934851333571e1", vm: "b4604a323eb77bdcb8dbcc1999245884dc23f0a7b303d9d27375292a789aeb86" },
+  "P001 client:cl_c8532b731408": { errors: 0, deck: "bac83aeab19f490c489c05c5a2be7d515a6c155ea8e25e3bba904ade43bd982f", book: "ffce1a2684f769821e6ee5515a9ba192fdb7e56e3e1b72045ccf857609a5a986", vm: "b4604a323eb77bdcb8dbcc1999245884dc23f0a7b303d9d27375292a789aeb86" },
+  "P001 advisor:ds_e7fb841f7877": { errors: 0, deck: "d6129a07a083944feb3168896a649f073445d58cc8719e18e5c751f093843d56", book: "6424ba29ddf9ff673b1ee5841e444f363a84f5f44a853525b656d735e1f3c769", vm: "b4604a323eb77bdcb8dbcc1999245884dc23f0a7b303d9d27375292a789aeb86" },
+  "M001 family": { errors: 0, deck: "7f3c01f418016c981d8275755f043484a502361f1d0476e9f4331f8b1724c911", book: "4dcbb67830a155737a15e030d310345d29791548812100354bb7d85c01f091b7", vm: "5a5c15c408aea03fbb6fedc9a4d1cdeb12aab377398886ca92bf9462697a9739" },
+  "M001 client:cl_c8532b731408": { errors: 0, deck: "96da5be8f333a1f79c62eee8d3c3f6ccacc1dc797e83b5c0400799eed5e825a0", book: "a6c1cd3f9dedf0061a40feaf865243307dc7dfc70ce529627a752d5512137ed1", vm: "5a5c15c408aea03fbb6fedc9a4d1cdeb12aab377398886ca92bf9462697a9739" },
+  "M001 advisor:ds_e7fb841f7877": { errors: 0, deck: "f60e57bcccfc94532a20f8f8bb0e28edd3957cfe6605ecc81f1ef7fea0cfd3d4", book: "e51f4573a1e591b6a8dd66676cb79c3929dbb106973d3855b5142d386abfd1de", vm: "5a5c15c408aea03fbb6fedc9a4d1cdeb12aab377398886ca92bf9462697a9739" },
+  "HR1 family": { errors: 0, deck: "ac26cce4a88b492256e6e8fd1883a9d7f9fed11e790e32ad56f325d8605cc69d", book: "1a24f543177e27b7b86a37b8a9ffa16e69a65db8f6c2b9b17ae20c0873166034", vm: "843b2d0ba970fc740b5683477cb7b2204efc3e4e46b64816bdcb17d00f6cfd7b" },
+  "HR1 client:cl_c8532b731408": { errors: 0, deck: "c4635cfd267606df1620ea57a50a72e12645e13dcd9ec341f82bdf4016dba9f3", book: "90710b65cf60ebb8612047381703c100f59120b7795c6af21ce9eae274a7e0b7", vm: "843b2d0ba970fc740b5683477cb7b2204efc3e4e46b64816bdcb17d00f6cfd7b" },
+  "HR1 client:cl_033a95d46079": { errors: 0, deck: "26d0e2ef2fcd1673792ba92f12b9fb2c80194337b19fcf9db6702f2822c7008e", book: "56a3afe5047e45b4501ed924ef88b1d1f94126d68452a7638004560fee1e1640", vm: "843b2d0ba970fc740b5683477cb7b2204efc3e4e46b64816bdcb17d00f6cfd7b" },
+  "HR1 advisor:ds_e7fb841f7877": { errors: 0, deck: "31bf5859469618fb0dd4ab13fc20fd6c379db5904166cf7141fdc2f7c2d25afb", book: "6a54519d55e59c850184e610d79a898753b050cb305cdde0fd00c3e1dd52e8e1", vm: "843b2d0ba970fc740b5683477cb7b2204efc3e4e46b64816bdcb17d00f6cfd7b" },
+  "HR1 advisor:ds_e6b73a6a2535": { errors: 0, deck: "da97d1bb8b47b557233be7f61cf3ac0cfaa3ea86088d71426a3b14fbab99ec0e", book: "27b3b1579b2e2c3f219ebee90af74bd6615479b04af35c0232a5dc40c1563aff", vm: "843b2d0ba970fc740b5683477cb7b2204efc3e4e46b64816bdcb17d00f6cfd7b" },
+  "HR2 family": { errors: 0, deck: "90b929b8da545a378b59e48737e437ab22443b521becef2cfcc18ae7426d68b7", book: "389db4a5b3bc03792fcf9cf4aa030d0658ec719d586427a40043572b81899168", vm: "b584995ad3c21a15a6d88418d89e39e49f3e7b48bff601bde18b72a3d2b9ada7" },
+  "HR2 client:cl_c8532b731408": { errors: 0, deck: "bb54177eef85c87ad3ba160c84c45bf88e895400bebf2c441dae0e4e69c960d3", book: "6fffe774604d4f969a5f4fb9c62e88dad1e9f519901b13b6db32514c79f69a2e", vm: "b584995ad3c21a15a6d88418d89e39e49f3e7b48bff601bde18b72a3d2b9ada7" },
+  "HR2 client:cl_033a95d46079": { errors: 0, deck: "3be209a4357dc34d41b93724fac6aa0cf364163595bb205a80ee88ed3553fb8b", book: "73d119ae689e7aff347c1efd66d747d385679fe87a6a32746ecd7e6a899beeea", vm: "b584995ad3c21a15a6d88418d89e39e49f3e7b48bff601bde18b72a3d2b9ada7" },
+  "HR2 advisor:ds_e7fb841f7877": { errors: 0, deck: "4e744fbbe5338971f9c26ac7a26617a42eb8bd1715b992aab5e1acc0c22f4182", book: "ca5bc1b232fcbbe50cf5693775e84c4530f7107c0a7c1aa7cff1cd6dd5e41003", vm: "b584995ad3c21a15a6d88418d89e39e49f3e7b48bff601bde18b72a3d2b9ada7" },
+  "HR2 advisor:ds_e6b73a6a2535": { errors: 0, deck: "3e63b7503d99a96f02f5c194e4a03008a8b59cfd867b4666d0a44bfcccac926e", book: "898c29a1edb78c09e022b4f955661260f27dfd4e0a48039c4cf346c2b489e4aa", vm: "b584995ad3c21a15a6d88418d89e39e49f3e7b48bff601bde18b72a3d2b9ada7" },
+  "HR3 family": { errors: 0, deck: "e982ef48205079006e4283ac240c4b7535fd958fd6ae8ebb7a2298c3fbd959d9", book: "d40f7bd186ec90190f2bd96972bafd32902dc3553e469a073b6e960968691c1a", vm: "5877572dd558aaa87d972be5fec5a9a68b5e9bf263d86b72a4db49040529be7a" },
+  "HR3 client:cl_c8532b731408": { errors: 0, deck: "14e685f3756fe75f305924e12dcc89493cd76bcb9542206229a5c555a45789c1", book: "dba86192f8b563097c82c163063bbdd4742ae79fb75249b28354b35392806202", vm: "5877572dd558aaa87d972be5fec5a9a68b5e9bf263d86b72a4db49040529be7a" },
+  "HR3 client:cl_033a95d46079": { errors: 0, deck: "cc83df531e63ad4d95014191cefef76fefe41dc770b0478a6ee02e325af3789a", book: "06439b27b36db18d43ef2ae71af333f1f5b21c5d8c482205447caf047828864f", vm: "5877572dd558aaa87d972be5fec5a9a68b5e9bf263d86b72a4db49040529be7a" },
+  "HR3 advisor:ds_e7fb841f7877": { errors: 0, deck: "b94b686ad2900c452bcf15126bd60298f55d9285ec6f42ce9b09bfb72a6f414a", book: "7a58d7a1c40c70cff22f108d14a79f87dbabdb2bfb89b57fdc6b9bfcc78de49a", vm: "5877572dd558aaa87d972be5fec5a9a68b5e9bf263d86b72a4db49040529be7a" },
+  "HR3 advisor:ds_e6b73a6a2535": { errors: 0, deck: "762394441cfcbfa25af9ba3b191b70558394dffb8577046ac4a67f9c9715350c", book: "b3d531df29b0848d48f3595cedd10823f0f89b75c955ddf6bafb48ca606a1735", vm: "5877572dd558aaa87d972be5fec5a9a68b5e9bf263d86b72a4db49040529be7a" },
+  "HR4 family": { errors: 0, deck: "9d663dc12059de53915121e718725c4d7a2354f85229c85c6aa749abbf084ce8", book: "b4dba90c1b404c3b215e3e509ac2eb2dde09ea5b93285c774a61c8388fabf063", vm: "ef5dbfc2b23ca125bd8b2c1b919365028b8dcc9d002ec8af926ac733d7a2cb20" },
+  "HR4 client:cl_c8532b731408": { errors: 0, deck: "88eb543a3e3168b710ccc2d3c152547baa9066d8cccfc5eaa6e75e36999ae9f1", book: "e35df8d9a463ab972c3d9d87c6c6b2cb6950cae5b1fa8f0ba057c687ae43e6d7", vm: "ef5dbfc2b23ca125bd8b2c1b919365028b8dcc9d002ec8af926ac733d7a2cb20" },
+  "HR4 client:cl_033a95d46079": { errors: 0, deck: "b73eaec277ff1f116ddb1d0694190b1241e58fd8a2739b4a7d3d0063578eb94c", book: "b22372702f30e224d64b7e24a8dc3947c1db97c246b2da0f129a33e43c00631f", vm: "ef5dbfc2b23ca125bd8b2c1b919365028b8dcc9d002ec8af926ac733d7a2cb20" },
+  "HR4 advisor:ds_e7fb841f7877": { errors: 0, deck: "57d7534253b45e6a0971c22fac4db8f0d65c7981d38aa9f6edf2b17a36912430", book: "b1290f13b5a90c3094756667dcc5b76da4fc0f22ee3546cf39f2d7ef57aca2d1", vm: "ef5dbfc2b23ca125bd8b2c1b919365028b8dcc9d002ec8af926ac733d7a2cb20" },
+  "HR4 advisor:ds_e6b73a6a2535": { errors: 0, deck: "e2317be6fd6b62c55882df8080e400f6f2c9e016bc6918e83320158d532fdcf7", book: "5ad86e90cbece1ae24d7804c88e820c37d40b13eaa157f72c1b7638a701cae0f", vm: "ef5dbfc2b23ca125bd8b2c1b919365028b8dcc9d002ec8af926ac733d7a2cb20" },
+  "HL1 family": { errors: 0, deck: "105f20ceb154d0d85a5722b00d5601a1cc2199f5161376f69ed3e450716baeac", book: "f8b4b8233f9f19d88d7627a5443dc4a082e3b5d1bf2b218e93e6bd3d46cf4632", vm: "8317939736a87671b3f3a10691f9f2d62bf33281840c71d3b04596c068723f5e" },
+  "HL1 client:cl_c8532b731408": { errors: 0, deck: "c4635cfd267606df1620ea57a50a72e12645e13dcd9ec341f82bdf4016dba9f3", book: "b90bc2e446527adbcf1149acf68d3ef1e810e6e8a76021e79bae94f955b89ee1", vm: "8317939736a87671b3f3a10691f9f2d62bf33281840c71d3b04596c068723f5e" },
+  "HL1 client:cl_033a95d46079": { errors: 0, deck: "26d0e2ef2fcd1673792ba92f12b9fb2c80194337b19fcf9db6702f2822c7008e", book: "f5689c5588cfb345b066309d1349bfbc7c646a7cfb5ce577f02bf194fd567c21", vm: "8317939736a87671b3f3a10691f9f2d62bf33281840c71d3b04596c068723f5e" },
+  "HL1 advisor:ds_e7fb841f7877": { errors: 0, deck: "31bf5859469618fb0dd4ab13fc20fd6c379db5904166cf7141fdc2f7c2d25afb", book: "bfada4af7b4b39f66ce8be80ad56e5c7fdea4d12dd097406f9a23a44c85bf42b", vm: "8317939736a87671b3f3a10691f9f2d62bf33281840c71d3b04596c068723f5e" },
+  "HL1 advisor:ds_e6b73a6a2535": { errors: 0, deck: "da97d1bb8b47b557233be7f61cf3ac0cfaa3ea86088d71426a3b14fbab99ec0e", book: "723f44ca496d776488fe61f84306c2b43365d57649d20bb265f592aea1123180", vm: "8317939736a87671b3f3a10691f9f2d62bf33281840c71d3b04596c068723f5e" },
+  "HL2 family": { errors: 0, deck: "f767ada76b9ec3d049f286dde0cec335e91cd9ee6a9f7e769647e711efe80f1b", book: "6c901fef9a86fb57acded305e49f0c8a2bbd5bda2d54a1eb2bfd5e99ec922383", vm: "c68f9cefc606907ca77d4cd8981aa141d09da3f656cc2c4ba9fd4cb54b297901" },
+  "HL2 client:cl_c8532b731408": { errors: 0, deck: "bb54177eef85c87ad3ba160c84c45bf88e895400bebf2c441dae0e4e69c960d3", book: "15cd56cab367e44c264e109a64dd1719928b3b0622bfc7cd6b0e71e10b0b3b21", vm: "c68f9cefc606907ca77d4cd8981aa141d09da3f656cc2c4ba9fd4cb54b297901" },
+  "HL2 client:cl_033a95d46079": { errors: 0, deck: "3be209a4357dc34d41b93724fac6aa0cf364163595bb205a80ee88ed3553fb8b", book: "9e7e2299ee01d4d1b970847d0c21e38c7ebc9e6f07079a308356180f14fc834a", vm: "c68f9cefc606907ca77d4cd8981aa141d09da3f656cc2c4ba9fd4cb54b297901" },
+  "HL2 advisor:ds_e7fb841f7877": { errors: 0, deck: "4e744fbbe5338971f9c26ac7a26617a42eb8bd1715b992aab5e1acc0c22f4182", book: "c29f82ee461d985006536daf90e1b94a9be68c5be80252b28cf0fdfeb4b0c82f", vm: "c68f9cefc606907ca77d4cd8981aa141d09da3f656cc2c4ba9fd4cb54b297901" },
+  "HL2 advisor:ds_e6b73a6a2535": { errors: 0, deck: "3e63b7503d99a96f02f5c194e4a03008a8b59cfd867b4666d0a44bfcccac926e", book: "d0a2f16d4eaaf968aa75de06fbe18f8c5b30f7f6c0bf64383a37c6160231837f", vm: "c68f9cefc606907ca77d4cd8981aa141d09da3f656cc2c4ba9fd4cb54b297901" },
+  "HL3 family": { errors: 0, deck: "3fd4bbd1b634683a2978ea366026ae391287565b6f6275205416764c2f19f9f6", book: "5a84250cabe880c30594b7ca01f6a5d73f7150868c19e9733cad5cb70703d229", vm: "c5f0710ae994e6d36718a6563ead858209bea74a3bcbf08e5eecbef45ffc3188" },
+  "HL3 client:cl_c8532b731408": { errors: 0, deck: "1f9e786cc52e383331d2237250212320c13524b24255511549519ff585454428", book: "1f0beb3088d660f680b7f9049e3eee76abdf1613da565ccf09d11fbcda588a2c", vm: "c5f0710ae994e6d36718a6563ead858209bea74a3bcbf08e5eecbef45ffc3188" },
+  "HL3 client:cl_033a95d46079": { errors: 0, deck: "8dfa4d7783e83a504f4ebba122ea4f45b9ce5c9d85b929923315725fb1cb9a72", book: "d9084296a13a49dc3a3b1c1b0fcb229c7267c8bdb8875df7e3f4660ffac4fc2d", vm: "c5f0710ae994e6d36718a6563ead858209bea74a3bcbf08e5eecbef45ffc3188" },
+  "HL3 advisor:ds_e7fb841f7877": { errors: 0, deck: "b713b893e148159f100b79b91d344205a91e01bbd910c8cc1f1033bc652611a2", book: "af6dc318183f9296eecf2d28a016b7fc451b4549fc48f2bbbd8b90b7c325ea55", vm: "c5f0710ae994e6d36718a6563ead858209bea74a3bcbf08e5eecbef45ffc3188" },
+  "HL3 advisor:ds_e6b73a6a2535": { errors: 0, deck: "86aa91f047f8b0db50ec06df97b1096b69a8426e5bc87beb70077eedd78419fb", book: "6d0135019040ec9932bf341b3c4954e1b9e2c1a144e3b7c8b4e3bd0b62df5a8e", vm: "c5f0710ae994e6d36718a6563ead858209bea74a3bcbf08e5eecbef45ffc3188" },
+  "HL4 family": { errors: 0, deck: "4cc46fac219a753979c7f33004f3c1621cb53a3c11415e775b59a4a3d5328fca", book: "e229ba25d30288c7e230be10faebb5149e39859462cf4dc74c11df30009bb371", vm: "465e87c17cf6c00df7ca614fd501434bc0688352f7c69aefb86a7e35da0054e9" },
+  "HL4 client:cl_c8532b731408": { errors: 0, deck: "88eb543a3e3168b710ccc2d3c152547baa9066d8cccfc5eaa6e75e36999ae9f1", book: "495c02a164d90bb64ded1585ba4767e5607b76629debf88b130a5e83df5e5a51", vm: "465e87c17cf6c00df7ca614fd501434bc0688352f7c69aefb86a7e35da0054e9" },
+  "HL4 client:cl_033a95d46079": { errors: 0, deck: "b73eaec277ff1f116ddb1d0694190b1241e58fd8a2739b4a7d3d0063578eb94c", book: "fd23abe738cda86365da80156714a320cf4bf2333fb33a523d89e2f58332f869", vm: "465e87c17cf6c00df7ca614fd501434bc0688352f7c69aefb86a7e35da0054e9" },
+  "HL4 advisor:ds_e7fb841f7877": { errors: 0, deck: "57d7534253b45e6a0971c22fac4db8f0d65c7981d38aa9f6edf2b17a36912430", book: "7a6b18d638ca3424814549bb60b7ae379511f130e94f128c49d9c94e7fe01d3a", vm: "465e87c17cf6c00df7ca614fd501434bc0688352f7c69aefb86a7e35da0054e9" },
+  "HL4 advisor:ds_e6b73a6a2535": { errors: 0, deck: "e2317be6fd6b62c55882df8080e400f6f2c9e016bc6918e83320158d532fdcf7", book: "e7665294c97fd7301b5df79a8599f99f77e53e80f521ee39dbea7e9120521b59", vm: "465e87c17cf6c00df7ca614fd501434bc0688352f7c69aefb86a7e35da0054e9" },
+  "HC1 family": { errors: 0, deck: "6703e0dab0d37c665f76da4005208f51f6e032036eee4ceed8b02164000d0f9b", book: "a458f5df3d29e494713ef14bcf121c84262c1c35ecef733ee15550373d5da8df", vm: "ea8145cb47c02dcad88a4dfb60c02780bb57e3da415891ab8d72d6057208fb50" },
+  "HC1 client:cl_c8532b731408": { errors: 0, deck: "bf179c3b6ed6635bf48b447bbedc1fe0078d79d6b4240d86856e6a29b599d777", book: "cb7ffeeae14e163f6e861b9179130fd1508695c924259c035b6e82defa692674", vm: "ea8145cb47c02dcad88a4dfb60c02780bb57e3da415891ab8d72d6057208fb50" },
+  "HC1 client:cl_033a95d46079": { errors: 0, deck: "f36369f7cc4c95dc42adc2ada48292fa515a1e689823326bf7a05e688ec810e2", book: "8cd22bfe417287bd2884e6f3a3e73059870a854f463e9f78418f538349a61e8a", vm: "ea8145cb47c02dcad88a4dfb60c02780bb57e3da415891ab8d72d6057208fb50" },
+  "HC1 advisor:ds_e7fb841f7877": { errors: 0, deck: "070922f48e93a292fdb7e203930ad6bdc8130ba2125f894b7aa609b68a2e6439", book: "8cfebd40822c280a9d100514b54510de259a842932333e42ce2fa6dfa7aa23e3", vm: "ea8145cb47c02dcad88a4dfb60c02780bb57e3da415891ab8d72d6057208fb50" },
+  "HC1 advisor:ds_e6b73a6a2535": { errors: 0, deck: "d34a977396c47cbb18aad90dc75af5b7719ac8d567c463d909bff4cc6d4bc187", book: "e42742f08e4bfc13d8541a5fa69f8329d169f7e22dbc50ff0df0ef58e336347f", vm: "ea8145cb47c02dcad88a4dfb60c02780bb57e3da415891ab8d72d6057208fb50" },
+  "HC2 family": { errors: 0, deck: "d62fc82c2e66c4b18eba98c05c734acff558683ad317850da2d19a864ddceea1", book: "c6aef943c23b1ac4881e66eb335c8eb7752e7b5bea090d9be2796c8bebf00558", vm: "0f7cd6f9802303c78f86eb0024c5d9a36ac9609e9e7eea20da408736ba24261e" },
+  "HC2 client:cl_c8532b731408": { errors: 0, deck: "3eb4423e481c133ad011f1533631c37209d2393a7e8cb1efbe4832de6945effc", book: "f652bfd377b9a36fa93a64b4eab20ce3e1b3dce63bac3dd1558216fc1c6d077f", vm: "0f7cd6f9802303c78f86eb0024c5d9a36ac9609e9e7eea20da408736ba24261e" },
+  "HC2 client:cl_033a95d46079": { errors: 0, deck: "3728dfaaded046c171bfd8b5450eb903ff5ff8163d48c645c0c36d25359a8adc", book: "c85273969c62f1eb90fd740068f4288815fd97129d1de2c9e28a492a6383c6bf", vm: "0f7cd6f9802303c78f86eb0024c5d9a36ac9609e9e7eea20da408736ba24261e" },
+  "HC2 advisor:ds_e7fb841f7877": { errors: 0, deck: "93d9f55ddd20deebbfde37ddf255bb0bdba707318ada269e79fa169b98410691", book: "60c2aa325381a0b9f6ebfe1511bad00ae9d992676b02817f777782350eb00cab", vm: "0f7cd6f9802303c78f86eb0024c5d9a36ac9609e9e7eea20da408736ba24261e" },
+  "HC2 advisor:ds_e6b73a6a2535": { errors: 0, deck: "d09ac45cf820c1271d5fb476e90a54d56edc9e509be25d9ce643f6aff1c8aeb1", book: "3987170ba8a5941e75de3f2b8310c242b221e67d41d9b40806749a711e133cab", vm: "0f7cd6f9802303c78f86eb0024c5d9a36ac9609e9e7eea20da408736ba24261e" },
+  "HC3 family": { errors: 0, deck: "6a0f70987b35809e7c39f0c8bdee1a6a900d5e1e08ca8b83c1645e9ce584743f", book: "300aa38d895ac8890970857a99f19a9d7d461287a0263881ee2c1cd43248d53f", vm: "d1b99060f9320a0ed93a3b9a92c781ecb44b98b0b9d042e8be899dfcee626227" },
+  "HC3 client:cl_c8532b731408": { errors: 0, deck: "1148e50f03be4d9afb707c1da499614b0823012b70fffd0188087e9395ad1378", book: "7350b65f9f1fdbd2daea8b93c56f307eadf7d8bc94daa0b68cfd4c81ce4ef246", vm: "d1b99060f9320a0ed93a3b9a92c781ecb44b98b0b9d042e8be899dfcee626227" },
+  "HC3 client:cl_033a95d46079": { errors: 0, deck: "15d11bbc4b3132f2820f87f82db9b9bc67d4dadf09b01b03c6c5bf8529f8a60c", book: "37564579dc12851691e882ff82717be49dcbde01dcee6f37702484c9599ac661", vm: "d1b99060f9320a0ed93a3b9a92c781ecb44b98b0b9d042e8be899dfcee626227" },
+  "HC3 advisor:ds_e7fb841f7877": { errors: 0, deck: "d6626b991536cc569c52c08230c6141562da7e671d4d20549075a05589fb22b9", book: "6ca4ef44faad03fee8e2e58418d8b0e73b5f459d01aed9194155e50b7a215263", vm: "d1b99060f9320a0ed93a3b9a92c781ecb44b98b0b9d042e8be899dfcee626227" },
+  "HC3 advisor:ds_e6b73a6a2535": { errors: 0, deck: "abae2ca9248d99f456bf1dbc3823af452dfc3e39a25d5711adcfdca1840a6ba4", book: "6b14803799ade2c33304957d6e7a0eab0e5221e43e0b74752bfe58375d0e5801", vm: "d1b99060f9320a0ed93a3b9a92c781ecb44b98b0b9d042e8be899dfcee626227" },
+  "HC4 family": { errors: 0, deck: "c9545df599ac205cebdcb86e725d87edbed35a44f4a1558742bb4198b463cb7c", book: "9372f126c144aedf6be07e3aad484e69cd3bbeebd61e606963ddd7be9008ccfc", vm: "74371589d737c2969e2ac3057b7d07c7a7987238294b32308a407c08baf90764" },
+  "HC4 client:cl_c8532b731408": { errors: 0, deck: "d12300fcb0cf801b1dea2333e95062a8cdd0c92c59d2efda846a6c01b8c66089", book: "4c29eae252521c7544b2f9e7cf1dfe0309cbce422fabbada681f8e1b11ec1e2d", vm: "74371589d737c2969e2ac3057b7d07c7a7987238294b32308a407c08baf90764" },
+  "HC4 client:cl_033a95d46079": { errors: 0, deck: "030b0644c2ec8aa1a7e5ea5e3a1e1bada9bf41ab520e78eb2af3b77ef7e67c46", book: "e8fb98521f97ca00ca245bf2159a6a76832950dd6cd695b644c389cbe7b27590", vm: "74371589d737c2969e2ac3057b7d07c7a7987238294b32308a407c08baf90764" },
+  "HC4 advisor:ds_e7fb841f7877": { errors: 0, deck: "20fce51ebcc8a0b901d9ee49597b4078a43c6d76f72aecf0fe00fecccfb54e58", book: "ef30ae96b2203392000009fc0886cc790cee7f030b04b863ee6894b9882935c0", vm: "74371589d737c2969e2ac3057b7d07c7a7987238294b32308a407c08baf90764" },
+  "HC4 advisor:ds_e6b73a6a2535": { errors: 0, deck: "0d6eb0e1efc5e4ed21038547d8bf28dc52893905786074c11e75c24032a2bcae", book: "12a916c8b0801e7c8c2cc254ba53fa98121d0184274a3af7af6709f19f3a299b", vm: "74371589d737c2969e2ac3057b7d07c7a7987238294b32308a407c08baf90764" },
 };
 test('real remainders (D162): S3, B16, B18, +-0.001 rupee and 12 sub-paise books print and export exactly as at the base, at every scope', async () => {
   const got: Record<string, { errors: number; deck: string; book: string; vm: string }> = {};
   for (const [id, mk] of Object.entries(REAL)) {
     const m = await run(mk(), I2());
-    for (const [k, o] of m) got[`${id} ${k}`] = { errors: o.errors.length, deck: o.deckBytes ? sha(o.deckBytes) : '-', book: o.bookBytes ? sha(o.bookBytes) : '-', vm: createHash('sha256').update(JSON.stringify(o.vm.scopes)).digest('hex') };
+    for (const [k, o] of m) got[`${id} ${k}`] = { errors: o.errors.length, deck: o.deckBytes ? sha(o.deckBytes) : '-', book: o.bookBytes ? sha(o.bookBytes) : '-', vm: createHash('sha256').update(JSON.stringify(o.vm.scopes, withoutNotRanked)).digest('hex') };
   }
   if (process.env.W153_PRINT) console.log(`REAL ${JSON.stringify(got)}`);
   assert.deepEqual(got, PINNED_REAL);
@@ -509,14 +524,15 @@ test('real remainders (D162): S3, B16, B18, +-0.001 rupee and 12 sub-paise books
 // Every deck of it, at every scope, is scanned for the words W-163 retires (slides and notes pages).
 test('W-163 fix round: HR1 (a client absent from the transactions file): no retired word on any slide or notes page, at every scope', async () => {
   const m = await run(REAL.HR1!(), I2());
-  let named = 0;
   for (const [k, o] of m) {
     assert.ok(o.deckBytes, k);
     const r = await scanDeck(o.deckBytes!);
     assert.deepEqual(r.hits.filter((h) => ASSERTED_W163.some((f) => f.id === h.form)).map((h) => `${h.part}: ${h.match}`), [], k);
-    if (r.texts.some((t) => t.part.includes('notesSlide') && t.text.includes('Clients of the portfolio file with no fund rows in the transactions file: Esha Pal'))) named++;
+    // CR-0039: the table slides carry no slide notes; the sentence is on the screen and in the workbook
+    assert.ok(!r.texts.some((t) => t.part.includes('notesSlide') && t.text.includes('no fund rows in the transactions file')), k);
+    assert.ok([...o.book.values()].some((v) => v.includes('no fund rows in the transactions file')) || k !== 'family', k);
   }
-  assert.ok(m.size >= 5 && named === m.size, `${named} of ${m.size} decks carry the note in the slide's words`);
+  assert.ok(m.size >= 5, `${m.size} decks`);
 });
 
 test('F2: the adviser sheet\'s Grand Total holds 0 for -33 + 22 + 11 lakh in either row order (the look-through total at the paisa)', async () => {
@@ -580,34 +596,43 @@ test('F2: the adviser sheet\'s Grand Total holds 0 for -33 + 22 + 11 lakh in eit
 // C-18 and the footnote of C-45, the workbooks by the Audit Log line that carries the deck's size and digest. Compared slide by slide with
 // CR-0035's head c980388a on the four deck books: every other slide is equal; no section 4 (vm) digest moves.
 // Re-pinned again at the merge of CR-0037 (main 9a90ecfa): the decks carry both batches; no other cause.
+// CR-0039 (W-263, batch 5, the table slides): re-pinned from the printed values. The decks move by the slides C-12, C-19 to C-25 and C-45
+// only; every other slide of the 20 deck-scan families equals main's (c8d10f40), compared slide by slide. The two-families workbooks
+// move only by the Audit Log line on the deck (its bytes and SHA-256), compared cell by cell. No section 4 (vm) digest moves.
+// CR-0039, merge of main 9a90ecfa (CR-0037): re-pinned from the printed values; on the 20 deck-scan families every slide of the table types
+// is as before the merge (C-45's share has two decimals, C-21's title follows CR-0037 with one client) and every other slide is main's, compared slide by slide.
+// CR-0039, merge of main feb5b168 (CR-0038): re-pinned from the printed values; the decks carry both batches: the table slides as before
+// the merge but for C-45's sentences on its pairs and its matrix, every other slide main's, compared slide by slide.
 // CR-0042 (W-265, layout faults seen in PowerPoint): re-pinned from the printed values. The decks move by the slides C-08 to C-11 and C-15
 // to C-18 (layout and words) and, where every slide is ticked, by the second title page C-02, now in no deck; the workbooks by the Audit
 // Log line that carries the deck's size, digest and slides. Compared part by part with main feb5b168 on the deck-scan families and the
 // two-families fixture: every other slide is equal once its number is set aside; no figure and no section 4 (vm) digest moves.
 // Round 2 of CR-0042 moves them again by the footnote of C-11 and the colours of C-16's chart alone (compared part by part with round 1).
+// CR-0042, merge of main 2a0e2939 (CR-0036, CR-0039): re-pinned from the printed values; every slide but C-08 to C-11 and C-15 to C-18 is main's,
+// compared part by part on the deck-scan families; the figures are main's and no section 4 (vm) digest moves.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  "Zp family": { deck: "8cbb96f880b1a2cfc31ba601d6139130bde94b82aa630483608c6fc4982293d4", book: "770bf3a2e456e7e13a3409bef9388b5ec8dd192e68449cdae70e9eb77cf47f83", vm: "706170f219d509bc8fce1af373506eea8b0023c75390abba185df7d1bd324e75" },
-  "Zp client:cl_c8532b731408": { deck: "c1ed2f19cc4ef797167dc1edbd9345401880705bae7a28236b44c46da5da013f", book: "72d9482aceb1aedcf5b444ea3e2988db76fc28dd8f1a0c2e7efb44a65c7e399a", vm: "706170f219d509bc8fce1af373506eea8b0023c75390abba185df7d1bd324e75" },
-  "Zp advisor:ds_e7fb841f7877": { deck: "24b2595ef24bc4b9f5209d3e4a3584f610146958c184485775349e4e6c15216f", book: "504a879905d4c53c1dd6399ca02461654b0f0c499f84c587882bd3e576c493ec", vm: "706170f219d509bc8fce1af373506eea8b0023c75390abba185df7d1bd324e75" },
-  "Zm family": { deck: "6ab17a0b8ce9d32d7bde210e74cac79dad65be70a95aeae8367450256e40ffbe", book: "ed9e9c81659baacb4ce3a23bdd2fed536a08834019f578ac3f58dacbba548f92", vm: "0895ecf34288f2a1ee7795567d82129089f20457490db530b60df99afc4cde3d" },
-  "Zm client:cl_c8532b731408": { deck: "1f77c6272a4e741563e46a7e059126686e6443466048bd77bb766aae8d3c2b73", book: "5d40322ee1b9cf0dcd41433cb5ad750b0a0569ab6475dfd56f1588308bc90646", vm: "0895ecf34288f2a1ee7795567d82129089f20457490db530b60df99afc4cde3d" },
-  "Zm advisor:ds_e7fb841f7877": { deck: "6245a12f7183b949ee30dad7f7e6bae2ab8993335d38c81bf767172c55b6a358", book: "6a6f7d866d10ba58fcfa78aa3728032666769a5752d64cc71e7e03d0fe3ae2f7", vm: "0895ecf34288f2a1ee7795567d82129089f20457490db530b60df99afc4cde3d" },
-  "Z1r family": { deck: "01a955ceca8aecc1c6082910eb21e46efbe27419b41c1574c72c3e7b5e6a601a", book: "57b36b9db99ac5b78059e9ff4bd27bbda4251c0540465a6f6eeeeb3bd462b6b2", vm: "4fa8df982523fcb52c2c6158dda37117478ec0eb1c44fecb4e43d7bf978eb974" },
-  "Z1r client:cl_c8532b731408": { deck: "410be2e4a89d2ed24dd45bd0ece413eb04e7491251466d996ea431cc9f349a39", book: "a2a524ad276681047f1a62b68af90d793c7a1c404be1af6395dde0ae78a5fd27", vm: "4fa8df982523fcb52c2c6158dda37117478ec0eb1c44fecb4e43d7bf978eb974" },
-  "Z1r advisor:ds_e7fb841f7877": { deck: "b7ff65340464c91027c628454c969e00ae3be64d7aa71b3b429d887f03f4afcc", book: "218568bc2074176ffe16e9c007207ec16fb34e9038d7e10808c96a3030011464", vm: "4fa8df982523fcb52c2c6158dda37117478ec0eb1c44fecb4e43d7bf978eb974" },
-  "T3 family": { deck: "b078babc8e1a9a57b999eb0e5c0e1f27f35f2d5d8449830309d5ae73e455c2ec", book: "470468f46a4a02df80be2fadc52b4e9f7a57414eaeb844655bd32792e6f68807", vm: "87d2972adeeb5d35a7dd98f666ffcb110994597d11326ab2241d6323f3eab868" },
-  "T3 client:cl_c8532b731408": { deck: "311179c7e83cd38fba65434a16abd090004feb6b3a8d8a8ff2a937554726ebd9", book: "be60f2823f9974614ebc1adb951235ebe4ebceebd877056ab6e3ae9128994f55", vm: "87d2972adeeb5d35a7dd98f666ffcb110994597d11326ab2241d6323f3eab868" },
-  "T3 advisor:ds_e7fb841f7877": { deck: "86df5791072dad4838f91ad2bf756ef2280a09ebc92374ca20ef31ed2cda1dc3", book: "2a71fb74fc4ebbb3cae64a70bf98176965043dd18a57e08f0ac7ed614ba413cc", vm: "87d2972adeeb5d35a7dd98f666ffcb110994597d11326ab2241d6323f3eab868" },
-  "CR12 family": { deck: "63de262bf4680d56b819a7d8d8814a726a089452fb1ac2d172eb01c5c0616ffe", book: "8530c03f1cd74a25f0a4f4b7aa7576c7536a3bc118f3d39709d598d0d80528f5", vm: "5879b8d4de701e6b01390faebe4197744fd8a03d7cad5853f38b93aa2e468b6e" },
-  "CR12 client:cl_c8532b731408": { deck: "43b7841e67c4b11dbc265513a87be90411963d25c34210c813233db924eafde9", book: "eda890ed35e13e5fb27d903f2ee7afc19a48656c384e4daf06eba62aefa12212", vm: "5879b8d4de701e6b01390faebe4197744fd8a03d7cad5853f38b93aa2e468b6e" },
-  "CR12 advisor:ds_e7fb841f7877": { deck: "50db414774c57b1b211e878d920949f44d3d8d4195608d4c628d74efe2cf8b6e", book: "23e1885f5af7231012a6066ba4aeca08a76940f155e86b2ff65b92a758fb68aa", vm: "5879b8d4de701e6b01390faebe4197744fd8a03d7cad5853f38b93aa2e468b6e" },
-  "N6 family": { deck: "68a3750121918465a44d9a00225a2a612e74134c9075aba3fd33154b60e572cf", book: "50b91a8a5b87f949ce9b621a2586c16ef546ea04dfb6a95b37d0e3d4f799ed75", vm: "8d5668b06f3102b4751188f29ee71c74079f95d4861395859ec1d456a351c28f" },
-  "N6 client:cl_c8532b731408": { deck: "c0679869804f27917a2824195154a8926b44e1cfb5c83bf054ef6a3246efca3b", book: "fb01921a7227aa22a642410b8294336d9bab358be7027b1742e036bd8156b126", vm: "8d5668b06f3102b4751188f29ee71c74079f95d4861395859ec1d456a351c28f" },
-  "N6 client:cl_033a95d46079": { deck: "7d84050c29ca44a551bc12579e66de1e0d5f045a57de5bc8f1994777c72855bd", book: "dab833e2183b248a6e90e85e6a082582a5116854861b7b367b155a2e65d3857f", vm: "8d5668b06f3102b4751188f29ee71c74079f95d4861395859ec1d456a351c28f" },
-  "N6 advisor:ds_e7fb841f7877": { deck: "6245a12f7183b949ee30dad7f7e6bae2ab8993335d38c81bf767172c55b6a358", book: "f07d73cf4ea27997458a202619e1ca0f969597205b00e8f83c786080761d2cd5", vm: "8d5668b06f3102b4751188f29ee71c74079f95d4861395859ec1d456a351c28f" },
-  "N7 family": { deck: "45fe98c7fc7a29a3dd9a7ea250fcdb1563d3514c992d013fc5f1b56f13340e4a", book: "69829f349eb44224c14840459bbe12db507c6d1cebe7fbc4e0de439c8bfa27bc", vm: "0895ecf34288f2a1ee7795567d82129089f20457490db530b60df99afc4cde3d" },
-  "N7 client:cl_c8532b731408": { deck: "f0c38614a98260e4952f48e53d652bb8ed5daee532f281b200013520b3e91b28", book: "b3f5b8ee1d3a1e61f77b4c7858b1be2d3a2d90ba073d957b998004c213662cc6", vm: "0895ecf34288f2a1ee7795567d82129089f20457490db530b60df99afc4cde3d" },
-  "N7 advisor:ds_e7fb841f7877": { deck: "3b0096f78f856782695a16312f0a9555e31fef3de5d0bf63304c92ee268ceb9c", book: "3d4472047fa77e33175ff37beaebef771eb72d3ae5451b14a53256702d413e1d", vm: "0895ecf34288f2a1ee7795567d82129089f20457490db530b60df99afc4cde3d" },
+  "Zp family": { deck: "13a72799e2bbffbe97d45dc943b4fbd579fcbf31114412d370046d6e898e76ec", book: "5aaf8b419f58ff7d3f8242b98848dfdb41a655a99a2fdfbe66e7f3ee68512af8", vm: "fb121f889fb21562d31f56fe1f10e2872f5ed914adec9e0b4438a186a9764a8e" },
+  "Zp client:cl_c8532b731408": { deck: "03fe103f35ae2398658307cd4b98da6e3ea4ae6ed78bd11317f03393b4e1c0ee", book: "7bd1fb7d7fc22658a98d53fe1e617a64433b447cafffaf6e827658e98bf95eff", vm: "fb121f889fb21562d31f56fe1f10e2872f5ed914adec9e0b4438a186a9764a8e" },
+  "Zp advisor:ds_e7fb841f7877": { deck: "ffc4f6da949a55d75c3ab86e64220fd696f53ce654c37475c6505200fb1f9a29", book: "21fccc3b52989e29248a15b59e1f558fb6cd35798d365f4b733d626d7914e862", vm: "fb121f889fb21562d31f56fe1f10e2872f5ed914adec9e0b4438a186a9764a8e" },
+  "Zm family": { deck: "7f3c01f418016c981d8275755f043484a502361f1d0476e9f4331f8b1724c911", book: "f3ab47e2abdd654e004a57984d798f6038256dd36a8e3c8aa5118d858b0aa3c1", vm: "5a5c15c408aea03fbb6fedc9a4d1cdeb12aab377398886ca92bf9462697a9739" },
+  "Zm client:cl_c8532b731408": { deck: "96da5be8f333a1f79c62eee8d3c3f6ccacc1dc797e83b5c0400799eed5e825a0", book: "e26c44265c240fa2f6af9d038f41f4685dc71ade5c3d68277c85044bcd7dce44", vm: "5a5c15c408aea03fbb6fedc9a4d1cdeb12aab377398886ca92bf9462697a9739" },
+  "Zm advisor:ds_e7fb841f7877": { deck: "f60e57bcccfc94532a20f8f8bb0e28edd3957cfe6605ecc81f1ef7fea0cfd3d4", book: "05f56c0c0e769651e398db136b897afe96799c11f6878ded39ccd2cc698136a0", vm: "5a5c15c408aea03fbb6fedc9a4d1cdeb12aab377398886ca92bf9462697a9739" },
+  "Z1r family": { deck: "b682bf23197aefe8bdc8f4f0a3ce2b2fb6bb9cce7bb412b6541fe9b4a27c1174", book: "4a4cb224268ead5d0a7bd1406fb2aaca633d4aa76e8f608345e297728a74bbea", vm: "2ac6549b4dddb860ea434ad3624a128d6dba82f97dd780ea913add99d835e601" },
+  "Z1r client:cl_c8532b731408": { deck: "4510e9d6a98314d617d251dc7bd1e568b60ad1baef71fb50e9aeb53b3e779c7f", book: "767f91fef542a604beb2530573b909225caa7ec5b1f461a2ce79e5ce109b05e4", vm: "2ac6549b4dddb860ea434ad3624a128d6dba82f97dd780ea913add99d835e601" },
+  "Z1r advisor:ds_e7fb841f7877": { deck: "f37f570e259a25fab7caf417483c1aa465b79431f1bdcf3e77adc3348c28f3da", book: "42f19c933396e045aed075088e0fb0db47f018fcef9f0cb94599bdc840e18950", vm: "2ac6549b4dddb860ea434ad3624a128d6dba82f97dd780ea913add99d835e601" },
+  "T3 family": { deck: "4829bef498708905b3d3587f2e03d78c674a2e8071866d94ef925af2144c9f8c", book: "3e40304bba2cd84b56aad991cc80a4c2aa1c52e683055f24f6318c5eb37cffe0", vm: "f45ccc6c35518dbe2c71a95a9b0f6d76d0e7764103f1ee1ca30783db4b9547e7" },
+  "T3 client:cl_c8532b731408": { deck: "6b404c8dec977f491b7dd1268ca95fbaca5d1c59881687d6b6483cf2c150a04c", book: "6ed5d08ae77edeabf1ab393664c0d1942e8817fc519554d022745d5251ee469f", vm: "f45ccc6c35518dbe2c71a95a9b0f6d76d0e7764103f1ee1ca30783db4b9547e7" },
+  "T3 advisor:ds_e7fb841f7877": { deck: "c0a84b26135cde4c071d3e6b529341ba3e2e4cfd17609d68f519cd2377c493e1", book: "948e15796773afa9d7ea0dafa7174bbd12c86785cbf338a72ecef594f61f687c", vm: "f45ccc6c35518dbe2c71a95a9b0f6d76d0e7764103f1ee1ca30783db4b9547e7" },
+  "CR12 family": { deck: "26d8de139cb79946a23292b4a54dc405e28888b50efcbb533e6f0e3d47402e16", book: "7ac4a323d4ca04b8e0a5aacb895b0d10ef4682c14b94c6d68bc0e07d54351c98", vm: "84036d3cefa1ac75cee6233c2c245e462b9479c5ecff8b40f4f0e335a1f3ee94" },
+  "CR12 client:cl_c8532b731408": { deck: "a58f51074ee562965f25b692019cdbdde27cf4ae3332bf640f4a6175fb781a58", book: "a21872eae48d4665d57e4677dd9bb4bb6f00bca57a1caaab9908257c37704579", vm: "84036d3cefa1ac75cee6233c2c245e462b9479c5ecff8b40f4f0e335a1f3ee94" },
+  "CR12 advisor:ds_e7fb841f7877": { deck: "11f853bb0ac2edddc02c19ad4ca659566ac9e8d52b651dd3ea2b9ef5968e15b3", book: "8a8c08775d403dd6d118944027aaf7e08e6b165244a67573a837b69c3727f571", vm: "84036d3cefa1ac75cee6233c2c245e462b9479c5ecff8b40f4f0e335a1f3ee94" },
+  "N6 family": { deck: "5939cb5933e097691c348bb78ba566b8b623d047127f4eb6c2d13987c1608901", book: "94e14b41d0b40a6e986577097e0b8dec2134e8bf7259d091114978e4681f3a5d", vm: "fc6a59f5ed5f81e9346eacc7dbcd97f743c2065f98d44081133d00b7113e12d6" },
+  "N6 client:cl_c8532b731408": { deck: "9aee6ca2b1d2969dcd4d37bf308719b3f5f14c94e897b8d392985f0841470d51", book: "c9c3e3e13efcabfa07743ae1c61c5606d4e6decf6bc088835dd30d117b46376c", vm: "fc6a59f5ed5f81e9346eacc7dbcd97f743c2065f98d44081133d00b7113e12d6" },
+  "N6 client:cl_033a95d46079": { deck: "5e54b1ecdbf1befcef1bc44bc4acc99e6ff6fe714457ec654b59a03a3f2845bf", book: "cda89538b75fd7127a4e7cca7ffad7da32a0bee0cfd8ec5541c3da7463165d10", vm: "fc6a59f5ed5f81e9346eacc7dbcd97f743c2065f98d44081133d00b7113e12d6" },
+  "N6 advisor:ds_e7fb841f7877": { deck: "f60e57bcccfc94532a20f8f8bb0e28edd3957cfe6605ecc81f1ef7fea0cfd3d4", book: "56406702dcbdb9bf6d88f200a7f832b6a363382e0cf802cc1a5a346207b11d5f", vm: "fc6a59f5ed5f81e9346eacc7dbcd97f743c2065f98d44081133d00b7113e12d6" },
+  "N7 family": { deck: "d60c7dd8007053585fdeb2941b25d0a942c14c551fe92c7bcbae7a058520901a", book: "4ecf524724755aae55e499725f09247b97d3a3e4e111b9c14bfd7d8a9079ab6c", vm: "5a5c15c408aea03fbb6fedc9a4d1cdeb12aab377398886ca92bf9462697a9739" },
+  "N7 client:cl_c8532b731408": { deck: "de3575871428ddf74e2d2709478d90e75af4adc02380ff622d404e7fa14e8cfe", book: "62a284e64856b19e856bcc92a9e529ffa6464ce1abd610b2bc4a186293f5e8ea", vm: "5a5c15c408aea03fbb6fedc9a4d1cdeb12aab377398886ca92bf9462697a9739" },
+  "N7 advisor:ds_e7fb841f7877": { deck: "a2cabbbeb244785c0d17112d90ee3e3294155c4133b2fc0c03beb301982204f0", book: "c959b4d4eac46bcccd58525163486101403badad06f3e21ad99e0567b216ff03", vm: "5a5c15c408aea03fbb6fedc9a4d1cdeb12aab377398886ca92bf9462697a9739" },
 };
 // PINNED_W115A re-pinned by the November 2026 data refresh (the data blocks as on 30 Nov 2026; no code change): the
 // decks print the month's dates and figures ("Equity analytics as on 30 Nov 2026", market-cap, sector, company and
@@ -664,32 +689,42 @@ const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
 // CR-0035's head c980388a on the four deck books: every other slide is equal; no section 4 (vm) digest moves.
 // Round 2 of CR-0038 moves them again by the wording of C-08, C-15, C-16, C-17 and C-45 alone; no figure moves.
 // Re-pinned again at the merge of CR-0037 (main 9a90ecfa): the decks carry both batches; no other cause.
+// CR-0039 (W-263, batch 5, the table slides): re-pinned from the printed values. The decks move by the slides C-12, C-19 to C-25 and C-45
+// only; every other slide of the 20 deck-scan families equals main's (c8d10f40), compared slide by slide. The two-families workbooks
+// move only by the Audit Log line on the deck (its bytes and SHA-256), compared cell by cell. No section 4 (vm) digest moves.
+// CR-0039, merge of main 9a90ecfa (CR-0037): re-pinned from the printed values; on the 20 deck-scan families every slide of the table types
+// is as before the merge (C-45's share has two decimals, C-21's title follows CR-0037 with one client) and every other slide is main's, compared slide by slide.
+// CR-0039, merge of main feb5b168 (CR-0038): re-pinned from the printed values; the decks carry both batches: the table slides as before
+// the merge but for C-45's sentences on its pairs and its matrix, every other slide main's, compared slide by slide.
+// D315: re-pinned again, C-45's footnote alone.
 // CR-0042 (W-265, layout faults seen in PowerPoint): re-pinned from the printed values. The decks move by the slides C-08 to C-11 and C-15
 // to C-18 (layout and words) and, where every slide is ticked, by the second title page C-02, now in no deck; the workbooks by the Audit
 // Log line that carries the deck's size, digest and slides. Compared part by part with main feb5b168 on the deck-scan families and the
 // two-families fixture: every other slide is equal once its number is set aside; no figure and no section 4 (vm) digest moves.
 // Round 2 of CR-0042 moves them again by the footnote of C-11 and the colours of C-16's chart alone (compared part by part with round 1).
+// CR-0042, merge of main 2a0e2939 (CR-0036, CR-0039): re-pinned from the printed values; every slide but C-08 to C-11 and C-15 to C-18 is main's,
+// compared part by part on the deck-scan families; the figures are main's and no section 4 (vm) digest moves.
 const PINNED_W115A: Record<string, string> = {
-  "F01-no-fund-matched": "78bedbe0ff1e138563a7aee2af85934c4627d395274d3889202b7747381cb191",
-  "F02-only-pms": "56bde15c78eb9881eab765906a0ee875e703042a5b38fca75e8cd8d95322c2df",
-  "F03-only-shares": "5d167edad1264029d9a3b8fd683b3ec4d6e15914c0b56553680b013ef9253ca6",
-  "F04-one-holding": "98e4f4c99f62cae4288274ea85afa64fea8229b10ed3d894686f570f77f02e86",
-  "F05-two-matched-overlap": "f34bbfc6ccc68a1514246c41ecdbaf70e0cc2fbc00e3232f87bb4e15b8168a85",
-  "F06-no-benchmark": "75bfcb2794ebe87569261f1386295f7156fd692c8f04e6c9ce56959589377937",
-  "F07-stale-monitors": "0a6192db97ff9e5c22eef3d3a85ce73e22ebb58581034fbd7af8f08f6197dab9",
-  "F08-refused-monitor": "89c7864aebd3ceec4562fec7392ea50d8f18d5a083cd9f0098193cd48dea5988",
-  "F09-no-monitors": "3628b15c89c1ed0a0f4135345679694e01477cb57e6fc49d2a2beda9b20af4b2",
-  "F10-aif-mf-house-cap": "11da820e786b5813799a1bc716f2a34b4a675fa7ec7acf99936607df4e4bde9f",
-  "F11-synthetic-book-pack-scope": "1d7d58d5263ae4c5853d677dae7ad47be7fe37f7df8293f867c35b2df89de45e",
-  "F12-two-families-zulu": "d0691e8c9b59c27432e4d7b0420c6bed2bfcf388c029b32f7cbe0152bd64902e",
-  "F13-debt-only-invented": "6d7d69148dff77a399fe5ed6005231c1273d35049662c154f6d01b8adb1aa1cc",
-  "F14-gold-and-cash": "944c994ee99d19af879b01586777e7b845bc47039e8e66d0ef805392a5f04168",
-  "F15-perf06-shares-missing": "58e900661754808f303520caa1bb689ba85265735df21284fc2bf17ecae3ae53",
-  "F16-shares-partial-lookthrough": "8a8e3118e6d02483b189b636d1912ae1381a1af1c6707ce29a498d659ed919ab",
-  "F17-shares-three-sectors": "5b80cd5e016db3550928fa05769164f4345748583867894ed672118415f0f5fe",
-  "F18-low-coverage-many-houses": "193ebf3a972c9b7d8ebb411041ed2fa29145d79eb109b87dc4fd4b8cfcbe4f1e",
-  "family-a-all-classes": "35c4f22ec9acd168be324c1b4ae447aa4848b488a205191b24f78fa670632330",
-  "family-a-fifty": "14486c72df6ca586f517e843d11f05ae7caa1523ada81a903910485035f18360",
+  "F01-no-fund-matched": "074018d80da012facc5ce0faf819aaddaf31ed7347b0379bd107b534dcdf16a7",
+  "F02-only-pms": "ef06519db862d776232c7014f109c56ca768a016a05cc9317cf2e26f0f37535d",
+  "F03-only-shares": "1b5a18d2e9bfe06bd135c9b154ca2785095602202773b4ed0d3cb91df107328e",
+  "F04-one-holding": "2af5509443b5757a7f48adf00e8cae8075ad9ac94ceae25c00f2dc49f86efbbb",
+  "F05-two-matched-overlap": "614badefd5bc2442ce78cede6fd2f77b3f3b7d9fc2129104e9a4823b49597be0",
+  "F06-no-benchmark": "078db12cb246374401f4ac51ef59a6e604a2cfb1f3781c2d936cfc5f42e40566",
+  "F07-stale-monitors": "dacd29d2dce7be44e3fd93551e1c81641777705c98595bd117187b1428a4872f",
+  "F08-refused-monitor": "c3979e3e040bf84ba721a2a227b30aea80486eaafb4fdf6216c5884cfa0cac77",
+  "F09-no-monitors": "fbd9a45f25d8a4af9d0211e7578d209a5e8df6319f59dc5dd43c0a9c70f28e57",
+  "F10-aif-mf-house-cap": "2a49ad4f251722dae0d6ca5a6175f56e804a4f22e26c8c284bed2b201b2a0a22",
+  "F11-synthetic-book-pack-scope": "b871250d7dc10e44d9f3bac5f38838c443c405ad456d65fe2815a3fb1d5af9e0",
+  "F12-two-families-zulu": "229409ca8ddcbbbf05e519f0f9a736b75afe53974577095064afaf16efdd2668",
+  "F13-debt-only-invented": "50872042613592ae34c2324b57da432bc8e58d288264c77673c21d83187eb474",
+  "F14-gold-and-cash": "f31c78ec42b6f074b3ecb49056464727d0be6e3fb21760aecb836596fdf1a158",
+  "F15-perf06-shares-missing": "d796464bb19b43c30220a09e29e1f53433125ddc137dc57dd344d334de9efeeb",
+  "F16-shares-partial-lookthrough": "84b894599421986e2a97f89afca37e57c0c72c3d057cce2e9c75fd72f83d8587",
+  "F17-shares-three-sectors": "4b1117ca029d419bfddb1afba45918066f4c637ebd278e2379966885e6819ff7",
+  "F18-low-coverage-many-houses": "1ef9b2e42ab103b4ba53f1b5e629a67f02eafd914542fab08e85e6a9ca13f377",
+  "family-a-all-classes": "4f642c1cf5ef70d2258333e8eed9a0e79ad440c5a453fd09660715778b50634d",
+  "family-a-fifty": "7563ca47abfaf104f72ee1ea6da0509984936c3caca9e99c93e336281c9da647",
 };
 test('protection: healthy books (1 paisa either side, 1 rupee, three decimals, a Crore file at twelve decimals, N6, N7) and the w115a families do not move', async () => {
   const books: Record<string, [Uint8Array, Uint8Array]> = {
@@ -706,7 +741,7 @@ test('protection: healthy books (1 paisa either side, 1 rupee, three decimals, a
     const m = await run(b, i);
     for (const [k, o] of m) {
       assert.deepEqual(o.errors, [], `${id} ${k}`);
-      got[`${id} ${k}`] = { deck: sha(o.deckBytes!), book: sha(o.bookBytes!), vm: createHash('sha256').update(JSON.stringify(o.vm.scopes)).digest('hex') };
+      got[`${id} ${k}`] = { deck: sha(o.deckBytes!), book: sha(o.bookBytes!), vm: createHash('sha256').update(JSON.stringify(o.vm.scopes, withoutNotRanked)).digest('hex') };
     }
     if (id === 'Zp') assert.equal(count(texts(m.get('family')!), ZERO_TOTAL_NOTE), 0, '+0.01 rupee is not zero');
     if (id === 'Zm') assert.ok(count(texts(m.get('family')!), NEGATIVE_TOTAL_NOTE) > 0, '-0.01 rupee is below zero');

@@ -152,8 +152,8 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
   });
 
   test('U5, U7: the holdings table\'s caption and blank notes; the Unknown note (deck form by id)', () => {
-    /* CR-0028 (KI-535): the sleeve rule's words, in the deck's form */
-    assert.equal(XIRR_CAPTION_DECK.base, "XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; asset and product rows of several holdings pool their transactions (90% cover); the Grand Total is weighted by market value.");
+    /* CR-0036 (CR-0028, KI-535): the rule for rows of several holdings, the Grand Total among them, in the deck's form */
+    assert.equal(XIRR_CAPTION_DECK.base, "XIRR and benchmark XIRR (BMXIRR): each holding's row is the portfolio file's figure; rows of several holdings pool their transactions (90% cover, else NA).");
     for (const [k, s] of Object.entries(XIRR_CAPTION_DECK)) assert.deepEqual(formsOf(s), [], k);
     const w = nodeWiring();
     const run = reviewOf(w, fixtureById('syn-standard'));
@@ -163,10 +163,10 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
     const returns = returnsForReview(applied, loaded.irr);
     const screen = buildHoldingsVM(applied, { returns }).clients[0]!;
     const deck = buildHoldingsVM(applied, { returns, deck: true }).clients[0]!;
-    assert.equal(screen.caption, XIRR_CAPTION.rowsIrr);
-    assert.equal(deck.caption, XIRR_CAPTION_DECK.rowsIrr);
-    assert.equal(deck.notes[0], 'Equity, Equity / Mutual Funds: XIRR and benchmark XIRR are blank. Its holdings with transactions hold 58% of its value, under 90%.');
-    assert.equal(screen.notes[0], 'Equity, Equity / Mutual Funds: XIRR and BMXIRR are blank. Its holdings with transactions hold 58% of its value, under 90%.');
+    assert.equal(screen.caption, XIRR_CAPTION.rows);
+    assert.equal(deck.caption, XIRR_CAPTION_DECK.rows);
+    assert.equal(deck.notes[0], 'Equity, Equity / Mutual Funds: XIRR and benchmark XIRR are NA. Its holdings with transactions hold 58% of its value, under 90%.');
+    assert.equal(screen.notes[0], 'Equity, Equity / Mutual Funds: XIRR and BMXIRR are NA. Its holdings with transactions hold 58% of its value, under 90%.');
     assert.deepEqual(deck.notes.flatMap((n) => formsOf(n)), []);
     assert.deepEqual(JSON.stringify(deck.rows), JSON.stringify(screen.rows), 'the figures are the same');
     const review = sampleReview('standard');
@@ -180,7 +180,7 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
   test('U6, U8: the Fund IRR slide\'s source sentences and the two named notes in their deck form', () => {
     for (const s of [C24_SOURCE_IRR, C24_SOURCE_BASE, C24_SOURCE_MIXED, C24_SOURCE_MIXED_REFUSED]) assert.deepEqual(formsOf(s), [], s);
     assert.equal(C24_SOURCE_IRR, 'XIRR: computed from the transactions file.');
-    assert.equal(C24_SOURCE_MIXED, "XIRR: computed from the transactions file, except a figure marked b, which uses the portfolio file's XIRR for its holdings without flows.");
+    assert.equal(C24_SOURCE_MIXED, 'XIRR: computed from the transactions file; as given in the portfolio file for holdings without transactions.');
     assert.equal(holdingsWithoutFlowsText(['A', 'B'], 2, { deck: true }), "2 holdings of this portfolio have no flow in the transactions file, so their contributions use the portfolio file's XIRR: A, B.");
     assert.equal(holdingsWithoutFlowsText(['A', 'B']), "2 holdings of this scope have no flow in the transactions file, so their contributions use the base file's XIRR: A, B.");
     assert.equal(refusedJoinsText(['A'], 1, { deck: true, contribution: 'some' }), "1 holding of this portfolio is not matched to the flows the transactions file holds under a similar name, so any contribution they have uses the portfolio file's XIRR: A.");
@@ -212,9 +212,11 @@ describe('W-163: the decided words, each beside the screen\'s', () => {
   test('U5: the sleeve rule\'s reason in its deck words (CR-0028; was the holdings hook\'s own reason)', () => {
     const w = nodeWiring();
     const review = reviewOf(w, fixtureById('syn-standard')).review;
-    /* CR-0028: the reason with no transactions file, in the deck's words */
+    /* CR-0036: the reason with no transactions file is the same for every such row, so the slide's caption gives it, once */
     const deck = buildHoldingsVM(review, { deck: true }).clients[0]!;
-    assert.deepEqual(deck.notes, ['Equity, Equity / Mutual Funds: XIRR and benchmark XIRR are blank. No transactions file is loaded, so there are no transactions to pool.']);
+    assert.deepEqual(deck.notes, []);
+    assert.equal(deck.caption, XIRR_CAPTION_DECK.none);
+    assert.match(deck.caption, /a row of several holdings is NA, as no transactions file is loaded\.$/);
     assert.deepEqual(deck.notes.flatMap((n) => formsOf(n)), []);
   });
 });

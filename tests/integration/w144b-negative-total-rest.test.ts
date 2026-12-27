@@ -169,7 +169,9 @@ test('N7 (family = one client below zero): screen, C-24 and the Fund IRR sheet g
   assert.equal(s.coverageText, NEGATIVE_TOTAL_NOTE);
   assert.equal(s.lines.length, 0);
   assert.equal(s.notes.filter((n: any) => /total market value/.test(n.text)).length, 0, 'no dash note for the rows');
-  assert.equal(s.headline.fund.display.text, '12.00%', 'the scope XIRR is unchanged');
+  // CR-0036, item 8: a total is NA where the share its transactions cover cannot be measured, as the client sheet's Grand Total is
+  assert.deepEqual([s.headline.fund.display.text, s.headline.fund.value.reason?.includes('cannot be measured')], ['—', true], 'the scope XIRR follows the cover rule');
+  assert.ok([...fam.book].some(([, v]) => /^Grand Total: XIRR and BMXIRR are NA\. .*cannot be measured\.$/.test(v)), 'the client sheet says the same');
   const cl = scopeVM(fam, 'client');
   assert.equal(cl.coverageText, CLIENT_NEGATIVE_TOTAL_NOTE, 'a client scope takes the client sentence');
   const c24 = fam.deck.filter((x) => x.startsWith('CONTRIBUTORS AND LAGGARDS'));
@@ -354,6 +356,8 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // dividers and the size and paging of the holdings and performance tables (C-21, C-22, C-23), the workbooks by the Audit Log line that
 // carries the deck's size and digest. Compared slide by slide with main 28ecd9a7 on the deck-scan families and the three deck books: every
 // other slide's text, figures, places and notes are equal, and so is every table row; no section 4 (vm) digest moves.
+// W-260 (CR-0036): re-pinned from the printed values: the laggards are ranked against the benchmark (the fund behind its own is one),
+// the cost, the fund-house cap, the Grand Total and the labels follow the change record; compared line by line on six books.
 // CR-0037 (W-261, the client-ready deck, batch 3): re-pinned from the printed values, the Balanced profile now chosen by the test.
 // The decks move by the redrawn cover, dividers, Market Update slides, disclaimer and closing slide, by the Asset Allocation
 // sentence that names the profile and by C-21's title, the workbooks by that sentence and the Audit Log line of the deck (compared
@@ -363,14 +367,27 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // CR-0035's head c980388a on the four deck books: every other slide is equal; no section 4 (vm) digest moves.
 // Round 2 of CR-0038 moves them again by the wording of C-08, C-15, C-16, C-17 and C-45 alone; no figure moves.
 // Re-pinned again at the merge of CR-0037 (main 9a90ecfa): the decks carry both batches; no other cause.
+// CR-0039 (W-263, batch 5, the table slides): re-pinned from the printed values. The decks move by the slides C-12, C-19 to C-25 and C-45
+// only; every other slide of the 20 deck-scan families equals main's (c8d10f40), compared slide by slide. The two-families workbooks
+// move only by the Audit Log line on the deck (its bytes and SHA-256), compared cell by cell. No section 4 (vm) digest moves.
+// CR-0039 round 2 (review V-231): re-pinned from the printed values. On the 20 deck-scan families 21 of 471 slides move, by their footnote
+// only (C-19, C-22, C-24); the two-families workbooks move by the Audit Log line on the deck. No section 4 (vm) digest moves.
+// CR-0039, merge of main 9a90ecfa (CR-0037): re-pinned from the printed values; on the 20 deck-scan families every slide of the table types
+// is as before the merge (C-45's share has two decimals, C-21's title follows CR-0037 with one client) and every other slide is main's, compared slide by slide.
+// CR-0039, merge of main feb5b168 (CR-0038): re-pinned from the printed values; the decks carry both batches: the table slides as before
+// the merge but for C-45's sentences on its pairs and its matrix, every other slide main's, compared slide by slide.
 // CR-0042 (W-265, layout faults seen in PowerPoint): re-pinned from the printed values. The decks move by the slides C-08 to C-11 and C-15
 // to C-18 (layout and words) and, where every slide is ticked, by the second title page C-02, now in no deck; the workbooks by the Audit
 // Log line that carries the deck's size, digest and slides. Compared part by part with main feb5b168 on the deck-scan families and the
 // two-families fixture: every other slide is equal once its number is set aside; no figure and no section 4 (vm) digest moves.
 // Round 2 of CR-0042 moves them again by the footnote of C-11 and the colours of C-16's chart alone (compared part by part with round 1).
+// CR-0042, merge of main 2a0e2939 (CR-0036, CR-0039): re-pinned from the printed values; every slide but C-08 to C-11 and C-15 to C-18 is main's,
+// compared part by part on the deck-scan families; the figures are main's and no section 4 (vm) digest moves.
+/** CR-0039 added ReturnsScopeVM.notRankedText and laggardsNotRankedText, the slide's sentences, to the view-model; the digests are of what was there before it. */
+const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedText' || k === 'laggardsNotRankedText' ? undefined : v);
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '402ae8665da4b1528703e1ab4058ed3af9a9611f825059404395d2b80a995770', book: '18f5bb674255ac896c1b6847e1254490c971dd5a801948493847e87c685e4e38', vm: 'd82c21069336692f924def1feb937221aa739805336147c07882670cb87c859e' },
-  ZULU: { deck: 'efc8c14d4542fed169c21bef10f11044d2648752703a68d0bd64d0d7a2b1e023', book: '723ebc206b37902b98c333da58a0850b228fe52b510c53cc4efaf6881f233a78', vm: 'd8772ed4f68847fb7d4da80bab6ba4cce4599ec8e579ccdd092635411b79d481' },
+  Z2: { deck: '2d34e2f8c5badcbd5feb3a850252aa5d2136ba8167f8dfbad0773d6ec7c7daa4', book: 'fed8b4d39c27d75d2c8d23364ba95e128b651b172838b6d37d0df955a11af5bc', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
+  ZULU: { deck: 'e76b7329a148b27c52eb1afa20453aa37496b3d850dc129aae0c7c5e4e4c22c2', book: '59e169dc4005aa689731ab57fe958f7c5008729073929e4c73b6c323b922ca38', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {
@@ -380,10 +397,10 @@ test('protection: Z2 and the two-families IRR fixture give the same deck, workbo
   const got: Record<string, { deck: string; book: string; vm: string }> = {};
   for (const [id, m] of Object.entries(books)) {
     const f = m.get('family')!;
-    got[id] = { deck: sha(f.deckBytes!), book: sha(f.bookBytes!), vm: createHash('sha256').update(JSON.stringify(f.vm.scopes)).digest('hex') };
+    got[id] = { deck: sha(f.deckBytes!), book: sha(f.bookBytes!), vm: createHash('sha256').update(JSON.stringify(f.vm.scopes, withoutNotRanked)).digest('hex') };
   }
   if (process.env.W144B_PRINT) console.log(JSON.stringify(got));
   assert.deepEqual(got, PINNED);
   const z2 = scopeVM(books.Z2!.get('family')!, 'family');
-  assert.deepEqual(z2.lines.map((l: any) => [l.allocation.display.text, l.xirr.display.text, l.contribution.display.text, l.roleText]), [['75.00%', '12.00%', '9.00 pp', 'Contributor'], ['50.00%', '-5.00%', '-2.50 pp', 'Contributor; drag']]);
+  assert.deepEqual(z2.lines.map((l: any) => [l.allocation.display.text, l.xirr.display.text, l.contribution.display.text, l.roleText]), [['75.00%', '12.00%', '9.00 pp', 'Contributor'], ['50.00%', '-5.00%', '-2.50 pp', 'Contributor; laggard; drag']]);
 });

@@ -673,7 +673,7 @@ export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Debt
       /* W-37 (review V-28 F5): "of it" named, so that it cannot be read as the yield */
       ? ` Of ${baseWords}, ${fig(ctx, `lt.debt.${id}.outside`, a.outside.cr, 'money').display.text} ${unitName(ctx.unit)} is in funds the debt look-through leaves out (${a.outside.holdingIds.map((h) => ctx.label(h, null)).join('; ')}): ${fig(ctx, `lt.debt.${id}.lookedThrough`, lt, 'ratio').display.text} of ${baseWords} is looked through, so the figure is partial (p).`
       : '';
-    return { figure, text, base: baseFig, basis: `${ctx.deck ? LT_DEBT_AVERAGE_BASIS_DECK : LT_DEBT_AVERAGE_BASIS} ${text} ${verb} the figure${part}.${rest}${out}` };
+    return { figure, label: debtAverageLabel(id === 'ytm' ? 'Yield to maturity' : 'Modified duration', a.hybridIncluded > 0), text, base: baseFig, basis: `${ctx.deck ? LT_DEBT_AVERAGE_BASIS_DECK : LT_DEBT_AVERAGE_BASIS} ${text} ${verb} the figure${part}.${rest}${out}` };
   };
   return {
     unit: o.unit,
@@ -702,6 +702,11 @@ function inDefaultLabel(bk: ScopeLookthrough['debt']['buckets']): string {
 
 /** W-33 (review V-26 F2): what the yield is. The wording is a DEFAULT AWAITING THE OWNER (marked on screen). */
 export const LT_DEBT_YTM_MEANING = 'Yield to maturity is the funds\' portfolio yield as the MF Monitor gives it, not a return of the holdings.';
+
+/** CR-0036 (item 12): the two averages are named with their basis wherever they print: the debt funds, and the debt part of the
+ * hybrid funds where a hybrid fund counts in them. */
+export const debtAverageLabel = (name: 'Yield to maturity' | 'Modified duration', hybrids: boolean): string =>
+  `${name}${name === 'Modified duration' ? ' in years' : ''} (${hybrids ? 'debt funds and the debt part of hybrid funds' : 'debt funds'})`;
 
 /** W-32: the basis of the weights of the yield and the duration (engine/lookthrough/debt.ts debtAverages). */
 export const LT_DEBT_AVERAGE_BASIS = 'Weighted by debt exposure over the scope\'s pure debt mutual funds, at their market value, and its hybrid mutual funds, at their debt share (shares held against futures, bonds and other holdings are not in it):';

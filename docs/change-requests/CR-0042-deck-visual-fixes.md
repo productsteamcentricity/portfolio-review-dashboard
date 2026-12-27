@@ -26,6 +26,8 @@ file's name and its title property still hold the scope's position, and the slid
 ## Not changed
 
 - The pies of C-08 keep their leader lines: PowerPoint draws them clean.
+- The table slides of [CR-0039](CR-0039-deck-table-slides.md): their KPI strips (C-20, C-25) keep the lines they had, so the second and later cards there have no
+  left line.
 - The insight line of Equity Analytics (Proposed): none, as decided when the insight was added (W-187).
 - The labels on the lines and small bars of the Market Update charts: they need a place per label, not one setting.
 - The bar charts of C-11 and C-18, and the bars C-16 draws when a rating is negative, have no fixed axis end. They were not seen to

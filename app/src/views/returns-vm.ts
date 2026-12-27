@@ -61,6 +61,9 @@ export type ReturnsContributionRow = {
   xirr: Figure;
   /** Allocation x XIRR in percentage points; its display ends in " pp" ("1.23 pp"). */
   contribution: Figure;
+  /** CR-0036: a laggard's XIRR less its benchmark XIRR in percentage points ("-1.23 pp"), or its 3Y or 1Y return less its
+   * category benchmark's, which the text names ("-1.23 pp (3Y)"); on the laggards' rows only. */
+  against?: Figure;
   /**
    * W-56c N1: where the line's XIRR comes from (engine/returns/scope.ts step 6, D11): 'irr' when every holding of the line
    * has flows in the transactions file (their transaction XIRR), 'base' when none has (the base file's XIRR), 'mixed' when
@@ -74,6 +77,8 @@ export type ReturnsList = {
   id: ReturnsListId;
   title: string;
   rows: ReturnsContributionRow[];
+  /** CR-0036: the head of the last column: the contribution, or a laggard's return against its benchmark. */
+  lastHead: string;
   /** The sentence shown when the list has no line. */
   emptyText: string;
 };
@@ -117,6 +122,12 @@ export type ReturnsScopeVM = {
   unitHeader?: '(Cr.)' | '(L)';
   /** "Contributions cover 5 holdings; 1 holding is left out (no XIRR, or no positive market value)." */
   coverageText: string;
+  /** CR-0039: the holdings coverageText counts as left out, as a slide says it: "Contributors: 2 holdings without an XIRR are not
+   * ranked."; absent when none is left out or no line is ranked. */
+  notRankedText?: string;
+  /** CR-0039: the lines the laggards' ranking leaves out (CR-0036), as a slide says it: "Laggards: 1 liquid or overnight fund and 2
+   * index funds or ETFs are not ranked."; absent when none is. */
+  laggardsNotRankedText?: string;
   /** W-152 (D152): the engine's Contributions.base where no contribution prints ('zero' or 'negative'); absent at a positive total. */
   contributionBase?: 'zero' | 'negative';
   unassigned: ReturnsUnassigned | null;

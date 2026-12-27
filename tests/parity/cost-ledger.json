@@ -2,17 +2,6 @@
   "schema": "parity-ledger-v1",
   "entries": [
     {
-      "id": "CO-01",
-      "run": "Expense Ratio file without one fund",
-      "kind": "*",
-      "field": "*",
-      "legacy": "*",
-      "new": "*",
-      "class": "correction",
-      "reference": "OD-9, KI-059",
-      "description": "A fund the Expense Ratio file does not carry: the live page fills its ratio from the monitor's all-in ratio or a SEBI category estimate (150 bps for a Large Cap Fund here); the new page leaves it blank with a footnote and out of the cost and the coverage, so the scheme's ratio and contribution, the weighted cost, the annual cost and the coverage differ."
-    },
-    {
       "id": "CO-02",
       "run": "analyst 350 bps",
       "kind": "*",
