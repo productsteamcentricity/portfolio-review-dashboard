@@ -72,6 +72,8 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // D315: re-pinned again, C-45's footnote alone.
 // CR-0039, merge of main c2a2d665 (CR-0036): re-pinned from the printed values; the figures are CR-0036's, the table slides keep their
 // layout and every other slide is main's, compared slide by slide.
+// CR-0041 re-took the digests that moved: the words of the commentary slides, of the workbook's Portfolio Observations and Observations
+// sheets and of the cost note. No figure moved.
 // CR-0042 (W-265, layout faults seen in PowerPoint): re-pinned from the printed values. The decks move by the slides C-08 to C-11 and C-15
 // to C-18 (layout and words) and, where every slide is ticked, by the second title page C-02, now in no deck; the workbooks by the Audit
 // Log line that carries the deck's size, digest and slides. Compared part by part with main feb5b168 on the deck-scan families and the
@@ -85,12 +87,10 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // family-a-fifty by the bonds held directly (the single-issuer row is read and the debt slide prints). The two-families files move as F12 does.
 // CR-0040, merge of main 5ffadab0 (CR-0042): re-pinned from the printed values; the decks carry both: CR-0042's layout, CR-0040's rows and shares.
 // CR-0040, review round 3: of the 20 decks only family-a-all-classes moves: its largest issuers hold Treasury Bills (6.82%) again, as on main (KI-577).
-// CR-0044 (W-268): of the 20 decks only F14-gold-and-cash moves, by one sentence: the footnote of the laggards counts its gold fund of funds
-// with the index funds that are not ranked. Compared with main d95c44eb slide by slide; the other 19 are byte for byte main's.
-const BEFORE_DECKS = 'dad93927a228903754ea9f01c5295ea6a0370f6e9913e1c8a1c5df03abb94aab';
+const BEFORE_DECKS = '0140e27272071ec42d4e4ba35a488116dfd4e95ce689a2225f8804f9557af7e2';
 const BEFORE_TWO = [
-  'pptx 34aebd8d65e04ce0ed807c247b99d7b780e13a752b04b13da2d16ca90a46edc3 xlsx 334bf42f300872744b4d63e0e98e544cf33de1c6bdbba5dc0930e0021347b46f',
-  'pptx d13588440a2d64fca0c38248ee739ac688e7415bc7eb12405aa0da11c529acdf xlsx c3c4425afd783ea526c53487a62a94919fbec87939eab1f7c024ce7b76bc3404',
+  'pptx 33004404fc34b2b4b99658c2c99372f4b9cd517faece3e2069fd699fb56a1069 xlsx bb65ed47ae79b0085d83863cb0b1c9154aa6e7f3d52ce8d80175fcd3825cb0c6',
+  'pptx 07cd4a67bf648a5b3701f8617a52d09deea062ad6de51a7052c5fd1dbf2cf061 xlsx f473505cf16be9f1a05e242549c5167a8199b759de6253b2d538541d210d13b9',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */

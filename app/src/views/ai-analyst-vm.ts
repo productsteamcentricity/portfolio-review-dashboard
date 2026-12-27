@@ -8,6 +8,9 @@ import type { DisplayUnit } from '../model/review.ts';
 import { formatAmount } from '../engine/ai-analyst/text.ts';
 import { ABSENCE_SENTENCE, ABSENCE_SLOT } from './screener-slot.ts';
 
+/** CR-0041: said of a plan made without the pack, in the same words on the slide, the screen and the workbook. */
+export const PROVISIONAL_PLAN = 'Provisional: prepared without the MF Screener pack; the plan can change once it is loaded.';
+
 /** The live page's action order (REBAL_ACTIONS). */
 export const AIA_ACTIONS = ['Exit', 'Partial Rebalance', 'Retain', 'New Addition', 'Top-Up'] as const;
 export type AiaBoxAction = (typeof AIA_ACTIONS)[number];
@@ -223,7 +226,7 @@ export function aiaScreenVM(P: AiaResult | null | undefined, error: string | nul
   const naRows = P.notAssessed.map((x, i) => ({ key: `n${i}`, name: x.name, client: x.client, product: x.product, value: formatAmount(x.cmv, unit), weight: `${x.wt.toFixed(2)}%`, reason: x.reason }));
   return {
     kind: 'draft', unit,
-    packNote: P.packLoaded ? null : `${ABSENCE_SENTENCE}. ${ABSENCE_SLOT} Without it no holding is assessed on the Fund Score and no new fund is proposed: both need the pack's scores and ranks. Top-ups of funds already held are still proposed.`,
+    packNote: P.packLoaded ? null : `${PROVISIONAL_PLAN} ${ABSENCE_SENTENCE}. ${ABSENCE_SLOT} Without it no holding is assessed on the Fund Score and no new fund is proposed: both need the pack's scores and ranks. Top-ups of funds already held are still proposed.`,
     kpis: aiaKpis(P, unit), effect: aiaEffect(P), boxes: aiaBoxes(P, unit), blocks: pairs.blocks, total: pairs.total, tableNote,
     empty: acting.length ? null : `No holding meets the criteria for an exit or a partial rebalance. All ${P.recs.length} assessed holdings are retained in full.`,
     cardsHead: acting.length ? `${acting.length} being acted on, ordered by how many signals agree` : null,
@@ -268,6 +271,7 @@ export function aiaSheetRows(P: AiaResult, unit: DisplayUnit): AiaSheetCell[][] 
   const v = P.vintages;
   rows.push([], ['Method and caveats'], ['AMC cap applied', `${P.amcCap}% of the mutual-fund book`], ['Per-fund band', `${P.band[0]}%–${P.band[1]}%`],
     ['Signal weights', AIA_SIGNALS.map(([id, l]) => `${l} ${P.weights[id]}%`).join('; ')],
+    ...(P.packLoaded ? [] : [['Provisional', PROVISIONAL_PLAN]]),
     ['Data vintages', `ranks ${P.packLoaded ? v.ranks || '—' : 'not loaded'}; manager history ${v.fmgr || '—'}; performance ${v.performance || '—'}; analytics ${v.analytics || '—'}`]);
   for (const c of P.caveats) rows.push(['', c]);
   // D-029: the app's sentences without long dashes; a holding's name (the first cell of a table row) stays as loaded

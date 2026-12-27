@@ -51,6 +51,7 @@ import { buildOverviewWorkbook, workbookInputFrom } from '../../app/src/exports/
 import { NO_LOOKTHROUGH_LEAD } from '../../app/src/views/observations-vm.ts';
 import { assertContentArea, deckOf } from '../exports/pptx/sheet-deck.ts';
 import { R_NO_RETURN } from '../../app/src/views/quants-vm.ts';
+import { deckWords, withoutRepeats } from '../../app/src/commentary/observations.ts';
 
 const lib = loadPptxGenJS();
 const AS_ON = ymdToDay(2026, 9, 30);
@@ -926,7 +927,7 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     assert.ok(footText(c11[0]!).includes('Per-AMC cap = '), footText(c11[0]!));
   });
 
-  test('W-74: one holding read from an uploaded statement: C-07 names it with section 4\'s mark, C-15 and C-17 count it; none without', async () => {
+  test('W-74: one holding read from an uploaded statement: C-07, C-15 and C-17 count it; none without', async () => {
     const { store, w } = storeOf('family-a');
     await store.exportFrameDeck({ kind: 'full' });
     const UP = /uploaded statement|date not stated/i;
@@ -958,8 +959,9 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     }
     {
       const c07 = slides.filter((s) => s.shapes.some((o) => o.name === 'C-07 notes' || o.name === 'chrome footnote') && s.shapes.some((o) => o.name.startsWith('C-07')));
-      // C-07 counts holdings: the holding of the equity facts and the holdings of the fund of the highest pair (W-74b)
-      assert.ok(c07.every((s) => onSlide(s, 'C-07').includes(`${name} (`) && onSlide(s, 'C-07').includes(LT_UPLOAD_DATES_TEXT_DECK)), 'C-07');
+      // CR-0041: the Review Snapshot counts them too, the holding and the second holding of its fund in the overlap; the screen and
+      // the workbook name them
+      assert.ok(c07.length === 1 && c07.every((s) => onSlide(s, 'C-07').includes('2 holdings are read from an uploaded statement (date not stated).')), c07.map((s) => onSlide(s, 'C-07')).join(' | '));
     }
     // the slides that print no look-through figure stay as they were: no mark on them
     for (const s of slides) {
@@ -968,7 +970,7 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
     }
   });
 
-  test('W-74b: the reviewer inputs (6 marked holdings of 300 characters; 1 of 1,000) build the full deck; the line stays on C-07, C-15, C-17; the notes of C-07 name all', async () => {
+  test('W-74b: the reviewer inputs (6 marked holdings of 300 characters; 1 of 1,000) build the full deck; the line stays on C-07, C-15, C-17, by count', async () => {
     const { store } = storeOf('family-a');
     const st = store.get();
     const NO_DATE = { kind: 'missing', status: 'NOT AVAILABLE', reason: 'the uploaded statement states no date' } as const;
@@ -986,38 +988,16 @@ describe('A33: the four analytics slides in the deck of the screen', () => {
           if (k >= 0) Object.assign(f, { provider: 'soa-upload', asOn: NO_DATE, label: longName(ids.indexOf(f.holdingIds[k]!)) });
         }
       }
-      let out: Awaited<ReturnType<typeof buildScreenDeck>>;
-      try {
-        out = await buildScreenDeck({ ...deckInputsOf(st)!, review, lookthrough: lt, irrReturns: st.irr.returns }, { scope: 'full' }, { logo: null, now: () => '2026-10-24T00:00:00.000Z' }, lib);
-      } catch (e) {
-        // W-74c: past the names the page enforces for ordinary content, C-07's own over-full rule may refuse (its own message)
-        assert.ok(len > 1000 && /^C-07: (no layout exists|the notes that must stay|the "What is working" card)/.test((e as Error).message), `${n} x ${len}: ${(e as Error).message}`);
-        continue;
-      }
+      const out = await buildScreenDeck({ ...deckInputsOf(st)!, review, lookthrough: lt, irrReturns: st.irr.returns }, { scope: 'full' }, { logo: null, now: () => '2026-10-24T00:00:00.000Z' }, lib);
       assert.ok(out.kind === 'deck', `${n} x ${len}: the deck is built`);
       const slides = await inv(out.bytes);
       // W-74c: no built slide names the upload in its notes without the line on the slide itself
       for (const s of slides) if (/uploaded statement/.test(s.notes)) assert.ok(/read from an uploaded statement/.test(s.xml), `${n} x ${len} slide ${s.index}: the line is on the slide, not only in its notes`);
       const on = (s: Slide): string => s.shapes.filter((o) => o.name === 'chrome footnote' || / notes$/.test(o.name)).map((o) => o.text).join(' ');
-      for (const id of ['C-15', 'C-17']) { // CR-0038: by count, no name, no slide notes
+      for (const id of ['C-07', 'C-15', 'C-17']) { // CR-0038, CR-0041: by count, no name, no slide notes
         const [sl, ...more] = slides.filter((s) => s.shapes.some((o) => o.name.startsWith(`${id} `)));
         assert.ok(sl && more.length === 0, `${n} x ${len}: ${id} on one slide`);
         assert.ok(/read from an uploaded statement/.test(footText(sl)) && sl.notes === '', `${n} x ${len} ${id}: ${footText(sl)}`);
-      }
-      for (const id of ['C-07']) {
-        const ss = slides.filter((s) => s.shapes.some((o) => o.name.startsWith(`${id} `)));
-        assert.ok(ss.length > 0, `${n} x ${len}: ${id} in the deck`);
-        for (const s of ss) {
-          // the line and the dates sentence on the slide; or, only where even the count and dates sentences leave C-07 no layout (a name of
-          // 1,000 characters that also crowds its other notes), form 2 of uploadLevels: the count sentence on the slide, the notes
-          // under the slide name the holding and give the dates sentence
-          const full = on(s).includes('read from an uploaded statement') && on(s).includes(LT_UPLOAD_DATES_TEXT_DECK);
-          // W-104a (TC-7 amendment 4): at that last form a row may become its finding's name instead of C-07 refusing, so form 2
-          // is reached for the 1,100 and 1,150 character names too
-          assert.ok(full || (id === 'C-07' && len >= 1000 && /\d+ holdings? in the look-through facts of this slide (is|are) read from an uploaded statement/.test(on(s)) && s.notes.includes(LT_UPLOAD_DATES_TEXT_DECK) && s.notes.includes(`(${len} characters)`)), `${n} x ${len} ${id} slide ${s.index}: the line and the dates sentence`);
-          assert.ok(on(s).includes(`... (${len} characters) (`) || on(s).includes('are named in the notes under this slide') || on(s).includes('is named in the notes under this slide'), `${id}: the marked names are cut on the slide (the length stated), or the count stands for them`);
-          if (on(s).includes('named in the notes under this slide')) assert.ok(s.notes.includes(`(${len} characters)`), `${id}: the notes name them, cut, the length stated`);
-        }
       }
     }
   });
@@ -1183,7 +1163,7 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
     const c13 = await slidesOf(bytes, 'Observations');
     const text = c13.map((s) => s.shapes.filter((x) => / bullets$/.test(x.name)).map((x) => x.text).join('\n')).join('\n');
     let at = -1;
-    for (const card of o.vm.groups.flatMap((g) => g.items)) {
+    for (const card of withoutRepeats(deckWords(o.vm)).groups.flatMap((g) => g.items)) { // CR-0041: in the deck's words
       const i = text.indexOf(card.text!);
       assert.ok(i > at, `${card.ruleId} once, in order`);
       assert.equal(text.split(card.text!).length - 1, 1);
@@ -1218,8 +1198,7 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
     for (const s of c13) assert.doesNotThrow(() => parseXml(s.xml));
   });
 
-  test('W-66b B1, B5: C-07 of family-a for the family, a client and an adviser: each fact its view-model string or a true reason', async () => {
-    const tile = (s: Slide, id: string) => s.shapes.find((o) => o.name === `C-07 ${id} value`)!.text;
+  test('W-66b B1: C-07 of family-a for the family, a client and an adviser: each fact its view-model string; a fact not known has no line (CR-0041)', async () => {
     const keys = ['family', firstClientKey(storeOf('family-a').store), storeOf('family-a').store.get().lookthrough.result!.scopes.find((x) => x.basis.key.startsWith('advisor:'))!.basis.key];
     for (const key of keys) {
       const { store, w } = storeOf('family-a');
@@ -1229,105 +1208,64 @@ describe('A35: C-07, C-13 and C-14 in the deck of the screen', () => {
       const [s] = await slidesOf((w as NodeWiring).last.pptx!.bytes, 'Review Snapshot');
       assert.ok(s, key);
       const st = store.get();
-      const on = notesOn(s!, 'C-07');
-      assert.ok(!/not computed/.test(on), `${key}: ${on}`);
+      const box = s!.shapes.find((o) => o.name === 'C-07 text')!.text;
+      assert.ok(!/not computed|could not be assessed|no finding|\u2014/i.test(slideText(s!)), `${key}: ${slideText(s!)}`);
       const lt = st.lookthrough.result!.scopes.find((x) => x.basis.key === key)!;
       const eq = equityVM(lt, screenLookthroughOptions({ ...deckInputsOf(st)!, irrReturns: st.irr.returns }));
-      const dt = (d: { text: string; marker: string | null }) => d.text + (d.marker ?? '');
-      assert.equal(tile(s!, 'F6'), dt(eq.topThreeSectors.display), `${key} F6`);
-      const caps = eq.marketCap.rows.map((r) => `${r.label} ${dt(r.pct.display)}`).join(', ');
-      assert.ok(tile(s!, 'F5') === caps || (tile(s!, 'F5') === 'In the notes below' && on.includes(caps)), `${key} F5`);
+      for (const r of eq.marketCap.rows.filter((x) => x.pct.value.kind === 'value' && x.pct.value.v !== 0)) assert.ok(box.includes(r.pct.display.text), `${key} ${r.label} ${r.pct.display.text}: ${box}`);
+      const pct = (d: { text: string }) => d.text.replace('%', '');
       if (key === 'family') {
-        assert.equal(tile(s!, 'F1'), dt(st.vm!.kpis.find((k) => k.id === 'cmv')!.figure.display));
+        const k = (id: string) => st.vm!.kpis.find((x) => x.id === id)!.figure.display;
+        assert.ok(box.includes(pct(k('absReturn'))), box);
+        // CR-0036 (item 11): the pairs compared leave the hybrid fund out: 26.65%, Aditya Birla SL Large Cap and 360 ONE Flexicap
+        assert.ok(box.includes('26.65%'), box);
       } else if (key.startsWith('client:')) {
         const grand = buildHoldingsVM(st.review!, { returns: st.irr.returns }).clients.find((c) => key.includes(c.key))!.rows.find((r) => r.level === 'grand')!;
-        assert.equal(tile(s!, 'F1'), dt(grand.cells.cmv), `${key} F1`);
-        assert.equal(tile(s!, 'F3'), dt(grand.cells.gain), `${key} F3`);
+        assert.ok(box.includes(pct(grand.cells.absReturn)), box);
       } else {
-        assert.equal(tile(s!, 'F1'), String.fromCharCode(0x2014));
-        assert.ok(on.includes("an adviser's totals are not shown on this slide"), on);
+        assert.ok(!box.includes('Value and gain.'), `an adviser's totals are not on this slide: ${box}`);
       }
-      // B5, W-71: DIV-03 is fed (the overlap engine's fund weights) and evaluated on family-a; no pair reaches 35%, so the overlap
-      // row says no rule of the family fired, naming DIV-03 as evaluated, and never "not evaluated" beside the strip's overlap pair.
-      const rows = s!.shapes.filter((o) => /^C-07 attention \d$/.test(o.name)).map((o) => o.text);
-      const ol = rows.find((r) => r.startsWith('Overlap'))!;
-      // the review's fault case: the strip's "Highest overlap pair" (below 35) beside a row that now reads "evaluated": 28.67%,
-      // 360 ONE Flexicap and 360 ONE Multi Asset Allocation on the 30 Nov 2026 data (27.36%, Flexicap and Large Cap, in October)
-      // CR-0036 (item 11): the pairs compared leave the hybrid fund out: 26.65%, Aditya Birla SL Large Cap and 360 ONE Flexicap
-      if (key === 'family') assert.equal(tile(s!, 'F10'), '26.65%');
-      // W-115a1 re-pin (D109; ticket check 19 amendment 6, WFM-3): the row head without "(evaluated: ...)", the count tail
-      assert.ok(ol.startsWith('Overlap: no finding on the data supplied.'), `${key}: ${ol}`);
-      assert.doesNotMatch(ol, /not evaluated|not produced by any engine|DIV-0\d/, `${key}: ${ol}`);
-      assert.ok(ol.endsWith('Some tests of this kind are not yet part of this review.'), ol);
     }
   });
 
-  test("W-66b C-F1: the reviewer's case, a 2,520-character edit on CON-01 of family-a: the full deck builds, C-07 prints it (cut or whole)", async () => {
+  test('CR-0041: an analyst edit and the slides picked change nothing on C-07: it holds facts, no finding and no pointer to another slide', async () => {
     const { store, w } = storeOf('family-a');
-    const o = deckObservationsOf(deckInputsOf(store.get())!, 'family');
-    assert.ok('vm' in o);
-    const a = o.vm.groups.flatMap((g) => g.items).find((c) => c.ruleId === 'CON-01')!;
-    const long = Array.from({ length: 60 }, (_x, k) => `Sentence ${k + 1} of the analyst note on this house.`).join(' ').slice(0, 2520);
-    store.dispatch({ type: 'observation-edit', key: a.key, scopeKey: 'family', ruleId: a.ruleId, fingerprint: a.fingerprint, textGenerated: a.text!, text: long.replace(/\s+\S*$/, '.') });
-    const out = await store.exportFrameDeck({ kind: 'full' });
-    assert.ok(out.kind === 'deck', JSON.stringify(out).slice(0, 300));
-    const [s] = await slidesOf((w as NodeWiring).last.pptx!.bytes, 'Review Snapshot');
-    const row = s!.shapes.filter((o2) => /^C-07 attention \d$/.test(o2.name)).map((o2) => o2.text).find((t) => t.startsWith('Sentence 1 '))!;
-    assert.ok(row, 'the edit is on C-07');
-    assert.ok(row.includes('(continued on the Observations slide)') || row.includes(long.slice(0, 2400)), row.slice(-160));
-    assertContentArea(s!);
-  });
-
-  test('W-66c N2: the pointers follow the deck built: full deck, picked deck without C-13, the per-section deck, C-07 alone', async () => {
-    const { store, w } = storeOf('family-a');
+    const c07Of = async (): Promise<string> => slideText((await slidesOf((w as NodeWiring).last.pptx!.bytes, 'Review Snapshot'))[0]!);
+    let out = await store.exportFrameDeck({ kind: 'full' });
+    assert.ok(out.kind === 'deck' && out.slideIds.includes('C-13'));
+    const before = await c07Of();
     const o = deckObservationsOf(deckInputsOf(store.get())!, 'family');
     assert.ok('vm' in o);
     const a = o.vm.groups.flatMap((g) => g.items).find((c) => c.ruleId === 'CON-01')!;
     const long = Array.from({ length: 90 }, (_x, k) => `Sentence ${k + 1} of the analyst note on this house.`).join(' ');
     store.dispatch({ type: 'observation-edit', key: a.key, scopeKey: 'family', ruleId: a.ruleId, fingerprint: a.fingerprint, textGenerated: a.text!, text: long });
-    const c07Of = async (): Promise<Slide> => (await slidesOf((w as NodeWiring).last.pptx!.bytes, 'Review Snapshot'))[0]!;
-    const textOf = (s: Slide) => s.shapes.map((x) => x.text).join(' | ');
-    const IN = '(continued on the Observations slide)';
-    // W-115d1a re-pin (D148 (6), D151; ticket item A7): the note no longer points to a screen section
-    const OUT = '(the full text is not in this deck)';
-    // W-115b re-pin (the Moderator's addition of 13 Dec): no pointer to a screen section on the picked deck
-    const NONE = 'This deck has no Observations slide.'; // W-115d1b re-pin (ticket check 27 amendment 1)
-    let out = await store.exportFrameDeck({ kind: 'full' });
-    assert.ok(out.kind === 'deck' && out.slideIds.includes('C-13'));
-    let t = textOf(await c07Of());
-    assert.ok(t.includes(IN) && !t.includes(OUT) && !t.includes(NONE), 'full deck: C-13 is in it');
-    out = await store.exportFrameDeck({ kind: 'section', sectionId: 'portfolio-overview' });
-    assert.ok(out.kind === 'deck' && out.slideIds.includes('C-13'));
-    t = textOf(await c07Of());
-    assert.ok(t.includes(IN) && !t.includes(OUT) && !t.includes(NONE), 'per-section deck: C-13 is in the section too (CR-0035)');
+    out = await store.exportFrameDeck({ kind: 'full' });
+    assert.ok(out.kind === 'deck');
+    assert.equal(await c07Of(), before);
     store.dispatch({ type: 'deck-pick', id: 'C-13', on: false });
     out = await store.exportFrameDeck({ kind: 'picked' });
     assert.ok(out.kind === 'deck' && out.slideIds.includes('C-07') && !out.slideIds.includes('C-13'));
-    t = textOf(await c07Of());
-    assert.ok(t.includes(OUT) && !t.includes(IN) && t.includes(NONE), 'picked deck without C-13');
+    assert.equal(await c07Of(), before);
     for (const id of screen(store).picks.filter((x) => x !== 'C-07')) store.dispatch({ type: 'deck-pick', id, on: false });
     out = await store.exportFrameDeck({ kind: 'picked' });
-    assert.ok(out.kind === 'deck' && out.slideIds.filter((x) => x.startsWith('C-') && !['C-05'].includes(x)).join() === 'C-03:portfolio-overview,C-07' /* CR-0035: the Snapshot is a slide of Portfolio Update */, out.kind === 'deck' ? out.slideIds.join() : '');
-    t = textOf(await c07Of());
-    assert.ok(t.includes(OUT) && t.includes(NONE), 'C-07 alone');
+    assert.ok(out.kind === 'deck' && out.slideIds.filter((x) => x.startsWith('C-') && !['C-05'].includes(x)).join() === 'C-03:portfolio-overview,C-07' /* CR-0035: the Snapshot is a slide of Portfolio Update */);
+    assert.equal(await c07Of(), before);
   });
 
-  test('W-66c N3: the F10 dash says the true reason: 1 of 5 funds ticked; a scope with one fund that has a company list', async () => {
+  test('W-66c N3 (CR-0041): no pair to name, no line: one fund ticked; a scope with one fund that has a company list', async () => {
     const { store, w } = storeOf('family-a');
     store.dispatch({ type: 'overlap-funds', selected: [0] });
     const out = await store.exportFrameDeck({ kind: 'full' });
     assert.ok(out.kind === 'deck');
-    let on = notesOn((await slidesOf((w as NodeWiring).last.pptx!.bytes, 'Review Snapshot'))[0]!, 'C-07');
-    // W-115d1a re-pin (D148 (6), D151; ticket item A3): no pointer to the screen's section
-    assert.ok(on.includes('A dash marks a fact left blank, fewer than two funds are in the overlap: Overlap.'), on);
-    assert.ok(!on.includes('company list'), on);
+    let on = slideText((await slidesOf((w as NodeWiring).last.pptx!.bytes, 'Review Snapshot'))[0]!);
+    assert.ok(on.includes('Value and gain.') && !/overlap|dash marks|company list/i.test(on), on);
     const st = store.get();
     const base = deckInputsOf(st)!;
     const lookthrough = { ...base.lookthrough!, scopes: base.lookthrough!.scopes.map((x) => (x.basis.key !== 'family' ? x : { ...x, overlap: { ...x.overlap, funds: x.overlap.funds.slice(0, 1) } })) };
     const one = await buildScreenDeck({ ...base, lookthrough, overlap: { selected: null, thresholdPct: base.overlap.thresholdPct }, irrReturns: st.irr.returns }, { scope: 'picked', ids: ['C-07'] }, { logo: null, now: () => '2026-10-24T00:00:00.000Z' }, lib);
     assert.ok(one.kind === 'deck');
-    on = notesOn((await slidesOf(one.bytes, 'Review Snapshot'))[0]!, 'C-07');
-    assert.ok(on.includes('A dash marks a fact left blank, fewer than two funds of this portfolio have a company list: Overlap.'), on);
+    on = slideText((await slidesOf(one.bytes, 'Review Snapshot'))[0]!);
+    assert.ok(on.includes('Value and gain.') && !/overlap|company list/i.test(on), on);
   });
 
   test('the overview deck (buildOverviewDeck) is byte-identical to the base for syn-standard and family-a', async () => {

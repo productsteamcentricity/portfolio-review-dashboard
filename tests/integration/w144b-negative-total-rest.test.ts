@@ -385,10 +385,12 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 // compared part by part on the deck-scan families; the figures are main's and no section 4 (vm) digest moves.
 /** CR-0039 added ReturnsScopeVM.notRankedText and laggardsNotRankedText, the slide's sentences, to the view-model; the digests are of what was there before it. */
 const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedText' || k === 'laggardsNotRankedText' ? undefined : v);
+// CR-0041 re-took the digests that moved: the words of the commentary slides, of the workbook's Portfolio Observations and Observations
+// sheets and of the cost note. No figure moved.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '2d34e2f8c5badcbd5feb3a850252aa5d2136ba8167f8dfbad0773d6ec7c7daa4', book: 'fed8b4d39c27d75d2c8d23364ba95e128b651b172838b6d37d0df955a11af5bc', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
+  Z2: { deck: 'c64e081c575f505ca189165b94b922a416f45c4080aac90ec7babaa005a3914d', book: '305ab5834780ca86fed6dc60bae12606e9a352a413283949cd9b77cd071900f1', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
   // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
-  ZULU: { deck: '34aebd8d65e04ce0ed807c247b99d7b780e13a752b04b13da2d16ca90a46edc3', book: 'acde45d035db04e352ee2c8433b982f1ff155c20af65c1106d73524f66435a33', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
+  ZULU: { deck: '33004404fc34b2b4b99658c2c99372f4b9cd517faece3e2069fd699fb56a1069', book: '52998b99e0e7dfaecb5ee7914b1ed5b229953a18db63380d0e11d57b48e3c228', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

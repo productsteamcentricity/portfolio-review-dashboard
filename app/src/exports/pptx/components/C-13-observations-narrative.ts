@@ -115,7 +115,7 @@ export function withheldSentence(ruleIds: readonly string[]): string | null {
 
 /** The lead of every observation slide: the scope (XML-safe) and the portfolio's as-on date, as C-11 words it. */
 export function observationLead(scopeLabel: string, asOnText: string | null): string[] {
-  return [sentence(xmlSafe(scopeLabel)), ...(asOnText ? [`Portfolio as on ${xmlSafe(asOnText)}.`] : [])];
+  return [...(scopeLabel === '' ? [] : [sentence(xmlSafe(scopeLabel))]), ...(asOnText ? [`Portfolio as on ${xmlSafe(asOnText)}.`] : [])];
 }
 
 export const hasWithheld =(c: ObservationCard): boolean => c.parts.some((p) => p.text === WORDING_AWAITING_OWNER);

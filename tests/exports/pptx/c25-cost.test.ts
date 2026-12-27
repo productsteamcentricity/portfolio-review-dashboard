@@ -12,6 +12,7 @@ import { portfolioCost, type ErTable } from '../../../app/src/engine/cost.ts';
 import { buildCostVM, COST_SLIDE_COLS, type CostVM } from '../../../app/src/views/cost-vm.ts';
 import { C25_NAMES, renderC25 } from '../../../app/src/exports/pptx/components/C-25-cost-analysis.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
+import { footnoteLines } from '../../helpers/deck-checks.ts';
 import type { Slide } from '../../helpers/slide-inventory.ts';
 import { stripTop } from '../../../app/src/exports/pptx/client-table.ts';
 import { assertContentArea, assertLint, deckOf, spaced } from './sheet-deck.ts';
@@ -60,6 +61,18 @@ describe('C-25: the Portfolio cost slide', () => {
     for (const k of vm.slide.kpis) assert.equal(strip.includes(k.text.replace(/^Rs /, () => '\u20b9')), k.id !== 'pct', `${k.id} in ${strip}`);
     const foot = s.shapes.find((x) => x.name === 'chrome footnote')!.text;
     assert.ok(foot.includes('One scheme has no expense ratio for the plan held: NA, left out of the cost.'), foot);
+    // CR-0041: both figures cover only the part with a ratio: 1.4 of 1.5 Cr, worked by hand; the same words on the screen and the slide
+    const covers = 'The weighted cost and the annual cost cover only the 93.3% of the value that has a ratio.';
+    assert.ok(foot.endsWith(covers), foot);
+    assert.ok(vm.notes.includes(covers) && vm.slide.notes.includes(covers));
+    assert.equal(vm.kpis.find((k) => k.id === 'coverage')!.text, '93.3%', 'the share is the coverage the screen shows');
+    assert.ok(footnoteLines(s) <= 2, `${footnoteLines(s)} footnote lines`);
+    assert.ok(cambria.lines(covers, 10.8, false, 360) <= 2, 'two lines at the most in a screen column of 480 pixels (0.9rem)');
+  });
+
+  test('the sentence on what the cost covers is absent when every holding has a ratio, and when none has', () => {
+    const priced = h('Kappa Flexi Cap Fund-Reg(G)', 0.6, { cls: 'MF', key: 'Kappa Flexi Cap Fund-Reg(G)' });
+    for (const hs of [[priced], [h('Unmatched Sigma Fund', 0.1)]]) for (const x of [vmOf(hs).notes, vmOf(hs).slide.notes]) assert.ok(!x.some((t) => /cover only/.test(t)), x.join(' | '));
   });
 
   test('a long name wraps inside its cell; many schemes page with the header and the total on each page', async () => {

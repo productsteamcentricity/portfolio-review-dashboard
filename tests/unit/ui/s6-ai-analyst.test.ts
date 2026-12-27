@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import type { Store } from '../../../app/src/ui/store.ts';
 import type { AiaResult } from '../../../app/src/engine/ai-analyst/types.ts';
 import { nodeWiring, type NodeWiring } from '../../helpers/node-wiring.ts';
+import { PROVISIONAL_PLAN } from '../../../app/src/views/ai-analyst-vm.ts'; // CR-0041
 import { proseCopy } from '../../../app/src/exports/pptx/prose.ts'; // the slide's words (D-029)
 import { familyAWithPack, liveRanksPack } from '../../helpers/ai-analyst.ts';
 import { familyA } from '../../helpers/rebalancing-plan.ts';
@@ -68,7 +69,7 @@ describe('W-178: the block in section 6 and its controls', () => {
     // without a pack: the absence sentence, and no score
     const bare = familyA().get();
     const v2 = aiaScreenVM(bare.aiAnalyst, bare.aiaError, bare.review!.displayUnit);
-    assert.ok(v2.kind === 'draft' && v2.packNote!.startsWith('MF Screener data pack not loaded: scores, ranks and Screener ratios are not shown.'));
+    assert.ok(v2.kind === 'draft' && v2.packNote!.startsWith(`${PROVISIONAL_PLAN} MF Screener data pack not loaded: scores, ranks and Screener ratios are not shown.`));
     assert.ok(v2.kind === 'draft' && v2.blocks.every((b) => b.rows[0]!.src!.score === 'no pack loaded'));
     assert.deepEqual(aiaScreenVM(null, null, null), { kind: 'none', text: AIA.noReview });
     assert.deepEqual(aiaScreenVM(null, 'boom', 'crore'), { kind: 'failed', text: `${AIA.failed}boom` });

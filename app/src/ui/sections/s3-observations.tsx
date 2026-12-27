@@ -25,7 +25,7 @@ import { glanceVM, swotVM, type GlanceVM, type SwotVM } from '../../views/swot-v
 import { GLANCE_BLOCK, GLANCE_HEADINGS, GLANCE_TITLE } from '../../observations/glance.ts';
 import { boxLines, keptLine, SWOT_QUADRANTS, SWOT_TITLE } from '../../observations/swot.ts';
 // CR-0020 (D239.1): Portfolio Observations first; the earlier cards and the SWOT in a collapsed block below it
-import { cioRunOfState, cioStateOf } from '../store.ts';
+import { cioWordedRunOfState, cioShownStateOf, cioStateOf } from '../store.ts';
 import { cioEditOf, cioPage1Shown } from '../../views/cio-pages-vm.ts';
 import { CioPage1 } from '../components/cio-page1.tsx';
 import { CioStage3For } from '../components/cio-stage3.tsx'; // W-232: Discussion points, after Portfolio Observations
@@ -53,9 +53,9 @@ export function S3Observations({ store, state }: { store: Store; state: AppState
     const swot = swotVM(sw);
     // W-185 addition: the live page's Current Portfolio sentences at the top, without those a shown card already states
     const glance = glanceVM(sw, new Set(composition.shown.map((c) => c.observation.ruleId)));
-    const run = cioRunOfState(state);
+    const run = cioWordedRunOfState(state);
     const cio = cioStateOf(state);
-    const page1 = run && !('why' in run) ? cioPage1Shown(run, cio) : null;
+    const page1 = run && !('why' in run) ? cioPage1Shown(run, cioShownStateOf(state, run)) : null;
     body = (
       <>
       {page1

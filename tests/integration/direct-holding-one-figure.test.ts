@@ -96,8 +96,6 @@ function quotesOf(D: Deck, names: readonly string[]): Array<{ name: string; teno
   }
   return out;
 }
-// W-115d1b re-pin (the Moderator's decision D150 (M1); ticket item B2): another test of the row is counted, so the lead opens with the count
-const NO_COMPARE = 'Fund quality: 1 test could not be assessed: no fund could be compared with its benchmark on any reading.';
 const txt = (x: { kind: string }) => { const d = displayPct(x as never); return d.text + (d.marker ?? ''); };
 
 describe('CR-0036: the Performance slide is on the Regular plan; what the findings quote for a Direct holding is EXPECTED GAP MG-2', () => {
@@ -133,9 +131,10 @@ describe('CR-0036: the Performance slide is on the Regular plan; what the findin
     count(D, [AFD]);
   });
 
-  test('a Direct holding with no Direct record: the Regular figures, marked; the findings say no fund could be compared', async () => {
+  test('a Direct holding with no Direct record: the Regular figures, marked; no finding quotes a figure for it (CR-0041: and no slide says that a test was not run)', async () => {
     const D = await deckOf([liq(ALD, 6e6)]);
-    assert.ok(D.lines.some((t) => t.startsWith(NO_COMPARE)));
+    assert.deepEqual(quotesOf(D, [ALD]), []);
+    assert.ok(!D.lines.some((t) => /could not be assessed/.test(t)));
     assert.equal(D.c22.get(ALD + DIRECT_HOLDING_MARKER)?.['1Y'], '6.90');
   });
 

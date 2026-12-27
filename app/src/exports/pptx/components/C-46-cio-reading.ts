@@ -10,17 +10,18 @@
 
 import type { PptxPresentation, PptxSlide, PptxTableCell } from '../pptxgen-types.ts';
 import { SHAPE } from '../pptxgen-types.ts';
-import { chromeSlide, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
+import { chromeSlide, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
 import { sectionLabel } from '../blocks.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
 import { xmlSafe } from '../postprocess.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import { flowBlocks, type FlowBlock } from '../paginate.ts';
-import { addOverflow, C21_LAYOUT, headerCell, measuredRowHeight, noteBoxHeight, tableBorders, xmlSafeCopy } from './C-21-holdings-sheet.ts';
-import { FLOW_LAYOUT, MAX_NOTE_BOX, placeLevel } from './C-15-analytics-equity.ts';
+import { C21_LAYOUT, headerCell, measuredRowHeight, tableBorders, xmlSafeCopy } from './C-21-holdings-sheet.ts';
+import { FLOW_LAYOUT } from './C-15-analytics-equity.ts';
 import { observationLead } from './C-13-observations-narrative.ts';
-import { uploadLevels, uploadPageDetails, type UploadItem } from '../../upload-marks.ts';
+import type { UploadItem } from '../../upload-marks.ts';
+import { deckFootnote, uploadSentence } from '../deck-notes.ts';
 import { deckSetAsideSentences } from '../deck-reasons.ts';
 import type { Stage2PageId } from '../../../insights/pages-stage2.ts';
 import type { S2ChartVM, S2DeckPage, S2TableVM } from '../../../views/cio-stage2-vm.ts';
@@ -30,12 +31,12 @@ export const C46_IDS: Readonly<Record<Stage2PageId, string>> = { quality: 'C-46'
 export const C46_PAGE_OF: Readonly<Record<string, Stage2PageId>> = { 'C-46': 'quality', 'C-47': 'cost', 'C-48': 'debt', 'C-49': 'alternates' };
 export const C46_LAYOUT = { x: 13, w: 934, lineHeight: 10.8, partGap: 6, chartH: 170, chartRow: 13, chartLeft: 210, chartRight: 120, gap: 10 } as const;
 /** The declared sizes of one of the four slides (its shape names carry its own id). */
-export const c46Sizes = (id: string): SizeDeclaration => ({ dense: false, roles: { [`${id} text`]: 'body', [`${id} chart label`]: 'chartLabel', [`${id} chart source`]: 'footnote' } });
+export const c46Sizes = (id: string): SizeDeclaration => ({ dense: false, roles: { [`${id} text`]: 'body', [`${id} chart label`]: 'chartLabel' } });
 
 export type C46Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string; asOnText: string | null;
   /** W-74c: the scope's holdings read from an uploaded statement (the pages read the look-through, as C-44 and C-45). */
   upload?: readonly UploadItem[] };
-export type C46Result = { pages: number; tables: string[]; charts: []; drawn: string[]; footnotes: string[]; overflowNotes: string[] };
+export type C46Result = { pages: number; tables: string[]; charts: []; drawn: string[]; footnotes: string[] };
 
 /** W-232: what one of these slides prints, a stage-2 page (S2DeckPage) or a stage-3 page (views/cio-stage3-vm.ts S3DeckPage,
  * C-50 to C-53): a discussion point carries its number on the page (`n`), printed before it. */
@@ -59,8 +60,7 @@ function drawChart(slide: PptxSlide, id: string, c: S2ChartVM, box: { x: number;
   };
   label(c.title, box.x, box.y, box.w, 'left', `${id} chart label`, true);
   const top = box.y + 14;
-  const srcH = 10;
-  const bottom = box.y + box.h - srcH - 2;
+  const bottom = box.y + box.h - 2;
   const rule = (x: number, y: number, w: number, h: number): void => { slide.addShape(SHAPE.rect, { ...inchBox({ x, y, w, h }), fill: { color: colour('grey75') }, line: { type: 'none' }, objectName: `${id} chart axis` }); };
   if (c.kind === 'bars') {
     const n = c.bars.length;
@@ -94,9 +94,6 @@ function drawChart(slide: PptxSlide, id: string, c: S2ChartVM, box: { x: number;
     label(c.x, l, b + 1, r - l, 'center', `${id} chart label`);
     label(c.y, l + 4, t, 220, 'left', `${id} chart label`);
   }
-  slide.addText(xmlSafe(`${c.source}${c.leftOut ? ` Left out: ${c.leftOut}.` : ''}`), {
-    ...inchBox({ x: box.x, y: box.y + box.h - srcH, w: box.w, h: srcH }), fontFace: FONT, fontSize: typeSize('footnote'), italic: true, color: colour('textFootnote'), align: 'left', valign: 'top', margin: NO_MARGIN, objectName: `${id} chart source`,
-  });
 }
 
 export function renderC46(pptx: PptxPresentation, id: string, source: CioDeckPageLike, opts: C46Options): C46Result {
@@ -105,16 +102,13 @@ export function renderC46(pptx: PptxPresentation, id: string, source: CioDeckPag
   const { measure } = opts;
   const L = C46_LAYOUT;
   const margin = C21_LAYOUT.table.margin[3] as number;
-  const notes = [...observationLead(opts.scopeLabel, opts.asOnText), ...deckSetAsideSentences(page.setAside)];
-  // W-74c, as C-45: the line of an uploaded statement whenever the scope has such a holding (DEFAULT AWAITING THE OWNER)
-  const levels = uploadLevels(opts.upload && opts.upload.length > 0 ? uploadPageDetails('observations', opts.upload) : []);
-  let foot = placeLevel(notes, [], levels[0]!, [], measure, MAX_NOTE_BOX);
-  for (const next of levels.slice(1)) {
-    if (noteBoxHeight(foot.box, measure) <= MAX_NOTE_BOX + 1e-9) break;
-    foot = placeLevel(notes, [], next, [], measure, MAX_NOTE_BOX);
-  }
-  const reserve = noteBoxHeight(foot.box, measure);
-  const bottom = FLOW_LAYOUT.bottom - reserve;
+  // CR-0041: one footnote of two lines at most, the chart's source in it on the slide that draws the chart, its date
+  // only when it is not the portfolio's
+  const footOf = (chart: S2ChartVM | null): string => deckFootnote([
+    ...observationLead(opts.scopeLabel, opts.asOnText), ...(chart ? [opts.asOnText ? chart.source.replace(` Data as on ${opts.asOnText}.`, () => '') : chart.source, chart.leftOut ? `Left out: ${chart.leftOut}.` : null] : []),
+    ...deckSetAsideSentences(page.setAside), uploadSentence(opts.upload ?? [], ['holding', 'holdings']),
+  ], measure).text;
+  const bottom = FLOW_LAYOUT.bottom;
   // the sentences: one text box, a part's heading in bold before its items
   type Run = { text: string; options: { bold?: boolean; italic?: boolean; breakLine: boolean; paraSpaceBefore?: number } };
   const runs: Run[] = page.sections.flatMap((s, si): Run[] => [
@@ -154,18 +148,11 @@ export function renderC46(pptx: PptxPresentation, id: string, source: CioDeckPag
   const pages = blocks.length > 0 ? flowBlocks(blocks, col(firstTop), col(FLOW_LAYOUT.top), L.gap) : [[]];
   const m = C21_LAYOUT.table.margin;
   const base = { valign: 'middle' as const, border: tableBorders(), margin: [m[0], m[1], m[2], m[3]] as [number, number, number, number] };
-  const out: C46Result = { pages: pages.length, tables: [], charts: [], drawn: [], footnotes: [], overflowNotes: [] };
+  const out: C46Result = { pages: pages.length, tables: [], charts: [], drawn: [], footnotes: [] };
   pages.forEach((pieces, p) => {
-    const slide = chromeSlide(pptx, { title: page.title, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
-    addOverflow(slide, foot.overflow, out.overflowNotes);
-    out.footnotes.push(foot.text);
-    if (foot.box.length > 0) {
-      const h = reserve - C21_LAYOUT.noteBoxGap;
-      slide.addText(foot.box.join(' '), {
-        ...inchBox({ x: CHROME.footnote.x, y: FLOW_LAYOUT.bottom - h, w: CHROME.footnote.w, h }), fontFace: FONT, fontSize: typeSize('footnote'), italic: true,
-        color: colour('textFootnote'), align: 'left', valign: 'bottom', margin: NO_MARGIN, objectName: `${id} notes`,
-      });
-    }
+    const footnote = footOf(p === 0 ? chart : null);
+    const slide = chromeSlide(pptx, { title: page.title, page: p + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote });
+    out.footnotes.push(footnote);
     if (p === 0) {
       if (textH > 0) {
         slide.addText(runs, {

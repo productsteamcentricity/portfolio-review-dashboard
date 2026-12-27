@@ -21,9 +21,9 @@ export const EDIT_HINT = 'Type a ratio in any ER cell to override it. Double-cli
 export const NO_RATIO = 'NA';
 /** How a cost is worked, on the screen and the slide. */
 export const COST_BASIS = 'each at the plan it is held in';
-/** The cost is an average over the value that has a ratio; said only when some value has none. */
-export const coverageSentence = (r: Pick<CostResult, 'covCmv' | 'totalCmv'>): string | null => (r.covCmv < r.totalCmv - 1e-9
-  ? `The cost is the average over the ${pct(r.covCmv / r.totalCmv, 1)} of the value that has a ratio.` : null);
+/** Both cost figures cover only the value that has a ratio (CR-0041); said only when some value has none and some has one. */
+export const coverageSentence = (r: Pick<CostResult, 'covCmv' | 'totalCmv'>): string | null => (r.covCmv > 0 && r.covCmv < r.totalCmv - 1e-9
+  ? `The weighted cost and the annual cost cover only the ${pct(r.covCmv / r.totalCmv, 1)} of the value that has a ratio.` : null);
 
 const bps = (er: number, d: number): string => (er * 10000).toFixed(d);
 const pct = (x: number, d: number): string => `${(x * 100).toFixed(d)}%`;

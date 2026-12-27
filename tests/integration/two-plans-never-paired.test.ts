@@ -132,11 +132,11 @@ describe('W-108d two plans of one scheme are never a PERF-07 pair, through the s
     assert.ok(!flat(r.deck).includes(SELF) && !flat(r.deck).includes(`${AF} and ${BF} ${LAG}`));
   });
 
-  test('P9: the benchmark below both plans: the withheld pair is gone, the snapshot says no fund-quality finding', async () => {
+  test('P9: the benchmark below both plans: the withheld pair is gone, and no slide speaks of a test that found nothing (CR-0041)', async () => {
     const r = await run([af(AF, 3e7), af(AFD, 1e7)], { ...M, tri: 1.6 }, 'family');
     assert.deepEqual(r.scopes.map((s) => s.perf07), ['silent', 'silent']);
     assert.ok(!flat(r.deck).includes('a finding fired; its text is not in this deck'));
-    assert.ok(flat(r.deck).includes('Fund quality: no finding on the data supplied.'));
+    assert.ok(!flat(r.deck).includes('Fund quality: '));
   });
 
   test('X1 and X3: a fund beside ANOTHER scheme\'s Direct plan stays a pair (D153 (2)); X1\'s own Direct plan drops out', async () => {

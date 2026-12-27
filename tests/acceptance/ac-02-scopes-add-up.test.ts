@@ -191,7 +191,9 @@ const footnote = (s: SlideInventory['slides'][number]): string => s.shapes.find(
 /** The slides (by title, page numbers dropped) whose footnote has no scope word in a family deck. */
 /** CR-0038: the allocation and analytics slides whose footnote no longer names the scope. */
 const NO_SCOPE_WORD = /^(ASSET ALLOCATION: |AMC ALLOCATION|EQUITY ANALYTICS|DEBT ANALYTICS|OVERLAP MATRIX|MUTUAL FUND ANALYSIS: EQUITY PORTFOLIO OVERVIEW)/;
-const FAMILY_ONLY = ['PORTFOLIO HOLDINGS', 'MUTUAL FUND ANALYSIS: EQUITY FUNDS', 'PERFORMANCE SHEET', 'ASSET ALLOCATION', 'CLIENT ALLOCATION', 'CONTRIBUTORS AND LAGGARDS', 'DISTRIBUTOR ALLOCATION', 'PORTFOLIO COST ANALYSIS', 'IPS PROFILE COMPLIANCE: BALANCED']; // W-187: HOLDINGS (the family deck's holdings pages name each client in the section label, not the family); W-175: C-25, the family only; W-180: C-12, the family only
+const FAMILY_ONLY = ['PORTFOLIO HOLDINGS', 'MUTUAL FUND ANALYSIS: EQUITY FUNDS', 'PERFORMANCE SHEET', 'ASSET ALLOCATION', 'CLIENT ALLOCATION', 'CONTRIBUTORS AND LAGGARDS', 'DISTRIBUTOR ALLOCATION', 'PORTFOLIO COST ANALYSIS', 'IPS PROFILE COMPLIANCE: BALANCED',
+  // CR-0041: the commentary slides say nothing of the scope in a family deck; at a client or an adviser they name it
+  'OBSERVATIONS', 'PORTFOLIO OBSERVATIONS', 'REVIEW SNAPSHOT', 'SWOT']; // W-187: HOLDINGS (the family deck's holdings pages name each client in the section label, not the family); W-175: C-25, the family only; W-180: C-12, the family only
 
 for (const def of [F1, F2, F3]) {
   describe(`AC-02 ${def.id}`, () => {

@@ -124,6 +124,7 @@ import type { Stage3Input } from '../insights/stage3/run.ts';
 import { mfAnalysis } from '../engine/mf-analysis.ts';
 import { scopeHoldingsOf } from '../views/observations-vm.ts';
 // CR-0020 (W-202): the two CIO pages (the shared insight engine through views/cio-pages-vm.ts)
+import { capped, wordedRun } from '../commentary/page1.ts'; // CR-0041: the words of page 1
 import { cioRunOf, NO_CIO, type CioRefs, type CioRun, type CioState } from '../views/cio-pages-vm.ts';
 import type { PeerTables } from '../insights/stage2-adapter.ts';
 import type { ReadingInput } from '../insights/next-adapter.ts';
@@ -364,6 +365,19 @@ export function cioRunOfState(s: AppState, refs: CioRefs = pageCioRefs(), peek =
     irrReturns: s.irr.returns, ipsProfile: s.ipsProfile, ipsOverrides: s.ipsAdjust.overrides, readings: s.cioReadings ?? null, refs, cost: s.cost,
   }, peek) ?? null;
 }
+
+/** CR-0041: that run with page 1 in the commentary's words, for the screen, the workbook and the deck alike. */
+export function cioWordedRunOfState(s: AppState, refs: CioRefs = pageCioRefs(), peek = false): CioRun | null {
+  const r = cioRunOfState(s, refs, peek);
+  return r && wordedRun(r, s.performance, { analyst: s.aiAnalyst ?? null, scenario: s.scenario.plan });
+}
+
+/** CR-0041: the analyst's state of the CIO pages with the default ticks of page 1 held to the slide's number of bullets
+ * (commentary/page1.ts capped); his own ticks stand. */
+export function cioShownStateOf(s: AppState, run: CioRun | null = cioWordedRunOfState(s)): CioState {
+  return capped(run, cioStateOf(s));
+}
+
 /** W-211 (D257): the four supporting CIO pages of the state's scope (views/cio-stage2-vm.ts), on the same run as pages 1 and 2,
  * with the section 5 MF Analysis of the scope's holdings, the tax lots of the IRR file and the cost section's choice; null
  * without a review; with `peek`, undefined while they are not made yet. */
@@ -580,9 +594,10 @@ export type DeckDownload = { kind: 'full' } | { kind: 'picked' } | { kind: 'sect
  * run when none is made yet (a deck being built, the open picker); 'peek' (the default) takes it only when already made. */
 export function deckInputsOf(s: AppState, cio: 'peek' | 'compute' = 'peek'): DeckInputs | null {
   if (!s.review || !s.vm) return null;
+  const run = cioWordedRunOfState(s, pageCioRefs(), cio === 'peek');
   // A33: section 4's overlap choice and the MF Monitor's date, for the C-17 and C-16 slides of the same scope.
   // A35: section 3's edits, the look-through's error and the page's index proxies, so the observation slides run as section 3 does.
-  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, irrReturns: s.irr.returns, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), tax: taxOfDeck(s), ipsProfile: s.ipsProfile, ipsOverrides: s.ipsAdjust.overrides, deckNames: s.deckNames, mfa: mfaSources(mfaAsOn(s.review)), cio: { state: cioStateOf(s), run: cioRunOfState(s, pageCioRefs(), cio === 'peek'), stage2: cioStage2OfState(s, pageCioRefs(), cio === 'peek'), stage3: cioStage3OfState(s, pageCioRefs(), cio === 'peek') } };
+  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, irrReturns: s.irr.returns, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), tax: taxOfDeck(s), ipsProfile: s.ipsProfile, ipsOverrides: s.ipsAdjust.overrides, deckNames: s.deckNames, mfa: mfaSources(mfaAsOn(s.review)), cio: { state: cioShownStateOf(s, run), run, stage2: cioStage2OfState(s, pageCioRefs(), cio === 'peek'), stage3: cioStage3OfState(s, pageCioRefs(), cio === 'peek') } };
 }
 
 /** W-176: section 7's view-model at the review's one scope (state.scopeKey), for the tab and the slides C-34 to C-38 alike, so
@@ -935,7 +950,7 @@ function fileSourceOf<K extends 'pptx' | 'xlsx'>(s: AppState, kind: K, packSha: 
     review, vm: s.vm, returns: s.irr.vm, performance: s.performance, irrReturns: s.irr.returns, lookthrough: lookthroughExportOf(s),
     observations: inputs ? workbookObservationsOf(inputs) : null,
     // CR-0020 (W-205 round 3): the two CIO pages from the run the screen and the deck read, with the analyst's edits and ticks
-    cioPages: inputs ? { scopeLabel: deckScopeOf({ ...inputs }).label, run: cioRunOfState(s), state: cioStateOf(s), stage2: cioStage2OfState(s) ?? null, stage3: cioStage3OfState(s) ?? null } : null, // W-211: stage2; W-232: stage3
+    cioPages: inputs ? { scopeLabel: deckScopeOf({ ...inputs }).label, run: cioWordedRunOfState(s), state: cioShownStateOf(s), stage2: cioStage2OfState(s) ?? null, stage3: cioStage3OfState(s) ?? null } : null, // W-211: stage2; W-232: stage3
     uploads: uploadsInUseOf(s, packSha), mode: s.observations.mode,
     scopeKey: s.scopeKey, overlap: s.overlap,
     scope: workbookScopeOf(deckScopeOf({ review: s.review, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey })),

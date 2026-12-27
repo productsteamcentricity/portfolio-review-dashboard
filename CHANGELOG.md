@@ -13,6 +13,20 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   Score gives it no verdict. The MF Analysis names such a fund of funds as one.
 - `index.html`: MD5 `E8FC6A260232250D44A2FD5207D51FD9` (main) → `99F5ECB66D52EB37AF73B8196537E4B4` (15,943,424 → 15,949,456 bytes). Record: [CR-0044](docs/change-requests/CR-0044-index-fof-and-score.md).
 
+### Changed (W-266, CR-0041, new dashboard only; in review)
+- **The commentary reads as an adviser's:** Portfolio Observations is one text box of six to eight observations, each with its figure, what
+  we would do and the slide that shows it; the Review Snapshot is one text box of labelled lines. The insight lines of the allocation,
+  fund-house, equity and overlap slides are reworded. The screen and the workbook print the same observations.
+- **A sentence is printed only from computed figures:** one with a number that is not among them is refused (`app/src/commentary`).
+- An item the rules cannot word is not put on the slide by itself; the analyst may tick it on the page.
+- **A share is stated once:** the Review Snapshot has the plain shares; the observations and the insight lines say what they mean. New money
+  is suggested only for a named fund that nothing else in the deck speaks against. Fund Quality and Risk prints its shares at two decimals
+  and its gaps as the Performance slide has them.
+- The AI Analyst's plan made without the MF Screener pack says that it is provisional, on the slide, the screen and the workbook.
+- One wording for dates, a date said once a footnote; no "Family." or "Reading" label, no differences in points on the commentary slides.
+- The cost note says that the weighted cost and the annual cost both cover only the part of the value that has a ratio.
+- No figure changes; the current dashboard does not change. Record: [CR-0041](docs/change-requests/CR-0041-deck-commentary.md).
+
 ### Changed (W-264, CR-0040, both dashboards; in review)
 - **The credit ratings hold credit ratings only:** derivatives, ADR/GDR, rights, fund units, REIT and InvIT units, deposits, gold and silver
   stand in "Non-credit items", by the house rating map, in the rating tables and slides, the workbook and the IPS rating rows (KI-129).

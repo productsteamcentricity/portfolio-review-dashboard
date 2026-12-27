@@ -49,8 +49,8 @@ const OPTS = { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 
 // the workbooks and the view-models; before and after were compared line by line on six seeded books, not part by part here.
 const PINS: Readonly<Record<string, string>> = {
   // CR-0040: re-pinned from the printed value; the slide's stocks count one company's partly paid shares with its stock, and its issuers follow the rating map
-  lookthrough: '693869be78dac3fb86549105dbaead2e9945ac0fafe906e8f4df87a69989a72b',
-  liquidity: 'e45c9f2743d65e4c36e827eb258b35d1cb1309fdaf842bff097c2ae79efea622',
+  lookthrough: '7fc2fdbbf3c08ea1dc8114efb545614988a17dd3338601c420f9d1d33045760a',
+  liquidity: '324b112e85c03a0774dfc3629a96bc99cdb89a77455aef331d774013de5b81c8',
   points: '638ffffd97f2aa46864dbd9d569e240be91ca823af594eaf12685415e6615161',
   // CR-0044: re-pinned from the printed value; the page reads this book's three funds of funds that hold index funds or ETFs as index funds are read
   methodology: '1caf3b199f098ce8110ecf0420e5551a138e3881b211ae0c8ebcba896e81486c',
@@ -91,7 +91,7 @@ describe('C-50 to C-53 on sweep-1, every line ticked', () => {
         for (const g of got) assert.equal(g.rows[0]!.cells.length, t.visible);
         assert.equal(got.reduce((n, g) => n + g.rows.length - 1, 0), t.rows.length, `${t.id}: every row, nothing cut`);
       }
-      if (page.charts.length > 0) assert.ok(inv.slides[0]!.shapes.some((o) => o.name === `${id} chart bar`) && inv.slides[0]!.shapes.some((o) => o.name === `${id} chart source`));
+      if (page.charts.length > 0) assert.ok(inv.slides[0]!.shapes.some((o) => o.name === `${id} chart bar`) && inv.slides[0]!.shapes.find((o) => o.name === 'chrome footnote')!.text.includes(page.charts[0]!.source.split(' Data as on ')[0]!), 'CR-0041: the chart\'s source is in the footnote');
       for (const s of inv.slides) {
         assertContentArea(s); assertLint(s); assert.doesNotMatch(s.xml, /<p:pic\b/);
         for (const o of s.shapes.filter((x) => x.name === `${id} text`)) for (const r of o.runs) assert.ok(r.size === null || r.size === typeSize('body'));

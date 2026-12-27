@@ -41,7 +41,7 @@ export type C18Result = { pages: number; overflowNotes: string[]; figures: C18Fi
 /** The view-model's sentences this slide needs: what the table lists and its date. The risk ratios and the rolling returns it also
  * dates are on other slides. */
 export function c18Sentences(notes: readonly string[]): string[] {
-  return notes.map((s) => s.replace(/^\*/, () => '').replace(/ Risk ratios as on .*$/, () => '')).filter((s) => !/risk ratios?|rolling/i.test(s));
+  return notes.map((s) => s.replace(/^\*/, () => '').replace(/(^|\. )As on (?=\d)/, (_m, a: string) => `${a}Portfolio as on `).replace(/ Risk ratios as on .*$/, () => '')).filter((s) => !/risk ratios?|rolling/i.test(s));
 }
 
 /** CR-0042: an amount whose unit the column's header already names ("(\u20b9 Lakh)"). */

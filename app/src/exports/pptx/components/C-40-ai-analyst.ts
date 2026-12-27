@@ -21,7 +21,7 @@ import { slideProse } from '../prose.ts';
 import { plainText } from '../../../views/format.ts';
 import { addOverflow, fitFootnote, headerCell, tableBorders, C21_LAYOUT } from './C-21-holdings-sheet.ts';
 import { renderWide, type WideCell, type WideRow } from './C-27-rebalancing.ts';
-import { AIA, aiaActing, aiaBoxes, aiaKpis } from '../../../views/ai-analyst-vm.ts';
+import { AIA, aiaActing, aiaBoxes, aiaKpis, PROVISIONAL_PLAN } from '../../../views/ai-analyst-vm.ts';
 import { formatAmount, formatAmountPlain } from '../../../engine/ai-analyst/text.ts';
 import { unitName } from '../../../views/format.ts';
 
@@ -82,13 +82,16 @@ const cellOf = (c: WideCell): PptxTableCell => ({
 const T = C21_LAYOUT.table;
 const ROW_H = 21;
 
+/** The label under the title; it says so when the plan was made without the MF Screener pack (CR-0041). */
+const labelOf = (label: string, P: Pick<AiaResult, 'packLoaded'>): string => (P.packLoaded ? label : `${label}. ${PROVISIONAL_PLAN}`);
+
 function renderSummary(pptx: PptxPresentation, P: AiaResult, unit: DisplayUnit, ctx: { logo: Parameters<ContentRenderer>[2]['logo']; previewMarker: string | null }, measure: Measure, notes: string[]): void {
   const s = c40Summary(P, unit);
   const draft = slideProse(c40Draft(P));
   const f = fitFootnote([draft, `Amounts in ${unitName(unit)}.`], measure, [draft]);
   const slide = chromeSlide(pptx, { title: `${C40_TITLE} — Rebalancing Plan`, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: f.text });
   addOverflow(slide, f.overflow, notes);
-  sectionLabel(slide, 13, 76, 900, { text: 'Executive summary (draft)', name: `${C40_ID} section label` });
+  sectionLabel(slide, 13, 76, 900, { text: labelOf('Executive summary (draft)', P), name: `${C40_ID} section label` });
   s.kpis.forEach((k, i) => kpiTile(slide, 13 + i * 164, 101.5, { display: { text: k.value, marker: null, footnoteStatus: null, negative: false }, label: k.label, name: `${C40_ID} kpi ${i + 1}` }));
   const table = (t: SummaryTable, x: number, name: string): void => {
     const rows = [t.heads.map((h) => headerCell(xmlSafe(h))), ...t.rows.map((r) => r.map(cellOf))];
@@ -189,8 +192,8 @@ export function c40Renderer(P: AiaResult, unit: DisplayUnit, measure: Measure): 
     const base = { logo: ctx.logo, measure, previewMarker: ctx.previewMarker };
     const pairs = c40PairRows(P, unit);
     if (pairs.length) {
-      pages += renderWide(pptx, { ...base, id: C40_ID, title: `${C40_TITLE} — Rebalancing`, label: 'Funds to be rebalanced, and the rebalancing opportunity (draft)', heads: C40_PAIR_HEADS, colW: C40_PAIR_COLW, rows: pairs, lead: c40PairLead(unit), general: c40PairGeneral(P) }).pages;
-      pages += renderWide(pptx, { ...base, id: C40_ID, title: `${C40_TITLE} — Analyst Rationale`, label: 'Why each holding is acted on (draft)', heads: C40_RATIONALE_HEADS, colW: C40_RATIONALE_COLW, rows: c40RationaleRows(P, unit),
+      pages += renderWide(pptx, { ...base, id: C40_ID, title: `${C40_TITLE} — Rebalancing`, label: labelOf('Funds to be rebalanced, and the rebalancing opportunity (draft)', P), heads: C40_PAIR_HEADS, colW: C40_PAIR_COLW, rows: pairs, lead: c40PairLead(unit), general: c40PairGeneral(P) }).pages;
+      pages += renderWide(pptx, { ...base, id: C40_ID, title: `${C40_TITLE} — Analyst Rationale`, label: labelOf('Why each holding is acted on (draft)', P), heads: C40_RATIONALE_HEADS, colW: C40_RATIONALE_COLW, rows: c40RationaleRows(P, unit),
         lead: ['*Each sentence is composed from the evidence of the holding; a clause with no supporting number is not written. Expected effects are computed from this plan, not asserted.', C40_DRAFT], general: [] }).pages;
     }
     if (P.notAssessed.length) {
