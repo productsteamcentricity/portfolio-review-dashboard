@@ -5,6 +5,7 @@
 // copied by hand; the script is read from index.html and one line is added in memory, before its last line, that hands the
 // page's own functions to the test. Test code only: synthetic books.
 
+import { clearTimeout as clearOwnTimer, setTimeout as ownTimer } from 'node:timers';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -143,12 +144,13 @@ export async function runLive(b: BookInput): Promise<LiveRun> {
     const out = XLSX.write(E.buildXLSX(model, XLSX), { type: 'array', bookType: 'xlsx', cellStyles: true });
     return { deck, book: new Uint8Array(out), model, html: { ...html }, errors };
   } finally {
-    // a timer of the page that sets itself again for ever would hold the run without a word: it ends after 30 s, by name
+    // a timer of the page that sets itself again for ever would hold the run without a word: it ends after 30 s, by name.
+    // The cap is this harness's timer, not the page's: it goes past the global setTimeout, which a test may be watching
     let endless = false;
     if (waiting.size > 0) {
       await new Promise<void>((done) => {
-        const cap = keep.setTimeout.call(g, () => { endless = true; for (const t of waiting) keep.clearTimeout.call(g, t); waiting.clear(); done(); }, cap30(b));
-        quiet = () => { keep.clearTimeout.call(g, cap); done(); };
+        const cap = ownTimer(() => { endless = true; for (const t of waiting) keep.clearTimeout.call(g, t); waiting.clear(); done(); }, cap30(b));
+        quiet = () => { clearOwnTimer(cap); done(); };
       });
     }
     g.setTimeout = keep.setTimeout; g.clearTimeout = keep.clearTimeout;
