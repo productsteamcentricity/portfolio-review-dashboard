@@ -69,10 +69,17 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // D315: re-pinned again, C-45's footnote alone.
 // CR-0039, merge of main c2a2d665 (CR-0036): re-pinned from the printed values; the figures are CR-0036's, the table slides keep their
 // layout and every other slide is main's, compared slide by slide.
-const MAIN_DECKS = 'b38295d46001e5e3aa45dba519a6e8870723a3c17d2ae93f34896432349be2de';
+// CR-0042 (W-265, layout faults seen in PowerPoint): re-pinned from the printed values. The decks move by the slides C-08 to C-11 and C-15
+// to C-18 (layout and words) and, where every slide is ticked, by the second title page C-02, now in no deck; the workbooks by the Audit
+// Log line that carries the deck's size, digest and slides. Compared part by part with main feb5b168 on the deck-scan families and the
+// two-families fixture: every other slide is equal once its number is set aside; no figure and no section 4 (vm) digest moves.
+// Round 2 of CR-0042 moves them again by the footnote of C-11 and the colours of C-16's chart alone (compared part by part with round 1).
+// CR-0042, merge of main 2a0e2939 (CR-0036, CR-0039): re-pinned from the printed values; every slide but C-08 to C-11 and C-15 to C-18 is main's,
+// compared part by part on the deck-scan families; the figures are main's and no section 4 (vm) digest moves.
+const MAIN_DECKS = '69e36cea6780600ca6df505308a07e40f43efd2c9f456cd0d108d843f2a4ce8c';
 const MAIN_TWO = [
-  'pptx ec22dde7f4aae1a5f598795b7e0d819b0a45952bc2856c5f49079abfb9215b2c xlsx 60c91edbd74226e858c22a5eeb1d23820434c90698bc44f60cf78a2209e4c840',
-  'pptx 5a2817560b776110686de9c2ed49710c5c55a5fa8707d50abe4c3378f44a1cc9 xlsx 3950344ec8279d2ef00859a495d814828013fc9b1028a2a4b747b125cfe0e8df',
+  'pptx e76b7329a148b27c52eb1afa20453aa37496b3d850dc129aae0c7c5e4e4c22c2 xlsx d9b9e6417785c5a340302f6ba0fd639cdea8f7e269c7cb3160729b5a84c596e6',
+  'pptx 2562b7078ee0f5e20161edb4c83fb45743bb2b8ce095f024d9178dd75dafedb2 xlsx ac4d60ac4c2f24f021a64a0e74598e3f8a3e965b06a66ca9524045fd4107c256',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */

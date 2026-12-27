@@ -48,6 +48,25 @@ function figuresByKey(vm: OverviewVM): Map<string, Figure> {
 const FIXTURES = ['syn-standard', 'syn-lakh', 'syn-blank-invested', 'syn-na-cmv', 'syn-all-classes', 'syn-money-columns', 'syn-single-entity', 'syn-zero-cmv',
   'syn-dash-labels', 'syn-case-variants', 'family-a', 'family-a-dash-labels', 'syn-big-return', 'syn-six-classes'];
 
+/** CR-0042: where a part of the chart is too thin for its label, the cell of an asset class prints its share after the amount, in
+ *  brackets: the amount is what the screen and the sheet share, and the share is asserted here against the chart's own rule. */
+const amountOf = (t: string | null, f: Figure, vm: OverviewVM): string | null => {
+  const m = /^(.*\S) \((<?\d+\.\d\d%)\)$/.exec(t ?? '');
+  if (!m) return t;
+  for (const x of [vm.matrices.client, vm.matrices.distributor]) for (const r of x.rows) {
+    const c = r.cells.indexOf(f);
+    if (c < 0) continue;
+    const all = x.rows.filter((y) => y.kind === 'asset').map((y) => y.cells[c]!.value);
+    const sum = all.reduce((n, v) => n + (v.kind === 'value' ? v.v : 0), 0);
+    assert.equal(r.kind, 'asset', f.key);
+    assert.ok(f.value.kind === 'value');
+    const pct = (f.value.v / sum) * 100;
+    assert.ok(m[2] === '<0.01%' ? pct < 0.005 : Math.abs(pct - Number(m[2]!.slice(0, -1))) <= 0.00501, `${f.key}: ${t} is ${pct}`);
+    return m[1]!;
+  }
+  return assert.fail(`${f.key}: a share in brackets outside the allocation tables: ${t}`);
+};
+
 for (const id of FIXTURES) {
   describe(id, () => {
     const w = nodeWiring();
@@ -82,8 +101,8 @@ for (const id of FIXTURES) {
         assert.ok(r.figures.length > 0);
         for (const loc of r.figures) {
           assert.ok(loc.key.startsWith('clients.'), loc.key);
-          const t = textAt(c09.slides[loc.page - 1]!, loc.cell);
           const f = figures.get(loc.key)!;
+          const t = amountOf(textAt(c09.slides[loc.page - 1]!, loc.cell), f, vm);
           assert.equal(t, holdingText(f), `C-09 ${loc.key} page ${loc.page}`);
           slideText.set(loc.key, t);
           if (sheetCell.has(loc.key)) c09Joined += 1;
@@ -100,8 +119,8 @@ for (const id of FIXTURES) {
         assert.ok(r.figures.length > 0);
         for (const loc of r.figures) {
           assert.ok(loc.key.startsWith('distributors.'), loc.key);
-          const t = textAt(c10.slides[loc.page - 1]!, loc.cell);
           const f = figures.get(loc.key)!;
+          const t = amountOf(textAt(c10.slides[loc.page - 1]!, loc.cell), f, vm);
           assert.equal(t, holdingText(f), `C-10 ${loc.key} page ${loc.page}`);
           slideText.set(loc.key, t);
           if (sheetCell.has(loc.key)) c10Joined += 1;

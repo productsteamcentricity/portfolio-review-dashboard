@@ -12,6 +12,7 @@ import { selectOverlap } from '../../../app/src/engine/overlap.ts';
 import { buildOverlapVM } from '../../../app/src/views/overlap.ts';
 import type { OverlapCellVM, OverlapVM } from '../../../app/src/views/overlap-vm.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
+import { colour, contrastRatio } from '../../../app/src/exports/pptx/chrome.ts';
 import { C17_BANDS, C17_DARK, C17_DIAGONAL, C17_LEGEND, c17Capacity, c17Fill, c17Grid, c17Included, c17Renderer, renderC17 } from '../../../app/src/exports/pptx/components/C-17-overlap-matrix.ts';
 import type { Slide } from '../../helpers/slide-inventory.ts';
 import { assertContentArea, assertLint, deckOf, MARKER } from './sheet-deck.ts';
@@ -49,6 +50,24 @@ describe('C-17 overlap matrix', () => {
     assert.equal(c17Fill(pctCell(14.996)), C17_BANDS[1].fill);
     assert.equal(c17Fill({ kind: 'self', figure: null }), C17_DIAGONAL);
     assert.equal(c17Fill({ kind: 'pair', figure: { ...pctCell(1).figure!, value: { kind: 'missing', status: 'not available', reason: 'x' } as never } }), null);
+  });
+
+  test('CR-0042: the diagonal is a grey, outside the scale; the bands get darker by a visible step, and the legend shows the same fills', () => {
+    const rgb = (h: string): number[] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    assert.equal(new Set(rgb(C17_DIAGONAL)).size, 1, 'a neutral grey');
+    const fills = C17_BANDS.map((b) => b.fill);
+    for (const f of fills) assert.ok(new Set(rgb(f)).size > 1, 'no band is grey');
+    fills.slice(1).forEach((f, i) => assert.ok(contrastRatio(fills[i]!, f) >= 1.3, `${fills[i]} to ${f}: ${contrastRatio(fills[i]!, f)}`));
+    assert.ok(contrastRatio(fills[2]!, fills[3]!) >= 1.8, 'the two top bands');
+    for (const f of [...fills, C17_DIAGONAL]) assert.ok(Math.max(contrastRatio(f, colour('textBody')), contrastRatio(f, colour('white'))) >= 4.5, `a figure reads on ${f}`);
+    assert.deepEqual(C17_LEGEND.map((l) => l.fill), [...fills, C17_DIAGONAL]);
+  });
+
+  test('CR-0042: "100.00%" keeps air in its cell, and the names are whole, where a size up to two points smaller gives both', () => {
+    const names = Array.from({ length: 12 }, (_x, i) => `${i + 1}. A Made Up Large Cap Fund-Reg(G)`);
+    const g = c17Grid(12, names, cambria)!;
+    assert.ok(g.percent && g.colW - cambria.width('100.00%', g.size, false) >= 6.9, `${g.colW} at ${g.size}`);
+    for (const n of names) assert.ok(cambria.width(n, g.size, false) <= g.nameW - 11, n);
   });
 
   test('A and B: 20.00% with the 15 to 35 fill; numbered funds and columns; the legend once, above; every cell bordered; the dark panel', async () => {

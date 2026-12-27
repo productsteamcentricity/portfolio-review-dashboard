@@ -33,7 +33,7 @@ const FOOTNOTE_BAND = { top: 496.8, bottom: 520.56 };
 const EDGE = 0.5;
 
 /** Slides whose declared artwork may cross the slide's edge: the cover, the title, the dividers and the closing slide. */
-const ARTWORK_SLIDES: ReadonlySet<string> = new Set(['C-01', 'C-02', 'C-03', 'C-06']);
+const ARTWORK_SLIDES: ReadonlySet<string> = new Set(['C-01', 'C-03', 'C-06']);
 const isArtwork = (component: string, s: Shape): boolean => ARTWORK_SLIDES.has(component) && s.kind !== 'table' && s.kind !== 'chart' && s.text.trim() === '';
 
 /** Wording that is for the analyst or the program, never for a client: a name for the finding and its pattern. */

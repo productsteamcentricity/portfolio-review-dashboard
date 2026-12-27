@@ -15,7 +15,10 @@ import { STATUS } from '../../../app/src/model/status.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { foldNoteText, TOP_LINES } from '../../../app/src/exports/pptx/components/C-15-analytics-equity.ts';
 import { c16Included, c16Renderer, renderC16, topIssuers } from '../../../app/src/exports/pptx/components/C-16-analytics-debt.ts';
-import type { Slide } from '../../helpers/slide-inventory.ts';
+import { colour } from '../../../app/src/exports/pptx/chrome.ts';
+import { deckPct } from '../../../app/src/exports/pptx/deck-format.ts';
+import { CHART_OTHERS } from '../../../app/src/exports/pptx/native-objects.ts';
+import { chartDetail, type Slide } from '../../helpers/slide-inventory.ts';
 import { assertContentArea, assertLint, deckOf, MARKER } from './sheet-deck.ts';
 
 const { scope, opts } = debtScope([LAMBDA, IOTA]);
@@ -29,6 +32,23 @@ const withIssuers = (amounts: Array<{ key: string; label: string; cr: number }>)
   dimension: 'issuer', basis: 'debt-exposure', exposure: 1, amounts, rule: { kind: 'under', thresholdPct: DEBT_OTHERS_THRESHOLD_PCT },
   foldedLabel: underLabel('issuers', DEBT_OTHERS_THRESHOLD_PCT), restLabel: 'Not listed', prov: { sources: [], method: 'test' },
 }) } }, { ...opts, mfAsOn: MF_DATE });
+
+/** The labels beside a doughnut's ring, by hand from the chart's XML: a label's own place is the middle of its slice, half way through the ring; the offset is a share of the chart. */
+function ringLabels(c: Slide['charts'][number], frame: { w: number; h: number }): Array<{ name: string; share: number; text: string; left: number; right: number; of: number; y: number; h: number }> {
+  const plot = /<c:plotArea>[\s\S]*?<\/c:layout>/.exec(c.xml)![0];
+  const num = (tag: string): number => Number(new RegExp(`<c:${tag}\\s+val="([^"]+)"`).exec(plot)![1]);
+  const [cx, cy, r] = [(num('x') + num('w') / 2) * frame.w, (num('y') + num('h') / 2) * frame.h, (num('w') * frame.w) / 2];
+  const start = Number(/<c:firstSliceAng val="(\d+)"/.exec(c.xml)![1]);
+  const labels = chartDetail(c.xml).series[0]?.labels ?? c.labels;
+  return [...c.xml.matchAll(/<c:dLbl><c:idx val="(\d+)"\/><c:layout><c:manualLayout><c:x val="([-\d.]+)"\/><c:y val="([-\d.]+)"\/>/g)].map((m) => {
+    const i = Number(m[1]), share = c.values[i] as number, text = c.labels[i]?.text ?? labels[i]!.text!;
+    const before = c.values.slice(0, i).reduce((a: number, v) => a + (v as number), 0) + share / 2;
+    const turn = ((start + before * 3.6) * Math.PI) / 180;
+    const at = cx + r * 0.775 * Math.sin(turn) + Number(m[2]) * frame.w;
+    const w = cambria.width(text, 10, false);
+    return { name: c.categories[i]!, share, text, left: at - w / 2, right: at + w / 2, of: frame.w, y: cy - r * 0.775 * Math.cos(turn) + Number(m[3]) * frame.h, h: frame.h };
+  });
+}
 
 describe('C-16 debt analytics', () => {
   test('W-62b follow-up 3: fold notes read with right plurals: "209 companies", "1 issuer"', () => {
@@ -125,6 +145,37 @@ describe('C-16 debt analytics', () => {
     const r0 = vm.ratings.rows[0]!;
     const c = (await draw({ ...vm, ratings: { ...vm.ratings, rows: [r0, { ...r0, key: 'lt.debt.ratings.fold', kind: 'folded', label: underLabel('ratings', DEBT_OTHERS_THRESHOLD_PCT), pct: { ...r0.pct, key: 'lt.debt.ratings.fold.pct' } }] } })).inv.slides[0]!.charts[0]!;
     assert.deepEqual(c.categories, [r0.label, 'Other ratings (each under 2%)']);
+  });
+
+  // CR-0042: thirteen ratings, two of them gathered, the ones under 12% together 62% of the debt; amounts made up
+  const MANY: Array<[string, number]> = [['AAA', 38], ['A1+', 11.7], ['SOV', 11.1], ['AA', 10.6], ['AA+', 9.4], ['AA-', 6.3], ['Cash & Equivalent', 3.2], ['Mutual Fund Units', 2.6], ['REITs & InvITs', 2.3], ['A+', 2.1], ['Unrated', 2.05], ['A', 0.4], ['A-', 0.25]];
+  const withRatings = (rows: Array<[string, number]>): DebtVM => debtVM({ ...scope, debt: { ...scope.debt, ratings: buildSeries({
+    dimension: 'rating', basis: 'debt-exposure', exposure: 1, amounts: rows.map(([label, pct], k) => ({ key: `r${k}`, label, cr: pct / 100 })), rule: { kind: 'under', thresholdPct: DEBT_OTHERS_THRESHOLD_PCT },
+    foldedLabel: underLabel('ratings', DEBT_OTHERS_THRESHOLD_PCT), restLabel: 'Not listed', prov: { sources: [], method: 'test' },
+  }) } }, { ...opts, mfAsOn: MF_DATE });
+
+  test('CR-0042: many small ratings: twelve parts, twelve colours, the gathered one its own; every label inside the chart, a share on each', async () => {
+    for (const rows of [MANY, MANY.map(([l], i): [string, number] => [l, i < 9 ? 10.9 - i * 0.2 : i === 9 ? 5.8 : i === 10 ? 2.1 : 0.6])]) {
+      const vm = withRatings(rows);
+      const sl = (await draw(vm)).inv.slides[0]!;
+      const c = sl.charts[0]!;
+      assert.equal(c.type, 'doughnutChart');
+      assert.equal(new Set(c.pointColours).size, c.categories.length, c.pointColours.join());
+      assert.equal(c.pointColours[c.categories.indexOf('Other ratings (each under 2%)')], colour(CHART_OTHERS));
+      const spots = ringLabels(c, sl.shapes.find((x) => x.name === 'C-16 ratings chart')!);
+      assert.equal(spots.length, c.categories.length - c.values.filter((v) => (v as number) >= 12).length);
+      for (const l of spots) {
+        assert.ok(l.left >= 0 && l.right <= l.of, `"${l.text}" from ${l.left} to ${l.right} of ${l.of}`);
+        assert.ok(l.text.endsWith(deckPct(l.share)), l.text);
+        assert.ok(l.text === deckPct(l.share) || l.text === `${l.name} ${deckPct(l.share)}`, l.text);
+      }
+      // the column on the right: a line apart, and above the legend, whose columns PowerPoint makes as wide as the longest name
+      const col = spots.filter((l) => l.right > l.of / 2).map((l) => l.y).sort((a, b) => a - b);
+      col.forEach((y, k) => { if (k > 0) assert.ok(y - col[k - 1]! >= 12.9, `labels ${k - 1} and ${k}: ${y - col[k - 1]!}`); });
+      const lines = Math.ceil(c.categories.length / Math.floor((spots[0]!.of * 0.9) / Math.max(...c.categories.map((x) => cambria.width(x, 10, false) + 18))));
+      assert.ok(col.at(-1)! + 6 <= spots[0]!.h - lines * 18 && col[0]! >= 6, `from ${col[0]} to ${col.at(-1)} of ${spots[0]!.h}, ${lines} legend lines`);
+      assert.ok(spots.filter((l) => l.text !== deckPct(l.share)).length >= spots.length - 3, 'nearly every label keeps its name');
+    }
   });
 
   test('no debt look-through: no slide', () => {

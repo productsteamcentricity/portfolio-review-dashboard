@@ -133,7 +133,7 @@ export function fitLogo(logo: { widthPx: number; heightPx: number }, box: Box = 
 }
 
 /** The names of the slide layouts that carry the logo (CR-0022). */
-export const LAYOUT_NAMES = { content: 'Content, dark title band', footBand: 'Divider, dark foot band', cover: 'Cover, white ground', divider: 'Section divider', closing: 'Closing, white ground' } as const;
+export const LAYOUT_NAMES = { content: 'Content, dark title band', cover: 'Cover, white ground', divider: 'Section divider', closing: 'Closing, white ground' } as const;
 
 const LAYOUTS = new WeakMap<PptxPresentation, Map<string, string>>();
 

@@ -129,6 +129,9 @@ const kpisOf = (t: { rows: ReadonlyArray<{ cells: ReadonlyArray<{ text: string }
   return cells.length > 0 && cells.every((c) => c.length === 2 && TILE.test(c[0]!)) ? cells.map((c) => [c[0]!, c[1]!]) : [];
 };
 
+/** CR-0042: on C-09 and C-10 a cell may carry its share in brackets after the amount; the share is compared from the chart's values. */
+const amountOnly = (c: string): string => c.replace(/ \(<?\d+\.\d\d%\)$/, '');
+
 const merge = (tables: Table[]): Table[] => {
   const by = new Map<string, Table>();
   for (const t of tables) { const k = t[0]!.join('|'); const x = by.get(k); if (x) x.push(...t.slice(1)); else by.set(k, t.map((r) => [...r])); }
@@ -169,7 +172,7 @@ export async function readDeck(bytes: Uint8Array, o: ReadOptions, side: Side = n
   const charts = (sub: string) => (bySubject.get(sub) ?? []).flatMap((x) => x.s.charts);
   const pct = (v: number): string => v.toFixed(2);
   for (const t of tables('ips')) { let type = ''; for (const r of t.slice(1)) { type = canon(r[1]!) || type; const k = `${type} > ${canon(r[2]!)}`; put('ips', k, 'range', r[3]); put('ips', k, 'actual', r[4]); put('ips', k, 'status', r[5]); } } // a merged cell names its type once
-  for (const sub of ['allocation', 'distributors', 'clients']) for (const t of tables(sub)) tree(t, sub, put, { label: 0, names: [] });
+  for (const sub of ['allocation', 'distributors', 'clients']) for (const t of tables(sub)) tree(t.map((r) => r.map(amountOnly)), sub, put, { label: 0, names: [] });
   for (const c of charts('allocation')) c.categories.forEach((k, i) => put('allocation', `pie > ${canon(k)}`, 'share', pct(c.values[i]!)));
   for (const sub of ['distributors', 'clients']) for (const c of charts(sub)) for (const s of chartDetail(c.xml).series) s.categories.forEach((k, i) => put(sub, `bar > ${canon(k)}`, canon(s.name), pct(s.values[i]!)));
   for (const t of tables('fund houses')) plain(t, 'fund houses', put, { names: [] });

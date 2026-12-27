@@ -269,7 +269,7 @@ for (const def of [F1, F2, F3]) {
       assert.ok(own.some((v) => family === null || Math.abs(v - family) > 1), 'at least one client scope has an XIRR other than the family\'s');
     });
 
-    test('(d) the deck\'s title slide, every slide\'s scope label, both file names and the workbook\'s first sheet carry the scope of the export and no other client', async () => {
+    test('(d) every slide\'s scope label, both file names and the workbook\'s first sheet carry the scope of the export and no other client', async () => {
       const r = await runOf(def);
       const slug = (def.familyLabel ?? 'Family').replace(/ /g, '_');
       for (const s of r.scopes) {
@@ -279,10 +279,6 @@ for (const def of [F1, F2, F3]) {
         const part = s.kind === 'family' ? '' : `_${word}_${at + 1}`;
         assert.equal(s.deckFile, `${slug}_Portfolio_Review${part}_2026-09-30_PREVIEW.pptx`);
         assert.equal(s.bookFile, `${slug}_Portfolio_Overview${part}_2026-09-30_PREVIEW.xlsx`);
-        const title = s.deck.slides.find((q) => q.shapes.some((x) => x.name === 'C-02 report name'))!;
-        const date = title.shapes.find((x) => x.name === 'C-02 date')!.text;
-        if (s.kind === 'family') assert.ok(!/Client:|Adviser:/.test(date));
-        else assert.ok(date.startsWith(`${word}: ${s.label}`), `title slide: ${date}`);
         assert.ok(s.deckParts['docProps/core.xml']!.includes(`>${def.familyLabel ? `${def.familyLabel} ` : ''}Portfolio review${s.kind === 'family' ? '' : `, ${word} ${at + 1}`}</dc:title>`));
         const first = Object.keys(s.sheets)[0]!;
         assert.equal(first, 'Read Me and Controls');
@@ -306,7 +302,7 @@ for (const def of [F1, F2, F3]) {
           assert.ok(base.includes('ASSET ALLOCATION') && base.includes('PERFORMANCE SHEET'));
         }
         // CR-0038 (the client-ready deck, the owner's brief of 26 Dec 2026): the allocation and analytics slides keep a footnote of
-        // one or two lines without the scope word; the title slide C-02 (checked above) names the scope of the whole deck.
+        // one or two lines without the scope word; the file's name and title property (checked above) hold the scope of the whole deck.
         else assert.deepEqual([...new Set(bare)].filter((t) => !NO_SCOPE_WORD.test(t)), [], `${s.label}: slides without the scope`);
         // never another client's name (nor an adviser with no holding in the scope), in any part of the deck or workbook
         const held = def.book.filter((b) => (s.kind === 'client' ? b.client === s.label : b.dist === s.label));
