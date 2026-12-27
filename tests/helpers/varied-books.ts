@@ -46,6 +46,14 @@ export function variedBook(n: number): Varied {
   return { book: { id: `varied-${n}` as never, title: `book ${n} of the spread`, holdings: book.length, members: size > 10 ? 2 : 1, distributors: 1, book }, profile: n % 3 === 0 ? undefined : n % 5, pack: n % 2 === 1 };
 }
 
+/** A spread-out book WITH bonds held directly: every fund of the pool in much the same amount and each bond a small line, so that no line,
+ * company or issuer is large. The strengths on the size of the holdings and of the companies are for such a book (CR-0043). */
+export function spreadWithBonds(): Varied {
+  const lines = [...POOL.filter((r) => / Fund-Reg\(G\)$/.test(r.name)).slice(0, 40).map((r, i) => ({ r, lakh: 100 + i })), ...POOL.filter((r) => r.product === 'NCD').map((r, i) => ({ r, lakh: 5 + i }))];
+  const book = lines.map(({ r, lakh }, i): BookRow => ({ ...r, client: 'Sample Member One', dist: 'Centricity', folio: `B-${i + 1}`, mv: lakh * 1e5, invested: lakh * 8e4, xirr: 11, bmxirr: 10 }));
+  return { book: { id: 'spread-with-bonds' as never, title: 'a spread-out book with bonds', holdings: book.length, members: 1, distributors: 1, book }, profile: 2, pack: true };
+}
+
 /** What the slide would print of page 1, and what is wrong with it: a sentence of the engine's own, or one the commentary's rules refuse.
  * `unworded`: the items kept on the page in the engine's words, not put on the slide by default. */
 export function page1Faults(store: Store): { page: CioItemVM[]; items: CioItemVM[]; unworded: CioItemVM[]; bad: string[] } {
