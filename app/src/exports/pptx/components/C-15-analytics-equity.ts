@@ -13,8 +13,7 @@ import type { PptxPresentation, PptxSlide, PptxTableCell } from '../pptxgen-type
 import { SHAPE } from '../pptxgen-types.ts';
 import { chromeSlide, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
 import { INSIGHT_PLACE, placeInsight, sectionLabel } from '../blocks.ts';
-import { equityInsight, INSIGHT_LABEL } from '../../../views/insights.ts';
-import { notRankedWhy } from '../../../engine/lookthrough/figures.ts';
+import { INSIGHT_LABEL } from '../../../views/insights.ts';
 import { flowBlocks, type FlowBlock, type FlowColumn } from '../paginate.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox, type Box } from '../units.ts';
@@ -485,19 +484,11 @@ export function renderC15(pptx: PptxPresentation, source: EquityVM, opts: C15Opt
   return { pages: 1, overflowNotes: foot.dropped, figures, charts, footnotes: [foot.text], insight: insight ? { page: 1 } : null };
 }
 
-/** CR-0043: the insight of the portfolio after the plan, from its own figures, in the words of the current slide's: the largest
- * sector the engine ranks (never its catch-all lines) and the ten largest stocks. */
-function postInsight(vm: EquityVM): string | null {
-  const top = vm.sectors.rows.filter((r) => r.kind === 'component' && notRankedWhy('equity-sector', r.label, shareOf(r)) === null)
-    .reduce<LtRow | null>((a, r) => (a === null || (shareOf(r) ?? 0) > (shareOf(a) ?? 0) ? r : a), null);
-  return equityInsight(vm, top === null ? null : top.key.replace(/^lt\.equity\.sectors\./, () => ''));
-}
-
 /** C-15 for one scope's view-model, as a content renderer of the frame builder. The post variant's title is the slide's own with "(Proposed)". */
 export function c15Renderer(vm: EquityVM, scopeLabel: string, measure: Measure, post?: PostVariant, insight: string | null = null): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== (post ? 'C-15:post' : 'C-15:current')) throw new Error(`the C-15 renderer cannot draw ${slide.id}`);
-    const r = renderC15(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, insight: post ? postInsight(vm) : insight, ...(post ? { post: { ...post, title: proposedTitle(C15_TITLE) } } : {}) });
+    const r = renderC15(pptx, vm, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, scopeLabel, insight: insight, ...(post ? { post: { ...post, title: proposedTitle(C15_TITLE) } } : {}) });
     return { pages: r.pages, charts: r.charts };
   };
 }

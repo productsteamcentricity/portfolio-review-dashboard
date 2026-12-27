@@ -121,9 +121,8 @@ test('KI-582: the shares of C-48 and C-49 print two decimals from the unrounded 
   assert.deepEqual(texts('cost'), [[[['An issuer', '7.6%', '15.0004%']], [['2031', '33.3%']]], '12.5%']);
 });
 
-test('C-25: the two sentences on an unknown fee agree', () => {
+test('C-25: the sentence on an assumed fee does not contradict a PMS that has none', () => {
   assert.equal(costNote('PMS default = 150 bps, AIF default = 250 bps.'), 'A PMS in the reference data is taken at 150 bps, an AIF at 250 bps.');
-  assert.equal(costNote('2 schemes have no expense ratio for the plan held: NA, left out of the cost.'), '2 schemes have no expense ratio in the data: NA, left out of the cost.');
 });
 
 test('the difference check knows every way of writing points, and no type size', () => {

@@ -18,6 +18,8 @@ import { kpiTile, sectionLabel } from '../blocks.ts';
 import { inchBox } from '../units.ts';
 import { xmlSafe } from '../postprocess.ts';
 import { slideProse } from '../prose.ts';
+import { DECK_EMPTY, deckDifference, deckPct } from '../deck-format.ts';
+import { clientFootnote } from '../client-table.ts';
 import { plainText } from '../../../views/format.ts';
 import { addOverflow, fitFootnote, headerCell, tableBorders, C21_LAYOUT } from './C-21-holdings-sheet.ts';
 import { renderWide, type WideCell, type WideRow } from './C-27-rebalancing.ts';
@@ -25,15 +27,21 @@ import { AIA, aiaActing, aiaBoxes, aiaKpis, PROVISIONAL_PLAN } from '../../../vi
 import { formatAmount, formatAmountPlain } from '../../../engine/ai-analyst/text.ts';
 import { unitName } from '../../../views/format.ts';
 
+const { unknown: NA, none: NONE } = DECK_EMPTY;
 export const C40_ID = 'C-40';
 export const C40_TITLE = 'Centricity AI Analyst';
-const DASH = '—';
 
 /** The live deck's action colours (ACTCOL): Exit ink, Retain gold, Partial tan, New Addition and Top-Up greys. */
 export const C40_ACTION: Readonly<Record<string, { fill: ColourToken; color: ColourToken }>> = {
   Exit: { fill: 'ink', color: 'white' }, Retain: { fill: 'gold', color: 'white' }, 'Partial Rebalance': { fill: 'tan', color: 'ink' },
   'New Addition': { fill: 'grey85', color: 'ink' }, 'Top-Up': { fill: 'grey75', color: 'ink' },
 };
+
+/** CR-0043 (D328): beside the adviser's plan (C-27) the draft says that it is another plan. */
+export const C40_OWN = "The AI Analyst's own draft, separate from the adviser's plan.";
+
+/** CR-0043: a sentence of the draft in the deck's form: a difference under 1% in bps, from there on as a percentage. */
+export const c40Text = (t: string): string => t.replace(/([+-]?)(\d+(?:\.\d+)?) ?pp\b/g, (_all, sign: string, n: string) => `${sign}${deckDifference(Number(n))}`);
 
 /** The draft sentence as a client slide prints it (the screen's AIA.draft names the browser and the embedded data). */
 export const C40_DRAFT = 'This is a draft for the adviser to review, not an instruction. Every figure is computed from the portfolio file and the fund data of this review.';
@@ -44,7 +52,7 @@ export function c40Draft(P: AiaResult): string {
   return `*A draft for the adviser, not an instruction. Every figure is computed from the portfolio file and the fund data of this review. `
     + `A full redemption requires at least two independent faults of the fund, one of them from rules 1–4, and a funded destination. `
     + `AMC concentration is assessed at the ${P.amcCap}% Centricity house cap, on the mutual-fund book. `
-    + `Ranks ${P.packLoaded ? v.ranks || DASH : 'not used, so no fund score is shown'} · manager history ${v.fmgr || DASH} · performance ${v.performance || DASH} · analytics ${v.analytics || DASH}.`;
+    + `Ranks ${P.packLoaded ? v.ranks || NA : 'not used, so no fund score is shown'} · manager history ${v.fmgr || NA} · performance ${v.performance || NA} · analytics ${v.analytics || NA}.`;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -57,7 +65,7 @@ export function c40Summary(P: AiaResult, unit: DisplayUnit): { kpis: { value: st
   const boxes = aiaBoxes(P, unit);
   const actions: SummaryTable = {
     heads: ['Action', 'Count', 'Value'], colW: [140, 56, 104],
-    rows: boxes.map((b) => [{ text: b.action, align: 'left', ...C40_ACTION[b.action]! }, { text: String(b.n) }, { text: b.amount || DASH }]),
+    rows: boxes.map((b) => [{ text: b.action, align: 'left', ...C40_ACTION[b.action]! }, { text: String(b.n) }, { text: b.amount || NONE }]),
   };
   const rows: WideCell[][] = [];
   const dir = (label: string, a: number | null, b: number | null): void => {
@@ -85,13 +93,13 @@ const ROW_H = 21;
 /** The label under the title; it says so when the plan was made without the MF Screener pack (CR-0041). */
 const labelOf = (label: string, P: Pick<AiaResult, 'packLoaded'>): string => (P.packLoaded ? label : `${label}. ${PROVISIONAL_PLAN}`);
 
-function renderSummary(pptx: PptxPresentation, P: AiaResult, unit: DisplayUnit, ctx: { logo: Parameters<ContentRenderer>[2]['logo']; previewMarker: string | null }, measure: Measure, notes: string[]): void {
+function renderSummary(pptx: PptxPresentation, P: AiaResult, unit: DisplayUnit, ctx: { logo: Parameters<ContentRenderer>[2]['logo']; previewMarker: string | null }, measure: Measure, notes: string[], besidePlan: boolean): void {
   const s = c40Summary(P, unit);
   const draft = slideProse(c40Draft(P));
   const f = fitFootnote([draft, `Amounts in ${unitName(unit)}.`], measure, [draft]);
   const slide = chromeSlide(pptx, { title: `${C40_TITLE} — Rebalancing Plan`, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: f.text });
   addOverflow(slide, f.overflow, notes);
-  sectionLabel(slide, 13, 76, 900, { text: labelOf('Executive summary (draft)', P), name: `${C40_ID} section label` });
+  sectionLabel(slide, 13, 76, 900, { text: labelOf(besidePlan ? "Executive summary (draft), separate from the adviser's plan" : 'Executive summary (draft)', P), name: `${C40_ID} section label` });
   s.kpis.forEach((k, i) => kpiTile(slide, 13 + i * 164, 101.5, { display: { text: k.value, marker: null, footnoteStatus: null, negative: false }, label: k.label, name: `${C40_ID} kpi ${i + 1}` }));
   const table = (t: SummaryTable, x: number, name: string): void => {
     const rows = [t.heads.map((h) => headerCell(xmlSafe(h))), ...t.rows.map((r) => r.map(cellOf))];
@@ -109,7 +117,7 @@ function renderSummary(pptx: PptxPresentation, P: AiaResult, unit: DisplayUnit, 
 
 export const C40_PAIR_HEADS = ['Fund to be rebalanced', 'Score', 'Rebal. amount', 'Total CMV', 'Actionable', 'Rebalancing opportunity', 'Score', 'Amount invested', 'Total CMV'] as const;
 export const C40_PAIR_COLW = [216, 52, 77, 73, 92, 216, 52, 80, 76] as const;
-const scoreCell = (score: number | null | undefined, rank: string, pack: boolean): string => (score == null ? (pack ? 'not ranked' : DASH) : `${score.toFixed(1)}${rank ? `\n${rank}` : ''}`);
+const scoreCell = (score: number | null | undefined, rank: string, pack: boolean): string => (score == null ? (pack ? 'not ranked' : NA) : `${score.toFixed(1)}${rank ? `\n${rank}` : ''}`);
 
 export function c40PairRows(P: AiaResult, unit: DisplayUnit): WideRow[] {
   const n = (v: number): string => formatAmountPlain(v, unit);
@@ -123,7 +131,7 @@ export function c40PairRows(P: AiaResult, unit: DisplayUnit): WideRow[] {
       { text: n(r.release) }, { text: n(r.cmv) }, { text: r.action, bold: true, ...C40_ACTION[r.action]! },
     ] : [{ text: '' }, { text: '' }, { text: '' }, { text: '' }, { text: '' }];
     if (!r.destinations.length) {
-      rows.push({ key: `s${i}d0`, cells: [...src(true), { text: r.degraded ? 'no destination could be funded' : DASH, align: 'left', color: 'negative' }, { text: DASH }, { text: DASH }, { text: DASH }] });
+      rows.push({ key: `s${i}d0`, cells: [...src(true), { text: r.degraded ? 'no destination could be funded' : NONE, align: 'left', color: 'negative' }, { text: NONE }, { text: NONE }, { text: NONE }] });
       return;
     }
     r.destinations.forEach((d, k) => rows.push({
@@ -152,11 +160,11 @@ export function c40PairLead(unit: DisplayUnit): string[] {
   ];
 }
 
-/** What gives way to the slide notes when the footnote's two lines are full. */
+/** What gives way when the footnote's two lines are full (the screen and the workbook have it). */
 export function c40PairGeneral(P: AiaResult): string[] {
   const { retainedFully } = aiaActing(P);
   return [
-    'Where a fund is rebalanced into more than one destination its own cells are shown once, on the first line. The grand total sums the source columns and the amount invested; the destination CMV is totalled over DISTINCT destination funds, because a fund fed by more than one source appears on more than one line.',
+    'The grand total counts a destination fed by more than one fund once.',
     ...(retainedFully.length ? [`${retainedFully.length} holding${retainedFully.length === 1 ? '' : 's'} retained in full are not listed.`] : []),
   ];
 }
@@ -167,8 +175,8 @@ export function c40RationaleRows(P: AiaResult, unit: DisplayUnit): WideRow[] {
   return aiaActing(P).acting.map((r, i) => ({
     key: `r${i}`,
     cells: [
-      { text: `${plainText(r.name)}\n${r.action}${r.release > 0 ? ` · ${formatAmount(r.release, unit)} (${r.releasePct.toFixed(1)}% of the holding)` : ''}`, align: 'left', bold: true },
-      { text: r.rationale.map((x) => x.text).join('  '), align: 'left' },
+      { text: `${plainText(r.name)}\n${r.action}${r.release > 0 ? ` · ${formatAmount(r.release, unit)} (${deckPct(r.releasePct)} of the holding)` : ''}`, align: 'left', bold: true },
+      { text: c40Text(r.rationale.map((x) => x.text).join(' ')).replace(`${r.releasePct.toFixed(1)}% of the holding`, () => `${deckPct(r.releasePct)} of the holding`), align: 'left' },
     ],
   }));
 }
@@ -181,24 +189,25 @@ export function c40NaRows(P: AiaResult, unit: DisplayUnit): WideRow[] {
   ] }));
 }
 
-/** Every C-40 page: the summary, the table (when a holding is acted on), the rationale, the holdings not assessed. */
-export function c40Renderer(P: AiaResult, unit: DisplayUnit, measure: Measure): ContentRenderer {
+/** Every C-40 page (`besidePlan`: the deck holds the adviser's plan too): the summary, the table (when a holding is acted on), the rationale, the holdings not assessed. */
+export function c40Renderer(P: AiaResult, unit: DisplayUnit, measure: Measure, besidePlan = false): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C40_ID) throw new Error(`the C-40 renderer cannot draw ${slide.id}`);
     if (!P.ok || !P.recs.length) throw new Error('C-40: the AI Analyst has no draft');
     const notes: string[] = [];
-    renderSummary(pptx, P, unit, ctx, measure, notes);
+    renderSummary(pptx, P, unit, ctx, measure, notes, besidePlan);
+    const lead = (...xs: string[]): string[] => clientFootnote([...(besidePlan ? [C40_OWN] : []), ...xs], measure).kept;
     let pages = 1;
     const base = { logo: ctx.logo, measure, previewMarker: ctx.previewMarker };
     const pairs = c40PairRows(P, unit);
     if (pairs.length) {
-      pages += renderWide(pptx, { ...base, id: C40_ID, title: `${C40_TITLE} — Rebalancing`, label: labelOf('Funds to be rebalanced, and the rebalancing opportunity (draft)', P), heads: C40_PAIR_HEADS, colW: C40_PAIR_COLW, rows: pairs, lead: c40PairLead(unit), general: c40PairGeneral(P) }).pages;
+      pages += renderWide(pptx, { ...base, id: C40_ID, title: `${C40_TITLE} — Rebalancing`, label: labelOf('Funds to be rebalanced, and the rebalancing opportunity (draft)', P), heads: C40_PAIR_HEADS, colW: C40_PAIR_COLW, rows: pairs, lead: lead(...c40PairLead(unit), ...c40PairGeneral(P)), general: [] }).pages;
       pages += renderWide(pptx, { ...base, id: C40_ID, title: `${C40_TITLE} — Analyst Rationale`, label: labelOf('Why each holding is acted on (draft)', P), heads: C40_RATIONALE_HEADS, colW: C40_RATIONALE_COLW, rows: c40RationaleRows(P, unit),
-        lead: ['*Each sentence is composed from the evidence of the holding; a clause with no supporting number is not written. Expected effects are computed from this plan, not asserted.', C40_DRAFT], general: [] }).pages;
+        lead: lead('*Each sentence is composed from the evidence of the holding; a clause with no supporting number is not written. Expected effects are computed from this plan, not asserted.', C40_DRAFT), general: [] }).pages;
     }
     if (P.notAssessed.length) {
       pages += renderWide(pptx, { ...base, id: C40_ID, title: `${C40_TITLE} — Not Assessed`, label: 'Holdings with too little reference data', heads: C40_NA_HEADS, colW: C40_NA_COLW, rows: c40NaRows(P, unit),
-        lead: ['*Listed rather than omitted. A holding with too little reference data to form a view is reported as such and is never given a recommendation by default.', `Amounts in ${unitName(unit)}.`], general: [] }).pages;
+        lead: lead('*Listed rather than omitted. A holding with too little reference data to form a view is reported as such and is never given a recommendation by default.', `Amounts in ${unitName(unit)}.`), general: [] }).pages;
     }
     return { pages, charts: [] };
   };

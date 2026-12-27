@@ -10,7 +10,7 @@ import type { DebtVM, EquityVM } from '../views/lookthrough-vm.ts';
 import type { HoldingsClientVM } from '../views/holdings.ts';
 import type { Figure, OverviewVM } from '../views/overview-vm.ts';
 import type { ReturnsScopeVM } from '../views/returns-vm.ts';
-import type { DisplayUnit } from '../model/review.ts';
+import type { AssetAllocation, DisplayUnit } from '../model/review.ts';
 import type { Value } from '../model/value.ts';
 import { highestPair } from '../views/insights.ts';
 import { checked, companyName, joinList, Said } from './say.ts';
@@ -21,7 +21,7 @@ export const PART_KNOWN = 'Shares of the equity are of the part whose holdings a
 export type SnapshotSources = {
   scope: 'family' | 'client' | 'advisor';
   unit: DisplayUnit;
-  overview: OverviewVM;
+  overview: Pick<OverviewVM, 'kpis'> & { allocation: { rows: ReadonlyArray<Pick<OverviewVM['allocation']['rows'][number], 'kind' | 'label'> & { pct: { value: Value<number> } }> } };
   /** The client's holdings sheet, in a deck of one client. */
   client: HoldingsClientVM | null;
   equity: EquityVM | null;
@@ -140,4 +140,14 @@ export function snapshotFacts(src: SnapshotSources): SnapshotFact[] {
     });
   }
   return out;
+}
+
+/** CR-0043: the label over the facts of the portfolio after the plan. */
+export const AFTER_PLAN = 'After the proposed changes.';
+/** The facts the plan changes, each in the words of the fact it replaces: a fact whose text stays as it is, is not said again. */
+export function afterFacts(now: readonly SnapshotFact[], src: Omit<SnapshotSources, 'scope' | 'overview' | 'client' | 'returns'> & { assets: AssetAllocation }): SnapshotFact[] {
+  const { assets, ...rest } = src;
+  const rows = assets.assets.map((b) => ({ kind: 'asset' as const, label: b.line.label, pct: { value: b.line.pct } }));
+  const after = snapshotFacts({ ...rest, scope: 'family', overview: { kpis: [], allocation: { rows } }, client: null, returns: null });
+  return after.filter((f) => !now.some((x) => x.id === f.id && x.text === f.text)).map((f) => ({ ...f, id: `${f.id}:post` }));
 }

@@ -32,10 +32,8 @@ const TABLE: ErTable = { 'Kappa Flexi Cap Fund-Reg(G)': { r: 0.0175, d: 0.0065 }
 const vmOf = (hs: Holding[], dist: string | null = null): CostVM => buildCostVM(portfolioCost(hs, { plan: 'regular', distributor: dist, overrides: {} }, TABLE));
 const tableText = (s: Slide): string[][] => s.tables.find((t) => t.name === C25_NAMES.table)!.rows.map((r) => r.cells.map((c) => c.text));
 const costTable = (s: Slide) => s.tables.find((t) => t.name === C25_NAMES.table)!;
-const HEAD = COST_SLIDE_COLS.map((c) => c.replace(/\((Cr|L)\.?\)/, (_a, u: string) => `(\u20b9 ${u})`));
-/** CR-0043: the weighted cost prints in whole basis points, as on the IPS slide. */
-const whole = (t: string): string => `${Math.round(Number.parseFloat(t))} bps`;
-const slideCells = (vm: CostVM): string[][] => vm.slide.rows.map((r) => (r.kind === 'group' ? [r.label, '', '', '', ''] : r.kind === 'total' && r.cells[4] !== 'NA' ? [...r.cells.slice(0, 4), whole(r.cells[4]!)] : [...r.cells]));
+const HEAD = COST_SLIDE_COLS('crore');
+const slideCells = (vm: CostVM): string[][] => vm.slide.rows.map((r) => (r.kind === 'group' ? [r.label, '', '', '', ''] : [...r.cells]));
 
 describe('C-25: the Portfolio cost slide', () => {
   test('cell for cell the view-model: tiles, header, groups, subtotals, the total; a scheme with no ratio is NA, left out of the average, with its sentence (OD-9, CR-0036)', async () => {
@@ -47,7 +45,7 @@ describe('C-25: the Portfolio cost slide', () => {
     ];
     const vm = vmOf(hs);
     // hand-worked: (0.0175 x 0.6 + 0.0025 x 0.3 + 0.015 x 0.5) / 1.4 = 0.01875 / 1.4 = 133.93 bps on 1.4 of 1.5 Cr
-    assert.equal(vm.slide.kpis[0]!.text, '133.93 bps');
+    assert.equal(vm.slide.kpis[0]!.text, '134 bps', 'CR-0043: whole basis points');
     const { inv, result } = await deckOf((pptx) => renderC25(pptx, vm, { logo: null, measure: cambria, previewMarker: null }));
     assert.equal(result.pages, 1);
     const s = inv.slides[0]!;
@@ -60,7 +58,7 @@ describe('C-25: the Portfolio cost slide', () => {
     assert.deepEqual(t.at(-1), ['TOTAL WEIGHTED AVG COST', '1.50', '100.00%', '', '134 bps']);
     // the two figures of the strip; the expense ratio in % is the weighted cost again and is not printed
     const strip = s.tables.find((x) => x.name.startsWith(C25_NAMES.kpis))!.rows[0]!.cells.map((c) => c.text).join(' ');
-    for (const k of vm.slide.kpis) assert.equal(strip.includes(k.id === 'bps' ? whole(k.text) : k.text.replace(/^Rs /, () => '\u20b9')), k.id !== 'pct', `${k.id} in ${strip}`);
+    for (const k of vm.slide.kpis) assert.equal(strip.includes(k.text), k.id !== 'pct', `${k.id} in ${strip}`);
     const foot = s.shapes.find((x) => x.name === 'chrome footnote')!.text;
     assert.ok(foot.includes('One scheme has no expense ratio for the plan held: NA, left out of the cost.'), foot);
     // CR-0041: both figures cover only the part with a ratio: 1.4 of 1.5 Cr, worked by hand; the same words on the screen and the slide
@@ -70,6 +68,22 @@ describe('C-25: the Portfolio cost slide', () => {
     assert.equal(vm.kpis.find((k) => k.id === 'coverage')!.text, '93.3%', 'the share is the coverage the screen shows');
     assert.ok(footnoteLines(s) <= 2, `${footnoteLines(s)} footnote lines`);
     assert.ok(cambria.lines(covers, 10.8, false, 360) <= 2, 'two lines at the most in a screen column of 480 pixels (0.9rem)');
+  });
+
+  test('one unit of money in a deck (CR-0043): a deck in lakh has its amounts in lakh, from the unrounded value; the screen\'s rows do not change', async () => {
+    const r = portfolioCost([h('Kappa Flexi Cap Fund-Reg(G)', 0.123456, { cls: 'MF', key: 'Kappa Flexi Cap Fund-Reg(G)' })], { plan: 'regular', distributor: null, overrides: {} }, TABLE);
+    const [cr, lakh] = [buildCostVM(r), buildCostVM(r, 'lakh')];
+    assert.deepEqual({ ...lakh, slide: null }, { ...cr, slide: null });
+    const { inv } = await deckOf((pptx) => renderC25(pptx, lakh, { logo: null, measure: cambria, previewMarker: null }));
+    assert.deepEqual(tableText(inv.slides[0]!).map((x) => x[1]!.replace(/\u00a0/g, () => ' ')), ['CMV (\u20b9 Lakh)', '', '12.35', '12.35', '12.35']);
+    assert.deepEqual(lakh.slide.kpis.map((k) => k.text), ['175 bps', '1.750%', '\u20b90.22 L'], '1.75% of 12.3456 lakh is 0.216');
+    assert.equal(cr.slide.kpis[2]!.text, '\u20b90.00 Cr');
+  });
+
+  test('a weighted cost just below a half rounds once: 104.496 bps is 104, never 105 by way of 104.50', () => {
+    const r = portfolioCost([h('Kappa Flexi Cap Fund-Reg(G)', 1, { cls: 'MF', key: 'Kappa Flexi Cap Fund-Reg(G)' })], { plan: 'regular', distributor: null, overrides: {} }, { 'Kappa Flexi Cap Fund-Reg(G)': { r: 0.0104496, d: 0.0065 } });
+    assert.equal(buildCostVM(r).slide.kpis[0]!.text, '104 bps');
+    assert.deepEqual(buildCostVM(r).slide.rows.at(-1), { kind: 'total', cells: ['TOTAL WEIGHTED AVG COST', '1.00', '100.00%', '', '104 bps'] });
   });
 
   test('the sentence on what the cost covers is absent when every holding has a ratio, and when none has', () => {

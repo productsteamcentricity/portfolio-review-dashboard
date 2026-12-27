@@ -73,8 +73,9 @@ export type PointLabels = { kind: 'points'; objectName: string; series: Readonly
 
 /** The name ending of a KPI strip (native-chart.ts, blocks): the one table whose cells keep their two paragraphs. */
 export const KPI_STRIP = 'kpi strip';
-/** CR-0043: the name of the Portfolio Actions table (C-27), whose cells keep their lines too: a holding over its product, a proposed fund to a line. */
-export const ACTIONS_TABLE = 'C-27 table';
+/** CR-0043: the tables whose cells keep their lines too: Portfolio Actions (a holding over its product, a proposed fund to a line) and
+ * the AI Analyst's (a fund over its plans, a holding over its action). */
+export const LINED_TABLES: readonly string[] = ['C-27 table', 'C-40 table'];
 
 export type PostprocessSpec = {
   now: string;
@@ -117,10 +118,10 @@ export function oneParagraphProperties(xml: string): string {
 
 /**
  * Joins the paragraphs of each table cell into one: the first one's properties, every run, the last end mark. A KPI strip keeps
- * its cells' two paragraphs (the figure, then its label), and the Portfolio Actions table its lines.
+ * its cells' two paragraphs (the figure, then its label), and the tables of LINED_TABLES their lines.
  */
 export function oneParagraphPerCell(xml: string): string {
-  const strip = new RegExp(`<p:cNvPr\\b[^>]*\\bname="(?:[^"]*${KPI_STRIP}|${ACTIONS_TABLE})"`);
+  const strip = new RegExp(`<p:cNvPr\\b[^>]*\\bname="(?:[^"]*${KPI_STRIP}|${LINED_TABLES.join('|')})"`);
   return xml.split(/(<p:graphicFrame>[\s\S]*?<\/p:graphicFrame>)/).map((part) => (strip.test(part) && part.startsWith('<p:graphicFrame>') ? part : joinCells(part))).join('');
 }
 

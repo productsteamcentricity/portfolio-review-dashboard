@@ -29,7 +29,7 @@ import { addFittedTable, clientFootnote, deckText, fittedCell, headText, NA_NOTE
 import { DECK_EMPTY, deckChange, deckUnitName } from '../deck-format.ts';
 import { CONTENT_AREA, FIT, fitTable, type FitTable } from '../fit.ts';
 import type { TableRowKind } from '../table-style.ts';
-import { ACTIONS_TABLE } from '../postprocess.ts';
+import { LINED_TABLES } from '../postprocess.ts';
 
 export const C27_ID = 'C-27';
 export const C28_ID = 'C-28';
@@ -204,7 +204,7 @@ export function renderC27(pptx: PptxPresentation, vm: ProposalVM, opts: { asOnTe
   const figures: WideFigure[] = [];
   table.pages.forEach((page, p) => {
     const slide = chromeSlide(pptx, { title: C27_TITLE, page: p + 1, pages: table.pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote });
-    addFittedTable(slide, table, { x: CONTENT_AREA.x, y: CONTENT_AREA.y, name: ACTIONS_TABLE }, [
+    addFittedTable(slide, table, { x: CONTENT_AREA.x, y: CONTENT_AREA.y, name: LINED_TABLES[0]! }, [
       header.map((h) => fittedCell(table, 'header', h, { border: 'ink' })),
       ...page.rows.flatMap((r) => {
         const span = Math.max(1, r.funds.length);
