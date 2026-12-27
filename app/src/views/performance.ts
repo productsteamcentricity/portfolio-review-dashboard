@@ -22,9 +22,10 @@
 //     the Direct-plan line (default awaiting the owner). No score or rank (D-026). No pack, no line.
 // Sentences never contain an en or em dash (D-029).
 
-import type { BucketKey, FundRow, PerfBucket, PerformanceResult, SinceInception, Tenor, WeightedReturnRow } from '../engine/returns/performance.ts';
+import type { BucketKey, FundRow, PerfBucket, PerfGroup, PerformanceResult, SinceInception, Tenor, WeightedReturnRow } from '../engine/returns/performance.ts';
 import type { CellDisplay } from './format.ts';
 import type { DayNumber, Value } from '../model/value.ts';
+import type { HoldingId } from '../model/ids.ts';
 import { displayCount, displayNumber, displayPct, formatIndian, plainText, plural } from './format.ts';
 import { formatDay, ymdToDay } from '../engine/dates.ts';
 import { STATUS } from '../model/status.ts';
@@ -33,7 +34,7 @@ import { footnoteOf, TENOR_KEY, WEIGHTED_RETURN_LABEL } from '../engine/returns/
 import { missing } from '../engine/value.ts';
 import { PARTIAL_MARKER } from '../config/formats.ts';
 import { NOT_GIVEN } from '../engine/aggregate/entities.ts';
-import type { PackReturnsNote, PerformanceWithPack } from '../data/performance-sources.ts';
+import type { DeckPerformance, OwnHeading, PackReturnsNote, PerformanceWithPack } from '../data/performance-sources.ts';
 import type { ReturnsSource } from '../model/returns.ts';
 import { cycleText } from './screener-slot.ts';
 import { cleanText } from '../engine/returns/pack-sources.ts';
@@ -57,7 +58,8 @@ export const SI_NOT_SHOWN_TEXT: Readonly<Record<Extract<SinceInception, { basis:
 
 export type PerformanceRowVM =
   | { kind: 'group'; name: string }
-  | { kind: 'fund'; name: string; marker: string | null; cells: Partial<Record<Tenor, CellDisplay>>; lead: CellDisplay[]; tail: CellDisplay[] }
+  | { kind: 'fund'; name: string; marker: string | null; cells: Partial<Record<Tenor, CellDisplay>>; lead: CellDisplay[]; tail: CellDisplay[];
+    /** CR-0043, a deck only: every holding the row stands for (one row a fund, whoever holds it). */ holdingIds?: readonly HoldingId[] }
   | { kind: 'bench'; name: string; cells: Partial<Record<Tenor, CellDisplay>> };
 /** D212 (the live Performance tab's other columns): `leadHeads` before the returns (Inception, AUM), `tailHeads` after them (the
  * scheme's market-cap split; on Debt MF its yield, maturity and duration). A column no fund of the table has a figure for is left
@@ -301,7 +303,7 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
       for (const c of b.cols) cells[c] = displayPct(f.r[c]!);
       if (f.si?.basis === 'absolute' && cells.SI) { cells.SI = { ...cells.SI, marker: ABSOLUTE_MARKER }; absolute += 1; }
       if (f.si?.basis === 'not-shown') { const list = siNotShown.get(f.si.why) ?? []; list.push(f.name); siNotShown.set(f.si.why, list); }
-      rows.push({ kind: 'fund', name: plainText(f.name), marker: f.plan === 'single-plan' ? DAGGER : f.heldDirect ? DIRECT_HOLDING_MARKER : null, cells, lead: lead.map((x) => x.cell(f)), tail: tail.map((x) => x.cell(f)) });
+      rows.push({ kind: 'fund', name: plainText(f.name), marker: f.plan === 'single-plan' ? DAGGER : f.heldDirect ? DIRECT_HOLDING_MARKER : null, cells, lead: lead.map((x) => x.cell(f)), tail: tail.map((x) => x.cell(f)), ...(deck ? { holdingIds: f.holdingIds } : {}) });
     }
     for (const bm of g.benchmarks) {
       const cells: Partial<Record<Tenor, CellDisplay>> = {};
@@ -361,10 +363,55 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
   return { key: b.key, title, cols: b.cols, leadHeads: lead.map((x) => x.head), tailHeads: tail.map((x) => x.head), rows, notes, ...(notShown.length > 0 ? { notShown } : {}) };
 }
 
-export function buildPerformanceVM(res: PerformanceWithPack | null, plan: PerformancePlan = 'regular', opts: { clientLabels?: Readonly<Record<string, string>>; /** W-115c: the deck's forms (absent: the screen's) */ deck?: true } = {}): PerformanceVM {
+/** CR-0043 (the owner's brief): the deck's form of the tables. Debt MF has the 2Y column where a held fund's return is on file; the Value and
+ * the ELSS funds leave "Diversified Funds" for headings of their own after the thematic funds, each with its own category's benchmark; the
+ * shares, which have no category, stand under "Shares". */
+export function deckBuckets(list: readonly PerfBucket[], deck: DeckPerformance | undefined): PerfBucket[] {
+  return list.map((b) => {
+    if (b.key === 'Direct Equity') return { ...b, groups: b.groups.map((g) => (g.label === 'Other' ? { ...g, label: 'Shares' } : g)) };
+    if (!deck) return b;
+    if (b.key === 'Debt MF') {
+      const { funds, benchmarks } = deck.debt2Y;
+      const none = missing(STATUS.NOT_AVAILABLE, 'no 2Y return in the data');
+      if (!Object.values(funds).some((v) => v.kind === 'value')) return b;
+      const at = b.cols.indexOf('1Y') + 1;
+      return {
+        ...b, cols: [...b.cols.slice(0, at), '2Y', ...b.cols.slice(at)],
+        groups: b.groups.map((g) => ({
+          ...g, funds: g.funds.map((f) => ({ ...f, r: { ...f.r, '2Y': (f.key === null ? undefined : funds[f.key]) ?? none } })),
+          benchmarks: g.benchmarks.map((x) => ({ ...x, r: { ...x.r, '2Y': benchmarks[x.name] ?? none } })),
+        })),
+      };
+    }
+    if (b.key !== 'Equity MF') return b;
+    const headingOf = (f: FundRow): OwnHeading | undefined => deck.ownHeading[f.holdingIds[0] as string];
+    const own: PerfGroup[] = [];
+    const rest = b.groups.flatMap((g): PerfGroup[] => {
+      if (!g.funds.some((f) => headingOf(f) !== undefined)) return [g];
+      // each part keeps the benchmarks of its own funds' categories; funds with none leave the group's under the group's own heading only.
+      // A benchmark with no figures in the data is named once, on the first part of the group.
+      const part = (label: string, funds: FundRow[]): PerfGroup => {
+        const named = new Set(funds.filter((f) => !f.indexFund).map((f) => f.bench?.name));
+        const mine = g.benchmarks.filter((x) => named.has(x.name));
+        return { ...g, label, funds, benchmarks: mine.length === 0 && label === g.label ? g.benchmarks : mine, missingBenchmarks: [] };
+      };
+      const at0 = own.length;
+      for (const h of ['Value Funds', 'ELSS Funds'] as const) { const xs = g.funds.filter((f) => headingOf(f) === h); if (xs.length > 0) own.push(part(h, xs)); }
+      const others = g.funds.filter((f) => headingOf(f) === undefined);
+      if (others.length > 0) return [{ ...part(g.label, others), missingBenchmarks: g.missingBenchmarks }];
+      own[at0] = { ...own[at0]!, missingBenchmarks: g.missingBenchmarks };
+      return [];
+    });
+    if (own.length === 0) return b;
+    const after = Math.max(rest.findIndex((g) => /^(Global Funds|Fund of Funds)$/.test(g.label)), -1);
+    return { ...b, groups: after === -1 ? [...rest, ...own] : [...rest.slice(0, after), ...own, ...rest.slice(after)] };
+  });
+}
+
+export function buildPerformanceVM(res: PerformanceWithPack | null, plan: PerformancePlan = 'regular', opts: { clientLabels?: Readonly<Record<string, string>>; /** W-115c: the deck's forms (absent: the screen's) */ deck?: true; /** CR-0043: with `deck`, the deck's sentences on the tables as the engine groups them, without deckBuckets (the workbook) */ asGrouped?: true } = {}): PerformanceVM {
   if (!res) return { plan: 'regular', directAvailable: false, buckets: [], notes: [], empty: 'The performance tables appear once a base file is accepted in section 1.', weighted: null };
   const direct = plan === 'direct' && res.direct !== null;
-  const list = direct ? res.direct! : res.regular;
+  const list = direct ? res.direct! : opts.deck === true && opts.asGrouped !== true ? deckBuckets(res.regular, res.deck) : res.regular;
   const notes: string[] = [];
   const noTable: string[] = [];
   const other = res.leftOut.filter((x) => x.reason === 'other-class');

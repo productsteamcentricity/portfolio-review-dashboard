@@ -89,10 +89,15 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0040, review round 3: of the 20 decks only family-a-all-classes moves: its largest issuers hold Treasury Bills (6.82%) again, as on main (KI-577).
 // CR-0044 (W-268): of the 20 decks only F14-gold-and-cash moves, by one sentence: the footnote of the laggards counts its gold fund of funds
 // with the index funds that are not ranked. Compared with main ff544ad5 slide by slide; the other 19 are byte for byte main's.
-const BEFORE_DECKS = '810d87f0146b2fd14a8ef201119b852afb8d2ce37d61f4fa1fff10bfdf600556';
+// CR-0043 at the merge of main ff544ad5 (CR-0041): re-pinned from the printed values on top of it. Compared with that main on the deck books, no
+// figure changes value; a workbook moves by the Audit Log line on its deck and, with a large company, by the two observations of D339.
+// CR-0043 (W-267, the rebalancing views and the layout follow-ups): re-pinned from the printed values. The decks move by the layout and words
+// of the slides CR-0043 lists (on these families C-05, C-12, C-17 to C-20, C-25, C-45 and C-49); the workbooks by the Audit Log line that
+// carries the deck's size and digest. No figure changes value and no section 4 (vm) digest moves.
+const BEFORE_DECKS = 'a219661d133967b1d21a5330b953318e6414922d28278447de6c73ab914c1fce';
 const BEFORE_TWO = [
-  'pptx 33004404fc34b2b4b99658c2c99372f4b9cd517faece3e2069fd699fb56a1069 xlsx bb65ed47ae79b0085d83863cb0b1c9154aa6e7f3d52ce8d80175fcd3825cb0c6',
-  'pptx 07cd4a67bf648a5b3701f8617a52d09deea062ad6de51a7052c5fd1dbf2cf061 xlsx f473505cf16be9f1a05e242549c5167a8199b759de6253b2d538541d210d13b9',
+  'pptx 543350a570395928d0446a4278434a3a104864e2a32a47f32c2d3ee1a339b3a3 xlsx 9fa0fd54e22ef42d85ea361c65d68ff2a4b2a50285eb5c312be18c84d034a55a',
+  'pptx 48bbaf52b243ce9220fc13e8dddeef334453ff0efce192afdcf52d5c89dea8ee xlsx 12e4c2658872270177d96ae7aa53ef14fa71f3d2c6a926391de61061c6d4599e',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */

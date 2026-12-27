@@ -171,7 +171,7 @@ export function cvsEquityShare(h: Pick<Holding, 'instrumentName' | 'categoryLabe
   return null;
 }
 
-export type CvsAllocation = { pct: number[][]; total: number; unPct: number; unCr: number; unNames: string[]; unFof: boolean };
+export type CvsAllocation = { pct: number[][]; total: number; unPct: number; unCr: number; unNames: string[]; unFof: boolean; split?: true };
 
 /** _cvsAllocate: percentages per row of the holdings of value, hybrids split by their sleeve, the rest Unallocated. */
 export function cvsAllocate(holdings: readonly Holding[], ltOf: (h: Holding) => HoldingLookthrough | null): CvsAllocation {
@@ -184,6 +184,7 @@ export function cvsAllocate(holdings: readonly Holding[], ltOf: (h: Holding) => 
   let unCr = 0;
   const unNames: string[] = [];
   let unFof = false;
+  let split = false;
   for (const h of rows) {
     const cmv = cmvOf(h);
     const b = cvsBucket(h);
@@ -195,6 +196,7 @@ export function cvsAllocate(holdings: readonly Holding[], ltOf: (h: Holding) => 
       if (isFoF(h)) unFof = true;
       continue;
     }
+    split = true;
     acc[1]![0]! += cmv * eq;
     acc[0]![0]! += cmv * (1 - eq);
   }
@@ -208,7 +210,7 @@ export function cvsAllocate(holdings: readonly Holding[], ltOf: (h: Holding) => 
     for (const p of flat) if (acc[p[0]]![p[1]]! > acc[big[0]]![big[1]]!) big = p;
     acc[big[0]]![big[1]] = Math.round((acc[big[0]]![big[1]]! + (100 - sum)) * 100) / 100;
   }
-  return { pct: acc, total: tot, unPct, unCr, unNames, unFof };
+  return { pct: acc, total: tot, unPct, unCr, unNames, unFof, ...(split ? { split: true as const } : {}) };
 }
 
 // ---------- the view-model ----------
@@ -265,6 +267,8 @@ export type CvsVM =
       totals: CvsTotals;
       /** The screen's footnote (with what to do) and the slide's (a statement); null with no Unallocated share. */
       note: string | null; slideNote: string | null;
+      /** CR-0043: a hybrid fund counts by its equity and debt parts in a column (the slide says so); absent when none does. */
+      hybridSplit?: true;
       /** cvsExportWarning: '' when no total is "—". */
       exportWarning: string;
       planNote: string | null;
@@ -398,8 +402,8 @@ export function buildCvsVM(inp: CvsInput): CvsVM {
       years: years.map((x) => ({ y: x.y, label: CVS.nominal(x.y), cn: fCr(x.cn), pn: fCr(x.pn), cr: fCr(x.cr), pr: fCr(x.pr), dn: fBadge(x.dn), dnSign: x.dn === null ? null : x.dn >= 0 ? 'pos' : 'neg' })),
     },
     totals: { currRet: cr, propRet: pr, currAlloc: ca, propAlloc: pa, cadjRet: cadj, padjRet: padj, years },
-    note, slideNote,
-    exportWarning: blankCols.length ? `The Current vs Sample slide shows a dash for the ${blankCols.join(' and ')} totals: no expected return is set for the unallocated share (Current vs Sample tab).` : '',
+    note, slideNote, ...(cur.split || prop?.split ? { hybridSplit: true as const } : {}),
+    exportWarning: blankCols.length ? `The Current vs Sample slide shows NA for the ${blankCols.join(' and ')} totals: no expected return is set for the unallocated share (Current vs Sample tab).` : '',
     planNote: inp.planRefused ? CVS.planRefused : null,
   };
 }

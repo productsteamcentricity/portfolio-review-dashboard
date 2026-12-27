@@ -10,10 +10,11 @@ import type { Measure } from '../measure.ts';
 import { inchBox, type Box } from '../units.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import type { BarLabels, BarRepair, ChartLabels } from '../postprocess.ts';
+import { deckSpelling } from '../client-table.ts';
 import { DECK_EMPTY, deckUnitName } from '../deck-format.ts';
 import { deckFootnote, headerUnit } from '../deck-notes.ts';
 import { MISSING_MARKER } from '../../../config/formats.ts';
-import { fitChart, fitTable } from '../fit.ts';
+import { fillHeight, fitChart, fitTable } from '../fit.ts';
 import { addChartPanel, addKpiStrip, addNativeChart, KPI_STRIP_LAYOUT, PANEL_TITLE_H } from '../native-objects.ts';
 import { tableCell, type TableRowKind } from '../table-style.ts';
 import { xmlSafeCopy } from './C-21-holdings-sheet.ts';
@@ -26,6 +27,8 @@ export const C18_NAMES = { kpis: n('kpi strip'), table: n('table'), panel: n('pa
 export const C18_LAYOUT = {
   kpis: { x: 13, y: 77.8, w: 432 },
   table: { x: 13, y: 140, w: 432, h: 355 } as Box,
+  /** CR-0043: a table of few rows grows to this row height, and the panel beside it ends where the table does, at this height at least. */
+  rowMax: 54, panelMin: 250,
   /** The columns' measured widths, in inches. */
   shares: [2.58, 1.14, 1.14, 1.14],
   panel: { x: 460.8, y: 75.6, w: 486, h: 419.4 } as Box,
@@ -52,7 +55,7 @@ export function renderC18(pptx: PptxPresentation, source: C18VM, opts: { logo: L
   const { measure } = opts;
   const L = C18_LAYOUT;
   const unit = deckUnitName(/^Cr/.test(vm.chart.unit) ? 'crore' : 'lakh');
-  const plain = (cells: readonly string[]): string[] => cells.map((t) => (t === MISSING_MARKER ? DECK_EMPTY.unknown : t));
+  const plain = (cells: readonly string[]): string[] => cells.map((t) => (t === MISSING_MARKER ? DECK_EMPTY.unknown : deckSpelling(t)));
   type R = { cells: string[]; total: boolean; band: boolean };
   const rows: R[] = [...vm.rows.map((cells, i) => ({ cells: plain(cells), total: false, band: i % 2 === 1 })), { cells: plain(vm.total).map((t) => (inHeader(t, unit) ? t.replace(/\u20b9| (?:L|Cr)$/g, () => '') : t)), total: true, band: false }];
   const header = vm.cols.map((c) => headerUnit(c, unit));
@@ -61,16 +64,19 @@ export function renderC18(pptx: PptxPresentation, source: C18VM, opts: { logo: L
   const figures: C18Figure[] = [];
   const charts: C18Result['charts'] = [];
   const pages = fit.pages.length;
+  const level = pages > 1 ? 0 : fillHeight([fit.pages[0]!.headerH, ...fit.pages[0]!.rowH], L.table.h, L.rowMax);
+  const heights = fit.pages.map((page) => [page.headerH, ...page.rowH].map((h) => Math.max(h, level)));
+  const panel: Box = pages > 1 ? L.panel : { ...L.panel, h: Math.min(L.panel.h, Math.max(L.panelMin, L.table.y + heights[0]!.reduce((a, h) => a + h, 0) - L.panel.y)) };
   fit.pages.forEach((page, p) => {
     const slide = chromeSlide(pptx, { title: vm.title, page: p + 1, pages, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
     if (p === 0) {
       addKpiStrip(slide, { ...L.kpis, h: KPI_STRIP_LAYOUT.h }, vm.kpis.map((k) => ({ value: k.text === MISSING_MARKER ? DECK_EMPTY.unknown : k.text, label: k.label })), C18_ID, true);
       vm.kpis.forEach((k) => figures.push({ page: 1, cell: `kpi:${k.id}`, text: k.text }));
-      addChartPanel(slide, L.panel, 'outlined', C18_NAMES.panel, `CMV by category (${unit})`);
+      addChartPanel(slide, panel, 'outlined', C18_NAMES.panel, `CMV by category (${unit})`);
       if (vm.chart.values.length > 0) {
-        const box: Box = { x: L.panel.x + 8, y: L.panel.y + PANEL_TITLE_H, w: L.panel.w - 16, h: L.panel.h - PANEL_TITLE_H - 6 };
+        const box: Box = { x: panel.x + 8, y: panel.y + PANEL_TITLE_H, w: panel.w - 16, h: panel.h - PANEL_TITLE_H - 6 };
         // The table's own names, whole: the view-model's chart labels are cut for the screen's canvas.
-        const categories = vm.chart.values.map((_v, i) => (vm.rows[i] as string[])[0] as string);
+        const categories = vm.chart.values.map((_v, i) => deckSpelling((vm.rows[i] as string[])[0] as string));
         const labels = vm.chart.values.map((v) => v.toFixed(2));
         const { labelSize } = fitChart({ direction: 'bar', categories, dataLabels: labels }, box, measure);
         charts.push(addNativeChart(slide, {
@@ -80,7 +86,7 @@ export function renderC18(pptx: PptxPresentation, source: C18VM, opts: { logo: L
         categories.forEach((c, i) => figures.push({ page: 1, cell: `bar:${i + 1}`, text: `${c}=${labels[i] as string}` }));
       }
     }
-    const rowH = [page.headerH, ...page.rowH];
+    const rowH = heights[p] as number[];
     slide.addTable([
       header.map((t) => tableCell('header', t, { margin: fit.margin })),
       ...page.rows.map((r) => { const kind: TableRowKind = r.total ? 'grandTotal' : r.band ? 'band' : 'body'; return r.cells.map((t, c) => tableCell(kind, t, { name: c === 0, margin: fit.margin })); }),

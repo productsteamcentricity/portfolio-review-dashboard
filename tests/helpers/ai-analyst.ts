@@ -11,6 +11,7 @@ import type { Store } from '../../app/src/ui/store.ts';
 import type { AiaRank, AiaRefs, AiaResult } from '../../app/src/engine/ai-analyst/types.ts';
 import { aiaCompute } from '../../app/src/engine/ai-analyst/plan.ts';
 import { aiaInputOf, aiaRefsOf } from '../../app/src/engine/ai-analyst/inputs.ts';
+import { mfaSources } from '../../app/src/data/mfa-sources.ts';
 import { FILE_BLOCK_TEXT, fixtureById, nodeWiring, type NodeWiring } from './node-wiring.ts';
 import { createStore } from '../../app/src/ui/store.ts';
 import type { ScreenerPort } from '../../app/src/ui/wiring.ts';
@@ -58,7 +59,7 @@ export function newAia(store: Store, ranks: ReturnType<typeof liveRanks> | null)
   const live = liveHost().REF as { DATA_DATES: Record<string, string> };
   const D = live.DATA_DATES;
   const refs: AiaRefs = aiaRefsOf({ MF_PERF: block('MF_PERF'), MF_RISK: block('MF_RISK'), FUND_MGR: block('FUND_MGR'), FUND_MGR_META: block('FUND_MGR_META') },
-    ranks, { ranks: ranks ? D.ranks! : '', fmgr: D.fmgr!, performance: D.performance!, analytics: D.analytics! });
+    ranks, { ranks: ranks ? D.ranks! : '', fmgr: D.fmgr!, performance: D.performance!, analytics: D.analytics!, risk: mfaSources('', FILE_BLOCK_TEXT).riskDate }); // as the app passes it (data/ai-analyst-sources.ts)
   return aiaCompute(aiaInputOf(review, family, null, ranks !== null), refs);
 }
 

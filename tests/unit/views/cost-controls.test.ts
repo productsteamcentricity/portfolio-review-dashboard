@@ -75,7 +75,7 @@ describe('W-175: the Portfolio Cost controls', () => {
     const DIRECT = 'Aditya Birla SL Large Cap Fund(G)-Direct Plan';
     vm = vmOf(storeWith([row(DIRECT, 'Equity', 6e6, { amc: 'Aditya', cat: 'Large Cap Fund', dist: 'Vela Adviser North', folio: 'C1' }), ...BOOK.slice(1)]));
     assert.equal(kpi(vm, 'cost-bps'), '56.4 bps');
-    assert.equal(vm.slide.kpis[0]!.text, '56.40 bps');
+    assert.equal(vm.slide.kpis[0]!.text, '56 bps');
   });
 
   test('the distributor filter re-bases the weights, the tiles and the slide; a name the book does not have is dropped', () => {
@@ -89,7 +89,7 @@ describe('W-175: the Portfolio Cost controls', () => {
     assert.deepEqual(vm.distributors, ['Vela Adviser North', 'Vela Adviser South']);
     assert.ok(vm.slide.notes.includes('Filtered to distributor: Vela Adviser North (weights re-based to this distributor).'));
     const total = vm.slide.rows.at(-1)!;
-    assert.ok(total.kind === 'total' && total.cells[1] === '0.70' && total.cells[4] === '114.86');
+    assert.ok(total.kind === 'total' && total.cells[1] === '0.70' && total.cells[4] === '115 bps');
     // the IPS Portfolio Cost row reads the whole book's cost, whatever the filter
     const st = s.get();
     assert.equal(portfolioCost(st.review!.holdings, st.cost, TABLE).fullWtdSum.toFixed(8), (0.00894 / 1.0).toFixed(8));
@@ -163,8 +163,10 @@ describe('W-175: the screen deck carries C-25 as section 9 shows it', () => {
     const vm = buildCostVM(portfolioCost(st.review!.holdings, st.cost, TABLE));
     const cost = inv.slides.find((x) => x.tables.some((t) => t.name === 'C-25 table'))!;
     const cells = cost.tables.find((t) => t.name === 'C-25 table')!.rows.slice(1).map((r) => r.cells.map((c) => c.text));
-    assert.deepEqual(cells, vm.slide.rows.map((r) => (r.kind === 'group' ? [r.label, '', '', '', ''] : [...r.cells])));
+    const want = vm.slide.rows.map((r) => (r.kind === 'group' ? [r.label, '', '', '', ''] : [...r.cells]));
+    assert.equal(want.at(-1)!.at(-1), '300 bps', 'CR-0043: the total in whole bps, with the unit');
+    assert.deepEqual(cells, want);
     // A at 350 bps over North's 0.7 Cr: 0.035 x 0.6 / 0.7 = 300.00 bps
-    assert.equal(vm.slide.kpis[0]!.text, '300.00 bps');
+    assert.equal(vm.slide.kpis[0]!.text, '300 bps');
   });
 });

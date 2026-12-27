@@ -188,7 +188,8 @@ describe('item 2: the pack is the LAST fund-return source', () => {
 
   test('without a pack the result is the one of today (no pack field)', () => {
     const hs = [holding('h1', B, 1)];
-    const res = performanceWithPack(hs, monitor({ [B]: 11 }), null, TEXT);
+    const { deck, ...res } = performanceWithPack(hs, monitor({ [B]: 11 }), null, TEXT);
+    assert.deepEqual(deck, { debt2Y: { funds: {}, benchmarks: {} }, ownHeading: {} }, 'what only the deck reads (CR-0043), beside the tables');
     assert.deepEqual(res, computePerformance(hs, performanceSourcesFrom(monitor({ [B]: 11 }), TEXT), { fundSources: fundReturnSourcesFrom(monitor({ [B]: 11 }), TEXT) }));
     assert.equal('pack' in res, false);
   });

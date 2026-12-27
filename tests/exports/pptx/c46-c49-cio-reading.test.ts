@@ -73,7 +73,10 @@ describe('C-46 to C-49 on sweep-1', () => {
       assert.equal(inv.slides.length, result.pages);
       const text = inv.slides[0]!.shapes.find((o) => o.name === `${id} text`)?.text ?? '';
       page.sections.forEach((s) => s.items.forEach((it, i) => assert.ok(text.includes(s.kind === 'attention' ? `${i + 1}. ${it.text}` : it.text), `${s.kind} ${i + 1}`)));
-      for (const t of vm.tables) {
+      // CR-0043: on the debt and the PMS and AIF page a share of one decimal prints two; it is the screen's figure still
+      const screen = (t: string, own: string): boolean => t === own || (/^-?[\d,]+\.\d%$/.test(own) && /^-?[\d,]+\.\d\d%$/.test(t) && Math.abs(parseFloat(t.replace(/,/g, '')) - parseFloat(own.replace(/,/g, ''))) <= 0.0501);
+      page.tables.forEach((t, i) => t.rows.forEach((r, j) => r.cells.forEach((c, k) => { const own = vm.tables[i]!.rows[j]!.cells[k]!.text; assert.ok(pid === 'debt' || pid === 'alternates' ? screen(c.text, own) : c.text === own, `${c.text} for ${own}`); })));
+      for (const t of page.tables) {
         const got = inv.slides.flatMap((s) => s.tables.filter((x) => x.name === `${id} ${t.id} table`));
         assert.ok(got.length > 0, `${t.id} drawn`);
         for (const g of got) assert.equal(g.rows[0]!.cells.length, t.visible, 'the screen\'s columns');

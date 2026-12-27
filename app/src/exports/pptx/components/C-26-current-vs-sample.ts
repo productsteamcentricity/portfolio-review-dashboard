@@ -13,6 +13,9 @@ import { CVS, cvsSlideLead, type CvsVM } from '../../../views/cvs-vm.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import { CHART } from '../pptxgen-types.ts';
 import { chromeSlide, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../chrome.ts';
+import { clientFootnote, deckSpelling, NA_NOTE } from '../client-table.ts';
+import { DECK_EMPTY, deckChange } from '../deck-format.ts';
+import { HYBRID_SPLIT_NOTE } from '../../../views/ips-vm.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
 import type { ContentRenderer } from '../frame-build.ts';
@@ -46,9 +49,10 @@ export type C26Options = { logo: Logo | null; measure: Measure; previewMarker: s
 type Present = Extract<CvsVM, { present: true }>;
 
 /** The deck's text rule (D-029: no en or em dash, but a cell that is the missing marker alone): "Debt – AIF" reads "Debt AIF",
- * "Valuation After 3Y — Nominal" reads "Valuation After 3Y, Nominal", "shown as —" reads "shown as a dash". */
+ * "Valuation After 3Y — Nominal" reads "Valuation After 3Y, Nominal", "shown as —" reads "shown as NA"; CR-0043: a cell that is the marker alone reads "NA". */
 export function c26Text(t: string): string {
-  return t.replace(/shown as —/g, () => 'shown as a dash').replace(/ – /g, () => ' ').replace(/ — /g, () => ', ');
+  const flat = t.replace(/^[+-](?=0(?:\.0+)?(?:%| Cr| L)?$)/, () => ''); // CR-0043: no change has no sign, so no colour
+  return deckSpelling(flat).replace(/shown as —/g, () => 'shown as NA').replace(/ – /g, () => ' ').replace(/ — /g, () => ', ').replace(/^—$/, () => DECK_EMPTY.unknown);
 }
 
 /** The allocation table's rows as text, cell for cell what the slide prints (the tests compare it with the view-model). */
@@ -56,10 +60,10 @@ export function c26AllocationRows(vm: Present): string[][] {
   const rows: string[][] = [[...CVS.slideHead]];
   for (const g of vm.groups) {
     rows.push([g.label, g.currAlloc, g.currRet, g.propAlloc, g.propRet, '']);
-    for (const r of g.rows) rows.push([r.label, `${r.cells[0]!.text}%`, `${r.cells[1]!.text}%`, `${r.cells[2]!.text}%`, `${r.cells[3]!.text}%`, r.deltaText]);
+    for (const r of g.rows) rows.push([r.label, `${r.cells[0]!.text}%`, `${r.cells[1]!.text}%`, `${r.cells[2]!.text}%`, `${r.cells[3]!.text}%`, deckChange(r.deltaText)]);
   }
   const u = vm.unalloc;
-  if (u) rows.push([CVS.unallocated, u.caText, u.cr === null ? '—' : `${u.crText}%`, u.paText, u.pr === null ? '—' : `${u.prText}%`, u.deltaText]);
+  if (u) rows.push([CVS.unallocated, u.caText, u.cr === null ? '—' : `${u.crText}%`, u.paText, u.pr === null ? '—' : `${u.prText}%`, deckChange(u.deltaText)]);
   rows.push([CVS.grand, vm.grand.currAlloc.replace(' ⚠', () => ''), vm.grand.currRet, vm.grand.propAlloc.replace(' ⚠', () => ''), vm.grand.propRet, '']);
   return rows.map((r) => r.map(c26Text));
 }
@@ -82,7 +86,8 @@ export function renderC26(pptx: PptxPresentation, source: CvsVM, opts: C26Option
   const slideNote = vm.slideNote === null ? null : c26Text(vm.slideNote);
   const L = C26_LAYOUT;
   const size = typeSize('dense');
-  const slide = chromeSlide(pptx, { title: C26_TITLE, page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote: CVS.slideIllustrative });
+  const slide = chromeSlide(pptx, { title: C26_TITLE, page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker,
+    footnote: clientFootnote([CVS.slideIllustrative, vm.hybridSplit ? HYBRID_SPLIT_NOTE : '', [...c26AllocationRows(vm), ...c26ProjectionRows(vm)].flat().includes(DECK_EMPTY.unknown) ? NA_NOTE : ''], opts.measure).text });
   slide.addText(cvsSlideLead(vm), { ...inchBox(L.lead), fontFace: FONT, fontSize: size, color: colour('textLabel'), align: 'left', valign: 'middle', margin: NO_MARGIN, objectName: C26_NAMES.lead });
 
   const figures: C26Figure[] = [];

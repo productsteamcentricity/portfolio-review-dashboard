@@ -14,7 +14,9 @@
 
 import { MISSING_MARKER } from '../config/formats.ts';
 import { IPS_KEYS as IPS_KEYS_ORDER } from '../engine/ips-rows.ts';
-import { IPS_PROFILES, IPS_ROWS, ipsActuals, ipsArbitrage, ipsDeviation, ipsUnclassed, ipsUnsplitHybrid, parseIpsRange, roundBp4, roundShare4, type IpsActual, type IpsInput, type IpsKey, type IpsSchemeLine, type IpsUnit } from '../engine/ips.ts';
+import { IPS_PROFILES, IPS_ROWS, isArbitrageFund, ipsActuals, ipsArbitrage, ipsDeviation, ipsUnclassed, ipsUnsplitHybrid, parseIpsRange, roundBp4, roundShare4, type IpsActual, type IpsInput, type IpsKey, type IpsSchemeLine, type IpsUnit } from '../engine/ips.ts';
+import { assetKeyOf } from '../engine/aggregate/allocation.ts';
+import { isIncluded } from '../engine/aggregate/totals.ts';
 import { bookCost, type CostChoice, type CostPlan, type ErTable } from '../engine/cost.ts';
 import {
   CATEGORY_NOT_MEASURED, categoryActuals, categoryText, NO_IPS_OVERRIDES, resolveIps,
@@ -75,6 +77,8 @@ export type IpsVM = {
   /** CR-0027 round 4 (the owner's rulings of 22 Dec 2026): the third sentence under the table (and on C-12's footnote, after
    * the other two), the arbitrage funds' value counted on the Debt row; null when no arbitrage fund is held. */
   arbitrage: string | null;
+  /** CR-0043: a hybrid fund counts here by its equity and debt parts (C-12 says so, for its shares then differ from the asset allocation's); absent when none does. */
+  hybridSplit?: true;
   notes: string[];
   slide: { title: string; subtitle: string; notes: string[] };
   /** CR-0025: the category allocation against the model; null when the caller passed no holdings (the parity runs). */
@@ -327,6 +331,14 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
   };
 }
 
+/** CR-0043: the sentence of a slide whose equity and debt shares count hybrid funds by their parts, beside an asset allocation slide that has them as Hybrid. */
+export const HYBRID_SPLIT_NOTE = 'Hybrid funds are split here into their equity and debt parts, so the shares differ from the asset allocation slide.';
+/** Whether a hybrid fund is counted by its parts: its portfolio is on file, and it is no arbitrage fund (which counts as debt). */
+const splitsHybrid = (inp: IpsInput): boolean => inp.holdings.filter(isIncluded).some((h) => {
+  const lt = inp.lookthroughs?.get(h.id);
+  return assetKeyOf(h) === 'Hybrid' && !isArbitrageFund(h.categoryLabel, h.instrumentName) && !!lt && (!!lt.equity || !!lt.debt);
+});
+
 /** The screen's and C-12's view-model of a review: the family's look-through and the whole book's cost for the plan chosen
  * (the distributor of section 9 does not apply: the live row read the full-book cost). */
 export function ipsVMOf(inp: { review: Pick<Review, 'holdings' | 'totals' | 'assets' | 'liquidity'> & { displayUnit?: DisplayUnit }; lookthrough: ReviewLookthrough | null; choice: CostChoice; erTable: ErTable | null; profile: number; overrides?: IpsOverrides }): IpsVM {
@@ -338,5 +350,6 @@ export function ipsVMOf(inp: { review: Pick<Review, 'holdings' | 'totals' | 'ass
   };
   const overrides = inp.overrides ?? NO_IPS_OVERRIDES;
   const allocation = buildAllocationVM(resolveIps(inp.profile, overrides), categoryActuals(inp.review.holdings, inp.review.totals), inp.review.displayUnit ?? 'crore');
-  return buildIpsVM(ipsActuals(ips), inp.profile, inp.choice.plan, ipsUnsplitHybrid(ips), ipsUnclassed(ips), overrides, allocation, ipsArbitrage(ips));
+  const vm = buildIpsVM(ipsActuals(ips), inp.profile, inp.choice.plan, ipsUnsplitHybrid(ips), ipsUnclassed(ips), overrides, allocation, ipsArbitrage(ips));
+  return splitsHybrid(ips) ? { ...vm, hybridSplit: true } : vm;
 }

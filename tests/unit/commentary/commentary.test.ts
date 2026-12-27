@@ -22,7 +22,7 @@ import { bookFacts } from '../../helpers/insight-books-run.ts';
 const CASES = [books.case1, books.case2, books.case3, books.case4, books.case5, books.case6, books.case7, books.case8];
 const ran = CASES.map((mk) => { const c = mk(); const facts = bookFacts(c.id, c.book, (c as { bonds?: never }).bonds); return { id: c.id, facts, run: runInsights(facts) }; });
 const page = (n: number) => wordedPage1(ran[n - 1]!, null)!;
-const sceneOf = (facts: PortfolioFacts, over: Partial<Scene> = {}): Scene => ({ facts, said: new Said('crore'), regularGap: () => null, reduced: new Set(), onPage: new Set(), equityFull: false, ...over });
+const sceneOf = (facts: PortfolioFacts, over: Partial<Scene> = {}): Scene => ({ facts, said: new Said('crore'), regularGap: () => null, reduced: new Set(), onPage: new Set(), equityFull: false, oneName: false, ...over });
 const have = (v: unknown) => ({ kind: 'value', v });
 const items = (n: number) => page(n).sections.flatMap((s) => s.items.map((i) => ({ ...i, heading: s.heading })));
 const saying = (n: number, start: string): string => {
@@ -93,14 +93,15 @@ describe('the observations of the synthetic books', () => {
       for (const i of items(n)) if (i.heading !== 'To confirm' && !/^Nothing/.test(i.heading)) assert.ok(!old.has(i.text), `case ${n}: ${i.text}`);
     }
   });
-  test('no text is on a page twice; the findings, their order and their sections are the engine\'s, less one that repeats the funds\' standing', () => {
+  test('no text is on a page twice; the findings, their order and their sections are the engine\'s, less one that repeats the funds\' standing and one on the size of the holdings beside a company or an issuer', () => {
     for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) {
       const texts = items(n).map((i) => i.text);
       assert.equal(new Set(texts).size, texts.length);
       const shapeOf = (p: { sections: ReadonlyArray<{ heading: string; items: ReadonlyArray<{ findingIds: readonly string[] }> }> }) => p.sections.filter((s) => s.heading !== 'Overall view').map((s) => [s.heading, s.items.map((i) => i.findingIds)]);
       const own = shapeOf(page(n)), engine = shapeOf(ran[n - 1]!.run.text.page1!);
       const left = engine.flatMap(([, ids]) => (ids as string[][]).flat()).filter((id) => !own.some(([, ids]) => (ids as string[][]).flat().includes(id)));
-      assert.ok(left.every((id) => id.startsWith('CIO-D1P@')), left.join());
+      const oneName = engine.some(([, ids]) => (ids as string[][]).flat().some((id) => /^CIO-(?:B1|F1)@/.test(id)));
+      assert.ok(left.every((id) => id.startsWith('CIO-D1P@') || (oneName && id.startsWith('CIO-B5@'))), left.join());
       assert.deepEqual(own, engine.map(([h, ids]) => [h, (ids as string[][]).filter((x) => !x.some((id) => left.includes(id)))]).filter(([, ids]) => ids!.length > 0));
     }
   });

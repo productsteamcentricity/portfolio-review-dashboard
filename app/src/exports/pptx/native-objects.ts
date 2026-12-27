@@ -111,6 +111,7 @@ type RoundLabel = ChartLabels['points'][number];
  * one under the other, moved apart where they would touch. A share from LABEL_INSIDE_PCT up is labelled on its slice.
  * CR-0042: when a doughnut's small parts take more than half the ring, they run up to 6 o'clock, so that the ones left of it are the
  * largest of them; a label whose name does not fit beside the ring prints its share alone, and the legend names the part.
+ * CR-0043: when a doughnut has more small parts than one column of labels holds, half of them stand on each side of 6 o'clock.
  */
 function roundLayout(kind: 'pie' | 'doughnut', box: Box, parts: readonly RoundPart[], size: number): { start: number; plot: { x: number; y: number; w: number; h: number }; points: RoundLabel[] } {
   const inside = LABEL_INSIDE_PCT[kind];
@@ -121,11 +122,14 @@ function roundLayout(kind: 'pie' | 'doughnut', box: Box, parts: readonly RoundPa
   const legendH = kind === 'doughnut' ? size * 1.8 * lines + 6 : 0;
   const H = box.h - legendH;
   const R = Math.min(H * 0.86, box.w * (small.length > 0 ? 0.44 : 0.6)) / 2;
-  const cx = small.length > 0 ? box.w * 0.4 : box.w / 2;
+  const gap = size * 1.3;
+  const split = kind === 'doughnut' && small.length > Math.floor(H / gap);
+  const cx = small.length > 0 && !split ? box.w * 0.4 : box.w / 2;
   const cy = H / 2;
   const tail = small.reduce((a, p) => a + p.share, 0) * 3.6;
   const end = 90 + tail / 2;
-  const start = small.length === 0 ? 0 : Math.round((kind === 'doughnut' ? Math.min(end, 180) : end) % 360);
+  const before = parts.slice(0, parts.indexOf(small[Math.ceil(small.length / 2)] as RoundPart)).reduce((a, p) => a + p.share, 0) * 3.6;
+  const start = small.length === 0 ? 0 : split ? Math.round((540 - before) % 360) : Math.round((kind === 'doughnut' ? Math.min(end, 180) : end) % 360);
   let at = start;
   type Out = { i: number; side: 1 | -1; y: number; natural: number };
   const outs: Out[] = [];
@@ -145,7 +149,6 @@ function roundLayout(kind: 'pie' | 'doughnut', box: Box, parts: readonly RoundPa
     const to = cx + (right ? 1 : -1) * (R + size + cambria.width(said, size, false) / 2);
     return { lines: [said], position: 'outEnd', offset: { x: share4((to - cx - R * RING_MIDDLE * Math.sin(mid)) / box.w), y: 0 } };
   });
-  const gap = size * 1.3;
   for (const side of [1, -1] as const) {
     const col = outs.filter((o) => o.side === side).sort((a, b) => a.y - b.y);
     const wanted = col.map((o) => o.y);
@@ -254,7 +257,7 @@ export function addKpiStrip(slide: PptxSlide, box: Box, items: readonly KpiStrip
   const { gap, band } = KPI_STRIP_LAYOUT;
   const none = { type: 'none' as const, pt: 0, color: colour('white') };
   const side = { type: 'solid' as const, pt: 0.75, color: colour('grey85') };
-  // `everyLine` (CR-0042; C-08, C-15, C-16, C-18): the empty cell carries its neighbours' lines, for PowerPoint draws the edge two cells share as the last one written has it.
+  // `everyLine` (CR-0042 and CR-0043; every slide with a strip): the empty cell carries its neighbours' lines, for PowerPoint draws the edge two cells share as the last one written has it.
   const gapLine = everyLine ? side : none;
   const w = (box.w - gap * (items.length - 1)) / items.length;
   const cells: PptxTableCell[] = [];

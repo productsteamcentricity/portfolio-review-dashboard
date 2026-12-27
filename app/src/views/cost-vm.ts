@@ -7,11 +7,14 @@
 // "AIF default = 200 bps" while its code applies 250 bps: the note now says 250; the grand total's label carries no em dash
 // (D-029).
 
+import type { DisplayUnit } from '../model/review.ts';
+import { deckAmount, deckMoney, deckUnitName } from '../exports/pptx/deck-format.ts';
+import { displayRounded } from './format.ts';
 import { AIF_DEFAULT, PMS_DEFAULT, type CostGroupKey, type CostPlan, type CostResult } from '../engine/cost.ts';
 
 export const COST_TITLE = 'Portfolio Cost Analysis';
 export const COST_COLS = ['Instrument', 'Category', 'CMV (Cr)', 'Weight', 'ER (bps)', 'Contribution (bps)'] as const;
-export const COST_SLIDE_COLS = ['Instrument', 'CMV (Cr)', 'Weight', 'Exp. Ratio (bps)', 'Contribution (bps)'] as const;
+export const COST_SLIDE_COLS = (unit: DisplayUnit): readonly string[] => ['Instrument', `CMV (${deckUnitName(unit)})`, 'Weight', 'Exp. Ratio (bps)', 'Contribution (bps)'];
 export const PLAN_WORD: Readonly<Record<CostPlan, string>> = { regular: 'Regular', direct: 'Direct' };
 export const ALL_DISTRIBUTORS = 'All Distributors';
 export const REBASED = 'Re-based to this distributor';
@@ -45,7 +48,8 @@ export type CostVM = {
   kpis: CostKpi[];
   rows: CostRowVM[];
   notes: string[];
-  slide: { title: string; kpis: Array<{ id: string; label: string; text: string }>; rows: CostSlideRow[]; notes: string[] };
+  /** The deck's (CR-0043): amounts in the deck's one unit, the weighted cost in whole basis points, as on the IPS slide. */
+  slide: { title: string; unit: DisplayUnit; kpis: Array<{ id: string; label: string; text: string }>; rows: CostSlideRow[]; notes: string[] };
 };
 
 /** The sentence of OD-9: how many schemes have no base ratio, so are a dash and out of the cost and the coverage. */
@@ -55,7 +59,7 @@ export function blankSentence(n: number): string {
     : `${n} schemes have no expense ratio for the plan held: each is shown as NA and left out of the cost and the coverage.`;
 }
 
-export function buildCostVM(r: CostResult): CostVM {
+export function buildCostVM(r: CostResult, unit: DisplayUnit = 'crore'): CostVM {
   const t = r.totalCmv;
   const rows: CostRowVM[] = [];
   const total = totalText(r);
@@ -86,7 +90,7 @@ export function buildCostVM(r: CostResult): CostVM {
     ...(coverageSentence(r) !== null ? [coverageSentence(r)!] : []),
     ...(r.distributor ? [`Showing only products distributed by ${r.distributor}; weights, KPIs and the downloadable slide are re-based to this distributor's CMV.`] : []),
   ];
-  return { distributor: r.distributor, distributors: r.distributors, kpis, rows, notes, slide: slideOf(r) };
+  return { distributor: r.distributor, distributors: r.distributors, kpis, rows, notes, slide: slideOf(r, unit) };
 }
 
 /** The weighted cost as text; NA when no holding has a ratio: an average of nothing is no cost of nil. */
@@ -94,7 +98,8 @@ const totalText = (r: Pick<CostResult, 'covCmv'>) => (text: string): string => (
 
 /** A subtotal's ER cell is empty: the live page adds up the schemes' ratios there, which is no ratio of anything. */
 /** The live slide's rows: every scheme of a value, by group (a scheme with no ratio reads NA, last), largest ratio x CMV first; ratios in whole bps. */
-function slideOf(r: CostResult): CostVM['slide'] {
+function slideOf(r: CostResult, unit: DisplayUnit): CostVM['slide'] {
+  const weighted = `${displayRounded(r.wtdSum * 10000, 0)} bps`;
   const t = r.totalCmv;
   const rows: CostSlideRow[] = [];
   const total = totalText(r);
@@ -106,13 +111,13 @@ function slideOf(r: CostResult): CostVM['slide'] {
     let contrib = 0;
     for (const s of priced) {
       const wt = s.cmv / t;
-      rows.push({ kind: 'scheme', cells: [s.name, s.cmv.toFixed(2), pct(wt, 2), s.er === null ? NO_RATIO : bps(s.er, 0), s.contrib === null ? NO_RATIO : bps(s.contrib, 2)] });
+      rows.push({ kind: 'scheme', cells: [s.name, deckAmount(s.cmv, unit), pct(wt, 2), s.er === null ? NO_RATIO : bps(s.er, 0), s.contrib === null ? NO_RATIO : bps(s.contrib, 2)] });
       cmv += s.cmv;
       contrib += s.contrib ?? 0;
     }
-    rows.push({ kind: 'subtotal', cells: [`${g.key} Subtotal`, cmv.toFixed(2), pct(cmv / t, 2), '', priced.some((x) => x.er !== null) ? bps(contrib, 2) : NO_RATIO] });
+    rows.push({ kind: 'subtotal', cells: [`${g.key} Subtotal`, deckAmount(cmv, unit), pct(cmv / t, 2), '', priced.some((x) => x.er !== null) ? bps(contrib, 2) : NO_RATIO] });
   }
-  rows.push({ kind: 'total', cells: ['TOTAL WEIGHTED AVG COST', t.toFixed(2), '100.00%', '', total(bps(r.wtdSum, 2))] });
+  rows.push({ kind: 'total', cells: ['TOTAL WEIGHTED AVG COST', deckAmount(t, unit), '100.00%', '', total(weighted)] });
   const notes = [
     'Weighted avg cost = Sum(Expense Ratio x share of the value that has a ratio).',
     `Mutual fund and SIF ratios: base expense ratios of the Expense Ratio file, ${COST_BASIS}. PMS default = ${bps(PMS_DEFAULT, 0)} bps, AIF default = ${bps(AIF_DEFAULT, 0)} bps.`,
@@ -122,11 +127,11 @@ function slideOf(r: CostResult): CostVM['slide'] {
   ];
   return {
     // the distributor is named in the footnote, not the title: a long name would not fit the title band
-    title: 'Portfolio cost analysis',
+    title: 'Portfolio cost analysis', unit,
     kpis: [
-      { id: 'bps', label: 'Weighted Avg Cost', text: total(`${bps(r.wtdSum, 2)} bps`) },
+      { id: 'bps', label: 'Weighted Avg Cost', text: total(weighted) },
       { id: 'pct', label: 'Expense Ratio', text: total(pct(r.wtdSum, 3)) },
-      { id: 'annual', label: 'Est. Annual Cost', text: total(`Rs ${(r.wtdSum * r.covCmv).toFixed(2)} Cr`) },
+      { id: 'annual', label: 'Est. Annual Cost', text: total(deckMoney(r.wtdSum * r.covCmv, unit)) },
     ],
     rows, notes,
   };

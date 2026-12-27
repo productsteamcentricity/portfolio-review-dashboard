@@ -70,7 +70,7 @@ function returnsOf(c: Ctx, name: string, tenor: '1Y' | '3Y' | '5Y'): { fund: num
   const rows = c.rows.filter((r) => r.slide === 'C-22');
   for (let i = 0; i < rows.length; i++) {
     if (plain(rows[i]!.text) !== plain(name) || rows[i]!.text.split(' | ')[1] === '-') continue;
-    const head = rows.slice(0, i).reverse().find((r) => / \| 1Y \| 3Y \| 5Y \| /.test(r.text))!.text.split(' | ');
+    const head = rows.slice(0, i).reverse().find((r) => / \| 1Y \|(?: 2Y \|)? 3Y \| 5Y \| /.test(r.text))!.text.split(' | ');
     // the group's benchmarks stand under its funds: the fund's own, by name, else the first
     const p = v<{ bench: string | null }>(c.facts.funds.find((x) => plain(x.label) === plain(name))?.perf);
     const under = rows.slice(i + 1).map((r) => r.text.split(' | ')), stop = under.findIndex((x) => x.slice(1).every((y) => y === ''));

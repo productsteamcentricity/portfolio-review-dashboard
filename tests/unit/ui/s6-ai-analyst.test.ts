@@ -21,7 +21,7 @@ import { croreOfPaise } from '../../../app/src/engine/scenario.ts';
 import { deckPlanOf, R_AIA_SCOPE } from '../../../app/src/views/deck-picker-vm.ts';
 import { deckInputsOf } from '../../../app/src/ui/store.ts';
 import {
-  c40NaRows, c40PairRows, c40RationaleRows, c40Renderer, c40Summary, C40_PAIR_COLW, C40_PAIR_HEADS, C40_RATIONALE_HEADS, C40_TITLE,
+  c40NaRows, c40PairRows, c40RationaleRows, c40Renderer, c40Summary, C40_PAIR_COLW, C40_PAIR_HEADS, C40_RATIONALE_HEADS, C40_TITLE, c40Text,
 } from '../../../app/src/exports/pptx/components/C-40-ai-analyst.ts';
 import { renderWide } from '../../../app/src/exports/pptx/components/C-27-rebalancing.ts';
 import { AI_ANALYST_SHEET } from '../../../app/src/exports/xlsx/sheets/ai-analyst.ts';
@@ -36,7 +36,7 @@ const lib = loadPptxGenJS();
 const inv = async (bytes: Uint8Array): Promise<Slide[]> => (await slideInventory(bytes, lib.JSZip)).slides;
 const titled = (slides: Slide[], title: string): Slide[] => slides.filter((s) => s.shapes.some((o) => o.name === 'chrome title' && o.text.startsWith(title.toUpperCase())));
 const tableText = (s: Slide, i = 0): string[][] => s.tables[i]!.rows.map((r) => r.cells.map((c) => c.text));
-const flat = (rows: string[][]): string[][] => rows.map((r) => r.map((c) => c.replace(/\n/g, '')));
+const flat = (rows: string[][]): string[][] => rows.map((r) => r.map(c40Text)); // CR-0043: a line to a line, a difference as the deck writes it
 type VNode = { type: unknown; props: Record<string, unknown> & { children?: unknown } };
 /** The elements of a hookless tree with an id, by id (function components called through). */
 function byId(node: unknown, out = new Map<string, VNode>()): Map<string, VNode> {

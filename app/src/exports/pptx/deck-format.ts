@@ -51,6 +51,9 @@ export function deckDifference(v: number, opts: { signed?: boolean } = {}): stri
   return opts.signed === true && v > 0 && !/^0 bps$/.test(text) ? `+${text}` : text;
 }
 
+/** A view-model's printed difference ("+0.71", "-6.34%", two decimals of a percent) as deckDifference prints it: "+71 bps", "-6.34%". */
+export const deckChange = (text: string): string => (/^[+-]?\d+\.\d\d%?$/.test(text) ? deckDifference(Number(text.replace('%', () => '')), { signed: true }) : text);
+
 /** A date in a table or a footnote: "7 Mar 2027". */
 export const deckDate = (day: number): string => formatDay(day);
 

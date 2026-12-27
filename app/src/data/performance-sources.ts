@@ -23,7 +23,7 @@ import type { ScreenerStore } from '../services/screener-store.ts';
 import type { Holding } from '../model/holding.ts';
 import type { ReturnsSource } from '../model/returns.ts';
 import { FUNDS_FILE, packFundSource, type PackFundSourceResult } from '../engine/returns/pack-sources.ts';
-import { computePerformance, WEIGHTED_TENORS, type PerformanceResult, type WeightedTenor } from '../engine/returns/performance.ts';
+import { benchKey, categoryKey, computePerformance, WEIGHTED_TENORS, type PerformanceResult, type WeightedTenor } from '../engine/returns/performance.ts';
 
 /**
  * W-67 item 1: the vendor Regular name -> AMFI scheme code map the pack join uses (engine/returns/pack-sources.ts joins
@@ -167,7 +167,34 @@ export type PackReturnsNote = {
 };
 
 /** A PerformanceResult with the pack's note when a pack is accepted (absent otherwise, so no pack = today's result). */
-export type PerformanceWithPack = PerformanceResult & { pack?: PackReturnsNote };
+export type PerformanceWithPack = PerformanceResult & { pack?: PackReturnsNote; deck?: DeckPerformance };
+
+/** CR-0043: what the deck's performance sheet shows beyond section 5's tables (the screen and the workbook stay as they are): the 2Y
+ * returns on file of the debt funds and of their benchmarks, and the equity funds that stand under a heading of their own. */
+export type DeckPerformance = {
+  /** By reference key, and by benchmark name. */
+  debt2Y: { funds: Readonly<Record<string, Value<number>>>; benchmarks: Readonly<Record<string, Value<number>>> };
+  /** By the first holding's id of a fund's row. */
+  ownHeading: Readonly<Record<string, OwnHeading>>;
+};
+export type OwnHeading = 'Value Funds' | 'ELSS Funds';
+/** The categories of config/performance.json's Diversified group that the deck lists apart. */
+const headingOf = (category: string | null): OwnHeading | null => {
+  const c = categoryKey(category);
+  return / (elss|equity linked savings) |^ tax saver( funds?)? $/.test(c) ? 'ELSS Funds' : /^ value( funds?)? $|^ value (or |and )?contra( funds?)? $/.test(c) ? 'Value Funds' : null;
+};
+
+function deckPerformanceOf(res: PerformanceResult, holdings: readonly Holding[], s: PerformanceSources): DeckPerformance {
+  const y2 = (x: number | null | undefined, source: string): Value<number> =>
+    (typeof x === 'number' && Number.isFinite(x) ? present(x, 'pct', { sources: [source], method: 'vendor figure' }) : missing(STATUS.NOT_AVAILABLE, `no 2Y return in ${source}`));
+  const debt = res.regular.find((b) => b.key === 'Debt MF');
+  const funds = debt ? debt.groups.flatMap((g) => g.funds.flatMap((f) => (f.key === null ? [] : [[f.key, y2(s.MF?.[f.key]?.r?.['2Y'], 'MF_PERF')] as const]))) : [];
+  const benchmarks = debt ? debt.groups.flatMap((g) => g.benchmarks.map((b) => [b.name, y2(s.BENCH?.[benchKey(b.name)]?.r?.['2Y'], 'BENCH_RET')] as const)) : [];
+  const category = new Map(holdings.map((h) => [h.id as string, h.categoryLabel]));
+  const own = (res.regular.find((b) => b.key === 'Equity MF')?.groups ?? []).filter((g) => g.label === 'Diversified Funds')
+    .flatMap((g) => g.funds.flatMap((f) => { const id = f.holdingIds[0] as string; const h = headingOf(category.get(id) ?? null); return h ? [[id, h] as const] : []; }));
+  return { debt2Y: { funds: Object.fromEntries(funds), benchmarks: Object.fromEntries(benchmarks) }, ownHeading: Object.fromEntries(own) };
+}
 
 /**
  * The performance line of the page (ui/wiring.ts): computePerformance with the fund-return sources, the accepted pack
@@ -176,7 +203,9 @@ export type PerformanceWithPack = PerformanceResult & { pack?: PackReturnsNote }
 export function performanceWithPack(holdings: readonly Holding[], uploads: MonitorUploads, pack: AcceptedPack | null, text: BlockText = domBlockText): PerformanceWithPack {
   const r = pack ? packReturnsFrom(pack, text) : null;
   const fundSources = fundReturnSourcesFrom(uploads, text, r);
-  const res = computePerformance(holdings, performanceSourcesFrom(uploads, text), { fundSources });
+  const sources = performanceSourcesFrom(uploads, text);
+  const tables = computePerformance(holdings, sources, { fundSources });
+  const res: PerformanceWithPack = { ...tables, deck: deckPerformanceOf(tables, holdings, sources) };
   if (r === null) return res;
   const headTable = fundSources.find((s) => s.source !== 'screener-pack' && s.plans.regular);
   const family = res.weighted?.[0];

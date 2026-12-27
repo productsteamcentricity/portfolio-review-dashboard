@@ -116,7 +116,7 @@ describe('no risk profile chosen', () => {
     const [rest, total] = [/^\d+ smaller issuers$/, /^All issuers$/].map((re) => tables.flat().find((r) => re.test(r[0]!)));
     assert.deepEqual([rest![3], total![3]], ['not judged as a group', 'not judged as a total']);
     const verdicts = new Set(issuers.slice(1).map((r) => r[3]));
-    assert.ok(issuers.length > 5 && issuers.slice(1).every((r) => r[2] === '15.0%'));
+    assert.ok(issuers.length > 5 && issuers.slice(1).every((r) => r[2] === '15.00%'));
     assert.ok(verdicts.has('within') && [...verdicts].every((v) => /^(?:within|above|not judged as a (?:group|total)|sovereign: not read against the limit)$/.test(v!)));
     assert.ok(tables.some((t) => t[0]!.some((h) => /^Modified duration/.test(h))) && !tables.some((t) => t[0]!.some((h) => /ceiling/i.test(h))));
   });

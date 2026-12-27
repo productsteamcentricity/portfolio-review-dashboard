@@ -21,16 +21,11 @@ import type { Slide } from '../helpers/slide-inventory.ts';
 type Batch = 'B3' | 'B4' | 'B5' | 'B6' | 'B7';
 
 const EXPECTED_GAPS: ReadonlyArray<readonly [id: string, check: CheckId, closes: Batch, count: number]> = [
-  ['C-26', 'dash', 'B7', 5], // a dash
-  ['C-27', 'dash', 'B7', 12], // a dash
-  ['C-40', 'dash', 'B7', 31], // a dash
-  ['C-40', 'difference', 'B7', 6], // "pp" joined to the figure
-  ['C-40', 'internal', 'B7', 1], // "More notes in the slide notes"
-  ['C-40', 'notes', 'B7', 1], // notes printed for the analyst
 ];
 /** Only ever lowered. */
 // CR-0041 closed the gaps of the commentary slides (C-07, C-13, C-14, C-44 and C-46 to C-49).
-const EXPECTED_GAP_COUNT = 6;
+// CR-0043 closed the last ones, of the rebalancing slides (C-26, C-27 and C-40).
+const EXPECTED_GAP_COUNT = 0;
 
 /** Plan ids that no deck here holds, so no check above has read them and they have no object ceiling. C-34 to C-38 and C-50 to C-53
  * are built, but these books have no data or tick for them; the others are not built. A type leaves this list when a deck holds it. */
@@ -43,8 +38,8 @@ const NOT_EXERCISED: readonly string[] = [
 const OBJECT_CEILING: Readonly<Record<string, number>> = {
   'C-01': 7, 'C-03': 7, 'C-04': 20, 'C-05': 7, 'C-06': 5, 'C-07': 7, 'C-08': 14, 'C-09': 9,
   'C-10': 9, 'C-11': 9, 'C-12': 7, 'C-13': 17, 'C-14': 17, 'C-15': 15, 'C-16': 11, 'C-17': 9, 'C-18': 10,
-  'C-19': 7, 'C-20': 8, 'C-21': 7, 'C-22': 9, 'C-23': 7, 'C-24': 8, 'C-25': 8, 'C-26': 9, 'C-27': 8,
-  'C-28': 8, 'C-29': 17, 'C-40': 21, 'C-44': 7, 'C-45': 8, 'C-46': 63, 'C-47': 49, 'C-48': 34, 'C-49': 43,
+  'C-19': 7, 'C-20': 8, 'C-21': 7, 'C-22': 9, 'C-23': 7, 'C-24': 8, 'C-25': 8, 'C-26': 9, 'C-27': 6,
+  'C-28': 6, 'C-29': 8, 'C-40': 21, 'C-44': 7, 'C-45': 8, 'C-46': 63, 'C-47': 49, 'C-48': 34, 'C-49': 43,
 };
 
 const component = (id: string): string => id.split(':')[0]!;

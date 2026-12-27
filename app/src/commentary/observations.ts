@@ -54,10 +54,15 @@ export type Scene = {
   /** The tests of the page's findings, and whether one of them says the portfolio holds more equity than its profile allows. */
   onPage: ReadonlySet<string>;
   equityFull: boolean;
+  /** The page has a finding on one company or one issuer (`concentrated`). */
+  oneName: boolean;
 };
 
 /** A finding another item of the page already states, or that a printed figure contradicts: it is left off the page. */
 export const LEFT_OFF = Symbol('left off');
+
+/** The findings on one company or one issuer, alone or as a part of another: what the strength on the size of the holdings may not stand beside. */
+export const concentrated = (fs: readonly InsightFinding[]): boolean => fs.some((f) => ((f.testId === 'CIO-B1' || f.testId === 'CIO-F1') && f.severity !== 'positive') || concentrated(f.children ?? []));
 
 const val = <T>(v: { kind: string } | undefined | null): T | null => (v && v.kind === 'value' ? (v as unknown as { v: T }).v : null);
 const figures = <F>(f: InsightFinding): F => f.figures as unknown as F;
@@ -239,6 +244,8 @@ const sizeRule: Rule = (f, _all, s) => {
   const name = x.topIsFund ? said.fund(top.label) : said.company(top.label);
   const five = (): string | null => (x.lines > 5 ? said.pct(x.top5Pct, 'five largest') : null);
   if (f.severity === 'positive') {
+    // CR-0043 (D339): true line by line, but not beside a company or an issuer that is large over several lines
+    if (s.oneName) return LEFT_OFF;
     return x.lines <= 5 ? null
       : `No single holding can decide the result. ${name}, the largest, is ${said.pct(top.pct, 'line share')} of the portfolio and the five largest are ${five()}, over ${said.count(x.lines, 'count')} lines. A mistake in any one of them would cost little, and a success would add little. We would review the largest in depth each year and the rest by exception.`;
   }
@@ -337,9 +344,14 @@ const RULES: Readonly<Record<string, Rule>> = {
       x.viaDebtCr > 0 ? `${said.money(x.viaDebtCr, 'company')} as its debt` : null,
     ].filter((r): r is string => r !== null);
     const f1 = byTest(all, 'CIO-F1');
-    const issuer = f1 && f1.severity !== 'positive' ? ` It is also ${said.pct(figures<F1Figures>(f1).pctOfDebt, 'issuer')} of the debt, against a limit of ${said.limit(figures<F1Figures>(f1).limitPct, 'limit')} for one issuer.` : '';
+    const breach = f1 !== undefined && f1.severity !== 'positive';
+    const issuer = breach ? ` It is also ${said.pct(figures<F1Figures>(f1).pctOfDebt, 'issuer')} of the debt, against a limit of ${said.limit(figures<F1Figures>(f1).limitPct, 'limit')} for one issuer.` : '';
     const limit = x.aboveLimit && x.limitPct !== null ? ` That is ${said.pct(x.pctOfEquity, 'company')} of the equity looked through, above the limit of ${said.limit(x.limitPct, 'limit')} for one stock.` : '';
-    return `${upper(name)} is a larger bet than any one line shows. Added up it is ${said.money(x.totalCr, 'company')}, ${said.pct(x.shareOfBook * 100, 'company')} of the portfolio${routes.length > 1 ? `: ${joinList(routes)}` : ''}.${limit}${issuer} We would count what the funds already hold before adding to the share.`;
+    // CR-0043 (D339): the action answers the limit that is passed, the issuer's in the debt before the share's
+    const next = !breach ? 'We would count what the funds already hold before adding to the share.'
+      : x.aboveLimit ? 'We would place the next maturity or purchase elsewhere, and count what the funds already hold before adding to the share.'
+        : 'We would place the next maturity or purchase elsewhere.';
+    return `${upper(name)} is a larger bet than any one line shows. Added up it is ${said.money(x.totalCr, 'company')}, ${said.pct(x.shareOfBook * 100, 'company')} of the portfolio${routes.length > 1 ? `: ${joinList(routes)}` : ''}.${limit}${issuer} ${next}`;
   },
   'CIO-B3': (f, _all, { said }) => {
     const x = figures<B3Figures>(f);

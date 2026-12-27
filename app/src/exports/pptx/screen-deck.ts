@@ -76,7 +76,7 @@ import { frameDeckFileName } from '../../views/labels.ts';
 import { overlapUploadItems, readsLookthrough, scopeUploadItems, type ObservationUpload, type UploadItem } from '../upload-marks.ts';
 // W-177: the With Rebalancing slides (the plan applied) and the post variants of C-15, C-16 and C-17
 import { c23Renderer, type C23VM } from './components/C-22-performance-sheet.ts';
-import { c27Renderer, c28Renderer, c29Renderer } from './components/C-27-rebalancing.ts';
+import { c27Renderer, c28Renderer, c29Renderer, soldWhole } from './components/C-27-rebalancing.ts';
 import { c40Renderer } from './components/C-40-ai-analyst.ts'; // W-178
 import type { PostVariant } from './components/C-15-analytics-equity.ts';
 import { rbDeckVMs, type RbDeckVMs } from '../../views/rebalancing-after-screen.ts';
@@ -86,7 +86,7 @@ import { deckAmcInsight, deckAssetInsight, deckEquityInsight } from '../../comme
 // CR-0020 (W-202): the two CIO pages
 import { observationBullets } from '../../commentary/slide.ts'; // CR-0041
 import { regularGaps, saidOf } from '../../commentary/page1.ts';
-import { deckQuality } from '../../commentary/fund-quality.ts';
+import { deckQuality, inDeckUnit } from '../../commentary/fund-quality.ts';
 import { PART_KNOWN } from '../../commentary/snapshot.ts';
 import { c44Renderer } from './components/C-44-portfolio-observations.ts';
 import { c45MatrixLine, c45Renderer, c45TwoDecimals } from './components/C-45-funds-same-job.ts';
@@ -97,6 +97,8 @@ import { cioStage2PageVM, s2DeckPage } from '../../views/cio-stage2-vm.ts';
 import { c50Renderer, C50_PAGE_OF } from './components/C-50-cio-stage3.ts'; // W-232
 import { cioStage3PageVM, s3DeckPage } from '../../views/cio-stage3-vm.ts';
 
+/** CR-0043: the current slide's line, said of the portfolio after the plan (it opens with a sector's name). */
+const afterThePlan = (t: string | null): string | null => (t === null ? null : `After the plan, ${t}`);
 /** W-177: the post variant of an analytics slide (the live `postan` titles and sub-line, with the live rbMissNote). */
 const postOf = (title: string, lead: string, miss: string): PostVariant => ({ title, lead: [miss ? `${lead} ${miss}` : lead] });
 /** W-177: C-23's tables with the money proposed in each fund and the funds with no table (live renderProposedPerf), as the live
@@ -215,8 +217,9 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     if (!s2) throw new Error(`${id}: the supporting CIO pages are not computed for this deck`);
     if ('why' in s2) throw new Error(`${id}: ${s2.why}`);
     const whole = cioStage2PageVM(s2, C46_PAGE_OF[id]!, inp.cio!.state);
-    const page = s2DeckPage(whole, (t) => lintText([{ text: t, context: 'text' }]).length === 0);
-    if (!page) throw new Error(`${id}: the page has nothing to say`);
+    const own = s2DeckPage(whole, (t) => lintText([{ text: t, context: 'text' }]).length === 0);
+    if (!own) throw new Error(`${id}: the page has nothing to say`);
+    const page = inDeckUnit(own, whole.fullTables, inp.review.displayUnit);
     // CR-0041: the fund table in the figures the deck's other slides print
     const r = inp.cio!.run;
     return id === 'C-46' && r && !('why' in r) ? deckQuality(page, whole.fullTables, r.facts, regularGaps(inp.performance, r.facts), r.run) : page;
@@ -238,6 +241,8 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     if (!a) throw new Error(`${id}: the plan is not in this deck`);
     return { a, v: rbDeckVMs(inp, a) };
   };
+  // CR-0043: this deck shows the adviser's plan, so the slides beside it speak of it
+  const showsPlan = !!inp.scenario?.after && ['C-27', 'C-28', 'C-29'].some((id) => ids.includes(id));
   return {
     // W-176: section 7's Taxation slides, at the deck's scope (store.ts taxOfDeck)
     ...taxRenderers(inp.tax ?? { kind: 'none', text: 'No Taxation figures: section 7 has none for this review' }, cambria, scopeLabel),
@@ -249,7 +254,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     'C-40': (pptx, slide, ctx) => {
       const P = inp.scenario?.aiAnalyst;
       if (!P) throw new Error('C-40: the AI Analyst has no draft');
-      return c40Renderer(P, inp.review.displayUnit, cambria)(pptx, slide, ctx);
+      return c40Renderer(P, inp.review.displayUnit, cambria, showsPlan)(pptx, slide, ctx);
     },
     'C-04': (pptx, slide, ctx) => {
       // W-171: section 8's Market Update slides, kept in and edited there (the same at every scope)
@@ -285,7 +290,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       if (vm.clients.length === 0) throw new Error('C-21: the scope names no client of this review');
       return c21Renderer(vm, cambria, { asOnText, subtotals: 'where-group-starts', ...(plan.scope.kind === 'family' && all.clients.length === 1 ? { name: deckNameOf(inp.deckNames ?? NO_DECK_NAMES) } : {}) })(pptx, slide, ctx);
     },
-    'C-22': (pptx, slide, ctx) => c22Renderer(deckPerformanceVM(inp.performance).vm, cambria)(pptx, slide, ctx),
+    'C-22': (pptx, slide, ctx) => c22Renderer(deckPerformanceVM(inp.performance).vm, cambria, showsPlan ? soldWhole(rb('C-22').a.outcome) : undefined)(pptx, slide, ctx),
     // C-20b: section 5's Portfolio quants block for the deck's scope (the same view-model)
     'C-20': (pptx, slide, ctx) => c20Renderer(deckQuantsVM(inp, plan.scope), cambria)(pptx, slide, ctx),
     // W-179: section 6's Current vs Sample block (the store's view-model; With Rebalancing only)
@@ -298,7 +303,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       return c24Renderer(contributorsVMOf(inp.returns, inp.review, inp.performance), plan.scope.key, cambria, { sourceSentence: true, asOnText })(pptx, slide, ctx);
     },
     'C-15': (pptx, slide, ctx) => {
-      if (slide.id === 'C-15:post') { const { v } = rb('C-15'); return c15Renderer(v.post.equity!, scopeLabel, cambria, postOf(`${RB.postTitle} — Equity`, RB.postSub, v.miss))(pptx, slide, ctx); }
+      if (slide.id === 'C-15:post') { const { a, v } = rb('C-15'); return c15Renderer(v.post.equity!, scopeLabel, cambria, postOf(`${RB.postTitle} — Equity`, RB.postSub, v.miss), afterThePlan(deckEquityInsight(v.post.equity!, a.postScope?.equity.sectorTop3.keys[0] ?? null)))(pptx, slide, ctx); }
       const x = lt('C-15');
       const vm = equityVM(x, screenLookthroughOptions(inp));
       return c15Renderer(vm, scopeLabel, cambria, undefined, deckEquityInsight(vm, x.equity.sectorTop3.keys[0] ?? null))(pptx, slide, ctx);
@@ -391,7 +396,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     // W-175: section 9's Portfolio Cost, for the plan, distributor and ratios set there (the family's whole book: no scope)
     'C-25': (pptx, slide, ctx) => {
       const cost = inp.cost ?? { choice: { plan: 'regular' as const, distributor: null, overrides: {} }, erTable: null };
-      return c25Renderer(buildCostVM(portfolioCost(inp.review.holdings, cost.choice, cost.erTable)), cambria)(pptx, slide, ctx);
+      return c25Renderer(buildCostVM(portfolioCost(inp.review.holdings, cost.choice, cost.erTable), inp.review.displayUnit), cambria)(pptx, slide, ctx);
     },
     // W-180: section 2's IPS compliance, for the profile chosen there and the plan of the one Regular/Direct switch (family only)
     'C-12': (pptx, slide, ctx) => {

@@ -13,7 +13,7 @@ import { cioPage1VM, type CioRun, type CioState } from '../views/cio-pages-vm.ts
 import { slideUnit } from '../exports/pptx/deck-format.ts';
 import { checked, Said } from './say.ts';
 import type { E2Figures } from '../insights/tests/cio-e2.ts';
-import { itemText, LEFT_OFF, overallText, tidy, type Scene, type Tenor } from './observations.ts';
+import { concentrated, itemText, LEFT_OFF, overallText, tidy, type Scene, type Tenor } from './observations.ts';
 
 type Ran = { run: InsightRun; facts: PortfolioFacts };
 /** What the deck's plan does, by the holdings it touches: the AI Analyst's lines and the scenario's rows (the store's own objects). */
@@ -55,7 +55,8 @@ export function wordedPage1(r: Ran, perf: PerformanceResult | null, plan: PlanRe
   const byId = findingsOf(r.run);
   const onItems = page.sections.flatMap((x) => (x.heading === 'To confirm' ? [] : x.items.flatMap((it) => it.findingIds.map((id) => byId.get(id)).filter((f): f is InsightFinding => f !== undefined))));
   const equityFull = onItems.some((f) => f.testId === 'CIO-E2' && ((f.figures as unknown as Partial<E2Figures>).out ?? []).some((o) => o.side === 'above' && /equity/i.test(o.label)));
-  const fixed = { facts, regularGap: regularGaps(perf, facts), reduced: reducedBy(plan), onPage: new Set<string>(onItems.map((f) => f.testId)), equityFull };
+  const foldedOnto = (r.run.page1?.folded ?? []).map((x) => byId.get(x.findingId)).filter((f): f is InsightFinding => f !== undefined);
+  const fixed = { facts, regularGap: regularGaps(perf, facts), reduced: reducedBy(plan), onPage: new Set<string>(onItems.map((f) => f.testId)), equityFull, oneName: concentrated([...onItems, ...foldedOnto]) };
   const scene = (): Scene => ({ ...fixed, said: new Said(unit) });
   const foldedInto = new Map<string, InsightFinding[]>();
   for (const x of r.run.page1?.folded ?? []) { const f = byId.get(x.findingId); if (f) foldedInto.set(x.into, [...(foldedInto.get(x.into) ?? []), f]); }
