@@ -4,6 +4,15 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (W-266, CR-0041, new dashboard only; in review)
+- **The commentary reads as an adviser's:** Portfolio Observations is one text box of six to eight observations, each with its figure, what
+  we would do and the slide that shows it; the Review Snapshot is one text box of labelled lines. The insight lines of the allocation,
+  fund-house, equity and overlap slides are reworded. The screen and the workbook print the same observations.
+- **A sentence is printed only from computed figures:** one with a number that is not among them is refused (`app/src/commentary`).
+- The AI Analyst's plan made without the MF Screener pack says that it is provisional, on the slide, the screen and the workbook.
+- One wording for dates, a date said once a footnote; no "Family." or "Reading" label, no differences in points on the commentary slides.
+- No figure changes; the current dashboard does not change. Record: [CR-0041](docs/change-requests/CR-0041-deck-commentary.md).
+
 ### Changed (W-262, CR-0038, new dashboard's deck only; in review)
 - **The allocation and analytics slides follow the owner's client layout:** C-08, C-09 to C-11, C-15 to C-18, with native charts, one
   KPI row, and labels on every pie slice. Equity analytics, debt analytics and the overlap matrix are one slide each, current and

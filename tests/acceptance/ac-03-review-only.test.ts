@@ -3,9 +3,9 @@
 // invented families go through the real store as an analyst would (tests/helpers/full-review.ts runFamily over W-86's
 // tests/helpers/two-families.ts): the base file, the month's monitors, the IRR file (family A only) and a Screener pack; then
 // the full deck of the picker in Review Only mode (the store's default) and the workbook. Every fact the row lists is looked
-// for on the Review Snapshot (C-07, by its shape names) and in the workbook (sheet and cell), and each is classed: a value
-// with its as-on date, a status with its footnote, an EXPECTED GAP (the fact is dropped, printed as a dash "not shown on
-// this slide yet", or printed wrongly: today's behaviour is asserted so the suite stays green, and the gap is reported), or
+// for on the Review Snapshot (C-07, by its labelled lines) and in the workbook (sheet and cell), and each is classed: a value
+// with its as-on date, left out (CR-0041: its figure is not known), an EXPECTED GAP (not printed at all though known, or
+// printed wrongly: today's behaviour is asserted so the suite stays green, and the gap is reported), or
 // NOT BUILT (no component or engine part exists yet; never counted as passed). Office files are read as zip/XML only.
 //
 // The documents' words:
@@ -73,8 +73,6 @@ import { FUND_HEADER, BENCH_HEADER, dateCell, fundRow, toWorkbook } from '../fix
 import { AS_ON, baseWith, runFamily, seenOf, type FamilyRun } from '../helpers/full-review.ts';
 import { MISSING_MARKER } from '../../app/src/config/formats.ts';
 import { dayToExcelSerial, excelSerialToDay, formatDay } from '../../app/src/engine/dates.ts';
-import { C07_NOT_SHOWN, NEUTRAL_NOT_BUILT } from '../../app/src/exports/pptx/components/C-07-review-snapshot.ts';
-import { displayText } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
 import { MODE_LABEL } from '../../app/src/views/observations-vm.ts';
 import { equityVM } from '../../app/src/views/lookthrough.ts';
 import { buildAmcVM } from '../../app/src/views/amc.ts';
@@ -118,84 +116,64 @@ const RUNS: Record<FamilyId, () => Promise<FamilyRun>> = (() => {
 })();
 const FAMILIES = Object.keys(RUNS) as FamilyId[];
 
-// ---- the Review Snapshot (C-07), read by its shape names --------------------------------------------------------------
-type Snap = { tile(id: string): { value: string; label: string }; onSlide: string; attention: string[]; verdict: string; count: number };
+// ---- the Review Snapshot (C-07) and the findings (C-44), read by their shape names -----------------------------------
+// CR-0041 (the owner's deck brief): the Snapshot is one text box of labelled lines; a fact whose figure is not known is left out
+// instead of a dash with a reason, and the findings are on Portfolio Observations.
+type Snap = { line(label: string): string | null; lines: string[]; footnote: string; findings: string[]; count: number };
 function snapshotOf(r: FamilyRun): Snap {
-  const slides = r.fullInv.slides.filter((s) => s.shapes.some((x) => x.name === 'C-07 F1 value'));
+  const slides = r.fullInv.slides.filter((s) => s.shapes.some((x) => x.name === 'C-07 text'));
   const s = slides[0]!;
-  const text = (n: string): string => { const x = s.shapes.find((o) => o.name === n); assert.ok(x, `C-07 has the shape ${n}`); return x.text; };
+  const lines = s.shapes.find((o) => o.name === 'C-07 text')!.text.split('\n');
   return {
-    count: slides.length,
-    tile: (id) => ({ value: text(`C-07 ${id} value`), label: text(`C-07 ${id} label`) }),
-    onSlide: s.shapes.filter((o) => o.name === 'chrome footnote' || o.name === 'C-07 notes').map((o) => o.text).join(' '),
-    attention: s.shapes.filter((o) => /^C-07 attention \d+$/.test(o.name)).map((o) => o.text),
-    verdict: text('C-07 verdict text'),
+    count: slides.length, lines, footnote: s.shapes.find((o) => o.name === 'chrome footnote')!.text,
+    line: (label) => { const l = lines.find((x) => x.startsWith(`${label} `)); return l === undefined ? null : l.slice(label.length + 1); },
+    findings: r.fullInv.slides.flatMap((x) => x.shapes.filter((o) => o.name === 'C-44 text').flatMap((o) => o.text.split('\n'))),
   };
 }
 
-/** The dash sentence of the slide that names a tile's label: its reason. */
-function dashReason(snap: Snap, label: string): string | null {
-  for (const m of snap.onSlide.matchAll(/A dash marks a fact (not shown on this slide|left blank, ([^.]+)): ([^:.]+)\./g)) {
-    if (m[3]!.split(', ').includes(label)) return m[2] ?? C07_NOT_SHOWN;
-  }
-  return null;
-}
-
-// The as-on date sentences of the slide (dates of the committed reference data are matched by form, not by value).
 const PORTFOLIO_DATE = 'Portfolio as on 30 Sep 2026.';
-const EQUITY_DATE = /Equity analytics as on \d{1,2} [A-Z][a-z]{2} \d{4}/;
-const COMPANY_LISTS_DATE = /Company lists as on \d{1,2} [A-Z][a-z]{2} \d{4}/;
+const EQUITY_DATE = /Equity holdings as on \d{1,2} [A-Z][a-z]{2} \d{4}\./;
 
-type Verdict = 'value with date' | 'status with footnote' | 'EXPECTED GAP' | 'NOT BUILT';
+type Verdict = 'value with date' | 'left out' | 'EXPECTED GAP' | 'NOT BUILT';
 type FactRow = { fact: string; where: string; seen: string; verdict: Verdict };
 
-/** The fact table of one family: each fact the row lists, where it is on the Snapshot and what is printed, classed. */
+/** The fact table of one family: each fact the row lists, where it is and what is printed, classed. */
 function factTable(r: FamilyRun): FactRow[] {
   const snap = snapshotOf(r);
-  const tileRow = (fact: string, id: string, date: string | RegExp | null): FactRow => {
-    const t = snap.tile(id);
-    const where = `C-07 ${id} "${t.label}"`;
-    if (t.value !== MISSING_MARKER) {
-      const dated = date === null ? false : typeof date === 'string' ? snap.onSlide.includes(date) : date.test(snap.onSlide);
-      return { fact, where, seen: t.value, verdict: dated ? 'value with date' : 'EXPECTED GAP' };
-    }
-    const why = dashReason(snap, t.label);
-    return { fact, where, seen: `${MISSING_MARKER} (${why ?? 'no reason on the slide'})`, verdict: why === null || why === C07_NOT_SHOWN ? 'EXPECTED GAP' : 'status with footnote' };
+  const line = (fact: string, label: string, date: string | RegExp, has?: RegExp): FactRow => {
+    const t = snap.line(label);
+    if (t === null) return { fact, where: `C-07 "${label}"`, seen: 'no line', verdict: 'left out' };
+    const dated = typeof date === 'string' ? snap.footnote.includes(date) : date.test(snap.footnote);
+    return { fact, where: `C-07 "${label}"`, seen: t, verdict: dated && (has ?? /\d/).test(t) ? 'value with date' : 'EXPECTED GAP' };
   };
-  const finding = (fact: string, test: (x: string) => boolean): FactRow => {
-    const i = snap.attention.findIndex(test);
-    if (i < 0) return { fact, where: 'C-07 attention', seen: 'no row', verdict: 'EXPECTED GAP' };
-    const x = snap.attention[i]!;
-    const verdict: Verdict = x.includes(NEUTRAL_NOT_BUILT) ? 'EXPECTED GAP' : /^(Concentration|Overlap|Fund quality): /.test(x) ? 'status with footnote' : 'value with date';
-    return { fact, where: `C-07 attention ${i + 1}`, seen: x.slice(0, 60), verdict };
+  const finding = (fact: string, re: RegExp): FactRow => {
+    const x = snap.findings.find((y) => re.test(y));
+    return { fact, where: 'C-44', seen: x?.slice(0, 80) ?? 'no bullet', verdict: x === undefined ? 'left out' : 'value with date' };
   };
   return [
-    tileRow('current value', 'F1', PORTFOLIO_DATE),
-    tileRow('invested value', 'F2', PORTFOLIO_DATE),
-    tileRow('unrealised G/L', 'F3', PORTFOLIO_DATE),
-    tileRow('asset allocation', 'F4', PORTFOLIO_DATE),
-    tileRow('market-cap exposure', 'F5', EQUITY_DATE),
-    tileRow('sector exposure', 'F6', EQUITY_DATE),
-    tileRow('performance against benchmarks (basis named)', 'F7', null),
-    tileRow('risk-adjusted metrics (or INSUFFICIENT EVIDENCE)', 'F8', null),
-    tileRow('concentration', 'F9', PORTFOLIO_DATE),
-    tileRow('overlap', 'F10', COMPANY_LISTS_DATE),
-    tileRow('fund quality', 'F11', null),
-    finding('concentration finding', (x) => x.startsWith('Concentration:') || x.includes('per-house cap')),
-    finding('overlap finding', (x) => x.startsWith('Overlap:') || /\boverlap\b/i.test(x.split('.')[0]!)),
-    finding('fund-quality finding', (x) => x.startsWith('Fund quality:')),
+    line('current value', 'Value and gain.', PORTFOLIO_DATE, /is worth ₹/),
+    line('invested value', 'Value and gain.', PORTFOLIO_DATE, /on the ₹[\d.]+ (?:Cr|L) invested/),
+    line('unrealised G/L', 'Value and gain.', PORTFOLIO_DATE, /a gain of ₹/),
+    line('asset allocation', 'Asset allocation.', PORTFOLIO_DATE),
+    line('market-cap exposure', 'Market caps.', EQUITY_DATE),
+    line('sector exposure', 'Largest sectors.', EQUITY_DATE),
+    line('performance against benchmarks (basis named)', 'Return.', PORTFOLIO_DATE, /\(XIRR\)/),
+    { fact: 'risk-adjusted metrics (or INSUFFICIENT EVIDENCE)', where: 'C-07', seen: 'no line', verdict: snap.lines.some((x) => /sharpe|sortino|standard deviation/i.test(x)) ? 'value with date' : 'EXPECTED GAP' },
+    line('concentration', 'Fund houses.', PORTFOLIO_DATE),
+    line('overlap', 'Highest overlap.', EQUITY_DATE),
+    finding('concentration finding', /one house|limit of 10% for one scheme/),
+    finding('overlap finding', /much the same shares|fewer separate ideas/),
+    finding('fund-quality finding', /trailed (?:its|their) benchmark|behind its peers|holding their own|Fund selection/),
   ];
 }
 
 /** The expected verdicts, fact by fact (the order of factTable), per family. Every EXPECTED GAP is in the report. */
-const V = { v: 'value with date', s: 'status with footnote', g: 'EXPECTED GAP' } as const;
+const V = { v: 'value with date', o: 'left out', g: 'EXPECTED GAP' } as const;
 const EXPECTED: Record<FamilyId, Verdict[]> = {
-  //            F1   F2   F3   F4   F5   F6   F7   F8   F9   F10  F11  conc. overlap fund quality
-  // W-107a: the overlap finding of family A is DIV-03's neutral fact line (a status row with the rule's own line; was an
-  // EXPECTED GAP, "its neutral fact line is not built yet")
-  'family-a': [V.v, V.v, V.v, V.v, V.v, V.v, V.g, V.g, V.v, V.v, V.g, V.v, V.s, V.s],
-  'family-a-no-irr': [V.v, V.v, V.v, V.v, V.v, V.v, V.g, V.g, V.v, V.v, V.g, V.v, V.s, V.s],
-  'family-single-fund': [V.v, V.v, V.v, V.v, V.v, V.v, V.g, V.g, V.v, V.s, V.g, V.v, V.s, V.s],
+  //            value inv. gain assets caps sect. return risk houses overlap | conc. overlap quality
+  'family-a': [V.v, V.v, V.v, V.v, V.v, V.v, V.o, V.g, V.v, V.v, V.v, V.o, V.o],
+  'family-a-no-irr': [V.v, V.v, V.v, V.v, V.v, V.v, V.o, V.g, V.v, V.v, V.v, V.o, V.o],
+  'family-single-fund': [V.v, V.v, V.v, V.v, V.v, V.v, V.o, V.g, V.v, V.o, V.v, V.o, V.o],
 };
 
 // ---- the workbook -----------------------------------------------------------------------------------------------------
@@ -229,8 +207,7 @@ for (const id of FAMILIES) {
       assert.equal(r.state.observations.mode, 'RO', 'BR-5.1: Review Only is the default mode');
       const snap = snapshotOf(r);
       assert.equal(snap.count, 1, 'exactly one Review Snapshot (C-07) in the deck');
-      // D227: no verdict is written (SYN-01 is not built); the banner carries the Asset Allocation slide's own sentence.
-      assert.match(snap.verdict, /^INSIGHT {2}The portfolio is reviewed against the Balanced risk profile, with /);
+      assert.ok(snap.lines.every((l) => !l.includes(MISSING_MARKER)), 'CR-0041: a fact that is not known is left out, never a dash');
     });
 
     test('the fact table: every fact of the row, where it is on C-07 and what is printed', async () => {
@@ -243,104 +220,34 @@ for (const id of FAMILIES) {
     test('each figure on the Snapshot equals the view-model of the screen', async () => {
       const r = await RUNS[id]();
       const snap = snapshotOf(r);
+      const figures = (label: string): string[] => snap.line(label)!.match(/\d+\.\d\d%/g) ?? [];
+      const shown = (f: { display: { text: string } }): string => f.display.text.replace(/ \([a-z]\)$/, '');
       const ov = r.screen['s2Overview'] as OverviewVM;
-      const kpi = (k: string): string => displayText(ov.kpis.find((x) => x.id === k)!.figure.display);
-      assert.deepEqual(['F1', 'F2', 'F3'].map((f) => snap.tile(f).value), ['cmv', 'invested', 'gain'].map(kpi));
-      assert.equal(snap.tile('F4').value, ov.allocation.rows.filter((x) => x.kind === 'asset').map((x) => `${x.label} ${displayText(x.pct.display)}`).join(', '));
+      const amount = (k: string): string => ov.kpis.find((x) => x.id === k)!.figure.display.text.replace(/[^\d.,]/g, '');
+      for (const k of ['cmv', 'invested', 'gain']) assert.ok(snap.line('Value and gain.')!.includes(`₹${amount(k)} `), k);
+      assert.deepEqual(figures('Asset allocation.'), ov.allocation.rows.filter((x) => x.kind === 'asset').map((x) => shown(x.pct)));
       const scope = r.state.lookthrough.result!.scopes.find((s) => s.key === 'family') ?? r.state.lookthrough.result!.scopes[0]!;
       const unit = r.state.review!.displayUnit;
       const eq = equityVM(scope, { unit, holdingLabel: (h: string) => r.state.review!.holdings.find((x) => x.id === h)?.instrumentName ?? '' } as never);
-      assert.equal(snap.tile('F5').value, eq.marketCap.rows.map((x) => `${x.label} ${displayText(x.pct.display)}`).join(', '));
-      assert.equal(snap.tile('F6').value, displayText(eq.topThreeSectors.display));
+      assert.deepEqual(figures('Market caps.'), eq.marketCap.rows.map((x) => shown(x.pct)).filter((x) => x !== '0.00%'));
+      for (const x of figures('Largest sectors.')) assert.ok(eq.sectors.rows.some((s) => shown(s.pct) === x), x);
       const amc = buildAmcVM({ amc: scope.amc, holdings: r.state.review!.holdings, unit });
-      assert.equal(snap.tile('F9').value, displayText(amc.rows.find((x) => x.kind === 'house')!.pct.display));
+      assert.equal(figures('Fund houses.')[0], shown(amc.rows.find((x) => x.kind === 'house')!.pct));
       const overlap = (r.screen['s4Overlap'] as OverlapVM[])[0]!;
-      if (id === 'family-single-fund') assert.equal(overlap.pairs.length, 0, 'one fund: no pair');
-      else assert.equal(snap.tile('F10').value, displayText(overlap.pairs[0]!.figure.display));
+      if (id === 'family-single-fund') { assert.equal(overlap.pairs.length, 0, 'one fund: no pair'); assert.equal(snap.line('Highest overlap.'), null); }
+      else assert.equal(figures('Highest overlap.')[0], shown(overlap.pairs[0]!.figure));
     });
 
     test('the hand-worked figures of the Snapshot', async () => {
       const snap = snapshotOf(await RUNS[id]());
-      const t = (f: string) => snap.tile(f).value;
       if (id === 'family-single-fund') {
-        assert.deepEqual([t('F1'), t('F2'), t('F3'), t('F4'), t('F9')], ['50.00', '40.00', '10.00', 'Equity 100.00%', '100.00%']);
-        assert.match(snap.tile('F1').label, /\(L\)$/);
-        assert.ok(snap.onSlide.includes('Absolute Return: 25.00%.'), 'F3 with its % of invested');
+        assert.equal(snap.line('Value and gain.'), 'The portfolio is worth ₹50.00 L, a gain of ₹10.00 L (25.00%) on the ₹40.00 L invested.');
+        assert.equal(snap.line('Asset allocation.'), 'Equity is 100.00% of the value.');
+        assert.match(snap.line('Fund houses.')!, /^ACQ North(?: Mutual Fund)? runs 100\.00% of the mutual fund book, above the cap of 20% for one house\.$/);
       } else {
-        assert.deepEqual([t('F1'), t('F2'), t('F3'), t('F4'), t('F9')], ['7.70', '6.55', '1.15', 'Equity 76.62%, Debt 15.58%, Hybrid 7.79%', '52.86%']);
-        assert.match(snap.tile('F1').label, /\(Cr\.\)$/);
-        assert.ok(snap.onSlide.includes('Absolute Return: 17.56%.'), 'F3 with its % of invested');
-        assert.ok(snap.onSlide.includes('Above the 20.00% cap: ACQ North Mutual Fund, ACQ South Mutual Fund.'));
-      }
-    });
-
-    test('EXPECTED GAPS of the facts strip: F7, F8 and F11 are dashes "not shown on this slide"; F9 and F10 lack their second half', async () => {
-      const snap = snapshotOf(await RUNS[id]());
-      // EXPECTED GAP (C-07-review-snapshot.ts c07Facts: F7, F8 and F11 are dashOf(..., C07_NOT_SHOWN) whatever the data; the
-      // C-07 renderer of screen-deck.ts passes no performance, returns or quants view-model). The row wants a value with its
-      // basis and date or a status (INSUFFICIENT EVIDENCE for F8).
-      for (const f of ['F7', 'F8', 'F11']) {
-        assert.equal(snap.tile(f).value, MISSING_MARKER, `${f} is a dash today`);
-        assert.equal(dashReason(snap, snap.tile(f).label), C07_NOT_SHOWN, `${f}: "${C07_NOT_SHOWN}" today`);
-      }
-      assert.ok(!snap.onSlide.includes('INSUFFICIENT EVIDENCE'), 'EXPECTED GAP: F8 prints no INSUFFICIENT EVIDENCE status today');
-      // W-107b (was the EXPECTED GAP of c07Facts F9, "The top 10 stock share is not shown on this slide."; decision D4, the
-      // Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): the top 10 company share is a
-      // note of its own (words: D113), equal to the engine's figure (equity.ts top10) through the screen's equityVM.
-      assert.ok(!snap.onSlide.includes('The top 10 stock share is not shown on this slide.'), 'the gap sentence is gone');
-      {
-        const r = await RUNS[id]();
-        const scope = r.state.lookthrough.result!.scopes.find((s) => s.key === 'family') ?? r.state.lookthrough.result!.scopes[0]!;
-        const eq = equityVM(scope, { unit: r.state.review!.displayUnit, holdingLabel: (h: string) => r.state.review!.holdings.find((x) => x.id === h)?.instrumentName ?? '' } as never);
-        const t = eq.topTen;
-        assert.equal(t.figure.value.kind, 'value', 'the engine has a top 10 figure for this family');
-        assert.equal(t.count, scope.equity.top10.n);
-        assert.ok(t.count >= 2, `ranked companies: ${t.count}`);
-        // the words: the Moderator's decision D113 under the owner's delegation of 10 Dec 2026 (he can overturn it)
-        assert.ok(snap.onSlide.includes(`The ${t.count} largest companies are ${displayText(t.figure.display)} of the gross equity looked through.`), snap.onSlide);
-      }
-      // W-107a (was the EXPECTED GAP of c07Facts F10): "the share of pairs at or above the high-overlap threshold" ends the F10
-      // note, counted over the funds ticked in section 4 (all of them here) at the approved 35% (D-030), never the analyst's
-      // threshold; the counts are taken from the screen's own overlap list (section 4, every pair with its printed figure).
-      const r = await RUNS[id]();
-      const shareRe = /(\d+) of the (\d+) (?:pairs share|pair shares) 35\.00% or more\./;
-      if (id === 'family-single-fund') assert.doesNotMatch(snap.onSlide, shareRe, 'one fund: no pair, no share sentence');
-      else {
-        assert.equal(r.state.overlap.selected, null, 'every fund is ticked in section 4');
-        const pairs = (r.screen['s4Overlap'] as OverlapVM[])[0]!.pairs;
-        const high = pairs.filter((p) => Number(displayText(p.figure.display).replace('%', '')) >= 35).length;
-        const total = pairs.length;
-        assert.ok(total >= 1);
-        const want = total === 1 ? `${high} of the 1 pair shares 35.00% or more.` : `${high} of the ${total} pairs share 35.00% or more.`;
-        assert.match(snap.onSlide, new RegExp(`[0-9.]+%\\. ${want.replace(/[.]/g, '\\.')}`), snap.onSlide);
-      }
-    });
-
-    test('the three findings: concentration, overlap and fund quality each have a row (a fired rule or a status)', async () => {
-      const snap = snapshotOf(await RUNS[id]());
-      // concentration: CON-01 fires (a house above the 20% cap) in every family
-      assert.ok(snap.attention.some((x) => x.includes('past the 20% per-house cap')), 'CON-01 fired');
-      // fund quality: a status leading with what the app could not do and why (PERF-06 has no benchmark comparison)
-      // W-115a1 re-pin (D102, D103, D109; ticket check 19 amendment 6): the plain reason of the allow-list, PERF-07 counted, no id
-      const fq = snap.attention.find((x) => x.startsWith('Fund quality:'))!;
-      assert.equal(fq, 'Fund quality: 1 test could not be assessed: no fund could be compared with its benchmark on any reading. 1 other test found nothing. Some tests of this kind are not yet part of this review.');
-      const ol = snap.attention.find((x) => x.startsWith('Overlap:'))!;
-      if (id === 'family-single-fund') {
-        // the single fund: the overlap is a status (no pair is possible), never a figure invented
-        // W-115a1 re-pin (D103 E3: the engine's own reason, on the allow-list; no id)
-        assert.equal(ol, 'Overlap: could not be assessed: the portfolio holds fewer than two funds with equity. Some tests of this kind are not yet part of this review.');
-        assert.equal(snap.tile('F10').value, MISSING_MARKER);
-        assert.equal(dashReason(snap, snap.tile('F10').label), 'the overlap of this portfolio is not available: the portfolio holds fewer than two funds with equity');
-      } else {
-        // W-107a (was the EXPECTED GAP of familyStatus, NEUTRAL_NOT_BUILT): DIV-03 evaluated and silent gives the overlap
-        // family's neutral fact line, DIV-03's own silent line as section 3 prints it (the screen's view-model, cross-output)
-        const s3 = (await RUNS[id]()).screen['s3Observations'] as { notFired: { ruleId: string; line: string }[] };
-        const line = s3.notFired.find((n) => n.ruleId === 'DIV-03')!.line;
-        assert.ok(line.startsWith('DIV-03, silent: trigger not met; no pair of the 2 funds with a company list is at or above 35.00%; '), line);
-        // W-115a1 re-pin (D103 E4, D109): the screen keeps its line; the slide prints its note alone, upper-case first letter
-        const note = line.slice('DIV-03, silent: trigger not met; '.length);
-        assert.equal(ol, `Overlap: no finding on the data supplied. ${note.charAt(0).toUpperCase()}${note.slice(1)}. Some tests of this kind are not yet part of this review.`);
-        assert.ok(!ol.includes(NEUTRAL_NOT_BUILT), ol);
+        assert.equal(snap.line('Value and gain.'), 'The portfolio is worth ₹7.70 Cr, a gain of ₹1.15 Cr (17.56%) on the ₹6.55 Cr invested.');
+        assert.equal(snap.line('Asset allocation.'), 'Equity is 76.62%, debt is 15.58% and hybrid is 7.79% of the value.');
+        assert.match(snap.line('Fund houses.')!, /^ACQ North(?: Mutual Fund)? runs 52\.86% and ACQ South(?: Mutual Fund)? 34\.29% of the mutual fund book, above the cap of 20% for one house\.$/);
       }
     });
 
@@ -363,16 +270,8 @@ for (const id of FAMILIES) {
       // sentence stays for the rebalancing review). Not on any slide, note or cell (C-07 and C-13 among them), nor on screen.
       assert.ok(out.some((s) => s.where.includes('C-07')) && out.some((s) => s.where.includes('C-13')), 'C-07 and C-13 were read');
       assert.deepEqual(seenOf(r).filter((s) => s.text !== undefined && /\btrim/i.test(s.text)).map((s) => s.where), [], 'no "trim" in the deck, the workbook or the screen');
-      const con01 = snapshotOf(r).attention.filter((x) => x.includes('past the 20% per-house cap'));
-      assert.ok(con01.length > 0, 'a CON-01 attention row');
-      for (const row of con01) {
-        assert.ok(!row.includes('Action:'), `no "Action:" label: ${row}`);
-        // the row's text before its data-quality line: exactly the two parts, labelled
-        const main = row.split(String.fromCharCode(10))[0]!;
-        assert.match(main, /^Diagnosis: \S.* runs \S+ of the mutual fund book, past the 20% per-house cap\. Implication: (.*)$/);
-        assert.equal(main, `Diagnosis: ${/^Diagnosis: (.*?) Implication: /.exec(main)![1]} Implication: ${CON01_IMPLICATION}`);
-        assert.ok(!row.includes(CON01_ACTION));
-      }
+      assert.deepEqual(out.filter((s) => s.text.includes(CON01_ACTION)).map((s) => s.where), [], 'no action sentence of CON-01');
+      assert.ok(out.some((s) => s.text.includes(CON01_IMPLICATION)), 'its implication is kept');
     });
 
     test('Audit entry for the mode (BR-5.4): every export entry names the mode; the Read Me and _manifest name it; the deck does not', async () => {
@@ -507,7 +406,7 @@ for (const id of FAMILIES) {
 }
 
 describe('AC-03 family A without IRR: the performance fact on the trailing basis, the basis named', () => {
-  test('the Performance slide (C-22) carries the trailing returns with their date and basis; C-07 F7 stays a dash (EXPECTED GAP)', async () => {
+  test('the Performance slide (C-22) carries the trailing returns with their date and basis; the Snapshot has no Return line', async () => {
     const r = await RUNS['family-a-no-irr']();
     const perf = r.fullInv.slides.filter((s) => s.shapes.some((x) => x.name === 'chrome title' && x.text === 'PERFORMANCE'));
     const eq = perf.find((s) => s.shapes.some((x) => x.name === 'C-22 section label' && x.text.startsWith('Equity MF, Regular plans, as on ')))!;
@@ -521,17 +420,16 @@ describe('AC-03 family A without IRR: the performance fact on the trailing basis
     assert.match(foot, /Benchmark returns not in the data, so not shown: /);
     // EXPECTED GAP: no portfolio-level figure on the trailing basis (architecture §11 F7: "the weighted average 3Y return of
     // current holdings (D-023 point 3, with coverage) against the weighted category benchmark on the same funds, labelled
-    // with its basis") exists anywhere: NOT BUILT; C-07 F7 is the dash "not shown on this slide".
-    const snap = snapshotOf(r);
-    assert.equal(snap.tile('F7').value, MISSING_MARKER);
+    // with its basis") exists anywhere: NOT BUILT; the Snapshot has no Return line without the portfolio's XIRR.
+    assert.equal(snapshotOf(r).line('Return.'), null, 'CR-0041: no line without a portfolio return');
     assert.ok(!outputs(r).some((s) => /weighted (?:average )?3Y/i.test(s.text)));
   });
 
-  test('family A with IRR: the deck has the fund XIRR (C-24) but C-07 F7 does not take it (EXPECTED GAP)', async () => {
+  test('family A with IRR: the deck has the fund XIRR (C-24) and the Snapshot takes the portfolio\'s only', async () => {
     const r = await RUNS['family-a']();
     const c24 = r.fullInv.slides.find((s) => s.shapes.some((x) => x.name === 'C-24 contributors table'))!;
     const row1 = c24.tables.find((t) => t.name === 'C-24 contributors table')!.rows.find((x) => x.cells[0]?.text === MF_NAME)!;
     assert.equal(row1.cells[3]!.text, '9.12%', 'the fund XIRR from the IRR file'); // W-186: the fourth column (Market Value the second)
-    assert.equal(snapshotOf(r).tile('F7').value, MISSING_MARKER);
+    assert.equal(snapshotOf(r).line('Return.'), null, 'one holding of six has a return: no return of the portfolio is claimed');
   });
 });

@@ -41,7 +41,7 @@ export type C18Result = { pages: number; overflowNotes: string[]; figures: C18Fi
 /** The view-model's sentences this slide needs: what the table lists and its date. The risk ratios and the rolling returns it also
  * dates are on other slides. */
 export function c18Sentences(notes: readonly string[]): string[] {
-  return notes.map((s) => s.replace(/^\*/, () => '').replace(/ Risk ratios as on .*$/, () => '')).filter((s) => !/risk ratios?|rolling/i.test(s));
+  return notes.map((s) => s.replace(/^\*/, () => '').replace(/(^|\. )As on (?=\d)/, (_m, a: string) => `${a}Portfolio as on `).replace(/ Risk ratios as on .*$/, () => '')).filter((s) => !/risk ratios?|rolling/i.test(s));
 }
 
 export function renderC18(pptx: PptxPresentation, source: C18VM, opts: { logo: Logo | null; measure: Measure; previewMarker: string | null }): C18Result {

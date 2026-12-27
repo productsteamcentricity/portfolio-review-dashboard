@@ -20,16 +20,9 @@ import type { Slide } from '../helpers/slide-inventory.ts';
 type Batch = 'B3' | 'B4' | 'B5' | 'B6' | 'B7';
 
 const EXPECTED_GAPS: ReadonlyArray<readonly [id: string, check: CheckId, closes: Batch, count: number]> = [
-  ['C-07', 'dash', 'B6', 24], // a dash
-  ['C-07', 'difference', 'B6', 8], // "pp" or "percentage points"
-  ['C-07', 'footnote', 'B6', 28], // more than two lines
-  ['C-07', 'internal', 'B6', 62], // a pointer to what the deck lacks
   ['C-12', 'dash', 'B5', 40], // a dash
   ['C-12', 'internal', 'B5', 8], // "More notes in the slide notes"
   ['C-12', 'notes', 'B5', 8], // notes printed for the analyst
-  ['C-13', 'difference', 'B6', 2], // "pp" or "percentage points"
-  ['C-13', 'internal', 'B6', 4], // "Family." as a scope label
-  ['C-14', 'internal', 'B6', 2], // "Family." as a scope label
   ['C-19', 'dash', 'B5', 446], // a dash
   ['C-19', 'internal', 'B5', 50], // "Family." as a scope label
   ['C-20:current', 'dash', 'B5', 11], // a dash
@@ -44,17 +37,11 @@ const EXPECTED_GAPS: ReadonlyArray<readonly [id: string, check: CheckId, closes:
   ['C-40', 'difference', 'B7', 6], // "pp" joined to the figure
   ['C-40', 'internal', 'B7', 1], // "More notes in the slide notes"
   ['C-40', 'notes', 'B7', 1], // notes printed for the analyst
-  ['C-44', 'internal', 'B6', 14], // "Family." as a scope label
-  ['C-46', 'footnote', 'B6', 2], // three lines of one text each (W-260): the plan's fund table is a row shorter, so the chart's source and the table's reasons share a page
-  ['C-46', 'internal', 'B6', 142], // a "Reading" label
-  ['C-47', 'internal', 'B6', 17], // "Family." as a scope label
-  ['C-48', 'internal', 'B6', 6], // "Family." as a scope label
-  ['C-49', 'internal', 'B6', 4], // "Family." as a scope label
 ];
 /** Only ever lowered. */
 // CR-0036 closed two gaps of C-21 and lists one of C-46. C-19's count rises with the figures, not the layout: it prints a dash where
-// a figure is not on file.
-const EXPECTED_GAP_COUNT = 30;
+// a figure is not on file. CR-0041 closed the gaps of the commentary slides (C-07, C-13, C-14, C-44 and C-46 to C-49).
+const EXPECTED_GAP_COUNT = 16;
 
 /** Plan ids that no deck here holds, so no check above has read them and they have no object ceiling. C-34 to C-38 and C-50 to C-53
  * are built, but these books have no data or tick for them; the others are not built. A type leaves this list when a deck holds it. */
@@ -65,10 +52,10 @@ const NOT_EXERCISED: readonly string[] = [
 
 /** The most objects a slide of the type has, the layout's own (title band, rule, foot band, logo) among them. */
 const OBJECT_CEILING: Readonly<Record<string, number>> = {
-  'C-01': 7, 'C-02': 6, 'C-03': 7, 'C-04': 20, 'C-05': 7, 'C-06': 5, 'C-07': 63, 'C-08': 14, 'C-09': 9,
+  'C-01': 7, 'C-02': 6, 'C-03': 7, 'C-04': 20, 'C-05': 7, 'C-06': 5, 'C-07': 7, 'C-08': 14, 'C-09': 9,
   'C-10': 9, 'C-11': 9, 'C-12': 8, 'C-13': 17, 'C-14': 17, 'C-15': 15, 'C-16': 11, 'C-17': 9, 'C-18': 10,
   'C-19': 8, 'C-20': 21, 'C-21': 9, 'C-22': 9, 'C-23': 8, 'C-24': 15, 'C-25': 19, 'C-26': 9, 'C-27': 8,
-  'C-28': 8, 'C-29': 17, 'C-40': 21, 'C-44': 15, 'C-45': 24, 'C-46': 64, 'C-47': 50, 'C-48': 35, 'C-49': 44,
+  'C-28': 8, 'C-29': 17, 'C-40': 21, 'C-44': 7, 'C-45': 24, 'C-46': 63, 'C-47': 49, 'C-48': 34, 'C-49': 43,
 };
 
 const component = (id: string): string => id.split(':')[0]!;
@@ -180,7 +167,7 @@ describe('one basis for a figure said on two slides (review V-230)', () => {
       assert.doesNotMatch(t, /the matrix shows them|pure debt fund/, at);
       if (id === 'C-16') assert.doesNotMatch(t, /Other ratings under/, at);
       if (id === 'C-17' && /Highest overlap/.test(t)) { seen.overlap++; assert.match(t, /Highest overlap among the equity funds: /, at); if (/hybrid funds? (?:is|are) not shown/.test(t)) seen.left++; }
-      if (id === 'C-08' && /Market-cap mix/.test(t)) { seen.mix++; assert.match(t, /The market-cap mix is of the equity whose holdings are known\./, at); }
+      if (id === 'C-08' && /Within the equity/.test(t)) { seen.mix++; assert.match(t, /The market-cap mix is of the equity whose holdings are known\./, at); }
       if (id === 'C-15' || id === 'C-16') { seen.basis++; assert.match(t, /Holdings are known for [\d.]+% by value of the investments that hold (equity|debt), (?:any hybrid fund|hybrid funds) included; the shares are of the \1 in that part[.,]/, at); }
       if (id === 'C-45' && /The overlap of every pair of these funds is on/.test(t)) {
         const m = d.inv.slides[d.ofSlide.indexOf('C-17:current')]!;

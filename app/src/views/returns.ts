@@ -430,9 +430,9 @@ function scopeVM(s: ReviewScopeReturns, review: ReturnsReviewOf, namesText: stri
     id, title: LIST_TITLE[id], lastHead: id === 'laggards' ? AGAINST_HEAD : CONTRIBUTION_HEAD, rows: keys.map((k) => rowByKey.get(k)).filter((x): x is ReturnsContributionRow => x !== undefined), emptyText,
   });
   const lists = noShareText !== null ? [listOf('contributors', [], noShareText)] : [
-    listOf('contributors', c.contributors, c.allNegative && c.rows.length > 0 ? NO_CONTRIBUTOR_TEXT : 'No line has an XIRR.'),
-    { ...listOf('laggards', [], c.notRanked > 0 ? 'No ranked line is behind its benchmark.' : 'No line is behind its benchmark.'), rows: laggardRows },
-    listOf('drags', c.drags, 'No line has a negative contribution.'),
+    listOf('contributors', c.contributors, c.allNegative && c.rows.length > 0 ? NO_CONTRIBUTOR_TEXT : 'No holding has a return on file.'),
+    { ...listOf('laggards', [], c.notRanked > 0 ? 'No holding ranked here has an XIRR below its benchmark’s.' : 'No holding has an XIRR below its benchmark’s.'), rows: laggardRows },
+    listOf('drags', c.drags, 'No holding with a return on file has lost money.'),
   ];
   // R4: each line once, in the engine's order (largest contribution first), with every list it is in.
   const lines: ReturnsContributionLine[] = [];

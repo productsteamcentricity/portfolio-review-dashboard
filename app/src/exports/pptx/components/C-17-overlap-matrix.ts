@@ -175,7 +175,7 @@ export function renderC17(pptx: PptxPresentation, source: OverlapVM, opts: C17Op
   if (!g) throw new Error(`C-17: ${n} funds do not fit one slide`);
   const short = (label: string): string => cutToWidth(label, 230, typeSize('footnote'), false, measure);
   const brief: OverlapVM = { ...vm, funds: vm.funds.map((f) => ({ ...f, label: short(f.label) })) };
-  const mode = /Consolidating/.test(opts.insight ?? '') ? 'RB' : 'RO';
+  const mode = /Keeping one/.test(opts.insight ?? '') ? 'RB' : 'RO';
   const highest = [overlapInsight(vm, mode), overlapInsight(vm, 'RO'), overlapInsight(brief, 'RO')].filter((x): x is string => x !== null)
     .map((x) => (pick.hybrids ? x : x.replace(/^Highest overlap:/, () => 'Highest overlap among the equity funds:').replace(/^No fund pair /, () => 'No pair of the equity funds ')));
   const uploads = vm.funds.flatMap((f) => { const u = opts.uploaded?.get(f.index); return u ? [u] : []; });

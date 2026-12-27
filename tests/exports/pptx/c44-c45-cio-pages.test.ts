@@ -1,12 +1,12 @@
 // covers: CR-0020 D239 D-026 D-029 AC-03 AC-20
 // CR-0020 (W-202): the slides of the two CIO pages, C-44 Portfolio Observations and C-45 how many funds do the same job.
 // Known answers, over the eight fixture books (the engine's own runner) and the synthetic sweep-1 book through the store:
-//   - C-44: every ticked item's text is in a text box of its part, word for word, numbered under "Needs attention"; the
+//   - C-44 (CR-0041): every ticked item's text is a bullet of the slide's one text box, word for word; the
 //     parts unticked by default ("To confirm", "Nothing to report") are not printed until ticked; no picture part; every
 //     object inside the content area; the deck's text lint and the repository's advice guard (observations/compose.ts
 //     ADVICE_WORDS) pass on both slides of all eight books;
-//   - paging: a page that does not fit (every part ticked and a long analyst edit) continues on further slides, never in a
-//     smaller type, and at most six "Needs attention" items a slide;
+//   - paging: a page that does not fit (every part ticked and a long analyst edit) continues on further slides, never under
+//     12 pt;
 //   - C-45: the funds, categories, pairs and companies are real tables (a:tbl) with the view-model's cells; the opening is
 //     the engine's paragraph; the heat map is C-17's native table on its own slide, or a pointer line when the deck's
 //     Overlap Matrix slide already draws every fund;
@@ -22,11 +22,11 @@ import { case1, case2, case3, case4, case5, case6, case7, case8 } from '../../fi
 import { bookFacts } from '../../helpers/insight-books-run.ts';
 import { runInsights } from '../../../app/src/insights/index.ts';
 import type { PortfolioFacts } from '../../../app/src/insights/facts.ts';
-import { cioDeckPage1, type CioRun, cioPage1VM, cioPage2VM, type CioState, NO_CIO } from '../../../app/src/views/cio-pages-vm.ts';
-import { C44_PER_SLIDE, renderC44 } from '../../../app/src/exports/pptx/components/C-44-portfolio-observations.ts';
+import { type CioRun, cioPage1VM, cioPage2VM, type CioState, NO_CIO } from '../../../app/src/views/cio-pages-vm.ts';
+import { renderC44 } from '../../../app/src/exports/pptx/components/C-44-portfolio-observations.ts';
+import { observationBullets } from '../../../app/src/commentary/slide.ts';
 import { C45_MATRIX_TITLE, c45MatrixLine, C45_ON_C17, deckHybridLine, renderC45 } from '../../../app/src/exports/pptx/components/C-45-funds-same-job.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
-import { typeSize } from '../../../app/src/exports/pptx/chrome.ts';
 import { lintText } from '../../../app/src/exports/pptx/text-lint.ts';
 import { ADVICE_WORDS } from '../../../app/src/observations/compose.ts';
 import { buildDeckManifest } from '../../../app/src/exports/pptx/deck-manifest.ts';
@@ -34,7 +34,7 @@ import { buildOverlapVM } from '../../../app/src/views/overlap.ts';
 import type { OverlapVM } from '../../../app/src/views/overlap-vm.ts';
 import { selectOverlap } from '../../../app/src/engine/overlap.ts';
 import { assertContentArea, assertLint, deckOf, MARKER } from './sheet-deck.ts';
-import { cioRunOfState, cioStateOf, createStore, deckInputsOf, type Store } from '../../../app/src/ui/store.ts';
+import { cioWordedRunOfState, cioStateOf, createStore, deckInputsOf, type Store } from '../../../app/src/ui/store.ts';
 import { deckPlanOf } from '../../../app/src/views/deck-picker-vm.ts';
 import { nodeWiring } from '../../helpers/node-wiring.ts';
 import { memoryPrefs } from '../../helpers/sample-review.ts';
@@ -66,48 +66,45 @@ const textsOf = (inv: Awaited<ReturnType<typeof deckOf>>['inv']): string[] => in
 ]);
 
 describe('C-44 Portfolio Observations', () => {
+  const bullets = (vm: Parameters<typeof observationBullets>[0]) => observationBullets(vm, clean, new Set());
   for (const c of CASES) {
-    test(`${c.id}: the ticked items word for word in text boxes; no picture; lint and the advice guard pass`, async () => {
+    test(`${c.id}: the ticked items word for word, one bullet each, in one text box; no picture; lint and the advice guard pass`, async () => {
       const r = book(c.id);
       const vm = cioPage1VM(r)!;
-      const page = cioDeckPage1(vm, clean);
-      assert.ok(!page.sections.some((s) => s.kind === 'confirm' || s.kind === 'nothing'), 'unticked by default');
+      const page = bullets(vm);
+      assert.ok(!page.bullets.some((s) => s.kind === 'confirm' || s.kind === 'nothing'), 'unticked by default');
       const { inv, bytes, result } = await deckOf((p) => renderC44(p, page, OPTS));
       assert.equal(inv.slides.length, result.pages);
-      const boxes = inv.slides.flatMap((s) => s.shapes.filter((o) => / text$/.test(o.name) && o.name.startsWith('C-44')).map((o) => o.text)).join('\n');
-      page.sections.forEach((s) => s.items.forEach((it, i) => {
-        const expect = s.kind === 'attention' ? `${i + 1}. ${it.text}` : it.text;
-        assert.ok(boxes.includes(expect.replace(/&/g, '&')), `${c.id} ${s.kind} ${i + 1} printed whole`);
-      }));
-      for (const s of inv.slides) { assertContentArea(s); assertLint(s); assert.doesNotMatch(s.xml, /<p:pic\b/); }
+      const boxes = inv.slides.flatMap((s) => s.shapes.filter((o) => o.name === 'C-44 text').flatMap((o) => o.text.split('\n')));
+      assert.deepEqual(boxes, page.bullets.map((x) => x.text), 'CR-0041: a bullet an item, printed whole');
+      for (const s of inv.slides) { assertContentArea(s); assertLint(s); assert.doesNotMatch(s.xml, /<p:pic\b/); assert.equal(s.shapes.filter((o) => o.name.startsWith('C-44')).length, 1); }
       for (const t of textsOf(inv)) assert.doesNotMatch(t, ADVICE_WORDS, `${c.id}: "${t.slice(0, 80)}"`);
       assert.ok(bytes.length > 0);
       // every part ticked: "To confirm" and "Nothing to report" print too, and the advice guard still passes
-      const all = cioDeckPage1(cioPage1VM(r, allTicked(r))!, clean);
+      const all = bullets(cioPage1VM(r, allTicked(r))!);
       const d2 = await deckOf((p) => renderC44(p, all, OPTS));
       for (const s of d2.inv.slides) { assertContentArea(s); assertLint(s); }
       for (const t of textsOf(d2.inv)) assert.doesNotMatch(t, ADVICE_WORDS);
-      assert.equal(all.sections.length, vm.sections.length);
+      assert.equal(all.bullets.length, vm.sections.reduce((n, s) => n + s.items.length, 0));
     });
   }
 
-  test('paging: a long page continues on further slides at the same size, at most six attention items a slide', async () => {
+  test('paging: a long page continues on further slides, never under 12 pt', async () => {
     const r = book('case-1');
     const st = allTicked(r);
     const vm0 = cioPage1VM(r, st)!;
     const first = vm0.sections.find((s) => s.kind === 'attention')!.items[0]!;
     const long = Array.from({ length: 160 }, (_x, i) => `The analyst notes point ${i + 1} on this matter in plain words.`).join(' ');
     const edited: CioState = { ...st, edits: { [first.key]: { key: first.key, scopeKey: vm0.scopeKey, ruleId: first.testIds.join(', '), fingerprint: first.fingerprint, textGenerated: first.generated, text: long, editedAt: '2026-12-18T10:00:00.000Z' } } };
-    const page = cioDeckPage1(cioPage1VM(r, edited)!, clean);
-    assert.equal(page.sections.find((s) => s.kind === 'attention')!.items[0]!.text, long);
+    const page = bullets(cioPage1VM(r, edited)!);
+    assert.ok(page.bullets.some((b) => b.text === long && b.see === ''), 'an analyst\'s own words are printed as written');
     const { inv, result } = await deckOf((p) => renderC44(p, page, OPTS));
     assert.ok(result.pages >= 2, `${result.pages} slides`);
     for (const s of inv.slides) {
       assertContentArea(s);
-      const sizes = s.shapes.filter((o) => o.name.startsWith('C-44') && / text$/.test(o.name)).flatMap((o) => o.runs.map((x) => x.size));
-      for (const z of sizes) assert.ok(z === null || z === typeSize('body'), `size ${z}`);
+      const sizes = s.shapes.filter((o) => o.name === 'C-44 text').flatMap((o) => o.runs.map((x) => x.size));
+      for (const z of sizes) assert.ok(z === null || z >= 12, `size ${z}`);
     }
-    for (const pg of result.printed) assert.ok(pg.filter((e) => e.kind === 'attention').length <= C44_PER_SLIDE.attention! + 1);
     assert.match(inv.slides[1]!.shapes.find((o) => o.name === 'chrome title')!.text, /\(2\/\d+\)$/);
     // the long edit is printed whole across its pieces
     const printed = result.printed.flat().filter((e) => e.kind === 'attention').map((e) => e.text).join(' ');
@@ -186,7 +183,7 @@ describe('C-45 how many funds do the same job', () => {
     const funds = r0.facts.funds.map((f, i) => ({ ...f, reading: { ...f.reading, rank: { kind: 'value' as const, v: { rank: 7100 + i, of: 9137 }, unit: 'count' as const, prov: { sources: ['screener-pack'], method: 'test' } } } }));
     const facts = { ...r0.facts, funds };
     const r = { run: runInsights(facts), facts };
-    const p1 = await deckOf((p) => renderC44(p, cioDeckPage1(cioPage1VM(r, allTicked(r))!, clean), OPTS));
+    const p1 = await deckOf((p) => renderC44(p, observationBullets(cioPage1VM(r, allTicked(r))!, clean, new Set()), OPTS));
     const vm2 = cioPage2VM(r)!;
     const p2 = vm2.mode === 'page' ? await deckOf((p) => renderC45(p, vm2, OPTS)) : null;
     for (const d of [p1, p2]) {
@@ -216,7 +213,7 @@ describe('C-44 and C-45 in the decks of the screen (sweep-1, synthetic)', () => 
     }
     const store = storeOf();
     const peek = deckPlanOf(deckInputsOf(store.get())!).manifest.slides;
-    if (cioRunOfState(store.get(), undefined, true) == null) assert.match(peek.find((s) => s.id === 'C-44')!.reason ?? '', /first opened/);
+    if (cioWordedRunOfState(store.get(), undefined, true) == null) assert.match(peek.find((s) => s.id === 'C-44')!.reason ?? '', /first opened/);
     const plan = deckPlanOf(deckInputsOf(store.get(), 'compute')!).manifest.slides;
     assert.equal(plan.find((s) => s.id === 'C-44')!.dataPresent, true);
     assert.equal(plan.find((s) => s.id === 'C-13')!.dataPresent, false);
@@ -230,7 +227,7 @@ describe('C-44 and C-45 in the decks of the screen (sweep-1, synthetic)', () => 
   test('the full deck and the section downloads hold C-44 and C-45; an edit and an untick are what the deck prints', async () => {
     const store = storeOf();
     const s = store.get();
-    const r = ran(cioRunOfState(s));
+    const r = ran(cioWordedRunOfState(s));
     assert.ok(r && !('why' in r));
     const vm = cioPage1VM(r, cioStateOf(s))!;
     const items = vm.sections.find((x) => x.kind === 'attention')!.items;
@@ -248,7 +245,7 @@ describe('C-44 and C-45 in the decks of the screen (sweep-1, synthetic)', () => 
   test('the heat map: C-17\'s native table on its own slide, titled for page 2', async () => {
     const store = storeOf();
     const s = store.get();
-    const r = ran(cioRunOfState(s));
+    const r = ran(cioWordedRunOfState(s));
     assert.ok(r && !('why' in r));
     const vm = cioPage2VM(r)!;
     assert.equal(vm.mode, 'page');

@@ -220,7 +220,7 @@ export function renderC08(
       ...tp.rows.flatMap((r) => TABLE_FIGURES.map((field) => r[field])),
       ...(first ? CHART_IDS.flatMap((id) => vm.charts[id].slices.map((s) => s.pct)) : []),
     ];
-    const foot = footnoteOf(vm, pageFigures, measure, page === pages && /Market-cap mix/.test(insight ?? ''));
+    const foot = footnoteOf(vm, pageFigures, measure, page === pages && /Within the equity/.test(insight ?? ''));
     for (const s of foot.dropped) if (!overflowNotes.includes(s)) overflowNotes.push(s);
     const slide = chromeSlide(pptx, { title: C08_TITLE, page, pages, logo: opts.logo, previewMarker: marker, footnote: foot.text });
     if (first) {

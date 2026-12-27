@@ -104,7 +104,7 @@ export type C02Options = {
 
 /** The date line: the other slides' "Portfolio as on <date>." (C-13 observationLead), without its full stop. */
 export function c02DateLine(asOnText: string): string {
-  const line = observationLead('', asOnText)[1];
+  const line = observationLead('', asOnText)[0];
   if (line === undefined || !line.endsWith('.')) throw new Error('C-02: the as-on sentence has changed its form');
   return line.slice(0, -1);
 }
