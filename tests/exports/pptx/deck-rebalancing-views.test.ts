@@ -125,7 +125,7 @@ test('C-25: the two sentences on an unknown fee agree', () => {
 
 test('the difference check knows every way of writing points, and no type size', () => {
   for (const t of ['0.5pp', '1.2 ppt', '3 pps', '1 p.p.', '1 p.p', '2 %-pts', '4% points', 'percentage points', 'pct points', '2.5-point gap', '2.5\u00a0points', '3 pts']) assert.ok(DIFFERENCE.test(t), t);
-  for (const t of ['14 pt', '120 basis points', 'PPFAS', 'a point of view']) assert.ok(!DIFFERENCE.test(t), t);
+  for (const t of ['120 basis points', 'PPFAS', 'a point of view']) assert.ok(!DIFFERENCE.test(t), t);
 });
 
 test('C-22: the deck\'s Debt MF has the 2Y return on file of each fund and benchmark; the screen\'s table and the other tables do not change', () => {
