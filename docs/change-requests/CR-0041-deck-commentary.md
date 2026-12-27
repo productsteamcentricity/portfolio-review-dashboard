@@ -94,6 +94,18 @@ Row AC-03 of the regression test plan asked for every Review Only fact "as a val
 owner's brief replaces that for the deck: a fact without a figure has no line, and no slide explains what the deck lacks. The screen
 keeps its statuses. `tests/acceptance/ac-03-review-only.test.ts` follows the brief.
 
+What left the deck with the rebuilt Snapshot (the Moderator's decision D332, on the brief's rules 3.6 and C4): "This deck has no
+Observations slide.", "Some tests of this kind are not yet part of this review." and the lines of the kind (what could not be assessed,
+found nothing, or is not printed). No slide and no notes page of any test family may print one: `NOT_ON_DECK` in
+`tests/helpers/w115a-families.ts`, and the client-ready check of `tests/helpers/deck-checks.ts` for the two sentences. The analyst reads
+on the screen, in the slide picker and in the workbook's Observations sheet that no observation is shown, how many tests could not be
+evaluated and why (`tests/workflows/w-115d1b-one-voice.test.ts`). That some tests are not built yet was said on the Snapshot slide only:
+no screen and no sheet said it before this record either.
+
+Two lines in the engine's own words left the observations through the rule that an item without words of its own is not ticked by default:
+a line on the largest holding (family F14) and one on two fund houses above the cap (family-a-all-classes), which two worded bullets of the
+same slide say. The digests of those decks were taken again for that reason as well as for the reworded sentences.
+
 ## Tests
 
 - `tests/helpers/commentary-checks.ts`: the checks as functions of a text and a deck. Every figure is found in the row of its slide that

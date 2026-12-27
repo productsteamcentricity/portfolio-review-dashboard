@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ASSERTED_W115B, scanDeck } from '../helpers/deck-engine-text-scan.ts';
-import { ABSENT_W115B, families, familiesW115b, fullDeckOf, PRESENT_ALL, PRESENT_W115B } from '../helpers/w115a-families.ts';
+import { ABSENT_W115B, families, familiesW115b, fullDeckOf, notOnDeck, PRESENT_ALL, PRESENT_W115B } from '../helpers/w115a-families.ts';
 import { loadPptxGenJS } from '../helpers/pptxgenjs.ts';
 import { DECK_NOTE_FORMS, deckCardNoteForm, deckDataQuality, deckLeftOutReason, LINT_NOT_READY } from '../../app/src/exports/pptx/deck-reasons.ts';
 import { CATEGORY_INDEX_DEFAULT, PROXY_DEFAULT } from '../../app/src/observations/rules/div-08.ts';
@@ -22,6 +22,7 @@ for (const f of fams) {
     const { bytes, names } = await fullDeckOf(f);
     const r = await scanDeck(bytes, names);
     assert.deepEqual(r.hits.map((h) => `${h.form} | ${h.part} | ${h.match} | ${h.text.slice(0, 200)}`), [], `${f.id}: asserted forms`);
+    assert.deepEqual(notOnDeck(r.texts), [], `${f.id}: a line about what was not tested or not printed (CR-0041, D332)`);
     const all = r.texts.map((x) => x.text).join('\n');
     for (const s of [...(f.id.startsWith('B0') ? [] : PRESENT_ALL), ...(PRESENT_W115B[f.id] ?? [])]) assert.ok(all.includes(s), `${f.id}: "${s}" is printed`);
     for (const s of ABSENT_W115B) assert.ok(!all.includes(s), `${f.id}: "${s}" is not printed`);

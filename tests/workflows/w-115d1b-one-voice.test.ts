@@ -6,7 +6,13 @@
 // the picker; the report's probe compares the screen text and every workbook cell). Synthetic families through the real store.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { families, familiesW115b, familiesW115d1b, fullDeckOf, type Fam } from '../helpers/w115a-families.ts';
+import path from 'node:path';
+import { h } from 'preact';
+import { REPO } from '../helpers/sheetjs.ts';
+import { loadTsx, render } from '../helpers/render-tsx.ts';
+import { deckInputsOf, type AppState } from '../../app/src/ui/store.ts';
+import { observationsSheet, ROW_NOT_EVALUATED, workbookObservationsOf } from '../../app/src/exports/xlsx/sheets/observations.ts';
+import { families, familiesW115b, familiesW115d1b, fullDeckOf, notOnDeck, type Fam } from '../helpers/w115a-families.ts';
 import { countsByForm, deckTexts, scanDeck } from '../helpers/deck-engine-text-scan.ts';
 import {
   couldNotBeAssessed, couldNotBeAssessedCounted, deckLeftOutReason, deckLeftOutSentence, EVERY_PART_WITHHELD, hiddenRow, leftOutRow, LINT_NOT_READY,
@@ -17,7 +23,7 @@ import { C07_NO_WORKING, C07_NOT_SHOWN, c07Facts } from '../../app/src/exports/p
 import { renderC14, type C14Input } from '../../app/src/exports/pptx/components/C-14-swot.ts';
 import { UPLOAD_LEADS } from '../../app/src/exports/upload-marks.ts';
 import { WORDING_AWAITING_OWNER } from '../../app/src/observations/compose.ts';
-import { R_OBS_NO_TEXT, R_OBS_NONE } from '../../app/src/views/deck-picker-vm.ts';
+import { deckObservationsOf, deckPickerScreen, deckPlanOf, noneFiredReason, R_OBS_NO_TEXT, R_OBS_NONE } from '../../app/src/views/deck-picker-vm.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
 import { deckOf, MARKER } from '../exports/pptx/sheet-deck.ts';
 import { composition, vmOf } from '../exports/pptx/obs-sample.ts';
@@ -141,7 +147,7 @@ describe('W-115d1b: hand decks', () => {
 /** The after sentences through the real store, by family (slide or notes page); and the program's words nowhere. */
 const WANT: Readonly<Record<string, readonly string[]>> = {
   // CR-0041: the Review Snapshot holds facts only. What a test could not assess, found nothing on or left out has no line on any
-  // slide (NO_STATUS below, for each family here); the functions that word it are tested above.
+  // slide (NOT_ON_DECK, asked of every family by the three scans); the functions that word it are tested above.
   'F01-no-fund-matched': ['Value and gain.'],
   'F18-low-coverage-many-houses': ['Value and gain.'],
   'F02-only-pms': ['Value and gain.'],
@@ -163,8 +169,6 @@ const ABSENT: Readonly<Record<string, readonly string[]>> = {
   'K19-f15-picked-c07-c13': ['This deck has no Observations slide'],
 };
 
-const NO_STATUS = /could not be assessed|found nothing|further findings?|not in this deck|A dash marks|has no Observations slide|run on the family only/;
-
 describe('W-115d1b: the client decks through the real store', () => {
   const fams: Fam[] = [...families(), ...familiesW115b(), ...familiesW115d1b()];
   const ids = new Set(fams.map((f) => f.id));
@@ -176,12 +180,42 @@ describe('W-115d1b: the client decks through the real store', () => {
       const all = texts.map((t) => t.text).join('\n');
       for (const s of WANT[f.id] ?? []) assert.ok(all.includes(s), `${f.id}: "${s}"`);
       for (const s of ABSENT[f.id] ?? []) assert.ok(!all.includes(s), `${f.id}: "${s}" must not print`);
-      assert.deepEqual(texts.filter((t) => NO_STATUS.test(t.text)).map((t) => `${t.part}: ${t.text.slice(0, 160)}`), [], `${f.id}: a line about what was not tested or not printed (CR-0041)`);
+      assert.deepEqual(notOnDeck(texts), [], `${f.id}: a line about what was not tested or not printed (CR-0041)`);
       assert.ok(!all.includes(R_OBS_NONE) && !all.includes(R_OBS_NO_TEXT), `${f.id}: a picker sentence on a slide`);
       assert.deepEqual(texts.filter((t) => PROGRAM.test(t.text)).map((t) => `${t.part}: ${t.text.slice(0, 160)}`), [], `${f.id}: a program word`);
       const r = await scanDeck(bytes, names);
       assert.deepEqual(r.hits.map((h) => `${h.form} | ${h.part} | ${h.match}`), [], `${f.id}: asserted forms`);
       console.log(`# W-115d1b ${f.id}: texts ${r.texts.length}; asserted hits 0; reported ${JSON.stringify(countsByForm(r.reported))}`);
+    });
+  }
+});
+
+// CR-0041 (the owner's brief 3.6 and C4; the Moderator's decision D332): the client's deck says nothing of the tests; the analyst is told.
+describe('CR-0041: what left the deck stands on the screen, in the slide picker and in the workbook', () => {
+  for (const id of ['F02-only-pms', 'F11-synthetic-book-pack-scope']) {
+    test(`${id}: no observation is shown, how many tests could not be evaluated, and each of them with its reason`, async () => {
+      let state: AppState | null = null;
+      await fullDeckOf(families().find((f) => f.id === id)!, (store) => { state = store.get(); });
+      const s = state!, inp = deckInputsOf(s, 'compute')!;
+      const o = deckObservationsOf(inp, s.scopeKey);
+      assert.ok(!('why' in o));
+      const open = o.vm.notFired.filter((r) => r.outcome === 'not evaluated' || r.outcome === 'error');
+      assert.ok(open.length > 1 && o.composition.shown.length === 0, 'the family shows nothing and has tests without data');
+      const line = `No observation is shown for this scope. ${open.length} rules could not be evaluated; they are listed below.`;
+      // section 3
+      const { ObservationList } = await loadTsx(path.join(REPO, 'app', 'src', 'ui', 'components', 'observation-list.tsx'));
+      const list = render(h(ObservationList as never, { vm: o.vm, lead: null, scopeLabel: '', fns: {} } as never));
+      assert.equal(list.byId.get('observations-none'), line);
+      for (const r of o.vm.notFired) assert.ok(list.byId.get(`not-fired:${r.ruleId}`)!.startsWith(r.line), r.ruleId);
+      // the slide picker: why there is no Observations slide
+      const picker = deckPickerScreen(deckPlanOf(inp), { overview: inp.overview, picks: null, gate: null as never });
+      const row = picker.sections.flatMap((x) => x.rows).find((r) => r.id === 'C-13')!;
+      assert.equal(row.stateText, `${row.stateText.split(':')[0]}: ${noneFiredReason(o.vm)}`);
+      assert.match(row.stateText, /No observation of this scope fired; of the \d+ rules: .*\d+ not evaluated.* \(section 3 lists them\)$/);
+      // the workbook's Observations sheet
+      const cells = JSON.stringify(observationsSheet(workbookObservationsOf(inp), { asOnText: null, label: (x) => x, scopeKey: s.scopeKey }));
+      assert.ok(cells.includes(line), 'the workbook has the same sentence');
+      assert.equal(cells.split(`"${ROW_NOT_EVALUATED}"`).length - 1, open.length, 'and a row for each test not evaluated');
     });
   }
 });

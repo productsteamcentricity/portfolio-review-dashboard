@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { countsByForm, scanDeck } from './deck-engine-text-scan.ts';
-import { families, fullDeckOf, PRESENT, PRESENT_ALL, type Fam } from './w115a-families.ts';
+import { families, fullDeckOf, notOnDeck, PRESENT, PRESENT_ALL, type Fam } from './w115a-families.ts';
 
 export function scanFamilies(pick: (f: Fam, i: number) => boolean): void {
   for (const f of families().filter(pick)) {
@@ -12,6 +12,7 @@ export function scanFamilies(pick: (f: Fam, i: number) => boolean): void {
       const { bytes, names } = await fullDeckOf(f);
       const r = await scanDeck(bytes, names);
       assert.deepEqual(r.hits.map((h) => `${h.form} | ${h.part} | ${h.match} | ${h.text.slice(0, 200)}`), [], `${f.id}: asserted forms on the deck`);
+      assert.deepEqual(notOnDeck(r.texts), [], `${f.id}: a line about what was not tested or not printed (CR-0041, D332)`);
       const all = r.texts.map((x) => x.text).join('\n');
       for (const s of [...PRESENT_ALL, ...(PRESENT[f.id] ?? [])]) assert.ok(all.includes(s), `${f.id}: "${s}" is printed`);
       console.log(`# W-115a1 ${f.id}: texts ${r.texts.length}; asserted hits 0; C-14 hits ${r.c14.length}; reported ${JSON.stringify(countsByForm(r.reported))}`);
