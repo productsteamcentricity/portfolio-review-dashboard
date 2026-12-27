@@ -68,7 +68,7 @@ test('C-16: a rating has one colour whatever stands beside it; ratings of no fix
   assert.equal(ratingColours(['AAA', 'SOV'])[0], ratingColours(['SOV', 'AA+', 'AAA'])[2]);
   assert.equal(ratingColours(['Cash & Equivalent'])[0], ratingColours(['CASH & EQUIVALENT'])[0]);
   assert.equal(ratingColours(['Other ratings under 2%'])[0], colour(CHART_OTHERS));
-  const usual = ['SOV', 'AAA', 'A1+', 'AA+', 'AA', 'UNRATED', 'Cash & Equivalent', 'AA-', 'REITs & InvITs', 'AAA(SO)', 'A+', 'Unheard of', 'Another'];
+  const usual = ['SOV', 'AAA', 'A1+', 'AA+', 'AA', 'UNRATED', 'Cash & Equivalent', 'AA-', 'REITs & InvITs', 'Mutual Fund Units', 'A+', 'Unheard of', 'Another'];
   assert.equal(new Set(ratingColours(usual)).size, usual.length);
 });
 

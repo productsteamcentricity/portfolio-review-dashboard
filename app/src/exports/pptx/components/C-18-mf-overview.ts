@@ -10,6 +10,7 @@ import type { Measure } from '../measure.ts';
 import { inchBox, type Box } from '../units.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import type { BarLabels, BarRepair, ChartLabels } from '../postprocess.ts';
+import { deckSpelling } from '../client-table.ts';
 import { DECK_EMPTY, deckUnitName } from '../deck-format.ts';
 import { deckFootnote, headerUnit } from '../deck-notes.ts';
 import { MISSING_MARKER } from '../../../config/formats.ts';
@@ -54,7 +55,7 @@ export function renderC18(pptx: PptxPresentation, source: C18VM, opts: { logo: L
   const { measure } = opts;
   const L = C18_LAYOUT;
   const unit = deckUnitName(/^Cr/.test(vm.chart.unit) ? 'crore' : 'lakh');
-  const plain = (cells: readonly string[]): string[] => cells.map((t) => (t === MISSING_MARKER ? DECK_EMPTY.unknown : t));
+  const plain = (cells: readonly string[]): string[] => cells.map((t) => (t === MISSING_MARKER ? DECK_EMPTY.unknown : deckSpelling(t)));
   type R = { cells: string[]; total: boolean; band: boolean };
   const rows: R[] = [...vm.rows.map((cells, i) => ({ cells: plain(cells), total: false, band: i % 2 === 1 })), { cells: plain(vm.total).map((t) => (inHeader(t, unit) ? t.replace(/\u20b9| (?:L|Cr)$/g, () => '') : t)), total: true, band: false }];
   const header = vm.cols.map((c) => headerUnit(c, unit));
@@ -75,7 +76,7 @@ export function renderC18(pptx: PptxPresentation, source: C18VM, opts: { logo: L
       if (vm.chart.values.length > 0) {
         const box: Box = { x: panel.x + 8, y: panel.y + PANEL_TITLE_H, w: panel.w - 16, h: panel.h - PANEL_TITLE_H - 6 };
         // The table's own names, whole: the view-model's chart labels are cut for the screen's canvas.
-        const categories = vm.chart.values.map((_v, i) => (vm.rows[i] as string[])[0] as string);
+        const categories = vm.chart.values.map((_v, i) => deckSpelling((vm.rows[i] as string[])[0] as string));
         const labels = vm.chart.values.map((v) => v.toFixed(2));
         const { labelSize } = fitChart({ direction: 'bar', categories, dataLabels: labels }, box, measure);
         charts.push(addNativeChart(slide, {

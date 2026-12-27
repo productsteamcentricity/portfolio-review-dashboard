@@ -30,8 +30,8 @@ const OTHER_RATINGS = /^Other ratings under (\S+)$/;
 /** CR-0043: a rating keeps its colour whatever stands beside it, so the current and the proposed ring compare: its place here is its place
  * in the palette, the ones a book holds most often first. A rating of no place takes the next colours, in the order of the slide. */
 const RATING_ORDER: readonly string[] = [
-  'SOV', 'AAA', 'A1+', 'AA+', 'AA', 'UNRATED', 'CASH & EQUIVALENT', 'AA-', 'REITS & INVITS', 'AAA(SO)', 'A+', 'AAA(CE)', 'AAA(IND)', 'DERIVATIVES', 'DEPOSITS', 'A', 'A-',
-  'AA-(IND)', 'AA(SO)', 'AA(CE)', 'AA+(SO)', 'A+(SO)', 'A+(CE)', 'A(CE)', 'D', 'MUTUAL FUND UNITS', 'EQUITY',
+  'SOV', 'AAA', 'A1+', 'AA+', 'AA', 'UNRATED', 'CASH & EQUIVALENT', 'AA-', 'REITS & INVITS', 'MUTUAL FUND UNITS', 'A+', 'AAA(CE)', 'AAA(IND)', 'DERIVATIVES', 'DEPOSITS', 'A', 'A-',
+  'AA-(IND)', 'AA(SO)', 'AA(CE)', 'AA+(SO)', 'A+(SO)', 'A+(CE)', 'A(CE)', 'D', 'AAA(SO)', 'EQUITY',
 ];
 /** The colours of the ratings of a slide; the line of the small ones has its own. */
 export function ratingColours(labels: readonly string[]): string[] {
