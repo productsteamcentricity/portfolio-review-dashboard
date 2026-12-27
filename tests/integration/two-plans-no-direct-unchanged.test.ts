@@ -140,7 +140,9 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0040, merge of main 5ffadab0 (CR-0042): re-pinned from the printed values; the decks carry both: CR-0042's layout, CR-0040's rows and shares.
 // CR-0040, review round 1: of the 20 decks only family-a-all-classes moves, on its rating chart: "Others" is named "Non-credit items".
 // CR-0040, review round 3: of the 20 decks only family-a-all-classes moves: its largest issuers hold Treasury Bills (6.82%) again, as on main (KI-577).
-const W115A_DECKS = 'b084ba81b511378be73b6dcc9a82f7b14c3d867780994ae7798cc41695fc5bc4';
+// CR-0044 (W-268): of the 20 decks only F14-gold-and-cash moves, by one sentence: the footnote of the laggards counts its gold fund of funds
+// with the index funds that are not ranked. Compared with main d95c44eb slide by slide; the other 19 are byte for byte main's.
+const W115A_DECKS = 'b10b8caf3b441aeae5b73cd6821f0feec1d7da5f96be1a69ad13f1d99ea9e4e9';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs

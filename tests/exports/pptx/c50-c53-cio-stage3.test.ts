@@ -52,7 +52,8 @@ const PINS: Readonly<Record<string, string>> = {
   lookthrough: '693869be78dac3fb86549105dbaead2e9945ac0fafe906e8f4df87a69989a72b',
   liquidity: 'e45c9f2743d65e4c36e827eb258b35d1cb1309fdaf842bff097c2ae79efea622',
   points: '638ffffd97f2aa46864dbd9d569e240be91ca823af594eaf12685415e6615161',
-  methodology: 'dc9c851f7df4faaa5f368ac8a4dbfe7106f142ee588af463ffea311b2585120b',
+  // CR-0044: re-pinned from the printed value; the page reads this book's three funds of funds that hold index funds or ETFs as index funds are read
+  methodology: '1caf3b199f098ce8110ecf0420e5551a138e3881b211ae0c8ebcba896e81486c',
 };
 
 const b = sweep1();

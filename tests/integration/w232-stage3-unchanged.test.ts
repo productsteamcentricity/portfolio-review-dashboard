@@ -85,7 +85,9 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // family-a-fifty by the bonds held directly (the single-issuer row is read and the debt slide prints). The two-families files move as F12 does.
 // CR-0040, merge of main 5ffadab0 (CR-0042): re-pinned from the printed values; the decks carry both: CR-0042's layout, CR-0040's rows and shares.
 // CR-0040, review round 3: of the 20 decks only family-a-all-classes moves: its largest issuers hold Treasury Bills (6.82%) again, as on main (KI-577).
-const BEFORE_DECKS = 'de811174e7fe5024ac13f52af4e6e21f32dda59434e2f553fa0b562d44e870b2';
+// CR-0044 (W-268): of the 20 decks only F14-gold-and-cash moves, by one sentence: the footnote of the laggards counts its gold fund of funds
+// with the index funds that are not ranked. Compared with main d95c44eb slide by slide; the other 19 are byte for byte main's.
+const BEFORE_DECKS = 'dad93927a228903754ea9f01c5295ea6a0370f6e9913e1c8a1c5df03abb94aab';
 const BEFORE_TWO = [
   'pptx 34aebd8d65e04ce0ed807c247b99d7b780e13a752b04b13da2d16ca90a46edc3 xlsx 334bf42f300872744b4d63e0e98e544cf33de1c6bdbba5dc0930e0021347b46f',
   'pptx d13588440a2d64fca0c38248ee739ac688e7415bc7eb12405aa0da11c529acdf xlsx c3c4425afd783ea526c53487a62a94919fbec87939eab1f7c024ce7b76bc3404',

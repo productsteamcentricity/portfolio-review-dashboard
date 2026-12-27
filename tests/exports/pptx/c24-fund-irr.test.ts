@@ -50,14 +50,15 @@ const drawn = (slides: readonly Slide[], id: 'contributors' | 'laggards'): strin
   slides.flatMap((s) => tableOf(s, C24_NAMES.table(id))?.rows.slice(2).map((r) => r.cells.map((c) => c.text)) ?? []);
 const titleRow = (s: Slide, id: 'contributors' | 'laggards') => tableOf(s, C24_NAMES.table(id))!.rows[0]!.cells[0]!;
 
-test('the family: five contributors over the two lines behind their benchmark, filling the page, every figure the view-model\'s', async () => {
+// CR-0044: the book's gold ETF fund of funds is behind its benchmark too; read like an index fund, it is not ranked, and the footnote says so.
+test('the family: five contributors over the one line behind its benchmark that is ranked, filling the page, every figure the view-model\'s', async () => {
   const { inv, result } = await deckOf((p) => renderC24(p, family, opts));
   assert.equal(result.pages, 1);
   const s = inv.slides[0]!;
   assert.equal(s.shapes.find((o) => o.name === 'chrome title')!.text, 'CONTRIBUTORS AND LAGGARDS');
   const c = tableOf(s, C24_NAMES.table('contributors'))!;
   const l = tableOf(s, C24_NAMES.table('laggards'))!;
-  assert.deepEqual(['contributors', 'laggards'].map((id) => titleRow(s, id as 'laggards').text), ['TOP 5 CONTRIBUTORS (By Weighted Contribution)', 'TOP 2 LAGGARDS (By Return Against Benchmark)']);
+  assert.deepEqual(['contributors', 'laggards'].map((id) => titleRow(s, id as 'laggards').text), ['TOP 5 CONTRIBUTORS (By Weighted Contribution)', 'TOP 1 LAGGARD (By Return Against Benchmark)']);
   assert.deepEqual([titleRow(s, 'contributors').fill, titleRow(s, 'laggards').fill], ['C6E0B4', '931621'], 'the current dashboard\'s colours');
   assert.deepEqual(c.rows[1]!.cells.map((x) => spaced(x.text)), HEAD);
   // CR-0036: the laggards are the lines behind their benchmark, furthest first, by XIRR less benchmark XIRR in the last column.
@@ -70,7 +71,7 @@ test('the family: five contributors over the two lines behind their benchmark, f
     const [list, row, col] = f.cell.split(':') as [string, string, string];
     assert.equal(tableOf(s, C24_NAMES.table(list as 'contributors'))!.rows[Number(row)]!.cells[Number(col)]!.text, f.text);
   }
-  assert.equal(result.figures.length, (5 + 2) * 4);
+  assert.equal(result.figures.length, (5 + 1) * 4);
   // One under the other, at one type size and with the same columns; centred figures; the borders of §2.3.
   assert.equal(c.x, l.x);
   assert.ok(l.y >= c.y + c.rows.reduce((a, r) => a + r.h, 0));
@@ -80,7 +81,7 @@ test('the family: five contributors over the two lines behind their benchmark, f
     for (const x of r.cells.slice(1)) assert.equal(x.align, 'ctr');
     for (const x of r.cells) assert.deepEqual(x.borders.T, { width: 0.5, colour: 'D9D9D9' });
   }
-  assert.equal(foot(s), `Laggards: 1 line with no return against a benchmark is not ranked. ${C24_METHOD}`, 'the family needs no scope label');
+  assert.equal(foot(s), `Laggards: 1 fund of funds that holds index funds or ETFs and 1 line with no return against a benchmark are not ranked. ${C24_METHOD}`, 'the family needs no scope label');
   assert.equal(s.notes, '');
   assertContentArea(s);
   assertLint(s);

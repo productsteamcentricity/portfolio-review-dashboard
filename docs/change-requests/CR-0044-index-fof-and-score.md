@@ -52,6 +52,10 @@ The MF Analysis calls such a fund of funds "a fund of funds that holds index fun
   the rule), `tests/unit/insights/review-fixes-4.test.ts` (a gold ETF fund of funds is no laggard; the expense-ratio rule of D260 stays
   for a fund of funds that names an ETF and is an Omni fund).
 
+- The synthetic sample book holds a gold ETF fund of funds, which is no longer ranked: `tests/exports/pptx/c24-fund-irr.test.ts` (one
+  laggard, and the footnote's words) and `tests/unit/views/base-contributions.test.ts`. Re-pinned, each compared with main: one deck of
+  the 20 deck-scan families (F14-gold-and-cash, by that footnote alone) and the methodology slide of the CIO pages.
+
 ## Changes
 
 - `index.html`: `2026-12-27-w268-1-funds-of-trackers.js`, `-2-no-cut-on-score.js`, `-3-insights-bundle.js`: main's page

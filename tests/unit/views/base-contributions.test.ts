@@ -27,7 +27,10 @@ test('without an IRR file: one scope per family, client and distributor; every l
     assert.equal(line.cmv!.display.text, (h.cmv.kind === 'value' ? h.cmv.v : 0).toFixed(2));
     assert.ok(Math.abs((line.allocation.value.kind === 'value' ? line.allocation.value.v : 0) - (h.cmv.kind === 'value' ? h.cmv.v : 0) / total * 100) < 1e-9);
   }
-  assert.equal(fam.lines.length, review.holdings.length);
+  // CR-0044: the gold ETF fund of funds, sixth by contribution and on the laggards list before, is in no list now: it is not ranked
+  const unlisted = review.holdings.filter((h) => !fam.lines.some((l) => l.label === h.instrumentName)).map((h) => h.instrumentName);
+  assert.deepEqual(unlisted, ['Sample Gold ETF Fund of Fund - Growth']);
+  assert.ok(fam.notes.some((n) => /1 fund of funds that holds index funds or ETFs is not ranked/.test(n.text)), 'and a note says so');
   assert.equal(fam.unitHeader, '(Cr.)');
   assert.equal(fam.notes[0]!.id, BASE_XIRR_NOTE);
   assert.equal(fam.notes[0]!.text, BASE_XIRR_TEXT);
