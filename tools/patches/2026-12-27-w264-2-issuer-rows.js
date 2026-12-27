@@ -7,8 +7,7 @@
      market value, on that issuer's line. The issuer shares are then of the
      debt looked through and those bonds; the ratings, the sectors, the yield
      and the duration keep their base (none is on file for the bond).
-   - Cash, repo, Treasury Bills, gold and silver, derivatives and fund units
-     are no issuers. They leave the issuer rows and the single-issuer row, and
+   - Cash, repo, gold and silver, derivatives and fund units are no issuers. They leave the issuer rows and the single-issuer row, and
      stand beside them (allPct.notIssuers) with their share stated.
    - What a line is does not come from a word in a company's name: "gold",
      "commodity" or "overnight" counts only in the name of the metal or the
@@ -74,7 +73,7 @@ applyPatch("CR-0040 (items 4 and 5): the issuer rows of the debt look-through", 
       "    if(endsAsCompany(s)) return null;",
       "    var w=s.toLowerCase().replace(/&/g,\" and \").replace(/([a-z])(\\d)/g,\"$1 $2\").replace(/(\\d)([a-z])/g,\"$1 $2\").split(/[^a-z0-9]+/).filter(function(x){ return x!==\"\"; });",
       "    if(MONEY_MARKET.some(function(r){ for(var i=0;i+r.length<=w.length;i++){ if(r.every(function(x,j){ return w[i+j]===x; })) return true; } return false; })) return \"Cash & Equivalent\";",
-      "    if(/treasury\\s*bill|\\bT-?bills?\\b/i.test(s)) return \"SOV\";",
+      "    if(/treasury\\s*bill|\\bT-?bills?\\b/i.test(s)) return null; /* government debt: as on main until the owner rules (KI-577) */",
       "    var metal=metalOf(s); if(metal) return metal;",
       "    if(/\\bderivat/i.test(s)) return \"Derivatives\";",
       "    if(/\\((?:g|idcw|growth)\\)|\\betfs?\\b|\\bbees\\b/i.test(s)) return \"Mutual Fund Units\";",
@@ -162,7 +161,7 @@ applyPatch("CR-0040 (items 4 and 5): the issuer rows of the debt look-through", 
       "    var _issuers={}, _notIssuers={}, _notIssCr=0;",
       "    Object.keys(db_issuer).forEach(function(k){ if(notAnIssuer(k)){ _notIssuers[k]=db_issuer[k]; _notIssCr+=db_issuer[k]; } else _issuers[k]=db_issuer[k]; });",
       "    var _dirNote=_dirBonds.count?\"The issuer shares include \"+_dirBonds.count+\" bond\"+(_dirBonds.count===1?\"\":\"s\")+\" held directly: each share is of the debt looked through and \"+(_dirBonds.count===1?\"that bond\":\"those bonds\")+\" together.\":\"\";",
-      "    var _issNote=((_notIssCr/_issExp*100)>=0.005?\"Cash, repo, Treasury Bills and other lines that are not issuers: \"+(_notIssCr/_issExp*100).toFixed(2)+\"% of the debt, not in this list. \":\"\")+_dirNote;",
+      "    var _issNote=((_notIssCr/_issExp*100)>=0.005?\"Cash, repo and other lines that are not issuers: \"+(_notIssCr/_issExp*100).toFixed(2)+\"% of the debt, not in this list. \":\"\")+_dirNote;",
     ].join('\n') },
   { label: "engine: the issuer rows",
     from: [

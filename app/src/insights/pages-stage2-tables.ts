@@ -261,7 +261,7 @@ function oneUnit(rows: TableRow[], key: string): void {
 
 /** W-217 (V-198 finding 9): a line of the debt look-through's issuer list that is no issuer, by the rules the dashboard
  * already has: the look-through's one rule for issuer lines (CR-0040, engine/lookthrough/issuer-lines.ts notAnIssuer: cash and
- * repo, money-market placements, Treasury Bills, gold and silver, derivatives, fund units), and here also REIT and InvIT
+ * repo, money-market placements, gold and silver, derivatives, fund units), and here also REIT and InvIT
  * units (the product-class rules' "REITs and InvITs"); else null (an issuer). */
 const PRODUCT_RULES = parseProductClassRules(rawProductClassRules);
 export function nonIssuerOf(label: string): string | null {
@@ -386,7 +386,7 @@ export function debtEvidence(f: PortfolioFacts): PageEvidence {
       oRows.push({ kind: 'total', cells: { line: txt('All lines that are not issuers'), value: num(sum(others, 'cr'), money(sum(others, 'cr'), 'Cr')), share: num(sum(others, 'pct'), sharePct(sum(others, 'pct'))) } });
       tables.push({ id: 'debt.nonIssuers', title: 'Lines of the debt look-through that are not issuers, not read against the single-issuer limit', columns: [
         { key: 'line', header: 'Line', unit: 'name', base },
-        { key: 'kind', header: 'What it is', unit: 'text', base: 'the dashboard\'s own rules for cash and repo, money-market placements, Treasury Bills, gold and silver, derivatives, fund units, REITs and InvITs' },
+        { key: 'kind', header: 'What it is', unit: 'text', base: 'the dashboard\'s own rules for cash and repo, money-market placements, gold and silver, derivatives, fund units, REITs and InvITs' },
         { key: 'value', header: 'Value', unit: 'Rs Cr', base: 'debt exposure' },
         { key: 'share', header: 'Share of debt', unit: '%', base },
       ], rows: oRows });

@@ -1,4 +1,4 @@
-// covers: A-21 KI-129 KI-542 KI-576
+// covers: A-21 KI-129 KI-542 KI-576 KI-577
 // CR-0040: the debt look-through's rules are the same on both dashboards. The current page's side is the committed index.html
 // (07_engine.js, its debtRules and computeReview); the new dashboard's is app/src/engine/lookthrough. One synthetic book on one
 // reference set, with two made-up scheme records, and every name of data/refdata through both sides' rules.
@@ -15,6 +15,9 @@ import { bondIssuer, notAnIssuer } from '../../app/src/engine/lookthrough/issuer
 import { cashLine, isSovereignGold, metalOf, nameForMetal } from '../../app/src/engine/classify/line-words.ts';
 import { partlyPaidOf } from '../../app/src/engine/lookthrough/company.ts';
 import { NOT_RATINGS, ratingOf, UNMAPPED_GROUP } from '../../app/src/engine/lookthrough/ratings.ts';
+import { ipsDeviation } from '../../app/src/engine/ips.ts';
+import { liveSide, liveText, newRun, newStore } from './cio-both.ts';
+import { printPage } from '../../app/src/insights/index.ts';
 import { present } from '../../app/src/engine/value.ts';
 import type { LookthroughSeries } from '../../app/src/model/lookthrough.ts';
 
@@ -136,7 +139,7 @@ describe('CR-0040: one book, the same rows on both dashboards', () => {
   test('items 4 and 5: the issuer rows hold the bonds held directly and no line that is no issuer: 10 of 20 Cr, 50%', () => {
     same(x.live.debtAnalytics.issuers, x.debt.issuers, 'issuer');
     same(asLines(x.live.debtAnalytics.allPct.notIssuers), x.debt.notIssuers, 'not an issuer');
-    assert.deepEqual(x.live.debtAnalytics.issuers.map((r: Any) => [r.k, Math.round(r.pct * 1e6) / 1e6]), [['Omega Finance Ltd.', 50], ['Kappa Power Ltd', 20], ['Government of India', 5]]);
+    assert.deepEqual(x.live.debtAnalytics.issuers.map((r: Any) => [r.k, Math.round(r.pct * 1e6) / 1e6]), [['Omega Finance Ltd.', 50], ['Kappa Power Ltd', 20], ['Treasury Bills', 5], ['Government of India', 5]]);
     assert.equal(x.live.debtAnalytics.exposureCr, 10, 'the debt looked through keeps its base');
   });
   test('a word in a company\'s name is no class (V-234 F1): a bond of "Omega Gold Ltd" at half of the debt is its issuer\'s row on both, and so are an exchange with "Commodity" and a company with "Overnight" in the name; a gold and a silver ETF stay out', () => {
@@ -155,6 +158,15 @@ describe('CR-0040: one book, the same rows on both dashboards', () => {
     assert.deepEqual(y.live.debtAnalytics.issuers.map((r: Any) => [r.k, Math.round(r.pct * 1e6) / 1e6]), [['Sigma Bank Ltd.', 80], ['Omega Finance Ltd.', 20]]);
     same(y.live.debtAnalytics.issuers, y.debt.issuers, 'issuer');
     assert.deepEqual([...Object.keys(y.live.debtAnalytics.allPct.notIssuers), ...lines(y.debt.notIssuers).keys()], []);
+  });
+  test('KI-577: government debt is an issuer until the owner rules: Treasury Bills at 40% of the debt lead the rows, over the 15% limit, on both; a TREPS line of the same size is no issuer', () => {
+    const rec = { ...DEBT, issuer: { 'Treasury Bills': 40, 'Tri-Party Repo (TREPS)': 40, 'Omega Finance Ltd.': 20 } };
+    const y = both([[debtKey, 'Debt', 'Mutual Fund', 10]], { ...RECORDS, DEBT_ANALYTICS: { ...REF.DEBT_ANALYTICS, [debtKey]: rec } } as typeof RECORDS);
+    assert.deepEqual(y.live.debtAnalytics.issuers.map((r: Any) => [r.k, Math.round(r.pct * 1e6) / 1e6]), [['Treasury Bills', 40], ['Omega Finance Ltd.', 20]]);
+    same(y.live.debtAnalytics.issuers, y.debt.issuers, 'issuer');
+    // the IPS row reads the first issuer line, on both
+    for (const top of [y.live.debtAnalytics.issuers[0].pct as number, (y.debt.issuers.lines[0]!.pct as { v: number }).v]) assert.ok(Math.abs(ipsDeviation(top / 100, '0-15%', 'pct')! - 25) < 1e-9);
+    assert.deepEqual([Object.keys(y.live.debtAnalytics.allPct.notIssuers), [...lines(y.debt.notIssuers).keys()]], [['Tri-Party Repo (TREPS)'], ['Tri-Party Repo (TREPS)']]);
   });
   test('the same in the equity look-through: a company with "Overnight" in its name is a company in the rows, the counts and the overlap', () => {
     const e = equity([['Overnight Couriers Ltd.', 40, 'Small Cap'], ['ITC Ltd.', 60, 'Large Cap']]);
@@ -185,6 +197,20 @@ describe('CR-0040: one book, the same rows on both dashboards', () => {
       same(y.live.equityAnalytics.stocks, y.equity.companies, 'company');
       assert.equal(y.live.equityAnalytics.stocks.find((r: Any) => r.k === 'Bharti Airtel Ltd.').mcap, 'Large Cap');
       assert.equal(y.equity.companyMarketCap[y.equity.companies.lines.find((l) => l.label === 'Bharti Airtel Ltd.')!.key], 'Large Cap');
+    }
+  });
+});
+
+describe('KI-577: family-a, Client B, whose Treasury Bills are 17.87% of the debt', () => {
+  test('the IPS single-issuer row is outside its band and the CIO page names the Treasury Bills, on both dashboards', async () => {
+    const live = await liveSide('family-a');
+    const cur = liveText(live, 'family-a', 'Sample Client B');
+    const store = newStore('family-a');
+    const nw = newRun(store, store.get().lookthrough.result!.scopes.find((s) => s.basis.label === 'Sample Client B')!.basis.key);
+    const row = (f: Any): Any => f.detail.ips.v.rows.find((r: Any) => r.key === 'snIssuer');
+    for (const [text, r] of [[cur.text, row(cur.run.facts)], [[nw.run.text.page1, nw.run.text.page2].map((p) => (p ? printPage(p) : '')).join('\n'), row(nw.facts)]] as const) {
+      assert.deepEqual([r.actual.toFixed(2), r.breach], ['17.87', true]);
+      assert.match(text, /Treasury Bills paper is 17\.9% of the debt, above the 15\.0% the IPS table allows one issuer/);
     }
   });
 });

@@ -2351,7 +2351,7 @@ var __CIO_INSIGHTS = (() => {
     if (CLEARING_HOUSE.test(label)) return PLACEMENT;
     if (endsAsCompany(label)) return null;
     if (isMoneyMarketLine(label)) return PLACEMENT;
-    if (TREASURY_BILL.test(label)) return { what: "sovereign Treasury Bills, an instrument and not an issuer", mapLabel: "SOV" };
+    if (TREASURY_BILL.test(label)) return null;
     const metal = metalOf(label);
     if (metal) return { what: "gold or silver", mapLabel: metal };
     if (DERIVATIVE.test(label)) return { what: "derivatives", mapLabel: "Derivatives" };

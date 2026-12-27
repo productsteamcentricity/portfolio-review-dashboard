@@ -24,7 +24,7 @@ import { issuerKey, notAnIssuer } from './issuer-lines.ts';
 export const REST_ISSUERS = 'Issuers the source does not list';
 export const REST_DEBT = 'Not classified by the source';
 /** CR-0040: the line beside the issuers, and the line beside the credit ratings (ratings.ts). */
-export const NOT_ISSUERS = 'Cash, repo, Treasury Bills and other lines that are not issuers';
+export const NOT_ISSUERS = 'Cash, repo and other lines that are not issuers';
 export { NOT_RATINGS } from './ratings.ts';
 
 /** E-33: a pure debt mutual fund by its category and name (the live page's reNotPureDebt, 07_engine.js). */

@@ -14,8 +14,8 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   stated beside the issuers. A company with "gold", "commodity" or "overnight" in its name is an issuer.
 - **A company's ordinary and partly paid shares are one stock.** The current page's CIO page 1 states the high-grade share of the credit,
   as the new dashboard does.
-- `index.html` MD5 `945EACB7536FCBF1A51909F2250E7F64` (main) → `895B6C35E74FD625C265380723006B42` (15,910,382 → 15,940,836 bytes, SHA-256
-  `946cc6aed90f69e80b61a532b5bfaf008974e476175ee9131defdd7abce3773d`): `tools/patches/2026-12-27-w264-1` to `-5`, the fifth the insights bundle (`insights-152d1dea.js`).
+- `index.html` MD5 `945EACB7536FCBF1A51909F2250E7F64` (main) → `560C7291392FDC0DD8E551EF3380BA62` (15,910,382 → 15,940,802 bytes, SHA-256
+  `a3cda4613a0231ed8e808aa6eb84b8872e59adf0b97a3920bbad2049a7af5c17`): `tools/patches/2026-12-27-w264-1` to `-5`, the fifth the insights bundle (`insights-9377cd8c.js`).
   Record: [CR-0040](docs/change-requests/CR-0040-debt-rating-issuers.md).
 
 ### Fixed (W-265, CR-0042, new dashboard's deck only; in review)

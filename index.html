@@ -1908,7 +1908,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     if(endsAsCompany(s)) return null;
     var w=s.toLowerCase().replace(/&/g," and ").replace(/([a-z])(\d)/g,"$1 $2").replace(/(\d)([a-z])/g,"$1 $2").split(/[^a-z0-9]+/).filter(function(x){ return x!==""; });
     if(MONEY_MARKET.some(function(r){ for(var i=0;i+r.length<=w.length;i++){ if(r.every(function(x,j){ return w[i+j]===x; })) return true; } return false; })) return "Cash & Equivalent";
-    if(/treasury\s*bill|\bT-?bills?\b/i.test(s)) return "SOV";
+    if(/treasury\s*bill|\bT-?bills?\b/i.test(s)) return null; /* government debt: as on main until the owner rules (KI-577) */
     var metal=metalOf(s); if(metal) return metal;
     if(/\bderivat/i.test(s)) return "Derivatives";
     if(/\((?:g|idcw|growth)\)|\betfs?\b|\bbees\b/i.test(s)) return "Mutual Fund Units";
@@ -3313,7 +3313,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     var _issuers={}, _notIssuers={}, _notIssCr=0;
     Object.keys(db_issuer).forEach(function(k){ if(notAnIssuer(k)){ _notIssuers[k]=db_issuer[k]; _notIssCr+=db_issuer[k]; } else _issuers[k]=db_issuer[k]; });
     var _dirNote=_dirBonds.count?"The issuer shares include "+_dirBonds.count+" bond"+(_dirBonds.count===1?"":"s")+" held directly: each share is of the debt looked through and "+(_dirBonds.count===1?"that bond":"those bonds")+" together.":"";
-    var _issNote=((_notIssCr/_issExp*100)>=0.005?"Cash, repo, Treasury Bills and other lines that are not issuers: "+(_notIssCr/_issExp*100).toFixed(2)+"% of the debt, not in this list. ":"")+_dirNote;
+    var _issNote=((_notIssCr/_issExp*100)>=0.005?"Cash, repo and other lines that are not issuers: "+(_notIssCr/_issExp*100).toFixed(2)+"% of the debt, not in this list. ":"")+_dirNote;
     var mcapOrder=["Large Cap","Mid Cap","Small Cap","Others"];
     var eqMcapArr = mcapOrder.filter(function(b){return eq_mcap[b]!=null;}).map(function(b){return {k:b,pct:eq_exp?eq_mcap[b]/eq_exp*100:0};});
     // include any extra mcap labels
@@ -5202,7 +5202,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, houseShareText:houseShareText, heldDirect:ltDirect, aiaOvBands:AIA_OV_BANDS,
     fmt:{pct2:pct2,cr2:cr2,ws:ws}
   };
-  /* CR-0020 (W-206): the shared insight engine (insights-152d1dea.js, SHA-256 152d1deac895413c3dc01d9e21973eea492aecc80cff9e0b6d155b0289e31a44), built by
+  /* CR-0020 (W-206): the shared insight engine (insights-9377cd8c.js, SHA-256 9377cd8cdaa01650b0255541958137060a46eca2fafb8b7803b6c7c097d58c6e), built by
      scripts/build-insights-legacy.mjs from app/src/insights; never edit it here. The glue hands the adapter this
      engine's company key (normCo) and builds the stock index once per STOCK_RET.
      W-221: the asset is ES2015 syntax (the oldest the build can write); it is evaluated inside try, and every call into it
@@ -7562,7 +7562,7 @@ var __CIO_INSIGHTS = (() => {
     if (CLEARING_HOUSE.test(label)) return PLACEMENT;
     if (endsAsCompany(label)) return null;
     if (isMoneyMarketLine(label)) return PLACEMENT;
-    if (TREASURY_BILL.test(label)) return { what: "sovereign Treasury Bills, an instrument and not an issuer", mapLabel: "SOV" };
+    if (TREASURY_BILL.test(label)) return null;
     const metal = metalOf(label);
     if (metal) return { what: "gold or silver", mapLabel: metal };
     if (DERIVATIVE.test(label)) return { what: "derivatives", mapLabel: "Derivatives" };

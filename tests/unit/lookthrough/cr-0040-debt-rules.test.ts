@@ -50,15 +50,15 @@ describe('CR-0040 item 1: the credit rating mix', () => {
 describe('CR-0040 item 5: the lines that are no issuer', () => {
   test('stand beside the issuers with their share, and the whole adds to 100', () => {
     const d = computeDebt(items([[debtKey, 'Debt', 'Mutual Fund', 10]], ctx(RECORD)), committedRatingMap(), base.sources.MF_PERF);
-    assert.deepEqual(d.issuers.lines.map((l) => [l.label, l.kind, v(l.pct)]), [['Omega Finance Ltd.', 'component', 40], ['Government of India', 'component', 10],
-      [NOT_ISSUERS, 'not-itemised', 45], [REST_ISSUERS, 'not-itemised', 5]]);
-    assert.deepEqual(d.notIssuers.lines.filter((l) => l.kind === 'component').map((l) => [l.label, v(l.pct)]), [['Tri-Party Repo (TREPS)', 30], ['Treasury Bills', 10], ['Nippon India Silver ETF', 5]]);
+    assert.deepEqual(d.issuers.lines.map((l) => [l.label, l.kind, v(l.pct)]), [['Omega Finance Ltd.', 'component', 40], ['Government of India', 'component', 10], ['Treasury Bills', 'component', 10],
+      [NOT_ISSUERS, 'not-itemised', 35], [REST_ISSUERS, 'not-itemised', 5]]);
+    assert.deepEqual(d.notIssuers.lines.filter((l) => l.kind === 'component').map((l) => [l.label, v(l.pct)]), [['Tri-Party Repo (TREPS)', 30], ['Nippon India Silver ETF', 5]]);
   });
-  test('each line by the rating map\'s label it stands for; an issuer, a trust, a REIT and the Government of India stay', () => {
+  test('each line by the rating map\'s label it stands for; an issuer, a trust, a REIT and government debt stay', () => {
     const at = (s: string) => notAnIssuer(s)?.mapLabel ?? null;
-    assert.deepEqual(['Net Current Asset', 'Reverse Repo', 'Clearing Corporation of India Ltd.', 'Call Money', 'Treasury Bills', 'Gold 995', 'Silver Mini', 'Other Derivaties', 'HDFC Nifty 50 ETF', 'Any Liquid Fund(G)-Direct Plan'].map(at),
-      ['Cash & Equivalent', 'Cash & Equivalent', 'Cash & Equivalent', 'Cash & Equivalent', 'SOV', 'Gold', 'Silver', 'Derivatives', 'Mutual Fund Units', 'Mutual Fund Units']);
-    for (const s of ['Government of India', 'HDFC Bank Ltd.', 'GoldMan Sachs (India) Finance Pvt Ltd', 'Embassy Office Parks REIT', 'Corporate Debt Market Development Fund', 'Tamil Nadu SDL', 'India Universal Trust AL2']) assert.equal(at(s), null, s);
+    assert.deepEqual(['Net Current Asset', 'Reverse Repo', 'Clearing Corporation of India Ltd.', 'Call Money', 'Gold 995', 'Silver Mini', 'Other Derivaties', 'HDFC Nifty 50 ETF', 'Any Liquid Fund(G)-Direct Plan'].map(at),
+      ['Cash & Equivalent', 'Cash & Equivalent', 'Cash & Equivalent', 'Cash & Equivalent', 'Gold', 'Silver', 'Derivatives', 'Mutual Fund Units', 'Mutual Fund Units']);
+    for (const s of ['Government of India', 'Treasury Bills', 'HDFC Bank Ltd.', 'GoldMan Sachs (India) Finance Pvt Ltd', 'Embassy Office Parks REIT', 'Corporate Debt Market Development Fund', 'Tamil Nadu SDL', 'India Universal Trust AL2']) assert.equal(at(s), null, s);
   });
 });
 

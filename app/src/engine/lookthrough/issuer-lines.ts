@@ -4,7 +4,7 @@
 //
 // The vendor gives a scheme's issuers and its rating labels in two lists, with nothing that joins them. The house rating map
 // (data/owner/rating-map.json) places the LABELS. A line of the issuer list that is one of those labels in other words is read as
-// that label: cash and repo, a Treasury Bill, gold and silver, a derivative, the units of a fund. The map files none of them as
+// that label: cash and repo, gold and silver, a derivative, the units of a fund. The map files none of them as
 // paper of an issuer a limit covers, so none stands among the issuers or is read against the single-issuer limit. The value stays
 // in the base, on a line beside the issuers.
 //
@@ -12,7 +12,7 @@
 // the placement itself, or of a fund (engine/classify/line-words.ts).
 //
 // What a name alone cannot settle stays an issuer: a REIT or an InvIT (its units and its bonds have one name), the corporate debt
-// market development fund, and the Government of India (an issuer; how a limit reads it is each reader's own rule).
+// market development fund, and government debt, Treasury Bills among it (an issuer; how a limit reads it is each reader's own rule).
 
 import { endsAsCompany, metalOf } from '../classify/line-words.ts';
 import { companyKey } from '../match/resolve-holdings.ts';
@@ -34,7 +34,7 @@ const hasRun = (hay: readonly string[], run: readonly string[]): boolean => {
 };
 export const isMoneyMarketLine = (label: string): boolean => { const w = nameWords(label); return MM_RUNS.some((r) => hasRun(w, r)); };
 
-/** The words parseIssuer reads a Treasury Bill by. */
+/** Treasury Bills, by the words parseIssuer reads them by. */
 const TREASURY_BILL = /treasury\s*bill|\bT-?bills?\b/i;
 /** The source's own spelling is "Other Derivaties". */
 const DERIVATIVE = /\bderivat/i;
@@ -42,7 +42,7 @@ const DERIVATIVE = /\bderivat/i;
 const FUND_UNITS = /\((?:g|idcw|growth)\)|\betfs?\b|\bbees\b/i;
 
 /** Why a line is no issuer, and the label of the house rating map it stands for. */
-export type NotAnIssuer = { what: string; mapLabel: 'Cash & Equivalent' | 'SOV' | 'Gold' | 'Silver' | 'Derivatives' | 'Mutual Fund Units' };
+export type NotAnIssuer = { what: string; mapLabel: 'Cash & Equivalent' | 'Gold' | 'Silver' | 'Derivatives' | 'Mutual Fund Units' };
 
 /** "Other Assets": the source rates it "Cash & Equivalent" or "Mutual Fund Units", to the last decimal, in each of the 37 schemes that
  * have the line (November 2026); the map files neither as an issuer's paper. */
@@ -58,7 +58,7 @@ export function notAnIssuer(label: string): NotAnIssuer | null {
   if (CLEARING_HOUSE.test(label)) return PLACEMENT;
   if (endsAsCompany(label)) return null; // a company, whatever words its name has
   if (isMoneyMarketLine(label)) return PLACEMENT;
-  if (TREASURY_BILL.test(label)) return { what: 'sovereign Treasury Bills, an instrument and not an issuer', mapLabel: 'SOV' };
+  if (TREASURY_BILL.test(label)) return null; // government debt: as on main until the owner rules (KI-577)
   const metal = metalOf(label);
   if (metal) return { what: 'gold or silver', mapLabel: metal };
   if (DERIVATIVE.test(label)) return { what: 'derivatives', mapLabel: 'Derivatives' };
