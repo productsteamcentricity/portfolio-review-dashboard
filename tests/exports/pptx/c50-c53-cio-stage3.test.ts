@@ -48,7 +48,8 @@ const OPTS = { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 
 // W-260 (CR-0036): re-pinned from the printed values, in both zones where they differ: the figure rules of the change record move the decks,
 // the workbooks and the view-models; before and after were compared line by line on six seeded books, not part by part here.
 const PINS: Readonly<Record<string, string>> = {
-  lookthrough: '97c490fc53c4d0941d4f3034c0b4ccc2190ec13d3417df2ceb898edc0e42744f',
+  // CR-0040: re-pinned from the printed value; the slide's stocks count one company's partly paid shares with its stock, and its issuers follow the rating map
+  lookthrough: '693869be78dac3fb86549105dbaead2e9945ac0fafe906e8f4df87a69989a72b',
   liquidity: 'e45c9f2743d65e4c36e827eb258b35d1cb1309fdaf842bff097c2ae79efea622',
   points: '638ffffd97f2aa46864dbd9d569e240be91ca823af594eaf12685415e6615161',
   methodology: 'dc9c851f7df4faaa5f368ac8a4dbfe7106f142ee588af463ffea311b2585120b',

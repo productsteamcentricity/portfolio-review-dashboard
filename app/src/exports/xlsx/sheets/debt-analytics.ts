@@ -27,6 +27,7 @@ import { contributorLines, coverageLines, exclusionLines, FAMILY_SCOPE_KEY, none
 import { contributorItems } from '../../upload-marks.ts';
 
 const sentence = (s: string): string => (/[.!?]$/.test(s) ? s : `${s}.`);
+import { notAnIssuer } from '../../../engine/lookthrough/issuer-lines.ts';
 import { debtVM, LT_CONTRIBUTORS_SHARE_OF, LT_DEBT_NO_DATE, LT_DEBT_YTM_MEANING, LT_NOTES } from '../../../views/lookthrough.ts';
 
 /** KI-039: the Note of the issuer list coverage row for a result that carries no `issuerCoverage` (an older engine). */
@@ -96,7 +97,9 @@ export function debtAnalyticsSheet(lt: LookthroughExport, label: (id: string) =>
     ...seriesLines('Rating group', d.ratingGroups, DEBT),
     ...seriesLines('Rating', d.ratings, DEBT, folded(d.ratings)),
     ...seriesLines('Sector', d.sectors, DEBT, folded(d.sectors)),
-    ...seriesLines('Issuer', d.issuers, DEBT, folded(d.issuers)),
+    ...seriesLines('Issuer', d.issuers, vm.issuersOf, folded(d.issuers)),
+    ...(vm.directBonds ? [{ block: 'Issuer', name: 'Bonds held directly', kind: 'Note', cr: d.issuerBase.directBonds.cr, notes: [vm.directBonds] }] : []),
+    ...d.notIssuers.lines.filter((l) => l.kind === 'component').map((l): LtLine => ({ block: 'Not an issuer', name: l.label, kind: 'component', cr: l.cr, pct: l.pct, shareOf: vm.issuersOf, notes: [`${notAnIssuer(l.label)?.what ?? ''}: not read against the single-issuer limit.`.replace(/^./, (c) => c.toUpperCase())] })),
     ...issuerLines,
     { block: 'Yield', name: vm.ytm.label, value: d.ytm.value, unit: 'percent', ...mfDay, status: partial(d.ytm), notes: [LT_DEBT_YTM_MEANING, ...avgNotes(vm.ytm), dateNote] },
     { block: 'Yield', name: 'Yield to maturity: debt exposure it rests on', cr: d.ytm.base },

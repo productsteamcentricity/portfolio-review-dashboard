@@ -76,10 +76,16 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // Round 2 of CR-0042 moves them again by the footnote of C-11 and the colours of C-16's chart alone (compared part by part with round 1).
 // CR-0042, merge of main 2a0e2939 (CR-0036, CR-0039): re-pinned from the printed values; every slide but C-08 to C-11 and C-15 to C-18 is main's,
 // compared part by part on the deck-scan families; the figures are main's and no section 4 (vm) digest moves.
-const MAIN_DECKS = '69e36cea6780600ca6df505308a07e40f43efd2c9f456cd0d108d843f2a4ce8c';
+// CR-0040 (W-264, the debt piece): re-pinned from the printed values, compared with main 2a0e2939 slide by slide and cell by cell. Of the 20
+// deck-scan families four move: F10 and F12 by one company's partly paid shares counted with its stock (top ten, company count, the pair's
+// overlap 44.29% to 47.11%), family-a-all-classes by the largest issuers (Treasury Bills, Reverse Repo and two commodity ETFs are none), and
+// family-a-fifty by the bonds held directly (the single-issuer row is read and the debt slide prints). The two-families files move as F12 does.
+// CR-0040, merge of main 5ffadab0 (CR-0042): re-pinned from the printed values; the decks carry both: CR-0042's layout, CR-0040's rows and shares.
+// CR-0040, review round 3: of the 20 decks only family-a-all-classes moves: its largest issuers hold Treasury Bills (6.82%) again, as on main (KI-577).
+const MAIN_DECKS = '808037ce2b7f8e36f7925d856c3cc0b60f37c4cfe361050fd7407307918bdf00';
 const MAIN_TWO = [
-  'pptx e76b7329a148b27c52eb1afa20453aa37496b3d850dc129aae0c7c5e4e4c22c2 xlsx d9b9e6417785c5a340302f6ba0fd639cdea8f7e269c7cb3160729b5a84c596e6',
-  'pptx 2562b7078ee0f5e20161edb4c83fb45743bb2b8ce095f024d9178dd75dafedb2 xlsx ac4d60ac4c2f24f021a64a0e74598e3f8a3e965b06a66ca9524045fd4107c256',
+  'pptx 34aebd8d65e04ce0ed807c247b99d7b780e13a752b04b13da2d16ca90a46edc3 xlsx 051374a67408bfbd9141514b73f50cedc8ee322480ce8acd3680868ca2f57475',
+  'pptx d13588440a2d64fca0c38248ee739ac688e7415bc7eb12405aa0da11c529acdf xlsx ce0a6734b80b46b400b0667efc46e0634bc31e38148f1e730a305a69a7b21952',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */

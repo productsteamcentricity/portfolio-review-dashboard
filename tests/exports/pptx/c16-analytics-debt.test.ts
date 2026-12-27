@@ -8,6 +8,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { IOTA, LAMBDA, MF_DATE, debtScope } from '../../helpers/lookthrough-debt-book.ts';
 import { debtVM } from '../../../app/src/views/lookthrough.ts';
+import { NOT_RATINGS } from '../../../app/src/engine/lookthrough/ratings.ts';
 import { buildSeries, DEBT_OTHERS_THRESHOLD_PCT, underLabel } from '../../../app/src/engine/lookthrough/others-rule.ts';
 import type { DebtVM } from '../../../app/src/views/lookthrough-vm.ts';
 import { MISSING_MARKER } from '../../../app/src/config/formats.ts';
@@ -51,6 +52,18 @@ function ringLabels(c: Slide['charts'][number], frame: { w: number; h: number })
 }
 
 describe('C-16 debt analytics', () => {
+  test('CR-0040: a part that prints as 0.00% is in neither the ring nor its legend, folded or not; the non-credit part has its own name', async () => {
+    const ring = async (amounts: Array<{ key: string; label: string; cr: number }>, hedge: number): Promise<string[]> => {
+      const ratings = buildSeries({ dimension: 'credit-rating', basis: 'debt-exposure', exposure: 1, amounts, beside: [{ key: 'not-credit', label: NOT_RATINGS, cr: hedge }], foldSmallBeside: true,
+        rule: { kind: 'under', thresholdPct: DEBT_OTHERS_THRESHOLD_PCT }, foldedLabel: underLabel('ratings', DEBT_OTHERS_THRESHOLD_PCT), restLabel: 'Not listed', prov: { sources: [], method: 'test' } });
+      const { inv } = await draw(debtVM({ ...scope, debt: { ...scope.debt, ratings } }, { ...opts, mfAsOn: MF_DATE }));
+      return chartDetail(inv.slides[0]!.charts[0]!.xml).series[0]!.categories;
+    };
+    const [sov, aaa, small] = [{ key: 'SOV', label: 'SOV', cr: 0.6 }, { key: 'AAA', label: 'AAA', cr: 0.38 }, { key: 'AA+', label: 'AA+', cr: 0.01 }];
+    assert.deepEqual(await ring([sov, { ...aaa, cr: 0.39 }, small], 0.00004), ['SOV', 'AAA', 'Other ratings (each under 2%)']);
+    assert.deepEqual(await ring([sov, { ...aaa, cr: 0.39996 }], 0.00004), ['SOV', 'AAA']);
+    assert.deepEqual(await ring([sov, { ...aaa, cr: 0.35 }, small], 0.04), ['SOV', 'AAA', 'Non-credit items', 'Other ratings (each under 2%)']);
+  });
   test('W-62b follow-up 3: fold notes read with right plurals: "209 companies", "1 issuer"', () => {
     assert.equal(foldNoteText('Other companies: 209 companys together, 5.00%.'), 'Other companies: 209 companies together, 5.00%.');
     assert.equal(foldNoteText('Other issuers under 2%: 1 issuer together, 1.50%.'), 'Other issuers under 2%: 1 issuer, 1.50%.');

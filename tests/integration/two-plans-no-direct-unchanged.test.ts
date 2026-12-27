@@ -133,7 +133,14 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // Round 2 of CR-0042 moves them again by the footnote of C-11 and the colours of C-16's chart alone (compared part by part with round 1).
 // CR-0042, merge of main 2a0e2939 (CR-0036, CR-0039): re-pinned from the printed values; every slide but C-08 to C-11 and C-15 to C-18 is main's,
 // compared part by part on the deck-scan families; the figures are main's and no section 4 (vm) digest moves.
-const W115A_DECKS = 'd9d1f041fd4e40a5ea749d982696f65360b37f18dc71539bf00ae8dbb9042370';
+// CR-0040 (W-264, the debt piece): re-pinned from the printed values, compared with main 2a0e2939 slide by slide and cell by cell. Of the 20
+// deck-scan families four move: F10 and F12 by one company's partly paid shares counted with its stock (top ten, company count, the pair's
+// overlap 44.29% to 47.11%), family-a-all-classes by the largest issuers (Treasury Bills, Reverse Repo and two commodity ETFs are none), and
+// family-a-fifty by the bonds held directly (the single-issuer row is read and the debt slide prints). The two-families files move as F12 does.
+// CR-0040, merge of main 5ffadab0 (CR-0042): re-pinned from the printed values; the decks carry both: CR-0042's layout, CR-0040's rows and shares.
+// CR-0040, review round 1: of the 20 decks only family-a-all-classes moves, on its rating chart: "Others" is named "Non-credit items".
+// CR-0040, review round 3: of the 20 decks only family-a-all-classes moves: its largest issuers hold Treasury Bills (6.82%) again, as on main (KI-577).
+const W115A_DECKS = 'b084ba81b511378be73b6dcc9a82f7b14c3d867780994ae7798cc41695fc5bc4';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
@@ -170,8 +177,8 @@ const W115A_DECKS = 'd9d1f041fd4e40a5ea749d982696f65360b37f18dc71539bf00ae8dbb90
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
 // CR-0042 (W-265): re-pinned for the reasons given at W115A_DECKS.
 const TWO_FAMILIES = [
-  'pptx e76b7329a148b27c52eb1afa20453aa37496b3d850dc129aae0c7c5e4e4c22c2 xlsx 5c5c8b1746a0f60c850cbac698b71273a9f15ecbfd6b949ccdf966a7e1ae79ae',
-  'pptx 2562b7078ee0f5e20161edb4c83fb45743bb2b8ce095f024d9178dd75dafedb2 xlsx c1b250196650326199d50a683f4d248fb6b1fc76d588834e94905c5d939a3b33',
+  'pptx 34aebd8d65e04ce0ed807c247b99d7b780e13a752b04b13da2d16ca90a46edc3 xlsx 99cfb980e0b33f8d63c16341fc10bff5bda8cdabff60f17023e69cebf9b3d3be',
+  'pptx d13588440a2d64fca0c38248ee739ac688e7415bc7eb12405aa0da11c529acdf xlsx 9d7ffb3de916393f2b3b94fbfd4cff30a42bfeec07b32b3d7c7bad536d12b457',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {

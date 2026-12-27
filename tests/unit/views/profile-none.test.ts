@@ -105,14 +105,14 @@ describe('no risk profile chosen', () => {
     assert.deepEqual([...words, ...tables.flat(2)].filter((t) => /\[[a-z]\]|Not read:/i.test(t)), []);
     for (const t of tables) for (let c = 0; c < t[0]!.length; c++) assert.ok(t.slice(1).some((r) => (r[c] ?? '').trim() !== ''), `column ${t[0]![c]} is empty`);
     const issuers = tables.find((t) => t[0]!.includes('Single-issuer limit (%)'))!;
-    // a verdict stands on a named issuer only (review V-229, M3): this book holds, directly, bonds of one of the "smaller issuers" for
-    // more than 15% of all its debt, which the table, read through the funds, does not hold
+    // a verdict stands on a named issuer only (review V-229, M3). CR-0040 (item 4): the bonds held directly are in the table, on their
+    // issuer's row, so the issuer this book holds directly for more than 15% of its debt reads above the limit
     const run = cioRunOfState(deck.store.get())!;
     assert.ok('facts' in run && run.facts.detail?.debt.kind === 'value');
-    const byShare = [...run.facts.detail.debt.v.issuers].sort((a, b) => b.pct - a.pct);
+    const bajaj = run.facts.detail.debt.v.issuers.filter((i) => /^Bajaj Finance\b/.test(i.label));
     const direct = datableBondsOf(run.facts).filter((h) => /^Bajaj Finance\b/.test(h.name)).reduce((n, h) => n + (h.valueCr.kind === 'value' ? h.valueCr.v : 0), 0);
-    const throughFunds = byShare.reduce((n, i) => n + i.cr, 0);
-    assert.ok(byShare.findIndex((i) => /^Bajaj Finance\b/.test(i.label)) >= 10 && direct / (throughFunds + direct) > 0.15);
+    assert.ok(bajaj.length === 1 && direct > 0 && bajaj[0]!.cr >= direct && bajaj[0]!.pct > 15);
+    assert.equal(issuers.slice(1).find((r) => /^Bajaj Finance\b/.test(r[0]!))![3], 'above');
     const [rest, total] = [/^\d+ smaller issuers$/, /^All issuers$/].map((re) => tables.flat().find((r) => re.test(r[0]!)));
     assert.deepEqual([rest![3], total![3]], ['not judged as a group', 'not judged as a total']);
     const verdicts = new Set(issuers.slice(1).map((r) => r[3]));

@@ -37,7 +37,7 @@ import { buildMatchContext, resolveHoldings } from '../../../app/src/engine/matc
 import { buildLookthroughContext, lookthroughOf, type Block } from '../../../app/src/engine/lookthrough/provider.ts';
 import { itemsOf, type Item } from '../../../app/src/engine/lookthrough/block.ts';
 import { computeEquity } from '../../../app/src/engine/lookthrough/equity.ts';
-import { computeDebt } from '../../../app/src/engine/lookthrough/debt.ts';
+import { computeDebt, NOT_RATINGS } from '../../../app/src/engine/lookthrough/debt.ts';
 import { present } from '../../../app/src/engine/value.ts';
 import { readNegativeRows, reduceMix } from '../../../app/src/engine/lookthrough/hybrid.ts';
 
@@ -418,8 +418,8 @@ describe('which series fold and which never do, on the blocks (E-116, Q-47; AC-0
 
   test('a hedge of -8% in the rating detail is never folded: 1 Cr Xi gives SOV 60, AAA 30, AA+ 15, -8, and 1.5 + 1.5 = 3 folded', () => {
     const d = run([bookRow({ name: 'Xi Dynamic Bond Fund-Reg(G)', asset: 'Debt', cat: 'Dynamic Bond', mv: CR, folio: '42' })]).debt;
-    assert.deepEqual(shown(d.ratings), [['SOV', 'component', 60], ['AAA', 'component', 30], ['AA+', 'component', 15], ['Derivatives', 'component', -8],
-      ['Other ratings under 2%', 'folded', 3]]);
+    assert.deepEqual(shown(d.ratings), [['SOV', 'component', 60], ['AAA', 'component', 30], ['AA+', 'component', 15], ['Other ratings under 2%', 'folded', 3],
+      [NOT_RATINGS, 'not-itemised', -8]]); // CR-0040 (item 1): derivatives are no credit rating
     assert.deepEqual(folded(d.ratings), [2, 3, ['A1+', 'Cash & Equivalent']]);
     sums100(d.ratings);
     /* the buckets: high-grade 60 + 30 + 1.5 + 1.5 = 93, lower-grade 15; beside them derivatives -8 */

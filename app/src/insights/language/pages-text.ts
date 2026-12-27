@@ -20,6 +20,7 @@ import { renderSentence } from './template.ts';
 import { fundName } from './format.ts';
 import { splitSentences } from './lint.ts';
 import { ipsRowOf, SOVEREIGN } from '../exposure.ts';
+import { notAnIssuer } from '../../engine/lookthrough/issuer-lines.ts';
 
 export type PageItem = {
   text: string;
@@ -179,7 +180,7 @@ function sovereignItem(facts: PortfolioFacts | undefined): PageItem | null {
   if (!d) return null;
   const row = ipsRowOf(d, 'snIssuer');
   if (!row || !row.breach || row.actual === null || d.debt.kind === 'missing') return null;
-  const top = [...d.debt.v.issuers].sort((a, b) => b.pct - a.pct)[0];
+  const top = d.debt.v.issuers.filter((i) => notAnIssuer(i.label) === null).sort((a, b) => b.pct - a.pct)[0];
   if (!top || !SOVEREIGN.test(top.label) || Math.abs(top.pct - row.actual) > 0.005) return null;
   const r = renderSentence('{name:issuer} paper is {sharepct:pct} of the debt, above the {sharepct:limit} the IPS table allows one issuer; sovereign debt is not read against that limit.',
     { issuer: top.label, pct: row.actual, limit: row.max }, { items: {}, names: [top.label] });

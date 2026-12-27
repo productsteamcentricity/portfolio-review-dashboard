@@ -411,7 +411,10 @@ export function ipsActuals(inp: IpsInput): Record<IpsKey, IpsActual> {
   const md = debt?.modifiedDuration.value;
   out.modDur = md && md.kind === 'value' ? val(md.v) : no(hasDebt ? WHY.noDuration : WHY.noDebtLt);
 
-  const issuer = hasDebt ? topShare(debt!.issuers) : null;
+  // CR-0040 (item 4): the issuer rows hold the bonds held directly, also where no debt fund is looked through
+  const base = debt?.issuerBase.exposure;
+  const hasIssuers = hasDebt || (!!base && base.kind === 'value' && base.v > 0);
+  const issuer = hasIssuers ? topShare(debt!.issuers) : null;
   out.snIssuer = issuer !== null ? val(issuer) : no(hasDebt ? WHY.noIssuer : WHY.noDebtLt);
   const sector = hasEq ? topShare(eq!.sectors) : null;
   out.snSector = sector !== null ? val(sector) : no(hasEq ? WHY.noSector : WHY.noEquityLt);

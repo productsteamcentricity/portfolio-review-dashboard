@@ -102,6 +102,14 @@ for (const id of BOOKS) {
         const sorted = (xs: string[]): string[] => [...xs].sort();
         assert.deepEqual(sorted(d.onlyLive), sorted(want.live), `the current page's own lines on ${id} (${scope}) are not the ledger's`);
         assert.deepEqual(sorted(d.onlyNew), sorted(want.new), `the new dashboard's own lines on ${id} (${scope}) are not the ledger's`);
+        // CR-0040 (CP-07): the high-grade share of the credit, by one rule on the page's own exposure by rating label
+        const hgOf = (x: typeof src): number | null => (x.detail!.debt.kind === 'value' ? x.detail!.debt.v.highGradePctOfCredit : null);
+        const hgLive = hgOf(lr.run.facts), hgNew = hgOf(nr.facts);
+        assert.ok(hgLive !== null && hgNew !== null && Math.abs(hgLive - hgNew) < 1e-9, `the high-grade share of the credit on ${id} (${scope}): ${hgLive} and ${hgNew}`);
+        // CR-0040 (CP-04): the equity coverage, gold and silver in neither base
+        const covOf = (x: typeof src): number | null => (x.detail!.equity.kind === 'value' ? x.detail!.equity.v.coverage : null);
+        const covLive = covOf(lr.run.facts), covNew = covOf(nr.facts);
+        assert.ok(covLive !== null && covNew !== null && Math.abs(covLive - covNew) < 1e-9, `the equity coverage on ${id} (${scope}): ${covLive} and ${covNew}`);
         // W-221: an item both pages print has the same evidence: figures (label, value, base) and the panel's cells, ids apart
         const vmNew = ins.page1(nr, { edits: {}, ticks: {} });
         const byText = (v: typeof vm): Map<string, any> => { const m = new Map<string, any>(); for (const s of v.sections) for (const it of s.items) m.set(it.text, it); return m; }; // eslint-disable-line @typescript-eslint/no-explicit-any

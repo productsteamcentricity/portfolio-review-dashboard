@@ -387,7 +387,8 @@ test('W-153 (was EXPECTED GAP, D149 (2)): a float zero total (10 + 20 - 30 lakh,
 const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedText' || k === 'laggardsNotRankedText' ? undefined : v);
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
   Z2: { deck: '2d34e2f8c5badcbd5feb3a850252aa5d2136ba8167f8dfbad0773d6ec7c7daa4', book: 'fed8b4d39c27d75d2c8d23364ba95e128b651b172838b6d37d0df955a11af5bc', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
-  ZULU: { deck: 'e76b7329a148b27c52eb1afa20453aa37496b3d850dc129aae0c7c5e4e4c22c2', book: '59e169dc4005aa689731ab57fe958f7c5008729073929e4c73b6c323b922ca38', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
+  // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
+  ZULU: { deck: '34aebd8d65e04ce0ed807c247b99d7b780e13a752b04b13da2d16ca90a46edc3', book: 'acde45d035db04e352ee2c8433b982f1ff155c20af65c1106d73524f66435a33', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {
