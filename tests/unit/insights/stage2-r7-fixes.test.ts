@@ -125,7 +125,8 @@ describe('fix A and B: the result of the test as a whole', () => {
 });
 
 import { withDetail, BALANCED } from '../../helpers/insight-detail.ts';
-import { debtEvidence, nonIssuerOf, MONEY_MARKET_TERMS } from '../../../app/src/insights/pages-stage2-tables.ts';
+import { debtEvidence, nonIssuerOf } from '../../../app/src/insights/pages-stage2-tables.ts';
+import { MONEY_MARKET_TERMS } from '../../../app/src/engine/lookthrough/issuer-lines.ts';
 import { namesNoCompany } from '../../../app/src/engine/lookthrough/company.ts';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -136,7 +137,7 @@ describe('fix C (D263): money-market placements are shown apart from issuers, ne
     assert.equal(nonIssuerOf('Call Money'), 'a money-market placement, not an issuer\'s paper');
     assert.equal(nonIssuerOf('Clearing Corporation of India Ltd.'), 'a money-market placement, not an issuer\'s paper');
     assert.equal(nonIssuerOf('Aditya Birla Money Ltd.'), null);
-    assert.equal(nonIssuerOf('Treasury Bills'), null);
+    assert.equal(nonIssuerOf('Treasury Bills'), 'sovereign Treasury Bills, an instrument and not an issuer'); // CR-0040 (item 5)
     const base = withDetail(book([{ key: 'Debt Fund', cr: 20, cls: 'Debt', cat: 'Corporate Bond' }, { key: 'Eq', cr: 80 }]), { debt: { exposureCr: 20, coverage: 1 }, profile: BALANCED });
     const L = (label: string, pct: number) => ({ key: label, label, pct, cr: (20 * pct) / 100 });
     const issuers = [L('Government of India', 50), L('Clearing Corporation of India Ltd.', 20), L('HDFC Bank Ltd.', 12), L('Call Money', 10), L('Tri-Party Repo (TREPS)', 8)];

@@ -319,14 +319,9 @@
         "Non - Ferrous Metals",
         "Retailing",
         "Government of India",
-        "Tri-Party Repo (TREPS)",
-        "Net Current Asset",
-        "Clearing Corporation of India Ltd.",
         "Small Industries Development Bank of India",
-        "Reverse Repo",
         "National Bank For Agriculture & Rural Development",
         "REC Ltd.",
-        "Treasury Bills",
         "HDFC Bank Ltd.",
         "Yes Bank Ltd.",
         "Power Finance Corporation Ltd.",
@@ -345,7 +340,11 @@
         "Cash & Equivalents",
         "Chemicals",
         "Repo Instruments",
-        "Punjab National Bank"
+        "Punjab National Bank",
+        "Mahindra & Mahindra Financial Services Ltd.",
+        "Axis Bank Ltd.",
+        "Indian Railway Finance Corporation Ltd.",
+        "Reliance Industries Ltd."
       ],
       "fixtures": [
         "sweep"
