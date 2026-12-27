@@ -157,10 +157,10 @@
   "sweep-1 advisor:ds_62e1e8a9619b deck eight-ticked": "7960409224e9d4aa2834f67f7360314b743323827ca67142981aabb727b1e211"
  },
  "pinsUtc": {
-  "family-a family workbook": "05b51a8222eeb9f53ab69cb7165abb9a0e0c4dcfeb609e67258fbe80e62b7d02",
-  "family-a client:cl_52bff5266f67 workbook": "301180b59bce3d75ec4337d8594420bd925e3036396778d368a5dea5e30b24cd",
-  "family-a client:cl_52bff2266f67 workbook": "c50a75da14e750465de1bdfa3ccc6b0c8ab1c3a880ca6b0e3f5b6dd1a34a8a32",
-  "family-a advisor:ds_62e1e8a9619b workbook": "770ebacf97a0e3ee8cd3aed71e409c495328285c672aba1f40243ae66bc69988",
-  "family-a advisor:ds_4a3708e3b3c5 workbook": "330ef2657b6193d857f10899c70408c96534e911b0c43895e723d4f0b9efabe9"
+  "family-a family workbook": "b111982ac1d891d67529fd4830950c3ea17117a7a04f60d75da44cd6ef84c8f5",
+  "family-a client:cl_52bff5266f67 workbook": "9d0ee3e29056bc3d69dcdacf4dced38e9cf7c6d4e2bbe58979e762dbdecb0bfa",
+  "family-a client:cl_52bff2266f67 workbook": "fc6ece656dae3512e51aacc617c7fbcecf0a64b2a900a769d8761429a7ddcdb1",
+  "family-a advisor:ds_62e1e8a9619b workbook": "b73b9e36750f463973f51f0d459ee57f4ea179e220bd0408ceeb33b802bbbb78",
+  "family-a advisor:ds_4a3708e3b3c5 workbook": "3135c7b4785a9abc1dd04197ce6ec3330825d6140a9b650d1900b0263a3d4386"
  }
 }
