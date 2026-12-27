@@ -26,13 +26,15 @@ export function renderSnapshot(pptx: PptxPresentation, facts: readonly SnapshotF
   const after = opts.after ?? [];
   const all = after.length === 0 ? facts : [...facts, { id: 'after', label: AFTER_PLAN, text: '', figures: [] }, ...after];
   const rich = (fs: readonly SnapshotFact[]): RichBullet[] => fs.map((f) => (f.text === '' ? [{ text: xmlSafe(f.label), bold: true }] : [{ text: `${xmlSafe(f.label)} `, bold: true }, { text: xmlSafe(f.text) }]));
-  const fit = (fs: readonly SnapshotFact[]): BulletPage[] => fitBullets(fs.length === 0 ? [[{ text: C07_NOTHING }]] : rich(fs), COMMENTARY_BOX, C07_MAX_PT, C44_LAYOUT.indent, opts.measure);
+  // the longer slide of a plan keeps clear of its footnote
+  const box = after.length === 0 ? COMMENTARY_BOX : { ...COMMENTARY_BOX, h: COMMENTARY_BOX.h - 12 };
+  const fit = (fs: readonly SnapshotFact[]): BulletPage[] => fitBullets(fs.length === 0 ? [[{ text: C07_NOTHING }]] : rich(fs), box, C07_MAX_PT, C44_LAYOUT.indent, opts.measure);
   // one slide; the portfolio after the plan has a slide of its own only when the two do not fit at 12 pt
   const one = fit(all);
   const pages = one.length === 1 || after.length === 0 ? [one[0]!] : [fit(facts)[0]!, fit(all.slice(facts.length))[0]!];
   pages.forEach((page, i) => {
     const slide = chromeSlide(pptx, { title: C07_TITLE, page: i + 1, pages: pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
-    drawBullets(slide, page, COMMENTARY_BOX, C44_LAYOUT.indent, `${C07_ID} text`);
+    drawBullets(slide, page, box, C44_LAYOUT.indent, `${C07_ID} text`);
   });
   return { pages: pages.length, printed: all.map((f) => `${f.label} ${f.text}`.trim()), footnote: foot.text, size: pages[0]!.size, charts: [] };
 }
