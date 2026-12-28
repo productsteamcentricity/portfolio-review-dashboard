@@ -46,8 +46,6 @@ const EXPECTED_GAPS: readonly Gap[] = [
   ['advice C-44', 'CR-0047', 2, 'new money to other fund houses, on a deck whose plan buys funds of a house named'],
   ['advice C-11', 'CR-0047', 2, 'the same, in the insight of the fund houses\' slide'],
   ['advice C-13', 'CR-0047', 2, 'the same, in the line on the fund houses'],
-  ['issuer C-48 sovereign', 'CR-0046', 2, 'the sovereign is "not read against the limit"'],
-  ['issuer C-48 units', 'CR-0046', 2, 'REITs and InvITs stand among the lines that are not issuers'],
 ];
 
 /** The slides that stay out of the opening deck until they are rebuilt. */
