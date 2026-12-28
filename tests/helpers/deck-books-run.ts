@@ -14,7 +14,7 @@ import { acknowledgeAllCatalogue } from './catalogue-ack.ts';
 import { FILE_BLOCK_TEXT, fixtureById, NODE_BUILD, nodeWiring, type NodeWiring } from './node-wiring.ts';
 import { pageLogos } from './two-families.ts';
 import type { ScreenerPort } from '../../app/src/ui/wiring.ts';
-import { addRowInput, worksheetVM } from '../../app/src/views/worksheet-vm.ts';
+import { addRowInput, newAdditionInput, worksheetVM } from '../../app/src/views/worksheet-vm.ts';
 import { planned } from './rebalancing-plan.ts';
 import { tickEverySlide } from './every-slide.ts';
 import { slideInventory, type SlideInventory } from './slide-inventory.ts';
@@ -88,6 +88,22 @@ export const topUp = (name: string, crore: number) => (store: Store): void => {
   const e = vm.kind === 'review' ? vm.entries.find((x) => x.name === name) : undefined;
   if (!e) throw new Error(`${name} is not held`);
   store.dispatch({ type: 'plan-row-add', row: addRowInput(e, e.clients[0]!.client as string, 'Top-Up', { basis: 'amount', paise: crore * 1e9 })! });
+};
+/** New money into the first fund of one of the app's lists that is not held. */
+export const buyListed = (list: 'PMS_PERF' | 'AIF_PERF' | 'MF_PERF', crore: number, name = /./) => (store: Store): void => {
+  const vm = worksheetVM(store.get(), { status: store.scenarioStatus(), list: store.fundList() });
+  if (vm.kind !== 'review') throw new Error('no review');
+  const held = new Set(vm.entries.map((x) => x.name)), f = (store.fundList() ?? []).find((x) => x.choice.kind === 'listed' && x.choice.list === list && !held.has(x.choice.name) && name.test(x.choice.name));
+  if (!f) throw new Error(`no fund of ${list}`);
+  store.dispatch({ type: 'plan-row-add', row: { ...newAdditionInput(f.choice, vm.clients[0]!.value), add: { basis: 'amount', paise: crore * 1e9 } } as never });
+};
+/** A holding sold whole at every client that has it, the money kept as cash. */
+export const exitWhole = (name: string) => (store: Store): void => {
+  const vm = worksheetVM(store.get(), { status: store.scenarioStatus(), list: store.fundList() });
+  const e = vm.kind === 'review' ? vm.entries.find((x) => x.name === name) : undefined;
+  if (!e) throw new Error(`${name} is not held`);
+  for (const c of e.clients) store.dispatch({ type: 'plan-row-add', row: addRowInput(e, c.client as string, 'Exit', null)! });
+  store.dispatch({ type: 'plan-cash', on: true });
 };
 /** The least plan: the largest fund stays as it is. With it a deck of any book can be the With Rebalancing one, the AI Analyst's draft in it. */
 export function keepOne(store: Store): void {
