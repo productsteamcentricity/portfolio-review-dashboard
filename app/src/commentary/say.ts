@@ -6,7 +6,6 @@
 
 import type { DisplayUnit } from '../model/review.ts';
 import { deckDifference, deckMoney, deckPct } from '../exports/pptx/deck-format.ts';
-import { ADVICE_WORDS } from '../observations/compose.ts';
 import { count, countDigits, fundName, joinList } from '../insights/language/format.ts';
 import type { SourceId } from './sources.ts';
 
@@ -15,11 +14,21 @@ export { joinList };
 /** A company as a sentence names it: without the legal form, whose full stop would end a sentence. */
 export const companyName = (label: string): string => label.replace(/[\s,]+(?:Ltd|Limited|Pvt|Inc)\.?$/i, () => '').trim();
 
+export type Tag = 'index-like' | 'overlap' | 'no-cushion' | 'house' | 'over-limit' | 'duplicate';
+const TAGS = new WeakMap<object, Tag>();
+const OVER = new WeakMap<object, number>();
+export const overOf = (facts: object | undefined): number | null => (facts ? OVER.get(facts) ?? null : null);
+/** The tag of a text by the figures kept for it. */
+export const tagOf = (facts: object | undefined): Tag | null => (facts ? TAGS.get(facts) ?? null : null);
 export class Said {
   /** Every figure and name printed, with where it came from (sources.ts, for an observation). */
   readonly facts: Array<{ text: string; source: string }> = [];
   readonly unit: DisplayUnit;
   constructor(unit: DisplayUnit) { this.unit = unit; }
+  /** Which of its wordings a rule wrote, for the order and the connectives of the page (argument.ts): never read from the text. */
+  tag(t: Tag): void { TAGS.set(this.facts, t); }
+  /** The finding is this many times its limit (kinds.ts breachOf), for the lead. */
+  over(times: number | null): void { if (times !== null) OVER.set(this.facts, times); }
   private keep(text: string, source: string): string { this.facts.push({ text, source }); return text; }
   /** A slide's evidence a sentence rests on without printing its figure (the Snapshot prints it). */
   rests(source: SourceId): void { this.facts.push({ text: '', source }); }
@@ -49,7 +58,8 @@ export const NOT_FOR_A_CLIENT: ReadonlyArray<readonly [string, RegExp]> = [
   ['a system label', /Consistent outperformer|Persistent underperformer|Overlapping exposure|sub-?scale|partial coverage|\bReading\b|\b(?:Diagnosis|Evidence|Implication):/i],
   ['the old rupee form', /\bRs\b|\blakh\b/],
   ['a missing figure', /\bNaN\b|undefined|\bnull\b|Infinity/],
-  ['advice', ADVICE_WORDS],
+  // CR-0051: the owner's register is "We recommend ..."; an order, or a word on a trade, stays out
+  ['advice', /\b(?:should|must|consider|buy|sell)\b/i],
   ['a promise', /\bguarantee|\bwill (?:outperform|return|rise|recover)\b/i],
 ];
 
@@ -69,5 +79,5 @@ export const checked = (text: string, said: Said): string | null => (refusal(tex
 /** The finding a text opens with, and the rest: the slide prints the first in bold. */
 export function leadOf(text: string): { lead: string; rest: string } {
   const m = /^(.*?[.!?])\s+(?=[A-Z\u20b9\d])/.exec(text);
-  return m && m[1]!.length <= 140 ? { lead: m[1]!, rest: text.slice(m[0]!.length) } : { lead: '', rest: text };
+  return m && m[1]!.length <= 200 ? { lead: m[1]!, rest: text.slice(m[0]!.length) } : { lead: '', rest: text };
 }

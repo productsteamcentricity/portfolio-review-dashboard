@@ -14,7 +14,7 @@ import { acknowledgeAllCatalogue } from './catalogue-ack.ts';
 import { FILE_BLOCK_TEXT, fixtureById, NODE_BUILD, nodeWiring, type NodeWiring } from './node-wiring.ts';
 import { pageLogos } from './two-families.ts';
 import type { ScreenerPort } from '../../app/src/ui/wiring.ts';
-import { addRowInput, newAdditionInput, worksheetVM } from '../../app/src/views/worksheet-vm.ts';
+import { addRowInput, newAdditionInput, withDestinationAdded, worksheetVM } from '../../app/src/views/worksheet-vm.ts';
 import { planned } from './rebalancing-plan.ts';
 import { tickEverySlide } from './every-slide.ts';
 import { slideInventory, type SlideInventory } from './slide-inventory.ts';
@@ -88,6 +88,24 @@ export const topUp = (name: string, crore: number) => (store: Store): void => {
   const e = vm.kind === 'review' ? vm.entries.find((x) => x.name === name) : undefined;
   if (!e) throw new Error(`${name} is not held`);
   store.dispatch({ type: 'plan-row-add', row: addRowInput(e, e.clients[0]!.client as string, 'Top-Up', { basis: 'amount', paise: crore * 1e9 })! });
+};
+/** CR-0052: a consolidation: of the funds a book holds every `step`-th is sold whole, for each of its clients, into the client's largest
+ * fund of the same kind that stays (or his largest fund). */
+export const consolidate = (step: number) => (store: Store): void => {
+  const vm = worksheetVM(store.get(), { status: store.scenarioStatus(), list: store.fundList() });
+  if (vm.kind !== 'review') throw new Error('no review');
+  const funds = vm.entries.filter((e) => /Mutual Fund/i.test(e.group) && !e.own && !e.belowZero);
+  const sold = funds.filter((_e, i) => i % step === step - 1), stay = funds.filter((e) => !sold.includes(e));
+  for (const e of sold) for (const c of e.clients) {
+    const own = stay.filter((x) => x.clients.some((y) => y.client === c.client));
+    const to = own.find((x) => x.group === e.group) ?? own[0] ?? stay[0]!;
+    store.dispatch({ type: 'plan-row-add', row: addRowInput(e, c.client as string, 'Exit', null)! });
+    const row = store.get().scenario.plan.rows.at(-1)!;
+    const next = withDestinationAdded(row, { kind: 'held', holdingIds: to.holdingIds });
+    if (!next || !('destinations' in next)) throw new Error(`${e.name}: no destination`);
+    const { id: _id, ...rest } = { ...next, destinations: next.destinations.map((d) => ({ ...d, share: { basis: 'pct' as const, bp: 10000 } })) };
+    store.dispatch({ type: 'plan-row-change', id: row.id as string, row: rest as never });
+  }
 };
 /** New money into the first fund of one of the app's lists that is not held. */
 export const buyListed = (list: 'PMS_PERF' | 'AIF_PERF' | 'MF_PERF', crore: number, name = /./) => (store: Store): void => {

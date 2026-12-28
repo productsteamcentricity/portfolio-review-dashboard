@@ -64,15 +64,23 @@ describe('an index fund or ETF is read against its own index (M2)', () => {
     }
     assert.ok(own > 400 && none > 200, `${own} with their own index, ${none} without`);
   });
-  test('the two decks: each index fund against its own index, and no gap where the index is not on file', async () => {
-    const { deck } = await second('irr');
+  test('the two decks and the workbook: each index fund against its own index, and no gap where the index is not on file', async () => {
+    const { deck, book } = await second('irr');
     const about = (s: 'live' | 'new', re: RegExp): string[] => deck[s].filter((t) => re.test(t));
     for (const s of SIDES) {
       assert.ok(!about(s, /(?:PSU Bank ETF|Quality 50 Index Fund-Reg\(G\)|LargeMidcap 250 Index Fund\(G\)[^|]{0,14})(?: \dY:)? ?(?:\(|: )?-?[\d.]+% (?:against|vs) Nifty 50(?:0)? - TRI/i).length, s);
       assert.deepEqual(about(s, /HDFC BSE 500 ETF \(-?[\d.]+% vs/), [], `${s}: an index not on file gives no gap`);
     }
-    assert.ok(about('new', /Kotak Nifty PSU Bank ETF \| [\d.]+ \| NIFTY PSU BANK - TRI \| /).length > 0);
-    assert.ok(about('new', /HDFC BSE 500 ETF \| 0\.33 \| 7\.(?:3[5-9]|4[0-4])% \| [^|]*\| \[b\] \| \[c\] \| \[b\]/).length > 0);
+    // the slide of these two tables, Fund Quality and Risk, is withdrawn (the owner, 28 Dec 2026, CR-0052); the workbook's sheet keeps them
+    assert.deepEqual(about('new', /FUND QUALITY AND RISK/i), []);
+    const sheet = book.new.filter((t) => t.startsWith('sheet Fund Quality and Risk: '));
+    const of = (re: RegExp): string[] => sheet.filter((t) => re.test(t));
+    assert.deepEqual(of(/\| [^|]*(?:PSU Bank ETF|Quality 50 Index|LargeMidcap 250 Index)[^|]* \| [\d.]+ \| [\d.]+ \| [^|]+ \| Nifty 50(?:0)? - TRI \| /i), [], 'no other index');
+    assert.equal(of(/\| [^|]*(?:PSU Bank ETF|Quality 50 Index|LargeMidcap 250 Index)[^|]* \| [\d.]+ \| [\d.]+ \| [^|]+ \| (?:NIFTY PSU BANK|NIFTY Midcap150 Quality 50|NIFTY LargeMidcap 250) - TRI \| (?:yes: [^|]+|no) \| /).length, 3, 'the three rows, each with its own');
+    // its own index, with a gap over one year and over three; the index of the other is not on file: a note in place of each gap
+    assert.equal(of(/\| Kotak Nifty PSU Bank ETF \| 0\.62 \| 13\.88\d+ \| [^|]+ \| NIFTY PSU BANK - TRI \| no \| -?\d[\d.]* \| -?\d[\d.]* \| /).length, 1);
+    assert.equal(of(/\| HDFC BSE 500 ETF \| 0\.33 \| 7\.39\d+ \| Index Funds \| [^|]*\| \[b\] \| \[b\] \| \[b\] \| \[c\] \| \[c\] \| \[c\] \| /).length, 1);
+    assert.equal(of(/\| HDFC BSE 500 ETF \| 0\.33 \| 7\.39\d+ \| [^|]+ \| BSE 500 \| no \| \[a\] \| \[a\] \| /).length, 1);
   });
 });
 

@@ -35,7 +35,7 @@ test('the two funds named are one group of the rule, the largest first, and the 
       if (!run || 'why' in run) continue;
       const groups = clustersOf(comparedPairs(run.facts), new Map(run.facts.funds.map((f) => [f.key, f])), D030.pairHighPct);
       // one sentence for a group, in the rule's order
-      [...new Set([...JSON.stringify(run.run.text).matchAll(/own much the same shares\. ([^"\\]*)/g)].map((x) => x[1]!))].forEach((sentence, k) => {
+      [...new Set([...JSON.stringify(run.run.text).matchAll(/hold largely the same shares\. ([^"\\]*)/g)].map((x) => x[1]!))].forEach((sentence, k) => {
         const m = /^(?!In a group)(.+?), worth \u20b9([\d.,]+) (Cr|L) together/.exec(sentence), group = groups[k]!;
         if (!m) return;
         const [a, b] = group.map((f) => fundName(f.label));

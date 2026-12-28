@@ -13,7 +13,7 @@
 //   (f) F8: in the workbook a text with a rank or score word loses only the sentence that carries it; a share's unit comes
 //       from the model (a fraction is marked), so every share cell written rounds to the share printed beside it (3,165
 //       cells on the two books, 41 of them under 0.05%, where the printed text cannot tell the unit).
-//   (f) F9: before the CIO pages are computed, the deck picker's reason for C-46 to C-49 names sections 4, 5 and 9, and for
+//   (f) F9: before the CIO pages are computed, the deck picker's reason for C-47 to C-49 names sections 4, 5 and 9, and for
 //       C-50 to C-53 sections 3, 4, 5 and 9, the sections that draw them; C-44 and C-45 keep sections 3 and 4.
 //   (c) a share printed beside a limit it is on the other side of shows the decimals that put it there, by the rule of the
 //       stage 3 pages (format.ts sharePctBeside): every phrasing of the ten pages that prints a share with a limit (38 of
@@ -88,7 +88,7 @@ describe('(a) a stage 2 reason prints once after "Not read"', () => {
           const vm = cioStage2PageVM(b, p, cioStateOf(store.get()));
           for (const t of vm.tables) for (const n of t.notes) { notes++; assert.doesNotMatch(n.text, /^not read\b/i, `${id} ${scope} ${t.id} [${n.code}]`); }
           const page = s2DeckPage(vm, clean);
-          if (!page || scope !== 'family') continue;
+          if (!page || scope !== 'family' || p === 'cost') continue; // CR-0055: C-47 prints no reasons
           const { inv } = await deckOf((pp) => renderC46(pp, SLIDE[p]!, page, OPTS));
           slides += inv.slides.length;
           const texts = inv.slides.flatMap((sl) => [...sl.shapes.map((o) => o.text ?? ''), ...sl.tables.flatMap((x) => x.rows.flatMap((row) => row.cells.map((c) => c.text)))]);
@@ -247,11 +247,11 @@ const { deckPlanOf, R_CIO_LATER, R_S2_LATER, R_S3_LATER } = await import('../../
 const { C46_IDS } = await import('../../app/src/exports/pptx/components/C-46-cio-reading.ts');
 const { C50_IDS } = await import('../../app/src/exports/pptx/components/C-50-cio-stage3.ts');
 describe('(f) F9: before the CIO pages are computed, the deck picker names the sections that compute each', () => {
-  test('a review just loaded, nothing opened: C-44 and C-45 name sections 3 and 4; C-46 to C-49 sections 4, 5 and 9; C-50 to C-53 sections 3, 4, 5 and 9', () => {
+  test('a review just loaded, nothing opened: C-44 and C-45 name sections 3 and 4; C-47 to C-49 sections 4, 5 and 9; C-50 to C-53 sections 3, 4, 5 and 9', () => {
     const store = storeOf('family-a');
     const reasons = new Map(deckPlanOf(deckInputsOf(store.get(), 'peek')!).manifest.sections.flatMap((s) => s.slides).map((x) => [x.id, (x as { reason?: string }).reason ?? null]));
     for (const id of ['C-44', 'C-45']) assert.equal(reasons.get(id), R_CIO_LATER, id);
-    for (const id of Object.values(C46_IDS)) assert.equal(reasons.get(id), R_S2_LATER, id);
+    for (const id of Object.values(C46_IDS).filter((x) => x !== 'C-46')) assert.equal(reasons.get(id), R_S2_LATER, id);
     for (const id of Object.values(C50_IDS)) assert.equal(reasons.get(id), R_S3_LATER, id);
     assert.match(R_S2_LATER, /section 4, 5 or 9,/);
     assert.match(R_S3_LATER, /section 3, 4, 5 or 9,/);

@@ -35,6 +35,9 @@ export type PptxRunOptions = {
   align?: 'left' | 'center' | 'right';
   /** A bulleted paragraph (C-04): the bullet's Unicode code point in hex and its hanging indent in points. */
   bullet?: { code: string; indent?: number };
+  /** CR-0051: of one paragraph: the heading of a part. */
+  underline?: { style: 'sng' };
+  paraSpaceAfter?: number;
 };
 
 export type PptxTextRun = { text: string; options?: PptxRunOptions };

@@ -117,16 +117,17 @@ const RUNS: Record<FamilyId, () => Promise<FamilyRun>> = (() => {
 const FAMILIES = Object.keys(RUNS) as FamilyId[];
 
 // ---- the Review Snapshot (C-07) and the findings (C-44), read by their shape names -----------------------------------
-// CR-0041 (the owner's deck brief): the Snapshot is one text box of labelled lines; a fact whose figure is not known is left out
-// instead of a dash with a reason, and the findings are on Portfolio Observations.
-type Snap = { line(label: string): string | null; lines: string[]; footnote: string; findings: string[]; count: number };
+// CR-0050 (the owner's design): the Snapshot is cards, rows and a strip of measures; a fact whose figure is not known is left out, and
+// the largest sectors stand on Equity Analytics: on the Snapshot only when one is above its limit.
+type Snap = { line(label: string): string | null; lines: string[]; footnote: string; findings: string[]; count: number; /** The share of the largest fund house, a measure of the strip. */ houses: string | null };
 function snapshotOf(r: FamilyRun): Snap {
-  const slides = r.fullInv.slides.filter((s) => s.shapes.some((x) => x.name === 'C-07 text'));
-  const s = slides[0]!;
-  const lines = s.shapes.find((o) => o.name === 'C-07 text')!.text.split('\n');
+  const slides = r.fullInv.slides.filter((s) => s.shapes.some((x) => x.name === 'C-07 view'));
+  const s = slides[0]!, own = (n: RegExp): string[] => s.shapes.filter((o) => n.test(o.name)).map((o) => o.text.replace(/\n/g, ' '));
+  const lines = own(/^C-07 (?:view|card \d+|row \d+|row \d+ (?:figure|tag)|measure \d+|steps)$/);
   return {
+    houses: lines.find((x) => x.startsWith('Largest fund house '))?.slice('Largest fund house '.length) ?? null,
     count: slides.length, lines, footnote: s.shapes.find((o) => o.name === 'chrome footnote')!.text,
-    line: (label) => { const l = lines.find((x) => x.startsWith(`${label} `)); return l === undefined ? null : l.slice(label.length + 1); },
+    line: (what) => lines.find((x) => new RegExp(what).test(x)) ?? null,
     findings: r.fullInv.slides.flatMap((x) => x.shapes.filter((o) => o.name === 'C-44 text').flatMap((o) => o.text.split('\n'))),
   };
 }
@@ -135,6 +136,8 @@ const PORTFOLIO_DATE = 'Portfolio as on 30 Sep 2026.';
 const EQUITY_DATE = /Equity holdings as on \d{1,2} [A-Z][a-z]{2} \d{4}\./;
 
 type Verdict = 'value with date' | 'left out' | 'EXPECTED GAP' | 'NOT BUILT';
+/** The value today: on the first card, on a card of its own, or on the strip. */
+const VALUE = '(?:now worth|The value of the portfolio today|^Value today)';
 type FactRow = { fact: string; where: string; seen: string; verdict: Verdict };
 
 /** The fact table of one family: each fact the row lists, where it is and what is printed, classed. */
@@ -151,29 +154,30 @@ function factTable(r: FamilyRun): FactRow[] {
     return { fact, where: 'C-44', seen: x?.slice(0, 80) ?? 'no bullet', verdict: x === undefined ? 'left out' : 'value with date' };
   };
   return [
-    line('current value', 'Value and gain.', PORTFOLIO_DATE, /is worth ₹/),
-    line('invested value', 'Value and gain.', PORTFOLIO_DATE, /on the ₹[\d.]+ (?:Cr|L) invested/),
-    line('unrealised G/L', 'Value and gain.', PORTFOLIO_DATE, /a gain of ₹/),
-    line('asset allocation', 'Asset allocation.', PORTFOLIO_DATE),
-    line('market-cap exposure', 'Market caps.', EQUITY_DATE),
-    line('sector exposure', 'Largest sectors.', EQUITY_DATE),
-    line('performance against benchmarks (basis named)', 'Return.', PORTFOLIO_DATE, /\(XIRR\)/),
-    { fact: 'risk-adjusted metrics (or INSUFFICIENT EVIDENCE)', where: 'C-07', seen: 'no line', verdict: snap.lines.some((x) => /sharpe|sortino|standard deviation/i.test(x)) ? 'value with date' : 'EXPECTED GAP' },
-    line('concentration', 'Fund houses.', PORTFOLIO_DATE),
-    line('overlap', 'Highest overlap.', EQUITY_DATE),
-    finding('concentration finding', /one house|limit of 10% for one scheme/),
-    finding('overlap finding', /much the same shares|fewer separate ideas/),
-    finding('fund-quality finding', /trailed (?:its|their) benchmark|behind its peers|holding their own|Fund selection/),
+    line('current value', VALUE, PORTFOLIO_DATE, /₹/),
+    line('invested value', ' invested', PORTFOLIO_DATE, /₹[\d.]+ (?:Cr|L)/),
+    line('unrealised G/L', '(?:gain on the money invested|a gain of|below the money invested)', PORTFOLIO_DATE, /₹/),
+    line('asset allocation', '(?:share of the value|Equity(?:,| and)|hybrid and debt)', PORTFOLIO_DATE),
+    line('market-cap exposure', 'cap share of the equity', EQUITY_DATE),
+    line('sector exposure', 'One sector above its limit', EQUITY_DATE),
+    line('performance against benchmarks (basis named)', '\\(XIRR\\)', PORTFOLIO_DATE),
+    line('risk-adjusted metrics (or INSUFFICIENT EVIDENCE)', '^3Y Sharpe ratio \\(weighted\\)', /risk data as on/),
+    line('concentration', '(?:[Ff]und houses? above the cap|Largest fund house)', PORTFOLIO_DATE),
+    line('overlap', '^Highest overlap', EQUITY_DATE),
+    finding('concentration finding', /Fund-house concentration exceeds|exceeds the limit for one scheme/),
+    finding('overlap finding', /largely the same shares|[Ff]und count overstates/),
+    finding('fund-quality finding', /underperformed (?:its|their) benchmark|behind (?:its|their) (?:category peers|benchmark)|No active (?:equity )?fund/),
   ];
 }
 
 /** The expected verdicts, fact by fact (the order of factTable), per family. Every EXPECTED GAP is in the report. */
 const V = { v: 'value with date', o: 'left out', g: 'EXPECTED GAP' } as const;
 const EXPECTED: Record<FamilyId, Verdict[]> = {
+  // the sectors stand here only above their limit, and these funds have no risk data: both facts have slides of their own
   //            value inv. gain assets caps sect. return risk houses overlap | conc. overlap quality
-  'family-a': [V.v, V.v, V.v, V.v, V.v, V.v, V.o, V.g, V.v, V.v, V.v, V.o, V.o],
-  'family-a-no-irr': [V.v, V.v, V.v, V.v, V.v, V.v, V.o, V.g, V.v, V.v, V.v, V.o, V.o],
-  'family-single-fund': [V.v, V.v, V.v, V.v, V.v, V.v, V.o, V.g, V.v, V.o, V.v, V.o, V.o],
+  'family-a': [V.v, V.v, V.v, V.v, V.v, V.o, V.o, V.o, V.v, V.v, V.v, V.o, V.o],
+  'family-a-no-irr': [V.v, V.v, V.v, V.v, V.v, V.o, V.o, V.o, V.v, V.v, V.v, V.o, V.o],
+  'family-single-fund': [V.v, V.v, V.v, V.v, V.v, V.o, V.o, V.o, V.v, V.o, V.v, V.o, V.o],
 };
 
 // ---- the workbook -----------------------------------------------------------------------------------------------------
@@ -185,8 +189,8 @@ const near = (a: unknown, b: number, what: string): void => assert.ok(typeof a =
 /** Texts of the deck (every slide shape, run, table cell, chart label, note and embedded chart cell) and of the workbook. */
 const outputs = (r: FamilyRun) => seenOf(r).filter((s) => !s.where.startsWith('screen ') && s.text !== undefined) as Array<{ where: string; text: string }>;
 
-/** The rebalancing section of the deck plan (deck-manifest.ts, modes ['RB']), and the Review Snapshot (Proposed) of CR-0047: no component of it may be in a Review Only deck. */
-const RB_SECTION = ['C-07:post', 'C-20:proposed', 'C-27', 'C-30', 'C-31', 'C-32', 'C-33', 'C-39', 'C-28', 'C-15:post', 'C-16:post', 'C-17:post', 'C-29', 'C-23', 'C-40', 'C-26'];
+/** The rebalancing section of the deck plan (deck-manifest.ts, modes ['RB']), no component of it may be in a Review Only deck. */
+const RB_SECTION = ['C-54:pre', 'C-54:post', 'C-55', 'C-20:proposed', 'C-27', 'C-30', 'C-31', 'C-32', 'C-33', 'C-39', 'C-28', 'C-15:post', 'C-16:post', 'C-17:post', 'C-29', 'C-23', 'C-40', 'C-26'];
 /** The row's "Absent" clauses as words a reader would see. */
 const ABSENT: ReadonlyArray<{ clause: string; re: RegExp }> = [
   { clause: 'pre/post figure', re: /\bpre[- ]?(?:and|\/)[- ]?post\b|\b(?:pre|post)[- ](?:rebalanc\w*|proposal|switch|plan)\b|\bproposed\b/i },
@@ -224,30 +228,30 @@ for (const id of FAMILIES) {
       const shown = (f: { display: { text: string } }): string => f.display.text.replace(/ \([a-z]\)$/, '');
       const ov = r.screen['s2Overview'] as OverviewVM;
       const amount = (k: string): string => ov.kpis.find((x) => x.id === k)!.figure.display.text.replace(/[^\d.,]/g, '');
-      for (const k of ['cmv', 'invested', 'gain']) assert.ok(snap.line('Value and gain.')!.includes(`₹${amount(k)} `), k);
-      assert.deepEqual(figures('Asset allocation.'), ov.allocation.rows.filter((x) => x.kind === 'asset').map((x) => shown(x.pct)));
+      for (const k of ['invested', 'gain']) assert.ok(snap.line('gain on the money invested')!.includes(`₹${amount(k)} `), k);
+      assert.ok(snap.line(VALUE)!.includes(`₹${amount('cmv')} `), 'cmv');
+      assert.deepEqual(figures('^[\\d. /%]+ Equity(?:,| and|\\.)|share of the value'), ['Equity', 'Hybrid', 'Debt'].flatMap((k) => ov.allocation.rows.filter((x) => x.kind === 'asset' && x.label === k)).map((x) => shown(x.pct)));
       const scope = r.state.lookthrough.result!.scopes.find((s) => s.key === 'family') ?? r.state.lookthrough.result!.scopes[0]!;
       const unit = r.state.review!.displayUnit;
       const eq = equityVM(scope, { unit, holdingLabel: (h: string) => r.state.review!.holdings.find((x) => x.id === h)?.instrumentName ?? '' } as never);
-      assert.deepEqual(figures('Market caps.'), eq.marketCap.rows.map((x) => shown(x.pct)).filter((x) => x !== '0.00%'));
-      for (const x of figures('Largest sectors.')) assert.ok(eq.sectors.rows.some((s) => shown(s.pct) === x), x);
+      assert.deepEqual(figures('cap share of the equity'), eq.marketCap.rows.filter((x) => /^(?:Large|Mid|Small) Cap$/i.test(x.label)).map((x) => shown(x.pct)).filter((x) => x !== '0.00%'));
       const amc = buildAmcVM({ amc: scope.amc, holdings: r.state.review!.holdings, unit });
-      assert.equal(figures('Fund houses.')[0], shown(amc.rows.find((x) => x.kind === 'house')!.pct));
+      assert.equal(snap.houses, shown(amc.rows.find((x) => x.kind === 'house')!.pct));
       const overlap = (r.screen['s4Overlap'] as OverlapVM[])[0]!;
-      if (id === 'family-single-fund') { assert.equal(overlap.pairs.length, 0, 'one fund: no pair'); assert.equal(snap.line('Highest overlap.'), null); }
-      else assert.equal(figures('Highest overlap.')[0], shown(overlap.pairs[0]!.figure));
+      if (id === 'family-single-fund') { assert.equal(overlap.pairs.length, 0, 'one fund: no pair'); assert.equal(snap.line('^Highest overlap'), null); }
+      else assert.equal(figures('^Highest overlap')[0], shown(overlap.pairs[0]!.figure));
     });
 
     test('the hand-worked figures of the Snapshot', async () => {
       const snap = snapshotOf(await RUNS[id]());
       if (id === 'family-single-fund') {
-        assert.equal(snap.line('Value and gain.'), 'The portfolio is worth ₹50.00 L, a gain of ₹10.00 L (25.00%) on the ₹40.00 L invested.');
-        assert.equal(snap.line('Asset allocation.'), 'Equity is 100.00% of the value.');
-        assert.match(snap.line('Fund houses.')!, /^ACQ North(?: Mutual Fund)? runs 100\.00% of the mutual fund book, above the cap of 20% for one house\.$/);
+        assert.equal(snap.line('gain on the money'), '25.00% The gain on the money invested: ₹10.00 L on ₹40.00 L.');
+        assert.match(snap.line('^100\\.00% Equity')!, /^100\.00% Equity/);
+        assert.equal(snap.houses, '100.00%');
       } else {
-        assert.equal(snap.line('Value and gain.'), 'The portfolio is worth ₹7.70 Cr, a gain of ₹1.15 Cr (17.56%) on the ₹6.55 Cr invested.');
-        assert.equal(snap.line('Asset allocation.'), 'Equity is 76.62%, debt is 15.58% and hybrid is 7.79% of the value.');
-        assert.match(snap.line('Fund houses.')!, /^ACQ North(?: Mutual Fund)? runs 52\.86% and ACQ South(?: Mutual Fund)? 34\.29% of the mutual fund book, above the cap of 20% for one house\.$/);
+        assert.equal(snap.line('gain on the money'), '17.56% The gain on the money invested: ₹1.15 Cr on ₹6.55 Cr.');
+        assert.match(snap.line('^76')!, /^76\.62% \/ 7\.79% \/ 15\.58% Equity, hybrid and debt today\. Debt is below its range\.$/);
+        assert.equal(snap.houses, '52.86%');
       }
     });
 

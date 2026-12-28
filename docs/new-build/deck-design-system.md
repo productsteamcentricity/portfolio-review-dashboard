@@ -27,6 +27,12 @@ colours and the shares in the allocation tables, and C-02 is in no deck.
 rating and the places of the Market Update charts' labels.
 [CR-0047](../change-requests/CR-0047-deck-followups.md) adds the Review Snapshot (Proposed), a second Snapshot slide of a deck with a plan, and
 reads the advice of C-44, C-11 and C-17 against the plan in the same deck. C-46 to C-49 are analyst toggles since then. [CR-0048](../change-requests/CR-0048-cio-tables-look.md) draws those four again.
+[CR-0052](../change-requests/CR-0052-rebalancing-analytics.md) adds C-54 (Portfolio Analytics, before and after the plan) and C-55 (Rebalance and Why), gives C-27 one short
+reason a row (tan, bold: D-031) in place of the rationale, and withdraws C-46.
+[CR-0050](../change-requests/CR-0050-review-snapshot-design.md) draws the Review Snapshot as cards, rows and a strip of measures, and folds the
+proposed one into it.
+[CR-0054](../change-requests/CR-0054-debt-analytics-chart.md) lays out C-16 again and gives each credit category one colour, in place of
+CR-0042's labels and CR-0043's rating colours on that slide.
 
 ## 1. Canvas and chrome
 
@@ -80,7 +86,9 @@ No object may extend below the footnote line (y 495 pt) or outside x 13 to 947 p
 
 **Fixed category colours** (chosen by category name, never by position; the legacy pie assigned by position, so Debt
 and Hybrid swapped colours between slides [DA §2.7]): Equity `tan`, Hybrid `grey75`, Debt `gold`, Commodity
-`commodity`, REITs/InvITs `#8C6B43`, Alternatives `#C9A876`, Cash `#E5DACB`, Unknown `#D9D9D9`.
+`commodity`, REITs/InvITs `#8C6B43`, Alternatives `#C9A876`, Cash `#E5DACB` (no review has the class), Unknown `#D9D9D9`.
+
+**Fixed credit colours** (CR-0054, `app/src/config/credit-colours.json`; by the rating group's name): Sovereign (SOV) `#1F2A38`, AAA/A1+ `#BD9568`, AA+ `#DBC8B2`, AA & Below `#8C7B5C`, Unrated `#5C3E17`, Cash & Equivalents `#A3B5C4`, Non-credit items `#4B6D87`, Other ratings `#789628`, Not classified by the source `#ECE7DF`.
 
 ### 2.2 Typography (Cambria throughout)
 
@@ -184,7 +192,7 @@ footnote content. "Deck A" gives the reference slide; "Legacy" the exporter grou
 | C-13 | `observations-narrative` | Ranked observations as bullets under two headings, "What drives portfolio risk" and "What drives portfolio return" (each rule's `driver`), one text box per heading, (1/2) and (2/2) continuation | RO / RB; topic deep-dive | fired rules | 13 | `obs` |
 | C-14 | `swot` | One slide, four quadrants of up to four concise pointers each, taken from fired rules through each rule's `swot` quadrants and pointer templates (rule bank §1, §4 item 10, §8); an empty quadrant says "None identified on the data supplied" with its status | RO / RB | fired rules | none | `obs` SWOT (2 slides) |
 | C-15 | `analytics-equity` | Stock counts, market-cap column, top sectors bar (top three highlighted), top 20 holdings, coverage line | current / post; scope | equity look-through present | 15, 21 | `analytics`, `postan` |
-| C-16 | `analytics-debt` | Duration and YTM KPIs; three-bucket doughnut plus lines outside the buckets; rating detail; top issuers with "Others" note | current / post; scope | debt look-through present | 16, 22 | same |
+| C-16 | `analytics-debt` | Duration and YTM KPIs; the ten largest issuer types (bars); rating groups (doughnut, legend with shares at the right); the twenty largest issuers (CR-0054) | current / post; scope | debt look-through present | 16, 22 | same |
 | C-17 | `overlap-matrix` | Native table with heat fills, numbered funds, selection and threshold, pair footnote, index overlap line | current / post | 2 or more eligible funds | 14, 23 | `overlap`, `rbovlp` (broken) |
 | C-18 | `mf-equity-overview` | 3 KPIs, category table, CMV bar by category | scope | equity MFs present | 19 | `mfanalysis` summary |
 | C-19 | `mf-analysis-category` | Per category: funds with Beta, SD, Alpha, Sortino, Sharpe, down capture, 3Y rolling against the peer median (Q-51), benchmark rows, age-gate counts | per category | risk data present | none | `mfanalysis` pages |
@@ -214,14 +222,16 @@ footnote content. "Deck A" gives the reference slide; "Legacy" the exporter grou
 | C-43 | `drawdown-comparison` | Native line chart of index levels with the drawdown periods shaded, and a table per index and for the blend at current asset-class weights: maximum drawdown, peak and trough dates, months to recover or "not yet recovered"; footnote "index data; the blend uses today's weights and is not the portfolio's own history" and the data source and date (D-023 point 2) | indices chosen from the review's asset mix | index data present (Q-69 default) | none (reference deck B) | none |
 | C-44 | `portfolio-observations` | Page 1 of the CIO pages (CR-0020): overall view, needs attention (numbered, at most 6 a slide), what is right (at most 4 a slide), to confirm, nothing to report; the insight engine's text or the analyst's edit, one text box per part, body size; set-aside edits named in the notes | continuation pages | a ticked item (overall, attention and right ticked by default) | none | none |
 | C-45 | `funds-same-job` | Page 2 of the CIO pages (CR-0020): the engine's opening, then native tables of the equity funds (with the owner's reading labels), categories, closest pairs and companies held through the most funds, and the page's lines; the heat map as C-17's native table on its own slides, or a line pointing to the deck's Overlap Matrix slide when that slide covers every fund | matrix pages | three or more equity funds | none | none |
-| C-46 | `cio-reading-quality` | Fund quality and risk, a stage 2 supporting CIO page (W-211), after Performance: the stage 2 insight engine's text or the analyst's edit under its part labels, one editable text box, body size; then the page's native chart in a panel, its source in the footnote (CR-0048: the risk and return points numbered, a table beside them naming each) and native tables of the screen's seven columns (the rest in the workbook), a reason code in a cell and its reason listed under the table; a page whose only line is "Nothing to report" makes no slide; no rank or score | continuation pages | a ticked line (every line ticked by default but "to confirm" and "nothing to report") | none | none |
-| C-47 | `cio-reading-cost` | Cost efficiency, a stage 2 supporting CIO page (W-211), after Cost analysis: as C-46 | continuation pages | a ticked line (as C-46) | none | none |
+| C-46 | `cio-reading-quality` | Withdrawn by CR-0052 (in no deck). Was: Fund quality and risk, a stage 2 supporting CIO page (W-211), after Performance: the stage 2 insight engine's text or the analyst's edit under its part labels, one editable text box, body size; then the page's chart as native shapes (a bar or point a sentence names in gold, with its source and date line) and native tables of the screen's seven columns (the rest in the workbook), a reason code in a cell and its reason listed under the table; a page whose only line is "Nothing to report" makes no slide; no rank or score | continuation pages | a ticked line (every line ticked by default but "to confirm" and "nothing to report") | none | none |
+| C-47 | `cio-reading-cost` | Cost efficiency, after Cost analysis, one page on every book (CR-0055): one line that says what the portfolio costs a year against the ceiling of the profile; a strip of three or four figures; a native bar chart of the five largest fees and one bar for the other holdings, beside a short table of the same lines with their total; one or two sentences of what it means, or the analyst's edited text; every amount in ₹ Lakh; what has no disclosed fee in the footnote. Every holding is in the workbook's Cost Efficiency sheet | none | a ticked line (as C-46) and a holding with a fee | none | none |
 | C-48 | `cio-reading-debt` | Debt portfolio, a stage 2 supporting CIO page (W-211), after Debt analytics: as C-46 | continuation pages | a ticked line (as C-46) | none | none |
 | C-49 | `cio-reading-alternates` | PMS and AIF, a stage 2 supporting CIO page (W-211), after Fund quality and risk: as C-46 | continuation pages | a ticked line (as C-46) | none | none |
 | C-50 | `cio-stage3-lookthrough` | Economic look-through, a stage 3 CIO page (W-232), after Equity analytics: the stage 3 insight engine's text or the analyst's edit, numbered where the page numbers it, one text box per part, body size; then native tables of the screen's seven columns (the rest in the workbook) and native bar charts with their source line, a reason code in a cell and its reason listed under the table; no engine version or rule code | continuation pages | a ticked line (needs attention and what is right ticked by default) | none | none |
 | C-51 | `cio-stage3-liquidity` | Liquidity and cash flow, a stage 3 CIO page (W-232), after Holdings: as C-50 | continuation pages | a ticked line (as C-50) | none | none |
 | C-52 | `cio-stage3-points` | Discussion points, a stage 3 CIO page (W-232), after Portfolio Observations: the ticked points under "Points for the meeting", each by its number, and the points table with the ticked points' rows only (a point on several fund houses: its row, the houses together, and one line a house under it, W-236; W-238: the rows carry the list's numbers, a point no question fits a dash with its reason, and the base each point rests on, in rupees where it is not the portfolio, with its share of it); as C-50 otherwise | continuation pages | a ticked point (none ticked by default) | none | none |
 | C-53 | `cio-stage3-methodology` | Data and methodology, a stage 3 CIO page (W-232), last of the annexure: as C-50 | continuation pages | a ticked line (as C-50) | none | none |
+| C-54 | `weighted-analytics` | Portfolio Analytics; with a plan Pre- and Post-Rebalancing Portfolio Analytics (CR-0052): five tiles (six with a Screener pack) with what each covers, and after the plan the figure before it; the categories with their weighted analytics; every fund with its share, tinted by the plan's action; up to three paragraphs (13 down to 11 pt). Two native tables, one text box. `*` marks a figure that rests on a part of its line's value. The slides before and after a plan always have one arrangement and as many slides: one up to about 16 funds, two up to 30; tables never under 9 pt | now / pre / post; tables side by side, the fund table over the whole column, or the funds on slides of their own | any holding; pre and post: a plan that moves money | 40, 43 of the owner's example | none |
+| C-55 | `rebalance-why` | Rebalance and Why (CR-0052): the composition before and after the plan by class and equity category (funds, value, share, change), and up to four paragraphs; one native table, one text box | continuation pages | a plan that moves money | 44 of the owner's example | none |
 
 ## 5. Brief slide rules mapped to components
 
@@ -261,8 +271,8 @@ Order recommended in Q-32; each line lists components in order. A section appear
 5. Observations: C-44, C-52 (W-232), then C-13 and C-14 when the earlier cards are ticked (CR-0020).
 6. Analytics and overlap: C-03, C-15, C-50 (W-232), C-16, C-48 (W-211), C-17, C-45, C-24 (contributors and laggards), C-18, C-19, C-20 (current), C-42
    (when historical data is used), C-43 (when index data is present).
-7. Holdings and performance: C-03, C-21, C-51 (W-232), C-22, C-46 and C-49 (W-211).
-8. Rebalancing (RB only): C-03, C-20 (proposed), C-27, C-30, C-31, C-32, C-33, C-39, C-28, C-15 and C-16 (post),
+7. Holdings and performance: C-03, C-21, C-51 (W-232), C-22, C-49 (W-211), and C-54 when the deck has no plan (CR-0052).
+8. Rebalancing (RB only): C-03, C-54 (pre), C-27, C-54 (post), C-55 (CR-0052), C-20 (proposed), C-30, C-31, C-32, C-33, C-39, C-28, C-15 and C-16 (post),
    C-17 (post), C-29, C-23, C-40 (if included), C-26 (if opened).
 9. Taxation: C-34 to C-38.
 10. Annexure: C-03, C-25, C-47 (W-211), C-41, C-24 tree page (optional), C-53 (W-232).

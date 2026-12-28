@@ -156,9 +156,9 @@ describe('W-144: a family total below zero (N1: -0.30 Cr; N4: Equity +0.20, Debt
   test('N1 deck and workbook: no share of the negative total; the dash and the sentence where the share stood', async () => {
     const { store, saved } = storeOf('N1');
     const o = await exportsOf(store, saved);
-    // CR-0041: the Review Snapshot has no allocation line when the total is negative
-    const snap = o.deck.filter((l) => l.includes('C-07 text'));
-    assert.ok(snap.length > 0 && !snap.some((l) => l.includes('Asset allocation.')), snap.join(' | '));
+    // CR-0050: the Review Snapshot has no card of the asset mix, and no value, when the total is negative
+    const snap = o.deck.filter((l) => l.includes('C-07 '));
+    assert.ok(snap.length > 0 && !snap.some((l) => /share of the value|Value today|now worth|Equity(?:,| and) (?:hybrid|debt)/.test(l)), snap.join(' | '));
     // C-08's table: label | invested | market value | share
     const c08 = o.deck.filter((l) => /^\d+ table: (Debt|Mutual Funds|Grand Total) \| 11\.00 \| -30\.00 \| [^|]+$/.test(l));
     assert.equal(c08.length, 3);

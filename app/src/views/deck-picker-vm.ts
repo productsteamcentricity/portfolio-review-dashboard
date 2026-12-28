@@ -55,6 +55,7 @@ import type { Composition } from '../observations/compose.ts';
 import { compositionFor, indexStateOf, NO_AS_ON_LEAD, observationsVM, scopeHoldingsOf, type ObservationEdit, type ObservationsVM } from './observations-vm.ts';
 import { portfolioQuants } from '../engine/returns/quants.ts';
 import { directNames, sayDirect } from '../commentary/direct-plan.ts';
+import { hasFees } from '../commentary/cost-fees.ts';
 import { dayToIso } from '../engine/dates.ts';
 import { deckTextOf } from '../exports/pptx/components/C-13-observations-narrative.ts';
 import { hiddenMatrixSentence } from '../ui/matrix-text.ts';
@@ -69,6 +70,7 @@ import { glanceVM, swotVM, type GlanceVM, type SwotVM } from './swot-vm.ts'; // 
 import { c14SwotIncluded } from '../exports/pptx/components/C-14-swot.ts'; // W-185
 import type { IpsOverrides } from '../engine/ips-profiles.ts'; // CR-0025
 import { cioPage1VM, cioPage2VM, type CioRun, type CioState } from './cio-pages-vm.ts'; // CR-0020
+import { noShareReason } from './no-share.ts'; // CR-0052
 
 /** The one marker of every deck the screen builds (architecture §15 "Build channel marker"): views/overview.ts's. */
 export const DECK_PREVIEW_MARKER = PREVIEW_MARKER;
@@ -187,6 +189,8 @@ export type DeckInputs = {
   ipsOverrides?: IpsOverrides;
   /** W-181: the page's blocks section 5's MF Analysis reads (data/mfa-sources.ts). Left out: none (every ratio a dash). */
   mfa?: Omit<MfaInput, 'holdings'>;
+  /** CR-0052: the Screener pack's score of each fund (percent, by vendor key); null or left out: no pack, no score printed. */
+  fundScores?: ReadonlyMap<string, number> | null;
   /** CR-0020 (D239): the CIO pages: the analyst's edits and ticks, and the engine's run for the deck's scope (the store's
    * cioRunOfState; null while not computed yet). Left out (callers before W-202): no CIO slide, and the earlier cards and the
    * SWOT as before. */
@@ -272,10 +276,12 @@ const LATER: ReadonlySet<string> = new Set([R_CIO_LATER, R_S2_LATER, R_S3_LATER]
 const laterOf = (id: string): string => (Object.values(C46_IDS).includes(id) ? R_S2_LATER : Object.values(C50_IDS).includes(id) ? R_S3_LATER : R_CIO_LATER);
 export const R_CIO_UNTICKED = 'No part of Portfolio Observations is ticked for the deck in section 3';
 export const R_EARLIER_OFF = 'The earlier observation cards and the SWOT are in the deck only when ticked in section 3';
-export const CIO_SLIDES: readonly string[] = ['C-44', 'C-45', 'C-46', 'C-47', 'C-48', 'C-49', 'C-50', 'C-51', 'C-52', 'C-53'];
+export const CIO_SLIDES: readonly string[] = ['C-44', 'C-45', 'C-47', 'C-48', 'C-49', 'C-50', 'C-51', 'C-52', 'C-53'];
 /** W-211: why a supporting page has no slide (defaults awaiting the owner). */
 export const R_S2_NOTHING = 'Nothing to report on this page; its line stays on screen';
 export const R_S2_UNTICKED = 'No part of this page is ticked for the deck';
+/** CR-0055: the Cost Efficiency slide needs a fee to show. */
+export const R_NO_FEE = 'No holding of this scope has a known or assumed fee';
 
 /** CR-0020: why C-44 (Portfolio Observations) and C-45 (how many funds do the same job) are absent, and C-13 and C-14 when the
  * analyst has not ticked the earlier cards for the deck; nothing when they can be drawn. */
@@ -295,12 +301,14 @@ function cioAbsent(inp: DeckInputs): Map<string, string> {
   // W-211: the four supporting pages, each with the section it concerns
   const s2 = c.stage2;
   for (const [pid, id] of Object.entries(C46_IDS) as Array<[Stage2PageId, string]>) {
+    if (!CIO_SLIDES.includes(id)) continue; // CR-0052: Fund Quality and Risk has no slide
     if (s2 === undefined) { out.set(id, R_S2_LATER); continue; }
     if (!s2 || 'why' in s2) { out.set(id, s2 ? s2.why.replace(/\.$/, '') : R_CIO_NONE); continue; }
     const vm = cioStage2PageVM(s2, pid, c.state);
     const deck = s2DeckPage(vm, () => true);
     if (!deck) out.set(id, R_S2_NOTHING);
     else if (!deck.sections.some((x) => x.items.length > 0)) out.set(id, R_S2_UNTICKED);
+    else if (pid === 'cost' && !hasFees(s2.facts)) out.set(id, R_NO_FEE); // CR-0055
   }
   // W-232: the four stage-3 pages; a page with nothing ticked has no slide (its lines stay on screen)
   const s3 = c.stage3;
@@ -378,29 +386,39 @@ export function deckPerformanceVM(performance: PerformanceResult | null): { vm: 
 
 /** W-177: the With Rebalancing slides this piece draws, in deck order (the live deck's: rebal, rebalhold, postan, rbovlp,
  * rbimpact, proposedperf). */
-export const RB_SLIDES: readonly string[] = ['C-27', 'C-28', 'C-07:post', 'C-15:post', 'C-16:post', 'C-17:post', 'C-29', 'C-23'];
+export const RB_SLIDES: readonly string[] = ['C-27', 'C-28', 'C-15:post', 'C-16:post', 'C-17:post', 'C-29', 'C-23'];
 /** W-177: the reasons of the With Rebalancing slides. Defaults awaiting the owner (their wording; the family-only rule). */
 export const R_RB_SCOPE = 'The rebalancing plan is the family\'s: its slides are in a deck of the family scope only';
 export const R_RB_INVALID = 'The plan is not in this deck until the With Rebalancing checks are met';
 export const R_RB_NONE = 'There is no rebalancing plan';
-export const R_RB_C07 = 'The plan moves no money, so the portfolio after it is the portfolio now';
 export const R_RB_C15 = 'The portfolio after the plan has no equity looked through';
 export const R_RB_C16 = 'The portfolio after the plan has no debt looked through';
 export const R_RB_C17 = 'Fewer than two funds after the plan have a company list, so there is no overlap';
 export const R_RB_C29 = 'Neither the equity nor the debt is looked through both before and after the plan';
 export const R_RB_C23 = 'No proposed fund has a performance table';
 
+/** CR-0052: the slides of the weighted analytics before and after the plan, and why each slide of them is absent. */
+export const RB_ANALYTICS: readonly string[] = ['C-54:pre', 'C-54:post', 'C-55'];
+/** A plan that only retains (D359). */
+export const R_RB_NO_MOVE = 'The plan moves no money, so the portfolio after it is the portfolio now';
+export const R_C54_SCOPE = 'The weighted analytics are the family\'s: the slide is in a deck of the family scope only';
+export const R_C54_NONE = 'No holding has a value, so there is nothing to weight';
+export const R_C54_PLAN = 'The analytics before and after the plan are in the Rebalancing section';
+
 /** W-177: why each With Rebalancing slide is absent for this deck, or nothing when it can be drawn. */
 function rebalancingAbsent(inp: DeckInputs, scope: DeckScope): Map<string, string> {
   const out = new Map<string, string>();
   const sc = inp.scenario;
-  const all = (r: string): Map<string, string> => { for (const id of RB_SLIDES) out.set(id, r); return out; };
+  const all = (r: string): Map<string, string> => { for (const id of [...RB_SLIDES, ...RB_ANALYTICS]) out.set(id, r); return out; };
   if (scope.kind !== 'family') return all(R_RB_SCOPE);
   if (!sc) return all(R_RB_NONE);
   if (!sc.after) return all(`${R_RB_INVALID}: ${(sc?.failing ?? []).map((f) => `${f.check} (${f.reason.replace(/^not met: /, '')})`).join('; ')}`);
   const v = rbDeckVMs(inp, sc.after);
   // CR-0047 (D359): a plan that only retains
-  if (sc.after.outcome.changes.every((c) => c.before === c.after)) out.set('C-07:post', R_RB_C07);
+  if (sc.after.outcome.changes.every((c) => c.before === c.after)) for (const id of RB_ANALYTICS) out.set(id, R_RB_NO_MOVE);
+  // CR-0052: no share of a total at or below zero, so no weighted analytics (the workbook's sheet likewise: rebalancingAnalytics)
+  const now = noShareReason(inp.review.assets), then = noShareReason(sc.after.assets);
+  if (now ?? then) for (const id of RB_ANALYTICS) out.set(id, now ? now.slice(0, -1) : `After the plan: ${then!.charAt(0).toLowerCase()}${then!.slice(1, -1)}`);
   if (!v.post.equity) out.set('C-15:post', v.post.why ?? R_RB_C15);
   if (!v.post.debt) out.set('C-16:post', v.post.why ?? R_RB_C16);
   if (!v.overlap) out.set('C-17:post', v.post.why ?? (overlapPostWhy(sc.after) === OVERLAP_POST_FEW ? OVERLAP_POST_FEW.slice(0, -1) : R_RB_C17));
@@ -498,7 +516,13 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   // W-177: the With Rebalancing slides (the plan applied), or why each is not in the deck
   const rb = inp.mode === 'RB' ? rebalancingAbsent(inp, scope) : new Map<string, string>();
   for (const [id, reason] of rb) absent.set(id, reason);
-  if (inp.mode === 'RB') for (const id of RB_SLIDES) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
+  if (inp.mode === 'RB') for (const id of [...RB_SLIDES, ...RB_ANALYTICS]) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
+  // CR-0052: the portfolio's weighted analytics, once: here, or before and after the plan in the Rebalancing section
+  if (scope.kind !== 'family') absent.set('C-54', R_C54_SCOPE);
+  else if (!inp.review.holdings.some((h) => h.inclusion.status === 'included' && h.cmv.kind === 'value' && h.cmv.v > 0)) absent.set('C-54', R_C54_NONE);
+  else if (noShareReason(inp.review.assets)) absent.set('C-54', noShareReason(inp.review.assets)!.slice(0, -1));
+  else if (inp.mode === 'RB' && !absent.has('C-54:pre')) absent.set('C-54', R_C54_PLAN);
+  else data['C-54'] = { present: true };
   // W-178: the AI Analyst's draft, With Rebalancing only, whatever the plan's checks (the draft is not the plan)
   if (inp.mode === 'RB') { const why = aiAnalystAbsent(inp, scope); if (why) absent.set('C-40', why); else data['C-40'] = { present: true }; }
   const built = withAbsent(buildDeckManifest({ mode: inp.mode, data }), absent);

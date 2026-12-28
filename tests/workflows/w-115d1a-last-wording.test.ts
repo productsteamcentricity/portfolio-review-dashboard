@@ -46,25 +46,25 @@ const CASES: Case[] = [
   // (the pair's overlap is a figure of the month's data: 43.96% on 31 Oct 2026, 44.29% on 30 Nov 2026 and 47.11% since CR-0040 (one company's partly paid shares are its stock), the sum over common
   // companies of the smaller weight worked from EQUITY_ANALYTICS by a separate script)
   // W-163 fix round (the Moderator's decision D193): the C-07 sentence names how many funds were compared
-  { fam: byId('F10-aif-mf-house-cap'), on: { 'REVIEW SNAPSHOT': ['Highest overlap.', '47.11%'] /* CR-0041: the pair in the snapshot's words */, 'OVERLAP MATRIX': ['Highest overlap among the equity funds: 3P INDIA EQUITY FUND 1 and Aditya Birla SL Large Cap Fund-Reg(G) at 47.11%.', 'Overlap of each pair, % of the fund'] /* CR-0038 */ } },
+  { fam: byId('F10-aif-mf-house-cap'), on: { 'REVIEW SNAPSHOT': ['Highest overlap', '47.11%'] /* CR-0050: the closest pair is a measure of the strip */, 'OVERLAP MATRIX': ['Highest overlap among the equity funds: 3P INDIA EQUITY FUND 1 and Aditya Birla SL Large Cap Fund-Reg(G) at 47.11%.', 'Overlap of each pair, % of the fund'] /* CR-0038 */ } },
   // CR-0041: the Review Snapshot holds facts only: a fact not known, a test not run and a finding not printed have no line there
   // A2: the threshold 99%
   // W-163 fix round (D193): the 2 funds of F05 with a company list, all ticked
-  { fam: { id: 'K16-f05-threshold-99', book: F05(), thr: 99 }, on: { 'REVIEW SNAPSHOT': ['Value and gain.'] }, absent: ['A dash marks', 'at or above 99.00%'] },
+  { fam: { id: 'K16-f05-threshold-99', book: F05(), thr: 99 }, on: { 'REVIEW SNAPSHOT': ['WHERE THE PORTFOLIO STANDS'] }, absent: ['A dash marks', 'at or above 99.00%'] },
   // A3: one fund ticked (and a picked deck)
-  { fam: { id: 'K18-one-fund-picked-c07', book: F05(), sel: [0], picks: ['C-07'] }, on: { 'REVIEW SNAPSHOT': ['Value and gain.'] }, absent: ['A dash marks', 'Highest overlap'] },
+  { fam: { id: 'K18-one-fund-picked-c07', book: F05(), sel: [0], picks: ['C-07'] }, on: { 'REVIEW SNAPSHOT': ['WHERE THE PORTFOLIO STANDS'] }, absent: ['A dash marks', 'Highest overlap'] },
   // A6: an uploaded statement with a typed date (the two families), and an adviser scope of it
   { fam: byId('F12-two-families-zulu'), anywhere: [LT_UPLOAD_DATES_TEXT_DECK_OF.get(LT_UPLOAD_DATES_TEXT_TYPED)!], absent: [LT_UPLOAD_DATES_TEXT_TYPED] },
   { fam: { id: 'K11-zulu-adviser-picked-c07', bytes: TF.baseBytes(TF.ZULU), irr: TF.irrBytes(TF.ZULU), soa: TF.statementBytes(TF.ZULU), advisor: 'ZQ1-DIST', picks: ['C-07'] }, anywhere: ['is read from an uploaded statement'] /* CR-0041: counted, with its date */, absent: [LT_UPLOAD_DATES_TEXT_TYPED] },
   // A8 (amendment 3): the 5th attention card left out for room; on C-13 (full deck) / not in this deck (picked without C-13)
-  { fam: { id: 'V02-passive-pair', book: [row('Choice Nifty 50 Index Fund-Reg(G)', 'Equity', 2e7, { amc: 'Choice Mutual Fund', folio: 'X1', cat: 'Index Fund' }), row('360 ONE ELSS Tax Saver Nifty 50 Index Fund-Reg(G)', 'Equity', 2e7, { amc: '360 ONE Mutual Fund', folio: 'X2', cat: 'ELSS' }), row(MF, 'Equity', 1e7, { amc: 'Vela North Mutual Fund', folio: 'M1', cat: 'Large Cap Fund' })] }, on: { 'REVIEW SNAPSHOT': ['Value and gain.'] }, absent: ['further finding'] },
+  { fam: { id: 'V02-passive-pair', book: [row('Choice Nifty 50 Index Fund-Reg(G)', 'Equity', 2e7, { amc: 'Choice Mutual Fund', folio: 'X1', cat: 'Index Fund' }), row('360 ONE ELSS Tax Saver Nifty 50 Index Fund-Reg(G)', 'Equity', 2e7, { amc: '360 ONE Mutual Fund', folio: 'X2', cat: 'ELSS' }), row(MF, 'Equity', 1e7, { amc: 'Vela North Mutual Fund', folio: 'M1', cat: 'Large Cap Fund' })] }, on: { 'REVIEW SNAPSHOT': ['WHERE THE PORTFOLIO STANDS'] }, absent: ['further finding'] },
   // K04: the attention findings left out for room, picked without C-13. Their number is a fact of the month's data: 7
   // attention findings (CON-01 for the three houses above the cap; DIV-03 for each pair at or above 50%: 100.00, 95.60,
   // 50.58 and 50.56 on 30 Nov 2026, against 100.00 and 98.56 on 31 Oct 2026), 4 on the slide, so 3 further (1 in October).
-  { fam: { id: 'K04-n05-picked-c07', book: N05(), picks: ['C-07'] }, on: { 'REVIEW SNAPSHOT': ['Value and gain.'] }, absent: ['further finding', 'not in this deck'] },
+  { fam: { id: 'K04-n05-picked-c07', book: N05(), picks: ['C-07'] }, on: { 'REVIEW SNAPSHOT': ['WHERE THE PORTFOLIO STANDS'] }, absent: ['further finding', 'not in this deck'] },
   // A11 (amendment 1): the negative fund named on C-07 (K14 now too), else on C-13; nowhere in a deck with neither; plural; scopes
   { fam: { id: 'K14-neg-mf-and-share', book: [row('HDFC Bank', 'Equity', 5e6, { product: 'Direct Equity', folio: 'D1', cat: 'Large Cap' }), NEG()] }, on: { 'REVIEW SNAPSHOT': [`1 mutual-fund holding has a negative market value: Beta Liquid Fund-Reg(G) -10.00 Lakh. ${NEG_TAIL}`] } },
-  { fam: { id: 'Z06-negmf-plus-mf', book: [MF1(), NEG()] }, on: { 'REVIEW SNAPSHOT': [`1 mutual-fund holding has a negative market value: Beta Liquid Fund-Reg(G) -0.10 Crore. ${NEG_TAIL}`, 'Equity is 105.26% and debt is -5.26% of the value.', '1.90'] } },
+  { fam: { id: 'Z06-negmf-plus-mf', book: [MF1(), NEG()] }, on: { 'REVIEW SNAPSHOT': [`1 mutual-fund holding has a negative market value: Beta Liquid Fund-Reg(G) -0.10 Crore. ${NEG_TAIL}`, '105.26% / -5.26%', '1.90'] } },
   { fam: { id: 'Z01-f15-only-c13', book: F15(), picks: ['C-13'], only: true }, on: { OBSERVATIONS: [`1 mutual-fund holding has a negative market value: Beta Liquid Fund-Reg(G) -10.00 Lakh. ${NEG_TAIL}`] } },
   { fam: { id: 'Z02-f15-only-c08', book: F15(), picks: ['C-08'], only: true }, absent: ['negative market value'] },
   // W-115d1a fix (code review F4; D155 (F3)): Z04 (C-11 + C-13 only), the crowded N11 book with a negative fund (exports), and an

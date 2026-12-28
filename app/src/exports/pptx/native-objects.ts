@@ -72,7 +72,7 @@ export type NativeChartSpec = {
   categories: readonly string[];
   /** The first category stands at the top of a bar chart, as in the list. One value per category in each series. A pie or a doughnut has one series, and its values, like a 100% stacked chart's, are shares in percent. */
   series: ReadonlyArray<{ name: string; values: readonly number[] }>;
-  /** The colours fixed by name (KI-150: an asset class keeps its colour whatever stands beside it): one per slice of a pie or a doughnut, one per series of a 100% stacked chart. The palette in order when left out. */
+  /** The colours fixed by name (KI-150: an asset class keeps its colour whatever stands beside it): one per slice of a pie or a doughnut, one per bar of a chart of one series (CR-0054; over `alerts`), one per series of a 100% stacked chart. The palette in order when left out. */
   partColours?: readonly string[];
   /** Categories drawn in the alert red (a breach, a loss), by index: a chart of one series. */
   alerts?: readonly number[];
@@ -84,11 +84,27 @@ export type NativeChartSpec = {
   labelMinPct?: number;
   /** CR-0042: the axis of a bar chart ends past the longest bar by the width of its label. PowerPoint ends it at the bar, and prints the label on it, when the values are close. */
   headRoom?: boolean;
+  /** CR-0054: a doughnut with nothing on its slices and the legend at its right, a line to a part with its share, the parts in the caller's order. */
+  legendRight?: boolean;
 };
 
 /** A share from which a label stands on its slice; a smaller one's stands outside, a pie's with a line to it. A pie's label carries the name too, so it needs the wider slice. */
 export const LABEL_INSIDE_PCT = { pie: 25, doughnut: 12 } as const;
 const PCT_FORMAT = '0.00"%"';
+
+type Share = { x: number; y: number; w: number; h: number };
+/** CR-0054: the ring and, at its right, the legend that carries the shares; the two stand in the middle of the box together. */
+const RIGHT_LEGEND = { ring: 0.9, gap: 30, key: 26, row: 1.75 } as const;
+function legendRightLayout(box: Box, lines: readonly string[], size: number): { plot: Share; legend: Share } {
+  const w = Math.max(...lines.map((t) => cambria.width(t, size, false))) + RIGHT_LEGEND.key;
+  const h = Math.min(box.h, lines.length * size * RIGHT_LEGEND.row);
+  const d = Math.min(box.h * RIGHT_LEGEND.ring, box.w - w - RIGHT_LEGEND.gap, box.w * 0.5);
+  const x = (box.w - d - RIGHT_LEGEND.gap - w) / 2;
+  const of = (px: number, py: number, pw: number, ph: number): Share => ({ x: share4(px / box.w), y: share4(py / box.h), w: share4(pw / box.w), h: share4(ph / box.h) });
+  return { plot: of(x, (box.h - d) / 2, d, d), legend: of(x + d + RIGHT_LEGEND.gap, (box.h - h) / 2, w, h) };
+}
+/** A line of that legend: the part and its share, as the slide prints a percentage. */
+export const legendLine = (name: string, share: number): string => `${name} - ${deckPct(share)}`;
 
 function checkSpec(s: NativeChartSpec): void {
   if (s.categories.length === 0 || s.series.length === 0) throw new RangeError(`${s.objectName}: nothing to draw`);
@@ -209,6 +225,18 @@ export function addNativeChart(slide: PptxSlide, spec: NativeChartSpec): ChartLa
     const values = (data[0] as { values: number[] }).values;
     const total = values.reduce((a, v) => a + v, 0);
     if (!(Math.abs(total - 100) <= SUM_TOLERANCE)) throw new RangeError(`${spec.objectName}: the shares add up to ${total}, not 100`);
+    if (spec.legendRight === true && spec.kind === 'doughnut') {
+      const lines = cats.map((c, i) => legendLine(c, values[i] as number));
+      const { plot, legend } = legendRightLayout(spec.box, lines, size);
+      slide.addChart(CHART.doughnut, [{ name: (data[0] as { name: string }).name, labels: lines, values }], {
+        ...common, chartColors: cats.map((_c, i) => fillOf(i)), firstSliceAng: 0, layout: plot, holeSize: HOLE, dataBorder: { pt: 0.75, color: colour('white') },
+        showPercent: true, showLabel: true, showValue: false, showLegend: true, legendPos: 'r',
+      });
+      return {
+        objectName: spec.objectName, font: FONT, sizePt: size, labelColour: text, borderColour: cats.length === 1 ? null : colour('white'),
+        points: cats.map(() => ({ lines: null, position: 'bestFit' as const })), legend,
+      };
+    }
     // The largest first; a part keeps the colour of its place in the caller's list.
     const parts: RoundPart[] = cats.map((c, i) => ({ name: c, share: values[i] as number, fill: alert.has(i) ? colour(CHART_ALERT) : fillOf(i) })).sort((a, b) => b.share - a.share);
     const place = roundLayout(spec.kind, spec.box, parts, size);
@@ -234,7 +262,7 @@ export function addNativeChart(slide: PptxSlide, spec: NativeChartSpec): ChartLa
     // The axis starts at 0, so a bar's length is its value (PowerPoint starts it higher when the values are close).
     ...(all.every((v) => v >= 0) ? { valAxisMinVal: 0, ...(spec.headRoom === true && spec.kind === 'bar' && all.some((v) => v > 0) ? { valAxisMaxVal: axisEnd(spec.box.w, cats, all, size) } : {}) } : {}),
     // One series: a colour per bar, so a breach is red; several: a colour per series, named by the legend.
-    chartColors: data.length === 1 ? (alert.size === 0 ? [paletteColour(0)] : cats.map((_c, i) => (alert.has(i) ? colour(CHART_ALERT) : paletteColour(0)))) : data.map((_s, i) => paletteColour(i)),
+    chartColors: data.length === 1 ? (spec.partColours ? cats.map((_c, i) => fillOf(i)) : alert.size === 0 ? [paletteColour(0)] : cats.map((_c, i) => (alert.has(i) ? colour(CHART_ALERT) : paletteColour(0)))) : data.map((_s, i) => paletteColour(i)),
     showValue: true, showLabel: false, showPercent: false, showLegend: data.length > 1,
     dataLabelFormatCode: spec.labelFormat ?? PCT_FORMAT, dataLabelPosition: 'outEnd',
     valAxisHidden: true, valAxisLabelFontFace: FONT, valAxisLabelFontSize: size, valAxisLabelColor: text, valGridLine: { style: 'none' }, catGridLine: { style: 'none' },
@@ -357,10 +385,10 @@ export function addNativeScatter(slide: PptxSlide, spec: NativeScatterSpec): Sca
 // ---------------------------------------------------------------------------------------------------------------
 // KPI strip
 
-export type KpiStripItem = { value: string; label: string; negative?: boolean };
+export type KpiStripItem = { value: string; label: string; negative?: boolean; /** CR-0052: a second line under the label, in italics (the value before a plan, what the figure covers). */ sub?: string };
 
 /** Height 0.66 in, the gold band on top 0.06 in, 0.12 in between two tiles. */
-export const KPI_STRIP_LAYOUT = { h: 47.5, band: 4.32, gap: 8.64 } as const;
+export const KPI_STRIP_LAYOUT = { h: 47.5, band: 4.32, gap: 8.64, /** CR-0052: the height with a second line under the labels. */ hSub: 46 } as const;
 
 /** A row of KPI tiles as ONE table of one row: each figure over its label in one cell, a gold band on top, an empty cell between two. */
 export function addKpiStrip(slide: PptxSlide, box: Box, items: readonly KpiStripItem[], name: string, everyLine = false): void {
@@ -371,6 +399,8 @@ export function addKpiStrip(slide: PptxSlide, box: Box, items: readonly KpiStrip
   // `everyLine` (CR-0042 and CR-0043; every slide with a strip): the empty cell carries its neighbours' lines, for PowerPoint draws the edge two cells share as the last one written has it.
   const gapLine = everyLine ? side : none;
   const w = (box.w - gap * (items.length - 1)) / items.length;
+  // CR-0052: six cards with a second line have narrower margins, so that it stays one line
+  const pad = items.length > 5 && items.some((k) => k.sub) ? 4 : 7.2;
   const cells: PptxTableCell[] = [];
   const colW: number[] = [];
   items.forEach((k, i) => {
@@ -378,9 +408,10 @@ export function addKpiStrip(slide: PptxSlide, box: Box, items: readonly KpiStrip
     cells.push({
       text: [
         { text: xmlSafe(k.value), options: { bold: true, fontSize: typeSize('kpiValue'), color: colour(k.negative === true ? 'negative' : 'ink'), breakLine: true } },
-        { text: xmlSafe(k.label), options: { fontSize: typeSize('kpiLabel'), color: colour('textSub') } },
+        { text: xmlSafe(k.label), options: { fontSize: typeSize('kpiLabel'), color: colour('textSub'), ...(k.sub ? { breakLine: true } : {}) } },
+        ...(k.sub ? [{ text: xmlSafe(k.sub), options: { fontSize: typeSize('kpiLabel'), italic: true, color: colour('textSub') } }] : []),
       ],
-      options: { fill: { color: colour('cream') }, align: 'left', valign: 'middle', margin: [3.6, 7.2, 3.6, 7.2], border: [{ type: 'solid', pt: band, color: colour('gold') }, side, side, side] },
+      options: { fill: { color: colour('cream') }, align: 'left', valign: 'middle', margin: [3.6, pad, 3.6, pad], border: [{ type: 'solid', pt: band, color: colour('gold') }, side, side, side] },
     });
     colW.push(inches(w));
   });

@@ -79,6 +79,22 @@ test('pie: each slice says its name and share; a small one outside with a line; 
   assert.deepEqual(one.slide.charts[0]!.labels.map((l) => l.deleted), [false]);
 });
 
+test('CR-0054: a doughnut with its legend at the right: the parts in the order given from twelve o\'clock, no label on a slice, a line to a part with its share, ring and legend apart and inside the chart', async () => {
+  const partColours = ['#1F2A38', '#BD9568', '#DBC8B2'];
+  const { slide } = await slideOf((s) => [addNativeChart(s, chart({ kind: 'doughnut', categories: ['Small', 'Large', 'Middle'], series: [{ name: 'S', values: [4.5, 71.3, 24.2] }], legendRight: true, partColours }))]);
+  const c = slide.charts[0]!;
+  assert.deepEqual(c.categories, ['Small - 4.50%', 'Large - 71.30%', 'Middle - 24.20%']);
+  assert.deepEqual(c.values, [4.5, 71.3, 24.2]);
+  assert.deepEqual(c.pointColours, partColours.map((x) => x.slice(1)));
+  assert.equal(c.labels.filter((l) => l.text).length, 0);
+  assert.match(c.xml, /<c:firstSliceAng val="0"\/>/);
+  assert.deepEqual(orderFaults(c.xml).filter((x) => x.includes('c:legend')), [], 'the legend\'s children in the schema\'s order');
+  const box = (part: string): number[] => ['x', 'y', 'w', 'h'].map((k) => Number(new RegExp(`<c:${k}\\s+val="([^"]+)"`).exec(part)![1]));
+  const [px, py, pw, ph] = box(/<c:plotArea>[\s\S]*?<\/c:layout>/.exec(c.xml)![0]);
+  const [lx, ly, lw, lh] = box(/<c:legend>[\s\S]*?<\/c:layout>/.exec(c.xml)![0]);
+  assert.ok(px! > 0 && py! >= 0 && py! + ph! <= 1 && px! + pw! < lx! && lx! + lw! <= 1 && ly! >= 0 && ly! + lh! <= 1, [px, py, pw, ph, lx, ly, lw, lh].join());
+});
+
 test('doughnut: shares on the ring, no label position (PowerPoint allows none there)', async () => {
   const { slide } = await slideOf((s) => [addNativeChart(s, chart({ kind: 'doughnut' }))]);
   const c = slide.charts[0]!;
@@ -206,6 +222,13 @@ test('KPI strip: one table of one row; each cell holds the figure and, on its ow
   const empty = plain.slide.tables[0]!.rows[0]!.cells[1]!;
   assert.deepEqual([empty.borders.L, empty.borders.R], [null, null]);
   assert.equal(gap!.borders.T, null);
+});
+
+test('KPI strip, CR-0052: a second line under the label, in italics, for the card that has one', async () => {
+  const { slide } = await slideOf((s) => { addKpiStrip(s, { x: 13, y: 76, w: 480, h: 57 }, [{ value: '0.82', label: 'Weighted Sharpe', sub: 'Before: 0.71' }, { value: '9', label: 'Funds' }], 'T-01', true); return []; });
+  const [a, , b] = slide.tables[0]!.rows[0]!.cells;
+  assert.deepEqual([a!.paragraphs, b!.paragraphs], [3, 2]);
+  assert.deepEqual(a!.runs.map((r) => [r.text, r.size]), [['0.82', 13.5], ['Weighted Sharpe', 7.5], ['Before: 0.71', 7.5]]);
 });
 
 test('insight line: one text box holding the word and the sentence, tall enough for its lines', async () => {

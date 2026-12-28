@@ -44,6 +44,8 @@ export type ChartLabels = {
   points: Array<{ lines: readonly string[] | null; position: LabelPosition; /** The label's own colour on its slice; absent, the chart's. */ labelColour?: string; /** CR-0038: how far the label is moved from its place, as shares of the chart's width and height. */ offset?: { x: number; y: number } }>;
   /** CR-0035: a line from a label outside the pie to its slice; absent, none. */
   leaderLines?: boolean;
+  /** CR-0054: where the legend stands, as shares of the chart; absent, where the reader puts it. */
+  legend?: { x: number; y: number; w: number; h: number };
 };
 
 /**
@@ -223,6 +225,14 @@ export function pieLabelsXml(spec: ChartLabels, ring = false): string {
 
 const LINE = /<a:ln\b[^>]*?(?:\/>|>[\s\S]*?<\/a:ln>)/g;
 
+/** CR-0054: the legend's own place (CT_Legend: c:legendPos, c:legendEntry, c:layout, c:overlay). */
+function placeLegend(chartXml: string, name: string, at: { x: number; y: number; w: number; h: number }): string {
+  const pos = /<c:legendPos val="[a-z]+"\/>(?:\s*<c:layout\s*\/>)?/g;
+  if ((chartXml.match(pos) ?? []).length !== 1) throw new Error(`${name}: not one legend`);
+  return chartXml.replace(pos, () => '<c:legendPos val="r"/><c:layout><c:manualLayout><c:xMode val="edge"/><c:yMode val="edge"/>'
+    + `<c:x val="${at.x}"/><c:y val="${at.y}"/><c:w val="${at.w}"/><c:h val="${at.h}"/></c:manualLayout></c:layout>`);
+}
+
 /** Rewrites the labels and the outlines of a one-series pie or doughnut chart part. */
 export function rewritePieLabels(chartXml: string, spec: ChartLabels): string {
   if ((chartXml.match(/<c:ser>/g) ?? []).length !== 1 || !/<c:(?:pie|doughnut)Chart>/.test(chartXml)) {
@@ -238,6 +248,7 @@ export function rewritePieLabels(chartXml: string, spec: ChartLabels): string {
   // or the rest of the part into the new one (N14).
   const block = pieLabelsXml(spec, chartXml.includes('<c:doughnutChart>'));
   let xml = chartXml.replace(labels[0] as string, () => block);
+  if (spec.legend) xml = placeLegend(xml, spec.objectName, spec.legend);
   if (spec.borderColour === null) {
     // No outline: every line of the series and of its data points (all before the data labels) is no line.
     const serStart = xml.indexOf('<c:ser>');

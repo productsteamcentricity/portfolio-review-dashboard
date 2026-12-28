@@ -191,7 +191,11 @@ describe('the deck\'s commentary (CR-0041) on a book that holds such funds', () 
     const book = trackerBook();
     const d = await deckOfBook({ id: 'trackers' as never, title: 'funds that hold index funds', holdings: book.length, members: 2, distributors: 1, book }, { channel: 'release', toggles: true });
     const lines = d.inv.slides.flatMap((s, i) => (d.ofSlide[i] === 'C-07' || d.ofSlide[i] === 'C-44' ? s.shapes.flatMap((x) => x.text.split('\n')) : []));
-    const judged = lines.filter((t) => /Furthest behind|not yet paid|trailed/.test(t));
+    // the Snapshot has no line "Furthest behind" since CR-0050: the funds behind their benchmarks are named in the table of laggards (C-24)
+    const laggards = d.inv.slides.flatMap((s, i) => (d.ofSlide[i] === 'C-24' ? s.tables.filter((t) => t.name === 'C-24 laggards table').flatMap((t) => t.rows.slice(2).map((r) => r.cells[0]!.text)) : []));
+    assert.deepEqual([...laggards].sort(), ['HSBC Value Fund-Reg(G)', OMNI, 'Nippon India Multi Cap Fund(G)'].sort());
+    for (const n of TRACKERS) assert.ok(!laggards.some((t) => t.includes(n) || t.includes(fundName(n))), n);
+    const judged = lines.filter((t) => /behind (?:its|their|the) (?:own )?benchmark|not justified|underperformed|trail/i.test(t));
     assert.ok(judged.length > 0);
     for (const t of judged) for (const n of TRACKERS) assert.ok(!t.includes(fundName(n)), `${n}: ${t}`);
     assert.deepEqual(observationFaults(d).bad, []);

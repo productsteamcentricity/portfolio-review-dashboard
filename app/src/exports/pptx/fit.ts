@@ -30,7 +30,8 @@ export const FIT = /* @__PURE__ */ ((L = tokens.fit) => ({
   /** The same with 3 pt above and below, for a dense table whose rows go down to rowTight. */
   tightMargin: [3, 7.2, 3, 7.2] as [number, number, number, number],
   /** CR-0039: the margins above and below, widest first, of a dense table that must stay on one slide (`onePage`). */
-  onePagePads: [2.4, 1.8, 1.2, 0.6],
+  // CR-0052: never under 1 pt: PptxGenJS reads a cell margin whose first figure is below 1 as inches
+  onePagePads: [2.4, 1.8, 1.2, 1],
   /** Lines a header cell takes: its column is widened to the first of these that leaves every text of the rows on one line. */
   headerLines: [2, 3],
   /** Room left at the end of a line, so a text measured as one line is one line in PowerPoint. */
@@ -94,11 +95,15 @@ export type FitTableSpec<T> = {
   least?: Readonly<Record<number, number>>;
   /** CR-0043: the greatest height the body rows grow to, for a table of few rows with long texts; absent: FIT.table.rowMax. */
   rowMax?: number;
+  /** CR-0052: the body rows also take the room the header and the total leave at their own greatest height, but for this many points under the table. */
+  bodyFills?: number;
   /** A dense table (holdings, performance, overlap) may go down to 9 pt. */
   dense?: boolean;
   /** CR-0039: a dense table the brief wants on ONE slide: when the tight rows still need a second page, the margins above and below
    * the text give way (never the 9 pt type) while that brings the table onto one page. */
   onePage?: boolean;
+  /** CR-0052: the left and right cell margins, in points, of a table of many narrow columns; absent: 7.2 (FIT.margin). */
+  side?: number;
   /** CR-0039: a column is never narrower than two words joined by a no-break space (a rupee sign and its unit). */
   joined?: boolean;
   /** CR-0048: each page's rows fill its own page; else all pages have the row height of the fullest. */
@@ -137,7 +142,7 @@ const sum = (xs: readonly number[]): number => xs.reduce((a, x) => a + x, 0);
  */
 function columnWidths<T>(spec: FitTableSpec<T>, rows: readonly FitRow[], size: number, cut: boolean): number[] | null {
   const { measure } = spec;
-  const [, right, , left] = FIT.margin;
+  const left = spec.side ?? FIT.margin[3], right = spec.side ?? FIT.margin[1];
   const word = (t: string, bold: boolean): number => Math.max(0, ...t.split(spec.joined ? /[ \n]+/ : /\s+/).map((w) => measure.width(w, size, bold)));
   const pad = (r: FitRow | null, c: number): number => (c === 0 && r?.indent !== undefined ? r.indent : left) + right + FIT.slack;
   const floor = spec.header.map((h, c) => Math.max(spec.least?.[c] ?? 0, word(h, true) + pad(null, c), ...rows.map((r) => word(r.texts[c] ?? '', r.bold === true) + pad(r, c))));
@@ -145,7 +150,7 @@ function columnWidths<T>(spec: FitTableSpec<T>, rows: readonly FitRow[], size: n
     let over = sum(floor) - spec.box.w;
     for (const c of spec.wrap) {
       if (over <= 0) break;
-      const least = word(spec.header[c] as string, true) + pad(null, c) + (rows.some((r) => r.indent !== undefined) ? FIT.margin[3] : 0);
+      const least = word(spec.header[c] as string, true) + pad(null, c) + (rows.some((r) => r.indent !== undefined) ? left : 0);
       const give = Math.min(over, Math.max(0, (floor[c] as number) - least));
       floor[c] = (floor[c] as number) - give;
       over -= give;
@@ -193,7 +198,8 @@ function columnWidths<T>(spec: FitTableSpec<T>, rows: readonly FitRow[], size: n
 function sizedAt<T>(spec: FitTableSpec<T>, rows: readonly FitRow[], size: number, tight: boolean, cut: boolean, pad?: number): Sized | null {
   const widths = columnWidths(spec, rows, size, cut);
   if (widths === null) return null;
-  const margin: [number, number, number, number] = pad !== undefined ? [pad, FIT.margin[1], pad, FIT.margin[3]] : tight ? FIT.tightMargin : FIT.margin;
+  const own: [number, number, number, number] = pad !== undefined ? [pad, FIT.margin[1], pad, FIT.margin[3]] : tight ? FIT.tightMargin : FIT.margin;
+  const margin: [number, number, number, number] = spec.side === undefined ? own : [own[0], spec.side, own[2], spec.side];
   const [top, right, bottom, left] = margin;
   const least = pad !== undefined ? 0 : tight ? FIT.table.rowTight : FIT.table.rowMin;
   const lines = (r: FitRow): number => r.texts.reduce((most, t, c) => {
@@ -308,8 +314,13 @@ export function fitTable<T>(given: FitTableSpec<T>): FitTable<T> {
   }
   const heightOf = new Map(spec.rows.map((r, i) => [r, best.heights[i] as number]));
   const own = pages.map((p) => [best.headerH, ...p.rows.map((r) => heightOf.get(r) as number)]);
-  const levels = pages.map((p, i) => fillHeight(own[i] as number[], spec.box.h - (spec.reserve?.(p.rows, pages.length > 1) ?? 0), spec.rowMax ?? FIT.table.rowMax));
-  const least = Math.min(...levels);
+  const roomOf = (p: (typeof pages)[number]): number => spec.box.h - (spec.reserve?.(p.rows, pages.length > 1) ?? 0), rowMax = spec.rowMax ?? FIT.table.rowMax;
+  const levels = pages.map((p, i) => fillHeight(own[i] as number[], roomOf(p), rowMax));
+  const even = Math.min(...levels);
+  const least = spec.bodyFills === undefined ? even : Math.max(even, Math.min(...pages.map((p, i) => {
+    const ends = (own[i] as number[]).map((h, r) => (r === 0 || spec.kinds.isTotal(p.rows[r - 1] as T) ? Math.max(h, FIT.table.rowMax) : 0));
+    return fillHeight((own[i] as number[]).filter((_h, r) => ends[r] === 0), roomOf(p) - sum(ends) - spec.bodyFills!, rowMax);
+  })));
   const fits = pages.every((p, i) => {
     const keep = spec.reserve ? spec.reserve(p.rows, pages.length > 1) : 0;
     return keep !== null && sum(own[i] as number[]) + keep <= spec.box.h + 1e-6;

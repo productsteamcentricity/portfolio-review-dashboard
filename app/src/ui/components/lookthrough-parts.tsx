@@ -13,10 +13,11 @@ import { unitName } from '../../views/format.ts';
 import { FigureCell, FigureText } from './figure-text.tsx';
 
 /** The share bar of a row: the view-model's length, nothing for a negative or missing share. */
-export function ShareBar({ row }: { row: LtRow }) {
+export function ShareBar({ row, fill = null }: { row: LtRow; fill?: string | null }) {
+  const negative = row.flags.includes('negative');
   return (
     <svg class="lt-bar" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-      <rect class={row.flags.includes('negative') ? 'lt-bar-fill neg' : 'lt-bar-fill'} x="0" y="0" width={row.bar} height="8" />
+      <rect class={negative ? 'lt-bar-fill neg' : fill !== null ? 'lt-bar-own' : 'lt-bar-fill'} {...(fill !== null && !negative ? { fill } : {})} x="0" y="0" width={row.bar} height="8" />
     </svg>
   );
 }
@@ -24,7 +25,7 @@ export function ShareBar({ row }: { row: LtRow }) {
 const rowClass = (r: LtRow): string => `row-${r.kind}${r.flags.includes('negative') ? ' is-negative' : ''}`;
 
 /** Lines as a table: label, Crore, share, bar; the total row; the fold note. `extra` adds one text column by row key. */
-export function LtTableView({ id, caption, rows, total = null, foldNote = null, unit, labelHead, extra }: {
+export function LtTableView({ id, caption, rows, total = null, foldNote = null, unit, labelHead, extra, colourOf }: {
   id: string;
   caption: string;
   rows: readonly LtRow[];
@@ -33,6 +34,8 @@ export function LtTableView({ id, caption, rows, total = null, foldNote = null, 
   unit: DisplayUnit;
   labelHead: string;
   extra?: { head: string; byKey: Readonly<Record<string, string>> };
+  /** The colour of a line's bar by its label, where the category has one of its own (views/credit-colours.ts). */
+  colourOf?: (label: string) => string | null;
 }) {
   if (rows.length === 0) return <p class="muted" id={`${id}-none`}>{caption}: no line.</p>;
   const all = total ? [...rows, total] : rows;
@@ -57,7 +60,7 @@ export function LtTableView({ id, caption, rows, total = null, foldNote = null, 
                 {extra ? <td>{extra.byKey[r.key] ?? ''}</td> : null}
                 <FigureCell figure={r.cr} />
                 <FigureCell figure={r.pct} />
-                <td class="lt-bar-cell">{r.kind === 'total' ? null : <ShareBar row={r} />}</td>
+                <td class="lt-bar-cell">{r.kind === 'total' ? null : <ShareBar row={r} fill={colourOf?.(r.label) ?? null} />}</td>
               </tr>
             ))}
           </tbody>

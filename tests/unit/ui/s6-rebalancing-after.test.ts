@@ -19,6 +19,7 @@ import { deckPlanOf, R_RB_INVALID, R_RB_SCOPE, RB_SLIDES } from '../../../app/sr
 import { resolveSelection } from '../../../app/src/exports/pptx/deck-picker.ts';
 import { deckChange } from '../../../app/src/exports/pptx/deck-format.ts';
 import { addRowInput } from '../../../app/src/views/worksheet-vm.ts';
+import { rebalancingAnalytics } from '../../../app/src/views/rebalancing-analytics-vm.ts';
 import { c27Heads, c27Rows, c28Rows, c29Rows, renderC27, renderWide, C28_TITLE, C27_TITLE, type ProposalVM } from '../../../app/src/exports/pptx/components/C-27-rebalancing.ts';
 import { rebalancingRows, REBALANCING_SHEET, REBALANCING_HEADERS } from '../../../app/src/exports/xlsx/sheets/rebalancing.ts';
 import { slideInventory, type Slide } from '../../helpers/slide-inventory.ts';
@@ -126,7 +127,7 @@ describe('W-177 C: the slides of a With Rebalancing deck', () => {
     const w = nodeWiring();
     const store = planned(w);
     store.dispatch({ type: 'review-mode', mode: 'RB' });
-    assert.deepEqual(rebalancingOf(resolveSelection(deckPlanOf(deckInputsOf(store.get(), 'compute')!).manifest, { scope: 'full' }).ids), ['C-27', 'C-15:post', 'C-16:post', 'C-17:post'], 'by default: the owner\'s order (CR-0035)');
+    assert.deepEqual(rebalancingOf(resolveSelection(deckPlanOf(deckInputsOf(store.get(), 'compute')!).manifest, { scope: 'full' }).ids), ['C-54:pre', 'C-27', 'C-54:post', 'C-55', 'C-15:post', 'C-16:post', 'C-17:post'], 'by default: the owner\'s order (CR-0035)');
     tickEverySlide(store); // the analyst toggles too
     const out = await store.exportFrameDeck({ kind: 'full' });
     assert.ok(out.kind === 'deck');
@@ -136,7 +137,7 @@ describe('W-177 C: the slides of a With Rebalancing deck', () => {
 
   test('in the owner\'s order (CR-0035): proposal, analytics and overlap after the plan, then the toggles; the proposed funds in the Annexure', async () => {
     const { ids } = await rbDeck();
-    assert.deepEqual(rebalancingOf(ids), ['C-27', 'C-15:post', 'C-16:post', 'C-17:post', 'C-28', 'C-29', 'C-40', 'C-26']);
+    assert.deepEqual(rebalancingOf(ids), ['C-54:pre', 'C-27', 'C-54:post', 'C-55', 'C-15:post', 'C-16:post', 'C-17:post', 'C-28', 'C-29', 'C-40', 'C-26']);
     assert.equal(ids.indexOf('C-23'), ids.indexOf('C-22') + 1);
     assert.equal(ids.filter((x) => x === 'C-07').length, 1, 'the Review Only snapshot');
   });
@@ -149,15 +150,16 @@ describe('W-177 C: the slides of a With Rebalancing deck', () => {
     const c27 = titled(slides, C27_TITLE).flatMap((s) => tableText(s).slice(1));
     assert.deepEqual(tableText(titled(slides, C27_TITLE)[0]!)[0], c27Heads(after.worksheet));
     // CR-0043: a row with several proposed funds is drawn as one line to a fund, its other cells joined over them
-    const lines = proseCopy(c27Rows(after.worksheet)).flatMap((r) => (r.funds.length < 2 ? [r.cells] : r.funds.map((x, i) => r.cells.map((t, c) => (c === 5 ? x[0] : c === 6 ? x[1] : i === 0 ? t : '')))));
+    const reasons = rebalancingAnalytics(deckInputsOf(store.get(), 'compute')!, after, store.get().review!.displayUnit)!.reasons;
+    const lines = proseCopy(c27Rows(after.worksheet, undefined, reasons)).flatMap((r) => (r.funds.length < 2 ? [r.cells] : r.funds.map((x, i) => r.cells.map((t, c) => (c === 4 ? x[0] : c === 5 ? x[1] : i === 0 ? t : '')))));
     assert.ok(lines.length > c27Rows(after.worksheet).length, 'the plan has a holding with two proposed funds');
     assert.deepEqual(flat(c27), flat(lines));
     // D209: amounts in two decimals as on the live slide (the screen's box keeps the stored digits)
-    for (const r of c27) for (const t of r.slice(0, 7)) assert.ok(!/\d\.\d{3,}/.test(t), t);
+    for (const r of c27) for (const t of r) assert.ok(!/\d\.\d{3,}/.test(t), t);
     // CR-0043: the rows of a holding sold whole carry the exit tint, in the cells about that holding only
     const drawn = titled(slides, C27_TITLE).flatMap((s) => s.tables[0]!.rows.slice(1));
-    const tint = c27Rows(after.worksheet).flatMap((r) => [r.exit ? 5 : 0, ...r.funds.slice(1).map(() => 0)]);
-    assert.ok(tint.includes(5) && tint.filter((x) => x === 0).length > 1);
+    const tint = c27Rows(after.worksheet).flatMap((r) => [r.exit ? 3 : 0, ...r.funds.slice(1).map(() => 0)]);
+    assert.ok(tint.includes(3) && tint.filter((x) => x === 0).length > 1);
     assert.deepEqual(drawn.map((r) => r.cells.filter((c) => c.fill === 'FDE9D9').length), tint);
     const v = rbDeckVMs(deckInputsOf(store.get())!, after);
     const sheet = titled(slides, C28_TITLE);
@@ -216,10 +218,10 @@ describe('W-177 C: the slides of a With Rebalancing deck', () => {
     assert.deepEqual([...new Set(r.figures.filter((f) => f.row === 'grand').map((f) => f.page))], [r.pages]);
     for (const s of slides) for (const x of s.shapes.filter((o) => o.name === 'C-27 table')) assert.ok(x.y + x.h <= 496, `${x.y + x.h}`);
     assert.ok(r.footnote.includes('Tax and exit load: not assessed.') && r.footnote.includes('Shaded: the whole holding is sold.'), r.footnote);
-    // a rationale longer than a slide is cut at a word, and said by its three dots
+    // CR-0052: the rationale is the workbook's, whatever its length
     const long = await build(many(1, 3000));
     assert.equal(long.r.pages, 1);
-    assert.match(long.r.figures.find((f) => f.row === 'r0' && f.col === 7)!.text, /word\.\.\.$/);
+    assert.ok(!long.r.figures.some((f) => /word word/.test(f.text)) && long.r.footnote.includes('The full rationale of each row is in the workbook.'));
   });
 });
 

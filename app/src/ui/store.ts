@@ -40,6 +40,8 @@ import { aiaInputOf, aiaTaxOf } from '../engine/ai-analyst/inputs.ts';
 import { aiaPlanRows } from '../engine/ai-analyst/apply.ts';
 import type { AiAnalystSheetInput } from '../exports/xlsx/sheets/ai-analyst.ts';
 import type { ProposedFundsSheetInput } from '../exports/xlsx/sheets/proposed-funds.ts'; // W-191
+import type { RebalancingAnalyticsInput } from '../exports/xlsx/sheets/rebalancing-analytics.ts'; // CR-0052
+import { rebalancingAnalytics, type RebalancingAnalytics } from '../views/rebalancing-analytics-vm.ts'; // CR-0052
 import { proposedDeckVM } from '../views/rebalancing-after-screen.ts'; // W-191
 import { worksheetVM } from '../views/worksheet-vm.ts';
 import { auditModeSwitch, auditObservationEdit, auditPlanEdit } from '../services/audit-log.ts';
@@ -124,9 +126,11 @@ import type { Stage3Input } from '../insights/stage3/run.ts';
 import { mfAnalysis } from '../engine/mf-analysis.ts';
 import { scopeHoldingsOf } from '../views/observations-vm.ts';
 // CR-0020 (W-202): the two CIO pages (the shared insight engine through views/cio-pages-vm.ts)
-import { capped, wordedRun } from '../commentary/page1.ts'; // CR-0041: the words of page 1
+import { planOutcomeOf } from '../commentary/plan-outcome.ts'; // CR-0051
+import { capped, wordedRun, type ExtrasOf } from '../commentary/page1.ts'; // CR-0041: the words of page 1
 import { cioRunOf, NO_CIO, type CioRefs, type CioRun, type CioState } from '../views/cio-pages-vm.ts';
-import type { PeerTables } from '../insights/stage2-adapter.ts';
+import { sleeveXirr } from '../engine/returns/sleeve-xirr.ts';
+import { riskFromMfa, type PeerTables } from '../insights/stage2-adapter.ts';
 import type { ReadingInput } from '../insights/next-adapter.ts';
 import type { ErTable } from '../engine/cost.ts';
 import { buildStockIndex } from '../engine/lookthrough/company.ts';
@@ -230,6 +234,8 @@ export type AppState = {
   /** CR-0020 (W-202): the MF Screener pack's reading inputs by scheme key (ranks in category), read when the pack in use
    * changes; an input of the CIO pages' readings only, never shown or exported (D-026). Absent or null: no pack. */
   cioReadings?: ReadonlyMap<string, ReadingInput> | null;
+  /** CR-0052: the Screener pack's score of each fund, in percent, by its vendor key; null: no pack in use (D-026). */
+  fundScores?: ReadonlyMap<string, number> | null;
 };
 
 /**
@@ -369,7 +375,33 @@ export function cioRunOfState(s: AppState, refs: CioRefs = pageCioRefs(), peek =
 /** CR-0041: that run with page 1 in the commentary's words, for the screen, the workbook and the deck alike. */
 export function cioWordedRunOfState(s: AppState, refs: CioRefs = pageCioRefs(), peek = false): CioRun | null {
   const r = cioRunOfState(s, refs, peek);
-  return r && wordedRun(r, s.performance, { analyst: s.aiAnalyst ?? null, scenario: s.scenario.plan });
+  return r && wordedRun(r, s.performance, { analyst: s.aiAnalyst ?? null, scenario: s.scenario.plan }, 'why' in r ? null : cioExtrasOf(s, r));
+}
+/** CR-0051: what the combined insights read beside the facts: the portfolio's XIRR against its benchmarks' (only where the benchmarks cover
+ * every instrument with fund flows), section 5's risk records and what the adviser's plan does. */
+function cioExtrasOf(s: AppState, r: Extract<CioRun, { run: unknown }>): ExtrasOf {
+  // the adviser's plan is in a review With Rebalancing only (AC-03): the Review Only screen and workbook say nothing of it
+  const plan = s.observations.mode === 'RB' ? s.afterPlan ?? null : null;
+  return {
+    from: [s.review, s.irr.vm, s.irr.returns, s.lookthrough.result, plan],
+    make: () => {
+      const review = s.review!, key = r.facts.scopeKey;
+      const h = s.irr.vm?.scopes.find((x) => x.key === key)?.headline, scope = s.lookthrough.result?.scopes.find((x) => x.basis.key === key);
+      const names = new Map(review.holdings.map((x) => [x.id as string, x.instrumentName]));
+      const mfa = scope ? mfAnalysis({ holdings: scopeHoldingsOf(scope, review.holdings), ...mfaSources(mfaAsOn(review)) }) : null;
+      const risk = mfa?.present && mfa.riskSupplied ? riskFromMfa(mfa, r.facts.funds, (id) => names.get(id) ?? null) : null;
+      return {
+        headline: h && h.benchCoverageText === null && h.fund.value.kind === 'value' && h.bench.value.kind === 'value' ? { fund: h.fund.value.v, bench: h.bench.value.v } : null,
+        pool: (keys) => {
+          const ids = new Set(r.facts.holdings.filter((x) => x.fundKey !== null && keys.includes(x.fundKey)).map((x) => x.id as string));
+          const p = sleeveXirr(review.holdings.filter((x) => ids.has(x.id)), s.irr.returns?.holdingFlows ?? null, { evenOne: true });
+          return p.fund.kind === 'value' && p.bench.kind === 'value' && p.coverage === 1 && p.benchCoverage === 1 ? { fund: p.fund.v, bench: p.bench.v } : null;
+        },
+        risk: risk?.kind === 'value' ? risk.v.funds : {},
+        outcome: key === 'family' ? planOutcomeOf(plan, review.holdings) : null,
+      };
+    },
+  };
 }
 
 /** CR-0041: the analyst's state of the CIO pages with the default ticks of page 1 held to the slide's number of bullets
@@ -597,7 +629,7 @@ export function deckInputsOf(s: AppState, cio: 'peek' | 'compute' = 'peek'): Dec
   const run = cioWordedRunOfState(s, pageCioRefs(), cio === 'peek');
   // A33: section 4's overlap choice and the MF Monitor's date, for the C-17 and C-16 slides of the same scope.
   // A35: section 3's edits, the look-through's error and the page's index proxies, so the observation slides run as section 3 does.
-  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, irrReturns: s.irr.returns, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), tax: taxOfDeck(s), ipsProfile: s.ipsProfile, ipsOverrides: s.ipsAdjust.overrides, deckNames: s.deckNames, mfa: mfaSources(mfaAsOn(s.review)), cio: { state: cioShownStateOf(s, run), run, stage2: cioStage2OfState(s, pageCioRefs(), cio === 'peek'), stage3: cioStage3OfState(s, pageCioRefs(), cio === 'peek') } };
+  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, irrReturns: s.irr.returns, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), tax: taxOfDeck(s), ipsProfile: s.ipsProfile, ipsOverrides: s.ipsAdjust.overrides, deckNames: s.deckNames, mfa: mfaSources(mfaAsOn(s.review)), fundScores: s.fundScores ?? null, cio: { state: cioShownStateOf(s, run), run, stage2: cioStage2OfState(s, pageCioRefs(), cio === 'peek'), stage3: cioStage3OfState(s, pageCioRefs(), cio === 'peek') } };
 }
 
 /** W-176: section 7's view-model at the review's one scope (state.scopeKey), for the tab and the slides C-34 to C-38 alike, so
@@ -888,6 +920,7 @@ const DECK_INPUT_IDENTITY: IdentityOf<ScreenDeckInput> = {
   ipsProfile: WHOLE, // W-180: section 2's IPS profile
   deckNames: WHOLE, // CR-0037: the name on the cover and in the titles that carry one
   ipsOverrides: WHOLE, // CR-0025: the analyst's own numbers over it (replaced, never changed in place)
+  fundScores: (m) => (m ? m.size : null), // CR-0052: the pack's scores (the pack itself is among the uploads in use)
   cio: (c) => c?.state ?? null, // CR-0020: the CIO pages' edits and ticks (their run follows the inputs above and the pack)
   mfa: (m) => (m ? [m.riskDate, m.risk !== null, m.benchmarks !== null, m.inception !== null] : null), // W-181: the page's blocks are constant; their presence and the date
 };
@@ -938,7 +971,7 @@ type SlideSource = { review: Review; vm: OverviewVM; logo: LogoAsset | null };
  * workbook made for one scope or overlap choice is never saved for another. W-118b2: `scope`, the scope's words and file part as
  * the deck has them (deckScopeOf), which the sheets and the file name read; the sheets read `overlap` (its chips are not read). */
 /** W-132: `scenario`, the plan as the workbook holds it: in the With Rebalancing mode only, null in Review Only (deckInputsOf). */
-type WorkbookSource = { review: Review; vm: OverviewVM; returns: ReturnsVM | null; performance: PerformanceResult | null; irrReturns: ReviewReturns | null; lookthrough: LookthroughExport | null; observations: ObservationsExport | null; cioPages: CioPagesExport | null; uploads: UploadsInUse; mode: ObservationMode; scopeKey: string; overlap: OverlapChoice; scope: WorkbookScope; scenario: DeckScenario | null };
+type WorkbookSource = { review: Review; vm: OverviewVM; returns: ReturnsVM | null; performance: PerformanceResult | null; irrReturns: ReviewReturns | null; lookthrough: LookthroughExport | null; observations: ObservationsExport | null; cioPages: CioPagesExport | null; /** CR-0052: the weighted analytics before and after the plan; null without a plan in the file. */ rebalancingAnalytics: RebalancingAnalytics | null; uploads: UploadsInUse; mode: ObservationMode; scopeKey: string; overlap: OverlapChoice; scope: WorkbookScope; scenario: DeckScenario | null };
 type FileSource = { pptx: SlideSource; xlsx: WorkbookSource };
 function fileSourceOf<K extends 'pptx' | 'xlsx'>(s: AppState, kind: K, packSha: string | null): FileSource[K] | null {
   if (!s.review || !s.vm) return null;
@@ -955,6 +988,7 @@ function fileSourceOf<K extends 'pptx' | 'xlsx'>(s: AppState, kind: K, packSha: 
     scopeKey: s.scopeKey, overlap: s.overlap,
     scope: workbookScopeOf(deckScopeOf({ review: s.review, returns: s.irr.vm, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey })),
     scenario: scenarioOfFile(s),
+    rebalancingAnalytics: inputs?.scenario?.after ? rebalancingAnalytics(inputs, inputs.scenario.after, s.review.displayUnit) : null, // CR-0052
   } satisfies WorkbookSource as FileSource[K];
 }
 /** CR-0025: when the analyst changed anything of the profile, one entry: "<profile> profile, adjusted by the analyst" and each
@@ -973,7 +1007,7 @@ function planAuditOf(s: AppState): readonly AuditEntry[] {
 }
 /** W-177: the Portfolio Rebalancing sheet of a With Rebalancing workbook: the plan (the worksheet's own rows), or why it is not
  * in the file; nothing in Review Only (scenario null). */
-function rebalancingOfBook(book: WorkbookSource): { rebalancing?: RebalancingSheetInput; aiAnalyst?: AiAnalystSheetInput; proposedFunds?: ProposedFundsSheetInput } {
+function rebalancingOfBook(book: WorkbookSource): { rebalancing?: RebalancingSheetInput; aiAnalyst?: AiAnalystSheetInput; proposedFunds?: ProposedFundsSheetInput; rebalancingAnalytics?: RebalancingAnalyticsInput } {
   const sc = book.scenario;
   if (!sc) return {};
   if (book.scope.kind !== 'family') return { rebalancing: { kind: 'not-in-file', why: 'the rebalancing plan is the family\'s; it is in a workbook of the family scope only' } }; // V-183: as the deck (R_RB_SCOPE)
@@ -983,7 +1017,8 @@ function rebalancingOfBook(book: WorkbookSource): { rebalancing?: RebalancingShe
     // W-191: the proposed funds' tables, the view-model slide C-23 draws; no sheet when the plan proposes no fund
     const proposed = proposedDeckVM(sc.after, book.review.displayUnit);
     const pf = proposed.empty === null ? { proposedFunds: { proposed, unit: book.review.displayUnit } } : {};
-    return { ...ai, ...pf, rebalancing: { kind: 'plan', vm: sc.after.worksheet, asOnText: book.vm.meta.asOnText } };
+    const ra = book.rebalancingAnalytics ? { rebalancingAnalytics: { x: book.rebalancingAnalytics, unit: book.review.displayUnit, asOnText: book.vm.meta.asOnText } } : {}; // CR-0052
+    return { ...ai, ...pf, ...ra, rebalancing: { kind: 'plan', vm: sc.after.worksheet, asOnText: book.vm.meta.asOnText } };
   }
   return { ...ai, rebalancing: { kind: 'not-in-file', why: sc.failing.map((f) => `${f.check} (${f.reason.replace(/^not met: /, '')})`).join('; ') } };
 }
@@ -999,6 +1034,8 @@ const FILE_IDENTITY: { [K in keyof FileSource]: IdentityOf<FileSource[K]> } = {
   xlsx: { review: ({ audit, ...rest }) => [rest, auditContent(audit)], vm: WHOLE, returns: WHOLE, performance: WHOLE, irrReturns: WHOLE, lookthrough: WHOLE, observations: WHOLE, uploads: WHOLE, mode: WHOLE,
     // CR-0020 (W-205 round 3): the CIO pages' edits and ticks (their run follows the inputs above and the pack in uploads)
     cioPages: (c) => (c ? [c.scopeLabel, c.state.edits, c.state.ticks, c.stage2 ?? null, c.stage3 ?? null] : null),
+    // CR-0052: the figures of the sheet (they follow from the plan, the performance and the score of an uploaded Screener pack)
+    rebalancingAnalytics: (x) => (x ? [x.before, x.after] : null),
     // W-118b1: the scope key and the overlap choice in the deck's own form (its chips are not read)
     scopeKey: DECK_INPUT_IDENTITY.scopeKey, overlap: DECK_INPUT_IDENTITY.overlap,
     // W-118b2: the scope's words and file part by content (they follow from the key and the review, already above)
@@ -1200,20 +1237,13 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     const proposed = proposedFundsOf(s.scenario.plan, outcome, review);
     const ids = new Set(proposed.flatMap((f) => f.holdingIds as string[]));
     const proposedHoldings = outcome.after.filter((h) => ids.has(h.id));
-    let proposedPerformance: AfterPlan['proposedPerformance'] = null;
-    if (deps.wiring.performance && proposedHoldings.length > 0) {
-      try {
-        proposedPerformance = returnsPack ? deps.wiring.performance(proposedHoldings, uploadsOf(s.monitors), returnsPack) : deps.wiring.performance(proposedHoldings, uploadsOf(s.monitors));
-      } catch {
-        proposedPerformance = null;
-      }
-    }
+    const proposedPerformance = proposedHoldings.length > 0 ? performanceOf({ holdings: proposedHoldings }, s.monitors) : null;
     const ws = worksheetVM(s, { status: { kind: 'outcome', outcome }, list });
     if (ws.kind !== 'review') return null;
     return {
       plan: s.scenario.plan, outcome, assets, postScope, postHoldings, ltError,
       curScope: s.lookthrough.result?.scopes.find((x) => x.basis.key === 'family') ?? null,
-      proposed, proposedPerformance, worksheet: ws,
+      proposed, proposedPerformance, performance: performanceOf({ holdings: outcome.after }, s.monitors), worksheet: ws, // CR-0052
     };
   };
   const withAfterPlan = (prev: AppState, next: AppState): AppState => {
@@ -1253,22 +1283,26 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
    * inputs of the CIO pages; read again only when the pack in use changes. */
   let cioPack: AcceptedPack | null | undefined;
   let cioReadingsMemo: ReadonlyMap<string, ReadingInput> | null = null;
+  let fundScoresMemo: ReadonlyMap<string, number> | null = null;
   const withCioReadings = (next: AppState): AppState => {
     if (cioPack !== returnsPack) {
       cioPack = returnsPack;
       cioReadingsMemo = null;
+      fundScoresMemo = null;
       try {
         const read = returnsPack ? aiaRanksFromPack(returnsPack, packCodesByName().codesByName) : null;
         if (read) {
           const m = new Map<string, ReadingInput>();
           for (const [k, r] of Object.entries(read.ranks)) if (typeof r.rank === 'number' && typeof r.of === 'number' && r.of > 0) m.set(k, { rank: { rank: r.rank, of: r.of } });
           cioReadingsMemo = m;
+          const scores = Object.entries(read.ranks).flatMap(([k, r]) => (typeof r.score === 'number' ? [[k, r.score] as const] : []));
+          fundScoresMemo = scores.length > 0 ? new Map(scores) : null;
         }
       } catch {
         cioReadingsMemo = null; // an unreadable pack: the readings say "not loaded", never a guessed reading
       }
     }
-    return (next.cioReadings ?? null) === cioReadingsMemo ? next : { ...next, cioReadings: cioReadingsMemo };
+    return (next.cioReadings ?? null) === cioReadingsMemo && (next.fundScores ?? null) === fundScoresMemo ? next : { ...next, cioReadings: cioReadingsMemo, fundScores: fundScoresMemo };
   };
 
   /** The uploaded monitors' blocks, standing in for the embedded ones. */
@@ -1304,7 +1338,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
   /** W-72: the SHA-256 of the pack in use, for the downloads' save check (uploadsInUseOf). */
   const packSha = (): string | null => returnsPack?.summary.sha256 ?? null;
   /** The performance tables; a failure leaves them out (section 5 says so) and never blocks the review. */
-  const performanceOf = (review: Review, monitors: AppState['monitors']): PerformanceResult | null => {
+  const performanceOf = (review: Pick<Review, 'holdings'>, monitors: AppState['monitors']): PerformanceResult | null => {
     if (!deps.wiring.performance) return null;
     try {
       return returnsPack ? deps.wiring.performance(review.holdings, uploadsOf(monitors), returnsPack) : deps.wiring.performance(review.holdings, uploadsOf(monitors));
@@ -1768,7 +1802,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       if (out.kind === 'deck' && same()) {
         // The audit entry names the file, its SHA-256 and the slides it holds (architecture §16), and (W-106, KI-421a) the mode
         // the deck was made in: the input's, read at the click.
-        const entry: AuditEntry = { ...out.result.audit, detail: { ...out.result.audit.detail, slides: auditSlides(out.slideIds, src.input.market), mode: src.input.mode }, id: `export:${state.exportLog.length + 1}` };
+        const entry: AuditEntry = { ...out.result.audit, detail: { ...out.result.audit.detail, slides: auditSlides(out.slideIds, src.input.market), mode: src.input.mode, ...(out.notices ? { notices: out.notices.join(' ') } : {}) }, id: `export:${state.exportLog.length + 1}` };
         set({ ...state, exportLog: [...state.exportLog, entry], busy: null, deckBusy: null });
       }
       return out;

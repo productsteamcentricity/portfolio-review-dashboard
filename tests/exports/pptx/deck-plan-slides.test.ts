@@ -117,7 +117,7 @@ test('C-40 beside the adviser\'s plan: off by default; ticked, it says that it i
 test('one unit of money in a deck: a book in lakh names no crore on the cost and fund slides, and its amounts are the holdings sheet\'s', async () => {
   const d = await small();
   const held = textOf(slidesOf(d, 'C-21')[0]!);
-  for (const id of ['C-25', 'C-46', 'C-47']) for (const s of slidesOf(d, id)) {
+  for (const id of ['C-25', 'C-47']) for (const s of slidesOf(d, id)) {
     const t = textOf(s);
     assert.doesNotMatch(t, /Crore|\bCr\b/, id);
     for (const amount of ['24.00', '18.00']) assert.ok(t.includes(amount) && held.includes(amount), `${id} ${amount}`);

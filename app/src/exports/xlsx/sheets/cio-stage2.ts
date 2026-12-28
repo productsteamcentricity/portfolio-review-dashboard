@@ -16,7 +16,7 @@ import { numCell, strCell } from '../spec.ts';
 import { SHEETS } from '../sheet-names.ts';
 import { MAX_CELL_TEXT } from '../xml.ts';
 import { testNameOf, type CioState } from '../../../views/cio-pages-vm.ts';
-import { cioStage2PageVM, headerOf, STAGE2_IDS, type CioStage2, type S2ItemVM } from '../../../views/cio-stage2-vm.ts';
+import { cioStage2PageVM, headerOf, S2_NO_SLIDE, STAGE2_IDS, type CioStage2, type S2ItemVM } from '../../../views/cio-stage2-vm.ts';
 import type { Stage2PageId } from '../../../insights/pages-stage2.ts';
 import type { Cell, Column } from '../../../insights/pages-stage2-tables.ts';
 
@@ -72,7 +72,7 @@ export function cioStage2Sheet(x: CioStage2Export, st: CioState, page: Stage2Pag
   else {
     const vm = cioStage2PageVM(x, page, st);
     rows.push({ fixed: { row: strCell('Note'), text: txt(vm.purpose) } });
-    for (const s of vm.sections) for (const it of s.items) rows.push(...itemRows(it, s.heading));
+    for (const s of vm.sections) for (const it of s.items) rows.push(...itemRows(S2_NO_SLIDE.includes(page) ? { ...it, inDeck: false } : it, s.heading));
     // W-226 (V-201 follow-up): the pointer to the tracking table, when an index-fund reading is left out or shortened
     if (vm.pointer) rows.push({ fixed: { row: strCell('Note'), text: txt(vm.pointer) } });
     for (const t of vm.fullTables) {
@@ -114,12 +114,12 @@ export function cioStage2AuditLine(x: CioStage2Export, st: CioState, scopeLabel:
   const parts = STAGE2_IDS.map((p) => {
     const vm = cioStage2PageVM(x, p, st);
     const items = vm.sections.flatMap((s) => s.items);
-    return `${vm.title} ${items.length} items, ${items.filter((i) => i.edit !== null).length} edited, ${items.filter((i) => !i.inDeck).length} not in the deck`;
+    return `${vm.title} ${items.length} items, ${items.filter((i) => i.edit !== null).length} edited, ${S2_NO_SLIDE.includes(p) ? 'no slide in the deck' : `${items.filter((i) => !i.inDeck).length} not in the deck`}`;
   });
   return { summary: `CIO supporting pages written: ${parts.join('; ')}`, detail: `scope=${scopeLabel}` };
 }
 
 export const CIO_STAGE2_READ_ME = 'Fund Quality and Risk, Cost Efficiency, Debt Portfolio and PMS and AIF: the four supporting CIO pages, as the CIO reading '
-  + 'blocks of sections 4, 5 and 9 and slides C-46 to C-49 print them (the analyst\'s edit in place of the engine\'s text, the engine\'s text beside it, '
+  + 'blocks of sections 4, 5 and 9 print them, the last three also as slides C-47 to C-49 (the analyst\'s edit in place of the engine\'s text, the engine\'s text beside it, '
   + 'and whether each item is in the deck), each item\'s figures in plain words, then every column of each evidence table with numbers as numbers, '
   + 'a header row with the units, a bases row, the reason behind each code, and the data of the page\'s chart.';

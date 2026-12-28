@@ -27,8 +27,9 @@
   amount of C-47 is the unrounded figure in Lakh at the deck formatter's two decimals. The acceptance test compares a holding's value on
   C-47 with the other slides as the same amount across the two units, and reads the slide's fees in Lakh.
 - **A page is filled to 72% or more** where the book has the lines for it: the acceptance reports a page from 30% blank. Each page of a table
-  over several slides takes its own row height. A book with one equity fund and no risk and return chart leaves C-46 about half blank: there
-  is no more to print.
+  over several slides takes its own row height. Some small books still leave C-46 about half blank, because
+  there is no more to print: a book with one equity fund and no risk and return chart is one case, not the only one (corrected on
+  28 Dec 2026: the review found six more small books of the synthetic spread).
 - **The reasons under a table** ("Not read: ...") stand under every page that prints one of their marks and under the table's last page.
 - The stage-3 pages C-50 to C-53 keep the renderer of `C-46-cio-reading.ts` and do not change.
 

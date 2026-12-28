@@ -1,0 +1,14 @@
+{
+  "_comment": "CR-0054: the one colour of each credit category, by the rating group's label (engine/lookthrough/ratings.ts), in the order a slide prints them. Read by views/credit-colours.ts. SOV, AAA/A1+, AA+ and AA & Below are the owner's example; gold, tan and brown are also in tokens.json, which is part of the current page's bundle and so holds no colour of the new dashboard alone.",
+  "credit": {
+    "SOV": "#1F2A38",
+    "AAA/A1+": "#BD9568",
+    "AA+": "#DBC8B2",
+    "AA & Below": "#8C7B5C",
+    "UNRATED": "#5C3E17",
+    "Cash & Equivalents": "#A3B5C4",
+    "Non-credit items": "#4B6D87",
+    "Rating label not in the map": "#789628",
+    "Not classified by the source": "#ECE7DF"
+  }
+}

@@ -203,7 +203,7 @@ describe('F4: every scope gives the four pages; the catch cannot hide a fault', 
 });
 
 describe('F5: the cost chart prints "basis points" in full and one unit of money', () => {
-  test('both books, every scope: each bar\'s fee in the axis\'s one unit, its ratio in basis points; the slide alike', async () => {
+  test('both books, every scope: each bar\'s fee in the axis\'s one unit, its ratio in basis points', async () => {
     let charts = 0;
     for (const [id, store] of Object.entries(STORES)) {
       for (const scope of scopesOf(store)) {
@@ -219,10 +219,7 @@ describe('F5: the cost chart prints "basis points" in full and one unit of money
           const u = / lakh,/.test(bar.text) ? 'Rs lakh' : / Cr,/.test(bar.text) ? 'Rs Cr' : 'Rs';
           assert.equal(u, unit, `${id} ${scope}: ${bar.text} against the axis ${c.y}`);
         }
-        const page = s2DeckPage(vm, clean);
-        if (!page) continue;
-        const { inv } = await deckOf((p) => renderC46(p, 'C-47', page, OPTS));
-        for (const s of inv.slides) for (const o of s.shapes.filter((x) => x.hasText)) assert.doesNotMatch(o.text, /\d bp\b|\bbp\b/, o.text.slice(0, 80));
+        // CR-0055: the slide C-47 prints its ratios in percent (c47-cost-efficiency.test.ts)
       }
     }
     assert.ok(charts > 0);

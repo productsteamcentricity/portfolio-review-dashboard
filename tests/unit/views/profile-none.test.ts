@@ -85,7 +85,7 @@ describe('no risk profile chosen', () => {
       all.dispatch({ type: 'ips-profile', profile: null });
       const out = await all.exportFrameDeck({ kind: 'full' });
       assert.ok(out.kind === 'deck');
-      assert.deepEqual(['C-12', 'C-44', 'C-46', 'C-52', 'C-53'].filter((id) => out.slideIds.includes(id)), ['C-44', 'C-46', 'C-52', 'C-53']);
+      assert.deepEqual(['C-12', 'C-44', 'C-54', 'C-52', 'C-53'].filter((id) => out.slideIds.includes(id)), ['C-44', 'C-54', 'C-52', 'C-53']);
       assert.deepEqual(speaking(printedOf(await slideInventory(w.last.pptx!.bytes, loadPptxGenJS().JSZip as never))), []);
       await all.exportWorkbook();
       const wb = (loadSheetJS() as unknown as { read(b: Uint8Array, o: { type: 'array' }): { SheetNames: string[]; Sheets: Record<string, Record<string, { v?: unknown }>> } }).read(w.last.xlsx!.bytes, { type: 'array' });
