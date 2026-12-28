@@ -48,8 +48,6 @@ const EXPECTED_GAPS: readonly Gap[] = [
   ['advice C-44', 'CR-0047', 2, 'new money to other fund houses, on a deck whose plan buys funds of a house named'],
   ['advice C-11', 'CR-0047', 2, 'the same, in the insight of the fund houses\' slide'],
   ['advice C-13', 'CR-0047', 2, 'the same, in the line on the fund houses'],
-  ['issuer C-48 sovereign', 'CR-0046', 2, 'the sovereign is "not read against the limit"'],
-  ['issuer C-48 units', 'CR-0046', 2, 'REITs and InvITs stand among the lines that are not issuers'],
   // the lower part of the page is blank: the share of the content area under the last line of text, measured (deck-acceptance-checks.ts, textEnd)
   ['look C-05 blank', 'CR-0049', 8, '48%, every deck: the frame of the disclaimer ends there'],
   ['look C-07 blank', 'CR-0049', 8, '44% small, 37% family, 33% large and the deck with a plan'],

@@ -172,7 +172,8 @@ describe('claims a printed figure can contradict', () => {
     const say = (...issuers: Array<[string, number]>): string => row({}, ...issuers);
     assert.match(say(['Sample Bank Ltd.', 7], ['Other', 3]), /and Sample Bank, the largest issuer, is 7\.00% of the debt/);
     assert.match(say(['Government of India', 8], ['Sample Bank Ltd.', 7]), /and the Government of India, the largest issuer, is 8\.00% of the debt against a limit of 15%/);
-    for (const label of ['Treasury Bills', 'Sample Office Parks REIT']) assert.match(say([label, 8], ['Sample Bank Ltd.', 7]), /high grade, and no issuer passes the limit of 15%\./, label);
+    assert.match(say(['Treasury Bills', 8], ['Sample Bank Ltd.', 7]), /high grade, and no issuer passes the limit of 15%\./);
+    assert.match(say(['Sample Office Parks REIT', 8], ['Sample Bank Ltd.', 7]), /and Sample Office Parks REIT, the largest issuer, is 8\.00% of the debt against a limit of 15%/, 'a REIT is an issuer (CR-0046)');
     assert.match(say(['TREPS', 40], ['Sample Bank Ltd.', 7]), /Sample Bank, the largest issuer, is 7\.00%/, 'cash is no issuer');
     assert.match(row({ issuerRowNotWithin: true }, ['Government of India', 40], ['Sample Bank Ltd.', 7]), /99\.00% of the credit is high grade\. We/);
     assert.match(say(['Sample House', 9], ['Sample Bank Ltd.', 7]), /Sample House, the largest issuer, is 9\.00%/);
