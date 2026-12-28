@@ -20,11 +20,13 @@ import { NODE_BUILD, nodeWiring } from '../helpers/node-wiring.ts';
 import { pageLogos } from '../helpers/two-families.ts';
 import { planned } from '../helpers/rebalancing-plan.ts';
 import { tickEverySlide } from '../helpers/every-slide.ts';
-import { ARTWORK, component, content, deckFacts, disagreements, fund, layoutFindings, pagesOf, printed, totalFindings, wholeTable, type Deck } from './deck-acceptance-checks.ts';
+import { AREA, ARTWORK, component, content, deckFacts, disagreements, fund, layoutFindings, pagesOf, printed, saysOtherHouses, sovereignApart, totalFindings, unitsApart, wholeTable, type Deck } from './deck-acceptance-checks.ts';
 
 /** The change request that closes a gap: the rebuild of the four additional tables (CR-0048) or the debt follow-ups (CR-0046). */
 type Closes = 'CR-0048' | 'CR-0046';
-type Gap = readonly [what: string, closes: Closes, places: number, why: string];
+/** The layout piece: no half-empty text pages. */
+type Layout = 'CR-0049';
+type Gap = readonly [what: string, closes: Closes | Layout, places: number, why: string];
 
 const EXPECTED_GAPS: readonly Gap[] = [
   ['look C-46 cover', 'CR-0048', 23, 'the names of the funds in the risk and return chart lie over each other'],
@@ -39,6 +41,18 @@ const EXPECTED_GAPS: readonly Gap[] = [
   ['look C-49 half', 'CR-0048', 1, 'the last page: two strategies and the total'],
   ['issuer C-48 sovereign', 'CR-0046', 1, 'the sovereign is "not read against the limit"'],
   ['issuer C-48 units', 'CR-0046', 1, 'REITs and InvITs stand among the lines that are not issuers'],
+  // the lower part of the page is blank: the share of the content area under the last line of text, measured (deck-acceptance-checks.ts, textEnd)
+  ['look C-05 blank', 'CR-0049', 8, '48%, every deck: the frame of the disclaimer ends there'],
+  ['look C-07 blank', 'CR-0049', 8, '44% small, 37% family, 33% large and the deck with a plan'],
+  ['look C-13 blank', 'CR-0049', 4, '46% and 47%, the two pages of the deck with a plan'],
+  ['look C-17 blank', 'CR-0049', 2, '38%, the small book\'s two funds'],
+  ['look C-18 blank', 'CR-0049', 2, '33%, the small book\'s two categories'],
+  ['look C-19 blank', 'CR-0049', 2, '44%, the small book\'s two funds'],
+  ['look C-20 blank', 'CR-0049', 1, '31%, the small book, ticked'],
+  ['look C-22 blank', 'CR-0049', 2, '42%, the last page of the deck with a plan'],
+  ['look C-40 blank', 'CR-0049', 1, '48%, the first page of the AI Analyst\'s plan'],
+  ['look C-45 blank', 'CR-0049', 2, '38%, the deck with a plan'],
+  ['look C-47 blank', 'CR-0049', 2, '48% the last page of the family book, 34% small; the rebuild of that slide may close it first'],
 ];
 
 /** The slides that stay out of the opening deck until they are rebuilt. */
@@ -116,7 +130,7 @@ describe('the look of a deck', () => {
     });
   });
 
-  test('no object covers another, no text is taller than its box, no table leaves its area, no page is half empty, no card says NA, no two texts run together, every chart is a chart', async () => {
+  test('no object covers another, no text is taller than its box, no table leaves its area, no page is half empty or blank in its lower third, no card says NA, no two texts run together, every chart is a chart', async () => {
     for (const d of (await ALL()).decks) d.inv.slides.forEach((s, i) => { for (const f of layoutFindings(s, d.ofSlide[i]!)) gap(`look ${component(f.id)} ${f.check}`, `${at(d, f.page)}: ${f.detail}`); });
     held('look ');
   });
@@ -211,7 +225,7 @@ describe('the slides of a deck', () => {
       const houses = [...line.matchAll(/(?<=^Fund houses\. |% and |, )([^,%]+?)(?: runs)? [\d.]+%/g)].map((m) => m[1]!);
       assert.ok(houses.length > 1, `${d.name}: ${line}`);
       const bought = actions.rows.slice(1).map((r) => r.cells[5]!.text).filter((x) => houses.some((h) => x.startsWith(h)));
-      for (const id of ['C-44', 'C-11', 'C-13']) if (bought.length > 0 && /(?:new money (?:placed with|to)|redeploying into) other (?:quality )?houses/i.test(wordsOf(d, id))) gap(`advice ${id}`, `${d.name}: the plan buys ${bought.join(', ')}`);
+      for (const id of ['C-44', 'C-11', 'C-13']) if (bought.length > 0 && saysOtherHouses(wordsOf(d, id))) gap(`advice ${id}`, `${d.name}: the plan buys ${bought.join(', ')}`);
     }
     assert.ok(plans > 0);
     held('advice ');
@@ -222,8 +236,8 @@ describe('the slides of a deck', () => {
       if (!d.ofSlide.includes('C-48')) continue;
       const rows = pagesOf(d, 'C-48').flatMap((p) => p.s.tables.flatMap((t) => t.rows.map((r) => r.cells.map((c) => c.text))));
       const words = wordsOf(d, 'C-48') + rows.flat().join('\n');
-      if (/sovereign: not read/i.test(words)) gap('issuer C-48 sovereign', d.name);
-      if (rows.some((r) => /^REIT or InvIT units$/.test(r[1] ?? ''))) gap('issuer C-48 units', d.name);
+      if (sovereignApart(rows, words)) gap('issuer C-48 sovereign', d.name);
+      if (unitsApart(rows)) gap('issuer C-48 units', d.name);
     }
     held('issuer ');
   });
@@ -234,6 +248,8 @@ const COMPARED = [
   /^portfolio value$/, /^invested$/, /^share of Equity$/, /^share of Debt$/, /^value of Equity$/, /^value of (?:Equity|Debt) \/ Mutual Funds$/, /^value of .* large cap$/, /^weight of /, /^xirr of /, /^3Y return of /,
   /^gain$/, /^highest overlap$/, /^furthest behind its benchmark$/, /^yield to maturity$/, /^largest fund house$/, /^weighted cost$/, /^number of equity funds$/, /^number of mutual funds$/, /^funds in /, /^value of category /, /^share of the equity funds in /,
   /^market cap Large Cap$/, /^largest sector$/, /^largest stock$/, /^ten largest stocks$/, /^largest issuer$/, /^modified duration$/, /^current market cap /, /^post market cap /, /^post sector /, /^post rating /,
+  /^sector (?:it|healthcare|automobile)/, /^stock hdfc bank$/, /^fund house (?:hdfc|360 one)$/, /^behind its benchmark tata /, /^stock positions$/, /^companies$/, /^categories of the equity funds$/, /^issuer bajaj finance$/,
+  /^issuer government of india$/, /^share of Equity of /, /^plan buys 360 one flexicap$/, /^plan sells /, /^a tenth of the equity$/, /^the two largest fund houses$/, /^cost above the ceiling$/, /^value with a known fee$/,
 ];
 
 describe('one figure, one value, over a whole deck', () => {
@@ -393,16 +409,116 @@ describe('the checks themselves: a deck doctored for each', () => {
     assert.equal(wrong(small), 0);
     assert.ok(wrong(doctor(small, 'C-18', /C-18 table/, [['Total', 2, '42.02']])) === 1);
     assert.equal(wrong(doctor(small, 'C-18', /C-18 table/, [['Total', 2, '42.01']])), 0, 'two parts and a total can be 0.015 apart');
-    assert.ok(wrong(doctor(small, 'C-21', /C-21 table/, [['Grand Total', 4, '61.00']])) === 1);
+    assert.ok(wrong(doctor(small, 'C-21', /C-21 table/, [['Grand Total', 4, '61.00']])) >= 1, 'the sum, and each share of it');
     assert.ok(wrong(doctor(family, 'C-10', /C-10 table/, [['Equity', 1, '7.03 (72.20%)']])) >= 2, 'down the column and across the row');
+  });
+
+  /** The first number of a printed figure, one more: no value of this file's own. */
+  const more = (t: string): string => t.replace(/[\d,]*\.?\d+/, (x) => { const n = x.replace(/,/g, ''); return (Number(n) + 1).toFixed(n.includes('.') ? n.length - n.indexOf('.') - 1 : 0); });
+  const cellsOf = (d: Deck, id: string, table: RegExp) => pagesOf(d, id).flatMap((p) => p.s.tables.filter((t) => table.test(t.name)).flatMap((t) => t.rows));
+  /** A copy of a deck with one cell, or one text box, changed by a rule. */
+  const cellBy = (d: Deck, id: string, table: RegExp, row: (r: string[]) => boolean, col: number, to = more): Deck => {
+    const copy = { ...d, inv: structuredClone(d.inv) };
+    const c = cellsOf(copy, id, table).find((r) => row(r.cells.map((x) => x.text)))!.cells[col]!;
+    assert.notEqual(to(c.text), c.text);
+    c.text = to(c.text);
+    return copy;
+  };
+  const textBy = (d: Deck, id: string, name: string, figure: RegExp): Deck => {
+    const copy = { ...d, inv: structuredClone(d.inv) };
+    const x = pagesOf(copy, id)[0]!.s.shapes.find((y) => y.name === name)!;
+    assert.match(x.text, figure);
+    x.text = x.text.replace(figure, (m, lead: string) => lead + more(m.slice(lead.length)));
+    return copy;
+  };
+  const totals = (d: Deck): string => totalFindings(d).wrong.join('\n');
+
+  test('Cost Efficiency: a wrong total and one wrong fee are found', async () => {
+    for (const d of (await ALL()).decks.slice(4)) {
+      const rows = cellsOf(d, 'C-47', /cost\.lines table/);
+      const col = rows[0]!.cells.findIndex((c) => /^Fee/.test(c.text));
+      assert.equal(totals(d), '', d.name);
+      const last = rows.at(-1)!.cells[0]!.text;
+      const big = (t: string): string => t.replace(/[\d,]*\.?\d+/, (x) => String(Number(x.replace(/,/g, '')) * 2)); // the fees are rounded to a rupee: more than their rounding
+      assert.match(totals(cellBy(d, 'C-47', /cost\.lines table/, (r) => r[0] === last, col, big)), /C-47 fee a year/, d.name);
+      assert.match(totals(cellBy(d, 'C-47', /cost\.lines table/, (r) => /[1-9]/.test(r[col]!) && !/^Fee/.test(r[col]!), col, big)), /C-47 fee a year/, d.name);
+    }
+  });
+
+  test('a contradiction seeded for each reader: the plan, the issuers, the stocks, the categories, the allocation, the snapshot, the observations', async () => {
+    const { decks } = await ALL();
+    const [, large, family, plan] = decks.slice(4) as [Deck, Deck, Deck, Deck];
+    const opening = decks[1]!; // the large book as it opens: its observations are others than with every slide ticked
+    const flexi = (r: string[]): boolean => /^360 ONE Flexicap/.test(r[0]!);
+    const seeds: ReadonlyArray<readonly [Deck, string]> = [
+      [cellBy(plan, 'C-27', /C-27 table/, (r) => /^360 ONE Flexicap/.test(r[5]!), 6), 'plan buys 360 one flexicap'],
+      [cellBy(plan, 'C-27', /C-27 table/, (r) => r[4] === 'Exit', 2), 'plan sells 360 one multi asset allocation'],
+      [cellBy(plan, 'C-23', /table/, flexi, cellsOf(plan, 'C-23', /table/)[0]!.cells.length - 1), 'plan buys 360 one flexicap'],
+      [cellBy(large, 'C-48', /debt\.issuers table/, (r) => /^Bajaj/.test(r[0]!), 1), 'largest issuer'],
+      [cellBy(large, 'C-48', /debt\.issuers table/, (r) => /^NTPC/.test(r[0]!), 1), 'issuer ntpc'],
+      [cellBy(large, 'C-15:current', /kpi strip/, () => true, 0), 'stock positions'],
+      [cellBy(family, 'C-18', /kpi strip/, () => true, 4), 'categories of the equity funds'],
+      [cellBy(family, 'C-21', /C-21 table/, (r) => r[0] === 'Equity', 6), 'share of Equity of sample member two'],
+      [textBy(large, 'C-07', 'C-07 text', /(Automobile & Ancillaries )[\d.]+/), 'sector automobile & ancillaries'],
+      [textBy(large, 'C-07', 'C-07 text', /(HDFC Bank )[\d.]+/), 'stock hdfc bank'],
+      [textBy(large, 'C-07', 'C-07 text', /(% and HDFC )[\d.]+/), 'fund house hdfc'],
+      [textBy(large, 'C-07', 'C-07 text', /(Hindustan Unilever by )[\d.]+/), 'behind its benchmark hindustan unilever'],
+      [textBy(opening, 'C-44', 'C-44 text', /(held in debt|against \u20B9)[\d.]+/), 'value of Debt'],
+      [textBy(opening, 'C-44', 'C-44 text', /(down about \u20B9)[\d.]+/), 'a tenth of the equity'],
+      [textBy(opening, 'C-44', 'C-44 text', /(fund houses hold )[\d.]+/), 'the two largest fund houses'],
+      [textBy(opening, 'C-44', 'C-44 text', /(It is also )[\d.]+/), 'issuer bajaj finance'],
+      [textBy(opening, 'C-44', 'C-44 text', /(come down to )[\d,]+/), 'companies'],
+      [textBy(opening, 'C-44', 'C-44 text', /(That is \u20B9)[\d.]+/), 'value of Equity / Direct Equity'],
+      [textBy(large, 'C-44', 'C-44 text', /(It pays )\d+/), 'cost above the ceiling'],
+      [textBy(large, 'C-44', 'C-44 text', /(%, on the \u20B9)[\d.]+/), 'value with a known fee'],
+      [textBy(plan, 'C-44', 'C-44 text', /(funds hold, equity is )[\d.]+/), 'equity with hybrid funds split'],
+      [textBy(plan, 'C-44', 'C-44 text', /(limit for one scheme\. It is )[\d.]+/), 'weight of aditya birla sl large cap'],
+    ];
+    for (const [d, of] of seeds) assert.ok(values(d).includes(of), `${d.name}: ${of}`);
+    // and the totals under them
+    assert.match(totals(cellBy(plan, 'C-27', /C-27 table/, (r) => r[0] === 'Grand Total', 2)), /C-27 being rebalanced/);
+    assert.match(totals(cellBy(plan, 'C-27', /C-27 table/, (r) => r[0] === 'Grand Total', 6)), /C-27 for redeployment/);
+    assert.match(totals(cellBy(plan, 'C-27', /C-27 table/, (r) => r[0] === 'Grand Total', 7)), /C-27 unallocated balance/);
+    assert.match(totals(cellBy(large, 'C-48', /debt\.issuers table/, (r) => /^All issuers/.test(r[0]!), 1)), /C-48 all issuers/);
+    assert.match(totals(cellBy(family, 'C-21', /C-21 table/, (r) => /^Mirae/.test(r[0]!), 6)), /C-21 .*Mirae.* the slide says/);
+  });
+
+  test('a page whose text ends high is found, whatever the height of its box', async () => {
+    const small = (await ALL()).decks[0]!;
+    const looks = (s: Deck['inv']['slides'][number], id: string): string[] => layoutFindings(s, id).map((x) => x.check);
+    const page = pagesOf(small, 'C-44')[0]!.s;
+    assert.deepEqual(looks(page, 'C-44'), []);
+    const one = structuredClone(page); // the observations cut to their first bullet
+    const box = one.shapes.find((x) => x.name === 'C-44 text')!;
+    box.text = box.text.split('\n')[0]!;
+    one.xml = one.xml.replace(/<a:p>.*<\/a:p>/s, (all) => { const at = all.indexOf(box.text.split('. ')[0]!); const from = all.lastIndexOf('<a:p>', at); const to = all.indexOf('</a:p>', at) + 6; const end = all.indexOf('</p:txBody>', at); return all.slice(0, to) + all.slice(end); });
+    assert.equal(one.shapes.filter((x) => x.name === 'C-44 text').length, 1);
+    assert.deepEqual(looks(one, 'C-44'), ['blank']);
+    const low = structuredClone(pagesOf(small, 'C-11')[0]!.s); // 2.8 in left blank under what is there
+    assert.deepEqual(looks(low, 'C-11'), []);
+    const foot = AREA.bottom - 2.8 * 72;
+    for (const x of low.shapes) if (x.layer !== 'layout' && !/^chrome/.test(x.name)) { x.y = Math.min(x.y, foot - 20); x.h = Math.min(x.h, foot - x.y); }
+    assert.ok(looks(low, 'C-11').includes('blank'));
+  });
+
+  test('advice against the plan and an issuer set apart are seen in more than one wording', () => {
+    for (const t of ['We would direct new money to other houses.', 'New money placed with other houses would bring them down.', 'redeploying into other quality houses already held', 'Fresh purchases should go to different fund houses.', 'We would invest the next instalments with other AMCs.']) assert.ok(saysOtherHouses(t), t);
+    for (const t of ['The other seven houses are inside the cap.', 'Two fund houses hold most of the fund money.']) assert.ok(!saysOtherHouses(t), t);
+    const row = (last: string): string[] => ['Government of India', '3%', '15%', last];
+    for (const t of ['sovereign: not read against the limit', 'exempt: government paper', 'not judged']) assert.ok(sovereignApart([row(t)], t), t);
+    for (const t of ['within', 'above']) assert.ok(!sovereignApart([row(t)], t), t);
+    assert.ok(sovereignApart([row('within')], 'Government paper is not counted against the limit.'));
+    for (const r of [['Sample Office Parks REIT', 'REIT or InvIT units'], ['Sample Infra Trust', 'a business trust, not an issuer'], ['Sample Roads InvIT', 'units, left out of the limit']]) assert.ok(unitsApart([r]), r.join(', '));
+    assert.ok(!unitsApart([['Sample Office Parks REIT', '4%', '15%', 'within']]));
   });
 
   test('a slide doctored for each look', async () => {
     const small = (await ALL()).decks[0]!;
     const page = pagesOf(small, 'C-18')[0]!;
-    assert.deepEqual(layoutFindings(page.s, 'C-18'), []);
+    const looks = (s: typeof page.s, id: string): string[] => layoutFindings(s, id).map((x) => x.check).filter((x) => x !== 'blank'); // the blank foot has a test of its own
+    assert.deepEqual(looks(page.s, 'C-18'), []);
     const run = page.s.shapes.find((x) => x.runs.length > 0)!.runs[0]!;
-    const with_ = (f: (s: typeof page.s) => void): string[] => { const s = structuredClone(page.s); f(s); return [...new Set(layoutFindings(s, 'C-18').map((x) => x.check))]; };
+    const with_ = (f: (s: typeof page.s) => void): string[] => { const s = structuredClone(page.s); f(s); return [...new Set(looks(s, 'C-18'))]; };
     const box = (over: object) => ({ ...structuredClone(page.s.shapes.find((x) => x.name === 'chrome footnote')!), name: 'C-18 note', ...over });
     const words = (t: string, size = 10) => ({ text: t, runs: [{ ...run, text: t, size }] });
     assert.deepEqual(with_((s) => { s.shapes.push(box({ x: 30, y: 150, w: 100, h: 40, ...words('A note'), kind: 'picture' })); }), ['picture'], 'inside a table: a picture all the same');
@@ -414,6 +530,7 @@ describe('the checks themselves: a deck doctored for each', () => {
     assert.deepEqual(with_((s) => { const c = s.tables.find((t) => / table$/.test(t.name))!.rows[1]!.cells[0]!; const r = c.runs[0]!; c.runs = [{ ...r, text: 'Large Cap' }, { ...r, text: 'Equity' }]; c.text = 'Large CapEquity'; }), ['joined']);
     assert.deepEqual(with_((s) => { s.shapes.push(box({ x: 20, y: 440, w: 100, h: 14, text: '', runs: [], name: 'C-18 chart bar' })); }), ['drawn']);
     assert.deepEqual(with_((s) => { s.charts[0]!.embedding = null; }), ['picture']);
+    assert.deepEqual(with_((s) => { s.shapes.push(box({ x: 20, y: 440, w: 200, h: 14, ...words('\u20B9 60.00 L of 1 Cr') })); }), ['units'], 'lakh written "L"');
     assert.ok(ARTWORK.has('C-04') && layoutFindings(page.s, 'C-04').length === 0);
   });
 });
