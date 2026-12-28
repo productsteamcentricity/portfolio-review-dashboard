@@ -23,7 +23,7 @@ by less than the screen shows, and the plan read "More is being invested than is
 | Funds chosen | "+ fund" | each fund with its amount and share as before, "+ Add another fund", "Unallocated ..." while something is left |
 | Allocating what is left | typed by hand | "Allocate the remaining 0.63 Crore" beside each fund: the only fund takes 100.00%, a fund beside others what is left, to the paisa |
 | A new Exit or Partial Rebalance, or a row changed to one | focus on the action select | focus on "Choose fund" |
-| The picker of such a row | the fund list | first "Already held by this client", by name and with the value now, also a holding the fund list does not have; then "Fund list". The search reads both |
+| The picker of such a row | the fund list | first "Already held by this client", by name and with the value now, also a holding the fund list does not have; then "Fund list". The search reads both, and finds a held fund by the base file's name for it and by the fund list's, which is shown where the two differ |
 | A separate Top-Up or New Addition | no link | "Fund this from the exit of X?" and "Yes, link them" where an Exit of the same client has no fund and releases at least that amount |
 | The totals (Unallocated Balance, the tick) | below the plan table | above it |
 
@@ -42,14 +42,23 @@ proposed funds.
    Rebalancing mode refuses it.
 2. A fund picked starts at 0.00, as before: no figure is assumed. One click gives it all that is left.
 3. The picker leaves out, from the funds held, the fund being exited, a fund another row redeems (the engine takes no money into it),
-   and a holding with no value or one below zero.
+   and a holding with no value, or one of zero or below.
 4. The link is offered beside the separate row, never made by itself; at most three exits, one of the same amount first. It is not
    offered for a Partial Rebalance, for a row of several clients, for an amount above the release, or for a row the engine refuses.
-5. Linking: two amounts that read the same on the screen are the same money, so the fund takes 100.00% of the release. The separate
+5. Linking: two amounts that read the same on the screen are the same money, so the fund takes 100.00% of the release. Where that
+   moves the amount, one line under the exit says so with the exact rupees ("Amount set to the full release, ₹12,34,567.") until the row changes. The separate
    row's rationale is kept after the exit's, under its own fund's name. The audit has two entries, a row removed and a row changed, as by hand.
 6. Focus moves when the action select changes. A keyboard user who steps through the closed select with the arrow keys is taken to
    "Choose fund" at the first redeeming action; opening the list first (Alt and the down arrow) avoids it.
 7. The totals stand above the plan table; the current dashboard has them below.
+8. The amount released by a row stays in view while another row of the plan is refused (a New Addition starts so, at 0.00): it is the
+   row's own money. The plan's own figures stay hidden until every row is accepted.
+
+## Follow-ups, not done here
+
+- An undo for a link (removing the fund afterwards leaves the moved rationale with the exit).
+- Focus on the amount first, not on "Choose fund", when a row changed to a Partial Rebalance releases nothing yet.
+- The link offer for a second separate row of the same exit.
 
 ## Tests
 

@@ -346,7 +346,7 @@ try {
   await page.press('Enter');
   await arrow('ArrowDown', 2); // a fund of the same client (another client's gets no offer)
   await page.press('Tab');
-  await type(released);
+  await type(`${released}1`); // reads the same as the release, but is not it
   await page.press('Enter');
   await sleep(300);
   const tu = await lastKey();
@@ -356,6 +356,12 @@ try {
   await page.press('Enter');
   await sleep(300);
   check((await tx(`ws-row-${ex}-d0-name`)) === tuName && (await vx(`ws-row-${ex}-d0-pct`)) === '100.00' && !(await rowKeys()).includes(`ws-row-${tu}`) && (await act()) === `ws-row-${ex}-d0-amount`, 'linked in one click: the Top-Up is the exit\'s proposed fund, its row is gone, focus on the amount', await rowKeys());
+  check(/^Amount set to the full release, \u20b9[\d,.]+\.$/.test((await tx(`ws-row-${ex}-linked`)) ?? ''), `the amount moved to the release, and the screen says so: "${await tx(`ws-row-${ex}-linked`)}"`);
+  await page.press('Tab'); // to the share, its text selected
+  await type('50');
+  await page.press('Tab');
+  await sleep(300);
+  check((await vx(`ws-row-${ex}-d0-pct`)) === '50.00' && (await tx(`ws-row-${ex}-linked`)) === null, 'the line goes when the amount is changed', await tx(`ws-row-${ex}-linked`));
 
   s = await state();
   check(s.styled === 0, 'no inline style in the section', s.styled);

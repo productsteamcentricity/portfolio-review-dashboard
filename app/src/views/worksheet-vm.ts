@@ -145,6 +145,14 @@ export const releasedText = (amount: string, unit: DisplayUnit): string => `${am
 export const restLabel = (amount: string, unit: DisplayUnit): string => `Allocate the remaining ${amount} ${unitName(unit)}`;
 /** W-276: the offer beside a separate Top-Up or New Addition (nothing is linked until the button is pressed). */
 export const linkQuestion = (name: string): string => `Fund this from the exit of ${name}?`;
+/** W-276: under the exit after a link that moved the amount: the two read the same in the display unit, so the exact rupees are given. */
+export const linkMovedText = (release: Paise): string => {
+  const p = BigInt(release);
+  const rest = p % 100n;
+  return `Amount set to the full release, \u20b9${group((p / 100n).toString())}${rest === 0n ? '' : `.${rest.toString().padStart(2, '0')}`}.`;
+};
+/** W-276: beside a fund held under another name in the base file than in the fund list. */
+export const listedAs = (names: readonly string[]): string => `in the fund list as ${names.join(', ')}`;
 /** D100 L2 and its singular. */
 export const l2 = (n: number): string => (n === 1 ? '1 fund matches.' : `${n} funds match.`);
 /** D100 L1 and its singular. */
@@ -546,6 +554,13 @@ export function withLinkedRow(exit: ScenarioRow, row: ScenarioRow, byId: Readonl
   return { ...rest, destinations: [...exit.destinations, { fund, share }], rationale: [exit.rationale, own].filter((x) => x.trim() !== '').join(' ') };
 }
 
+/** What the screen says when the link moved the amount to the whole release (the two only read the same), else null. */
+export function linkMoved(exit: ScenarioRow, row: ScenarioRow, byId: ReadonlyMap<HoldingId, Holding>, unit: DisplayUnit): string | null {
+  const amount = rowAmount(row, rowBase(row, byId));
+  const release = rowBase(exit, byId);
+  return linkShare(amount, release, unit)?.basis === 'pct' && amount !== release ? linkMovedText(release) : null;
+}
+
 // ---------- the fund picker (W-139 item 3; D96, D100, TC-18 C2 to C5) ----------
 
 /** W-276: a fund the clients of a redeemed row hold already, offered before the fund list. */
@@ -554,7 +569,7 @@ export type HeldPick = { name: string; meta: string; choice: FundChoice; holding
 /**
  * W-276: the funds the row's own clients hold, by name, for its picker: every holding of the review the money can go into, also one
  * the fund list does not have. Not offered: the fund the money leaves, a fund another row redeems (the engine takes no money into it),
- * and a holding with no market value or one below zero.
+ * and a holding with no market value, or one of zero or below.
  */
 export function heldPicks(row: ScenarioRow, plan: ScenarioPlan, entries: readonly FundEntry[], byId: ReadonlyMap<HoldingId, Holding>, unit: DisplayUnit): HeldPick[] {
   if (row.action !== 'Exit' && row.action !== 'Partial Rebalance') return [];
@@ -562,8 +577,9 @@ export function heldPicks(row: ScenarioRow, plan: ScenarioPlan, entries: readonl
   const redeemed = new Set(plan.rows.flatMap((r) => (r.action === 'Exit' || r.action === 'Partial Rebalance' ? r.holdingIds : [])));
   return entries.flatMap((e): HeldPick[] => {
     if (e.own || row.holdingIds.some((id) => e.holdingIds.includes(id))) return [];
-    const own = e.clients.filter((c) => funders.has(c.client));
-    if (own.length === 0 || own.some((c) => c.holdingIds.some((id) => redeemed.has(id)))) return [];
+    const theirs = e.clients.filter((c) => funders.has(c.client));
+    const own = theirs.filter((c) => c.paise > 0);
+    if (own.length === 0 || theirs.some((c) => c.holdingIds.some((id) => redeemed.has(id)))) return [];
     const now = moneyText(own.reduce((sum, c) => sum + c.paise, 0), unit);
     const who = own.length < funders.size ? ` by ${own.map((c) => c.label).join(', ')}` : '';
     return [{ name: e.name, meta: `${e.group} · held${who}: ${now} ${unitName(unit)} now`, choice: { kind: 'held', holdingIds: [...e.holdingIds] }, holdingIds: e.holdingIds }];
@@ -654,11 +670,18 @@ function resultMeta(e: FundListEntry, ctx: PickContext, byId: ReadonlyMap<Holdin
  */
 export function pickerVM(list: readonly FundListEntry[] | null, query: string, ctx: PickContext, client: string | null = null, heldFunds: readonly HeldPick[] = []): PickerVM {
   const entries = list ?? [];
-  // W-276: a fund offered as held is not offered a second time from the list
+  // W-276: a fund offered as held is not offered a second time from the list, so it is found by the base file's name for it and
+  // by the list's, which is shown where the two differ
   const heldIds = new Set(heldFunds.flatMap((x) => x.holdingIds));
   const hits = filterFundList(entries, query).filter((i) => !entries[i]!.heldHoldingIds.some((id) => heldIds.has(id)));
   const words = query.toLowerCase().split(/\s+/).filter((w) => w !== '');
-  const held = heldFunds.flatMap((x, i): PickResult[] => (words.every((w) => x.name.toLowerCase().includes(w)) ? [{ i, name: x.name, meta: x.meta, choice: x.choice }] : []));
+  const squash = (t: string): string => t.toLowerCase().replace(/\s+/g, '');
+  const heldEntries = heldFunds.length === 0 ? [] : entries.filter((e) => e.heldHoldingIds.some((id) => heldIds.has(id)));
+  const held = heldFunds.flatMap((x, i): PickResult[] => {
+    const listed = heldEntries.filter((e) => e.heldHoldingIds.some((id) => x.holdingIds.includes(id))).map((e) => plainText(e.choice.name)).filter((n) => squash(n) !== squash(x.name));
+    if (![x.name, ...listed].some((n) => words.every((w) => n.toLowerCase().includes(w)))) return [];
+    return [{ i, name: x.name, meta: listed.length > 0 ? `${x.meta} · ${listedAs(listed)}` : x.meta, choice: x.choice }];
+  });
   const byId = new Map(ctx.holdings.map((h) => [h.id, h] as const));
   const results = hits.slice(0, PICK_MAX).map((i): PickResult => {
     const e = entries[i]!;
@@ -667,7 +690,7 @@ export function pickerVM(list: readonly FundListEntry[] | null, query: string, c
   const text = query.replace(/\s+/g, ' ').replace(/^ | $/g, '');
   const squashed = text.toLowerCase().replace(/\s+/g, '');
   let typed: PickerVM['typed'] = null;
-  if (text !== '' && !namesOf(entries).squashed.includes(squashed) && !heldFunds.some((x) => x.name.toLowerCase().replace(/\s+/g, '') === squashed)) {
+  if (text !== '' && !namesOf(entries).squashed.includes(squashed) && !heldFunds.some((x) => squash(x.name) === squashed)) {
     const t = typedChoice(text, entries);
     if (t) typed = { text, choice: t.kind === 'listed' ? heldChoice(t.entry) : t.choice };
   }
@@ -924,9 +947,11 @@ export function worksheetVM(s: AppState, read: WsRead): WorksheetVM {
       const left = release - amounts.reduce((sum, x) => sum + x, 0);
       const applied = outcome?.kind === 'applied';
       if (applied && left > 0) unallocated = unallocatedRowLine(moneyText(left, unit), unit);
+      // the row's own money: it stands while another row is refused, and only this row's refusal hides it
+      const known = outcome !== null && refusal === null;
       reinvest = {
-        released: applied && release > 0 ? releasedText(moneyText(release, unit), unit) : null,
-        empty: dests.length > 0 ? null : applied && release === 0 ? WS.nothingReleased : plan.keepUnallocatedAsCash ? WS.emptyCash : WS.emptyOpen,
+        released: known && release > 0 ? releasedText(moneyText(release, unit), unit) : null,
+        empty: dests.length > 0 ? null : known && release === 0 ? WS.nothingReleased : plan.keepUnallocatedAsCash ? WS.emptyCash : WS.emptyOpen,
         rest: applied && left > 0 && dests.length > 0 ? restLabel(moneyText(left, unit), unit) : null,
       };
     }

@@ -30,7 +30,7 @@ import { afterPlanScreenVM } from '../../../app/src/views/rebalancing-after-scre
 import { c27Rows } from '../../../app/src/exports/pptx/components/C-27-rebalancing.ts';
 import { rebalancingRows } from '../../../app/src/exports/xlsx/sheets/rebalancing.ts';
 import {
-  addRowInput, fundEntries, heldPicks, newAdditionInput, pickerVM, rowAmount, rowBase, withDestinationAdded, withDestinationRest, withLinkedRow,
+  addRowInput, fundEntries, heldPicks, linkMovedText, newAdditionInput, linkMoved, pickerVM, rowAmount, rowBase, withDestinationAdded, withDestinationRest, withLinkedRow,
   worksheetVM, WS, type WorksheetVM,
 } from '../../../app/src/views/worksheet-vm.ts';
 
@@ -117,6 +117,15 @@ describe('W-276 the place "Reinvest in" under a redeemed row (view-model)', () =
     assert.deepEqual(vmOf([topUp(['h3'], 'cl_a', CR), addition(ECHO, 'cl_a', CR)]).rows.map((r) => r.reinvest), [null, null]);
   });
 
+  test('the released amount stands while ANOTHER row of the plan is refused; the plan\'s own figures do not', () => {
+    // a New Addition starts at 0.00, which the engine refuses; the exit of Charlie still releases 2.00
+    const vm = vmOf([exit(['h4'], 'cl_b'), addition(ECHO, 'cl_b', 0)]);
+    assert.deepEqual([vm.refused, vm.rows[0]!.refusal], [true, null]);
+    says(vm, ['2.00 Crore released', 'Not allocated yet', null, null]);
+    says(vmOf([exit(['h4'], 'cl_b', { fund: ECHO, share: pct(6000) }), addition(ECHO, 'cl_b', 0)]), ['2.00 Crore released', null, null, null]);
+    catches('the amount hidden by the other row', () => says(vm, [null, 'Not allocated yet', null, null]));
+  });
+
   test('"Allocate the remaining": the only fund takes 100%; beside others what is left, to the paisa; never more than the release', () => {
     const rest = (r: ScenarioRowInput, j: number) => {
       const row = planOf([r]).rows[0]!;
@@ -178,6 +187,37 @@ describe('W-276 the picker under a redeemed row: the funds held first, then the 
     assert.deepEqual(pickerVM(LIST, 'delta house note', ctx).typed?.choice, { kind: 'typed', name: 'delta house note' }, 'without the held funds only the typed name was offered');
     assert.deepEqual(pickerVM(LIST, '', ctx).held, [], 'a New Addition has no held group');
     catches('a held fund listed twice', () => assert.equal(pickerVM(LIST, '', ctx).results.some((x) => x.name === 'Alpha Flexi Cap Fund'), false));
+  });
+});
+
+describe('W-276 the picker: what a held fund is called, and what is not held', () => {
+  // the base file writes the fund out; the matcher resolved it to the list's own name
+  const FILE = 'Golf Focused Fund - Regular Plan - Growth';
+  const LISTED = 'Golf Focused Fund-Reg(G)';
+  const golf = mk('h6', FILE, A, 1);
+  const book = [...FAMILY, { ...golf, instrument: { ...golf.instrument!, vendorKey: LISTED, nameKey: LISTED.toLowerCase() } } as Holding];
+  const list = worksheetFundList({ MF: { ...PERF.MF, [LISTED]: { type: 'Equity', sheet: 'Focused Fund' } } } as never, {} as never, book);
+  const p = planOf([exit(['h3'], 'cl_a')]);
+  const heldOf = (holdings: Holding[]) => heldPicks(p.rows[0]!, p, fundEntries(holdings, CLIENTS), new Map(holdings.map((x) => [x.id, x] as const)), 'crore');
+  const find = (text: string) => pickerVM(list, text, { holdings: book, clients: CLIENTS }, null, heldOf(book));
+
+  test('a holding named otherwise than its list entry is found by both names, once, and says its list name', () => {
+    assert.deepEqual(list.find((e) => e.choice.name === LISTED)!.heldHoldingIds, ['h6'], 'the example is one: the list marks it as held');
+    for (const text of [FILE, LISTED, LISTED.toLowerCase(), 'golf focused fund-reg', 'golf regular plan', 'golf']) {
+      const vm = find(text);
+      assert.deepEqual([vm.held.map((x) => [x.name, x.choice]), vm.results, vm.status], [[[FILE, held('h6')]], [], '1 fund matches.'], text);
+    }
+    assert.equal(find('golf').held[0]!.meta, `Equity · Mutual Funds · held: 1.00 Crore now · in the fund list as ${LISTED}`);
+    assert.deepEqual([find(FILE).typed, find(LISTED).typed], [null, null], 'neither name is offered as a typed one');
+    assert.deepEqual([find('').held.length, find('').results.some((x) => x.name === LISTED)], [3, false], 'listed once');
+    assert.equal(find('golf midcap').held.length, 0, 'the words must all stand in one name');
+    assert.ok(!find('alpha').held[0]!.meta.includes('fund list'), 'the same name is not said twice');
+  });
+
+  test('a holding of zero, with no value or below zero is not offered as held', () => {
+    const none = (cmv: Holding['cmv']) => heldOf([...FAMILY, { ...golf, cmv }]).map((x) => x.name);
+    assert.ok(none(present(1, 'cr', P)).includes(FILE));
+    for (const cmv of [present(0, 'cr', P), present(-1, 'cr', P), { kind: 'missing', reason: 'blank' } as never]) assert.deepEqual(none(cmv), ['Alpha Flexi Cap Fund', 'Delta House Note'], JSON.stringify(cmv));
   });
 });
 
@@ -260,6 +300,17 @@ describe('W-276 the offer to link a separate Top-Up or New Addition to an exit',
     assert.deepEqual(offers(rows), Q);
     const o = outcomeOf([link(rows)]);
     assert.deepEqual([o.totals.unallocated, o.totals.released, o.totals.deployed], [0, 3 * CR, 3 * CR]);
+  });
+
+  test('a link that moves the amount says so, with the exact rupees; one that keeps it says nothing', () => {
+    const moved = (paise: number, from = 'h3') => { const p = planOf([exit([from], 'cl_a'), topUp(['h1'], 'cl_a', paise)]); return linkMoved(p.rows[0]!, p.rows[1]!, byId, 'crore'); };
+    // 3.00 Crore = 3,00,00,000 rupees
+    assert.equal(moved(3 * CR + 4_000_000), 'Amount set to the full release, \u20b93,00,00,000.');
+    assert.equal(moved(3 * CR - 4_000_000), 'Amount set to the full release, \u20b93,00,00,000.');
+    assert.equal(linkMovedText(123_456_705), 'Amount set to the full release, \u20b912,34,567.05.', 'paise only where there are some');
+    assert.equal(moved(3 * CR), null, 'the same amount');
+    assert.equal(moved(CR), null, 'a smaller amount is kept to the paisa');
+    catches('a silent move', () => assert.equal(moved(3 * CR + 4_000_000), null));
   });
 });
 
@@ -375,6 +426,16 @@ describe('W-276 on screen (Node render)', () => {
     calls.length = 0;
     (at('ws-row-1-d0-rest')!.props.onClick as () => void)();
     assert.deepEqual(calls, ['onDestRest:row:1,0']);
+  });
+
+  test('after a link that moved the amount: one line under that exit, read out with the amount', async () => {
+    const text = linkMovedText(2 * CR);
+    const rows = [exit(['h4'], 'cl_b', { fund: held('h2'), share: pct(10000) }), exit(['h3'], 'cl_a', { fund: held('h1'), share: pct(10000) })];
+    const { r, at } = await draw(rows, { ...NO_UI, linked: { serial: 1, rowId: 'row:1', text } });
+    assert.equal(r.byId.get('ws-row-1-linked'), text);
+    assert.ok(String(at('ws-row-1-d0-amount')!.props['aria-describedby']).split(' ').includes('ws-row-1-linked'));
+    assert.equal(at('ws-row-2-linked'), undefined);
+    assert.equal((await draw(rows)).at('ws-row-1-linked'), undefined);
   });
 
   test('the picker: the held funds under their heading, then the fund list under its own', async () => {

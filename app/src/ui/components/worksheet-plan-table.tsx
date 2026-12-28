@@ -36,6 +36,8 @@ export type WsUi = {
   open: HeldAction | null; fundKey: string | null; errors: Readonly<Record<string, { text: string; message: string }>>;
   /** W-139: the open fund picker ('new' for the New Addition box, else the row id of "+ fund"), or none. */
   picker?: PickerUi | null;
+  /** W-276: what a link did to the amount, under the exit it linked to, until that row changes (`serial`: the review it belongs to). */
+  linked?: { serial: number; rowId: string; text: string } | null;
 };
 /** W-139: what the picker and the proposed funds need from the view-model. */
 export type WsPick = { list: readonly FundListEntry[] | null; ctx: PickContext; unit: DisplayUnit; clients: { value: string; label: string }[]; /** W-276: the held funds and the plan, for the funds offered first under a redeemed row. */ entries: readonly FundEntry[]; plan: ScenarioPlan };
@@ -102,6 +104,7 @@ function DestRows({ r, base, refusalId, ui, fns, pick }: { r: RowVM; base: strin
             </table>
           )
           : null}
+        {dests.length > 0 && ui.linked?.rowId === r.rowId ? <p class="ws-of" id={`${base}-linked`}>{ui.linked.text}</p> : null}
         <button type="button" class={dests.length === 0 ? 'btn btn-primary' : 'btn btn-small'} id={`${base}-add-dest`} aria-expanded={open ? 'true' : 'false'}
           aria-describedby={ids(`${base}-reinvest-head`, r.reinvest?.empty && `${base}-empty`, `${base}-n`, `${base}-name`)}
           onClick={() => fns.onPickOpen(r.rowId)}>{dests.length === 0 ? WS.chooseFund : WS.addDest}</button>
@@ -137,7 +140,7 @@ function DestRow({ r, d, rowBase, base, refusalId, ui, fns, unit }: { r: RowVM; 
         <div class="field">
           <label for={`${base}-amount`}>{destAmountLabel(unit)}</label>
           <input type="text" inputMode="decimal" class="ws-num" id={`${base}-amount`} value={amountErr?.text ?? d.cell.amount}
-            aria-invalid={amountErr ? 'true' : undefined} aria-describedby={ids(`${base}-name`, row, amountErr && `${base}-amount-msg`, refusalId)}
+            aria-invalid={amountErr ? 'true' : undefined} aria-describedby={ids(`${base}-name`, row, d.j === 0 && ui.linked?.rowId === r.rowId && `${rowBase}-linked`, amountErr && `${base}-amount-msg`, refusalId)}
             onChange={(ev) => fns.onDestAmount(r.rowId, d.j, (ev.currentTarget as HTMLInputElement).value)} />
           <FieldMessage id={`${base}-amount-msg`} message={amountErr?.message ?? null} />
         </div>

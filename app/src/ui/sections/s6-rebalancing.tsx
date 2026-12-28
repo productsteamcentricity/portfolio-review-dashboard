@@ -17,7 +17,7 @@ import type { HeldAction, WorksheetVM } from '../../views/worksheet-vm.ts';
 import {
   addRowInput, changeAction, commitField, withoutRowErrors, entryOfRow, parseAmount, parsePercent, slugOf, withClient, withQuantity, withRationale, worksheetVM, WS,
   newAdditionInput, withDestinationAdded, withDestinationShare, withNewAdditionClient, withoutDestination,
-  rowAmount, rowBase, withDestinationRest, withLinkedRow,
+  rowAmount, rowBase, withDestinationRest, linkMoved, withLinkedRow,
 } from '../../views/worksheet-vm.ts';
 import { unitName } from '../../views/format.ts';
 import { Group } from '../components/group.tsx';
@@ -113,7 +113,7 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
   // V-142a F1: a change of the row's other field, its action or its client clears the row's refused texts and messages
   const clearRow = (rowId: string) => {
     const r = rowVM(rowId);
-    if (r) setUi((u) => ({ ...u, errors: withoutRowErrors(u.errors, r.key) }));
+    if (r) setUi((u) => ({ ...u, errors: withoutRowErrors(u.errors, r.key), linked: u.linked?.rowId === rowId ? null : u.linked }));
   };
   // A typed field: the shown text typed back changes nothing; text that is not a number keeps the stored value, with its message.
   const commit = (rowId: string, field: 'amount' | 'pct', text: string) => {
@@ -283,6 +283,9 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
       if (!linked) return;
       clearRow(rowId);
       clearRow(exitRowId);
+      // the amount moved, though it reads the same: say so under the exit (read out with the amount, which takes focus)
+      const moved = linkMoved(exit, row, holdingsById(), vm.unit);
+      if (moved !== null) setUi((u) => ({ ...u, linked: { serial: state.reviewSerial, rowId: exitRowId, text: moved } }));
       setView((v) => afterAction(v, 'Exit'));
       focusNext.current = `ws-row-${r.key}-d0-amount`;
       // two entries in the audit, as by hand: the separate row removed, then the exit with its proposed fund
@@ -301,5 +304,5 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
   const after = state.review && state.scenario.plan.rows.length > 0
     ? afterPlanScreenVM(state.afterPlan ?? null, state.review, { mfAsOn: mfMonitorAsOn(state.monitors), ...planOverlapChoice(state.scopeKey, state.overlap) })
     : null;
-  return <Worksheet vm={vm} ui={ui} fns={fns} after={after} ai={<S6AiAnalyst store={store} state={state} />} view={view} />;
+  return <Worksheet vm={vm} ui={ui.linked && ui.linked.serial !== state.reviewSerial ? { ...ui, linked: null } : ui} fns={fns} after={after} ai={<S6AiAnalyst store={store} state={state} />} view={view} />;
 }
