@@ -286,7 +286,7 @@ export const C13_ID = 'C-13';
 export const C13_TITLE = 'Observations';
 /** Bullets a slide at most (rule bank §4 item 5: 6 to 8 a slide; the ticket's 8). */
 export const C13_PER_SLIDE = 8;
-export const C13_LAYOUT = { x: 13, w: 934, bulletIndent: 10, dqLineHeight: 9.6, bulletGap: 3, groupGap: 10, textBoxBudget: 10 } as const;
+export const C13_LAYOUT = { x: 13, w: 934, bulletIndent: 10, bulletGap: 3, groupGap: 10, textBoxBudget: 10 } as const;
 /** CR-0049: the pages are made at body (9 pt); then the text of each page grows to at most this size and the room left stands between
  * its headings, up to `gapMax` points, so that a page uses its height. A heading is `heading` points larger than the text under it. */
 export const C13_FIT = { max: 12, gapMax: 40, heading: 2 } as const;
@@ -430,8 +430,10 @@ function planC13(source: ObservationsVM, opts: C13Options) {
   const dqSize = typeSize('footnote');
   // W-66b B2: each bullet carries its card's data quality and status notes under it, as section 3 prints them.
   // W-119a: a later piece of a long finding prints without the bullet mark and without the data-quality line (measured as printed).
+  // CR-0049: the quality line prints at its own size; above the paging size it keeps the room of a line of the text, so the box holds its text at any size.
+  const qualityAt = (z: number): number => (z > size ? z : dqSize);
   const bulletH = (e: Entry, z: number = size): number => (e.first
-    ? measure.lines(`${BULLET} ${e.text}`, z, false, textW) * z * FIT.leading + (e.quality === '' ? 0 : measure.lines(e.quality, dqSize, false, textW) * L.dqLineHeight)
+    ? measure.lines(`${BULLET} ${e.text}`, z, false, textW) * z * FIT.leading + (e.quality === '' ? 0 : measure.lines(e.quality, qualityAt(z), false, textW) * qualityAt(z) * FIT.leading)
     : measure.lines(e.text, z, false, textW) * z * FIT.leading) + L.bulletGap;
   const heightOf = (es: readonly Entry[]): number => es.reduce((y, e, i) => y + (i === 0 ? FLOW_LAYOUT.labelH : e.driver !== es[i - 1]!.driver ? L.groupGap + FLOW_LAYOUT.labelH : 0) + bulletH(e), 0);
   const fitsPage = (es: readonly Entry[]): boolean => top + heightOf(es) <= FLOW_LAYOUT.bottom - reserveOf(es) + 1e-9;
