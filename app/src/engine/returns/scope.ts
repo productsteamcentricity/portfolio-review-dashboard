@@ -255,6 +255,8 @@ export type ScopeReturnsOptions = {
   indexFunds?: ReadonlySet<HoldingId>;
   /** CR-0036: the review's holding flow index, for a line of several holdings (built here when not given). */
   flows?: HoldingFlowIndex;
+  /** CR-0056: the day an XIRR computed from the base file's rows runs to (rowsOnOf); used when there is no IRR file. */
+  rowsOn?: number | null;
   /** No rule is defined yet (D13): without one every scope counts as reconciled. */
   reconcile?: ReconcileRule;
   /** False: the pooled XIRRs without the 90% cover rule, for a test of the pooling alone. No screen or file passes it. */
@@ -278,7 +280,7 @@ export function computeScopeReturns(scope: Scope, irr: IrrFileImport | null, hol
       scope: key, fund: xirrGap(gap), bench: xirrGap(irr ? 'no-benchmark' : 'no-irr-file'), tree: [],
       reconciliation: { reconciled: true, reasons: [], irrOnlyClients: [], redeemed: [], invalidBenchmark: [], holdingsWithoutFlows: [], refusedJoins: [], notMatched: [] },
       unassigned: null,
-      contributions: computeContributions(inScope.map((h) => contributionInput(h, asLoadedReturns(h), opts)), [h0(holdings)].filter(Boolean) as string[]),
+      contributions: computeContributions(inScope.map((h) => contributionInput(h, asLoadedReturns(h), opts)), [h0(holdings)].filter(Boolean) as string[], undefined, opts.rowsOn ?? null),
     };
   }
 
@@ -495,6 +497,7 @@ function contributionInput(h: Holding, r: { xirr: Value<number>; bmXirr: Value<n
   return {
     holdingId: h.id, lineKey: normaliseLabel(h.instrumentName), label: h.instrumentName, cmvCr: h.cmv, xirrPct: r.xirr, bmXirrPct: r.bmXirr,
     ...(!fromFlows && h.contributionRate ? { ratePct: h.contributionRate } : {}),
+    ...(fromFlows ? {} : { rows: h.folioLines ?? [h], ...(h.fromRows ? { fromRows: true } : {}) }), // CR-0056
     excess: opts.excess?.get(h.id) ?? null, parked: isParked(h.categoryLabel, h.instrumentName),
     indexFund: isIndexHolding(h) || !!opts.indexFunds?.has(h.id),
     ...(isIndexHolding(h) && isTrackerFundOfFunds(h.categoryLabel, h.instrumentName) ? { indexFof: true } : {}), // CR-0044

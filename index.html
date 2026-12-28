@@ -2302,6 +2302,20 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
   /* ===========================================================================
      PARSE base-file rows (array of arrays, first row = header)
      =========================================================================== */
+  /* CR-0056 (KI-005 in part): the base file's sheet as rows of cells. An XIRR or BMXIRR cell with a percent format holds a fraction
+     (12.5% is stored as 0.125), so it is given to parseBaseRows as the percent number it shows; a plain number is left as it is.
+     The workbook must be read with cellNF, which keeps each cell's format. The new reader's rule (app/src/ingest/workbook.ts isPercentFormat). */
+  function baseAoa(X,sh){
+    var aoa=X.utils.sheet_to_json(sh,{header:1,raw:true}); if(!sh||!sh["!ref"]) return aoa;
+    var s0=X.utils.decode_range(sh["!ref"]).s, hi=-1;
+    for(var i=0;i<Math.min(aoa.length,5)&&hi<0;i++){ var j=(aoa[i]||[]).map(function(x){ return String(x||"").toLowerCase(); }).join("|"); if(j.indexOf("instrument")>=0&&j.indexOf("client")>=0) hi=i; }
+    if(hi<0) hi=0;
+    var pct=function(f){ return typeof f==="string" && f.replace(/"[^"]*"/g,"").replace(/\\./g,"").replace(/\[[^\]]*\]/g,"").replace(/_./g,"").replace(/\*./g,"").indexOf("%")>=0; };
+    (aoa[hi]||[]).forEach(function(h,c){ if(ws(h).toLowerCase().indexOf("xirr")<0) return;
+      for(var r=hi+1;r<aoa.length;r++){ var cell=sh[X.utils.encode_cell({r:s0.r+r,c:s0.c+c})];
+        if(aoa[r]&&cell&&cell.t==="n"&&typeof aoa[r][c]==="number"&&pct(cell.z)) aoa[r][c]=Number((aoa[r][c]*100).toPrecision(15)); } });
+    return aoa;
+  }
   function parseBaseRows(aoa){
     // locate header row
     var hi=0;
@@ -2421,7 +2435,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     rows.forEach(function(h){
       var k=_mergeKey(h);
       if(!_seen[k]){
-        h._mem=[{pd:h._pd, pds:h.purchaseDate, days:h.days, units:h.units, x:h.xirrFrac, b:h.bmxirrFrac, c:h.cmvCr}];   /* KI-140, KI-141: each folio's own figures */
+        h._mem=[{pd:h._pd, pds:h.purchaseDate, days:h.days, units:h.units, x:h.xirrFrac, b:h.bmxirrFrac, c:h.cmvCr, inv:h.invCr, gl:h.glCr, invR:h.invR, mvR:h.mvR, glR:h.glR, folio:h.folio}];   /* KI-140, KI-141: each folio's own figures */
         _seen[k]=h; _merged.push(h);
       } else {
         var m=_seen[k];
@@ -2432,7 +2446,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
         if(m.invCr==null) m.invR=null; else if(h.invR!=null) m.invR=(m.invR||0)+(h.invR||0);
         if(h.mvR!=null)  m.mvR=(m.mvR||0)+(h.mvR||0);
         if(h.glR!=null)  m.glR=(m.glR||0)+(h.glR||0);
-        m._mem.push({pd:h._pd, pds:h.purchaseDate, days:h.days, units:h.units, x:h.xirrFrac, b:h.bmxirrFrac, c:h.cmvCr});   /* units, date and days: set below (KI-140, KI-141) */
+        m._mem.push({pd:h._pd, pds:h.purchaseDate, days:h.days, units:h.units, x:h.xirrFrac, b:h.bmxirrFrac, c:h.cmvCr, inv:h.invCr, gl:h.glCr, invR:h.invR, mvR:h.mvR, glR:h.glR, folio:h.folio});   /* units, date and days: set below (KI-140, KI-141) */
         m.allocFrac=null;  // stale; will be recomputed
         if(h.folio) m.folio=m.folio?(m.folio+"/"+h.folio):h.folio;
       }
@@ -2447,7 +2461,8 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       var M=h._mem; delete h._mem; delete h._pd;
       if(!M||M.length<2) return;
       var _rx=_folioRate(M,'x'), _rb=_folioRate(M,'b');
-      h.xirrFrac=_rx.v; h.bmxirrFrac=_rb.v; if(_rx.gap) h.contribRate=_rx.rate; if(_rx.gap||_rb.gap){ h.folioGap=true; h.folioRates=M.map(function(x){ return {x:x.x,b:x.b}; }); }   /* each folio's own figures, for the AI Analyst's test of every folio (aiaSigPerf); never averaged */
+      h.xirrFrac=_rx.v; h.bmxirrFrac=_rb.v; if(_rx.gap) h.contribRate=_rx.rate; if(_rx.gap||_rb.gap){ h.folioGap=true; h.folioRates=M.map(function(x){ return {x:x.x,b:x.b}; }); h.folioBase={x:_rx.v,b:_rb.v,rate:_rx.gap?_rx.rate:null};
+        h.folioLines=M.map(function(x){ return {xirrFrac:x.x,bmxirrFrac:x.b,cmvCr:x.c,invCr:x.inv,glCr:x.gl,invR:x.invR,mvR:x.mvR,glR:x.glR,units:x.units,days:x.days,purchaseDate:x.pds,folio:x.folio}; }); }   /* CR-0056: the file's rows, listed one by one where the XIRR is printed */   /* each folio's own figures, for the AI Analyst's test of every folio (aiaSigPerf); never averaged */
       /* KI-140 (KI-113 extended to units, D-035): units add up only when every folio has them. A folio
          without units leaves the merged units blank, never a partial sum, and marks the holding so that
          Taxation does not reconcile a fund priced in units on its invested value instead. */
@@ -2529,6 +2544,25 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
        can underflow to 0 and send the search the wrong way. */
     for(i=0;i<200;i++){ var mid=(lo+hi)/2,fm=npv(mid); if((flo<0)!==(fm<0)){hi=mid;fhi=fm;}else{lo=mid;flo=fm;} if(hi-lo<1e-12) break; }
     return (lo+hi)/2;
+  }
+  /* CR-0056 (D384): the one XIRR and BMXIRR of base-file rows that state different ones, computed from the rows, never averaged; the new
+     dashboard's app/src/engine/returns/rows-xirr.ts is the same rule. Flows: each row's invested value on its purchase date, the sum of
+     their market values on the date "on". The guard: every row has its date, amounts and XIRR, and its XIRR computed the same way is the
+     file's to ROWS_XIRR_TOL percentage points (0.005 is the file's two-decimal rounding; the rest about one day's difference of date on a
+     holding of a year). A row that is several purchases, had a redemption or a payout, or is stated as an absolute return fails it.
+     Benchmark: the same flows, a row's end value its invested value grown at its own BMXIRR over days/365. A side all rows agree on
+     keeps that figure; a benchmark no row states is blank. null: no such answer, the rows are listed one by one. */
+  var ROWS_XIRR_TOL=0.05;
+  function rowsXirr(L,on){
+    var side=function(k){ var h=L.filter(function(l){ return l[k]!=null; }); return {none:!h.length, same:h.length===L.length&&h.every(function(l){ return Math.abs(l[k]-h[0][k])<=1e-8; }), v:h.length?h[0][k]:null, all:h.length===L.length}; };
+    var X=side("xirrFrac"), B=side("bmxirrFrac"); if(X.none) return null;
+    var paid=null, ok=(on instanceof Date)&&!isNaN(on);
+    if(ok) paid=L.map(function(l){ var d=taxParseDMY(l.purchaseDate); if(!d||!(l.invR>0)||!(l.mvR>0)||l.xirrFrac==null){ ok=false; return null; }
+      var r=xirr([{d:d,a:-l.invR},{d:on,a:l.mvR}]); if(!(d<on)||r==null||Math.abs(r-l.xirrFrac)*100>ROWS_XIRR_TOL+1e-9) ok=false; return {d:d,a:-l.invR}; });
+    var pool=function(end){ var t=0; L.forEach(function(l,i){ t+=end(l,(on-paid[i].d)/86400000/365); }); return xirr(paid.concat([{d:on,a:t}])); };
+    var x=X.same?X.v:(ok?pool(function(l){ return l.mvR; }):null); if(x==null) return null;
+    var b=B.same?B.v:(B.none?null:((ok&&B.all&&L.every(function(l){ return l.bmxirrFrac>-1; }))?pool(function(l,y){ return l.invR*Math.pow(1+l.bmxirrFrac,y); }):undefined));
+    return (b===undefined||(b===null&&!B.none))?null:{f:x,b:b};
   }
   function computeIRRtree(parsed){
     function lx(t){ return xirr(t.map(function(x){return {d:x.d,a:x.a};})); }
@@ -2765,6 +2799,8 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     var irrTree=null, IRRO=null, irrAsOn="";
     var irrAgg=function(){return null;}, irrCli=function(){return null;}, irrInstr=function(){return null;}, irrPlace=function(){return null;};   /* irrPlace: KI-048 */
     var irrJoinOf=function(){return null;}, irrJoinCounts=null;   /* KI-032: how each base client joined the IRR file */
+    /* CR-0056: a review drawn again (another date, an IRR file set or removed) starts from the file's rows */
+    rows.forEach(function(h){ if(!h.folioLines) return; h.xirrFrac=h.folioBase.x; h.bmxirrFrac=h.folioBase.b; h.folioGap=true; delete h.rowsXirr; if(h.folioBase.rate!=null) h.contribRate=h.folioBase.rate; });
     if (REF.IRR && REF.IRR.fund && REF.IRR.fund.length){
       irrTree = computeIRRtree(REF.IRR);
       if (REF.IRR.date){ var _d=REF.IRR.date; irrAsOn=_d.getUTCDate()+" "+["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][_d.getUTCMonth()]+" "+_d.getUTCFullYear(); }
@@ -2893,6 +2929,10 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
          under the "transaction-based" caption */
       rows.forEach(function(h){ var r=irrInstr(h); if(r){ h.xirrFrac=r.f; h.bmxirrFrac=r.b; delete h.contribRate; delete h.folioGap; } });
     }
+    /* CR-0056: a holding no transactions reach takes the XIRR of its own base-file rows (rowsXirr), to the date its taxation runs to */
+    var _rowsOn=taxRefDate(rows,null,opts.asOnDate).date, _rowsOnText=_rowsOn?taxFmtDay(_rowsOn):"";
+    rows.forEach(function(h){ if(!h.folioGap||!h.folioLines) return; var r=rowsXirr(h.folioLines,_rowsOn); if(!r) return;
+      h.xirrFrac=r.f; h.bmxirrFrac=r.b; h.rowsXirr=true; delete h.folioGap; delete h.contribRate; });
     /* CR-0028 (the owner's rulings of 22 Dec 2026, "Compute a true XIRR" and "Covered part above 90%"; both dashboards:
        the new dashboard's app/src/engine/returns/sleeve-xirr.ts is the same rule). The XIRR of a row of several holdings
        (a client sheet's asset and product rows and its Grand Total, a SWOT sleeve, a line of the laggards; the Grand Total: the owner's
@@ -3133,6 +3173,10 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
               alloc:P.cmv/ctot*100, xirr:_vp.f!=null?_vp.f*100:null, bmxirr:_vp.b!=null?_vp.b*100:null,
               xcov:sleeveCov(_vp.cov,_vp.f), bcov:sleeveCov(_vp.bc,_vp.b), xwhy:_vp.why, bwhy:_vp.bwhy});
             P.items.sort(function(x,y){return y.cmvCr-x.cmvCr;}).forEach(function(h){
+              /* CR-0056: no one XIRR and no transactions to pool: the file's rows, each with its own figures; they add up to the holding */
+              if(h.folioGap&&h.folioLines){ h.folioLines.forEach(function(l,i){
+                outRows.push({level:"item",label:h.name,dist:h.distributor||"—",pdate:l.purchaseDate||"—",inv:l.invCr,cmv:l.cmvCr,gl:l.glCr,alloc:l.cmvCr/ctot*100,
+                  xirr:l.xirrFrac!=null?l.xirrFrac*100:null, bmxirr:l.bmxirrFrac!=null?l.bmxirrFrac*100:null, part:i+1, parts:h.folioLines.length}); }); return; }
               outRows.push({level:"item",label:h.name,dist:h.distributor||"—",pdate:h.purchaseDate||"—",inv:h.invCr,cmv:h.cmvCr,gl:h.glCr,
                 alloc:h.cmvCr/ctot*100,
                 xirr:(h.xirrFrac!=null?h.xirrFrac*100:null),
@@ -3152,7 +3196,9 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       _snO.forEach(function(w){ _cn.push("XIRR/BMXIRR not available for "+_sn[w].join(", ")+": "+w+"."); });
       _sbO.forEach(function(w){ _cn.push("BMXIRR not available for "+_sb[w].join(", ")+": "+w+"."); });
       var _fg=C2.rows.filter(function(h){ return h.folioGap; }).length;
-      if(_fg) _cn.push(_fg+" holding"+(_fg>1?"s have":" has")+" no XIRR or BMXIRR: "+(_fg>1?"their":"its")+" folios do not all state the same one, and there are no transactions to pool.");
+      if(_fg) _cn.push(_fg+" holding"+(_fg>1?"s are":" is")+" listed row by row as in the base file, each row with its own XIRR and BMXIRR: "+(_fg>1?"their":"its")+" rows state different ones, and one figure cannot be computed from their purchase dates and values to "+(_rowsOnText||"the portfolio date")+".");
+      var _fr=C2.rows.filter(function(h){ return h.rowsXirr; }).length;
+      if(_fr) _cn.push("XIRR computed from the base file's purchase rows for "+_fr+" holding"+(_fr>1?"s":"")+" of several rows, to "+_rowsOnText+".");
       if(_cn.length) covNote=_cn.join(" ");
       /* KI-007 (rule 3: a blank, a footnote and a count): holdings without an invested value */
       var _f2=function(v){ return (Math.round(v*100)/100).toFixed(2); };
@@ -3736,9 +3782,11 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     if (classesPresent.length>=3 && eqShare<85 && debtPct<85){
       SW.strengths.push("Well-diversified allocation across "+classesPresent.join(", ")+" spreads the portfolio's return drivers rather than relying on one asset class.");
     }
-    var matchedH = rows.filter(function(h){ return h.xirrFrac!=null && h.bmxirrFrac!=null; });
+    /* CR-0056: a holding listed row by row counts when every row has both figures, each row's value on its own side */
+    var bmRows=function(h){ var L=(h.folioGap&&h.folioLines)||[h]; return L.every(function(l){ return l.xirrFrac!=null && l.bmxirrFrac!=null; })?L:null; };
+    var matchedH = rows.filter(bmRows);
     var matchedCMV = matchedH.reduce(function(s,h){return s+h.cmvCr;},0);
-    var overCMV = matchedH.filter(function(h){return h.xirrFrac>=h.bmxirrFrac;}).reduce(function(s,h){return s+h.cmvCr;},0);
+    var overCMV = matchedH.reduce(function(s,h){ return bmRows(h).reduce(function(t,l){ return l.xirrFrac>=l.bmxirrFrac?t+l.cmvCr:t; },s); },0);
     if (matchedCMV>0 && overCMV/matchedCMV>=0.6){
       SW.strengths.push(pct2(overCMV/matchedCMV*100)+" of CMV (across "+matchedH.length+" holdings with return data) is in funds performing at or ahead of their benchmark XIRR — consistent performance versus benchmark.");
     }
@@ -3799,9 +3847,11 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       }
     }
     var judged = rows.filter(function(h){ return !isIndexHolding(h,REF); });   /* D312 */
-    var under = judged.filter(function(h){ return h.xirrFrac!=null && h.bmxirrFrac!=null && h.xirrFrac<h.bmxirrFrac; });
+    /* CR-0056: a holding listed row by row trails only when every row does; it is ordered by the smallest of its shortfalls */
+    var shortOf=function(h){ return Math.max.apply(null,bmRows(h).map(function(l){ return l.xirrFrac-l.bmxirrFrac; })); };
+    var under = judged.filter(function(h){ return bmRows(h) && shortOf(h)<0; });
     if (under.length){
-      under.sort(function(a,b){return (a.xirrFrac-a.bmxirrFrac)-(b.xirrFrac-b.bmxirrFrac);});
+      under.sort(function(a,b){return shortOf(a)-shortOf(b);});
       var names=under.slice(0,3).map(function(h){return h.name;});
       SW.weaknesses.push(under.length+" of "+judged.length+" holdings"+otherThanTrackers(rows,REF)+" are trailing their benchmark XIRR (e.g. "+names.join(", ")+"); these warrant review for possible replacement.");
     }
@@ -3927,11 +3977,20 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
         var one=function(f){ var v0=a.hs[0][f]; return v0!=null&&a.hs.every(function(h){ return h[f]!=null&&Math.abs(h[f]-v0)<=1e-8; })?v0:null; };
         a.f=one("xirrFrac"); a.b=one("bmxirrFrac");
         if(a.hs.length>1&&IRRO){ var s=sleeveXirr(a.hs); if(s.f!=null) a.f=s.f; if(s.b!=null) a.b=s.b; }
+        /* CR-0056: no IRR file: several holdings with different XIRRs take the one of all their rows; else the file's own figures as
+           printed (up to three, else the lowest and the highest) */
+        if(a.hs.length>1&&!IRRO&&(a.f==null||a.b==null)){ var _all=[]; a.hs.forEach(function(h){ _all=_all.concat(h.folioLines||[h]); });
+          var _r=rowsXirr(_all,_rowsOn); if(_r){ if(a.f==null) a.rowsXirr=true; a.f=_r.f; a.b=_r.b; } }
+        if(a.hs.length===1&&a.hs[0].rowsXirr) a.rowsXirr=true;
+        if(a.f==null&&!IRRO){ var all1=[]; a.hs.forEach(function(h){ ((h.folioGap&&h.folioLines)||[h]).forEach(function(l){ all1.push(l.xirrFrac); }); });
+          var got=all1.filter(function(v){ return v!=null; }), tx=[]; got.forEach(function(v){ var t=(v*100).toFixed(2)+"%"; if(tx.indexOf(t)<0) tx.push(t); });
+          var many=tx.length>3; if(many) tx=[(Math.min.apply(null,got)*100).toFixed(2)+"%",(Math.max.apply(null,got)*100).toFixed(2)+"%"];
+          if(got.length) a.t=tx.join(many?" to ":" / ")+(got.length<all1.length?" ("+got.length+" of "+all1.length+" rows)":""); }
       });
       var arr=Object.keys(byName).map(function(k){
         var g=byName[k], f=g.wx/g.cmv, alloc=(totalCMV?g.cmv/totalCMV*100:0);
         /* contribution to portfolio IRR = % allocation x Fund XIRR (in %-points) */
-        return {name:g.name, cmv:g.cmv, alloc:alloc, fund:all[k].f!=null?all[k].f*100:null, contrib:alloc*f};
+        return {name:g.name, cmv:g.cmv, alloc:alloc, fund:all[k].f!=null?all[k].f*100:null, fundText:all[k].t||null, rowsXirr:!!all[k].rowsXirr, contrib:alloc*f};
       });
       var desc=arr.slice().sort(function(a,b){ return (b.contrib-a.contrib) || (b.alloc-a.alloc) || (b.cmv-a.cmv); });
       var contributors=desc.slice(0,5);
@@ -3943,7 +4002,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
         if(!x) a.hs.forEach(function(h){ if(!x) x=lagExcess(h); });
         if(!x){ notRanked++; return; }
         if(!(Number(x.gap.toFixed(2))<0)) return;
-        behind.push({name:a.name,cmv:a.cmv,alloc:a.cmv/totalCMV*100,fund:a.f!=null?a.f*100:null,gap:x.gap,basis:x.basis});
+        behind.push({name:a.name,cmv:a.cmv,alloc:a.cmv/totalCMV*100,fund:a.f!=null?a.f*100:null,fundText:a.t||null,rowsXirr:!!a.rowsXirr,gap:x.gap,basis:x.basis});
       });
       var laggards=behind.sort(function(a,b){ return (a.gap-b.gap) || (b.cmv-a.cmv); }).slice(0,5);
       var drags=arr.filter(function(x){return x.contrib<0;}).sort(function(a,b){ return a.contrib-b.contrib; });
@@ -3952,6 +4011,8 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
       if(trackers) out.push(trackersNamed(trackers,holders)+(trackers===1?" is":" are")+" not ranked, as the gap to "+(trackers===1?"its":"their")+" own index is cost and tracking difference");
       if(notRanked) out.push(pl(notRanked,"line has","lines have")+" no return against a benchmark");
       var note="Laggards: "+(laggards.length?("ranked by XIRR less benchmark XIRR"+(laggards.some(function(x){ return x.basis!=="xirr"; })?", or by 3Y (else 1Y) return less the category benchmark where marked":"")+", furthest behind first"):"no line is behind its benchmark")+(out.length?("; "+out.join("; ")):"")+".";
+      var _rn={}; contributors.concat(laggards).forEach(function(x){ if(x.rowsXirr) _rn[x.name]=1; }); _rn=Object.keys(_rn).length;   /* CR-0056 */
+      if(_rn) note+=" XIRR computed from the base file's purchase rows for "+pl(_rn,"line","lines")+" of several rows, to "+_rowsOnText+".";
       return { contributors: contributors, laggards: laggards, drags: drags, parked: parked, trackers: trackers, notRanked: notRanked, lagNote: note,
         lagEmpty: notRanked>0?"No ranked line is behind its benchmark.":"No line is behind its benchmark." };
     })();
@@ -5248,7 +5309,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
   var API = {
     palette:C, FONT:FONT, amcDisplay:amcDisplay, amcKey:amcKey, normalize:normalize, matchInstrument:matchInstrument,
     matchPMS:matchPMS, perfDated:perfDated, perfNote:perfNote, resolveBench:resolveBench, benchmarkFor:benchmarkFor, riskBenchmarks:riskBenchmarks, riskOnFile:riskOnFile, activePeers:activePeers, otherThanTrackers:otherThanTrackers, holdsTrackers:holdsTrackers, fundRiskBenchmarks:fundRiskBenchmarks, ownIndexOf:ownIndexOf, isIndexFund:isIndexFund, isIndexHolding:isIndexHolding, bucketDefs:BUCKET_DEFS,
-    parseBaseRows:parseBaseRows, assetLabel:assetLabel, computeReview:computeReview, debtRules:{ratingGroups:RATING_GROUPS,ratingGroup:ratingGroup,notAnIssuer:notAnIssuer,bondIssuer:bondIssuer,partlyPaidOf:partlyPaidOf,metalOf:metalOf,cashLine:cashLine,nameForMetal:nameForMetal,isSovereignGold:isSovereignGold},
+    parseBaseRows:parseBaseRows, baseAoa:baseAoa, rowsXirr:rowsXirr, rowsXirrTol:ROWS_XIRR_TOL, assetLabel:assetLabel, computeReview:computeReview, debtRules:{ratingGroups:RATING_GROUPS,ratingGroup:ratingGroup,notAnIssuer:notAnIssuer,bondIssuer:bondIssuer,partlyPaidOf:partlyPaidOf,metalOf:metalOf,cashLine:cashLine,nameForMetal:nameForMetal,isSovereignGold:isSovereignGold},
     computeTaxation:computeTaxation, taxClassOf:taxClassOf, taxClassify:taxClassify, xirr:xirr,
     taxApplyAssumptions:taxApplyAssumptions, taxAssumeFor:taxAssumeFor, taxDefaults:TAX_HARVEST_DEFAULTS,
     aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, houseShareText:houseShareText, heldDirect:ltDirect, aiaOvBands:AIA_OV_BANDS,
@@ -22259,7 +22320,7 @@ var __CIO_INSIGHTS = (() => {
       if(model.equityAnalytics.hasData){ var s0=model.equityAnalytics.sectors[0]; var top10=model.equityAnalytics.stocks.slice(0,10).reduce(function(t,x){return t+x.pct;},0); o.equity=(s0?s0.k+" is the largest sector at "+s0.pct.toFixed(2)+"% of equity; ":"")+"the top-10 stocks account for "+top10.toFixed(2)+"% of the equity sleeve."; }
       var ov=model.overlap; if(ov&&ov.eligible){ var mx=0,pa=null; for(var i=0;i<ov.matrix.length;i++)for(var j=i+1;j<ov.matrix.length;j++){ if((!ov.open||(ov.open[i]&&ov.open[j]))&&ov.matrix[i][j]>mx){mx=ov.matrix[i][j];pa=[ov.funds[i],ov.funds[j]];} } o.overlap=pa?("Highest overlap: "+pa[0]+" & "+pa[1]+" at "+mx.toFixed(2)+"% — consolidating highly-overlapping schemes reduces duplication."):"No fund pair shows material overlap."; }
       var judged=model.holdings.filter(function(h){ return !ENGINE.isIndexHolding(h,window.REFDATA||{}); });   /* D312 */
-      var under=judged.filter(function(h){return h.xirrFrac!=null&&h.bmxirrFrac!=null&&h.xirrFrac<h.bmxirrFrac;}).length;
+      var under=judged.filter(function(h){ return ((h.folioGap&&h.folioLines)||[h]).every(function(l){ return l.xirrFrac!=null&&l.bmxirrFrac!=null&&l.xirrFrac<l.bmxirrFrac; }); }).length;   /* CR-0056 */
       o.perf=under+" of "+judged.length+" holdings"+ENGINE.otherThanTrackers(model.holdings,window.REFDATA||{})+" are trailing their benchmark XIRR — review the laggards for replacement with stronger category alternatives.";
       return o;
     })();
@@ -22923,7 +22984,7 @@ var __CIO_INSIGHTS = (() => {
             trows.push([ cell(x.name,{align:'left',fontSize:9.5,color:C.black,bold:true}),
               cell(U.t(x.cmv),{align:'center',fontSize:9.5,color:C.black}),
               cell(pctC(x.alloc),{align:'center',fontSize:9.5,color:C.black}),
-              cell(pctC(x.fund),{align:'center',fontSize:9.5,color:C.black}),
+              cell(x.fund==null&&x.fundText?x.fundText:pctC(x.fund),{align:'center',fontSize:9.5,color:C.black}),   /* CR-0056 */
               cell(lag?gapC(x):pctC(x.contrib),{align:'center',fontSize:9.5,bold:true,color:cc}) ]);
           });
         } else { trows.push([cell(emptyTxt,{align:'center',fontSize:9.5,color:'888888',colspan:5})]); }
@@ -24438,8 +24499,12 @@ var __CIO_INSIGHTS = (() => {
     model.holdings.forEach(function(h){
       /* KI-061: amcDisplay of the row's OWN label (what h.amcDisplay was before the one-name-per-house
          rule); ENGINE is bound at the top of this script */
-      bf.push([h.client,h.name,h.category,h.asset,h.folio,ENGINE.amcDisplay(h.amc),h.product,h.distributor,h.units,h.invR,h.mvR,h.glR,model.unit.v(h.invCr),model.unit.v(h.cmvCr),model.unit.v(h.glCr),
-        (h.allocFrac!=null?h.allocFrac*100:null),(h.xirrFrac!=null?h.xirrFrac*100:null),(h.bmxirrFrac!=null?h.bmxirrFrac*100:null),h.days]);
+      /* CR-0056: a holding whose rows state different XIRRs is written row by row, as in the file */
+      ((h.folioGap&&h.folioLines)||[h]).forEach(function(l){
+      var al=l===h?h.allocFrac:null;
+      bf.push([h.client,h.name,h.category,h.asset,l.folio,ENGINE.amcDisplay(h.amc),h.product,h.distributor,l.units,l.invR,l.mvR,l.glR,model.unit.v(l.invCr),model.unit.v(l.cmvCr),model.unit.v(l.glCr),
+        (al!=null?al*100:null),(l.xirrFrac!=null?l.xirrFrac*100:null),(l.bmxirrFrac!=null?l.bmxirrFrac*100:null),l.days]);
+      });
     });
     aoa("Base File",bf,{cols:[{wch:18},{wch:42},{wch:18},{wch:10},{wch:14},{wch:18},{wch:13},{wch:18},{wch:12},{wch:14},{wch:14},{wch:14},{wch:14},{wch:18},{wch:16},{wch:12},{wch:10},{wch:10},{wch:12}],
       fmt:{12:FMT_CR,13:FMT_CR,14:FMT_CR,15:'0.00',16:'0.00',17:'0.00'}});
@@ -25425,9 +25490,9 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     var fr=new FileReader();
     fr.onload=function(ev){
       try{
-        var wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array',cellDates:true});
+        var wb=XLSX.read(new Uint8Array(ev.target.result),{type:'array',cellDates:true,cellNF:true});
         var sh=wb.Sheets['Base File']||wb.Sheets[wb.SheetNames[0]];
-        var aoa=XLSX.utils.sheet_to_json(sh,{header:1,raw:true});
+        var aoa=E.baseAoa(XLSX,sh);   /* CR-0056: an XIRR typed as 12.5% is 12.5 */
         var rows=E.parseBaseRows(aoa);
         if(!rows.length){ setStatus('No holdings rows found. Ensure the workbook has a <b>Base File</b> sheet with the 19 standard columns.',true); return; }
         var _cleared=currentRows?resetFamilyState():null;   /* KI-001: nothing carries over from the previous family */
@@ -26837,7 +26902,7 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
           '<td style="'+BD+'text-align:left;padding:7px 9px;font-weight:600">'+x.name+'</td>'+
           '<td style="'+BD+'text-align:center;padding:7px 9px">'+U.t(x.cmv)+'</td>'+
           '<td style="'+BD+'text-align:center;padding:7px 9px">'+pc(x.alloc)+'</td>'+
-          '<td style="'+BD+'text-align:center;padding:7px 9px">'+pc(x.fund)+'</td>'+
+          '<td style="'+BD+'text-align:center;padding:7px 9px">'+(x.fund==null&&x.fundText?x.fundText:pc(x.fund))+'</td>'+   /* CR-0056 */
           '<td style="'+BD+'text-align:center;padding:7px 9px;font-weight:700;color:'+cc+'">'+(lag?gapT(x):pc(x.contrib))+'</td></tr>';
       }).join(''):'<tr><td colspan="5" style="'+BD+'text-align:center;padding:12px;color:#999">'+emptyTxt+'</td></tr>';
       return '<table style="width:100%;border-collapse:collapse;margin-bottom:22px;border:1px solid #D9D9D9;font-family:Cambria">'+head+body+'</table>';
@@ -28096,7 +28161,8 @@ window.MF_ER_TABLE={"360 ONE Balanced Hybrid Fund(G)-Direct Plan":{"r":0.0049,"d
     try{
       (model.clients||[]).forEach(function(c){
         (c.rows||[]).forEach(function(r){
-          if(r.level!=='item') return;
+          if(r.level!=='item'||r.part>1) return;
+          if(r.part){ (idx[r.label]||(idx[r.label]=[])).push({client:c.name,xirr:null,bmxirr:null}); return; }   /* CR-0056: listed row by row, so it has no one XIRR */
           (idx[r.label]||(idx[r.label]=[])).push({client:c.name,xirr:r.xirr,bmxirr:r.bmxirr});
         });
       });

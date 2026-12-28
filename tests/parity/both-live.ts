@@ -128,8 +128,9 @@ export async function runLive(b: BookInput): Promise<LiveRun> {
     script.runInThisContext();
     const { XLSX, E, Ppt } = host;
     const aoa = (bytes: Uint8Array) => XLSX.read(bytes, { type: 'array', cellDates: true });
-    const wb = aoa(b.base);
-    const rows = E.parseBaseRows(XLSX.utils.sheet_to_json(wb.Sheets['Base File'] || wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true }));
+    // CR-0056: the base file as the page's upload reads it, each cell's format kept
+    const wb = XLSX.read(b.base, { type: 'array', cellDates: true, cellNF: true });
+    const rows = E.parseBaseRows(E.baseAoa(XLSX, wb.Sheets['Base File'] || wb.Sheets[wb.SheetNames[0]]));
     let irr = null;
     if (b.irr) {
       const iw = aoa(b.irr);

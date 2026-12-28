@@ -20,10 +20,12 @@
 // Pure: no globals.
 
 import type { Contributions, ContributionRow, LaggardRow, ReturnsCoverage } from '../../model/returns.ts';
+import type { FolioLine } from '../../model/holding.ts';
 import type { HoldingId } from '../../model/ids.ts';
 import type { Value } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
+import { rowsXirr } from './rows-xirr.ts';
 import { moneyTotal } from '../aggregate/sum.ts';
 
 export const TOP_N = 5;
@@ -39,6 +41,9 @@ export type ContributionInput = {
   /** CR-0036: the rate of the holding's contribution where its merged folios state no one XIRR (Holding.contributionRate). */
   ratePct?: Value<number>;
   bmXirrPct?: Value<number>;
+  /** CR-0056: the base-file rows of the holding (itself when it is one row), and whether its XIRR is computed from them. */
+  rows?: readonly FolioLine[];
+  fromRows?: boolean;
   /** The Performance table's 3Y (else 1Y) return less its category benchmark's (FundRow.excess). */
   excess?: { pct: number; tenor: '3Y' | '1Y' } | null;
   /** A liquid or overnight fund. */
@@ -58,7 +63,7 @@ export const isParked = (category: string | null, name: string): boolean => /\b(
 type Line = { key: string; label: string; holdingIds: HoldingId[]; cmv: number; wx: number; alloc: number; contrib: number };
 type Ranked = { key: string; label: string; ins: ContributionInput[]; cmv: number };
 
-export function computeContributions(inputs: readonly ContributionInput[], sources: readonly string[] = [], pool?: PoolHook): Contributions {
+export function computeContributions(inputs: readonly ContributionInput[], sources: readonly string[] = [], pool?: PoolHook, rowsOn: number | null = null): Contributions {
   const prov = (method: string) => ({ sources: [...sources], method });
   let total = 0;
   const parts: number[] = [];
@@ -111,10 +116,29 @@ export function computeContributions(inputs: readonly ContributionInput[], sourc
     const p = pool(ins.map((h) => h.holdingId));
     return { fund: p.fund.kind === 'value' ? p.fund : own.fund, bench: p.bench.kind === 'value' ? p.bench : own.bench };
   };
-  const lineReturns = new Map([...all.values()].map((a) => [a.key, returnsOf(a.ins)]));
+  /* CR-0056: with no transactions, a line of several holdings takes the one XIRR of all their base-file rows (rows-xirr.ts) */
+  const lineReturns = new Map([...all.values()].map((a): [string, { fund: Value<number>; bench: Value<number>; fromRows: boolean }] => {
+    const r = returnsOf(a.ins);
+    if (a.ins.length === 1) return [a.key, { ...r, fromRows: a.ins[0]!.fromRows === true }];
+    const own = pool || (r.fund.kind === 'value' && r.bench.kind === 'value') || !a.ins.every((h) => h.rows) ? null : rowsXirr(a.ins.flatMap((h) => h.rows!), rowsOn, sources);
+    return [a.key, own ? { fund: own.xirr, bench: own.bmXirr, fromRows: r.fund.kind !== 'value' } : { ...r, fromRows: false }];
+  }));
   const allocationOf = (alloc: number): Value<number> => (ranked
     ? present(alloc, 'pct', prov('market value over the scope\'s total market value'))
     : missing(STATUS.NOT_APPLICABLE, noShare, prov('market value over the scope\'s total market value')));
+  /* CR-0056: the live page's fundText: the different figures as printed, up to three, else the lowest and the highest */
+  const textOf = (a: Ranked): { xirrText?: string; xirrFromRows?: true } => {
+    const line = lineReturns.get(a.key)!;
+    if (line.fromRows) return { xirrFromRows: true };
+    if (pool || line.fund.kind === 'value') return {};
+    const all = a.ins.flatMap((h) => (h.fromRows ? [h.xirrPct] : (h.rows ?? []).length > 1 ? h.rows!.map((l) => l.xirr) : [h.xirrPct]));
+    const got = all.flatMap((v) => (v.kind === 'value' ? [v.v] : []));
+    if (got.length === 0) return {};
+    const pct = (v: number): string => `${v.toFixed(2)}%`;
+    const each = [...new Set(got.map(pct))];
+    const text = each.length > 3 ? `${pct(Math.min(...got))} to ${pct(Math.max(...got))}` : each.join(' / ');
+    return { xirrText: got.length < all.length ? `${text} (${got.length} of ${all.length} rows)` : text };
+  };
   let notRanked = 0;
   let parked = 0;
   let indexFunds = 0;
@@ -129,7 +153,7 @@ export function computeContributions(inputs: readonly ContributionInput[], sourc
     if (!x) { notRanked++; continue; }
     if (!(Number(x.gap.toFixed(2)) < 0)) continue;
     behind.push({ key: a.key, label: a.label, holdingIds: a.ins.map((h) => h.holdingId), cmv: present(a.cmv, 'cr', prov('sum of the holdings\' market value')),
-      allocationPct: allocationOf((a.cmv / total) * 100), xirr: r.fund, basis: x.basis, gap: x.gap, mv: a.cmv,
+      allocationPct: allocationOf((a.cmv / total) * 100), xirr: r.fund, ...textOf(a), basis: x.basis, gap: x.gap, mv: a.cmv,
       againstPp: present(x.gap, 'pp', prov(x.basis === 'xirr' ? 'XIRR less benchmark XIRR' : `${x.basis} return less the category benchmark's ${x.basis} return (Performance table)`)) });
   }
   const laggards: LaggardRow[] = behind.sort((a, b) => (a.gap - b.gap) || (b.mv - a.mv)).slice(0, TOP_N).map(({ gap: _g, mv: _m, ...row }) => row);
@@ -141,6 +165,7 @@ export function computeContributions(inputs: readonly ContributionInput[], sourc
     cmv: present(l.cmv, 'cr', prov('sum of the holdings\' market value')),
     allocationPct: allocationOf(l.alloc),
     xirr: lineReturns.get(l.key)!.fund,
+    ...textOf(all.get(l.key)!),
     contributionPp: ranked
       ? present(l.contrib, 'pp', prov('allocation x XIRR (an approximation, not an attribution)'))
       : missing(STATUS.NOT_APPLICABLE, noShare, prov('allocation x XIRR (an approximation, not an attribution)')),

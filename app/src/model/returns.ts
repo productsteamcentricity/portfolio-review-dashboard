@@ -150,6 +150,10 @@ export type ContributionRow = {
   allocationPct: Value<number>;
   /** The line's XIRR ('pct'). */
   xirr: Value<number>;
+  /** CR-0056: no transactions file and no one XIRR: the file's own XIRRs of the line's base-file rows, as printed. */
+  xirrText?: string;
+  /** CR-0056: the XIRR is computed from the base file's rows (engine/returns/rows-xirr.ts). */
+  xirrFromRows?: true;
   /** allocationPct x xirr / 100, percentage points ('pp'), summed holding by holding. */
   contributionPp: Value<number>;
 };

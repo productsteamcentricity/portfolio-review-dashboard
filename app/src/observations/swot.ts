@@ -37,6 +37,8 @@ export type SwotHolding = {
   /** The holding's one XIRR and benchmark XIRR (D213), percent numbers; null when missing. */
   xirr: number | null;
   bmXirr: number | null;
+  /** CR-0056: the base-file rows of a holding that state different XIRRs, with no transactions to pool: each with its value. */
+  lines?: ReadonlyArray<{ cmv: number; xirr: number | null; bmXirr: number | null }>;
   /** The reference table the holding is matched in (the live perfSrc): 'MF', 'PMS' or 'AIF', else null. */
   src: 'MF' | 'PMS' | 'AIF' | null;
   /** D312: an index fund or ETF: not counted as trailing a benchmark. */
@@ -135,7 +137,7 @@ const CLASS_REASON: Readonly<Record<string, string>> = {
   'REITs / InvITs': 'real-asset income and diversification',
 };
 
-const sumCmv = (xs: readonly SwotHolding[]): number => xs.reduce((s, h) => s + h.cmv, 0);
+const sumCmv = (xs: ReadonlyArray<{ cmv: number }>): number => xs.reduce((s, h) => s + h.cmv, 0);
 /** A stable sort (Array.prototype.sort is stable), as the live page's. */
 const sorted = <T>(xs: readonly T[], cmp: (a: T, b: T) => number): T[] => xs.slice().sort(cmp);
 
@@ -178,9 +180,15 @@ export function swotOf(b: SwotBook): SwotResult {
   if (classes.length >= 3 && eqShare < 85 && debtPct < 85) {
     out.strengths.push(fact('S1', `Well-diversified allocation across ${classes.join(', ')} spreads the portfolio's return drivers rather than relying on one asset class.`));
   }
-  const matched = rows.filter((h) => h.xirr !== null && h.bmXirr !== null);
+  /* CR-0056: a holding listed row by row counts when every row has both figures, each row's value on its own side */
+  const bmRows = (h: SwotHolding): Array<{ cmv: number; gap: number }> | null => {
+    const out: Array<{ cmv: number; gap: number }> = [];
+    for (const l of h.lines ?? [h]) { if (l.xirr === null || l.bmXirr === null) return null; out.push({ cmv: l.cmv, gap: l.xirr - l.bmXirr }); }
+    return out;
+  };
+  const matched = rows.filter((h) => bmRows(h) !== null);
   const matchedCmv = sumCmv(matched);
-  const overCmv = sumCmv(matched.filter((h) => h.xirr! >= h.bmXirr!));
+  const overCmv = sumCmv(matched.flatMap((h) => bmRows(h)!.filter((l) => l.gap >= 0)));
   if (matchedCmv > 0 && overCmv / matchedCmv >= 0.6) {
     out.strengths.push(fact('S2', `${pct2(overCmv / matchedCmv * 100)} of CMV (across ${matched.length} holdings with return data) is in funds performing at or ahead of their benchmark XIRR, consistent performance versus benchmark.`));
   }
@@ -232,7 +240,9 @@ export function swotOf(b: SwotBook): SwotResult {
     if (top >= (n === 10 ? 60 : 40)) out.weaknesses.push(fact('W3', `The top ${n} stocks account for ${pct2(top)} of the equity sleeve, concentrating returns in a narrow set of names.`));
   }
   const judged = rows.filter((h) => !h.indexFund); // D312
-  const under = sorted(judged.filter((h) => h.xirr !== null && h.bmXirr !== null && h.xirr < h.bmXirr), (x, y) => (x.xirr! - x.bmXirr!) - (y.xirr! - y.bmXirr!));
+  /* CR-0056: such a holding trails only when every row does; it is ordered by the smallest of its shortfalls */
+  const shortOf = (h: SwotHolding): number => Math.max(...bmRows(h)!.map((l) => l.gap));
+  const under = sorted(judged.filter((h) => bmRows(h) !== null && shortOf(h) < 0), (x, y) => shortOf(x) - shortOf(y));
   if (under.length) {
     out.weaknesses.push(split('W4', `${under.length} of ${judged.length} holdings${otherThanTrackers(rows.length - judged.length, rows.filter((h) => h.indexFund && h.indexFof).length)} are trailing their benchmark XIRR (e.g. ${under.slice(0, 3).map((h) => h.name).join(', ')})`, '; ', 'these warrant review for possible replacement.'));
   }

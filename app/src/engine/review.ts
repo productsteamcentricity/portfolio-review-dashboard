@@ -18,6 +18,7 @@ import { computeEntityMatrix } from './aggregate/entities.ts';
 import { liquidityLabel } from './classify/liquidity.ts';
 import { reconcile } from './validate/reconcile.ts';
 import { applyAcknowledgements, gateOf, reviewResults } from './validate/gate.ts';
+import { applyHoldingReturns } from './returns/holding-returns.ts';
 import { sha256Hex } from '../services/sha256.ts';
 import { auditBuild, auditEdit, auditValidationDecision, renumberAudit } from '../services/audit-log.ts';
 
@@ -115,7 +116,7 @@ export function computeReview(req: ReviewRequest, deps: { now: () => string; bui
   if (labels.size > 0) audit.push(auditEdit(deps.now, 'client-labels', labels.size));
   for (const r of issues) if (r.status === 'acknowledged') audit.push(auditValidationDecision(deps.now, r, 'acknowledged'));
 
-  return {
+  const review: Review = {
     schemaVersion: MODEL_SCHEMA_VERSION,
     fingerprint: reviewFingerprint(req),
     asOn: asOnDay !== null
@@ -127,6 +128,7 @@ export function computeReview(req: ReviewRequest, deps: { now: () => string; bui
     // A Review exists only for an accepted file, so its register records the Review stage (architecture §13.1).
     sources: [{ ...source, stage: 'review' }],
     base,
+    ...(base.latestValuationDate && base.latestValuationDate.day !== asOnDay ? { rowsOn: base.latestValuationDate.day } : {}), // CR-0056
     holdings,
     holdingMetrics,
     clients: base.clients.map((c) => ({ ...c, displayLabel: labels.get(c.id) ?? null })),
@@ -142,4 +144,5 @@ export function computeReview(req: ReviewRequest, deps: { now: () => string; bui
     gate,
     audit: renumberAudit(audit),
   };
+  return applyHoldingReturns(review, null); // CR-0056: one XIRR for a holding of several rows; an IRR file's comes first when one is loaded
 }

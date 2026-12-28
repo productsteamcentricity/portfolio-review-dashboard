@@ -29,6 +29,8 @@ import { formatDay } from '../engine/dates.ts';
 import { displayMoney, displayPct, plainText, plural, unitHeader } from './format.ts';
 import { ZERO_TOTAL_NOTE } from './notes.ts';
 import { sleevePct } from '../engine/returns/sleeve-xirr.ts';
+import { rowsOnOf } from '../engine/returns/holding-returns.ts';
+import { ROWS_XIRR_LABEL } from '../engine/returns/rows-xirr.ts';
 
 export type HoldingsColumnId = 'name' | 'purchaseDate' | 'distributor' | 'invested' | 'cmv' | 'gain' | 'allocation' | 'xirr' | 'bmXirr' | 'absReturn';
 export type HoldingsColumn = { id: HoldingsColumnId; label: string; locked: boolean; numeric: boolean };
@@ -226,6 +228,13 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
     }
   }
   for (const b of blanks) notes.push(`${b.paths.join(', ')}: ${b.text}`);
+  /* CR-0056: the live page's sentences (its covNote) */
+  const rowsOn = rowsOnOf(review);
+  const rowsIds = new Set(review.holdings.filter((h) => h.fromRows).map((h) => h.id));
+  const listed = s.rows.filter((r) => r.part?.n === 1).length;
+  if (listed > 0) notes.push(`${plural(listed, 'holding is', 'holdings are')} listed row by row as in the ${deck ? 'portfolio' : 'base'} file, each row with its own XIRR and ${bm}: ${listed === 1 ? 'its' : 'their'} rows state different ones, and one figure cannot be computed from their purchase dates and values to ${rowsOn === null ? 'the portfolio date' : formatDay(rowsOn)}.`);
+  const computed = s.rows.filter((r) => r.level === 'item' && r.holdingIds.some((id) => rowsIds.has(id))).length;
+  if (computed > 0 && rowsOn !== null) notes.push(`${deck ? ROWS_XIRR_LABEL.replace('base file', 'portfolio file') : ROWS_XIRR_LABEL} for ${plural(computed, 'holding', 'holdings')} of several rows, to ${formatDay(rowsOn)}.`);
   const rows = s.rows.map((r) => rowVM(r, review.displayUnit, mixed));
   if (rows.some((r) => Object.values(r.cells).some((c) => c.marker === PARTIAL_MARKER))) {
     /* the legend names the notes the table has (the ‡ note for invested values, the † note for XIRR and BMXIRR) */

@@ -24,6 +24,11 @@ export type Inclusion =
   | { status: 'included' }
   | { status: 'excluded'; reasons: ExclusionReason[] };
 
+/** One base-file row of a merged holding (CR-0056). `rupees`: its amounts as the rupee columns write them, where the file has them
+ * (the Crore columns may be rounded, and a rate computed from them would not be the row's). */
+export type RupeeAmounts = { invested: number | null; cmv: number | null };
+export type FolioLine = { cmv: Value<number>; invested: Value<number>; purchaseDate: Value<DayNumber>; xirr: Value<number>; bmXirr: Value<number>; rupees?: RupeeAmounts };
+
 export type Holding = {
   id: HoldingId;
   sourceId: SourceFileId;
@@ -89,6 +94,14 @@ export type Holding = {
   /** CR-0036: merged folios with no one XIRR or no one benchmark XIRR: each folio's own two figures, in percent. The AI Analyst's
    * test of every folio reads them (engine/ai-analyst/plan.ts); never averaged. */
   folioRates?: ReadonlyArray<{ xirr: number | null; bmXirr: number | null }>;
+  /** CR-0056: with `folioRates`: the file's rows, in file order, as given. The holding's one XIRR is computed from them
+   * (engine/returns/rows-xirr.ts); where that cannot be done and no transactions give it one, it is listed row by row where the XIRR
+   * is printed. The rows add up to the holding, which stays one holding everywhere it is counted. */
+  folioLines?: ReadonlyArray<FolioLine>;
+  /** CR-0056: the holding's amounts in rupees as written, only where the Crore ones are rounded. */
+  rupees?: RupeeAmounts;
+  /** CR-0056: present when `xirr` and `bmXirr` are computed from `folioLines` (applyHoldingReturns): the figures as loaded. */
+  fromRows?: { xirr: Value<number>; bmXirr: Value<number> };
   /**
    * W-186 (D213): present when `xirr` and `bmXirr` are the IRR file's, set in one place only
    * (engine/returns/holding-returns.ts applyHoldingReturns): the holding is joined to transactions of the IRR file, and

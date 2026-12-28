@@ -57,7 +57,7 @@ import type {
   AccountId, ClientId, DistributorId, FolioId, HoldingId, SourceFileId,
 } from '../model/ids.ts';
 import type { RowRef, SheetAttempt, SkipReason, SkippedRow } from '../model/source.ts';
-import type { AssetClass, Holding, MergeGap } from '../model/holding.ts';
+import type { AssetClass, FolioLine, Holding, MergeGap, RupeeAmounts } from '../model/holding.ts';
 import type { Account, Client, Distributor, Folio, HoldingMode, Ownership } from '../model/ownership.ts';
 import type {
   Severity, ValidationResult, ValidationScope, XirrUnitChoice, XirrUnitQuestion,
@@ -94,13 +94,30 @@ export type {
 } from '../model/base-file.ts';
 
 /** CR-0036: the merged folios' XIRR and benchmark XIRR, with the rate their contribution uses when they state no one XIRR. */
-function foldedReturns<M extends { cmv: Value<number>; xirr: Value<number>; bmXirr: Value<number> }>(members: M[], prov: Provenance): Pick<Holding, 'xirr' | 'bmXirr' | 'contributionRate' | 'folioRates'> {
+function foldedReturns<M extends FolioLine>(members: M[], prov: Provenance): Pick<Holding, 'xirr' | 'bmXirr' | 'contributionRate' | 'folioRates' | 'folioLines'> {
   const x = mergedXirr(members, (m) => m.xirr, prov);
   const b = mergedXirr(members, (m) => m.bmXirr, prov);
   const of = (v: Value<number>): number | null => (v.kind === 'value' ? v.v : null);
   const split = (x.value.kind === 'missing' && x.rate.kind === 'value') || (b.value.kind === 'missing' && b.rate.kind === 'value');
   return { xirr: x.value, bmXirr: b.value, ...(x.value.kind === 'missing' && x.rate.kind === 'value' ? { contributionRate: x.rate } : {}),
-    ...(split ? { folioRates: members.map((m) => ({ xirr: of(m.xirr), bmXirr: of(m.bmXirr) })) } : {}) };
+    ...(split ? { folioRates: members.map((m) => ({ xirr: of(m.xirr), bmXirr: of(m.bmXirr) })),
+      folioLines: members.map((m) => ({ cmv: m.cmv, invested: m.invested, purchaseDate: m.purchaseDate, xirr: m.xirr, bmXirr: m.bmXirr, ...(m.rupees ? { rupees: m.rupees } : {}) })) } : {}) };
+}
+
+/** CR-0056: the amount of a rupee column; a cell that holds none is null (what is wrong with it, readMoney says). */
+function rupeesOf(row: Cell[], col: number | undefined): number | null {
+  if (col === undefined) return null;
+  const n = readNumber(row[col]);
+  return n.kind === 'number' && !n.percentText ? n.v : null;
+}
+
+/** CR-0056: a holding's rupee amounts, kept only where its Crore amounts are rounded ones (RupeeAmounts). */
+function roundedRupees(members: ReadonlyArray<Pick<FolioLine, 'cmv' | 'invested' | 'rupees'>>): { rupees?: RupeeAmounts } {
+  const sum = (pick: (r: RupeeAmounts) => number | null): number | null => members.reduce<number | null>((s, m) => { const v = m.rupees ? pick(m.rupees) : null; return s === null || v === null ? null : s + v; }, 0);
+  const cr = (pick: (m: Pick<FolioLine, 'cmv' | 'invested'>) => Value<number>): number => members.reduce((s, m) => { const v = pick(m); return s + (v.kind === 'value' ? v.v : 0); }, 0);
+  const r: RupeeAmounts = { invested: sum((x) => x.invested), cmv: sum((x) => x.cmv) };
+  const off = (a: number | null, b: number): boolean => a !== null && Math.abs(a / 1e7 - b) > 1e-9;
+  return off(r.invested, cr((m) => m.invested)) || off(r.cmv, cr((m) => m.cmv)) ? { rupees: r } : {};
 }
 
 const has = (h: string, s: string): boolean => h.indexOf(s) >= 0;
@@ -314,6 +331,8 @@ type RowRecord = {
   invested: Value<number>;
   cmv: Value<number>;
   fileGain: Value<number>;
+  /** CR-0056: the amounts of the rupee columns, where the file has them. */
+  rupees?: RupeeAmounts;
   holdingDays: Value<number>;
   xirr: Value<number>;
   bmXirr: Value<number>;
@@ -829,6 +848,7 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
       invested: money.invested.value,
       cmv: money.cmv.value,
       fileGain: money.fileGain.value,
+      ...(cols.invR === undefined && cols.mvR === undefined ? {} : { rupees: { invested: rupeesOf(row, cols.invR), cmv: rupeesOf(row, cols.mvR) } }),
       holdingDays: readPlainNumber(row, cols.days, header('days'), 'days', 'holding days', prov, invalid),
       xirr: readXirr(row, cols.xirr, xPlan, prov, invalid),
       bmXirr: readXirr(row, cols.bmxirr, bPlan, prov, invalid),
@@ -973,6 +993,7 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
       invested,
       cmv,
       fileGain,
+      ...roundedRupees(members),
       ...(merged ? foldedReturns(members, mProv) : { xirr: first.xirr, bmXirr: first.bmXirr }),
       holdingDays: dates.holdingDays,
       mergeGaps,
