@@ -334,7 +334,11 @@ export function addNativeScatter(slide: PptxSlide, spec: NativeScatterSpec): Sca
   const size = spec.labelSize ?? typeSize('chartLabel');
   const x = niceAxis(xmlSafe(spec.x), points.map((p) => p.x), false);
   const y = niceAxis(xmlSafe(spec.y), points.map((p) => p.y), true);
-  const L = SCATTER;
+  // An upright title longer than three quarters of the chart breaks before its unit, on a line of its own, not where a reader happens to wrap it.
+  const cut = y.title.lastIndexOf(' (');
+  const twoLines = cut > 0 && cambria.width(y.title, size, false) > box.h * 0.75;
+  if (twoLines) y.lines = [y.title.slice(0, cut), y.title.slice(cut + 1)];
+  const L = { ...SCATTER, left: SCATTER.left + (twoLines ? 10 : 0) };
   const w = box.w - L.left - L.right;
   const h = box.h - L.top - L.bottom;
   const at = points.map((p) => ({ x: ((p.x - x.min) / (x.max - x.min)) * w, y: (1 - (p.y - y.min) / (y.max - y.min)) * h }));

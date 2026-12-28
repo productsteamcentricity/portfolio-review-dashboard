@@ -22,7 +22,7 @@ export const TABLES_LAYOUT = {
   /** A page is held to filling this share of its area. */ full: 0.72,
   gap: 8, /** Between two paragraphs, and before a part's heading. */ paraGap: 3, partGap: 7,
   textMax: 14, /** The text takes a larger type while it stays under this height. */ textRoom: 92,
-  rowMax: 34, chart: { /** The least height of a scatter: this and 4 pt a point, 190 at the most; its upright title needs 172. */ scatterMin: 160, scatterMax: 330, barsMin: 13.5, barsMax: 42, bars: 40 },
+  rowMax: 34, chart: { /** The least height of a scatter: this and 4 pt a point, 190 at the most. */ scatterMin: 140, scatterMax: 330, barsMin: 13.5, barsMax: 42, bars: 40 },
   /** The most funds whose shares are drawn where the risk and return chart is absent. */ shareBars: 5,
   key: { no: 26, max: 330, /** From this many points on, the key runs in two columns. */ split: 13 },
 } as const;

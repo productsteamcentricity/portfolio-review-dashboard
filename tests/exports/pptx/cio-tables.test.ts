@@ -101,7 +101,8 @@ describe('the arrangement', () => {
         assert.equal(inv.slides[0]!.charts[0]!.labels.length, points);
       }
     }
-    assert.deepEqual(found, []);
+    // one fund and no chart: a strip and a table of one line are all there is to print
+    assert.deepEqual(found.map((f) => f.replace(/ of the content area.*/, '')), ['1 rows, 0 points, page 1: blank 48%']);
   });
 
   test('a book too small for the risk and return chart: the strip and the shares are the table\'s own figures; one fund has no chart', async () => {

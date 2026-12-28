@@ -248,6 +248,16 @@ test('scatter: one native chart in the schema\'s order, numbered points, both ax
   assert.throws(() => addNativeScatter({} as PptxSlide, { objectName: 'x', altText: '', box: BOX, x: '', y: '', points: [] }), /nothing to draw/);
 });
 
+test('scatter: in a low chart the upright title breaks before its unit, the same words; in a high one it is one line', async () => {
+  const titles = async (h: number): Promise<string[]> => {
+    const { slide } = await slideOf((s) => [addNativeScatter(s, { objectName: 'T-01 chart', altText: 'a test chart', box: { ...BOX, h }, x: 'Risk (%)', y: 'Return over a long time (% a year)', points: POINTS })]);
+    assert.deepEqual(orderFaults(slide.charts[0]!.xml), []);
+    return [...slide.charts[0]!.xml.matchAll(/<c:title>([\s\S]*?)<\/c:title>/g)].map((m) => [...m[1]!.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((t) => t[1]).join('|'));
+  };
+  assert.deepEqual(await titles(120), ['Risk (%)', 'Return over a long time|(% a year)']);
+  assert.deepEqual(await titles(400), ['Risk (%)', 'Return over a long time (% a year)']);
+});
+
 test('scatter: no number stands on a point or on another number, in a crowd too', () => {
   const area = { x0: 0, x1: 500, y0: 0, y1: 200 };
   const crowd = [[100, 100], [108, 100], [104, 108], [100, 90], [300, 50], [306, 56], [495, 20], [3, 180]].map(([x, y]) => ({ x: x!, y: y! }));

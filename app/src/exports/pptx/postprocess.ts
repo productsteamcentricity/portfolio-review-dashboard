@@ -73,7 +73,7 @@ export type PointLabels = { kind: 'points'; objectName: string; series: Readonly
 
 /** CR-0048: a scatter of one series (native-objects.ts addNativeScatter). PptxGenJS writes its axes with elements the schema does not allow
  * there, so the chart is written here as a whole; the embedded sheet gets the points' names in a third column. */
-export type ScatterAxis = { title: string; min: number; max: number; step: number; format: string };
+export type ScatterAxis = { title: string; /** The title's lines, where it is longer than its axis; the same words. */ lines?: readonly string[]; min: number; max: number; step: number; format: string };
 export type ScatterChart = {
   kind: 'scatter'; objectName: string; font: string; sizePt: number;
   /** 'RRGGBB'. */
@@ -417,7 +417,7 @@ export function scatterChartXml(chartXml: string, s: ScatterChart): string {
   const ref = (col: string, format: string, vs: readonly number[]): string => `<c:numRef><c:f>Sheet1!$${col}$2:$${col}$${n + 1}</c:f><c:numCache><c:formatCode>${format}</c:formatCode><c:ptCount val="${n}"/>${vs.map((v, i) => `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`).join('')}</c:numCache></c:numRef>`;
   const axis = (id: number, cross: number, a: ScatterAxis, pos: 'b' | 'l', crosses: string): string => `<c:valAx><c:axId val="${id}"/><c:scaling><c:orientation val="minMax"/><c:max val="${a.max}"/><c:min val="${a.min}"/></c:scaling><c:delete val="0"/><c:axPos val="${pos}"/>`
     + `<c:majorGridlines>${line(s.gridColour, 6350)}</c:majorGridlines>`
-    + `<c:title><c:tx><c:rich><a:bodyPr rot="${pos === 'l' ? -5400000 : 0}" vert="horz"/><a:lstStyle/><a:p><a:r>${runProps(own, 'a:rPr')}<a:t>${xmlEscape(a.title)}</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>`
+    + `<c:title><c:tx><c:rich><a:bodyPr rot="${pos === 'l' ? -5400000 : 0}" vert="horz"/><a:lstStyle/>${(a.lines ?? [a.title]).map((t) => `<a:p><a:r>${runProps(own, 'a:rPr')}<a:t>${xmlEscape(t)}</a:t></a:r></a:p>`).join('')}</c:rich></c:tx><c:overlay val="0"/></c:title>`
     + `<c:numFmt formatCode="${xmlEscape(a.format)}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>${line(s.axisColour, 9525)}${text}`
     + `<c:crossAx val="${cross}"/><c:crosses val="${crosses}"/><c:crossBetween val="midCat"/><c:majorUnit val="${a.step}"/></c:valAx>`;
   const chart = '<c:chart><c:autoTitleDeleted val="1"/><c:plotArea>'
