@@ -185,8 +185,8 @@ const near = (a: unknown, b: number, what: string): void => assert.ok(typeof a =
 /** Texts of the deck (every slide shape, run, table cell, chart label, note and embedded chart cell) and of the workbook. */
 const outputs = (r: FamilyRun) => seenOf(r).filter((s) => !s.where.startsWith('screen ') && s.text !== undefined) as Array<{ where: string; text: string }>;
 
-/** The rebalancing section of the deck plan (deck-manifest.ts, modes ['RB']): no component of it may be in a Review Only deck. */
-const RB_SECTION = ['C-20:proposed', 'C-27', 'C-30', 'C-31', 'C-32', 'C-33', 'C-39', 'C-28', 'C-15:post', 'C-16:post', 'C-17:post', 'C-29', 'C-23', 'C-40', 'C-26'];
+/** The rebalancing section of the deck plan (deck-manifest.ts, modes ['RB']), and the Review Snapshot (Proposed) of CR-0047: no component of it may be in a Review Only deck. */
+const RB_SECTION = ['C-07:post', 'C-20:proposed', 'C-27', 'C-30', 'C-31', 'C-32', 'C-33', 'C-39', 'C-28', 'C-15:post', 'C-16:post', 'C-17:post', 'C-29', 'C-23', 'C-40', 'C-26'];
 /** The row's "Absent" clauses as words a reader would see. */
 const ABSENT: ReadonlyArray<{ clause: string; re: RegExp }> = [
   { clause: 'pre/post figure', re: /\bpre[- ]?(?:and|\/)[- ]?post\b|\b(?:pre|post)[- ](?:rebalanc\w*|proposal|switch|plan)\b|\bproposed\b/i },

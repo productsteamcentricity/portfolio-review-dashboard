@@ -62,7 +62,8 @@ const RB_SECTION: Array<[string, string, boolean, string | null]> = [
 // The CIO pages C-46 to C-53 follow their own lines' ticks.
 const OFF = ['C-09', 'C-12', 'C-20:current', 'C-42', 'C-43',
   'C-20:proposed', 'C-30', 'C-31', 'C-32', 'C-33', 'C-39', 'C-28', 'C-29', 'C-40', 'C-26',
-  'C-34', 'C-35', 'C-36', 'C-37', 'C-38', 'C-25', 'C-41', 'C-24:tree'];
+  'C-34', 'C-35', 'C-36', 'C-37', 'C-38', 'C-25', 'C-41', 'C-24:tree',
+  'C-46', 'C-47', 'C-48', 'C-49']; // CR-0047
 
 const rows = (m: ReturnType<typeof buildDeckManifest>): Array<[string, string, boolean, string | null]> => m.slides.map((s) => [s.id, s.section, s.dataPresent, s.reason]);
 
@@ -80,7 +81,9 @@ test('the plan for Rebalancing: Review Only plus the rebalancing section after H
   const m = buildDeckManifest({ mode: 'RB', data: { ...data, 'C-27': { present: true }, 'C-30': { present: true } } });
   const at = RO.findIndex((r) => r[1] === 'taxation');
   const c22 = RO.findIndex((r) => r[0] === 'C-22') + 1;
-  assert.deepEqual(rows(m), [...RO.slice(0, at), ...RB_SECTION, ...RO.slice(at, c22), ['C-23', 'annexure', false, NS], ...RO.slice(c22)]);
+  // CR-0047: the Review Snapshot (Proposed) after the Review Snapshot, in this mode only
+  const c07 = RO.findIndex((r) => r[0] === 'C-07') + 1;
+  assert.deepEqual(rows(m), [...RO.slice(0, c07), ['C-07:post', PU, false, NS], ...RO.slice(c07, at), ...RB_SECTION, ...RO.slice(at, c22), ['C-23', 'annexure', false, NS], ...RO.slice(c22)]);
   assert.equal(m.sections.find((s) => s.id === 'rebalancing')!.title, 'Rebalancing Opportunities');
 });
 
@@ -90,8 +93,8 @@ test('CR-0035: the slides off by default; a tick adds one to the full deck and t
   const m = buildDeckManifest({ mode: 'RB', data: has, rendered: ids });
   assert.deepEqual(m.slides.filter((s) => !s.byDefault).map((s) => s.id).sort(), [...OFF].sort());
   const full = resolveSelection(m, { scope: 'full' });
-  assert.deepEqual(full.ids, ['C-01', 'C-03:market-update', 'C-04', 'C-03:holdings-performance', 'C-21', 'C-46', 'C-03:rebalancing', 'C-27', 'C-03:annexure', 'C-23', 'C-05', 'C-06']);
-  assert.deepEqual(full.left.filter((l) => l.reason === REASON_OFF_BY_DEFAULT).map((l) => l.id), ['C-26', 'C-34', 'C-25'], 'never dropped silently');
+  assert.deepEqual(full.ids, ['C-01', 'C-03:market-update', 'C-04', 'C-03:holdings-performance', 'C-21', 'C-03:rebalancing', 'C-27', 'C-03:annexure', 'C-23', 'C-05', 'C-06']);
+  assert.deepEqual(full.left.filter((l) => l.reason === REASON_OFF_BY_DEFAULT).map((l) => l.id), ['C-46', 'C-26', 'C-34', 'C-25'], 'never dropped silently');
   const picks = [...buildPicker(m).defaultSelection, 'C-26', 'C-34'];
   assert.deepEqual(tickedToggles(m, picks), ['C-26', 'C-34']);
   assert.deepEqual(tickedToggles(m, null), []);

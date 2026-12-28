@@ -94,7 +94,12 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0043 (W-267, the rebalancing views and the layout follow-ups): re-pinned from the printed values. The decks move by the layout and words
 // of the slides CR-0043 lists (on these families C-05, C-12, C-17 to C-20, C-25, C-45 and C-49); the workbooks by the Audit Log line that
 // carries the deck's size and digest. No figure changes value and no section 4 (vm) digest moves.
-const BEFORE_DECKS = 'a219661d133967b1d21a5330b953318e6414922d28278447de6c73ab914c1fce';
+// CR-0047 (W-271, the deck's follow-ups): re-pinned from the printed values. Compared slide by slide with main 2afa1139 on the 20 deck-scan
+// families: 5 of 449 slides move, by their words alone: "On the return since purchase (XIRR)" on the Review Snapshot of F11,
+// family-a-all-classes and family-a-fifty, and the benchmark and the periods named in the Observations of F08 and F15.
+// No figure changes value.
+// Round 2: one slide moves again, by one word: "No active equity fund ..." on the Observations of F08.
+const BEFORE_DECKS = 'e069b02570c956d5a5df768e23f0ed66a72280f87024eff3a2364c5d4781a384';
 const BEFORE_TWO = [
   'pptx 543350a570395928d0446a4278434a3a104864e2a32a47f32c2d3ee1a339b3a3 xlsx 9fa0fd54e22ef42d85ea361c65d68ff2a4b2a50285eb5c312be18c84d034a55a',
   'pptx 48bbaf52b243ce9220fc13e8dddeef334453ff0efce192afdcf52d5c89dea8ee xlsx 12e4c2658872270177d96ae7aa53ef14fa71f3d2c6a926391de61061c6d4599e',

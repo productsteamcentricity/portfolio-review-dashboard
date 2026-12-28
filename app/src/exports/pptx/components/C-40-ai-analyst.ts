@@ -201,7 +201,7 @@ export function c40Renderer(P: AiaResult, unit: DisplayUnit, measure: Measure, b
     const base = { logo: ctx.logo, measure, previewMarker: ctx.previewMarker };
     const pairs = c40PairRows(P, unit);
     if (pairs.length) {
-      pages += renderWide(pptx, { ...base, id: C40_ID, title: `${C40_TITLE} — Rebalancing`, label: labelOf('Funds to be rebalanced, and the rebalancing opportunity (draft)', P), heads: C40_PAIR_HEADS, colW: C40_PAIR_COLW, rows: pairs, lead: lead(...c40PairLead(unit), ...c40PairGeneral(P)), general: [] }).pages;
+      pages += renderWide(pptx, { ...base, id: C40_ID, title: `${C40_TITLE} — Rebalancing`, label: labelOf('Funds to be rebalanced, and the rebalancing opportunity (draft)', P), heads: C40_PAIR_HEADS, colW: C40_PAIR_COLW, rows: pairs, rowMax: 60, lead: lead(...c40PairLead(unit), ...c40PairGeneral(P)), general: [] }).pages;
       pages += renderWide(pptx, { ...base, id: C40_ID, title: `${C40_TITLE} — Analyst Rationale`, label: labelOf('Why each holding is acted on (draft)', P), heads: C40_RATIONALE_HEADS, colW: C40_RATIONALE_COLW, rows: c40RationaleRows(P, unit),
         lead: lead('*Each sentence is composed from the evidence of the holding; a clause with no supporting number is not written. Expected effects are computed from this plan, not asserted.', C40_DRAFT), general: [] }).pages;
     }

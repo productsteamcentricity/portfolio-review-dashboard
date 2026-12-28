@@ -36,7 +36,10 @@ import { deckPct } from '../exports/pptx/deck-format.ts';
 import { plainReading } from '../exports/pptx/deck-notes.ts';
 import { displayRounded } from '../views/format.ts';
 import { PART2_DEFAULTS } from '../insights/defaults.ts';
+import { readingOf } from '../insights/readings.ts';
+import { PERF_06_LAG_HUNDREDTHS } from '../observations/rules/perf-06.ts';
 import { companyName, joinList, type Said } from './say.ts';
+import { advise, classGrows, classIsCut, closingAt, companyTarget, FEW_STAY, houseTarget, KEPT, LEFT_ALONE, lineTarget, LOWERED, mixMoves, NOT_ADDED_TO, oneOfEach, shareFalls, shareGrows, shareTargets, SOME_LEAVE, type Agrees, type Naming, type PlanOnDeck, type Target } from './plan.ts';
 
 export type Tenor = '1Y' | '3Y' | '5Y';
 const TENOR_WORD: Readonly<Record<Tenor, string>> = { '1Y': 'one', '3Y': 'three', '5Y': 'five' };
@@ -56,7 +59,24 @@ export type Scene = {
   equityFull: boolean;
   /** The page has a finding on one company or one issuer (`concentrated`). */
   oneName: boolean;
+  /** CR-0047: set for the slide only: the plans the deck shows, which no sentence may advise against, and with it the basis named of
+   * every "ahead" and "behind". The screen and the workbook leave it out and keep their words. */
+  deck?: { plans: readonly PlanOnDeck[]; /** What the page's texts before this one say of the plans: a sentence is not said twice. */ told: Set<string> };
 };
+/** The advice of a sentence, or what the deck's plan does where it does otherwise (plan.ts). */
+function orPlan(s: Scene, advice: string, agrees: Agrees, targets: readonly Target[], naming?: Naming): string {
+  if (!s.deck) return advice;
+  const t = advise(s.deck.plans, s.said, advice, agrees, targets, naming);
+  if (t === advice) return t;
+  // "it" was another fund before: said again with this one's name
+  const own = s.deck.told.has(t) && targets.length === 1 ? advise(s.deck.plans, s.said, advice, agrees, targets, { ...naming, what: 'name' }) : t;
+  if (s.deck.told.has(own)) return '';
+  s.deck.told.add(own);
+  return own;
+}
+/** Advice on an asset class, a sector or the mix of assets. Beside a plan that moves it the other way the item ends at its finding. */
+const unless = (s: Scene, against: (p: PlanOnDeck) => boolean, advice: string): string => (s.deck?.plans.some(against) ? '' : advice);
+const lines = (s: Scene, keys: readonly string[]): Target[] => keys.map((k) => lineTarget(s.facts, k));
 
 /** A finding another item of the page already states, or that a printed figure contradicts: it is left off the page. */
 export const LEFT_OFF = Symbol('left off');
@@ -92,6 +112,8 @@ export function classShares(facts: PortfolioFacts): { totalCr: number; rows: Map
   return { totalCr: total, rows };
 }
 
+/** The least gap PERF-06 reads as lagging, percent. */
+const LAG = PERF_06_LAG_HUNDREDTHS / 100;
 /** A tenth: the fall of the illustration. */
 const FALL = 10;
 /** Equity at or above this share sets the result; below the second it does not. */
@@ -117,11 +139,11 @@ export function overallText(s: Scene, band: boolean): string | null {
   const against = debt ? `, against ${said.money(debt.cr, 'debt value')} held in debt.` : ', and there is no debt to draw on.';
   if (eq.pct >= EQUITY_LED || band) {
     return cushion < THIN
-      ? `A fall in the market would find little to lean on. ${ill}${against} We would build a reserve in debt out of new money before adding any more equity.`
-      : `The debt held would cover an ordinary fall in the market. ${ill}${against} We would keep in debt the money needed over the next three years, so that no equity has to be sold after a fall.`;
+      ? text(`A fall in the market would find little to lean on. ${ill}${against}`, unless(s, (p) => classGrows(p, 'equity'), 'We would build a reserve in debt out of new money before adding any more equity.'))
+      : text(`The debt held would cover an ordinary fall in the market. ${ill}${against}`, unless(s, (p) => classIsCut(p, 'debt'), 'We would keep in debt the money needed over the next three years, so that no equity has to be sold after a fall.'));
   }
-  if (eq.pct < EQUITY_LIGHT) return `Safety has been put ahead of growth. ${ill}${against} That suits money needed soon; for goals more than five years away we would want a larger share in equity.`;
-  return `Growth and safety are both given room. ${ill}${against} We would rebalance back to this split once a year instead of letting the market choose it.`;
+  if (eq.pct < EQUITY_LIGHT) return `Safety has been put ahead of growth. ${ill}${against} That suits money needed soon${unless(s, (p) => shareFalls(p, 'equity'), '; for goals more than five years away we would want a larger share in equity')}.`;
+  return text(`Growth and safety are both given room. ${ill}${against}`, unless(s, mixMoves, 'We would rebalance back to this split once a year instead of letting the market choose it.'));
 }
 
 /** Too little debt behind the equity for new money to go to equity first. */
@@ -178,6 +200,17 @@ export function regularCostOf(facts: PortfolioFacts, keys: readonly string[]): n
 // ---------------------------------------------------------------------------------------------------------------------
 // One rule per finding
 
+/** CR-0047: what the funds of `keys` are read against (insights/readings.ts): their rank among the funds of their category, or, with none
+ * on file, their returns less their benchmark's. On the slide the sentence says which, so that it cannot be read against a sentence
+ * on another measure: the Review Snapshot's funds furthest behind are ranked on the return since each purchase. */
+function readAgainst(s: Scene, keys: readonly string[], side: 'ahead' | 'behind'): string {
+  const own = keys.length === 1 ? 'its' : 'their';
+  if (!s.deck) return `${own} peers`;
+  const bases = new Set(keys.flatMap((k) => { const f = s.facts.funds.find((q) => q.key === k); return f ? [readingOf(f).basis] : []; }));
+  const bench = `${own} ${keys.length === 1 ? 'benchmark' : 'benchmarks'} ${side === 'ahead' ? 'over three and five years' : 'on two or more periods'}`;
+  return !bases.has('returns') ? `${own} category peers` : !bases.has('rank') ? bench : `${own} category peers or ${bench}`;
+}
+
 type Rule = (f: InsightFinding, all: readonly InsightFinding[], s: Scene) => string | null | typeof LEFT_OFF;
 
 /** How many schemes of the scope a fund house runs. */
@@ -188,7 +221,7 @@ const houseRule: Rule = (f, _all, s) => {
   const kind = (f.figures as { kind: string }).kind;
   if (kind === 'manager') {
     const x = figures<B4ManagerFigures>(f);
-    return `${said.name(x.manager)} runs ${said.pct(x.shareOfEquityFunds * 100, 'manager share')} of the equity fund money. That is ${said.money(x.cr, 'manager share')} in ${said.count(x.funds, 'count')} funds, so one resignation would reach all of them on the same day. We would ask each house for its succession plan before adding to any of these funds.`;
+    return `${said.name(x.manager)} runs ${said.pct(x.shareOfEquityFunds * 100, 'manager share')} of the equity fund money. That is ${said.money(x.cr, 'manager share')} in ${said.count(x.funds, 'count')} funds, so one resignation would reach all of them on the same day. ${orPlan(s, 'We would ask each house for its succession plan before adding to any of these funds.', NOT_ADDED_TO, lines(s, f.subjects), { of: x.funds })}`;
   }
   if (kind !== 'house') {
     const x = figures<B4PositiveFigures>(f);
@@ -200,12 +233,12 @@ const houseRule: Rule = (f, _all, s) => {
   const cap = said.limit(x.capPct, 'limit');
   if (x.over.length <= 1) {
     const n = schemesOf(facts, x.house);
-    return `${said.name(x.house)} runs more of the fund money than the cap for one house allows. It has ${said.money(x.cr, 'house value')}${n > 1 ? ` in ${said.count(n, 'count')} schemes` : ''}, against a cap of ${cap} of the mutual fund book. ${n > 1 ? 'Schemes of one house share its research and its risk control, so they can disappoint together. ' : ''}We would send new money to other houses first, and lower this one only where tax and exit load allow.`;
+    return `${said.name(x.house)} runs more of the fund money than the cap for one house allows. It has ${said.money(x.cr, 'house value')}${n > 1 ? ` in ${said.count(n, 'count')} schemes` : ''}, against a cap of ${cap} of the mutual fund book. ${n > 1 ? 'Schemes of one house share its research and its risk control, so they can disappoint together. ' : ''}${orPlan(s, 'We would send new money to other houses first, and lower this one only where tax and exit load allow.', LOWERED, [houseTarget(facts, x.house, x.over[0]?.key ?? '')])}`;
   }
   const total = x.over.reduce((t, h) => t + asPrinted(h.pctOfMfBook), 0);
   const names = x.over.slice(0, 3).map((h) => said.name(h.house));
   const more = x.over.length - names.length;
-  return `${said.count(x.over.length, 'count', true)} fund houses hold ${said.pct(total, 'houses above the cap')} of the fund money between them. ${joinList(more > 0 ? [...names, `${said.count(more, 'count')} more`] : names)} are each above the cap of ${cap} for one house. A change of team or of style at ${x.over.length === 2 ? 'either' : 'any of them'} would reach a large part of the portfolio at once. We would direct new money to other houses, and bring these down in steps that respect tax and exit load.`;
+  return `${said.count(x.over.length, 'count', true)} fund houses hold ${said.pct(total, 'houses above the cap')} of the fund money between them. ${joinList(more > 0 ? [...names, `${said.count(more, 'count')} more`] : names)} are each above the cap of ${cap} for one house. A change of team or of style at ${x.over.length === 2 ? 'either' : 'any of them'} would reach a large part of the portfolio at once. ${orPlan(s, 'We would direct new money to other houses, and bring these down in steps that respect tax and exit load.', LOWERED, x.over.map((h) => houseTarget(facts, h.house, h.key)))}`;
 };
 
 /** The sentence a finding folded into another item leaves there; `main`: that item's own text, whose figures are not said again. */
@@ -255,10 +288,10 @@ const sizeRule: Rule = (f, _all, s) => {
     // the IPS table prints another figure: a larger line that is cash waiting, or the scheme with its plans and holders added
     const beside = x.largestNonLiquid ? `; ${said.fund(x.largest.label)} is larger, at ${said.pct(x.largest.pct, 'line share')}, but is a liquid fund, held as cash`
       : x.topIsFund && x.ipsRowPct !== null && Math.abs(x.ipsRowPct - top.pct) >= 0.005 ? `; with every plan and holder added, ${x.ipsRowOwn || !x.ipsRowName ? 'it' : said.fund(x.ipsRowName)} is ${said.pct(x.ipsRowPct, 'scheme with its plans')}` : null;
-    return `${upper(name)} is above the limit for one ${what}. It is ${said.pct(top.pct, 'line share')} of the value (${said.money(top.valueCr, 'line value')})${g !== null && Math.abs(g - top.pct) >= 1 ? ` and ${said.pct(g, 'share of the gain')} of the gain` : ''}, against a limit of ${said.limit(x.limitPct, 'limit')}${beside ?? (x.lines > 5 ? `; the five largest lines together hold ${five()}` : '')}. We would stop adding to it and bring it down over more than one tax year, not in one sale.`;
+    return `${upper(name)} is above the limit for one ${what}. It is ${said.pct(top.pct, 'line share')} of the value (${said.money(top.valueCr, 'line value')})${g !== null && Math.abs(g - top.pct) >= 1 ? ` and ${said.pct(g, 'share of the gain')} of the gain` : ''}, against a limit of ${said.limit(x.limitPct, 'limit')}${beside ?? (x.lines > 5 ? `; the five largest lines together hold ${five()}` : '')}. ${orPlan(s, 'We would stop adding to it and bring it down over more than one tax year, not in one sale.', LOWERED, lines(s, [top.key]))}`;
   }
   if (x.rule === 'single-issuer') {
-    return `Five single names carry ${said.pct(x.top5SingleIssuerPct, 'five largest')} of the portfolio. They are shares, bonds or one manager's strategies, so none has a fund's spread behind it. We would set a limit for each before adding to any.`;
+    return `Five single names carry ${said.pct(x.top5SingleIssuerPct, 'five largest')} of the portfolio. They are shares, bonds or one manager's strategies, so none has a fund's spread behind it. ${orPlan(s, 'We would set a limit for each before adding to any.', NOT_ADDED_TO, lines(s, (f.rows?.holdings ?? []).map((h) => `holding:${h.id}`)))}`;
   }
   return x.lines <= 5 ? null : `Five lines hold ${five()} of the portfolio. ${name}, the largest, is ${said.pct(top.pct, 'line share')}, so the other ${said.count(x.lines - 5, 'count')} matter far less than their number suggests. We would review these five in depth and the rest once a year.`;
 };
@@ -289,47 +322,64 @@ const sameJobRule: Rule = (_f, all, s) => {
     return a3 && category ? `The Regular plans among these ${said.count(a3.funds, 'count')} cost ${said.money(cr, 'Regular cost of the funds named')} a year more than their Direct plans.` : `Across the whole portfolio, Regular plans cost ${said.money(cr, 'Regular plans')} a year more than Direct.`;
   };
   const pair = a2 ? closestPair(s.facts) : null;
+  // the places of the funds of one category: a role
+  const roles = (keys: readonly string[]): number[][] => {
+    const by = new Map<string, number[]>();
+    keys.forEach((k, i) => { const c = s.facts.funds.find((q) => q.key === k)?.category ?? null; if (c !== null) by.set(c, [...(by.get(c) ?? []), i]); });
+    return [...by.values()];
+  };
   if (a1) {
     const x = figures<A1Figures>(a1);
     const closest = pair && pair.pct >= 50 ? `; the closest two, ${said.fund(pair.a)} and ${said.fund(pair.b)}, share most of their holdings` : '';
     const counts = `${said.count(x.equityFunds, 'count', true)} equity funds and ${said.digits(x.positions, 'stock counts')} stock positions come down to ${said.digits(x.distinctCompanies, 'stock counts')} companies${closest}.`;
     if (pair) said.rests('closest pair');
-    return text('There are many funds here but fewer separate ideas.', counts, jobs(), plan(), 'We would keep one fund for each role and let the others go as tax and exit load permit.');
+    return text('There are many funds here but fewer separate ideas.', counts, jobs(), plan(), orPlan(s, 'We would keep one fund for each role and let the others go as tax and exit load permit.', oneOfEach(roles(a1.subjects)), lines(s, a1.subjects), { of: x.equityFunds, what: 'equity funds' }));
   }
   if (a2) {
     const x = figures<A2Figures>(a2);
     said.rests('closest pair');
+    // the two funds of the group itself, whose value it is: the portfolio's closest pair may be of another group
+    const own = a2.subjects.map((k) => s.facts.funds.find((q) => q.key === k)?.label ?? '');
+    const two = pair && own.includes(pair.a) && own.includes(pair.b) ? [pair.a, pair.b] : own;
     return text(
       'Several equity funds own much the same shares.',
-      x.funds === 2 && pair && pair.pct >= x.bandPct ? `${said.fund(pair.a)} and ${said.fund(pair.b)}, worth ${said.money(x.clusterCr, 'cluster value')} together, share more than ${said.limit(x.bandPct, 'limit')} of their holdings.` : `In a group of ${said.count(x.funds, 'count')} funds worth ${said.money(x.clusterCr, 'cluster value')}, ${said.count(x.pairsAtBand, 'count')} ${plural(x.pairsAtBand, 'pair shares', 'pairs share')} ${said.limit(x.bandPct, 'limit')} or more of ${plural(x.pairsAtBand, 'its', 'their')} holdings.`,
+      x.funds === 2 && two.length === 2 && two.every((t) => t !== '') ? `${said.fund(two[0]!)} and ${said.fund(two[1]!)}, worth ${said.money(x.clusterCr, 'cluster value')} together, share more than ${said.limit(x.bandPct, 'limit')} of their holdings.` : `In a group of ${said.count(x.funds, 'count')} funds worth ${said.money(x.clusterCr, 'cluster value')}, ${said.count(x.pairsAtBand, 'count')} ${plural(x.pairsAtBand, 'pair shares', 'pairs share')} ${said.limit(x.bandPct, 'limit')} or more of ${plural(x.pairsAtBand, 'its', 'their')} holdings.`,
       jobs(), plan(),
-      'We would keep one fund from each close pair, and let the other go as tax and exit load permit.',
+      orPlan(s, 'We would keep one fund from each close pair, and let the other go as tax and exit load permit.', oneOfEach((a2.rows?.pairs ?? []).filter((p) => p.pct >= x.bandPct).map((p) => [a2.subjects.indexOf(p.a), a2.subjects.indexOf(p.b)])), lines(s, a2.subjects), x.funds === 2 ? {} : { what: 'funds in the group' }),
     );
   }
   return null;
 };
 
+/** The holdings of one scheme as one target. */
+const scheme = (ids: readonly string[], label: string): Target[] => [{ label, ids: ids.map((x) => x.replace(/^holding:/, () => '')) }];
+
 const RULES: Readonly<Record<string, Rule>> = {
   'CIO-A1': sameJobRule,
   'CIO-A2': sameJobRule,
-  'CIO-A3': (f, _all, { said }) => {
+  'CIO-A3': (f, _all, s) => {
+    const { said } = s;
     const x = figures<A3Figures>(f);
     const c = said.name(categoryName(x.category));
-    return `One role has been given to ${said.count(x.funds, 'count')} funds. They are all ${c} funds, ${said.money(x.categoryCr, 'category value')} together or ${said.pct(x.shareOfEquityFunds * 100, 'category share')} of the equity fund money${x.sharedCompanies > 0 ? `, and ${said.count(x.sharedCompanies, 'count')} ${plural(x.sharedCompanies, 'company is', 'companies are')} in two or more of them` : ''}. One or two would do the work; we would compare them side by side and keep the ones that differ most.`;
+    return `One role has been given to ${said.count(x.funds, 'count')} funds. They are all ${c} funds, ${said.money(x.categoryCr, 'category value')} together or ${said.pct(x.shareOfEquityFunds * 100, 'category share')} of the equity fund money${x.sharedCompanies > 0 ? `, and ${said.count(x.sharedCompanies, 'count')} ${plural(x.sharedCompanies, 'company is', 'companies are')} in two or more of them` : ''}. ${orPlan(s, 'One or two would do the work; we would compare them side by side and keep the ones that differ most.', FEW_STAY, lines(s, f.subjects), { of: x.funds })}`;
   },
-  'CIO-A4': (f, _all, { said }) => {
+  'CIO-A4': (f, _all, s) => {
+    const { said } = s;
     const x = figures<A4Figures>(f);
-    return `A long tail of small lines takes attention without changing the result. ${said.count(x.lines, 'count', true)} lines share ${said.pct(x.shareOfBook * 100, 'small lines')} of the portfolio (${said.money(x.linesCr, 'small lines')}), each under ${said.pct(x.floorPct, 'limit')} of it or under ${said.money(x.ticketFloorCr, 'limit')}. We would close them as tax allows, and keep only those that do a job nothing else does.`;
+    return `A long tail of small lines takes attention without changing the result. ${said.count(x.lines, 'count', true)} lines share ${said.pct(x.shareOfBook * 100, 'small lines')} of the portfolio (${said.money(x.linesCr, 'small lines')}), each under ${said.pct(x.floorPct, 'limit')} of it or under ${said.money(x.ticketFloorCr, 'limit')}. ${orPlan(s, 'We would close them as tax allows, and keep only those that do a job nothing else does.', SOME_LEAVE, lines(s, f.subjects), { of: x.lines })}`;
   },
-  'CIO-A5': (f, _all, { said }) => {
+  'CIO-A5': (f, _all, s) => {
+    const { said } = s;
     const x = figures<A5Figures>(f);
-    return `One scheme is being held at two prices. ${said.fund(x.scheme)} is held in the Regular plan (${said.money(x.regularCr, 'plan value')}) and in the Direct plan (${said.money(x.directCr, 'plan value')}): the same portfolio with two expense ratios. We would settle on one plan, and move the other when its exit load and tax are small.`;
+    return `One scheme is being held at two prices. ${said.fund(x.scheme)} is held in the Regular plan (${said.money(x.regularCr, 'plan value')}) and in the Direct plan (${said.money(x.directCr, 'plan value')}): the same portfolio with two expense ratios. ${orPlan(s, 'We would settle on one plan, and move the other when its exit load and tax are small.', KEPT, scheme(f.subjects, x.scheme))}`;
   },
-  'CIO-A7': (f, _all, { said }) => {
+  'CIO-A7': (f, _all, s) => {
+    const { said } = s;
     const x = figures<A7Figures>(f);
-    return `One scheme is held through ${said.count(x.distributors, 'count')} distributors. ${said.fund(x.scheme)} (${said.money(x.schemeCr, 'plan value')}) is one exposure however many accounts it sits in. We would bring it under one adviser, so that its size is seen and managed in one place.`;
+    return `One scheme is held through ${said.count(x.distributors, 'count')} distributors. ${said.fund(x.scheme)} (${said.money(x.schemeCr, 'plan value')}) is one exposure however many accounts it sits in. ${orPlan(s, 'We would bring it under one adviser, so that its size is seen and managed in one place.', KEPT, scheme(f.subjects, x.scheme))}`;
   },
-  'CIO-B1': (f, all, { said }) => {
+  'CIO-B1': (f, all, s) => {
+    const { said, facts } = s;
     if (f.severity === 'positive') {
       const x = figures<B1PositiveFigures>(f);
       if (!x.largest) return null;
@@ -347,50 +397,57 @@ const RULES: Readonly<Record<string, Rule>> = {
     const breach = f1 !== undefined && f1.severity !== 'positive';
     const issuer = breach ? ` It is also ${said.pct(figures<F1Figures>(f1).pctOfDebt, 'issuer')} of the debt, against a limit of ${said.limit(figures<F1Figures>(f1).limitPct, 'limit')} for one issuer.` : '';
     const limit = x.aboveLimit && x.limitPct !== null ? ` That is ${said.pct(x.pctOfEquity, 'company')} of the equity looked through, above the limit of ${said.limit(x.limitPct, 'limit')} for one stock.` : '';
+    const own = companyTarget(facts, x.company, (f.rows?.companies ?? []).flatMap((c) => c.via.map((v) => v.fund)));
     // CR-0043 (D339): the action answers the limit that is passed, the issuer's in the debt before the share's
     const next = !breach ? 'We would count what the funds already hold before adding to the share.'
       : x.aboveLimit ? 'We would place the next maturity or purchase elsewhere, and count what the funds already hold before adding to the share.'
         : 'We would place the next maturity or purchase elsewhere.';
-    return `${upper(name)} is a larger bet than any one line shows. Added up it is ${said.money(x.totalCr, 'company')}, ${said.pct(x.shareOfBook * 100, 'company')} of the portfolio${routes.length > 1 ? `: ${joinList(routes)}` : ''}.${limit}${issuer} ${next}`;
+    return `${upper(name)} is a larger bet than any one line shows. Added up it is ${said.money(x.totalCr, 'company')}, ${said.pct(x.shareOfBook * 100, 'company')} of the portfolio${routes.length > 1 ? `: ${joinList(routes)}` : ''}.${limit}${issuer} ${orPlan(s, next, NOT_ADDED_TO, [own])}`.trimEnd();
   },
-  'CIO-B3': (f, _all, { said }) => {
+  'CIO-B3': (f, _all, s) => {
+    const { said, deck } = s;
     const x = figures<B3Figures>(f);
     const next = x.next[0];
     const lent = x.debtCr > 0.005 ? said.money(x.debtCr, 'sector debt') : null;
     const limit = said.limit(x.limitPct, 'limit');
     said.rests('sector');
+    const leans = (p: PlanOnDeck): boolean => p.shift?.leansTo(x.sector) === true;
     if (f.severity === 'positive') {
       const near = x.pctOfEquity > x.limitPct * 0.9 ? 'close to' : 'inside';
       return lent !== null
-        ? `${said.name(x.sector)} risk sits on both sides of the portfolio. It is the largest equity sector, ${near} the limit of ${limit}, and ${lent} of the debt is lent to it as well. Trouble there would reach both, so we would count the two together before choosing a fund that leans the same way.`
-        : `${said.name(x.sector)} leads the equity and is ${near} the limit of ${limit} for one sector.${next ? ` ${said.name(next.sector)} comes next.` : ''} We would check that the next fund does not lean the same way.`;
+        ? `${said.name(x.sector)} risk sits on both sides of the portfolio. It is the largest equity sector, ${near} the limit of ${limit}, and ${lent} of the debt is lent to it as well. Trouble there would reach both${unless(s, leans, ', so we would count the two together before choosing a fund that leans the same way')}.`
+        : text(`${said.name(x.sector)} leads the equity and is ${near} the limit of ${limit} for one sector.`, next ? `${said.name(next.sector)} comes next.` : null, unless(s, leans, 'We would check that the next fund does not lean the same way.'));
     }
-    return text(`${said.name(x.sector)} is above the limit for one sector.`, `It is over the ${limit} of the equity allowed by ${said.gap(x.pctOfEquity - x.limitPct, 'sector above its limit')}${next ? `, with ${said.name(next.sector)} next` : ''}.`, lent !== null ? `Of the debt, ${lent} is lent to the same sector, so trouble there would reach both sides.` : null, 'We would steer new money to funds with less of it, and reduce the heaviest holder first if a sale is needed.');
+    return text(`${said.name(x.sector)} is above the limit for one sector.`, `It is over the ${limit} of the equity allowed by ${said.gap(x.pctOfEquity - x.limitPct, 'sector above its limit')}${next ? `, with ${said.name(next.sector)} next` : ''}.`, lent !== null ? `Of the debt, ${lent} is lent to the same sector, so trouble there would reach both sides.` : null, unless(s, leans, `We would steer new money to funds with less of it${deck && deck.plans.length > 0 ? '' : ', and reduce the heaviest holder first if a sale is needed'}.`));
   },
   'CIO-B4': houseRule,
   'CIO-B5': sizeRule,
-  'CIO-C2': (f, all, { said }) => {
+  'CIO-C2': (f, all, s) => {
+    const { said, facts } = s;
     const x = figures<C2Figures>(f);
     if (f.severity === 'positive' || x.overlappedCompanies === 0) {
-      return `The direct shares bring something the funds do not. None of the ${said.money(x.directCr, 'direct shares')} held in shares is in a company the funds also own, as far as the funds' holdings are known. We would keep the direct list for ideas like these, and leave the large companies to the funds.`;
+      return `The direct shares bring something the funds do not. None of the ${said.money(x.directCr, 'direct shares')} held in shares is in a company the funds also own, as far as the funds' holdings are known. ${orPlan(s, 'We would keep the direct list for ideas like these, and leave the large companies to the funds.', KEPT, shareTargets(facts, null), { what: 'direct shares' })}`;
     }
     const top = x.largest;
     const b1 = byTest(all, 'CIO-B1');
     // without its debt the company's share is the one of the equity the Snapshot gives
     const share = b1 && top && figures<B1Figures>(b1).viaDebtCr > 0.005 ? `, ${said.pct(figures<B1Figures>(b1).shareOfBook * 100, 'company')} of the portfolio once its debt is added` : '';
+    const keep = 'we would keep only the names on which the view is stronger than the funds\' own.';
+    const next = orPlan(s, keep, (ms) => ms.some((m) => !m.out) && ms.every((m) => !m.more), shareTargets(facts, new Set(f.subjects.map((k) => k.replace(/^company:/, () => '')))), { what: 'shares the funds also hold' });
     return text(
       `${x.shareOfDirect > 0.995 ? 'Every rupee' : said.pct(x.shareOfDirect * 100, 'direct shares')} of the direct shares is in a company the funds already own.`,
       `That is ${said.money(x.overlappedCr, 'direct shares')} in ${said.count(x.overlappedCompanies, 'count')} ${plural(x.overlappedCompanies, 'company', 'companies')}.`,
       top ? `The largest, ${said.company(top.label)}, is ${said.money(top.directCr, 'company in shares')} in shares and ${said.money(top.viaFundsCr, 'company')} through ${said.count(top.funds, 'count')} ${plural(top.funds, 'fund', 'funds')}${share}.` : null,
-      'Holding the share as well adds size, not variety; we would keep only the names on which the view is stronger than the funds\' own.',
+      next === keep ? `Holding the share as well adds size, not variety; ${keep}` : `Holding the share as well adds size, not variety. ${next}`,
     );
   },
-  'CIO-C3': (f, _all, { said, facts }) => {
+  'CIO-C3': (f, _all, s) => {
+    const { said, facts } = s;
     const x = figures<C3Figures>(f);
     if (facts.funds.find((q) => q.key === x.line.key)?.passive === true || x.holdings.length === 0) return null;
     const one = x.holdings.length === 1 ? x.holdings[0]! : null;
     const name = String(x.line.key).startsWith('holding:') ? said.company(x.line.label) : said.fund(x.line.label);
-    return `${upper(name)} has not yet paid for its place. It is ${said.pct(x.line.pct, 'line share')} of the portfolio (${said.money(x.line.valueCr, 'line value')}) and ${one ? `has earned ${said.pct(one.xirr, 'fund return')} a year against ${said.pct(one.bmXirr, 'fund return')} for its benchmark` : `is behind its benchmark by at least ${said.gap(x.minGapBp / 100, 'fund return')} a year on every purchase`}. We would ask whether the case for it still stands; if not, tax, exit load and the time left decide when to leave.`;
+    return `${upper(name)} has not yet paid for its place. It is ${said.pct(x.line.pct, 'line share')} of the portfolio (${said.money(x.line.valueCr, 'line value')}) and ${one ? `has earned ${said.pct(one.xirr, 'fund return')} a year${s.deck ? ' since purchase (XIRR)' : ''} against ${said.pct(one.bmXirr, 'fund return')} for its benchmark` : `is behind its benchmark by at least ${said.gap(x.minGapBp / 100, 'fund return')} a year on every purchase`}. ${orPlan(s, 'We would ask whether the case for it still stands; if not, tax, exit load and the time left decide when to leave.', LEFT_ALONE, lines(s, [x.line.key]))}`;
   },
   'CIO-D1': (f, _all, s) => {
     const x = figures<D1Figures>(f);
@@ -404,10 +461,10 @@ const RULES: Readonly<Record<string, Rule>> = {
     const share = said.pct(x.shareOfBook * 100, 'laggards share');
     if (gaps.length === 1) {
       const l = gaps[0]!;
-      return `${upper(said.fund(l.fund))} has trailed its benchmark on more than one period. It is ${share} of the portfolio and is behind ${l.benchmark ? said.name(l.benchmark) : 'its benchmark'} by ${joinList(l.gaps.map((g) => `${said.gap(g.g, 'gap to benchmark')} a year over ${TENOR_WORD[g.t]} ${g.t === '1Y' ? 'year' : 'years'}`))}. That is a reason to look, not yet to act: we would first check that the index suits the mandate, then set tax and exit load against the cost of waiting.`.replace(/ a year over one year/g, ' over one year');
+      return `${upper(said.fund(l.fund))} has trailed its benchmark on more than one period. It is ${share} of the portfolio and is behind ${l.benchmark ? said.name(l.benchmark) : 'its benchmark'} by ${joinList(l.gaps.map((g) => `${said.gap(g.g, 'gap to benchmark')} a year over ${TENOR_WORD[g.t]} ${g.t === '1Y' ? 'year' : 'years'}`))}. ${orPlan(s, 'That is a reason to look, not yet to act: we would first check that the index suits the mandate, then set tax and exit load against the cost of waiting.', LEFT_ALONE, lines(s, [l.fund]))}`.replace(/ a year over one year/g, ' over one year');
     }
     const worst = gaps.map((l) => ({ l, g: [...l.gaps].sort((a, b) => b.g - a.g)[0]! })).sort((a, b) => b.g.g - a.g.g).slice(0, 2);
-    return `${said.count(gaps.length, 'count', true)} ${className(x.sleeve)} funds have trailed their benchmarks on more than one period. They are ${share} of the portfolio; the widest gaps are ${joinList(worst.map(({ l, g }) => `${said.fund(l.fund)}, ${said.gap(g.g, 'gap to benchmark')}${g.t === '1Y' ? '' : ' a year'} over ${TENOR_WORD[g.t]} ${g.t === '1Y' ? 'year' : 'years'}`))}. Returns alone do not justify a change: we would look at the reason in each case, and at tax, exit load and the time left, before replacing any.`;
+    return `${said.count(gaps.length, 'count', true)} ${className(x.sleeve)} funds have trailed their benchmarks on more than one period. They are ${share} of the portfolio; the widest gaps are ${joinList(worst.map(({ l, g }) => `${said.fund(l.fund)}, ${said.gap(g.g, 'gap to benchmark')}${g.t === '1Y' ? '' : ' a year'} over ${TENOR_WORD[g.t]} ${g.t === '1Y' ? 'year' : 'years'}`))}. ${orPlan(s, 'Returns alone do not justify a change: we would look at the reason in each case, and at tax, exit load and the time left, before replacing any.', LEFT_ALONE, lines(s, gaps.map((l) => l.fund)))}`;
   },
   'CIO-D1P': (f, _all, s) => {
     const x = figures<D1PFigures>(f);
@@ -423,11 +480,12 @@ const RULES: Readonly<Record<string, Rule>> = {
       if (s.onPage.has('CIO-D1') || x.laggardsCr < 0.005 || (compared && Math.abs(cr - x.laggardsCr) > 0.005)) return LEFT_OFF;
       const periods = 'on more than one of the one, three and five year periods';
       const who = trailing.length === 1 ? `Only ${said.fund(trailing[0]!.label)} is behind ${periods}, and it holds` : trailing.length === 2 ? `Only ${joinList(trailing.map((q) => said.fund(q.label)))} are behind ${periods}, and they hold` : `Funds behind ${periods} hold`;
-      return `Little of the fund money trails its benchmark. ${who} ${said.money(x.laggardsCr, 'funds behind their benchmarks')}, ${said.pct(x.shareOfFunds * 100, 'funds behind their benchmarks')} of the ${said.money(x.fundsWithReturnsCr, 'funds compared')} that could be compared. We would ask for the reason there, and look first at the mix of assets and the size of each holding.`;
+      return `Little of the fund money trails its benchmark${s.deck ? ' on two or more periods' : ''}. ${who} ${said.money(x.laggardsCr, 'funds behind their benchmarks')}, ${said.pct(x.shareOfFunds * 100, 'funds behind their benchmarks')} of the ${said.money(x.fundsWithReturnsCr, 'funds compared')} that could be compared. We would ask for the reason there, and look first at the mix of assets and the size of each holding.`;
     }
     if (trailing.length > 0) return LEFT_OFF;
     said.rests('gap to benchmark');
-    const n = said.count(x.fundsWithReturns, 'count'), cr = said.money(x.fundsWithReturnsCr, 'funds compared');
+    const n = said.count(x.fundsWithReturns, 'count', s.deck !== undefined), cr = said.money(x.fundsWithReturnsCr, 'funds compared');
+    if (s.deck) return `No active fund trails its benchmark on two or more periods. ${n} could be compared (${cr}), over one, three and five years. The mix of assets and the size of each holding deserve the attention first.`;
     return `The active funds are keeping up with their benchmarks. ${x.fundsWithReturns === 1 ? `Only ${n} could be compared (${cr}), and it does not trail` : `${x.fundsWithReturns === 2 ? 'Neither' : 'None'} of the ${n} that could be compared (${cr}) trails`} on more than one of the one, three and five year periods. The mix of assets and the size of each holding deserve the attention first.`;
   },
   'CIO-D2': (f, _all, s) => {
@@ -449,22 +507,36 @@ const RULES: Readonly<Record<string, Rule>> = {
         return g.length > 1 ? [{ fund: r.fund, ...g.sort((a, b) => b.v - a.v)[0]! }] : [];
       }).sort((a, b) => b.v - a.v);
       const w = trails[0];
+      const scored = x.readings.filter((r) => r.reading !== 'unscored' && r.reading !== 'role');
+      const returns = scored.filter((r) => r.basis === 'returns'), byRank = scored.some((r) => r.basis === 'rank');
+      // D358: read on returns, a fund is behind when it lags on two periods or more (readings.ts): the sentence says so. The reading is of the
+      // plan held and leaves out a gap under 10 bps, the Performance slide prints every gap at the Regular plan: where that slide has a fund
+      // behind on two periods, the sentence says which of the two it speaks of
+      const lags = (least: number): boolean => returns.some((r) => TENORS.filter((t) => (s.regularGap(r.fund, t) ?? 0) >= least).length > 1);
+      const bench = (): string => `behind its benchmark${lags(LAG) ? ' in the plan held' : lags(0.01) ? ` by ${said.gap(LAG, 'limit')} or more` : ''} on two or more periods`;
+      const level = !s.deck ? 'behind its peers' : returns.length === 0 ? 'behind its category peers' : byRank ? `behind its category peers or, where it has no category score, ${bench()}` : bench();
+      const lead = s.deck ? readAgainst(s, ahead.map((r) => r.fund), 'ahead') : 'them';
+      // an index fund is never read against a benchmark (readings.ts "role"): the sentence speaks of the active ones, and the share, which is
+      // of all the equity funds, says so where one is held
+      const none = s.deck ? 'No active equity fund' : 'No equity fund', whole = s.deck && x.readings.some((r) => r.reading === 'role') ? ', index funds included' : '';
       return text(
-        good.funds > 0 ? `No equity fund${un.length > 0 ? ' that could be scored' : ''} is behind its peers.` : 'No equity fund stands out, for good or ill.',
-        good.funds > 0 ? `${ahead.length === 1 ? `${label(ahead[0]!.fund)} is ahead of them, with` : `${said.count(good.funds, 'count', true)} funds worth ${said.money(good.cr, 'funds ahead')} are ahead of them,`} ${said.pct(good.share * 100, 'funds ahead')} of the equity fund money.` : 'None is behind its peers.',
+        good.funds > 0 ? `${none}${un.length > 0 ? ' that could be scored' : ''} is ${level}.` : `${none} stands out, for good or ill.`,
+        good.funds > 0 ? `${ahead.length === 1 ? `${label(ahead[0]!.fund)} is ahead of ${lead}, with` : `${said.count(good.funds, 'count', true)} funds worth ${said.money(good.cr, 'funds ahead')} are ahead of ${lead},`} ${said.pct(good.share * 100, 'funds ahead')} of the equity fund money${whole}.` : `None is ${level}.`,
         unscored,
-        w ? `Against its own benchmark ${label(w.fund)} does trail, by ${said.gap(w.v, 'gap to benchmark')}${w.t === '1Y' ? '' : ' a year'} over ${TENOR_WORD[w.t]} ${w.t === '1Y' ? 'year' : 'years'}.` : null,
+        w ? `Against its own benchmark${s.deck ? ' at the Regular plan' : ''} ${label(w.fund)} does trail, by ${said.gap(w.v, 'gap to benchmark')}${w.t === '1Y' ? '' : ' a year'} over ${TENOR_WORD[w.t]} ${w.t === '1Y' ? 'year' : 'years'}.` : null,
         to.length > 0 ? `We would give new money for equity to ${joinList(to.map(label))} first.` : good.funds > 0 ? 'We would look at the size and the cost of these holdings before their returns.' : 'We would judge them on cost and overlap, where they do differ.',
       );
     }
     const names = behind.slice(0, 3).map((r) => label(r.fund));
     const dup = behind.length === 1 && behind[0]!.tags.includes('duplicate' as never);
+    const wait = to.length > 0 ? `We would send new money to ${joinList(to.map(label))} instead, and set a date to decide on ${behind.length === 1 ? 'this one' : 'these'} with tax and exit load in view.` : `We would set a date to decide on ${behind.length === 1 ? 'it' : 'them'}, with tax and exit load in view.`;
+    const next = orPlan(s, wait, LEFT_ALONE, lines(s, behind.map((r) => r.fund)), { what: 'funds that are behind' });
     const cr = said.money(x.byReading.review.cr, 'funds behind'), sh = said.pct(x.byReading.review.share * 100, 'funds behind');
     return text(
-      behind.length === 1 ? `${upper(names[0]!)} is behind its peers${dup ? ' and repeats what other funds hold' : ''}.` : `${said.count(behind.length, 'count', true)} equity funds are behind their peers.`,
-      `${behind.length === 1 ? 'It holds' : `${joinList(names)}${behind.length > 3 ? ` and ${said.count(behind.length - 3, 'count')} more` : ''} hold`} ${cr}, ${sh} of the equity fund money${good.funds > 0 ? `, while ${said.count(good.funds, 'count')} ${plural(good.funds, 'fund', 'funds')} worth ${said.money(good.cr, 'funds ahead')} ${plural(good.funds, 'is', 'are')} ahead of theirs` : ''}.`,
+      behind.length === 1 ? `${upper(names[0]!)} is behind ${readAgainst(s, [behind[0]!.fund], 'behind')}${dup ? ' and repeats what other funds hold' : ''}.` : `${said.count(behind.length, 'count', true)} equity funds are behind ${readAgainst(s, behind.map((r) => r.fund), 'behind')}.`,
+      `${behind.length === 1 ? 'It holds' : `${joinList(names)}${behind.length > 3 ? ` and ${said.count(behind.length - 3, 'count')} more` : ''} hold`} ${cr}, ${sh} of the equity fund money${good.funds > 0 ? `, while ${said.count(good.funds, 'count')} ${plural(good.funds, 'fund', 'funds')} worth ${said.money(good.cr, 'funds ahead')} ${plural(good.funds, 'is', 'are')} ahead of ${s.deck ? readAgainst(s, x.readings.filter((r) => r.reading === 'earns-its-place').map((r) => r.fund), 'ahead') : 'theirs'}` : ''}.`,
       unscored,
-      to.length > 0 ? `We would send new money to ${joinList(to.map(label))} instead, and set a date to decide on ${behind.length === 1 ? 'this one' : 'these'} with tax and exit load in view.` : `We would set a date to decide on ${behind.length === 1 ? 'it' : 'them'}, with tax and exit load in view.`,
+      next === wait ? wait : text(to.length > 0 ? `We would send new money to ${joinList(to.map(label))}.` : null, next),
     );
   },
   'CIO-D4': (f, _all, { said }) => {
@@ -493,7 +565,7 @@ const RULES: Readonly<Record<string, Rule>> = {
     if (x.out.length === 0) {
       const t = x.tightest;
       if (!t) return null;
-      return `The mix of assets suits ${profile}. Every class is inside its range; the closest to an edge is ${className(classOf(t))}, ${split(t) ? `at ${said.pct(t.pct, 'class counting hybrids')} against` : 'whose range is'} ${range(t)}. We would leave the mix alone and look at it again after any market move of a tenth or more.`;
+      return text(`The mix of assets suits ${profile}. Every class is inside its range; the closest to an edge is ${className(classOf(t))}, ${split(t) ? `at ${said.pct(t.pct, 'class counting hybrids')} against` : 'whose range is'} ${range(t)}.`, unless(s, mixMoves, 'We would leave the mix alone and look at it again after any market move of a tenth or more.'));
     }
     const [a, b] = x.out;
     const basis = x.out.some(split) ? 'Counting what the hybrid funds hold, ' : '';
@@ -501,7 +573,7 @@ const RULES: Readonly<Record<string, Rule>> = {
     return text(
       classOf(a!) !== 'Equity' ? `The mix of assets does not fit ${profile}.` : a!.side === 'above' ? `The portfolio carries more equity than ${profile} ${chosen ? 'allows' : 'allow'}.` : `The portfolio carries less equity than ${profile} ${chosen ? 'asks for' : 'ask for'}.`,
       `${basis ? basis + first : upper(first)}${b ? `, and ${say(b)}${split(b) ? ',' : ''} ${b.side} its range` : ''}.`,
-      'We would close the gap with new money first and with moves that carry little tax, or agree that another profile fits better.',
+      unless(s, (p) => x.out.some((o) => (o.side === 'above' ? shareGrows : shareFalls)(p, ({ commodities: 'commodity', 'reits/invits': 'reits/invits' } as Record<string, string>)[classOf(o).toLowerCase()] ?? classOf(o).toLowerCase())), 'We would close the gap with new money first and with moves that carry little tax, or agree that another profile fits better.'),
     );
   },
   'CIO-F1': (f, _all, s) => {
@@ -521,7 +593,7 @@ const RULES: Readonly<Record<string, Rule>> = {
       );
     }
     const x = figures<F1Figures>(f);
-    return `${x.othersAbove ? 'More than one issuer carries' : 'One issuer carries'} too much of the debt. ${said.company(x.issuer.label)} is ${said.pct(x.pctOfDebt, 'issuer')} of it (${said.money(x.totalCr, 'issuer')}), against a limit of ${said.limit(x.limitPct, 'limit')}. Debt is held for safety, and one name must not be able to undo it. We would place the next maturity or purchase elsewhere.`;
+    return `${x.othersAbove ? 'More than one issuer carries' : 'One issuer carries'} too much of the debt. ${said.company(x.issuer.label)} is ${said.pct(x.pctOfDebt, 'issuer')} of it (${said.money(x.totalCr, 'issuer')}), against a limit of ${said.limit(x.limitPct, 'limit')}. Debt is held for safety, and one name must not be able to undo it. ${orPlan(s, 'We would place the next maturity or purchase elsewhere.', NOT_ADDED_TO, [companyTarget(facts, x.issuer, (f.rows?.companies ?? []).flatMap((c) => c.via.map((v) => v.fund)))])}`.trimEnd();
   },
   'CIO-H1': (f, _all, { said }) => {
     const x = figures<H1Figures>(f);
@@ -536,15 +608,15 @@ const RULES: Readonly<Record<string, Rule>> = {
     if (x.overBp <= 0) {
       return `The portfolio is not expensive to run. It pays ${said.pct(x.ips.bp / 100, 'cost')} a year on the ${said.money(x.ips.pricedCr, 'value with a fee')} whose fee is known or assumed, inside ${has ? `the ${said.name(x.profile)} profile's ceiling` : 'the ceiling used'} of ${said.pct(x.ceilingBp / 100, 'limit')}. We would keep it so: a cheaper fund is worth taking only where the role stays the same.`;
     }
-    return `The portfolio costs more to run than ${has ? `the ${said.name(x.profile)} profile allows` : 'is allowed for'}. It pays ${said.gap((x.ips.bp - x.ceilingBp) / 100, 'cost above the ceiling')} a year above the ceiling of ${said.pct(x.ceilingBp / 100, 'limit')}, on the ${said.money(x.ips.pricedCr, 'value with a fee')} whose fee is known or assumed. Cost is the one part of the return that is certain: we would ${assumed ? 'confirm the fees assumed for the PMS and AIF holdings first, then ' : ''}look at the dearest funds that are not ahead of their benchmark.`;
+    return `The portfolio costs more to run than ${has ? `the ${said.name(x.profile)} profile allows` : 'is allowed for'}. It pays ${said.gap((x.ips.bp - x.ceilingBp) / 100, 'cost above the ceiling')} a year above the ceiling of ${said.pct(x.ceilingBp / 100, 'limit')}, on the ${said.money(x.ips.pricedCr, 'value with a fee')} whose fee is known or assumed. Cost is the one part of the return that is certain: we would ${assumed ? 'confirm the fees assumed for the PMS and AIF holdings first, then ' : ''}look at the dearest funds that are not ahead of their benchmark${s.deck ? ' over three and five years' : ''}.`;
   },
   'CIO-X1': (f, _all, s) => {
     const x = figures<X1Figures>(f);
     const { said, facts } = s;
     const label = (k: string | null): string => said.fund(facts.funds.find((q) => q.key === k)?.label ?? k ?? '');
-    if (x.pattern === 'largest-is-review') return `The most money is in a fund that is behind its peers. ${label(x.largest)} is the largest equity fund, while ${x.strong.length > 0 ? `${joinList(x.strong.slice(0, 2).map(label))} ${plural(x.strong.length, 'is', 'are')} ahead with less` : 'no fund is ahead'}. We would send new money elsewhere before deciding on a change.`;
+    if (x.pattern === 'largest-is-review') return `The most money is in a fund that is behind ${readAgainst(s, [x.largest], 'behind')}. ${label(x.largest)} is the largest equity fund, while ${x.strong.length > 0 ? `${joinList(x.strong.slice(0, 2).map(label))} ${plural(x.strong.length, 'is', 'are')} ahead${s.deck ? ` of ${readAgainst(s, x.strong.slice(0, 2), 'ahead')}` : ''} with less` : 'no fund is ahead'}. ${orPlan(s, 'We would send new money elsewhere before deciding on a change.', LEFT_ALONE, lines(s, [x.largest]), { what: 'the fund' })}`;
     const to = mayTakeMoney(x.strong, s).slice(0, 3);
-    return x.strong.length === 0 ? null : `The best funds have the least money. ${joinList(x.strong.slice(0, 3).map(label))} ${plural(x.strong.length, 'is', 'are')} ahead of ${plural(x.strong.length, 'its', 'their')} peers but below the median holding of ${said.money(x.medianCr, 'line value')}. ${to.length === 0 ? 'We would ask why before placing any new money.' : `We would raise ${joinList(to.map(label))} first with any new money.`}`;
+    return x.strong.length === 0 ? null : `The best funds have the least money. ${joinList(x.strong.slice(0, 3).map(label))} ${plural(x.strong.length, 'is', 'are')} ahead of ${readAgainst(s, x.strong, 'ahead')} but below the median holding of ${said.money(x.medianCr, 'line value')}. ${to.length === 0 ? orPlan(s, 'We would ask why before placing any new money.', NOT_ADDED_TO, lines(s, x.strong), { what: 'funds that are ahead' }) : `We would raise ${joinList(to.map(label))} first with any new money.`}`;
   },
 };
 
@@ -553,12 +625,13 @@ const RULES: Readonly<Record<string, Rule>> = {
 export function itemText(parent: InsightFinding, folded: readonly InsightFinding[], s: Scene): string | null | typeof LEFT_OFF {
   const rule = RULES[parent.testId];
   if (!rule) return null;
-  const main = rule(parent, parent.children && parent.children.length > 0 ? parent.children : [parent], s);
-  if (main === null || main === LEFT_OFF) return main;
+  const said = rule(parent, parent.children && parent.children.length > 0 ? parent.children : [parent], s);
+  if (said === null || said === LEFT_OFF) return said;
+  const main = said.trimEnd();
   const extra = folded.map((f) => foldedText(f, s, main)).filter((x): x is string => x !== null && !main.includes(x));
   if (extra.length === 0) return main;
   // a folded finding goes in before the last sentence, which says what we would do
-  const at = main.lastIndexOf('. We would ');
+  const at = closingAt(main);
   return at < 0 ? text(main, ...extra) : text(main.slice(0, at + 1), ...extra, main.slice(at + 2));
 }
 

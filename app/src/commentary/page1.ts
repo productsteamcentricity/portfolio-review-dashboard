@@ -13,6 +13,7 @@ import { cioPage1VM, type CioRun, type CioState } from '../views/cio-pages-vm.ts
 import { slideUnit } from '../exports/pptx/deck-format.ts';
 import { checked, Said } from './say.ts';
 import type { E2Figures } from '../insights/tests/cio-e2.ts';
+import type { PlanOnDeck } from './plan.ts';
 import { concentrated, itemText, LEFT_OFF, overallText, tidy, type Scene, type Tenor } from './observations.ts';
 
 type Ran = { run: InsightRun; facts: PortfolioFacts };
@@ -46,8 +47,8 @@ export function regularGaps(perf: PerformanceResult | null, facts: PortfolioFact
 const findingsOf = (run: InsightRun): Map<string, InsightFinding> => new Map([...run.selection.ranked, ...run.selection.supporting, ...run.selection.toConfirm].map((f) => [f.id, f]));
 
 /** Page 1 with its items' texts written by the rules; `perf`: the returns the deck's Performance sheet prints; `plan`: what the deck
- * proposes; `keep` is given the figures of each text. */
-export function wordedPage1(r: Ran, perf: PerformanceResult | null, plan: PlanRead | null = null, keep?: Map<string, ReadonlyArray<{ text: string; source: string }>>): PageText | null {
+ * proposes; `keep` is given the figures of each text; `deck`: the plans the deck shows (CR-0047), for the slide's own words. */
+export function wordedPage1(r: Ran, perf: PerformanceResult | null, plan: PlanRead | null = null, keep?: Map<string, ReadonlyArray<{ text: string; source: string }>>, deck?: Scene['deck']): PageText | null {
   const page = r.run.text.page1;
   if (!page) return null;
   const { facts } = r;
@@ -57,7 +58,7 @@ export function wordedPage1(r: Ran, perf: PerformanceResult | null, plan: PlanRe
   const equityFull = onItems.some((f) => f.testId === 'CIO-E2' && ((f.figures as unknown as Partial<E2Figures>).out ?? []).some((o) => o.side === 'above' && /equity/i.test(o.label)));
   const foldedOnto = (r.run.page1?.folded ?? []).map((x) => byId.get(x.findingId)).filter((f): f is InsightFinding => f !== undefined);
   const fixed = { facts, regularGap: regularGaps(perf, facts), reduced: reducedBy(plan), onPage: new Set<string>(onItems.map((f) => f.testId)), equityFull, oneName: concentrated([...onItems, ...foldedOnto]) };
-  const scene = (): Scene => ({ ...fixed, said: new Said(unit) });
+  const scene = (own = deck): Scene => ({ ...fixed, said: new Said(unit), ...(own ? { deck: own } : {}) });
   const foldedInto = new Map<string, InsightFinding[]>();
   for (const x of r.run.page1?.folded ?? []) { const f = byId.get(x.findingId); if (f) foldedInto.set(x.into, [...(foldedInto.get(x.into) ?? []), f]); }
   const said = new Set<string>();
@@ -79,6 +80,8 @@ export function wordedPage1(r: Ran, perf: PerformanceResult | null, plan: PlanRe
       if (t === LEFT_OFF) return [];
       const ok = t === null ? null : once(checked(t, s.said));
       if (ok !== null) keep?.set(ok, s.said.facts);
+      // a sentence the slide's words cannot say is left off it, never printed in the engine's, which read no plan
+      if (ok === null && deck && t !== null) return [];
       if (ok === null) return [{ ...it, text: tidy(it.text, unit) }];
       const names = s.said.facts.filter((f) => f.source === 'name').map((f) => f.text);
       return [{ ...it, text: ok, evidence: it.evidence.map((x) => tidy(x, unit)), names: [...new Set([...it.names, ...names])] }];
@@ -88,6 +91,8 @@ export function wordedPage1(r: Ran, perf: PerformanceResult | null, plan: PlanRe
 }
 
 const memo = new WeakMap<InsightRun, { perf: PerformanceResult | null; plan: PlanRead | null; out: Ran }>();
+/** What a worded run was made from, for the slide's own words. */
+const madeFrom = new WeakMap<InsightRun, { r: Ran; perf: PerformanceResult | null; plan: PlanRead | null }>();
 const saidBy = new WeakMap<InsightRun, SaidOf>();
 /** The figures of the texts of a worded run; empty for any other. */
 export const saidOf = (r: CioRun | null): SaidOf => (r && !('why' in r) ? saidBy.get(r.run) : undefined) ?? new Map();
@@ -101,6 +106,17 @@ export function wordedRun(r: CioRun, perf: PerformanceResult | null, plan: PlanR
   const out: Ran = { ...r, run: { ...r.run, text: { ...r.run.text, page1: wordedPage1(r, perf, plan, said) } } };
   saidBy.set(out.run, said);
   memo.set(r.run, { perf, plan, out });
+  madeFrom.set(out.run, { r, perf, plan });
+  return out;
+}
+/** CR-0047: a worded run in the words of ONE deck: beside the plans that deck shows, and with the basis of each reading named. The
+ * items, their keys, the ticks and the analyst's edits are the screen's. A run that was not worded is left as it is. */
+export function deckRun(r: CioRun, plans: readonly PlanOnDeck[]): CioRun {
+  const m = 'why' in r ? undefined : madeFrom.get(r.run);
+  if (!m || 'why' in r) return r;
+  const said = new Map<string, ReadonlyArray<{ text: string; source: string }>>();
+  const out: Ran = { ...r, run: { ...r.run, text: { ...r.run.text, page1: wordedPage1(m.r, m.perf, m.plan, said, { plans, told: new Set() }) } } };
+  saidBy.set(out.run, said);
   return out;
 }
 

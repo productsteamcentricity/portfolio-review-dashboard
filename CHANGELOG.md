@@ -4,6 +4,24 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (W-271, CR-0047, new dashboard: the deck, and two corrections of the screen; in review)
+- **Portfolio Observations beside a plan:** where the plan shown in the deck does otherwise with a fund, line, house or company, the sentence states
+  the finding and what the plan does, in place of its advice. The lines under the titles of C-11 and C-17 and the earlier observation
+  cards (C-13) follow the same rule. Advice on a sector, an asset class or the mix is left out beside a plan that moves it the other way.
+- **A fund's standing names its measure:** its category peers or its benchmark, with the periods; the Review Snapshot's funds furthest behind
+  are "on the return since purchase (XIRR)".
+- **New slide "Review Snapshot (Proposed)"** in a With Rebalancing deck with a plan: seven to eleven lines, each now and after the plan, the last
+  one naming the slide that shows the plan; none for a plan that moves no money.
+- **Portfolio Actions (C-27)** tints a holding of which nothing is left after the plan, as the Performance slides do; C-22 says why a heading
+  of index funds alone has no benchmark row.
+- **The AI Analyst's page of the funds to be rebalanced (C-40)** is sized to the page.
+- **Fund Quality and Risk, Cost Efficiency, Debt Portfolio, PMS and AIF (C-46 to C-49)** are off by default; a tick puts one in the deck.
+- **Corrected on the screen, in the workbook and in the deck:** "A and B, worth X together, share more than ... of their holdings" names the two
+  funds whose value it gives; with two groups of close funds it could name two others.
+- **Corrected on the screen (section 6) and on the slide "Overlap Matrix (Proposed)":** the overlap after the plan compares the same funds as the
+  matrix of now, and those the plan buys of the same kind; before, it added portfolio services and alternative funds.
+- No calculation changes. Record: [CR-0047](docs/change-requests/CR-0047-deck-followups.md).
+
 ### Changed (W-270, CR-0046, both dashboards; in review)
 - **Government paper, REITs and InvITs are read against the single-issuer limit in every table, sentence and note,** as the IPS row counts
   them (the owner's rulings of 27 Dec 2026). No verdict of the IPS row moves.

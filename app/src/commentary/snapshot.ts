@@ -127,7 +127,9 @@ export function snapshotFacts(src: SnapshotSources): SnapshotFact[] {
       }).slice(0, 3);
       if (rows.length === 0) return null;
       const over = { '1Y': ' over one year', '3Y': ' a year over three years', '5Y': ' a year over five years' } as const;
-      return `${joinList(rows.map((x) => `${s.name(companyName(s.fund(x.label)))} by ${s.gap(x.v, 'laggard')}${x.tenor ? over[x.tenor as keyof typeof over] : ' a year'}`))}.`;
+      // CR-0047: the basis is named, so that the line is not read against a fund's standing on another measure
+      const since = 'since purchase (XIRR)', one = rows.every((x) => x.tenor === null);
+      return `${one ? `On the return ${since}, ` : ''}${joinList(rows.map((x) => `${s.name(companyName(s.fund(x.label)))} by ${s.gap(x.v, 'laggard')}${x.tenor ? over[x.tenor as keyof typeof over] : one ? ' a year' : ` a year ${since}`}`))}.`;
     });
   }
 

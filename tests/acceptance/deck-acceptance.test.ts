@@ -22,32 +22,23 @@ import { planned } from '../helpers/rebalancing-plan.ts';
 import { tickEverySlide } from '../helpers/every-slide.ts';
 import { AREA, ARTWORK, component, content, deckFacts, disagreements, fund, layoutFindings, pagesOf, printed, saysOtherHouses, sovereignApart, totalFindings, unitsApart, wholeTable, type Deck } from './deck-acceptance-checks.ts';
 
-/** The change request that closes a gap: the deck follow-ups (CR-0047) or the debt follow-ups (CR-0046). */
-type Closes = 'CR-0047' | 'CR-0046';
+/** The change request that closes a gap: the rebuild of the four additional tables (CR-0048). */
+type Closes = 'CR-0048';
 /** The layout piece: no half-empty text pages. */
 type Layout = 'CR-0049';
 type Gap = readonly [what: string, closes: Closes | Layout, places: number, why: string];
 
 const EXPECTED_GAPS: readonly Gap[] = [
-  ['look C-40 half', 'CR-0047', 1, 'the page of the funds to be rebalanced, five of them'],
-  ['look C-46 cover', 'CR-0047', 46, 'the names of the funds in the risk and return chart lie over each other'],
-  ['look C-46 drawn', 'CR-0047', 6, 'the chart is drawn with shapes'],
-  ['look C-46 half', 'CR-0047', 4, 'the small book\'s two funds, and the last page of the large one'],
-  ['look C-47 drawn', 'CR-0047', 7, 'the chart is drawn with shapes'],
-  ['look C-47 half', 'CR-0047', 4, 'the last page: two to five holdings and the total'],
-  ['look C-47 units', 'CR-0047', 4, 'values in Crore, fees in lakh'],
-  ['look C-48 drawn', 'CR-0047', 2, 'the chart is drawn with shapes'],
-  ['look C-48 half', 'CR-0047', 2, 'the last page: one fund and the total'],
-  ['look C-49 drawn', 'CR-0047', 2, 'the chart is drawn with shapes'],
-  ['look C-49 half', 'CR-0047', 2, 'the last page: two strategies and the total'],
-  ['opens with C-46', 'CR-0047', 4, 'the four additional tables stay out of the opening deck until they are rebuilt'],
-  ['opens with C-47', 'CR-0047', 3, 'the same'],
-  ['opens with C-48', 'CR-0047', 1, 'the same'],
-  ['opens with C-49', 'CR-0047', 1, 'the same'],
-  ['plan snapshot', 'CR-0047', 2, 'no slide "Review Snapshot (Proposed)" after the snapshot'],
-  ['advice C-44', 'CR-0047', 2, 'new money to other fund houses, on a deck whose plan buys funds of a house named'],
-  ['advice C-11', 'CR-0047', 2, 'the same, in the insight of the fund houses\' slide'],
-  ['advice C-13', 'CR-0047', 2, 'the same, in the line on the fund houses'],
+  ['look C-46 cover', 'CR-0048', 23, 'the names of the funds in the risk and return chart lie over each other'],
+  ['look C-46 drawn', 'CR-0048', 3, 'the chart is drawn with shapes'],
+  ['look C-46 half', 'CR-0048', 2, 'the small book\'s two funds, and the last page of the large one'],
+  ['look C-47 drawn', 'CR-0048', 4, 'the chart is drawn with shapes'],
+  ['look C-47 half', 'CR-0048', 2, 'the last page: two to five holdings and the total'],
+  ['look C-47 units', 'CR-0048', 2, 'values in Crore, fees in lakh'],
+  ['look C-48 drawn', 'CR-0048', 1, 'the chart is drawn with shapes'],
+  ['look C-48 half', 'CR-0048', 1, 'the last page: one fund and the total'],
+  ['look C-49 drawn', 'CR-0048', 1, 'the chart is drawn with shapes'],
+  ['look C-49 half', 'CR-0048', 1, 'the last page: two strategies and the total'],
   // the lower part of the page is blank: the share of the content area under the last line of text, measured (deck-acceptance-checks.ts, textEnd)
   ['look C-05 blank', 'CR-0049', 8, '48%, every deck: the frame of the disclaimer ends there'],
   ['look C-07 blank', 'CR-0049', 8, '44% small, 37% family, 33% large and the deck with a plan'],
@@ -59,7 +50,7 @@ const EXPECTED_GAPS: readonly Gap[] = [
   ['look C-22 blank', 'CR-0049', 2, '42%, the last page of the deck with a plan'],
   ['look C-40 blank', 'CR-0049', 1, '48%, the first page of the AI Analyst\'s plan'],
   ['look C-45 blank', 'CR-0049', 2, '38%, the deck with a plan'],
-  ['look C-47 blank', 'CR-0049', 3, '48% the last page of the family book, 34% small; the rebuild of that slide may close it first'],
+  ['look C-47 blank', 'CR-0049', 2, '48% the last page of the family book, 34% small; the rebuild of that slide may close it first'],
 ];
 
 /** The slides that stay out of the opening deck until they are rebuilt. */

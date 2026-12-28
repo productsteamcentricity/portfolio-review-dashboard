@@ -44,8 +44,7 @@
 
 ## Open
 
-- The proposed Review Snapshot. A slide of its own is a new entry of the slide catalogue, which the current dashboard's insights bundle
-  carries, so it comes with a rebuild of that bundle; on the one Snapshot slide it does not fit the ten lines that slide may have.
+- The proposed Review Snapshot: built as a slide of its own by [CR-0047](CR-0047-deck-followups.md).
 - C-19: a benchmark row says "Benchmark" without its category; the rows stand in the order of the categories.
 - A sentence of the engine on C-46 to C-53 keeps the unit it was written in: a small amount in a deck in Crore may read in Lakh there, and a
   fund's yearly fee is in rupees (KI-582).

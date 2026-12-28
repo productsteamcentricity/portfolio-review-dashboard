@@ -98,6 +98,9 @@ test('D255 on sweep-1: JM Overnight trails by 108, 88 and 72 bp against its own 
 // store-built pin covered under Node (their inputs are the Expense Ratio file). On both parity books, every page-1 item resting
 // on one of them prints the same text on the screen view-model, slide C-44 (when ticked) and the workbook sheet; the cost item
 // itself agrees with the cost section (tests/unit/insights/cio-agreement.test.ts N1).
+/** CR-0047 (D358): the one difference between the slide and the other two: a standing names its periods on the slide. */
+const DECK_WORDS = ['the dearest funds that are not ahead of their benchmark.', 'the dearest funds that are not ahead of their benchmark over three and five years.'] as const;
+const onSlide = (text: string): string => text.replace(DECK_WORDS[0], DECK_WORDS[1]);
 for (const id of ['family-a', 'sweep-1'] as const) {
   test(`${id}: the items of H1, H2, H2C and D1 print alike on screen, slide and sheet`, async () => {
     const { cioPage1VM } = await import('../../app/src/views/cio-pages-vm.ts');
@@ -131,8 +134,17 @@ for (const id of ['family-a', 'sweep-1'] as const) {
     await store.exportWorkbook();
     const t = sheetTable(sheetByName(readXlsx(wiring.last.xlsx!.bytes), SHEETS.cioPage1));
     const printed = t.filter((row) => row[1] === 'Item').map((row) => String(row[4]));
+    const cost = items.filter((i) => i.inDeck && i.testIds.includes('CIO-H2C') && i.text.includes(DECK_WORDS[0]));
+    assert.equal(cost.length, 1, 'the item whose words differ');
+    // it differs by those words and no others: the screen's own text is not on the slide, nor is one with another figure or word
+    assert.ok(!slideText.includes(norm(cost[0]!.text)));
+    for (const [a, b] of [[/\d(?= bps)/, (x: string) => String((Number(x) + 1) % 10)], [/certain/, () => 'known']] as const) {
+      const seeded = cost[0]!.text.replace(a, b);
+      assert.notEqual(seeded, cost[0]!.text);
+      assert.ok(!slideText.includes(norm(onSlide(seeded))), 'a seeded difference is found');
+    }
     for (const it of items) {
-      if (it.inDeck) assert.ok(slideText.includes(norm(it.text)), `C-44: ${it.text}`);
+      if (it.inDeck) assert.ok(slideText.includes(norm(onSlide(it.text))), `C-44: ${it.text}`);
       assert.ok(printed.includes(it.text), `sheet: ${it.text}`);
     }
   });

@@ -67,11 +67,13 @@ stops a reader that has gone blind from passing.
 ## What fails today
 
 `EXPECTED_GAPS` in `deck-acceptance.test.ts` names each place with the change request that closes it. The list is compared exactly: a new failure
-fails, a gap that closes must leave the list. A wrong figure is never listed. After the second pass it holds 21 lines (36 after the first):
+fails, a gap that closes must leave the list. A wrong figure is never listed. After the second pass it held 21 lines (36
+after the first); CR-0047, the deck follow-ups, closed nine of them and 12 are left. The counts of the 12 and of C-47's blank page fell because
+those slides are off in the opening deck (D349): only the fully ticked decks still show the gaps.
 
-- CR-0047, the deck follow-ups: the four additional tables (Fund Quality and Risk, Cost Efficiency, Debt Portfolio, PMS and AIF) stand in the
-  opening deck, with charts drawn from shapes, fund names over each other and half-empty last pages; the proposed snapshot is not there; three
-  slides advise new money for other fund houses while the plan buys funds of a house they name; one page of the AI Analyst's plan is half empty.
+- CR-0048, the rebuild of the four additional tables (Fund Quality and Risk, Cost Efficiency, Debt Portfolio, PMS and AIF): charts drawn from
+  shapes, fund names over each other, two units in one table and half-empty last pages. Since CR-0047 the four are out of the opening deck; the
+  analyst can tick them.
 - CR-0049, no half-empty text pages: eleven lines, each with the measured share: Review Snapshot (33% to 44% of the content area blank on every deck), the
   Disclaimer, and on small decks or last pages the fund overview, MF analysis, same job, quants, overlap, performance, older Observations, Cost
   Efficiency and the AI Analyst's first page.
