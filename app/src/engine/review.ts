@@ -20,7 +20,7 @@ import { reconcile } from './validate/reconcile.ts';
 import { applyAcknowledgements, gateOf, reviewResults } from './validate/gate.ts';
 import { applyHoldingReturns } from './returns/holding-returns.ts';
 import { sha256Hex } from '../services/sha256.ts';
-import { auditBuild, auditEdit, auditValidationDecision, renumberAudit } from '../services/audit-log.ts';
+import { auditBuild, auditEdit, auditRowsDate, auditValidationDecision, renumberAudit } from '../services/audit-log.ts';
 
 /** The family label the store starts with (views/labels.ts DEFAULT_FAMILY_LABEL): not an edit by the analyst. */
 export const UNSET_FAMILY_LABEL = 'Family';
@@ -155,5 +155,11 @@ export function computeReview(req: ReviewRequest, deps: { now: () => string; bui
     gate,
     audit: renumberAudit(audit),
   };
-  return applyHoldingReturns(review, null); // CR-0056: one XIRR for a holding of several rows; an IRR file's comes first when one is loaded
+  // CR-0056: one XIRR for a holding of several rows; an IRR file's comes first when one is loaded
+  const out = applyHoldingReturns(review, null);
+  const split = out.holdings.filter((h) => h.folioLines);
+  const computed = split.filter((h) => h.fromRows).length;
+  const line = base.latestValuationDate ? null
+    : auditRowsDate(deps.now, { implied: base.impliedValuationDate ?? null, computed, listed: split.length - computed, sourceId: source.id });
+  return line === null ? out : { ...out, audit: renumberAudit([...out.audit, line]) };
 }

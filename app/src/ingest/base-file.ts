@@ -71,7 +71,6 @@ import { cellText, findHeaderRow } from './workbook.ts';
 import { readDate, readNumber } from './cells.ts';
 import { toCrore, fractionToPct } from '../engine/units.ts';
 import { missing, present } from '../engine/value.ts';
-import { formatDay } from '../engine/dates.ts';
 import { impliedDay, shortKind } from '../engine/returns/rows-xirr.ts';
 import { idFactory, keyOf, normaliseLabel } from '../engine/ids.ts';
 import { readAssetLabel } from '../engine/classify/asset.ts';
@@ -866,14 +865,6 @@ export function parseBaseFile(wb: Workbook, opts: BaseFileOptions): BaseFileImpo
   const implied = latestValuationDate ? null : impliedDay(records);
   const fileDay = latestValuationDate?.day ?? (typeof implied === 'number' ? implied : null);
   const shortReturns = fileDay === null ? null : shortKind(records, fileDay);
-  if (implied !== null) {
-    audit.push({
-      id: `audit:${audit.length + 1}`, at: now(), kind: 'validation-decision', sourceId,
-      summary: implied === 'several' ? "The rows of the base file imply more than one valuation date; the XIRR computed from a holding's rows runs to the as-on date."
-        : `The rows of the base file imply a valuation date of ${formatDay(implied)}; only the XIRR computed from a holding's rows runs to it.`,
-      detail: { impliedDay: implied },
-    });
-  }
 
   // 4. Clients, distributors, accounts, folios and ownership (architecture §6.8).
   const clientId = idFactory<'client'>('cl');
