@@ -26,16 +26,20 @@
 - **C-47 in ₹ Lakh whatever the deck's unit** (the Moderator, D356, on the owner's brief): a yearly fee in Crore prints as 0.01 or 0.00. An
   amount of C-47 is the unrounded figure in Lakh at the deck formatter's two decimals. The acceptance test compares a holding's value on
   C-47 with the other slides as the same amount across the two units, and reads the slide's fees in Lakh.
+- **A page is filled to 72% or more** where the book has the lines for it: the acceptance reports a page from 30% blank. Each page of a table
+  over several slides takes its own row height. A book with one equity fund and no risk and return chart leaves C-46 about half blank: there
+  is no more to print.
+- **The reasons under a table** ("Not read: ...") stand under every page that prints one of their marks and under the table's last page.
 - The stage-3 pages C-50 to C-53 keep the renderer of `C-46-cio-reading.ts` and do not change.
 
 ## The code
 
 `C-46-cio-tables.ts` lays the four slides out with the deck's own helpers (`fit.ts`, `client-table.ts`, `native-objects.ts`).
 `native-objects.ts` gains the one chart it lacked, `addNativeScatter`; `postprocess.ts` writes that chart's part in the schema's order, which the
-library does not. `commentary/fund-quality.ts` gains `deckCost`, the unit of C-47 in one constant.
+library does not. `fit.ts` gains `ownLevel`, the row height of each page by itself. `commentary/fund-quality.ts` gains `deckCost`, the unit of C-47 in one constant.
 
 ## Tests
 
-`tests/exports/pptx/native-objects.test.ts` (the scatter, its sheet, no number on a point or another number), `tests/exports/pptx/cio-tables.test.ts`
+`tests/exports/pptx/fit.test.ts` (each page filled), `tests/exports/pptx/native-objects.test.ts` (the scatter, its sheet, no number on a point or another number), `tests/exports/pptx/cio-tables.test.ts`
 (every printed figure of C-47 from the unrounded one; the arrangement of the tables), `tests/exports/pptx/c46-c49-cio-reading.test.ts`, and the
-acceptance of CR-0045, whose ten open lines on these slides are closed.
+acceptance of CR-0045, whose eleven open lines on the look of these slides are closed. The most objects on one slide fell from 63, 49, 34 and 43 to 12, 11, 12 and 9.
