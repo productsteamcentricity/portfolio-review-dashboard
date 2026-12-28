@@ -17,6 +17,7 @@ import type { HeldAction, WorksheetVM } from '../../views/worksheet-vm.ts';
 import {
   addRowInput, changeAction, commitField, withoutRowErrors, entryOfRow, parseAmount, parsePercent, slugOf, withClient, withQuantity, withRationale, worksheetVM, WS,
   newAdditionInput, withDestinationAdded, withDestinationShare, withNewAdditionClient, withoutDestination,
+  rowAmount, rowBase, withDestinationRest, linkMoved, withLinkedRow,
 } from '../../views/worksheet-vm.ts';
 import { unitName } from '../../views/format.ts';
 import { Group } from '../components/group.tsx';
@@ -39,6 +40,8 @@ import { afterAction, nextSort, NO_PLAN_VIEW, planRowsShown, toggleFilter, type 
 
 export const NO_UI: WsUi = { open: null, fundKey: null, errors: {}, picker: null };
 const withoutAddErrors = (errors: WsUi['errors']): WsUi['errors'] => Object.fromEntries(Object.entries(errors).filter(([k]) => !k.startsWith('add-')));
+/** W-276: the actions that release money, so that have a "Reinvest in" place. */
+const redeems = (a: HeldAction): boolean => a === 'Exit' || a === 'Partial Rebalance';
 /** V-145a F4: closing the picker keeps the "+ Add fund" form; closing the form keeps the picker. */
 const closePicker = (u: WsUi): WsUi => ({ ...u, picker: null });
 const closeForm = (u: WsUi): WsUi => ({ ...u, open: null, fundKey: null, errors: withoutAddErrors(u.errors) });
@@ -60,16 +63,17 @@ export function Worksheet({ vm, ui, fns, after = null, ai = null, view = NO_PLAN
       </Group>
     );
   }
-  const pick: WsPick = { list: vm.list, ctx: vm.pick, unit: vm.unit, clients: vm.clients };
+  const pick: WsPick = { list: vm.list, ctx: vm.pick, unit: vm.unit, clients: vm.clients, entries: vm.entries, plan: vm.plan };
   return (
     <Group id="group-rebalancing" title={WS.title} note={`Amounts in ${unitName(vm.unit)}`}>
       <p class="field-help" id="ws-adviser">{WS.adviser}</p>
       <p class="field-help" id="ws-w1">{WS.w1}</p>
       {ai}
       <WorksheetBoxes boxes={vm.boxes} entries={vm.entries} plan={vm.plan} unit={vm.unit} ui={ui} fns={fns} pick={pick} filter={view.filter} />
+      {/* W-276: the totals, with the Unallocated Balance, stand above the table, so they are in view while the money is allocated */}
+      <WorksheetStrip items={vm.strip} line={vm.line} cash={vm.cash} onCash={fns.onCash} />
       {vm.refused ? <p class="field-error" id="ws-r1">{WS.r1}</p> : null}
       <WorksheetPlanTable rows={vm.rows} ui={ui} fns={fns} pick={pick} view={view} />
-      <WorksheetStrip items={vm.strip} line={vm.line} cash={vm.cash} onCash={fns.onCash} />
       {after ? <RebalancingAfter vm={after} /> : null}
     </Group>
   );
@@ -94,6 +98,7 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
     // W-139: a new row's or proposed fund's amount starts at 0.00: its text is selected, so typing replaces it
     if (el instanceof HTMLInputElement && el.type === 'text') el.select();
   });
+  const holdingsById = () => new Map((state.review?.holdings ?? []).map((h) => [h.id, h] as const));
   const rowOf = (rowId: string) => state.scenario.plan.rows.find((r) => r.id === rowId) ?? null;
   const rowVM = (rowId: string) => (vm.kind === 'review' ? vm.rows.find((r) => r.rowId === rowId) ?? null : null);
   const setError = (key: string, e: { text: string; message: string } | null) => setUi((u) => {
@@ -108,7 +113,7 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
   // V-142a F1: a change of the row's other field, its action or its client clears the row's refused texts and messages
   const clearRow = (rowId: string) => {
     const r = rowVM(rowId);
-    if (r) setUi((u) => ({ ...u, errors: withoutRowErrors(u.errors, r.key) }));
+    if (r) setUi((u) => ({ ...u, errors: withoutRowErrors(u.errors, r.key), linked: u.linked?.rowId === rowId ? null : u.linked }));
   };
   // A typed field: the shown text typed back changes nothing; text that is not a number keeps the stored value, with its message.
   const commit = (rowId: string, field: 'amount' | 'pct', text: string) => {
@@ -172,7 +177,8 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
       const draft = review ? draftRationale(review.holdings.filter((h) => entry.holdingIds.includes(h.id)), review, state.performance, mfAnalysis({ holdings: review.holdings, ...mfaSources(mfaAsOn(review)) })) : '';
       const row = { ...added, rationale: draft };
       setView((v) => afterAction(v, a));
-      focusNext.current = `ws-row-${state.scenario.nextRow}-action`;
+      // W-276: after an Exit or a Partial Rebalance the next step is where the money goes ("Choose fund")
+      focusNext.current = `ws-row-${state.scenario.nextRow}-${redeems(a) ? 'add-dest' : 'action'}`;
       setUi(closeForm);
       store.dispatch({ type: 'plan-row-add', row });
     },
@@ -181,6 +187,8 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
       if (!row) return;
       clearRow(rowId);
       setView((v) => afterAction(v, to));
+      const r = rowVM(rowId);
+      if (r && redeems(to)) focusNext.current = `ws-row-${r.key}-add-dest`;
       change(rowId, changeAction(row, to));
     },
     onClient: (rowId, choice) => {
@@ -257,6 +265,33 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
       if (view.filter !== null) focusNext.current = `ws-box-${slugOf(view.filter)}-filter`;
       setView((v) => ({ ...v, filter: null }));
     },
+    // W-276: one click for the row's money that has no fund yet, and one to link a separate row to an exit
+    onDestRest: (rowId, j) => {
+      const row = rowOf(rowId);
+      const r = rowVM(rowId);
+      if (!row || !r) return;
+      clearRow(rowId);
+      focusNext.current = `ws-row-${r.key}-d${j}-amount`;
+      change(rowId, withDestinationRest(row, j, rowAmount(row, rowBase(row, holdingsById()))));
+    },
+    onLink: (rowId, exitRowId) => {
+      const row = rowOf(rowId);
+      const exit = rowOf(exitRowId);
+      const r = rowVM(exitRowId);
+      if (!row || !exit || !r || vm.kind !== 'review') return;
+      const linked = withLinkedRow(exit, row, holdingsById(), vm.unit);
+      if (!linked) return;
+      clearRow(rowId);
+      clearRow(exitRowId);
+      // the amount moved, though it reads the same: say so under the exit (read out with the amount, which takes focus)
+      const moved = linkMoved(exit, row, holdingsById(), vm.unit);
+      if (moved !== null) setUi((u) => ({ ...u, linked: { serial: state.reviewSerial, rowId: exitRowId, text: moved } }));
+      setView((v) => afterAction(v, 'Exit'));
+      focusNext.current = `ws-row-${r.key}-d0-amount`;
+      // two entries in the audit, as by hand: the separate row removed, then the exit with its proposed fund
+      store.dispatch({ type: 'plan-row-remove', id: rowId });
+      change(exitRowId, linked);
+    },
     onDestRemove: (rowId, j) => {
       const row = rowOf(rowId);
       const r = rowVM(rowId);
@@ -269,5 +304,5 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
   const after = state.review && state.scenario.plan.rows.length > 0
     ? afterPlanScreenVM(state.afterPlan ?? null, state.review, { mfAsOn: mfMonitorAsOn(state.monitors), ...planOverlapChoice(state.scopeKey, state.overlap) })
     : null;
-  return <Worksheet vm={vm} ui={ui} fns={fns} after={after} ai={<S6AiAnalyst store={store} state={state} />} view={view} />;
+  return <Worksheet vm={vm} ui={ui.linked && ui.linked.serial !== state.reviewSerial ? { ...ui, linked: null } : ui} fns={fns} after={after} ai={<S6AiAnalyst store={store} state={state} />} view={view} />;
 }

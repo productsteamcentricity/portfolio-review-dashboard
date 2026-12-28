@@ -29,6 +29,7 @@ import type { Measure } from '../measure.ts';
 import { plainDashes } from '../deck-format.ts';
 import { xmlSafe as safeText, type MovedLabel, type PointLabels } from '../postprocess.ts';
 import { inchBox, type Box } from '../units.ts';
+import { stackArea } from '../fit.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import { addFooter, inches } from './placeholder-chrome.ts';
 
@@ -210,6 +211,16 @@ function chart(c: Ctx, ch: MarketChart, box: Box, name: string, o: Partial<PptxC
   });
 }
 
+/** The three side notes of Debt Update where the client deck has them; fewer share the same room, with this gap between them. */
+const NOTE_ROOMS: readonly Box[] = [inches(8.49, 3.28, 4.62, 1.28), inches(8.49, 4.78, 4.62, 1.04), inches(8.49, 6.04, 4.62, 1.04)];
+const NOTE_GAP = 0.22 * 72;
+/** CR-0049 (D364): the side notes a slide prints, with their places in the month's file: an empty one takes no room, and one that
+ * repeats a sentence of a box of the same slide word for word (spaces at its ends aside) is left out. The month's file is not changed. */
+export function sideNotes(d: { boxes: ReadonlyArray<readonly string[]>; notes: readonly string[] }): Array<{ text: string; k: number }> {
+  const said = new Set(d.boxes.flat().map((t) => t.trim()));
+  return d.notes.slice(0, NOTE_ROOMS.length).map((text, k) => ({ text, k })).filter(({ text }) => text.trim() !== '' && !said.has(text.trim()));
+}
+
 function drawSlide(pptx: PptxPresentation, d: MarketSlide, n: number, opts: C04Options): PointLabels[] {
   const dark = d.layout === 'flows' || d.layout === 'line';
   const slide = chromeSlide(pptx, { title: xmlSafe(d.title), page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote: '' });
@@ -253,9 +264,9 @@ function drawSlide(pptx: PptxPresentation, d: MarketSlide, n: number, opts: C04O
     chart(c, d.chart, inches(0.16, 3.23, 8.19, 3.9), '', { chartColors: [MARKET, GREY], lineSize: 2, lineDataSymbol: 'none', showValue: false,
       showCatAxisTitle: !!d.xTitle, catAxisTitle: xmlSafe(d.xTitle), catAxisTitleFontSize: 11, catAxisTitleFontFace: FONT,
       ...(all.length ? { valAxisMinVal: Math.floor(Math.min(...all)) - 1, valAxisMaxVal: Math.ceil(Math.max(...all)) } : {}), showLegend: true });
-    ([[3.28, 1.28, MARKET], [4.78, 1.04, TAN], [6.04, 1.04, MARKET]] as const).forEach(([y, h, fill], k) => {
-      text(c, d.notes[k] ?? '', inches(8.49, y, 4.62, h), 14, `note ${k + 1}`, { color: INK, align: 'center', fill: { color: fill } });
-    });
+    const notes = sideNotes(d);
+    const room = notes.length === NOTE_ROOMS.length ? NOTE_ROOMS : stackArea(inches(8.49, 3.28, 4.62, 3.8), notes.map(() => null), NOTE_GAP);
+    notes.forEach(({ text: t, k }, i) => text(c, t, room[i]!, 14, `note ${k + 1}`, { color: INK, align: 'center', fill: { color: i % 2 === 0 ? MARKET : TAN } }));
   } else if (d.layout === 'line') {
     chart(c, d.chart, inches(0.9, 1.05, 12.2, 6.05), d.name, { chartColors: [GOLD], lineSize: 2.5, lineDataSymbol: 'circle', lineDataSymbolSize: 7,
       dataLabelPosition: 't', dataLabelColor: WHITE, catAxisLabelColor: WHITE, valAxisLabelColor: WHITE, showLegend: false,

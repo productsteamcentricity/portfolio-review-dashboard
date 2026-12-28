@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CONTENT_AREA, fillHeight, FIT, fitChart, fitTable, fitText, FOOTNOTE_AREA, stackArea, type FitTable, type FitTableSpec } from '../../../app/src/exports/pptx/fit.ts';
+import { fitBlocks, CONTENT_AREA, fillHeight, FIT, fitChart, fitTable, fitText, FOOTNOTE_AREA, stackArea, type FitTable, type FitTableSpec } from '../../../app/src/exports/pptx/fit.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 
 type Row = { name: string; v: string; kind?: 'group' | 'total' };
@@ -50,6 +50,17 @@ test('over two pages the rows are spread evenly, at a larger size than the least
   assert.equal(t.size, 14);
   assert.equal(new Set(t.pages.flatMap((p) => p.rowH)).size, 1);
   assert.deepEqual(t.pages.flatMap((p) => p.rows.map((r) => r.name)), rows(24).map((r) => r.name), 'every row once, in order');
+});
+
+test('CR-0048: with a level of its own each page fills itself; without it a page with fewer rows ends early', () => {
+  const one = fitTable(spec(rows(25)));
+  const own = fitTable(spec(rows(25), { ownLevel: true }));
+  const counts = one.pages.map((p) => p.rows.length);
+  assert.equal(new Set(counts).size, 2, 'an odd number over two pages');
+  assert.deepEqual(own.pages.map((p) => p.rows.length), counts);
+  const few = counts.indexOf(Math.min(...counts));
+  assert.ok(height(one, few) < CONTENT_AREA.h - 10);
+  for (const p of [0, 1]) assert.ok(Math.abs(height(own, p) - CONTENT_AREA.h) < 0.01);
 });
 
 test('for every length up to 60 no page is empty, short by more than two rows, or over its box', () => {
@@ -159,4 +170,16 @@ test('fitChart: the largest label size whose labels stand level in their slots',
   assert.ok(t.fits && t.labelSize < 12, 'smaller type for many names');
   assert.equal(fitChart({ direction: 'column', categories: Array.from({ length: 60 }, () => 'Distribution'), dataLabels: [] }, box, cambria).fits, false);
   assert.equal(fitChart({ direction: 'bar', categories: Array.from({ length: 40 }, () => 'A'), dataLabels: [] }, box, cambria).fits, false);
+});
+
+test('fitBlocks: the largest type at which the blocks fit, the free room between them up to the greatest gap', () => {
+  const box = { x: 1, y: 10, w: 5, h: 100 };
+  const at = (lines: readonly number[]) => (z: number): number[] => lines.map((n) => n * z);
+  // 5 lines of 12 are 60: the free 40 is one gap of at most 30
+  assert.deepEqual(fitBlocks(box, at([2, 3]), { max: 12, min: 9 }, { min: 10, max: 30 }), { size: 12, boxes: [{ x: 1, y: 10, w: 5, h: 24 }, { x: 1, y: 64, w: 5, h: 36 }] });
+  // 9 lines and the least gap: 10 pt fills the box to the point
+  assert.deepEqual(fitBlocks(box, at([4, 5]), { max: 12, min: 9 }, { min: 10, max: 30 }), { size: 10, boxes: [{ x: 1, y: 10, w: 5, h: 40 }, { x: 1, y: 60, w: 5, h: 50 }] });
+  // one block has no gap; blocks too tall at the least size are placed as the caller paged them
+  assert.deepEqual(fitBlocks(box, at([3]), { max: 12, min: 9 }, { min: 10, max: 30 }).boxes, [{ x: 1, y: 10, w: 5, h: 36 }]);
+  assert.deepEqual(fitBlocks(box, at([10, 10]), { max: 12, min: 9 }, { min: 10, max: 30 }).boxes.map((b) => [b.y, b.h]), [[10, 90], [110, 90]]);
 });

@@ -99,10 +99,17 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // family-a-all-classes and family-a-fifty, and the benchmark and the periods named in the Observations of F08 and F15.
 // No figure changes value.
 // Round 2: one slide moves again, by one word: "No active equity fund ..." on the Observations of F08.
-const BEFORE_DECKS = 'e069b02570c956d5a5df768e23f0ed66a72280f87024eff3a2364c5d4781a384';
+// CR-0048 (W-273, the look of C-46 to C-49): re-pinned from the printed values. Compared part by part with main f78edef7 on the 20 deck-scan
+// families: 5 of 449 slides move, C-46 of F08 and F09 and C-48 and C-49 (two pages) of family-a-fifty, each with its new native chart; every
+// other part of these three decks and the other 17 decks are main's, byte for byte. No table figure changes value.
+// CR-0049 (W-274, the text pages use their page): re-pinned from the printed values at the merge with CR-0048. Compared part
+// by part with that head on the 20 deck-scan families and the two-families fixture: 119 of 505 slides move (C-07, C-13, C-17 to C-20, C-22, C-45), all
+// with the same text, and no other part; each workbook moves by one cell, the Audit Log line that carries the deck's size and digest. No section 4 (vm)
+// digest moves.
+const BEFORE_DECKS = '97f671ad79338ed8ddf66bbcd72d44c76f892e4dc4d2baff8543d84bc0a87c8f';
 const BEFORE_TWO = [
-  'pptx 543350a570395928d0446a4278434a3a104864e2a32a47f32c2d3ee1a339b3a3 xlsx 9fa0fd54e22ef42d85ea361c65d68ff2a4b2a50285eb5c312be18c84d034a55a',
-  'pptx 48bbaf52b243ce9220fc13e8dddeef334453ff0efce192afdcf52d5c89dea8ee xlsx 12e4c2658872270177d96ae7aa53ef14fa71f3d2c6a926391de61061c6d4599e',
+  'pptx 5c43b81e36a7cf55c440b2627acab53f9039f385fea2082931f31683228b447e xlsx e68f78b0c2839851dfebbc1dba70806bf1aec7ef963cec13b0152cfd8d8bd517',
+  'pptx 324c66d06590da716ce9cf5def8c86d552de5bcca22616e1d097b5b69ac7fc1a xlsx d0a5457eb8210e76bff57b5b1f22222ba948cca0ebe66a1fa477fbd5e35b95cc',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */

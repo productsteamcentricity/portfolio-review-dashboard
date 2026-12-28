@@ -14,14 +14,16 @@ import type { ContentRenderer } from '../frame-build.ts';
 import type { AiaResult } from '../../../engine/ai-analyst/types.ts';
 import type { DisplayUnit } from '../../../model/review.ts';
 import { chromeSlide, colour, FONT, typeSize, type ColourToken } from '../chrome.ts';
-import { kpiTile, sectionLabel } from '../blocks.ts';
+import { sectionLabel } from '../blocks.ts';
 import { inchBox } from '../units.ts';
 import { xmlSafe } from '../postprocess.ts';
 import { slideProse } from '../prose.ts';
 import { DECK_EMPTY, deckDifference, deckPct } from '../deck-format.ts';
-import { clientFootnote } from '../client-table.ts';
+import { addFittedTable, clientFootnote, pageHeights } from '../client-table.ts';
+import { FIT, fitTable } from '../fit.ts';
+import { addKpiStrip, KPI_STRIP_LAYOUT } from '../native-objects.ts';
 import { plainText } from '../../../views/format.ts';
-import { addOverflow, fitFootnote, headerCell, tableBorders, C21_LAYOUT } from './C-21-holdings-sheet.ts';
+import { addOverflow, fitFootnote, headerCell, tableBorders } from './C-21-holdings-sheet.ts';
 import { renderWide, type WideCell, type WideRow } from './C-27-rebalancing.ts';
 import { AIA, aiaActing, aiaBoxes, aiaKpis, PROVISIONAL_PLAN } from '../../../views/ai-analyst-vm.ts';
 import { formatAmount, formatAmountPlain } from '../../../engine/ai-analyst/text.ts';
@@ -87,8 +89,8 @@ const cellOf = (c: WideCell): PptxTableCell => ({
   options: { bold: c.bold === true, color: colour(c.color ?? 'textBody'), fill: { color: colour(c.fill ?? 'white') }, align: c.align ?? 'center', valign: 'middle', border: tableBorders() },
 });
 
-const T = C21_LAYOUT.table;
-const ROW_H = 21;
+/** CR-0049: the summary's strip and its two tables, sized to the page: both tables end at the same height, whatever their rows. */
+const SUMMARY = { x: 13, w: 934, strip: 101.5, tables: 161, bottom: 495, gap: 20, actions: 300, rowMax: 100 } as const;
 
 /** The label under the title; it says so when the plan was made without the MF Screener pack (CR-0041). */
 const labelOf = (label: string, P: Pick<AiaResult, 'packLoaded'>): string => (P.packLoaded ? label : `${label}. ${PROVISIONAL_PLAN}`);
@@ -100,16 +102,19 @@ function renderSummary(pptx: PptxPresentation, P: AiaResult, unit: DisplayUnit, 
   const slide = chromeSlide(pptx, { title: `${C40_TITLE} — Rebalancing Plan`, page: 1, pages: 1, logo: ctx.logo, previewMarker: ctx.previewMarker, footnote: f.text });
   addOverflow(slide, f.overflow, notes);
   sectionLabel(slide, 13, 76, 900, { text: labelOf(besidePlan ? "Executive summary (draft), separate from the adviser's plan" : 'Executive summary (draft)', P), name: `${C40_ID} section label` });
-  s.kpis.forEach((k, i) => kpiTile(slide, 13 + i * 164, 101.5, { display: { text: k.value, marker: null, footnoteStatus: null, negative: false }, label: k.label, name: `${C40_ID} kpi ${i + 1}` }));
-  const table = (t: SummaryTable, x: number, name: string): void => {
-    const rows = [t.heads.map((h) => headerCell(xmlSafe(h))), ...t.rows.map((r) => r.map(cellOf))];
-    slide.addTable(rows, {
-      ...inchBox({ x, y: 165, w: t.colW.reduce((a, b) => a + b, 0), h: rows.length * ROW_H }), colW: t.colW.map((w) => w / 72), rowH: rows.map(() => ROW_H / 72),
-      fontFace: FONT, fontSize: typeSize('table'), margin: T.margin, autoPage: false, objectName: name,
+  addKpiStrip(slide, { x: SUMMARY.x, y: SUMMARY.strip, w: SUMMARY.w, h: KPI_STRIP_LAYOUT.h }, s.kpis, C40_ID, true);
+  const h = SUMMARY.bottom - SUMMARY.tables;
+  const table = (t: SummaryTable, x: number, w: number, name: string): void => {
+    // the header stays at its own height, so the box is the one in which the rows alone reach the end of the area
+    const row = Math.min(SUMMARY.rowMax, (h - FIT.table.rowMax) / t.rows.length);
+    const fit = fitTable<WideCell[]>({
+      box: { x, y: SUMMARY.tables, w, h: row * (t.rows.length + 1) }, header: t.heads, rows: t.rows, cells: (r) => ({ texts: r.map((c) => c.text) }), wrap: [0], shares: t.colW, measure,
+      rowMax: row, kinds: { isTotal: () => false, isGroupHeader: () => false },
     });
+    addFittedTable(slide, fit, { x, y: SUMMARY.tables, name }, [t.heads.map((c) => headerCell(xmlSafe(c))), ...t.rows.map((r) => r.map(cellOf))], pageHeights(fit.pages[0]!));
   };
-  table(s.actions, 13, `${C40_ID} actions table`);
-  table(s.effect, 333, `${C40_ID} effect table`);
+  table(s.actions, SUMMARY.x, SUMMARY.actions, `${C40_ID} actions table`);
+  table(s.effect, SUMMARY.x + SUMMARY.actions + SUMMARY.gap, SUMMARY.w - SUMMARY.actions - SUMMARY.gap, `${C40_ID} effect table`);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

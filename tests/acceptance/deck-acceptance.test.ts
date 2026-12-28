@@ -22,35 +22,12 @@ import { planned } from '../helpers/rebalancing-plan.ts';
 import { tickEverySlide } from '../helpers/every-slide.ts';
 import { AREA, ARTWORK, component, content, deckFacts, disagreements, fund, layoutFindings, pagesOf, printed, saysOtherHouses, sovereignApart, totalFindings, unitsApart, wholeTable, type Deck } from './deck-acceptance-checks.ts';
 
-/** The change request that closes a gap: the rebuild of the four additional tables (CR-0048). */
-type Closes = 'CR-0048';
-/** The layout piece: no half-empty text pages. */
-type Layout = 'CR-0049';
-type Gap = readonly [what: string, closes: Closes | Layout, places: number, why: string];
+/** The change request that closes a gap: the layout piece, no half-empty text pages (CR-0049). */
+type Closes = 'CR-0049';
+type Gap = readonly [what: string, closes: Closes, places: number, why: string];
 
 const EXPECTED_GAPS: readonly Gap[] = [
-  ['look C-46 cover', 'CR-0048', 23, 'the names of the funds in the risk and return chart lie over each other'],
-  ['look C-46 drawn', 'CR-0048', 3, 'the chart is drawn with shapes'],
-  ['look C-46 half', 'CR-0048', 2, 'the small book\'s two funds, and the last page of the large one'],
-  ['look C-47 drawn', 'CR-0048', 4, 'the chart is drawn with shapes'],
-  ['look C-47 half', 'CR-0048', 2, 'the last page: two to five holdings and the total'],
-  ['look C-47 units', 'CR-0048', 2, 'values in Crore, fees in lakh'],
-  ['look C-48 drawn', 'CR-0048', 1, 'the chart is drawn with shapes'],
-  ['look C-48 half', 'CR-0048', 1, 'the last page: one fund and the total'],
-  ['look C-49 drawn', 'CR-0048', 1, 'the chart is drawn with shapes'],
-  ['look C-49 half', 'CR-0048', 1, 'the last page: two strategies and the total'],
   // the lower part of the page is blank: the share of the content area under the last line of text, measured (deck-acceptance-checks.ts, textEnd)
-  ['look C-05 blank', 'CR-0049', 8, '48%, every deck: the frame of the disclaimer ends there'],
-  ['look C-07 blank', 'CR-0049', 8, '44% small, 37% family, 33% large and the deck with a plan'],
-  ['look C-13 blank', 'CR-0049', 4, '46% and 47%, the two pages of the deck with a plan'],
-  ['look C-17 blank', 'CR-0049', 2, '38%, the small book\'s two funds'],
-  ['look C-18 blank', 'CR-0049', 2, '33%, the small book\'s two categories'],
-  ['look C-19 blank', 'CR-0049', 2, '44%, the small book\'s two funds'],
-  ['look C-20 blank', 'CR-0049', 1, '31%, the small book, ticked'],
-  ['look C-22 blank', 'CR-0049', 2, '42%, the last page of the deck with a plan'],
-  ['look C-40 blank', 'CR-0049', 1, '48%, the first page of the AI Analyst\'s plan'],
-  ['look C-45 blank', 'CR-0049', 2, '38%, the deck with a plan'],
-  ['look C-47 blank', 'CR-0049', 2, '48% the last page of the family book, 34% small; the rebuild of that slide may close it first'],
 ];
 
 /** The slides that stay out of the opening deck until they are rebuilt. */
@@ -250,6 +227,9 @@ const COMPARED = [
   /^issuer government of india$/, /^share of Equity of /, /^plan buys 360 one flexicap$/, /^plan sells /, /^a tenth of the equity$/, /^the two largest fund houses$/, /^cost above the ceiling$/, /^value with a known fee$/,
 ];
 
+/** Whether the cost card ("\u20B91.86 Cr") prints the amount of a fee total in Lakh, each to its own last digit. */
+const samePrice = (card: string, lakh: number): boolean => { const one = /Cr/.test(card) ? 100 : 1; return Math.abs(printed(card)!.value * one - lakh) <= 0.005 * one + 0.005 + 1e-6; };
+
 describe('one figure, one value, over a whole deck', () => {
   test('no two slides say one figure two ways', async () => {
     const wrong: string[] = [];
@@ -294,8 +274,10 @@ describe('one figure, one value, over a whole deck', () => {
       const lines = wholeTable(d, 'C-47', /cost\.lines table/);
       if (!card || !lines) continue;
       n++;
-      const rupees = printed(lines.rows.at(-1)!.cells[3]!.text)!.value;
-      assert.equal(printed(card)!.value.toFixed(2), (rupees / (/Cr/.test(card) ? 1e7 : 1e5)).toFixed(2), d.name);
+      // CR-0048: the slide's fees are in the unit its header names, Lakh; a card in Crore is the same amount to its last digit
+      assert.match(lines.rows[0]!.cells[3]!.text, /\(\u20B9\s?Lakh\)/, d.name);
+      const lakh = printed(lines.rows.at(-1)!.cells[3]!.text)!.value;
+      assert.ok(samePrice(card, lakh), `${d.name}: ${card} and ${lakh} Lakh`);
     }
     assert.ok(n >= 3);
   });
@@ -411,6 +393,22 @@ describe('the checks themselves: a deck doctored for each', () => {
     assert.ok(wrong(doctor(family, 'C-10', /C-10 table/, [['Equity', 1, '7.03 (72.20%)']])) >= 2, 'down the column and across the row');
   });
 
+  // CR-0048 (D356): C-47 is in Lakh beside slides in Crore
+  test('the cost slide in Lakh: another amount than the holdings\' is found, the same amount is not; nor does the cost card take another fee total', async () => {
+    const large = (await ALL()).decks[5]!;
+    assert.match(large.name, /^large/);
+    const cost = /cost\.lines table/;
+    const row = wholeTable(large, 'C-47', cost)!.rows.findIndex((r) => r.cells[0]!.text === 'HDFC Large Cap');
+    const was = printed(wholeTable(large, 'C-47', cost)!.rows[row]!.cells[1]!.text)!.value;
+    const on47 = (d: Deck): string[] => disagreements(deckFacts(d)).filter((x) => / on C-47/.test(x.text)).map((x) => `${x.kind} ${x.text.split(':')[0]}`);
+    assert.deepEqual(on47(large), []);
+    const to = (v: number): Deck => doctor(large, 'C-47', cost, [['HDFC Large Cap', 1, v.toFixed(2)]]);
+    assert.deepEqual(on47(to(was + 2)), ['value value of hdfc large cap'], 'two Lakh more than the slides in Crore say');
+    assert.deepEqual(on47(to(was / 100)), ['value value of hdfc large cap'], 'the figure in Crore under a header in Lakh');
+    assert.deepEqual(on47(to(was + 0.3)), [], 'within the last digit of a figure in Crore');
+    assert.ok(samePrice('\u20B91.86 Cr', 186.46) && !samePrice('\u20B91.86 Cr', 187.46) && !samePrice('\u20B91.86 Cr', 1.86));
+  });
+
   /** The first number of a printed figure, one more: no value of this file's own. */
   const more = (t: string): string => t.replace(/[\d,]*\.?\d+/, (x) => { const n = x.replace(/,/g, ''); return (Number(n) + 1).toFixed(n.includes('.') ? n.length - n.indexOf('.') - 1 : 0); });
   const cellsOf = (d: Deck, id: string, table: RegExp) => pagesOf(d, id).flatMap((p) => p.s.tables.filter((t) => table.test(t.name)).flatMap((t) => t.rows));
@@ -523,7 +521,7 @@ describe('the checks themselves: a deck doctored for each', () => {
     assert.deepEqual(with_((s) => { s.shapes.push(box({ x: 380, y: 300, w: 150, h: 40, ...words('A note') })); }), ['cover']);
     assert.deepEqual(with_((s) => { s.shapes.push(box({ x: 20, y: 440, w: 100, h: 14, ...words('A note that needs far more than the one line its box has, and more words than that', 12) })); }), ['tall']);
     assert.deepEqual(with_((s) => { const t = s.tables.find((x) => / table$/.test(x.name))!; const x = s.shapes.find((y) => y.name === t.name)!; t.rows.at(-1)!.h += 300; x.h += 300; }), ['cover', 'area'], 'over its own footnote too');
-    assert.deepEqual(with_((s) => { s.charts = []; s.shapes = s.shapes.filter((x) => !/ (?:chart|panel)$/.test(x.name)).map((x) => (x.name === 'C-18 table' ? { ...x, h: 60 } : x)); for (const t of s.tables) t.rows = t.rows.slice(0, 2); }), ['half']);
+    assert.deepEqual(with_((s) => { s.charts = []; s.shapes = s.shapes.filter((x) => !/ (?:chart|panel)$/.test(x.name)).map((x) => (x.name === 'C-18 table' ? { ...x, h: 60 } : x)); for (const t of s.tables) t.rows = t.rows.slice(0, 2).map((r) => ({ ...r, h: 20 })); }), ['half']);
     assert.deepEqual(with_((s) => { s.tables.find((t) => /kpi strip/.test(t.name))!.rows[0]!.cells[0]!.text = 'NA\nTotal Equity MF CMV'; }), ['card']);
     assert.deepEqual(with_((s) => { const c = s.tables.find((t) => / table$/.test(t.name))!.rows[1]!.cells[0]!; const r = c.runs[0]!; c.runs = [{ ...r, text: 'Large Cap' }, { ...r, text: 'Equity' }]; c.text = 'Large CapEquity'; }), ['joined']);
     assert.deepEqual(with_((s) => { s.shapes.push(box({ x: 20, y: 440, w: 100, h: 14, text: '', runs: [], name: 'C-18 chart bar' })); }), ['drawn']);

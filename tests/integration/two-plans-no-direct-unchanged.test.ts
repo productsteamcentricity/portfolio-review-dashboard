@@ -154,7 +154,14 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // family-a-all-classes and family-a-fifty, and the benchmark and the periods named in the Observations of F08 and F15.
 // No figure changes value.
 // Round 2: one slide moves again, by one word: "No active equity fund ..." on the Observations of F08.
-const W115A_DECKS = '25f9885ac50d9a321b4abaaaaea66996b92dd4800b528c103316a583f4ee05cc';
+// CR-0048 (W-273, the look of C-46 to C-49): re-pinned from the printed values. Compared part by part with main f78edef7 on the 20 deck-scan
+// families: 5 of 449 slides move, C-46 of F08 and F09 and C-48 and C-49 (two pages) of family-a-fifty, each with its new native chart; every
+// other part of these three decks and the other 17 decks are main's, byte for byte. No table figure changes value.
+// CR-0049 (W-274, the text pages use their page): re-pinned from the printed values at the merge with CR-0048. Compared part
+// by part with that head on the 20 deck-scan families and the two-families fixture: 119 of 505 slides move (C-07, C-13, C-17 to C-20, C-22, C-45), all
+// with the same text, and no other part; each workbook moves by one cell, the Audit Log line that carries the deck's size and digest. No section 4 (vm)
+// digest moves.
+const W115A_DECKS = 'dede912e4259468b74359e244f69536e28e83fc2ae686b66303ac5be07df970f';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
@@ -191,8 +198,8 @@ const W115A_DECKS = '25f9885ac50d9a321b4abaaaaea66996b92dd4800b528c103316a583f4e
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
 // CR-0042 (W-265): re-pinned for the reasons given at W115A_DECKS.
 const TWO_FAMILIES = [
-  'pptx 543350a570395928d0446a4278434a3a104864e2a32a47f32c2d3ee1a339b3a3 xlsx 27d6bf5636ef2c145ceac0a890268d409f47a7123ade01aa2e38af82938ffe3a',
-  'pptx 48bbaf52b243ce9220fc13e8dddeef334453ff0efce192afdcf52d5c89dea8ee xlsx 047ea0c6bd195f380b228e5257b439b390b21514a0c87168afe54ecbf98b0a2e',
+  'pptx 5c43b81e36a7cf55c440b2627acab53f9039f385fea2082931f31683228b447e xlsx b216fe49b25447b9a932bdc594fa616f824e7678d7e6dc8f57820d686095d0b2',
+  'pptx 324c66d06590da716ce9cf5def8c86d552de5bcca22616e1d097b5b69ac7fc1a xlsx 031ea5092a4917318f1acb2bbd8980f915f8e2dd75d7790fb63dbe359fa0573e',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {

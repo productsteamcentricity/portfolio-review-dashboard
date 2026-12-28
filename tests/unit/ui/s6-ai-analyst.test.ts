@@ -132,10 +132,10 @@ describe('W-178: C-40, the With Rebalancing deck only', () => {
     const s = c40Summary(P, 'crore');
     const sum = titled(slides, `${C40_TITLE}: Rebalancing Plan`);
     assert.equal(sum.length, 1);
-    const texts = sum[0]!.shapes.map((x) => x.text);
-    for (const k of s.kpis) assert.ok(texts.includes(k.value) && texts.includes(k.label), k.label);
-    assert.deepEqual(tableText(sum[0]!, 0), [s.actions.heads, ...s.actions.rows.map((r) => r.map((c) => c.text))]);
-    assert.deepEqual(tableText(sum[0]!, 1), [s.effect.heads, ...s.effect.rows.map((r) => r.map((c) => c.text))]);
+    // CR-0049: the three figures are one native strip, a cell each, before the two tables
+    assert.deepEqual(tableText(sum[0]!, 0)[0]!.filter((x) => x !== ''), s.kpis.map((k) => `${k.value}\n${k.label}`));
+    assert.deepEqual(tableText(sum[0]!, 1), [s.actions.heads, ...s.actions.rows.map((r) => r.map((c) => c.text))]);
+    assert.deepEqual(tableText(sum[0]!, 2), [s.effect.heads, ...s.effect.rows.map((r) => r.map((c) => c.text))]);
     assert.ok(sum[0]!.shapes.some((x) => x.name === 'chrome footnote' && x.text.startsWith('*A draft for the adviser, not an instruction.')));
     const plan = deckPlanOf({ ...deckInputsOf(store.get())!, scopeKey: `client:${store.get().review!.clients[0]!.id}` });
     assert.equal(plan.manifest.slides.find((x) => x.id === 'C-40')!.reason, R_AIA_SCOPE);
