@@ -61,7 +61,7 @@ add('A1 with a close pair, a category and its cost', merged('CIO-A1', A1, A2(), 
 add('A1 with the cost of every Regular plan', merged('CIO-A1', A1, H1), /Across the whole portfolio, Regular plans cost/);
 add('A2, a group', A2(), /In a group of five funds/);
 add('A2, a group with one pair', A2({ pairsAtBand: 1 }), /one pair shares/);
-add('A2, one pair named', A2({ funds: 2 }), /Sample A and Sample B, worth/, { facts: factsOf({ pairs: PAIRS }) });
+add('A2, one pair named', { ...A2({ funds: 2 }), subjects: ['A', 'B'] }, /Sample A and Sample B, worth/, { facts: factsOf({ pairs: PAIRS }) });
 add('A3', a3(), /One role has been given to two funds/);
 add('A3, no company shared', a3({ sharedCompanies: 0 }), /41\.30% of the equity fund money\./);
 add('A3, one company shared', a3({ sharedCompanies: 1 }), /one company is in two or more/);

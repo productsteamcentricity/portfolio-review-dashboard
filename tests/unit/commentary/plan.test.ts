@@ -101,9 +101,9 @@ describe('the basis of "ahead" and "behind"', () => {
   const scene = (deck: boolean): Scene => ({ facts, said: new Said('crore'), regularGap: () => null, reduced: new Set(), onPage: new Set(), equityFull: false, oneName: false, ...(deck ? { deck: { plans: [], told: new Set<string>() } } : {}) });
   const text = (f: InsightFinding, deck = true): string => String(itemText(f, [], scene(deck)));
   test('a rank is of the category, a reading on returns is of the benchmark, and both are named where both are read', () => {
-    assert.match(text(d2([['R', 'earns-its-place', 'rank']])), /No equity fund is behind its category peers\. Sample R is ahead of its category peers/);
+    assert.match(text(d2([['R', 'earns-its-place', 'rank']])), /No active equity fund is behind its category peers\. Sample R is ahead of its category peers/);
     assert.match(text(d2([['W', 'review', 'rank'], ['R', 'earns-its-place', 'rank']])), /^Sample W is behind its category peers\..*ahead of its category peers\./);
-    assert.match(text(d2([['B', 'earns-its-place', 'returns']])), /No equity fund is behind its benchmark on two or more periods\. Sample B is ahead of its benchmark over three and five years/);
+    assert.match(text(d2([['B', 'earns-its-place', 'returns']])), /No active equity fund is behind its benchmark on two or more periods\. Sample B is ahead of its benchmark over three and five years/);
     assert.match(text(d2([['R', 'earns-its-place', 'rank'], ['B', 'earns-its-place', 'returns']])), /ahead of their category peers or their benchmarks over three and five years/);
   });
   test('the screen and the workbook keep their words', () => {
@@ -148,8 +148,8 @@ describe('advice on an asset class, a sector or the mix beside a plan that moves
     const by = (n: number) => ({ funds: n, cr: n * 5, share: n / 2 });
     const d2 = { id: 'CIO-D2@1', testId: 'CIO-D2', severity: 'watch', subjects: [], figures: { funds: 2, fundsCr: 10, readings: [['A', 'earns-its-place'], ['B', 'average']].map(([fund, reading]) => ({ fund, reading, basis: 'returns', tags: [] })), byReading: { 'earns-its-place': by(1), average: by(1), review: by(0), unscored: by(0), role: by(0) } } } as unknown as InsightFinding;
     const at = (gap: number): string => String(itemText(d2, [], { ...scene(f, []), regularGap: (k) => (k === 'B' ? gap : null) }));
-    assert.match(at(-1), /^No equity fund is behind its benchmark on two or more periods\./);
-    assert.match(at(0.05), /^No equity fund is behind its benchmark by 10 bps or more on two or more periods\..*Against its own benchmark at the Regular plan Sample B does trail, by 5 bps/);
-    assert.match(at(3.02), /^No equity fund is behind its benchmark in the plan held on two or more periods\..*Against its own benchmark at the Regular plan Sample B does trail, by 3\.02%/);
+    assert.match(at(-1), /^No active equity fund is behind its benchmark on two or more periods\./);
+    assert.match(at(0.05), /^No active equity fund is behind its benchmark by 10 bps or more on two or more periods\..*Against its own benchmark at the Regular plan Sample B does trail, by 5 bps/);
+    assert.match(at(3.02), /^No active equity fund is behind its benchmark in the plan held on two or more periods\..*Against its own benchmark at the Regular plan Sample B does trail, by 3\.02%/);
   });
 });

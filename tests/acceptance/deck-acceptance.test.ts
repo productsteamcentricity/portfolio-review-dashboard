@@ -22,8 +22,8 @@ import { planned } from '../helpers/rebalancing-plan.ts';
 import { tickEverySlide } from '../helpers/every-slide.ts';
 import { AREA, ARTWORK, component, content, deckFacts, disagreements, fund, layoutFindings, pagesOf, printed, saysOtherHouses, sovereignApart, totalFindings, unitsApart, wholeTable, type Deck } from './deck-acceptance-checks.ts';
 
-/** The change request that closes a gap: the rebuild of the four additional tables (CR-0048) or the debt follow-ups (CR-0046). */
-type Closes = 'CR-0048' | 'CR-0046';
+/** The change request that closes a gap: the rebuild of the four additional tables (CR-0048). */
+type Closes = 'CR-0048';
 /** The layout piece: no half-empty text pages. */
 type Layout = 'CR-0049';
 type Gap = readonly [what: string, closes: Closes | Layout, places: number, why: string];
@@ -39,8 +39,6 @@ const EXPECTED_GAPS: readonly Gap[] = [
   ['look C-48 half', 'CR-0048', 1, 'the last page: one fund and the total'],
   ['look C-49 drawn', 'CR-0048', 1, 'the chart is drawn with shapes'],
   ['look C-49 half', 'CR-0048', 1, 'the last page: two strategies and the total'],
-  ['issuer C-48 sovereign', 'CR-0046', 1, 'the sovereign is "not read against the limit"'],
-  ['issuer C-48 units', 'CR-0046', 1, 'REITs and InvITs stand among the lines that are not issuers'],
   // the lower part of the page is blank: the share of the content area under the last line of text, measured (deck-acceptance-checks.ts, textEnd)
   ['look C-47 blank', 'CR-0049', 2, '48% the last page of the family book, 34% small; the rebuild of that slide may close it first'],
 ];

@@ -5,7 +5,7 @@
   Review Snapshot after the plan.
 - **Status:** in review (W-271, branch `feat/deck-commentary-followups`, 28 Dec 2026).
 - **Scope:** the PowerPoint deck of the new dashboard. No calculation and no change of the current dashboard. On the screen: the picker's row
-  for the new slide and four slides unticked in it, and the last row of the table below, which the screen and the workbook share.
+  for the new slide and four slides unticked in it, and the two corrections under "Corrections of the screen and the workbook".
 
 ## What changes
 
@@ -22,19 +22,40 @@
 | C-13, the cards, beside a plan | "..., so new money is better directed to other houses."; "..., so it warrants a switch review rather than continued monitoring." | the clause goes where the plan adds to one of the houses or funds it is said of; the finding stays, and an analyst's edit is never cut |
 | C-40, the page of the funds to be rebalanced | the least type and rows: five funds ended above the middle of the slide | sized to the page |
 | C-44, a fund's standing | "ahead of its peers", "behind its peers", also where the reading is made from returns against the benchmark | the measure is named: "its category peers" (a rank in its category), "its benchmark over three and five years" or "its benchmark on two or more periods" (returns), or both where both are read |
-| C-44, no fund behind | "No equity fund is behind its peers." | "No equity fund is behind its benchmark on two or more periods." (its category peers, or both, where the reading is by rank). Where the Performance slide prints a fund behind on two periods all the same, the sentence says what it reads: "... in the plan held on two or more periods" or "... by 10 bps or more on two or more periods" |
+| C-44, no fund behind | "No equity fund is behind its peers." | "No active equity fund is behind its benchmark on two or more periods." (its category peers, or both, where the reading is by rank). Where the Performance slide prints a fund behind on two periods all the same, the sentence says what it reads: "... in the plan held on two or more periods" or "... by 10 bps or more on two or more periods". Where index funds are held, which the reading leaves out, the share of the funds ahead says what it is of: "... of the equity fund money, index funds included" |
 | C-44, on the funds against their benchmarks | "The active funds are keeping up with their benchmarks. None of the four that could be compared (value) trails on more than one of the one, three and five year periods."; "Little of the fund money trails its benchmark." | "No active fund trails its benchmark on two or more periods. Four could be compared (value), over one, three and five years."; "Little of the fund money trails its benchmark on two or more periods." |
 | C-44, a holding that has not paid for its place; the cost above its ceiling | "has earned 5.00% a year against 9.00% for its benchmark"; "the dearest funds that are not ahead of their benchmark" | "has earned 5.00% a year since purchase (XIRR) against 9.00% for its benchmark"; "... not ahead of their benchmark over three and five years" |
 | C-07, "Furthest behind their benchmarks." | "Sample by 2.37% a year" | "On the return since purchase (XIRR), Sample by 2.37% a year" |
-| C-07:post, new | none | "Review Snapshot (Proposed)", after the Review Snapshot in a With Rebalancing deck with a plan: the value now and after the plan with the new money, the money moved, the classes, the market caps, the largest sectors, stocks and houses, the number of funds, the highest overlap and the debt funds, each now and after the plan; the last line says under which slide the plan is set out. A plan that moves no money has no such slide, and the picker says why |
+| C-07:post, new | none | "Review Snapshot (Proposed)", after the Review Snapshot in a With Rebalancing deck with a plan: the value now and after the plan with the new money, the money moved, the classes, the market caps, the largest sectors, stocks and houses, the number of funds, the highest overlap and the debt funds, each now and after the plan (the overlap over the same funds on both sides; where the plan leaves the closest pair and its share, the line says "and the plan does not change that"); the last line says under which slide the plan is set out. A plan that moves no money has no such slide, and the picker says why |
 | C-27 Portfolio Actions | the row of an exit is tinted | the row of a holding of which nothing is left after the plan is tinted, whatever the action is called, as on C-22 |
 | C-22, a heading of its own (Value Funds, ELSS Funds) with index funds alone | no benchmark row and no word on why | the note says "No benchmark is shown for ELSS Funds: index funds are not compared with active funds." |
 | C-46 Fund Quality and Risk, C-47 Cost Efficiency, C-48 Debt Portfolio, C-49 PMS and AIF | in the deck by default when their lines are | off by default until they are drawn again; the picker offers them |
-| C-44, two funds that own much the same shares | with two groups of funds, the names of the portfolio's closest pair beside the value of the other group | the two funds of the group whose value is given (the screen and the workbook too) |
+| C-17 Overlap Matrix, after the plan | every fund after the plan, portfolio services and alternative funds too, beside a current matrix of the mutual funds | the funds the current matrix compares, and those the plan buys of the same kind |
+
+## Corrections of the screen and the workbook
+
+1. **The names beside the value of an overlap (D365, D369), on the screen, in the workbook and on C-44.** With more than one group of close
+   funds the sentence names the group the engine's rule ranks first, the largest by value (a second sentence, where one is printed, the next
+   group), and gives that group's own value; before, it gave the names of the portfolio's closest pair beside that value. The closest pair is what "Highest overlap" on the Snapshot names. Of the 65
+   scopes of the 13 test books, 18 print the sentence, one of them twice, and four change:
+
+   | Scope | Was | Now |
+   | --- | --- | --- |
+   | `sweep-1`, client `cl_52bff2266f67` | "Groww Nifty Total Market Index and Mirae Asset Large & Midcap, worth ₹1.43 Cr together, ..." (they hold ₹0.97 Cr) | "Kotak Contra and Mirae Asset Large & Midcap, worth ₹1.43 Cr together, ..." |
+   | `sweep-7`, client `cl_52bff2266f67`, the second sentence | "Parag Parikh Large Cap and DSP Nifty 500 Index, worth ₹1.35 Cr together, ..." (they hold ₹0.97 Cr) | "UTI BSE India Sector Leaders ETF and DSP Nifty 500 Index, worth ₹1.35 Cr together, ..." |
+   | `real-names`, client `cl_52bff2266f67` | "ICICI Pru Value and UTI Nifty 50 Index, worth ₹0.81 Cr together, ..." (they hold ₹0.99 Cr) | "Parag Parikh Flexi Cap and ICICI Pru Value, worth ₹0.81 Cr together, ..." |
+   | `real-names`, client `cl_52bff3266f67` | "Axis Midcap and Axis Multicap, worth ₹1.23 Cr together, ..." (true by rounding: they hold 1.2271, the value was the other group's 1.2337) | "SBI Contra and ICICI Pru Large Cap, worth ₹1.23 Cr together, ..." |
+
+2. **The overlap after the plan (D366, D367), on the screen's panel in section 6 and on the slide C-17 after the plan.** Both compared every
+   fund, while the matrix of now compares the mutual funds, or the funds ticked. Both now compare the funds the matrix of now compares, with
+   the analyst's ticks, and those the plan buys of the same kind. On the large test book, with
+   a plan that buys shares of one company only, the matrix after the plan had its highest pair at 76.02% (ICICI Prudential Contra Strategy and ICICI
+   Prudential Alpha Opportunities, two portfolio services) beside 73.17% now; it is 73.17% on both (Mirae Asset Large Cap and Axis Nifty 50
+   Index). The screen's panel had 31 funds and has 24, as section 4 has. The workbook prints no overlap after the plan.
 
 ## Decided
 
-- The screen and the workbook keep their words: they show the plan elsewhere and the analyst edits the text there. An edit is printed in the
+- But for the two corrections above, the screen and the workbook keep their words: they show the plan elsewhere and the analyst edits the text there. An edit is printed in the
   deck as typed.
 - Advice on a class of assets or a sector is read against what the adviser's plan does to it. The AI Analyst's draft moves money within an
   asset class only, so it is read for the funds it adds to and their sectors.
@@ -48,7 +69,7 @@
 
 `tests/unit/commentary/plan.test.ts` (the sentence beside a plan, the basis of a standing), `tests/acceptance/deck-plan-advice.test.ts` (decks
 that carry a plan; every line of the Snapshots and the Observations found and checked at the family's, each client's and each adviser's
-scope; the proposed Snapshot; advice on fund houses; every slide named on C-44 is in the deck; the page of C-40; companies, sectors and classes beside a plan; the basis of each standing), `tests/exports/pptx/deck-rebalancing-views.test.ts` (C-27, C-22), and the checks of `tests/helpers/commentary-checks.ts` that they and the decks of CR-0041 run.
+scope; the proposed Snapshot; the overlap now and after the plan over the same funds, on the line, the slides and the screen; advice on fund houses; every slide named on C-44 is in the deck; the page of C-40; companies, sectors and classes beside a plan; the basis of each standing), `tests/exports/pptx/deck-rebalancing-views.test.ts` (C-27, C-22), `tests/integration/overlap-pair-value.test.ts` (the two funds named are one group of the rule and hold the value given, at every scope), and the checks of `tests/helpers/commentary-checks.ts` that they and the decks of CR-0041 run.
 
 ## Follow-up
 

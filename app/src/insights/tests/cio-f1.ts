@@ -2,7 +2,8 @@
 // holds (the debt funds' and hybrids' debt sleeves through their issuer lists, and the bonds held directly through the bonds
 // file; exposure.ts). Relevant when an issuer is above the IPS profile's single-issuer limit (15% without a profile), at the
 // four decimals the IPS table judges a share at (exposure.ts aboveIpsMax; D270: an issuer exactly at the limit is inside it).
-// Sovereign paper and cash lines are no issuer concentration: counted apart (guard noted). Issuers are matched across
+// A finding names a company. Government paper is an issuer too and counts toward the limit in the IPS row and the issuer table (CR-0046);
+// it is summed apart here (guard noted), as cash lines are, which are no issuer. Issuers are matched across
 // sources by the company identity of their names (engine/lookthrough/company.ts): no group map exists, so one group's
 // different companies stay apart. Positive: no issuer above the limit and the debt of high quality by value.
 

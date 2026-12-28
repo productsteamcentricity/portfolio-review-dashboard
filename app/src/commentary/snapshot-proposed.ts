@@ -110,7 +110,7 @@ export function proposedFacts(src: ProposedSources): SnapshotFact[] {
   const [p, q] = [now.overlap && highestPair(now.overlap), after.overlap && highestPair(after.overlap)];
   if (p && q) add('overlap', 'Highest overlap.', (s) => {
     const shown = (x: { text: string }): string => s.printed(x.text.replace(/ \([ps]\)$/, () => ''), 'overlap');
-    return new Set([p.a, p.b, q.a, q.b]).size === 2 ? `${s.fund(q.a)} and ${s.fund(q.b)} are the closest pair now and after the plan, with ${shown(p)} in common${p.text === q.text ? '' : ` now and ${shown(q)} after it`}.`
+    return new Set([p.a, p.b, q.a, q.b]).size === 2 ? `${s.fund(q.a)} and ${s.fund(q.b)} are the closest pair now${p.text === q.text ? `, with ${shown(p)} in common, and the plan does not change that` : ` and after the plan, with ${shown(p)} in common now and ${shown(q)} after it`}.`
       : `${s.fund(p.a)} and ${s.fund(p.b)} are the closest pair now, with ${shown(p)} in common; after the plan it is ${s.fund(q.a)} and ${s.fund(q.b)}, with ${shown(q)}.`;
   });
 

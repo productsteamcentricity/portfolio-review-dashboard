@@ -5,12 +5,12 @@
 import type { DisplayUnit, Review } from '../model/review.ts';
 import type { DayNumber, Value } from '../model/value.ts';
 import type { HoldingId } from '../model/ids.ts';
-import type { ScopeLookthrough } from '../model/lookthrough.ts';
+import type { OverlapResult, ScopeLookthrough } from '../model/lookthrough.ts';
 import type { DebtVM, EquityVM } from './lookthrough-vm.ts';
 import type { OverlapVM } from './overlap-vm.ts';
 import { debtVM, equityVM, type LookthroughViewOptions } from './lookthrough.ts';
 import { buildOverlapVM } from './overlap.ts';
-import { selectOverlap } from '../engine/overlap.ts';
+import { comparedFunds, selectOverlap, tickedFunds } from '../engine/overlap.ts';
 import { buildPerformanceVM } from './performance.ts';
 import { plainText } from './format.ts';
 import {
@@ -19,6 +19,10 @@ import {
 } from './rebalancing-after.ts';
 
 export type PostVMs = { equity: EquityVM | null; debt: DebtVM | null; why: string | null };
+/** Section 4's overlap choice, as the matrix after the plan reads it. */
+export type OverlapChosen = { thresholdPct: number; selected: readonly number[] | null };
+/** The choice as the plan reads it: section 4's ticks are of the scope on screen, and the plan is the family's. */
+export const planOverlapChoice = (scopeKey: string, choice: OverlapChosen): OverlapChosen => ({ thresholdPct: choice.thresholdPct, selected: scopeKey === 'family' ? choice.selected : null });
 export type AfterPlanScreenVM =
   | { kind: 'none'; why: string | null }
   | {
@@ -29,6 +33,9 @@ export type AfterPlanScreenVM =
 export const POST_NONE = 'This page carries no look-through data, so the analytics after the plan are not shown.';
 export const POST_FAILED = 'The look-through after the plan could not be computed:';
 export const OVERLAP_POST_NONE = 'Fewer than two funds after the plan have a company list, so there is no overlap.';
+/** The funds are there, and fewer than two are of those the current matrix compares. */
+export const OVERLAP_POST_FEW = 'Fewer than two of the funds compared are held after the plan, so there is no overlap.';
+export const overlapPostWhy = (after: AfterPlan): string => ((after.postScope?.overlap.funds.length ?? 0) < 2 ? OVERLAP_POST_NONE : OVERLAP_POST_FEW);
 export const IMPACT_NONE = 'Neither the equity nor the debt is looked through both before and after the plan, so there is no comparison.';
 export const HOUSES_NONE = 'No mutual fund is held before or after the plan, so there is no fund-house share.';
 
@@ -48,15 +55,30 @@ export function scopeVMs(scope: ScopeLookthrough | null, opts: LookthroughViewOp
   return { equity: has(e) ? e : null, debt: has(d) ? d : null };
 }
 
-/** The overlap after the plan: every fund after the plan, at the threshold set in section 4 (the live page's post panel). */
-export function postOverlapVM(after: AfterPlan, review: Pick<Review, 'holdings'>, unit: DisplayUnit, thresholdPct: number): OverlapVM | null {
+/** CR-0047 (D366): the funds a matrix after the plan compares, so that it and the current one are over the same set: the funds the current
+ * matrix shows (`selected`: the analyst's ticks, as engine/overlap.ts tickedFunds reads them) as far as they are still held, and a fund the
+ * plan buys when it is of a kind that matrix compares. */
+export function comparedAfter(now: Pick<OverlapResult, 'funds'> | null, then: Pick<OverlapResult, 'funds'>, selected: readonly number[] | null): number[] {
+  if (now === null) return tickedFunds(then, null);
+  const ticked = new Set(tickedFunds(now, selected)), shown = new Map(now.funds.map((f) => [f.sourceKey, ticked.has(f.index)]));
+  const kinds = new Set(comparedFunds(then));
+  // fewer than two mutual funds held now: the current matrix takes every fund, and so does this one
+  const every = selected === null && comparedFunds(now).length < 2;
+  return then.funds.filter((f) => shown.get(f.sourceKey) ?? (every || kinds.has(f.index))).map((f) => f.index);
+}
+
+/** The overlap after the plan, at the threshold set in section 4, over the funds the current matrix compares (D366, D367: the screen's
+ * panel, the slide and the line of the Review Snapshot; `selected`: the analyst's ticks on the family's own matrix, null for none). */
+export function postOverlapVM(after: AfterPlan, review: Pick<Review, 'holdings'>, unit: DisplayUnit, choice: OverlapChosen): OverlapVM | null {
   const s = after.postScope;
-  if (!s || s.overlap.unavailable !== null || s.overlap.funds.length < 2) return null;
-  const selection = selectOverlap(s.overlap, { selected: s.overlap.funds.map((f) => f.index), thresholdPct });
+  if (!s || s.overlap.unavailable !== null) return null;
+  const thresholdPct = choice.thresholdPct, selected = comparedAfter(after.curScope?.overlap ?? null, s.overlap, choice.selected);
+  if (selected.length < 2) return null;
+  const selection = selectOverlap(s.overlap, { selected, thresholdPct });
   return buildOverlapVM({ result: s.overlap, selection, holdings: [...review.holdings, ...after.outcome.after.filter((h) => !review.holdings.some((x) => x.id === h.id))], unit });
 }
 
-export function afterPlanScreenVM(after: AfterPlan | null, review: Pick<Review, 'holdings' | 'clients' | 'displayUnit' | 'assets'> | null, opts: { mfAsOn?: Value<DayNumber>; thresholdPct: number; why?: string | null }): AfterPlanScreenVM {
+export function afterPlanScreenVM(after: AfterPlan | null, review: Pick<Review, 'holdings' | 'clients' | 'displayUnit' | 'assets'> | null, opts: OverlapChosen & { mfAsOn?: Value<DayNumber>; why?: string | null }): AfterPlanScreenVM {
   if (!after || !review) return { kind: 'none', why: opts.why ?? null };
   const unit = review.displayUnit;
   const o = postViewOptions(after, review, opts.mfAsOn);
@@ -64,7 +86,7 @@ export function afterPlanScreenVM(after: AfterPlan | null, review: Pick<Review, 
   const cur = scopeVMs(after.curScope, { ...o });
   const why = after.ltError !== null ? `${POST_FAILED} ${after.ltError}` : after.postScope === null ? POST_NONE : null;
   const miss = missNoteOf(after, unit);
-  const ov = postOverlapVM(after, review, unit, opts.thresholdPct);
+  const ov = postOverlapVM(after, review, unit, opts);
   const t = after.outcome.totals;
   const perf = after.proposedPerformance ? buildPerformanceVM(after.proposedPerformance, 'regular') : null;
   const houses = houseCompareVM(after.curScope, after.postScope);
@@ -75,7 +97,7 @@ export function afterPlanScreenVM(after: AfterPlan | null, review: Pick<Review, 
     allocation: allocationCompareVM(review.assets, after.assets),
     houses, housesWhy: HOUSES_NONE,
     post: { ...post, why },
-    overlap: { vm: ov, why: why ?? OVERLAP_POST_NONE },
+    overlap: { vm: ov, why: why ?? overlapPostWhy(after) },
     impact: impactVM(cur, post, miss, { cur: after.curScope, post: after.postScope }), impactWhy: why ?? IMPACT_NONE,
     proposed: proposedPerfVM(after.proposed, perf, after.proposedPerformance, unit),
     miss,
@@ -99,8 +121,8 @@ function proposedOf(after: Pick<AfterPlan, 'proposed' | 'proposedPerformance'>, 
  * notes; the overlap at section 4's threshold), memoised on the after-plan and the inputs they read. */
 export type RbDeckVMs = { post: PostVMs; overlap: OverlapVM | null; impact: ImpactVM; proposed: ProposedPerfVM; sheet: HoldSheetVM; miss: string };
 const deckMemo = new WeakMap<AfterPlan, { key: unknown[]; out: RbDeckVMs }>();
-export function rbDeckVMs(inp: { review: Pick<Review, 'holdings' | 'clients' | 'displayUnit' | 'assets'>; mfAsOn: Value<DayNumber> | null; overlap: { thresholdPct: number } }, after: AfterPlan): RbDeckVMs {
-  const key = [inp.review, inp.mfAsOn, inp.overlap.thresholdPct];
+export function rbDeckVMs(inp: { review: Pick<Review, 'holdings' | 'clients' | 'displayUnit' | 'assets'>; mfAsOn: Value<DayNumber> | null; overlap: OverlapChosen }, after: AfterPlan): RbDeckVMs {
+  const key = [inp.review, inp.mfAsOn, inp.overlap.thresholdPct, inp.overlap.selected];
   const hit = deckMemo.get(after);
   if (hit && hit.key.every((k, i) => k === key[i])) return hit.out;
   const review = inp.review;
@@ -112,7 +134,7 @@ export function rbDeckVMs(inp: { review: Pick<Review, 'holdings' | 'clients' | '
   const miss = missNoteOf(after, unit);
   const proposed = proposedSlideVM(after, unit);
   const out: RbDeckVMs = {
-    post: { ...post, why }, overlap: postOverlapVM(after, review, unit, inp.overlap.thresholdPct),
+    post: { ...post, why }, overlap: postOverlapVM(after, review, unit, inp.overlap),
     impact: impactVM(cur, post, miss, { cur: after.curScope, post: after.postScope }), proposed, sheet: holdSheetVM(review, after.plan, after.outcome), miss,
   };
   deckMemo.set(after, { key, out });

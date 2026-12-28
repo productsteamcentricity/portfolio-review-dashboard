@@ -715,6 +715,7 @@ const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
 // families: 5 of 449 slides move, by their words alone: "On the return since purchase (XIRR)" on the Review Snapshot of F11,
 // family-a-all-classes and family-a-fifty, and the benchmark and the periods named in the Observations of F08 and F15.
 // No figure changes value.
+// Round 2: one slide moves again, by one word: "No active equity fund ..." on the Observations of F08.
 const PINNED_W115A: Record<string, string> = {
   "F01-no-fund-matched": "d721d942e2664bbe33ff8c6106a7dfb7d3137fef96dae02bb77802983657ad49",
   "F02-only-pms": "4f595bcfb4bd98ab8a22db677ca298262ffff766aafb4d9915e5d4b460dfdd13",
@@ -723,7 +724,7 @@ const PINNED_W115A: Record<string, string> = {
   "F05-two-matched-overlap": "7ec61e2bbc69d4116e10968416dcfb02fb9e9c85e051475ff35a4353e9fd5cc9",
   "F06-no-benchmark": "dfef4adf3d641f2a94d19e449b171852da751c55aa338e7e055e8fa21f319e6b",
   "F07-stale-monitors": "37da9830b9f7b5c4cc76c1896871b584e8ddc33b765de1f75fbc95967bc8f059",
-  "F08-refused-monitor": "97b1f0d212adca90444c1e21463d249eacde56996386b6703ce640f03c05ba9e",
+  "F08-refused-monitor": "71d8013aab32248dcf2949be91d44300cf6cd0f53b22115f3f11afe1d9192681",
   "F09-no-monitors": "0e1b9b104f3c93b14384d1b535ac8f3e0df8c6d4d0184bb4adc1650b3963c0f3",
   // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
   "F10-aif-mf-house-cap": "94c78f5fda7f6659549906821f718cea1425061dc477a5037b8794070f0dcbae",

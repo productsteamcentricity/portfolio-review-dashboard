@@ -25,7 +25,7 @@ import { KeptPlanTable, WorksheetPlanTable, type WsFns, type WsPick, type WsUi }
 import { WorksheetStrip } from '../components/worksheet-strip.tsx';
 // W-177: what the live page shows after a plan, below the plan table, and the drafted rationale of an added row
 import { RebalancingAfter } from '../components/rebalancing-after.tsx';
-import { afterPlanScreenVM, type AfterPlanScreenVM } from '../../views/rebalancing-after-screen.ts';
+import { afterPlanScreenVM, planOverlapChoice, type AfterPlanScreenVM } from '../../views/rebalancing-after-screen.ts';
 import { draftRationale } from '../../views/rebalancing-after.ts';
 import { mfAnalysis } from '../../engine/mf-analysis.ts';
 import { mfaSources } from '../../data/mfa-sources.ts';
@@ -267,7 +267,7 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
     },
   };
   const after = state.review && state.scenario.plan.rows.length > 0
-    ? afterPlanScreenVM(state.afterPlan ?? null, state.review, { mfAsOn: mfMonitorAsOn(state.monitors), thresholdPct: state.overlap.thresholdPct })
+    ? afterPlanScreenVM(state.afterPlan ?? null, state.review, { mfAsOn: mfMonitorAsOn(state.monitors), ...planOverlapChoice(state.scopeKey, state.overlap) })
     : null;
   return <Worksheet vm={vm} ui={ui} fns={fns} after={after} ai={<S6AiAnalyst store={store} state={state} />} view={view} />;
 }

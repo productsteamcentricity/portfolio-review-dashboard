@@ -109,7 +109,7 @@ describe('W-177 B: the With Rebalancing mode', () => {
     const p = planned();
     const s = p.get();
     const { RebalancingAfter } = await loadTsx('app/src/ui/components/rebalancing-after.tsx') as { RebalancingAfter: unknown };
-    const vm = afterPlanScreenVM(s.afterPlan!, s.review!, { thresholdPct: 0 });
+    const vm = afterPlanScreenVM(s.afterPlan!, s.review!, { thresholdPct: 0, selected: null });
     assert.equal(vm.kind, 'after');
     const r = render(h(RebalancingAfter as never, { vm }));
     for (const id of ['rb-sheet', 'rb-sheet-note', 'rb-alloc-asset', 'rb-alloc-house', 'rb-post-mcap', 'rb-overlap', 'rb-impact-mcap', 'rb-impact-sectors', 'rb-impact-stocks']) assert.ok(r.byId.has(id), id);
