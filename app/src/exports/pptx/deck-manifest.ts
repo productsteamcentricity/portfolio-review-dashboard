@@ -106,7 +106,7 @@ export const FRAME_COMPONENTS: readonly string[] = ['C-01', 'C-03', 'C-05', 'C-0
  */
 export function isBuilt(id: string, rendered: readonly string[] = RENDERED_COMPONENTS): boolean {
   const component = id.split(':')[0] as string;
-  return FRAME_COMPONENTS.includes(component) || (rendered.includes(component) && !NOT_BUILT_SLIDES.includes(id));
+  return FRAME_COMPONENTS.includes(component) || (rendered === RENDERED_COMPONENTS && DECK_ONLY.some((x) => x.id === id && x.drawn)) || (rendered.includes(component) && !NOT_BUILT_SLIDES.includes(id));
 }
 
 /**

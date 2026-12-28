@@ -41,7 +41,7 @@ const RO: Array<[string, string, boolean, string | null]> = [
   ['C-44', PU, false, NS], ['C-52', PU, false, NS], ['C-13', PU, false, NS], ['C-14', PU, false, NS],
   ['C-03:holdings-performance', HA, true, null], ['C-21', HA, true, null], ['C-51', HA, false, NS], ['C-15:current', HA, true, null], ['C-50', HA, false, NS],
   ['C-16:current', HA, false, 'No debt look-through in this review'], ['C-48', HA, false, NS], ['C-17:current', HA, false, NS],
-  ['C-46', HA, false, NS], ['C-49', HA, false, NS], ['C-42', HA, false, NS], ['C-43', HA, false, NS],
+  ['C-54', HA, false, NS], ['C-49', HA, false, NS], ['C-42', HA, false, NS], ['C-43', HA, false, NS],
   ['C-34', 'taxation', false, NS], ['C-35', 'taxation', false, NS], ['C-36', 'taxation', false, NS], ['C-37', 'taxation', false, NS], ['C-38', 'taxation', false, NS],
   ['C-03:annexure', 'annexure', true, null], ['C-22', 'annexure', true, null], ['C-25', 'annexure', true, null], ['C-47', 'annexure', false, NS],
   ['C-41', 'annexure', false, NS], ['C-24:tree', 'annexure', false, NS], ['C-53', 'annexure', false, NS],
@@ -51,7 +51,7 @@ const RO: Array<[string, string, boolean, string | null]> = [
 /** In Rebalancing mode the section "rebalancing" sits between holdings and taxation, with C-27 and C-30 stated present; the
  * proposed funds' performance (C-23) follows C-22 in the annexure, in this mode only. */
 const RB_SECTION: Array<[string, string, boolean, string | null]> = [
-  ['C-03:rebalancing', 'rebalancing', true, null], ['C-27', 'rebalancing', true, null],
+  ['C-03:rebalancing', 'rebalancing', true, null], ['C-54:pre', 'rebalancing', false, NS], ['C-27', 'rebalancing', true, null], ['C-54:post', 'rebalancing', false, NS], ['C-55', 'rebalancing', false, NS],
   ['C-15:post', 'rebalancing', false, NS], ['C-16:post', 'rebalancing', false, NS], ['C-17:post', 'rebalancing', false, NS],
   ['C-20:proposed', 'rebalancing', false, NS], ['C-30', 'rebalancing', true, null],
   ['C-31', 'rebalancing', false, NS], ['C-32', 'rebalancing', false, NS], ['C-33', 'rebalancing', false, NS], ['C-39', 'rebalancing', false, NS],
@@ -63,7 +63,7 @@ const RB_SECTION: Array<[string, string, boolean, string | null]> = [
 const OFF = ['C-09', 'C-12', 'C-20:current', 'C-42', 'C-43',
   'C-20:proposed', 'C-30', 'C-31', 'C-32', 'C-33', 'C-39', 'C-28', 'C-29', 'C-40', 'C-26',
   'C-34', 'C-35', 'C-36', 'C-37', 'C-38', 'C-25', 'C-41', 'C-24:tree',
-  'C-46', 'C-47', 'C-48', 'C-49']; // CR-0047
+  'C-47', 'C-48', 'C-49']; // CR-0047
 
 const rows = (m: ReturnType<typeof buildDeckManifest>): Array<[string, string, boolean, string | null]> => m.slides.map((s) => [s.id, s.section, s.dataPresent, s.reason]);
 
@@ -81,20 +81,18 @@ test('the plan for Rebalancing: Review Only plus the rebalancing section after H
   const m = buildDeckManifest({ mode: 'RB', data: { ...data, 'C-27': { present: true }, 'C-30': { present: true } } });
   const at = RO.findIndex((r) => r[1] === 'taxation');
   const c22 = RO.findIndex((r) => r[0] === 'C-22') + 1;
-  // CR-0047: the Review Snapshot (Proposed) after the Review Snapshot, in this mode only
-  const c07 = RO.findIndex((r) => r[0] === 'C-07') + 1;
-  assert.deepEqual(rows(m), [...RO.slice(0, c07), ['C-07:post', PU, false, NS], ...RO.slice(c07, at), ...RB_SECTION, ...RO.slice(at, c22), ['C-23', 'annexure', false, NS], ...RO.slice(c22)]);
+  assert.deepEqual(rows(m), [...RO.slice(0, at), ...RB_SECTION, ...RO.slice(at, c22), ['C-23', 'annexure', false, NS], ...RO.slice(c22)]);
   assert.equal(m.sections.find((s) => s.id === 'rebalancing')!.title, 'Rebalancing Opportunities');
 });
 
 test('CR-0035: the slides off by default; a tick adds one to the full deck and to its section; a divider never stands alone', () => {
-  const ids = ['C-04', 'C-21', 'C-23', 'C-25', 'C-26', 'C-27', 'C-34', 'C-46'];
+  const ids = ['C-04', 'C-21', 'C-23', 'C-25', 'C-26', 'C-27', 'C-34', 'C-49'];
   const has = Object.fromEntries(ids.map((id) => [id, { present: true as const }]));
   const m = buildDeckManifest({ mode: 'RB', data: has, rendered: ids });
   assert.deepEqual(m.slides.filter((s) => !s.byDefault).map((s) => s.id).sort(), [...OFF].sort());
   const full = resolveSelection(m, { scope: 'full' });
   assert.deepEqual(full.ids, ['C-01', 'C-03:market-update', 'C-04', 'C-03:holdings-performance', 'C-21', 'C-03:rebalancing', 'C-27', 'C-03:annexure', 'C-23', 'C-05', 'C-06']);
-  assert.deepEqual(full.left.filter((l) => l.reason === REASON_OFF_BY_DEFAULT).map((l) => l.id), ['C-46', 'C-26', 'C-34', 'C-25'], 'never dropped silently');
+  assert.deepEqual(full.left.filter((l) => l.reason === REASON_OFF_BY_DEFAULT).map((l) => l.id), ['C-49', 'C-26', 'C-34', 'C-25'], 'never dropped silently');
   const picks = [...buildPicker(m).defaultSelection, 'C-26', 'C-34'];
   assert.deepEqual(tickedToggles(m, picks), ['C-26', 'C-34']);
   assert.deepEqual(tickedToggles(m, null), []);
@@ -134,7 +132,7 @@ test('the picker: groups by section, defaults, counts, unavailable entries with 
     ['C-21', 'unavailable', REASON_NOT_BUILT],
     ['C-51', 'unavailable', NS], ['C-15:current', 'unavailable', REASON_NOT_BUILT], ['C-50', 'unavailable', NS],
     ['C-16:current', 'unavailable', 'No debt look-through in this review'], ['C-48', 'unavailable', NS], ['C-17:current', 'unavailable', NS],
-    ['C-46', 'unavailable', NS], ['C-49', 'unavailable', NS], ['C-42', 'unavailable', NS], ['C-43', 'unavailable', NS],
+    ['C-54', 'unavailable', NS], ['C-49', 'unavailable', NS], ['C-42', 'unavailable', NS], ['C-43', 'unavailable', NS],
   ]);
   const overview = g('portfolio-overview');
   assert.deepEqual(overview.entries.map((e) => [e.id, e.state, e.selectedByDefault]), [

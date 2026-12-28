@@ -19,6 +19,56 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **The AI Analyst's first page (C-40)** has one table of its three figures and two tables that end together: 10 objects in place of 21.
 - **Market Update:** a side note that repeats a sentence of a box on the same slide is printed once.
 
+### Changed (W-283, CR-0057, new dashboard's deck only; in review)
+
+- The Review Snapshot opens with the finding that opens the Portfolio Observations, also where the analyst unticks one.
+- The weighted figures of the Review Snapshot are those of Portfolio Analytics, under one name each: "3Y Sharpe ratio (weighted)",
+  "3Y rolling return (weighted)". One that covers under half of the value of the equity mutual funds, or uneven parts of the value before and
+  after the plan, is left out, and the footnote says why.
+- One company, or one issuer of the debt, above its limit now leads "Our view" where it leads the Observations. Two rows of the Snapshot that never
+  printed do: one debt issuer above its limit, and more funds than separate ideas.
+- A Review Only workbook says nothing of a plan kept in the review.
+- New checks between the slides of one deck. No engine calculation changes. Record: [CR-0057](docs/change-requests/CR-0057-deck-owner-points.md).
+
+### Changed (W-281, CR-0055, new dashboard's deck only; in review)
+
+- Cost Efficiency (C-47) is one slide on every book with a known or assumed fee, by the owner's decision of 28 Dec 2026: what the portfolio costs a year against the
+  ceiling of the profile, the tiles, the five largest fees as a native chart and a short table whose rows add up to the total, and what they
+  mean. The list of every holding is in the workbook's Cost Efficiency sheet, as before.
+- Holdings with no disclosed fee are named as left out, with their number and value; every amount of the slide is in ₹ Lakh.
+- No calculation changes. Record: [CR-0055](docs/change-requests/CR-0055-cost-one-slide.md).
+
+### Changed (W-279, CR-0051, new dashboard: the Portfolio Observations; in review)
+- **Portfolio Observations is one argument:** it opens with what the client pays and gets for it, then the cause, the evidence, the performance
+  and the direction, under three headings, on one or two full pages. A paragraph that rests on an earlier one says so.
+- **Thirteen combined insights** set several findings beside each other: active fees against the result, duplication with weak results, one
+  exposure under different labels, one fund house in several findings, debt held inside hybrid funds, and others. Each is a rule with its own
+  condition and is left out where a figure is missing.
+- **The language is the owner's:** a finding, its evidence, then "We recommend ..."; "Refer to" in place of "See". The screen and the workbook
+  carry the same sentences.
+- No calculation changes. Record: [CR-0051](docs/change-requests/CR-0051-deck-observations-argument.md).
+
+### Changed (W-280, CR-0052, new dashboard: the deck and the workbook; in review)
+- **New slides:** Portfolio Analytics (without a plan); with one, Pre-Rebalancing and Post-Rebalancing Portfolio Analytics and Rebalance and Why. The value-weighted return, score and
+  ratios of every category and the share of every fund, before and after the plan, with paragraphs from rules.
+- **Portfolio Actions** has one short reason a row in place of the long rationale, which stays in the workbook.
+- **New sheet "Rebalancing Analytics"** in a With Rebalancing workbook with a plan.
+- **Fund Quality and Risk (C-46)** is withdrawn from the deck and its picker, on the owner's decision.
+- No engine calculation changes. Record: [CR-0052](docs/change-requests/CR-0052-rebalancing-analytics.md).
+
+### Changed (W-277, CR-0050, new dashboard: the deck; in review)
+
+- The Review Snapshot is the designed slide in every deck: our view, four cards of what is working, up to six rows of what needs attention, each with the plan's answer or the next step, and at the foot what the plan changes or where the portfolio stands.
+- The Review Snapshot (Proposed) of CR-0047 is folded into it and leaves the deck and the picker.
+- No calculation changes, and no other slide. Record: [CR-0050](docs/change-requests/CR-0050-review-snapshot-design.md).
+
+### Changed (W-278, CR-0054, new dashboard: the deck's debt slide; in review)
+- **Debt Analytics:** the credit ratings are a doughnut with its legend at the right, a line to each category with its share, in the order of
+  credit quality; the largest issuer types are bars beside it. The proposed slide is laid out the same.
+- **One colour for each credit category,** by its name, on every slide (C-16 and C-48's rating split), in section 4's rating
+  groups and in the CIO reading's rating chart. No figure changes.
+- With bonds held directly, the slide's headings say which parts count them: the issuers do, the issuer types and ratings do not.
+
 ### Changed (W-273, CR-0048, new dashboard's deck only; in review)
 - **Fund Quality and Risk, Cost Efficiency, Debt Portfolio, PMS and AIF (C-46 to C-49)** drawn again: native charts an analyst can edit,
   tables and sentences sized to the page, no page half empty. They stay off by default.

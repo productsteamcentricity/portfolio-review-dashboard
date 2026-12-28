@@ -32,24 +32,21 @@ test('the lists of toggles and of With Rebalancing slides name slides of the pla
   assert.deepEqual([ids('RO').includes('C-23'), ids('RB').includes('C-23')], [false, true]);
 });
 
-test('CR-0047: the Review Snapshot (Proposed) follows the Review Snapshot, With Rebalancing only, on by default as the other proposed slides, and is not in the shared catalogue', () => {
-  assert.deepEqual(DECK_ONLY.map((s) => s.id), ['C-07:post']);
+test('CR-0050: one Review Snapshot in both modes: the proposed one of CR-0047 is folded into it, and the other proposed slides stay on by default', () => {
+  assert.deepEqual(DECK_ONLY.map((s) => s.id), ['C-54', 'C-54:pre', 'C-54:post', 'C-55'], 'CR-0052 adds the analytics slides');
   const catalogue = fs.readFileSync(path.join(REPO, 'app', 'src', 'exports', 'pptx', 'deck-manifest.ts'), 'utf8');
-  assert.ok(catalogue.includes("'C-15:post'") && !catalogue.includes("'C-07:post'"), 'the current dashboard\'s bundle carries that catalogue');
-  const of = (mode: 'RO' | 'RB') => buildDeckManifest({ mode, data: {} }).slides;
-  assert.ok(!of('RO').some((s) => s.id === 'C-07:post'));
-  const rb = of('RB'), at = rb.findIndex((s) => s.id === 'C-07:post');
-  assert.equal(rb[at - 1]!.id, 'C-07');
-  assert.deepEqual([rb[at]!.section, rb[at]!.built, rb[at]!.byDefault], ['portfolio-overview', true, true]);
+  assert.ok(catalogue.includes("'C-15:post'") && !DECK_ONLY.some((s) => catalogue.includes(`'${s.id}'`)), 'the current dashboard\'s bundle carries that catalogue');
+  for (const mode of ['RO', 'RB'] as const) assert.deepEqual(buildDeckManifest({ mode, data: {} }).slides.filter((s) => s.id.startsWith('C-07')).map((s) => s.id), ['C-07']);
+  const rb = buildDeckManifest({ mode: 'RB', data: {} }).slides;
   assert.deepEqual(['C-15:post', 'C-16:post', 'C-17:post'].map((id) => rb.find((s) => s.id === id)!.byDefault), [true, true, true]);
 });
 
 test('CR-0042: the cover is the one title page: C-02 is in no deck, no toggle, and the picker does not offer it', () => {
-  assert.deepEqual(IN_NO_DECK, ['C-02']);
-  assert.ok(![...CLIENT_PLAN.flatMap((s) => s.slides), ...TOGGLES].includes('C-02'));
+  assert.deepEqual(IN_NO_DECK, ['C-02', 'C-46'], 'CR-0052 withdraws C-46');
+  for (const id of IN_NO_DECK) assert.ok(![...CLIENT_PLAN.flatMap((s) => s.slides), ...TOGGLES].includes(id), id);
   for (const mode of ['RO', 'RB'] as const) {
     const m = buildDeckManifest({ mode, data: {} });
-    assert.ok(!m.slides.some((s) => s.id === 'C-02'), mode);
+    assert.ok(!m.slides.some((s) => IN_NO_DECK.includes(s.id)), mode);
     assert.deepEqual(buildPicker(m).groups.find((g) => g.sectionId === 'opening')!.entries.map((e) => e.id), ['C-01'], mode);
   }
 });

@@ -8,7 +8,7 @@ import { observationFaults, page1Faults, spreadWithBonds, variedDeck, variedStor
 test('a spread-out book with bonds: "no single holding" prints while no company or issuer is a finding, and is gone where one is (D339)', async () => {
   const b = spreadWithBonds();
   assert.ok(b.book.book.filter((r) => r.product === 'NCD').length > 3);
-  const NO_ONE = /^No single holding can decide the result\./, BIG = /is a larger bet than any one line shows\.|too much of the debt\./;
+  const NO_ONE = /^No single position can determine the portfolio's result\./, BIG = /is higher than any single position indicates\.|^(?:Issuer concentration|More than one issuer)/;
   const seen = { strength: 0, finding: 0 };
   // the profile's limits decide whether a company is a finding
   for (const profile of [undefined, 0, 1, 2, 3, 4]) {

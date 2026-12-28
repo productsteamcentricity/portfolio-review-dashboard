@@ -15,7 +15,8 @@ test('every kind of row: its fill, its text colour, its weight', () => {
   assert.deepEqual(look, {
     header: ['000000', 'FFFFFF', true, false], assetClass: ['BFBFBF', '000000', true, false], product: ['D9D9D9', '000000', true, false],
     grandTotal: ['000000', 'FFFFFF', true, false], category: ['D9D9D9', '000000', true, false], benchmark: ['FFF8E1', '5C3E17', false, true],
-    exit: ['FBE5D6', '000000', false, false], exitAction: ['FDE9D9', '000000', false, false], body: ['FFFFFF', '000000', false, false], band: ['F4EEE6', '000000', false, false],
+    exit: ['FBE5D6', '000000', false, false], exitAction: ['FDE9D9', '000000', false, false], body: ['FFFFFF', '000000', false, false],
+    sleeve: ['DBC8B2', '000000', true, false], reduced: ['FFF8E1', '000000', false, false], toppedUp: ['DBC8B2', '000000', false, false], added: ['E6F4E6', '000000', false, false], band: ['F4EEE6', '000000', false, false],
   });
 });
 

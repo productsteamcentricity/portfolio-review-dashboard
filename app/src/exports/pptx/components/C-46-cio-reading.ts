@@ -7,7 +7,8 @@
 // under it), then its tables as real tables with the screen's seven columns. What does not fit continues on the next slide
 // ("(n/N)" in the title, a table's label "(continued)"); the type is never made smaller. A page whose only line is "Nothing
 // to report" makes no slide. Nothing is computed or re-worded here; no rank or score exists in the view-model (D-026).
-// CR-0048: that layout is the stage-3 slides' (C-50 to C-53) alone; C-46 to C-49 are drawn by C-46-cio-tables.ts.
+// CR-0048: that layout is the stage-3 slides' (C-50 to C-53) alone; C-46, C-48 and C-49 are drawn by C-46-cio-tables.ts, C-47 (CR-0055) by
+// C-47-cost-efficiency.ts.
 
 import type { PptxPresentation, PptxSlide, PptxTableCell } from '../pptxgen-types.ts';
 import { SHAPE } from '../pptxgen-types.ts';
@@ -100,6 +101,7 @@ function drawChart(slide: PptxSlide, id: string, c: S2ChartVM, box: { x: number;
 }
 
 export function renderC46(pptx: PptxPresentation, id: string, source: CioDeckPageLike, opts: C46Options): C46Result {
+  if (id === C46_IDS.cost) throw new Error('C-47 is one slide of its own (C-47-cost-efficiency.ts)'); // CR-0055
   if (!c46Included(source)) throw new Error(`${id}: the page has nothing to say`);
   const page = xmlSafeCopy(source);
   const { measure } = opts;

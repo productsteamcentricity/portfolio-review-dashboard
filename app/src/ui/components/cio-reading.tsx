@@ -6,7 +6,8 @@
 // number is the view-model's (views/cio-stage2-vm.ts): no arithmetic here beyond placing marks on the chart.
 
 import type { S2ChartVM, S2PageVM, S2TableVM } from '../../views/cio-stage2-vm.ts';
-import { cioStage2PageVM, S2_BLOCK_WORD } from '../../views/cio-stage2-vm.ts';
+import { creditColour } from '../../views/credit-colours.ts';
+import { cioStage2PageVM, S2_NO_SLIDE, S2_BLOCK_WORD } from '../../views/cio-stage2-vm.ts';
 import type { Stage2PageId } from '../../insights/pages-stage2.ts';
 import { cioEditOf } from '../../views/cio-pages-vm.ts';
 import { scopeOptions } from '../../views/scope-options.ts';
@@ -70,7 +71,7 @@ export function S2Table({ t, page }: { t: S2TableVM; page: string }) {
 
 const W = 640;
 /** One chart as SVG: horizontal bars (labels at the left, the value's text at the bar's end), or a scatter with labelled axes;
- * a bar or point the sentences name is drawn in gold and labelled, the others in grey. */
+ * a bar or point the sentences name is drawn in gold and labelled, the others in grey; a rating has its category's own colour (CR-0054). */
 export function S2Chart({ c, page }: { c: S2ChartVM; page: string }) {
   const id = `cio-${page}-chart-${c.id.replace(/\./g, '-')}`;
   const desc = c.kind === 'bars' ? `${c.title}: ${c.bars.map((b) => `${b.label} ${b.text}`).join(', ')}.` : `${c.title}: ${c.points.map((p) => `${p.label} (${p.x.toFixed(1)}, ${p.y.toFixed(1)})`).join(', ')}.`;
@@ -86,10 +87,11 @@ export function S2Chart({ c, page }: { c: S2ChartVM; page: string }) {
           {c.bars.map((b, i) => {
             const y = top + i * row;
             const w = Math.max(1, (Math.abs(b.value) / max) * span);
+            const own = c.id === 'debt.ratings' ? creditColour(b.label) : null;
             return (
               <g key={i}>
                 <text class="s2-t" x={left - 6} y={y + 14} text-anchor="end" font-size={11}>{b.label.length > 34 ? `${b.label.slice(0, 33)}…` : b.label}</text>
-                <rect class={b.value < 0 ? 's2-neg' : b.named ? 's2-named' : 's2-bar'} x={left} y={y + 3} width={w} height={row - 8} />
+                <rect {...(own !== null ? { class: 's2-own', fill: own } : { class: b.value < 0 ? 's2-neg' : b.named ? 's2-named' : 's2-bar' })} x={left} y={y + 3} width={w} height={row - 8} />
                 <text class="s2-t" x={left + w + 5} y={y + 14} font-size={11}>{b.text}</text>
               </g>
             );
@@ -142,7 +144,7 @@ export function CioReading({ vm, scopeLabel, fns, open = {} }: { vm: S2PageVM; s
           <section key={s.kind} class="cio-part" id={`cio-${vm.id}-part-${s.kind}`} aria-labelledby={`cio-${vm.id}-part-${s.kind}-h`}>
             <h4 id={`cio-${vm.id}-part-${s.kind}-h`}>{s.heading}</h4>
             <List class={`cio-items cio-items-${s.kind}`}>
-              {s.items.map((it, i) => <CioItem key={`${i}:${it.key}`} item={it} n={`${vm.id}-${s.kind}-${i + 1}`} numbered={s.kind === 'attention'} fns={fns} shown={open[it.key] === true} />)}
+              {s.items.map((it, i) => <CioItem key={`${i}:${it.key}`} item={it} n={`${vm.id}-${s.kind}-${i + 1}`} numbered={s.kind === 'attention'} fns={fns} shown={open[it.key] === true} tick={!S2_NO_SLIDE.includes(vm.id)} />)}
             </List>
           </section>
         );

@@ -57,6 +57,8 @@ test('sweep-1: the four sheets, items as printed, every column as numbers, the r
     const t = sheetTable(sheetByName(wb, S2_SHEET[pid]));
     const items = t.filter((r) => r[0] === 'Item');
     assert.deepEqual(items.map((r) => r[3]), vm.sections.flatMap((s) => s.items.map((i) => i.text)), `${pid}: the items as printed`);
+    // CR-0052: no deck prints Fund Quality and Risk, whatever is ticked
+    assert.deepEqual(items.map((r) => r[2]), vm.sections.flatMap((s) => s.items.map((i) => (i.inDeck && pid !== 'quality' ? 'Yes' : 'No'))), `${pid}: in the deck`);
     for (const r of t) for (const c of r) if (typeof c === 'string') assert.doesNotMatch(c, /\brank|\bscore/i);
     for (const full of vm.fullTables) {
       const ti = t.findIndex((r) => r[0] === 'Table' && r[3] === full.title);
@@ -77,7 +79,8 @@ test('sweep-1: the four sheets, items as printed, every column as numbers, the r
   const alt = sheetTable(sheetByName(wb, S2_SHEET.alternates)).find((r) => r[0] === 'Item')!;
   assert.deepEqual([alt[2], alt[3], alt[4]], ['No', 'The analyst words this reading herself.', it.generated]);
   const audit = sheetTable(sheetByName(wb, SHEETS.audit));
-  assert.ok(audit.some((r) => r.includes('cio-stage2') && r.some((c) => typeof c === 'string' && /^CIO supporting pages written: Fund quality and risk \d+ items/.test(c))));
+  assert.ok(audit.some((r) => r.includes('cio-stage2') && r.some((c) => typeof c === 'string' && /^CIO supporting pages written: Fund quality and risk \d+ items, \d+ edited, no slide in the deck; Cost efficiency \d+ items, \d+ edited, \d+ not in the deck/.test(c))));
   const readMe = sheetTable(wb.sheets[0]!);
-  assert.ok(readMe.some((r) => r.includes('CIO supporting pages sheets')));
+  const said = readMe.find((r) => r.includes('CIO supporting pages sheets'))!.join(' ');
+  assert.ok(/slides C-47 to C-49/.test(said) && !/C-46/.test(said));
 });

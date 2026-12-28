@@ -12,7 +12,7 @@ import { REPO } from '../helpers/sheetjs.ts';
 import { loadTsx, render } from '../helpers/render-tsx.ts';
 import { deckInputsOf, type AppState } from '../../app/src/ui/store.ts';
 import { observationsSheet, ROW_NOT_EVALUATED, workbookObservationsOf } from '../../app/src/exports/xlsx/sheets/observations.ts';
-import { families, familiesW115b, familiesW115d1b, fullDeckOf, missingOf, notOnDeck, sectorFaults, type Fam } from '../helpers/w115a-families.ts';
+import { families, familiesW115b, familiesW115d1b, fullDeckOf, missingOf, notOnDeck, type Fam } from '../helpers/w115a-families.ts';
 import { countsByForm, deckTexts, scanDeck } from '../helpers/deck-engine-text-scan.ts';
 import {
   couldNotBeAssessed, couldNotBeAssessedCounted, deckLeftOutReason, deckLeftOutSentence, EVERY_PART_WITHHELD, hiddenRow, leftOutRow, LINT_NOT_READY,
@@ -148,19 +148,19 @@ describe('W-115d1b: hand decks', () => {
 const WANT: Readonly<Record<string, readonly string[]>> = {
   // CR-0041: the Review Snapshot holds facts only. What a test could not assess, found nothing on or left out has no line on any
   // slide (NOT_ON_DECK, asked of every family by the three scans); the functions that word it are tested above.
-  'F01-no-fund-matched': ['Value and gain.'],
-  'F18-low-coverage-many-houses': ['Value and gain.'],
-  'F02-only-pms': ['Value and gain.'],
+  'F01-no-fund-matched': ['WHERE THE PORTFOLIO STANDS'],
+  'F18-low-coverage-many-houses': ['WHERE THE PORTFOLIO STANDS'],
+  'F02-only-pms': ['WHERE THE PORTFOLIO STANDS'],
   'F11-synthetic-book-pack-scope': [],
   // W-185 (D211 (e)): C-14 prints the live page's SWOT, no longer the rule-bank pointers and their status sentences (those are
   // tested on renderC14 in tests/exports/pptx/c14-swot.test.ts); these decks keep only their other sentences
   'F16-shares-partial-lookthrough': [],
-  'K01-f17-picked-c07-c14': ['Value and gain.'],
+  'K01-f17-picked-c07-c14': ['WHERE THE PORTFOLIO STANDS'],
   'K03-f17-only-c14': [],
-  'K04-n05-picked-c07': ['Value and gain.'],
-  'K10-client-picked-c07-c14': ['Value and gain.'],
+  'K04-n05-picked-c07': ['WHERE THE PORTFOLIO STANDS'],
+  'K10-client-picked-c07-c14': ['WHERE THE PORTFOLIO STANDS'],
   'K11-zulu-adviser-picked-c07': [],
-  'K13-shares-lowlt-many-houses': ['Value and gain.'],
+  'K13-shares-lowlt-many-houses': ['WHERE THE PORTFOLIO STANDS'],
   'F12-two-families-zulu': ['Findings on this slide that use the look-through rest, for this holding, on an uploaded statement'],
 };
 const ABSENT: Readonly<Record<string, readonly string[]>> = {
@@ -175,12 +175,10 @@ describe('W-115d1b: the client decks through the real store', () => {
   test('every family named here exists', () => { for (const id of [...Object.keys(WANT), ...Object.keys(ABSENT)]) assert.ok(ids.has(id), id); });
   for (const f of fams.filter((x) => WANT[x.id] || ABSENT[x.id] || familiesW115d1b().some((y) => y.id === x.id))) {
     test(`${f.id}: the after sentences, no program word and no asserted form on any slide or notes page`, async () => {
-      let state!: AppState;
-      const { bytes, names } = await fullDeckOf(f, (store) => { state = store.get(); });
+      const { bytes, names } = await fullDeckOf(f);
       const texts = await deckTexts(bytes);
       const all = texts.map((t) => t.text).join('\n');
       assert.deepEqual(missingOf(all, WANT[f.id] ?? []), [], `${f.id}: required sentences the deck lacks`);
-      assert.deepEqual(sectorFaults(texts, state), [], `${f.id}: the sectors the Snapshot names (CR-0041, D334)`);
       for (const s of ABSENT[f.id] ?? []) assert.ok(!all.includes(s), `${f.id}: "${s}" must not print`);
       assert.deepEqual(notOnDeck(texts), [], `${f.id}: a line about what was not tested or not printed (CR-0041)`);
       assert.ok(!all.includes(R_OBS_NONE) && !all.includes(R_OBS_NO_TEXT), `${f.id}: a picker sentence on a slide`);

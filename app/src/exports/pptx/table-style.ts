@@ -31,6 +31,11 @@ export const TABLE_ROW = {
   exit: { fill: 'exitRow', text: 'ink', bold: false, italic: false },
   exitAction: { fill: 'exitAction', text: 'ink', bold: false, italic: false },
   body: { fill: 'white', text: 'ink', bold: false, italic: false },
+  // CR-0052: an asset class over its categories, and the funds a plan reduces, adds to or adds
+  sleeve: { fill: 'tan', text: 'ink', bold: true, italic: false },
+  reduced: { fill: 'honey', text: 'ink', bold: false, italic: false },
+  toppedUp: { fill: 'topup', text: 'ink', bold: false, italic: false },
+  added: { fill: 'new', text: 'ink', bold: false, italic: false },
   band: { fill: 'sand', text: 'ink', bold: false, italic: false },
 } as const satisfies Record<string, RowLook>;
 export type TableRowKind = keyof typeof TABLE_ROW;

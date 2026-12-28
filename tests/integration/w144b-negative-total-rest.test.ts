@@ -398,10 +398,13 @@ const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedTe
 // by part with that head on the 20 deck-scan families and the two-families fixture: 119 of 505 slides move (C-07, C-13, C-17 to C-20, C-22, C-45), all
 // with the same text, and no other part; each workbook moves by one cell, the Audit Log line that carries the deck's size and digest. No section 4 (vm)
 // digest moves.
+// CR-0057 (W-283): the digests below that moved are re-taken once from this head, compared with main's part by part: in
+// the two decks (51 slides) C-07 and C-44, and C-54 added; in the two workbooks Read Me and Controls, Portfolio Observations and the
+// Audit Log. Page numbers aside, no other slide, layout or sheet moved, and no view-model of section 4.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: 'beb8bcbac0a8884e2275d14001036dc51358734140ed157b0025c0b71e4b552b', book: '2b5df28fcdaa5825b13cca0f68e9d21636b062a34d8cffb0e23168b16227019d', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
+  Z2: { deck: '0e982c2f3348fae94e16254b085d484db09c14bf76dc31008f18460221afd933', book: '1b52d44ddb28bbee7e24ffa140babbd39707436b827a2b6a0685b730a06d557e', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
   // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
-  ZULU: { deck: '5c43b81e36a7cf55c440b2627acab53f9039f385fea2082931f31683228b447e', book: 'd2489f90bcfd5cd1fe5a6835f4f367d158fcfda4feebe2b6df146a55fe903fd2', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
+  ZULU: { deck: '84ed288c9d60b6ee0f9cce52a744db3ae2a4015dfcf02cdd11b8c4d5a38c9cf4', book: '3759f6087dc6d8a306eb76f23e2d23630b3c7abd9912f7efaa12070fa062e918', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

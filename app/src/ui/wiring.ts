@@ -62,6 +62,7 @@ import { sameNameAsEmbedded, type ClientUploadsMeta } from '../views/client-uplo
 import type { AiaRefs } from '../engine/ai-analyst/types.ts';
 import type { AiAnalystSheetInput } from '../exports/xlsx/sheets/ai-analyst.ts';
 import type { ProposedFundsSheetInput } from '../exports/xlsx/sheets/proposed-funds.ts'; // W-191
+import type { RebalancingAnalyticsInput } from '../exports/xlsx/sheets/rebalancing-analytics.ts'; // CR-0052
 import { aiAnalystRefsFrom } from '../data/ai-analyst-sources.ts';
 
 /** A15: the client uploads in use (what the readers returned); either may be absent. */
@@ -82,14 +83,14 @@ export type LogoAsset = { id: string; label: string; dataUri: string; darkUri?: 
 export type ExportResult = { kind: 'pptx' | 'xlsx'; fileName: string; bytes: number; sha256: string; audit: Omit<AuditEntry, 'id'> };
 /** A31: a deck of the picker, saved, with the plan ids it holds in deck order; or no file, with the reason. */
 export type FrameDeckExport =
-  | { kind: 'deck'; result: ExportResult; slideIds: string[] }
+  | { kind: 'deck'; result: ExportResult; slideIds: string[]; /** CR-0055: what the adviser is told of the file (screen-deck.ts). */ notices?: string[] }
   | { kind: 'nothing-selected'; reason: string }
   /** W-56b C4: the review was removed or replaced while the deck was built: no file is saved. */
   | { kind: 'stale'; reason: string };
 
 /** The workbook's inputs beside the review, the view-model and the returns. W-118b2 (D19, D24): `scope`, the scope picked on the
  * page (deckScopeOf; absent: the family) and `overlap`, section 4's overlap choice (absent: the page's first one). */
-export type WorkbookExtra = { performance?: PerformanceResult | null; irrReturns?: ReviewReturns | null; lookthrough?: LookthroughExport | null; observations?: ObservationsExport | null; cioPages?: CioPagesExport | null; mode?: ObservationMode; scope?: WorkbookScope; overlap?: OverlapChoiceExport; rebalancing?: RebalancingSheetInput; aiAnalyst?: AiAnalystSheetInput /* W-178 */; proposedFunds?: ProposedFundsSheetInput /* W-191 */ };
+export type WorkbookExtra = { performance?: PerformanceResult | null; irrReturns?: ReviewReturns | null; lookthrough?: LookthroughExport | null; observations?: ObservationsExport | null; cioPages?: CioPagesExport | null; mode?: ObservationMode; scope?: WorkbookScope; overlap?: OverlapChoiceExport; rebalancing?: RebalancingSheetInput; aiAnalyst?: AiAnalystSheetInput /* W-178 */; proposedFunds?: ProposedFundsSheetInput /* W-191 */; rebalancingAnalytics?: RebalancingAnalyticsInput /* CR-0052 */ };
 
 export type Wiring = {
   loadBaseFile(bytes: Uint8Array, fileName: string, answers: Partial<Record<'xirr' | 'bmXirr', XirrUnitChoice>>): LoadedBaseFile | LoadError;
@@ -208,6 +209,7 @@ export function browserWiring(build: BuildStamp): Wiring {
         ...(extra?.rebalancing ? { rebalancing: extra.rebalancing } : {}), // W-177: With Rebalancing only
         ...(extra?.aiAnalyst ? { aiAnalyst: extra.aiAnalyst } : {}), // W-178: With Rebalancing only
         ...(extra?.proposedFunds ? { proposedFunds: extra.proposedFunds } : {}), // W-191: with a plan that proposes a fund only
+        ...(extra?.rebalancingAnalytics ? { rebalancingAnalytics: extra.rebalancingAnalytics } : {}), // CR-0052
       });
       if (stillCurrent && !stillCurrent()) return null; // W-72: checked before saving
       return finish('xlsx', vm, bytes, workbookFileName(vm, extra?.scope?.filePart ?? null)); // W-118b2: the scope's file part
@@ -216,7 +218,7 @@ export function browserWiring(build: BuildStamp): Wiring {
       const deck = await withQuickPauses(() => buildScreenDeck(input, req, { logo, now }, lib));
       if (deck.kind === 'nothing-selected') return { kind: 'nothing-selected', reason: deck.reason };
       if (stillCurrent && !stillCurrent()) return { kind: 'stale', reason: DECK_STALE }; // W-56b C4: checked before saving
-      return { kind: 'deck', result: finish('pptx', input.overview, deck.bytes, deck.fileName), slideIds: deck.slideIds };
+      return { kind: 'deck', result: finish('pptx', input.overview, deck.bytes, deck.fileName), slideIds: deck.slideIds, ...(deck.notices ? { notices: deck.notices } : {}) };
     },
     now,
     // M3a returns (NB-03). TODO(I-41): the loaded IRR file becomes ReviewRequest.irr, and its returns Review.returns (computeReview)

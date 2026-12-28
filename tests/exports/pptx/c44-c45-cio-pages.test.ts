@@ -27,6 +27,7 @@ import { observationBullets } from '../../../app/src/commentary/slide.ts';
 import { c45MatrixLine, C45_NAMES, C45_ON_C17, c45Insight, c45Names, c45Rows, renderC45 } from '../../../app/src/exports/pptx/components/C-45-funds-same-job.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { lintText } from '../../../app/src/exports/pptx/text-lint.ts';
+import { isPart } from '../../helpers/commentary-checks.ts';
 import { ADVICE_WORDS } from '../../../app/src/observations/compose.ts';
 import { buildDeckManifest } from '../../../app/src/exports/pptx/deck-manifest.ts';
 import type { OverlapVM } from '../../../app/src/views/overlap-vm.ts';
@@ -63,6 +64,8 @@ const textsOf = (inv: Awaited<ReturnType<typeof deckOf>>['inv']): string[] => in
   ...s.shapes.filter((o) => o.hasText).map((o) => o.text), ...s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text))), s.notes,
 ]);
 
+/** CR-0051: a text without the headings of the parts ("Recommended Direction"): they are the page's own words, no advice. */
+const unheaded = (t: string): string => t.split('\n').filter((l) => !isPart(l)).join('\n');
 describe('C-44 Portfolio Observations', () => {
   const bullets = (vm: Parameters<typeof observationBullets>[0]) => observationBullets(vm, clean, new Set());
   for (const c of CASES) {
@@ -73,16 +76,16 @@ describe('C-44 Portfolio Observations', () => {
       assert.ok(!page.bullets.some((s) => s.kind === 'confirm' || s.kind === 'nothing'), 'unticked by default');
       const { inv, bytes, result } = await deckOf((p) => renderC44(p, page, OPTS));
       assert.equal(inv.slides.length, result.pages);
-      const boxes = inv.slides.flatMap((s) => s.shapes.filter((o) => o.name === 'C-44 text').flatMap((o) => o.text.split('\n')));
+      const boxes = inv.slides.flatMap((s) => s.shapes.filter((o) => o.name === 'C-44 text').flatMap((o) => o.text.split('\n'))).filter((t) => !isPart(t)); // CR-0051: without the headings of the parts
       assert.deepEqual(boxes, page.bullets.map((x) => x.text), 'CR-0041: a bullet an item, printed whole');
       for (const s of inv.slides) { assertContentArea(s); assertLint(s); assert.doesNotMatch(s.xml, /<p:pic\b/); assert.equal(s.shapes.filter((o) => o.name.startsWith('C-44')).length, 1); }
-      for (const t of textsOf(inv)) assert.doesNotMatch(t, ADVICE_WORDS, `${c.id}: "${t.slice(0, 80)}"`);
+      for (const t of textsOf(inv).map(unheaded)) assert.doesNotMatch(t, ADVICE_WORDS, `${c.id}: "${t.slice(0, 80)}"`);
       assert.ok(bytes.length > 0);
       // every part ticked: "To confirm" and "Nothing to report" print too, and the advice guard still passes
       const all = bullets(cioPage1VM(r, allTicked(r))!);
       const d2 = await deckOf((p) => renderC44(p, all, OPTS));
       for (const s of d2.inv.slides) { assertContentArea(s); assertLint(s); }
-      for (const t of textsOf(d2.inv)) assert.doesNotMatch(t, ADVICE_WORDS);
+      for (const t of textsOf(d2.inv).map(unheaded)) assert.doesNotMatch(t, ADVICE_WORDS);
       assert.equal(all.bullets.length, vm.sections.reduce((n, s) => n + s.items.length, 0));
     });
   }

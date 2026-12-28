@@ -62,8 +62,13 @@ const b = cioStage2OfState(store.get());
 assert.ok(b && !('why' in b));
 const bundle = b as Exclude<typeof b, null | undefined | { why: string }>;
 
-describe('C-46 to C-49 on sweep-1', () => {
-  for (const pid of STAGE2_IDS) {
+describe('C-46, C-48 and C-49 on sweep-1', () => {
+  // CR-0055: Cost Efficiency (C-47) is one slide of its own: c47-cost-efficiency.test.ts and w281-cost-one-slide.test.ts
+  test('the layout of the tables no longer draws Cost Efficiency', async () => {
+    const page = s2DeckPage(cioStage2PageVM(bundle, 'cost', cioStateOf(store.get())), clean)!;
+    await assert.rejects(deckOf((p) => renderC46(p, 'C-47', page, OPTS)), /one slide of its own/);
+  });
+  for (const pid of STAGE2_IDS.filter((x) => x !== 'cost')) {
     test(`${C46_IDS[pid]} ${pid}: the ticked text word for word, real tables of the screen's columns, a native chart, no picture`, async () => {
       const vm = cioStage2PageVM(bundle, pid, cioStateOf(store.get()));
       const page = s2DeckPage(vm, clean);
@@ -117,14 +122,15 @@ describe('C-46 to C-49 on sweep-1', () => {
     const plan = deckPlanOf(inp);
     const ids = plan.manifest.sections.flatMap((s) => s.slides.map((x) => ({ id: x.id, sec: s.id, included: x.dataPresent })));
     const at = (id: string) => ids.find((x) => x.id === id)!;
-    assert.equal(at('C-46').sec, 'holdings-performance'); assert.equal(at('C-49').sec, 'holdings-performance');
+    assert.equal(at('C-46'), undefined, 'CR-0052: Fund Quality and Risk is in no deck');
+    assert.equal(at('C-49').sec, 'holdings-performance');
     assert.equal(at('C-48').sec, 'holdings-performance'); assert.equal(at('C-47').sec, 'annexure');
-    for (const pid of STAGE2_IDS) {
+    for (const pid of STAGE2_IDS.filter((x) => x !== 'quality')) {
       const vm = cioStage2PageVM(bundle, pid, cioStateOf(store.get()));
       assert.equal(at(C46_IDS[pid]).included, !vm.nothingOnly, pid);
     }
     const order = ids.map((x) => x.id);
-    assert.ok(order.indexOf('C-16:current') < order.indexOf('C-48') && order.indexOf('C-17:current') < order.indexOf('C-46') && order.indexOf('C-25') < order.indexOf('C-47'));
-    assert.ok(buildDeckManifest({ mode: 'RB', data: {} }).sections.some((s) => s.slides.some((x) => x.id === 'C-46')), 'in both review modes');
+    assert.ok(order.indexOf('C-16:current') < order.indexOf('C-48') && order.indexOf('C-17:current') < order.indexOf('C-49') && order.indexOf('C-25') < order.indexOf('C-47'));
+    assert.ok(buildDeckManifest({ mode: 'RB', data: {} }).sections.some((s) => s.slides.some((x) => x.id === 'C-49')), 'in both review modes');
   });
 });

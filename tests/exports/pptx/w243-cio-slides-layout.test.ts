@@ -34,6 +34,9 @@ function tickEight(store: Store): void {
 }
 
 const TITLES = [...Object.values(STAGE2_PAGE_TITLES), ...Object.values(STAGE3_PAGE_TITLES), CIO_PAGE1_TITLE, CIO_PAGE2_TITLE];
+/** In none of these decks: Fund quality and risk is withdrawn (CR-0052), and Cost efficiency needs a known or assumed fee, which no holding of
+ * these books has (CR-0055; its layout is read in w281-cost-one-slide and deck-acceptance). */
+const IN_NONE: readonly string[] = [STAGE2_PAGE_TITLES.quality, STAGE2_PAGE_TITLES.cost];
 const pageOf = (title: string): string | null => {
   const t = title.replace(/\s*\(\d+\/\d+\)$/, '').toLowerCase();
   return TITLES.find((x) => x.toLowerCase() === t) ?? null;
@@ -60,6 +63,6 @@ test('W-243: every slide of the ten CIO pages stands on the content layout with 
       assert.ok(!s.shapes.some((x) => x.layer !== 'layout' && x.kind === 'picture' && /logo/i.test(x.name)), `${f.id} slide ${s.index} "${title}": no logo of its own`);
     }
   }
-  assert.deepEqual([...seen].sort(), [...TITLES].sort(), 'each of the ten pages has at least one slide in these decks');
+  assert.deepEqual([...seen].sort(), TITLES.filter((x) => !IN_NONE.includes(x)).sort(), 'each of the other eight pages has at least one slide in these decks');
   assert.ok(slides >= 10, `${slides} CIO slides read`);
 });

@@ -49,6 +49,8 @@ export type AfterPlan = {
   proposed: ProposedFund[];
   /** The performance tables of the proposed funds' holdings (the store's performance line on them); null: not computed. */
   proposedPerformance: PerformanceResult | null;
+  /** CR-0052: the performance tables of the whole after-list, by the store's performance line; null: not computed. */
+  performance: PerformanceResult | null;
   /** The worksheet's own rows (views/worksheet-vm.ts), for the proposal slide and the workbook sheet. */
   worksheet: Extract<WorksheetVM, { kind: 'review' }>;
 };

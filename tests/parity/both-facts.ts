@@ -60,6 +60,10 @@ const cellText = (s: string): string => (/^(NA|-)$/.test(s.trim()) ? '—' : s);
 const naText = (s: string): string => (s.trim() === 'NA' ? '—' : s);
 /** CR-0043: a difference under 1% is in basis points in the new deck; the live one has it in %, to two decimals. */
 export const changeText = (s: string): string => s.trim().replace(/^([+-]?\d+) bps$/, (_all, n: string) => `${n.startsWith('-') ? '-' : '+'}${(Math.abs(Number(n)) / 100).toFixed(2)}`);
+/** CR-0054: the legend of the ratings chart has the share in the category's name ("SOV 29.79%"); it comes off where it is the slice's own value. */
+export const legendName = (name: string, value: number): string => { const m = /^(.+?) (\d+\.\d\d)%$/.exec(name); return m !== null && Math.abs(Number(m[2]) - value) <= 0.00501 ? m[1]! : name; };
+/** CR-0052: a holding sold whole has its amount once in the new deck; the live one adds "of" the same amount. A part sold has both amounts in both. */
+export const soldWhole = (s: string): string => s.replace(/^([^\n]+)\nof \1$/, (_all, amount: string) => amount);
 /** CR-0043: the new deck gives a holding's proposed funds a row each, its own cells joined over them; the live one has them line by line in one cell. */
 export const oneRowEach = (t: Table): Table => t.reduce<Table>((out, r) => {
   const last = out.at(-1);
@@ -190,7 +194,7 @@ export async function readDeck(bytes: Uint8Array, o: ReadOptions, side: Side = n
   for (const cl of holdingsOf === null ? o.clients : [holdingsOf]) for (const t of tables('holdings', (x) => holdingsOf !== null || canon(x).includes(canon(cl)))) if (t[0]!.length > 5) tree(t, 'holdings', (s, k, f, v) => put(s, `${canon(cl)} > ${k}`, f, v), { label: 0, names: o.names });
   for (const p of ['', 'post ']) {
     for (const sub of ['equity', 'debt']) {
-      for (const c of charts(p + sub)) c.categories.forEach((k, i) => put(p + sub, canon(k), 'share', pct(c.values[i]!)));
+      for (const c of charts(p + sub)) c.categories.forEach((k, i) => put(p + sub, canon(legendName(k, c.values[i]!)), 'share', pct(c.values[i]!)));
       for (const t of tables(p + sub)) plain(t, p + sub, put, { names: [], ...(canon(t[0]![0]!) === 'bucket' ? { prefix: 'of credit' } : {}) });
     }
     for (const t of tables(`${p}overlap`)) overlap(t, `${p}overlap`, put);
@@ -206,7 +210,7 @@ export async function readDeck(bytes: Uint8Array, o: ReadOptions, side: Side = n
   // a benchmark is one thing whatever category it stands under: the client-ready deck prints each once (CR-0039)
   const mfa: Put = (s, k, field, v) => put(s, / tri$/.test(k) ? `benchmark > ${k.split(' > ').at(-1)}` : k, field, v);
   for (const x of bySubject.get('mf analysis') ?? []) for (const t of x.s.tables) if (isStrip(t)) continue; else if (t.rows[0]!.cells[1]?.text === 'Category') oneTable(t.rows.map((r) => r.cells.map((c) => c.text)), mfa, o.names); else plain(t.rows.map((r) => r.cells.map((c) => c.text.replace(/Universe Avg \(.*/, 'Universe Avg'))), 'mf analysis', mfa, { names: o.names, prefix: canon(x.title.split(': ').slice(1).join(' ')).replace(/ \(\d.*$/, '') });
-  for (const t of tables('rebalancing')) plain(oneRowEach(t), 'rebalancing', put, { names: o.names, label: 1 });
+  for (const t of tables('rebalancing')) plain(oneRowEach(t.map((r) => r.map(soldWhole))), 'rebalancing', put, { names: o.names, label: 1 });
   for (const t of tables('holding sheet')) tree(t, 'holding sheet', put, { label: 1, client: 0, names: o.names });
   for (const x of bySubject.get('impact') ?? []) {
     const debt = /DEBT/i.test(x.title);

@@ -106,10 +106,14 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // by part with that head on the 20 deck-scan families and the two-families fixture: 119 of 505 slides move (C-07, C-13, C-17 to C-20, C-22, C-45), all
 // with the same text, and no other part; each workbook moves by one cell, the Audit Log line that carries the deck's size and digest. No section 4 (vm)
 // digest moves.
-const BEFORE_DECKS = '97f671ad79338ed8ddf66bbcd72d44c76f892e4dc4d2baff8543d84bc0a87c8f';
+// CR-0057 (W-283): the digests below that moved are re-taken once from this head, compared with main's part by part: in
+// the 42 decks (976 slides) C-07 and C-44 in every one and C-16 in two, C-54 added to each, C-46 gone from four; in the two workbooks
+// Read Me and Controls, Portfolio Observations and the Audit Log. Page numbers aside, no other slide, layout or sheet moved, and no
+// view-model of section 4.
+const BEFORE_DECKS = '83fa620915072af014939ef0c45057b8edd291252ceae0e0a156be80d29e8f38';
 const BEFORE_TWO = [
-  'pptx 5c43b81e36a7cf55c440b2627acab53f9039f385fea2082931f31683228b447e xlsx e68f78b0c2839851dfebbc1dba70806bf1aec7ef963cec13b0152cfd8d8bd517',
-  'pptx 324c66d06590da716ce9cf5def8c86d552de5bcca22616e1d097b5b69ac7fc1a xlsx d0a5457eb8210e76bff57b5b1f22222ba948cca0ebe66a1fa477fbd5e35b95cc',
+  'pptx 84ed288c9d60b6ee0f9cce52a744db3ae2a4015dfcf02cdd11b8c4d5a38c9cf4 xlsx 8e4ae3ce9bf623f44cc928db1311c301fb0aac661a88cca323648e6a15b9b763',
+  'pptx 4978b1e26cc67b902ba4a22d872fb7255b50860b0648a8f93012e2d6bdd8164a xlsx de3e9ac2bd80a5a801dac8693b8813557e5694d3be7c7c69eab85fc0d7accf33',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */

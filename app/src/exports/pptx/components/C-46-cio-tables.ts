@@ -10,7 +10,8 @@ import { chromeSlide, colour, FONT, NO_MARGIN, typeSize, type Logo } from '../ch
 import { addFittedTable, fittedCell, pageHeights } from '../client-table.ts';
 import { CONTENT_AREA, FIT, fitChart, fitTable, sizesDown, type FitTable, type FitTablePage } from '../fit.ts';
 import type { Measure } from '../measure.ts';
-import { addChartPanel, addHeading, addKpiStrip, addNativeChart, addNativeScatter, HEADING_H, KPI_STRIP_LAYOUT, PANEL_TITLE_H, type KpiStripItem } from '../native-objects.ts';
+import { addChartPanel, addHeading, addKpiStrip, addNativeChart, addNativeScatter, HEADING_H, KPI_STRIP_LAYOUT, paletteColour, PANEL_TITLE_H, type KpiStripItem } from '../native-objects.ts';
+import { creditColour } from '../../../views/credit-colours.ts';
 import type { PostprocessSpec } from '../postprocess.ts';
 import { inchBox, type Box } from '../units.ts';
 import { displayRounded } from '../../../views/format.ts';
@@ -256,9 +257,11 @@ function drawChart(slide: PptxSlide, id: string, c: S2ChartVM, box: Box, measure
     const categories = c.bars.map((b, i) => (figures[i]!.beside ? `${b.label}, ${figures[i]!.beside}` : b.label));
     const percent = figures.every((f) => f.percent);
     const { labelSize } = fitChart({ direction: 'bar', categories, dataLabels: c.bars.map((b) => b.text) }, inner, measure);
+    // CR-0054: a rating in its category's own colour, as on C-16 and on the screen
+    const partColours = c.id === 'debt.ratings' ? c.bars.map((b) => creditColour(b.label) ?? paletteColour(0)) : undefined;
     const drawn = addNativeChart(slide, {
       kind: 'bar', objectName: names.chart, altText: `${chartTitle(c)}, ${c.bars.length} bars`, box: inner, categories, series: [{ name: c.y, values: figures.map((f) => f.value) }],
-      alerts: figures.flatMap((f, i) => (f.value < 0 ? [i] : [])), labelSize, headRoom: true, ...(percent ? {} : { labelFormat: '#,##0.00' }),
+      alerts: figures.flatMap((f, i) => (f.value < 0 ? [i] : [])), labelSize, headRoom: true, ...(partColours ? { partColours } : {}), ...(percent ? {} : { labelFormat: '#,##0.00' }),
     });
     return ['kind' in drawn && drawn.kind === 'repair' ? { ...drawn, oneLine: true } : drawn];
   }
