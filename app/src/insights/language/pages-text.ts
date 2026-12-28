@@ -173,8 +173,9 @@ function uncomparedItem(run: InsightRunAll, facts: PortfolioFacts | undefined): 
   return r ? { text: r.text, findingIds: [], evidence: [], links: [], names: [], rules: ['CIO-D1'] } : null;
 }
 
-/** W-205 (review item 10): when the IPS table's single-issuer row is above its limit only because the largest issuer is the
- * sovereign (which the issuer limit does not cover, CIO-F1), one neutral line says so with the table's own figures. */
+/** W-205 (review item 10): when the IPS table's single-issuer row is above its limit and the largest issuer is the government, which
+ * CIO-F1 does not name (it names companies), one line says so with the table's own figures. Government paper counts toward the limit
+ * like any issuer (the owner's ruling of 27 Dec 2026, KI-577; CR-0046). */
 function sovereignItem(facts: PortfolioFacts | undefined): PageItem | null {
   const d = facts?.detail;
   if (!d) return null;
@@ -182,7 +183,7 @@ function sovereignItem(facts: PortfolioFacts | undefined): PageItem | null {
   if (!row || !row.breach || row.actual === null || d.debt.kind === 'missing') return null;
   const top = d.debt.v.issuers.filter((i) => notAnIssuer(i.label) === null).sort((a, b) => b.pct - a.pct)[0];
   if (!top || !SOVEREIGN.test(top.label) || Math.abs(top.pct - row.actual) > 0.005) return null;
-  const r = renderSentence('{name:issuer} paper is {sharepct:pct} of the debt, above the {sharepct:limit} the IPS table allows one issuer; sovereign debt is not read against that limit.',
+  const r = renderSentence('{name:issuer} paper is {sharepct:pct} of the debt, above the {sharepct:limit} the IPS table allows one issuer.',
     { issuer: top.label, pct: row.actual, limit: row.max }, { items: {}, names: [top.label] });
   return r ? { text: r.text, findingIds: [], evidence: [], links: [], names: [top.label], rules: ['CIO-F1'] } : null;
 }

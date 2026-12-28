@@ -117,7 +117,7 @@ describe('no risk profile chosen', () => {
     assert.deepEqual([rest![3], total![3]], ['not judged as a group', 'not judged as a total']);
     const verdicts = new Set(issuers.slice(1).map((r) => r[3]));
     assert.ok(issuers.length > 5 && issuers.slice(1).every((r) => r[2] === '15.00%'));
-    assert.ok(verdicts.has('within') && [...verdicts].every((v) => /^(?:within|above|not judged as a (?:group|total)|sovereign: not read against the limit)$/.test(v!)));
+    assert.ok(verdicts.has('within') && [...verdicts].every((v) => /^(?:within|above|not judged as a (?:group|total))$/.test(v!)));
     assert.ok(tables.some((t) => t[0]!.some((h) => /^Modified duration/.test(h))) && !tables.some((t) => t[0]!.some((h) => /ceiling/i.test(h))));
   });
 
@@ -130,10 +130,10 @@ describe('no risk profile chosen', () => {
     const other = { ...t, id: 'quality.funds' } as EvidenceTable;
     const [made, same] = tablesWithoutProfile([t, other]);
     assert.deepEqual(made!.rows.map((r) => r.cells.status), [{ t: 'above' }, { t: 'within' }, { t: 'within' }, { t: 'not judged as a group' }, { t: 'not judged as a total' }]);
-    // a sovereign above the limit is not judged, and the total beside it says nothing of the limit
-    const sovereign: TableRow = { cells: { ...row(40).cells, status: { t: 'sovereign: not read against the limit' } } };
-    assert.deepEqual(tablesWithoutProfile([{ ...t, rows: [sovereign, row(3), total] }])[0]!.rows.map((r) => r.cells.status),
-      [{ t: 'sovereign: not read against the limit' }, { t: 'within' }, { t: 'not judged as a total' }]);
+    // government paper is judged as any issuer (CR-0046), and the total beside it says nothing of the limit
+    const government: TableRow = { cells: { ...row(40).cells, issuer: { t: 'Government of India' } } };
+    assert.deepEqual(tablesWithoutProfile([{ ...t, rows: [government, row(3), total] }])[0]!.rows.map((r) => r.cells.status),
+      [{ t: 'above' }, { t: 'within' }, { t: 'not judged as a total' }]);
     assert.equal(made!.columns[2]!.base, 'the framework\'s own limits');
     assert.equal(same, other);
   });

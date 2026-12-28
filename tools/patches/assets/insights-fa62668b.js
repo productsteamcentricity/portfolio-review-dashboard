@@ -1683,14 +1683,6 @@ var __CIO_INSIGHTS = (() => {
   function parseProductClassRules(json) {
     return parseProductClassRulesDetailed(json).rules;
   }
-  function nonMfRule(product, rules, name = "") {
-    const p = String(product != null ? product : "");
-    const n3 = String(name != null ? name : "");
-    for (const r of rules) {
-      if (r.keywords.test(p) && !(r.unless && r.unless.test(p)) && !(r.not && r.not.test(p)) && !(r.name && !r.name.test(n3)) && !(r.and && !r.and.test(p) && !r.and.test(n3))) return r;
-    }
-    return null;
-  }
 
   // app/src/engine/classify/direct-equity.ts
   var LEGACY_NOT_A_SHARE = /mutual fund|pms|aif|index fund|^etf$|bond|debenture|ncd|fixed deposit|\bfd\b/;
@@ -3454,14 +3446,10 @@ var __CIO_INSIGHTS = (() => {
     return (_b3 = (_a3 = ipsOf(d)) == null ? void 0 : _a3.rows.find((r) => r.key === key)) != null ? _b3 : null;
   };
   var aboveIpsMax = (pct3, maxPct) => roundTo(pct3, 4) > maxPct;
-  var PRODUCT_RULES = parseProductClassRules(PRODUCT_CLASS_RULES_default);
-  function nonIssuerOf(label) {
-    var _a3;
-    const none2 = notAnIssuer(label);
-    if (none2) return none2.what;
-    if (((_a3 = nonMfRule(label, PRODUCT_RULES)) == null ? void 0 : _a3.label) === "REITs and InvITs") return "REIT or InvIT units";
-    return null;
-  }
+  var nonIssuerOf = (label) => {
+    var _a3, _b3;
+    return (_b3 = (_a3 = notAnIssuer(label)) == null ? void 0 : _a3.what) != null ? _b3 : null;
+  };
   function singleIssuerWithin(d) {
     const row2 = ipsRowOf(d, "snIssuer");
     if (row2) return row2.actual !== null && !row2.breach;
@@ -8802,7 +8790,7 @@ var __CIO_INSIGHTS = (() => {
     const top = d.debt.v.issuers.filter((i) => notAnIssuer(i.label) === null).sort((a, b) => b.pct - a.pct)[0];
     if (!top || !SOVEREIGN.test(top.label) || Math.abs(top.pct - row2.actual) > 5e-3) return null;
     const r = renderSentence(
-      "{name:issuer} paper is {sharepct:pct} of the debt, above the {sharepct:limit} the IPS table allows one issuer; sovereign debt is not read against that limit.",
+      "{name:issuer} paper is {sharepct:pct} of the debt, above the {sharepct:limit} the IPS table allows one issuer.",
       { issuer: top.label, pct: row2.actual, limit: row2.max },
       { items: {}, names: [top.label] }
     );
@@ -15652,7 +15640,7 @@ var __CIO_INSIGHTS = (() => {
     "satellite-not-clutter": "satellites are not counted as clutter",
     "sector-label-match": "the sector matched by its label",
     "smart-beta-own-index": "a smart-beta fund against its own index",
-    "sovereign-excluded": "sovereign paper is left out of the issuer limit",
+    "sovereign-excluded": "government paper counts toward the single-issuer limit; it is read apart from the companies",
     "unrated-not-junk": "unrated paper is not read as junk",
     "window-three-years": "a three-year window",
     "young-fund-masked": "a fund younger than the window is not read",

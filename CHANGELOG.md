@@ -22,6 +22,18 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   matrix of now, and those the plan buys of the same kind; before, it added portfolio services and alternative funds.
 - No calculation changes. Record: [CR-0047](docs/change-requests/CR-0047-deck-followups.md).
 
+### Changed (W-270, CR-0046, both dashboards; in review)
+- **Government paper, REITs and InvITs are read against the single-issuer limit in every table, sentence and note,** as the IPS row counts
+  them (the owner's rulings of 27 Dec 2026). No verdict of the IPS row moves.
+- **A debt fund's look-through record is found by one rule:** where the new dashboard's own match finds none, it takes the record the
+  current page reads (KI-585). One exception, on the new dashboard only: a segregated portfolio's record is read only for a holding whose
+  name names one (KI-533).
+- **The AI Analyst's "Expected effect" on a fund house takes off the amount the plan cuts,** over the mutual fund book (KI-587),
+  **and gives the holding's weight at the plan's own target** (KI-588). Current page; no action or amount moves.
+- **The AI Analyst's reason beside a cut names the limit the plan applied,** the target weight of the composite score or the 10% cap
+  (KI-589, both dashboards; the plan itself does not move).
+- `index.html`: MD5 `99F5ECB66D52EB37AF73B8196537E4B4` (CR-0044) → `389D4A2554F9D9E2939E98193BB07FB1` (15,949,456 → 15,950,370 bytes). Record: [CR-0046](docs/change-requests/CR-0046-debt-followups.md).
+
 ### Changed (W-268, CR-0044, both dashboards; in review)
 - **A fund of funds that holds index funds or ETFs is treated like an index fund** (the owner's ruling of 27 Dec 2026): out of the
   medians that judge active funds, never a laggard, read against its own index or against none. The scheme's name decides: 117 of 203

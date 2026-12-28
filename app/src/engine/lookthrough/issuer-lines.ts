@@ -12,7 +12,7 @@
 // the placement itself, or of a fund (engine/classify/line-words.ts).
 //
 // What a name alone cannot settle stays an issuer: a REIT or an InvIT (its units and its bonds have one name), the corporate debt
-// market development fund, and government debt, Treasury Bills among it (an issuer; how a limit reads it is each reader's own rule).
+// market development fund, and government debt, Treasury Bills among it (an issuer, read against the single-issuer limit like any other: the owner's rulings of 27 Dec 2026).
 
 import { endsAsCompany, metalOf } from '../classify/line-words.ts';
 import { companyKey } from '../match/resolve-holdings.ts';

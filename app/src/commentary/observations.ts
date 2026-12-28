@@ -581,7 +581,7 @@ const RULES: Readonly<Record<string, Rule>> = {
     if (f.severity === 'positive') {
       const x = figures<F1PositiveFigures>(f);
       // CR-0040: government paper counts as an issuer. The largest issuer is the first row of the issuer table, whoever it is, and no
-      // issuer is said to be inside the limit unless the IPS row is. Treasury Bills, a REIT or an InvIT are rows, but no name to put here.
+      // issuer is said to be inside the limit unless the IPS row is. Treasury Bills are a row, but no name to put here; a REIT or an InvIT is one (CR-0046).
       const [first, next] = facts.detail ? issuerRowsOf(facts.detail) : [];
       const top = first && first.pct !== next?.pct && nonIssuerOf(first.label) === null && !/\bbills?$/i.test(first.label) ? first : null;
       const limit = (): string => said.limit(x.limitPct, 'limit');
