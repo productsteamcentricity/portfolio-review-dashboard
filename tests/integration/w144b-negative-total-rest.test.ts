@@ -394,10 +394,14 @@ const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedTe
 // sheets and of the cost note. No figure moved.
 // CR-0047 (W-271): Z2 re-pinned from the printed values: its deck moves by the words "On the return since purchase (XIRR)" on the Review
 // Snapshot and the periods named in the Observations, its workbook by the Audit Log line that carries the deck's size and digest; its section 4 (vm) digest does not move.
+// CR-0049 (W-274, the text pages use their page): re-pinned from the printed values at the merge with CR-0048. Compared part
+// by part with that head on the 20 deck-scan families and the two-families fixture: 119 of 505 slides move (C-07, C-13, C-17 to C-20, C-22, C-45), all
+// with the same text, and no other part; each workbook moves by one cell, the Audit Log line that carries the deck's size and digest. No section 4 (vm)
+// digest moves.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '79f9d3be98e44c4fe06f99b8a5c19ad5a93f6f5781cb60ab6628b3f784b10c8a', book: '6cb4edc186fa3e10b3bbb72f375c33c4c9ed0cdbc355093965ca1737a5eacd33', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
+  Z2: { deck: 'beb8bcbac0a8884e2275d14001036dc51358734140ed157b0025c0b71e4b552b', book: '2b5df28fcdaa5825b13cca0f68e9d21636b062a34d8cffb0e23168b16227019d', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
   // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
-  ZULU: { deck: '543350a570395928d0446a4278434a3a104864e2a32a47f32c2d3ee1a339b3a3', book: 'bd5ae22a8641d34bfb8594622d3b6fd8c3f60c696fce9db04c6bea80a787d63c', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
+  ZULU: { deck: '5c43b81e36a7cf55c440b2627acab53f9039f385fea2082931f31683228b447e', book: 'd2489f90bcfd5cd1fe5a6835f4f367d158fcfda4feebe2b6df146a55fe903fd2', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {
