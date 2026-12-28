@@ -13,7 +13,6 @@ import type { Measure } from '../measure.ts';
 import { addChartPanel, addHeading, addKpiStrip, addNativeChart, addNativeScatter, HEADING_H, KPI_STRIP_LAYOUT, PANEL_TITLE_H, type KpiStripItem } from '../native-objects.ts';
 import type { PostprocessSpec } from '../postprocess.ts';
 import { inchBox, type Box } from '../units.ts';
-import { fitBullets, type RichBullet } from './C-44-portfolio-observations.ts';
 import { displayRounded } from '../../../views/format.ts';
 import type { S2CellVM, S2ChartVM, S2TableVM } from '../../../views/cio-stage2-vm.ts';
 
@@ -127,8 +126,11 @@ export function renderTables(pptx: PptxPresentation, id: string, page: Page, opt
   const before: Para[][] = [];
   let size = sizesDown(L.textMax, FIT.text.min).find((z) => textHeight(paras, z, measure) <= L.textRoom) ?? FIT.text.min;
   if (textHeight(paras, size, measure) > A.h) {
-    const of = new Map<RichBullet, Para>(paras.map((p) => [[{ text: p.text, bold: p.bold === true }], p]));
-    const pages = fitBullets([...of.keys()], { ...A, h: A.h - paras.length * L.partGap }, FIT.text.min, 0, measure).map((p) => p.bullets.map((b) => of.get(b)!));
+    const pages: Para[][] = [[]];
+    for (const p of paras) {
+      const cur = pages[pages.length - 1]!;
+      if (cur.length > 0 && textHeight([...cur, p], FIT.text.min, measure) > A.h) pages.push([p]); else cur.push(p);
+    }
     paras = pages.pop()!;
     before.push(...pages);
     size = FIT.text.min;
