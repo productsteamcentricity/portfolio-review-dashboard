@@ -88,4 +88,7 @@ export type BaseFileImport = {
    * "Valuation Date" column over the holding rows, its heading and how many rows hold a readable date; absent when the file
    * has no such column or no readable date in it. Read ONLY to date a client statement uploaded without a date. */
   latestValuationDate?: { day: DayNumber; header: string; rows: number };
+  /** CR-0056: with no Valuation Date column: the day the file's own rows imply (engine/returns/rows-xirr.ts impliedDay). Read ONLY to
+   * compute the one XIRR of several rows; the review's as-on date never follows it. */
+  impliedValuationDate?: DayNumber;
 };

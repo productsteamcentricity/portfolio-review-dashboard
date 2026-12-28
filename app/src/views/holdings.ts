@@ -140,6 +140,12 @@ export const XIRR_CAPTION_DECK = {
   rows: `XIRR and benchmark XIRR (BMXIRR): the rows marked ${SECTION} are from the transactions file for this client; the other holdings' rows are the portfolio file's figures; ${SLEEVE_WORDS_DECK}.`,
 } as const;
 
+/** CR-0056: the date an XIRR computed from the file's rows runs to, in the live page's words; null when there is none. */
+export function rowsOnText(review: { rowsOn?: number; rowsOnImplied?: true; asOn?: Value<number> }, deck = false): string | null {
+  const on = rowsOnOf(review);
+  return on === null ? null : `${formatDay(on)}${review.rowsOnImplied ? `, the valuation date implied by the ${deck ? 'portfolio' : 'base'} file` : ''}`;
+}
+
 function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = false, noFile = false): HoldingsClientVM {
   // W-163 (D189 U5): the words a client slide prints (`deck`); the screen and the workbook keep theirs
   const cap = deck ? XIRR_CAPTION_DECK : XIRR_CAPTION;
@@ -229,12 +235,12 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
   }
   for (const b of blanks) notes.push(`${b.paths.join(', ')}: ${b.text}`);
   /* CR-0056: the live page's sentences (its covNote) */
-  const rowsOn = rowsOnOf(review);
+  const onText = rowsOnText(review, deck);
   const rowsIds = new Set(review.holdings.filter((h) => h.fromRows).map((h) => h.id));
   const listed = s.rows.filter((r) => r.part?.n === 1).length;
-  if (listed > 0) notes.push(`${plural(listed, 'holding is', 'holdings are')} listed row by row as in the ${deck ? 'portfolio' : 'base'} file, each row with its own XIRR and ${bm}: ${listed === 1 ? 'its' : 'their'} rows state different ones, and one figure cannot be computed from their purchase dates and values to ${rowsOn === null ? 'the portfolio date' : formatDay(rowsOn)}.`);
+  if (listed > 0) notes.push(`${plural(listed, 'holding is', 'holdings are')} listed row by row as in the ${deck ? 'portfolio' : 'base'} file, each row with its own XIRR and ${bm}: ${listed === 1 ? 'its' : 'their'} rows state different ones, and one figure cannot be computed from their purchase dates and values to ${onText ?? 'the portfolio date'}.`);
   const computed = s.rows.filter((r) => r.level === 'item' && r.holdingIds.some((id) => rowsIds.has(id))).length;
-  if (computed > 0 && rowsOn !== null) notes.push(`${deck ? ROWS_XIRR_LABEL.replace('base file', 'portfolio file') : ROWS_XIRR_LABEL} for ${plural(computed, 'holding', 'holdings')} of several rows, to ${formatDay(rowsOn)}.`);
+  if (computed > 0 && onText !== null) notes.push(`${deck ? ROWS_XIRR_LABEL.replace('base file', 'portfolio file') : ROWS_XIRR_LABEL} for ${plural(computed, 'holding', 'holdings')} of several rows, to ${onText}.`);
   const rows = s.rows.map((r) => rowVM(r, review.displayUnit, mixed));
   if (rows.some((r) => Object.values(r.cells).some((c) => c.marker === PARTIAL_MARKER))) {
     /* the legend names the notes the table has (the ‡ note for invested values, the † note for XIRR and BMXIRR) */

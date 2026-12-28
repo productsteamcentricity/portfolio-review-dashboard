@@ -125,7 +125,7 @@ export const holdingReturnsSource = (h: Holding): HoldingReturnsSource => (h.ret
  * XIRRs and neither transactions nor the rows themselves give the holding one; else the holding itself. */
 export const printedLinesOf = (h: Holding): readonly FolioLine[] => (h.folioLines && !h.returnsAsLoaded && !h.fromRows ? h.folioLines : [h]);
 
-/** CR-0056: the day an XIRR computed from the base file's rows runs to: the file's Valuation Date, else the as-on date (D-040 a). */
+/** CR-0056: the day an XIRR computed from the base file's rows runs to: the file's Valuation Date, else the day its rows imply, else the as-on date. */
 export const rowsOnOf = (review: { rowsOn?: number; asOn?: Value<number> }): number | null => review.rowsOn ?? (review.asOn?.kind === 'value' ? review.asOn.v : null);
 
 /** The decision for every holding joined to transactions; a holding not in the map keeps the base file's figures. */

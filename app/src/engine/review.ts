@@ -62,6 +62,13 @@ export function reviewFingerprint(req: ReviewRequest): string {
 
 const validDay = (d: DayNumber | null): d is DayNumber => d !== null && Number.isInteger(d);
 
+/** CR-0056: the date an XIRR computed from the file's rows runs to, where it is not the as-on date. */
+function rowsOnFields(base: Review['base'], asOn: number | null): Pick<Review, 'rowsOn' | 'rowsOnImplied'> {
+  const stated = base.latestValuationDate?.day;
+  const day = stated ?? base.impliedValuationDate;
+  return day === undefined || day === asOn ? {} : { rowsOn: day, ...(stated === undefined ? { rowsOnImplied: true as const } : {}) };
+}
+
 export function computeReview(req: ReviewRequest, deps: { now: () => string; build: BuildStamp }): Review {
   const { source, base } = req.loaded;
   const asOnDay = validDay(req.asOn) ? req.asOn : null;
@@ -128,7 +135,7 @@ export function computeReview(req: ReviewRequest, deps: { now: () => string; bui
     // A Review exists only for an accepted file, so its register records the Review stage (architecture §13.1).
     sources: [{ ...source, stage: 'review' }],
     base,
-    ...(base.latestValuationDate && base.latestValuationDate.day !== asOnDay ? { rowsOn: base.latestValuationDate.day } : {}), // CR-0056
+    ...rowsOnFields(base, asOnDay),
     holdings,
     holdingMetrics,
     clients: base.clients.map((c) => ({ ...c, displayLabel: labels.get(c.id) ?? null })),

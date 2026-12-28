@@ -10,6 +10,7 @@
       invested value of each row on its purchase date, the sum of the rows' market values on the portfolio date, on the page's
       own solver (xirr). Only when every row's own XIRR, computed the same way, is the file's to ROWS_XIRR_TOL; else row by row.
       The benchmark XIRR: the same flows, each row's end value its invested value grown at the row's own BMXIRR.
+      The date: the file's Valuation Date column, else the date the file's own rows imply (rowsImpliedDay), else the portfolio date.
    2. The Fund IRR page and slide give a line of several holdings (one scheme of two clients) its XIRR by the same method, else
       print the file's own figures, not a dash.
    3. The statements on benchmark XIRRs (SWOT, the deck's sentence) read those rows: value ahead of the benchmark is counted row by
@@ -75,7 +76,36 @@ applyPatch('W-282 (CR-0056): every XIRR the base file gives', [
       '    var b=B.same?B.v:(B.none?null:((ok&&B.all&&L.every(function(l){ return l.bmxirrFrac>-1; }))?pool(function(l,y){ return l.invR*Math.pow(1+l.bmxirrFrac,y); }):undefined));\n' +
       '    return (b===undefined||(b===null&&!B.none))?null:{f:x,b:b};\n' +
       '  }\n' +
+      '  /* CR-0056 (D384): the day a base file without a Valuation Date column was valued to, read from its own rows (L: pd, invR, mvR, x), for\n' +
+      '     the XIRR above only; the same rule as app/src/engine/returns/rows-xirr.ts impliedDay. A plain purchase gives its days as\n' +
+      '     365 x ln(market value / invested) / ln(1 + XIRR). A row whose two-decimal XIRR leaves that open by more than ROWS_DATE_LOOSE days (a tiny\n' +
+      '     return, or a very old purchase) is not asked. The rows agree when more than half of those asked are within ROWS_DATE_SPREAD days\n' +
+      '     of their median, with purchase dates further apart than twice that (absolute returns all imply 365 days, so one purchase date proves\n' +
+      '     nothing). The day is then the one within that spread at which most of them give the file\'s XIRR, and most nearly. null: they do not agree. */\n' +
+      '  var ROWS_DATE_SPREAD=3, ROWS_DATE_LOOSE=2;\n' +
+      '  function rowsImpliedDay(L){\n' +
+      '    var R=[]; L.forEach(function(l){ if(l.pd==null||!(l.invR>0)||!(l.mvR>0)||l.x==null||!(l.x>-1)||l.x===0) return;\n' +
+      '      var g=Math.log(l.mvR/l.invR), k=Math.log(1+l.x), n=365*g/k; if(!(n>0)||365*Math.abs(g)*0.00005/(k*k*(1+l.x))>ROWS_DATE_LOOSE) return;\n' +
+      '      R.push({pd:l.pd, on:l.pd+n, g:g, x:l.x}); });\n' +
+      '    if(R.length<2) return null;\n' +
+      '    var o=R.map(function(r){ return r.on; }).sort(function(a,b){ return a-b; }), h=o.length>>1, mid=o.length%2?o[h]:(o[h-1]+o[h])/2;\n' +
+      '    var A=R.filter(function(r){ return Math.abs(r.on-mid)<=ROWS_DATE_SPREAD; }); if(A.length*2<=R.length) return null;\n' +
+      '    var p=A.map(function(r){ return r.pd; }); if(!(Math.max.apply(null,p)-Math.min.apply(null,p)>2*ROWS_DATE_SPREAD)) return null;\n' +
+      '    var best=null; for(var d=Math.round(mid)-ROWS_DATE_SPREAD; d<=Math.round(mid)+ROWS_DATE_SPREAD; d++){ var hit=0, sum=0;\n' +
+      '      A.forEach(function(r){ var e=r.pd<d?Math.abs(Math.exp(r.g*365/(d-r.pd))-1-r.x)*100:1e9; if(e<=ROWS_XIRR_TOL) hit++; sum+=e; });\n' +
+      '      if(!best||hit>best.hit||(hit===best.hit&&sum<best.sum-1e-9)) best={d:d,hit:hit,sum:sum}; }\n' +
+      '    return best.d;\n' +
+      '  }\n' +
       '  function computeIRRtree(parsed){\n' },
+  { label: 'engine: the reader keeps the date the rows imply',
+    from: '    rows.notices = _n;\n',
+    to: '    if(_implied!=null){ rows.forEach(function(h){ h.rowsImplied=_implied; });\n' +
+      '      if(rows.some(function(h){ return h.folioLines; })) _n.push({warn:false, text:"The rows imply a valuation date of "+taxFmtDay(new Date(_implied*86400000))+": the one XIRR of a holding of several rows is computed to it."}); }   /* CR-0056 */\n' +
+      '    rows.notices = _n;\n' },
+  { label: 'engine: the reader asks the rows as written, before they are merged',
+    from: '    var _seen={}, _merged=[];\n',
+    to: '    var _seen={}, _merged=[];\n' +
+      '    var _implied=rows.some(function(h){ return h.valuationDate; })?null:rowsImpliedDay(rows.map(function(h){ return {pd:h._pd,invR:h.invR,mvR:h.mvR,x:h.xirrFrac}; }));   /* CR-0056 */\n' },
   { label: 'engine: the figures of the file come back first',
     from: '    var irrJoinOf=function(){return null;}, irrJoinCounts=null;   /* KI-032: how each base client joined the IRR file */\n',
     to: '    var irrJoinOf=function(){return null;}, irrJoinCounts=null;   /* KI-032: how each base client joined the IRR file */\n' +
@@ -83,8 +113,10 @@ applyPatch('W-282 (CR-0056): every XIRR the base file gives', [
       '    rows.forEach(function(h){ if(!h.folioLines) return; h.xirrFrac=h.folioBase.x; h.bmxirrFrac=h.folioBase.b; h.folioGap=true; delete h.rowsXirr; if(h.folioBase.rate!=null) h.contribRate=h.folioBase.rate; });\n' },
   { label: 'engine: one XIRR from the rows, where no IRR file gives it',
     from: '    /* CR-0028 (the owner\'s rulings of 22 Dec 2026, "Compute a true XIRR"',
-    to: '    /* CR-0056: a holding no transactions reach takes the XIRR of its own base-file rows (rowsXirr), to the date its taxation runs to */\n' +
-      '    var _rowsOn=taxRefDate(rows,null,opts.asOnDate).date, _rowsOnText=_rowsOn?taxFmtDay(_rowsOn):"";\n' +
+    to: '    /* CR-0056: a holding no transactions reach takes the XIRR of its own base-file rows (rowsXirr), to the file\'s Valuation Date, else the date its rows imply, else the portfolio date */\n' +
+      '    var _rowsRef=taxRefDate(rows,null,opts.asOnDate), _rowsOn=_rowsRef.date, _rowsOnText=_rowsOn?taxFmtDay(_rowsOn):"";\n' +
+      '    var _im=null; if(_rowsRef.source!=="base") rows.forEach(function(h){ if(_im==null&&h.rowsImplied!=null) _im=h.rowsImplied; });\n' +
+      '    if(_im!=null&&_im!==taxDayNum(_rowsOn)/86400000){ _rowsOn=new Date(_im*86400000); _rowsOnText=taxFmtDay(_rowsOn)+", the valuation date implied by the base file"; }\n' +
       '    rows.forEach(function(h){ if(!h.folioGap||!h.folioLines) return; var r=rowsXirr(h.folioLines,_rowsOn); if(!r) return;\n' +
       '      h.xirrFrac=r.f; h.bmxirrFrac=r.b; h.rowsXirr=true; delete h.folioGap; delete h.contribRate; });\n' +
       '    /* CR-0028 (the owner\'s rulings of 22 Dec 2026, "Compute a true XIRR"' },
@@ -143,7 +175,7 @@ applyPatch('W-282 (CR-0056): every XIRR the base file gives', [
     to: '      var _rn={}; contributors.concat(laggards).forEach(function(x){ if(x.rowsXirr) _rn[x.name]=1; }); _rn=Object.keys(_rn).length;   /* CR-0056 */\n' +
       '      if(_rn) note+=" XIRR computed from the base file\'s purchase rows for "+pl(_rn,"line","lines")+" of several rows, to "+_rowsOnText+".";\n' +
       '      return { contributors: contributors, laggards: laggards, drags: drags, parked: parked,' },
-  { label: 'engine: the reader is public', from: '    parseBaseRows:parseBaseRows, assetLabel:assetLabel,', to: '    parseBaseRows:parseBaseRows, baseAoa:baseAoa, rowsXirr:rowsXirr, rowsXirrTol:ROWS_XIRR_TOL, assetLabel:assetLabel,' },
+  { label: 'engine: the reader is public', from: '    parseBaseRows:parseBaseRows, assetLabel:assetLabel,', to: '    parseBaseRows:parseBaseRows, baseAoa:baseAoa, rowsXirr:rowsXirr, rowsXirrTol:ROWS_XIRR_TOL, rowsImpliedDay:rowsImpliedDay, assetLabel:assetLabel,' },
   /* ---- exporters ---- */
   { label: 'deck: the sentence on holdings behind their benchmark',
     from: 'var under=judged.filter(function(h){return h.xirrFrac!=null&&h.bmxirrFrac!=null&&h.xirrFrac<h.bmxirrFrac;}).length;',

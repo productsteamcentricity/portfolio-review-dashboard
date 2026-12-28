@@ -28,6 +28,7 @@ import { missing } from '../engine/value.ts';
 import { computeScopeReturns } from '../engine/returns/scope.ts';
 import { rowsOnOf } from '../engine/returns/holding-returns.ts';
 import { ROWS_XIRR_LABEL } from '../engine/returns/rows-xirr.ts';
+import { rowsOnText } from './holdings.ts';
 import { holdingInScope, scopeKeyOf, scopeLabelOf } from '../engine/scope.ts';
 import { indexFundIds } from '../engine/returns/index-holding.ts';
 import { trackersNamed } from '../engine/returns/own-index.ts';
@@ -629,7 +630,7 @@ export function buildBaseContributionsVM(review: ReturnsReviewOf & Pick<Review, 
         ...vm,
         lists: vm.lists.map((l) => ({ ...l, rows: l.rows.map(base) })),
         lines: vm.lines.map((l) => ({ ...l, xirrSource: 'base' as const })),
-        notes: [{ id: BASE_XIRR_NOTE, text: BASE_XIRR_TEXT }, ...rowsNote(s.result.contributions, rowsOnOf(review)), ...vm.notes.filter((n) => n.id !== 'reconcile-d13')],
+        notes: [{ id: BASE_XIRR_NOTE, text: BASE_XIRR_TEXT }, ...rowsNote(s.result.contributions, rowsOnText(review)), ...vm.notes.filter((n) => n.id !== 'reconcile-d13')],
       };
     }),
     basisText: BASE_XIRR_TEXT,
@@ -641,10 +642,10 @@ export function buildBaseContributionsVM(review: ReturnsReviewOf & Pick<Review, 
 }
 
 /** CR-0056: how many of the listed lines have an XIRR computed from the base file's rows: the live page's sentence. */
-export function rowsNote(c: ScopeReturns['contributions'], on: number | null): Array<{ id: string; text: string }> {
+export function rowsNote(c: ScopeReturns['contributions'], on: string | null): Array<{ id: string; text: string }> {
   const listed = [...c.contributors.map((k) => c.rows.find((r) => r.key === k)), ...c.laggards];
   const n = new Set(listed.flatMap((r) => (r?.xirrFromRows ? [r.key] : []))).size;
-  return n === 0 || on === null ? [] : [{ id: 'rows-xirr', text: `${ROWS_XIRR_LABEL} for ${plural(n, 'line', 'lines')} of several rows, to ${formatDay(on)}.` }];
+  return n === 0 || on === null ? [] : [{ id: 'rows-xirr', text: `${ROWS_XIRR_LABEL} for ${plural(n, 'line', 'lines')} of several rows, to ${on}.` }];
 }
 
 const baseMemo = new WeakMap<object, { performance: PerformanceResult | null; vm: ReturnsVM }>();

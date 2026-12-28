@@ -2432,6 +2432,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
        figures weighted by market value, for the holding's contribution (allocation x XIRR, summed folio by folio) only, never printed. */
     var _mergeKey=function(h){ return (h.client||"")+"\x00"+(h.name||"")+"\x00"+(h.product||"")+"\x00"+(h.distributor||""); };
     var _seen={}, _merged=[];
+    var _implied=rows.some(function(h){ return h.valuationDate; })?null:rowsImpliedDay(rows.map(function(h){ return {pd:h._pd,invR:h.invR,mvR:h.mvR,x:h.xirrFrac}; }));   /* CR-0056 */
     rows.forEach(function(h){
       var k=_mergeKey(h);
       if(!_seen[k]){
@@ -2509,6 +2510,8 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     if(_daysBlank) _n.push({warn:false, text:_daysBlank+" merged "+_s(_daysBlank,"holding has folios","holdings have folios")+
       " whose holding days do not count to one date: the holding days are left blank."});
     if(_ar.length) _n.push({warn:false, text:"Asset Names read as their class: "+_ar.map(function(w){ return _q(w)+" as "+_assetRead[w]; }).join("; ")+"."});
+    if(_implied!=null){ rows.forEach(function(h){ h.rowsImplied=_implied; });
+      if(rows.some(function(h){ return h.folioLines; })) _n.push({warn:false, text:"The rows imply a valuation date of "+taxFmtDay(new Date(_implied*86400000))+": the one XIRR of a holding of several rows is computed to it."}); }   /* CR-0056 */
     rows.notices = _n;
     return rows;
   }
@@ -2563,6 +2566,26 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
     var x=X.same?X.v:(ok?pool(function(l){ return l.mvR; }):null); if(x==null) return null;
     var b=B.same?B.v:(B.none?null:((ok&&B.all&&L.every(function(l){ return l.bmxirrFrac>-1; }))?pool(function(l,y){ return l.invR*Math.pow(1+l.bmxirrFrac,y); }):undefined));
     return (b===undefined||(b===null&&!B.none))?null:{f:x,b:b};
+  }
+  /* CR-0056 (D384): the day a base file without a Valuation Date column was valued to, read from its own rows (L: pd, invR, mvR, x), for
+     the XIRR above only; the same rule as app/src/engine/returns/rows-xirr.ts impliedDay. A plain purchase gives its days as
+     365 x ln(market value / invested) / ln(1 + XIRR). A row whose two-decimal XIRR leaves that open by more than ROWS_DATE_LOOSE days (a tiny
+     return, or a very old purchase) is not asked. The rows agree when more than half of those asked are within ROWS_DATE_SPREAD days
+     of their median, with purchase dates further apart than twice that (absolute returns all imply 365 days, so one purchase date proves
+     nothing). The day is then the one within that spread at which most of them give the file's XIRR, and most nearly. null: they do not agree. */
+  var ROWS_DATE_SPREAD=3, ROWS_DATE_LOOSE=2;
+  function rowsImpliedDay(L){
+    var R=[]; L.forEach(function(l){ if(l.pd==null||!(l.invR>0)||!(l.mvR>0)||l.x==null||!(l.x>-1)||l.x===0) return;
+      var g=Math.log(l.mvR/l.invR), k=Math.log(1+l.x), n=365*g/k; if(!(n>0)||365*Math.abs(g)*0.00005/(k*k*(1+l.x))>ROWS_DATE_LOOSE) return;
+      R.push({pd:l.pd, on:l.pd+n, g:g, x:l.x}); });
+    if(R.length<2) return null;
+    var o=R.map(function(r){ return r.on; }).sort(function(a,b){ return a-b; }), h=o.length>>1, mid=o.length%2?o[h]:(o[h-1]+o[h])/2;
+    var A=R.filter(function(r){ return Math.abs(r.on-mid)<=ROWS_DATE_SPREAD; }); if(A.length*2<=R.length) return null;
+    var p=A.map(function(r){ return r.pd; }); if(!(Math.max.apply(null,p)-Math.min.apply(null,p)>2*ROWS_DATE_SPREAD)) return null;
+    var best=null; for(var d=Math.round(mid)-ROWS_DATE_SPREAD; d<=Math.round(mid)+ROWS_DATE_SPREAD; d++){ var hit=0, sum=0;
+      A.forEach(function(r){ var e=r.pd<d?Math.abs(Math.exp(r.g*365/(d-r.pd))-1-r.x)*100:1e9; if(e<=ROWS_XIRR_TOL) hit++; sum+=e; });
+      if(!best||hit>best.hit||(hit===best.hit&&sum<best.sum-1e-9)) best={d:d,hit:hit,sum:sum}; }
+    return best.d;
   }
   function computeIRRtree(parsed){
     function lx(t){ return xirr(t.map(function(x){return {d:x.d,a:x.a};})); }
@@ -2929,8 +2952,10 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
          under the "transaction-based" caption */
       rows.forEach(function(h){ var r=irrInstr(h); if(r){ h.xirrFrac=r.f; h.bmxirrFrac=r.b; delete h.contribRate; delete h.folioGap; } });
     }
-    /* CR-0056: a holding no transactions reach takes the XIRR of its own base-file rows (rowsXirr), to the date its taxation runs to */
-    var _rowsOn=taxRefDate(rows,null,opts.asOnDate).date, _rowsOnText=_rowsOn?taxFmtDay(_rowsOn):"";
+    /* CR-0056: a holding no transactions reach takes the XIRR of its own base-file rows (rowsXirr), to the file's Valuation Date, else the date its rows imply, else the portfolio date */
+    var _rowsRef=taxRefDate(rows,null,opts.asOnDate), _rowsOn=_rowsRef.date, _rowsOnText=_rowsOn?taxFmtDay(_rowsOn):"";
+    var _im=null; if(_rowsRef.source!=="base") rows.forEach(function(h){ if(_im==null&&h.rowsImplied!=null) _im=h.rowsImplied; });
+    if(_im!=null&&_im!==taxDayNum(_rowsOn)/86400000){ _rowsOn=new Date(_im*86400000); _rowsOnText=taxFmtDay(_rowsOn)+", the valuation date implied by the base file"; }
     rows.forEach(function(h){ if(!h.folioGap||!h.folioLines) return; var r=rowsXirr(h.folioLines,_rowsOn); if(!r) return;
       h.xirrFrac=r.f; h.bmxirrFrac=r.b; h.rowsXirr=true; delete h.folioGap; delete h.contribRate; });
     /* CR-0028 (the owner's rulings of 22 Dec 2026, "Compute a true XIRR" and "Covered part above 90%"; both dashboards:
@@ -5309,7 +5334,7 @@ var TOPIC_SLIDES={"holdings":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB4AA
   var API = {
     palette:C, FONT:FONT, amcDisplay:amcDisplay, amcKey:amcKey, normalize:normalize, matchInstrument:matchInstrument,
     matchPMS:matchPMS, perfDated:perfDated, perfNote:perfNote, resolveBench:resolveBench, benchmarkFor:benchmarkFor, riskBenchmarks:riskBenchmarks, riskOnFile:riskOnFile, activePeers:activePeers, otherThanTrackers:otherThanTrackers, holdsTrackers:holdsTrackers, fundRiskBenchmarks:fundRiskBenchmarks, ownIndexOf:ownIndexOf, isIndexFund:isIndexFund, isIndexHolding:isIndexHolding, bucketDefs:BUCKET_DEFS,
-    parseBaseRows:parseBaseRows, baseAoa:baseAoa, rowsXirr:rowsXirr, rowsXirrTol:ROWS_XIRR_TOL, assetLabel:assetLabel, computeReview:computeReview, debtRules:{ratingGroups:RATING_GROUPS,ratingGroup:ratingGroup,notAnIssuer:notAnIssuer,bondIssuer:bondIssuer,partlyPaidOf:partlyPaidOf,metalOf:metalOf,cashLine:cashLine,nameForMetal:nameForMetal,isSovereignGold:isSovereignGold},
+    parseBaseRows:parseBaseRows, baseAoa:baseAoa, rowsXirr:rowsXirr, rowsXirrTol:ROWS_XIRR_TOL, rowsImpliedDay:rowsImpliedDay, assetLabel:assetLabel, computeReview:computeReview, debtRules:{ratingGroups:RATING_GROUPS,ratingGroup:ratingGroup,notAnIssuer:notAnIssuer,bondIssuer:bondIssuer,partlyPaidOf:partlyPaidOf,metalOf:metalOf,cashLine:cashLine,nameForMetal:nameForMetal,isSovereignGold:isSovereignGold},
     computeTaxation:computeTaxation, taxClassOf:taxClassOf, taxClassify:taxClassify, xirr:xirr,
     taxApplyAssumptions:taxApplyAssumptions, taxAssumeFor:taxAssumeFor, taxDefaults:TAX_HARVEST_DEFAULTS,
     aiaCompute:aiaCompute, aiaWeights:AIA_WEIGHTS, aiaAmcCap:AIA_AMC_CAP, houseShareText:houseShareText, heldDirect:ltDirect, aiaOvBands:AIA_OV_BANDS,
