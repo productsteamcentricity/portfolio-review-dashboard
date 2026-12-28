@@ -28,16 +28,6 @@ type Gap = readonly [what: string, closes: Closes, places: number, why: string];
 
 const EXPECTED_GAPS: readonly Gap[] = [
   ['look C-40 half', 'CR-0047', 1, 'the page of the funds to be rebalanced, five of them'],
-  ['look C-46 cover', 'CR-0047', 46, 'the names of the funds in the risk and return chart lie over each other'],
-  ['look C-46 drawn', 'CR-0047', 6, 'the chart is drawn with shapes'],
-  ['look C-46 half', 'CR-0047', 4, 'the small book\'s two funds, and the last page of the large one'],
-  ['look C-47 drawn', 'CR-0047', 7, 'the chart is drawn with shapes'],
-  ['look C-47 half', 'CR-0047', 4, 'the last page: two to five holdings and the total'],
-  ['look C-47 units', 'CR-0047', 4, 'values in Crore, fees in lakh'],
-  ['look C-48 drawn', 'CR-0047', 2, 'the chart is drawn with shapes'],
-  ['look C-48 half', 'CR-0047', 2, 'the last page: one fund and the total'],
-  ['look C-49 drawn', 'CR-0047', 2, 'the chart is drawn with shapes'],
-  ['look C-49 half', 'CR-0047', 2, 'the last page: two strategies and the total'],
   ['opens with C-46', 'CR-0047', 4, 'the four additional tables stay out of the opening deck until they are rebuilt'],
   ['opens with C-47', 'CR-0047', 3, 'the same'],
   ['opens with C-48', 'CR-0047', 1, 'the same'],
@@ -245,6 +235,9 @@ const COMPARED = [
   /^market cap Large Cap$/, /^largest sector$/, /^largest stock$/, /^ten largest stocks$/, /^largest issuer$/, /^modified duration$/, /^current market cap /, /^post market cap /, /^post sector /, /^post rating /,
 ];
 
+/** Whether the cost card ("\u20B91.86 Cr") prints the amount of a fee total in Lakh, each to its own last digit. */
+const samePrice = (card: string, lakh: number): boolean => { const one = /Cr/.test(card) ? 100 : 1; return Math.abs(printed(card)!.value * one - lakh) <= 0.005 * one + 0.005 + 1e-6; };
+
 describe('one figure, one value, over a whole deck', () => {
   test('no two slides say one figure two ways', async () => {
     const wrong: string[] = [];
@@ -289,8 +282,10 @@ describe('one figure, one value, over a whole deck', () => {
       const lines = wholeTable(d, 'C-47', /cost\.lines table/);
       if (!card || !lines) continue;
       n++;
-      const rupees = printed(lines.rows.at(-1)!.cells[3]!.text)!.value;
-      assert.equal(printed(card)!.value.toFixed(2), (rupees / (/Cr/.test(card) ? 1e7 : 1e5)).toFixed(2), d.name);
+      // CR-0048: the slide's fees are in the unit its header names, Lakh; a card in Crore is the same amount to its last digit
+      assert.match(lines.rows[0]!.cells[3]!.text, /\(\u20B9\s?Lakh\)/, d.name);
+      const lakh = printed(lines.rows.at(-1)!.cells[3]!.text)!.value;
+      assert.ok(samePrice(card, lakh), `${d.name}: ${card} and ${lakh} Lakh`);
     }
     assert.ok(n >= 3);
   });
@@ -404,6 +399,27 @@ describe('the checks themselves: a deck doctored for each', () => {
     assert.equal(wrong(doctor(small, 'C-18', /C-18 table/, [['Total', 2, '42.01']])), 0, 'two parts and a total can be 0.015 apart');
     assert.ok(wrong(doctor(small, 'C-21', /C-21 table/, [['Grand Total', 4, '61.00']])) === 1);
     assert.ok(wrong(doctor(family, 'C-10', /C-10 table/, [['Equity', 1, '7.03 (72.20%)']])) >= 2, 'down the column and across the row');
+  });
+
+  // CR-0048 (D356): C-47 is in Lakh beside slides in Crore
+  test('the cost slide in Lakh: another amount than the holdings\' is found, the same amount is not; a fee total that does not add up is found', async () => {
+    const large = (await ALL()).decks[5]!;
+    assert.match(large.name, /^large/);
+    const cost = /cost\.lines table/;
+    const row = wholeTable(large, 'C-47', cost)!.rows.findIndex((r) => r.cells[0]!.text === 'HDFC Large Cap');
+    const was = printed(wholeTable(large, 'C-47', cost)!.rows[row]!.cells[1]!.text)!.value;
+    const on47 = (d: Deck): string[] => disagreements(deckFacts(d)).filter((x) => / on C-47/.test(x.text)).map((x) => `${x.kind} ${x.text.split(':')[0]}`);
+    assert.deepEqual(on47(large), []);
+    const to = (v: number): Deck => doctor(large, 'C-47', cost, [['HDFC Large Cap', 1, v.toFixed(2)]]);
+    assert.deepEqual(on47(to(was + 2)), ['value value of hdfc large cap'], 'two Lakh more than the slides in Crore say');
+    assert.deepEqual(on47(to(was / 100)), ['value value of hdfc large cap'], 'the figure in Crore under a header in Lakh');
+    assert.deepEqual(on47(to(was + 0.3)), [], 'within the last digit of a figure in Crore');
+    const total = wholeTable(large, 'C-47', cost)!.rows.at(-1)!.cells;
+    const fee = printed(total[3]!.text)!.value;
+    const wrong = (d: Deck): string[] => totalFindings(d).wrong.filter((x) => x.startsWith('C-47'));
+    assert.deepEqual(wrong(large), []);
+    assert.equal(wrong(doctor(large, 'C-47', cost, [[total[0]!.text, 3, (fee + 2).toFixed(2)]])).length, 1);
+    assert.ok(samePrice('\u20B91.86 Cr', 186.46) && !samePrice('\u20B91.86 Cr', 187.46) && !samePrice('\u20B91.86 Cr', 1.86));
   });
 
   test('a slide doctored for each look', async () => {

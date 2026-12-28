@@ -11,7 +11,7 @@ export const SHAPE = { rect: 'rect', roundRect: 'roundRect', ellipse: 'ellipse' 
 export type ShapeName = (typeof SHAPE)[keyof typeof SHAPE];
 
 /** Chart type names (PptxGenJS ChartType values). */
-export const CHART = { pie: 'pie', bar: 'bar', line: 'line', doughnut: 'doughnut' } as const;
+export const CHART = { pie: 'pie', bar: 'bar', line: 'line', doughnut: 'doughnut', scatter: 'scatter' } as const;
 export type ChartName = (typeof CHART)[keyof typeof CHART];
 
 export type PptxFill = { color: string; transparency?: number };
@@ -30,6 +30,8 @@ export type PptxRunOptions = {
   color?: string;
   superscript?: boolean;
   breakLine?: boolean;
+  /** Space before the paragraph the run opens, in points. */
+  paraSpaceBefore?: number;
   align?: 'left' | 'center' | 'right';
   /** A bulleted paragraph (C-04): the bullet's Unicode code point in hex and its hanging indent in points. */
   bullet?: { code: string; indent?: number };
@@ -100,7 +102,8 @@ export type PptxTableOptions = {
   objectName?: string;
 };
 
-export type PptxChartSeries = { name: string; labels: string[]; values: number[] };
+/** `labels`: the categories; a scatter's series has none (its first series holds the x values). */
+export type PptxChartSeries = { name: string; labels?: string[]; values: number[] };
 
 export type PptxChartOptions = {
   x: number;

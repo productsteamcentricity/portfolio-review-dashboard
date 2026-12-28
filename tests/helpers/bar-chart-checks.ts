@@ -14,9 +14,12 @@ import type { Chart } from './slide-inventory.ts';
 export const SCHEMA_ORDER: Readonly<Record<string, readonly string[]>> = {
   'c:chartSpace': ['c:date1904', 'c:lang', 'c:roundedCorners', 'mc:AlternateContent', 'c:style', 'c:clrMapOvr', 'c:pivotSource', 'c:protection', 'c:chart', 'c:spPr', 'c:txPr', 'c:externalData', 'c:printSettings', 'c:userShapes', 'c:extLst'],
   'c:chart': ['c:title', 'c:autoTitleDeleted', 'c:pivotFmts', 'c:view3D', 'c:floor', 'c:sideWall', 'c:backWall', 'c:plotArea', 'c:legend', 'c:plotVisOnly', 'c:dispBlanksAs', 'c:showDLblsOverMax', 'c:extLst'],
-  'c:plotArea': ['c:layout', 'c:barChart', 'c:catAx', 'c:valAx', 'c:dTable', 'c:spPr', 'c:extLst'],
+  'c:plotArea': ['c:layout', 'c:barChart', 'c:scatterChart', 'c:catAx', 'c:valAx', 'c:dTable', 'c:spPr', 'c:extLst'],
   'c:barChart': ['c:barDir', 'c:grouping', 'c:varyColors', 'c:ser', 'c:dLbls', 'c:gapWidth', 'c:overlap', 'c:serLines', 'c:axId', 'c:extLst'],
   'c:ser': ['c:idx', 'c:order', 'c:tx', 'c:spPr', 'c:invertIfNegative', 'c:pictureOptions', 'c:dPt', 'c:dLbls', 'c:trendline', 'c:errBars', 'c:cat', 'c:val', 'c:shape', 'c:extLst'],
+  // CR-0048: CT_ScatterChart; CT_ScatterSer is SCATTER_SER, for a series has one name in both charts.
+  'c:scatterChart': ['c:scatterStyle', 'c:varyColors', 'c:ser', 'c:dLbls', 'c:axId', 'c:extLst'],
+  'c:marker': ['c:symbol', 'c:size', 'c:spPr', 'c:extLst'],
   'c:dLbls': ['c:dLbl', 'c:delete', 'c:numFmt', 'c:spPr', 'c:txPr', 'c:dLblPos', 'c:showLegendKey', 'c:showVal', 'c:showCatName', 'c:showSerName', 'c:showPercent', 'c:showBubbleSize', 'c:separator', 'c:showLeaderLines', 'c:leaderLines', 'c:extLst'],
   'c:dLbl': ['c:idx', 'c:delete', 'c:layout', 'c:tx', 'c:numFmt', 'c:spPr', 'c:txPr', 'c:dLblPos', 'c:showLegendKey', 'c:showVal', 'c:showCatName', 'c:showSerName', 'c:showPercent', 'c:showBubbleSize', 'c:separator', 'c:extLst'],
   'c:catAx': ['c:axId', 'c:scaling', 'c:delete', 'c:axPos', 'c:majorGridlines', 'c:minorGridlines', 'c:title', 'c:numFmt', 'c:majorTickMark', 'c:minorTickMark', 'c:tickLblPos', 'c:spPr', 'c:txPr', 'c:crossAx', 'c:crosses', 'c:crossesAt', 'c:auto', 'c:lblAlgn', 'c:lblOffset', 'c:tickLblSkip', 'c:tickMarkSkip', 'c:noMultiLvlLbl', 'c:extLst'],
@@ -31,6 +34,7 @@ export const SCHEMA_ORDER: Readonly<Record<string, readonly string[]>> = {
   'c:multiLvlStrCache': ['c:ptCount', 'c:lvl', 'c:extLst'],
   'c:externalData': ['c:autoUpdate'],
 };
+const SCATTER_SER: readonly string[] = ['c:idx', 'c:order', 'c:tx', 'c:spPr', 'c:marker', 'c:dPt', 'c:dLbls', 'c:trendline', 'c:errBars', 'c:xVal', 'c:yVal', 'c:smooth', 'c:extLst'];
 const REPEATS = new Set(['c:ser', 'c:dLbl', 'c:dPt', 'c:trendline', 'c:serLines', 'c:axId', 'c:legendEntry', 'c:pt', 'c:lvl', 'c:catAx', 'c:valAx', 'c:barChart']);
 const CHOICE_AFTER_DELETE: Readonly<Record<string, number>> = { 'c:dLbls': 1, 'c:dLbl': 1 };
 
@@ -38,7 +42,7 @@ const CHOICE_AFTER_DELETE: Readonly<Record<string, number>> = { 'c:dLbls': 1, 'c
 export function orderFaults(chartXml: string): string[] {
   const out: string[] = [];
   const walk = (n: XmlNode, at: string): void => {
-    const seq = SCHEMA_ORDER[n.name];
+    const seq = n.name === 'c:ser' && at.includes('c:scatterChart') ? SCATTER_SER : SCHEMA_ORDER[n.name];
     if (seq) {
       let last = -1;
       let prev = '';
@@ -55,7 +59,7 @@ export function orderFaults(chartXml: string): string[] {
         if (group.length) out.push(`${at}: <c:delete> beside ${group.map((c) => `<${c.name}>`).join(' ')}`);
       }
     }
-    if (n.name === 'c:barChart') {
+    if (n.name === 'c:barChart' || n.name === 'c:scatterChart') {
       const ids = n.children.filter((c) => c.name === 'c:axId').length;
       if (ids !== 2) out.push(`${at}: ${ids} <c:axId>, the schema takes exactly 2`);
     }

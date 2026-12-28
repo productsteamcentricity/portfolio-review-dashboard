@@ -90,7 +90,7 @@ import { deckRun, regularGaps, saidOf } from '../../commentary/page1.ts';
 import { adviserPlan, analystPlan, cardsBesidePlans, everyPlan, glanceOnHouses, LEFT_ALONE, NOT_ADDED_TO, ONE_STAYS, type PlanOnDeck, type Target } from '../../commentary/plan.ts'; // CR-0047
 import { proposedFacts, type Side } from '../../commentary/snapshot-proposed.ts';
 import { fundName } from '../../insights/language/format.ts';
-import { deckQuality, inDeckUnit } from '../../commentary/fund-quality.ts';
+import { deckCost, deckQuality, inDeckUnit } from '../../commentary/fund-quality.ts';
 import { PART_KNOWN } from '../../commentary/snapshot.ts';
 import { c44Renderer } from './components/C-44-portfolio-observations.ts';
 import { c45MatrixLine, c45Renderer, c45TwoDecimals } from './components/C-45-funds-same-job.ts';
@@ -239,6 +239,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     const whole = cioStage2PageVM(s2, C46_PAGE_OF[id]!, inp.cio!.state);
     const own = s2DeckPage(whole, (t) => lintText([{ text: t, context: 'text' }]).length === 0);
     if (!own) throw new Error(`${id}: the page has nothing to say`);
+    if (id === 'C-47') return deckCost(own, whole.fullTables);
     const page = inDeckUnit(own, whole.fullTables, inp.review.displayUnit);
     // CR-0041: the fund table in the figures the deck's other slides print
     const r = inp.cio!.run;

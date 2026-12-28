@@ -7,6 +7,7 @@
 // under it), then its tables as real tables with the screen's seven columns. What does not fit continues on the next slide
 // ("(n/N)" in the title, a table's label "(continued)"); the type is never made smaller. A page whose only line is "Nothing
 // to report" makes no slide. Nothing is computed or re-worded here; no rank or score exists in the view-model (D-026).
+// CR-0048: that layout is the stage-3 slides' (C-50 to C-53) alone; C-46 to C-49 are drawn by C-46-cio-tables.ts.
 
 import type { PptxPresentation, PptxSlide, PptxTableCell } from '../pptxgen-types.ts';
 import { SHAPE } from '../pptxgen-types.ts';
@@ -24,6 +25,8 @@ import type { UploadItem } from '../../upload-marks.ts';
 import { deckFootnote, uploadSentence } from '../deck-notes.ts';
 import { deckSetAsideSentences } from '../deck-reasons.ts';
 import type { Stage2PageId } from '../../../insights/pages-stage2.ts';
+import type { PostprocessSpec } from '../postprocess.ts';
+import { renderTables } from './C-46-cio-tables.ts';
 import type { S2ChartVM, S2DeckPage, S2TableVM } from '../../../views/cio-stage2-vm.ts';
 
 /** The slide of each page, and the page of each slide. */
@@ -36,7 +39,7 @@ export const c46Sizes = (id: string): SizeDeclaration => ({ dense: false, roles:
 export type C46Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string; asOnText: string | null;
   /** W-74c: the scope's holdings read from an uploaded statement (the pages read the look-through, as C-44 and C-45). */
   upload?: readonly UploadItem[] };
-export type C46Result = { pages: number; tables: string[]; charts: []; drawn: string[]; footnotes: string[] };
+export type C46Result = { pages: number; tables: string[]; charts: Array<PostprocessSpec['charts'][number]>; drawn: string[]; footnotes: string[] };
 
 /** W-232: what one of these slides prints, a stage-2 page (S2DeckPage) or a stage-3 page (views/cio-stage3-vm.ts S3DeckPage,
  * C-50 to C-53): a discussion point carries its number on the page (`n`), printed before it. */
@@ -108,6 +111,7 @@ export function renderC46(pptx: PptxPresentation, id: string, source: CioDeckPag
     ...observationLead(opts.scopeLabel, opts.asOnText), ...(chart ? [opts.asOnText ? chart.source.replace(` Data as on ${opts.asOnText}.`, () => '') : chart.source, chart.leftOut ? `Left out: ${chart.leftOut}.` : null] : []),
     ...deckSetAsideSentences(page.setAside), uploadSentence(opts.upload ?? [], ['holding', 'holdings']),
   ], measure).text;
+  if (id in C46_PAGE_OF) return renderTables(pptx, id, page, { logo: opts.logo, measure, previewMarker: opts.previewMarker, footOf, cellOf: s2SlideCell });
   const bottom = FLOW_LAYOUT.bottom;
   // the sentences: one text box, a part's heading in bold before its items
   type Run = { text: string; options: { bold?: boolean; italic?: boolean; breakLine: boolean; paraSpaceBefore?: number } };
