@@ -4,6 +4,12 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (W-274, CR-0049, new dashboard: the deck's text pages; in review)
+- **No text page is left 30% blank or more** under its last line: the Review Snapshot, the earlier Observations, and the tables of short decks (overlap,
+  fund overview, fund analysis, quants, performance, same job) are laid out over their page. The words and the figures are the same.
+- **The AI Analyst's first page (C-40)** has one table of its three figures and two tables that end together: 10 objects in place of 21.
+- **Market Update:** a side note that repeats a sentence of a box on the same slide is printed once.
+
 ### Changed (W-271, CR-0047, new dashboard: the deck, and two corrections of the screen; in review)
 - **Portfolio Observations beside a plan:** where the plan shown in the deck does otherwise with a fund, line, house or company, the sentence states
   the finding and what the plan does, in place of its advice. The lines under the titles of C-11 and C-17 and the earlier observation

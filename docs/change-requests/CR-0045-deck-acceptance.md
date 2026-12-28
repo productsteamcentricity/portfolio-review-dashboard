@@ -76,7 +76,8 @@ those slides are off in the opening deck (D349): only the fully ticked decks sti
   analyst can tick them.
 - CR-0049, no half-empty text pages: eleven lines, each with the measured share: Review Snapshot (33% to 44% of the content area blank on every deck), the
   Disclaimer, and on small decks or last pages the fund overview, MF analysis, same job, quants, overlap, performance, older Observations, Cost
-  Efficiency and the AI Analyst's first page.
+  Efficiency and the AI Analyst's first page. [CR-0049](CR-0049-full-text-pages.md) closed ten of them; the line of Cost Efficiency
+  stays until the rebuild of that slide.
 - CR-0046, the debt follow-ups: the Debt Portfolio slide does not read the sovereign, REITs and InvITs against the single-issuer limit.
 
 ## Not checked by a test
