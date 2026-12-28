@@ -4,6 +4,13 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (W-273, CR-0048, new dashboard's deck only; in review)
+- **Fund Quality and Risk, Cost Efficiency, Debt Portfolio, PMS and AIF (C-46 to C-49)** drawn again: native charts an analyst can edit,
+  tables and sentences sized to the page, no page half empty. They stay off by default.
+- **The risk and return chart** numbers its funds and names them in a table beside it, so no name lies over another.
+- **Cost Efficiency** is in ₹ Lakh throughout: values, fees and chart.
+- No calculation or sentence changes. Record: [CR-0048](docs/change-requests/CR-0048-cio-tables-look.md).
+
 ### Changed (W-271, CR-0047, new dashboard: the deck, and two corrections of the screen; in review)
 - **Portfolio Observations beside a plan:** where the plan shown in the deck does otherwise with a fund, line, house or company, the sentence states
   the finding and what the plan does, in place of its advice. The lines under the titles of C-11 and C-17 and the earlier observation

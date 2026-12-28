@@ -9,8 +9,8 @@ import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
 import { chartDetail, slideInventory, type Slide } from '../../helpers/slide-inventory.ts';
 import { faultLines, packageFaults, readPackage } from '../../helpers/pptx-package.ts';
 import { orderFaults } from '../../helpers/bar-chart-checks.ts';
-import { addChartPanel, addHeading, addInsightLine, addKpiStrip, addNativeChart, CHART_OTHERS, CHART_PALETTE, insightLineHeight, paletteColour, type NativeChartSpec } from '../../../app/src/exports/pptx/native-objects.ts';
-import { postprocessDeck, type PostprocessSpec } from '../../../app/src/exports/pptx/postprocess.ts';
+import { addChartPanel, addHeading, addInsightLine, addKpiStrip, addNativeChart, addNativeScatter, CHART_OTHERS, CHART_PALETTE, insightLineHeight, niceAxis, paletteColour, placeNumbers, type NativeChartSpec } from '../../../app/src/exports/pptx/native-objects.ts';
+import { labelsOnOneLine, postprocessDeck, type PostprocessSpec } from '../../../app/src/exports/pptx/postprocess.ts';
 import { colour, contrastRatio, FONT } from '../../../app/src/exports/pptx/chrome.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import type { PptxPresentation, PptxSlide } from '../../../app/src/exports/pptx/pptxgen-types.ts';
@@ -216,4 +216,63 @@ test('insight line: one text box holding the word and the sentence, tall enough 
   const s = slide.shapes[0]!;
   assert.deepEqual([s.kind, s.geom, s.fill, s.text], ['shape', 'roundRect', 'F4EEE6', `INSIGHT  ${text}`]);
   assert.ok(cambria.lines(s.text, 9.5, false, 380) * 9.5 * 1.2 <= h);
+});
+
+// CR-0048: the scatter. Invented points.
+const POINTS = [{ name: 'Fund A & B', x: 12.5, y: 10.25 }, { name: 'Fund C', x: 12.52, y: 10.2 }, { name: 'Fund D', x: 15.75, y: -1.5 }];
+
+test('CR-0048: the values of a bar chart stand on one line each; nothing outside the labels changes', () => {
+  const xml = '<c:catAx><a:bodyPr/></c:catAx><c:ser><c:dLbls><c:txPr><a:bodyPr/></c:txPr></c:dLbls></c:ser><c:dLbls><a:bodyPr/></c:dLbls>';
+  assert.equal(labelsOnOneLine(xml), '<c:catAx><a:bodyPr/></c:catAx><c:ser><c:dLbls><c:txPr><a:bodyPr wrap="none"/></c:txPr></c:dLbls></c:ser><c:dLbls><a:bodyPr wrap="none"/></c:dLbls>');
+});
+
+test('scatter: one native chart in the schema\'s order, numbered points, both axes titled, the names in the sheet beside the values', async () => {
+  const { slide, bytes } = await slideOf((s) => [addNativeScatter(s, { objectName: 'T-01 chart', altText: 'a test chart', box: BOX, x: 'Risk (%)', y: 'Return (% a year)', points: POINTS })]);
+  assert.deepEqual(slide.shapes.map((x) => x.kind), ['chart']);
+  const c = slide.charts[0]!;
+  assert.equal(c.type, 'scatterChart');
+  assert.deepEqual(orderFaults(c.xml), []);
+  assert.deepEqual(c.labels.map((l) => l.text), ['1', '2', '3']);
+  const vals = (tag: string): number[] => [...new RegExp(`<c:${tag}>([\\s\\S]*?)</c:${tag}>`).exec(c.xml)![1]!.matchAll(/<c:v>([^<]*)<\/c:v>/g)].map((m) => Number(m[1]));
+  assert.deepEqual(vals('xVal'), [12.5, 12.52, 15.75]);
+  assert.deepEqual(vals('yVal'), [10.25, 10.2, -1.5]);
+  assert.match(c.xml, /<a:t>Risk \(%\)<\/a:t>/);
+  assert.match(c.xml, /<a:t>Return \(% a year\)<\/a:t>/);
+  const book = await lib.JSZip.loadAsync(await (await lib.JSZip.loadAsync(bytes)).file(c.embedding!)!.async('uint8array'));
+  const sheet = await book.file('xl/worksheets/sheet1.xml')!.async('string');
+  const table = await book.file('xl/tables/table1.xml')!.async('string');
+  assert.match(sheet, /<row r="2"><c r="A2"><v>12\.5<\/v><\/c><c r="B2"><v>10\.25<\/v><\/c><c r="C2" t="inlineStr"><is><t>1\. Fund A &amp; B<\/t>/);
+  assert.equal((sheet.match(/<row /g) ?? []).length, 4);
+  assert.match(table, /ref="A1:C4"/);
+  assert.deepEqual([...table.matchAll(/<tableColumn id="\d" name="([^"]*)"/g)].map((m) => m[1]), ['Risk (%)', 'Return (% a year)', 'Point']);
+  assert.throws(() => addNativeScatter({} as PptxSlide, { objectName: 'x', altText: '', box: BOX, x: '', y: '', points: [] }), /nothing to draw/);
+});
+
+test('scatter: in a low chart the upright title breaks before its unit, the same words; in a high one it is one line', async () => {
+  const titles = async (h: number): Promise<string[]> => {
+    const { slide } = await slideOf((s) => [addNativeScatter(s, { objectName: 'T-01 chart', altText: 'a test chart', box: { ...BOX, h }, x: 'Risk (%)', y: 'Return over a long time (% a year)', points: POINTS })]);
+    assert.deepEqual(orderFaults(slide.charts[0]!.xml), []);
+    return [...slide.charts[0]!.xml.matchAll(/<c:title>([\s\S]*?)<\/c:title>/g)].map((m) => [...m[1]!.matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((t) => t[1]).join('|'));
+  };
+  assert.deepEqual(await titles(120), ['Risk (%)', 'Return over a long time|(% a year)']);
+  assert.deepEqual(await titles(400), ['Risk (%)', 'Return over a long time (% a year)']);
+});
+
+test('scatter: no number stands on a point or on another number, in a crowd too', () => {
+  const area = { x0: 0, x1: 500, y0: 0, y1: 200 };
+  const crowd = [[100, 100], [108, 100], [104, 108], [100, 90], [300, 50], [306, 56], [495, 20], [3, 180]].map(([x, y]) => ({ x: x!, y: y! }));
+  const { sides, clashes } = placeNumbers(crowd, 9, area);
+  assert.equal(clashes, 0);
+  assert.equal(sides.length, crowd.length);
+  assert.notEqual(sides[6], 'r', 'a point at the right edge has its number inside');
+  // Many points on one spot leave some number no side: it is said, not hidden.
+  assert.ok(placeNumbers(Array.from({ length: 6 }, () => ({ x: 50, y: 50 })), 9, area).clashes > 0);
+});
+
+test('a round axis holds every value, with 0 on it when asked', () => {
+  assert.deepEqual(niceAxis('t', [12.1, 15.9], false), { title: 't', min: 11, max: 17, step: 1, format: '0' });
+  const y = niceAxis('t', [3, 14.2], true);
+  assert.deepEqual([y.min, y.step, y.max], [0, 2.5, 15]);
+  assert.equal(y.format, '0.0');
+  assert.ok(niceAxis('t', [-1.2, 9], true).min < -1.2);
 });

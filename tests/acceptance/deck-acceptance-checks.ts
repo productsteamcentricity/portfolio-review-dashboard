@@ -460,6 +460,9 @@ export function disagreements(facts: readonly Fact[]): Array<{ kind: 'value' | '
       const half = (f: Fact): number => 0.5 * 10 ** -f.decimals * scale(f) * Math.max(1, Number(/(\d+) (?:lines|ten)/.exec(f.at)?.[1] ?? (/ten lines/.test(f.at) ? 10 : 1)));
       const exact = a.decimals === b.decimals && a.unit === b.unit && half(a) === half(b) && !/added up/.test(a.at + b.at);
       if (Math.abs(a.value * scale(a) - b.value * scale(b)) > (exact ? 0 : half(a) + half(b)) + 1e-6) out.push({ kind: 'value', text: `${of}: ${say(a)}, ${say(b)}` });
+      // CR-0048 (D356): the Cost Efficiency slide is in Lakh, its values too, beside slides in Crore: the same amount, compared above
+      // across the two units to the printed precision; there the unit alone is no finding.
+      if (a.unit !== b.unit && (a.at === 'C-47') !== (b.at === 'C-47') && [a.unit, b.unit].every((u) => u === 'Crore' || u === 'Lakh')) continue;
       if (a.unit !== b.unit) out.push({ kind: 'unit', text: `${of}: ${say(a)}, ${say(b)}` });
       else if (a.decimals !== b.decimals) out.push({ kind: 'decimals', text: `${of}: ${say(a)}, ${say(b)}` });
     }

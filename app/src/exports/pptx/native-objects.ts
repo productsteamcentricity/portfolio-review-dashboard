@@ -8,7 +8,7 @@ import { CHART, SHAPE } from './pptxgen-types.ts';
 import { colour, contrastRatio, FONT, normaliseColour, typeSize, type ColourToken } from './chrome.ts';
 import { insightHeight, PANEL_RADIUS } from './blocks.ts';
 import { cambria, type Measure } from './measure.ts';
-import { KPI_STRIP, xmlSafe, type BarLabels, type BarRepair, type ChartLabels } from './postprocess.ts';
+import { KPI_STRIP, xmlSafe, type BarLabels, type BarRepair, type ChartLabels, type ScatterAxis, type ScatterChart } from './postprocess.ts';
 import { addPercentStackedBar, SUM_TOLERANCE } from './stacked-bar.ts';
 import { deckPct } from './deck-format.ts';
 import { inchBox, inches, type Box } from './units.ts';
@@ -241,6 +241,117 @@ export function addNativeChart(slide: PptxSlide, spec: NativeChartSpec): ChartLa
     catAxisLabelFontFace: FONT, catAxisLabelFontSize: size, catAxisLabelColor: text, catAxisLabelPos: 'low', catAxisLineShow: true, catAxisLineColor: line,
   });
   return { kind: 'repair', objectName: spec.objectName };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Scatter (CR-0048)
+
+export type NativeScatterSpec = {
+  objectName: string;
+  altText: string;
+  box: Box;
+  /** The axes' titles, their units in them. */
+  x: string;
+  y: string;
+  /** Numbered 1, 2, 3 ... in this order: the number stands beside the point, the caller prints the names beside the chart. */
+  points: ReadonlyArray<{ name: string; x: number; y: number }>;
+  labelSize?: number;
+};
+const SCATTER = { marker: 7, pad: 2, left: 46, right: 12, top: 8, bottom: 38 } as const;
+
+/** A round axis over the values: about five steps of 1, 2, 2.5 or 5 times a power of ten, with air at both ends. `zero`: 0 is on it. */
+export function niceAxis(title: string, values: readonly number[], zero: boolean): ScatterAxis {
+  const lo = Math.min(...values, ...(zero ? [0] : []));
+  const hi = Math.max(...values, ...(zero ? [0] : []));
+  const span = hi - lo || Math.abs(hi) || 1;
+  const p = 10 ** Math.floor(Math.log10(span / 5));
+  const step = share4([1, 2, 2.5, 5, 10].map((k) => k * p).find((s) => span / s <= 6) as number);
+  const from = (v: number, way: -1 | 1): number => {
+    const at = (way < 0 ? Math.floor(v / step + 1e-9) : Math.ceil(v / step - 1e-9)) * step;
+    return share4(v !== 0 && Math.abs(at - v) < span * 0.04 ? at + way * step : at);
+  };
+  const decimals = Number.isInteger(step) ? 0 : Number.isInteger(share4(step * 10)) ? 1 : 2;
+  return { title, min: from(lo, -1), max: from(hi, 1), step, format: decimals === 0 ? '0' : `0.${'0'.repeat(decimals)}` };
+}
+
+type Side = 'r' | 'l' | 't' | 'b';
+type Rect = { x0: number; x1: number; y0: number; y1: number };
+const meet = (a: Rect, b: Rect): boolean => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+/** The side of each point its number stands on, so that no number touches a point or another number. `clashes`: numbers no side was free for. */
+export function placeNumbers(at: ReadonlyArray<{ x: number; y: number }>, size: number, area: Rect): { sides: Side[]; clashes: number } {
+  const r = SCATTER.marker / 2;
+  const dot = at.map((p): Rect => ({ x0: p.x - r, x1: p.x + r, y0: p.y - r, y1: p.y + r }));
+  const boxOf = (i: number, side: Side): Rect => {
+    const p = at[i] as { x: number; y: number };
+    const w = cambria.width(String(i + 1), size, false) + 2 * SCATTER.pad;
+    const h = size * 1.17;
+    const x0 = side === 'r' ? p.x + r : side === 'l' ? p.x - r - w : p.x - w / 2;
+    const y0 = side === 't' ? p.y - r - h : side === 'b' ? p.y + r : p.y - h / 2;
+    return { x0, x1: x0 + w, y0, y1: y0 + h };
+  };
+  const all: readonly Side[] = ['r', 't', 'b', 'l'];
+  const within = (b: Rect): boolean => b.x0 >= area.x0 && b.x1 <= area.x1 && b.y0 >= area.y0 && b.y1 <= area.y1;
+  const open = at.map((_p, i) => all.filter((s) => {
+    const b = boxOf(i, s);
+    return within(b) && dot.every((d, j) => j === i || !meet(b, d));
+  }));
+  // The point with the fewest free sides chooses first; a choice that leaves another none is taken back.
+  const order = at.map((_p, i) => i).sort((a, b) => (open[a] as Side[]).length - (open[b] as Side[]).length || a - b);
+  const chosen = new Map<number, Side>();
+  let steps = 0;
+  const place = (k: number): boolean => {
+    if (k === order.length) return true;
+    const i = order[k] as number;
+    for (const s of open[i] as Side[]) {
+      if (++steps > 20000) return false;
+      const b = boxOf(i, s);
+      if ([...chosen].some(([j, t]) => meet(b, boxOf(j, t)))) continue;
+      chosen.set(i, s);
+      if (place(k + 1)) return true;
+      chosen.delete(i);
+    }
+    return false;
+  };
+  if (place(0)) return { sides: at.map((_p, i) => chosen.get(i) as Side), clashes: 0 };
+  // No arrangement leaves every number clear: each takes the side that touches the least.
+  chosen.clear();
+  let clashes = 0;
+  for (const i of order) {
+    const hits = (s: Side): number => { const b = boxOf(i, s); return (within(b) ? 0 : 100) + dot.filter((d, j) => j !== i && meet(b, d)).length + [...chosen].filter(([j, t]) => meet(b, boxOf(j, t))).length; };
+    const best = all.reduce((a, s) => (hits(s) < hits(a) ? s : a));
+    if (hits(best) > 0) clashes++;
+    chosen.set(i, best);
+  }
+  return { sides: at.map((_p, i) => chosen.get(i) as Side), clashes };
+}
+
+/** Places a native scatter of numbered points; the post-processor writes its axes and the names into its sheet. */
+export function addNativeScatter(slide: PptxSlide, spec: NativeScatterSpec): ScatterChart {
+  const { box, points } = spec;
+  if (points.length === 0) throw new RangeError(`${spec.objectName}: nothing to draw`);
+  if (points.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y))) throw new RangeError(`${spec.objectName}: a point holds a value that is no number`);
+  const size = spec.labelSize ?? typeSize('chartLabel');
+  const x = niceAxis(xmlSafe(spec.x), points.map((p) => p.x), false);
+  const y = niceAxis(xmlSafe(spec.y), points.map((p) => p.y), true);
+  // An upright title longer than three quarters of the chart breaks before its unit, on a line of its own, not where a reader happens to wrap it.
+  const cut = y.title.lastIndexOf(' (');
+  const twoLines = cut > 0 && cambria.width(y.title, size, false) > box.h * 0.75;
+  if (twoLines) y.lines = [y.title.slice(0, cut), y.title.slice(cut + 1)];
+  const L = { ...SCATTER, left: SCATTER.left + (twoLines ? 10 : 0) };
+  const w = box.w - L.left - L.right;
+  const h = box.h - L.top - L.bottom;
+  const at = points.map((p) => ({ x: ((p.x - x.min) / (x.max - x.min)) * w, y: (1 - (p.y - y.min) / (y.max - y.min)) * h }));
+  const { sides } = placeNumbers(at, size, { x0: 0, x1: w + L.right, y0: -L.top, y1: h });
+  slide.addChart(CHART.scatter, [{ name: x.title, values: points.map((p) => p.x) }, { name: y.title, values: points.map((p) => p.y) }], {
+    ...inchBox(box), chartColors: [paletteColour(0)], altText: xmlSafe(spec.altText), objectName: spec.objectName,
+  });
+  return {
+    kind: 'scatter', objectName: spec.objectName, font: FONT, sizePt: size, labelColour: colour('textBody'), gridColour: colour('grey85'), axisColour: colour('grey75'),
+    markerColour: paletteColour(0), markerPt: L.marker, x, y,
+    plot: { x: share4(L.left / box.w), y: share4(L.top / box.h), w: share4(w / box.w), h: share4(h / box.h) },
+    points: points.map((p, i) => ({ x: p.x, y: p.y, label: String(i + 1), name: `${i + 1}. ${xmlSafe(p.name)}`, position: sides[i] as Side })),
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

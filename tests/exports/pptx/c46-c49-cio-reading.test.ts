@@ -6,7 +6,7 @@
 //     is not printed; the analyst's edit prints in place of the engine's text;
 //   - the tables are real tables (a:tbl) with the screen's seven columns and the view-model's cells (a dash with its reason's
 //     code; the reasons once under the table); long tables continue on further slides "(n/N)", never in a smaller type;
-//   - the chart is native shapes (no picture part); every object inside the content area; the deck's text lint and the
+//   - the chart is one native chart with its workbook (CR-0048; no picture part); every object inside the content area; the deck's text lint and the
 //     advice guard pass; no rank or score anywhere;
 //   - a page whose only line is "Nothing to report" makes no slide; the four slides sit with their sections in the deck plan.
 // Synthetic books only.
@@ -33,7 +33,7 @@ const { cioStage2PageVM, s2DeckPage, STAGE2_IDS, S2_VISIBLE_COLUMNS } = await im
 const { cioEditOf } = await import('../../../app/src/views/cio-pages-vm.ts');
 const { C46_IDS, renderC46 } = await import('../../../app/src/exports/pptx/components/C-46-cio-reading.ts');
 const { cambria } = await import('../../../app/src/exports/pptx/measure.ts');
-const { typeSize } = await import('../../../app/src/exports/pptx/chrome.ts');
+const { FIT } = await import('../../../app/src/exports/pptx/fit.ts');
 const { lintText } = await import('../../../app/src/exports/pptx/text-lint.ts');
 const { ADVICE_WORDS } = await import('../../../app/src/observations/compose.ts');
 const { buildDeckManifest } = await import('../../../app/src/exports/pptx/deck-manifest.ts');
@@ -64,7 +64,7 @@ const bundle = b as Exclude<typeof b, null | undefined | { why: string }>;
 
 describe('C-46 to C-49 on sweep-1', () => {
   for (const pid of STAGE2_IDS) {
-    test(`${C46_IDS[pid]} ${pid}: the ticked text word for word, real tables of the screen's columns, chart as shapes, no picture`, async () => {
+    test(`${C46_IDS[pid]} ${pid}: the ticked text word for word, real tables of the screen's columns, a native chart, no picture`, async () => {
       const vm = cioStage2PageVM(bundle, pid, cioStateOf(store.get()));
       const page = s2DeckPage(vm, clean);
       if (!page) { assert.ok(vm.nothingOnly); return; }
@@ -85,10 +85,10 @@ describe('C-46 to C-49 on sweep-1', () => {
         assert.deepEqual(body, t.rows.map((r) => r.cells.slice(0, t.visible).map((c) => (c.code ? `[${c.code}]` : c.text))), `${t.id}: every row, in order`);
         if (t.notes.length > 0) assert.ok(inv.slides.some((s) => s.shapes.some((o) => o.name === `${id} ${t.id} reasons` && t.notes.every((x) => o.text.includes(x.text)))), 'the reasons once under the table');
       }
-      if (vm.charts.length > 0) assert.ok(inv.slides[0]!.shapes.some((o) => /chart (bar|point)$/.test(o.name)) && inv.slides[0]!.shapes.find((o) => o.name === 'chrome footnote')!.text.includes(vm.charts[0]!.source.split(' Data as on ')[0]!), 'CR-0041: the chart\'s source is in the footnote');
+      if (vm.charts.length > 0) assert.ok(inv.slides[0]!.charts.some((c) => c.name === `${id} chart` && c.embedding !== null) && inv.slides[0]!.shapes.find((o) => o.name === 'chrome footnote')!.text.includes(vm.charts[0]!.source.split(' Data as on ')[0]!), 'CR-0041: the chart\'s source is in the footnote');
       for (const s of inv.slides) {
         assertContentArea(s); assertLint(s); assert.doesNotMatch(s.xml, /<p:pic\b/);
-        for (const o of s.shapes.filter((x) => x.name === `${id} text`)) for (const r of o.runs) assert.ok(r.size === null || r.size === typeSize('body'));
+        for (const o of s.shapes.filter((x) => x.name === `${id} text`)) for (const r of o.runs) assert.ok(r.size === null || (r.size >= FIT.text.min && r.size <= 14));
         const all = [...s.shapes.filter((o) => o.hasText).map((o) => o.text), ...s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text))), s.notes];
         for (const x of all) { assert.doesNotMatch(x, ADVICE_WORDS, x.slice(0, 80)); assert.doesNotMatch(x, NO_RANK, x.slice(0, 80)); }
       }
