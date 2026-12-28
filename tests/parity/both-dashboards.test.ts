@@ -6,6 +6,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { classify, compareBook, ledger, same, type Difference } from './both-dashboards.ts';
+import { legendName, soldWhole } from './both-facts.ts';
 
 /** CR-0027: both pages measure the IPS rows on OD-13's basis (market value with the hybrid sleeves), so on family-a none of
  * them differs (before CR-0027 the current page's Equity read 49.11%, the new 75.08%). */
@@ -39,6 +40,17 @@ describe('W-184: the live page and the new dashboard on the same book', () => {
     assert.equal(classify(moved, ledger()), null);
     assert.ok(!same('6.41', '6.43') && !same('1.26%', '-1.26%') && !same('—', '0.00%') && !same('16 Jan 2023', '17 Jan 2023'));
     assert.ok(same('₹6.41 Cr', '6.41') && same('', '0.00') && same('16-Jan-23', '16 Jan 2023') && same('Rs 13 Cr', '₹ 12.5 Cr') && same('46.52', '46.52%p'));
+  });
+
+  test('the plan table of six columns and the ratings chart: what else moves there is a new difference', () => {
+    const at = (field: string, live: string, next: string, over: Partial<Difference> = {}): string | null => classify({ book: 'family-a', mode: 'RB', kind: next === '' ? 'only-live' : 'differs', file: 'deck', subject: 'rebalancing', key: 'one fund', field, live, new: next, ...over }, ledger());
+    assert.deepEqual([at('share', '25.00%', ''), at('actionables', 'Exit', 'Move to debt'), at('rationale', 'Holds 8.27%', '')], ['BD-45', 'BD-46', 'BD-47']);
+    // a share that differs, the share of a fund the money goes to, the workbook, an amount that is gone or another one, an action that is not a sale, no reason
+    for (const x of [at('share', '25.00%', '30.00%'), at('share', '25.00%', '', { key: 'one fund to another' }), at('share', '25.00%', '', { file: 'workbook' }), at('amount', '0.54', ''), at('amount', '0.54', '0.55'),
+      at('actionables', 'Retain', 'Move to debt'), at('actionables', 'Exit', '\u2014'), at('actionables', 'Exit', ''), at('share', '29.79', '', { subject: 'debt', key: 'sov' })]) assert.equal(x, null);
+    // sold whole: the amount is read once and still compared; sold in part: both amounts are
+    assert.deepEqual([soldWhole('\u20b90.54 Cr\nof \u20b90.54 Cr'), soldWhole('0.41\nof 1.64'), legendName('SOV 29.79%', 29.79), legendName('SOV 29.79%', 28)], ['\u20b90.54 Cr', '0.41\nof 1.64', 'SOV', 'SOV 29.79%']);
+    assert.ok(!same(soldWhole('\u20b90.54 Cr\nof \u20b90.54 Cr'), '0.55') && !same('0.41\nof 1.64', '0.41\nof 1.65'));
   });
 
   test('every entry names a decision or an open point of the report, and says nothing else of either page', () => {

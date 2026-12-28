@@ -6,13 +6,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ASSERTED_W115B, scanDeck } from '../helpers/deck-engine-text-scan.ts';
-import { ABSENT_W115B, families, familiesW115b, fullDeckOf, missingOf, notOnDeck, presentAll, PRESENT_W115B, sectorFaults } from '../helpers/w115a-families.ts';
+import { ABSENT_W115B, families, familiesW115b, fullDeckOf, missingOf, notOnDeck, presentAll, PRESENT_W115B } from '../helpers/w115a-families.ts';
 import { loadPptxGenJS } from '../helpers/pptxgenjs.ts';
 import { DECK_NOTE_FORMS, deckCardNoteForm, deckDataQuality, deckLeftOutReason, LINT_NOT_READY } from '../../app/src/exports/pptx/deck-reasons.ts';
 import { CATEGORY_INDEX_DEFAULT, PROXY_DEFAULT } from '../../app/src/observations/rules/div-08.ts';
 import { diagnosisWithheldLine, fundWeightsLine } from '../../app/src/observations/rules/div-03.ts';
 import { WORDING_AWAITING_OWNER } from '../../app/src/observations/compose.ts';
-import type { AppState } from '../../app/src/ui/store.ts';
 import { LT_DECK, LT_NOTES } from '../../app/src/views/lookthrough.ts';
 
 const wanted = new Set(Object.keys(PRESENT_W115B));
@@ -20,14 +19,12 @@ const fams = [...families().filter((f) => wanted.has(f.id)), ...familiesW115b()]
 
 for (const f of fams) {
   test(`${f.id}: no mark, owner reference or decision id on any slide or notes page; the deck forms printed`, async () => {
-    let state!: AppState;
-    const { bytes, names } = await fullDeckOf(f, (store) => { state = store.get(); });
+    const { bytes, names } = await fullDeckOf(f);
     const r = await scanDeck(bytes, names);
     assert.deepEqual(r.hits.map((h) => `${h.form} | ${h.part} | ${h.match} | ${h.text.slice(0, 200)}`), [], `${f.id}: asserted forms`);
     assert.deepEqual(notOnDeck(r.texts), [], `${f.id}: a line about what was not tested or not printed (CR-0041, D332)`);
     const all = r.texts.map((x) => x.text).join('\n');
     assert.deepEqual(missingOf(all, [...(f.id.startsWith('B0') ? [] : presentAll(f.id)), ...(PRESENT_W115B[f.id] ?? [])]), [], `${f.id}: required sentences the deck lacks`);
-    assert.deepEqual(sectorFaults(r.texts, state), [], `${f.id}: the sectors the Snapshot names (CR-0041, D334)`);
     for (const s of ABSENT_W115B) assert.ok(!all.includes(s), `${f.id}: "${s}" is not printed`);
     // amendments 4 and 6 put the company lead of B01 on C-15's speaker notes; CR-0038: those notes are empty and the lead is nowhere
     if (f.id === 'B01-hybrid-zero-lines') {

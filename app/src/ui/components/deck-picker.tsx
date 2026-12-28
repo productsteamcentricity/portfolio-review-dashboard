@@ -51,7 +51,7 @@ export function DeckPicker({ store, state, open = true }: { store: Store; state:
   const [message, setMessage] = useState<{ error: boolean; text: string; picks: unknown; scope: string; review: unknown } | null>(null);
   const inputs = deckInputsOf(state, open ? 'compute' : 'peek');
   const plan = useMemo(() => (inputs ? deckPlanOf(inputs) : null),
-    [inputs?.cio?.run ?? null, state.review, state.vm, state.performance, state.irr.vm, state.irr.returns, state.lookthrough.result, state.scopeKey, state.observations.mode, state.overlap, state.observations, state.ipsProfile, state.deckNames, state.lookthrough.error, state.market, state.cost, state.tax, state.irr.loaded, state.irr.stage, state.irr.error]); // W-176: taxOfDeck
+    [inputs?.cio?.run ?? null, state.review, state.vm, state.performance, state.irr.vm, state.irr.returns, state.lookthrough.result, state.scopeKey, state.observations.mode, state.overlap, state.observations, state.ipsProfile, state.deckNames, state.lookthrough.error, state.market, state.cost, state.tax, state.irr.loaded, state.irr.stage, state.irr.error, state.fundScores ?? null]); // W-176: taxOfDeck; CR-0052: fundScores
   if (!plan || !state.vm) return null;
   const gate = exportGateOf(state);
   const vm = deckPickerScreen(plan, { overview: state.vm, picks: state.deckPicks, gate });
@@ -60,7 +60,7 @@ export function DeckPicker({ store, state, open = true }: { store: Store; state:
     setMessage(null);
     const at = { picks: state.deckPicks, scope: state.scopeKey, review: state.review };
     store.exportFrameDeck(downloadOf(d))
-      .then((out) => setMessage(out.kind === 'deck' ? { error: false, text: `Saved ${out.result.fileName}.`, ...at } : { error: true, text: out.reason, ...at }))
+      .then((out) => setMessage(out.kind === 'deck' ? { error: false, text: [`Saved ${out.result.fileName}.`, ...(out.notices ?? [])].join(' '), ...at } : { error: true, text: out.reason, ...at }))
       .catch((err: unknown) => setMessage({ error: true, text: err instanceof Error ? err.message : String(err), ...at }));
   };
   const off = (d: DeckDownloadVM): boolean => !gate.canExport || state.busy !== null || d.emptyText !== null || vm.blocked !== null;

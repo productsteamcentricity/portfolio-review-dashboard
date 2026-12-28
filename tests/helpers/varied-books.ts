@@ -13,6 +13,7 @@ import { tidy } from '../../app/src/commentary/observations.ts';
 import { leadOf, refusal } from '../../app/src/commentary/say.ts';
 import type { ScreenerPort } from '../../app/src/ui/wiring.ts';
 import { claimFaults, commentaryOf, ctxOf, deckFigureFaults, limitFaults, namesOf, planFaults, repeatFaults, standingFaults } from './commentary-checks.ts';
+import { snapshotSlideFaults } from './snapshot-checks.ts';
 import { deckOfBook, storeOf, type BookDeck } from './deck-books-run.ts';
 import { liveRanksPack, packPort } from './ai-analyst.ts';
 import { nodeWiring } from './node-wiring.ts';
@@ -87,12 +88,12 @@ export function observationFaults(d: BookDeck): { bullets: number; bad: string[]
   const p = page1Faults(d.store), c = ctxOf(d), all = commentaryOf(d), names = namesOf(c);
   const own = all.filter((t) => t.at === 'C-44'), leads = own.map((t) => leadOf(t.text).lead);
   // a whole portfolio in equity is 100.00% of one thing and of another
-  // the proposed Snapshot sets the figures now beside the ones after the plan: said again on purpose
-  const twice = repeatFaults(all.filter((t) => t.at !== 'C-07:post'), names.all).filter((t) => /\bC-44\b/.test(t) && !t.startsWith('100.0'));
+  // the Review Snapshot is the page of the whole review: it gives the findings' figures again on purpose (CR-0050)
+  const twice = repeatFaults(all.filter((t) => t.at !== 'C-07'), names.all).filter((t) => /\bC-44\b/.test(t) && !t.startsWith('100.0'));
   return {
     bullets: own.length,
     bad: [
-      ...p.bad, ...deckFigureFaults(d, c).bad, ...own.flatMap((t) => limitFaults(t.text, c)), ...claimFaults(own, c), ...standingFaults(all, c), ...planFaults(d),
+      ...p.bad, ...deckFigureFaults(d, c).bad, ...snapshotSlideFaults(d, undefined, c), ...own.flatMap((t) => limitFaults(t.text, c)), ...claimFaults(own, c), ...standingFaults(all, c), ...planFaults(d),
       ...leads.filter((l, i) => l === '' || leads.indexOf(l) !== i).map((l) => `opens twice, or with no finding: "${l}"`),
       ...twice.filter((t) => !/\bC-4[68]\b/.test(t)),
     ],

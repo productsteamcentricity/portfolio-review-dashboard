@@ -46,7 +46,8 @@ export function CioEvidence({ ev, n }: { ev: CioEvidenceVM; n: string }) {
   );
 }
 
-export function CioItem({ item, n, numbered, fns, shown, evidence = true }: { item: CioItemLike; n: string; numbered: boolean; fns: CioFns; shown: boolean;
+export function CioItem({ item, n, numbered, fns, shown, evidence = true, tick = true }: { item: CioItemLike; n: string; numbered: boolean; fns: CioFns; shown: boolean;
+  /** CR-0052: false on a page that no deck prints (no "In the deck") */ tick?: boolean;
   /** W-232: false where the page data carries no evidence for the line (no "Show evidence") */ evidence?: boolean }) {
   // the evidence is built and drawn only while "Show evidence" is open (its tables are the costly part of the page)
   return (
@@ -65,10 +66,12 @@ export function CioItem({ item, n, numbered, fns, shown, evidence = true }: { it
         )
         : null}
       <div class="cio-controls">
-        <label class="cio-tick">
-          <input type="checkbox" id={`cio-tick-${n}`} checked={item.inDeck} onChange={(e) => fns.onTick(item, (e.currentTarget as HTMLInputElement).checked)} />
-          {' In the deck'}
-        </label>
+        {tick ? (
+          <label class="cio-tick">
+            <input type="checkbox" id={`cio-tick-${n}`} checked={item.inDeck} onChange={(e) => fns.onTick(item, (e.currentTarget as HTMLInputElement).checked)} />
+            {' In the deck'}
+          </label>
+        ) : null}
         {evidence ? (
           <details class="cio-more" id={`cio-show-${n}`} open={shown} onToggle={(e) => fns.onEvidence(item, (e.currentTarget as HTMLDetailsElement).open)}>
             <summary>Show evidence</summary>

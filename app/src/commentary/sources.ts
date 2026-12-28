@@ -15,7 +15,7 @@ export type Source =
 const printed = (...slides: string[]): Source => ({ kind: 'printed', slides });
 const derived = (how: string, ...slides: string[]): Source => ({ kind: 'derived', how, slides });
 
-const HOLDINGS = 'C-21', QUALITY = 'C-46', EQUITY = 'C-15:current', DEBT = 'C-16:current', OVERLAP = 'C-17:current', PERFORMANCE = 'C-22', COST = 'C-25';
+const HOLDINGS = 'C-21', EQUITY = 'C-15:current', DEBT = 'C-16:current', OVERLAP = 'C-17:current', PERFORMANCE = 'C-22', COST = 'C-25';
 
 export const SOURCES = {
   name: { kind: 'plain' }, limit: { kind: 'plain' }, count: { kind: 'plain' },
@@ -44,10 +44,28 @@ export const SOURCES = {
   'company in shares': derived('the company\'s shares, added over the clients', HOLDINGS),
   'direct shares': derived('the shares held directly that the funds also hold', HOLDINGS),
   'fund return': printed(HOLDINGS),
+  // CR-0051: the figures of the combined insights
+  // no slide but the Review Snapshot prints the portfolio's own XIRR, so the text names its basis and points nowhere
+  'portfolio return': derived('the portfolio\'s XIRR, and that of the same cash flows in its benchmarks, from the transactions file'), 'portfolio excess': derived('the portfolio\'s XIRR less its benchmarks\', both as printed'),
+  'pooled return': derived('the XIRR of the pooled transactions of the funds named, and of the same flows in their benchmarks', HOLDINGS), 'pooled excess': derived('the one less the other, both as printed', HOLDINGS),
+  'cost of the active funds': derived('their expense ratios at the plan held, weighted by value', COST),
+  'part of the category behind': derived('the funds behind on two periods or more, over the category', PERFORMANCE), 'funds of the category behind': derived('those funds, counted', PERFORMANCE),
+  'line share after the plan': derived('the value of the scheme or holding after the plan, over the portfolio after it', 'C-27'),
+  'positions the plan exits': derived('those of which nothing is left after the plan, counted', 'C-27'),
+  'active equity funds': derived('the equity funds that are neither index funds nor ETFs, counted'), 'funds for each company': derived('the stock positions over the unique companies, whole', EQUITY),
+  'funds of the category': derived('the active equity funds of the category, counted', 'C-18'), 'fund risk': derived('the fund\'s and its category\'s three-year alpha, from the MF Analysis', 'C-19'),
+  'large caps in a fund': derived('the large-cap share of the fund\'s own equity, from its look-through', EQUITY), 'large cap funds': derived('the equity funds of the Large Cap category, counted', 'C-18'),
+  'overlap of two funds': derived('the common weight of the two funds, from the overlap matrix', OVERLAP), 'costly funds of the house': derived('the house\'s funds among the five of the largest value times expense ratio', COST),
+  'small caps': printed(EQUITY), 'small cap funds': derived('the small-cap equity funds, counted'), 'young small cap funds': derived('those without risk ratios because of their age, counted'),
+  'debt yield': printed(DEBT), 'debt duration': printed(DEBT), 'direct debt': printed('C-08'),
+  'largest contributors': derived('allocation multiplied by XIRR, holding by holding, the three largest over all', 'C-24', HOLDINGS),
+  'holdings behind since purchase': derived('the active fund holdings of a year or more whose XIRR is below their benchmark\'s', HOLDINGS), 'funds behind on both': derived('those among them that also trail over market periods, counted', PERFORMANCE),
+  'money the plan moves': printed('C-27'), 'funds under the plan': derived('the mutual funds held now and after the plan, each scheme once', 'C-27'),
+  'mix after the plan': derived('the equity and the debt class over the portfolio after the plan', 'C-27'),
   'laggards share': derived('the funds named as behind, over the portfolio'),
   'gap to benchmark': derived('the fund\'s return and its benchmark\'s, both as printed, one less the other', PERFORMANCE),
-  'funds ahead': derived('the funds ahead of their peers, over the equity funds', QUALITY, 'C-19'),
-  'funds behind': derived('the funds behind their peers, added', QUALITY, 'C-19'),
+  'funds ahead': derived('the funds ahead of their peers, over the equity funds', 'C-19'),
+  'funds behind': derived('the funds behind their peers, added', 'C-19'),
   'funds behind their benchmarks': derived('the funds that print behind on two periods or more, added', PERFORMANCE),
   'funds compared': derived('the active funds with a benchmark, added', PERFORMANCE),
   'high grade': derived('the high-grade ratings over the credit', DEBT),

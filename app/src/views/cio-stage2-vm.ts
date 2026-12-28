@@ -32,6 +32,8 @@ import { tablesWithoutProfile } from './no-profile-tables.ts';
 import { formatIndian } from './format.ts';
 
 export const STAGE2_IDS: readonly Stage2PageId[] = ['quality', 'cost', 'debt', 'alternates'];
+/** CR-0052: the pages no deck prints: no tick on the screen, "No" in the workbook. Fund Quality and Risk, on the owner's decision of 28 Dec 2026. */
+export const S2_NO_SLIDE: readonly Stage2PageId[] = ['quality'];
 /** The block's heading on screen ("CIO reading: <page title>"). */
 export const S2_BLOCK_WORD = 'CIO reading';
 /** The most columns a table shows before "More columns" (the ticket: readable at 1366 px). */

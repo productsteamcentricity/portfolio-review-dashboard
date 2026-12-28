@@ -89,14 +89,14 @@ async function load(book: readonly unknown[]) {
   const ltArg = (lt && 'result' in lt ? lt : { result: null, error: 'no look-through' }) as never;
   const comp = (key: string) => compositionFor(ltArg, key, 'RO', '2026-09-30', { performance: perf, holdings: review.holdings } as never).composition;
   const quants = (hs: Holding[], key: string) => portfolioQuants(hs, perf, { scope: key as never, risk: null, perfCoversMore: true });
-  /** CR-0041: the Review Snapshot has facts only; a test that found nothing has no line on any slide. */
+  /** CR-0041: a test that found nothing has no line on any slide. */
   const fundQualityLines = async (): Promise<string[]> => {
     tickEverySlide(store); // CR-0035: every slide, the analyst toggles too
     await store.exportFrameDeck({ kind: 'full' });
     const d = saved.find((s: { kind: string }) => s.kind === 'pptx')!;
     const inv = await slideInventory(d.bytes, loadPptxGenJS().JSZip as never);
     const texts = inv.slides.flatMap((s) => s.shapes.filter((x) => x.kind !== 'table').map((x) => x.text.replace(/\s+/g, ' ')));
-    assert.ok(texts.some((t) => t.startsWith('Value and gain. ')), 'the Review Snapshot is drawn');
+    assert.ok(inv.slides.some((s) => s.shapes.some((x) => x.name === 'C-07 view')), 'the Review Snapshot is drawn');
     return texts.filter((t) => t.includes('Fund quality: ') || t.includes('total is not known'));
   };
   return { review, perf, scopes, comp, quants, fundQualityLines };

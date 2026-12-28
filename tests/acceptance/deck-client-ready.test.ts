@@ -5,7 +5,9 @@
 //
 // A check is never weakened for today's deck. What fails today is in EXPECTED_GAPS, one line per slide type and check, with the
 // batch of the programme that closes it and the number of places that fail over the eight decks; the test compares list and
-// numbers exactly, so a gap that is closed must leave the list and a new one, of a listed kind too, fails. OBJECT_CEILING is today's largest count per slide type and is exact too: it can only be lowered.
+// numbers exactly, so a gap that is closed must leave the list and a new one, of a listed kind too, fails. OBJECT_CEILING is today's largest count per slide type and is exact too: a ceiling
+// is only lowered, except when a change request redesigns a slide and the Moderator records the new true count (D405; first use: C-47, CR-0055, 13:
+// the line, the tiles, the native chart, the table, the meaning and the footnote on one slide).
 
 import { fundName } from '../../app/src/insights/language/format.ts';
 import { describe, test } from 'node:test';
@@ -15,6 +17,8 @@ import { deckOfBook, rebalancingDeck, type BookDeck } from '../helpers/deck-book
 import { checkSlide, footnoteLines, objectCount, type CheckId, type Finding } from '../helpers/deck-checks.ts';
 import { loadPptxGenJS } from '../helpers/pptxgenjs.ts';
 import type { Slide } from '../helpers/slide-inventory.ts';
+import { chartFaults, legendOf } from '../helpers/credit-chart.ts';
+import { creditColour } from '../../app/src/views/credit-colours.ts';
 
 /** The batches of the programme (CR-0035): B3 cover, dividers, market slides, closing; B4 allocation and analytics slides; B5 tables,
  * holdings, performance; B6 commentary; B7 rebalancing and acceptance. */
@@ -34,12 +38,15 @@ const NOT_EXERCISED: readonly string[] = [
   'C-38', 'C-39', 'C-41', 'C-42', 'C-43', 'C-50', 'C-51', 'C-52', 'C-53',
 ];
 
-/** The most objects a slide of the type has, the layout's own (title band, rule, foot band, logo) among them. */
+// CR-0050: C-07 is the owner's designed slide: four cards and six rows, each with its bar, figure and tag, and six measures at the foot,
+// every one a native shape with its own text; one table could not hold the cards beside the rows.
+/** The most objects a slide of the type has, the layout's own (title band, rule, foot band, logo) among them.
+ * C-47 went from 11 to 13 with CR-0055, on purpose: the slide was drawn again as one page (the record names its thirteen objects). */
 const OBJECT_CEILING: Readonly<Record<string, number>> = {
-  'C-01': 7, 'C-03': 7, 'C-04': 20, 'C-05': 7, 'C-06': 5, 'C-07': 7, 'C-08': 14, 'C-09': 9,
-  'C-10': 9, 'C-11': 9, 'C-12': 7, 'C-13': 17, 'C-14': 17, 'C-15': 15, 'C-16': 11, 'C-17': 9, 'C-18': 10,
+  'C-01': 7, 'C-03': 7, 'C-04': 20, 'C-05': 7, 'C-06': 5, 'C-07': 56, 'C-08': 14, 'C-09': 9,
+  'C-10': 9, 'C-11': 9, 'C-12': 7, 'C-13': 17, 'C-14': 17, 'C-15': 15, 'C-16': 14, 'C-17': 9, 'C-18': 10,
   'C-19': 7, 'C-20': 8, 'C-21': 7, 'C-22': 9, 'C-23': 7, 'C-24': 8, 'C-25': 8, 'C-26': 9, 'C-27': 6,
-  'C-28': 6, 'C-29': 8, 'C-40': 10, 'C-44': 7, 'C-45': 8, 'C-46': 12, 'C-47': 11, 'C-48': 12, 'C-49': 9,
+  'C-28': 6, 'C-29': 8, 'C-40': 10, 'C-44': 7, 'C-45': 8, 'C-47': 13, 'C-48': 12, 'C-49': 9, 'C-54': 13, 'C-55': 9,
 };
 
 const component = (id: string): string => id.split(':')[0]!;
@@ -80,13 +87,13 @@ describe('the default deck: the owner\'s slides in his order, one divider per se
     const [small, large, family, plan] = await DECKS();
     // CR-0036: the overlap of a large family takes two pages fewer (hybrid funds, PMS and AIF open unticked), the plan's fund table one
     // no C-47 here since CR-0037: its one line was tested on a profile nobody had chosen
-    assert.equal(outline(small!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-11, C-24, C-19, C-44, C-03:holdings-performance, C-21, C-15:current, C-16:current, C-17:current, C-03:annexure, C-22, C-05, C-06');
-    assert.equal(outline(large!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45, C-24, C-19, C-44, C-03:holdings-performance, C-21 x5, C-15:current, C-16:current, C-17:current, C-03:annexure, C-22 x5, C-05, C-06');
-    assert.equal(outline(family!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45, C-24, C-19, C-44, C-03:holdings-performance, C-21 x3, C-15:current, C-16:current, C-17:current, C-03:annexure, C-22 x2, C-05, C-06');
-    // C-46 to C-49 are in none of them since CR-0047: the analyst ticks them
-    // C-07:post, the Review Snapshot (Proposed), since CR-0047
+    assert.equal(outline(small!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-11, C-24, C-19, C-44, C-03:holdings-performance, C-21, C-15:current, C-16:current, C-17:current, C-54, C-03:annexure, C-22, C-05, C-06');
+    assert.equal(outline(large!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45, C-24, C-19, C-44 x2, C-03:holdings-performance, C-21 x5, C-15:current, C-16:current, C-17:current, C-54 x2, C-03:annexure, C-22 x5, C-05, C-06');
+    assert.equal(outline(family!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45, C-24, C-19, C-44 x2, C-03:holdings-performance, C-21 x3, C-15:current, C-16:current, C-17:current, C-54, C-03:annexure, C-22 x2, C-05, C-06');
+    // C-47 to C-49 are in none of them since CR-0047: the analyst ticks them; C-46 is in no deck since CR-0052
+    // the Review Snapshot (Proposed) of CR-0047 is folded into C-07 (CR-0050)
     // C-13 and C-14 are in this one because the rebalancing tests' family ticks the earlier cards in section 3
-    assert.equal(outline(plan!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-07:post, C-08, C-18, C-10, C-11, C-45, C-24, C-19, C-44, C-13 x2, C-14, C-03:holdings-performance, C-21 x2, C-15:current, C-16:current, C-17:current, C-03:rebalancing, C-27, C-15:post, C-16:post, C-17:post, C-03:annexure, C-22 x3, C-23, C-05, C-06');
+    assert.equal(outline(plan!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45, C-24, C-19, C-44 x2, C-13 x2, C-14, C-03:holdings-performance, C-21 x2, C-15:current, C-16:current, C-17:current, C-03:rebalancing, C-54:pre, C-27, C-54:post, C-55, C-15:post, C-16:post, C-17:post, C-03:annexure, C-22 x3, C-23, C-05, C-06');
   });
 
   test('the dividers\' titles, in order', async () => {
@@ -143,6 +150,29 @@ describe('the client-ready checks', () => {
 
 describe('one basis for a figure said on two slides (review V-230)', () => {
   const wordsOf = (s: Slide): string => [...s.shapes.map((x) => x.text), ...s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text))), ...s.charts.flatMap((c) => c.categories)].join('\n');
+  test('CR-0054: the credit ratings on every debt slide of every deck: each category in its own colour, the legend a line to each with its share; the proposed slide as the one of today', async () => {
+    const seen = { rings: 0, proposed: 0, cio: 0, apart: 0 };
+    const colours = new Map<string, Set<string>>();
+    for (const d of await DECKS()) d.inv.slides.forEach((s, i) => {
+      if (component(d.ofSlide[i]!) === 'C-48') for (const c of s.charts.filter((x) => x.categories.includes('AAA/A1+'))) { seen.cio++; c.categories.forEach((k, n) => assert.equal(c.pointColours[n], creditColour(k)?.slice(1), `${d.book.id} C-48 ${k}`)); }
+      if (component(d.ofSlide[i]!) !== 'C-16') return;
+      const c = s.charts.find((x) => x.name.startsWith('C-16 ratings chart'))!;
+      const at = `${d.book.id} ${d.ofSlide[i]}`;
+      assert.equal(c.type, 'doughnutChart', at);
+      assert.deepEqual(chartFaults(c), [], at);
+      legendOf(c).forEach((l, k) => colours.set(l.name, (colours.get(l.name) ?? new Set()).add(c.pointColours[k]!)));
+      seen.rings++;
+      assert.ok(Math.abs(legendOf(c).reduce((n, l) => n + Number(l.share.slice(0, -1)), 0) - 100) <= 0.0201, at);
+      // one basis on the slide, or each heading names its own
+      const bonds = /bonds? held directly/.test(wordsOf(s));
+      if (bonds) seen.apart++;
+      assert.deepEqual([wordsOf(s).includes('direct bonds left out'), /Issuers, direct bonds included/.test(wordsOf(s))], [bonds, bonds], at);
+      if (d.ofSlide[i] === 'C-16:post') { seen.proposed++; assert.equal(s.charts.length, d.inv.slides[d.ofSlide.indexOf('C-16:current')]!.charts.length, at); }
+    });
+    assert.ok(seen.rings >= 10 && seen.proposed >= 2 && seen.cio >= 1 && seen.apart >= 1, JSON.stringify(seen));
+    for (const [name, x] of colours) assert.equal(x.size, 1, name);
+  });
+
   test('the overlap, the market-cap mix and the shares name what they are of; no slide points to what another does not show', async () => {
     const seen = { overlap: 0, left: 0, mix: 0, basis: 0, cut: 0, hybrid: 0 };
     for (const d of await DECKS()) d.inv.slides.forEach((s, i) => {

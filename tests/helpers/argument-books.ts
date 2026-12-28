@@ -1,0 +1,59 @@
+// CR-0051: the synthetic books of the argument of the Portfolio Observations: a growth portfolio of many active funds with a transactions
+// file, so that the lead can compare the portfolio's XIRR with its benchmarks'. Every client, folio, amount, date and return is invented;
+// the scheme names are public names of the committed reference data, so that the look-through and the overlap join.
+
+import type { BookRow } from '../fixtures/make-books.ts';
+import type { DeckBook } from '../fixtures/deck-books.ts';
+import { BENCH_HEADER, FUND_HEADER, fundRow } from '../fixtures/make-irr-files.ts';
+import { dayToExcelSerial, ymdToDay } from '../../app/src/engine/dates.ts';
+import type { Store } from '../../app/src/ui/store.ts';
+import { xlsxOf } from './two-families.ts';
+
+const LAKH = 100_000, CLOSE = ymdToDay(2026, 9, 30)!;
+const years = (r: BookRow): number => (CLOSE - ymdToDay(...(r.purchase as [number, number, number]))!) / 365;
+/** A holding whose value follows from its purchase and its XIRR, so that the transactions give the return the base file has. */
+function line(n: number, name: string, amc: string, cat: string, lakh: number, xirr: number, bmxirr: number, over: Partial<BookRow> = {}): BookRow {
+  const purchase: [number, number, number] = [2022 + (n % 3), 1 + (n % 12), 10], days = CLOSE - ymdToDay(...purchase)!;
+  return { client: n % 4 === 0 ? 'Sample Member Two' : 'Sample Member One', name, cat, asset: 'Equity', folio: `ARG-${n}`, amc, product: 'Mutual Funds', dist: 'Centricity', units: 800 + n * 37,
+    invested: Math.round(lakh * LAKH), mv: Math.round(lakh * LAKH * (1 + xirr / 100) ** (days / 365)), xirr, bmxirr, days, purchase, ...over };
+}
+const F = (s: string): string => `${s} Fund-Reg(G)`;
+
+/** Seventeen equity funds, fifteen of them active, and four hybrid funds; no debt held directly. */
+export function growthBook(): DeckBook {
+  const rows: Array<[string, string, string, number, number, number]> = [
+    ['Axis Large Cap', 'Axis', 'Large Cap Fund', 61.3, 9.1, 11.2], ['SBI Large Cap', 'SBI', 'Large Cap Fund', 38.7, 11.9, 11.1], ['Mirae Asset Large Cap', 'Mirae Asset', 'Large Cap Fund', 33.9, 10.6, 11.4],
+    ['Axis Focused', 'Axis', 'Focused Fund', 26.3, 7.4, 12.1], ['SBI Focused', 'SBI', 'Focused Fund', 23.7, 13.8, 12.0], ['Axis Flexi Cap', 'Axis', 'Flexi Cap Fund', 57.9, 9.8, 12.2], ['SBI Flexicap', 'SBI', 'Flexi Cap Fund', 31.7, 11.3, 12.37],
+    ['Axis Value', 'Axis', 'Value Fund', 17.6, 14.9, 12.8], ['Axis Large & Mid Cap', 'Axis', 'Large & Mid Cap Fund', 21.3, 13.9, 13.17],
+    ['HDFC Mid Cap', 'HDFC', 'Mid Cap Fund', 43.1, 18.7, 15.2], ['Kotak Mid Cap', 'Kotak Mahindra', 'Mid Cap Fund', 29.3, 16.1, 15.47], ['Axis Small Cap', 'Axis', 'Small Cap Fund', 71.9, 13.67, 15.97], ['SBI Small Cap', 'SBI', 'Small Cap Fund', 77.3, 11.8, 15.6],
+    ['HDFC Small Cap', 'HDFC', 'Small Cap Fund', 48.7, 16.9, 15.8], ['Mirae Asset Small Cap', 'Mirae Asset', 'Small Cap Fund', 17.3, 6.2, 9.4],
+  ];
+  const book = rows.map(([s, amc, cat, lakh, x, b], i) => line(i + 1, F(s), amc, cat, lakh, x, b));
+  book.push(line(16, 'Axis Nifty 50 Index Fund-Reg(G)', 'Axis', 'Index Funds', 11.7, 10.8, 11.0), line(17, 'Axis Nifty500 Value 50 Index Fund-Reg(G)', 'Axis', 'Index Funds', 8.3, 9.9, 10.2));
+  const hybrid = { asset: 'Hybrid' };
+  book.push(line(18, 'Axis Balanced Advantage Fund-Reg(G)', 'Axis', 'Balanced Advantage Fund', 63.7, 12.4, 9.8, hybrid), line(19, 'Kotak Multi Asset Allocation Fund-Reg(G)', 'Kotak Mahindra', 'Multi Asset Allocation Fund', 56.3, 15.17, 11.6, hybrid),
+    line(20, 'SBI Balanced Hybrid Fund-Reg(G)', 'SBI', 'Balanced Hybrid Fund', 33.1, 9.7, 9.3, hybrid), line(21, 'HDFC Balanced Advantage Fund-Reg(G)', 'HDFC', 'Balanced Advantage Fund', 18.9, 11.2, 9.8, hybrid));
+  return { id: 'growth' as never, title: 'a growth portfolio of many active funds', holdings: book.length, members: 2, distributors: 1, book };
+}
+
+/** The transactions file of a book: each holding bought once and valued on the as-on date, and the same money in its benchmark, whose yearly
+ * return is the base file's own less `ahead` percent. */
+export function transactionsOf(b: DeckBook, ahead: number): Uint8Array {
+  const day = (r: BookRow): number => dayToExcelSerial(ymdToDay(...(r.purchase as [number, number, number]))!), end = dayToExcelSerial(CLOSE);
+  return xlsxOf(['SI Xirr', 'SI Bmxirr'], {
+    'SI Xirr': [FUND_HEADER, ...b.book.flatMap((r) => [fundRow(r.client, r.name, r.folio, r.asset, day(r), 'Purchase', null, 50, -r.invested!, r.dist), fundRow(r.client, r.name, r.folio, r.asset, end, null, 'Closing', null, r.mv!, r.dist)])],
+    'SI Bmxirr': [BENCH_HEADER, ...b.book.flatMap((r) => [[r.client, r.name, r.asset, 'Mutual Funds', day(r), 'Sample Index', -r.invested!],
+      [r.client, r.name, r.asset, 'Mutual Funds', end, 'Sample Index', Math.round(r.invested! * (1 + (r.bmxirr! - ahead) / 100) ** years(r))]])],
+  }, true);
+}
+/** Loads and accepts the transactions of a book, as an analyst does. */
+export const withTransactions = (b: DeckBook, ahead: number) => (store: Store): void => {
+  store.dispatch({ type: 'irr-picked', fileName: 'sample-irr.xlsx', bytes: transactionsOf(b, ahead) });
+  store.dispatch({ type: 'irr-accept' });
+  if (store.get().irr.vm === null) throw new Error('the transactions file was not accepted');
+};
+/** A few equity funds beside the four hybrid funds of the growth portfolio: its debt is inside them. */
+export function hybridBook(): DeckBook {
+  const book = growthBook().book.filter((r, i) => r.asset === 'Hybrid' || [0, 4, 9].includes(i));
+  return { id: 'hybrid' as never, title: 'a portfolio whose debt is inside hybrid funds', holdings: book.length, members: 2, distributors: 1, book };
+}

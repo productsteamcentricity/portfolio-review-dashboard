@@ -9,6 +9,7 @@
 //
 // A figure the reader does not find is no finding: the test counts how many places of each kind were compared.
 
+import { unconnected } from '../../app/src/commentary/argument.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
 import { fundName } from '../../app/src/insights/language/format.ts';
 import type { Shape, Slide, SlideInventory, Table } from '../helpers/slide-inventory.ts';
@@ -36,6 +37,24 @@ function textHeight(text: string, size: number, bold: boolean, width: number): n
 }
 const sizeOf = (runs: Shape['runs']): number => Math.max(0, ...runs.map((r) => r.size ?? 0));
 
+/** The height of a cell's text, each line at its own type (a card has a figure at 13.5 pt over two lines at 7.5); runs that do not make up the text: all at the largest. */
+function cellTextHeight(c: Table['rows'][number]['cells'][number], width: number): number {
+  const flat = (t: string): string => t.replace(/\n/g, '');
+  const bold = c.runs.every((x) => x.bold);
+  if (c.runs.map((r) => flat(r.text)).join('') !== flat(c.text)) return textHeight(c.text, sizeOf(c.runs), bold, width);
+  let i = 0, left = flat(c.runs[0]!.text).length;
+  return c.text.split('\n').reduce((sum, line) => {
+    const own: Shape['runs'] = [];
+    for (let n = line.length; n > 0;) {
+      while (left === 0) left = flat(c.runs[++i]!.text).length;
+      own.push(c.runs[i]!);
+      const take = Math.min(n, left);
+      n -= take; left -= take;
+    }
+    return sum + textHeight(line, sizeOf(own.length > 0 ? own : c.runs), bold, width);
+  }, 0);
+}
+
 /** The height PowerPoint gives a table: a row grows to its tallest cell. A cell without text beside a merged one counts nothing. */
 export function tableHeight(t: Table): number {
   return t.rows.reduce((sum, r) => {
@@ -46,7 +65,7 @@ export function tableHeight(t: Table): number {
       const spans = r.cells.slice(i + 1).findIndex((x) => x.text !== ''); // a merged heading runs on over the empty cells beside it
       const over = spans < 0 ? r.cells.length - i : spans + 1;
       const width = t.colW.slice(i, i + over).reduce((a, b) => a + b, 0) - c.margins[1] - c.margins[3];
-      need = Math.max(need, textHeight(c.text, size, c.runs.every((x) => x.bold), width) + c.margins[0] + c.margins[2] - PLAY);
+      need = Math.max(need, cellTextHeight(c, width) + c.margins[0] + c.margins[2] - PLAY);
     });
     return sum + need;
   }, 0);
@@ -77,7 +96,14 @@ function linesOf(runs: ReadonlyArray<{ text: string; bold: boolean }>, size: num
  * PowerPoint's own wrap can differ by a line; that is about 4% of the content area.
  */
 export function textEnd(s: Slide, x: Shape): number {
-  const [l, t, r, b] = x.insets ?? [7.2, 3.6, 7.2, 3.6];
+  const [, t, , b] = x.insets ?? [7.2, 3.6, 7.2, 3.6], need = needOf(s, x);
+  if (x.anchor === 'b') return x.y + x.h - b;
+  if (x.anchor === 'ctr') return x.y + x.h / 2 + need / 2;
+  return x.y + t + need;
+}
+/** The height of the text of a box, each paragraph at its own largest size, without the box's insets. */
+function needOf(s: Slide, x: Shape): number {
+  const [l, , r] = x.insets ?? [7.2, 3.6, 7.2, 3.6];
   const sp = [...s.xml.matchAll(/<p:sp>.*?<\/p:sp>/gs)].map((m) => m[0]).find((m) => m.includes(` id="${x.id}" name="${x.name}"`));
   let need = 0;
   if (sp) {
@@ -91,9 +117,7 @@ export function textEnd(s: Slide, x: Shape): number {
       after = space('Aft');
     });
   } else need = textHeight(x.text, sizeOf(x.runs), x.runs.every((y) => y.bold), x.w - l - r);
-  if (x.anchor === 'b') return x.y + x.h - b;
-  if (x.anchor === 'ctr') return x.y + x.h / 2 + need / 2;
-  return x.y + t + need;
+  return need;
 }
 
 const inside = (a: Shape, b: Shape): boolean => a.x >= b.x - 1 && a.y >= b.y - 1 && a.x + a.w <= b.x + b.w + 1 && a.y + a.h <= b.y + b.h + 1;
@@ -118,7 +142,8 @@ export function layoutFindings(s: Slide, id: string): Place[] {
   for (const x of mine) {
     if (x.kind !== 'shape' || x.text.trim() === '' || /title$/.test(x.name)) continue;
     const [l, t, r, b] = x.insets ?? [7.2, 3.6, 7.2, 3.6];
-    const need = textHeight(x.text, sizeOf(x.runs), x.runs.every((y) => y.bold), x.w - l - r) + t + b;
+    // CR-0050: a box whose paragraphs have sizes of their own (a figure over its sentence) needs the sum of them, not all at the largest
+    const need = (new Set(x.runs.map((y) => y.size)).size > 1 ? needOf(s, x) : textHeight(x.text, sizeOf(x.runs), x.runs.every((y) => y.bold), x.w - l - r)) + t + b;
     if (need > x.h + sizeOf(x.runs) * 0.6) add('tall', `${x.name}: needs ${need.toFixed(0)} pt of ${x.h.toFixed(0)}`);
   }
   for (const x of boxes) if (x.kind !== 'shape' && x.y + x.h > AREA.bottom + PLAY) add('area', `${x.name} ends at ${((x.y + x.h) / 72).toFixed(2)} in`);
@@ -133,7 +158,7 @@ export function layoutFindings(s: Slide, id: string): Place[] {
   }
   for (const t of s.tables.filter((x) => /kpi strip/.test(x.name))) for (const c of t.rows[0]!.cells) if (/^(?:NA|-|\u2014|\u2013)?\n/.test(c.text)) add('card', c.text.replace(/\n/g, ' '));
   for (const x of mine) if (/ kpi .*value$| tile .*value$/.test(x.name) && /^(?:NA|-|\u2014|\u2013)$/.test(x.text.trim())) add('card', x.name);
-  if (comp === 'C-07') for (const x of mine) if (x.text.trim() === '\u2014') add('card', x.name);
+  if (comp === 'C-07') for (const x of mine) if (/ (?:card|row|measure) /.test(x.name) && x.kind === 'shape' && !/ (?:bar|rule)$/.test(x.name) && !/\S\n\S/.test(x.text)) add('card', x.name);
   const paras = [...mine.map((x) => ({ at: x.name, text: x.text, runs: x.runs })), ...s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => ({ at: t.name, text: c.text, runs: c.runs }))))];
   for (const p of paras) for (let i = 1; i < p.runs.length; i++) {
     const [a, b] = [p.runs[i - 1]!, p.runs[i]!];
@@ -276,7 +301,13 @@ export function deckFacts(d: Deck): Fact[] {
     if (which === 'laggards' && /%$/.test(first)) put('furthest behind its benchmark', first.replace(/^\D+/, ''), 'C-24', '%');
   }
   value('C-25', /C-25 table/, /^Instrument$/, /^CMV/, /^Weight$/, totals);
-  value('C-46', /quality\.funds table/, /^Fund$/, /^Value/, /^Share of portfolio/, totals);
+  // CR-0052: the classes and the total of the weighted analytics, now
+  const c54 = wholeTable(d, d.ofSlide.includes('C-54') ? 'C-54' : 'C-54:pre', /categories table/);
+  if (c54) for (const r of c54.rows.slice(1).filter((x) => x.cells[0]!.runs.some((y) => y.bold))) {
+    const total = r.cells[0]!.text === 'Total portfolio', u = unitOf(text(c54, 0, 2));
+    put(total ? 'portfolio value' : `value of ${r.cells[0]!.text}`, r.cells[2]!.text, 'C-54', u);
+    if (!total) put(`share of ${r.cells[0]!.text}`, r.cells[3]!.text, 'C-54', '%');
+  }
   value('C-47', /cost\.lines table/, /^Holding$/, /^Value/, null, totals);
   value('C-49', /alternates\.lines table/, /^Strategy$/, /^Value/, null, totals);
   // the funds: categories, counts, the houses, the pairs
@@ -354,54 +385,60 @@ export function deckFacts(d: Deck): Fact[] {
     for (const r of t.rows.slice(1)) for (const y of ['1Y', '3Y', '5Y']) if ((r.cells[1]?.text ?? '') !== '' && r.cells[1]!.text !== '-') put(`${y} return of ${fund(r.cells[0]!.text)}`, r.cells[h.indexOf(y)]!.text, id, '%');
   }
   each('C-20', /C-20 table/, (r, h) => { const f = alone.get(r[0]!); if (f) h.forEach((x, i) => { const y = /^([135]Y) \(%\)$/.exec(x)?.[1]; if (y) put(`${y} return of ${f}`, r[i]!, 'C-20', '%'); }); });
-  // the snapshot: a line for each subject, "Label. Sentence."
-  const snapshot = (pagesOf(d, 'C-07')[0]?.s.shapes.find((x) => x.name === 'C-07 text')?.text ?? '').split('\n');
-  const line = (label: string): string => snapshot.find((x) => x.trim().startsWith(`${label}. `)) ?? '';
-  const take = (label: string, re: RegExp, of: string, unit?: string): void => { const m = re.exec(line(label)); if (m) put(of, m[1]!, 'C-07', unit ?? unitOf(m[1]!)); };
-  take('Value and gain', /worth (\u20B9[\d.,]+ \w+)/, 'portfolio value');
-  take('Value and gain', /(?:gain|loss) of (\u20B9[\d.,]+ \w+)/, 'gain');
-  take('Value and gain', /on the (\u20B9[\d.,]+ \w+) invested/, 'invested');
-  for (const m of line('Asset allocation').matchAll(/([A-Za-z][\w&/ ]*?) is ([\d.]+%)/g)) { const c = [...classes].find((x) => x.toLowerCase() === m[1]!.replace(/^and /, '').toLowerCase()); if (c) put(`share of ${c}`, m[2]!, 'C-07', '%'); }
-  for (const [word, k] of [['Large cap is', 'Large Cap'], ['mid cap', 'Mid Cap'], ['small cap', 'Small Cap'], ['other stocks', 'Others']] as const) take('Market caps', new RegExp(`${word} ([\\d.]+%)`), `market cap ${k}`, '%');
-  take('Largest sectors', /([\d.]+%)/, 'largest sector', '%');
-  take('Largest stocks', /([\d.]+%)/, 'largest stock', '%');
-  take('Largest stocks', /ten largest together are ([\d.]+%)/, 'ten largest stocks', '%');
-  take('Fund houses', /(?:runs|with) ([\d.]+%)/, 'largest fund house', '%');
-  take('Highest overlap', /hold ([\d.]+%) in common/, 'highest overlap', '%');
-  const items = (label: string, re: RegExp): Array<[string, string]> => [...line(label).replace(`${label}. `, '').matchAll(re)].map((m) => [m[1]!.replace(/^and /, ''), m[2]!]);
-  for (const [k, v] of items('Largest sectors', /([A-Z][^,%]*?)(?: is)? ([\d.]+%)/g)) put(`sector ${k.toLowerCase()}`, v, 'C-07', '%');
-  for (const [k, v] of items('Largest stocks', /([A-Z][^,%]*?)(?: is)? ([\d.]+%)/g)) put(`stock ${company(k)}`, v, 'C-07', '%');
-  for (const [k, v] of items('Fund houses', /(?<=^|% and |, )(?!and )([^,%]+?)(?: runs)? ([\d.]+%)/g)) put(`fund house ${k.toLowerCase()}`, v, 'C-07', '%');
-  for (const [k, v] of items('Furthest behind their benchmarks', /([A-Z0-9][^,]*?) by ([\d.]+(?:%| bps))/g)) put(`behind its benchmark ${company(fund(k))}`, inPercent(v), 'C-07', '%');
-  take('Furthest behind their benchmarks', /^[^%]*? by ([\d.]+%)/, 'furthest behind its benchmark', '%');
-  take('Debt funds', /yield ([\d.]+%)/, 'yield to maturity', '%');
-  take('Debt funds', /duration of ([\d.]+) years/, 'modified duration', 'years');
+  // the snapshot (CR-0050): the cards, the rows by their headline, and the strip at the foot
+  const shot = pagesOf(d, 'C-07')[0]?.s, shotText = (n: string): string => shot?.shapes.find((x) => x.name === n)?.text ?? '';
+  const take = (t: string, re: RegExp, of: string, unit?: string): void => { const m = re.exec(t); if (m) put(of, m[1]!, 'C-07', unit ?? unitOf(m[1]!)); };
+  for (const x of shot?.shapes ?? []) {
+    const t = x.text, [figure, ...rest] = t.split('\n'), body = rest.join(' '), parts = figure!.split(' / ');
+    if (/^C-07 card \d+$/.test(x.name)) {
+      take(body, /now worth (\u20B9[\d.,]+ \w+)/, 'portfolio value');
+      take(body, /(?:invested: |a gain of )(\u20B9[\d.,]+ \w+)/, 'gain');
+      take(body, /(?:Cr|L) on (\u20B9[\d.,]+ \w+)/, 'invested');
+      take(body, /The (\u20B9[\d.,]+ \w+) invested is/, 'invested');
+      if (/^The yield to maturity of the debt/.test(body)) { put('yield to maturity', figure!, 'C-07', '%'); take(body, /modified duration of ([\d.]+) years/, 'modified duration', 'years'); }
+      if (/^The value of the portfolio today/.test(body)) put('portfolio value', figure!, 'C-07', unitOf(figure!));
+      const names = /^([A-Z][a-z]+(?:(?:, | and )[a-z]+)*?)(?: cap share of the equity| share of the value)?(?: today)?(?:\.|, with )/.exec(body)?.[1]?.split(/, | and /) ?? [];
+      if (/cap share of the equity/.test(body)) names.forEach((n, i) => put(`market cap ${n.charAt(0).toUpperCase()}${n.slice(1)} Cap`, parts[i]!, 'C-07', '%'));
+      else if (names.length === parts.length) names.forEach((n, i) => { const c = [...classes].find((k) => k.toLowerCase() === n.toLowerCase()); if (c) put(`share of ${c}`, parts[i]!, 'C-07', '%'); });
+    }
+    if (/^C-07 row \d+$/.test(x.name)) {
+      const f = shotText(`${x.name} figure`).split('\n')[0]!;
+      if (figure === 'One sector above its limit') { put('largest sector', f, 'C-07', '%'); take(`${body} ${f}`, /([\d.]+%)$/, `sector ${/^(.+?) is over/.exec(body)![1]!.toLowerCase()}`, '%'); }
+      if (figure === 'One fund house above the cap') { put(`fund house ${/^(.+?) runs/.exec(body)![1]!.toLowerCase()}`, f, 'C-07', '%'); put('largest fund house', f, 'C-07', '%'); }
+      if (figure === 'Funds that own the same shares') put('highest overlap', f, 'C-07', '%');
+      if (figure === 'More funds than separate ideas') { put('number of equity funds', f, 'C-07', 'funds'); take(body, /Their ([\d,]+)/, 'stock positions', 'stocks'); take(body, /down to ([\d,]+)/, 'companies', 'stocks'); }
+    }
+    if (/^C-07 measure \d+$/.test(x.name)) {
+      const now = body.split(/\s+\u2192/)[0]!, of = ({ 'Value today': 'portfolio value', Value: 'portfolio value', 'Highest overlap': 'highest overlap', 'Largest fund house': 'largest fund house', 'Large cap share': 'market cap Large Cap', 'Debt yield': 'yield to maturity', 'Debt duration, years': 'modified duration' } as Record<string, string>)[figure!];
+      if (of) put(of, now, 'C-07', of === 'modified duration' ? 'years' : /%$/.test(now) ? '%' : unitOf(now));
+    }
+  }
   // the observations: the figures of their sentences that a slide prints or a slide's lines add up to; the others are named in CR-0045
-  const say = (re: RegExp, f: (m: RegExpExecArray) => void): void => { for (const p of (pagesOf(d, 'C-44')[0]?.s.shapes.find((x) => x.name === 'C-44 text')?.text ?? '').split('\n')) { const m = re.exec(p); if (m) f(m); } };
+  const say = (re: RegExp, f: (m: RegExpExecArray) => void): void => { for (const p of pagesOf(d, 'C-44').flatMap((q) => (q.s.shapes.find((x) => x.name === 'C-44 text')?.text ?? '').split('\n')).map(unconnected)) { const m = re.exec(p); if (m) f(m); } };
   const says = (of: string, x: string, unit?: string): void => put(of, x, 'C-44', unit ?? unitOf(x));
   const M = '(\\u20B9[\\d.,]+ (?:Cr|L))';
   const N = '([\\d,]+)';
-  say(new RegExp(`down about ${M}, against ${M} held in debt`), (m) => {
+  say(new RegExp(`by approximately ${M}, against ${M} held in debt`), (m) => {
     says('a tenth of the equity', m[1]!);
     says('value of Debt', m[2]!);
     const e = out.find((x) => x.of === 'value of Equity' && x.at === 'C-08');
     if (e) out.push({ ...e, of: 'a tenth of the equity', value: e.value / 10, at: 'C-08, a tenth added up' });
   });
-  say(/^Two fund houses hold ([\d.]+%)/, (m) => {
+  say(/^Fund-house concentration exceeds policy limits\. [^,.]+ and [^,.]+ are each above the single-AMC cap of [\d.]+% and together account for ([\d.]+%)/, (m) => {
     says('the two largest fund houses', m[1]!, '%');
     const two = houses.map((x) => x[1]).sort((a, b) => b - a).slice(0, 2);
     if (two.length === 2) out.push({ of: 'the two largest fund houses', value: two[0]! + two[1]!, decimals: 2, unit: '%', at: 'C-11, 2 lines added up' });
   });
-  say(new RegExp(`^(.+?) is above the limit for one scheme\\. It is ([\\d.]+%) of the value \\(${M}\\)`), (m) => { says(`weight of ${fund(m[1]!)}`, m[2]!, '%'); says(`value of ${fund(m[1]!)}`, m[3]!); });
-  say(/^(.+?) has trailed its benchmark on more than one period\. It is ([\d.]+%) of the portfolio/, (m) => says(`weight of ${fund(m[1]!)}`, m[2]!, '%'));
-  say(new RegExp(`^(.+?) is behind its peers.*? It holds ${M}`), (m) => says(`value of ${fund(m[1]!)}`, m[2]!));
-  say(/^(.+?) is a larger bet than any one line shows.* It is also ([\d.]+%) of the debt/, (m) => says(`issuer ${company(m[1]!)}`, m[2]!, '%'));
-  say(new RegExp(`${N} equity funds and ${N} stock positions come down to ${N} companies`), (m) => { says('number of equity funds', m[1]!, 'funds'); says('stock positions', m[2]!, 'stocks'); says('companies', m[3]!, 'stocks'); });
+  say(new RegExp(`^(.+?) exceeds the limit for one scheme\\. It is ([\\d.]+%) of the portfolio \\(${M}\\)`), (m) => { says(`weight of ${fund(m[1]!)}`, m[2]!, '%'); says(`value of ${fund(m[1]!)}`, m[3]!); });
+  say(/^(.+?) has underperformed its benchmark over more than one period\. It is ([\d.]+%) of the portfolio/, (m) => says(`weight of ${fund(m[1]!)}`, m[2]!, '%'));
+  say(new RegExp(`^(.+?) is behind its (?:category peers|benchmark).*? It holds ${M}`), (m) => says(`value of ${fund(m[1]!)}`, m[2]!));
+  say(/^Exposure to (.+?) is higher than any single position indicates\..* It is also ([\d.]+%) of the debt/, (m) => says(`issuer ${company(m[1]!)}`, m[2]!, '%'));
+  say(new RegExp(`${N} equity funds and ${N} stock positions resolve to ${N} unique companies`), (m) => { says('number of equity funds', m[1]!, 'funds'); says('stock positions', m[2]!, 'stocks'); says('companies', m[3]!, 'stocks'); });
   say(new RegExp(`\\w+ of the funds \\(${M}\\) are all in ([^.]+)\\.`), (m) => says(`value of category ${m[2]!.toLowerCase()} fund`, m[1]!));
-  say(new RegExp(`(?:None of the ${M} held in shares|That is ${M} in ${N} companies)`), (m) => says('value of Equity / Direct Equity', (m[1] ?? m[2])!));
+  say(new RegExp(`(?:None of the ${M} held in shares|The entire value of the direct shares, ${M}, is in)`), (m) => says('value of Equity / Direct Equity', (m[1] ?? m[2])!));
   say(/the (.+?), the largest issuer, is ([\d.]+%) of the debt/, (m) => says(`issuer ${company(m[1]!)}`, m[2]!, '%'));
   say(/equity is ([\d.]+%) of the portfolio.* and debt is ([\d.]+%)/, (m) => { says('equity with hybrid funds split', m[1]!, '%'); says('debt with hybrid funds split', m[2]!, '%'); });
-  say(new RegExp(`pays (\\d+) bps a year above the ceiling of [\\d.]+%, on the ${M} whose fee`), (m) => { says('cost above the ceiling', m[1]!, 'bps'); says('value with a known fee', m[2]!); });
+  say(new RegExp(`It is (\\d+) bps a year above the ceiling of [\\d.]+%, on the ${M} whose fee`), (m) => { says('cost above the ceiling', m[1]!, 'bps'); says('value with a known fee', m[2]!); });
   each('C-12', /C-12 table/, (r) => {
     if (r[2] === 'Equity' || r[2] === 'Debt') put(`${r[2].toLowerCase()} with hybrid funds split`, r[4]!, 'C-12', '%');
     const over = /^\+([\d.]+) bps$/.exec(r[5] ?? '');
@@ -428,8 +465,8 @@ export function deckFacts(d: Deck): Fact[] {
     const [bought, sold, at28] = [new Map<string, number>(), new Map<string, number>(), new Map<string, number>()];
     const more = (m: Map<string, number>, k: string, x: string): void => { const v = printed(x.split('\n')[0]!.split(' / ')[0]!); if (v && v.value !== 0) m.set(k, (m.get(k) ?? 0) + v.value); };
     for (const r of plan.rows.slice(1, -1).map((x) => x.cells.map((c) => c.text))) {
-      if (/\d/.test(r[6]!)) more(bought, fund(r[5]!), r[6]!);
-      if (r[4] !== '') more(/^(?:Top-Up|New Addition)$/.test(r[4]!) ? bought : sold, fund(r[1]!.split('\n')[0]!), r[2]!);
+      if (/\d/.test(r[5]!)) more(bought, fund(r[4]!), r[5]!);
+      if (/\d/.test(r[2]!)) more(sold, fund(r[1]!.split('\n')[0]!), r[2]!);
     }
     for (const [k, v] of bought) out.push({ of: `plan buys ${k}`, value: v, decimals: 2, unit, at: 'C-27' });
     for (const [k, v] of sold) out.push({ of: `plan sells ${k}`, value: v, decimals: 2, unit, at: 'C-27' });
@@ -442,7 +479,7 @@ export function deckFacts(d: Deck): Fact[] {
   for (const [table, of, slide, name] of [['mcap', 'market cap', 'C-15', /marketCap/], ['sectors', 'sector', 'C-15', /sectors/], ['ratings', 'rating', 'C-16', /ratings/]] as const) {
     for (const [col, view] of [[1, 'current'], [2, 'post']] as const) {
       const of2 = (k: string): string => `${view} ${of} ${k}`;
-      for (const [k, v] of chart(`${slide}:${view}`, name)) out.push({ of: of2(k.replace(/ \(each under 2%\)$/, ' under 2%')), value: Number(v.toFixed(2)), decimals: 2, unit: '%', at: `${slide} ${view}` });
+      for (const [k, v] of chart(`${slide}:${view}`, name)) out.push({ of: of2(k.replace(/ \(each under 2%\)$/, ' under 2%').replace(/ - -?[\d.]+%$/, '')) /* CR-0054: the ring's legend carries the share */, value: Number(v.toFixed(2)), decimals: 2, unit: '%', at: `${slide} ${view}` });
       each('C-29', new RegExp(`rb-impact-${table} `), (r) => put(of2(r[0]!), r[col]!, 'C-29', '%'));
     }
   }
@@ -515,8 +552,20 @@ export function totalFindings(d: Deck): { checked: number; wrong: string[] } {
   flat('C-18', /C-18 table/, /^Total$/, [1, 2, 3]);
   flat('C-20', /C-20 table/, /^Total$/, [1, 2]);
   flat('C-25', /C-25 table/, /^TOTAL/, [1, 2, 4]);
-  flat('C-46', /quality\.funds table/, /^All equity funds$/, [1, 2]);
   flat('C-49', /alternates\.lines table/, /^All /, [1]);
+  // CR-0052: the weighted analytics: the classes and the categories under them, and every line of the fund table
+  for (const id of ['C-54', 'C-54:pre', 'C-54:post'].filter((x) => d.ofSlide.includes(x))) {
+    const t = wholeTable(d, id, /categories table/);
+    if (!t) continue;
+    const rows = t.rows.slice(1).map((r) => ({ c: r.cells.map((x) => x.text), head: r.cells[0]!.runs.some((x) => x.bold) }));
+    const eq = rows.findIndex((r) => r.c[0] === 'Equity');
+    for (const c of [2, 3]) {
+      hold(`${id} classes ${c}`, rows.slice(0, -1).filter((r) => r.head).map((r) => r.c[c]!), rows.at(-1)!.c[c]!);
+      if (eq >= 0) { const end = rows.findIndex((r, i) => i > eq && r.head); hold(`${id} equity ${c}`, rows.slice(eq + 1, end).map((r) => r.c[c]!), rows[eq]!.c[c]!); }
+    }
+    const lines = pagesOf(d, id).flatMap((p) => p.s.tables.filter((x) => /funds table/.test(x.name)).flatMap((x) => x.rows.slice(1).map((r) => r.cells.map((y) => y.text))));
+    hold(`${id} funds`, lines.slice(0, -1).map((r) => r[1]!), lines.at(-1)![1]!);
+  }
   const cost = wholeTable(d, 'C-47', /cost\.lines table/);
   // a fee starts with its sign or its number, whatever its unit; a mark such as "[c]" is no fee
   const fee = cost ? columnOf(cost, /^Fee/) : -1;
@@ -549,11 +598,10 @@ export function totalFindings(d: Deck): { checked: number; wrong: string[] } {
     const last = actions.rows.at(-1)!.cells.map((c) => c.text);
     const lines = actions.rows.slice(1, -1).map((r) => r.cells.map((c) => c.text));
     const first = (x: string): string => x.split('\n')[0]!.split(' / ')[0]!;
-    const buys = (x: string): boolean => /^(?:Top-Up|New Addition)$/.test(x);
-    hold('C-27 being rebalanced', lines.filter((r) => r[4] !== '' && !buys(r[4]!)).map((r) => first(r[2]!)), last[2]!);
-    hold('C-27 for redeployment', [...lines.map((r) => first(r[6]!)), ...lines.filter((r) => buys(r[4]!)).map((r) => first(r[2]!))].filter((x) => /\d/.test(x)), last[6]!);
-    const left = /Balance: (-?[\d.,]+)/.exec(last[7]!)?.[1];
-    if (left) hold('C-27 unallocated balance', [last[2]!, `-${last[6]!}`], left);
+    hold('C-27 being rebalanced', lines.map((r) => first(r[2]!)).filter((x) => /\d/.test(x)), last[2]!);
+    hold('C-27 for redeployment', lines.map((r) => first(r[5]!)).filter((x) => /\d/.test(x)), last[5]!);
+    const left = /Balance: (-?[\d.,]+)/.exec(last[3]!)?.[1];
+    if (left) hold('C-27 unallocated balance', [last[2]!, `-${last[5]!}`], left);
   }
   const issuers = wholeTable(d, 'C-48', /debt\.issuers table/);
   if (issuers) hold('C-48 all issuers', col(issuers.rows.slice(1, -1), 1), issuers.rows.at(-1)!.cells[1]!.text);
@@ -570,7 +618,7 @@ export function totalFindings(d: Deck): { checked: number; wrong: string[] } {
 // Sentences that may not stand on a deck, in more than one wording. A wording none of these words fits is not seen.
 
 /** Advice to take new money, or the money released, to other fund houses. */
-export const saysOtherHouses = (words: string): boolean => /\b(?:new money|fresh (?:money|purchases?)|redeploy\w*|invest|instalments?|purchases?)\b[^.\n]{0,60}\b(?:other|different) (?:quality |fund )*(?:houses|AMCs)\b/i.test(words);
+export const saysOtherHouses = (words: string): boolean => /\b(?:new money|fresh (?:money|purchases?|inflows?)|redeploy\w*|invest(?:ments?)?|instalments?|purchases?)\b[^.\n]{0,60}\b(?:other|different) (?:quality |fund )*(?:houses|AMCs)\b/i.test(words);
 /** Government paper not read against the single-issuer limit: by its own line of the issuers' table, or in a sentence. */
 export const sovereignApart = (rows: readonly string[][], words: string): boolean =>
   rows.some((r) => r.length === 4 && /^(?:Government of India|Treasury Bills?)\b/i.test(r[0]!) && !/^(?:within|above|at)\b/i.test(r[3]!)) || /\b(?:sovereign|government (?:paper|bonds?))\b[^.\n]{0,40}\bnot (?:read|counted|judged|tested|held) /i.test(words);

@@ -173,11 +173,12 @@
    "id": "BD-25",
    "status": "decided",
    "subject": "debt|post debt",
+   "key": "^(?!(sov|aaa/a1\\+|aa\\+|aa & below|unrated|cash & equivalents|non credit items)$)",
    "file": "deck",
    "kind": "only-live",
    "field": "^share$",
-   "reference": "E-116, Q-47 (issuers under 2% in one line); deck-design-system.md C-16 (ratings as the source gives them)",
-   "note": "The slide groups these lines; the workbook lists them."
+   "reference": "E-116, Q-47 (issuers under 2% in one line)",
+   "note": "The slide groups these lines; the workbook lists them. The ratings are all on the slide (CR-0054), so one of them missing is new."
   },
   {
    "id": "BD-26",
@@ -187,6 +188,42 @@
    "reference": "E-116, Q-47 (lines under 2% in one line); deck-design-system.md C-16 (ratings as the source gives them)",
    "note": "Debt lines under 2% share one line on the slide.",
    "key": "^debt (rating|sector|issuer)"
+  },
+  {
+   "id": "BD-45",
+   "status": "decided",
+   "file": "deck",
+   "kind": "only-live",
+   "subject": "rebalancing",
+   "key": "^(?!.* to )",
+   "field": "^share$",
+   "mode": "RB",
+   "reference": "CR-0052; owner, 28 Dec 2026, point 6 (his table of six columns)",
+   "note": "The slide has no column % of Holding: a part sold stands beside the amount held, and a holding sold whole is shaded; the workbook has the share."
+  },
+  {
+   "id": "BD-46",
+   "status": "decided",
+   "file": "deck",
+   "kind": "differs",
+   "subject": "rebalancing",
+   "field": "^actionables$",
+   "live": "^(Exit|Partial Rebalance)$",
+   "new": "^[^\\n—]{4,48}$",
+   "mode": "RB",
+   "reference": "CR-0052; owner, 28 Dec 2026, point 6 (his table of six columns)",
+   "note": "Actionables gives the reason in a few words, the adviser's own where he typed a short one; the workbook has the name of the action."
+  },
+  {
+   "id": "BD-47",
+   "status": "decided",
+   "file": "deck",
+   "kind": "only-live",
+   "subject": "rebalancing",
+   "field": "^rationale$",
+   "mode": "RB",
+   "reference": "CR-0052; owner, 28 Dec 2026, point 6 (his table of six columns)",
+   "note": "The slide has no column Rationale: the footnote refers to the workbook, which has the full rationale of each row."
   },
   {
    "id": "BD-27",

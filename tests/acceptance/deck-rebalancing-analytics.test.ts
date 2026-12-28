@@ -1,0 +1,208 @@
+// covers: AC-20 AC-03
+// CR-0052: Portfolio Analytics, Pre- and Post-Rebalancing Portfolio Analytics, Portfolio Actions and Rebalance and Why in the decks of the
+// synthetic books, read from the file: every figure is the view-model's; the figures before the plan are one set on every slide; the tints
+// are the plan's; the pages hold together. A fault is seeded into each comparison.
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DECK_BOOKS, familyBook } from '../fixtures/deck-books.ts';
+import { liveRanksPack, packPort } from '../helpers/ai-analyst.ts';
+import { consolidate, deckOfBook, keepOne, rebalancingDeck, type BookDeck } from '../helpers/deck-books-run.ts';
+import { checkSlide } from '../helpers/deck-checks.ts';
+import { analyticsFaults, analyticsTexts } from '../helpers/commentary-checks.ts';
+import { layoutFindings, pagesOf, totalFindings, type Deck } from './deck-acceptance-checks.ts';
+import { deckInputsOf } from '../../app/src/ui/store.ts';
+import { averagePair, rebalancingAnalytics } from '../../app/src/views/rebalancing-analytics-vm.ts';
+import { weightedBeforeAfter } from '../../app/src/views/weighted-analytics.ts';
+import { c54CategoryLines, c54FundLines, c54Tiles } from '../../app/src/exports/pptx/components/C-54-weighted-analytics.ts';
+import { c55Lines } from '../../app/src/exports/pptx/components/C-55-rebalance-why.ts';
+import { rebalancingAnalyticsHeads, rebalancingAnalyticsRows } from '../../app/src/exports/xlsx/sheets/rebalancing-analytics.ts';
+import { R_RB_NO_MOVE } from '../../app/src/views/deck-picker-vm.ts';
+import { soldWhole } from '../../app/src/exports/pptx/components/C-27-rebalancing.ts';
+import { schemeKey } from '../../app/src/views/weighted-analytics.ts';
+
+/** An invented Screener pack over the reference data's own codes: every score is made up here (D-026: no real one in the repository). */
+const inventedPack = () => {
+  const p = liveRanksPack(), file = p.files[0]!;
+  const j = JSON.parse(new TextDecoder().decode(file.bytes)) as { records: Array<Record<string, unknown>> };
+  j.records.forEach((r, i) => { r.centricity_score_frac = 0.41 + (i % 47) / 100; r.centricity_score_status = 'scored'; });
+  const bytes = new TextEncoder().encode(JSON.stringify(j));
+  return { ...p, files: [{ ...file, bytes }] };
+};
+const MINE = ['C-54', 'C-54:pre', 'C-27', 'C-54:post', 'C-55'];
+type D = { name: string; d: BookDeck; plan: boolean };
+const ALL = (() => {
+  let p: Promise<D[]> | null = null;
+  return () => (p ??= (async () => {
+    const out: D[] = [];
+    for (const b of DECK_BOOKS) {
+      out.push({ name: b().id, d: await deckOfBook(b(), { channel: 'release' }), plan: false });
+      out.push({ name: `${b().id} with a plan`, d: await deckOfBook(b(), { channel: 'release', rebalance: consolidate(b().id === 'small' ? 2 : 4) }), plan: true });
+    }
+    out.push({ name: 'family with a plan and scores', d: await deckOfBook(familyBook(), { channel: 'release', screener: packPort(inventedPack()), rebalance: consolidate(4) }), plan: true });
+    out.push({ name: 'rebalancing', d: await rebalancingDeck({ channel: 'release' }), plan: true });
+    return out;
+  })());
+})();
+const deck = (x: D): Deck => ({ name: x.name, inv: x.d.inv, ofSlide: x.d.ofSlide });
+const cells = (x: D, id: string, table: RegExp): string[][] => pagesOf(deck(x), id).flatMap((p) => p.s.tables.filter((t) => table.test(t.name)).flatMap((t) => t.rows.slice(1).map((r) => r.cells.map((c) => c.text))));
+const strip = (x: D, id: string): string[][] => pagesOf(deck(x), id)[0]!.s.tables.find((t) => /kpi strip/.test(t.name))!.rows[0]!.cells.filter((c) => c.text !== '').map((c) => c.runs.map((r) => r.text));
+const vmOf = (x: D) => {
+  const inp = deckInputsOf(x.d.store.get(), 'compute')!;
+  const after = inp.scenario?.after ?? null;
+  return { inp, after, w: weightedBeforeAfter(inp, after), r: rebalancingAnalytics(inp, after, inp.review.displayUnit), unit: inp.review.displayUnit };
+};
+const titles = (x: D, id: string): string[] => pagesOf(deck(x), id).map((p) => p.s.shapes.find((s) => s.name === 'chrome title')!.text);
+
+describe('where the slides are', () => {
+  test('without a plan Portfolio Analytics alone, in the holdings section; with one the four slides, first in the Rebalancing section', async () => {
+    for (const x of await ALL()) {
+      const ids = x.d.slideIds;
+      assert.deepEqual(ids.filter((i) => MINE.includes(i)), x.plan ? ['C-54:pre', 'C-27', 'C-54:post', 'C-55'] : ['C-54'], x.name);
+      if (x.plan) assert.equal(ids[ids.indexOf('C-54:pre') - 1], 'C-03:rebalancing', x.name);
+      else assert.ok(ids.indexOf('C-54') > ids.indexOf('C-03:holdings-performance') && ids.indexOf('C-54') < ids.indexOf('C-03:annexure'), x.name);
+      assert.ok(!ids.includes('C-46') && !x.d.plan.manifest.slides.some((s) => s.id === 'C-46'), `${x.name}: Fund Quality and Risk is withdrawn`);
+      const want: Record<string, RegExp> = { 'C-54': /^PORTFOLIO ANALYTICS/, 'C-54:pre': /^PRE-REBALANCING PORTFOLIO ANALYTICS/, 'C-54:post': /^POST-REBALANCING PORTFOLIO ANALYTICS/, 'C-55': /^REBALANCE AND WHY: PRE AND POST PORTFOLIO ANALYSIS/ };
+      for (const [id, re] of Object.entries(want)) if (ids.includes(id)) for (const t of titles(x, id)) assert.match(t.toUpperCase(), re);
+    }
+  });
+});
+
+test('not for a plan that only retains: nothing moves, and the picker says why each of the three slides is absent', async () => {
+  const d = await deckOfBook(familyBook(), { channel: 'release', rebalance: keepOne }), three = ['C-54:pre', 'C-54:post', 'C-55'];
+  assert.ok(d.slideIds.includes('C-27') && !d.slideIds.some((i) => three.includes(i)));
+  const own = d.plan.picker.groups.flatMap((g) => g.entries).filter((e) => three.includes(e.id));
+  assert.deepEqual(own.map((e) => [e.id, e.state, e.reason]), three.map((id) => [id, 'unavailable', R_RB_NO_MOVE]));
+});
+
+describe('the figures', () => {
+  test('every cell of the tables and every tile is the view-model\'s; the slide before the plan is the portfolio now', async () => {
+    for (const x of await ALL()) {
+      const { w, unit } = vmOf(x);
+      const sides = x.plan ? [['C-54:pre', w.before, null, 'pre'], ['C-54:post', w.after!, w.before, 'post']] as const : [['C-54', w.before, null, 'now']] as const;
+      for (const [id, side, before, when] of sides) {
+        const score = side.a.hasScore;
+        assert.deepEqual(cells(x, id, /categories table/), c54CategoryLines(side, score, unit).map((l) => l.cells), `${x.name} ${id}`);
+        assert.deepEqual(cells(x, id, /funds table/), c54FundLines(side, score, when).map((l) => l.cells), `${x.name} ${id}`);
+        assert.deepEqual(strip(x, id), c54Tiles(side, before).map((t) => [t.value, t.label, t.sub]), `${x.name} ${id}`);
+      }
+    }
+  });
+
+  test('the figures before the plan are one set: the tiles, their second line after the plan, and both sides of the composition', async () => {
+    const same = (x: D, pre: string[][], post: string[][], both: string[][], tilesPre: string[][], tilesPost: string[][]): string[] => {
+      const out: string[] = [];
+      for (const [k, own] of [[1, pre], [4, post]] as const) for (const r of own) {
+        const line = both.find((b) => b[0] === r[0]);
+        if (!line || line.slice(k, k + 3).join() !== r.slice(1, 4).join()) out.push(`${x.name}: ${r[0]} ${line?.join(' | ')}`);
+      }
+      for (const [v, label] of tilesPre) { const t = tilesPost.find((y) => y[1] === label); if (t && !(t[2] === `Before: ${v}` || t[2]!.startsWith(`Before: ${v}; both over `) || t[2]!.includes(`(was ${v} over `))) out.push(`${x.name}: ${label}`); }
+      return out;
+    };
+    let n = 0;
+    for (const x of (await ALL()).filter((y) => y.plan)) {
+      const args = [cells(x, 'C-54:pre', /categories/), cells(x, 'C-54:post', /categories/), cells(x, 'C-55', /C-55 table/), strip(x, 'C-54:pre'), strip(x, 'C-54:post')] as const;
+      assert.deepEqual(same(x, ...args), []);
+      const { r, unit } = vmOf(x);
+      assert.deepEqual(args[2], c55Lines(r!.composition, unit).map((l) => l.cells), x.name);
+      // seeded: a share, a tile
+      const seeded = args[0].map((row, i) => (i === 0 ? row.map((c, k) => (k === 3 ? '1.23' : c)) : row));
+      assert.equal(same(x, seeded, args[1], args[2], args[3], args[4]).length, 1);
+      assert.equal(same(x, args[0], args[1], args[2], args[3].map((t, i) => (i === 0 ? ['99', ...t.slice(1)] : t)), args[4]).length, 1);
+      n++;
+    }
+    assert.equal(n, 5);
+  });
+
+  test('the sheet Rebalancing Analytics has the figures the slides print', async () => {
+    for (const x of (await ALL()).filter((y) => y.plan)) {
+      const { r, unit } = vmOf(x);
+      const rows = rebalancingAnalyticsRows({ x: r!, unit, asOnText: null }).map((row) => row.map((c) => (c === null || typeof c !== 'object' ? c : (c as { v: unknown }).v)));
+      const heads = rebalancingAnalyticsHeads(unit);
+      assert.equal(heads.length, 19);
+      for (const [name, id] of [['Before', 'C-54:pre'], ['After', 'C-54:post']]) {
+        const sheet = rows.filter((q) => q[0] === 'Categories' && q[1] === name);
+        const printed = cells(x, id!, /categories/);
+        assert.equal(sheet.length, printed.length, x.name);
+        printed.forEach((p, i) => {
+          const s = sheet[i]!;
+          const show = (v: unknown): string => (v === null || v === undefined ? '-' : (v as number).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+          assert.deepEqual([s[4] === null ? '-' : String(s[4]), show(s[5]), show(s[6])], p.slice(1, 4), `${x.name} ${p[0]}`);
+          assert.deepEqual(s.slice(p.length === 14 ? 8 : 7, 18).map(show), p.slice(4).map((c) => c.replace('*', '')), `${x.name} ${p[0]}`);
+        });
+      }
+    }
+  });
+
+  test('the parts add to their totals', async () => {
+    for (const x of await ALL()) {
+      const t = totalFindings(deck(x));
+      assert.deepEqual(t.wrong.filter((s) => /C-(?:54|55|27)/.test(s)), [], x.name);
+    }
+  });
+});
+
+test('with a Screener pack the score has its tile and its columns, before and after the plan', async () => {
+  const x = (await ALL()).find((y) => y.name === 'family with a plan and scores')!;
+  assert.equal(vmOf(x).w.before.a.hasScore, true);
+  for (const id of ['C-54:pre', 'C-54:post']) {
+    assert.equal(strip(x, id).filter((t) => t[1] === 'Score (weighted)').length, 1, id);
+    assert.ok(cells(x, id, /categories table/).every((r) => r.length === 15), id);
+    assert.ok(cells(x, id, /funds table/).some((r) => /^\d\d\.\d\d$/.test(r[2]!)), id);
+  }
+});
+
+test('the tints are the plan\'s: the exits of the analytics are the holdings Portfolio Actions shades', async () => {
+  for (const x of (await ALL()).filter((y) => y.plan)) {
+    const { after, inp } = vmOf(x);
+    const gone = soldWhole(after!.outcome);
+    const left = new Set(after!.outcome.after.filter((h) => h.cmv.kind === 'value' && h.cmv.v > 0).map((h) => schemeKey(h)));
+    const want = new Set(inp.review.holdings.filter((h) => gone.has(h.id)).map((h) => schemeKey(h)).filter((k) => !left.has(k)));
+    const drawn = pagesOf(deck(x), 'C-54:pre').flatMap((p) => p.s.tables.filter((t) => /funds/.test(t.name)).flatMap((t) => t.rows)).filter((r) => r.cells[0]!.fill === 'FBE5D6').length;
+    assert.ok(want.size > 0);
+    assert.equal(drawn, want.size, x.name);
+  }
+});
+
+describe('the sentences', () => {
+  test('every figure of a paragraph is a figure of the slides, and no line claims what an average cannot show', async () => {
+    const f2 = (v: number): string => v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    let lines = 0;
+    for (const x of await ALL()) {
+      const { w, after, inp } = vmOf(x);
+      const more = [w.before, ...(w.after ? [w.after] : [])].flatMap((s) => [...s.a.rows.flatMap((r) => (r.m.alpha ? [f2(r.m.alpha.covered * 100)] : [])), ...s.a.funds.flatMap((f) => (f.m.sharpe ? [f2(f.m.sharpe.v)] : [])), ...(s.a.total.m.r3y ? [f2(s.a.total.m.r3y.covered * 100)] : []),
+        ...(s.companies === null ? [] : [s.companies.toLocaleString('en-IN')])]);
+      if (after) {
+        const t = after.outcome.totals, sold = (t.released / t.portfolio) * 100;
+        more.push(f2(sold), f2(100 - sold), '1');
+        for (const o of [averagePair(inp.lookthrough!.scopes.find((s) => s.basis.key === 'family')!.overlap), averagePair(after.postScope!.overlap)]) if (o !== null) more.push(f2(o));
+      }
+      const texts = analyticsTexts(x.d);
+      assert.ok(texts.length >= (x.plan ? 6 : 2), `${x.name}: ${texts.length} paragraphs`);
+      assert.deepEqual(analyticsFaults(texts, x.d, more), [], x.name);
+      // seeded: another figure, and a claim about the record
+      const at = texts.findIndex((l) => /\d\.\d\d%/.test(l.text));
+      assert.equal(analyticsFaults([{ ...texts[at]!, text: texts[at]!.text.replace(/\d+\.\d\d%/, '987.65%') }], x.d, more).length, 1);
+      assert.equal(analyticsFaults([{ at: 'C-54:post', text: 'The funds held after the plan have the better record.' }], x.d, more).length, 1);
+      lines += texts.length;
+    }
+    assert.ok(lines > 25, String(lines));
+  });
+});
+
+describe('the look', () => {
+  test('before and after the plan have as many slides: one up to sixteen funds, two for the large book', async () => {
+    const pages = Object.fromEntries((await ALL()).map((x) => [x.name, (x.plan ? ['C-54:pre', 'C-54:post'] : ['C-54']).map((id) => pagesOf(deck(x), id).length)]));
+    assert.deepEqual(pages, { small: [1], 'small with a plan': [1, 1], large: [2], 'large with a plan': [2, 2], family: [1], 'family with a plan': [1, 1], 'family with a plan and scores': [1, 1], rebalancing: [1, 1] });
+  });
+  test('no table leaves its area, no page is half empty, nothing under the footnote, every sentence passes the deck\'s checks', async () => {
+    const out: string[] = [];
+    for (const x of await ALL()) x.d.inv.slides.forEach((s, i) => {
+      const id = x.d.ofSlide[i]!;
+      if (!MINE.includes(id)) return;
+      for (const f of layoutFindings(s, id)) out.push(`${x.name} ${id} p${s.index} ${f.check}: ${f.detail}`);
+      for (const f of checkSlide(s, id, 14)) out.push(`${x.name} ${id} p${f.page} ${f.check}: ${f.detail}`);
+    });
+    assert.deepEqual(out, []);
+  });
+});

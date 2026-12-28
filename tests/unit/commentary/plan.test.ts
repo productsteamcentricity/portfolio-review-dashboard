@@ -6,7 +6,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { refusal, Said } from '../../../app/src/commentary/say.ts';
 import { adviserPlan, advise, analystPlan, cardsBesidePlans, closingAt, glanceOnHouses, KEPT, LEFT_ALONE, LOWERED, NOT_ADDED_TO, ONE_STAYS, oneOfEach, shiftOf, SOME_LEAVE, type Agrees, type PlanOnDeck, type Target } from '../../../app/src/commentary/plan.ts';
-import { itemText, overallText, type Scene } from '../../../app/src/commentary/observations.ts';
+import { itemText, NO_EXTRAS, overallText, type Scene } from '../../../app/src/commentary/observations.ts';
 import type { InsightFinding } from '../../../app/src/insights/finding.ts';
 import type { PortfolioFacts } from '../../../app/src/insights/facts.ts';
 
@@ -58,7 +58,7 @@ describe('a sentence beside a plan', () => {
   });
   test('a folded finding goes in before the closing sentence, whichever it is', () => {
     const at = (t: string): string => t.slice(closingAt(t) + 2);
-    assert.match(at('One. Two. We would wait.'), /^We would wait/);
+    assert.match(at('One. Two. We recommend waiting.'), /^We recommend waiting/);
     assert.match(at("One. Two. The adviser's plan exits it. The AI Analyst's plan keeps it as it is."), /^The adviser's plan/);
     assert.equal(closingAt('One. Two.'), -1);
   });
@@ -98,7 +98,7 @@ describe('the basis of "ahead" and "behind"', () => {
   const facts = { totalValueCr: none, holdings: [], detail: null, funds: [fund('R', have({ rank: 2, of: 40 }), none), fund('W', have({ rank: 39, of: 40 }), none), fund('B', none, ret(15, 11))] } as unknown as PortfolioFacts;
   const by = (n: number) => ({ funds: n, cr: n * 5, share: n / 4 });
   const d2 = (readings: Array<[string, string, string]>): InsightFinding => ({ id: 'CIO-D2@1', testId: 'CIO-D2', severity: 'watch', subjects: [], figures: { funds: readings.length, fundsCr: 20, readings: readings.map(([f, reading, basis]) => ({ fund: f, reading, basis, tags: [] })), byReading: Object.fromEntries(['earns-its-place', 'average', 'review', 'role', 'unscored'].map((k) => [k, by(readings.filter((r) => r[1] === k).length)])) } }) as unknown as InsightFinding;
-  const scene = (deck: boolean): Scene => ({ facts, said: new Said('crore'), regularGap: () => null, reduced: new Set(), onPage: new Set(), equityFull: false, oneName: false, ...(deck ? { deck: { plans: [], told: new Set<string>() } } : {}) });
+  const scene = (deck: boolean): Scene => ({ facts, said: new Said('crore'), concerns: [], regularGap: () => null, reduced: new Set(), onPage: new Set(), equityFull: false, oneName: false, extras: NO_EXTRAS, ...(deck ? { deck: { plans: [], told: new Set<string>() } } : {}) });
   const text = (f: InsightFinding, deck = true): string => String(itemText(f, [], scene(deck)));
   test('a rank is of the category, a reading on returns is of the benchmark, and both are named where both are read', () => {
     assert.match(text(d2([['R', 'earns-its-place', 'rank']])), /No active equity fund is behind its category peers\. Sample R is ahead of its category peers/);
@@ -106,8 +106,8 @@ describe('the basis of "ahead" and "behind"', () => {
     assert.match(text(d2([['B', 'earns-its-place', 'returns']])), /No active equity fund is behind its benchmark on two or more periods\. Sample B is ahead of its benchmark over three and five years/);
     assert.match(text(d2([['R', 'earns-its-place', 'rank'], ['B', 'earns-its-place', 'returns']])), /ahead of their category peers or their benchmarks over three and five years/);
   });
-  test('the screen and the workbook keep their words', () => {
-    assert.match(text(d2([['R', 'earns-its-place', 'rank']]), false), /No equity fund is behind its peers\. Sample R is ahead of them/);
+  test('the screen and the workbook name the measure too (CR-0051)', () => {
+    assert.match(text(d2([['R', 'earns-its-place', 'rank']]), false), /No active equity fund is behind its category peers\. Sample R is ahead of its category peers/);
   });
 });
 
@@ -116,29 +116,29 @@ describe('advice on an asset class, a sector or the mix beside a plan that moves
   const facts = (equity: number, debt: number): PortfolioFacts => ({ totalValueCr: have(equity + debt), funds: [], detail: null, holdings: [{ id: 'e', assetClass: 'Equity', valueCr: have(equity) }, ...(debt > 0 ? [{ id: 'd', assetClass: 'Debt', valueCr: have(debt) }] : [])] }) as unknown as PortfolioFacts;
   /** What the plan leaves of each class, Crore; `sector`: it adds to a fund with more of the sector. */
   const plan = (now: [number, number], then: [number, number], sector = ''): PlanOnDeck => adviserPlan([], [], new Map(), new Set(), shiftOf([{ cls: 'Equity', before: now[0], after: then[0] }, { cls: 'Debt', before: now[1], after: then[1] }], (x) => x === sector));
-  const scene = (f: PortfolioFacts, plans: PlanOnDeck[]): Scene => ({ facts: f, said: new Said('crore'), regularGap: () => null, reduced: new Set(), onPage: new Set(), equityFull: false, oneName: false, deck: { plans, told: new Set<string>() } });
+  const scene = (f: PortfolioFacts, plans: PlanOnDeck[]): Scene => ({ facts: f, said: new Said('crore'), concerns: [], regularGap: () => null, reduced: new Set(), onPage: new Set(), equityFull: false, oneName: false, extras: NO_EXTRAS, deck: { plans, told: new Set<string>() } });
   test('the shape of the portfolio: each closing sentence goes only where the plan is against it', () => {
     const cases: Array<[number, number, RegExp, against: [number, number], with_: [number, number]]> = [
-      [98, 2, /We would build a reserve in debt out of new money before adding any more equity\.$/, [99, 9], [98, 5]],
-      [80, 20, /We would keep in debt the money needed/, [90, 10], [70, 30]],
-      [20, 80, /we would want a larger share in equity\.$/, [10, 90], [30, 70]],
-      [50, 50, /We would rebalance back to this split once a year/, [55, 45], [50, 50]],
+      [98, 2, /We recommend building a debt reserve from fresh inflows before making any further equity additions\.$/, [99, 9], [98, 5]],
+      [80, 20, /We recommend retaining in debt the amount required/, [90, 10], [70, 30]],
+      [20, 80, /We recommend a higher equity allocation for goals more than five years away\.$/, [10, 90], [30, 70]],
+      [50, 50, /We recommend rebalancing to this allocation once a year/, [55, 45], [50, 50]],
     ];
     for (const [e, d, advice, against, agrees] of cases) {
       const at = (...plans: PlanOnDeck[]): string => overallText(scene(facts(e, d), plans), false)!;
       assert.match(at(), advice);
       assert.match(at(plan([e, d], agrees)), advice);
       const cut = at(plan([e, d], against));
-      assert.doesNotMatch(cut, /\b[Ww]e would\b/);
+      assert.doesNotMatch(cut, /\bWe recommend\b/);
       assert.match(cut, /[^.]\.$/);
     }
   });
   test('a sector above its limit, and one inside it: no word on new money where the plan adds to a fund with more of it', () => {
     const b3 = (severity: string, debtCr: number): InsightFinding => ({ id: 'CIO-B3@1', testId: 'CIO-B3', severity, subjects: [], figures: { sector: 'Sample Sector', pctOfEquity: 40, limitPct: 35, debtCr, next: [] } }) as unknown as InsightFinding;
     const text = (f: InsightFinding, sector: string): string => String(itemText(f, [], scene(facts(50, 50), [plan([50, 50], [51, 50], sector)])));
-    for (const [f, advice] of [[b3('watch', 0), /We would steer new money to funds with less of it\.$/], [b3('positive', 0), /We would check that the next fund does not lean the same way\.$/], [b3('positive', 2), /so we would count the two together before choosing a fund that leans the same way\.$/]] as const) {
+    for (const [f, advice] of [[b3('watch', 0), /We recommend directing new investments to funds with a lower exposure to it\.$/], [b3('positive', 0), /We recommend confirming that the next fund does not add to the same sector\.$/], [b3('positive', 2), /We recommend assessing the two together before selecting a fund with the same sector tilt\.$/]] as const) {
       assert.match(text(f, 'Another Sector'), advice);
-      assert.doesNotMatch(text(f, 'Sample Sector'), /\b[Ww]e would\b/);
+      assert.doesNotMatch(text(f, 'Sample Sector'), /\bWe recommend\b/);
       assert.match(text(f, 'Sample Sector'), /[^.]\.$/);
     }
   });

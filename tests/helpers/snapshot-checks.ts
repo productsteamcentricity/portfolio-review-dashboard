@@ -1,0 +1,391 @@
+// CR-0050: the checks of the Review Snapshot slide (C-07), as functions of what is printed and the deck, so that a test can show each
+// of them failing on a broken slide as well as passing on the deck's own.
+//   - readSnapshot: the slide by its shape names (the texts of the Office file, nothing of the design that wrote them);
+//   - shapeFaults: the format: our view, one to four cards, at most six rows, no empty one, every tag of three to eight words;
+//   - figureFaultsOf: every figure of a card or a row is worked out again here, from the other slides of the deck or from the review's
+//     holdings, by what the figure is (its source id), never with the code that wrote it;
+//   - tagFaults: "IN THE PLAN" only in a deck that shows the adviser's plan, and only what that plan does to the holdings of the row;
+//   - stripFaults: the measures at the foot against the other slides, and the weighted ones worked out again.
+
+import type { BookDeck } from './deck-books-run.ts';
+import { ctxOf, figuresIn, shapeText, slidesOf, type Ctx, type Row } from './commentary-checks.ts';
+import { shapeNamed } from './slide-inventory.ts';
+import { deckInputsOf } from '../../app/src/ui/store.ts';
+import { snapshotOf } from '../../app/src/exports/pptx/screen-deck.ts';
+import type { SnapshotDesign } from '../../app/src/commentary/snapshot-design.ts';
+import type { InsightFinding } from '../../app/src/insights/finding.ts';
+import type { IpsFacts, IpsLimits } from '../../app/src/insights/facts.ts';
+import type { AfterPlan } from '../../app/src/views/rebalancing-after.ts';
+import type { Holding } from '../../app/src/model/holding.ts';
+import { categoryName, fundName } from '../../app/src/insights/language/format.ts';
+import { exposureOf, expLines } from '../../app/src/insights/exposure.ts';
+import { isEquityFund } from '../../app/src/insights/shared.ts';
+import { readingsOf } from '../../app/src/insights/readings.ts';
+import { isN, mfAnalysis } from '../../app/src/engine/mf-analysis.ts';
+
+export type Printed = {
+  view: { verdict: string; reason: string };
+  cards: Array<{ figure: string; text: string }>;
+  rows: Array<{ figure: string; caption: string; headline: string; text: string; head: string; tag: string }>;
+  strip: { head: string; measures: Array<{ label: string; before: string; after: string | null }>; next: string };
+  footnote: string;
+};
+const v = <T>(x: { kind: string } | null | undefined): T | null => (x && x.kind === 'value' ? (x as unknown as { v: T }).v : null);
+const num = (f: string): number => Number(/-?\d[\d,]*(?:\.\d+)?/.exec(f)![0].replace(/,/g, ''));
+const plain = (t: string): string => fundName(t).replace(/[\s,]+(?:Ltd|Limited|Pvt|Inc)\.?$/i, '').replace(/ Funds?$/i, '').trim().toLowerCase();
+
+export function readSnapshot(d: BookDeck): Printed {
+  const [s, ...more] = slidesOf(d, 'C-07');
+  if (!s || more.length > 0) throw new Error(`${slidesOf(d, 'C-07').length} Review Snapshot slides`);
+  const of = (re: RegExp) => s.shapes.filter((x) => re.test(x.name)).map((x) => ({ name: x.name, t: x.text.split('\n') }));
+  const view = /^OUR VIEW\s+([^.]*\.)\s+([^]*)$/.exec(shapeNamed(s, 'C-07 view').text);
+  return {
+    view: { verdict: view?.[1] ?? '', reason: view?.[2] ?? '' },
+    cards: of(/^C-07 card \d+$/).map(({ t }) => ({ figure: t[0]!, text: t.slice(1).join(' ') })),
+    rows: of(/^C-07 row \d+$/).map(({ name, t }) => {
+      const fig = shapeNamed(s, `${name} figure`).text.split('\n'), tag = shapeNamed(s, `${name} tag`).text.split('\n');
+      return { figure: fig[0]!, caption: fig[1] ?? '', headline: t[0]!, text: t.slice(1).join(' '), head: tag[0]!, tag: tag[1] ?? '' };
+    }),
+    strip: {
+      head: shapeNamed(s, 'C-07 strip heading').text,
+      measures: of(/^C-07 measure \d+$/).map(({ t }) => { const [before, after] = t[1]!.split(/\s+\u2192\s+/); return { label: t[0]!, before: before!, after: after ?? null }; }),
+      next: shapeNamed(s, 'C-07 steps').text.split('\n').slice(1).join(' '),
+    },
+    footnote: shapeNamed(s, 'chrome footnote').text,
+  };
+}
+/** What the deck's code gave the slide, for the source of each figure. */
+export const designOf = (d: BookDeck): SnapshotDesign => snapshotOf(deckInputsOf(d.store.get(), 'compute')!, d.plan.scope, d.ofSlide).design;
+export const adviserAfter = (d: BookDeck): AfterPlan | null => (['C-27', 'C-28', 'C-29'].some((x) => d.ofSlide.includes(x)) ? deckInputsOf(d.store.get(), 'compute')!.scenario?.after ?? null : null);
+
+export function shapeFaults(p: Printed): string[] {
+  const bad: string[] = [], words = (t: string): number => t.split(/\s+/).filter((x) => x !== '').length;
+  if (!/^[A-Z][^.]*\.$/.test(p.view.verdict)) bad.push(`our view is not one sentence: "${p.view.verdict}"`);
+  for (const x of p.cards) if (/^of the .* is in .*funds?/.test(x.text) && num(x.figure) < 50) bad.push(`weak praise: ${x.figure} ${x.text}`);
+  if (p.strip.measures.length > 4) bad.push(`${p.strip.measures.length} measures at the foot`);
+  if (words(p.view.reason) < 5) bad.push('our view has no reason');
+  if (p.cards.length < 1 || p.cards.length > 4) bad.push(`${p.cards.length} cards`);
+  if (p.rows.length > 6) bad.push(`${p.rows.length} rows: six at most`);
+  p.cards.forEach((c, i) => { if (!/\d/.test(c.figure) || words(c.text) < 4) bad.push(`card ${i + 1} is empty: "${c.figure}" "${c.text}"`); });
+  p.rows.forEach((r, i) => {
+    const at = `row ${i + 1}`;
+    if (!/\d/.test(r.figure)) bad.push(`${at} has no figure`);
+    if (words(r.caption) < 2 || words(r.caption) > 6) bad.push(`${at}: the caption "${r.caption}"`);
+    if (words(r.headline) < 3 || words(r.headline) > 7) bad.push(`${at}: the headline "${r.headline}"`);
+    if (words(r.text) < 5) bad.push(`${at} says nothing: "${r.text}"`);
+    if (r.head !== 'IN THE PLAN' && r.head !== 'NEXT STEP') bad.push(`${at}: the tag is headed "${r.head}"`);
+    if (words(r.tag) < 3 || words(r.tag) > 9) bad.push(`${at}: the tag "${r.tag}"`);
+  });
+  if (new Set(p.rows.map((r) => r.headline)).size !== p.rows.length) bad.push('two rows have one headline');
+  if (p.strip.measures.length < 1 || p.strip.measures.some((m) => !/\d/.test(m.before) || (m.after !== null && !/\d/.test(m.after)))) bad.push('the strip has no measure, or an empty one');
+  if (words(p.strip.next) < 5) bad.push('no next step');
+  const all = [p.view.verdict, p.view.reason, ...p.cards.flatMap((c) => [c.figure, c.text]), ...p.rows.flatMap((r) => [r.figure, r.caption, r.headline, r.text, r.tag]), ...p.strip.measures.flatMap((m) => [m.label, m.before, m.after ?? '']), p.strip.next].join('\n');
+  for (const w of [/\bNA\b/, /\bunknown\b/i, /undefined|NaN|null/, /[\u2013\u2014]/, /\bWe would\b/]) if (w.test(all)) bad.push(`${w} is on the slide`);
+  return bad;
+}
+
+type Unit = 'pct' | 'cr' | 'n' | 'gap';
+/** Whether a printed figure is one of these values, rounded as it is printed. */
+const is = (f: string, unit: Unit, xs: ReadonlyArray<number | null | undefined>): boolean => xs.some((x) => {
+  if (x === null || x === undefined || !Number.isFinite(x)) return false;
+  if (unit === 'n') return num(f) === x;
+  const bps = / bps$/.test(f), want = unit === 'cr' && / L$/.test(f) ? x * 100 : unit === 'gap' && bps ? x * 100 : x;
+  return Math.abs(num(f) - want) <= (bps ? 0.501 : 0.00501);
+});
+const sum = (hs: ReadonlyArray<{ valueCr: unknown }>): number => hs.reduce((t, h) => t + (v<number>(h.valueCr as never) ?? 0), 0);
+const holdingsOf = (c: Ctx, name: string) => c.facts.holdings.filter((h) => [h.name, c.facts.funds.find((x) => x.key === h.fundKey)?.label ?? ''].some((l) => l !== '' && plain(l) === plain(name)));
+const cells = (c: Ctx, slide: string): string[][] => c.rows.filter((r) => r.slide === slide).map((r: Row) => r.text.split(/ \| |\n/));
+/** Every figure printed on a slide of the deck. */
+const printedOn = (c: Ctx, ...slides: string[]): number[] => slides.flatMap((s) => cells(c, s).flat().flatMap((t) => (t.match(/-?\d[\d,]*(?:\.\d+)?/g) ?? []).map((x) => Number(x.replace(/,/g, '')))));
+const beside = (c: Ctx, slide: string, name: string): number[] => cells(c, slide).filter((r) => r.some((x) => plain(x.replace(/^\d+\. /, () => '')) === plain(name))).flatMap((r) => r.flatMap((x) => (/^-?[\u20b9\d]/.test(x) ? [num(x)] : [])));
+
+type Check = (f: string, names: readonly string[], c: Ctx, kind: string, d: BookDeck) => boolean;
+const finding = (c: Ctx, id: string): InsightFinding[] => c.findings.filter((f) => f.testId === id);
+/** The finding a row speaks of: of several of one kind, the one with the row's own figure (as percent or as a share of one). */
+const findingOf = (c: Ctx, kind: string, figure: string): InsightFinding | undefined => {
+  const own = finding(c, kind);
+  return own.find((f) => Object.values(f.figures ?? {}).some((x) => typeof x === 'number' && (is(figure, 'pct', [x]) || is(figure, 'pct', [x * 100])))) ?? own[0];
+};
+/** The funds behind on two or more periods, by the finding's own rule. A finding merged into it (CIO-C3, a costly holding) adds its fund to
+ * the subjects, and that fund may be ahead on every period. */
+const trailing = (f: InsightFinding): string[] => ((f.figures as { laggards?: Array<{ fund: string; lagging: string[] }> }).laggards ?? []).filter((l) => l.lagging.length > 1).map((l) => l.fund);
+const fig = <T>(f: InsightFinding | undefined): Partial<T> => (f?.figures ?? {}) as Partial<T>;
+const money = (f: string): boolean => f.replace('-', '').startsWith('\u20b9');
+const either = (f: string, cr: number, of: number): boolean => (money(f) ? is(f, 'cr', [cr]) : is(f, 'pct', [(cr / of) * 100]));
+const all = (c: Ctx): number => v<number>(c.facts.totalValueCr)!;
+const invested = (c: Ctx, hs: Ctx['facts']['holdings'] = c.facts.holdings): number => hs.reduce((t, h) => t + (v<number>(c.facts.detail?.holdings[h.id]?.returns.investedCr) ?? NaN), 0);
+const equityFunds = (c: Ctx) => c.facts.holdings.filter((h) => c.facts.funds.some((x) => x.key === h.fundKey && isEquityFund(x)));
+const regular = (c: Ctx): { cr: number; cost: number } => c.facts.holdings.reduce((t, h) => {
+  const q = c.facts.funds.find((x) => x.key === h.fundKey), a = v<number>(q?.ter.regular), b = v<number>(q?.ter.direct), cr = v<number>(h.valueCr) ?? 0;
+  return ['MF', 'SIF'].includes(v<string>(h.product) ?? '') && v<string>(h.plan) === 'regular' && a !== null && b !== null ? { cr: t.cr + cr, cost: t.cost + (cr * (a - b)) / 1e4 } : t;
+}, { cr: 0, cost: 0 });
+const limits = (c: Ctx): IpsLimits | null => v<IpsLimits>(c.facts.detail?.profile);
+const ips = (c: Ctx) => v<IpsFacts>(c.facts.detail?.ips)?.rows ?? [];
+/** The equity funds of a reading: their value, and the value of all of them. */
+const read = (c: Ctx, reading: string): readonly [number, number] => {
+  const rs = readingsOf(c.facts, all(c)), cr = (keys: readonly string[]): number => sum(c.facts.holdings.filter((h) => keys.includes(h.fundKey ?? '')));
+  return [cr(rs.filter((r) => r.reading === reading).map((r) => r.fund)), cr(rs.map((r) => r.fund))];
+};
+const companies = (c: Ctx, name: string): Array<{ shareOfBook?: number; pctOfEquity?: number; totalCr?: number; directCr?: number; viaFundsCr?: number; viaDebtCr?: number; pctOfDebt?: number }> => ['CIO-B1', 'CIO-F1'].flatMap((id) => finding(c, id)).map((f) => f.figures as { company?: { label: string }; issuer?: { label: string } }).filter((x) => plain((x.company ?? x.issuer)?.label ?? '') === plain(name)) as never;
+const LIMIT: Readonly<Record<string, (p: IpsLimits | null) => number>> = {
+  'CIO-B1': (p) => p?.singleStockPct ?? 10, 'CIO-B3': (p) => p?.singleSectorEquityPct ?? 35, 'CIO-B4': (p) => p?.singleAmcPct ?? 20, 'CIO-B5': (p) => p?.singleSchemePct ?? 10, 'CIO-F1': (p) => p?.singleIssuerDebtPct ?? 15, houses: (p) => p?.singleAmcPct ?? 20,
+};
+const returnsOf = (c: Ctx, name: string): number[] => {
+  const f = c.facts.funds.find((x) => plain(x.label) === plain(name)), p = v<Record<string, number | undefined>>(f?.perf);
+  const own = (['1y', '3y', '5y'] as const).flatMap((t) => (p?.[`r${t}`] !== undefined && p[`bm${t}`] !== undefined ? [Number(p[`bm${t}`]!.toFixed(2)) - Number(p[`r${t}`]!.toFixed(2))] : []));
+  // and as the Performance slide prints it: the fund's row and the benchmark rows under it
+  const rows = cells(c, 'C-22'), i = rows.findIndex((r) => plain(r[0]!) === plain(name));
+  if (i < 0) return own;
+  const figures = (r: string[]): number[] => r.map((x) => (/^-?\d+\.\d+$/.test(x) ? Number(x) : NaN)), mine = figures(rows[i]!);
+  return [...own, ...rows.slice(i + 1).filter((r) => r[1] === '-').flatMap((r) => figures(r).map((x, k) => x - mine[k]!)).filter(Number.isFinite)];
+};
+
+/** Equity with the hybrid funds read through: every other line labelled Equity in full, a hybrid by its equity net of hedges, percent. */
+const throughHybrids = (c: Ctx): number => {
+  const det = c.facts.detail!, f = finding(c, 'CIO-E1')[0], hybrid = new Set(f?.subjects ?? []);
+  const cr = expLines(c.facts).reduce((t, l) => {
+    const s = exposureOf(det, l)?.sleeves;
+    return t + (!hybrid.has(l.key) ? (l.assetClass === 'Equity' ? l.valueCr : 0) : s?.kind === 'value' ? (l.valueCr * s.v.equityPct * (1 - s.v.hedgedPct / 100)) / 100 : 0);
+  }, 0);
+  return (cr / all(c)) * 100;
+};
+/** The Grand Total of the holdings sheet, where the deck is of one client: that client's own XIRR and benchmark XIRR, printed twice. */
+export const clientTotal = (c: Ctx, at: 'xirr' | 'benchmark xirr'): string | null => {
+  const totals = [...new Map(cells(c, 'C-21').filter((r) => r[0] === 'Grand Total').map((r) => [r.join('|'), r])).values()], x = totals.length === 1 ? totals[0]![at === 'xirr' ? 7 : 8] : undefined;
+  return x !== undefined && /\d/.test(x) ? x : null;
+};
+const ownReturn = (f: string, c: Ctx, at: 'xirr' | 'benchmark xirr'): boolean => {
+  const own = at === 'xirr' ? c.headline?.fund : c.headline?.bench, total = clientTotal(c, at);
+  return is(f, 'pct', own !== undefined ? [own] : printedOn(c, 'C-24', 'C-21', ...(at === 'xirr' ? ['C-23'] : []))) && (total === null || num(total) === num(f));
+};
+/** What each source must be, worked out again. A source that is not here is a fault, so a new kind of figure needs its own check. */
+const CHECK: Readonly<Record<string, Check>> = {
+  // the portfolio's own two returns are the transactions' for the scope of the deck; no table of a deck of several clients prints them
+  xirr: (f, _n, c) => ownReturn(f, c, 'xirr'), 'benchmark xirr': (f, _n, c) => ownReturn(f, c, 'benchmark xirr'),
+  'gap to the benchmark xirr': (f, _n, _c, _k, d) => { const r = readSnapshot(d).rows.find((x) => x.headline === 'The return since purchase trails the benchmark')!, [a, b] = r.figure.split(' vs '); return is(f, 'gap', [num(b!) - num(a!)]); },
+  cmv: (f, _n, c) => is(f, 'cr', [all(c)]), invested: (f, _n, c) => is(f, 'cr', [invested(c)]), gain: (f, _n, c, _k, d) => is(f, 'cr', [readSnapshot(d).rows[0]?.headline === 'The value is below its cost' ? invested(c) - all(c) : all(c) - invested(c)]), absReturn: (f, _n, c) => is(f, 'pct', [(all(c) / invested(c) - 1) * 100]),
+  allocation: (f, _n, c) => { const m = new Map<string, number>(); for (const h of c.facts.holdings) m.set(h.assetClass ?? '', (m.get(h.assetClass ?? '') ?? 0) + (v<number>(h.valueCr) ?? 0)); const s = [...m].map(([k, x]) => [k, (x / all(c)) * 100] as const); return is(f, 'pct', [...s.map((x) => x[1]), s.filter(([k]) => !['Equity', 'Hybrid', 'Debt'].includes(k)).reduce((t, x) => t + x[1], 0)]); },
+  kept: (f, _n, c, _k, d) => { const a = adviserAfter(d)!, less = new Set(a.outcome.changes.filter((x) => x.after < x.before).map((x) => x.holdingId as string)); return is(f, 'pct', [(sum(c.facts.holdings.filter((h) => v<string>(h.product) === 'MF' && !less.has(h.id))) / all(c)) * 100]); },
+  return3y: (f, _n, _c, _k, d) => { const a = adviserAfter(d)!, less = new Set(a.outcome.changes.filter((x) => x.after < x.before).map((x) => x.holdingId as string)); return is(f, 'pct', [weighted(d, d.store.get().review!.holdings.filter((h) => !less.has(h.id)), 'r3y')]); },
+  ytm: (f, _n, c) => is(f, 'pct', printedOn(c, 'C-16:current')), duration: (f, _n, c) => is(f, 'pct', printedOn(c, 'C-16:current')),
+  count: () => true, // each count is held to what it counts by countFaults
+  limit: (f, _n, c, k) => (k === 'CIO-A2' ? finding(c, k).some((x) => fig<{ bandPct: number }>(x).bandPct === num(f)) : k === 'CIO-E2' ? ips(c).some((r) => r.min === num(f) || r.max === num(f)) : k === 'cost' || k === 'CIO-H2C' ? is(f, 'pct', finding(c, 'CIO-H2C').map((x) => (fig<{ ceilingBp: number }>(x).ceilingBp ?? NaN) / 100)) : LIMIT[k] === undefined || num(f) === LIMIT[k]!(limits(c))),
+  'stock counts': (f, _n, c) => printedOn(c, 'C-15:current').includes(num(f)),
+  'closest pair': (f, n, c) => {
+    const grid = c.rows.filter((r) => r.slide === 'C-17:current' && /^\d+\. /.test(r.text)).map((r) => r.text.split(' | ')), i = grid.findIndex((g) => plain(g[0]!.replace(/^\d+\. /, '')) === plain(n[0]!)), j = grid.findIndex((g) => plain(g[0]!.replace(/^\d+\. /, '')) === plain(n[1]!));
+    const most = Math.max(...grid.flatMap((g, r) => g.slice(1).filter((_x, k) => k !== r).map((x) => (/\d/.test(x) ? num(x) : 0))));
+    return i >= 0 && j >= 0 && is(f, 'pct', [most]) && [grid[i]![j + 1], grid[j]![i + 1]].some((x) => x !== undefined && /\d/.test(x) && num(x) === num(f));
+  },
+  'cluster value': (f, _n, c) => finding(c, 'CIO-A2').some((x) => is(f, 'cr', [sum(c.facts.holdings.filter((h) => x.subjects.includes(h.fundKey!)))])),
+  'category value': (f, n, c) => is(f, 'cr', [sum(equityFunds(c).filter((h) => plain(categoryName(c.facts.funds.find((x) => x.key === h.fundKey)?.category ?? '')) === plain(n[0]!)))]),
+  'category share': (f, n, c) => is(f, 'pct', [(sum(equityFunds(c).filter((h) => plain(categoryName(c.facts.funds.find((x) => x.key === h.fundKey)?.category ?? '')) === plain(n[0]!))) / sum(equityFunds(c))) * 100]),
+  'small lines': (f, _n, c) => finding(c, 'CIO-A4').some((x) => either(f, sum(c.facts.holdings.filter((h) => x.subjects.includes(h.fundKey ?? '') || x.subjects.includes(`holding:${h.id}`))), all(c)) || is(f, money(f) ? 'cr' : 'pct', [money(f) ? fig<{ linesCr: number }>(x).linesCr : (fig<{ shareOfBook: number }>(x).shareOfBook ?? NaN) * 100])),
+  'largest small line': (f, _n, c) => finding(c, 'CIO-A4').some((x) => is(f, 'pct', [(Math.max(...x.subjects.map((k) => sum(c.facts.holdings.filter((h) => h.fundKey === k || k === `holding:${h.id}`)))) / all(c)) * 100])),
+  'plan value': (f, n, c) => { const own = c.facts.holdings.filter((h) => holdingsOf(c, n[0]!).some((x) => x.schemeKey === h.schemeKey)); return is(f, 'cr', [sum(own), ...['regular', 'direct'].map((p) => sum(own.filter((h) => v<string>(h.plan) === p)))]); },
+  company: (f, n, c) => companies(c, n[0]!).some((x) => (money(f) ? is(f, 'cr', [x.directCr, x.viaFundsCr, x.viaDebtCr]) && Math.abs((x.directCr ?? 0) + (x.viaFundsCr ?? 0) + (x.viaDebtCr ?? 0) - (x.totalCr ?? 0)) < 0.011 : is(f, 'pct', [((x.totalCr ?? NaN) / all(c)) * 100, x.pctOfEquity]))),
+  sector: (f, n, c) => is(f, 'pct', beside(c, 'C-15:current', n[0]!)),
+  'sector above its limit': (f, n, c) => is(f, 'gap', beside(c, 'C-15:current', n[0]!).map((x) => x - LIMIT['CIO-B3']!(limits(c)))),
+  'sector debt': (f, _n, c) => finding(c, 'CIO-B3').some((x) => is(f, 'cr', [fig<{ debtCr: number }>(x).debtCr])),
+  'manager share': (f, n, c) => either(f, sum(equityFunds(c).filter((h) => (v<string[]>(c.facts.detail?.funds[h.fundKey!]?.managers) ?? []).includes(n[0]!))), sum(equityFunds(c))),
+  'house shares': (f, n, c) => is(f, 'pct', beside(c, 'C-11', n[0]!)),
+  'houses above the cap': (f, _n, c) => is(f, 'pct', [cells(c, 'C-11').filter((r) => r.length === 2 && /%$/.test(r[1]!) && !/^(?:total|others?|AMC not given)\b/i.test(r[0]!) && num(r[1]!) > LIMIT['CIO-B4']!(limits(c))).reduce((t, r) => t + num(r[1]!), 0)]),
+  'house value': (f, n, c) => is(f, 'cr', [sum(c.facts.holdings.filter((h) => v<string>(h.product) === 'MF' && h.fundHouse === n[0]))]),
+  'line share': (f, n, c) => is(f, 'pct', [(sum(holdingsOf(c, n[0]!)) / all(c)) * 100]),
+  'line value': (f, n, c, k) => is(f, 'cr', [sum(holdingsOf(c, n[0] ?? '')), ...(k === 'CIO-X1' ? finding(c, 'CIO-X1').map((x) => fig<{ medianCr: number }>(x).medianCr) : [])]),
+  'five largest': (f, _n, c) => {
+    const five = finding(c, 'CIO-B5')[0]?.subjects ?? [], m = new Map<string, number>();
+    for (const h of c.facts.holdings) { const k = h.fundKey ?? `holding:${h.id}`; m.set(k, (m.get(k) ?? 0) + (v<number>(h.valueCr) ?? 0)); }
+    const top = [...m.values()].sort((a, b) => b - a).slice(0, 5).reduce((t, x) => t + x, 0);
+    return is(f, 'pct', [(top / all(c)) * 100, (sum(c.facts.holdings.filter((h) => five.includes(`holding:${h.id}`))) / all(c)) * 100]);
+  },
+  'direct shares': (f, _n, c) => finding(c, 'CIO-C2').some((x) => (money(f) ? is(f, 'cr', [fig<{ overlappedCr: number }>(x).overlappedCr]) : is(f, 'pct', [(fig<{ overlappedCr: number }>(x).overlappedCr! / fig<{ directCr: number }>(x).directCr!) * 100]))),
+  'fund return': (f, n, c) => { const r = holdingsOf(c, n[0]!).map((h) => c.facts.detail?.holdings[h.id]?.returns), xs = r.flatMap((x) => [v<number>(x?.xirr), v<number>(x?.bmXirr)]); return is(f, 'pct', xs) || is(f, 'gap', [Math.min(...r.map((x) => (v<number>(x?.bmXirr) ?? NaN) - (v<number>(x?.xirr) ?? NaN)))]); },
+  'laggards share': (f, _n, c) => finding(c, 'CIO-D1').some((x) => is(f, 'pct', [(sum(c.facts.holdings.filter((h) => trailing(x).includes(h.fundKey ?? ''))) / all(c)) * 100])),
+  'gap to benchmark': (f, n, c) => is(f, 'gap', returnsOf(c, n[0]!)),
+  'funds ahead': (f, _n, c) => either(f, ...read(c, 'earns-its-place')), 'funds behind': (f, _n, c) => either(f, ...read(c, 'review')),
+  'share of the gain': (f, n, c) => { const own = holdingsOf(c, n[0]!), rest = c.facts.holdings.filter((h) => !own.includes(h)), g = sum(own) - invested(c, own); return money(f) ? is(f, 'cr', [g]) : is(f, 'pct', [(g / (all(c) - invested(c))) * 100, ((sum(rest) - invested(c, rest)) / invested(c, rest)) * 100]); },
+  'class counting hybrids': (f, _n, c) => (money(f) ? is(f, 'cr', [sum(c.facts.holdings.filter((h) => v<string>(h.product) === 'MF' && h.assetClass === 'Hybrid'))]) : is(f, 'pct', [...ips(c).map((r) => r.actual), throughHybrids(c), (sum(c.facts.holdings.filter((h) => h.assetClass === 'Equity')) / all(c)) * 100])),
+  'distance to the range': (f, _n, c) => finding(c, 'CIO-E2').some((x) => { const a = fig<{ out: Array<{ pct: number; minPct: number; maxPct: number; side: string }> }>(x).out![0]!; return is(f, 'cr', [((a.side === 'above' ? a.pct - a.maxPct : a.minPct - a.pct) / 100) * all(c)]); }),
+  issuer: (f, n, c) => companies(c, n[0]!).some((x) => (money(f) ? is(f, 'cr', [x.totalCr]) : is(f, 'pct', [x.pctOfDebt]))) || (!money(f) && is(f, 'pct', beside(c, 'C-16:current', n[0] ?? ''))),
+  'high grade': (f, _n, c) => is(f, 'pct', [v<{ highGradePctOfCredit: number }>(c.facts.detail?.debt)?.highGradePctOfCredit]),
+  'Regular plans': (f, _n, c) => is(f, 'cr', [regular(c).cost]), 'value in Regular plans': (f, _n, c) => is(f, 'cr', [regular(c).cr]), 'gap of the Regular plans': (f, _n, c) => is(f, 'gap', [(regular(c).cost / regular(c).cr) * 100]),
+  cost: (f, _n, c) => is(f, 'pct', ips(c).filter((r) => r.unit === 'bps').map((r) => r.actual! / 100)),
+  'cost above the ceiling': (f, _n, c) => finding(c, 'CIO-H2C').some((x) => is(f, 'gap', [ips(c).find((r) => r.unit === 'bps')!.actual! / 100 - fig<{ ceilingBp: number }>(x).ceilingBp! / 100])),
+  'after the plan': (f, n, _c, k, d) => {
+    const a = adviserAfter(d)!, s = a.postScope;
+    if (k === 'CIO-B4') return is(f, 'pct', [v<number>(s?.amc.houses.find((h) => h.name === n[0])?.pct as never)]);
+    if (k === 'CIO-B3') return is(f, 'pct', [v<number>(s?.equity.sectors.lines.find((l) => l.label === n[0])?.pct as never)]);
+    if (k !== 'CIO-E2') return false;
+    const m = new Map<string, number>(); let whole = 0; // the asset classes after the plan, from its own holdings
+    for (const h of a.outcome.after) if (h.inclusion.status === 'included' && h.cmv.kind === 'value') { m.set((h.assetClass ?? '').toLowerCase(), (m.get((h.assetClass ?? '').toLowerCase()) ?? 0) + h.cmv.v); whole += h.cmv.v; }
+    return is(f, 'pct', [...m.values()].map((x) => (x / whole) * 100));
+  },
+};
+/** The key figures of the caps are the slide's own ids. */
+const CAPS = /cap/i;
+
+const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+const numberOf = (w: string): number => (/^\d+$/.test(w) ? Number(w) : WORDS.indexOf(w.toLowerCase()));
+/** What a row of the kind may count, from the holdings, the readings and the finding; a kind that is not here may count nothing. */
+function counted(kind: string, f: InsightFinding | undefined, c: Ctx, named: number): number[] {
+  const n = f?.subjects.length ?? 0, own = c.facts.holdings.filter((h) => f?.subjects.some((k) => k === h.id || k === `holding:${h.id}`));
+  const reads = (r: string): number => readingsOf(c.facts, all(c)).filter((x) => x.reading === r && (r !== 'review' || c.facts.funds.find((q) => q.key === x.fund)?.passive !== true)).length;
+  switch (kind) {
+    case 'CIO-A1': return [new Set(equityFunds(c).map((h) => h.fundKey)).size, fig<{ distinctCompanies: number }>(f).distinctCompanies ?? NaN];
+    case 'CIO-A2': case 'CIO-A4': case 'CIO-E1': return [n];
+    case 'CIO-D1': return [f ? trailing(f).length : NaN];
+    case 'CIO-A3': return [n, fig<{ sharedCompanies: number }>(f).sharedCompanies ?? NaN];
+    case 'CIO-A5': return [new Set(own.map((h) => v<string>(h.plan))).size];
+    case 'CIO-A7': return [new Set(own.map((h) => h.distributor)).size];
+    case 'CIO-B1': return [fig<{ fundsHolding: number }>(f).fundsHolding ?? NaN];
+    case 'CIO-B4': { const over = fig<{ over: unknown[] }>(f).over?.length ?? 0, m = fig<{ manager: string }>(f).manager; return m === undefined ? [over, over - named] : [new Set(equityFunds(c).filter((h) => (v<string[]>(c.facts.detail?.funds[h.fundKey!]?.managers) ?? []).includes(m)).map((h) => h.fundKey)).size]; }
+    case 'CIO-B5': return [new Set(c.facts.holdings.map((h) => h.fundKey ?? h.id)).size - 5];
+    case 'CIO-C2': return [n];
+    case 'CIO-D2': return [reads('review') - 2, reads('earns-its-place')];
+    case 'CIO-X1': { const s = fig<{ strong: string[] }>(f).strong?.length ?? 0; return [s, s - 2]; }
+    case 'quality': return [reads('earns-its-place')];
+    case 'houses': return [cells(c, 'C-11').length > 0 ? new Set(c.facts.holdings.flatMap((h) => (v<string>(h.product) === 'MF' && h.fundHouse ? [h.fundHouse] : []))).size : NaN];
+    default: return [];
+  }
+}
+/** Every count of a card and a row, against what it counts; the counts of a tag are tagFaults'. */
+export function countFaults(p: Printed, g: SnapshotDesign, c: Ctx): string[] {
+  const bad: string[] = [];
+  const look = (at: string, kind: string, text: string, facts: SnapshotDesign['rows'][number]['facts'], f?: InsightFinding): void => {
+    for (const n of facts) if (n.source === 'name') text = text.split(n.text).join('a name'); // "360 ONE" counts nothing
+    text = text.replace(/\b(?:for|of) one \w+/g, '').replace(/\btwo or more periods\b/, ''); // a limit and a rule, no counts
+    const names = facts.filter((x) => x.source === 'name').length, may = counted(kind, f, c, names);
+    const printed = facts.filter((x) => x.source === 'count' && new RegExp(`(?<![\\w.,])${x.text}(?![\\w%]|[.,]\\d)`, 'i').test(text));
+    for (const x of printed) if (!may.includes(numberOf(x.text))) bad.push(`${at}: "${x.text}" counts ${may.join(' or ') || 'nothing known'}`);
+    // a number before what is counted, whether or not the slide said it was one
+    for (const m of text.matchAll(/(?<![\w.,\u20b9])(one|two|three|four|five|six|seven|eight|nine|\d+) (?:equity |mutual |fund |direct )?(?:funds?|companies|houses?|schemes?|plans|accounts|holdings|more)\b/gi)) if (!may.includes(numberOf(m[1]!))) bad.push(`${at}: "${m[0]}", and they are ${may.join(' or ') || 'not known'}`);
+    // a count that is the row's own figure is a number of its own
+    const own = /^(\d+)(?: \w+)*$/.exec(text.split('. ')[0]!);
+    if (own && !may.includes(Number(own[1]))) bad.push(`${at}: ${own[1]} is not the number it counts`);
+  };
+  p.cards.forEach((x, i) => { const y = g.cards[i]; if (y) look(`card ${i + 1}`, y.id, `${x.figure}. ${x.text}`, y.facts); });
+  p.rows.forEach((x, i) => { const r = g.rows[i]; if (r) look(`row ${i + 1} (${r.kind})`, r.kind, `${x.figure}. ${x.text}`, r.facts, findingOf(c, r.kind, x.figure)); });
+  return bad;
+}
+/** Every figure of the cards and the rows, by what it is. `p`: what is printed, so that a test can give a broken slide. */
+export function figureFaultsOf(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[] {
+  const g = designOf(d), bad: string[] = [];
+  const look = (at: string, kind: string, text: string, facts: ReadonlyArray<{ text: string; source: string }>): void => {
+    const names = facts.filter((f) => f.source === 'name').map((f) => f.text);
+    for (const f of figuresIn(text)) {
+      const own = facts.filter((x) => x.source !== 'name' && (x.text === f || x.text.includes(f)));
+      if (own.length === 0) { bad.push(`${at}: ${f} is no figure the row was given`); continue; }
+      if (!own.some((x) => (CHECK[x.source] ?? (CAPS.test(x.source) ? ((q: string) => is(q, 'pct', printedOn(c, 'C-15:current'))) as Check : () => false))(x.text, names, c, kind, d))) bad.push(`${at}: ${f} (${own.map((x) => x.source).join()}) is not what its parts give`);
+    }
+  };
+  if (p.cards.length !== g.cards.length || p.rows.length !== g.rows.length) return [`${p.cards.length} cards and ${p.rows.length} rows, ${g.cards.length} and ${g.rows.length} given`];
+  p.cards.forEach((x, i) => look(`card ${i + 1} (${g.cards[i]!.id})`, g.cards[i]!.id, `${x.figure}. ${x.text}`, g.cards[i]!.facts));
+  p.rows.forEach((x, i) => { const r = g.rows[i]!; look(`row ${i + 1} (${r.kind})`, r.kind, `${x.figure}. ${x.text} ${x.tag}`, r.facts); if (x.headline !== r.headline) bad.push(`row ${i + 1}: "${x.headline}" is not ${r.kind}`); });
+  bad.push(...countFaults(p, g, c));
+  return bad;
+}
+
+/** "IN THE PLAN" against what the adviser's plan of the deck does, read from its result, not from its rows. */
+export function tagFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[] {
+  const g = designOf(d), a = adviserAfter(d), bad: string[] = [];
+  const moves = new Map((a?.outcome.changes ?? []).map((x) => [x.holdingId as string, x] as const));
+  p.rows.forEach((r, i) => {
+    const at = `row ${i + 1} (${g.rows[i]?.kind})`;
+    if (r.head !== 'IN THE PLAN') return;
+    if (!a || ![...moves.values()].some((x) => x.before !== x.after)) { bad.push(`${at}: "IN THE PLAN" in a deck whose plan moves nothing`); return; }
+    const kind = g.rows[i]!.kind, f = findingOf(c, kind, r.figure);
+    if (kind === 'CIO-B3' || kind === 'CIO-B4' && /^Brings/.test(r.tag)) {
+      const over = fig<{ over: Array<{ house: string }> }>(f).over ?? [], sector = fig<{ sector: string }>(f).sector;
+      const then = kind === 'CIO-B3' ? v<number>(a.postScope?.equity.sectors.lines.find((l) => l.label === sector)?.pct as never)
+        : over.length > 1 ? undefined : v<number>(a.postScope?.amc.houses.find((h) => h.name === (over[0]?.house ?? fig<{ house: string }>(f).house))?.pct as never) ?? 0;
+      const m = /^Brings it to ([\d.]+%) of the (?:equity|fund money)$/.exec(r.tag);
+      if (!m || then === undefined || then === null || !is(m[1]!, 'pct', [then]) || !(num(m[1]!) < num(r.figure))) bad.push(`${at}: "${r.tag}", and the plan brings it to ${then}`);
+      return;
+    }
+    if (kind === 'CIO-B4') {
+      const now = d.store.get().review!, m = /^Lowers the share of (?:(both)|all (\w+)|(\w+) of (\w+)) houses$/.exec(r.tag), over = (fig<{ over: Array<{ house: string; pctOfMfBook: number }> }>(f).over ?? []);
+      const down = over.filter((h) => Number((v<number>(a.postScope?.amc.houses.find((x) => x.name === h.house)?.pct as never) ?? 0).toFixed(2)) < Number(h.pctOfMfBook.toFixed(2))).length;
+      if (!now || !m || (m[1] ? 2 : numberOf(m[2] ?? m[3]!)) !== down || ((m[1] || m[2]) && down !== over.length) || (m[4] && numberOf(m[4]) !== over.length) || over.some((h) => Number((v<number>(a.postScope?.amc.houses.find((x) => x.name === h.house)?.pct as never) ?? 0).toFixed(2)) > Number(h.pctOfMfBook.toFixed(2)))) bad.push(`${at}: "${r.tag}", and ${down} go down`);
+      return;
+    }
+    if (kind === 'CIO-E2') {
+      // on the row's own basis: the class with the hybrids counted is the plain class only where no hybrid is held or bought
+      const m = /^(Lowers|Raises) .+ to ([\d.]+)%$/.exec(r.tag), hybrid = a.outcome.after.some((h) => h.assetClass === 'Hybrid' && h.cmv.kind === 'value' && h.cmv.v > 0 && !d.store.get().review!.holdings.some((x) => x.id === h.id));
+      if (!m || hybrid || (m[1] === 'Lowers' ? !(Number(m[2]) < num(r.figure)) : !(Number(m[2]) > num(r.figure)))) bad.push(`${at}: "${r.tag}" beside ${r.figure}`);
+      return;
+    }
+    // what the tag speaks of, each once: the plans of the scheme, its accounts, the company's own shares and bonds, else the funds and lines
+    const own = new Map<string, string[]>(), put = (k: string, id: string): void => { own.set(k, [...(own.get(k) ?? []), id]); };
+    const company = (f?.figures as { company?: { key: string }; issuer?: { key: string } } | undefined), ck = company?.company?.key ?? company?.issuer?.key;
+    for (const h of c.facts.holdings) {
+      const hit = f!.subjects.find((x) => x === h.fundKey || x === h.id || x === `holding:${h.id}`), at0 = v<{ key: string }>(c.facts.detail?.holdings[h.id]?.company)?.key, mf = ['MF', 'SIF', 'PMS', 'AIF'].includes(v<string>(h.product) ?? '');
+      if (kind === 'CIO-A5') { if (hit) put(v<string>(h.plan) ?? '', h.id); }
+      else if (kind === 'CIO-A7') { if (hit) put(h.distributor ?? '', h.id); }
+      else if (kind === 'CIO-B1' || kind === 'CIO-F1') { if (at0 === ck || (!mf && (f!.rows?.companies ?? []).some((x) => x.via.some((y) => y.fund === `holding:${h.id}`)))) put(h.id, h.id); }
+      else if (kind === 'CIO-C2') { if (at0 !== undefined && f!.subjects.includes(`company:${at0}`)) put(h.id, h.id); }
+      else if (kind === 'CIO-D2') { if (readingsOf(c.facts, all(c)).some((x) => x.fund === h.fundKey && x.reading === 'review') && c.facts.funds.find((q) => q.key === h.fundKey)?.passive !== true) put(h.fundKey!, h.id); }
+      else if (kind === 'CIO-B5' && f!.subjects.includes('book:lines')) { if ((f!.rows?.holdings ?? []).some((x) => x.id === h.id)) put(h.id, h.id); }
+      else if (hit && (kind !== 'CIO-X1' || !/^Adds/.test(r.tag) || (fig<{ strong: string[] }>(f).strong ?? []).includes(hit))) put(hit, h.id);
+    }
+    const did = [...own.values()].map((ids) => ({ all: ids.length, xs: ids.flatMap((id) => { const x = moves.get(id); return x ? [x] : []; }) }));
+    const n = did.length, gone = did.filter((x) => x.xs.length === x.all && x.xs.every((y) => y.after === 0 && y.before > 0)).length, more = did.filter((x) => x.xs.some((y) => y.after > y.before)).length;
+    const less = did.filter((x) => x.xs.some((y) => y.after < y.before) && !x.xs.some((y) => y.after > y.before)).length - gone;
+    const many = (of: string | undefined): boolean => of === undefined || numberOf(of) === n;
+    const both = /^Exits (\w+) and reduces (\w+) of the (\w+)$/.exec(r.tag), one = /^(Exits|Reduces|Adds to) (?:this|(both)|all (\w+)|(\w+) of the (\w+))\b/.exec(r.tag);
+    const of = (k: string): number => (k === 'Exits' ? gone : k === 'Reduces' ? less : more);
+    const ok = both ? numberOf(both[1]!) === gone && numberOf(both[2]!) === less && many(both[3])
+      : one !== null && (one[2] ? n === 2 && of(one[1]!) === 2 : one[3] ? numberOf(one[3]) === n && of(one[1]!) === n : one[4] ? of(one[1]!) === numberOf(one[4]) && many(one[5]) : n === 1 && of(one[1]!) === 1);
+    // a finding on the number of holdings is answered by an exit alone, and a company's by a plan that adds none of it
+    const exits = !['CIO-A1', 'CIO-A2', 'CIO-A3', 'CIO-A4', 'CIO-A5', 'CIO-A7'].includes(kind) || /^Exits/.test(r.tag) && !both;
+    if (!ok || !exits) bad.push(`${at}: "${r.tag}", and the plan exits ${gone}, reduces ${less} and adds to ${more} of its ${n}`);
+  });
+  if (p.rows.some((r) => r.head !== 'IN THE PLAN') && /^Keep the present mix/.test(p.strip.next)) bad.push('the strip keeps things as they are beside a point that needs attention');
+  if (p.strip.head !== (a && [...moves.values()].some((x) => x.before !== x.after) && d.plan.scope.kind === 'family' ? 'WHAT THE PLAN CHANGES' : 'WHERE THE PORTFOLIO STANDS')) bad.push(`the strip is headed "${p.strip.head}"`);
+  return bad;
+}
+
+/** A weighted figure worked out again: the MF Analysis record of each equity fund, by its value. */
+function weighted(d: BookDeck, holdings: readonly Holding[], k: 'r3y' | 'sharpe' | 'dc'): number | null {
+  const inp = deckInputsOf(d.store.get(), 'compute')!, r = mfAnalysis({ ...inp.mfa!, holdings });
+  if (!r.present) return null;
+  let w = 0, t = 0;
+  for (const cat of r.categories) for (const f of cat.funds) if (isN(f.rd[k]) && f.cmv !== null) { w += f.cmv; t += f.cmv * Number(f.rd[k]); }
+  return w > 0 ? (t / w) * (k === 'r3y' ? 100 : 1) : null;
+}
+/** The strip's measures against the other slides, now and after the plan. */
+export function stripFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[] {
+  const bad: string[] = [], a = adviserAfter(d), held = d.store.get().review!.holdings.filter((h) => c.facts.holdings.some((x) => x.id === h.id));
+  const sides = [['before', held, ''], ['after', a?.outcome.after ?? [], ':post']] as const;
+  const count = (hs: readonly Holding[]): number => new Set(hs.filter((h) => ['Mutual Funds', 'ETF'].includes(h.product) && h.inclusion.status === 'included').map((h) => plain(h.instrumentName))).size;
+  const most = (slide: string): number => Math.max(...c.rows.filter((r) => r.slide === slide && /^\d+\. /.test(r.text)).flatMap((r, i) => r.text.split(' | ').slice(1).filter((_x, k) => k !== i).map((x) => (/\d/.test(x) ? num(x) : 0))));
+  for (const m of p.strip.measures) for (const [side, hs, post] of sides) {
+    const f = m[side], at = `${m.label}, ${side}`;
+    if (f === null) { if (side === 'before' || p.strip.head === 'WHAT THE PLAN CHANGES') bad.push(`${at}: no figure`); continue; }
+    const slide = (id: string): string => (post ? `${id}:post` : `${id}:current`), ok = ((): boolean => {
+      switch (m.label) {
+        case 'Value today': return is(f, 'cr', [all(c)]);
+        case 'Value': return is(f, 'cr', [hs.reduce((t, h) => t + (h.inclusion.status === 'included' && h.cmv.kind === 'value' ? h.cmv.v : 0), 0)]);
+        case 'Mutual funds': return num(f) === count(hs);
+        case '3Y rolling return (weighted)': return is(f, 'pct', [weighted(d, hs, 'r3y')]);
+        case '3Y Sharpe ratio (weighted)': return is(f, 'pct', [weighted(d, hs, 'sharpe')]);
+        case 'Downside capture (weighted)': return is(f, 'pct', [weighted(d, hs, 'dc')]);
+        case 'Highest overlap': return !c.inDeck.has(slide('C-17')) || is(f, 'pct', [most(slide('C-17'))]);
+        case 'Largest fund house': { const by = new Map<string, number>(); for (const h of hs) if (['Mutual Funds', 'ETF'].includes(h.product) && h.cmv.kind === 'value' && h.inclusion.status === 'included') by.set(plain(h.amcLabel ?? ''), (by.get(plain(h.amcLabel ?? '')) ?? 0) + h.cmv.v); return is(f, 'pct', [(Math.max(...[...by].flatMap(([k, x]) => (k === '' ? [] : [x]))) / [...by.values()].reduce((t, x) => t + x, 0)) * 100]); }
+        case 'Large cap share': return !c.inDeck.has(slide('C-15')) || is(f, 'pct', beside(c, slide('C-15'), 'Large Cap'));
+        case 'Debt yield': case 'Debt duration, years': return !c.inDeck.has(slide('C-16')) || is(f, 'pct', printedOn(c, slide('C-16')));
+        default: return false;
+      }
+    })();
+    if (!ok) bad.push(`${at}: ${f} is not what the deck gives`);
+  }
+  return bad;
+}
+/** The gap to the benchmarks since purchase, on the Snapshot and on the Portfolio Observations, where a deck prints both. */
+export function returnGaps(p: Printed, d: BookDeck): { snapshot: string; observations: string } | null {
+  const a = p.rows.map((r) => /^Since purchase \(XIRR\) the portfolio is (.+?) a year behind /.exec(r.text)?.[1]).find((x) => x !== undefined);
+  const b = slidesOf(d, 'C-44').flatMap((s) => shapeText(s, 'C-44 text').split('\n')).filter((x) => /The portfolio is behind its benchmarks since purchase\./.test(x)).map((x) => /, a shortfall of (.+?) a year\./.exec(x)?.[1]).find((x) => x !== undefined);
+  return a === undefined || b === undefined ? null : { snapshot: a, observations: b };
+}
+const gapFaults = (p: Printed, d: BookDeck): string[] => { const g = returnGaps(p, d); return g && g.snapshot !== g.observations ? [`the gap to the benchmarks is ${g.snapshot} on the Snapshot and ${g.observations} on the Observations`] : []; };
+
+export const snapshotSlideFaults = (d: BookDeck, p: Printed = readSnapshot(d), c: Ctx = ctxOf(d)): string[] => [...gapFaults(p, d), ...shapeFaults(p), ...figureFaultsOf(p, d, c), ...tagFaults(p, d, c), ...stripFaults(p, d, c)];

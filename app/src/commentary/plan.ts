@@ -172,7 +172,7 @@ export function advise(plans: readonly PlanOnDeck[], said: Said, advice: string,
 /** Where the closing sentence of a text begins (the advice, or what a plan does), after the full stop before it; -1: it has none. */
 export function closingAt(text: string): number {
   const plan = [ADVISER_PLAN, ANALYST_PLAN].map((x) => text.indexOf(`. ${x} `)).filter((i) => i >= 0);
-  return plan.length > 0 ? Math.min(...plan) : text.lastIndexOf('. We would ');
+  return plan.length > 0 ? Math.min(...plan) : text.lastIndexOf('. We recommend ');
 }
 
 /** A line of the findings (a fund's key, a scheme's, or "holding:" and an id) as a target. */

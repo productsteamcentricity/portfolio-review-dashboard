@@ -20,6 +20,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { REPO } from '../../helpers/sheetjs.ts';
 import { BOOK_K, DELTA, EPSILON, MF_DATE, SGB, W23_FAMILY, XI, ALPHA, debtScope } from '../../helpers/lookthrough-debt-book.ts';
+import { creditColour } from '../../../app/src/views/credit-colours.ts';
 import { debtVM, LT_DEBT_AVERAGE_BASIS, LT_DEBT_NO_DATE, LT_DEBT_RECONCILE } from '../../../app/src/views/lookthrough.ts';
 import type { DebtVM } from '../../../app/src/views/lookthrough-vm.ts';
 
@@ -105,6 +106,16 @@ describe('W-32: the debt screen prints the view-model', () => {
     assert.deepEqual([others.pct.display.text, others.bar], ['-21.10%', 0]);
     assert.ok(r.elements.includes('rect.lt-bar-fill neg width=0'));
     assert.ok(r.elements.includes('tr.row-component is-negative'));
+  });
+
+  test('CR-0054: the bars of the rating groups take their category\'s colour, a negative one stays red; no other table\'s bars do', async () => {
+    const { vm, r } = screen(BOOK_K);
+    assert.equal(r.elements.filter((e) => e.startsWith('rect.lt-bar-own ')).length, vm.ratingGroups.rows.filter((x) => !x.flags.includes('negative')).length);
+    const { ShareBar } = await loadTsx(path.join(REPO, 'app/src/ui/components/lookthrough-parts.tsx')) as { ShareBar: (p: unknown) => { props: { children: { props: Record<string, unknown> } } } };
+    const bar = (flags: string[], fill: string | null) => { const p = ShareBar({ row: { bar: 40, flags }, fill }).props.children.props; return [p.class, p.fill]; };
+    assert.deepEqual(bar([], creditColour('SOV')), ['lt-bar-own', '#1F2A38']);
+    assert.deepEqual(bar(['negative'], creditColour('SOV')), ['lt-bar-fill neg', undefined]);
+    assert.deepEqual(bar([], null), ['lt-bar-fill', undefined]);
   });
 
   test('notes the equity screen already prints are not printed twice; a scope name prints as text', () => {

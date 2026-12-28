@@ -11,7 +11,7 @@
 
 import { contributorsVMOf } from '../../views/returns.ts';
 import type { OverviewVM } from '../../views/overview-vm.ts';
-import { deckOverviewNotes } from '../../views/notes.ts';
+import { deckOverviewNotes, NEGATIVE_TOTAL_NOTE, ZERO_TOTAL_NOTE } from '../../views/notes.ts';
 import type { Review } from '../../model/review.ts';
 import type { ReviewReturns } from '../../engine/returns/review-returns.ts';
 import type { PptxLib } from './deck.ts';
@@ -21,6 +21,7 @@ import { xmlSafe } from './postprocess.ts';
 import { buildSelectedDeck, type ContentRenderer, type SelectedDeck, type SlideNumbering } from './frame-build.ts';
 import { resolveSelection, type Selection, type SelectionRequest } from './deck-picker.ts';
 import { RENDERED_COMPONENTS } from './manifest.ts';
+import { DECK_ONLY, IN_NO_DECK } from './client-plan.ts';
 import { renderC08 } from './components/C-08-allocation-slide.ts';
 import { renderC09, renderC10 } from './components/C-09-client-allocation.ts';
 import { c21Renderer } from './components/C-21-holdings-sheet.ts';
@@ -49,10 +50,9 @@ import { DEFAULT_FAMILY_LABEL } from '../../views/labels.ts';
 import { c18Renderer } from './components/C-18-mf-overview.ts'; // W-181
 import { c19Renderer } from './components/C-19-mf-analysis.ts';
 import { deckMfaVM } from '../../views/deck-picker-vm.ts';
-import { C07_ID, C07_POST_ID, renderSnapshot } from './components/C-07-snapshot.ts'; // CR-0041
+import { C07_ID, renderSnapshot } from './components/C-07-snapshot.ts'; // CR-0050
 import { deckWords, withoutRepeats } from '../../commentary/observations.ts';
-import { snapshotFacts } from '../../commentary/snapshot.ts';
-import { slideUnit } from './deck-format.ts';
+import { deckMoney, deckPct, slideUnit } from './deck-format.ts';
 import { uploadSentence } from './deck-notes.ts';
 import { equityDate } from './components/C-15-analytics-equity.ts';
 import type { ObservationsVM } from '../../views/observations-vm.ts';
@@ -70,7 +70,7 @@ import { buildOverlapVM } from '../../views/overlap.ts';
 import { buildAmcVM } from '../../views/amc.ts';
 import { selectOverlap, tickedFunds } from '../../engine/overlap.ts';
 import type { HoldingLookthrough, ScopeLookthrough } from '../../model/lookthrough.ts';
-import { buildHoldingsVM } from '../../views/holdings.ts';
+import { buildHoldingsVM, CLIENT_NEGATIVE_TOTAL_NOTE } from '../../views/holdings.ts';
 import { DECK_PREVIEW_MARKER, deckLookthroughOf, deckObservationsOf, type DeckObservations, deckPerformanceVM, deckQuantsVM, deckPlanOf, type DeckInputs, type DeckPlan } from '../../views/deck-picker-vm.ts';
 import disclaimerConfig from '../../config/disclaimer.json' with { type: 'json' };
 import { frameDeckFileName } from '../../views/labels.ts';
@@ -86,16 +86,24 @@ import { highestPair, overlapInsight } from '../../views/insights.ts';
 import { deckAmcInsight, deckAssetInsight, deckEquityInsight } from '../../commentary/insight-lines.ts'; // W-187 item 3; CR-0041
 // CR-0020 (W-202): the two CIO pages
 import { observationBullets } from '../../commentary/slide.ts'; // CR-0041
-import { deckRun, regularGaps, saidOf } from '../../commentary/page1.ts';
-import { adviserPlan, analystPlan, cardsBesidePlans, everyPlan, glanceOnHouses, LEFT_ALONE, NOT_ADDED_TO, ONE_STAYS, partsOf, shiftOf, type PlanOnDeck, type Shift, type Target } from '../../commentary/plan.ts'; // CR-0047
-import { proposedFacts, type Side } from '../../commentary/snapshot-proposed.ts';
+import { deckRun, openingOf, regularGaps, saidOf } from '../../commentary/page1.ts';
+import { fundsHeld } from '../../commentary/plan-outcome.ts';
+import { ADVISER_PLAN, adviserPlan, analystPlan, cardsBesidePlans, everyPlan, glanceOnHouses, LEFT_ALONE, NOT_ADDED_TO, ONE_STAYS, partsOf, shiftOf, type PlanOnDeck, type Shift, type Target } from '../../commentary/plan.ts'; // CR-0047
+import { PART_KNOWN, snapshotDesign, type Side, type SnapshotDesign } from '../../commentary/snapshot-design.ts'; // CR-0050
+import { returnOf, weightedMeasures } from '../../views/snapshot-measures.ts';
 import { fundName } from '../../insights/language/format.ts';
-import { deckCost, deckQuality, inDeckUnit } from '../../commentary/fund-quality.ts';
-import { PART_KNOWN } from '../../commentary/snapshot.ts';
+import { inDeckUnit } from '../../commentary/fund-quality.ts';
+import { costSlideOf, type CostSlideVM } from '../../commentary/cost-efficiency.ts'; // CR-0055
+import { c47Renderer } from './components/C-47-cost-efficiency.ts';
 import { c44Renderer } from './components/C-44-portfolio-observations.ts';
 import { c45MatrixLine, c45Renderer, c45TwoDecimals } from './components/C-45-funds-same-job.ts';
 import { cioPage1VM, cioPage2VM, type CioRun } from '../../views/cio-pages-vm.ts';
 import { lintText } from './text-lint.ts';
+import { C54_POST_ID, C54_PRE_ID, c54Renderer, type C54Input } from './components/C-54-weighted-analytics.ts'; // CR-0052
+import { c55Renderer } from './components/C-55-rebalance-why.ts';
+import { changeParagraphs, currentParagraphs } from '../../commentary/rebalancing-analytics.ts';
+import { rebalancingAnalytics } from '../../views/rebalancing-analytics-vm.ts';
+import { weightedBeforeAfter, type AnalyticsSide } from '../../views/weighted-analytics.ts';
 import { c46Renderer, C46_PAGE_OF } from './components/C-46-cio-reading.ts'; // W-211
 import { cioStage2PageVM, s2DeckPage } from '../../views/cio-stage2-vm.ts';
 import { c50Renderer, C50_PAGE_OF } from './components/C-50-cio-stage3.ts'; // W-232
@@ -132,12 +140,7 @@ export function deckPlans(inp: Pick<DeckInputs, 'scenario' | 'review' | 'lookthr
     ...(P && ids.includes('C-40') ? [analystPlan(P.recs, { classes: new Map(), leansTo: heavier(inp.lookthrough?.holdings ?? [], new Set(P.recs.flatMap((r) => r.destinations.flatMap((d) => d.holdingIds as readonly string[])))) })] : []),
   ];
 }
-/** The mutual funds of a scope's fund-house figures, each scheme once, whatever its plan. */
-const fundsOf = (x: ScopeLookthrough | null, holdings: readonly Holding[]): number | null => {
-  if (!x) return null;
-  const ids = new Set<string>([...x.amc.houses.flatMap((h) => h.holdingIds), ...(x.amc.notGiven?.holdingIds ?? [])]);
-  return new Set(holdings.filter((h) => ids.has(h.id)).map((h) => fundName(h.instrumentName).toLowerCase())).size;
-};
+const fundsOf = fundsHeld;
 /** W-177: the post variant of an analytics slide (the live `postan` titles and sub-line, with the live rbMissNote). */
 const postOf = (title: string, lead: string, miss: string): PostVariant => ({ title, lead: [miss ? `${lead} ${miss}` : lead] });
 /** W-177: C-23's tables with the money proposed in each fund and the funds with no table (live renderProposedPerf), as the live
@@ -165,7 +168,7 @@ export const DECK_STALE = 'The deck was not saved: the review changed while it w
 export type ScreenDeckInput = DeckInputs & { irrReturns: ReviewReturns | null };
 
 export type ScreenDeck =
-  | { kind: 'deck'; bytes: Uint8Array; fileName: string; slideIds: string[]; slides: number; /** Where each plan slide sits in the file. */ numbering: SlideNumbering[]; selection: Selection }
+  | { kind: 'deck'; bytes: Uint8Array; fileName: string; slideIds: string[]; slides: number; /** Where each plan slide sits in the file. */ numbering: SlideNumbering[]; selection: Selection; /** CR-0055: what the adviser is told of this file, never on a slide; absent when there is nothing to tell. */ notices?: string[] }
   | { kind: 'nothing-selected'; reason: string; selection: Selection };
 
 /**
@@ -194,8 +197,50 @@ export function observationPointers(vm: ObservationsVM, c13InDeck: boolean, scop
   return { leftOut, narrativeIds };
 }
 
+/** CR-0050: what the Review Snapshot says of a scope in a deck of these slides: each figure from the view-model of its own slide, and
+ * after the plan from the proposed slides', when the deck shows an adviser's plan that moves money. */
+export function snapshotOf(inp: ScreenDeckInput, scope: DeckPlan['scope'], ids: readonly string[]): { design: SnapshotDesign; now: Side; after: Side | null; read: boolean; /** The scope's own total market value; null: not known. */ total: number | null } {
+  /** The funds the current Overlap Matrix slide shows. */
+  const pairsNow = (x: ScopeLookthrough | null): OverlapVM | null => {
+    const sel = x && x.overlap.unavailable === null ? tickedFunds(x.overlap, inp.overlap.selected) : [];
+    return x && sel.length >= 2
+      ? c17Shown(buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: sel, thresholdPct: inp.overlap.thresholdPct }), holdings: inp.review.holdings, unit: inp.review.displayUnit }), c17Capacity(cambria)).vm
+      : null;
+  };
+  const amcOf = (x: ScopeLookthrough | null, holdings: readonly Holding[]): AmcVM | null =>
+    (x && (x.amc.houses.length > 0 || x.amc.notGiven !== null) ? buildAmcVM({ amc: x.amc, holdings, unit: inp.review.displayUnit }) : null);
+  const x = deckLookthroughOf(inp, scope.key), opts = screenLookthroughOptions(inp), held = inp.review.holdings;
+  const client = scope.kind === 'client'
+    ? buildHoldingsVM(inp.review, { returns: inp.irrReturns, deck: true }).clients.find((c) => scope.clientIds.includes(c.key)) ?? null : null;
+  const now: Side = { equity: x ? equityVM(x, opts) : null, debt: x ? debtVM(x, opts) : null, amc: amcOf(x, held), overlap: pairsNow(x), funds: fundsOf(x, held) };
+  const own = inp.scenario?.after && ['C-27', 'C-28', 'C-29'].some((id) => ids.includes(id)) && scope.kind === 'family' && inp.scenario.after.outcome.changes.some((c) => c.before !== c.after) ? { a: inp.scenario.after, v: rbDeckVMs(inp, inp.scenario.after) } : null;
+  const after: Side | null = own && {
+    equity: own.v.post.equity, debt: own.v.post.debt, amc: amcOf(own.a.postScope, own.a.outcome.after),
+    overlap: own.v.overlap ? c17Shown(own.v.overlap, c17Capacity(cambria)).vm : null, funds: fundsOf(own.a.postScope, own.a.outcome.after),
+  };
+  const run = inp.cio?.run && !('why' in inp.cio.run) ? inp.cio.run : null, inScope = new Set<string>(run?.facts.holdings.map((h) => h.id) ?? []);
+  const plans = deckPlans(inp, ids);
+  const adviser = own ? plans.find((p) => p.name === ADVISER_PLAN) ?? null : null;
+  /** The mutual funds the plan takes nothing from. */
+  const kept = (): NonNullable<NonNullable<Parameters<typeof snapshotDesign>[0]['adviser']>['kept']> | null => {
+    const less = new Set(own!.a.outcome.changes.filter((c) => c.after < c.before).map((c) => c.holdingId as string));
+    const funds = new Set([...(x?.amc.houses ?? []).flatMap((h) => h.holdingIds), ...(x?.amc.notGiven?.holdingIds ?? [])] as string[]);
+    const stay = held.filter((h) => funds.has(h.id) && !less.has(h.id)), cr = stay.reduce((s, h) => s + (h.cmv.kind === 'value' ? h.cmv.v : 0), 0), all = own!.a.outcome.totals.portfolio / 1e9;
+    return cr <= 0 || all <= 0 ? null : { pct: (cr / all) * 100, return3y: returnOf(inp, new Set(stay.map((h) => h.id as string))) };
+  };
+  const { overview } = inp, cmv = overview.kpis.find((k) => k.id === 'cmv')?.figure.value;
+  const design = snapshotDesign({
+    scope: scope.kind, unit: slideUnit([...(cmv?.kind === 'value' ? [cmv.v] : []), ...(own ? [own.a.outcome.totals.portfolioAfter / 1e9] : [])]), overview, client, now,
+    returns: contributorsVMOf(inp.returns, inp.review, inp.performance).scopes.find((s) => s.key === scope.key) ?? null,
+    run, lead: run ? openingOf(run, inp.cio!.state, plans) : null, regularGap: run ? regularGaps(inp.performance, run.facts) : () => null, plans,
+    adviser: own && adviser && after ? { plan: adviser, after, totals: own.a.outcome.totals, kept: kept() } : null,
+    measures: weightedMeasures(inp, scope.kind === 'family' ? null : inScope, own ? own.a : null),
+  });
+  const valued = scope.kind === 'family' ? cmv : run?.facts.totalValueCr;
+  return { design, now, after, read: run !== null, total: valued?.kind === 'value' ? valued.v : null };
+}
 /** The renderers of the content components, for this review and scope; each view-model is made when its slide is drawn. */
-export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: readonly string[]): Record<string, ContentRenderer> {
+export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: readonly string[], tell?: (notice: string) => void): Record<string, ContentRenderer> {
   // W-66c N2: the slides of THIS deck (the picks, a section, or the full deck), so a pointer names only a slide it holds.
   const ids = deckIds ?? resolveSelection(plan.manifest, { scope: 'full' }).ids;
   const asOnText = inp.overview.meta.asOnText;
@@ -251,20 +296,28 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     if ('why' in r) throw new Error(`${id}: ${r.why}`);
     return r;
   };
-  const s2Page = (id: string) => {
+  const s2Own = (id: string) => {
     const s2 = inp.cio?.stage2;
     if (!s2) throw new Error(`${id}: the supporting CIO pages are not computed for this deck`);
     if ('why' in s2) throw new Error(`${id}: ${s2.why}`);
     const whole = cioStage2PageVM(s2, C46_PAGE_OF[id]!, inp.cio!.state);
     const own = s2DeckPage(whole, (t) => lintText([{ text: t, context: 'text' }]).length === 0);
     if (!own) throw new Error(`${id}: the page has nothing to say`);
-    if (id === 'C-47') return deckCost(own, whole.fullTables);
-    const page = inDeckUnit(own, whole.fullTables, inp.review.displayUnit);
-    // CR-0041: the fund table in the figures the deck's other slides print
-    const r = inp.cio!.run;
-    return id === 'C-46' && r && !('why' in r) ? deckQuality(page, whole.fullTables, r.facts, regularGaps(inp.performance, r.facts), r.run) : page;
+    return { whole, own };
+  };
+  const s2Page = (id: string) => {
+    const { whole, own } = s2Own(id);
+    return inDeckUnit(own, whole.fullTables, inp.review.displayUnit);
   };
   const s2Renderer: ContentRenderer = (pptx, slide, ctx) => c46Renderer(deckWords(s2Page(slide.id)), footLabel, asOnText, cambria, cioUpload())(pptx, slide, ctx);
+  // CR-0055: Cost Efficiency, its one page
+  const costSlide = (): CostSlideVM => {
+    const { whole, own } = s2Own('C-47');
+    const { facts } = cioRun('C-47');
+    const vm = costSlideOf({ facts: (inp.cio!.stage2 as { facts: typeof facts }).facts, full: whole.fullTables, page: own, regularGap: regularGaps(inp.performance, facts), plans });
+    if (!vm) throw new Error('C-47: no holding of the scope has a fee');
+    return vm;
+  };
   // W-232: the four stage-3 pages, each with its section
   const s3Page = (id: string) => {
     const s3 = inp.cio?.stage3;
@@ -281,6 +334,11 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     if (!a) throw new Error(`${id}: the plan is not in this deck`);
     return { a, v: rbDeckVMs(inp, a) };
   };
+  // CR-0052: the weighted analytics before and after the plan, in the unit of the review's money
+  const analytics = () => weightedBeforeAfter(inp, inp.scenario?.after ?? null);
+  /** Money the plan releases and puts in no fund is no holding: the figures after the plan leave it out, and say so. */
+  const outsideCash = (): string | null => { const t = inp.scenario?.after?.outcome.totals; return t && t.unallocated > 0 ? `${deckMoney(t.unallocated / 1e9, inp.review.displayUnit)} not placed in a fund is outside the figures after the plan.` : null; };
+  const planAnalytics = () => rebalancingAnalytics(inp, inp.scenario?.after ?? null, inp.review.displayUnit);
   // CR-0043: this deck shows the adviser's plan, so the slides beside it speak of it
   const showsPlan = !!inp.scenario?.after && ['C-27', 'C-28', 'C-29'].some((id) => ids.includes(id));
   // CR-0047: no sentence of the deck advises against a plan it shows
@@ -288,30 +346,6 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
   /** The scope's fund houses and its holdings, as targets of a sentence. */
   const housesOf = (x: Pick<ScopeLookthrough, 'amc'> | null): Target[] => (x?.amc.houses ?? []).map((h) => ({ label: h.name, ids: h.holdingIds, houses: [h.key, h.name], parts: partsOf(inp.review.holdings.filter((q) => h.holdingIds.includes(q.id)).map((q) => ({ id: q.id, name: plainText(q.instrumentName) }))) }));
   const linesOf = (): Target[] => [...new Set(inp.review.holdings.map((h) => h.instrumentName))].map((n) => ({ label: plainText(n), ids: inp.review.holdings.filter((h) => h.instrumentName === n).map((h) => h.id) }));
-  /** The funds the current Overlap Matrix slide shows. */
-  const pairsNow = (x: ScopeLookthrough | null): OverlapVM | null => {
-    const sel = x && x.overlap.unavailable === null ? tickedFunds(x.overlap, inp.overlap.selected) : [];
-    return x && sel.length >= 2
-      ? c17Shown(buildOverlapVM({ result: x.overlap, selection: selectOverlap(x.overlap, { selected: sel, thresholdPct: inp.overlap.thresholdPct }), holdings: inp.review.holdings, unit: inp.review.displayUnit }), c17Capacity(cambria)).vm
-      : null;
-  };
-  const amcOf = (x: ScopeLookthrough | null, holdings: readonly Holding[]): AmcVM | null =>
-    (x && (x.amc.houses.length > 0 || x.amc.notGiven !== null) ? buildAmcVM({ amc: x.amc, holdings, unit: inp.review.displayUnit }) : null);
-  /** CR-0047: the Review Snapshot (Proposed): the figures of the current slides and of the proposed ones, side by side. */
-  const proposedSnapshot = (pptx: Parameters<ContentRenderer>[0], ctx: Parameters<ContentRenderer>[2]): ReturnType<ContentRenderer> => {
-    const { a, v } = rb(C07_POST_ID);
-    const x = deckLookthroughOf(inp, plan.scope.key);
-    const opts = screenLookthroughOptions(inp);
-    const now: Side = { assets: inp.review.assets, equity: x ? equityVM(x, opts) : null, whole: x?.equity ?? null, debt: x ? debtVM(x, opts) : null, amc: amcOf(x, inp.review.holdings), overlap: pairsNow(x), funds: fundsOf(x, inp.review.holdings) };
-    const after: Side = { assets: a.assets, equity: v.post.equity, whole: a.postScope?.equity ?? null, debt: v.post.debt, amc: amcOf(a.postScope, a.outcome.after), overlap: v.overlap ? c17Shown(v.overlap, c17Capacity(cambria)).vm : null, funds: fundsOf(a.postScope, a.outcome.after) };
-    const t = a.outcome.totals;
-    const facts = proposedFacts({ unit: slideUnit([t.portfolio / 1e9, t.portfolioAfter / 1e9]), totals: t, now, after, planSlide: ids.includes('C-27') ? C27_TITLE : ids.includes('C-28') ? C28_TITLE : ids.includes('C-29') ? C29_TITLE : null });
-    const partial = [now.equity, after.equity].some((e) => e !== null && e.topTen.figure.display.marker !== null) && facts.some((f) => ['caps', 'sectors', 'stocks'].includes(f.id));
-    const r = renderSnapshot(pptx, facts, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, post: true, footnote: [
-      RB.postSub, asOnText ? `Portfolio as on ${asOnText}.` : null, partial ? PART_KNOWN : null, v.miss || null, uploadSentence(cioUpload(), ['holding', 'holdings']),
-    ] });
-    return { pages: r.pages, charts: r.charts };
-  };
   /** Whether each plan of the deck keeps one of the closest pair and exits the other, as the matrix's line then advises. */
   const pairOne = (o: ScopeLookthrough['overlap'], vm: Parameters<typeof overlapInsight>[0]): boolean => {
     const top = highestPair(vm);
@@ -320,7 +354,25 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
   return {
     // W-176: section 7's Taxation slides, at the deck's scope (store.ts taxOfDeck)
     ...taxRenderers(inp.tax ?? { kind: 'none', text: 'No Taxation figures: section 7 has none for this review' }, cambria, scopeLabel),
-    'C-27': (pptx, slide, ctx) => c27Renderer(rb('C-27').a.worksheet, asOnText, cambria, soldWhole(rb('C-27').a.outcome))(pptx, slide, ctx),
+    // CR-0052: the weighted analytics now, or before and after the plan, and what changes; one computation for the four slides
+    'C-54': (pptx, slide, ctx) => {
+      const x = analytics(), after = slide.id === C54_POST_ID;
+      const side = after ? x.after : x.before;
+      if (!side) throw new Error(`${slide.id}: there is no plan`);
+      const of = (id: string, own: AnalyticsSide, post: boolean): C54Input => ({
+        id, side: own, before: post ? x.before : null, unit: inp.review.displayUnit, asOnText, extra: [post ? outsideCash() : null, uploadSentence(cioUpload(), ['holding', 'holdings'])],
+        paragraphs: post ? changeParagraphs(x.before, own, inp.review.displayUnit) : currentParagraphs(own, inp.review.displayUnit),
+      });
+      // the two slides of a plan have one arrangement: each is drawn knowing the other
+      const pair = after ? of(C54_PRE_ID, x.before, false) : slide.id === C54_PRE_ID && x.after ? of(C54_POST_ID, x.after, true) : null;
+      return c54Renderer({ ...of(slide.id, side, after), pair }, cambria)(pptx, slide, ctx);
+    },
+    'C-55': (pptx, slide, ctx) => {
+      const x = planAnalytics();
+      if (!x) throw new Error('C-55: there is no plan that moves money');
+      return c55Renderer({ rows: x.composition, paragraphs: x.why, unit: inp.review.displayUnit, asOnText, extra: [outsideCash(), uploadSentence(cioUpload(), ['holding', 'holdings'])] }, cambria)(pptx, slide, ctx);
+    },
+    'C-27': (pptx, slide, ctx) => c27Renderer(rb('C-27').a.worksheet, asOnText, cambria, soldWhole(rb('C-27').a.outcome), planAnalytics()?.reasons)(pptx, slide, ctx),
     'C-28': (pptx, slide, ctx) => c28Renderer(rb('C-28').v.sheet, cambria)(pptx, slide, ctx),
     'C-29': (pptx, slide, ctx) => c29Renderer(rb('C-29').v.impact, cambria)(pptx, slide, ctx),
     'C-23': (pptx, slide, ctx) => c23Renderer(c23VM(rb('C-23').v.proposed), cambria)(pptx, slide, ctx),
@@ -411,27 +463,22 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       if (!vm) throw new Error('C-14: the scope has no total market value to share out');
       return c14SwotRenderer(vm, footLabel, asOnText, cambria, obsUpload())(pptx, slide, ctx);
     },
-    // CR-0041: the facts of the review, each figure from the view-model of its own slide for THIS scope
+    // CR-0050: the owner's design, in every deck
     'C-07': (pptx, slide, ctx) => {
-      if (slide.id === C07_POST_ID) return proposedSnapshot(pptx, ctx);
       if (slide.id !== C07_ID) throw new Error(`the C-07 renderer cannot draw ${slide.id}`);
-      const x = deckLookthroughOf(inp, plan.scope.key);
-      const client = plan.scope.kind === 'client'
-        ? buildHoldingsVM(inp.review, { returns: inp.irrReturns, deck: true }).clients.find((c) => plan.scope.clientIds.includes(c.key)) ?? null : null;
-      const overlap = pairsNow(x), amc = amcOf(x, inp.review.holdings);
-      const eq = x ? equityVM(x, screenLookthroughOptions(inp)) : null;
-      const cmv = overview.kpis.find((k) => k.id === 'cmv')?.figure.value;
-      const facts = snapshotFacts({
-        scope: plan.scope.kind, unit: slideUnit(cmv?.kind === 'value' ? [cmv.v] : []), overview, client, equity: eq, debt: x ? debtVM(x, screenLookthroughOptions(inp)) : null, amc, overlap,
-        returns: contributorsVMOf(inp.returns, inp.review, inp.performance).scopes.find((s) => s.key === plan.scope.key) ?? null,
-      });
-      const hasEquity = facts.some((f) => f.id === 'caps' || f.id === 'sectors' || f.id === 'stocks');
-      const partial = hasEquity && eq !== null && eq.topTen.figure.display.marker !== null;
-      const r = renderSnapshot(pptx, facts, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, footnote: [
-        footLabel ? `${footLabel}.` : null, asOnText ? `Portfolio as on ${asOnText}.` : null, negativeMfOf(amc), hasEquity && eq ? equityDate(eq.asOn) : null,
-        partial ? PART_KNOWN : null, uploadSentence(cioUpload(), ['holding', 'holdings']),
+      const { design, now, after, read, total } = snapshotOf(inp, plan.scope, ids);
+      const partial = design.ofEquity && [now.equity, after?.equity ?? null].some((e) => e !== null && e.topTen.figure.display.marker !== null);
+      const riskDay = inp.mfa?.riskDate;
+      // CR-0057: a total of the deck's scope that is zero (engine/aggregate/sum.ts, W-153) or below has no weighted figure
+      const none = total === null || total > 0 ? null : total === 0 ? ZERO_TOTAL_NOTE : plan.scope.kind === 'client' ? CLIENT_NEGATIVE_TOTAL_NOTE : NEGATIVE_TOTAL_NOTE;
+      return renderSnapshot(pptx, design, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, read, footnote: [
+        footLabel ? `${footLabel}.` : null, asOnText ? `Portfolio as on ${asOnText}.` : null,
+        design.covered === null ? null : `Weighted figures: averages of the equity mutual funds by value${riskDay ? `, risk data as on ${riskDay}` : ''}, covering at least ${deckPct(design.covered)} of the portfolio.`,
+        none && `Weighted figures are not shown: ${none.charAt(0).toLowerCase()}${none.slice(1)}`,
+        none ? null : design.leftOut, // one reason, not two
+        design.ofEquity && now.equity ? equityDate(now.equity.asOn) : null, partial ? PART_KNOWN : null, negativeMfOf(now.amc), after ? rb(C07_ID).v.miss || null : null,
+        uploadSentence(cioUpload(), ['holding', 'holdings']),
       ] });
-      return { pages: r.pages, charts: r.charts };
     },
     // CR-0020 (D239): Portfolio Observations, the ticked parts as the analyst left them (views/cio-pages-vm.ts)
     'C-44': (pptx, slide, ctx) => {
@@ -464,7 +511,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       return c45Renderer(vm, plan.scope.label, asOnText, cambria, line)(pptx, slide, ctx);
     },
     // W-211 (D257): the four supporting CIO pages, each with its section
-    'C-46': s2Renderer, 'C-47': s2Renderer, 'C-48': s2Renderer, 'C-49': s2Renderer,
+    'C-47': (pptx, slide, ctx) => c47Renderer(deckWords(costSlide()), footLabel, asOnText, cambria, cioUpload(), tell)(pptx, slide, ctx), 'C-48': s2Renderer, 'C-49': s2Renderer,
     // W-232: the four stage-3 CIO pages, each with its section
     'C-50': s3Renderer, 'C-51': s3Renderer, 'C-52': s3Renderer, 'C-53': s3Renderer,
     // W-175: section 9's Portfolio Cost, for the plan, distributor and ratios set there (the family's whole book: no scope)
@@ -531,8 +578,10 @@ export async function buildScreenDeck(
   const scopeWord = plan.scope.kind === 'family' || plan.scope.filePart === null ? null : plan.scope.filePart.replace(/_/g, () => ' ');
   const label = inp.overview.meta.familyLabel;
   const titleName = deckNameOf(inp.deckNames ?? NO_DECK_NAMES) ?? (label === DEFAULT_FAMILY_LABEL ? null : label);
-  const content = { ...screenRenderers(inp, plan, resolveSelection(plan.manifest, req).ids), ...(opts.renderers ?? {}) };
-  for (const c of RENDERED_COMPONENTS) if (!content[c]) throw new Error(`no screen renderer for ${c}`);
+  const notices = new Set<string>();
+  const content = { ...screenRenderers(inp, plan, resolveSelection(plan.manifest, req).ids, (n) => notices.add(n)), ...(opts.renderers ?? {}) };
+  // CR-0052: and one for each slide of client-plan.ts that is drawn beside that list; none for a slide in no deck
+  for (const c of [...RENDERED_COMPONENTS.filter((x) => !IN_NO_DECK.includes(x)), ...DECK_ONLY.flatMap((x) => (x.drawn ? [x.id.split(':')[0]!] : []))]) if (!content[c]) throw new Error(`no screen renderer for ${c}`);
   const out: SelectedDeck = await buildSelectedDeck(plan.manifest, req, {
     // W-118a (D54, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): at a client or
     // adviser scope the file's title property adds the POSITION the file name carries (", Client 1" / ", Adviser 2"), never
@@ -551,5 +600,5 @@ export async function buildScreenDeck(
   const what = req.scope === 'full' ? { kind: 'full' as const }
     : req.scope === 'section' ? { kind: 'section' as const, title: plan.manifest.sections.find((s) => s.id === req.sectionId)?.title ?? req.sectionId }
       : { kind: 'picked' as const };
-  return { kind: 'deck', bytes: out.deck.bytes, fileName: frameDeckFileName(inp.overview, what, plan.scope.filePart), slideIds: out.deck.built, slides: out.deck.slides, numbering: out.deck.numbering, selection: out.selection };
+  return { kind: 'deck', bytes: out.deck.bytes, fileName: frameDeckFileName(inp.overview, what, plan.scope.filePart), slideIds: out.deck.built, slides: out.deck.slides, numbering: out.deck.numbering, selection: out.selection, ...(notices.size > 0 ? { notices: [...notices] } : {}) };
 }

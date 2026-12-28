@@ -357,7 +357,8 @@ describe('W-276 the same portfolio on the screen, the slide and the workbook (th
       const b = c27Rows(worksheet(two));
       const bought = worksheet(two).rows[1]!.name;
       assert.deepEqual([a.length, a[0]!.funds.map((f) => f[0])], [2, [bought]], 'the exit with its proposed fund, and the total');
-      assert.deepEqual([b.length, b[0]!.funds, b[1]!.funds], [3, [], []]);
+      // CR-0052: a fund bought in a row of its own stands in the proposed funds, with its amount and no share of an exit
+      assert.deepEqual([b.length, b[0]!.funds, b[1]!.funds], [3, [], [[bought, a[0]!.funds[0]![1].replace(/ \/ .*$/, ' / -')]]]);
       assert.deepEqual(a.at(-1)!.cells, b.at(-1)!.cells, 'the same totals');
       const sheet = (s: Store) => rebalancingRows({ kind: 'plan', vm: worksheet(s), asOnText: null });
       assert.ok(JSON.stringify(sheet(one)[0]).includes(JSON.stringify(bought)));

@@ -9,6 +9,7 @@
 
 import { NotesFold } from './notes-fold.tsx';
 import type { DebtVM, LtCrLine } from '../../views/lookthrough-vm.ts';
+import { creditColour } from '../../views/credit-colours.ts';
 import { unitName } from '../../views/format.ts';
 import { LT_DEBT_YTM_MEANING } from '../../views/lookthrough.ts';
 import { Group } from './group.tsx';
@@ -106,7 +107,7 @@ export function DebtLookthrough({ vm, scopeLabel, shownNotes = [] }: { vm: DebtV
           <LtTableView id="lt-debt-buckets-credit" caption="The three buckets alone, shares of the credit exposure" rows={vm.bucketsOfCredit} unit={unit} labelHead="Bucket" />
         </div>
         <div class="group-cols">
-          <LtTableView id="lt-debt-groups" caption="Rating groups, shares of the debt looked through" {...tableProps(vm.ratingGroups)} unit={unit} labelHead="Group" />
+          <LtTableView id="lt-debt-groups" caption="Rating groups, shares of the debt looked through" {...tableProps(vm.ratingGroups)} unit={unit} labelHead="Group" colourOf={creditColour} />
           <DebtSeries id="lt-debt-ratings" caption="Ratings as the source gives them, shares of the debt looked through" t={vm.ratings} unit={unit} labelHead="Rating" />
         </div>
       </Group>

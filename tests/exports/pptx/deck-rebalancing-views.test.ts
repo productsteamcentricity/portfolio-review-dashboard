@@ -9,12 +9,10 @@ import { IPS_PROFILES, IPS_ROWS, type IpsActual, type IpsKey } from '../../../ap
 import { buildIpsVM, HYBRID_SPLIT_NOTE } from '../../../app/src/views/ips-vm.ts';
 import { C12_RANGE_NOTE, renderC12 } from '../../../app/src/exports/pptx/components/C-12-ips-compliance.ts';
 import { C22_EXIT_NOTE, c22Groups, renderC22 } from '../../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
-import { ratingColours } from '../../../app/src/exports/pptx/components/C-16-analytics-debt.ts';
 import { lineLabels, stackLabels } from '../../../app/src/exports/pptx/components/C-04-market-update.ts';
 import { costNote } from '../../../app/src/exports/pptx/components/C-25-cost-analysis.ts';
 import { movePointLabels } from '../../../app/src/exports/pptx/postprocess.ts';
-import { addNativeChart, CHART_OTHERS } from '../../../app/src/exports/pptx/native-objects.ts';
-import { colour } from '../../../app/src/exports/pptx/chrome.ts';
+import { addNativeChart } from '../../../app/src/exports/pptx/native-objects.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { deckShares } from '../../../app/src/views/cio-stage2-vm.ts';
 import type { PerformanceBucketVM, PerformanceVM } from '../../../app/src/views/performance.ts';
@@ -66,14 +64,6 @@ test('C-12: a book with a hybrid fund split into its parts says so, in a footnot
     assert.ok(t.includes(HYBRID_SPLIT_NOTE) && t.includes(C12_RANGE_NOTE), t);
     assert.ok(cambria.lines(t, 9, false, 700) <= 3, t);
   }
-});
-
-test('C-16: a rating has one colour whatever stands beside it; ratings of no fixed place never share one', () => {
-  assert.equal(ratingColours(['AAA', 'SOV'])[0], ratingColours(['SOV', 'AA+', 'AAA'])[2]);
-  assert.equal(ratingColours(['Cash & Equivalent'])[0], ratingColours(['CASH & EQUIVALENT'])[0]);
-  assert.equal(ratingColours(['Other ratings under 2%'])[0], colour(CHART_OTHERS));
-  const usual = ['SOV', 'AAA', 'A1+', 'AA+', 'AA', 'UNRATED', 'Cash & Equivalent', 'AA-', 'REITs & InvITs', 'Non-credit items', 'A+', 'Unheard of', 'Another'];
-  assert.equal(new Set(ratingColours(usual)).size, usual.length);
 });
 
 test('C-04: a line\'s figures stand above a peak, under a dip, and to the outer side of a slope; a short segment\'s stands past its bar', () => {
@@ -245,7 +235,7 @@ test('C-22: a benchmark with no figures is still named when its fund has its own
   }
 });
 
-test('C-27: each amount stands in the row of its own fund, however long the names; a column without rationales leaves its room to the names', async () => {
+test('C-27: each amount stands in the row of its own fund, however long the names; the long rationale is left to the workbook', async () => {
   const vm = planned().get().afterPlan!.worksheet as ProposalVM;
   const one = vm.rows[0]!;
   const names = ['Synthetic Banking and Public Sector Undertaking Debt Opportunities and Income Fund-Regular Plan(G)', 'Synthetic Short Duration Fund-Reg(G)', 'Synthetic Large and Mid Cap Equity Growth Opportunities Series Seven Fund-Regular Plan(G)'];
@@ -258,12 +248,14 @@ test('C-27: each amount stands in the row of its own fund, however long the name
     assert.deepEqual(names.map((n) => t.rows.filter((r) => r.cells.some((c) => c.text === n)).map((r) => r.cells.map((c) => c.text).filter((x) => /^0\.\d1 \/ /.test(x)))), names.map((_n, i) => [[`0.${i + 1}1 / ${i + 1}1.00%`]]));
     // each name fits the height of its own row, and the table the slide
     const size = t.rows[1]!.cells[0]!.runs[0]!.size!;
-    for (const n of names) assert.ok(t.rows.find((r) => r.cells.some((c) => c.text === n))!.h >= cambria.lines(n, size, false, t.colW[5]! - 14.4) * size * 1.17, n);
+    for (const n of names) assert.ok(t.rows.find((r) => r.cells.some((c) => c.text === n))!.h >= cambria.lines(n, size, false, t.colW[4]! - 14.4) * size * 1.17, n);
     const frame = inv.slides[0]!.shapes.find((x) => x.name === 'C-27 table')!;
     assert.ok(frame.y + frame.h <= 496, `${frame.y + frame.h}`);
-    assert.ok(t.colW[1]! >= 139.9 && (rationale === '' ? t.colW[7]! < 249 : t.colW[7]! >= 249.9), t.colW.join());
+    assert.ok(t.colW.length === 6 && t.colW[1]! >= 139.9 && t.colW[3]! >= 119.9, t.colW.join());
+    assert.ok(!t.rows.some((r) => r.cells.some((c) => /word word/.test(c.text))));
+    assert.equal(inv.slides[0]!.shapes.some((x) => x.text.includes('The full rationale of each row is in the workbook.')), rationale !== '');
   }
-  assert.deepEqual(c27Rows(vm)[0]!.funds.map((x) => x[0]).join('\n'), c27Rows(vm)[0]!.cells[5]);
+  assert.deepEqual(c27Rows(vm)[0]!.funds.map((x) => x[0]).join('\n'), c27Rows(vm)[0]!.cells[4]);
 });
 
 test('CR-0047: a holding sold whole is tinted on C-27 as on C-22, whatever its action is called; one of which some is left is not', async () => {
@@ -275,13 +267,12 @@ test('CR-0047: a holding sold whole is tinted on C-27 as on C-22, whatever its a
     store.dispatch({ type: 'plan-row-change', id, row: { ...rest, redeem: { basis: 'pct', bp } } as never });
     const after = store.get().afterPlan!, sold = soldWhole(after.outcome);
     const { inv } = await deckOf((pptx) => renderC27(pptx, after.worksheet as ProposalVM, { asOnText: null, logo: null, measure: cambria, previewMarker: null, sold }));
-    const s0 = inv.slides[0]!, at = s0.tables[0]!.rows.find((r) => r.cells.some((c) => c.text === 'Partial Rebalance'))!;
-    return { fills: at.cells.slice(0, 5).map((c) => c.fill), tinted: row.holdingIds.every((x) => sold.has(x)), of: at.cells.map((c) => c.text) };
+    const s0 = inv.slides[0]!, at = s0.tables[0]!.rows.find((r) => r.cells[1]!.text.startsWith('Aditya Birla SL Small Cap'))!;
+    return { fills: at.cells.slice(0, 3).map((c) => c.fill), tinted: row.holdingIds.every((x) => sold.has(x)), of: at.cells.map((c) => c.text) };
   };
   const [whole, part] = [await draw(10000), await draw(9900)];
-  assert.ok(whole.of.includes('100.00%'), whole.of.join(' | '));
   assert.deepEqual([whole.tinted, part.tinted], [true, false], 'the holdings C-22 tints');
-  assert.deepEqual(whole.fills, Array(5).fill('FDE9D9'));
+  assert.deepEqual(whole.fills, Array(3).fill('FDE9D9'));
   assert.ok(part.fills.every((f) => f !== 'FDE9D9'), String(part.fills));
   // the note stands when the only row sold whole is not called an exit
   const vm = store.get().afterPlan!.worksheet as ProposalVM;

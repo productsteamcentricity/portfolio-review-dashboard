@@ -190,6 +190,8 @@ describe('the block on screen', () => {
       const r = render(h(Comp, { vm, scopeLabel: 'Family', fns }));
       const g = r.byId.get(`group-cio-${pid}`)!;
       assert.ok(g.startsWith(`CIO reading: ${vm.title}`), g.slice(0, 80));
+      // CR-0052: no tick on the page no deck prints
+      for (const s of vm.sections) s.items.forEach((_it, i) => assert.equal(r.byId.has(`cio-tick-${pid}-${s.kind}-${i + 1}`), pid !== 'quality'));
       for (const s of vm.sections) s.items.forEach((it, i) => assert.ok(r.byId.get(`cio-text-${pid}-${s.kind}-${i + 1}`)!.startsWith(it.text)));
       for (const t of vm.tables) {
         const tid = `cio-${pid}-${t.id.replace(/\./g, '-')}`;

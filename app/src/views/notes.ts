@@ -121,7 +121,7 @@ function moneyDisagreeText(findings: readonly MoneyFinding[], unit: DisplayUnit)
 }
 
 /** True when the review's total market value is a real zero, so every share of it is NOT APPLICABLE. */
-export function zeroTotal(review: Review): boolean {
+export function zeroTotal(review: { totals: Pick<Review['totals'], 'cmv'> }): boolean {
   return review.totals.cmv.kind === 'value' && review.totals.cmv.v === 0;
 }
 
@@ -129,7 +129,7 @@ export function zeroTotal(review: Review): boolean {
  * True when the review's total market value is below zero, so every share of it is NOT APPLICABLE (W-144: the
  * Moderator's decision D124 (3) / D128 (4) under the owner's delegation of 10 Dec 2026; the live page prints the share).
  */
-export function negativeTotal(review: Review): boolean {
+export function negativeTotal(review: { totals: Pick<Review['totals'], 'cmv'> }): boolean {
   return review.totals.cmv.kind === 'value' && review.totals.cmv.v < 0;
 }
 
