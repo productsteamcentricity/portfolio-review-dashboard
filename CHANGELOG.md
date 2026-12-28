@@ -17,6 +17,12 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **Cost Efficiency** is in ₹ Lakh throughout: values, fees and chart.
 - No calculation or sentence changes. Record: [CR-0048](docs/change-requests/CR-0048-cio-tables-look.md).
 
+### Changed (W-276, CR-0053, new dashboard: section 6; in review)
+- **Where the money of an exit goes:** an Exit or Partial Rebalance row has a place "Reinvest in" with the money released and "Choose fund"; the
+  picker offers the funds the client already holds before the fund list; one click allocates what is left; a separate Top-Up or New Addition of
+  the same client can be linked to an exit in one click; the totals stand above the plan table.
+- No calculation changes. Record: [CR-0053](docs/change-requests/CR-0053-exit-destination.md).
+
 ### Changed (W-271, CR-0047, new dashboard: the deck, and two corrections of the screen; in review)
 - **Portfolio Observations beside a plan:** where the plan shown in the deck does otherwise with a fund, line, house or company, the sentence states
   the finding and what the plan does, in place of its advice. The lines under the titles of C-11 and C-17 and the earlier observation
