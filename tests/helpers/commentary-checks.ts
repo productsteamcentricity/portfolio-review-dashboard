@@ -345,6 +345,15 @@ export const PROPOSED_SOURCE: Readonly<Record<string, { now: string; after: stri
 };
 const COUNTS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 export const afterOf = (d: BookDeck): AfterPlan => deckInputsOf(d.store.get(), 'compute')!.scenario!.after!;
+/** D366: the two Overlap Matrix slides of a plan are over the same funds: one is on one of them only when the plan buys it or exits it. */
+export function sameFundsFaults(d: BookDeck, c: Ctx): string[] {
+  const on = (slide: string): string[] => c.rows.filter((r) => r.slide === slide && /^\d+\. /.test(r.text)).map((r) => plain(r.text.split(' | ')[0]!.replace(/^\d+\. /, '')));
+  const a = afterOf(d), held = (s: typeof a.curScope): Set<string> => new Set((s?.overlap.funds ?? []).map((f) => plain(f.label)));
+  const now = on('C-17:current'), then = on('C-17:post'), before = held(a.curScope), after = held(a.postScope);
+  if (now.length === 0 || then.length === 0) return [];
+  return [...then.filter((n) => before.has(n) && !now.includes(n)).map((n) => `Highest overlap. ${n} is on the matrix after the plan and not on the one now`),
+    ...now.filter((n) => after.has(n) && !then.includes(n)).map((n) => `Highest overlap. ${n} is on the matrix now and not on the one after the plan`)];
+}
 export function proposedFaults(line: string, d: BookDeck, c: Ctx): string[] {
   // the closing line names the slide that shows the plan
   const plan = /^The plan is set out under (.+)\.$/.exec(line);
@@ -386,12 +395,14 @@ export function proposedFaults(line: string, d: BookDeck, c: Ctx): string[] {
   const row = (slide: string, name: string, f: string): boolean => c.rows.some((r) => r.slide === slide && (plain(r.text) === plain(name) || (/^other stocks$/i.test(name) && plain(r.text) === 'others')) && holds(r.text, f));
   if (label === 'Highest overlap.') {
     const m = /^(.+?) and (.+?) are the closest pair now, with ([\d.]+%) in common; after the plan it is (.+?) and (.+?), with ([\d.]+%)\.$/.exec(rest)
-      ?? /^(.+?) and (.+?) are the closest pair now and after the plan, with ([\d.]+%) in common(?: now()() and ([\d.]+%) after it)?\.$/.exec(rest);
+      ?? /^(.+?) and (.+?) are the closest pair now and after the plan, with ([\d.]+%) in common now()() and ([\d.]+%) after it\.$/.exec(rest)
+      ?? /^(.+?) and (.+?) are the closest pair now, with ([\d.]+%) in common, and the plan does not change that\.$/.exec(rest);
     if (!m) return [`${label} cannot be read: ${rest}`];
     for (const [slide, x, y, f] of [[src.now, m[1]!, m[2]!, m[3]!], [src.after!, m[4] || m[1]!, m[5] || m[2]!, m[6] ?? m[3]!]] as const) {
       const grid = c.rows.filter((r) => r.slide === slide && /^\d+\. /.test(r.text)).map((r) => ({ name: r.text.split(' | ')[0]!.replace(/^\d+\. /, ''), cells: r.text.split(' | ').slice(1) }));
       const i = grid.findIndex((g) => plain(g.name) === plain(x)), j = grid.findIndex((g) => plain(g.name) === plain(y));
       if (i < 0 || j < 0 || ![grid[i]!.cells[j], grid[j]!.cells[i]].some((t) => t !== undefined && bare(t) === bare(f))) say(f, `the pair's cell on ${slide}`);
+      if (slide === src.after) bad.push(...sameFundsFaults(d, c));
       if (Math.abs(Math.max(...grid.flatMap((g, r) => g.cells.filter((_t, k) => k !== r).map((t) => numbers(t)[0] ?? 0))) - numbers(f)[0]!) > 0.005) say(f, `the highest of ${slide}`);
     }
     return bad;
@@ -436,7 +447,7 @@ export function claimFaults(texts: readonly { at: string; text: string }[], c: C
   for (const { at, text } of texts) {
     if (/No active fund trails its benchmark|does not trail on more than one|(?:None|Neither) of the [\w-]+ (?:active funds )?that could be compared.*? trails|trails (?:its|their) benchmarks? on (?:none|no more than one)|\b(?:every|all|each)\b[^.]*\bfunds?\b[^.]*\b(?:kept|keeps?|keeping) (?:up|pace) with (?:its|their) benchmark/i.test(text)) {
       for (const f of c.facts.funds) {
-        if (f.passive === true) continue;
+        if (f.passive === true && /\bactive\b/i.test(text)) continue; // left out only where the sentence speaks of the active funds
         const name = fundName(f.label);
         const behind = (['1Y', '3Y', '5Y'] as const).filter((t) => { const r = returnsOf(c, name, t); return r !== null && Math.round((r.bench - r.fund) * 100) > 0; });
         if (behind.length > 1) bad.push(`${at}: ${name} prints behind its benchmark over ${behind.join(' and ')}`);
@@ -467,7 +478,8 @@ const TENORS: readonly Tenor[] = ['1Y', '3Y', '5Y'], WORDS: Readonly<Record<stri
 export function standingFaults(texts: readonly { at: string; text: string }[], c: Ctx): string[] {
   const bad: string[] = [], said: Array<{ name: string; side: 'ahead' | 'behind'; basis: string; plan: string; at: string }> = [];
   const funds = [...new Set(c.facts.funds.map((f) => fundName(f.label)))].sort((a, b) => b.length - a.length);
-  const printsBehind = (least: number): string[] => c.facts.funds.filter((f) => f.passive !== true && isEquityFund(f) && readingOf(f).basis === 'returns')
+  // a fund that tracks an index is left out only where the sentence speaks of the active ones
+  const printsBehind = (least: number, active: boolean): string[] => c.facts.funds.filter((f) => isEquityFund(f) && (f.passive === true ? !active : readingOf(f).basis === 'returns'))
     .map((f) => fundName(f.label)).filter((n) => TENORS.filter((t) => { const r = returnsOf(c, n, t); return r !== null && Math.round((r.bench - r.fund) * 100) >= least; }).length > 1);
   for (const { at, text } of texts.filter((x) => x.at === 'C-07' || x.at === 'C-44')) {
     if (text.startsWith('Furthest behind')) {
@@ -482,7 +494,7 @@ export function standingFaults(texts: readonly { at: string; text: string }[], c
     for (const s of sentencesOf(text)) {
       if (STANDING.test(s) && !BASIS.test(s)) bad.push(`${at}: no basis named: ${s}`);
       if (/\bclearly\b/.test(s)) bad.push(`${at}: "clearly" says no basis: ${s}`);
-      if (/^(?:No equity fund|None) .*\bbehind\b.*\bbenchmark\b/.test(s) && !/plan held/.test(s)) for (const n of printsBehind(/by 10 bps or more/.test(s) ? 10 : 1)) bad.push(`${at}: ${n} prints behind its benchmark on two periods: ${s}`);
+      if (/^(?:No (?:active )?equity fund|None) .*\bbehind\b.*\bbenchmark\b/.test(s) && !/plan held/.test(s)) for (const n of printsBehind(/by 10 bps or more/.test(s) ? 10 : 1, /\bactive\b/.test(text))) bad.push(`${at}: ${n} prints behind its benchmark on two periods: ${s}`);
       const ahead = /(?:^|, while )([^,]*?) (?:is|are) ahead of (?:its|their) (?:category peers or (?:its|their) )?benchmarks? over three and five years/.exec(s);
       if (ahead) {
         const named = funds.filter((f) => ahead[1]!.includes(f)), byReturns = (n: string): boolean => c.facts.funds.some((f) => fundName(f.label) === n && readingOf(f).basis === 'returns');

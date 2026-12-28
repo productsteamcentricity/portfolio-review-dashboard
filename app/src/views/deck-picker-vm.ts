@@ -50,7 +50,7 @@ import type { IndexProxy } from '../engine/lookthrough/index-proxy.ts';
 import type { ScenarioPlan } from '../model/scenario.ts';
 import type { AfterPlan } from './rebalancing-after.ts';
 import type { AiaResult } from '../engine/ai-analyst/types.ts'; // W-178
-import { rbDeckVMs } from './rebalancing-after-screen.ts';
+import { OVERLAP_POST_FEW, overlapPostWhy, rbDeckVMs } from './rebalancing-after-screen.ts';
 import type { Composition } from '../observations/compose.ts';
 import { compositionFor, indexStateOf, NO_AS_ON_LEAD, observationsVM, scopeHoldingsOf, type ObservationEdit, type ObservationsVM } from './observations-vm.ts';
 import { portfolioQuants } from '../engine/returns/quants.ts';
@@ -403,7 +403,7 @@ function rebalancingAbsent(inp: DeckInputs, scope: DeckScope): Map<string, strin
   if (sc.after.outcome.changes.every((c) => c.before === c.after)) out.set('C-07:post', R_RB_C07);
   if (!v.post.equity) out.set('C-15:post', v.post.why ?? R_RB_C15);
   if (!v.post.debt) out.set('C-16:post', v.post.why ?? R_RB_C16);
-  if (!v.overlap) out.set('C-17:post', v.post.why ?? R_RB_C17);
+  if (!v.overlap) out.set('C-17:post', v.post.why ?? (overlapPostWhy(sc.after) === OVERLAP_POST_FEW ? OVERLAP_POST_FEW.slice(0, -1) : R_RB_C17));
   if (!v.impact.equity && !v.impact.debt) out.set('C-29', v.post.why ?? R_RB_C29);
   if (!v.proposed.vm || v.proposed.vm.buckets.length === 0) out.set('C-23', v.proposed.empty ?? R_RB_C23);
   return out;

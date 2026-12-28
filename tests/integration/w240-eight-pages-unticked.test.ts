@@ -95,7 +95,8 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // families: 5 of 449 slides move, by their words alone: "On the return since purchase (XIRR)" on the Review Snapshot of F11,
 // family-a-all-classes and family-a-fifty, and the benchmark and the periods named in the Observations of F08 and F15.
 // No figure changes value.
-const MAIN_DECKS = 'a8956864bd7cca6021e0dd535728c0a2cb3b3e8fa8a47c08675db46d426014db';
+// Round 2: one slide moves again, by one word: "No active equity fund ..." on the Observations of F08.
+const MAIN_DECKS = 'fa7d3482e352f657a598acff96e1e7de0b13906ce4863e02ce5477bdeae45cb0';
 const MAIN_TWO = [
   'pptx 543350a570395928d0446a4278434a3a104864e2a32a47f32c2d3ee1a339b3a3 xlsx 69177cb367dba8e5218ab7d39071565d2b147e19b7b60cc454e0a14d702fdce2',
   'pptx 48bbaf52b243ce9220fc13e8dddeef334453ff0efce192afdcf52d5c89dea8ee xlsx f3921b73a62779cc6abf829832d4e808a1386e0718d138ab51ed77fba21ca37a',

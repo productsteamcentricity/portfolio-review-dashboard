@@ -340,7 +340,7 @@ const sameJobRule: Rule = (_f, all, s) => {
     said.rests('closest pair');
     // the two funds of the group itself, whose value it is: the portfolio's closest pair may be of another group
     const own = a2.subjects.map((k) => s.facts.funds.find((q) => q.key === k)?.label ?? '');
-    const two = pair && pair.pct >= x.bandPct && (own.length !== 2 || own.includes('') || (own.includes(pair.a) && own.includes(pair.b))) ? [pair.a, pair.b] : own;
+    const two = pair && own.includes(pair.a) && own.includes(pair.b) ? [pair.a, pair.b] : own;
     return text(
       'Several equity funds own much the same shares.',
       x.funds === 2 && two.length === 2 && two.every((t) => t !== '') ? `${said.fund(two[0]!)} and ${said.fund(two[1]!)}, worth ${said.money(x.clusterCr, 'cluster value')} together, share more than ${said.limit(x.bandPct, 'limit')} of their holdings.` : `In a group of ${said.count(x.funds, 'count')} funds worth ${said.money(x.clusterCr, 'cluster value')}, ${said.count(x.pairsAtBand, 'count')} ${plural(x.pairsAtBand, 'pair shares', 'pairs share')} ${said.limit(x.bandPct, 'limit')} or more of ${plural(x.pairsAtBand, 'its', 'their')} holdings.`,
@@ -516,9 +516,12 @@ const RULES: Readonly<Record<string, Rule>> = {
       const bench = (): string => `behind its benchmark${lags(LAG) ? ' in the plan held' : lags(0.01) ? ` by ${said.gap(LAG, 'limit')} or more` : ''} on two or more periods`;
       const level = !s.deck ? 'behind its peers' : returns.length === 0 ? 'behind its category peers' : byRank ? `behind its category peers or, where it has no category score, ${bench()}` : bench();
       const lead = s.deck ? readAgainst(s, ahead.map((r) => r.fund), 'ahead') : 'them';
+      // an index fund is never read against a benchmark (readings.ts "role"): the sentence speaks of the active ones, and the share, which is
+      // of all the equity funds, says so where one is held
+      const none = s.deck ? 'No active equity fund' : 'No equity fund', whole = s.deck && x.readings.some((r) => r.reading === 'role') ? ', index funds included' : '';
       return text(
-        good.funds > 0 ? `No equity fund${un.length > 0 ? ' that could be scored' : ''} is ${level}.` : 'No equity fund stands out, for good or ill.',
-        good.funds > 0 ? `${ahead.length === 1 ? `${label(ahead[0]!.fund)} is ahead of ${lead}, with` : `${said.count(good.funds, 'count', true)} funds worth ${said.money(good.cr, 'funds ahead')} are ahead of ${lead},`} ${said.pct(good.share * 100, 'funds ahead')} of the equity fund money.` : `None is ${level}.`,
+        good.funds > 0 ? `${none}${un.length > 0 ? ' that could be scored' : ''} is ${level}.` : `${none} stands out, for good or ill.`,
+        good.funds > 0 ? `${ahead.length === 1 ? `${label(ahead[0]!.fund)} is ahead of ${lead}, with` : `${said.count(good.funds, 'count', true)} funds worth ${said.money(good.cr, 'funds ahead')} are ahead of ${lead},`} ${said.pct(good.share * 100, 'funds ahead')} of the equity fund money${whole}.` : `None is ${level}.`,
         unscored,
         w ? `Against its own benchmark${s.deck ? ' at the Regular plan' : ''} ${label(w.fund)} does trail, by ${said.gap(w.v, 'gap to benchmark')}${w.t === '1Y' ? '' : ' a year'} over ${TENOR_WORD[w.t]} ${w.t === '1Y' ? 'year' : 'years'}.` : null,
         to.length > 0 ? `We would give new money for equity to ${joinList(to.map(label))} first.` : good.funds > 0 ? 'We would look at the size and the cost of these holdings before their returns.' : 'We would judge them on cost and overlap, where they do differ.',

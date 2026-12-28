@@ -6,10 +6,12 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deckOfBook, keepOne, rebalancingDeck, topUp, type BookDeck } from '../helpers/deck-books-run.ts';
-import { adviceFaults, advisingOf, afterOf, commentaryOf, ctxOf, deckFigureFaults, factsOfLine, figureFaults, planFaults, planOf, proposedFaults, shapeText, slidesOf, standingFaults } from '../helpers/commentary-checks.ts';
+import { adviceFaults, advisingOf, afterOf, commentaryOf, ctxOf, deckFigureFaults, factsOfLine, figureFaults, planFaults, planOf, proposedFaults, sameFundsFaults, shapeText, slidesOf, standingFaults } from '../helpers/commentary-checks.ts';
 import { DECK_BOOKS, familyBook, largeBook, smallBook, type DeckBook } from '../fixtures/deck-books.ts';
 import { deckInputsOf, type Store } from '../../app/src/ui/store.ts';
 import { R_RB_C07 } from '../../app/src/views/deck-picker-vm.ts';
+import { afterPlanScreenVM, comparedAfter, planOverlapChoice } from '../../app/src/views/rebalancing-after-screen.ts';
+import { tickedFunds } from '../../app/src/engine/overlap.ts';
 import { trackerBook } from '../fixtures/tracker-book.ts';
 
 const RB = { channel: 'release' as const, toggles: true, rebalance: keepOne };
@@ -209,7 +211,13 @@ describe('a fund\'s standing names its basis', () => {
     assert.match(both, /On the return since purchase \(XIRR\), .*HSBC Value by /);
     assert.ok(standingFaults([{ at: 'C-07', text: both.replace('On the return since purchase (XIRR), ', '') }], c).length > 0);
     const rebal = await defaultPlan();
-    assert.ok(standingFaults([{ at: 'C-44', text: 'No equity fund that could be scored is behind its benchmark on two or more periods.' }], ctxOf(rebal)).length > 0, 'the slide prints one behind on two');
+    assert.ok(standingFaults([{ at: 'C-44', text: 'No active equity fund that could be scored is behind its benchmark on two or more periods.' }], ctxOf(rebal)).length > 0, 'the slide prints one behind on two');
+  });
+  test('with index funds held the headline speaks of the active funds, and the share says it counts the index funds; without "active" it fails', async () => {
+    const d = await deckOfBook(trackers(), DEFAULT), c = ctxOf(d), own = lines(d, 'C-44').find((t) => t.startsWith('No active equity fund'))!;
+    assert.match(own, /^No active equity fund .*is behind its benchmark .*on two or more periods\. .*% of the equity fund money, index funds included\./);
+    assert.deepEqual(standingFaults([{ at: 'C-44', text: own }], c), []);
+    assert.ok(standingFaults([{ at: 'C-44', text: own.replace('No active', 'No') }], c).length > 0, 'the slide prints an index fund behind on two periods');
   });
 });
 
@@ -254,6 +262,39 @@ describe('the Review Snapshot (Proposed)', () => {
     const ytm = /([\d.]+)%/.exec(debt)?.[1];
     if (ytm) bad(debt, `${years[0]!} years`, `${ytm} years`);
     bad(line('The plan'), 'Portfolio Actions', 'Sample Slide');
+  });
+  test('the overlap now and after the plan is over the same funds, on the line and on the two matrices', async () => {
+    const d = await companyDeck(), c = ctxOf(d), own = lines(d, 'C-07:post').find((t) => t.startsWith('Highest overlap.'))!;
+    assert.match(own, / are the closest pair now, with [\d.]+% in common, and the plan does not change that\.$/, 'the plan buys shares of one company only');
+    assert.deepEqual(proposedFaults(own, d, c), []);
+    for (const x of [d, await planDeck(), await defaultPlan(), await bankDeck(), await equityDeck()]) assert.deepEqual(sameFundsFaults(x, ctxOf(x)), [], x.book.id);
+    // a portfolio service on the matrix after the plan only
+    const service = afterOf(d).postScope!.overlap.funds.find((f) => f.strategy === true)!, last = c.rows.filter((r) => r.slide === 'C-17:post' && /^\d+\. /.test(r.text)).at(-1)!;
+    const wrong = { ...c, rows: [...c.rows, { ...last, text: last.text.replace(/^\d+\. [^|]+/, () => `99. ${service.label} `) }] };
+    assert.ok(sameFundsFaults(d, wrong).length > 0);
+  });
+  test('and so is the screen\'s panel after the plan, whichever funds section 4 compares (D367)', async () => {
+    const st = (await companyDeck()).store.get(), a = st.afterPlan!, before = a.curScope!.overlap;
+    const key = (ix: number): string => before.funds.find((f) => f.index === ix)!.sourceKey, post = a.postScope!.overlap;
+    const panel = (selected: number[] | null): string[] => {
+      const vm = afterPlanScreenVM(a, st.review, { thresholdPct: 0, selected });
+      assert.ok(vm.kind === 'after' && vm.overlap.vm);
+      return vm.overlap.vm.matrix.fundIndexes.map((ix) => post.funds.find((f) => f.index === ix)!.sourceKey).sort();
+    };
+    const service = before.funds.find((f) => f.strategy === true)!.index, usual = tickedFunds(before, null);
+    assert.ok(!usual.includes(service) && usual.length > 2);
+    for (const choice of [null, [...usual, service], usual.slice(0, 2)]) assert.deepEqual(panel(choice), tickedFunds(before, choice).map(key).sort(), String(choice?.length));
+    const none = afterPlanScreenVM(a, st.review, { thresholdPct: 0, selected: usual.slice(0, 1) });
+    assert.ok(none.kind === 'after' && none.overlap.vm === null && /^Fewer than two of the funds compared/.test(none.overlap.why));
+    // the ticks of a client's matrix are of that client's funds
+    assert.deepEqual([planOverlapChoice('client:x', { thresholdPct: 5, selected: [1] }), planOverlapChoice('family', { thresholdPct: 5, selected: [1] })], [{ thresholdPct: 5, selected: null }, { thresholdPct: 5, selected: [1] }]);
+  });
+  test('a fund the plan buys joins the matrix after it when it is of a kind the current one compares', () => {
+    const f = (index: number, sourceKey: string, more = {}): never => ({ index, sourceKey, ...more }) as never;
+    const now = { funds: [f(0, 'a'), f(1, 'b'), f(2, 'pms', { strategy: true })] }, then = { funds: [f(0, 'b'), f(1, 'pms', { strategy: true }), f(2, 'new'), f(3, 'aif', { strategy: true })] };
+    assert.deepEqual(comparedAfter(now, then, null), [0, 2]);
+    assert.deepEqual(comparedAfter(now, then, [1, 2]), [0, 1, 2]);
+    assert.deepEqual(comparedAfter({ funds: [f(0, 'a'), f(1, 'pms', { strategy: true })] }, then, null), [0, 1, 2, 3], 'one mutual fund: every fund, as now');
   });
   test('not for a plan that only retains: nothing moves; the picker says why', async () => {
     const d = await deckOfBook(familyBook(), { ...DEFAULT, rebalance: keepOne });
