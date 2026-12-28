@@ -7,7 +7,7 @@
 import type { Figure } from '../../../views/overview-vm.ts';
 import type { ReturnsContributionRow, ReturnsList, ReturnsListId, ReturnsScopeVM, ReturnsVM } from '../../../views/returns-vm.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
-import { NO_CONTRIBUTOR_DECK_TEXT, NO_CONTRIBUTOR_TEXT, REFUSED_JOINS_NOTE } from '../../../views/returns.ts';
+import { NO_CONTRIBUTOR_DECK_TEXT, NO_CONTRIBUTOR_TEXT, REFUSED_JOINS_NOTE, ROWS_NOTE } from '../../../views/returns.ts';
 import { chromeSlide, colour, type ColourToken, type Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
@@ -81,6 +81,11 @@ export const C24_SOURCE_MIXED = 'XIRR: computed from the transactions file; as g
 /** The same where the scope has a holding whose join to the transactions file was refused (W-152). */
 export const C24_SOURCE_MIXED_REFUSED = 'XIRR: computed from the transactions file; as given in the portfolio file for holdings without transactions or not matched to them.';
 
+/** CR-0056: what the marks (c) and (a) printed on the slide mean, in the deck's words. */
+function rowsNotes(scope: ReturnsScopeVM, texts: readonly string[]): string[] {
+  return scope.notes.filter((n) => n.id.startsWith(ROWS_NOTE) && texts.some((t) => t.endsWith(`(${n.text[0]})`))).map((n) => deckText(n.text.replaceAll('base file', 'portfolio file')));
+}
+
 export type C24Options = {
   logo: Logo | null; measure: Measure; previewMarker: string | null;
   /** W-56c N1: say where the slide's XIRR figures come from (each line's xirrSource); the screen's deck sets it. */
@@ -115,7 +120,7 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   const rows = lists.flatMap((l) => l.rows);
   const texts = lists.flatMap((l) => l.rows.flatMap((r) => c24Texts(r, l)));
   const footnote = clientFootnote([
-    opts.asOnText ? `Portfolio as on ${opts.asOnText}.` : '', scope.kind === 'family' ? '' : `${scope.pickerLabel}.`,
+    opts.asOnText ? `Portfolio as on ${opts.asOnText}.` : '', scope.kind === 'family' ? '' : `${scope.pickerLabel}.`, ...rowsNotes(scope, texts),
     scope.notRankedText ?? '', scope.laggardsNotRankedText ?? '', texts.some((t) => /\((3Y|1Y)\)$/.test(t)) ? C24_MARKED : '', lists.some((l) => l.id === 'contributors' && l.rows.length > 0) ? C24_METHOD : '', opts.sourceSentence ? sourceOf(rows, scope.notes.some((x) => x.id === REFUSED_JOINS_NOTE)) : '', texts.includes('NA') ? NA_NOTE : '',
   ], measure).text;
   const figures: C24Figure[] = [];

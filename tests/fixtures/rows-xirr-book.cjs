@@ -32,11 +32,23 @@ const HEADERS = ['Client Name', 'Instrument Name', 'Purchase Date', 'AMC', 'Liqu
 
 const LAKH10 = 1e6;
 const LOTS = {
-  /* the worked example of CR-0056's record: three purchases of 10 lakh, 3, 2 and 1 years before the date */
-  three: [[1095, LAKH10, 10, 8], [730, LAKH10, 15, 11], [365, LAKH10, 0, 0]],
+  /* the first worked example of CR-0056's record: three purchases of 10 lakh, 4, 3 and 2 years before the date */
+  three: [[1460, LAKH10, 10, 8], [1095, LAKH10, 15, 11], [730, LAKH10, 0, 0]],
   two: [[900, 25e5, 9.5, 12], [400, 40e5, 0, 0]],
   /* a monthly plan of two years; the rates of the first 23 purchases are 11 to 13 percent */
   sip: Array.from({ length: 24 }, (_x, i) => [760 - 30 * i, 2e5, 11 + (i % 5) * 0.5, 9 + (i % 3)]),
   short: [[300, 10e5, 8, 9], [180, 10e5, 0, 0]],
 };
-module.exports = { AS_ON, HEADERS, LOTS, dmy, two, grow, rateOf, scheme, sheetRow };
+/** The same rows, those under a year stated as absolute returns, as many vendors print them. */
+const absolute = (rows) => rows.map((r) => (r.days >= 365 ? r : { ...r, x: two((r.mv / r.inv - 1) * 100), b: two((grow(1, r.b, r.days) - 1) * 100) }));
+/** Rows of a holding wholly under a year with stated absolute returns: [days, invested, return, benchmark return]. */
+const young = (client, name, lots) => lots.map(([days, inv, x, b], i) => ({ client: Array.isArray(client) ? client[i] : client, name, days, inv, mv: inv * (1 + x / 100), x, b }));
+/** The ways a purchase date is written: text, or a true Excel date (a serial number; the sheet gives it a date format). */
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DATE_FORMS = {
+  'dd-mm-yyyy': dmy,
+  'dd-Mon-yyyy': (days) => dmy(days).replace(/-(\d\d)-/, (_m, m) => `-${MON[+m - 1]}-`),
+  'yyyy-mm-dd': (days) => dmy(days).split('-').reverse().join('-'),
+  'Excel date': (days) => ON - days + 25569,
+};
+module.exports = { AS_ON, HEADERS, LOTS, DATE_FORMS, absolute, young, dmy, two, grow, rateOf, scheme, sheetRow };

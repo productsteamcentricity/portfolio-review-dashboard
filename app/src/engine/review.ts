@@ -62,11 +62,15 @@ export function reviewFingerprint(req: ReviewRequest): string {
 
 const validDay = (d: DayNumber | null): d is DayNumber => d !== null && Number.isInteger(d);
 
-/** CR-0056: the date an XIRR computed from the file's rows runs to, where it is not the as-on date. */
-function rowsOnFields(base: Review['base'], asOn: number | null): Pick<Review, 'rowsOn' | 'rowsOnImplied'> {
+/** CR-0056: the file's own valuation date for the figures computed from its rows, stated or implied. */
+function rowsOnFields(base: Review['base'], asOn: number | null): Pick<Review, 'rowsOn' | 'rowsOnImplied' | 'rowsShort'> {
   const stated = base.latestValuationDate?.day;
-  const day = stated ?? base.impliedValuationDate;
-  return day === undefined || day === asOn ? {} : { rowsOn: day, ...(stated === undefined ? { rowsOnImplied: true as const } : {}) };
+  const implied = base.impliedValuationDate;
+  if (stated === undefined && implied === 'several') return { rowsOnImplied: 'several' };
+  const day = stated ?? (implied === 'several' ? undefined : implied);
+  return day === undefined ? {} : {
+    rowsOn: day, ...(stated === undefined && day !== asOn ? { rowsOnImplied: true as const } : {}), ...(base.shortReturns ? { rowsShort: base.shortReturns } : {}),
+  };
 }
 
 export function computeReview(req: ReviewRequest, deps: { now: () => string; build: BuildStamp }): Review {

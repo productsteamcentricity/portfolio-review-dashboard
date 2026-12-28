@@ -30,7 +30,7 @@ import { displayMoney, displayPct, plainText, plural, unitHeader } from './forma
 import { ZERO_TOTAL_NOTE } from './notes.ts';
 import { sleevePct } from '../engine/returns/sleeve-xirr.ts';
 import { rowsOnOf } from '../engine/returns/holding-returns.ts';
-import { ROWS_XIRR_LABEL } from '../engine/returns/rows-xirr.ts';
+import { ROWS_MARK, rowsMarkNote, type RowsKind } from '../engine/returns/rows-xirr.ts';
 
 export type HoldingsColumnId = 'name' | 'purchaseDate' | 'distributor' | 'invested' | 'cmv' | 'gain' | 'allocation' | 'xirr' | 'bmXirr' | 'absReturn';
 export type HoldingsColumn = { id: HoldingsColumnId; label: string; locked: boolean; numeric: boolean };
@@ -41,7 +41,7 @@ export type HoldingsRowVM = {
   purchaseDate: string;
   distributor: string;
   cells: Record<Exclude<HoldingsColumnId, 'name' | 'purchaseDate' | 'distributor'>, CellDisplay>;
-  /** '‡', '†' and '§' markers after the name. */
+  /** '‡', '†' and '§' markers after the name; 'c' and 'a' for a figure computed from the base file's rows (CR-0056). */
   markers: string[];
 };
 
@@ -82,11 +82,12 @@ const rateCell = (level: HoldingsSheetRow['level'], v: Value<number>): CellDispl
   return level !== 'item' && v.kind === 'missing' ? { ...d, text: NA_XIRR, footnoteStatus: null } : d;
 };
 
-function rowVM(r: HoldingsSheetRow, unit: Review['displayUnit'], mixed: boolean): HoldingsRowVM {
+function rowVM(r: HoldingsSheetRow, unit: Review['displayUnit'], mixed: boolean, rowsKind: RowsKind | null): HoldingsRowVM {
   const markers: string[] = [];
   if (r.level === 'item' && r.invested.kind !== 'value') markers.push(DOUBLE_DAGGER);
   if (r.level !== 'item' && (short(r.xirrCoveragePct) || short(r.bmXirrCoveragePct))) markers.push(DAGGER);
   if (mixed && fromIrr(r)) markers.push(SECTION);
+  if (rowsKind) markers.push(ROWS_MARK[rowsKind]); // CR-0056
   return {
     level: r.level,
     name: plainText(r.label),
@@ -141,9 +142,10 @@ export const XIRR_CAPTION_DECK = {
 } as const;
 
 /** CR-0056: the date an XIRR computed from the file's rows runs to, in the live page's words; null when there is none. */
-export function rowsOnText(review: { rowsOn?: number; rowsOnImplied?: true; asOn?: Value<number> }, deck = false): string | null {
-  const on = rowsOnOf(review);
-  return on === null ? null : `${formatDay(on)}${review.rowsOnImplied ? `, the valuation date implied by the ${deck ? 'portfolio' : 'base'} file` : ''}`;
+export function rowsOnText(review: { rowsOn?: number; rowsOnImplied?: true | 'several'; asOn?: Value<number> }, deck = false): string | null {
+  const on = rowsOnOf(review).day;
+  const file = `the ${deck ? 'portfolio' : 'base'} file`;
+  return on === null ? null : `${formatDay(on)}${review.rowsOnImplied === 'several' ? ` (${file}'s rows imply more than one valuation date)` : review.rowsOnImplied ? `, the valuation date implied by ${file}` : ''}`;
 }
 
 function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = false, noFile = false): HoldingsClientVM {
@@ -236,12 +238,15 @@ function clientVM(s: ClientHoldingsSheet, review: Review, index: number, deck = 
   for (const b of blanks) notes.push(`${b.paths.join(', ')}: ${b.text}`);
   /* CR-0056: the live page's sentences (its covNote) */
   const onText = rowsOnText(review, deck);
-  const rowsIds = new Set(review.holdings.filter((h) => h.fromRows).map((h) => h.id));
   const listed = s.rows.filter((r) => r.part?.n === 1).length;
   if (listed > 0) notes.push(`${plural(listed, 'holding is', 'holdings are')} listed row by row as in the ${deck ? 'portfolio' : 'base'} file, each row with its own XIRR and ${bm}: ${listed === 1 ? 'its' : 'their'} rows state different ones, and one figure cannot be computed from their purchase dates and values to ${onText ?? 'the portfolio date'}.`);
-  const computed = s.rows.filter((r) => r.level === 'item' && r.holdingIds.some((id) => rowsIds.has(id))).length;
-  if (computed > 0 && onText !== null) notes.push(`${deck ? ROWS_XIRR_LABEL.replace('base file', 'portfolio file') : ROWS_XIRR_LABEL} for ${plural(computed, 'holding', 'holdings')} of several rows, to ${onText}.`);
-  const rows = s.rows.map((r) => rowVM(r, review.displayUnit, mixed));
+  const kindOf = new Map(review.holdings.flatMap((h): Array<[string, RowsKind]> => (h.fromRows?.kind ? [[h.id, h.fromRows.kind]] : [])));
+  /* a row of one holding is that holding's own figure, mark and all */
+  const kindAt = (r: HoldingsSheetRow): RowsKind | null => (r.holdingIds.length === 1 ? kindOf.get(r.holdingIds[0]!) ?? null : null);
+  for (const k of ['annual', 'absolute'] as const) {
+    if (onText !== null && s.rows.some((r) => kindAt(r) === k)) notes.push(deck ? rowsMarkNote(k, onText).replace('base file', 'portfolio file') : rowsMarkNote(k, onText));
+  }
+  const rows = s.rows.map((r) => rowVM(r, review.displayUnit, mixed, kindAt(r)));
   if (rows.some((r) => Object.values(r.cells).some((c) => c.marker === PARTIAL_MARKER))) {
     /* the legend names the notes the table has (the ‡ note for invested values, the † note for XIRR and BMXIRR) */
     const named = [rows.some((r) => r.markers.includes(DAGGER)) ? DAGGER : null, noInvRows.length > 0 ? DOUBLE_DAGGER : null].filter((x): x is string => x !== null);

@@ -100,8 +100,9 @@ export type Holding = {
   folioLines?: ReadonlyArray<FolioLine>;
   /** CR-0056: the holding's amounts in rupees as written, only where the Crore ones are rounded. */
   rupees?: RupeeAmounts;
-  /** CR-0056: present when `xirr` and `bmXirr` are computed from `folioLines` (applyHoldingReturns): the figures as loaded. */
-  fromRows?: { xirr: Value<number>; bmXirr: Value<number> };
+  /** CR-0056: present when `xirr` and `bmXirr` are computed from `folioLines` (applyHoldingReturns): the figures as loaded, and
+   * whether the computed one is an XIRR (annualised) or the absolute return of a holding wholly under a year. */
+  fromRows?: { xirr: Value<number>; bmXirr: Value<number>; kind: 'annual' | 'absolute' | null };
   /**
    * W-186 (D213): present when `xirr` and `bmXirr` are the IRR file's, set in one place only
    * (engine/returns/holding-returns.ts applyHoldingReturns): the holding is joined to transactions of the IRR file, and

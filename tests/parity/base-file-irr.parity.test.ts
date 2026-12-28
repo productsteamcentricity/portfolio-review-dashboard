@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 import type { Holding } from '../../app/src/model/holding.ts';
 import { computeHoldingsSheets } from '../../app/src/engine/aggregate/holdings-sheet.ts';
 import { parseDayText } from '../../app/src/engine/dates.ts';
+import { buildHoldingsVM } from '../../app/src/views/holdings.ts';
 import { buildBaseContributionsVM } from '../../app/src/views/returns.ts';
 import { deckLines } from '../helpers/metric-statements.ts';
 import { loadLegacyHost } from '../fixtures/make-books.ts';
@@ -80,12 +81,16 @@ describe('CR-0056: every XIRR of the base file, on both dashboards', () => {
 
   test('one XIRR computed from the rows: the same figures on both dashboards (D384)', () => {
     const X = host.XLSX, L = B.LOTS, name = (i: number): string => `Synthetic Scheme ${i}`;
-    const off = (r: Any): Any => ({ ...r, x: r.x + 0.06 });
-    const rows = [...B.scheme('A', name(1), L.three), ...B.scheme('A', name(2), L.two), ...B.scheme('B', name(3), L.sip), ...B.scheme('B', name(4), L.short),
+    const off = (r: Any): Any => ({ ...r, x: r.x + 0.2 });
+    const forms = Object.keys(B.DATE_FORMS);
+    const rows = ([...B.scheme('A', name(1), L.three), ...B.scheme('A', name(2), L.two), ...B.absolute(B.scheme('B', name(3), L.sip)), ...B.young('B', name(4), [[200, 1e5, 6, 7], [90, 3e5, 2, 1]]),
       ...B.scheme(['A', 'A', 'B'], name(5), L.three), ...B.scheme('B', name(6), L.three).map((r: Any, i: number) => (i === 1 ? off(r) : r)),
-      ...B.scheme('A', name(7), L.two).map((r: Any) => ({ ...r, b: null }))] as Any[];
+      ...B.scheme('A', name(7), L.two).map((r: Any, i: number) => (i === 0 ? { ...r, b: null } : r))] as Any[])
+      // every way of writing a purchase date, turn by turn
+      .map((r, i) => ({ ...r, date: B.DATE_FORMS[forms[i % forms.length]!](r.days) }));
     for (const [id, crore, asOn] of [['exact', (x: number) => x, B.AS_ON], ['rounded', (x: number) => Math.round(x * 100) / 100, B.AS_ON], ['another date on the page', (x: number) => x, '3 Dec 2026']] as const) {
       const ws = X.utils.aoa_to_sheet([B.HEADERS, ...rows.map((r) => B.sheetRow(r, crore))]);
+      rows.forEach((_r, i) => { const c = ws[X.utils.encode_cell({ r: i + 1, c: 2 })]; if (c?.t === 'n') c.z = 'dd-mmm-yyyy'; });
       const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, 'Base File');
       const bytes = new Uint8Array(X.write(wb, { type: 'array', bookType: 'xlsx' }));
       const back = X.read(bytes, { type: 'array', cellDates: true, cellNF: true });
@@ -93,7 +98,8 @@ describe('CR-0056: every XIRR of the base file, on both dashboards', () => {
       const review = reviewOf(nodeWiring(), { id: `rows-${id}`, bytes }, { asOn: parseDayText(asOn) } as never).review;
       const live = liveRows(model), next = newRows(review.holdings);
       assert.deepEqual(next, live, id);
-      for (const i of [1, 2, 3, 4]) assert.deepEqual(live.filter((r) => r.includes(`|${name(i)}|`)).map((r) => r.split('|').slice(3)), [['12', '10']], `${id}: scheme ${i}`);
+      for (const i of [1, 2, 3]) assert.deepEqual(live.filter((r) => r.includes(`|${name(i)}|`)).map((r) => r.split('|').slice(3)), [['12', '10']], `${id}: scheme ${i}`);
+      assert.deepEqual(live.filter((r) => r.includes(`|${name(4)}|`)).map((r) => r.split('|').slice(3)), [['3', '2.5']], `${id}: wholly under a year, absolute as in the file`);
       assert.equal(live.filter((r) => r.includes(`|${name(6)}|`)).length, 3, `${id}: the row the guard refuses`);
       assert.deepEqual(live.filter((r) => r.includes(`|${name(7)}|`)).map((r) => r.split('|').slice(3)), [['12', '']], `${id}: no benchmark in the file`);
       // unrounded, too: one solver, one set of flows
@@ -108,13 +114,22 @@ describe('CR-0056: every XIRR of the base file, on both dashboards', () => {
       for (const x of cl) {
         const mine = line(x.name);
         assert.ok(mine, `${x.name} is listed`);
-        assert.equal(mine.xirr.display.text, x.fundText ?? `${x.fund.toFixed(2)}%`, `${id}: ${x.name}`);
+        assert.equal(mine.xirr.display.text, x.fundText ?? `${x.fund.toFixed(2)}%${x.mark ? ` (${x.mark})` : ''}`, `${id}: ${x.name}`);
       }
       const five = host.E.computeReview(host.E.parseBaseRows([B.HEADERS, ...rows.filter((r) => r.name === name(5)).map((r) => B.sheetRow(r))]), host.REF, { familyName: 'S', asOnDate: B.AS_ON });
       assert.equal(r2(five.contribLag.contributors[0].fund), 12);
-      const said = /XIRR computed from the base file's purchase rows for \d+ lines? of several rows, to 30 Nov 2026(, the valuation date implied by the base file)?\./;
-      const liveNote = said.exec(model.contribLag.lagNote)?.[0];
-      assert.ok(liveNote && vm.notes.some((n) => n.text === liveNote), `${id}: the note: ${liveNote}`);
+      const text = asOn === B.AS_ON ? '30 Nov 2026.' : '30 Nov 2026, the valuation date implied by the base file.';
+      const liveNote = String(model.contribLag.lagNote);
+      const mine = vm.notes.filter((n) => n.id.startsWith('rows-xirr')).map((n) => n.text);
+      assert.ok(mine.length > 0 && mine.every((t) => liveNote.includes(t) && t.endsWith(text)), `${id}: the notes: ${mine.join(' ')} | ${liveNote}`);
+      const sheets = buildHoldingsVM(review);
+      for (const c of sheets.clients) {
+        const cov = String((model.clients as Any[]).find((x) => c.title.includes(x.name))!.covNote);
+        for (const m of c.notes.filter((n) => /^[ac]: /.test(n))) assert.ok(cov.includes(m), `${id}: ${m} | ${cov}`);
+        const marked = c.rows.filter((r) => r.level === 'item' && r.markers.some((x) => x === 'a' || x === 'c')).map((r) => `${r.name} ${r.markers.join('')}`).sort();
+        const liveMarked = (model.clients as Any[]).find((x) => c.title.includes(x.name))!.rows.filter((r: Any) => r.level === 'item' && r.mark).map((r: Any) => `${r.label} ${r.mark}`).sort();
+        assert.deepEqual(marked, liveMarked, `${id}: the marks of ${c.title}`);
+      }
     }
   });
 });

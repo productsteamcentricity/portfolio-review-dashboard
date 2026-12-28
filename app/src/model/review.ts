@@ -100,10 +100,12 @@ export type Review = {
   build: BuildStamp;
   sources: SourceFile[];
   base: BaseFileImport;
-  /** CR-0056: the date an XIRR computed from the base file's rows runs to, when it is not `asOn`: the file's latest Valuation Date,
-   * else the date its rows imply (`rowsOnImplied`). */
+  /** CR-0056: the file's own valuation date, to which a figure computed from its rows runs: its latest Valuation Date, else the day its
+   * rows imply. Absent: the as-on date is used. `rowsOnImplied` true: implied, and not the as-on date; 'several': the rows imply
+   * more than one, so none is used. `rowsShort`: what the file's rows under a year state at that date. */
   rowsOn?: DayNumber;
-  rowsOnImplied?: true;
+  rowsOnImplied?: true | 'several';
+  rowsShort?: 'annual' | 'absolute';
   holdings: Holding[];
   holdingMetrics: Record<string, HoldingMetrics>;
   clients: Client[];

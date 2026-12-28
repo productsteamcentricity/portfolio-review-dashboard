@@ -110,7 +110,7 @@ function perfOf(perf: PerformanceResult | null, ids: ReadonlySet<string>): SwotP
   }));
 }
 
-function dragsOf(irr: ReviewReturns | null, key: string, review: Pick<Review, 'holdings' | 'clients' | 'distributors'> & Partial<Pick<Review, 'asOn' | 'rowsOn'>>): SwotBook['drags'] {
+function dragsOf(irr: ReviewReturns | null, key: string, review: Pick<Review, 'holdings' | 'clients' | 'distributors'> & Partial<Pick<Review, 'asOn' | 'rowsOn' | 'rowsShort'>>): SwotBook['drags'] {
   const s = irr ? irr.scopes.find((x) => x.key === key)?.result : baseResultOf(key, review);
   if (!s) return null;
   const c = s.contributions;
@@ -122,7 +122,7 @@ function dragsOf(irr: ReviewReturns | null, key: string, review: Pick<Review, 'h
 }
 
 /** Without an IRR file: the scope's contributions from the base file's XIRRs (as views/returns.ts buildBaseContributionsVM). */
-function baseResultOf(key: string, review: Pick<Review, 'holdings' | 'clients' | 'distributors'> & Partial<Pick<Review, 'asOn' | 'rowsOn'>>): ScopeReturns | null {
+function baseResultOf(key: string, review: Pick<Review, 'holdings' | 'clients' | 'distributors'> & Partial<Pick<Review, 'asOn' | 'rowsOn' | 'rowsShort'>>): ScopeReturns | null {
   const scopes: Scope[] = [{ kind: 'family' }, ...review.clients.map((c): Scope => ({ kind: 'client', clientIds: [c.id] })),
     ...review.distributors.map((d): Scope => ({ kind: 'advisor', distributorIds: [d.id] }))];
   const scope = scopes.find((x) => scopeKeyOf(x) === key);

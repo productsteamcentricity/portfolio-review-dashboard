@@ -8,7 +8,8 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **A fund on several rows of the base file has its XIRR and BMXIRR with no IRR file.** Computed from the rows themselves (purchase dates, invested
   and market values), never averaged, and only where every row's own XIRR is reproduced to 0.05 percentage points; else the rows are listed one
   by one with the file's figures. The date is the file's Valuation Date, else the one its rows imply, else the as-on date, and is
-  printed beside the figure. The family's Fund IRR line of a fund two clients hold: the same. An IRR file still comes first.
+  printed beside the figure. A holding wholly under one year follows the file's own rows of that age: its absolute return, marked (a), or its
+  annualised XIRR, marked (c). The family's Fund IRR line of a fund two clients hold: the same. An IRR file still comes first.
 - **Current dashboard: a percent-formatted XIRR cell (12.5% typed into Excel) is read as 12.5%,** not 0.125% (KI-005, in part).
 - Asset, product and Grand Total rows stay NA without an IRR file. Record: [CR-0056](docs/change-requests/CR-0056-base-file-irr.md).
 

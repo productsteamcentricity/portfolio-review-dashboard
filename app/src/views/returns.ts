@@ -27,7 +27,7 @@ import { STATUS } from '../model/status.ts';
 import { missing } from '../engine/value.ts';
 import { computeScopeReturns } from '../engine/returns/scope.ts';
 import { rowsOnOf } from '../engine/returns/holding-returns.ts';
-import { ROWS_XIRR_LABEL } from '../engine/returns/rows-xirr.ts';
+import { ROWS_MARK, rowsMarkNote, type RowsKind } from '../engine/returns/rows-xirr.ts';
 import { rowsOnText } from './holdings.ts';
 import { holdingInScope, scopeKeyOf, scopeLabelOf } from '../engine/scope.ts';
 import { indexFundIds } from '../engine/returns/index-holding.ts';
@@ -301,11 +301,12 @@ function pctFigure(book: NoteBook, key: string, x: Value<number>): Figure {
   return { key, value: x, shown: x, display: displayPct(x), notes: reasonNote(book, x) };
 }
 
-/** CR-0056: a line's XIRR: its one figure, or the base file's own figures of its rows when they differ (the value stays missing). */
-function lineXirrFigure(book: NoteBook, key: string, row: { xirr: Value<number>; xirrText?: string }): Figure {
-  if (row.xirrText === undefined) return pctFigure(book, key, row.xirr);
-  const d = displayPct(row.xirr);
-  return { key, value: row.xirr, shown: row.xirr, display: { ...d, text: row.xirrText, footnoteStatus: null }, notes: [] };
+/** CR-0056: a line's XIRR: its one figure, with the mark of one computed from the base file's rows ("12.00% (c)"), or the file's own
+ *  figures of its rows when they differ (the value stays missing). */
+function lineXirrFigure(book: NoteBook, key: string, row: { xirr: Value<number>; xirrText?: string; rowsKind?: RowsKind }): Figure {
+  const f = pctFigure(book, key, row.xirr);
+  if (row.rowsKind) return { ...f, display: { ...f.display, text: `${f.display.text} (${ROWS_MARK[row.rowsKind]})` } };
+  return row.xirrText === undefined ? f : { ...f, display: { ...displayPct(row.xirr), text: row.xirrText, footnoteStatus: null }, notes: [] };
 }
 
 /** A contribution in percentage points: "1.23 pp"; a missing one is the marker alone. */
@@ -361,7 +362,7 @@ export const BASE_CLIENTS_LEAD = 'Clients of the base file with no fund rows in 
 export const BASE_CLIENTS_LEAD_DECK = 'Clients of the portfolio file with no fund rows in the transactions file:';
 
 /** The parts of a review the returns view-model reads; without a display unit, Crore (W-186). */
-export type ReturnsReviewOf = Pick<Review, 'clients' | 'holdings'> & Partial<Pick<Review, 'displayUnit' | 'asOn' | 'rowsOn'>>;
+export type ReturnsReviewOf = Pick<Review, 'clients' | 'holdings'> & Partial<Pick<Review, 'displayUnit' | 'asOn' | 'rowsOn' | 'rowsOnImplied' | 'rowsShort'>>;
 
 function scopeVM(s: ReviewScopeReturns, review: ReturnsReviewOf, namesText: string | null): ReturnsScopeVM {
   const unit = review.displayUnit ?? 'crore';
@@ -641,11 +642,11 @@ export function buildBaseContributionsVM(review: ReturnsReviewOf & Pick<Review, 
   };
 }
 
-/** CR-0056: how many of the listed lines have an XIRR computed from the base file's rows: the live page's sentence. */
+/** CR-0056: what the marks of the listed lines mean: the live page's sentences. */
+export const ROWS_NOTE = 'rows-xirr';
 export function rowsNote(c: ScopeReturns['contributions'], on: string | null): Array<{ id: string; text: string }> {
   const listed = [...c.contributors.map((k) => c.rows.find((r) => r.key === k)), ...c.laggards];
-  const n = new Set(listed.flatMap((r) => (r?.xirrFromRows ? [r.key] : []))).size;
-  return n === 0 || on === null ? [] : [{ id: 'rows-xirr', text: `${ROWS_XIRR_LABEL} for ${plural(n, 'line', 'lines')} of several rows, to ${on}.` }];
+  return on === null ? [] : (['annual', 'absolute'] as const).filter((k) => listed.some((r) => r?.rowsKind === k)).map((k) => ({ id: `${ROWS_NOTE}-${k}`, text: rowsMarkNote(k, on) }));
 }
 
 const baseMemo = new WeakMap<object, { performance: PerformanceResult | null; vm: ReturnsVM }>();

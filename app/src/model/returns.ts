@@ -152,8 +152,9 @@ export type ContributionRow = {
   xirr: Value<number>;
   /** CR-0056: no transactions file and no one XIRR: the file's own XIRRs of the line's base-file rows, as printed. */
   xirrText?: string;
-  /** CR-0056: the XIRR is computed from the base file's rows (engine/returns/rows-xirr.ts). */
-  xirrFromRows?: true;
+  /** CR-0056: the figure is computed from the base file's rows (engine/returns/rows-xirr.ts): an XIRR, or the absolute return of a line
+   * wholly under a year. */
+  rowsKind?: 'annual' | 'absolute';
   /** allocationPct x xirr / 100, percentage points ('pp'), summed holding by holding. */
   contributionPp: Value<number>;
 };
