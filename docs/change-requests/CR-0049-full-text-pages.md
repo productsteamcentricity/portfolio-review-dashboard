@@ -27,4 +27,5 @@
 
 - `tests/exports/pptx/deck-full-pages.test.ts`: the side note with a repeat put in and with near misses; the labels of Gold and Brent, with the
   fault put in. `tests/exports/pptx/fit.test.ts`: `fitBlocks`, which sizes headings and texts one under the other to a page.
-- `tests/acceptance/deck-acceptance.test.ts`: ten lines of `EXPECTED_GAPS` are out; Cost Efficiency (C-47) stays until its rebuild, CR-0048.
+- `tests/acceptance/deck-acceptance.test.ts`: ten lines of `EXPECTED_GAPS` are out; the line of Cost Efficiency (C-47) was closed by
+  CR-0048, and the list is empty.

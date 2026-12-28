@@ -716,6 +716,9 @@ const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
 // family-a-all-classes and family-a-fifty, and the benchmark and the periods named in the Observations of F08 and F15.
 // No figure changes value.
 // Round 2: one slide moves again, by one word: "No active equity fund ..." on the Observations of F08.
+// CR-0048 (W-273, the look of C-46 to C-49): re-pinned from the printed values. Compared part by part with main f78edef7 on the 20 deck-scan
+// families: 5 of 449 slides move, C-46 of F08 and F09 and C-48 and C-49 (two pages) of family-a-fifty, each with its new native chart; every
+// other part of these three decks and the other 17 decks are main's, byte for byte. No table figure changes value.
 const PINNED_W115A: Record<string, string> = {
   "F01-no-fund-matched": "d721d942e2664bbe33ff8c6106a7dfb7d3137fef96dae02bb77802983657ad49",
   "F02-only-pms": "4f595bcfb4bd98ab8a22db677ca298262ffff766aafb4d9915e5d4b460dfdd13",
@@ -724,8 +727,8 @@ const PINNED_W115A: Record<string, string> = {
   "F05-two-matched-overlap": "7ec61e2bbc69d4116e10968416dcfb02fb9e9c85e051475ff35a4353e9fd5cc9",
   "F06-no-benchmark": "dfef4adf3d641f2a94d19e449b171852da751c55aa338e7e055e8fa21f319e6b",
   "F07-stale-monitors": "37da9830b9f7b5c4cc76c1896871b584e8ddc33b765de1f75fbc95967bc8f059",
-  "F08-refused-monitor": "71d8013aab32248dcf2949be91d44300cf6cd0f53b22115f3f11afe1d9192681",
-  "F09-no-monitors": "0e1b9b104f3c93b14384d1b535ac8f3e0df8c6d4d0184bb4adc1650b3963c0f3",
+  "F08-refused-monitor": "17316325ed16df62bff8a0aac43199a79bf331bb60f24990f01e218999e48e46",
+  "F09-no-monitors": "2c5b1fff22cf6d17b2135cdcadcd36618ff201f28d0220635336b024c40ed719",
   // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
   "F10-aif-mf-house-cap": "94c78f5fda7f6659549906821f718cea1425061dc477a5037b8794070f0dcbae",
   "F11-synthetic-book-pack-scope": "af4a638435924cbe134c93342b1c98132fd06c46b7f89ddd9d7e3db3d03f8a8d",
@@ -739,7 +742,7 @@ const PINNED_W115A: Record<string, string> = {
   "F18-low-coverage-many-houses": "d5a2aac8550bfb42909fa518093cb6c214bd67e806fc36ca4e0aff79a2df7014",
   // CR-0040, review round 4: Treasury Bills are in the issuer table of this deck's DEBT ANALYTICS slide again (KI-577), every other slide equal
   "family-a-all-classes": "a2d2814fa8336444545ef1c8a9b8761c8cff9a8903a6cd15a877929e3966f7d5",
-  "family-a-fifty": "8032b5ad6cd6713cb2f2764cce3e6455d3191cf0ce512989f2fc83d89c2ca48d",
+  "family-a-fifty": "3ee4f0ea9054788d92154d26ff2b4611a986a0e9b88e4da14b4ef61ea9fdc9c9",
 };
 test('protection: healthy books (1 paisa either side, 1 rupee, three decimals, a Crore file at twelve decimals, N6, N7) and the w115a families do not move', async () => {
   const books: Record<string, [Uint8Array, Uint8Array]> = {

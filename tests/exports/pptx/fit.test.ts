@@ -52,6 +52,17 @@ test('over two pages the rows are spread evenly, at a larger size than the least
   assert.deepEqual(t.pages.flatMap((p) => p.rows.map((r) => r.name)), rows(24).map((r) => r.name), 'every row once, in order');
 });
 
+test('CR-0048: with a level of its own each page fills itself; without it a page with fewer rows ends early', () => {
+  const one = fitTable(spec(rows(25)));
+  const own = fitTable(spec(rows(25), { ownLevel: true }));
+  const counts = one.pages.map((p) => p.rows.length);
+  assert.equal(new Set(counts).size, 2, 'an odd number over two pages');
+  assert.deepEqual(own.pages.map((p) => p.rows.length), counts);
+  const few = counts.indexOf(Math.min(...counts));
+  assert.ok(height(one, few) < CONTENT_AREA.h - 10);
+  for (const p of [0, 1]) assert.ok(Math.abs(height(own, p) - CONTENT_AREA.h) < 0.01);
+});
+
 test('for every length up to 60 no page is empty, short by more than two rows, or over its box', () => {
   for (let n = 1; n <= 60; n++) {
     const t = fitTable(spec(rows(n)));

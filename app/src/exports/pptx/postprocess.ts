@@ -64,12 +64,26 @@ export type BarLabels = {
 };
 
 /** CR-0035: a clustered bar or column chart (native-chart.ts): its labels stay as PptxGenJS writes them; its part and workbook are repaired. */
-export type BarRepair = { kind: 'repair'; objectName: string };
+export type BarRepair = { kind: 'repair'; objectName: string; /** CR-0048: the values never break over two lines, which a reader does in a low chart. */ oneLine?: true };
 
 /** CR-0043: labels of single points moved off a line or a neighbour (C-04): per series and per point, where the label stands beside its point
  * and how far it is moved from there, as shares of the chart's width and height; null leaves the label where the chart puts it. */
 export type MovedLabel = { position?: 't' | 'b'; offset?: { x: number; y: number } };
 export type PointLabels = { kind: 'points'; objectName: string; series: ReadonlyArray<ReadonlyArray<MovedLabel | null>> };
+
+/** CR-0048: a scatter of one series (native-objects.ts addNativeScatter). PptxGenJS writes its axes with elements the schema does not allow
+ * there, so the chart is written here as a whole; the embedded sheet gets the points' names in a third column. */
+export type ScatterAxis = { title: string; /** The title's lines, where it is longer than its axis; the same words. */ lines?: readonly string[]; min: number; max: number; step: number; format: string };
+export type ScatterChart = {
+  kind: 'scatter'; objectName: string; font: string; sizePt: number;
+  /** 'RRGGBB'. */
+  labelColour: string; gridColour: string; axisColour: string; markerColour: string; markerPt: number;
+  x: ScatterAxis; y: ScatterAxis;
+  /** The inner plot area, as shares of the chart. */
+  plot: { x: number; y: number; w: number; h: number };
+  /** `label`: the text beside the point; `name`: what the point is, in the sheet an analyst edits. */
+  points: ReadonlyArray<{ x: number; y: number; label: string; name: string; position: 'r' | 'l' | 't' | 'b' }>;
+};
 
 /** The name ending of a KPI strip (native-chart.ts, blocks): the one table whose cells keep their two paragraphs. */
 export const KPI_STRIP = 'kpi strip';
@@ -79,7 +93,7 @@ export const LINED_TABLES: readonly string[] = ['C-27 table', 'C-40 table'];
 
 export type PostprocessSpec = {
   now: string;
-  charts: ReadonlyArray<ChartLabels | BarLabels | BarRepair | PointLabels>;
+  charts: ReadonlyArray<ChartLabels | BarLabels | BarRepair | PointLabels | ScatterChart>;
   /**
    * W-109b (D7, the Moderator's decision under the owner's delegation of 10 Dec 2026; he can overturn it): the review mode
    * the deck was made in. Written into docProps/core.xml as `cp:category`, the screen's own label (MODE_LABEL), and nowhere
@@ -358,6 +372,11 @@ export function everyCategoryLabel(chartXml: string): string {
   });
 }
 
+/** CR-0048: the value labels of a chart part on one line each. */
+export function labelsOnOneLine(chartXml: string): string {
+  return chartXml.replace(/<c:dLbls>[\s\S]*?<\/c:dLbls>/g, (block) => block.replace(/<a:bodyPr\/>/g, () => LABEL_BODY));
+}
+
 /** Drops the axis ids of a bar chart part that name no axis: PptxGenJS writes a third in every 2-D bar chart, one more than CT_BarChart allows. */
 export function dropStrayAxes(chartXml: string): string {
   const axes = new Set([...chartXml.matchAll(/<c:(?:catAx|valAx|dateAx|serAx)>\s*<c:axId val="(\d+)"\/>/g)].map((m) => m[1] as string));
@@ -376,6 +395,54 @@ export function zeroCells(sheetXml: string): string {
 /** PptxGenJS closes the embedded table's range with a stray apostrophe (ref="A1:D3'"): the range without it. */
 export function tableRef(tableXml: string): string {
   return tableXml.replace(/(\bref="[A-Z]+\d+:[A-Z]+\d+)'"/, (_all, head: string) => `${head}"`);
+}
+
+const SCATTER_SHEET = { x: 'A', y: 'B', name: 'C' } as const;
+
+/** CR-0048: the chart part of a scatter, its c:chart written in the schema's order (CT_ScatterChart, CT_ScatterSer, CT_ValAx). */
+export function scatterChartXml(chartXml: string, s: ScatterChart): string {
+  const start = chartXml.indexOf('<c:chart>');
+  const end = chartXml.indexOf('</c:chart>');
+  if (start < 0 || end < start || (chartXml.match(/<c:scatterChart>/g) ?? []).length !== 1) throw new Error(`${s.objectName}: not one scatter chart`);
+  const n = s.points.length;
+  const drawn = /<c:yVal>[\s\S]*?<c:ptCount val="(\d+)"\/>/.exec(chartXml);
+  if (!drawn || Number(drawn[1]) !== n) throw new Error(`${s.objectName}: ${drawn ? drawn[1] : 'no'} points for ${n} labels`);
+  const own = { sizePt: s.sizePt, labelColour: s.labelColour, font: s.font };
+  const body = '<a:bodyPr wrap="none" lIns="19050" tIns="0" rIns="19050" bIns="0"/>';
+  const text = `<c:txPr><a:bodyPr rot="0" vert="horz"/><a:lstStyle/><a:p><a:pPr>${runProps(own, 'a:defRPr')}</a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>`;
+  const line = (rgb: string, w: number): string => `<c:spPr><a:ln w="${w}"><a:solidFill><a:srgbClr val="${rgb}"/></a:solidFill></a:ln></c:spPr>`;
+  const none = `<c:spPr><a:noFill/>${NO_LINE}</c:spPr>`;
+  const flags = (value: 0 | 1): string => `<c:showLegendKey val="0"/><c:showVal val="${value}"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/>`;
+  const labels = s.points.map((p, i) => `<c:dLbl><c:idx val="${i}"/><c:tx><c:rich>${body}<a:lstStyle/><a:p><a:r>${runProps(own, 'a:rPr')}<a:t>${xmlEscape(p.label)}</a:t></a:r></a:p></c:rich></c:tx>${none}<c:dLblPos val="${p.position}"/>${flags(1)}</c:dLbl>`);
+  const ref = (col: string, format: string, vs: readonly number[]): string => `<c:numRef><c:f>Sheet1!$${col}$2:$${col}$${n + 1}</c:f><c:numCache><c:formatCode>${format}</c:formatCode><c:ptCount val="${n}"/>${vs.map((v, i) => `<c:pt idx="${i}"><c:v>${v}</c:v></c:pt>`).join('')}</c:numCache></c:numRef>`;
+  const axis = (id: number, cross: number, a: ScatterAxis, pos: 'b' | 'l', crosses: string): string => `<c:valAx><c:axId val="${id}"/><c:scaling><c:orientation val="minMax"/><c:max val="${a.max}"/><c:min val="${a.min}"/></c:scaling><c:delete val="0"/><c:axPos val="${pos}"/>`
+    + `<c:majorGridlines>${line(s.gridColour, 6350)}</c:majorGridlines>`
+    + `<c:title><c:tx><c:rich><a:bodyPr rot="${pos === 'l' ? -5400000 : 0}" vert="horz"/><a:lstStyle/>${(a.lines ?? [a.title]).map((t) => `<a:p><a:r>${runProps(own, 'a:rPr')}<a:t>${xmlEscape(t)}</a:t></a:r></a:p>`).join('')}</c:rich></c:tx><c:overlay val="0"/></c:title>`
+    + `<c:numFmt formatCode="${xmlEscape(a.format)}" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>${line(s.axisColour, 9525)}${text}`
+    + `<c:crossAx val="${cross}"/><c:crosses val="${crosses}"/><c:crossBetween val="midCat"/><c:majorUnit val="${a.step}"/></c:valAx>`;
+  const chart = '<c:chart><c:autoTitleDeleted val="1"/><c:plotArea>'
+    + `<c:layout><c:manualLayout><c:layoutTarget val="inner"/><c:xMode val="edge"/><c:yMode val="edge"/><c:x val="${s.plot.x}"/><c:y val="${s.plot.y}"/><c:w val="${s.plot.w}"/><c:h val="${s.plot.h}"/></c:manualLayout></c:layout>`
+    + '<c:scatterChart><c:scatterStyle val="lineMarker"/><c:varyColors val="0"/><c:ser><c:idx val="0"/><c:order val="0"/>'
+    + `<c:tx><c:strRef><c:f>Sheet1!$${SCATTER_SHEET.y}$1</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>${xmlEscape(s.y.title)}</c:v></c:pt></c:strCache></c:strRef></c:tx>`
+    + `<c:spPr>${'<a:ln w="19050"><a:noFill/></a:ln>'}</c:spPr><c:marker><c:symbol val="circle"/><c:size val="${s.markerPt}"/><c:spPr><a:solidFill><a:srgbClr val="${s.markerColour}"/></a:solidFill>${NO_LINE}</c:spPr></c:marker>`
+    + `<c:dLbls>${labels.join('')}${none}${text}<c:dLblPos val="r"/>${flags(1)}</c:dLbls>`
+    + `<c:xVal>${ref(SCATTER_SHEET.x, 'General', s.points.map((p) => p.x))}</c:xVal><c:yVal>${ref(SCATTER_SHEET.y, 'General', s.points.map((p) => p.y))}</c:yVal><c:smooth val="0"/></c:ser>`
+    + `<c:axId val="1001"/><c:axId val="1002"/></c:scatterChart>${axis(1001, 1002, s.x, 'b', 'autoZero')}${axis(1002, 1001, s.y, 'l', 'min')}<c:spPr><a:noFill/>${NO_LINE}</c:spPr></c:plotArea><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/>`;
+  return chartXml.slice(0, start) + chart + chartXml.slice(end);
+}
+
+/** CR-0048: the sheet and the table of a scatter's workbook: the x value, the y value and the name of each point, a row each. */
+export function scatterSheet(sheetXml: string, tableXml: string, s: ScatterChart): { sheet: string; table: string } {
+  const heads = [s.x.title, s.y.title, 'Point'];
+  const ref = `A1:C${s.points.length + 1}`;
+  const words = (at: string, t: string): string => `<c r="${at}" t="inlineStr"><is><t>${xmlEscape(t)}</t></is></c>`;
+  const rows = s.points.map((p, i) => `<row r="${i + 2}"><c r="A${i + 2}"><v>${p.x}</v></c><c r="B${i + 2}"><v>${p.y}</v></c>${words(`C${i + 2}`, p.name)}</row>`);
+  const data = `<sheetData><row r="1">${heads.map((h, i) => words(`${'ABC'[i]}1`, h)).join('')}</row>${rows.join('')}</sheetData>`;
+  return {
+    sheet: sheetXml.replace(/<sheetData>[\s\S]*?<\/sheetData>/, () => data).replace(/<dimension\b[^>]*\/>/, () => `<dimension ref="${ref}"/>`),
+    table: tableXml.replace(/\bref="[^"]*"/, () => `ref="${ref}"`)
+      .replace(/<tableColumns\b[\s\S]*?<\/tableColumns>/, () => `<tableColumns count="3">${heads.map((h, i) => `<tableColumn id="${i + 1}" name="${xmlEscape(h)}"/>`).join('')}</tableColumns>`),
+  };
 }
 
 /** ISO date-time to the W3CDTF form of Office files, without fractions of a second. */
@@ -518,6 +585,7 @@ export async function postprocessDeck(bytes: Uint8Array, spec: PostprocessSpec, 
   const byName = new Map(spec.charts.map((c) => [c.objectName, c]));
   const done = new Set<string>();
   const barParts = new Set<string>();
+  const scatters = new Map<string, ScatterChart>();
 
   for (const name of Object.keys(zip.files)) {
     const m = /^ppt\/slides\/(slide\d+\.xml)$/.exec(name);
@@ -536,8 +604,12 @@ export async function postprocessDeck(bytes: Uint8Array, spec: PostprocessSpec, 
           replaced.set(part, everyCategoryLabel(rewriteBarLabels(xml, labels)));
           barParts.add(part);
         } else if ('kind' in labels && labels.kind === 'repair') {
-          replaced.set(part, everyCategoryLabel(pointsBeforeLabels(dropStrayAxes(xml))));
+          const whole = everyCategoryLabel(pointsBeforeLabels(dropStrayAxes(xml)));
+          replaced.set(part, labels.oneLine ? labelsOnOneLine(whole) : whole);
           barParts.add(part);
+        } else if ('kind' in labels && labels.kind === 'scatter') {
+          replaced.set(part, scatterChartXml(xml, labels));
+          scatters.set(part, labels);
         } else if ('kind' in labels && labels.kind === 'points') replaced.set(part, movePointLabels(xml, labels));
         else replaced.set(part, rewritePieLabels(xml, labels as ChartLabels));
         done.add(objectName);
@@ -579,6 +651,12 @@ export async function postprocessDeck(bytes: Uint8Array, spec: PostprocessSpec, 
       if (sheet) innerReplaced.set('xl/worksheets/sheet1.xml', zeroCells(await sheet.async('string')));
       const table = inner.file('xl/tables/table1.xml');
       if (table) innerReplaced.set('xl/tables/table1.xml', tableRef(await table.async('string')));
+    }
+    const scatter = [...scatters].find(([part]) => chartWorkbooks.get(part) === name)?.[1];
+    if (scatter) {
+      const made = scatterSheet(await entry(inner, 'xl/worksheets/sheet1.xml').async('string'), await entry(inner, 'xl/tables/table1.xml').async('string'), scatter);
+      innerReplaced.set('xl/worksheets/sheet1.xml', made.sheet);
+      innerReplaced.set('xl/tables/table1.xml', made.table);
     }
     replaced.set(name, await rezip(JSZip, inner, date, innerReplaced));
   }
