@@ -28,16 +28,6 @@ type Gap = readonly [what: string, closes: Closes, places: number, why: string];
 
 const EXPECTED_GAPS: readonly Gap[] = [
   // the lower part of the page is blank: the share of the content area under the last line of text, measured (deck-acceptance-checks.ts, textEnd)
-  ['look C-05 blank', 'CR-0049', 8, '48%, every deck: the frame of the disclaimer ends there'],
-  ['look C-07 blank', 'CR-0049', 8, '44% small, 37% family, 33% large and the deck with a plan'],
-  ['look C-13 blank', 'CR-0049', 4, '46% and 47%, the two pages of the deck with a plan'],
-  ['look C-17 blank', 'CR-0049', 2, '38%, the small book\'s two funds'],
-  ['look C-18 blank', 'CR-0049', 2, '33%, the small book\'s two categories'],
-  ['look C-19 blank', 'CR-0049', 2, '44%, the small book\'s two funds'],
-  ['look C-20 blank', 'CR-0049', 1, '31%, the small book, ticked'],
-  ['look C-22 blank', 'CR-0049', 2, '42%, the last page of the deck with a plan'],
-  ['look C-40 blank', 'CR-0049', 1, '48%, the first page of the AI Analyst\'s plan'],
-  ['look C-45 blank', 'CR-0049', 2, '38%, the deck with a plan'],
 ];
 
 /** The slides that stay out of the opening deck until they are rebuilt. */
@@ -531,7 +521,7 @@ describe('the checks themselves: a deck doctored for each', () => {
     assert.deepEqual(with_((s) => { s.shapes.push(box({ x: 380, y: 300, w: 150, h: 40, ...words('A note') })); }), ['cover']);
     assert.deepEqual(with_((s) => { s.shapes.push(box({ x: 20, y: 440, w: 100, h: 14, ...words('A note that needs far more than the one line its box has, and more words than that', 12) })); }), ['tall']);
     assert.deepEqual(with_((s) => { const t = s.tables.find((x) => / table$/.test(x.name))!; const x = s.shapes.find((y) => y.name === t.name)!; t.rows.at(-1)!.h += 300; x.h += 300; }), ['cover', 'area'], 'over its own footnote too');
-    assert.deepEqual(with_((s) => { s.charts = []; s.shapes = s.shapes.filter((x) => !/ (?:chart|panel)$/.test(x.name)).map((x) => (x.name === 'C-18 table' ? { ...x, h: 60 } : x)); for (const t of s.tables) t.rows = t.rows.slice(0, 2); }), ['half']);
+    assert.deepEqual(with_((s) => { s.charts = []; s.shapes = s.shapes.filter((x) => !/ (?:chart|panel)$/.test(x.name)).map((x) => (x.name === 'C-18 table' ? { ...x, h: 60 } : x)); for (const t of s.tables) t.rows = t.rows.slice(0, 2).map((r) => ({ ...r, h: 20 })); }), ['half']);
     assert.deepEqual(with_((s) => { s.tables.find((t) => /kpi strip/.test(t.name))!.rows[0]!.cells[0]!.text = 'NA\nTotal Equity MF CMV'; }), ['card']);
     assert.deepEqual(with_((s) => { const c = s.tables.find((t) => / table$/.test(t.name))!.rows[1]!.cells[0]!; const r = c.runs[0]!; c.runs = [{ ...r, text: 'Large Cap' }, { ...r, text: 'Equity' }]; c.text = 'Large CapEquity'; }), ['joined']);
     assert.deepEqual(with_((s) => { s.shapes.push(box({ x: 20, y: 440, w: 100, h: 14, text: '', runs: [], name: 'C-18 chart bar' })); }), ['drawn']);

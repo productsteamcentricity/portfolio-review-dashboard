@@ -27,8 +27,8 @@ export const C18_NAMES = { kpis: n('kpi strip'), table: n('table'), panel: n('pa
 export const C18_LAYOUT = {
   kpis: { x: 13, y: 77.8, w: 432 },
   table: { x: 13, y: 140, w: 432, h: 355 } as Box,
-  /** CR-0043: a table of few rows grows to this row height, and the panel beside it ends where the table does, at this height at least. */
-  rowMax: 54, panelMin: 250,
+  /** CR-0043: a table of few rows grows to this row height, and the panel beside it ends where the table does, at this height at least (CR-0049: both use the page). */
+  rowMax: 74, panelMin: 340,
   /** The columns' measured widths, in inches. */
   shares: [2.58, 1.14, 1.14, 1.14],
   panel: { x: 460.8, y: 75.6, w: 486, h: 419.4 } as Box,

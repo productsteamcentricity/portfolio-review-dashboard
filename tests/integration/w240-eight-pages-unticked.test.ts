@@ -96,10 +96,14 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // family-a-all-classes and family-a-fifty, and the benchmark and the periods named in the Observations of F08 and F15.
 // No figure changes value.
 // Round 2: one slide moves again, by one word: "No active equity fund ..." on the Observations of F08.
-const MAIN_DECKS = 'fa7d3482e352f657a598acff96e1e7de0b13906ce4863e02ce5477bdeae45cb0';
+// CR-0049 (W-274, the text pages use their page): re-pinned from the printed values at the merge with CR-0048. Compared part
+// by part with that head on the 20 deck-scan families and the two-families fixture: 119 of 505 slides move (C-07, C-13, C-17 to C-20, C-22, C-45), all
+// with the same text, and no other part; each workbook moves by one cell, the Audit Log line that carries the deck's size and digest. No section 4 (vm)
+// digest moves.
+const MAIN_DECKS = '151b717431c9945ac70aadb91df3866e8ef50a92e1f324f5dce5c4ad421a0d0c';
 const MAIN_TWO = [
-  'pptx 543350a570395928d0446a4278434a3a104864e2a32a47f32c2d3ee1a339b3a3 xlsx 69177cb367dba8e5218ab7d39071565d2b147e19b7b60cc454e0a14d702fdce2',
-  'pptx 48bbaf52b243ce9220fc13e8dddeef334453ff0efce192afdcf52d5c89dea8ee xlsx f3921b73a62779cc6abf829832d4e808a1386e0718d138ab51ed77fba21ca37a',
+  'pptx 5c43b81e36a7cf55c440b2627acab53f9039f385fea2082931f31683228b447e xlsx f5b24312d2d8979d1750879eede30b48684f1bcdd5205662b7a9e97a1c82a64d',
+  'pptx 324c66d06590da716ce9cf5def8c86d552de5bcca22616e1d097b5b69ac7fc1a xlsx f1f0a6f8941fa9bbc58f43daf0cd520c168b6bdb1acc2d2536c61dfe86a3c37f',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */

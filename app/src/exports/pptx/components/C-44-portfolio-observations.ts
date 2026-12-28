@@ -35,12 +35,12 @@ const heightAt = (bs: readonly RichBullet[], size: number, w: number, measure: M
 
 /** Bullets set in one box: the largest type from `max` down to 12 pt that holds them all, the rest of the room between them; more
  * than 12 pt holds go on to further pages at 12 pt. */
-export function fitBullets(bullets: readonly RichBullet[], box: Box, max: number, indent: number, measure: Measure): BulletPage[] {
+export function fitBullets(bullets: readonly RichBullet[], box: Box, max: number, indent: number, measure: Measure, /** The greatest space after a bullet, and the room the spaces leave free above the footnote, in ems. */ air = 1, foot = 0): BulletPage[] {
   const w = box.w - indent - FIT.slack;
   const least = (size: number): number => size * 0.35;
   const page = (bs: RichBullet[], size: number): BulletPage => {
     const gaps = Math.max(1, bs.length - 1);
-    return { size, bullets: bs, gap: Math.max(least(size), Math.min(size, (box.h - heightAt(bs, size, w, measure)) / gaps)) };
+    return { size, bullets: bs, gap: Math.max(least(size), Math.min(size * air, (box.h - size * foot - heightAt(bs, size, w, measure)) / gaps)) };
   };
   const holds = (bs: readonly RichBullet[], size: number): boolean => heightAt(bs, size, w, measure) + least(size) * (bs.length - 1) <= box.h + 1e-9;
   const size = sizesDown(max, FIT.text.min).find((z) => holds(bullets, z));

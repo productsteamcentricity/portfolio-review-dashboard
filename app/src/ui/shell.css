@@ -685,9 +685,19 @@ table.data.overlap-matrix tbody td { position: relative; }
 .ws-strip dd { margin: 0.15rem 0 0; font-size: 1.15rem; font-weight: bold; font-variant-numeric: tabular-nums; }
 .ws-strip dd.neg { color: var(--c-negative); }
 .ws-line, .ws-kept { margin: 0.4rem 0; }
-.ws-cash { margin-top: 0.4rem; }
+.ws-cash { margin: 0.4rem 0 0.75rem; }
 /* W-139: proposed funds, the New Addition row and the fund picker (existing tokens only) */
 .ws-dest-row > td { background: var(--c-cream); }
+/* W-276: "Reinvest in", the place under a redeemed row that says where its money goes; the link offer of a separate row */
+.ws-reinvest { padding: 0.35rem 0.75rem 0.5rem; border-left: 4px solid var(--c-gold); }
+.ws-reinvest-line { margin: 0 0 0.4rem; }
+.ws-reinvest-released { margin-left: 0.5rem; font-variant-numeric: tabular-nums; }
+.ws-reinvest-empty { margin-left: 0.5rem; color: var(--c-textLabel); }
+.ws-unallocated { margin: 0.4rem 0 0; }
+.ws-rest { margin-top: 0.25rem; }
+.ws-link-row > td { background: var(--c-sand); }
+.ws-link { margin: 0.15rem 0; }
+.ws-pick-head { margin: 0.6rem 0 0; font-weight: bold; }
 .ws-dests { margin: 0 0 0.4rem; }
 .ws-dests .field { margin: 0 0 0.25rem; }
 .ws-dests label { display: block; font-size: 0.8rem; color: var(--c-textLabel); }

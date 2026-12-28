@@ -61,6 +61,19 @@ export function stackArea(box: Box, parts: ReadonlyArray<number | null>, gap: nu
   });
 }
 
+/**
+ * CR-0049: sizes blocks of text that stand one under the other (a heading and its text) to one page: the largest type at which they
+ * fit with the least gap, then the free room between them, up to the greatest gap. `heights` gives the blocks' heights at a size; at
+ * the least size they are taken as they are, for the caller has paged them at it.
+ */
+export function fitBlocks(box: Box, heights: (size: number) => readonly number[], range: { max: number; min: number }, gap: { min: number; max: number }): { size: number; boxes: Box[] } {
+  const taken = (hs: readonly number[]): number => sum(hs) + gap.min * Math.max(0, hs.length - 1);
+  const size = sizesDown(range.max, range.min).find((z) => taken(heights(z)) <= box.h + 1e-9) ?? range.min;
+  const hs = heights(size);
+  const free = Math.max(0, box.h - taken(hs)) / Math.max(1, hs.length - 1);
+  return { size, boxes: stackArea({ ...box, h: Math.max(box.h, taken(hs)) }, hs, Math.min(gap.max, gap.min + free)) };
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Tables
 

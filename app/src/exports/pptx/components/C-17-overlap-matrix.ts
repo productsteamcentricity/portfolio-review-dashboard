@@ -52,8 +52,8 @@ export const C17_LAYOUT = {
   panel: { x: 13, y: 72, w: 934, h: 423 } as Box,
   pad: 6,
   legendH: 18,
-  /** A number column at its widest, the tallest header and fund row (CR-0043: a few funds do not stretch over the panel), and the name column's least and greatest share of the width. */
-  colMax: 160, headMax: 40, rowMax: 100, name: { min: 190, max: 0.45 },
+  /** A number column at its widest, the tallest header and fund row (CR-0043: a few funds do not stretch over the whole panel; CR-0049: two of them still use most of it), and the name column's least and greatest share of the width. */
+  colMax: 160, headMax: 40, rowMax: 145, name: { min: 190, max: 0.45 },
   /** Cell margins [top, right, bottom, left]. */
   margin: [1.5, 1, 1.5, 1] as [number, number, number, number],
   nameMargin: [1.5, 3, 1.5, 6] as [number, number, number, number],

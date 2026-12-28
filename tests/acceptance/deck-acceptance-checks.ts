@@ -54,6 +54,8 @@ export function tableHeight(t: Table): number {
 
 /** A page is held to filling this share of its content area: what stands blank under the last line may not be more than the rest. */
 export const BLANK = 0.3;
+/** Exempt by name from the blank foot, and from nothing else: the Disclaimer. Its frame is the one measured on the client's deck, which ends there (D361, CR-0049). */
+const CLIENT_FRAME: ReadonlySet<string> = new Set(['C-05']);
 const attr = (xml: string, name: string): number | null => { const m = new RegExp(`\\b${name}="(-?\\d+)"`).exec(xml); return m ? Number(m[1]) : null; };
 /** Lines of a paragraph whose words are bold or not, wrapped at the words. */
 function linesOf(runs: ReadonlyArray<{ text: string; bold: boolean }>, size: number, width: number): number {
@@ -127,7 +129,7 @@ export function layoutFindings(s: Slide, id: string): Place[] {
     // the same by the text a box holds: a box that runs to the foot of the page says nothing of the lines in it
     const last = Math.max(0, ...body.map((x) => (x.kind === 'shape' ? textEnd(s, x) : x.y + x.h)));
     const share = (AREA.bottom - last) / (AREA.bottom - AREA.top);
-    if (share > BLANK) add('blank', `${Math.round(share * 100)}% of the content area is blank under the last line, which ends at ${(last / 72).toFixed(2)} in`);
+    if (share > BLANK && !CLIENT_FRAME.has(comp)) add('blank', `${Math.round(share * 100)}% of the content area is blank under the last line, which ends at ${(last / 72).toFixed(2)} in`);
   }
   for (const t of s.tables.filter((x) => /kpi strip/.test(x.name))) for (const c of t.rows[0]!.cells) if (/^(?:NA|-|\u2014|\u2013)?\n/.test(c.text)) add('card', c.text.replace(/\n/g, ' '));
   for (const x of mine) if (/ kpi .*value$| tile .*value$/.test(x.name) && /^(?:NA|-|\u2014|\u2013)$/.test(x.text.trim())) add('card', x.name);

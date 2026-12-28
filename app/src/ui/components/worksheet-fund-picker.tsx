@@ -6,9 +6,11 @@
 // section keeps the open picker, its text and its client (ui/sections/s6-rebalancing.tsx); the view-model gives every word
 // (views/worksheet-vm.ts pickerVM). The choices are the Moderator's decisions under the owner's delegation of 10 Dec 2026
 // (he can overturn them): D96, D100, TC-18 C2 to C5.
+// W-276 (CR-0053): under a redeemed row (`heldTitle` given) the funds its clients hold already come first, under a heading of
+// their own, then the fund list under its heading.
 
 import type { FundChoice } from '../../model/scenario.ts';
-import type { PickerVM } from '../../views/worksheet-vm.ts';
+import type { PickResult, PickerVM } from '../../views/worksheet-vm.ts';
 import { WS } from '../../views/worksheet-vm.ts';
 
 /** The picker's own state, kept by the section: its target ('new' or a row id), the text typed and the client chosen. */
@@ -20,7 +22,21 @@ export type PickerFns = {
   onPickCancel: () => void;
 };
 
-export function FundPicker({ vm, ui, clients, fns }: { vm: PickerVM; ui: PickerUi; clients: { value: string; label: string }[] | null; fns: PickerFns }) {
+function Results({ id, prefix, results, labelledBy, fns }: { id: string; prefix: string; results: readonly PickResult[]; labelledBy?: string; fns: PickerFns }) {
+  return (
+    <ul class="ws-pick-list" id={id} aria-labelledby={labelledBy}>
+      {results.map((r) => (
+        <li key={r.i}>
+          <button type="button" class="ws-pick" id={`${prefix}${r.i}`} onClick={() => fns.onPick(r.choice)}>
+            <span class="ws-pick-name">{r.name}</span>{r.meta !== '' ? <> <span class="ws-pick-meta">{r.meta}</span></> : null}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function FundPicker({ vm, ui, clients, fns, heldTitle = null }: { vm: PickerVM; ui: PickerUi; clients: { value: string; label: string }[] | null; fns: PickerFns; heldTitle?: string | null }) {
   const id = 'ws-pick';
   return (
     <div class="ws-picker" id={id}>
@@ -35,22 +51,25 @@ export function FundPicker({ vm, ui, clients, fns }: { vm: PickerVM; ui: PickerU
         )
         : null}
       <div class="field">
-        <label for={`${id}-search`}>{WS.search}</label>
+        <label for={`${id}-search`}>{heldTitle === null ? WS.search : WS.searchDest}</label>
         <input type="search" id={`${id}-search`} class="ws-search" autocomplete="off" spellcheck={false} value={ui.query} aria-describedby={`${id}-status`}
           onInput={(ev) => fns.onQuery((ev.currentTarget as HTMLInputElement).value)} />
       </div>
       <p class="field-help" id={`${id}-status`} role="status" aria-live="polite">{vm.status}</p>
+      {vm.held.length > 0
+        ? (
+          <>
+            <p class="ws-pick-head" id={`${id}-held-head`}>{heldTitle}</p>
+            <Results id={`${id}-held`} prefix={`${id}-h`} results={vm.held} labelledBy={`${id}-held-head`} fns={fns} />
+          </>
+        )
+        : null}
       {vm.results.length > 0
         ? (
-          <ul class="ws-pick-list" id={`${id}-results`}>
-            {vm.results.map((r) => (
-              <li key={r.i}>
-                <button type="button" class="ws-pick" id={`${id}-r${r.i}`} onClick={() => fns.onPick(r.choice)}>
-                  <span class="ws-pick-name">{r.name}</span>{r.meta !== '' ? <> <span class="ws-pick-meta">{r.meta}</span></> : null}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <>
+            {heldTitle !== null ? <p class="ws-pick-head" id={`${id}-results-head`}>{WS.pickList}</p> : null}
+            <Results id={`${id}-results`} prefix={`${id}-r`} results={vm.results} labelledBy={heldTitle !== null ? `${id}-results-head` : undefined} fns={fns} />
+          </>
         )
         : null}
       {vm.more !== null ? <p class="field-help" id={`${id}-more`}>{vm.more}</p> : null}

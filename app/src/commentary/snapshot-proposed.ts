@@ -3,7 +3,8 @@
 // proposed ones (views/rebalancing-after-screen.ts), the totals of the plan (engine/scenario.ts), where the value after the plan is the
 // value now plus the new money, less what is kept as cash. A line whose figures are not known is left out, never a dash.
 
-import type { AssetAllocation, DisplayUnit } from '../model/review.ts';
+import { NOT_CLASSIFIED } from '../engine/scenario.ts';
+import type { AssetAllocation, AssetBlock, DisplayUnit } from '../model/review.ts';
 import type { ScenarioTotals } from '../model/scenario.ts';
 import type { LookthroughSeries, ScopeLookthrough } from '../model/lookthrough.ts';
 import type { Value } from '../model/value.ts';
@@ -29,6 +30,10 @@ const PAISE_IN_CRORE = 1e9;
 /** A class or a size whose name is a plural. */
 const MANY = (label: string): boolean => /(?:s|InvITs)$/.test(label);
 type Move = { label: string; from: number; to: number };
+
+/** The class as the slides of the plan name it (views/rebalancing-after.ts holdSheetVM): a holding without one, such as a PMS or an AIF bought
+ * from the list, is "Not classified", never the engine's own word for it. */
+const className = (b: AssetBlock): string => (b.asset === 'Unknown' ? NOT_CLASSIFIED : b.line.label);
 
 /** "Equity goes from a% to b%, debt from c% to d% and gold stays at e%". A share that prints the same stays. */
 function moves(s: Said, rows: readonly Move[], source: string, many: (label: string) => boolean = () => false): string {
@@ -76,7 +81,7 @@ export function proposedFacts(src: ProposedSources): SnapshotFact[] {
     for (const [side, a] of [['from', now.assets], ['to', after.assets]] as const) for (const b of a.assets) {
       const v = num(b.line.pct);
       if (v === null) return null;
-      const r = rows.get(b.line.key) ?? { label: rows.size === 0 ? b.line.label : lower(b.line.label), from: 0, to: 0 };
+      const r = rows.get(b.line.key) ?? { label: className(b), from: 0, to: 0 };
       r[side] = v;
       rows.set(b.line.key, r);
     }

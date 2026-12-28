@@ -20,6 +20,8 @@ export const C19_NAMES = { table: `${C19_ID} table` } as const;
 export const C19_LAYOUT = {
   /** Fund, category, market value, weight, then the seven ratios. */
   shares: [3.2, 1.7, 1, 1, 0.8, 0.8, 0.8, 0.8, 0.8, 0.85, 0.85],
+  /** CR-0049: the rows of a few funds and their benchmarks grow to this height, so that the table uses the page. */
+  rowMax: 64,
   /** Title, footnote, preview marker. */
   textBoxBudget: 3,
 } as const;
@@ -60,7 +62,7 @@ export function renderC19(pptx: PptxPresentation, source: readonly C19Category[]
   const [, , , ...ratios] = SLIDE_COLS;
   const header = ['Fund', 'Category', headText(`CMV (${cats[0]?.unit ?? ''})`), 'Wt %', ...ratios];
   const table = fitTable<Line>({
-    joined: true, box: CONTENT_AREA, header, rows: lines, wrap: [0, 1], shares: C19_LAYOUT.shares, dense: true, onePage: true, measure,
+    joined: true, box: CONTENT_AREA, header, rows: lines, wrap: [0, 1], shares: C19_LAYOUT.shares, rowMax: C19_LAYOUT.rowMax, dense: true, onePage: true, measure,
     cells: (l) => ({ texts: l.texts }), kinds: { isTotal: () => false, isGroupHeader: () => false },
   });
   const footnote = clientFootnote([
