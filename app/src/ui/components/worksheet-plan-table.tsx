@@ -12,16 +12,20 @@
 // clients, an amount only and the dash in "% Allocation" (:10174). With proposed funds on a row, Retain and Top-Up are
 // disabled in its action select (TC-18 C6: the model holds no proposed fund there). The Moderator's decisions under the
 // owner's delegation of 10 Dec 2026 (he can overturn them): D120, D116, SET 33, TC-18, SET 32.
+// W-276 (CR-0053; the owner, 28 Dec 2026): that place under the row is headed "Reinvest in" with the money released, says "Not
+// allocated" and offers "Choose fund" while no fund is chosen, then "+ Add another fund"; each fund can take what is left in one
+// click; and a separate Top-Up or New Addition of the same client offers to be linked to an exit without a fund.
 
 import type { AddForm } from './worksheet-boxes.tsx';
 import type { DestVM, HeldAction, KeptRowVM, PickContext, RowVM } from '../../views/worksheet-vm.ts';
+import type { FundEntry } from '../../views/worksheet-vm.ts';
 import type { FundListEntry } from '../../views/worksheet-fund-list.ts';
 import type { DisplayUnit } from '../../model/review.ts';
-import { cellLabel, COLUMNS, DEST_COLUMNS, destAmountLabel, HELD_ACTIONS, pickerVM, WS } from '../../views/worksheet-vm.ts';
+import { cellLabel, COLUMNS, DEST_COLUMNS, destAmountLabel, HELD_ACTIONS, heldPicks, pickerVM, WS } from '../../views/worksheet-vm.ts';
 import { MISSING_MARKER } from '../../config/formats.ts';
 import { FundPicker, type PickerFns, type PickerUi } from './worksheet-fund-picker.tsx';
 // W-192: the sort by a heading and the filter by an action box, screen state only (views/plan-view.ts)
-import type { ScenarioAction } from '../../model/scenario.ts';
+import type { ScenarioAction, ScenarioPlan } from '../../model/scenario.ts';
 import {
   ariaSortOf, filterChipText, filterEmptyText, NO_PLAN_VIEW, planRowsShown, SORT_KEY_OF, type PlanSortKey, type PlanView,
 } from '../../views/plan-view.ts';
@@ -34,12 +38,15 @@ export type WsUi = {
   picker?: PickerUi | null;
 };
 /** W-139: what the picker and the proposed funds need from the view-model. */
-export type WsPick = { list: readonly FundListEntry[] | null; ctx: PickContext; unit: DisplayUnit; clients: { value: string; label: string }[] };
+export type WsPick = { list: readonly FundListEntry[] | null; ctx: PickContext; unit: DisplayUnit; clients: { value: string; label: string }[]; /** W-276: the held funds and the plan, for the funds offered first under a redeemed row. */ entries: readonly FundEntry[]; plan: ScenarioPlan };
 export type WsFns = PickerFns & {
   onPickOpen: (target: string) => void;
   onDestAmount: (rowId: string, j: number, text: string) => void;
   onDestPct: (rowId: string, j: number, text: string) => void;
   onDestRemove: (rowId: string, j: number) => void;
+  /** W-276: proposed fund `j` takes the row's money that has no fund yet; a separate row becomes the exit's proposed fund. */
+  onDestRest: (rowId: string, j: number) => void;
+  onLink: (rowId: string, exitRowId: string) => void;
   onOpen: (a: HeldAction) => void;
   onCancel: () => void;
   onFund: (key: string) => void;
@@ -66,12 +73,27 @@ const ids = (...xs: (string | null | false | undefined)[]): string | undefined =
   return s === '' ? undefined : s;
 };
 
+/** The picker under a redeemed row: the funds its clients hold first, then the fund list (W-276). */
+function DestPicker({ rowId, ui, fns, pick }: { rowId: string; ui: PickerUi; fns: WsFns; pick: WsPick }) {
+  const row = pick.plan.rows.find((r) => r.id === rowId);
+  const byId = new Map(pick.ctx.holdings.map((h) => [h.id, h] as const));
+  const held = row ? heldPicks(row, pick.plan, pick.entries, byId, pick.unit) : [];
+  const many = row !== undefined && row.action !== 'New Addition' && new Set(row.holdingIds.map((id) => byId.get(id)?.clientId)).size > 1;
+  return <FundPicker vm={pickerVM(pick.list, ui.query, pick.ctx, null, held)} ui={ui} clients={null} fns={fns} heldTitle={many ? WS.pickHeldMany : WS.pickHeld} />;
+}
+
 function DestRows({ r, base, refusalId, ui, fns, pick }: { r: RowVM; base: string; refusalId: string | null; ui: WsUi; fns: WsFns; pick: WsPick }) {
   const dests = r.dests ?? [];
   const open = ui.picker && ui.picker.target === r.rowId ? ui.picker : null;
   return (
     <tr class="ws-dest-row">
       <td colSpan={COLUMNS.length + 1}>
+        <div class="ws-reinvest" id={`${base}-reinvest`} role="group" aria-labelledby={`${base}-reinvest-head`} aria-describedby={ids(`${base}-n`, `${base}-name`)}>
+        <p class="ws-reinvest-line">
+          <strong id={`${base}-reinvest-head`}>{WS.reinvest}</strong>
+          {r.reinvest?.released ? <> <span class="ws-reinvest-released" id={`${base}-released`}>{r.reinvest.released}</span></> : null}
+          {r.reinvest?.empty ? <> <span class="ws-reinvest-empty" id={`${base}-empty`}>{r.reinvest.empty}</span></> : null}
+        </p>
         {dests.length > 0
           ? (
             <table class="data ws-dests" id={`${base}-dests`}>
@@ -80,10 +102,12 @@ function DestRows({ r, base, refusalId, ui, fns, pick }: { r: RowVM; base: strin
             </table>
           )
           : null}
-        <button type="button" class="btn btn-small" id={`${base}-add-dest`} aria-expanded={open ? 'true' : 'false'} aria-describedby={ids(`${base}-n`, `${base}-name`)}
-          onClick={() => fns.onPickOpen(r.rowId)}>{WS.addDest}</button>
-        {open ? <FundPicker vm={pickerVM(pick.list, open.query, pick.ctx)} ui={open} clients={null} fns={fns} /> : null}
-        {r.unallocated !== null ? <p class="ws-of" id={`${base}-unallocated`}>{r.unallocated}</p> : null}
+        <button type="button" class={dests.length === 0 ? 'btn btn-primary' : 'btn btn-small'} id={`${base}-add-dest`} aria-expanded={open ? 'true' : 'false'}
+          aria-describedby={ids(`${base}-reinvest-head`, r.reinvest?.empty && `${base}-empty`, `${base}-n`, `${base}-name`)}
+          onClick={() => fns.onPickOpen(r.rowId)}>{dests.length === 0 ? WS.chooseFund : WS.addDest}</button>
+        {open ? <DestPicker rowId={r.rowId} ui={open} fns={fns} pick={pick} /> : null}
+        {dests.length > 0 && r.unallocated !== null ? <p class="ws-unallocated" id={`${base}-unallocated`}>{r.unallocated}</p> : null}
+        </div>
       </td>
     </tr>
   );
@@ -124,6 +148,26 @@ function DestRow({ r, d, rowBase, base, refusalId, ui, fns, unit }: { r: RowVM; 
             onChange={(ev) => fns.onDestPct(r.rowId, d.j, (ev.currentTarget as HTMLInputElement).value)} />
           <FieldMessage id={`${base}-pct-msg`} message={pctErr?.message ?? null} />
         </div>
+        {r.reinvest?.rest
+          ? <button type="button" class="btn btn-small ws-rest" id={`${base}-rest`} aria-describedby={ids(`${base}-name`, row)} onClick={() => fns.onDestRest(r.rowId, d.j)}>{r.reinvest.rest}</button>
+          : null}
+      </td>
+    </tr>
+  );
+}
+
+/** W-276: beside a separate Top-Up or New Addition, the exits it can be funded from; nothing is linked without the click. */
+function LinkRow({ r, base, fns }: { r: RowVM; base: string; fns: WsFns }) {
+  return (
+    <tr class="ws-link-row">
+      <td colSpan={COLUMNS.length + 1}>
+        {r.links.map((l, k) => (
+          <p key={l.exitRowId} class="ws-link">
+            <span id={`${base}-link${k}-q`}>{l.question}</span>{' '}
+            <button type="button" class="btn btn-small ws-link-btn" id={`${base}-link${k}`} aria-describedby={`${base}-link${k}-q ${base}-n ${base}-name`}
+              onClick={() => fns.onLink(r.rowId, l.exitRowId)}>{WS.link}</button>
+          </p>
+        ))}
       </td>
     </tr>
   );
@@ -221,6 +265,7 @@ function PlanRow({ r, ui, fns, pick }: { r: RowVM; ui: WsUi; fns: WsFns; pick: W
         )
         : null}
       {r.dests !== null ? <DestRows r={r} base={base} refusalId={refusalId} ui={ui} fns={fns} pick={pick} /> : null}
+      {r.links.length > 0 ? <LinkRow r={r} base={base} fns={fns} /> : null}
     </>
   );
 }

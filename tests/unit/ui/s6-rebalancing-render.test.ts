@@ -135,12 +135,13 @@ describe('W-138 section 6 on screen (Node render)', () => {
       'Partial Rebalance 0 instruments 0.00 0.00% of portfolio + Add fund',
       'New Addition 0 instruments 0.00 0.00% of portfolio + Add new instrument', // W-139: the live control (:10102)
       'Top-Up 0 instruments 0.00 0.00% of portfolio + Add fund',
-      'No instruments selected. Use the + Add fund control on any action box above to build the plan.',
       'Total Portfolio CMV10.00 Amount Being Rebalanced0.00 % of Portfolio Rebalanced0.00% Proposed for Redeployment0.00 Unallocated Balance0.00',
       'Amount Being Rebalanced = Exit + Partial Rebalance',
       'Proposed for Redeployment = proposed funds + Top-Up + New Addition.',
       'Reconciled: the proposed amounts net to zero.',
       'Keep the Unallocated Balance as cash',
+      // W-276 (CR-0053): the totals stand above the table
+      'No instruments selected. Use the + Add fund control on any action box above to build the plan.',
     ].join(' '));
     assert.equal(r.byId.get('group-rebalancing-heading'), 'Portfolio Rebalancing');
     checkMarkup(tree, 'empty plan');
@@ -322,7 +323,7 @@ describe('W-139 section 6 on screen, part 2 (Node render)', () => {
     assert.equal(r.byId.get('ws-row-1-d1'), 'Bravo Corporate Bond Fund held by Sample Client A Remove Bravo Corporate Bond Fund Sample Category Mutual Funds Debt Amount (Crore) % of the amount released from this row');
     const val = (id: string) => els.find((e) => e.props.id === id)!.props.value;
     assert.deepEqual(['ws-row-1-d0-amount', 'ws-row-1-d0-pct', 'ws-row-1-d1-amount', 'ws-row-1-d1-pct'].map(val), ['1.20', '60.00', '0.80', '40.00']);
-    assert.equal(r.byId.get('ws-row-1-add-dest'), '+ fund');
+    assert.equal(r.byId.get('ws-row-1-add-dest'), '+ Add another fund') /* W-276: live "+ fund" */;
     assert.equal(r.byId.has('ws-row-1-unallocated'), false, 'the proposed funds take the whole release');
     assert.equal(r.byId.get('ws-line'), 'Reconciled: the proposed amounts net to zero.');
     assert.deepEqual(optionsOf(els, 'ws-row-1-action').map((o) => [textOf(o), o.props.disabled ?? false]), [['Exit', false], ['Retain', true], ['Partial Rebalance', false], ['Top-Up', true]]);
@@ -337,7 +338,7 @@ describe('W-139 section 6 on screen, part 2 (Node render)', () => {
     const s = stateOf([{ action: 'Exit', holdingIds: ['h4'], client: 'cl_b', destinations: [{ fund: pick2('Echo Midcap Fund-Reg(G)'), share: { basis: 'amount', paise: CR / 2 } }, { fund: GILT, share: { basis: 'amount', paise: CR } }], rationale: '' }]);
     const tree = h(Worksheet as never, { vm: vmL(s), ui: NO_UI, fns: FNS });
     const r = render(tree);
-    assert.equal(r.byId.get('ws-row-1-d1'), 'Echo Gilt Fund Not classified: typed by the analyst; no data Remove Echo Gilt Fund Not classified Not classified Amount (Crore) % of the amount released from this row');
+    assert.equal(r.byId.get('ws-row-1-d1'), 'Echo Gilt Fund Not classified: typed by the analyst; no data Remove Echo Gilt Fund Not classified Not classified Amount (Crore) % of the amount released from this row Allocate the remaining 0.50 Crore'); // W-276
     assert.equal(r.byId.get('ws-row-1-d0-note'), undefined);
     assert.equal(r.byId.get('ws-row-1-unallocated'), 'Unallocated 0.50 Crore');
     const els = elementsOf(tree);
@@ -355,7 +356,7 @@ describe('W-139 section 6 on screen, part 2 (Node render)', () => {
     const tree = h(Worksheet as never, { vm: vmL(s), ui: NO_UI, fns: FNS });
     const r = render(tree);
     const els = elementsOf(tree);
-    assert.equal(r.byId.get('ws-row-1-unallocated'), 'Unallocated 0.75 Crore');
+    assert.deepEqual([r.byId.get('ws-row-1-released'), r.byId.get('ws-row-1-empty')], ['0.75 Crore released', 'Not allocated: kept as cash'], 'W-276: with no fund chosen');
     assert.equal(r.byId.get('ws-row-2'), '2 Client, row 2, Echo Gilt Fund Sample Client A Sample Client B Echo Gilt Fund Not classified: typed by the analyst; no data Not classified Not classified Amount, row 2, Echo Gilt Fund \u2014 New AdditionRemove this row Rationale, row 2, Echo Gilt Fund');
     assert.equal(r.byId.get('ws-row-2-pct'), '\u2014');
     assert.equal(els.find((e) => e.props.id === 'ws-row-2-amount')!.props.value, '0.50');
@@ -415,7 +416,7 @@ describe('W-139 section 6 on screen, part 2 (Node render)', () => {
     checkMarkup(tree, 'picker new');
   });
 
-  test('the picker for "+ fund" under a row: no client choice; a one-client family preselects its client for a New Addition (no choice drawn)', async () => {
+  test('the picker of "Choose fund" under a row: no client choice; a one-client family preselects its client for a New Addition (no choice drawn)', async () => {
     const Worksheet = (await mod())['Worksheet'] as W;
     const s = stateOf([{ action: 'Exit', holdingIds: ['h4'], client: 'cl_b', destinations: [], rationale: '' }]);
     const tree = h(Worksheet as never, { vm: vmL(s), ui: { ...NO_UI, picker: { target: 'row:1', query: '', client: '' } }, fns: FNS });
@@ -423,9 +424,9 @@ describe('W-139 section 6 on screen, part 2 (Node render)', () => {
     const r = render(tree);
     assert.equal(els.find((e) => e.props.id === 'ws-row-1-add-dest')!.props['aria-expanded'], 'true');
     assert.equal(els.some((e) => e.props.id === 'ws-pick-client'), false);
-    assert.equal(r.byId.get('ws-pick-status'), '6 funds match.');
+    assert.equal(r.byId.get('ws-pick-status'), '7 funds match.', 'W-276: the 6 of the list and the one fund B holds that the list does not have');
     assert.equal(r.byId.has('ws-pick-typed'), false, 'no L3 for an empty text');
-    assert.equal(r.byId.get('ws-row-1-unallocated'), 'Unallocated 2.00 Crore');
+    assert.equal(r.byId.get('ws-row-1-released'), '2.00 Crore released');
     checkMarkup(tree, 'picker dest');
     const one: AppState = { ...stateOf([]), review: { holdings: FAMILY.filter((x) => x.clientId === A), clients: [CLIENTS[0]!], displayUnit: 'crore' } as never };
     const t1 = h(Worksheet as never, { vm: vmL(one), ui: { ...NO_UI, picker: { target: 'new', query: '', client: 'cl_a' } }, fns: FNS });

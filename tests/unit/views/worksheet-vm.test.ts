@@ -672,7 +672,7 @@ describe('W-139: the fund picker (item 3, L1 L2 L3, C2 to C5, D116)', () => {
     assert.deepEqual([p.status, p.results.length, p.more, p.results.at(-1)!.name], ['51 funds match.', PICK_MAX, '1 more fund matches: type more of the name.', 'Mike 49 Fund']);
     assert.equal(pickerVM([...many, { ...many[0]!, choice: { ...many[0]!.choice, key: 'Mike X Fund', name: 'Mike X Fund' } }], 'mike', ctx).more, '2 more funds match: type more of the name.');
     assert.deepEqual([l1(3), l2(0)], ['3 more funds match: type more of the name.', '0 funds match.']);
-    assert.deepEqual(pickerVM(null, 'Oscar', ctx), { status: '0 funds match.', results: [], more: null, typed: { text: 'Oscar', choice: { kind: 'typed', name: 'Oscar' } } });
+    assert.deepEqual(pickerVM(null, 'Oscar', ctx), { status: '0 funds match.', results: [], held: [], more: null, typed: { text: 'Oscar', choice: { kind: 'typed', name: 'Oscar' } } });
   });
 
   test('the real fund list: 4,763 entries; a Direct and a Regular twin are two entries; the filter takes under 5 ms a call after the first', () => {

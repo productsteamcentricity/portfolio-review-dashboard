@@ -84,8 +84,25 @@ export const WS = {
   // ---- part 2 (W-139) ----
   /** The live New Addition box's control (:10102). */
   addNew: '+ Add new instrument',
-  /** The live control that adds a proposed fund to a redeemed row (:10197). */
-  addDest: '+ fund',
+  // ---- W-276 (CR-0053; the owner, 28 Dec 2026: "allocate the amount of a fund I am exiting to a new fund"): the place under
+  // a redeemed row that says where its money goes; the words are the Moderator's to confirm ----
+  /** The heading of that place (the deck's and the table's word for what is chosen there stays "Proposed Funds"). */
+  reinvest: 'Reinvest in',
+  /** With no fund chosen: the tick "keep the Unallocated Balance as cash" on, and off (then the money has no place yet). */
+  emptyCash: 'Not allocated: kept as cash',
+  emptyOpen: 'Not allocated yet',
+  /** A redeemed row that releases no money yet. */
+  nothingReleased: 'No amount is released from this row yet.',
+  /** The control with no fund chosen, and with one or more (live "+ fund", :10197). */
+  chooseFund: 'Choose fund',
+  addDest: '+ Add another fund',
+  /** The picker under a redeemed row: its search box and its two groups. */
+  searchDest: 'Search the funds held and the fund list',
+  pickHeld: 'Already held by this client',
+  pickHeldMany: 'Already held by these clients',
+  pickList: 'Fund list',
+  /** The offer to link a separate Top-Up or New Addition to an exit: its button. */
+  link: 'Yes, link them',
   /** The live badge of a proposed fund held in the family (:10191; its title :10189 "Already held in this portfolio"). */
   existing: 'Existing',
   /** The live remove control of a proposed fund (its title, :10190); its label names the fund. */
@@ -122,6 +139,12 @@ export const DEST_COLUMNS = ['Proposed Funds', 'Category', 'Product Class', 'Ass
 export const destAmountLabel = (unit: DisplayUnit): string => `Amount (${unitName(unit)})`;
 /** The live row line (:10231, "Unallocated <amount>"), with the unit's name (B1, D100). */
 export const unallocatedRowLine = (amount: string, unit: DisplayUnit): string => `Unallocated ${amount} ${unitName(unit)}`;
+/** W-276: the money a redeemed row releases, beside "Reinvest in". */
+export const releasedText = (amount: string, unit: DisplayUnit): string => `${amount} ${unitName(unit)} released`;
+/** W-276: the control that gives a proposed fund all of the row's money that has no fund yet. */
+export const restLabel = (amount: string, unit: DisplayUnit): string => `Allocate the remaining ${amount} ${unitName(unit)}`;
+/** W-276: the offer beside a separate Top-Up or New Addition (nothing is linked until the button is pressed). */
+export const linkQuestion = (name: string): string => `Fund this from the exit of ${name}?`;
 /** D100 L2 and its singular. */
 export const l2 = (n: number): string => (n === 1 ? '1 fund matches.' : `${n} funds match.`);
 /** D100 L1 and its singular. */
@@ -439,6 +462,18 @@ export function withDestinationShare(row: ScenarioRow, j: number, share: Quantit
   return withDestinations(row, row.destinations.map((d, k) => (k === j ? { fund: d.fund, share } : d)));
 }
 
+/**
+ * W-276: proposed fund `j` with all of the row's money that the other proposed funds leave (`release`: the row's money, rowAmount).
+ * The only fund of the row takes 100 % of the release; beside others it takes the amount left, to the paisa. Null when nothing is left.
+ */
+export function withDestinationRest(row: ScenarioRow, j: number, release: Paise): ScenarioRowInput | null {
+  if ((row.action !== 'Exit' && row.action !== 'Partial Rebalance') || !row.destinations[j] || release <= 0) return null;
+  if (row.destinations.length === 1) return withDestinationShare(row, j, { basis: 'pct', bp: 10000 });
+  const others = destinationAmounts(row.destinations.map((d, k) => (k === j ? { fund: d.fund, share: { basis: 'amount' as const, paise: 0 } } : d)), release);
+  const left = release - others.reduce((sum, x) => sum + x, 0);
+  return left > 0 ? withDestinationShare(row, j, { basis: 'amount', paise: left }) : null;
+}
+
 /** Proposed fund `j` removed, or null. */
 export function withoutDestination(row: ScenarioRow, j: number): ScenarioRowInput | null {
   if ((row.action !== 'Exit' && row.action !== 'Partial Rebalance') || !row.destinations[j]) return null;
@@ -461,7 +496,79 @@ export function withNewAdditionClient(row: ScenarioRow, client: string): Scenari
   return { ...rest, client: client as ClientId };
 }
 
+// ---------- linking a separate Top-Up or New Addition to an exit (W-276, CR-0053) ----------
+
+/** The one client all of a held row's holdings belong to, or null (several clients, or a holding with no client). */
+function soleClient(row: ScenarioRow, byId: ReadonlyMap<HoldingId, Holding>): ClientId | null {
+  if (row.action === 'New Addition') return row.client === '' ? null : row.client;
+  const ids = new Set(row.holdingIds.map((id) => byId.get(id)?.clientId ?? null));
+  return ids.size === 1 ? [...ids][0]! : null;
+}
+
+export type LinkOffer = { exitRowId: string; question: string };
+/** At most this many exits are offered for one row; those of the same amount come first. */
+export const LINK_MAX = 3;
+
+/** The share of `exit`'s money a separate row's amount is, or null when the exit does not release that much. Two amounts that read
+ * the same on the screen are the same money: the whole release (an amount typed from the screen has two decimals). */
+function linkShare(amount: Paise, release: Paise, unit: DisplayUnit): Quantity | null {
+  if (amount <= 0 || release <= 0) return null;
+  if (moneyText(amount, unit) === moneyText(release, unit)) return { basis: 'pct', bp: 10000 };
+  return amount < release ? { basis: 'amount', paise: amount } : null;
+}
+
+/**
+ * The exits a separate Top-Up or New Addition can be funded from: an Exit with no proposed fund, of the same one client, that
+ * releases at least the row's amount. An offer only: nothing is linked without the analyst's click.
+ */
+export function linkOffers(row: ScenarioRow, plan: ScenarioPlan, byId: ReadonlyMap<HoldingId, Holding>, unit: DisplayUnit): LinkOffer[] {
+  if (row.action !== 'Top-Up' && row.action !== 'New Addition') return [];
+  const client = soleClient(row, byId);
+  if (client === null) return [];
+  const amount = rowAmount(row, rowBase(row, byId));
+  const offers = plan.rows.flatMap((x) => {
+    if (x.action !== 'Exit' || x.destinations.length > 0 || soleClient(x, byId) !== client) return [];
+    const share = linkShare(amount, rowBase(x, byId), unit);
+    return share ? [{ exitRowId: x.id as string, question: linkQuestion(describeHoldings(x.holdingIds, byId).name), whole: share.basis === 'pct' }] : [];
+  });
+  return [...offers.filter((o) => o.whole), ...offers.filter((o) => !o.whole)].slice(0, LINK_MAX).map(({ exitRowId, question }) => ({ exitRowId, question }));
+}
+
+/** The exit row with the separate row's fund as its proposed fund, for its amount; the separate row is then removed by the caller.
+ * Its rationale is kept after the exit's, under its own fund's name: it speaks of that fund, not of the one sold. Null when the link is not one linkOffers makes. */
+export function withLinkedRow(exit: ScenarioRow, row: ScenarioRow, byId: ReadonlyMap<HoldingId, Holding>, unit: DisplayUnit): ScenarioRowInput | null {
+  if (exit.action !== 'Exit' || (row.action !== 'Top-Up' && row.action !== 'New Addition')) return null;
+  const share = linkShare(rowAmount(row, rowBase(row, byId)), rowBase(exit, byId), unit);
+  if (!share) return null;
+  const fund: FundChoice = row.action === 'Top-Up' ? { kind: 'held', holdingIds: [...row.holdingIds] } : row.fund;
+  const { id: _id, ...rest } = exit;
+  const own = row.rationale.trim() === '' ? '' : `${choiceInfo(fund, byId, null).name}: ${row.rationale}`;
+  return { ...rest, destinations: [...exit.destinations, { fund, share }], rationale: [exit.rationale, own].filter((x) => x.trim() !== '').join(' ') };
+}
+
 // ---------- the fund picker (W-139 item 3; D96, D100, TC-18 C2 to C5) ----------
+
+/** W-276: a fund the clients of a redeemed row hold already, offered before the fund list. */
+export type HeldPick = { name: string; meta: string; choice: FundChoice; holdingIds: readonly HoldingId[] };
+
+/**
+ * W-276: the funds the row's own clients hold, by name, for its picker: every holding of the review the money can go into, also one
+ * the fund list does not have. Not offered: the fund the money leaves, a fund another row redeems (the engine takes no money into it),
+ * and a holding with no market value or one below zero.
+ */
+export function heldPicks(row: ScenarioRow, plan: ScenarioPlan, entries: readonly FundEntry[], byId: ReadonlyMap<HoldingId, Holding>, unit: DisplayUnit): HeldPick[] {
+  if (row.action !== 'Exit' && row.action !== 'Partial Rebalance') return [];
+  const funders = new Set(row.holdingIds.map((id) => byId.get(id)?.clientId ?? null));
+  const redeemed = new Set(plan.rows.flatMap((r) => (r.action === 'Exit' || r.action === 'Partial Rebalance' ? r.holdingIds : [])));
+  return entries.flatMap((e): HeldPick[] => {
+    if (e.own || row.holdingIds.some((id) => e.holdingIds.includes(id))) return [];
+    const own = e.clients.filter((c) => funders.has(c.client));
+    if (own.length === 0 || own.some((c) => c.holdingIds.some((id) => redeemed.has(id)))) return [];
+    const now = moneyText(own.reduce((sum, c) => sum + c.paise, 0), unit);
+    const who = own.length < funders.size ? ` by ${own.map((c) => c.label).join(', ')}` : '';
+    return [{ name: e.name, meta: `${e.group} · held${who}: ${now} ${unitName(unit)} now`, choice: { kind: 'held', holdingIds: [...e.holdingIds] }, holdingIds: e.holdingIds }];
+  }).sort((a, b) => { const x = a.name.toLowerCase(); const y = b.name.toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; });
+}
 
 const LOWER = new WeakMap<readonly FundListEntry[], { lower: string[]; squashed: string[] }>();
 /** The list's names lower-cased (and without spaces, for C4), cached per list array: the store hands the same array until
@@ -496,6 +603,8 @@ export type PickerVM = {
   /** L2, for the polite status. */
   status: string;
   results: PickResult[];
+  /** W-276: the funds the row's clients hold that match, before the fund list (empty for a New Addition). */
+  held: PickResult[];
   /** L1 when more than PICK_MAX match, else null. */
   more: string | null;
   /** L3: the typed text and what it gives, or null when it is empty or a listed name equals it (C4). */
@@ -543,9 +652,13 @@ function resultMeta(e: FundListEntry, ctx: PickContext, byId: ReadonlyMap<Holdin
  * ignoring case and spaces (C4). L3 gives typedChoice: a text equal to a listed key is that entry (as heldChoice when
  * held); anything else a typed name with no data. `list` null: no fund list in this wiring (L3 only).
  */
-export function pickerVM(list: readonly FundListEntry[] | null, query: string, ctx: PickContext, client: string | null = null): PickerVM {
+export function pickerVM(list: readonly FundListEntry[] | null, query: string, ctx: PickContext, client: string | null = null, heldFunds: readonly HeldPick[] = []): PickerVM {
   const entries = list ?? [];
-  const hits = filterFundList(entries, query);
+  // W-276: a fund offered as held is not offered a second time from the list
+  const heldIds = new Set(heldFunds.flatMap((x) => x.holdingIds));
+  const hits = filterFundList(entries, query).filter((i) => !entries[i]!.heldHoldingIds.some((id) => heldIds.has(id)));
+  const words = query.toLowerCase().split(/\s+/).filter((w) => w !== '');
+  const held = heldFunds.flatMap((x, i): PickResult[] => (words.every((w) => x.name.toLowerCase().includes(w)) ? [{ i, name: x.name, meta: x.meta, choice: x.choice }] : []));
   const byId = new Map(ctx.holdings.map((h) => [h.id, h] as const));
   const results = hits.slice(0, PICK_MAX).map((i): PickResult => {
     const e = entries[i]!;
@@ -554,11 +667,11 @@ export function pickerVM(list: readonly FundListEntry[] | null, query: string, c
   const text = query.replace(/\s+/g, ' ').replace(/^ | $/g, '');
   const squashed = text.toLowerCase().replace(/\s+/g, '');
   let typed: PickerVM['typed'] = null;
-  if (text !== '' && !namesOf(entries).squashed.includes(squashed)) {
+  if (text !== '' && !namesOf(entries).squashed.includes(squashed) && !heldFunds.some((x) => x.name.toLowerCase().replace(/\s+/g, '') === squashed)) {
     const t = typedChoice(text, entries);
     if (t) typed = { text, choice: t.kind === 'listed' ? heldChoice(t.entry) : t.choice };
   }
-  return { status: l2(hits.length), results, more: hits.length > PICK_MAX ? l1(hits.length - PICK_MAX) : null, typed };
+  return { status: l2(hits.length + held.length), results, held, more: hits.length > PICK_MAX ? l1(hits.length - PICK_MAX) : null, typed };
 }
 
 /** What a fund choice shows in a row: its name, "Existing" when the family holds it (live :10191), "Not classified: <reason>"
@@ -623,6 +736,9 @@ export type AmountCell =
 /** W-139: one proposed fund of a redeemed row; `cell` is its linked amount and share (the typed one stored, the other shown
  * from the engine's destinationAmounts and pctOf of the row's release). */
 export type DestVM = ChoiceInfo & { j: number; cell: Extract<AmountCell, { kind: 'qty' }> };
+/** W-276: what "Reinvest in" says under a redeemed row: the money released and the money without a fund (both null while the plan is
+ * refused), and the sentence shown while no fund is chosen (null once one is). */
+export type ReinvestVM = { released: string | null; empty: string | null; rest: string | null };
 export type RowVM = {
   rowId: string;
   /** The store's row id as an id-safe word ("row:3" -> "3"): element ids stay with the row when rows move. */
@@ -644,6 +760,10 @@ export type RowVM = {
   dests: DestVM[] | null;
   /** W-139: "Unallocated <x> <unit>" under a redeemed row whose proposed funds take less than its release (plan applied). */
   unallocated: string | null;
+  /** W-276: the place "Reinvest in" of an Exit or Partial Rebalance row; null for the other actions. */
+  reinvest: ReinvestVM | null;
+  /** W-276: the exits this separate Top-Up or New Addition can be funded from (an offer; empty for the other rows). */
+  links: LinkOffer[];
   /** W-139: a New Addition's "Not classified: <reason>" (typed, K3, or the list's reason), else null. */
   note: string | null;
   /** W-192: the row's money in paise as the Amount column shows it, for the screen's sort only; null where the column is blank
@@ -671,7 +791,8 @@ export type WsRead = { status: ScenarioStatus; list: readonly FundListEntry[] | 
 export const slugOf = (a: string): string => a.toLowerCase().replace(/[^a-z]+/g, '-');
 const rowKey = (id: string): string => id.replace(/[^A-Za-z0-9]+/g, '-').replace(/^row-/, '');
 
-function rowBase(row: ScenarioRow, byId: ReadonlyMap<HoldingId, Holding>): Paise {
+/** The market value of a held row's holdings, in paise (0 for a New Addition). */
+export function rowBase(row: ScenarioRow, byId: ReadonlyMap<HoldingId, Holding>): Paise {
   if (row.action === 'New Addition') return 0;
   return row.holdingIds.reduce((s, id) => {
     const h = byId.get(id);
@@ -746,6 +867,8 @@ export function worksheetVM(s: AppState, read: WsRead): WorksheetVM {
 
   // the boxes: each action's rows, their money and its share of the portfolio
   const perAction = new Map<ScenarioAction, { count: number; paise: Paise }>(ACTIONS.map((a) => [a, { count: 0, paise: 0 }]));
+  // W-276: an offer only between two rows the engine accepts
+  const linksOf = (row: ScenarioRow): LinkOffer[] => (refusalOf.has(row.id) ? [] : linkOffers(row, plan, byId, unit).filter((o) => !refusalOf.has(o.exitRowId)));
   const rows: RowVM[] = plan.rows.map((row, i) => {
     const n = i + 1;
     const base = rowBase(row, byId);
@@ -764,7 +887,7 @@ export function worksheetVM(s: AppState, read: WsRead): WorksheetVM {
         rowId: row.id, key: rowKey(row.id), n, name: c.name, clientText: known ? names(row.client, null) : '', clientSelect: select,
         category: c.category, product: c.product, asset: c.asset, action: row.action,
         amount: { kind: 'add', amount: row.add.basis === 'amount' ? fullText(row.add.paise, unit) : '' },
-        ofText: null, rationale: row.rationale, refusal, dests: null, unallocated: null, note: c.note,
+        ofText: null, rationale: row.rationale, refusal, dests: null, unallocated: null, reinvest: null, links: linksOf(row), note: c.note,
         sortAmount: row.add.basis === 'amount' ? row.add.paise : null,
       };
     }
@@ -786,6 +909,7 @@ export function worksheetVM(s: AppState, read: WsRead): WorksheetVM {
     // destinationAmounts: the shown amounts add up exactly); "Unallocated <x> <unit>" under it while the plan is applied
     let dests: DestVM[] | null = null;
     let unallocated: string | null = null;
+    let reinvest: ReinvestVM | null = null;
     if (row.action === 'Exit' || row.action === 'Partial Rebalance') {
       const release = money;
       const whole = release >= 0 && row.destinations.every((x) => (x.share.basis === 'amount' ? x.share.paise : x.share.bp) >= 0);
@@ -798,14 +922,20 @@ export function worksheetVM(s: AppState, read: WsRead): WorksheetVM {
         return { ...choiceInfo(dst.fund, byId, list, [...new Set(d.hs.map((h) => h.clientId))], names), j, cell };
       });
       const left = release - amounts.reduce((sum, x) => sum + x, 0);
-      if (outcome?.kind === 'applied' && left > 0) unallocated = unallocatedRowLine(moneyText(left, unit), unit);
+      const applied = outcome?.kind === 'applied';
+      if (applied && left > 0) unallocated = unallocatedRowLine(moneyText(left, unit), unit);
+      reinvest = {
+        released: applied && release > 0 ? releasedText(moneyText(release, unit), unit) : null,
+        empty: dests.length > 0 ? null : applied && release === 0 ? WS.nothingReleased : plan.keepUnallocatedAsCash ? WS.emptyCash : WS.emptyOpen,
+        rest: applied && left > 0 && dests.length > 0 ? restLabel(moneyText(left, unit), unit) : null,
+      };
     }
     return {
       rowId: row.id, key: rowKey(row.id), n, name: d.name, clientText,
       clientSelect: choices ? { options: choices, value: row.client } : null,
       category: d.category, product: d.product, asset: d.asset, action: row.action, amount,
       ofText: d.hs.length > 0 ? `of ${moneyText(base, unit)}` : null,
-      rationale: row.rationale, refusal, dests, unallocated, note: null,
+      rationale: row.rationale, refusal, dests, unallocated, reinvest, links: linksOf(row), note: null,
       sortAmount: row.action === 'Retain' ? null : money,
     };
   });
