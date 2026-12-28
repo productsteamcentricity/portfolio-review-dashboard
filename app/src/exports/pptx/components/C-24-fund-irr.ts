@@ -83,7 +83,7 @@ export const C24_SOURCE_MIXED_REFUSED = 'XIRR: computed from the transactions fi
 
 /** CR-0056: what the marks (c) and (a) printed on the slide mean, in the deck's words. */
 function rowsNotes(scope: ReturnsScopeVM, texts: readonly string[]): string[] {
-  return scope.notes.filter((n) => n.id.startsWith(ROWS_NOTE) && texts.some((t) => t.endsWith(`(${n.text[0]})`))).map((n) => deckText(n.text.replaceAll('base file', 'portfolio file')));
+  return scope.notes.filter((n) => n.id.startsWith(ROWS_NOTE) && texts.some((t) => t.endsWith(`(${n.text[0]})`))).map((n) => deckText(n.text.replaceAll('base file', () => 'portfolio file')));
 }
 
 export type C24Options = {
