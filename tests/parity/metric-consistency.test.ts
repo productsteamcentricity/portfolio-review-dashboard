@@ -149,5 +149,6 @@ describe('CR-0036: a metric states one value wherever it is printed', () => {
     assert.deepEqual(at('Seven of the 15 pairs share 35% or more').map((s) => [s.metric, s.printed]), [['fundPairs', '15']]);
     assert.ok(states('97', 96.566) && states('96.57', 96.566) && !states('104', 96.566) && !states('96.6', 96.51));
     assert.deepEqual(at('brings the holding from 12.70% back to the 10% cap'), []);
+    assert.deepEqual(at('brings the holding from 12.70% to the 6% target weight set by its composite score'), []);
   });
 });

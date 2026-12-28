@@ -1,6 +1,6 @@
 # CR-0046: follow-ups on debt
 
-- **Asked:** six follow-up items of the reviews of CR-0040 and CR-0044 (V-234, V-236), after the owner's rulings of 27 Dec 2026:
+- **Asked:** seven follow-up items of the reviews of CR-0040 and CR-0044 (V-234, V-236), after the owner's rulings of 27 Dec 2026:
   government bonds and Treasury Bills and the 15% single-issuer limit, "Count both, as today"; REITs and InvITs as issuers, "Keep
   counting them".
 - **Status:** in review (W-270, branch `fix/debt-followups`, cut from `ba8a644`, the head of CR-0044).
@@ -16,6 +16,7 @@
 | 4. The methodology note | "government paper counts toward the single-issuer limit; it is read apart from the companies". | new dashboard (the text is also in the current page's bundle, which does not print it) |
 | 5. Expected effect (KI-587) | In the AI Analyst's rationale the fund house's share after the action is its share less the plan's amount, over the mutual fund book: for a partial cut what brings the holding to its target weight, for an exit the whole holding. Only the sentence changes: no action, amount or destination reads it. | current page; the new dashboard did so already |
 | 6. The weight after a cut (KI-588) | In the same sentence the holding's weight after the action is the plan's target (10%, 6% or 3%) after a partial cut and 0% after an exit. Only the sentence changes. | current page; the new dashboard did so already |
+| 7. The reason beside a cut (KI-589) | The "Post-rebalance impact" reason names the limit the plan applied to a holding above the 10% cap: "to the 6% target weight set by its composite score" where the composite set the target (50 to 70: 6%; below 50: 3%), "back to the 10% cap" where the cap did (composite of 70 and above, index funds and ETFs), and for an exit "removes a holding of x%, above the 10% cap". The plan notes the rule where it applies it; it does not read the words. | both |
 
 The company finding CIO-F1 keeps naming companies: government paper is no company, and its share is stated apart beside the finding.
 
@@ -65,17 +66,17 @@ but the modified duration (KI-573).
 - `tests/parity/cio-issuer-limit.parity.test.ts`: over the 13 books and every scope, no text takes government paper out of the limit, and
   every status of the issuer table is the limit's own verdict, the first row's the IPS row's.
 - `tests/helpers/generated-debt-books.ts` holds a REIT in some of its books (`cio-issuer-sentences.parity.test.ts`).
-- `tools/regression/CR-0046-expected-effect.js` and `CR-0046-weight-after.js` for the current page.
+- `tools/regression/CR-0046-expected-effect.js` and `CR-0046-weight-after.js` and `CR-0046-reason-target.js` for the
+  current page. The reason of item 7 is held in `debt-followups.parity.test.ts` too, on both dashboards.
 - Restated: `tests/unit/views/profile-none.test.ts`, `tests/unit/insights/stage2-r6-fixes.test.ts`, `tests/unit/commentary/commentary.test.ts`
   (a REIT may be named the largest issuer). Pins moved: `tests/parity/cio-batch4-step2-pins.json` (items 1 and 2).
 
 ## The page
 
-Patches `tools/patches/2026-12-28-w270-1-expected-effect.js`, `2026-12-28-w270-2-insights-bundle.js` (`insights-fa62668b.js`) and
-`2026-12-28-w270-3-weight-after.js`.
-`index.html`: MD5 `99F5ECB66D52EB37AF73B8196537E4B4` → `84F282631B155F4791F16D6BDD4A1B6A` (15,949,456 → 15,949,396 bytes).
+Patches `tools/patches/2026-12-28-w270-1-expected-effect.js`, `2026-12-28-w270-2-insights-bundle.js` (`insights-fa62668b.js`),
+`2026-12-28-w270-3-weight-after.js` and `2026-12-28-w270-4-reason-target.js`.
+`index.html`: MD5 `99F5ECB66D52EB37AF73B8196537E4B4` → `389D4A2554F9D9E2939E98193BB07FB1` (15,949,456 → 15,950,370 bytes).
 
 ## Seen, not changed
 
-- The AI Analyst's reason text names the 10% cap whatever the plan's target, the same on both dashboards.
 - KI-573 (debt averages of a scheme with "Fund-Ret" in its name) stays open.

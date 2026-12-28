@@ -1,8 +1,9 @@
-// covers: KI-578 KI-587 KI-588 E-46 U-32
+// covers: KI-578 KI-587 KI-588 KI-589 E-46 U-32
 // CR-0046, the parts that both dashboards show, each held equal:
 //   KI-578  a REIT stands among the issuers of the debt page, read against the limit, as the issuer rows and the IPS row count it;
 //   the AI Analyst's "Expected effect" on a fund house takes off the amount cut, over the mutual fund book;
-//   KI-588  and on the holding's weight states the weight the plan leaves: the head's target, or nothing after an exit.
+//   KI-588  and on the holding's weight states the weight the plan leaves: the head's target, or nothing after an exit;
+//   KI-589  the reason beside a cut names the limit the plan applied: the target weight of the composite score, or the 10% cap.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -34,6 +35,26 @@ test('KI-578: a REIT stands among the issuers with the limit\'s verdict, its tot
 describe('the AI Analyst\'s expected effect on a fund house and on the holding\'s weight: the plan\'s own amount', () => {
   const effect = (P: AiaResult, name: string): string | null => /AMC concentration ([\d.]+)% → ([\d.]+)%/.exec(P.recs.find((r) => r.name === name)?.rationale.find((x) => x.kind === 'improvement')?.text ?? '')?.slice(1).join(' to ') ?? null;
   const weight = (P: AiaResult, name: string): string | null => /weight ([\d.]+)% → ([\d.]+)%/.exec(P.recs.find((r) => r.name === name)?.rationale.find((x) => x.kind === 'improvement')?.text ?? '')?.slice(1).join(' to ') ?? null;
+  /** The clause of the reason on the holding's weight, in the rationale and in the signal behind it (the same words). */
+  const reason = (P: AiaResult, name: string): string | null => {
+    const r = (P.recs as Any[]).find((x) => x.name === name), text = r?.signals.find((s: Any) => s.id === 'impact')?.text ?? '';
+    const given = r?.rationale.find((x: Any) => x.id === 'impact');
+    if (given) assert.equal(given.text, text, name);
+    return /(?:brings the holding from|removes a holding of) [^;]*?(?=;|\.$)/.exec(text)?.[0] ?? null;
+  };
+  const reasons = { score: 0, cap: 0, exit: 0 };
+  const reasonOf = (P: AiaResult, r: Any): void => {
+    const said = reason(P, r.name);
+    if (r.action === 'Retain') return;
+    assert.equal(said !== null, r.wt > 10, `${r.name}: ${said}`); // to its two decimals: no holding of these books stands between 10.00 and 10.005
+    if (said === null) return;
+    const w = r.wt.toFixed(2);
+    if (r.action === 'Exit') { reasons.exit++; assert.equal(said, `removes a holding of ${w}%, above the 10% cap`); } else if (r.targetWt < 10) {
+      reasons.score++;
+      assert.ok(r.composite !== null && r.targetWt === (r.composite >= 50 ? 6 : 3) && r.composite < 70, `${r.name}: composite ${r.composite}, target ${r.targetWt}`);
+      assert.equal(said, `brings the holding from ${w}% to the ${r.targetWt}% target weight set by its composite score`);
+    } else { reasons.cap++; assert.equal(said, `brings the holding from ${w}% back to the 10% cap`); }
+  };
   const targets = new Set<number>(); let sameWeight = 0, weightExits = 0;
   /** What brings a partial cut to its target weight, unrounded (the page keeps a release at 0.01 Cr); an exit is the whole holding. */
   const cutOf = (r: Any, model: Any): number => { const x = r.action === 'Partial Rebalance' ? r.cmv - (r.targetWt / 100) * model.totalCMV : r.cmv; assert.ok(Math.abs(x - r.release) < 0.0101, `${r.name}: ${x}, release ${r.release}`); return x; };
@@ -57,6 +78,7 @@ describe('the AI Analyst\'s expected effect on a fund house and on the holding\'
       acknowledgeAllCatalogue(store, { earlierCards: false });
       const N = store.get().aiAnalyst as AiaResult;
       assert.ok(L.ok && N && N.ok, id);
+      for (const P of [L, N]) for (const r of P.recs as Any[]) reasonOf(P, r);
       for (const r of L.recs as Any[]) {
         const w = weight(L, r.name);
         if (w !== null) {
@@ -85,5 +107,6 @@ describe('the AI Analyst\'s expected effect on a fund house and on the holding\'
     });
   }
   test('partial cuts are among the lines read', () => { assert.ok(partial > 0 && same > 0, `${partial} partial cuts, ${exits} exits, ${same} compared with the new dashboard`); });
+  test('reasons that name the composite score\'s target, the cap and an exit are among them', () => { assert.ok(reasons.score > 0 && reasons.cap > 0 && reasons.exit > 0, JSON.stringify(reasons)); });
   test('weights after a cut under the 10% cap and after an exit are among them', () => { assert.ok([...targets].some((t) => t < 10) && weightExits > 0 && sameWeight > 0, `targets ${[...targets].join(', ')}, ${weightExits} exits, ${sameWeight} compared`); });
 });

@@ -12,7 +12,9 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   name names one (KI-533).
 - **The AI Analyst's "Expected effect" on a fund house takes off the amount the plan cuts,** over the mutual fund book (KI-587),
   **and gives the holding's weight at the plan's own target** (KI-588). Current page; no action or amount moves.
-- `index.html`: MD5 `99F5ECB66D52EB37AF73B8196537E4B4` (CR-0044) → `84F282631B155F4791F16D6BDD4A1B6A` (15,949,456 → 15,949,396 bytes). Record: [CR-0046](docs/change-requests/CR-0046-debt-followups.md).
+- **The AI Analyst's reason beside a cut names the limit the plan applied,** the target weight of the composite score or the 10% cap
+  (KI-589, both dashboards; the plan itself does not move).
+- `index.html`: MD5 `99F5ECB66D52EB37AF73B8196537E4B4` (CR-0044) → `389D4A2554F9D9E2939E98193BB07FB1` (15,949,456 → 15,950,370 bytes). Record: [CR-0046](docs/change-requests/CR-0046-debt-followups.md).
 
 ### Changed (W-268, CR-0044, both dashboards; in review)
 - **A fund of funds that holds index funds or ETFs is treated like an index fund** (the owner's ruling of 27 Dec 2026): out of the
