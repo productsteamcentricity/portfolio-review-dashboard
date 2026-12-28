@@ -82,6 +82,13 @@ export function rebalancingDeck(opts: DeckOpts = {}): Promise<BookDeck> {
   return deckOfStore({ id: 'rebalancing', title: 'a family with a rebalancing plan', holdings: store.get().review!.holdings.length, members: 2, distributors: 2, book: [] }, store, w, opts);
 }
 
+/** A plan of one row: `name` is topped up with new money, Crore. */
+export const topUp = (name: string, crore: number) => (store: Store): void => {
+  const vm = worksheetVM(store.get(), { status: store.scenarioStatus(), list: store.fundList() });
+  const e = vm.kind === 'review' ? vm.entries.find((x) => x.name === name) : undefined;
+  if (!e) throw new Error(`${name} is not held`);
+  store.dispatch({ type: 'plan-row-add', row: addRowInput(e, e.clients[0]!.client as string, 'Top-Up', { basis: 'amount', paise: crore * 1e9 })! });
+};
 /** The least plan: the largest fund stays as it is. With it a deck of any book can be the With Rebalancing one, the AI Analyst's draft in it. */
 export function keepOne(store: Store): void {
   const vm = worksheetVM(store.get(), { status: store.scenarioStatus(), list: store.fundList() });

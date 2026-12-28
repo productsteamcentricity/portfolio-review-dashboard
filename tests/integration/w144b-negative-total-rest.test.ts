@@ -393,9 +393,9 @@ const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedTe
 // CR-0041 re-took the digests that moved: the words of the commentary slides, of the workbook's Portfolio Observations and Observations
 // sheets and of the cost note. No figure moved.
 // CR-0047 (W-271): Z2 re-pinned from the printed values: its deck moves by the words "On the return since purchase (XIRR)" on the Review
-// Snapshot, its workbook by the Audit Log line that carries the deck's size and digest; its section 4 (vm) digest does not move.
+// Snapshot and the periods named in the Observations, its workbook by the Audit Log line that carries the deck's size and digest; its section 4 (vm) digest does not move.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '1e746c1a02d04b6efdccbd7cdd060ddf3808e66eb9653d42eae690b508526def', book: '09f3af3a473e464438e756c64fd352471bb5776de395e4ed0b8acbd51e400591', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
+  Z2: { deck: '79f9d3be98e44c4fe06f99b8a5c19ad5a93f6f5781cb60ab6628b3f784b10c8a', book: '6cb4edc186fa3e10b3bbb72f375c33c4c9ed0cdbc355093965ca1737a5eacd33', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
   // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
   ZULU: { deck: '543350a570395928d0446a4278434a3a104864e2a32a47f32c2d3ee1a339b3a3', book: 'bd5ae22a8641d34bfb8594622d3b6fd8c3f60c696fce9db04c6bea80a787d63c', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
 };

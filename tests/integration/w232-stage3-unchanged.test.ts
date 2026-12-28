@@ -95,9 +95,10 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // of the slides CR-0043 lists (on these families C-05, C-12, C-17 to C-20, C-25, C-45 and C-49); the workbooks by the Audit Log line that
 // carries the deck's size and digest. No figure changes value and no section 4 (vm) digest moves.
 // CR-0047 (W-271, the deck's follow-ups): re-pinned from the printed values. Compared slide by slide with main 2afa1139 on the 20 deck-scan
-// families: 4 of 449 slides move, by their words alone: "On the return since purchase (XIRR)" on the Review Snapshot of F11,
-// family-a-all-classes and family-a-fifty, and the benchmark named in one sentence of the Observations of F08. No figure changes value.
-const BEFORE_DECKS = 'e21a2bf61ae4ee99cb55b14ef3a067b67df6823ea48eedc9f0a31314ac2eb31c';
+// families: 5 of 449 slides move, by their words alone: "On the return since purchase (XIRR)" on the Review Snapshot of F11,
+// family-a-all-classes and family-a-fifty, and the benchmark and the periods named in the Observations of F08 and F15.
+// No figure changes value.
+const BEFORE_DECKS = 'f81435e5b3b57852ab66d5d270a10de273175616d288c7b82e6daab35debcd1b';
 const BEFORE_TWO = [
   'pptx 543350a570395928d0446a4278434a3a104864e2a32a47f32c2d3ee1a339b3a3 xlsx 9fa0fd54e22ef42d85ea361c65d68ff2a4b2a50285eb5c312be18c84d034a55a',
   'pptx 48bbaf52b243ce9220fc13e8dddeef334453ff0efce192afdcf52d5c89dea8ee xlsx 12e4c2658872270177d96ae7aa53ef14fa71f3d2c6a926391de61061c6d4599e',

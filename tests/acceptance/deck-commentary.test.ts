@@ -11,7 +11,7 @@ import { DECK_BOOKS } from '../fixtures/deck-books.ts';
 import { deckOfBook, rebalancingDeck, type BookDeck } from '../helpers/deck-books-run.ts';
 import { chartDetail, type Slide } from '../helpers/slide-inventory.ts';
 import { NOT_FOR_A_CLIENT } from '../../app/src/commentary/say.ts';
-import { adviceFaults, advisingOf, claimFaults, commentaryOf, ctxOf, factsOfDeck, factsOfLine, figureFaults, figuresIn, limitFaults, namesOf, planOf, repeatFaults, SNAPSHOT_SOURCE, snapshotFaults, type Ctx, type Fact } from '../helpers/commentary-checks.ts';
+import { adviceFaults, claimFaults, commentaryOf, ctxOf, factsOfDeck, factsOfLine, figureFaults, figuresIn, limitFaults, namesOf, planFaults, planOf, repeatFaults, standingFaults, SNAPSHOT_SOURCE, snapshotFaults, type Ctx, type Fact } from '../helpers/commentary-checks.ts';
 import { SLIDE_NAMES } from '../../app/src/commentary/slide.ts';
 import { SOURCES, type Source } from '../../app/src/commentary/sources.ts';
 import { PART_KNOWN } from '../../app/src/commentary/snapshot.ts';
@@ -182,7 +182,7 @@ describe('Portfolio Observations', () => {
 
   test('no sentence claims what a slide\'s figures contradict; the claims of 37b543de do', async () => {
     const all = await DECKS();
-    for (const [i, d] of all.entries()) assert.deepEqual(claimFaults(commentaryOf(d), ctx(d)), [], name(d, i));
+    for (const [i, d] of all.entries()) assert.deepEqual([...claimFaults(commentaryOf(d), ctx(d)), ...standingFaults(commentaryOf(d), ctx(d))], [], name(d, i));
     const on = (text: string) => [{ at: 'C-44', text }];
     assert.ok(claimFaults(on('None of the six active funds that could be compared (₹5.75 Cr) trails its benchmark on more than one of the one, three and five year periods.'), ctx(all[3]!)).length > 0);
     assert.ok(claimFaults(on('Every active fund has kept up with its benchmark.'), ctx(all[3]!)).length > 0);
@@ -234,9 +234,8 @@ describe('the whole deck', () => {
   test('no two sentences give opposite advice on one fund or house, and none sends money to a fund it does not name', async () => {
     let plans = 0;
     for (const [i, d] of (await DECKS()).entries()) {
-      const n = namesOf(ctx(d)), plan = planOf(d);
-      plans += plan.length;
-      assert.deepEqual(adviceFaults(advisingOf(d), plan, [...n.funds, ...n.houses], n.houseOf), [], name(d, i));
+      plans += planOf(d).length;
+      assert.deepEqual(planFaults(d), [], name(d, i));
     }
     assert.ok(plans >= 5, String(plans));
   });

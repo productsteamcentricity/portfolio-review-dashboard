@@ -383,6 +383,7 @@ export const RB_SLIDES: readonly string[] = ['C-27', 'C-28', 'C-07:post', 'C-15:
 export const R_RB_SCOPE = 'The rebalancing plan is the family\'s: its slides are in a deck of the family scope only';
 export const R_RB_INVALID = 'The plan is not in this deck until the With Rebalancing checks are met';
 export const R_RB_NONE = 'There is no rebalancing plan';
+export const R_RB_C07 = 'The plan moves no money, so the portfolio after it is the portfolio now';
 export const R_RB_C15 = 'The portfolio after the plan has no equity looked through';
 export const R_RB_C16 = 'The portfolio after the plan has no debt looked through';
 export const R_RB_C17 = 'Fewer than two funds after the plan have a company list, so there is no overlap';
@@ -398,6 +399,8 @@ function rebalancingAbsent(inp: DeckInputs, scope: DeckScope): Map<string, strin
   if (!sc) return all(R_RB_NONE);
   if (!sc.after) return all(`${R_RB_INVALID}: ${(sc?.failing ?? []).map((f) => `${f.check} (${f.reason.replace(/^not met: /, '')})`).join('; ')}`);
   const v = rbDeckVMs(inp, sc.after);
+  // CR-0047 (D359): a plan that only retains
+  if (sc.after.outcome.changes.every((c) => c.before === c.after)) out.set('C-07:post', R_RB_C07);
   if (!v.post.equity) out.set('C-15:post', v.post.why ?? R_RB_C15);
   if (!v.post.debt) out.set('C-16:post', v.post.why ?? R_RB_C16);
   if (!v.overlap) out.set('C-17:post', v.post.why ?? R_RB_C17);

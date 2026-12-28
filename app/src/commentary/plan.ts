@@ -4,7 +4,7 @@
 
 import type { PortfolioFacts } from '../insights/facts.ts';
 import type { HoldingId } from '../model/ids.ts';
-import { joinList, type Said } from './say.ts';
+import { companyName, joinList, type Said } from './say.ts';
 
 /** What a plan does with a holding: takes money out (`out`: the whole of it), puts money in, or neither. */
 export type Move = { less: boolean; more: boolean; out: boolean };
@@ -13,14 +13,24 @@ export type PlanOnDeck = {
   name: string;
   /** By holding; a holding the plan gives no view on (the AI Analyst could not assess it) is absent. */
   moves: ReadonlyMap<string, Move>;
-  /** The fund houses of the funds it adds to the portfolio, by key and by name. */
-  newHouses: ReadonlySet<string>;
+  /** The funds it adds to the portfolio, by their house's key and by its name. */
+  newHouses: ReadonlyMap<string, readonly string[]>;
+  /** What it does to the asset classes and the sectors; absent: not known. */
+  shift?: Shift;
+};
+/** A plan's outcome for the whole portfolio. */
+export type Shift = {
+  /** By asset class in lower case: its share of the portfolio now and after the plan, percent, and the money that comes in (below zero:
+   * goes out), Crore. Empty for the AI Analyst's draft, which moves money within a class only (engine/ai-analyst/plan.ts). */
+  classes: ReadonlyMap<string, { from: number; to: number; cr: number }>;
+  /** Whether the equity holds more of the sector after the plan, or the plan adds to a holding with more of it than the equity has. */
+  leansTo: (sector: string) => boolean;
 };
 export const ADVISER_PLAN = "The adviser's plan", ANALYST_PLAN = "The AI Analyst's plan";
 
 type Fund = { kind: string; holdingIds?: readonly HoldingId[] };
 type Row = { action: string; holdingIds?: readonly HoldingId[]; destinations?: ReadonlyArray<{ fund: Fund }>; fund?: Fund };
-type Rec = { action: string; members: ReadonlyArray<{ id: string }>; destinations: ReadonlyArray<{ kind: string; holdingIds: readonly string[]; amcKey: string; amc: string }> };
+type Rec = { action: string; members: ReadonlyArray<{ id: string }>; destinations: ReadonlyArray<{ kind: string; name: string; holdingIds: readonly string[]; amcKey: string; amc: string }> };
 
 const REDUCES: ReadonlySet<string> = new Set(['Exit', 'Partial Rebalance']);
 const still = (): Move => ({ less: false, more: false, out: false });
@@ -36,7 +46,7 @@ function recorder(ids: Iterable<string>): { moves: Map<string, Move>; take: (ids
 
 /** The adviser's plan: a holding it has no row for stays as it is. `sold`: the holdings of which nothing is left after it, whatever the
  * action is called. */
-export function adviserPlan(rows: readonly Row[], holdingIds: readonly string[], newHouses: Iterable<string>, sold: ReadonlySet<string> = new Set()): PlanOnDeck {
+export function adviserPlan(rows: readonly Row[], holdingIds: readonly string[], newHouses: ReadonlyMap<string, readonly string[]>, sold: ReadonlySet<string> = new Set(), shift?: Shift): PlanOnDeck {
   const r = recorder(holdingIds);
   for (const x of rows) {
     r.take(x.holdingIds ?? [], x.action);
@@ -44,21 +54,40 @@ export function adviserPlan(rows: readonly Row[], holdingIds: readonly string[],
     for (const f of [...(x.destinations ?? []).map((d) => d.fund), ...(x.fund ? [x.fund] : [])]) if (f.kind === 'held') r.give(f.holdingIds ?? []);
   }
   for (const id of sold) { const m = r.moves.get(id); if (m?.less) m.out = true; }
-  return { name: ADVISER_PLAN, moves: r.moves, newHouses: new Set(newHouses) };
+  return { name: ADVISER_PLAN, moves: r.moves, newHouses, ...(shift ? { shift } : {}) };
 }
 /** The AI Analyst's draft: every holding it assessed has a line, "Retain" too. */
-export function analystPlan(recs: readonly Rec[]): PlanOnDeck {
+export function analystPlan(recs: readonly Rec[], shift?: Shift): PlanOnDeck {
   const r = recorder(recs.flatMap((x) => x.members.map((m) => m.id)));
-  const houses = new Set<string>();
+  const houses = new Map<string, string[]>();
   for (const x of recs) {
     r.take(x.members.map((m) => m.id), x.action);
-    for (const d of x.destinations) { if (d.kind === 'Top-Up') r.give(d.holdingIds); else { houses.add(d.amcKey); houses.add(d.amc); } }
+    for (const d of x.destinations) { if (d.kind === 'Top-Up') r.give(d.holdingIds); else for (const h of new Set([d.amcKey, d.amc])) houses.set(h, [...(houses.get(h) ?? []), d.name]); }
   }
-  return { name: ANALYST_PLAN, moves: r.moves, newHouses: houses };
+  return { name: ANALYST_PLAN, moves: r.moves, newHouses: houses, ...(shift ? { shift } : {}) };
 }
+/** The shift of a plan from the value of each holding before and after it, Crore; `leansTo`: as in Shift. */
+export function shiftOf(lines: ReadonlyArray<{ cls: string | null; before: number; after: number }>, leansTo: Shift['leansTo']): Shift {
+  const sum = (f: (l: (typeof lines)[number]) => number, of = lines): number => of.reduce((t, l) => t + f(l), 0);
+  const [now, then] = [sum((l) => l.before), sum((l) => l.after)];
+  const share = (x: number, whole: number): number => (whole > 0 ? (x / whole) * 100 : 0);
+  return { leansTo, classes: new Map([...new Set(lines.map((l) => l.cls ?? ''))].map((c) => {
+    const own = lines.filter((l) => (l.cls ?? '') === c), a = sum((l) => l.before, own), b = sum((l) => l.after, own);
+    return [c.toLowerCase(), { from: share(a, now), to: share(b, then), cr: b - a }];
+  })) };
+}
+/** Less than a rupee, in Crore: the sum of two halves of one amount. */
+const NOTHING = 1e-7;
+const printsMore = (a: number, b: number): boolean => Number(a.toFixed(2)) > Number(b.toFixed(2));
+/** Money is added to the class, or its share as the slides print it grows. */
+export const classGrows = (p: PlanOnDeck, c: string): boolean => { const x = p.shift?.classes.get(c); return x !== undefined && (x.cr > NOTHING || printsMore(x.to, x.from)); };
+export const classIsCut = (p: PlanOnDeck, c: string): boolean => (p.shift?.classes.get(c)?.cr ?? 0) < -NOTHING;
+export const shareGrows = (p: PlanOnDeck, c: string): boolean => { const x = p.shift?.classes.get(c); return x !== undefined && printsMore(x.to, x.from); };
+export const shareFalls = (p: PlanOnDeck, c: string): boolean => { const x = p.shift?.classes.get(c); return x !== undefined && printsMore(x.from, x.to); };
+export const mixMoves = (p: PlanOnDeck): boolean => [...(p.shift?.classes.keys() ?? [])].some((c) => shareGrows(p, c) || shareFalls(p, c));
 
 /** A fund, line or house a sentence advises on; `houses`: a fund house's key and name, for the funds a plan would add there. */
-export type Target = { label: string; ids: readonly string[]; houses?: readonly string[] };
+export type Target = { label: string; ids: readonly string[]; houses?: readonly string[]; /** A house's own funds. */ parts?: ReadonlyArray<{ label: string; ids: readonly string[] }> };
 /** What the plan does with a target as a whole, or null when it has no view on any of it. */
 export function moveOf(p: PlanOnDeck, t: Target): Move | null {
   const ms = t.ids.flatMap((id) => { const m = p.moves.get(id); return m ? [m] : []; });
@@ -93,16 +122,38 @@ export type Naming = { of?: number; what?: string };
 const verbOf = (m: Move): string => (m.out ? 'exits' : m.less && m.more ? 'reduces and adds to' : m.less ? 'reduces' : m.more ? 'adds to' : 'keeps');
 const VERBS = ['exits', 'reduces', 'reduces and adds to', 'adds to', 'keeps'] as const;
 
+/** A name with no legal form at its end, whose full stop would close the sentence. */
+const named = (said: Said, label: string): string => (companyName(label) === label ? said.fund(label) : said.company(label));
+/** Where a plan both reduces and adds to a house, "both" would say little: its funds, by what the plan does with each ("exits A,
+ * reduces B and adds to C"). Null when no target is such a house. */
+function byFund(p: PlanOnDeck, targets: readonly Target[], said: Said): string | null {
+  const mixed = targets.filter((t) => { const m = moveOf(p, t); return t.parts !== undefined && m !== null && m.less && m.more; });
+  if (mixed.length === 0) return null;
+  const all: Array<{ label: string; verb: string }> = [];
+  const take = (label: string, verb: string): void => { if (!all.some((x) => x.label === label && x.verb === verb)) all.push({ label, verb }); };
+  for (const t of targets) {
+    if (!mixed.includes(t)) { const m = moveOf(p, t); if (m) take(t.label, verbOf(m)); continue; }
+    for (const f of t.parts!) { const m = moveOf(p, f); if (m && (m.less || m.more)) take(f.label, verbOf(m)); }
+    for (const n of new Set((t.houses ?? []).flatMap((h) => p.newHouses.get(h) ?? []))) take(n, 'adds to');
+  }
+  return joinList(VERBS.flatMap((verb) => {
+    const xs = all.filter((x) => x.verb === verb);
+    return xs.length === 0 ? [] : [`${verb} ${xs.length <= 2 ? joinList(xs.map((x) => named(said, x.label))) : `${said.count(xs.length, 'count')} of ${mixed.length === 1 && targets.length === 1 ? 'its' : 'their'} funds`}`];
+  }));
+}
+
 /** "exits Sample A and keeps the other three". */
 function doing(p: PlanOnDeck, targets: readonly Target[], said: Said, { of = targets.length, what }: Naming): string {
+  const split = byFund(p, targets, said);
+  if (split !== null) return split;
   const seen = targets.flatMap((t) => { const m = moveOf(p, t); return m ? [{ label: t.label, verb: verbOf(m) }] : []; });
   const all = seen.length === of;
-  if (of === 1) return `${seen[0]!.verb} ${what ? said.fund(seen[0]!.label) : 'it'}${seen[0]!.verb === 'keeps' ? ' as it is' : ''}`;
+  if (of === 1) return `${seen[0]!.verb} ${what ? named(said, seen[0]!.label) : 'it'}${seen[0]!.verb === 'keeps' ? ' as it is' : ''}`;
   const groups = VERBS.flatMap((verb) => { const xs = seen.filter((x) => x.verb === verb); return xs.length > 0 ? [{ verb, xs }] : []; });
   if (groups.length === 1 && all) return `${groups[0]!.verb} ${of === 2 ? 'both' : `all ${said.count(of, 'count')}`}${what ? ` ${what}` : ''}`;
   return joinList(groups.map(({ verb, xs }) => {
     if (verb === 'keeps' && all) return `keeps the other${xs.length === 1 ? '' : ` ${said.count(xs.length, 'count')}`}`;
-    return `${verb} ${xs.length <= 2 ? joinList(xs.map((x) => said.fund(x.label))) : `${said.count(xs.length, 'count')} of ${what ? `the ${what}` : 'them'}`}`;
+    return `${verb} ${xs.length <= 2 ? joinList(xs.map((x) => named(said, x.label))) : `${said.count(xs.length, 'count')} of ${what ? `the ${what}` : 'them'}`}`;
   }));
 }
 
@@ -132,7 +183,18 @@ export function lineTarget(facts: PortfolioFacts, key: string): Target {
 }
 /** A fund house: the holdings it runs, and its key and name. */
 export function houseTarget(facts: PortfolioFacts, name: string, key: string): Target {
-  return { label: name, ids: facts.holdings.filter((h) => h.fundHouse === name).map((h) => h.id), houses: [name, key] };
+  const own = facts.holdings.filter((h) => h.fundHouse === name);
+  return { label: name, ids: own.map((h) => h.id), houses: [name, key], parts: partsOf(own) };
+}
+/** Holdings as funds, each name once. */
+export const partsOf = (hs: ReadonlyArray<{ id: string; name: string }>): Array<{ label: string; ids: string[] }> =>
+  [...new Set(hs.map((h) => h.name))].map((n) => ({ label: n, ids: hs.filter((h) => h.name === n).map((h) => h.id) }));
+/** A company: its shares and its bonds held directly. `lines`: the finding's own list of the lines that reach it. */
+export function companyTarget(facts: PortfolioFacts, x: { key: string; label: string }, lines: readonly string[]): Target {
+  return { label: x.label, ids: facts.holdings.filter((h) => {
+    const c = facts.detail?.holdings[h.id]?.company, p = h.product.kind === 'value' ? String(h.product.v) : '';
+    return (c?.kind === 'value' && c.v.key === x.key) || (lines.includes(`holding:${h.id}`) && !['MF', 'SIF', 'PMS', 'AIF'].includes(p));
+  }).map((h) => h.id) };
 }
 /** The shares held directly, or those of the companies of `keys` only. */
 export function shareTargets(facts: PortfolioFacts, keys: ReadonlySet<string> | null): Target[] {

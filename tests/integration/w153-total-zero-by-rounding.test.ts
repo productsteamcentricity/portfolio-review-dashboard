@@ -712,8 +712,9 @@ const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
 // CR-0042, merge of main 2a0e2939 (CR-0036, CR-0039): re-pinned from the printed values; every slide but C-08 to C-11 and C-15 to C-18 is main's,
 // compared part by part on the deck-scan families; the figures are main's and no section 4 (vm) digest moves.
 // CR-0047 (W-271, the deck's follow-ups): re-pinned from the printed values. Compared slide by slide with main 2afa1139 on the 20 deck-scan
-// families: 4 of 449 slides move, by their words alone: "On the return since purchase (XIRR)" on the Review Snapshot of F11,
-// family-a-all-classes and family-a-fifty, and the benchmark named in one sentence of the Observations of F08. No figure changes value.
+// families: 5 of 449 slides move, by their words alone: "On the return since purchase (XIRR)" on the Review Snapshot of F11,
+// family-a-all-classes and family-a-fifty, and the benchmark and the periods named in the Observations of F08 and F15.
+// No figure changes value.
 const PINNED_W115A: Record<string, string> = {
   "F01-no-fund-matched": "d721d942e2664bbe33ff8c6106a7dfb7d3137fef96dae02bb77802983657ad49",
   "F02-only-pms": "4f595bcfb4bd98ab8a22db677ca298262ffff766aafb4d9915e5d4b460dfdd13",
@@ -722,7 +723,7 @@ const PINNED_W115A: Record<string, string> = {
   "F05-two-matched-overlap": "7ec61e2bbc69d4116e10968416dcfb02fb9e9c85e051475ff35a4353e9fd5cc9",
   "F06-no-benchmark": "dfef4adf3d641f2a94d19e449b171852da751c55aa338e7e055e8fa21f319e6b",
   "F07-stale-monitors": "37da9830b9f7b5c4cc76c1896871b584e8ddc33b765de1f75fbc95967bc8f059",
-  "F08-refused-monitor": "9f4aa72e77099d1b22505e901094d0888dc93da6afc2adc4bc6520a84acd1204",
+  "F08-refused-monitor": "97b1f0d212adca90444c1e21463d249eacde56996386b6703ce640f03c05ba9e",
   "F09-no-monitors": "0e1b9b104f3c93b14384d1b535ac8f3e0df8c6d4d0184bb4adc1650b3963c0f3",
   // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
   "F10-aif-mf-house-cap": "94c78f5fda7f6659549906821f718cea1425061dc477a5037b8794070f0dcbae",
@@ -731,7 +732,7 @@ const PINNED_W115A: Record<string, string> = {
   "F13-debt-only-invented": "41c505b8f3d25de6a3ef3eba393116e777650399c4d2714b5f7e907e69e02f5a",
   // CR-0044: F14 alone moves; the cause is listed in two-plans-no-direct-unchanged.test.ts
   "F14-gold-and-cash": "61cfefd90bae08f920d796feeb1d31ae96e065505aaf75c32d7d381c16380bae",
-  "F15-perf06-shares-missing": "8b93913c75058281c5ca08f1acf7b150dfd317c70f729e4556d250d8ba6626d5",
+  "F15-perf06-shares-missing": "0d47dd9f9acc28eb7a37f4b53ff021d6b6531a507f45cc40665737b9d45d1a2c",
   "F16-shares-partial-lookthrough": "e5ad3d42940c8fdfc24d7174aca2a9de9b492819f114bc92857ce681297f152e",
   "F17-shares-three-sectors": "96d3105452432cc6d5e76c252e9021a33af34fa150d3b1ba2b8bf81b977453cd",
   "F18-low-coverage-many-houses": "d5a2aac8550bfb42909fa518093cb6c214bd67e806fc36ca4e0aff79a2df7014",
