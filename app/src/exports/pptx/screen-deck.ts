@@ -60,7 +60,8 @@ import type { Composition } from '../../observations/compose.ts';
 import { negativeMfSentence } from './deck-reasons.ts';
 import type { Holding } from '../../model/holding.ts';
 import { displayText } from './components/C-21-holdings-sheet.ts';
-import { unitName, type CellDisplay } from '../../views/format.ts';
+import { plainText, unitName, type CellDisplay } from '../../views/format.ts';
+import { Said } from '../../commentary/say.ts';
 import type { AmcVM, OverlapVM } from '../../views/overlap-vm.ts';
 import type { Measure } from './measure.ts';
 import { RULES } from '../../observations/rules/index.ts';
@@ -86,7 +87,7 @@ import { deckAmcInsight, deckAssetInsight, deckEquityInsight } from '../../comme
 // CR-0020 (W-202): the two CIO pages
 import { observationBullets } from '../../commentary/slide.ts'; // CR-0041
 import { deckRun, regularGaps, saidOf } from '../../commentary/page1.ts';
-import { adviserPlan, analystPlan, LEFT_ALONE, movesOf, ONE_STAYS, type PlanOnDeck, type Target } from '../../commentary/plan.ts'; // CR-0047
+import { adviserPlan, analystPlan, cardsBesidePlans, everyPlan, glanceOnHouses, LEFT_ALONE, NOT_ADDED_TO, ONE_STAYS, type PlanOnDeck, type Target } from '../../commentary/plan.ts'; // CR-0047
 import { proposedFacts, type Side } from '../../commentary/snapshot-proposed.ts';
 import { fundName } from '../../insights/language/format.ts';
 import { deckQuality, inDeckUnit } from '../../commentary/fund-quality.ts';
@@ -264,7 +265,9 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
   const showsPlan = !!inp.scenario?.after && ['C-27', 'C-28', 'C-29'].some((id) => ids.includes(id));
   // CR-0047: no sentence of the deck advises against a plan it shows
   const plans = deckPlans(inp, ids);
-  const everyPlan = (agrees: typeof LEFT_ALONE, targets: readonly Target[]): boolean => plans.every((p) => { const m = movesOf(p, targets); return m.ms.length === 0 || agrees(m.ms, m.at); });
+  /** The scope's fund houses and its holdings, as targets of a sentence. */
+  const housesOf = (x: Pick<ScopeLookthrough, 'amc'> | null): Target[] => (x?.amc.houses ?? []).map((h) => ({ label: h.name, ids: h.holdingIds, houses: [h.key, h.name] }));
+  const linesOf = (): Target[] => [...new Set(inp.review.holdings.map((h) => h.instrumentName))].map((n) => ({ label: plainText(n), ids: inp.review.holdings.filter((h) => h.instrumentName === n).map((h) => h.id) }));
   /** The funds the current Overlap Matrix slide shows. */
   const pairsNow = (x: ScopeLookthrough | null): OverlapVM | null => {
     const sel = x && x.overlap.unavailable === null ? tickedFunds(x.overlap, inp.overlap.selected) : [];
@@ -292,7 +295,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
   /** Whether each plan of the deck keeps one of the closest pair and exits the other, as the matrix's line then advises. */
   const pairOne = (o: ScopeLookthrough['overlap'], vm: Parameters<typeof overlapInsight>[0]): boolean => {
     const top = highestPair(vm);
-    return top === null || everyPlan(ONE_STAYS, [top.a, top.b].map((label) => ({ label, ids: o.funds.find((f) => f.label === label)?.holdingIds ?? [] })));
+    return top === null || everyPlan(plans, ONE_STAYS, [top.a, top.b].map((label) => ({ label, ids: o.funds.find((f) => f.label === label)?.holdingIds ?? [] })));
   };
   return {
     // W-176: section 7's Taxation slides, at the deck's scope (store.ts taxOfDeck)
@@ -374,9 +377,12 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     'C-13': (pptx, slide, ctx) => {
       const o = observations('C-13');
       // W-185 addition: "Portfolio at a glance" first, without the sentences a card of this run states
-      const g = deckGlanceOf(inp, plan.scope.key, new Set(o.composition.shown.map((c) => c.observation.ruleId)));
+      const g0 = deckGlanceOf(inp, plan.scope.key, new Set(o.composition.shown.map((c) => c.observation.ruleId)));
+      const x = deckLookthroughOf(inp, plan.scope.key), cap = x?.amc.capPct ?? null;
+      // CR-0047: beside a plan, what the plan does with the houses above the cap where it is not what the sentence says
+      const g = g0 && cap !== null ? { ...g0, shown: { ...g0.shown, sections: { ...g0.shown.sections, amc: g0.shown.sections.amc.map((t) => glanceOnHouses(t, housesOf(x), `${cap}%`, plans, new Said(inp.review.displayUnit))) } } } : g0;
       const first = g && glanceIncluded(g) ? renderGlance(pptx, g, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, scopeLabel: footLabel, asOnText, ...(obsUpload() ? { upload: obsUpload()! } : {}) }).pages : 0;
-      const r = c13Renderer(withoutRepeats(deckWords(o.vm)), footLabel, asOnText, cambria, obsUpload(), o.composition, c13Extra())(pptx, slide, ctx);
+      const r = c13Renderer(withoutRepeats(cardsBesidePlans(deckWords(o.vm), plans, [...housesOf(x), ...linesOf()])), footLabel, asOnText, cambria, obsUpload(), o.composition, c13Extra())(pptx, slide, ctx);
       return { ...r, pages: r.pages + first };
     },
     'C-14': (pptx, slide, ctx) => {
@@ -459,8 +465,8 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const amc = lt('C-11').amc;
       const vm = buildAmcVM({ amc, holdings: inp.review.holdings, unit: inp.review.displayUnit });
       // the line on new money for other houses stands only beside a plan that leaves the houses above the cap as they are
-      const above = amc.houses.filter((h) => vm.rows.some((r) => r.key === `amc.house.${h.key}` && r.capStatus === 'above')).map((h): Target => ({ label: h.name, ids: h.holdingIds, houses: [h.key, h.name] }));
-      return c11Renderer(vm, scopeLabel, asOnText, cambria, deckAmcInsight(amc, vm, everyPlan(LEFT_ALONE, above) ? inp.mode : 'RO'))(pptx, slide, ctx);
+      const above = housesOf({ amc: { ...amc, houses: amc.houses.filter((h) => vm.rows.some((r) => r.key === `amc.house.${h.key}` && r.capStatus === 'above')) } });
+      return c11Renderer(vm, scopeLabel, asOnText, cambria, deckAmcInsight(amc, vm, everyPlan(plans, LEFT_ALONE, above) ? inp.mode : 'RO', everyPlan(plans, NOT_ADDED_TO, above)))(pptx, slide, ctx);
     },
   };
 }

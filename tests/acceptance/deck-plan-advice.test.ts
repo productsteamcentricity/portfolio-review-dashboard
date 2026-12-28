@@ -6,7 +6,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deckOfBook, keepOne, rebalancingDeck, type BookDeck } from '../helpers/deck-books-run.ts';
-import { adviceFaults, afterOf, commentaryOf, ctxOf, deckFigureFaults, namesOf, planOf, proposedFaults, shapeText, slidesOf } from '../helpers/commentary-checks.ts';
+import { adviceFaults, advisingOf, afterOf, commentaryOf, ctxOf, deckFigureFaults, factsOfLine, figureFaults, namesOf, planOf, proposedFaults, shapeText, slidesOf } from '../helpers/commentary-checks.ts';
 import { DECK_BOOKS, familyBook, type DeckBook } from '../fixtures/deck-books.ts';
 import { deckInputsOf, type Store } from '../../app/src/ui/store.ts';
 import { trackerBook } from '../fixtures/tracker-book.ts';
@@ -19,7 +19,7 @@ const once = <T>(f: () => Promise<T>): (() => Promise<T>) => { let p: Promise<T>
 const trackerDeck = once(() => deckOfBook(trackers(), RB));
 const familyDeck = once(() => deckOfBook(familyBook(), RB));
 const planDeck = once(() => rebalancingDeck({ channel: 'release', toggles: true }));
-const faults = (d: BookDeck, more: Array<{ at: string; text: string }> = []): string[] => { const n = namesOf(ctxOf(d)); return adviceFaults([...commentaryOf(d), ...more], planOf(d), [...n.funds, ...n.houses], n.houseOf); };
+const faults = (d: BookDeck, more: Array<{ at: string; text: string }> = []): string[] => { const n = namesOf(ctxOf(d)); return adviceFaults([...advisingOf(d), ...more], planOf(d), [...n.funds, ...n.houses], n.houseOf); };
 const lines = (d: BookDeck, id: string): string[] => slidesOf(d, id).flatMap((s) => shapeText(s, `${id} text`).split('\n')).filter((t) => t !== '');
 const PAIR = 'Several equity funds own much the same shares. Navi ELSS Tax Saver Nifty 50 Index and HDFC BSE 500 ETF, worth \u20b90.57 Cr together, share more than 50% of their holdings. We would keep one fund from each close pair, and let the other go as tax and exit load permit.';
 
@@ -57,9 +57,75 @@ describe('advice beside a plan on the same deck', () => {
   });
 });
 
+/** Each share, amount and gap of the Observations in turn is made another figure, in the text and in what the rule kept: the check fails each time. */
+function eachFigureMoved(d: BookDeck): number {
+  const c = ctxOf(d);
+  let n = 0;
+  for (const l of lines(d, 'C-44')) {
+    const facts = factsOfLine(d, l)!;
+    for (const f of new Set(facts.filter((x) => /\d\.\d\d|\d bps/.test(x.text) && x.source !== 'limit').map((x) => x.text))) {
+      const other = f.replace(/\d/, (x) => String((Number(x) % 9) + 1)), to = (x: string): string => x.replaceAll(f, () => other);
+      assert.ok(figureFaults(to(l), facts.map((x) => ({ ...x, text: to(x.text) })), c).length > 0, `${f} as ${other}: ${l}`);
+      n++;
+    }
+  }
+  return n;
+}
+
+describe('advice on fund houses beside a plan that buys their funds', () => {
+  test('the check fails on the three sentences of the deck before: new money for other houses while the plan buys a fund of one named', async () => {
+    const d = await planDeck();
+    assert.ok(planOf(d).some((p) => p.at === 'C-27' && p.side === 'more' && /^360 ONE/.test(p.name)));
+    for (const [at, text] of [
+      ['C-44', 'Two fund houses hold most of the fund money between them. Aditya Birla Sun Life and 360 ONE are each above the cap of 20% for one house. We would direct new money to other houses.'],
+      ['C-11', 'Aditya Birla Sun Life and 360 ONE are each above the cap. New money placed with other houses would spread it.'],
+      ['C-13', 'Trimming Aditya Birla Sun Life and 360 ONE back toward the 20% cap and redeploying into other quality houses already held (Sample) would reduce house-level concentration.'],
+    ] as const) assert.ok(faults(d, [{ at, text }]).some((f) => /360 ONE/.test(f) && f.includes(at)), at);
+    assert.deepEqual(faults(d), []);
+  });
+  test('and where the fund is new to the book; a house the text does not name, and a plan that adds to none of them, pass', () => {
+    const text = [{ at: 'C-11', text: 'Sample House is above the cap. New money placed with other houses would help.' }], names = ['Sample One', 'Sample House', 'Third House'], houseOf = new Map([['Sample One', 'Sample House'], ['Sample Nine', 'Third House']]);
+    const n = (p: Parameters<typeof adviceFaults>[1][number]): number => adviceFaults(text, [p], names, houseOf).length;
+    assert.equal(n({ name: 'Sample New', at: 'C-27', side: 'more', house: 'Sample House' }), 1);
+    assert.equal(n({ name: 'Sample One', at: 'C-27', side: 'more' }), 1);
+    assert.equal(n({ name: 'Sample New', at: 'C-27', side: 'more', house: 'Third House' }), 0);
+    assert.equal(n({ name: 'Sample One', at: 'C-27', side: 'less' }), 0);
+  });
+  test('the glance of C-13 says what the plan does with the houses above the cap', async () => {
+    const t = advisingOf(await planDeck()).filter((x) => x.at === 'C-13').map((x) => x.text);
+    assert.ok(t.length > 5);
+    assert.ok(t.some((x) => /^Aditya Birla Sun Life and 360 ONE are each above the 20% cap for one house\. The adviser's plan reduces and adds to both\./.test(x)), t.join('\n'));
+  });
+});
+
+test('every slide the Observations send the reader to is in the deck', async () => {
+  const decks = [await trackerDeck(), await familyDeck(), await planDeck(), ...await Promise.all(DECK_BOOKS.map((b) => deckOfBook(b(), { channel: 'release' }))), await rebalancingDeck({ channel: 'release' })];
+  let n = 0;
+  for (const d of decks) {
+    const titles = d.inv.slides.map((s) => s.shapes.find((x) => / title$/.test(x.name))?.text ?? '').map((x) => x.toUpperCase());
+    for (const l of lines(d, 'C-44')) for (const name of / See ([^.]+)\.$/.exec(l)?.[1]!.split(/, and |, /).flatMap((x) => (x === 'Fund Quality and Risk' ? [x] : x.split(' and '))) ?? []) {
+      n++;
+      assert.ok(titles.some((x) => x.startsWith(name.toUpperCase())), `${d.book.id}: See ${name}`);
+    }
+  }
+  assert.ok(n > 30, String(n));
+});
+
+test('C-40: the page of the funds to be rebalanced is not left half empty', async () => {
+  let n = 0;
+  for (const d of [await trackerDeck(), await familyDeck(), await planDeck()]) for (const s of slidesOf(d, 'C-40')) {
+    const t = s.tables.find((x) => x.rows[0]!.cells[0]!.text === 'Fund to be rebalanced');
+    if (!t) continue;
+    n++;
+    const shape = s.shapes.find((x) => x.name === 'C-40 table')!;
+    assert.ok(shape.y + shape.h > 288 && shape.y + shape.h < 496, `${d.book.id}: ends at ${(shape.y + shape.h) / 72} in`);
+  }
+  assert.ok(n >= 3, String(n));
+});
+
 describe('every line of the Snapshots and the Observations is found and its figures checked', () => {
   test('on the family\'s, each client\'s and each adviser\'s deck', async () => {
-    let n = 0;
+    let n = 0, moved = 0;
     const base = { channel: 'release' as const, profile: 2 };
     for (const make of [familyBook, trackers]) {
       const first = await deckOfBook(make(), base);
@@ -71,9 +137,10 @@ describe('every line of the Snapshots and the Observations is found and its figu
         assert.deepEqual(f.bad, [], `${make.name} ${key}`);
         assert.ok(f.lines['C-07'] >= 5 && f.lines['C-44'] >= 3, `${key} ${JSON.stringify(f.lines)}`);
         n += f.lines['C-44'];
+        moved += eachFigureMoved(d);
       }
     }
-    assert.ok(n > 30, String(n));
+    assert.ok(n > 30 && moved > 60, `${n} ${moved}`);
   });
   test('and on the decks that carry a plan', async () => {
     for (const d of [await trackerDeck(), await familyDeck(), await planDeck()]) assert.deepEqual(deckFigureFaults(d).bad, [], d.book.id);

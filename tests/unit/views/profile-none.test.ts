@@ -97,7 +97,7 @@ describe('no risk profile chosen', () => {
 
   test('Debt Portfolio: the framework\'s limit for one issuer with its verdicts, no ceiling; the slide can go to a client', async () => {
     const book = DECK_BOOKS.map((m) => m()).find((b) => b.id === 'large')!;
-    const deck = await deckOfBook(book, { channel: 'release' });
+    const deck = await deckOfBook(book, { channel: 'release', after: (s) => { deckInputsOf(s.get(), 'compute'); s.dispatch({ type: 'deck-pick', id: 'C-48', on: true }); } }); // CR-0047: C-48 is a tick
     const slides = deck.inv.slides.filter((_, i) => deck.ofSlide[i] === 'C-48');
     const tables = slides.flatMap((s) => s.tables.map((t) => t.rows.map((r) => r.cells.map((c) => c.text))));
     const words = slides.flatMap((s) => s.shapes.map((o) => o.text));

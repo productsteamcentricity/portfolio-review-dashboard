@@ -29,15 +29,15 @@ export function deckAssetInsight(overview: Pick<OverviewVM, 'charts'>, equity: P
   return (profile === null ? lead.charAt(0).toUpperCase() + lead.slice(1) : `Reviewed against the ${profile} risk profile, ${lead}`) + inside;
 }
 
-/** C-11: how the other houses stand (the Snapshot and the Observations name the ones above the cap). A book with holdings that name no house keeps the screen's sentence. */
-export function deckAmcInsight(amc: Pick<AmcConcentration, 'notGiven' | 'capPct'>, vm: AmcVM, mode: InsightMode): string | null {
+/** C-11: how the other houses stand (the Snapshot and the Observations name the ones above the cap). A book with holdings that name no house keeps the screen's sentence. `newMoney`: false beside a plan that adds to one of them (CR-0047). */
+export function deckAmcInsight(amc: Pick<AmcConcentration, 'notGiven' | 'capPct'>, vm: AmcVM, mode: InsightMode, newMoney = true): string | null {
   const own = amcInsight(amc, vm, mode);
   if (own === null || vm.rows.some((r) => r.kind === 'not-given')) return own;
   const houses = vm.rows.filter((r) => r.kind === 'house'), above = houses.filter((h) => h.capStatus === 'above');
   if (above.length === 0) return `No fund house is above the ${vm.cap.text} cap for one house.`;
   const one = above.length === 1;
   const rest = houses.length - above.length;
-  if (rest === 0) return 'Every fund house held is over the cap, so only a new house would spread the money.';
+  if (rest === 0) return newMoney ? 'Every fund house held is over the cap, so only a new house would spread the money.' : 'Every fund house held is over the cap.';
   const sum = above.reduce((t, h) => t + num(h.pct), 0);
   const lead = `${joinList(above.map((h) => h.name))} ${one ? 'is' : 'are each'} above the cap${sum > HALF ? ` and ${one ? 'runs' : 'together run'} more than all other fund houses combined` : ''}`;
   return `${lead}; ${rest === 1 ? 'the other house is' : `the other ${count(rest)} are each`} inside the cap.${mode === 'RB' ? ` New money placed with other houses would bring ${one ? 'it' : 'them'} down without a forced exit.` : ''}`;

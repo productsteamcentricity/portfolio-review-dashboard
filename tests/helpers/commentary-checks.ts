@@ -434,10 +434,12 @@ export function claimFaults(texts: readonly { at: string; text: string }[], c: C
 // ---- advice
 
 export type Said1 = { at: string; text: string };
-const MORE = /(?:give|send|direct|place|put|move)s? (?:any )?new money (?:for equity )?(?:to|in|into) ([^.;]+)|(?:raise|add to|build up|top up|let|buy more of|increase(?: the holding (?:of|in))?) ([^.;]+)|\bput(?:ting)? more (?:money |of it )?(?:to|in|into) ([^.;]+)|\bdirect new money (there)|new money placed with ([^.;]+?) would/gi;
-const LESS = /(?:stop adding to|bring|lower|reduce|exit|trim|sell|let) ([^.;]+?)(?= down| go\b| over| only|[.;,]|$| would| by )/gi;
+const MORE = /(?:give|send|direct|place|put|move)s? (?:any )?new money (?:for equity )?(?:to|in|into) ([^.;]+)|(?:raise|add to|build up|top up|let|buy more of|increase(?: the holding (?:of|in))?) ([^.;]+)|\bput(?:ting)? more (?:money |of it )?(?:to|in|into) ([^.;]+)|\bdirect new money (there)|new money placed with ([^.;]+?) would|redeploying into ([^.;]+?) would/gi;
+const LESS = /(?:stop adding to|bring|lower|reduce|exit|trim(?:ming)?|sell|let) ([^.;]+?)(?= down| back toward| go\b| over| only|[.;,]|$| would| by )/gi;
 const NOT_MORE = /(?:before adding(?: to)?|without adding(?: to)?|stop adding(?: to)?|before adding any more)/i;
-const OTHERS = /\bother (?:houses|fund houses)\b/i;
+const OTHERS = /\bother (?:quality )?(?:houses|fund houses)\b/i;
+/** New money for houses other than the ones the text names. */
+const OTHER_HOUSES = /\b(?:new money (?:[a-z]+ ){0,4}|redeploying into )other (?:quality )?(?:fund )?houses\b|\bonly a new house would\b/i;
 /** The advice a text gives: "more" or "less" of each name of `names` (funds and houses, as the deck writes them). A pronoun ("it",
  * "these", "the one ahead") is the last name said before it in the text; with none it is reported as such. */
 export function adviceOf(s: Said1, names: readonly string[]): Array<{ side: 'more' | 'less'; name: string; at: string; by: string }> {
@@ -448,7 +450,7 @@ export function adviceOf(s: Said1, names: readonly string[]): Array<{ side: 'mor
   for (const [side, re] of [['more', MORE], ['less', LESS]] as const) for (const m of s.text.matchAll(re)) {
     const what = m.slice(1).find((x) => x !== undefined) ?? '';
     const clause = s.text.slice(Math.max(0, m.index - 12), m.index + m[0].length);
-    if (side === 'more' && (NOT_MORE.test(clause) || OTHERS.test(what))) continue;
+    if (side === 'more' && (NOT_MORE.test(clause) || (OTHERS.test(what) && inText(what).length === 0))) continue;
     const named = inText(what);
     if (named.length > 0) { for (const name of named) out.push({ side, name, at: s.at, by: m[0] }); continue; }
     if (/\b(?:it|them|these|this one|this|there|the ones?|those)\b/i.test(what)) {
@@ -460,7 +462,7 @@ export function adviceOf(s: Said1, names: readonly string[]): Array<{ side: 'mor
   return out;
 }
 /** What a plan of the deck does with a fund: `at`: the slide that shows the plan. */
-export type PlanLine = { name: string; side: 'more' | 'less' | 'exit' | 'keep'; at?: string };
+export type PlanLine = { name: string; side: 'more' | 'less' | 'exit' | 'keep'; at?: string; /** The house of a fund the book does not hold yet. */ house?: string };
 /** Advice to keep one of some funds and let the rest go. */
 const ONE_OF = /keep one (?:fund )?(?:from|of|for) (?:each|the)[^.]*\blet (?:the )?others? go/i;
 const CLOSE = /\bclose them\b/i;
@@ -478,6 +480,14 @@ export function adviceFaults(texts: readonly Said1[], plan: readonly PlanLine[],
     const ps = own(a.name, slide);
     if (a.side === 'more') for (const p of ps.filter((x) => x.name === a.name && (x.side === 'less' || x.side === 'exit'))) bad.push(`${a.name}: "${a.by}" on ${a.at}, and the plan on ${slide} ${p.side === 'exit' ? 'exits' : 'reduces'} it`);
     if (a.side === 'less' && ps.length > 0 && (ps.some((p) => p.side === 'more') || !ps.some((p) => p.side === 'less' || p.side === 'exit'))) bad.push(`${a.name}: "${a.by}" on ${a.at}, and the plan on ${slide} ${ps.some((p) => p.side === 'more') ? 'adds to' : 'keeps'} it`);
+  }
+  // new money for other houses than the ones named, and a plan that adds to a fund of one of them (one it buys anew too)
+  const houses = [...new Set(houseOf.values())].filter((h) => names.includes(h)).sort((a, b) => b.length - a.length);
+  for (const s of texts) {
+    const m = OTHER_HOUSES.exec(s.text);
+    if (!m) continue;
+    const told = s.text.replace(/\([^)]*\)/g, () => '');
+    for (const h of houses.filter((x) => told.includes(x))) for (const p of plan.filter((x) => x.side === 'more' && (x.house ?? houseOf.get(x.name)) === h)) bad.push(`${h}: "${m[0]}" on ${s.at}, and the plan on ${at(p)} adds to ${p.name}`);
   }
   for (const s of texts) for (const slide of slides) {
     const one = ONE_OF.exec(s.text) ?? CLOSE.exec(s.text);
@@ -504,7 +514,12 @@ export function planOf(d: BookDeck): PlanLine[] {
   const out = d.store.scenarioStatus(), sold = new Set<string>(out.kind === 'outcome' && out.outcome.kind === 'applied' ? out.outcome.changes.filter((c) => c.after === 0).map((c) => c.holdingId) : []);
   const has = (...ids: string[]): boolean => ids.some((id) => d.ofSlide.includes(id));
   const P = s.aiAnalyst, rows = s.scenario.plan.rows;
+  // the houses of the funds a plan buys that the book does not hold: the adviser's from the shares after the plan, the draft's own
+  const held = new Set<string>(s.review!.holdings.map((h) => h.id));
+  const bought = (d.store.get().afterPlan?.postScope?.amc.houses ?? []).flatMap((h) => h.holdingIds.filter((id) => !held.has(id)).map((id): PlanLine => ({ name: String(id), at: 'C-27', side: 'more', house: h.name })));
+  const drafted = (P?.recs ?? []).flatMap((r) => r.destinations.flatMap((x): PlanLine[] => (x.kind === 'Top-Up' ? [] : [{ name: x.name, at: 'C-40', side: 'more', house: x.amc }])));
   return [
+    ...(has('C-27', 'C-28', 'C-29') ? bought : []), ...(has('C-40') ? drafted : []),
     ...(has('C-27', 'C-28', 'C-29') ? lines('C-27', rows.map((r) => ({ ids: 'holdingIds' in r ? r.holdingIds : [], action: r.action })), rows.flatMap((r) => ('destinations' in r ? r.destinations.flatMap((x) => (x.fund.kind === 'held' ? [...x.fund.holdingIds] : [])) : [])), true) : []),
     ...(P && has('C-40') ? lines('C-40', P.recs.map((r) => ({ ids: r.members.map((m) => m.id), action: r.action })), P.recs.flatMap((r) => r.destinations.flatMap((x) => (x.kind === 'Top-Up' ? [...x.holdingIds] : []))), false) : []),
   ];
@@ -539,6 +554,9 @@ export function namesOf(c: Ctx): { funds: string[]; houses: string[]; all: strin
   const co = [...(eq?.companies ?? []), ...(debt?.issuers ?? [])].map((x) => x.label.replace(/[\s,]+(?:Ltd|Limited|Pvt|Inc)\.?$/i, ''));
   return { funds, houses, all: [...new Set([...funds, ...houses, ...co, ...(eq?.sectors ?? []).map((x) => x.label), 'equity', 'debt', 'hybrid', 'commodity', 'large cap', 'mid cap', 'small cap', 'Regular plans'])], houseOf: new Map(c.facts.funds.flatMap((f) => (f.fundHouse ? [[fundName(f.label), f.fundHouse] as const] : []))) };
 }
+const textsOf = (d: BookDeck, names: RegExp): Said1[] => d.inv.slides.flatMap((s, i) => s.shapes.filter((x) => names.test(x.name)).flatMap((x) =>
+  x.text.split('\n').filter((t) => t.trim() !== '').map((text) => ({ at: d.ofSlide[i]!, text: text.replace(/^(?:INSIGHT\s+|\u2022\s*)/, '') }))));
 /** The deck's commentary: the Snapshot, the Observations, the CIO pages and the insight lines. */
-export const commentaryOf = (d: BookDeck): Said1[] => d.inv.slides.flatMap((s, i) => s.shapes.filter((x) => /^(?:C-\S+ insight|C-07(?::post)? text|C-44 text|C-4[6-9] text)$/.test(x.name)).flatMap((x) =>
-  x.text.split('\n').filter((t) => t.trim() !== '').map((text) => ({ at: d.ofSlide[i]!, text: text.replace(/^INSIGHT\s+/, '') }))));
+export const commentaryOf = (d: BookDeck): Said1[] => textsOf(d, /^(?:C-\S+ insight|C-07(?::post)? text|C-44 text|C-4[6-9] text)$/);
+/** Every text that can advise: the commentary, and the earlier cards of C-13 with their glance, which repeat its figures by design. */
+export const advisingOf = (d: BookDeck): Said1[] => [...commentaryOf(d), ...textsOf(d, /^C-13 (?:glance \d sentences|(?:risk|return|both) bullets)$/)];

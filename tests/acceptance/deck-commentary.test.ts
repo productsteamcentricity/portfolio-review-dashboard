@@ -11,7 +11,7 @@ import { DECK_BOOKS } from '../fixtures/deck-books.ts';
 import { deckOfBook, rebalancingDeck, type BookDeck } from '../helpers/deck-books-run.ts';
 import { chartDetail, type Slide } from '../helpers/slide-inventory.ts';
 import { NOT_FOR_A_CLIENT } from '../../app/src/commentary/say.ts';
-import { adviceFaults, claimFaults, commentaryOf, ctxOf, factsOfDeck, factsOfLine, figureFaults, figuresIn, limitFaults, namesOf, planOf, repeatFaults, SNAPSHOT_SOURCE, snapshotFaults, type Ctx, type Fact } from '../helpers/commentary-checks.ts';
+import { adviceFaults, advisingOf, claimFaults, commentaryOf, ctxOf, factsOfDeck, factsOfLine, figureFaults, figuresIn, limitFaults, namesOf, planOf, repeatFaults, SNAPSHOT_SOURCE, snapshotFaults, type Ctx, type Fact } from '../helpers/commentary-checks.ts';
 import { SLIDE_NAMES } from '../../app/src/commentary/slide.ts';
 import { SOURCES, type Source } from '../../app/src/commentary/sources.ts';
 import { PART_KNOWN } from '../../app/src/commentary/snapshot.ts';
@@ -236,7 +236,7 @@ describe('the whole deck', () => {
     for (const [i, d] of (await DECKS()).entries()) {
       const n = namesOf(ctx(d)), plan = planOf(d);
       plans += plan.length;
-      assert.deepEqual(adviceFaults(commentaryOf(d), plan, [...n.funds, ...n.houses], n.houseOf), [], name(d, i));
+      assert.deepEqual(adviceFaults(advisingOf(d), plan, [...n.funds, ...n.houses], n.houseOf), [], name(d, i));
     }
     assert.ok(plans >= 5, String(plans));
   });

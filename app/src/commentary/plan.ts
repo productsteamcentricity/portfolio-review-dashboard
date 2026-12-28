@@ -141,3 +141,40 @@ export function shareTargets(facts: PortfolioFacts, keys: ReadonlySet<string> | 
     return c?.kind === 'value' && (keys === null || keys.has(c.v.key)) ? [{ label: h.name, ids: [h.id] }] : [];
   });
 }
+
+/** Whether every plan that has a view on the targets does what the sentence advises. */
+export const everyPlan = (plans: readonly PlanOnDeck[], agrees: Agrees, targets: readonly Target[]): boolean =>
+  plans.every((p) => { const m = movesOf(p, targets); return m.ms.length === 0 || agrees(m.ms, m.at); });
+
+/** The at-a-glance sentence of C-13 on trimming the houses above the cap and putting the money into other houses held: what the plans
+ * do, where one does not trim each of them, adds to one of them, or takes from one of the others. */
+export function glanceOnHouses(text: string, houses: readonly Target[], cap: string, plans: readonly PlanOnDeck[], said: Said): string {
+  const at = /^Trimming (.+) back toward the .+? cap and redeploying into other quality houses already held \((.+)\) would /.exec(text);
+  if (!at) return text;
+  const above = houses.filter((h) => at[1]!.split(' and ').includes(h.label)), into = houses.filter((h) => at[2]!.split(', ').includes(h.label));
+  const agrees: Agrees = (ms, i) => ms.every((m, k) => (i[k]! < above.length ? m.less && !m.more : !m.less));
+  if (above.length === 0 || everyPlan(plans, agrees, [...above, ...into])) return text;
+  const does = advise(plans, said, '', () => false, above);
+  return `${joinList(above.map((h) => h.label))} ${above.length === 1 ? 'is' : 'are each'} above the ${cap} cap for one house. ${does}`.trim();
+}
+
+type Card = { text: string | null; edit?: unknown; parts: readonly { label: string; text: string }[] };
+/** The cards of C-13 beside a plan: the clause on sending new money to other houses goes where a plan adds to one of the two houses it
+ * is said of, and the clause on a switch review where a plan adds to one of its funds. The finding stays; an edit is never cut. */
+export function cardsBesidePlans<C extends Card, G extends { items: readonly C[] }, V extends { groups: readonly G[] }>(vm: V, plans: readonly PlanOnDeck[], targets: readonly Target[]): V {
+  if (plans.length === 0) return vm;
+  const card = (c: C): C => {
+    const m = c.text === null || c.edit ? null : /, so (?:new money is better directed to other houses|(?:it warrants|they warrant) a switch review rather than continued monitoring)\./.exec(c.text);
+    if (!m) return c;
+    // of the sentence it closes, not of the whole card
+    const from = Math.max(0, ...[...c.text!.slice(0, m.index).matchAll(/[.;] (?=\S)/g)].map((x) => x.index));
+    if (everyPlan(plans, NOT_ADDED_TO, targets.filter((t) => c.text!.slice(from, m.index).includes(t.label)))) return c;
+    const cut = (t: string): string => t.replace(m[0], () => '.');
+    const parts = c.parts.map((q) => ({ ...q, text: cut(q.text) }));
+    // the clause may be a part of its own, after a comma
+    const own = parts.findIndex((q) => q.text === m[0].slice(2));
+    if (own > 0) { parts[own - 1]!.text = parts[own - 1]!.text.replace(/,$/, () => '.'); parts.splice(own, 1); }
+    return { ...c, text: cut(c.text!), parts };
+  };
+  return { ...vm, groups: vm.groups.map((g) => ({ ...g, items: g.items.map(card) })) };
+}

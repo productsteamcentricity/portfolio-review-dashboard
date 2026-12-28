@@ -50,6 +50,8 @@ export type WideSpec = {
   /** The footnote's sentences that stay on the slide, then the rest (to the slide notes when they do not fit). */
   lead: readonly string[]; general: readonly string[];
   logo: Logo | null; measure: Measure; previewMarker: string | null;
+  /** CR-0047: the table is sized to the page (fit.ts): its type and its rows grow, the rows to at most this height. Absent: the least rows. */
+  rowMax?: number;
 };
 /** Where each cell is printed, for the tests: page (1-based), the view-model row, the column and the text. */
 export type WideFigure = { page: number; row: string; col: number; text: string };
@@ -66,20 +68,22 @@ function cellOf(c: WideCell, total: boolean): PptxTableCell {
 export function renderWide(pptx: PptxPresentation, input: WideSpec): WideResult {
   // measured and printed in the slide's words (prose.ts)
   const spec: WideSpec = { ...input, label: proseCopy(input.label), heads: proseCopy(input.heads), rows: proseCopy(input.rows), lead: proseCopy(input.lead), general: proseCopy(input.general) };
-  const widths = [...spec.colW];
+  const kinds = { isTotal: (r: WideRow) => r.total === true, isGroupHeader: (r: WideRow) => r.group !== undefined && r.group !== null, groupDepth: (r: WideRow) => r.group ?? 0 };
+  const sized = spec.rowMax === undefined || spec.rows.length === 0 ? null : fitTable<WideRow>({
+    box: { x: T.x, y: T.y, w: T.width, h: T.bottom - T.y }, header: spec.heads, rows: spec.rows, cells: (r) => ({ texts: r.cells.map((c) => c.text), bold: r.total === true || r.cells.some((c) => c.bold) }),
+    wrap: spec.heads.map((_h, i) => i).filter((i) => spec.rows.some((r) => r.cells[i]?.align === 'left')), shares: spec.colW, rowMax: spec.rowMax, kinds, measure: spec.measure,
+  });
+  const fit = sized?.fits ? sized : null;
+  const widths = fit ? fit.widths : [...spec.colW];
   const lefts = widths.map(() => T.margin[3] as number);
-  const headerH = measuredRowHeight(spec.heads, widths, lefts, true, spec.measure);
+  const headerH = fit ? fit.pages[0]!.headerH : measuredRowHeight(spec.heads, widths, lefts, true, spec.measure);
   const heights = spec.rows.map((r) => measuredRowHeight(r.cells.map((c) => c.text), widths, lefts, r.total === true || r.cells.some((c) => c.bold), spec.measure));
   const foot = (): ReturnType<typeof fitFootnote> => fitFootnote([...spec.lead, ...spec.general], spec.measure, [...spec.lead], MORE_NOTES);
   const room = { top: T.y, bottom: T.bottom };
   const pages = spec.rows.length === 0
     ? [{ rows: [] as WideRow[], continued: false, repeated: 0 }]
-    : paginateTable(spec.rows, heights, room, room, headerH, {
-      isTotal: (r) => r.total === true,
-      isGroupHeader: (r) => r.group !== undefined && r.group !== null,
-      groupDepth: (r) => r.group ?? 0,
-    });
-  const heightOf = new Map(spec.rows.map((r, i) => [r, heights[i] as number]));
+    : fit ? fit.pages : paginateTable(spec.rows, heights, room, room, headerH, kinds);
+  const heightOf = new Map(fit ? fit.pages.flatMap((p) => p.rows.map((r, i) => [r, p.rowH[i] as number] as const)) : spec.rows.map((r, i) => [r, heights[i] as number] as const));
   const figures: WideFigure[] = [];
   const overflowNotes: string[] = [];
   pages.forEach((page, p) => {
@@ -92,8 +96,8 @@ export function renderWide(pptx: PptxPresentation, input: WideSpec): WideResult 
       const rowH = [headerH, ...page.rows.map((r) => heightOf.get(r) as number)];
       slide.addTable(rows, {
         ...inchBox({ x: T.x, y: T.y, w: T.width, h: rowH.reduce((a, x) => a + x, 0) }),
-        colW: widths.map((w) => w / 72), rowH: rowH.map((h) => h / 72), fontFace: FONT, fontSize: typeSize('table'),
-        margin: T.margin, autoPage: false, objectName: `${spec.id} table`,
+        colW: widths.map((w) => w / 72), rowH: rowH.map((h) => h / 72), fontFace: FONT, fontSize: fit ? fit.size : typeSize('table'),
+        margin: fit ? fit.margin : T.margin, autoPage: false, objectName: `${spec.id} table`,
       });
     }
     for (const r of page.rows) r.cells.forEach((c, col) => figures.push({ page: p + 1, row: r.key, col, text: c.text }));
