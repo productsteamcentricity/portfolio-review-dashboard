@@ -154,7 +154,10 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // family-a-all-classes and family-a-fifty, and the benchmark and the periods named in the Observations of F08 and F15.
 // No figure changes value.
 // Round 2: one slide moves again, by one word: "No active equity fund ..." on the Observations of F08.
-const W115A_DECKS = '25f9885ac50d9a321b4abaaaaea66996b92dd4800b528c103316a583f4ee05cc';
+// CR-0048 (W-273, the look of C-46 to C-49): re-pinned from the printed values. Compared part by part with main f78edef7 on the 20 deck-scan
+// families: 5 of 449 slides move, C-46 of F08 and F09 and C-48 and C-49 (two pages) of family-a-fifty, each with its new native chart; every
+// other part of these three decks and the other 17 decks are main's, byte for byte. No table figure changes value.
+const W115A_DECKS = '0654e32363db7b0ecbc2ea2ba87556c47f75cea11e4b08c35bfef09fc6313e97';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs

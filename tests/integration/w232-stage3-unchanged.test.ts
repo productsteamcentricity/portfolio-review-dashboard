@@ -99,7 +99,10 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // family-a-all-classes and family-a-fifty, and the benchmark and the periods named in the Observations of F08 and F15.
 // No figure changes value.
 // Round 2: one slide moves again, by one word: "No active equity fund ..." on the Observations of F08.
-const BEFORE_DECKS = 'e069b02570c956d5a5df768e23f0ed66a72280f87024eff3a2364c5d4781a384';
+// CR-0048 (W-273, the look of C-46 to C-49): re-pinned from the printed values. Compared part by part with main f78edef7 on the 20 deck-scan
+// families: 5 of 449 slides move, C-46 of F08 and F09 and C-48 and C-49 (two pages) of family-a-fifty, each with its new native chart; every
+// other part of these three decks and the other 17 decks are main's, byte for byte. No table figure changes value.
+const BEFORE_DECKS = '9de33c38a2b7f8bdf2ca8378ae6db8b5437944d51b69fc2df1ca0b87c6ff96e7';
 const BEFORE_TWO = [
   'pptx 543350a570395928d0446a4278434a3a104864e2a32a47f32c2d3ee1a339b3a3 xlsx 9fa0fd54e22ef42d85ea361c65d68ff2a4b2a50285eb5c312be18c84d034a55a',
   'pptx 48bbaf52b243ce9220fc13e8dddeef334453ff0efce192afdcf52d5c89dea8ee xlsx 12e4c2658872270177d96ae7aa53ef14fa71f3d2c6a926391de61061c6d4599e',
