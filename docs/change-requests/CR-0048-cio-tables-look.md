@@ -13,7 +13,7 @@
 | --- | --- | --- |
 | all four | a chart of rectangles, ellipses, lines and text boxes | one native chart with its data in a sheet, in a panel whose title names the chart and its unit; a loss in red |
 | all four | sentences at 9 pt; tables at 9 pt, ending where the rows end | sentences at 12 to 14 pt; tables sized to the page in the deck's one table style |
-| all four | the tables run on from page to page, the last page with what was left | the arrangement of the tables, in their order, with the fewest pages of which none is half empty |
+| all four | the tables run on from page to page, the last page with what was left | the arrangement of the tables, in their order, with the fewest pages of which none is blank in its lower part |
 | C-46, risk and return chart | the names of the funds beside the points, over each other | the points are numbered in the order of the funds in the chart, and a small table beside the chart names each number |
 | C-46 of a book with fewer than three funds to plot | no chart, an empty lower half | the total row's value and share as a strip, and the funds' shares of the portfolio as a chart: figures the table prints |
 | C-47 | the values in the deck's unit, the fees in rupees, the chart in rupees or lakh | everything in ₹ Lakh, the unit named in the headers and in the chart's title |

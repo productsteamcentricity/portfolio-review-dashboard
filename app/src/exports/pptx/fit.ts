@@ -88,6 +88,8 @@ export type FitTableSpec<T> = {
   onePage?: boolean;
   /** CR-0039: a column is never narrower than two words joined by a no-break space (a rupee sign and its unit). */
   joined?: boolean;
+  /** CR-0048: each page's rows fill its own page; else all pages have the row height of the fullest. */
+  ownLevel?: boolean;
   kinds: Omit<RowKinds<T>, 'fits'>;
   /**
    * Points a page of these rows keeps free under the table (a notes box), or null when the page cannot be printed with them
@@ -293,7 +295,8 @@ export function fitTable<T>(given: FitTableSpec<T>): FitTable<T> {
   }
   const heightOf = new Map(spec.rows.map((r, i) => [r, best.heights[i] as number]));
   const own = pages.map((p) => [best.headerH, ...p.rows.map((r) => heightOf.get(r) as number)]);
-  const level = Math.min(...pages.map((p, i) => fillHeight(own[i] as number[], spec.box.h - (spec.reserve?.(p.rows, pages.length > 1) ?? 0), spec.rowMax ?? FIT.table.rowMax)));
+  const levels = pages.map((p, i) => fillHeight(own[i] as number[], spec.box.h - (spec.reserve?.(p.rows, pages.length > 1) ?? 0), spec.rowMax ?? FIT.table.rowMax));
+  const least = Math.min(...levels);
   const fits = pages.every((p, i) => {
     const keep = spec.reserve ? spec.reserve(p.rows, pages.length > 1) : 0;
     return keep !== null && sum(own[i] as number[]) + keep <= spec.box.h + 1e-6;
@@ -301,6 +304,7 @@ export function fitTable<T>(given: FitTableSpec<T>): FitTable<T> {
   return {
     size: best.size, widths: best.widths, wrapped: best.wrapped, fits, margin: best.margin,
     pages: pages.map((p, i) => {
+      const level = spec.ownLevel ? (levels[i] as number) : least;
       const [headerH, ...rowH] = (own[i] as number[]).map((h, r) => Math.max(h, r === 0 || spec.kinds.isTotal(p.rows[r - 1] as T) ? Math.min(level, FIT.table.rowMax) : level)) as [number, ...number[]];
       return { ...p, headerH, rowH };
     }),

@@ -2,7 +2,7 @@
 // Portfolio and C-49 PMS and AIF: the page's sentences in one text box; its chart as ONE native chart in a panel, its unit in the
 // title; its tables sized to the page by fit.ts, one style (table-style.ts). The risk and return chart numbers its points in the
 // order of the funds' values and a small table beside it says which fund each number is, so no name lies on another. The tables
-// keep their order; where they go is the arrangement with the fewest slides of which none is half empty. Display only: every text
+// keep their order; where they go is the arrangement with the fewest slides of which none is blank in its lower part. Display only: every text
 // and figure is the view-model's (C-46-cio-reading.ts), a chart value the figure its label prints.
 
 import type { PptxPresentation, PptxSlide, PptxTextRun } from '../pptxgen-types.ts';
@@ -19,6 +19,7 @@ import type { S2CellVM, S2ChartVM, S2TableVM } from '../../../views/cio-stage2-v
 
 const A = CONTENT_AREA;
 export const TABLES_LAYOUT = {
+  /** A page is held to filling this share of its area. */ full: 0.72,
   gap: 8, /** Between two paragraphs, and before a part's heading. */ paraGap: 3, partGap: 7,
   textMax: 14, /** The text takes a larger type while it stays under this height. */ textRoom: 92,
   rowMax: 34, chart: { /** The least height of a scatter: this and 4 pt a point, 190 at the most; its upright title needs 172. */ scatterMin: 160, scatterMax: 330, barsMin: 13.5, barsMax: 42, bars: 40 },
@@ -96,7 +97,7 @@ export function renderTables(pptx: PptxPresentation, id: string, page: Page, opt
     const words = Array.from({ length: t.visible }, (_x, i) => i).filter((i) => t.rows.every((r) => !r.cells[i]!.num));
     const longest = (i: number): number => Math.max(...t.rows.map((r) => measure.width(cellOf(r.cells[i]!), 10, false)));
     return fitTable<Row>({
-      joined: true, dense: true, box: { ...A, h: h - HEADING_H }, header: headOf(t), rows: t.rows, measure, rowMax: L.rowMax,
+      joined: true, dense: true, ownLevel: true, box: { ...A, h: h - HEADING_H }, header: headOf(t), rows: t.rows, measure, rowMax: L.rowMax,
       wrap: words.sort((a, b) => longest(b) - longest(a)), shares: headOf(t).map((_h, i) => (i === 0 ? (t.visible <= 4 ? 0.34 : 0.26) : (1 - (t.visible <= 4 ? 0.34 : 0.26)) / (t.visible - 1))),
       cells: (r) => ({ texts: textsOf(t, r), bold: r.kind === 'total' }),
       // the total stands once, under the last row, not on every page
@@ -153,7 +154,7 @@ export function renderTables(pptx: PptxPresentation, id: string, page: Page, opt
     const grow = sum(s.map((x) => x.most - x.least));
     return ts.map((t, i) => { const x = s[i]!; const fit = fitted(t, x.least + (grow > 0 ? Math.min(1, free / grow) * (x.most - x.least) : 0)); return { t, fit, page: 0, note: noteH(t) }; });
   };
-  const HALF = A.h / 2;
+  const FULL = A.h * L.full;
   const leadRoom = above + (chart ? chartLeast + L.gap : 0);
   const groupsOf = (ts: readonly S2TableVM[]): S2TableVM[][][] => (ts.length === 0 ? [[]] : Array.from({ length: ts.length }, (_x, i) => i + 1).flatMap((k) => groupsOf(ts.slice(k)).map((rest) => [ts.slice(0, k), ...rest])));
   const place = (group: S2TableVM[], first: number): { sheets: Placed[][]; used: number } | null => {
@@ -177,13 +178,13 @@ export function renderTables(pptx: PptxPresentation, id: string, page: Page, opt
     // `own`: the first group stands on the slide of the sentences and the chart; else that slide has no table.
     if (own && (cut.length === 0 || (chart !== null && (least(cut[0]!) ?? A.h) + leadRoom > A.h))) continue;
     const sheets: Sheet[] = hasLead && !own ? [{ lead: true, parts: [] }] : [];
-    let short = hasLead && !own && above + chartMost < HALF ? 1 : 0;
+    let short = hasLead && !own && above + chartMost < FULL ? 1 : 0;
     let good = true;
     for (const [i, g] of cut.entries()) {
       const lead = own && i === 0;
       const got = place(g, lead ? leadRoom : 0);
       if (!got) { good = false; break; }
-      if (got.used + (lead ? chartMost - chartLeast : 0) < HALF) short++;
+      if (got.used + (lead ? chartMost - chartLeast : 0) < FULL) short++;
       sheets.push(...got.sheets.map((parts, k) => ({ lead: lead && k === 0, parts })));
     }
     if (good) ways.push({ sheets, short });

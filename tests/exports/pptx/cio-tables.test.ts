@@ -81,14 +81,15 @@ const scatter = (k: number): S2ChartVM => ({ id: 'quality.riskReturn', title: 'R
 const page = (tables: S2TableVM[], charts: S2ChartVM[]): S2DeckPage => ({ ...COST, id: 'quality', title: 'Fund quality and risk', tables, charts });
 
 describe('the arrangement', () => {
-  test('every mix of tables: no page half empty, none past its area, nothing over another; every row once, in order', async () => {
+  test('every mix of tables: no page blank in its lower third, none past its area, nothing over another; every row once, in order', async () => {
     const mixes: number[][] = [[1], [2], [5], [12, 2], [13, 6, 3, 5], [24, 1], [30], [47], [60, 4]];
+    const found: string[] = [];
     for (const mix of mixes) for (const points of [0, 3, 12, 13, 22]) {
       const tables = mix.map((k, i) => table(i === 0 ? 'quality.funds' : `quality.t${i}`, k));
       const at = `${mix.join('+')} rows, ${points} points`;
       const { inv, result } = await deckOf((p) => renderC46(p, 'C-46', page(tables, points > 0 ? [scatter(points)] : []), OPTS));
       assert.equal(inv.slides.length, result.pages, at);
-      inv.slides.forEach((s) => assert.deepEqual(layoutFindings(s, 'C-46').map((f) => `${at}, page ${f.page}: ${f.check} ${f.detail}`), []));
+      for (const s of inv.slides) found.push(...layoutFindings(s, 'C-46').map((f) => `${at}, page ${f.page}: ${f.check} ${f.detail}`));
       for (const t of tables) {
         const body = inv.slides.flatMap((s) => s.tables.filter((x) => x.name === `C-46 ${t.id} table`).flatMap((x) => x.rows.slice(1).map((r) => r.cells.map((c) => c.text))));
         assert.deepEqual(body, t.rows.map((r) => r.cells.map((c) => c.text)), at);
@@ -100,6 +101,7 @@ describe('the arrangement', () => {
         assert.equal(inv.slides[0]!.charts[0]!.labels.length, points);
       }
     }
+    assert.deepEqual(found, []);
   });
 
   test('a book too small for the risk and return chart: the strip and the shares are the table\'s own figures; one fund has no chart', async () => {
