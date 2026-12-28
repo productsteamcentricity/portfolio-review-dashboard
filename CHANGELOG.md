@@ -26,6 +26,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   funds whose value it gives; with two groups of close funds it could name two others.
 - **Corrected on the screen (section 6) and on the slide "Overlap Matrix (Proposed)":** the overlap after the plan compares the same funds as the
   matrix of now, and those the plan buys of the same kind; before, it added portfolio services and alternative funds.
+- Follow-up (W-275): the proposed Review Snapshot calls a holding without an asset class "Not classified", as Portfolio Actions does.
 - No calculation changes. Record: [CR-0047](docs/change-requests/CR-0047-deck-followups.md).
 
 ### Changed (W-270, CR-0046, both dashboards; in review)

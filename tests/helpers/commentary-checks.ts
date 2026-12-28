@@ -23,6 +23,7 @@ import { isEquityFund } from '../../app/src/insights/shared.ts';
 import type { IpsFacts, IpsLimits, PortfolioFacts } from '../../app/src/insights/facts.ts';
 import type { InsightFinding } from '../../app/src/insights/finding.ts';
 import { singleIssuerWithin } from '../../app/src/insights/exposure.ts';
+import { NOT_CLASSIFIED } from '../../app/src/engine/scenario.ts';
 import { fundName } from '../../app/src/insights/language/format.ts';
 
 export type Fact = { text: string; source: string };
@@ -345,14 +346,41 @@ export const PROPOSED_SOURCE: Readonly<Record<string, { now: string; after: stri
 };
 const COUNTS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 export const afterOf = (d: BookDeck): AfterPlan => deckInputsOf(d.store.get(), 'compute')!.scenario!.after!;
-/** D366: the two Overlap Matrix slides of a plan are over the same funds: one is on one of them only when the plan buys it or exits it. */
+type MatrixFund = { index: number; sourceKey: string; label: string; hybrid?: boolean; strategy?: boolean };
+type MatrixRow = { name: string; cells: string[] };
+const matrixRows = (c: Ctx, slide: string): MatrixRow[] => c.rows.filter((r) => r.slide === slide && /^\d+\. /.test(r.text)).map((r) => ({ name: r.text.split(' | ')[0]!.replace(/^\d+\. /, ''), cells: r.text.split(' | ').slice(1) }));
+/** Whether a row of the matrix is this fund's; a name the slide cuts ("Sample Large and Mid...") is read by its start. */
+const isRowOf = (r: MatrixRow, label: string): boolean => (r.name.endsWith('...') ? label.startsWith(r.name.slice(0, -3)) : plain(r.name) === plain(label));
+/** D366: the two Overlap Matrix slides of a plan are over the same funds, by their identity (sourceKey) in the look-through before and after
+ * the plan: those the matrix of now compares, and those the plan buys of the same kind. A slide shows the largest of them when they are too
+ * many, and says of how many; then the ones it shows may differ. */
 export function sameFundsFaults(d: BookDeck, c: Ctx): string[] {
-  const on = (slide: string): string[] => c.rows.filter((r) => r.slide === slide && /^\d+\. /.test(r.text)).map((r) => plain(r.text.split(' | ')[0]!.replace(/^\d+\. /, '')));
-  const a = afterOf(d), held = (s: typeof a.curScope): Set<string> => new Set((s?.overlap.funds ?? []).map((f) => plain(f.label)));
-  const now = on('C-17:current'), then = on('C-17:post'), before = held(a.curScope), after = held(a.postScope);
-  if (now.length === 0 || then.length === 0) return [];
-  return [...then.filter((n) => before.has(n) && !now.includes(n)).map((n) => `Highest overlap. ${n} is on the matrix after the plan and not on the one now`),
-    ...now.filter((n) => after.has(n) && !then.includes(n)).map((n) => `Highest overlap. ${n} is on the matrix now and not on the one after the plan`)];
+  const a = afterOf(d), ticks = d.store.get().overlap.selected;
+  const before = (a.curScope?.overlap.funds ?? []) as readonly MatrixFund[], after = (a.postScope?.overlap.funds ?? []) as readonly MatrixFund[];
+  const usual = (f: MatrixFund): boolean => f.hybrid !== true && f.strategy !== true, every = ticks === null && before.filter(usual).length < 2;
+  const nowSet = new Set(before.filter((f) => (ticks === null ? every || usual(f) : ticks.includes(f.index))).map((f) => f.sourceKey)), held = new Set(before.map((f) => f.sourceKey));
+  const sides = [
+    { slide: 'C-17:current', when: 'now', funds: before, own: before.filter((f) => nowSet.has(f.sourceKey)) },
+    { slide: 'C-17:post', when: 'after the plan', funds: after, own: after.filter((f) => (held.has(f.sourceKey) ? nowSet.has(f.sourceKey) : every || usual(f))) },
+  ].map((x) => ({ ...x, rows: matrixRows(c, x.slide) }));
+  if (sides.some((x) => x.rows.length === 0)) return [];
+  return sides.flatMap(({ slide, when, own, rows }) => {
+    // hybrid funds are left off a slide that has two others to compare
+    const drawn = own.filter((f) => f.hybrid !== true).length >= 2 ? own.filter((f) => f.hybrid !== true) : own;
+    const of = c.rows.filter((r) => r.slide === slide).map((r) => /Showing (\d+) of (\d+) equity funds/.exec(r.text)).find((m) => m !== null);
+    const bad = rows.filter((r) => !drawn.some((f) => isRowOf(r, f.label))).map((r) => `Highest overlap. ${r.name} is on the matrix ${when} and is not one of the funds compared`);
+    if (of) { if (Number(of[1]) !== rows.length || Number(of[2]) !== drawn.length) bad.push(`Highest overlap. the matrix ${when} says ${of[0]}, and ${drawn.length} are compared, ${rows.length} shown`); }
+    else bad.push(...drawn.filter((f) => !rows.some((r) => isRowOf(r, f.label))).map((f) => `Highest overlap. ${f.label} is compared and is not on the matrix ${when}`), ...(rows.length > drawn.length ? [`Highest overlap. the matrix ${when} has ${rows.length} funds, and ${drawn.length} are compared`] : []));
+    return bad;
+  });
+}
+/** Words of the code that no slide may print. The names of the holdings are taken out first: a fund may be called "Unknown". */
+export function internalWords(d: BookDeck): string[] {
+  const names = [...new Set([...d.store.get().review!.holdings, ...(deckInputsOf(d.store.get(), 'compute')!.scenario?.after?.outcome.after ?? [])].flatMap((h) => [h.instrumentName, fundName(h.instrumentName)]))].filter((n) => n !== '').sort((x, y) => y.length - x.length);
+  return d.inv.slides.flatMap((s, i) => [...s.shapes.filter((x) => x.kind !== 'table').map((x) => x.text ?? ''), ...s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((q) => q.text)))].flatMap((text) => {
+    const m = /\b(?:unknown|undefined|null|NaN)\b|\[object /i.exec(names.reduce((t, n) => t.replaceAll(n, () => ''), text));
+    return m ? [`${d.ofSlide[i]}: "${m[0]}" in: ${text.slice(0, 160)}`] : [];
+  }));
 }
 export function proposedFaults(line: string, d: BookDeck, c: Ctx): string[] {
   // the closing line names the slide that shows the plan
@@ -399,8 +427,9 @@ export function proposedFaults(line: string, d: BookDeck, c: Ctx): string[] {
       ?? /^(.+?) and (.+?) are the closest pair now, with ([\d.]+%) in common, and the plan does not change that\.$/.exec(rest);
     if (!m) return [`${label} cannot be read: ${rest}`];
     for (const [slide, x, y, f] of [[src.now, m[1]!, m[2]!, m[3]!], [src.after!, m[4] || m[1]!, m[5] || m[2]!, m[6] ?? m[3]!]] as const) {
-      const grid = c.rows.filter((r) => r.slide === slide && /^\d+\. /.test(r.text)).map((r) => ({ name: r.text.split(' | ')[0]!.replace(/^\d+\. /, ''), cells: r.text.split(' | ').slice(1) }));
-      const i = grid.findIndex((g) => plain(g.name) === plain(x)), j = grid.findIndex((g) => plain(g.name) === plain(y));
+      const grid = matrixRows(c, slide), funds = (slide === src.now ? a.curScope : a.postScope)!.overlap.funds;
+      const at = (name: string): number => grid.findIndex((g) => funds.some((f) => plain(f.label) === plain(name) && isRowOf(g, f.label)));
+      const i = at(x), j = at(y);
       if (i < 0 || j < 0 || ![grid[i]!.cells[j], grid[j]!.cells[i]].some((t) => t !== undefined && bare(t) === bare(f))) say(f, `the pair's cell on ${slide}`);
       if (slide === src.after) bad.push(...sameFundsFaults(d, c));
       if (Math.abs(Math.max(...grid.flatMap((g, r) => g.cells.filter((_t, k) => k !== r).map((t) => numbers(t)[0] ?? 0))) - numbers(f)[0]!) > 0.005) say(f, `the highest of ${slide}`);
@@ -422,7 +451,7 @@ export function proposedFaults(line: string, d: BookDeck, c: Ctx): string[] {
     const now = was ?? to!;
     const nowOk = row(src.now, name!, now) || (src.now === 'C-15:current' && near(now, series(a.curScope, name!), 'pct')) || (/^0\.00%$/.test(now) && !c.rows.some((r) => r.slide === src.now && plain(r.text) === plain(name!)));
     if (!nowOk) say(now, `the figure of "${name}" on ${src.now}`);
-    const afterOk = src.after ? row(src.after, name!, to!) : near(to!, label === 'Fund houses.' ? houses(name!) : (included.filter((h) => (h.assetClass ?? '').toLowerCase() === name!.toLowerCase()).reduce((t, h) => t + cmv(h), 0) / totalAfter) * 100, 'pct');
+    const afterOk = src.after ? row(src.after, name!, to!) : near(to!, label === 'Fund houses.' ? houses(name!) : (included.filter((h) => (h.assetClass ?? NOT_CLASSIFIED).toLowerCase() === name!.toLowerCase()).reduce((t, h) => t + cmv(h), 0) / totalAfter) * 100, 'pct');
     if (!afterOk) say(to!, `the figure of "${name}" after the plan`);
   }
   if (label === 'Fund houses.') {

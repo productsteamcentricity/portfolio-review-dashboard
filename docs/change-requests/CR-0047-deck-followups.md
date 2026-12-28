@@ -74,3 +74,15 @@ scope; the proposed Snapshot; the overlap now and after the plan over the same f
 ## Follow-up
 
 - The figure check does not read a number written as a word on C-44 ("Two fund houses" said as "Three").
+
+## Follow-ups of the review (W-275)
+
+- **The proposed Snapshot names a class the deck's way.** A portfolio service or an AIF bought from the list, or a fund typed by name, has no
+  asset class. The line on the asset allocation printed the engine's word for that ("and unknown from 0.00% to 37.69% of the value"); it prints
+  "Not classified", as Portfolio Actions does, from the same constant (`NOT_CLASSIFIED`, `engine/scenario.ts`). No figure changes and no other
+  slide changes a word. The market caps, sectors, companies, fund houses and funds of that slide were read for the same fault on the decks of
+  five plans (a portfolio service, an AIF, a mutual fund and a typed fund bought): none has it.
+- **The check that both overlap matrices are over the same funds** (`sameFundsFaults`, tests only) compares the funds by their identity in the
+  look-through, no longer the printed names of one slide with those of the other. More than 22 funds with one sold (the next one moves in), and
+  a name the slide cuts, are no fault. A fund that is not compared, a missing fund and a wrong count still are.
+- `internalWords` (tests only) finds "unknown", "undefined" and "null" on any slide of a deck with a plan, the names of the holdings aside.
