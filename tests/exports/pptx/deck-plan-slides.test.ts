@@ -105,6 +105,10 @@ test('C-40 beside the adviser\'s plan: off by default; ticked, it says that it i
   assert.match(textOf(slides[0]!), /separate from the adviser's plan/);
   for (const s of slides.slice(1)) assert.ok(s.shapes.find((x) => x.name === 'chrome footnote')!.text.startsWith(C40_OWN));
   for (const s of slides) assert.deepEqual(checkSlide(s, 'C-40', 99).map((f) => `${f.check}: ${f.detail}`), []);
+  // CR-0049: the summary's two tables end at the same height, whatever their rows
+  const ends = slides[0]!.shapes.filter((x) => /^C-40 (?:actions|effect) table$/.test(x.name)).map((x) => x.y + x.h);
+  assert.equal(ends.length, 2);
+  assert.ok(Math.abs(ends[0]! - ends[1]!) < 1, `the tables end at ${ends.join(' and ')} pt`);
   const names = slides[2]!.tables[0]!.rows.slice(1).map((r) => r.cells[0]!.text);
   for (const n of names) assert.match(n, /\n(?:Exit|Partial Rebalance)\b/, 'the action stands under its holding');
   assert.deepEqual([c40Text('a gap of +3.00pp; above the cap by 1.45pp, +0.40pp and 0.996 pp'), c40Text('5Y 6.24% against 6.37%')], ['a gap of +3.00%; above the cap by 1.45%, +40 bps and 1.00%', '5Y 6.24% against 6.37%']);

@@ -105,9 +105,11 @@ function renderSummary(pptx: PptxPresentation, P: AiaResult, unit: DisplayUnit, 
   addKpiStrip(slide, { x: SUMMARY.x, y: SUMMARY.strip, w: SUMMARY.w, h: KPI_STRIP_LAYOUT.h }, s.kpis, C40_ID, true);
   const h = SUMMARY.bottom - SUMMARY.tables;
   const table = (t: SummaryTable, x: number, w: number, name: string): void => {
+    // the header stays at its own height, so the box is the one in which the rows alone reach the end of the area
+    const row = Math.min(SUMMARY.rowMax, (h - FIT.table.rowMax) / t.rows.length);
     const fit = fitTable<WideCell[]>({
-      box: { x, y: SUMMARY.tables, w, h }, header: t.heads, rows: t.rows, cells: (r) => ({ texts: r.map((c) => c.text) }), wrap: [0], shares: t.colW, measure,
-      rowMax: Math.min(SUMMARY.rowMax, (h - FIT.table.rowMax) / t.rows.length), kinds: { isTotal: () => false, isGroupHeader: () => false },
+      box: { x, y: SUMMARY.tables, w, h: row * (t.rows.length + 1) }, header: t.heads, rows: t.rows, cells: (r) => ({ texts: r.map((c) => c.text) }), wrap: [0], shares: t.colW, measure,
+      rowMax: row, kinds: { isTotal: () => false, isGroupHeader: () => false },
     });
     addFittedTable(slide, fit, { x, y: SUMMARY.tables, name }, [t.heads.map((c) => headerCell(xmlSafe(c))), ...t.rows.map((r) => r.map(cellOf))], pageHeights(fit.pages[0]!));
   };
