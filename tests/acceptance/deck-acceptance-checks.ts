@@ -1,0 +1,406 @@
+// CR-0045: the acceptance checks of a whole client deck that tests/helpers/deck-checks.ts (one slide at a time) does not hold.
+// Two parts, both on the file as written (tests/helpers/slide-inventory.ts), never on the code that wrote it:
+//
+//   layoutFindings   what a reader sees on one slide: objects that cover each other, text taller than its box, a table that runs
+//                    past the content area, a page of which half is empty, a card that says only "NA", words of two paragraphs run
+//                    together, a chart drawn with shapes, a picture that is not artwork.
+//   deckFacts        every figure the deck says in more than one place, by what it is a figure of; `disagreements` holds each
+//                    against the others, `totalFindings` each printed total against the sum of its printed parts.
+//
+// A figure the reader does not find is no finding: the test counts how many places of each kind were compared.
+
+import { cambria } from '../../app/src/exports/pptx/measure.ts';
+import { fundName } from '../../app/src/insights/language/format.ts';
+import type { Shape, Slide, SlideInventory, Table } from '../helpers/slide-inventory.ts';
+
+export type Deck = { name: string; inv: SlideInventory; ofSlide: readonly string[] };
+export type LayoutCheck = 'cover' | 'tall' | 'area' | 'half' | 'card' | 'joined' | 'drawn' | 'picture' | 'units';
+export type Place = { id: string; page: number; check: LayoutCheck; detail: string };
+
+export const component = (id: string): string => id.split(':')[0]!;
+/** Slides with artwork of their own: the cover, the dividers, the monthly market slides and the closing slide. */
+export const ARTWORK: ReadonlySet<string> = new Set(['C-01', 'C-03', 'C-04', 'C-06']);
+/** The content area in points: 1.00 to 6.88 in. */
+export const AREA = { top: 72, bottom: 495.4 };
+const HALF = AREA.top + (AREA.bottom - AREA.top) / 2;
+/** Cambria's line is 1.17 of its size; a point of play for the width table. */
+const LINE = 1.17;
+const PLAY = 3;
+
+const own = (s: Slide): Shape[] => s.shapes.filter((x) => x.layer !== 'layout');
+export const content = (s: Slide): Shape[] => own(s).filter((x) => !/^(?:chrome|placeholder) /.test(x.name));
+
+/** The height a text needs: each paragraph wrapped at the largest size it holds. */
+function textHeight(text: string, size: number, bold: boolean, width: number): number {
+  return text.split('\n').reduce((n, line) => n + Math.max(1, cambria.lines(line, size, bold, width)), 0) * size * LINE;
+}
+const sizeOf = (runs: Shape['runs']): number => Math.max(0, ...runs.map((r) => r.size ?? 0));
+
+/** The height PowerPoint gives a table: a row grows to its tallest cell. A cell without text beside a merged one counts nothing. */
+export function tableHeight(t: Table): number {
+  return t.rows.reduce((sum, r) => {
+    let need = r.h;
+    r.cells.forEach((c, i) => {
+      const size = sizeOf(c.runs);
+      if (size === 0 || c.text.trim() === '') return;
+      const spans = r.cells.slice(i + 1).findIndex((x) => x.text !== ''); // a merged heading runs on over the empty cells beside it
+      const over = spans < 0 ? r.cells.length - i : spans + 1;
+      const width = t.colW.slice(i, i + over).reduce((a, b) => a + b, 0) - c.margins[1] - c.margins[3];
+      need = Math.max(need, textHeight(c.text, size, c.runs.every((x) => x.bold), width) + c.margins[0] + c.margins[2] - PLAY);
+    });
+    return sum + need;
+  }, 0);
+}
+
+const inside = (a: Shape, b: Shape): boolean => a.x >= b.x - 1 && a.y >= b.y - 1 && a.x + a.w <= b.x + b.w + 1 && a.y + a.h <= b.y + b.h + 1;
+const filled = (x: Shape): boolean => x.kind !== 'shape' || x.text.trim() !== '';
+/** Two results of one paragraph printed with no space between them: "8.88of 9.99", "Fund(G)Equity". */
+const JOINT = /[\p{L}\p{N})%]$/u;
+const START = /^[\p{L}\p{N}]/u;
+
+export function layoutFindings(s: Slide, id: string): Place[] {
+  const comp = component(id);
+  if (ARTWORK.has(comp)) return [];
+  const out: Place[] = [];
+  const add = (check: LayoutCheck, detail: string): void => { out.push({ id, page: s.index, check, detail }); };
+  const mine = own(s);
+  const heightOf = (x: Shape): number => { const t = x.kind === 'table' ? s.tables.find((y) => y.name === x.name && y.y === x.y && y.x === x.x) : undefined; return t ? Math.max(x.h, tableHeight(t)) : x.h; };
+  const boxes = mine.filter(filled).map((x) => ({ ...x, h: heightOf(x) }));
+  boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => {
+    const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+    const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+    if (w > 2 && h > 4 && !inside(a, b) && !inside(b, a)) add('cover', `${a.name} and ${b.name}`);
+  }));
+  for (const x of mine) {
+    if (x.kind !== 'shape' || x.text.trim() === '' || /title$/.test(x.name)) continue;
+    const [l, t, r, b] = x.insets ?? [7.2, 3.6, 7.2, 3.6];
+    const need = textHeight(x.text, sizeOf(x.runs), x.runs.every((y) => y.bold), x.w - l - r) + t + b;
+    if (need > x.h + sizeOf(x.runs) * 0.6) add('tall', `${x.name}: needs ${need.toFixed(0)} pt of ${x.h.toFixed(0)}`);
+  }
+  for (const x of boxes) if (x.kind !== 'shape' && x.y + x.h > AREA.bottom + PLAY) add('area', `${x.name} ends at ${((x.y + x.h) / 72).toFixed(2)} in`);
+  const body = boxes.filter((x) => !/^(?:chrome|placeholder) /.test(x.name));
+  const end = Math.max(0, ...body.map((x) => x.y + x.h));
+  if (end < HALF) add('half', `the content ends at ${(end / 72).toFixed(2)} in`);
+  for (const t of s.tables.filter((x) => /kpi strip/.test(x.name))) for (const c of t.rows[0]!.cells) if (/^(?:NA|-|\u2014|\u2013)?\n/.test(c.text)) add('card', c.text.replace(/\n/g, ' '));
+  for (const x of mine) if (/ kpi .*value$| tile .*value$/.test(x.name) && /^(?:NA|-|\u2014|\u2013)$/.test(x.text.trim())) add('card', x.name);
+  if (comp === 'C-07') for (const x of mine) if (x.text.trim() === '\u2014') add('card', x.name);
+  const paras = [...mine.map((x) => ({ at: x.name, text: x.text, runs: x.runs })), ...s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => ({ at: t.name, text: c.text, runs: c.runs }))))];
+  for (const p of paras) for (let i = 1; i < p.runs.length; i++) {
+    const [a, b] = [p.runs[i - 1]!, p.runs[i]!];
+    if (a.size !== b.size && !b.superscript && JOINT.test(a.text) && START.test(b.text) && p.text.includes(a.text + b.text)) add('joined', `${p.at}: ${JSON.stringify(a.text.slice(-14) + b.text.slice(0, 14))}`);
+  }
+  // Paragraphs of equal type written as runs: a table cell whose run ends a word and the next begins one, with neither space nor break.
+  for (const t of s.tables) for (const r of t.rows) for (const c of r.cells) for (let i = 1; i < c.runs.length; i++) {
+    const [a, b] = [c.runs[i - 1]!, c.runs[i]!];
+    if (a.size === b.size && JOINT.test(a.text) && START.test(b.text) && c.text.includes(a.text + b.text)) add('joined', `${t.name}: ${JSON.stringify(a.text.slice(-14) + b.text.slice(0, 14))}`);
+  }
+  if (mine.some((x) => / chart (?:bar|point|axis)/.test(x.name))) add('drawn', `${mine.filter((x) => / chart /.test(x.name)).length} shapes for one chart`);
+  const said = [...mine.map((x) => x.text), ...s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text)))].join('\n');
+  if (/\b(?:Crore|Cr)\b/.test(said) && /\b(?:Lakh|lakh|\d L)\b|\(\u20B9 L\)/.test(said) && comp !== 'C-22') add('units', 'Crore and Lakh on one slide');
+  for (const x of mine) if (x.kind === 'picture' && !/logo/.test(x.name)) add('picture', x.name);
+  for (const c of s.charts) if (!c.embedding || c.embeddingParts.length === 0) add('picture', `${c.name} has no workbook to edit`);
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The figures
+
+/** One figure as printed: what it is of, its number and decimals, its unit, and where it stands. */
+export type Fact = { of: string; value: number; decimals: number; unit: string; at: string };
+
+export function printed(text: string): { value: number; decimals: number } | null {
+  const m = /-?[\d,]*\.?\d+/.exec(text.replace(/\u20B9|Rs /g, ''));
+  if (!m) return null;
+  const n = m[0].replace(/,/g, '');
+  return { value: Number(n), decimals: n.includes('.') ? n.length - n.indexOf('.') - 1 : 0 };
+}
+
+const text = (t: Table, r: number, c: number): string => t.rows[r]?.cells[c]?.text ?? '';
+const columnOf = (t: Table, re: RegExp): number => t.rows[0]!.cells.findIndex((c) => re.test(c.text.replace(/\n/g, ' ')));
+export const fund = (name: string): string => fundName(name.replace(/^\d+\. /, '').trim()).toLowerCase().replace(/[^a-z0-9&]+/g, ' ').trim();
+const unitOf = (s: string): string => (/\bCr(?:ore)?\b/.test(s) ? 'Crore' : /\bL(?:akh)?\b/.test(s) ? 'Lakh' : '');
+
+export type Page = { s: Slide; id: string };
+export const pagesOf = (d: Deck, id: string): Page[] => d.inv.slides.map((s, i) => ({ s, id: d.ofSlide[i]! })).filter((p) => p.id === id || component(p.id) === id);
+/** The table of a slide type over all its pages: the header once, the rows in order. */
+export function wholeTable(d: Deck, id: string, name: RegExp): Table | null {
+  const ts = pagesOf(d, id).flatMap((p) => p.s.tables.filter((t) => name.test(t.name)));
+  return ts.length === 0 ? null : { ...ts[0]!, rows: [ts[0]!.rows[0]!, ...ts.flatMap((t) => t.rows.slice(1))] };
+}
+
+/** Every figure read, in the order of the slides. */
+export function deckFacts(d: Deck): Fact[] {
+  const out: Fact[] = [];
+  const put = (of: string, s: string, at: string, unit: string): void => { const p = printed(s); if (p) out.push({ of, ...p, unit, at }); };
+  const each = (id: string, table: RegExp, f: (row: string[], header: string[], t: Table) => void): void => {
+    const t = wholeTable(d, id, table);
+    if (!t) return;
+    const header = t.rows[0]!.cells.map((c) => c.text.replace(/\n/g, ' '));
+    for (const r of t.rows.slice(1)) f(r.cells.map((c) => c.text), header, t);
+  };
+  const strip = (id: string, name: string): string[][] => pagesOf(d, id).flatMap((p) => p.s.tables.filter((t) => t.name === name).flatMap((t) => t.rows[0]!.cells.filter((c) => c.text !== '').map((c) => c.text.split('\n'))));
+  const chart = (id: string, name: RegExp): Array<[string, number]> => pagesOf(d, id).flatMap((p) => p.s.charts.filter((c) => name.test(c.name)).flatMap((c) => c.categories.map((k, i): [string, number] => [k, c.values[i]!])));
+
+  // the whole portfolio
+  for (const [v, label] of strip('C-08', 'C-08 kpi strip')) put({ 'Invested Value': 'invested', 'Current Market Value': 'portfolio value' }[label!] ?? 'gain', v!, 'C-08 cards', unitOf(v!));
+  each('C-08', /C-08 table/, (r, h) => {
+    const u = unitOf(h[2]!);
+    if (r[0] === 'Grand Total') { put('invested', r[1]!, 'C-08', u); put('portfolio value', r[2]!, 'C-08', u); }
+  });
+  let cls = '';
+  const classes = new Set<string>();
+  const body = wholeTable(d, 'C-08', /C-08 table/);
+  body?.rows.slice(1).forEach((r) => {
+    const name = r.cells[0]!.text;
+    if (name === 'Grand Total') return;
+    const head = r.cells[0]!.runs.some((x) => x.bold);
+    if (head) { cls = name; classes.add(name); }
+    const u = unitOf(text(body, 0, 2));
+    put(head ? `value of ${name}` : `value of ${cls} / ${name}`, r.cells[2]!.text, 'C-08', u);
+    if (head) put(`share of ${name}`, r.cells[3]!.text, 'C-08', '%');
+  });
+  for (const id of ['C-09', 'C-10']) {
+    const t = wholeTable(d, id, new RegExp(`${id} table`));
+    let c = '';
+    t?.rows.slice(1).forEach((r) => {
+      const name = r.cells[0]!.text;
+      const last = r.cells.at(-1)!.text;
+      const u = unitOf(text(t, 0, 0));
+      if (name === 'Grand Total') return put('portfolio value', last, id, u);
+      if (/^%/.test(name)) return;
+      if (classes.has(name) && r.cells[0]!.runs.some((x) => x.bold)) { c = name; put(`value of ${name}`, last, id, u); } else put(`value of ${c} / ${name}`, last, id, u);
+    });
+  }
+  // the holdings of each member, added up fund by fund
+  const held = new Map<string, { v: number; n: number }>();
+  let invested = { v: 0, n: 0 };
+  let whole = { v: 0, n: 0 };
+  const holdings = pagesOf(d, 'C-21');
+  const unit21 = unitOf(text(holdings[0]?.s.tables[0] ?? { rows: [] } as unknown as Table, 0, 4));
+  const seenTotals = new Set<string>();
+  for (const p of holdings) for (const t of p.s.tables) for (const r of t.rows.slice(1)) {
+    const name = r.cells[0]!.text;
+    const v = printed(r.cells[4]!.text);
+    if (name === 'Grand Total') {
+      const who = p.s.shapes.find((x) => x.name === 'chrome title')!.text.replace(/ \(\d+\/\d+\)$/, '');
+      if (seenTotals.has(who)) continue;
+      seenTotals.add(who);
+      whole = { v: whole.v + v!.value, n: whole.n + 1 };
+      invested = { v: invested.v + printed(r.cells[3]!.text)!.value, n: invested.n + 1 };
+    } else if (r.cells[1]!.text !== '') { // a holding has a purchase date; a heading has none
+      const had = held.get(fund(name)) ?? { v: 0, n: 0 };
+      held.set(fund(name), { v: had.v + v!.value, n: had.n + 1 });
+      put(`xirr of ${fund(name)}`, r.cells[7]!.text, 'C-21', '%');
+    }
+  }
+  const sum = (of: string, x: { v: number; n: number }): void => { if (x.n > 0) out.push({ of, value: x.v, decimals: 2, unit: unit21, at: x.n > 1 ? `C-21, ${x.n} lines added up` : 'C-21' }); };
+  sum('portfolio value', whole);
+  sum('invested', invested);
+  for (const [name, x] of held) sum(`value of ${name}`, x);
+  // the other slides that print a holding's value, weight or return
+  const value = (id: string, table: RegExp, name: RegExp, cmv: RegExp, weight: RegExp | null, skip: RegExp): void => each(id, table, (r, h) => {
+    const at = h.findIndex((x) => name.test(x));
+    const c = h.findIndex((x) => cmv.test(x));
+    if (at < 0 || c < 0 || skip.test(r[at]!) || printed(r[c]!) === null) return;
+    put(`value of ${fund(r[at]!)}`, r[c]!, id, unitOf(h[c]!));
+    if (weight) { const w = h.findIndex((x) => weight.test(x)); if (w >= 0) put(`weight of ${fund(r[at]!)}`, r[w]!, id, '%'); }
+  });
+  const totals = /^(?:TOTAL|Total|Grand Total|All |.* Subtotal$|Portfolio cost)|^(?:MF|SIF|PMS|AIF|Other)$/;
+  value('C-19', /C-19 table/, /^Fund$/, /^CMV/, null, totals);
+  for (const which of ['contributors', 'laggards']) {
+    const t = wholeTable(d, 'C-24', new RegExp(which));
+    if (!t || t.rows.length < 3) continue;
+    const head = t.rows[1]!.cells.map((c) => c.text);
+    for (const r of t.rows.slice(2)) {
+      const c = r.cells.map((x) => x.text);
+      put(`value of ${fund(c[0]!)}`, c[1]!, 'C-24', unitOf(head[1]!));
+      put(`weight of ${fund(c[0]!)}`, c[2]!, 'C-24', '%');
+      put(`xirr of ${fund(c[0]!)}`, c[3]!, 'C-24', '%');
+    }
+    const first = t.rows[2]!.cells[4]?.text ?? '';
+    if (which === 'laggards' && /%$/.test(first)) put('furthest behind its benchmark', first.replace(/^\D+/, ''), 'C-24', '%');
+  }
+  value('C-25', /C-25 table/, /^Instrument$/, /^CMV/, /^Weight$/, totals);
+  value('C-46', /quality\.funds table/, /^Fund$/, /^Value/, /^Share of portfolio/, totals);
+  value('C-47', /cost\.lines table/, /^Holding$/, /^Value/, null, totals);
+  value('C-49', /alternates\.lines table/, /^Strategy$/, /^Value/, null, totals);
+  // the funds: categories, counts, the houses, the pairs
+  each('C-18', /C-18 table/, (r, h) => {
+    if (r[0] === 'Total') { put('number of equity funds', r[1]!, 'C-18', 'funds'); return put('value of the equity funds', r[2]!, 'C-18', unitOf(h[2]!)); }
+    put(`funds in ${r[0]!.toLowerCase()}`, r[1]!, 'C-18', 'funds');
+    put(`value of category ${r[0]!.toLowerCase()}`, r[2]!, 'C-18', unitOf(h[2]!));
+    put(`share of the equity funds in ${r[0]!.toLowerCase()}`, r[3]!, 'C-18', '%');
+  });
+  for (const [v, label] of strip('C-18', 'C-18 kpi strip')) if (/CMV/.test(label!)) put('value of the equity funds', v!, 'C-18 cards', unitOf(v!)); else if (/Funds/.test(label!)) put('number of equity funds', v!, 'C-18 cards', 'funds');
+  for (const [k, v] of chart('C-18', /C-18 chart/)) out.push({ of: `value of category ${k.toLowerCase()}`, value: v, decimals: 2, unit: unitOf(text(wholeTable(d, 'C-18', /C-18 table/)!, 0, 2)), at: 'C-18 chart' });
+  let same = 0;
+  each('C-45', /C-45 table/, (r, h) => {
+    same += Number(r[1]);
+    put(`funds in ${r[0]!.toLowerCase()}`, r[1]!, 'C-45', 'funds');
+    put(`value of category ${r[0]!.toLowerCase()}`, r[3]!, 'C-45', unitOf(h[3]!));
+    put(`share of the equity funds in ${r[0]!.toLowerCase()}`, r[4]!, 'C-45', '%');
+  });
+  if (same > 0) out.push({ of: 'number of equity funds', value: same, decimals: 0, unit: 'funds', at: 'C-45' });
+  const risk = wholeTable(d, 'C-19', /C-19 table/)?.rows.slice(1).filter((r) => r.cells[1]!.text !== 'Benchmark') ?? [];
+  if (risk.length > 0) out.push({ of: 'number of equity funds', value: risk.length, decimals: 0, unit: 'funds', at: 'C-19' });
+  let quant = 0;
+  each('C-20', /C-20 table/, (r) => { if (r[0] !== 'Total') { quant += Number(r[1]); put(`funds in ${r[0]!.toLowerCase()}`, r[1]!, 'C-20', 'funds'); } else put('number of mutual funds', r[1]!, 'C-20', 'funds'); });
+  for (const [v, label] of strip('C-20', 'C-20 kpis kpi strip')) if (label === 'Funds') put('number of mutual funds', v!, 'C-20 cards', 'funds');
+  if (quant > 0) out.push({ of: 'number of mutual funds', value: quant, decimals: 0, unit: 'funds', at: 'C-20, added up' });
+  const pair = pagesOf(d, 'C-17:current')[0]?.s;
+  if (pair) {
+    const cells = pair.tables[0]!.rows.slice(1).flatMap((r, i) => r.cells.slice(1).map((c, j) => ({ i, j, p: printed(c.text) }))).filter((x) => x.i !== x.j && x.p);
+    if (cells.length > 0) out.push({ of: 'highest overlap', value: Math.max(...cells.map((x) => x.p!.value)), decimals: 2, unit: '%', at: 'C-17 matrix' });
+    const said = / at ([\d.]+%)/.exec(pair.shapes.find((x) => x.name === 'chrome footnote')?.text ?? '');
+    if (said) put('highest overlap', said[1]!, 'C-17 footnote', '%');
+  }
+  const houses = chart('C-11', /C-11 chart/);
+  if (houses.length > 0) out.push({ of: 'largest fund house', value: Number(Math.max(...houses.map((x) => x[1])).toFixed(2)), decimals: 2, unit: '%', at: 'C-11' });
+  // looked through: equity, debt, cost, and the rows of the profile table on the same figures
+  const equity = pagesOf(d, 'C-15:current')[0]?.s;
+  const debt = pagesOf(d, 'C-16:current')[0]?.s;
+  const caps = new Map(chart('C-15:current', /marketCap/));
+  for (const [k, v] of caps) out.push({ of: `market cap ${k}`, value: Number(v.toFixed(2)), decimals: 2, unit: '%', at: 'C-15' });
+  const sector = chart('C-15:current', /sectors/)[0];
+  if (sector) out.push({ of: 'largest sector', value: Number(sector[1].toFixed(2)), decimals: 2, unit: '%', at: 'C-15' });
+  const stock = equity?.tables.find((t) => /companies/.test(t.name))?.rows[1];
+  if (stock) put('largest stock', stock.cells[1]!.text, 'C-15', '%');
+  const lines = equity?.tables.find((t) => /companies/.test(t.name))?.rows.slice(1, 11) ?? [];
+  if (lines.length === 10) out.push({ of: 'ten largest stocks', value: lines.reduce((n, r) => n + printed(r.cells[1]!.text)!.value, 0), decimals: 2, unit: '%', at: 'C-15, ten lines added up' });
+  for (const [v, label] of strip('C-16:current', 'C-16 kpi strip')) if (/Duration/.test(label!)) put('modified duration', v!, 'C-16', 'years'); else if (/YTM/.test(label!)) put('yield to maturity', v!, 'C-16', '%');
+  const issuer = debt?.tables.find((t) => /issuers/.test(t.name))?.rows[1];
+  if (issuer) put('largest issuer', issuer.cells[1]!.text, 'C-16', '%');
+  const rows: ReadonlyArray<readonly [RegExp, string, string]> = [
+    [/^Large Cap$/, 'market cap Large Cap', '%'], [/^Mid Cap$/, 'market cap Mid Cap', '%'], [/^Small Cap$/, 'market cap Small Cap', '%'],
+    [/^Modified duration/, 'modified duration', 'years'], [/^Single Issuer/, 'largest issuer', '%'], [/^Single Sector/, 'largest sector', '%'],
+    [/^Single Stock/, 'largest stock', '%'], [/^Single AMC/, 'largest fund house', '%'], [/^Portfolio Cost$/, 'weighted cost', 'bps'],
+  ];
+  each('C-12', /C-12 table/, (r) => { for (const [re, of, u] of rows) if (re.test(r[2]!)) put(of, r[4]!, 'C-12', u); });
+  for (const [v, label] of strip('C-25', 'C-25 kpis kpi strip')) if (/Weighted/.test(label!)) put('weighted cost', v!, 'C-25 cards', 'bps');
+  each('C-25', /C-25 table/, (r, h) => { if (/^TOTAL/.test(r[0]!)) { put('weighted cost', r[4]!, 'C-25', 'bps'); put('portfolio value', r[1]!, 'C-25', unitOf(h[1]!)); } });
+  // a fund's returns: the performance sheet, the proposed funds, and the category of Portfolio Quants that holds that fund alone
+  const alone = new Map<string, string>();
+  each('C-45', /C-45 table/, (r) => { if (r[1] === '1') alone.set(r[0]!, fund(r[2]!)); });
+  for (const id of ['C-22', 'C-23']) for (const p of pagesOf(d, id)) for (const t of p.s.tables) {
+    const h = t.rows[0]!.cells.map((c) => c.text);
+    if (!/^(?:Instrument Name|Equity MF)$/.test(h[0]!) || !h.includes('10Y')) continue;
+    for (const r of t.rows.slice(1)) for (const y of ['1Y', '3Y', '5Y']) if ((r.cells[1]?.text ?? '') !== '' && r.cells[1]!.text !== '-') put(`${y} return of ${fund(r.cells[0]!.text)}`, r.cells[h.indexOf(y)]!.text, id, '%');
+  }
+  each('C-20', /C-20 table/, (r, h) => { const f = alone.get(r[0]!); if (f) h.forEach((x, i) => { const y = /^([135]Y) \(%\)$/.exec(x)?.[1]; if (y) put(`${y} return of ${f}`, r[i]!, 'C-20', '%'); }); });
+  // the snapshot: a line for each subject, "Label. Sentence."
+  const snapshot = (pagesOf(d, 'C-07')[0]?.s.shapes.find((x) => x.name === 'C-07 text')?.text ?? '').split('\n');
+  const line = (label: string): string => snapshot.find((x) => x.trim().startsWith(`${label}. `)) ?? '';
+  const take = (label: string, re: RegExp, of: string, unit?: string): void => { const m = re.exec(line(label)); if (m) put(of, m[1]!, 'C-07', unit ?? unitOf(m[1]!)); };
+  take('Value and gain', /worth (\u20B9[\d.,]+ \w+)/, 'portfolio value');
+  take('Value and gain', /(?:gain|loss) of (\u20B9[\d.,]+ \w+)/, 'gain');
+  take('Value and gain', /on the (\u20B9[\d.,]+ \w+) invested/, 'invested');
+  for (const m of line('Asset allocation').matchAll(/([A-Za-z][\w&/ ]*?) is ([\d.]+%)/g)) { const c = [...classes].find((x) => x.toLowerCase() === m[1]!.replace(/^and /, '').toLowerCase()); if (c) put(`share of ${c}`, m[2]!, 'C-07', '%'); }
+  for (const [word, k] of [['Large cap is', 'Large Cap'], ['mid cap', 'Mid Cap'], ['small cap', 'Small Cap'], ['other stocks', 'Others']] as const) take('Market caps', new RegExp(`${word} ([\\d.]+%)`), `market cap ${k}`, '%');
+  take('Largest sectors', /([\d.]+%)/, 'largest sector', '%');
+  take('Largest stocks', /([\d.]+%)/, 'largest stock', '%');
+  take('Largest stocks', /ten largest together are ([\d.]+%)/, 'ten largest stocks', '%');
+  take('Fund houses', /(?:runs|with) ([\d.]+%)/, 'largest fund house', '%');
+  take('Highest overlap', /hold ([\d.]+%) in common/, 'highest overlap', '%');
+  take('Furthest behind their benchmarks', /^[^%]*? by ([\d.]+%)/, 'furthest behind its benchmark', '%');
+  take('Debt funds', /yield ([\d.]+%)/, 'yield to maturity', '%');
+  take('Debt funds', /duration of ([\d.]+) years/, 'modified duration', 'years');
+  // the plan: the same values before it, and the same mix after it as on the proposed slides
+  each('C-28', /C-28 table/, (r) => { if (r[1] === 'Grand Total') { put('invested', r[2]!, 'C-28', unit21); put('portfolio value', r[3]!, 'C-28', unit21); } });
+  for (const [table, of, slide, name] of [['mcap', 'market cap', 'C-15', /marketCap/], ['sectors', 'sector', 'C-15', /sectors/], ['ratings', 'rating', 'C-16', /ratings/]] as const) {
+    for (const [col, view] of [[1, 'current'], [2, 'post']] as const) {
+      const of2 = (k: string): string => `${view} ${of} ${k}`;
+      for (const [k, v] of chart(`${slide}:${view}`, name)) out.push({ of: of2(k.replace(/ \(each under 2%\)$/, ' under 2%')), value: Number(v.toFixed(2)), decimals: 2, unit: '%', at: `${slide} ${view}` });
+      each('C-29', new RegExp(`rb-impact-${table} `), (r) => put(of2(r[0]!), r[col]!, 'C-29', '%'));
+    }
+  }
+  return out.map((f) => ({ ...f, value: Number(f.value.toFixed(4)) }));
+}
+
+/** What the slides say differently: the value beyond the rounding of the coarser print, the unit, the decimals. */
+export function disagreements(facts: readonly Fact[]): Array<{ kind: 'value' | 'unit' | 'decimals'; text: string }> {
+  const by = new Map<string, Fact[]>();
+  for (const f of facts) by.set(f.of, [...(by.get(f.of) ?? []), f]);
+  const out: Array<{ kind: 'value' | 'unit' | 'decimals'; text: string }> = [];
+  const say = (f: Fact): string => `${f.value.toFixed(f.decimals)} ${f.unit} on ${f.at}`;
+  for (const [of, fs] of by) {
+    const a = fs[0]!;
+    for (const b of fs.slice(1)) {
+      const scale = (f: Fact): number => (f.unit === 'Crore' ? 100 : 1); // to Lakh
+      const half = (f: Fact): number => 0.5 * 10 ** -f.decimals * scale(f) * Math.max(1, Number(/(\d+) (?:lines|ten)/.exec(f.at)?.[1] ?? (/ten lines/.test(f.at) ? 10 : 1)));
+      const exact = a.decimals === b.decimals && a.unit === b.unit && half(a) === half(b) && !/added up/.test(a.at + b.at);
+      if (Math.abs(a.value * scale(a) - b.value * scale(b)) > (exact ? 0 : half(a) + half(b)) + 1e-6) out.push({ kind: 'value', text: `${of}: ${say(a)}, ${say(b)}` });
+      if (a.unit !== b.unit) out.push({ kind: 'unit', text: `${of}: ${say(a)}, ${say(b)}` });
+      else if (a.decimals !== b.decimals) out.push({ kind: 'decimals', text: `${of}: ${say(a)}, ${say(b)}` });
+    }
+  }
+  return out;
+}
+
+/** Printed totals that are not the sum of their printed parts, each part and the total rounded to its own last digit. */
+export function totalFindings(d: Deck): { checked: number; wrong: string[] } {
+  const wrong: string[] = [];
+  let checked = 0;
+  const hold = (at: string, parts: readonly string[], total: string): void => {
+    const ps = parts.map(printed).filter((x) => x !== null);
+    const t = printed(total);
+    if (ps.length === 0 || !t) return;
+    checked++;
+    const room = 0.5 * (ps.reduce((n, p) => n + 10 ** -p.decimals, 0) + 10 ** -t.decimals) + 1e-6;
+    const sum = ps.reduce((n, p) => n + p.value, 0);
+    if (Math.abs(sum - t.value) > room) wrong.push(`${at}: the parts make ${sum.toFixed(t.decimals)}, the total says ${total}`);
+  };
+  const col = (rows: Table['rows'], c: number): string[] => rows.map((r) => r.cells[c]!.text.replace(/ \(.*$/, ''));
+  /** Classes and their products under a grand total: the classes make the total, the products their class. */
+  const nested = (t: Table, at: string, cols: readonly number[], name = 0, head = (r: Table['rows'][number]): boolean => r.cells[name]!.runs.some((x) => x.bold)): void => {
+    const rows = t.rows.slice(1).filter((r) => !/^%/.test(r.cells[name]!.text));
+    const total = rows.find((r) => r.cells[name]!.text === 'Grand Total');
+    const body = rows.filter((r) => r.cells[name]!.text !== 'Grand Total');
+    const heads = body.filter(head);
+    for (const c of cols) {
+      if (total) hold(`${at} ${text(t, 0, c).replace(/\n/g, ' ')}`, col(heads, c), text({ ...t, rows: [total] }, 0, c));
+      heads.forEach((h, i) => { const from = body.indexOf(h) + 1; const to = heads[i + 1] ? body.indexOf(heads[i + 1]!) : body.length; if (to > from) hold(`${at} ${h.cells[name]!.text}`, col(body.slice(from, to), c), col([h], c)[0]!); });
+    }
+  };
+  const flat = (id: string, table: RegExp, total: RegExp, cols: readonly number[]): void => {
+    const t = wholeTable(d, id, table);
+    const row = t?.rows.slice(1).findLast((r) => total.test(r.cells[0]!.text));
+    if (!t || !row) return;
+    for (const c of cols) hold(`${id} ${text(t, 0, c).replace(/\n/g, ' ')}`, col(t.rows.slice(1).filter((r) => !total.test(r.cells[0]!.text) && !/Subtotal$/.test(r.cells[0]!.text)), c), col([row], c)[0]!);
+  };
+  const c08 = wholeTable(d, 'C-08', /C-08 table/);
+  if (c08) nested(c08, 'C-08', [1, 2, 3]);
+  for (const id of ['C-09', 'C-10']) {
+    const t = wholeTable(d, id, new RegExp(`${id} table`));
+    if (!t) continue;
+    const n = t.rows[0]!.cells.length;
+    nested(t, id, Array.from({ length: n - 1 }, (_x, i) => i + 1));
+    for (const r of t.rows.slice(1)) hold(`${id} ${r.cells[0]!.text} across`, r.cells.slice(1, -1).map((c) => c.text.replace(/ \(.*$/, '')), r.cells.at(-1)!.text.replace(/ \(.*$/, ''));
+  }
+  flat('C-18', /C-18 table/, /^Total$/, [1, 2, 3]);
+  flat('C-20', /C-20 table/, /^Total$/, [1, 2]);
+  flat('C-25', /C-25 table/, /^TOTAL/, [1, 2, 4]);
+  flat('C-46', /quality\.funds table/, /^All equity funds$/, [1, 2]);
+  flat('C-49', /alternates\.lines table/, /^All /, [1]);
+  const cost = wholeTable(d, 'C-47', /cost\.lines table/);
+  if (cost) hold('C-47 fee a year', cost.rows.slice(1, -1).map((r) => r.cells[3]!.text).filter((x) => /^Rs /.test(x)), cost.rows.at(-1)!.cells[3]!.text);
+  // each member's holdings: a holding has a purchase date, a class or product has none
+  const members = new Map<string, Table[]>();
+  for (const p of pagesOf(d, 'C-21')) { const who = p.s.shapes.find((x) => x.name === 'chrome title')!.text.replace(/ \(\d+\/\d+\)$/, ''); members.set(who, [...(members.get(who) ?? []), ...p.s.tables]); }
+  for (const [who, ts] of members) {
+    const rows = ts.flatMap((t) => t.rows.slice(1));
+    const total = rows.find((r) => r.cells[0]!.text === 'Grand Total')!;
+    for (const c of [3, 4, 5, 6]) hold(`C-21 ${who} ${text(ts[0]!, 0, c).replace(/\n/g, ' ')}`, col(rows.filter((r) => r.cells[1]!.text !== ''), c), total.cells[c]!.text);
+  }
+  const sheet = wholeTable(d, 'C-28', /C-28 table/);
+  if (sheet) {
+    const lines = sheet.rows.slice(1).filter((r) => r.cells[1]!.text !== 'Grand Total' && !r.cells[1]!.runs.some((x) => x.bold));
+    for (const c of [2, 3, 4, 5, 6, 7]) hold(`C-28 ${text(sheet, 0, c).replace(/\n/g, ' ')}`, col(lines, c), sheet.rows.at(-1)!.cells[c]!.text);
+  }
+  // The stocks and issuers of C-29 print their largest lines only, as its footnote says: no total to hold.
+  for (const name of ['mcap', 'sectors', 'ratings', 'dsectors']) for (const c of [1, 2]) {
+    const t = wholeTable(d, 'C-29', new RegExp(`rb-impact-${name} `));
+    if (t) hold(`C-29 ${name} ${text(t, 0, c)}`, col(t.rows.slice(1), c), '100.00');
+  }
+  for (const [i, s] of d.inv.slides.entries()) for (const c of s.charts) if (/pie|doughnut/i.test(c.type ?? '')) hold(`${d.ofSlide[i]} ${c.name}`, c.values.map((v) => v.toFixed(2)), '100.00');
+  return { checked, wrong };
+}
