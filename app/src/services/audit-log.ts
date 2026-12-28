@@ -59,8 +59,8 @@ export function auditNotRunAcknowledged(now: Clock, rec: { ruleIds: readonly str
 
 /**
  * CR-0056: the valuation date behind the figures computed from the base file's purchase rows, where the file states none. It speaks of the
- * holdings on several rows that state different returns; each is in exactly one count: its XIRR computed with the date inferred from the
- * rows (`toInferred`), computed to the as-on date (`toAsOn`), or its rows listed one by one (`listed`). Null when there is none.
+ * holdings on several rows that state different returns or benchmark returns; each is in exactly one count: given one figure with the date
+ * inferred from the rows (`toInferred`) or the as-on date (`toAsOn`), or its rows listed one by one (`listed`). Null when there is none.
  */
 export function auditRowsDate(now: Clock, e: { implied: number | 'several' | null; computed: number; listed: number; sourceId: string }): Omit<AuditEntry, 'id'> | null {
   const holdings = e.computed + e.listed;
@@ -70,11 +70,11 @@ export function auditRowsDate(now: Clock, e: { implied: number | 'several' | nul
   const date = inferred ? `The valuation date ${formatDay(e.implied as number)} was inferred from the base file's purchase rows.`
     : `The valuation date could not be inferred from the base file's purchase rows${e.implied === 'several' ? ', which imply more than one' : ''}.`;
   const what = [
-    e.computed > 0 ? `${was(e.computed)} given one XIRR, computed to ${inferred ? 'that date' : 'the as-on date'}` : '', e.listed > 0 ? `${was(e.listed)} listed row by row` : '',
+    e.computed > 0 ? `${was(e.computed)} given one figure, computed to ${inferred ? 'that date' : 'the as-on date'} where the rows differ` : '', e.listed > 0 ? `${was(e.listed)} listed row by row` : '',
   ].filter((x) => x !== '').join(' and ');
   return {
     at: now(), kind: 'validation-decision',
-    summary: `${date} Of ${holdings} ${holdings === 1 ? 'holding' : 'holdings'} on several rows with different returns, ${what}. An IRR file's transactions come first where a holding has them.`,
+    summary: `${date} Of ${holdings} ${holdings === 1 ? 'holding' : 'holdings'} on several rows with different returns or benchmark returns, ${what}. An IRR file's transactions come first where a holding has them.`,
     detail: { decision: 'rows-valuation-date', impliedDay: e.implied, holdings, toInferred: inferred ? e.computed : 0, toAsOn: inferred ? 0 : e.computed, listed: e.listed },
     sourceId: e.sourceId,
   };

@@ -62,20 +62,30 @@ describe('CR-0056: the Audit Log on the valuation date of the purchase rows', ()
 
   test('inferred and used', () => {
     const [e] = entries(three);
-    assert.equal(e!.summary, `${DATE} Of 1 holding on several rows with different returns, 1 was given one XIRR, computed to that date.${FIRST}`);
+    assert.equal(e!.summary, `${DATE} Of 1 holding on several rows with different returns or benchmark returns, 1 was given one figure, computed to that date where the rows differ.${FIRST}`);
     assert.deepEqual(e!.detail, { decision: 'rows-valuation-date', impliedDay: ymdToDay(2026, 11, 30), holdings: 1, toInferred: 1, toAsOn: 0, listed: 0 });
   });
   test('inferred, one holding computed with it and one refused by the guard: both are counted', () => {
     const plan = B.scheme('A', 'Sample Fund Six', B.LOTS.sip);
-    assert.deepEqual(said([...plan, ...refused]), [`${DATE} Of 2 holdings on several rows with different returns, 1 was given one XIRR, computed to that date and 1 was listed row by row.${FIRST}`]);
+    assert.deepEqual(said([...plan, ...refused]), [`${DATE} Of 2 holdings on several rows with different returns or benchmark returns, 1 was given one figure, computed to that date where the rows differ and 1 was listed row by row.${FIRST}`]);
   });
   test('inferred, and every such holding refused by the guard: they are counted all the same', () => {
     const many = Array.from({ length: 4 }, (_x, k) => single.map((r: Any) => ({ ...r, name: `${r.name} ${k}` }))).flat();
-    assert.deepEqual(said([...many, ...refused]), [`${DATE} Of 1 holding on several rows with different returns, 1 was listed row by row.${FIRST}`]);
+    assert.deepEqual(said([...many, ...refused]), [`${DATE} Of 1 holding on several rows with different returns or benchmark returns, 1 was listed row by row.${FIRST}`]);
   });
   test('not inferred, and a holding on several rows depends on it: what happened to it', () => {
-    assert.deepEqual(said(two), [`${NONE}. Of 1 holding on several rows with different returns, 1 was given one XIRR, computed to the as-on date.${FIRST}`]);
-    assert.deepEqual(said(three.map((r: Any, i: number) => (i === 0 ? off(r, 60) : r))), [`${NONE}, which imply more than one. Of 1 holding on several rows with different returns, 1 was listed row by row.${FIRST}`]);
+    assert.deepEqual(said(two), [`${NONE}. Of 1 holding on several rows with different returns or benchmark returns, 1 was given one figure, computed to the as-on date where the rows differ.${FIRST}`]);
+    assert.deepEqual(said(three.map((r: Any, i: number) => (i === 0 ? off(r, 60) : r))), [`${NONE}, which imply more than one. Of 1 holding on several rows with different returns or benchmark returns, 1 was listed row by row.${FIRST}`]);
+  });
+  test('the same XIRR on every row and different, or partly blank, benchmark XIRRs: counted, and the XIRR stays the file\'s own', () => {
+    const same = [[1460, 10], [1095, 9], [730, 8]].map(([days, b]) => ({ client: 'A', name: 'Sample Fund Seven', days, inv: 1e6, mv: B.grow(1e6, 12, days), x: 12, b }));
+    const line = `${DATE} Of 1 holding on several rows with different returns or benchmark returns, 1 was given one figure, computed to that date where the rows differ.${FIRST}`;
+    assert.deepEqual(said(same), [line]);
+    assert.deepEqual(said(same.map((r, i) => (i === 1 ? { ...r, b: null } : r))), [line]);
+  });
+  test('a holding wholly under one year, given its absolute return: counted as one figure', () => {
+    const rows = [...B.absolute(B.scheme('A', 'Sample Fund Six', B.LOTS.sip)), ...B.young('A', 'Sample Fund Eight', [[200, 1e5, 6, 7], [90, 3e5, 2, 1]])];
+    assert.deepEqual(said(rows), [`${DATE} Of 2 holdings on several rows with different returns or benchmark returns, 2 were given one figure, computed to that date where the rows differ.${FIRST}`]);
   });
   test('inferred, but no holding is on several rows: no entry', () => assert.deepEqual(entries(single), []));
   test('one row for each holding and no one date: no entry', () => assert.deepEqual(entries([off(single[0], 60), ...single.slice(1)]), []));
