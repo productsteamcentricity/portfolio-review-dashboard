@@ -28,8 +28,9 @@ const r2 = (v: number | null | undefined): number | null => (v === null || v ===
 function fileRows(bytes: Uint8Array): string[] {
   const aoa: Any[][] = host.XLSX.utils.sheet_to_json(host.XLSX.read(bytes, { type: 'array' }).Sheets['Base File'], { header: 1, raw: true });
   const at = (re: RegExp): number => aoa[0]!.findIndex((h) => re.test(String(h)));
-  const c = [at(/^client/i), at(/^instrument/i), at(/market value \(cr/i), at(/^xirr/i), at(/^bmxirr/i)];
-  return aoa.slice(1).filter((r) => r[c[1]!]).map((r) => [r[c[0]!], r[c[1]!], r2(r[c[2]!]), r2(r[c[3]!]), r2(r[c[4]!])].join('|')).sort();
+  const unit = [1, 100, 1e7][[/market value \(cr/i, /market value \(l/i, /market value \(₹/i].findIndex((re) => at(re) >= 0)]!;
+  const c = [at(/^client/i), at(/^instrument/i), at(/market value \((cr|l|₹)/i), at(/^xirr/i), at(/^bmxirr/i)];
+  return aoa.slice(1).filter((r) => r[c[1]!]).map((r) => [r[c[0]!], r[c[1]!], r2(r[c[2]!] / unit), r2(r[c[3]!]), r2(r[c[4]!])].join('|')).sort();
 }
 const liveRows = (m: Any): string[] => (m.clients as Any[]).flatMap((c) => (c.rows as Any[]).filter((r) => r.level === 'item')
   .map((r) => [c.name, r.label, r2(r.cmv), r2(r.xirr), r2(r.bmxirr)].join('|'))).sort();

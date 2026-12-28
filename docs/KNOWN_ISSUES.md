@@ -109,6 +109,8 @@ base-file XIRR for matched holdings, so it masks the problem. **Check every new 
 cell and read the formula bar. Fix direction: a per-column magnitude test (treat as fractions when the
 column's max |value| ≤ 1.5), as `parseSOA` already does for Holding(%). Allocation (%) is read as a fraction
 and only used in the Excel export.
+**Fixed in part in the branch** (W-282, [CR-0056](change-requests/CR-0056-base-file-irr.md), in review): a cell whose number format is a percent
+(0.125 shown as 12.5%) is read as 12.5 on the current dashboard, as on the new one. Plain fractions without the format stay open.
 
 ### KI-006 — Missing XIRR counted as 0% in client-sheet totals — **FIXED**
 **Reported (code review)**; reproduced at runtime by the 19 Oct audit. Asset / product / grand-total rows

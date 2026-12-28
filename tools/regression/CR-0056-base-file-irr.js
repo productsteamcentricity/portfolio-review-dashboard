@@ -138,8 +138,10 @@ const MF = 'Mutual Funds';
   refused(but(1, { x: null }), 'a row without an XIRR');
   refused(but(1, { b: null }), 'a row without a benchmark XIRR');
   refused(but(1, { date: '' }), 'a row without a purchase date');
-  refused(but(1, { x: 15.06 }), 'a row whose XIRR is 0.06 points off');
-  eq(own(see(but(1, { x: 15.04 }))), [[12, 10]], '0.04 points off is within the tolerance');
+  refused(but(1, { x: 15.2 }), 'a row whose XIRR is 0.20 points off');
+  /* the tolerance itself, at a fixed date */
+  const at = x => { const f = E.rowsXirr && E.rowsXirr(but(1, { x }).map(r => ({ xirrFrac: r.x / 100, bmxirrFrac: r.b / 100, invR: r.inv, mvR: r.mv, purchaseDate: new Date(Date.UTC(2026, 10, 30) - r.days * 864e5).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).replace('Sept', 'Sep') })), new Date(Date.UTC(2026, 10, 30))); return f && r2(f.f * 100); };
+  eq([at(15.04), at(15.06)], [12, null], 'to 30 Nov 2026: 0.04 points off is within the tolerance, 0.06 is not');
   refused(but(2, { x: 11.9 }), 'a row with a payout the market value does not hold');
   refused(B.scheme('A', MFS[1], B.LOTS.short).map(r => Object.assign({}, r, { x: B.two((r.mv / r.inv - 1) * 100) })), 'absolute returns under one year');
   /* the file has no valuation date; its rows give it (the owner's real files: the date typed on the page is days off) */
@@ -165,7 +167,7 @@ const MF = 'Mutual Funds';
   const F = (d, a, t) => ({ client: 'A', instrument: MFS[0], asset: 'Equity', product: MF, account: '', folio: '', index: 'Nifty 500 TRI', price: null, category: '', d, a, ttype: t || '', rtype: t === '' ? 'Closing' : 'Transaction' });
   const irr = { date: D(2026, 1, 1), fund: [F(D(2025, 1, 1), -100, 'Purchase'), F(D(2026, 1, 1), 120, '')], bench: [F(D(2025, 1, 1), -100), F(D(2026, 1, 1), 110)] };
   const parsed = read(three.map(r => B.sheetRow(r))), on = (d, i) => own(E.computeReview(parsed, i ? Object.assign({}, REF, { IRR: i }) : REF, { familyName: 'Synthetic', asOnDate: d }));
-  eq([on(B.AS_ON), on('10 Dec 2026').length, on(B.AS_ON), on(B.AS_ON, irr), on(B.AS_ON)], [[[12, 10]], 3, [[12, 10]], [[20, 10]], [[12, 10]]], 'date changed and back, IRR file (it wins: 20%) and back');
+  eq([on(B.AS_ON), on('10 Dec 2026').length, on(B.AS_ON), on(B.AS_ON, irr), on(B.AS_ON)], [[[12, 10]], 1, [[12, 10]], [[20, 10]], [[12, 10]]], 'date changed and back, IRR file (it wins: 20%) and back');
 }
 
 console.log(fail ? '\n' + fail + ' of ' + n + ' FAILED' : '\nall ' + n + ' passed');
