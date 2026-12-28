@@ -42,16 +42,6 @@ const EXPECTED_GAPS: readonly Gap[] = [
   ['issuer C-48 sovereign', 'CR-0046', 1, 'the sovereign is "not read against the limit"'],
   ['issuer C-48 units', 'CR-0046', 1, 'REITs and InvITs stand among the lines that are not issuers'],
   // the lower part of the page is blank: the share of the content area under the last line of text, measured (deck-acceptance-checks.ts, textEnd)
-  ['look C-05 blank', 'CR-0049', 8, '48%, every deck: the frame of the disclaimer ends there'],
-  ['look C-07 blank', 'CR-0049', 8, '44% small, 37% family, 33% large and the deck with a plan'],
-  ['look C-13 blank', 'CR-0049', 4, '46% and 47%, the two pages of the deck with a plan'],
-  ['look C-17 blank', 'CR-0049', 2, '38%, the small book\'s two funds'],
-  ['look C-18 blank', 'CR-0049', 2, '33%, the small book\'s two categories'],
-  ['look C-19 blank', 'CR-0049', 2, '44%, the small book\'s two funds'],
-  ['look C-20 blank', 'CR-0049', 1, '31%, the small book, ticked'],
-  ['look C-22 blank', 'CR-0049', 2, '42%, the last page of the deck with a plan'],
-  ['look C-40 blank', 'CR-0049', 1, '48%, the first page of the AI Analyst\'s plan'],
-  ['look C-45 blank', 'CR-0049', 2, '38%, the deck with a plan'],
   ['look C-47 blank', 'CR-0049', 2, '48% the last page of the family book, 34% small; the rebuild of that slide may close it first'],
 ];
 

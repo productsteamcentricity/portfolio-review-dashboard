@@ -14,13 +14,12 @@ import { sectionLabel } from '../blocks.ts';
 import type { Measure } from '../measure.ts';
 import { inchBox } from '../units.ts';
 import { xmlSafe } from '../postprocess.ts';
+import { FIT, fitBlocks } from '../fit.ts';
 import { FLOW_LAYOUT, MAX_NOTE_BOX, placeLevel } from './C-15-analytics-equity.ts';
-import { C13_TITLE, observationLead } from './C-13-observations-narrative.ts';
+import { C13_FIT, C13_TITLE, observationLead } from './C-13-observations-narrative.ts';
 
-/** The glance boxes' declared sizes: the sentences at body, a box per heading. */
-export const C13_GLANCE_SIZES = {
-  dense: false, roles: { 'C-13 glance 1 sentences': 'body', 'C-13 glance 2 sentences': 'body', 'C-13 glance 3 sentences': 'body' },
-} as const satisfies SizeDeclaration;
+/** The glance boxes are sized to the page (CR-0049), as the narrative's: no fixed size is declared. */
+export const C13_GLANCE_SIZES = { dense: false, roles: {} } as const satisfies SizeDeclaration;
 
 export type GlanceSlides = { pages: number; printed: Record<GlanceHeading, string[]> };
 
@@ -33,7 +32,7 @@ export function renderGlance(pptx: PptxPresentation, vm: GlanceVM, opts: { logo:
   const L = FLOW_LAYOUT;
   const size = typeSize('body');
   const x = L.columns[0].x, w = (L.columns[1].x + L.columns[1].w) - L.columns[0].x;
-  const hOf = (t: string): number => opts.measure.lines(t, size, false, w - 16) * 10.8 + 3;
+  const hOf = (t: string, z: number = size): number => opts.measure.lines(t, z, false, w - 16) * z * FIT.leading + 3;
   const protectedS = [...observationLead(opts.scopeLabel, opts.asOnText), ...(vm.familyOnly !== null ? [xmlSafe(vm.familyOnly)] : [])];
   // W-74b: the upload line when a sentence reads the look-through and the scope holds an uploaded statement
   const levels = uploadLevels(vm.readsLookthrough && opts.upload ? observationUploadDetails({ items: opts.upload.items, readsLookthrough: () => true }, ['GLANCE']) : []);
@@ -72,10 +71,13 @@ export function renderGlance(pptx: PptxPresentation, vm: GlanceVM, opts: { logo:
         color: colour('textFootnote'), align: 'left', valign: 'bottom', margin: NO_MARGIN, objectName: 'C-13 notes',
       });
     }
+    // Paged at the body size; then the page's own text grows to the room it has (CR-0049).
+    const fit = fitBlocks({ x, y: L.top, w, h: bottomY - L.top }, (z) => ps.map((pc) => (z === size ? pc.h : L.labelH + pc.texts.reduce((a, t) => a + hOf(t, z), 0) + 8)), { max: C13_FIT.max, min: size }, { min: L.gap, max: C13_FIT.gapMax });
     ps.forEach((pc, k) => {
-      sectionLabel(slide, x, pc.y, w - 13, { text: pc.label, name: `C-13 glance ${k + 1} label` });
+      const at = fit.boxes[k]!;
+      sectionLabel(slide, x, at.y, w - 13, { text: pc.label, name: `C-13 glance ${k + 1} label`, size: fit.size + C13_FIT.heading });
       slide.addText(pc.texts.map((t, j) => ({ text: t, options: j < pc.texts.length - 1 ? { breakLine: true } : {} })), {
-        ...inchBox({ x, y: pc.y + L.labelH, w, h: pc.h - L.labelH }), fontFace: FONT, fontSize: size, color: colour('textBody'),
+        ...inchBox({ x, y: at.y + L.labelH, w, h: at.h - L.labelH }), fontFace: FONT, fontSize: fit.size, color: colour('textBody'),
         fill: { color: colour('sand') }, align: 'left', valign: 'top', margin: [8, 8, 4, 4], objectName: `C-13 glance ${k + 1} sentences`,
       });
     });

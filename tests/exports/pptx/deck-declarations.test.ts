@@ -6,7 +6,7 @@
 //     deck of any kind, and a hostile title or cover text never reaches it; a part of another shape is left as it is;
 //   - the divider and closing titles at dividerTitle (40 pt), the sizes
 //     the components drew as constants before;
-//   - C-13's bullets of each driver (risk, return, both) at the declared body size (9 pt); the AC-20 decks draw only risk.
+//   - C-13's bullets of each driver (risk, return, both), sized to the page since CR-0049; the AC-20 decks draw only risk.
 // Synthetic names only.
 
 import { describe, test } from 'node:test';
@@ -15,7 +15,7 @@ import { appFontsUsed, postprocessDeck } from '../../../app/src/exports/pptx/pos
 import { chromeSlide, FONT, typeSize } from '../../../app/src/exports/pptx/chrome.ts';
 import { buildDeckManifest, type DeckFacts } from '../../../app/src/exports/pptx/deck-manifest.ts';
 import { buildDeckFromIds, type ContentRenderer } from '../../../app/src/exports/pptx/frame-build.ts';
-import { C13_SIZES, renderC13 } from '../../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
+import { C13_FIT, renderC13 } from '../../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
 import { faultLines, packageFaults, readPackage } from '../../helpers/pptx-package.ts';
@@ -94,22 +94,25 @@ describe('W-109a docProps/app.xml: Cambria as the one font used', () => {
   });
 });
 
-describe('W-109a C-13 declared sizes: the bullets of every driver', () => {
-  test('risk, return and both bullets at the declared body size (9 pt); every declared role is drawn', async () => {
+describe('W-109a C-13 sizes: the bullets of every driver', () => {
+  test('risk, return and both bullets at one size on a page, from the body size (9 pt) to C13_FIT.max, their headings larger by C13_FIT.heading (CR-0049; before it, D9: always 9 pt)', async () => {
     const vm = vmOf(composition([{ ruleId: 'CON-01' }, { ruleId: 'PERF-06', driver: 'return' }, { ruleId: 'REB-01', driver: 'both' }]));
     const { inv } = await deckOf((pptx) => renderC13(pptx, vm, { logo: null, measure: cambria, previewMarker: MARKER, scopeLabel: 'Family', asOnText: '30 Sep 2026' }));
     const drawn = new Set<string>();
     for (const s of inv.slides) {
+      const sizes = new Set<number>();
       for (const sh of s.shapes) {
-        const decl = (C13_SIZES.roles as Record<string, 'body'>)[sh.name];
-        if (!decl) continue;
+        if (/^C-13 \w+ heading$/.test(sh.name)) for (const r of sh.runs) sizes.add(r.size! - C13_FIT.heading);
+        if (!/^C-13 \w+ bullets$/.test(sh.name)) continue;
         drawn.add(sh.name);
         const body = sh.runs.filter((r) => !(r.italic && r.colour === '6B6B6B'));
         assert.ok(body.length > 0, sh.name);
-        for (const r of body) assert.equal(r.size, typeSize(decl), `${sh.name}: ${r.text}`);
+        for (const r of body) sizes.add(r.size!);
       }
+      assert.equal(sizes.size, 1, [...sizes].join(', '));
+      const [size] = [...sizes];
+      assert.ok(size! >= typeSize('body') && size! <= C13_FIT.max, `${size} pt`);
     }
-    assert.deepEqual([...drawn].sort(), Object.keys(C13_SIZES.roles).sort());
-    assert.equal(C13_SIZES.dense, false);
+    assert.deepEqual([...drawn].sort(), ['C-13 both bullets', 'C-13 return bullets', 'C-13 risk bullets']);
   });
 });

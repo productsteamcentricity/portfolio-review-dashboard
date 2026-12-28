@@ -37,6 +37,7 @@ import type { PptxPresentation, PptxTextRun } from '../pptxgen-types.ts';
 import { chromeSlide, CHROME, colour, FONT, NO_MARGIN, typeSize, type Logo, type SizeDeclaration } from '../chrome.ts';
 import { sectionLabel } from '../blocks.ts';
 import type { Measure } from '../measure.ts';
+import { FIT, fitBlocks } from '../fit.ts';
 import { inchBox } from '../units.ts';
 import { lintText } from '../text-lint.ts';
 import { xmlSafe } from '../postprocess.ts';
@@ -285,17 +286,16 @@ export const C13_ID = 'C-13';
 export const C13_TITLE = 'Observations';
 /** Bullets a slide at most (rule bank §4 item 5: 6 to 8 a slide; the ticket's 8). */
 export const C13_PER_SLIDE = 8;
-export const C13_LAYOUT = { x: 13, w: 934, bulletIndent: 10, lineHeight: 10.8, dqLineHeight: 9.6, bulletGap: 3, groupGap: 10, textBoxBudget: 10 } as const;
+export const C13_LAYOUT = { x: 13, w: 934, bulletIndent: 10, dqLineHeight: 9.6, bulletGap: 3, groupGap: 10, textBoxBudget: 10 } as const;
+/** CR-0049: the pages are made at body (9 pt); then the text of each page grows to at most this size and the room left stands between
+ * its headings, up to `gapMax` points, so that a page uses its height. A heading is `heading` points larger than the text under it. */
+export const C13_FIT = { max: 12, gapMax: 40, heading: 2 } as const;
 /**
- * The sizes built, declared (decision D9, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can
- * overturn it; no visual change): the bullets of each driver at body (9 pt). C13_LAYOUT.textBoxBudget (decision D87 (1), the
- * same delegation; W-115a2): what the component can draw: 3 chrome boxes (title, footnote, preview marker) + 3 drivers (risk,
- * return, both) x (heading + bullets) + 1 notes box = 10 (was 5, the family's old largest count under D10).
+ * The sizes built (decision D9): since CR-0049 the bullets are sized to the page, 9 to 12 pt, so no fixed size is declared.
+ * C13_LAYOUT.textBoxBudget (decision D87 (1), the Moderator's under the owner's delegation of 10 Dec 2026; W-115a2): what the
+ * component can draw: 3 chrome boxes (title, footnote, preview marker) + 3 drivers (risk, return, both) x (heading + bullets) + 1 notes box = 10.
  */
-export const C13_SIZES = {
-  dense: false,
-  roles: { 'C-13 risk bullets': 'body', 'C-13 return bullets': 'body', 'C-13 both bullets': 'body' },
-} as const satisfies SizeDeclaration;
+export const C13_SIZES = { dense: false, roles: {} } as const satisfies SizeDeclaration;
 const BULLET = String.fromCharCode(0x2022);
 
 /** `first`: the entry prints with its bullet and data-quality line (a whole finding, or the first piece of a long one);
@@ -430,9 +430,9 @@ function planC13(source: ObservationsVM, opts: C13Options) {
   const dqSize = typeSize('footnote');
   // W-66b B2: each bullet carries its card's data quality and status notes under it, as section 3 prints them.
   // W-119a: a later piece of a long finding prints without the bullet mark and without the data-quality line (measured as printed).
-  const bulletH = (e: Entry): number => (e.first
-    ? measure.lines(`${BULLET} ${e.text}`, size, false, textW) * L.lineHeight + (e.quality === '' ? 0 : measure.lines(e.quality, dqSize, false, textW) * L.dqLineHeight)
-    : measure.lines(e.text, size, false, textW) * L.lineHeight) + L.bulletGap;
+  const bulletH = (e: Entry, z: number = size): number => (e.first
+    ? measure.lines(`${BULLET} ${e.text}`, z, false, textW) * z * FIT.leading + (e.quality === '' ? 0 : measure.lines(e.quality, dqSize, false, textW) * L.dqLineHeight)
+    : measure.lines(e.text, z, false, textW) * z * FIT.leading) + L.bulletGap;
   const heightOf = (es: readonly Entry[]): number => es.reduce((y, e, i) => y + (i === 0 ? FLOW_LAYOUT.labelH : e.driver !== es[i - 1]!.driver ? L.groupGap + FLOW_LAYOUT.labelH : 0) + bulletH(e), 0);
   const fitsPage = (es: readonly Entry[]): boolean => top + heightOf(es) <= FLOW_LAYOUT.bottom - reserveOf(es) + 1e-9;
 
@@ -579,14 +579,12 @@ function drawC13(pptx: PptxPresentation, pages: readonly Entry[][], leftOut: C13
       const last = segments[segments.length - 1];
       if (last && last.driver === e.driver) last.items.push(e); else segments.push({ driver: e.driver, heading: e.heading, items: [e] });
     }
-    let yy = top;
+    const fit = fitBlocks({ x: L.x, y: top, w: L.w, h: FLOW_LAYOUT.bottom - reserve - top }, (z) => segments.map((s) => FLOW_LAYOUT.labelH + s.items.reduce((a, e) => a + bulletH(e, z), 0)), { max: C13_FIT.max, min: size }, { min: L.groupGap, max: C13_FIT.gapMax });
     segments.forEach((s, k) => {
-      if (k > 0) yy += L.groupGap;
+      const at = fit.boxes[k]!;
       const continued = seenHeading.has(s.driver);
       seenHeading.add(s.driver);
-      sectionLabel(slide, L.x, yy, L.w - 13, { text: continued ? `${s.heading} (continued)` : s.heading, name: `${C13_ID} ${s.driver} heading` });
-      yy += FLOW_LAYOUT.labelH;
-      const h = s.items.reduce((a, e) => a + bulletH(e), 0);
+      sectionLabel(slide, L.x, at.y, L.w - 13, { text: continued ? `${s.heading} (continued)` : s.heading, name: `${C13_ID} ${s.driver} heading`, size: fit.size + C13_FIT.heading });
       const runs: PptxTextRun[] = s.items.flatMap((e, i): PptxTextRun[] => (e.first ? (e.quality === ''
         ? [{ text: `${BULLET} ${e.text}`, options: { ...(i < s.items.length - 1 ? { breakLine: true } : {}) } }]
         : [
@@ -597,10 +595,9 @@ function drawC13(pptx: PptxPresentation, pages: readonly Entry[][], leftOut: C13
         { text: e.text, options: { ...(i < s.items.length - 1 ? { breakLine: true } : {}) } },
       ]));
       slide.addText(runs, {
-        ...inchBox({ x: L.x, y: yy, w: L.w, h }), fontFace: FONT, fontSize: size, color: colour('textBody'),
+        ...inchBox({ x: L.x, y: at.y + FLOW_LAYOUT.labelH, w: L.w, h: at.h - FLOW_LAYOUT.labelH }), fontFace: FONT, fontSize: fit.size, color: colour('textBody'),
         align: 'left', valign: 'top', margin: [L.bulletIndent, 0, 0, 0], objectName: `${C13_ID} ${s.driver} bullets`,
       });
-      yy += h;
     });
     printed.push(es.map((e) => e.card.key));
   });

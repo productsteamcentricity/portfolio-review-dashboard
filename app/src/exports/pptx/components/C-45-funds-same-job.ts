@@ -50,7 +50,7 @@ export function c45MatrixLine(matrix: OverlapVM, page: CioPage2VM, measure: Meas
   return `The Overlap Matrix slide shows the overlap of these equity funds${on < here ? ' that have a holdings list' : ''}${out ? `; p${out}` : '.'}`;
 }
 /** Title, footnote, preview marker and the insight line. */
-export const C45_LAYOUT = { gap: 7.2, textBoxBudget: 4, /** Category, number of funds, fund names, value, share. */ shares: [2, 1.4, 5.8, 1.5, 1.7] } as const;
+export const C45_LAYOUT = { gap: 7.2, /** CR-0049: the rows of a few categories grow to this height, so that the table uses the page. */ rowMax: 64, textBoxBudget: 4, /** Category, number of funds, fund names, value, share. */ shares: [2, 1.4, 5.8, 1.5, 1.7] } as const;
 export const C45_SIZES = { dense: false, roles: {} } as const satisfies SizeDeclaration;
 
 export type C45Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; scopeLabel: string; asOnText: string | null; /** c45MatrixLine: what the deck's Overlap Matrix slide shows of these funds. */ matrixLine?: string | null };
@@ -107,7 +107,7 @@ export function renderC45(pptx: PptxPresentation, source: CioPage2VM, opts: C45O
   const header = ['Category', 'Number of Funds', 'Fund Names', headText(`Value (${deckUnitName('crore')})`), 'Share of Equity Funds'];
   const texts = (r: C45Row, most: number): string[] => [deckText(r.category), String(r.count), c45Names(r.names, most), r.value, r.share];
   const tableOf = (most: number) => fitTable<C45Row>({
-    joined: true, box: area, header, rows, wrap: [2, 0], dense: true, onePage: true, shares: C45_LAYOUT.shares, measure,
+    joined: true, box: area, header, rows, wrap: [2, 0], dense: true, onePage: true, shares: C45_LAYOUT.shares, rowMax: C45_LAYOUT.rowMax, measure,
     cells: (r) => ({ texts: texts(r, most), bold: r.count >= 2 }), kinds: { isTotal: () => false, isGroupHeader: () => false },
   });
   // One category can hold more names than a slide has room for (a book of 150 funds): it then names as many as fit.

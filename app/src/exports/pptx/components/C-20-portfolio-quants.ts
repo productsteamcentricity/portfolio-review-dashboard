@@ -30,6 +30,8 @@ export const C20_NAMES = { table: n('table'), kpis: n('kpis') } as const;
 export const C20_LAYOUT = {
   /** Category, funds, share of book, then each return. */
   shares: [3.2, 1, 1.5, 1, 1, 1],
+  /** CR-0049: the rows of a few categories grow to this height, so that the table uses the page. */
+  rowMax: 64,
   /** Title, footnote, preview marker. */
   textBoxBudget: 3,
 } as const;
@@ -49,7 +51,7 @@ export function renderC20(pptx: PptxPresentation, source: QuantsVM, opts: C20Opt
   const texts = (r: QuantsTableRow): string[] => [deckText(r.name), ...r.cells.map((d: CellDisplay) => figureText(d))];
   const header = vm.cols.map(deckText);
   const table = fitTable<QuantsTableRow>({
-    joined: true, box: CONTENT_AREA, header, rows: vm.rows, wrap: [0], shares: C20_LAYOUT.shares, dense: true, measure,
+    joined: true, box: CONTENT_AREA, header, rows: vm.rows, wrap: [0], shares: C20_LAYOUT.shares, rowMax: C20_LAYOUT.rowMax, dense: true, measure,
     cells: (r) => ({ texts: texts(r), bold: r.kind === 'total' }),
     kinds: { isTotal: (r) => r.kind === 'total', isGroupHeader: () => false, totalOnce: true }, reserve: underStrip(vm.rows),
   });

@@ -110,7 +110,7 @@ import { C08_LAYOUT } from '../../app/src/exports/pptx/components/C-08-allocatio
 import type { SizeDeclaration, TextBoxBudget } from '../../app/src/exports/pptx/chrome.ts';
 import { C11_LAYOUT } from '../../app/src/exports/pptx/components/C-11-amc-allocation.ts';
 import { C09_SIZES, C10_SIZES, ENTITY_LAYOUT } from '../../app/src/exports/pptx/components/C-09-client-allocation.ts';
-import { C13_LAYOUT, C13_SIZES, renderC13 } from '../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
+import { C13_FIT, C13_LAYOUT, C13_SIZES, renderC13 } from '../../app/src/exports/pptx/components/C-13-observations-narrative.ts';
 import closingPicture from '../../app/src/config/closing-picture.json' with { type: 'json' };
 import { C01_LAYOUT } from '../../app/src/exports/pptx/components/C-01-cover.ts';
 import { C06_LAYOUT } from '../../app/src/exports/pptx/components/C-06-closing.ts';
@@ -236,6 +236,7 @@ const FITTED = new Set(['C-08', 'C-09', 'C-10', 'C-12', 'C-15', 'C-16', 'C-17', 
 const FIT_SIZES = sizesDown(FIT.table.max, FIT.table.denseMin);
 /** CR-0038: the text of a native chart, sized to its box (fit.ts), or the chart label's own size. */
 const COMMENTARY_SIZES = sizesDown(C44_MAX_PT, FIT.text.min);
+const C13_SIZES_BUILT = sizesDown(C13_FIT.max, T.body!);
 const CHART_SIZES = [...sizesDown(FIT.chart.max, FIT.chart.min), T.chartLabel!];
 /** The size a run's role asks (a number, or the sizes allowed), from the shape's name (§2.2, §3); null: no role known. */
 function roleSize(comp: string, name: string, kind: Shape['kind'], r: RunInfo): { role: string; sizes: number[] } | null {
@@ -254,11 +255,13 @@ function roleSize(comp: string, name: string, kind: Shape['kind'], r: RunInfo): 
   if (n === 'C-07 attention N') return r.bold ? { role: 'attention diagnosis (§3, no token)', sizes: [DOC_ONLY.attentionDiagnosis!] } : { role: 'attention evidence (§3, no token)', sizes: [DOC_ONLY.attentionEvidence!] };
   if (/ insight$/.test(n)) return { role: 'insight (insightLabel, insightText)', sizes: [T.insightLabel!, T.insightText!] };
   if (n === 'C-17 legend') return { role: 'legend of the matrix (insightText)', sizes: [T.insightText!] };
+  // CR-0049: C-13's text and headings are sized to the page (C13_FIT).
+  if (comp === 'C-13' && / (?:label|heading)$/.test(n)) return { role: 'heading over a text sized to the page', sizes: C13_SIZES_BUILT.map((z) => z + C13_FIT.heading) };
   if (/ (label|panel title|section label|heading|panel)$/.test(n)) return { role: 'panelHeading', sizes: [T.panelHeading!] };
   if (n === 'C-01 cover text') return { role: 'cover (coverTitle, coverName, coverDate; CR-0037)', sizes: [T.coverTitle!, T.coverName!, T.coverDate!] };
   if (n === 'C-03 divider title') return { role: 'divider title (dividerTitleLarge, dividerTitle; CR-0037)', sizes: [T.dividerTitleLarge!, T.dividerTitle!] };
   if (n === 'C-06 closing text') return { role: 'closing words (closingText; CR-0037)', sizes: [T.closingText!] };
-  if (comp === 'C-13' && / bullets$/.test(n)) return { role: 'narrative observation body (§2.2 Q-44, no token)', sizes: [10, 10.5, 11] };
+  if (comp === 'C-13' && / (?:bullets|sentences)$/.test(n)) return { role: 'observation text sized to the page (CR-0049)', sizes: C13_SIZES_BUILT };
   if (/ insight (text|insight)$/.test(n)) return r.bold ? { role: 'insight label (insightLabel)', sizes: [T.insightLabel!] } : { role: 'insight sentence (insightText)', sizes: [T.insightText!] }; // W-187
   if (/ (bullets|empty|placeholder|none)$/.test(n)) return { role: 'body', sizes: [T.body!] };
   return null;
@@ -321,7 +324,7 @@ const GAP_OVER_DECLARED_BUDGET: string[] = [];
 const DECLARED_SIZES: Readonly<Record<string, SizeDeclaration>> = { 'C-05': C05_SIZES, 'C-09': C09_SIZES, 'C-10': C10_SIZES, 'C-13': { ...C13_SIZES, roles: { ...C13_SIZES.roles, ...C13_GLANCE_SIZES.roles } }, 'C-14': C14_SIZES, 'C-20': C20_SIZES, 'C-22': C22_SIZES, 'C-25': C25_SIZES, 'C-12': C12_SIZES, 'C-18': C18_SIZES, 'C-19': C19_SIZES, 'C-45': C45_SIZES }; // CR-0020: C-44, C-45 // W-180: C-12; W-175: C-25; C-20b: C-20; W-117a: C-09; W-117c: C-10; W-140 (D110): C-22
 /** Declared roles these decks do not draw (the family has no positive or "both" observation): each is drawn and checked
  * against its declaration in tests/exports/pptx/deck-declarations.test.ts. Any other declared role must be drawn here. */
-const DECLARED_ELSEWHERE: string[] = ['C-09 | C-09 mix chart empty', 'C-10 | C-10 mix chart empty', 'C-13 | C-13 both bullets', 'C-22 | C-22 notes']; // CR-0039: C-22's notes slide is drawn in tests/exports/pptx/c22-notes-in-body.test.ts; W-134: the matched funds fire PERF-06, so 'C-13 return bullets' is drawn here; W-117a: C-09's not-drawn note is drawn and checked in tests/exports/pptx/c09-alloc-client.test.ts; W-117c: C-10's in c10-alloc-advisor.test.ts
+const DECLARED_ELSEWHERE: string[] = ['C-09 | C-09 mix chart empty', 'C-10 | C-10 mix chart empty', 'C-22 | C-22 notes']; // CR-0039: C-22's notes slide is drawn in tests/exports/pptx/c22-notes-in-body.test.ts; W-134: the matched funds fire PERF-06, so 'C-13 return bullets' is drawn here; W-117a: C-09's not-drawn note is drawn and checked in tests/exports/pptx/c09-alloc-client.test.ts; W-117c: C-10's in c10-alloc-advisor.test.ts
 type Layering = ReadonlyArray<{ readonly under: string; readonly over: readonly string[]; readonly contained: boolean }>;
 /** Declared layering by component (§8 item 5). C-08's entries name the chrome too, which every content slide has. */
 const DECLARED_LAYERING: Readonly<Record<string, Layering>> = { 'C-01': C01_LAYOUT.layering, 'C-03': C03_LAYOUT.layering, 'C-06': C06_LAYOUT.layering, 'C-08': C08_LAYOUT.layering };
@@ -771,7 +774,7 @@ describe('AC-20 fonts and sizes', () => {
     assert.deepEqual(sizeFaults([deck], DECLARED_SIZES).off, []);
     const plain = (r: Shape['runs'][number]) => !r.italic && !r.bold;
     for (const c of ['C-07', 'C-44']) assert.deepEqual(sizeFaults([doctor((sh, r) => sh.name === `${c} text` && plain(r), 9)], DECLARED_SIZES).off.map((x) => x.split(' (')[0]), [`${c} | ${c} text`]);
-    assert.deepEqual(sizeFaults([doctor((sh) => sh.name === 'C-13 risk bullets', 10)], DECLARED_SIZES).off.filter((x) => x.startsWith('C-13')), ['C-13 | C-13 risk bullets (declared body) | 10 pt -> 9 pt']);
+    assert.deepEqual(sizeFaults([doctor((sh) => sh.name === 'C-13 risk bullets', 8.5)], DECLARED_SIZES).off.filter((x) => x.startsWith('C-13')).map((x) => x.split(' pt')[0]), ['C-13 | C-13 risk bullets (observation text sized to the page (CR-0049)) | 8.5']);
     const nope = { ...DECLARED_SIZES, 'C-13': { dense: false, roles: { ...C13_SIZES.roles, 'C-13 risk bullets': 'nope' } } } as unknown as Record<string, SizeDeclaration>;
     assert.deepEqual(sizeFaults([deck], nope).badKeys, ['C-13 | C-13 risk bullets | nope']);
     const bad = { ...DECLARED_SIZES, 'C-13': { ...C13_SIZES, dense: false, roles: { ...C13_SIZES.roles, 'C-13 risk bullets': 'dense', 'C-13 ghost N': 'body' } } } as unknown as Record<string, SizeDeclaration>;

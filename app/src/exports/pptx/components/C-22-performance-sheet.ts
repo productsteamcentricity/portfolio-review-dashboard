@@ -45,6 +45,8 @@ export const C22_NAMES = { table: (i: number): string => n(i === 0 ? 'table' : `
 export const C22_LAYOUT = {
   /** Between two tables of a slide. */
   gap: 9,
+  /** CR-0049: the rows of a slide of few holdings grow to this height, so that its tables use the page. */
+  rowMax: 64,
   /** The most tables on a slide. */
   most: 3,
   /** Rows a table's two-line header counts for. */
@@ -139,7 +141,7 @@ function layOut(g: Group, marks: ReadonlySet<string>, measure: Measure): Placed[
   const fit = (b: PerformanceBucketVM, box: Box, keep = 0): FitTable<PerformanceRowVM> => {
     const end = b.rows[b.rows.length - 1];
     return fitTable<PerformanceRowVM>({
-      joined: true, box, header: [g.tables.length > 1 ? b.key : C22_NAME_HEADER, ...b.leadHeads.map(headText), ...b.cols, ...b.tailHeads.map(headText)], rows: b.rows, wrap: [0], dense: true, measure,
+      joined: true, box, header: [g.tables.length > 1 ? b.key : C22_NAME_HEADER, ...b.leadHeads.map(headText), ...b.cols, ...b.tailHeads.map(headText)], rows: b.rows, wrap: [0], rowMax: C22_LAYOUT.rowMax, dense: true, measure,
       shares: [S.name, ...b.leadHeads.map(() => S.lead), ...b.cols.map(() => S.figure), ...b.tailHeads.map(() => S.figure)],
       cells: (r) => ({ texts: [deckText(r.name) + markOf(r, marks), ...rowTexts(r, b)], bold: r.kind === 'group', indent: C22_LAYOUT.indent[r.kind] }),
       // A continuation page repeats its group row above its first fund or benchmark row (review F4).
@@ -150,7 +152,7 @@ function layOut(g: Group, marks: ReadonlySet<string>, measure: Measure): Placed[
   // The tables under the first take their rows' share of the slides' height, so the rows of a slide are about as high.
   const all = g.tables.reduce((a, b) => a + rowsOf(b), 0);
   const pages = Math.max(1, Math.ceil((all * FIT.table.rowMin) / CONTENT_AREA.h));
-  const each = Math.min(FIT.table.rowMax, (CONTENT_AREA.h * pages - rest.length * C22_LAYOUT.gap) / all);
+  const each = Math.min(C22_LAYOUT.rowMax, (CONTENT_AREA.h * pages - rest.length * C22_LAYOUT.gap) / all);
   const roomOf = (b: PerformanceBucketVM): number => rowsOf(b) * each;
   const top = fit(first, CONTENT_AREA, rest.reduce((a, b) => a + roomOf(b) + C22_LAYOUT.gap, 0));
   const slides = top.pages.map((page): Placed[] => [{ b: first, rows: page.rows, table: top, page }]);

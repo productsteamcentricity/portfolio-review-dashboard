@@ -56,12 +56,12 @@ export function sectionLabelGeometry(x: number, y: number, textW: number): { blo
   };
 }
 
-/** A section label: a gold block and 11 pt bold text. */
-export function sectionLabel(slide: PptxSlide, x: number, y: number, textW: number, label: { text: string; name: string }): void {
+/** A section label: a gold block and 11 pt bold text; `size` (CR-0049): the type where the text under it grew with the page. */
+export function sectionLabel(slide: PptxSlide, x: number, y: number, textW: number, label: { text: string; name: string; size?: number }): void {
   const g = sectionLabelGeometry(x, y, textW);
   slide.addShape(SHAPE.rect, { ...inchBox(g.block), fill: { color: colour('gold') }, line: { type: 'none' }, objectName: `${label.name} block` });
   slide.addText(label.text, {
-    ...inchBox(g.text), fontFace: FONT, fontSize: typeSize('panelHeading'), bold: true, color: colour('ink'),
+    ...inchBox(g.text), fontFace: FONT, fontSize: label.size ?? typeSize('panelHeading'), bold: true, color: colour('ink'),
     align: 'left', valign: 'middle', margin: NO_MARGIN, objectName: label.name,
   });
 }
