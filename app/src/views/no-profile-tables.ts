@@ -8,11 +8,11 @@ import { sharePct, sharePctBeside } from '../insights/language/format.ts';
 import { withReasonCodes, type Cell, type EvidenceTable, type TableRow } from '../insights/pages-stage2-tables.ts';
 import { OWN_LIMITS } from './profile-choice.ts';
 
-/** The issuers read against the framework's limit for one issuer, as CIO-F1 judges them (tests/cio-f1.ts); a sovereign is not. */
+/** The issuers read against the framework's limit for one issuer, by the rule of CIO-F1 (tests/cio-f1.ts), government paper among them (CR-0046). */
 function issuers(t: EvidenceTable): EvidenceTable {
   const limit = PART2_DEFAULTS.f1IssuerMinPctOfDebt;
   // the line of the smaller issuers and the total carry no verdict: a verdict stands on a named issuer (the bonds held directly are
-  // on their issuer's row, CR-0040), and a sovereign is not read at all. Neutral words keep the column filled
+  // on their issuer's row, CR-0040). Neutral words keep the column filled
   const read = (r: TableRow): TableRow => {
     const { share, limit: l, status } = r.cells;
     if (r.kind !== undefined) {

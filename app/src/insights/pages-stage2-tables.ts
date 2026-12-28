@@ -13,7 +13,7 @@ import { bps, crBeside, date, fundName, money, ratio, share, sharePct, sharePctB
 import { years2 } from './language/bank/stage2-common.ts';
 import { readingsOf } from './readings.ts';
 import { byValueThenKey, fundCr, isEquityFund, val } from './shared.ts';
-import { aboveIpsMax, ipsRowOf, nonIssuerOf, SOVEREIGN } from './exposure.ts';
+import { aboveIpsMax, ipsRowOf, nonIssuerOf } from './exposure.ts';
 export { nonIssuerOf } from './exposure.ts';
 import { datableBondsOf, maturityYearOf } from './tests/cio-f3.ts';
 import { STAGE2_DEFAULTS } from './defaults.ts';
@@ -345,8 +345,9 @@ export function debtEvidence(f: PortfolioFacts): PageEvidence {
   if (d && d.debt.kind === 'value' && d.debt.v.issuers.length > 0) {
     const row = ipsRowOf(d, 'snIssuer');
     const limit = row ? row.max : d.profile.kind === 'value' ? d.profile.v.singleIssuerDebtPct : null;
-    // W-217: the lines that are no issuer (cash and repo, gold and silver, REIT and InvIT units) are shown apart and never
-    // read against the single-issuer limit; the two tables' totals add up to the look-through's issuer list
+    // W-217: the lines that are no issuer (cash and repo, gold and silver, derivatives, fund units) are shown apart and never
+    // read against the single-issuer limit; the two tables' totals add up to the look-through's issuer list. CR-0046: government
+    // paper, a REIT and an InvIT are issuers, each read against the limit as the IPS single-issuer row reads it
     const all = [...d.debt.v.issuers].sort((a, b) => b.pct - a.pct || (a.label < b.label ? -1 : 1));
     const issuers = all.filter((i) => nonIssuerOf(i.label) === null);
     const others = all.filter((i) => nonIssuerOf(i.label) !== null);
@@ -356,8 +357,8 @@ export function debtEvidence(f: PortfolioFacts): PageEvidence {
     const rest = issuers.slice(10);
     const sum = (xs: typeof all, k: 'cr' | 'pct'): number => xs.reduce((t, x) => t + x[k], 0);
     const iRows: TableRow[] = top.map((i) => ({ cells: {
-      issuer: txt(i.label), value: num(i.cr, money(i.cr, 'Cr')), share: num(i.pct, SOVEREIGN.test(i.label) ? sharePct(i.pct) : sharePctBeside(i.pct, limit)), limit: limit === null ? gapC('no profile chosen') : num(limit, sharePct(limit)), // W-240: beside the limit
-      status: SOVEREIGN.test(i.label) ? txt('sovereign: not read against the limit') : limit === null ? gapC('no limit') : txt(aboveIpsMax(i.pct, limit) ? 'above' : 'within'),
+      issuer: txt(i.label), value: num(i.cr, money(i.cr, 'Cr')), share: num(i.pct, sharePctBeside(i.pct, limit)), limit: limit === null ? gapC('no profile chosen') : num(limit, sharePct(limit)), // W-240: beside the limit
+      status: limit === null ? gapC('no limit') : txt(aboveIpsMax(i.pct, limit) ? 'above' : 'within'),
     } }));
     if (rest.length > 0) iRows.push({ kind: 'line', cells: { issuer: txt(`${rest.length} smaller issuer${rest.length === 1 ? '' : 's'}`), value: num(sum(rest, 'cr'), money(sum(rest, 'cr'), 'Cr')), share: num(sum(rest, 'pct'), sharePct(sum(rest, 'pct'))) } });
     iRows.push({ kind: 'total', cells: { issuer: txt('All issuers'), value: num(sum(issuers, 'cr'), money(sum(issuers, 'cr'), 'Cr')), share: num(sum(issuers, 'pct'), sharePct(sum(issuers, 'pct'))) } });
@@ -373,7 +374,7 @@ export function debtEvidence(f: PortfolioFacts): PageEvidence {
       oRows.push({ kind: 'total', cells: { line: txt('All lines that are not issuers'), value: num(sum(others, 'cr'), money(sum(others, 'cr'), 'Cr')), share: num(sum(others, 'pct'), sharePct(sum(others, 'pct'))) } });
       tables.push({ id: 'debt.nonIssuers', title: 'Lines of the debt look-through that are not issuers, not read against the single-issuer limit', columns: [
         { key: 'line', header: 'Line', unit: 'name', base },
-        { key: 'kind', header: 'What it is', unit: 'text', base: 'the dashboard\'s own rules for cash and repo, money-market placements, gold and silver, derivatives, fund units, REITs and InvITs' },
+        { key: 'kind', header: 'What it is', unit: 'text', base: 'the dashboard\'s own rules for cash and repo, money-market placements, gold and silver, derivatives and fund units' },
         { key: 'value', header: 'Value', unit: 'Rs Cr', base: 'debt exposure' },
         { key: 'share', header: 'Share of debt', unit: '%', base },
       ], rows: oRows });

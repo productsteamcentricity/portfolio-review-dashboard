@@ -150,9 +150,11 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // of the slides CR-0043 lists; the workbooks by the Audit Log line that carries the deck's size and digest. On the four deck books, compared
 // cell by cell with main d95c44eb, no figure changes value or goes; the added ones are 2Y returns. No section 4 (vm) digest moves.
 // CR-0047 (W-271, the deck's follow-ups): re-pinned from the printed values. Compared slide by slide with main 2afa1139 on the 20 deck-scan
-// families: 4 of 449 slides move, by their words alone: "On the return since purchase (XIRR)" on the Review Snapshot of F11,
-// family-a-all-classes and family-a-fifty, and the benchmark named in one sentence of the Observations of F08. No figure changes value.
-const W115A_DECKS = 'bebc0409f4a1c1a7ddab5bbaf38f33c873bc18c41d234b195d46957547518b4b';
+// families: 5 of 449 slides move, by their words alone: "On the return since purchase (XIRR)" on the Review Snapshot of F11,
+// family-a-all-classes and family-a-fifty, and the benchmark and the periods named in the Observations of F08 and F15.
+// No figure changes value.
+// Round 2: one slide moves again, by one word: "No active equity fund ..." on the Observations of F08.
+const W115A_DECKS = '25f9885ac50d9a321b4abaaaaea66996b92dd4800b528c103316a583f4ee05cc';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs

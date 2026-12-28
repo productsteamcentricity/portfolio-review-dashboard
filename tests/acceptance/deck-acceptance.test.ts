@@ -22,24 +22,11 @@ import { planned } from '../helpers/rebalancing-plan.ts';
 import { tickEverySlide } from '../helpers/every-slide.ts';
 import { AREA, ARTWORK, component, content, deckFacts, disagreements, fund, layoutFindings, pagesOf, printed, saysOtherHouses, sovereignApart, totalFindings, unitsApart, wholeTable, type Deck } from './deck-acceptance-checks.ts';
 
-/** The change request that closes a gap: the deck follow-ups (CR-0047) or the debt follow-ups (CR-0046). */
-type Closes = 'CR-0047' | 'CR-0046';
-/** The layout piece: no half-empty text pages. */
-type Layout = 'CR-0049';
-type Gap = readonly [what: string, closes: Closes | Layout, places: number, why: string];
+/** The change request that closes a gap: the layout piece, no half-empty text pages (CR-0049). */
+type Closes = 'CR-0049';
+type Gap = readonly [what: string, closes: Closes, places: number, why: string];
 
 const EXPECTED_GAPS: readonly Gap[] = [
-  ['look C-40 half', 'CR-0047', 1, 'the page of the funds to be rebalanced, five of them'],
-  ['opens with C-46', 'CR-0047', 4, 'the four additional tables stay out of the opening deck until they are rebuilt'],
-  ['opens with C-47', 'CR-0047', 3, 'the same'],
-  ['opens with C-48', 'CR-0047', 1, 'the same'],
-  ['opens with C-49', 'CR-0047', 1, 'the same'],
-  ['plan snapshot', 'CR-0047', 2, 'no slide "Review Snapshot (Proposed)" after the snapshot'],
-  ['advice C-44', 'CR-0047', 2, 'new money to other fund houses, on a deck whose plan buys funds of a house named'],
-  ['advice C-11', 'CR-0047', 2, 'the same, in the insight of the fund houses\' slide'],
-  ['advice C-13', 'CR-0047', 2, 'the same, in the line on the fund houses'],
-  ['issuer C-48 sovereign', 'CR-0046', 2, 'the sovereign is "not read against the limit"'],
-  ['issuer C-48 units', 'CR-0046', 2, 'REITs and InvITs stand among the lines that are not issuers'],
   // the lower part of the page is blank: the share of the content area under the last line of text, measured (deck-acceptance-checks.ts, textEnd)
   ['look C-05 blank', 'CR-0049', 8, '48%, every deck: the frame of the disclaimer ends there'],
   ['look C-07 blank', 'CR-0049', 8, '44% small, 37% family, 33% large and the deck with a plan'],

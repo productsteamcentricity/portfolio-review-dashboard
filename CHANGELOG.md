@@ -11,18 +11,35 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **Cost Efficiency** is in ₹ Lakh throughout: values, fees and chart.
 - No calculation or sentence changes. Record: [CR-0048](docs/change-requests/CR-0048-cio-tables-look.md).
 
-### Changed (W-271, CR-0047, new dashboard's deck only; in review)
-- **Portfolio Observations beside a plan:** where the plan shown in the deck does otherwise with a fund, line or house, the sentence states
+### Changed (W-271, CR-0047, new dashboard: the deck, and two corrections of the screen; in review)
+- **Portfolio Observations beside a plan:** where the plan shown in the deck does otherwise with a fund, line, house or company, the sentence states
   the finding and what the plan does, in place of its advice. The lines under the titles of C-11 and C-17 and the earlier observation
-  cards (C-13) follow the same rule.
+  cards (C-13) follow the same rule. Advice on a sector, an asset class or the mix is left out beside a plan that moves it the other way.
 - **A fund's standing names its measure:** its category peers or its benchmark, with the periods; the Review Snapshot's funds furthest behind
   are "on the return since purchase (XIRR)".
-- **New slide "Review Snapshot (Proposed)"** in a With Rebalancing deck with a plan: seven to ten lines, each now and after the plan.
+- **New slide "Review Snapshot (Proposed)"** in a With Rebalancing deck with a plan: seven to eleven lines, each now and after the plan, the last
+  one naming the slide that shows the plan; none for a plan that moves no money.
 - **Portfolio Actions (C-27)** tints a holding of which nothing is left after the plan, as the Performance slides do; C-22 says why a heading
   of index funds alone has no benchmark row.
 - **The AI Analyst's page of the funds to be rebalanced (C-40)** is sized to the page.
 - **Fund Quality and Risk, Cost Efficiency, Debt Portfolio, PMS and AIF (C-46 to C-49)** are off by default; a tick puts one in the deck.
+- **Corrected on the screen, in the workbook and in the deck:** "A and B, worth X together, share more than ... of their holdings" names the two
+  funds whose value it gives; with two groups of close funds it could name two others.
+- **Corrected on the screen (section 6) and on the slide "Overlap Matrix (Proposed)":** the overlap after the plan compares the same funds as the
+  matrix of now, and those the plan buys of the same kind; before, it added portfolio services and alternative funds.
 - No calculation changes. Record: [CR-0047](docs/change-requests/CR-0047-deck-followups.md).
+
+### Changed (W-270, CR-0046, both dashboards; in review)
+- **Government paper, REITs and InvITs are read against the single-issuer limit in every table, sentence and note,** as the IPS row counts
+  them (the owner's rulings of 27 Dec 2026). No verdict of the IPS row moves.
+- **A debt fund's look-through record is found by one rule:** where the new dashboard's own match finds none, it takes the record the
+  current page reads (KI-585). One exception, on the new dashboard only: a segregated portfolio's record is read only for a holding whose
+  name names one (KI-533).
+- **The AI Analyst's "Expected effect" on a fund house takes off the amount the plan cuts,** over the mutual fund book (KI-587),
+  **and gives the holding's weight at the plan's own target** (KI-588). Current page; no action or amount moves.
+- **The AI Analyst's reason beside a cut names the limit the plan applied,** the target weight of the composite score or the 10% cap
+  (KI-589, both dashboards; the plan itself does not move).
+- `index.html`: MD5 `99F5ECB66D52EB37AF73B8196537E4B4` (CR-0044) → `389D4A2554F9D9E2939E98193BB07FB1` (15,949,456 → 15,950,370 bytes). Record: [CR-0046](docs/change-requests/CR-0046-debt-followups.md).
 
 ### Changed (W-268, CR-0044, both dashboards; in review)
 - **A fund of funds that holds index funds or ETFs is treated like an index fund** (the owner's ruling of 27 Dec 2026): out of the

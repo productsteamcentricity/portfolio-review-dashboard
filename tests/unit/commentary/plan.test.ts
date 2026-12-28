@@ -5,13 +5,13 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { refusal, Said } from '../../../app/src/commentary/say.ts';
-import { adviserPlan, advise, analystPlan, cardsBesidePlans, closingAt, glanceOnHouses, KEPT, LEFT_ALONE, LOWERED, NOT_ADDED_TO, ONE_STAYS, oneOfEach, SOME_LEAVE, type Agrees, type PlanOnDeck, type Target } from '../../../app/src/commentary/plan.ts';
-import { itemText, type Scene } from '../../../app/src/commentary/observations.ts';
+import { adviserPlan, advise, analystPlan, cardsBesidePlans, closingAt, glanceOnHouses, KEPT, LEFT_ALONE, LOWERED, NOT_ADDED_TO, ONE_STAYS, oneOfEach, shiftOf, SOME_LEAVE, type Agrees, type PlanOnDeck, type Target } from '../../../app/src/commentary/plan.ts';
+import { itemText, overallText, type Scene } from '../../../app/src/commentary/observations.ts';
 import type { InsightFinding } from '../../../app/src/insights/finding.ts';
 import type { PortfolioFacts } from '../../../app/src/insights/facts.ts';
 
 const T = (label: string, ...ids: string[]): Target => ({ label: `Sample ${label} Fund`, ids: ids.length > 0 ? ids : [label] });
-const rec = (action: string, id: string, to: string[] = []) => ({ action, members: [{ id }], destinations: to.map((x) => ({ kind: 'Top-Up', holdingIds: [x], amcKey: 'h', amc: 'House' })) });
+const rec = (action: string, id: string, to: string[] = []) => ({ action, members: [{ id }], destinations: to.map((x) => ({ kind: 'Top-Up', name: x, holdingIds: [x], amcKey: 'h', amc: 'House' })) });
 const say = (plans: PlanOnDeck[], agrees: Agrees, targets: Target[], naming = {}): string => {
   const said = new Said('crore'), t = advise(plans, said, 'ADVICE', agrees, targets, naming);
   assert.equal(refusal(t.replace('ADVICE', ''), said.facts), null, t);
@@ -39,14 +39,22 @@ describe('a sentence beside a plan', () => {
     assert.equal(say([plan], ONE_STAYS, [T('D'), T('E')], { of: 5, what: 'equity funds' }), "The AI Analyst's plan keeps Sample D and Sample E.", 'three of them it does not assess');
   });
   test('the adviser\'s plan keeps a holding it has no row for; two plans are said together when they do the same', () => {
-    const own = adviserPlan([{ action: 'Exit', holdingIds: ['A'] as never, destinations: [{ fund: { kind: 'held', holdingIds: ['D'] as never } }] }], ['A', 'B', 'D', 'E'], ['House X']);
+    const own = adviserPlan([{ action: 'Exit', holdingIds: ['A'] as never, destinations: [{ fund: { kind: 'held', holdingIds: ['D'] as never } }] }], ['A', 'B', 'D', 'E'], new Map([['House X', ['Sample New Fund']]]));
     assert.equal(say([own], LOWERED, [T('B')]), "The adviser's plan keeps it as it is.");
     assert.equal(say([own], LOWERED, [T('D')]), "The adviser's plan adds to it.");
     assert.equal(say([own, plan], LEFT_ALONE, [T('A')]), "The adviser's plan exits it, and so does the AI Analyst's plan.");
     assert.equal(say([own, plan], LOWERED, [T('B')]), "The adviser's plan keeps it as it is. The AI Analyst's plan reduces it.");
     assert.equal(say([own], LOWERED, [{ label: 'House X', ids: ['A'], houses: ['House X'] }]), "The adviser's plan reduces and adds to it.", 'a new fund of the house');
-    const whole = adviserPlan([{ action: 'Partial Rebalance', holdingIds: ['A'] as never }], ['A', 'B'], [], new Set(['A']));
+    const whole = adviserPlan([{ action: 'Partial Rebalance', holdingIds: ['A'] as never }], ['A', 'B'], new Map(), new Set(['A']));
     assert.equal(say([whole], KEPT, [T('A')]), "The adviser's plan exits it.", 'the whole of it, under another action');
+  });
+  test('a house a plan both reduces and adds to is told by its funds; a fund it buys anew is named', () => {
+    const house = (label: string, ...ids: string[]): Target => ({ label, ids, houses: [label], parts: ids.map((id) => ({ label: `Sample ${id} Fund`, ids: [id] })) });
+    const own = adviserPlan([{ action: 'Partial Rebalance', holdingIds: ['A'] as never, destinations: [{ fund: { kind: 'held', holdingIds: ['B', 'D'] as never } }] }, { action: 'Exit', holdingIds: ['C'] as never }], ['A', 'B', 'C', 'D'], new Map([['House Y', ['Sample New Fund']]]));
+    assert.equal(say([own], LOWERED, [house('House X', 'A', 'B'), house('House Y', 'C')]), "The adviser's plan exits Sample C, reduces Sample A and adds to Sample B and Sample New.");
+    assert.equal(say([own], LOWERED, [house('House X', 'A', 'B')]), "The adviser's plan reduces Sample A and adds to Sample B.");
+    assert.equal(say([own], LOWERED, [house('House X', 'B', 'D')]), "The adviser's plan adds to it.", 'one way only: as before');
+    assert.equal(say([own], NOT_ADDED_TO, [{ label: 'Sample Steel Ltd.', ids: ['B'] }], { what: 'name' }), "The adviser's plan adds to Sample Steel.", 'no legal form at the end of a sentence');
   });
   test('a folded finding goes in before the closing sentence, whichever it is', () => {
     const at = (t: string): string => t.slice(closingAt(t) + 2);
@@ -59,7 +67,7 @@ describe('a sentence beside a plan', () => {
 describe('the Observations slide of the earlier cards (C-13) beside a plan', () => {
   const H = (label: string, ...ids: string[]): Target => ({ label, ids, houses: [label] });
   const houses = [H('House One', 'A'), H('House Two', 'B'), H('House Three', 'C')];
-  const plan = (rows: Array<[string, string, string?]>): PlanOnDeck[] => [adviserPlan(rows.map(([action, id, to]) => ({ action, holdingIds: [id] as never, ...(to ? { destinations: [{ fund: { kind: 'held', holdingIds: [to] as never } }] } : {}) })), ['A', 'B', 'C'], [])];
+  const plan = (rows: Array<[string, string, string?]>): PlanOnDeck[] => [adviserPlan(rows.map(([action, id, to]) => ({ action, holdingIds: [id] as never, ...(to ? { destinations: [{ fund: { kind: 'held', holdingIds: [to] as never } }] } : {}) })), ['A', 'B', 'C'], new Map())];
   const TRIM = 'Trimming House One and House Two back toward the 20% cap and redeploying into other quality houses already held (House Three) would reduce house-level concentration without disturbing the asset mix.';
   const glance = (plans: PlanOnDeck[], text = TRIM): string => glanceOnHouses(text, houses, '20%', plans, new Said('crore'));
   test('the sentence on trimming the houses stands where the plan trims each, and else says what the plan does', () => {
@@ -93,12 +101,55 @@ describe('the basis of "ahead" and "behind"', () => {
   const scene = (deck: boolean): Scene => ({ facts, said: new Said('crore'), regularGap: () => null, reduced: new Set(), onPage: new Set(), equityFull: false, oneName: false, ...(deck ? { deck: { plans: [], told: new Set<string>() } } : {}) });
   const text = (f: InsightFinding, deck = true): string => String(itemText(f, [], scene(deck)));
   test('a rank is of the category, a reading on returns is of the benchmark, and both are named where both are read', () => {
-    assert.match(text(d2([['R', 'earns-its-place', 'rank']])), /No equity fund is behind its category peers\. Sample R is ahead of its category peers/);
+    assert.match(text(d2([['R', 'earns-its-place', 'rank']])), /No active equity fund is behind its category peers\. Sample R is ahead of its category peers/);
     assert.match(text(d2([['W', 'review', 'rank'], ['R', 'earns-its-place', 'rank']])), /^Sample W is behind its category peers\..*ahead of its category peers\./);
-    assert.match(text(d2([['B', 'earns-its-place', 'returns']])), /No equity fund is clearly behind its benchmark\. Sample B is ahead of its benchmark over three and five years/);
+    assert.match(text(d2([['B', 'earns-its-place', 'returns']])), /No active equity fund is behind its benchmark on two or more periods\. Sample B is ahead of its benchmark over three and five years/);
     assert.match(text(d2([['R', 'earns-its-place', 'rank'], ['B', 'earns-its-place', 'returns']])), /ahead of their category peers or their benchmarks over three and five years/);
   });
   test('the screen and the workbook keep their words', () => {
     assert.match(text(d2([['R', 'earns-its-place', 'rank']]), false), /No equity fund is behind its peers\. Sample R is ahead of them/);
+  });
+});
+
+describe('advice on an asset class, a sector or the mix beside a plan that moves it the other way', () => {
+  const have = (v: unknown) => ({ kind: 'value', v });
+  const facts = (equity: number, debt: number): PortfolioFacts => ({ totalValueCr: have(equity + debt), funds: [], detail: null, holdings: [{ id: 'e', assetClass: 'Equity', valueCr: have(equity) }, ...(debt > 0 ? [{ id: 'd', assetClass: 'Debt', valueCr: have(debt) }] : [])] }) as unknown as PortfolioFacts;
+  /** What the plan leaves of each class, Crore; `sector`: it adds to a fund with more of the sector. */
+  const plan = (now: [number, number], then: [number, number], sector = ''): PlanOnDeck => adviserPlan([], [], new Map(), new Set(), shiftOf([{ cls: 'Equity', before: now[0], after: then[0] }, { cls: 'Debt', before: now[1], after: then[1] }], (x) => x === sector));
+  const scene = (f: PortfolioFacts, plans: PlanOnDeck[]): Scene => ({ facts: f, said: new Said('crore'), regularGap: () => null, reduced: new Set(), onPage: new Set(), equityFull: false, oneName: false, deck: { plans, told: new Set<string>() } });
+  test('the shape of the portfolio: each closing sentence goes only where the plan is against it', () => {
+    const cases: Array<[number, number, RegExp, against: [number, number], with_: [number, number]]> = [
+      [98, 2, /We would build a reserve in debt out of new money before adding any more equity\.$/, [99, 9], [98, 5]],
+      [80, 20, /We would keep in debt the money needed/, [90, 10], [70, 30]],
+      [20, 80, /we would want a larger share in equity\.$/, [10, 90], [30, 70]],
+      [50, 50, /We would rebalance back to this split once a year/, [55, 45], [50, 50]],
+    ];
+    for (const [e, d, advice, against, agrees] of cases) {
+      const at = (...plans: PlanOnDeck[]): string => overallText(scene(facts(e, d), plans), false)!;
+      assert.match(at(), advice);
+      assert.match(at(plan([e, d], agrees)), advice);
+      const cut = at(plan([e, d], against));
+      assert.doesNotMatch(cut, /\b[Ww]e would\b/);
+      assert.match(cut, /[^.]\.$/);
+    }
+  });
+  test('a sector above its limit, and one inside it: no word on new money where the plan adds to a fund with more of it', () => {
+    const b3 = (severity: string, debtCr: number): InsightFinding => ({ id: 'CIO-B3@1', testId: 'CIO-B3', severity, subjects: [], figures: { sector: 'Sample Sector', pctOfEquity: 40, limitPct: 35, debtCr, next: [] } }) as unknown as InsightFinding;
+    const text = (f: InsightFinding, sector: string): string => String(itemText(f, [], scene(facts(50, 50), [plan([50, 50], [51, 50], sector)])));
+    for (const [f, advice] of [[b3('watch', 0), /We would steer new money to funds with less of it\.$/], [b3('positive', 0), /We would check that the next fund does not lean the same way\.$/], [b3('positive', 2), /so we would count the two together before choosing a fund that leans the same way\.$/]] as const) {
+      assert.match(text(f, 'Another Sector'), advice);
+      assert.doesNotMatch(text(f, 'Sample Sector'), /\b[Ww]e would\b/);
+      assert.match(text(f, 'Sample Sector'), /[^.]\.$/);
+    }
+  });
+  test('"no fund is behind" says which returns it reads where the Performance slide prints a fund behind on two periods', () => {
+    const none = { kind: 'missing', status: 'x', reason: 'x' };
+    const f = { totalValueCr: none, holdings: [], detail: null, funds: ['A', 'B'].map((key) => ({ key, label: `Sample ${key} Fund`, holdingIds: [key], passive: false, hybrid: false, fundHouse: null, category: 'Flexi Cap', reading: { rank: none, alpha3y: none }, perf: have(key === 'A' ? { r3y: 15, r5y: 15, bm3y: 11, bm5y: 11 } : { r3y: 11, r5y: 11, bm3y: 11, bm5y: 11 }) })) } as unknown as PortfolioFacts;
+    const by = (n: number) => ({ funds: n, cr: n * 5, share: n / 2 });
+    const d2 = { id: 'CIO-D2@1', testId: 'CIO-D2', severity: 'watch', subjects: [], figures: { funds: 2, fundsCr: 10, readings: [['A', 'earns-its-place'], ['B', 'average']].map(([fund, reading]) => ({ fund, reading, basis: 'returns', tags: [] })), byReading: { 'earns-its-place': by(1), average: by(1), review: by(0), unscored: by(0), role: by(0) } } } as unknown as InsightFinding;
+    const at = (gap: number): string => String(itemText(d2, [], { ...scene(f, []), regularGap: (k) => (k === 'B' ? gap : null) }));
+    assert.match(at(-1), /^No active equity fund is behind its benchmark on two or more periods\./);
+    assert.match(at(0.05), /^No active equity fund is behind its benchmark by 10 bps or more on two or more periods\..*Against its own benchmark at the Regular plan Sample B does trail, by 5 bps/);
+    assert.match(at(3.02), /^No active equity fund is behind its benchmark in the plan held on two or more periods\..*Against its own benchmark at the Regular plan Sample B does trail, by 3\.02%/);
   });
 });

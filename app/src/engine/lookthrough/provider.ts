@@ -38,6 +38,7 @@ import { missing, present } from '../value.ts';
 import { makeUniverse, resolveInstrument, type Universe, type UniverseName } from '../match/crosswalk.ts';
 import { nameKey } from '../match/normalize.ts';
 import { bondKey } from './bond-name.ts';
+import { ownSchemeIndex, ownSchemeRecord, type OwnSchemeIndex } from '../match/own-scheme.ts';
 import { lookThroughKey, rekeyBlock } from '../match/rekey.ts';
 import { companyKey, isShareHolding, type MatchContext } from '../match/resolve-holdings.ts';
 import { holdingClass, nonMfRule } from '../match/product-class.ts';
@@ -110,6 +111,8 @@ type Pools = {
   /** Embedded mutual-fund records of schemes MF_PERF does not have. */
   unlisted: Universe;
   memo: Map<string, string | null>;
+  /** CR-0046 (KI-585): the page's rule for a name without a record by the rules above; read for debt funds only. */
+  own: OwnSchemeIndex;
 };
 
 export type LookthroughContext = {
@@ -149,7 +152,8 @@ function poolsOf(name: AnalyticsBlock, block: Block | null, match: MatchContext)
     const list = byName.get(n);
     if (list) list.push(k); else byName.set(n, [k]);
   }
-  return { uploaded, byClass, joined, byName, unlisted: uni(rest, 'MF'), memo: new Map() };
+  return { uploaded, byClass, joined, byName, unlisted: uni(rest, 'MF'), memo: new Map(),
+    own: ownSchemeIndex(mf.keys, perf?.keys ?? [], (k) => recordOfFund(k, { joined, byName })) };
 }
 
 /** Built once for a set of blocks and a match context. */
@@ -224,6 +228,15 @@ function recordIn(block: AnalyticsBlock, h: Holding, cls: FundClass, ctx: Lookth
   const r = resolveInstrument(q, p.unlisted, ctx.match.crosswalk, ctx.match.options);
   return r.vendorKey !== undefined && (r.resolution.confidence === 'exact' || r.resolution.confidence === 'pinned')
     ? { block, key: r.vendorKey, uploaded: false } : null;
+}
+
+/** CR-0046 (KI-585): a debt fund whose name has no record by recordIn reads the one the current page reads (own-scheme.ts), so the
+ * two dashboards look through the same debt. Its own record, an uploaded one and every other class stay recordIn's. */
+function debtRecordOf(h: Holding, cls: FundClass, ctx: LookthroughContext): Found | null {
+  const found = recordIn('DEBT_ANALYTICS', h, cls, ctx);
+  if (found !== null || cls !== 'MF') return found;
+  const key = ownSchemeRecord(h.instrumentName, h.amcLabel ?? '', ctx.pools.DEBT_ANALYTICS.own);
+  return key === null ? null : { block: 'DEBT_ANALYTICS', key, uploaded: false };
 }
 
 type Weights = Readonly<Record<string, unknown>>;
@@ -378,7 +391,7 @@ export function lookthroughOf(h: Holding, ctx: LookthroughContext): HoldingLookt
   let found: Found | null = c === 'MF' ? ownHybridRecord(h, ctx) : null;
   if (found) out.expected = ['equity', 'debt'];
   else if (arbitrage || h.assetClass === 'Hybrid') found = recordIn('HYBRID_ANALYTICS', h, c, ctx) ?? recordIn('EQUITY_ANALYTICS', h, c, ctx);
-  else if (h.assetClass === 'Debt') found = recordIn('DEBT_ANALYTICS', h, c, ctx);
+  else if (h.assetClass === 'Debt') found = debtRecordOf(h, c, ctx);
   else if (h.assetClass !== null) found = recordIn('EQUITY_ANALYTICS', h, c, ctx);
   else {
     const all = (['EQUITY_ANALYTICS', 'HYBRID_ANALYTICS', 'DEBT_ANALYTICS'] as const).map((b) => recordIn(b, h, c, ctx)).filter((x) => x !== null);

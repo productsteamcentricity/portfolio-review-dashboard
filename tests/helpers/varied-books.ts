@@ -12,7 +12,7 @@ import { saidOf } from '../../app/src/commentary/page1.ts';
 import { tidy } from '../../app/src/commentary/observations.ts';
 import { leadOf, refusal } from '../../app/src/commentary/say.ts';
 import type { ScreenerPort } from '../../app/src/ui/wiring.ts';
-import { adviceFaults, advisingOf, claimFaults, commentaryOf, ctxOf, deckFigureFaults, limitFaults, namesOf, planOf, repeatFaults } from './commentary-checks.ts';
+import { claimFaults, commentaryOf, ctxOf, deckFigureFaults, limitFaults, namesOf, planFaults, repeatFaults, standingFaults } from './commentary-checks.ts';
 import { deckOfBook, storeOf, type BookDeck } from './deck-books-run.ts';
 import { liveRanksPack, packPort } from './ai-analyst.ts';
 import { nodeWiring } from './node-wiring.ts';
@@ -92,8 +92,7 @@ export function observationFaults(d: BookDeck): { bullets: number; bad: string[]
   return {
     bullets: own.length,
     bad: [
-      ...p.bad, ...deckFigureFaults(d, c).bad, ...own.flatMap((t) => limitFaults(t.text, c)), ...claimFaults(own, c),
-      ...adviceFaults(advisingOf(d), planOf(d), [...names.funds, ...names.houses], names.houseOf),
+      ...p.bad, ...deckFigureFaults(d, c).bad, ...own.flatMap((t) => limitFaults(t.text, c)), ...claimFaults(own, c), ...standingFaults(all, c), ...planFaults(d),
       ...leads.filter((l, i) => l === '' || leads.indexOf(l) !== i).map((l) => `opens twice, or with no finding: "${l}"`),
       ...twice.filter((t) => !/\bC-4[68]\b/.test(t)),
     ],

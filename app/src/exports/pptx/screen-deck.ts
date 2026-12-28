@@ -69,7 +69,7 @@ import { debtVM, equityVM, type LookthroughViewOptions } from '../../views/lookt
 import { buildOverlapVM } from '../../views/overlap.ts';
 import { buildAmcVM } from '../../views/amc.ts';
 import { selectOverlap, tickedFunds } from '../../engine/overlap.ts';
-import type { ScopeLookthrough } from '../../model/lookthrough.ts';
+import type { HoldingLookthrough, ScopeLookthrough } from '../../model/lookthrough.ts';
 import { buildHoldingsVM } from '../../views/holdings.ts';
 import { DECK_PREVIEW_MARKER, deckLookthroughOf, deckObservationsOf, type DeckObservations, deckPerformanceVM, deckQuantsVM, deckPlanOf, type DeckInputs, type DeckPlan } from '../../views/deck-picker-vm.ts';
 import disclaimerConfig from '../../config/disclaimer.json' with { type: 'json' };
@@ -77,7 +77,7 @@ import { frameDeckFileName } from '../../views/labels.ts';
 import { overlapUploadItems, readsLookthrough, scopeUploadItems, type ObservationUpload, type UploadItem } from '../upload-marks.ts';
 // W-177: the With Rebalancing slides (the plan applied) and the post variants of C-15, C-16 and C-17
 import { c23Renderer, type C23VM } from './components/C-22-performance-sheet.ts';
-import { c27Renderer, c28Renderer, c29Renderer, soldWhole } from './components/C-27-rebalancing.ts';
+import { C27_TITLE, C28_TITLE, C29_TITLE, c27Renderer, c28Renderer, c29Renderer, soldWhole } from './components/C-27-rebalancing.ts';
 import { c40Renderer } from './components/C-40-ai-analyst.ts'; // W-178
 import type { PostVariant } from './components/C-15-analytics-equity.ts';
 import { rbDeckVMs, type RbDeckVMs } from '../../views/rebalancing-after-screen.ts';
@@ -87,7 +87,7 @@ import { deckAmcInsight, deckAssetInsight, deckEquityInsight } from '../../comme
 // CR-0020 (W-202): the two CIO pages
 import { observationBullets } from '../../commentary/slide.ts'; // CR-0041
 import { deckRun, regularGaps, saidOf } from '../../commentary/page1.ts';
-import { adviserPlan, analystPlan, cardsBesidePlans, everyPlan, glanceOnHouses, LEFT_ALONE, NOT_ADDED_TO, ONE_STAYS, type PlanOnDeck, type Target } from '../../commentary/plan.ts'; // CR-0047
+import { adviserPlan, analystPlan, cardsBesidePlans, everyPlan, glanceOnHouses, LEFT_ALONE, NOT_ADDED_TO, ONE_STAYS, partsOf, shiftOf, type PlanOnDeck, type Shift, type Target } from '../../commentary/plan.ts'; // CR-0047
 import { proposedFacts, type Side } from '../../commentary/snapshot-proposed.ts';
 import { fundName } from '../../insights/language/format.ts';
 import { deckCost, deckQuality, inDeckUnit } from '../../commentary/fund-quality.ts';
@@ -104,13 +104,32 @@ import { cioStage3PageVM, s3DeckPage } from '../../views/cio-stage3-vm.ts';
 /** CR-0043: the current slide's line, said of the portfolio after the plan (it opens with a sector's name). */
 const afterThePlan = (t: string | null): string | null => (t === null ? null : `After the plan, ${t}`);
 /** CR-0047: the plans the slides of a deck show: the adviser's (C-27, C-28, C-29) and the AI Analyst's draft (C-40). */
-export function deckPlans(inp: Pick<DeckInputs, 'scenario' | 'review'>, ids: readonly string[]): PlanOnDeck[] {
+export function deckPlans(inp: Pick<DeckInputs, 'scenario' | 'review' | 'lookthrough'>, ids: readonly string[]): PlanOnDeck[] {
   const after = inp.scenario?.after, P = inp.scenario?.aiAnalyst;
   const held = new Set<string>(inp.review.holdings.map((h) => h.id));
+  const sectors = (x: ScopeLookthrough | null | undefined): Map<string, number> => new Map((x?.equity.sectors.lines ?? []).flatMap((l) => (l.pct.kind === 'value' ? [[l.label.trim().toLowerCase(), l.pct.v] as const] : [])));
+  const now = sectors(after?.curScope ?? (inp.lookthrough ? deckLookthroughOf(inp, 'family') : null)), then = sectors(after?.postScope);
+  /** Whether one of the holdings a plan adds to has more of the sector, inside its equity, than the equity of the portfolio. */
+  const heavier = (records: readonly HoldingLookthrough[], added: ReadonlySet<string>): Shift['leansTo'] => (sector) => {
+    const key = sector.trim().toLowerCase(), own = now.get(key);
+    return own !== undefined && records.some((r) => added.has(r.holdingId) && (r.equity?.weightPct ?? 0) > 0 && (r.equity!.sectors.find((w) => w.label.trim().toLowerCase() === key)?.pct ?? 0) > own);
+  };
+  const shift = (): Shift => {
+    const cmv = (h: Holding | undefined): number => (h && h.inclusion.status === 'included' && h.cmv.kind === 'value' ? h.cmv.v : 0);
+    const was = new Map(inp.review.holdings.map((h) => [h.id as string, h])), is = new Map(after!.outcome.after.map((h) => [h.id as string, h]));
+    const adds = heavier(after!.postHoldings ?? [], new Set(after!.outcome.changes.filter((c) => c.after > c.before).map((c) => c.holdingId as string)));
+    return shiftOf([...new Set([...was.keys(), ...is.keys()])].map((id) => ({ cls: (is.get(id) ?? was.get(id))!.assetClass, before: cmv(was.get(id)), after: cmv(is.get(id)) })),
+      (sector) => { const key = sector.trim().toLowerCase(), [a, b] = [now.get(key), then.get(key)]; return adds(sector) || (a !== undefined && b !== undefined && Number(b.toFixed(2)) > Number(a.toFixed(2))); });
+  };
+  /** The funds the plan adds to the portfolio, by the key and the name of their house. */
+  const bought = new Map((after?.postScope?.amc.houses ?? []).flatMap((h) => {
+    const funds = after!.outcome.after.filter((x) => h.holdingIds.includes(x.id) && !held.has(x.id)).map((x) => plainText(x.instrumentName));
+    return funds.length === 0 ? [] : [[h.key, funds] as const, [h.name, funds] as const];
+  }));
   return [
     ...(after && ['C-27', 'C-28', 'C-29'].some((id) => ids.includes(id))
-      ? [adviserPlan(after.plan.rows, [...held], (after.postScope?.amc.houses ?? []).filter((h) => h.holdingIds.some((id) => !held.has(id))).flatMap((h) => [h.key, h.name]), soldWhole(after.outcome))] : []),
-    ...(P && ids.includes('C-40') ? [analystPlan(P.recs)] : []),
+      ? [adviserPlan(after.plan.rows, [...held], bought, soldWhole(after.outcome), shift())] : []),
+    ...(P && ids.includes('C-40') ? [analystPlan(P.recs, { classes: new Map(), leansTo: heavier(inp.lookthrough?.holdings ?? [], new Set(P.recs.flatMap((r) => r.destinations.flatMap((d) => d.holdingIds as readonly string[])))) })] : []),
   ];
 }
 /** The mutual funds of a scope's fund-house figures, each scheme once, whatever its plan. */
@@ -267,7 +286,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
   // CR-0047: no sentence of the deck advises against a plan it shows
   const plans = deckPlans(inp, ids);
   /** The scope's fund houses and its holdings, as targets of a sentence. */
-  const housesOf = (x: Pick<ScopeLookthrough, 'amc'> | null): Target[] => (x?.amc.houses ?? []).map((h) => ({ label: h.name, ids: h.holdingIds, houses: [h.key, h.name] }));
+  const housesOf = (x: Pick<ScopeLookthrough, 'amc'> | null): Target[] => (x?.amc.houses ?? []).map((h) => ({ label: h.name, ids: h.holdingIds, houses: [h.key, h.name], parts: partsOf(inp.review.holdings.filter((q) => h.holdingIds.includes(q.id)).map((q) => ({ id: q.id, name: plainText(q.instrumentName) }))) }));
   const linesOf = (): Target[] => [...new Set(inp.review.holdings.map((h) => h.instrumentName))].map((n) => ({ label: plainText(n), ids: inp.review.holdings.filter((h) => h.instrumentName === n).map((h) => h.id) }));
   /** The funds the current Overlap Matrix slide shows. */
   const pairsNow = (x: ScopeLookthrough | null): OverlapVM | null => {
@@ -286,7 +305,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     const now: Side = { assets: inp.review.assets, equity: x ? equityVM(x, opts) : null, whole: x?.equity ?? null, debt: x ? debtVM(x, opts) : null, amc: amcOf(x, inp.review.holdings), overlap: pairsNow(x), funds: fundsOf(x, inp.review.holdings) };
     const after: Side = { assets: a.assets, equity: v.post.equity, whole: a.postScope?.equity ?? null, debt: v.post.debt, amc: amcOf(a.postScope, a.outcome.after), overlap: v.overlap ? c17Shown(v.overlap, c17Capacity(cambria)).vm : null, funds: fundsOf(a.postScope, a.outcome.after) };
     const t = a.outcome.totals;
-    const facts = proposedFacts({ unit: slideUnit([t.portfolio / 1e9, t.portfolioAfter / 1e9]), totals: t, now, after });
+    const facts = proposedFacts({ unit: slideUnit([t.portfolio / 1e9, t.portfolioAfter / 1e9]), totals: t, now, after, planSlide: ids.includes('C-27') ? C27_TITLE : ids.includes('C-28') ? C28_TITLE : ids.includes('C-29') ? C29_TITLE : null });
     const partial = [now.equity, after.equity].some((e) => e !== null && e.topTen.figure.display.marker !== null) && facts.some((f) => ['caps', 'sectors', 'stocks'].includes(f.id));
     const r = renderSnapshot(pptx, facts, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, post: true, footnote: [
       RB.postSub, asOnText ? `Portfolio as on ${asOnText}.` : null, partial ? PART_KNOWN : null, v.miss || null, uploadSentence(cioUpload(), ['holding', 'holdings']),

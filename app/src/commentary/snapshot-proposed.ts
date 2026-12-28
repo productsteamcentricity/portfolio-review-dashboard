@@ -20,20 +20,22 @@ export type Side = {
   /** The mutual funds held, each scheme once; null when not known. */
   funds: number | null;
 };
-export type ProposedSources = { unit: DisplayUnit; totals: ScenarioTotals; now: Side; after: Side };
+export type ProposedSources = { unit: DisplayUnit; totals: ScenarioTotals; now: Side; after: Side; /** The title of the slide of this deck that shows the plan; null: none does. */ planSlide: string | null };
 
 const num = (v: Value<number> | undefined): number | null => (v && v.kind === 'value' ? v.v : null);
 const lower = (t: string): string => (/^[A-Z][a-z]+(?: [A-Z][a-z]+)*$/.test(t) ? t.toLowerCase() : t);
 const upper = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 const PAISE_IN_CRORE = 1e9;
+/** A class or a size whose name is a plural. */
+const MANY = (label: string): boolean => /(?:s|InvITs)$/.test(label);
 type Move = { label: string; from: number; to: number };
 
 /** "Equity goes from a% to b%, debt from c% to d% and gold stays at e%". A share that prints the same stays. */
-function moves(s: Said, rows: readonly Move[], source: string): string {
+function moves(s: Said, rows: readonly Move[], source: string, many: (label: string) => boolean = () => false): string {
   const moved = rows.filter((r) => r.from.toFixed(2) !== r.to.toFixed(2)), same = rows.filter((r) => !moved.includes(r));
   return joinList([
-    ...moved.map((r, i) => `${s.name(r.label)} ${i === 0 ? 'goes ' : ''}from ${s.pct(r.from, source)} to ${s.pct(r.to, source)}`),
-    ...same.map((r, i) => `${s.name(r.label)} ${i === 0 ? 'stays at' : 'at'} ${s.pct(r.to, source)}`),
+    ...moved.map((r, i) => `${s.name(r.label)} ${i === 0 ? (many(r.label) ? 'go ' : 'goes ') : ''}from ${s.pct(r.from, source)} to ${s.pct(r.to, source)}`),
+    ...same.map((r, i) => `${s.name(r.label)} ${i === 0 ? (many(r.label) ? 'stay at' : 'stays at') : 'at'} ${s.pct(r.to, source)}`),
   ]);
 }
 /** The first rows of the table after the plan with their share now; one that is no line of the portfolio now had none. */
@@ -78,13 +80,13 @@ export function proposedFacts(src: ProposedSources): SnapshotFact[] {
       r[side] = v;
       rows.set(b.line.key, r);
     }
-    return rows.size === 0 ? null : `${upper(moves(s, [...rows.values()].map((r) => ({ ...r, label: lower(r.label) })), 'allocation'))} of the value.`;
+    return rows.size === 0 ? null : `${upper(moves(s, [...rows.values()].map((r) => ({ ...r, label: lower(r.label) })), 'allocation', MANY))} of the value.`;
   });
 
   const eq = after.equity;
   if (eq && now.whole && now.equity) {
     const cur = now.whole;
-    const table = (id: string, label: string, rows: Move[] | null, own: (l: string) => string = (l) => l): void => add(id, label, (s) => (rows === null ? null : `${upper(moves(s, rows.map((r) => ({ ...r, label: own(r.label) })), id))} of the equity.`));
+    const table = (id: string, label: string, rows: Move[] | null, own: (l: string) => string = (l) => l): void => add(id, label, (s) => (rows === null ? null : `${upper(moves(s, rows.map((r) => ({ ...r, label: own(r.label) })), id, id === 'caps' ? MANY : undefined))} of the equity.`));
     table('caps', 'Market caps.', pairUp(cur.marketCap, eq.marketCap, (r) => (num(r.pct.value) ?? 0) !== 0, 9), (l) => lower(l).replace(/^others$/i, () => 'other stocks'));
     table('sectors', 'Largest sectors after the plan.', pairUp(cur.sectors, eq.sectors, (r) => eq.topThreeLabel.includes(r.label), 3));
     table('stocks', 'Largest stocks after the plan.', pairUp(cur.companies, eq.companies, (r) => eq.companyMarketCap[r.key] !== undefined, 3), companyName);
@@ -108,7 +110,7 @@ export function proposedFacts(src: ProposedSources): SnapshotFact[] {
   const [p, q] = [now.overlap && highestPair(now.overlap), after.overlap && highestPair(after.overlap)];
   if (p && q) add('overlap', 'Highest overlap.', (s) => {
     const shown = (x: { text: string }): string => s.printed(x.text.replace(/ \([ps]\)$/, () => ''), 'overlap');
-    return new Set([p.a, p.b, q.a, q.b]).size === 2 ? `${s.fund(q.a)} and ${s.fund(q.b)} are the closest pair now and after the plan, with ${shown(p)} in common${p.text === q.text ? '' : ` now and ${shown(q)} after it`}.`
+    return new Set([p.a, p.b, q.a, q.b]).size === 2 ? `${s.fund(q.a)} and ${s.fund(q.b)} are the closest pair now${p.text === q.text ? `, with ${shown(p)} in common, and the plan does not change that` : ` and after the plan, with ${shown(p)} in common now and ${shown(q)} after it`}.`
       : `${s.fund(p.a)} and ${s.fund(p.b)} are the closest pair now, with ${shown(p)} in common; after the plan it is ${s.fund(q.a)} and ${s.fund(q.b)}, with ${shown(q)}.`;
   });
 
@@ -121,5 +123,8 @@ export function proposedFacts(src: ProposedSources): SnapshotFact[] {
     const ytm = change(d.ytm.figure.value, e.ytm.figure.value, (v) => s.pct(v, 'ytm')), dur = change(d.modifiedDuration.figure.value, e.modifiedDuration.figure.value, (v) => s.years(v, 'duration'));
     return ytm === null && dur === null ? null : `${joinList([...(ytm ? [`the yield to maturity ${ytm}`] : []), ...(dur ? [`the modified duration ${dur}`] : [])]).replace(/^./, (c) => c.toUpperCase())}.`;
   });
+  // the slide that shows the plan stands further on in the deck
+  const { planSlide } = src;
+  if (planSlide !== null) add('plan', 'The plan', (s) => `is set out under ${s.name(planSlide)}.`);
   return out;
 }

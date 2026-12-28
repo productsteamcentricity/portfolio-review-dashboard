@@ -467,6 +467,15 @@ function sigTax(h: Position, T: AiaTax | null, unit: AiaInput['unit']): Signal {
   return sig('tax', 'Tax', vd, ev, `${bits.join('; ')}.`);
 }
 
+/** KI-589: the limit the plan applied, in words. Without a plan item (the signal is written before the plan) or where the cap is the
+ * limit, the cap. The live page's words (aiaWeightReason). */
+function weightReason(wt: number, it?: Item): string {
+  const from = `${r2(wt).toFixed(2)}%`;
+  if (it?.action === 'Exit') return `removes a holding of ${from}, above the ${AIA_WT_MAX}% cap`;
+  if (it?.action === 'Partial Rebalance' && it.scoreTarget !== undefined) return `brings the holding from ${from} to the ${it.scoreTarget}% target weight set by its composite score`;
+  return `brings the holding from ${from} back to the ${AIA_WT_MAX}% cap`;
+}
+
 // RULE 8: would acting here improve the portfolio's construction? OD-1: the house figure moves on the mutual-fund book.
 function sigImpact(h: Position, wt: number, ovSig: Signal, amcPct: number | null, book: number): Signal {
   const ev: Record<string, unknown> = {}, gains: string[] = [];
@@ -476,7 +485,7 @@ function sigImpact(h: Position, wt: number, ovSig: Signal, amcPct: number | null
     ev.amcCap = AIA_AMC_CAP;
     if (aboveFundHouseCap(amcPct)) gains.push(`relieves ${h.amcDisplay} concentration of ${r2(amcPct).toFixed(2)}%, above the ${AIA_AMC_CAP}% house cap`);
   }
-  if (wt > AIA_WT_MAX) { ev.weightBefore = r2(wt); ev.weightAfter = AIA_WT_MAX; gains.push(`brings the holding from ${r2(wt).toFixed(2)}% back to the ${AIA_WT_MAX}% cap`); }
+  if (wt > AIA_WT_MAX) { ev.weightBefore = r2(wt); ev.weightAfter = AIA_WT_MAX; gains.push(weightReason(wt)); }
   const oe = ovSig.evidence as { max?: number; band?: string; withName?: string };
   if (oe && oe.max != null && oe.max >= AIA_OV_BANDS[1]) {
     ev.overlapBefore = oe.max; ev.overlapWith = oe.withName;
@@ -507,6 +516,8 @@ type Item = {
   faults: Signal[]; priorityReds: Signal[]; conviction: number;
   /** CR-0044, D336: under three signals, so no view of the fund, but above the 10% cap: trimmed to the cap and nothing else. */
   capOnly?: true;
+  /** KI-589: the target weight below the cap that the composite score set, noted where a partial cut applies it. */
+  scoreTarget?: number;
   action?: AiaAction; release: number; targetWt?: number; destinations?: Pick_[]; unfunded?: number; degraded?: string; amcCapped?: boolean;
   rationale?: RationaleClause[];
 };
@@ -614,7 +625,7 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
     else if (wt > AIA_WT_MAX || wt > target) {
       const keep = (Math.min(wt, target) / 100) * total;
       const rel = it.h.cmvCr - keep;
-      if (rel > eps) { it.action = 'Partial Rebalance'; it.release = rel; it.targetWt = Math.min(wt, target); }
+      if (rel > eps) { it.action = 'Partial Rebalance'; it.release = rel; it.targetWt = Math.min(wt, target); if (target < AIA_WT_MAX) it.scoreTarget = target; }
       else { it.action = 'Retain'; it.release = 0; }
     } else { it.action = 'Retain'; it.release = 0; }
     it.release = Math.max(0, clean(it.release || 0));
@@ -757,6 +768,7 @@ export function aiaCompute(input: AiaInput, REF: AiaRefs): AiaResult {
   }
   sources = sources.filter((s) => s.release > 0);
 
+  for (const it of assessable) for (const s of it.signals) if (s.id === 'impact') s.text = s.text.replace(weightReason(it.wt), weightReason(it.wt, it)); // KI-589
   for (const it of assessable) it.rationale = rationale(it, unit, eps, total, book);
 
   // portfolio-level before and after
