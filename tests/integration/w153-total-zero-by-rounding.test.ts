@@ -711,6 +711,9 @@ const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
 // Round 2 of CR-0042 moves them again by the footnote of C-11 and the colours of C-16's chart alone (compared part by part with round 1).
 // CR-0042, merge of main 2a0e2939 (CR-0036, CR-0039): re-pinned from the printed values; every slide but C-08 to C-11 and C-15 to C-18 is main's,
 // compared part by part on the deck-scan families; the figures are main's and no section 4 (vm) digest moves.
+// CR-0047 (W-271, the deck's follow-ups): re-pinned from the printed values. Compared slide by slide with main 2afa1139 on the 20 deck-scan
+// families: 4 of 449 slides move, by their words alone: "On the return since purchase (XIRR)" on the Review Snapshot of F11,
+// family-a-all-classes and family-a-fifty, and the benchmark named in one sentence of the Observations of F08. No figure changes value.
 const PINNED_W115A: Record<string, string> = {
   "F01-no-fund-matched": "d721d942e2664bbe33ff8c6106a7dfb7d3137fef96dae02bb77802983657ad49",
   "F02-only-pms": "4f595bcfb4bd98ab8a22db677ca298262ffff766aafb4d9915e5d4b460dfdd13",
@@ -719,11 +722,11 @@ const PINNED_W115A: Record<string, string> = {
   "F05-two-matched-overlap": "7ec61e2bbc69d4116e10968416dcfb02fb9e9c85e051475ff35a4353e9fd5cc9",
   "F06-no-benchmark": "dfef4adf3d641f2a94d19e449b171852da751c55aa338e7e055e8fa21f319e6b",
   "F07-stale-monitors": "37da9830b9f7b5c4cc76c1896871b584e8ddc33b765de1f75fbc95967bc8f059",
-  "F08-refused-monitor": "efb8b0baca5ece55d40dad99d26d8dc92ce32438dc00a5cd87c72baa55853e2b",
+  "F08-refused-monitor": "9f4aa72e77099d1b22505e901094d0888dc93da6afc2adc4bc6520a84acd1204",
   "F09-no-monitors": "0e1b9b104f3c93b14384d1b535ac8f3e0df8c6d4d0184bb4adc1650b3963c0f3",
   // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
   "F10-aif-mf-house-cap": "94c78f5fda7f6659549906821f718cea1425061dc477a5037b8794070f0dcbae",
-  "F11-synthetic-book-pack-scope": "6c449d1177fa8c30fe5fbbbf82ade9cff76deaabd09b77b89c57b935ff6a70b7",
+  "F11-synthetic-book-pack-scope": "af4a638435924cbe134c93342b1c98132fd06c46b7f89ddd9d7e3db3d03f8a8d",
   "F12-two-families-zulu": "39c0025a05e31b682c2b6436c3233a767f3b87102d664d10e3c52c7d97ad5648",
   "F13-debt-only-invented": "41c505b8f3d25de6a3ef3eba393116e777650399c4d2714b5f7e907e69e02f5a",
   // CR-0044: F14 alone moves; the cause is listed in two-plans-no-direct-unchanged.test.ts
@@ -733,8 +736,8 @@ const PINNED_W115A: Record<string, string> = {
   "F17-shares-three-sectors": "96d3105452432cc6d5e76c252e9021a33af34fa150d3b1ba2b8bf81b977453cd",
   "F18-low-coverage-many-houses": "d5a2aac8550bfb42909fa518093cb6c214bd67e806fc36ca4e0aff79a2df7014",
   // CR-0040, review round 4: Treasury Bills are in the issuer table of this deck's DEBT ANALYTICS slide again (KI-577), every other slide equal
-  "family-a-all-classes": "831ae16cee800b6698d08c57b7f085be85bb3629b59177dac44c0d9f90c28bfa",
-  "family-a-fifty": "e69ca3597167a563e2abc03423e7b67c3a0ce876e9a233baf86ccf74963b6457",
+  "family-a-all-classes": "a2d2814fa8336444545ef1c8a9b8761c8cff9a8903a6cd15a877929e3966f7d5",
+  "family-a-fifty": "8032b5ad6cd6713cb2f2764cce3e6455d3191cf0ce512989f2fc83d89c2ca48d",
 };
 test('protection: healthy books (1 paisa either side, 1 rupee, three decimals, a Crore file at twelve decimals, N6, N7) and the w115a families do not move', async () => {
   const books: Record<string, [Uint8Array, Uint8Array]> = {
