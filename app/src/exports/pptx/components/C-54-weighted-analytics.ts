@@ -43,6 +43,8 @@ export const C54_METRICS: ReadonlyArray<readonly [WeightedMetric, string]> = [
 ];
 /** Beside a figure that rests on a part of its line's value only; C54_NOTE says so. */
 export const PART_MARK = '*';
+/** D440: a fund the plan buys may be a mutual fund, and it is not on record: the footnotes of C-54:post and C-55. */
+export const FUNDS_NOT_KNOWN = `${DECK_EMPTY.unknown}: whether a fund the plan buys is a mutual fund is not on record.`;
 export const isPart = (f: WeightedFigure): boolean => formatIndian(f.covered * 100) !== '100.00';
 export const figureText = (f: WeightedFigure | null): string => (f === null ? DECK_EMPTY.none : `${formatIndian(f.v)}${isPart(f) ? PART_MARK : ''}`);
 const isRed = (t: string): boolean => /^-\d/.test(t);
@@ -53,7 +55,7 @@ const ROW_KIND = { asset: 'sleeve', category: 'body', total: 'grandTotal' } as c
 export function c54CategoryLines(side: AnalyticsSide, score: boolean, unit: DisplayUnit): Line[] {
   return [...side.a.rows, side.a.total].map((r) => ({
     key: r.key, kind: ROW_KIND[r.level], name: r.label,
-    cells: [r.label, r.funds === 0 ? DECK_EMPTY.none : String(r.funds), deckAmount(r.cr, unit), formatIndian(r.pct), ...C54_METRICS.filter(([k]) => score || k !== 'score').map(([k]) => figureText(r.m[k]))].map(xmlSafe),
+    cells: [r.label, r.funds === null ? DECK_EMPTY.unknown : r.funds === 0 ? DECK_EMPTY.none : String(r.funds), deckAmount(r.cr, unit), formatIndian(r.pct), ...C54_METRICS.filter(([k]) => score || k !== 'score').map(([k]) => figureText(r.m[k]))].map(xmlSafe),
   }));
 }
 
@@ -101,7 +103,7 @@ export function c54Tiles(side: AnalyticsSide, before: AnalyticsSide | null): Kpi
   };
   const t = side.a.total, b = before?.a.total ?? null;
   const others = side.a.funds.filter((f) => !f.fund).length;
-  add('Mutual funds held', String(t.funds), b ? String(b.funds) : null, others > 0 ? `and ${others} other ${others === 1 ? 'holding' : 'holdings'}` : 'each scheme once');
+  add('Mutual funds held', t.funds === null ? null : String(t.funds), b && b.funds !== null ? String(b.funds) : null, others > 0 ? `and ${others} other ${others === 1 ? 'holding' : 'holdings'}` : 'each scheme once');
   const fig = (k: WeightedMetric, label: string, show: (v: number) => string): void => { const x = t.m[k], y = b?.m[k] ?? null; add(label, x ? show(x.v) : null, y ? `${show(y.v)} ${covers(y)}` : null, x ? `${covers(x)} of the value` : '', x ? covers(x) : ''); };
   if (side.a.hasScore) fig('score', 'Score (weighted)', deckPct);
   fig('r3y', RETURN_LABEL.r3y, deckPct);
@@ -123,6 +125,7 @@ export function c54Footnote(side: AnalyticsSide, before: AnalyticsSide | null, a
     has('beta') || has('alpha') || has('dc') ? 'Beta, alpha and down capture are measured against the index of each fund\'s category, so an average mixes benchmarks.' : null,
     [...(asOnText ? [`Portfolio as on ${asOnText}`] : []), ...(dates ? [`returns to ${dates}, 3Y and 5Y a year`] : []), ...(risk && a.riskDate ? [`risk ratios over 3Y to ${a.riskDate}, equity funds only`] : [])].join('; ').replace(/^./, (c) => c.toUpperCase()).concat('.'),
     ...extra, // the money a plan leaves unplaced is said before anything that may be dropped
+    a.total.funds === null ? FUNDS_NOT_KNOWN : null,
     before ? ['Past record of the funds held after the plan, not a forecast.', 'Past record, not a forecast.'] : null,
     a.planSwitched ? 'A switch between two plans of one scheme is no change of fund.' : null,
     a.directUnscored ? 'A Direct plan has no score: the score is given to the Regular plan.' : null,

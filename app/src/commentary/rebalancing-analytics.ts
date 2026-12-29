@@ -31,7 +31,7 @@ const two = (v: number): string => formatIndian(v);
 const value = (r: AnalyticsRow, k: WeightedMetric): number | null => r.m[k]?.v ?? null;
 /** The equity categories judged by alpha: an index fund or ETF is there to follow its index, so its category is not one of them. */
 function activeCategories(x: AnalyticsSide): AnalyticsRow[] {
-  return x.a.rows.filter((r) => r.level === 'category' && r.funds > 0 && r.m.alpha !== null && r.m.alpha.covered >= JUDGED_LEAST - 1e-9
+  return x.a.rows.filter((r) => r.level === 'category' && (r.funds ?? 0) > 0 && r.m.alpha !== null && r.m.alpha.covered >= JUDGED_LEAST - 1e-9
     && x.a.funds.some((f) => f.fund && !f.passive && f.asset === r.asset && f.category === r.label && f.m.alpha !== null)
     && !x.a.funds.some((f) => f.passive && f.asset === r.asset && f.category === r.label));
 }
@@ -152,7 +152,7 @@ export function changeParagraphs(now: AnalyticsSide, then: AnalyticsSide, unit: 
   const { out, add } = writer(unit);
   const [n0, n1] = [now.a.total.funds, then.a.total.funds];
   add('breadth', (s) => {
-    if (n0 === 0 || n1 === 0) return null;
+    if (n0 === null || n1 === null || n0 === 0 || n1 === 0) return null;
     const [c0, c1] = [now.companies, then.companies];
     const companies = c0 === null || c1 === null || c0 === 0 ? null : c1 / c0;
     const held = c0 === null || c1 === null ? '' : c0 === c1 ? `, and the companies held through them stay at ${s.digits(c1, 'companies')}` : `, and the companies held through them go from ${s.digits(c0, 'companies')} to ${s.digits(c1, 'companies')}`;
@@ -252,22 +252,22 @@ export function whyParagraphs(inp: WhyInput): Paragraph[] {
     const moves = categoryMoves(now, then, rows);
     const shifts = moves.list.filter((r) => Math.abs(r.after - r.before) >= MATERIAL_SHIFT).sort((a, b) => Math.abs(b.after - b.before) - Math.abs(a.after - a.before) || (a.label < b.label ? -1 : 1)).slice(0, LIST_MOST);
     if (shifts.length > 0) return { lead: 'The plan moves money between categories, not between asset classes.', text: `${joinList(shifts.map((r, i) => `${s.name(r.label)} ${i === 0 ? 'goes ' : ''}from ${s.pct(r.before, 'share')} to ${s.pct(r.after, 'share')}`))} of the portfolio. ${out2}.` };
-    const fewer = then.a.total.funds < now.a.total.funds;
+    const [f0, f1] = [now.a.total.funds, then.a.total.funds], fewer = f0 !== null && f1 !== null && f1 < f0;
     return {
       lead: fewer ? 'This is a consolidation, not a change of allocation.' : 'The plan keeps the allocation as it is.',
-      text: `${out2}, and no asset class and no ${moves.all ? 'category' : 'equity category'} moves by as much as ${s.printed(`${MATERIAL_SHIFT}%`, 'limit')} of the portfolio${fewer ? `: the mutual funds go from ${s.digits(now.a.total.funds, 'funds')} to ${s.digits(then.a.total.funds, 'funds')}` : ''}.`,
+      text: `${out2}, and no asset class and no ${moves.all ? 'category' : 'equity category'} moves by as much as ${s.printed(`${MATERIAL_SHIFT}%`, 'limit')} of the portfolio${fewer ? `: the mutual funds go from ${s.digits(f0, 'funds')} to ${s.digits(f1, 'funds')}` : ''}.`,
     };
   });
   add('duplication', (s) => {
-    const cut = rows.filter((r) => r.level === 'category' && r.before !== null && r.before.funds > 1 && r.before.funds > (r.after?.funds ?? 0))
-      .sort((a, b) => (b.before!.funds - (b.after?.funds ?? 0)) - (a.before!.funds - (a.after?.funds ?? 0))).slice(0, LIST_MOST);
+    // where a fund the plan buys may be a mutual fund and it is not known, no category is said to have fewer of them (D440)
+    const cut = (then.a.total.funds === null ? [] : rows).flatMap((r) => { const b = r.before?.funds ?? 0, a = r.after?.funds ?? 0; return r.level === 'category' && b > 1 && b > a ? [{ r, b, a }] : []; }).sort((x, y) => (y.b - y.a) - (x.b - x.a)).slice(0, LIST_MOST);
     const o = inp.averageOverlap;
     const way = o === null ? null : Math.sign(Number(two(o.then)) - Number(two(o.now)));
     if (cut.length === 0 && (way === null || way === 0)) return null;
     // fewer funds alone are no evidence of duplication: that is the overlap's to show, and it is said when it rises
-    const fewer = `Fewer funds in ${joinList(cut.map((r) => s.name(r.label)))}`;
+    const fewer = `Fewer funds in ${joinList(cut.map((x) => s.name(x.r.label)))}`;
     const lead = way === -1 ? 'The overlap between the funds comes down.' : way === 1 ? (cut.length > 0 ? `${fewer}, but the overlap between the funds rises.` : 'The overlap between the funds rises.') : `${fewer}.`;
-    const counts = joinList(cut.map((r, i) => `${i === 0 ? `${s.name(r.label)} goes` : s.name(r.label)} from ${s.digits(r.before!.funds, 'funds')}${i === 0 ? ' funds' : ''} to ${(r.after?.funds ?? 0) === 0 ? 'none' : s.digits(r.after!.funds, 'funds')}`));
+    const counts = joinList(cut.map(({ r, b, a }, i) => `${i === 0 ? `${s.name(r.label)} goes` : s.name(r.label)} from ${s.digits(b, 'funds')}${i === 0 ? ' funds' : ''} to ${a === 0 ? 'none' : s.digits(a, 'funds')}`));
     const overlap = o === null ? '' : `the average overlap of two equity funds compared ${way === 0 ? `stays at ${s.pct(o.then, 'overlap')}` : `goes from ${s.pct(o.now, 'overlap')} to ${s.pct(o.then, 'overlap')}`}`;
     return { lead, text: `${capital([counts, overlap].filter((t) => t !== '').join(', and '))}.` };
   });

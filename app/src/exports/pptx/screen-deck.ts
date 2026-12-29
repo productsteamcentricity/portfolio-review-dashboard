@@ -103,7 +103,7 @@ import { lintText } from './text-lint.ts';
 import { C54_POST_ID, C54_PRE_ID, c54Renderer, type C54Input } from './components/C-54-weighted-analytics.ts'; // CR-0052
 import { c55Renderer } from './components/C-55-rebalance-why.ts';
 import { changeParagraphs, currentParagraphs } from '../../commentary/rebalancing-analytics.ts';
-import { equityKnownOf } from '../../commentary/net-equity.ts';
+import { equityKnownOf, fundBookKnownOf } from '../../commentary/net-equity.ts';
 import { equityLooked, rebalancingAnalytics } from '../../views/rebalancing-analytics-vm.ts';
 import { weightedBeforeAfter, type AnalyticsSide } from '../../views/weighted-analytics.ts';
 import { c46Renderer, C46_PAGE_OF } from './components/C-46-cio-reading.ts'; // W-211
@@ -225,9 +225,11 @@ export function snapshotOf(inp: ScreenDeckInput, scope: DeckPlan['scope'], ids: 
     ? buildHoldingsVM(inp.review, { returns: inp.irrReturns, deck: true }).clients.find((c) => scope.clientIds.includes(c.key)) ?? null : null;
   const now: Side = { equity: x ? equityVM(x, opts) : null, debt: x ? debtVM(x, opts) : null, amc: amcOf(x, held), overlap: pairsNow(x), funds: fundsOf(x, held) };
   const own = inp.scenario?.after && ['C-27', 'C-28', 'C-29'].some((id) => ids.includes(id)) && scope.kind === 'family' && inp.scenario.after.outcome.changes.some((c) => c.before !== c.after) ? { a: inp.scenario.after, v: rbDeckVMs(inp, inp.scenario.after) } : null;
+  // D440: no share of a fund house, and no number of funds, after a plan that leaves them not known
+  const book = own && fundBookKnownOf(own.a.outcome.after);
   const after: Side | null = own && {
-    equity: own.v.post.equity, debt: own.v.post.debt, amc: amcOf(own.a.postScope, own.a.outcome.after),
-    overlap: own.v.overlap ? c17Shown(own.v.overlap, c17Capacity(cambria)).vm : null, funds: fundsOf(own.a.postScope, own.a.outcome.after),
+    equity: own.v.post.equity, debt: own.v.post.debt, amc: book!.houses ? amcOf(own.a.postScope, own.a.outcome.after) : null,
+    overlap: own.v.overlap ? c17Shown(own.v.overlap, c17Capacity(cambria)).vm : null, funds: book!.funds ? fundsOf(own.a.postScope, own.a.outcome.after) : null,
   };
   const run = inp.cio?.run && !('why' in inp.cio.run) ? inp.cio.run : null, inScope = new Set<string>(run?.facts.holdings.map((h) => h.id) ?? []);
   const plans = deckPlans(inp, ids);

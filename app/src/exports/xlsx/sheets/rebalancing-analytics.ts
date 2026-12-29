@@ -31,7 +31,7 @@ export function rebalancingAnalyticsRows({ x, unit, asOnText }: RebalancingAnaly
   const figures = (m: WeightedFigures): CellSpec[] => WEIGHTED_METRICS.map((k) => n(m[k]?.v ?? null, STYLE(k)));
   const rows: CellSpec[][] = [];
   for (const [side, name] of SIDES) for (const r of [...x[side].a.rows, x[side].a.total]) {
-    rows.push([strCell('Categories'), strCell(name), strCell(r.level === 'category' ? `${className(r.asset)}: ${r.label}` : r.label), null, r.funds === 0 ? null : numCell(r.funds), money(r.cr), n(r.pct, PCT), ...figures(r.m), null]);
+    rows.push([strCell('Categories'), strCell(name), strCell(r.level === 'category' ? `${className(r.asset)}: ${r.label}` : r.label), null, !r.funds ? null : numCell(r.funds), money(r.cr), n(r.pct, PCT), ...figures(r.m), null]);
   }
   rows.push([]);
   // what each weighted figure rests on: the part of the line's value whose holdings have it
@@ -42,7 +42,7 @@ export function rebalancingAnalyticsRows({ x, unit, asOnText }: RebalancingAnaly
   const show = (cr: number): number => displayRounded(unit === 'lakh' ? cr * 100 : cr);
   for (const c of x.composition) {
     const asset = c.before?.asset ?? c.after?.asset;
-    rows.push([strCell('Change'), strCell('After less before'), strCell(c.level === 'category' ? `${className(asset ?? null)}: ${c.label}` : c.label), null, numCell((c.after?.funds ?? 0) - (c.before?.funds ?? 0)),
+    rows.push([strCell('Change'), strCell('After less before'), strCell(c.level === 'category' ? `${className(asset ?? null)}: ${c.label}` : c.label), null, c.after?.funds === null || c.before?.funds === null ? null : numCell((c.after?.funds ?? 0) - (c.before?.funds ?? 0)),
       n(show(c.after?.cr ?? 0) - show(c.before?.cr ?? 0), NUM), n(displayRounded(c.after?.pct ?? 0) - displayRounded(c.before?.pct ?? 0), PCT), ...WEIGHTED_METRICS.map(() => null), null]);
   }
   rows.push([]);
@@ -54,6 +54,7 @@ export function rebalancingAnalyticsRows({ x, unit, asOnText }: RebalancingAnaly
   const tail = (c: CellSpec): CellSpec[] => [...WEIGHTED_METRICS.map(() => null), null, c];
   for (const [side, name] of SIDES) {
     const h = x.houses[side];
+    if (side === 'after' && x.houses.why !== null) rows.push([strCell('Fund houses, % of mutual funds'), strCell(name), strCell(x.houses.why)]);
     if (!h) continue;
     for (const r of h.rows) rows.push([strCell('Fund houses, % of mutual funds'), strCell(name), strCell(r.name), null, null, r.cr === null ? null : money(r.cr), n(r.pct, PCT), ...tail(r.above === null ? null : strCell(r.above ? 'Yes' : 'No'))]);
     if (h.capPct !== null) rows.push([strCell('Fund houses, % of mutual funds'), strCell(name), strCell(`Number of houses above the cap of ${h.capPct}% for one house`), null, null, null, null, ...tail(numCell(h.above!))]);

@@ -123,12 +123,13 @@ export const exitWhole = (name: string) => (store: Store): void => {
   for (const c of e.clients) store.dispatch({ type: 'plan-row-add', row: addRowInput(e, c.client as string, 'Exit', null)! });
   store.dispatch({ type: 'plan-cash', on: true });
 };
-/** CR-0058 (D425): one held fund sold whole, for each client, into another held one, or (D436) into a fund of the app's lists. */
-export const exchange = (from: string, into: string) => (store: Store): void => {
+/** CR-0058 (D425): one held fund sold whole, for each client, into another held one, or (D436) into a fund of the app's lists, or (D440,
+ * `typed`) into a fund the analyst typed. */
+export const exchange = (from: string, into: string, typed = false) => (store: Store): void => {
   const vm = worksheetVM(store.get(), { status: store.scenarioStatus(), list: store.fundList() });
   const [e, to] = [from, into].map((n) => (vm.kind === 'review' ? vm.entries.find((x) => x.name === n) : undefined));
   const listed = to ? null : (store.fundList() ?? []).find((x) => x.choice.kind === 'listed' && x.choice.name === into)?.choice;
-  const choice = to ? { kind: 'held' as const, holdingIds: to.holdingIds } : listed;
+  const choice = to ? { kind: 'held' as const, holdingIds: to.holdingIds } : typed ? { kind: 'typed' as const, name: into } : listed;
   if (!e || !choice) throw new Error(`${from} is not held, or ${into} is neither held nor listed`);
   for (const c of e.clients) {
     store.dispatch({ type: 'plan-row-add', row: addRowInput(e, c.client as string, 'Exit', null)! });

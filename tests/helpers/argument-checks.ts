@@ -13,6 +13,7 @@ import type { FundFact } from '../../app/src/insights/facts.ts';
 import { LINKS, unconnected } from '../../app/src/commentary/argument.ts';
 import { PARTS } from '../../app/src/commentary/kinds.ts';
 import { activeFunds, behindSincePurchase, contributors, fundCr, isBehind, isPart, shapeText, slidesOf, type Ctx } from './commentary-checks.ts';
+import { bookKnown } from './snapshot-checks.ts';
 
 export type Printed = { text: string; heading: string | null; page: number };
 export function argumentOf(d: BookDeck): Printed[] {
@@ -143,7 +144,8 @@ export const CLAIMS: Readonly<Record<string, Claim>> = {
       if (!c.after) return ['the deck has no plan'];
       const cap = (s: NonNullable<Ctx['after']>['curScope'], n: string): boolean => (s?.amc.breaches ?? []).some((k) => s!.amc.houses.find((h) => h.key === k)?.name === n);
       const names = c.after.curScope!.amc.houses.map((h) => h.name).concat(c.after.postScope!.amc.houses.map((h) => h.name)), left = /\. ([^.]+) above the single-AMC cap/.exec(t)?.[1] ?? '', solved = /brings (.+?) within the single-AMC cap/.exec(t)?.[1] ?? '';
-      return [names.some((n) => left.includes(n) && !cap(c.after!.postScope, n)) && 'a house said to stay above the cap does not', names.some((n) => solved.includes(n) && (cap(c.after!.postScope, n) || !cap(c.after!.curScope, n))) && 'a house said to be brought within the cap is not',
+      const known = bookKnown(c.after.outcome.after);
+      return [!known.houses && /single-AMC cap/.test(t) && 'the fund houses after the plan are not known', !known.funds && /number of (?:mutual )?funds/.test(t) && 'the number of mutual funds after the plan is not known', names.some((n) => left.includes(n) && !cap(c.after!.postScope, n)) && 'a house said to stay above the cap does not', names.some((n) => solved.includes(n) && (cap(c.after!.postScope, n) || !cap(c.after!.curScope, n))) && 'a house said to be brought within the cap is not',
         /addresses the main/.test(t) && (/leaves open/.test(t) || c.findings.some((f) => ['CIO-A1', 'CIO-A2', 'CIO-A3', 'CIO-A4'].includes(f.testId) && f.severity !== 'positive' && !f.subjects.some((k) => c.facts.holdings.some((h) => (h.fundKey === k || `holding:${h.id}` === k) && c.after!.outcome.changes.some((x) => x.holdingId === h.id && x.after === 0))))) && 'a finding is left open',
         /leaves open/.test(t) !== /We recommend/.test(t) && 'what is left open does not agree with the advice'];
     },

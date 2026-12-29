@@ -5,6 +5,8 @@
 import type { DetailFacts, PortfolioFacts } from '../insights/facts.ts';
 import type { AssetClass, Holding } from '../model/holding.ts';
 import type { HoldingLookthrough } from '../model/lookthrough.ts';
+import { inMfBook } from '../engine/aggregate/amc.ts';
+import { amcKey } from '../engine/match/amc.ts';
 import { detailOf, expLines, exposureOf, type ExpLine } from '../insights/exposure.ts';
 import { CIO_E1, type E1Figures } from '../insights/tests/cio-e1.ts';
 
@@ -39,6 +41,21 @@ export function equityKnownOf(holdings: readonly Holding[], records: readonly Ho
     return (first === undefined || first === h.assetClass) && equityContentKnown({ value: h.cmv.v, assetClass: h.assetClass, category: h.categoryLabel, flagged: both, split: !!r?.equity || !!r?.debt });
   });
 }
+/** CR-0059 (D440): whether it is known that a holding belongs to the mutual-fund book, and (`house`) to which fund house. A fund the plan buys
+ * has the product of the list it comes from (a PMS, an AIF or a SIF is known to be outside the book); a name the app knows from the
+ * look-through tables alone, or one that is typed, has none, and may be a mutual fund. A mutual fund of a list has no fund house on record.
+ * A line without a positive value is no part of a share. A blank product of the base file is a mutual fund by the reader's own rule. */
+export function fundBookKnown(h: Pick<Holding, 'inclusion' | 'cmv' | 'productLabel' | 'productDefaulted' | 'product' | 'instrumentName' | 'instrument' | 'amcLabel'>): { member: boolean; house: boolean } {
+  if (h.inclusion.status !== 'included' || h.cmv.kind !== 'value' || h.cmv.v <= 0) return { member: true, house: true };
+  const member = h.productLabel !== null || h.productDefaulted;
+  return { member, house: member && (!inMfBook(h as Holding) || amcKey(h.amcLabel) !== '') };
+}
+/** The same of every line of a portfolio: the number of mutual funds is stated where `funds` holds, a share of a fund house and the
+ * houses above the cap where `houses` holds. */
+export const fundBookKnownOf = (holdings: readonly Holding[]): { funds: boolean; houses: boolean } => {
+  const all = holdings.map(fundBookKnown);
+  return { funds: all.every((x) => x.member), houses: all.every((x) => x.house) };
+};
 type Unsplit = { labelled: string | null; category: string; cr: number };
 const contentOf = (d: DetailFacts, l: ExpLine): LineContent => ({ value: l.valueCr, assetClass: l.assetClass, category: l.fund?.category ?? null, flagged: l.fund?.hybrid === true, split: exposureOf(d, l)?.sleeves.kind === 'value' });
 /** The lines that are hybrid by CIO-E1's own test (label, flag or category) and have no split into equity and debt on file. */

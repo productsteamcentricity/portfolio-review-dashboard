@@ -6,7 +6,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { beforeHedges, equityContentKnown, hedgeOf, HYBRID_CATEGORY, leftOutNotes, netEquity } from '../../../app/src/commentary/net-equity.ts';
+import { beforeHedges, equityContentKnown, fundBookKnown, fundBookKnownOf, hedgeOf, HYBRID_CATEGORY, leftOutNotes, netEquity } from '../../../app/src/commentary/net-equity.ts';
 import { CIO_E1 } from '../../../app/src/insights/tests/cio-e1.ts';
 import type { PortfolioFacts } from '../../../app/src/insights/facts.ts';
 import { book, type FundSpec } from '../../helpers/insight-facts.ts';
@@ -53,6 +53,19 @@ describe('the equity net of hedges', () => {
     }
     const known = { value: 1, assetClass: 'Equity', category: 'Mid Cap Fund', flagged: false, split: false };
     assert.deepEqual([known, { ...known, assetClass: null, split: true }, { ...known, flagged: true }, { ...known, flagged: true, split: true }, { ...known, assetClass: 'Hybrid' }, { ...known, assetClass: 'Commodity' }, { ...known, value: -1 }, { ...known, value: 0, assetClass: null }].map(equityContentKnown), [true, false, false, true, false, true, false, true]);
+  });
+  test('whether a line belongs to the mutual-fund book, and to which house, is known by the product and the house it was given (D440)', () => {
+    const own = { inclusion: { status: 'included' }, cmv: { kind: 'value', v: 1 }, product: 'Mutual Funds', productLabel: 'Mutual Funds', productDefaulted: false, instrumentName: 'Sample Fund', instrument: null, amcLabel: 'Sample House' };
+    const of = (x: object): [boolean, boolean] => { const r = fundBookKnown({ ...own, ...x } as never); return [r.member, r.house]; };
+    const none = { product: 'Not classified', productLabel: null, amcLabel: null };
+    assert.deepEqual(of({}), [true, true]);
+    assert.deepEqual(of({ productLabel: null, productDefaulted: true }), [true, true]); // a blank product of the base file
+    assert.deepEqual(of({ amcLabel: null }), [true, false]);
+    assert.deepEqual(of(none), [false, false]);
+    for (const p of ['PMS', 'AIF', 'SIF', 'Direct Equity']) assert.deepEqual(of({ product: p, productLabel: p, amcLabel: null }), [true, true], p);
+    for (const cmv of [{ kind: 'value', v: 0 }, { kind: 'value', v: -1 }, { kind: 'missing' }]) assert.deepEqual(of({ ...none, cmv }), [true, true]);
+    assert.deepEqual(fundBookKnownOf([own, { ...own, amcLabel: '' }] as never), { funds: true, houses: false });
+    assert.deepEqual(fundBookKnownOf([own, { ...own, ...none }] as never), { funds: false, houses: false });
   });
   test('where CIO-E1 is silent the figure is the share worked out from the splits, to six decimals', () => {
     let silent = 0;

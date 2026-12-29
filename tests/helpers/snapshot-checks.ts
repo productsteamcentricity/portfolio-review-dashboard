@@ -179,6 +179,12 @@ export const sharesKnown = (hs: readonly Holding[], records: ReadonlyArray<Holdi
   const r = records.find((x) => x.holdingId === h.id), hybrid = h.assetClass === 'Hybrid' || /arbitrage|hybrid|balanced advantage|dynamic asset|multi[- ]asset|equity savings/i.test(h.categoryLabel ?? '');
   return h.assetClass !== null && (!hybrid || !!r?.equity || !!r?.debt);
 });
+/** CR-0059 (D440): of every holding of value it is known whether it is a mutual fund (`funds`), and, of a mutual fund, which house runs it
+ * (`houses`). A fund the plan buys that no list of the app gives a product has the product "Not classified". */
+export const bookKnown = (hs: readonly Holding[]): { funds: boolean; houses: boolean } => {
+  const held = hs.filter((h) => h.inclusion.status === 'included' && h.cmv.kind === 'value' && h.cmv.v > 0), funds = held.every((h) => h.product !== 'Not classified');
+  return { funds, houses: funds && held.every((h) => !/mutual fund|^etf/i.test(h.product) || (h.amcLabel ?? '').trim() !== '') };
+};
 /** The same, now and after the plan of the deck. */
 export const planSharesKnown = (d: BookDeck, a: AfterPlan): boolean => { const s = d.store.get(); return sharesKnown(s.review!.holdings, s.lookthrough.result?.holdings ?? []) && sharesKnown(a.outcome.after, a.postHoldings ?? []); };
 /** Equity of a side of a plan as the profile counts it, percent: each hybrid by the equity its portfolio lists, before hedges; of an
@@ -356,6 +362,7 @@ export function tagFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[] 
       return;
     }
     if (kind === 'CIO-B4') {
+      if (/\bcap\b|^Raises /.test(r.tag) && !bookKnown(a.outcome.after).houses) { bad.push(`${at}: "${r.tag}", and the fund houses after the plan are not known`); return; }
       // every house above the cap with its two shares, in the order the row names them, and how many are above it after the plan
       const own = fig<{ over: Array<{ house: string; pctOfMfBook: number }>; house: string; pctOfMfBook: number; capPct: number }>(f), over = own.over?.length ? own.over : [{ house: own.house!, pctOfMfBook: own.pctOfMfBook! }], cap = own.capPct!;
       const after = new Map((a.postScope?.amc.houses ?? []).map((h) => [h.name as string, v<number>(h.pct as never) ?? 0])), was = new Map((d.store.get().lookthrough.result?.scopes.find((s) => s.basis.key === 'family')?.amc.houses ?? []).map((h) => [h.name as string, v<number>(h.pct as never) ?? 0]));
@@ -448,6 +455,7 @@ export function stripFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[
   const most = (slide: string): number => Math.max(...c.rows.filter((r) => r.slide === slide && /^\d+\. /.test(r.text)).flatMap((r, i) => r.text.split(' | ').slice(1).filter((_x, k) => k !== i).map((x) => (/\d/.test(x) ? num(x) : 0))));
   for (const m of p.strip.measures) for (const [side, hs, post] of sides) {
     const f = m[side], at = `${m.label}, ${side}`;
+    if (side === 'after' && f !== null && ((m.label === 'Mutual funds' && !bookKnown(hs).funds) || (m.label === 'Largest fund house' && !bookKnown(hs).houses))) { bad.push(`${at}: ${f}, and it is not known`); continue; }
     if (f === null) { if (side === 'before' || p.strip.head === 'WHAT THE PLAN CHANGES') bad.push(`${at}: no figure`); continue; }
     // CR-0058: the asset mix stands here where a class is outside its range, the classes named in the label
     const kinds = /^(?:Equity|Hybrid|Debt)\b/.test(m.label) && !/yield|duration/.test(m.label) ? m.label.replace(/ share of the value$/, '').toLowerCase().split(/, | and /) : null;

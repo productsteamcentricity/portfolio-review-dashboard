@@ -16,7 +16,7 @@ import { xmlSafe } from '../postprocess.ts';
 import type { TableRowKind } from '../table-style.ts';
 import { formatIndian, displayRounded } from '../../../views/format.ts';
 import type { CompositionRow, Paragraph } from '../../../commentary/rebalancing-analytics.ts';
-import { C54_LAYOUT, drawParagraphs, goldHeading, textNeed } from './C-54-weighted-analytics.ts';
+import { C54_LAYOUT, FUNDS_NOT_KNOWN, drawParagraphs, goldHeading, textNeed } from './C-54-weighted-analytics.ts';
 
 export const C55_ID = 'C-55';
 export const C55_TITLE = 'Rebalance and Why: Pre and Post Portfolio Analysis';
@@ -32,7 +32,7 @@ const KIND = { asset: 'sleeve', category: 'body', total: 'grandTotal' } as const
 export function c55Lines(rows: readonly CompositionRow[], unit: DisplayUnit): C55Line[] {
   const none = DECK_EMPTY.none;
   return rows.map((r) => {
-    const side = (x: CompositionRow['before']): string[] => (x === null ? [none, none, none] : [x.funds === 0 ? none : String(x.funds), deckAmount(x.cr, unit), formatIndian(x.pct)]);
+    const side = (x: CompositionRow['before']): string[] => (x === null ? [none, none, none] : [x.funds === null ? DECK_EMPTY.unknown : x.funds === 0 ? none : String(x.funds), deckAmount(x.cr, unit), formatIndian(x.pct)]);
     const [a, b] = [r.before, r.after];
     const cr = Number(deckAmount(b?.cr ?? 0, unit).replace(/,/g, () => '')) - Number(deckAmount(a?.cr ?? 0, unit).replace(/,/g, () => ''));
     const pct = displayRounded(b?.pct ?? 0) - displayRounded(a?.pct ?? 0);
@@ -49,7 +49,7 @@ export function renderC55(pptx: PptxPresentation, inp: C55Input, opts: { logo: L
   const header = c55Heads(inp.unit).map(xmlSafe), rows = c55Lines(inp.rows, inp.unit);
   const head = L.heading + 3, w = CONTENT_AREA.w;
   const foot = deckFootnote([
-    inp.asOnText ? `Portfolio as on ${inp.asOnText}; the plan applied at the same values.` : null, 'Funds: mutual fund schemes, each once; "-": none held.', 'Change in share: share of the total portfolio after less before; bps: hundredths of 1%.', ...(inp.extra ?? []),
+    inp.asOnText ? `Portfolio as on ${inp.asOnText}; the plan applied at the same values.` : null, 'Funds: mutual fund schemes, each once; "-": none held.', rows.some((r) => r.cells[4] === DECK_EMPTY.unknown) ? FUNDS_NOT_KNOWN : null, 'Change in share: share of the total portfolio after less before; bps: hundredths of 1%.', ...(inp.extra ?? []),
   ], measure);
   const need = textNeed(inp.paragraphs, w, 12, measure) + L.heading + 4 + L.gap;
   const last = rows[rows.length - 1]!;

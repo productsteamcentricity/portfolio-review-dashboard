@@ -399,7 +399,8 @@ const RULES: Readonly<Record<CombinedId, Rule>> = {
     for (const f of s.concerns) {
       const id: string = f.testId, keys = f.subjects;
       if (id === 'CIO-A1') {
-        if (x.funds && x.funds.after < x.funds.now && out(keys).length > 0) done.push(`reduces the number of mutual funds from ${said.digits(x.funds.now, 'funds under the plan')} to ${said.digits(x.funds.after, 'funds under the plan')}`);
+        if (!x.funds) more++;
+        else if (x.funds.after < x.funds.now && out(keys).length > 0) done.push(`reduces the number of mutual funds from ${said.digits(x.funds.now, 'funds under the plan')} to ${said.digits(x.funds.after, 'funds under the plan')}`);
         else open.push('the number of funds');
       } else if (id === 'CIO-A2' || id === 'CIO-A3') {
         const n = out(keys).length, what = id === 'CIO-A2' ? 'funds that hold largely the same shares' : 'funds with the same role';
@@ -408,7 +409,8 @@ const RULES: Readonly<Record<CombinedId, Rule>> = {
         const n = out(keys).length;
         if (n > 0) done.push(`closes ${said.count(n, 'positions the plan exits')} of the ${said.count(keys.length, 'count')} small positions`);
         if (n < keys.length) open.push(n === 0 ? 'the small positions' : 'the other small positions');
-      } else if (id === 'CIO-B4' && (f.figures as unknown as { kind: string }).kind === 'house' && x.above) {
+      } else if (id === 'CIO-B4' && (f.figures as unknown as { kind: string }).kind === 'house') {
+        if (!x.above) { more++; continue; }
         const solved = x.above.now.filter((h) => !x.above!.after.includes(h)), left = x.above.after;
         if (solved.length > 0) done.push(`brings ${joinList(solved.map((h) => said.name(h)))} within the single-AMC cap`);
         if (left.length > 0) open.push(`${joinList(left.map((h) => said.name(h)))} above the single-AMC cap`);
