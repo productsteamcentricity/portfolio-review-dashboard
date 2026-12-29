@@ -18,16 +18,24 @@ import { loadSheetJS } from '../../helpers/sheetjs.ts';
 import { deckOfBook, topUp, type BookDeck } from '../../helpers/deck-books-run.ts';
 import type { DeckBook } from '../../fixtures/deck-books.ts';
 import { assertContentArea } from './sheet-deck.ts';
-import { FUND, ONE, PLAN_TAX_BOOK, SALES, TWO, sell } from '../../helpers/plan-tax-book.ts';
+import { AMBER, FUND, KIND, KINDS_BOOK, KINDS_RELEASED, KINDS_SALES, ONE, PLAN_TAX_BOOK, SALES, TWO, sell, topUpRupees } from '../../helpers/plan-tax-book.ts';
+import type { TabBook } from '../../helpers/tax-tab-book.ts';
+import { TAX_GRANDFATHER_NOTE } from '../../../app/src/views/tax-vm.ts';
+import { WS } from '../../../app/src/views/worksheet-vm.ts';
 
 type On = Extract<PlanTaxVM, { kind: 'tax' }>;
 const xlsx = loadSheetJS();
 const BOOK: DeckBook = { id: 'small', title: 'the plan-tax book', holdings: PLAN_TAX_BOOK.book.length, members: 2, distributors: 1, book: PLAN_TAX_BOOK.book };
-const file = (store: Store): void => {
-  store.dispatch({ type: 'irr-picked', fileName: 'plan-tax-transactions.xlsx', bytes: toWorkbook(xlsx, [{ name: 'Tax Xirr', rows: [FUND_HEADER, ...PLAN_TAX_BOOK.flows] }]) });
+const fileOf = (b: TabBook) => (store: Store): void => {
+  store.dispatch({ type: 'irr-picked', fileName: 'plan-tax-transactions.xlsx', bytes: toWorkbook(xlsx, [{ name: 'Tax Xirr', rows: [FUND_HEADER, ...b.flows] }]) });
   store.dispatch({ type: 'irr-accept' });
 };
+const file = fileOf(PLAN_TAX_BOOK);
 const deck = (plan: (s: Store) => void, withFile: boolean, after?: (s: Store) => void): Promise<BookDeck> => deckOfBook(BOOK, { channel: 'release', profile: 1, rebalance: (s) => { if (withFile) file(s); plan(s); }, ...(after ? { after, download: { kind: 'picked' } as const } : {}) });
+/** The second book (what an estimate leaves out and has to say), every holding but one sold; `after` unticks slides. */
+const KINDS: DeckBook = { id: 'small', title: 'the left-out book', holdings: KINDS_BOOK.book.length, members: 1, distributors: 1, book: KINDS_BOOK.book };
+const kindsDeck = (after?: (s: Store) => void, placed = false, sales: ReadonlyArray<readonly [string, number]> = KINDS_SALES): Promise<BookDeck> => deckOfBook(KINDS, { channel: 'release', profile: 1, rebalance: (s) => { fileOf(KINDS_BOOK)(s); sell(sales)(s); if (placed) topUpRupees(KIND.kept, KINDS_RELEASED)(s); }, ...(after ? { after, download: { kind: 'picked' } as const } : {}) });
+const untick = (id: string) => (s: Store): void => { deckInputsOf(s.get(), 'compute'); s.dispatch({ type: 'deck-pick', id, on: false }); };
 /** Every sentence a deck prints, with its slide: shapes and table cells. */
 const sentencesOf = (d: BookDeck): Array<{ id: string; text: string }> => d.inv.slides.flatMap((sl, i) => [...sl.shapes.map((o) => o.text), ...sl.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text)))]
   .flatMap((t) => t.split(/(?<=\.)\s+|\n/)).filter((t) => t !== '').map((text) => ({ id: d.ofSlide[i]!, text })));
@@ -39,6 +47,13 @@ const planTaxOf = (d: BookDeck): PlanTaxVM => deckInputsOf(d.store.get(), 'compu
 const once = <T>(make: () => Promise<T>): (() => Promise<T>) => { let p: Promise<T> | null = null; return () => (p ??= make()); };
 const WITH = once(() => deck(sell(), true));
 const WITHOUT = once(() => deck(sell(), false));
+/** The same plan with the slide left out by the analyst; the second book with the slide and without it. Each built once. */
+const ALONE = once(() => deck(sell(), true, untick('C-39')));
+const KINDS_WITH = once(() => kindsDeck());
+/** The second book's fund bought before 1 Feb 2018 sold alone, the slide left out: the figure and its basis have room in the footnote. */
+const OLD_ALONE = once(() => kindsDeck(untick('C-39'), false, [[KIND.old, 10000]]));
+/** Two funds of the second investor alone: every sale assessed, one investor. */
+const TWO_ALONE = once(() => deck(sell(SALES.filter(([n]) => n === FUND.mid || n === FUND.value)), true));
 
 describe('the plan of the deck: one place, on by default, drawn by the new dashboard alone', () => {
   test('C-39 stands straight after Portfolio Actions, is no toggle, and has a renderer though the catalogue the current page carries lists none', () => {
@@ -99,7 +114,7 @@ describe('with the transactions file: Cost and Tax Impact', () => {
     assert.deepEqual([text('C-39 table heading'), text('C-39 text heading')], [C39_TABLE_HEAD, PLAN_TAX.textHead]);
     assert.equal(C39_TABLE_HEAD, 'TAX ON THE SALES OF THE PLAN, BY INVESTOR (₹ LAKH)');
     assert.deepEqual(text('C-39 text').split('\n'), vm.paragraphs.map((p) => slideProse(`${p.lead} ${p.text}`)));
-    assert.equal(text('chrome footnote'), 'Estimates at the values of 30 Sep 2026, on purchase lots rebuilt from the transactions on file. Planning estimates, not tax advice.');
+    assert.equal(text('chrome footnote'), 'Estimates at the values of 30 Sep 2026, worked on the number of units sold, oldest first, on purchase lots rebuilt from the transactions on file. Planning estimates, not tax advice.');
     const all = s.shapes.map((o) => o.text).join('\n');
     assert.ok(!/[\u2013\u2014]/.test(all), 'no long dash in a sentence (D-029)');
     assert.ok(!/\bIRR\b|base file|PARTIAL|NOT AVAILABLE|harvest|section \d/i.test(all), 'no file name, no engine word, no screen reference');
@@ -107,7 +122,7 @@ describe('with the transactions file: Cost and Tax Impact', () => {
   });
   test('Portfolio Actions: its footnote carries the tax figure and the exit load, in place of "not assessed"', async () => {
     const d = await WITH(), foot = footOf(d, 'C-27');
-    assert.ok(foot.includes('Estimated tax on the sales: ₹10.21 L with surcharge and cess, excluding 1 holding not assessed and gains at the slab rate. Exit load: not assessed.'), foot);
+    assert.ok(foot.includes('Estimated tax on the sales, worked on the number of units sold, oldest first: ₹10.21 L with surcharge and cess, excluding 1 holding not assessed and gains at the slab rate. Exit load: not assessed.'), foot);
     assert.ok(!foot.includes(C27_TAX_NOTE));
   });
 });
@@ -120,19 +135,80 @@ describe('D459: a deck that gives the tax of the plan says nowhere that the tax 
     assert.ok(why.includes('The tax is estimated for the sales that could be assessed, on the slide Cost and Tax Impact; the exit load is not assessed and is to be confirmed before an order is placed.'), why);
   });
   test('every sale assessed: the plain sentence', async () => {
-    const d = await deck(sell(SALES.filter(([n]) => n === FUND.mid || n === FUND.value)), true);
+    const d = await TWO_ALONE();
     assert.deepEqual(taxNotAssessed(d), []);
     assert.ok(sentencesOf(d).some((x) => x.id === 'C-55' && x.text.includes('The tax on the sales is estimated on the slide Cost and Tax Impact; the exit load is not assessed')));
   });
-  test('the slide left out by the analyst: the figure stays under Portfolio Actions, and Rebalance and Why points there', async () => {
-    const d = await deck(sell(), true, (s) => { deckInputsOf(s.get(), 'compute'); s.dispatch({ type: 'deck-pick', id: 'C-39', on: false }); });
+  test('D460, the slide left out by the analyst: the figure stays under Portfolio Actions WITH its basis, and Rebalance and Why points there', async () => {
+    const d = await ALONE();
     assert.ok(!d.ofSlide.includes('C-39') && d.ofSlide.includes('C-27') && d.ofSlide.includes('C-55'));
     assert.deepEqual(taxNotAssessed(d), []);
-    assert.ok(footOf(d, 'C-27').includes('Estimated tax on the sales: ₹10.21 L'));
+    const foot = footOf(d, 'C-27'), vm = planTaxOf(d) as On;
+    for (const s of vm.actionsAlone) assert.ok(foot.includes(s), s);
+    assert.ok(foot.includes('Estimated tax on the sales, worked on the number of units sold, oldest first: ₹10.21 L with surcharge and cess, excluding 1 holding not assessed and gains at the slab rate. Basis: other income taken as nil for the surcharge; the yearly exemption taken as unused; not tax advice. Exit load: not assessed.'), foot);
+    assert.ok(foot.includes(WS.adviser), 'the basis pushes out no word on whose the actionables are');
     assert.ok(sentencesOf(d).some((x) => x.id === 'C-55' && x.text.includes('The tax is estimated for the sales that could be assessed, under Portfolio Actions;')));
+    assert.ok(!('notices' in d.store.get().exportLog.at(-1)!.detail), 'nothing to tell the adviser');
+  });
+  test('D460, no room for the basis (four things left out, and the whole of the sales placed): no figure, and the adviser is told', async () => {
+    const withSlide = await kindsDeck(undefined, true), d = await kindsDeck(untick('C-39'), true);
+    // with the slide the same plan prints its figure
+    assert.ok(footOf(withSlide, 'C-27').includes('Estimated tax on the sales, worked on the number of units sold, oldest first: ₹0.36 L with surcharge and cess') && footOf(withSlide, 'C-27').includes(WS.reconciled));
+    assert.ok(!('notices' in withSlide.store.get().exportLog.at(-1)!.detail));
+    const foot = footOf(d, 'C-27');
+    assert.ok(foot.includes('Tax on the sales: not shown here. Exit load: not assessed.') && foot.includes(WS.reconciled) && foot.includes(WS.adviser), foot);
+    const all = sentencesOf(d);
+    assert.deepEqual(all.filter((x) => /Estimated tax|estimated for the sales|other income|₹0\.36 L/.test(x.text)), [], 'no figure and no pointer to one anywhere in the deck');
+    assert.equal(d.store.get().exportLog.at(-1)!.detail.notices, PLAN_TAX.hiddenNotice);
+    assert.ok(!all.some((x) => /Tick Cost and Tax Impact/i.test(x.text)), 'what the adviser is told is on no slide');
+  });
+  test('D460, the invariant on every deck here: a deck that prints the figure prints its basis, on the slide or in the same footnote', async () => {
+    for (const d of [await WITH(), await ALONE(), await KINDS_WITH(), await OLD_ALONE()]) {
+      const all = sentencesOf(d), figure = all.filter((x) => /^Estimated tax on the sales, worked on the number of units sold, oldest first: ₹/.test(x.text));
+      assert.ok(figure.length > 0 && figure.every((x) => x.id === 'C-27'));
+      const basis = all.filter((x) => /other income/.test(x.text)).map((x) => x.id);
+      assert.ok(d.ofSlide.includes('C-39') ? basis.includes('C-39') : basis.includes('C-27'), `${d.ofSlide.includes('C-39') ? 'with' : 'without'} the slide: ${basis.join(' ')}`);
+    }
   });
   test('without the figure the check bites: Portfolio Actions and Rebalance and Why both say that the tax is not assessed', async () => {
     assert.deepEqual([...new Set(taxNotAssessed(await WITHOUT()).map((x) => x.id))].sort(), ['C-27', 'C-55']);
+  });
+});
+
+describe('V-256: what the estimate leaves out and has to say, on the second book', () => {
+  test('the row by hand; every thing left out is named under Portfolio Actions and has its sentence on the slide', async () => {
+    const d = await KINDS_WITH(), s = slidesOf(d, 'C-39')[0]!, vm = planTaxOf(d) as On;
+    assert.deepEqual(s.tables[0]!.rows.slice(1).map((r) => r.cells.map((c) => c.text)), [[AMBER, '19.20', '4.05', '0.20', '-', '1.25', '0.20', '0.35', '0.01', '0.36']]);
+    const foot = footOf(d, 'C-27'), text = s.shapes.find((o) => o.name === 'C-39 text')!.text;
+    assert.ok(foot.includes('Estimated tax on the sales, worked on the number of units sold, oldest first: ₹0.36 L with surcharge and cess, excluding 1 holding not assessed, 1 holding with no cost on file, units in lock-in and gains at the slab rate. Exit load: not assessed.'), foot);
+    assert.equal(vm.leftOut.length, 4);
+    for (const x of vm.leftOut) { assert.ok(foot.includes(x.short), x.short); assert.ok(text.includes(slideProse(x.long)), x.long); }
+    assert.ok(text.includes(`${KIND.noCost} (₹8.00 L)`) && text.includes(`${KIND.noLots} (₹0.70 L)`));
+  });
+  test('units bought before 1 Feb 2018: how many and what they are worth, and that the tax on them may be overstated', async () => {
+    const text = slidesOf(await KINDS_WITH(), 'C-39')[0]!.shapes.find((o) => o.name === 'C-39 text')!.text;
+    assert.ok(text.includes(`Bought before 1 Feb 2018. The sales take 1 lot bought before 1 Feb 2018, worth ₹9.00 L. ${TAX_GRANDFATHER_NOTE}`), text);
+    assert.match(text, /tax on those lots may be overstated/);
+    // without the slide, in the basis: Rs 4,00,000 less Rs 1,25,000 at 12.5% is Rs 34,375; with cess Rs 35,750
+    assert.ok(footOf(await OLD_ALONE(), 'C-27').includes('Estimated tax on the sales, worked on the number of units sold, oldest first: ₹0.36 L with surcharge and cess. Basis: other income taken as nil for the surcharge; the yearly exemption taken as unused; tax on units bought before 1 Feb 2018 may be overstated; not tax advice. Exit load: not assessed.'), footOf(await OLD_ALONE(), 'C-27'));
+  });
+  test('a plan that sells only at a loss: no empty list of rates; "Nil" in the table and "nil" under Portfolio Actions', async () => {
+    const d = await deck(sell([[FUND.value, 10000], [FUND.small, 10000]]), true);
+    const all = sentencesOf(d).filter((x) => x.id === 'C-39' || x.id === 'C-27');
+    assert.deepEqual(all.filter((x) => /Rates: *\.|: \.$|₹0\.00/.test(x.text)), []);
+    assert.ok(all.some((x) => x.id === 'C-39' && x.text === 'The sales realise no gain, so no tax arises on them.'));
+    assert.ok(all.some((x) => x.id === 'C-39' && /meet no gain of the plan; whether they can be carried forward is not assessed\.$/.test(x.text)));
+    assert.ok(footOf(d, 'C-27').includes('Estimated tax on the sales, worked on the number of units sold, oldest first: nil. Exit load: not assessed.'));
+    const cells = slidesOf(d, 'C-39')[0]!.tables[0]!.rows.slice(1).map((r) => r.cells.map((c) => c.text));
+    assert.deepEqual(cells.map((r) => r.slice(7)), [['Nil', 'Nil', 'Nil'], ['Nil', 'Nil', 'Nil'], ['Nil', 'Nil', 'Nil']]);
+  });
+});
+
+describe('an investor whose every gain is at the slab rate', () => {
+  test('his tax is not known here: "NA", never the mark of nothing; the gain stands in its own column and no figure is led with', async () => {
+    const d = await deckOfBook(KINDS, { channel: 'release', profile: 1, rebalance: (s) => { fileOf(KINDS_BOOK)(s); sell([[KIND.bond, 10000]])(s); } });
+    assert.deepEqual(slidesOf(d, 'C-39')[0]!.tables[0]!.rows.slice(1).map((r) => r.cells.map((c) => c.text)), [[AMBER, '1.20', '-', '0.20', '-', '-', '0.20', 'NA', 'NA', 'NA']]);
+    assert.ok(footOf(d, 'C-27').includes("Tax on the sales: the gains of ₹0.20 L are taxed at the investor's slab rate, with no figure here. Exit load: not assessed."), footOf(d, 'C-27'));
   });
 });
 
@@ -166,9 +242,9 @@ describe('a plan that sells nothing', () => {
 
 describe('one investor alone', () => {
   test('his row and no total row', async () => {
-    const d = await deck(sell(SALES.filter(([n]) => n === FUND.mid || n === FUND.value)), true);
+    const d = await TWO_ALONE();
     const t = slidesOf(d, 'C-39')[0]!.tables[0]!;
     assert.deepEqual(t.rows.slice(1).map((r) => r.cells.map((c) => c.text)), [[TWO, '33.50', '12.00', '0.50', '2.00', '1.25', '-', '1.19', '0.05', '1.24']]);
-    assert.ok(footOf(d, 'C-27').includes('Estimated tax on the sales: ₹1.24 L with surcharge and cess. Exit load: not assessed.'));
+    assert.ok(footOf(d, 'C-27').includes('Estimated tax on the sales, worked on the number of units sold, oldest first: ₹1.24 L with surcharge and cess. Exit load: not assessed.'));
   });
 });

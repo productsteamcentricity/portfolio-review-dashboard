@@ -15,6 +15,12 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **Portfolio Actions** prints the estimate in its footnote in place of "Tax and exit load: not assessed."; without the transactions file it
   says that the file is not loaded; a plan that sells nothing says that no tax arises. **Rebalance and Why** no longer says that the tax is
   not assessed in a deck that gives it. Exit load stays "not assessed".
+- **Worked on the number of units** (the owner's rule of 30 Dec 2026): the plan's amount of each sale is read as units at the value of one unit
+  (to 0.001 unit, never more than held; `engine/plan-units.ts`) and the units are taken from the oldest lots first. The slide and Portfolio
+  Actions say so; a holding with no units on file is worked on value and named.
+- **The figure never stands without its basis:** with the slide left out, Portfolio Actions prints the basis in short beside the figure, or
+  no figure where it has no room. Everything the estimate leaves out is named in both places. Lots bought before 1 Feb 2018: the slide says
+  that the tax on them may be overstated. A valuation date from 1 Apr 2027, whose rules are not confirmed, has no tax of a plan.
 - Not done: a staged plan over two tax years, a harvest with a buy-back, gains already realised, the figure on the Review Snapshot, the
   screen and the workbook. The current dashboard and its bundle are unchanged. Record: [CR-0063](docs/change-requests/CR-0063-deck-tax-impact.md).
 

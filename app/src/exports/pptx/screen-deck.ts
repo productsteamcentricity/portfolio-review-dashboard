@@ -77,9 +77,9 @@ import { frameDeckFileName } from '../../views/labels.ts';
 import { overlapUploadItems, readsLookthrough, scopeUploadItems, type ObservationUpload, type UploadItem } from '../upload-marks.ts';
 // W-177: the With Rebalancing slides (the plan applied) and the post variants of C-15, C-16 and C-17
 import { c23Renderer, type C23VM } from './components/C-22-performance-sheet.ts';
-import { C27_TITLE, C28_TITLE, C29_TITLE, c27Renderer, c28Renderer, c29Renderer, soldWhole } from './components/C-27-rebalancing.ts';
+import { C27_TITLE, C28_TITLE, C29_TITLE, c27KeepsTax, c27Renderer, c28Renderer, c29Renderer, soldWhole } from './components/C-27-rebalancing.ts';
 import { c39Renderer } from './components/C-39-plan-tax.ts'; // CR-0063
-import { noPlanTax, planTaxSaid } from '../../views/plan-tax-vm.ts';
+import { noPlanTax, PLAN_TAX, planTaxActionsNote, planTaxPlace, planTaxSaid, type PlanTaxPlace } from '../../views/plan-tax-vm.ts';
 import { c40Renderer } from './components/C-40-ai-analyst.ts'; // W-178
 import type { PostVariant } from './components/C-15-analytics-equity.ts';
 import { rbDeckVMs, type RbDeckVMs } from '../../views/rebalancing-after-screen.ts';
@@ -353,10 +353,17 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
   const analytics = () => weightedBeforeAfter(inp, inp.scenario?.after ?? null);
   /** Money the plan releases and puts in no fund is no holding: the figures after the plan leave it out, and say so. */
   const outsideCash = (): string | null => { const t = inp.scenario?.after?.outcome.totals; return t && t.unallocated > 0 ? `${deckMoney(t.unallocated / 1e9, inp.review.displayUnit)} not placed in a fund is outside the figures after the plan.` : null; };
-  // CR-0063 (D459): where this deck gives the plan's tax, Rebalance and Why says where, never "not assessed"
-  const taxSaid = planTaxSaid(inp.scenario?.planTax);
-  const whyTax = !taxSaid ? null : ids.includes('C-39') ? { where: 'slide' as const, part: taxSaid.part } : ids.includes('C-27') ? { where: 'actions' as const, part: taxSaid.part } : null;
-  const planAnalytics = () => rebalancingAnalytics(inp, inp.scenario?.after ?? null, inp.review.displayUnit, whyTax);
+  // CR-0063 (D460): where this deck prints the estimated tax of the plan, never without its basis (views/plan-tax-vm.ts planTaxPlace);
+  // under Portfolio Actions only while its footnote has room for the figure with its basis
+  let taxPlaced: PlanTaxPlace | undefined;
+  const taxPlace = (): PlanTaxPlace => {
+    if (taxPlaced !== undefined) return taxPlaced;
+    const a = inp.scenario?.after;
+    return (taxPlaced = planTaxPlace(inp.scenario?.planTax, { slide: ids.includes('C-39'), actions: !!a && ids.includes('C-27') }, (sentences) => !!a && c27KeepsTax(a.worksheet, asOnText, soldWhole(a.outcome), sentences, cambria)));
+  };
+  // D459: where the deck prints the figure, Rebalance and Why says where, never "not assessed"
+  const whyTax = () => { const p = taxPlace(), said = planTaxSaid(inp.scenario?.planTax); return said && (p === 'slide' || p === 'actions') ? { where: p, part: said.part } : null; };
+  const planAnalytics = () => rebalancingAnalytics(inp, inp.scenario?.after ?? null, inp.review.displayUnit, whyTax());
   // CR-0043: this deck shows the adviser's plan, so the slides beside it speak of it
   const showsPlan = !!inp.scenario?.after && ['C-27', 'C-28', 'C-29'].some((id) => ids.includes(id));
   // CR-0047: no sentence of the deck advises against a plan it shows
@@ -390,7 +397,12 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       if (!x) throw new Error('C-55: there is no plan that moves money');
       return c55Renderer({ rows: x.composition, paragraphs: x.why, unit: inp.review.displayUnit, asOnText, extra: [outsideCash(), uploadSentence(cioUpload(), ['holding', 'holdings'])] }, cambria)(pptx, slide, ctx);
     },
-    'C-27': (pptx, slide, ctx) => c27Renderer(rb('C-27').a.worksheet, asOnText, cambria, soldWhole(rb('C-27').a.outcome), planAnalytics()?.reasons, inp.scenario?.planTax?.actionsNote)(pptx, slide, ctx),
+    'C-27': (pptx, slide, ctx) => {
+      const place = taxPlace();
+      if (place === 'hidden') tell?.(PLAN_TAX.hiddenNotice);
+      const note = planTaxActionsNote(inp.scenario?.planTax, place);
+      return c27Renderer(rb('C-27').a.worksheet, asOnText, cambria, soldWhole(rb('C-27').a.outcome), planAnalytics()?.reasons, note)(pptx, slide, ctx);
+    },
     // CR-0063: the tax of the plan's sales (store.ts scenarioOfFile)
     'C-39': (pptx, slide, ctx) => c39Renderer(inp.scenario?.planTax ?? noPlanTax('file'), cambria)(pptx, slide, ctx),
     'C-28': (pptx, slide, ctx) => c28Renderer(rb('C-28').v.sheet, cambria)(pptx, slide, ctx),
