@@ -19,6 +19,16 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **The AI Analyst's first page (C-40)** has one table of its three figures and two tables that end together: 10 objects in place of 21.
 - **Market Update:** a side note that repeats a sentence of a box on the same slide is printed once.
 
+### Changed (W-286, CR-0059, new dashboard's deck, workbook and Rebalancing screen; in review)
+
+- **Fund houses after a plan** are given only where the house of every fund held after it is on record. After a plan that buys a mutual fund the family does
+  not hold, the deck, the workbook and the screen no longer state them, because the file gives no house for the new fund.
+- **Money taken out:** every share after the plan is "of what stays invested", on the Snapshot, the Observations and the rebalancing slides.
+- **A scheme another member buys** counts in its share after the plan.
+- **What the plan leaves open** names each class outside its range with its share after the plan; a share that falls only because the rest grew answers no point.
+- Contributors and Laggards says that the figures marked (c) and (a) are computed from the file's purchase rows. No engine calculation changes. Record:
+  [CR-0059](docs/change-requests/CR-0059-deck-after-a-plan.md).
+
 ### Changed (W-284, CR-0058, new dashboard's deck and workbook; in review)
 
 - **Workbook:** Rebalancing Analytics has the share of each fund house before and after the plan and how many are above the cap; Equity Analytics has

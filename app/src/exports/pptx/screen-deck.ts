@@ -87,7 +87,7 @@ import { deckAmcInsight, deckAssetInsight, deckEquityInsight } from '../../comme
 // CR-0020 (W-202): the two CIO pages
 import { observationBullets } from '../../commentary/slide.ts'; // CR-0041
 import { deckRun, openingOf, regularGaps, saidOf } from '../../commentary/page1.ts';
-import { fundsHeld } from '../../commentary/plan-outcome.ts';
+import { fundsHeld, shareAfter } from '../../commentary/plan-outcome.ts';
 import { ADVISER_PLAN, adviserPlan, analystPlan, cardsBesidePlans, everyPlan, glanceOnHouses, LEFT_ALONE, NOT_ADDED_TO, ONE_STAYS, partsOf, shiftOf, type PlanOnDeck, type Shift, type Target, type CompanyAfter } from '../../commentary/plan.ts'; // CR-0047
 import { leftOutNotes } from '../../commentary/net-equity.ts';
 import { PART_KNOWN, snapshotDesign, type Side, type SnapshotDesign } from '../../commentary/snapshot-design.ts'; // CR-0050
@@ -146,11 +146,6 @@ export function deckPlans(inp: Pick<DeckInputs, 'scenario' | 'review' | 'lookthr
     ...(P && ids.includes('C-40') ? [analystPlan(P.recs, { classes: new Map(), leansTo: heavier(inp.lookthrough?.holdings ?? [], new Set(P.recs.flatMap((r) => r.destinations.flatMap((d) => d.holdingIds as readonly string[])))) })] : []),
   ];
 }
-/** What part of the portfolio these holdings are after the plan, percent. */
-const shareAfter = (a: Pick<AfterPlan, 'outcome'>) => (ids: readonly string[]): number | null => {
-  const cr = (hs: readonly Holding[]): number => hs.reduce((t, h) => t + (h.inclusion.status === 'included' && h.cmv.kind === 'value' ? h.cmv.v : 0), 0), all = cr(a.outcome.after);
-  return all > 0 ? (cr(a.outcome.after.filter((h) => ids.includes(h.id))) / all) * 100 : null;
-};
 const fundsOf = fundsHeld;
 /** W-177: the post variant of an analytics slide (the live `postan` titles and sub-line, with the live rbMissNote). */
 const postOf = (title: string, lead: string, miss: string): PostVariant => ({ title, lead: [miss ? `${lead} ${miss}` : lead] });
@@ -246,7 +241,7 @@ export function snapshotOf(inp: ScreenDeckInput, scope: DeckPlan['scope'], ids: 
     scope: scope.kind, unit: slideUnit([...(cmv?.kind === 'value' ? [cmv.v] : []), ...(own ? [own.a.outcome.totals.portfolioAfter / 1e9] : [])]), overview, client, now,
     returns: contributorsVMOf(inp.returns, inp.review, inp.performance).scopes.find((s) => s.key === scope.key) ?? null,
     run, lead: run ? openingOf(run, inp.cio!.state, plans) : null, regularGap: run ? regularGaps(inp.performance, run.facts) : () => null, plans,
-    adviser: own && adviser && after ? { plan: adviser, after, totals: own.a.outcome.totals, kept: kept(), company: adviser.company ?? (() => null), equity: equityLooked(inp, own.a), share: shareAfter(own.a) } : null,
+    adviser: own && adviser && after ? { plan: adviser, after, totals: own.a.outcome.totals, kept: kept(), company: adviser.company ?? (() => null), equity: equityLooked(inp, own.a), share: shareAfter(held, own.a.outcome.after) } : null,
     measures: weightedMeasures(inp, scope.kind === 'family' ? null : inScope, own ? own.a : null),
   });
   const valued = scope.kind === 'family' ? cmv : run?.facts.totalValueCr;

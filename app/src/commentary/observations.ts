@@ -43,7 +43,7 @@ import { readingOf } from '../insights/readings.ts';
 import { PERF_06_LAG_HUNDREDTHS } from '../observations/rules/perf-06.ts';
 import { beforeHedges, hedges, splitHybrids, type Hedge } from './net-equity.ts';
 import { companyName, joinList, type Said } from './say.ts';
-import { advise, classGrows, classIsCut, closingAt, companyTarget, FEW_STAY, houseTarget, KEPT, LEFT_ALONE, lineTarget, LOWERED, mixMoves, NOT_ADDED_TO, oneOfEach, shareFalls, shareGrows, shareTargets, SOME_LEAVE, type Agrees, type Naming, type PlanOnDeck, type Target } from './plan.ts';
+import { advise, classGrows, classIsCut, closingAt, companyTarget, FEW_STAY, houseTarget, KEPT, LEFT_ALONE, lineTarget, LOWERED, mixMoves, NOT_ADDED_TO, oneOfEach, partOf, shareFalls, shareGrows, shareTargets, SOME_LEAVE, type Agrees, type Naming, type PlanOnDeck, type Target } from './plan.ts';
 
 export type Tenor = '1Y' | '3Y' | '5Y';
 const TENOR_WORD: Readonly<Record<Tenor, string>> = { '1Y': 'one', '3Y': 'three', '5Y': 'five' };
@@ -105,7 +105,7 @@ function orPlanOn(s: Scene, key: string, base: 'ofBook' | 'ofDebt', advice: stri
   if (!p || !x) return orPlan(s, advice, NOT_ADDED_TO, [own]);
   const { now, then } = x[base];
   if (!(Number(then.toFixed(2)) > Number(now.toFixed(2)))) { const does = orPlan(s, advice, NOT_ADDED_TO, [own]); return does === advice ? '' : does; }
-  const t = `${p.name} raises its share of the ${base === 'ofDebt' ? 'debt' : 'portfolio'} to ${s.said.pct(then, 'company after the plan')}.`, id = `${key} ${base}`;
+  const t = `${p.name} raises its share ${base === 'ofDebt' ? 'of the debt ' : p.shift?.takenOut ? '' : 'of the portfolio '}to ${s.said.pct(then, 'company after the plan')}${base === 'ofBook' && p.shift?.takenOut ? ` of ${partOf(p.shift)}` : ''}.`, id = `${key} ${base}`;
   if (s.deck!.told.has(id)) return '';
   s.deck!.told.add(id);
   return t;

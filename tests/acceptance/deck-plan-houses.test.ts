@@ -16,7 +16,8 @@ import { bookKnown, readSnapshot, stripFaults, tagFaults } from '../helpers/snap
 import { argumentOf, claimOf, truthFaults } from '../helpers/argument-checks.ts';
 import { ctxOf } from '../helpers/commentary-checks.ts';
 import { deckInputsOf } from '../../app/src/ui/store.ts';
-import { HOUSES_NOT_KNOWN, rebalancingAnalytics } from '../../app/src/views/rebalancing-analytics-vm.ts';
+import { rebalancingAnalytics } from '../../app/src/views/rebalancing-analytics-vm.ts';
+import { HOUSES_NOT_KNOWN } from '../../app/src/commentary/net-equity.ts';
 import { weightedBeforeAfter } from '../../app/src/views/weighted-analytics.ts';
 import { rebalancingAnalyticsRows } from '../../app/src/exports/xlsx/sheets/rebalancing-analytics.ts';
 import { fundBookKnownOf } from '../../app/src/commentary/net-equity.ts';
@@ -46,7 +47,7 @@ describe('the fund houses and the number of mutual funds after a plan', () => {
       assert.deepEqual(fundBookKnownOf(then), want, x.name);
       assert.deepEqual(bookKnown(then), want, x.name);
       assert.deepEqual(fundBookKnownOf(inp.review.holdings), { funds: true, houses: true }, x.name);
-      const o = planOutcomeOf(after, inp.review.holdings, inp.lookthrough!.holdings)!, r = rebalancingAnalytics(inp, after, 'crore')!, strip = readSnapshot(x.d).strip.measures.map((m) => m.label);
+      const o = planOutcomeOf(after, inp.review.holdings, inp.lookthrough!.holdings, null)!, r = rebalancingAnalytics(inp, after, 'crore')!, strip = readSnapshot(x.d).strip.measures.map((m) => m.label);
       assert.deepEqual([o.funds !== null, o.above !== null], [x.funds, x.houses], x.name);
       assert.deepEqual([weightedBeforeAfter(inp, after).after!.a.total.funds !== null, r.houses.after !== null, r.houses.why], [x.funds, x.houses, x.houses ? null : HOUSES_NOT_KNOWN], x.name);
       assert.ok(x.funds || !strip.includes('Mutual funds'), x.name);

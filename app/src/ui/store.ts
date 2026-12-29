@@ -126,6 +126,7 @@ import type { Stage3Input } from '../insights/stage3/run.ts';
 import { mfAnalysis } from '../engine/mf-analysis.ts';
 import { scopeHoldingsOf } from '../views/observations-vm.ts';
 // CR-0020 (W-202): the two CIO pages (the shared insight engine through views/cio-pages-vm.ts)
+import { equityLooked } from '../views/rebalancing-analytics-vm.ts'; // CR-0059
 import { planOutcomeOf } from '../commentary/plan-outcome.ts'; // CR-0051
 import { capped, wordedRun, type ExtrasOf } from '../commentary/page1.ts'; // CR-0041: the words of page 1
 import { cioRunOf, NO_CIO, type CioRefs, type CioRun, type CioState } from '../views/cio-pages-vm.ts';
@@ -398,7 +399,7 @@ function cioExtrasOf(s: AppState, r: Extract<CioRun, { run: unknown }>): ExtrasO
           return p.fund.kind === 'value' && p.bench.kind === 'value' && p.coverage === 1 && p.benchCoverage === 1 ? { fund: p.fund.v, bench: p.bench.v } : null;
         },
         risk: risk?.kind === 'value' ? risk.v.funds : {},
-        outcome: key === 'family' ? planOutcomeOf(plan, review.holdings, s.lookthrough.result?.holdings) : null,
+        outcome: key === 'family' ? planOutcomeOf(plan, review.holdings, s.lookthrough.result?.holdings, equityLooked({ review, lookthrough: s.lookthrough.result }, plan ?? null)) : null,
       };
     },
   };

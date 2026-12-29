@@ -12,6 +12,7 @@ import { formatIndian } from '../views/format.ts';
 import { ASSET_ORDER } from '../model/review.ts';
 import { comparable, NOT_GIVEN, type AnalyticsRow, type AnalyticsSide, type WeightedMetric } from '../views/weighted-analytics.ts';
 import type { EquityNet } from './net-equity.ts';
+import { leavesLess, partOf } from './plan.ts';
 import { checked, joinList, Said } from './say.ts';
 
 export type Paragraph = { id: string; lead: string; text: string };
@@ -35,6 +36,8 @@ function activeCategories(x: AnalyticsSide): AnalyticsRow[] {
     && x.a.funds.some((f) => f.fund && !f.passive && f.asset === r.asset && f.category === r.label && f.m.alpha !== null)
     && !x.a.funds.some((f) => f.passive && f.asset === r.asset && f.category === r.label));
 }
+/** D443: what a share after the plan is a share of, in the words of the other slides. */
+const partAfter = (now: AnalyticsSide, then: AnalyticsSide): string => partOf({ takenOut: leavesLess(now.a.total.cr, then.a.total.cr) });
 const below = (r: AnalyticsRow): boolean => Number(two(value(r, 'alpha')!)) <= -ALPHA_LEAST;
 const above = (r: AnalyticsRow): boolean => Number(two(value(r, 'alpha')!)) >= ALPHA_LEAST;
 const LIST_MOST = 3;
@@ -181,11 +184,11 @@ export function changeParagraphs(now: AnalyticsSide, then: AnalyticsSide, unit: 
     const more = looked !== null && up(looked.now, looked.then), byClass = up(e0, e1);
     const counted = net && (net.now.hedged || net.then.hedged) ? 'with the shares inside hybrid funds counted, net of hedges' : 'with the shares inside hybrid funds counted';
     const one = looked !== null && two(looked.now) === two(e0) && two(looked.then) === two(e1);
-    const end = grows ? 'of the portfolio, so more of the value moves with the equity market' : 'of what stays invested';
+    const end = `of ${partAfter(now, then)}${grows ? ', so more of the value moves with the equity market' : ''}`;
     const equity = !more ? '' : one ? `Equity goes from ${s.pct(e0, 'share')} to ${s.pct(e1, 'share')} ${end}.`
       : `${capital(counted)}, equity goes from ${s.pct(looked.now, 'share counting hybrids')} to ${s.pct(looked.then, 'share counting hybrids')} ${end}.`;
     // a hybrid fund exchanged for another leaves the asset class as it is: only this share shows the change
-    const class1 = looked === null || more ? '' : !byClass ? (two(e0) === two(e1) && two(looked.now) !== two(looked.then) ? `${capital(counted)}, equity ${moved(s, looked.now, looked.then, 'share counting hybrids', pct)} of the portfolio.` : '') : `By asset class equity goes from ${s.pct(e0, 'share')} to ${s.pct(e1, 'share')}${up(of(then, 'Hybrid'), of(now, 'Hybrid')) ? `, as hybrid falls from ${s.pct(of(now, 'Hybrid'), 'share')} to ${s.pct(of(then, 'Hybrid'), 'share')}` : ''}; ${counted} it ${moved(s, looked.now, looked.then, 'share counting hybrids', pct)}.`;
+    const class1 = looked === null || more ? '' : !byClass ? (two(e0) === two(e1) && two(looked.now) !== two(looked.then) ? `${capital(counted)}, equity ${moved(s, looked.now, looked.then, 'share counting hybrids', pct)} of ${partAfter(now, then)}.` : '') : `By asset class equity goes from ${s.pct(e0, 'share')} to ${s.pct(e1, 'share')}${up(of(then, 'Hybrid'), of(now, 'Hybrid')) ? `, as hybrid falls from ${s.pct(of(now, 'Hybrid'), 'share')} to ${s.pct(of(then, 'Hybrid'), 'share')}` : ''}; ${counted} it ${moved(s, looked.now, looked.then, 'share counting hybrids', pct)}.`;
     const missing = notCompared(s, c.uneven);
     const figures = [c.parts.length === 0 ? '' : `${capital(joinList(c.parts))}.`, missing].filter((x) => x !== '').join(' ');
     if (more) return { lead: 'The plan raises the share of equity.', text: [equity, figures].filter((x) => x !== '').join(' ') };
@@ -248,10 +251,10 @@ export function whyParagraphs(inp: WhyInput): Paragraph[] {
     const moving = assets.filter((r) => Math.abs(change(r)) >= MATERIAL_SHIFT), shift = moving.filter((r) => inp.equityKnown || (r.after ?? r.before)!.asset !== 'Equity').sort((a, b) => Math.abs(change(b)) - Math.abs(change(a))).slice(0, LIST_MOST);
     const from = (r: CompositionRow, i: number): string => `${i === 0 ? s.name(r.label) : s.name(lowerName(r.label))} ${i === 0 ? 'goes ' : ''}from ${s.pct(r.before?.pct ?? 0, 'share')} to ${s.pct(r.after?.pct ?? 0, 'share')}`;
     const out2 = totals.released > 0 ? `${s.pct((totals.released / totals.portfolio) * 100, 'released')} of the value is sold` : `No holding is sold and ${s.money(totals.deployed / 1e9, 'deployed')} is added`;
-    if (moving.length > 0) return { lead: 'The plan changes the allocation.', text: `${shift.length === 0 ? '' : `${joinList(shift.map(from))} of the portfolio. `}${out2}${totals.released > 0 && totals.deployed > 0 ? ' and moves with the plan' : ''}.` };
+    if (moving.length > 0) return { lead: 'The plan changes the allocation.', text: `${shift.length === 0 ? '' : `${joinList(shift.map(from))} of ${partAfter(now, then)}. `}${out2}${totals.released > 0 && totals.deployed > 0 ? ' and moves with the plan' : ''}.` };
     const moves = categoryMoves(now, then, rows);
     const shifts = moves.list.filter((r) => Math.abs(r.after - r.before) >= MATERIAL_SHIFT).sort((a, b) => Math.abs(b.after - b.before) - Math.abs(a.after - a.before) || (a.label < b.label ? -1 : 1)).slice(0, LIST_MOST);
-    if (shifts.length > 0) return { lead: 'The plan moves money between categories, not between asset classes.', text: `${joinList(shifts.map((r, i) => `${s.name(r.label)} ${i === 0 ? 'goes ' : ''}from ${s.pct(r.before, 'share')} to ${s.pct(r.after, 'share')}`))} of the portfolio. ${out2}.` };
+    if (shifts.length > 0) return { lead: 'The plan moves money between categories, not between asset classes.', text: `${joinList(shifts.map((r, i) => `${s.name(r.label)} ${i === 0 ? 'goes ' : ''}from ${s.pct(r.before, 'share')} to ${s.pct(r.after, 'share')}`))} of ${partAfter(now, then)}. ${out2}.` };
     const [f0, f1] = [now.a.total.funds, then.a.total.funds], fewer = f0 !== null && f1 !== null && f1 < f0;
     return {
       lead: fewer ? 'This is a consolidation, not a change of allocation.' : 'The plan keeps the allocation as it is.',

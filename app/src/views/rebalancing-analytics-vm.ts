@@ -6,7 +6,7 @@ import type { AmcConcentration, ScopeLookthrough } from '../model/lookthrough.ts
 import type { Holding } from '../model/holding.ts';
 import type { AfterPlan } from './rebalancing-after.ts';
 import type { ReviewLookthrough } from '../model/lookthrough.ts';
-import { equityKnownOf, fundBookKnownOf } from '../commentary/net-equity.ts';
+import { equityKnownOf, fundBookKnownOf, HOUSES_NOT_KNOWN } from '../commentary/net-equity.ts';
 import { computeLiquidity } from '../engine/aggregate/allocation.ts';
 import { computeTotals } from '../engine/aggregate/totals.ts';
 import { ipsActuals, type IpsInput } from '../engine/ips.ts';
@@ -53,8 +53,6 @@ export function averagePair(o: ScopeLookthrough['overlap'] | null): number | nul
   return vs.length === 0 ? null : vs.reduce((s, v) => s + v, 0) / vs.length;
 }
 
-/** The one line of the workbook's table of fund houses where the plan leaves the shares not known (D442). */
-export const HOUSES_NOT_KNOWN = 'No share after the plan is given: the kind or the fund house of a fund held after it is not on record.';
 /** The plan's analytics; null without a plan applied, when it moves no money, or when a side of it is worth zero or less. */
 export function rebalancingAnalytics(inp: AnalyticsSources, after: AfterPlan | null, unit: DisplayUnit): RebalancingAnalytics | null {
   if (!after || after.outcome.changes.every((c) => c.before === c.after)) return null;

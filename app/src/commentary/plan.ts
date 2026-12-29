@@ -30,6 +30,8 @@ export type Shift = {
   classes: ReadonlyMap<string, { from: number; to: number; cr: number }>;
   /** CR-0058 (D436): a line has no known equity content, now or after the plan: no share of a class after it is stated. */
   unknown?: boolean;
+  /** CR-0059 (D443): the portfolio is worth less after the plan than before: money is taken out, and a share after it is of what stays. */
+  takenOut?: boolean;
   /** Whether the equity holds more of the sector after the plan, or the plan adds to a holding with more of it than the equity has. */
   leansTo: (sector: string) => boolean;
 };
@@ -78,19 +80,32 @@ export function shiftOf(lines: ReadonlyArray<{ cls: string | null; before: numbe
   const sum = (f: (l: (typeof lines)[number]) => number, of = lines): number => of.reduce((t, l) => t + f(l), 0);
   const [now, then] = [sum((l) => l.before), sum((l) => l.after)];
   const share = (x: number, whole: number): number => (whole > 0 ? (x / whole) * 100 : 0);
-  return { leansTo, classes: new Map([...new Set(lines.map((l) => l.cls ?? ''))].map((c) => {
+  return { leansTo, takenOut: leavesLess(now, then), classes: new Map([...new Set(lines.map((l) => l.cls ?? ''))].map((c) => {
     const own = lines.filter((l) => (l.cls ?? '') === c), a = sum((l) => l.before, own), b = sum((l) => l.after, own);
     return [c.toLowerCase(), { from: share(a, now), to: share(b, then), cr: b - a }];
   })) };
 }
 /** Less than a rupee, in Crore: the sum of two halves of one amount. */
 const NOTHING = 1e-7;
+/** D443: money is taken out: the portfolio is worth less after the plan than before it, in Crore. */
+export const leavesLess = (now: number, then: number): boolean => then < now - NOTHING;
+/** What a share after the plan is a share of, in the words of C-54:post. */
+export const partOf = (x: { takenOut?: boolean } | undefined): string => (x?.takenOut ? 'what stays invested' : 'the portfolio');
 const printsMore = (a: number, b: number): boolean => Number(a.toFixed(2)) > Number(b.toFixed(2));
 /** Money is added to the class, or its share as the slides print it grows. */
 export const classGrows = (p: PlanOnDeck, c: string): boolean => { const x = p.shift?.classes.get(c); return x !== undefined && (x.cr > NOTHING || printsMore(x.to, x.from)); };
 export const classIsCut = (p: PlanOnDeck, c: string): boolean => (p.shift?.classes.get(c)?.cr ?? 0) < -NOTHING;
 export const shareGrows = (p: PlanOnDeck, c: string): boolean => { const x = p.shift?.classes.get(c); return x !== undefined && printsMore(x.to, x.from); };
 export const shareFalls = (p: PlanOnDeck, c: string): boolean => { const x = p.shift?.classes.get(c); return x !== undefined && printsMore(x.from, x.to); };
+/** CR-0059 (D447): the share of a class after the plan on the basis on which its row prints it now, percent; null where that is not known.
+ * The profile's row counts the hybrid funds: for equity its share after the plan is known on that basis (views/rebalancing-analytics-vm.ts
+ * equityLooked); the plan's shift does not count them, so it speaks only where the two are one figure. */
+export function classAfter(shift: Shift | undefined, looked: { now: number; then: number } | null, key: string, pct: number): number | null {
+  const same = (a: number): boolean => a.toFixed(2) === pct.toFixed(2);
+  if (key === 'equity' && looked && same(looked.now)) return looked.then;
+  const own = shift?.classes.get(key), hybrid = shift?.classes.get('hybrid');
+  return !own || shift!.unknown || !same(own.from) || (hybrid !== undefined && hybrid.cr > 0) ? null : own.to;
+}
 export const mixMoves = (p: PlanOnDeck): boolean => [...(p.shift?.classes.keys() ?? [])].some((c) => shareGrows(p, c) || shareFalls(p, c));
 
 /** A fund, line or house a sentence advises on; `houses`: a fund house's key and name, for the funds a plan would add there. */

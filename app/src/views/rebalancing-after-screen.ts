@@ -17,8 +17,7 @@ import {
   allocationCompareVM, cashNote, holdSheetVM, houseCompareVM, impactVM, missNoteOf, proposedPerfVM,
   type AfterPlan, type CompareRowVM, type HoldSheetVM, type ImpactVM, type ProposedPerfVM,
 } from './rebalancing-after.ts';
-import { HOUSES_NOT_KNOWN } from './rebalancing-analytics-vm.ts';
-import { fundBookKnownOf } from '../commentary/net-equity.ts';
+import { fundBookKnownOf, HOUSES_NOT_KNOWN } from '../commentary/net-equity.ts';
 
 export type PostVMs = { equity: EquityVM | null; debt: DebtVM | null; why: string | null };
 /** Section 4's overlap choice, as the matrix after the plan reads it. */

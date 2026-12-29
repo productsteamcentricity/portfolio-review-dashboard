@@ -41,6 +41,8 @@ export function equityKnownOf(holdings: readonly Holding[], records: readonly Ho
     return (first === undefined || first === h.assetClass) && equityContentKnown({ value: h.cmv.v, assetClass: h.assetClass, category: h.categoryLabel, flagged: both, split: !!r?.equity || !!r?.debt });
   });
 }
+/** A hybrid fund of value is among the holdings, by its asset class or its category. */
+export const hybridHeld = (hs: readonly Holding[]): boolean => hs.some((h) => h.inclusion.status === 'included' && h.cmv.kind === 'value' && h.cmv.v > 0 && isHybrid({ value: h.cmv.v, assetClass: h.assetClass, category: h.categoryLabel, flagged: false, split: false }));
 /** CR-0059 (D442): whether it is known that a holding belongs to the mutual-fund book, and (`house`) to which fund house. A fund the plan buys
  * has the product of the list it comes from (a PMS, an AIF or a SIF is known to be outside the book); a name the app knows from the
  * look-through tables alone, or one that is typed, has none, and may be a mutual fund. A mutual fund of a list has no fund house on record.
@@ -56,6 +58,9 @@ export const fundBookKnownOf = (holdings: readonly Holding[]): { funds: boolean;
   const all = holdings.map(fundBookKnown);
   return { funds: all.every((x) => x.member), houses: all.every((x) => x.house) };
 };
+/** Where `houses` does not hold: the one line of the workbook's table of fund houses, and the note under the screen's. Here and not in a view:
+ * the current dashboard's bundle reads the screen's view, and must not take the analytics with it. */
+export const HOUSES_NOT_KNOWN = 'No share after the plan is given: the kind or the fund house of a fund held after it is not on record.';
 type Unsplit = { labelled: string | null; category: string; cr: number };
 const contentOf = (d: DetailFacts, l: ExpLine): LineContent => ({ value: l.valueCr, assetClass: l.assetClass, category: l.fund?.category ?? null, flagged: l.fund?.hybrid === true, split: exposureOf(d, l)?.sleeves.kind === 'value' });
 /** The lines that are hybrid by CIO-E1's own test (label, flag or category) and have no split into equity and debt on file. */
