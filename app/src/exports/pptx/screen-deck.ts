@@ -91,7 +91,7 @@ import { fundsHeld, shareAfter } from '../../commentary/plan-outcome.ts';
 import { ADVISER_PLAN, adviserPlan, analystPlan, cardsBesidePlans, everyPlan, glanceOnHouses, LEFT_ALONE, NOT_ADDED_TO, ONE_STAYS, partsOf, shiftOf, type PlanOnDeck, type Shift, type Target, type CompanyAfter } from '../../commentary/plan.ts'; // CR-0047
 import { leftOutNotes } from '../../commentary/net-equity.ts';
 import { PART_KNOWN, snapshotDesign, type Side, type SnapshotDesign } from '../../commentary/snapshot-design.ts'; // CR-0050
-import { returnOf, weightedMeasures } from '../../views/snapshot-measures.ts';
+import { alphaOf, returnOf, weightedMeasures } from '../../views/snapshot-measures.ts';
 import { fundName } from '../../insights/language/format.ts';
 import { inDeckUnit } from '../../commentary/fund-quality.ts';
 import { costSlideOf, type CostSlideVM } from '../../commentary/cost-efficiency.ts'; // CR-0055
@@ -248,6 +248,7 @@ export function snapshotOf(inp: ScreenDeckInput, scope: DeckPlan['scope'], ids: 
     run, lead: run ? openingOf(run, inp.cio!.state, plans) : null, regularGap: run ? regularGaps(inp.performance, run.facts) : () => null, plans,
     adviser: own && adviser && after ? { plan: adviser, after, totals: own.a.outcome.totals, kept: kept(), company: adviser.company ?? (() => null), equity: equityLooked(inp, own.a), share: shareAfter(held, own.a.outcome.after) } : null,
     measures: weightedMeasures(inp, scope.kind === 'family' ? null : inScope, own ? own.a : null),
+    alpha: (holdingIds) => alphaOf(inp, new Set(holdingIds)), // CR-0061
   });
   const valued = scope.kind === 'family' ? cmv : run?.facts.totalValueCr;
   return { design, now, after, read: run !== null, total: valued?.kind === 'value' ? valued.v : null };
@@ -499,7 +500,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const r = deckRun(cioRun('C-44'), plans) as ReturnType<typeof cioRun>; // CR-0047: in the words of this deck
       const vm = cioPage1VM(r, inp.cio!.state);
       if (!vm) throw new Error('C-44: the engine wrote no page 1 for this portfolio');
-      const page = observationBullets(vm, (t) => lintText([{ text: t, context: 'text' }]).length === 0, new Set(ids), saidOf(r)); // CR-0041
+      const page = observationBullets(vm, (t) => lintText([{ text: t, context: 'text' }]).length === 0, saidOf(r)); // CR-0041, CR-0061
       // the coverage of the equity its sentences read (the sectors, the companies): the Snapshot's note
       const x44 = deckLookthroughOf(inp, plan.scope.key);
       const eq44 = x44 ? equityVM(x44, screenLookthroughOptions(inp)) : null;

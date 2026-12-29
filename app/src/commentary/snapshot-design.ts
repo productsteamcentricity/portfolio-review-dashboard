@@ -26,12 +26,15 @@ import type { E2Figures } from '../insights/tests/cio-e2.ts';
 import type { F1PositiveFigures } from '../insights/tests/cio-f1.ts';
 import type { H2CFigures } from '../insights/tests/cio-h2c.ts';
 import { highestPair } from '../views/insights.ts';
-import { INDEX_OUTCOME, printedGap } from './combined.ts';
+import type { A3Figures } from '../insights/tests/cio-a3.ts';
+import type { B3Figures } from '../insights/tests/cio-b3.ts';
+import { categoryName } from '../insights/language/format.ts';
+import { INDEX_OUTCOME, mostlyActive, printedGap } from './combined.ts';
 import { kindOf, type Lead } from './kinds.ts';
 import { hedgeOf, leftOutNotes } from './net-equity.ts';
 import { NO_EXTRAS, readAgainst, type Scene } from './observations.ts';
 import type { CompanyAfter, PlanOnDeck } from './plan.ts';
-import { ROWS, tagOf, type Draft, type PlanNow, type RowScene, type SnapshotRow } from './snapshot-rows.ts';
+import { behindRow, crowded, feesRow, gapsOf, gapsRow, INDEX_RETURN, largeCapRow, ROWS, tagOf, withGaps, type Draft, type PlanNow, type RowScene, type SnapshotRow } from './snapshot-rows.ts';
 import type { EquityLooked } from './rebalancing-analytics.ts';
 import { joinList, refusal, Said } from './say.ts';
 
@@ -67,6 +70,9 @@ export type DesignSources = {
   /** The adviser's plan, when the deck shows it and it moves money. */
   adviser: { plan: PlanOnDeck; after: Side; totals: ScenarioTotals; /** The mutual funds the plan takes nothing from: their share of the value now, percent, and their return. */ kept: { pct: number; return3y: WeightedFigure | null } | null; /** CR-0058: what it leaves the portfolio with of each company, and its equity with hybrid funds counted. */ company: CompanyAfter; equity: EquityLooked | null; share: PlanNow['share'] } | null;
   measures: WeightedMeasures;
+  /** CR-0061 (D453): the three-year alpha of these holdings, weighted by value (views/snapshot-measures.ts alphaOf), and the share of
+   * their value whose funds have one; null: none has. Left out: the slide says nothing that rests on it. */
+  alpha?: (holdingIds: readonly string[]) => { v: number; ofFunds: number } | null;
 };
 
 type Facts = ReadonlyArray<{ text: string; source: string }>;
@@ -124,8 +130,16 @@ export function leftOutOf(thin: readonly string[], uneven: readonly string[]): s
   ];
   return all.length === 0 ? null : all.join(' ');
 }
-/** The row that opens the slide under a lead that is no row of its own. */
-const ROW_OF_LEAD: Readonly<Record<string, string>> = { 'OBS-FEES': 'OBS-RETURN', 'OBS-SLEEVE': 'CIO-A3' };
+/** The row that opens the slide under a lead that is no row of its own. The fees: the row on the active fees where it is here (CR-0061),
+ * else the return behind the benchmarks. No debt to absorb a fall: the row that says how little is held (snapshotDesign). */
+const ROW_OF_LEAD: Readonly<Record<string, string>> = { 'OBS-SLEEVE': 'CIO-A3' };
+/** CR-0061: the place of a row among those that are no lead: kinds.ts', and for the slide's own rows the place of what they speak of:
+ * the active large caps before the funds against their peers, and what the mix lacks where the mix against the profile stands. */
+const OWN_RANK: Readonly<Record<string, number>> = { 'SNAP-LARGE': 53.5, 'SNAP-GAPS': 32.5 };
+export const rankOf = (kind: string): number => OWN_RANK[kind] ?? kindOf(kind).rank;
+/** Where a row of the slide's own stands among the findings when more qualify than fit: as above, but classes that are not held, beside
+ * debt enough, are the last point of the page, as in the Observations (kinds.ts OBS-GAPS). */
+const placeOf = (x: { kind: string; row: SnapshotRow }): number => (x.kind === 'SNAP-GAPS' && !/debt held directly/.test(x.row.caption) ? kindOf('OBS-GAPS').rank : rankOf(x.kind));
 /** The rows on the result of a fund: the same funds have one row, the most specific one (a large holding, the funds that trail, the equity
  * funds to look at). */
 const BY_FUND = ['CIO-C3', 'CIO-D1', 'CIO-D2'];
@@ -221,18 +235,57 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
     });
     if (r) top.push(r);
   }
+  // CR-0061 (D455): active fees for an index return: the two returns of one set of cash flows, where most equity funds are active
+  const mostly = run ? mostlyActive(run.facts) : null;
+  if (fund !== null && bench !== null && d0 !== null && d0 <= INDEX_RETURN && mostly && src.returns?.headline.benchCoverageText === null) {
+    const s = fresh(), r = row(s, feesRow(scene(s), { fund, bench, gap: d0, close, active: mostly.active, all: mostly.all }));
+    // it says the return against the benchmarks, with its cause: the row on the return alone gives way to it
+    if (r) top.splice(0, top.length, ...top.filter((q) => q.kind !== 'OBS-RETURN'), r);
+  }
+  const gaps = run ? gapsOf(run.facts) : null;
+  // D452: the row on the funds of one category is written from the finding of the category that holds the most money
+  const crowd = run ? crowded(run.facts)[0] : undefined, oneCategory = (a: string, b: string): boolean => categoryName(a).toLowerCase() === categoryName(b).toLowerCase();
+  const a3 = crowd ? [...ranked, ...ranked.flatMap((f) => f.children ?? [])].find((f) => f.testId === 'CIO-A3' && oneCategory(figuresOf<A3Figures>(f).category, crowd.category)) : undefined;
+  const late = findings.find((f) => f.testId === 'CIO-D1'), weak = findings.find((f) => f.testId === 'CIO-D2');
   const written: Array<{ kind: string; ids: string[]; row: SnapshotRow }> = [];
-  for (const f of findings) {
-    const said = fresh(), d = ROWS[f.testId as keyof typeof ROWS]?.(f, scene(said)) ?? null, r = row(said, d);
+  let one = false;
+  for (const f0 of findings) {
+    const f = f0.testId === 'CIO-A3' ? a3 ?? f0 : f0, pair = late !== undefined && weak !== undefined && (f === late || f === weak);
+    if (pair && one) continue;
+    // the funds behind their peers and the funds behind their benchmark: one row
+    let said = fresh(), d = pair ? behindRow(late!, weak!, scene(said)) : null, r = row(said, d);
+    if (r) one = true;
+    else {
+      said = fresh(); d = ROWS[f.testId as keyof typeof ROWS]?.(f, scene(said)) ?? null;
+      // D454: the class outside its range and what the mix lacks are one row
+      if (d && f.testId === 'CIO-E2' && gaps) d = withGaps(d, gaps, said);
+      r = row(said, d);
+    }
     if (r) written.push({ kind: r.kind, ids: (d!.targets ?? []).flatMap((x) => [...x.ids]), row: r });
   }
-  const found = oneRowForAFund(written);
-  // a value below its cost; the lead; the return behind the benchmarks; then as many of the others as fit, the most important first, in
-  // the order of the Observations
-  const opens = src.lead === null ? null : ROW_OF_LEAD[src.lead.id] ?? src.lead.id;
-  const lead = found.filter((x) => x.kind === opens).map((x) => x.row), loss = top.filter((r) => r.kind === 'overall'), trails = top.filter((r) => r.kind === 'OBS-RETURN');
-  const others = found.filter((x) => x.kind !== opens).slice(0, MOST_ROWS - top.length - lead.length).map((x) => x.row).sort((a, b) => kindOf(a.kind).rank - kindOf(b.kind).rank);
-  const rows = [...loss, ...lead, ...trails, ...others];
+  const own = (d: Draft | null, said: Said): Array<{ kind: string; ids: string[]; row: SnapshotRow }> => { const r = row(said, d); return r ? [{ kind: r.kind, ids: (d!.targets ?? []).flatMap((x) => [...x.ids]), row: r }] : []; };
+  // D453: the active large caps; a row on the result of the same funds alone gives way to it, and it gives way to the row on a large
+  // holding that trails where that row speaks of the same fund: it says the fund's size as well
+  const sL = fresh(), trailing = written.find((x) => x.kind === 'CIO-C3');
+  const large = (run ? own(largeCapRow(scene(sL), src.alpha), sL) : []).filter((l) => !(trailing && l.ids.length > 0 && l.ids.every((id) => trailing.ids.includes(id))));
+  const found = oneRowForAFund(written).filter((x) => !(['CIO-D1', 'CIO-D2'].includes(x.kind) && x.ids.length > 0 && large.some((l) => x.ids.every((id) => l.ids.includes(id)))));
+  // D454: what the mix lacks, in the row on a class outside its range where there is one
+  const sG = fresh(), mix = !gaps ? [] : found.some((x) => x.kind === 'CIO-E2') ? found.filter((x) => x.kind === 'CIO-E2') : own(gapsRow(gaps, scene(sG)), sG);
+  // CR-0061, which rows are printed where more qualify than fit: a value below its cost; the lead of the Observations; the return against
+  // the benchmarks (with the active fees, or alone); then the findings of the engine, the most important first, as before. A row of the
+  // slide's own (the active large caps; what the mix lacks, where no class is outside its range) stands among them before the first
+  // finding that the order of the Observations (kinds.ts) puts after it: the large caps before the results of single funds. The first
+  // six. They are printed in that order as far as the return, and the rest in the order of the Observations.
+  const returns = top.filter((r) => r.kind !== 'overall'), loss = top.filter((r) => r.kind === 'overall');
+  const opens = src.lead === null ? null : src.lead.id === 'OBS-FEES' ? returns[0]?.kind ?? null : src.lead.id === 'no-cushion' ? (gaps?.low ? mix[0]?.kind ?? null : null) : ROW_OF_LEAD[src.lead.id] ?? src.lead.id;
+  const ranked6 = [...found];
+  for (const x of [...large, ...mix.filter((m) => m.kind === 'SNAP-GAPS')]) { const at = ranked6.findIndex((y) => rankOf(y.kind) > placeOf(x)); ranked6.splice(at < 0 ? ranked6.length : at, 0, x); }
+  const every = [...returns.map((r) => ({ kind: r.kind as string, row: r })), ...ranked6];
+  const lead = every.filter((x) => x.kind === opens).map((x) => x.row).slice(0, 1);
+  const fit = [...new Set([...loss, ...lead, ...returns, ...ranked6.map((x) => x.row)])].slice(0, MOST_ROWS);
+  const head = [...loss, ...lead, ...returns.filter((r) => !lead.includes(r))].filter((r) => fit.includes(r));
+  const rows = [...head, ...fit.filter((r) => !head.includes(r)).sort((a, b) => rankOf(a.kind) - rankOf(b.kind))];
+  const trails = rows.filter((r) => r.kind === 'OBS-RETURN' || (r.kind === 'OBS-FEES' && !close && fund !== null && bench !== null && fund < bench));
 
   // ---- what is working
   const cards: SnapshotCard[] = [];
@@ -246,7 +299,11 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
   const ahead = fund !== null && bench !== null && fund > 0 && fund > bench && !close, level = fund !== null && fund > 0 && close;
   const gained = money !== null && money.gain !== null && money.gain > 0 && money.invested !== null;
   const gainText = (s: Said): string => `The ${s.money(money!.invested!, 'invested')} invested is now worth ${s.money(money!.value, 'cmv')}, a gain of ${s.money(money!.gain!, 'gain')}.`;
+  // CR-0061: beside the row on the active fees the return is not said a second time, nor praised: the card gives the gain in money
+  const feesTold = faulted('OBS-FEES');
   card('return', (s) => {
+    if (feesTold && gained) return { figure: money!.gainPct === null ? s.money(money!.gain!, 'gain') : s.pct(money!.gainPct, 'absReturn'), text: `The gain on the money invested: ${s.money(money!.gain!, 'gain')} on ${s.money(money!.invested!, 'invested')}.${WORTH}${s.money(money!.value, 'cmv')}.` };
+    if (feesTold) return null;
     if (ahead) return { figure: `${s.pct(fund!, 'xirr')} a year`, text: `Earned since purchase (XIRR), against ${s.pct(bench!, 'benchmark xirr')} for the same money in the benchmarks.${gained ? ` ${gainText(s)}` : ''}` };
     if (level) return { figure: `${s.pct(fund, 'xirr')} a year`, text: `Earned since purchase (XIRR), close to the ${s.pct(bench!, 'benchmark xirr')} for the same money in the benchmarks.${gained ? ` ${gainText(s)}` : ''}` };
     if (!gained) return null;
@@ -272,13 +329,17 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
     const rest = [...(sum(false) >= 0.005 ? [`${s.pct(sum(false), 'allocation')} in other assets`] : []), ...(sum(true) >= 0.005 ? [`${s.pct(sum(true), 'allocation')} not classified`] : [])];
     return { figure: parts.map((k) => s.pct(of(k), 'allocation')).join(' / '), text: `${cap(joinList(parts.map((k) => k.toLowerCase())))}${parts.length === 1 ? ' share of the value' : ''}${rest.length > 0 ? `, with ${joinList(rest)}` : ''}. ${means}` };
   });
+  const right = (id: string): InsightFinding | undefined => ranked.find((f) => f.testId === id && f.severity === 'positive');
   if (equityNow) card('caps', (s) => {
     const caps = (['large', 'mid', 'small'] as const).map((k) => ({ k, f: equityNow.marketCap.rows.find((r) => r.label.toLowerCase() === `${k} cap`)?.pct }));
     const v = (k: string): number => num(caps.find((c) => c.k === k)?.f?.value) ?? 0;
     const shown = caps.flatMap(({ k, f }) => (f !== undefined && known(f) !== null && v(k) >= 0.005 ? [{ k, f }] : []));
     if (shown.length === 0) return null;
     const means = v('large') >= STEADY ? 'Large companies lead, which steadies the equity in a fall.' : v('mid') + v('small') > SWINGS ? 'Mid and small companies lead: more room to grow, and wider swings.' : 'Large companies give steadiness, and the smaller ones room to grow.';
-    return { figure: shown.map(({ f }) => s.printed(known(f)!, f.key)).join(' / '), text: `${cap(joinList(shown.map(({ k }) => k)))} cap share of the equity. ${means}` };
+    // CR-0061: the largest sector with its share, where it is within its limit (above it, it is a row)
+    const b3 = right('CIO-B3'), x = b3 ? figuresOf<B3Figures>(b3) : null, shares = shown.map(({ f }) => s.printed(known(f)!, f.key)).join(' / ');
+    const sector = x && x.pctOfEquity > 0 && x.pctOfEquity <= x.limitPct ? `The largest sector is ${s.name(x.sector)}: ${s.pct(x.pctOfEquity, 'sector')} of the equity, within the limit of ${s.limit(x.limitPct, 'limit')} for one sector.` : null;
+    return { figure: shares, text: `${cap(joinList(shown.map(({ k }) => k)))} cap share of the equity. ${sector ?? means}` };
   });
   const kept = adviser?.kept ? { ...adviser.kept, return3y: enough(adviser.kept.return3y) } : null;
   if (kept && kept.pct >= LEAST_PRAISE.kept) card('kept', (s) => ({
@@ -290,16 +351,19 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
     const x = figuresOf<D2Figures>(d2), good = x.readings.filter((r) => r.reading === 'earns-its-place').map((r) => r.fund);
     return good.length === 0 || x.byReading['earns-its-place'].share * 100 < LEAST_PRAISE.quality ? null : { figure: s.pct(x.byReading['earns-its-place'].share * 100, 'funds ahead'), text: `of the equity fund money is in ${s.count(good.length, 'count')} ${good.length === 1 ? 'fund' : 'funds'} ahead of ${readAgainst(scene(s), good, 'ahead')}.` };
   });
-  const right = (id: string): InsightFinding | undefined => ranked.find((f) => f.testId === id && f.severity === 'positive');
   const f1 = right('CIO-F1'), b4 = right('CIO-B4'), h2 = right('CIO-H2C');
-  if (f1 && !faulted('CIO-F1') && figuresOf<F1PositiveFigures>(f1).highGradePctOfCredit >= LEAST_PRAISE.credit) card('credit', (s) => ({ figure: s.pct(figuresOf<F1PositiveFigures>(f1).highGradePctOfCredit, 'high grade'), text: 'of the credit held is high grade, so interest rates are the main risk of the debt.' }));
+  // CR-0061: the debt in one card: its yield to maturity, its modified duration and the quality of its credit, each where it is known
+  const debt = src.now.debt, grade = f1 && !faulted('CIO-F1') && figuresOf<F1PositiveFigures>(f1).highGradePctOfCredit >= LEAST_PRAISE.credit ? figuresOf<F1PositiveFigures>(f1).highGradePctOfCredit : null;
+  const ytm = debt && !faulted('CIO-F1') ? known(debt.ytm.figure) : null;
+  if (ytm !== null) card('debt', (s) => {
+    const m = known(debt!.modifiedDuration.figure);
+    // beside a row that says how little debt is held, it is no steady part of the return
+    const tail = grade !== null ? ` ${s.pct(grade, 'high grade')} of the credit held is high grade.` : rows.some((r) => r.kind === 'SNAP-GAPS' || (r.kind === 'CIO-E2' && gaps?.low === true)) ? '' : ' It is the steady part of the return.';
+    return { figure: s.printed(ytm, 'ytm'), text: `The yield to maturity of the debt${m === null ? '' : `, with a modified duration of ${s.printed(m, 'duration')} years`}.${tail}` };
+  });
+  else if (grade !== null) card('credit', (s) => ({ figure: s.pct(grade, 'high grade'), text: 'of the credit held is high grade, so interest rates are the main risk of the debt.' }));
   if (b4) card('houses', (s) => { const x = figuresOf<B4PositiveFigures>(b4); return x.largest && x.houses > 1 ? { figure: `${s.digits(x.houses, 'count')} fund houses`, text: `None is above the cap of ${s.limit(x.capPct, 'limit')} for one house. The largest is ${s.name(x.largest.house)}.` } : null; });
   if (h2) card('cost', (s) => { const x = figuresOf<H2CFigures>(h2); return x.ips && x.overBp <= 0 ? { figure: `${s.pct(x.ips.bp / 100, 'cost')} a year`, text: `The cost of running the portfolio, inside the ceiling of ${s.pct(x.ceilingBp / 100, 'limit')}.` } : null; });
-  const debt = src.now.debt;
-  if (debt && !faulted('CIO-F1')) card('debt', (s) => {
-    const y = known(debt.ytm.figure), m = known(debt.modifiedDuration.figure);
-    return y === null ? null : { figure: s.printed(y, 'ytm'), text: `The yield to maturity of the debt${m === null ? '' : `, with a modified duration of ${s.printed(m, 'duration')} years`}. It is the steady part of the return.` };
-  });
   // always four where the data gives four: the value, on a card of its own and no longer in the first one
   const opening = cards.find((c) => c.id === 'return');
   if (money && opening && cards.length < MOST_CARDS && opening.text.includes(WORTH)) opening.text = opening.text.slice(0, opening.text.indexOf(WORTH));
@@ -348,10 +412,13 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
       : steps.length === 0 ? `These points stay open: ${open}. Decide on each of them next.` : steps.length === 1 ? `First, ${steps[0]!}. Then review the result once a year.` : `First, ${steps[0]!}. Then ${steps[1]!}.`;
 
   // ---- our view: it opens with the same finding as the first row, which is the one that opens the Observations
-  // the words of the lead; without one, or where its row is not here, those of the first row
-  const points = rows.filter((r) => r.kind !== 'overall'), first = ofLead(src.lead) ?? points[0] ?? null;
-  const good = (ahead || level) && src.lead?.group !== 'fees' ? `The portfolio is ${ahead ? 'ahead of' : 'close to'} its benchmarks since purchase` : gained ? 'The portfolio is in gain' : null;
-  const behind = trails.length > 0 && points[0]?.kind !== 'OBS-RETURN';
+  // the words of the lead; without one, or where its row is not here, those of the first row. CR-0061: and those of the first row where
+  // that row speaks of another category than the paragraph that opens the Observations (the weakest crowded one, against the largest)
+  const points = rows.filter((r) => r.kind !== 'overall');
+  const elsewhere = src.lead?.id === 'OBS-SLEEVE' && points[0]?.kind === 'CIO-A3' && crowd !== undefined && src.lead.subjects !== undefined && !src.lead.subjects.every((k) => crowd.funds.some((f) => f.key === k));
+  const first = (elsewhere ? null : ofLead(src.lead)) ?? points[0] ?? null;
+  const good = (ahead || level) && src.lead?.group !== 'fees' && points[0]?.kind !== 'OBS-FEES' ? `The portfolio is ${ahead ? 'ahead of' : 'close to'} its benchmarks since purchase` : gained ? 'The portfolio is in gain' : null;
+  const behind = trails.length > 0 && points[0]?.kind !== 'OBS-RETURN' && points[0]?.kind !== 'OBS-FEES';
   const verdict = loss.length > 0 ? `The portfolio is worth less than the money invested${first ? `, and ${first.issue}` : ''}.`
     : !first ? (good ? `${good}, and no part of it calls for a change.` : 'No part of the portfolio calls for a change.')
       : behind ? `The portfolio trails its benchmarks since purchase, and ${first.issue}.`
@@ -366,7 +433,7 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
   const keptReturn = cards.some((c) => c.id === 'kept') ? kept?.return3y ?? null : null;
   const weighed = [...shown.flatMap((m) => weights.get(m.id) ?? []), ...(keptReturn ? [{ ...keptReturn, covered: keptReturn.covered * (kept!.pct / 100) }] : [])];
   // a row that counts the hybrid funds names the ones it leaves out (D435)
-  const uncounted = run ? leftOutNotes(run.facts, { net: rows.some((r) => r.kind === 'CIO-E1'), ranges: rows.some((r) => r.kind === 'CIO-E2' && /hybrids counted|before hedges/.test(r.caption)) }) : [];
+  const uncounted = run ? leftOutNotes(run.facts, { net: rows.some((r) => r.kind === 'CIO-E1'), ranges: rows.some((r) => (r.kind === 'CIO-E2' && /hybrids counted|before hedges/.test(r.caption)) || (r.kind === 'SNAP-GAPS' && r.facts.some((x) => x.source === 'class counting hybrids'))) }) : [];
   return {
     uncounted, view: { verdict, reason }, cards, rows, strip: { plan: adviser !== null, measures: shown, next },
     covered: weighed.length === 0 ? null : Math.min(...weighed.map((w) => w.covered)) * 100,

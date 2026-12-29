@@ -119,8 +119,10 @@ const beside = (c: Ctx, slide: string, name: string): number[] => cells(c, slide
 type Check = (f: string, names: readonly string[], c: Ctx, kind: string, d: BookDeck) => boolean;
 const finding = (c: Ctx, id: string): InsightFinding[] => c.findings.filter((f) => f.testId === id);
 /** The finding a row speaks of: of several of one kind, the one with the row's own figure (as percent or as a share of one). */
-const findingOf = (c: Ctx, kind: string, figure: string): InsightFinding | undefined => {
+const findingOf = (c: Ctx, kind: string, figure: string, caption = ''): InsightFinding | undefined => {
   const own = finding(c, kind);
+  // CR-0061: of several categories, the one the row names under its figure
+  if (kind === 'CIO-A3') return own.find((f) => plain(categoryName((f.figures as { category?: string }).category ?? '')) === plain(caption));
   return own.find((f) => Object.values(f.figures ?? {}).some((x) => typeof x === 'number' && (is(figure, 'pct', [x]) || is(figure, 'pct', [x * 100])))) ?? own[0];
 };
 /** The funds behind on two or more periods, by the finding's own rule. A finding merged into it (CIO-C3, a costly holding) adds its fund to
@@ -144,7 +146,28 @@ const read = (c: Ctx, reading: string): readonly [number, number] => {
   return [cr(rs.filter((r) => r.reading === reading).map((r) => r.fund)), cr(rs.map((r) => r.fund))];
 };
 const companies = (c: Ctx, name: string): Array<{ shareOfBook?: number; pctOfEquity?: number; totalCr?: number; directCr?: number; viaFundsCr?: number; viaDebtCr?: number; pctOfDebt?: number }> => ['CIO-B1', 'CIO-F1'].flatMap((id) => finding(c, id)).map((f) => f.figures as { company?: { label: string }; issuer?: { label: string } }).filter((x) => plain((x.company ?? x.issuer)?.label ?? '') === plain(name)) as never;
+/** CR-0061: the equity funds that are no index fund, by category as it is printed (CIO-A3 groups them so), those of two or more. */
+const crowdedOf = (c: Ctx): Map<string, string[]> => {
+  const by = new Map<string, string[]>();
+  for (const f of c.facts.funds) if (isEquityFund(f) && f.passive !== true && (f.category ?? '').trim() !== '') { const k = plain(categoryName(f.category!)); by.set(k, [...(by.get(k) ?? []), f.key]); }
+  return new Map([...by].filter(([, keys]) => keys.length > 1));
+};
+/** The active Large Cap funds (D453), and those of them behind their benchmark on the client's own cash flows: every holding held a year
+ * or more, with both returns, the benchmark's ahead by ten hundredths or more as printed. */
+const largeCaps = (c: Ctx): { keys: string[]; behind: string[] } => {
+  const own = c.facts.funds.filter((f) => isEquityFund(f) && f.passive === false && /^large cap\b/i.test((f.category ?? '').trim()) && sum(c.facts.holdings.filter((h) => h.fundKey === f.key)) > 0);
+  const late = own.filter((f) => { const rs = c.facts.holdings.filter((h) => h.fundKey === f.key && (v<number>(h.valueCr) ?? 0) > 0).map((h) => c.facts.detail?.holdings[h.id]?.returns); return rs.length > 0 && rs.every((r) => { const x = v<number>(r?.xirr), b = v<number>(r?.bmXirr), days = v<number>(r?.holdingDays); return x !== null && b !== null && days !== null && days >= 365 && Number((Number(b.toFixed(2)) - Number(x.toFixed(2))).toFixed(2)) >= 0.1; }); });
+  return { keys: own.map((f) => f.key), behind: late.map((f) => f.key) };
+};
+/** The equity funds of value, and the active ones among them (D455). */
+const activeOf = (c: Ctx): { all: string[]; active: string[] } => { const eq = c.facts.funds.filter((f) => isEquityFund(f) && sum(c.facts.holdings.filter((h) => h.fundKey === f.key)) > 0); return { all: eq.map((f) => f.key), active: eq.filter((f) => f.passive === false).map((f) => f.key) }; };
+/** The classes the limits give room to and the portfolio does not hold at all (D454). */
+const notHeld = (c: Ctx): string[] => {
+  const share = (k: string): number => sum(c.facts.holdings.filter((h) => h.assetClass === k)), room = (key: string): boolean => { const r = ips(c).find((x) => x.key === key); return !r || r.max > 0; };
+  return ([['Equity', 'effEq'], ['Commodity', 'commodity'], ['REITs/InvITs', 'reit']] as const).filter(([k, row]) => !(share(k) > 0) && room(row)).map((x) => x[0]);
+};
 const LIMIT: Readonly<Record<string, (p: IpsLimits | null) => number>> = {
+  caps: (p) => p?.singleSectorEquityPct ?? 35,
   'CIO-B1': (p) => p?.singleStockPct ?? 10, 'CIO-B3': (p) => p?.singleSectorEquityPct ?? 35, 'CIO-B4': (p) => p?.singleAmcPct ?? 20, 'CIO-B5': (p) => p?.singleSchemePct ?? 10, 'CIO-F1': (p) => p?.singleIssuerDebtPct ?? 15, houses: (p) => p?.singleAmcPct ?? 20,
 };
 const returnsOf = (c: Ctx, name: string): number[] => {
@@ -219,9 +242,13 @@ const ownReturn = (f: string, c: Ctx, at: 'xirr' | 'benchmark xirr'): boolean =>
 const CHECK: Readonly<Record<string, Check>> = {
   // the portfolio's own two returns are the transactions' for the scope of the deck; no table of a deck of several clients prints them
   xirr: (f, _n, c) => ownReturn(f, c, 'xirr'), 'benchmark xirr': (f, _n, c) => ownReturn(f, c, 'benchmark xirr'),
-  'gap to the benchmark xirr': (f, _n, _c, _k, d) => { const r = readSnapshot(d).rows.find((x) => x.headline === 'The return since purchase trails the benchmark')!, [a, b] = r.figure.split(' vs '); return is(f, 'gap', [num(b!) - num(a!)]); },
+  'gap to the benchmark xirr': (f, _n, _c, _k, d) => { const r = readSnapshot(d).rows.find((x) => x.headline === 'The return since purchase trails the benchmark' || x.headline === 'Active fees, index returns')!, [a, b] = r.figure.split(' vs '); return is(f, 'gap', [Math.abs(num(b!) - num(a!))]) && (r.headline !== 'The return since purchase trails the benchmark' || num(b!) > num(a!)); },
+  // CR-0061 (D453): the active Large Cap funds: their value, and the alpha of each on file weighted by its value
+  'large cap value': (f, _n, c) => is(f, 'cr', [sum(c.facts.holdings.filter((h) => largeCaps(c).keys.includes(h.fundKey ?? '')))]),
+  'large cap alpha': (f, _n, c, _k, d) => is(f, 'pct', [weighted(d, d.store.get().review!.holdings.filter((h) => c.facts.holdings.some((x) => x.id === h.id && largeCaps(c).keys.includes(x.fundKey ?? ''))), 'alpha')]),
   cmv: (f, _n, c) => is(f, 'cr', [all(c)]), invested: (f, _n, c) => is(f, 'cr', [invested(c)]), gain: (f, _n, c, _k, d) => is(f, 'cr', [readSnapshot(d).rows[0]?.headline === 'The value is below its cost' ? invested(c) - all(c) : all(c) - invested(c)]), absReturn: (f, _n, c) => is(f, 'pct', [(all(c) / invested(c) - 1) * 100]),
-  allocation: (f, _n, c) => { const m = new Map<string, number>(); for (const h of c.facts.holdings) m.set(h.assetClass ?? '', (m.get(h.assetClass ?? '') ?? 0) + (v<number>(h.valueCr) ?? 0)); const s = [...m].map(([k, x]) => [k, (x / all(c)) * 100] as const); return is(f, 'pct', [...s.map((x) => x[1]), s.filter(([k]) => !['Equity', 'Hybrid', 'Debt'].includes(k)).reduce((t, x) => t + x[1], 0)]); },
+  // CR-0061: the debt held directly of a portfolio that holds none is nil, in the row that says so and in no other
+  allocation: (f, _n, c, k) => { const m = new Map<string, number>(); for (const h of c.facts.holdings) m.set(h.assetClass ?? '', (m.get(h.assetClass ?? '') ?? 0) + (v<number>(h.valueCr) ?? 0)); const s = [...m].map(([k2, x]) => [k2, (x / all(c)) * 100] as const); return is(f, 'pct', [...s.map((x) => x[1]), s.filter(([k2]) => !['Equity', 'Hybrid', 'Debt'].includes(k2)).reduce((t, x) => t + x[1], 0), ...(k === 'SNAP-GAPS' && !m.has('Debt') ? [0] : [])]); },
   kept: (f, _n, c, _k, d) => { const a = adviserAfter(d)!, less = new Set(a.outcome.changes.filter((x) => x.after < x.before).map((x) => x.holdingId as string)); return is(f, 'pct', [(sum(c.facts.holdings.filter((h) => v<string>(h.product) === 'MF' && !less.has(h.id))) / all(c)) * 100]); },
   return3y: (f, _n, _c, _k, d) => { const a = adviserAfter(d)!, less = new Set(a.outcome.changes.filter((x) => x.after < x.before).map((x) => x.holdingId as string)); return is(f, 'pct', [weighted(d, d.store.get().review!.holdings.filter((h) => !less.has(h.id)), 'r3y')]); },
   ytm: (f, _n, c) => is(f, 'pct', printedOn(c, 'C-16:current')), duration: (f, _n, c) => is(f, 'pct', printedOn(c, 'C-16:current')),
@@ -234,8 +261,9 @@ const CHECK: Readonly<Record<string, Check>> = {
     return i >= 0 && j >= 0 && is(f, 'pct', [most]) && [grid[i]![j + 1], grid[j]![i + 1]].some((x) => x !== undefined && /\d/.test(x) && num(x) === num(f));
   },
   'cluster value': (f, _n, c) => finding(c, 'CIO-A2').some((x) => is(f, 'cr', [sum(c.facts.holdings.filter((h) => x.subjects.includes(h.fundKey!)))])),
-  'category value': (f, n, c) => is(f, 'cr', [sum(equityFunds(c).filter((h) => plain(categoryName(c.facts.funds.find((x) => x.key === h.fundKey)?.category ?? '')) === plain(n[0]!)))]),
-  'category share': (f, n, c) => is(f, 'pct', [(sum(equityFunds(c).filter((h) => plain(categoryName(c.facts.funds.find((x) => x.key === h.fundKey)?.category ?? '')) === plain(n[0]!))) / sum(equityFunds(c))) * 100]),
+  // CR-0061: of the funds of the category that are no index fund, as a share of all the equity funds
+  'category value': (f, n, c) => is(f, 'cr', [sum(equityFunds(c).filter((h) => (crowdedOf(c).get(plain(n[0]!)) ?? []).includes(h.fundKey!)))]),
+  'category share': (f, n, c) => is(f, 'pct', [(sum(equityFunds(c).filter((h) => (crowdedOf(c).get(plain(n[0]!)) ?? []).includes(h.fundKey!))) / sum(equityFunds(c))) * 100]),
   'small lines': (f, _n, c) => finding(c, 'CIO-A4').some((x) => either(f, sum(c.facts.holdings.filter((h) => x.subjects.includes(h.fundKey ?? '') || x.subjects.includes(`holding:${h.id}`))), all(c)) || is(f, money(f) ? 'cr' : 'pct', [money(f) ? fig<{ linesCr: number }>(x).linesCr : (fig<{ shareOfBook: number }>(x).shareOfBook ?? NaN) * 100])),
   'largest small line': (f, _n, c) => finding(c, 'CIO-A4').some((x) => is(f, 'pct', [(Math.max(...x.subjects.map((k) => sum(c.facts.holdings.filter((h) => h.fundKey === k || k === `holding:${h.id}`)))) / all(c)) * 100])),
   'plan value': (f, n, c) => { const own = c.facts.holdings.filter((h) => holdingsOf(c, n[0]!).some((x) => x.schemeKey === h.schemeKey)); return is(f, 'cr', [sum(own), ...['regular', 'direct'].map((p) => sum(own.filter((h) => v<string>(h.plan) === p)))]); },
@@ -274,7 +302,7 @@ const CHECK: Readonly<Record<string, Check>> = {
     if (k === 'CIO-B1' || k === 'CIO-F1') { const x = companyIn(n[0]!, a.outcome.after, a.postHoldings!); return is(f, 'pct', [k === 'CIO-B1' ? x.ofBook : x.ofDebt]); }
     if (k === 'CIO-B5') return is(f, 'pct', [lineAfter(a, c, n[0]!)]);
     if (k === 'CIO-B3') return is(f, 'pct', [v<number>(s?.equity.sectors.lines.find((l) => l.label === n[0])?.pct as never)]);
-    if (k !== 'CIO-E2') return false;
+    if (k !== 'CIO-E2' && k !== 'SNAP-GAPS') return false;
     const m = new Map<string, number>(); let whole = 0; // the asset classes after the plan, from its own holdings
     for (const h of a.outcome.after) if (h.inclusion.status === 'included' && h.cmv.kind === 'value') { m.set((h.assetClass ?? '').toLowerCase(), (m.get((h.assetClass ?? '').toLowerCase()) ?? 0) + h.cmv.v); whole += h.cmv.v; }
     // the equity with the shares inside the hybrid funds, where one is held
@@ -294,15 +322,20 @@ function counted(kind: string, f: InsightFinding | undefined, c: Ctx, named: num
     case 'CIO-A1': return [new Set(equityFunds(c).map((h) => h.fundKey)).size, fig<{ distinctCompanies: number }>(f).distinctCompanies ?? NaN];
     case 'CIO-A2': case 'CIO-A4': return [n];
     case 'CIO-E1': return [n - (fig<{ noSplit: string[] }>(f).noSplit?.length ?? 0)]; // those whose split is on file (D435)
-    case 'CIO-D1': return [f ? trailing(f).length : NaN];
-    case 'CIO-A3': return [n, fig<{ sharedCompanies: number }>(f).sharedCompanies ?? NaN];
+    // CR-0061: the funds behind their benchmark and the funds behind their peers are one row, which counts both
+    case 'CIO-D1': return [f ? trailing(f).length : NaN, reads('review')];
+    // every category two or more funds share, and the companies in two or more funds of the one the row leads with
+    case 'CIO-A3': return [...[...crowdedOf(c).values()].map((keys) => keys.length), fig<{ sharedCompanies: number }>(f).sharedCompanies ?? NaN];
+    case 'SNAP-LARGE': return [largeCaps(c).keys.length, largeCaps(c).behind.length];
+    case 'SNAP-GAPS': return [notHeld(c).length];
+    case 'OBS-FEES': return [activeOf(c).active.length, activeOf(c).all.length];
     case 'CIO-A5': return [new Set(own.map((h) => v<string>(h.plan))).size];
     case 'CIO-A7': return [new Set(own.map((h) => h.distributor)).size];
     case 'CIO-B1': return [fig<{ fundsHolding: number }>(f).fundsHolding ?? NaN];
     case 'CIO-B4': { const over = fig<{ over: unknown[] }>(f).over?.length ?? 0, m = fig<{ manager: string }>(f).manager; return m === undefined ? [over, over - named] : [new Set(equityFunds(c).filter((h) => (v<string[]>(c.facts.detail?.funds[h.fundKey!]?.managers) ?? []).includes(m)).map((h) => h.fundKey)).size]; }
     case 'CIO-B5': return [new Set(c.facts.holdings.map((h) => h.fundKey ?? h.id)).size - 5];
     case 'CIO-C2': return [n];
-    case 'CIO-D2': return [reads('review') - 2, reads('earns-its-place')];
+    case 'CIO-D2': return [reads('review'), reads('review') - 2, reads('earns-its-place'), ...finding(c, 'CIO-D1').map((x) => trailing(x).length)];
     case 'CIO-X1': { const s = fig<{ strong: string[] }>(f).strong?.length ?? 0; return [s, s - 2]; }
     case 'quality': return [reads('earns-its-place')];
     case 'houses': return [cells(c, 'C-11').length > 0 ? new Set(c.facts.holdings.flatMap((h) => (v<string>(h.product) === 'MF' && h.fundHouse ? [h.fundHouse] : []))).size : NaN];
@@ -323,9 +356,19 @@ export function countFaults(p: Printed, g: SnapshotDesign, c: Ctx): string[] {
     // a count that is the row's own figure is a number of its own
     const own = /^(\d+)(?: \w+)*$/.exec(text.split('. ')[0]!);
     if (own && !may.includes(Number(own[1]))) bad.push(`${at}: ${own[1]} is not the number it counts`);
+    // CR-0061: "13 of the 14", "one of them", in the rows of the slide's own rules
+    if (['OBS-FEES', 'SNAP-LARGE'].includes(kind)) for (const m of text.matchAll(/(?<![\w.,\u20b9])(one|two|three|four|five|six|seven|eight|nine|\d+) of (?:the |them\b)(?:(one|two|three|four|five|six|seven|eight|nine|\d+)\b)?/gi)) for (const w of [m[1], m[2]]) if (w !== undefined && !may.includes(numberOf(w))) bad.push(`${at}: "${m[0]}", and they are ${may.join(' or ')}`);
   };
   p.cards.forEach((x, i) => { const y = g.cards[i]; if (y) look(`card ${i + 1}`, y.id, `${x.figure}. ${x.text}`, y.facts); });
-  p.rows.forEach((x, i) => { const r = g.rows[i]; if (r) look(`row ${i + 1} (${r.kind})`, r.kind, `${x.figure}. ${x.text}`, r.facts, findingOf(c, r.kind, x.figure)); });
+  p.rows.forEach((x, i) => { const r = g.rows[i]; if (r) look(`row ${i + 1} (${r.kind})`, r.kind, `${x.figure}. ${x.text}`, r.facts, findingOf(c, r.kind, x.figure, x.caption)); });
+  // CR-0061 (D452): the row on the funds of one category counts the funds of the category it names, and that category holds the most money
+  p.rows.forEach((x, i) => {
+    if (g.rows[i]?.kind !== 'CIO-A3') return;
+    const all = crowdedOf(c), worth = (keys: readonly string[]): number => sum(c.facts.holdings.filter((h) => keys.includes(h.fundKey ?? ''))), mine = all.get(plain(x.caption));
+    if (!mine || mine.length !== num(x.figure)) bad.push(`row ${i + 1} (CIO-A3): ${x.figure} ${x.caption}, and they are ${mine?.length ?? 'none'}`);
+    else if ([...all.values()].some((keys) => worth(keys) > worth(mine) + 1e-9)) bad.push(`row ${i + 1} (CIO-A3): ${x.caption} do not hold the most money`);
+    for (const [k, keys] of all) if (keys !== mine && !new RegExp(`${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\((?:${WORDS[keys.length] ?? keys.length}|${keys.length})(?: funds)?\\)`, 'i').test(x.text.toLowerCase().replace(/&amp;/g, '&'))) bad.push(`row ${i + 1} (CIO-A3): ${k} (${keys.length}) is not named`);
+  });
   return bad;
 }
 /** Every figure of the cards and the rows, by what it is. `p`: what is printed, so that a test can give a broken slide. */
@@ -355,7 +398,14 @@ export function tagFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[] 
     const at = `row ${i + 1} (${g.rows[i]?.kind})`;
     if (r.head !== 'IN THE PLAN') return;
     if (!a || ![...moves.values()].some((x) => x.before !== x.after)) { bad.push(`${at}: "IN THE PLAN" in a deck whose plan moves nothing`); return; }
-    const kind = g.rows[i]!.kind, f = findingOf(c, kind, r.figure);
+    const kind = g.rows[i]!.kind, f = findingOf(c, kind, r.figure, r.caption);
+    // CR-0061 (D454): the debt held directly after the plan, from the plan's own holdings, and never called an answer where it falls
+    if (kind === 'SNAP-GAPS') {
+      const m = /^(Lowers|Raises) debt to ([\d.]+)%( of what stays invested)?$/.exec(r.tag), cr = (hs: readonly Holding[]): number => hs.reduce((t, h) => t + (h.inclusion.status === 'included' && h.cmv.kind === 'value' ? h.cmv.v : 0), 0);
+      const then = (cr(a.outcome.after.filter((h) => h.assetClass === 'Debt')) / cr(a.outcome.after)) * 100;
+      if (!m || (m[3] !== undefined) !== (base !== 'the portfolio') || !is(`${m[2]}%`, 'pct', [then]) || a.outcome.after.some((h) => h.assetClass === 'Hybrid' && h.cmv.kind === 'value' && h.cmv.v > 0 && !held.some((x) => x.id === h.id)) || (m[1] === 'Raises' ? !(Number(m[2]) > num(r.figure)) : !(Number(m[2]) < num(r.figure)))) bad.push(`${at}: "${r.tag}" beside ${r.figure}, and the plan brings the debt to ${then}`);
+      return;
+    }
     if (kind === 'CIO-B1' || kind === 'CIO-F1' || kind === 'CIO-B3') {
       const own = f?.figures as { company?: { label: string }; issuer?: { label: string }; sector?: string }, x = kind === 'CIO-B3' ? null : companyIn((own.company ?? own.issuer)!.label, a.outcome.after, a.postHoldings ?? []);
       const then = kind === 'CIO-B1' ? x!.ofBook : kind === 'CIO-F1' ? x!.ofDebt : v<number>(a.postScope?.equity.sectors.lines.find((l) => l.label === own.sector)?.pct as never);
@@ -396,8 +446,10 @@ export function tagFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[] 
     }
     // what the tag speaks of, each once: the plans of the scheme, its accounts, the company's own shares and bonds, else the funds and lines
     const own = new Map<string, string[]>(), put = (k: string, id: string): void => { own.set(k, [...(own.get(k) ?? []), id]); };
+    // CR-0061: the rows that are no finding of the engine, and the row of a category, speak of funds worked out here
+    const subjects = kind === 'OBS-FEES' ? activeOf(c).active : kind === 'SNAP-LARGE' ? largeCaps(c).keys : kind === 'CIO-A3' ? crowdedOf(c).get(plain(r.caption)) ?? [] : f!.subjects;
     for (const h of c.facts.holdings) {
-      const hit = f!.subjects.find((x) => x === h.fundKey || x === h.id || x === `holding:${h.id}`), at0 = v<{ key: string }>(c.facts.detail?.holdings[h.id]?.company)?.key;
+      const hit = subjects.find((x) => x === h.fundKey || x === h.id || x === `holding:${h.id}`), at0 = v<{ key: string }>(c.facts.detail?.holdings[h.id]?.company)?.key;
       if (kind === 'CIO-A5') { if (hit) put(v<string>(h.plan) ?? '', h.id); }
       else if (kind === 'CIO-A7') { if (hit) put(h.distributor ?? '', h.id); }
       else if (kind === 'CIO-C2') { if (at0 !== undefined && f!.subjects.includes(`company:${at0}`)) put(h.id, h.id); }
@@ -461,13 +513,52 @@ export function workingFaults(p: Printed, c: Ctx): string[] {
 }
 
 /** A weighted figure worked out again: the MF Analysis record of each equity fund, by its value. */
-function weighted(d: BookDeck, holdings: readonly Holding[], k: 'r3y' | 'sharpe' | 'dc'): number | null {
+function weighted(d: BookDeck, holdings: readonly Holding[], k: 'r3y' | 'sharpe' | 'dc' | 'alpha'): number | null {
   const inp = deckInputsOf(d.store.get(), 'compute')!, r = mfAnalysis({ ...inp.mfa!, holdings });
   if (!r.present) return null;
   let w = 0, t = 0;
   for (const cat of r.categories) for (const f of cat.funds) if (isN(f.rd[k]) && f.cmv !== null) { w += f.cmv; t += f.cmv * Number(f.rd[k]); }
   return w > 0 ? (t / w) * (k === 'r3y' ? 100 : 1) : null;
 }
+/** CR-0061: the rows of the slide's own rules are there where the rule holds, and only there; each rule is worked out here.
+ *   - D453: active Large Cap funds whose alpha on file, weighted by value and known of each, prints below zero, or of which the funds
+ *     behind their benchmark on the client's own cash flows hold more than half the value;
+ *   - D454: debt held directly prints under 5% of the portfolio, or a class the limits give room to is not held: a row says so, the row
+ *     on the class outside its range where there is one;
+ *   - D455: the portfolio's return and its benchmarks' on the same cash flows, the portfolio no more than 1.00 ahead as printed, and
+ *     four or more equity funds of which three quarters are active and hold a fifth of the portfolio: then no second row on the return.
+ * Six rows fit, and the findings the engine ranks before a row of the first two kinds may fill them: only then may it be missing. */
+export function ownRowFaults(d: BookDeck, c: Ctx = ctxOf(d)): string[] {
+  const g = designOf(d), bad: string[] = [], has = (kind: string): boolean => g.rows.some((r) => r.kind === kind);
+  const cr = (keys: readonly string[]): number => sum(c.facts.holdings.filter((h) => keys.includes(h.fundKey ?? ''))), two = (x: number): number => Number(x.toFixed(2));
+  const lc = largeCaps(c), own = d.store.get().review!.holdings.filter((h) => c.facts.holdings.some((x) => x.id === h.id && lc.keys.includes(x.fundKey ?? '')));
+  const inp = deckInputsOf(d.store.get(), 'compute')!, r = inp.mfa ? mfAnalysis({ ...inp.mfa, holdings: own }) : null;
+  let w = 0, t = 0;
+  if (r?.present) for (const cat of r.categories) for (const f of cat.funds) if (isN(f.rd.alpha) && f.cmv !== null) { w += f.cmv; t += f.cmv * Number(f.rd.alpha); }
+  const worth = own.reduce((s, h) => s + (h.cmv.kind === 'value' ? h.cmv.v : 0), 0), alpha = w > 0 && Math.abs(w - worth) <= 1e-6 * worth ? t / w : null;
+  const large = lc.keys.length > 0 && ((alpha !== null && two(alpha) < 0) || cr(lc.behind) > cr(lc.keys) / 2);
+  // six rows fit: a row of the slide's own may be left out of a full slide, and is never printed without its rule
+  // and the row on a large holding that trails says it of the same fund
+  const full = g.rows.length >= 6, held = c.facts.holdings.filter((h) => lc.keys.includes(h.fundKey ?? '')).map((h) => h.id), told = finding(c, 'CIO-C3').some((f) => has('CIO-C3') && held.every((id) => f.subjects.some((k) => k === id || k === `holding:${id}` || c.facts.funds.find((q) => q.key === k)?.holdingIds.includes(id))));
+  if (large !== has('SNAP-LARGE') && !(large && (full || told))) bad.push(`the row on the active large caps is ${has('SNAP-LARGE') ? 'printed' : 'missing'}: alpha ${alpha}, ${lc.behind.length} of ${lc.keys.length} behind on the cash flows`);
+  if (c.facts.holdings.every((h) => h.assetClass !== null && v<number>(h.valueCr) !== null)) {
+    const debt = two((sum(c.facts.holdings.filter((h) => h.assetClass === 'Debt')) / all(c)) * 100), missing = notHeld(c), said = g.rows.find((x) => x.kind === 'SNAP-GAPS' || (x.kind === 'CIO-E2' && /Debt held directly is only|No debt is held directly|\bno [^.]* (?:is|are) held\b/i.test(x.sentences[0]!)));
+    if ((debt < 5 || missing.length > 0) !== (said !== undefined) && !(said === undefined && full)) bad.push(`debt held directly is ${debt}% and ${missing.length} classes are not held, and ${said ? `row "${said.headline}" says so` : 'no row says so'}`);
+    if (said) {
+      const t0 = said.sentences[0]!, words: Readonly<Record<string, string>> = { Equity: 'equity', Commodity: 'commodities', 'REITs/InvITs': 'REITs/InvITs' };
+      if (debt < 5 && said.kind === 'CIO-E2' && !(debt === 0 ? /No debt is held directly/ : /Debt held directly is only/).test(t0)) bad.push(`the debt held directly (${debt}%) is not said: "${t0}"`);
+      for (const k of Object.keys(words)) if (missing.includes(k) !== new RegExp(`\\bno [^.]*\\b${words[k]!.replace('/', '\\/')}[^.]* (?:is|are) held`, 'i').test(said.sentences.join(' '))) bad.push(`${k} is ${missing.includes(k) ? 'not held, and not said' : 'held, and said to be missing'}: "${t0}"`);
+    }
+  }
+  const h = d.store.get().irr.vm?.scopes.find((x) => x.key === c.facts.scopeKey)?.headline, eq = c.facts.funds.filter((f) => isEquityFund(f) && cr([f.key]) > 0), act = eq.filter((f) => f.passive === false);
+  const mostly = eq.length >= 4 && eq.every((f) => f.passive !== null) && act.length / eq.length >= 0.75 && cr(act.map((f) => f.key)) / all(c) >= 0.2;
+  const fees = !!h && h.benchCoverageText === null && h.fund.value.kind === 'value' && h.bench.value.kind === 'value' && mostly && two(two(h.fund.value.v) - two(h.bench.value.v)) <= 1;
+  if (fees !== has('OBS-FEES')) bad.push(`the row on the active fees is ${has('OBS-FEES') ? 'printed' : 'missing'}`);
+  if (has('OBS-FEES') && has('OBS-RETURN')) bad.push('two rows on the return against the benchmarks');
+  if (g.rows.filter((x) => x.kind === 'CIO-D1' || x.kind === 'CIO-D2').length > 1) bad.push('two rows on the funds that are behind');
+  return bad;
+}
+
 /** The strip's measures against the other slides, now and after the plan. */
 export function stripFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[] {
   const bad: string[] = [], a = adviserAfter(d), held = d.store.get().review!.holdings.filter((h) => c.facts.holdings.some((x) => x.id === h.id));
@@ -504,7 +595,7 @@ export function stripFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[
 }
 /** The gap to the benchmarks since purchase, on the Snapshot and on the Portfolio Observations, where a deck prints both. */
 export function returnGaps(p: Printed, d: BookDeck): { snapshot: string; observations: string } | null {
-  const a = p.rows.map((r) => /^Since purchase \(XIRR\) the portfolio is (.+?) a year behind /.exec(r.text)?.[1]).find((x) => x !== undefined);
+  const a = p.rows.map((r) => /since purchase \(XIRR\) the portfolio is (.+?) a year behind /i.exec(r.text)?.[1]).find((x) => x !== undefined);
   const b = slidesOf(d, 'C-44').flatMap((s) => shapeText(s, 'C-44 text').split('\n')).filter((x) => /The portfolio is behind its benchmarks since purchase\./.test(x)).map((x) => /, a shortfall of (.+?) a year\./.exec(x)?.[1]).find((x) => x !== undefined);
   return a === undefined || b === undefined ? null : { snapshot: a, observations: b };
 }
@@ -513,8 +604,8 @@ const gapFaults = (p: Printed, d: BookDeck): string[] => { const g = returnGaps(
 export type Stance = 'ahead' | 'close' | 'behind';
 export function stancesOf(p: Printed, d: BookDeck): { snapshot: Array<{ at: string; is: Stance }>; observations: Stance | null } {
   const of = (at: string, text: string): Array<{ at: string; is: Stance }> => {
-    const is: Stance | null = /\bclose to its benchmarks since purchase|\(XIRR\), close to the .+? for the same money in the benchmarks/.test(text) ? 'close'
-      : /\bahead of its benchmarks since purchase|\(XIRR\), against .+? for the same money in the benchmarks/.test(text) ? 'ahead'
+    const is: Stance | null = /\bclose to its benchmarks since purchase|\(XIRR\), close to the .+? for the same money in the benchmarks|the portfolio is level with the same money placed in the benchmarks/.test(text) ? 'close'
+      : /\bahead of its benchmarks since purchase|\(XIRR\), against .+? for the same money in the benchmarks| a year ahead of the same money placed in the benchmarks/.test(text) ? 'ahead'
         : /\btrails (?:its|the) benchmarks?\b|earned less than its benchmarks since purchase| a year behind the same money placed in the benchmarks/.test(text) ? 'behind' : null;
     return is === null ? [] : [{ at, is }];
   };
@@ -524,4 +615,4 @@ export function stancesOf(p: Printed, d: BookDeck): { snapshot: Array<{ at: stri
 }
 export const stanceFaults = (p: Printed, d: BookDeck): string[] => { const x = stancesOf(p, d); return x.observations === null ? [] : x.snapshot.filter((s) => s.is !== x.observations).map((s) => `${s.at} of the Snapshot says ${s.is}, and the Observations ${x.observations}`); };
 
-export const snapshotSlideFaults = (d: BookDeck, p: Printed = readSnapshot(d), c: Ctx = ctxOf(d)): string[] => [...gapFaults(p, d), ...stanceFaults(p, d), ...shapeFaults(p), ...figureFaultsOf(p, d, c), ...workingFaults(p, c), ...tagFaults(p, d, c), ...stripFaults(p, d, c)];
+export const snapshotSlideFaults = (d: BookDeck, p: Printed = readSnapshot(d), c: Ctx = ctxOf(d)): string[] => [...gapFaults(p, d), ...stanceFaults(p, d), ...shapeFaults(p), ...figureFaultsOf(p, d, c), ...workingFaults(p, c), ...tagFaults(p, d, c), ...stripFaults(p, d, c), ...ownRowFaults(d, c)];

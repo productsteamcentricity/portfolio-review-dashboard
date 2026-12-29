@@ -1,6 +1,6 @@
 // CR-0041: where each figure of an observation comes from. A figure is printed by a slide of the deck, or it is worked from figures
-// of the review (a sum, a share, a distance), or it is a limit. The slide an observation names follows from its figures, so a slide
-// is named only when it prints a figure of the sentence, or the figures one of them is worked from. The acceptance test
+// of the review (a sum, a share, a distance), or it is a limit. CR-0061: an observation names no slide after its text any more; the
+// table stays as the record of where each figure is printed, and of what a derived one is worked from. The acceptance test
 // (tests/acceptance/deck-commentary.test.ts) looks every figure up on its slide, beside the name it is said of, and works every
 // derived one again.
 
@@ -79,18 +79,3 @@ export const SOURCES = {
   'value with a fee': derived('the value whose fee is known or assumed', COST),
 } as const satisfies Readonly<Record<string, Source>>;
 export type SourceId = keyof typeof SOURCES;
-
-/** At most this many slides are named after an observation. */
-const MOST_NAMED = 2;
-/** The slides an observation names: for each of its figures, in the order they are said, the first slide of this deck that prints it
- * (or what it is worked from: in a deck of several clients the holdings slides print each line's value, not its share of the whole). */
-export function slidesOfFacts(facts: ReadonlyArray<{ source: string }>, inDeck: ReadonlySet<string>): string[] {
-  const out: string[] = [];
-  for (const f of facts) {
-    const s: Source | undefined = (SOURCES as Readonly<Record<string, Source>>)[f.source];
-    if (!s || s.kind === 'plain') continue;
-    const id = s.slides.find((x) => inDeck.has(x));
-    if (id !== undefined && !out.includes(id)) out.push(id);
-  }
-  return out.slice(0, MOST_NAMED);
-}

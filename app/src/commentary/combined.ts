@@ -56,10 +56,17 @@ export const INDEX_OUTCOME = 0.25, LITTLE_ADDED = 1.5;
 const LEAST_FUNDS = 4, MOSTLY = 0.75;
 
 const shareOfBook = (f: PortfolioFacts, funds: readonly FundFact[]): number => { const b = bookCr(f); return b === null ? 0 : funds.reduce((t, x) => t + crOf(f, x), 0) / b; };
+/** The equity funds of value where most of them are active (the count, the share of them and the share of the value above); null: they are
+ * not, or it is not known of one of them. One test for the Observations' lead and the Review Snapshot's row on the fees (CR-0061). */
+export function mostlyActive(facts: PortfolioFacts): { active: FundFact[]; all: number } | null {
+  const eq = equityFunds(facts), active = eq.filter((f) => f.passive === false);
+  return eq.length < LEAST_FUNDS || eq.some((f) => f.passive === null) || active.length / eq.length < MOSTLY || shareOfBook(facts, active) < INSIGHT_DEFAULTS.a1EquityFundMinShare ? null : { active, all: eq.length };
+}
 /** The active equity funds and their own return against their benchmarks', where the page can open with it. */
 function activeResult(s: Scene): { active: FundFact[]; all: number; fund: number; bench: number; d: number } | null {
-  const eq = equityFunds(s.facts), active = eq.filter((f) => f.passive === false);
-  if (eq.length < LEAST_FUNDS || eq.some((f) => f.passive === null) || active.length / eq.length < MOSTLY || shareOfBook(s.facts, active) < INSIGHT_DEFAULTS.a1EquityFundMinShare) return null;
+  const m = mostlyActive(s.facts);
+  if (!m) return null;
+  const { active } = m, eq = { length: m.all };
   const r = s.extras.pool(active.map((f) => f.key));
   if (!r) return null;
   const fund = two(r.fund), bench = two(r.bench), d = two(fund - bench);

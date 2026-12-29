@@ -183,16 +183,13 @@ describe('the slides of a deck', () => {
     held('opens with ');
   });
 
-  test('a slide the observations send the reader to is in the deck', async () => {
+  test('CR-0061: the observations send the reader to no other slide: a paragraph is its text alone', async () => {
     let n = 0;
-    for (const d of (await ALL()).decks) {
-      const titles = d.inv.slides.map(titleOf);
-      for (const m of wordsOf(d, 'C-44').matchAll(/ Refer to ([^.]+)\./g)) for (const name of m[1]!.split(/, and |, /).flatMap((x) => (/^Fund Quality and Risk$/.test(x) ? [x] : x.split(' and ')))) {
-        n++;
-        assert.ok(titles.some((t) => t.toUpperCase().startsWith(name.toUpperCase())), `${d.name}: Refer to ${name}`);
-      }
+    for (const d of (await ALL()).decks) for (const p of wordsOf(d, 'C-44').split('\n')) {
+      n++;
+      assert.doesNotMatch(p, /\bRefer to\b|\bSee [A-Z]/, `${d.name}: ${p}`);
     }
-    assert.ok(n > 40, `${n} places`);
+    assert.ok(n > 40, `${n} paragraphs`);
   });
 
   test('no advice on the fund houses against the plan of the same deck', async () => {
@@ -491,7 +488,7 @@ describe('the checks themselves: a deck doctored for each', () => {
       [textBy(opening, 'C-44', 'C-44 text', /(by approximately \u20B9)[\d.]+/), 'a tenth of the equity'],
       [textBy(opening, 'C-44', 'C-44 text', /(together account for )[\d.]+(?=% of the mutual fund book)/), 'the two largest fund houses'],
       [textBy(opening, 'C-44', 'C-44 text', /(It is also )[\d.]+/), 'issuer bajaj finance'],
-      [textBy(opening, 'C-44', 'C-44 text', /(resolve to )[\d,]+/), 'companies'],
+      [textBy(opening, 'C-44', 'C-44 text', /(but only )[\d,]+/), 'companies'],
       [textBy(opening, 'C-44', 'C-44 text', /(of the direct shares, \u20B9)[\d.]+/), 'value of Equity / Direct Equity'],
       [textBy(large, 'C-44', 'C-44 text', /(It is )\d+(?= bps a year above)/), 'cost above the ceiling'],
       [textBy(large, 'C-44', 'C-44 text', /(%, on the \u20B9)[\d.]+/), 'value with a known fee'],

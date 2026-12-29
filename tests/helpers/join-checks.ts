@@ -33,8 +33,12 @@ const HAS_ROW = ['CIO-E2', 'CIO-B4', 'CIO-B5', 'CIO-B1', 'CIO-B3', 'CIO-F1', 'CI
 /** Our view against the first paragraph of the Observations. `other`: another opening, for the test of the check itself. `by`: how it was read. */
 export function leadFaults(d: BookDeck, verdict: string = readSnapshot(d).view.verdict, first = openingLine(d)): { id: string; by: 'words' | 'row' | 'none'; bad: string[] } {
   if (!first) return { id: '', by: 'none', bad: [] };
-  const rows = designOf(d).rows.filter((r) => r.kind !== 'overall'), row = rows.find((r) => r.kind === first.id);
-  const words = SAYS[first.id] ?? (first.id === 'CIO-A1' && ctxOf(d).findings.some((f) => f.testId === 'CIO-A2' && f.severity !== 'positive') ? REPEATED : undefined);
+  // CR-0061: the weak funds of one category open the Observations, and the first row leads with ANOTHER category (the one that holds the
+  // most money): our view is then of that row, by its own words
+  const sleeve = first.id === 'OBS-SLEEVE' ? /Duplication within (.+?) funds comes with weak results\./.exec(first.text)?.[1] : undefined;
+  const elsewhere = sleeve !== undefined && designOf(d).rows.filter((r) => r.kind !== 'overall')[0]?.kind === 'CIO-A3' && designOf(d).rows.filter((r) => r.kind !== 'overall')[0]!.caption !== `${sleeve} funds`;
+  const rows = designOf(d).rows.filter((r) => r.kind !== 'overall'), row = rows.find((r) => r.kind === (elsewhere ? 'CIO-A3' : first.id));
+  const words = elsewhere ? undefined : SAYS[first.id] ?? (first.id === 'CIO-A1' && ctxOf(d).findings.some((f) => f.testId === 'CIO-A2' && f.severity !== 'positive') ? REPEATED : undefined);
   const want = words ?? row?.issue;
   const bad = first.id === '' ? [`the opening paragraph is no item of the page: ${first.text}`]
     : words === undefined && !row && HAS_ROW.includes(first.id) ? [`the Observations open with ${first.id}, which has no row, and our view is "${verdict}"`]

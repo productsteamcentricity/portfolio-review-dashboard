@@ -45,5 +45,14 @@ export function weightedMeasures(inp: AnalyticsSources, ids: ReadonlySet<string>
   const both = weightedBeforeAfter(inp, after);
   return { before: sideOf(both.before.a, inp.review.holdings), after: both.after && sideOf(both.after.a, after!.outcome.after) };
 }
+/** CR-0061 (D453): the three-year alpha of some of the holdings, weighted by value: the Alpha column of the weighted analytics
+ * (views/weighted-analytics.ts) over these holdings alone, so that the Review Snapshot quotes the figure the rebalancing slides would.
+ * `ofFunds`: the share of the value of these holdings whose funds have an alpha on file. Null: none has. */
+export function alphaOf(inp: AnalyticsSources, ids: ReadonlySet<string>): { v: number; ofFunds: number } | null {
+  const { assets } = inp.review, holdings = inp.review.holdings.filter((h) => ids.has(h.id));
+  const cut = { ...assets, assets: assets.assets.map((b) => ({ ...b, line: { ...b.line, holdingIds: b.line.holdingIds.filter((id) => ids.has(id)) } })) };
+  const x = weightedAnalytics({ holdings, assets: cut, performance: null, mfa: inp.mfa ?? null }).total.m.alpha;
+  return x === null ? null : { v: x.v, ofFunds: x.covered };
+}
 /** The weighted three-year rolling return of some of the holdings. */
 export const returnOf = (inp: AnalyticsSources, ids: ReadonlySet<string>): WeightedFigure | null => ofSome(inp, ids).roll3y;

@@ -26,7 +26,7 @@ const STATED: Readonly<Record<MetricId, readonly RegExp[]>> = {
     /(?:PORTFOLIO|TOTAL) WEIGHTED AVG COST \|[^|]*\|[^|]*\|(?:[^|]*\|)* ?([\d.]+)(?: bps)?$/g, /^Weighted Avg Cost(?: \(bps\))? \| ([\d.]+)/g, /^([\d.]+) bps$/g, /Cost of the portfolio \(IPS table, Portfolio Cost row\) \|(?:[^|]*\|)*? ([\d.]+) \|/g,
   ],
   stockPositions: [new RegExp(`${N} stock positions`, 'g'), new RegExp(`(?:Total Number of Stocks|^Stock positions[^|]*?) ?[|:] ${N}`, 'g'), new RegExp(`counts twice\\): ${N};`, 'g'), /Stock positions in the equity looked through \|(?:[^|]*\|)*? (\d+) \|/g],
-  distinctCompanies: [new RegExp(`(?:resolve to|come to|come down to|are in) ${N} compan`, 'g'), /Different companies in the equity looked through \|(?:[^|]*\|)*? (\d+) \|/g, new RegExp(`(?:Total Unique Number of Stocks|Different companies|Unique companies)(?: \\||:) ${N}`, 'gi')],
+  distinctCompanies: [new RegExp(`(?:resolve to|come to|come down to|are in|but only|Only) ${N} (?:different )?compan`, 'g'), /Different companies in the equity looked through \|(?:[^|]*\|)*? (\d+) \|/g, new RegExp(`(?:Total Unique Number of Stocks|Different companies|Unique companies)(?: \\||:) ${N}`, 'gi')],
   fundPairs: [new RegExp(`funds form ${COUNT} pairs?`, 'g'), new RegExp(`of (?:the|their) ${COUNT} (?:fund )?pairs`, 'gi'), new RegExp(`of ${COUNT} pairs among the \\d+ selected`, 'g')],
   debtDuration: [new RegExp(`modified duration of ${N} years`, 'g'), new RegExp(`^Modified duration in years \\([^)]*\\) \\| ${N}`, 'g'), /Modified duration \(years\) \| [^|]*\| ([\d.]+) yrs/g],
   equityShare: [new RegExp(`(?:holds|with) ${N}%(?: in)? equity`, 'g'), new RegExp(`^Equity is ${N}% of the portfolio`, 'g'), new RegExp(`^\\d+\\. Equity is ${N}% of the portfolio`, 'g')],

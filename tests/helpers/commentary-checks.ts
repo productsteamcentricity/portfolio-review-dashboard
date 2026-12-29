@@ -96,7 +96,7 @@ export function factsOfDeck(d: BookDeck): ReturnType<typeof saidOf> {
 const flat = (t: string): string => t.replace(/\s+/g, ' ').trim();
 /** CR-0051: the heading of a part of the Portfolio Observations: a line of the slide that is no observation. */
 export const isPart = (line: string): boolean => (Object.values(PARTS) as string[]).includes(line.trim());
-/** The figures of a line of the slide, found by how it starts: the slide adds " Refer to ..." after the text, and may put a connective before it. */
+/** The figures of a line of the slide, found by how it starts: the slide may put a connective before it (CR-0061: and nothing after it). */
 export const factsOfLine = (d: BookDeck, line: string): ReadonlyArray<Fact> | null => { const own = unconnected(flat(line)).toLowerCase(); return [...factsOfDeck(d)].find(([t]) => own.startsWith(flat(t).toLowerCase()))?.[1] ?? null; };
 /** Every line of the Observations of a deck, checked: a line with no figures kept for it is a fault of its own. */
 export function deckFigureFaults(d: BookDeck, c: Ctx = ctxOf(d)): { lines: number; bad: string[] } {
@@ -120,7 +120,9 @@ function returnsOf(c: Ctx, name: string, tenor: '1Y' | '3Y' | '5Y'): { fund: num
     const head = rows.slice(0, i).reverse().find((r) => / \| 1Y \|(?: 2Y \|)? 3Y \| 5Y \| /.test(r.text))!.text.split(' | ');
     // the group's benchmarks stand under its funds: the fund's own, by name, else the first
     const p = v<{ bench: string | null }>(c.facts.funds.find((x) => plain(x.label) === plain(name))?.perf);
-    const under = rows.slice(i + 1).map((r) => r.text.split(' | ')), stop = under.findIndex((x) => x.slice(1).every((y) => y === ''));
+    // CR-0061: a group that goes on to the next page has its heading again before its benchmarks: the group ends at the next OTHER heading
+    const heading = (x: readonly string[]): boolean => x.length > 1 && x.slice(1).every((y) => y === ''), mine = rows.slice(0, i).map((r) => r.text.split(' | ')).reverse().find(heading)?.[0];
+    const under = rows.slice(i + 1).map((r) => r.text.split(' | ')), stop = under.findIndex((x) => heading(x) && x[0] !== mine);
     const group = (stop < 0 ? under : under.slice(0, stop)).filter((x) => x[1] === '-');
     const bench = group.find((x) => x[0] === p?.bench) ?? group[0] ?? [], own = rows[i]!.text.split(' | '), k = head.indexOf(tenor);
     if (/\d/.test(own[k]!) && /\d/.test(bench[k] ?? '')) return { fund: Number(own[k]), bench: Number(bench[k]) };
@@ -347,7 +349,7 @@ export const limitFaults = (text: string, c: Ctx): string[] => LIMITS.flatMap(([
 /** What is wrong with the figures of an observation, or nothing. `facts`: its figures and names in the order they are said. */
 export function figureFaults(text: string, facts: readonly Fact[], c: Ctx): string[] {
   const bad: string[] = [];
-  const said = text.replace(/ (?:See|Refer to) [^.]+\.$/, '');
+  const said = text;
   for (const f of figuresIn(said)) if (!facts.some((x) => x.text === f || x.text.includes(f))) bad.push(`${f} is no figure the rule was given`);
   // the names and the figures where the text says them
   const at = facts.filter((x) => x.text !== '').flatMap((x) => { const out: Array<Fact & { i: number }> = []; for (let i = said.indexOf(x.text); i >= 0; i = said.indexOf(x.text, i + 1)) out.push({ ...x, i }); return out; });
@@ -370,7 +372,7 @@ export function figureFaults(text: string, facts: readonly Fact[], c: Ctx): stri
       if (work) return work(f.text, name, c, said);
       const rows = c.rows.filter((r) => src.slides.includes(r.slide));
       // each count stands over its own label: the companies are the unique stocks, the positions all of them
-      if (f.source === 'stock counts') return rows.some((r) => r.text.replace(/,/g, '').includes(`${f.text.replace(/,/g, '')}\nTotal ${said.slice(i + f.text.length).startsWith(' unique companies') ? 'Unique ' : ''}Number`));
+      if (f.source === 'stock counts') return rows.some((r) => r.text.replace(/,/g, '').includes(`${f.text.replace(/,/g, '')}\nTotal ${/^ (?:unique|different) companies/.test(said.slice(i + f.text.length)) ? 'Unique ' : ''}Number`));
       const label = f.source === 'debt value' ? 'Debt' : f.source === 'class counting hybrids' ? said.slice(0, i).match(/\b(equity|debt|hybrid|commodity)\b/gi)?.pop() ?? '' : name;
       return rows.some((r) => (r.text.split(' | ').some((x) => plain(x) === plain(label)) || (f.source === 'class counting hybrids' && r.text.toLowerCase().includes(label.toLowerCase()))) && holds(r.text, f.text));
     });

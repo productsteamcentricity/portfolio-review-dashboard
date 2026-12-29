@@ -406,7 +406,7 @@ export function deckFacts(d: Deck): Fact[] {
       if (figure === 'One sector above its limit') { put('largest sector', f, 'C-07', '%'); take(`${body} ${f}`, /([\d.]+%)$/, `sector ${/^(.+?) is over/.exec(body)![1]!.toLowerCase()}`, '%'); }
       if (figure === 'One fund house above the cap') { put(`fund house ${/^(.+?) runs/.exec(body)![1]!.toLowerCase()}`, f, 'C-07', '%'); put('largest fund house', f, 'C-07', '%'); }
       if (figure === 'Funds that own the same shares') put('highest overlap', f, 'C-07', '%');
-      if (figure === 'More funds than separate ideas') { put('number of equity funds', f, 'C-07', 'funds'); take(body, /Their ([\d,]+)/, 'stock positions', 'stocks'); take(body, /down to ([\d,]+)/, 'companies', 'stocks'); }
+      if (figure === 'More funds than separate ideas') { put('number of equity funds', f, 'C-07', 'funds'); take(body, /behind the ([\d,]+) stock positions/, 'stock positions', 'stocks'); take(body, /^Only ([\d,]+) different companies/, 'companies', 'stocks'); }
     }
     if (/^C-07 measure \d+$/.test(x.name)) {
       const now = body.split(/\s+\u2192/)[0]!, of = ({ 'Value today': 'portfolio value', Value: 'portfolio value', 'Highest overlap': 'highest overlap', 'Largest fund house': 'largest fund house', 'Large cap share': 'market cap Large Cap', 'Debt yield': 'yield to maturity', 'Debt duration, years': 'modified duration' } as Record<string, string>)[figure!];
@@ -436,7 +436,8 @@ export function deckFacts(d: Deck): Fact[] {
   say(/^(.+?) has underperformed its benchmark over more than one period\. It is ([\d.]+%) of the portfolio/, (m) => says(`weight of ${fund(m[1]!)}`, m[2]!, '%'));
   say(new RegExp(`^(.+?) is behind its (?:category peers|benchmark).*? It holds ${M}`), (m) => says(`value of ${fund(m[1]!)}`, m[2]!));
   say(/^Exposure to (.+?) is higher than any single position indicates\..* It is also ([\d.]+%) of the debt/, (m) => says(`issuer ${company(m[1]!)}`, m[2]!, '%'));
-  say(new RegExp(`${N} equity funds and ${N} stock positions resolve to ${N} unique companies`), (m) => { says('number of equity funds', m[1]!, 'funds'); says('stock positions', m[2]!, 'stocks'); says('companies', m[3]!, 'stocks'); });
+  say(new RegExp(`hold ${N} stock positions between them, but only ${N} different companies`), (m) => { says('stock positions', m[1]!, 'stocks'); says('companies', m[2]!, 'stocks'); });
+  say(/^Fund count overstates the diversification achieved\. The (\d+) equity funds hold /, (m) => says('number of equity funds', m[1]!, 'funds'));
   say(new RegExp(`\\w+ of the funds \\(${M}\\) are all in ([^.]+)\\.`), (m) => says(`value of category ${m[2]!.toLowerCase()} fund`, m[1]!));
   say(new RegExp(`(?:None of the ${M} held in shares|The entire value of the direct shares, ${M}, is in)`), (m) => says('value of Equity / Direct Equity', (m[1] ?? m[2])!));
   say(/the (.+?), the largest issuer, is ([\d.]+%) of the debt/, (m) => says(`issuer ${company(m[1]!)}`, m[2]!, '%'));

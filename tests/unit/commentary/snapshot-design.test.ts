@@ -115,7 +115,8 @@ test('no fixed word of a row is one a client is not to read; every finding alone
   const seen = new Set<string>(), without: string[] = [];
   for (const { facts, run } of CASES) for (const f of attentionOf(run)) {
     const d = snapshotDesign({ ...src({ run: { facts, run: { ...run, page1: null as never, selection: { ...run.selection, ranked: [{ ...f, children: [] }], supporting: [] } } } }), lead: null });
-    if (d.rows.some((r) => r.kind === f.testId)) seen.add(f.testId); else without.push(`${facts.scopeKey} ${f.testId}`);
+    // CR-0061: the funds behind give way to the row on the active large caps where they are the same funds
+    if (d.rows.some((r) => r.kind === f.testId)) seen.add(f.testId); else if (!(['CIO-D1', 'CIO-D2'].includes(f.testId) && d.rows.some((r) => r.kind === 'SNAP-LARGE'))) without.push(`${facts.scopeKey} ${f.testId}`);
   }
   assert.deepEqual(without, []);
   // the kinds whose row is built here, and the kinds with a rule and no case: a new rule has to be put in one of the two lists
@@ -243,7 +244,13 @@ describe('the tag says what the plan does with the row it stands on', () => {
     for (const { facts, run } of CASES) for (const kind of ['CIO-A2', 'CIO-A3'] as const) {
       const f = attentionOf(run).find((x) => x.testId === kind);
       if (!f) continue;
-      const ids = f.subjects.map((k) => facts.funds.find((x) => x.key === k)!.holdingIds as readonly string[]), still = { less: false, more: false, out: false };
+      // CR-0061 (D452): the row on the funds of one category speaks of the category that holds the most money, worked out here
+      const byCategory = new Map<string, typeof facts.funds>();
+      for (const q of facts.funds) if (q.assetClass === 'Equity' && !q.hybrid && q.passive !== true && q.category) byCategory.set(q.category.trim().toLowerCase(), [...(byCategory.get(q.category.trim().toLowerCase()) ?? []), q]);
+      const worth = (qs: typeof facts.funds): number => qs.reduce((t, q) => t + (q.valueCr.kind === 'value' ? q.valueCr.v : 0), 0);
+      const largest = [...byCategory.values()].filter((qs) => qs.length > 1).sort((a, b) => worth(b) - worth(a))[0];
+      const subjects = kind === 'CIO-A3' ? largest!.map((q) => q.key) : f.subjects;
+      const ids = subjects.map((k) => facts.funds.find((x) => x.key === k)!.holdingIds as readonly string[]), still = { less: false, more: false, out: false };
       const moves = new Map<string, { less: boolean; more: boolean; out: boolean }>(facts.holdings.map((h) => [h.id, still]));
       for (const id of ids[0]!) moves.set(id, { less: true, more: false, out: true });
       for (const id of ids[1]!) moves.set(id, { less: false, more: true, out: false });

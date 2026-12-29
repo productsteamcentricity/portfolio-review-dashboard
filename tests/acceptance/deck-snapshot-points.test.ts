@@ -1,0 +1,146 @@
+// covers: AC-20 E-23
+// CR-0061 (D452 to D455): the Review Snapshot names the category that holds the most money and every other repeated one; it has a row on
+// the active large caps, on what the mix lacks and on active fees for an index return, each where its rule holds and only there; the two
+// rows on the funds behind are one; the two counts of the equity look-through are said in words that tell them apart; and no paragraph
+// of the Portfolio Observations sends the reader to another slide. An invented book (tests/helpers/argument-books.ts crowdedBook).
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { consolidate, deckOfBook, type BookDeck } from '../helpers/deck-books-run.ts';
+import { crowdedBook, withTransactions } from '../helpers/argument-books.ts';
+import { designOf, figureFaultsOf, ownRowFaults, readSnapshot, snapshotSlideFaults, stanceFaults, type Printed } from '../helpers/snapshot-checks.ts';
+import { argumentOf, truthFaults } from '../helpers/argument-checks.ts';
+import { ctxOf, deckFigureFaults, shapeText, slidesOf } from '../helpers/commentary-checks.ts';
+import { leadFaults } from '../helpers/join-checks.ts';
+
+const R = { channel: 'release' as const, profile: 1 };
+const make = {
+  // no transactions file: the base file's own return of each holding
+  plain: () => deckOfBook(crowdedBook(), R),
+  plan: () => deckOfBook(crowdedBook(), { ...R, rebalance: consolidate(3) }),
+  // with one: the portfolio a little ahead of the same money in its benchmarks, and well ahead
+  level: () => deckOfBook(crowdedBook(), { ...R, after: withTransactions(crowdedBook(), 0.6) }),
+  ahead: () => deckOfBook(crowdedBook(), { ...R, after: withTransactions(crowdedBook(), 1.5) }),
+} as const;
+const kept = new Map<string, Promise<BookDeck>>();
+const deck = (k: keyof typeof make): Promise<BookDeck> => { let d = kept.get(k); if (!d) kept.set(k, d = make[k]()); return d; };
+const lines = (d: BookDeck): string[] => slidesOf(d, 'C-44').flatMap((s) => shapeText(s, 'C-44 text').split('\n'));
+const row = (p: Printed, h: RegExp): Printed['rows'][number] | undefined => p.rows.find((r) => h.test(r.headline));
+/** The slide with one row changed, for the test of a check. */
+const with1 = (p: Printed, h: RegExp, o: Partial<Printed['rows'][number]>): Printed => ({ ...p, rows: p.rows.map((r) => (h.test(r.headline) ? { ...r, ...o } : r)) });
+const JOB = /funds doing one job/, LARGE = /^Active fees for index-like large caps$/, FEES = /^Active fees, index returns$/, RANGE = /its range$/;
+
+describe('CR-0061: the points of the Review Snapshot and the Observations', () => {
+  test('every deck here holds against the checks of its slides and of its observations', async () => {
+    for (const k of Object.keys(make) as Array<keyof typeof make>) {
+      const d = await deck(k), p = readSnapshot(d);
+      assert.deepEqual([...snapshotSlideFaults(d, p), ...deckFigureFaults(d).bad, ...truthFaults(argumentOf(d), ctxOf(d)), ...leadFaults(d).bad], [], k);
+    }
+  });
+
+  test('D452: the row on the funds of one category leads with the one that holds the most money, and names every other', async () => {
+    const d = await deck('plain'), p = readSnapshot(d), r = row(p, JOB)!;
+    // the money of each category of two or more funds that are no index fund, from the book itself
+    const by = new Map<string, { n: number; mv: number }>();
+    for (const b of crowdedBook().book) if (b.asset === 'Equity' && !/index/i.test(b.cat)) { const x = by.get(b.cat) ?? { n: 0, mv: 0 }; by.set(b.cat, { n: x.n + 1, mv: x.mv + b.mv! }); }
+    const crowded = [...by].filter(([, x]) => x.n > 1).sort((a, b) => b[1].mv - a[1].mv), [top, ...more] = crowded;
+    assert.equal(top![0], 'Mid Cap Fund');
+    assert.ok(crowded.length >= 4 && more.some(([c, x]) => c === 'Large & Mid Cap Fund' && x.n === 3 && x.mv < top![1].mv / 4), 'the smaller category has three funds');
+    assert.deepEqual([r.figure, r.caption], [String(top![1].n), 'Mid Cap funds']);
+    assert.match(r.text, /^The four Mid Cap funds hold \u20b9[\d.]+ Cr, [\d.]+% of the equity fund money; also /);
+    for (const [c, x] of more) assert.match(r.text, new RegExp(`${c.replace(/ Fund$/, '')} \\((?:two|three|four)(?: funds)?\\)`), `${c} (${x.n}) is not left unsaid`);
+    // it opens the slide, and our view speaks of it: the Observations open with the weak funds of ANOTHER category
+    assert.equal(p.rows[0], r);
+    assert.match(lines(d).find((l) => /^Duplication within/.test(l))!, /^Duplication within Large & Mid Cap funds comes with weak results\./);
+    assert.match(p.view.verdict, /several of its funds do the same job\.$/);
+    assert.ok(leadFaults(d, 'The portfolio is in gain, but weak funds of one category repeat each other.').bad.length > 0);
+    // the check fails on another count, on a category said with another number of funds, and on a category left out
+    assert.ok(figureFaultsOf(with1(p, JOB, { figure: '3' }), d).length > 0);
+    assert.ok(figureFaultsOf(with1(p, JOB, { caption: 'Large & Mid Cap funds', figure: '3' }), d).some((x) => /do not hold the most money/.test(x)));
+    assert.ok(figureFaultsOf(with1(p, JOB, { text: r.text.replace(/, Flexi Cap \(two\)/, '') }), d).some((x) => /flexi cap \(2\) is not named/.test(x)));
+    assert.ok(figureFaultsOf(with1(p, JOB, { text: r.text.replace('(three funds)', '(four funds)') }), d).length > 0);
+    assert.notEqual(r.text.replace('(three funds)', '(four funds)'), r.text);
+  });
+
+  test('D453: active large caps behind their benchmarks on the client\'s own cash flows have a row; what the plan does with them', async () => {
+    const d = await deck('plain'), p = readSnapshot(d), r = row(p, LARGE)!;
+    assert.deepEqual([r.figure, r.caption, r.head, r.tag], ['2 of 2', 'large cap funds behind', 'NEXT STEP', 'Compare them with an index fund']);
+    assert.match(r.text, /^Both active Large Cap funds trail their benchmarks on the client's own cash flows \(XIRR\)\. The two together hold \u20b9[\d.]+ Cr\.$/);
+    // the two funds, and their value, from the book
+    const own = crowdedBook().book.filter((b) => b.cat === 'Large Cap Fund');
+    assert.ok(own.length === 2 && own.every((b) => b.bmxirr! - b.xirr! >= 0.1));
+    assert.equal(/\u20b9([\d.]+) Cr/.exec(r.text)![1], (own.reduce((t, b) => t + b.mv!, 0) / 1e7).toFixed(2));
+    assert.ok(figureFaultsOf(with1(p, LARGE, { figure: '1 of 2' }), d).length > 0);
+    assert.ok(figureFaultsOf(with1(p, LARGE, { text: r.text.replace(/\u20b9[\d.]+ Cr/, '\u20b90.47 Cr') }), d).length > 0);
+    // beside the plan: the exits among these funds, counted from the plan's own result (tagFaults, in the first test)
+    const q = row(readSnapshot(await deck('plan')), LARGE)!;
+    assert.equal(q.head, 'IN THE PLAN');
+    assert.match(q.tag, /^(?:Exits|Reduces|Adds to) /);
+    // with a transactions file the two returns of each holding are the file's own. Its benchmarks 0.6 a year under the base file's:
+    // both funds are still behind. 1.5 under: only one is, and it holds less than half of the value of the two, so there is no row
+    const [lakh, ahead] = [own.map((b) => b.mv!), own.map((b) => b.xirr! - (b.bmxirr! - 1.5))];
+    assert.ok(own.every((b) => b.bmxirr! - 0.6 - b.xirr! >= 0.1) && ahead.filter((a) => a <= -0.1).length === 1 && lakh[ahead.findIndex((a) => a <= -0.1)]! < (lakh[0]! + lakh[1]!) / 2);
+    assert.equal(row(readSnapshot(await deck('level')), LARGE)?.figure, '2 of 2');
+    assert.equal(row(readSnapshot(await deck('ahead')), LARGE), undefined);
+    for (const k of ['level', 'ahead'] as const) assert.deepEqual(ownRowFaults(await deck(k)), [], k);
+  });
+
+  test('D454: one row says the class outside its range and what the mix lacks', async () => {
+    const d = await deck('plain'), p = readSnapshot(d), r = row(p, RANGE)!, debt = crowdedBook().book.filter((b) => b.asset === 'Debt').reduce((t, b) => t + b.mv!, 0), all = crowdedBook().book.reduce((t, b) => t + b.mv!, 0);
+    assert.ok((debt / all) * 100 < 5);
+    assert.equal(r.headline, 'Equity above its range');
+    assert.match(r.text, new RegExp(`asks for \\d+% to \\d+%: the distance is \u20b9[\\d.]+ Cr\\. Debt held directly is only ${((debt / all) * 100).toFixed(2)}%, and no commodities or REITs/InvITs are held\\.`));
+    assert.equal(p.rows.filter((x) => /fixed income|not held/i.test(x.headline)).length, 0, 'one row, not two');
+    // the yield of the debt is no "steady part of the return" beside it
+    assert.ok(p.cards.every((c) => !/steady part of the return/.test(c.text)));
+    assert.ok(figureFaultsOf(with1(p, RANGE, { text: r.text.replace(/only [\d.]+%/, 'only 4.10%') }), d).length > 0);
+  });
+
+  test('D455: active fees for an index return: with the two returns of one set of cash flows, within one percent a year', async () => {
+    const d = await deck('level'), p = readSnapshot(d), r = row(p, FEES)!, [a, b] = r.figure.split(' vs ').map((x) => Number(x.replace('%', '')));
+    assert.ok(a! > b! && a! - b! <= 1, r.figure);
+    assert.equal(r.caption, 'a year, and the benchmark');
+    const eq = crowdedBook().book.filter((x) => x.asset === 'Equity'), active = eq.filter((x) => !/index/i.test(x.cat)).length;
+    assert.match(r.text, new RegExp(`^${active} of the ${eq.length} equity funds are active, and since purchase \\(XIRR\\) the portfolio is only (\\d+ bps|[\\d.]+%) a year ahead of the same money placed in the benchmarks\\.`));
+    assert.equal(p.rows[0], r);
+    assert.match(p.view.verdict, /^The portfolio is in gain, but active fees have added little or nothing to its return\.$/);
+    assert.equal(row(p, /trails the benchmark/), undefined);
+    // the return is said once on the slide: the first card gives the gain in money beside this row
+    assert.equal(designOf(d).cards[0]!.id, 'return');
+    assert.match(p.cards[0]!.text, /^The gain on the money invested: /);
+    assert.doesNotMatch(p.cards.map((c) => `${c.figure} ${c.text}`).join(' '), /XIRR|benchmark/);
+    // the checks fail on another return, on another count and on the other side of the benchmarks
+    assert.ok(figureFaultsOf(with1(p, FEES, { figure: `${(a! + 0.3).toFixed(2)}% vs ${b!.toFixed(2)}%` }), d).length > 0);
+    assert.ok(figureFaultsOf(with1(p, FEES, { text: r.text.replace(`${active} of the`, `${active - 2} of the`) }), d).length > 0);
+    assert.ok(stanceFaults(with1(p, FEES, { text: r.text.replace('ahead of', 'behind') }), d).length > 0);
+    // more than one percent ahead: no such row; and none without the transactions, which alone give the two returns
+    assert.equal(row(readSnapshot(await deck('ahead')), FEES), undefined);
+    assert.equal(row(readSnapshot(await deck('plain')), FEES), undefined);
+    assert.equal(designOf(await deck('plain')).cards[0]!.id, 'return');
+    assert.doesNotMatch(readSnapshot(await deck('plain')).cards[0]!.text, /XIRR|benchmark/);
+  });
+
+  test('the two counts of the look-through say whose they are and why they differ; no paragraph points to a slide', async () => {
+    for (const k of ['plain', 'level'] as const) {
+      const all = lines(await deck(k)), own = all.find((l) => /stock positions/.test(l))!;
+      // this book holds two hybrid funds with shares: the counts are of the equity and the hybrid funds
+      assert.match(own, /The equity and hybrid funds hold [\d,]+ stock positions between them, but only [\d,]+ different companies: the same company is held by several funds\./, k);
+      assert.doesNotMatch(all.join('\n'), /resolve to|unique companies|\bRefer to\b/, k);
+    }
+  });
+
+  test('the largest sector within its limit, and the debt in one card; the funds behind in one row; the plan answers as many points as it says', async () => {
+    const d = await deck('plain'), p = readSnapshot(d), caps = p.cards.find((c) => /cap share of the equity/.test(c.text))!, debt = p.cards.find((c) => /yield to maturity/.test(c.text))!;
+    assert.match(caps.text, /The largest sector is [A-Z][\w &]+: [\d.]+% of the equity, within the limit of \d+% for one sector\.$/);
+    assert.match(debt.text, /^The yield to maturity of the debt, with a modified duration of [\d.]+ years\./);
+    assert.equal(p.cards.filter((c) => /high grade|yield to maturity/.test(c.text)).length, 1);
+    for (const k of Object.keys(make) as Array<keyof typeof make>) {
+      const x = await deck(k), q = readSnapshot(x), g = designOf(x);
+      assert.ok(q.rows.filter((r) => /not kept up|funds? to look at/.test(r.headline)).length <= 1, k);
+      assert.ok(q.rows.length <= 6);
+      const m = /acts on (\w+) of the (\w+) points|acts on (every|this) point/.exec(q.view.reason), acts = g.rows.filter((r) => r.tag.acts).length, words = ['no', 'one', 'two', 'three', 'four', 'five', 'six'];
+      if (k === 'plan') { assert.ok(m, q.view.reason); assert.deepEqual(m[1] ? [m[1], m[2]] : [words[acts], words[q.rows.length]], [words[acts], words[q.rows.length]]); assert.ok(acts > 0 && acts === q.rows.filter((r) => r.head === 'IN THE PLAN' && /^(?:Exits|Reduces|Lowers|Brings|Comes inside|Both come inside)/.test(r.tag)).length); }
+      else assert.equal(m, null, k);
+    }
+  });
+});

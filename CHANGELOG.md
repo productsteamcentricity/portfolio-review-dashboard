@@ -19,6 +19,19 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **The AI Analyst's first page (C-40)** has one table of its three figures and two tables that end together: 10 objects in place of 21.
 - **Market Update:** a side note that repeats a sentence of a box on the same slide is printed once.
 
+### Changed (W-287, CR-0061, new dashboard's deck; in review)
+
+- **Review Snapshot, what needs attention.** The row on the funds of one category leads with the category that holds the most money and names every other
+  repeated one. Three rows are new, each printed only where its figures exist: "Active fees for index-like large caps" (the active Large Cap funds' three-year
+  alpha weighted by value, or their return behind the benchmark on the client's own cash flows), what the mix lacks (debt held directly under 5%, and the
+  classes not held; said in the row of the class outside its range where there is one), and "Active fees, index returns" (the portfolio's XIRR within 1% a
+  year of its benchmarks' on the same cash flows, most funds active; a review with a transactions file only). The two rows on the funds behind are one.
+- **Review Snapshot, what is working.** The largest sector with its share, where it is within its limit; the debt's yield to maturity, modified duration and
+  credit quality in one card. Beside the row on the active fees the first card gives the gain in money, so the return is said once.
+- **Stock positions and different companies** are said in a sentence that names whose they are and why they differ, on the Snapshot and the Observations.
+- **Portfolio Observations:** no paragraph ends with "Refer to" and a slide.
+- No engine calculation changes. Record: [CR-0061](docs/change-requests/CR-0061-snapshot-points.md).
+
 ### Changed (W-286, CR-0059, new dashboard's deck, workbook and Rebalancing screen; in review)
 
 - **Fund houses after a plan** are given only where the house of every fund held after it is on record. After a plan that buys a mutual fund the family does

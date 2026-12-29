@@ -67,7 +67,7 @@ const textsOf = (inv: Awaited<ReturnType<typeof deckOf>>['inv']): string[] => in
 /** CR-0051: a text without the headings of the parts ("Recommended Direction"): they are the page's own words, no advice. */
 const unheaded = (t: string): string => t.split('\n').filter((l) => !isPart(l)).join('\n');
 describe('C-44 Portfolio Observations', () => {
-  const bullets = (vm: Parameters<typeof observationBullets>[0]) => observationBullets(vm, clean, new Set());
+  const bullets = (vm: Parameters<typeof observationBullets>[0]) => observationBullets(vm, clean);
   for (const c of CASES) {
     test(`${c.id}: the ticked items word for word, one bullet each, in one text box; no picture; lint and the advice guard pass`, async () => {
       const r = book(c.id);
@@ -98,7 +98,7 @@ describe('C-44 Portfolio Observations', () => {
     const long = Array.from({ length: 160 }, (_x, i) => `The analyst notes point ${i + 1} on this matter in plain words.`).join(' ');
     const edited: CioState = { ...st, edits: { [first.key]: { key: first.key, scopeKey: vm0.scopeKey, ruleId: first.testIds.join(', '), fingerprint: first.fingerprint, textGenerated: first.generated, text: long, editedAt: '2026-12-18T10:00:00.000Z' } } };
     const page = bullets(cioPage1VM(r, edited)!);
-    assert.ok(page.bullets.some((b) => b.text === long && b.see === ''), 'an analyst\'s own words are printed as written');
+    assert.ok(page.bullets.some((b) => b.text === long && !('see' in b)), 'an analyst\'s own words are printed as written, and nothing after them (CR-0061)');
     const { inv, result } = await deckOf((p) => renderC44(p, page, OPTS));
     assert.ok(result.pages >= 2, `${result.pages} slides`);
     for (const s of inv.slides) {
@@ -228,7 +228,7 @@ describe('C-45 how many funds do the same job', () => {
     const funds = r0.facts.funds.map((f, i) => ({ ...f, reading: { ...f.reading, rank: { kind: 'value' as const, v: { rank: 7100 + i, of: 9137 }, unit: 'count' as const, prov: { sources: ['screener-pack'], method: 'test' } } } }));
     const facts = { ...r0.facts, funds };
     const r = { run: runInsights(facts), facts };
-    const p1 = await deckOf((p) => renderC44(p, observationBullets(cioPage1VM(r, allTicked(r))!, clean, new Set()), OPTS));
+    const p1 = await deckOf((p) => renderC44(p, observationBullets(cioPage1VM(r, allTicked(r))!, clean), OPTS));
     const vm2 = cioPage2VM(r)!;
     const p2 = vm2.mode === 'page' ? await deckOf((p) => renderC45(p, vm2, OPTS)) : null;
     for (const d of [p1, p2]) {

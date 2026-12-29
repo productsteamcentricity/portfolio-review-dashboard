@@ -56,7 +56,7 @@ const A2 = (o: F = {}) => find('CIO-A2', 'attention', { funds: 5, clusterCr: 21.
 const a3 = (o: F = {}, keys = ['A', 'B']) => find('CIO-A3', 'attention', { category: 'Large Cap Fund', funds: 2, categoryCr: 10, shareOfEquityFunds: 0.413, sharedCompanies: 12, ...o }, { subjects: keys });
 const H1 = find('CIO-H1', 'attention', { regularCr: 15.4, rupeesPerYear: 1_540_000, bpsOnRegular: 100, planNotStatedCr: 0 });
 const PAIRS = [{ a: 'A', b: 'B', pct: 61.2 }];
-add('A1 alone', A1, /14 equity funds and 1,204 stock positions resolve to 361 unique companies, so the average company is held through more than three different holdings\./);
+add('A1 alone', A1, /The equity funds hold 1,204 stock positions between them, but only 361 different companies: the same company is held by several funds\. The average company is held through more than three different holdings\./);
 add('A1 with a close pair, a category and its cost', merged('CIO-A1', A1, A2(), a3(), H1), /The highest overlap is between Sample A and Sample B/, { facts: factsOf({ pairs: PAIRS }) });
 add('A1 with the cost of every Regular plan', merged('CIO-A1', A1, H1), /Across the portfolio, the Regular plans cost/);
 add('A2, a group', A2(), /In a group of five funds/);

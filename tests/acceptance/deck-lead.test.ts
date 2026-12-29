@@ -19,7 +19,7 @@ test('every group of leads, each on a book of its own: the opening paragraph and
   const GROUPS: ReadonlyArray<readonly [group: string, make: () => Promise<BookDeck>, id: string, opens: RegExp, view: RegExp, reason?: RegExp]> = [
     ['fees', () => deckOfBook(growthBook(), { ...R, after: withTransactions(growthBook(), 0) }), 'OBS-FEES', /active fees/i, /active fees have added little or nothing to its return\.$/],
     ['duplication, weak funds', varied(4), 'OBS-SLEEVE', /active funds/i, /weak funds of one category repeat each other\.$/],
-    ['duplication, the same shares', () => deckOfBook(largeBook(), R), 'CIO-A1', /unique companies/, /many of its funds hold the same shares\.$/],
+    ['duplication, the same shares', () => deckOfBook(largeBook(), R), 'CIO-A1', /different companies/, /many of its funds hold the same shares\.$/],
     ['breach', () => deckOfBook(smallBook(), R), 'CIO-B5', /limit/, /one (?:scheme|holding) is larger than its limit\.$/],
     // one company above its limit: the direct shares that the funds hold as well are a finding of the same kind, and not the lead
     ['breach, one company', varied(2), 'CIO-B1', /^Exposure to/, /too much of it rests on one company\.$/, /^A setback there would reach several holdings at once\./],

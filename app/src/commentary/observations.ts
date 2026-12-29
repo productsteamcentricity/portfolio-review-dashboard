@@ -365,6 +365,29 @@ export function timesHeld(said: Said, positions: number, unique: number): string
   return `${n * unique === positions ? '' : 'more than '}${said.count(n, 'funds for each company')} different holdings`;
 }
 
+/** CR-0061: the two counts of the equity look-through in words that say what they count and why they differ. Both are of one set of
+ * holdings (engine/lookthrough/equity.ts: every holding with a list of companies, each company line once a holding), so the words name
+ * that set: the equity funds alone, or with the hybrid funds, the shares held directly and any other holding that lists its companies.
+ * `row`: the sentence of the Review Snapshot's row, which says the same in other words.
+ * `equityFunds`: CIO-A1's count of the equity funds, said only where each of them has a list and nothing else is counted. */
+export function positionsText(facts: PortfolioFacts, said: Said, x: { equityFunds: number; positions: number; distinctCompanies: number }, row = false): string {
+  const listed = facts.funds.filter((f) => (val<unknown[]>(f.companies)?.length ?? 0) > 0);
+  const eq = listed.filter(isEquityFund), hybrid = listed.filter((f) => !isEquityFund(f) && (f.hybrid || f.assetClass === 'Hybrid')), other = listed.length - eq.length - hybrid.length;
+  const direct = facts.holdings.some((h) => h.fundKey === null && facts.detail?.holdings[h.id]?.company?.kind === 'value');
+  // a scheme in two accounts is counted once for each
+  const twice = listed.some((f) => f.holdingIds.length > 1);
+  const funds = other > 0 ? 'The funds and portfolios looked through' : hybrid.length > 0 ? 'The equity and hybrid funds' : eq.length === x.equityFunds && !direct ? `The ${said.count(x.equityFunds, 'count')} equity funds` : 'The equity funds';
+  const why = direct ? (twice ? 'the same company is held more than once, through several funds, accounts or directly' : 'the same company is held by several funds, or by a fund and directly')
+    : twice ? 'the same company is held by several funds, and a fund held in more than one account is counted for each' : 'the same company is held by several funds';
+  const whose = `${funds}${direct ? ' and the shares held directly' : ''}`;
+  // the Review Snapshot says it in its own sentence, and in fewer words: no sentence of the deck is printed twice, and a row has two lines
+  if (row) {
+    const held = other > 0 ? (direct ? 'the funds, portfolios and shares held' : 'the funds and portfolios held') : whose.replace(/^The/, () => 'the');
+    return `Only ${said.digits(x.distinctCompanies, 'stock counts')} different companies stand behind the ${said.digits(x.positions, 'stock counts')} stock positions of ${held}: ${direct || twice ? 'the same company is held more than once' : why}.`;
+  }
+  return `${whose} hold ${said.digits(x.positions, 'stock counts')} stock positions between them, but only ${said.digits(x.distinctCompanies, 'stock counts')} different companies: ${why}.`;
+}
+
 /** One item for the funds that do the same job (A1, with A2, A3 and H1 where they are merged into it). */
 const sameJobRule: Rule = (_f, all, s) => {
   const { said } = s;
@@ -398,7 +421,7 @@ const sameJobRule: Rule = (_f, all, s) => {
   if (a1) {
     const x = figures<A1Figures>(a1);
     const held = timesHeld(said, x.positions, x.distinctCompanies);
-    const counts = `${said.count(x.equityFunds, 'count', true)} equity funds and ${said.digits(x.positions, 'stock counts')} stock positions resolve to ${said.digits(x.distinctCompanies, 'stock counts')} unique companies${held ? `, so the average company is held through ${held}` : ''}.`;
+    const counts = text(positionsText(s.facts, said, x), held ? `The average company is held through ${held}.` : null);
     const closest = pair && pair.pct >= 50 ? `The highest overlap is between ${said.fund(pair.a)} and ${said.fund(pair.b)}, which have most of their holdings in common.` : null;
     if (pair) said.rests('closest pair');
     return text(OVERSTATED, counts, closest, jobs(), plan(), others(), orPlan(s, 'We recommend retaining one fund per role and exiting the rest in a tax- and exit-load-efficient manner.', oneOfEach(roles(a1.subjects)), lines(s, a1.subjects), { of: x.equityFunds, what: 'equity funds' }));

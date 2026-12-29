@@ -145,15 +145,18 @@ describe('each check fails on a broken page', () => {
   });
 
   test('the Snapshot: the count of the funds behind, the return since purchase, and a comparison without its basis', async () => {
-    const { d, c } = await of('growth 0'), p = readSnapshot(d), at = p.rows.findIndex((r) => /^Four funds are behind/.test(r.text));
+    // CR-0061: on the book well ahead of its benchmarks: where it is behind, the six rows are taken before the funds behind are reached
+    const { d, c } = await of('growth 3.5'), p = readSnapshot(d), at = p.rows.findIndex((r) => /^Four funds are behind/.test(r.text));
     assert.ok(at >= 0, 'four funds');
     // one more fund is in a finding merged into this one, and it is ahead of its benchmark over one, three and five years
-    const merged = c.findings.find((f) => f.testId === 'CIO-D1' && f.subjects.length === 5)!, extra = merged.subjects.filter((k) => !(merged.figures as { laggards: Array<{ fund: string }> }).laggards.some((l) => l.fund === k));
+    // (the finding of the book behind its benchmarks, whose funds behind are the same four)
+    const c0 = (await of('growth 0')).c, merged = c0.findings.find((f) => f.testId === 'CIO-D1' && f.subjects.length === 5)!, extra = merged.subjects.filter((k) => !(merged.figures as { laggards: Array<{ fund: string }> }).laggards.some((l) => l.fund === k));
     assert.deepEqual(extra, ['Axis Small Cap Fund-Reg(G)']);
-    const perf = c.facts.funds.find((f) => f.key === extra[0])!.perf as unknown as { v: Record<string, number> };
+    assert.equal((merged.figures as { laggards: Array<{ lagging: string[] }> }).laggards.filter((l) => l.lagging.length > 1).length, 4);
+    const perf = c0.facts.funds.find((f) => f.key === extra[0])!.perf as unknown as { v: Record<string, number> };
     for (const y of ['1y', '3y', '5y']) assert.ok(perf.v[`r${y}`]! > perf.v[`bm${y}`]!, y);
     const five = { ...p, rows: p.rows.map((r, i) => (i === at ? { ...r, text: r.text.replace('Four', 'Five') } : r)) };
-    assert.ok(snapshotSlideFaults(d, five, c).some((x) => /"Five funds", and they are 4$/.test(x)), 'five funds');
+    assert.ok(snapshotSlideFaults(d, five, c).some((x) => /"Five funds", and they are 4\b/.test(x)), 'five funds');
     // the return of one client in place of the family's
     for (const headline of [{ ...c.headline!, fund: 12.18 }, { ...c.headline!, bench: 12.35 }]) assert.ok(snapshotSlideFaults(d, p, { ...c, headline }).some((x) => /xirr\) is not what its parts give$/.test(x)), JSON.stringify(headline));
     // the deck of one client prints his return twice: on the Snapshot and as the Grand Total of his holdings
@@ -163,8 +166,11 @@ describe('each check fails on a broken page', () => {
     assert.deepEqual(snapshotSlideFaults(o, readSnapshot(o), oc), []);
     const total = clientTotal(oc, 'xirr')!, other = { ...oc, rows: oc.rows.map((r) => (r.slide === 'C-21' && r.text.startsWith('Grand Total') ? { ...r, text: r.text.replace(total, '9.99%') } : r)) };
     assert.ok(snapshotSlideFaults(o, readSnapshot(o), other).some((x) => /\(xirr\) is not what its parts give$/.test(x)), 'another Grand Total');
-    // each sentence names its basis itself, a headline too
-    assert.ok(p.rows.some((r) => r.headline === 'The return since purchase trails the benchmark'));
+    // each sentence names its basis itself, a headline too. CR-0061: on the book behind its benchmarks the row is the one on the active
+    // fees, which says the same return with its cause, and the row on the return alone is not printed beside it
+    const behind = readSnapshot((await of('growth 0')).d);
+    assert.deepEqual(behind.rows.filter((r) => /benchmark/.test(`${r.headline} ${r.caption}`)).map((r) => r.headline), ['Active fees, index returns']);
+    assert.match(behind.rows[0]!.text, /since purchase \(XIRR\) the portfolio is 59 bps a year behind the same money placed in the benchmarks\.$/);
     const on = (x: { text: string }): number => standingFaults([{ at: 'C-07', ...x }], c).length, basis = 'Since purchase (XIRR) the portfolio is 59 bps a year behind the same money placed in the benchmarks.';
     assert.equal(on({ text: `The return since purchase trails the benchmark. ${basis}` }), 0);
     assert.equal(on({ text: `The return trails the benchmark. ${basis}` }), 1, 'a headline without its basis');
@@ -228,9 +234,10 @@ describe('each check fails on a broken page', () => {
   });
 
   test('a sentence out of the register', () => {
-    const ok = 'The portfolio is spread across many funds. We recommend retaining one fund per role. Refer to Overlap Matrix.';
+    const ok = 'The portfolio is spread across many funds. We recommend retaining one fund per role.';
     assert.deepEqual(registerFaults(ok), []);
-    for (const [a, b] of [['We recommend retaining', 'We would retain'], ['Refer to', 'See'], ['one fund per role', 'the funds that earn their place'], ['many funds', 'one sleeve'], ['We recommend retaining', 'We recommend a retention of'], ['one fund per role. Refer', 'one fund per role . Refer'], ['We recommend', 'You should hear that we recommend'], ['many funds', 'NaN funds'], ['many funds', 'many funds \u2013 too many']] as const) {
+    // CR-0061: a paragraph sends the reader to no other slide, in either wording
+    for (const [a, b] of [['We recommend retaining', 'We would retain'], ['one fund per role.', 'one fund per role. See Overlap Matrix.'], ['one fund per role.', 'one fund per role. Refer to Overlap Matrix.'], ['one fund per role', 'the funds that earn their place'], ['many funds', 'one sleeve'], ['We recommend retaining', 'We recommend a retention of'], ['many funds. We', 'many funds . We'], ['We recommend', 'You should hear that we recommend'], ['many funds', 'NaN funds'], ['many funds', 'many funds \u2013 too many']] as const) {
       assert.ok(ok.includes(a), a);
       assert.notDeepEqual(registerFaults(ok.replace(a, b)), [], b);
     }

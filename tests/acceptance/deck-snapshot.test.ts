@@ -12,7 +12,7 @@ import { consolidate, deckOfBook, exchange, exitWhole, keepOne, rebalancingDeck,
 import { ctxOf, shapeText, slidesOf } from '../helpers/commentary-checks.ts';
 import { adviserAfter, designOf, figureFaultsOf, readSnapshot, shapeFaults, snapshotSlideFaults, stripFaults, tagFaults, workingFaults, type Printed } from '../helpers/snapshot-checks.ts';
 import { variedBook, variedDeck } from '../helpers/varied-books.ts';
-import { kindOf } from '../../app/src/commentary/kinds.ts';
+import { rankOf } from '../../app/src/commentary/snapshot-design.ts';
 
 const R = { channel: 'release' as const };
 const once = <T>(f: () => Promise<T>): (() => Promise<T>) => { let p: Promise<T> | null = null; return () => (p ??= f()); };
@@ -104,7 +104,8 @@ describe('the order and the page', () => {
     assert.deepEqual([designOf(await small()).rows[0]!.kind, designOf(await plan()).rows[0]!.kind], ['CIO-B5', 'CIO-B4']);
     for (const d of [await small(), await large(), await plan()]) {
       assert.ok(!/\n/.test(slidesOf(d, 'C-07')[0]!.shapes.find((x) => x.name === 'C-07 view')!.text), `our view on two lines: ${d.book.id}`);
-      const g = designOf(d), ranks = g.rows.slice(1).map((r) => kindOf(r.kind).rank);
+      // CR-0061: a row of the slide's own has its place in that order too (what the mix lacks stands where the mix stands)
+      const g = designOf(d), ranks = g.rows.slice(1).map((r) => rankOf(r.kind));
       assert.deepEqual(ranks, [...ranks].sort((a, b) => a - b), d.book.id);
       // funds that repeat each other are said together, whichever of the kinds leads
       const said = /^CIO-A[123]$/.test(g.rows[0]!.kind) ? 'many of its funds hold the same shares' : g.rows[0]!.issue;
@@ -119,9 +120,11 @@ describe('the order and the page', () => {
         const boxes = own.filter((x) => re.test(x.name)), last = boxes.at(-1)!;
         assert.ok(Math.abs(boxes[0]!.y - 148.3) < 0.1 && Math.abs(last.y + last.h - 433.5) < 0.1, `${d.book.id} ${re}: ${boxes[0]!.y} to ${last.y + last.h}`);
       }
-      // the second sentence is left out only where it has no room: on none of these books
+      // the second sentence is left out only where it has no room. CR-0061: on the large book, of six rows, the row on the two counts of
+      // the look-through says whose they are and why they differ in two full lines, and its second sentence is left out; no other is
       const p = readSnapshot(d), g = designOf(d);
-      g.rows.forEach((r, i) => assert.equal(p.rows[i]!.text, r.sentences.join(' ')));
+      g.rows.forEach((r, i) => assert.equal(p.rows[i]!.text, d.book.id === 'large' && r.kind === 'CIO-A1' ? r.sentences[0] : r.sentences.join(' '), `${d.book.id} row ${i + 1}`));
+      assert.ok(d.book.id !== 'large' || (g.rows.length === 6 && g.rows[0]!.kind === 'CIO-A1' && g.rows[0]!.sentences.length === 2));
       assert.equal(p.strip.next, g.strip.next);
     }
   });
