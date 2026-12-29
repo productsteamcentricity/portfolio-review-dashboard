@@ -110,12 +110,13 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // the 42 decks (976 slides) C-07 and C-44 in every one and C-16 in two, C-54 added to each, C-46 gone from four; in the two workbooks
 // Read Me and Controls, Portfolio Observations and the Audit Log. Page numbers aside, no other slide, layout or sheet moved, and no
 // view-model of section 4.
-// CR-0058 (W-284): every workbook digest below is re-taken once from this head: of its sheets only Equity Analytics moved (the row of the largest
-// companies together, and the note on what is left out). No deck and no view-model of section 4 moved.
-const BEFORE_DECKS = '83fa620915072af014939ef0c45057b8edd291252ceae0e0a156be80d29e8f38';
+// CR-0058 (W-284): every deck and workbook digest below is re-taken once from this head. Decks: the Review Snapshot (no card of a mix outside its range),
+// Contributors and Laggards (its basis), the Portfolio Observations (one advice on a gap) and Observations (taller boxes, the same words). Workbooks: Equity Analytics (the row of the largest
+// companies together and the note on what is left out), that advice, and the deck's digest in the Audit Log. No view-model of section 4 moved.
+const BEFORE_DECKS = '1819f61c6e87f4fc6c5b85f0980524c80df0790fd4c7edc121e1a1ddd98ad3c0';
 const BEFORE_TWO = [
-  'pptx 84ed288c9d60b6ee0f9cce52a744db3ae2a4015dfcf02cdd11b8c4d5a38c9cf4 xlsx 66b59bd7b77ca41e5f4bc7f492baefdd6d07083f604274a33ecb32cda5b60f8a',
-  'pptx 4978b1e26cc67b902ba4a22d872fb7255b50860b0648a8f93012e2d6bdd8164a xlsx 223abad55631d6d6ed3483b0ec46f949e47b4407fe31def04d4b3bb1a2f48149',
+  'pptx 6543ce2cdaafa6ba88795411539acf8a2421cb88fe65cad83a1642163475a5ca xlsx e306c75a8baf69332d61dae1be5dfdc991284b3397d5fbf3a33352917f10fd82',
+  'pptx 3b047457bd2cea2f9644f1aaed8738ee074faaee5aed4bf5205e535f542e6b11 xlsx 28c96fec7f5746199b857b20666f2fdb1c63ed3dca459a3b3514074f5c643a2f',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */

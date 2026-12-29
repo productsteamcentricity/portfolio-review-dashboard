@@ -401,12 +401,13 @@ const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedTe
 // CR-0057 (W-283): the digests below that moved are re-taken once from this head, compared with main's part by part: in
 // the two decks (51 slides) C-07 and C-44, and C-54 added; in the two workbooks Read Me and Controls, Portfolio Observations and the
 // Audit Log. Page numbers aside, no other slide, layout or sheet moved, and no view-model of section 4.
-// CR-0058 (W-284): every workbook digest below is re-taken once from this head: of its sheets only Equity Analytics moved (the row of the largest
-// companies together, and the note on what is left out). No deck and no view-model of section 4 moved.
+// CR-0058 (W-284): every deck and workbook digest below is re-taken once from this head. Decks: the Review Snapshot (no card of a mix outside its range),
+// Contributors and Laggards (its basis), the Portfolio Observations (one advice on a gap) and Observations (taller boxes, the same words). Workbooks: Equity Analytics (the row of the largest
+// companies together and the note on what is left out), that advice, and the deck's digest in the Audit Log. No view-model of section 4 moved.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '0e982c2f3348fae94e16254b085d484db09c14bf76dc31008f18460221afd933', book: '9afa4a57868eea08efbe2924beedc5b9d97fba03fef0d561bbf1f923f4f09238', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
+  Z2: { deck: 'cf62c0702aadaf1944fcbf07e8b38d521f1c0ddaaa6f00996fb56d72af079631', book: '7cfb3edaaf31b32ae32193326d460b262765f37a23fe7f32e1d86bfc2dd343d3', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
   // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
-  ZULU: { deck: '84ed288c9d60b6ee0f9cce52a744db3ae2a4015dfcf02cdd11b8c4d5a38c9cf4', book: '0e21de13574d4a20eff2757d2397507c42a00ffacf43253b46713347025b25f1', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
+  ZULU: { deck: '6543ce2cdaafa6ba88795411539acf8a2421cb88fe65cad83a1642163475a5ca', book: '1dda0200f058da67977834d98923191e52c8d070b7ec4167cf954467abde84a9', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

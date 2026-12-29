@@ -166,9 +166,21 @@ The Moderator's to confirm, listed for the owner to overturn.
 
 ## Digests
 
-Re-taken once, in Asia/Kolkata and UTC. Only workbooks moved, and of their sheets only Equity Analytics (the row of the largest companies and the
-note): the two-families workbooks (two in each of three files), two in W-144b, 97 in W-153, and the 11 of the parity books. No deck of those books and no
-view-model moved. The new table of Rebalancing Analytics is in none of them, for none has a plan that moves money.
+Re-taken in Asia/Kolkata and UTC, the same moves in both. Decks and workbooks moved; no view-model did.
+
+| File | Values moved |
+| --- | --- |
+| `w153-total-zero-by-rounding` | 165 |
+| `two-plans-no-direct-unchanged`, `w232-stage3-unchanged`, `w240-eight-pages-unticked` | 5 in each |
+| `w144b-negative-total-rest` | 4 |
+| `cio-batch4-step2-pins.json` | 33 (22 decks, 11 workbooks), and the 5 workbooks that differ in UTC |
+
+- **Decks**, compared slide by slide on 22 of them: the Review Snapshot (no card of a mix outside its range; the next card takes its place), Contributors and
+  Laggards (its basis), the Portfolio Observations (one advice on a gap to the range), and Observations (the boxes of the glance are taller; the
+  same words).
+- **Workbooks:** Equity Analytics (the row of the largest companies and the note), the same advice in Portfolio Observations, and the deck's own
+  digest in the Audit Log.
+- The new table of Rebalancing Analytics is in none of them, for none has a plan that moves money.
 
 ## Not checked
 

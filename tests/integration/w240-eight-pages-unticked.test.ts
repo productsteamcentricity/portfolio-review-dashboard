@@ -103,12 +103,13 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0057 (W-283): the digests below that moved are re-taken once from this head, compared with main's part by part: in
 // the 22 decks (506 slides) C-07 and C-44 in every one and C-16 in one, C-54 added to each; in the two workbooks Portfolio Observations
 // and the Audit Log. Page numbers aside, no other slide, layout or sheet moved, and no view-model of section 4.
-// CR-0058 (W-284): every workbook digest below is re-taken once from this head: of its sheets only Equity Analytics moved (the row of the largest
-// companies together, and the note on what is left out). No deck and no view-model of section 4 moved.
-const MAIN_DECKS = '9b6920dd98db024a202b7c83bbbd6426eccc3fc834f6630359a35ddae9d44795';
+// CR-0058 (W-284): every deck and workbook digest below is re-taken once from this head. Decks: the Review Snapshot (no card of a mix outside its range),
+// Contributors and Laggards (its basis), the Portfolio Observations (one advice on a gap) and Observations (taller boxes, the same words). Workbooks: Equity Analytics (the row of the largest
+// companies together and the note on what is left out), that advice, and the deck's digest in the Audit Log. No view-model of section 4 moved.
+const MAIN_DECKS = 'aa711fdc260ac28bce504d0ce28e1963599042c4d9181da66abf788804d34376';
 const MAIN_TWO = [
-  'pptx 84ed288c9d60b6ee0f9cce52a744db3ae2a4015dfcf02cdd11b8c4d5a38c9cf4 xlsx 8dae18418456c1f8496f8c4ee2d9f0a0821d35b61723ae6aaeca51c9a7bd9457',
-  'pptx 4978b1e26cc67b902ba4a22d872fb7255b50860b0648a8f93012e2d6bdd8164a xlsx 1987b956056fd6cae724b76f2d5afda786b39a30c549cd51e651ed4318329514',
+  'pptx 6543ce2cdaafa6ba88795411539acf8a2421cb88fe65cad83a1642163475a5ca xlsx a7b58e80e11224f4eaca55fd0713c5185e25bf65dd4dfcc7753f64ac4e5c60b1',
+  'pptx 3b047457bd2cea2f9644f1aaed8738ee074faaee5aed4bf5205e535f542e6b11 xlsx 08778d3b4b013d4c0c912cac66437f539b126e9edb0275dca442c28bab4ef6c6',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */
