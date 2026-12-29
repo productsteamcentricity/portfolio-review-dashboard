@@ -87,8 +87,9 @@ The worker's choices, for the Moderator and the financial review to confirm:
 - **One unit, ₹ Lakh, named once in the table's heading.** A sentence gives an amount with its own unit ("₹10.21 L", "₹1.80 Cr").
 - **The table adds up as printed** (the rule of [CR-0055](CR-0055-cost-one-slide.md)): where the investors' rounded figures miss
   their total by a hundredth or two, the miss stands on the largest of them and the total keeps its own figure; "Surcharge and cess"
-  is the printed tax with them less the printed tax before them. No printed figure is further than two hundredths of a lakh from
-  the engine's.
+  is the printed tax with them less the printed tax before them. The miss is rounding alone: at most half a hundredth of a lakh
+  (₹500) for each investor of the family, so the largest row of a family of eight can stand a few hundredths from its own rounded
+  figure. A miss larger than rounding explains is never moved.
 - **The object count** of the slide is ten: the six of every page (title band, rule, foot band, logo, title, footnote), two headings,
   the table and the text box.
 - **In the picker** the catalogue's entry C-39 ("Tax impact of the plan") is shown as "Cost and tax impact". The catalogue file and

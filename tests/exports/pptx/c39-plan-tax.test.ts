@@ -77,7 +77,7 @@ describe('with the transactions file: Cost and Tax Impact', () => {
     const vm = planTaxOf(await WITH()) as On, p = c39Printed(vm), rows = p.filter((x) => !x.row.total), total = p.find((x) => x.row.total)!;
     for (const k of ['redeemed', 'ltGains', 'stGains', 'lossUsed', 'exemptionUsed', 'slabGain', 'tax', 'extra', 'taxTotal'] as const) assert.equal(rows.reduce((a, r) => a + (r.at[k] ?? 0), 0), total.at[k], k);
     for (const r of p) assert.equal((r.at.tax as number) + (r.at.extra as number), r.at.taxTotal, r.row.label);
-    // no printed figure is further than two hundredths of a lakh from the engine's own
+    // rounding alone is moved: with two investors no printed figure is further than two hundredths of a lakh from the engine's own
     for (const r of p) for (const k of ['tax', 'extra', 'taxTotal'] as const) assert.ok(Math.abs((r.at[k] as number) / 100 - (r.row[k] as number) / 1e5) <= 0.02 + 1e-9, `${r.row.label} ${k}`);
     assert.equal(total.at.taxTotal, 1021, 'the total with surcharge and cess is the engine\'s own figure, rounded');
   });
