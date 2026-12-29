@@ -33,6 +33,7 @@ test('the memo lists the state path of every input the plan reads', () => {
   for (const f of fields) {
     if (f.field === 'mfAsOn') continue; // read by the C-16 slide at download time, never by the plan
     if (f.field === 'indexProxies') continue; // A35: the page's proxies, computed once per page (memoised in data/index-proxy-sources.ts)
+    if (f.field === 'refs') continue; // CR-0058: the page's reference blocks, read once per page and never replaced (pageCioRefs in ui/store.ts: `if (cioRefsMemo) return cioRefsMemo`)
     if (f.field === 'market') { assert.ok(deps.includes('state.market'), 'W-171: section 8\'s edits and exclusions (marketOfDeck reads state.market)'); continue; }
     if (f.field === 'tax') { assert.ok(['state.tax', 'state.irr.loaded', 'state.irr.stage', 'state.review'].every((d) => deps.includes(d)), 'W-176: taxOfDeck reads the tab\'s choice, the IRR file and the review'); continue; }
     if (f.field === 'mfa') { assert.ok(deps.includes('state.review'), 'W-181: the MF Analysis blocks are the page\'s; their date follows the review (mfaAsOn reads s.review)'); continue; }
