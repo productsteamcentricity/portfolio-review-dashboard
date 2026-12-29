@@ -19,7 +19,7 @@ export const REBALANCING_HEADERS = ['Client', 'Instruments Name', 'Amount', '% A
 /** The live sheet's last note but one, with D69 W3's formula. */
 export const REBALANCING_NOTE_FORMULA = `${WS.w3}. ${WS.w8} Proposed allocations are read as a share of the amount released from their own row.`;
 /** CR-0070 (D467): what the sheet's first "% Allocation" is of. */
-export const REBALANCING_NOTE_PERCENT = '% Allocation is a share of the holding for an Exit or a Partial Rebalance, and of the portfolio for a Top-Up or a New Addition: that of the client the row names, or of all clients together.';
+export const REBALANCING_NOTE_PERCENT = '% Allocation is a share of the holding; for a New Addition, of the portfolio of the client it names.';
 export const REBALANCING_NO_ROWS = 'No instruments have been selected into the rebalancing plan. Open the Portfolio Rebalancing section and add instruments from the action boxes.';
 
 export type RebalancingSheetInput =

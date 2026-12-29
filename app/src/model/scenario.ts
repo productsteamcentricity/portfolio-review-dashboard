@@ -25,8 +25,8 @@ export type Paise = number;
 export type BasisPoints = number;
 
 /** What the analyst typed: an amount or a percent, whichever he typed last. The typed one is the truth; the other is derived for display.
- * What a percent is of (CR-0070): a sale, of the value of the row's holdings; a proposed fund, of the money the row releases; a Top-Up or a
- * New Addition, of the portfolio of the client the row names (of all clients for 'combined'). */
+ * What a percent is of: a sale or a Top-Up, of the value of the row's holdings; a proposed fund, of the money the row releases; a New
+ * Addition, of the portfolio of the client it names (CR-0070). */
 export type Quantity = { basis: 'amount'; paise: Paise } | { basis: 'pct'; bp: BasisPoints };
 
 /** The fund lists an addition can come from (W-131 builds the list). */
@@ -54,9 +54,9 @@ export type Destination = { fund: FundChoice; share: Quantity };
 /**
  * One row of the plan. Retain moves no money. Exit redeems the whole of its holdings. Partial Rebalance redeems
  * `redeem` (an amount, or a percent of its holdings' market value). Top-Up adds `add` (an amount, or a percent of the
- * portfolio: CR-0070, which revises D75) and has no destinations. New Addition adds one fund for one named client (M3),
- * by amount or by percent of that client's portfolio. `client` 'combined' is the live page's "All clients (combined)":
- * the row covers every member holding named and splits by their values.
+ * holding's current market value: D75) and has no destinations. New Addition adds one fund for one named client (M3), by
+ * amount or by percent of that client's portfolio (CR-0070). `client` 'combined' is the live page's "All clients
+ * (combined)": the row covers every member holding named and splits by their values.
  */
 export type ScenarioRow =
   | { id: ScenarioRowId; action: 'Retain'; holdingIds: readonly HoldingId[]; client: ClientId | 'combined'; rationale: string }

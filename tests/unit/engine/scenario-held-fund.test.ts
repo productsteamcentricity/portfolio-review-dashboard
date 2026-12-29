@@ -18,9 +18,9 @@
 //     1,200,000,000 into a new holding of C; unallocated 2,000,000,000 - 1,200,000,000 = 800,000,000, kept as cash (tick on);
 //     after 3,000,000,000 - 2,000,000,000 + 1,200,000,000 = 2,200,000,000.
 //   Plan 3 (D98): C holds Hotel in two included folios, +0.30 Cr (300,000,000) and -0.001 Cr (-1,000,000). A New Addition
-//     of Hotel for C: "use Top-Up" (one folio is above zero). Top-Up of the positive folio by 10 % of C's portfolio of
-//     299,000,000 (CR-0070, D467): round(299,000,000 x 1000 / 10000) = 29,900,000 -> 329,900,000; the negative folio
-//     unchanged; after 299,000,000 + 1,000,000,000 (Foxtrot) + 29,900,000 = 1,328,900,000.
+//     of Hotel for C: "use Top-Up" (one folio is above zero). Top-Up 10 % of the positive folio: round(300,000,000 x 1000 /
+//     10000) = 30,000,000 -> 330,000,000; the negative folio unchanged; after 299,000,000 + 1,000,000,000 (Foxtrot) +
+//     30,000,000 = 1,329,000,000.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -152,9 +152,9 @@ describe('W-136 item 2 (D98): a holding below zero', () => {
     assert.deepEqual(applyScenario(plan([na(listed(HOTEL), C, CR)]), fam, CLIENTS), refused(REASON.alreadyHolds));
     assert.deepEqual(applyScenario(plan([na({ kind: 'held', holdingIds: ['hNp', 'hN'] as HoldingId[] }, C, CR)]), fam, CLIENTS), refused(REASON.alreadyHolds));
     const o = applied(applyScenario(plan([{ id: rid('r1'), action: 'Top-Up', holdingIds: ['hNp'], client: C, add: { basis: 'pct', bp: 1000 }, rationale: '' }]), fam, CLIENTS));
-    assert.deepEqual(o.changes.map((c) => [c.holdingId, c.before, c.after]), [['hNp', 300_000_000, 329_900_000]]);
+    assert.deepEqual(o.changes.map((c) => [c.holdingId, c.before, c.after]), [['hNp', 300_000_000, 330_000_000]]);
     assert.equal(o.after.find((h) => h.id === hN.id), hN);
-    assert.deepEqual([o.totals.portfolio, o.totals.portfolioAfter, o.totals.deployed], [1_299_000_000, 1_328_900_000, 29_900_000]);
+    assert.deepEqual([o.totals.portfolio, o.totals.portfolioAfter, o.totals.deployed], [1_299_000_000, 1_329_000_000, 30_000_000]);
   });
 });
 

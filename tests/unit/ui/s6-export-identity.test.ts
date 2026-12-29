@@ -31,7 +31,7 @@ function buildThroughScreen(store: Store): void {
   store.dispatch({ type: 'plan-row-add', row: addRowInput(e3!, 'combined', 'Top-Up', { basis: 'amount', paise: 50_000_000 })! });
   const s = store.get();
   const [r1, r2] = s.scenario.plan.rows;
-  store.dispatch({ type: 'plan-row-change', id: r1!.id, row: changeAction(r1!, 'Partial Rebalance', 0)! });
+  store.dispatch({ type: 'plan-row-change', id: r1!.id, row: changeAction(r1!, 'Partial Rebalance')! });
   const vm = worksheetVM(store.get());
   if (vm.kind !== 'review') return;
   const c = commitField(vm.rows[1]!.amount, 'pct', '50', vm.unit);

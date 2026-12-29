@@ -23,9 +23,11 @@
 // - D70: the cash tick creates no cash holding; the totals carry the amount kept as cash.
 // - D74: deployed ("Proposed for Redeployment") = destinations + Top-Ups + New Additions.
 // - D75: a new holding of a fund another member holds takes that fund's classification from the existing holding,
-//   the client the row names and no distributor; money into a holding another row redeems is refused.
-// - D467 (CR-0070; the owner, 30 Dec 2026: "I can either enter percentage or amount"), which revises D75: the percent of a
-//   Top-Up or a New Addition is of the portfolio of the client the row names, or of all clients (portfolioPaise below).
+//   the client the row names and no distributor; a Top-Up percent is a percent of the holding's current market value;
+//   money into a holding another row redeems is refused.
+// - D467 (CR-0070; the owner, 30 Dec 2026: "I can either enter percentage or amount"): a New Addition takes a percent too. It has
+//   no holding of its own, so its percent is of the portfolio of the client the row names (portfolioPaise below); a Top-Up's stays
+//   of its holding, as on the live page (D478).
 // - D73: a fund with no product from its source carries the product "Not classified", never "Mutual Funds" by guess.
 // - D94 (1), revised by D98 (W-136; the ticket check TC-18 A1 to A3, A8): a client "already holds" a fund only through an
 //   INCLUDED holding of the same instrument and the same plan (holdsListedFund below); an excluded holding never blocks a
@@ -97,13 +99,13 @@ export function paiseOfCrore(v: number): Paise {
 }
 
 /**
- * The market value, in paise, of the holdings a review counts for one client, or for all of them ('combined'): what the percent of a
- * Top-Up or a New Addition is of (D467). A holding with no market value adds nothing, as in the strip's Total Portfolio CMV.
+ * The market value, in paise, of the holdings a review counts for one client: what the percent of a New Addition is of (D467). A
+ * holding with no market value adds nothing, as in the strip's Total Portfolio CMV.
  */
-export function portfolioPaise(holdings: Iterable<Holding>, client: ClientId | 'combined'): Paise {
+export function portfolioPaise(holdings: Iterable<Holding>, client: ClientId): Paise {
   let sum = 0;
   for (const h of holdings) {
-    if (h.inclusion.status === 'included' && h.cmv.kind === 'value' && (client === 'combined' || h.clientId === client)) sum += paiseOfCrore(h.cmv.v);
+    if (h.clientId === client && h.inclusion.status === 'included' && h.cmv.kind === 'value') sum += paiseOfCrore(h.cmv.v);
   }
   return sum;
 }
@@ -291,11 +293,11 @@ export function applyScenario(
     return out;
   };
 
-  /** The money a Top-Up or a New Addition adds, or why it is refused: zero or below (D82), also a percent that comes to no money (of a
-   * portfolio worth nothing), and a sum past the whole numbers a plan can hold. */
-  const additionOf = (q: Quantity, client: ClientId | 'combined'): Paise | string => {
+  /** The money a Top-Up or a New Addition adds, from what its percent is of, or why it is refused: zero or below (D82), also a percent
+   * that comes to no money, and a sum past the whole numbers a plan can hold. */
+  const additionOf = (q: Quantity, base: Paise): Paise | string => {
     if ((q.basis === 'amount' ? q.paise : q.bp) <= 0) return REASON.addBelowZero;
-    const add = amountOf(q, q.basis === 'pct' ? portfolioPaise(holdings, client) : 0);
+    const add = amountOf(q, base);
     return add <= 0 ? REASON.addBelowZero : isWhole(add) ? add : REASON.whole;
   };
 
@@ -328,7 +330,7 @@ export function applyScenario(
 
       if (row.action === 'New Addition') {
         if (!clientIds.has(row.client)) return REASON.clientGone;
-        const add = additionOf(row.add, row.client);
+        const add = additionOf(row.add, portfolioPaise(holdings, row.client));
         if (typeof add === 'string') return add;
         const f = row.fund;
         if (!f) return REASON.nameFund;
@@ -379,7 +381,7 @@ export function applyScenario(
         return null;
       }
       if (row.action === 'Top-Up') {
-        const add = additionOf(row.add, row.client);
+        const add = additionOf(row.add, value);
         if (typeof add === 'string') return add;
         if (value === 0 && infos.length > 1) return REASON.noValueAdd;
         prepared[i] = { infos, release: 0, parts: value === 0 ? infos.map((_, k) => (k === 0 ? add : 0)) : splitByWeights(add, weights), add };

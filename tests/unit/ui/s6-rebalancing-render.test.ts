@@ -156,9 +156,7 @@ describe('W-138 section 6 on screen (Node render)', () => {
     assert.equal(r.byId.get('ws-row-1'), '1 Sample Client B Charlie Large Cap Fund Sample Category Mutual Funds Equity 2.00 100.00 Actionables, row 1, Charlie Large Cap Fund Exit Retain Partial Rebalance Top-Up Remove this row Rationale, row 1, Charlie Large Cap Fund');
     const val = (id: string) => els.find((e) => e.props.id === id)!.props.value;
     assert.deepEqual([val('ws-row-2-client'), val('ws-row-2-amount'), val('ws-row-2-pct'), r.byId.get('ws-row-2-of'), val('ws-row-2-action')], ['cl_b', '0.50', '50.00', 'of 1.00', 'Partial Rebalance']);
-    assert.deepEqual([val('ws-row-3-amount'), val('ws-row-3-pct'), r.byId.get('ws-row-3-of'), val('ws-row-3-action')], ['1.00', '14.29', 'held now 3.00', 'Top-Up']);
-    // CR-0070: what each percent is of, under its box
-    assert.deepEqual([r.byId.get('ws-row-2-pct-of'), r.byId.get('ws-row-3-pct-of')], [undefined, 'of 7.00'], 'a sale: "of 1.00" stands under its amount');
+    assert.deepEqual([val('ws-row-3-amount'), val('ws-row-3-pct'), r.byId.get('ws-row-3-of'), val('ws-row-3-action')], ['1.00', '33.33', 'of 3.00', 'Top-Up']);
     assert.deepEqual([r.byId.get('ws-row-4-of'), val('ws-row-4-action'), els.some((e) => e.props.id === 'ws-row-4-amount')], ['of 4.00', 'Retain', false], 'Retain: no input');
     assert.deepEqual(els.filter((e) => e.props.id === 'ws-row-2-client')[0] && elementsOf(els.find((e) => e.props.id === 'ws-row-2-client')!.props.children).map(textOf),
       ['All clients (combined)', 'Sample Client A (4.00 Crore)', 'Sample Client B (1.00 Crore)']);
@@ -172,7 +170,7 @@ describe('W-138 section 6 on screen (Node render)', () => {
     assert.equal(r.byId.get('ws-line'), '1.50 Crore of released proceeds are not yet allocated to a proposed fund.');
     // labels name the row (the ticket's form)
     const labels = els.filter((e) => e.tag === 'label').map(textOf);
-    for (const l of ['Client, row 2, Alpha Flexi Cap Fund', 'Amount, row 2, Alpha Flexi Cap Fund', '% of this holding, row 2, Alpha Flexi Cap Fund', '% of the portfolio (this client), row 3, Bravo Corporate Bond Fund', 'Actionables, row 4, Alpha Flexi Cap Fund', 'Rationale, row 1, Charlie Large Cap Fund']) assert.ok(labels.includes(l), l);
+    for (const l of ['Client, row 2, Alpha Flexi Cap Fund', 'Amount, row 2, Alpha Flexi Cap Fund', '% of this holding, row 2, Alpha Flexi Cap Fund', '% of this holding, row 3, Bravo Corporate Bond Fund', 'Actionables, row 4, Alpha Flexi Cap Fund', 'Rationale, row 1, Charlie Large Cap Fund']) assert.ok(labels.includes(l), l);
     assert.equal(els.filter((e) => e.tag === 'button' && textOf(e) === 'Remove this row').length, 4);
     checkMarkup(tree, 'four actions');
   });
@@ -247,7 +245,7 @@ describe('W-138 section 6 on screen (Node render)', () => {
     const ui: Ui = { open: null, fundKey: null, errors: { 'ws-row-1-pct': { text: '33.333', message: WS.x2 } } };
     const tree = h(Worksheet as never, { vm: worksheetVM(stateOf([addRowInput(BRAVO, 'combined', 'Top-Up', { basis: 'amount', paise: CR })])), ui, fns: FNS });
     const pct = elementsOf(tree).find((e) => e.props.id === 'ws-row-1-pct')!;
-    assert.deepEqual([pct.props.value, pct.props['aria-invalid'], pct.props['aria-describedby']], ['33.333', 'true', 'ws-row-1-pct-of ws-row-1-pct-msg']);
+    assert.deepEqual([pct.props.value, pct.props['aria-invalid'], pct.props['aria-describedby']], ['33.333', 'true', 'ws-row-1-pct-msg']);
     assert.equal(render(tree).byId.get('ws-row-1-pct-msg'), 'Type a percent with at most two decimals, for example 33.33.');
     checkMarkup(tree, 'row message');
   });
@@ -572,7 +570,7 @@ describe('CR-0070 on screen: an amount or a percent for every action (Node rende
     // box, what is typed, the other box, what it shows, the label of the percent
     ['ws-row-1-amount', '1.25', 'ws-row-1-pct', '25.00', '% of this holding'], ['ws-row-1-pct', '10', 'ws-row-1-amount', '0.50', '% of this holding'],
     ['ws-row-1-d0-amount', '0.25', 'ws-row-1-d0-pct', '25.00', '% of the money released'], ['ws-row-1-d0-pct', '30', 'ws-row-1-d0-amount', '0.30', '% of the money released'],
-    ['ws-row-2-amount', '1.4', 'ws-row-2-pct', '20.00', '% of the portfolio (this client)'], ['ws-row-2-pct', '5', 'ws-row-2-amount', '0.35', '% of the portfolio (this client)'],
+    ['ws-row-2-amount', '1.5', 'ws-row-2-pct', '50.00', '% of this holding'], ['ws-row-2-pct', '5', 'ws-row-2-amount', '0.15', '% of this holding'],
     ['ws-row-3-amount', '0.3', 'ws-row-3-pct', '10.00', '% of the portfolio (this client)'], ['ws-row-3-pct', '20', 'ws-row-3-amount', '0.60', '% of the portfolio (this client)'],
   ];
 
@@ -583,7 +581,7 @@ describe('CR-0070 on screen: an amount or a percent for every action (Node rende
     const boxes = els.filter((e) => e.tag === 'input' && /-(amount|pct)$/.test(String(e.props.id)));
     assert.deepEqual(boxes.map((e) => e.props.id), PAIRS.map((p) => p[0]));
     const shown = Object.fromEntries(boxes.map((e) => [e.props.id as string, e.props.value as string]));
-    assert.deepEqual(Object.values(shown), ['1.00', '20.00', '0.50', '50.00', '0.70', '10.00', '0.15', '5.00']);
+    assert.deepEqual(Object.values(shown), ['1.00', '20.00', '0.50', '50.00', '0.30', '10.00', '0.15', '5.00']);
     for (const [box, text, other, want, label] of PAIRS) {
       const p = page(shown);
       p.type(els, box, text);
@@ -616,28 +614,25 @@ describe('CR-0070 on screen: an amount or a percent for every action (Node rende
     const Worksheet = (await mod())['Worksheet'] as W;
     const calls: unknown[][] = [];
     const fns = new Proxy({}, { get: (_t, name) => (...a: unknown[]) => { calls.push([name, ...a]); } });
-    const draw = (addClient: string | null) => elementsOf(h(Worksheet as never, { vm: vmL(stateOf([])), ui: { open: 'Top-Up', fundKey: ALPHA.key, errors: {}, addClient } as Ui, fns }));
-    const labelOf = (els: ReturnType<typeof elementsOf>) => textOf(els.find((e) => e.tag === 'label' && e.props.for === 'ws-add-top-up-pct'));
-    const els = draw(null);
-    assert.deepEqual([labelOf(els), labelOf(draw('cl_b'))], ['% of the portfolio (all clients)', '% of the portfolio (this client)']);
+    const els = elementsOf(h(Worksheet as never, { vm: vmL(stateOf([])), ui: { open: 'Top-Up', fundKey: ALPHA.key, errors: {} } as Ui, fns }));
+    assert.equal(textOf(els.find((e) => e.tag === 'label' && e.props.for === 'ws-add-top-up-pct')), '% of this holding');
     const p = page({ 'ws-add-top-up-fund': ALPHA.key, 'ws-add-top-up-client': 'combined', 'ws-add-top-up-amount': '', 'ws-add-top-up-pct': '' });
     const amount = 'ws-add-top-up-amount', pct = 'ws-add-top-up-pct';
     const change = (id: string, value: string) => {
-      p.type([{ tag: '', props: { id, onInput: () => undefined } }], id, value);
+      p.type([{ tag: '', props: { id, onInput: () => undefined } }], id, value); // the select itself holds the new choice
       (els.find((e) => e.props.id === id)!.props.onChange as (ev: unknown) => void)({ currentTarget: { value, form: p.form } });
     };
     p.type(els, amount, '0.5');
-    assert.deepEqual([p.value(pct), p.form.dataset['typed']], ['5.00', 'amount'], '0.50 of the family\'s 10.00');
+    assert.deepEqual([p.value(pct), p.form.dataset['typed']], ['10.00', 'amount'], '0.50 of the 5.00 of all clients');
     p.type(els, pct, '20');
-    assert.deepEqual([p.value(amount), p.form.dataset['typed']], ['2.00', 'pct']);
+    assert.deepEqual([p.value(amount), p.form.dataset['typed']], ['1.00', 'pct']);
     change('ws-add-top-up-client', 'cl_b');
-    assert.deepEqual([p.value(amount), p.value(pct)], ['0.60', '20'], '20 % of B\'s 3.00');
+    assert.deepEqual([p.value(amount), p.value(pct)], ['0.20', '20'], '20 % of B\'s 1.00');
     change('ws-add-top-up-fund', BRAVO.key);
-    assert.deepEqual([p.value(amount), p.value(pct)], ['1.40', '20'], '20 % of the 7.00 of Bravo\'s one client');
+    assert.deepEqual([p.value(amount), p.value(pct)], ['0.60', '20'], '20 % of the 3.00 of Bravo');
     (els.find((e) => e.tag === 'form')!.props.onSubmit as (ev: unknown) => void)({ preventDefault: noop, currentTarget: p.form });
     assert.deepEqual(calls, [
-      ['onAddClient', 'cl_b'], ['onFund', BRAVO.key],
-      ['onAdd', 'Top-Up', { fund: BRAVO.key, client: 'cl_b', amount: '1.40', pct: '20', typed: 'pct' }],
+      ['onFund', BRAVO.key], ['onAdd', 'Top-Up', { fund: BRAVO.key, client: 'cl_b', amount: '0.60', pct: '20', typed: 'pct' }],
     ]);
   });
 });

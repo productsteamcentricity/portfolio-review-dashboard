@@ -200,7 +200,7 @@ test('worksheet N4 (total -30 L): every percent of the portfolio is "—" alone 
   assert.equal(stripPct(part), MISSING_MARKER, '10 / -30 = -33.33% before');
   const top = wsCase('N4', EQ, 'Top-Up', { basis: 'amount', paise: 100_000_000 });
   assert.equal(boxPct(top, 'Top-Up'), MISSING_MARKER, '10 / -30 before');
-  // a refused row on the -50 L fund: its percent field (10 of its client's -50, CR-0070) is empty; the refusal stays
+  // a refused row on the -50 L fund: its percent field (10 of -50 = -20.00 before) is empty; the refusal stays
   const neg = wsCase('N4', CRD, 'Top-Up', { basis: 'amount', paise: 100_000_000 });
   assert.equal(neg.rows[0].amount.pct, '');
   assert.match(neg.rows[0].refusal ?? '', /below zero/);
@@ -260,17 +260,14 @@ test('D187 F1: the new coverage dash brings the existing sentence (screen note, 
 });
 
 test('D187 F3: a refused row on a fund below zero has an empty percent at every portfolio total (N3 total 0, N4 below zero, N5 positive)', () => {
-  // the -20 L fund of N3 (10 of -20 = -50.00 before), the -50 L fund of N4 (-20.00 before), the -30 L fund of N5 (-33.33 before): a
-  // sale is a percent of the fund, a Top-Up of its client's portfolio (CR-0070, D467), here that one fund
+  // the -20 L fund of N3 (10 of -20 = -50.00 before), the -50 L fund of N4 (-20.00 before), the -30 L fund of N5 (-33.33 before)
   for (const id of ['N3', 'N4', 'N5'] as const) {
-    for (const action of ['Partial Rebalance', 'Top-Up']) {
-      const vm = wsCase(id, CRD, action, { basis: 'amount', paise: 100_000_000 });
-      assert.equal(vm.rows[0].amount.pct, '', `${id} ${action}`);
-      assert.match(vm.rows[0].refusal ?? '', /below zero/, `${id} ${action}`);
-    }
+    const vm = wsCase(id, CRD, 'Top-Up', { basis: 'amount', paise: 100_000_000 });
+    assert.equal(vm.rows[0].amount.pct, '', id);
+    assert.match(vm.rows[0].refusal ?? '', /below zero/, id);
   }
   // a positive fund keeps its percent: 10 of 20 = 50.00 (N4's equity fund)
-  assert.equal(wsCase('N4', EQ, 'Partial Rebalance', { basis: 'amount', paise: 100_000_000 }).rows[0].amount.pct, '50.00');
+  assert.equal(wsCase('N4', EQ, 'Top-Up', { basis: 'amount', paise: 100_000_000 }).rows[0].amount.pct, '50.00');
   // D188 (2): a refused Exit row keeps "100.00" (an Exit is all of the holding by definition, not a percent worked out on
   // a value below zero); D187's empty field covers worked-out percents only. No change in W-160.
   const exitNeg = wsCase('N4', CRD, 'Exit', null);

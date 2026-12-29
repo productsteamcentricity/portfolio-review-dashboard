@@ -4,8 +4,8 @@
 // hand (1 Crore = 1,000,000,000 paise), never from the code under test. Synthetic family and fund names only.
 // Choices marked "Moderator" are the Moderator's decisions under the owner's delegation of 10 Dec 2026 (he can
 // overturn them), not the owner's rulings: D68 (paise, basis points, largest remainder, one refused row refuses the
-// plan), M2, M3, M8, M11, D70, D71, D74, D75 as D467 revises it (CR-0070: the percent of a Top-Up or a New Addition is of
-// the portfolio; the owner, 30 Dec 2026: "I can either enter percentage or amount").
+// plan), M2, M3, M8, M11, D70, D71, D74, D75, and D467 (CR-0070: a New Addition by percent, of its client's portfolio; the
+// owner, 30 Dec 2026: "I can either enter percentage or amount").
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -276,6 +276,8 @@ describe('hand examples E1 to E8 (h1 Alpha A 4.00, h2 Alpha B 1.00, h3 Bravo A 3
     assert.equal(paiseOf(byIdIn(c.after, 'h1')!), 4_800_000_000);
     assert.equal(paiseOf(byIdIn(c.after, 'h2')!), 1_200_000_000);
     assert.equal(c.totals.released, 0); // M2: a top-up releases nothing
+    const tp = applied(applyScenario(plan([topUp('r1', ['h1'], A, pct(1000))]), FAMILY, CLIENTS)); // D75, D478: % of the holding's value, as on the live page
+    assert.equal(paiseOf(byIdIn(tp.after, 'h1')!), 4_400_000_000);
   });
   test('not refused: an empty plan; a zero amount moves no money; Partial at 100 % leaves the list (M11); Retain moves nothing', () => {
     const e = applied(applyScenario(plan([]), FAMILY, CLIENTS));
@@ -340,6 +342,7 @@ describe('refusals: every invalid row refused with its reason in words; ONE refu
     ['top-up of zero (amount)', [topUp('r1', ['h1'], A, amt(0))], 'an addition must be above zero'],
     ['top-up of zero (percent)', [topUp('r1', ['h1'], A, pct(0))], 'an addition must be above zero'],
     ['top-up below zero (percent)', [topUp('r1', ['h1'], A, pct(-1))], 'an addition must be above zero'],
+    ['top-up percent that comes to no money', [topUp('r1', ['t0'], A, pct(1))], 'an addition must be above zero'],
     ['new addition of zero', [newAdd('r1', typed('X'), A, 0)], 'an addition must be above zero'],
     ['unknown action', [{ id: rid('r1'), action: 'Sell', holdingIds: [hid('h1')], client: A, rationale: '' } as unknown as ScenarioRow], "the row's action is not recognised"],
     ['two rows share one id', [retain('r1', ['h1'], A), retain('r1', ['h3'], A)], 'two rows share one id'],
@@ -374,26 +377,15 @@ describe('refusals: every invalid row refused with its reason in words; ONE refu
 });
 
 // ---------- CR-0070: an amount or a percent, for every action (D467) ----------
-describe('CR-0070: the percent of a Top-Up or a New Addition is of the portfolio of the client the row names (D467, which revises D75)', () => {
-  // A holds h1 4.00 and h3 3.00 = 7.00; B holds h2 1.00 and h4 2.00 = 3.00; both 10.00
-  const paiseAfter = (row: ScenarioRow, id?: string): number => {
-    const o = applied(applyScenario(plan([row]), FAMILY, CLIENTS));
-    return paiseOf(id === undefined ? o.after[4]! : byIdIn(o.after, id)!);
-  };
-  test('Top-Up of h1 by 10 % = 0.70 of A\'s 7.00: 4.70 (never 10 % of the 4.00 held)', () => {
-    assert.equal(paiseAfter(topUp('r1', ['h1'], A, pct(1000)), 'h1'), 4_700_000_000);
+describe('CR-0070: a New Addition by percent, of the portfolio of the client it names (D467)', () => {
+  // A holds h1 4.00 and h3 3.00 = 7.00; B holds h2 1.00 and h4 2.00 = 3.00
+  const added = (client: ClientId, bp: number): number => paiseOf(applied(applyScenario(plan([newAdd('r1', typed('Echo Gilt Fund'), client, pct(bp))]), FAMILY, CLIENTS)).after[4]!);
+  test('5 % = 0.35 for A (7.00) and 0.15 for B (3.00)', () => {
+    assert.deepEqual([added(A, 500), added(B, 500)], [350_000_000, 150_000_000]);
   });
-  test('a New Addition of 5 % = 0.35 for A (7.00) and 0.15 for B (3.00)', () => {
-    assert.equal(paiseAfter(newAdd('r1', typed('Echo Gilt Fund'), A, pct(500))), 350_000_000);
-    assert.equal(paiseAfter(newAdd('r1', typed('Echo Gilt Fund'), B, pct(500))), 150_000_000);
-  });
-  test('"All clients": Top-Up of Alpha by 10 % = 1.00 of the family\'s 10.00, 0.80 to h1 and 0.20 to h2', () => {
-    const o = applied(applyScenario(plan([topUp('r1', ['h1', 'h2'], 'combined', pct(1000))]), FAMILY, CLIENTS));
-    assert.deepEqual(o.changes.map((c) => [c.holdingId, c.before, c.after]), [['h1', 4 * CR, 4_800_000_000], ['h2', 1 * CR, 1_200_000_000]]);
-  });
-  test('the amount and the percent that comes to it give the same plan', () => {
+  test('the amount and the percent that comes to it give the same plan, for every action', () => {
     for (const [byPct, byAmount] of [
-      [topUp('r1', ['h1'], A, pct(1000)), topUp('r1', ['h1'], A, amt(700_000_000))],
+      [topUp('r1', ['h1'], A, pct(1000)), topUp('r1', ['h1'], A, amt(400_000_000))],
       [newAdd('r1', typed('Echo Gilt Fund'), A, pct(500)), newAdd('r1', typed('Echo Gilt Fund'), A, amt(350_000_000))],
       [partial('r1', ['h1', 'h2'], 'combined', pct(2500)), partial('r1', ['h1', 'h2'], 'combined', amt(1_250_000_000))],
     ] as const) assert.deepEqual(applyScenario(plan([byPct]), FAMILY, CLIENTS), applyScenario(plan([byAmount]), FAMILY, CLIENTS));
@@ -403,8 +395,8 @@ describe('CR-0070: the percent of a Top-Up or a New Addition is of the portfolio
     const outside = mk('hy', 'Lotus Fund', A, 9, 'Equity', { inclusion: { status: 'excluded', reasons: ['no-market-value'] } });
     const below = mk('hn', 'Lima Fund', B, -0.5);
     const list = [...FAMILY, noValue, outside, below];
-    assert.deepEqual([A, B, C, 'combined' as const].map((c) => portfolioPaise(list, c)), [7 * CR, 2_500_000_000, 0, 9_500_000_000]);
-    assert.equal(applied(applyScenario(plan([]), list, CLIENTS)).totals.portfolio, 9_500_000_000); // the same total as the plan's own
+    assert.deepEqual([A, B, C].map((c) => portfolioPaise(list, c)), [7 * CR, 2_500_000_000, 0]);
+    assert.equal(applied(applyScenario(plan([]), list, CLIENTS)).totals.portfolio, 9_500_000_000); // together the plan's own total
   });
   test('refused, never a throw: a percent that comes to no money, also of a portfolio worth nothing or below zero; a sum past the whole numbers', () => {
     const reasonOf = (row: ScenarioRow, holdings: Holding[]): string => {
@@ -413,14 +405,13 @@ describe('CR-0070: the percent of a Top-Up or a New Addition is of the portfolio
       return o.kind === 'refused' ? o.refusals.map((r) => r.reason).join('; ') : '';
     };
     const tiny = [mk('t0', 'Tiny Zero Fund', A, 10 / CR), h2]; // A's portfolio is 10 paise: 0.01 % of it is 0.001 paise
-    assert.equal(reasonOf(topUp('r1', ['t0'], A, pct(1)), tiny), REASON.addBelowZero);
     assert.equal(reasonOf(newAdd('r1', typed('X'), A, pct(1)), tiny), REASON.addBelowZero);
     assert.equal(reasonOf(newAdd('r1', typed('X'), A, pct(500)), [h2]), REASON.addBelowZero); // A holds nothing
     assert.equal(reasonOf(newAdd('r1', typed('X'), A, pct(500)), [mk('hn', 'Lima Fund', A, -1), h2]), REASON.addBelowZero);
     assert.equal(reasonOf(newAdd('r1', typed('X'), A, pct(0)), FAMILY), REASON.addBelowZero);
     assert.equal(reasonOf(newAdd('r1', typed('X'), A, pct(-1)), FAMILY), REASON.addBelowZero);
     assert.equal(reasonOf(newAdd('r1', typed('X'), A, pct(33.3)), FAMILY), REASON.whole);
-    assert.equal(reasonOf(topUp('r1', ['h1'], A, pct(1e13)), FAMILY), REASON.whole); // 7,000,000,000 x 1,000,000,000 is past 2^53
+    assert.equal(reasonOf(topUp('r1', ['h1'], A, pct(1e13)), FAMILY), REASON.whole); // 4,000,000,000 x 1,000,000,000 is past 2^53
     assert.equal(reasonOf(newAdd('r1', typed('X'), A, pct(1e13)), FAMILY), REASON.whole);
   });
 });
@@ -634,10 +625,10 @@ describe('property checks over generated plans (seeded; no new dependency)', () 
         const p = pctOf(amountOf(row.redeem, base), base);
         assert.equal(p.kind === 'value' ? Math.round(p.v * 100) : null, row.redeem.bp, msg);
       }
-      // CR-0070: every percent of the portfolio replaced by the amount it comes to, worked here, gives the same plan
+      // CR-0070: every addition by percent replaced by the amount it comes to, worked here, gives the same plan
       const asAmounts = g.plan.rows.map((row): ScenarioRow => {
         if ((row.action !== 'Top-Up' && row.action !== 'New Addition') || row.add.basis !== 'pct') return row;
-        const own = g.holdings.reduce((s, h) => s + (row.client === 'combined' || h.clientId === row.client ? BigInt(paiseOf(h)) : 0n), 0n);
+        const own = g.holdings.reduce((s, h) => s + ((row.action === 'Top-Up' ? row.holdingIds.includes(h.id) : h.clientId === row.client) ? BigInt(paiseOf(h)) : 0n), 0n);
         return { ...row, add: amt(Number((own * BigInt(row.add.bp) * 2n + 10000n) / 20000n)) };
       });
       if (asAmounts.some((row, i) => row !== g.plan.rows[i])) {

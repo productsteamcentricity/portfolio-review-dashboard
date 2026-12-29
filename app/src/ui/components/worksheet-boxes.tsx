@@ -25,28 +25,24 @@ export type AddForm = { fund: string; client: string; amount: string; pct: strin
 
 const typedOf = (form: HTMLFormElement): AddForm['typed'] => (form.dataset['typed'] === 'pct' ? 'pct' : 'amount');
 
-function AddFundForm({ box, entries, plan, unit, ui, fns, pick }: { box: BoxVM; entries: readonly FundEntry[]; plan: ScenarioPlan; unit: DisplayUnit; ui: WsUi; fns: WsFns; pick: WsPick }) {
+const textIn = (form: HTMLFormElement, name: string): string => (form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null)?.value ?? '';
+
+function AddFundForm({ box, entries, plan, unit, ui, fns }: { box: BoxVM; entries: readonly FundEntry[]; plan: ScenarioPlan; unit: DisplayUnit; ui: WsUi; fns: WsFns }) {
   const action = box.action as HeldAction;
   const id = `ws-add-${box.slug}`;
   const picked = entries.find((e) => e.key === ui.fundKey) ?? entries[0] ?? null;
   const choices = picked ? clientChoices(picked, unit, plan) : null;
-  const choice = choices?.some((c) => c.value === ui.addClient) ? ui.addClient! : 'combined';
-  /** What the percent is of, for a fund and a client. */
-  const pctOf = (fund: string, client: string) => {
-    const e = entries.find((x) => x.key === fund) ?? picked;
-    return e ? addFormBase(e, client, action, pick.ctx.holdings, pick.clients.length) : null;
-  };
-  /** The box typed in last fills the other, for the fund and the client given. */
-  const fill = (form: HTMLFormElement, fund: string, client: string): void => {
-    const typed = typedOf(form);
-    const from = form.elements.namedItem(typed) as HTMLInputElement | null;
-    if (from) fillBox(from, `${id}-${typed === 'pct' ? 'amount' : 'pct'}`, otherBox(null, pctOf(fund, client)?.base ?? 0, typed, from.value, unit));
+  /** The box typed in last fills the other, for the form's fund and its client; `client` where that select is about to change with the fund. */
+  const fill = (form: HTMLFormElement | null, client = form ? textIn(form, 'client') || 'combined' : ''): void => {
+    const typed = form ? typedOf(form) : 'amount';
+    const from = form?.elements.namedItem(typed) as HTMLInputElement | null | undefined;
+    const e = form ? entries.find((x) => x.key === textIn(form, 'fund')) : undefined;
+    if (from && e) fillBox(from, `${id}-${typed === 'pct' ? 'amount' : 'pct'}`, otherBox(null, addFormBase(e, client), typed, from.value, unit));
   };
   const onTyped = (which: AddForm['typed']) => (ev: Event): void => {
     const form = (ev.currentTarget as HTMLInputElement).form;
-    if (!form) return;
-    form.dataset['typed'] = which;
-    fill(form, picked?.key ?? '', choice);
+    if (form) form.dataset['typed'] = which;
+    fill(form);
   };
   const groups: { label: string; entries: FundEntry[] }[] = [];
   for (const e of entries) {
@@ -60,15 +56,14 @@ function AddFundForm({ box, entries, plan, unit, ui, fns, pick }: { box: BoxVM; 
   return (
     <form class="ws-add-form" id={`${id}-form`} onSubmit={(ev) => {
       ev.preventDefault();
-      const f = (ev.currentTarget as HTMLFormElement).elements;
-      const val = (name: string): string => ((f.namedItem(name) as HTMLInputElement | HTMLSelectElement | null)?.value ?? '');
-      fns.onAdd(action, { fund: val('fund'), client: val('client') || 'combined', amount: val('amount'), pct: val('pct'), typed: typedOf(ev.currentTarget as HTMLFormElement) });
+      const form = ev.currentTarget as HTMLFormElement;
+      fns.onAdd(action, { fund: textIn(form, 'fund'), client: textIn(form, 'client') || 'combined', amount: textIn(form, 'amount'), pct: textIn(form, 'pct'), typed: typedOf(form) });
     }}>
       <div class="field">
         <label for={`${id}-fund`}>Instrument Name</label>
         <select id={`${id}-fund`} name="fund" value={picked?.key ?? ''} onChange={(ev) => {
           const el = ev.currentTarget as HTMLSelectElement;
-          if (needsQty && el.form) fill(el.form, el.value, 'combined');
+          fill(el.form, 'combined');
           fns.onFund(el.value);
         }}>
           {groups.map((g) => (
@@ -82,11 +77,7 @@ function AddFundForm({ box, entries, plan, unit, ui, fns, pick }: { box: BoxVM; 
         ? (
           <div class="field">
             <label for={`${id}-client`}>Client</label>
-            <select id={`${id}-client`} name="client" key={picked?.key} value={choice} onChange={(ev) => {
-              const el = ev.currentTarget as HTMLSelectElement;
-              if (needsQty && el.form) fill(el.form, picked?.key ?? '', el.value);
-              fns.onAddClient(el.value);
-            }}>
+            <select id={`${id}-client`} name="client" key={picked?.key} onChange={(ev) => fill((ev.currentTarget as HTMLSelectElement).form)}>
               {choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
             </select>
           </div>
@@ -102,7 +93,7 @@ function AddFundForm({ box, entries, plan, unit, ui, fns, pick }: { box: BoxVM; 
               <FieldMessage id={`${id}-amount-msg`} message={amountErr?.message ?? null} />
             </div>
             <div class="field">
-              <label for={`${id}-pct`}>{pctOf(picked?.key ?? '', choice)?.label ?? WS.ofHolding}</label>
+              <label for={`${id}-pct`}>{WS.ofHolding}</label>
               <input type="text" inputMode="decimal" class="ws-num" id={`${id}-pct`} name="pct" value={pctErr ? pctErr.text : undefined} onInput={onTyped('pct')}
                 aria-invalid={pctErr ? 'true' : undefined} aria-describedby={pctErr ? `${id}-pct-msg` : undefined} />
               <FieldMessage id={`${id}-pct-msg`} message={pctErr?.message ?? null} />
@@ -137,7 +128,7 @@ export function WorksheetBoxes({ boxes, entries, plan, unit, ui, fns, pick, filt
                 {/* V-142a F2 (D116): with no holding to offer the control is disabled (no new words; WORDING NEEDED) */}
                 <button type="button" class="btn btn-small" id={`ws-add-${b.slug}`} aria-expanded={ui.open === b.action && entries.length > 0 ? 'true' : 'false'}
                   disabled={entries.length === 0} aria-describedby={`ws-box-${b.slug}-heading`} onClick={() => fns.onOpen(b.action as HeldAction)}>{WS.addFund}</button>
-                {ui.open === b.action && entries.length > 0 ? <AddFundForm box={b} entries={entries} plan={plan} unit={unit} ui={ui} fns={fns} pick={pick} /> : null}
+                {ui.open === b.action && entries.length > 0 ? <AddFundForm box={b} entries={entries} plan={plan} unit={unit} ui={ui} fns={fns} /> : null}
               </>
             )
             : null}

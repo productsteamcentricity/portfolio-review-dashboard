@@ -35,8 +35,6 @@ import {
  * with the text that was refused (the stored value is kept). */
 export type WsUi = {
   open: HeldAction | null; fundKey: string | null; errors: Readonly<Record<string, { text: string; message: string }>>;
-  /** CR-0070: the client chosen in the open form (the percent box says whose portfolio it is of); none: all clients. */
-  addClient?: string | null;
   /** W-139: the open fund picker ('new' for the New Addition box, else the row id of "+ fund"), or none. */
   picker?: PickerUi | null;
   /** W-276: what a link did to the amount, under the exit it linked to, until that row changes (`serial`: the review it belongs to). */
@@ -55,7 +53,6 @@ export type WsFns = PickerFns & {
   onOpen: (a: HeldAction) => void;
   onCancel: () => void;
   onFund: (key: string) => void;
-  onAddClient: (choice: string) => void;
   onAdd: (a: HeldAction, form: AddForm) => void;
   onAction: (rowId: string, to: HeldAction) => void;
   onClient: (rowId: string, choice: string) => void;
