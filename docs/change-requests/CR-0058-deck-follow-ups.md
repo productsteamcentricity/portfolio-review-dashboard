@@ -63,7 +63,7 @@ share rises as printed.
 
 | Case | Before | Now |
 | --- | --- | --- |
-| Equity rises by asset class only | "The plan raises the share of equity. Equity goes from X% to Y% of the portfolio, so more of the value moves with the equity market." | the risk figures as they are without it, then "By asset class equity goes from X% to Y%, as hybrid falls from A% to B%; with the shares inside hybrid funds counted it stays at Z%." ("goes from Z% to W%" where it falls) |
+| Equity rises by asset class only | "The plan raises the share of equity. Equity goes from X% to Y% of the portfolio, so more of the value moves with the equity market." | the risk figures as they are without it, then "By asset class equity goes from X% to Y%, as hybrid falls from A% to B%; with the shares inside hybrid funds counted it stays at Z%." ("goes from Z% to W%" where it falls; "and arbitrage funds taken as debt" is added where the book has one, as on IPS Profile Compliance) |
 | It rises with the hybrids counted too | the same sentence | the same sentence; where the two shares differ, "With the shares inside hybrid funds counted, equity goes from Z% to W% of the portfolio, so more of the value moves with the equity market." |
 | A hybrid fund has no split on file, so the share is not known | the same sentence | no conclusion |
 
