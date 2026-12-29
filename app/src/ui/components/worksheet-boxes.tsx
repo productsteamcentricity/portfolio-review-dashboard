@@ -6,25 +6,48 @@
 // picker (worksheet-fund-picker.tsx) with the review's clients; D120 (c): a fund only partly in the plan is marked on the
 // client's option, "<client> (<amount> <unit>, <action>)" (the Moderator's decision under the owner's delegation of 10 Dec
 // 2026; he can overturn it).
+// CR-0070 (the owner, 30 Dec 2026: "I can either enter percentage or amount"): the form's two boxes stand side by side; the one not
+// typed in shows what the typed one comes to, and the one typed last is the one that counts.
 
 import type { ScenarioPlan } from '../../model/scenario.ts';
 import type { BoxVM, FundEntry, HeldAction } from '../../views/worksheet-vm.ts';
-import { clientChoices, entryOptionText, WS } from '../../views/worksheet-vm.ts';
+import { addFormBase, clientChoices, destAmountLabel, entryOptionText, otherBox, WS } from '../../views/worksheet-vm.ts';
 import type { DisplayUnit } from '../../model/review.ts';
 import type { WsFns, WsPick, WsUi } from './worksheet-plan-table.tsx';
-import { FieldMessage } from './worksheet-plan-table.tsx';
+import { FieldMessage, fillBox } from './worksheet-plan-table.tsx';
 import { pickerVM } from '../../views/worksheet-vm.ts';
 import { FundPicker } from './worksheet-fund-picker.tsx';
 // W-192: a click (or Enter / Space) on a box's heading filters the plan table to that action (live REBAL_FILTER)
 import type { ScenarioAction } from '../../model/scenario.ts';
 
-export type AddForm = { fund: string; client: string; amount: string; pct: string };
+/** `typed`: the box typed in last, which is the one that counts. */
+export type AddForm = { fund: string; client: string; amount: string; pct: string; typed: 'amount' | 'pct' };
 
-function AddFundForm({ box, entries, plan, unit, ui, fns }: { box: BoxVM; entries: readonly FundEntry[]; plan: ScenarioPlan; unit: DisplayUnit; ui: WsUi; fns: WsFns }) {
+const typedOf = (form: HTMLFormElement): AddForm['typed'] => (form.dataset['typed'] === 'pct' ? 'pct' : 'amount');
+
+function AddFundForm({ box, entries, plan, unit, ui, fns, pick }: { box: BoxVM; entries: readonly FundEntry[]; plan: ScenarioPlan; unit: DisplayUnit; ui: WsUi; fns: WsFns; pick: WsPick }) {
   const action = box.action as HeldAction;
   const id = `ws-add-${box.slug}`;
   const picked = entries.find((e) => e.key === ui.fundKey) ?? entries[0] ?? null;
   const choices = picked ? clientChoices(picked, unit, plan) : null;
+  const choice = choices?.some((c) => c.value === ui.addClient) ? ui.addClient! : 'combined';
+  /** What the percent is of, for a fund and a client. */
+  const pctOf = (fund: string, client: string) => {
+    const e = entries.find((x) => x.key === fund) ?? picked;
+    return e ? addFormBase(e, client, action, pick.ctx.holdings, pick.clients.length) : null;
+  };
+  /** The box typed in last fills the other, for the fund and the client given. */
+  const fill = (form: HTMLFormElement, fund: string, client: string): void => {
+    const typed = typedOf(form);
+    const from = form.elements.namedItem(typed) as HTMLInputElement | null;
+    if (from) fillBox(from, `${id}-${typed === 'pct' ? 'amount' : 'pct'}`, otherBox(null, pctOf(fund, client)?.base ?? 0, typed, from.value, unit));
+  };
+  const onTyped = (which: AddForm['typed']) => (ev: Event): void => {
+    const form = (ev.currentTarget as HTMLInputElement).form;
+    if (!form) return;
+    form.dataset['typed'] = which;
+    fill(form, picked?.key ?? '', choice);
+  };
   const groups: { label: string; entries: FundEntry[] }[] = [];
   for (const e of entries) {
     const g = groups.find((x) => x.label === e.group);
@@ -39,11 +62,15 @@ function AddFundForm({ box, entries, plan, unit, ui, fns }: { box: BoxVM; entrie
       ev.preventDefault();
       const f = (ev.currentTarget as HTMLFormElement).elements;
       const val = (name: string): string => ((f.namedItem(name) as HTMLInputElement | HTMLSelectElement | null)?.value ?? '');
-      fns.onAdd(action, { fund: val('fund'), client: val('client') || 'combined', amount: val('amount'), pct: val('pct') });
+      fns.onAdd(action, { fund: val('fund'), client: val('client') || 'combined', amount: val('amount'), pct: val('pct'), typed: typedOf(ev.currentTarget as HTMLFormElement) });
     }}>
       <div class="field">
         <label for={`${id}-fund`}>Instrument Name</label>
-        <select id={`${id}-fund`} name="fund" value={picked?.key ?? ''} onChange={(ev) => fns.onFund((ev.currentTarget as HTMLSelectElement).value)}>
+        <select id={`${id}-fund`} name="fund" value={picked?.key ?? ''} onChange={(ev) => {
+          const el = ev.currentTarget as HTMLSelectElement;
+          if (needsQty && el.form) fill(el.form, el.value, 'combined');
+          fns.onFund(el.value);
+        }}>
           {groups.map((g) => (
             <optgroup key={g.label} label={g.label}>
               {g.entries.map((e) => <option key={e.key} value={e.key}>{entryOptionText(e, plan)}</option>)}
@@ -55,7 +82,11 @@ function AddFundForm({ box, entries, plan, unit, ui, fns }: { box: BoxVM; entrie
         ? (
           <div class="field">
             <label for={`${id}-client`}>Client</label>
-            <select id={`${id}-client`} name="client" key={picked?.key}>
+            <select id={`${id}-client`} name="client" key={picked?.key} value={choice} onChange={(ev) => {
+              const el = ev.currentTarget as HTMLSelectElement;
+              if (needsQty && el.form) fill(el.form, picked?.key ?? '', el.value);
+              fns.onAddClient(el.value);
+            }}>
               {choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
             </select>
           </div>
@@ -63,16 +94,16 @@ function AddFundForm({ box, entries, plan, unit, ui, fns }: { box: BoxVM; entrie
         : null}
       {needsQty
         ? (
-          <div class="ws-add-qty">
+          <div class="ws-pair">
             <div class="field">
-              <label for={`${id}-amount`}>Amount</label>
-              <input type="text" inputMode="decimal" id={`${id}-amount`} name="amount" value={amountErr ? amountErr.text : undefined}
+              <label for={`${id}-amount`}>{destAmountLabel(unit)}</label>
+              <input type="text" inputMode="decimal" class="ws-num" id={`${id}-amount`} name="amount" value={amountErr ? amountErr.text : undefined} onInput={onTyped('amount')}
                 aria-invalid={amountErr ? 'true' : undefined} aria-describedby={amountErr ? `${id}-amount-msg` : undefined} />
               <FieldMessage id={`${id}-amount-msg`} message={amountErr?.message ?? null} />
             </div>
             <div class="field">
-              <label for={`${id}-pct`}>% Allocation</label>
-              <input type="text" inputMode="decimal" id={`${id}-pct`} name="pct" value={pctErr ? pctErr.text : undefined}
+              <label for={`${id}-pct`}>{pctOf(picked?.key ?? '', choice)?.label ?? WS.ofHolding}</label>
+              <input type="text" inputMode="decimal" class="ws-num" id={`${id}-pct`} name="pct" value={pctErr ? pctErr.text : undefined} onInput={onTyped('pct')}
                 aria-invalid={pctErr ? 'true' : undefined} aria-describedby={pctErr ? `${id}-pct-msg` : undefined} />
               <FieldMessage id={`${id}-pct-msg`} message={pctErr?.message ?? null} />
             </div>
@@ -106,7 +137,7 @@ export function WorksheetBoxes({ boxes, entries, plan, unit, ui, fns, pick, filt
                 {/* V-142a F2 (D116): with no holding to offer the control is disabled (no new words; WORDING NEEDED) */}
                 <button type="button" class="btn btn-small" id={`ws-add-${b.slug}`} aria-expanded={ui.open === b.action && entries.length > 0 ? 'true' : 'false'}
                   disabled={entries.length === 0} aria-describedby={`ws-box-${b.slug}-heading`} onClick={() => fns.onOpen(b.action as HeldAction)}>{WS.addFund}</button>
-                {ui.open === b.action && entries.length > 0 ? <AddFundForm box={b} entries={entries} plan={plan} unit={unit} ui={ui} fns={fns} /> : null}
+                {ui.open === b.action && entries.length > 0 ? <AddFundForm box={b} entries={entries} plan={plan} unit={unit} ui={ui} fns={fns} pick={pick} /> : null}
               </>
             )
             : null}

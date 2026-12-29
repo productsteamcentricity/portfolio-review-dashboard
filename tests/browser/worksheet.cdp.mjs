@@ -16,7 +16,9 @@
 // a separate Top-Up is linked to an exit in one click. W-139 (part 2): that button opens the fund picker over the real fund list (timed: the list is built on first
 // use), a search, a result picked by Enter, a destination by share and a typed name by amount, Retain and Top-Up disabled
 // while the row has proposed funds, a New Addition from a search with the client chosen by the arrow key, the engine's
-// sentence beside it until its amount is typed, Cancel, and "Remove <fund>". Throughout: focus stays on the control used,
+// sentence beside it until its amount is typed, Cancel, and "Remove <fund>". CR-0070: an amount or a percent for every action (in
+// the add form, a held row, a proposed fund and a New Addition): the other box fills itself while one is typed in, the plan
+// changes when the box is left, a keystroke draws nothing again (counted and timed). Throughout: focus stays on the control used,
 // no inline style in the section, no console error. The rules and wordings are the Moderator's decisions under the owner's
 // delegation of 10 Dec 2026 (D120, D116, SET 33, TC-18, SET 32).
 
@@ -125,13 +127,21 @@ try {
   await page.press('Tab'); // Amount
   await page.press('Tab'); // % Allocation
   s = await state();
-  check(s.active === 'ws-add-partial-rebalance-pct', 'Tab order in the form: fund, Amount, % Allocation', s.active);
+  check(s.active === 'ws-add-partial-rebalance-pct', 'Tab order in the form: fund, Amount, its percent', s.active);
+  // CR-0070: an amount typed first, then a percent: the one typed last is the one that counts, and the other box follows it
+  await page.press('Tab', { shift: true });
+  await type('0.01');
+  const pctOfTyped = await page.eval(`document.getElementById('ws-add-partial-rebalance-pct').value`);
+  await page.press('Tab');
   await type('25');
+  const form = await page.eval(`({ amount: document.getElementById('ws-add-partial-rebalance-amount').value, label: document.querySelector('label[for="ws-add-partial-rebalance-pct"]').textContent })`);
+  check(/^\d+\.\d\d$/.test(pctOfTyped) && pctOfTyped !== '25.00' && /^\d+\.\d\d$/.test(form.amount) && form.amount !== '0.01' && form.label === '% of this holding',
+    `CR-0070: in the form the other box fills itself while typing: 0.01 gives ${pctOfTyped}, then 25 gives ${form.amount}, "${form.label}"`, form);
   await page.press('Enter');
   await sleep(300);
   s = await state();
   const r2 = await page.eval(`({ pct: document.getElementById('ws-row-2-pct')?.value, amount: document.getElementById('ws-row-2-amount')?.value, of: document.getElementById('ws-row-2-of')?.textContent })`);
-  check(s.active === 'ws-row-2-add-dest' && r2.pct === '25.00' && /^of \d/.test(r2.of ?? ''), 'Partial Rebalance by percent: row 2 at 25.00 with its amount shown "of <base>"', { active: s.active, r2 });
+  check(s.active === 'ws-row-2-add-dest' && r2.pct === '25.00' && r2.amount === form.amount && /^of \d/.test(r2.of ?? ''), 'Partial Rebalance by percent: row 2 at 25.00 with the amount the form showed, "of <base>"', { active: s.active, r2 });
 
   // 3. Top-Up by amount: the third fund, Tab to Amount, type 0.05, Enter.
   await focus('ws-add-top-up');
@@ -147,10 +157,21 @@ try {
 
   // 4. Change: the percent of row 2 to 50 (Tab into the field selects its text), committed on leaving it.
   await tabInto('ws-row-2-pct');
-  await type('50');
+  const releasedBefore = s.t['ws-strip-released'];
+  // CR-0070: what a keystroke does: the other box, and nothing else (no element of the section changes, so nothing was drawn)
+  await page.eval(`(() => { window.__changes = 0; new MutationObserver((m) => { window.__changes += m.length; }).observe(document.getElementById('group-rebalancing'), { subtree: true, childList: true, attributes: true, characterData: true }); })()`);
+  await type('5');
+  await type('0');
+  const typing = await page.eval(`({ amount: document.getElementById('ws-row-2-amount').value, changes: window.__changes })`);
+  s = await state();
+  check(/^\d+\.\d\d$/.test(typing.amount) && typing.amount !== r2.amount && typing.changes === 0 && s.t['ws-strip-released'] === releasedBefore,
+    `CR-0070: while 50 is typed the amount shows ${typing.amount} at once; nothing is drawn again and the plan stands until the box is left`, typing);
+  const keyMs = await page.eval(`(() => { const el = document.getElementById('ws-row-2-pct'); const t = performance.now(); for (let i = 0; i < 200; i++) { el.value = String(i % 100); el.dispatchEvent(new Event('input', { bubbles: true })); } const ms = (performance.now() - t) / 200; el.value = '50'; el.dispatchEvent(new Event('input', { bubbles: true })); return Math.round(ms * 1000) / 1000; })()`);
+  check(keyMs < 2, `a keystroke in the table takes ${keyMs} ms`, keyMs);
   await page.press('Tab');
   s = await state();
-  check((await page.eval(`document.getElementById('ws-row-2-pct').value`)) === '50.00' && s.active === 'ws-row-2-action', 'the percent changed to 50.00; focus moved on by Tab as usual', s.active);
+  const r2b = await page.eval(`({ pct: document.getElementById('ws-row-2-pct').value, amount: document.getElementById('ws-row-2-amount').value })`);
+  check(r2b.pct === '50.00' && r2b.amount === typing.amount && s.t['ws-strip-released'] !== releasedBefore && s.active === 'ws-row-2-action', 'the percent changed to 50.00, the amount is the one shown while typing; focus moved on by Tab as usual', { active: s.active, r2b });
   //    and the action of row 3: Top-Up to Partial Rebalance with the arrow key; the figure typed is carried (D99)
   await focus('ws-row-3-action');
   await arrow('ArrowUp');
@@ -236,7 +257,7 @@ try {
   await page.press('Enter');
   await sleep(300);
   check((await act()) === `ws-row-${pr}-d0-amount` && (await tx(`ws-row-${pr}-d0-name`)) === firstName, 'Enter picks it: the proposed fund is under the row; focus on its amount', await act());
-  // by share: Tab to "% of the amount released from this row", type 40
+  // by share: Tab to "% of the money released", type 40
   await page.press('Tab');
   check((await act()) === `ws-row-${pr}-d0-pct`, 'Tab: the amount, then the share', await act());
   await type('40');
@@ -287,8 +308,16 @@ try {
   await type('0.05');
   await page.press('Tab');
   await sleep(200);
-  check((await vx(`ws-row-${na}-amount`)) === '0.05' && (await tx(`ws-row-${na}-pct`)) === '\u2014' && (await tx('ws-box-new-addition-count')) === '1 instrument', 'the amount 0.05 as typed; "% Allocation" the dash; the New Addition box counts it', { a: await vx(`ws-row-${na}-amount`), b: await tx('ws-box-new-addition-count') });
+  check((await vx(`ws-row-${na}-amount`)) === '0.05' && /^\d+\.\d\d$/.test((await vx(`ws-row-${na}-pct`)) ?? '') && (await tx('ws-box-new-addition-count')) === '1 instrument', `the amount 0.05 as typed, ${await vx(`ws-row-${na}-pct`)} percent of the portfolio beside it; the New Addition box counts it`, { a: await vx(`ws-row-${na}-amount`), b: await tx('ws-box-new-addition-count') });
   check((await tx(`ws-row-${na}-refusal`)) === null, 'the refusal is gone once an amount is typed');
+  // CR-0070: the same New Addition by percent: 5 % of the portfolio its label names
+  const naLabel = await page.eval(`document.querySelector('label[for="ws-row-${na}-pct"]').firstChild.textContent`);
+  check((await act()) === `ws-row-${na}-pct` && /^% of the portfolio( \(this client\))?$/.test(naLabel) && /^of \d/.test((await tx(`ws-row-${na}-pct-of`)) ?? ''), `Tab reaches its percent, "${naLabel}" "${await tx(`ws-row-${na}-pct-of`)}"`, await act());
+  await type('5');
+  const naTyping = await vx(`ws-row-${na}-amount`);
+  await page.press('Tab');
+  await sleep(200);
+  check((await vx(`ws-row-${na}-pct`)) === '5.00' && (await vx(`ws-row-${na}-amount`)) === naTyping && /^\d+\.\d\d$/.test(naTyping) && (await tx(`ws-row-${na}-refusal`)) === null, `a New Addition by percent: 5.00, the amount ${naTyping} from the first keystroke on`, { pct: await vx(`ws-row-${na}-pct`), amount: await vx(`ws-row-${na}-amount`) });
   // fix round V-145a F4: a half-typed amount in "+ Add fund" and a half-typed search are both kept when the other opens
   await focus('ws-add-partial-rebalance');
   await page.press('Enter');

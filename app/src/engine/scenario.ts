@@ -23,8 +23,9 @@
 // - D70: the cash tick creates no cash holding; the totals carry the amount kept as cash.
 // - D74: deployed ("Proposed for Redeployment") = destinations + Top-Ups + New Additions.
 // - D75: a new holding of a fund another member holds takes that fund's classification from the existing holding,
-//   the client the row names and no distributor; a Top-Up percent is a percent of the holding's current market value;
-//   money into a holding another row redeems is refused.
+//   the client the row names and no distributor; money into a holding another row redeems is refused.
+// - D467 (CR-0070; the owner, 30 Dec 2026: "I can either enter percentage or amount"), which revises D75: the percent of a
+//   Top-Up or a New Addition is of the portfolio of the client the row names, or of all clients (portfolioPaise below).
 // - D73: a fund with no product from its source carries the product "Not classified", never "Mutual Funds" by guess.
 // - D94 (1), revised by D98 (W-136; the ticket check TC-18 A1 to A3, A8): a client "already holds" a fund only through an
 //   INCLUDED holding of the same instrument and the same plan (holdsListedFund below); an excluded holding never blocks a
@@ -93,6 +94,18 @@ export const REASON = {
 // Exact round trip with croreOfPaise below about 4.5e15 paise (4.5 million Crore in one holding): far above any portfolio.
 export function paiseOfCrore(v: number): Paise {
   return Math.round(v * PAISE_PER_CRORE);
+}
+
+/**
+ * The market value, in paise, of the holdings a review counts for one client, or for all of them ('combined'): what the percent of a
+ * Top-Up or a New Addition is of (D467). A holding with no market value adds nothing, as in the strip's Total Portfolio CMV.
+ */
+export function portfolioPaise(holdings: Iterable<Holding>, client: ClientId | 'combined'): Paise {
+  let sum = 0;
+  for (const h of holdings) {
+    if (h.inclusion.status === 'included' && h.cmv.kind === 'value' && (client === 'combined' || h.clientId === client)) sum += paiseOfCrore(h.cmv.v);
+  }
+  return sum;
 }
 
 /** Whole paise as Crore. */
@@ -278,6 +291,14 @@ export function applyScenario(
     return out;
   };
 
+  /** The money a Top-Up or a New Addition adds, or why it is refused: zero or below (D82), also a percent that comes to no money (of a
+   * portfolio worth nothing), and a sum past the whole numbers a plan can hold. */
+  const additionOf = (q: Quantity, client: ClientId | 'combined'): Paise | string => {
+    if ((q.basis === 'amount' ? q.paise : q.bp) <= 0) return REASON.addBelowZero;
+    const add = amountOf(q, q.basis === 'pct' ? portfolioPaise(holdings, client) : 0);
+    return add <= 0 ? REASON.addBelowZero : isWhole(add) ? add : REASON.whole;
+  };
+
   // ---- 1. validate every row ----
   const refusals: ScenarioRefusal[] = [];
   const seenIds = new Set<string>();
@@ -307,8 +328,8 @@ export function applyScenario(
 
       if (row.action === 'New Addition') {
         if (!clientIds.has(row.client)) return REASON.clientGone;
-        if (row.add.basis !== 'amount') return REASON.whole;
-        if (row.add.paise <= 0) return REASON.addBelowZero; // D82: zero is refused
+        const add = additionOf(row.add, row.client);
+        if (typeof add === 'string') return add;
         const f = row.fund;
         if (!f) return REASON.nameFund;
         if (f.kind === 'held') {
@@ -322,7 +343,7 @@ export function applyScenario(
           // at zero or above is open, so "use Top-Up" is true).
           return t.infos.every((x) => x.paise !== null && x.paise < 0) ? REASON.negative : REASON.alreadyHolds;
         }
-        prepared[i] = { infos: [], release: 0, parts: [], add: row.add.paise };
+        prepared[i] = { infos: [], release: 0, parts: [], add };
         return null;
       }
 
@@ -358,11 +379,9 @@ export function applyScenario(
         return null;
       }
       if (row.action === 'Top-Up') {
-        const q = row.add;
-        if ((q.basis === 'amount' ? q.paise : q.bp) <= 0) return REASON.addBelowZero; // D82: zero is refused
-        const add = amountOf(q, value);
-        if (add <= 0) return REASON.addBelowZero; // a percent that comes to no money
-        if (add > 0 && value === 0 && infos.length > 1) return REASON.noValueAdd;
+        const add = additionOf(row.add, row.client);
+        if (typeof add === 'string') return add;
+        if (value === 0 && infos.length > 1) return REASON.noValueAdd;
         prepared[i] = { infos, release: 0, parts: value === 0 ? infos.map((_, k) => (k === 0 ? add : 0)) : splitByWeights(add, weights), add };
         return null;
       }

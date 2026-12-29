@@ -675,9 +675,15 @@ table.data.overlap-matrix tbody td { position: relative; }
 .ws-add-form { margin-top: 0.5rem; }
 .ws-add-form select, .ws-plan select, .ws-num, .ws-rationale { font: inherit; max-width: 100%; }
 .ws-num { width: 6rem; text-align: right; }
+/* CR-0070: a quantity's two boxes, side by side and equally wide: their labels, boxes and messages stand on the same lines */
+.ws-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, auto); column-gap: 0.5rem; max-width: 20rem; }
+.ws-pair .field { display: grid; grid-row: span 3; grid-template-rows: subgrid; align-items: end; }
+.ws-pair .field label { text-transform: none; letter-spacing: 0; }
+.ws-pair .field .ws-num { width: 100%; box-sizing: border-box; }
 .ws-plan select { max-width: 11rem; }
 .ws-rationale { min-width: 20rem; width: 100%; min-height: 5.5rem; font-size: 0.85rem; line-height: 1.35; field-sizing: content; }
 .ws-of { margin: 0.15rem 0 0; font-size: 0.8rem; color: var(--c-textLabel); }
+.ws-of-label { display: block; }
 .ws-remove { display: block; margin-top: 0.35rem; }
 .ws-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0; margin: 0.75rem 0 0.5rem; border-top: 1px solid var(--c-grey85); border-left: 1px solid var(--c-grey85); }
 .ws-strip-item { padding: 0.5rem 0.75rem; border-right: 1px solid var(--c-grey85); border-bottom: 1px solid var(--c-grey85); background: var(--c-white); }

@@ -17,7 +17,7 @@ import type { HeldAction, WorksheetVM } from '../../views/worksheet-vm.ts';
 import {
   addRowInput, changeAction, commitField, withoutRowErrors, entryOfRow, parseAmount, parsePercent, slugOf, withClient, withQuantity, withRationale, worksheetVM, WS,
   newAdditionInput, withDestinationAdded, withDestinationShare, withNewAdditionClient, withoutDestination,
-  rowAmount, rowBase, withDestinationRest, linkMoved, withLinkedRow,
+  rowMoney, withDestinationRest, linkMoved, withLinkedRow,
 } from '../../views/worksheet-vm.ts';
 import { unitName } from '../../views/format.ts';
 import { Group } from '../components/group.tsx';
@@ -44,7 +44,7 @@ const withoutAddErrors = (errors: WsUi['errors']): WsUi['errors'] => Object.from
 const redeems = (a: HeldAction): boolean => a === 'Exit' || a === 'Partial Rebalance';
 /** V-145a F4: closing the picker keeps the "+ Add fund" form; closing the form keeps the picker. */
 const closePicker = (u: WsUi): WsUi => ({ ...u, picker: null });
-const closeForm = (u: WsUi): WsUi => ({ ...u, open: null, fundKey: null, errors: withoutAddErrors(u.errors) });
+const closeForm = (u: WsUi): WsUi => ({ ...u, open: null, fundKey: null, addClient: null, errors: withoutAddErrors(u.errors) });
 
 /** The worksheet as drawn for a view-model and the section's state (hookless). */
 export function Worksheet({ vm, ui, fns, after = null, ai = null, view = NO_PLAN_VIEW }: { vm: WorksheetVM; ui: WsUi; fns: WsFns; after?: AfterPlanScreenVM | null; ai?: ComponentChildren; view?: PlanView }) {
@@ -144,29 +144,25 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
     onOpen: (a) => {
       focusNext.current = `ws-add-${slugOf(a)}-fund`;
       // V-145a F4 (D127 (4)): an open picker and its typed text stay
-      setUi((u) => ({ ...u, open: a, fundKey: null, errors: withoutAddErrors(u.errors) }));
+      setUi((u) => ({ ...u, open: a, fundKey: null, addClient: null, errors: withoutAddErrors(u.errors) }));
     },
-    onFund: (key) => setUi((u) => ({ ...u, fundKey: key })),
+    // CR-0070: what the percent is of changes with the fund and the client, so the form's messages go
+    onFund: (key) => setUi((u) => ({ ...u, fundKey: key, addClient: null, errors: withoutAddErrors(u.errors) })),
+    onAddClient: (choice) => setUi((u) => ({ ...u, addClient: choice, errors: withoutAddErrors(u.errors) })),
     onAdd: (a, form) => {
       if (vm.kind !== 'review') return;
       const entry = vm.entries.find((e) => e.key === form.fund);
       if (!entry) return;
       let q: Quantity | null = null;
       if (a === 'Partial Rebalance' || a === 'Top-Up') {
-        const amount = form.amount.replace(/^\s+|\s+$/g, '');
-        const pct = form.pct.replace(/^\s+|\s+$/g, '');
-        const errors: WsUi['errors'] = {};
-        if (amount !== '' && pct !== '') {
-          setUi((u) => ({ ...u, errors: { 'add-pct': { text: form.pct, message: WS.both } } }));
-          return;
-        }
-        if (pct !== '') {
+        // CR-0070: either box; the one typed last counts, the other only shows what it comes to
+        if (form.typed === 'pct') {
           const p = parsePercent(form.pct);
-          if (!p.ok) return setUi((u) => ({ ...u, errors: { ...errors, 'add-pct': { text: form.pct, message: p.message } } }));
+          if (!p.ok) return setUi((u) => ({ ...u, errors: { 'add-pct': { text: form.pct, message: p.message } } }));
           q = { basis: 'pct', bp: p.value };
         } else {
           const p = parseAmount(form.amount, vm.unit);
-          if (!p.ok) return setUi((u) => ({ ...u, errors: { ...errors, 'add-amount': { text: form.amount, message: p.message } } }));
+          if (!p.ok) return setUi((u) => ({ ...u, errors: { 'add-amount': { text: form.amount, message: p.message } } }));
           q = { basis: 'amount', paise: p.value };
         }
       }
@@ -189,7 +185,7 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
       setView((v) => afterAction(v, to));
       const r = rowVM(rowId);
       if (r && redeems(to)) focusNext.current = `ws-row-${r.key}-add-dest`;
-      change(rowId, changeAction(row, to));
+      change(rowId, changeAction(row, to, rowMoney(row, holdingsById())));
     },
     onClient: (rowId, choice) => {
       const row = rowOf(rowId);
@@ -272,7 +268,7 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
       if (!row || !r) return;
       clearRow(rowId);
       focusNext.current = `ws-row-${r.key}-d${j}-amount`;
-      change(rowId, withDestinationRest(row, j, rowAmount(row, rowBase(row, holdingsById()))));
+      change(rowId, withDestinationRest(row, j, rowMoney(row, holdingsById())));
     },
     onLink: (rowId, exitRowId) => {
       const row = rowOf(rowId);

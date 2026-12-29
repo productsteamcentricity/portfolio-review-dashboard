@@ -772,8 +772,8 @@ function fundOf(x: unknown): FundChoice | null {
  * Rebalance is empty), or null: the action is then ignored and the row never reaches the plan or the engine. Null for a
  * row that is not an object (the engine throws on a null row), an action not of the five, a holding row without its
  * holding list or client, a Partial Rebalance without its redeem amount or percent, a Top-Up or New Addition without its
- * amount, a New Addition without its fund, and a destination without its fund or share. No money is checked here: the
- * engine refuses amounts at read time, in its own words.
+ * amount or percent, a New Addition without its fund, and a destination without its fund or share. No money is checked here:
+ * the engine refuses amounts at read time, in its own words.
  */
 export function planRowOf(x: unknown, id: ScenarioRowId): ScenarioRow | null {
   if (!isObj(x)) return null;
@@ -781,7 +781,7 @@ export function planRowOf(x: unknown, id: ScenarioRowId): ScenarioRow | null {
   if (x.action === 'New Addition') {
     const fund = fundOf(x.fund);
     const add = quantityOf(x.add);
-    if (!fund || !add || add.basis !== 'amount' || typeof x.client !== 'string' || x.client === 'combined') return null;
+    if (!fund || !add || typeof x.client !== 'string' || x.client === 'combined') return null;
     return { id, action: 'New Addition', fund, client: x.client as never, add, rationale };
   }
   if (!isIdList(x.holdingIds) || typeof x.client !== 'string') return null;

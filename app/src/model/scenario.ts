@@ -24,7 +24,9 @@ export type Paise = number;
 /** A percent: a whole number of basis points (10000 = 100 %). */
 export type BasisPoints = number;
 
-/** What the analyst typed: an amount or a percent. The typed one is the truth; the other is derived for display. */
+/** What the analyst typed: an amount or a percent, whichever he typed last. The typed one is the truth; the other is derived for display.
+ * What a percent is of (CR-0070): a sale, of the value of the row's holdings; a proposed fund, of the money the row releases; a Top-Up or a
+ * New Addition, of the portfolio of the client the row names (of all clients for 'combined'). */
 export type Quantity = { basis: 'amount'; paise: Paise } | { basis: 'pct'; bp: BasisPoints };
 
 /** The fund lists an addition can come from (W-131 builds the list). */
@@ -52,9 +54,9 @@ export type Destination = { fund: FundChoice; share: Quantity };
 /**
  * One row of the plan. Retain moves no money. Exit redeems the whole of its holdings. Partial Rebalance redeems
  * `redeem` (an amount, or a percent of its holdings' market value). Top-Up adds `add` (an amount, or a percent of the
- * holding's current market value: D75) and has no destinations. New Addition adds one fund for one named client
- * (M3), by amount only. `client` 'combined' is the live page's "All clients (combined)": the row covers every member
- * holding named and splits by their values.
+ * portfolio: CR-0070, which revises D75) and has no destinations. New Addition adds one fund for one named client (M3),
+ * by amount or by percent of that client's portfolio. `client` 'combined' is the live page's "All clients (combined)":
+ * the row covers every member holding named and splits by their values.
  */
 export type ScenarioRow =
   | { id: ScenarioRowId; action: 'Retain'; holdingIds: readonly HoldingId[]; client: ClientId | 'combined'; rationale: string }
@@ -71,8 +73,7 @@ export type ScenarioRow =
       rationale: string;
     }
   | {
-      id: ScenarioRowId; action: 'New Addition'; fund: FundChoice; client: ClientId; add: { basis: 'amount'; paise: Paise };
-      rationale: string;
+      id: ScenarioRowId; action: 'New Addition'; fund: FundChoice; client: ClientId; add: Quantity; rationale: string;
     };
 
 /**

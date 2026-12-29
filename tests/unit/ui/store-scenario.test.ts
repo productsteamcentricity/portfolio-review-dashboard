@@ -177,6 +177,10 @@ describe('W-132: set, change and remove plan rows through the real store; the en
     // completed, not refused: a missing rationale is '', missing destinations on an Exit are []
     const done = planRowOf({ action: 'Exit', holdingIds: ['h_1'], client: 'combined' }, 'row:7' as never);
     assert.deepEqual(done, { id: 'row:7', action: 'Exit', holdingIds: ['h_1'], client: 'combined', rationale: '', destinations: [] });
+    // CR-0070: a New Addition by percent is a row like one by amount (it was dropped while the plan took amounts only)
+    const byPercent = { action: 'New Addition', fund: { kind: 'typed', name: TYPED }, client: 'cl_1', add: { basis: 'pct', bp: 500 }, rationale: 'x' };
+    assert.deepEqual(planRowOf(byPercent, 'row:8' as never), { id: 'row:8', ...byPercent });
+    assert.equal(planRowOf({ ...byPercent, add: { basis: 'pct' } }, 'row:8' as never), null);
     // money is not the store's to check: a redemption above the holding enters the plan and the engine refuses it in words
     c.store.dispatch({ type: 'plan-row-add', row: { action: 'Partial Rebalance', holdingIds: [idOf(s, 'Sample Corporate')], client: 'combined', redeem: { basis: 'amount', paise: 999_000_000_000 }, destinations: [], rationale: '' } as ScenarioRowInput });
     const o = scenarioOutcomeOf(c.store.get());

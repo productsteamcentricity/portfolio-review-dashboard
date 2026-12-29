@@ -18,6 +18,8 @@ export const REBALANCING_SHEET = 'Portfolio Rebalancing';
 export const REBALANCING_HEADERS = ['Client', 'Instruments Name', 'Amount', '% Allocation', 'Actionables', 'Proposed Funds', 'Amount', '% Allocation', 'Rationale'] as const;
 /** The live sheet's last note but one, with D69 W3's formula. */
 export const REBALANCING_NOTE_FORMULA = `${WS.w3}. ${WS.w8} Proposed allocations are read as a share of the amount released from their own row.`;
+/** CR-0070 (D467): what the sheet's first "% Allocation" is of. */
+export const REBALANCING_NOTE_PERCENT = '% Allocation is a share of the holding for an Exit or a Partial Rebalance, and of the portfolio for a Top-Up or a New Addition: that of the client the row names, or of all clients together.';
 export const REBALANCING_NO_ROWS = 'No instruments have been selected into the rebalancing plan. Open the Portfolio Rebalancing section and add instruments from the action boxes.';
 
 export type RebalancingSheetInput =
@@ -38,7 +40,7 @@ export function rebalancingRows(input: RebalancingSheetInput): CellSpec[][] {
   const rows: CellSpec[][] = [];
   for (const r of vm.rows) {
     const amount = r.amount.kind === 'exit' ? r.amount.text : r.amount.kind === 'qty' || r.amount.kind === 'add' ? r.amount.amount : (r.ofText ?? '').replace(/^of /, '');
-    const share = r.amount.kind === 'exit' ? r.amount.pct : r.amount.kind === 'qty' ? r.amount.pct : '';
+    const share = r.amount.kind === 'retain' ? '' : r.amount.pct;
     const dests = r.dests && r.dests.length > 0 ? r.dests : [null];
     dests.forEach((d, j) => {
       const fund = d ? [strCell(d.name), money(d.cell.amount), pct(d.cell.pct)] : [null, null, null];
@@ -57,6 +59,7 @@ export function rebalancingRows(input: RebalancingSheetInput): CellSpec[][] {
   if (vm.rows.length === 0) rows.push([strCell(REBALANCING_NO_ROWS)]);
   if (vm.line) rows.push([strCell(vm.line)]);
   rows.push([strCell(REBALANCING_NOTE_FORMULA)]);
+  if (vm.rows.length > 0) rows.push([strCell(REBALANCING_NOTE_PERCENT)]);
   rows.push([strCell(`${WS.adviser}${input.asOnText ? ` Portfolio as on ${input.asOnText}.` : ''}`)]);
   return rows;
 }
