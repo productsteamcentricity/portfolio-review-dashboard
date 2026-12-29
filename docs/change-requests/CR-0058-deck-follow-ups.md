@@ -82,7 +82,7 @@ place of the first, beginning "The equity with hybrid funds counted leaves out" 
 their words, which the current page shares, are unchanged.
 
 What must be known (D436) is one test, `equityContentKnown` (`app/src/commentary/net-equity.ts`): the line has an asset class the application knows, and it is not hybrid by
-CIO-E1's test or its split is on file. A fund bought from a list may have no class ("Not classified"). Unless every line with a value passes, now and after the plan:
+CIO-E1's test or its split is on file. A line of negative value fails and one of zero is passed over (D437). A fund bought from a list may have no class ("Not classified"). Unless every line with a value passes, now and after the plan:
 
 | Place | Before | Now |
 | --- | --- | --- |
@@ -91,7 +91,8 @@ CIO-E1's test or its split is on file. A fund bought from a list may have no cla
 | Portfolio Observations, the adviser's plan | "After it, equity is X% and debt Y% of the portfolio."; the limited downside protection answered or left open | no such sentence; the findings on the mix and on the protection are among those whose effect "is not measured here" |
 | Rebalance and Why, the change of allocation | "Equity goes from X% to Y%" among the classes | the other classes, "Not classified" among them; the lead stays |
 
-The tables of the asset classes print every row as before, "Not classified" among them.
+The tables of the asset classes print every row as before, "Not classified" among them. Where no hybrid fund is held, now or after the plan, the sentence of Portfolio Analytics
+(Proposed) is "Equity goes from X% to Y%", without "With the shares inside hybrid funds counted".
 
 | Place | Before | Now, where the two differ |
 | --- | --- | --- |
@@ -204,6 +205,7 @@ The Moderator's to confirm, listed for the owner to overturn.
 | D425 | what moves with the equity market is the equity net of hedges, now and after the plan; the profile's rows keep the share before hedges; beside a plan that makes a point worse, its largest rise comes first |
 | D435 | no looked-through share and no conclusion where a fund that is hybrid by CIO-E1's own test has no split on file; no slide leaves such a fund out of a share without saying so |
 | D436 | a share of equity after a plan is stated, and an answer to the mix is given, only where what every line holds in shares is known: it has an asset class, and a hybrid fund has a split on file |
+| D437 | a line of negative value has no known part in a share of equity: D436 is silent on such a portfolio; a slide speaks of the shares inside hybrid funds only where one is held |
 | D427 | the fund houses before and after the plan are in Rebalancing Analytics, not in Fund Houses |
 | D428 | inside the band the return is a card under "What is working" and no row: it is no fault to act on |
 | D429 | "through this exposure", not "through this holding": the row not above its limit prints for two lines of one company |

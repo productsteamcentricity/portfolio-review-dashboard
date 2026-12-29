@@ -221,7 +221,7 @@ describe('the financial review of the sentences', () => {
   test('4. lower averages are averages, and more moves with the equity market only where equity rises with hybrids looked through', () => {
     const s = (e: number, sd: number, h = 0): AnalyticsSide => side([asset('Equity', 2, e / 10, e), ...(h > 0 ? [asset('Hybrid', 1, h / 10, h)] : []), asset('Debt', 1, 10 - (e + h) / 10, 100 - e - h)], tot(3, { sd: [sd, 0.6] }), []);
     const says = (a: AnalyticsSide, b: AnalyticsSide, l: EquityNet | null): string => text(changeParagraphs(a, b, 'crore', l), 'risk');
-    const at2 = (now: number, then: number, hedged = false, cr = then / 10): EquityNet => ({ now: { pct: now, cr: now / 10, hedged: false }, then: { pct: then, cr, hedged } });
+    const at2 = (now: number, then: number, hedged = false, cr = then / 10): EquityNet => ({ now: { pct: now, cr: now / 10, hedged: false, hybrid: true }, then: { pct: then, cr, hedged, hybrid: true } });
     const LOW = 'The weighted averages of the equity funds\' risk measures are lower. The weighted standard deviation goes from 14.50% to 13.75%.';
     assert.equal(says(s(60, 14.5), s(60, 13.75), at2(60, 60)), LOW);
     assert.equal(says(s(60, 14.5), s(68, 13.75), at2(60, 68)), 'The plan raises the share of equity. Equity goes from 60.00% to 68.00% of the portfolio, so more of the value moves with the equity market. The weighted standard deviation goes from 14.50% to 13.75%.');
@@ -233,6 +233,8 @@ describe('the financial review of the sentences', () => {
     // D425: a hybrid fund exchanged for one that hedges; money taken out, so that the share rises and the equity does not
     assert.equal(says(s(40, 14.5, 60), s(40, 13.75, 60), at2(82, 81, true)), `${LOW} With the shares inside hybrid funds counted, net of hedges, equity goes from 82.00% to 81.00% of the portfolio.`);
     assert.match(says(s(60, 14.5), s(68, 13.75), at2(60, 68, false, 6)), /^The plan raises the share of equity\. Equity goes from 60\.00% to 68\.00% of what stays invested\. The weighted/);
+    // D437: no hybrid fund held: the asset class, and no word of hybrid funds
+    const none = at2(60, 68); assert.doesNotMatch(says(s(60, 14.5), s(68, 13.75), { now: { ...none.now, pct: 63, hybrid: false }, then: { ...none.then, pct: 71, hybrid: false } }), /hybrid|63|71/);
     // not known: no conclusion
     assert.equal(says(s(60, 14.5, 10), s(68, 13.75), null), LOW);
     assert.equal(says(side([asset('Equity', 1, 6, 60)], tot(1, {}), []), side([asset('Equity', 1, 7, 70)], tot(1, {}), []), at2(75, 75)), 'The plan does not raise the exposure to the equity market. By asset class equity goes from 60.00% to 70.00%; with the shares inside hybrid funds counted it stays at 75.00%.');

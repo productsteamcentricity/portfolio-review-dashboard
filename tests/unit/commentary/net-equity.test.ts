@@ -51,8 +51,8 @@ describe('the equity net of hedges', () => {
       assert.ok(netEquity(f));
       assert.equal(netEquity(g), null);
     }
-    const known = { assetClass: 'Equity', category: 'Mid Cap Fund', flagged: false, split: false };
-    assert.deepEqual([known, { ...known, assetClass: null, split: true }, { ...known, flagged: true }, { ...known, flagged: true, split: true }, { ...known, assetClass: 'Hybrid' }, { ...known, assetClass: 'Commodity' }].map(equityContentKnown), [true, false, false, true, false, true]);
+    const known = { value: 1, assetClass: 'Equity', category: 'Mid Cap Fund', flagged: false, split: false };
+    assert.deepEqual([known, { ...known, assetClass: null, split: true }, { ...known, flagged: true }, { ...known, flagged: true, split: true }, { ...known, assetClass: 'Hybrid' }, { ...known, assetClass: 'Commodity' }, { ...known, value: -1 }, { ...known, value: 0, assetClass: null }].map(equityContentKnown), [true, false, false, true, false, true, false, true]);
   });
   test('where CIO-E1 is silent the figure is the share worked out from the splits, to six decimals', () => {
     let silent = 0;

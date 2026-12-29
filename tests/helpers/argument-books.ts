@@ -74,6 +74,11 @@ export function equityBook(): DeckBook {
   const b = smallHedgeBook(), book = b.book.filter((r) => r.asset !== 'Hybrid');
   return { ...b, id: 'equity' as never, title: 'equity funds and a bond fund', holdings: book.length, book };
 }
+/** CR-0058 (D437): the same, with a line of shares of negative value. */
+export function negativeBook(): DeckBook {
+  const b = equityBook(), book = [...b.book, { ...at(b.book[0]!, -20), name: 'Sample Overdrawn Equity Fund' }];
+  return { ...b, id: 'negative' as never, title: 'a line of negative value', holdings: book.length, book };
+}
 /** The same, with a fund labelled Equity that is hybrid by its category and has no split on file. */
 export function savingsBook(): DeckBook {
   const b = smallHedgeBook(), row = familyBook().book.find((r) => r.name === 'Sample Balanced Advantage Fund')!;

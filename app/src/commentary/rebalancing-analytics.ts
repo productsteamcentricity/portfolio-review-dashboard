@@ -175,7 +175,9 @@ export function changeParagraphs(now: AnalyticsSide, then: AnalyticsSide, unit: 
     // CR-0058 (D424, D425): more of the value moves with the equity market only where equity rises with the shares inside hybrid funds
     // counted and their hedges left out; by asset class it also rises when a hybrid fund that holds shares is sold. Where that share is not
     // known nothing is said of it. Beside money taken out the share may rise while the equity itself does not: then it is only a share
-    const looked = net && { now: net.now.pct, then: net.then.pct }, grows = net !== null && net.then.cr > net.now.cr + 1e-7;
+    // D437: the hybrid funds are named only where one is held, now or after the plan; without one the share is the asset class
+    const hybrids = net !== null && (net.now.hybrid || net.then.hybrid);
+    const looked = net && (hybrids ? { now: net.now.pct, then: net.then.pct } : { now: e0, then: e1 }), grows = net !== null && net.then.cr > net.now.cr + 1e-7;
     const more = looked !== null && up(looked.now, looked.then), byClass = up(e0, e1);
     const counted = net && (net.now.hedged || net.then.hedged) ? 'with the shares inside hybrid funds counted, net of hedges' : 'with the shares inside hybrid funds counted';
     const one = looked !== null && two(looked.now) === two(e0) && two(looked.then) === two(e1);

@@ -174,7 +174,8 @@ const lineAfter = (a: AfterPlan, c: Ctx, name: string): number => {
 /** Whether what every holding of value holds in shares is known (CR-0058, D436): it has an asset class, and a hybrid fund, by its class or
  * its category, has a portfolio on file. */
 export const sharesKnown = (hs: readonly Holding[], records: ReadonlyArray<HoldingLookthrough>): boolean => hs.every((h) => {
-  if (h.inclusion.status !== 'included' || h.cmv.kind !== 'value' || h.cmv.v <= 0) return true;
+  if (h.inclusion.status !== 'included' || h.cmv.kind !== 'value' || h.cmv.v === 0) return true;
+  if (h.cmv.v < 0) return false; // D437
   const r = records.find((x) => x.holdingId === h.id), hybrid = h.assetClass === 'Hybrid' || /arbitrage|hybrid|balanced advantage|dynamic asset|multi[- ]asset|equity savings/i.test(h.categoryLabel ?? '');
   return h.assetClass !== null && (!hybrid || !!r?.equity || !!r?.debt);
 });
