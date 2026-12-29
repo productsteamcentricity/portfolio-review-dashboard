@@ -36,6 +36,7 @@ import type { Review, ReviewGate } from '../model/review.ts';
 import type { ReviewLookthrough, ScopeLookthrough } from '../model/lookthrough.ts';
 import type { DayNumber, Value } from '../model/value.ts';
 import type { TaxVM } from './tax-vm.ts'; // W-176
+import type { PlanTaxVM } from './plan-tax-vm.ts'; // CR-0063
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import type { OverviewVM } from './overview-vm.ts';
 import type { ReturnsVM } from './returns-vm.ts';
@@ -205,6 +206,8 @@ export type DeckScenario = {
   plan: ScenarioPlan; fingerprint: string; after: AfterPlan | null; failing: readonly { check: string; reason: string }[];
   /** W-178: the AI Analyst's draft (C-40 and the AI Analyst sheet); absent or null when there is none. */
   aiAnalyst?: AiaResult | null;
+  /** CR-0063: the tax of the plan's sales (store.ts scenarioOfFile), or why there is none; left out: nothing is said of it. */
+  planTax?: PlanTaxVM;
 };
 
 /** A35: the observations of the deck's scope, run exactly as section 3 runs them, or why there are none. */
@@ -387,6 +390,9 @@ export function deckPerformanceVM(performance: PerformanceResult | null): { vm: 
 /** W-177: the With Rebalancing slides this piece draws, in deck order (the live deck's: rebal, rebalhold, postan, rbovlp,
  * rbimpact, proposedperf). */
 export const RB_SLIDES: readonly string[] = ['C-27', 'C-28', 'C-15:post', 'C-16:post', 'C-17:post', 'C-29', 'C-23'];
+/** CR-0063: Cost and Tax Impact, the tax of the plan's sales (views/plan-tax-vm.ts). */
+export const RB_TAX: readonly string[] = ['C-39'];
+export const R_RB_TAX_NONE = 'The tax of the plan is not worked out for this deck';
 /** W-177: the reasons of the With Rebalancing slides. Defaults awaiting the owner (their wording; the family-only rule). */
 export const R_RB_SCOPE = 'The rebalancing plan is the family\'s: its slides are in a deck of the family scope only';
 export const R_RB_INVALID = 'The plan is not in this deck until the With Rebalancing checks are met';
@@ -409,7 +415,7 @@ export const R_C54_PLAN = 'The analytics before and after the plan are in the Re
 function rebalancingAbsent(inp: DeckInputs, scope: DeckScope): Map<string, string> {
   const out = new Map<string, string>();
   const sc = inp.scenario;
-  const all = (r: string): Map<string, string> => { for (const id of [...RB_SLIDES, ...RB_ANALYTICS]) out.set(id, r); return out; };
+  const all = (r: string): Map<string, string> => { for (const id of [...RB_SLIDES, ...RB_ANALYTICS, ...RB_TAX]) out.set(id, r); return out; };
   if (scope.kind !== 'family') return all(R_RB_SCOPE);
   if (!sc) return all(R_RB_NONE);
   if (!sc.after) return all(`${R_RB_INVALID}: ${(sc?.failing ?? []).map((f) => `${f.check} (${f.reason.replace(/^not met: /, '')})`).join('; ')}`);
@@ -424,6 +430,7 @@ function rebalancingAbsent(inp: DeckInputs, scope: DeckScope): Map<string, strin
   if (!v.overlap) out.set('C-17:post', v.post.why ?? (overlapPostWhy(sc.after) === OVERLAP_POST_FEW ? OVERLAP_POST_FEW.slice(0, -1) : R_RB_C17));
   if (!v.impact.equity && !v.impact.debt) out.set('C-29', v.post.why ?? R_RB_C29);
   if (!v.proposed.vm || v.proposed.vm.buckets.length === 0) out.set('C-23', v.proposed.empty ?? R_RB_C23);
+  if (sc.planTax?.kind !== 'tax') out.set('C-39', sc.planTax ? sc.planTax.reason : R_RB_TAX_NONE); // CR-0063
   return out;
 }
 
@@ -516,7 +523,7 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   // W-177: the With Rebalancing slides (the plan applied), or why each is not in the deck
   const rb = inp.mode === 'RB' ? rebalancingAbsent(inp, scope) : new Map<string, string>();
   for (const [id, reason] of rb) absent.set(id, reason);
-  if (inp.mode === 'RB') for (const id of [...RB_SLIDES, ...RB_ANALYTICS]) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
+  if (inp.mode === 'RB') for (const id of [...RB_SLIDES, ...RB_ANALYTICS, ...RB_TAX]) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
   // CR-0052: the portfolio's weighted analytics, once: here, or before and after the plan in the Rebalancing section
   if (scope.kind !== 'family') absent.set('C-54', R_C54_SCOPE);
   else if (!inp.review.holdings.some((h) => h.inclusion.status === 'included' && h.cmv.kind === 'value' && h.cmv.v > 0)) absent.set('C-54', R_C54_NONE);

@@ -175,11 +175,12 @@ export function c27Rows(vm: ProposalVM, sold?: ReadonlySet<HoldingId>, reasons?:
 export const soldWhole = (outcome: Pick<AppliedOutcome, 'changes'>): Set<HoldingId> => new Set(outcome.changes.filter((c) => c.before > 0 && c.after === 0).map((c) => c.holdingId));
 
 export const C27_EXIT_NOTE = 'Shaded: the whole holding is sold.';
+/** Without a word on the plan's tax from the caller (CR-0063: views/plan-tax-vm.ts gives the sentence, with the figure or with what is missing). */
 export const C27_TAX_NOTE = 'Tax and exit load: not assessed.';
 export const C27_RATIONALE_NOTE = 'The full rationale of each row is in the workbook.';
-export function c27Lead(vm: ProposalVM, asOnText: string | null, sold?: ReadonlySet<HoldingId>): string[] {
+export function c27Lead(vm: ProposalVM, asOnText: string | null, sold?: ReadonlySet<HoldingId>, taxNote: string = C27_TAX_NOTE): string[] {
   return [
-    ...(asOnText ? [`Holdings as on ${asOnText}.`] : []), ...(c27Rows(vm, sold).some((r) => r.exit) ? [C27_EXIT_NOTE] : []), C27_TAX_NOTE,
+    ...(asOnText ? [`Holdings as on ${asOnText}.`] : []), ...(c27Rows(vm, sold).some((r) => r.exit) ? [C27_EXIT_NOTE] : []), taxNote,
     ...(vm.line ? [vm.line] : []), WS.adviser, ...(vm.rows.some((r) => r.rationale !== '') ? [C27_RATIONALE_NOTE] : []), `${WS.w3}; ${WS.w8}`,
   ];
 }
@@ -196,7 +197,7 @@ function fundHeights(table: FitTable<ActionRow>, r: ActionRow, h: number, measur
 }
 
 export type C27Result = { pages: number; figures: WideFigure[]; footnote: string; charts: [] };
-export function renderC27(pptx: PptxPresentation, vm: ProposalVM, opts: { asOnText: string | null; logo: Logo | null; measure: Measure; previewMarker: string | null; sold?: ReadonlySet<HoldingId>; reasons?: Reasons }): C27Result {
+export function renderC27(pptx: PptxPresentation, vm: ProposalVM, opts: { asOnText: string | null; logo: Logo | null; measure: Measure; previewMarker: string | null; sold?: ReadonlySet<HoldingId>; reasons?: Reasons; /** CR-0063: the sentence on the plan's tax. */ taxNote?: string }): C27Result {
   const { measure } = opts;
   const L = C27_LAYOUT;
   const header = c27Heads(vm).map(xmlSafe);
@@ -207,7 +208,7 @@ export function renderC27(pptx: PptxPresentation, vm: ProposalVM, opts: { asOnTe
     joined: true, box: CONTENT_AREA, header, rows: all, wrap: [1, FUNDS, REASON, 0], shares: [1.2, 3.2, 1.1, 1.7, 3.2, 1.3], least: { 1: L.holding, [REASON]: L.reason }, rowMax: L.rowMax, bodyFills: L.under, dense: true, measure,
     cells: (r) => ({ texts: texts(r), bold: r.total }), kinds: { isTotal: (r) => r.total, isGroupHeader: () => false, totalOnce: true },
   });
-  const footnote = clientFootnote(proseCopy(c27Lead(vm, opts.asOnText, opts.sold)), measure).text;
+  const footnote = clientFootnote(proseCopy(c27Lead(vm, opts.asOnText, opts.sold, opts.taxNote)), measure).text;
   const figures: WideFigure[] = [];
   table.pages.forEach((page, p) => {
     const slide = chromeSlide(pptx, { title: C27_TITLE, page: p + 1, pages: table.pages.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote });
@@ -229,10 +230,10 @@ export function renderC27(pptx: PptxPresentation, vm: ProposalVM, opts: { asOnTe
   return { pages: table.pages.length, figures, footnote, charts: [] };
 }
 
-export function c27Renderer(vm: ProposalVM, asOnText: string | null, measure: Measure, sold?: ReadonlySet<HoldingId>, reasons?: Reasons): ContentRenderer {
+export function c27Renderer(vm: ProposalVM, asOnText: string | null, measure: Measure, sold?: ReadonlySet<HoldingId>, reasons?: Reasons, taxNote?: string): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C27_ID) throw new Error(`the C-27 renderer cannot draw ${slide.id}`);
-    const r = renderC27(pptx, vm, { asOnText, logo: ctx.logo, measure, previewMarker: ctx.previewMarker, ...(sold ? { sold } : {}), ...(reasons ? { reasons } : {}) });
+    const r = renderC27(pptx, vm, { asOnText, logo: ctx.logo, measure, previewMarker: ctx.previewMarker, ...(sold ? { sold } : {}), ...(reasons ? { reasons } : {}), ...(taxNote ? { taxNote } : {}) });
     return { pages: r.pages, charts: r.charts };
   };
 }

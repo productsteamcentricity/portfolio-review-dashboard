@@ -21,7 +21,7 @@ export const CLIENT_PLAN: readonly ClientSection[] = [
     'C-21', 'C-51', 'C-15:current', 'C-50', 'C-16:current', 'C-48', 'C-17:current', 'C-54', 'C-49', 'C-42', 'C-43',
   ] },
   { id: 'rebalancing', title: 'Rebalancing Opportunities', slides: [
-    'C-54:pre', 'C-27', 'C-54:post', 'C-55', 'C-15:post', 'C-16:post', 'C-17:post', 'C-20:proposed', 'C-30', 'C-31', 'C-32', 'C-33', 'C-39', 'C-28', 'C-29', 'C-40', 'C-26',
+    'C-54:pre', 'C-27', 'C-39', 'C-54:post', 'C-55', 'C-15:post', 'C-16:post', 'C-17:post', 'C-20:proposed', 'C-30', 'C-31', 'C-32', 'C-33', 'C-28', 'C-29', 'C-40', 'C-26', // CR-0063: C-39 straight after Portfolio Actions
   ] },
   { id: 'taxation', title: 'Taxation', slides: ['C-34', 'C-35', 'C-36', 'C-37', 'C-38'] },
   { id: 'annexure', title: 'Annexure', slides: ['C-22', 'C-23', 'C-25', 'C-47', 'C-41', 'C-24:tree', 'C-53'] },
@@ -30,7 +30,7 @@ export const CLIENT_PLAN: readonly ClientSection[] = [
 
 /** Slides his order does not name: analyst toggles, off by default (D285). A tick in the picker puts one in the deck. */
 export const TOGGLES: readonly string[] = [
-  'C-09', 'C-12', 'C-20:current', 'C-42', 'C-43', 'C-20:proposed', 'C-30', 'C-31', 'C-32', 'C-33', 'C-39', 'C-28', 'C-29', 'C-40', 'C-26',
+  'C-09', 'C-12', 'C-20:current', 'C-42', 'C-43', 'C-20:proposed', 'C-30', 'C-31', 'C-32', 'C-33', 'C-28', 'C-29', 'C-40', 'C-26', // CR-0063: C-39 is in a deck that has its figures
   'C-34', 'C-35', 'C-36', 'C-37', 'C-38', 'C-25', 'C-41', 'C-24:tree',
   'C-47', 'C-48', 'C-49', // CR-0047: until they are drawn again as the client slides are
 ];
@@ -38,6 +38,10 @@ export const TOGGLES: readonly string[] = [
 /** Slides of the catalogue that no deck holds and the picker does not offer. C-46, Fund Quality and Risk (CR-0052): Portfolio Analytics
  * (C-54) says it, with the ratios of every category. */
 export const IN_NO_DECK: readonly string[] = ['C-02', 'C-46'];
+
+/** CR-0063: slides of the catalogue that the new dashboard's deck draws though manifest.ts RENDERED_COMPONENTS, which the current
+ * dashboard's bundle carries too, does not list them; each with the title the picker shows (the catalogue keeps its own). */
+export const DRAWN_HERE: Readonly<Record<string, string>> = { 'C-39': 'Cost and tax impact' };
 
 /** Slides of a section of both modes that only a With Rebalancing deck may hold. */
 export const WITH_REBALANCING_ONLY: readonly string[] = ['C-23'];

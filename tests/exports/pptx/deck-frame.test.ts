@@ -51,17 +51,17 @@ const RO: Array<[string, string, boolean, string | null]> = [
 /** In Rebalancing mode the section "rebalancing" sits between holdings and taxation, with C-27 and C-30 stated present; the
  * proposed funds' performance (C-23) follows C-22 in the annexure, in this mode only. */
 const RB_SECTION: Array<[string, string, boolean, string | null]> = [
-  ['C-03:rebalancing', 'rebalancing', true, null], ['C-54:pre', 'rebalancing', false, NS], ['C-27', 'rebalancing', true, null], ['C-54:post', 'rebalancing', false, NS], ['C-55', 'rebalancing', false, NS],
+  ['C-03:rebalancing', 'rebalancing', true, null], ['C-54:pre', 'rebalancing', false, NS], ['C-27', 'rebalancing', true, null], ['C-39', 'rebalancing', false, NS], ['C-54:post', 'rebalancing', false, NS], ['C-55', 'rebalancing', false, NS], // CR-0063: C-39 straight after Portfolio Actions
   ['C-15:post', 'rebalancing', false, NS], ['C-16:post', 'rebalancing', false, NS], ['C-17:post', 'rebalancing', false, NS],
   ['C-20:proposed', 'rebalancing', false, NS], ['C-30', 'rebalancing', true, null],
-  ['C-31', 'rebalancing', false, NS], ['C-32', 'rebalancing', false, NS], ['C-33', 'rebalancing', false, NS], ['C-39', 'rebalancing', false, NS],
+  ['C-31', 'rebalancing', false, NS], ['C-32', 'rebalancing', false, NS], ['C-33', 'rebalancing', false, NS],
   ['C-28', 'rebalancing', false, NS], ['C-29', 'rebalancing', false, NS], ['C-40', 'rebalancing', false, NS], ['C-26', 'rebalancing', false, NS],
 ];
 
 /** The analyst toggles, off by default (CR-0035, D285), by hand: every slide the owner's order does not name. */
 // The CIO pages C-46 to C-53 follow their own lines' ticks.
 const OFF = ['C-09', 'C-12', 'C-20:current', 'C-42', 'C-43',
-  'C-20:proposed', 'C-30', 'C-31', 'C-32', 'C-33', 'C-39', 'C-28', 'C-29', 'C-40', 'C-26',
+  'C-20:proposed', 'C-30', 'C-31', 'C-32', 'C-33', 'C-28', 'C-29', 'C-40', 'C-26', // CR-0063: C-39 is no toggle
   'C-34', 'C-35', 'C-36', 'C-37', 'C-38', 'C-25', 'C-41', 'C-24:tree',
   'C-47', 'C-48', 'C-49']; // CR-0047
 

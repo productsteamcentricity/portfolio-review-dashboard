@@ -4,6 +4,20 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Added (W-289, CR-0063, new dashboard's deck; in review: a calculation on the deck, merged only with the financial review's GO and the owner's yes)
+- **Cost and Tax Impact, one slide straight after Portfolio Actions,** in a With Rebalancing deck whose plan sells a holding with purchase lots on
+  file: for each investor and the family, in ₹ Lakh, the value redeemed, the long- and short-term gains, the losses set off, the exemption
+  applied, the gains at the slab rate (not in the tax), the tax before surcharge and cess, and the tax with them. Under the table: how the
+  estimate is made (oldest units first, the date of the values, the rates, the exemption taken as used, the slab rate) and what it leaves out
+  (holdings named with their sale value, exit load, gains already booked, marginal relief; every investor a resident individual).
+- **Surcharge** is the rate of the band the gains of the plan reach on their own, other income counted as nil, never above the 15% cap on
+  capital gains; cess 4%. The bands are in the tax rule file with their source.
+- **Portfolio Actions** prints the estimate in its footnote in place of "Tax and exit load: not assessed."; without the transactions file it
+  says that the file is not loaded; a plan that sells nothing says that no tax arises. **Rebalance and Why** no longer says that the tax is
+  not assessed in a deck that gives it. Exit load stays "not assessed".
+- Not done: a staged plan over two tax years, a harvest with a buy-back, gains already realised, the figure on the Review Snapshot, the
+  screen and the workbook. The current dashboard and its bundle are unchanged. Record: [CR-0063](docs/change-requests/CR-0063-deck-tax-impact.md).
+
 ### Fixed (W-282, CR-0056, both dashboards; in review)
 - **A fund on several rows of the base file has its XIRR and BMXIRR with no IRR file.** Computed from the rows themselves (purchase dates, invested
   and market values), never averaged, and only where every row's own XIRR is reproduced to 0.05 percentage points; else the rows are listed one
