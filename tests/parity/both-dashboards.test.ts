@@ -42,6 +42,17 @@ describe('W-184: the live page and the new dashboard on the same book', () => {
     assert.ok(same('₹6.41 Cr', '6.41') && same('', '0.00') && same('16-Jan-23', '16 Jan 2023') && same('Rs 13 Cr', '₹ 12.5 Cr') && same('46.52', '46.52%p'));
   });
 
+  test('a name with a number in it is compared by its words too, a figure by its number alone', () => {
+    const liquid = '360 ONE Liquid Fund-Reg(G)', flexi = '360 ONE Flexicap Fund-Reg(G)';
+    // the destination of a holding sold, on the slide, in one line of two and in the workbook
+    for (const [a, b] of [[liquid, flexi], [`${liquid}\n${flexi}`, `${liquid}\n360 ONE Dynamic Term Fund-Reg(G)`], ['360 ONE', '360'], ['Nifty 100 - TRI', 'Midcap 100 - TRI'], ['HDFC Nifty 50 ETF', 'SBI Nifty 50 ETF']] as const) assert.ok(!same(a, b) && !same(b, a) && !same(a, b, true), `${a} and ${b}`);
+    const moved: Omit<Difference, 'ledger'> = { book: 'family-a', mode: 'RB', kind: 'differs', file: 'deck', subject: 'rebalancing', key: 'aditya birla sl small cap fund(g)', field: 'proposed funds', live: liquid, new: flexi };
+    assert.equal(classify(moved, ledger()), null, 'another destination has no entry in the ledger');
+    for (const [a, b] of [[liquid, '360 One  Liquid Fund - Reg(G)'], ['TRUST MF 2', 'TRUSTMF 2'], ['\u20b90.18 Cr\nof \u20b90.72 Cr', '0.18\nof 0.72'], ['\u20b90.33 Cr / 60.00%', '0.33 / 60.00%'], ['-7.00 pp', '-7.00%'], ['2.41 yrs', '2.41'], ['\u20b90.18 Cr', '0.18p'], ['\u20b932.56 L', '32.56 Lakh'], ['2%\u201310%', '2% to 10%'], ['0', '-5.1e-12']] as const) assert.ok(same(a, b) && same(b, a), `${a} and ${b}`);
+    // a sentence: its figures only
+    assert.ok(same('At 9.51% the holding sits inside the 2\u201310% band, and nothing calls for a change of it.', 'At 9.51% the holding is inside the band of 2 to 10%, and nothing calls for a change of it.'));
+  });
+
   test('the plan table of six columns and the ratings chart: what else moves there is a new difference', () => {
     const at = (field: string, live: string, next: string, over: Partial<Difference> = {}): string | null => classify({ book: 'family-a', mode: 'RB', kind: next === '' ? 'only-live' : 'differs', file: 'deck', subject: 'rebalancing', key: 'one fund', field, live, new: next, ...over }, ledger());
     assert.deepEqual([at('share', '25.00%', ''), at('actionables', 'Exit', 'Move to debt'), at('rationale', 'Holds 8.27%', '')], ['BD-45', 'BD-46', 'BD-47']);

@@ -32,7 +32,14 @@ function numbers(s: string): N[] {
 /** A cell with nothing in it, or a zero: a matrix prints a blank where the other prints 0.00. */
 const nothing = (s: string): boolean => /^(|0|0\.0+|0\.00%)$/.test(s.trim());
 
-/** Two printed texts give the same figure: the same date, the same numbers at the coarser of the two precisions, or the same words. */
+/** The words of a printed text beside its numbers ("360 ONE Liquid": "oneliquid"), without what only writes a figure: its unit, the mark of
+ * a partial figure, and "to" or "of" between two figures. Spaces do not count, as for a text without a number. */
+export const wordsOf = (s: string): string => canon(s.replace(/\bRs(?=[ .\d])/g, ' ')).replace(/(\d%?) ?(?:crore|cr|lakhs?|l|pp|bps|yrs|p|s|e)(?![a-z])/g, '$1').replace(/(\d%?)\.? (?:to|of) (?=\d)/g, '$1 ').replace(/[^a-z]+/g, '');
+/** A line of more than twelve words that ends in a full stop: its figures are compared, its wording is each page's own. */
+const sentence = (s: string): boolean => s.split('\n').some((l) => /\.$/.test(l.trim()) && l.trim().split(/\s+/).length > 12);
+
+/** Two printed texts give the same figure or the same name: the same date, the same numbers at the coarser of the two precisions and, in a
+ * name with a number in it ("360 ONE Liquid"), the same words, or without a number the same words. */
 export function same(a: string, b: string, raw = false): boolean {
   if (a === b || (nothing(a) && nothing(b))) return true;
   const da = dateOf(a); const db = dateOf(b);
@@ -40,6 +47,7 @@ export function same(a: string, b: string, raw = false): boolean {
   const [x, y] = [numbers(a), numbers(b)];
   if (!x.length && !y.length) return canon(a).replace(/ /g, '') === canon(b).replace(/ /g, '');
   if (x.length !== y.length) return canon(a).replace(/ /g, '') === canon(b).replace(/ /g, '');
+  if (!sentence(a) && !sentence(b) && wordsOf(a) !== wordsOf(b)) return false;
   return x.every((n, i) => { const m = y[i]!; const dp = raw ? Math.max(n.dp, m.dp) : Math.min(n.dp, m.dp); return Math.abs(n.v - m.v) <= 0.5 * 10 ** -dp + 1e-9; });
 }
 
