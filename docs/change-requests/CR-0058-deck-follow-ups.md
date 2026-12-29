@@ -141,6 +141,8 @@ periods, and one fund may be ahead on one and behind on the other.
 | Heading | "(By Weighted Contribution)" | "(By Weighted Contribution Since Purchase)" |
 | Heading | "(By Return Against Benchmark)" | "(By Return Since Purchase Against Benchmark)"; with lines ranked by a 3Y or 1Y return, "(By Return Against Benchmark, Since Purchase Unless Marked)" |
 | No laggard | "No line is behind its benchmark." or "No ranked line is behind its benchmark." | "No line compared with its benchmark since purchase (XIRR) is behind it." |
+
+The marks (c) and (a) of CR-0056 are returns since purchase as well, computed from the file's own rows: they are not the marks (3Y) and (1Y), and the headings stay as above with them.
 | No contributor | "No line contributes positively, so no line is called a contributor." | "No line has contributed positively since purchase (XIRR), so no line is called a contributor." |
 
 The screen and the workbook keep their words.
@@ -243,4 +245,6 @@ Re-taken in Asia/Kolkata and UTC, the same moves in both. Decks and workbooks mo
   there is nothing to hold the Snapshot's words against. As before this change.
 - The Observations' equity decline of 10% is worked on the asset class, before the shares inside hybrid funds. As before this change.
 - One company's row and the two houses' say "of the portfolio" or the two pairs of shares also where money is taken out and the plan adds nothing to them.
+- A fund bought from a list with no asset class is counted neither among the mutual funds nor in the shares of the fund houses after the plan, on the Review Snapshot and in the
+  Rebalancing section. As before this change.
 - PowerPoint itself was not opened: the slides were looked at as LibreOffice draws them.
