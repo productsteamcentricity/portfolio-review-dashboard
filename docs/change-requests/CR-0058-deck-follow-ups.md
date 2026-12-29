@@ -216,7 +216,7 @@ The Moderator's to confirm, listed for the owner to overturn.
 ## Digests
 
 Re-taken in Asia/Kolkata and UTC, the same moves in both. Decks and workbooks moved; no view-model did. The counts are against main; the foot of the Portfolio Observations
-(D435) moved some of the same values a second time and none that had not moved before.
+(D435) moved some of the same values a second time and none that had not moved before; D436 moved none, for no book of the digests has a plan that buys a fund.
 
 | File | Values moved |
 | --- | --- |
@@ -226,7 +226,8 @@ Re-taken in Asia/Kolkata and UTC, the same moves in both. Decks and workbooks mo
 | `cio-batch4-step2-pins.json` | 33 (22 decks, 11 workbooks), and the 5 workbooks that differ in UTC |
 
 - **Decks**, compared slide by slide on 22 of them: the Review Snapshot (a mix outside its range at the foot and no longer a card; the next card takes its place), Contributors and
-  Laggards (its basis), the Portfolio Observations (one advice on a gap to the range; at the foot, a hybrid fund with no split), and Observations (the boxes of the glance are taller; the
+  Laggards (its basis), the Portfolio Observations (one advice on a gap to the range; at the foot of it and of the Review
+  Snapshot, a hybrid fund with no split, which "More equity than it seems" no longer counts among its funds), and Observations (the boxes of the glance are taller; the
   same words).
 - **Workbooks:** Equity Analytics (the row of the largest companies and the note), the same advice in Portfolio Observations, and the deck's own
   digest in the Audit Log. The Audit Log of a workbook lists every file made before it in the session, so a workbook also moves where only the deck of an earlier scope did.

@@ -736,7 +736,7 @@ const PINNED_W115A: Record<string, string> = {
   "F03-only-shares": "6264621f8a69a0b183840d554067d2f2aae99f7e7dccce678b08b2649abda44a",
   "F04-one-holding": "d5c4ce810465352365b5d8a0d0af5a84e14a6150157cfc0031994df7fa7db726",
   "F05-two-matched-overlap": "f8ebbc3745c57974a96fff57ac4357222bcee862b96fa7b0fac77867ae9ff8ba",
-  "F06-no-benchmark": "2c8f3fdf72af224ad25307684a7ca0de6a99823939808f6020dffea5638272da",
+  "F06-no-benchmark": "3deaec23a45af19258f041e62c432c74fa823824b09be988a15666cc36c3fcda",
   "F07-stale-monitors": "da5b6c704d9ed88415aa0361dfb7828be81b55f9aed700d9463905f64a8664b1",
   "F08-refused-monitor": "56b9d9d750070ae7a08d056a6445efe8cd2238411604639d7fa20052fae45722",
   "F09-no-monitors": "c40ff17c3eb8e8252391a9adac7d549beac016f8081f8f1a1df61488e2f45d0b",
@@ -753,7 +753,7 @@ const PINNED_W115A: Record<string, string> = {
   "F18-low-coverage-many-houses": "b4b20d24e4032aaa38d198ea7e54fa4180bd3ced3150a184e57be2ba97da8b1f",
   // CR-0040, review round 4: Treasury Bills are in the issuer table of this deck's DEBT ANALYTICS slide again (KI-577), every other slide equal
   "family-a-all-classes": "6e1c2afe20fcfff09efbaf1167732d30f956019f5675012f71762799abcfb4d4",
-  "family-a-fifty": "fc113fba058401f940b6f681db6cdcafe19f6dbc610312fac6d50dc11ff3f5ee",
+  "family-a-fifty": "d22f789d0df3352b1200e5a908c9bc697bf0f8fcf40b362a8716fe055124e862",
 };
 test('protection: healthy books (1 paisa either side, 1 rupee, three decimals, a Crore file at twelve decimals, N6, N7) and the w115a families do not move', async () => {
   const books: Record<string, [Uint8Array, Uint8Array]> = {

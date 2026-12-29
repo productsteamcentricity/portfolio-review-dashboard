@@ -168,7 +168,7 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0058 (W-284): every deck and workbook digest below is re-taken once from this head. Decks: the Review Snapshot (a mix outside its range at the foot, no card),
 // Contributors and Laggards (its basis), the Portfolio Observations (one advice on a gap) and Observations (taller boxes, the same words). Workbooks: Equity Analytics (the row of the largest
 // companies together and the note on what is left out), that advice, and the deck's digest in the Audit Log. No view-model of section 4 moved.
-const W115A_DECKS = '745a112b2d6db22e43b26d284a4cedf5e3f4167e1ca280ef08086cbad504d14d';
+const W115A_DECKS = '790aaa1ff87c1ef4df5d656bcd97f3cdfc3c94d0a20d59e314013a9b9b638b9c';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs

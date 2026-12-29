@@ -113,7 +113,7 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0058 (W-284): every deck and workbook digest below is re-taken once from this head. Decks: the Review Snapshot (a mix outside its range at the foot, no card),
 // Contributors and Laggards (its basis), the Portfolio Observations (one advice on a gap) and Observations (taller boxes, the same words). Workbooks: Equity Analytics (the row of the largest
 // companies together and the note on what is left out), that advice, and the deck's digest in the Audit Log. No view-model of section 4 moved.
-const BEFORE_DECKS = '325f5b87e04da9df19cda1184018670b4dc2669e40fd1371083c0bba96fe66ba';
+const BEFORE_DECKS = '5f6528ffd6c17630ac99065bd3714724662accec72a638d193a84eed7e0e9517';
 const BEFORE_TWO = [
   'pptx 5528a6fef71763014b3e425d6f9ed643cb22f0081f2346a8576c5301a030f2ff xlsx 9c102d787f9bf6e9cf35d5a0d6789e931ba0bf1d766403d20c93c9097ef56de9',
   'pptx 9d4f6b1d860fcb3d021fb0bcbfd88c74bd05dc2c81373bc0ae2b408a7eb58d64 xlsx af131b99497c0f4783ebf30b8bf8f275369b85569bf3103b533f915b43976688',
