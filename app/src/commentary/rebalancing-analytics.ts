@@ -144,8 +144,11 @@ const subject = (c: Compared, all: string): { text: string; one: boolean } => {
 const direction = (c: Compared, one: boolean): string | null => (c.up === 0 && c.down === 0 ? (one ? 'does not change' : 'do not change') : c.down === 0 ? `${one ? 'is' : 'are'} higher` : c.up === 0 ? `${one ? 'is' : 'are'} lower` : null);
 const capital = (t: string): string => t.replace(/^./, (c) => c.toUpperCase());
 
-/** "What changes after rebalancing": the breadth, the record of the funds, and what the change costs in risk. */
-export function changeParagraphs(now: AnalyticsSide, then: AnalyticsSide, unit: DisplayUnit): Paragraph[] {
+/** The share of equity with the shares inside hybrid funds counted, now and after the plan, percent (views/rebalancing-analytics-vm.ts
+ * equityLooked). `arbitrage`: an arbitrage fund is held, which that figure counts as debt. */
+export type EquityLooked = { now: number; then: number; arbitrage: boolean };
+/** "What changes after rebalancing": the breadth, the record of the funds, and what the change costs in risk. `looked`: null, not known. */
+export function changeParagraphs(now: AnalyticsSide, then: AnalyticsSide, unit: DisplayUnit, looked: EquityLooked | null): Paragraph[] {
   const { out, add } = writer(unit);
   const [n0, n1] = [now.a.total.funds, then.a.total.funds];
   add('breadth', (s) => {
@@ -167,17 +170,23 @@ export function changeParagraphs(now: AnalyticsSide, then: AnalyticsSide, unit: 
   });
   add('risk', (s) => {
     const c = compared(s, now, then, [['sd', 'standard deviation', pct], ['dc', 'downside capture', pct], ['beta', 'beta', two]]);
-    const eq = (x: AnalyticsSide): number => x.a.rows.find((r) => r.level === 'asset' && r.asset === 'Equity')?.pct ?? 0;
-    const [e0, e1] = [eq(now), eq(then)];
-    const more = Number(two(e1)) > Number(two(e0));
-    // a plan that raises equity raises the part of the value that moves with the equity market, whatever the averages do
-    const equity = more ? `Equity goes from ${s.pct(e0, 'share')} to ${s.pct(e1, 'share')} of the portfolio, so more of the value moves with the equity market.` : '';
+    const of = (x: AnalyticsSide, k: string): number => x.a.rows.find((r) => r.level === 'asset' && r.asset === k)?.pct ?? 0;
+    const [e0, e1] = [of(now, 'Equity'), of(then, 'Equity')], up = (a: number, b: number): boolean => Number(two(b)) > Number(two(a));
+    // CR-0058 (D424): more of the value moves with the equity market only where equity rises with the shares inside hybrid funds counted;
+    // by asset class it also rises when a hybrid fund that holds shares is sold. Where that share is not known nothing is said of it
+    const more = looked !== null && up(looked.now, looked.then), byClass = up(e0, e1);
+    const counted = looked?.arbitrage ? 'with the shares inside hybrid funds counted and arbitrage funds taken as debt' : 'with the shares inside hybrid funds counted';
+    const one = looked !== null && two(looked.now) === two(e0) && two(looked.then) === two(e1);
+    const equity = !more ? '' : one ? `Equity goes from ${s.pct(e0, 'share')} to ${s.pct(e1, 'share')} of the portfolio, so more of the value moves with the equity market.`
+      : `${capital(counted)}, equity goes from ${s.pct(looked.now, 'share counting hybrids')} to ${s.pct(looked.then, 'share counting hybrids')} of the portfolio, so more of the value moves with the equity market.`;
+    const class1 = looked === null || more || !byClass ? '' : `By asset class equity goes from ${s.pct(e0, 'share')} to ${s.pct(e1, 'share')}${up(of(then, 'Hybrid'), of(now, 'Hybrid')) ? `, as hybrid falls from ${s.pct(of(now, 'Hybrid'), 'share')} to ${s.pct(of(then, 'Hybrid'), 'share')}` : ''}; ${counted} it ${moved(s, looked.now, looked.then, 'share counting hybrids', pct)}.`;
     const missing = notCompared(s, c.uneven);
     const figures = [c.parts.length === 0 ? '' : `${capital(joinList(c.parts))}.`, missing].filter((x) => x !== '').join(' ');
     if (more) return { lead: 'The plan raises the share of equity.', text: [equity, figures].filter((x) => x !== '').join(' ') };
-    if (c.parts.length === 0) return missing === '' ? null : { lead: 'The risk measures before and after the plan cannot be compared.', text: missing };
+    const all = [figures, class1].filter((x) => x !== '').join(' ');
+    if (c.parts.length === 0) return missing !== '' ? { lead: 'The risk measures before and after the plan cannot be compared.', text: all } : class1 !== '' ? { lead: 'The plan does not raise the exposure to the equity market.', text: class1 } : null;
     const who = subject(c, 'The weighted averages of the equity funds\' risk measures'), way = direction(c, who.one);
-    return { lead: `${who.text} ${way ?? 'move both ways'}.`, text: figures };
+    return { lead: `${who.text} ${way ?? 'move both ways'}.`, text: all };
   });
   return out;
 }

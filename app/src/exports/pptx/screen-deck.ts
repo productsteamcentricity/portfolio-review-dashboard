@@ -102,7 +102,7 @@ import { lintText } from './text-lint.ts';
 import { C54_POST_ID, C54_PRE_ID, c54Renderer, type C54Input } from './components/C-54-weighted-analytics.ts'; // CR-0052
 import { c55Renderer } from './components/C-55-rebalance-why.ts';
 import { changeParagraphs, currentParagraphs } from '../../commentary/rebalancing-analytics.ts';
-import { rebalancingAnalytics } from '../../views/rebalancing-analytics-vm.ts';
+import { equityLooked, rebalancingAnalytics } from '../../views/rebalancing-analytics-vm.ts';
 import { weightedBeforeAfter, type AnalyticsSide } from '../../views/weighted-analytics.ts';
 import { c46Renderer, C46_PAGE_OF } from './components/C-46-cio-reading.ts'; // W-211
 import { cioStage2PageVM, s2DeckPage } from '../../views/cio-stage2-vm.ts';
@@ -361,7 +361,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       if (!side) throw new Error(`${slide.id}: there is no plan`);
       const of = (id: string, own: AnalyticsSide, post: boolean): C54Input => ({
         id, side: own, before: post ? x.before : null, unit: inp.review.displayUnit, asOnText, extra: [post ? outsideCash() : null, uploadSentence(cioUpload(), ['holding', 'holdings'])],
-        paragraphs: post ? changeParagraphs(x.before, own, inp.review.displayUnit) : currentParagraphs(own, inp.review.displayUnit),
+        paragraphs: post ? changeParagraphs(x.before, own, inp.review.displayUnit, equityLooked(inp, inp.scenario?.after ?? null)) : currentParagraphs(own, inp.review.displayUnit),
       });
       // the two slides of a plan have one arrangement: each is drawn knowing the other
       const pair = after ? of(C54_PRE_ID, x.before, false) : slide.id === C54_PRE_ID && x.after ? of(C54_POST_ID, x.after, true) : null;

@@ -5,14 +5,14 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DECK_BOOKS, familyBook } from '../fixtures/deck-books.ts';
+import { DECK_BOOKS, familyBook, largeBook } from '../fixtures/deck-books.ts';
 import { liveRanksPack, packPort } from '../helpers/ai-analyst.ts';
-import { consolidate, deckOfBook, keepOne, rebalancingDeck, type BookDeck } from '../helpers/deck-books-run.ts';
+import { consolidate, deckOfBook, keepOne, rebalancingDeck, topUp, type BookDeck } from '../helpers/deck-books-run.ts';
 import { checkSlide } from '../helpers/deck-checks.ts';
 import { analyticsFaults, analyticsTexts } from '../helpers/commentary-checks.ts';
 import { layoutFindings, pagesOf, totalFindings, type Deck } from './deck-acceptance-checks.ts';
 import { deckInputsOf } from '../../app/src/ui/store.ts';
-import { averagePair, rebalancingAnalytics } from '../../app/src/views/rebalancing-analytics-vm.ts';
+import { averagePair, equityLooked, rebalancingAnalytics } from '../../app/src/views/rebalancing-analytics-vm.ts';
 import { weightedBeforeAfter } from '../../app/src/views/weighted-analytics.ts';
 import { c54CategoryLines, c54FundLines, c54Tiles } from '../../app/src/exports/pptx/components/C-54-weighted-analytics.ts';
 import { c55Lines } from '../../app/src/exports/pptx/components/C-55-rebalance-why.ts';
@@ -196,6 +196,8 @@ describe('the sentences', () => {
       if (after) {
         const t = after.outcome.totals, sold = (t.released / t.portfolio) * 100;
         more.push(f2(sold), f2(100 - sold), '1');
+        const l = equityLooked(inp, after);
+        if (l) more.push(f2(l.now), f2(l.then));
         for (const o of [averagePair(inp.lookthrough!.scopes.find((s) => s.basis.key === 'family')!.overlap), averagePair(after.postScope!.overlap)]) if (o !== null) more.push(f2(o));
       }
       const texts = analyticsTexts(x.d);
@@ -208,6 +210,34 @@ describe('the sentences', () => {
       lines += texts.length;
     }
     assert.ok(lines > 25, String(lines));
+  });
+  // CR-0058 (D424): worked out again from the holdings: every equity holding whole, and of a hybrid fund the shares its portfolio lists
+  test('more of the value moves with the equity market only where equity rises with the shares inside hybrid funds counted', async () => {
+    const f2 = (v: number): string => `${v.toFixed(2)}%`;
+    const own = (x: D): [number, number] => {
+      const { inp, after } = vmOf(x);
+      return ([[inp.review.holdings, inp.lookthrough!.holdings], [after!.outcome.after, after!.postHoldings!]] as const).map(([hs, lt]) => {
+        const cr = (h: (typeof hs)[number]): number => (h.inclusion.status === 'included' && h.cmv.kind === 'value' ? h.cmv.v : 0);
+        const eq = (h: (typeof hs)[number]): number => (h.assetClass === 'Equity' ? 1 : h.assetClass === 'Hybrid' ? (lt.find((r) => r.holdingId === h.id)?.equity?.weightPct ?? 0) / 100 : 0);
+        return (hs.reduce((t, h) => t + cr(h) * eq(h), 0) / hs.reduce((t, h) => t + cr(h), 0)) * 100;
+      }) as [number, number];
+    };
+    const faults = (x: D, risk: string): string[] => {
+      // a hybrid fund with no portfolio on file: the share is not known, and nothing is concluded from it
+      const { inp } = vmOf(x), known = !inp.review.holdings.some((h) => h.assetClass === 'Hybrid' && !inp.lookthrough!.holdings.some((r) => r.holdingId === h.id && (r.equity || r.debt)));
+      const [a, b] = own(x), claim = /so more of the value moves with the equity market/.test(risk);
+      return [...(claim !== (known && Number(b.toFixed(2)) > Number(a.toFixed(2))) ? [`${x.name}: ${f2(a)} to ${f2(b)}: ${risk}`] : []), ...(claim && !(risk.includes(f2(a)) && risk.includes(f2(b))) ? [`${x.name}: not ${f2(a)} and ${f2(b)}: ${risk}`] : [])];
+    };
+    const riskOf = (x: D): string => analyticsTexts(x.d).filter((l) => l.at === 'C-54:post').map((l) => l.text).at(-1)!;
+    const plan = (await ALL()).find((y) => y.name === 'rebalancing')!;
+    // new money into a fund of shares: the share really rises
+    const more = await deckOfBook(largeBook(), { channel: 'release', rebalance: topUp(largeBook().book.find((r) => r.asset === 'Equity' && r.product === 'Mutual Funds')!.name, 20) });
+    const up: D = { name: 'new money into equity', d: more, plan: true };
+    for (const x of [...(await ALL()).filter((y) => y.plan), up]) assert.deepEqual(faults(x, riskOf(x)), []);
+    assert.match(riskOf(plan), /By asset class equity goes from \d\d\.\d\d% to \d\d\.\d\d%, as hybrid falls from \d\.\d\d% to 0\.00%; with the shares inside hybrid funds counted it stays at \d\d\.\d\d%\.$/);
+    assert.match(riskOf(up), /^The plan raises the share of equity\./);
+    // seeded: the sentence as it was
+    assert.equal(faults(plan, 'The plan raises the share of equity. Equity goes from 73.28% to 75.08% of the portfolio, so more of the value moves with the equity market.').length, 1);
   });
 });
 

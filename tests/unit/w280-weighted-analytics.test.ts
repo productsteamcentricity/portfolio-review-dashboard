@@ -149,16 +149,16 @@ describe('the sentences', () => {
     assert.deepEqual(currentParagraphs(side([], total(0, {}), []), 'crore'), []);
   });
   test('after the plan: the breadth, the record, and the trade-off said plainly', () => {
-    const p = changeParagraphs(NOW, THEN, 'crore');
+    const p = changeParagraphs(NOW, THEN, 'crore', null);
     assert.deepEqual(p.map((x) => x.lead), ['Fewer funds, nearly the same breadth.', 'The weighted figures are higher after the plan.', 'The weighted averages of the equity funds\' risk measures are higher.']);
     assert.match(p[0]!.text, /from 6 to 4, and the companies held through them go from 200 to 190\.$/);
     assert.match(p[1]!.text, /three-year return goes from 14\.20% to 15\.60%.*move with the mix as well as with the funds, and are not a forecast\.$/);
     assert.match(p[2]!.text, /standard deviation goes from 13\.40% to 13\.90%\.$/);
-    assert.equal(changeParagraphs(THEN, NOW, 'crore')[1]!.lead, 'The weighted figures are lower after the plan.');
+    assert.equal(changeParagraphs(THEN, NOW, 'crore', null)[1]!.lead, 'The weighted figures are lower after the plan.');
     // a figure that stays the same is not called lower
     const s = (sharpe: number): AnalyticsSide => side([], total(4, { r3y: 12 - sharpe, sharpe: 0.6 }), []);
-    assert.equal(changeParagraphs(s(0.1), s(0.2), 'crore').find((x) => /stays at/.test(x.text))!.lead, 'The weighted three-year return is lower after the plan.');
-    assert.equal(changeParagraphs(NOW, side(THEN.a.rows, total(4, { r3y: 15.6, sharpe: 0.7 }), []), 'crore')[1]!.lead, 'The weighted three-year return and Sharpe ratio move both ways.');
+    assert.equal(changeParagraphs(s(0.1), s(0.2), 'crore', null).find((x) => /stays at/.test(x.text))!.lead, 'The weighted three-year return is lower after the plan.');
+    assert.equal(changeParagraphs(NOW, side(THEN.a.rows, total(4, { r3y: 15.6, sharpe: 0.7 }), []), 'crore', null)[1]!.lead, 'The weighted three-year return and Sharpe ratio move both ways.');
   });
   test('rebalance and why: the kind of change, the duplication, the weak category, what stays', () => {
     const p = whyParagraphs({ now: NOW, then: THEN, totals: T(), averageOverlap: { now: 38.2, then: 31.4 }, unit: 'crore' });
@@ -189,18 +189,18 @@ describe('the financial review of the sentences', () => {
   test('1. the same funds in another mix are no better record', () => {
     // 60 and 40 of a fund at 13.5% and a fund at 6.5%, then 85 and 15: 10.70% and 12.45%, though neither fund changed
     const mix = (e: number): AnalyticsSide => side([asset('Equity', 1, e / 10, e), asset('Debt', 1, 10 - e / 10, 100 - e)], tot(2, { r3y: [(e * 13.5 + (100 - e) * 6.5) / 100, 1] }), []);
-    const p = text(changeParagraphs(mix(60), mix(85), 'crore'), 'record');
+    const p = text(changeParagraphs(mix(60), mix(85), 'crore', null), 'record');
     assert.match(p, /^The weighted figures are higher after the plan\. The weighted three-year return goes from 10\.70% to 12\.45%\..*moves with the mix/);
     assert.doesNotMatch(p, /better|weaker|improve/);
   });
   test('2. two sides that cover different parts of the value are not compared, and both coverages are printed', () => {
     // 50 at -1.6 and 50 at +0.8 give -0.40 over all of it; the first swapped for a fund without ratios gives +0.80 over half
     const [a, b] = [side([], tot(2, { alpha: [-0.4, 1] }), []), side([], tot(2, { alpha: [0.8, 0.5] }), [])];
-    const p = text(changeParagraphs(a, b, 'crore'), 'record');
+    const p = text(changeParagraphs(a, b, 'crore', null), 'record');
     assert.equal(p, 'The weighted figures before and after the plan cannot be compared. The weighted alpha is not compared: it covers 100.00% of the value now and 50.00% after the plan.');
     assert.equal(c54Tiles(b, a).find((t) => /alpha/.test(t.label))!.sub, 'over 50.00% (was -0.40% over 100.00%)');
     // a gap of ten is still compared, one above it is not
-    const near10 = (c: number): string => text(changeParagraphs(side([], tot(2, { alpha: [0.5, 1] }), []), side([], tot(2, { alpha: [0.8, c] }), []), 'crore'), 'record');
+    const near10 = (c: number): string => text(changeParagraphs(side([], tot(2, { alpha: [0.5, 1] }), []), side([], tot(2, { alpha: [0.8, c] }), []), 'crore', null), 'record');
     assert.match(near10(0.9), /^The weighted figures are higher/); assert.match(near10(0.899), /not compared/);
   });
   test('3. a figure that rests on a part of its line is marked, and the sheet has the coverage of every line', () => {
@@ -212,11 +212,21 @@ describe('the financial review of the sentences', () => {
     const k = rebalancingAnalyticsHeads('crore').indexOf('Alpha %');
     assert.deepEqual(rows.filter((r) => r[0] === 'Coverage, % of value').map((r) => [r[1], r[2], r[k]]), [['Before', 'Equity: Mid Cap', 60], ['Before', 'Total portfolio', 30], ['After', 'Equity: Mid Cap', 60], ['After', 'Total portfolio', 30]]);
   });
-  test('4. lower averages are averages, and a plan that raises equity says so', () => {
-    const s = (e: number, sd: number): AnalyticsSide => side([asset('Equity', 2, e / 10, e), asset('Debt', 1, 10 - e / 10, 100 - e)], tot(3, { sd: [sd, 0.6] }), []);
-    assert.equal(text(changeParagraphs(s(60, 14.5), s(60, 13.75), 'crore'), 'risk'), 'The weighted averages of the equity funds\' risk measures are lower. The weighted standard deviation goes from 14.50% to 13.75%.');
-    assert.equal(text(changeParagraphs(s(60, 14.5), s(68, 13.75), 'crore'), 'risk'), 'The plan raises the share of equity. Equity goes from 60.00% to 68.00% of the portfolio, so more of the value moves with the equity market. The weighted standard deviation goes from 14.50% to 13.75%.');
-    assert.match(text(changeParagraphs(side([asset('Equity', 1, 6, 60)], tot(1, {}), []), side([asset('Equity', 1, 7, 70)], tot(1, {}), []), 'crore'), 'risk'), /^The plan raises the share of equity\./);
+  test('4. lower averages are averages, and more moves with the equity market only where equity rises with hybrids looked through', () => {
+    const s = (e: number, sd: number, h = 0): AnalyticsSide => side([asset('Equity', 2, e / 10, e), ...(h > 0 ? [asset('Hybrid', 1, h / 10, h)] : []), asset('Debt', 1, 10 - (e + h) / 10, 100 - e - h)], tot(3, { sd: [sd, 0.6] }), []);
+    const says = (a: AnalyticsSide, b: AnalyticsSide, l: { now: number; then: number; arbitrage: boolean } | null): string => text(changeParagraphs(a, b, 'crore', l), 'risk');
+    const at2 = (now: number, then: number, arbitrage = false) => ({ now, then, arbitrage });
+    const LOW = 'The weighted averages of the equity funds\' risk measures are lower. The weighted standard deviation goes from 14.50% to 13.75%.';
+    assert.equal(says(s(60, 14.5), s(60, 13.75), at2(60, 60)), LOW);
+    assert.equal(says(s(60, 14.5), s(68, 13.75), at2(60, 68)), 'The plan raises the share of equity. Equity goes from 60.00% to 68.00% of the portfolio, so more of the value moves with the equity market. The weighted standard deviation goes from 14.50% to 13.75%.');
+    // CR-0058 (D424): a hybrid fund that holds shares is sold: equity rises by asset class only
+    assert.equal(says(s(60, 14.5, 10), s(68, 13.75), at2(68, 68)), `${LOW} By asset class equity goes from 60.00% to 68.00%, as hybrid falls from 10.00% to 0.00%; with the shares inside hybrid funds counted it stays at 68.00%.`);
+    assert.match(says(s(60, 14.5, 10), s(61, 13.75), at2(67, 61)), /with the shares inside hybrid funds counted it goes from 67\.00% to 61\.00%\.$/);
+    assert.match(says(s(60, 14.5, 10), s(68, 13.75, 2), at2(65, 69)), /^The plan raises the share of equity\. With the shares inside hybrid funds counted, equity goes from 65\.00% to 69\.00% of the portfolio, so more of the value moves/);
+    assert.match(says(s(60, 14.5), s(68, 13.75), at2(58, 66, true)), /^The plan raises the share of equity\. With the shares inside hybrid funds counted and arbitrage funds taken as debt, equity goes from 58\.00% to 66\.00%/);
+    // not known: no conclusion
+    assert.equal(says(s(60, 14.5, 10), s(68, 13.75), null), LOW);
+    assert.equal(says(side([asset('Equity', 1, 6, 60)], tot(1, {}), []), side([asset('Equity', 1, 7, 70)], tot(1, {}), []), at2(75, 75)), 'The plan does not raise the exposure to the equity market. By asset class equity goes from 60.00% to 70.00%; with the shares inside hybrid funds counted it stays at 75.00%.');
   });
   test('5 and 10. the benchmarks and the rolling return are defined on the slide, and the two returns have two names', () => {
     const x: AnalyticsSide = side([], tot(2, { r3y: [11, 1], roll3y: [12, 1], beta: [0.9, 1] }), []); x.a.riskDate = '30 Nov 2026';
@@ -270,11 +280,11 @@ describe('the financial review of the sentences', () => {
   });
   test('2b. a figure that is left out of a comparison is named, with the reason', () => {
     const s = (r: number, c: number, sharpe: number): AnalyticsSide => side([], tot(2, { r3y: [r, 1], alpha: [0.5, c], sharpe: [sharpe, c], sd: [14, c] }), []);
-    const p = changeParagraphs(s(10.5, 0.7, 0.6), s(11.25, 0.5, 0.7), 'crore');
+    const p = changeParagraphs(s(10.5, 0.7, 0.6), s(11.25, 0.5, 0.7), 'crore', null);
     assert.equal(text(p, 'record'), 'The weighted three-year return is higher after the plan. The weighted three-year return goes from 10.50% to 11.25%. The weighted Sharpe ratio and alpha are not compared: they cover 70.00% of the value now and 50.00% after the plan. This average of past records moves with the mix as well as with the funds, and is not a forecast.');
     assert.equal(text(p, 'risk'), 'The risk measures before and after the plan cannot be compared. The weighted standard deviation is not compared: it covers 70.00% of the value now and 50.00% after the plan.');
     const lost = side([], tot(2, { r3y: [10.5, 1] }), []);
-    assert.match(text(changeParagraphs(s(10.5, 0.7, 0.6), lost, 'crore'), 'record'), /^The weighted three-year return does not change\..*they cover 70\.00% of the value now and 0\.00% after the plan\./);
+    assert.match(text(changeParagraphs(s(10.5, 0.7, 0.6), lost, 'crore', null), 'record'), /^The weighted three-year return does not change\..*they cover 70\.00% of the value now and 0\.00% after the plan\./);
   });
   test('8. a weak category is reduced or left, never "addressed"; its figure is quoted only when it is known and better', () => {
     const s = (pct: number, m2: WeightedFigures): AnalyticsSide => side([asset('Equity', 2, 8, 80), { ...cat('Focused', 2, pct / 10, pct), m: m2 }], total(3, {}), [fund('Focus One', 'Focused', pct, { alpha: -1.5 })]);
