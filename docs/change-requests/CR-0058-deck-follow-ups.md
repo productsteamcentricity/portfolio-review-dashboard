@@ -54,6 +54,67 @@ the limit allows."
 Portfolio Insights, by its "at a glance": both close on the same houses with the same function. Where the Observations of the deck have the
 sentence, the glance ends after "... are each above the 20% cap for one house."; without the Observations it still says what the plan does.
 
+## What the acceptance pass found (D424, the Moderator's, 29 Dec 2026)
+
+**1. The equity of a plan, on Portfolio Analytics (Proposed).** The conclusion "so more of the value moves with the equity market" rested on the asset
+class alone, and a hybrid fund that is sold already holds shares. It now rests on the share of equity with the shares inside hybrid funds counted, now
+and after the plan (`equityLooked`: the equity row of IPS Profile Compliance, `ipsActuals`, on the holdings of each side), and is printed only where that
+share rises as printed.
+
+| Case | Before | Now |
+| --- | --- | --- |
+| Equity rises by asset class only | "The plan raises the share of equity. Equity goes from X% to Y% of the portfolio, so more of the value moves with the equity market." | the risk figures as they are without it, then "By asset class equity goes from X% to Y%, as hybrid falls from A% to B%; with the shares inside hybrid funds counted it stays at Z%." ("goes from Z% to W%" where it falls) |
+| It rises with the hybrids counted too | the same sentence | the same sentence; where the two shares differ, "With the shares inside hybrid funds counted, equity goes from Z% to W% of the portfolio, so more of the value moves with the equity market." |
+| A hybrid fund has no split on file, so the share is not known | the same sentence | no conclusion |
+
+**2. One company, on the Review Snapshot, With Rebalancing.** "Add no more to this company" stood beside a plan that buys a debt fund which lends to it.
+The row now reads the company in everything the plan leaves: the engine's own look-through (`exposures`, which the finding itself reads) of the
+holdings after the plan, its shares, the funds' shares of it and its debt.
+
+| The plan | Before | Now |
+| --- | --- | --- |
+| raises the company's share | NEXT STEP "Add no more to this company", and at the foot "Then add no more to N." | IN THE PLAN "Raises it to X% of the portfolio"; nothing at the foot |
+| lowers it | the same, or what it sells of the shares held directly | IN THE PLAN "Lowers it to X% of the portfolio" |
+| leaves the figure, and puts money into a line that holds the company, or into one whose holdings nobody lists | the same | NEXT STEP "Track the total held in this company" |
+| does none of these | NEXT STEP "Add no more to this company" | the same |
+
+One debt issuer above its limit has the same rule, "of the debt"; its steps are "Place the next bond elsewhere" and "Check the issuer again after the plan".
+
+**3. What the plan does, beside the point.** IN THE PLAN now also stands where the plan changes the figure of a row without answering it. Our view
+counts, and the foot closes, only the points the plan answers ("acts on three of the six points").
+
+| Row | Before | Now |
+| --- | --- | --- |
+| Fund houses above the cap | IN THE PLAN "Lowers the share of both houses" or "Brings it to X% of the fund money"; where one of them grows, NEXT STEP "Check the house shares after the plan" | IN THE PLAN "Both stay above the cap: A% to B% and C% to D%", "One stays above the cap: ...", "Both come inside the cap: ..."; one house "Stays above the cap: A% to B%" or "Comes inside the cap: ..."; three or more, "Two of the three stay above the cap"; a house that goes above it, "Another house goes above the cap: A% to B%" |
+| The same, where the plan leaves the shares as they are and another plan of the deck does otherwise than the step | "Check the house shares after the plan" | "Set a date to be inside the cap" |
+| One sector above its limit | only where it falls: "Brings it to X% of the equity" | also "Raises it to X% of the equity" |
+| A class outside its range | only where it moves towards the range | also where it moves away; equity by its share with the hybrid funds counted, and where that stays the step is "Shift within the portfolio in stages" in place of "Check the mix again after the plan" |
+
+**4. Contributors and Laggards names its basis.** The slide ranks by the return since purchase, the Snapshot and the Observations also speak of fixed
+periods, and one fund may be ahead on one and behind on the other.
+
+| Place | Before | Now |
+| --- | --- | --- |
+| Heading | "(By Weighted Contribution)" | "(By Weighted Contribution Since Purchase)" |
+| Heading | "(By Return Against Benchmark)" | "(By Return Since Purchase Against Benchmark)"; with lines ranked by a 3Y or 1Y return, "(By Return Against Benchmark, Since Purchase Unless Marked)" |
+| No laggard | "No line is behind its benchmark." or "No ranked line is behind its benchmark." | "No line compared with its benchmark since purchase (XIRR) is behind it." |
+| No contributor | "No line contributes positively, so no line is called a contributor." | "No line has contributed positively since purchase (XIRR), so no line is called a contributor." |
+
+The screen and the workbook keep their words.
+
+**5. The Review Only deck of a book that keeps a plan** left 39% of its second page of Observations blank, because a part of the page prefers to start a
+new one. A page 28% blank or more is now never the price of that (CR-0049 allows no text page 30%). That deck is the ninth of the acceptance.
+The same deck left 35% of its page "Portfolio at a glance" blank: where the widest gaps leave room, the boxes of that page now take it, up to 24 pt each.
+
+**6. A class outside its range is not "working".** With a risk profile the card of the mix said "Equity is above its range." under "What is working".
+Now there is no card of the mix where a class is outside its range; the next true card takes its place, and the row "Equity above its range" stays.
+
+**7. One advice on a gap to the range.** The Observations said "We recommend closing the gap with fresh inflows first and with changes that carry little
+tax, or agreeing that another profile is more suitable." where the Snapshot said new money alone would not close it. Both now follow the Snapshot's rule
+(new money up to 20% of the value): above it "We recommend shifting within the portfolio in stages, starting with the changes that carry little tax, or
+agreeing that another profile is more suitable."; up to it "We recommend closing the gap with new money first and with changes that carry little tax, or ...". The words are those of the
+Observations everywhere: the deck, the screen and the workbook.
+
 ## The checks
 
 - **A name with a number in it** (`tests/parity/both-dashboards.ts`). Two texts with a number in both were compared by the number alone, so "360 ONE
@@ -64,6 +125,12 @@ sentence, the glance ends after "... are each above the 20% cap for one house.";
   it (our view, a card, a row), on every book that prints both, and failing on another word.
 - **A return without a benchmark's return.** The check of the Snapshot's return took any figure printed on three other slides. It is now held to the
   portfolio's own return in the transactions; a return that no transactions give is a fault.
+- **The equity conclusion of a plan** is worked out again from the holdings and their look-through, on every book with a plan and on one where equity
+  really rises; the old sentence put back is a fault.
+- **IN THE PLAN** (`tagFaults`): the houses, the sector, the company and the issuer after the plan are worked out again from the holdings the plan leaves
+  (`companyIn`), and "add no more" beside a plan that adds is a fault. The Snapshot checks also read a consolidation of the large book.
+- **What is working** (`workingFaults`): no card speaks of a breach, nor of a mix with a class outside its range; three books with a profile.
+- **No basis named** (`standingFaults`) reads Contributors and Laggards too.
 
 ### What comparing the words uncovered
 
@@ -87,11 +154,15 @@ The Moderator's to confirm, listed for the owner to overturn.
 
 | No. | Decision |
 | --- | --- |
+| D424 | the seven points of the acceptance pass are part of this change |
 | D425 | the fund houses before and after the plan are in Rebalancing Analytics, not in Fund Houses |
 | D426 | inside the band the return is a card under "What is working" and no row: it is no fault to act on |
 | D427 | "through this exposure", not "through this holding": the row not above its limit prints for two lines of one company |
 | D428 | the sentence on the plan stays on the Portfolio Observations |
 | D429 | in the parity check a sentence is compared by its figures only |
+| D430 | IN THE PLAN also where the plan only changes a point; our view counts the points it answers |
+| D431 | no card of the mix where a class is outside its range |
+| D432 | the headings of Contributors and Laggards name the basis on the slide only |
 
 ## Digests
 
@@ -101,6 +172,8 @@ view-model moved. The new table of Rebalancing Analytics is in none of them, for
 
 ## Not checked
 
+- The advice of the Portfolio Observations on one company and on one issuer against what a plan's funds hold: it is held to the shares and bonds held
+  directly only, as before.
 - The words of a sentence of the two dashboards against each other (D429).
 - The Snapshot compares the two returns also where the benchmark's covers part of the flows; the Observations then say nothing of it, and so
   there is nothing to hold the Snapshot's words against. As before this change.
