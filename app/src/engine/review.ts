@@ -18,8 +18,9 @@ import { computeEntityMatrix } from './aggregate/entities.ts';
 import { liquidityLabel } from './classify/liquidity.ts';
 import { reconcile } from './validate/reconcile.ts';
 import { applyAcknowledgements, gateOf, reviewResults } from './validate/gate.ts';
+import { applyHoldingReturns } from './returns/holding-returns.ts';
 import { sha256Hex } from '../services/sha256.ts';
-import { auditBuild, auditEdit, auditValidationDecision, renumberAudit } from '../services/audit-log.ts';
+import { auditBuild, auditEdit, auditRowsDate, auditValidationDecision, renumberAudit } from '../services/audit-log.ts';
 
 /** The family label the store starts with (views/labels.ts DEFAULT_FAMILY_LABEL): not an edit by the analyst. */
 export const UNSET_FAMILY_LABEL = 'Family';
@@ -60,6 +61,17 @@ export function reviewFingerprint(req: ReviewRequest): string {
 }
 
 const validDay = (d: DayNumber | null): d is DayNumber => d !== null && Number.isInteger(d);
+
+/** CR-0056: the file's own valuation date for the figures computed from its rows, stated or implied. */
+function rowsOnFields(base: Review['base'], asOn: number | null): Pick<Review, 'rowsOn' | 'rowsOnImplied' | 'rowsShort'> {
+  const stated = base.latestValuationDate?.day;
+  const implied = base.impliedValuationDate;
+  if (stated === undefined && implied === 'several') return { rowsOnImplied: 'several' };
+  const day = stated ?? (implied === 'several' ? undefined : implied);
+  return day === undefined ? {} : {
+    rowsOn: day, ...(stated === undefined && day !== asOn ? { rowsOnImplied: true as const } : {}), ...(base.shortReturns ? { rowsShort: base.shortReturns } : {}),
+  };
+}
 
 export function computeReview(req: ReviewRequest, deps: { now: () => string; build: BuildStamp }): Review {
   const { source, base } = req.loaded;
@@ -115,7 +127,7 @@ export function computeReview(req: ReviewRequest, deps: { now: () => string; bui
   if (labels.size > 0) audit.push(auditEdit(deps.now, 'client-labels', labels.size));
   for (const r of issues) if (r.status === 'acknowledged') audit.push(auditValidationDecision(deps.now, r, 'acknowledged'));
 
-  return {
+  const review: Review = {
     schemaVersion: MODEL_SCHEMA_VERSION,
     fingerprint: reviewFingerprint(req),
     asOn: asOnDay !== null
@@ -127,6 +139,7 @@ export function computeReview(req: ReviewRequest, deps: { now: () => string; bui
     // A Review exists only for an accepted file, so its register records the Review stage (architecture §13.1).
     sources: [{ ...source, stage: 'review' }],
     base,
+    ...rowsOnFields(base, asOnDay),
     holdings,
     holdingMetrics,
     clients: base.clients.map((c) => ({ ...c, displayLabel: labels.get(c.id) ?? null })),
@@ -142,4 +155,11 @@ export function computeReview(req: ReviewRequest, deps: { now: () => string; bui
     gate,
     audit: renumberAudit(audit),
   };
+  // CR-0056: one XIRR for a holding of several rows; an IRR file's comes first when one is loaded
+  const out = applyHoldingReturns(review, null);
+  const split = out.holdings.filter((h) => h.folioLines);
+  const computed = split.filter((h) => h.fromRows).length;
+  const line = base.latestValuationDate ? null
+    : auditRowsDate(deps.now, { implied: base.impliedValuationDate ?? null, computed, listed: split.length - computed, sourceId: source.id });
+  return line === null ? out : { ...out, audit: renumberAudit([...out.audit, line]) };
 }

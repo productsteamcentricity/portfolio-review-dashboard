@@ -4,6 +4,15 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Fixed (W-282, CR-0056, both dashboards; in review)
+- **A fund on several rows of the base file has its XIRR and BMXIRR with no IRR file.** Computed from the rows themselves (purchase dates, invested
+  and market values), never averaged, and only where every row's own XIRR is reproduced to 0.05 percentage points; else the rows are listed one
+  by one with the file's figures. The date is the file's Valuation Date, else the one its rows imply, else the as-on date, and is
+  printed beside the figure. A holding wholly under one year follows the file's own rows of that age: its absolute return, marked (a), or its
+  annualised XIRR, marked (c). The family's Fund IRR line of a fund two clients hold: the same. An IRR file still comes first.
+- **Current dashboard: a percent-formatted XIRR cell (12.5% typed into Excel) is read as 12.5%,** not 0.125% (KI-005, in part).
+- Asset, product and Grand Total rows stay NA without an IRR file. Record: [CR-0056](docs/change-requests/CR-0056-base-file-irr.md).
+
 ### Changed (W-274, CR-0049, new dashboard: the deck's text pages; in review)
 - **No text page is left 30% blank or more** under its last line: the Review Snapshot, the earlier Observations, and the tables of short decks (overlap,
   fund overview, fund analysis, quants, performance, same job) are laid out over their page. The words and the figures are the same.

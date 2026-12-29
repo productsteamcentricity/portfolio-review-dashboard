@@ -10997,6 +10997,20 @@ var __CIO_INSIGHTS = (() => {
   var KEEP2 = /* @__PURE__ */ new Set(["[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", "xl/workbook.bin", "xl/_rels/workbook.xml.rels", "xl/_rels/workbook.bin.rels", "docProps/core.xml", "docProps/app.xml"]);
   var KEEP_LOWER = new Set([...KEEP2].map((n3) => n3.toLowerCase()));
 
+  // app/src/engine/returns/xirr.ts
+  var GAP_STATUS = {
+    "no-irr-file": STATUS.NOT_AVAILABLE,
+    "no-flows": STATUS.NOT_AVAILABLE,
+    "no-benchmark": STATUS.NOT_AVAILABLE,
+    "one-sign": STATUS.INSUFFICIENT_EVIDENCE,
+    "one-date": STATUS.INSUFFICIENT_EVIDENCE,
+    "no-solution": STATUS.INSUFFICIENT_EVIDENCE,
+    "not-reconciled": STATUS.INSUFFICIENT_EVIDENCE,
+    "under-coverage": STATUS.NOT_AVAILABLE,
+    "under-one-year": STATUS.INSUFFICIENT_EVIDENCE,
+    "invalid-benchmark": STATUS.INVALID_SOURCE
+  };
+
   // app/src/ingest/capital-gains.ts
   var col = (field, header, aliases, required, kind, exported = true) => ({ field, header, aliases, required, kind, exported });
   var CG_COLUMNS = [
@@ -15378,20 +15392,6 @@ var __CIO_INSIGHTS = (() => {
   // app/src/exports/pptx/chrome.ts
   var FONT = tokens_default.font.split(",")[0].trim();
 
-  // app/src/engine/returns/xirr.ts
-  var GAP_STATUS = {
-    "no-irr-file": STATUS.NOT_AVAILABLE,
-    "no-flows": STATUS.NOT_AVAILABLE,
-    "no-benchmark": STATUS.NOT_AVAILABLE,
-    "one-sign": STATUS.INSUFFICIENT_EVIDENCE,
-    "one-date": STATUS.INSUFFICIENT_EVIDENCE,
-    "no-solution": STATUS.INSUFFICIENT_EVIDENCE,
-    "not-reconciled": STATUS.INSUFFICIENT_EVIDENCE,
-    "under-coverage": STATUS.NOT_AVAILABLE,
-    "under-one-year": STATUS.INSUFFICIENT_EVIDENCE,
-    "invalid-benchmark": STATUS.INVALID_SOURCE
-  };
-
   // app/src/views/holdings.ts
   var DAGGER = String.fromCharCode(8224);
   var DOUBLE_DAGGER = String.fromCharCode(8225);
@@ -15506,7 +15506,7 @@ var __CIO_INSIGHTS = (() => {
   var C21_ID = "C-21";
   var n2 = (s3) => `${C21_ID} ${s3}`;
   var C21_NAMES = { sectionLabel: n2("section label"), table: n2("table"), notes: n2("notes") };
-  var KNOWN_MARKERS = [String.fromCharCode(8224), String.fromCharCode(8225), String.fromCharCode(167), PARTIAL_MARKER, STALE_MARKER, "a"];
+  var KNOWN_MARKERS = [String.fromCharCode(8224), String.fromCharCode(8225), String.fromCharCode(167), PARTIAL_MARKER, STALE_MARKER, "a", "c"];
 
   // app/src/exports/pptx/components/C-15-analytics-equity.ts
   var FLOW_LAYOUT = {

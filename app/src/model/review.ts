@@ -100,6 +100,12 @@ export type Review = {
   build: BuildStamp;
   sources: SourceFile[];
   base: BaseFileImport;
+  /** CR-0056: the file's own valuation date, to which a figure computed from its rows runs: its latest Valuation Date, else the day its
+   * rows imply. Absent: the as-on date is used. `rowsOnImplied` true: implied, and not the as-on date; 'several': the rows imply
+   * more than one, so none is used. `rowsShort`: what the file's rows under a year state at that date. */
+  rowsOn?: DayNumber;
+  rowsOnImplied?: true | 'several';
+  rowsShort?: 'annual' | 'absolute';
   holdings: Holding[];
   holdingMetrics: Record<string, HoldingMetrics>;
   clients: Client[];

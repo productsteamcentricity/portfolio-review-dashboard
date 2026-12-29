@@ -26,6 +26,9 @@ import { BLANK_LABEL } from '../engine/returns/irr-tree.ts';
 import { STATUS } from '../model/status.ts';
 import { missing } from '../engine/value.ts';
 import { computeScopeReturns } from '../engine/returns/scope.ts';
+import { rowsOnOf } from '../engine/returns/holding-returns.ts';
+import { ROWS_MARK, rowsMarkNote, type RowsKind } from '../engine/returns/rows-xirr.ts';
+import { rowsOnText } from './holdings.ts';
 import { holdingInScope, scopeKeyOf, scopeLabelOf } from '../engine/scope.ts';
 import { indexFundIds } from '../engine/returns/index-holding.ts';
 import { trackersNamed } from '../engine/returns/own-index.ts';
@@ -298,6 +301,14 @@ function pctFigure(book: NoteBook, key: string, x: Value<number>): Figure {
   return { key, value: x, shown: x, display: displayPct(x), notes: reasonNote(book, x) };
 }
 
+/** CR-0056: a line's XIRR: its one figure, with the mark of one computed from the base file's rows ("12.00% (c)"), or the file's own
+ *  figures of its rows when they differ (the value stays missing). */
+function lineXirrFigure(book: NoteBook, key: string, row: { xirr: Value<number>; xirrText?: string; rowsKind?: RowsKind }): Figure {
+  const f = pctFigure(book, key, row.xirr);
+  if (row.rowsKind) return { ...f, display: { ...f.display, text: `${f.display.text} (${ROWS_MARK[row.rowsKind]})` } };
+  return row.xirrText === undefined ? f : { ...f, display: { ...displayPct(row.xirr), text: row.xirrText, footnoteStatus: null }, notes: [] };
+}
+
 /** A contribution in percentage points: "1.23 pp"; a missing one is the marker alone. */
 export function ppFigure(key: string, x: Value<number>, notes: string[] = []): Figure {
   const d = displayNumber(x);
@@ -351,7 +362,7 @@ export const BASE_CLIENTS_LEAD = 'Clients of the base file with no fund rows in 
 export const BASE_CLIENTS_LEAD_DECK = 'Clients of the portfolio file with no fund rows in the transactions file:';
 
 /** The parts of a review the returns view-model reads; without a display unit, Crore (W-186). */
-export type ReturnsReviewOf = Pick<Review, 'clients' | 'holdings'> & Partial<Pick<Review, 'displayUnit'>>;
+export type ReturnsReviewOf = Pick<Review, 'clients' | 'holdings'> & Partial<Pick<Review, 'displayUnit' | 'asOn' | 'rowsOn' | 'rowsOnImplied' | 'rowsShort'>>;
 
 function scopeVM(s: ReviewScopeReturns, review: ReturnsReviewOf, namesText: string | null): ReturnsScopeVM {
   const unit = review.displayUnit ?? 'crore';
@@ -406,7 +417,7 @@ function scopeVM(s: ReviewScopeReturns, review: ReturnsReviewOf, namesText: stri
       label: cellLabel(row.label),
       cmv: { key: `returns.${key}.contrib.${i}.cmv`, value: row.cmv, shown: scaleMoney(row.cmv, unit), display: displayMoney(row.cmv, unit), notes: [] }, // W-186 (W184-4)
       allocation: { key: `returns.${key}.contrib.${i}.allocation`, value: row.allocationPct, shown: row.allocationPct, display: displayPct(row.allocationPct), notes: shareNote(row.allocationPct) },
-      xirr: pctFigure(book, `returns.${key}.contrib.${i}.xirr`, row.xirr),
+      xirr: lineXirrFigure(book, `returns.${key}.contrib.${i}.xirr`, row),
       contribution: ppFigure(`returns.${key}.contrib.${i}.contribution`, row.contributionPp, shareNote(row.contributionPp)),
     });
   });
@@ -422,7 +433,7 @@ function scopeVM(s: ReviewScopeReturns, review: ReturnsReviewOf, namesText: stri
       xirrSource: src === 0 ? 'irr' : src === row.holdingIds.length ? 'base' : 'mixed', key: row.key, label: cellLabel(row.label),
       cmv: { key: `${k}.cmv`, value: row.cmv, shown: scaleMoney(row.cmv, unit), display: displayMoney(row.cmv, unit), notes: [] },
       allocation: { key: `${k}.allocation`, value: row.allocationPct, shown: row.allocationPct, display: displayPct(row.allocationPct), notes: [] },
-      xirr: pctFigure(book, `${k}.xirr`, row.xirr),
+      xirr: lineXirrFigure(book, `${k}.xirr`, row),
       contribution: ppFigure(`${k}.contribution`, missing(STATUS.NOT_AVAILABLE, 'the line has no XIRR'), []),
     };
     return { ...base, against };
@@ -595,7 +606,7 @@ export function buildReturnsVM(returns: ReviewReturns, review: ReturnsReviewOf, 
 
 /** W-186 (W184-4; D213 (5)): the id and sentence of the contributors drawn without a transactions file. */
 export const BASE_XIRR_NOTE = 'base-file-xirr';
-export const BASE_XIRR_TEXT = "No transactions (IRR) file is loaded: each line's XIRR is the base file's; a line of several holdings with different XIRRs has none.";
+export const BASE_XIRR_TEXT = "No transactions (IRR) file is loaded: each line's XIRR is the base file's; where the rows of a line state different XIRRs, the XIRR computed from those rows, else each of them, never an average.";
 
 /**
  * W-186 (D213 (5); W184-4): the contributors, laggards and drags WITHOUT a transactions file, as the live page draws them,
@@ -611,7 +622,7 @@ export function buildBaseContributionsVM(review: ReturnsReviewOf & Pick<Review, 
   return {
     scopes: scopes.map((scope) => {
       const s: ReviewScopeReturns = {
-        scope, key: scopeKeyOf(scope), label: scopeLabelOf(scope, entities), result: computeScopeReturns(scope, null, review.holdings, { excess, indexFunds }),
+        scope, key: scopeKeyOf(scope), label: scopeLabelOf(scope, entities), result: computeScopeReturns(scope, null, review.holdings, { excess, indexFunds, rowsOn: rowsOnOf(review) }),
         benchCoverage: { share: 0, basis: 'flows-in', included: 0, excluded: 0 },
       };
       const vm = scopeVM(s, review, null);
@@ -620,7 +631,7 @@ export function buildBaseContributionsVM(review: ReturnsReviewOf & Pick<Review, 
         ...vm,
         lists: vm.lists.map((l) => ({ ...l, rows: l.rows.map(base) })),
         lines: vm.lines.map((l) => ({ ...l, xirrSource: 'base' as const })),
-        notes: [{ id: BASE_XIRR_NOTE, text: BASE_XIRR_TEXT }, ...vm.notes.filter((n) => n.id !== 'reconcile-d13')],
+        notes: [{ id: BASE_XIRR_NOTE, text: BASE_XIRR_TEXT }, ...rowsNote(s.result.contributions, rowsOnText(review)), ...vm.notes.filter((n) => n.id !== 'reconcile-d13')],
       };
     }),
     basisText: BASE_XIRR_TEXT,
@@ -629,6 +640,13 @@ export function buildBaseContributionsVM(review: ReturnsReviewOf & Pick<Review, 
     datesNotes: [],
     source: null,
   };
+}
+
+/** CR-0056: what the marks of the listed lines mean: the live page's sentences. */
+export const ROWS_NOTE = 'rows-xirr';
+export function rowsNote(c: ScopeReturns['contributions'], on: string | null): Array<{ id: string; text: string }> {
+  const listed = [...c.contributors.map((k) => c.rows.find((r) => r.key === k)), ...c.laggards];
+  return on === null ? [] : (['annual', 'absolute'] as const).filter((k) => listed.some((r) => r?.rowsKind === k)).map((k) => ({ id: `${ROWS_NOTE}-${k}`, text: rowsMarkNote(k, on) }));
 }
 
 const baseMemo = new WeakMap<object, { performance: PerformanceResult | null; vm: ReturnsVM }>();
