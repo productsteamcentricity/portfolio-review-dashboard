@@ -65,7 +65,7 @@ const v = <T>(x: { kind: string } | null | undefined): T | null => (x && x.kind 
 
 export type Ctx = { rows: Row[]; inDeck: ReadonlySet<string>; facts: PortfolioFacts; findings: readonly InsightFinding[]; oneClient: boolean;
   /** CR-0051: the portfolio's return and its benchmarks', the funds' risk records, the review's holdings and the adviser's plan of the deck. */
-  headline: { fund: number; bench: number } | null; risk: Readonly<Record<string, { kind: string }>>; /** The pooled XIRR of these funds' holdings, and of the same flows in their benchmarks. */ pool: (keys: readonly string[]) => [number, number] | null; held: ReadonlyArray<{ instrumentName: string; id: string }>; after: AfterPlan | null };
+  headline: { fund: number; bench: number } | null; /** The portfolio's own XIRR, with or without a benchmark's; null: no transactions give it. */ ownXirr: number | null; risk: Readonly<Record<string, { kind: string }>>; /** The pooled XIRR of these funds' holdings, and of the same flows in their benchmarks. */ pool: (keys: readonly string[]) => [number, number] | null; held: ReadonlyArray<{ instrumentName: string; id: string }>; after: AfterPlan | null };
 export function ctxOf(d: BookDeck): Ctx {
   const s = d.store.get();
   const r = cioWordedRunOfState(s);
@@ -79,7 +79,7 @@ export function ctxOf(d: BookDeck): Ctx {
   const h = s.irr.vm?.scopes.find((x) => x.key === r.facts.scopeKey)?.headline;
   const scope = s.lookthrough.result?.scopes.find((x) => x.basis.key === r.facts.scopeKey), nameOf = new Map(s.review!.holdings.map((x) => [x.id as string, x.instrumentName]));
   const mfa = scope ? mfAnalysis({ holdings: scopeHoldingsOf(scope, s.review!.holdings), ...mfaSources(mfaAsOn(s.review!)) }) : null, risk = mfa?.present ? riskFromMfa(mfa, r.facts.funds, (id) => nameOf.get(id) ?? null) : null;
-  const more = { headline: h?.fund.value.kind === 'value' && h.bench.value.kind === 'value' ? { fund: h.fund.value.v, bench: h.bench.value.v } : null, risk: risk?.kind === 'value' ? risk.v.funds : {},
+  const more = { headline: h?.fund.value.kind === 'value' && h.bench.value.kind === 'value' ? { fund: h.fund.value.v, bench: h.bench.value.v } : null, ownXirr: h?.fund.value.kind === 'value' ? h.fund.value.v : null, risk: risk?.kind === 'value' ? risk.v.funds : {},
     pool: (keys: readonly string[]): [number, number] | null => { const ids = r.facts.funds.filter((f) => keys.includes(f.key)).flatMap((f) => f.holdingIds.map(String)); const p = sleeveXirr(s.review!.holdings.filter((x) => ids.includes(x.id)), s.irr.returns?.holdingFlows ?? null, { evenOne: true }); return p.fund.kind === 'value' && p.bench.kind === 'value' ? [p.fund.v, p.bench.v] : null; },
     held: s.review!.holdings, after: s.afterPlan ?? null };
   return { ...more, rows: [...rowsOf(d), ...own], inDeck: new Set(d.ofSlide), facts: r.facts, findings: all.flatMap((f) => [f, ...(f.children ?? [])]), oneClient: s.review!.clients.length === 1 };

@@ -198,10 +198,11 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
     const ways = (x.directCr > 0 ? 1 : 0) + (x.viaFundsCr > 0 ? x.fundsHolding : 0) + (x.viaDebtCr > 0 ? 1 : 0), one = ways < 2 || x.lines < 2;
     const own = companyTarget(facts, x.company, (f.rows?.companies ?? []).flatMap((c) => c.via.map((v) => v.fund)));
     return {
-      kind: f.testId as KindId, figure: said.pct(x.shareOfBook * 100, 'company'), caption: 'rests on one company', headline: !one ? 'One company in many places' : x.aboveLimit ? 'One company above its limit' : 'A large amount in one company',
+      kind: f.testId as KindId, figure: said.pct(x.shareOfBook * 100, 'company'), caption: 'rests on one company', headline: !one ? 'One company in many places' : x.aboveLimit ? 'One company above its limit' : 'Exposure to one company',
       sentences: [`${said.company(x.company.label)}: ${joinList(routes)}.`, ...(x.aboveLimit && x.limitPct !== null ? [`It is ${said.pct(x.pctOfEquity, 'company')} of the equity, above the limit of ${said.limit(x.limitPct, 'limit')} for one stock.`] : one ? [] : ['No single line of the holdings shows the full amount.'])],
-      issue: x.aboveLimit ? 'too much of it rests on one company' : one ? 'a large amount rests on one company' : 'one company sits in several of its holdings',
-      why: one ? 'The result of one company can move the whole portfolio.' : 'A setback there would reach several holdings at once.',
+      issue: x.aboveLimit ? 'too much of it rests on one company' : one ? 'it is exposed to one company' : 'one company sits in several of its holdings',
+      // CR-0058: held one way it is here from 2% of the portfolio, so "large" and "the whole portfolio" wait for the limit
+      why: one ? (x.aboveLimit ? 'The result of one company can move the whole portfolio.' : 'The result of one company reaches the portfolio through this exposure.') : 'A setback there would reach several holdings at once.',
       step: 'Add no more to this company', later: 'Track the total held in this company', next: `add no more to ${said.company(x.company.label)}`, agrees: NOT_ADDED_TO, ...held(own, s),
     };
   },
@@ -364,7 +365,7 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
     return {
       kind: f.testId as KindId, figure: said.pct(x.pctOfDebt, 'issuer'), caption: 'of the debt, one issuer', headline: 'One issuer above the limit',
       sentences: [`${said.company(x.issuer.label)} is ${said.money(x.totalCr, 'issuer')} of the debt, against a limit of ${said.limit(x.limitPct, 'limit')} for one issuer.`, 'Debt is held for safety, and one large name can undo it.'],
-      issue: 'one issuer carries too much of its debt', why: 'One large name can undo the safety of the debt.', step: 'Place the next bond elsewhere', later: 'Check the issuer again after the plan', next: `place the next bond outside ${said.company(x.issuer.label)}`, agrees: NOT_ADDED_TO,
+      issue: 'one issuer carries too much of its debt', why: 'A default by that issuer would affect more of the debt than the limit allows.', step: 'Place the next bond elsewhere', later: 'Check the issuer again after the plan', next: `place the next bond outside ${said.company(x.issuer.label)}`, agrees: NOT_ADDED_TO,
       ...held(companyTarget(facts, x.issuer, (f.rows?.companies ?? []).flatMap((c) => c.via.map((v) => v.fund))), s),
     };
   },

@@ -155,8 +155,9 @@ export const clientTotal = (c: Ctx, at: 'xirr' | 'benchmark xirr'): string | nul
   return x !== undefined && /\d/.test(x) ? x : null;
 };
 const ownReturn = (f: string, c: Ctx, at: 'xirr' | 'benchmark xirr'): boolean => {
-  const own = at === 'xirr' ? c.headline?.fund : c.headline?.bench, total = clientTotal(c, at);
-  return is(f, 'pct', own !== undefined ? [own] : printedOn(c, 'C-24', 'C-21', ...(at === 'xirr' ? ['C-23'] : []))) && (total === null || num(total) === num(f));
+  // CR-0058: without a benchmark's return the portfolio's own is still the transactions'; a return with no such source is a fault
+  const own = at === 'xirr' ? c.headline?.fund ?? c.ownXirr : c.headline?.bench ?? null, total = clientTotal(c, at);
+  return own !== null && is(f, 'pct', [own]) && (total === null || num(total) === num(f));
 };
 /** What each source must be, worked out again. A source that is not here is a fault, so a new kind of figure needs its own check. */
 const CHECK: Readonly<Record<string, Check>> = {
@@ -387,5 +388,19 @@ export function returnGaps(p: Printed, d: BookDeck): { snapshot: string; observa
   return a === undefined || b === undefined ? null : { snapshot: a, observations: b };
 }
 const gapFaults = (p: Printed, d: BookDeck): string[] => { const g = returnGaps(p, d); return g && g.snapshot !== g.observations ? [`the gap to the benchmarks is ${g.snapshot} on the Snapshot and ${g.observations} on the Observations`] : []; };
+/** CR-0058: where the portfolio stands against its benchmarks, each time a slide says it. */
+export type Stance = 'ahead' | 'close' | 'behind';
+export function stancesOf(p: Printed, d: BookDeck): { snapshot: Array<{ at: string; is: Stance }>; observations: Stance | null } {
+  const of = (at: string, text: string): Array<{ at: string; is: Stance }> => {
+    const is: Stance | null = /\bclose to its benchmarks since purchase|\(XIRR\), close to the .+? for the same money in the benchmarks/.test(text) ? 'close'
+      : /\bahead of its benchmarks since purchase|\(XIRR\), against .+? for the same money in the benchmarks/.test(text) ? 'ahead'
+        : /\btrails (?:its|the) benchmarks?\b|earned less than its benchmarks since purchase| a year behind the same money placed in the benchmarks/.test(text) ? 'behind' : null;
+    return is === null ? [] : [{ at, is }];
+  };
+  const own = slidesOf(d, 'C-44').map((s) => shapeText(s, 'C-44 text')).join('\n');
+  return { snapshot: [...of('our view', p.view.verdict), ...p.cards.flatMap((x, i) => of(`card ${i + 1}`, x.text)), ...p.rows.flatMap((r, i) => of(`row ${i + 1}`, `${r.headline}. ${r.text}`))],
+    observations: /The portfolio has earned a return close to that of its benchmarks\./.test(own) ? 'close' : /The portfolio is ahead of its benchmarks since purchase\./.test(own) ? 'ahead' : /The portfolio is behind its benchmarks since purchase\./.test(own) ? 'behind' : null };
+}
+export const stanceFaults = (p: Printed, d: BookDeck): string[] => { const x = stancesOf(p, d); return x.observations === null ? [] : x.snapshot.filter((s) => s.is !== x.observations).map((s) => `${s.at} of the Snapshot says ${s.is}, and the Observations ${x.observations}`); };
 
-export const snapshotSlideFaults = (d: BookDeck, p: Printed = readSnapshot(d), c: Ctx = ctxOf(d)): string[] => [...gapFaults(p, d), ...shapeFaults(p), ...figureFaultsOf(p, d, c), ...tagFaults(p, d, c), ...stripFaults(p, d, c)];
+export const snapshotSlideFaults = (d: BookDeck, p: Printed = readSnapshot(d), c: Ctx = ctxOf(d)): string[] => [...gapFaults(p, d), ...stanceFaults(p, d), ...shapeFaults(p), ...figureFaultsOf(p, d, c), ...tagFaults(p, d, c), ...stripFaults(p, d, c)];

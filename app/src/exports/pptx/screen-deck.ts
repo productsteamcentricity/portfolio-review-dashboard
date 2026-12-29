@@ -452,7 +452,8 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const g0 = deckGlanceOf(inp, plan.scope.key, new Set(o.composition.shown.map((c) => c.observation.ruleId)));
       const x = deckLookthroughOf(inp, plan.scope.key), cap = x?.amc.capPct ?? null;
       // CR-0047: beside a plan, what the plan does with the houses above the cap where it is not what the sentence says
-      const g = g0 && cap !== null ? { ...g0, shown: { ...g0.shown, sections: { ...g0.shown.sections, amc: g0.shown.sections.amc.map((t) => glanceOnHouses(t, housesOf(x), `${cap}%`, plans, new Said(inp.review.displayUnit))) } } } : g0;
+      const on44 = ids.includes('C-44') ? (cioPage1VM(deckRun(cioRun('C-44'), plans) as ReturnType<typeof cioRun>, inp.cio!.state)?.sections ?? []).flatMap((q) => q.items).filter((i) => i.inDeck).map((i) => i.text) : [];
+      const g = g0 && cap !== null ? { ...g0, shown: { ...g0.shown, sections: { ...g0.shown.sections, amc: g0.shown.sections.amc.map((t) => glanceOnHouses(t, housesOf(x), `${cap}%`, plans, new Said(inp.review.displayUnit), on44)) } } } : g0;
       const first = g && glanceIncluded(g) ? renderGlance(pptx, g, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, scopeLabel: footLabel, asOnText, ...(obsUpload() ? { upload: obsUpload()! } : {}) }).pages : 0;
       const r = c13Renderer(withoutRepeats(cardsBesidePlans(deckWords(o.vm), plans, [...housesOf(x), ...linesOf()])), footLabel, asOnText, cambria, obsUpload(), o.composition, c13Extra())(pptx, slide, ctx);
       return { ...r, pages: r.pages + first };

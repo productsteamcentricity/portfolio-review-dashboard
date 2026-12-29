@@ -40,9 +40,19 @@ describe('the return and the value', () => {
     const d = snapshotDesign(src({ fund: 13.467, bench: 11.83 }));
     assert.deepEqual([d.cards[0]!.figure, d.cards[0]!.text], ['13.47% a year', 'Earned since purchase (XIRR), against 11.83% for the same money in the benchmarks. The \u20b910.00 Cr invested is now worth \u20b912.00 Cr, a gain of \u20b92.00 Cr.']);
     assert.match(d.view.verdict, /^The portfolio is ahead of its benchmarks since purchase, /);
-    const level = snapshotDesign(src({ fund: 11.83, bench: 11.83 }));
-    assert.equal(level.rows.length, 0);
-    assert.doesNotMatch(level.view.verdict, /benchmark/);
+  });
+  test('CR-0058: inside the band of the Observations it is close to the benchmarks, whichever side: no row, the first card and our view', () => {
+    for (const [fund, bench] of [[11.83, 11.83], [11.58, 11.83], [12.08, 11.83]] as const) {
+      const d = snapshotDesign(src({ fund, bench }));
+      assert.equal(d.rows.length, 0);
+      assert.deepEqual([d.cards[0]!.figure, d.cards[0]!.text], [`${fund.toFixed(2)}% a year`, 'Earned since purchase (XIRR), close to the 11.83% for the same money in the benchmarks. The \u20b910.00 Cr invested is now worth \u20b912.00 Cr, a gain of \u20b92.00 Cr.']);
+      assert.equal(d.view.verdict, 'The portfolio is close to its benchmarks since purchase, and no part of it calls for a change.');
+    }
+    // one step outside it, on the figures as printed
+    assert.deepEqual(snapshotDesign(src({ fund: 11.574, bench: 11.834 })).rows.map((r) => r.kind), ['OBS-RETURN']);
+    assert.match(snapshotDesign(src({ fund: 12.09, bench: 11.83 })).view.verdict, /^The portfolio is ahead of its benchmarks/);
+    // no success either
+    assert.doesNotMatch(JSON.stringify([snapshotDesign(src({ fund: -2.1, bench: -2.2 }))].map((d) => [d.view, d.cards, d.rows])), /benchmark/);
   });
   test('behind it: a row, the first one, and what works opens with the gain', () => {
     const d = snapshotDesign(src({ fund: 9.1, bench: 11.83 }));
@@ -121,7 +131,7 @@ test('one company: every fixed word is true of the ways it is held', () => {
     return [r.headline, r.sentences.slice(1).map((t) => t.replace(/[\d.]+% of the equity, above the limit of \d+%/, 'N of the equity, above the limit')).join(' '), r.issue, r.why];
   };
   const LIMIT = 'It is N of the equity, above the limit for one stock.', ONE = 'The result of one company can move the whole portfolio.', MANY = 'A setback there would reach several holdings at once.';
-  const above = ['One company above its limit', LIMIT, 'too much of it rests on one company', ONE], large = ['A large amount in one company', '', 'a large amount rests on one company', ONE];
+  const above = ['One company above its limit', LIMIT, 'too much of it rests on one company', ONE], large = ['Exposure to one company', '', 'it is exposed to one company', 'The result of one company reaches the portfolio through this exposure.'];
   const manyAbove = ['One company in many places', LIMIT, 'too much of it rests on one company', MANY], many = ['One company in many places', 'No single line of the holdings shows the full amount.', 'one company sits in several of its holdings', MANY];
   const WAYS: ReadonlyArray<readonly [string, Record<string, unknown>, string[]]> = [
     ['one line of shares, above', { directCr: 3, lines: 1, aboveLimit: true }, above], ['one fund, above', { viaFundsCr: 3, fundsHolding: 1, lines: 1, aboveLimit: true }, above],

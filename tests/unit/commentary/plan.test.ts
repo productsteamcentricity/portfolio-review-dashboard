@@ -76,6 +76,10 @@ describe('the Observations slide of the earlier cards (C-13) beside a plan', () 
     assert.equal(glance(plan([['Partial Rebalance', 'A', 'B']])), "House One and House Two are each above the 20% cap for one house. The adviser's plan reduces House One and adds to House Two.");
     assert.equal(glance(plan([['Partial Rebalance', 'A', 'C'], ['Partial Rebalance', 'B', 'C'], ['Exit', 'C']])), "House One and House Two are each above the 20% cap for one house. The adviser's plan reduces both.");
     assert.equal(glance(plan([['Partial Rebalance', 'A', 'B']]), 'Another sentence.'), 'Another sentence.');
+    // CR-0058: what the Portfolio Observations of the deck already say is not said twice
+    const on44 = (t: string): string => glanceOnHouses(TRIM, houses, '20%', plan([['Partial Rebalance', 'A', 'B']]), new Said('crore'), [t]);
+    assert.equal(on44("Fund-house concentration exceeds policy limits. The adviser's plan reduces House One and adds to House Two."), 'House One and House Two are each above the 20% cap for one house.');
+    assert.match(on44("The adviser's plan reduces both."), /The adviser's plan reduces House One and adds to House Two\.$/);
   });
   test('the clause on new money for other houses and on a switch review goes where the plan adds to one of them; an edit stays', () => {
     const near = { text: 'House One at 18.00% and House Two at 17.41%: neither breaches the cap, but one is near, so new money is better directed to other houses.', parts: [{ label: 'Diagnosis', text: 'House One at 18.00% and House Two at 17.41%: neither breaches the cap, but one is near,' }, { label: 'Implication', text: 'so new money is better directed to other houses.' }] };

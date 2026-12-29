@@ -37,17 +37,17 @@ export function growthBook(): DeckBook {
 }
 
 /** The transactions file of a book: each holding bought once and valued on the as-on date, and the same money in its benchmark, whose yearly
- * return is the base file's own less `ahead` percent. */
-export function transactionsOf(b: DeckBook, ahead: number): Uint8Array {
+ * return is the base file's own less `ahead` percent; null: the file has no benchmark flows. */
+export function transactionsOf(b: DeckBook, ahead: number | null): Uint8Array {
   const day = (r: BookRow): number => dayToExcelSerial(ymdToDay(...(r.purchase as [number, number, number]))!), end = dayToExcelSerial(CLOSE);
   return xlsxOf(['SI Xirr', 'SI Bmxirr'], {
     'SI Xirr': [FUND_HEADER, ...b.book.flatMap((r) => [fundRow(r.client, r.name, r.folio, r.asset, day(r), 'Purchase', null, 50, -r.invested!, r.dist), fundRow(r.client, r.name, r.folio, r.asset, end, null, 'Closing', null, r.mv!, r.dist)])],
-    'SI Bmxirr': [BENCH_HEADER, ...b.book.flatMap((r) => [[r.client, r.name, r.asset, 'Mutual Funds', day(r), 'Sample Index', -r.invested!],
+    'SI Bmxirr': [BENCH_HEADER, ...(ahead === null ? [] : b.book).flatMap((r) => [[r.client, r.name, r.asset, 'Mutual Funds', day(r), 'Sample Index', -r.invested!],
       [r.client, r.name, r.asset, 'Mutual Funds', end, 'Sample Index', Math.round(r.invested! * (1 + (r.bmxirr! - ahead) / 100) ** years(r))]])],
   }, true);
 }
 /** Loads and accepts the transactions of a book, as an analyst does. */
-export const withTransactions = (b: DeckBook, ahead: number) => (store: Store): void => {
+export const withTransactions = (b: DeckBook, ahead: number | null) => (store: Store): void => {
   store.dispatch({ type: 'irr-picked', fileName: 'sample-irr.xlsx', bytes: transactionsOf(b, ahead) });
   store.dispatch({ type: 'irr-accept' });
   if (store.get().irr.vm === null) throw new Error('the transactions file was not accepted');

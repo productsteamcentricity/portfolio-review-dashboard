@@ -209,15 +209,16 @@ export const everyPlan = (plans: readonly PlanOnDeck[], agrees: Agrees, targets:
   plans.every((p) => { const m = movesOf(p, targets); return m.ms.length === 0 || agrees(m.ms, m.at); });
 
 /** The at-a-glance sentence of C-13 on trimming the houses above the cap and putting the money into other houses held: what the plans
- * do, where one does not trim each of them, adds to one of them, or takes from one of the others. */
-export function glanceOnHouses(text: string, houses: readonly Target[], cap: string, plans: readonly PlanOnDeck[], said: Said): string {
+ * do, where one does not trim each of them, adds to one of them, or takes from one of the others. `said44`: the texts of the Portfolio
+ * Observations of the deck; what they say the plans do with these houses is not said twice (CR-0058). */
+export function glanceOnHouses(text: string, houses: readonly Target[], cap: string, plans: readonly PlanOnDeck[], said: Said, said44: readonly string[] = []): string {
   const at = /^Trimming (.+) back toward the .+? cap and redeploying into other quality houses already held \((.+)\) would /.exec(text);
   if (!at) return text;
   const above = houses.filter((h) => at[1]!.split(' and ').includes(h.label)), into = houses.filter((h) => at[2]!.split(', ').includes(h.label));
   const agrees: Agrees = (ms, i) => ms.every((m, k) => (i[k]! < above.length ? m.less && !m.more : !m.less));
   if (above.length === 0 || everyPlan(plans, agrees, [...above, ...into])) return text;
   const does = advise(plans, said, '', () => false, above);
-  return `${joinList(above.map((h) => h.label))} ${above.length === 1 ? 'is' : 'are each'} above the ${cap} cap for one house. ${does}`.trim();
+  return `${joinList(above.map((h) => h.label))} ${above.length === 1 ? 'is' : 'are each'} above the ${cap} cap for one house. ${said44.some((t) => t.includes(does)) ? '' : does}`.trim();
 }
 
 type Card = { text: string | null; edit?: unknown; parts: readonly { label: string; text: string }[] };

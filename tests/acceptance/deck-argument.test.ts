@@ -12,7 +12,7 @@ import { growthBook, hybridBook, withTransactions } from '../helpers/argument-bo
 import { argumentOf, claimOf, CLAIMS, flowFaults, leadsPrinted, registerFaults, truthFaults, type Printed } from '../helpers/argument-checks.ts';
 import { fundName } from '../../app/src/insights/language/format.ts';
 import { activeFunds, behindSincePurchase, ctxOf, fundCr, sectorShareFaults, standingFaults, type Ctx } from '../helpers/commentary-checks.ts';
-import { clientTotal, readSnapshot, returnGaps, snapshotSlideFaults } from '../helpers/snapshot-checks.ts';
+import { clientTotal, designOf, readSnapshot, returnGaps, snapshotSlideFaults, stanceFaults, stancesOf } from '../helpers/snapshot-checks.ts';
 import { liveRanksPack, packPort } from '../helpers/ai-analyst.ts';
 import { deckOfBook, rebalancingDeck, type BookDeck } from '../helpers/deck-books-run.ts';
 import { observationFaults, variedBook, variedDeck } from '../helpers/varied-books.ts';
@@ -186,6 +186,37 @@ describe('each check fails on a broken page', () => {
     // the two printed returns, subtracted: 12.80 less 12.21 is 0.59, where the unrounded returns are 0.597 apart
     const { d } = await of('growth 0'), r = readSnapshot(d).rows.find((x) => / a year behind /.test(x.text))!;
     assert.deepEqual([r.figure, / is (.+?) a year behind /.exec(r.text)![1]], ['12.21% vs 12.80%', '59 bps']);
+  });
+
+  test('CR-0058: ahead, close to or behind: the Snapshot says of the benchmarks what the Observations say, on every book that prints both', async () => {
+    const seen = new Map<string, string[]>(), g = growthBook();
+    const decks = [...(await READ()).map((r) => ({ name: r.name, d: r.d }))];
+    // and one inside the band, behind by less than it
+    for (const a of [0.35]) decks.push({ name: `growth ${a}`, d: await deckOfBook(g, { channel: 'release', after: withTransactions(g, a) }) });
+    for (const { name, d } of decks) {
+      const p = readSnapshot(d), x = stancesOf(p, d);
+      assert.deepEqual(stanceFaults(p, d), [], name);
+      if (x.observations === null || x.snapshot.length === 0) continue;
+      seen.set(x.observations, [...(seen.get(x.observations) ?? []), name]);
+      // seeded: our view with another word
+      const other = x.observations === 'close' ? 'The portfolio is ahead of its benchmarks since purchase.' : 'The portfolio is close to its benchmarks since purchase.';
+      assert.equal(stanceFaults({ ...p, view: { ...p.view, verdict: other } }, d).length, 1, `${name}: another verdict`);
+    }
+    assert.deepEqual([...seen.keys()].sort(), ['ahead', 'behind', 'close'], JSON.stringify([...seen]));
+    // the slide's own words inside the band: no row of the benchmarks, whichever side
+    for (const { name, d } of decks.filter((x) => (seen.get('close') ?? []).includes(x.name))) assert.ok(!designOf(d).rows.some((r) => r.kind === 'OBS-RETURN'), name);
+  });
+
+  test('CR-0058: a portfolio with a return and no benchmark return: the Snapshot\'s figure is the transactions\' own', async () => {
+    const g = growthBook(), d = await deckOfBook(g, { channel: 'release', after: withTransactions(g, null) }), c = ctxOf(d), p = readSnapshot(d);
+    assert.equal(c.headline, null);
+    assert.equal(p.cards[0]!.figure, `${c.ownXirr!.toFixed(2)}% a year`);
+    assert.deepEqual(snapshotSlideFaults(d, p, c), []);
+    // seeded: the return of a holding, which another slide prints, and one that no transactions give
+    const of1 = p.cards.map((x, i) => (i === 0 ? { ...x, figure: '11.90% a year' } : x));
+    assert.ok(c.rows.some((r) => r.text.includes('11.90')), 'printed elsewhere');
+    assert.ok(snapshotSlideFaults(d, { ...p, cards: of1 }, c).some((x) => /11\.90%/.test(x)));
+    assert.ok(snapshotSlideFaults(d, p, { ...c, ownXirr: null }).some((x) => /\(xirr\) is not what its parts give$/.test(x)));
   });
 
   test('the first sector\'s share here and on the Snapshot: another value, or another basis', () => {

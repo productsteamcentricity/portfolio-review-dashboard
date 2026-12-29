@@ -26,7 +26,7 @@ import type { E2Figures } from '../insights/tests/cio-e2.ts';
 import type { F1PositiveFigures } from '../insights/tests/cio-f1.ts';
 import type { H2CFigures } from '../insights/tests/cio-h2c.ts';
 import { highestPair } from '../views/insights.ts';
-import { printedGap } from './combined.ts';
+import { INDEX_OUTCOME, printedGap } from './combined.ts';
 import { kindOf, type Lead } from './kinds.ts';
 import { NO_EXTRAS, readAgainst, type Scene } from './observations.ts';
 import type { PlanOnDeck } from './plan.ts';
@@ -204,7 +204,10 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
     });
     if (r) top.push(r);
   }
-  if (fund !== null && bench !== null && !same(fund, bench) && fund < bench) {
+  // CR-0058: ahead, close to or behind by the band of the Observations (combined.ts INDEX_OUTCOME), on the printed difference; close to
+  // the benchmarks is no fault and no success, so it is no row
+  const d0 = fund === null || bench === null ? null : printedGap(fund, bench), close = d0 !== null && Math.abs(d0) <= INDEX_OUTCOME;
+  if (fund !== null && bench !== null && !close && fund < bench) {
     const s = fresh();
     const r = row(s, {
       kind: 'OBS-RETURN', figure: s.pct(fund, 'xirr'), versus: `vs ${s.pct(bench, 'benchmark xirr')}`, negative: fund < 0, caption: 'a year, and the benchmark', headline: 'The return since purchase trails the benchmark',
@@ -235,11 +238,12 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
   };
   /** A row that faults a subject: no card praises it beside the row. */
   const faulted = (...kinds: string[]): boolean => rows.some((r) => kinds.includes(r.kind));
-  const ahead = fund !== null && bench !== null && fund > 0 && fund > bench && !same(fund, bench);
+  const ahead = fund !== null && bench !== null && fund > 0 && fund > bench && !close, level = fund !== null && fund > 0 && close;
   const gained = money !== null && money.gain !== null && money.gain > 0 && money.invested !== null;
   const gainText = (s: Said): string => `The ${s.money(money!.invested!, 'invested')} invested is now worth ${s.money(money!.value, 'cmv')}, a gain of ${s.money(money!.gain!, 'gain')}.`;
   card('return', (s) => {
     if (ahead) return { figure: `${s.pct(fund!, 'xirr')} a year`, text: `Earned since purchase (XIRR), against ${s.pct(bench!, 'benchmark xirr')} for the same money in the benchmarks.${gained ? ` ${gainText(s)}` : ''}` };
+    if (level) return { figure: `${s.pct(fund, 'xirr')} a year`, text: `Earned since purchase (XIRR), close to the ${s.pct(bench!, 'benchmark xirr')} for the same money in the benchmarks.${gained ? ` ${gainText(s)}` : ''}` };
     if (!gained) return null;
     if (fund !== null && bench === null && fund > 0) return { figure: `${s.pct(fund, 'xirr')} a year`, text: `Earned since purchase (XIRR). ${gainText(s)}` };
     return { figure: money!.gainPct === null ? s.money(money!.gain!, 'gain') : s.pct(money!.gainPct, 'absReturn'), text: `The gain on the money invested: ${s.money(money!.gain!, 'gain')} on ${s.money(money!.invested!, 'invested')}.${WORTH}${s.money(money!.value, 'cmv')}.` };
@@ -339,7 +343,7 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
   // ---- our view: it opens with the same finding as the first row, which is the one that opens the Observations
   // the words of the lead; without one, or where its row is not here, those of the first row
   const points = rows.filter((r) => r.kind !== 'overall'), first = ofLead(src.lead) ?? points[0] ?? null;
-  const good = ahead && src.lead?.group !== 'fees' ? 'The portfolio is ahead of its benchmarks since purchase' : gained ? 'The portfolio is in gain' : null;
+  const good = (ahead || level) && src.lead?.group !== 'fees' ? `The portfolio is ${ahead ? 'ahead of' : 'close to'} its benchmarks since purchase` : gained ? 'The portfolio is in gain' : null;
   const behind = trails.length > 0 && points[0]?.kind !== 'OBS-RETURN';
   const verdict = loss.length > 0 ? `The portfolio is worth less than the money invested${first ? `, and ${first.issue}` : ''}.`
     : !first ? (good ? `${good}, and no part of it calls for a change.` : 'No part of the portfolio calls for a change.')
