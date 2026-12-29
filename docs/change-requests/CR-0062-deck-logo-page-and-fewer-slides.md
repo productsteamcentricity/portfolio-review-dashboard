@@ -125,3 +125,18 @@ row too long, the cap of three for C-22), `c21-holdings.test.ts` and `deck-rebal
 one slide at the floor, two a row later), `fit.test.ts` (`leastTableHeight`), `tests/unit/views/logo.test.ts` (`solidGround`),
 `tests/unit/ui/logo-picker.test.ts` (the line in the chooser), `tests/unit/ui/deck-picker-memo.test.ts` (no logo: the picker and the deck
 agree). The tests of the frame, the plan, the logo layouts and the acceptance decks carry the logo page and the dividers without their plate.
+
+## 6. Digests
+
+Re-taken once, at the end, from the head in Asia/Kolkata and in UTC; the values are the same in both zones.
+
+| File | What moves |
+| --- | --- |
+| `tests/integration/two-plans-no-direct-unchanged.test.ts`, `w232-stage3-unchanged.test.ts`, `w240-eight-pages-unticked.test.ts` | 5 values each |
+| `tests/integration/w144b-negative-total-rest.test.ts` | 4 values |
+| `tests/integration/w153-total-zero-by-rounding.test.ts` | 194 values and its 20 families |
+| `tests/parity/cio-batch4-step2-pins.json` | 33 of 154 pins: the 22 full decks and the 11 workbooks |
+
+The causes: every deck moves by its section dividers; a deck built with a logo by the logo page before the cover; a deck whose tables
+now share a slide by those slides and the page numbers after them; a workbook by its Audit Log line on the deck (its size, digest and
+slides). No page text and no view-model pin moves.
