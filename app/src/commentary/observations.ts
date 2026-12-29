@@ -41,6 +41,7 @@ import { displayRounded } from '../views/format.ts';
 import { PART2_DEFAULTS } from '../insights/defaults.ts';
 import { readingOf } from '../insights/readings.ts';
 import { PERF_06_LAG_HUNDREDTHS } from '../observations/rules/perf-06.ts';
+import { beforeHedges } from './net-equity.ts';
 import { companyName, joinList, type Said } from './say.ts';
 import { advise, classGrows, classIsCut, closingAt, companyTarget, FEW_STAY, houseTarget, KEPT, LEFT_ALONE, lineTarget, LOWERED, mixMoves, NOT_ADDED_TO, oneOfEach, shareFalls, shareGrows, shareTargets, SOME_LEAVE, type Agrees, type Naming, type PlanOnDeck, type Target } from './plan.ts';
 
@@ -93,6 +94,19 @@ export function orPlan(s: Scene, advice: string, agrees: Agrees, targets: readon
   if (s.deck.told.has(own)) return '';
   s.deck.told.add(own);
   return own;
+}
+/** CR-0058 (D425): advice on one company or issuer, by everything a plan leaves the portfolio with, its shares and its debt: beside a plan
+ * that raises that share the sentence says so, and beside one that adds without raising it nothing is advised (what it does with the company's own
+ * shares and bonds may still be said). */
+function orPlanOn(s: Scene, key: string, base: 'ofBook' | 'ofDebt', advice: string, own: Target): string {
+  const p = s.deck?.plans.find((q) => q.company?.(key)?.adds), x = p?.company!(key);
+  if (!p || !x) return orPlan(s, advice, NOT_ADDED_TO, [own]);
+  const { now, then } = x[base];
+  if (!(Number(then.toFixed(2)) > Number(now.toFixed(2)))) { const does = orPlan(s, advice, NOT_ADDED_TO, [own]); return does === advice ? '' : does; }
+  const t = `${p.name} raises its share of the ${base === 'ofDebt' ? 'debt' : 'portfolio'} to ${s.said.pct(then, 'company after the plan')}.`, id = `${key} ${base}`;
+  if (s.deck!.told.has(id)) return '';
+  s.deck!.told.add(id);
+  return t;
 }
 /** Advice on an asset class, a sector or the mix of assets. Beside a plan that moves it the other way the item ends at its finding. */
 export const unless = (s: Scene, against: (p: PlanOnDeck) => boolean, advice: string): string => (s.deck?.plans.some(against) ? '' : advice);
@@ -464,7 +478,7 @@ const RULES: Readonly<Record<string, Rule>> = {
     const next = !breach ? 'We recommend reviewing what the funds already hold before adding to the share.'
       : x.aboveLimit ? 'We recommend placing the next maturity or purchase elsewhere, and reviewing what the funds already hold before adding to the share.'
         : 'We recommend placing the next maturity or purchase elsewhere.';
-    return `Exposure to ${name} is higher than any single position indicates. Across all routes it is ${said.money(x.totalCr, 'company')}, ${said.pct(x.shareOfBook * 100, 'company')} of the portfolio${routes.length > 1 ? `: ${joinList(routes)}` : ''}.${limit}${issuer} ${orPlan(s, next, NOT_ADDED_TO, [own])}`.trimEnd();
+    return `Exposure to ${name} is higher than any single position indicates. Across all routes it is ${said.money(x.totalCr, 'company')}, ${said.pct(x.shareOfBook * 100, 'company')} of the portfolio${routes.length > 1 ? `: ${joinList(routes)}` : ''}.${limit}${issuer} ${orPlanOn(s, x.company.key, breach ? 'ofDebt' : 'ofBook', next, own)}`.trimEnd();
   },
   'CIO-B3': (f, _all, s) => {
     const { said, deck } = s;
@@ -616,9 +630,10 @@ const RULES: Readonly<Record<string, Rule>> = {
   'CIO-E1': (f, _all, { said, facts }) => {
     const x = figures<E1Figures>(f);
     // with a profile, the figure the deck's own table prints (C-12): one share of equity in a deck, never two by two methods
-    const own = val<{ rows: Array<{ key: string; actual: number | null }> }>(facts.detail?.ips)?.rows.find((r) => r.key === 'effEq')?.actual ?? x.effectivePct;
-    const eff = said.pct(own, 'class counting hybrids');
-    return `Effective equity exposure is higher than the asset table indicates. By asset class, equity is ${said.pct(x.labelledPct, 'class counting hybrids')}. Including the shares held by ${said.count(x.hybrids, 'count')} hybrid ${plural(x.hybrids, 'fund', 'funds')} (${said.money(x.hybridCr, 'class counting hybrids')}), equity is ${eff}. We recommend assessing risk, and the next purchase, on the look-through figure of ${eff}.`;
+    // but where the funds hedge a part of their shares, that table's figure is before hedges and risk rests on the one after them (D425)
+    const net = beforeHedges(facts, x.effectiveGrossPct), own = net ? x.effectivePct : val<{ rows: Array<{ key: string; actual: number | null }> }>(facts.detail?.ips)?.rows.find((r) => r.key === 'effEq')?.actual ?? x.effectivePct;
+    const eff = said.pct(own, net ? 'equity net of hedges' : 'class counting hybrids');
+    return `Effective equity exposure is higher than the asset table indicates. By asset class, equity is ${said.pct(x.labelledPct, 'class counting hybrids')}. Including the shares held by ${said.count(x.hybrids, 'count')} hybrid ${plural(x.hybrids, 'fund', 'funds')} (${said.money(x.hybridCr, 'class counting hybrids')})${net ? ', net of hedges' : ''}, equity is ${eff}. We recommend assessing risk, and the next purchase, on the look-through figure of ${eff}.`;
   },
   'CIO-E2': (f, _all, s) => {
     s.said.rests('class counting hybrids');
@@ -639,7 +654,7 @@ const RULES: Readonly<Record<string, Rule>> = {
       return text(`The asset mix is consistent with ${profile}. Each asset class is within its limits; the closest to a limit is ${className(classOf(t))}, ${split(t) ? `at ${said.pct(t.pct, 'class counting hybrids')} against a range of` : 'with a range of'} ${range(t)}.`, unless(s, mixMoves, `We recommend no change to the allocation, with a review after any market move of ${said.limit(FALL, 'limit')} or more.`));
     }
     const [a, b] = x.out;
-    const basis = x.out.some(split) ? 'Counting what the hybrid funds hold, ' : '';
+    const basis = x.out.some(split) ? `Counting what the hybrid funds hold${x.out.some((r) => classOf(r) === 'Equity' && beforeHedges(facts, r.pct)) ? ', before hedges' : ''}, ` : '';
     const first = `${say(a!)}${split(a!) ? ' of the portfolio,' : ''} ${a!.side} the range of ${range(a!)} by ${said.money(a!.edgeCr, 'distance to the range')}`;
     return text(
       classOf(a!) !== 'Equity' ? `The asset mix is not consistent with ${profile}.` : a!.side === 'above' ? `Equity exposure exceeds what ${profile} ${chosen ? 'permits' : 'permit'}.` : `Equity exposure is below what ${profile} ${chosen ? 'requires' : 'require'}.`,
@@ -664,7 +679,7 @@ const RULES: Readonly<Record<string, Rule>> = {
       );
     }
     const x = figures<F1Figures>(f);
-    return `${x.othersAbove ? 'More than one issuer exceeds the limit within the debt.' : 'Issuer concentration within the debt exceeds the limit.'} ${said.company(x.issuer.label)} is ${said.pct(x.pctOfDebt, 'issuer')} of it (${said.money(x.totalCr, 'issuer')}), against a limit of ${said.limit(x.limitPct, 'limit')}. Debt is held for capital protection, which a single issuer could impair. ${orPlan(s, 'We recommend placing the next maturity or purchase elsewhere.', NOT_ADDED_TO, [companyTarget(facts, x.issuer, (f.rows?.companies ?? []).flatMap((c) => c.via.map((v) => v.fund)))])}`.trimEnd();
+    return `${x.othersAbove ? 'More than one issuer exceeds the limit within the debt.' : 'Issuer concentration within the debt exceeds the limit.'} ${said.company(x.issuer.label)} is ${said.pct(x.pctOfDebt, 'issuer')} of it (${said.money(x.totalCr, 'issuer')}), against a limit of ${said.limit(x.limitPct, 'limit')}. Debt is held for capital protection, which a single issuer could impair. ${orPlanOn(s, x.issuer.key, 'ofDebt', 'We recommend placing the next maturity or purchase elsewhere.', companyTarget(facts, x.issuer, (f.rows?.companies ?? []).flatMap((c) => c.via.map((v) => v.fund))))}`.trimEnd();
   },
   'CIO-H1': (f, _all, { said }) => {
     const x = figures<H1Figures>(f);

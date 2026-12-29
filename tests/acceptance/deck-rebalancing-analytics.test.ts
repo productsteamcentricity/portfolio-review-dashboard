@@ -7,12 +7,14 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DECK_BOOKS, familyBook, largeBook } from '../fixtures/deck-books.ts';
 import { liveRanksPack, packPort } from '../helpers/ai-analyst.ts';
-import { consolidate, deckOfBook, keepOne, rebalancingDeck, topUp, type BookDeck } from '../helpers/deck-books-run.ts';
+import { consolidate, deckOfBook, exchange, exitWhole, keepOne, rebalancingDeck, topUp, type BookDeck } from '../helpers/deck-books-run.ts';
 import { checkSlide } from '../helpers/deck-checks.ts';
 import { analyticsFaults, analyticsTexts } from '../helpers/commentary-checks.ts';
 import { layoutFindings, pagesOf, totalFindings, type Deck } from './deck-acceptance-checks.ts';
 import { deckInputsOf } from '../../app/src/ui/store.ts';
-import { averagePair, equityLooked, rebalancingAnalytics } from '../../app/src/views/rebalancing-analytics-vm.ts';
+import { averagePair, rebalancingAnalytics } from '../../app/src/views/rebalancing-analytics-vm.ts';
+import { equityNet } from '../../app/src/views/cio-pages-vm.ts';
+import { hybridBook } from '../helpers/argument-books.ts';
 import { weightedBeforeAfter } from '../../app/src/views/weighted-analytics.ts';
 import { c54CategoryLines, c54FundLines, c54Tiles } from '../../app/src/exports/pptx/components/C-54-weighted-analytics.ts';
 import { c55Lines } from '../../app/src/exports/pptx/components/C-55-rebalance-why.ts';
@@ -196,8 +198,8 @@ describe('the sentences', () => {
       if (after) {
         const t = after.outcome.totals, sold = (t.released / t.portfolio) * 100;
         more.push(f2(sold), f2(100 - sold), '1');
-        const l = equityLooked(inp, after);
-        if (l) more.push(f2(l.now), f2(l.then));
+        const l = equityNet(inp.cio?.run, inp.cio?.refs, after);
+        if (l) more.push(f2(l.now.pct), f2(l.then.pct));
         for (const o of [averagePair(inp.lookthrough!.scopes.find((s) => s.basis.key === 'family')!.overlap), averagePair(after.postScope!.overlap)]) if (o !== null) more.push(f2(o));
       }
       const texts = analyticsTexts(x.d);
@@ -211,14 +213,15 @@ describe('the sentences', () => {
     }
     assert.ok(lines > 25, String(lines));
   });
-  // CR-0058 (D424): worked out again from the holdings: every equity holding whole, and of a hybrid fund the shares its portfolio lists
+  // CR-0058 (D424): worked out again from the holdings: every equity holding whole, and of a hybrid fund the shares its portfolio lists,
+  // less the part it hedges (D425)
   test('more of the value moves with the equity market only where equity rises with the shares inside hybrid funds counted', async () => {
     const f2 = (v: number): string => `${v.toFixed(2)}%`;
-    const own = (x: D): [number, number] => {
+    const own = (x: D, net = true): [number, number] => {
       const { inp, after } = vmOf(x);
       return ([[inp.review.holdings, inp.lookthrough!.holdings], [after!.outcome.after, after!.postHoldings!]] as const).map(([hs, lt]) => {
         const cr = (h: (typeof hs)[number]): number => (h.inclusion.status === 'included' && h.cmv.kind === 'value' ? h.cmv.v : 0);
-        const eq = (h: (typeof hs)[number]): number => (h.assetClass === 'Equity' ? 1 : h.assetClass === 'Hybrid' ? (lt.find((r) => r.holdingId === h.id)?.equity?.weightPct ?? 0) / 100 : 0);
+        const eq = (h: (typeof hs)[number]): number => (h.assetClass === 'Equity' ? 1 : h.assetClass === 'Hybrid' ? ((lt.find((r) => r.holdingId === h.id)?.equity?.weightPct ?? 0) / 100) * (net ? 1 - (lt.find((r) => r.holdingId === h.id)?.equity?.hedgedPct ?? 0) / 100 : 1) : 0);
         return (hs.reduce((t, h) => t + cr(h) * eq(h), 0) / hs.reduce((t, h) => t + cr(h), 0)) * 100;
       }) as [number, number];
     };
@@ -233,7 +236,21 @@ describe('the sentences', () => {
     // new money into a fund of shares: the share really rises
     const more = await deckOfBook(largeBook(), { channel: 'release', rebalance: topUp(largeBook().book.find((r) => r.asset === 'Equity' && r.product === 'Mutual Funds')!.name, 20) });
     const up: D = { name: 'new money into equity', d: more, plan: true };
-    for (const x of [...(await ALL()).filter((y) => y.plan), up]) assert.deepEqual(faults(x, riskOf(x)), []);
+    // one hybrid fund for another that lists more shares and hedges a part of them: more before hedges, less after them
+    const KOTAK = 'Kotak Multi Asset Allocation Fund-Reg(G)', swap: D = { name: 'a hybrid fund that hedges', d: await deckOfBook(hybridBook(), { channel: 'release', rebalance: exchange(KOTAK, 'Axis Balanced Advantage Fund-Reg(G)') }), plan: true };
+    const [g0, g1] = own(swap, false), [n0, n1] = own(swap);
+    assert.ok(g1 > g0 + 0.5 && n1 < n0 - 0.5, `${g0} to ${g1} before hedges, ${n0} to ${n1} after`);
+    for (const x of [...(await ALL()).filter((y) => y.plan), up, swap]) assert.deepEqual(faults(x, riskOf(x)), []);
+    assert.ok(riskOf(swap).endsWith(`With the shares inside hybrid funds counted, net of hedges, equity goes from ${f2(n0)} to ${f2(n1)} of the portfolio.`), riskOf(swap));
+    // seeded: the conclusion on the shares before hedges
+    assert.ok(faults(swap, `The plan raises the share of equity. With the shares inside hybrid funds counted, equity goes from ${f2(g0)} to ${f2(g1)} of the portfolio, so more of the value moves with the equity market.`).length > 0);
+    // the figure of today is the one of "More equity than it seems", on both slides that print it, and each says that it is net of hedges
+    const at = (id: string): string => swap.d.inv.slides.filter((_s, i) => swap.d.ofSlide[i] === id).flatMap((s) => s.shapes.map((q) => q.text)).join('\n');
+    assert.ok(at('C-07').includes('equity, net of hedges') && at('C-07').includes(f2(n0)) && at('C-44').includes(`, net of hedges, equity is ${f2(n0)}.`), at('C-44'));
+    // money taken out as cash: a larger share of what stays invested, and no more of the value
+    const out: D = { name: 'cash taken out', d: await deckOfBook(largeBook(), { channel: 'release', rebalance: exitWhole(largeBook().book.find((r) => r.asset === 'Debt' && r.product === 'Mutual Funds')!.name) }), plan: true };
+    assert.match(riskOf(out), /^The plan raises the share of equity\. .*equity goes from \d\d\.\d\d% to \d\d\.\d\d% of what stays invested\./i);
+    assert.doesNotMatch(riskOf(out), /moves with the equity market/);
     assert.match(riskOf(plan), /By asset class equity goes from \d\d\.\d\d% to \d\d\.\d\d%, as hybrid falls from \d\.\d\d% to 0\.00%; with the shares inside hybrid funds counted it stays at \d\d\.\d\d%\.$/);
     assert.match(riskOf(up), /^The plan raises the share of equity\./);
     // seeded: the sentence as it was

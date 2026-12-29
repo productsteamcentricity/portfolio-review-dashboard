@@ -17,7 +17,12 @@ export type PlanOnDeck = {
   newHouses: ReadonlyMap<string, readonly string[]>;
   /** What it does to the asset classes and the sectors; absent: not known. */
   shift?: Shift;
+  /** CR-0058 (D424, D425): what it leaves the portfolio with of each company; absent: not known (the AI Analyst's draft). */
+  company?: CompanyAfter;
 };
+/** CR-0058 (D424): what the portfolio holds of a company through every line (its shares, the funds' shares of it and its debt), as shares
+ * of the portfolio and of the debt, now and after the plan; `adds`: one of the three ways holds more of it. Null when not known. */
+export type CompanyAfter = (key: string) => { ofBook: { now: number; then: number }; ofDebt: { now: number; then: number }; adds: boolean } | null;
 /** A plan's outcome for the whole portfolio. */
 export type Shift = {
   /** By asset class in lower case: its share of the portfolio now and after the plan, percent, and the money that comes in (below zero:

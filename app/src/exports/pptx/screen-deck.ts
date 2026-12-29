@@ -88,7 +88,7 @@ import { deckAmcInsight, deckAssetInsight, deckEquityInsight } from '../../comme
 import { observationBullets } from '../../commentary/slide.ts'; // CR-0041
 import { deckRun, openingOf, regularGaps, saidOf } from '../../commentary/page1.ts';
 import { fundsHeld } from '../../commentary/plan-outcome.ts';
-import { ADVISER_PLAN, adviserPlan, analystPlan, cardsBesidePlans, everyPlan, glanceOnHouses, LEFT_ALONE, NOT_ADDED_TO, ONE_STAYS, partsOf, shiftOf, type PlanOnDeck, type Shift, type Target } from '../../commentary/plan.ts'; // CR-0047
+import { ADVISER_PLAN, adviserPlan, analystPlan, cardsBesidePlans, everyPlan, glanceOnHouses, LEFT_ALONE, NOT_ADDED_TO, ONE_STAYS, partsOf, shiftOf, type PlanOnDeck, type Shift, type Target, type CompanyAfter } from '../../commentary/plan.ts'; // CR-0047
 import { PART_KNOWN, snapshotDesign, type Side, type SnapshotDesign } from '../../commentary/snapshot-design.ts'; // CR-0050
 import { returnOf, weightedMeasures } from '../../views/snapshot-measures.ts';
 import { fundName } from '../../insights/language/format.ts';
@@ -97,7 +97,7 @@ import { costSlideOf, type CostSlideVM } from '../../commentary/cost-efficiency.
 import { c47Renderer } from './components/C-47-cost-efficiency.ts';
 import { c44Renderer } from './components/C-44-portfolio-observations.ts';
 import { c45MatrixLine, c45Renderer, c45TwoDecimals } from './components/C-45-funds-same-job.ts';
-import { cioPage1VM, cioPage2VM, companiesAfter, type CioRun } from '../../views/cio-pages-vm.ts';
+import { cioPage1VM, cioPage2VM, companiesAfter, equityNet, type CioRun } from '../../views/cio-pages-vm.ts';
 import { lintText } from './text-lint.ts';
 import { C54_POST_ID, C54_PRE_ID, c54Renderer, type C54Input } from './components/C-54-weighted-analytics.ts'; // CR-0052
 import { c55Renderer } from './components/C-55-rebalance-why.ts';
@@ -112,7 +112,7 @@ import { cioStage3PageVM, s3DeckPage } from '../../views/cio-stage3-vm.ts';
 /** CR-0043: the current slide's line, said of the portfolio after the plan (it opens with a sector's name). */
 const afterThePlan = (t: string | null): string | null => (t === null ? null : `After the plan, ${t}`);
 /** CR-0047: the plans the slides of a deck show: the adviser's (C-27, C-28, C-29) and the AI Analyst's draft (C-40). */
-export function deckPlans(inp: Pick<DeckInputs, 'scenario' | 'review' | 'lookthrough'>, ids: readonly string[]): PlanOnDeck[] {
+export function deckPlans(inp: Pick<DeckInputs, 'scenario' | 'review' | 'lookthrough'> & Partial<Pick<DeckInputs, 'cio'>>, ids: readonly string[]): PlanOnDeck[] {
   const after = inp.scenario?.after, P = inp.scenario?.aiAnalyst;
   const held = new Set<string>(inp.review.holdings.map((h) => h.id));
   const sectors = (x: ScopeLookthrough | null | undefined): Map<string, number> => new Map((x?.equity.sectors.lines ?? []).flatMap((l) => (l.pct.kind === 'value' ? [[l.label.trim().toLowerCase(), l.pct.v] as const] : [])));
@@ -134,12 +134,20 @@ export function deckPlans(inp: Pick<DeckInputs, 'scenario' | 'review' | 'lookthr
     const funds = after!.outcome.after.filter((x) => h.holdingIds.includes(x.id) && !held.has(x.id)).map((x) => plainText(x.instrumentName));
     return funds.length === 0 ? [] : [[h.key, funds] as const, [h.name, funds] as const];
   }));
+  const run = inp.cio?.run && !('why' in inp.cio.run) ? inp.cio.run : null;
+  let reads: CompanyAfter | null = null; // made when a sentence first asks
+  const company: CompanyAfter = (key) => (reads ??= run && run.facts.scopeKey === 'family' && inp.cio!.refs ? companiesAfter(run.facts, inp.cio!.refs, after!) : () => null)(key);
   return [
     ...(after && ['C-27', 'C-28', 'C-29'].some((id) => ids.includes(id))
-      ? [adviserPlan(after.plan.rows, [...held], bought, soldWhole(after.outcome), shift())] : []),
+      ? [{ ...adviserPlan(after.plan.rows, [...held], bought, soldWhole(after.outcome), shift()), company }] : []),
     ...(P && ids.includes('C-40') ? [analystPlan(P.recs, { classes: new Map(), leansTo: heavier(inp.lookthrough?.holdings ?? [], new Set(P.recs.flatMap((r) => r.destinations.flatMap((d) => d.holdingIds as readonly string[])))) })] : []),
   ];
 }
+/** What part of the portfolio these holdings are after the plan, percent. */
+const shareAfter = (a: Pick<AfterPlan, 'outcome'>) => (ids: readonly string[]): number | null => {
+  const cr = (hs: readonly Holding[]): number => hs.reduce((t, h) => t + (h.inclusion.status === 'included' && h.cmv.kind === 'value' ? h.cmv.v : 0), 0), all = cr(a.outcome.after);
+  return all > 0 ? (cr(a.outcome.after.filter((h) => ids.includes(h.id))) / all) * 100 : null;
+};
 const fundsOf = fundsHeld;
 /** W-177: the post variant of an analytics slide (the live `postan` titles and sub-line, with the live rbMissNote). */
 const postOf = (title: string, lead: string, miss: string): PostVariant => ({ title, lead: [miss ? `${lead} ${miss}` : lead] });
@@ -233,7 +241,7 @@ export function snapshotOf(inp: ScreenDeckInput, scope: DeckPlan['scope'], ids: 
     scope: scope.kind, unit: slideUnit([...(cmv?.kind === 'value' ? [cmv.v] : []), ...(own ? [own.a.outcome.totals.portfolioAfter / 1e9] : [])]), overview, client, now,
     returns: contributorsVMOf(inp.returns, inp.review, inp.performance).scopes.find((s) => s.key === scope.key) ?? null,
     run, lead: run ? openingOf(run, inp.cio!.state, plans) : null, regularGap: run ? regularGaps(inp.performance, run.facts) : () => null, plans,
-    adviser: own && adviser && after ? { plan: adviser, after, totals: own.a.outcome.totals, kept: kept(), company: run && inp.cio?.refs ? companiesAfter(run.facts, inp.cio.refs, own.a) : () => null, equity: equityLooked(inp, own.a) } : null,
+    adviser: own && adviser && after ? { plan: adviser, after, totals: own.a.outcome.totals, kept: kept(), company: adviser.company ?? (() => null), equity: equityLooked(inp, own.a), share: shareAfter(own.a) } : null,
     measures: weightedMeasures(inp, scope.kind === 'family' ? null : inScope, own ? own.a : null),
   });
   const valued = scope.kind === 'family' ? cmv : run?.facts.totalValueCr;
@@ -361,7 +369,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       if (!side) throw new Error(`${slide.id}: there is no plan`);
       const of = (id: string, own: AnalyticsSide, post: boolean): C54Input => ({
         id, side: own, before: post ? x.before : null, unit: inp.review.displayUnit, asOnText, extra: [post ? outsideCash() : null, uploadSentence(cioUpload(), ['holding', 'holdings'])],
-        paragraphs: post ? changeParagraphs(x.before, own, inp.review.displayUnit, equityLooked(inp, inp.scenario?.after ?? null)) : currentParagraphs(own, inp.review.displayUnit),
+        paragraphs: post ? changeParagraphs(x.before, own, inp.review.displayUnit, equityNet(inp.cio?.run, inp.cio?.refs, inp.scenario?.after)) : currentParagraphs(own, inp.review.displayUnit),
       });
       // the two slides of a plan have one arrangement: each is drawn knowing the other
       const pair = after ? of(C54_PRE_ID, x.before, false) : slide.id === C54_PRE_ID && x.after ? of(C54_POST_ID, x.after, true) : null;

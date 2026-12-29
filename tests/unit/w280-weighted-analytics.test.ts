@@ -18,6 +18,7 @@ import { rebalancingAnalyticsHeads, rebalancingAnalyticsRows } from '../../app/s
 import { fitTable } from '../../app/src/exports/pptx/fit.ts';
 import { deckFootnote } from '../../app/src/exports/pptx/deck-notes.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
+import type { EquityNet } from '../../app/src/commentary/net-equity.ts';
 
 type H = { id: string; name: string; cr: number; asset?: string; product?: string; cat?: string; key?: string };
 const hold = (x: H): Holding => ({
@@ -214,8 +215,8 @@ describe('the financial review of the sentences', () => {
   });
   test('4. lower averages are averages, and more moves with the equity market only where equity rises with hybrids looked through', () => {
     const s = (e: number, sd: number, h = 0): AnalyticsSide => side([asset('Equity', 2, e / 10, e), ...(h > 0 ? [asset('Hybrid', 1, h / 10, h)] : []), asset('Debt', 1, 10 - (e + h) / 10, 100 - e - h)], tot(3, { sd: [sd, 0.6] }), []);
-    const says = (a: AnalyticsSide, b: AnalyticsSide, l: { now: number; then: number; arbitrage: boolean } | null): string => text(changeParagraphs(a, b, 'crore', l), 'risk');
-    const at2 = (now: number, then: number, arbitrage = false) => ({ now, then, arbitrage });
+    const says = (a: AnalyticsSide, b: AnalyticsSide, l: EquityNet | null): string => text(changeParagraphs(a, b, 'crore', l), 'risk');
+    const at2 = (now: number, then: number, hedged = false, cr = then / 10): EquityNet => ({ now: { pct: now, cr: now / 10, hedged: false }, then: { pct: then, cr, hedged } });
     const LOW = 'The weighted averages of the equity funds\' risk measures are lower. The weighted standard deviation goes from 14.50% to 13.75%.';
     assert.equal(says(s(60, 14.5), s(60, 13.75), at2(60, 60)), LOW);
     assert.equal(says(s(60, 14.5), s(68, 13.75), at2(60, 68)), 'The plan raises the share of equity. Equity goes from 60.00% to 68.00% of the portfolio, so more of the value moves with the equity market. The weighted standard deviation goes from 14.50% to 13.75%.');
@@ -223,7 +224,10 @@ describe('the financial review of the sentences', () => {
     assert.equal(says(s(60, 14.5, 10), s(68, 13.75), at2(68, 68)), `${LOW} By asset class equity goes from 60.00% to 68.00%, as hybrid falls from 10.00% to 0.00%; with the shares inside hybrid funds counted it stays at 68.00%.`);
     assert.match(says(s(60, 14.5, 10), s(61, 13.75), at2(67, 61)), /with the shares inside hybrid funds counted it goes from 67\.00% to 61\.00%\.$/);
     assert.match(says(s(60, 14.5, 10), s(68, 13.75, 2), at2(65, 69)), /^The plan raises the share of equity\. With the shares inside hybrid funds counted, equity goes from 65\.00% to 69\.00% of the portfolio, so more of the value moves/);
-    assert.match(says(s(60, 14.5), s(68, 13.75), at2(58, 66, true)), /^The plan raises the share of equity\. With the shares inside hybrid funds counted and arbitrage funds taken as debt, equity goes from 58\.00% to 66\.00%/);
+    assert.match(says(s(60, 14.5), s(68, 13.75), at2(58, 66, true)), /^The plan raises the share of equity\. With the shares inside hybrid funds counted, net of hedges, equity goes from 58\.00% to 66\.00%/);
+    // D425: a hybrid fund exchanged for one that hedges; money taken out, so that the share rises and the equity does not
+    assert.equal(says(s(40, 14.5, 60), s(40, 13.75, 60), at2(82, 81, true)), `${LOW} With the shares inside hybrid funds counted, net of hedges, equity goes from 82.00% to 81.00% of the portfolio.`);
+    assert.match(says(s(60, 14.5), s(68, 13.75), at2(60, 68, false, 6)), /^The plan raises the share of equity\. Equity goes from 60\.00% to 68\.00% of what stays invested\. The weighted/);
     // not known: no conclusion
     assert.equal(says(s(60, 14.5, 10), s(68, 13.75), null), LOW);
     assert.equal(says(side([asset('Equity', 1, 6, 60)], tot(1, {}), []), side([asset('Equity', 1, 7, 70)], tot(1, {}), []), at2(75, 75)), 'The plan does not raise the exposure to the equity market. By asset class equity goes from 60.00% to 70.00%; with the shares inside hybrid funds counted it stays at 75.00%.');

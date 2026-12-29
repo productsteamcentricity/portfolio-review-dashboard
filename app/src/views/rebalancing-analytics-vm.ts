@@ -8,7 +8,7 @@ import type { AfterPlan } from './rebalancing-after.ts';
 import type { ReviewLookthrough } from '../model/lookthrough.ts';
 import { computeLiquidity } from '../engine/aggregate/allocation.ts';
 import { computeTotals } from '../engine/aggregate/totals.ts';
-import { ipsActuals, ipsArbitrage, ipsUnsplitHybrid, type IpsInput } from '../engine/ips.ts';
+import { ipsActuals, ipsUnsplitHybrid, type IpsInput } from '../engine/ips.ts';
 import { comparedFunds } from '../engine/overlap.ts';
 import { compositionRows, whyParagraphs, type CompositionRow, type EquityLooked, type Paragraph } from '../commentary/rebalancing-analytics.ts';
 import { shortReasons } from '../commentary/short-reasons.ts';
@@ -26,19 +26,20 @@ export function housesSide(amc: AmcConcentration | null | undefined, holdings: r
   const tested = vm.cap.tested && vm.cap.pct !== null;
   return { rows: vm.rows.map((r) => ({ name: r.name, cr: v(r.cr), pct: v(r.pct), above: r.capStatus === null ? null : r.capStatus === 'above' })), capPct: tested ? vm.cap.pct : null, above: tested ? vm.rows.filter((r) => r.kind === 'house' && r.capStatus === 'above').length : null };
 }
-/** CR-0058 (D424): the share of equity with the shares inside hybrid funds counted, now and after the plan, percent of the value: the
+/** CR-0058 (D424, D425): the profile's share of equity, the shares inside hybrid funds counted before hedges, now and after the plan,
+ * percent of the value: for the rows on the profile alone (what moves with the market is commentary/net-equity.ts). It is the
  * equity row of IPS Profile Compliance (engine/ips.ts ipsActuals effEq), on the holdings of each side. Null where a side has no
  * look-through, or a hybrid fund with no split on file, so that the share is not known whole. */
 export function equityLooked(inp: { review: Pick<AnalyticsSources['review'], 'holdings' | 'assets'>; lookthrough: ReviewLookthrough | null }, after: Pick<AfterPlan, 'outcome' | 'assets' | 'postHoldings'> | null): EquityLooked | null {
   if (!after || !inp.lookthrough || after.postHoldings === null) return null;
-  const side = (holdings: readonly Holding[], assets: IpsInput['assets'], records: ReviewLookthrough['holdings']): { v: number; arbitrage: boolean } | null => {
+  const side = (holdings: readonly Holding[], assets: IpsInput['assets'], records: ReviewLookthrough['holdings']): number | null => {
     const totals = computeTotals(holdings);
     const x: IpsInput = { holdings, totals, assets, liquidity: computeLiquidity(holdings, totals), family: null, lookthroughs: new Map(records.map((r) => [r.holdingId, r])), cost: null };
     const { v } = ipsActuals(x).effEq;
-    return v === null || ipsUnsplitHybrid(x) !== null ? null : { v: v * 100, arbitrage: ipsArbitrage(x) !== null };
+    return v === null || ipsUnsplitHybrid(x) !== null ? null : v * 100;
   };
   const now = side(inp.review.holdings, inp.review.assets, inp.lookthrough.holdings), then = side(after.outcome.after, after.assets, after.postHoldings);
-  return now === null || then === null ? null : { now: now.v, then: then.v, arbitrage: now.arbitrage || then.arbitrage };
+  return now === null || then === null ? null : { now, then };
 }
 export type RebalancingAnalytics = { before: AnalyticsSide; after: AnalyticsSide; /** CR-0058, the workbook's. */ houses: { before: HousesSide | null; after: HousesSide | null }; composition: CompositionRow[]; why: Paragraph[]; reasons: ReadonlyMap<string, string> };
 

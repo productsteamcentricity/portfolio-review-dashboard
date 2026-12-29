@@ -19,7 +19,8 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **Portfolio Insights** no longer repeats the sentence on the plan that the Portfolio Observations of the same deck print.
 - **With a plan** the Review Snapshot says what it does with a point it changes: the houses above the cap with their shares before and after, one company
   and one issuer by all the plan leaves of them, never "add no more" beside a plan that adds. Portfolio Analytics (Proposed) says that more of the value
-  moves with the equity market only where equity rises with the shares inside hybrid funds counted.
+  moves with the equity market only where equity rises with the shares inside hybrid funds counted, net of hedges; a slide that prints equity before
+  and after hedges says which is which.
 - A class outside its range is no longer under "What is working"; the Observations and the Snapshot give one advice on it. Contributors and Laggards
   says "since purchase". No page of the Observations is left 30% blank so that a part can start the next one.
 - The parity check compares the words of a name with a number in it; the Snapshot's verdict on the benchmarks is held against the Observations'. No engine

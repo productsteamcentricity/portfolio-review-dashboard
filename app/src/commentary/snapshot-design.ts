@@ -29,8 +29,8 @@ import { highestPair } from '../views/insights.ts';
 import { INDEX_OUTCOME, printedGap } from './combined.ts';
 import { kindOf, type Lead } from './kinds.ts';
 import { NO_EXTRAS, readAgainst, type Scene } from './observations.ts';
-import type { PlanOnDeck } from './plan.ts';
-import { ROWS, tagOf, type CompanyAfter, type Draft, type PlanNow, type RowScene, type SnapshotRow } from './snapshot-rows.ts';
+import type { CompanyAfter, PlanOnDeck } from './plan.ts';
+import { ROWS, tagOf, type Draft, type PlanNow, type RowScene, type SnapshotRow } from './snapshot-rows.ts';
 import type { EquityLooked } from './rebalancing-analytics.ts';
 import { joinList, refusal, Said } from './say.ts';
 
@@ -64,7 +64,7 @@ export type DesignSources = {
   /** Every plan the deck shows: no step may advise against one. */
   plans: readonly PlanOnDeck[];
   /** The adviser's plan, when the deck shows it and it moves money. */
-  adviser: { plan: PlanOnDeck; after: Side; totals: ScenarioTotals; /** The mutual funds the plan takes nothing from: their share of the value now, percent, and their return. */ kept: { pct: number; return3y: WeightedFigure | null } | null; /** CR-0058: what it leaves the portfolio with of each company, and its equity with hybrid funds counted. */ company: CompanyAfter; equity: EquityLooked | null } | null;
+  adviser: { plan: PlanOnDeck; after: Side; totals: ScenarioTotals; /** The mutual funds the plan takes nothing from: their share of the value now, percent, and their return. */ kept: { pct: number; return3y: WeightedFigure | null } | null; /** CR-0058: what it leaves the portfolio with of each company, and its equity with hybrid funds counted. */ company: CompanyAfter; equity: EquityLooked | null; share: PlanNow['share'] } | null;
   measures: WeightedMeasures;
 };
 
@@ -169,7 +169,7 @@ function planNow(a: DesignSources['adviser'], now: Side): PlanNow | null {
   const housesOf = (x: AmcVM): Map<string, number> => new Map(x.rows.flatMap((r) => { const v = num(r.pct.value); return r.kind === 'house' && v !== null ? [[r.name, v] as const] : []; }));
   return {
     plan: a.plan, fewer: a.after.funds !== null && fundsNow !== null && a.after.funds < fundsNow,
-    houses: amc && now.amc ? { now: housesOf(now.amc), then: housesOf(amc) } : null, company: a.company, equity: a.equity,
+    houses: amc && now.amc ? { now: housesOf(now.amc), then: housesOf(amc) } : null, company: a.company, equity: a.equity, share: a.share,
     sector: (label) => num(equity?.sectors.rows.find((r) => r.label === label)?.pct.value),
   };
 }

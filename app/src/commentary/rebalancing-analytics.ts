@@ -11,6 +11,7 @@ import type { ScenarioTotals } from '../model/scenario.ts';
 import { formatIndian } from '../views/format.ts';
 import { ASSET_ORDER } from '../model/review.ts';
 import { comparable, NOT_GIVEN, type AnalyticsRow, type AnalyticsSide, type WeightedMetric } from '../views/weighted-analytics.ts';
+import type { EquityNet } from './net-equity.ts';
 import { checked, joinList, Said } from './say.ts';
 
 export type Paragraph = { id: string; lead: string; text: string };
@@ -144,11 +145,10 @@ const subject = (c: Compared, all: string): { text: string; one: boolean } => {
 const direction = (c: Compared, one: boolean): string | null => (c.up === 0 && c.down === 0 ? (one ? 'does not change' : 'do not change') : c.down === 0 ? `${one ? 'is' : 'are'} higher` : c.up === 0 ? `${one ? 'is' : 'are'} lower` : null);
 const capital = (t: string): string => t.replace(/^./, (c) => c.toUpperCase());
 
-/** The share of equity with the shares inside hybrid funds counted, now and after the plan, percent (views/rebalancing-analytics-vm.ts
- * equityLooked). `arbitrage`: an arbitrage fund is held, which that figure counts as debt. */
-export type EquityLooked = { now: number; then: number; arbitrage: boolean };
-/** "What changes after rebalancing": the breadth, the record of the funds, and what the change costs in risk. `looked`: null, not known. */
-export function changeParagraphs(now: AnalyticsSide, then: AnalyticsSide, unit: DisplayUnit, looked: EquityLooked | null): Paragraph[] {
+/** The equity row of the profile, now and after the plan, percent (views/rebalancing-analytics-vm.ts equityLooked): before hedges. */
+export type EquityLooked = { now: number; then: number };
+/** "What changes after rebalancing": the breadth, the record of the funds, and what the change costs in risk. `net`: net-equity.ts; null, not known. */
+export function changeParagraphs(now: AnalyticsSide, then: AnalyticsSide, unit: DisplayUnit, net: EquityNet | null): Paragraph[] {
   const { out, add } = writer(unit);
   const [n0, n1] = [now.a.total.funds, then.a.total.funds];
   add('breadth', (s) => {
@@ -172,14 +172,18 @@ export function changeParagraphs(now: AnalyticsSide, then: AnalyticsSide, unit: 
     const c = compared(s, now, then, [['sd', 'standard deviation', pct], ['dc', 'downside capture', pct], ['beta', 'beta', two]]);
     const of = (x: AnalyticsSide, k: string): number => x.a.rows.find((r) => r.level === 'asset' && r.asset === k)?.pct ?? 0;
     const [e0, e1] = [of(now, 'Equity'), of(then, 'Equity')], up = (a: number, b: number): boolean => Number(two(b)) > Number(two(a));
-    // CR-0058 (D424): more of the value moves with the equity market only where equity rises with the shares inside hybrid funds counted;
-    // by asset class it also rises when a hybrid fund that holds shares is sold. Where that share is not known nothing is said of it
+    // CR-0058 (D424, D425): more of the value moves with the equity market only where equity rises with the shares inside hybrid funds
+    // counted and their hedges left out; by asset class it also rises when a hybrid fund that holds shares is sold. Where that share is not
+    // known nothing is said of it. Beside money taken out the share may rise while the equity itself does not: then it is only a share
+    const looked = net && { now: net.now.pct, then: net.then.pct }, grows = net !== null && net.then.cr > net.now.cr + 1e-7;
     const more = looked !== null && up(looked.now, looked.then), byClass = up(e0, e1);
-    const counted = looked?.arbitrage ? 'with the shares inside hybrid funds counted and arbitrage funds taken as debt' : 'with the shares inside hybrid funds counted';
+    const counted = net && (net.now.hedged || net.then.hedged) ? 'with the shares inside hybrid funds counted, net of hedges' : 'with the shares inside hybrid funds counted';
     const one = looked !== null && two(looked.now) === two(e0) && two(looked.then) === two(e1);
-    const equity = !more ? '' : one ? `Equity goes from ${s.pct(e0, 'share')} to ${s.pct(e1, 'share')} of the portfolio, so more of the value moves with the equity market.`
-      : `${capital(counted)}, equity goes from ${s.pct(looked.now, 'share counting hybrids')} to ${s.pct(looked.then, 'share counting hybrids')} of the portfolio, so more of the value moves with the equity market.`;
-    const class1 = looked === null || more || !byClass ? '' : `By asset class equity goes from ${s.pct(e0, 'share')} to ${s.pct(e1, 'share')}${up(of(then, 'Hybrid'), of(now, 'Hybrid')) ? `, as hybrid falls from ${s.pct(of(now, 'Hybrid'), 'share')} to ${s.pct(of(then, 'Hybrid'), 'share')}` : ''}; ${counted} it ${moved(s, looked.now, looked.then, 'share counting hybrids', pct)}.`;
+    const end = grows ? 'of the portfolio, so more of the value moves with the equity market' : 'of what stays invested';
+    const equity = !more ? '' : one ? `Equity goes from ${s.pct(e0, 'share')} to ${s.pct(e1, 'share')} ${end}.`
+      : `${capital(counted)}, equity goes from ${s.pct(looked.now, 'share counting hybrids')} to ${s.pct(looked.then, 'share counting hybrids')} ${end}.`;
+    // a hybrid fund exchanged for another leaves the asset class as it is: only this share shows the change
+    const class1 = looked === null || more ? '' : !byClass ? (two(e0) === two(e1) && two(looked.now) !== two(looked.then) ? `${capital(counted)}, equity ${moved(s, looked.now, looked.then, 'share counting hybrids', pct)} of the portfolio.` : '') : `By asset class equity goes from ${s.pct(e0, 'share')} to ${s.pct(e1, 'share')}${up(of(then, 'Hybrid'), of(now, 'Hybrid')) ? `, as hybrid falls from ${s.pct(of(now, 'Hybrid'), 'share')} to ${s.pct(of(then, 'Hybrid'), 'share')}` : ''}; ${counted} it ${moved(s, looked.now, looked.then, 'share counting hybrids', pct)}.`;
     const missing = notCompared(s, c.uneven);
     const figures = [c.parts.length === 0 ? '' : `${capital(joinList(c.parts))}.`, missing].filter((x) => x !== '').join(' ');
     if (more) return { lead: 'The plan raises the share of equity.', text: [equity, figures].filter((x) => x !== '').join(' ') };

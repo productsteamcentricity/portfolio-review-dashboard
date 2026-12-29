@@ -12,6 +12,7 @@
 
 import type { BookDeck } from './deck-books-run.ts';
 import { chartDetail, type Slide } from './slide-inventory.ts';
+import { companyIn } from './snapshot-checks.ts';
 import { cioWordedRunOfState, deckInputsOf } from '../../app/src/ui/store.ts';
 import { deckRun, saidOf } from '../../app/src/commentary/page1.ts';
 import { deckPlans } from '../../app/src/exports/pptx/screen-deck.ts';
@@ -205,6 +206,9 @@ const WORK: Readonly<Record<string, Work>> = {
   'part of the category behind': (f, _n, c, s) => { const own = activeFunds(c, / within (.+?) funds comes/.exec(s)?.[1] ?? '-'); return near(f, (fundCr(c, own.filter((x) => isBehind(c, x.label))) / fundCr(c, own)) * 100, 'pct'); },
   'funds of the category behind': (f, _n, c, s) => numbers(f)[0] === activeFunds(c, / within (.+?) funds comes/.exec(s)?.[1] ?? '-').filter((x) => isBehind(c, x.label)).length,
   'line share after the plan': (f, _n, c, s) => { const hs = (c.after?.outcome.after ?? []).filter((h) => h.inclusion.status === 'included'), sum = (xs: typeof hs): number => xs.reduce((t, h) => t + (v<number>(h.cmv) ?? 0), 0); return near(f, (sum(hs.filter((h) => s.slice(0, s.indexOf(f)).split(' open ').pop()!.toLowerCase().includes(fundName(h.instrumentName).toLowerCase()))) / sum(hs)) * 100, 'pct'); },
+  // CR-0058 (D425): the company in the plan's own holdings, by the engine's look-through of each; and the equity net of hedges
+  'company after the plan': (f, _n, c, s) => { const n = /Exposure to (.+?) is higher/.exec(s)?.[1] ?? /limit\. (.+?) is [\d.]+% of it/.exec(s)?.[1] ?? ''; const x = c.after && companyIn(n, c.after.outcome.after, c.after.postHoldings!); return !!x && near(f, / of the debt to $/.test(s.slice(0, s.lastIndexOf(f))) ? x.ofDebt : x.ofBook, 'pct'); },
+  'equity net of hedges': (f, _n, c, s) => { const x = equityInside(c); return x !== null && near(f, x, 'pct') && /, net of hedges, equity is /.test(s); },
   'positions the plan exits': (f, _n, c) => { const n = numbers(f)[0]!; return c.after !== null && n >= 1 && n <= c.after.outcome.changes.filter((x) => x.before > 0 && x.after === 0).length; },
   'active equity funds': (f, _n, c) => numbers(f)[0] === c.facts.funds.filter((x) => isEquityFund(x) && x.passive === false && c.facts.holdings.some((h) => h.fundKey === x.key && (v<number>(h.valueCr) ?? 0) > 0)).length,
   'funds of the category': (f, _n, c, s) => { const n = / within (.+?) funds comes/.exec(s)?.[1] ?? ''; return numbers(f)[0] === c.facts.funds.filter((x) => isEquityFund(x) && x.passive === false && cat(x.category) === cat(n) && c.facts.holdings.some((h) => h.fundKey === x.key && (v<number>(h.valueCr) ?? 0) > 0)).length; },

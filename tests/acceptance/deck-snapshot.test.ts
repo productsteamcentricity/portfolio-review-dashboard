@@ -145,6 +145,14 @@ describe('the checks fail on a broken slide', () => {
     const d = await small(), p = readSnapshot(d);
     assert.ok(figureFaultsOf(change(p, (x) => { x.cards[0]!.text = x.cards[0]!.text.replace('\u20b912.00 L on \u20b948.00 L', '\u20b948.00 L on \u20b913.00 L'); }), d).length > 0);
   });
+  test('CR-0058: a consolidation of the small book that raises its largest house and scheme: both rows say so first', async () => {
+    const d = await deckOfBook(smallBook(), { channel: 'release', rebalance: consolidate(2) }), p = readSnapshot(d), tag = (h: string): string => p.rows.find((r) => r.headline === h)!.tag;
+    assert.deepEqual(snapshotSlideFaults(d, p), []);
+    assert.equal(tag('Fund houses above the cap'), 'Raises SBI from 40.00% to 70.00%; another house goes above the cap');
+    assert.equal(tag('One scheme above the limit'), 'Raises it to 70.00% of the portfolio');
+    for (const [h, was] of [['Fund houses above the cap', 'Another house goes above the cap: 20.00% to 30.00%'], ['One scheme above the limit', 'Raises it to 65.00% of the portfolio']] as const) assert.ok(snapshotSlideFaults(d, change(p, (x) => { x.rows.find((r) => r.headline === h)!.tag = was; })).length > 0, was);
+    assert.ok(snapshotSlideFaults(d, change(p, (x) => { const r = x.rows.find((q) => q.headline === 'One scheme above the limit')!; r.head = 'NEXT STEP'; r.tag = 'Check its size again after the plan'; })).length > 0);
+  });
   test('"IN THE PLAN" where the plan does not do it: a plan that moves nothing, a deck with none, and a row the plan leaves alone', async () => {
     for (const d of [await kept(), await large()]) assert.ok(tagFaults(change(readSnapshot(d), (x) => { x.rows[0]!.head = 'IN THE PLAN'; x.rows[0]!.tag = 'Reduces this holding'; }), d).length > 0, d.book.id);
     const d = await added(), p = readSnapshot(d), i = p.rows.findIndex((r) => r.headline === 'More funds than separate ideas');

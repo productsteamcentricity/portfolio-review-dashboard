@@ -155,7 +155,7 @@ test('one company is one row, by the finding that opens the Observations', () =>
 });
 test('a plan on a portfolio whose total is zero: the money moved, and no share of it', () => {
   const { facts, run } = CASES[0]!, plan = { name: "The adviser's plan", moves: new Map(), newHouses: new Map() }, side = { equity: null, debt: null, amc: null, overlap: null, funds: 2 };
-  const reason = (portfolio: number): string => snapshotDesign({ ...src({ run: { facts, run } }), now: side, plans: [plan], adviser: { plan, after: side, totals: { portfolio, portfolioAfter: portfolio, released: 1e10, freshMoney: 0 } as never, kept: null, company: () => null, equity: null } }).view.reason;
+  const reason = (portfolio: number): string => snapshotDesign({ ...src({ run: { facts, run } }), now: side, plans: [plan], adviser: { plan, after: side, totals: { portfolio, portfolioAfter: portfolio, released: 1e10, freshMoney: 0 } as never, kept: null, company: () => null, equity: null, share: () => null } }).view.reason;
   assert.match(reason(1e11), /^The plan moves \u20B910\.00 Cr \(10\.00%\)/);
   assert.match(reason(0), /^The plan moves \u20B910\.00 Cr(?: and acts|\.)/);
 });
@@ -165,7 +165,7 @@ type Case = (typeof CASES)[number];
 const planned = ({ facts, run }: Case, hit: (id: string) => boolean, move: 'exit' | 'reduce' | 'add' | 'retain', funds: [number, number] = [9, 8]): ReturnType<typeof snapshotDesign> => {
   const m = { exit: { less: true, more: false, out: true }, reduce: { less: true, more: false, out: false }, add: { less: false, more: true, out: false }, retain: { less: false, more: false, out: false } };
   const plan = { name: "The adviser's plan", moves: new Map(facts.holdings.map((h) => [h.id, hit(h.id) ? m[move] : m.retain])), newHouses: new Map() }, side = { equity: null, debt: null, amc: null, overlap: null, funds: funds[1] };
-  return snapshotDesign({ ...src({ run: { facts, run } }), now: { ...side, funds: funds[0] }, plans: [plan], adviser: move === 'retain' ? null : { plan, after: side, totals: { portfolio: 1e11, portfolioAfter: 1e11, released: 1e10, freshMoney: 0 } as never, kept: null, company: () => null, equity: null } });
+  return snapshotDesign({ ...src({ run: { facts, run } }), now: { ...side, funds: funds[0] }, plans: [plan], adviser: move === 'retain' ? null : { plan, after: side, totals: { portfolio: 1e11, portfolioAfter: 1e11, released: 1e10, freshMoney: 0 } as never, kept: null, company: () => null, equity: null, share: () => null } });
 };
 test('the lead by its group: the breach by its limit, funds that repeat each other only together, the overall view under a name of its own', () => {
   const l = (id: string, o: { breach?: number; noCushion?: boolean; overlap?: boolean } = {}) => { const x = leadOf({ breach: null, ...o, id }); return [x.id, x.group]; };
@@ -248,7 +248,7 @@ describe('the tag says what the plan does with the row it stands on', () => {
       for (const id of ids[0]!) moves.set(id, { less: true, more: false, out: true });
       for (const id of ids[1]!) moves.set(id, { less: false, more: true, out: false });
       const plan = { name: "The adviser's plan", moves, newHouses: new Map() }, side = { equity: null, debt: null, amc: null, overlap: null, funds: 8 };
-      const r = snapshotDesign({ ...src({ run: { facts, run } }), plans: [plan], adviser: { plan, after: side, totals: { portfolio: 1e11, portfolioAfter: 1e11, released: 1e10, freshMoney: 0 } as never, kept: null, company: () => null, equity: null } }).rows.find((x) => x.kind === kind);
+      const r = snapshotDesign({ ...src({ run: { facts, run } }), plans: [plan], adviser: { plan, after: side, totals: { portfolio: 1e11, portfolioAfter: 1e11, released: 1e10, freshMoney: 0 } as never, kept: null, company: () => null, equity: null, share: () => null } }).rows.find((x) => x.kind === kind);
       if (!r) continue;
       if (ids.length === 2) two++;
       n++;
@@ -257,10 +257,25 @@ describe('the tag says what the plan does with the row it stands on', () => {
     }
     assert.ok(n > 1 && two > 0, `${n} rows, ${two} of a pair`);
   });
+  test('CR-0058: a scheme and the funds that trail beside a plan that adds to them: what it does, and nothing to check later', () => {
+    const made = (c: Case, share: number) => {
+      const plan = { name: "The adviser's plan", moves: new Map(c.facts.holdings.map((h) => [h.id as string, { less: false, more: true, out: false }])), newHouses: new Map() }, side = { equity: null, debt: null, amc: null, overlap: null, funds: 8 };
+      return snapshotDesign({ ...src({ run: c }), now: side, plans: [plan], adviser: { plan, after: side, totals: { portfolio: 1e11, portfolioAfter: 1e11, released: 1e10, freshMoney: 0 } as never, kept: null, company: () => null, equity: null, share: () => share } }).rows;
+    };
+    let lines = 0, funds = 0;
+    for (const c of CASES) {
+      for (const r of made(c, 99)) {
+        assert.doesNotMatch(r.tag.text, /^Check .* again/, `${r.kind}: ${r.tag.text}`);
+        if (r.kind === 'CIO-B5' && /above the limit$/.test(r.headline)) { lines++; assert.deepEqual([r.tag.text, r.tag.acts], ['Raises it to 99.00% of the portfolio', false]); }
+        if (r.kind === 'CIO-D1') { funds++; assert.match(r.tag.text, /^Adds to /); assert.equal(r.tag.acts, false); }
+      }
+    }
+    assert.ok(lines > 0 && funds > 0, `${lines} ${funds}`);
+  });
   test('CR-0058: a company by all the plan leaves: lowered, raised, unchanged with more in one of its ways, and not known', () => {
     const c = CASES.find((x) => attentionOf(x.run).some((f) => f.testId === 'CIO-B1'))!, f = attentionOf(c.run).find((x) => x.testId === 'CIO-B1')!, key = (f.figures as { company: { key: string } }).company.key, now = (f.figures as { shareOfBook: number }).shareOfBook * 100;
     const still = { less: false, more: false, out: false }, plan = { name: "The adviser's plan", moves: new Map(c.facts.holdings.map((h) => [h.id as string, still])), newHouses: new Map() }, side = { equity: null, debt: null, amc: null, overlap: null, funds: 8 };
-    const at = (x: { then: number; adds: boolean } | null, moves = plan.moves) => { const p = { ...plan, moves }; return snapshotDesign({ ...src({ run: c }), plans: [p], adviser: { plan: p, after: side, totals: { portfolio: 1e11, portfolioAfter: 1e11, released: 1e10, freshMoney: 0 } as never, kept: null, equity: null, company: (k) => (x === null || k !== key ? null : { ofBook: { now, then: x.then }, ofDebt: { now: 0, then: 0 }, adds: x.adds }) } }); };
+    const at = (x: { then: number; adds: boolean } | null, moves = plan.moves) => { const p = { ...plan, moves }; return snapshotDesign({ ...src({ run: c }), plans: [p], adviser: { plan: p, after: side, totals: { portfolio: 1e11, portfolioAfter: 1e11, released: 1e10, freshMoney: 0 } as never, kept: null, equity: null, share: () => null, company: (k) => (x === null || k !== key ? null : { ofBook: { now, then: x.then }, ofDebt: { now: 0, then: 0 }, adds: x.adds }) } }); };
     const tag = (d: ReturnType<typeof at>) => d.rows.find((r) => r.kind === 'CIO-B1')!.tag;
     assert.deepEqual(tag(at({ then: now - 1, adds: true })), { inPlan: true, acts: true, text: `Lowers it to ${(now - 1).toFixed(2)}% of the portfolio`, next: null });
     const up = at({ then: now + 1, adds: true });

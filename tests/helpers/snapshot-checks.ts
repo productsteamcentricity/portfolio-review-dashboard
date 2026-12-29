@@ -166,12 +166,18 @@ const throughHybrids = (c: Ctx): number => {
   }, 0);
   return (cr / all(c)) * 100;
 };
-/** Equity of a side of a plan with the shares inside its hybrid funds, percent: each hybrid by its equity net of hedges. */
+/** What part of the portfolio a scheme or a line is after the plan, percent. */
+const lineAfter = (a: AfterPlan, c: Ctx, name: string): number => {
+  const own = new Set(holdingsOf(c, name).map((h) => h.id as string)), cr = (hs: readonly Holding[]): number => hs.reduce((t, h) => t + (h.inclusion.status === 'included' ? v<number>(h.cmv) ?? 0 : 0), 0);
+  return (cr(a.outcome.after.filter((h) => own.has(h.id))) / cr(a.outcome.after)) * 100;
+};
+/** Equity of a side of a plan as the profile counts it, percent: each hybrid by the equity its portfolio lists, before hedges; of an
+ * arbitrage fund only what it does not hedge (CR-0027). */
 const looksThrough = (hs: readonly Holding[], records: ReadonlyArray<HoldingLookthrough>): number => {
   let all = 0, eq = 0;
   for (const h of hs) if (h.inclusion.status === 'included' && h.cmv.kind === 'value') {
     const e = records.find((r) => r.holdingId === h.id)?.equity;
-    all += h.cmv.v; eq += h.assetClass === 'Equity' ? h.cmv.v : h.assetClass === 'Hybrid' && e ? (h.cmv.v * e.weightPct * (1 - e.hedgedPct / 100)) / 100 : 0;
+    all += h.cmv.v; eq += h.assetClass === 'Equity' ? h.cmv.v : h.assetClass === 'Hybrid' && e ? (h.cmv.v * e.weightPct * (/arbitrage/i.test(`${h.categoryLabel ?? ''} ${h.instrumentName}`) ? 1 - e.hedgedPct / 100 : 1)) / 100 : 0;
   }
   return (eq / all) * 100;
 };
@@ -238,10 +244,11 @@ const CHECK: Readonly<Record<string, Check>> = {
   'Regular plans': (f, _n, c) => is(f, 'cr', [regular(c).cost]), 'value in Regular plans': (f, _n, c) => is(f, 'cr', [regular(c).cr]), 'gap of the Regular plans': (f, _n, c) => is(f, 'gap', [(regular(c).cost / regular(c).cr) * 100]),
   cost: (f, _n, c) => is(f, 'pct', ips(c).filter((r) => r.unit === 'bps').map((r) => r.actual! / 100)),
   'cost above the ceiling': (f, _n, c) => finding(c, 'CIO-H2C').some((x) => is(f, 'gap', [ips(c).find((r) => r.unit === 'bps')!.actual! / 100 - fig<{ ceilingBp: number }>(x).ceilingBp! / 100])),
-  'after the plan': (f, n, _c, k, d) => {
+  'after the plan': (f, n, c, k, d) => {
     const a = adviserAfter(d)!, s = a.postScope;
     if (k === 'CIO-B4') return is(f, 'pct', (s?.amc.houses ?? []).map((h) => v<number>(h.pct as never))); // whose it is: tagFaults
     if (k === 'CIO-B1' || k === 'CIO-F1') { const x = companyIn(n[0]!, a.outcome.after, a.postHoldings!); return is(f, 'pct', [k === 'CIO-B1' ? x.ofBook : x.ofDebt]); }
+    if (k === 'CIO-B5') return is(f, 'pct', [lineAfter(a, c, n[0]!)]);
     if (k === 'CIO-B3') return is(f, 'pct', [v<number>(s?.equity.sectors.lines.find((l) => l.label === n[0])?.pct as never)]);
     if (k !== 'CIO-E2') return false;
     const m = new Map<string, number>(); let whole = 0; // the asset classes after the plan, from its own holdings
@@ -330,13 +337,22 @@ export function tagFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[] 
       if (!m || then === null || m[3] !== (kind === 'CIO-B1' ? 'portfolio' : kind === 'CIO-F1' ? 'debt' : 'equity') || !is(m[2]!, 'pct', [then]) || (m[1] === 'Raises' ? !(num(m[2]!) > num(r.figure)) : !(num(m[2]!) < num(r.figure)))) bad.push(`${at}: "${r.tag}" beside ${r.figure}, and the plan brings it to ${then}`);
       return;
     }
+    if (kind === 'CIO-B5' && /^Raises/.test(r.tag)) {
+      const top = fig<{ largest: { label: string }; largestNonLiquid: { label: string } | null }>(f), then = lineAfter(a, c, (top.largestNonLiquid ?? top.largest)!.label);
+      if (r.tag !== `Raises it to ${then.toFixed(2)}% of the portfolio` || !(then > num(r.figure))) bad.push(`${at}: "${r.tag}" beside ${r.figure}, and the plan brings it to ${then}`);
+      return;
+    }
     if (kind === 'CIO-B4') {
       // every house above the cap with its two shares, in the order the row names them, and how many are above it after the plan
       const own = fig<{ over: Array<{ house: string; pctOfMfBook: number }>; house: string; pctOfMfBook: number; capPct: number }>(f), over = own.over?.length ? own.over : [{ house: own.house!, pctOfMfBook: own.pctOfMfBook! }], cap = own.capPct!;
       const after = new Map((a.postScope?.amc.houses ?? []).map((h) => [h.name as string, v<number>(h.pct as never) ?? 0])), was = new Map((d.store.get().lookthrough.result?.scopes.find((s) => s.basis.key === 'family')?.amc.houses ?? []).map((h) => [h.name as string, v<number>(h.pct as never) ?? 0]));
       const more = [...after].filter(([h, x]) => x > cap && !over.some((o) => o.house === h)), stay = over.filter((h) => (after.get(h.house) ?? 0) > cap).length, n = over.length, p2 = (x: number): string => `${x.toFixed(2)}%`;
       const pairs = over.map((h) => `${p2(h.pctOfMfBook)} to ${p2(after.get(h.house) ?? 0)}`).join(' and ');
-      const want = more.length === 1 ? `Another house goes above the cap: ${p2(was.get(more[0]![0]) ?? 0)} to ${p2(more[0]![1])}` : more.length > 1 ? `${WORDS[more.length]} more houses go above the cap`
+      // D425: the largest rise first, with its house, where a house goes above the cap or (of three or more) one grows
+      const moves4 = [...over.map((h) => ({ h: h.house, x: h.pctOfMfBook, y: after.get(h.house) ?? 0, fresh: false })), ...more.map(([h, y]) => ({ h, x: was.get(h) ?? 0, y, fresh: true }))].sort((p, q) => q.y - q.x - (p.y - p.x));
+      const top = moves4[0]!, rest = more.filter(([h]) => h !== top.h).length, name4 = c.facts.funds.find((q) => q.fundHouse === top.h)?.fundHouse ?? top.h;
+      const large = `${top.fresh ? `Takes ${name4} above the cap, ` : `Raises ${name4} from `}${p2(top.x)} to ${p2(top.y)}${rest === 0 ? '' : rest === 1 ? '; another house goes above the cap' : `; ${WORDS[rest]} more go above the cap`}`;
+      const want = more.length > 0 || (n > 2 && over.some((h) => Number((after.get(h.house) ?? 0).toFixed(2)) > Number(h.pctOfMfBook.toFixed(2)))) ? large
         : n === 1 ? `${stay ? 'Stays above' : 'Comes inside'} the cap: ${pairs}` : n === 2 ? `${['Both come inside', 'One stays above', 'Both stay above'][stay]} the cap: ${pairs}`
           : stay === 0 ? `Brings all ${WORDS[n]} inside the cap` : stay === n ? `All ${WORDS[n]} stay above the cap` : `${WORDS[stay]} of the ${WORDS[n]} ${stay === 1 ? 'stays' : 'stay'} above the cap`;
       if (r.tag.toLowerCase() !== want.toLowerCase()) bad.push(`${at}: "${r.tag}", and it is "${want}"`);
@@ -379,6 +395,12 @@ export function tagFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[] 
     if (!/^CIO-[BF]1$/.test(kind) || name === undefined) return;
     const now = companyIn(name, d.store.get().review!.holdings, d.store.get().lookthrough.result!.holdings), then = companyIn(name, a.outcome.after, a.postHoldings ?? []);
     if ((then.ofBook > now.ofBook + 0.005 || then.ofDebt > now.ofDebt + 0.005) && (/^(?:Add no more|Place the next bond elsewhere)/.test(r.tag) || /add no more to|place the next bond outside/i.test(p.strip.next))) bad.push(`row ${i + 1}: "${r.tag}" beside a plan that adds to ${name}`);
+  });
+  // D425: a row whose subject the plan makes worse says what the plan does, and never sends the reader to check it later
+  if (a) p.rows.forEach((r, i) => {
+    const kind = g.rows[i]!.kind, f = findingOf(c, kind, r.figure);
+    const grew = d.store.get().review!.holdings.some((h) => (f?.subjects ?? []).some((k) => k === h.id || k === `holding:${h.id}` || c.facts.funds.find((q) => q.key === k)?.holdingIds.includes(h.id as never)) && (moves.get(h.id)?.after ?? 0) > (moves.get(h.id)?.before ?? 0));
+    if (/^CIO-(?:B|C|D|E2|F)/.test(kind) && grew && /^Check .* again/i.test(r.tag)) bad.push(`row ${i + 1}: "${r.tag}" beside a plan that adds to it`);
   });
   // D424: no slide gives the shares the row would send the reader to
   for (const t of [...p.rows.map((r) => r.tag), p.strip.next]) if (/check the house shares/i.test(t)) bad.push(`"${t}", and no slide gives them`);
