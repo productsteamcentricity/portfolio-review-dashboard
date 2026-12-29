@@ -137,12 +137,17 @@ export function deckPlans(inp: Pick<DeckInputs, 'scenario' | 'review' | 'lookthr
     const funds = after!.outcome.after.filter((x) => h.holdingIds.includes(x.id) && !held.has(x.id)).map((x) => plainText(x.instrumentName));
     return funds.length === 0 ? [] : [[h.key, funds] as const, [h.name, funds] as const];
   }));
+  /** What the plan does to the known lines of a house, the new ones included, paise. */
+  const intoHouse = (t: Target): number => {
+    const ids = new Set<string>([...t.ids, ...(after!.postScope?.amc.houses ?? []).filter((h) => t.houses!.includes(h.key) || t.houses!.includes(h.name)).flatMap((h) => h.holdingIds)]);
+    return after!.outcome.changes.reduce((n, c) => n + (ids.has(c.holdingId) ? c.after - c.before : 0), 0);
+  };
   const run = inp.cio?.run && !('why' in inp.cio.run) ? inp.cio.run : null;
   let reads: CompanyAfter | null = null; // made when a sentence first asks
   const company: CompanyAfter = (key) => (reads ??= run && run.facts.scopeKey === 'family' && inp.cio!.refs ? companiesAfter(run.facts, inp.cio!.refs, after!) : () => null)(key);
   return [
     ...(after && ['C-27', 'C-28', 'C-29'].some((id) => ids.includes(id))
-      ? [{ ...adviserPlan(after.plan.rows, [...held], bought, soldWhole(after.outcome), shift()), company }] : []),
+      ? [{ ...adviserPlan(after.plan.rows, [...held], bought, soldWhole(after.outcome), shift()), company, ...(fundBookKnownOf(after.outcome.after).houses ? {} : { housesUnknown: intoHouse }) }] : []),
     ...(P && ids.includes('C-40') ? [analystPlan(P.recs, { classes: new Map(), leansTo: heavier(inp.lookthrough?.holdings ?? [], new Set(P.recs.flatMap((r) => r.destinations.flatMap((d) => d.holdingIds as readonly string[])))) })] : []),
   ];
 }

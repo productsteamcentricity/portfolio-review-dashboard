@@ -6,7 +6,7 @@ import type { AmcConcentration, ScopeLookthrough } from '../model/lookthrough.ts
 import type { Holding } from '../model/holding.ts';
 import type { AfterPlan } from './rebalancing-after.ts';
 import type { ReviewLookthrough } from '../model/lookthrough.ts';
-import { equityKnownOf, fundBookKnownOf, HOUSES_NOT_KNOWN } from '../commentary/net-equity.ts';
+import { equityKnownOf, fundBookKnownOf, housesNotKnown } from '../commentary/net-equity.ts';
 import { computeLiquidity } from '../engine/aggregate/allocation.ts';
 import { computeTotals } from '../engine/aggregate/totals.ts';
 import { ipsActuals, type IpsInput } from '../engine/ips.ts';
@@ -63,7 +63,7 @@ export function rebalancingAnalytics(inp: AnalyticsSources, after: AfterPlan | n
   const now = averagePair(family?.overlap ?? null), then = averagePair(after.postScope?.overlap ?? null);
   const known = fundBookKnownOf(after.outcome.after).houses;
   return {
-    before: x.before, after: x.after, houses: { before: housesSide(family?.amc, inp.review.holdings, unit), after: known ? housesSide(after.postScope?.amc, after.outcome.after, unit) : null, why: known ? null : HOUSES_NOT_KNOWN }, composition: compositionRows(x.before, x.after),
+    before: x.before, after: x.after, houses: { before: housesSide(family?.amc, inp.review.holdings, unit), after: known ? housesSide(after.postScope?.amc, after.outcome.after, unit) : null, why: housesNotKnown(after.outcome.after) }, composition: compositionRows(x.before, x.after),
     why: whyParagraphs({ equityKnown: equityKnownOf(inp.review.holdings, inp.lookthrough?.holdings) && equityKnownOf(after.outcome.after, after.postHoldings), now: x.before, then: x.after, totals: after.outcome.totals, averageOverlap: now === null || then === null ? null : { now, then }, unit }),
     reasons: shortReasons(after.plan, inp.review.holdings, after.outcome, x.before, x.after),
   };

@@ -22,7 +22,8 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 ### Changed (W-286, CR-0059, new dashboard's deck, workbook and Rebalancing screen; in review)
 
 - **Fund houses after a plan** are given only where the house of every fund held after it is on record. After a plan that buys a mutual fund the family does
-  not hold, the deck, the workbook and the screen no longer state them, because the file gives no house for the new fund.
+  not hold, the deck, the workbook and the screen no longer state them, because the file gives no house for the new fund. No slide then says that the plan exits, reduces or keeps
+  a house; it says that the plan adds to one only where the funds held of that house gain more than they lose.
 - **Money taken out:** every share after the plan is "of what stays invested", on the Snapshot, the Observations and the rebalancing slides.
 - **A scheme another member buys** counts in its share after the plan.
 - **What the plan leaves open** names each class outside its range with its share after the plan; a share that falls only because the rest grew answers no point.

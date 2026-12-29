@@ -17,7 +17,7 @@ import {
   allocationCompareVM, cashNote, holdSheetVM, houseCompareVM, impactVM, missNoteOf, proposedPerfVM,
   type AfterPlan, type CompareRowVM, type HoldSheetVM, type ImpactVM, type ProposedPerfVM,
 } from './rebalancing-after.ts';
-import { fundBookKnownOf, HOUSES_NOT_KNOWN } from '../commentary/net-equity.ts';
+import { fundBookKnownOf, housesNotKnown } from '../commentary/net-equity.ts';
 
 export type PostVMs = { equity: EquityVM | null; debt: DebtVM | null; why: string | null };
 /** Section 4's overlap choice, as the matrix after the plan reads it. */
@@ -96,7 +96,7 @@ export function afterPlanScreenVM(after: AfterPlan | null, review: Pick<Review, 
     sheet: holdSheetVM(review, after.plan, after.outcome),
     cashNote: t.keptAsCash > 0 ? cashNote(t.keptAsCash, unit) : null,
     allocation: allocationCompareVM(review.assets, after.assets),
-    houses, housesWhy: HOUSES_NONE, housesNote: known || houses.length === 0 ? null : HOUSES_NOT_KNOWN,
+    houses, housesWhy: HOUSES_NONE, housesNote: houses.length === 0 ? null : housesNotKnown(after.outcome.after),
     post: { ...post, why },
     overlap: { vm: ov, why: why ?? overlapPostWhy(after) },
     impact: impactVM(cur, post, miss, { cur: after.curScope, post: after.postScope }), impactWhy: why ?? IMPACT_NONE,

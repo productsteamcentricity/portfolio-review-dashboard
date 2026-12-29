@@ -58,9 +58,13 @@ export const fundBookKnownOf = (holdings: readonly Holding[]): { funds: boolean;
   const all = holdings.map(fundBookKnown);
   return { funds: all.every((x) => x.member), houses: all.every((x) => x.house) };
 };
-/** Where `houses` does not hold: the one line of the workbook's table of fund houses, and the note under the screen's. Here and not in a view:
+/** Where `houses` does not hold, what is missing (else null): the one line of the workbook's table of fund houses, and the note under the screen's. Here and not in a view:
  * the current dashboard's bundle reads the screen's view, and must not take the analytics with it. */
-export const HOUSES_NOT_KNOWN = 'No share after the plan is given: the kind or the fund house of a fund held after it is not on record.';
+export function housesNotKnown(holdings: readonly Holding[]): string | null {
+  const open = holdings.filter((h) => !fundBookKnown(h).house), kind = open.some((h) => !fundBookKnown(h).member), house = open.some((h) => amcKey(h.amcLabel) === '');
+  if (open.length === 0) return null;
+  return `No share after the plan is given: ${kind && house ? 'the kind and the fund house of a fund held after it are' : kind ? 'the kind of a fund held after it is' : 'the fund house of a mutual fund held after it is'} not on record.`;
+}
 type Unsplit = { labelled: string | null; category: string; cr: number };
 const contentOf = (d: DetailFacts, l: ExpLine): LineContent => ({ value: l.valueCr, assetClass: l.assetClass, category: l.fund?.category ?? null, flagged: l.fund?.hybrid === true, split: exposureOf(d, l)?.sleeves.kind === 'value' });
 /** The lines that are hybrid by CIO-E1's own test (label, flag or category) and have no split into equity and debt on file. */

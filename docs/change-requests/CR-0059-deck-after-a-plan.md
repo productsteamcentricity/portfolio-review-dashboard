@@ -29,8 +29,24 @@ after the plan, because the file gives no house for the new fund; before, they p
 | Its strip | "Mutual funds 7 → 6", "Largest fund house X% → Y%" | the measure is left out and the next one takes its place |
 | Portfolio Observations, the adviser's plan | "leaves open A and B above the single-AMC cap", "reduces the number of mutual funds from 7 to 6" | counted in "Its effect on ... further findings is not measured here." |
 | Rebalancing Analytics slides | the count, and "Fewer funds, ..." | "NA" and, below the table, "NA: whether a fund the plan buys is a mutual fund is not on record." |
-| Workbook, table "Fund houses, % of mutual funds" | the rows after the plan | one row: "No share after the plan is given: the kind or the fund house of a fund held after it is not on record." |
+| Workbook, table "Fund houses, % of mutual funds" | the rows after the plan | one row: "No share after the plan is given: the fund house of a mutual fund held after it is not on record." |
 | Screen, fund houses beside a plan | the columns After and Change | both empty, and the same sentence under the table |
+
+### What the slides say the plan does with a fund house (D450, D451)
+
+Where the fund houses after the plan are not known, no slide says that the plan exits, reduces or keeps a house, because the fund it buys may be of that house; the advice
+on the house stands instead. It is still said to add to a house where it puts more money into the funds held of that house than it takes out of them, because the
+fund whose house is not known can only add to it.
+
+| The plan (invented books, "Axis" above the cap) | Before | Now |
+| --- | --- | --- |
+| a bond fund of another house into a new Axis bond fund | "The adviser's plan keeps Axis as it is." | the advice stands |
+| a Regular plan of Axis into the Direct plan of the same scheme, whole or half | "exits Axis", "reduces Axis" | the advice stands |
+| half into a held Axis fund, half into a new fund | "adds to Axis and keeps the other" | "The adviser's plan adds to Axis." |
+| an Axis fund sold, less than its value into another Axis fund, the rest into a new fund | "exits Axis Large Cap, adds to Axis Balanced Advantage and keeps HDFC" | the advice stands |
+
+It holds for the Portfolio Observations, the AMC Allocation slide and the earlier observation cards, through one function (`moveOf` in `commentary/plan.ts`).
+The reason in the workbook and on the screen names only what is missing: the fund house, or the kind and the fund house.
 
 ## 2. Money taken out as cash (D443)
 
@@ -83,6 +99,8 @@ step. For the fund houses and the scheme the answer already rests on the limit. 
 
 - `tests/acceptance/deck-plan-houses.test.ts`: five plans on one book; the rule, its readers, the slides, the screen and the workbook give one answer.
 - `tests/acceptance/deck-plan-points.test.ts`: five decks held to every check of the Snapshot and the Observations; every old sentence put back is a fault.
+- A new check reads every sentence on what the plan does with a fund house and works it out again from the holdings; it runs in every deck test that reads advice against the plan.
+  Where a house is not known, that check no longer takes the plan to keep it.
 - The helpers work out again, apart from the app: what stays invested, a scheme with its new lines, a class after the
   plan on the profile's basis, and whether the plan sells some of the subject.
 - The check of a company after a plan did not read a paragraph that opens with a connective; it does now.
@@ -94,6 +112,8 @@ The Moderator's to confirm, listed for the owner to overturn.
 | No. | Decision |
 | --- | --- |
 | D442 | the number of funds and the shares of the houses after a plan are stated only where they are known; the number needs less than the shares; the screen follows the deck |
+| D450 | where the houses after a plan are not known, nothing is said of what the plan does with a house |
+| D451 | except that it adds to one, where the known lines of that house gain more than they lose |
 | D443 | a share after a plan that takes money out is of what stays invested, on every slide |
 | D444 | a scheme's share after the plan counts every member of the family |
 | D446 | the source names the figures computed from the file's rows |

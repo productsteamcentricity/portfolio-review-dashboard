@@ -10,19 +10,25 @@ import { loadTsx, render } from '../helpers/render-tsx.ts';
 import { MISSING_MARKER } from '../../app/src/config/formats.ts';
 import { houseCompareVM } from '../../app/src/views/rebalancing-after.ts';
 import { afterPlanScreenVM } from '../../app/src/views/rebalancing-after-screen.ts';
-import { deckOfBook, exchange, type BookDeck } from '../helpers/deck-books-run.ts';
-import { hybridBook } from '../helpers/argument-books.ts';
+import { deckOfBook, exchange, move, type BookDeck } from '../helpers/deck-books-run.ts';
+import { equityBook, hybridBook } from '../helpers/argument-books.ts';
 import { bookKnown, readSnapshot, stripFaults, tagFaults } from '../helpers/snapshot-checks.ts';
 import { argumentOf, claimOf, truthFaults } from '../helpers/argument-checks.ts';
-import { ctxOf } from '../helpers/commentary-checks.ts';
+import { familyBook, type DeckBook } from '../fixtures/deck-books.ts';
+import { advisingOf, ctxOf, houseMoveFaults, planFaults } from '../helpers/commentary-checks.ts';
+import { deckPlans } from '../../app/src/exports/pptx/screen-deck.ts';
+import { moveOf } from '../../app/src/commentary/plan.ts';
 import { deckInputsOf } from '../../app/src/ui/store.ts';
 import { rebalancingAnalytics } from '../../app/src/views/rebalancing-analytics-vm.ts';
-import { HOUSES_NOT_KNOWN } from '../../app/src/commentary/net-equity.ts';
+import { housesNotKnown } from '../../app/src/commentary/net-equity.ts';
 import { weightedBeforeAfter } from '../../app/src/views/weighted-analytics.ts';
 import { rebalancingAnalyticsRows } from '../../app/src/exports/xlsx/sheets/rebalancing-analytics.ts';
 import { fundBookKnownOf } from '../../app/src/commentary/net-equity.ts';
 import { planOutcomeOf } from '../../app/src/commentary/plan-outcome.ts';
 
+const NO_HOUSE = 'No share after the plan is given: the fund house of a mutual fund held after it is not on record.', NO_KIND = 'No share after the plan is given: the kind and the fund house of a fund held after it are not on record.';
+/** The one line of what is missing. */
+const whyOf = (x: { funds: boolean; houses: boolean }): string | null => (x.houses ? null : x.funds ? NO_HOUSE : NO_KIND);
 const KOTAK = 'Kotak Multi Asset Allocation Fund-Reg(G)';
 /** `funds`, `houses`: what is known after the plan. */
 const PLANS = [
@@ -49,7 +55,12 @@ describe('the fund houses and the number of mutual funds after a plan', () => {
       assert.deepEqual(fundBookKnownOf(inp.review.holdings), { funds: true, houses: true }, x.name);
       const o = planOutcomeOf(after, inp.review.holdings, inp.lookthrough!.holdings, null)!, r = rebalancingAnalytics(inp, after, 'crore')!, strip = readSnapshot(x.d).strip.measures.map((m) => m.label);
       assert.deepEqual([o.funds !== null, o.above !== null], [x.funds, x.houses], x.name);
-      assert.deepEqual([weightedBeforeAfter(inp, after).after!.a.total.funds !== null, r.houses.after !== null, r.houses.why], [x.funds, x.houses, x.houses ? null : HOUSES_NOT_KNOWN], x.name);
+      assert.deepEqual([weightedBeforeAfter(inp, after).after!.a.total.funds !== null, r.houses.after !== null, r.houses.why], [x.funds, x.houses, whyOf(x)], x.name);
+      assert.equal(housesNotKnown(then), whyOf(x), x.name);
+      // D450: what the plan's sentences say of a house
+      const plan = deckPlans(inp, x.d.slideIds)[0]!, house = inp.lookthrough!.scopes.find((s) => s.basis.key === 'family')!.amc.houses.find((h) => h.name === 'HDFC')!;
+      assert.equal(plan.housesUnknown === undefined, x.houses, x.name);
+      assert.equal(moveOf(plan, { label: house.name, ids: house.holdingIds, houses: [house.key, house.name] }) !== null, x.houses, x.name);
       assert.ok(x.funds || !strip.includes('Mutual funds'), x.name);
       assert.equal(strip.includes('Largest fund house'), x.houses, x.name);
     }
@@ -99,8 +110,8 @@ describe('the fund houses and the number of mutual funds after a plan', () => {
       assert.deepEqual(vm.houses.map((r) => r.before !== MISSING_MARKER), vm.houses.map(() => true), x.name);
       if (x.houses) { assert.deepEqual([vm.houses, vm.housesNote], [before, null], x.name); assert.equal(note, undefined, x.name); continue; }
       assert.ok(vm.houses.every((r) => r.after === MISSING_MARKER && r.change === MISSING_MARKER && !r.negative), x.name);
-      assert.equal(vm.housesNote, HOUSES_NOT_KNOWN, x.name);
-      assert.equal(note, HOUSES_NOT_KNOWN, x.name);
+      assert.equal(vm.housesNote, whyOf(x), x.name);
+      assert.equal(note, whyOf(x), x.name);
       // the table as it was would have given them
       assert.ok(before.some((r) => r.after !== MISSING_MARKER), x.name);
     }
@@ -111,10 +122,42 @@ describe('the fund houses and the number of mutual funds after a plan', () => {
       const { inp, after } = inputs(x.d), val = (c: unknown): unknown => (c === null || typeof c !== 'object' ? c : (c as { v: unknown }).v);
       const rows = rebalancingAnalyticsRows({ x: rebalancingAnalytics(inp, after, 'crore')!, unit: 'crore', asOnText: null }).map((r) => r.map(val));
       const houses = rows.filter((r) => r[0] === 'Fund houses, % of mutual funds' && r[1] === 'After'), total = rows.filter((r) => r[2] === 'Total portfolio' && ['Categories', 'Change'].includes(r[0] as string));
-      if (x.houses) assert.ok(houses.length > 1 && houses.every((r) => r[2] !== HOUSES_NOT_KNOWN), x.name);
-      else assert.deepEqual(houses, [['Fund houses, % of mutual funds', 'After', HOUSES_NOT_KNOWN]], x.name);
+      if (x.houses) assert.ok(houses.length > 1 && houses.every((r) => !String(r[2]).startsWith('No share')), x.name);
+      else assert.deepEqual(houses, [['Fund houses, % of mutual funds', 'After', whyOf(x)]], x.name);
       assert.ok(rows.some((r) => r[0] === 'Fund houses, % of mutual funds' && r[1] === 'Before' && r[6] !== null), x.name);
       assert.deepEqual(total.map((r) => r[4] !== null), [true, x.funds, x.funds], x.name);
     }
+  });
+});
+
+const LARGE = 'Axis Large Cap Fund-Reg(G)', DIRECT = 'Axis Large Cap Fund(G)-Direct Plan', BALANCED = 'Axis Balanced Advantage Fund-Reg(G)', NEW = '360 ONE Flexicap Fund-Reg(G)';
+/** D450, D451: `says`: what the Observations say the plan does with the houses above the cap; null: nothing. */
+const HOUSE_PLANS: ReadonlyArray<{ name: string; book: () => DeckBook; plan: ReturnType<typeof move>; says: string | null; false: string }> = [
+  { name: 'a new fund of a house above the cap', book: familyBook, plan: move('HSBC Corporate Bond Fund-Reg(G)', 10000, [['Axis Corp Bond Fund-Reg(G)', 10000]]), says: null, false: "The adviser's plan keeps it as it is." },
+  { name: 'a Regular plan into the Direct plan of its scheme', book: equityBook, plan: move(LARGE, 10000, [[DIRECT, 10000]]), says: null, false: "The adviser's plan exits Axis and keeps the other two." },
+  { name: 'half of it', book: equityBook, plan: move(LARGE, 5000, [[DIRECT, 10000]]), says: null, false: "The adviser's plan reduces Axis and keeps the other two." },
+  { name: 'a held fund of the house, and a new fund', book: hybridBook, plan: move(KOTAK, 10000, [[BALANCED, 5000], [NEW, 5000]]), says: "The adviser's plan adds to Axis.", false: "The adviser's plan adds to Axis and keeps the other." },
+  { name: 'more sold of the house than bought of it, and a new fund', book: hybridBook, plan: move(LARGE, 10000, [[BALANCED, 3000], [NEW, 7000]]), says: null, false: "The adviser's plan adds to Axis." },
+  { name: 'a held fund of the house alone', book: hybridBook, plan: move(KOTAK, 10000, [[BALANCED, 10000]]), says: "The adviser's plan adds to Axis and keeps the other.", false: "The adviser's plan exits Axis and keeps the other." },
+];
+describe('what a slide says a plan does with a fund house', () => {
+  for (const x of HOUSE_PLANS) test(x.name, async () => {
+    const d = await deckOfBook(x.book(), { channel: 'release', rebalance: x.plan }), all = advisingOf(d), own = all.find((t) => t.at === 'C-44' && /und-house concentration exceeds/.test(t.text))!;
+    assert.ok(d.ofSlide.includes('C-27') && own !== undefined);
+    if (x.says === null) {
+      // the advice stands, and no sentence of the deck says what the plan does with a house
+      assert.match(own.text, /We recommend directing new investments to other AMCs and reducing (?:this exposure|these exposures) in stages/);
+      assert.doesNotMatch(own.text, /adviser's plan/);
+      assert.ok(!all.some((t) => /adviser's plan (?:exits|reduces|adds to|keeps) (?:Axis|HDFC|SBI)(?! [A-Z])/.test(t.text)));
+    } else {
+      assert.ok(own.text.includes(x.says), own.text);
+      assert.ok(!all.some((t) => /other (?:fund )?houses would|other AMCs/.test(t.text)));
+      assert.doesNotMatch(readSnapshot(d).strip.next, /other fund houses/);
+    }
+    assert.deepEqual(planFaults(d), []);
+    // seeded: the sentence of the deck before, or one that says more than is known
+    const advice = /We recommend directing[^.]*\.|The adviser's plan [^.]*\./.exec(own.text)![0];
+    assert.ok(houseMoveFaults([{ at: 'C-44', text: own.text.replace(advice, () => x.false) }], d).length > 0, x.false);
+    if (x.says !== null) assert.ok(planFaults(d, [{ at: 'C-11', text: 'Axis is above the cap. New money placed with other houses would bring it down without a forced exit.' }]).length > 0);
   });
 });

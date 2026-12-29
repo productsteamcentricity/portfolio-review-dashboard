@@ -15,6 +15,10 @@ export type PlanOnDeck = {
   moves: ReadonlyMap<string, Move>;
   /** The funds it adds to the portfolio, by their house's key and by its name. */
   newHouses: ReadonlyMap<string, readonly string[]>;
+  /** CR-0059 (D450, D451): set where the house of a fund held after the plan is not known (net-equity.ts fundBookKnownOf): what the plan puts
+   * into the known lines of a house, less what it takes out of them, paise. The fund may be of any house and can only add to it: the plan is
+   * said to add to a house where this is above zero, and nothing is said of any other house. */
+  housesUnknown?: (house: Target) => number;
   /** What it does to the asset classes and the sectors; absent: not known. */
   shift?: Shift;
   /** CR-0058 (D424, D425): what it leaves the portfolio with of each company; absent: not known (the AI Analyst's draft). */
@@ -112,6 +116,7 @@ export const mixMoves = (p: PlanOnDeck): boolean => [...(p.shift?.classes.keys()
 export type Target = { label: string; ids: readonly string[]; houses?: readonly string[]; /** A house's own funds. */ parts?: ReadonlyArray<{ label: string; ids: readonly string[] }> };
 /** What the plan does with a target as a whole, or null when it has no view on any of it. */
 export function moveOf(p: PlanOnDeck, t: Target): Move | null {
+  if (t.houses && p.housesUnknown) return Math.round(p.housesUnknown(t)) > 0 ? { less: false, more: true, out: false } : null;
   const ms = t.ids.flatMap((id) => { const m = p.moves.get(id); return m ? [m] : []; });
   const added = (t.houses ?? []).some((h) => p.newHouses.has(h));
   return ms.length === 0 && !added ? null : { less: ms.some((m) => m.less), more: added || ms.some((m) => m.more), out: ms.length > 0 && !added && ms.every((m) => m.out && !m.more) };
