@@ -175,7 +175,7 @@ export function markerNotes(notes: readonly string[], markers: readonly string[]
 }
 
 /** W-56b F3: every marker a note may explain (the daggers, the section sign, "p", "s", "a"). */
-export const KNOWN_MARKERS: readonly string[] = [String.fromCharCode(0x2020), String.fromCharCode(0x2021), String.fromCharCode(0x00a7), PARTIAL_MARKER, STALE_MARKER, 'a'];
+export const KNOWN_MARKERS: readonly string[] = [String.fromCharCode(0x2020), String.fromCharCode(0x2021), String.fromCharCode(0x00a7), PARTIAL_MARKER, STALE_MARKER, 'a', 'c'];
 
 /** W-56b F3: the notes a page prints: a note explaining a marker only when the page prints that marker; the others all. */
 export function notesForPage(notes: readonly string[], pageMarkers: readonly string[]): string[] {
@@ -350,9 +350,11 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
   for (const client of vm.clients) {
     const nameMarks = [...new Set(client.rows.flatMap((r) => r.markers))];
     const essential = client.notes.filter((x) => x === CLIENT_NEGATIVE_TOTAL_NOTE || x === ZERO_TOTAL_NOTE);
+    // CR-0056: what the figure is (annualised or absolute) stands ahead of the other notes, so its mark is never left out for room
+    const computed = markerNotes(client.notes, nameMarks.filter((m) => m === 'a' || m === 'c'));
     const missing = (rows: readonly HoldingsRowVM[]): boolean => rows.some((r) => numeric.some((id) => [MISSING_MARKER, DECK_EMPTY.unknown].includes(r.cells[id].text)) || (r.level === 'item' && (r.purchaseDate === '' || r.distributor === '')));
     const foot = clientFootnote([
-      opts.asOnText ? `Portfolio as on ${xmlSafe(opts.asOnText)}.` : '', ...essential, client.caption, missing(client.rows) ? NA_NOTE : '', ...markerNotes(client.notes, nameMarks),
+      opts.asOnText ? `Portfolio as on ${xmlSafe(opts.asOnText)}.` : '', ...essential, ...computed, client.caption, missing(client.rows) ? NA_NOTE : '', ...markerNotes(client.notes, nameMarks),
     ], measure);
     const marks = new Set(nameMarks.filter((m) => markerNotes(foot.kept, [m]).length > 0));
     const table = fitTable<HoldingsRowVM>({

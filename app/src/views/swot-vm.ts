@@ -20,6 +20,7 @@ import type { Scope } from '../model/scope.ts';
 import type { Value } from '../model/value.ts';
 import { scopeKeyOf } from '../engine/scope.ts';
 import { computeScopeReturns } from '../engine/returns/scope.ts';
+import { rowsOnOf } from '../engine/returns/holding-returns.ts';
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import { indexFundIds, isIndexHolding } from '../engine/returns/index-holding.ts';
 import { isTrackerFundOfFunds } from '../engine/returns/own-index.ts';
@@ -82,6 +83,7 @@ export function swotHoldingOf(h: Holding): SwotHolding {
     category: h.categoryLabel ?? '',
     cmv: num(h.cmv) ?? 0,
     ...holdingXirr(h),
+    ...(h.folioLines && !h.returnsAsLoaded && !h.fromRows ? { lines: h.folioLines.map((l) => ({ cmv: num(l.cmv) ?? 0, ...holdingXirr(l) })) } : {}), // CR-0056
     src: matched && (cls === 'MF' || cls === 'ETF') ? 'MF' : matched && cls === 'PMS' ? 'PMS' : matched && cls === 'AIF' ? 'AIF' : null,
     share: isDirectEquityProduct(h.product),
     indianIsin: cls === 'EQUITY' && /^IN[E9]/i.test(String(ref?.isin ?? '').trim()),
@@ -108,7 +110,7 @@ function perfOf(perf: PerformanceResult | null, ids: ReadonlySet<string>): SwotP
   }));
 }
 
-function dragsOf(irr: ReviewReturns | null, key: string, review: Pick<Review, 'holdings' | 'clients' | 'distributors'>): SwotBook['drags'] {
+function dragsOf(irr: ReviewReturns | null, key: string, review: Pick<Review, 'holdings' | 'clients' | 'distributors'> & Partial<Pick<Review, 'asOn' | 'rowsOn' | 'rowsShort'>>): SwotBook['drags'] {
   const s = irr ? irr.scopes.find((x) => x.key === key)?.result : baseResultOf(key, review);
   if (!s) return null;
   const c = s.contributions;
@@ -120,11 +122,11 @@ function dragsOf(irr: ReviewReturns | null, key: string, review: Pick<Review, 'h
 }
 
 /** Without an IRR file: the scope's contributions from the base file's XIRRs (as views/returns.ts buildBaseContributionsVM). */
-function baseResultOf(key: string, review: Pick<Review, 'holdings' | 'clients' | 'distributors'>): ScopeReturns | null {
+function baseResultOf(key: string, review: Pick<Review, 'holdings' | 'clients' | 'distributors'> & Partial<Pick<Review, 'asOn' | 'rowsOn' | 'rowsShort'>>): ScopeReturns | null {
   const scopes: Scope[] = [{ kind: 'family' }, ...review.clients.map((c): Scope => ({ kind: 'client', clientIds: [c.id] })),
     ...review.distributors.map((d): Scope => ({ kind: 'advisor', distributorIds: [d.id] }))];
   const scope = scopes.find((x) => scopeKeyOf(x) === key);
-  return scope ? computeScopeReturns(scope, null, review.holdings) : null;
+  return scope ? computeScopeReturns(scope, null, review.holdings, { rowsOn: rowsOnOf(review) }) : null;
 }
 
 /** CR-0028 (KI-535): each asset sleeve of the scope by the sleeve rule (engine/returns/sleeve-xirr.ts), in the holdings' order. */

@@ -5,12 +5,13 @@
 //     XIRR of those instruments' fund flows and the XIRR of their benchmark flows, over the family's flows (the base-file
 //     clients', OD-4), as the holding's own flows in scope.ts; a side that gives no rate is missing with its reason,
 //     never the base file's figure in its place;
-//   - a holding not joined, or no IRR file: the base file's figures, as loaded.
+//   - a holding not joined, or no IRR file: the base file's figures, as loaded; one whose merged rows state different XIRRs takes
+//     the XIRR computed from those rows (rows-xirr.ts, CR-0056), else it has none and is listed row by row.
 // applyHoldingReturns writes the decision into a review's holdings and keeps the base file's figures in
 // `returnsAsLoaded`; it always starts from the figures as loaded, so the order of loading never matters (a base file,
 // then an IRR file, the IRR file removed, a new base file, an undo) and applying twice changes nothing. Pure.
 
-import type { Holding } from '../../model/holding.ts';
+import type { FolioLine, Holding } from '../../model/holding.ts';
 import type { ClientId, HoldingId, SourceFileId } from '../../model/ids.ts';
 import type { CashFlow } from '../../model/returns.ts';
 import type { IrrFileImport, Transaction } from '../../model/transactions.ts';
@@ -20,6 +21,7 @@ import type { HoldingFlowIndex } from './sleeve-xirr.ts';
 import { STATUS } from '../../model/status.ts';
 import { keyOf, normaliseLabel } from '../ids.ts';
 import { missing } from '../value.ts';
+import { rowsXirr, type RowsKind, type RowsOn } from './rows-xirr.ts';
 import { matcherJoin } from './scope.ts';
 import { xirr } from './xirr.ts';
 
@@ -119,6 +121,16 @@ export function asLoadedReturns(h: Holding): { xirr: Value<number>; bmXirr: Valu
 /** Where the figures a holding carries come from. */
 export const holdingReturnsSource = (h: Holding): HoldingReturnsSource => (h.returnsAsLoaded ? 'irr-file' : 'base-file');
 
+/** CR-0056: the base-file rows a holding is read by where its XIRR is printed or judged: its own rows when they state different
+ * XIRRs and neither transactions nor the rows themselves give the holding one; else the holding itself. */
+export const printedLinesOf = (h: Holding): readonly FolioLine[] => (h.folioLines && !h.returnsAsLoaded && !h.fromRows ? h.folioLines : [h]);
+
+/** CR-0056: the date a figure computed from the base file's rows runs to: the file's own (`rowsOn`: its Valuation Date, else the day
+ * its rows imply), else the review's as-on date. */
+export const rowsOnOf = (review: { rowsOn?: number; rowsShort?: RowsKind; asOn?: Value<number> }): RowsOn => ({
+  day: review.rowsOn ?? (review.asOn?.kind === 'value' ? review.asOn.v : null), file: review.rowsOn !== undefined, short: review.rowsShort ?? null,
+});
+
 /** The decision for every holding joined to transactions; a holding not in the map keeps the base file's figures. */
 export function holdingReturnsOf(holdings: readonly Holding[], irr: IrrFileImport | null): Map<HoldingId, HoldingReturns> {
   const out = new Map<HoldingId, HoldingReturns>();
@@ -134,17 +146,21 @@ export function holdingReturnsOf(holdings: readonly Holding[], irr: IrrFileImpor
  * otherwise (no IRR file: every holding's as loaded). The same object when nothing changes, so a memo on the review
  * holds; otherwise a new review whose holdings array is new and whose untouched holdings are the same objects.
  */
-export function applyHoldingReturns<R extends { holdings: readonly Holding[] }>(review: R, irr: IrrFileImport | null): R {
+export function applyHoldingReturns<R extends { holdings: readonly Holding[]; rowsOn?: number; rowsShort?: RowsKind; asOn?: Value<number> }>(review: R, irr: IrrFileImport | null): R {
   const loaded = review.holdings.map((h) => {
-    if (!h.returnsAsLoaded) return h;
-    const { returnsAsLoaded, ...rest } = h;
-    return { ...rest, xirr: returnsAsLoaded.xirr, bmXirr: returnsAsLoaded.bmXirr };
+    if (!h.returnsAsLoaded && !h.fromRows) return h;
+    const { returnsAsLoaded, fromRows, ...rest } = h;
+    const file = (returnsAsLoaded ?? fromRows)!;
+    return { ...rest, xirr: file.xirr, bmXirr: file.bmXirr };
   });
+  const on = rowsOnOf(review);
   const decided = holdingReturnsOf(loaded, irr);
   let changed = false;
   const holdings = loaded.map((h, i) => {
     const d = decided.get(h.id);
-    const next = d ? { ...h, xirr: d.xirr, bmXirr: d.bmXirr, returnsAsLoaded: { xirr: h.xirr, bmXirr: h.bmXirr } } : h;
+    const own = !d && h.folioLines ? rowsXirr(h.folioLines, on, [h.sourceId]) : null; // CR-0056
+    const next = d ? { ...h, xirr: d.xirr, bmXirr: d.bmXirr, returnsAsLoaded: { xirr: h.xirr, bmXirr: h.bmXirr } }
+      : own ? { ...h, xirr: own.xirr, bmXirr: own.bmXirr, fromRows: { xirr: h.xirr, bmXirr: h.bmXirr, kind: own.kind } } : h;
     const before = review.holdings[i]!;
     if (next === before || sameReturns(next, before)) return before;
     changed = true;
@@ -154,6 +170,6 @@ export function applyHoldingReturns<R extends { holdings: readonly Holding[] }>(
 }
 
 function sameReturns(a: Holding, b: Holding): boolean {
-  const s = (h: Holding): string => JSON.stringify([h.id, h.xirr, h.bmXirr, h.returnsAsLoaded ?? null]);
+  const s = (h: Holding): string => JSON.stringify([h.id, h.xirr, h.bmXirr, h.returnsAsLoaded ?? null, h.fromRows ?? null]);
   return s(a) === s(b);
 }

@@ -14,6 +14,8 @@
 //     No XIRR on the sheet is ever an average of XIRRs. What the client redeemed is in the Fund IRR figures, not here;
 //   - a holding's row is the holding's own XIRR and BMXIRR as the review carries them (W-186, D213: the IRR file's for a
 //     holding joined to its transactions, else the base file's; engine/returns/holding-returns.ts);
+//   - CR-0056: a holding whose base-file rows state different XIRRs, with no transactions to pool, is listed row by row,
+//     each row with the file's own figures; the rows add up to the holding, which is still one holding in every count;
 //   - the `flows` option is the accepted IRR file's holding flow index (ReviewReturns.holdingFlows); without it no row of
 //     several holdings has transactions to pool.
 // Only included holdings enter a sheet (OD-8). Money in Crore, unrounded. Pure.
@@ -27,7 +29,7 @@ import { present } from '../value.ts';
 import { groupFigures, isIncluded, pctOf, sourcesOf } from './totals.ts';
 import { assetKeyOf } from './allocation.ts';
 import { moneyTotal } from './sum.ts';
-import { holdingReturnsSource } from '../returns/holding-returns.ts';
+import { holdingReturnsSource, printedLinesOf } from '../returns/holding-returns.ts';
 import { sleeveXirr, type HoldingFlowIndex } from '../returns/sleeve-xirr.ts';
 import type { HoldingReturnsSource } from '../returns/holding-returns.ts';
 
@@ -56,6 +58,8 @@ export type HoldingsSheetRow = {
   /** Item rows only. */
   distributor?: string | null;
   purchaseDate?: Value<DayNumber>;
+  /** CR-0056: this row is the n-th of the base-file rows of one holding whose rows state different XIRRs. */
+  part?: { n: number; of: number };
 };
 
 export type ClientHoldingsSheet = {
@@ -129,11 +133,14 @@ export function computeHoldingsSheets(holdings: readonly Holding[], opts: { flow
       for (const [product, pms] of prods) {
         rows.push(subtotal('product', product, pms));
         for (const h of byCmv([...pms], cmvOf)) {
-          const f = groupFigures([h], h.instrumentName);
-          rows.push({
-            level: 'item', label: h.instrumentName, holdingIds: [h.id], cmv: f.cmv, invested: f.invested, gain: f.gain, absReturnPct: f.absReturnPct,
-            allocationPct: pctOf(f.cmv, total.cmv), xirr: h.xirr, bmXirr: h.bmXirr, xirrSource: 'holding', holdingSource: holdingReturnsSource(h), withoutInvested: f.withoutInvested,
-            distributor: h.distributorLabel, purchaseDate: h.purchaseDate,
+          const lines = printedLinesOf(h);
+          lines.forEach((l, i) => {
+            const f = groupFigures([lines.length > 1 ? { ...h, cmv: l.cmv, invested: l.invested } : h], h.instrumentName);
+            rows.push({
+              level: 'item', label: h.instrumentName, holdingIds: [h.id], cmv: f.cmv, invested: f.invested, gain: f.gain, absReturnPct: f.absReturnPct,
+              allocationPct: pctOf(f.cmv, total.cmv), xirr: l.xirr, bmXirr: l.bmXirr, xirrSource: 'holding', holdingSource: holdingReturnsSource(h), withoutInvested: f.withoutInvested,
+              distributor: h.distributorLabel, purchaseDate: l.purchaseDate, ...(lines.length > 1 ? { part: { n: i + 1, of: lines.length } } : {}),
+            });
           });
         }
       }
