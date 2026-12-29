@@ -10,6 +10,16 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **The AI Analyst's first page (C-40)** has one table of its three figures and two tables that end together: 10 objects in place of 21.
 - **Market Update:** a side note that repeats a sentence of a box on the same slide is printed once.
 
+### Changed (W-284, CR-0058, new dashboard's deck and workbook; in review)
+
+- **Workbook:** Rebalancing Analytics has the share of each fund house before and after the plan and how many are above the cap; Equity Analytics has
+  the ten largest companies together.
+- **Review Snapshot:** a return within 0.25% a year of the benchmarks', either way, is "close to its benchmarks", as on the Portfolio Observations. One company not
+  above its limit is "Exposure to one company". One debt issuer above its limit has a reason of its own in "Our view".
+- **Portfolio Insights** no longer repeats the sentence on the plan that the Portfolio Observations of the same deck print.
+- The parity check compares the words of a name with a number in it; the Snapshot's verdict on the benchmarks is held against the Observations'. No engine
+  calculation changes. Record: [CR-0058](docs/change-requests/CR-0058-deck-follow-ups.md).
+
 ### Changed (W-283, CR-0057, new dashboard's deck only; in review)
 
 - The Review Snapshot opens with the finding that opens the Portfolio Observations, also where the analyst unticks one.

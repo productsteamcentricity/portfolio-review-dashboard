@@ -97,7 +97,7 @@ every figure of the old decks was looked for in the new ones. "Workbook" names t
 | e | Fund Quality and Risk, withdrawn by the owner (CR-0052). For an index fund or ETF: the index it follows and its gap to it. For each equity fund: how it reads against its peers, and its gap to its benchmark over one and three years. The chart of risk against return. The value of the funds behind their peers, with their names | the alpha and the volatility of each fund (Mutual Fund Analysis, its own basis), and the returns of each fund and of the benchmarks (Performance), from which a gap can be worked out | Fund Quality and Risk (no chart: its figures) |
 | f | Cost Efficiency, one slide now (CR-0055). For each holding: the plan held, the fee a year, the ratio of the Direct plan and the cost above Direct | the five largest fees and the total above Direct; the ratio of each fund on Portfolio Cost Analysis | Cost Efficiency |
 
-Lines c and d go into the workbook in a change of their own.
+Lines c and d are in the workbook since [CR-0058](CR-0058-deck-follow-ups.md), which also changes some words of the rows below their limit.
 
 ## Decisions
 
