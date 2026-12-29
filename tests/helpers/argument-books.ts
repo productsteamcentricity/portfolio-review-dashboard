@@ -69,6 +69,11 @@ export function smallHedgeBook(): DeckBook {
   const book = [at(eq[0]!, 150), at(eq[1]!, 100), at(eq[2]!, 90), at(h.find((r) => r.name.startsWith('Axis Balanced Advantage'))!, 20), at(bond, 40)];
   return { id: 'small-hedge' as never, title: 'equity funds and a small hybrid fund that hedges', holdings: book.length, members: 2, distributors: 1, book };
 }
+/** CR-0058 (D436): the same without the hybrid fund: shares and debt alone. */
+export function equityBook(): DeckBook {
+  const b = smallHedgeBook(), book = b.book.filter((r) => r.asset !== 'Hybrid');
+  return { ...b, id: 'equity' as never, title: 'equity funds and a bond fund', holdings: book.length, book };
+}
 /** The same, with a fund labelled Equity that is hybrid by its category and has no split on file. */
 export function savingsBook(): DeckBook {
   const b = smallHedgeBook(), row = familyBook().book.find((r) => r.name === 'Sample Balanced Advantage Fund')!;

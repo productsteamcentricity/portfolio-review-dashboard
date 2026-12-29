@@ -14,7 +14,8 @@ import { layoutFindings, pagesOf, totalFindings, type Deck } from './deck-accept
 import { deckInputsOf } from '../../app/src/ui/store.ts';
 import { averagePair, rebalancingAnalytics } from '../../app/src/views/rebalancing-analytics-vm.ts';
 import { equityNet } from '../../app/src/views/cio-pages-vm.ts';
-import { hybridBook, savingsBook, smallHedgeBook, unsplitBook } from '../helpers/argument-books.ts';
+import { equityBook, hybridBook, savingsBook, smallHedgeBook, unsplitBook } from '../helpers/argument-books.ts';
+import { readSnapshot, sharesKnown, tagFaults } from '../helpers/snapshot-checks.ts';
 import { weightedBeforeAfter } from '../../app/src/views/weighted-analytics.ts';
 import { c54CategoryLines, c54FundLines, c54Tiles } from '../../app/src/exports/pptx/components/C-54-weighted-analytics.ts';
 import { c55Lines } from '../../app/src/exports/pptx/components/C-55-rebalance-why.ts';
@@ -227,7 +228,7 @@ describe('the sentences', () => {
     };
     const faults = (x: D, risk: string): string[] => {
       // a hybrid fund with no portfolio on file: the share is not known, and nothing is concluded from it
-      const { inp, after } = vmOf(x), known = !([[inp.review.holdings, inp.lookthrough!.holdings], [after!.outcome.after, after!.postHoldings!]] as const).some(([hs, lt]) => hs.some((h) => h.cmv.kind === 'value' && h.cmv.v > 0 && (h.assetClass === 'Hybrid' || /equity savings|arbitrage|hybrid|balanced advantage|multi[- ]asset|dynamic asset/i.test(h.categoryLabel ?? '')) && !lt.some((r) => r.holdingId === h.id && (r.equity || r.debt))));
+      const { inp, after } = vmOf(x), known = sharesKnown(inp.review.holdings, inp.lookthrough!.holdings) && sharesKnown(after!.outcome.after, after!.postHoldings!);
       const [a, b] = own(x), claim = /so more of the value moves with the equity market/.test(risk);
       return [...(claim !== (known && Number(b.toFixed(2)) > Number(a.toFixed(2))) ? [`${x.name}: ${f2(a)} to ${f2(b)}: ${risk}`] : []), ...(claim && !(risk.includes(f2(a)) && risk.includes(f2(b))) ? [`${x.name}: not ${f2(a)} and ${f2(b)}: ${risk}`] : []), ...(!known && /hybrid funds counted/.test(risk) ? [`${x.name}: a share that is not known: ${risk}`] : [])];
     };
@@ -265,6 +266,25 @@ describe('the sentences', () => {
       if (profile) for (const id of ['C-07', 'C-44']) assert.ok(x.d.inv.slides.some((s, i) => x.d.ofSlide[i] === id && s.shapes.some((q) => q.text.includes('The equity against its range counts in full a hybrid fund (16.67% of the portfolio) with no split'))), id);
       assert.ok(faults(x, 'The plan raises the share of equity. With the shares inside hybrid funds counted, net of hedges, equity goes from 73.66% to 90.32% of the portfolio, so more of the value moves with the equity market.').length > 0);
       assert.ok(faults(x, 'With the shares inside hybrid funds counted, net of hedges, equity goes from 73.66% to 81.99% of the portfolio.').length > 0);
+    }
+    // D436: the plan buys a fund with no asset class on file, a hybrid fund and a portfolio service of the app's lists: what it holds in
+    // shares is not known, so no slide states a share of equity after the plan or an answer to the mix, and the tables stay as they are
+    const HYBRID_LISTED = '360 ONE Balanced Hybrid Fund-Reg(G)', SERVICE = '2Point2 Capital - Long term Value';
+    for (const [name, b, from, into] of [['a listed hybrid fund', hybridBook(), KOTAK, HYBRID_LISTED], ['a portfolio service', hybridBook(), KOTAK, SERVICE], ['a portfolio service for a mid cap fund', equityBook(), equityBook().book.find((r) => /^HDFC Mid/.test(r.name))!.name, SERVICE]] as const) {
+      const x: D = { name, d: await deckOfBook(b, { channel: 'release', profile: 1, rebalance: exchange(from, into) }), plan: true }, { after } = vmOf(x);
+      assert.ok(after!.outcome.after.some((h) => h.instrumentName === into && h.assetClass === null), name);
+      assert.deepEqual(faults(x, riskOf(x)), []);
+      assert.doesNotMatch(riskOf(x), /equity goes|share of equity|hybrid funds counted|moves with the equity market/i, name);
+      const all = x.d.inv.slides.flatMap((s) => s.shapes.map((q) => q.text)).join('\n');
+      assert.doesNotMatch(all, /(?:Lowers|Raises) (?:equity|debt)|After it, equity is|[Ee]quity goes from/, name);
+      assert.ok(cells(x, 'C-54:post', /categories table/).some((r) => r[0] === 'Not classified') && cells(x, 'C-55', /C-55 table/).some((r) => r[0] === 'Not classified'), name);
+      // the point on the mix stays open, and is not counted as one the plan acts on
+      const p = readSnapshot(x.d), at = p.rows.findIndex((r) => /^Equity above its range$/.test(r.headline));
+      assert.ok(at >= 0 && p.rows[at]!.head === 'NEXT STEP', JSON.stringify(p.rows));
+      assert.deepEqual(tagFaults(p, x.d), []);
+      // seeded: the two sentences the deck had
+      for (const to of ['69.67%', '65.79%']) assert.ok(tagFaults({ ...p, rows: p.rows.map((r, k) => (k === at ? { ...r, head: 'IN THE PLAN', tag: `Lowers equity to ${to}` } : r)) }, x.d).length > 0, name);
+      assert.ok(faults(x, 'With the shares inside hybrid funds counted, net of hedges, equity goes from 81.89% to 67.48% of the portfolio.').length > 0, name);
     }
     // the test behind the figure lists no finding, and the profile's share still says that it is before hedges
     const little: D = { name: 'a small hybrid fund that hedges', d: await deckOfBook(smallHedgeBook(), { channel: 'release', profile: 1, rebalance: exchange('HSBC Corporate Bond Fund-Reg(G)', LARGE) }), plan: true };

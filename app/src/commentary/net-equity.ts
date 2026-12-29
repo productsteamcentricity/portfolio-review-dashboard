@@ -2,8 +2,10 @@
 // part the funds hedge. It is the engine's own figure (insights/tests/cio-e1.ts, which "More equity than it seems" prints), and nothing
 // here works it out again. The profile's equity row (engine/ips.ts) counts the same shares before hedges, so the two may differ.
 
-import type { PortfolioFacts } from '../insights/facts.ts';
-import { detailOf, expLines, exposureOf } from '../insights/exposure.ts';
+import type { DetailFacts, PortfolioFacts } from '../insights/facts.ts';
+import type { AssetClass, Holding } from '../model/holding.ts';
+import type { HoldingLookthrough } from '../model/lookthrough.ts';
+import { detailOf, expLines, exposureOf, type ExpLine } from '../insights/exposure.ts';
 import { CIO_E1, type E1Figures } from '../insights/tests/cio-e1.ts';
 
 /** `pct` of the value and `cr`, Crore; `hedged`: a fund held hedges a part of its shares. */
@@ -16,19 +18,38 @@ const LITTLE = /^effective equity is (-?[\d.]+(?:e-?\d+)?) points of the book ab
 /** The categories CIO-E1 takes as hybrid whatever the asset class of the base file says: a copy of its own pattern, which it does not
  * export; tests/unit/commentary/net-equity.test.ts holds the two together. */
 export const HYBRID_CATEGORY = /arbitrage|hybrid|balanced advantage|dynamic asset|multi[- ]asset|equity savings/i;
+/** Every asset class the application knows. A fund bought from a list may have none ("Not classified"). */
+const CLASSES: Readonly<Record<AssetClass, true>> = { Equity: true, Debt: true, Hybrid: true, Commodity: true, 'REITs/InvITs': true };
+/** A line, for the question whether its shares are known; `split`: its split into equity and debt is on file. */
+export type LineContent = { assetClass: string | null; category: string | null; flagged: boolean; split: boolean };
+const isHybrid = (l: LineContent): boolean => l.assetClass === 'Hybrid' || l.flagged || HYBRID_CATEGORY.test(l.category ?? '');
+/** CR-0058 (D436): the equity content of a line is known: it has an asset class the application knows, and it is no hybrid fund by
+ * CIO-E1's test or its split is on file. The share of equity of a portfolio after a plan is stated only where this holds of every line. */
+export const equityContentKnown = (l: LineContent): boolean => l.assetClass !== null && Object.hasOwn(CLASSES, l.assetClass) && (!isHybrid(l) || l.split);
+/** The same of every holding with a value, by its look-through record. */
+export function equityKnownOf(holdings: readonly Holding[], records: readonly HoldingLookthrough[] | null | undefined): boolean {
+  const by = new Map((records ?? []).map((r) => [r.holdingId as string, r]));
+  return holdings.every((h) => {
+    if (h.inclusion.status !== 'included' || h.cmv.kind !== 'value' || !(h.cmv.v > 0)) return true;
+    const r = by.get(h.id), both = r?.expected.includes('equity') === true && r.expected.includes('debt'); // the facts' own flag (insights/next-adapter.ts)
+    return equityContentKnown({ assetClass: h.assetClass, category: h.categoryLabel, flagged: both, split: !!r?.equity || !!r?.debt });
+  });
+}
 type Unsplit = { labelled: string | null; category: string; cr: number };
+const contentOf = (d: DetailFacts, l: ExpLine): LineContent => ({ assetClass: l.assetClass, category: l.fund?.category ?? null, flagged: l.fund?.hybrid === true, split: exposureOf(d, l)?.sleeves.kind === 'value' });
 /** The lines that are hybrid by CIO-E1's own test (label, flag or category) and have no split into equity and debt on file. */
 function unsplitHybrids(facts: PortfolioFacts): Unsplit[] {
   const det = detailOf(facts);
   if ('missing' in det) return [];
-  return expLines(facts).filter((l) => l.valueCr > 0 && (l.assetClass === 'Hybrid' || l.fund?.hybrid === true || HYBRID_CATEGORY.test(l.fund?.category ?? '')) && exposureOf(det.d, l)?.sleeves.kind !== 'value')
+  return expLines(facts).filter((l) => l.valueCr > 0 && isHybrid(contentOf(det.d, l)) && !contentOf(det.d, l).split)
     .map((l) => ({ labelled: l.assetClass, category: l.fund?.category ?? '', cr: l.valueCr }));
 }
-/** Null where the test cannot read the portfolio, or where a hybrid fund has no split on file, so that the share is not known whole. */
+/** Null where the test cannot read the portfolio, or where the equity content of a line is not known, so that the share is not known whole. */
 export function netEquity(facts: PortfolioFacts): NetEquity | null {
   const det = detailOf(facts), book = facts.totalValueCr.kind === 'value' ? facts.totalValueCr.v : 0;
-  if ('missing' in det || !(book > 0) || unsplitHybrids(facts).length > 0) return null;
-  const lines = expLines(facts).filter((l) => l.valueCr > 0), sleeves = lines.map((l) => exposureOf(det.d, l)?.sleeves);
+  const lines = expLines(facts).filter((l) => l.valueCr > 0);
+  if ('missing' in det || !(book > 0) || !lines.every((l) => equityContentKnown(contentOf(det.d, l)))) return null;
+  const sleeves = lines.map((l) => exposureOf(det.d, l)?.sleeves);
   const hedged = sleeves.some((s) => s?.kind === 'value' && s.v.equityPct > 0 && s.v.hedgedPct > 0);
   const r = CIO_E1.evaluate(facts), of = (pct: number): NetEquity => ({ pct, cr: (pct / 100) * book, hedged });
   if (r.kind === 'findings') { const x = r.findings[0]!.figures as unknown as E1Figures; return x.noSplitCr > 0 ? null : of(x.effectivePct); }
@@ -39,16 +60,18 @@ export function netEquity(facts: PortfolioFacts): NetEquity | null {
 /** Whether the two shares of CIO-E1's finding differ as printed: the one printed is then "net of hedges". A finding that states no share
  * before hedges has nothing to tell apart, and no label. */
 export const hedges = (p: Pick<E1Figures, 'effectivePct'> & Partial<Pick<E1Figures, 'effectiveGrossPct'>>): boolean => p.effectiveGrossPct !== undefined && p.effectiveGrossPct.toFixed(2) !== p.effectivePct.toFixed(2);
-/** The equity net of hedges a deck may print beside the profile's: the finding's own, else the figure the test gives without one. */
-export type Hedge = { net: number; hedged: boolean };
+/** The equity net of hedges a deck may print beside the profile's: the finding's own, else the figure the test gives without one; null
+ * where it is not known. `hedged`: a fund held hedges a part of its shares (an arbitrage fund aside, which the profile counts net). */
+export type Hedge = { net: number | null; hedged: boolean };
 export function hedgeOf(facts: PortfolioFacts): Hedge | null {
   const r = CIO_E1.evaluate(facts);
   if (r.kind === 'findings') { const x = r.findings[0]!.figures as unknown as E1Figures; return { net: x.effectivePct, hedged: hedges(x) }; }
-  const n = netEquity(facts);
-  return n && { net: n.pct, hedged: n.hedged };
+  const n = netEquity(facts), det = detailOf(facts);
+  if (n || 'missing' in det) return n && { net: n.pct, hedged: n.hedged };
+  return { net: null, hedged: expLines(facts).some((l) => { const s = exposureOf(det.d, l)?.sleeves; return l.valueCr > 0 && !/arbitrage/i.test(l.fund?.category ?? '') && s?.kind === 'value' && s.v.equityPct > 0 && s.v.hedgedPct > 0; }) };
 }
 /** Whether `pct`, a share of equity that counts the hybrid funds, is one before hedges: another figure, as printed, than the net one. */
-export const beforeHedges = (h: Hedge | null | undefined, pct: number): boolean => !!h && h.hedged && h.net.toFixed(2) !== pct.toFixed(2);
+export const beforeHedges = (h: Hedge | null | undefined, pct: number): boolean => !!h && h.hedged && h.net?.toFixed(2) !== pct.toFixed(2);
 
 /** The hybrid funds inside a finding's share, and their value: those whose split is on file. */
 export const splitHybrids = (x: E1Figures): { n: number; cr: number } => (x.noSplitCr > 0 ? { n: x.hybrids - x.noSplit.length, cr: x.hybridCr - x.noSplitCr } : { n: x.hybrids, cr: x.hybridCr });

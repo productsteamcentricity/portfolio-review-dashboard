@@ -6,7 +6,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { beforeHedges, hedgeOf, HYBRID_CATEGORY, leftOutNotes, netEquity } from '../../../app/src/commentary/net-equity.ts';
+import { beforeHedges, equityContentKnown, hedgeOf, HYBRID_CATEGORY, leftOutNotes, netEquity } from '../../../app/src/commentary/net-equity.ts';
 import { CIO_E1 } from '../../../app/src/insights/tests/cio-e1.ts';
 import type { PortfolioFacts } from '../../../app/src/insights/facts.ts';
 import { book, type FundSpec } from '../../helpers/insight-facts.ts';
@@ -43,6 +43,16 @@ describe('the equity net of hedges', () => {
         assert.equal(leftOutNotes(f, { net: true, ranges: false }).length, 1);
       }
     }
+  });
+  test('a line with no asset class, or one the application does not know: no figure (D436)', () => {
+    for (const big of [false, true]) for (const cls of [undefined, 'Other']) {
+      const f = factsOf([PLAIN, BOND, { key: 'Adv', cr: big ? 14 : 1.1, cls: 'Hybrid', hybrid: true, cat: 'Balanced Advantage Fund', eq: 71.3, hedged: 9.7 }, { key: 'Listed', cr: 0.4, cat: 'Mid & Small Cap' }]);
+      const g = { ...f, funds: f.funds.map((x) => (/Listed/i.test(x.key) ? { ...x, assetClass: cls ?? null } : x)) };
+      assert.ok(netEquity(f));
+      assert.equal(netEquity(g), null);
+    }
+    const known = { assetClass: 'Equity', category: 'Mid Cap Fund', flagged: false, split: false };
+    assert.deepEqual([known, { ...known, assetClass: null, split: true }, { ...known, flagged: true }, { ...known, flagged: true, split: true }, { ...known, assetClass: 'Hybrid' }, { ...known, assetClass: 'Commodity' }].map(equityContentKnown), [true, false, false, true, false, true]);
   });
   test('where CIO-E1 is silent the figure is the share worked out from the splits, to six decimals', () => {
     let silent = 0;

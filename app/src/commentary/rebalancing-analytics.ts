@@ -232,7 +232,7 @@ function categoryMoves(now: AnalyticsSide, then: AnalyticsSide, rows: readonly C
   return { list: [...list, ...other.values()], all };
 }
 
-export type WhyInput = { now: AnalyticsSide; then: AnalyticsSide; totals: ScenarioTotals; /** The average overlap of the pairs of funds the overlap matrices compare, percent. */ averageOverlap: { now: number; then: number } | null; unit: DisplayUnit };
+export type WhyInput = { /** Whether the equity content of every line is known, now and after the plan (net-equity.ts, D436). */ equityKnown: boolean; now: AnalyticsSide; then: AnalyticsSide; totals: ScenarioTotals; /** The average overlap of the pairs of funds the overlap matrices compare, percent. */ averageOverlap: { now: number; then: number } | null; unit: DisplayUnit };
 /** "Rebalance and why": the kind of change, the duplication removed, the weak category addressed, what stays. */
 export function whyParagraphs(inp: WhyInput): Paragraph[] {
   const { now, then, totals } = inp;
@@ -242,10 +242,11 @@ export function whyParagraphs(inp: WhyInput): Paragraph[] {
   add('kind', (s) => {
     if (totals.portfolio <= 0 || totals.released + totals.deployed <= 0) return null;
     const assets = rows.filter((r) => r.level === 'asset');
-    const shift = assets.filter((r) => Math.abs(change(r)) >= MATERIAL_SHIFT).sort((a, b) => Math.abs(change(b)) - Math.abs(change(a))).slice(0, LIST_MOST);
+    // the share of equity is said only where every line's is known (D436); the table prints the classes as they are
+    const moving = assets.filter((r) => Math.abs(change(r)) >= MATERIAL_SHIFT), shift = moving.filter((r) => inp.equityKnown || (r.after ?? r.before)!.asset !== 'Equity').sort((a, b) => Math.abs(change(b)) - Math.abs(change(a))).slice(0, LIST_MOST);
     const from = (r: CompositionRow, i: number): string => `${i === 0 ? s.name(r.label) : s.name(lowerName(r.label))} ${i === 0 ? 'goes ' : ''}from ${s.pct(r.before?.pct ?? 0, 'share')} to ${s.pct(r.after?.pct ?? 0, 'share')}`;
     const out2 = totals.released > 0 ? `${s.pct((totals.released / totals.portfolio) * 100, 'released')} of the value is sold` : `No holding is sold and ${s.money(totals.deployed / 1e9, 'deployed')} is added`;
-    if (shift.length > 0) return { lead: 'The plan changes the allocation.', text: `${joinList(shift.map(from))} of the portfolio. ${out2}${totals.released > 0 && totals.deployed > 0 ? ' and moves with the plan' : ''}.` };
+    if (moving.length > 0) return { lead: 'The plan changes the allocation.', text: `${shift.length === 0 ? '' : `${joinList(shift.map(from))} of the portfolio. `}${out2}${totals.released > 0 && totals.deployed > 0 ? ' and moves with the plan' : ''}.` };
     const moves = categoryMoves(now, then, rows);
     const shifts = moves.list.filter((r) => Math.abs(r.after - r.before) >= MATERIAL_SHIFT).sort((a, b) => Math.abs(b.after - b.before) - Math.abs(a.after - a.before) || (a.label < b.label ? -1 : 1)).slice(0, LIST_MOST);
     if (shifts.length > 0) return { lead: 'The plan moves money between categories, not between asset classes.', text: `${joinList(shifts.map((r, i) => `${s.name(r.label)} ${i === 0 ? 'goes ' : ''}from ${s.pct(r.before, 'share')} to ${s.pct(r.after, 'share')}`))} of the portfolio. ${out2}.` };

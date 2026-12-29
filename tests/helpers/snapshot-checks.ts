@@ -171,6 +171,15 @@ const lineAfter = (a: AfterPlan, c: Ctx, name: string): number => {
   const own = new Set(holdingsOf(c, name).map((h) => h.id as string)), cr = (hs: readonly Holding[]): number => hs.reduce((t, h) => t + (h.inclusion.status === 'included' ? v<number>(h.cmv) ?? 0 : 0), 0);
   return (cr(a.outcome.after.filter((h) => own.has(h.id))) / cr(a.outcome.after)) * 100;
 };
+/** Whether what every holding of value holds in shares is known (CR-0058, D436): it has an asset class, and a hybrid fund, by its class or
+ * its category, has a portfolio on file. */
+export const sharesKnown = (hs: readonly Holding[], records: ReadonlyArray<HoldingLookthrough>): boolean => hs.every((h) => {
+  if (h.inclusion.status !== 'included' || h.cmv.kind !== 'value' || h.cmv.v <= 0) return true;
+  const r = records.find((x) => x.holdingId === h.id), hybrid = h.assetClass === 'Hybrid' || /arbitrage|hybrid|balanced advantage|dynamic asset|multi[- ]asset|equity savings/i.test(h.categoryLabel ?? '');
+  return h.assetClass !== null && (!hybrid || !!r?.equity || !!r?.debt);
+});
+/** The same, now and after the plan of the deck. */
+export const planSharesKnown = (d: BookDeck, a: AfterPlan): boolean => { const s = d.store.get(); return sharesKnown(s.review!.holdings, s.lookthrough.result?.holdings ?? []) && sharesKnown(a.outcome.after, a.postHoldings ?? []); };
 /** Equity of a side of a plan as the profile counts it, percent: each hybrid by the equity its portfolio lists, before hedges; of an
  * arbitrage fund only what it does not hedge (CR-0027). */
 const looksThrough = (hs: readonly Holding[], records: ReadonlyArray<HoldingLookthrough>): number => {
@@ -365,7 +374,7 @@ export function tagFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[] 
     if (kind === 'CIO-E2') {
       // on the row's own basis: the equity with the shares inside the hybrid funds; another class is the plain class only where no hybrid is held or bought
       const m = /^(Lowers|Raises) (.+) to ([\d.]+)%$/.exec(r.tag), hybrid = m?.[2] === 'equity' ? !is(`${m[3]}%`, 'pct', [looksThrough(a.outcome.after, a.postHoldings ?? [])]) : a.outcome.after.some((h) => h.assetClass === 'Hybrid' && h.cmv.kind === 'value' && h.cmv.v > 0 && !d.store.get().review!.holdings.some((x) => x.id === h.id));
-      if (!m || hybrid || (m[1] === 'Lowers' ? !(Number(m[3]) < num(r.figure)) : !(Number(m[3]) > num(r.figure)))) bad.push(`${at}: "${r.tag}" beside ${r.figure}`);
+      if (!m || hybrid || !planSharesKnown(d, a) || (m[1] === 'Lowers' ? !(Number(m[3]) < num(r.figure)) : !(Number(m[3]) > num(r.figure)))) bad.push(`${at}: "${r.tag}" beside ${r.figure}`);
       return;
     }
     // what the tag speaks of, each once: the plans of the scheme, its accounts, the company's own shares and bonds, else the funds and lines

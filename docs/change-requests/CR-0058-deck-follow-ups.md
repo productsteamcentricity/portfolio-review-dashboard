@@ -73,10 +73,25 @@ under 5% of the value that test lists no finding but states its distance from th
 The profile's rows count the shares before hedges, as IPS Profile Compliance does, so a book with a fund that hedges has two figures. Where they
 differ each says which it is; where no fund hedges the words are as before. The label follows CIO-E1's figure, whether or not that test lists a finding.
 
-A share that counts the hybrid funds is never printed without the ones it cannot count (D435). The foot of the Review Snapshot and of the Portfolio Observations then says:
+A share that counts the hybrid funds is never printed without the ones it cannot count (D435). The foot of the Review Snapshot and of the Portfolio Observations said nothing
+of them before; it now says:
 "Shares that count the hybrid funds leave out a hybrid fund (X% of the portfolio) with no split into equity and debt on file."; and for a fund the base file labels Equity,
 which the profile's rows take whole: "The equity against its range counts in full a hybrid fund (X% of the portfolio) with no split into equity and debt on file." The two texts on
-more equity than the asset table shows count only the hybrid funds that are in the figure ("four hybrid funds", not five). IPS Profile Compliance and Current vs Sample said it before.
+more equity than the asset table shows count only the hybrid funds that are in the figure ("four hybrid funds", not five). Where both kinds of share are printed and the funds differ, two sentences take the
+place of the first, beginning "The equity with hybrid funds counted leaves out" and "The shares against the ranges leave out". IPS Profile Compliance and Current vs Sample already named a fund labelled Hybrid; for one labelled Equity
+their words, which the current page shares, are unchanged.
+
+What must be known (D436) is one test, `equityContentKnown` (`app/src/commentary/net-equity.ts`): the line has an asset class the application knows, and it is not hybrid by
+CIO-E1's test or its split is on file. A fund bought from a list may have no class ("Not classified"). Unless every line with a value passes, now and after the plan:
+
+| Place | Before | Now |
+| --- | --- | --- |
+| Portfolio Analytics (Proposed), the last paragraph | "equity goes from Z% to W% of the portfolio", the fund left out | the risk figures alone |
+| Review Snapshot, a mix outside its range | IN THE PLAN "Lowers equity to X%", counted among the points the plan acts on; for another class the same | NEXT STEP, as without an answer; not counted |
+| Portfolio Observations, the adviser's plan | "After it, equity is X% and debt Y% of the portfolio."; the limited downside protection answered or left open | no such sentence; the findings on the mix and on the protection are among those whose effect "is not measured here" |
+| Rebalance and Why, the change of allocation | "Equity goes from X% to Y%" among the classes | the other classes, "Not classified" among them; the lead stays |
+
+The tables of the asset classes print every row as before, "Not classified" among them.
 
 | Place | Before | Now, where the two differ |
 | --- | --- | --- |
@@ -188,6 +203,7 @@ The Moderator's to confirm, listed for the owner to overturn.
 | D424 | the seven points of the acceptance pass are part of this change |
 | D425 | what moves with the equity market is the equity net of hedges, now and after the plan; the profile's rows keep the share before hedges; beside a plan that makes a point worse, its largest rise comes first |
 | D435 | no looked-through share and no conclusion where a fund that is hybrid by CIO-E1's own test has no split on file; no slide leaves such a fund out of a share without saying so |
+| D436 | a share of equity after a plan is stated, and an answer to the mix is given, only where what every line holds in shares is known: it has an asset class, and a hybrid fund has a split on file |
 | D427 | the fund houses before and after the plan are in Rebalancing Analytics, not in Fund Houses |
 | D428 | inside the band the return is a card under "What is working" and no row: it is no fault to act on |
 | D429 | "through this exposure", not "through this holding": the row not above its limit prints for two lines of one company |
@@ -199,7 +215,8 @@ The Moderator's to confirm, listed for the owner to overturn.
 
 ## Digests
 
-Re-taken in Asia/Kolkata and UTC, the same moves in both. Decks and workbooks moved; no view-model did.
+Re-taken in Asia/Kolkata and UTC, the same moves in both. Decks and workbooks moved; no view-model did. The counts are against main; the foot of the Portfolio Observations
+(D435) moved some of the same values a second time and none that had not moved before.
 
 | File | Values moved |
 | --- | --- |
@@ -209,10 +226,10 @@ Re-taken in Asia/Kolkata and UTC, the same moves in both. Decks and workbooks mo
 | `cio-batch4-step2-pins.json` | 33 (22 decks, 11 workbooks), and the 5 workbooks that differ in UTC |
 
 - **Decks**, compared slide by slide on 22 of them: the Review Snapshot (a mix outside its range at the foot and no longer a card; the next card takes its place), Contributors and
-  Laggards (its basis), the Portfolio Observations (one advice on a gap to the range), and Observations (the boxes of the glance are taller; the
+  Laggards (its basis), the Portfolio Observations (one advice on a gap to the range; at the foot, a hybrid fund with no split), and Observations (the boxes of the glance are taller; the
   same words).
 - **Workbooks:** Equity Analytics (the row of the largest companies and the note), the same advice in Portfolio Observations, and the deck's own
-  digest in the Audit Log.
+  digest in the Audit Log. The Audit Log of a workbook lists every file made before it in the session, so a workbook also moves where only the deck of an earlier scope did.
 - The new table of Rebalancing Analytics is in none of them, for none has a plan that moves money.
 
 ## Not checked

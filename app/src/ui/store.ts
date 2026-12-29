@@ -398,7 +398,7 @@ function cioExtrasOf(s: AppState, r: Extract<CioRun, { run: unknown }>): ExtrasO
           return p.fund.kind === 'value' && p.bench.kind === 'value' && p.coverage === 1 && p.benchCoverage === 1 ? { fund: p.fund.v, bench: p.bench.v } : null;
         },
         risk: risk?.kind === 'value' ? risk.v.funds : {},
-        outcome: key === 'family' ? planOutcomeOf(plan, review.holdings) : null,
+        outcome: key === 'family' ? planOutcomeOf(plan, review.holdings, s.lookthrough.result?.holdings) : null,
       };
     },
   };

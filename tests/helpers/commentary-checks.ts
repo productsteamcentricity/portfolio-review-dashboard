@@ -12,7 +12,7 @@
 
 import type { BookDeck } from './deck-books-run.ts';
 import { chartDetail, type Slide } from './slide-inventory.ts';
-import { companyIn } from './snapshot-checks.ts';
+import { companyIn, sharesKnown } from './snapshot-checks.ts';
 import { cioWordedRunOfState, deckInputsOf } from '../../app/src/ui/store.ts';
 import { deckRun, saidOf } from '../../app/src/commentary/page1.ts';
 import { deckPlans } from '../../app/src/exports/pptx/screen-deck.ts';
@@ -227,7 +227,7 @@ const WORK: Readonly<Record<string, Work>> = {
   'funds under the plan': (f, _n, c) => { const x = c.after; if (!x) return false; const n = (hs: ReadonlyArray<{ instrumentName: string; id: string }>, s: AfterPlan['curScope']): number => { const ids = new Set([...s!.amc.houses, ...(s!.amc.notGiven ? [s!.amc.notGiven] : [])].flatMap((h) => h.holdingIds)); return new Set(hs.filter((h) => ids.has(h.id as never)).map((h) => plain(h.instrumentName))).size; }; return [n(c.held, x.curScope), n(x.outcome.after, x.postScope)].includes(numbers(f)[0]!); },
   'mix after the plan': (f, _n, c, s) => {
     const m = /After it, equity is ([\d.]+)% and debt ([\d.]+)% of the portfolio/.exec(s), hs = (c.after?.outcome.after ?? []).filter((h) => h.inclusion.status === 'included'), sum = (xs: typeof hs): number => xs.reduce((t, h) => t + (v<number>(h.cmv) ?? 0), 0);
-    return !!m && ['Equity', 'Debt'].every((k, i) => near(`${m[i + 1]}%`, (sum(hs.filter((h) => h.assetClass === k)) / sum(hs)) * 100, 'pct')) && m.slice(1).includes(f.replace('%', ''));
+    return !!m && sharesKnown(hs, c.after?.postHoldings ?? []) && ['Equity', 'Debt'].every((k, i) => near(`${m[i + 1]}%`, (sum(hs.filter((h) => h.assetClass === k)) / sum(hs)) * 100, 'pct')) && m.slice(1).includes(f.replace('%', ''));
   },
 
   'fall in shares': (f, _n, c) => near(f, classOf(c, 'Equity') / 10, 'cr'),

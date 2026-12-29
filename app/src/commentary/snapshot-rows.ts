@@ -398,13 +398,13 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
       kind: f.testId as KindId, figure: said.pct(a.pct, 'class counting hybrids'), caption: key === 'equity' && beforeHedges(s.hedge, a.pct) ? 'in equity, before hedges' : hybrids ? `in ${c}, hybrids counted` : `of the portfolio is ${c}`, headline: `${upper(c)} ${a.side} its range`,
       sentences: [`${chosen ? `The ${said.name(x.profile)} profile asks for` : 'The limits used ask for'} ${range}: the distance is ${said.money(a.edgeCr, 'distance to the range')}.`, ...(b ? [`${upper(className(b))} ${/s$/.test(className(b)) ? 'are' : 'is'} ${b.side} the range as well.`] : []), ...(staged ? ['New money alone would not close it.'] : [])],
       issue: `${c} ${/s$/.test(c) ? 'are' : 'is'} ${a.side} the agreed range`, why: 'The mix decides the result more than any one fund does.',
-      step: staged ? 'Shift within the portfolio in stages' : 'Close the gap with new money', later: 'Check the mix again after the plan', worse: 'Track the mix after the plan', next: staged ? `move ${c} towards its range in stages, within the portfolio` : `bring ${c} back to its range with new money`, against: (p) => { const e = key === 'equity' && s.adviser?.plan === p ? s.adviser.equity : null; return e ? (a.side === 'above' ? asPrinted(e.then) > asPrinted(e.now) : asPrinted(e.then) < asPrinted(e.now)) : (a.side === 'above' ? shareGrows : shareFalls)(p, key); },
+      step: staged ? 'Shift within the portfolio in stages' : 'Close the gap with new money', later: 'Check the mix again after the plan', worse: 'Track the mix after the plan', next: staged ? `move ${c} towards its range in stages, within the portfolio` : `bring ${c} back to its range with new money`, against: (p) => { const e = key === 'equity' && s.adviser?.plan === p ? s.adviser.equity : null; return e ? (a.side === 'above' ? asPrinted(e.then) > asPrinted(e.now) : asPrinted(e.then) < asPrinted(e.now)) : !p.shift?.unknown && (a.side === 'above' ? shareGrows : shareFalls)(p, key); },
       // on the row's own basis only: the row counts the hybrid funds. For equity the share after the plan is known on it (views/
       // rebalancing-analytics-vm.ts equityLooked); the plan's shift does not count them, so it speaks where the two are one figure
       answer: (p) => {
         const cl = p.plan.shift?.classes.get(key), hybrid = p.plan.shift?.classes.get('hybrid');
         const looked = key === 'equity' && p.equity && asPrinted(p.equity.now) === asPrinted(a.pct) ? p.equity : null;
-        const to = looked ? looked.then : !cl || asPrinted(cl.from) !== asPrinted(a.pct) || (hybrid !== undefined && hybrid.cr > 0) ? null : cl.to;
+        const to = looked ? looked.then : p.plan.shift?.unknown || !cl || asPrinted(cl.from) !== asPrinted(a.pct) || (hybrid !== undefined && hybrid.cr > 0) ? null : cl.to;
         if (to === null || asPrinted(to) === asPrinted(a.pct)) return null;
         const down = asPrinted(to) < asPrinted(a.pct), text = `${down ? 'Lowers' : 'Raises'} ${c} to ${said.pct(to, 'after the plan')}`;
         return down === (a.side === 'above') ? text : { text, acts: false };

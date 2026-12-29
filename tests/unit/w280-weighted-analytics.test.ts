@@ -162,7 +162,7 @@ describe('the sentences', () => {
     assert.equal(changeParagraphs(NOW, side(THEN.a.rows, total(4, { r3y: 15.6, sharpe: 0.7 }), []), 'crore', null)[1]!.lead, 'The weighted three-year return and Sharpe ratio move both ways.');
   });
   test('rebalance and why: the kind of change, the duplication, the weak category, what stays', () => {
-    const p = whyParagraphs({ now: NOW, then: THEN, totals: T(), averageOverlap: { now: 38.2, then: 31.4 }, unit: 'crore' });
+    const p = whyParagraphs({ equityKnown: true, now: NOW, then: THEN, totals: T(), averageOverlap: { now: 38.2, then: 31.4 }, unit: 'crore' });
     assert.deepEqual(said(p), [
       'This is a consolidation, not a change of allocation. 30.00% of the value is sold, and no asset class and no equity category moves by as much as 1% of the portfolio: the mutual funds go from 6 to 4.',
       'The overlap between the funds comes down. Mid Cap goes from 3 funds to 1, and the average overlap of two equity funds compared goes from 38.20% to 31.40%.',
@@ -171,9 +171,14 @@ describe('the sentences', () => {
     ]);
     // a plan that makes the weak category no better does not claim it, and a change of allocation is called one
     const worse = side([asset('Equity', 5, 7, 70), cat('Mid Cap', 3, 5, 50, { alpha: -1.4 }), asset('Debt', 1, 3, 30)], total(6, {}), []);
-    const q = whyParagraphs({ now: NOW, then: worse, totals: T(), averageOverlap: null, unit: 'crore' });
+    const q = whyParagraphs({ equityKnown: true, now: NOW, then: worse, totals: T(), averageOverlap: null, unit: 'crore' });
     assert.ok(!q.some((x) => x.id === 'weak'));
     assert.equal(q[0]!.lead, 'The plan changes the allocation.');
+    assert.match(q[0]!.text, /Equity goes from|equity from/);
+    // D436: a line whose shares are not known: the other classes only
+    const u = whyParagraphs({ equityKnown: false, now: NOW, then: worse, totals: T(), averageOverlap: null, unit: 'crore' })[0]!;
+    assert.equal(u.lead, 'The plan changes the allocation.');
+    assert.doesNotMatch(u.text, /[Ee]quity/);
   });
 });
 
@@ -183,7 +188,7 @@ describe('the financial review of the sentences', () => {
   const at = (o: Partial<Record<(typeof WEIGHTED_METRICS)[number], [number, number]>>): WeightedFigures => ({ ...NONE, ...Object.fromEntries(Object.entries(o).map(([k, [v, covered]]) => [k, { v, covered }])) });
   const tot = (funds: number, o: Parameters<typeof at>[0]): AnalyticsRow => ({ ...total(funds, {}), m: at(o) });
   const text = (ps: ReadonlyArray<{ id: string; lead: string; text: string }>, id: string): string => ps.filter((p) => p.id === id).map((p) => `${p.lead} ${p.text}`).join('');
-  const why = (now: AnalyticsSide, then: AnalyticsSide, overlap: { now: number; then: number } | null = null) => whyParagraphs({ now, then, totals: T(), averageOverlap: overlap, unit: 'crore' });
+  const why = (now: AnalyticsSide, then: AnalyticsSide, overlap: { now: number; then: number } | null = null) => whyParagraphs({ equityKnown: true, now, then, totals: T(), averageOverlap: overlap, unit: 'crore' });
 
   test('the limits are the record\'s', () => assert.deepEqual([COVERAGE_GAP, MATERIAL_SHIFT, MATERIAL_CUT, SHARPE_GAP, ALPHA_LEAST, JUDGED_LEAST, STRONGER_SHARPE], [10, 1, 0.25, 0.25, 0.5, 0.5, 0.1]));
 

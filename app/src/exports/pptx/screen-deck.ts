@@ -103,6 +103,7 @@ import { lintText } from './text-lint.ts';
 import { C54_POST_ID, C54_PRE_ID, c54Renderer, type C54Input } from './components/C-54-weighted-analytics.ts'; // CR-0052
 import { c55Renderer } from './components/C-55-rebalance-why.ts';
 import { changeParagraphs, currentParagraphs } from '../../commentary/rebalancing-analytics.ts';
+import { equityKnownOf } from '../../commentary/net-equity.ts';
 import { equityLooked, rebalancingAnalytics } from '../../views/rebalancing-analytics-vm.ts';
 import { weightedBeforeAfter, type AnalyticsSide } from '../../views/weighted-analytics.ts';
 import { c46Renderer, C46_PAGE_OF } from './components/C-46-cio-reading.ts'; // W-211
@@ -127,8 +128,9 @@ export function deckPlans(inp: Pick<DeckInputs, 'scenario' | 'review' | 'lookthr
     const cmv = (h: Holding | undefined): number => (h && h.inclusion.status === 'included' && h.cmv.kind === 'value' ? h.cmv.v : 0);
     const was = new Map(inp.review.holdings.map((h) => [h.id as string, h])), is = new Map(after!.outcome.after.map((h) => [h.id as string, h]));
     const adds = heavier(after!.postHoldings ?? [], new Set(after!.outcome.changes.filter((c) => c.after > c.before).map((c) => c.holdingId as string)));
-    return shiftOf([...new Set([...was.keys(), ...is.keys()])].map((id) => ({ cls: (is.get(id) ?? was.get(id))!.assetClass, before: cmv(was.get(id)), after: cmv(is.get(id)) })),
-      (sector) => { const key = sector.trim().toLowerCase(), [a, b] = [now.get(key), then.get(key)]; return adds(sector) || (a !== undefined && b !== undefined && Number(b.toFixed(2)) > Number(a.toFixed(2))); });
+    const unknown = !equityKnownOf(inp.review.holdings, inp.lookthrough?.holdings) || !equityKnownOf(after!.outcome.after, after!.postHoldings);
+    return { unknown, ...shiftOf([...new Set([...was.keys(), ...is.keys()])].map((id) => ({ cls: (is.get(id) ?? was.get(id))!.assetClass, before: cmv(was.get(id)), after: cmv(is.get(id)) })),
+      (sector) => { const key = sector.trim().toLowerCase(), [a, b] = [now.get(key), then.get(key)]; return adds(sector) || (a !== undefined && b !== undefined && Number(b.toFixed(2)) > Number(a.toFixed(2))); }) };
   };
   /** The funds the plan adds to the portfolio, by the key and the name of their house. */
   const bought = new Map((after?.postScope?.amc.houses ?? []).flatMap((h) => {

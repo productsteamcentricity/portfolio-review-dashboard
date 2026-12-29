@@ -28,6 +28,8 @@ export type Shift = {
   /** By asset class in lower case: its share of the portfolio now and after the plan, percent, and the money that comes in (below zero:
    * goes out), Crore. Empty for the AI Analyst's draft, which moves money within a class only (engine/ai-analyst/plan.ts). */
   classes: ReadonlyMap<string, { from: number; to: number; cr: number }>;
+  /** CR-0058 (D436): a line has no known equity content, now or after the plan: no share of a class after it is stated. */
+  unknown?: boolean;
   /** Whether the equity holds more of the sector after the plan, or the plan adds to a holding with more of it than the equity has. */
   leansTo: (sector: string) => boolean;
 };
