@@ -1,6 +1,7 @@
 // CR-0052: the sheet "Rebalancing analytics" of a With Rebalancing workbook whose plan is in the file: the category table before and after
-// the plan, the change of each line, and every fund with its share, its figures and what the plan does with it. The figures are those of the
-// slides C-54:pre, C-54:post and C-55 (views/rebalancing-analytics-vm.ts), as numbers rounded as those print; a figure that is not known is
+// the plan, the change of each line, every fund with its share, its figures and what the plan does with it, and (CR-0058) the share of each
+// fund house before and after, with the number of houses above the cap. The figures but those of the houses are those of the slides
+// C-54:pre, C-54:post and C-55 (views/rebalancing-analytics-vm.ts), as numbers rounded as those print; a figure that is not known is
 // a blank cell, never zero.
 
 import type { CellSpec, SheetSpec, StyleSpec } from '../spec.ts';
@@ -12,7 +13,7 @@ import { BROAD_INDEX, className, WEIGHTED_METRICS, type AnalyticsSide, type Fund
 
 /** Its own constant, as REBALANCING_SHEET: the current dashboard's insights bundle carries sheet-names.ts and must stay as it is. */
 export const REBALANCING_ANALYTICS_SHEET = 'Rebalancing Analytics';
-export type RebalancingAnalyticsInput = { x: Pick<RebalancingAnalytics, 'before' | 'after' | 'composition'>; unit: DisplayUnit; asOnText: string | null };
+export type RebalancingAnalyticsInput = { x: Pick<RebalancingAnalytics, 'before' | 'after' | 'composition' | 'houses'>; unit: DisplayUnit; asOnText: string | null };
 
 const HEAD: Readonly<Record<WeightedMetric, string>> = { score: 'Score %', r1y: '1Y %', r3y: '3Y return (weighted) %', r5y: '5Y %', beta: 'Beta', sd: 'SD %', alpha: 'Alpha %', sortino: 'Sortino', sharpe: 'Sharpe', dc: 'Down Cap. %', roll3y: '3Y rolling return (weighted) %' };
 const PCT: StyleSpec = { fmt: 'pct', align: 'right' };
@@ -22,7 +23,7 @@ const MOVE: Readonly<Record<FundMove, string>> = { exit: 'Exit', reduced: 'Reduc
 const SIDES = [['before', 'Before'], ['after', 'After']] as const;
 
 export function rebalancingAnalyticsHeads(unit: DisplayUnit): string[] {
-  return ['Table', 'Portfolio', 'Category', 'Fund', 'Funds', `Value ${unitHeader(unit)}`, '% Total', ...WEIGHTED_METRICS.map((k) => HEAD[k]), 'Plan'];
+  return ['Table', 'Portfolio', 'Category', 'Fund', 'Funds', `Value ${unitHeader(unit)}`, '% Total', ...WEIGHTED_METRICS.map((k) => HEAD[k]), 'Plan', 'Above the Cap'];
 }
 export function rebalancingAnalyticsRows({ x, unit, asOnText }: RebalancingAnalyticsInput): CellSpec[][] {
   const n = (v: number | null, s: StyleSpec): CellSpec => (v === null ? null : numCell(displayRounded(v), s));
@@ -49,12 +50,22 @@ export function rebalancingAnalyticsRows({ x, unit, asOnText }: RebalancingAnaly
     rows.push([strCell('Funds'), strCell(name), strCell(`${className(f.asset)}: ${f.category}`), strCell(f.name), null, money(f.cr), n(f.pct, PCT), ...figures(f.m), f.move ? strCell(MOVE[f.move]) : null]);
   }
   rows.push([]);
+  // CR-0058: a house that one side does not have is a line of the other only
+  const tail = (c: CellSpec): CellSpec[] => [...WEIGHTED_METRICS.map(() => null), null, c];
+  for (const [side, name] of SIDES) {
+    const h = x.houses[side];
+    if (!h) continue;
+    for (const r of h.rows) rows.push([strCell('Fund houses, % of mutual funds'), strCell(name), strCell(r.name), null, null, r.cr === null ? null : money(r.cr), n(r.pct, PCT), ...tail(r.above === null ? null : strCell(r.above ? 'Yes' : 'No'))]);
+    if (h.capPct !== null) rows.push([strCell('Fund houses, % of mutual funds'), strCell(name), strCell(`Number of houses above the cap of ${h.capPct}% for one house`), null, null, null, null, ...tail(numCell(h.above!))]);
+  }
+  rows.push([]);
   const overlap = (s: AnalyticsSide): CellSpec => n(s.indexOverlap, PCT);
   for (const [side, name] of SIDES) if (x[side].indexOverlap !== null) rows.push([strCell('Overlap'), strCell(name), strCell(`Equity overlap with ${BROAD_INDEX}`), null, null, null, overlap(x[side])]);
   const a = x.before.a;
   for (const t of [
     `${asOnText ? `Portfolio as on ${asOnText}. ` : ''}Each figure is an average weighted by market value over the holdings that have it; a blank cell is a figure that is not available.`,
     'The rows "Coverage" give, for each figure above, the part of the line\'s value whose holdings have it. Two sides with different coverage are not like for like.',
+    ...(x.houses.before || x.houses.after ? ['The rows "Fund houses" give the share of the mutual fund book, not of the whole portfolio.'] : []),
     'Beta, alpha and down capture are measured against the index of the fund\'s category (Nifty 100, Midcap 150 or Smallcap 250; Nifty 500 for the others), so an average mixes benchmarks. 3Y rolling return: the average of the three-year returns a year over the daily windows ending in the two years to the date of the ratios.',
     'A weighted average of ratios is an approximation of the portfolio\'s own ratio. Returns and ratios are the past record of the funds, not a forecast.',
     ...(a.riskDate ? [`Risk ratios: three years to ${a.riskDate}, equity funds only.`] : []),
@@ -64,7 +75,7 @@ export function rebalancingAnalyticsRows({ x, unit, asOnText }: RebalancingAnaly
 
 export function rebalancingAnalyticsSheet(input: RebalancingAnalyticsInput): SheetSpec {
   const heads = rebalancingAnalyticsHeads(input.unit);
-  const widths = [20, 16, 34, 44, 8, 14, 10, ...WEIGHTED_METRICS.map(() => 11), 14];
+  const widths = [30, 16, 34, 44, 8, 14, 10, ...WEIGHTED_METRICS.map(() => 11), 14, 14];
   return {
     name: REBALANCING_ANALYTICS_SHEET, columns: heads.map((header, i) => ({ header, key: `c${i}`, width: widths[i]! })),
     rows: rebalancingAnalyticsRows(input).map((r) => heads.map((_h, i) => r[i] ?? null)), freeze: { rows: 1, cols: 0 }, filter: false,

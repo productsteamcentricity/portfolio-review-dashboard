@@ -208,7 +208,7 @@ describe('the financial review of the sentences', () => {
     const c = c54CategoryLines(x, false, 'crore')[0]!.cells;
     assert.deepEqual([c[7], c[9]], ['0.90', '1.50*']);
     assert.match(c54Footnote(x, null, null).join(' '), /\* rests on a part of the line's value\./);
-    const rows = rebalancingAnalyticsRows({ x: { before: x, after: x, composition: [] }, unit: 'crore', asOnText: null }).map((r) => r.map((v) => (v === null || typeof v !== 'object' ? v : (v as { v: unknown }).v)));
+    const rows = rebalancingAnalyticsRows({ x: { before: x, after: x, composition: [], houses: { before: null, after: null } }, unit: 'crore', asOnText: null }).map((r) => r.map((v) => (v === null || typeof v !== 'object' ? v : (v as { v: unknown }).v)));
     const k = rebalancingAnalyticsHeads('crore').indexOf('Alpha %');
     assert.deepEqual(rows.filter((r) => r[0] === 'Coverage, % of value').map((r) => [r[1], r[2], r[k]]), [['Before', 'Equity: Mid Cap', 60], ['Before', 'Total portfolio', 30], ['After', 'Equity: Mid Cap', 60], ['After', 'Total portfolio', 30]]);
   });
@@ -222,7 +222,7 @@ describe('the financial review of the sentences', () => {
     const x: AnalyticsSide = side([], tot(2, { r3y: [11, 1], roll3y: [12, 1], beta: [0.9, 1] }), []); x.a.riskDate = '30 Nov 2026';
     assert.match(c54Footnote(x, null, null).join(' '), /measured against the index of each fund's category, so an average mixes benchmarks\./);
     // the definitions in full are the sheet's
-    const n = rebalancingAnalyticsRows({ x: { before: x, after: x, composition: [] }, unit: 'crore', asOnText: null }).flat().map((v) => (v === null || typeof v !== 'object' ? '' : String((v as { v: unknown }).v))).join(' ');
+    const n = rebalancingAnalyticsRows({ x: { before: x, after: x, composition: [], houses: { before: null, after: null } }, unit: 'crore', asOnText: null }).flat().map((v) => (v === null || typeof v !== 'object' ? '' : String((v as { v: unknown }).v))).join(' ');
     assert.match(n, /measured against the index of the fund's category \(Nifty 100, Midcap 150 or Smallcap 250; Nifty 500 for the others\), so an average mixes benchmarks\./);
     assert.match(n, /3Y rolling return: the average of the three-year returns a year over the daily windows ending in the two years to the date of the ratios\./);
     assert.notEqual(RETURN_LABEL.r3y, RETURN_LABEL.roll3y);

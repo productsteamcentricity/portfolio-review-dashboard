@@ -1035,7 +1035,7 @@ const FILE_IDENTITY: { [K in keyof FileSource]: IdentityOf<FileSource[K]> } = {
     // CR-0020 (W-205 round 3): the CIO pages' edits and ticks (their run follows the inputs above and the pack in uploads)
     cioPages: (c) => (c ? [c.scopeLabel, c.state.edits, c.state.ticks, c.stage2 ?? null, c.stage3 ?? null] : null),
     // CR-0052: the figures of the sheet (they follow from the plan, the performance and the score of an uploaded Screener pack)
-    rebalancingAnalytics: (x) => (x ? [x.before, x.after] : null),
+    rebalancingAnalytics: (x) => (x ? [x.before, x.after, x.houses] : null),
     // W-118b1: the scope key and the overlap choice in the deck's own form (its chips are not read)
     scopeKey: DECK_INPUT_IDENTITY.scopeKey, overlap: DECK_INPUT_IDENTITY.overlap,
     // W-118b2: the scope's words and file part by content (they follow from the key and the review, already above)

@@ -88,6 +88,13 @@ test('effective equity, the top sectors, the counts and the coverage are the eng
   assert.ok(String(cell(sheet, by('Effective equity, net'), H.note)).includes(LT_NOTES.q50));
   const top = rowsOf(sheet, 'Top sectors')[0]!;
   assert.equal(cell(sheet, top, H.pct), num(e.sectorTop3.pct));
+  // CR-0058: the largest companies together, and no line that says they are left out
+  const ten = rowsOf(sheet, 'Top companies');
+  assert.equal(ten.length, 1);
+  assert.equal(cell(sheet, ten[0]!, H.pct), num(e.top10.pct));
+  assert.equal(cell(sheet, ten[0]!, H.name), `The ${e.top10.n} largest companies together`);
+  assert.equal(cell(sheet, ten[0]!, H.shareOf), cell(sheet, top, H.shareOf));
+  assert.doesNotMatch(LEFT_OUT_NOTE, /compan/);
   const counts = rowsOf(sheet, 'Count');
   assert.equal(cell(sheet, counts[0]!, H.name), LT_POSITIONS_LABEL);
   assert.equal(cell(sheet, counts[0]!, H.value), num(e.positions.total));

@@ -119,7 +119,7 @@ describe('the figures', () => {
       const { r, unit } = vmOf(x);
       const rows = rebalancingAnalyticsRows({ x: r!, unit, asOnText: null }).map((row) => row.map((c) => (c === null || typeof c !== 'object' ? c : (c as { v: unknown }).v)));
       const heads = rebalancingAnalyticsHeads(unit);
-      assert.equal(heads.length, 19);
+      assert.equal(heads.length, 20);
       for (const [name, id] of [['Before', 'C-54:pre'], ['After', 'C-54:post']]) {
         const sheet = rows.filter((q) => q[0] === 'Categories' && q[1] === name);
         const printed = cells(x, id!, /categories/);
@@ -130,6 +130,27 @@ describe('the figures', () => {
           assert.deepEqual([s[4] === null ? '-' : String(s[4]), show(s[5]), show(s[6])], p.slice(1, 4), `${x.name} ${p[0]}`);
           assert.deepEqual(s.slice(p.length === 14 ? 8 : 7, 18).map(show), p.slice(4).map((c) => c.replace('*', '')), `${x.name} ${p[0]}`);
         });
+      }
+    }
+  });
+
+  test('CR-0058: the sheet has the share of each fund house before and after the plan, and how many are above the cap', async () => {
+    for (const x of (await ALL()).filter((y) => y.plan)) {
+      const { r, unit, inp } = vmOf(x), after = inp.scenario!.after!;
+      const val = (c: unknown): unknown => (c === null || typeof c !== 'object' ? c : (c as { v: unknown }).v);
+      const rows = rebalancingAnalyticsRows({ x: r!, unit, asOnText: null }).map((row) => row.map(val)).filter((q) => q[0] === 'Fund houses, % of mutual funds');
+      const sides = [['Before', inp.lookthrough!.scopes.find((s) => s.basis.key === 'family')!.amc, inp.review.holdings], ['After', after.postScope!.amc, after.outcome.after]] as const;
+      for (const [name, amc, holdings] of sides) {
+        // worked out again: the mutual funds of each house over all of them
+        const by = new Map<string, number>();
+        for (const h of amc.houses) by.set(h.name, holdings.filter((q) => (h.holdingIds as readonly string[]).includes(q.id)).reduce((t, q) => t + (q.cmv.kind === 'value' ? q.cmv.v : 0), 0));
+        const book = [...by.values()].reduce((t, v) => t + v, 0), own = rows.filter((q) => q[1] === name), count = own.at(-1)!;
+        assert.ok(by.size > 0);
+        assert.deepEqual(own.slice(0, by.size).map((q) => q[2]), [...by.keys()], x.name);
+        for (const q of own.slice(0, by.size)) assert.ok(Math.abs((q[6] as number) - (by.get(q[2] as string)! / book) * 100) < 0.0051, `${x.name} ${name} ${q[2]}: ${q[6]}`);
+        assert.equal(count[2], 'Number of houses above the cap of 20% for one house');
+        assert.equal(count[19], [...by.values()].filter((v) => (v / book) * 100 > 20).length, `${x.name} ${name}`);
+        assert.equal(own.filter((q) => q[19] === 'Yes').length, count[19]);
       }
     }
   });
