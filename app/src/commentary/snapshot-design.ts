@@ -250,6 +250,7 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
     if (fund !== null && bench === null && fund > 0) return { figure: `${s.pct(fund, 'xirr')} a year`, text: `Earned since purchase (XIRR). ${gainText(s)}` };
     return { figure: money!.gainPct === null ? s.money(money!.gain!, 'gain') : s.pct(money!.gainPct, 'absReturn'), text: `The gain on the money invested: ${s.money(money!.gain!, 'gain')} on ${s.money(money!.invested!, 'invested')}.${WORTH}${s.money(money!.value, 'cmv')}.` };
   });
+  let outside: SnapshotMeasure | null = null;
   card('mix', (s) => {
     if (!classes) return null;
     const of = (k: string): number => classes.get(k) ?? 0, eq = of('Equity');
@@ -258,8 +259,9 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
     const sum = (none: boolean): number => others.filter(([k]) => NO_CLASS.test(k) === none).reduce((t, [, v]) => t + v, 0);
     if (parts.length === 0) return null;
     const e2 = find('CIO-E2'), x = e2 ? figuresOf<E2Figures>(e2) : null, chosen = run?.facts.detail?.profile?.kind === 'value';
-    // CR-0058 (D424): a mix outside its range is not working, whether its row fits the slide or not: the next true card takes its place
-    if (x && x.out.length > 0) return null;
+    // CR-0058 (D424): a mix outside its range is not working, whether its row fits the slide or not: the next true card takes its place,
+    // and its figures stand at the foot, where the portfolio is described and not praised
+    if (x && x.out.length > 0) { outside = { id: 'mix', label: `${cap(joinList(parts.map((k) => k.toLowerCase())))}${parts.length === 1 ? ' share of the value' : ''}`, before: parts.map((k) => s.pct(of(k), 'allocation')).join(' / '), after: null }; return null; }
     const means = chosen && x ? `Every class is inside the range of the ${s.name(x.profile)} profile.`
       : eq >= LEADING ? 'Growth leads, which suits money that can stay invested for five years or more.'
         : eq < 0.005 ? 'Income and safety lead, which suits money needed at a known date.'
@@ -311,6 +313,7 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
     measures.push({ id, label, before: a, after: after ? b : null });
   };
   const s0 = fresh(), count = (x: Side | null): string | null => (x === null || x.funds === null || x.funds === 0 ? null : s0.digits(x.funds, 'funds'));
+  if (after === null && outside !== null) measures.push(outside);
   add('funds', 'Mutual funds', count(src.now), count(after));
   for (const k of ['roll3y', 'sharpe', 'dc'] as const) {
     const print = (x: WeightedFigure | null | undefined): string | null => (x ? (k === 'sharpe' ? x.v.toFixed(2) : s0.pct(x.v, k)) : null), sides = [src.measures.before[k], after ? src.measures.after?.[k] ?? null : null] as const, [a, b] = [enough(sides[0]), enough(sides[1])];

@@ -279,13 +279,16 @@ describe('the tag says what the plan does with the row it stands on', () => {
   test('a plan that only retains: the strip names what stays open, and never says to keep things as they are', () => {
     for (const c of CASES) { const d = planned(c, () => false, 'retain'); if (d.rows.length > 0) assert.doesNotMatch(d.strip.next, /^Keep the present mix/); }
   });
-  test('CR-0058: a mix with a class outside its range is not among what works, and the next true card takes its place', () => {
+  test('CR-0058: a mix with a class outside its range is not among what works, the next true card takes its place, and its figures stand at the foot', () => {
     let n = 0, kept = 0;
     for (const c of CASES) {
       const d = planned(c, () => false, 'retain'), out = attentionOf(c.run).some((f) => f.testId === 'CIO-E2');
       if (!out) { if (d.cards.some((x) => x.id === 'mix')) kept++; continue; }
       n++;
       assert.ok(!d.cards.some((x) => x.id === 'mix' || /\b(?:above|below) (?:its|their) range/.test(x.text)), JSON.stringify(d.cards));
+      // the mix is still on the slide: at the foot, first, with a figure for each class it names
+      const m = d.strip.measures[0]!;
+      assert.equal(m.id, 'mix'); assert.equal(m.before.split(' / ').length, m.label.split(/, | and /).length); assert.doesNotMatch(m.label, /range/);
     }
     assert.ok(n > 0 && kept > 0, `${n} ${kept}`);
   });

@@ -107,7 +107,9 @@ new one. A page 28% blank or more is now never the price of that (CR-0049 allows
 The same deck left 35% of its page "Portfolio at a glance" blank: where the widest gaps leave room, the boxes of that page now take it, up to 24 pt each.
 
 **6. A class outside its range is not "working".** With a risk profile the card of the mix said "Equity is above its range." under "What is working".
-Now there is no card of the mix where a class is outside its range; the next true card takes its place, and the row "Equity above its range" stays.
+Now there is no card of the mix where a class is outside its range; the next true card takes its place, and the row "Equity above its range" stays. In a Review
+Only deck the figures of the mix, which AC-03 asks of the Snapshot, are then the first measure at the foot, under "Where the portfolio stands": "Equity,
+hybrid and debt", as figures only. The measures there then take the width each needs, and the last of the four gives up its place.
 
 **7. One advice on a gap to the range.** The Observations said "We recommend closing the gap with fresh inflows first and with changes that carry little
 tax, or agreeing that another profile is more suitable." where the Snapshot said new money alone would not close it. Both now follow the Snapshot's rule
@@ -161,7 +163,7 @@ The Moderator's to confirm, listed for the owner to overturn.
 | D428 | the sentence on the plan stays on the Portfolio Observations |
 | D429 | in the parity check a sentence is compared by its figures only |
 | D430 | IN THE PLAN also where the plan only changes a point; our view counts the points it answers |
-| D431 | no card of the mix where a class is outside its range |
+| D431 | no card of the mix where a class is outside its range; its figures at the foot in a Review Only deck |
 | D432 | the headings of Contributors and Laggards name the basis on the slide only |
 
 ## Digests
@@ -175,7 +177,7 @@ Re-taken in Asia/Kolkata and UTC, the same moves in both. Decks and workbooks mo
 | `w144b-negative-total-rest` | 4 |
 | `cio-batch4-step2-pins.json` | 33 (22 decks, 11 workbooks), and the 5 workbooks that differ in UTC |
 
-- **Decks**, compared slide by slide on 22 of them: the Review Snapshot (no card of a mix outside its range; the next card takes its place), Contributors and
+- **Decks**, compared slide by slide on 22 of them: the Review Snapshot (a mix outside its range at the foot and no longer a card; the next card takes its place), Contributors and
   Laggards (its basis), the Portfolio Observations (one advice on a gap to the range), and Observations (the boxes of the glance are taller; the
   same words).
 - **Workbooks:** Equity Analytics (the row of the largest companies and the note), the same advice in Portfolio Observations, and the deck's own

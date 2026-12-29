@@ -407,7 +407,10 @@ export function stripFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[
   for (const m of p.strip.measures) for (const [side, hs, post] of sides) {
     const f = m[side], at = `${m.label}, ${side}`;
     if (f === null) { if (side === 'before' || p.strip.head === 'WHAT THE PLAN CHANGES') bad.push(`${at}: no figure`); continue; }
+    // CR-0058: the asset mix stands here where a class is outside its range, the classes named in the label
+    const kinds = /^(?:Equity|Hybrid|Debt)\b/.test(m.label) && !/yield|duration/.test(m.label) ? m.label.replace(/ share of the value$/, '').toLowerCase().split(/, | and /) : null;
     const slide = (id: string): string => (post ? `${id}:post` : `${id}:current`), ok = ((): boolean => {
+      if (kinds) { const figs = f.split(' / '), whole = all(c); return figs.length === kinds.length && kinds.every((k, i) => is(figs[i]!, 'pct', [(hs.reduce((t, h) => t + ((h.assetClass ?? '').toLowerCase() === k && h.cmv.kind === 'value' && h.inclusion.status === 'included' ? h.cmv.v : 0), 0) / whole) * 100])); }
       switch (m.label) {
         case 'Value today': return is(f, 'cr', [all(c)]);
         case 'Value': return is(f, 'cr', [hs.reduce((t, h) => t + (h.inclusion.status === 'included' && h.cmv.kind === 'value' ? h.cmv.v : 0), 0)]);

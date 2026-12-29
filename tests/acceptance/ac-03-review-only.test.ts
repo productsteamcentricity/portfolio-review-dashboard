@@ -230,7 +230,7 @@ for (const id of FAMILIES) {
       const amount = (k: string): string => ov.kpis.find((x) => x.id === k)!.figure.display.text.replace(/[^\d.,]/g, '');
       for (const k of ['invested', 'gain']) assert.ok(snap.line('gain on the money invested')!.includes(`₹${amount(k)} `), k);
       assert.ok(snap.line(VALUE)!.includes(`₹${amount('cmv')} `), 'cmv');
-      assert.deepEqual(figures('^[\\d. /%]+ Equity(?:,| and|\\.)|share of the value'), ['Equity', 'Hybrid', 'Debt'].flatMap((k) => ov.allocation.rows.filter((x) => x.kind === 'asset' && x.label === k)).map((x) => shown(x.pct)));
+      assert.deepEqual(figures('^(?:[\\d. /%]+ )?Equity(?:,| and|\\.)|share of the value'), ['Equity', 'Hybrid', 'Debt'].flatMap((k) => ov.allocation.rows.filter((x) => x.kind === 'asset' && x.label === k)).map((x) => shown(x.pct)));
       const scope = r.state.lookthrough.result!.scopes.find((s) => s.key === 'family') ?? r.state.lookthrough.result!.scopes[0]!;
       const unit = r.state.review!.displayUnit;
       const eq = equityVM(scope, { unit, holdingLabel: (h: string) => r.state.review!.holdings.find((x) => x.id === h)?.instrumentName ?? '' } as never);
@@ -246,11 +246,11 @@ for (const id of FAMILIES) {
       const snap = snapshotOf(await RUNS[id]());
       if (id === 'family-single-fund') {
         assert.equal(snap.line('gain on the money'), '25.00% The gain on the money invested: ₹10.00 L on ₹40.00 L.');
-        assert.match(snap.line('^100\\.00% Equity')!, /^100\.00% Equity/);
+        assert.equal(snap.line('^Equity share'), 'Equity share of the value 100.00%'); // at the foot: a class outside its range is not under What is working (CR-0058)
         assert.equal(snap.houses, '100.00%');
       } else {
         assert.equal(snap.line('gain on the money'), '17.56% The gain on the money invested: ₹1.15 Cr on ₹6.55 Cr.');
-        assert.match(snap.line('^76')!, /^76\.62% \/ 7\.79% \/ 15\.58% Equity, hybrid and debt today\. Debt is below its range\.$/);
+        assert.equal(snap.line('^Equity, hybrid'), 'Equity, hybrid and debt 76.62% / 7.79% / 15.58%'); // at the foot, as above
         assert.equal(snap.houses, '52.86%');
       }
     });

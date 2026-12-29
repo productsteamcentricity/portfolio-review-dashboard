@@ -482,8 +482,9 @@ describe('the checks themselves: a deck doctored for each', () => {
       [cellBy(family, 'C-21', /C-21 table/, (r) => r[0] === 'Equity', 6), 'share of Equity of sample member two'],
       [textBy(large, 'C-07', 'C-07 card 1', /(on \u20B9)[\d.]+/), 'invested'],
       [textBy(large, 'C-07', 'C-07 card 1', /(now worth \u20B9)[\d.]+/), 'portfolio value'],
-      // as it opens: with a profile chosen its equity is outside the range, and no card praises the mix (CR-0058)
       [textBy(opening, 'C-07', 'C-07 card 2', /()^[\d.]+/), 'share of Equity'],
+      // with a profile chosen its equity is outside the range: the mix is at the foot (CR-0058)
+      [textBy(large, 'C-07', 'C-07 measure 1', /(\n)[\d.]+/), 'share of Equity'],
       [textBy(large, 'C-07', pagesOf(large, 'C-07')[0]!.s.shapes.find((x) => /cap share of the equity/.test(x.text))?.name ?? '', /( \/ )[\d.]+/), 'market cap Mid Cap'],
       [textBy(plan, 'C-07', pagesOf(plan, 'C-07')[0]!.s.shapes.find((x) => /^Largest fund house\n/.test(x.text))!.name, /(\n)[\d.]+/), 'largest fund house'],
       [textBy(opening, 'C-44', 'C-44 text', /(held in debt|against \u20B9)[\d.]+/), 'value of Debt'],
