@@ -17,12 +17,19 @@ export type PlanOnDeck = {
   newHouses: ReadonlyMap<string, readonly string[]>;
   /** What it does to the asset classes and the sectors; absent: not known. */
   shift?: Shift;
+  /** CR-0058 (D424, D425): what it leaves the portfolio with of each company; absent: not known (the AI Analyst's draft). */
+  company?: CompanyAfter;
 };
+/** CR-0058 (D424): what the portfolio holds of a company through every line (its shares, the funds' shares of it and its debt), as shares
+ * of the portfolio and of the debt, now and after the plan; `adds`: one of the three ways holds more of it. Null when not known. */
+export type CompanyAfter = (key: string) => { ofBook: { now: number; then: number }; ofDebt: { now: number; then: number }; adds: boolean } | null;
 /** A plan's outcome for the whole portfolio. */
 export type Shift = {
   /** By asset class in lower case: its share of the portfolio now and after the plan, percent, and the money that comes in (below zero:
    * goes out), Crore. Empty for the AI Analyst's draft, which moves money within a class only (engine/ai-analyst/plan.ts). */
   classes: ReadonlyMap<string, { from: number; to: number; cr: number }>;
+  /** CR-0058 (D436): a line has no known equity content, now or after the plan: no share of a class after it is stated. */
+  unknown?: boolean;
   /** Whether the equity holds more of the sector after the plan, or the plan adds to a holding with more of it than the equity has. */
   leansTo: (sector: string) => boolean;
 };
@@ -209,15 +216,16 @@ export const everyPlan = (plans: readonly PlanOnDeck[], agrees: Agrees, targets:
   plans.every((p) => { const m = movesOf(p, targets); return m.ms.length === 0 || agrees(m.ms, m.at); });
 
 /** The at-a-glance sentence of C-13 on trimming the houses above the cap and putting the money into other houses held: what the plans
- * do, where one does not trim each of them, adds to one of them, or takes from one of the others. */
-export function glanceOnHouses(text: string, houses: readonly Target[], cap: string, plans: readonly PlanOnDeck[], said: Said): string {
+ * do, where one does not trim each of them, adds to one of them, or takes from one of the others. `said44`: the texts of the Portfolio
+ * Observations of the deck; what they say the plans do with these houses is not said twice (CR-0058). */
+export function glanceOnHouses(text: string, houses: readonly Target[], cap: string, plans: readonly PlanOnDeck[], said: Said, said44: readonly string[] = []): string {
   const at = /^Trimming (.+) back toward the .+? cap and redeploying into other quality houses already held \((.+)\) would /.exec(text);
   if (!at) return text;
   const above = houses.filter((h) => at[1]!.split(' and ').includes(h.label)), into = houses.filter((h) => at[2]!.split(', ').includes(h.label));
   const agrees: Agrees = (ms, i) => ms.every((m, k) => (i[k]! < above.length ? m.less && !m.more : !m.less));
   if (above.length === 0 || everyPlan(plans, agrees, [...above, ...into])) return text;
   const does = advise(plans, said, '', () => false, above);
-  return `${joinList(above.map((h) => h.label))} ${above.length === 1 ? 'is' : 'are each'} above the ${cap} cap for one house. ${does}`.trim();
+  return `${joinList(above.map((h) => h.label))} ${above.length === 1 ? 'is' : 'are each'} above the ${cap} cap for one house. ${said44.some((t) => t.includes(does)) ? '' : does}`.trim();
 }
 
 type Card = { text: string | null; edit?: unknown; parts: readonly { label: string; text: string }[] };

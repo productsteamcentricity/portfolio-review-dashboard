@@ -123,6 +123,21 @@ export const exitWhole = (name: string) => (store: Store): void => {
   for (const c of e.clients) store.dispatch({ type: 'plan-row-add', row: addRowInput(e, c.client as string, 'Exit', null)! });
   store.dispatch({ type: 'plan-cash', on: true });
 };
+/** CR-0058 (D425): one held fund sold whole, for each client, into another held one, or (D436) into a fund of the app's lists. */
+export const exchange = (from: string, into: string) => (store: Store): void => {
+  const vm = worksheetVM(store.get(), { status: store.scenarioStatus(), list: store.fundList() });
+  const [e, to] = [from, into].map((n) => (vm.kind === 'review' ? vm.entries.find((x) => x.name === n) : undefined));
+  const listed = to ? null : (store.fundList() ?? []).find((x) => x.choice.kind === 'listed' && x.choice.name === into)?.choice;
+  const choice = to ? { kind: 'held' as const, holdingIds: to.holdingIds } : listed;
+  if (!e || !choice) throw new Error(`${from} is not held, or ${into} is neither held nor listed`);
+  for (const c of e.clients) {
+    store.dispatch({ type: 'plan-row-add', row: addRowInput(e, c.client as string, 'Exit', null)! });
+    const row = store.get().scenario.plan.rows.at(-1)!, next = withDestinationAdded(row, choice);
+    if (!next || !('destinations' in next)) throw new Error(`${from}: no destination`);
+    const { id: _id, ...rest } = { ...next, destinations: next.destinations.map((d) => ({ ...d, share: { basis: 'pct' as const, bp: 10000 } })) };
+    store.dispatch({ type: 'plan-row-change', id: row.id as string, row: rest as never });
+  }
+};
 /** The least plan: the largest fund stays as it is. With it a deck of any book can be the With Rebalancing one, the AI Analyst's draft in it. */
 export function keepOne(store: Store): void {
   const vm = worksheetVM(store.get(), { status: store.scenarioStatus(), list: store.fundList() });

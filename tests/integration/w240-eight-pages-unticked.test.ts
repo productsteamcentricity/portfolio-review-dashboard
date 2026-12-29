@@ -103,10 +103,13 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0057 (W-283): the digests below that moved are re-taken once from this head, compared with main's part by part: in
 // the 22 decks (506 slides) C-07 and C-44 in every one and C-16 in one, C-54 added to each; in the two workbooks Portfolio Observations
 // and the Audit Log. Page numbers aside, no other slide, layout or sheet moved, and no view-model of section 4.
-const MAIN_DECKS = '9b6920dd98db024a202b7c83bbbd6426eccc3fc834f6630359a35ddae9d44795';
+// CR-0058 (W-284): every deck and workbook digest below is re-taken once from this head. Decks: the Review Snapshot (a mix outside its range at the foot, no card),
+// Contributors and Laggards (its basis), the Portfolio Observations (one advice on a gap) and Observations (taller boxes, the same words). Workbooks: Equity Analytics (the row of the largest
+// companies together and the note on what is left out), that advice, and the deck's digest in the Audit Log. No view-model of section 4 moved.
+const MAIN_DECKS = 'e41970b095face434067c0d64b790acc61c4b832063f6b6830c3aa97633281bc';
 const MAIN_TWO = [
-  'pptx 84ed288c9d60b6ee0f9cce52a744db3ae2a4015dfcf02cdd11b8c4d5a38c9cf4 xlsx 1e28be7e918dde18aab8c00f38bbef0bec0ee44dd80ea01dd8f5826605d39a9c',
-  'pptx 4978b1e26cc67b902ba4a22d872fb7255b50860b0648a8f93012e2d6bdd8164a xlsx 3ab12bacbab0f690e99eab5035100f5fd0fd30b49193eac118494f8e2965039e',
+  'pptx 5528a6fef71763014b3e425d6f9ed643cb22f0081f2346a8576c5301a030f2ff xlsx 054e3804cfcce257ae4114ca1f5a16a2703e4417d7106ff8c17ad8cc1d3c6da9',
+  'pptx 9d4f6b1d860fcb3d021fb0bcbfd88c74bd05dc2c81373bc0ae2b408a7eb58d64 xlsx f1341314575f561177e775467e47ad7ef887a0a64e628b1aab2f8f8acda0634f',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */

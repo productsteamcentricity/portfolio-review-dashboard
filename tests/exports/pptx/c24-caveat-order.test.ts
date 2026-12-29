@@ -159,6 +159,6 @@ test('(4) no decision or parity id on the slide or on the screen; a list with no
   const r = await render(s);
   const text = [...r.foots, ...r.notes, ...r.slides.flatMap((x) => [...x.shapes.map((o) => o.text ?? ''), ...x.tables.flatMap((t) => t.rows.flatMap((c) => c.cells.map((y) => y.text)))])].join(' ');
   assert.deepEqual(text.match(IDS), null, 'no id on the slide');
-  assert.ok(text.includes('No line contributes positively, so no line is called a contributor.'));
+  assert.ok(text.includes('No line has contributed positively since purchase (XIRR), so no line is called a contributor.')); // CR-0058: the slide names the basis
   assert.deepEqual(faultLines(packageFaults(readPackage(r.bytes))), [], 'AC-20 package checks');
 });

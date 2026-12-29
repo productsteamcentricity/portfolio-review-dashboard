@@ -14,6 +14,7 @@ import { slideUnit } from '../exports/pptx/deck-format.ts';
 import { checked, overOf, Said, tagOf } from './say.ts';
 import type { E2Figures } from '../insights/tests/cio-e2.ts';
 import type { PlanOnDeck } from './plan.ts';
+import { hedgeOf } from './net-equity.ts';
 import { concentrated, itemText, LEFT_OFF, NO_EXTRAS, overallText, tidy, type Extras, type Scene, type Tenor } from './observations.ts';
 import { COMBINED, combined, type Combined } from './combined.ts';
 import { breachOf, importanceOf, kindOf, leadAt, leadOf, PART_ORDER, type Lead } from './kinds.ts';
@@ -74,7 +75,7 @@ export function wordedPage1(r: Ran, perf: PerformanceResult | null, plan: PlanRe
   const foldedOnto = (r.run.page1?.folded ?? []).map((x) => byId.get(x.findingId)).filter((f): f is InsightFinding => f !== undefined);
   // a deck without the plan's slides says nothing of the plan
   const known = deck && !deck.plans.some((p) => p.name === ADVISER_PLAN) ? { ...extras, outcome: null } : extras;
-  const fixed = { facts, extras: known, concerns: [] as InsightFinding[], regularGap: regularGaps(perf, facts), reduced: reducedBy(plan), onPage: new Set<string>(onItems.map((f) => f.testId)), equityFull, oneName: concentrated([...onItems, ...foldedOnto]) };
+  const fixed = { facts, extras: known, concerns: [] as InsightFinding[], regularGap: regularGaps(perf, facts), hedge: hedgeOf(facts), reduced: reducedBy(plan), onPage: new Set<string>(onItems.map((f) => f.testId)), equityFull, oneName: concentrated([...onItems, ...foldedOnto]) };
   const scene = (own = deck): Scene => ({ ...fixed, said: new Said(unit), ...(own ? { deck: own } : {}) });
   // the findings that need attention, as the page has them: what the plan's paragraph answers one by one
   fixed.concerns.push(...page.sections.filter((x) => x.heading === 'Needs attention').flatMap((x) => x.items.flatMap((it) => { const f = it.findingIds.map((id) => byId.get(id)).find((q) => q !== undefined); return f ? [f] : []; })));

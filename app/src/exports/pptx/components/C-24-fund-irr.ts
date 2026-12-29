@@ -62,15 +62,21 @@ export function c24Texts(r: ReturnsContributionRow, list: ReturnsList): string[]
   return [deckText(r.label), figureText(r.cmv?.display), figureText(r.allocation.display), figureText(r.xirr.display), shown];
 }
 
-/** The title row of a list: "TOP 5 CONTRIBUTORS (By Weighted Contribution)". */
+/** A return over the last three years or one, by the mark its figure carries (C24_MARKED); every other one is since purchase. */
+const MARK = /\((?:3Y|1Y)\)$/;
+/** The title row of a list: "TOP 5 CONTRIBUTORS (By Weighted Contribution Since Purchase)". CR-0058 (D424): it names the basis, since the
+ * Snapshot and the Observations speak of fixed periods and one fund may be ahead on one and behind on the other. */
 export function c24Band(list: ReturnsList): string {
   const word = (LOOK[list.id]?.word ?? list.title).toUpperCase();
-  const by = list.rows.some((r) => against(r, list)) ? 'By Return Against Benchmark' : 'By Weighted Contribution';
+  const own = list.rows.filter((r) => against(r, list)), marked = own.filter((r) => MARK.test(against(r, list)!.display.text)).length;
+  const by = own.length === 0 ? 'By Weighted Contribution Since Purchase' : `By Return${marked === 0 ? ' Since Purchase' : ''} Against Benchmark${marked === 0 ? '' : marked === own.length ? ', Over The Period Marked' : ', Since Purchase Unless Marked'}`;
   return list.rows.length === 0 ? word : `TOP ${list.rows.length} ${list.rows.length === 1 ? word.replace(/S$/, () => '') : word} (${by})`;
 }
 
-/** The screen's sentence for a list with no line. */
-export const c24EmptyText = (list: ReturnsList): string => deckText(list.emptyText === NO_CONTRIBUTOR_TEXT ? NO_CONTRIBUTOR_DECK_TEXT : list.emptyText);
+/** No laggard: a line with no benchmark XIRR is not compared on it, so the sentence speaks of those that are. */
+export const C24_NO_LAGGARD = 'No line compared with its benchmark since purchase (XIRR) is behind it.';
+/** The sentence for a list with no line, with its basis. */
+export const c24EmptyText = (list: ReturnsList): string => deckText(list.emptyText === NO_CONTRIBUTOR_TEXT ? NO_CONTRIBUTOR_DECK_TEXT : /behind its benchmark/.test(list.emptyText) ? C24_NO_LAGGARD : list.emptyText);
 
 export const C24_METHOD = 'Contribution = % allocation x XIRR: an approximation, not an attribution.';
 /** Where a laggard is ranked by a return of the Performance table, its figure says which. */
@@ -121,7 +127,7 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   const texts = lists.flatMap((l) => l.rows.flatMap((r) => c24Texts(r, l)));
   const footnote = clientFootnote([
     opts.asOnText ? `Portfolio as on ${opts.asOnText}.` : '', scope.kind === 'family' ? '' : `${scope.pickerLabel}.`, ...rowsNotes(scope, texts),
-    scope.notRankedText ?? '', scope.laggardsNotRankedText ?? '', texts.some((t) => /\((3Y|1Y)\)$/.test(t)) ? C24_MARKED : '', lists.some((l) => l.id === 'contributors' && l.rows.length > 0) ? C24_METHOD : '', opts.sourceSentence ? sourceOf(rows, scope.notes.some((x) => x.id === REFUSED_JOINS_NOTE)) : '', texts.includes('NA') ? NA_NOTE : '',
+    scope.notRankedText ?? '', scope.laggardsNotRankedText ?? '', texts.some((t) => MARK.test(t)) ? C24_MARKED : '', lists.some((l) => l.id === 'contributors' && l.rows.length > 0) ? C24_METHOD : '', opts.sourceSentence ? sourceOf(rows, scope.notes.some((x) => x.id === REFUSED_JOINS_NOTE)) : '', texts.includes('NA') ? NA_NOTE : '',
   ], measure).text;
   const figures: C24Figure[] = [];
   const spanned = (text: string, fill: ColourToken, ink: ColourToken, bold: boolean): PptxTableCell[] => {

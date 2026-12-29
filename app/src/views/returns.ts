@@ -229,8 +229,8 @@ export function printedOnDeck(note: Note, scope: Pick<ReturnsScopeVM, 'unassigne
 
 /** The contributors list's empty sentence when no line contributes positively (E-29). */
 export const NO_CONTRIBUTOR_TEXT = 'No line contributes positively, so no line is called a contributor.';
-/** The same sentence as a client slide prints it, without the parity id (D102). */
-export const NO_CONTRIBUTOR_DECK_TEXT = 'No line contributes positively, so no line is called a contributor.';
+/** The same sentence as a client slide prints it, with its basis (CR-0058). */
+export const NO_CONTRIBUTOR_DECK_TEXT = 'No line has contributed positively since purchase (XIRR), so no line is called a contributor.';
 
 /** The empty state of section 4. */
 export const RETURNS_EMPTY = 'The returns of the family, each client and each distributor appear here once a transactions (IRR) file is accepted in section 1.';

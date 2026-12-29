@@ -12,6 +12,7 @@
 
 import type { BookDeck } from './deck-books-run.ts';
 import { chartDetail, type Slide } from './slide-inventory.ts';
+import { companyIn, sharesKnown } from './snapshot-checks.ts';
 import { cioWordedRunOfState, deckInputsOf } from '../../app/src/ui/store.ts';
 import { deckRun, saidOf } from '../../app/src/commentary/page1.ts';
 import { deckPlans } from '../../app/src/exports/pptx/screen-deck.ts';
@@ -65,7 +66,7 @@ const v = <T>(x: { kind: string } | null | undefined): T | null => (x && x.kind 
 
 export type Ctx = { rows: Row[]; inDeck: ReadonlySet<string>; facts: PortfolioFacts; findings: readonly InsightFinding[]; oneClient: boolean;
   /** CR-0051: the portfolio's return and its benchmarks', the funds' risk records, the review's holdings and the adviser's plan of the deck. */
-  headline: { fund: number; bench: number } | null; risk: Readonly<Record<string, { kind: string }>>; /** The pooled XIRR of these funds' holdings, and of the same flows in their benchmarks. */ pool: (keys: readonly string[]) => [number, number] | null; held: ReadonlyArray<{ instrumentName: string; id: string }>; after: AfterPlan | null };
+  headline: { fund: number; bench: number } | null; /** The portfolio's own XIRR, with or without a benchmark's; null: no transactions give it. */ ownXirr: number | null; risk: Readonly<Record<string, { kind: string }>>; /** The pooled XIRR of these funds' holdings, and of the same flows in their benchmarks. */ pool: (keys: readonly string[]) => [number, number] | null; held: ReadonlyArray<{ instrumentName: string; id: string }>; after: AfterPlan | null };
 export function ctxOf(d: BookDeck): Ctx {
   const s = d.store.get();
   const r = cioWordedRunOfState(s);
@@ -79,7 +80,7 @@ export function ctxOf(d: BookDeck): Ctx {
   const h = s.irr.vm?.scopes.find((x) => x.key === r.facts.scopeKey)?.headline;
   const scope = s.lookthrough.result?.scopes.find((x) => x.basis.key === r.facts.scopeKey), nameOf = new Map(s.review!.holdings.map((x) => [x.id as string, x.instrumentName]));
   const mfa = scope ? mfAnalysis({ holdings: scopeHoldingsOf(scope, s.review!.holdings), ...mfaSources(mfaAsOn(s.review!)) }) : null, risk = mfa?.present ? riskFromMfa(mfa, r.facts.funds, (id) => nameOf.get(id) ?? null) : null;
-  const more = { headline: h?.fund.value.kind === 'value' && h.bench.value.kind === 'value' ? { fund: h.fund.value.v, bench: h.bench.value.v } : null, risk: risk?.kind === 'value' ? risk.v.funds : {},
+  const more = { headline: h?.fund.value.kind === 'value' && h.bench.value.kind === 'value' ? { fund: h.fund.value.v, bench: h.bench.value.v } : null, ownXirr: h?.fund.value.kind === 'value' ? h.fund.value.v : null, risk: risk?.kind === 'value' ? risk.v.funds : {},
     pool: (keys: readonly string[]): [number, number] | null => { const ids = r.facts.funds.filter((f) => keys.includes(f.key)).flatMap((f) => f.holdingIds.map(String)); const p = sleeveXirr(s.review!.holdings.filter((x) => ids.includes(x.id)), s.irr.returns?.holdingFlows ?? null, { evenOne: true }); return p.fund.kind === 'value' && p.bench.kind === 'value' ? [p.fund.v, p.bench.v] : null; },
     held: s.review!.holdings, after: s.afterPlan ?? null };
   return { ...more, rows: [...rowsOf(d), ...own], inDeck: new Set(d.ofSlide), facts: r.facts, findings: all.flatMap((f) => [f, ...(f.children ?? [])]), oneClient: s.review!.clients.length === 1 };
@@ -205,6 +206,9 @@ const WORK: Readonly<Record<string, Work>> = {
   'part of the category behind': (f, _n, c, s) => { const own = activeFunds(c, / within (.+?) funds comes/.exec(s)?.[1] ?? '-'); return near(f, (fundCr(c, own.filter((x) => isBehind(c, x.label))) / fundCr(c, own)) * 100, 'pct'); },
   'funds of the category behind': (f, _n, c, s) => numbers(f)[0] === activeFunds(c, / within (.+?) funds comes/.exec(s)?.[1] ?? '-').filter((x) => isBehind(c, x.label)).length,
   'line share after the plan': (f, _n, c, s) => { const hs = (c.after?.outcome.after ?? []).filter((h) => h.inclusion.status === 'included'), sum = (xs: typeof hs): number => xs.reduce((t, h) => t + (v<number>(h.cmv) ?? 0), 0); return near(f, (sum(hs.filter((h) => s.slice(0, s.indexOf(f)).split(' open ').pop()!.toLowerCase().includes(fundName(h.instrumentName).toLowerCase()))) / sum(hs)) * 100, 'pct'); },
+  // CR-0058 (D425): the company in the plan's own holdings, by the engine's look-through of each; and the equity net of hedges
+  'company after the plan': (f, _n, c, s) => { const n = /Exposure to (.+?) is higher/.exec(s)?.[1] ?? /limit\. (.+?) is [\d.]+% of it/.exec(s)?.[1] ?? ''; const x = c.after && companyIn(n, c.after.outcome.after, c.after.postHoldings!); return !!x && near(f, / of the debt to $/.test(s.slice(0, s.lastIndexOf(f))) ? x.ofDebt : x.ofBook, 'pct'); },
+  'equity net of hedges': (f, _n, c, s) => { const x = equityInside(c); return x !== null && near(f, x, 'pct') && /, net of hedges, equity is /.test(s); },
   'positions the plan exits': (f, _n, c) => { const n = numbers(f)[0]!; return c.after !== null && n >= 1 && n <= c.after.outcome.changes.filter((x) => x.before > 0 && x.after === 0).length; },
   'active equity funds': (f, _n, c) => numbers(f)[0] === c.facts.funds.filter((x) => isEquityFund(x) && x.passive === false && c.facts.holdings.some((h) => h.fundKey === x.key && (v<number>(h.valueCr) ?? 0) > 0)).length,
   'funds of the category': (f, _n, c, s) => { const n = / within (.+?) funds comes/.exec(s)?.[1] ?? ''; return numbers(f)[0] === c.facts.funds.filter((x) => isEquityFund(x) && x.passive === false && cat(x.category) === cat(n) && c.facts.holdings.some((h) => h.fundKey === x.key && (v<number>(h.valueCr) ?? 0) > 0)).length; },
@@ -223,7 +227,7 @@ const WORK: Readonly<Record<string, Work>> = {
   'funds under the plan': (f, _n, c) => { const x = c.after; if (!x) return false; const n = (hs: ReadonlyArray<{ instrumentName: string; id: string }>, s: AfterPlan['curScope']): number => { const ids = new Set([...s!.amc.houses, ...(s!.amc.notGiven ? [s!.amc.notGiven] : [])].flatMap((h) => h.holdingIds)); return new Set(hs.filter((h) => ids.has(h.id as never)).map((h) => plain(h.instrumentName))).size; }; return [n(c.held, x.curScope), n(x.outcome.after, x.postScope)].includes(numbers(f)[0]!); },
   'mix after the plan': (f, _n, c, s) => {
     const m = /After it, equity is ([\d.]+)% and debt ([\d.]+)% of the portfolio/.exec(s), hs = (c.after?.outcome.after ?? []).filter((h) => h.inclusion.status === 'included'), sum = (xs: typeof hs): number => xs.reduce((t, h) => t + (v<number>(h.cmv) ?? 0), 0);
-    return !!m && ['Equity', 'Debt'].every((k, i) => near(`${m[i + 1]}%`, (sum(hs.filter((h) => h.assetClass === k)) / sum(hs)) * 100, 'pct')) && m.slice(1).includes(f.replace('%', ''));
+    return !!m && sharesKnown(hs, c.after?.postHoldings ?? []) && ['Equity', 'Debt'].every((k, i) => near(`${m[i + 1]}%`, (sum(hs.filter((h) => h.assetClass === k)) / sum(hs)) * 100, 'pct')) && m.slice(1).includes(f.replace('%', ''));
   },
 
   'fall in shares': (f, _n, c) => near(f, classOf(c, 'Equity') / 10, 'cr'),
@@ -280,9 +284,9 @@ const WORK: Readonly<Record<string, Work>> = {
   'distance to the range': (f, _n, c, s) => { const m = /(\w+) (?:is|are)(?: [\d.]+% of the portfolio,)? (above|below) the range of ([\d.]+)% to ([\d.]+)%/.exec(s); const own = m && ipsShare(c, m[1]!); return !!m && own !== null && Math.abs(numbers(f)[0]! / (/ L$/.test(f) ? 100 : 1) - (Math.abs(own - Number(m[2] === 'above' ? m[4] : m[3])) / 100) * total(c)) < 0.02; },
   // a class with the parts of the hybrid funds in it, as the IPS table has it; and the hybrid funds themselves, added
   'class counting hybrids': (f, _n, c, s) => {
-    if (f.startsWith('\u20b9')) return near(f, sumCr(c.facts.holdings.filter((h) => v<string>(h.product) === 'MF' && h.assetClass === 'Hybrid')), 'cr');
+    if (f.startsWith('\u20b9')) return near(f, sumCr(c.facts.holdings.filter((h) => v<string>(h.product) === 'MF' && h.assetClass === 'Hybrid' && c.facts.detail?.holdings[h.id]?.exposure.sleeves.kind === 'value')), 'cr');
     if (/By asset class, equity is $/.test(s.slice(0, s.indexOf(f)))) return near(f, (classOf(c, 'Equity') / total(c)) * 100, 'pct');
-    const said = s.slice(0, s.indexOf(f)).match(/\b(equity|debt|commodities|REITs)\b/gi)?.pop(), own = said === undefined ? null : ipsShare(c, said) ?? (/^equity$/i.test(said) ? equityInside(c) : null);
+    const said = s.slice(0, s.indexOf(f)).match(/\b(equity|debt|commodities|REITs)\b/gi)?.pop(), own = said === undefined ? null : /Including the shares held by /.test(s) && c.findings.some((x) => x.testId === 'CIO-E1' && (x.figures as { noSplitCr: number }).noSplitCr > 0) ? equityInside(c) : ipsShare(c, said) ?? (/^equity$/i.test(said) ? equityInside(c) : null);
     return own !== null && near(f, own, 'pct');
   },
   'scheme with its plans': (f, _n, c) => { const a = ipsRows(c).find((r) => r.key === 'snScheme')?.actual; return a !== null && a !== undefined && near(f, a, 'pct'); },
@@ -464,6 +468,8 @@ export function standingFaults(texts: readonly { at: string; text: string }[], c
       }
     }
   }
+  // CR-0058 (D424): the Contributors and Laggards slide too: its title rows and the sentence of a list with no line
+  for (const { text } of c.rows.filter((r) => r.slide === 'C-24' && /^(?:TOP \d+|No) /.test(r.text) && /contribut|benchmark/i.test(r.text))) if (!/since purchase|over the period marked/i.test(text)) bad.push(`C-24: no basis named: ${text}`);
   for (const a of said) for (const b of said) if (a.side === 'ahead' && b.side === 'behind' && plain(a.name) === plain(b.name) && a.basis === b.basis && a.plan === b.plan) bad.push(`${a.name}: ahead on ${a.at} and behind on ${b.at}, both on "${a.basis}"`);
   return [...new Set(bad)];
 }
@@ -572,6 +578,13 @@ export function mixFaults(texts: readonly Said1[], d: BookDeck): string[] {
   const cr = (hs: typeof now, cls: string): number => hs.filter((h) => (h.assetClass ?? '').toLowerCase() === cls).reduce((t, h) => t + cmv(h), 0);
   const whole = (hs: typeof now): number => hs.reduce((t, h) => t + cmv(h), 0);
   const up = (cls: string): number => Math.round((cr(then, cls) / whole(then)) * 1e4) - Math.round((cr(now, cls) / whole(now)) * 1e4);
+  const withHybrids = (hs: typeof now, records: ReadonlyArray<{ holdingId: string; equity: { weightPct: number; hedgedPct: number } | null }>): number | null => {
+    let t = 0;
+    for (const h of hs) { const k = (h.assetClass ?? '').toLowerCase(), e = records.find((r) => r.holdingId === h.id)?.equity; if (k === 'equity') t += cmv(h); else if (k === 'hybrid' && cmv(h) > 0) { if (!e) return null; t += (cmv(h) * e.weightPct * (1 - e.hedgedPct / 100)) / 100; } }
+    return t / whole(hs);
+  };
+  const sides = [withHybrids(now, s.lookthrough.result?.holdings ?? []), withHybrids(then, a ? a.postHoldings ?? [] : s.lookthrough.result?.holdings ?? [])];
+  const inside = sides[0] === null || sides[1] === null ? null : Math.round(sides[1]! * 1e4) - Math.round(sides[0]! * 1e4);
   const gain = (cls: string): number => cr(then, cls) - cr(now, cls), classes = [...new Set(now.map((h) => (h.assetClass ?? '').toLowerCase()))];
   const scope = s.lookthrough.result?.scopes.find((x) => x.basis.key === 'family'), share = (x: typeof scope | null | undefined, sector: string): number => v<number>(x?.equity.sectors.lines.find((l) => l.label === sector)?.pct) ?? 0;
   const heavy = (records: ReadonlyArray<{ holdingId: string; equity: { sectors: ReadonlyArray<{ label: string; pct: number }> } | null }>, ids: readonly string[], sector: string): boolean => records.some((r) => ids.includes(r.holdingId) && (r.equity?.sectors.find((x) => x.label === sector)?.pct ?? 0) > share(scope, sector));
@@ -579,11 +592,13 @@ export function mixFaults(texts: readonly Said1[], d: BookDeck): string[] {
   for (const { at, text: whole } of texts) {
     const text = unconnected(whole);
     const say = (what: string): void => { bad.push(`${at}: the plan ${what}: ${text}`); };
+    // "further above its range": equity by the share the row prints, with the shares inside the hybrid funds, where their split is on file
+    const further = (cls: string): number => (cls === 'equity' && inside !== null ? inside : up(cls));
     if (/before adding any more equity|before making any further equity additions/.test(text) && (gain('equity') > 1e-7 || up('equity') > 0)) say('adds to equity');
     if (/keep in debt the money|retaining in debt the amount|be liquid and held directly/.test(text) && gain('debt') < -1e-7) say('takes money out of debt');
     if (/want a larger share in equity|recommend a higher equity allocation/.test(text) && up('equity') < 0) say('lowers the share of equity');
     if (/rebalance back to this split|leave the mix alone|rebalancing to this allocation|no change to the allocation/.test(text) && classes.some((x) => up(x) !== 0)) say('changes the mix');
-    if (/close the gap with new money|closing the gap with fresh inflows/.test(text)) for (const m of text.matchAll(/\b(equity|debt|hybrid|commodit(?:y|ies))\b[^,.]*?(?:\d\.\d\d% [^,.]*, )?\b(above|below) (?:the|its) range/gi)) { const u = up(m[1]!.toLowerCase().replace('commodities', 'commodity')); if (m[2] === 'above' ? u > 0 : u < 0) say(`moves ${m[1]} further ${m[2]} its range`); }
+    if (/close the gap with new money|closing the gap with new money|shift(?:ing)? within the portfolio in stages/i.test(text)) for (const m of text.matchAll(/\b(equity|debt|hybrid|commodit(?:y|ies))\b[^,.]*?(?:\d\.\d\d% [^,.]*, )?\b(above|below) (?:the|its) range/gi)) { const u = further(m[1]!.toLowerCase().replace('commodities', 'commodity')); if (m[2] === 'above' ? u > 0 : u < 0) say(`moves ${m[1]} further ${m[2]} its range`); }
     const sector = /^(.+?) (?:(?:exceeds|is above) the limit for one sector|is a common risk across|is the largest equity sector)/.exec(text)?.[1] ?? /next equity investment does not add to (.+?)\./.exec(text)?.[1];
     if (sector !== undefined && /funds with a lower exposure to it|funds with less of it|next fund does not add to the same sector|same sector tilt|does not add to/.test(text)) {
       if (a && (share(a.postScope, sector) - share(scope, sector) > 0.005 || heavy(a.postHoldings ?? [], a.outcome.changes.filter((x) => x.after > x.before).map((x) => x.holdingId), sector))) say(`adds to ${sector}`);

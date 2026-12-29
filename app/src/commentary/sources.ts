@@ -51,6 +51,8 @@ export const SOURCES = {
   'cost of the active funds': derived('their expense ratios at the plan held, weighted by value', COST),
   'part of the category behind': derived('the funds behind on two periods or more, over the category', PERFORMANCE), 'funds of the category behind': derived('those funds, counted', PERFORMANCE),
   'line share after the plan': derived('the value of the scheme or holding after the plan, over the portfolio after it', 'C-27'),
+  'company after the plan': derived('the company\'s shares, its part in the funds and its debt after the plan, over the debt or the portfolio after it'),
+  'equity net of hedges': derived('the equity and the shares inside hybrid funds, less the part the funds hedge, over the portfolio'),
   'positions the plan exits': derived('those of which nothing is left after the plan, counted', 'C-27'),
   'active equity funds': derived('the equity funds that are neither index funds nor ETFs, counted'), 'funds for each company': derived('the stock positions over the unique companies, whole', EQUITY),
   'funds of the category': derived('the active equity funds of the category, counted', 'C-18'), 'fund risk': derived('the fund\'s and its category\'s three-year alpha, from the MF Analysis', 'C-19'),

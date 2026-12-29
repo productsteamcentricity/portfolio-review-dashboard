@@ -6,7 +6,8 @@ import { describe, test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { attentionOf, leftOutOf, oneRowForAFund, snapshotDesign, type DesignSources } from '../../../app/src/commentary/snapshot-design.ts';
-import { ROWS, NEW_MONEY_MOST, newMoneyFor } from '../../../app/src/commentary/snapshot-rows.ts';
+import { ROWS } from '../../../app/src/commentary/snapshot-rows.ts';
+import { NEW_MONEY_MOST, newMoneyFor } from '../../../app/src/commentary/observations.ts';
 import { NOT_FOR_A_CLIENT, refusal } from '../../../app/src/commentary/say.ts';
 import { enough } from '../../../app/src/views/snapshot-measures.ts';
 import { comparable } from '../../../app/src/views/weighted-analytics.ts';
@@ -40,9 +41,19 @@ describe('the return and the value', () => {
     const d = snapshotDesign(src({ fund: 13.467, bench: 11.83 }));
     assert.deepEqual([d.cards[0]!.figure, d.cards[0]!.text], ['13.47% a year', 'Earned since purchase (XIRR), against 11.83% for the same money in the benchmarks. The \u20b910.00 Cr invested is now worth \u20b912.00 Cr, a gain of \u20b92.00 Cr.']);
     assert.match(d.view.verdict, /^The portfolio is ahead of its benchmarks since purchase, /);
-    const level = snapshotDesign(src({ fund: 11.83, bench: 11.83 }));
-    assert.equal(level.rows.length, 0);
-    assert.doesNotMatch(level.view.verdict, /benchmark/);
+  });
+  test('CR-0058: inside the band of the Observations it is close to the benchmarks, whichever side: no row, the first card and our view', () => {
+    for (const [fund, bench] of [[11.83, 11.83], [11.58, 11.83], [12.08, 11.83]] as const) {
+      const d = snapshotDesign(src({ fund, bench }));
+      assert.equal(d.rows.length, 0);
+      assert.deepEqual([d.cards[0]!.figure, d.cards[0]!.text], [`${fund.toFixed(2)}% a year`, 'Earned since purchase (XIRR), close to the 11.83% for the same money in the benchmarks. The \u20b910.00 Cr invested is now worth \u20b912.00 Cr, a gain of \u20b92.00 Cr.']);
+      assert.equal(d.view.verdict, 'The portfolio is close to its benchmarks since purchase, and no part of it calls for a change.');
+    }
+    // one step outside it, on the figures as printed
+    assert.deepEqual(snapshotDesign(src({ fund: 11.574, bench: 11.834 })).rows.map((r) => r.kind), ['OBS-RETURN']);
+    assert.match(snapshotDesign(src({ fund: 12.09, bench: 11.83 })).view.verdict, /^The portfolio is ahead of its benchmarks/);
+    // no success either
+    assert.doesNotMatch(JSON.stringify([snapshotDesign(src({ fund: -2.1, bench: -2.2 }))].map((d) => [d.view, d.cards, d.rows])), /benchmark/);
   });
   test('behind it: a row, the first one, and what works opens with the gain', () => {
     const d = snapshotDesign(src({ fund: 9.1, bench: 11.83 }));
@@ -121,7 +132,7 @@ test('one company: every fixed word is true of the ways it is held', () => {
     return [r.headline, r.sentences.slice(1).map((t) => t.replace(/[\d.]+% of the equity, above the limit of \d+%/, 'N of the equity, above the limit')).join(' '), r.issue, r.why];
   };
   const LIMIT = 'It is N of the equity, above the limit for one stock.', ONE = 'The result of one company can move the whole portfolio.', MANY = 'A setback there would reach several holdings at once.';
-  const above = ['One company above its limit', LIMIT, 'too much of it rests on one company', ONE], large = ['A large amount in one company', '', 'a large amount rests on one company', ONE];
+  const above = ['One company above its limit', LIMIT, 'too much of it rests on one company', ONE], large = ['Exposure to one company', '', 'it is exposed to one company', 'The result of one company reaches the portfolio through this exposure.'];
   const manyAbove = ['One company in many places', LIMIT, 'too much of it rests on one company', MANY], many = ['One company in many places', 'No single line of the holdings shows the full amount.', 'one company sits in several of its holdings', MANY];
   const WAYS: ReadonlyArray<readonly [string, Record<string, unknown>, string[]]> = [
     ['one line of shares, above', { directCr: 3, lines: 1, aboveLimit: true }, above], ['one fund, above', { viaFundsCr: 3, fundsHolding: 1, lines: 1, aboveLimit: true }, above],
@@ -144,7 +155,7 @@ test('one company is one row, by the finding that opens the Observations', () =>
 });
 test('a plan on a portfolio whose total is zero: the money moved, and no share of it', () => {
   const { facts, run } = CASES[0]!, plan = { name: "The adviser's plan", moves: new Map(), newHouses: new Map() }, side = { equity: null, debt: null, amc: null, overlap: null, funds: 2 };
-  const reason = (portfolio: number): string => snapshotDesign({ ...src({ run: { facts, run } }), now: side, plans: [plan], adviser: { plan, after: side, totals: { portfolio, portfolioAfter: portfolio, released: 1e10, freshMoney: 0 } as never, kept: null } }).view.reason;
+  const reason = (portfolio: number): string => snapshotDesign({ ...src({ run: { facts, run } }), now: side, plans: [plan], adviser: { plan, after: side, totals: { portfolio, portfolioAfter: portfolio, released: 1e10, freshMoney: 0 } as never, kept: null, company: () => null, equity: null, share: () => null } }).view.reason;
   assert.match(reason(1e11), /^The plan moves \u20B910\.00 Cr \(10\.00%\)/);
   assert.match(reason(0), /^The plan moves \u20B910\.00 Cr(?: and acts|\.)/);
 });
@@ -154,7 +165,7 @@ type Case = (typeof CASES)[number];
 const planned = ({ facts, run }: Case, hit: (id: string) => boolean, move: 'exit' | 'reduce' | 'add' | 'retain', funds: [number, number] = [9, 8]): ReturnType<typeof snapshotDesign> => {
   const m = { exit: { less: true, more: false, out: true }, reduce: { less: true, more: false, out: false }, add: { less: false, more: true, out: false }, retain: { less: false, more: false, out: false } };
   const plan = { name: "The adviser's plan", moves: new Map(facts.holdings.map((h) => [h.id, hit(h.id) ? m[move] : m.retain])), newHouses: new Map() }, side = { equity: null, debt: null, amc: null, overlap: null, funds: funds[1] };
-  return snapshotDesign({ ...src({ run: { facts, run } }), now: { ...side, funds: funds[0] }, plans: [plan], adviser: move === 'retain' ? null : { plan, after: side, totals: { portfolio: 1e11, portfolioAfter: 1e11, released: 1e10, freshMoney: 0 } as never, kept: null } });
+  return snapshotDesign({ ...src({ run: { facts, run } }), now: { ...side, funds: funds[0] }, plans: [plan], adviser: move === 'retain' ? null : { plan, after: side, totals: { portfolio: 1e11, portfolioAfter: 1e11, released: 1e10, freshMoney: 0 } as never, kept: null, company: () => null, equity: null, share: () => null } });
 };
 test('the lead by its group: the breach by its limit, funds that repeat each other only together, the overall view under a name of its own', () => {
   const l = (id: string, o: { breach?: number; noCushion?: boolean; overlap?: boolean } = {}) => { const x = leadOf({ breach: null, ...o, id }); return [x.id, x.group]; };
@@ -237,7 +248,7 @@ describe('the tag says what the plan does with the row it stands on', () => {
       for (const id of ids[0]!) moves.set(id, { less: true, more: false, out: true });
       for (const id of ids[1]!) moves.set(id, { less: false, more: true, out: false });
       const plan = { name: "The adviser's plan", moves, newHouses: new Map() }, side = { equity: null, debt: null, amc: null, overlap: null, funds: 8 };
-      const r = snapshotDesign({ ...src({ run: { facts, run } }), plans: [plan], adviser: { plan, after: side, totals: { portfolio: 1e11, portfolioAfter: 1e11, released: 1e10, freshMoney: 0 } as never, kept: null } }).rows.find((x) => x.kind === kind);
+      const r = snapshotDesign({ ...src({ run: { facts, run } }), plans: [plan], adviser: { plan, after: side, totals: { portfolio: 1e11, portfolioAfter: 1e11, released: 1e10, freshMoney: 0 } as never, kept: null, company: () => null, equity: null, share: () => null } }).rows.find((x) => x.kind === kind);
       if (!r) continue;
       if (ids.length === 2) two++;
       n++;
@@ -246,16 +257,55 @@ describe('the tag says what the plan does with the row it stands on', () => {
     }
     assert.ok(n > 1 && two > 0, `${n} rows, ${two} of a pair`);
   });
+  test('CR-0058: a scheme and the funds that trail beside a plan that adds to them: what it does, and nothing to check later', () => {
+    const made = (c: Case, share: number) => {
+      const plan = { name: "The adviser's plan", moves: new Map(c.facts.holdings.map((h) => [h.id as string, { less: false, more: true, out: false }])), newHouses: new Map() }, side = { equity: null, debt: null, amc: null, overlap: null, funds: 8 };
+      return snapshotDesign({ ...src({ run: c }), now: side, plans: [plan], adviser: { plan, after: side, totals: { portfolio: 1e11, portfolioAfter: 1e11, released: 1e10, freshMoney: 0 } as never, kept: null, company: () => null, equity: null, share: () => share } }).rows;
+    };
+    let lines = 0, funds = 0;
+    for (const c of CASES) {
+      for (const r of made(c, 99)) {
+        assert.doesNotMatch(r.tag.text, /^Check .* again/, `${r.kind}: ${r.tag.text}`);
+        if (r.kind === 'CIO-B5' && /above the limit$/.test(r.headline)) { lines++; assert.deepEqual([r.tag.text, r.tag.acts], ['Raises it to 99.00% of the portfolio', false]); }
+        if (r.kind === 'CIO-D1') { funds++; assert.match(r.tag.text, /^Adds to /); assert.equal(r.tag.acts, false); }
+      }
+    }
+    assert.ok(lines > 0 && funds > 0, `${lines} ${funds}`);
+  });
+  test('CR-0058: a company by all the plan leaves: lowered, raised, unchanged with more in one of its ways, and not known', () => {
+    const c = CASES.find((x) => attentionOf(x.run).some((f) => f.testId === 'CIO-B1'))!, f = attentionOf(c.run).find((x) => x.testId === 'CIO-B1')!, key = (f.figures as { company: { key: string } }).company.key, now = (f.figures as { shareOfBook: number }).shareOfBook * 100;
+    const still = { less: false, more: false, out: false }, plan = { name: "The adviser's plan", moves: new Map(c.facts.holdings.map((h) => [h.id as string, still])), newHouses: new Map() }, side = { equity: null, debt: null, amc: null, overlap: null, funds: 8 };
+    const at = (x: { then: number; adds: boolean } | null, moves = plan.moves) => { const p = { ...plan, moves }; return snapshotDesign({ ...src({ run: c }), plans: [p], adviser: { plan: p, after: side, totals: { portfolio: 1e11, portfolioAfter: 1e11, released: 1e10, freshMoney: 0 } as never, kept: null, equity: null, share: () => null, company: (k) => (x === null || k !== key ? null : { ofBook: { now, then: x.then }, ofDebt: { now: 0, then: 0 }, adds: x.adds }) } }); };
+    const tag = (d: ReturnType<typeof at>) => d.rows.find((r) => r.kind === 'CIO-B1')!.tag;
+    assert.deepEqual(tag(at({ then: now - 1, adds: true })), { inPlan: true, acts: true, text: `Lowers it to ${(now - 1).toFixed(2)}% of the portfolio`, next: null });
+    const up = at({ then: now + 1, adds: true });
+    assert.deepEqual(tag(up), { inPlan: true, acts: false, text: `Raises it to ${(now + 1).toFixed(2)}% of the portfolio`, next: null });
+    assert.doesNotMatch(up.strip.next, /add no more/);
+    assert.doesNotMatch(up.view.reason, /acts on/);
+    assert.equal(tag(at({ then: now, adds: false })).text, 'Add no more to this company');
+    for (const x of [{ then: now, adds: true }, null]) assert.deepEqual(tag(at(x)), { inPlan: false, acts: false, text: 'Track the total held in this company', next: null });
+    // money into a fund that holds it, whatever the figures say
+    const via = (f.rows!.companies![0]!.via.map((v) => v.fund)).flatMap((k) => c.facts.funds.find((q) => q.key === k)?.holdingIds ?? (k.startsWith('holding:') ? [k.slice(8)] : []));
+    assert.equal(tag(at({ then: now, adds: false }, new Map([...plan.moves, [via[0]! as string, { ...still, more: true }]]))).text, 'Track the total held in this company');
+  });
   test('a plan that acts on other holdings only leaves the row a next step', () => {
     for (const c of CASES) for (const r of planned(c, () => false, 'exit').rows) assert.ok(!r.tag.inPlan, `${r.kind}: ${r.tag.text}`);
   });
   test('a plan that only retains: the strip names what stays open, and never says to keep things as they are', () => {
     for (const c of CASES) { const d = planned(c, () => false, 'retain'); if (d.rows.length > 0) assert.doesNotMatch(d.strip.next, /^Keep the present mix/); }
   });
-  test('the owner\'s card on the mix stays, and says what the row says, where a class is outside its range', () => {
-    let n = 0, two = 0;
-    for (const c of CASES) { const d = planned(c, () => false, 'retain'); if (d.rows.some((r) => r.kind === 'CIO-E2')) { n++; const m = d.cards.find((x) => x.id === 'mix')!; assert.match(m.text, / today\. .+ (?:is|are) (?:above|below) (?:its|their) range\.$/); assert.doesNotMatch(m.text, /suits|inside|room/); } }
-    assert.ok(n > 0);
+  test('CR-0058: a mix with a class outside its range is not among what works, the next true card takes its place, and its figures stand at the foot', () => {
+    let n = 0, kept = 0;
+    for (const c of CASES) {
+      const d = planned(c, () => false, 'retain'), out = attentionOf(c.run).some((f) => f.testId === 'CIO-E2');
+      if (!out) { if (d.cards.some((x) => x.id === 'mix')) kept++; continue; }
+      n++;
+      assert.ok(!d.cards.some((x) => x.id === 'mix' || /\b(?:above|below) (?:its|their) range/.test(x.text)), JSON.stringify(d.cards));
+      // the mix is still on the slide: at the foot, first, with a figure for each class it names
+      const m = d.strip.measures[0]!;
+      assert.equal(m.id, 'mix'); assert.equal(m.before.split(' / ').length, m.label.split(/, | and /).length); assert.doesNotMatch(m.label, /range/);
+    }
+    assert.ok(n > 0 && kept > 0, `${n} ${kept}`);
   });
 });
 

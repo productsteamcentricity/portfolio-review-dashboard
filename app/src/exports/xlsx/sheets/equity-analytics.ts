@@ -73,7 +73,10 @@ export function scopeLine(scope: ScopeLookthrough): LtLine {
 }
 
 /** W-55b (V-53 F3): the engine's observation figures this sheet leaves out (the screen does not show them). */
-export const LEFT_OUT_NOTE = 'The ten largest companies together and the two largest sectors together (figures of the observations, not shown on the screen) are not in this sheet.';
+export const LEFT_OUT_NOTE = 'The two largest sectors together (a figure of the observations, not shown on the screen) are not in this sheet.';
+
+/** CR-0058: why a line of the companies is none of the largest (engine/lookthrough/figures.ts notRankedWhy). */
+export const NOT_A_COMPANY = 'A line that names no company, or of 0 or below, is not counted among the largest.';
 
 export const LT_SHEET_HEADERS = {
   block: 'Block', name: 'Name', kind: 'Kind', cr: 'Crore', pct: 'Share (%)', shareOf: 'Share Of', value: 'Value', unit: 'Unit',
@@ -302,6 +305,11 @@ export function equityAnalyticsSheet(lt: LookthroughExport, label: (id: string) 
       notes: [...new Set(e.sectorTop3.notRanked.map((x) => (x.why === 'catch-all' ? LT_NOT_RANKED_RULED : LT_NOT_RANKED_RULED_MORE[x.why])))],
     },
     ...seriesLines('Company', e.companies, LT_MIX_SHARE_OF, (key) => ({ ...mix(), notes: e.companyMarketCap[key] !== undefined ? [`Market cap: ${e.companyMarketCap[key]!}.`] : [] })),
+    // CR-0058: the ten largest companies together (the engine's top10); of fewer lines, the name says how many
+    {
+      block: 'Top companies', name: e.top10.n === 0 ? 'Top companies (no company line is ranked)' : e.top10.n === 1 ? 'The one company line' : `The ${e.top10.n} largest companies together`,
+      pct: e.top10.pct, shareOf: LT_MIX_SHARE_OF, notes: e.top10.notRanked.length > 0 ? [NOT_A_COMPANY] : [],
+    },
     { block: 'Count', name: LT_POSITIONS_LABEL, value: e.positions.total, unit: 'count', notes: [LT_NOTES.positions] },
     { block: 'Count', name: 'Different companies', value: e.positions.unique, unit: 'count' },
     { block: 'Count', name: 'Different companies told apart by name only (no ISIN in the reference data)', value: e.positions.byName, unit: 'count' },

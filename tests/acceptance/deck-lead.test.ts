@@ -45,7 +45,7 @@ test('every group of leads, each on a book of its own: the opening paragraph and
 
 test('a company held one way, as shares or as debt: neither its row nor our view speaks of several holdings', async () => {
   const bad: string[] = [];
-  for (const [n, headline, why] of [[61, 'One company above its limit', /^The result of one company can move the whole portfolio\./], [13, 'A large amount in one company', /./], [44, 'A large amount in one company', /./]] as const) {
+  for (const [n, headline, why] of [[61, 'One company above its limit', /^The result of one company can move the whole portfolio\./], [13, 'Exposure to one company', /./], [44, 'Exposure to one company', /./]] as const) {
     const d = await variedDeck(variedBook(n)), r = designOf(d).rows.find((x) => x.kind === 'CIO-B1'), p = readSnapshot(d);
     if (r?.headline !== headline || !p.rows.some((x) => x.headline === headline)) bad.push(`book ${n}: ${r?.headline ?? 'no row'}`);
     if (!why.test(p.view.reason) || /several holdings at once/.test(p.view.reason)) bad.push(`book ${n}: ${p.view.reason}`);

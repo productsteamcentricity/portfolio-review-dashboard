@@ -5,6 +5,8 @@ import type { AmcConcentration, ScopeLookthrough } from '../model/lookthrough.ts
 import type { Holding } from '../model/holding.ts';
 import type { AfterPlan } from '../views/rebalancing-after.ts';
 import type { Move } from './plan.ts';
+import { equityKnownOf } from './net-equity.ts';
+import type { HoldingLookthrough } from '../model/lookthrough.ts';
 import { fundName } from '../insights/language/format.ts';
 
 export type Sides<T> = { now: T; after: T };
@@ -17,6 +19,8 @@ export type PlanOutcome = {
   above: Sides<string[]> | null;
   /** The debt class: its share of the portfolio, percent, and its value, and the equity class's value, Crore. */
   equityPct: Sides<number>; debtPct: Sides<number>; debtCr: Sides<number>; equityCr: Sides<number>;
+  /** CR-0058 (D436): the equity content of every line is known, now and after the plan; else no share of equity after it is stated. */
+  equityKnown: boolean;
   /** The value of each holding after the plan, and of all of them, Crore. */
   valueAfter: ReadonlyMap<string, number>; wholeAfter: number;
   /** What the plan does with each holding it changes, by its value before and after. */
@@ -34,7 +38,7 @@ export function fundsHeld(x: Pick<ScopeLookthrough, 'amc'> | null, holdings: rea
 const above = (a: AmcConcentration | undefined): string[] | null => (a?.breaches ? a.houses.filter((h) => a.breaches!.includes(h.key)).map((h) => h.name) : null);
 
 /** Null when the plan moves no money. */
-export function planOutcomeOf(after: AfterPlan | null | undefined, holdings: readonly Holding[]): PlanOutcome | null {
+export function planOutcomeOf(after: AfterPlan | null | undefined, holdings: readonly Holding[], records: readonly HoldingLookthrough[] | null | undefined): PlanOutcome | null {
   if (!after || after.outcome.totals.released <= 0 || after.outcome.totals.portfolio <= 0) return null;
   const t = after.outcome.totals, then = after.outcome.after;
   const cls = (hs: readonly Holding[], c: string): number => hs.reduce((n, h) => n + (h.assetClass === c ? cmv(h) : 0), 0);
@@ -45,7 +49,7 @@ export function planOutcomeOf(after: AfterPlan | null | undefined, holdings: rea
   return {
     movedCr: t.released / PAISE_IN_CRORE, movedPct: (t.released / t.portfolio) * 100,
     funds: f0 === null || f1 === null ? null : { now: f0, after: f1 }, above: a0 === null || a1 === null ? null : { now: a0, after: a1 },
-    debtCr, equityCr, equityPct: share(equityCr), debtPct: share(debtCr),
+    equityKnown: equityKnownOf(holdings, records) && equityKnownOf(then, after.postHoldings), debtCr, equityCr, equityPct: share(equityCr), debtPct: share(debtCr),
     valueAfter: new Map(then.map((h) => [h.id as string, cmv(h) / PAISE_IN_CRORE])), wholeAfter: whole(then) / PAISE_IN_CRORE,
     moves: new Map(after.outcome.changes.filter((c) => c.after !== c.before).map((c) => [c.holdingId as string, { less: c.after < c.before, more: c.after > c.before, out: c.after === 0 }])),
   };

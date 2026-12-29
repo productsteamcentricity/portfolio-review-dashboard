@@ -11,6 +11,7 @@ import type { ScenarioTotals } from '../model/scenario.ts';
 import { formatIndian } from '../views/format.ts';
 import { ASSET_ORDER } from '../model/review.ts';
 import { comparable, NOT_GIVEN, type AnalyticsRow, type AnalyticsSide, type WeightedMetric } from '../views/weighted-analytics.ts';
+import type { EquityNet } from './net-equity.ts';
 import { checked, joinList, Said } from './say.ts';
 
 export type Paragraph = { id: string; lead: string; text: string };
@@ -144,8 +145,10 @@ const subject = (c: Compared, all: string): { text: string; one: boolean } => {
 const direction = (c: Compared, one: boolean): string | null => (c.up === 0 && c.down === 0 ? (one ? 'does not change' : 'do not change') : c.down === 0 ? `${one ? 'is' : 'are'} higher` : c.up === 0 ? `${one ? 'is' : 'are'} lower` : null);
 const capital = (t: string): string => t.replace(/^./, (c) => c.toUpperCase());
 
-/** "What changes after rebalancing": the breadth, the record of the funds, and what the change costs in risk. */
-export function changeParagraphs(now: AnalyticsSide, then: AnalyticsSide, unit: DisplayUnit): Paragraph[] {
+/** The equity row of the profile, now and after the plan, percent (views/rebalancing-analytics-vm.ts equityLooked): before hedges. */
+export type EquityLooked = { now: number; then: number };
+/** "What changes after rebalancing": the breadth, the record of the funds, and what the change costs in risk. `net`: net-equity.ts; null, not known. */
+export function changeParagraphs(now: AnalyticsSide, then: AnalyticsSide, unit: DisplayUnit, net: EquityNet | null): Paragraph[] {
   const { out, add } = writer(unit);
   const [n0, n1] = [now.a.total.funds, then.a.total.funds];
   add('breadth', (s) => {
@@ -167,17 +170,29 @@ export function changeParagraphs(now: AnalyticsSide, then: AnalyticsSide, unit: 
   });
   add('risk', (s) => {
     const c = compared(s, now, then, [['sd', 'standard deviation', pct], ['dc', 'downside capture', pct], ['beta', 'beta', two]]);
-    const eq = (x: AnalyticsSide): number => x.a.rows.find((r) => r.level === 'asset' && r.asset === 'Equity')?.pct ?? 0;
-    const [e0, e1] = [eq(now), eq(then)];
-    const more = Number(two(e1)) > Number(two(e0));
-    // a plan that raises equity raises the part of the value that moves with the equity market, whatever the averages do
-    const equity = more ? `Equity goes from ${s.pct(e0, 'share')} to ${s.pct(e1, 'share')} of the portfolio, so more of the value moves with the equity market.` : '';
+    const of = (x: AnalyticsSide, k: string): number => x.a.rows.find((r) => r.level === 'asset' && r.asset === k)?.pct ?? 0;
+    const [e0, e1] = [of(now, 'Equity'), of(then, 'Equity')], up = (a: number, b: number): boolean => Number(two(b)) > Number(two(a));
+    // CR-0058 (D424, D425): more of the value moves with the equity market only where equity rises with the shares inside hybrid funds
+    // counted and their hedges left out; by asset class it also rises when a hybrid fund that holds shares is sold. Where that share is not
+    // known nothing is said of it. Beside money taken out the share may rise while the equity itself does not: then it is only a share
+    // D437: the hybrid funds are named only where one is held, now or after the plan; without one the share is the asset class
+    const hybrids = net !== null && (net.now.hybrid || net.then.hybrid);
+    const looked = net && (hybrids ? { now: net.now.pct, then: net.then.pct } : { now: e0, then: e1 }), grows = net !== null && net.then.cr > net.now.cr + 1e-7;
+    const more = looked !== null && up(looked.now, looked.then), byClass = up(e0, e1);
+    const counted = net && (net.now.hedged || net.then.hedged) ? 'with the shares inside hybrid funds counted, net of hedges' : 'with the shares inside hybrid funds counted';
+    const one = looked !== null && two(looked.now) === two(e0) && two(looked.then) === two(e1);
+    const end = grows ? 'of the portfolio, so more of the value moves with the equity market' : 'of what stays invested';
+    const equity = !more ? '' : one ? `Equity goes from ${s.pct(e0, 'share')} to ${s.pct(e1, 'share')} ${end}.`
+      : `${capital(counted)}, equity goes from ${s.pct(looked.now, 'share counting hybrids')} to ${s.pct(looked.then, 'share counting hybrids')} ${end}.`;
+    // a hybrid fund exchanged for another leaves the asset class as it is: only this share shows the change
+    const class1 = looked === null || more ? '' : !byClass ? (two(e0) === two(e1) && two(looked.now) !== two(looked.then) ? `${capital(counted)}, equity ${moved(s, looked.now, looked.then, 'share counting hybrids', pct)} of the portfolio.` : '') : `By asset class equity goes from ${s.pct(e0, 'share')} to ${s.pct(e1, 'share')}${up(of(then, 'Hybrid'), of(now, 'Hybrid')) ? `, as hybrid falls from ${s.pct(of(now, 'Hybrid'), 'share')} to ${s.pct(of(then, 'Hybrid'), 'share')}` : ''}; ${counted} it ${moved(s, looked.now, looked.then, 'share counting hybrids', pct)}.`;
     const missing = notCompared(s, c.uneven);
     const figures = [c.parts.length === 0 ? '' : `${capital(joinList(c.parts))}.`, missing].filter((x) => x !== '').join(' ');
     if (more) return { lead: 'The plan raises the share of equity.', text: [equity, figures].filter((x) => x !== '').join(' ') };
-    if (c.parts.length === 0) return missing === '' ? null : { lead: 'The risk measures before and after the plan cannot be compared.', text: missing };
+    const all = [figures, class1].filter((x) => x !== '').join(' ');
+    if (c.parts.length === 0) return missing !== '' ? { lead: 'The risk measures before and after the plan cannot be compared.', text: all } : class1 !== '' ? { lead: 'The plan does not raise the exposure to the equity market.', text: class1 } : null;
     const who = subject(c, 'The weighted averages of the equity funds\' risk measures'), way = direction(c, who.one);
-    return { lead: `${who.text} ${way ?? 'move both ways'}.`, text: figures };
+    return { lead: `${who.text} ${way ?? 'move both ways'}.`, text: all };
   });
   return out;
 }
@@ -219,7 +234,7 @@ function categoryMoves(now: AnalyticsSide, then: AnalyticsSide, rows: readonly C
   return { list: [...list, ...other.values()], all };
 }
 
-export type WhyInput = { now: AnalyticsSide; then: AnalyticsSide; totals: ScenarioTotals; /** The average overlap of the pairs of funds the overlap matrices compare, percent. */ averageOverlap: { now: number; then: number } | null; unit: DisplayUnit };
+export type WhyInput = { /** Whether the equity content of every line is known, now and after the plan (net-equity.ts, D436). */ equityKnown: boolean; now: AnalyticsSide; then: AnalyticsSide; totals: ScenarioTotals; /** The average overlap of the pairs of funds the overlap matrices compare, percent. */ averageOverlap: { now: number; then: number } | null; unit: DisplayUnit };
 /** "Rebalance and why": the kind of change, the duplication removed, the weak category addressed, what stays. */
 export function whyParagraphs(inp: WhyInput): Paragraph[] {
   const { now, then, totals } = inp;
@@ -229,10 +244,11 @@ export function whyParagraphs(inp: WhyInput): Paragraph[] {
   add('kind', (s) => {
     if (totals.portfolio <= 0 || totals.released + totals.deployed <= 0) return null;
     const assets = rows.filter((r) => r.level === 'asset');
-    const shift = assets.filter((r) => Math.abs(change(r)) >= MATERIAL_SHIFT).sort((a, b) => Math.abs(change(b)) - Math.abs(change(a))).slice(0, LIST_MOST);
+    // the share of equity is said only where every line's is known (D436); the table prints the classes as they are
+    const moving = assets.filter((r) => Math.abs(change(r)) >= MATERIAL_SHIFT), shift = moving.filter((r) => inp.equityKnown || (r.after ?? r.before)!.asset !== 'Equity').sort((a, b) => Math.abs(change(b)) - Math.abs(change(a))).slice(0, LIST_MOST);
     const from = (r: CompositionRow, i: number): string => `${i === 0 ? s.name(r.label) : s.name(lowerName(r.label))} ${i === 0 ? 'goes ' : ''}from ${s.pct(r.before?.pct ?? 0, 'share')} to ${s.pct(r.after?.pct ?? 0, 'share')}`;
     const out2 = totals.released > 0 ? `${s.pct((totals.released / totals.portfolio) * 100, 'released')} of the value is sold` : `No holding is sold and ${s.money(totals.deployed / 1e9, 'deployed')} is added`;
-    if (shift.length > 0) return { lead: 'The plan changes the allocation.', text: `${joinList(shift.map(from))} of the portfolio. ${out2}${totals.released > 0 && totals.deployed > 0 ? ' and moves with the plan' : ''}.` };
+    if (moving.length > 0) return { lead: 'The plan changes the allocation.', text: `${shift.length === 0 ? '' : `${joinList(shift.map(from))} of the portfolio. `}${out2}${totals.released > 0 && totals.deployed > 0 ? ' and moves with the plan' : ''}.` };
     const moves = categoryMoves(now, then, rows);
     const shifts = moves.list.filter((r) => Math.abs(r.after - r.before) >= MATERIAL_SHIFT).sort((a, b) => Math.abs(b.after - b.before) - Math.abs(a.after - a.before) || (a.label < b.label ? -1 : 1)).slice(0, LIST_MOST);
     if (shifts.length > 0) return { lead: 'The plan moves money between categories, not between asset classes.', text: `${joinList(shifts.map((r, i) => `${s.name(r.label)} ${i === 0 ? 'goes ' : ''}from ${s.pct(r.before, 'share')} to ${s.pct(r.after, 'share')}`))} of the portfolio. ${out2}.` };

@@ -60,6 +60,9 @@ const isHeading = (b: RichBullet | undefined): boolean => b?.[0]?.heading === tr
 const UNDER_HEADING = 0.3;
 /** How much a page that starts with a heading is worth against an even filling. */
 const STARTS_PART = 0.2;
+/** CR-0049: no text page is left 30% blank under its last line, not even so that a part can start the next one. A little under it: the box
+ * of the texts is a little lower than the page it is measured on. */
+const MOST_BLANK = 0.28;
 /** CR-0051: the paragraphs and the headings of their parts over as few pages as 12 pt needs, at the largest type up to `max` that keeps
  * that number; the breaks fall so that the pages are evenly filled and a part starts a page where it can. A heading never ends a page. */
 export function fitArgument(blocks: readonly RichBullet[], box: Box, max: number, indent: number, measure: Measure): BulletPage[] {
@@ -68,6 +71,8 @@ export function fitArgument(blocks: readonly RichBullet[], box: Box, max: number
   const breaks = (size: number, most: number): number[] | null => {
     const h = blocks.map((b) => heightAt([b], size, w, measure)), least = size * 0.35;
     const room = (i: number, j: number): number => box.h - h.slice(i, j).reduce((t, x) => t + x, 0) - least * (j - i - 1);
+    /** What stays free under the last line with the gaps at their widest. */
+    const blank = (i: number, j: number): number => { const heads = blocks.slice(i, j).filter(isHeading).length; return (box.h - h.slice(i, j).reduce((t, x) => t + x, 0) - heads * size * UNDER_HEADING - Math.max(0, j - i - 1 - heads) * size) / box.h; };
     const best: Array<Array<{ cost: number; cut: number } | null>> = [Array.from({ length: n + 1 }, (_x, i) => (i === 0 ? { cost: 0, cut: 0 } : null))];
     for (let p = 1; p <= most; p++) {
       best.push(Array.from({ length: n + 1 }, (_x, j) => {
@@ -75,7 +80,7 @@ export function fitArgument(blocks: readonly RichBullet[], box: Box, max: number
         for (let i = 0; i < j; i++) {
           const from = best[p - 1]![i], free = room(i, j);
           if (!from || free < -1e-9 || (j < n && isHeading(blocks[j - 1]))) continue;
-          const cost = from.cost + (free / box.h) ** 2 - (i > 0 && isHeading(blocks[i]) ? STARTS_PART : 0);
+          const cost = from.cost + (free / box.h) ** 2 - (i > 0 && isHeading(blocks[i]) ? STARTS_PART : 0) + (blank(i, j) >= MOST_BLANK ? 1 : 0);
           if (!hit || cost < hit.cost - 1e-12) hit = { cost, cut: i };
         }
         return hit;
@@ -107,8 +112,8 @@ export function drawBullets(slide: ReturnType<typeof chromeSlide>, p: BulletPage
 export type C44Options = { logo: Logo | null; measure: Measure; previewMarker: string | null; asOnText: string | null;
   /** The client or adviser of the deck; empty for the family. */
   scopeLabel?: string;
-  /** What the shares of the equity rest on, when some holdings are not looked through. */
-  coverage?: string | null;
+  /** What the shares rest on, when some holdings are not looked through. */
+  coverage?: readonly string[];
   /** The scope's holdings read from an uploaded statement (upload-marks.ts scopeUploadItems). */
   upload?: readonly UploadItem[] };
 export type C44Result = { pages: number; printed: Array<Array<{ kind: CioKind; text: string }>>; footnotes: string[]; size: number; charts: [] };
@@ -120,7 +125,7 @@ export function renderC44(pptx: PptxPresentation, page: ObservationBullets, opts
   const { measure } = opts;
   const { indent } = C44_LAYOUT;
   const foot = deckFootnote([
-    opts.scopeLabel ? `${opts.scopeLabel}.` : null, opts.asOnText ? `Portfolio as on ${opts.asOnText}.` : null, opts.coverage ?? null, ...deckSetAsideSentences(page.setAside), uploadSentence(opts.upload ?? [], ['holding', 'holdings']),
+    opts.scopeLabel ? `${opts.scopeLabel}.` : null, opts.asOnText ? `Portfolio as on ${opts.asOnText}.` : null, ...(opts.coverage ?? []), ...deckSetAsideSentences(page.setAside), uploadSentence(opts.upload ?? [], ['holding', 'holdings']),
   ], measure);
   // An analyst's text may run over any page: at 12 pt a bullet longer than the box is cut at its sentences.
   const box = COMMENTARY_BOX;
@@ -152,7 +157,7 @@ export function renderC44(pptx: PptxPresentation, page: ObservationBullets, opts
 }
 
 /** C-44 for one scope's deck, as a content renderer of the frame builder. */
-export function c44Renderer(page: ObservationBullets, asOnText: string | null, measure: Measure, upload?: readonly UploadItem[], scopeLabel = '', coverage: string | null = null): ContentRenderer {
+export function c44Renderer(page: ObservationBullets, asOnText: string | null, measure: Measure, upload?: readonly UploadItem[], scopeLabel = '', coverage: readonly string[] = []): ContentRenderer {
   return (pptx, slide, ctx) => {
     if (slide.id !== C44_ID) throw new Error(`the C-44 renderer cannot draw ${slide.id}`);
     const r = renderC44(pptx, page, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure, asOnText, scopeLabel, coverage, ...(upload ? { upload } : {}) });

@@ -5,14 +5,18 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DECK_BOOKS, familyBook } from '../fixtures/deck-books.ts';
+import { DECK_BOOKS, familyBook, largeBook } from '../fixtures/deck-books.ts';
 import { liveRanksPack, packPort } from '../helpers/ai-analyst.ts';
-import { consolidate, deckOfBook, keepOne, rebalancingDeck, type BookDeck } from '../helpers/deck-books-run.ts';
+import { consolidate, deckOfBook, exchange, exitWhole, keepOne, rebalancingDeck, topUp, type BookDeck } from '../helpers/deck-books-run.ts';
 import { checkSlide } from '../helpers/deck-checks.ts';
 import { analyticsFaults, analyticsTexts } from '../helpers/commentary-checks.ts';
 import { layoutFindings, pagesOf, totalFindings, type Deck } from './deck-acceptance-checks.ts';
 import { deckInputsOf } from '../../app/src/ui/store.ts';
 import { averagePair, rebalancingAnalytics } from '../../app/src/views/rebalancing-analytics-vm.ts';
+import { cioFactsOf, equityNet } from '../../app/src/views/cio-pages-vm.ts';
+import { equityKnownOf, netEquity } from '../../app/src/commentary/net-equity.ts';
+import { equityBook, hybridBook, negativeBook, savingsBook, smallHedgeBook, unsplitBook } from '../helpers/argument-books.ts';
+import { readSnapshot, sharesKnown, tagFaults } from '../helpers/snapshot-checks.ts';
 import { weightedBeforeAfter } from '../../app/src/views/weighted-analytics.ts';
 import { c54CategoryLines, c54FundLines, c54Tiles } from '../../app/src/exports/pptx/components/C-54-weighted-analytics.ts';
 import { c55Lines } from '../../app/src/exports/pptx/components/C-55-rebalance-why.ts';
@@ -119,7 +123,7 @@ describe('the figures', () => {
       const { r, unit } = vmOf(x);
       const rows = rebalancingAnalyticsRows({ x: r!, unit, asOnText: null }).map((row) => row.map((c) => (c === null || typeof c !== 'object' ? c : (c as { v: unknown }).v)));
       const heads = rebalancingAnalyticsHeads(unit);
-      assert.equal(heads.length, 19);
+      assert.equal(heads.length, 20);
       for (const [name, id] of [['Before', 'C-54:pre'], ['After', 'C-54:post']]) {
         const sheet = rows.filter((q) => q[0] === 'Categories' && q[1] === name);
         const printed = cells(x, id!, /categories/);
@@ -130,6 +134,27 @@ describe('the figures', () => {
           assert.deepEqual([s[4] === null ? '-' : String(s[4]), show(s[5]), show(s[6])], p.slice(1, 4), `${x.name} ${p[0]}`);
           assert.deepEqual(s.slice(p.length === 14 ? 8 : 7, 18).map(show), p.slice(4).map((c) => c.replace('*', '')), `${x.name} ${p[0]}`);
         });
+      }
+    }
+  });
+
+  test('CR-0058: the sheet has the share of each fund house before and after the plan, and how many are above the cap', async () => {
+    for (const x of (await ALL()).filter((y) => y.plan)) {
+      const { r, unit, inp } = vmOf(x), after = inp.scenario!.after!;
+      const val = (c: unknown): unknown => (c === null || typeof c !== 'object' ? c : (c as { v: unknown }).v);
+      const rows = rebalancingAnalyticsRows({ x: r!, unit, asOnText: null }).map((row) => row.map(val)).filter((q) => q[0] === 'Fund houses, % of mutual funds');
+      const sides = [['Before', inp.lookthrough!.scopes.find((s) => s.basis.key === 'family')!.amc, inp.review.holdings], ['After', after.postScope!.amc, after.outcome.after]] as const;
+      for (const [name, amc, holdings] of sides) {
+        // worked out again: the mutual funds of each house over all of them
+        const by = new Map<string, number>();
+        for (const h of amc.houses) by.set(h.name, holdings.filter((q) => (h.holdingIds as readonly string[]).includes(q.id)).reduce((t, q) => t + (q.cmv.kind === 'value' ? q.cmv.v : 0), 0));
+        const book = [...by.values()].reduce((t, v) => t + v, 0), own = rows.filter((q) => q[1] === name), count = own.at(-1)!;
+        assert.ok(by.size > 0);
+        assert.deepEqual(own.slice(0, by.size).map((q) => q[2]), [...by.keys()], x.name);
+        for (const q of own.slice(0, by.size)) assert.ok(Math.abs((q[6] as number) - (by.get(q[2] as string)! / book) * 100) < 0.0051, `${x.name} ${name} ${q[2]}: ${q[6]}`);
+        assert.equal(count[2], 'Number of houses above the cap of 20% for one house');
+        assert.equal(count[19], [...by.values()].filter((v) => (v / book) * 100 > 20).length, `${x.name} ${name}`);
+        assert.equal(own.filter((q) => q[19] === 'Yes').length, count[19]);
       }
     }
   });
@@ -175,6 +200,8 @@ describe('the sentences', () => {
       if (after) {
         const t = after.outcome.totals, sold = (t.released / t.portfolio) * 100;
         more.push(f2(sold), f2(100 - sold), '1');
+        const l = equityNet(inp.cio?.run, inp.cio?.refs, after);
+        if (l) more.push(f2(l.now.pct), f2(l.then.pct));
         for (const o of [averagePair(inp.lookthrough!.scopes.find((s) => s.basis.key === 'family')!.overlap), averagePair(after.postScope!.overlap)]) if (o !== null) more.push(f2(o));
       }
       const texts = analyticsTexts(x.d);
@@ -187,6 +214,135 @@ describe('the sentences', () => {
       lines += texts.length;
     }
     assert.ok(lines > 25, String(lines));
+  });
+  // CR-0058 (D424): worked out again from the holdings: every equity holding whole, and of a hybrid fund the shares its portfolio lists,
+  // less the part it hedges (D425)
+  test('more of the value moves with the equity market only where equity rises with the shares inside hybrid funds counted', async () => {
+    const f2 = (v: number): string => `${v.toFixed(2)}%`;
+    const own = (x: D, net = true): [number, number] => {
+      const { inp, after } = vmOf(x);
+      return ([[inp.review.holdings, inp.lookthrough!.holdings], [after!.outcome.after, after!.postHoldings!]] as const).map(([hs, lt]) => {
+        const cr = (h: (typeof hs)[number]): number => (h.inclusion.status === 'included' && h.cmv.kind === 'value' ? h.cmv.v : 0);
+        const eq = (h: (typeof hs)[number]): number => (h.assetClass === 'Equity' ? 1 : h.assetClass === 'Hybrid' ? ((lt.find((r) => r.holdingId === h.id)?.equity?.weightPct ?? 0) / 100) * (net ? 1 - (lt.find((r) => r.holdingId === h.id)?.equity?.hedgedPct ?? 0) / 100 : 1) : 0);
+        return (hs.reduce((t, h) => t + cr(h) * eq(h), 0) / hs.reduce((t, h) => t + cr(h), 0)) * 100;
+      }) as [number, number];
+    };
+    const faults = (x: D, risk: string): string[] => {
+      // a hybrid fund with no portfolio on file: the share is not known, and nothing is concluded from it
+      const { inp, after } = vmOf(x), known = sharesKnown(inp.review.holdings, inp.lookthrough!.holdings) && sharesKnown(after!.outcome.after, after!.postHoldings!);
+      const [a, b] = own(x), claim = /so more of the value moves with the equity market/.test(risk);
+      return [...(claim !== (known && Number(b.toFixed(2)) > Number(a.toFixed(2))) ? [`${x.name}: ${f2(a)} to ${f2(b)}: ${risk}`] : []), ...(claim && !(risk.includes(f2(a)) && risk.includes(f2(b))) ? [`${x.name}: not ${f2(a)} and ${f2(b)}: ${risk}`] : []), ...(!known && /hybrid funds counted/.test(risk) ? [`${x.name}: a share that is not known: ${risk}`] : [])];
+    };
+    const riskOf = (x: D): string => analyticsTexts(x.d).filter((l) => l.at === 'C-54:post').map((l) => l.text).at(-1)!;
+    const plan = (await ALL()).find((y) => y.name === 'rebalancing')!;
+    // new money into a fund of shares: the share really rises
+    const more = await deckOfBook(largeBook(), { channel: 'release', rebalance: topUp(largeBook().book.find((r) => r.asset === 'Equity' && r.product === 'Mutual Funds')!.name, 20) });
+    const up: D = { name: 'new money into equity', d: more, plan: true };
+    // one hybrid fund for another that lists more shares and hedges a part of them: more before hedges, less after them
+    const KOTAK = 'Kotak Multi Asset Allocation Fund-Reg(G)', swap: D = { name: 'a hybrid fund that hedges', d: await deckOfBook(hybridBook(), { channel: 'release', rebalance: exchange(KOTAK, 'Axis Balanced Advantage Fund-Reg(G)') }), plan: true };
+    const [g0, g1] = own(swap, false), [n0, n1] = own(swap);
+    assert.ok(g1 > g0 + 0.5 && n1 < n0 - 0.5, `${g0} to ${g1} before hedges, ${n0} to ${n1} after`);
+    for (const x of [...(await ALL()).filter((y) => y.plan), up, swap]) assert.deepEqual(faults(x, riskOf(x)), []);
+    assert.ok(riskOf(swap).endsWith(`With the shares inside hybrid funds counted, net of hedges, equity goes from ${f2(n0)} to ${f2(n1)} of the portfolio.`), riskOf(swap));
+    // seeded: the conclusion on the shares before hedges
+    assert.ok(faults(swap, `The plan raises the share of equity. With the shares inside hybrid funds counted, equity goes from ${f2(g0)} to ${f2(g1)} of the portfolio, so more of the value moves with the equity market.`).length > 0);
+    // the figure of today is the one of "More equity than it seems", on both slides that print it, and each says that it is net of hedges
+    const at = (id: string): string => swap.d.inv.slides.filter((_s, i) => swap.d.ofSlide[i] === id).flatMap((s) => s.shapes.map((q) => q.text)).join('\n');
+    assert.ok(at('C-07').includes('equity, net of hedges') && at('C-07').includes(f2(n0)) && at('C-44').includes(`, net of hedges, equity is ${f2(n0)}.`), at('C-44'));
+    // with a profile and one more hybrid fund whose split is not on file: the profile's share prints beside the net one, and each says
+    // which it is on every slide; nothing is concluded for the plan
+    const mixed: D = { name: 'a hybrid fund with no split', d: await deckOfBook(unsplitBook(), { channel: 'release', profile: 1, rebalance: exchange(KOTAK, 'Axis Balanced Advantage Fund-Reg(G)') }), plan: true };
+    const text = (id: string): string => mixed.d.inv.slides.filter((_s, i) => mixed.d.ofSlide[i] === id).flatMap((s) => s.shapes.map((q) => q.text)).join('\n'), [before] = own(mixed, false), [net] = own(mixed);
+    assert.ok(before > net + 1 && text('C-07').includes(f2(net)) && text('C-07').includes('equity, net of hedges'), text('C-07'));
+    assert.ok(new RegExp(`Counting what the hybrid funds hold, before hedges, .* equity is ${f2(before).replace('.', '\\.')}`).test(text('C-44')), text('C-44'));
+    assert.doesNotMatch(riskOf(mixed), /moves with the equity market/);
+    // D435: the fund with no split is named at the foot of both slides that count the others
+    for (const id of ['C-07', 'C-44']) assert.match(text(id), /Shares that count the hybrid funds leave out a hybrid fund \(5\.88% of the portfolio\) with no split into equity and debt on file\./, id);
+    // a fund labelled Equity that is hybrid by its category, with no split: no share and no conclusion, sold or kept
+    const LARGE = 'Axis Large Cap Fund-Reg(G)';
+    for (const [name, from, profile] of [['it is sold', 'Sample Equity Savings Fund', undefined], ['it is kept', 'HSBC Corporate Bond Fund-Reg(G)', 1]] as const) {
+      const x: D = { name, d: await deckOfBook(savingsBook(), { channel: 'release', ...(profile ? { profile } : {}), rebalance: exchange(from, LARGE) }), plan: true };
+      assert.deepEqual(faults(x, riskOf(x)), []);
+      assert.doesNotMatch(riskOf(x), /hybrid funds counted|moves with the equity market/);
+      if (profile) for (const id of ['C-07', 'C-44']) assert.ok(x.d.inv.slides.some((s, i) => x.d.ofSlide[i] === id && s.shapes.some((q) => q.text.includes('The equity against its range counts in full a hybrid fund (16.67% of the portfolio) with no split'))), id);
+      assert.ok(faults(x, 'The plan raises the share of equity. With the shares inside hybrid funds counted, net of hedges, equity goes from 73.66% to 90.32% of the portfolio, so more of the value moves with the equity market.').length > 0);
+      assert.ok(faults(x, 'With the shares inside hybrid funds counted, net of hedges, equity goes from 73.66% to 81.99% of the portfolio.').length > 0);
+    }
+    // D436: the plan buys a fund with no asset class on file, a hybrid fund and a portfolio service of the app's lists: what it holds in
+    // shares is not known, so no slide states a share of equity after the plan or an answer to the mix, and the tables stay as they are
+    const HYBRID_LISTED = '360 ONE Balanced Hybrid Fund-Reg(G)', SERVICE = '2Point2 Capital - Long term Value';
+    for (const [name, b, from, into] of [['a listed hybrid fund', hybridBook(), KOTAK, HYBRID_LISTED], ['a portfolio service', hybridBook(), KOTAK, SERVICE], ['a portfolio service for a mid cap fund', equityBook(), equityBook().book.find((r) => /^HDFC Mid/.test(r.name))!.name, SERVICE]] as const) {
+      const x: D = { name, d: await deckOfBook(b, { channel: 'release', profile: 1, rebalance: exchange(from, into) }), plan: true }, { after } = vmOf(x);
+      assert.ok(after!.outcome.after.some((h) => h.instrumentName === into && h.assetClass === null), name);
+      assert.deepEqual(faults(x, riskOf(x)), []);
+      assert.doesNotMatch(riskOf(x), /equity goes|share of equity|hybrid funds counted|moves with the equity market/i, name);
+      const all = x.d.inv.slides.flatMap((s) => s.shapes.map((q) => q.text)).join('\n');
+      assert.doesNotMatch(all, /(?:Lowers|Raises) (?:equity|debt)|After it, equity is|[Ee]quity goes from/, name);
+      assert.ok(cells(x, 'C-54:post', /categories table/).some((r) => r[0] === 'Not classified') && cells(x, 'C-55', /C-55 table/).some((r) => r[0] === 'Not classified'), name);
+      // the point on the mix stays open, and is not counted as one the plan acts on
+      const p = readSnapshot(x.d), at = p.rows.findIndex((r) => /^Equity above its range$/.test(r.headline));
+      assert.ok(at >= 0 && p.rows[at]!.head === 'NEXT STEP', JSON.stringify(p.rows));
+      assert.deepEqual(tagFaults(p, x.d), []);
+      // seeded: the two sentences the deck had
+      for (const to of ['69.67%', '65.79%']) assert.ok(tagFaults({ ...p, rows: p.rows.map((r, k) => (k === at ? { ...r, head: 'IN THE PLAN', tag: `Lowers equity to ${to}` } : r)) }, x.d).length > 0, name);
+      assert.ok(faults(x, 'With the shares inside hybrid funds counted, net of hedges, equity goes from 81.89% to 67.48% of the portfolio.').length > 0, name);
+    }
+    // D437: a line of shares of negative value: no share of equity after the plan, on any slide
+    const below: D = { name: 'a negative line', d: await deckOfBook(negativeBook(), { channel: 'release', profile: 1, rebalance: exchange('HSBC Corporate Bond Fund-Reg(G)', LARGE) }), plan: true };
+    const words = below.d.inv.slides.flatMap((s) => s.shapes.map((q) => q.text)).join('\n');
+    assert.ok(vmOf(below).after!.outcome.after.some((h) => h.cmv.kind === 'value' && h.cmv.v < 0));
+    assert.deepEqual(faults(below, riskOf(below)), []);
+    assert.doesNotMatch(words, /94\.44%|105\.56%|(?:Lowers|Raises) (?:equity|debt)|After it, equity is|[Ee]quity goes from|hybrid funds counted/);
+    assert.deepEqual(tagFaults(readSnapshot(below.d), below.d), []);
+    assert.ok(faults(below, 'The plan raises the share of equity. With the shares inside hybrid funds counted, equity goes from 94.44% to 105.56% of the portfolio, so more of the value moves with the equity market.').length > 0);
+    // no hybrid fund held: the slide does not speak of one
+    const pure: D = { name: 'no hybrid fund', d: await deckOfBook(equityBook(), { channel: 'release', profile: 1, rebalance: exchange('HSBC Corporate Bond Fund-Reg(G)', LARGE) }), plan: true };
+    assert.match(riskOf(pure), /^The plan raises the share of equity\. Equity goes from 89\.47% to 100\.00% of the portfolio, so/);
+    for (const x of [...(await ALL()).filter((y) => y.plan), up, swap, mixed, below, pure]) {
+      const { inp, after } = vmOf(x), held = [...inp.review.holdings, ...after!.outcome.after].some((h) => h.assetClass === 'Hybrid' || /arbitrage|hybrid|balanced advantage|dynamic asset|multi[- ]asset|equity savings/i.test(h.categoryLabel ?? ''));
+      assert.ok(held || !/hybrid funds counted/.test(riskOf(x)), x.name);
+    }
+    // the test behind the figure lists no finding, and the profile's share still says that it is before hedges
+    const little: D = { name: 'a small hybrid fund that hedges', d: await deckOfBook(smallHedgeBook(), { channel: 'release', profile: 1, rebalance: exchange('HSBC Corporate Bond Fund-Reg(G)', LARGE) }), plan: true };
+    const said = (id: string): string => little.d.inv.slides.filter((_s, i) => little.d.ofSlide[i] === id).flatMap((s) => s.shapes.map((q) => q.text)).join('\n'), [l0, l1] = own(little), [lg] = own(little, false);
+    assert.deepEqual(faults(little, riskOf(little)), []);
+    assert.ok(f2(lg) !== f2(l0) && said('C-07').includes(f2(lg)) && said('C-07').includes('in equity, before hedges'), said('C-07'));
+    assert.match(said('C-44'), /Counting what the hybrid funds hold, before hedges, /);
+    assert.ok(riskOf(little).includes(`net of hedges, equity goes from ${f2(l0)} to ${f2(l1)}`), riskOf(little));
+    const { inp: li, after: la } = vmOf(little), net6 = equityNet(li.cio?.run, li.cio?.refs, la)!;
+    assert.ok(Math.abs(net6.now.pct - l0) < 5e-7 && Math.abs(net6.then.pct - l1) < 5e-7, JSON.stringify([net6, l0, l1]));
+    // money taken out as cash: a larger share of what stays invested, and no more of the value
+    const out: D = { name: 'cash taken out', d: await deckOfBook(largeBook(), { channel: 'release', rebalance: exitWhole(largeBook().book.find((r) => r.asset === 'Debt' && r.product === 'Mutual Funds')!.name) }), plan: true };
+    assert.match(riskOf(out), /^The plan raises the share of equity\. .*equity goes from \d\d\.\d\d% to \d\d\.\d\d% of what stays invested\./i);
+    assert.doesNotMatch(riskOf(out), /moves with the equity market/);
+    assert.match(riskOf(plan), /By asset class equity goes from \d\d\.\d\d% to \d\d\.\d\d%, as hybrid falls from \d\.\d\d% to 0\.00%; with the shares inside hybrid funds counted it stays at \d\d\.\d\d%\.$/);
+    assert.match(riskOf(up), /^The plan raises the share of equity\./);
+    // seeded: the sentence as it was
+    assert.equal(faults(plan, 'The plan raises the share of equity. Equity goes from 73.28% to 75.08% of the portfolio, so more of the value moves with the equity market.').length, 1);
+  });
+  // CR-0058 (D437): one rule with two readers, of the facts and of the holdings
+  test('the two readers of "what a line holds in shares is known" agree on the same holdings, whatever is changed in one of them', async () => {
+    const answers = new Set<boolean>();
+    const KOTAK = 'Kotak Multi Asset Allocation Fund-Reg(G)', HSBC = 'HSBC Corporate Bond Fund-Reg(G)', LARGE = 'Axis Large Cap Fund-Reg(G)';
+    for (const [name, b0, from, into] of [['hybrid', hybridBook(), KOTAK, 'Axis Balanced Advantage Fund-Reg(G)'], ['no split', unsplitBook(), KOTAK, LARGE], ['no hybrid', equityBook(), HSBC, LARGE], ['negative', negativeBook(), HSBC, LARGE]] as const) {
+      const x: D = { name, d: await deckOfBook(b0, { channel: 'release', rebalance: exchange(from, into) }), plan: true };
+      const { inp } = vmOf(x), cio = inp.cio!, scope = inp.lookthrough!.scopes.find((s) => s.basis.key === 'family')!, hs = inp.review.holdings;
+      type H = (typeof hs)[number];
+      const worth = (h: H, k: number): H => (h.cmv.kind === 'value' ? { ...h, cmv: { ...h.cmv, v: h.cmv.v * k } } : h);
+      const books: Array<readonly H[]> = [hs, ...hs.flatMap((_h, i) => ([(h) => worth(h, -0.1), (h) => worth(h, 0), (h) => ({ ...h, assetClass: null }), (h) => ({ ...h, assetClass: 'Hybrid' }), (h) => ({ ...worth(h, 0), assetClass: null })] as Array<(h: H) => H>).map((f) => hs.map((h, k) => (k === i ? f(h) : h)))),
+        // the first fund held a second time: with a value below zero, and in another class
+        ...([(h) => worth(h, -0.1), (h) => ({ ...worth(h, 0.1), assetClass: 'Debt' })] as Array<(h: H) => H>).map((f) => [hs[0]!, ...hs.slice(1).map((h, k) => (k === 0 ? { ...f(hs[0]!), id: h.id } : h))])];
+      books.forEach((b, i) => {
+        const ids = new Map(inp.lookthrough!.holdings.map((r) => [r.holdingId, r])), second = i >= books.length - 2;
+        const lt = second ? inp.lookthrough!.holdings.map((r) => (r.holdingId === hs[1]!.id ? { ...ids.get(hs[0]!.id)!, holdingId: r.holdingId } : r)) : inp.lookthrough!.holdings;
+        const of = second ? { ...scope, overlap: { ...scope.overlap, funds: [], pairs: [] } } : scope;
+        const facts = cioFactsOf({ review: { ...inp.review, holdings: b }, lookthrough: { ...inp.lookthrough!, holdings: lt }, refs: cio.refs } as never, of, '2026-09-30');
+        const a = netEquity(facts) !== null, c = equityKnownOf(b, lt);
+        answers.add(a);
+        assert.equal(a, c, `${x.name}, book ${i}: ${a} and ${c}`);
+      });
+    }
+    assert.equal(answers.size, 2);
   });
 });
 

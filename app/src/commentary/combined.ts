@@ -390,8 +390,10 @@ const RULES: Readonly<Record<CombinedId, Rule>> = {
     // a finding the plan's own rows do not answer: open where none of its holdings is reduced. `act`: a finding without a limit is answered by the reduction; one with a limit is not, as its figure after the plan is not known here
     const phrase = (keys: readonly string[], what: string, act?: string): void => { if (keys.flatMap(idsOf).length === 0) more++; else if (!less(keys)) { if (!open.includes(what)) open.push(what); } else if (act === undefined) more++; else if (!done.includes(act)) done.push(act); };
     const steady = Math.abs(x.debtPct.after - x.debtPct.now) < 0.005 && Math.abs(x.equityPct.after - x.equityPct.now) < 0.005;
+    // where the equity of a line is not known, the mix after the plan is not said, and the findings on it are counted, not answered
     if (noCushion(s)) {
-      if (x.debtCr.after >= x.equityCr.after / 10) done.push('adds to the debt that protects the portfolio');
+      if (!x.equityKnown) more++;
+      else if (x.debtCr.after >= x.equityCr.after / 10) done.push('adds to the debt that protects the portfolio');
       else open.push('the limited downside protection');
     }
     for (const f of s.concerns) {
@@ -427,6 +429,7 @@ const RULES: Readonly<Record<CombinedId, Rule>> = {
       else if (id === 'CIO-B1') phrase(keys, 'the exposure to one company');
       else if (id === 'CIO-B3') phrase(keys, 'the sector above its limit');
       else if (id === 'CIO-C2') phrase(keys, 'the direct shares the funds also hold', 'reduces the direct shares the funds also hold');
+      else if (!x.equityKnown && ['CIO-E2', 'CIO-E1', 'OBS-GAPS'].includes(id)) more++;
       else if (id === 'CIO-E2') { if (steady) open.push('the asset mix outside its limits'); else mix = true; }
       else if (id === 'CIO-E1') mix = true;
       else if (id === 'CIO-H1') phrase(keys, 'the cost of the Regular plans');
@@ -446,7 +449,7 @@ const RULES: Readonly<Record<CombinedId, Rule>> = {
         open.length + more === 0 && !mix ? `${ADVISER_PLAN} addresses the main findings of this review.` : done.length === 0 ? `${ADVISER_PLAN} ${more > 0 || mix ? 'is a first stage.' : 'is a first stage, and the findings of this review remain open.'}` : `${ADVISER_PLAN} addresses part of the findings of this review.`,
         `It moves ${said.money(x.movedCr, 'money the plan moves')}, ${said.pct(x.movedPct, 'money the plan moves')} of the portfolio.`,
         done.length > 0 ? `It ${joinList(done)}.` : null,
-        mix || !steady ? `After it, equity is ${said.pct(x.equityPct.after, 'mix after the plan')} and debt ${said.pct(x.debtPct.after, 'mix after the plan')} of the portfolio${steady ? ', as now' : ''}.` : null,
+        x.equityKnown && (mix || !steady) ? `After it, equity is ${said.pct(x.equityPct.after, 'mix after the plan')} and debt ${said.pct(x.debtPct.after, 'mix after the plan')} of the portfolio${steady ? ', as now' : ''}.` : null,
         open.length > 0 ? `It leaves open ${joinList(others > 0 ? [...named, `${said.count(others, 'count')} other ${others === 1 ? 'finding' : 'findings'}`] : named)}.` : null,
         more > 0 ? `Its effect on ${said.count(more, 'count')} further ${more === 1 ? 'finding' : 'findings'} is not measured here.` : null,
         open.length > 0 ? 'We recommend treating these points as the next stage of the review.' : null,

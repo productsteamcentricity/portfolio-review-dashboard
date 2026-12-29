@@ -29,16 +29,27 @@ import type { X1Figures } from '../insights/tests/cio-x1.ts';
 import { categoryName } from '../insights/language/format.ts';
 import { displayRounded } from '../views/format.ts';
 import type { KindId } from './kinds.ts';
-import { closestPair, readAgainst, type Scene, type Tenor } from './observations.ts';
-import { companyTarget, everyPlan, houseTarget, KEPT, LEFT_ALONE, lineTarget, LOWERED, movesOf, NOT_ADDED_TO, shareFalls, shareGrows, shareTargets, type Agrees, type PlanOnDeck, type Target } from './plan.ts';
+import { closestPair, NEW_MONEY_MOST, newMoneyFor, readAgainst, type Scene, type Tenor } from './observations.ts';
+import type { EquityLooked } from './rebalancing-analytics.ts';
+import { companyTarget, everyPlan, houseTarget, KEPT, LEFT_ALONE, lineTarget, LOWERED, movesOf, NOT_ADDED_TO, shareFalls, shareGrows, shareTargets, type Agrees, type CompanyAfter, type PlanOnDeck, type Target } from './plan.ts';
+import { beforeHedges, hedges, splitHybrids } from './net-equity.ts';
 import { joinList, type Said } from './say.ts';
 
 /** The adviser's plan of this deck, with what the portfolio is after it: shares in percent, null when not known. */
-export type PlanNow = { plan: PlanOnDeck; /** Whether fewer mutual funds are held after it. */ fewer: boolean; house: (name: string) => number | null; sector: (label: string) => number | null };
+export type PlanNow = {
+  plan: PlanOnDeck; /** Whether fewer mutual funds are held after it. */ fewer: boolean; sector: (label: string) => number | null;
+  /** The fund houses' shares of the fund money now and after it, by name; null when not known. */
+  houses: { now: ReadonlyMap<string, number>; then: ReadonlyMap<string, number> } | null;
+  company: CompanyAfter; equity: EquityLooked | null;
+  /** The share of the portfolio in these holdings after it, percent; null when not known. */
+  share: (ids: readonly string[]) => number | null;
+};
 export type RowScene = Omit<Scene, 'deck'> & { deck: NonNullable<Scene['deck']>; adviser: PlanNow | null };
 
 /** `next`: the step in the words of the strip's NEXT STEPS; null where a plan does it or does otherwise. */
-export type Tag = { inPlan: boolean; text: string; next: string | null };
+export type Tag = { inPlan: boolean; /** The plan answers the point: false where it only changes it, and says so. */ acts: boolean; text: string; next: string | null };
+/** What the plan does with a finding; `acts: false`: a change that is no answer to it. */
+export type Answer = string | { text: string; acts: false } | null;
 export type SnapshotRow = {
   /** The kind of observation (kinds.ts): never its text or its place. */
   kind: KindId;
@@ -63,11 +74,13 @@ export type Draft = Omit<SnapshotRow, 'tag' | 'facts' | 'versus' | 'negative'> &
   step: string;
   /** The step where a plan of the deck does otherwise: it says nothing against the plan. */
   later: string;
+  /** The same where that plan makes the point worse. */
+  worse?: string;
   /** The step as "First, ..." goes on at the foot of the slide: said without the row beside it. */
   next: string;
   agrees?: Agrees; targets?: readonly Target[];
   /** What the adviser's plan does with the finding where its moves on the targets do not say it. */
-  answer?: (p: PlanNow) => string | null;
+  answer?: (p: PlanNow) => Answer;
   /** A plan that does the opposite with a class or a sector. */
   against?: (p: PlanOnDeck) => boolean;
 };
@@ -91,12 +104,18 @@ export function takesOut(p: PlanOnDeck, targets: readonly Target[], said: Said, 
   return `${out > 0 ? 'Exits' : 'Reduces'} ${of(out + less)} ${noun[1]}`;
 }
 
+function addsTo(p: PlanOnDeck, targets: readonly Target[], said: Said, noun: readonly [string, string]): Answer {
+  const n = targets.length, up = movesOf(p, targets).ms.filter((m) => m.more).length;
+  return up === 0 ? null : { acts: false, text: n === 1 ? `Adds to this ${noun[0]}` : `Adds to ${up === n ? (n === 2 ? 'both' : `all ${said.count(n, 'count')}`) : `${said.count(up, 'count')} of the ${said.count(n, 'count')}`} ${noun[1]}` };
+}
+
 type Rule = (f: InsightFinding, s: RowScene) => Draft | null;
 const FUNDS = ['fund', 'funds'] as const, HOLDINGS = ['holding', 'holdings'] as const;
 const lines = (s: RowScene, keys: readonly string[]): Target[] => keys.map((k) => lineTarget(s.facts, k));
 const out = (targets: (s: RowScene) => readonly Target[], s: RowScene, noun: readonly [string, string]): Pick<Draft, 'targets' | 'answer'> => {
   const t = targets(s);
-  return { targets: t, answer: (p) => takesOut(p.plan, t, s.said, noun) };
+  // a plan that puts money into them and takes none out says so: it is no answer, and nothing is left to "check" (D425)
+  return { targets: t, answer: (p) => takesOut(p.plan, t, s.said, noun) ?? addsTo(p.plan, t, s.said, noun) };
 };
 /** A finding on the NUMBER of holdings is answered by exits only. The money of the one that leaves may go into one that stays: that is the
  * consolidation the finding asks for. */
@@ -106,16 +125,24 @@ const held = (t: Target, s: RowScene): Pick<Draft, 'targets' | 'answer'> => {
   const targets = t.ids.map((id) => ({ label: t.label, ids: [id] }));
   return { targets, answer: (p) => (targets.length > 0 && NOT_ADDED_TO(movesOf(p.plan, targets).ms, []) ? takesOut(p.plan, targets, s.said, ['direct holding', 'direct holdings']) : null) };
 };
+/** "Lowers it to 2.10% of the portfolio": from the figure of the row to the one after the plan; null where they print the same. */
+const movedTo = (s: RowScene, now: number, then: number, of: string, falls = 'Lowers it'): Answer =>
+  asPrinted(then) < asPrinted(now) ? `${falls} to ${s.said.pct(then, 'after the plan')} of ${of}` : asPrinted(then) > asPrinted(now) ? { text: `Raises it to ${s.said.pct(then, 'after the plan')} of ${of}`, acts: false } : null;
+/** CR-0058 (D424): a company, by everything the plan leaves the portfolio with, its shares and its debt, not by its direct holdings alone.
+ * No step says "add no more" beside a plan that adds: into a line that reaches the company, or (the adviser's) by a new fund. */
+const reached = (key: string, f: InsightFinding, own: Target, s: RowScene, base: 'ofBook' | 'ofDebt'): Pick<Draft, 'targets' | 'answer' | 'against'> => {
+  const via = lines(s, (f.rows?.companies ?? []).flatMap((c) => c.via.map((v) => v.fund))), direct = held(own, s);
+  return {
+    ...direct,
+    answer: (p) => { const x = p.company(key)?.[base]; return x ? movedTo(s, x.now, x.then, base === 'ofBook' ? 'the portfolio' : 'the debt') : direct.answer!(p); },
+    against: (p) => movesOf(p, via).ms.some((m) => m.more) || (s.adviser?.plan === p ? s.adviser.company(key)?.adds !== false : p.newHouses.size > 0),
+  };
+};
 /** The holdings of a finding, one target for each value of `by`. */
 const split = (s: RowScene, f: InsightFinding, by: (h: RowScene['facts']['holdings'][number]) => string): Target[] => {
   const own = s.facts.holdings.filter((h) => f.subjects.some((k) => k === h.id || k === `holding:${h.id}`));
   return [...new Set(own.map(by))].map((k) => ({ label: k, ids: own.filter((h) => by(h) === k).map((h) => h.id) }));
 };
-/** New money closes the gap of an asset class only up to this share of the portfolio's value; above it the class is moved in stages. */
-export const NEW_MONEY_MOST = 0.2;
-/** The new money, as a share of the value, that brings a class to the edge of its range: put into it when it is below, into the others when it is above. */
-export const newMoneyFor = (r: Pick<E2Row, 'side' | 'pct' | 'minPct' | 'maxPct'>): number =>
-  r.side === 'below' ? (r.minPct >= 100 ? Infinity : (r.minPct - r.pct) / (100 - r.minPct)) : r.maxPct <= 0 ? Infinity : r.pct / r.maxPct - 1;
 export const className = (r: E2Row): string => { const c = r.label.replace(/^Total /, () => ''); return /^[A-Z][a-z]+$/.test(c) || /^[a-z]/.test(c) ? c.toLowerCase() : c; };
 const upper = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 /** The two or three words a list of names takes, and the rest counted. */
@@ -198,11 +225,12 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
     const ways = (x.directCr > 0 ? 1 : 0) + (x.viaFundsCr > 0 ? x.fundsHolding : 0) + (x.viaDebtCr > 0 ? 1 : 0), one = ways < 2 || x.lines < 2;
     const own = companyTarget(facts, x.company, (f.rows?.companies ?? []).flatMap((c) => c.via.map((v) => v.fund)));
     return {
-      kind: f.testId as KindId, figure: said.pct(x.shareOfBook * 100, 'company'), caption: 'rests on one company', headline: !one ? 'One company in many places' : x.aboveLimit ? 'One company above its limit' : 'A large amount in one company',
+      kind: f.testId as KindId, figure: said.pct(x.shareOfBook * 100, 'company'), caption: 'rests on one company', headline: !one ? 'One company in many places' : x.aboveLimit ? 'One company above its limit' : 'Exposure to one company',
       sentences: [`${said.company(x.company.label)}: ${joinList(routes)}.`, ...(x.aboveLimit && x.limitPct !== null ? [`It is ${said.pct(x.pctOfEquity, 'company')} of the equity, above the limit of ${said.limit(x.limitPct, 'limit')} for one stock.`] : one ? [] : ['No single line of the holdings shows the full amount.'])],
-      issue: x.aboveLimit ? 'too much of it rests on one company' : one ? 'a large amount rests on one company' : 'one company sits in several of its holdings',
-      why: one ? 'The result of one company can move the whole portfolio.' : 'A setback there would reach several holdings at once.',
-      step: 'Add no more to this company', later: 'Track the total held in this company', next: `add no more to ${said.company(x.company.label)}`, agrees: NOT_ADDED_TO, ...held(own, s),
+      issue: x.aboveLimit ? 'too much of it rests on one company' : one ? 'it is exposed to one company' : 'one company sits in several of its holdings',
+      // CR-0058: held one way it is here from 2% of the portfolio, so "large" and "the whole portfolio" wait for the limit
+      why: one ? (x.aboveLimit ? 'The result of one company can move the whole portfolio.' : 'The result of one company reaches the portfolio through this exposure.') : 'A setback there would reach several holdings at once.',
+      step: 'Add no more to this company', later: 'Track the total held in this company', next: `add no more to ${said.company(x.company.label)}`, agrees: NOT_ADDED_TO, ...reached(x.company.key, f, own, s, 'ofBook'),
     };
   },
   'CIO-B3': (f, s) => {
@@ -211,8 +239,8 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
       kind: f.testId as KindId, figure: said.pct(x.pctOfEquity, 'sector'), caption: 'of the equity, one sector', headline: 'One sector above its limit',
       sentences: [`${said.name(x.sector)} is over the ${said.limit(x.limitPct, 'limit')} of the equity allowed for one sector by ${said.gap(x.pctOfEquity - x.limitPct, 'sector above its limit')}.`, x.debtCr > 0.005 ? `The debt lends ${said.money(x.debtCr, 'sector debt')} to the same sector.` : 'A bad year for that sector would set the result of the equity.'],
       issue: 'one sector carries too much of its equity', why: 'One bad year there would set the result of the equity.',
-      step: 'Choose the next fund outside this sector', later: 'Check the sector again after the plan', next: `choose the next fund outside ${said.name(x.sector)}`, against: (p) => p.shift?.leansTo(x.sector) === true,
-      answer: (p) => { const to = p.sector(x.sector); return to !== null && asPrinted(to) < asPrinted(x.pctOfEquity) ? `Brings it to ${said.pct(to, 'after the plan')} of the equity` : null; },
+      step: 'Choose the next fund outside this sector', later: 'Check the sector again after the plan', worse: 'Track this sector after the plan', next: `choose the next fund outside ${said.name(x.sector)}`, against: (p) => p.shift?.leansTo(x.sector) === true,
+      answer: (p) => { const to = p.sector(x.sector); return to === null ? null : movedTo(s, x.pctOfEquity, to, 'the equity', 'Brings it'); },
     };
   },
   'CIO-B4': (f, s) => {
@@ -236,12 +264,26 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
         'Funds of one house share its research and its risk control, so they can disappoint together.',
       ],
       issue: many ? 'too much of its fund money is with a few fund houses' : 'one fund house runs more than its cap', why: 'Funds of one house share its research and its risk control.',
-      step: many ? 'Direct new money to other fund houses' : 'Direct new money to other houses', later: 'Check the house shares after the plan', next: 'direct new money to other fund houses', agrees: LOWERED, targets,
+      step: many ? 'Direct new money to other fund houses' : 'Direct new money to other houses', later: 'Set a date to be inside the cap', next: 'direct new money to other fund houses', agrees: LOWERED, targets,
       answer: (p) => {
-        const down = over.flatMap((h) => { const to = p.house(h.house); return to !== null && asPrinted(to) < asPrinted(h.pctOfMfBook) ? [{ to }] : []; });
-        // a house above the cap that grows is no answer to the houses above the cap
-        if (down.length === 0 || over.some((h) => { const to = p.house(h.house); return to !== null && asPrinted(to) > asPrinted(h.pctOfMfBook); })) return null;
-        return many ? `Lowers the share of ${down.length === over.length ? (over.length === 2 ? 'both' : `all ${said.count(over.length, 'count')}`) : `${said.count(down.length, 'count')} of ${said.count(over.length, 'count')}`} houses` : `Brings it to ${said.pct(down[0]!.to, 'after the plan')} of the fund money`;
+        if (p.houses === null) return null;
+        const { now, then } = p.houses, at = (m: ReadonlyMap<string, number>, h: string): number => m.get(h) ?? 0;
+        const pair = (a: number, b: number): string => `${said.pct(a, 'house shares')} to ${said.pct(b, 'after the plan')}`;
+        const moved = over.map((h) => ({ from: h.pctOfMfBook, to: at(then, h.house) })), n = moved.length;
+        const more = [...then].filter(([h, v]) => v > x.capPct && !over.some((o) => o.house === h));
+        const stay = moved.filter((m) => m.to > x.capPct).length;
+        if (more.length === 0 && moved.every((m) => asPrinted(m.from) === asPrinted(m.to))) return null;
+        // a house above the cap that grows, or one that goes above it, is no answer to the houses above the cap
+        const acts = more.length === 0 && moved.every((m) => asPrinted(m.to) <= asPrinted(m.from));
+        // D425: where the plan adds to the point, the largest rise comes first, with the house it is on
+        const all = [...over.map((h, i) => ({ house: h.house, key: h.key, from: moved[i]!.from, to: moved[i]!.to, isNew: false })), ...more.map(([h, v]) => ({ house: h, key: '', from: at(now, h), to: v, isNew: true }))];
+        const top = all.reduce((a, b) => (b.to - b.from > a.to - a.from ? b : a)), others = more.filter(([h]) => h !== top.house).length;
+        const first = top.isNew ? `Takes ${said.name(top.house)} above the cap, ${pair(top.from, top.to)}` : `Raises ${said.name(top.house)} from ${pair(top.from, top.to)}`;
+        const text = more.length > 0 || (n > 2 && !acts) ? `${first}${others === 0 ? '' : others === 1 ? '; another house goes above the cap' : `; ${said.count(others, 'count')} more go above the cap`}`
+            : !acts && moved.some((m) => asPrinted(m.to) === asPrinted(m.from)) ? `${first}; ${stay === 2 ? 'both stay' : 'one stays'} above the cap`
+            : n > 2 ? (stay === 0 ? `Brings all ${said.count(n, 'count')} inside the cap` : `${stay === n ? `All ${said.count(n, 'count')}` : `${said.count(stay, 'count', true)} of the ${said.count(n, 'count')}`} ${stay === 1 ? 'stays' : 'stay'} above the cap`)
+              : `${n === 1 ? (stay === 1 ? 'Stays above' : 'Comes inside') : stay === 2 ? 'Both stay above' : stay === 1 ? 'One stays above' : 'Both come inside'} the cap: ${joinList(moved.map((m) => pair(m.from, m.to)))}`;
+        return acts ? text : { text, acts: false };
       },
     };
   },
@@ -249,11 +291,17 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
     const { said } = s, x = figures<B5Figures>(f), top = x.largestNonLiquid ?? x.largest;
     const name = (): string => (x.topIsFund ? said.fund(top.label) : said.company(top.label));
     if (x.rule === 'line') {
+      const line = lines(s, [top.key]), noun = x.topIsFund ? ['scheme', 'schemes'] as const : HOLDINGS;
       return {
         kind: f.testId as KindId, figure: said.pct(top.pct, 'line share'), caption: x.topIsFund ? 'in one scheme' : 'in one holding', headline: x.topIsFund ? 'One scheme above the limit' : 'One holding above the limit',
         sentences: [`${upper(name())} is ${said.money(top.valueCr, 'line value')}, against a limit of ${said.limit(x.limitPct, 'limit')} for one ${x.topIsFund ? 'scheme' : 'holding'}.`, ...(x.lines > 5 ? [`The five largest lines together hold ${said.pct(x.top5Pct, 'five largest')}.`] : [])],
         issue: `one ${x.topIsFund ? 'scheme' : 'holding'} is larger than its limit`, why: x.topIsFund ? 'One decision by one manager can move the whole portfolio.' : 'A setback at one name would move the whole portfolio.',
-        step: 'Stop adding, and reduce it in steps', later: 'Check its size again after the plan', next: `reduce ${name()} in steps`, agrees: LOWERED, ...out((t) => lines(t, [top.key]), s, x.topIsFund ? ['scheme', 'schemes'] : HOLDINGS),
+        step: 'Stop adding, and reduce it in steps', later: 'Check its size again after the plan', worse: 'Track its size after the plan', next: `reduce ${name()} in steps`, agrees: LOWERED, targets: line,
+        answer: (p) => {
+          const to = p.share(line[0]!.ids);
+          // where the plan puts nothing into it, its share rises because money leaves the portfolio, and the words say so
+          return to !== null && asPrinted(to) > asPrinted(top.pct) ? movedTo(s, top.pct, to, movesOf(p.plan, line).ms.some((m) => m.more) ? 'the portfolio' : 'what stays invested') : takesOut(p.plan, line, said, noun) ?? addsTo(p.plan, line, said, noun);
+        },
       };
     }
     if (x.rule === 'single-issuer') {
@@ -329,10 +377,10 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
     };
   },
   'CIO-E1': (f, s) => {
-    const { said } = s, x = figures<E1Figures>(f);
+    const { said } = s, x = figures<E1Figures>(f), inside = splitHybrids(x);
     return {
-      kind: f.testId as KindId, figure: said.pct(x.effectivePct, 'class counting hybrids'), caption: 'equity, hybrids counted', headline: 'More equity than it seems',
-      sentences: [`The asset table shows ${said.pct(x.labelledPct, 'class counting hybrids')} by asset class.`, `The rest is inside ${said.count(x.hybrids, 'count')} hybrid ${x.hybrids === 1 ? 'fund' : 'funds'} (${said.money(x.hybridCr, 'class counting hybrids')}).`],
+      kind: f.testId as KindId, figure: said.pct(x.effectivePct, 'class counting hybrids'), caption: hedges(x) ? 'equity, net of hedges' : 'equity, hybrids counted', headline: 'More equity than it seems',
+      sentences: [`The asset table shows ${said.pct(x.labelledPct, 'class counting hybrids')} by asset class.`, `The rest is inside ${said.count(inside.n, 'count')} hybrid ${inside.n === 1 ? 'fund' : 'funds'} (${said.money(inside.cr, 'class counting hybrids')}).`],
       issue: 'it holds more equity than its asset table shows', why: 'In a fall it would behave like the larger share, not the smaller one.', step: 'Judge risk on the higher figure', later: 'Judge risk on the higher figure', next: 'judge the risk on the equity with the hybrid funds in it',
     };
   },
@@ -347,15 +395,19 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
     const staged = newMoneyFor(a) > NEW_MONEY_MOST;
     const range = `${said.limit(a.minPct, 'limit')} to ${said.limit(a.maxPct, 'limit')}`;
     return {
-      kind: f.testId as KindId, figure: said.pct(a.pct, 'class counting hybrids'), caption: hybrids ? `in ${c}, hybrids counted` : `of the portfolio is ${c}`, headline: `${upper(c)} ${a.side} its range`,
+      kind: f.testId as KindId, figure: said.pct(a.pct, 'class counting hybrids'), caption: key === 'equity' && beforeHedges(s.hedge, a.pct) ? 'in equity, before hedges' : hybrids ? `in ${c}, hybrids counted` : `of the portfolio is ${c}`, headline: `${upper(c)} ${a.side} its range`,
       sentences: [`${chosen ? `The ${said.name(x.profile)} profile asks for` : 'The limits used ask for'} ${range}: the distance is ${said.money(a.edgeCr, 'distance to the range')}.`, ...(b ? [`${upper(className(b))} ${/s$/.test(className(b)) ? 'are' : 'is'} ${b.side} the range as well.`] : []), ...(staged ? ['New money alone would not close it.'] : [])],
       issue: `${c} ${/s$/.test(c) ? 'are' : 'is'} ${a.side} the agreed range`, why: 'The mix decides the result more than any one fund does.',
-      step: staged ? 'Shift within the portfolio in stages' : 'Close the gap with new money', later: 'Check the mix again after the plan', next: staged ? `move ${c} towards its range in stages, within the portfolio` : `bring ${c} back to its range with new money`, against: (p) => (a.side === 'above' ? shareGrows : shareFalls)(p, key),
-      // on the row's own basis only: the row counts the hybrid funds, the plan's shift does not, so it speaks where the two are one figure
+      step: staged ? 'Shift within the portfolio in stages' : 'Close the gap with new money', later: 'Check the mix again after the plan', worse: 'Track the mix after the plan', next: staged ? `move ${c} towards its range in stages, within the portfolio` : `bring ${c} back to its range with new money`, against: (p) => { const e = key === 'equity' && s.adviser?.plan === p ? s.adviser.equity : null; return e ? (a.side === 'above' ? asPrinted(e.then) > asPrinted(e.now) : asPrinted(e.then) < asPrinted(e.now)) : !p.shift?.unknown && (a.side === 'above' ? shareGrows : shareFalls)(p, key); },
+      // on the row's own basis only: the row counts the hybrid funds. For equity the share after the plan is known on it (views/
+      // rebalancing-analytics-vm.ts equityLooked); the plan's shift does not count them, so it speaks where the two are one figure
       answer: (p) => {
         const cl = p.plan.shift?.classes.get(key), hybrid = p.plan.shift?.classes.get('hybrid');
-        if (!cl || asPrinted(cl.from) !== asPrinted(a.pct) || (hybrid !== undefined && hybrid.cr > 0)) return null;
-        return (a.side === 'above' ? shareFalls : shareGrows)(p.plan, key) ? `${a.side === 'above' ? 'Lowers' : 'Raises'} ${c} to ${said.pct(cl.to, 'after the plan')}` : null;
+        const looked = key === 'equity' && p.equity && asPrinted(p.equity.now) === asPrinted(a.pct) ? p.equity : null;
+        const to = looked ? looked.then : p.plan.shift?.unknown || !cl || asPrinted(cl.from) !== asPrinted(a.pct) || (hybrid !== undefined && hybrid.cr > 0) ? null : cl.to;
+        if (to === null || asPrinted(to) === asPrinted(a.pct)) return null;
+        const down = asPrinted(to) < asPrinted(a.pct), text = `${down ? 'Lowers' : 'Raises'} ${c} to ${said.pct(to, 'after the plan')}`;
+        return down === (a.side === 'above') ? text : { text, acts: false };
       },
     };
   },
@@ -364,8 +416,8 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
     return {
       kind: f.testId as KindId, figure: said.pct(x.pctOfDebt, 'issuer'), caption: 'of the debt, one issuer', headline: 'One issuer above the limit',
       sentences: [`${said.company(x.issuer.label)} is ${said.money(x.totalCr, 'issuer')} of the debt, against a limit of ${said.limit(x.limitPct, 'limit')} for one issuer.`, 'Debt is held for safety, and one large name can undo it.'],
-      issue: 'one issuer carries too much of its debt', why: 'One large name can undo the safety of the debt.', step: 'Place the next bond elsewhere', later: 'Check the issuer again after the plan', next: `place the next bond outside ${said.company(x.issuer.label)}`, agrees: NOT_ADDED_TO,
-      ...held(companyTarget(facts, x.issuer, (f.rows?.companies ?? []).flatMap((c) => c.via.map((v) => v.fund))), s),
+      issue: 'one issuer carries too much of its debt', why: 'A default by that issuer would affect more of the debt than the limit allows.', step: 'Place the next bond elsewhere', later: 'Check the issuer again after the plan', worse: 'Track the total held in this issuer', next: `place the next bond outside ${said.company(x.issuer.label)}`, agrees: NOT_ADDED_TO,
+      ...reached(x.issuer.key, f, companyTarget(facts, x.issuer, (f.rows?.companies ?? []).flatMap((c) => c.via.map((v) => v.fund))), s, 'ofDebt'),
     };
   },
   'CIO-H1': (f, s) => {
@@ -416,8 +468,9 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
  * does otherwise than the step, a step that says nothing against it. */
 export function tagOf(d: Draft, s: Pick<RowScene, 'deck' | 'adviser'>): Tag {
   const does = s.adviser && d.answer ? d.answer(s.adviser) : null;
-  if (does !== null) return { inPlan: true, text: does, next: null };
+  if (does !== null) return { inPlan: true, acts: typeof does === 'string', text: typeof does === 'string' ? does : does.text, next: null };
   const { plans } = s.deck;
   const fine = !(d.against && plans.some(d.against)) && (!d.agrees || !d.targets || everyPlan(plans, d.agrees, d.targets));
-  return { inPlan: false, text: fine ? d.step : d.later, next: fine ? d.next : null };
+  const worse = d.worse !== undefined && plans.some((p) => d.against?.(p) || (d.targets !== undefined && movesOf(p, d.targets).ms.some((m) => m.more)));
+  return { inPlan: false, acts: false, text: fine ? d.step : worse ? d.worse! : d.later, next: fine ? d.next : null };
 }

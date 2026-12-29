@@ -3,7 +3,7 @@
 // the scheme names are public names of the committed reference data, so that the look-through and the overlap join.
 
 import type { BookRow } from '../fixtures/make-books.ts';
-import type { DeckBook } from '../fixtures/deck-books.ts';
+import { familyBook, type DeckBook } from '../fixtures/deck-books.ts';
 import { BENCH_HEADER, FUND_HEADER, fundRow } from '../fixtures/make-irr-files.ts';
 import { dayToExcelSerial, ymdToDay } from '../../app/src/engine/dates.ts';
 import type { Store } from '../../app/src/ui/store.ts';
@@ -37,17 +37,17 @@ export function growthBook(): DeckBook {
 }
 
 /** The transactions file of a book: each holding bought once and valued on the as-on date, and the same money in its benchmark, whose yearly
- * return is the base file's own less `ahead` percent. */
-export function transactionsOf(b: DeckBook, ahead: number): Uint8Array {
+ * return is the base file's own less `ahead` percent; null: the file has no benchmark flows. */
+export function transactionsOf(b: DeckBook, ahead: number | null): Uint8Array {
   const day = (r: BookRow): number => dayToExcelSerial(ymdToDay(...(r.purchase as [number, number, number]))!), end = dayToExcelSerial(CLOSE);
   return xlsxOf(['SI Xirr', 'SI Bmxirr'], {
     'SI Xirr': [FUND_HEADER, ...b.book.flatMap((r) => [fundRow(r.client, r.name, r.folio, r.asset, day(r), 'Purchase', null, 50, -r.invested!, r.dist), fundRow(r.client, r.name, r.folio, r.asset, end, null, 'Closing', null, r.mv!, r.dist)])],
-    'SI Bmxirr': [BENCH_HEADER, ...b.book.flatMap((r) => [[r.client, r.name, r.asset, 'Mutual Funds', day(r), 'Sample Index', -r.invested!],
+    'SI Bmxirr': [BENCH_HEADER, ...(ahead === null ? [] : b.book).flatMap((r) => [[r.client, r.name, r.asset, 'Mutual Funds', day(r), 'Sample Index', -r.invested!],
       [r.client, r.name, r.asset, 'Mutual Funds', end, 'Sample Index', Math.round(r.invested! * (1 + (r.bmxirr! - ahead) / 100) ** years(r))]])],
   }, true);
 }
 /** Loads and accepts the transactions of a book, as an analyst does. */
-export const withTransactions = (b: DeckBook, ahead: number) => (store: Store): void => {
+export const withTransactions = (b: DeckBook, ahead: number | null) => (store: Store): void => {
   store.dispatch({ type: 'irr-picked', fileName: 'sample-irr.xlsx', bytes: transactionsOf(b, ahead) });
   store.dispatch({ type: 'irr-accept' });
   if (store.get().irr.vm === null) throw new Error('the transactions file was not accepted');
@@ -56,4 +56,32 @@ export const withTransactions = (b: DeckBook, ahead: number) => (store: Store): 
 export function hybridBook(): DeckBook {
   const book = growthBook().book.filter((r, i) => r.asset === 'Hybrid' || [0, 4, 9].includes(i));
   return { id: 'hybrid' as never, title: 'a portfolio whose debt is inside hybrid funds', holdings: book.length, members: 2, distributors: 1, book };
+}
+/** CR-0058 (D425): the same, with one more hybrid fund whose split is not on file, beside those that hedge a part of their shares. */
+export function unsplitBook(): DeckBook {
+  const b = hybridBook(), more = familyBook().book.filter((r) => r.name === 'Sample Balanced Advantage Fund');
+  return { ...b, id: 'unsplit' as never, title: 'hybrid funds, one of them with no split on file', holdings: b.book.length + more.length, book: [...b.book, ...more] };
+}
+const at = (r: BookRow, lakh: number): BookRow => ({ ...r, mv: lakh * LAKH, invested: lakh * LAKH * 0.8 });
+/** CR-0058 (D435): mostly equity funds, and one small hybrid fund that hedges: too little for CIO-E1 to list its finding. */
+export function smallHedgeBook(): DeckBook {
+  const h = hybridBook().book, eq = h.filter((r) => r.asset === 'Equity'), bond = familyBook().book.find((r) => r.name.startsWith('HSBC Corporate Bond'))!;
+  const book = [at(eq[0]!, 150), at(eq[1]!, 100), at(eq[2]!, 90), at(h.find((r) => r.name.startsWith('Axis Balanced Advantage'))!, 20), at(bond, 40)];
+  return { id: 'small-hedge' as never, title: 'equity funds and a small hybrid fund that hedges', holdings: book.length, members: 2, distributors: 1, book };
+}
+/** CR-0058 (D436): the same without the hybrid fund: shares and debt alone. */
+export function equityBook(): DeckBook {
+  const b = smallHedgeBook(), book = b.book.filter((r) => r.asset !== 'Hybrid');
+  return { ...b, id: 'equity' as never, title: 'equity funds and a bond fund', holdings: book.length, book };
+}
+/** CR-0058 (D437): the same, with a line of shares of negative value. */
+export function negativeBook(): DeckBook {
+  const b = equityBook(), book = [...b.book, { ...at(b.book[0]!, -20), name: 'Sample Overdrawn Equity Fund' }];
+  return { ...b, id: 'negative' as never, title: 'a line of negative value', holdings: book.length, book };
+}
+/** The same, with a fund labelled Equity that is hybrid by its category and has no split on file. */
+export function savingsBook(): DeckBook {
+  const b = smallHedgeBook(), row = familyBook().book.find((r) => r.name === 'Sample Balanced Advantage Fund')!;
+  const book = [...b.book, { ...at(row, 80), name: 'Sample Equity Savings Fund', cat: 'Equity Savings Fund', asset: 'Equity' }];
+  return { ...b, id: 'savings' as never, title: 'a fund labelled Equity that is hybrid by its category', holdings: book.length, book };
 }

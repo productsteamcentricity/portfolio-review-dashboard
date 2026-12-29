@@ -123,19 +123,21 @@ export function renderSnapshot(pptx: PptxPresentation, d: SnapshotDesign, opts: 
     ]);
   });
 
-  // the strip at the foot: four measures of one width, and the next steps at theirs
+  // the strip at the foot: four measures of one width (with the asset mix, a long figure: each by its own width), and the next steps at theirs
   const S = L.strip;
   const wide = (x: SnapshotMeasure, s: number): number => Math.max(measure.width(x.label, 7.5, false), measure.width(x.before, x.after === null ? s + 1.5 : s, x.after === null) + (x.after === null ? 0 : measure.width('  \u2192  ', s, true) + measure.width(x.after, s + 1.5, true))) / TIGHT + 14;
-  const shown = d.strip.measures.slice(0, 4), slot = S.measuresW / Math.max(1, shown.length);
-  const size = largest(11, 8.5, (s) => shown.every((x) => wide(x, s) <= slot));
+  const shown = d.strip.measures.slice(0, 4), even = S.measuresW / Math.max(1, shown.length), own = shown.some((x) => x.id === 'mix');
+  const need = (s: number): number => shown.reduce((t, x) => t + wide(x, s), 0);
+  const size = largest(11, 8.5, (s) => (own ? need(s) <= S.measuresW : shown.every((x) => wide(x, s) <= even)));
+  const slots = shown.map((x) => (own ? wide(x, size) + (S.measuresW - need(size)) / shown.length : even));
   dropped.push(...d.strip.measures.slice(shown.length).map((x) => x.label));
   rect(S, 'strip', 'sand', 'gold');
   rect({ x: S.x, y: S.y, w: L.bar, h: S.h }, 'strip bar', 'gold', null);
   text({ x: S.x + 15.8, y: S.y + 3.6, w: S.label - 15.8, h: S.h - 7.2 }, 'strip heading', [{ text: d.strip.plan ? C07_HEADS.plan : C07_HEADS.stands, size: 8.5, bold: true, color: 'gold' }]);
   shown.forEach((k, i) => {
-    const x = S.x + S.measures + i * slot;
+    const x = S.x + S.measures + slots.slice(0, i).reduce((a, b) => a + b, 0);
     if (i > 0) rect({ x: x - 7.4, y: S.y + 10, w: 0.7, h: 27.4 }, `measure ${i + 1} rule`, 'gold', null);
-    text({ x, y: S.y + 3.6, w: slot - 8, h: S.h - 7.2 }, `measure ${i + 1}`, [
+    text({ x, y: S.y + 3.6, w: slots[i]! - 8, h: S.h - 7.2 }, `measure ${i + 1}`, [
       { text: k.label, size: 7.5, color: 'textFootnote', end: 2 },
       ...(k.after === null ? [{ text: k.before, size: size + 1.5, bold: true, color: 'ink' as const }] : [
         { text: k.before, size, color: 'textFootnote' as const }, { text: '  \u2192  ', size, bold: true, color: 'gold' as const }, { text: k.after, size: size + 1.5, bold: true, color: 'ink' as const },

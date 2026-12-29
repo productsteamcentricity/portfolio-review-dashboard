@@ -21,6 +21,7 @@ import { C13_FIT, C13_TITLE, observationLead } from './C-13-observations-narrati
 /** The glance boxes are sized to the page (CR-0049), as the narrative's: no fixed size is declared. */
 export const C13_GLANCE_SIZES = { dense: false, roles: {} } as const satisfies SizeDeclaration;
 
+const GROWS = 24;
 export type GlanceSlides = { pages: number; printed: Record<GlanceHeading, string[]> };
 
 export function glanceIncluded(vm: GlanceVM | null | undefined): boolean {
@@ -73,12 +74,14 @@ export function renderGlance(pptx: PptxPresentation, vm: GlanceVM, opts: { logo:
     }
     // Paged at the body size; then the page's own text grows to the room it has (CR-0049).
     const fit = fitBlocks({ x, y: L.top, w, h: bottomY - L.top }, (z) => ps.map((pc) => (z === size ? pc.h : L.labelH + pc.texts.reduce((a, t) => a + hOf(t, z), 0) + 8)), { max: C13_FIT.max, min: size }, { min: L.gap, max: C13_FIT.gapMax });
+    // CR-0058: a few short sentences leave room even with the widest gaps: the boxes take it, up to GROWS each, their text in the middle
+    const last = fit.boxes.at(-1)!, grow = Math.max(0, Math.min(GROWS, (bottomY - last.y - last.h) / ps.length));
     ps.forEach((pc, k) => {
-      const at = fit.boxes[k]!;
+      const at = { ...fit.boxes[k]!, y: fit.boxes[k]!.y + k * grow, h: fit.boxes[k]!.h + grow };
       sectionLabel(slide, x, at.y, w - 13, { text: pc.label, name: `C-13 glance ${k + 1} label`, size: fit.size + C13_FIT.heading });
       slide.addText(pc.texts.map((t, j) => ({ text: t, options: j < pc.texts.length - 1 ? { breakLine: true } : {} })), {
         ...inchBox({ x, y: at.y + L.labelH, w, h: at.h - L.labelH }), fontFace: FONT, fontSize: fit.size, color: colour('textBody'),
-        fill: { color: colour('sand') }, align: 'left', valign: 'top', margin: [8, 8, 4, 4], objectName: `C-13 glance ${k + 1} sentences`,
+        fill: { color: colour('sand') }, align: 'left', valign: grow > 1 ? 'middle' : 'top', margin: [8, 8, 4, 4], objectName: `C-13 glance ${k + 1} sentences`,
       });
     });
   });

@@ -145,6 +145,12 @@ add('E1', find('CIO-E1', 'attention', { labelledPct: 41, effectivePct: 52.5, hyb
 const row = (label: string, pct: number, side: string | null, o: F = {}) => ({ key: label, label, pct, minPct: 40, maxPct: 60, side, edgeCr: 5, edgePct: 3, ...o });
 const e2 = (o: F) => find('CIO-E2', 'attention', { profile: 'Balanced', out: [], tightest: null, ...o });
 const CHOSEN = { facts: factsOf({ profile: true }) };
+// CR-0058 (D425): where a hybrid fund hedges, the finding's two shares differ, and each sentence says which one it prints
+const PAIR = { labelledPct: 41, effectivePct: 52.5, effectiveGrossPct: 58, hybrids: 2, hybridCr: 11 }, HEDGED = { facts: factsOf({ profile: true }), hedge: { net: 52.5, hedged: true } };
+add('E1, a fund that hedges', find('CIO-E1', 'attention', PAIR), /, net of hedges, equity is 52\.50%\. .*look-through figure of 52\.50%/);
+add('E2 above, a fund that hedges', e2({ out: [row('Total Equity', 58, 'above')] }), /Counting what the hybrid funds hold, before hedges, equity is 58\.00% of the portfolio/, HEDGED);
+add('E2 inside, a fund that hedges', e2({ tightest: row('Total Equity', 58, null) }), /at 58\.00% before hedges, against a range of 40% to 60%/, HEDGED);
+add('E2 above, the share after hedges', e2({ out: [row('Total Equity', 52.5, 'above')] }), /Counting what the hybrid funds hold, equity is 52\.50%/, HEDGED);
 add('E2 inside, the share counting hybrids', e2({ tightest: row('Total Equity', 58, null) }), /^The asset mix is consistent with the Balanced profile\..*at 58\.00% against a range of 40% to 60%/, CHOSEN);
 add('E2 inside, the table\'s own share', e2({ tightest: row('Total Debt', (60 / 75.4) * 100, null) }), /with a range of 40% to 60%/, CHOSEN);
 add('E2 above', e2({ out: [row('Total Equity', 71, 'above'), row('Total Debt', 12, 'below')] }), /^Equity exposure exceeds what the Balanced profile permits\./, CHOSEN);
