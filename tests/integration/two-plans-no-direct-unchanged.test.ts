@@ -165,6 +165,8 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // the 22 decks (525 slides) C-07 and C-44 in every one and C-16 in one, C-54 added to each, C-46 gone from two; in the two workbooks
 // Read Me and Controls, Portfolio Observations and the Audit Log. Page numbers aside, no other slide, layout or sheet moved, and no
 // view-model of section 4.
+// CR-0058 (W-284): every workbook digest below is re-taken once from this head: of its sheets only Equity Analytics moved (the row of the largest
+// companies together, and the note on what is left out). No deck and no view-model of section 4 moved.
 const W115A_DECKS = 'beefcc6d11b8f3e970e21d37ea19896a4559ac5b87a4729bbc913f200129426d';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
@@ -202,8 +204,8 @@ const W115A_DECKS = 'beefcc6d11b8f3e970e21d37ea19896a4559ac5b87a4729bbc913f20012
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
 // CR-0042 (W-265): re-pinned for the reasons given at W115A_DECKS.
 const TWO_FAMILIES = [
-  'pptx 84ed288c9d60b6ee0f9cce52a744db3ae2a4015dfcf02cdd11b8c4d5a38c9cf4 xlsx b49690b37ebd6e89bd91a84b36160e299c3754fd1b375226f66d18feccc043ea',
-  'pptx 4978b1e26cc67b902ba4a22d872fb7255b50860b0648a8f93012e2d6bdd8164a xlsx bd50c68d214c03f8b234f1b87be8b78d610c332d91c8133fd2336a66606b5d1d',
+  'pptx 84ed288c9d60b6ee0f9cce52a744db3ae2a4015dfcf02cdd11b8c4d5a38c9cf4 xlsx ba3fa3d7ac6f1974d81a231377e68948ad6162469b0b658b7fec31444ba53599',
+  'pptx 4978b1e26cc67b902ba4a22d872fb7255b50860b0648a8f93012e2d6bdd8164a xlsx 7b0fd53bdfe1c6b9d6f916ca4100eabc3725db982b5c053daaed43547a597c0b',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {

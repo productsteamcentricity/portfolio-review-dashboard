@@ -401,10 +401,12 @@ const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedTe
 // CR-0057 (W-283): the digests below that moved are re-taken once from this head, compared with main's part by part: in
 // the two decks (51 slides) C-07 and C-44, and C-54 added; in the two workbooks Read Me and Controls, Portfolio Observations and the
 // Audit Log. Page numbers aside, no other slide, layout or sheet moved, and no view-model of section 4.
+// CR-0058 (W-284): every workbook digest below is re-taken once from this head: of its sheets only Equity Analytics moved (the row of the largest
+// companies together, and the note on what is left out). No deck and no view-model of section 4 moved.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '0e982c2f3348fae94e16254b085d484db09c14bf76dc31008f18460221afd933', book: '1b52d44ddb28bbee7e24ffa140babbd39707436b827a2b6a0685b730a06d557e', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
+  Z2: { deck: '0e982c2f3348fae94e16254b085d484db09c14bf76dc31008f18460221afd933', book: '9afa4a57868eea08efbe2924beedc5b9d97fba03fef0d561bbf1f923f4f09238', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
   // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
-  ZULU: { deck: '84ed288c9d60b6ee0f9cce52a744db3ae2a4015dfcf02cdd11b8c4d5a38c9cf4', book: '3759f6087dc6d8a306eb76f23e2d23630b3c7abd9912f7efaa12070fa062e918', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
+  ZULU: { deck: '84ed288c9d60b6ee0f9cce52a744db3ae2a4015dfcf02cdd11b8c4d5a38c9cf4', book: '0e21de13574d4a20eff2757d2397507c42a00ffacf43253b46713347025b25f1', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

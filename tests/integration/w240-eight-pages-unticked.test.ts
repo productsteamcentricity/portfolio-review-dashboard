@@ -103,10 +103,12 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0057 (W-283): the digests below that moved are re-taken once from this head, compared with main's part by part: in
 // the 22 decks (506 slides) C-07 and C-44 in every one and C-16 in one, C-54 added to each; in the two workbooks Portfolio Observations
 // and the Audit Log. Page numbers aside, no other slide, layout or sheet moved, and no view-model of section 4.
+// CR-0058 (W-284): every workbook digest below is re-taken once from this head: of its sheets only Equity Analytics moved (the row of the largest
+// companies together, and the note on what is left out). No deck and no view-model of section 4 moved.
 const MAIN_DECKS = '9b6920dd98db024a202b7c83bbbd6426eccc3fc834f6630359a35ddae9d44795';
 const MAIN_TWO = [
-  'pptx 84ed288c9d60b6ee0f9cce52a744db3ae2a4015dfcf02cdd11b8c4d5a38c9cf4 xlsx 1e28be7e918dde18aab8c00f38bbef0bec0ee44dd80ea01dd8f5826605d39a9c',
-  'pptx 4978b1e26cc67b902ba4a22d872fb7255b50860b0648a8f93012e2d6bdd8164a xlsx 3ab12bacbab0f690e99eab5035100f5fd0fd30b49193eac118494f8e2965039e',
+  'pptx 84ed288c9d60b6ee0f9cce52a744db3ae2a4015dfcf02cdd11b8c4d5a38c9cf4 xlsx 8dae18418456c1f8496f8c4ee2d9f0a0821d35b61723ae6aaeca51c9a7bd9457',
+  'pptx 4978b1e26cc67b902ba4a22d872fb7255b50860b0648a8f93012e2d6bdd8164a xlsx 1987b956056fd6cae724b76f2d5afda786b39a30c549cd51e651ed4318329514',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */
