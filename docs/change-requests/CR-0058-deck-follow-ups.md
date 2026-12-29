@@ -181,6 +181,10 @@ Observations everywhere: the deck, the screen and the workbook.
 - **What is working** (`workingFaults`): no card speaks of a breach, nor of a mix with a class outside its range; three books with a profile.
 - **No basis named** (`standingFaults`) reads Contributors and Laggards too.
 
+- `deck-picker-memo`: the deck's inputs now carry the page's reference blocks (`refs`, for the companies held after a plan). They are read
+  once per page and never replaced (`pageCioRefs` in `ui/store.ts` gives back the object it made first), so the picker's slide plan cannot go
+  stale by them: the test names them as an exception with that reason, beside the index proxies.
+
 ### What comparing the words uncovered
 
 On ten runs of six parity books no other fund, house or figure was found. The three differences in names and labels:
