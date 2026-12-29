@@ -50,9 +50,57 @@ export const PLAN_TAX_BOOK: TabBook = {
   ],
 };
 
+/**
+ * A second book, one investor, for what an estimate leaves out and has to say (V-256): a fund bought before 1 Feb 2018 (its actual
+ * cost is kept, so its tax may be overstated), a fund with no cost on file, an ELSS with one lot still in its lock-in, a fund with
+ * no purchase on file, a debt fund at the slab rate; a liquid fund kept. By hand, all sold whole: long-term gains 4,00,000 (the
+ * 2017 lot: 9,00,000 less 5,00,000) and 5,000 (the free ELSS lot: 15,000 less 10,000); less 1,25,000 is 2,80,000 at 12.5% = 35,000;
+ * no surcharge; cess 1,400; 36,400. The slab-rate gain of 20,000 is outside the figure.
+ */
+export const AMBER = 'Sample Investor Amber';
+export const KIND = {
+  old: 'Sample Kappa Large Cap Fund - Regular Plan - Growth',
+  noCost: 'Sample Lambda Large Cap Fund - Regular Plan - Growth',
+  elss: 'Sample Mu ELSS Tax Saver Fund - Regular Plan - Growth',
+  noLots: 'Sample Nu Focused Fund - Regular Plan - Growth',
+  bond: 'Sample Xi Corporate Bond Fund - Regular Plan - Growth',
+  kept: 'Sample Omicron Liquid Fund - Regular Plan - Growth',
+} as const;
+export const KINDS_BOOK: TabBook = {
+  book: [
+    hold(AMBER, KIND.old, 'Large Cap Fund', 'Equity', MF, 1000, 500000, 900000),
+    hold(AMBER, KIND.noCost, 'Large Cap Fund', 'Equity', MF, 1000, null as unknown as number, 800000),
+    hold(AMBER, KIND.elss, 'ELSS', 'Equity', MF, 200, 20000, 30000),
+    hold(AMBER, KIND.noLots, 'Focused Fund', 'Equity', MF, 100, 50000, 70000),
+    hold(AMBER, KIND.bond, 'Corporate Bond Fund', 'Debt', MF, 1000, 100000, 120000),
+    hold(AMBER, KIND.kept, 'Liquid Fund', 'Debt', MF, 100, 100000, 110000),
+  ],
+  flows: [
+    flow(AMBER, KIND.old, [2017, 1, 5], 'Purchase', 500, -500000),
+    flow(AMBER, KIND.noCost, [2022, 2, 1], 'Purchase', 300, -300000),
+    flow(AMBER, KIND.elss, [2023, 1, 15], 'Purchase', 100, -10000),
+    flow(AMBER, KIND.elss, [2024, 1, 15], 'Purchase', 100, -10000),
+    flow(AMBER, KIND.bond, [2024, 8, 1], 'Purchase', 100, -100000),
+    flow(AMBER, KIND.kept, [2025, 12, 1], 'Purchase', 1000, -100000),
+  ],
+};
+export const KINDS_SALES: ReadonlyArray<readonly [name: string, part: number]> = [[KIND.old, 10000], [KIND.noCost, 10000], [KIND.elss, 10000], [KIND.noLots, 10000], [KIND.bond, 10000]];
+
+/** A top-up of a holding kept, in rupees: with the whole of the sales placed, Portfolio Actions' footnote gains "Reconciled: ...". */
+export function topUpRupees(name: string, rupees: number) {
+  return (store: Store): void => {
+    const vm = worksheetVM(store.get(), { status: store.scenarioStatus(), list: store.fundList() });
+    const e = vm.kind === 'review' ? vm.entries.find((x) => x.name === name) : undefined;
+    if (!e) throw new Error(`${name} is not held`);
+    store.dispatch({ type: 'plan-row-add', row: addRowInput(e, e.clients[0]!.client as string, 'Top-Up', { basis: 'amount', paise: rupees * 100 })! });
+  };
+}
+/** What the sales of KINDS_SALES release, in rupees: the five holdings sold whole. */
+export const KINDS_RELEASED = 1_920_000;
+
 /** The plan: each fund sold whole, or `part` of it (hundredths of a percent); the money is kept as cash. */
 export const SALES: ReadonlyArray<readonly [name: string, part: number]> = [[FUND.flexi, 7500], [FUND.small, 10000], [FUND.bond, 10000], [FUND.mid, 10000], [FUND.value, 10000], [FUND.focused, 10000]];
-export function sell(sales: ReadonlyArray<readonly [string, number]> = SALES) {
+export function sell(sales: ReadonlyArray<readonly [string, number]> = SALES, cash = true) {
   return (store: Store): void => {
     const vm = worksheetVM(store.get(), { status: store.scenarioStatus(), list: store.fundList() });
     if (vm.kind !== 'review') throw new Error('no review');
@@ -61,7 +109,7 @@ export function sell(sales: ReadonlyArray<readonly [string, number]> = SALES) {
       if (!e) throw new Error(`${name} is not held`);
       for (const c of e.clients) store.dispatch({ type: 'plan-row-add', row: part === 10000 ? addRowInput(e, c.client as string, 'Exit', null)! : addRowInput(e, c.client as string, 'Partial Rebalance', { basis: 'pct', bp: part })! });
     }
-    store.dispatch({ type: 'plan-cash', on: true });
+    store.dispatch({ type: 'plan-cash', on: cash }); // off: the footnote of Portfolio Actions gains the line on the amount not yet allocated
     store.dispatch({ type: 'review-mode', mode: 'RB' });
   };
 }

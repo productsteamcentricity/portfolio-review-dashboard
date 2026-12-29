@@ -53,7 +53,7 @@ export function c39Printed(vm: TaxOn): C39Printed[] {
     const sum = total.at[k];
     if (sum === null || own.length === 0 || own.some((r) => r.at[k] === null)) continue;
     const miss = sum - own.reduce((a, r) => a + (r.at[k] as number), 0);
-    if (miss === 0 || Math.abs(miss) > own.length) continue; // more than rounding explains: nothing is moved
+    if (miss === 0 || Math.abs(miss) > Math.ceil(own.length / 2)) continue; // more than rounding explains (half a hundredth a row): nothing is moved
     const largest = own.reduce((a, r) => (Math.abs(r.at[k] as number) > Math.abs(a.at[k] as number) ? r : a));
     largest.at[k] = (largest.at[k] as number) + miss;
   }
@@ -68,7 +68,8 @@ export function c39Lines(vm: TaxOn): C39Line[] {
   // an amount of exactly nothing has its word; one that only rounds to nothing prints as 0.00
   const nothing = (v: number | null): boolean => v !== null && Math.abs(v) < 0.005;
   const amount = (c: number | null, v: number | null): string => (c === null ? DECK_EMPTY.unknown : c === 0 && nothing(v) ? DECK_EMPTY.none : said(c));
-  const tax = (c: number | null, v: number | null, r: PlanTaxRow): string => (r.noRate ? DECK_EMPTY.none : c === null ? DECK_EMPTY.unknown : c === 0 && nothing(v) ? C39_NIL : said(c));
+  // every gain at the slab rate: the tax is not known here (its own column and the text say why), never the mark of nothing
+  const tax = (c: number | null, v: number | null, r: PlanTaxRow): string => (r.noRate ? DECK_EMPTY.unknown : c === null ? DECK_EMPTY.unknown : c === 0 && nothing(v) ? C39_NIL : said(c));
   return c39Printed(vm).map(({ row: r, at }): C39Line => ({
     key: r.key, kind: r.total ? 'grandTotal' : 'body',
     cells: [r.label, amount(at.redeemed, r.redeemed), amount(at.ltGains, r.ltGains), amount(at.stGains, r.stGains), amount(at.lossUsed, r.lossUsed), amount(at.exemptionUsed, r.exemptionUsed), amount(at.slabGain, r.slabGain),
