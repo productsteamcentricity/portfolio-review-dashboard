@@ -43,10 +43,11 @@ const NOT_EXERCISED: readonly string[] = [
 /** The most objects a slide of the type has, the layout's own (title band, rule, foot band, logo) among them.
  * C-47 went from 11 to 13 with CR-0055, on purpose: the slide was drawn again as one page (the record names its thirteen objects). */
 const OBJECT_CEILING: Readonly<Record<string, number>> = {
-  'C-01': 7, 'C-03': 7, 'C-04': 20, 'C-05': 7, 'C-06': 5, 'C-07': 56, 'C-08': 14, 'C-09': 9,
+  'C-01': 7, 'C-03': 6, 'C-04': 20, 'C-05': 7, 'C-06': 5, 'C-07': 56, 'C-08': 14, 'C-09': 9,
   'C-10': 9, 'C-11': 9, 'C-12': 7, 'C-13': 17, 'C-14': 17, 'C-15': 15, 'C-16': 14, 'C-17': 9, 'C-18': 10,
   'C-19': 7, 'C-20': 8, 'C-21': 7, 'C-22': 9, 'C-23': 7, 'C-24': 8, 'C-25': 8, 'C-26': 9, 'C-27': 6,
   'C-28': 6, 'C-29': 8, 'C-40': 10, 'C-44': 7, 'C-45': 8, 'C-47': 13, 'C-48': 12, 'C-49': 9, 'C-54': 13, 'C-55': 9,
+  'C-56': 1, // CR-0062: the logo page holds the logo alone; the divider lost its plate (7 to 6)
 };
 
 const component = (id: string): string => id.split(':')[0]!;
@@ -87,9 +88,11 @@ describe('the default deck: the owner\'s slides in his order, one divider per se
     const [small, large, family, plan] = await DECKS();
     // CR-0036: the overlap of a large family takes two pages fewer (hybrid funds, PMS and AIF open unticked), the plan's fund table one
     // no C-47 here since CR-0037: its one line was tested on a profile nobody had chosen
-    assert.equal(outline(small!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-11, C-24, C-19, C-44, C-03:holdings-performance, C-21, C-15:current, C-16:current, C-17:current, C-54, C-03:annexure, C-22, C-05, C-06');
-    assert.equal(outline(large!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45, C-24, C-19, C-44 x2, C-03:holdings-performance, C-21 x5, C-15:current, C-16:current, C-17:current, C-54 x2, C-03:annexure, C-22 x5, C-05, C-06');
-    assert.equal(outline(family!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45, C-24, C-19, C-44 x2, C-03:holdings-performance, C-21 x3, C-15:current, C-16:current, C-17:current, C-54, C-03:annexure, C-22 x2, C-05, C-06');
+    // CR-0062: the logo page opens a deck with a logo (the plan's family below is built without one, so it has none); the large book's second member's holdings
+    // stand on one slide (C-21 x5 to x4) and its Debt MF table shares the slide of PMS and AIF (C-22 x5 to x4)
+    assert.equal(outline(small!), 'C-56, C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-11, C-24, C-19, C-44, C-03:holdings-performance, C-21, C-15:current, C-16:current, C-17:current, C-54, C-03:annexure, C-22, C-05, C-06');
+    assert.equal(outline(large!), 'C-56, C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45, C-24, C-19, C-44 x2, C-03:holdings-performance, C-21 x4, C-15:current, C-16:current, C-17:current, C-54 x2, C-03:annexure, C-22 x4, C-05, C-06');
+    assert.equal(outline(family!), 'C-56, C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45, C-24, C-19, C-44 x2, C-03:holdings-performance, C-21 x3, C-15:current, C-16:current, C-17:current, C-54, C-03:annexure, C-22 x2, C-05, C-06');
     // C-47 to C-49 are in none of them since CR-0047: the analyst ticks them; C-46 is in no deck since CR-0052
     // the Review Snapshot (Proposed) of CR-0047 is folded into C-07 (CR-0050)
     // C-13 and C-14 are in this one because the rebalancing tests' family ticks the earlier cards in section 3

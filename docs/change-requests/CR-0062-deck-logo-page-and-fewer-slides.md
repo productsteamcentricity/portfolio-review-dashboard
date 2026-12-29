@@ -1,0 +1,127 @@
+# CR-0062: the deck's logo page, the logo on the dividers, and fewer slides
+
+- **Asked (the owner, 29 Dec 2026, his points 1, 2 and 7 on a deck of the new dashboard; the Moderator's rulings D456 and D458):** a first page
+  with the logo the analyst chose; the logo with no box of another colour behind it; the proposed funds' returns on one slide, and
+  as a rule fewer slides: "fit similar pieces in the same slide, then optimize the slide for space".
+- **Status:** in review (W-288, 30 Dec 2026).
+- **Scope:** the new dashboard's deck, its logo chooser, and their tests. No calculation changes and no word of a sentence changes: every
+  figure and every row is the one printed before. The current dashboard's `index.html` and its insights bundle are unchanged.
+
+## 1. The logo page (C-56), the first page of every deck
+
+| | Before | Now |
+| --- | --- | --- |
+| Slide 1 | the cover (C-01) | **Logo page**: the chosen logo alone, centred on a white page; the cover is slide 2 |
+| On the page | | nothing but the logo: no band, no title, no footnote, no page number |
+| A preview build | "Preview build, not for client use" on every slide | on every slide **but the logo page**; the cover behind it carries it |
+| The slide picker, group Opening | Cover | Logo page, Cover: both ticked at the start, each can be unticked |
+
+Rules:
+
+- The logo is the one chosen in section 1 (a new session starts on Invictus, as before). A built-in logo stands in its form for a
+  white ground, an uploaded logo as given.
+- It keeps its shape and is as large as a room 5.8 in wide and 1.6 in high allows, its centre the slide's centre (`C56_LAYOUT`,
+  `centredLogo` in `components/C-56-logo-page.ts`).
+- The logo is an object of the slide's own layout ("Logo page, white ground"), as on every other slide (CR-0022): View > Slide Master
+  replaces it once. The slide itself holds no object.
+- A deck built without a logo has no logo page, never an empty one: the slide picker then lists it as "Unavailable: No logo is chosen,
+  so there is no logo page" (a build with no built-in logo, and none uploaded; the app always starts on one). A download of one
+  section has none (it has no cover either); a deck of several sections opens with it, as the full deck does.
+- The two guards of the preview marker (`checkMarkers` in `frame-build.ts`, `scanMarker` in `screen-deck.ts`) except that one slide,
+  named by its slide number in the build. Every other slide without the marker refuses a preview deck, and a logo page that holds
+  any text refuses it too. A final deck holds the marker nowhere, as before.
+- The workbook's Audit Log lists the slide with the others of a downloaded deck.
+
+**Not done:** the photograph behind the logo on the first page of the September client deck is not in the repository, so the page is
+white. It can be added as the closing slide's photograph was, once the file is supplied.
+
+## 2. The logo on the section dividers
+
+What was seen: on the five section dividers the logo lay on a black rounded plate at the upper right (a filled text box, CR-0037),
+on a white slide: a box of another colour round the logo.
+
+| The divider | Before | Now |
+| --- | --- | --- |
+| Behind the logo | a black plate, 2.19 x 0.60 in at 11.09, 0.07 in | nothing: the white ground |
+| The logo | its light form | its dark form (for a white ground), in the cover's place: a room 2.02 x 0.44 in at 11.21, 0.215 in |
+| The thin line at the right | from the top of the slide, under the plate | from 0.76 in, under the logo, down to the foot band, as the cover's bar |
+
+The three built-in logos have a see-through ground in both forms, so they stand with no box on every ground of the deck: the white
+logo page, cover, dividers and closing slide (dark form), and the black title band of the content slides (light form).
+
+**Unchanged, by decision:** the content slides. Their logo stands on the black title band, which is the slide layout's own band (the
+September client deck has the same band, the logo at the same place and size); there is no shape between the band and the logo.
+
+**An uploaded logo** is placed as it is on every slide: it has one form.
+
+| Its ground | On the white pages (logo page, cover, dividers, closing) | On the black title band |
+| --- | --- | --- |
+| see-through | no box | no box; a dark logo is hard to read on black |
+| solid and white | no box to see | a white box round the logo |
+| solid, another colour | a box of that colour | a box of that colour |
+
+The chooser now says so under the previews of an uploaded logo with a solid ground (a JPEG, or a PNG with no alpha channel and no
+transparency chunk: `solidGround` in `views/logo.ts`):
+
+> This logo has a solid background: on the black title bars of the slides it shows as a box of that colour. An uploaded logo is placed
+> as it is on every slide; a built-in logo has a form for each ground.
+
+**Not done:** the deck does not cut a ground out of an uploaded picture, and it does not refuse one.
+
+## 3. Tables share one slide whenever they fit at the floor (D456)
+
+The floor for a table, from the code: **9 pt type** (`fit.tableDenseMin` in `config/deck-tokens.json`) and **a point above and below a
+line** (the last of `FIT.onePagePads` in `exports/pptx/fit.ts`), so a row of one line is 12.8 pt high and the content area holds 33
+such lines. The same floor was in use already for C-12, C-19, C-45, C-47 and C-54.
+
+The rule: where tables took more than one slide, they stand on ONE whenever all of them fit on it at a type and a row height not under
+the floor; only then a further slide. Each table gets the height it needs and its share of the room left, so the slide is filled.
+Margins are tightened in steps (the usual tight rows, then 2.4, 1.8, 1.2 and 1 pt), so the rows are no smaller than they must be.
+The new function `leastTableHeight` (`fit.ts`) gives the height a table needs at each step.
+
+| Slide | Before | Now |
+| --- | --- | --- |
+| C-23 Performance: Proposed Funds | groups of up to three tables, a slide each; a long table over two slides | all its tables on one slide when they fit at the floor (one title for all, so no cap) |
+| C-22 Performance Sheet | the same | two slides' tables share one when they fit at the floor and are at most three (the title names them); one bucket of two pages stands on one when it fits |
+| C-21 Portfolio Holdings | a client's table of two pages at the tight rows | on one slide when it fits at the floor |
+| C-27 Portfolio Actions | the same | the same |
+
+A title has no page count when its tables are on one slide ("PERFORMANCE: PROPOSED FUNDS", not "(1/2)" and "(2/2)").
+
+## 4. Slides before and after, on the decks of the test books
+
+Built in preview with the default logo. Every deck gains the logo page (+1).
+
+| Book and plan | Before | Now | What shares a slide |
+| --- | --- | --- | --- |
+| small | 28 | 29 | nothing to share |
+| family, no plan | 34 | 35 | nothing to share |
+| family, funds merged two by two | 42 | 43 | nothing to share |
+| family, five funds switched into sixteen listed funds | 45 | 45 | Proposed Funds: 2 slides to 1 (22 and 6 rows, 9 pt) |
+| the same and two bond funds more | 45 | 46 | Proposed Funds stay on 2: 35 rows in four tables do not fit at the floor |
+| large, no plan | 40 | 39 | Holdings of the second member 2 to 1 (27 rows); Performance Sheet Debt MF with PMS and AIF, 2 to 1 |
+| large, funds merged two by two, and three by three | 49 | 48 | the same two |
+
+The pairs of slides of a deck, by what it would take to put them on one:
+
+| Pair | Row height and type only? | Done |
+| --- | --- | --- |
+| Performance: Proposed Funds (1/2), (2/2) | yes | yes, when they fit at the floor |
+| Performance Sheet: one bucket (1/2), (2/2), and two slides of short tables | yes | yes, when they fit at the floor; at most three tables a slide |
+| Portfolio Holdings of one client (1/2), (2/2) | yes | yes, when it fits at the floor |
+| Portfolio Actions (1/2), (2/2) | yes | yes, when it fits at the floor |
+| Portfolio Holdings of two clients on one slide | no: the title names the client, and each table has its own Grand Total and footnote | listed |
+| Pre- and Post-Rebalancing Portfolio Analytics (1/2), (2/2) | no: the slide already takes the least rows (CR-0052); one page would need another arrangement of its tables | listed |
+| Equity Update, Commodity Update, Recent Market Updates: two slides each | no: the charts and boxes of the month's pages would have to be chosen between or redrawn smaller | listed |
+| Portfolio Observations (1/2), (2/2) | no: the text would be cut or set under its least size | listed (the slide is part of another change) |
+| The five section dividers | no: leaving them out changes the deck's order of reading; a title on the first slide of a section would replace them | listed |
+| Fund by fund, before and after (C-28), with Portfolio Actions | no: two tables of different columns | listed |
+
+## 5. Tests
+
+`tests/exports/pptx/c56-logo-page.test.ts` (the plan, the page read back from the file for each built-in logo and an upload, no logo,
+the marker and its two guards), `c22-shared-slide.test.ts` (the floor, one slide when the tables fit, a second only when a table is a
+row too long, the cap of three for C-22), `c21-holdings.test.ts` and `deck-rebalancing-views.test.ts` (Holdings and Portfolio Actions on
+one slide at the floor, two a row later), `fit.test.ts` (`leastTableHeight`), `tests/unit/views/logo.test.ts` (`solidGround`),
+`tests/unit/ui/logo-picker.test.ts` (the line in the chooser), `tests/unit/ui/deck-picker-memo.test.ts` (no logo: the picker and the deck
+agree). The tests of the frame, the plan, the logo layouts and the acceptance decks carry the logo page and the dividers without their plate.

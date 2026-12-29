@@ -280,3 +280,26 @@ test('through the frame builder: the preview marker on every page, two builds by
   assert.equal(c21.length, 2);
   for (const s of c21) assert.equal(s.shapes.find((x) => x.name === 'chrome preview marker')!.text, MARKER);
 });
+
+test('CR-0062: a client\'s table of two pages stands on one slide when it fits at the floor for a table; a row more, and it takes two', async () => {
+  const slidesOf = async (equity: number) => (await deckOf((p) => renderC21(p, bigClient(equity, 0).vm, opts))).inv.slides;
+  // The floor (fit.ts): 9 pt type, a point above and below a line: a row of one line is 9 x 1.2 + 2 = 12.8 pt, the header of two lines 23.6.
+  // 28 funds are 31 rows (asset, product, the funds, Grand Total): 23.6 + 31 x 12.8 = 420.4 of the area's 423.36 pt. At the tight rows of
+  // 16.8 pt, the least before this rule, 31 rows alone need 520.8 pt: two slides.
+  const one = await slidesOf(28);
+  assert.equal(one.length, 1);
+  assert.equal(titleOf(one[0]!), 'PORTFOLIO HOLDINGS: SAMPLE CLIENT A');
+  const t = one[0]!.tables[0]!;
+  assert.equal(t.rows.length, 32);
+  assert.deepEqual([...new Set(t.rows.flatMap((r) => r.cells.flatMap((c) => c.runs.map((u) => u.size))))], [9]);
+  assert.ok(t.rows.slice(1).every((r) => r.h >= 12.8 - 0.01 && r.h < 16.8), 'no row under the floor, and lower than the tight rows');
+  assert.ok(t.rows[0]!.h >= 23.6 - 0.01);
+  const h = t.rows.reduce((a, r) => a + r.h, 0);
+  assert.ok(h <= 423.36 + 0.05, `the table ends in the content area (${h.toFixed(1)})`);
+  assert.equal(t.rows.at(-1)!.cells[0]!.text, 'Grand Total');
+  assertContentArea(one[0]!);
+  // 29 funds, 32 rows: 23.6 + 32 x 12.8 = 433.2 pt: only then a second slide
+  const two = await slidesOf(29);
+  assert.deepEqual(two.map(titleOf), ['PORTFOLIO HOLDINGS: SAMPLE CLIENT A (1/2)', 'PORTFOLIO HOLDINGS: SAMPLE CLIENT A (2/2)']);
+  assert.equal(two.reduce((a, s) => a + s.tables[0]!.rows.filter((r) => /^Synthetic Equity Fund/.test(r.cells[0]!.text)).length, 0), 29, 'every fund once');
+});

@@ -2,12 +2,16 @@
 // no "no logo" choice: a new session starts on Invictus (store.ts defaultLogo). The chosen logo is shown under the choices
 // at once, in the form each slide ground takes: the dark form on a light ground ("on light slides") and the light form
 // on a dark chip ("on dark title bars"); an uploaded logo is shown as given in both. The choice is kept in this browser
-// (services/storage.ts) and survives a family switch.
+// (services/storage.ts) and survives a family switch. CR-0062: an uploaded logo with a solid ground (a JPEG, a PNG that cannot be
+// see-through) is placed as it is too, and a line under the previews says what that shows on the black title bars.
 
 import { useState } from 'preact/hooks';
 import type { LogoAsset } from '../wiring.ts';
-import { logoFromBytes, logoOnLight } from '../../views/logo.ts';
+import { logoFromBytes, logoOnLight, solidGround } from '../../views/logo.ts';
 import { UPLOADED_LOGO_ID } from '../store.ts';
+
+/** CR-0062: under the previews of an uploaded logo with a solid ground. */
+export const LOGO_SOLID_GROUND = 'This logo has a solid background: on the black title bars of the slides it shows as a box of that colour. An uploaded logo is placed as it is on every slide; a built-in logo has a form for each ground.';
 
 export function LogoPicker({ logos, current, onPick }: {
   logos: readonly LogoAsset[];
@@ -62,6 +66,7 @@ export function LogoPicker({ logos, current, onPick }: {
           </figure>
         </div>
       ) : null}
+      {uploaded && solidGround(uploaded.dataUri) ? <p class="field-help" id="logo-solid-ground">{LOGO_SOLID_GROUND}</p> : null}
       <div class="field">
         <label for="logo-file">Upload a logo (PNG or JPEG, up to 512 KB)</label>
         <input id="logo-file" class="file-input" type="file" accept="image/png,image/jpeg"
