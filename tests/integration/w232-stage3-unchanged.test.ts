@@ -113,10 +113,15 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0058 (W-284): every deck and workbook digest below is re-taken once from this head. Decks: the Review Snapshot (a mix outside its range at the foot, no card),
 // Contributors and Laggards (its basis), the Portfolio Observations (one advice on a gap) and Observations (taller boxes, the same words). Workbooks: Equity Analytics (the row of the largest
 // companies together and the note on what is left out), that advice, and the deck's digest in the Audit Log. No view-model of section 4 moved.
-const BEFORE_DECKS = '5f6528ffd6c17630ac99065bd3714724662accec72a638d193a84eed7e0e9517';
+// CR-0061 (W-287): the deck and workbook digests below that moved are re-taken once from this head, after comparing every file with the base's (943234cd) part by part: the
+// whole XML of each slide, the notes pages and every cell of each sheet. Decks: the Review Snapshot (the category of funds that holds the most money, the active large caps,
+// what the mix lacks, the largest sector, the debt in one card, one row on the funds behind, the two counts of the look-through in words) and the Portfolio Observations
+// (those counts, and no "Refer to" after a paragraph). Workbooks: the same two counts on the Portfolio Observations sheet, and the deck's size and digest in the Audit Log.
+// No slide count, no other slide or sheet and no view-model moved.
+const BEFORE_DECKS = '5b0fd2b5f8303732ff3318f63bc8ea51d85999bb02f9ea44d92a518786f0ee3a';
 const BEFORE_TWO = [
-  'pptx 5528a6fef71763014b3e425d6f9ed643cb22f0081f2346a8576c5301a030f2ff xlsx 9c102d787f9bf6e9cf35d5a0d6789e931ba0bf1d766403d20c93c9097ef56de9',
-  'pptx 9d4f6b1d860fcb3d021fb0bcbfd88c74bd05dc2c81373bc0ae2b408a7eb58d64 xlsx af131b99497c0f4783ebf30b8bf8f275369b85569bf3103b533f915b43976688',
+  'pptx 7d877e062a0bba0d76651cd89088b22bf7297d0be9b99ff9daa4d4e5890c4b69 xlsx a18e3689c370bdb359be85116a0e6052491066e5ffc0b8015df7adf0bc569bef',
+  'pptx d8d956c1ef5fc50475bbbbd11b1c0688c5f4e98c14a889b121ea77e78160d471 xlsx c6eccb1a3d82c8bbca8ae45e37f6caaf283b29fee6e4232cdab9865b7d33f2cc',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */

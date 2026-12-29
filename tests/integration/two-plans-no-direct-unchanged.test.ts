@@ -168,7 +168,12 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0058 (W-284): every deck and workbook digest below is re-taken once from this head. Decks: the Review Snapshot (a mix outside its range at the foot, no card),
 // Contributors and Laggards (its basis), the Portfolio Observations (one advice on a gap) and Observations (taller boxes, the same words). Workbooks: Equity Analytics (the row of the largest
 // companies together and the note on what is left out), that advice, and the deck's digest in the Audit Log. No view-model of section 4 moved.
-const W115A_DECKS = '790aaa1ff87c1ef4df5d656bcd97f3cdfc3c94d0a20d59e314013a9b9b638b9c';
+// CR-0061 (W-287): the deck and workbook digests below that moved are re-taken once from this head, after comparing every file with the base's (943234cd) part by part: the
+// whole XML of each slide, the notes pages and every cell of each sheet. Decks: the Review Snapshot (the category of funds that holds the most money, the active large caps,
+// what the mix lacks, the largest sector, the debt in one card, one row on the funds behind, the two counts of the look-through in words) and the Portfolio Observations
+// (those counts, and no "Refer to" after a paragraph). Workbooks: the same two counts on the Portfolio Observations sheet, and the deck's size and digest in the Audit Log.
+// No slide count, no other slide or sheet and no view-model moved.
+const W115A_DECKS = 'a569e107d026213e8bc0a9199a43cbcc585fd3e5981714d363871a013647da64';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
@@ -205,8 +210,8 @@ const W115A_DECKS = '790aaa1ff87c1ef4df5d656bcd97f3cdfc3c94d0a20d59e314013a9b9b6
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
 // CR-0042 (W-265): re-pinned for the reasons given at W115A_DECKS.
 const TWO_FAMILIES = [
-  'pptx 5528a6fef71763014b3e425d6f9ed643cb22f0081f2346a8576c5301a030f2ff xlsx 348fa0513fc6e85c6e6f8aa9ebc2f500b0be4792d1baf99c0fb18ea9f677bd9b',
-  'pptx 9d4f6b1d860fcb3d021fb0bcbfd88c74bd05dc2c81373bc0ae2b408a7eb58d64 xlsx 13402dc0e3c09798f38e6f3a9bc6c317fe95045bfb3d7b5b639e5af90d39e306',
+  'pptx 7d877e062a0bba0d76651cd89088b22bf7297d0be9b99ff9daa4d4e5890c4b69 xlsx ed33cae442333d8920d549152e615b10b71b43a8192cdeb7cb62cc7a655285c4',
+  'pptx d8d956c1ef5fc50475bbbbd11b1c0688c5f4e98c14a889b121ea77e78160d471 xlsx 3ebbad9a92a6acb639f36f2be2c76a9308c7f28d63a619aca964172dcb9f80c9',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {
