@@ -14,7 +14,7 @@ import { layoutFindings, pagesOf, totalFindings, type Deck } from './deck-accept
 import { deckInputsOf } from '../../app/src/ui/store.ts';
 import { averagePair, rebalancingAnalytics } from '../../app/src/views/rebalancing-analytics-vm.ts';
 import { equityNet } from '../../app/src/views/cio-pages-vm.ts';
-import { hybridBook } from '../helpers/argument-books.ts';
+import { hybridBook, unsplitBook } from '../helpers/argument-books.ts';
 import { weightedBeforeAfter } from '../../app/src/views/weighted-analytics.ts';
 import { c54CategoryLines, c54FundLines, c54Tiles } from '../../app/src/exports/pptx/components/C-54-weighted-analytics.ts';
 import { c55Lines } from '../../app/src/exports/pptx/components/C-55-rebalance-why.ts';
@@ -247,6 +247,13 @@ describe('the sentences', () => {
     // the figure of today is the one of "More equity than it seems", on both slides that print it, and each says that it is net of hedges
     const at = (id: string): string => swap.d.inv.slides.filter((_s, i) => swap.d.ofSlide[i] === id).flatMap((s) => s.shapes.map((q) => q.text)).join('\n');
     assert.ok(at('C-07').includes('equity, net of hedges') && at('C-07').includes(f2(n0)) && at('C-44').includes(`, net of hedges, equity is ${f2(n0)}.`), at('C-44'));
+    // with a profile and one more hybrid fund whose split is not on file: the profile's share prints beside the net one, and each says
+    // which it is on every slide; nothing is concluded for the plan
+    const mixed: D = { name: 'a hybrid fund with no split', d: await deckOfBook(unsplitBook(), { channel: 'release', profile: 1, rebalance: exchange(KOTAK, 'Axis Balanced Advantage Fund-Reg(G)') }), plan: true };
+    const text = (id: string): string => mixed.d.inv.slides.filter((_s, i) => mixed.d.ofSlide[i] === id).flatMap((s) => s.shapes.map((q) => q.text)).join('\n'), [before] = own(mixed, false), [net] = own(mixed);
+    assert.ok(before > net + 1 && text('C-07').includes(f2(net)) && text('C-07').includes('equity, net of hedges'), text('C-07'));
+    assert.ok(new RegExp(`Counting what the hybrid funds hold, before hedges, .* equity is ${f2(before).replace('.', '\\.')}`).test(text('C-44')), text('C-44'));
+    assert.doesNotMatch(riskOf(mixed), /moves with the equity market/);
     // money taken out as cash: a larger share of what stays invested, and no more of the value
     const out: D = { name: 'cash taken out', d: await deckOfBook(largeBook(), { channel: 'release', rebalance: exitWhole(largeBook().book.find((r) => r.asset === 'Debt' && r.product === 'Mutual Funds')!.name) }), plan: true };
     assert.match(riskOf(out), /^The plan raises the share of equity\. .*equity goes from \d\d\.\d\d% to \d\d\.\d\d% of what stays invested\./i);

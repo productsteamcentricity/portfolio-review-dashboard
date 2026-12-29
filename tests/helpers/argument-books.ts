@@ -3,7 +3,7 @@
 // the scheme names are public names of the committed reference data, so that the look-through and the overlap join.
 
 import type { BookRow } from '../fixtures/make-books.ts';
-import type { DeckBook } from '../fixtures/deck-books.ts';
+import { familyBook, type DeckBook } from '../fixtures/deck-books.ts';
 import { BENCH_HEADER, FUND_HEADER, fundRow } from '../fixtures/make-irr-files.ts';
 import { dayToExcelSerial, ymdToDay } from '../../app/src/engine/dates.ts';
 import type { Store } from '../../app/src/ui/store.ts';
@@ -56,4 +56,9 @@ export const withTransactions = (b: DeckBook, ahead: number | null) => (store: S
 export function hybridBook(): DeckBook {
   const book = growthBook().book.filter((r, i) => r.asset === 'Hybrid' || [0, 4, 9].includes(i));
   return { id: 'hybrid' as never, title: 'a portfolio whose debt is inside hybrid funds', holdings: book.length, members: 2, distributors: 1, book };
+}
+/** CR-0058 (D425): the same, with one more hybrid fund whose split is not on file, beside those that hedge a part of their shares. */
+export function unsplitBook(): DeckBook {
+  const b = hybridBook(), more = familyBook().book.filter((r) => r.name === 'Sample Balanced Advantage Fund');
+  return { ...b, id: 'unsplit' as never, title: 'hybrid funds, one of them with no split on file', holdings: b.book.length + more.length, book: [...b.book, ...more] };
 }

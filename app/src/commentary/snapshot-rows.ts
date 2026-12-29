@@ -32,7 +32,7 @@ import type { KindId } from './kinds.ts';
 import { closestPair, NEW_MONEY_MOST, newMoneyFor, readAgainst, type Scene, type Tenor } from './observations.ts';
 import type { EquityLooked } from './rebalancing-analytics.ts';
 import { companyTarget, everyPlan, houseTarget, KEPT, LEFT_ALONE, lineTarget, LOWERED, movesOf, NOT_ADDED_TO, shareFalls, shareGrows, shareTargets, type Agrees, type CompanyAfter, type PlanOnDeck, type Target } from './plan.ts';
-import { beforeHedges } from './net-equity.ts';
+import { beforeHedges, hedges } from './net-equity.ts';
 import { joinList, type Said } from './say.ts';
 
 /** The adviser's plan of this deck, with what the portfolio is after it: shares in percent, null when not known. */
@@ -280,6 +280,7 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
         const top = all.reduce((a, b) => (b.to - b.from > a.to - a.from ? b : a)), others = more.filter(([h]) => h !== top.house).length;
         const first = top.isNew ? `Takes ${said.name(top.house)} above the cap, ${pair(top.from, top.to)}` : `Raises ${said.name(top.house)} from ${pair(top.from, top.to)}`;
         const text = more.length > 0 || (n > 2 && !acts) ? `${first}${others === 0 ? '' : others === 1 ? '; another house goes above the cap' : `; ${said.count(others, 'count')} more go above the cap`}`
+            : !acts && moved.some((m) => asPrinted(m.to) === asPrinted(m.from)) ? `${first}; ${stay === 2 ? 'both stay' : 'one stays'} above the cap`
             : n > 2 ? (stay === 0 ? `Brings all ${said.count(n, 'count')} inside the cap` : `${stay === n ? `All ${said.count(n, 'count')}` : `${said.count(stay, 'count', true)} of the ${said.count(n, 'count')}`} ${stay === 1 ? 'stays' : 'stay'} above the cap`)
               : `${n === 1 ? (stay === 1 ? 'Stays above' : 'Comes inside') : stay === 2 ? 'Both stay above' : stay === 1 ? 'One stays above' : 'Both come inside'} the cap: ${joinList(moved.map((m) => pair(m.from, m.to)))}`;
         return acts ? text : { text, acts: false };
@@ -298,7 +299,8 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
         step: 'Stop adding, and reduce it in steps', later: 'Check its size again after the plan', worse: 'Track its size after the plan', next: `reduce ${name()} in steps`, agrees: LOWERED, targets: line,
         answer: (p) => {
           const to = p.share(line[0]!.ids);
-          return to !== null && asPrinted(to) > asPrinted(top.pct) && movesOf(p.plan, line).ms.some((m) => m.more) ? movedTo(s, top.pct, to, 'the portfolio') : takesOut(p.plan, line, said, noun) ?? addsTo(p.plan, line, said, noun);
+          // where the plan puts nothing into it, its share rises because money leaves the portfolio, and the words say so
+          return to !== null && asPrinted(to) > asPrinted(top.pct) ? movedTo(s, top.pct, to, movesOf(p.plan, line).ms.some((m) => m.more) ? 'the portfolio' : 'what stays invested') : takesOut(p.plan, line, said, noun) ?? addsTo(p.plan, line, said, noun);
         },
       };
     }
@@ -377,7 +379,7 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
   'CIO-E1': (f, s) => {
     const { said } = s, x = figures<E1Figures>(f);
     return {
-      kind: f.testId as KindId, figure: said.pct(x.effectivePct, 'class counting hybrids'), caption: beforeHedges(s.facts, x.effectiveGrossPct) ? 'equity, net of hedges' : 'equity, hybrids counted', headline: 'More equity than it seems',
+      kind: f.testId as KindId, figure: said.pct(x.effectivePct, 'class counting hybrids'), caption: hedges(x) ? 'equity, net of hedges' : 'equity, hybrids counted', headline: 'More equity than it seems',
       sentences: [`The asset table shows ${said.pct(x.labelledPct, 'class counting hybrids')} by asset class.`, `The rest is inside ${said.count(x.hybrids, 'count')} hybrid ${x.hybrids === 1 ? 'fund' : 'funds'} (${said.money(x.hybridCr, 'class counting hybrids')}).`],
       issue: 'it holds more equity than its asset table shows', why: 'In a fall it would behave like the larger share, not the smaller one.', step: 'Judge risk on the higher figure', later: 'Judge risk on the higher figure', next: 'judge the risk on the equity with the hybrid funds in it',
     };
@@ -393,7 +395,7 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
     const staged = newMoneyFor(a) > NEW_MONEY_MOST;
     const range = `${said.limit(a.minPct, 'limit')} to ${said.limit(a.maxPct, 'limit')}`;
     return {
-      kind: f.testId as KindId, figure: said.pct(a.pct, 'class counting hybrids'), caption: key === 'equity' && beforeHedges(facts, a.pct) ? 'in equity, before hedges' : hybrids ? `in ${c}, hybrids counted` : `of the portfolio is ${c}`, headline: `${upper(c)} ${a.side} its range`,
+      kind: f.testId as KindId, figure: said.pct(a.pct, 'class counting hybrids'), caption: key === 'equity' && beforeHedges(x.e1 ?? s.hedge, a.pct) ? 'in equity, before hedges' : hybrids ? `in ${c}, hybrids counted` : `of the portfolio is ${c}`, headline: `${upper(c)} ${a.side} its range`,
       sentences: [`${chosen ? `The ${said.name(x.profile)} profile asks for` : 'The limits used ask for'} ${range}: the distance is ${said.money(a.edgeCr, 'distance to the range')}.`, ...(b ? [`${upper(className(b))} ${/s$/.test(className(b)) ? 'are' : 'is'} ${b.side} the range as well.`] : []), ...(staged ? ['New money alone would not close it.'] : [])],
       issue: `${c} ${/s$/.test(c) ? 'are' : 'is'} ${a.side} the agreed range`, why: 'The mix decides the result more than any one fund does.',
       step: staged ? 'Shift within the portfolio in stages' : 'Close the gap with new money', later: 'Check the mix again after the plan', worse: 'Track the mix after the plan', next: staged ? `move ${c} towards its range in stages, within the portfolio` : `bring ${c} back to its range with new money`, against: (p) => { const e = key === 'equity' && s.adviser?.plan === p ? s.adviser.equity : null; return e ? (a.side === 'above' ? asPrinted(e.then) > asPrinted(e.now) : asPrinted(e.then) < asPrinted(e.now)) : (a.side === 'above' ? shareGrows : shareFalls)(p, key); },

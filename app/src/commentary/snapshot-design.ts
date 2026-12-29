@@ -28,6 +28,7 @@ import type { H2CFigures } from '../insights/tests/cio-h2c.ts';
 import { highestPair } from '../views/insights.ts';
 import { INDEX_OUTCOME, printedGap } from './combined.ts';
 import { kindOf, type Lead } from './kinds.ts';
+import { hedgePairOf } from './net-equity.ts';
 import { NO_EXTRAS, readAgainst, type Scene } from './observations.ts';
 import type { CompanyAfter, PlanOnDeck } from './plan.ts';
 import { ROWS, tagOf, type Draft, type PlanNow, type RowScene, type SnapshotRow } from './snapshot-rows.ts';
@@ -188,7 +189,7 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
 
   // ---- what needs attention
   const bare = { deck: { plans: src.plans, told: new Set<string>() }, adviser: planNow(adviser, src.now) };
-  const scene = (said: Said): RowScene => ({ ...bare, facts: run!.facts, extras: NO_EXTRAS, concerns: [], said, regularGap: src.regularGap, reduced: new Set(), onPage: new Set(findings.map((f) => f.testId as string)), equityFull: false, oneName: false });
+  const scene = (said: Said): RowScene => ({ ...bare, facts: run!.facts, extras: NO_EXTRAS, concerns: [], hedge: hedgePairOf([...findings, ...ranked]), said, regularGap: src.regularGap, reduced: new Set(), onPage: new Set(findings.map((f) => f.testId as string)), equityFull: false, oneName: false });
   const row = (said: Said, d: Draft | null): SnapshotRow | null => {
     if (!d) return null;
     const tag = tagOf(d, bare);

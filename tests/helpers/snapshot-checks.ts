@@ -339,7 +339,9 @@ export function tagFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[] 
     }
     if (kind === 'CIO-B5' && /^Raises/.test(r.tag)) {
       const top = fig<{ largest: { label: string }; largestNonLiquid: { label: string } | null }>(f), then = lineAfter(a, c, (top.largestNonLiquid ?? top.largest)!.label);
-      if (r.tag !== `Raises it to ${then.toFixed(2)}% of the portfolio` || !(then > num(r.figure))) bad.push(`${at}: "${r.tag}" beside ${r.figure}, and the plan brings it to ${then}`);
+      // of what stays invested, where the plan puts nothing into it and money leaves the portfolio
+      const name = (top.largestNonLiquid ?? top.largest)!.label, fed = holdingsOf(c, name).some((h) => (moves.get(h.id)?.after ?? 0) > (moves.get(h.id)?.before ?? 0));
+      if (r.tag !== `Raises it to ${then.toFixed(2)}% of ${fed ? 'the portfolio' : 'what stays invested'}` || !(then > num(r.figure))) bad.push(`${at}: "${r.tag}" beside ${r.figure}, and the plan brings it to ${then}`);
       return;
     }
     if (kind === 'CIO-B4') {
@@ -353,6 +355,7 @@ export function tagFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[] 
       const top = moves4[0]!, rest = more.filter(([h]) => h !== top.h).length, name4 = c.facts.funds.find((q) => q.fundHouse === top.h)?.fundHouse ?? top.h;
       const large = `${top.fresh ? `Takes ${name4} above the cap, ` : `Raises ${name4} from `}${p2(top.x)} to ${p2(top.y)}${rest === 0 ? '' : rest === 1 ? '; another house goes above the cap' : `; ${WORDS[rest]} more go above the cap`}`;
       const want = more.length > 0 || (n > 2 && over.some((h) => Number((after.get(h.house) ?? 0).toFixed(2)) > Number(h.pctOfMfBook.toFixed(2)))) ? large
+        : n === 2 && over.filter((h) => p2(after.get(h.house) ?? 0) === p2(h.pctOfMfBook)).length === 1 && top.y.toFixed(2) !== top.x.toFixed(2) && top.y > top.x ? `Raises ${name4} from ${p2(top.x)} to ${p2(top.y)}; ${stay === 2 ? 'both stay' : 'one stays'} above the cap`
         : n === 1 ? `${stay ? 'Stays above' : 'Comes inside'} the cap: ${pairs}` : n === 2 ? `${['Both come inside', 'One stays above', 'Both stay above'][stay]} the cap: ${pairs}`
           : stay === 0 ? `Brings all ${WORDS[n]} inside the cap` : stay === n ? `All ${WORDS[n]} stay above the cap` : `${WORDS[stay]} of the ${WORDS[n]} ${stay === 1 ? 'stays' : 'stay'} above the cap`;
       if (r.tag.toLowerCase() !== want.toLowerCase()) bad.push(`${at}: "${r.tag}", and it is "${want}"`);
@@ -401,6 +404,12 @@ export function tagFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[] 
     const kind = g.rows[i]!.kind, f = findingOf(c, kind, r.figure);
     const grew = d.store.get().review!.holdings.some((h) => (f?.subjects ?? []).some((k) => k === h.id || k === `holding:${h.id}` || c.facts.funds.find((q) => q.key === k)?.holdingIds.includes(h.id as never)) && (moves.get(h.id)?.after ?? 0) > (moves.get(h.id)?.before ?? 0));
     if (/^CIO-(?:B|C|D|E2|F)/.test(kind) && grew && /^Check .* again/i.test(r.tag)) bad.push(`row ${i + 1}: "${r.tag}" beside a plan that adds to it`);
+  });
+  // D425: no "check its size again" where the scheme or line is a larger part of the portfolio after the plan, also by money taken out
+  if (a) p.rows.forEach((r, i) => {
+    if (g.rows[i]!.kind !== 'CIO-B5' || !/^Check its size again/.test(r.tag)) return;
+    const top = fig<{ largest: { label: string }; largestNonLiquid: { label: string } | null }>(findingOf(c, 'CIO-B5', r.figure)), then = lineAfter(a, c, (top.largestNonLiquid ?? top.largest)!.label);
+    if (Number(then.toFixed(2)) > num(r.figure)) bad.push(`row ${i + 1}: "${r.tag}" beside a plan that takes it from ${r.figure} to ${then}`);
   });
   // D424: no slide gives the shares the row would send the reader to
   for (const t of [...p.rows.map((r) => r.tag), p.strip.next]) if (/check the house shares/i.test(t)) bad.push(`"${t}", and no slide gives them`);

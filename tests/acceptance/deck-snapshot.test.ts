@@ -7,7 +7,8 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DECK_BOOKS, familyBook, largeBook, smallBook, type DeckBook } from '../fixtures/deck-books.ts';
 import { trackerBook } from '../fixtures/tracker-book.ts';
-import { consolidate, deckOfBook, keepOne, rebalancingDeck, topUp, type BookDeck } from '../helpers/deck-books-run.ts';
+import { hybridBook } from '../helpers/argument-books.ts';
+import { consolidate, deckOfBook, exchange, exitWhole, keepOne, rebalancingDeck, topUp, type BookDeck } from '../helpers/deck-books-run.ts';
 import { ctxOf, shapeText, slidesOf } from '../helpers/commentary-checks.ts';
 import { adviserAfter, designOf, figureFaultsOf, readSnapshot, shapeFaults, snapshotSlideFaults, stripFaults, tagFaults, workingFaults, type Printed } from '../helpers/snapshot-checks.ts';
 import { variedBook, variedDeck } from '../helpers/varied-books.ts';
@@ -152,6 +153,16 @@ describe('the checks fail on a broken slide', () => {
     assert.equal(tag('One scheme above the limit'), 'Raises it to 70.00% of the portfolio');
     for (const [h, was] of [['Fund houses above the cap', 'Another house goes above the cap: 20.00% to 30.00%'], ['One scheme above the limit', 'Raises it to 65.00% of the portfolio']] as const) assert.ok(snapshotSlideFaults(d, change(p, (x) => { x.rows.find((r) => r.headline === h)!.tag = was; })).length > 0, was);
     assert.ok(snapshotSlideFaults(d, change(p, (x) => { const r = x.rows.find((q) => q.headline === 'One scheme above the limit')!; r.head = 'NEXT STEP'; r.tag = 'Check its size again after the plan'; })).length > 0);
+  });
+  test('CR-0058: a share that rises only because money is taken out says so, and one house that rises beside one that stays is named', async () => {
+    const d = await deckOfBook(smallBook(), { channel: 'release', rebalance: exitWhole('HSBC Corporate Bond Fund-Reg(G)') }), p = readSnapshot(d), at = (x: Printed): Printed['rows'][number] => x.rows.find((r) => r.headline === 'One scheme above the limit')!;
+    assert.deepEqual(snapshotSlideFaults(d, p), []);
+    assert.equal(at(p).tag, 'Raises it to 50.00% of what stays invested');
+    for (const [head, tag] of [['NEXT STEP', 'Check its size again after the plan'], ['IN THE PLAN', 'Raises it to 50.00% of the portfolio']] as const) assert.ok(snapshotSlideFaults(d, change(p, (x) => { at(x).head = head; at(x).tag = tag; })).length > 0, tag);
+    const h = await deckOfBook(hybridBook(), { channel: 'release', rebalance: exchange('Kotak Multi Asset Allocation Fund-Reg(G)', 'Axis Balanced Advantage Fund-Reg(G)') }), q = readSnapshot(h), house = (x: Printed): Printed['rows'][number] => x.rows.find((r) => r.headline === 'Fund houses above the cap')!;
+    assert.deepEqual(snapshotSlideFaults(h, q), []);
+    assert.match(house(q).tag, /^Raises Axis from \d\d\.\d\d% to \d\d\.\d\d%; both stay above the cap$/);
+    assert.ok(snapshotSlideFaults(h, change(q, (x) => { house(x).tag = house(x).tag.replace('Axis', 'SBI'); })).length > 0);
   });
   test('"IN THE PLAN" where the plan does not do it: a plan that moves nothing, a deck with none, and a row the plan leaves alone', async () => {
     for (const d of [await kept(), await large()]) assert.ok(tagFaults(change(readSnapshot(d), (x) => { x.rows[0]!.head = 'IN THE PLAN'; x.rows[0]!.tag = 'Reduces this holding'; }), d).length > 0, d.book.id);

@@ -3,6 +3,7 @@
 // here works it out again. The profile's equity row (engine/ips.ts) counts the same shares before hedges, so the two may differ.
 
 import type { PortfolioFacts } from '../insights/facts.ts';
+import type { InsightFinding } from '../insights/finding.ts';
 import { detailOf, expLines, exposureOf } from '../insights/exposure.ts';
 import { CIO_E1, type E1Figures } from '../insights/tests/cio-e1.ts';
 
@@ -26,8 +27,14 @@ export function netEquity(facts: PortfolioFacts): NetEquity | null {
   const labelled = (lines.reduce((t, l) => t + (l.assetClass === 'Equity' ? l.valueCr : 0), 0) / book) * 100, above = LITTLE.exec(r.reason);
   return NONE.test(r.reason) ? of(labelled) : above ? of(labelled + Number(above[1])) : null;
 }
-/** Whether a share of equity that counts the hybrid funds is one before hedges: another figure, as printed, than the one after them. */
-export function beforeHedges(facts: PortfolioFacts, pct: number): boolean {
-  const n = netEquity(facts);
-  return n !== null && n.hedged && n.pct.toFixed(2) !== pct.toFixed(2);
+/** The two shares CIO-E1's own finding holds, before and after hedges; null where the run has no such finding. One that states no share
+ * before hedges has nothing to tell apart, and no label. */
+export type HedgePair = Pick<E1Figures, 'effectivePct'> & Partial<Pick<E1Figures, 'effectiveGrossPct'>>;
+export function hedgePairOf(findings: Iterable<InsightFinding>): HedgePair | null {
+  const f = [...findings].flatMap((x) => [x, ...(x.children ?? [])]).find((x) => x.testId === 'CIO-E1');
+  return f ? (f.figures as unknown as E1Figures) : null;
 }
+/** Whether the finding's two shares differ as printed: the one printed is then "net of hedges". */
+export const hedges = (p: HedgePair | null | undefined): boolean => !!p && p.effectiveGrossPct !== undefined && p.effectiveGrossPct.toFixed(2) !== p.effectivePct.toFixed(2);
+/** Whether `pct`, a share of equity that counts the hybrid funds, is one before hedges, beside the finding's own net one. */
+export const beforeHedges = (p: HedgePair | null | undefined, pct: number): boolean => hedges(p) && p!.effectivePct.toFixed(2) !== pct.toFixed(2);
