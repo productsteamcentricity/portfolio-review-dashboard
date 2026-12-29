@@ -30,7 +30,8 @@ import { INDEX_OUTCOME, printedGap } from './combined.ts';
 import { kindOf, type Lead } from './kinds.ts';
 import { NO_EXTRAS, readAgainst, type Scene } from './observations.ts';
 import type { PlanOnDeck } from './plan.ts';
-import { className, ROWS, tagOf, type Draft, type PlanNow, type RowScene, type SnapshotRow } from './snapshot-rows.ts';
+import { ROWS, tagOf, type CompanyAfter, type Draft, type PlanNow, type RowScene, type SnapshotRow } from './snapshot-rows.ts';
+import type { EquityLooked } from './rebalancing-analytics.ts';
 import { joinList, refusal, Said } from './say.ts';
 
 /** The footnote of a slide whose shares of the equity leave out the holdings nobody lists. */
@@ -63,7 +64,7 @@ export type DesignSources = {
   /** Every plan the deck shows: no step may advise against one. */
   plans: readonly PlanOnDeck[];
   /** The adviser's plan, when the deck shows it and it moves money. */
-  adviser: { plan: PlanOnDeck; after: Side; totals: ScenarioTotals; /** The mutual funds the plan takes nothing from: their share of the value now, percent, and their return. */ kept: { pct: number; return3y: WeightedFigure | null } | null } | null;
+  adviser: { plan: PlanOnDeck; after: Side; totals: ScenarioTotals; /** The mutual funds the plan takes nothing from: their share of the value now, percent, and their return. */ kept: { pct: number; return3y: WeightedFigure | null } | null; /** CR-0058: what it leaves the portfolio with of each company, and its equity with hybrid funds counted. */ company: CompanyAfter; equity: EquityLooked | null } | null;
   measures: WeightedMeasures;
 };
 
@@ -162,12 +163,13 @@ export const LEAST_PRAISE = { kept: 50, quality: 50, credit: 50 } as const;
 const STEADY = 60, SWINGS = 50;
 
 /** The adviser's plan as a row reads it. */
-function planNow(a: DesignSources['adviser'], fundsNow: number | null): PlanNow | null {
+function planNow(a: DesignSources['adviser'], now: Side): PlanNow | null {
   if (!a) return null;
-  const { amc, equity } = a.after;
+  const { amc, equity } = a.after, fundsNow = now.funds;
+  const housesOf = (x: AmcVM): Map<string, number> => new Map(x.rows.flatMap((r) => { const v = num(r.pct.value); return r.kind === 'house' && v !== null ? [[r.name, v] as const] : []; }));
   return {
     plan: a.plan, fewer: a.after.funds !== null && fundsNow !== null && a.after.funds < fundsNow,
-    house: (name) => (amc ? num(amc.rows.find((r) => r.kind === 'house' && r.name === name)?.pct.value) ?? 0 : null),
+    houses: amc && now.amc ? { now: housesOf(now.amc), then: housesOf(amc) } : null, company: a.company, equity: a.equity,
     sector: (label) => num(equity?.sectors.rows.find((r) => r.label === label)?.pct.value),
   };
 }
@@ -185,7 +187,7 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
   const find = (id: string): InsightFinding | undefined => ranked.find((f) => f.testId === id);
 
   // ---- what needs attention
-  const bare = { deck: { plans: src.plans, told: new Set<string>() }, adviser: planNow(adviser, src.now.funds) };
+  const bare = { deck: { plans: src.plans, told: new Set<string>() }, adviser: planNow(adviser, src.now) };
   const scene = (said: Said): RowScene => ({ ...bare, facts: run!.facts, extras: NO_EXTRAS, concerns: [], said, regularGap: src.regularGap, reduced: new Set(), onPage: new Set(findings.map((f) => f.testId as string)), equityFull: false, oneName: false });
   const row = (said: Said, d: Draft | null): SnapshotRow | null => {
     if (!d) return null;
@@ -256,15 +258,14 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
     const sum = (none: boolean): number => others.filter(([k]) => NO_CLASS.test(k) === none).reduce((t, [, v]) => t + v, 0);
     if (parts.length === 0) return null;
     const e2 = find('CIO-E2'), x = e2 ? figuresOf<E2Figures>(e2) : null, chosen = run?.facts.detail?.profile?.kind === 'value';
-    const off = faulted('CIO-E2') ? x?.out[0] : undefined;
-    // beside the row that faults the mix the card gives the shares and says the same
-    const means = off ? `${cap(className(off))} ${/s$/.test(className(off)) ? 'are' : 'is'} ${off.side} ${/s$/.test(className(off)) ? 'their' : 'its'} range.`
-      : chosen && x && x.out.length === 0 && !x.breach ? `Every class is inside the range of the ${s.name(x.profile)} profile.`
+    // CR-0058 (D424): a mix outside its range is not working, whether its row fits the slide or not: the next true card takes its place
+    if (x && x.out.length > 0) return null;
+    const means = chosen && x ? `Every class is inside the range of the ${s.name(x.profile)} profile.`
       : eq >= LEADING ? 'Growth leads, which suits money that can stay invested for five years or more.'
         : eq < 0.005 ? 'Income and safety lead, which suits money needed at a known date.'
           : eq < LIGHT ? 'Safety leads, which suits money needed soon.' : 'Growth and safety are both given room.';
     const rest = [...(sum(false) >= 0.005 ? [`${s.pct(sum(false), 'allocation')} in other assets`] : []), ...(sum(true) >= 0.005 ? [`${s.pct(sum(true), 'allocation')} not classified`] : [])];
-    return { figure: parts.map((k) => s.pct(of(k), 'allocation')).join(' / '), text: `${cap(joinList(parts.map((k) => k.toLowerCase())))}${parts.length === 1 ? ' share of the value' : ''}${rest.length > 0 ? `, with ${joinList(rest)}` : ''}${off ? ' today' : ''}. ${means}` };
+    return { figure: parts.map((k) => s.pct(of(k), 'allocation')).join(' / '), text: `${cap(joinList(parts.map((k) => k.toLowerCase())))}${parts.length === 1 ? ' share of the value' : ''}${rest.length > 0 ? `, with ${joinList(rest)}` : ''}. ${means}` };
   });
   if (equityNow) card('caps', (s) => {
     const caps = (['large', 'mid', 'small'] as const).map((k) => ({ k, f: equityNow.marketCap.rows.find((r) => r.label.toLowerCase() === `${k} cap`)?.pct }));
@@ -333,7 +334,7 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
 
   const steps = rows.flatMap((r) => (r.tag.next === null ? [] : [r.tag.next]));
   // a point the plans leave open is never met with "keep things as they are"
-  const left = rows.filter((r) => !r.tag.inPlan).slice(0, 2).map((r) => r.headline.charAt(0).toLowerCase() + r.headline.slice(1));
+  const left = rows.filter((r) => !r.tag.acts).slice(0, 2).map((r) => r.headline.charAt(0).toLowerCase() + r.headline.slice(1));
   const open = left.length === 0 ? null : joinList(left);
   const next = adviser
     ? `Carry out the plan in steps, with tax and exit load in view.${steps.length > 0 ? ` Then ${steps[0]!}.` : open ? ` Then come back to what it leaves open: ${open}.` : ' Review the result after one quarter.'}`
@@ -351,7 +352,7 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
         : good ? `${good}, but ${first.issue}.` : `One point leads this review of the portfolio: ${first.issue}.`;
   let reason = first?.why ?? loss[0]?.why ?? 'The mix of assets decides most of the result from here.';
   if (adviser) {
-    const n = rows.filter((r) => r.tag.inPlan).length, s = fresh(), t = adviser.totals;
+    const n = rows.filter((r) => r.tag.acts).length, s = fresh(), t = adviser.totals;
     const moved = t.released > 0 ? `The plan moves ${s.money(t.released / 1e9, 'released')}${t.portfolio > 0 ? ` (${s.pct((t.released / t.portfolio) * 100, 'released')})` : ''}` : t.freshMoney > 0 ? `The plan adds ${s.money(t.freshMoney / 1e9, 'new money')} of new money` : null;
     const answers = n === 0 ? '' : n === rows.length ? (n === 1 ? ' and acts on this point' : ' and acts on every point') : ` and acts on ${s.count(n, 'count')} of the ${s.count(rows.length, 'count')} points`;
     if (moved && pass(`${moved}${answers}.`, s)) reason = `${moved}${answers}.`;

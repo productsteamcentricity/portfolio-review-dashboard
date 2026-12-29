@@ -464,6 +464,8 @@ export function standingFaults(texts: readonly { at: string; text: string }[], c
       }
     }
   }
+  // CR-0058 (D424): the Contributors and Laggards slide too: its title rows and the sentence of a list with no line
+  for (const { text } of c.rows.filter((r) => r.slide === 'C-24' && /^(?:TOP \d+|No) /.test(r.text) && /contribut|benchmark/i.test(r.text))) if (!/since purchase|over the period marked/i.test(text)) bad.push(`C-24: no basis named: ${text}`);
   for (const a of said) for (const b of said) if (a.side === 'ahead' && b.side === 'behind' && plain(a.name) === plain(b.name) && a.basis === b.basis && a.plan === b.plan) bad.push(`${a.name}: ahead on ${a.at} and behind on ${b.at}, both on "${a.basis}"`);
   return [...new Set(bad)];
 }
@@ -572,6 +574,13 @@ export function mixFaults(texts: readonly Said1[], d: BookDeck): string[] {
   const cr = (hs: typeof now, cls: string): number => hs.filter((h) => (h.assetClass ?? '').toLowerCase() === cls).reduce((t, h) => t + cmv(h), 0);
   const whole = (hs: typeof now): number => hs.reduce((t, h) => t + cmv(h), 0);
   const up = (cls: string): number => Math.round((cr(then, cls) / whole(then)) * 1e4) - Math.round((cr(now, cls) / whole(now)) * 1e4);
+  const withHybrids = (hs: typeof now, records: ReadonlyArray<{ holdingId: string; equity: { weightPct: number; hedgedPct: number } | null }>): number | null => {
+    let t = 0;
+    for (const h of hs) { const k = (h.assetClass ?? '').toLowerCase(), e = records.find((r) => r.holdingId === h.id)?.equity; if (k === 'equity') t += cmv(h); else if (k === 'hybrid' && cmv(h) > 0) { if (!e) return null; t += (cmv(h) * e.weightPct * (1 - e.hedgedPct / 100)) / 100; } }
+    return t / whole(hs);
+  };
+  const sides = [withHybrids(now, s.lookthrough.result?.holdings ?? []), withHybrids(then, a ? a.postHoldings ?? [] : s.lookthrough.result?.holdings ?? [])];
+  const inside = sides[0] === null || sides[1] === null ? null : Math.round(sides[1]! * 1e4) - Math.round(sides[0]! * 1e4);
   const gain = (cls: string): number => cr(then, cls) - cr(now, cls), classes = [...new Set(now.map((h) => (h.assetClass ?? '').toLowerCase()))];
   const scope = s.lookthrough.result?.scopes.find((x) => x.basis.key === 'family'), share = (x: typeof scope | null | undefined, sector: string): number => v<number>(x?.equity.sectors.lines.find((l) => l.label === sector)?.pct) ?? 0;
   const heavy = (records: ReadonlyArray<{ holdingId: string; equity: { sectors: ReadonlyArray<{ label: string; pct: number }> } | null }>, ids: readonly string[], sector: string): boolean => records.some((r) => ids.includes(r.holdingId) && (r.equity?.sectors.find((x) => x.label === sector)?.pct ?? 0) > share(scope, sector));
@@ -579,11 +588,13 @@ export function mixFaults(texts: readonly Said1[], d: BookDeck): string[] {
   for (const { at, text: whole } of texts) {
     const text = unconnected(whole);
     const say = (what: string): void => { bad.push(`${at}: the plan ${what}: ${text}`); };
+    // "further above its range": equity by the share the row prints, with the shares inside the hybrid funds, where their split is on file
+    const further = (cls: string): number => (cls === 'equity' && inside !== null ? inside : up(cls));
     if (/before adding any more equity|before making any further equity additions/.test(text) && (gain('equity') > 1e-7 || up('equity') > 0)) say('adds to equity');
     if (/keep in debt the money|retaining in debt the amount|be liquid and held directly/.test(text) && gain('debt') < -1e-7) say('takes money out of debt');
     if (/want a larger share in equity|recommend a higher equity allocation/.test(text) && up('equity') < 0) say('lowers the share of equity');
     if (/rebalance back to this split|leave the mix alone|rebalancing to this allocation|no change to the allocation/.test(text) && classes.some((x) => up(x) !== 0)) say('changes the mix');
-    if (/close the gap with new money|closing the gap with fresh inflows/.test(text)) for (const m of text.matchAll(/\b(equity|debt|hybrid|commodit(?:y|ies))\b[^,.]*?(?:\d\.\d\d% [^,.]*, )?\b(above|below) (?:the|its) range/gi)) { const u = up(m[1]!.toLowerCase().replace('commodities', 'commodity')); if (m[2] === 'above' ? u > 0 : u < 0) say(`moves ${m[1]} further ${m[2]} its range`); }
+    if (/close the gap with new money|closing the gap with new money|shift(?:ing)? within the portfolio in stages/i.test(text)) for (const m of text.matchAll(/\b(equity|debt|hybrid|commodit(?:y|ies))\b[^,.]*?(?:\d\.\d\d% [^,.]*, )?\b(above|below) (?:the|its) range/gi)) { const u = further(m[1]!.toLowerCase().replace('commodities', 'commodity')); if (m[2] === 'above' ? u > 0 : u < 0) say(`moves ${m[1]} further ${m[2]} its range`); }
     const sector = /^(.+?) (?:(?:exceeds|is above) the limit for one sector|is a common risk across|is the largest equity sector)/.exec(text)?.[1] ?? /next equity investment does not add to (.+?)\./.exec(text)?.[1];
     if (sector !== undefined && /funds with a lower exposure to it|funds with less of it|next fund does not add to the same sector|same sector tilt|does not add to/.test(text)) {
       if (a && (share(a.postScope, sector) - share(scope, sector) > 0.005 || heavy(a.postHoldings ?? [], a.outcome.changes.filter((x) => x.after > x.before).map((x) => x.holdingId), sector))) say(`adds to ${sector}`);

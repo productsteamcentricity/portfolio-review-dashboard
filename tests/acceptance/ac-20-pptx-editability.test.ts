@@ -675,7 +675,7 @@ describe('AC-20 tables and pictures', () => {
     // CR-0036 (item 6): the laggards are the lines behind their benchmark, and none is here, so the slide holds the five
     // contributors and says so (before, the lines with the smallest contribution filled the second table)
     assert.equal(names.length, 9, 'the title row, the head and five contributors; the laggards\' title row and its sentence');
-    assert.deepEqual(names.slice(7), ['LAGGARDS', 'No line is behind its benchmark.']);
+    assert.deepEqual(names.slice(7), ['LAGGARDS', 'No line compared with its benchmark since purchase (XIRR) is behind it.']);
     const c13 = deck.inv.slides.find((s) => compOfSlide(s) === 'C-13' && s.shapes.some((x) => x.name === 'C-13 risk bullets'))!; // W-185: after the glance page
     assert.deepEqual(['C-13 risk bullets', 'C-13 return bullets'].map((n) => c13.shapes.some((x) => x.name === n)), [true, true]);
     assert.ok(!c13.shapes.some((x) => x.name === 'C-13 both bullets'));

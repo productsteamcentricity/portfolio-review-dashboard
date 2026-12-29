@@ -32,6 +32,9 @@ import { evidenceRowsOf } from '../insights/language/bank/stage2-common.ts';
 import { readingOf as fundReadingOf, type ReadingRow } from '../insights/readings.ts';
 import { portfolioQuants } from '../engine/returns/quants.ts';
 import { dayToIso } from '../engine/dates.ts';
+import { exposures } from '../insights/exposure.ts';
+import type { CompanyAfter } from '../commentary/snapshot-rows.ts';
+import type { AfterPlan } from './rebalancing-after.ts';
 import { scopeHoldingsOf } from './observations-vm.ts';
 import { formatIndian } from './format.ts';
 import { pageWithoutProfile } from './profile-choice.ts'; // CR-0037
@@ -122,6 +125,33 @@ export function cioFactsOf(inp: CioInput, scope: ScopeLookthrough, asOf: string)
     ...(returns ? { scopeReturns: returns } : { noScopeReturnsWhy: inp.irrReturns ? 'the transactions (IRR) file has no line for this portfolio' : 'no transactions (IRR) file is accepted: no sleeve XIRR' }),
     ipsProfile: inp.ipsProfile, ...(inp.ipsOverrides ? { ipsOverrides: inp.ipsOverrides } : {}), ...(inp.cost ? { costChoice: inp.cost } : {}),
   });
+}
+
+/** CR-0058 (D424): what the family holds of each company now and after the adviser's plan, through every line: the engine's own reading
+ * of the companies and issuers (insights/exposure.ts exposures, which CIO-B1 and CIO-F1 read) of the facts of the run, and of the same
+ * facts made from the plan's holdings and their look-through. Null for a company held neither now nor after; and for every one where the
+ * plan puts money into a line whose companies or issuers nobody lists. */
+export function companiesAfter(now: PortfolioFacts, r: CioRefs, after: Pick<AfterPlan, 'outcome' | 'postScope' | 'postHoldings'>): CompanyAfter {
+  if (!after.postScope || !after.postHoldings || !now.detail) return () => null;
+  const then = nextFactsWithDetail({
+    scope: after.postScope, holdings: after.outcome.after, lookthrough: after.postHoldings, asOf: now.asOf, erTable: null, noErWhy: 'not read here', noQuantsWhy: 'not read here',
+    noReadingsWhy: 'not read here', ...(r.stocks ? { stocks: r.stocks } : {}), noScopeReturnsWhy: 'not read here', ipsProfile: null,
+  });
+  const book = (f: PortfolioFacts): number => (f.totalValueCr.kind === 'value' ? f.totalValueCr.v : 0);
+  const a = exposures(now, now.detail), b = exposures(then, then.detail!), [all, allThen] = [book(now), book(then)];
+  const blind = (['equityNotLooked', 'debtNotLooked'] as const).some((k) => b[k].some((x) => x.valueCr > (a[k].find((y) => y.line === x.line)?.valueCr ?? 0) + 1e-7));
+  if (blind || !(all > 0) || !(allThen > 0)) return () => null;
+  const share = (x: number, of: number): number => (of > 0 ? (x / of) * 100 : 0);
+  return (key) => {
+    const x = a.companies.find((c) => c.key === key), y = b.companies.find((c) => c.key === key);
+    if (!x && !y) return null;
+    const cr = (c: typeof x, k: 'directCr' | 'viaFundsCr' | 'viaDebtCr' | 'totalCr'): number => c?.[k] ?? 0;
+    const debt = (e: typeof a): number => e.issuers.find((c) => c.key === key)?.totalCr ?? 0;
+    return {
+      ofBook: { now: share(cr(x, 'totalCr'), all), then: share(cr(y, 'totalCr'), allThen) }, ofDebt: { now: share(debt(a), a.debtCr), then: share(debt(b), b.debtCr) },
+      adds: (['directCr', 'viaFundsCr', 'viaDebtCr'] as const).some((k) => cr(y, k) > cr(x, k) + 1e-7),
+    };
+  };
 }
 
 /** The engine's run on the input's scope, once per set of inputs; or why there is none. `peek`: only a run already made for

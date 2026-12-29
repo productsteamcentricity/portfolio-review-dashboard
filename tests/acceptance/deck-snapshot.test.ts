@@ -7,9 +7,9 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DECK_BOOKS, familyBook, largeBook, smallBook, type DeckBook } from '../fixtures/deck-books.ts';
 import { trackerBook } from '../fixtures/tracker-book.ts';
-import { deckOfBook, keepOne, rebalancingDeck, topUp, type BookDeck } from '../helpers/deck-books-run.ts';
-import { ctxOf, slidesOf } from '../helpers/commentary-checks.ts';
-import { designOf, figureFaultsOf, readSnapshot, shapeFaults, snapshotSlideFaults, stripFaults, tagFaults, type Printed } from '../helpers/snapshot-checks.ts';
+import { consolidate, deckOfBook, keepOne, rebalancingDeck, topUp, type BookDeck } from '../helpers/deck-books-run.ts';
+import { ctxOf, shapeText, slidesOf } from '../helpers/commentary-checks.ts';
+import { adviserAfter, designOf, figureFaultsOf, readSnapshot, shapeFaults, snapshotSlideFaults, stripFaults, tagFaults, workingFaults, type Printed } from '../helpers/snapshot-checks.ts';
 import { variedBook, variedDeck } from '../helpers/varied-books.ts';
 import { kindOf } from '../../app/src/commentary/kinds.ts';
 
@@ -20,6 +20,7 @@ const plan = once(() => rebalancingDeck(R));
 const large = once(() => deckOfBook(largeBook(), R));
 const small = once(() => deckOfBook(smallBook(), R));
 const kept = once(() => deckOfBook(familyBook(), { ...R, rebalance: keepOne }));
+const merged = once(() => deckOfBook(largeBook(), { ...R, rebalance: consolidate(4) }));
 const added = once(() => deckOfBook(largeBook(), { ...R, rebalance: topUp('Bajaj Finance Ltd.', 2) }));
 const change = (p: Printed, f: (x: Printed) => void): Printed => { const x = structuredClone(p); f(x); return x; };
 
@@ -36,7 +37,7 @@ describe('the Review Snapshot of every synthetic book', () => {
     }
   });
   test('With Rebalancing: the changes of the plan on the slide; with a plan that moves no money, the portfolio as a whole', async () => {
-    for (const make of [plan, added, once(() => rebalancingDeck({ ...R, toggles: true })), once(() => deckOfBook(trackers(), { ...R, rebalance: topUp('Kotak Nifty PSU Bank ETF', 0.2) }))]) {
+    for (const make of [plan, added, merged, once(() => rebalancingDeck({ ...R, toggles: true })), once(() => deckOfBook(trackers(), { ...R, rebalance: topUp('Kotak Nifty PSU Bank ETF', 0.2) }))]) {
       const d = await make(), p = readSnapshot(d);
       assert.deepEqual(snapshotSlideFaults(d, p), [], d.book.id);
       assert.equal(p.strip.head, 'WHAT THE PLAN CHANGES');
@@ -154,7 +155,41 @@ describe('the checks fail on a broken slide', () => {
     assert.ok(k >= 0);
     assert.ok(tagFaults(change(q, (x) => { x.rows[k]!.head = 'IN THE PLAN'; x.rows[k]!.tag = 'Lowers the share of both houses'; }), m).length > 0);
     // every row the plan does not answer: a tag that says it does is refused, whatever its kind
-    for (const [b, x] of [[d, p], [m, q]] as const) x.rows.forEach((r, j) => { if (r.head === 'NEXT STEP') for (const tag of ['Reduces this fund', 'Exits this fund in full', 'Exits both funds', 'Lowers the share of both houses', 'Brings it to 10.00% of the equity']) assert.ok(tagFaults(change(x, (y) => { y.rows[j]!.head = 'IN THE PLAN'; y.rows[j]!.tag = tag; }), b).length > 0, `${r.headline}: ${tag}`); });
+    for (const [b, x] of [[d, p], [m, q]] as const) x.rows.forEach((r, j) => { if (r.head === 'NEXT STEP') for (const tag of ['Reduces this fund', 'Exits this fund in full', 'Exits both funds', 'Both come inside the cap: 30.00% to 19.00% and 25.00% to 18.00%', 'Lowers it to 1.00% of the portfolio', 'Brings it to 10.00% of the equity']) assert.ok(tagFaults(change(x, (y) => { y.rows[j]!.head = 'IN THE PLAN'; y.rows[j]!.tag = tag; }), b).length > 0, `${r.headline}: ${tag}`); });
+  });
+  test('CR-0058: the plan\'s answer on the houses and on one company: a wrong figure, a wrong count, and "add no more" beside a plan that adds', async () => {
+    const d = await plan(), p = readSnapshot(d), at = (h: string): number => p.rows.findIndex((r) => r.headline === h), house = at('Fund houses above the cap'), one = at('One company in many places');
+    assert.match(p.rows[house]!.tag, /^Both stay above the cap: [\d.]+% to [\d.]+% and [\d.]+% to [\d.]+%$/);
+    assert.match(p.rows[one]!.tag, /^Raises it to [\d.]+% of the portfolio$/);
+    assert.doesNotMatch(p.strip.next, /add no more/);
+    const bad = (f: (x: Printed) => void): number => tagFaults(change(p, f), d).length;
+    assert.equal(bad(() => {}), 0);
+    const digit = (t: string): string => t.replace(/\d(?=%)/, (n) => String((Number(n) + 3) % 10));
+    for (const i of [house, one]) assert.ok(bad((x) => { x.rows[i]!.tag = digit(x.rows[i]!.tag); }) > 0);
+    assert.ok(bad((x) => { x.rows[house]!.tag = x.rows[house]!.tag.replace('Both stay', 'One stays'); }) > 0);
+    assert.ok(bad((x) => { x.rows[one]!.head = 'NEXT STEP'; x.rows[one]!.tag = 'Add no more to this company'; }) > 0);
+    assert.ok(bad((x) => { x.strip.next += ' Then add no more to a company.'; }) > 0);
+    assert.ok(bad((x) => { x.rows[house]!.head = 'NEXT STEP'; x.rows[house]!.tag = 'Check the house shares after the plan'; }) > 0);
+    // one house of the two comes inside, the other grows: said so, and no point the plan answers
+    const m = await merged(), q = readSnapshot(m);
+    assert.match(q.rows.find((r) => r.headline === 'Fund houses above the cap')!.tag, /^One stays above the cap: /);
+    assert.match(q.strip.next, /what it leaves open: fund houses above the cap/);
+  });
+  test('CR-0058: with a profile, a class outside its range is a point and never under what is working', async () => {
+    let advised = 0;
+    for (const make of [() => deckOfBook(smallBook(), { ...R, profile: 1 }), () => deckOfBook(largeBook(), { ...R, profile: 1 }), () => rebalancingDeck({ ...R, profile: 1 })]) {
+      const d = await make(), p = readSnapshot(d), c = ctxOf(d);
+      assert.deepEqual(snapshotSlideFaults(d, p), [], d.book.id);
+      assert.equal(p.cards.length, 4, d.book.id);
+      const row = p.rows.find((r) => /(?:above|below) its range$/.test(r.headline))!;
+      assert.ok(row, d.book.id);
+      // the Observations give the same advice: new money where it is enough, else a shift in stages
+      const own = slidesOf(d, 'C-44').map((s) => shapeText(s, 'C-44 text')).join('\n'), said = /We recommend (shifting within the portfolio in stages|closing the gap with new money first)/.exec(own)?.[1];
+      if (row.head === 'NEXT STEP' && (said !== undefined || adviserAfter(d) === null)) { advised++; assert.equal(said, row.tag === 'Shift within the portfolio in stages' ? 'shifting within the portfolio in stages' : 'closing the gap with new money first', d.book.id); }
+      assert.ok(workingFaults(change(p, (x) => { x.cards[1] = { figure: '80.00% / 20.00%', text: 'Equity and debt today. Equity is above its range.' }; }), c).length > 0);
+      assert.ok(workingFaults(change(p, (x) => { x.cards[1] = { figure: '80.00% / 20.00%', text: 'Equity and debt. Growth leads, which suits money that can stay invested for five years or more.' }; }), c).length > 0);
+    }
+    assert.ok(advised > 0);
   });
   test('a seventh row, an empty card, a row with no figure, a tag of one word, "unknown" and a dash', async () => {
     const p = readSnapshot(await large()), bad = (f: (x: Printed) => void): number => shapeFaults(change(p, f)).length;

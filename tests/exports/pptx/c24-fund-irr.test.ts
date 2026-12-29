@@ -58,7 +58,7 @@ test('the family: five contributors over the one line behind its benchmark that 
   assert.equal(s.shapes.find((o) => o.name === 'chrome title')!.text, 'CONTRIBUTORS AND LAGGARDS');
   const c = tableOf(s, C24_NAMES.table('contributors'))!;
   const l = tableOf(s, C24_NAMES.table('laggards'))!;
-  assert.deepEqual(['contributors', 'laggards'].map((id) => titleRow(s, id as 'laggards').text), ['TOP 5 CONTRIBUTORS (By Weighted Contribution)', 'TOP 1 LAGGARD (By Return Against Benchmark)']);
+  assert.deepEqual(['contributors', 'laggards'].map((id) => titleRow(s, id as 'laggards').text), ['TOP 5 CONTRIBUTORS (By Weighted Contribution Since Purchase)', 'TOP 1 LAGGARD (By Return Since Purchase Against Benchmark)']);
   assert.deepEqual([titleRow(s, 'contributors').fill, titleRow(s, 'laggards').fill], ['C6E0B4', '931621'], 'the current dashboard\'s colours');
   assert.deepEqual(c.rows[1]!.cells.map((x) => spaced(x.text)), HEAD);
   // CR-0036: the laggards are the lines behind their benchmark, furthest first, by XIRR less benchmark XIRR in the last column.
@@ -92,7 +92,7 @@ test('a client with no laggard: the list\'s sentence in its table; the footnote 
   const a = { ...real, lists: real.lists.map((l) => (l.id === 'laggards' ? { ...l, rows: [], emptyText: 'No line is behind its benchmark.' } : l)) };
   const { inv } = await deckOf((p) => renderC24(p, a, opts));
   const s = inv.slides[0]!;
-  assert.deepEqual(tableOf(s, C24_NAMES.table('laggards'))!.rows.map((r) => r.cells[0]!.text), ['LAGGARDS', 'No line is behind its benchmark.']);
+  assert.deepEqual(tableOf(s, C24_NAMES.table('laggards'))!.rows.map((r) => r.cells[0]!.text), ['LAGGARDS', 'No line compared with its benchmark since purchase (XIRR) is behind it.']);
   assert.equal(drawn(inv.slides, 'contributors').length, 3);
   assert.ok(foot(s).startsWith('Client: Sample Client A. '), foot(s));
   assertContentArea(s);

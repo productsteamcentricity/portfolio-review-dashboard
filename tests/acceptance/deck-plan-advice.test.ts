@@ -153,10 +153,12 @@ describe('advice on fund houses beside a plan that buys their funds', () => {
     assert.equal(n({ name: 'Sample New', at: 'C-27', side: 'more', house: 'Third House' }), 0);
     assert.equal(n({ name: 'Sample One', at: 'C-27', side: 'less' }), 0);
   });
-  test('the glance of C-13 says what the plan does with the houses above the cap', async () => {
-    const t = advisingOf(await planDeck()).filter((x) => x.at === 'C-13').map((x) => x.text);
+  test('the glance of C-13 says what the plan does with the houses above the cap; where the Observations of the deck say it, it is said there only (CR-0058; without them: tests/unit/commentary/plan.test.ts)', async () => {
+    const PLAN = /The adviser's plan (?:exits|reduces) (?!and adds to both)[^.]+ and adds to [^.]+\./, glance = (d: BookDeck): string[] => advisingOf(d).filter((x) => x.at === 'C-13').map((x) => x.text);
+    const both = await planDeck(), t = glance(both);
     assert.ok(t.length > 5);
-    assert.ok(t.some((x) => /^Aditya Birla Sun Life and 360 ONE are each above the 20% cap for one house\. The adviser's plan (?:exits|reduces) (?!and adds to both)[^.]+ and adds to [^.]+\./.test(x)), t.join('\n'));
+    assert.ok(t.includes('Aditya Birla Sun Life and 360 ONE are each above the 20% cap for one house.'), t.join('\n'));
+    assert.ok(lines(both, 'C-44').some((x) => PLAN.test(x)));
   });
 });
 
@@ -224,6 +226,8 @@ describe('a fund\'s standing names its basis', () => {
     assert.ok(on('HSBC Value is ahead of its benchmark.') > 0);
     assert.equal(on('HSBC Value is ahead of its benchmark over three and five years.'), 0);
     assert.ok(on('HSBC Value is ahead of its benchmark over three and five years.', 'HSBC Value has trailed its benchmark on more than one period. It is behind its benchmark by 1.00% a year over five years.') > 0);
+    // the Contributors and Laggards slide without its basis (CR-0058)
+    for (const text of ['No line is behind its benchmark.', 'TOP 5 LAGGARDS (By Return Against Benchmark)', 'TOP 5 CONTRIBUTORS (By Weighted Contribution)']) assert.equal(standingFaults([], { ...c, rows: [...c.rows, { ...c.rows[0]!, slide: 'C-24', text }] }).length, 1, text);
     const rebal = await defaultPlan();
     assert.ok(standingFaults([{ at: 'C-44', text: 'No active equity fund that could be scored is behind its benchmark on two or more periods.' }], ctxOf(rebal)).length > 0, 'the slide prints one behind on two');
   });

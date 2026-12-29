@@ -239,6 +239,12 @@ export function readAgainst(s: Scene, keys: readonly string[], side: 'ahead' | '
   return !bases.has('returns') ? `${own} category peers` : !bases.has('rank') ? bench : `${own} category peers or ${bench}`;
 }
 
+/** New money closes the gap of an asset class only up to this share of the portfolio's value; above it the class is moved in stages. */
+export const NEW_MONEY_MOST = 0.2;
+/** The new money, as a share of the value, that brings a class to the edge of its range: put into it when it is below, into the others when it is above. */
+export const newMoneyFor = (r: Pick<E2Row, 'side' | 'pct' | 'minPct' | 'maxPct'>): number =>
+  r.side === 'below' ? (r.minPct >= 100 ? Infinity : (r.minPct - r.pct) / (100 - r.minPct)) : r.maxPct <= 0 ? Infinity : r.pct / r.maxPct - 1;
+
 type Rule = (f: InsightFinding, all: readonly InsightFinding[], s: Scene) => string | null | typeof LEFT_OFF;
 
 /** How many schemes of the scope a fund house runs. */
@@ -638,7 +644,7 @@ const RULES: Readonly<Record<string, Rule>> = {
     return text(
       classOf(a!) !== 'Equity' ? `The asset mix is not consistent with ${profile}.` : a!.side === 'above' ? `Equity exposure exceeds what ${profile} ${chosen ? 'permits' : 'permit'}.` : `Equity exposure is below what ${profile} ${chosen ? 'requires' : 'require'}.`,
       `${basis ? basis + first : upper(first)}${b ? `, and ${say(b)}${split(b) ? ',' : ''} ${b.side} its range` : ''}.`,
-      unless(s, (p) => x.out.some((o) => (o.side === 'above' ? shareGrows : shareFalls)(p, ({ commodities: 'commodity', 'reits/invits': 'reits/invits' } as Record<string, string>)[classOf(o).toLowerCase()] ?? classOf(o).toLowerCase())), 'We recommend closing the gap with fresh inflows first and with changes that carry little tax, or agreeing that another profile is more suitable.'),
+      unless(s, (p) => x.out.some((o) => (o.side === 'above' ? shareGrows : shareFalls)(p, ({ commodities: 'commodity', 'reits/invits': 'reits/invits' } as Record<string, string>)[classOf(o).toLowerCase()] ?? classOf(o).toLowerCase())), `We recommend ${newMoneyFor(a!) > NEW_MONEY_MOST ? 'shifting within the portfolio in stages, starting with the changes that carry little tax' : 'closing the gap with new money first and with changes that carry little tax'}, or agreeing that another profile is more suitable.`),
     );
   },
   'CIO-F1': (f, _all, s) => {

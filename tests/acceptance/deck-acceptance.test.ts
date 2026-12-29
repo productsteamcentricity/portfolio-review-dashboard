@@ -1,7 +1,7 @@
 // covers: AC-20 E-73 E-74 U-45 U-46 U-49
-// CR-0045: the acceptance of the client deck, over eight whole decks: the small, large and family books of
-// tests/fixtures/deck-books.ts and the With Rebalancing deck, each as the page opens and with every analyst toggle ticked, on the
-// release channel. tests/acceptance/deck-client-ready.test.ts holds the checks of one slide's words (dashes, "pp", footnote
+// CR-0045: the acceptance of the client deck, over nine whole decks: the small, large and family books of
+// tests/fixtures/deck-books.ts and the With Rebalancing deck, each as the page opens and with every analyst toggle ticked, and the
+// Review Only deck of the book that keeps a plan (CR-0058), on the release channel. tests/acceptance/deck-client-ready.test.ts holds the checks of one slide's words (dashes, "pp", footnote
 // lines, internal wording, notes, objects outside the slide, the slide order); this file holds what needs the whole deck:
 // how a slide is filled, one slide for each analysis, one text box for the commentary, native objects, the logo, the cover, the
 // rebalancing slides, and that no two slides say one figure two ways and every printed total is the sum of its printed parts.
@@ -45,16 +45,16 @@ function held(prefix: string): void {
 }
 
 /** The rebalancing family of the tests has no logo of its own, so the deck is built here with the page's first one. */
-async function rebalancing(toggles: boolean): Promise<Deck> {
+async function rebalancing(toggles: boolean, mode: 'RB' | 'RO' = 'RB'): Promise<Deck> {
   const w = nodeWiring({ ...NODE_BUILD, channel: 'release' } as typeof NODE_BUILD);
   withPageBlocks();
   const store = planned(w);
   store.dispatch({ type: 'logo', logo: pageLogos()[0]! });
-  store.dispatch({ type: 'review-mode', mode: 'RB' });
+  store.dispatch({ type: 'review-mode', mode });
   if (toggles) tickEverySlide(store);
   const out = await store.exportFrameDeck({ kind: 'full' });
   assert.equal(out.kind, 'deck');
-  return { name: `rebalancing${toggles ? ', every slide' : ''}`, inv: await slideInventory(w.last.pptx!.bytes, loadPptxGenJS().JSZip as never), ofSlide: w.last.pptx!.numbering!.flatMap((n) => Array<string>(n.pages).fill(n.id)) };
+  return { name: `${mode === 'RB' ? 'rebalancing' : 'a kept plan, Review Only'}${toggles ? ', every slide' : ''}`, inv: await slideInventory(w.last.pptx!.bytes, loadPptxGenJS().JSZip as never), ofSlide: w.last.pptx!.numbering!.flatMap((n) => Array<string>(n.pages).fill(n.id)) };
 }
 const asDeck = (d: BookDeck, toggles: boolean): Deck => ({ name: `${d.book.id}${toggles ? ', every slide' : ''}`, inv: d.inv, ofSlide: d.ofSlide });
 type All = { decks: Deck[]; named: Deck };
@@ -66,6 +66,7 @@ const ALL = (() => {
       for (const book of DECK_BOOKS) decks.push(asDeck(await deckOfBook(book(), { channel: 'release', toggles }), toggles));
       decks.push(await rebalancing(toggles));
     }
+    decks.push(await rebalancing(false, 'RO'));
     return { decks, named: asDeck(await deckOfBook(smallBook(), { channel: 'release', name: 'Sample Family' }), false) };
   })());
 })();
@@ -442,7 +443,7 @@ describe('the checks themselves: a deck doctored for each', () => {
   const totals = (d: Deck): string => totalFindings(d).wrong.join('\n');
 
   test('Cost Efficiency: a wrong total and one wrong fee are found', async () => {
-    for (const d of (await ALL()).decks.slice(4)) {
+    for (const d of (await ALL()).decks.slice(4, 8)) {
       const rows = cellsOf(d, 'C-47', /cost\.lines table/);
       const col = rows[0]!.cells.findIndex((c) => /^Fee/.test(c.text));
       assert.equal(totals(d), '', d.name);
@@ -481,7 +482,8 @@ describe('the checks themselves: a deck doctored for each', () => {
       [cellBy(family, 'C-21', /C-21 table/, (r) => r[0] === 'Equity', 6), 'share of Equity of sample member two'],
       [textBy(large, 'C-07', 'C-07 card 1', /(on \u20B9)[\d.]+/), 'invested'],
       [textBy(large, 'C-07', 'C-07 card 1', /(now worth \u20B9)[\d.]+/), 'portfolio value'],
-      [textBy(large, 'C-07', 'C-07 card 2', /()^[\d.]+/), 'share of Equity'],
+      // as it opens: with a profile chosen its equity is outside the range, and no card praises the mix (CR-0058)
+      [textBy(opening, 'C-07', 'C-07 card 2', /()^[\d.]+/), 'share of Equity'],
       [textBy(large, 'C-07', pagesOf(large, 'C-07')[0]!.s.shapes.find((x) => /cap share of the equity/.test(x.text))?.name ?? '', /( \/ )[\d.]+/), 'market cap Mid Cap'],
       [textBy(plan, 'C-07', pagesOf(plan, 'C-07')[0]!.s.shapes.find((x) => /^Largest fund house\n/.test(x.text))!.name, /(\n)[\d.]+/), 'largest fund house'],
       [textBy(opening, 'C-44', 'C-44 text', /(held in debt|against \u20B9)[\d.]+/), 'value of Debt'],

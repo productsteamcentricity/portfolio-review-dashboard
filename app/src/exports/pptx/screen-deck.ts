@@ -97,7 +97,7 @@ import { costSlideOf, type CostSlideVM } from '../../commentary/cost-efficiency.
 import { c47Renderer } from './components/C-47-cost-efficiency.ts';
 import { c44Renderer } from './components/C-44-portfolio-observations.ts';
 import { c45MatrixLine, c45Renderer, c45TwoDecimals } from './components/C-45-funds-same-job.ts';
-import { cioPage1VM, cioPage2VM, type CioRun } from '../../views/cio-pages-vm.ts';
+import { cioPage1VM, cioPage2VM, companiesAfter, type CioRun } from '../../views/cio-pages-vm.ts';
 import { lintText } from './text-lint.ts';
 import { C54_POST_ID, C54_PRE_ID, c54Renderer, type C54Input } from './components/C-54-weighted-analytics.ts'; // CR-0052
 import { c55Renderer } from './components/C-55-rebalance-why.ts';
@@ -233,7 +233,7 @@ export function snapshotOf(inp: ScreenDeckInput, scope: DeckPlan['scope'], ids: 
     scope: scope.kind, unit: slideUnit([...(cmv?.kind === 'value' ? [cmv.v] : []), ...(own ? [own.a.outcome.totals.portfolioAfter / 1e9] : [])]), overview, client, now,
     returns: contributorsVMOf(inp.returns, inp.review, inp.performance).scopes.find((s) => s.key === scope.key) ?? null,
     run, lead: run ? openingOf(run, inp.cio!.state, plans) : null, regularGap: run ? regularGaps(inp.performance, run.facts) : () => null, plans,
-    adviser: own && adviser && after ? { plan: adviser, after, totals: own.a.outcome.totals, kept: kept() } : null,
+    adviser: own && adviser && after ? { plan: adviser, after, totals: own.a.outcome.totals, kept: kept(), company: run && inp.cio?.refs ? companiesAfter(run.facts, inp.cio.refs, own.a) : () => null, equity: equityLooked(inp, own.a) } : null,
     measures: weightedMeasures(inp, scope.kind === 'family' ? null : inScope, own ? own.a : null),
   });
   const valued = scope.kind === 'family' ? cmv : run?.facts.totalValueCr;

@@ -69,7 +69,7 @@ import type { ReviewReturns } from '../engine/returns/review-returns.ts'; // W-1
 import { glanceVM, swotVM, type GlanceVM, type SwotVM } from './swot-vm.ts'; // W-185
 import { c14SwotIncluded } from '../exports/pptx/components/C-14-swot.ts'; // W-185
 import type { IpsOverrides } from '../engine/ips-profiles.ts'; // CR-0025
-import { cioPage1VM, cioPage2VM, type CioRun, type CioState } from './cio-pages-vm.ts'; // CR-0020
+import { cioPage1VM, cioPage2VM, type CioRefs, type CioRun, type CioState } from './cio-pages-vm.ts'; // CR-0020
 import { noShareReason } from './no-share.ts'; // CR-0052
 
 /** The one marker of every deck the screen builds (architecture §15 "Build channel marker"): views/overview.ts's. */
@@ -195,7 +195,7 @@ export type DeckInputs = {
    * cioRunOfState; null while not computed yet). Left out (callers before W-202): no CIO slide, and the earlier cards and the
    * SWOT as before. */
   cio?: { state: CioState; run: CioRun | null; /** W-211: the four supporting pages (undefined: not made yet) */ stage2?: CioStage2 | { why: string } | null;
-    /** W-232: the four stage-3 pages (undefined: not made yet) */ stage3?: CioStage3 | { why: string } | null };
+    /** W-232: the four stage-3 pages (undefined: not made yet) */ stage3?: CioStage3 | { why: string } | null; /** CR-0058: the reference blocks of the run, for the companies held after the adviser's plan. */ refs?: CioRefs };
 };
 
 /** W-132: the plan as a file made in the With Rebalancing mode holds it: the plan and planFingerprint(plan) (ui/store.ts).
