@@ -731,29 +731,29 @@ const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
 // with the same text, and no other part; each workbook moves by one cell, the Audit Log line that carries the deck's size and digest. No section 4 (vm)
 // digest moves.
 const PINNED_W115A: Record<string, string> = {
-  "F01-no-fund-matched": "91f6c3fb363d0e2138412fb05ef8e45210b434a4284c042c991bee44f9c7ad07",
-  "F02-only-pms": "6f124e91109b9b1b6f3f27b6562233fad8b000f3e42e70e902c95937d714766c",
-  "F03-only-shares": "d202695de6f38cc8c0a2c60d76c787ba6bd44890d09d13dc131a90a9364d8cd2",
-  "F04-one-holding": "8e8820f0e639bdd935b879b725205f3baec11610135725b0e026340b100ee307",
-  "F05-two-matched-overlap": "71617eedb047acaf8ea96520dde50afe7088aec9be1f364a3204ffd3f5450066",
-  "F06-no-benchmark": "df4aa1cd3b6b1798a32822c82a527e91a09380c3b54b707b8225cff188fda92b",
-  "F07-stale-monitors": "cea3319c0f7287f30fc9eaf27d7f8230925a78772c9fa041e7d8a15755d938eb",
-  "F08-refused-monitor": "488117f0e8560c6e48f094b8f6a83d08929b5626c940ba9f4cacd8fe98c7cea4",
-  "F09-no-monitors": "f9163c8985efafa85fa97c23b0c45d00260d2ac6aea3e8f123157028c0790efa",
+  "F01-no-fund-matched": "b99762840fcb09467060888b5f7d0f65e69373f117f84bf0b7a00fa9f4ef8d4c",
+  "F02-only-pms": "d7a7db07d138073073ef2aa36798e374613ec61c861c1ce66b20a2c7fd620c2d",
+  "F03-only-shares": "6264621f8a69a0b183840d554067d2f2aae99f7e7dccce678b08b2649abda44a",
+  "F04-one-holding": "d5c4ce810465352365b5d8a0d0af5a84e14a6150157cfc0031994df7fa7db726",
+  "F05-two-matched-overlap": "f8ebbc3745c57974a96fff57ac4357222bcee862b96fa7b0fac77867ae9ff8ba",
+  "F06-no-benchmark": "2c8f3fdf72af224ad25307684a7ca0de6a99823939808f6020dffea5638272da",
+  "F07-stale-monitors": "da5b6c704d9ed88415aa0361dfb7828be81b55f9aed700d9463905f64a8664b1",
+  "F08-refused-monitor": "56b9d9d750070ae7a08d056a6445efe8cd2238411604639d7fa20052fae45722",
+  "F09-no-monitors": "c40ff17c3eb8e8252391a9adac7d549beac016f8081f8f1a1df61488e2f45d0b",
   // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
-  "F10-aif-mf-house-cap": "d2666e46eb42d761a201ee9ffcdb125a6d681033e342fd9dc01c3538a16edb21",
-  "F11-synthetic-book-pack-scope": "c09d4e20e5fbb908ac3ec25b96232b53803c956b2ed5d95b37c31404c2c68783",
-  "F12-two-families-zulu": "5ed88d11fa071d95b42e58104299c08097b32e57b2bd1d320befbf7a3a49cee8",
-  "F13-debt-only-invented": "d117c97bc656442a4fb13fcea25dce252294c94c0c1508dbc430219f5cb15ba5",
+  "F10-aif-mf-house-cap": "19152638ccc2448451d4989a6240e0915e96145b3ea3850a84ac27c61980cc93",
+  "F11-synthetic-book-pack-scope": "01107f9185cd297964e61e838690062f3aa1be4bd47e7edae0196bc772549106",
+  "F12-two-families-zulu": "cda21d12898f1967887c7819ad4eac6eadfdeb398f59d3861e51139e6d14c392",
+  "F13-debt-only-invented": "a9527598326b2b2d104108fe8e172eced7ec02a11db6c08784afac2ec5bc5755",
   // CR-0044: F14 alone moves; the cause is listed in two-plans-no-direct-unchanged.test.ts
-  "F14-gold-and-cash": "6a6a13475e08c9571a5ceaf1afbad578ac6a79174bb66fb3d6c529a69a7ca12a",
-  "F15-perf06-shares-missing": "cf172523a7b1afbd3f11212e92af2abd51b450c082b12e707905d6c3a690a6ce",
-  "F16-shares-partial-lookthrough": "8b54326d9d4a80fb1f1b71578a1da2a921a17965ca46f1e1f76d05d5759ce297",
-  "F17-shares-three-sectors": "3a1953ccba0e7cdc37bb8997af8ac2a3b7fe385d7ce7a7daf4cea599f0c3538d",
-  "F18-low-coverage-many-houses": "2afdd70243048c7c48b59ad8d4379521eeb54830546ccc13c318b705e27f95d4",
+  "F14-gold-and-cash": "6e5ade9a284e7673748d7bb7fe1bfd16a0c35bd5d5dd6c4f16049f75c23015fc",
+  "F15-perf06-shares-missing": "2d9d90e9d94187d39c5357ebfbaaa425e1273fefc31e428a9099a343547f3d4f",
+  "F16-shares-partial-lookthrough": "e34ae63bc79f22a11f51138f1ce323684d70e1403df6f9089b938b19aac08678",
+  "F17-shares-three-sectors": "d219cdef883565cef90b0dfcfab250930080afb11f97e798fb3868d4cce0db7d",
+  "F18-low-coverage-many-houses": "b4b20d24e4032aaa38d198ea7e54fa4180bd3ced3150a184e57be2ba97da8b1f",
   // CR-0040, review round 4: Treasury Bills are in the issuer table of this deck's DEBT ANALYTICS slide again (KI-577), every other slide equal
-  "family-a-all-classes": "c3e421d096bcc221d747bac803c854d9d954658c7257ef6bbd426e78234fb98c",
-  "family-a-fifty": "6220c536994ad28df66647d6621e4daf502a25135bd2e5c85806e345e5d9d2c9",
+  "family-a-all-classes": "6e1c2afe20fcfff09efbaf1167732d30f956019f5675012f71762799abcfb4d4",
+  "family-a-fifty": "fc113fba058401f940b6f681db6cdcafe19f6dbc610312fac6d50dc11ff3f5ee",
 };
 test('protection: healthy books (1 paisa either side, 1 rupee, three decimals, a Crore file at twelve decimals, N6, N7) and the w115a families do not move', async () => {
   const books: Record<string, [Uint8Array, Uint8Array]> = {

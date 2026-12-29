@@ -194,7 +194,7 @@ Re-taken in Asia/Kolkata and UTC, the same moves in both. Decks and workbooks mo
 
 | File | Values moved |
 | --- | --- |
-| `w153-total-zero-by-rounding` | 165 |
+| `w153-total-zero-by-rounding` | 185 (165, and the 20 decks of its second table) |
 | `two-plans-no-direct-unchanged`, `w232-stage3-unchanged`, `w240-eight-pages-unticked` | 5 in each |
 | `w144b-negative-total-rest` | 4 |
 | `cio-batch4-step2-pins.json` | 33 (22 decks, 11 workbooks), and the 5 workbooks that differ in UTC |
