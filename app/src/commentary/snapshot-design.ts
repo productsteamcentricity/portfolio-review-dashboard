@@ -28,7 +28,7 @@ import type { H2CFigures } from '../insights/tests/cio-h2c.ts';
 import { highestPair } from '../views/insights.ts';
 import { INDEX_OUTCOME, printedGap } from './combined.ts';
 import { kindOf, type Lead } from './kinds.ts';
-import { hedgePairOf } from './net-equity.ts';
+import { hedgeOf, leftOutNotes } from './net-equity.ts';
 import { NO_EXTRAS, readAgainst, type Scene } from './observations.ts';
 import type { CompanyAfter, PlanOnDeck } from './plan.ts';
 import { ROWS, tagOf, type Draft, type PlanNow, type RowScene, type SnapshotRow } from './snapshot-rows.ts';
@@ -79,6 +79,8 @@ export type SnapshotDesign = {
   strip: { plan: boolean; measures: SnapshotMeasure[]; next: string };
   /** The least share of the portfolio's value that a printed weighted figure covers, percent; null: none is printed. */
   covered: number | null;
+  /** D435: the hybrid funds a share of a row leaves out, for the footnote. */
+  uncounted: string[];
   /** The weighted figures left out, and why: a sentence for the footnote; null: none is. */
   leftOut: string | null;
   /** Whether a printed figure is a share of the equity looked through. */
@@ -189,7 +191,7 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
 
   // ---- what needs attention
   const bare = { deck: { plans: src.plans, told: new Set<string>() }, adviser: planNow(adviser, src.now) };
-  const scene = (said: Said): RowScene => ({ ...bare, facts: run!.facts, extras: NO_EXTRAS, concerns: [], hedge: hedgePairOf([...findings, ...ranked]), said, regularGap: src.regularGap, reduced: new Set(), onPage: new Set(findings.map((f) => f.testId as string)), equityFull: false, oneName: false });
+  const scene = (said: Said): RowScene => ({ ...bare, facts: run!.facts, extras: NO_EXTRAS, concerns: [], hedge: hedgeOf(run!.facts), said, regularGap: src.regularGap, reduced: new Set(), onPage: new Set(findings.map((f) => f.testId as string)), equityFull: false, oneName: false });
   const row = (said: Said, d: Draft | null): SnapshotRow | null => {
     if (!d) return null;
     const tag = tagOf(d, bare);
@@ -363,8 +365,10 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
   }
   const keptReturn = cards.some((c) => c.id === 'kept') ? kept?.return3y ?? null : null;
   const weighed = [...shown.flatMap((m) => weights.get(m.id) ?? []), ...(keptReturn ? [{ ...keptReturn, covered: keptReturn.covered * (kept!.pct / 100) }] : [])];
+  // a row that counts the hybrid funds names the ones it leaves out (D435)
+  const uncounted = run ? leftOutNotes(run.facts, { net: rows.some((r) => r.kind === 'CIO-E1'), ranges: rows.some((r) => r.kind === 'CIO-E2' && /hybrids counted|before hedges/.test(r.caption)) }) : [];
   return {
-    view: { verdict, reason }, cards, rows, strip: { plan: adviser !== null, measures: shown, next },
+    uncounted, view: { verdict, reason }, cards, rows, strip: { plan: adviser !== null, measures: shown, next },
     covered: weighed.length === 0 ? null : Math.min(...weighed.map((w) => w.covered)) * 100,
     leftOut: leftOutOf([...thin, ...(cards.some((c) => c.id === 'kept') && adviser?.kept?.return3y && !kept?.return3y ? [`${LABELS.roll3y} of the funds the plan takes nothing from`] : [])], uneven),
     ofEquity: cards.some((c) => c.id === 'caps') || rows.some((r) => r.kind === 'CIO-B3' || r.kind === 'CIO-B1') || shown.some((m) => m.id === 'large'),

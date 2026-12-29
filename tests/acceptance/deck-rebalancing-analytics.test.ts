@@ -14,7 +14,7 @@ import { layoutFindings, pagesOf, totalFindings, type Deck } from './deck-accept
 import { deckInputsOf } from '../../app/src/ui/store.ts';
 import { averagePair, rebalancingAnalytics } from '../../app/src/views/rebalancing-analytics-vm.ts';
 import { equityNet } from '../../app/src/views/cio-pages-vm.ts';
-import { hybridBook, unsplitBook } from '../helpers/argument-books.ts';
+import { hybridBook, savingsBook, smallHedgeBook, unsplitBook } from '../helpers/argument-books.ts';
 import { weightedBeforeAfter } from '../../app/src/views/weighted-analytics.ts';
 import { c54CategoryLines, c54FundLines, c54Tiles } from '../../app/src/exports/pptx/components/C-54-weighted-analytics.ts';
 import { c55Lines } from '../../app/src/exports/pptx/components/C-55-rebalance-why.ts';
@@ -227,9 +227,9 @@ describe('the sentences', () => {
     };
     const faults = (x: D, risk: string): string[] => {
       // a hybrid fund with no portfolio on file: the share is not known, and nothing is concluded from it
-      const { inp } = vmOf(x), known = !inp.review.holdings.some((h) => h.assetClass === 'Hybrid' && !inp.lookthrough!.holdings.some((r) => r.holdingId === h.id && (r.equity || r.debt)));
+      const { inp, after } = vmOf(x), known = !([[inp.review.holdings, inp.lookthrough!.holdings], [after!.outcome.after, after!.postHoldings!]] as const).some(([hs, lt]) => hs.some((h) => h.cmv.kind === 'value' && h.cmv.v > 0 && (h.assetClass === 'Hybrid' || /equity savings|arbitrage|hybrid|balanced advantage|multi[- ]asset|dynamic asset/i.test(h.categoryLabel ?? '')) && !lt.some((r) => r.holdingId === h.id && (r.equity || r.debt))));
       const [a, b] = own(x), claim = /so more of the value moves with the equity market/.test(risk);
-      return [...(claim !== (known && Number(b.toFixed(2)) > Number(a.toFixed(2))) ? [`${x.name}: ${f2(a)} to ${f2(b)}: ${risk}`] : []), ...(claim && !(risk.includes(f2(a)) && risk.includes(f2(b))) ? [`${x.name}: not ${f2(a)} and ${f2(b)}: ${risk}`] : [])];
+      return [...(claim !== (known && Number(b.toFixed(2)) > Number(a.toFixed(2))) ? [`${x.name}: ${f2(a)} to ${f2(b)}: ${risk}`] : []), ...(claim && !(risk.includes(f2(a)) && risk.includes(f2(b))) ? [`${x.name}: not ${f2(a)} and ${f2(b)}: ${risk}`] : []), ...(!known && /hybrid funds counted/.test(risk) ? [`${x.name}: a share that is not known: ${risk}`] : [])];
     };
     const riskOf = (x: D): string => analyticsTexts(x.d).filter((l) => l.at === 'C-54:post').map((l) => l.text).at(-1)!;
     const plan = (await ALL()).find((y) => y.name === 'rebalancing')!;
@@ -254,6 +254,27 @@ describe('the sentences', () => {
     assert.ok(before > net + 1 && text('C-07').includes(f2(net)) && text('C-07').includes('equity, net of hedges'), text('C-07'));
     assert.ok(new RegExp(`Counting what the hybrid funds hold, before hedges, .* equity is ${f2(before).replace('.', '\\.')}`).test(text('C-44')), text('C-44'));
     assert.doesNotMatch(riskOf(mixed), /moves with the equity market/);
+    // D435: the fund with no split is named at the foot of both slides that count the others
+    for (const id of ['C-07', 'C-44']) assert.match(text(id), /Shares that count the hybrid funds leave out a hybrid fund \(5\.88% of the portfolio\) with no split into equity and debt on file\./, id);
+    // a fund labelled Equity that is hybrid by its category, with no split: no share and no conclusion, sold or kept
+    const LARGE = 'Axis Large Cap Fund-Reg(G)';
+    for (const [name, from, profile] of [['it is sold', 'Sample Equity Savings Fund', undefined], ['it is kept', 'HSBC Corporate Bond Fund-Reg(G)', 1]] as const) {
+      const x: D = { name, d: await deckOfBook(savingsBook(), { channel: 'release', ...(profile ? { profile } : {}), rebalance: exchange(from, LARGE) }), plan: true };
+      assert.deepEqual(faults(x, riskOf(x)), []);
+      assert.doesNotMatch(riskOf(x), /hybrid funds counted|moves with the equity market/);
+      if (profile) for (const id of ['C-07', 'C-44']) assert.ok(x.d.inv.slides.some((s, i) => x.d.ofSlide[i] === id && s.shapes.some((q) => q.text.includes('The equity against its range counts in full a hybrid fund (16.67% of the portfolio) with no split'))), id);
+      assert.ok(faults(x, 'The plan raises the share of equity. With the shares inside hybrid funds counted, net of hedges, equity goes from 73.66% to 90.32% of the portfolio, so more of the value moves with the equity market.').length > 0);
+      assert.ok(faults(x, 'With the shares inside hybrid funds counted, net of hedges, equity goes from 73.66% to 81.99% of the portfolio.').length > 0);
+    }
+    // the test behind the figure lists no finding, and the profile's share still says that it is before hedges
+    const little: D = { name: 'a small hybrid fund that hedges', d: await deckOfBook(smallHedgeBook(), { channel: 'release', profile: 1, rebalance: exchange('HSBC Corporate Bond Fund-Reg(G)', LARGE) }), plan: true };
+    const said = (id: string): string => little.d.inv.slides.filter((_s, i) => little.d.ofSlide[i] === id).flatMap((s) => s.shapes.map((q) => q.text)).join('\n'), [l0, l1] = own(little), [lg] = own(little, false);
+    assert.deepEqual(faults(little, riskOf(little)), []);
+    assert.ok(f2(lg) !== f2(l0) && said('C-07').includes(f2(lg)) && said('C-07').includes('in equity, before hedges'), said('C-07'));
+    assert.match(said('C-44'), /Counting what the hybrid funds hold, before hedges, /);
+    assert.ok(riskOf(little).includes(`net of hedges, equity goes from ${f2(l0)} to ${f2(l1)}`), riskOf(little));
+    const { inp: li, after: la } = vmOf(little), net6 = equityNet(li.cio?.run, li.cio?.refs, la)!;
+    assert.ok(Math.abs(net6.now.pct - l0) < 5e-7 && Math.abs(net6.then.pct - l1) < 5e-7, JSON.stringify([net6, l0, l1]));
     // money taken out as cash: a larger share of what stays invested, and no more of the value
     const out: D = { name: 'cash taken out', d: await deckOfBook(largeBook(), { channel: 'release', rebalance: exitWhole(largeBook().book.find((r) => r.asset === 'Debt' && r.product === 'Mutual Funds')!.name) }), plan: true };
     assert.match(riskOf(out), /^The plan raises the share of equity\. .*equity goes from \d\d\.\d\d% to \d\d\.\d\d% of what stays invested\./i);

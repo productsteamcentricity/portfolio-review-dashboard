@@ -237,7 +237,7 @@ const CHECK: Readonly<Record<string, Check>> = {
   'gap to benchmark': (f, n, c) => is(f, 'gap', returnsOf(c, n[0]!)),
   'funds ahead': (f, _n, c) => either(f, ...read(c, 'earns-its-place')), 'funds behind': (f, _n, c) => either(f, ...read(c, 'review')),
   'share of the gain': (f, n, c) => { const own = holdingsOf(c, n[0]!), rest = c.facts.holdings.filter((h) => !own.includes(h)), g = sum(own) - invested(c, own); return money(f) ? is(f, 'cr', [g]) : is(f, 'pct', [(g / (all(c) - invested(c))) * 100, ((sum(rest) - invested(c, rest)) / invested(c, rest)) * 100]); },
-  'class counting hybrids': (f, _n, c) => (money(f) ? is(f, 'cr', [sum(c.facts.holdings.filter((h) => v<string>(h.product) === 'MF' && h.assetClass === 'Hybrid'))]) : is(f, 'pct', [...ips(c).map((r) => r.actual), throughHybrids(c), (sum(c.facts.holdings.filter((h) => h.assetClass === 'Equity')) / all(c)) * 100])),
+  'class counting hybrids': (f, _n, c) => (money(f) ? is(f, 'cr', [sum(c.facts.holdings.filter((h) => v<string>(h.product) === 'MF' && h.assetClass === 'Hybrid' && c.facts.detail?.holdings[h.id]?.exposure.sleeves.kind === 'value'))]) : is(f, 'pct', [...ips(c).map((r) => r.actual), throughHybrids(c), (sum(c.facts.holdings.filter((h) => h.assetClass === 'Equity')) / all(c)) * 100])),
   'distance to the range': (f, _n, c) => finding(c, 'CIO-E2').some((x) => { const a = fig<{ out: Array<{ pct: number; minPct: number; maxPct: number; side: string }> }>(x).out![0]!; return is(f, 'cr', [((a.side === 'above' ? a.pct - a.maxPct : a.minPct - a.pct) / 100) * all(c)]); }),
   issuer: (f, n, c) => companies(c, n[0]!).some((x) => (money(f) ? is(f, 'cr', [x.totalCr]) : is(f, 'pct', [x.pctOfDebt]))) || (!money(f) && is(f, 'pct', beside(c, 'C-16:current', n[0] ?? ''))),
   'high grade': (f, _n, c) => is(f, 'pct', [v<{ highGradePctOfCredit: number }>(c.facts.detail?.debt)?.highGradePctOfCredit]),
@@ -268,7 +268,8 @@ function counted(kind: string, f: InsightFinding | undefined, c: Ctx, named: num
   const reads = (r: string): number => readingsOf(c.facts, all(c)).filter((x) => x.reading === r && (r !== 'review' || c.facts.funds.find((q) => q.key === x.fund)?.passive !== true)).length;
   switch (kind) {
     case 'CIO-A1': return [new Set(equityFunds(c).map((h) => h.fundKey)).size, fig<{ distinctCompanies: number }>(f).distinctCompanies ?? NaN];
-    case 'CIO-A2': case 'CIO-A4': case 'CIO-E1': return [n];
+    case 'CIO-A2': case 'CIO-A4': return [n];
+    case 'CIO-E1': return [n - (fig<{ noSplit: string[] }>(f).noSplit?.length ?? 0)]; // those whose split is on file (D435)
     case 'CIO-D1': return [f ? trailing(f).length : NaN];
     case 'CIO-A3': return [n, fig<{ sharedCompanies: number }>(f).sharedCompanies ?? NaN];
     case 'CIO-A5': return [new Set(own.map((h) => v<string>(h.plan))).size];

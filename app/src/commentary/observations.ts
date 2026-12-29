@@ -41,7 +41,7 @@ import { displayRounded } from '../views/format.ts';
 import { PART2_DEFAULTS } from '../insights/defaults.ts';
 import { readingOf } from '../insights/readings.ts';
 import { PERF_06_LAG_HUNDREDTHS } from '../observations/rules/perf-06.ts';
-import { beforeHedges, hedges, type HedgePair } from './net-equity.ts';
+import { beforeHedges, hedges, splitHybrids, type Hedge } from './net-equity.ts';
 import { companyName, joinList, type Said } from './say.ts';
 import { advise, classGrows, classIsCut, closingAt, companyTarget, FEW_STAY, houseTarget, KEPT, LEFT_ALONE, lineTarget, LOWERED, mixMoves, NOT_ADDED_TO, oneOfEach, shareFalls, shareGrows, shareTargets, SOME_LEAVE, type Agrees, type Naming, type PlanOnDeck, type Target } from './plan.ts';
 
@@ -77,8 +77,8 @@ export type Scene = {
   equityFull: boolean;
   /** The page has a finding on one company or one issuer (`concentrated`). */
   oneName: boolean;
-  /** Equity before and after hedges, by the finding of CIO-E1; absent or null: the run has none. */
-  hedge?: HedgePair | null;
+  /** The equity net of hedges, by CIO-E1; absent or null: not known. */
+  hedge?: Hedge | null;
   /** CR-0051: what the combined insights read beside the facts (combined.ts). */
   extras: Extras;
   /** The findings of the page that need attention, a combined insight's own among them. */
@@ -633,9 +633,9 @@ const RULES: Readonly<Record<string, Rule>> = {
     const x = figures<E1Figures>(f);
     // with a profile, the figure the deck's own table prints (C-12): one share of equity in a deck, never two by two methods
     // but where the funds hedge a part of their shares, that table's figure is before hedges and risk rests on the one after them (D425)
-    const net = hedges(x), own = net ? x.effectivePct : val<{ rows: Array<{ key: string; actual: number | null }> }>(facts.detail?.ips)?.rows.find((r) => r.key === 'effEq')?.actual ?? x.effectivePct;
+    const net = hedges(x), inside = splitHybrids(x), own = net || x.noSplitCr > 0 ? x.effectivePct : val<{ rows: Array<{ key: string; actual: number | null }> }>(facts.detail?.ips)?.rows.find((r) => r.key === 'effEq')?.actual ?? x.effectivePct;
     const eff = said.pct(own, net ? 'equity net of hedges' : 'class counting hybrids');
-    return `Effective equity exposure is higher than the asset table indicates. By asset class, equity is ${said.pct(x.labelledPct, 'class counting hybrids')}. Including the shares held by ${said.count(x.hybrids, 'count')} hybrid ${plural(x.hybrids, 'fund', 'funds')} (${said.money(x.hybridCr, 'class counting hybrids')})${net ? ', net of hedges' : ''}, equity is ${eff}. We recommend assessing risk, and the next purchase, on the look-through figure of ${eff}.`;
+    return `Effective equity exposure is higher than the asset table indicates. By asset class, equity is ${said.pct(x.labelledPct, 'class counting hybrids')}. Including the shares held by ${said.count(inside.n, 'count')} hybrid ${plural(inside.n, 'fund', 'funds')} (${said.money(inside.cr, 'class counting hybrids')})${net ? ', net of hedges' : ''}, equity is ${eff}. We recommend assessing risk, and the next purchase, on the look-through figure of ${eff}.`;
   },
   'CIO-E2': (f, _all, s) => {
     s.said.rests('class counting hybrids');
@@ -649,7 +649,7 @@ const RULES: Readonly<Record<string, Rule>> = {
     // the Snapshot prints a share that is the asset table's own; only one that counts the hybrid funds' parts is said here
     const say = (r: E2Row): string => (!split(r) ? `${className(classOf(r))} ${be(r)}` : r.pct < 0.005 ? `${className(classOf(r))} ${be(r)} nil` : `${className(classOf(r))} ${be(r)} ${said.pct(r.pct, 'class counting hybrids')}`);
     // beside the net share of CIO-E1, the profile's own says that it is before hedges (D425)
-    const gross = (r: E2Row): boolean => classOf(r) === 'Equity' && beforeHedges(x.e1 ?? s.hedge, r.pct);
+    const gross = (r: E2Row): boolean => classOf(r) === 'Equity' && beforeHedges(s.hedge, r.pct);
     const be = (r: E2Row): string => (/s$/.test(classOf(r)) ? 'are' : 'is');
     const range = (r: E2Row): string => `${said.limit(r.minPct, 'limit')} to ${said.limit(r.maxPct, 'limit')}`;
     if (x.out.length === 0) {

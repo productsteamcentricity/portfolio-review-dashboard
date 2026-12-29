@@ -62,3 +62,16 @@ export function unsplitBook(): DeckBook {
   const b = hybridBook(), more = familyBook().book.filter((r) => r.name === 'Sample Balanced Advantage Fund');
   return { ...b, id: 'unsplit' as never, title: 'hybrid funds, one of them with no split on file', holdings: b.book.length + more.length, book: [...b.book, ...more] };
 }
+const at = (r: BookRow, lakh: number): BookRow => ({ ...r, mv: lakh * LAKH, invested: lakh * LAKH * 0.8 });
+/** CR-0058 (D435): mostly equity funds, and one small hybrid fund that hedges: too little for CIO-E1 to list its finding. */
+export function smallHedgeBook(): DeckBook {
+  const h = hybridBook().book, eq = h.filter((r) => r.asset === 'Equity'), bond = familyBook().book.find((r) => r.name.startsWith('HSBC Corporate Bond'))!;
+  const book = [at(eq[0]!, 150), at(eq[1]!, 100), at(eq[2]!, 90), at(h.find((r) => r.name.startsWith('Axis Balanced Advantage'))!, 20), at(bond, 40)];
+  return { id: 'small-hedge' as never, title: 'equity funds and a small hybrid fund that hedges', holdings: book.length, members: 2, distributors: 1, book };
+}
+/** The same, with a fund labelled Equity that is hybrid by its category and has no split on file. */
+export function savingsBook(): DeckBook {
+  const b = smallHedgeBook(), row = familyBook().book.find((r) => r.name === 'Sample Balanced Advantage Fund')!;
+  const book = [...b.book, { ...at(row, 80), name: 'Sample Equity Savings Fund', cat: 'Equity Savings Fund', asset: 'Equity' }];
+  return { ...b, id: 'savings' as never, title: 'a fund labelled Equity that is hybrid by its category', holdings: book.length, book };
+}

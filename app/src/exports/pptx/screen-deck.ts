@@ -89,6 +89,7 @@ import { observationBullets } from '../../commentary/slide.ts'; // CR-0041
 import { deckRun, openingOf, regularGaps, saidOf } from '../../commentary/page1.ts';
 import { fundsHeld } from '../../commentary/plan-outcome.ts';
 import { ADVISER_PLAN, adviserPlan, analystPlan, cardsBesidePlans, everyPlan, glanceOnHouses, LEFT_ALONE, NOT_ADDED_TO, ONE_STAYS, partsOf, shiftOf, type PlanOnDeck, type Shift, type Target, type CompanyAfter } from '../../commentary/plan.ts'; // CR-0047
+import { leftOutNotes } from '../../commentary/net-equity.ts';
 import { PART_KNOWN, snapshotDesign, type Side, type SnapshotDesign } from '../../commentary/snapshot-design.ts'; // CR-0050
 import { returnOf, weightedMeasures } from '../../views/snapshot-measures.ts';
 import { fundName } from '../../insights/language/format.ts';
@@ -481,7 +482,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       // CR-0057: a total of the deck's scope that is zero (engine/aggregate/sum.ts, W-153) or below has no weighted figure
       const none = total === null || total > 0 ? null : total === 0 ? ZERO_TOTAL_NOTE : plan.scope.kind === 'client' ? CLIENT_NEGATIVE_TOTAL_NOTE : NEGATIVE_TOTAL_NOTE;
       return renderSnapshot(pptx, design, { logo: ctx.logo, previewMarker: ctx.previewMarker, measure: cambria, read, footnote: [
-        footLabel ? `${footLabel}.` : null, asOnText ? `Portfolio as on ${asOnText}.` : null,
+        footLabel ? `${footLabel}.` : null, asOnText ? `Portfolio as on ${asOnText}.` : null, ...design.uncounted,
         design.covered === null ? null : `Weighted figures: averages of the equity mutual funds by value${riskDay ? `, risk data as on ${riskDay}` : ''}, covering at least ${deckPct(design.covered)} of the portfolio.`,
         none && `Weighted figures are not shown: ${none.charAt(0).toLowerCase()}${none.slice(1)}`,
         none ? null : design.leftOut, // one reason, not two
@@ -499,7 +500,9 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       const x44 = deckLookthroughOf(inp, plan.scope.key);
       const eq44 = x44 ? equityVM(x44, screenLookthroughOptions(inp)) : null;
       const part = eq44 !== null && eq44.topTen.figure.display.marker !== null && page.bullets.some((b) => /\bequity\b/.test(b.text)) ? PART_KNOWN : null;
-      return c44Renderer(page, asOnText, cambria, cioUpload(), footLabel, part)(pptx, slide, ctx); // W-205 round 3: W-74c's line
+      const says = (re: RegExp): boolean => page.bullets.some((b) => re.test(b.text));
+      const uncounted = 'why' in r ? [] : leftOutNotes(r.facts, { net: says(/Including the shares held by/), ranges: says(/Counting what the hybrid funds hold|look-through shows debt|% (?:before hedges, )?against a range of/) });
+      return c44Renderer(page, asOnText, cambria, cioUpload(), footLabel, [...uncounted, ...(part ? [part] : [])])(pptx, slide, ctx); // W-205 round 3: W-74c's line
     },
     // CR-0020 (D239): how many funds do the same job, and the heat map of the funds compared (C-17's table; CR-0036: the one
     // basis of a pair, engine/overlap.ts comparedFunds, as the page's own sentences)

@@ -3,7 +3,6 @@
 // here works it out again. The profile's equity row (engine/ips.ts) counts the same shares before hedges, so the two may differ.
 
 import type { PortfolioFacts } from '../insights/facts.ts';
-import type { InsightFinding } from '../insights/finding.ts';
 import { detailOf, expLines, exposureOf } from '../insights/exposure.ts';
 import { CIO_E1, type E1Figures } from '../insights/tests/cio-e1.ts';
 
@@ -14,12 +13,22 @@ export type EquityNet = { now: NetEquity; then: NetEquity };
 /** What CIO-E1 says of a portfolio whose hybrid funds add little: it lists no finding, and states how far the figure is from the asset class. */
 const LITTLE = /^effective equity is (-?[\d.]+(?:e-?\d+)?) points of the book above the labelled\b/, NONE = /^no hybrid line\b/;
 
+/** The categories CIO-E1 takes as hybrid whatever the asset class of the base file says: a copy of its own pattern, which it does not
+ * export; tests/unit/commentary/net-equity.test.ts holds the two together. */
+export const HYBRID_CATEGORY = /arbitrage|hybrid|balanced advantage|dynamic asset|multi[- ]asset|equity savings/i;
+type Unsplit = { labelled: string | null; category: string; cr: number };
+/** The lines that are hybrid by CIO-E1's own test (label, flag or category) and have no split into equity and debt on file. */
+function unsplitHybrids(facts: PortfolioFacts): Unsplit[] {
+  const det = detailOf(facts);
+  if ('missing' in det) return [];
+  return expLines(facts).filter((l) => l.valueCr > 0 && (l.assetClass === 'Hybrid' || l.fund?.hybrid === true || HYBRID_CATEGORY.test(l.fund?.category ?? '')) && exposureOf(det.d, l)?.sleeves.kind !== 'value')
+    .map((l) => ({ labelled: l.assetClass, category: l.fund?.category ?? '', cr: l.valueCr }));
+}
 /** Null where the test cannot read the portfolio, or where a hybrid fund has no split on file, so that the share is not known whole. */
 export function netEquity(facts: PortfolioFacts): NetEquity | null {
   const det = detailOf(facts), book = facts.totalValueCr.kind === 'value' ? facts.totalValueCr.v : 0;
-  if ('missing' in det || !(book > 0)) return null;
+  if ('missing' in det || !(book > 0) || unsplitHybrids(facts).length > 0) return null;
   const lines = expLines(facts).filter((l) => l.valueCr > 0), sleeves = lines.map((l) => exposureOf(det.d, l)?.sleeves);
-  if (lines.some((l, i) => (l.assetClass === 'Hybrid' || l.fund?.hybrid === true) && sleeves[i]?.kind !== 'value')) return null;
   const hedged = sleeves.some((s) => s?.kind === 'value' && s.v.equityPct > 0 && s.v.hedgedPct > 0);
   const r = CIO_E1.evaluate(facts), of = (pct: number): NetEquity => ({ pct, cr: (pct / 100) * book, hedged });
   if (r.kind === 'findings') { const x = r.findings[0]!.figures as unknown as E1Figures; return x.noSplitCr > 0 ? null : of(x.effectivePct); }
@@ -27,14 +36,31 @@ export function netEquity(facts: PortfolioFacts): NetEquity | null {
   const labelled = (lines.reduce((t, l) => t + (l.assetClass === 'Equity' ? l.valueCr : 0), 0) / book) * 100, above = LITTLE.exec(r.reason);
   return NONE.test(r.reason) ? of(labelled) : above ? of(labelled + Number(above[1])) : null;
 }
-/** The two shares CIO-E1's own finding holds, before and after hedges; null where the run has no such finding. One that states no share
+/** Whether the two shares of CIO-E1's finding differ as printed: the one printed is then "net of hedges". A finding that states no share
  * before hedges has nothing to tell apart, and no label. */
-export type HedgePair = Pick<E1Figures, 'effectivePct'> & Partial<Pick<E1Figures, 'effectiveGrossPct'>>;
-export function hedgePairOf(findings: Iterable<InsightFinding>): HedgePair | null {
-  const f = [...findings].flatMap((x) => [x, ...(x.children ?? [])]).find((x) => x.testId === 'CIO-E1');
-  return f ? (f.figures as unknown as E1Figures) : null;
+export const hedges = (p: Pick<E1Figures, 'effectivePct'> & Partial<Pick<E1Figures, 'effectiveGrossPct'>>): boolean => p.effectiveGrossPct !== undefined && p.effectiveGrossPct.toFixed(2) !== p.effectivePct.toFixed(2);
+/** The equity net of hedges a deck may print beside the profile's: the finding's own, else the figure the test gives without one. */
+export type Hedge = { net: number; hedged: boolean };
+export function hedgeOf(facts: PortfolioFacts): Hedge | null {
+  const r = CIO_E1.evaluate(facts);
+  if (r.kind === 'findings') { const x = r.findings[0]!.figures as unknown as E1Figures; return { net: x.effectivePct, hedged: hedges(x) }; }
+  const n = netEquity(facts);
+  return n && { net: n.pct, hedged: n.hedged };
 }
-/** Whether the finding's two shares differ as printed: the one printed is then "net of hedges". */
-export const hedges = (p: HedgePair | null | undefined): boolean => !!p && p.effectiveGrossPct !== undefined && p.effectiveGrossPct.toFixed(2) !== p.effectivePct.toFixed(2);
-/** Whether `pct`, a share of equity that counts the hybrid funds, is one before hedges, beside the finding's own net one. */
-export const beforeHedges = (p: HedgePair | null | undefined, pct: number): boolean => hedges(p) && p!.effectivePct.toFixed(2) !== pct.toFixed(2);
+/** Whether `pct`, a share of equity that counts the hybrid funds, is one before hedges: another figure, as printed, than the net one. */
+export const beforeHedges = (h: Hedge | null | undefined, pct: number): boolean => !!h && h.hedged && h.net.toFixed(2) !== pct.toFixed(2);
+
+/** The hybrid funds inside a finding's share, and their value: those whose split is on file. */
+export const splitHybrids = (x: E1Figures): { n: number; cr: number } => (x.noSplitCr > 0 ? { n: x.hybrids - x.noSplit.length, cr: x.hybridCr - x.noSplitCr } : { n: x.hybrids, cr: x.hybridCr });
+/** D435: a slide that prints a share counting the hybrid funds says which of them it leaves out. `net`: it prints CIO-E1's share, which
+ * leaves out every one with no split; `ranges`: a share set against the profile, which counts a fund labelled Equity whole (an arbitrage
+ * fund excepted), and that is said as well. */
+export function leftOutNotes(facts: PortfolioFacts, prints: { net: boolean; ranges: boolean }): string[] {
+  const all = unsplitHybrids(facts), own = all.filter((x) => x.labelled === 'Hybrid'), book = facts.totalValueCr.kind === 'value' ? facts.totalValueCr.v : 0;
+  if (!(book > 0)) return [];
+  const named = (xs: readonly Unsplit[]): string => `${xs.length === 1 ? 'a hybrid fund' : `${xs.length} hybrid funds`} (${((xs.reduce((t, x) => t + x.cr, 0) / book) * 100).toFixed(2)}% of the portfolio) with no split into equity and debt on file`;
+  const note = (what: string, xs: readonly Unsplit[]): string[] => (xs.length === 0 ? [] : [`${what} ${named(xs)}.`]);
+  const whole = prints.ranges ? note('The equity against its range counts in full', all.filter((x) => x.labelled === 'Equity' && !/arbitrage/i.test(x.category))) : [];
+  if (prints.net && prints.ranges && all.length > own.length) return [...note('The equity with hybrid funds counted leaves out', all), ...note('The shares against the ranges leave out', own), ...whole];
+  return [...note('Shares that count the hybrid funds leave out', prints.net ? all : prints.ranges ? own : []), ...whole];
+}

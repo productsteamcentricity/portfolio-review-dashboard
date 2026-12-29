@@ -68,11 +68,15 @@ under 5% of the value that test lists no finding but states its distance from th
 | One hybrid fund is exchanged for another, so the asset classes stay | nothing | "With the shares inside hybrid funds counted, net of hedges, equity goes from Z% to W% of the portfolio." where that share falls |
 | Money is taken out as cash: the share rises and the equity in rupees does not | the same sentence | "The plan raises the share of equity. Equity goes from X% to Y% of what stays invested." |
 | It rises with the hybrids counted too | the same sentence | the same sentence; where the two shares differ, "With the shares inside hybrid funds counted, equity goes from Z% to W% of the portfolio, so more of the value moves with the equity market." |
-| A hybrid fund has no split on file, so the share is not known | the same sentence | no conclusion |
+| A fund that is hybrid by its label, its flag or its category (CIO-E1's own test) has no split on file, now or after the plan, so the share is not known (D435) | the same sentence | no such share and no conclusion |
 
 The profile's rows count the shares before hedges, as IPS Profile Compliance does, so a book with a fund that hedges has two figures. Where they
-differ each says which it is; where no fund hedges the words are as before. Both are read from CIO-E1's own finding, so they are named also where another hybrid
-fund has no split on file. Where that finding is not listed (hybrid funds add under 5% of the value) the profile's rows keep their words.
+differ each says which it is; where no fund hedges the words are as before. The label follows CIO-E1's figure, whether or not that test lists a finding.
+
+A share that counts the hybrid funds is never printed without the ones it cannot count (D435). The foot of the Review Snapshot and of the Portfolio Observations then says:
+"Shares that count the hybrid funds leave out a hybrid fund (X% of the portfolio) with no split into equity and debt on file."; and for a fund the base file labels Equity,
+which the profile's rows take whole: "The equity against its range counts in full a hybrid fund (X% of the portfolio) with no split into equity and debt on file." The two texts on
+more equity than the asset table shows count only the hybrid funds that are in the figure ("four hybrid funds", not five). IPS Profile Compliance and Current vs Sample said it before.
 
 | Place | Before | Now, where the two differ |
 | --- | --- | --- |
@@ -152,6 +156,7 @@ Observations everywhere: the deck, the screen and the workbook.
   portfolio's own return in the transactions; a return that no transactions give is a fault.
 - **The equity conclusion of a plan** is worked out again from the holdings and their look-through, on every book with a plan and on one where equity
   really rises; the old sentence put back is a fault.
+  `tests/unit/commentary/net-equity.test.ts` holds the categories taken as hybrid to CIO-E1's, and the figure to the splits, to six decimals, where that test lists no finding.
   It is worked out net of hedges, also on a book whose plan raises the share before hedges and lowers it after them.
 - **IN THE PLAN** (`tagFaults`): the houses, the sector, the company and the issuer after the plan are worked out again from the holdings the plan leaves
   (`companyIn`), and "add no more" beside a plan that adds is a fault. The Snapshot checks also read a consolidation of the large book.
@@ -182,6 +187,7 @@ The Moderator's to confirm, listed for the owner to overturn.
 | --- | --- |
 | D424 | the seven points of the acceptance pass are part of this change |
 | D425 | what moves with the equity market is the equity net of hedges, now and after the plan; the profile's rows keep the share before hedges; beside a plan that makes a point worse, its largest rise comes first |
+| D435 | no looked-through share and no conclusion where a fund that is hybrid by CIO-E1's own test has no split on file; no slide leaves such a fund out of a share without saying so |
 | D427 | the fund houses before and after the plan are in Rebalancing Analytics, not in Fund Houses |
 | D428 | inside the band the return is a card under "What is working" and no row: it is no fault to act on |
 | D429 | "through this exposure", not "through this holding": the row not above its limit prints for two lines of one company |
