@@ -103,13 +103,13 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0057 (W-283): the digests below that moved are re-taken once from this head, compared with main's part by part: in
 // the 22 decks (506 slides) C-07 and C-44 in every one and C-16 in one, C-54 added to each; in the two workbooks Portfolio Observations
 // and the Audit Log. Page numbers aside, no other slide, layout or sheet moved, and no view-model of section 4.
-// CR-0058 (W-284): every deck and workbook digest below is re-taken once from this head. Decks: the Review Snapshot (no card of a mix outside its range),
+// CR-0058 (W-284): every deck and workbook digest below is re-taken once from this head. Decks: the Review Snapshot (a mix outside its range at the foot, no card),
 // Contributors and Laggards (its basis), the Portfolio Observations (one advice on a gap) and Observations (taller boxes, the same words). Workbooks: Equity Analytics (the row of the largest
 // companies together and the note on what is left out), that advice, and the deck's digest in the Audit Log. No view-model of section 4 moved.
-const MAIN_DECKS = 'aa711fdc260ac28bce504d0ce28e1963599042c4d9181da66abf788804d34376';
+const MAIN_DECKS = '52f2fcba7152c7aaeabbf90e371ec919b5059416230e1a9f89073ac7488230e4';
 const MAIN_TWO = [
-  'pptx 6543ce2cdaafa6ba88795411539acf8a2421cb88fe65cad83a1642163475a5ca xlsx a7b58e80e11224f4eaca55fd0713c5185e25bf65dd4dfcc7753f64ac4e5c60b1',
-  'pptx 3b047457bd2cea2f9644f1aaed8738ee074faaee5aed4bf5205e535f542e6b11 xlsx 08778d3b4b013d4c0c912cac66437f539b126e9edb0275dca442c28bab4ef6c6',
+  'pptx 5528a6fef71763014b3e425d6f9ed643cb22f0081f2346a8576c5301a030f2ff xlsx 054e3804cfcce257ae4114ca1f5a16a2703e4417d7106ff8c17ad8cc1d3c6da9',
+  'pptx 9d4f6b1d860fcb3d021fb0bcbfd88c74bd05dc2c81373bc0ae2b408a7eb58d64 xlsx f1341314575f561177e775467e47ad7ef887a0a64e628b1aab2f8f8acda0634f',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */
