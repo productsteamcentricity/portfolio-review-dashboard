@@ -17,6 +17,8 @@ import {
   allocationCompareVM, cashNote, holdSheetVM, houseCompareVM, impactVM, missNoteOf, proposedPerfVM,
   type AfterPlan, type CompareRowVM, type HoldSheetVM, type ImpactVM, type ProposedPerfVM,
 } from './rebalancing-after.ts';
+import { HOUSES_NOT_KNOWN } from './rebalancing-analytics-vm.ts';
+import { fundBookKnownOf } from '../commentary/net-equity.ts';
 
 export type PostVMs = { equity: EquityVM | null; debt: DebtVM | null; why: string | null };
 /** Section 4's overlap choice, as the matrix after the plan reads it. */
@@ -26,7 +28,7 @@ export const planOverlapChoice = (scopeKey: string, choice: OverlapChosen): Over
 export type AfterPlanScreenVM =
   | { kind: 'none'; why: string | null }
   | {
-      kind: 'after'; sheet: HoldSheetVM | null; cashNote: string | null; allocation: CompareRowVM[]; houses: CompareRowVM[]; housesWhy: string;
+      kind: 'after'; sheet: HoldSheetVM | null; cashNote: string | null; allocation: CompareRowVM[]; houses: CompareRowVM[]; housesWhy: string; /** CR-0059: why the shares after the plan are empty; null where they are given. */ housesNote: string | null;
       post: PostVMs; overlap: { vm: OverlapVM | null; why: string }; impact: ImpactVM; impactWhy: string; proposed: ProposedPerfVM; miss: string;
     };
 
@@ -89,13 +91,13 @@ export function afterPlanScreenVM(after: AfterPlan | null, review: Pick<Review, 
   const ov = postOverlapVM(after, review, unit, opts);
   const t = after.outcome.totals;
   const perf = after.proposedPerformance ? buildPerformanceVM(after.proposedPerformance, 'regular') : null;
-  const houses = houseCompareVM(after.curScope, after.postScope);
+  const known = fundBookKnownOf(after.outcome.after).houses, houses = houseCompareVM(after.curScope, after.postScope, known);
   return {
     kind: 'after',
     sheet: holdSheetVM(review, after.plan, after.outcome),
     cashNote: t.keptAsCash > 0 ? cashNote(t.keptAsCash, unit) : null,
     allocation: allocationCompareVM(review.assets, after.assets),
-    houses, housesWhy: HOUSES_NONE,
+    houses, housesWhy: HOUSES_NONE, housesNote: known || houses.length === 0 ? null : HOUSES_NOT_KNOWN,
     post: { ...post, why },
     overlap: { vm: ov, why: why ?? overlapPostWhy(after) },
     impact: impactVM(cur, post, miss, { cur: after.curScope, post: after.postScope }), impactWhy: why ?? IMPACT_NONE,

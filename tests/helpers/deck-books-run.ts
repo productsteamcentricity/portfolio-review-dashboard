@@ -123,7 +123,7 @@ export const exitWhole = (name: string) => (store: Store): void => {
   for (const c of e.clients) store.dispatch({ type: 'plan-row-add', row: addRowInput(e, c.client as string, 'Exit', null)! });
   store.dispatch({ type: 'plan-cash', on: true });
 };
-/** CR-0058 (D425): one held fund sold whole, for each client, into another held one, or (D436) into a fund of the app's lists, or (D440,
+/** CR-0058 (D425): one held fund sold whole, for each client, into another held one, or (D436) into a fund of the app's lists, or (D442,
  * `typed`) into a fund the analyst typed. */
 export const exchange = (from: string, into: string, typed = false) => (store: Store): void => {
   const vm = worksheetVM(store.get(), { status: store.scenarioStatus(), list: store.fundList() });

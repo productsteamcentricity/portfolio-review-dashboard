@@ -225,7 +225,7 @@ export function snapshotOf(inp: ScreenDeckInput, scope: DeckPlan['scope'], ids: 
     ? buildHoldingsVM(inp.review, { returns: inp.irrReturns, deck: true }).clients.find((c) => scope.clientIds.includes(c.key)) ?? null : null;
   const now: Side = { equity: x ? equityVM(x, opts) : null, debt: x ? debtVM(x, opts) : null, amc: amcOf(x, held), overlap: pairsNow(x), funds: fundsOf(x, held) };
   const own = inp.scenario?.after && ['C-27', 'C-28', 'C-29'].some((id) => ids.includes(id)) && scope.kind === 'family' && inp.scenario.after.outcome.changes.some((c) => c.before !== c.after) ? { a: inp.scenario.after, v: rbDeckVMs(inp, inp.scenario.after) } : null;
-  // D440: no share of a fund house, and no number of funds, after a plan that leaves them not known
+  // D442: no share of a fund house, and no number of funds, after a plan that leaves them not known
   const book = own && fundBookKnownOf(own.a.outcome.after);
   const after: Side | null = own && {
     equity: own.v.post.equity, debt: own.v.post.debt, amc: book!.houses ? amcOf(own.a.postScope, own.a.outcome.after) : null,

@@ -43,7 +43,7 @@ export function equityLooked(inp: { review: Pick<AnalyticsSources['review'], 'ho
   const now = side(inp.review.holdings, inp.review.assets, inp.lookthrough.holdings), then = side(after.outcome.after, after.assets, after.postHoldings);
   return now === null || then === null ? null : { now, then };
 }
-export type RebalancingAnalytics = { before: AnalyticsSide; after: AnalyticsSide; /** CR-0058, the workbook's. */ houses: { before: HousesSide | null; after: HousesSide | null; /** Why there are no shares after the plan (D440); null where there are, or where no fund is held. */ why: string | null }; composition: CompositionRow[]; why: Paragraph[]; reasons: ReadonlyMap<string, string> };
+export type RebalancingAnalytics = { before: AnalyticsSide; after: AnalyticsSide; /** CR-0058, the workbook's. */ houses: { before: HousesSide | null; after: HousesSide | null; /** Why there are no shares after the plan (D442); null where there are, or where no fund is held. */ why: string | null }; composition: CompositionRow[]; why: Paragraph[]; reasons: ReadonlyMap<string, string> };
 
 /** The average overlap of the pairs of equity funds compared (engine/overlap.ts comparedFunds), percent; null under two funds. */
 export function averagePair(o: ScopeLookthrough['overlap'] | null): number | null {
@@ -53,7 +53,7 @@ export function averagePair(o: ScopeLookthrough['overlap'] | null): number | nul
   return vs.length === 0 ? null : vs.reduce((s, v) => s + v, 0) / vs.length;
 }
 
-/** The one line of the workbook's table of fund houses where the plan leaves the shares not known (D440). */
+/** The one line of the workbook's table of fund houses where the plan leaves the shares not known (D442). */
 export const HOUSES_NOT_KNOWN = 'No share after the plan is given: the kind or the fund house of a fund held after it is not on record.';
 /** The plan's analytics; null without a plan applied, when it moves no money, or when a side of it is worth zero or less. */
 export function rebalancingAnalytics(inp: AnalyticsSources, after: AfterPlan | null, unit: DisplayUnit): RebalancingAnalytics | null {

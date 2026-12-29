@@ -98,6 +98,7 @@ export function RebalancingAfter({ vm }: { vm: AfterPlanScreenVM }) {
           {vm.houses.length > 0
             ? <CompareTable id="rb-alloc-house" caption="Fund houses, share of the mutual-fund book" head="Fund house" rows={vm.houses} />
             : <p class="muted" id="rb-alloc-house-none">{vm.housesWhy}</p>}
+          {vm.housesNote ? <p class="muted" id="rb-alloc-house-note">{vm.housesNote}</p> : null}
         </div>
       </Group>
       <Group id="group-rb-post" title={RB.postTitle}>

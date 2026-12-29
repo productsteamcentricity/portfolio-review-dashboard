@@ -54,7 +54,7 @@ describe('the equity net of hedges', () => {
     const known = { value: 1, assetClass: 'Equity', category: 'Mid Cap Fund', flagged: false, split: false };
     assert.deepEqual([known, { ...known, assetClass: null, split: true }, { ...known, flagged: true }, { ...known, flagged: true, split: true }, { ...known, assetClass: 'Hybrid' }, { ...known, assetClass: 'Commodity' }, { ...known, value: -1 }, { ...known, value: 0, assetClass: null }].map(equityContentKnown), [true, false, false, true, false, true, false, true]);
   });
-  test('whether a line belongs to the mutual-fund book, and to which house, is known by the product and the house it was given (D440)', () => {
+  test('whether a line belongs to the mutual-fund book, and to which house, is known by the product and the house it was given (D442)', () => {
     const own = { inclusion: { status: 'included' }, cmv: { kind: 'value', v: 1 }, product: 'Mutual Funds', productLabel: 'Mutual Funds', productDefaulted: false, instrumentName: 'Sample Fund', instrument: null, amcLabel: 'Sample House' };
     const of = (x: object): [boolean, boolean] => { const r = fundBookKnown({ ...own, ...x } as never); return [r.member, r.house]; };
     const none = { product: 'Not classified', productLabel: null, amcLabel: null };

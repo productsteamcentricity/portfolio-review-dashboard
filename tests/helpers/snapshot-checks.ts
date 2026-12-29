@@ -179,7 +179,7 @@ export const sharesKnown = (hs: readonly Holding[], records: ReadonlyArray<Holdi
   const r = records.find((x) => x.holdingId === h.id), hybrid = h.assetClass === 'Hybrid' || /arbitrage|hybrid|balanced advantage|dynamic asset|multi[- ]asset|equity savings/i.test(h.categoryLabel ?? '');
   return h.assetClass !== null && (!hybrid || !!r?.equity || !!r?.debt);
 });
-/** CR-0059 (D440): of every holding of value it is known whether it is a mutual fund (`funds`), and, of a mutual fund, which house runs it
+/** CR-0059 (D442): of every holding of value it is known whether it is a mutual fund (`funds`), and, of a mutual fund, which house runs it
  * (`houses`). A fund the plan buys that no list of the app gives a product has the product "Not classified". */
 export const bookKnown = (hs: readonly Holding[]): { funds: boolean; houses: boolean } => {
   const held = hs.filter((h) => h.inclusion.status === 'included' && h.cmv.kind === 'value' && h.cmv.v > 0), funds = held.every((h) => h.product !== 'Not classified');

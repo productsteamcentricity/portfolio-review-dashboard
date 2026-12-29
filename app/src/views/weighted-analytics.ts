@@ -52,7 +52,7 @@ export type WeightedFigures = Record<WeightedMetric, WeightedFigure | null>;
 export type FundMove = 'exit' | 'reduced' | 'topup' | 'new';
 
 /** A line of the category table: an asset class, a category inside equity, or the total. `funds`: schemes, each once; 0: no fund;
- * null: a holding of the line may be a mutual fund, and it is not known (commentary/net-equity.ts fundBookKnown, D440). */
+ * null: a holding of the line may be a mutual fund, and it is not known (commentary/net-equity.ts fundBookKnown, D442). */
 export type AnalyticsRow = { level: 'asset' | 'category' | 'total'; key: string; asset: AssetKey | null; label: string; funds: number | null; cr: number; pct: number; m: WeightedFigures };
 /** A fund (each scheme once), or a holding that is not a fund (`fund: false`). */
 export type AnalyticsFund = { key: string; name: string; fund: boolean; passive: boolean; asset: AssetKey; category: string; cr: number; pct: number; m: WeightedFigures; move: FundMove | null };

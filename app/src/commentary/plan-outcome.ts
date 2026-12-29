@@ -13,9 +13,9 @@ export type Sides<T> = { now: T; after: T };
 export type PlanOutcome = {
   /** The money that leaves the holdings the plan reduces or exits, Crore, and its share of the value now, percent. */
   movedCr: number; movedPct: number;
-  /** The mutual funds held, each scheme once; null where a line after the plan may be one and it is not known (D440). */
+  /** The mutual funds held, each scheme once; null where a line after the plan may be one and it is not known (D442). */
   funds: Sides<number> | null;
-  /** The fund houses above the cap for one house, largest first; null where the house of a fund held after the plan is not known (D440). */
+  /** The fund houses above the cap for one house, largest first; null where the house of a fund held after the plan is not known (D442). */
   above: Sides<string[]> | null;
   /** The debt class: its share of the portfolio, percent, and its value, and the equity class's value, Crore. */
   equityPct: Sides<number>; debtPct: Sides<number>; debtCr: Sides<number>; equityCr: Sides<number>;

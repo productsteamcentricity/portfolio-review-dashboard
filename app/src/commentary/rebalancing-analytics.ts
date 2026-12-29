@@ -259,7 +259,7 @@ export function whyParagraphs(inp: WhyInput): Paragraph[] {
     };
   });
   add('duplication', (s) => {
-    // where a fund the plan buys may be a mutual fund and it is not known, no category is said to have fewer of them (D440)
+    // where a fund the plan buys may be a mutual fund and it is not known, no category is said to have fewer of them (D442)
     const cut = (then.a.total.funds === null ? [] : rows).flatMap((r) => { const b = r.before?.funds ?? 0, a = r.after?.funds ?? 0; return r.level === 'category' && b > 1 && b > a ? [{ r, b, a }] : []; }).sort((x, y) => (y.b - y.a) - (x.b - x.a)).slice(0, LIST_MOST);
     const o = inp.averageOverlap;
     const way = o === null ? null : Math.sign(Number(two(o.then)) - Number(two(o.now)));

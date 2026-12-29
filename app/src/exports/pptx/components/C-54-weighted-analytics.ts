@@ -43,7 +43,7 @@ export const C54_METRICS: ReadonlyArray<readonly [WeightedMetric, string]> = [
 ];
 /** Beside a figure that rests on a part of its line's value only; C54_NOTE says so. */
 export const PART_MARK = '*';
-/** D440: a fund the plan buys may be a mutual fund, and it is not on record: the footnotes of C-54:post and C-55. */
+/** D442: a fund the plan buys may be a mutual fund, and it is not on record: the footnotes of C-54:post and C-55. */
 export const FUNDS_NOT_KNOWN = `${DECK_EMPTY.unknown}: whether a fund the plan buys is a mutual fund is not on record.`;
 export const isPart = (f: WeightedFigure): boolean => formatIndian(f.covered * 100) !== '100.00';
 export const figureText = (f: WeightedFigure | null): string => (f === null ? DECK_EMPTY.none : `${formatIndian(f.v)}${isPart(f) ? PART_MARK : ''}`);

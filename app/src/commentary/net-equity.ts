@@ -41,7 +41,7 @@ export function equityKnownOf(holdings: readonly Holding[], records: readonly Ho
     return (first === undefined || first === h.assetClass) && equityContentKnown({ value: h.cmv.v, assetClass: h.assetClass, category: h.categoryLabel, flagged: both, split: !!r?.equity || !!r?.debt });
   });
 }
-/** CR-0059 (D440): whether it is known that a holding belongs to the mutual-fund book, and (`house`) to which fund house. A fund the plan buys
+/** CR-0059 (D442): whether it is known that a holding belongs to the mutual-fund book, and (`house`) to which fund house. A fund the plan buys
  * has the product of the list it comes from (a PMS, an AIF or a SIF is known to be outside the book); a name the app knows from the
  * look-through tables alone, or one that is typed, has none, and may be a mutual fund. A mutual fund of a list has no fund house on record.
  * A line without a positive value is no part of a share. A blank product of the base file is a mutual fund by the reader's own rule. */

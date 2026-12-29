@@ -297,8 +297,9 @@ export function allocationCompareVM(before: AssetAllocation, after: AssetAllocat
   return rows;
 }
 
-/** Fund-house shares of the mutual-fund book before and after (the engine's AmcConcentration of each family scope). */
-export function houseCompareVM(cur: ScopeLookthrough | null, post: ScopeLookthrough | null): CompareRowVM[] {
+/** Fund-house shares of the mutual-fund book before and after (the engine's AmcConcentration of each family scope). CR-0059 (D442): `known`,
+ * whether the fund houses after the plan are known (commentary/net-equity.ts fundBookKnownOf); where not, the shares after it are left empty. */
+export function houseCompareVM(cur: ScopeLookthrough | null, post: ScopeLookthrough | null, known = true): CompareRowVM[] {
   const m = new Map<string, { label: string; a: number | null; b: number | null }>();
   const order: string[] = [];
   const take = (s: ScopeLookthrough | null, side: 'a' | 'b'): void => {
@@ -310,9 +311,9 @@ export function houseCompareVM(cur: ScopeLookthrough | null, post: ScopeLookthro
     }
   };
   take(cur, 'a');
-  take(post, 'b');
+  if (known) take(post, 'b');
   order.sort((x, y) => Math.max(m.get(y)!.a ?? 0, m.get(y)!.b ?? 0) - Math.max(m.get(x)!.a ?? 0, m.get(x)!.b ?? 0));
-  return order.map((k) => { const l = m.get(k)!; return compareRow(`h|${k}`, 'house', l.label, cur ? (l.a ?? 0) : null, post ? (l.b ?? 0) : null); });
+  return order.map((k) => { const l = m.get(k)!; const r = compareRow(`h|${k}`, 'house', l.label, cur ? (l.a ?? 0) : null, post && known ? (l.b ?? 0) : null); return known ? r : { ...r, change: MISSING_MARKER, negative: false }; });
 }
 
 // ---------------------------------------------------------------------------------------------------------------

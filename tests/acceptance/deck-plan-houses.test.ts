@@ -1,10 +1,15 @@
 // covers: AC-20 E-23
-// CR-0059 (D440): the fund houses and the number of mutual funds after a plan. A fund the plan buys may be a mutual fund the app has no
+// CR-0059 (D442): the fund houses and the number of mutual funds after a plan. A fund the plan buys may be a mutual fund the app has no
 // record of, or one whose fund house is not on record; then no slide and no table states what cannot be known, and the point stays open.
 // A portfolio service is known to be outside the mutual-fund book, and there the shares of the houses do rise. Invented books and plans.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { h } from 'preact';
+import { loadTsx, render } from '../helpers/render-tsx.ts';
+import { MISSING_MARKER } from '../../app/src/config/formats.ts';
+import { houseCompareVM } from '../../app/src/views/rebalancing-after.ts';
+import { afterPlanScreenVM } from '../../app/src/views/rebalancing-after-screen.ts';
 import { deckOfBook, exchange, type BookDeck } from '../helpers/deck-books-run.ts';
 import { hybridBook } from '../helpers/argument-books.ts';
 import { bookKnown, readSnapshot, stripFaults, tagFaults } from '../helpers/snapshot-checks.ts';
@@ -81,6 +86,23 @@ describe('the fund houses and the number of mutual funds after a plan', () => {
     const row = readSnapshot(x.d).rows.find((r) => /^Fund houses above the cap$/.test(r.headline))!;
     assert.equal(row.tag, `Both stay above the cap: ${['Axis', 'HDFC'].map((h) => `${of(inp.review.holdings, h)} to ${of(after.outcome.after, h)}`).join(' and ')}`);
     assert.notEqual(of(inp.review.holdings, 'Axis'), of(after.outcome.after, 'Axis'));
+  });
+
+  test('the screen: the table of the fund houses has no share after the plan where the deck has none, and says why', async () => {
+    const { RebalancingAfter } = await loadTsx('app/src/ui/components/rebalancing-after.tsx') as { RebalancingAfter: never };
+    for (const x of await ALL()) {
+      const { after } = inputs(x.d), vm = afterPlanScreenVM(after, x.d.store.get().review, { thresholdPct: 0, selected: null });
+      assert.ok(vm.kind === 'after' && vm.houses.length > 1, x.name);
+      if (vm.kind !== 'after') continue;
+      const note = render(h(RebalancingAfter, { vm })).byId.get('rb-alloc-house-note'), before = houseCompareVM(after.curScope, after.postScope);
+      assert.deepEqual(vm.houses.map((r) => r.before !== MISSING_MARKER), vm.houses.map(() => true), x.name);
+      if (x.houses) { assert.deepEqual([vm.houses, vm.housesNote], [before, null], x.name); assert.equal(note, undefined, x.name); continue; }
+      assert.ok(vm.houses.every((r) => r.after === MISSING_MARKER && r.change === MISSING_MARKER && !r.negative), x.name);
+      assert.equal(vm.housesNote, HOUSES_NOT_KNOWN, x.name);
+      assert.equal(note, HOUSES_NOT_KNOWN, x.name);
+      // the table as it was would have given them
+      assert.ok(before.some((r) => r.after !== MISSING_MARKER), x.name);
+    }
   });
 
   test('the workbook says in one line why there are no shares after the plan, and leaves the number of funds blank', async () => {
