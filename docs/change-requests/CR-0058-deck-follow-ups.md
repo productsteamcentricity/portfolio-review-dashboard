@@ -93,6 +93,12 @@ The Moderator's to confirm, listed for the owner to overturn.
 | D428 | the sentence on the plan stays on the Portfolio Observations |
 | D429 | in the parity check a sentence is compared by its figures only |
 
+## Digests
+
+Re-taken once, in Asia/Kolkata and UTC. Only workbooks moved, and of their sheets only Equity Analytics (the row of the largest companies and the
+note): the two-families workbooks (two in each of three files), two in W-144b, 97 in W-153, and the 11 of the parity books. No deck of those books and no
+view-model moved. The new table of Rebalancing Analytics is in none of them, for none has a plan that moves money.
+
 ## Not checked
 
 - The words of a sentence of the two dashboards against each other (D429).
