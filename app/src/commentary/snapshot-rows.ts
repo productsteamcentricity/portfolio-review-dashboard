@@ -31,7 +31,7 @@ import { displayRounded } from '../views/format.ts';
 import type { KindId } from './kinds.ts';
 import { closestPair, NEW_MONEY_MOST, newMoneyFor, readAgainst, type Scene, type Tenor } from './observations.ts';
 import type { EquityLooked } from './rebalancing-analytics.ts';
-import { companyTarget, everyPlan, houseTarget, KEPT, LEFT_ALONE, lineTarget, LOWERED, movesOf, NOT_ADDED_TO, shareFalls, shareGrows, shareTargets, type Agrees, type CompanyAfter, type PlanOnDeck, type Target } from './plan.ts';
+import { classAfter, companyTarget, everyPlan, houseTarget, KEPT, LEFT_ALONE, lineTarget, LOWERED, movesOf, NOT_ADDED_TO, partOf, shareFalls, shareGrows, shareTargets, type Agrees, type CompanyAfter, type PlanOnDeck, type Target } from './plan.ts';
 import { beforeHedges, hedges, splitHybrids } from './net-equity.ts';
 import { joinList, type Said } from './say.ts';
 
@@ -130,11 +130,17 @@ const movedTo = (s: RowScene, now: number, then: number, of: string, falls = 'Lo
   asPrinted(then) < asPrinted(now) ? `${falls} to ${s.said.pct(then, 'after the plan')} of ${of}` : asPrinted(then) > asPrinted(now) ? { text: `Raises it to ${s.said.pct(then, 'after the plan')} of ${of}`, acts: false } : null;
 /** CR-0058 (D424): a company, by everything the plan leaves the portfolio with, its shares and its debt, not by its direct holdings alone.
  * No step says "add no more" beside a plan that adds: into a line that reaches the company, or (the adviser's) by a new fund. */
+/** CR-0059 (D448): a share that falls only because the rest of the portfolio grows is no answer to a point: one that stays open keeps its
+ * next step. What makes the point worse is always said. */
+const answered = (p: PlanNow, subject: readonly Target[], a: Answer): Answer => (typeof a === 'string' && !movesOf(p.plan, subject).ms.some((m) => m.less) ? null : a);
 const reached = (key: string, f: InsightFinding, own: Target, s: RowScene, base: 'ofBook' | 'ofDebt'): Pick<Draft, 'targets' | 'answer' | 'against'> => {
   const via = lines(s, (f.rows?.companies ?? []).flatMap((c) => c.via.map((v) => v.fund))), direct = held(own, s);
+  // the subject is what holds most of it: its own shares and bonds, or the funds through which it is held
+  const cr = (t: Target): number => s.facts.holdings.reduce((n, h) => n + (t.ids.includes(h.id) ? val<number>(h.valueCr) ?? 0 : 0), 0), all = figures<{ totalCr: number }>(f).totalCr;
+  const targets = cr(own) >= all / 2 ? [own] : via;
   return {
     ...direct,
-    answer: (p) => { const x = p.company(key)?.[base]; return x ? movedTo(s, x.now, x.then, base === 'ofBook' ? 'the portfolio' : 'the debt') : direct.answer!(p); },
+    answer: (p) => { const x = p.company(key)?.[base]; return x ? answered(p, targets, movedTo(s, x.now, x.then, base === 'ofBook' ? partOf(p.plan.shift) : 'the debt')) : direct.answer!(p); },
     against: (p) => movesOf(p, via).ms.some((m) => m.more) || (s.adviser?.plan === p ? s.adviser.company(key)?.adds !== false : p.newHouses.size > 0),
   };
 };
@@ -144,6 +150,8 @@ const split = (s: RowScene, f: InsightFinding, by: (h: RowScene['facts']['holdin
   return [...new Set(own.map(by))].map((k) => ({ label: k, ids: own.filter((h) => by(h) === k).map((h) => h.id) }));
 };
 export const className = (r: E2Row): string => { const c = r.label.replace(/^Total /, () => ''); return /^[A-Z][a-z]+$/.test(c) || /^[a-z]/.test(c) ? c.toLowerCase() : c; };
+/** The class of a profile's row as the plan's shift keys it. */
+export const classKey = (r: E2Row): string => { const c = className(r).toLowerCase(); return c === 'commodities' ? 'commodity' : c; };
 const upper = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 /** The two or three words a list of names takes, and the rest counted. */
 const named = (s: RowScene, keys: readonly string[], most: number): string => {
@@ -240,7 +248,7 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
       sentences: [`${said.name(x.sector)} is over the ${said.limit(x.limitPct, 'limit')} of the equity allowed for one sector by ${said.gap(x.pctOfEquity - x.limitPct, 'sector above its limit')}.`, x.debtCr > 0.005 ? `The debt lends ${said.money(x.debtCr, 'sector debt')} to the same sector.` : 'A bad year for that sector would set the result of the equity.'],
       issue: 'one sector carries too much of its equity', why: 'One bad year there would set the result of the equity.',
       step: 'Choose the next fund outside this sector', later: 'Check the sector again after the plan', worse: 'Track this sector after the plan', next: `choose the next fund outside ${said.name(x.sector)}`, against: (p) => p.shift?.leansTo(x.sector) === true,
-      answer: (p) => { const to = p.sector(x.sector); return to === null ? null : movedTo(s, x.pctOfEquity, to, 'the equity', 'Brings it'); },
+      answer: (p) => { const to = p.sector(x.sector); return to === null ? null : answered(p, s.facts.holdings.filter((h) => h.assetClass !== 'Debt').map((h) => ({ label: h.name, ids: [h.id] })), movedTo(s, x.pctOfEquity, to, 'the equity', 'Brings it')); },
     };
   },
   'CIO-B4': (f, s) => {
@@ -275,6 +283,7 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
         if (more.length === 0 && moved.every((m) => asPrinted(m.from) === asPrinted(m.to))) return null;
         // a house above the cap that grows, or one that goes above it, is no answer to the houses above the cap
         const acts = more.length === 0 && moved.every((m) => asPrinted(m.to) <= asPrinted(m.from));
+        if (acts && stay > 0 && answered(p, targets, '') === null) return null;
         // D425: where the plan adds to the point, the largest rise comes first, with the house it is on
         const all = [...over.map((h, i) => ({ house: h.house, key: h.key, from: moved[i]!.from, to: moved[i]!.to, isNew: false })), ...more.map(([h, v]) => ({ house: h, key: '', from: at(now, h), to: v, isNew: true }))];
         const top = all.reduce((a, b) => (b.to - b.from > a.to - a.from ? b : a)), others = more.filter(([h]) => h !== top.house).length;
@@ -299,8 +308,8 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
         step: 'Stop adding, and reduce it in steps', later: 'Check its size again after the plan', worse: 'Track its size after the plan', next: `reduce ${name()} in steps`, agrees: LOWERED, targets: line,
         answer: (p) => {
           const to = p.share(line[0]!.ids);
-          // where the plan puts nothing into it, its share rises because money leaves the portfolio, and the words say so
-          return to !== null && asPrinted(to) > asPrinted(top.pct) ? movedTo(s, top.pct, to, movesOf(p.plan, line).ms.some((m) => m.more) ? 'the portfolio' : 'what stays invested') : takesOut(p.plan, line, said, noun) ?? addsTo(p.plan, line, said, noun);
+          // where money leaves the portfolio the share is of what stays invested, and the words say so
+          return to !== null && asPrinted(to) > asPrinted(top.pct) ? movedTo(s, top.pct, to, partOf(p.plan.shift)) : takesOut(p.plan, line, said, noun) ?? addsTo(p.plan, line, said, noun);
         },
       };
     }
@@ -388,7 +397,7 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
     const { said, facts } = s, x = figures<E2Figures>(f), a = x.out[0], b = x.out[1];
     if (!a) return null;
     const chosen = facts.detail?.profile?.kind === 'value', c = className(a);
-    const key = ({ commodities: 'commodity' } as Record<string, string>)[c.toLowerCase()] ?? c.toLowerCase();
+    const key = classKey(a);
     // said only where the hybrid funds' parts change the figure of the asset table
     const plain = facts.holdings.filter((h) => (h.assetClass ?? '').toLowerCase() === key).reduce((t, h) => t + (val<number>(h.valueCr) ?? 0), 0), all = val<number>(facts.totalValueCr);
     const hybrids = !all || asPrinted((plain / all) * 100) !== asPrinted(a.pct);
@@ -399,14 +408,10 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
       sentences: [`${chosen ? `The ${said.name(x.profile)} profile asks for` : 'The limits used ask for'} ${range}: the distance is ${said.money(a.edgeCr, 'distance to the range')}.`, ...(b ? [`${upper(className(b))} ${/s$/.test(className(b)) ? 'are' : 'is'} ${b.side} the range as well.`] : []), ...(staged ? ['New money alone would not close it.'] : [])],
       issue: `${c} ${/s$/.test(c) ? 'are' : 'is'} ${a.side} the agreed range`, why: 'The mix decides the result more than any one fund does.',
       step: staged ? 'Shift within the portfolio in stages' : 'Close the gap with new money', later: 'Check the mix again after the plan', worse: 'Track the mix after the plan', next: staged ? `move ${c} towards its range in stages, within the portfolio` : `bring ${c} back to its range with new money`, against: (p) => { const e = key === 'equity' && s.adviser?.plan === p ? s.adviser.equity : null; return e ? (a.side === 'above' ? asPrinted(e.then) > asPrinted(e.now) : asPrinted(e.then) < asPrinted(e.now)) : !p.shift?.unknown && (a.side === 'above' ? shareGrows : shareFalls)(p, key); },
-      // on the row's own basis only: the row counts the hybrid funds. For equity the share after the plan is known on it (views/
-      // rebalancing-analytics-vm.ts equityLooked); the plan's shift does not count them, so it speaks where the two are one figure
       answer: (p) => {
-        const cl = p.plan.shift?.classes.get(key), hybrid = p.plan.shift?.classes.get('hybrid');
-        const looked = key === 'equity' && p.equity && asPrinted(p.equity.now) === asPrinted(a.pct) ? p.equity : null;
-        const to = looked ? looked.then : p.plan.shift?.unknown || !cl || asPrinted(cl.from) !== asPrinted(a.pct) || (hybrid !== undefined && hybrid.cr > 0) ? null : cl.to;
+        const to = classAfter(p.plan.shift, p.equity, key, a.pct);
         if (to === null || asPrinted(to) === asPrinted(a.pct)) return null;
-        const down = asPrinted(to) < asPrinted(a.pct), text = `${down ? 'Lowers' : 'Raises'} ${c} to ${said.pct(to, 'after the plan')}`;
+        const down = asPrinted(to) < asPrinted(a.pct), text = `${down ? 'Lowers' : 'Raises'} ${c} to ${said.pct(to, 'after the plan')}${p.plan.shift?.takenOut ? ` of ${partOf(p.plan.shift)}` : ''}`;
         return down === (a.side === 'above') ? text : { text, acts: false };
       },
     };

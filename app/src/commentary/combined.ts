@@ -17,7 +17,9 @@ import { categoryName } from '../insights/language/format.ts';
 import { issuerRowsOf, nonIssuerOf } from '../insights/exposure.ts';
 import type { CombinedId } from './kinds.ts';
 import { classShares, isYoung, noCushion, orPlan, text, unless, val, lines, type Scene, type Tenor } from './observations.ts';
-import { ADVISER_PLAN, classGrows, classIsCut, houseTarget, KEPT, LEFT_ALONE, LOWERED, NOT_ADDED_TO, type Agrees, type Move } from './plan.ts';
+import type { E2Figures } from '../insights/tests/cio-e2.ts';
+import { className, classKey } from './snapshot-rows.ts';
+import { ADVISER_PLAN, classAfter, classGrows, classIsCut, houseTarget, KEPT, LEFT_ALONE, LOWERED, NOT_ADDED_TO, partOf, type Agrees, type Move } from './plan.ts';
 import { companyName, joinList } from './say.ts';
 
 export type Combined = {
@@ -399,7 +401,8 @@ const RULES: Readonly<Record<CombinedId, Rule>> = {
     for (const f of s.concerns) {
       const id: string = f.testId, keys = f.subjects;
       if (id === 'CIO-A1') {
-        if (x.funds && x.funds.after < x.funds.now && out(keys).length > 0) done.push(`reduces the number of mutual funds from ${said.digits(x.funds.now, 'funds under the plan')} to ${said.digits(x.funds.after, 'funds under the plan')}`);
+        if (!x.funds) more++;
+        else if (x.funds.after < x.funds.now && out(keys).length > 0) done.push(`reduces the number of mutual funds from ${said.digits(x.funds.now, 'funds under the plan')} to ${said.digits(x.funds.after, 'funds under the plan')}`);
         else open.push('the number of funds');
       } else if (id === 'CIO-A2' || id === 'CIO-A3') {
         const n = out(keys).length, what = id === 'CIO-A2' ? 'funds that hold largely the same shares' : 'funds with the same role';
@@ -408,7 +411,8 @@ const RULES: Readonly<Record<CombinedId, Rule>> = {
         const n = out(keys).length;
         if (n > 0) done.push(`closes ${said.count(n, 'positions the plan exits')} of the ${said.count(keys.length, 'count')} small positions`);
         if (n < keys.length) open.push(n === 0 ? 'the small positions' : 'the other small positions');
-      } else if (id === 'CIO-B4' && (f.figures as unknown as { kind: string }).kind === 'house' && x.above) {
+      } else if (id === 'CIO-B4' && (f.figures as unknown as { kind: string }).kind === 'house') {
+        if (!x.above) { more++; continue; }
         const solved = x.above.now.filter((h) => !x.above!.after.includes(h)), left = x.above.after;
         if (solved.length > 0) done.push(`brings ${joinList(solved.map((h) => said.name(h)))} within the single-AMC cap`);
         if (left.length > 0) open.push(`${joinList(left.map((h) => said.name(h)))} above the single-AMC cap`);
@@ -420,9 +424,11 @@ const RULES: Readonly<Record<CombinedId, Rule>> = {
         const b = figures<B5Figures>(f), top = b.largestNonLiquid ?? b.largest;
         if (b.rule !== 'line') more++;
         else {
-          const share = (lines(s, [top.key])[0]!.ids.reduce((t, h) => t + (x.valueAfter.get(h) ?? 0), 0) / x.wholeAfter) * 100, name = b.topIsFund ? said.fund(top.label) : said.company(top.label);
-          if (share <= b.limitPct) done.push(`brings ${name} within the limit for one ${b.topIsFund ? 'scheme' : 'holding'}`);
-          else open.push(`${name} above the limit for one ${b.topIsFund ? 'scheme' : 'holding'}, at ${said.pct(share, 'line share after the plan')} of the portfolio`);
+          const share = x.share(lines(s, [top.key])[0]!.ids), name = b.topIsFund ? said.fund(top.label) : said.company(top.label);
+          // a share that cannot be worked is not measured: it is never said to be within the limit
+          if (share === null) more++;
+          else if (share <= b.limitPct) done.push(`brings ${name} within the limit for one ${b.topIsFund ? 'scheme' : 'holding'}`);
+          else open.push(`${name} above the limit for one ${b.topIsFund ? 'scheme' : 'holding'}, at ${said.pct(share, 'line share after the plan')} of ${partOf(x.shift)}`);
         }
       } else if (id === 'CIO-C3') phrase(keys, 'the large position behind its benchmark', 'reduces the large position behind its benchmark');
       else if (id === 'CIO-D2') phrase(keys, 'the funds behind their peers or benchmarks', 'reduces some of the funds behind their peers or benchmarks');
@@ -430,7 +436,18 @@ const RULES: Readonly<Record<CombinedId, Rule>> = {
       else if (id === 'CIO-B3') phrase(keys, 'the sector above its limit');
       else if (id === 'CIO-C2') phrase(keys, 'the direct shares the funds also hold', 'reduces the direct shares the funds also hold');
       else if (!x.equityKnown && ['CIO-E2', 'CIO-E1', 'OBS-GAPS'].includes(id)) more++;
-      else if (id === 'CIO-E2') { if (steady) open.push('the asset mix outside its limits'); else mix = true; }
+      else if (id === 'CIO-E2') {
+        // D447: each class outside its range is named, with its share after the plan, or counted where that is not known
+        if (!steady) mix = true;
+        let unknown = false;
+        for (const r of figures<E2Figures>(f).out) {
+          const to = classAfter(x.shift, x.looked, classKey(r), r.pct), c = className(r), side = to === null ? null : to > r.maxPct ? 'above' : to < r.minPct ? 'below' : 'inside';
+          if (to === null) unknown = true;
+          else if (side === 'inside') done.push(`brings ${c} inside its range`);
+          else open.push(`${c} ${side} its range (${said.pct(to, 'class after the plan')} against ${said.limit(side === 'above' ? r.maxPct : r.minPct, 'limit')})`);
+        }
+        if (unknown) more++;
+      }
       else if (id === 'CIO-E1') mix = true;
       else if (id === 'CIO-H1') phrase(keys, 'the cost of the Regular plans');
       else if (id === 'OBS-TRAIL') phrase(keys, 'the holdings behind since purchase', 'reduces some of the holdings behind since purchase');
@@ -449,7 +466,7 @@ const RULES: Readonly<Record<CombinedId, Rule>> = {
         open.length + more === 0 && !mix ? `${ADVISER_PLAN} addresses the main findings of this review.` : done.length === 0 ? `${ADVISER_PLAN} ${more > 0 || mix ? 'is a first stage.' : 'is a first stage, and the findings of this review remain open.'}` : `${ADVISER_PLAN} addresses part of the findings of this review.`,
         `It moves ${said.money(x.movedCr, 'money the plan moves')}, ${said.pct(x.movedPct, 'money the plan moves')} of the portfolio.`,
         done.length > 0 ? `It ${joinList(done)}.` : null,
-        x.equityKnown && (mix || !steady) ? `After it, equity is ${said.pct(x.equityPct.after, 'mix after the plan')} and debt ${said.pct(x.debtPct.after, 'mix after the plan')} of the portfolio${steady ? ', as now' : ''}.` : null,
+        x.equityKnown && (mix || !steady) ? `After it, ${x.hybrid ? 'by asset class, ' : ''}equity is ${said.pct(x.equityPct.after, 'mix after the plan')} and debt ${said.pct(x.debtPct.after, 'mix after the plan')} of ${partOf(x.shift)}${steady ? ', as now' : ''}.` : null,
         open.length > 0 ? `It leaves open ${joinList(others > 0 ? [...named, `${said.count(others, 'count')} other ${others === 1 ? 'finding' : 'findings'}`] : named)}.` : null,
         more > 0 ? `Its effect on ${said.count(more, 'count')} further ${more === 1 ? 'finding' : 'findings'} is not measured here.` : null,
         open.length > 0 ? 'We recommend treating these points as the next stage of the review.' : null,

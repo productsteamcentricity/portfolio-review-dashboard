@@ -5,7 +5,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { refusal, Said } from '../../../app/src/commentary/say.ts';
-import { adviserPlan, advise, analystPlan, cardsBesidePlans, closingAt, glanceOnHouses, KEPT, LEFT_ALONE, LOWERED, NOT_ADDED_TO, ONE_STAYS, oneOfEach, shiftOf, SOME_LEAVE, type Agrees, type PlanOnDeck, type Target } from '../../../app/src/commentary/plan.ts';
+import { adviserPlan, advise, analystPlan, cardsBesidePlans, closingAt, everyPlan, glanceOnHouses, KEPT, LEFT_ALONE, LOWERED, NOT_ADDED_TO, ONE_STAYS, oneOfEach, shiftOf, SOME_LEAVE, type Agrees, type PlanOnDeck, type Target } from '../../../app/src/commentary/plan.ts';
 import { itemText, NO_EXTRAS, overallText, type Scene } from '../../../app/src/commentary/observations.ts';
 import type { InsightFinding } from '../../../app/src/insights/finding.ts';
 import type { PortfolioFacts } from '../../../app/src/insights/facts.ts';
@@ -55,6 +55,18 @@ describe('a sentence beside a plan', () => {
     assert.equal(say([own], LOWERED, [house('House X', 'A', 'B')]), "The adviser's plan reduces Sample A and adds to Sample B.");
     assert.equal(say([own], LOWERED, [house('House X', 'B', 'D')]), "The adviser's plan adds to it.", 'one way only: as before');
     assert.equal(say([own], NOT_ADDED_TO, [{ label: 'Sample Steel Ltd.', ids: ['B'] }], { what: 'name' }), "The adviser's plan adds to Sample Steel.", 'no legal form at the end of a sentence');
+  });
+  test('where the house of a fund it buys is not known, a plan is said to add to a house whose known lines gain, and nothing else (CR-0059, D451)', () => {
+    const house = (label: string, id: string): Target => ({ label, ids: [id], houses: [label] }), own = adviserPlan([{ action: 'Exit', holdingIds: ['A'] as never }], ['A', 'B', 'C'], new Map());
+    const by: Record<string, number> = { A: -500, B: 1, C: 0 }, open: PlanOnDeck = { ...own, housesUnknown: (t) => by[t.ids[0]!]! };
+    assert.equal(say([own], LOWERED, [house('House X', 'A'), house('House Y', 'B')]), "The adviser's plan exits House X and keeps the other.");
+    assert.equal(say([open], LOWERED, [house('House X', 'A'), house('House Z', 'C')]), say([], LOWERED, [house('House X', 'A'), house('House Z', 'C')]), 'the advice stands');
+    assert.equal(say([open], LOWERED, [house('House X', 'A'), house('House Y', 'B')]), "The adviser's plan adds to House Y.");
+    assert.equal(everyPlan([open], NOT_ADDED_TO, [house('House X', 'A')]), true);
+    assert.equal(everyPlan([open], NOT_ADDED_TO, [house('House Y', 'B')]), false);
+    assert.equal(say([open], LOWERED, [T('A')]), "The adviser's plan exits it.", 'a fund is not a house');
+    const glance = 'Trimming House X back toward the 20% cap and redeploying into other quality houses already held (House Y) would reduce house-level concentration.';
+    assert.equal(glanceOnHouses(glance, [house('House X', 'A'), house('House Z', 'C')], '20%', [open], new Said('crore')), glance);
   });
   test('a folded finding goes in before the closing sentence, whichever it is', () => {
     const at = (t: string): string => t.slice(closingAt(t) + 2);

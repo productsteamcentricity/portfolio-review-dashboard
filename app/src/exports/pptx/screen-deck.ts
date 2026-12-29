@@ -87,7 +87,7 @@ import { deckAmcInsight, deckAssetInsight, deckEquityInsight } from '../../comme
 // CR-0020 (W-202): the two CIO pages
 import { observationBullets } from '../../commentary/slide.ts'; // CR-0041
 import { deckRun, openingOf, regularGaps, saidOf } from '../../commentary/page1.ts';
-import { fundsHeld } from '../../commentary/plan-outcome.ts';
+import { fundsHeld, shareAfter } from '../../commentary/plan-outcome.ts';
 import { ADVISER_PLAN, adviserPlan, analystPlan, cardsBesidePlans, everyPlan, glanceOnHouses, LEFT_ALONE, NOT_ADDED_TO, ONE_STAYS, partsOf, shiftOf, type PlanOnDeck, type Shift, type Target, type CompanyAfter } from '../../commentary/plan.ts'; // CR-0047
 import { leftOutNotes } from '../../commentary/net-equity.ts';
 import { PART_KNOWN, snapshotDesign, type Side, type SnapshotDesign } from '../../commentary/snapshot-design.ts'; // CR-0050
@@ -103,7 +103,7 @@ import { lintText } from './text-lint.ts';
 import { C54_POST_ID, C54_PRE_ID, c54Renderer, type C54Input } from './components/C-54-weighted-analytics.ts'; // CR-0052
 import { c55Renderer } from './components/C-55-rebalance-why.ts';
 import { changeParagraphs, currentParagraphs } from '../../commentary/rebalancing-analytics.ts';
-import { equityKnownOf } from '../../commentary/net-equity.ts';
+import { equityKnownOf, fundBookKnownOf } from '../../commentary/net-equity.ts';
 import { equityLooked, rebalancingAnalytics } from '../../views/rebalancing-analytics-vm.ts';
 import { weightedBeforeAfter, type AnalyticsSide } from '../../views/weighted-analytics.ts';
 import { c46Renderer, C46_PAGE_OF } from './components/C-46-cio-reading.ts'; // W-211
@@ -137,20 +137,20 @@ export function deckPlans(inp: Pick<DeckInputs, 'scenario' | 'review' | 'lookthr
     const funds = after!.outcome.after.filter((x) => h.holdingIds.includes(x.id) && !held.has(x.id)).map((x) => plainText(x.instrumentName));
     return funds.length === 0 ? [] : [[h.key, funds] as const, [h.name, funds] as const];
   }));
+  /** What the plan does to the known lines of a house, the new ones included, paise. */
+  const intoHouse = (t: Target): number => {
+    const ids = new Set<string>([...t.ids, ...(after!.postScope?.amc.houses ?? []).filter((h) => t.houses!.includes(h.key) || t.houses!.includes(h.name)).flatMap((h) => h.holdingIds)]);
+    return after!.outcome.changes.reduce((n, c) => n + (ids.has(c.holdingId) ? c.after - c.before : 0), 0);
+  };
   const run = inp.cio?.run && !('why' in inp.cio.run) ? inp.cio.run : null;
   let reads: CompanyAfter | null = null; // made when a sentence first asks
   const company: CompanyAfter = (key) => (reads ??= run && run.facts.scopeKey === 'family' && inp.cio!.refs ? companiesAfter(run.facts, inp.cio!.refs, after!) : () => null)(key);
   return [
     ...(after && ['C-27', 'C-28', 'C-29'].some((id) => ids.includes(id))
-      ? [{ ...adviserPlan(after.plan.rows, [...held], bought, soldWhole(after.outcome), shift()), company }] : []),
+      ? [{ ...adviserPlan(after.plan.rows, [...held], bought, soldWhole(after.outcome), shift()), company, ...(fundBookKnownOf(after.outcome.after).houses ? {} : { housesUnknown: intoHouse }) }] : []),
     ...(P && ids.includes('C-40') ? [analystPlan(P.recs, { classes: new Map(), leansTo: heavier(inp.lookthrough?.holdings ?? [], new Set(P.recs.flatMap((r) => r.destinations.flatMap((d) => d.holdingIds as readonly string[])))) })] : []),
   ];
 }
-/** What part of the portfolio these holdings are after the plan, percent. */
-const shareAfter = (a: Pick<AfterPlan, 'outcome'>) => (ids: readonly string[]): number | null => {
-  const cr = (hs: readonly Holding[]): number => hs.reduce((t, h) => t + (h.inclusion.status === 'included' && h.cmv.kind === 'value' ? h.cmv.v : 0), 0), all = cr(a.outcome.after);
-  return all > 0 ? (cr(a.outcome.after.filter((h) => ids.includes(h.id))) / all) * 100 : null;
-};
 const fundsOf = fundsHeld;
 /** W-177: the post variant of an analytics slide (the live `postan` titles and sub-line, with the live rbMissNote). */
 const postOf = (title: string, lead: string, miss: string): PostVariant => ({ title, lead: [miss ? `${lead} ${miss}` : lead] });
@@ -225,9 +225,11 @@ export function snapshotOf(inp: ScreenDeckInput, scope: DeckPlan['scope'], ids: 
     ? buildHoldingsVM(inp.review, { returns: inp.irrReturns, deck: true }).clients.find((c) => scope.clientIds.includes(c.key)) ?? null : null;
   const now: Side = { equity: x ? equityVM(x, opts) : null, debt: x ? debtVM(x, opts) : null, amc: amcOf(x, held), overlap: pairsNow(x), funds: fundsOf(x, held) };
   const own = inp.scenario?.after && ['C-27', 'C-28', 'C-29'].some((id) => ids.includes(id)) && scope.kind === 'family' && inp.scenario.after.outcome.changes.some((c) => c.before !== c.after) ? { a: inp.scenario.after, v: rbDeckVMs(inp, inp.scenario.after) } : null;
+  // D442: no share of a fund house, and no number of funds, after a plan that leaves them not known
+  const book = own && fundBookKnownOf(own.a.outcome.after);
   const after: Side | null = own && {
-    equity: own.v.post.equity, debt: own.v.post.debt, amc: amcOf(own.a.postScope, own.a.outcome.after),
-    overlap: own.v.overlap ? c17Shown(own.v.overlap, c17Capacity(cambria)).vm : null, funds: fundsOf(own.a.postScope, own.a.outcome.after),
+    equity: own.v.post.equity, debt: own.v.post.debt, amc: book!.houses ? amcOf(own.a.postScope, own.a.outcome.after) : null,
+    overlap: own.v.overlap ? c17Shown(own.v.overlap, c17Capacity(cambria)).vm : null, funds: book!.funds ? fundsOf(own.a.postScope, own.a.outcome.after) : null,
   };
   const run = inp.cio?.run && !('why' in inp.cio.run) ? inp.cio.run : null, inScope = new Set<string>(run?.facts.holdings.map((h) => h.id) ?? []);
   const plans = deckPlans(inp, ids);
@@ -244,7 +246,7 @@ export function snapshotOf(inp: ScreenDeckInput, scope: DeckPlan['scope'], ids: 
     scope: scope.kind, unit: slideUnit([...(cmv?.kind === 'value' ? [cmv.v] : []), ...(own ? [own.a.outcome.totals.portfolioAfter / 1e9] : [])]), overview, client, now,
     returns: contributorsVMOf(inp.returns, inp.review, inp.performance).scopes.find((s) => s.key === scope.key) ?? null,
     run, lead: run ? openingOf(run, inp.cio!.state, plans) : null, regularGap: run ? regularGaps(inp.performance, run.facts) : () => null, plans,
-    adviser: own && adviser && after ? { plan: adviser, after, totals: own.a.outcome.totals, kept: kept(), company: adviser.company ?? (() => null), equity: equityLooked(inp, own.a), share: shareAfter(own.a) } : null,
+    adviser: own && adviser && after ? { plan: adviser, after, totals: own.a.outcome.totals, kept: kept(), company: adviser.company ?? (() => null), equity: equityLooked(inp, own.a), share: shareAfter(held, own.a.outcome.after) } : null,
     measures: weightedMeasures(inp, scope.kind === 'family' ? null : inScope, own ? own.a : null),
   });
   const valued = scope.kind === 'family' ? cmv : run?.facts.totalValueCr;

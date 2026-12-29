@@ -232,7 +232,9 @@ describe('the financial review of the sentences', () => {
     assert.match(says(s(60, 14.5), s(68, 13.75), at2(58, 66, true)), /^The plan raises the share of equity\. With the shares inside hybrid funds counted, net of hedges, equity goes from 58\.00% to 66\.00%/);
     // D425: a hybrid fund exchanged for one that hedges; money taken out, so that the share rises and the equity does not
     assert.equal(says(s(40, 14.5, 60), s(40, 13.75, 60), at2(82, 81, true)), `${LOW} With the shares inside hybrid funds counted, net of hedges, equity goes from 82.00% to 81.00% of the portfolio.`);
-    assert.match(says(s(60, 14.5), s(68, 13.75), at2(60, 68, false, 6)), /^The plan raises the share of equity\. Equity goes from 60\.00% to 68\.00% of what stays invested\. The weighted/);
+    // (6 Cr of equity is 68% of the 8.82 Cr that stays invested)
+    const less = s(68, 13.75); less.a.total = { ...less.a.total, cr: 6 / 0.68 };
+    assert.match(says(s(60, 14.5), less, at2(60, 68, false, 6)), /^The plan raises the share of equity\. Equity goes from 60\.00% to 68\.00% of what stays invested\. The weighted/);
     // D437: no hybrid fund held: the asset class, and no word of hybrid funds
     const none = at2(60, 68); assert.doesNotMatch(says(s(60, 14.5), s(68, 13.75), { now: { ...none.now, pct: 63, hybrid: false }, then: { ...none.then, pct: 71, hybrid: false } }), /hybrid|63|71/);
     // not known: no conclusion

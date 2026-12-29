@@ -63,6 +63,7 @@ export const SOURCES = {
   'largest contributors': derived('allocation multiplied by XIRR, holding by holding, the three largest over all', 'C-24', HOLDINGS),
   'holdings behind since purchase': derived('the active fund holdings of a year or more whose XIRR is below their benchmark\'s', HOLDINGS), 'funds behind on both': derived('those among them that also trail over market periods, counted', PERFORMANCE),
   'money the plan moves': printed('C-27'), 'funds under the plan': derived('the mutual funds held now and after the plan, each scheme once', 'C-27'),
+  'class after the plan': derived('a class that the plan leaves outside its range, on the basis of its row of the profile', 'C-12'),
   'mix after the plan': derived('the equity and the debt class over the portfolio after the plan', 'C-27'),
   'laggards share': derived('the funds named as behind, over the portfolio'),
   'gap to benchmark': derived('the fund\'s return and its benchmark\'s, both as printed, one less the other', PERFORMANCE),

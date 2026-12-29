@@ -8,6 +8,7 @@ import type { Figure } from '../../../views/overview-vm.ts';
 import type { ReturnsContributionRow, ReturnsList, ReturnsListId, ReturnsScopeVM, ReturnsVM } from '../../../views/returns-vm.ts';
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
 import { NO_CONTRIBUTOR_DECK_TEXT, NO_CONTRIBUTOR_TEXT, REFUSED_JOINS_NOTE, ROWS_NOTE } from '../../../views/returns.ts';
+import { ROWS_MARK } from '../../../engine/returns/rows-xirr.ts';
 import { chromeSlide, colour, type ColourToken, type Logo } from '../chrome.ts';
 import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
@@ -100,10 +101,13 @@ export type C24Options = {
   asOnText?: string | null;
 };
 
-function sourceOf(rows: readonly ReturnsContributionRow[], refused: boolean): string {
+/** CR-0059 (D446): the figures marked (c) or (a) are worked out from the file's rows, so the source says them apart. */
+function sourceOf(rows: readonly ReturnsContributionRow[], refused: boolean, texts: readonly string[]): string {
   if (rows.length === 0 || rows.some((r) => r.xirrSource === undefined)) return '';
   if (rows.every((r) => r.xirrSource === 'irr')) return C24_SOURCE_IRR;
-  return rows.every((r) => r.xirrSource === 'base') ? C24_SOURCE_BASE : refused ? C24_SOURCE_MIXED_REFUSED : C24_SOURCE_MIXED;
+  const given = rows.every((r) => r.xirrSource === 'base') ? C24_SOURCE_BASE : refused ? C24_SOURCE_MIXED_REFUSED : C24_SOURCE_MIXED;
+  const marks = Object.values(ROWS_MARK).filter((m) => texts.some((t) => t.endsWith(`(${m})`)));
+  return marks.length === 0 ? given : given.replace(/\.$/, () => `; the figures marked ${marks.map((m) => `(${m})`).join(' and ')} are computed from its purchase rows.`);
 }
 
 type Line = { list: ReturnsList } & ({ kind: 'band' | 'head' | 'empty' } | { kind: 'row'; row: ReturnsContributionRow });
@@ -127,7 +131,7 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
   const texts = lists.flatMap((l) => l.rows.flatMap((r) => c24Texts(r, l)));
   const footnote = clientFootnote([
     opts.asOnText ? `Portfolio as on ${opts.asOnText}.` : '', scope.kind === 'family' ? '' : `${scope.pickerLabel}.`, ...rowsNotes(scope, texts),
-    scope.notRankedText ?? '', scope.laggardsNotRankedText ?? '', texts.some((t) => MARK.test(t)) ? C24_MARKED : '', lists.some((l) => l.id === 'contributors' && l.rows.length > 0) ? C24_METHOD : '', opts.sourceSentence ? sourceOf(rows, scope.notes.some((x) => x.id === REFUSED_JOINS_NOTE)) : '', texts.includes('NA') ? NA_NOTE : '',
+    scope.notRankedText ?? '', scope.laggardsNotRankedText ?? '', texts.some((t) => MARK.test(t)) ? C24_MARKED : '', lists.some((l) => l.id === 'contributors' && l.rows.length > 0) ? C24_METHOD : '', opts.sourceSentence ? sourceOf(rows, scope.notes.some((x) => x.id === REFUSED_JOINS_NOTE), texts) : '', texts.includes('NA') ? NA_NOTE : '',
   ], measure).text;
   const figures: C24Figure[] = [];
   const spanned = (text: string, fill: ColourToken, ink: ColourToken, bold: boolean): PptxTableCell[] => {

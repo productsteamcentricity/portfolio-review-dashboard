@@ -31,6 +31,7 @@ import { plainText } from './format.ts';
 import { deckSpelling } from '../exports/pptx/client-table.ts';
 import { moneyTotal } from '../engine/aggregate/sum.ts';
 import { NOT_CLASSIFIED } from '../engine/scenario.ts';
+import { fundBookKnownOf } from '../commentary/net-equity.ts';
 
 /** The weighted figures, in the order of the table's columns. Percent numbers but beta, sortino and sharpe. */
 export const WEIGHTED_METRICS = ['score', 'r1y', 'r3y', 'r5y', 'beta', 'sd', 'alpha', 'sortino', 'sharpe', 'dc', 'roll3y'] as const;
@@ -50,8 +51,9 @@ export type WeightedFigures = Record<WeightedMetric, WeightedFigure | null>;
 /** What the plan does with a fund, read off its value before and after; null: nothing. */
 export type FundMove = 'exit' | 'reduced' | 'topup' | 'new';
 
-/** A line of the category table: an asset class, a category inside equity, or the total. `funds`: schemes, each once; 0: no fund. */
-export type AnalyticsRow = { level: 'asset' | 'category' | 'total'; key: string; asset: AssetKey | null; label: string; funds: number; cr: number; pct: number; m: WeightedFigures };
+/** A line of the category table: an asset class, a category inside equity, or the total. `funds`: schemes, each once; 0: no fund;
+ * null: a holding of the line may be a mutual fund, and it is not known (commentary/net-equity.ts fundBookKnown, D442). */
+export type AnalyticsRow = { level: 'asset' | 'category' | 'total'; key: string; asset: AssetKey | null; label: string; funds: number | null; cr: number; pct: number; m: WeightedFigures };
 /** A fund (each scheme once), or a holding that is not a fund (`fund: false`). */
 export type AnalyticsFund = { key: string; name: string; fund: boolean; passive: boolean; asset: AssetKey; category: string; cr: number; pct: number; m: WeightedFigures; move: FundMove | null };
 export type WeightedAnalytics = {
@@ -170,7 +172,7 @@ export function weightedAnalytics(inp: WeightedInput): WeightedAnalytics {
   const pct = (cr: number): number => (whole > 0 ? (cr / whole) * 100 : 0);
   const row = (level: AnalyticsRow['level'], key: string, asset: AssetKey | null, label: string, own: readonly Item[]): AnalyticsRow => {
     const cr = moneyOf(own);
-    return { level, key, asset, label, funds: new Set(own.filter((x) => x.fund).map((x) => x.key)).size, cr, pct: pct(cr), m: figuresOf(own, whole <= 0 || cr <= 0) };
+    return { level, key, asset, label, funds: fundBookKnownOf(own.map((x) => x.h)).funds ? new Set(own.filter((x) => x.fund).map((x) => x.key)).size : null, cr, pct: pct(cr), m: figuresOf(own, whole <= 0 || cr <= 0) };
   };
   const rows: AnalyticsRow[] = [];
   const funds: AnalyticsFund[] = [];

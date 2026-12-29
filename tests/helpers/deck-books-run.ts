@@ -115,6 +115,30 @@ export const buyListed = (list: 'PMS_PERF' | 'AIF_PERF' | 'MF_PERF', crore: numb
   if (!f) throw new Error(`no fund of ${list}`);
   store.dispatch({ type: 'plan-row-add', row: { ...newAdditionInput(f.choice, vm.clients[0]!.value), add: { basis: 'amount', paise: crore * 1e9 } } as never });
 };
+/** CR-0059 (D451): plan rows for one held fund: `part` of it (hundredths of a percent; 10000: the whole) goes into the funds of `into`, held or of
+ * the app's lists, by the share given with each. */
+export const move = (from: string, part: number, into: ReadonlyArray<readonly [string, number]>) => (store: Store): void => {
+  const vm = worksheetVM(store.get(), { status: store.scenarioStatus(), list: store.fundList() });
+  if (vm.kind !== 'review') throw new Error('no review');
+  const e = vm.entries.find((x) => x.name === from);
+  if (!e) throw new Error(`${from} is not held`);
+  for (const c of e.clients) {
+    store.dispatch({ type: 'plan-row-add', row: part === 10000 ? addRowInput(e, c.client as string, 'Exit', null)! : addRowInput(e, c.client as string, 'Partial Rebalance', { basis: 'pct', bp: part })! });
+    const added = store.get().scenario.plan.rows.at(-1)!;
+    let row = added;
+    for (const [name] of into) {
+      const to = vm.entries.find((x) => x.name === name), listed = (store.fundList() ?? []).find((x) => x.choice.kind === 'listed' && x.choice.name === name)?.choice, choice = to ? { kind: 'held' as const, holdingIds: to.holdingIds } : listed;
+      const next = choice ? withDestinationAdded(row, choice) : null;
+      if (!next) throw new Error(`${name}: no destination`);
+      row = { ...next, id: added.id } as typeof row;
+    }
+    if (!('destinations' in row)) throw new Error(`${from}: no destination`);
+    const { id: _id, ...rest } = { ...row, destinations: row.destinations.map((d, i) => ({ ...d, share: { basis: 'pct' as const, bp: into[i]![1] } })) };
+    store.dispatch({ type: 'plan-row-change', id: added.id as string, row: rest as never });
+    const kept = store.get().scenario.plan.rows.at(-1)!;
+    if (!('destinations' in kept) || kept.destinations.length !== into.length) throw new Error(`${from}: the plan did not take the destinations`);
+  }
+};
 /** A holding sold whole at every client that has it, the money kept as cash. */
 export const exitWhole = (name: string) => (store: Store): void => {
   const vm = worksheetVM(store.get(), { status: store.scenarioStatus(), list: store.fundList() });
@@ -123,12 +147,13 @@ export const exitWhole = (name: string) => (store: Store): void => {
   for (const c of e.clients) store.dispatch({ type: 'plan-row-add', row: addRowInput(e, c.client as string, 'Exit', null)! });
   store.dispatch({ type: 'plan-cash', on: true });
 };
-/** CR-0058 (D425): one held fund sold whole, for each client, into another held one, or (D436) into a fund of the app's lists. */
-export const exchange = (from: string, into: string) => (store: Store): void => {
+/** CR-0058 (D425): one held fund sold whole, for each client, into another held one, or (D436) into a fund of the app's lists, or (D442,
+ * `typed`) into a fund the analyst typed. */
+export const exchange = (from: string, into: string, typed = false) => (store: Store): void => {
   const vm = worksheetVM(store.get(), { status: store.scenarioStatus(), list: store.fundList() });
   const [e, to] = [from, into].map((n) => (vm.kind === 'review' ? vm.entries.find((x) => x.name === n) : undefined));
   const listed = to ? null : (store.fundList() ?? []).find((x) => x.choice.kind === 'listed' && x.choice.name === into)?.choice;
-  const choice = to ? { kind: 'held' as const, holdingIds: to.holdingIds } : listed;
+  const choice = to ? { kind: 'held' as const, holdingIds: to.holdingIds } : typed ? { kind: 'typed' as const, name: into } : listed;
   if (!e || !choice) throw new Error(`${from} is not held, or ${into} is neither held nor listed`);
   for (const c of e.clients) {
     store.dispatch({ type: 'plan-row-add', row: addRowInput(e, c.client as string, 'Exit', null)! });

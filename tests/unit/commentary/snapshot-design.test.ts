@@ -277,7 +277,10 @@ describe('the tag says what the plan does with the row it stands on', () => {
     const still = { less: false, more: false, out: false }, plan = { name: "The adviser's plan", moves: new Map(c.facts.holdings.map((h) => [h.id as string, still])), newHouses: new Map() }, side = { equity: null, debt: null, amc: null, overlap: null, funds: 8 };
     const at = (x: { then: number; adds: boolean } | null, moves = plan.moves) => { const p = { ...plan, moves }; return snapshotDesign({ ...src({ run: c }), plans: [p], adviser: { plan: p, after: side, totals: { portfolio: 1e11, portfolioAfter: 1e11, released: 1e10, freshMoney: 0 } as never, kept: null, equity: null, share: () => null, company: (k) => (x === null || k !== key ? null : { ofBook: { now, then: x.then }, ofDebt: { now: 0, then: 0 }, adds: x.adds }) } }); };
     const tag = (d: ReturnType<typeof at>) => d.rows.find((r) => r.kind === 'CIO-B1')!.tag;
-    assert.deepEqual(tag(at({ then: now - 1, adds: true })), { inPlan: true, acts: true, text: `Lowers it to ${(now - 1).toFixed(2)}% of the portfolio`, next: null });
+    // CR-0059 (D448): lower because the plan sells some of it; where the plan sells nothing that holds it, a fall is no answer
+    const own = new Map([...plan.moves].map(([k]) => [k, { ...still, less: true }]));
+    assert.deepEqual(tag(at({ then: now - 1, adds: true })), { inPlan: false, acts: false, text: 'Track the total held in this company', next: null });
+    assert.deepEqual(tag(at({ then: now - 1, adds: true }, own)), { inPlan: true, acts: true, text: `Lowers it to ${(now - 1).toFixed(2)}% of the portfolio`, next: null });
     const up = at({ then: now + 1, adds: true });
     assert.deepEqual(tag(up), { inPlan: true, acts: false, text: `Raises it to ${(now + 1).toFixed(2)}% of the portfolio`, next: null });
     assert.doesNotMatch(up.strip.next, /add no more/);

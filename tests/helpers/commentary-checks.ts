@@ -12,11 +12,12 @@
 
 import type { BookDeck } from './deck-books-run.ts';
 import { chartDetail, type Slide } from './slide-inventory.ts';
-import { companyIn, sharesKnown } from './snapshot-checks.ts';
+import { bookKnown, companyIn, hybridOf, looksThrough, sharesKnown, takenOut } from './snapshot-checks.ts';
 import { cioWordedRunOfState, deckInputsOf } from '../../app/src/ui/store.ts';
 import { deckRun, saidOf } from '../../app/src/commentary/page1.ts';
 import { deckPlans } from '../../app/src/exports/pptx/screen-deck.ts';
 import type { AfterPlan } from '../../app/src/views/rebalancing-after.ts';
+import type { Holding } from '../../app/src/model/holding.ts';
 import { SOURCES, type Source } from '../../app/src/commentary/sources.ts';
 import { readingOf, readingsOf } from '../../app/src/insights/readings.ts';
 import { isEquityFund } from '../../app/src/insights/shared.ts';
@@ -66,7 +67,7 @@ const v = <T>(x: { kind: string } | null | undefined): T | null => (x && x.kind 
 
 export type Ctx = { rows: Row[]; inDeck: ReadonlySet<string>; facts: PortfolioFacts; findings: readonly InsightFinding[]; oneClient: boolean;
   /** CR-0051: the portfolio's return and its benchmarks', the funds' risk records, the review's holdings and the adviser's plan of the deck. */
-  headline: { fund: number; bench: number } | null; /** The portfolio's own XIRR, with or without a benchmark's; null: no transactions give it. */ ownXirr: number | null; risk: Readonly<Record<string, { kind: string }>>; /** The pooled XIRR of these funds' holdings, and of the same flows in their benchmarks. */ pool: (keys: readonly string[]) => [number, number] | null; held: ReadonlyArray<{ instrumentName: string; id: string }>; after: AfterPlan | null };
+  headline: { fund: number; bench: number } | null; /** The portfolio's own XIRR, with or without a benchmark's; null: no transactions give it. */ ownXirr: number | null; risk: Readonly<Record<string, { kind: string }>>; /** The pooled XIRR of these funds' holdings, and of the same flows in their benchmarks. */ pool: (keys: readonly string[]) => [number, number] | null; held: readonly Holding[]; after: AfterPlan | null };
 export function ctxOf(d: BookDeck): Ctx {
   const s = d.store.get();
   const r = cioWordedRunOfState(s);
@@ -195,7 +196,8 @@ const feeOf = (c: Ctx): number => { const hs = c.facts.holdings.filter((h) => ac
 /** The funds a sentence on pooled returns is about: a category's, or every active one. */
 const pooledIn = (c: Ctx, s: string): [number, number] | null => c.pool(activeFunds(c, / within (.+?) funds comes/.exec(s)?.[1]).map((f) => f.key));
 type Work = (f: string, name: string, c: Ctx, sentence: string) => boolean;
-const either = (f: string, cr: number, of: number): boolean => (f.startsWith('\u20b9') ? near(f, cr, 'cr') : near(f, (cr / of) * 100, 'pct'));
+// CR-0059: also a value below zero, printed with its sign before the currency
+const either = (f: string, cr: number, of: number): boolean => (f.startsWith('-\u20b9') ? cr < 0 && near(f.slice(1), -cr, 'cr') : f.startsWith('\u20b9') ? near(f, cr, 'cr') : near(f, (cr / of) * 100, 'pct'));
 /** Every derived figure worked out again: from the slides where they print its parts, else from the review's holdings, else (the
  * look-through's own sums) from the finding's evidence. */
 const WORK: Readonly<Record<string, Work>> = {
@@ -207,7 +209,7 @@ const WORK: Readonly<Record<string, Work>> = {
   'funds of the category behind': (f, _n, c, s) => numbers(f)[0] === activeFunds(c, / within (.+?) funds comes/.exec(s)?.[1] ?? '-').filter((x) => isBehind(c, x.label)).length,
   'line share after the plan': (f, _n, c, s) => { const hs = (c.after?.outcome.after ?? []).filter((h) => h.inclusion.status === 'included'), sum = (xs: typeof hs): number => xs.reduce((t, h) => t + (v<number>(h.cmv) ?? 0), 0); return near(f, (sum(hs.filter((h) => s.slice(0, s.indexOf(f)).split(' open ').pop()!.toLowerCase().includes(fundName(h.instrumentName).toLowerCase()))) / sum(hs)) * 100, 'pct'); },
   // CR-0058 (D425): the company in the plan's own holdings, by the engine's look-through of each; and the equity net of hedges
-  'company after the plan': (f, _n, c, s) => { const n = /Exposure to (.+?) is higher/.exec(s)?.[1] ?? /limit\. (.+?) is [\d.]+% of it/.exec(s)?.[1] ?? ''; const x = c.after && companyIn(n, c.after.outcome.after, c.after.postHoldings!); return !!x && near(f, / of the debt to $/.test(s.slice(0, s.lastIndexOf(f))) ? x.ofDebt : x.ofBook, 'pct'); },
+  'company after the plan': (f, _n, c, s) => { const n = /exposure to (.+?) is higher/i.exec(s)?.[1] ?? /limit\. (.+?) is [\d.]+% of it/.exec(s)?.[1] ?? ''; const x = c.after && companyIn(n, c.after.outcome.after, c.after.postHoldings!); return !!x && near(f, / of the debt to $/.test(s.slice(0, s.lastIndexOf(f))) ? x.ofDebt : x.ofBook, 'pct'); },
   'equity net of hedges': (f, _n, c, s) => { const x = equityInside(c); return x !== null && near(f, x, 'pct') && /, net of hedges, equity is /.test(s); },
   'positions the plan exits': (f, _n, c) => { const n = numbers(f)[0]!; return c.after !== null && n >= 1 && n <= c.after.outcome.changes.filter((x) => x.before > 0 && x.after === 0).length; },
   'active equity funds': (f, _n, c) => numbers(f)[0] === c.facts.funds.filter((x) => isEquityFund(x) && x.passive === false && c.facts.holdings.some((h) => h.fundKey === x.key && (v<number>(h.valueCr) ?? 0) > 0)).length,
@@ -226,10 +228,19 @@ const WORK: Readonly<Record<string, Work>> = {
   'money the plan moves': (f, _n, c) => { const x = c.after?.outcome.totals; return !!x && (f.startsWith('\u20b9') ? near(f, x.released / 1e9, 'cr') : near(f, (x.released / x.portfolio) * 100, 'pct')); },
   'funds under the plan': (f, _n, c) => { const x = c.after; if (!x) return false; const n = (hs: ReadonlyArray<{ instrumentName: string; id: string }>, s: AfterPlan['curScope']): number => { const ids = new Set([...s!.amc.houses, ...(s!.amc.notGiven ? [s!.amc.notGiven] : [])].flatMap((h) => h.holdingIds)); return new Set(hs.filter((h) => ids.has(h.id as never)).map((h) => plain(h.instrumentName))).size; }; return [n(c.held, x.curScope), n(x.outcome.after, x.postScope)].includes(numbers(f)[0]!); },
   'mix after the plan': (f, _n, c, s) => {
-    const m = /After it, equity is ([\d.]+)% and debt ([\d.]+)% of the portfolio/.exec(s), hs = (c.after?.outcome.after ?? []).filter((h) => h.inclusion.status === 'included'), sum = (xs: typeof hs): number => xs.reduce((t, h) => t + (v<number>(h.cmv) ?? 0), 0);
-    return !!m && sharesKnown(hs, c.after?.postHoldings ?? []) && ['Equity', 'Debt'].every((k, i) => near(`${m[i + 1]}%`, (sum(hs.filter((h) => h.assetClass === k)) / sum(hs)) * 100, 'pct')) && m.slice(1).includes(f.replace('%', ''));
+    const m = /After it, (by asset class, )?equity is ([\d.]+)% and debt ([\d.]+)% of (the portfolio|what stays invested)/.exec(s), hs = (c.after?.outcome.after ?? []).filter((h) => h.inclusion.status === 'included'), sum = (xs: typeof hs): number => xs.reduce((t, h) => t + (v<number>(h.cmv) ?? 0), 0);
+    return !!m && sharesKnown(hs, c.after?.postHoldings ?? []) && ['Equity', 'Debt'].every((k, i) => near(`${m[i + 2]}%`, (sum(hs.filter((h) => h.assetClass === k)) / sum(hs)) * 100, 'pct')) && m.slice(2, 4).includes(f.replace('%', ''))
+      && (m[1] !== undefined) === [...hs, ...c.held].some(hybridOf) && (m[4] === 'what stays invested') === takenOut(c.held, hs);
   },
 
+  // CR-0059: a class the plan leaves outside its range, on the basis of its row
+  'class after the plan': (f, _n, c, s) => {
+    const m = new RegExp(`(equity|debt|commodities|gold|REITs[^ ]*|\\w+) (above|below) its range \\(${f.replace('.', '\\.')} against ([\\d.]+)%\\)`, 'i').exec(s), a = c.after;
+    if (!m || !a) return false;
+    const hs = a.outcome.after.filter((h) => h.inclusion.status === 'included'), sum = (xs: typeof hs): number => xs.reduce((t, h) => t + (v<number>(h.cmv) ?? 0), 0);
+    const own = m[1]!.toLowerCase() === 'equity' ? looksThrough(hs, a.postHoldings ?? []) : hs.some(hybridOf) ? NaN : (sum(hs.filter((h) => (h.assetClass ?? '').toLowerCase() === m[1]!.toLowerCase())) / sum(hs)) * 100;
+    return near(f, own, 'pct') && (m[2] === 'above' ? own > Number(m[3]) : own < Number(m[3]));
+  },
   'fall in shares': (f, _n, c) => near(f, classOf(c, 'Equity') / 10, 'cr'),
   'houses above the cap': (f, _n, c, s) => {
     // three are named and the others counted: then every house above the cap is a part
@@ -278,7 +289,7 @@ const WORK: Readonly<Record<string, Work>> = {
     return r !== null && near(f, Math.round((r.bench - r.fund) * 100) / 100, 'gap');
   },
   'funds ahead': (f, _n, c) => { const x = viewed(c, 'Ahead of peers'); return either(f, x.cr, x.all); },
-  'funds behind': (f, n, c, s) => { const x = viewed(c, /not scored/.test(s) && f.startsWith('\u20b9') && sumCr(holdingsOf(c, n)) > 0 && !viewed(c, 'Behind peers').names.some((q) => plain(q) === plain(n)) ? 'Not scored' : 'Behind peers'); return either(f, x.cr, x.all); },
+  'funds behind': (f, n, c, s) => { const x = viewed(c, /not scored/.test(s) && /^-?\u20b9/.test(f) && sumCr(holdingsOf(c, n)) !== 0 && !viewed(c, 'Behind peers').names.some((q) => plain(q) === plain(n)) ? 'Not scored' : 'Behind peers'); return either(f, x.cr, x.all); },
   'funds compared': (f, _n, c) => c.findings.some((x) => x.testId === 'CIO-D1P' && near(f, (x.figures as { fundsWithReturnsCr: number }).fundsWithReturnsCr, 'cr')),
   'high grade': (f, _n, c) => near(f, v<{ highGradePctOfCredit: number }>(c.facts.detail?.debt)!.highGradePctOfCredit, 'pct'),
   'distance to the range': (f, _n, c, s) => { const m = /(\w+) (?:is|are)(?: [\d.]+% of the portfolio,)? (above|below) the range of ([\d.]+)% to ([\d.]+)%/.exec(s); const own = m && ipsShare(c, m[1]!); return !!m && own !== null && Math.abs(numbers(f)[0]! / (/ L$/.test(f) ? 100 : 1) - (Math.abs(own - Number(m[2] === 'above' ? m[4] : m[3])) / 100) * total(c)) < 0.02; },
@@ -527,15 +538,17 @@ const CLOSE = /\bclose them\b|\bconsolidating these\b/i;
 /** `houseOf`: the house of a fund: "bring Axis down" and "add to Axis Value" are opposite advice too. `plan`: the lines of the plans the
  * deck shows. A sentence is at fault that adds to what a plan reduces or exits, takes from what a plan keeps or adds to, keeps what
  * a plan exits, or keeps one of some funds and lets the others go where a plan does not (CR-0047). */
-export function adviceFaults(texts: readonly Said1[], plan: readonly PlanLine[], names: readonly string[], houseOf: ReadonlyMap<string, string>): string[] {
+export function adviceFaults(texts: readonly Said1[], plan: readonly PlanLine[], names: readonly string[], houseOf: ReadonlyMap<string, string>, /** D451: given where the plan of C-27 buys a fund whose house is not known: whether it adds to a house for certain. What it does with a house is
+ * then this and nothing else: that it keeps or lowers one cannot be known, and is not held against an advice. */ addsTo?: (house: string) => boolean): string[] {
   const all = texts.flatMap((s) => adviceOf(s, names));
   const bad = all.filter((a) => a.name.startsWith('(unnamed')).map((a) => `${a.at}: "${a.by}" does not say which fund`);
   for (const a of all) if (a.side === 'more') for (const b of all) if ((b.side === 'less' || b.side === 'no more') && (a.name === b.name || houseOf.get(a.name) === b.name)) bad.push(`${a.name}: "${a.by}" on ${a.at}, "${b.by}" on ${b.at}`);
   const at = (p: PlanLine): string => p.at ?? 'C-40';
   const own = (name: string, slide: string): PlanLine[] => plan.filter((p) => at(p) === slide && (p.name === name || houseOf.get(p.name) === name));
   const slides = [...new Set(plan.map(at))];
+  const houseNames = new Set(houseOf.values());
   for (const a of all) for (const slide of slides) {
-    const ps = own(a.name, slide);
+    const ps = !addsTo || slide !== 'C-27' || !houseNames.has(a.name) ? own(a.name, slide) : addsTo(a.name) ? own(a.name, slide).filter((p) => p.side === 'more') : [];
     if (a.side === 'more') for (const p of ps.filter((x) => x.name === a.name && (x.side === 'less' || x.side === 'exit'))) bad.push(`${a.name}: "${a.by}" on ${a.at}, and the plan on ${slide} ${p.side === 'exit' ? 'exits' : 'reduces'} it`);
     if (a.side === 'no more') for (const p of ps.filter((x) => x.side === 'more')) bad.push(`${a.name}: "${a.by}" on ${a.at}, and the plan on ${slide} adds to ${p.name}`);
     if (a.side === 'keep' && ps.length > 0 && ps.every((p) => p.side === 'exit')) bad.push(`${a.name}: "${a.by}" on ${a.at}, and the plan on ${slide} exits it`);
@@ -547,7 +560,7 @@ export function adviceFaults(texts: readonly Said1[], plan: readonly PlanLine[],
     const m = OTHER_HOUSES.exec(s.text);
     if (!m) continue;
     const told = s.text.replace(/\([^)]*\)/g, () => '');
-    for (const h of houses.filter((x) => told.includes(x))) for (const p of plan.filter((x) => x.side === 'more' && (x.house ?? houseOf.get(x.name)) === h)) bad.push(`${h}: "${m[0]}" on ${s.at}, and the plan on ${at(p)} adds to ${p.name}`);
+    for (const h of houses.filter((x) => told.includes(x))) for (const p of plan.filter((x) => x.side === 'more' && (x.house ?? houseOf.get(x.name)) === h && (!addsTo || at(x) !== 'C-27' || addsTo(h)))) bad.push(`${h}: "${m[0]}" on ${s.at}, and the plan on ${at(p)} adds to ${p.name}`);
   }
   for (const s of texts) for (const slide of slides) {
     const one = ONE_OF.exec(s.text) ?? CLOSE.exec(s.text);
@@ -566,7 +579,38 @@ export function planFaults(d: BookDeck, more: readonly Said1[] = []): string[] {
     const own = fundName(h.instrumentName), co = n.houseOf.has(own) ? undefined : [...n.companies].sort((a, b) => b.length - a.length).find((x) => own.toLowerCase().startsWith(x.toLowerCase()) || own.toLowerCase().includes(` ${x.toLowerCase()} `));
     if (co !== undefined && co !== own) of.set(own, co);
   }
-  return [...adviceFaults(texts, planOf(d), [...new Set([...n.funds, ...n.houses, ...n.companies])], of), ...mixFaults(texts, d)];
+  const then = d.store.get().afterPlan?.outcome.after, open = then !== undefined && !bookKnown(then).houses;
+  return [...adviceFaults(texts, planOf(d), [...new Set([...n.funds, ...n.houses, ...n.companies])], of, open ? (h) => houseTruth(d, h).net > 0 : undefined), ...houseMoveFaults(texts, d), ...mixFaults(texts, d)];
+}
+/** What the adviser's plan does with a fund house, worked out from the holdings before and after it: `net`: into its known lines, less out of
+ * them, Crore; nothing where it is less than a rupee. */
+function houseTruth(d: BookDeck, house: string): { does: string; net: number } {
+  const s = d.store.get(), then = s.afterPlan!.outcome.after, ids = new Set<string>(ctxOf(d).facts.holdings.filter((h) => h.fundHouse === house).map((h) => h.id));
+  const was = s.review!.holdings.filter((h) => ids.has(h.id)), held = new Set<string>(s.review!.holdings.map((h) => h.id)), of = new Set(was.map((h) => h.amcLabel)), cr = (h: Holding | undefined): number => (h ? v<number>(h.cmv) ?? 0 : 0);
+  const steps = [...was.map((h) => cr(then.find((x) => x.id === h.id)) - cr(h)), ...then.filter((h) => !held.has(h.id) && of.has(h.amcLabel)).map(cr)];
+  const more = steps.some((x) => x > 0), less = steps.some((x) => x < 0), out = less && !more && was.every((h) => cr(then.find((x) => x.id === h.id)) === 0);
+  return { does: out ? 'exits' : less && more ? 'reduces and adds to' : less ? 'reduces' : more ? 'adds to' : 'keeps', net: ((x) => (Math.abs(x) < 1e-7 ? 0 : x))(steps.reduce((t, x) => t + x, 0)) };
+}
+/** CR-0059 (D450, D451): what a sentence says the adviser's plan does with a fund house ("keeps Axis as it is", "exits it"). Where the house of
+ * a fund the plan buys is not on record it may be any house: only "adds to" can be true for certain, and only where the known lines of the
+ * house gain more than they lose. "It", "both" and "the other two" are the houses the text is about. */
+export function houseMoveFaults(texts: readonly Said1[], d: BookDeck): string[] {
+  const a = d.store.get().afterPlan;
+  if (!a) return [];
+  const n = namesOf(ctxOf(d)), known = bookKnown(a.outcome.after).houses, bad: string[] = [];
+  const names = [...new Set([...n.funds, ...n.companies, ...n.houses])].sort((x, y) => y.length - x.length);
+  const housesIn = (t: string): string[] => { let rest = t; const hit: string[] = []; for (const x of names) while (rest.includes(x)) { if (n.houses.includes(x)) hit.push(x); rest = rest.replace(x, () => '\u0000'); } return [...new Set(hit)]; };
+  for (const t of texts) for (const m of t.text.matchAll(/[Tt]he adviser's plan ((?:exits|reduces|adds to|keeps) [^.]*)\./g)) {
+    const before = t.text.slice(0, m.index), about = /fund.house|single-AMC|one house|\bAMCs?\b/i.test(before) ? housesIn(before) : [], told = housesIn(m[1]!);
+    for (const q of m[1]!.replace(/, and so does .*$/, () => '').matchAll(/(exits|reduces and adds to|reduces|adds to|keeps) (.*?)(?=,? (?:and )?(?:exits|reduces|adds to|keeps) |$)/g)) {
+      const own = housesIn(q[2]!), of = own.length > 0 ? own : /^(?:it|both|all|the other)\b/.test(q[2]!) ? about.filter((x) => !told.includes(x)) : [];
+      for (const house of of) {
+        const x = houseTruth(d, house);
+        if (known ? x.does !== q[1] : q[1] !== 'adds to' || x.net <= 0) bad.push(`${house}: "${m[0]}" on ${t.at}, ${known ? `and the plan ${x.does} it` : 'and the house of a fund the plan buys is not known'}`);
+      }
+    }
+  }
+  return bad;
 }
 /** Advice on an asset class, a sector or the mix that the adviser's plan moves the other way, worked out from the holdings before and after
  * it; and, for the AI Analyst's draft, which moves money inside a class only, the funds it adds to with more of the sector. */

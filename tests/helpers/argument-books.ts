@@ -74,6 +74,12 @@ export function equityBook(): DeckBook {
   const b = smallHedgeBook(), book = b.book.filter((r) => r.asset !== 'Hybrid');
   return { ...b, id: 'equity' as never, title: 'equity funds and a bond fund', holdings: book.length, book };
 }
+/** CR-0059 (D444): two members; the largest scheme is held by one of them, and the other has a fund to move into it. */
+export function twoMemberBook(): DeckBook {
+  const h = hybridBook().book, eq = h.filter((r) => r.asset === 'Equity'), of = (r: BookRow, lakh: number, client: string, n: number): BookRow => ({ ...at(r, lakh), client, folio: `TM-${n}` });
+  const book = [of(eq[0]!, 150, 'Sample Member One', 1), of(eq[1]!, 100, 'Sample Member One', 2), of(eq[2]!, 80, 'Sample Member Two', 3), of(h.find((r) => r.name.startsWith('Axis Balanced Advantage'))!, 100, 'Sample Member Two', 4)];
+  return { id: 'two-members' as never, title: 'a scheme of one member that the other buys', holdings: book.length, members: 2, distributors: 1, book };
+}
 /** CR-0058 (D437): the same, with a line of shares of negative value. */
 export function negativeBook(): DeckBook {
   const b = equityBook(), book = [...b.book, { ...at(b.book[0]!, -20), name: 'Sample Overdrawn Equity Fund' }];

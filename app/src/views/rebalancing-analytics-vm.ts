@@ -6,7 +6,7 @@ import type { AmcConcentration, ScopeLookthrough } from '../model/lookthrough.ts
 import type { Holding } from '../model/holding.ts';
 import type { AfterPlan } from './rebalancing-after.ts';
 import type { ReviewLookthrough } from '../model/lookthrough.ts';
-import { equityKnownOf } from '../commentary/net-equity.ts';
+import { equityKnownOf, fundBookKnownOf, housesNotKnown } from '../commentary/net-equity.ts';
 import { computeLiquidity } from '../engine/aggregate/allocation.ts';
 import { computeTotals } from '../engine/aggregate/totals.ts';
 import { ipsActuals, type IpsInput } from '../engine/ips.ts';
@@ -43,7 +43,7 @@ export function equityLooked(inp: { review: Pick<AnalyticsSources['review'], 'ho
   const now = side(inp.review.holdings, inp.review.assets, inp.lookthrough.holdings), then = side(after.outcome.after, after.assets, after.postHoldings);
   return now === null || then === null ? null : { now, then };
 }
-export type RebalancingAnalytics = { before: AnalyticsSide; after: AnalyticsSide; /** CR-0058, the workbook's. */ houses: { before: HousesSide | null; after: HousesSide | null }; composition: CompositionRow[]; why: Paragraph[]; reasons: ReadonlyMap<string, string> };
+export type RebalancingAnalytics = { before: AnalyticsSide; after: AnalyticsSide; /** CR-0058, the workbook's. */ houses: { before: HousesSide | null; after: HousesSide | null; /** Why there are no shares after the plan (D442); null where there are, or where no fund is held. */ why: string | null }; composition: CompositionRow[]; why: Paragraph[]; reasons: ReadonlyMap<string, string> };
 
 /** The average overlap of the pairs of equity funds compared (engine/overlap.ts comparedFunds), percent; null under two funds. */
 export function averagePair(o: ScopeLookthrough['overlap'] | null): number | null {
@@ -61,8 +61,9 @@ export function rebalancingAnalytics(inp: AnalyticsSources, after: AfterPlan | n
   if (!x.after) return null;
   const family = inp.lookthrough?.scopes.find((s) => s.basis.key === 'family');
   const now = averagePair(family?.overlap ?? null), then = averagePair(after.postScope?.overlap ?? null);
+  const known = fundBookKnownOf(after.outcome.after).houses;
   return {
-    before: x.before, after: x.after, houses: { before: housesSide(family?.amc, inp.review.holdings, unit), after: housesSide(after.postScope?.amc, after.outcome.after, unit) }, composition: compositionRows(x.before, x.after),
+    before: x.before, after: x.after, houses: { before: housesSide(family?.amc, inp.review.holdings, unit), after: known ? housesSide(after.postScope?.amc, after.outcome.after, unit) : null, why: housesNotKnown(after.outcome.after) }, composition: compositionRows(x.before, x.after),
     why: whyParagraphs({ equityKnown: equityKnownOf(inp.review.holdings, inp.lookthrough?.holdings) && equityKnownOf(after.outcome.after, after.postHoldings), now: x.before, then: x.after, totals: after.outcome.totals, averageOverlap: now === null || then === null ? null : { now, then }, unit }),
     reasons: shortReasons(after.plan, inp.review.holdings, after.outcome, x.before, x.after),
   };
