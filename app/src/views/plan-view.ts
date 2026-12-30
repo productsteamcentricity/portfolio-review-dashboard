@@ -57,8 +57,8 @@ export function sortValue(r: RowVM, key: PlanSortKey): string | number | null {
     case 'asset': return text(r.asset);
     case 'amount': return r.sortAmount;
     case 'pct': {
-      // the percent as the column prints it: Exit 100.00, Partial Rebalance and Top-Up their share; Retain and New Addition blank
-      const shown = r.amount.kind === 'exit' || r.amount.kind === 'qty' ? r.amount.pct : '';
+      // the percent as the column prints it: Exit 100.00, the others the one of their box (CR-0070: a New Addition too); Retain blank
+      const shown = r.amount.kind === 'retain' ? '' : r.amount.pct;
       const n = shown === '' ? NaN : Number(shown);
       return Number.isFinite(n) ? n : null;
     }

@@ -55,6 +55,7 @@ import type { HoldingId } from '../../model/ids.ts';
 // W-177: the Portfolio Rebalancing sheet (With Rebalancing only)
 import { REBALANCING_SHEET, rebalancingSheet, type RebalancingSheetInput } from './sheets/rebalancing.ts';
 import { REBALANCING_ANALYTICS_SHEET, rebalancingAnalyticsSheet, type RebalancingAnalyticsInput } from './sheets/rebalancing-analytics.ts'; // CR-0052
+import { PLAN_TAX_SHEET, planTaxSheet, type PlanTaxSheetInput } from './sheets/plan-tax.ts'; // CR-0066
 // W-178: the AI Analyst sheet (With Rebalancing only)
 import { AI_ANALYST_SHEET, aiAnalystSheet, type AiAnalystSheetInput } from './sheets/ai-analyst.ts';
 import { proposedFundsSheet, type ProposedFundsSheetInput } from './sheets/proposed-funds.ts';
@@ -191,6 +192,9 @@ export type WorkbookInput = {
   proposedFunds?: ProposedFundsSheetInput;
   /** CR-0052: the weighted analytics before and after the plan, in a With Rebalancing workbook whose plan moves money only; absent: no sheet. */
   rebalancingAnalytics?: RebalancingAnalyticsInput;
+  /** CR-0066: the tax of the plan (every sale with its units and purchase lots, each investor's set-off, tax, surcharge and cess), in a
+   * With Rebalancing workbook whose plan sells something only; absent: no sheet. With no figure: no sheet, and a line "Sheet left out". */
+  planTax?: PlanTaxSheetInput;
 };
 
 /** W-118b2: the scope of a workbook input when it is a client or an adviser; null for the family (the workbook as before). */
@@ -423,6 +427,9 @@ export function buildContext(input: WorkbookInput): BuildContext {
   if (input.rebalancing) sheets.push(REBALANCING_SHEET); // W-177: the live sheet 13, With Rebalancing only, before the audit log
   if (input.proposedFunds) sheets.push(SHEETS.proposedFunds); // W-191: with a plan that proposes a fund only
   if (input.rebalancingAnalytics) sheets.push(REBALANCING_ANALYTICS_SHEET); // CR-0052
+  // CR-0066: the tax of a plan that sells something; with no figure the sheet is left out and the Read Me says why
+  const planTax = input.planTax?.vm ?? null;
+  if (planTax !== null) { if (planTax.kind === 'tax') sheets.push(PLAN_TAX_SHEET); else leftOut.push({ sheet: PLAN_TAX_SHEET, reason: planTax.why }); }
   if (input.aiAnalyst) sheets.push(AI_ANALYST_SHEET); // W-178: With Rebalancing only
   sheets.push(SHEETS.audit, SHEETS.manifest);
   const figures: FigureCell[] = [];
@@ -491,6 +498,8 @@ export function overviewSheets(input: WorkbookInput): { ctx: BuildContext; sheet
   if (input.rebalancing) sheets.push(rebalancingSheet(input.rebalancing)); // W-177
   if (input.proposedFunds) sheets.push(proposedFundsSheet(input.proposedFunds)); // W-191
   if (input.rebalancingAnalytics) sheets.push(rebalancingAnalyticsSheet(input.rebalancingAnalytics)); // CR-0052
+  const planTax = input.planTax?.vm ?? null; // CR-0066: with its figures only (else the Read Me names the sheet as left out)
+  if (planTax !== null && planTax.kind === 'tax') sheets.push(planTaxSheet(planTax));
   if (input.aiAnalyst) sheets.push(aiAnalystSheet(input.aiAnalyst)); // W-178
   sheets.push(auditLogSheet(ctx));
   return { ctx, sheets };

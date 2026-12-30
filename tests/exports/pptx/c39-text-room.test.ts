@@ -4,6 +4,10 @@
 // investors, through the real store and deck: every paragraph of the view-model is on the slide, in its order, "Not included"
 // first; the table is whole on the first slide; the text stands under it while it has room there, at a smaller type before a slide
 // is added, and on a slide of its own where it has none. Invented books (tests/helpers/plan-tax-book.ts).
+// CR-0067, D529: these books hold units that are long term only later, so by the rule their sales have later dates, and Cost and Tax
+// Impact may then carry the two ways, "All now" beside "In stages", in a second table. The room of the text for itself is measured
+// here, as before, with every sale set to now by the adviser ("When to sell"): no later date, so one way and one table. The slide
+// with the two ways is measured in c39-two-ways.test.ts.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,6 +18,7 @@ import { FIT } from '../../../app/src/exports/pptx/fit.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { slideProse } from '../../../app/src/exports/pptx/prose.ts';
 import { PLAN_TAX, type PlanTaxVM } from '../../../app/src/views/plan-tax-vm.ts';
+import { withWhen } from '../../../app/src/views/worksheet-vm.ts';
 import { FUND_HEADER, toWorkbook } from '../../fixtures/make-irr-files.ts';
 import type { DeckBook } from '../../fixtures/deck-books.ts';
 import { deckOfBook, type BookDeck } from '../../helpers/deck-books-run.ts';
@@ -30,6 +35,8 @@ const deckOf = (b: TabBook, members: number, sales?: ReadonlyArray<readonly [str
     s.dispatch({ type: 'irr-picked', fileName: 'plan-tax-transactions.xlsx', bytes: toWorkbook(xlsx, [{ name: 'Tax Xirr', rows: [FUND_HEADER, ...b.flows] }]) });
     s.dispatch({ type: 'irr-accept' });
     sell(sales)(s);
+    // CR-0067: every sale now, so no later date and no two ways
+    for (const r of s.get().scenario.plan.rows) { const row = withWhen(r, 'now'); if (row) s.dispatch({ type: 'plan-row-change', id: r.id, row }); }
   } });
 };
 const slidesOf = (d: BookDeck) => d.inv.slides.filter((_s, i) => d.ofSlide[i] === 'C-39');
@@ -93,6 +100,24 @@ describe('the text at its longest beside a family: no paragraph is ever left off
     assert.equal(vm.rows.length, n);
     assertText(d, n);
   });
+  test('a family of eight alike: the fund they all sell is named once, and the hundredths the rows miss their total by are spread, one a row', async () => {
+    const d = await family(8), vm = vmOf(d);
+    // the fund no purchase of which is on file, Rs 70,000 with each of the eight: named once (before: eight times, once an investor)
+    assert.ok(vm.paragraphs[0]!.text.startsWith('8 holdings sold, worth ₹5.60 L, are outside the gains and the tax: Sample Nu Focused Fund - Regular Plan - Growth (8 investors, ₹5.60 L), as the transactions on file do not account for the units held.'), vm.paragraphs[0]!.text);
+    // By hand, each investor (tests/helpers/plan-tax-book.ts): redeemed 29,70,000; long term 7,05,000; short term 70,000; exemption
+    // 1,25,000; at the slab rate 20,000; tax 82,500 (0.825, which rounds to 0.83); with cess 85,800 (0.86). The family: tax 6,60,000
+    // (6.60) and 6,86,400 (6.86). Eight times 0.83 is 6.64, four hundredths over; eight times 0.86 is 6.88, two over. The four and the
+    // two are taken one a row from the first rows (alike, so the first), the two together where both fall: no investor reads more than
+    // a hundredth from his own figure (before: one read 0.79), and "Surcharge and cess" (3,300: 0.03) reads 0.03 or 0.04.
+    const own = ['29.70', '7.05', '0.70', '-', '1.25', '0.20'];
+    const name = (i: number): string => `Sample Investor P0${i}`;
+    assert.deepEqual(slidesOf(d)[0]!.tables[0]!.rows.slice(1).map((r) => r.cells.map((c) => c.text)), [
+      ...[1, 2].map((i) => [name(i), ...own, '0.82', '0.03', '0.85']),
+      ...[3, 4].map((i) => [name(i), ...own, '0.82', '0.04', '0.86']),
+      ...[5, 6, 7, 8].map((i) => [name(i), ...own, '0.83', '0.03', '0.86']),
+      ['Total', '237.60', '56.40', '5.60', '-', '10.00', '1.60', '6.60', '0.26', '6.86'],
+    ]);
+  });
   test('where the text stands: under the table while it has room, smaller before a slide is added, then on a slide of its own', async () => {
     const got: Array<[number, number, boolean, number]> = [];
     for (const n of FAMILY) { const r = assertText(await family(n), n); got.push([n, r.slides, r.under, r.size]); }
@@ -101,8 +126,10 @@ describe('the text at its longest beside a family: no paragraph is ever left off
     for (const [n, , under, size] of got) assert.ok(size >= (EXPECTED.find((x) => x[0] === n)![3]), `${n}: ${size} pt${under ? ' under the table' : ' on its own slide'}`);
   });
 });
-/** [investors, slides, the text under the table, the least type]: as measured; a change here is a change of the client's slide. */
-const EXPECTED: ReadonlyArray<readonly [number, number, boolean, number]> = [[1, 1, true, 12], [2, 1, true, 11], [4, 1, true, 9], [8, 1, true, 9], [12, 2, false, 11], [16, 2, false, 11]];
+/** [investors, slides, the text under the table, the least type]: as measured; a change here is a change of the client's slide.
+ * CR-0066: a fund sold by several investors is named once with their number, so the notes of a family are shorter: four and eight
+ * investors read at a larger type than before, and twelve now have the text under the table on ONE slide. */
+const EXPECTED: ReadonlyArray<readonly [number, number, boolean, number]> = [[1, 1, true, 12], [2, 1, true, 11], [4, 1, true, 11], [8, 1, true, 10], [12, 1, true, 9], [16, 2, false, 11]];
 
 describe('the other books of the piece: every paragraph is on the slide there too', () => {
   test('the first book (two investors), the third (holdings on value), and one sale alone', async () => {

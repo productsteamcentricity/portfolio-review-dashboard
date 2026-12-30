@@ -46,7 +46,7 @@ const APP_BLOCKS = ['engine', 'exporters', 'parsers', 'app_ui', 'boot'];
 const NETWORK = [/\bfetch\s*\(/, /XMLHttpRequest/, /\bWebSocket\b/, /\bEventSource\b/, /sendBeacon/, /\bimport\s*\(/,
   /https?:\/\//, /navigator\.serviceWorker/, /\bnew\s+Worker\s*\(/];
 const ENGINE_KEYS = ['palette', 'FONT', 'amcDisplay', 'amcKey', 'normalize', 'matchInstrument', 'matchPMS', 'perfDated', 'perfNote', 'resolveBench',
-  'benchmarkFor', 'bucketDefs', 'parseBaseRows', 'baseAoa', 'rowsXirr', 'rowsXirrTol', 'rowsImpliedDay', 'rowsShort', 'assetLabel', 'computeReview', 'computeTaxation', 'taxClassOf', 'taxClassify',
+  'benchmarkFor', 'bucketDefs', 'parseBaseRows', 'baseAoa', 'rowsXirr', 'rowsXirrTol', 'rowsImpliedDay', 'rowsShort', 'irrNameJoin', 'irrDist', 'irrOwnFlows', 'assetLabel', 'computeReview', 'computeTaxation', 'taxClassOf', 'taxClassify',
   'taxApplyAssumptions', 'taxAssumeFor', 'taxDefaults', 'xirr', 'aiaCompute', 'aiaWeights', 'aiaAmcCap', 'aiaOvBands', 'fmt',
   'riskBenchmarks', 'houseShareText', 'heldDirect', 'riskOnFile', 'activePeers', 'otherThanTrackers', 'holdsTrackers', /* CR-0044 */ 'fundRiskBenchmarks', 'ownIndexOf', 'isIndexFund', 'isIndexHolding',   /* CR-0036 */
   'debtRules',   /* CR-0040 */

@@ -266,7 +266,7 @@ Rules:
 - A table whose header has the room already is the same to the last figure (tested over a run of widths: the result with the
   rule equals the result without it wherever no header line fills its cell).
 - Header cells only. A long line of a body cell in the other tables keeps 0.75 pt whatever its length:
-  [KI-593](../KNOWN_ISSUES.md).
+  [KI-597](../KNOWN_ISSUES.md).
 
 Measured on decks of the test books (the three books with and without a plan, with every section ticked, a book without debt,
 and the large book with 21, 28 and 35 mutual funds), before and after, table by table:
@@ -282,7 +282,7 @@ and the large book with 21, 28 and 35 mutual funds), before and after, table by 
   end, less than the rule asks for.
 
 Not done: the tables that are not fitted by `fit.ts` (the projections table of Current vs Sample is laid out by hand); the body
-cells (KI-593). PowerPoint was not run: the room is the one section 7 measured on LibreOffice's pictures.
+cells (KI-597). PowerPoint was not run: the room is the one section 7 measured on LibreOffice's pictures.
 
 ## 10. After the review of the mends: three things the reader sees (at the join)
 

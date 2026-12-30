@@ -30,6 +30,7 @@ reads the advice of C-44, C-11 and C-17 against the plan in the same deck. C-46 
 [CR-0052](../change-requests/CR-0052-rebalancing-analytics.md) adds C-54 (Portfolio Analytics, before and after the plan) and C-55 (Rebalance and Why), gives C-27 one short
 reason a row (tan, bold: D-031) in place of the rationale, and withdraws C-46.
 [CR-0063](../change-requests/CR-0063-deck-tax-impact.md) builds C-39 (Cost and Tax Impact) straight after C-27 and puts the tax of the plan's sales under C-27 in place of "not assessed".
+[CR-0067](../change-requests/CR-0067-plan-in-stages.md) builds C-32 (What to Sell, and When) straight after C-39: the sales in units on at most three dates.
 [CR-0050](../change-requests/CR-0050-review-snapshot-design.md) draws the Review Snapshot as cards, rows and a strip of measures, and folds the
 proposed one into it.
 [CR-0054](../change-requests/CR-0054-debt-analytics-chart.md) lays out C-16 again and gives each credit category one colour, in place of
@@ -45,7 +46,7 @@ CR-0042's labels and CR-0043's rating colours on that slide.
 | Header bar | (0, 0) 960 x 64.8 pt, `#000000` | [DA §2.4]; exporter `base()` |
 | Header rule | (0, 63.4) 960 x 3.6 pt, gold `#BD9568` | same |
 | Title | (13, 10.1) 738 x 47.5 pt; Cambria 22 pt bold, white, upper case, anchored middle | same |
-| Logo, content slides | (768, 13) 178.8 x 38.9 pt, right edge at 946.8 pt, white logo on the bar (Q-39) | same |
+| Logo, content slides | (768, 13) 178.8 x 38.9 pt, right edge at 946.8 pt, white logo on the bar (Q-39); Centricity Global Private Client, whose tagline runs past its word: (759.6, 10.1) 187.2 x 44.6 pt, the same right edge and centre line (CR-0081) | same |
 | Logo, placeholder slides (cover excluded, title, dividers, closing) | lower right, right edge 946.8 pt, bottom 520 pt, no black plate (brief Phase 9; Q-39) | [I] |
 | Footer band | (0, 520.6) 960 x 19.4 pt, `#000000`; carries "Preview build, not for client use" at (13, 520.6) 931 x 19.4 pt, Cambria 8 pt italic white, anchored middle, exactly when the build channel is preview; empty on a release build (M1.4, D-039 point 7) | same; [I] |
 | Footnote | (13, 498.2) 931 x 18.7 pt; Cambria 8 pt italic `#6B6B6B`; sources, as-on dates, method, status markers | same |
@@ -209,7 +210,7 @@ footnote content. "Deck A" gives the reference slide; "Legacy" the exporter grou
 | C-29 | `rebal-impact` | Current vs post: market cap, sectors, holdings; ratings, sectors, issuers | equity / debt | RB | none | `rbimpact` |
 | C-30 | `prepost-composition` | Before and after by category: schemes, value, % of portfolio, change in value and pp | none | RB | 8 | none |
 | C-31 | `prepost-projection` | Current value; pre and post 3Y and 5Y returns weighted over the pre and post fund sets with coverage (D-023 point 3); illustrative values after 3 and 5 years; rupee difference; analyst expected returns for products without history; "historical" and "illustrative" labels; never a guarantee | none | RB (Q-36 answered) | none (brief) | `cvs` partly |
-| C-32 | `redemption-plan` | Instrument, units, reference NAV or price, estimated value (INR), timing (execution dates), rationale; units and INR together; date-block outlines (Q-37); no "Reinvest into" column (calculation kept in the model) | none | RB with unit data | 9, 11 | none |
+| C-32 | `redemption-plan` | What to Sell, and When ([CR-0067](../change-requests/CR-0067-plan-in-stages.md)): instrument, NAV, units (three decimals) and value in ₹ Lakh on each date and on all dates, gain, tax by financial year, rationale; an investor's line over his sales, a total; a 1 pt gold outline round the columns of each date (Q-37); no "Reinvest into" column (calculation kept in the model); under it the tax all now beside the tax on these dates; one native table, one text box | none | RB, a plan whose tax has a figure (C-39); on by default where a sale has a later date, else to tick (D508) | 9, 11 | none |
 | C-33 | `transition-plan` | Buckets by tax cost and timing with cumulative tax; schedule by date and financial year; analyst thresholds stated | none | RB, analyst opts in (Q-54) | 10 | none |
 | C-34 | `tax-lt-st` | Long vs short term by class with KPIs | scope | IRR data | none | `tax` |
 | C-35 | `tax-totals` | Roll-ups by product and asset | scope | IRR data | none | `tax` |
@@ -233,7 +234,7 @@ footnote content. "Deck A" gives the reference slide; "Legacy" the exporter grou
 | C-53 | `cio-stage3-methodology` | Data and methodology, a stage 3 CIO page (W-232), last of the annexure: as C-50 | continuation pages | a ticked line (as C-50) | none | none |
 | C-54 | `weighted-analytics` | Portfolio Analytics; with a plan Pre- and Post-Rebalancing Portfolio Analytics (CR-0052): five tiles (six with a Screener pack) with what each covers, and after the plan the figure before it; the categories with their weighted analytics; every fund with its share, tinted by the plan's action; up to three paragraphs (13 down to 11 pt, 10 or 9 pt where that alone keeps a side on one slide). Two native tables, one text box. `*` marks a figure that rests on a part of its line's value. The slides before and after a plan have one arrangement, and each the slides its own funds need (CR-0065): one slide up to about 29 funds (28 with a score), then a first slide with as many funds as fit and only the rows left on further slides, never fewer than eight lines there, and under a fund table that goes on a line that says so ("23 of 30 lines, continued on the next slide"); tables never under 9 pt. A side of which no tile's figure is known has no strip, and a page of which no figure at all is known, or only that no mutual fund is held, is left out before a plan, after it and without one, with its reason in the picker; no heading stands over paragraphs that are not there (CR-0065) | now / pre / post; tables side by side, the fund table over the whole column, the funds down the whole slide with the tiles over the categories, or (many categories) the funds on slides of their own | any holding; pre and post: a plan that moves money | 40, 43 of the owner's example | none |
 | C-55 | `rebalance-why` | Rebalance and Why (CR-0052): the composition before and after the plan by class and equity category (funds, value, share, change), and up to four paragraphs; one native table, one text box | continuation pages | a plan that moves money | 44 of the owner's example | none |
-| C-56 | `logo-page` | Logo page (CR-0062): the first page of a deck, before the cover: the chosen logo alone, centred on a white page (a room 5.8 x 1.6 in), an object of its own layout; no band, no text, no preview marker | none | a logo is chosen (always, in the app); ticked by default; not in a single-section download | 1 (the September client deck, without its photograph) | none |
+| C-56 | `logo-page` | Logo page (CR-0062): the first page of a deck, before the cover: the chosen logo alone, centred on a white page (a room 5.8 x 1.6 in; Centricity Global Private Client 7 x 1.6 in, CR-0081), an object of its own layout; no band, no text, no preview marker | none | a logo is chosen (always, in the app); ticked by default; not in a single-section download | 1 (the September client deck, without its photograph) | none |
 
 ## 5. Brief slide rules mapped to components
 
@@ -274,7 +275,7 @@ Order recommended in Q-32; each line lists components in order. A section appear
 6. Analytics and overlap: C-03, C-15, C-50 (W-232), C-16, C-48 (W-211), C-17, C-45, C-24 (contributors and laggards), C-18, C-19, C-20 (current), C-42
    (when historical data is used), C-43 (when index data is present).
 7. Holdings and performance: C-03, C-21, C-51 (W-232), C-22, C-49 (W-211), and C-54 when the deck has no plan (CR-0052).
-8. Rebalancing (RB only): C-03, C-54 (pre), C-27, C-39 (CR-0063), C-54 (post), C-55 (CR-0052), C-20 (proposed), C-30, C-31, C-32, C-33, C-28, C-15 and C-16 (post),
+8. Rebalancing (RB only): C-03, C-54 (pre), C-27, C-39 (CR-0063), C-32 (CR-0067), C-54 (post), C-55 (CR-0052), C-20 (proposed), C-30, C-31, C-33, C-28, C-15 and C-16 (post),
    C-17 (post), C-29, C-23, C-40 (if included), C-26 (if opened).
 9. Taxation: C-34 to C-38.
 10. Annexure: C-03, C-25, C-47 (W-211), C-41, C-24 tree page (optional), C-53 (W-232).

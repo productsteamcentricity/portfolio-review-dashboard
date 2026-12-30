@@ -46,7 +46,8 @@ Engine: `app/src/engine/tax/plan-tax.ts` (`planTax`). It adds one step, the part
 1. **What is sold: a number of units.** The owner's rule of 30 Dec 2026: "Tax calculation and rebalancing should always be done on
    number of units"; the analyst plans in amounts and the working shows the units. For each holding the plan reduces, the plan's
    outcome holds the amount taken out. The units sold are that amount at the value of one unit (the holding's market value over its
-   units in the portfolio file, unrounded), to the nearest 0.001 unit and never more than held; a holding sold whole is every unit on
+   units in the portfolio file, unrounded), to the nearest 0.001 unit (since CR-0070 the plan's own units, whole ones for what trades
+   on an exchange: [CR-0066](CR-0066-plan-tax-screen-workbook.md), rule 17) and never more than held; a holding sold whole is every unit on
    file, with every decimal the file gives (`engine/plan-units.ts`: the value of a unit, the units of an amount, the amount of a
    number of units; the pieces that put the units into the plan itself and into its stages read the same three steps). The lots are
    the open lots of section 7 (`lots.ts`), at the values of the review's tax date (the valuation date of the portfolio file, else the
@@ -60,7 +61,9 @@ Engine: `app/src/engine/tax/plan-tax.ts` (`planTax`). It adds one step, the part
    ("worked on value: a purchase without a price in the transactions file (a switch-in, as a rule)"). The slide names the holdings
    under their reason, both where both occur, and says that for a holding worked on value the split of the gain between long and
    short term is approximate (each purchase is taken at the holding's average gain). With the slide left out, the short basis under
-   Portfolio Actions counts them ("3 holdings worked on value"); where every sale is on value the sentence itself says so. The
+   Portfolio Actions counts them ("3 holdings worked on value"); where every sale is on value the sentence itself says so. (A
+   third reason since CR-0070, D487: a holding the plan keeps in rupees because 0.001 of its unit is worth more than ₹100. Its
+   purchases are known in units, and its split is not called approximate: CR-0066, rule 17.) The
    sentence under Portfolio Actions says "on units, oldest first": its footnote has little room, and the figure is printed only
    with its basis (rule 13). **How far the units
    can move a figure:** the value sold of a sale stands within the value of half a thousandth of a unit of the plan's amount, and its
@@ -143,7 +146,8 @@ table does not hold.
 - A fund acquired by a switch-in has its units in the portfolio file and no price in the transactions, so the units of each purchase
   are not known and it is worked on value, named, with that reason. Whether that is accepted under "always on number of units", or
   the purchase units are to come from another source (a registrar's statement, which the app does not hold).
-- Units are taken to 0.001 for every holding. Whether a listed share, an ETF or a bond is to be worked in whole units.
+- Units are taken to 0.001 for every holding. Whether a listed share, an ETF or a bond is to be worked in whole units. (Decided
+  since, D487 with CR-0070: what trades on an exchange is sold in whole units, and the tax takes the plan's units: CR-0066, rule 17.)
 
 The worker's choices, for the Moderator and the financial review to confirm:
 
@@ -154,11 +158,12 @@ The worker's choices, for the Moderator and the financial review to confirm:
 - **Gains are printed before losses**, with the losses set off in their own column, so that a row can be followed: gains, less the
   losses set off, less the exemption, less the gains left at the slab rate, is the amount taxed at the rates named in the text.
 - **One unit, ₹ Lakh, named once in the table's heading.** A sentence gives an amount with its own unit ("₹10.21 L", "₹1.80 Cr").
-- **The table adds up as printed** (the rule of [CR-0055](CR-0055-cost-one-slide.md)): where the investors' rounded figures miss
-  their total by a hundredth or two, the miss stands on the largest of them and the total keeps its own figure; "Surcharge and cess"
-  is the printed tax with them less the printed tax before them. The miss is rounding alone: at most half a hundredth of a lakh
-  (₹500) for each investor of the family, so the largest row of a family of eight can stand a few hundredths from its own rounded
-  figure. A miss larger than rounding explains is never moved.
+- **The table adds up as printed:** where the investors' rounded figures miss their total, the total keeps its own figure and the
+  miss is spread, one hundredth a row, over the rows nearest to rounding the other way; "Surcharge and cess" is the printed tax with
+  them less the printed tax before them. No investor's figure stands more than a hundredth of a lakh from its own rounded figure
+  ([CR-0066](CR-0066-plan-tax-screen-workbook.md), rule 11; at first the whole miss stood on the largest row, the rule of
+  [CR-0055](CR-0055-cost-one-slide.md), which in a family of eight alike left one investor four hundredths from his own figure). A
+  miss larger than rounding explains is never moved.
 - **The object count** of the slide is ten: the six of every page (title band, rule, foot band, logo, title, footnote), two headings,
   the table and the text box. Where the text has a slide of its own, the first carries the table and its heading and the second
   the text and its heading, each with the six of every page.
@@ -217,13 +222,14 @@ tax ₹1,19,375. Gains ₹10,50,000: no surcharge. Cess ₹4,775. Total ₹1,24,
 
 | Investor | Value redeemed | Long-term gains | Short-term gains | Losses set off | Exemption applied | Gains at slab rate | Tax before | Surcharge and cess | Tax with |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| One | 172.00 | 64.00 | 5.00 | 3.00 | 1.25 | 2.00 | 7.85 | 1.12 | 8.97 |
-| Two | 40.50 | 12.00 | 0.50 | 2.00 | 1.25 | - | 1.19 | 0.05 | 1.24 |
+| One | 172.00 | 64.00 | 5.00 | 3.00 | 1.25 | 2.00 | 7.84 | 1.13 | 8.97 |
+| Two | 40.50 | 12.00 | 0.50 | 2.00 | 1.25 | - | 1.20 | 0.04 | 1.24 |
 | Total | 212.50 | 76.00 | 5.50 | 5.00 | 2.50 | 2.00 | 9.04 | 1.17 | 10.21 |
 
 Row One, followed: 64.00 + 5.00 less 3.00 less 1.25 less 2.00 is 62.75, at 12.5%. The two taxes before surcharge and cess round to
-7.84 and 1.19, a hundredth short of their total 9.04 (9.0375): by the rule above it stands on the larger, 7.85. The tests check the
-engine against the rupee figures above and the slide against this table.
+7.84 and 1.19, a hundredth short of their total 9.04 (9.0375): by the rule above one row takes it, the one that then stands nearest
+to its own figures. That is Two: 1.20 for ₹1,19,375 and 0.04 of surcharge and cess for ₹4,775 (One would read 7.85 and 1.12 for
+₹1,12,950, further off). The tests check the engine against the rupee figures above and the slide against this table.
 
 **A second book** (`KINDS_BOOK`, one investor, all sold whole but a liquid fund), for what an estimate leaves out: a large cap fund
 bought on 5 Jan 2017 for ₹5,00,000 and worth ₹9,00,000 (gain ₹4,00,000 on actual cost: bought before 1 Feb 2018); an ELSS of two lots
@@ -247,8 +253,8 @@ cost on file, units in lock-in and gains at the slab rate. Exit load: not assess
 - **Said nowhere yet** (the financial review's smaller points): lots shared out between two holdings of one scheme where the file
   has no folio; holdings worked on cost alone because the file has no prices (each lot then has the holding's average gain, so the
   split by term is approximate); "investor" is the client name of the portfolio file, not a PAN.
-- **A named investor's printed figure** can stand a few hundredths of a lakh from its own rounding in a large family (the rule of
-  the table adding up); the review would hold it to one hundredth.
+- **A named investor's printed figure** could stand a few hundredths of a lakh from its own rounding in a large family; it is held
+  to one hundredth since [CR-0066](CR-0066-plan-tax-screen-workbook.md) (rule 11).
 - **Marginal relief** at a surcharge threshold; an investor who is not a resident individual.
 - **A table by fund** on the slide, and the lots sold in the workbook: the engine returns them (`PlanTax.sales`); nothing prints them yet.
 - **The Review Snapshot's next steps** do not name the figure yet: the view-model exports it (`PlanTaxVM.headline`) for the piece that

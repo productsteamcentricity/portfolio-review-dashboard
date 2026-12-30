@@ -20,7 +20,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   time with 0.75 pt, or 0.6% of the line where that is more, free at the end of every header line, and that fit stands where it
   takes no smaller type, no page more, no row more on two lines and no more height; elsewhere the table is as before. On the decks
   of the test books 60 of 78 such tables are mended (the Consolidated Holding Sheet, the performance sheet, the categories of
-  Portfolio Analytics) and no deck has a slide more. No figure changes. The body cells of the other tables: KI-593. Record:
+  Portfolio Analytics) and no deck has a slide more. No figure changes. The body cells of the other tables: KI-597. Record:
   [CR-0065](docs/change-requests/CR-0065-deck-fewer-slides-part-2.md), section 9.
 - **Portfolio Analytics is not printed as a page of dashes.** For a client who holds no mutual fund and of whom no other figure of
   the page is known (portfolio services only, a bond only), the page had one tile, "0 Mutual funds held", over tables of dashes,
@@ -61,6 +61,109 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   No figure, row or sentence of a slide changes; the line under a fund table that goes on is the one new line of words. Record, with the
   measures and what is not done: [CR-0065](docs/change-requests/CR-0065-deck-fewer-slides-part-2.md).
 
+### Fixed (W-310, CR-0080, current dashboard; in review)
+- **With a cash flow report loaded, each holding shows the XIRR of its own transactions.** A holding joins an instrument of the report by its whole name, or by
+  the same words with the same stated plan and option; the Growth and the IDCW option of a scheme are two instruments. It is the join of the
+  new dashboard. A holding that joins nothing keeps the base file's figure. The totals, the Fund IRR page, the observations, the CIO pages and the AI
+  Analyst follow.
+- **One fund through two distributors: each row its own XIRR,** where every distributor of the fund is a whole account: its units bought less sold are
+  those of its Closing row, and none moved from one distributor to another. A change of distributor is no sale: after one, and wherever units
+  cannot be told, the rows share the fund's figure, as before. A line of the Fund IRR page stays the fund's own figure. Transactions of a
+  distributor that no row carries are in no row and are counted in the note.
+- **The status line names a holding whose XIRR from the report is more than 1 point outside the base file's,** with both figures, five names at most; two files
+  more than 31 days apart are not compared, and it says so. On the screen only.
+- **A report removed or replaced:** the holdings go back to the base file's figures.
+- The insight bundle is built again (a holding's figures off its row). The page: MD5 `6E3F2D2E4B9BB6835962E9817FBC9051` ->
+  `A1F3DCA7D20B5CC9C9F7363CFFBF7FB9`; `data/` is untouched. Record: [CR-0080](docs/change-requests/CR-0080-irr-join.md).
+
+### Added (W-293, CR-0066, new dashboard's Rebalancing screen, workbook and Taxation tab; in review: a calculation on the screen and in a file, merged only with the financial review's GO and the owner's yes)
+- **"Tax of this plan", a block under the plan's table of section 6:** what the slide Cost and Tax Impact shows, for each investor and
+  the family (the same table, cell for cell, and the same sentences on how the estimate is made and what it leaves out), and one click
+  away the back calculation in units: every sale with the units sold and the value of a unit, and under it every purchase the units
+  are taken from, oldest first (bought on, units, cost and value of a unit, cost, value, gain, term, tax class). Where there is no
+  figure, one line says what to load. The tax is worked once for a plan and an entry, not at each draw of the screen.
+- **A surcharge rate entered below the one the plan's own gains reach is said so (D519):** under the box, in the block of section 6
+  and in section 7: "Below the 10% that the gains of this plan reach on their own: the tax may be higher." Only where it is so; the
+  rate is used as entered; the client's slide does not carry the line.
+- **A sheet "Tax of the plan" in the With Rebalancing workbook** whose plan sells something: each investor's figures in rupees with
+  the slide's own figure beside each, the gains by tax class before and after the set-off, every sale with its parts by term and its
+  purchase lots, what is not included with the reason, and how the estimate is made. The rows add up to the slide's figures. With no
+  figure the workbook has no such sheet and Read Me and Controls says why.
+- **The surcharge rate of an investor can be entered** (in the block, and beside the slab rate in section 7; empty by default): the
+  plan's tax then takes that rate in place of the band its own gains reach, never above the cap on capital gains, and the slide, the
+  block and the sheet say which was used. Nothing entered: every figure is as before.
+- **The table adds up as printed with no wrong figure for an investor:** where the investors' rounded figures miss their total, the
+  miss is spread, one hundredth of a lakh a row, over the rows nearest to rounding the other way, and the total keeps its own figure
+  (before, the whole miss stood on one row: in a family of eight alike investors one read 0.79 beside seven at 0.83). The slide, the
+  block and the sheet print the same figures.
+- **The notes are shorter and name each fund once:** a fund several investors sell is named once with their number ("... (8 investors,
+  ₹5.60 L)"), not once an investor, and one sentence names the holdings worked on value, each reason with its own. On the test family
+  the notes of four and of eight investors are drawn at a larger type, and twelve investors fit on one slide where they took two.
+- **True causes, and no contradiction** (the financial review's follow-ups): a holding left out for a folio with no units in the
+  portfolio file is said to be left out for that, not for its transactions; a sale whose amount comes to no unit sells nothing, and
+  its investor stands under his own name with gains of nothing and a tax of nil (before: under "Client" with "NA", and "not assessed"
+  beside "no tax arises"); the slide picker says under Cost and Tax Impact, before the download, where a deck without that slide
+  would print no figure of the tax.
+- **Whole units and large units, as the plan has them** (D487, with CR-0070): the tax takes the units of each sale from the plan and
+  does not work them out again. Where the plan sells what trades on an exchange, the note says "to the nearest 0.001 unit, or whole
+  unit for what trades on an exchange". A holding the plan keeps in rupees because 0.001 of its unit is worth more than ₹100 is
+  worked on value under that reason, on the slide, in the block and in the sheet: "no units on file" is not said of it, and its split
+  between long and short term is not called approximate (its purchases are known in units).
+- The result kept for a plan knows the plan by its units too: the same amounts in other units are worked anew.
+- **The tax group joined on this branch (with CR-0067 and CR-0070).** Where a sale of the plan has a later date, Cost and Tax Impact
+  can carry a second table, "All now, or in stages": the value sold and the tax of each financial year, the gains by term, the tax
+  with surcharge and cess and the difference, each figure the plan in stages' own; a figure that is not known reads "NA", never
+  "Nil". In a deck that also holds What to Sell, and When it stands only where it adds no slide (D529: a family of 8 or 12 investors
+  with the longest notes keeps its one slide, without it), and nothing points to the other slide; in a deck without that slide it
+  always stands, with that slide's words on the dates and the tax. The text keeps every paragraph. The block of section 6 and the
+  sheet show nothing of the stages yet (a piece of its own).
+  A surcharge rate entered once moves the plan's tax and the same sales in stages alike: both slides, the block and the sheet (one
+  mapping of the analyst's entries). What to Sell, and When rounds its investors as Cost and Tax Impact does, so an investor reads
+  one value on both slides. A purchase in whole units asks nothing of the tax: only sales are taxed, and a test proves it on a plan
+  that sells an exchange-traded fund and buys a share. The slide picker follows the plan at once after an edit of it.
+- The slide, the sheet and the block read one view-model; a test builds one plan and compares the three. The line the Review Snapshot
+  can print of the figure is prepared and not drawn yet. The current dashboard and its bundle are unchanged. Record:
+  [CR-0066](docs/change-requests/CR-0066-plan-tax-screen-workbook.md).
+
+### Added (W-294, CR-0067, new dashboard's deck; in review: a calculation on the deck, merged only with the financial review's GO and the owner's yes)
+- **What to Sell, and When, one slide straight after Cost and Tax Impact,** in a With Rebalancing deck whose plan has a tax figure: each sale
+  in units to three decimals (whole units of what trades on an exchange), with its NAV and value, on the first of at most three dates on which
+  the units are long term (the review's date, a few days before 31 March, a day of the next financial year), the oldest units first; its gain,
+  its tax by financial year, and the reason. Units at a loss, and units no date makes long term, do not wait. "When to sell" in a sale's row of
+  the plan stands above this. Where no sale has a later date the slide is not in the default deck, for its tax is on Cost and Tax Impact: the
+  slide picker says so, and the slide can be ticked there (KI-590).
+- **Under the table** the tax if everything is sold now stands beside the tax on these dates, also where the dates cost more, with the
+  value that waits for it. The next financial year is at this year's rates and without an exemption until its rules are confirmed; the
+  slide says so. A surcharge rate entered for an investor holds both ways, so no part of that investor's difference is called uncertain. Where
+  this slide alone gives the tax, it gives its basis and Rebalance and Why points to it.
+- **What is compared, and what is not certain:** gains at the slab rate have no tax figure and are in neither total; where they are at that rate
+  now and long term on a date, their amount and their tax there are named apart, and where every gain is, the two ways are not compared. The
+  part of the difference that is surcharge alone is given in rupees, as not certain.
+- Not done: a loss booked and bought back, stamp duty, gains already booked, a loss carried into the next
+  year. The current dashboard and its bundle are unchanged. Record: [CR-0067](docs/change-requests/CR-0067-plan-in-stages.md).
+
+### Changed (W-298, CR-0070, new dashboard; in review: a calculation, merged only with the financial review's GO and the owner's yes)
+- **The rebalancing plan is typed as an amount or a percentage, either one, for every action,** a new addition included. The two boxes stand side
+  by side; the other one fills itself at every key; the one typed last counts and is marked; and each percentage box says what it is of: "% of
+  this holding", "% of the money released", "% of the portfolio". "25%" is read as 25.
+- **Behind it the plan is worked in units:** what is typed for a sale becomes units at once (to 0.001, never more than held; a whole exit is
+  every unit on file) and its money is the value of those units. A purchase keeps its amount and has its units. A plan that nets to zero as
+  typed nets to zero. A holding without units on file is worked in rupees, as before. The tax of a plan takes the plan's own units.
+- **What trades on an exchange is sold and bought in whole units** (shares, ETFs, bonds, REITs and InvITs, by product class): a part sale is the
+  nearest whole unit, a purchase the whole units its amount pays for, and both are worth those units; what buys no whole unit is
+  said once, past ₹100, as cash as far as the plan leaves any. A sale or a purchase that comes to no unit is refused at its row, with what one unit is worth. A holding of which 0.001 unit is worth more than ₹100, such as a PMS given
+  as one unit, is worked in rupees. Where whole units bring another sum than the proposed funds take, the row, the plan's line, the deck
+  and the workbook say by how much, and one click at the fund mends it.
+- **The units are shown,** small and read only, under each amount of the plan, and in the workbook's Portfolio Rebalancing sheet (held, value per
+  unit, sold, bought, left), where every amount and total now has all its digits and each percentage is that of the amount beside it. The deck's
+  Portfolio Actions stays in amounts.
+- **"When to sell"** on an Exit and a Partial Rebalance: as soon as long term, now, in March once long term, or next financial year. It moves no
+  figure; it is kept for the plan in stages.
+- **With Rebalancing is not offered while a Partial Rebalance or a proposed fund has no amount yet;** the check names them.
+- **The AI Analyst's draft makes no cut and no purchase that comes to no unit:** the holding stays, the draft's figures leave it out, and its
+  panel says so once. A cut that it places whole nets to zero in the plan too.
+- The current dashboard is unchanged. Record: [CR-0070](docs/change-requests/CR-0070-plan-in-units.md).
+
 ### Added (W-289, CR-0063, new dashboard's deck; in review: a calculation on the deck, merged only with the financial review's GO and the owner's yes)
 - **Cost and Tax Impact, one slide straight after Portfolio Actions,** in a With Rebalancing deck whose plan sells a holding with purchase lots on
   file: for each investor and the family, in ₹ Lakh, the value redeemed, the long- and short-term gains, the losses set off, the exemption
@@ -84,6 +187,15 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   that the tax on them may be overstated. A valuation date from 1 Apr 2027, whose rules are not confirmed, has no tax of a plan.
 - Not done: a staged plan over two tax years, a harvest with a buy-back, gains already realised, the figure on the Review Snapshot, the
   screen and the workbook. The current dashboard and its bundle are unchanged. Record: [CR-0063](docs/change-requests/CR-0063-deck-tax-impact.md).
+
+### Changed (W-311, CR-0081, both dashboards; in review)
+- **The "Centricity Global Private Client" logo has the lettering of the company's own slides** on both dashboards and in every deck: the
+  tagline in the script of the slides, in its own place over the foot of the word. Colours as before (white or black, the tagline gold);
+  the other two logos are the same files. It is a picture made from two masks of the company's artwork, never a font.
+- **Size:** the picture is wider for its height, so it is 2.6 in wide on the title bands (the word "Centricity" at 98% of its size), clear of
+  every title, as large on the current page's dividers, and 6.94 in wide on the new dashboard's logo page.
+- `index.html` MD5 `A1F3DCA7D20B5CC9C9F7363CFFBF7FB9` -> `032A03703F1DD07E1A6DBCC7EE4C998E`, 16,022,792 bytes (+41,748). Record:
+  [CR-0081](docs/change-requests/CR-0081-gpc-lettering.md).
 
 ### Changed (W-288, CR-0062, new dashboard's deck and logo chooser; in review)
 - **Every deck opens with a logo page:** the logo chosen in section 1, alone, centred on a white page, before the cover. It can be unticked in the

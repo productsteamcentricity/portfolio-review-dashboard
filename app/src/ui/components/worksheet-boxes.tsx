@@ -6,25 +6,52 @@
 // picker (worksheet-fund-picker.tsx) with the review's clients; D120 (c): a fund only partly in the plan is marked on the
 // client's option, "<client> (<amount> <unit>, <action>)" (the Moderator's decision under the owner's delegation of 10 Dec
 // 2026; he can overturn it).
+// CR-0070 (the owner, 30 Dec 2026: "I can either enter percentage or amount"): the form's two boxes stand side by side; the one not
+// typed in shows what the typed one comes to, and the one typed last is the one that counts and is marked so (D481).
 
 import type { ScenarioPlan } from '../../model/scenario.ts';
-import type { BoxVM, FundEntry, HeldAction } from '../../views/worksheet-vm.ts';
-import { clientChoices, entryOptionText, WS } from '../../views/worksheet-vm.ts';
+import type { BoxField, BoxVM, FundEntry, HeldAction } from '../../views/worksheet-vm.ts';
+import { addFormBase, clientChoices, destAmountLabel, entryOptionText, otherBox, WS } from '../../views/worksheet-vm.ts';
 import type { DisplayUnit } from '../../model/review.ts';
 import type { WsFns, WsPick, WsUi } from './worksheet-plan-table.tsx';
-import { FieldMessage } from './worksheet-plan-table.tsx';
+import { boxWord, FieldMessage, fillBox, ids } from './worksheet-plan-table.tsx';
 import { pickerVM } from '../../views/worksheet-vm.ts';
 import { FundPicker } from './worksheet-fund-picker.tsx';
 // W-192: a click (or Enter / Space) on a box's heading filters the plan table to that action (live REBAL_FILTER)
 import type { ScenarioAction } from '../../model/scenario.ts';
 
-export type AddForm = { fund: string; client: string; amount: string; pct: string };
+/** `typed`: the box typed in last, which is the one that counts. */
+export type AddForm = { fund: string; client: string; amount: string; pct: string; typed: BoxField };
+
+const textIn = (form: HTMLFormElement, name: string): string => (form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | null)?.value ?? '';
 
 function AddFundForm({ box, entries, plan, unit, ui, fns }: { box: BoxVM; entries: readonly FundEntry[]; plan: ScenarioPlan; unit: DisplayUnit; ui: WsUi; fns: WsFns }) {
   const action = box.action as HeldAction;
   const id = `ws-add-${box.slug}`;
   const picked = entries.find((e) => e.key === ui.fundKey) ?? entries[0] ?? null;
   const choices = picked ? clientChoices(picked, unit, plan) : null;
+  const typed = ui.typed ?? 'amount';
+  /** The box typed in last fills the other, for the form's fund and its client; `client` where that select is about to change with the fund. */
+  const fill = (form: HTMLFormElement | null, which: BoxField, client = form ? textIn(form, 'client') || 'combined' : ''): void => {
+    const from = form?.elements.namedItem(which) as HTMLInputElement | null | undefined;
+    const e = form ? entries.find((x) => x.key === textIn(form, 'fund')) : undefined;
+    if (from && e) fillBox(from, `${id}-${which === 'pct' ? 'amount' : 'pct'}`, otherBox(null, addFormBase(e, client), which, from.value, unit));
+  };
+  /** One of the two boxes: its text is the browser's own but for a refused one (`errors`); the section keeps which was typed in last. */
+  const formBox = (field: BoxField, label: string) => {
+    const err = ui.errors[`add-${field}`];
+    return (
+      <div class="field">
+        <label for={`${id}-${field}`}>{label}</label>
+        <span class={`ws-in ws-in-${field}`}>
+          <input type="text" inputMode="decimal" class="ws-num" id={`${id}-${field}`} name={field} value={err ? err.text : undefined}
+            onInput={(ev) => { fill((ev.currentTarget as HTMLInputElement).form, field); fns.onTyped(field); }}
+            aria-invalid={err ? 'true' : undefined} aria-describedby={ids(ui.typed && boxWord(ui.typed === field), err && `${id}-${field}-msg`)} />
+        </span>
+        <FieldMessage id={`${id}-${field}-msg`} message={err?.message ?? null} />
+      </div>
+    );
+  };
   const groups: { label: string; entries: FundEntry[] }[] = [];
   for (const e of entries) {
     const g = groups.find((x) => x.label === e.group);
@@ -32,18 +59,19 @@ function AddFundForm({ box, entries, plan, unit, ui, fns }: { box: BoxVM; entrie
     else groups.push({ label: e.group, entries: [e] });
   }
   const needsQty = action === 'Partial Rebalance' || action === 'Top-Up';
-  const amountErr = ui.errors['add-amount'];
-  const pctErr = ui.errors['add-pct'];
   return (
     <form class="ws-add-form" id={`${id}-form`} onSubmit={(ev) => {
       ev.preventDefault();
-      const f = (ev.currentTarget as HTMLFormElement).elements;
-      const val = (name: string): string => ((f.namedItem(name) as HTMLInputElement | HTMLSelectElement | null)?.value ?? '');
-      fns.onAdd(action, { fund: val('fund'), client: val('client') || 'combined', amount: val('amount'), pct: val('pct') });
+      const form = ev.currentTarget as HTMLFormElement;
+      fns.onAdd(action, { fund: textIn(form, 'fund'), client: textIn(form, 'client') || 'combined', amount: textIn(form, 'amount'), pct: textIn(form, 'pct'), typed });
     }}>
       <div class="field">
         <label for={`${id}-fund`}>Instrument Name</label>
-        <select id={`${id}-fund`} name="fund" value={picked?.key ?? ''} onChange={(ev) => fns.onFund((ev.currentTarget as HTMLSelectElement).value)}>
+        <select id={`${id}-fund`} name="fund" value={picked?.key ?? ''} onChange={(ev) => {
+          const el = ev.currentTarget as HTMLSelectElement;
+          fill(el.form, typed, 'combined');
+          fns.onFund(el.value);
+        }}>
           {groups.map((g) => (
             <optgroup key={g.label} label={g.label}>
               {g.entries.map((e) => <option key={e.key} value={e.key}>{entryOptionText(e, plan)}</option>)}
@@ -55,29 +83,14 @@ function AddFundForm({ box, entries, plan, unit, ui, fns }: { box: BoxVM; entrie
         ? (
           <div class="field">
             <label for={`${id}-client`}>Client</label>
-            <select id={`${id}-client`} name="client" key={picked?.key}>
+            <select id={`${id}-client`} name="client" key={picked?.key} onChange={(ev) => fill((ev.currentTarget as HTMLSelectElement).form, typed)}>
               {choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
             </select>
           </div>
         )
         : null}
       {needsQty
-        ? (
-          <div class="ws-add-qty">
-            <div class="field">
-              <label for={`${id}-amount`}>Amount</label>
-              <input type="text" inputMode="decimal" id={`${id}-amount`} name="amount" value={amountErr ? amountErr.text : undefined}
-                aria-invalid={amountErr ? 'true' : undefined} aria-describedby={amountErr ? `${id}-amount-msg` : undefined} />
-              <FieldMessage id={`${id}-amount-msg`} message={amountErr?.message ?? null} />
-            </div>
-            <div class="field">
-              <label for={`${id}-pct`}>% Allocation</label>
-              <input type="text" inputMode="decimal" id={`${id}-pct`} name="pct" value={pctErr ? pctErr.text : undefined}
-                aria-invalid={pctErr ? 'true' : undefined} aria-describedby={pctErr ? `${id}-pct-msg` : undefined} />
-              <FieldMessage id={`${id}-pct-msg`} message={pctErr?.message ?? null} />
-            </div>
-          </div>
-        )
+        ? <div class="ws-pair" data-counts={ui.typed ?? undefined}>{formBox('amount', destAmountLabel(unit))}{formBox('pct', WS.ofHolding)}</div>
         : null}
       <div class="actions">
         <button type="submit" class="btn btn-primary btn-small" id={`${id}-done`}>{WS.done}</button>

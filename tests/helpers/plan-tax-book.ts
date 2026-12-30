@@ -161,9 +161,86 @@ export function sell(sales: ReadonlyArray<readonly [string, number]> = SALES, ca
   };
 }
 
-/** The figures of the book and the plan above, worked by hand (rupees): the record CR-0063 shows each step. */
+/**
+ * A fourth book, one invented investor, for the steps a holding is sold in (D487), as on 30 Sep 2026:
+ *   share: 40 shares bought at Rs 1,000 on 20 Nov 2023, worth Rs 6,250 each. It trades on an exchange: whole shares. A quarter sold:
+ *          10 shares, Rs 62,500 on Rs 10,000 of cost, long term, gain 52,500;
+ *   etf:   200 units of an exchange-traded fund bought at Rs 500 on 1 Feb 2024, worth Rs 750 each: whole units. A quarter sold: 50
+ *          units, Rs 37,500 on Rs 25,000, long term, gain 12,500;
+ *   big:   8 units, 4 bought at Rs 1,00,000 on 1 Feb 2022 and 4 at Rs 2,00,000 on 5 May 2026, worth Rs 2,50,000 each: 0.001 unit is
+ *          worth Rs 250, more than Rs 100, so the plan keeps the holding in rupees and its tax is worked on value. Three quarters
+ *          sold, Rs 15,00,000: the first purchase whole (Rs 10,00,000 on Rs 4,00,000, long term, gain 6,00,000), then half of the
+ *          second (Rs 5,00,000 on Rs 4,00,000, short term, gain 1,00,000);
+ *   fund:  1,000 units bought at Rs 520 on 1 Feb 2022, worth Rs 900 each: sold to 0.001 unit. Sold whole: long term, gain 3,80,000.
+ * Tax by hand: long term 52,500 + 12,500 + 6,00,000 + 3,80,000 = 10,45,000, less 1,25,000 = 9,20,000 at 12.5% = 1,15,000; short term
+ * 1,00,000 at 20% = 20,000; tax 1,35,000; gains of 11,45,000 are under Rs 50 lakh, so no surcharge; cess 4% = 5,400; 1,40,400.
+ * Redeemed 62,500 + 37,500 + 15,00,000 + 9,00,000 = 25,00,000. The large unit alone: (6,00,000 - 1,25,000) at 12.5% = 59,375, and
+ * 20,000: 79,375; cess 3,175; 82,550.
+ */
+export const DUNE = 'Sample Investor Dune';
+export const STEP = {
+  share: 'Sample Industries Limited',
+  etf: 'Sample Phi Equity ETF',
+  big: 'Sample Chi Flexi Cap Fund - Regular Plan - Growth',
+  fund: 'Sample Psi Mid Cap Fund - Regular Plan - Growth',
+} as const;
+export const STEP_BOOK: TabBook = {
+  book: [
+    hold(DUNE, STEP.share, 'Direct Equity', 'Equity', 'Equity', 40, 40000, 250000, { amc: '' }),
+    hold(DUNE, STEP.etf, 'Index Fund', 'Equity', 'ETF', 200, 100000, 150000),
+    hold(DUNE, STEP.big, 'Flexi Cap Fund', 'Equity', MF, 8, 1200000, 2000000),
+    hold(DUNE, STEP.fund, 'Mid Cap Fund', 'Equity', MF, 1000, 520000, 900000),
+  ],
+  flows: [
+    flow(DUNE, STEP.share, [2023, 11, 20], 'Buy', 1000, -40000),
+    flow(DUNE, STEP.etf, [2024, 2, 1], 'Purchase', 500, -100000),
+    flow(DUNE, STEP.big, [2022, 2, 1], 'Purchase', 100000, -400000), flow(DUNE, STEP.big, [2026, 5, 5], 'Purchase', 200000, -800000),
+    flow(DUNE, STEP.fund, [2022, 2, 1], 'Purchase', 520, -520000),
+  ],
+};
+/** The plan of the fourth book: a quarter of the share and of the exchange-traded fund, three quarters of the large unit, the fund whole. */
+export const STEP_SALES: ReadonlyArray<readonly [name: string, part: number]> = [[STEP.share, 2500], [STEP.etf, 2500], [STEP.big, 7500], [STEP.fund, 10000]];
+export const STEP_KNOWN = { redeemed: 2500000, ltGains: 1045000, stGains: 100000, exemption: 125000, tax: 135000, surcharge: 0, cess: 5400, total: 140400 } as const;
+
+/** The figures of the first book and its plan (SALES), worked by hand (rupees): the record CR-0063 shows each step. */
 export const KNOWN = {
   one: { redeemed: 17200000, ltGains: 6400000, stGains: 500000, lossUsed: 300000, exemption: 125000, slab: 200000, tax: 784375, surcharge: 78437.5, cess: 34512.5, total: 897325, income: 6600000, rate: 0.1 },
   two: { redeemed: 4050000, ltGains: 1200000, stGains: 50000, lossUsed: 200000, exemption: 125000, slab: 0, tax: 119375, surcharge: 0, cess: 4775, total: 124150, income: 1050000, rate: 0, leftOut: 700000 },
   family: { redeemed: 21250000, tax: 903750, surcharge: 78437.5, cess: 39287.5, total: 1021475 },
+} as const;
+
+/**
+ * A fifth book, one invented investor, for the tax group joined (CR-0066, CR-0067, CR-0070), as on 30 Sep 2026:
+ *   etf: 3,000 units of an exchange-traded fund worth Rs 1,000 each (Rs 30,00,000), bought 1,000 at a time: at Rs 400 on 15 Jun
+ *        2021 (long term now), at Rs 700 on 10 Mar 2026 (long term by March 2027) and at Rs 900 on 5 May 2026 (long term from 6
+ *        May 2027). The plan sells it whole and buys the share with the money.
+ *   share: 40 shares bought at Rs 1,000 on 20 Nov 2023, worth Rs 7,000 each. Rs 30,00,000 buys 428 of them, Rs 29,96,000; Rs
+ *        4,000 buys no whole share and stays as cash (D510). A purchase is no sale: it is in no tax.
+ * Sold all now: long term 1,000 x (1,000 - 400) = 6,00,000; short term 1,000 x 300 + 1,000 x 100 = 4,00,000.
+ *   Tax (6,00,000 - 1,25,000) x 12.5% + 4,00,000 x 20% = 59,375 + 80,000 = 1,39,375; surcharge nil (gains of Rs 10,00,000); cess
+ *   4% = 5,575; with both 1,44,950. With a surcharge rate of 15% entered: 20,906.25; cess 4% of 1,60,281.25 = 6,411.25; 1,66,692.50.
+ * In stages: 1,000 units now and 1,000 in March 2027, long term 6,00,000 + 3,00,000 in 2026-27: (9,00,000 - 1,25,000) x 12.5% =
+ *   96,875; cess 3,875; 1,00,750. The last 1,000 from 6 May 2027, long term 1,00,000 in 2027-28, at this year's rates and with no
+ *   exemption: 12,500; cess 500; 13,000. In all 1,13,750: Rs 31,200 less than now. With 15% entered: 1,15,862.50 and 14,950, in
+ *   all 1,30,812.50: Rs 35,880 less.
+ */
+export const ELM = 'Sample Investor Elm';
+export const JOIN = { etf: 'Sample Tau Equity ETF', share: 'Sample Upsilon Industries Limited' } as const;
+export const JOIN_BOOK: TabBook = {
+  book: [
+    hold(ELM, JOIN.etf, 'Index Fund', 'Equity', 'ETF', 3000, 2000000, 3000000),
+    hold(ELM, JOIN.share, 'Direct Equity', 'Equity', 'Equity', 40, 40000, 280000, { amc: '' }),
+  ],
+  flows: [
+    flow(ELM, JOIN.etf, [2021, 6, 15], 'Purchase', 400, -400000), flow(ELM, JOIN.etf, [2026, 3, 10], 'Purchase', 700, -700000), flow(ELM, JOIN.etf, [2026, 5, 5], 'Purchase', 900, -900000),
+    flow(ELM, JOIN.share, [2023, 11, 20], 'Buy', 1000, -40000),
+  ],
+};
+/** The answers worked by hand above, in rupees: with nothing entered, and with a surcharge rate of 15% entered. */
+export const JOIN_KNOWN = {
+  redeemed: 3000000, ltGains: 600000, stGains: 400000, exemption: 125000, tax: 139375,
+  none: { total: 144950, thisYear: 100750, later: 13000, staged: 113750 },
+  at15: { total: 166692.5, thisYear: 115862.5, later: 14950, staged: 130812.5 },
+  /** The share bought: 428 of them, and the money that buys no whole share. */
+  bought: { shares: 428, value: 2996000, unspent: 4000 },
 } as const;

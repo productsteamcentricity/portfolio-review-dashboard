@@ -105,9 +105,10 @@ test('the page: its own layout with the logo once, dark form on white, centred i
     const want = 'darkUri' in (logo as object) && (logo as { darkUri?: string }).darkUri ? (logo as { darkUri: string }).darkUri : logo!.dataUri;
     assert.ok(Buffer.from(pkg.z.files.get(media[0]!.part)!).equals(bytesOf(want)), `${what}: the form for a white ground; an upload as given`);
     assert.ok(!(pkg.rels.get(s.part) ?? []).some((r) => /^ppt\/media\//.test(r.part)), 'the slide refers to no picture');
-    // centred on the 960 x 540 pt slide, in a room 5.8 in wide and 1.6 in high, its shape kept, as large as the room allows
+    // centred on the 960 x 540 pt slide, in a room 5.8 in wide and 1.6 in high, its shape kept, as large as the room allows;
+    // CR-0081: the logo whose tagline runs past its word has a room 7 in wide, so that its word is as large as before
     const p = s.shapes[0]!;
-    const room = { w: 5.8 * 72, h: 1.6 * 72 };
+    const room = { w: (what === 'gpc' ? 7 : 5.8) * 72, h: 1.6 * 72 };
     assert.ok(Math.abs(p.x + p.w / 2 - 480) <= 0.05 && Math.abs(p.y + p.h / 2 - 270) <= 0.05, `${what}: centre ${p.x + p.w / 2}, ${p.y + p.h / 2}`);
     assert.ok(p.w <= room.w + 0.05 && p.h <= room.h + 0.05 && (Math.abs(p.w - room.w) <= 0.05 || Math.abs(p.h - room.h) <= 0.05), `${what}: ${p.w} x ${p.h}`);
     assert.ok(Math.abs(p.w / p.h - logo!.widthPx / logo!.heightPx) <= 0.01, `${what}: the logo's shape is kept`);
@@ -117,6 +118,11 @@ test('the page: its own layout with the logo once, dark form on white, centred i
 test('the logo\'s box in its room: known answers for a wide and a tall logo; a size of nothing is refused', () => {
   const r = (b: { x: number; y: number; w: number; h: number }): number[] => [b.x, b.y, b.w, b.h].map((v) => Math.round((v / 72) * 1000) / 1000);
   assert.deepEqual(r(C56_LAYOUT.logo), [3.767, 2.95, 5.8, 1.6]);
+  assert.deepEqual(r(C56_LAYOUT.logoTall), [3.167, 2.95, 7, 1.6]);
+  // 1353 x 312 px: as high as the room, 1.6 x 1353 / 312 = 6.9385 in wide, (13.3334 - 6.9385) / 2 = 3.1975 from the left; without its id, in the common room
+  assert.deepEqual(r(centredLogo({ widthPx: 1353, heightPx: 312, id: 'gpc' })), [3.197, 2.95, 6.938, 1.6]);
+  assert.deepEqual(r(centredLogo({ widthPx: 1353, heightPx: 312 })), [3.767, 3.081, 5.8, 1.337]);
+  assert.deepEqual(r(centredLogo({ widthPx: 1353, heightPx: 312, id: 'invictus' })), [3.767, 3.081, 5.8, 1.337]);
   // 800 x 100 px: as wide as the room (5.8 in), 0.725 in high, 2.95 + (1.6 - 0.725) / 2 = 3.3875 from the top
   assert.deepEqual(r(centredLogo({ widthPx: 800, heightPx: 100 })), [3.767, 3.388, 5.8, 0.725]);
   // 300 x 200 px: as high as the room (1.6 in), 2.4 in wide, 3.7667 + (5.8 - 2.4) / 2 = 5.4667 from the left

@@ -17,7 +17,8 @@ import { familyAWithPack, liveRanksPack } from '../../helpers/ai-analyst.ts';
 import { familyA } from '../../helpers/rebalancing-plan.ts';
 import { AIA, aiaScreenVM, aiaSheetRows } from '../../../app/src/views/ai-analyst-vm.ts';
 import { aiaOverwriteQuestion, aiaPlanRows } from '../../../app/src/engine/ai-analyst/apply.ts';
-import { croreOfPaise } from '../../../app/src/engine/scenario.ts';
+import { unitStep, valuePerUnit } from '../../../app/src/engine/plan-units.ts';
+import type { Holding } from '../../../app/src/model/holding.ts';
 import { deckPlanOf, R_AIA_SCOPE } from '../../../app/src/views/deck-picker-vm.ts';
 import { deckInputsOf } from '../../../app/src/ui/store.ts';
 import {
@@ -66,6 +67,10 @@ describe('W-178: the block in section 6 and its controls', () => {
     assert.ok(ids.has('aia-draft') && !ids.has('aia-pack'));
     assert.ok(String((ids.get('aia-draft')!.props.children as unknown[])[0]).startsWith(AIA.draft));
     for (const id of ['aia-kpis', 'aia-boxes', 'aia-pairs', 'aia-table-note', 'aia-method']) assert.ok(ids.has(id), id);
+    // D514: what comes to no unit is said once, under the counts, and only then (the sentences: tests/unit/ai-analyst/plan.test.ts)
+    assert.ok(vm.kind === 'draft' && vm.noUnits === null && !ids.has('aia-no-unit'));
+    const said = byId(AiAnalystView({ vm: { ...vm, noUnits: 'Sample ETF: nothing is sold.' }, open: true, applied: null, status: null, onToggle: () => {}, onApply: () => {} }));
+    assert.equal(said.get('aia-no-unit')!.props.children, 'Sample ETF: nothing is sold.');
     // without a pack: the absence sentence, and no score
     const bare = familyA().get();
     const v2 = aiaScreenVM(bare.aiAnalyst, bare.aiaError, bare.review!.displayUnit);
@@ -75,18 +80,26 @@ describe('W-178: the block in section 6 and its controls', () => {
     assert.deepEqual(aiaScreenVM(null, 'boom', 'crore'), { kind: 'failed', text: `${AIA.failed}boom` });
   });
 
-  test('Apply writes ordinary plan rows that release what the draft releases, to the paisa; asks before overwriting; the badge follows edits', async () => {
+  test('Apply writes ordinary plan rows that release what the draft releases, to 0.001 unit; asks before overwriting; the badge follows edits', async () => {
     const { appliedOf } = await loadTsx('app/src/ui/sections/s6-ai-analyst.tsx') as { appliedOf: (s: unknown, p: number | null) => { text: string; warn: boolean } | null };
     const store = await familyAWithPack();
     const P = store.get().aiAnalyst!;
     assert.equal(aiaOverwriteQuestion(store.get().scenario.plan), null, 'an empty plan is written without a question');
     const r = store.applyAiDraft()!;
-    assert.deepEqual([r.rows, r.releasing, r.refused], [P.recs.length, P.recs.filter((x) => x.action !== 'Retain').length, []]);
+    assert.deepEqual(r, { rows: P.recs.length, releasing: P.recs.filter((x) => x.action !== 'Retain').length, refused: [] });
     const out = store.scenarioOutcome()!;
     assert.ok(out.kind === 'applied');
-    assert.equal(out.totals.released, Math.round(P.summary!.released * 1e9));
-    const deployed = P.summary!.deployed;
-    assert.ok(Math.abs(croreOfPaise(out.totals.deployed) - deployed) < 1e-8);
+    // CR-0070: a sale is a number of units, so each holding sold in part can be half of 0.001 unit (D487: of a whole one, where it trades in those) away
+    // from the draft's amount, in value, and a paisa; in rupees a paisa
+    const half = (h: Holding): number => 1 + (unitStep(h) / 2) * (valuePerUnit(h) ?? 0);
+    const part = P.recs.flatMap((r, i) => (r.action === 'Partial Rebalance' ? [{ i, asked: Math.round(r.release * 1e9), room: r.members.reduce((sum, m) => sum + half(store.get().review!.holdings.find((h) => h.id === m.id)!), 0) }] : []));
+    const room = part.reduce((sum, x) => sum + x.room, 0);
+    assert.ok(part.length > 0 && room < 500, `${part.length} sales in part, ${room} paise`);
+    for (const x of part) assert.ok(Math.abs(out.rows[x.i]!.paise - x.asked) <= x.room, `row ${x.i + 1}: ${out.rows[x.i]!.paise} for ${x.asked}, room ${x.room}`);
+    assert.ok(Math.abs(out.totals.released - Math.round(P.summary!.released * 1e9)) <= room + part.length); // the draft's own sum in Crore, its parts each to the paisa
+    assert.equal(out.totals.portfolioAfter, out.totals.portfolio - out.totals.released + out.totals.deployed);
+    assert.equal(out.after.reduce((sum, h) => sum + (h.cmv.kind === 'value' ? Math.round(h.cmv.v * 1e9) : 0), 0), out.totals.portfolioAfter);
+    assert.equal(out.totals.deployed, out.totals.released - out.totals.unallocated);
     assert.deepEqual(appliedOf(store.get(), out.totals.released), { text: AIA.applied, warn: false });
     assert.match(aiaOverwriteQuestion(store.get().scenario.plan)!, /^The rebalancing plan already has 12 rows\./);
     // the rows stay editable: a rationale edited, a row removed; the badge then says what the plan releases now

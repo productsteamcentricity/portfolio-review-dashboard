@@ -40,6 +40,8 @@
   CR-0044, the owner's two rulings of 27 Dec 2026 on index funds (W-268), is merged (PR #298): KI-575 closes with it.
   CR-0046, the follow-ups on debt on both dashboards (W-270), is merged (PR #302): KI-585 and KI-587 to KI-589 close with it.
   CR-0056, the XIRR of a fund on several base-file rows on both dashboards (W-282), is merged (PR #306): KI-005 closes in part.
+  CR-0080, each holding's XIRR from its own transactions on the current dashboard (W-310), is in review: KI-593 and KI-595 close with it, KI-594
+  there; KI-596 is open.
 - **Published on 21 Dec 2026:** PR #278 (`feat/live-batch-3`, main `3904cfe`): CR-0023 (the current dashboard's look-through
   from a record of the holding's own scheme) and CR-0024 (the IPS single-scheme row, both dashboards); the page's MD5
   `CAE808D0191324B7988F5A180114E5A4`. PR #279 (`fix/cr0026-direct-own-name`, main `8b79d4c`): CR-0026, the new dashboard's

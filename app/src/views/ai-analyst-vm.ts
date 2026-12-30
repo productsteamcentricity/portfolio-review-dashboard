@@ -5,7 +5,7 @@
 import { appProse } from '../model/prose.ts';
 import type { AiaAction, AiaRec, AiaResult, Signal, SignalId, Verdict } from '../engine/ai-analyst/types.ts';
 import type { DisplayUnit } from '../model/review.ts';
-import { formatAmount } from '../engine/ai-analyst/text.ts';
+import { formatAmount, noUnitLine } from '../engine/ai-analyst/text.ts';
 import { ABSENCE_SENTENCE, ABSENCE_SLOT } from './screener-slot.ts';
 
 /** CR-0041: said of a plan made without the pack, in the same words on the slide, the screen and the workbook. */
@@ -65,6 +65,8 @@ export type AiaScreenVM =
       kpis: AiaKpi[];
       effect: AiaEffect[];
       boxes: AiaBox[];
+      /** D514: the sales and the purchases left out because they come to no unit, a sentence each. */
+      noUnits: string | null;
       blocks: AiaPairBlock[];
       total: AiaTotal | null;
       tableNote: string;
@@ -128,6 +130,7 @@ export function aiaKpis(P: AiaResult, unit: DisplayUnit): AiaKpi[] {
 }
 
 const NO_DEST = 'No destination could be funded within the allocation, concentration and product-class constraints.';
+const noUnitText = (recs: readonly AiaRec[]): string | null => recs.flatMap((r) => (r.noUnits ?? []).map(noUnitLine)).join(' ') || null;
 
 /** The acting holdings (not Retain) and the retained ones that receive a top-up (the live page's split). */
 export function aiaActing(P: AiaResult): { acting: AiaRec[]; retainedFully: AiaRec[]; retainedTouched: AiaRec[] } {
@@ -151,7 +154,7 @@ export function aiaPairs(P: AiaResult, unit: DisplayUnit): { blocks: AiaPairBloc
       release: m(r.release), cmv: m(r.cmv), action: r.action,
     };
     const rationale = r.rationale.map((x) => x.text).join(' ');
-    if (!r.destinations.length) return { key: `s${i}`, rationale, rows: [{ key: `s${i}d0`, first: true, span, src, dest: null, none: r.degraded || NO_DEST }] };
+    if (!r.destinations.length) return { key: `s${i}`, rationale, rows: [{ key: `s${i}d0`, first: true, span, src, dest: null, none: r.degraded || noUnitText([r]) || NO_DEST }] };
     return {
       key: `s${i}`, rationale,
       rows: r.destinations.map((d, k) => ({
@@ -219,7 +222,7 @@ export function aiaScreenVM(P: AiaResult | null | undefined, error: string | nul
   if (!P || unit === null) return { kind: 'none', text: AIA.noReview };
   if (!P.ok) return { kind: 'nothing', text: P.reason || 'Nothing to analyse.' };
   const { acting, retainedFully, retainedTouched } = aiaActing(P);
-  const pairs = aiaPairs(P, unit);
+  const pairs = aiaPairs(P, unit), noUnits = noUnitText(P.recs);
   const tableNote = `${AIA.tableHelp} The grand total sums the source columns and the amount invested down the page; the destination CMV is totalled over the ${pairs.nDest} distinct destination ${plural(pairs.nDest, 'fund')}, because a fund fed by more than one source appears on more than one line.`
     + (retainedFully.length ? ` ${retainedFully.length} ${plural(retainedFully.length, 'holding')} are retained in full and are not listed here.` : '')
     + (retainedTouched.length ? ` ${retainedTouched.length} retained ${plural(retainedTouched.length, 'holding is', 'holdings are')} shown as a destination because they receive a top-up.` : '');
@@ -227,8 +230,8 @@ export function aiaScreenVM(P: AiaResult | null | undefined, error: string | nul
   return {
     kind: 'draft', unit,
     packNote: P.packLoaded ? null : `${PROVISIONAL_PLAN} ${ABSENCE_SENTENCE}. ${ABSENCE_SLOT} Without it no holding is assessed on the Fund Score and no new fund is proposed: both need the pack's scores and ranks. Top-ups of funds already held are still proposed.`,
-    kpis: aiaKpis(P, unit), effect: aiaEffect(P), boxes: aiaBoxes(P, unit), blocks: pairs.blocks, total: pairs.total, tableNote,
-    empty: acting.length ? null : `No holding meets the criteria for an exit or a partial rebalance. All ${P.recs.length} assessed holdings are retained in full.`,
+    kpis: aiaKpis(P, unit), effect: aiaEffect(P), boxes: aiaBoxes(P, unit), noUnits, blocks: pairs.blocks, total: pairs.total, tableNote,
+    empty: acting.length ? null : `No ${noUnits ? 'other ' : ''}holding meets the criteria for an exit or a partial rebalance.${P.summary!.assessed ? ` All ${P.summary!.assessed} assessed holdings are retained in full.` : ''}`,
     cardsHead: acting.length ? `${acting.length} being acted on, ordered by how many signals agree` : null,
     cards: aiaCards(P, unit), notAssessed: naRows, method: aiaMethod(P),
   };

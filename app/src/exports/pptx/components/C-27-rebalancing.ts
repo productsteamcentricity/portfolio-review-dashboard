@@ -26,6 +26,7 @@ import { RB, RB_ROW_TOKEN } from '../../../views/rebalancing-after.ts';
 import type { WorksheetVM } from '../../../views/worksheet-vm.ts';
 import { WS } from '../../../views/worksheet-vm.ts';
 import { MISSING_MARKER } from '../../../config/formats.ts';
+import { formatIndian } from '../../../views/format.ts';
 import { addFittedTable, clientFootnote, deckText, fittedCell, headText, NA_NOTE, pageHeights } from '../client-table.ts';
 import { DECK_EMPTY, deckChange, deckUnitName } from '../deck-format.ts';
 import { CONTENT_AREA, FIT, fitTable, type FitTable } from '../fit.ts';
@@ -126,8 +127,9 @@ export const C27_LAYOUT = {
   /** Title, footnote, preview marker. */
   textBoxBudget: 3,
 } as const;
-/** An amount as the slide prints it: the live slide's two decimals (the screen's box keeps the stored digits, fullText). */
-const twoDp = (text: string): string => (/^-?\d+\.\d{3,}$/.test(text) ? Number(text).toFixed(2) : text);
+/** An amount as the slide prints it: the live slide's two decimals, rounded and grouped as its totals are (CR-0070: the money of the units has
+ * every digit, fullText). */
+const twoDp = (text: string): string => (/^-?\d+\.\d{3,}$/.test(text) ? formatIndian(Number(text)) : text);
 
 export type ProposalVM = Extract<WorksheetVM, { kind: 'review' }>;
 /** The short reason of each row of the plan, by the row's id (commentary/short-reasons.ts). */
@@ -147,10 +149,10 @@ export function c27Rows(vm: ProposalVM, sold?: ReadonlySet<HoldingId>, reasons?:
   const rows: ActionRow[] = vm.rows.map((r) => {
     const sub = [r.asset, r.product, r.category].filter((x) => x !== '').join(' \u00b7 ');
     const own = sub ? `${r.name}\n${sub}` : r.name;
-    const amount = twoDp(r.amount.kind === 'exit' ? r.amount.text : r.amount.kind === 'qty' ? r.amount.amount : r.amount.kind === 'add' ? r.amount.amount : '');
+    const amount = twoDp(r.amount.kind === 'exit' ? r.amount.text : r.worked); // CR-0070: the money of the units, so that the rows add up to the total
     const sells = r.action === 'Exit' || r.action === 'Partial Rebalance', buys = r.action === 'Top-Up' || r.action === 'New Addition';
     const funds: Array<[string, string]> = buys ? [[deckText(r.name), deckText(`${amount || none} / ${none}`)]]
-      : (r.dests ?? []).map((d) => [deckText(d.name), deckText(`${twoDp(d.cell.amount)} / ${d.cell.pct === '' ? none : `${d.cell.pct}%`}`)]);
+      : (r.dests ?? []).map((d) => [deckText(d.name), deckText(`${twoDp(d.worked)} / ${d.share === '' ? none : `${d.share}%`}`)]);
     return {
       key: r.key, exit: gone(r.rowId, r.action), total: false, funds,
       cells: [

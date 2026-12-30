@@ -48,7 +48,7 @@ function mk(id: string, name: string, client: ClientId, cr: number, asset: Holdi
     distributorId: 'di_north' as Holding['distributorId'], accountId: `ac_${client}` as Holding['accountId'],
     productLabel: 'Mutual Funds', product: 'Mutual Funds', productDefaulted: false, categoryLabel: 'Sample Category',
     assetLabel: asset, assetClass: asset, amcLabel: 'Sample AMC', liquidity: 'T+3', folios: ['F-1'], folioIds: [],
-    purchaseDate: present(20000, 'date', P), units: present(100, 'units', P), invested: present(cr * 0.8, 'cr', P),
+    purchaseDate: present(20000, 'date', P), units: present(100_000, 'units', P), invested: present(cr * 0.8, 'cr', P),
     cmv: present(cr, 'cr', P), fileGain: present(cr * 0.2, 'cr', P), xirr: present(10, 'pct', P), bmXirr: present(9, 'pct', P),
     holdingDays: present(400, 'days', P), mergeGaps: [], inclusion: { status: 'included' },
   };

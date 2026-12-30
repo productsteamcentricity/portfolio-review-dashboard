@@ -37,6 +37,7 @@ import type { ReviewLookthrough, ScopeLookthrough } from '../model/lookthrough.t
 import type { DayNumber, Value } from '../model/value.ts';
 import type { TaxVM } from './tax-vm.ts'; // W-176
 import type { PlanTaxVM } from './plan-tax-vm.ts'; // CR-0063
+import type { PlanStagesVM } from './plan-stages-vm.ts'; // CR-0067
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import type { OverviewVM } from './overview-vm.ts';
 import type { ReturnsVM } from './returns-vm.ts';
@@ -215,6 +216,8 @@ export type DeckScenario = {
   aiAnalyst?: AiaResult | null;
   /** CR-0063: the tax of the plan's sales (store.ts scenarioOfFile), or why there is none; left out: nothing is said of it. */
   planTax?: PlanTaxVM;
+  /** CR-0067: the same sales in stages (store.ts scenarioOfFile), or why there are none. */
+  planStages?: PlanStagesVM;
   /** CR-0065: nothing of Post-Rebalancing Portfolio Analytics is known after the plan (store.ts scenarioOfFile: C-54's c54Empty of the
    * side after it). Left out: it is not so. Worked there and not here: the current dashboard's bundle reads this file. */
   analyticsNone?: boolean;
@@ -400,8 +403,8 @@ export function deckPerformanceVM(performance: PerformanceResult | null): { vm: 
 /** W-177: the With Rebalancing slides this piece draws, in deck order (the live deck's: rebal, rebalhold, postan, rbovlp,
  * rbimpact, proposedperf). */
 export const RB_SLIDES: readonly string[] = ['C-27', 'C-28', 'C-15:post', 'C-16:post', 'C-17:post', 'C-29', 'C-23'];
-/** CR-0063: Cost and Tax Impact, the tax of the plan's sales (views/plan-tax-vm.ts). */
-export const RB_TAX: readonly string[] = ['C-39'];
+/** CR-0063: Cost and Tax Impact, the tax of the plan's sales (views/plan-tax-vm.ts). CR-0067: What to Sell, and When (views/plan-stages-vm.ts). */
+export const RB_TAX: readonly string[] = ['C-39', 'C-32'];
 export const R_RB_TAX_NONE = 'The tax of the plan is not worked out for this deck';
 /** W-177: the reasons of the With Rebalancing slides. Defaults awaiting the owner (their wording; the family-only rule). */
 export const R_RB_SCOPE = 'The rebalancing plan is the family\'s: its slides are in a deck of the family scope only';
@@ -448,6 +451,7 @@ function rebalancingAbsent(inp: DeckInputs, scope: DeckScope): Map<string, strin
   if (!v.impact.equity && !v.impact.debt) out.set('C-29', v.post.why ?? R_RB_C29);
   if (!v.proposed.vm || v.proposed.vm.buckets.length === 0) out.set('C-23', v.proposed.empty ?? R_RB_C23);
   if (sc.planTax?.kind !== 'tax') out.set('C-39', sc.planTax ? sc.planTax.reason : R_RB_TAX_NONE); // CR-0063
+  if (sc.planStages?.kind !== 'stages') out.set('C-32', sc.planStages ? sc.planStages.reason : R_RB_TAX_NONE); // CR-0067
   return out;
 }
 
@@ -461,10 +465,11 @@ function aiAnalystAbsent(inp: DeckInputs, scope: DeckScope): string | null {
   return null;
 }
 
-/** Marks slides absent with a reason, and sets each divider again from its section's content (as buildDeckManifest does). */
-function withAbsent(m: DeckManifest, absent: ReadonlyMap<string, string>): DeckManifest {
+/** Marks slides absent with a reason, and sets each divider again from its section's content (as buildDeckManifest does). `ticked` (D508):
+ * slides this review's deck holds only when ticked, as the toggles of client-plan.ts. */
+function withAbsent(m: DeckManifest, absent: ReadonlyMap<string, string>, ticked: readonly string[] = []): DeckManifest {
   const sections = m.sections.map((sec) => {
-    const own = sec.slides.map((s) => (absent.has(s.id) ? { ...s, dataPresent: false, reason: absent.get(s.id) as string } : { ...s }));
+    const own = sec.slides.map((s) => (absent.has(s.id) ? { ...s, dataPresent: false, reason: absent.get(s.id) as string } : { ...s, byDefault: s.byDefault && !ticked.includes(s.id) }));
     const hasContent = own.some((s) => s.role === 'content' && s.dataPresent);
     const slides = own.map((s) => (s.role === 'divider' ? { ...s, dataPresent: hasContent, reason: hasContent ? null : REASON_EMPTY_SECTION } : s));
     return { ...sec, hasContent, slides };
@@ -542,6 +547,9 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   const rb = inp.mode === 'RB' ? rebalancingAbsent(inp, scope) : new Map<string, string>();
   for (const [id, reason] of rb) absent.set(id, reason);
   if (inp.mode === 'RB') for (const id of [...RB_SLIDES, ...RB_ANALYTICS, ...RB_TAX]) if (!absent.has(id) && isBuilt(id)) data[id] = { present: true };
+  // CR-0067 (D508): with no later date for any sale, What to Sell, and When is in a deck only when ticked, and its line says why
+  const stages = data['C-32'] ? inp.scenario?.planStages : undefined, once = stages?.kind === 'stages' ? stages.onlyTicked : null;
+  if (once !== null) notes['C-32'] = once;
   // CR-0052: the portfolio's weighted analytics, once: here, or before and after the plan in the Rebalancing section
   if (scope.kind !== 'family') absent.set('C-54', R_C54_SCOPE);
   else if (!inp.review.holdings.some((h) => h.inclusion.status === 'included' && h.cmv.kind === 'value' && h.cmv.v > 0)) absent.set('C-54', R_C54_NONE);
@@ -551,7 +559,7 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   else data['C-54'] = { present: true };
   // W-178: the AI Analyst's draft, With Rebalancing only, whatever the plan's checks (the draft is not the plan)
   if (inp.mode === 'RB') { const why = aiAnalystAbsent(inp, scope); if (why) absent.set('C-40', why); else data['C-40'] = { present: true }; }
-  const built = withAbsent(buildDeckManifest({ mode: inp.mode, data }), absent);
+  const built = withAbsent(buildDeckManifest({ mode: inp.mode, data }), absent, once === null ? [] : ['C-32']);
   const manifest = 'why' in market || !market.pictures ? built : withPicturesTitle(built, market.pictures.length);
   return { manifest, picker: buildPicker(manifest), scope, notes };
 }

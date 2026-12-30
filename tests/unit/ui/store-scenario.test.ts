@@ -141,6 +141,34 @@ describe('W-132: set, change and remove plan rows through the real store; the en
     assert.equal(c.store.get().scenario.plan.rows[1]!.id, 'row:2', 'a change keeps the id');
   });
 
+  test('CR-0070: "When to sell" stays on an Exit and a Partial Rebalance; any other word, or any other action, is the row without it', () => {
+    const base = { holdingIds: ['h1'], client: 'cl_a', rationale: '' };
+    const sales = [{ ...base, action: 'Exit', destinations: [] }, { ...base, action: 'Partial Rebalance', redeem: { basis: 'pct', bp: 2500 }, destinations: [] }];
+    const id = 'row:1' as never;
+    for (const sale of sales) {
+      for (const when of ['now', 'march', 'later']) assert.deepEqual(planRowOf({ ...sale, when }, id), { id, ...sale, when });
+      for (const when of ['', 'Now', 'soon', null, undefined, 1, {}]) assert.deepEqual(planRowOf({ ...sale, when }, id), { id, ...sale });
+    }
+    const others = [
+      { ...base, action: 'Retain' }, { ...base, action: 'Top-Up', add: { basis: 'amount', paise: 5 } },
+      { action: 'New Addition', fund: { kind: 'typed', name: TYPED }, client: 'cl_a', add: { basis: 'amount', paise: 5 }, rationale: '' },
+    ];
+    for (const row of others) assert.deepEqual(planRowOf({ ...row, when: 'now' }, id), { id, ...row }, row.action);
+  });
+
+  test('CR-0070: "When to sell" moves no figure of the plan; the plan is another plan (its fingerprint), with one audit entry', () => {
+    const { store } = ready();
+    for (const row of handRows(store.get())) store.dispatch({ type: 'plan-row-add', row });
+    const before = store.get(), was = scenarioOutcomeOf(before), [r1] = before.scenario.plan.rows;
+    const { id, ...row } = r1!;
+    store.dispatch({ type: 'plan-row-change', id, row: { ...row, when: 'march' } as ScenarioRowInput });
+    const after = store.get();
+    assert.equal((after.scenario.plan.rows[0] as { when?: string }).when, 'march');
+    assert.deepEqual(scenarioOutcomeOf(after), was);
+    assert.notEqual(planFingerprint(after.scenario.plan), planFingerprint(before.scenario.plan));
+    assert.equal(after.scenario.audit.length, before.scenario.audit.length + 1);
+  });
+
   test('the cash tick: on gives keptAsCash = unallocated; the same tick twice is one entry; off again', () => {
     const c = ready();
     withPlan(c);
@@ -177,6 +205,10 @@ describe('W-132: set, change and remove plan rows through the real store; the en
     // completed, not refused: a missing rationale is '', missing destinations on an Exit are []
     const done = planRowOf({ action: 'Exit', holdingIds: ['h_1'], client: 'combined' }, 'row:7' as never);
     assert.deepEqual(done, { id: 'row:7', action: 'Exit', holdingIds: ['h_1'], client: 'combined', rationale: '', destinations: [] });
+    // CR-0070: a New Addition by percent is a row like one by amount (it was dropped while the plan took amounts only)
+    const byPercent = { action: 'New Addition', fund: { kind: 'typed', name: TYPED }, client: 'cl_1', add: { basis: 'pct', bp: 500 }, rationale: 'x' };
+    assert.deepEqual(planRowOf(byPercent, 'row:8' as never), { id: 'row:8', ...byPercent });
+    assert.equal(planRowOf({ ...byPercent, add: { basis: 'pct' } }, 'row:8' as never), null);
     // money is not the store's to check: a redemption above the holding enters the plan and the engine refuses it in words
     c.store.dispatch({ type: 'plan-row-add', row: { action: 'Partial Rebalance', holdingIds: [idOf(s, 'Sample Corporate')], client: 'combined', redeem: { basis: 'amount', paise: 999_000_000_000 }, destinations: [], rationale: '' } as ScenarioRowInput });
     const o = scenarioOutcomeOf(c.store.get());

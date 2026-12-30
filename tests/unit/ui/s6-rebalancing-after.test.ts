@@ -91,6 +91,12 @@ describe('W-177 B: the With Rebalancing mode', () => {
     // the tick makes it valid again
     p.dispatch({ type: 'plan-cash', on: true });
     assert.deepEqual(rbChecksOf(p.get()), []);
+    // CR-0070 (D511): a sale with nothing typed yet is no refused row, and no file takes it
+    const large = entry(p, 'Aditya Birla SL Large Cap Fund-Reg(G)');
+    p.dispatch({ type: 'plan-row-add', row: addRowInput(large, large.clients[0]!.client as string, 'Partial Rebalance', { basis: 'amount', paise: 0 })! });
+    assert.deepEqual(rbChecksOf(p.get()).map((f) => f.reason), ['not met: Aditya Birla SL Large Cap Fund-Reg(G) has no amount yet. Enter an amount or a percentage, or choose Retain.']);
+    p.dispatch({ type: 'plan-row-remove', id: p.get().scenario.plan.rows.at(-1)!.id });
+    assert.deepEqual(rbChecksOf(p.get()), []);
     // back to Review Only: the deck is the Review Only deck of the same review, byte for byte (no plan slide, no figure moved)
     p.dispatch({ type: 'review-mode', mode: 'RO' });
     await p.exportFrameDeck({ kind: 'full' });

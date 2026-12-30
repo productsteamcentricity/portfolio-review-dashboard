@@ -10309,17 +10309,11 @@ var __CIO_INSIGHTS = (() => {
     return { client, nodes: out };
   }
   function detailOf2(input, facts, rows, rowOf, excl) {
-    var _a3, _b3, _c2;
+    var _a3, _b3;
     const { model, ref, stocks } = input;
     const { nodes } = irrNodes(model, input.scopeKey);
     const benchOfName = /* @__PURE__ */ new Map();
     for (const n3 of nodes) if (n3.level === 4 && n3.benchName && !benchOfName.has(String(n3.label))) benchOfName.set(String(n3.label), String(n3.benchName));
-    const irrOf = /* @__PURE__ */ new Map();
-    let cl = "";
-    for (const n3 of Array.isArray(model.irr) ? model.irr : []) {
-      if (n3.level === 1) cl = String(n3.label).trim().toUpperCase();
-      else if (n3.level === 4 && !irrOf.has(`${cl}|${n3.label}`)) irrOf.set(`${cl}|${n3.label}`, n3);
-    }
     const fundOf = new Map(facts.funds.map((f) => [f.key, f]));
     const holdings = {};
     for (const hf of facts.holdings) {
@@ -10328,13 +10322,12 @@ var __CIO_INSIGHTS = (() => {
       const prov = { sources: [], method: `${METHOD} holding` };
       const fund = hf.fundKey !== null ? fundOf.get(hf.fundKey) : void 0;
       const bn = benchOfName.get(String(h.name));
-      const node = irrOf.get(`${String((_a3 = h.client) != null ? _a3 : "").trim().toUpperCase()}|${String(h.name)}`);
-      const xirr2 = node ? num2(node.fund) : num2(h.xirrFrac), bm = node ? num2(node.bench) : num2(h.bmxirrFrac), pd = legacyDateIso(h.purchaseDate), days = num2(h.days);
+      const xirr2 = num2(h.xirrFrac), bm = num2(h.bmxirrFrac), pd = legacyDateIso(h.purchaseDate), days = num2(h.days);
       holdings[hf.id] = {
         company: h.directEquity ? h.stockInfo ? (() => {
           const id = companyIdentity(String(h.name), stocks);
           return have2({ key: id.key, label: id.label, sector: h.stockInfo[1] ? String(h.stockInfo[1]) : null, marketCap: h.stockInfo[0] ? String(h.stockInfo[0]) : null }, "label", { sources: ["STOCK_INFO"], method: `${METHOD} listed share (stockInfo)` });
-        })() : gap2(STATUS.NOT_AVAILABLE, (_b3 = excl.get(h.name)) != null ? _b3 : "Listed stock not found in the reference data") : gap2(STATUS.NOT_APPLICABLE, "not a share held directly"),
+        })() : gap2(STATUS.NOT_AVAILABLE, (_a3 = excl.get(h.name)) != null ? _a3 : "Listed stock not found in the reference data") : gap2(STATUS.NOT_APPLICABLE, "not a share held directly"),
         exposure: exposureFrom(h, rec, stocks, excl, dataDatesOf(ref)),
         returns: {
           xirr: xirr2 !== null ? have2(xirr2 * 100, "pct", prov) : gap2(STATUS.NOT_AVAILABLE, "the base file gives no XIRR for this holding"),
@@ -10347,7 +10340,7 @@ var __CIO_INSIGHTS = (() => {
       };
     }
     const funds = {};
-    const mgrAsOf = (_c2 = ref.FUND_MGR_META) == null ? void 0 : _c2.asOf;
+    const mgrAsOf = (_b3 = ref.FUND_MGR_META) == null ? void 0 : _b3.asOf;
     for (const f of facts.funds) {
       const h = rowOf.get(f.holdingIds[0]);
       funds[f.key] = { exposure: exposureFrom(h, recordOf(h, ref), stocks, excl, dataDatesOf(ref)), managers: managersOf(h, ref, mgrAsOf) };

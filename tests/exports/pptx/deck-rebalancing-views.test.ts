@@ -235,7 +235,7 @@ test('C-27: each amount stands in the row of its own fund, however long the name
   const one = vm.rows[0]!;
   const names = ['Synthetic Banking and Public Sector Undertaking Debt Opportunities and Income Fund-Regular Plan(G)', 'Synthetic Short Duration Fund-Reg(G)', 'Synthetic Large and Mid Cap Equity Growth Opportunities Series Seven Fund-Regular Plan(G)'];
   const dest = one.dests![0]!;
-  const dests = names.map((name, i) => ({ ...dest, name, cell: { ...dest.cell, amount: `0.${i + 1}1`, pct: `${i + 1}1.00` } }));
+  const dests = names.map((name, i) => ({ ...dest, name, worked: `0.${i + 1}1`, share: `${i + 1}1.00`, cell: { ...dest.cell, amount: `0.${i + 1}2`, pct: `${i + 1}2.00` } })); // never the pair typed
   const draw = (rationale: string) => deckOf((pptx) => renderC27(pptx, { ...vm, rows: [{ ...one, dests, rationale }, ...vm.rows.slice(1).map((r) => ({ ...r, rationale }))] } as ProposalVM, { asOnText: '30 Sep 2026', ...opts }));
   for (const rationale of ['', 'word '.repeat(60).trim()]) {
     const { inv } = await draw(rationale);
@@ -251,6 +251,9 @@ test('C-27: each amount stands in the row of its own fund, however long the name
     assert.equal(inv.slides[0]!.shapes.some((x) => x.text.includes('The full rationale of each row is in the workbook.')), rationale !== '');
   }
   assert.deepEqual(c27Rows(vm)[0]!.funds.map((x) => x[0]).join('\n'), c27Rows(vm)[0]!.cells[4]);
+  // CR-0070: the money of the units, to two decimals, rounded and grouped as the totals under it are
+  const said = (worked: string) => c27Rows({ ...vm, rows: [{ ...one, dests: [{ ...dest, worked }] }] } as ProposalVM)[0]!.funds[0]![1].split(' / ')[0];
+  assert.deepEqual(['0.075', '0.0750001', '0.07', '1234.5678', '0.0910'].map(said), ['0.08', '0.08', '0.07', '1,234.57', '0.09']);
 });
 
 test('CR-0047: a holding sold whole is tinted on C-27 as on C-22, whatever its action is called; one of which some is left is not', async () => {

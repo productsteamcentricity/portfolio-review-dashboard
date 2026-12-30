@@ -243,13 +243,14 @@ function categoryMoves(now: AnalyticsSide, then: AnalyticsSide, rows: readonly C
 
 /**
  * CR-0063 (D459): where the same deck gives an estimate of the tax on the plan's sales, so that Rebalance and Why never says "not
- * assessed" beside it: on the slide Cost and Tax Impact, or (that slide left out) under Portfolio Actions. `part`: the estimate
+ * assessed" beside it: on the slide Cost and Tax Impact, or (that slide left out) under Portfolio Actions, or (neither has it) on
+ * What to Sell, and When (CR-0067), which then gives its basis. `part`: the estimate
  * leaves some sales out (holdings with no lots on file, gains at the slab rate). Null or left out: the deck has no estimate.
  */
-export type WhyTax = { where: 'slide' | 'actions'; part: boolean };
+export type WhyTax = { where: 'slide' | 'actions' | 'stages'; part: boolean };
 const EXIT_LOAD_OPEN = 'the exit load is not assessed and is to be confirmed before an order is placed.';
-/** The slides' names, as their titles read (a test holds them to the slides' own constants). */
-export const WHY_TAX_WHERE = { slide: 'on the slide Cost and Tax Impact', actions: 'under Portfolio Actions' } as const;
+/** The slides' names, as their titles read (a test holds them to the slides' own constants). What to Sell, and When is named by what it shows: say.ts `checked` refuses the word "sell", and the paragraph would be lost. */
+export const WHY_TAX_WHERE = { slide: 'on the slide Cost and Tax Impact', actions: 'under Portfolio Actions', stages: 'on the slide with the date of each sale' } as const;
 /** What Rebalance and Why says of tax and exit load. */
 export function whyTaxSentence(tax: WhyTax | null | undefined): string {
   if (!tax) return 'The tax and the exit load of each sale are not assessed here and are to be confirmed before an order is placed.';

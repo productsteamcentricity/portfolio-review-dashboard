@@ -9,6 +9,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { deckInputsOf, exportGateOf, type AppState, type DeckDownload, type Store } from '../store.ts';
 import { REASON_NOT_BUILT } from '../../exports/pptx/deck-picker.ts';
 import { deckPickerScreen, deckPlanOf, type DeckDownloadVM, type PickerSectionVM } from '../../views/deck-picker-vm.ts';
+import { withTaxNote } from '../../exports/pptx/screen-deck.ts'; // CR-0066
 
 function downloadOf(d: DeckDownloadVM): DeckDownload {
   return d.id === 'full' ? { kind: 'full' } : d.id === 'picked' ? { kind: 'picked' } : { kind: 'section', sectionId: d.id.slice('section:'.length) };
@@ -50,8 +51,11 @@ export function DeckPicker({ store, state, open = true }: { store: Store; state:
   // W-56b C4: a message belongs to the picks, the scope and the review it was given for; any change of them clears it.
   const [message, setMessage] = useState<{ error: boolean; text: string; picks: unknown; scope: string; review: unknown } | null>(null);
   const inputs = deckInputsOf(state, open ? 'compute' : 'peek');
-  const plan = useMemo(() => (inputs ? deckPlanOf(inputs) : null),
-    [inputs?.cio?.run ?? null, state.review, state.vm, state.performance, state.irr.vm, state.irr.returns, state.lookthrough.result, state.scopeKey, state.observations.mode, state.overlap, state.observations, state.ipsProfile, state.deckNames, state.lookthrough.error, state.market, state.cost, state.tax, state.irr.loaded, state.irr.stage, state.irr.error, state.fundScores ?? null, state.logo !== null]); // W-176: taxOfDeck; CR-0052: fundScores; CR-0062: the logo page
+  const plan = useMemo(() => (inputs ? withTaxNote(deckPlanOf(inputs), inputs) : null), // CR-0066: with the line on the plan's tax, where a deck would not print it
+    [inputs?.cio?.run ?? null, state.review, state.vm, state.performance, state.irr.vm, state.irr.returns, state.lookthrough.result, state.scopeKey, state.observations.mode, state.overlap, state.observations, state.ipsProfile, state.deckNames, state.lookthrough.error, state.market, state.cost, state.tax, state.irr.loaded, state.irr.stage, state.irr.error, state.fundScores ?? null, state.logo !== null,
+      // CR-0066 (V-259): the plan, what follows from it and the AI Analyst's draft (the store's scenarioOfFile): without them the rows of the
+      // With Rebalancing slides, and the line under Cost and Tax Impact, stayed those of the plan before an edit
+      inputs?.scenario?.fingerprint ?? null, state.afterPlan, state.aiAnalyst]); // W-176: taxOfDeck; CR-0052: fundScores; CR-0062: the logo page
   if (!plan || !state.vm) return null;
   const gate = exportGateOf(state);
   const vm = deckPickerScreen(plan, { overview: state.vm, picks: state.deckPicks, gate });
