@@ -5,9 +5,15 @@
 // as on the live page: an equity scheme's cash counts as equity exposure in the market-cap and sector mixes, which the
 // source gives for the stocks only). A company's exposure is its weight in the whole holding times the market value, so
 // the company list leaves that cash, and what the source does not list, on a line of its own.
+//
+// CR-0076 (D490): an arbitrage fund split in its two parts (arbitrage.ts; `splits`) is here with its cash part alone. It is one line,
+// "Cash & Equivalents", in the market caps and in the sectors, inside the 100%; in the companies it is in the line for cash. Its
+// shares are no market cap, no sector, no company and no stock position, and it has no gross, hedged or net equity.
 
-import type { EffectiveEquity, EquityAmount, EquityLookthrough, EquityTopShare, LookthroughLine, LookthroughSeries } from '../../model/lookthrough.ts';
+import type { EffectiveEquity, EquityAmount, EquityLookthrough, EquityTopShare, LookthroughLine, LookthroughSeries, RatingGroupId } from '../../model/lookthrough.ts';
+import type { HoldingId } from '../../model/ids.ts';
 import type { Provenance, Value } from '../../model/value.ts';
+import type { ArbitrageSplit } from './arbitrage.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import { blockOf, exposureOf, publicBlock, type BlockBase, type Item } from './block.ts';
@@ -22,6 +28,9 @@ export const REST_COMPANIES = 'Cash and other assets the source does not list by
  * records of the October 2026 data), so the line is no cash; its figure is unchanged. */
 export const REST_COMPANIES_NEGATIVE = 'The source\'s company weights add up to more than the equity exposure';
 export const REST_SECTORS = 'Not classified by the source';
+/** CR-0076: the line of the arbitrage funds' shares and cash in the market caps and in the sectors, by the name of the house rating
+ * map's group; its key in a series is "beside:cash" (others-rule.ts `beside`: never folded, never ranked). */
+export const ARBITRAGE_CASH: { key: string; label: RatingGroupId } = { key: 'cash', label: 'Cash & Equivalents' };
 /** W-42 (review V-36 F5): the reason of a company figure when no holding of the scope lists a company: a holding whose list
  * holds only lines that name no company (cash, the source's own "Others", which the provider keeps off the list) has a list
  * but no company in it, so the reason says both, never only "no company list". No figure changes. */
@@ -30,8 +39,11 @@ export const REST_SECTORS = 'Not classified by the source';
 export const neverRankedLead = (label: string): string => `the scope's only ${label} are never ranked: `;
 export const NO_COMPANY_LISTED = 'no holding of the scope lists a company: each has no company list, or one whose only lines name no company (cash, the source\'s own "Others") or give no weight';
 
-export function computeEquity(items: readonly Item[], scopeCmv: Value<number>): EquityLookthrough {
+/** The equity block of a scope. `splits`: the arbitrage funds counted by their cash part, whose items carry that part as their equity
+ * (arbitrage.ts arbitrageItems); without it every holding counts as held. */
+export function computeEquity(items: readonly Item[], scopeCmv: Value<number>, splits?: ReadonlyMap<HoldingId, ArbitrageSplit>): EquityLookthrough {
   const b = blockOf(items, 'equity');
+  let cash = 0;
   const mcap = new Map<string, Amount>();
   const sector = new Map<string, Amount>();
   const company = new Map<string, Amount>();
@@ -40,6 +52,7 @@ export function computeEquity(items: readonly Item[], scopeCmv: Value<number>): 
   for (const x of b.members) {
     const s = x.lt.equity!;
     const exp = exposureOf(x, 'equity');
+    if (splits?.has(x.h.id)) { cash += exp; continue; }
     for (const r of s.marketCap) addAmount(mcap, r.label, r.label, (r.pct / 100) * exp);
     for (const r of s.sectors) addAmount(sector, r.label, r.label, (r.pct / 100) * exp);
     for (const c of s.companies) {
@@ -52,11 +65,12 @@ export function computeEquity(items: readonly Item[], scopeCmv: Value<number>): 
     ? present(n, 'count', { ...b.prov, method: `engine: ${what}` })
     : missing(STATUS.NOT_AVAILABLE, NO_COMPANY_LISTED, b.prov));
   const common = { basis: 'equity-exposure' as const, exposure: b.total, prov: b.prov };
-  const sectors = buildSeries({ ...common, dimension: 'equity-sector', amounts: [...sector.values()], rule: { kind: 'top', limit: TOP_EQUITY_SECTORS }, foldedLabel: 'Other sectors', restLabel: REST_SECTORS });
+  const beside: Amount[] = cash > 0 ? [{ ...ARBITRAGE_CASH, cr: cash }] : [];
+  const sectors = buildSeries({ ...common, dimension: 'equity-sector', amounts: [...sector.values()], beside, rule: { kind: 'top', limit: TOP_EQUITY_SECTORS }, foldedLabel: 'Other sectors', restLabel: REST_SECTORS });
   const companies = buildSeries({ ...common, dimension: 'company', amounts: [...company.values()], rule: { kind: 'top', limit: TOP_COMPANIES }, foldedLabel: 'Other companies', restLabel: REST_COMPANIES, negativeRestLabel: REST_COMPANIES_NEGATIVE });
   return {
     ...publicBlock(b),
-    marketCap: buildSeries({ ...common, dimension: 'market-cap', amounts: [...mcap.values()], order: MARKET_CAP_ORDER, rule: { kind: 'none' }, restLabel: REST_SECTORS }),
+    marketCap: buildSeries({ ...common, dimension: 'market-cap', amounts: [...mcap.values()], beside, order: MARKET_CAP_ORDER, rule: { kind: 'none' }, restLabel: REST_SECTORS }),
     sectors,
     companies,
     companyMarketCap,
@@ -65,7 +79,7 @@ export function computeEquity(items: readonly Item[], scopeCmv: Value<number>): 
       unique: count(company.size, 'distinct companies over the contributing holdings'),
       byName: count([...company.keys()].filter((k) => k.startsWith('name:')).length, 'distinct companies without an ISIN in the reference data'),
     },
-    effective: effectiveEquity(b, scopeCmv, items.some((x) => x.cmv < 0)),
+    effective: effectiveEquity(b, scopeCmv, items.some((x) => x.cmv < 0), splits),
     top10: topOf(b, companies, TOP_N_COMPANIES, 'company', NO_COMPANY_LISTED),
     sectorTop2: topOf(b, sectors, 2, 'sector', 'no holding of the scope has a sector split'),
     sectorTop3: topOf(b, sectors, 3, 'sector', 'no holding of the scope has a sector split'),
@@ -140,13 +154,15 @@ function topOf(b: BlockBase, series: LookthroughSeries, n: number, what: 'compan
  * an arbitrage scheme's net below 0 is taken as 0 (the owner's ruling of 3 Dec 2026), so its hedged equity is its gross equity,
  * and `netUnfloored` keeps the figure before the floor. An equity scheme counts whole, its cash and any bonds included, as on
  * the live page: the figure is the value held in equity schemes, shares and equity sleeves, not the value of the stocks. Every
- * value says so in its method. The Moderator's default, pending the owner.
+ * value says so in its method. The Moderator's default, pending the owner. CR-0076: an arbitrage fund of `splits` is in none of
+ * the figures; its shares and cash are cash.
  */
-export function effectiveEquity(b: BlockBase, scopeCmv: Value<number>, negativeValue = false): EffectiveEquity {
-  const nets = b.members.map((x) => ({ x, n: holdingNet(x) }));
+export function effectiveEquity(b: BlockBase, scopeCmv: Value<number>, negativeValue = false, splits?: ReadonlyMap<HoldingId, ArbitrageSplit>): EffectiveEquity {
+  const nets = b.members.filter((x) => !splits?.has(x.h.id)).map((x) => ({ x, n: holdingNet(x) }));
+  let gross = 0;
   let net = 0;
   let unfloored = 0;
-  for (const { n } of nets) { net += n.net; unfloored += n.netUnfloored; }
+  for (const { n } of nets) { gross += n.gross; net += n.net; unfloored += n.netUnfloored; }
   const hedgedItems = nets.filter(({ x, n }) => x.lt.equity!.hedgedPct > 0 || n.net !== n.gross).map(({ x }) => x);
   const prov = (m: string): Provenance => ({ ...b.prov, method: `engine: ${m}; an equity scheme counted whole, its cash included` });
   const share = b.coverage.share;
@@ -166,8 +182,8 @@ export function effectiveEquity(b: BlockBase, scopeCmv: Value<number>, negativeV
     };
   };
   return {
-    gross: amount(b.total, 'look-through equity over the market value of the scope'),
-    hedged: { ...amount(b.total - net, 'equity matched by short futures and sold options: the legs the vendor lists for a hybrid scheme, else the whole equity of an arbitrage scheme; for an arbitrage scheme at most its gross equity (net floored at 0)'), holdingIds: hedgedItems.map((x) => x.h.id) },
+    gross: amount(gross, 'look-through equity over the market value of the scope'),
+    hedged: { ...amount(gross - net, 'equity matched by short futures and sold options: the legs the vendor lists for a hybrid scheme, else the whole equity of an arbitrage scheme; for an arbitrage scheme at most its gross equity (net floored at 0)'), holdingIds: hedgedItems.map((x) => x.h.id) },
     net: amount(net, `look-through equity less the equity matched by short futures and sold options; an arbitrage scheme's net below 0 taken as 0`),
     netUnfloored: amount(unfloored, 'look-through equity less the equity matched by short futures and sold options, before the floor of arbitrage schemes'),
   };

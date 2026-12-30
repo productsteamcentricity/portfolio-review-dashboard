@@ -13,6 +13,9 @@
 //
 // What has no client or no distributor is in no scope of that kind: `unassigned` lists it, and the scopes of a kind plus its
 // unassigned holdings are the family, holding by holding and Crore by Crore.
+//
+// CR-0076: an arbitrage fund counts in the equity block by its shares and cash, as cash, and in the debt block by the rest
+// (arbitrage.ts, worked out here once per scope). `arbitrage.asHeld` keeps the two blocks with the fund as held.
 
 import type { Holding } from '../../model/holding.ts';
 import type { HoldingId } from '../../model/ids.ts';
@@ -25,6 +28,7 @@ import { amcHouseNames, computeAmc } from '../aggregate/amc.ts';
 import { isIncluded, sourcesOf } from '../aggregate/totals.ts';
 import { computeOverlap } from '../overlap.ts';
 import { scopeBasisOf } from '../scope.ts';
+import { arbitrageItems } from './arbitrage.ts';
 import { itemsOf } from './block.ts';
 import { computeDebt } from './debt.ts';
 import { computeEquity } from './equity.ts';
@@ -73,12 +77,16 @@ export function scopeLookthrough(scope: Scope, s: LookthroughShared): ScopeLookt
   const inScope = new Set(basis.holdingIds);
   const holdings = s.review.holdings.filter((h) => inScope.has(h.id));
   const items = itemsOf(holdings, s.byId);
+  const perf = s.ctx.sources.MF_PERF;
+  const arb = arbitrageItems(items, s.ratingMap);
+  const split = arb.splits.size > 0;
   const results = {
-    equity: computeEquity(items, basis.cmv),
-    debt: computeDebt(items, s.ratingMap, s.ctx.sources.MF_PERF),
+    equity: computeEquity(arb.equityItems, basis.cmv, arb.splits),
+    debt: computeDebt(arb.debtItems, s.ratingMap, perf, items),
     overlap: computeOverlap(items, basis.cmv),
     amc: computeAmc(holdings, scope.kind === 'family' ? s.amcCapPct : null, s.houseNames),
-    allocation: scopeAllocation(items, basis.cmv),
+    allocation: scopeAllocation(items, basis.cmv, undefined, arb.splits),
+    ...(arb.parts ? { arbitrage: { ...arb.parts, asHeld: split ? { equity: computeEquity(items, basis.cmv), debt: computeDebt(items, s.ratingMap, perf) } : null } } : {}),
   };
   return { basis, ...(holdings.length === 0 ? withoutFigures(results) : results) };
 }

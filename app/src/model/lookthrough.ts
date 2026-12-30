@@ -27,6 +27,9 @@
 // `sleeveSum`); a sovereign gold bond is a commodity, excluded by design (`commodity`); the 20% fund-house cap is tested on
 // the family only (`AmcConcentration.capPct` null for a client's or an advisor's own book); a mutual-fund row of negative
 // value is left out of the fund-house shares and listed (`AmcConcentration.excluded`).
+//
+// The owner's words of 30 Dec 2026 on arbitrage funds (CR-0076): "the gross equity + Cash should be counted as cash as part of
+// equity analytics and rest as debt" (D490, `ScopeLookthrough.arbitrage`), and out of the overlap, "Leave them out" (D491).
 
 import type { DayNumber, MissingValue, Value } from './value.ts';
 import type { ClientId, DistributorId, HoldingId } from './ids.ts';
@@ -68,7 +71,10 @@ export type LookthroughExclusionCode =
   /** The asset class is blank or unrecognised, and the scheme is in none or in more than one of the analytics blocks. */
   | 'asset-class-unknown'
   /** The market value is zero or negative, so the holding has no exposure to divide. */
-  | 'value-not-positive';
+  | 'value-not-positive'
+  /** An arbitrage fund in the list of the funds outside the overlap (`OverlapResult.notCovered`) and nowhere else: left out by the
+   * owner's word of 30 Dec 2026 (D491), never for want of data. */
+  | 'arbitrage-fund';
 
 /** A label of the source with its weight, a percent number. */
 export type WeightRow = { label: string; pct: number };
@@ -196,8 +202,9 @@ export type LookthroughBasis = 'equity-exposure' | 'debt-exposure';
  *   - 'component': one sector, company, issuer, rating and so on;
  *   - 'folded': components of the same dimension added together to shorten a list ("Other issuers under 2%");
  *   - 'not-itemised': exposure the source does not break down in this dimension (the cash of an equity scheme in the
- *     company list; the issuers after the source's top 30). It is signed: a source whose weights add up to more than
- *     100 gives a negative rest. Never folded into another line.
+ *     company list; the issuers after the source's top 30), or that is not of this dimension (the lines that are no issuer,
+ *     CR-0040; the cash of arbitrage funds in the market caps and the sectors, CR-0076). It is signed: a source whose weights
+ *     add up to more than 100 gives a negative rest. Never folded into another line, never ranked.
  */
 export type LookthroughLineKind = 'component' | 'folded' | 'not-itemised';
 
@@ -303,8 +310,9 @@ export type EquityAmount = { cr: Value<number>; pctOfCmv: Value<number> };
 /**
  * Effective equity (E-134; OD-30a, Q-50): the look-through equity of the scope as a share of its whole market value.
  * `gross` is the exposure every other equity figure uses: `gross.cr` equals `exposure` when that is present, and is 0 where
- * `exposure` is missing because no holding belongs to the sleeve. `net` leaves out the hedged equity of arbitrage schemes
- * (Q-50: the Moderator's default, pending the owner); gross = hedged + net. Equity of holdings without look-through data is in none of the three: the values then carry a
+ * `exposure` is missing because no holding belongs to the sleeve; the cash part of arbitrage funds (CR-0076) is in `exposure` and in
+ * none of the four figures here, so `exposure` is then gross plus `LookthroughAllocation.arbitrageCash`. `net` leaves out the
+ * hedged equity of an arbitrage scheme that part does not cover (Q-50: the Moderator's default, pending the owner); gross = hedged + net. Equity of holdings without look-through data is in none of the three: the values then carry a
  * `coverage` below 1, and are missing when no holding that belongs to the sleeve is covered. A scope with no holding that
  * belongs to the sleeve has a real 0. An equity scheme counts whole, its cash included, as on the live page
  * (a house default): a rendering says so. The shares of the market value are missing when a holding of the scope has a negative value.
@@ -320,7 +328,8 @@ export type EffectiveEquity = {
 
 export type EquityLookthrough = LookthroughBlock & {
   /** Large Cap, Mid Cap, Small Cap, Others, in that order, then any other label of the source; a class the scope does not
-   * hold has no line; never folded. */
+   * hold has no line; never folded. CR-0076: the shares and the cash of the arbitrage funds are one line, "Cash & Equivalents"
+   * (key "beside:cash"), after the classes and after the sectors. */
   marketCap: LookthroughSeries;
   sectors: LookthroughSeries;
   /** One line per company (KI-041), the line for the rest last. */
@@ -543,7 +552,8 @@ export type OverlapResult = {
   /** Why there is no pair to show; null when there is one. */
   unavailable: MissingValue | null;
   /** The funds the scope holds without a company list, in review order, each with its reason: not in the matrix, and never
-   * shown as 0% overlap. One entry per holding. */
+   * shown as 0% overlap. One entry per holding. CR-0076 (D491): the arbitrage funds too, code 'arbitrage-fund', left out by rule
+   * and not for want of a list (engine/overlap.ts withoutCompanyList gives the list without them). */
   notCovered: LookthroughExclusion[];
 };
 
@@ -633,6 +643,11 @@ export type SleeveExcessTreatment = 'withheld' | 'flagged';
  * total (gross + short futures + sold options - `flagHedged` = `netEquityUnfloored`; that + `arbitrageFloor` = `netEquity`).
  * `flagHedged` and `arbitrageFloor` are details inside the lines, not lines (W-23: the owner's rulings of 3 Dec 2026). Lines may
  * be negative.
+ *
+ * CR-0076 (D490): an arbitrage fund has no net equity, also where its shares are more than its short futures; its whole value is
+ * on the line `debt`: its debt part, which the debt block counts, and its shares and cash, `arbitrageCash`. Nothing of it is in the
+ * other lines, in `flagHedged`, in `arbitrageFloor` or in the figures beside the total. These two then concern only an arbitrage fund
+ * whose record does not allow the split (`ArbitrageParts.notSplit`), which counts by the rulings of 3 and 4 Dec 2026.
  */
 export type LookthroughAllocation = {
   /** Equity less the short futures, the sold options and the equity the arbitrage flag hedges; an arbitrage scheme's net below 0
@@ -646,8 +661,11 @@ export type LookthroughAllocation = {
   /** The equity of a scheme hedged by the arbitrage flag (E-134; no legs listed). Shown "As debt and cash" (the owner's ruling of
    * 3 Dec 2026): inside `debt`, not a line; the amount is kept so a note can state it. */
   flagHedged: EquityAmount & { holdingIds: HoldingId[] };
-  /** The debt and cash sleeve (net of negative cash for a record the rows rule), plus `flagHedged`, less `arbitrageFloor`. */
+  /** The debt and cash sleeve (net of negative cash for a record the rows rule), plus `flagHedged`, less `arbitrageFloor`, plus
+   * `arbitrageCash`. */
   debt: EquityAmount;
+  /** CR-0076: the shares and the cash of the arbitrage funds together, inside `debt`; absent when the scope has no such fund split. */
+  arbitrageCash?: EquityAmount & { holdingIds: HoldingId[] };
   /** Interest-rate swaps and other negative derivatives of records the rows rule: not an equity hedge, in neither sleeve. */
   otherDerivatives: EquityAmount;
   /** Value in no sleeve: excluded holdings (by design or for want of data, a negative value included) and the part of a
@@ -685,6 +703,21 @@ export type AllocationLeftOut = EquityAmount & {
   exclusions: LookthroughExclusion[];
 };
 
+/**
+ * The arbitrage funds of a scope (CR-0076, D490; engine/lookthrough/arbitrage.ts): each is two parts that add up to 100, its shares
+ * and its cash (net of what stands against its short futures), which the equity block counts as cash, and the rest, its debt
+ * papers and its units of debt funds, which the debt block counts. `HoldingLookthrough` keeps the fund as held.
+ */
+export type ArbitrageParts = {
+  /** The funds split, in review order; percent numbers of the holding. */
+  funds: Array<{ holdingId: HoldingId; cashPct: number; debtPct: number }>;
+  /** The arbitrage funds whose record does not allow it, counted as before the rule, each with why (no guess is made). */
+  notSplit: Array<{ holdingId: HoldingId; reason: string }>;
+  /** The two blocks with every fund as held, for the readers the rule does not move: the IPS rows (the owner's rulings of 22 Dec
+   * 2026) and the CIO pages, which quote their limits. Null when no fund is split: `equity` and `debt` are the same then. */
+  asHeld: null | { equity: EquityLookthrough; debt: DebtLookthrough };
+};
+
 /** Everything of one scope, computed on that scope's holdings and re-based to it (I-45, Q-57). */
 export type ScopeLookthrough = {
   basis: ScopeBasis;
@@ -693,6 +726,8 @@ export type ScopeLookthrough = {
   overlap: OverlapResult;
   amc: AmcConcentration;
   allocation: LookthroughAllocation;
+  /** CR-0076: absent when the scope has no arbitrage fund with a look-through record. */
+  arbitrage?: ArbitrageParts;
 };
 
 /** Included holdings that no scope of a kind covers: shown on their own line, never spread (Q-57). */

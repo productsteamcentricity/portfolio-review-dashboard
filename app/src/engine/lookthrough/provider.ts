@@ -478,5 +478,6 @@ export function exclusionReason(code: LookthroughExclusionCode, sleeve: Lookthro
     case 'sleeve-not-in-analytics': return detail === NO_WEIGHTS_DETAIL ? 'The analytics record of this scheme gives no equity or debt weight' : `The analytics of this scheme list no ${sleeve} holdings`;
     case 'asset-class-unknown': return 'The base file gives no asset class and the scheme is not in one analytics file only';
     case 'value-not-positive': return detail === VALUE_MISSING_DETAIL ? 'The market value is not given' : 'The market value is zero or negative';
+    case 'arbitrage-fund': return 'Arbitrage fund: left out of the overlap by rule';
   }
 }
