@@ -3,7 +3,8 @@
 // holding it assessed; a position held in several plans or by several clients is one row over all its holdings with the
 // client "All clients (combined)", so every plan and client is cut by the same percent (OD-31, pro rata). The rationale is
 // the draft's own clauses without the destination clauses (the live page's). Amounts are written as amounts in whole paise
-// (OD-19: kept in full), so the plan releases what the draft releases, to the paisa.
+// (OD-19: kept in full), so the plan sells what the draft sells, to the nearest 0.001 unit of a holding with units on file
+// (CR-0070) and to the paisa of any other.
 
 import { appProse } from '../../model/prose.ts';
 import type { Destination, FundChoice, ScenarioPlan, ScenarioRow } from '../../model/scenario.ts';

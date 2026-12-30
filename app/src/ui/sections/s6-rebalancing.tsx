@@ -19,6 +19,7 @@ import {
   newAdditionInput, withDestinationAdded, withDestinationShare, withNewAdditionClient, withoutDestination,
   rowAmount, rowBase, withDestinationRest, linkMoved, withLinkedRow,
 } from '../../views/worksheet-vm.ts';
+import { withWhen } from '../../views/worksheet-vm.ts'; // CR-0070
 import { unitName } from '../../views/format.ts';
 import { Group } from '../components/group.tsx';
 import { WorksheetBoxes } from '../components/worksheet-boxes.tsx';
@@ -146,27 +147,22 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
       // V-145a F4 (D127 (4)): an open picker and its typed text stay
       setUi((u) => ({ ...u, open: a, fundKey: null, errors: withoutAddErrors(u.errors) }));
     },
-    onFund: (key) => setUi((u) => ({ ...u, fundKey: key })),
+    // CR-0070: what the percent is of changes with the fund, and its box with it, so the form's messages go
+    onFund: (key) => setUi((u) => ({ ...u, fundKey: key, errors: withoutAddErrors(u.errors) })),
     onAdd: (a, form) => {
       if (vm.kind !== 'review') return;
       const entry = vm.entries.find((e) => e.key === form.fund);
       if (!entry) return;
       let q: Quantity | null = null;
       if (a === 'Partial Rebalance' || a === 'Top-Up') {
-        const amount = form.amount.replace(/^\s+|\s+$/g, '');
-        const pct = form.pct.replace(/^\s+|\s+$/g, '');
-        const errors: WsUi['errors'] = {};
-        if (amount !== '' && pct !== '') {
-          setUi((u) => ({ ...u, errors: { 'add-pct': { text: form.pct, message: WS.both } } }));
-          return;
-        }
-        if (pct !== '') {
+        // CR-0070: either box; the one typed last counts, the other only shows what it comes to
+        if (form.typed === 'pct') {
           const p = parsePercent(form.pct);
-          if (!p.ok) return setUi((u) => ({ ...u, errors: { ...errors, 'add-pct': { text: form.pct, message: p.message } } }));
+          if (!p.ok) return setUi((u) => ({ ...u, errors: { 'add-pct': { text: form.pct, message: p.message } } }));
           q = { basis: 'pct', bp: p.value };
         } else {
           const p = parseAmount(form.amount, vm.unit);
-          if (!p.ok) return setUi((u) => ({ ...u, errors: { ...errors, 'add-amount': { text: form.amount, message: p.message } } }));
+          if (!p.ok) return setUi((u) => ({ ...u, errors: { 'add-amount': { text: form.amount, message: p.message } } }));
           q = { basis: 'amount', paise: p.value };
         }
       }
@@ -190,6 +186,10 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
       const r = rowVM(rowId);
       if (r && redeems(to)) focusNext.current = `ws-row-${r.key}-add-dest`;
       change(rowId, changeAction(row, to));
+    },
+    onWhen: (rowId, value) => {
+      const row = rowOf(rowId);
+      if (row) change(rowId, withWhen(row, value));
     },
     onClient: (rowId, choice) => {
       const row = rowOf(rowId);

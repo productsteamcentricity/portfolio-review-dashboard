@@ -36,13 +36,13 @@ import { buildHarvests } from './harvest.ts';
 import type { HarvestLocal, HarvestPool, StatementYears } from './harvest.ts';
 import { TAX_RULES_V1, cessRateFor, exemptionFor, financialYearOf, surchargeBandFor, surchargeCapFor } from './rules.ts';
 import type { SurchargeCategory, TaxRuleTable } from './rules.ts';
-import { unitsOfAmount, valuePerUnit, type UnitHolding } from '../plan-units.ts';
+import { roundUnits, unitsOfAmount, valuePerUnit, type UnitHolding } from '../plan-units.ts';
 
 const PAISE = 100;
 const EPS = 1e-9;
 
-/** One holding the plan changes, in paise, as the scenario engine gives it (model/scenario.ts HoldingChange). */
-export type PlanChange = { holdingId: HoldingId; before: number; after: number };
+/** One holding the plan changes, in paise, and its units before and after, as the scenario engine gives it (model/scenario.ts HoldingChange). */
+export type PlanChange = { holdingId: HoldingId; before: number; after: number; units?: { before: number; after: number } | null };
 
 /** A lot, or the part of one, that a sale takes. */
 export type PlanSoldLot = {
@@ -308,10 +308,10 @@ export function planTax(lots: Pick<TaxLotsResult, 'positions' | 'unreconciled' |
     const value = (c.before - c.after) / PAISE, whole = c.after === 0, part = (c.before - c.after) / c.before;
     const own = records.get(c.holdingId) ?? [];
     const first = own[0];
-    // The units of the sale: the plan's amount at the value of one unit (engine/plan-units.ts), until the plan itself carries units.
+    // The units of the sale are the plan's own (CR-0070); a change without them: its amount at the value of one unit (engine/plan-units.ts).
     const held = byId.get(c.holdingId) ?? null;
     const perPaise = held ? valuePerUnit(held) : null;
-    const units = held ? unitsOfAmount(held, c.before - c.after) : null;
+    const units = c.units ? (whole ? c.units.before : roundUnits(c.units.before - c.units.after)) : held ? unitsOfAmount(held, c.before - c.after) : null;
     const inUnits = first?.ledger === 'units' && units !== null;
     const base = { holdingId: c.holdingId, name: first?.instrumentName ?? '', clientId: first?.clientId ?? null, value, whole, inUnits, units, perUnit: perPaise === null ? null : perPaise / PAISE };
     const none = { lots: [], lt: { value: 0, gain: null }, st: { value: 0, gain: null }, other: { value: 0, locked: 0 } };

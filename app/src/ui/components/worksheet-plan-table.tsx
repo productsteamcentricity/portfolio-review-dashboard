@@ -1,28 +1,30 @@
 // Section 6, the worksheet's plan table for HELD funds (W-138; the live columns, index.html :10129-10134, after the row
 // number, TC-18 B6): Client (a select for a fund several clients hold), Instrument Name, Category, Product Class, Asset Class,
-// Amount and % Allocation (Exit the whole value, read only, 100.00; Partial Rebalance and Top-Up two LINKED inputs, the typed
+// Amount and % Allocation (Exit the whole value, read only, 100.00; Partial Rebalance and Top-Up two LINKED boxes, the typed
 // one the plan's quantity, the other shown from it, "of <base>" under the amount; Retain no input), Actionables (the action
 // select, D95 A and D99, with "Remove this row"), Rationale (free text, "Add rationale"). Each refused row has its engine
 // reason beside it, "Row <n>: <reason>.", tied to the row's inputs by aria-describedby. Every control is a native one with a
 // label; a text field commits on the native change event (one audit entry per committed change). Hookless.
 // W-139 (part 2): under an Exit or Partial Rebalance row, its proposed funds (the live columns "Proposed Funds", "Category",
 // "Product Class", "Asset Class", "Amount / %", :10132-10134) with "Existing" (:10191), "Remove" naming the fund, the linked
-// amount and share ("% of the amount released from this row", :10194, a visible label), "+ fund" (:10197) opening the fund
-// picker, and "Unallocated <x> <unit>" (:10231); a New Addition row named by its fund, its client chosen from the review's
-// clients, an amount only and the dash in "% Allocation" (:10174). With proposed funds on a row, Retain and Top-Up are
-// disabled in its action select (TC-18 C6: the model holds no proposed fund there). The Moderator's decisions under the
-// owner's delegation of 10 Dec 2026 (he can overturn them): D120, D116, SET 33, TC-18, SET 32.
+// amount and share (side by side, each with its visible label), "+ fund" (:10197) opening the fund picker, and "Unallocated
+// <x> <unit>" (:10231); a New Addition row named by its fund, its client chosen from the review's clients. With proposed
+// funds on a row, Retain and Top-Up are disabled in its action select (TC-18 C6: the model holds no proposed fund there).
+// The Moderator's decisions under the owner's delegation of 10 Dec 2026 (he can overturn them): D120, D116, SET 33, TC-18,
+// SET 32.
 // W-276 (CR-0053; the owner, 28 Dec 2026): that place under the row is headed "Reinvest in" with the money released, says "Not
 // allocated" and offers "Choose fund" while no fund is chosen, then "+ Add another fund"; each fund can take what is left in one
 // click; and a separate Top-Up or New Addition of the same client offers to be linked to an exit without a fund.
+// CR-0070 (the owner, 30 Dec 2026: "I can either enter percentage or amount"): every quantity, a New Addition's too, has both
+// boxes; the one not typed in shows at once what the typed one comes to (fillBox), and each percent box says what it is of (D467).
 
 import type { AddForm } from './worksheet-boxes.tsx';
 import type { DestVM, HeldAction, KeptRowVM, PickContext, RowVM } from '../../views/worksheet-vm.ts';
 import type { FundEntry } from '../../views/worksheet-vm.ts';
 import type { FundListEntry } from '../../views/worksheet-fund-list.ts';
 import type { DisplayUnit } from '../../model/review.ts';
-import { cellLabel, COLUMNS, DEST_COLUMNS, destAmountLabel, HELD_ACTIONS, heldPicks, pickerVM, WS } from '../../views/worksheet-vm.ts';
-import { MISSING_MARKER } from '../../config/formats.ts';
+import { cellLabel, COLUMNS, DEST_COLUMNS, destAmountLabel, HELD_ACTIONS, heldPicks, otherBox, pickerVM, WS } from '../../views/worksheet-vm.ts';
+import { WHEN_LABEL, WHEN_OPTIONS } from '../../views/worksheet-vm.ts'; // CR-0070
 import { FundPicker, type PickerFns, type PickerUi } from './worksheet-fund-picker.tsx';
 // W-192: the sort by a heading and the filter by an action box, screen state only (views/plan-view.ts)
 import type { ScenarioAction, ScenarioPlan } from '../../model/scenario.ts';
@@ -54,6 +56,8 @@ export type WsFns = PickerFns & {
   onFund: (key: string) => void;
   onAdd: (a: HeldAction, form: AddForm) => void;
   onAction: (rowId: string, to: HeldAction) => void;
+  /** CR-0070: a sale's "When to sell". */
+  onWhen: (rowId: string, value: string) => void;
   onClient: (rowId: string, choice: string) => void;
   onAmount: (rowId: string, text: string) => void;
   onPct: (rowId: string, text: string) => void;
@@ -68,6 +72,14 @@ export type WsFns = PickerFns & {
 
 export function FieldMessage({ id, message }: { id: string; message: string | null }) {
   return message === null ? null : <p class="field-error" id={id}>{message}</p>;
+}
+
+/** CR-0070: the other box of a pair, `id`, takes its text while this one is typed in. Written into the box, not into the section's
+ * state: the plan changes when the typed box is left (one audit entry a change), so a keystroke draws nothing again, however
+ * long the table is; the next drawing writes the plan's own figure into the box. */
+export function fillBox(typedIn: HTMLInputElement, id: string, text: string): void {
+  const other = typedIn.ownerDocument.getElementById(id);
+  if (other) (other as HTMLInputElement).value = text;
 }
 
 const ids = (...xs: (string | null | false | undefined)[]): string | undefined => {
@@ -137,19 +149,23 @@ function DestRow({ r, d, rowBase, base, refusalId, ui, fns, unit }: { r: RowVM; 
       <td>{d.product}</td>
       <td>{d.asset}</td>
       <td class="num">
-        <div class="field">
-          <label for={`${base}-amount`}>{destAmountLabel(unit)}</label>
-          <input type="text" inputMode="decimal" class="ws-num" id={`${base}-amount`} value={amountErr?.text ?? d.cell.amount}
-            aria-invalid={amountErr ? 'true' : undefined} aria-describedby={ids(`${base}-name`, row, d.j === 0 && ui.linked?.rowId === r.rowId && `${rowBase}-linked`, amountErr && `${base}-amount-msg`, refusalId)}
-            onChange={(ev) => fns.onDestAmount(r.rowId, d.j, (ev.currentTarget as HTMLInputElement).value)} />
-          <FieldMessage id={`${base}-amount-msg`} message={amountErr?.message ?? null} />
-        </div>
-        <div class="field">
-          <label for={`${base}-pct`}>{WS.destShare}</label>
-          <input type="text" inputMode="decimal" class="ws-num" id={`${base}-pct`} value={pctErr?.text ?? d.cell.pct}
-            aria-invalid={pctErr ? 'true' : undefined} aria-describedby={ids(`${base}-name`, row, pctErr && `${base}-pct-msg`, refusalId)}
-            onChange={(ev) => fns.onDestPct(r.rowId, d.j, (ev.currentTarget as HTMLInputElement).value)} />
-          <FieldMessage id={`${base}-pct-msg`} message={pctErr?.message ?? null} />
+        <div class="ws-pair">
+          <div class="field">
+            <label for={`${base}-amount`}>{destAmountLabel(unit)}</label>
+            <input type="text" inputMode="decimal" class="ws-num" id={`${base}-amount`} value={amountErr?.text ?? d.cell.amount}
+              aria-invalid={amountErr ? 'true' : undefined} aria-describedby={ids(`${base}-name`, row, d.j === 0 && ui.linked?.rowId === r.rowId && `${rowBase}-linked`, amountErr && `${base}-amount-msg`, refusalId)}
+              onInput={(ev) => { const t = ev.currentTarget as HTMLInputElement; fillBox(t, `${base}-pct`, otherBox(d.cell, d.release, 'amount', t.value, unit)); }}
+              onChange={(ev) => fns.onDestAmount(r.rowId, d.j, (ev.currentTarget as HTMLInputElement).value)} />
+            <FieldMessage id={`${base}-amount-msg`} message={amountErr?.message ?? null} />
+          </div>
+          <div class="field">
+            <label for={`${base}-pct`}>{WS.destShare}</label>
+            <input type="text" inputMode="decimal" class="ws-num" id={`${base}-pct`} value={pctErr?.text ?? d.cell.pct}
+              aria-invalid={pctErr ? 'true' : undefined} aria-describedby={ids(`${base}-name`, row, pctErr && `${base}-pct-msg`, refusalId)}
+              onInput={(ev) => { const t = ev.currentTarget as HTMLInputElement; fillBox(t, `${base}-amount`, otherBox(d.cell, d.release, 'pct', t.value, unit)); }}
+              onChange={(ev) => fns.onDestPct(r.rowId, d.j, (ev.currentTarget as HTMLInputElement).value)} />
+            <FieldMessage id={`${base}-pct-msg`} message={pctErr?.message ?? null} />
+          </div>
         </div>
         {r.reinvest?.rest
           ? <button type="button" class="btn btn-small ws-rest" id={`${base}-rest`} aria-describedby={ids(`${base}-name`, row)} onClick={() => fns.onDestRest(r.rowId, d.j)}>{r.reinvest.rest}</button>
@@ -183,6 +199,9 @@ function PlanRow({ r, ui, fns, pick }: { r: RowVM; ui: WsUi; fns: WsFns; pick: W
   const pctErr = ui.errors[`${base}-pct`];
   const held = r.action !== 'New Addition';
   const withDests = (r.dests ?? []).length > 0;
+  /** The two boxes of the row, or null (an Exit's figures are read only, a Retain has none). */
+  const boxes = r.amount.kind === 'qty' || r.amount.kind === 'add' ? r.amount : null;
+  const pctOf = r.pctOf;
   return (
     <>
       <tr class={r.refusal !== null ? 'ws-refused' : undefined} data-key={base}>
@@ -209,12 +228,13 @@ function PlanRow({ r, ui, fns, pick }: { r: RowVM; ui: WsUi; fns: WsFns; pick: W
         <td>{r.asset}</td>
         <td class="num">
           {r.amount.kind === 'exit' ? <span id={`${base}-amount`}>{r.amount.text}</span> : null}
-          {r.amount.kind === 'qty' || r.amount.kind === 'add'
+          {boxes && pctOf
             ? (
               <>
                 <label class="sr-only" for={`${base}-amount`}>{cellLabel('Amount', r.n, r.name)}</label>
-                <input type="text" inputMode="decimal" class="ws-num" id={`${base}-amount`} value={amountErr?.text ?? r.amount.amount}
+                <input type="text" inputMode="decimal" class="ws-num" id={`${base}-amount`} value={amountErr?.text ?? boxes.amount}
                   aria-invalid={amountErr ? 'true' : undefined} aria-describedby={ids(r.ofText !== null && `${base}-of`, amountErr && `${base}-amount-msg`, refusalId)}
+                  onInput={(ev) => { const t = ev.currentTarget as HTMLInputElement; fillBox(t, `${base}-pct`, otherBox(boxes, pctOf.base, 'amount', t.value, pick.unit)); }}
                   onChange={(ev) => fns.onAmount(r.rowId, (ev.currentTarget as HTMLInputElement).value)} />
                 <FieldMessage id={`${base}-amount-msg`} message={amountErr?.message ?? null} />
               </>
@@ -224,15 +244,16 @@ function PlanRow({ r, ui, fns, pick }: { r: RowVM; ui: WsUi; fns: WsFns; pick: W
         </td>
         <td class="num">
           {r.amount.kind === 'exit' ? <span id={`${base}-pct`}>{r.amount.pct}</span> : null}
-          {r.amount.kind === 'add' ? <span id={`${base}-pct`}>{MISSING_MARKER}</span> : null}
-          {r.amount.kind === 'qty'
+          {boxes && pctOf
             ? (
               <>
-                <label class="sr-only" for={`${base}-pct`}>{cellLabel('% Allocation', r.n, r.name)}</label>
-                <input type="text" inputMode="decimal" class="ws-num" id={`${base}-pct`} value={pctErr?.text ?? r.amount.pct}
-                  aria-invalid={pctErr ? 'true' : undefined} aria-describedby={ids(pctErr && `${base}-pct-msg`, refusalId)}
+                <input type="text" inputMode="decimal" class="ws-num" id={`${base}-pct`} value={pctErr?.text ?? boxes.pct}
+                  aria-invalid={pctErr ? 'true' : undefined} aria-describedby={ids(pctOf.text !== null && `${base}-pct-of`, pctErr && `${base}-pct-msg`, refusalId)}
+                  onInput={(ev) => { const t = ev.currentTarget as HTMLInputElement; fillBox(t, `${base}-amount`, otherBox(boxes, pctOf.base, 'pct', t.value, pick.unit)); }}
                   onChange={(ev) => fns.onPct(r.rowId, (ev.currentTarget as HTMLInputElement).value)} />
                 <FieldMessage id={`${base}-pct-msg`} message={pctErr?.message ?? null} />
+                <label class="ws-of ws-of-label" for={`${base}-pct`}>{pctOf.label}<span class="sr-only">{`, row ${r.n}, ${r.name}`}</span></label>
+                {pctOf.text !== null ? <p class="ws-of" id={`${base}-pct-of`}>{pctOf.text}</p> : null}
               </>
             )
             : null}
@@ -251,6 +272,16 @@ function PlanRow({ r, ui, fns, pick }: { r: RowVM; ui: WsUi; fns: WsFns; pick: W
               </>
             )
             : r.action}
+          {r.when !== null
+            ? (
+              <p class="ws-when">
+                <label for={`${base}-when`}>{WHEN_LABEL}<span class="sr-only">{`, row ${r.n}, ${r.name}`}</span></label>
+                <select id={`${base}-when`} value={r.when} onChange={(ev) => fns.onWhen(r.rowId, (ev.currentTarget as HTMLSelectElement).value)}>
+                  {WHEN_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </p>
+            )
+            : null}
           <button type="button" class="btn btn-small ws-remove" id={`${base}-remove`} aria-describedby={ids(`${base}-n`, `${base}-name`)}
             onClick={() => fns.onRemove(r.rowId)}>{WS.remove}</button>
         </td>
