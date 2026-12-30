@@ -6,6 +6,10 @@
 //     finding (its lines ticked for the deck by default) move, by their C-50 slides;
 //   - the two-families fixture of W-108d pin 2 (synthetic): its decks are unchanged; its workbooks, written without the four
 //     stage-3 sheets (the Read Me row and the Audit Log line go with them), equal the pins before W-232, byte for byte.
+// CR-0062 (W-288): every deck and workbook digest below is re-taken once from this head, in both zones, the same values in both. A deck moves by
+// its section dividers (the logo on the white ground with no plate, the thin line from under it); where it is built with a logo, by the logo
+// page before the cover; and where tables now share a slide at the floor for a table (Holdings, Performance Sheet), by those slides and the
+// page numbers after them. A workbook moves by its Audit Log line on the deck (its size, digest and slides).
 
 import { tickEverySlide } from '../helpers/every-slide.ts';
 import { test } from 'node:test';
@@ -113,10 +117,10 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0058 (W-284): every deck and workbook digest below is re-taken once from this head. Decks: the Review Snapshot (a mix outside its range at the foot, no card),
 // Contributors and Laggards (its basis), the Portfolio Observations (one advice on a gap) and Observations (taller boxes, the same words). Workbooks: Equity Analytics (the row of the largest
 // companies together and the note on what is left out), that advice, and the deck's digest in the Audit Log. No view-model of section 4 moved.
-const BEFORE_DECKS = '5f6528ffd6c17630ac99065bd3714724662accec72a638d193a84eed7e0e9517';
+const BEFORE_DECKS = '4a33effa91f78fb2d8b5fe84cb03d783f14c0f736f05a28252cdee8f480174d5';
 const BEFORE_TWO = [
-  'pptx 5528a6fef71763014b3e425d6f9ed643cb22f0081f2346a8576c5301a030f2ff xlsx 9c102d787f9bf6e9cf35d5a0d6789e931ba0bf1d766403d20c93c9097ef56de9',
-  'pptx 9d4f6b1d860fcb3d021fb0bcbfd88c74bd05dc2c81373bc0ae2b408a7eb58d64 xlsx af131b99497c0f4783ebf30b8bf8f275369b85569bf3103b533f915b43976688',
+  'pptx 87c63d4cff703f044f0c88e448d9dfbdf71485ae2d5b0bfce1463a1be75b2efc xlsx 1bd498b852f114f58953c84ad78a19d1cb28acc468ae47ca6b37f972252991a3',
+  'pptx 93b1ed5457441895a8149554c0ebf2d6438952b467e30cb87a1c959d8bff468d xlsx 4c72bcb0fd79a652cdc1d9a2910c64f5ca989ee1765d27755bacf83a706791ea',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */
