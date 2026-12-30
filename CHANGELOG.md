@@ -7,9 +7,10 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 ### Changed (W-295, CR-0068, new dashboard: the deck, the workbook and the screen; in review)
 - **Portfolio Cost** (section 9 and C-25): a line stands under its own class whether its fee is known or not, so a class has the value the asset allocation gives; a
   fee that is not on record is "Not given", and the total's label says how much of the value the cost covers. No cost, coverage, ratio or contribution moves.
-- **"Not classified"** is the word for a holding of no known class wherever a class is printed; the asset allocation said "Unknown".
-- **IPS Compliance** (C-12 and section 2) says how to read the Government of India or Treasury Bills above the limit for one issuer (the figure and the breach stay), that a
-  REIT or an InvIT held by a fund counts with the fund, and that the credit ratings leave out bonds held directly.
+- **"Not classified"** is the word for a holding of no known class wherever a class is printed; the asset allocation said "Unknown". Where it is the largest part, the sentences rank
+  the classes without it.
+- **IPS Compliance** (C-12 and section 2) says how to read government paper above the limit for one issuer (the figure and the breach stay), that a REIT or an InvIT held by a
+  fund counts with the fund, and that the credit ratings leave out the bonds held directly that have no rating on file. On the slide the amounts that are on no row stand before them.
 - **Debt Analytics** says why the issuer shares and the shares by rating of one issuer can differ. Record: [CR-0068](docs/change-requests/CR-0068-small-truths.md).
 
 ### Added (W-289, CR-0063, new dashboard's deck; in review: a calculation on the deck, merged only with the financial review's GO and the owner's yes)

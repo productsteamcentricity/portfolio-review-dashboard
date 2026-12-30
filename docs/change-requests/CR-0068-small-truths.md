@@ -39,6 +39,15 @@ A holding whose Asset Name is blank or is no class the page knows was "Unknown" 
 classified" in both, and wherever a class is printed: the allocation tables and charts by class, client and distributor, Current vs After, the SWOT, the notes, the
 workbook's allocation sheets, and the sentences on the asset mix ("the part not classified"). One table of names (`ASSET_LABEL` in `model/review.ts`) holds the words.
 
+What is not classified is no class, so it leads nothing. Where it is the largest part, the sentences rank the classes without it:
+
+| Place | 60% not classified, 25% equity, 15% debt | 45% not classified, 30% equity, 25% debt |
+| --- | --- | --- |
+| Asset Allocation, the slide (C-08) | "More than half of the portfolio is not classified; equity is the largest class." | "A part of the portfolio is not classified; equity is the largest class and debt the next." |
+| Asset Allocation, the screen | "60.00% of the portfolio is not classified; equity is 25.00% and debt 15.00%." | "No asset class holds half of the portfolio: the part not classified is 45.00%, equity 30.00% and debt 25.00%." |
+| Weighted Portfolio Analytics (C-54), when its paragraph on the mix is printed | "The largest part of the value, 60.00%, is not classified. Equity is the largest class, with 25.00%." | the same, with 45.00% and 30.00% |
+| SWOT, a class of 85% or more | the part not classified is no "concentration in a single asset class" | the same |
+
 The holdings table of section 6 and slide C-28 give a holding whose Asset Name is not a known class to "Not classified" too, as the allocation always did; before, it
 stood there under the file's own word. The key of the class in the figures' names stays as it was.
 
@@ -51,7 +60,10 @@ Government bonds and Treasury Bills count toward the limit for one issuer: the o
 to read it. The figure and the breach stay. Where the row's issuer is the Government of India or Treasury Bills, and only there, the footnote of C-12 and the notes of the
 screen's table add:
 
-> Single Issuer: Government of India, counted toward this limit by house rule. It is a limit to note, not a credit risk like that of a company.
+> The Single Issuer is government paper, state loans included: a limit to note, not the credit risk of a company.
+
+The source gives the state loans that a fund holds under "Government of India", so the line names the paper and not one issuer (D496). Treasury Bills are a line of their own and
+hold no state loan: where they are the breach the line says "government paper" alone.
 
 | The debt (15% for one issuer) | The row | The line |
 | --- | --- | --- |
@@ -80,7 +92,9 @@ and 0.30% of Rs 40.00 Cr: one amount, Rs 1.64 Cr. One basis for both would leave
 | Place | Before | Now |
 | --- | --- | --- |
 | Debt Analytics: slide, screen and sheet | "The issuer shares include 3 bonds held directly (20.00 Crore): each share is of the debt looked through and those bonds together." and, on the slide, "They are in the issuer table only." | "The issuer shares are of a larger total, with 3 bonds held directly (20.00 Crore) that have no rating or issuer type on file." |
-| IPS Compliance, where bonds are held directly | nothing | "The credit ratings leave out bonds held directly, which have no rating on file." |
+| IPS Compliance, where a bond held directly has no rating on file | nothing | "The credit ratings leave out the bonds held directly that have no rating on file." |
+
+The analyst's bonds file can give some of the bonds a rating: the ratings then count these, and the sentence speaks of the others. With a rating for every bond it is not there.
 
 ## 6. The project state
 
@@ -88,9 +102,16 @@ and 0.30% of Rs 40.00 Cr: one amount, Rs 1.64 Cr. One basis for both would leave
 
 ## The footnote of C-12
 
-It holds two lines. The line on the government comes first, after the mark of a limit the analyst changed; the two notes of items 4 and 5 come last. With all of them, the notes on
-hybrid and on arbitrage funds and the note on "NA", the footnote fits. On a book that also holds hybrid funds with no split on file and holdings of no class, a note at the end is left out of the slide and
-stays on the screen, by the deck's own rule.
+It holds two lines; a sentence that does not fit after those before it is left out of the slide and stays on the screen, by the deck's own rule. The order is by what the table cannot do without:
+
+1. the mark of a limit the analyst changed;
+2. the amounts that are on no row (a hybrid fund with no split on file, holdings of no class) or on another class's (arbitrage funds), without which the rows do not add up to the
+   portfolio ([CR-0027](CR-0027-ips-market-value.md), D268);
+3. the line on government paper;
+4. how hybrid funds are counted, how a range is checked, what "NA" is, the credit ratings, the REITs.
+
+All 512 combinations were set and measured (`tests/exports/pptx/c12-government-note.test.ts`): the first three are never left out. A book without a changed limit whose only amount is that of its arbitrage
+funds has room for every sentence.
 
 ## Decisions
 
@@ -101,10 +122,12 @@ The Moderator's, listed for the owner to overturn.
 | D466 | a holding is under its own class whether its fee is known or not; the fee says "not given"; the total says how much of the value the cost covers |
 | D375 | "Not classified" is the word everywhere |
 | D474 | the explanation of the government's share stands where the breach is shown; no change in the Observations or the Snapshot |
+| D496 | the line says "government paper, state loans included": the source gives the state loans held by funds under one name |
 
 ## Not done
 
 - Current vs Sample has two return rates for shares held directly, one for the current and one for the sample portfolio: for the owner to answer.
 - Cost Efficiency (C-47) says that a fee is assumed where none is disclosed, while a PMS outside the reference data has none: its words are not touched here.
 - The Single Issuer row reads the largest issuer only, as before.
+- A state loan held directly above the limit gets no line on how to read it ([KI-592](../KNOWN_ISSUES.md)).
 - PowerPoint itself was not opened: the slides were looked at as LibreOffice draws them.
