@@ -53,9 +53,15 @@ export const CLAIMS: Readonly<Record<string, Claim>> = {
     opens: /^Fund count overstates the diversification achieved\./,
     wrong: (t, c) => {
       const n = (cat: string): number => equity(c).filter((f) => f.passive === false && categoryName(f.category ?? '').toLowerCase() === cat.toLowerCase()).length;
-      const m = /(\S+) equity funds and ([\d,]+) stock positions resolve to ([\d,]+) unique companies(?:, so the average company is held through (more than )?(\S+) different)?/.exec(t), same = /The same applies to ([^.]+)\./.exec(t)?.[1] ?? '';
-      const times = m ? num(m[2]) / num(m[3]) : NaN;
-      return [m?.[5] !== undefined && !(m[4] ? times > num(m[5]) && times < num(m[5]) + 1 : times === num(m[5])) && 'the average company is not held that often', ...[...same.matchAll(/([A-Z][^(]*?) \((\w+)(?: funds)?\)/g)].map((x) => n(x[1]!) !== num(x[2]) && `${x[1]} has ${n(x[1]!)} active funds`), same !== '' && !/\(\w+ funds\)/.test(same) && 'the categories cannot be read'];
+      // CR-0061: the two counts, whose they are, and why they differ
+      const m = /(The (?:(\S+) )?equity funds|The equity and hybrid funds|The funds and portfolios looked through)( and the shares held directly)? hold ([\d,]+) stock positions between them, but only ([\d,]+) different companies: [^.]+\.(?: The average company is held through (more than )?(\S+) different holdings\.)?/.exec(t), same = /The same applies to ([^.]+)\./.exec(t)?.[1] ?? '';
+      const times = m ? num(m[4]) / num(m[5]) : NaN;
+      const listed = c.facts.funds.filter((f) => f.companies.kind === 'value' && f.companies.v.length > 0), eq = listed.filter(isEquityFund), hybrid = listed.filter((f) => !isEquityFund(f) && (f.hybrid || f.assetClass === 'Hybrid'));
+      const direct = c.facts.holdings.some((h) => h.fundKey === null && c.facts.detail?.holdings[h.id]?.company?.kind === 'value');
+      const whose = listed.length > eq.length + hybrid.length ? 'The funds and portfolios looked through' : hybrid.length > 0 ? 'The equity and hybrid funds' : null;
+      return [!m && 'the two counts cannot be read', !!m && whose !== null && m[1] !== whose && `the counts are of ${whose.toLowerCase()}`, !!m && whose === null && !/equity funds$/.test(m[1]!) && 'the counts are of the equity funds',
+        !!m && m[2] !== undefined && (whose !== null || direct || num(m[2]) !== eq.length || num(m[2]) !== c.facts.funds.filter(isEquityFund).length) && `${m[2]} equity funds are not the ones counted`, !!m && (m[3] !== undefined) !== direct && 'the shares held directly are said wrongly',
+        m?.[7] !== undefined && !(m[6] ? times > num(m[7]) && times < num(m[7]) + 1 : times === num(m[7])) && 'the average company is not held that often', ...[...same.matchAll(/([A-Z][^(]*?) \((\w+)(?: funds)?\)/g)].map((x) => n(x[1]!) !== num(x[2]) && `${x[1]} has ${n(x[1]!)} active funds`), same !== '' && !/\(\w+ funds\)/.test(same) && 'the categories cannot be read'];
     },
   },
   'OBS-SLEEVE': {
@@ -139,9 +145,12 @@ export const CLAIMS: Readonly<Record<string, Claim>> = {
     wrong: (_t, _c, all) => [!has(all, /^(?:Fund count overstates|Several (?:equity )?funds)/) && 'no finding on duplication stands before it'],
   },
   'OBS-PLAN': {
-    opens: /^The adviser's plan (?:addresses the main findings|addresses part of the findings|is a first stage)/,
+    opens: /^The adviser's plan (?:addresses the main findings|addresses part of the findings|is a first stage|exits every holding\.)/,
     wrong: (t, c) => {
       if (!c.after) return ['the deck has no plan'];
+      // CR-0064 (D475): nothing stays invested after the plan: the paragraph says so and nothing more, and only then
+      const nothing = c.after.outcome.after.every((h) => !(h.inclusion.status === 'included' && h.cmv.kind === 'value' && h.cmv.v > 0));
+      if (nothing || /exits every holding|Nothing stays invested/.test(t)) return [!(nothing && /^The adviser's plan exits every holding\. It moves [^.]+\.\d\d (?:Cr|L), 100\.00% of the portfolio\. Nothing stays invested; the money is held as cash\.$/.test(t)) && (nothing ? 'nothing stays invested, and the paragraph speaks of findings that stay open' : 'holdings stay invested')];
       const cap = (s: NonNullable<Ctx['after']>['curScope'], n: string): boolean => (s?.amc.breaches ?? []).some((k) => s!.amc.houses.find((h) => h.key === k)?.name === n);
       const names = c.after.curScope!.amc.houses.map((h) => h.name).concat(c.after.postScope!.amc.houses.map((h) => h.name)), left = /\. ([^.]+) above the single-AMC cap/.exec(t)?.[1] ?? '', solved = /brings (.+?) within the single-AMC cap/.exec(t)?.[1] ?? '';
       const known = bookKnown(c.after.outcome.after);
@@ -159,7 +168,7 @@ export function truthFaults(all: readonly Printed[], c: Ctx): string[] {
 
 /** What the owner's rewrites took out, or never use: the hedge, the pointer, figures of speech, and words of the engine. */
 const NOT_SAID: ReadonlyArray<readonly [RegExp, string]> = [
-  [/\bwe would\b/i, '"We would"'], [/ See [A-Z]/, 'the pointer "See"'], [/(?:!|\bvery\b|\bclearly the\b|\bobviously\b)/i, 'an emphasis'],
+  [/\bwe would\b/i, '"We would"'], [/ See [A-Z]/, 'the pointer "See"'], [/ Refer to [A-Z]/, 'the pointer "Refer to" (CR-0061)'], [/(?:!|\bvery\b|\bclearly the\b|\bobviously\b)/i, 'an emphasis'],
   [/\b(?:do the same job|same job|earns? (?:its|their) place|pull(?:s|ing)? its weight|at a glance|bring it down|let the others? go|on both sides|leans? (?:on|the same)|carries too much|runs more of|sits? ahead|keep pace|kept pace|put to work|money put in)\b/i, 'a figure of speech'],
   [/\b(?:lines?|sleeve|bucket|laggards?|reading|cluster|band|scope|tenor|n\/a|undefined|null|NaN)\b/, 'a word of the engine'], [/[\u2013\u2014]/, 'a dash'], [/\bmust\b|\bshould\b(?! the)/i, 'an order'],
 ];

@@ -134,7 +134,7 @@ export function renderC44(pptx: PptxPresentation, page: ObservationBullets, opts
   const bullets = page.bullets.flatMap((b, n) => {
     const pieces: string[] = [];
     let cur = '';
-    for (const u of sentenceUnits(xmlSafe(b.text) + b.see)) {
+    for (const u of sentenceUnits(xmlSafe(b.text))) {
       const next = cur === '' ? u : `${cur} ${u}`;
       if (cur !== '' && measure.lines(next, FIT.text.min, true, box.w - indent) * FIT.text.min * FIT.leading > box.h) { pieces.push(cur); cur = u; } else cur = next;
     }

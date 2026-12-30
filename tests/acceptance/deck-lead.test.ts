@@ -19,7 +19,7 @@ test('every group of leads, each on a book of its own: the opening paragraph and
   const GROUPS: ReadonlyArray<readonly [group: string, make: () => Promise<BookDeck>, id: string, opens: RegExp, view: RegExp, reason?: RegExp]> = [
     ['fees', () => deckOfBook(growthBook(), { ...R, after: withTransactions(growthBook(), 0) }), 'OBS-FEES', /active fees/i, /active fees have added little or nothing to its return\.$/],
     ['duplication, weak funds', varied(4), 'OBS-SLEEVE', /active funds/i, /weak funds of one category repeat each other\.$/],
-    ['duplication, the same shares', () => deckOfBook(largeBook(), R), 'CIO-A1', /unique companies/, /many of its funds hold the same shares\.$/],
+    ['duplication, the same shares', () => deckOfBook(largeBook(), R), 'CIO-A1', /different companies/, /many of its funds hold the same shares\.$/],
     ['breach', () => deckOfBook(smallBook(), R), 'CIO-B5', /limit/, /one (?:scheme|holding) is larger than its limit\.$/],
     // one company above its limit: the direct shares that the funds hold as well are a finding of the same kind, and not the lead
     ['breach, one company', varied(2), 'CIO-B1', /^Exposure to/, /too much of it rests on one company\.$/, /^A setback there would reach several holdings at once\./],
@@ -45,9 +45,11 @@ test('every group of leads, each on a book of its own: the opening paragraph and
 
 test('a company held one way, as shares or as debt: neither its row nor our view speaks of several holdings', async () => {
   const bad: string[] = [];
-  for (const [n, headline, why] of [[61, 'One company above its limit', /^The result of one company can move the whole portfolio\./], [13, 'Exposure to one company', /./], [44, 'Exposure to one company', /./]] as const) {
+  // CR-0061 (the second reading of the review): on book 13 the company is held as debt alone, and that debt is above the limit for one
+  // issuer. The issuer's row says it; the row on the company, which breached nothing and said the same amount, gives way to it
+  for (const [n, headline, why] of [[61, 'One company above its limit', /^The result of one company can move the whole portfolio\./], [13, null, /./], [44, 'Exposure to one company', /./]] as const) {
     const d = await variedDeck(variedBook(n)), r = designOf(d).rows.find((x) => x.kind === 'CIO-B1'), p = readSnapshot(d);
-    if (r?.headline !== headline || !p.rows.some((x) => x.headline === headline)) bad.push(`book ${n}: ${r?.headline ?? 'no row'}`);
+    if (headline === null ? r !== undefined || !p.rows.some((x) => x.headline === 'One issuer above the limit') || p.rows.some((x) => /^(?:Exposure to one company|One company)/.test(x.headline)) : r?.headline !== headline || !p.rows.some((x) => x.headline === headline)) bad.push(`book ${n}: ${r?.headline ?? 'no row'}`);
     if (!why.test(p.view.reason) || /several holdings at once/.test(p.view.reason)) bad.push(`book ${n}: ${p.view.reason}`);
   }
   assert.deepEqual(bad, []);

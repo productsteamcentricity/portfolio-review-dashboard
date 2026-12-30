@@ -79,7 +79,7 @@ export function breachOf(testId: string, figures: unknown): number | null {
 }
 /** The finding that opens the Observations and "Our view" of the Review Snapshot: its kind, and its group in LEADS (null: it is in none).
  * The overall view is 'no-cushion' or 'shape' here: 'overall' is the Snapshot's own row on a value below its cost. */
-export type Lead = { id: string; group: LeadGroup | null };
+export type Lead = { id: string; group: LeadGroup | null; /** CR-0061: the funds or lines the finding is about, where the page knows them. */ subjects?: readonly string[] };
 export function leadOf(x: { id: string; breach: number | null; noCushion?: boolean; overlap?: boolean }): Lead {
   if (x.id === 'overall') return { id: x.noCushion === true ? 'no-cushion' : 'shape', group: 'shape' };
   if (x.breach !== null) return { id: x.id, group: 'breach' };

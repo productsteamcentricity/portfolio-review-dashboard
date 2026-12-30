@@ -38,8 +38,15 @@ describe('what the deck says of the points of a plan', () => {
 
   test('D443: money taken out as cash: every share after the plan is of what stays invested', async () => {
     for (const k of ['cash', 'hybridCash'] as const) {
-      const d = await deck(k), p = readSnapshot(d), raised = p.rows.filter((r) => /^(?:Raises|Lowers) (?:it|equity) to [\d.]+%/.test(r.tag)), plan = planLine(d);
-      assert.ok(raised.length >= 2, k);
+      // CR-0061 (D484): one issuer above the limit has a row on the large book beside the breaches of the other limits. Its share is of
+      // the debt, before and after the plan (CR-0058): no share of the portfolio, and no other base passes for it
+      const d = await deck(k), p = readSnapshot(d), moved = p.rows.filter((r) => /^(?:Raises|Lowers) (?:it|equity) to [\d.]+%/.test(r.tag)), plan = planLine(d);
+      const ofDebt = moved.filter((r) => / of the debt$/.test(r.tag)), raised = moved.filter((r) => !ofDebt.includes(r));
+      assert.deepEqual(ofDebt.map((r) => r.headline), k === 'cash' ? ['One issuer above the limit'] : [], k);
+      for (const r of ofDebt) assert.ok(tagFaults(retag(p, new RegExp(`^${r.headline}$`), r.tag.replace('the debt', () => 'what stays invested')), d).length > 0, `${k}: ${r.headline}`);
+      // CR-0061 (the second reading of the review): beside the row of an issuer above its limit the row on the same company, which
+      // breaches nothing, gives way: it said the issuer's amount a second time. On the large book the asset class is then the one row left
+      assert.ok(raised.length >= (ofDebt.length > 0 ? 1 : 2), k);
       for (const r of raised) {
         assert.match(r.tag, /% of what stays invested$/, `${k} ${r.headline}`);
         for (const was of [r.tag.replace('what stays invested', 'the portfolio'), r.tag.replace(' of what stays invested', '')]) assert.ok(tagFaults(retag(p, new RegExp(`^${r.headline}$`), was), d).length > 0, `${k}: ${was}`);
@@ -80,9 +87,19 @@ describe('what the deck says of the points of a plan', () => {
   });
 
   test('D448: a share that falls by dilution alone answers no point', async () => {
-    const d = await deck('merged'), p = readSnapshot(d), r = row(p, /^One company in many places$/);
-    assert.equal(r.head, 'NEXT STEP');
+    const d = await deck('merged'), p = readSnapshot(d), r = row(p, /^One issuer above the limit$/);
+    // CR-0061 (the second reading of the review): the company of this deck is also the issuer above the limit for one issuer. Its row as
+    // a company breached nothing and said the issuer's amount a second time: it gives way, and the issuer's row speaks of the company
+    assert.equal(row(p, /^One company in many places$/), undefined);
+    // the plan exits six funds and sells none of the company's own shares or bonds: its share of the debt is no lower after it
+    assert.equal(r.head, 'IN THE PLAN');
+    assert.match(r.tag, /^Raises it to [\d.]+% of the debt$/);
+    // CR-0061 (D484): the breaches of limits are seated first, so the six rows of this deck are the number of funds, the funds of one
+    // category and four breaches; the plan acts on the first two (it exits six funds, one of them of the category). The rows on the
+    // houses and on the issuer are in the plan and are no answer: one house stays above the cap, and the issuer is more of the debt
     assert.match(p.view.reason, /acts on two of the six points/);
-    assert.ok(tagFaults(retag(p, /^One company in many places$/, 'Lowers it to 10.83% of the portfolio'), d).length > 0);
+    assert.deepEqual(p.rows.filter((x) => x.head === 'IN THE PLAN').map((x) => x.headline), ['More funds than separate ideas', 'Several funds doing one job', 'Fund houses above the cap', 'One issuer above the limit']);
+    // a tag that says the plan lowers it is refused: the plan sells nothing that holds the company
+    assert.ok(tagFaults(retag(p, /^One issuer above the limit$/, 'Lowers it to 40.83% of the debt'), d).some((t) => /, and the plan sells nothing that holds /.test(t)));
   });
 });

@@ -197,17 +197,19 @@ describe('the lines under the titles', () => {
     assert.equal(deckEquityInsight(eq(30, 15), 'Bank'), 'Bank is the largest sector, at least twice the weight of IT, the next.');
     assert.equal(deckEquityInsight(eq(30, 16), 'Bank'), 'Bank is the largest sector, ahead of IT, the next.');
   });
-  test('the slides a bullet names are the ones that print its figures, two at most; a text keeps its figures by run', () => {
+  test('CR-0061: a bullet is its text and names no slide, whatever its figures; a text keeps its figures by run', () => {
     const r = wordedRun(ran[3]!, null);
     const kept = saidOf(r);
     assert.ok(kept.size > 3);
     assert.equal(saidOf(ran[3]!).size, 0);
     const item = { key: 'k', kind: 'right', testIds: ['CIO-D2'], generated: 'A text.', inDeck: true, edit: null, edited: false };
     const vm = { sections: [{ items: [item] }] } as unknown as Parameters<typeof observationBullets>[0];
-    const see = (inDeck: string[], ...sources: string[]): string => observationBullets(vm, () => true, new Set(inDeck), new Map([['A text.', sources.map((source) => ({ text: '1%', source }))]])).bullets[0]!.see;
-    assert.equal(see(['C-19', 'C-22'], 'funds ahead', 'gap to benchmark'), ' Refer to Mutual Fund Analysis and Performance.');
-    assert.equal(see(['C-15:current', 'C-17:current', 'C-18'], 'stock counts', 'closest pair', 'category value'), ' Refer to Equity Analytics and Overlap Matrix.');
-    assert.equal(see(['C-08'], 'line share'), '', 'no slide of the deck prints it');
+    const bullet = (...sources: string[]) => observationBullets(vm, () => true, new Map([['A text.', sources.map((source) => ({ text: '1%', source }))]])).bullets[0]!;
+    for (const sources of [['funds ahead', 'gap to benchmark'], ['stock counts', 'closest pair', 'category value'], ['line share']]) {
+      const b = bullet(...sources);
+      assert.equal(b.text, 'A text.');
+      assert.deepEqual(Object.keys(b).sort(), ['edited', 'id', 'key', 'kind', 'part', 'tag', 'text']);
+    }
   });
 });
 
@@ -292,11 +294,12 @@ describe('which bullets, and in what order', () => {
     assert.equal(over({ ...st, edits: { [one.key]: { text: 'His own words.', editedAt: 'x', fingerprint: one.fingerprint } } } as never).inDeck, true, 'his words are his');
     assert.equal(cioPage1VM(r, capped(r, st))!.sections[0]!.items[0]!.inDeck, true, 'a run that was not worded is left as it is');
   });
-  test('a bullet names a slide only when the deck has it, and never under an analyst\'s own words', () => {
+  test('CR-0061: a text with no figures kept for it names no slide either', () => {
     const item = { key: 'k', kind: 'attention', testIds: ['CIO-B4'], text: 'A text.', inDeck: true, edit: null, edited: false };
     const vm = { sections: [{ items: [item] }] } as unknown as Parameters<typeof observationBullets>[0];
-    assert.equal(observationBullets(vm, () => true, new Set(['C-11'])).bullets[0]!.see, ' Refer to AMC Allocation.');
-    assert.equal(observationBullets(vm, () => true, new Set(['C-08'])).bullets[0]!.see, '');
+    const b = observationBullets(vm, () => true).bullets[0]!;
+    assert.equal(b.id, 'CIO-B4');
+    assert.ok(!('see' in b));
   });
 });
 

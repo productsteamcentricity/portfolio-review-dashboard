@@ -11,9 +11,9 @@ import { DECK_BOOKS } from '../fixtures/deck-books.ts';
 import { deckOfBook, rebalancingDeck, type BookDeck } from '../helpers/deck-books-run.ts';
 import { chartDetail, type Slide } from '../helpers/slide-inventory.ts';
 import { NOT_FOR_A_CLIENT } from '../../app/src/commentary/say.ts';
+import { registerFaults } from '../helpers/argument-checks.ts';
 import { adviceFaults, claimFaults, commentaryOf, ctxOf, factsOfDeck, factsOfLine, figureFaults, isPart, limitFaults, namesOf, planFaults, planOf, repeatFaults, standingFaults, type Ctx, type Fact } from '../helpers/commentary-checks.ts';
-import { SLIDE_NAMES } from '../../app/src/commentary/slide.ts';
-import { SOURCES, type Source } from '../../app/src/commentary/sources.ts';
+
 import { PART_KNOWN } from '../../app/src/commentary/snapshot-design.ts';
 import { MOST_BULLETS } from '../../app/src/commentary/page1.ts';
 import { PROVISIONAL_PLAN } from '../../app/src/views/ai-analyst-vm.ts';
@@ -35,15 +35,14 @@ const slidesOf = (d: BookDeck, id: string): Slide[] => d.inv.slides.filter((_s, 
 /** Everything a slide prints: its text, its tables, and its charts' labels and values. */
 const words = (s: Slide): string => [...s.shapes.map((x) => x.text), ...s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text))),
   ...s.charts.flatMap((c) => chartDetail(c.xml).series.flatMap((se) => [...se.categories, ...(se.values ?? []).map((v) => `${Number(v).toFixed(2)}%`)]))].join('\n');
-const onSlide = (d: BookDeck, id: string): string => slidesOf(d, id).map(words).join('\n');
+
 const bulletsOf = (d: BookDeck, id: 'C-07' | 'C-44'): string[] => (id === 'C-07' ? commentaryOf(d).filter((x) => x.at === id).map((x) => x.text) : slidesOf(d, id).flatMap((s) => shape(s, `${id} text`).split('\n')).filter((t) => t !== '' && !isPart(t)));
 /** The checks' reading of a deck, once a deck. */
 const ctxs = new WeakMap<BookDeck, Ctx>();
 const ctx = (d: BookDeck): Ctx => { let c = ctxs.get(d); if (!c) ctxs.set(d, c = ctxOf(d)); return c; };
 
 describe('Portfolio Observations', () => {
-  test('one text box a page, at most sixteen paragraphs on three pages; 12 pt or more; each opens with its finding in bold and names a slide of this deck', async () => {
-    const titles = new Set(Object.values(SLIDE_NAMES));
+  test('one text box a page, at most sixteen paragraphs on three pages; 12 pt or more; each opens with its finding in bold and names no slide (CR-0061)', async () => {
     for (const [i, d] of (await DECKS()).entries()) {
       const pages = slidesOf(d, 'C-44');
       const bullets = bulletsOf(d, 'C-44');
@@ -51,15 +50,9 @@ describe('Portfolio Observations', () => {
       assert.ok(bullets.length >= 6 && bullets.length <= MOST_BULLETS, `${name(d, i)}: ${bullets.length}`);
       const runs = pages.flatMap((p) => p.shapes.find((x) => x.name === 'C-44 text')!.runs);
       assert.ok(runs.every((r) => r.size! >= 12), name(d, i));
-      const printed = d.inv.slides.flatMap((s) => s.shapes.filter((x) => x.name === 'chrome title').map((x) => x.text.toLowerCase()));
       for (const b of bullets) {
         assert.ok(runs.some((r) => r.bold && r.text.trim() !== '' && b.startsWith(r.text.trim())), `${name(d, i)}: ${b}`);
-        const see = / Refer to ([^.]+)\.$/.exec(b)?.[1];
-        if (see === undefined) continue;
-        const named = [...titles].filter((t) => see.includes(t));
-        assert.ok(named.length === 1 || named.length === 2, see);
-        assert.equal(named.reduce((x, t) => x.replace(t, () => ''), see).replace(/,| and /g, '').trim(), '', see);
-        for (const t of named) assert.ok(printed.some((p) => p.includes(t.toLowerCase())), `${name(d, i)}: no slide is titled ${t}`);
+        assert.doesNotMatch(b, /\bRefer to\b|\bSee [A-Z]/, `${name(d, i)}: ${b}`);
       }
     }
   });
@@ -75,19 +68,10 @@ describe('Portfolio Observations', () => {
     assert.ok(n > 50, String(n));
   });
 
-  test('every bullet names a slide, and that slide prints a figure of it or the figures one of them is worked from', async () => {
-    for (const [i, d] of (await DECKS()).entries()) for (const b of bulletsOf(d, 'C-44')) {
-      const see = / Refer to ([^.]+)\.$/.exec(b)?.[1];
-      // the Regular plans' cost has no slide of its own; what is absent and what follows rest on the paragraphs before them (CR-0051)
-      if (see === undefined) { assert.match(b, /^The portfolio pays distribution cost|the portfolio has gaps in its sources|the remedy is fewer funds|equity exposure is higher than the asset table/i, `${name(d, i)}: ${b}`); continue; }
-      for (const s of Object.values(SLIDE_NAMES).filter((x) => see.includes(x))) {
-        const ids = Object.keys(SLIDE_NAMES).filter((k) => SLIDE_NAMES[k] === s);
-        const t = ids.map((id) => onSlide(d, id)).join('\n').toLowerCase();
-        const facts = factsOfLine(d, b)!.filter((f) => f.text !== '');
-        const worked = facts.some((f) => { const src: Source | undefined = (SOURCES as Readonly<Record<string, Source>>)[f.source]; return src?.kind === 'derived' && src.slides.some((x) => ids.includes(x)); });
-        assert.ok(worked || facts.some((f) => t.includes(f.text.replace(/^\u20b9| (?:Cr|L)$|%$/g, () => '').toLowerCase())), `${name(d, i)}: ${s} prints nothing of "${b}"`);
-      }
-    }
+  test('CR-0061: a paragraph that ended with a pointer to a slide would fail the check of its figures and of its register', async () => {
+    const d = (await DECKS())[0]!, b = bulletsOf(d, 'C-44')[0]!, pointed = `${b} Refer to Overlap Matrix.`;
+    assert.deepEqual(registerFaults(b), []);
+    assert.notDeepEqual(registerFaults(pointed), []);
   });
 
   test('the stock counts stand over their own labels, and a limit is the one of its thing', async () => {

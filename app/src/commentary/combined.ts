@@ -16,7 +16,7 @@ import { isEquityFund } from '../insights/shared.ts';
 import { categoryName } from '../insights/language/format.ts';
 import { issuerRowsOf, nonIssuerOf } from '../insights/exposure.ts';
 import type { CombinedId } from './kinds.ts';
-import { classShares, isYoung, noCushion, orPlan, text, unless, val, lines, type Scene, type Tenor } from './observations.ts';
+import { CASH_LINE, classShares, isYoung, noCushion, NOTHING_STAYS, nothingStays, orPlan, text, unless, val, lines, type Scene, type Tenor } from './observations.ts';
 import type { E2Figures } from '../insights/tests/cio-e2.ts';
 import { className, classKey } from './snapshot-rows.ts';
 import { ADVISER_PLAN, classAfter, classGrows, classIsCut, houseTarget, KEPT, LEFT_ALONE, LOWERED, NOT_ADDED_TO, partOf, type Agrees, type Move } from './plan.ts';
@@ -56,10 +56,17 @@ export const INDEX_OUTCOME = 0.25, LITTLE_ADDED = 1.5;
 const LEAST_FUNDS = 4, MOSTLY = 0.75;
 
 const shareOfBook = (f: PortfolioFacts, funds: readonly FundFact[]): number => { const b = bookCr(f); return b === null ? 0 : funds.reduce((t, x) => t + crOf(f, x), 0) / b; };
+/** The equity funds of value where most of them are active (the count, the share of them and the share of the value above); null: they are
+ * not, or it is not known of one of them. One test for the Observations' lead and the Review Snapshot's row on the fees (CR-0061). */
+export function mostlyActive(facts: PortfolioFacts): { active: FundFact[]; all: number } | null {
+  const eq = equityFunds(facts), active = eq.filter((f) => f.passive === false);
+  return eq.length < LEAST_FUNDS || eq.some((f) => f.passive === null) || active.length / eq.length < MOSTLY || shareOfBook(facts, active) < INSIGHT_DEFAULTS.a1EquityFundMinShare ? null : { active, all: eq.length };
+}
 /** The active equity funds and their own return against their benchmarks', where the page can open with it. */
 function activeResult(s: Scene): { active: FundFact[]; all: number; fund: number; bench: number; d: number } | null {
-  const eq = equityFunds(s.facts), active = eq.filter((f) => f.passive === false);
-  if (eq.length < LEAST_FUNDS || eq.some((f) => f.passive === null) || active.length / eq.length < MOSTLY || shareOfBook(s.facts, active) < INSIGHT_DEFAULTS.a1EquityFundMinShare) return null;
+  const m = mostlyActive(s.facts);
+  if (!m) return null;
+  const { active } = m, eq = { length: m.all };
   const r = s.extras.pool(active.map((f) => f.key));
   if (!r) return null;
   const fund = two(r.fund), bench = two(r.bench), d = two(fund - bench);
@@ -204,7 +211,8 @@ const RULES: Readonly<Record<CombinedId, Rule>> = {
   'OBS-TILT': (s, found) => {
     const b1 = found('CIO-B1'), b3 = found('CIO-B3');
     if (!b1 || b1.severity !== 'positive' || !b3 || b3.severity !== 'positive') return null;
-    const top = figures<B1PositiveFigures>(b1).largest, x = figures<B3Figures>(b3), next = x.next[0], unique = val<{ unique: number }>(s.facts.equityPositions)?.unique;
+    // a line of cash is no sector: it is neither the tilt nor the sector the tilt is weighed against
+    const top = figures<B1PositiveFigures>(b1).largest, x = figures<B3Figures>(b3), next = CASH_LINE.test(x.sector) ? undefined : x.next.find((n) => !CASH_LINE.test(n.sector)), unique = val<{ unique: number }>(s.facts.equityPositions)?.unique;
     if (!top || !next || unique === undefined || unique < 50 || x.pctOfEquity < 1.5 * next.pctOfEquity || x.pctOfEquity < 2 * top.pctOfEquity) return null;
     const { said } = s, n = x.pctOfEquity / next.pctOfEquity;
     const lent = x.debtCr > 0.005 ? `The debt adds to it: ${said.money(x.debtCr, 'sector debt')} is lent to the same sector.` : null;
@@ -380,6 +388,9 @@ const RULES: Readonly<Record<CombinedId, Rule>> = {
   'OBS-PLAN': (s) => {
     const x = s.extras.outcome, { said, facts } = s;
     if (!x) return null;
+    // CR-0064 (D475): nothing stays invested after the plan: no finding is said to be open, unmeasured or a next stage, for no money is
+    // left to act on
+    if (nothingStays(x.shift)) return { from: [], subjects: ['plan'], text: text(`${ADVISER_PLAN} exits every holding.`, `It moves ${said.money(x.movedCr, 'money the plan moves')}, ${said.pct(x.movedPct, 'money the plan moves')} of the portfolio.`, NOTHING_STAYS) };
     const done: string[] = [], open: string[] = [];
     // the findings the plan touches without a measure after it here: counted, neither answered nor open
     let more = 0;
@@ -390,12 +401,17 @@ const RULES: Readonly<Record<CombinedId, Rule>> = {
     const out = (keys: readonly string[]): string[] => keys.filter((k) => move(k)?.out === true), kept = (keys: readonly string[]): string[] => keys.filter((k) => move(k)?.out !== true);
     const less = (keys: readonly string[]): boolean => keys.some((k) => move(k)?.less === true) && !keys.some((k) => move(k)?.more === true);
     // a finding the plan's own rows do not answer: open where none of its holdings is reduced. `act`: a finding without a limit is answered by the reduction; one with a limit is not, as its figure after the plan is not known here
-    const phrase = (keys: readonly string[], what: string, act?: string): void => { if (keys.flatMap(idsOf).length === 0) more++; else if (!less(keys)) { if (!open.includes(what)) open.push(what); } else if (act === undefined) more++; else if (!done.includes(act)) done.push(act); };
+    const phrase = (keys: readonly string[], what: string, act?: string): void => { if (keys.flatMap(idsOf).length === 0) more++; else if (!less(keys)) { if (!open.includes(what)) open.push(what); } else if (act === undefined) more++; else { const does = out(keys).length === keys.length ? act.replace(/^reduces (?:some of )?/, () => 'exits ') : act; if (!done.includes(does)) done.push(does); } };
     const steady = Math.abs(x.debtPct.after - x.debtPct.now) < 0.005 && Math.abs(x.equityPct.after - x.equityPct.now) < 0.005;
     // where the equity of a line is not known, the mix after the plan is not said, and the findings on it are counted, not answered
     if (noCushion(s)) {
+      // the plan "adds to the debt" only where the debt grows in value and its share after the plan is above nil to the digits printed.
+      // Debt that is a tenth of the equity or more without that (the equity was cut; or neither class is held after the plan, and nil is
+      // a tenth of nil) is neither an addition to the debt nor a point left open: the finding is counted, as one that is not measured
+      const covers = x.debtCr.after >= x.equityCr.after / 10, adds = x.debtCr.after > x.debtCr.now && two(x.debtPct.after) > 0;
       if (!x.equityKnown) more++;
-      else if (x.debtCr.after >= x.equityCr.after / 10) done.push('adds to the debt that protects the portfolio');
+      else if (covers && adds) done.push('adds to the debt that protects the portfolio');
+      else if (covers) more++;
       else open.push('the limited downside protection');
     }
     for (const f of s.concerns) {

@@ -12,7 +12,7 @@ import { consolidate, deckOfBook, exchange, exitWhole, keepOne, rebalancingDeck,
 import { ctxOf, shapeText, slidesOf } from '../helpers/commentary-checks.ts';
 import { adviserAfter, designOf, figureFaultsOf, readSnapshot, shapeFaults, snapshotSlideFaults, stripFaults, tagFaults, workingFaults, type Printed } from '../helpers/snapshot-checks.ts';
 import { variedBook, variedDeck } from '../helpers/varied-books.ts';
-import { kindOf } from '../../app/src/commentary/kinds.ts';
+import { rankOf } from '../../app/src/commentary/snapshot-design.ts';
 
 const R = { channel: 'release' as const };
 const once = <T>(f: () => Promise<T>): (() => Promise<T>) => { let p: Promise<T> | null = null; return () => (p ??= f()); };
@@ -94,7 +94,11 @@ describe('the small book, by hand from its three holdings', () => {
     assert.match(row('Fund houses above the cap').text, /^Axis and SBI are each above the cap of 20% for one house\./);
     assert.equal(row('One scheme above the limit').figure, '40.00%');
     assert.match(row('One scheme above the limit').text, /^SBI Large Cap is \u20b924\.00 L, against a limit of 10%/);
-    assert.deepEqual(p.strip.measures[0], { label: 'Mutual funds', before: '4', after: null });
+    // D521: no card of this book gives the yield to maturity and the modified duration of its debt, so both stand at the head of the
+    // strip, and the count of the funds follows them (the figures themselves are held by stripFaults, below)
+    assert.ok(p.cards.every((c) => !/yield to maturity of the debt/.test(c.text)));
+    assert.deepEqual(p.strip.measures.slice(0, 3).map((m) => m.label), ['Debt yield to maturity', 'Debt modified duration, years', 'Mutual funds']);
+    assert.deepEqual(p.strip.measures[2], { label: 'Mutual funds', before: '4', after: null });
   });
 });
 
@@ -104,7 +108,8 @@ describe('the order and the page', () => {
     assert.deepEqual([designOf(await small()).rows[0]!.kind, designOf(await plan()).rows[0]!.kind], ['CIO-B5', 'CIO-B4']);
     for (const d of [await small(), await large(), await plan()]) {
       assert.ok(!/\n/.test(slidesOf(d, 'C-07')[0]!.shapes.find((x) => x.name === 'C-07 view')!.text), `our view on two lines: ${d.book.id}`);
-      const g = designOf(d), ranks = g.rows.slice(1).map((r) => kindOf(r.kind).rank);
+      // CR-0061: a row of the slide's own has its place in that order too (what the mix lacks stands where the mix stands)
+      const g = designOf(d), ranks = g.rows.slice(1).map((r) => rankOf(r.kind));
       assert.deepEqual(ranks, [...ranks].sort((a, b) => a - b), d.book.id);
       // funds that repeat each other are said together, whichever of the kinds leads
       const said = /^CIO-A[123]$/.test(g.rows[0]!.kind) ? 'many of its funds hold the same shares' : g.rows[0]!.issue;
@@ -119,9 +124,13 @@ describe('the order and the page', () => {
         const boxes = own.filter((x) => re.test(x.name)), last = boxes.at(-1)!;
         assert.ok(Math.abs(boxes[0]!.y - 148.3) < 0.1 && Math.abs(last.y + last.h - 433.5) < 0.1, `${d.book.id} ${re}: ${boxes[0]!.y} to ${last.y + last.h}`);
       }
-      // the second sentence is left out only where it has no room: on none of these books
-      const p = readSnapshot(d), g = designOf(d);
-      g.rows.forEach((r, i) => assert.equal(p.rows[i]!.text, r.sentences.join(' ')));
+      // the second sentence is left out only where it has no room. CR-0061: on the large book, of six rows, the row on the two counts of
+      // the look-through says whose they are and why they differ in two full lines, and its second sentence is left out. D484: the
+      // category that holds the most money has a seat there (six Large Cap funds, nearly a third of the equity fund money), and its
+      // first sentence names the six other categories held more than once: two full lines too. No other row leaves a sentence out
+      const p = readSnapshot(d), g = designOf(d), long = ['CIO-A1', 'CIO-A3'];
+      g.rows.forEach((r, i) => assert.equal(p.rows[i]!.text, d.book.id === 'large' && long.includes(r.kind) ? r.sentences[0] : r.sentences.join(' '), `${d.book.id} row ${i + 1}`));
+      assert.ok(d.book.id !== 'large' || (g.rows.length === 6 && long.every((k, i) => g.rows[i]!.kind === k && g.rows[i]!.sentences.length === 2)));
       assert.equal(p.strip.next, g.strip.next);
     }
   });
