@@ -129,3 +129,15 @@ describe('CR-0077: the notes of the Performance Sheet, no plan', () => {
     if (only) { assert.doesNotMatch(t, /as for every fund of this table/); assert.match(t, /\u2020 (?:1 scheme has only|Only) a Direct plan/); }
   });
 });
+
+/** The foot with the least room: three tables, both marks, a fund sold whole, "NA", and a holding without a row in two of the tables. */
+test('CR-0077: a full slide of the Performance Sheet, with a fund sold whole and a holding without a row in two of its tables: the shaded row keeps its word, and tables of one plan and date share a sentence (D537)', async () => {
+  const b = noPlan(true), rows = [...b.book, { ...b.book.at(-1)!, name: 'Sample Unmatched Credit Fund', amc: 'Sample Mutual Fund', cat: 'Credit Risk Fund', folio: 'TN-8', mv: 2_000_000, invested: 1_600_000 }];
+  const d = await deckOfBook({ ...b, id: 'full-foot' as never, holdings: rows.length, book: rows }, { channel: 'release', profile: 1, rebalance: move(FROM, 10000, [['HDFC Small Cap Fund-Reg(G)', 10000]]) });
+  const slides = d.inv.slides.filter((_s, i) => d.ofSlide[i] === 'C-22').map((s) => s.shapes.map((x) => x.text).join('\n')), t = slides.find((x) => x.includes(FROM))!;
+  for (const x of [`${HELD}d`, 'Index Fund(G)-Direct Plan\u2020', 'Kotak Multi Asset', BOND]) assert.ok(t.includes(x), `one slide with every table: ${x}\n${t}`);
+  assert.match(t, /Shaded: sold whole in the plan\./);
+  assert.match(t, /Equity MF, Hybrid MF and Debt MF, Regular plans, as on \d+ [A-Z][a-z]{2} \d{4}\./);
+  // and nothing pays for it: the units, both counts, both marks' notes and the benchmarks' date
+  for (const x of [/Returns, market cap split and YTM in %\./, /1 holding \(Equity MF\) |Sample Unmatched Fund/, /1 holding \(Debt MF\) |Sample Unmatched Credit Fund/, /\bd (?:Held in the Direct plan|Direct plan held)/, /\u2020 (?:1 scheme has only|Only) a Direct plan/, /Benchmarks as on /]) assert.match(t, x);
+});

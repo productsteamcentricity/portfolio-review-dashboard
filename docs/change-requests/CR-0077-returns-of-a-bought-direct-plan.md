@@ -34,7 +34,8 @@ The Rebalancing Holding Sheet (C-28) and Portfolio Actions (C-27) give amounts a
    the table's. The rest of the table is Regular plans. The note gives no number of schemes: a slide with several tables prints it once. A held Direct plan beside a bought one is not said to be shown "as for every fund of this table".
    On a slide with several tables (also of the Performance Sheet) each mark has one note, for the rows of all the tables: the number of schemes with only a Direct plan is their
    sum, and where one table's note leaves out "as for every fund of this table" the slide's does. When the two lines of the footnote are short of room this comes first: what the
-   tables are, the holdings with no row, as a count at least, and the benchmarks' date; then the marks' notes, if need be in their short form ("d Direct plan held: the Regular
+   tables are, the holdings with no row, as a count at least, the benchmarks' date and, where a row is shaded, what the shading says: a tint never stands without its word (D537). To make room for it, tables of one
+   plan and date then share one sentence ("Equity MF, Hybrid MF and Debt MF, Regular plans, as on 15 Dec 2026."). After that come the marks' notes, if need be in their short form ("d Direct plan held: the Regular
    plan's figures." and "† Only a Direct plan: that plan's figures."); then those holdings by name; then the notes in full and the rest. On 240 random invented books of that sheet no
    count, date or mark's note is lost; in two of them, with two or more reasons for a missing row on one slide, a holding's name gives way to its count.
 4. A scheme that the Regular list itself carries as a Direct plan (12 today) is read as before.

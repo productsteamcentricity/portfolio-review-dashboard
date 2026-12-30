@@ -193,6 +193,13 @@ function layOut(g: Group, marks: ReadonlySet<string>, measure: Measure): Placed[
 /** The names of a slide's tables in its title: "Equity MF and Hybrid MF". */
 const names = (bs: readonly PerformanceBucketVM[]): string => bs.map((b) => deckText(b.key)).join(', ').replace(/, ([^,]*)$/, (_all, x: string) => ` and ${x}`);
 
+/** The plan and date of a slide's tables, a sentence for each; `short`: one for those that share them ("Equity MF and Debt MF, Regular plans, as on 15 Dec 2026."). */
+function titleLine(tables: readonly PerformanceBucketVM[]): Line {
+  const tail = (b: PerformanceBucketVM): string => (b.title.startsWith(b.key) ? b.title.slice(b.key.length) : b.title);
+  const same = [...new Set(tables.map(tail))].map((t) => ({ t, of: tables.filter((b) => tail(b) === t) }));
+  return { text: tables.map((b) => `${b.title}.`).join(' '), short: same.map(({ t, of }) => (t === of[0]?.title ? `${t}.` : `${names(of)}${t}.`)).join(' '), rank: 0 };
+}
+
 /** The view-model's sentence on the benchmarks' own date starts so (views/performance.ts). */
 const BENCH_DATE = 'Benchmarks as on ';
 
@@ -227,7 +234,7 @@ function fill(lines: readonly Line[], measure: Measure): string[] {
     if (footnoteFits(printed(next).join(' '), measure)) at = next;
   };
   for (const rank of [0, 1]) lines.forEach((l, i) => { if (l.rank === rank) put(i, l.short ?? l.text); });
-  for (const named of [true, false]) lines.forEach((l, i) => { if ((l.names === true) === named) { if (l.middle) put(i, l.middle); put(i, l.text); } });
+  for (const named of [true, false]) for (const rank of [1, 2, 0]) lines.forEach((l, i) => { if ((l.names === true) === named && l.rank === rank) { if (l.middle) put(i, l.middle); put(i, l.text); } });
   return printed(at);
 }
 
@@ -254,8 +261,8 @@ function footOf(g: Group, absent: ReadonlyArray<readonly string[]>, measure: Mea
   const first = (text: string): Line => ({ text, rank: 0 });
   const second = (text: string): Line => ({ text, rank: 1 }), marksOf = markLines(g.tables, marked, mine);
   const linesOf = (list: readonly string[]): Line[] => [
-    ...g.tables.map((b) => first(`${b.title}.`)), first(c22UnitNote(g.tables)), ...list.map(first), ...plain.slice(0, 1), ...marksOf,
-    second(g.tables.some((b) => b.rows.some(isExit)) ? C22_EXIT_NOTE : ''), second(g.tables.some((b) => hasNA(b, b.rows)) ? NA_NOTE : ''), ...plain.slice(1),
+    titleLine(g.tables), first(c22UnitNote(g.tables)), ...list.map(first), ...plain.slice(0, 1), ...marksOf,
+    first(g.tables.some((b) => b.rows.some(isExit)) ? C22_EXIT_NOTE : ''), second(g.tables.some((b) => hasNA(b, b.rows)) ? NA_NOTE : ''), ...plain.slice(1),
   ];
   const last = absent[absent.length - 1] ?? [];
   const least = fill(linesOf(last), measure);
