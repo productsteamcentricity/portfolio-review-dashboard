@@ -159,7 +159,8 @@ describe('W-138 section 6 on screen (Node render)', () => {
     assert.deepEqual([val('ws-row-3-amount'), val('ws-row-3-pct'), r.byId.get('ws-row-3-of'), val('ws-row-3-action')], ['1.00', '33.33', 'of 3.00', 'Top-Up']);
     assert.deepEqual([r.byId.get('ws-row-4-of'), val('ws-row-4-action'), els.some((e) => e.props.id === 'ws-row-4-amount')], ['of 4.00', 'Retain', false], 'Retain: no input');
     assert.deepEqual(els.filter((e) => e.props.id === 'ws-row-2-client')[0] && elementsOf(els.find((e) => e.props.id === 'ws-row-2-client')!.props.children).map(textOf),
-      ['All clients (combined)', 'Sample Client A (4.00 Crore)', 'Sample Client B (1.00 Crore)']);
+      ['All clients (2)', 'Sample Client A (4.00 Crore)', 'Sample Client B (1.00 Crore)']);
+    assert.equal(r.byId.get('ws-row-2-client-name'), 'Sample Client B', 'CR-0073: the client chosen, whole, under the narrow list');
     assert.deepEqual(elementsOf(els.find((e) => e.props.id === 'ws-row-1-action')!.props.children).map(textOf), ['Exit', 'Retain', 'Partial Rebalance', 'Top-Up']);
     const ta = els.find((e) => e.props.id === 'ws-row-1-rationale')!;
     assert.equal(ta.props.placeholder, 'Add rationale');
@@ -357,7 +358,7 @@ describe('W-139 section 6 on screen, part 2 (Node render)', () => {
     const r = render(tree);
     const els = elementsOf(tree);
     assert.deepEqual([r.byId.get('ws-row-1-released'), r.byId.get('ws-row-1-empty')], ['0.75 Crore released', 'Not allocated: kept as cash'], 'W-276: with no fund chosen');
-    assert.equal(r.byId.get('ws-row-2'), '2 Client, row 2, Echo Gilt Fund Sample Client A Sample Client B Echo Gilt Fund Not classified: typed by the analyst; no data Not classified Not classified Amount, row 2, Echo Gilt Fund % of the portfolio (this client), row 2, Echo Gilt Fund of 7.00 New AdditionRemove this row Rationale, row 2, Echo Gilt Fund');
+    assert.equal(r.byId.get('ws-row-2'), '2 Client, row 2, Echo Gilt Fund Sample Client A Sample Client B Sample Client A Echo Gilt Fund Not classified: typed by the analyst; no data Not classified Not classified Amount, row 2, Echo Gilt Fund % of the portfolio (this client), row 2, Echo Gilt Fund of 7.00 New AdditionRemove this row Rationale, row 2, Echo Gilt Fund');
     assert.deepEqual(['ws-row-2-amount', 'ws-row-2-pct'].map((id) => els.find((e) => e.props.id === id)!.props.value), ['0.50', '7.14'], 'CR-0070: 0.50 of A\'s 7.00');
     assert.deepEqual(optionsOf(els, 'ws-row-2-client').map(textOf), ['Sample Client A', 'Sample Client B']);
     assert.equal(r.byId.get('ws-box-new-addition-count'), '1 instrument');

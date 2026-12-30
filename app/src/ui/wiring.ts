@@ -116,6 +116,8 @@ export type Wiring = {
   downloadBaseTemplate?(): void;
   /** W-190: the blank PMS/AIF statement and bonds templates (headings only, as the live page's). */
   downloadClientTemplate?(kind: 'soa' | 'bonds'): void;
+  /** CR-0073: saves the rebalancing plan's file (views/plan-file.ts); optional, so the test fakes stay valid. */
+  savePlanFile?(text: string, fileName: string): void;
   /** M3b: section 5's performance tables of the matched holdings, the uploaded monitors standing in for their blocks.
    * W-67: the accepted MF Screener data pack, when there is one, is the last fund-return source (data/performance-sources.ts). */
   performance?(holdings: readonly Holding[], uploads: MonitorUploads, pack?: AcceptedPack | null): PerformanceResult;
@@ -230,6 +232,7 @@ export function browserWiring(build: BuildStamp): Wiring {
     downloadIrrTemplate: () => downloadBytes(buildIrrTemplate(), IRR_TEMPLATE_FILE_NAME, XLSX_MIME), // PLAN-05 (NB-03): no client data, no audit entry
     downloadBaseTemplate: () => downloadBytes(buildBaseTemplate(), BASE_TEMPLATE_FILE_NAME, XLSX_MIME), // NB-05: no client data, no audit entry
     downloadClientTemplate: (kind) => (kind === 'soa' ? downloadBytes(buildSoaTemplate(), SOA_TEMPLATE_FILE_NAME, XLSX_MIME) : downloadBytes(buildBondsTemplate(), BONDS_TEMPLATE_FILE_NAME, XLSX_MIME)), // W-190
+    savePlanFile: (text, fileName) => downloadBytes(new TextEncoder().encode(text), fileName, 'application/json'), // CR-0073
     performance: (holdings, uploads, pack) => performanceWithPack(holdings, uploads, pack ?? null),
     fundList: (holdings, uploads, overrides) => worksheetFundList(performanceSourcesFrom(uploads), lookthroughSourcesFrom(overrides), holdings, packCodesByName().codesByName),
     lookthrough: (review, overrides, uploads) => {

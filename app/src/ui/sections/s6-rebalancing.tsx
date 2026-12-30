@@ -36,6 +36,13 @@ import { mfMonitorAsOn } from './s4-analytics.tsx';
 // W-178: the AI Analyst's draft, above the plan table, folded until opened
 import type { ComponentChildren } from 'preact';
 import { S6AiAnalyst } from './s6-ai-analyst.tsx';
+// CR-0073: "Save plan" and "Load plan", above the AI Analyst: the plan as a file on the analyst's computer
+import { PlanFileBar, type PlanFileFns, type PlanFileVM } from '../components/plan-file-bar.tsx';
+import {
+  joinPlan, NO_PLAN_FILE, PF, PLAN_FILE_MAX_BYTES, planFileAsks, planFileQuestion, planLoadedSaid, planNotLoaded, planReviewOf, planSavedSaid, readPlanFile,
+  type PlanFile, type PlanFileUi, type PlanLoad, type PlanOnScreen,
+} from '../../views/plan-file.ts';
+import { profileNameOf } from '../../views/profile-choice.ts';
 // W-192: the plan table's sort and its filter by an action box: screen state only, never in the plan or the audit
 import { afterAction, nextSort, NO_PLAN_VIEW, planRowsShown, toggleFilter, type PlanView } from '../../views/plan-view.ts';
 
@@ -48,7 +55,7 @@ const closePicker = (u: WsUi): WsUi => ({ ...u, picker: null });
 const closeForm = (u: WsUi): WsUi => ({ ...u, open: null, fundKey: null, typed: null, errors: withoutAddErrors(u.errors) });
 
 /** The worksheet as drawn for a view-model and the section's state (hookless). */
-export function Worksheet({ vm, ui, fns, after = null, ai = null, view = NO_PLAN_VIEW }: { vm: WorksheetVM; ui: WsUi; fns: WsFns; after?: AfterPlanScreenVM | null; ai?: ComponentChildren; view?: PlanView }) {
+export function Worksheet({ vm, ui, fns, after = null, ai = null, file = null, view = NO_PLAN_VIEW }: { vm: WorksheetVM; ui: WsUi; fns: WsFns; after?: AfterPlanScreenVM | null; ai?: ComponentChildren; file?: ComponentChildren; view?: PlanView }) {
   if (vm.kind === 'none') {
     return (
       <div class="empty-state">
@@ -69,6 +76,7 @@ export function Worksheet({ vm, ui, fns, after = null, ai = null, view = NO_PLAN
     <Group id="group-rebalancing" title={WS.title} note={`Amounts in ${unitName(vm.unit)}`}>
       <p class="field-help" id="ws-adviser">{WS.adviser}</p>
       <p class="field-help" id="ws-w1">{WS.w1}</p>
+      {file}
       {ai}
       <WorksheetBoxes boxes={vm.boxes} entries={vm.entries} plan={vm.plan} unit={vm.unit} ui={ui} fns={fns} pick={pick} filter={view.filter} />
       {/* W-276: the totals, with the Unallocated Balance, stand above the table, so they are in view while the money is allocated */}
@@ -306,8 +314,59 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
       change(rowId, withoutDestination(row, j));
     },
   };
+  // CR-0073: the plan's file. A file is judged on the review and the plan of the moment (it is read in its own time, and the question may stand
+  // while the plan changes); what is said of it belongs to one review, as the sort and the filter do.
+  const [planFile, setPlanFile] = useState<{ serial: number; v: PlanFileUi }>({ serial: state.reviewSerial, v: NO_PLAN_FILE });
+  const bar = planFile.serial === state.reviewSerial ? planFile.v : NO_PLAN_FILE;
+  const sayOfFile = (v: PlanFileUi) => setPlanFile({ serial: store.get().reviewSerial, v });
+  const joined = (file: PlanFile): { load: PlanLoad; now: PlanOnScreen } | null => {
+    const s = store.get();
+    return s.review ? { load: joinPlan(file, planReviewOf(s.review), store.fundList()), now: { rows: s.scenario.plan.rows.length, profile: profileNameOf(s.ipsProfile) } } : null;
+  };
+  const take = (load: PlanLoad) => {
+    store.loadPlan(load);
+    setUi(NO_UI); // an open form, a picker and refused texts belong to the plan before
+    setView(() => NO_PLAN_VIEW);
+    sayOfFile(planLoadedSaid(load));
+  };
+  const offer = (text: string) => {
+    const file = readPlanFile(text);
+    if ('refused' in file) return sayOfFile(planNotLoaded(file.refused));
+    const on = joined(file);
+    if (!on) return;
+    if (on.load.rows.length === 0) return sayOfFile(planNotLoaded(PF.none, on.load.left));
+    if (!planFileAsks(on.load, on.now)) return take(on.load);
+    focusNext.current = 'ws-file-ask';
+    sayOfFile({ ...NO_PLAN_FILE, file });
+  };
+  const fileFns: PlanFileFns = {
+    onSavePlan: () => {
+      const name = store.savePlan();
+      if (name !== null) sayOfFile(planSavedSaid(name, store.get().scenario.plan.rows.length));
+    },
+    onPlanFile: (input) => {
+      const picked = input.files?.[0];
+      input.value = '';
+      if (!picked) return;
+      if (picked.size > PLAN_FILE_MAX_BYTES) return sayOfFile(planNotLoaded(PF.noPlan));
+      picked.text().then(offer, () => sayOfFile(planNotLoaded(PF.unread)));
+    },
+    onReplacePlan: () => {
+      const on = bar.file ? joined(bar.file) : null;
+      focusNext.current = 'ws-load-plan';
+      if (on) take(on.load);
+    },
+    onKeepPlan: () => {
+      focusNext.current = 'ws-load-plan';
+      sayOfFile(NO_PLAN_FILE);
+    },
+  };
+  const asked = bar.file ? joined(bar.file) : null;
+  const fileVM: PlanFileVM = {
+    canSave: state.scenario.plan.rows.length > 0, ask: asked && planFileQuestion(asked.load, asked.now), said: bar.said, bad: bar.bad, lines: asked ? asked.load.left : bar.lines,
+  };
   const after = state.review && state.scenario.plan.rows.length > 0
     ? afterPlanScreenVM(state.afterPlan ?? null, state.review, { mfAsOn: mfMonitorAsOn(state.monitors), ...planOverlapChoice(state.scopeKey, state.overlap) })
     : null;
-  return <Worksheet vm={vm} ui={ui.linked && ui.linked.serial !== state.reviewSerial ? { ...ui, linked: null } : ui} fns={fns} after={after} ai={<S6AiAnalyst store={store} state={state} />} view={view} />;
+  return <Worksheet vm={vm} ui={ui.linked && ui.linked.serial !== state.reviewSerial ? { ...ui, linked: null } : ui} fns={fns} after={after} ai={<S6AiAnalyst store={store} state={state} />} file={<PlanFileBar vm={fileVM} fns={fileFns} />} view={view} />;
 }

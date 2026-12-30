@@ -138,6 +138,9 @@ export const WS = {
   unitsNone: 'A holding without units in the file, such as a PMS, an AIF or a deposit, is worked in rupees.',
   unitsLarge: 'A holding of a few large units, such as a PMS given as one unit, is worked in rupees: 0.001 of its unit is worth more than ₹100.',
   unitsNew: 'A fund not held yet has its units at the NAV of the day of purchase.',
+  /** CR-0073: under the amount of a holding that is worked in rupees, where the units of another stand. */
+  noUnits: 'no units on file: worked in rupees',
+  largeUnits: 'a few large units: worked in rupees',
   /** The add form's label (D115). */
   client: 'Client',
   /** The ticket's label of the picker's search box (item 3). */
@@ -931,7 +934,8 @@ export type RowVM = {
   n: number;
   name: string;
   clientText: string;
-  clientSelect: { options: { value: string; label: string }[]; value: string } | null;
+  /** `whole`: the client chosen, where the narrow list cannot show the whole name (CR-0073); else null. */
+  clientSelect: { options: { value: string; label: string }[]; value: string; whole: string | null } | null;
   category: string;
   product: string;
   asset: string;
@@ -944,8 +948,8 @@ export type RowVM = {
    * come to another in whole units: D487). '' for a Retain, and where what it is of is not known. */
   share: string;
   /** CR-0070: the units the row sells, or buys at the review's value per unit ("32,400.123 units"; D487: "7 whole units"), with their money
-   * in rupees where that is another sum than typed, and what a sale brings less than its proposed funds take; null: nothing moves, or
-   * the amount as typed is worked in rupees or buys a holding new to its client that does not go in whole units. */
+   * in rupees where that is another sum than typed, and what a sale brings less than its proposed funds take; CR-0073: that the holding is
+   * worked in rupees, and why; null: nothing moves, or the amount buys a holding new to its client that does not go in whole units. */
   units: string | null;
   /** "of <base>" (:10171); null for a row whose holdings are gone. */
   ofText: string | null;
@@ -1005,6 +1009,10 @@ export function rowBase(row: ScenarioRow, byId: ReadonlyMap<HoldingId, Holding>)
   }, 0);
 }
 
+/** CR-0073: the list of clients in a row is narrow, so that the plan fits a screen of 1280 px; a name longer than it shows stands under it. */
+const CLIENT_LIST_SHOWS = 14;
+const wholeName = (name: string): string | null => (name.length > CLIENT_LIST_SHOWS ? name : null);
+
 /** A row's money as typed, from what its percent is of (rowBase): Exit and Partial Rebalance the release, Top-Up and New
  * Addition what is added, Retain the value of its holdings (it moves nothing). The engine reads it the same way (amountOf),
  * then works a sale in units (saleOf). */
@@ -1028,13 +1036,25 @@ function describeHoldings(ids: readonly HoldingId[], byId: ReadonlyMap<HoldingId
   };
 }
 
+/** CR-0073: why money that moves in `mine`, holdings of the clients whose money it is, has no units: the file gives a holding none, or a few
+ * large ones (rupeesWhy); said also where that is so of one of them, as a row then has no units to show. Null: they are worked in units, or
+ * the clients do not hold the fund yet. */
+function rupeesOnly(mine: readonly Holding[]): string | null {
+  const why = mine.map(rupeesWhy).filter((w) => w !== null);
+  if (why.length === 0) return null;
+  const says = why.every((w) => w === 'large-unit') ? WS.largeUnits : WS.noUnits;
+  return why.length === mine.length ? says : `in part, ${says}`;
+}
+
 /**
- * What the plan moves for an amount, read only under its box: the units (whole ones say so), and the money in rupees where it is another sum
- * than `typed` by more than Rs 100. `of`: the holdings sold, bought into, or that give a new one its value per unit. Null: nothing to say.
+ * What the plan moves for an amount, read only under its box: the units (whole ones say so), or that it is worked in rupees; and the money in
+ * rupees where it is another sum than `typed` by more than Rs 100. `of`: the holdings sold, bought into, or that give a new one its value per
+ * unit; `mine`: those of them the clients whose money it is hold. Null: nothing to say.
  */
-function movedText(m: Moved, typed: Paise, of: readonly Holding[]): string | null {
+function movedText(m: Moved, typed: Paise, of: readonly Holding[], mine: readonly Holding[] = of): string | null {
+  const rupees = m.units === null && m.paise > 0 ? rupeesOnly(mine) : null;
   return [
-    ...(m.units ? [inWholeUnits(of) && Number.isInteger(m.units) ? wholeUnitsLine(m.units) : unitsLine(m.units)] : []),
+    ...(rupees !== null ? [rupees] : m.units ? [inWholeUnits(of) && Number.isInteger(m.units) ? wholeUnitsLine(m.units) : unitsLine(m.units)] : []),
     ...(Math.abs(m.paise - typed) > CARRIED_PAISE ? [rupeesText(m.paise)] : []),
   ].join(', ') || null;
 }
@@ -1113,7 +1133,7 @@ export function worksheetVM(s: AppState, read: WsRead): WorksheetVM {
     const works: Moved | null = refusal !== null || row.action === 'Retain' ? null
       : row.action === 'Exit' || row.action === 'Partial Rebalance' ? together(saleOf(own, row.action === 'Exit' ? 'whole' : asked))
         : moved ?? (row.action === 'Top-Up' ? boughtOf(own, asked) : null);
-    const money = works?.paise ?? asked, units = works && movedText(works, asked, own);
+    const money = works?.paise ?? asked, units = works && movedText(works, asked, own, row.action === 'New Addition' ? own.filter((h) => h.clientId === row.client) : own);
     const b = perAction.get(row.action)!;
     b.count += 1;
     b.paise += money;
@@ -1122,11 +1142,12 @@ export function worksheetVM(s: AppState, read: WsRead): WorksheetVM {
       // empty choice, refused by the engine beside the row)
       const c = choiceInfo(row.fund, byId, list);
       const known = clients.some((x) => x.value === row.client);
-      const select = clients.length > 1 || !known ? { options: known ? clients : [{ value: '', label: WS.chooseClientOption }, ...clients], value: known ? row.client : '' } : null;
+      const whole = known ? names(row.client, null) : '';
+      const select = clients.length > 1 || !known ? { options: known ? clients : [{ value: '', label: WS.chooseClientOption }, ...clients], value: known ? row.client : '', whole: wholeName(whole) } : null;
       // CR-0070: an amount or a percent of that client's portfolio; neither shows in the other until the client is chosen
       const ofClient = known ? base : null;
       return {
-        rowId: row.id, key: rowKey(row.id), n, name: c.name, clientText: known ? names(row.client, null) : '', clientSelect: select,
+        rowId: row.id, key: rowKey(row.id), n, name: c.name, clientText: whole, clientSelect: select,
         category: c.category, product: c.product, asset: c.asset, action: row.action,
         amount: { kind: 'add', ...linkedBoxes(row.add, ofClient, unit, money) }, worked: fullText(money, unit), share: ofClient === null ? '' : pctNumber(money, ofClient) ?? '', units,
         ofText: null, pctOf: { label: portfolioShare(clients.length), base: ofClient, text: ofClient === null ? null : `of ${moneyText(ofClient, unit)}` }, rationale: row.rationale, refusal, dests: null, unallocated: null, reinvest: null,
@@ -1136,7 +1157,8 @@ export function worksheetVM(s: AppState, read: WsRead): WorksheetVM {
     }
     const d = describeHoldings(row.holdingIds, byId);
     const e = entryOfRow(row, entries);
-    const choices = e ? clientChoices(e, unit) : null;
+    // CR-0073: "All clients" and how many, short enough for the narrow list
+    const choices = e ? clientChoices(e, unit)?.map((o) => (o.value === 'combined' ? { ...o, label: `All clients (${e.clients.length})` } : o)) ?? null : null;
     const clientText = row.client === 'combined' && e && e.clients.length > 1
       ? WS.combined
       : d.hs[0] ? names(d.hs[0].clientId, d.hs[0]) : '';
@@ -1166,7 +1188,7 @@ export function worksheetVM(s: AppState, read: WsRead): WorksheetVM {
         const cell: DestVM['cell'] = { kind: 'qty', ...boxes, ...(dst.share.basis === 'amount' && brings !== asked ? { pct: pctNumber(amounts[j]!, release) ?? '' } : {}) };
         return {
           ...choiceInfo(dst.fund, byId, list, [...new Set(d.hs.map((h) => h.clientId))], names), j, cell, release: brings, worked: fullText(put.paise, unit), share: pctNumber(put.paise, release) ?? '',
-          units: refusal === null ? movedText(put, typed, holdersOf(dst.fund)) : null,
+          units: refusal === null ? movedText(put, typed, holdersOf(dst.fund), holdersOf(dst.fund).filter((h) => d.hs.some((x) => x.clientId === h.clientId))) : null,
           rest: withDestinationRest(row, j, brings) !== null,
         };
       });
@@ -1182,7 +1204,7 @@ export function worksheetVM(s: AppState, read: WsRead): WorksheetVM {
     }
     return {
       rowId: row.id, key: rowKey(row.id), n, name: d.name, clientText,
-      clientSelect: choices ? { options: choices, value: row.client } : null,
+      clientSelect: choices ? { options: choices, value: row.client, whole: row.client === 'combined' ? null : wholeName(clientText) } : null,
       category: d.category, product: d.product, asset: d.asset, action: row.action, amount, worked: row.action === 'Retain' ? '' : fullText(money, unit),
       share: row.action === 'Retain' ? '' : row.action === 'Exit' ? '100.00' : pctNumber(money, base) ?? '',
       units: short > 0 ? [units, lessThanFunds(short)].filter((x) => x !== null).join(': ') : units,
