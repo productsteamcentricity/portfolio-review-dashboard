@@ -258,8 +258,9 @@ Rules:
 
 - `fit.ts`, `fitTable`: a table that says nothing (`headSlack` absent) is fitted as before. If a header cell of the result has a
   line without the room at its end, the table is fitted again with the room (`headSlack: true`: a column is widened for its head,
-  or the head takes a line more). The second fit stands only if it takes no smaller type, no page more and no row more on two
-  lines, and fits wherever the first did. Otherwise the first fit stands, unchanged.
+  or the head takes a line more). The second fit stands only if it takes no smaller type, no page more, no row more on two
+  lines and no more height, and fits wherever the first did: the table then takes no more of its slide than before, alone or
+  beside another table. Otherwise the first fit stands, unchanged.
 - `headSlack: false`: never, the table as before; `headSlack: true`: always. No component sets either. A table that asks for
   `lineSlack` (the Rebalancing Holding Sheet) keeps the room on every line already and is unchanged.
 - A table whose header has the room already is the same to the last figure (tested over a run of widths: the result with the

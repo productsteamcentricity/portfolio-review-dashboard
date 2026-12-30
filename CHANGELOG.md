@@ -18,7 +18,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **A table's header keeps room at the end of its lines.** A header line that filled its cell could be drawn one line lower by the
   program that opens the deck, and the whole table then stood lower than planned. Every table the deck fits is now fitted a second
   time with 0.75 pt, or 0.6% of the line where that is more, free at the end of every header line, and that fit stands where it
-  takes no smaller type, no page more and no row more on two lines; elsewhere the table is as before. On the decks
+  takes no smaller type, no page more, no row more on two lines and no more height; elsewhere the table is as before. On the decks
   of the test books 60 of 78 such tables are mended (the Consolidated Holding Sheet, the performance sheet, the categories of
   Portfolio Analytics) and no deck has a slide more. No figure changes. The body cells of the other tables: KI-593. Record:
   [CR-0065](docs/change-requests/CR-0065-deck-fewer-slides-part-2.md), section 9.

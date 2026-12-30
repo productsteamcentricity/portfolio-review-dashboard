@@ -267,10 +267,11 @@ test('CR-0065 (D522): the header of every table keeps room at the end of its lin
   const count = { mended: 0, stayed: 0, untouched: 0 };
   const tried = (s: (o: Partial<FitTableSpec<Row>>) => FitTableSpec<Row>, what: string): void => {
     const never = fitTable(s({ headSlack: false })), always = fitTable(s({ headSlack: true })), auto = fitTable(s({}));
-    const free = always.size >= never.size && always.pages.length <= never.pages.length && always.wrapped <= never.wrapped && (always.fits || !never.fits);
+    const tall = (t: FitTable<Row>): number => Math.max(0, ...t.pages.map((p) => p.headerH + p.rowH.reduce((a, h) => a + h, 0)));
+    const free = always.size >= never.size && always.pages.length <= never.pages.length && always.wrapped <= never.wrapped && (always.fits || !never.fits) && tall(always) <= tall(never) + 0.005;
     assert.ok(!fills(always), `${what}: asked for, no line of the head fills its cell`);
     assert.deepEqual(auto, fills(never) && free ? always : never, `${what}: the room where it is free, else the table as it was`);
-    assert.ok(auto.size >= never.size && auto.pages.length <= never.pages.length && auto.wrapped <= never.wrapped, `${what}: no smaller type, no page more, no row more on two lines`);
+    assert.ok(auto.size >= never.size && auto.pages.length <= never.pages.length && auto.wrapped <= never.wrapped && tall(auto) <= tall(never) + 0.005, `${what}: no smaller type, no page more, no row more on two lines, no more height`);
     count[!fills(never) ? 'untouched' : free ? 'mended' : 'stayed']++;
   };
   for (let w = 150; w <= 300; w++) tried((o) => of(w, o), `${w} pt`);

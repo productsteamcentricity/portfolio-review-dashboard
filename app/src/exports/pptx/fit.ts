@@ -123,8 +123,8 @@ export type FitTableSpec<T> = {
   lineSlack?: boolean;
   /** CR-0065, section 9 (D522): every line of a HEADER cell keeps that room. Absent: the fit decides for itself (fitTable): a table
    * with a header line that fills its cell is fitted a second time with the room, and that fit stands where it takes no smaller type,
-   * no page more and no row more on two lines; where it costs one of these, the table stays as it was. false: never (as every table
-   * before). true: always. */
+   * no page more, no row more on two lines and no more height (so a table that shares its slide never needs a slide more); where
+   * it costs one of these, the table stays as it was. false: never (as every table before). true: always. */
   headSlack?: boolean;
   /** CR-0048: each page's rows fill its own page; else all pages have the row height of the fullest. */
   ownLevel?: boolean;
@@ -298,15 +298,18 @@ function remembered<T>(rows: readonly T[], reserve: (rows: readonly T[], many: b
  *
  * CR-0065, section 9 (D522): where a header line of the table so fitted fills its cell, another program may draw that line one
  * line lower, and the whole table with it. Such a table is fitted once more with room at the end of every header line, and
- * that fit stands where the room is free: no smaller type, no page more, no row more on two lines, and a table that fitted still
- * fits. Where it costs one of these the table stays as it was. A table whose header has the room already is not touched.
+ * that fit stands where the room is free: no smaller type, no page more, no row more on two lines, no more height, and a table
+ * that fitted still fits. So the table takes no more of its slide than before, alone or beside another. Where it costs one of
+ * these the table stays as it was. A table whose header has the room already is not touched.
  */
 export function fitTable<T>(given: FitTableSpec<T>): FitTable<T> {
   const plain = fitTableAs(given);
   if (given.lineSlack || given.headSlack !== undefined || !headFills(given, plain)) return plain;
   const kept = fitTableAs({ ...given, headSlack: true });
-  return kept.size >= plain.size && kept.pages.length <= plain.pages.length && kept.wrapped <= plain.wrapped && (kept.fits || !plain.fits) ? kept : plain;
+  return kept.size >= plain.size && kept.pages.length <= plain.pages.length && kept.wrapped <= plain.wrapped && (kept.fits || !plain.fits) && tallOf(kept) <= tallOf(plain) + 0.005 ? kept : plain;
 }
+/** The height of a fitted table's tallest page: its header and its rows. */
+const tallOf = <T>(t: FitTable<T>): number => Math.max(0, ...t.pages.map((p) => p.headerH + p.rowH.reduce((a, h) => a + h, 0)));
 
 /** A header cell of a fitted table has a line without the room at its end: counted with the room, the header takes a line more. */
 function headFills<T>(spec: FitTableSpec<T>, t: FitTable<T>): boolean {
