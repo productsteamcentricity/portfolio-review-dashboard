@@ -351,6 +351,12 @@ cannot be split (they count as held, with the reason) and the two blocks as held
 and the IPS cash row still read. The CIO pages read each fund by its two parts too (`views/cio-pages-vm.ts`). Any other hybrid
 fund counts as before.
 
+**Of the shares held.** `ScopeLookthrough.arbitrage.sharesAlone` is the equity block without that cash: each share is the printed one
+/ (100 less the cash line), the block of the same holdings without the arbitrage funds. Every judgment on a size, a sector or a company
+reads it, through `sharesOf` (`engine/lookthrough/block.ts`), and says "of the shares held": the insight engine's facts, the
+Observations, the Snapshot, the glance, the SWOT and the IPS rows on market caps, the largest sector and the largest stock. Where the
+arbitrage funds hold the scope's only shares it has no exposure (NOT APPLICABLE), and nothing is said.
+
 ### 5.8 `ValidationResult` (L3)
 
 | Field | Meaning | Phase 0 source |

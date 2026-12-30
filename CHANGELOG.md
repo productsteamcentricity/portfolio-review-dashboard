@@ -11,14 +11,15 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **It is in no overlap:** not in the matrix, the pairs, the average, the slide, the workbook or the overlap after a plan. The sentence on how a hybrid fund is measured
   loses the word "arbitrage", in every book.
 - **Said where it counts:** under the equity tables and on C-15, "Arbitrage funds: their hedged shares and cash are shown as cash; the rest is in debt."; under "Debt and cash" of
-  the allocation, "of which cash in arbitrage funds"; under the IPS table, that its caps, sectors and stocks count that cash; C-15 draws the cash as a last column and a last
-  bar, in dark grey.
-- **The IPS rows** on market caps, the largest sector, stock and issuer, and the ratings follow the new shares; the allocation rows and the cash row stay as ruled on
-  22 Dec 2026. The average yield and duration stay as they were.
+  the allocation, "of which cash in arbitrage funds"; under the impact of a plan, whose cash its line is; C-15 draws the cash as a last column and a last bar, in dark grey.
+- **What is judged is the shares held.** A sentence on a size, a sector or one company (the Observations, the Snapshot and its strip, the glance, the SWOT, the CIO pages) reads the shares
+  without that cash, now and after a plan, and says "of the shares held". So do the IPS rows on market caps, the largest sector and the largest stock, and a line under the table says it. Where
+  only that cash is left, no such figure and nothing is said of it. The largest issuer and the ratings follow the debt analytics; the allocation rows and the cash row stay as ruled on 22 Dec
+  2026. The average yield and duration stay as they were.
 - **Current vs Sample Portfolio (the tab and C-26) counts all of an arbitrage fund as debt**, as the IPS rows do, and the expected return and the values follow. One line says so where such a fund is
   in a column. For arbitrage funds only this replaces the ruling OD-30 (a) of 19 Oct 2026.
 - **The CIO pages and the AI Analyst read the fund the same way:** the economic look-through has the cash on a line of its own above the total of the sectors, "net of hedges" is said only where
-  another hybrid fund hedges, and the AI Analyst gives the rule as its reason for no verdict on the overlap of such a fund.
+  another hybrid fund hedges, and the AI Analyst marks the overlap of such a fund "left out", with the rule as its reason.
 - A record that cannot be split counts as before and is named with the reason. Every other hybrid fund, the tax class and the current dashboard with its bundle are unchanged.
   Record: [CR-0076](docs/change-requests/CR-0076-arbitrage-as-cash.md).
 
