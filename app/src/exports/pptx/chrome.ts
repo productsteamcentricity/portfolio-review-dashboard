@@ -73,8 +73,8 @@ export const CHROME = {
   headerRule: { x: 0, y: 63.4, w: 960, h: 3.6 },
   title: { x: 13, y: 10.1, w: 738, h: 47.5 },
   logoBox: { x: 768, y: 13, w: 178.8, h: 38.9 },
-  /** A logo with a tagline under its word (TALL_LOGO_IDS): the title's own margins above and below it. */
-  logoBoxTall: { x: 768, y: 10.1, w: 178.8, h: 44.6 },
+  /** A logo whose tagline runs past its word (TALL_LOGO_IDS; CR-0081): 2.6 in wide, as on the current page, 8.6 pt clear of the title's box, the title's margins above and below. */
+  logoBoxTall: { x: 759.6, y: 10.1, w: 187.2, h: 44.6 },
   footerBand: { x: 0, y: 520.6, w: 960, h: 19.4 },
   previewMarker: { x: 13, y: 520.6, w: 931, h: 19.4 },
   footnote: { x: 13, y: 498.2, w: 931, h: 18.7 },
@@ -96,7 +96,7 @@ export const CHROME_NAMES = {
 
 export type Logo = { dataUri: string; /** The form for a white ground (the cover, the closing slide); the logo as given when absent. */ darkUri?: string; widthPx: number; heightPx: number; id?: string };
 
-/** Built-in logos with a tagline under the word, placed in CHROME.logoBoxTall so the tagline reads (CR-0022). */
+/** Built-in logos with a tagline under the word and past its end, placed in CHROME.logoBoxTall (and in the wider room of C-56) so the tagline reads (CR-0022, CR-0081). */
 export const TALL_LOGO_IDS: ReadonlySet<string> = new Set(['gpc']);
 
 /** The box a logo is fitted into on a dark title band. */

@@ -45,7 +45,7 @@ CR-0042's labels and CR-0043's rating colours on that slide.
 | Header bar | (0, 0) 960 x 64.8 pt, `#000000` | [DA §2.4]; exporter `base()` |
 | Header rule | (0, 63.4) 960 x 3.6 pt, gold `#BD9568` | same |
 | Title | (13, 10.1) 738 x 47.5 pt; Cambria 22 pt bold, white, upper case, anchored middle | same |
-| Logo, content slides | (768, 13) 178.8 x 38.9 pt, right edge at 946.8 pt, white logo on the bar (Q-39) | same |
+| Logo, content slides | (768, 13) 178.8 x 38.9 pt, right edge at 946.8 pt, white logo on the bar (Q-39); Centricity Global Private Client, whose tagline runs past its word: (759.6, 10.1) 187.2 x 44.6 pt, the same right edge and centre line (CR-0081) | same |
 | Logo, placeholder slides (cover excluded, title, dividers, closing) | lower right, right edge 946.8 pt, bottom 520 pt, no black plate (brief Phase 9; Q-39) | [I] |
 | Footer band | (0, 520.6) 960 x 19.4 pt, `#000000`; carries "Preview build, not for client use" at (13, 520.6) 931 x 19.4 pt, Cambria 8 pt italic white, anchored middle, exactly when the build channel is preview; empty on a release build (M1.4, D-039 point 7) | same; [I] |
 | Footnote | (13, 498.2) 931 x 18.7 pt; Cambria 8 pt italic `#6B6B6B`; sources, as-on dates, method, status markers | same |
@@ -233,7 +233,7 @@ footnote content. "Deck A" gives the reference slide; "Legacy" the exporter grou
 | C-53 | `cio-stage3-methodology` | Data and methodology, a stage 3 CIO page (W-232), last of the annexure: as C-50 | continuation pages | a ticked line (as C-50) | none | none |
 | C-54 | `weighted-analytics` | Portfolio Analytics; with a plan Pre- and Post-Rebalancing Portfolio Analytics (CR-0052): five tiles (six with a Screener pack) with what each covers, and after the plan the figure before it; the categories with their weighted analytics; every fund with its share, tinted by the plan's action; up to three paragraphs (13 down to 11 pt). Two native tables, one text box. `*` marks a figure that rests on a part of its line's value. The slides before and after a plan always have one arrangement and as many slides: one up to about 16 funds, two up to 30; tables never under 9 pt | now / pre / post; tables side by side, the fund table over the whole column, or the funds on slides of their own | any holding; pre and post: a plan that moves money | 40, 43 of the owner's example | none |
 | C-55 | `rebalance-why` | Rebalance and Why (CR-0052): the composition before and after the plan by class and equity category (funds, value, share, change), and up to four paragraphs; one native table, one text box | continuation pages | a plan that moves money | 44 of the owner's example | none |
-| C-56 | `logo-page` | Logo page (CR-0062): the first page of a deck, before the cover: the chosen logo alone, centred on a white page (a room 5.8 x 1.6 in), an object of its own layout; no band, no text, no preview marker | none | a logo is chosen (always, in the app); ticked by default; not in a single-section download | 1 (the September client deck, without its photograph) | none |
+| C-56 | `logo-page` | Logo page (CR-0062): the first page of a deck, before the cover: the chosen logo alone, centred on a white page (a room 5.8 x 1.6 in; Centricity Global Private Client 7 x 1.6 in, CR-0081), an object of its own layout; no band, no text, no preview marker | none | a logo is chosen (always, in the app); ticked by default; not in a single-section download | 1 (the September client deck, without its photograph) | none |
 
 ## 5. Brief slide rules mapped to components
 

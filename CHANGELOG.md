@@ -42,6 +42,15 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - Not done: a staged plan over two tax years, a harvest with a buy-back, gains already realised, the figure on the Review Snapshot, the
   screen and the workbook. The current dashboard and its bundle are unchanged. Record: [CR-0063](docs/change-requests/CR-0063-deck-tax-impact.md).
 
+### Changed (W-311, CR-0081, both dashboards; in review)
+- **The "Centricity Global Private Client" logo has the lettering of the company's own slides** on both dashboards and in every deck: the
+  tagline in the script of the slides, in its own place over the foot of the word. Colours as before (white or black, the tagline gold);
+  the other two logos are the same files. It is a picture made from two masks of the company's artwork, never a font.
+- **Size:** the picture is wider for its height, so it is 2.6 in wide on the title bands (the word "Centricity" at 98% of its size), clear of
+  every title, as large on the current page's dividers, and 6.94 in wide on the new dashboard's logo page.
+- `index.html` MD5 `C62142B528532106A6428B79E3398294` -> `28DA8F42BE4F0D3A6C0A8055DB107FBE`, 16,019,237 bytes (+41,748). Record:
+  [CR-0081](docs/change-requests/CR-0081-gpc-lettering.md).
+
 ### Changed (W-288, CR-0062, new dashboard's deck and logo chooser; in review)
 - **Every deck opens with a logo page:** the logo chosen in section 1, alone, centred on a white page, before the cover. It can be unticked in the
   slide picker; a preview build's marker is on every slide but that one; a deck without a logo has no such page.
