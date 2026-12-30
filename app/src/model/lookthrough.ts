@@ -709,8 +709,9 @@ export type AllocationLeftOut = EquityAmount & {
  * papers and its units of debt funds, which the debt block counts. `HoldingLookthrough` keeps the fund as held.
  */
 export type ArbitrageParts = {
-  /** The funds split, in review order; percent numbers of the holding. */
-  funds: Array<{ holdingId: HoldingId; cashPct: number; debtPct: number }>;
+  /** The funds split, in review order; percent numbers of the holding. `debt`: the debt part as the debt block reads it, its mixes
+   * without the cash, as shares of the part; null where the fund has none. */
+  funds: Array<{ holdingId: HoldingId; cashPct: number; debtPct: number; debt: HoldingLookthrough['debt'] }>;
   /** The arbitrage funds whose record does not allow it, counted as before the rule, each with why (no guess is made). */
   notSplit: Array<{ holdingId: HoldingId; reason: string }>;
   /** The two blocks with every fund as held, for the one reader the rule does not move: the IPS cash row (the owner's rulings of 22 Dec

@@ -188,7 +188,7 @@ export function arbitrageItems(items: readonly Item[], map: RatingMap): Arbitrag
     const s = arbitrageSplit(x.lt, map);
     if ('notSplit' in s) { notSplit.push({ holdingId: x.h.id, reason: s.notSplit }); continue; }
     splits.set(x.h.id, s);
-    funds.push({ holdingId: x.h.id, cashPct: s.cashPct, debtPct: s.debtPct });
+    funds.push({ holdingId: x.h.id, ...s });
   }
   if (splits.size === 0) return { splits, equityItems: items, debtItems: items, parts: notSplit.length > 0 ? { funds, notSplit } : null };
   const as = (f: (x: Item, s: ArbitrageSplit) => Item['lt']): Item[] => items.map((x) => { const s = splits.get(x.h.id); return s ? { ...x, lt: f(x, s) } : x; });

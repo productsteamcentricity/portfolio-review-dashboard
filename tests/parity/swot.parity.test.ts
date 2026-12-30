@@ -76,6 +76,7 @@ function reasonOf(d: Diff): string | null {
   if (/xirr/.test(d.run) && /benchmark XIRR|standout performer|anchors stability/.test(t)) return 'OD-3: the XIRR unit as the analyst answered it; the live page reads the file as it guesses';
   if (/-odd-asset-labels$/.test(d.run) && /^Well-diversified|^The portfolio has limited/.test(t)) return 'OD-7: an unrecognised Asset Name is Unknown, never Gold (the live page reads the label)';
   if (d.run === 'sweep' && /^The equity sleeve spans/.test(t)) return 'the market-cap shares of the look-through (look-through ledger)';
+  if (d.run === 'sweep' && d.side === 'live only' && /^In the equity sleeve, large-cap exposure can be built/.test(t)) return 'CR-0076: the shares of the arbitrage funds are cash in the equity split (IP-10), so the large caps are 53.33% of it, under the sentence\'s 55% (57.56% on the current page)';
   if (d.run === 'sweep' && /^The mutual-fund book blends/.test(t)) return 'which holdings are matched mutual funds (matching ledger)';
   if (d.run === 'sweep' && /standout performer/.test(t)) return 'a tie: every sleeve of the sweep book has 10% XIRR against 9%, and floating-point rounding picks the sleeve';
   if (d.run === 'sweep' && /overlap|overlapping/.test(t)) return 'the overlap figures (overlap ledger): the largest pair is another at 100.00%';

@@ -100,7 +100,7 @@ describe('the debt analytics with an arbitrage fund of 20%', () => {
   });
   test('a fund of nothing but shares and cash does not belong to the debt analytics', () => {
     const r = arbRun([arbRow(DELTA, 1), arbRow(ZULU, 1)]);
-    assert.deepEqual(r.family.arbitrage!.funds, [{ holdingId: idOf(r, ZULU), cashPct: 100, debtPct: 0 }]);
+    assert.deepEqual(r.family.arbitrage!.funds, [{ holdingId: idOf(r, ZULU), cashPct: 100, debtPct: 0, debt: null }]);
     assert.deepEqual([r.family.debt.contributors.map((c) => c.holdingId), r.family.debt.exclusions], [[idOf(r, DELTA)], []]);
     /* covered whole: the fund is not missing from the debt analytics, it has no debt */
     assert.deepEqual([v(r.family.debt.coverage.share), v(r.family.debt.coverage.eligibleCr), v(r.family.debt.exposure)], [1, 1, 1]);
@@ -135,7 +135,12 @@ describe('the allocation', () => {
 
 describe('what is said of the funds, and what is kept beside', () => {
   test('the scope names the funds with their two parts, and keeps the two blocks as held', () => {
-    assert.deepEqual(f.arbitrage!.funds, [{ holdingId: idOf(run, THETA), cashPct: 65, debtPct: 35 }]);
+    const [{ debt, ...parts }, ...more] = f.arbitrage!.funds as [NonNullable<typeof f.arbitrage>['funds'][number]];
+    assert.deepEqual([parts, more], [{ holdingId: idOf(run, THETA), cashPct: 65, debtPct: 35 }, []]);
+    // the debt part as the debt block reads it: 20 of bank papers and 15 of a debt fund, as shares of the 35
+    const of = (rows: ReadonlyArray<{ label: string; pct: number }>): string[] => rows.map((x) => `${x.label} ${x.pct.toFixed(4)}`);
+    assert.deepEqual([debt!.weightPct, of(debt!.ratings), of(debt!.issuers)],
+      [35, ['A1+ 57.1429', 'Mutual Fund Units 42.8571'], ['HDFC Bank Ltd. 57.1429', 'Theta Liquid Fund(G)-Direct Plan 42.8571']]);
     assert.deepEqual(f.arbitrage!.notSplit, []);
     assert.deepEqual(f.arbitrage!.asHeld, { equity: held.equity, debt: held.debt });
   });

@@ -15,8 +15,8 @@
 
 ## The rule
 
-An arbitrage fund buys shares and sells the same shares forward: what it earns is close to interest, and its shares rise and fall with nothing. Counted as shares, they made a
-portfolio look more invested in large companies, banks and single names than it is, and made two arbitrage funds look like the same fund twice.
+An arbitrage fund buys shares and sells the same shares forward: what it earns is close to interest, and a move of the share prices changes it little. The owner wants the equity
+analytics to say how much of a portfolio depends on shares and on which, so the hedged shares of such a fund stand there as cash.
 
 Each arbitrage fund is now two parts, which add up to 100% of it:
 
@@ -70,9 +70,15 @@ A fund whose shares are more than its short futures (70 against 35, say) had 35%
 | Overlap: the screen, the slide (C-17), the workbook, the overlap after a plan | the fund in the matrix, the pairs and the average | not in it. Once, small, where one is held: "Arbitrage funds are left out: their shares are counted as cash." A scope left with one fund or none says why it has no overlap |
 | The workbook's Equity Analytics sheet | - | the exposure rows add up: the gross equity, and "Cash in arbitrage funds (their hedged shares and their cash)" |
 | Portfolio Snapshot and Observations | the shares of the same analytics | the same figures as the slides print; no sentence calls the cash a size, a sector or a company |
+| Economic look-through, a CIO page (the screen, the slide C-50, the workbook) | the fund's shares among the sectors, with a note on "arbitrage legs hedged" | the sectors and companies of the other funds, as Equity Analytics has them. The cash has a line of its own above the total of the sectors, and the chart names it among what it leaves out |
+| Equity with the shares inside hybrid funds counted (the Observations, the plan's sentence on risk) | the arbitrage fund's shares counted before hedges, and little or nothing after them | the net equity of the allocation, one figure. "Net of hedges" is said where another hybrid fund hedges |
+| AI Analyst | the overlap of an arbitrage fund was one of its signals | no verdict for it, with the reason: "Arbitrage funds are left out of the overlap: their shares are counted as cash." The fund's score rests on its other signals |
 
 Every share of the equity analytics is a share of the shares and that cash together. The page and the workbook say so beside each table ("shares of the gross equity looked through and
 the cash of arbitrage funds").
+
+A sentence with a limit on such a share reads the new share too, so it can appear or go. On the test book of every scheme, for instance, the large caps fall from 57.56% to 53.33%, and the SWOT's
+sentence on index funds for large caps, which asks for 55%, is not printed.
 
 ## The IPS table
 
@@ -107,7 +113,10 @@ changed: `engine/ips-arbitrage.ts` says what the new dashboard feeds it.
 
 ## No change without an arbitrage fund
 
-A book without an arbitrage fund gives the same deck, workbook and screens, to the byte, but for the one sentence of D495.
+A book without an arbitrage fund gives the same deck, workbook and screens as before, but for the one sentence of D495. Checked against the main branch on a book of ten funds, among them Axis
+Equity Savings (its short futures are listed), Kotak Equity Savings (none are), a balanced advantage, a multi asset and an aggressive hybrid fund, with and without a plan, and on the same
+book with an "Income Plus Arbitrage" fund of funds: every slide ticked, the four decks are equal to the byte; in the workbooks two cells of the Overlap sheet differ, by that sentence; of the
+look-through and of every screen no other field differs.
 
 ## Decisions
 
@@ -120,3 +129,17 @@ The Moderator's, listed for the owner to overturn.
 | D494 | the IPS rows are split by what they quote: allocation and cash as ruled, the make-up by the new shares |
 | D495 | the sentence on how a hybrid fund is measured loses the word "arbitrage" in every book |
 | D506 | "Debt and cash" stays the line it is; the cash of the arbitrage funds is named small under it |
+
+## Not done here
+
+- **Lines in files that other changes in work hold**, written and tried out, to follow once those are merged: the Snapshot's card on the market caps, the glance and the SWOT name the cash beside
+  the three sizes; the before-and-after tables of a plan (C-29) put it last; the debt slide (C-16) says what its averages count; a scope whose only shares are an arbitrage fund's has no equity
+  slide (until then C-15 shows one column of cash); the slide picker's reason names arbitrage funds where they are why there is no overlap; "including the shares held by 2 hybrid funds" no longer
+  counts an arbitrage fund among them.
+- **The averages** of yield and duration count an arbitrage fund with its cash (his ruling of 17 Dec 2026). On the example they are 6.79% and 2.62 years; on the debt part alone they would be 6.81%
+  and 2.67 years.
+- **The current dashboard**, by his scope. Two texts are shared with it and stay: the rule card on overlapping funds, whose note ("no holding of a fund expected to hold equity is without one") does
+  not say that arbitrage funds are left out (the overlap page does), and the line on the CIO page that so many Crore "in lines that hold equity" are looked through, which counts the arbitrage fund.
+- **An arbitrage fund with no debt at all that the base file files under Debt** (one of the 40 funds has none): the CIO page's evidence on the debt then says "partial data", since the shared
+  engine expects debt in a line of that class. Its figures are right.
+- **A monthly source for the short futures** the vendor's file does not list: the rule does not need it.

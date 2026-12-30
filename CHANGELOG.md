@@ -14,6 +14,8 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   the allocation, "of which cash in arbitrage funds"; C-15 draws the cash as a last column and a last bar, in dark grey.
 - **The IPS rows** on market caps, the largest sector, stock and issuer, and the ratings follow the new shares; the allocation rows and the cash row stay as ruled on
   22 Dec 2026. The average yield and duration stay as they were.
+- **The CIO pages and the AI Analyst read the fund the same way:** the economic look-through has the cash on a line of its own above the total of the sectors, "net of hedges" is said only where
+  another hybrid fund hedges, and the AI Analyst gives the rule as its reason for no verdict on the overlap of such a fund.
 - A record that cannot be split counts as before and is named with the reason. Every other hybrid fund, the tax class and the current dashboard with its bundle are unchanged.
   Record: [CR-0076](docs/change-requests/CR-0076-arbitrage-as-cash.md).
 

@@ -47,8 +47,9 @@ export type AiaRefs = {
   vintages: { ranks: string; fmgr: string; performance: string; analytics: string; risk: string };
 };
 
-/** The family's overlap matrix: funds by their holdings, the common weight of each pair (percent), null where none. */
-export type AiaOverlap = { eligible: boolean; funds: string[]; fundHoldings: HoldingId[][]; matrix: (number | null)[][] };
+/** The family's overlap matrix: funds by their holdings, the common weight of each pair (percent), null where none. `leftOut`: the
+ * arbitrage funds, which are in no overlap by rule (CR-0076); absent when none is held. */
+export type AiaOverlap = { eligible: boolean; funds: string[]; fundHoldings: HoldingId[][]; matrix: (number | null)[][]; leftOut?: HoldingId[] };
 
 /** A fund house of the mutual-fund book: its share of the book (percent) and its value (Crore). */
 export type AiaAmcRow = { key: string; amc: string; pct: number; cmv: number };

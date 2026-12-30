@@ -348,7 +348,8 @@ and nothing else does. Percent of the fund, adding up to 100:
 
 It has no net equity, and it is in no overlap. `ScopeLookthrough.arbitrage` names each fund's two parts, the funds whose record
 cannot be split (they count as held, with the reason) and the two blocks as held, which the average yield, the average duration
-and the IPS cash row still read. Any other hybrid fund counts as before.
+and the IPS cash row still read. The CIO pages read each fund by its two parts too (`views/cio-pages-vm.ts`). Any other hybrid
+fund counts as before.
 
 ### 5.8 `ValidationResult` (L3)
 

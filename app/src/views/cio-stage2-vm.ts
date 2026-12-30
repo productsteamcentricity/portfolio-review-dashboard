@@ -27,7 +27,7 @@ import { printedFindings, stage2Pages, STAGE2_PAGE_PURPOSE, STAGE2_PAGE_TITLES, 
 import type { Cell, ChartData, Column, EvidenceTable } from '../insights/pages-stage2-tables.ts';
 import { bpsNumber, date as dateText, money, moneyUnitOf } from '../insights/language/format.ts';
 import { evidenceTextLint } from '../insights/evidence-labels.ts';
-import { CIO_TAG, cioEvidenceFor, profiled, type CioEvidenceVM, type CioItemVM, type CioState, NO_CIO } from './cio-pages-vm.ts';
+import { CIO_TAG, cioEvidenceFor, profiled, type ArbitrageCash, type CioEvidenceVM, type CioItemVM, type CioState, NO_CIO } from './cio-pages-vm.ts';
 import { tablesWithoutProfile } from './no-profile-tables.ts';
 import { formatIndian } from './format.ts';
 
@@ -50,7 +50,7 @@ const KIND_OF: Readonly<Record<string, S2Kind>> = {
 export const S2_DECK_DEFAULT: Readonly<Record<S2Kind, boolean>> = { support: true, attention: true, right: true, confirm: false, info: true, nothing: false };
 
 /** The stage-2 run of one scope: the four pages, the facts they were written from and every finding by id. */
-export type CioStage2 = { pages: Stage2Page[]; facts: PortfolioFacts; byId: ReadonlyMap<string, InsightFinding>; pool: InsightFinding[]; scopeKey: string; asOf: string };
+export type CioStage2 = { pages: Stage2Page[]; facts: PortfolioFacts; byId: ReadonlyMap<string, InsightFinding>; pool: InsightFinding[]; scopeKey: string; asOf: string; arbitrageCash?: ArbitrageCash };
 /** What the stage-2 adapter needs beyond the scope's stage-1 facts (the MF Analysis, the tax lots, the cost section's inputs). */
 export type CioStage2Extra = Omit<Stage2Input, 'facts'>;
 
@@ -80,7 +80,7 @@ export function identityKey(xs: ReadonlyArray<object | null | undefined>): strin
 /** The four pages of a run, made once per run and `key` (the identity of the extra inputs, given by the caller; the extra
  * inputs are read only when the pages are made). One page state runs through page 1, page 2 and the four pages, so a
  * phrasing is not repeated (pages-stage2.ts). `peek`: only pages already made (undefined when none). */
-export function cioStage2Of(r: { run: InsightRun; facts: PortfolioFacts }, extra: (() => CioStage2Extra) | null, key = '', peek = false): CioStage2 | undefined {
+export function cioStage2Of(r: { run: InsightRun; facts: PortfolioFacts; arbitrageCash?: ArbitrageCash }, extra: (() => CioStage2Extra) | null, key = '', peek = false): CioStage2 | undefined {
   const hit = memo.get(r.run);
   if (hit && hit.key === key) return hit.out;
   if (peek) return undefined;
@@ -100,7 +100,7 @@ export function cioStage2Of(r: { run: InsightRun; facts: PortfolioFacts }, extra
   const add = (f: InsightFinding): void => { byId.set(f.id, f); for (const c of f.children ?? []) add(c); };
   for (const res of [...r.run.results, ...s2]) if (res.kind === 'fired') for (const f of res.findings) add(f);
   for (const f of [...r.run.selection.ranked, ...r.run.selection.supporting, ...r.run.selection.toConfirm]) add(f);
-  const out: CioStage2 = { pages, facts, byId, pool: [...byId.values()], scopeKey: r.run.scopeKey, asOf: r.run.asOf };
+  const out: CioStage2 = { pages, facts, byId, pool: [...byId.values()], scopeKey: r.run.scopeKey, asOf: r.run.asOf, ...(r.arbitrageCash ? { arbitrageCash: r.arbitrageCash } : {}) };
   memo.set(r.run, { key, out });
   return out;
 }
