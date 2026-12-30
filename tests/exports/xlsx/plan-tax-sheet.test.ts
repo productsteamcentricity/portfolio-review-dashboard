@@ -1,0 +1,138 @@
+// covers: DA-12 E-43 U-35
+// CR-0066: the workbook's sheet "Tax of the plan": the figures of the slide Cost and Tax Impact in rupees with the slide's own
+// figure beside each, every sale with the units sold and the purchase lots those units are taken from, each investor's gains by
+// tax class after the set-off, what is left out with its reason, and how the estimate is made. On the synthetic books of
+// tests/helpers/plan-tax-book.ts (the record CR-0063 works the first by hand). Invented names and figures.
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { dayToExcelSerial, ymdToDay } from '../../../app/src/engine/dates.ts';
+import type { PlanChange } from '../../../app/src/engine/tax/plan-tax.ts';
+import type { CellSpec } from '../../../app/src/exports/xlsx/spec.ts';
+import { PLAN_TAX_SHEET, PLAN_TAX_SHEET_HEADS, PLAN_TAX_TABLES, planTaxSheet, planTaxSheetRows } from '../../../app/src/exports/xlsx/sheets/plan-tax.ts';
+import { PLAN_TAX, noPlanTax, planTaxOfReview, type PlanTaxVM } from '../../../app/src/views/plan-tax-vm.ts';
+import { PLAN_TAX_DETAIL, PLAN_TAX_MONEY, planTaxPrinted } from '../../../app/src/views/plan-tax-detail.ts';
+import { NO_TAX } from '../../../app/src/views/tax-vm.ts';
+import { tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
+import { FUND, KIND, KINDS_BOOK, KINDS_SALES, KNOWN, ONE, PLAN_TAX_BOOK, SALES, TWO } from '../../helpers/plan-tax-book.ts';
+
+type On = Extract<PlanTaxVM, { kind: 'tax' }>;
+const H = PLAN_TAX_SHEET_HEADS, T = PLAN_TAX_TABLES;
+const at = (head: typeof H[number]): number => H.indexOf(head);
+const v = (c: CellSpec | undefined): string | number | null => (c === null || c === undefined ? null : c.kind === 'fx' ? c.cached : c.v);
+const fmt = (c: CellSpec | undefined): string | undefined => (c === null || c === undefined ? undefined : c.style?.fmt);
+const near = (a: unknown, b: number, what: string): void => { assert.ok(typeof a === 'number' && Math.abs(a - b) < 0.006, `${what}: ${String(a)} is not ${b}`); };
+const day = (y: number, m: number, d: number): number => ymdToDay(y, m, d)!;
+
+function vmOf(book: TabBook = PLAN_TAX_BOOK, sales: ReadonlyArray<readonly [string, number]> = SALES, withFile = true): PlanTaxVM {
+  const s = tabStore(book).get();
+  const review = s.review!;
+  const changes: PlanChange[] = review.holdings.map((h) => {
+    const before = Math.round((h.cmv.kind === 'value' ? h.cmv.v : 0) * 1e9);
+    const part = sales.find(([name]) => name === h.instrumentName)?.[1] ?? 0;
+    return { holdingId: h.id, before, after: before - Math.round((before * part) / 10000) };
+  });
+  return planTaxOfReview(review, withFile ? s.irr.loaded!.irr : null, null as never, NO_TAX, changes);
+}
+const table = (rows: CellSpec[][], name: string): CellSpec[][] => rows.filter((r) => v(r[0]) === name);
+
+describe('the sheet "Tax of the plan"', () => {
+  const vm = vmOf() as On;
+  const rows = planTaxSheetRows(vm);
+  test('its name, its one row of headings, and the tables in order with a blank row between', () => {
+    assert.equal(PLAN_TAX_SHEET, 'Tax of the plan');
+    const sheet = planTaxSheet(vm);
+    assert.deepEqual([sheet.name, sheet.columns.map((c) => c.header), sheet.freeze, sheet.filter], [PLAN_TAX_SHEET, [...H], { rows: 1, cols: 0 }, false]);
+    assert.ok(sheet.rows.every((r) => r.length === 0 || r.length === H.length), 'every row is blank or as wide as the headings');
+    const order = rows.map((r) => (r.length === 0 ? '' : v(r[0]) as string)).filter((x, i, xs) => x !== xs[i - 1]);
+    assert.deepEqual(order, [T.investor, '', T.pools, '', T.sales, '', T.leftOut, '', T.note]);
+  });
+  test('by investor: each figure of the slide in rupees, and beside it the figure as the slide prints it', () => {
+    const own = (label: string): Array<[unknown, unknown, unknown, unknown]> => table(rows, T.investor).filter((r) => v(r[at('Investor')]) === label).map((r) => [v(r[at('Line')]), v(r[at('Amount (₹)')]), v(r[at('On the slide (₹ Lakh)')]), v(r[at('Rate %')])]);
+    const k = KNOWN.one, L = PLAN_TAX_DETAIL.investorLines;
+    assert.deepEqual(own(ONE), [
+      [L.redeemed, k.redeemed, 172, null], [L.ltGains, k.ltGains, 64, null], [L.stGains, k.stGains, 5, null], [L.lossUsed, k.lossUsed, 3, null], [L.lossUnused, 0, null, null],
+      [L.exemptionUsed, k.exemption, 1.25, null], [L.slabGain, k.slab, 2, null], [L.tax, k.tax, 7.85, null], [L.surcharge, k.surcharge, null, 10], [L.cess, k.cess, null, 4],
+      [L.extra, k.surcharge + k.cess, 1.12, null], [L.taxTotal, k.total, 8.97, null],
+    ]);
+    assert.deepEqual(own(PLAN_TAX.totalLabel).map((r) => [r[0], r[1], r[2]]).filter((r) => r[0] === L.tax || r[0] === L.taxTotal || r[0] === L.redeemed),
+      [[L.redeemed, KNOWN.family.redeemed, 212.5], [L.tax, KNOWN.family.tax, 9.04], [L.taxTotal, KNOWN.family.total, 10.21]]);
+    // the slide's figure is the printed one to the hundredth, whatever the investor
+    const printed = planTaxPrinted(vm);
+    for (const p of printed) for (const key of PLAN_TAX_MONEY) {
+      const row = table(rows, T.investor).find((r) => v(r[at('Investor')]) === p.row.label && v(r[at('Line')]) === L[key])!;
+      assert.equal(v(row[at('On the slide (₹ Lakh)')]), p.at[key] === null ? null : (p.at[key] as number) / 100, `${p.row.label} ${key}`);
+    }
+  });
+  test('a sale: the units sold at the value of a unit, its long-term part, then the purchases the units are taken from', () => {
+    const own = table(rows, T.sales).filter((r) => v(r[at('Fund')]) === FUND.flexi);
+    assert.deepEqual(own.map((r) => v(r[at('Line')])), ['Sale', 'Sale: the long-term part', 'Purchase taken', 'Purchase taken']);
+    const [sale, part, a, b] = own as [CellSpec[], CellSpec[], CellSpec[], CellSpec[]];
+    assert.deepEqual([v(sale[at('Investor')]), v(sale[at('Units')]), v(sale[at('Value a unit (₹)')]), v(sale[at('Value (₹)')]), v(sale[at('Gain (₹)')]), v(sale[at('Note')])], [ONE, 240000, 50, 12000000, null, PLAN_TAX_DETAIL.onUnits]);
+    assert.deepEqual([v(part[at('Units')]), v(part[at('Value (₹)')]), v(part[at('Gain (₹)')]), v(part[at('Term')]), v(part[at('Tax class')])], [240000, 12000000, 6400000, 'Long term', v(a[at('Tax class')])]);
+    const lot = (r: CellSpec[]): unknown[] => ['Bought on', 'Units', 'Cost a unit (₹)', 'Value a unit (₹)', 'Cost (₹)', 'Value (₹)', 'Gain (₹)', 'Term'].map((h) => v(r[at(h as typeof H[number])]));
+    assert.deepEqual(lot(a), [dayToExcelSerial(day(2021, 6, 15) as never), 200000, 20, 50, 4000000, 10000000, 6000000, 'Long term']);
+    assert.deepEqual(lot(b), [dayToExcelSerial(day(2024, 11, 20) as never), 40000, 40, 50, 1600000, 2000000, 400000, 'Long term']);
+    assert.ok(typeof v(a[at('Tax class')]) === 'string');
+    assert.deepEqual([fmt(a[at('Bought on')]), fmt(a[at('Units')]), fmt(a[at('Cost (₹)')]), fmt(sale[at('Units')])], ['date', 'units', 'money', 'units']);
+  });
+  test('the purchases of a sale add up to its parts, and the parts that close at a gain to the investor\'s gains', () => {
+    const sales = table(rows, T.sales);
+    for (const [label, k] of [[ONE, KNOWN.one], [TWO, KNOWN.two]] as const) {
+      const own = sales.filter((r) => v(r[at('Investor')]) === label);
+      const sum = (line: string, col: typeof H[number], pick: (x: number) => number = (x) => x): number => own.filter((r) => v(r[at('Line')]) === line).reduce((s, r) => s + pick((v(r[at(col)]) as number | null) ?? 0), 0);
+      near(sum('Sale', 'Value (₹)'), k.redeemed, `${label}: the sales are the value redeemed`);
+      near(sum('Sale: the long-term part', 'Gain (₹)', (x) => Math.max(0, x)), k.ltGains, `${label}: long-term gains`);
+      near(sum('Sale: the short-term part', 'Gain (₹)', (x) => Math.max(0, x)), k.stGains, `${label}: short-term gains`);
+      near(sum('Purchase taken', 'Gain (₹)'), sum('Sale: the long-term part', 'Gain (₹)') + sum('Sale: the short-term part', 'Gain (₹)'), `${label}: the purchases add up to the parts`);
+      // the parts that close at a loss are the investor's losses: those set off and those not
+      const line = (name: string): number => v(table(rows, T.investor).find((r) => v(r[at('Investor')]) === label && v(r[at('Line')]) === name)![at('Amount (₹)')]) as number;
+      const L = PLAN_TAX_DETAIL.investorLines;
+      near(-(sum('Sale: the long-term part', 'Gain (₹)', (x) => Math.min(0, x)) + sum('Sale: the short-term part', 'Gain (₹)', (x) => Math.min(0, x))), line(L.lossUsed) + line(L.lossUnused), `${label}: losses`);
+      // a sale that is in no figure has no purchase under it: the purchases are the units of the other sales
+      const worked = own.filter((r) => v(r[at('Line')]) === 'Sale' && !String(v(r[at('Note')])).startsWith(PLAN_TAX_DETAIL.leftOut));
+      near(sum('Purchase taken', 'Units'), worked.reduce((s, r) => s + (v(r[at('Units')]) as number), 0), `${label}: the units of the purchases are the units sold`);
+    }
+  });
+  test('a sale that is in no figure: its value, the reason, and no purchase under it', () => {
+    const own = table(rows, T.sales).filter((r) => v(r[at('Fund')]) === FUND.focused);
+    assert.deepEqual(own.map((r) => [v(r[at('Line')]), v(r[at('Value (₹)')]), v(r[at('Note')])]), [['Sale', 700000, 'Not in the gains and the tax: the transactions on file do not account for the units held. The whole holding is sold.']]);
+  });
+  test('the gains by tax class: before losses, what the set-off leaves to tax, the rate; the slab rate in words', () => {
+    const own = table(rows, T.pools).filter((r) => v(r[at('Investor')]) === ONE);
+    near(own.filter((r) => v(r[at('Term')]) === 'Long term').reduce((s, r) => s + (v(r[at('Gain (₹)')]) as number), 0), KNOWN.one.ltGains, 'long-term gains');
+    const slab = own.find((r) => v(r[at('Rate %')]) === null)!;
+    assert.deepEqual([v(slab[at('Term')]), v(slab[at('Amount (₹)')]), v(slab[at('Note')])], ['Short term', KNOWN.one.slab, 'slab rate']);
+    assert.ok(own.filter((r) => v(r[at('Rate %')]) !== null).every((r) => [12.5, 20].includes(v(r[at('Rate %')]) as number)));
+  });
+  test('what is left out, each thing once in the slide\'s own sentence; then how the estimate is made, paragraph by paragraph, and the footnote', () => {
+    assert.deepEqual(table(rows, T.leftOut).map((r) => v(r[1])), vm.leftOut.map((x) => x.long));
+    const notes = table(rows, T.note).map((r) => v(r[1]) as string);
+    assert.deepEqual(notes.slice(0, vm.paragraphs.length + vm.foot.length), [...vm.paragraphs.map((p) => `${p.lead} ${p.text}`), ...vm.foot]);
+    assert.match(notes.at(-1)!, /^The lines "By investor" give each figure of the slide Cost and Tax Impact in rupees/);
+  });
+});
+
+describe('the second book: a holding with no cost, units in lock-in, a purchase before 1 Feb 2018', () => {
+  const vm = vmOf(KINDS_BOOK, KINDS_SALES) as On;
+  const sales = table(planTaxSheetRows(vm), T.sales);
+  const of = (name: string): CellSpec[][] => sales.filter((r) => v(r[at('Fund')]) === name);
+  test('no cost on file: the purchase has no cost and no gain, never a gain of its whole value', () => {
+    const lot = of(KIND.noCost).find((r) => v(r[at('Line')]) === 'Purchase taken')!;
+    assert.deepEqual([v(lot[at('Cost a unit (₹)')]), v(lot[at('Cost (₹)')]), v(lot[at('Gain (₹)')]), v(lot[at('Value a unit (₹)')])], [null, null, null, 800]);
+  });
+  test('units in lock-in are listed and marked as in no figure; a purchase before 1 Feb 2018 is marked', () => {
+    assert.deepEqual(of(KIND.elss).filter((r) => v(r[at('Line')]) === 'Purchase taken').map((r) => v(r[at('Term')])), ['Long term', 'In lock-in: in no figure']);
+    assert.deepEqual(of(KIND.old).filter((r) => v(r[at('Line')]) === 'Purchase taken').map((r) => v(r[at('Note')])), [PLAN_TAX_DETAIL.old]);
+  });
+});
+
+describe('where there is no figure', () => {
+  test('the plan sells and the transactions file is not loaded: no sheet is made of it, and the cause is at hand for the Read Me', () => {
+    const vm = vmOf(PLAN_TAX_BOOK, SALES, false);
+    assert.deepEqual([vm.kind, vm.kind === 'none' ? vm.why : null], ['none', noPlanTax('file').why]);
+    assert.equal(noPlanTax('file').why, 'the transactions file is not loaded');
+    // each cause reads on after "Tax of the plan: " and is the one its sentence under Portfolio Actions gives
+    for (const k of ['file', 'date', 'lots', 'rules', 'rulesMissing'] as const) assert.equal(noPlanTax(k).line, `Tax on the sales: not assessed, as ${noPlanTax(k).why}.`, k);
+  });
+});

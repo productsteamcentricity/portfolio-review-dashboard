@@ -141,7 +141,7 @@ describe('the plan of the synthetic book, against the answers worked by hand', (
     near(c.redeemed, k.redeemed, 'redeemed'); near(c.ltGains, k.ltGains, 'long term'); near(c.stGains, k.stGains, 'short term'); near(c.lossUsed, k.lossUsed, 'loss set off');
     near(c.exemptionUsed, k.exemption, 'exemption'); near(c.slabGain, k.slab, 'slab-rate gain'); near(c.lossUnused, 0, 'no loss left');
     near(valueOf(c.tax), k.tax, 'tax'); near(valueOf(c.surcharge), k.surcharge, 'surcharge'); near(valueOf(c.cess), k.cess, 'cess'); near(valueOf(c.total), k.total, 'total');
-    assert.deepEqual(c.step, { income: k.income, bandRate: k.rate, rate: k.rate, cap: 0.15, cessRate: 0.04 });
+    assert.deepEqual(c.step, { income: k.income, bandRate: k.rate, rate: k.rate, cap: 0.15, cessRate: 0.04, entered: null });
     near(c.leftOutValue, 0, 'nothing left out');
   });
   test('investor Two: a long-term loss against long-term gains only, no surcharge under the first band, one holding left out with its value', () => {
@@ -166,7 +166,7 @@ describe('the plan of the synthetic book, against the answers worked by hand', (
     assert.deepEqual(vm.rows.map((r) => [r.label, r.total, r.taxTotal, r.tax, r.extra]), [[ONE, false, 897325, 784375, 112950], [TWO, false, 124150, 119375, 4775]]);
     assert.deepEqual([vm.all.label, vm.all.total, vm.all.taxTotal, vm.all.redeemed], [PLAN_TAX.totalLabel, true, 1021475, 21250000]);
     assert.equal(vm.actionsNote, 'Estimated tax on the sales, worked on the number of units sold, oldest first: ₹10.21 L with surcharge and cess, excluding 1 holding not assessed and gains at the slab rate. Exit load: not assessed.');
-    assert.deepEqual(vm.headline, { taxTotal: 1021475, tax: 903750, text: 'Estimated tax on the sales, worked on the number of units sold, oldest first: ₹10.21 L with surcharge and cess, excluding 1 holding not assessed and gains at the slab rate.', partial: true });
+    assert.deepEqual(vm.headline, { taxTotal: 1021475, tax: 903750, text: 'Estimated tax on the sales, worked on the number of units sold, oldest first: ₹10.21 L with surcharge and cess, excluding 1 holding not assessed and gains at the slab rate.', partial: true, nextStep: 'Tax on the sales, as estimated: ₹10.21 L with surcharge and cess, excluding 1 holding not assessed and gains at the slab rate.' });
     assert.deepEqual(vm.paragraphs.map((p) => p.id), ['how', 'surcharge', 'slab', 'left-out', 'outside']);
     const said = vm.paragraphs.map((p) => p.text).join('\n');
     assert.equal(vm.way, PLAN_TAX.onUnits);

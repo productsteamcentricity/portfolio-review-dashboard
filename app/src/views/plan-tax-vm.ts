@@ -52,15 +52,16 @@ export const PLAN_TAX = {
   heads: ['Investor', 'Value redeemed', 'Long-term gains', 'Short-term gains', 'Losses set off', 'Exemption applied', 'Gains at slab rate (not in the tax)', 'Tax before surcharge and cess', 'Surcharge and cess', 'Tax with surcharge and cess'],
   totalLabel: 'Total',
   exitLoad: 'Exit load: not assessed.',
-  /** Where there is no figure: the sentence under Portfolio Actions, which says what is missing, and the picker's reason, which says what to load. */
+  /** Where there is no figure: the sentence under Portfolio Actions, which says what is missing, and the picker's reason, which says what to load;
+   * `why` (CR-0066): the same cause in a few words, for the workbook's line of a sheet left out. */
   none: {
-    file: { line: 'Tax on the sales: not assessed, as the transactions file is not loaded.', reason: 'Load the transactions file in section 1 (Uploads and inputs) to work out the tax of the plan' },
-    date: { line: 'Tax on the sales: not assessed, as the review has no date to measure holding periods to.', reason: 'The tax of the plan needs a date to measure holding periods to: the review has none' },
-    lots: { line: 'Tax on the sales: not assessed, as the transactions on file do not give the purchase lots of the holdings sold.', reason: 'The transactions file does not give the purchase lots of any holding the plan sells' },
-    sale: { line: 'No holding is sold, so no tax or exit load arises.', reason: 'The plan sells nothing, so no tax arises' },
+    file: { line: 'Tax on the sales: not assessed, as the transactions file is not loaded.', reason: 'Load the transactions file in section 1 (Uploads and inputs) to work out the tax of the plan', why: 'the transactions file is not loaded' },
+    date: { line: 'Tax on the sales: not assessed, as the review has no date to measure holding periods to.', reason: 'The tax of the plan needs a date to measure holding periods to: the review has none', why: 'the review has no date to measure holding periods to' },
+    lots: { line: 'Tax on the sales: not assessed, as the transactions on file do not give the purchase lots of the holdings sold.', reason: 'The transactions file does not give the purchase lots of any holding the plan sells', why: 'the transactions on file do not give the purchase lots of the holdings sold' },
+    sale: { line: 'No holding is sold, so no tax or exit load arises.', reason: 'The plan sells nothing, so no tax arises', why: 'no holding is sold' },
     /** The rule table does not hold the year of the valuation date (engine planRulesOpen): no figure at all, never half of one. */
-    rules: { line: 'Tax on the sales: not assessed, as the tax rules for the year of the valuation date are not confirmed yet.', reason: 'The tax rules for the tax year of the valuation date are not confirmed yet: no tax of the plan is worked out' },
-    rulesMissing: { line: 'Tax on the sales: not assessed, as the tax rules for the year of the valuation date are not on record.', reason: 'The tax rules for the tax year of the valuation date are not on record: no tax of the plan is worked out' },
+    rules: { line: 'Tax on the sales: not assessed, as the tax rules for the year of the valuation date are not confirmed yet.', reason: 'The tax rules for the tax year of the valuation date are not confirmed yet: no tax of the plan is worked out', why: 'the tax rules for the year of the valuation date are not confirmed yet' },
+    rulesMissing: { line: 'Tax on the sales: not assessed, as the tax rules for the year of the valuation date are not on record.', reason: 'The tax rules for the tax year of the valuation date are not on record: no tax of the plan is worked out', why: 'the tax rules for the year of the valuation date are not on record' },
   },
   /** D460: under Portfolio Actions with Cost and Tax Impact left out and no room for the basis of the figure. */
   hidden: 'Tax on the sales: not shown here.',
@@ -73,13 +74,15 @@ export const PLAN_TAX = {
 
 export type PlanTaxVM =
   /** No figure: `actionsNote` is the sentence under Portfolio Actions, `reason` the picker's; `sells`: the plan sells something. */
-  | { kind: 'none'; line: string; reason: string; actionsNote: string; sells: boolean }
+  | { kind: 'none'; line: string; reason: string; why: string; actionsNote: string; sells: boolean }
   | {
     kind: 'tax';
     asOnText: string;
     rows: PlanTaxRow[];
     /** The family's row: the one row of a single investor, else the total. */
     all: PlanTaxRow;
+    /** CR-0066: the investors of the rows, in their order: the row's key, the key the analyst's entries go by, and the name. */
+    investors: PlanTaxInvestorRef[];
     paragraphs: PlanTaxParagraph[];
     /** The footnote's sentences. */
     foot: string[];
@@ -93,14 +96,19 @@ export type PlanTaxVM =
     /** How the sales are worked: on the number of units sold, or on value where no holding sold has units on file. */
     way: string;
     /** For the Review Snapshot (a later piece wires it): the tax with surcharge and cess, in rupees, null when not known, and its words. */
-    headline: { taxTotal: number | null; tax: number | null; text: string; partial: boolean };
+    headline: { taxTotal: number | null; tax: number | null; text: string; partial: boolean;
+      /** CR-0066: the line for the Review Snapshot's next steps, with what the figure leaves out; null where there is no figure to name.
+       * A deck prints it only where it prints the figure with its basis (planTaxNextStep). */
+      nextStep: string | null };
     engine: PlanTax;
   };
+
+export type PlanTaxInvestorRef = { key: string; clientKey: string; clientId: ClientId | null; label: string };
 
 /** A thing the estimate leaves out: `short` is how the sentence under Portfolio Actions names it, `long` the slide's own sentence. */
 export type PlanTaxLeftOut = { id: 'holdings' | 'no-cost' | 'locked' | 'no-term' | 'slab'; short: string; long: string };
 
-const WHY: Readonly<Record<PlanLeftOutKind, string>> = {
+export const PLAN_LEFT_OUT_WHY: Readonly<Record<PlanLeftOutKind, string>> = {
   'not-reconciled': 'the transactions on file do not account for the units held',
   'no-tax-class': 'no tax class could be set',
   'per-security': 'a portfolio service is taxed on each security it sells',
@@ -169,12 +177,35 @@ function surchargeText(t: PlanTax, labelOf: (id: ClientId | null) => string): st
   const scale = bands.length > 0 ? `nil up to ${bandAmount(bands[0]!.above)}, ${bands.map((b) => `${planRate(b.rate)} above ${bandAmount(b.above)}`).join(', ')}` : '';
   const said = (r: number): string => (r === 0 ? 'nil' : planRate(r));
   // each rate once, the highest first, with its investors; the last group of a longer family reads "the others"
-  const rates = [...new Set(steps.map((c) => c.step!.rate))].sort((a, b) => b - a);
-  const here = rates.length === 1 ? `here ${said(rates[0]!)}` : `here ${rates.map((r, i) => {
-    const who = steps.filter((c) => c.step!.rate === r).map((c) => labelOf(c.clientId));
-    return `${said(r)} for ${i === rates.length - 1 && who.length > 2 ? 'the others' : list(who)}`;
-  }).join(', ')}`;
-  return `Surcharge is taken by the size of these gains alone, after losses and before the exemption (${scale ? `${scale}; ` : ''}${here}); other income, not known here, can raise it to the ${planRate(cap)} cap on capital gains. Cess of ${planRate(cessRate)} is added on tax and surcharge. Marginal relief is not applied.`;
+  const here = (own: readonly PlanTaxClient[]): string => {
+    const rates = [...new Set(own.map((c) => c.step!.rate))].sort((a, b) => b - a);
+    return rates.length === 1 ? said(rates[0]!) : rates.map((r, i) => {
+      const who = own.filter((c) => c.step!.rate === r).map((c) => labelOf(c.clientId));
+      return `${said(r)} for ${i === rates.length - 1 && who.length > 2 ? 'the others' : list(who)}`;
+    }).join(', ');
+  };
+  const byGains = (own: readonly PlanTaxClient[]): string => `by the size of these gains alone, after losses and before the exemption (${scale ? `${scale}; ` : ''}here ${here(own)}); other income, not known here, can raise it to the ${planRate(cap)} cap on capital gains.`;
+  const tail = `Cess of ${planRate(cessRate)} is added on tax and surcharge. Marginal relief is not applied.`;
+  // D469: the rate an analyst entered for an investor takes the band's place; the text says which of the two was used, per investor where they differ
+  const typed = steps.filter((c) => c.step!.entered !== null), banded = steps.filter((c) => c.step!.entered === null);
+  if (typed.length === 0) return `Surcharge is taken ${byGains(banded)} ${tail}`;
+  // a rate entered above the cap is held to it, and the rates printed are those applied; a gain the cap does not cover (engine: a rated
+  // pool with no surcharge category) bears the rate as entered, and the text says so where such a gain is taxed
+  const over = typed.filter((c) => (c.step!.entered as number) > cap + 1e-9);
+  const atMost = over.length > 0 ? `, at most the ${planRate(cap)} cap on capital gains` : '';
+  const open = over.some((c) => (c.setOff?.pools ?? []).some((p) => p.rate !== null && p.noSetOff && (p.left ?? 0) > 1e-9)) ? ' A gain the cap does not cover bears the rate as entered.' : '';
+  if (banded.length === 0) return `Surcharge is taken at the rate entered${steps.length > 1 ? ' for each investor' : ''}${atMost}: ${here(typed)}.${open} ${tail}`;
+  return `Surcharge is taken at the rate entered${atMost ? `${atMost},` : ''} for ${list(typed.map((c) => `${labelOf(c.clientId)} (${said(c.step!.rate)})`))}.${open} For ${banded.length > 2 ? 'the others' : list(banded.map((c) => labelOf(c.clientId)))} it is taken ${byGains(banded)} ${tail}`;
+}
+
+/** D469: how the surcharge is taken, in a few words, for the basis under Portfolio Actions. */
+function surchargeBasis(t: PlanTax, labelOf: (id: ClientId | null) => string): string | null {
+  const steps = t.clients.filter((c) => c.step !== null);
+  if (steps.length === 0) return null;
+  const typed = steps.filter((c) => c.step!.entered !== null);
+  if (typed.length === 0) return 'other income taken as nil for the surcharge';
+  if (typed.length === steps.length) return 'surcharge at the rate entered';
+  return `surcharge at the rate entered for ${list(typed.map((c) => labelOf(c.clientId)))}, other income taken as nil for the others`;
 }
 
 /** The gains at the slab rate: what is left of them, outside the tax figure, and the slab rate the order of set-off was worked with. */
@@ -204,7 +235,7 @@ export function planTaxLeftOut(t: PlanTax, labelOf: (id: ClientId | null) => str
     const by = new Map<PlanLeftOutKind, PlanSale[]>();
     for (const s of t.leftOut) by.set(s.leftOut as PlanLeftOutKind, [...(by.get(s.leftOut as PlanLeftOutKind) ?? []), s]);
     const total = t.leftOut.reduce((a, s) => a + s.value, 0);
-    const groups = [...by].map(([kind, xs]) => `${some(xs)}, as ${WHY[kind]}`);
+    const groups = [...by].map(([kind, xs]) => `${some(xs)}, as ${PLAN_LEFT_OUT_WHY[kind]}`);
     parts.push({ id: 'holdings', short: `${plural(t.leftOut.length, 'holding', 'holdings')} not assessed`,
       long: `${plural(t.leftOut.length, 'holding sold', 'holdings sold')}, worth ${planMoney(total)}, ${t.leftOut.length === 1 ? 'is' : 'are'} outside the gains and the tax: ${groups.join('; ')}.` });
   }
@@ -223,8 +254,8 @@ export function planTaxLeftOut(t: PlanTax, labelOf: (id: ClientId | null) => str
 
 /** No figure, and why. */
 export function noPlanTax(why: keyof typeof PLAN_TAX.none): Extract<PlanTaxVM, { kind: 'none' }> {
-  const { line, reason } = PLAN_TAX.none[why];
-  return { kind: 'none', line, reason, actionsNote: why === 'sale' ? line : `${line} ${PLAN_TAX.exitLoad}`, sells: why !== 'sale' };
+  const { line, reason, why: cause } = PLAN_TAX.none[why];
+  return { kind: 'none', line, reason, why: cause, actionsNote: why === 'sale' ? line : `${line} ${PLAN_TAX.exitLoad}`, sells: why !== 'sale' };
 }
 
 /** The view-model from the engine's result. */
@@ -237,6 +268,7 @@ export function planTaxVMOf(t: PlanTax, review: Review, choice: TaxChoice): Plan
   const clients = [...t.clients].sort((a, b) => (order.get(a.clientId) ?? 1e9) - (order.get(b.clientId) ?? 1e9));
   const noRate = (c: PlanTaxClient): boolean => c.setOff !== null && c.setOff.allSlab !== null;
   const rows = clients.map((c, i) => rowOf(`c${i}`, labelOf(c.clientId), false, c, noRate(c)));
+  const investors = clients.map((c, i): PlanTaxInvestorRef => ({ key: `c${i}`, clientKey: clientKeyOf(c.clientId), clientId: c.clientId, label: labelOf(c.clientId) }));
   const all = clients.length === 1 ? rows[0]! : rowOf('total', PLAN_TAX.totalLabel, true, t.family, clients.filter((c) => c.setOff !== null).every(noRate));
   const asOnText = formatDay(t.asOn);
   // lots bought before 1 Feb 2018: the engine keeps their actual cost (lots.ts), so the tax on them may be overstated: said as the tax tab says it
@@ -272,25 +304,26 @@ export function planTaxVMOf(t: PlanTax, review: Review, choice: TaxChoice): Plan
   const tot = all.taxTotal, base = all.tax;
   const amount = (v: number): string => (Math.abs(v) < 0.005 ? 'nil' : planMoney(v));
   const figure = tot !== null ? (Math.abs(tot) < 0.005 ? 'nil' : `${planMoney(tot)} with surcharge and cess`) : base !== null ? `${amount(base)} before surcharge and cess` : null;
+  const excluding = leftOut.length ? `, excluding ${list(leftOut.map((x) => x.short))}` : '';
   const text = figure === null
     ? (all.noRate ? `Tax on the sales: the gains of ${planMoney(t.family.slabGain ?? 0)} are taxed at the investor's slab rate, with no figure here.` : 'Tax on the sales: not assessed.')
-    : `Estimated tax on the sales, ${way}: ${figure}${leftOut.length ? `, excluding ${list(leftOut.map((x) => x.short))}` : ''}.`;
+    : `Estimated tax on the sales, ${way}: ${figure}${excluding}.`;
   // D460: the basis in short, for a deck that prints the figure without the slide
   const x = exemptionState(t, choice);
   const basis = [
-    t.clients.some((c) => c.step !== null) ? 'other income taken as nil for the surcharge' : null,
+    surchargeBasis(t, labelOf),
     x === null ? null : x.limit === null || x.unknown.length > 0 ? 'the yearly exemption not applied where its use is not known' : x.known.every((u) => u.v === 0) ? 'the yearly exemption taken as unused' : 'the yearly exemption less the amount entered as used',
     gf.length > 0 ? 'tax on units bought before 1 Feb 2018 may be overstated' : null,
     'not tax advice',
   ].filter((s): s is string => s !== null);
   return {
-    kind: 'tax', asOnText, rows, all, paragraphs,
+    kind: 'tax', asOnText, rows, all, investors, paragraphs,
     foot: [`Estimates at the values of ${asOnText}, ${way}, on purchase lots rebuilt from the transactions on file.`, PLAN_TAX.advice],
     actionsNote: `${text} ${PLAN_TAX.exitLoad}`,
     actionsAlone: [text, `Basis: ${basis.join('; ')}.`, PLAN_TAX.exitLoad],
     actionsHidden: `${PLAN_TAX.hidden} ${PLAN_TAX.exitLoad}`,
     leftOut, way,
-    headline: { taxTotal: tot, tax: base, text, partial },
+    headline: { taxTotal: tot, tax: base, text, partial, nextStep: figure === null ? null : `Tax on the sales, as estimated: ${figure}${excluding}.` },
     engine: t,
   };
 }
@@ -317,6 +350,10 @@ export function planTaxActionsNote(t: PlanTaxVM | null | undefined, place: PlanT
   return t.kind === 'tax' && place === 'actions' ? t.actionsAlone : t.kind === 'tax' && place === 'hidden' ? t.actionsHidden : t.actionsNote;
 }
 
+/** CR-0066: the Review Snapshot's line of next steps for that place: the figure is named only in a deck that prints it with its basis
+ * (D460: on Cost and Tax Impact, or under Portfolio Actions with the basis in short); else null, and the Snapshot keeps its own words. */
+export const planTaxNextStep = (t: PlanTaxVM | null | undefined, place: PlanTaxPlace): string | null => (t?.kind === 'tax' && (place === 'slide' || place === 'actions') ? t.headline.nextStep : null);
+
 let memo: { key: readonly unknown[]; out: PlanTaxVM } | null = null;
 
 /**
@@ -331,10 +368,14 @@ export function planTaxOfReview(review: Review | null, irr: IrrFileImport | null
   const asOn = taxAsOnOf(review, valuationDay, irr.asOn.kind === 'value' ? irr.asOn.v : null);
   if (!asOn) return noPlanTax('date');
   const tax = taxOfReview(review, irr, asOn.day, choice, text, aifUploaded);
-  const key = [tax, changes, review, JSON.stringify(choice)];
+  // CR-0066: the screen asks at every draw, so the plan is known by what it does, not by the object that holds it: the tax is
+  // worked once for a plan, the entries and the files, and read from here until one of them changes
+  const key = [tax, changes.map((c) => `${c.holdingId}:${c.before}:${c.after}`).join('|'), review, JSON.stringify(choice)];
   if (memo && memo.key.every((k, i) => k === key[i])) return memo.out;
   const inputs = taxInputsOf(choice, review, asOn.day);
-  const t = planTax(tax.holdings.lots, review.holdings, changes, { asOn: asOn.day, inputs: { personYear: inputs.personYear, exemptionUsed: inputs.exemptionUsed }, table: TAX_RULES_V1 });
+  // D469: the surcharge rate entered for an investor goes to the plan's tax alone (section 7's own figures do not read it)
+  const personYear = inputs.personYear.map((p) => ({ ...p, surchargePct: choice.surcharge?.[clientKeyOf(p.clientId)] ?? null }));
+  const t = planTax(tax.holdings.lots, review.holdings, changes, { asOn: asOn.day, inputs: { personYear, exemptionUsed: inputs.exemptionUsed }, table: TAX_RULES_V1 });
   const out = planTaxVMOf(t, review, choice);
   memo = { key, out };
   return out;

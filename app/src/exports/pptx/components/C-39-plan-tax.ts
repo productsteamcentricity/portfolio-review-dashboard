@@ -1,7 +1,7 @@
 // CR-0063 (D457): Cost and Tax Impact (C-39), straight after Portfolio Actions: what the sales of the plan realise and the tax
 // on it, one line an investor and the total, and under it how the estimate is made and what it leaves out. Every amount is the
 // view-model's (views/plan-tax-vm.ts, the engine's figures); this file prints them in ₹ Lakh, the unit named once in the
-// table's heading, and computes none. The rows add up as printed (the rule of CR-0055): see c39Printed.
+// table's heading, and computes none. The rows add up as printed (the rule of CR-0055): see planTaxPrinted (views/plan-tax-detail.ts).
 // One native table and one text box, sized to the page with the deck's own helpers (fit.ts, client-table.ts), as C-55.
 
 import type { PptxPresentation, PptxTableCell } from '../pptxgen-types.ts';
@@ -14,8 +14,8 @@ import { CONTENT_AREA, fitTable } from '../fit.ts';
 import { deckFootnote } from '../deck-notes.ts';
 import { slideProse } from '../prose.ts';
 import type { TableRowKind } from '../table-style.ts';
-import { displayRounded, formatIndian } from '../../../views/format.ts';
-import { PLAN_TAX, type PlanTaxRow, type PlanTaxVM } from '../../../views/plan-tax-vm.ts';
+import { PLAN_TAX, type PlanTaxVM } from '../../../views/plan-tax-vm.ts';
+import { planTaxLines, planTaxPrinted, type PlanTaxPrinted } from '../../../views/plan-tax-detail.ts';
 import { C54_LAYOUT, drawParagraphs, goldHeading, textNeed } from './C-54-weighted-analytics.ts';
 
 export const C39_ID = 'C-39';
@@ -31,50 +31,15 @@ export type C39Line = { key: string; kind: TableRowKind; cells: string[] };
 /** The table's heading, with the one unit of its amounts. */
 export const C39_TABLE_HEAD = `${PLAN_TAX.tableHead} (${deckUnitName('lakh').toUpperCase()})`;
 
-const MONEY = ['redeemed', 'ltGains', 'stGains', 'lossUsed', 'exemptionUsed', 'slabGain', 'tax', 'extra', 'taxTotal'] as const;
-type Money = typeof MONEY[number];
-/** A row's amounts as printed, in hundredths of a ₹ Lakh; null: not known. */
-export type C39Printed = { row: PlanTaxRow; at: Record<Money, number | null> };
-
 /**
- * The amounts as the table prints them: each the view-model's own figure in ₹ Lakh, rounded as the deck rounds. Two things make
- * the table add up as printed (the rule of CR-0055): where the investors' rounded figures miss their total by a hundredth or two,
- * the miss stands on the largest of them, the total keeping its own figure; and "Surcharge and cess" is the printed tax with them
- * less the printed tax before them. A column with a figure not known is left as it is.
+ * The amounts as the table prints them, in hundredths of a ₹ Lakh, and the table's lines: the view-model's own (CR-0066:
+ * views/plan-tax-detail.ts, one function for this slide, the block of section 6 and the workbook's sheet). Here: the deck's
+ * words for an amount not known ("NA"), an amount of nothing ("-") and a tax of nothing ("Nil"), and the slide's prose.
  */
-export function c39Printed(vm: TaxOn): C39Printed[] {
-  const cents = (v: number | null): number | null => (v === null ? null : Math.round(displayRounded(v / 1e5) * 100));
-  const of = (row: PlanTaxRow): C39Printed => ({ row, at: Object.fromEntries(MONEY.map((k) => [k, cents(row[k])])) as Record<Money, number | null> });
-  const rows = vm.rows.map(of), total = vm.all.total ? of(vm.all) : null;
-  if (total) for (const k of MONEY) {
-    if (k === 'extra') continue;
-    // an investor whose every gain is at the slab rate has no tax figure and adds none to the total
-    const own = rows.filter((r) => !(r.row.noRate && (k === 'tax' || k === 'taxTotal')));
-    const sum = total.at[k];
-    if (sum === null || own.length === 0 || own.some((r) => r.at[k] === null)) continue;
-    const miss = sum - own.reduce((a, r) => a + (r.at[k] as number), 0);
-    if (miss === 0 || Math.abs(miss) > Math.ceil(own.length / 2)) continue; // more than rounding explains (half a hundredth a row): nothing is moved
-    const largest = own.reduce((a, r) => (Math.abs(r.at[k] as number) > Math.abs(a.at[k] as number) ? r : a));
-    largest.at[k] = (largest.at[k] as number) + miss;
-  }
-  const all = total ? [...rows, total] : rows;
-  for (const r of all) if (r.at.tax !== null && r.at.taxTotal !== null) r.at.extra = r.at.taxTotal - r.at.tax;
-  return all;
-}
-
-/** The table's lines, in ₹ Lakh: an amount not known is "NA", an amount of nothing "-", a tax of nothing "Nil". */
+export type C39Printed = PlanTaxPrinted;
+export const c39Printed = planTaxPrinted;
 export function c39Lines(vm: TaxOn): C39Line[] {
-  const said = (c: number): string => formatIndian(c / 100);
-  // an amount of exactly nothing has its word; one that only rounds to nothing prints as 0.00
-  const nothing = (v: number | null): boolean => v !== null && Math.abs(v) < 0.005;
-  const amount = (c: number | null, v: number | null): string => (c === null ? DECK_EMPTY.unknown : c === 0 && nothing(v) ? DECK_EMPTY.none : said(c));
-  // every gain at the slab rate: the tax is not known here (its own column and the text say why), never the mark of nothing
-  const tax = (c: number | null, v: number | null, r: PlanTaxRow): string => (r.noRate ? DECK_EMPTY.unknown : c === null ? DECK_EMPTY.unknown : c === 0 && nothing(v) ? C39_NIL : said(c));
-  return c39Printed(vm).map(({ row: r, at }): C39Line => ({
-    key: r.key, kind: r.total ? 'grandTotal' : 'body',
-    cells: [r.label, amount(at.redeemed, r.redeemed), amount(at.ltGains, r.ltGains), amount(at.stGains, r.stGains), amount(at.lossUsed, r.lossUsed), amount(at.exemptionUsed, r.exemptionUsed), amount(at.slabGain, r.slabGain),
-      tax(at.tax, r.tax, r), tax(at.extra, r.extra, r), tax(at.taxTotal, r.taxTotal, r)].map(slideProse),
-  }));
+  return planTaxLines(vm, { unknown: DECK_EMPTY.unknown, none: DECK_EMPTY.none, nil: C39_NIL }).map((l): C39Line => ({ key: l.key, kind: l.total ? 'grandTotal' : 'body', cells: l.cells.map(slideProse) }));
 }
 
 export type C39Result = { pages: number; footnote: string; size: number; textSize: number; lines: C39Line[]; charts: [] };

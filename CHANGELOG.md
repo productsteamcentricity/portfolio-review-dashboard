@@ -4,6 +4,23 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Added (W-293, CR-0066, new dashboard's Rebalancing screen, workbook and Taxation tab; in review: a calculation on the screen and in a file, merged only with the financial review's GO and the owner's yes)
+- **"Tax of this plan", a block under the plan's table of section 6:** what the slide Cost and Tax Impact shows, for each investor and
+  the family (the same table, cell for cell, and the same sentences on how the estimate is made and what it leaves out), and one click
+  away the back calculation in units: every sale with the units sold and the value of a unit, and under it every purchase the units
+  are taken from, oldest first (bought on, units, cost and value of a unit, cost, value, gain, term, tax class). Where there is no
+  figure, one line says what to load. The tax is worked once for a plan and an entry, not at each draw of the screen.
+- **A sheet "Tax of the plan" in the With Rebalancing workbook** whose plan sells something: each investor's figures in rupees with
+  the slide's own figure beside each, the gains by tax class before and after the set-off, every sale with its parts by term and its
+  purchase lots, what is not included with the reason, and how the estimate is made. The rows add up to the slide's figures. With no
+  figure the workbook has no such sheet and Read Me and Controls says why.
+- **The surcharge rate of an investor can be entered** (in the block, and beside the slab rate in section 7; empty by default): the
+  plan's tax then takes that rate in place of the band its own gains reach, never above the cap on capital gains, and the slide, the
+  block and the sheet say which was used. Nothing entered: every figure is as before.
+- The slide, the sheet and the block read one view-model; a test builds one plan and compares the three. The line the Review Snapshot
+  can print of the figure is prepared and not drawn yet. The current dashboard and its bundle are unchanged. Record:
+  [CR-0066](docs/change-requests/CR-0066-plan-tax-screen-workbook.md).
+
 ### Added (W-289, CR-0063, new dashboard's deck; in review: a calculation on the deck, merged only with the financial review's GO and the owner's yes)
 - **Cost and Tax Impact, one slide straight after Portfolio Actions,** in a With Rebalancing deck whose plan sells a holding with purchase lots on
   file: for each investor and the family, in ₹ Lakh, the value redeemed, the long- and short-term gains, the losses set off, the exemption

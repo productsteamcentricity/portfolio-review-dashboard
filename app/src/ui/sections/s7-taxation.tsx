@@ -10,6 +10,8 @@ import type { Figure } from '../../views/overview-vm.ts';
 import { Group } from '../components/group.tsx';
 import { FigureCell, FigureText } from '../components/figure-text.tsx';
 import { NotesFold } from '../components/notes-fold.tsx';
+import { SurchargeField } from '../components/plan-tax-block.tsx'; // D469 (CR-0066)
+import { PLAN_TAX_DETAIL } from '../../views/plan-tax-detail.ts';
 
 /** The live input rule (T5): commas and spaces dropped, a rupee sign, Rs or INR before and "/-", INR or Rs after dropped, a
  * trailing % in the slab field; a blank or non-numeric entry clears the entry (null). */
@@ -199,12 +201,13 @@ function Harvest({ H, choice, onChoice, u }: { H: TaxHarvestVM; choice: TaxChoic
       <p class="muted">{H.assumptionNote}</p>
       <div class="table-scroll" tabIndex={0} role="region" aria-label="Assumptions for this harvest">
         <table class="data tax-assume">
-          <thead><tr><th scope="col">Client</th><th scope="col" class="num">Slab rate for the set-off order</th><th scope="col" class="num">Sec 198 exemption already used this tax year</th><th scope="col" class="num">Exemption left</th></tr></thead>
+          <thead><tr><th scope="col">Client</th><th scope="col" class="num">Slab rate for the set-off order</th><th scope="col" class="num">Sec 198 exemption already used this tax year</th><th scope="col" class="num">Exemption left</th><th scope="col" class="num" title={PLAN_TAX_DETAIL.surchargeHelp}>{PLAN_TAX_DETAIL.surchargeHead7}</th></tr></thead>
           <tbody>{H.assumptions.map((a) => (
             <tr key={a.key}><th scope="row">{a.client}</th>
               <td class="num"><input type="text" inputMode="decimal" autocomplete="off" size={5} aria-label={`Slab rate of ${a.client}`} value={a.slab === null ? '' : String(a.slab)} onChange={set('slab', a.key)} /> %{a.slabDefault ? <span class="muted"> (default)</span> : null}{a.slabNote ? <span class="muted"> ({a.slabNote})</span> : null}</td>
               <td class="num">&#8377; <input type="text" inputMode="decimal" autocomplete="off" size={10} aria-label={`Exemption already used by ${a.client}`} value={a.used === null ? '' : String(a.used)} onChange={set('used', a.key)} />{a.usedDefault ? <span class="muted"> (default)</span> : null}{a.used === null ? <span class="muted"> ({a.usedNote || 'not known'})</span> : null}</td>
-              <FigureCell figure={a.left} /></tr>
+              <FigureCell figure={a.left} />
+              <td class="num"><SurchargeField id={`tax-surcharge-${a.key}`} client={a.client} clientKey={a.key} choice={choice} onChoice={onChoice} /> %</td></tr>
           ))}</tbody>
         </table>
       </div>

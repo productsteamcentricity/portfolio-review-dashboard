@@ -8,8 +8,9 @@
 //      base file's invested value). A holding whose lots are kept in rupees (no units on file, or a purchase without a
 //      price) is worked on value as before: the amount taken from its lots oldest first, said by the readers;
 //   2. surcharge and cess on the tax (the cess, the cap and the bands of rules.ts): the surcharge of the band the client's gains of
-//      the plan reach on their own, other income taken as nil, never above the cap that holds for capital gains; then
-//      cess on tax and surcharge. Marginal relief is not applied (design section 10.7).
+//      the plan reach on their own, other income taken as nil, or (D469, CR-0066) the rate the analyst entered for the person
+//      and the tax year; either way never above the cap that holds for capital gains; then cess on tax and surcharge.
+//      Marginal relief is not applied (design section 10.7).
 // Everything between the two is the engine's as it stands: the sold parts are records of the same form as the holdings'
 // (lots.ts TaxPositionRecord), so holdings-rollup.ts pools them per client and class, and harvest.ts sets the plan's own
 // losses off against its gains and applies the Sec 198 exemption, per client, never pooled across a family. The tax of
@@ -49,6 +50,10 @@ export type PlanSoldLot = {
   day: DayNumber;
   /** Units taken (rupees of cost on the rupee ledger). */
   units: number;
+  /** The lot's own value and cost of one unit, rupees, for a sale worked on units (CR-0066: the back calculation shows them); null for
+   * a sale worked on value, and the cost where it is not on file. */
+  unitValue: number | null;
+  unitCost: number | null;
   /** The share of the open lot taken, above 0 and at most 1. */
   share: number;
   term: LotBucket;
@@ -95,10 +100,12 @@ export type PlanSurcharge = {
   income: number;
   /** The rate of the band that income reaches (0 below the first band). */
   bandRate: number;
-  /** The rate applied: the band's, at most the cap on capital gains. */
+  /** The rate applied to the gains the cap covers: the rate entered, else the band's, at most the cap on capital gains. */
   rate: number;
   cap: number;
   cessRate: number;
+  /** D469: the surcharge rate the analyst entered for the person and the tax year (a fraction), which takes the band's place; null: none entered. */
+  entered: number | null;
 };
 
 export type PlanTaxClient = {
@@ -186,7 +193,7 @@ export function takeOldestFirst(lots: readonly OpenLot[], units: number, whole: 
     const all = taken === l.units;
     const value = all ? l.value : taken * (l.value / l.units);
     const cost = l.cost === null ? null : all ? l.cost : taken * (l.cost / l.units);
-    out.push({ day: l.day, units: taken, share: all ? 1 : taken / l.units, term: l.bucket, cls: l.cls, record: l.record ?? 0, grandfathered: l.grandfathered, value, cost, gain: cost === null ? null : value - cost });
+    out.push({ day: l.day, units: taken, unitValue: l.value / l.units, unitCost: l.cost === null ? null : l.cost / l.units, share: all ? 1 : taken / l.units, term: l.bucket, cls: l.cls, record: l.record ?? 0, grandfathered: l.grandfathered, value, cost, gain: cost === null ? null : value - cost });
     rest -= taken;
   }
   return out;
@@ -205,7 +212,7 @@ export function takeOldestFirstByValue(lots: readonly OpenLot[], value: number, 
     if (!whole && rest <= EPS) break;
     const share = whole ? 1 : Math.min(1, rest / l.value);
     const cost = l.cost === null ? null : l.cost * share;
-    out.push({ day: l.day, units: l.units * share, share, term: l.bucket, cls: l.cls, record: l.record ?? 0, grandfathered: l.grandfathered, value: l.value * share, cost, gain: cost === null ? null : l.value * share - cost });
+    out.push({ day: l.day, units: l.units * share, unitValue: null, unitCost: null, share, term: l.bucket, cls: l.cls, record: l.record ?? 0, grandfathered: l.grandfathered, value: l.value * share, cost, gain: cost === null ? null : l.value * share - cost });
     rest -= l.value * share;
   }
   return out;
@@ -248,8 +255,8 @@ export function poolCategory(p: Pick<HarvestPool, 'term' | 's198' | 'noSetOff' |
 
 const PROV: Provenance = { sources: [], method: 'the tax of a plan: its sales oldest lot first, then the set-off per client (engine/tax/plan-tax.ts)' };
 
-/** Surcharge and cess on a client's tax of the plan (D457 point 2). */
-function surchargeOf(h: HarvestLocal, fy: number, table: TaxRuleTable): Pick<PlanTaxClient, 'surcharge' | 'cess' | 'total' | 'step'> {
+/** Surcharge and cess on a client's tax of the plan (D457 point 2). `enteredPct` (D469): the surcharge rate entered for the person and the year, in percent. */
+function surchargeOf(h: HarvestLocal, fy: number, table: TaxRuleTable, enteredPct: number | null): Pick<PlanTaxClient, 'surcharge' | 'cess' | 'total' | 'step'> {
   const tax = h.taxAfter;
   const na = (why: string): Pick<PlanTaxClient, 'surcharge' | 'cess' | 'total' | 'step'> => {
     const m = missing(STATUS.NOT_AVAILABLE, why, PROV);
@@ -269,14 +276,19 @@ function surchargeOf(h: HarvestLocal, fy: number, table: TaxRuleTable): Pick<Pla
   if (kinds.some((k) => k !== null && surchargeCapFor(table, fy, k).status !== 'capped')) return na('the cap on the surcharge of a gain of this tax year is not in the rule table');
   const cap = table.surcharge.capRate;
   const openTax = sumOf(rated.filter((_p, i) => kinds[i] === null).map((p) => (p.left as number) * (p.rate as number)));
-  if (band.rate > cap + EPS && openTax > EPS) return na('a gain outside the capped surcharge is above the band where the tax regime decides its surcharge');
-  const rate = Math.min(band.rate, cap);
-  const s = tax.v * rate;
+  // D469: a rate entered for the person and the year takes the band's place (the analyst knows the other income). The cap still holds
+  // for the gains it covers; a gain outside them bears the entered rate itself. An entry outside 0 to 100 is no entry.
+  const entered = enteredPct !== null && Number.isFinite(enteredPct) && enteredPct >= 0 && enteredPct <= 100 ? enteredPct / 100 : null;
+  if (entered === null && band.rate > cap + EPS && openTax > EPS) return na('a gain outside the capped surcharge is above the band where the tax regime decides its surcharge');
+  const base = entered ?? band.rate;
+  const rate = Math.min(base, cap);
+  const s = entered === null ? tax.v * rate : (tax.v - openTax) * rate + openTax * base;
   const c = (tax.v + s) * cess.rate;
   const of = (v: number, what: string): Value<number> => present(v, 'inr', { ...PROV, method: `${PROV.method}; ${what}` }, tax.coverage === undefined ? undefined : { coverage: tax.coverage });
   return {
-    surcharge: of(s, 'surcharge at the band the gains alone reach, at most the cap'), cess: of(c, 'cess on tax and surcharge'), total: of(tax.v + s + c, 'tax, surcharge and cess'),
-    step: { income, bandRate: band.rate, rate, cap, cessRate: cess.rate },
+    surcharge: of(s, entered === null ? 'surcharge at the band the gains alone reach, at most the cap' : 'surcharge at the rate entered for the person and the tax year, at most the cap on the gains it covers'),
+    cess: of(c, 'cess on tax and surcharge'), total: of(tax.v + s + c, 'tax, surcharge and cess'),
+    step: { income, bandRate: band.rate, rate, cap, cessRate: cess.rate, entered },
   };
 }
 
@@ -350,7 +362,9 @@ export function planTax(lots: Pick<TaxLotsResult, 'positions' | 'unreconciled' |
     const h = harvest.clients.find((x) => x.clientId === id && own.some((s) => s.leftOut === null)) ?? null;
     const F = h?.figures ?? null;
     const not = missing(STATUS.NOT_AVAILABLE, 'no sale of this client is worked from purchase lots', PROV);
-    const extra = h ? surchargeOf(h, fy, table) : { surcharge: not, cess: not, total: not, step: null };
+    // D469: the surcharge rate entered for this person and tax year, if any (the analyst's entries, model/tax.ts personYear)
+    const typed = (ctx.inputs?.personYear ?? []).find((p) => p.clientId === id && p.fy === fy)?.surchargePct ?? null;
+    const extra = h ? surchargeOf(h, fy, table, typed) : { surcharge: not, cess: not, total: not, step: null };
     // What is left, after set-off, of the gains at the slab rate (no tax figure): null where the set-off is not known.
     const atSlab = h ? h.pools.filter((p) => p.rate === null && p.rateMissing === null) : [];
     const slab = !h || atSlab.some((p) => p.left === null) ? null : sumOf(atSlab.map((p) => p.left as number));
