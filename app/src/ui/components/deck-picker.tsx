@@ -8,7 +8,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { deckInputsOf, exportGateOf, type AppState, type DeckDownload, type Store } from '../store.ts';
 import { REASON_NOT_BUILT } from '../../exports/pptx/deck-picker.ts';
-import { deckPickerScreen, deckPlanOf, type DeckDownloadVM, type PickerSectionVM } from '../../views/deck-picker-vm.ts';
+import { deckPickerScreen, deckPlanOf, NO_TRANSACTIONS_NOTE, type DeckDownloadVM, type PickerSectionVM } from '../../views/deck-picker-vm.ts';
 
 function downloadOf(d: DeckDownloadVM): DeckDownload {
   return d.id === 'full' ? { kind: 'full' } : d.id === 'picked' ? { kind: 'picked' } : { kind: 'section', sectionId: d.id.slice('section:'.length) };
@@ -99,6 +99,7 @@ export function DeckPicker({ store, state, open = true }: { store: Store; state:
     <div class="deck-picker" id="deck-picker">
       <p id="deck-scope">{vm.scopeText}</p>
       {vm.markerText ? <p class="muted" id="deck-marker">{vm.markerText}</p> : null}
+      {state.irr.returns ? null : <p class="muted" id="deck-no-transactions">{NO_TRANSACTIONS_NOTE}</p>}
       <div class="actions">{main.map(button)}</div>
       <div id="deck-gate">
         {vm.blocked !== null ? <p class="gate-reason">{vm.blocked}.</p> : null}
