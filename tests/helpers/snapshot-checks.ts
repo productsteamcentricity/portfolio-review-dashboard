@@ -10,7 +10,7 @@
 import type { BookDeck } from './deck-books-run.ts';
 import { ctxOf, figuresIn, shapeText, slidesOf, type Ctx, type Row } from './commentary-checks.ts';
 import { shapeNamed } from './slide-inventory.ts';
-import { deckInputsOf } from '../../app/src/ui/store.ts';
+import { cioWordedRunOfState, deckInputsOf } from '../../app/src/ui/store.ts';
 import { snapshotOf } from '../../app/src/exports/pptx/screen-deck.ts';
 import type { SnapshotDesign } from '../../app/src/commentary/snapshot-design.ts';
 import type { InsightFinding } from '../../app/src/insights/finding.ts';
@@ -382,6 +382,18 @@ export function countFaults(p: Printed, g: SnapshotDesign, c: Ctx): string[] {
   };
   p.cards.forEach((x, i) => { const y = g.cards[i]; if (y) look(`card ${i + 1}`, y.id, `${x.figure}. ${x.text}`, y.facts); });
   p.rows.forEach((x, i) => { const r = g.rows[i]; if (r) look(`row ${i + 1} (${r.kind})`, r.kind, `${x.figure}. ${x.text}`, r.facts, findingOf(c, r.kind, x.figure, x.caption)); });
+  // CR-0061: "k of n" as the figure of a row of the slide's own rules: each number in its place, the funds behind of the funds counted.
+  // (The check above holds the first number to any count the row may print, so "2 of 2" for one of two behind was not found.)
+  p.rows.forEach((x, i) => {
+    const kind = g.rows[i]?.kind, m = /^(\d+) of (\d+)$/.exec(x.figure);
+    if (!m || (kind !== 'SNAP-LARGE' && kind !== 'SNAP-FEES')) return;
+    const [k, n] = kind === 'SNAP-LARGE' ? [largeCaps(c).behind.length, largeCaps(c).keys.length] : [byFunds(c).behind.length, byFunds(c).own.length];
+    if (Number(m[1]) !== k || Number(m[2]) !== n) bad.push(`row ${i + 1} (${kind}): ${x.figure}, and ${k} of ${n} are behind`);
+    // and the words of the large-cap row say the same two counts: "Both", "All three", "One of the two", "The two together hold"
+    if (kind !== 'SNAP-LARGE' || n < 2) return;
+    const w = (q: number): string => `(?:${WORDS[q] ?? q}|${q})`, who = k === n ? (n === 2 ? 'Both' : `All ${w(n)}`) : `${w(k)} of the ${w(n)}`;
+    if (!new RegExp(`^${who} active Large Cap funds ${k === 1 ? 'is behind its benchmark' : 'trail their benchmarks'} on the client's own cash flows \\(XIRR\\)\\. The ${w(n)} together hold `, 'i').test(x.text)) bad.push(`row ${i + 1} (SNAP-LARGE): "${x.text}", and ${k} of ${n} are behind`);
+  });
   // CR-0061 (D452): the row on the funds of one category counts the funds of the category it names, and that category holds the most money
   p.rows.forEach((x, i) => {
     if (g.rows[i]?.kind !== 'CIO-A3') return;
@@ -415,8 +427,11 @@ export function tagFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[] 
   const g = designOf(d), a = adviserAfter(d), bad: string[] = [];
   const moves = new Map((a?.outcome.changes ?? []).map((x) => [x.holdingId as string, x] as const)), held = d.store.get().review!.holdings;
   const base = a && takenOut(held, a.outcome.after) ? 'what stays invested' : 'the portfolio';
+  // CR-0064 (D475): the plan leaves nothing invested: every row says so in its tag and no step is advised; and only then
+  const nothing = !!a && [...moves.values()].some((x) => x.before !== x.after) && a.outcome.after.every((h) => !(h.inclusion.status === 'included' && h.cmv.kind === 'value' && h.cmv.v > 0));
   p.rows.forEach((r, i) => {
     const at = `row ${i + 1} (${g.rows[i]?.kind})`;
+    if (nothing || r.tag === 'Exits every holding') { if (!(nothing && r.head === 'IN THE PLAN' && r.tag === 'Exits every holding')) bad.push(`${at}: "${r.head}: ${r.tag}", and ${nothing ? 'nothing stays invested' : 'holdings stay invested'}`); return; }
     if (r.head !== 'IN THE PLAN') return;
     if (!a || ![...moves.values()].some((x) => x.before !== x.after)) { bad.push(`${at}: "IN THE PLAN" in a deck whose plan moves nothing`); return; }
     const kind = g.rows[i]!.kind, f = findingOf(c, kind, r.figure, r.caption);
@@ -550,7 +565,7 @@ function weighted(d: BookDeck, holdings: readonly Holding[], k: 'r3y' | 'sharpe'
  *     four or more equity funds of which three quarters are active and hold a fifth of the portfolio: then no second row on the return;
  *   - D468: no return of the whole portfolio in the review, the same share of active funds, and the active funds behind their benchmark
  *     on the client's own cash flows at least half of the active funds that can be compared, by number or by value, the funds that can
- *     be compared holding 90% of the equity fund money or more: the row "Active funds behind their benchmark", unless the row on a
+ *     be compared holding 90% of the equity fund money or more: the row "Active funds behind their benchmark since purchase", unless the row on a
  *     large holding that trails speaks of every fund it would count. The row on the large caps then rests on their alpha alone, and
  *     the large caps behind are named in this row's second sentence, unless the row on a large holding says it of each of them.
  * Six rows fit, and the findings the engine ranks before a row of the first two kinds may fill them: only then may it be missing. */
@@ -574,11 +589,15 @@ export function ownRowFaults(d: BookDeck, c: Ctx = ctxOf(d)): string[] {
   // six rows fit: a row of the slide's own may be left out of a full slide, and is never printed without its rule
   // and the row on a large holding that trails says it of the same fund
   const full = g.rows.length >= 6, held = c.facts.holdings.filter((h) => lc.keys.includes(h.fundKey ?? '')).map((h) => h.id), told = finding(c, 'CIO-C3').some((f) => has('CIO-C3') && held.every((id) => f.subjects.some((k) => k === id || k === `holding:${id}` || c.facts.funds.find((q) => q.key === k)?.holdingIds.includes(id))));
-  if (large !== has('SNAP-LARGE') && !(large && (full || told))) bad.push(`the row on the active large caps is ${has('SNAP-LARGE') ? 'printed' : 'missing'}: alpha ${alpha}, ${lc.behind.length} of ${lc.keys.length} behind on the cash flows`);
+  const largeFault = (): number => bad.push(`the row on the active large caps is ${has('SNAP-LARGE') ? 'printed' : 'missing'}: alpha ${alpha}, ${lc.behind.length} of ${lc.keys.length} behind on the cash flows`);
   // D484, the seats: a row whose finding breaches a stated limit (the engine's own test) is never missing while a softer row stands. The
   // loss and the row that opens the slide are no softer rows: the lead of the Observations opens it
   const kindOf = (k: string): string => (k === 'CIO-C2' ? 'CIO-B1' : k), every = [...c.findings, ...c.findings.flatMap((f) => f.children ?? [])];
-  const breached = new Set(every.filter((f) => breachesLimit(f)).map((f) => kindOf(f.testId)));
+  // a line of cash is no sector (snapshot-rows.ts CIO-B3): it has no row, and none is asked for. Nor for a finding below the engine's
+  // rupee and share floors: it is supporting information (insights/select.ts), no item of the Observations and no row of this slide,
+  // though it may stand a little outside a limit. One merged into a finding the engine ranks is read with that finding, and is asked for
+  const run = cioWordedRunOfState(d.store.get()), aside = new Set((run && !('why' in run) ? run.run.selection.supporting : []).flatMap((f) => [f, ...(f.children ?? [])]).map((f) => f.id));
+  const breached = new Set(every.filter((f) => breachesLimit(f) && !aside.has(f.id) && !(f.testId === 'CIO-B3' && /\bcash\b/i.test(String((f.figures as { sector?: unknown }).sector ?? '')))).map((f) => kindOf(f.testId)));
   const opening = g.rows.find((x) => x.kind !== 'overall'), soft = g.rows.filter((x) => x.kind !== 'overall' && x !== opening && !breached.has(kindOf(x.kind)));
   const lost = [...breached].filter((k) => !g.rows.some((x) => kindOf(x.kind) === k));
   if (lost.length > 0 && soft.length > 0) bad.push(`a breach of a limit has no row (${lost.join(', ')}), and ${soft.map((x) => `"${x.headline}"`).join(', ')} ${soft.length === 1 ? 'is' : 'are'} printed`);
@@ -628,7 +647,7 @@ export function ownRowFaults(d: BookDeck, c: Ctx = ctxOf(d)): string[] {
   }
   if (mine) {
     const t0 = mine.sentences[0]!, t1 = mine.sentences[1] ?? '', n = own2.behind.length, m = own2.own.length;
-    if (mine.figure !== `${n} of ${m}` || mine.caption !== (m === 1 ? 'active fund behind' : 'active funds behind') || mine.headline !== (n === 1 ? 'An active fund behind its benchmark' : 'Active funds behind their benchmark')) bad.push(`the row on the active funds behind: "${mine.figure} ${mine.caption}", and ${n} of ${m} are behind`);
+    if (mine.figure !== `${n} of ${m}` || mine.caption !== (m === 1 ? 'active fund behind' : 'active funds behind') || mine.headline !== (n === 1 ? 'An active fund behind its benchmark since purchase' : 'Active funds behind their benchmark since purchase')) bad.push(`the row on the active funds behind: "${mine.figure} ${mine.caption}", and ${n} of ${m} are behind`);
     if ((m === act.length) === /that can be compared/.test(t0)) bad.push(`the row on the active funds behind: ${m} of the ${act.length} active funds can be compared: "${t0}"`);
     // "all", "both", "the one" and each count are the funds behind of those that can be compared; one fund "is behind", more "trail"
     const q = /, yet (all of them|all (\w+) that can be compared|both that can be compared|the one that can be compared|(\w+) of (?:them|the (\w+) that can be compared)), /.exec(t0);
@@ -637,6 +656,8 @@ export function ownRowFaults(d: BookDeck, c: Ctx = ctxOf(d)): string[] {
     // our view, where it speaks of this row, says the half the rule found
     const view = g.view.verdict, byValue = /half or more of the money in its active funds/.test(view), byNumber = !byValue && /half or more of its active funds/.test(view);
     if ((byNumber && n * 2 < m) || (byValue && cr(own2.behind) * 2 < cr(own2.own)) || /\bmany of its active funds\b/.test(view)) bad.push(`our view: "${view}", and ${n} of the ${m} active funds that can be compared are behind, with ${own2.share.toFixed(2)}% of the equity fund money`);
+    // D358, D505: where our view says that active funds are behind, it says on what, as the headline of the row does
+    if (/\bactive funds?\b/.test(view) && /\b(?:behind|trails?)\b/.test(view) && !/since purchase/.test(view)) bad.push(`our view names no basis: "${view}"`);
     if (big && /cash flows/.test(big.sentences.join(' '))) bad.push('two rows say who trails on the cash flows');
     // the large caps behind: named here where no row of their own and no row on a large holding says it
     const byOther = toldBy(lc.behind);
@@ -654,6 +675,10 @@ export function ownRowFaults(d: BookDeck, c: Ctx = ctxOf(d)): string[] {
   const most = Math.max(0, ...[...cats.values()].filter((ks) => ks.length > 1).map((ks) => cr(ks))), ofEquity = cr(eq.map((f) => f.key));
   const softer = soft.filter((x) => !['OBS-FEES', 'OBS-RETURN', 'SNAP-FEES', 'CIO-A3'].includes(x.kind)).map((x) => x.headline);
   if (ofEquity > 0 && two((most / ofEquity) * 100) >= 20 && !has('CIO-A3') && every.some((f) => f.testId === 'CIO-A3' && f.severity !== 'positive') && softer.length > 0) bad.push(`"${softer.join('", "')}" printed, and the row on the funds of one category (${two((most / ofEquity) * 100)}% of the equity fund money) is not`);
+  // D489: the active large caps have their seat after the category and before every other finding that breaches no limit: their row may be
+  // missing from a full slide only where no softer row is printed, or where the row on a large holding that trails says it of each fund
+  const below = soft.filter((x) => !['OBS-FEES', 'OBS-RETURN', 'SNAP-FEES', 'SNAP-LARGE'].includes(x.kind) && !(x.kind === 'CIO-A3' && ofEquity > 0 && two((most / ofEquity) * 100) >= 20));
+  if (large !== has('SNAP-LARGE') && !(large && (told || (full && below.length === 0)))) largeFault();
   return bad;
 }
 

@@ -43,7 +43,7 @@ import { readingOf } from '../insights/readings.ts';
 import { PERF_06_LAG_HUNDREDTHS } from '../observations/rules/perf-06.ts';
 import { beforeHedges, hedges, splitHybrids, type Hedge } from './net-equity.ts';
 import { companyName, joinList, type Said } from './say.ts';
-import { advise, classGrows, classIsCut, closingAt, companyTarget, FEW_STAY, houseTarget, KEPT, LEFT_ALONE, lineTarget, LOWERED, mixMoves, NOT_ADDED_TO, oneOfEach, partOf, shareFalls, shareGrows, shareTargets, SOME_LEAVE, type Agrees, type Naming, type PlanOnDeck, type Target } from './plan.ts';
+import { advise, classGrows, classIsCut, closingAt, companyTarget, FEW_STAY, houseTarget, KEPT, LEFT_ALONE, lineTarget, LOWERED, mixMoves, NOT_ADDED_TO, oneOfEach, partOf, shareFalls, shareGrows, shareTargets, SOME_LEAVE, type Agrees, type Naming, type PlanOnDeck, type Shift, type Target } from './plan.ts';
 
 export type Tenor = '1Y' | '3Y' | '5Y';
 const TENOR_WORD: Readonly<Record<Tenor, string>> = { '1Y': 'one', '3Y': 'three', '5Y': 'five' };
@@ -156,6 +156,15 @@ const FALL = 10;
 const EQUITY_LED = 60, EQUITY_LIGHT = 30;
 /** Equity's fall of the illustration would take more than the debt held. */
 export const noCushion = (s: Pick<Scene, 'facts' | 'onPage'>): boolean => thinCushion(s.facts, s.onPage.has('CIO-E2'));
+/** CR-0064 (D475), as the sentences of the Snapshot and of the Observations read it: nothing stays invested after the plan. Money is taken
+ * out, and no asset class holds a share of what stays (plan.ts shiftOf: every share after the plan is zero). No finding is then said to be
+ * open, and no step is advised on money that does not stay invested. CR-0064 marks such a shift itself (`none`, set in shiftOf where less
+ * than a rupee stays); the mark is read where a shift has it. */
+export const nothingStays = (s: Shift | undefined): boolean => s !== undefined && ((s as { none?: boolean }).none === true || (s.takenOut === true && s.classes.size > 0 && [...s.classes.values()].every((c) => !(c.to > 0))));
+export const NOTHING_STAYS = 'Nothing stays invested; the money is held as cash.';
+/** A line of cash in a table of sectors or of market caps (an arbitrage fund's shares and cash count as cash in the equity analytics): no
+ * sentence of the Snapshot or of the Observations calls it a sector or a cap. */
+export const CASH_LINE = /\bcash\b/i;
 /** Debt that covers less than this many of the illustrated falls is a thin cushion. */
 const THIN = 1;
 
@@ -508,7 +517,9 @@ const RULES: Readonly<Record<string, Rule>> = {
   'CIO-B3': (f, _all, s) => {
     const { said, deck } = s;
     const x = figures<B3Figures>(f);
-    const next = x.next[0];
+    // a line of cash is no sector: nothing is said of it, and the next largest is the next line that is a sector
+    if (CASH_LINE.test(x.sector)) return LEFT_OFF;
+    const next = x.next.find((n) => !CASH_LINE.test(n.sector));
     const lent = x.debtCr > 0.005 ? said.money(x.debtCr, 'sector debt') : null;
     const limit = said.limit(x.limitPct, 'limit');
     said.rests('sector');

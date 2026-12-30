@@ -8,11 +8,15 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { consolidate, deckOfBook, type BookDeck } from '../helpers/deck-books-run.ts';
+import { familyBook } from '../fixtures/deck-books.ts';
 import { crowdedBook, withTransactions } from '../helpers/argument-books.ts';
 import { designOf, figureFaultsOf, ownRowFaults, readSnapshot, snapshotSlideFaults, stanceFaults, type Printed } from '../helpers/snapshot-checks.ts';
 import { argumentOf, truthFaults } from '../helpers/argument-checks.ts';
 import { ctxOf, deckFigureFaults, shapeText, slidesOf } from '../helpers/commentary-checks.ts';
 import { leadFaults } from '../helpers/join-checks.ts';
+import { breachesLimit } from '../../app/src/insights/select.ts';
+import type { InsightFinding } from '../../app/src/insights/finding.ts';
+import { cioWordedRunOfState } from '../../app/src/ui/store.ts';
 
 const R = { channel: 'release' as const, profile: 1 };
 const make = {
@@ -31,7 +35,7 @@ const lines = (d: BookDeck): string[] => slidesOf(d, 'C-44').flatMap((s) => shap
 const row = (p: Printed, h: RegExp): Printed['rows'][number] | undefined => p.rows.find((r) => h.test(r.headline));
 /** The slide with one row changed, for the test of a check. */
 const with1 = (p: Printed, h: RegExp, o: Partial<Printed['rows'][number]>): Printed => ({ ...p, rows: p.rows.map((r) => (h.test(r.headline) ? { ...r, ...o } : r)) });
-const JOB = /funds doing one job/, LARGE = /^Active fees for index-like large caps$/, FEES = /^Active fees, index returns$/, BEHIND = /^Active funds behind their benchmark$/, RANGE = /its range$/;
+const JOB = /funds doing one job/, LARGE = /^Active fees for index-like large caps$/, FEES = /^Active fees, index returns$/, BEHIND = /^Active funds behind their benchmark since purchase$/, RANGE = /its range$/;
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 
 describe('CR-0061: the points of the Review Snapshot and the Observations', () => {
@@ -86,6 +90,21 @@ describe('CR-0061: the points of the Review Snapshot and the Observations', () =
     for (const k of ['level', 'ahead'] as const) assert.deepEqual(ownRowFaults(await deck(k)), [], k);
     // without a transactions file the row on the active funds says who trails on the cash flows, these two among them (D468)
     assert.equal(row(readSnapshot(await deck('plain')), LARGE), undefined);
+  });
+
+  test('D484: a finding outside a limit that the engine holds below its floors has no row, and none is asked for; one that it ranks is asked for', async () => {
+    // the family book under the Growth profile: the cost of running it is a little above the profile's ceiling. The engine holds that
+    // finding below its rupee and share floors: supporting information (insights/select.ts), which it keeps off its first page. The
+    // slide reads the findings the engine ranks, so it has no row on the cost, and softer rows stand
+    const d = await deckOfBook(familyBook(), { channel: 'release', profile: 2 }), c = ctxOf(d);
+    const sel = (cioWordedRunOfState(d.store.get()) as unknown as { run: { selection: { ranked: InsightFinding[]; supporting: InsightFinding[] } } }).run.selection;
+    const cost = sel.supporting.find((f) => f.testId === 'CIO-H2C');
+    assert.ok(cost !== undefined && breachesLimit(cost) && !cost.material && !sel.ranked.some((f) => [f, ...(f.children ?? [])].some((x) => x.testId === 'CIO-H2C')));
+    assert.ok(!designOf(d).rows.some((r) => r.kind === 'CIO-H2C') && designOf(d).rows.length === 6);
+    assert.deepEqual(ownRowFaults(d, c), []);
+    // the same finding taken for one the engine ranks: its row is asked for while softer rows are printed
+    const ranked = { ...c, findings: c.findings.map((f) => (f.testId === 'CIO-H2C' ? { ...f, id: `${f.id}:ranked` } : f)) };
+    assert.ok(ownRowFaults(d, ranked).some((x) => /^a breach of a limit has no row \(CIO-H2C\), and "/.test(x)));
   });
 
   test('D468: without a return of the whole portfolio the row on the active fees rests on the funds\' own cash flows', async () => {

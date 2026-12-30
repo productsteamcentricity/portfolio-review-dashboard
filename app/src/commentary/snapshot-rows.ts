@@ -32,7 +32,7 @@ import type { FundFact, PortfolioFacts } from '../insights/facts.ts';
 import { PERF_06_LAG_HUNDREDTHS } from '../observations/rules/perf-06.ts';
 import { displayRounded } from '../views/format.ts';
 import type { KindId } from './kinds.ts';
-import { classShares, closestPair, NEW_MONEY_MOST, newMoneyFor, noCushion, positionsText, readAgainst, type Scene, type Tenor } from './observations.ts';
+import { CASH_LINE, classShares, closestPair, NEW_MONEY_MOST, newMoneyFor, noCushion, nothingStays, positionsText, readAgainst, type Scene, type Tenor } from './observations.ts';
 import type { EquityLooked } from './rebalancing-analytics.ts';
 import { classAfter, classIsCut, companyTarget, everyPlan, houseTarget, KEPT, LEFT_ALONE, lineTarget, LOWERED, movesOf, NOT_ADDED_TO, partOf, shareFalls, shareGrows, shareTargets, type Agrees, type CompanyAfter, type PlanOnDeck, type Target } from './plan.ts';
 import { beforeHedges, hedges, splitHybrids } from './net-equity.ts';
@@ -186,6 +186,8 @@ export function crowded(facts: PortfolioFacts): Array<{ category: string; funds:
 /** D484: the row on the funds of one category has a seat before the findings that breach no limit where the category with the most money
  * holds this share of the equity fund money or more, percent as printed. */
 export const CROWD_SEAT = 20;
+/** CR-0064 (D475): the tag of every row beside a plan that leaves nothing invested. */
+export const ALL_EXITED = 'Exits every holding';
 export const crowdSeat = (c: { share: number } | undefined): boolean => c !== undefined && asPrinted(c.share * 100) >= CROWD_SEAT;
 
 /** The fund of CIO-D1 furthest behind its benchmark, on the period it is furthest behind, as the Performance slide prints it. */
@@ -268,6 +270,8 @@ export const FLOWS_COVER = 90;
  * active or not, hold FLOWS_COVER percent or more of the equity fund money. Funds are counted and their values added: nothing is pooled,
  * and no XIRR is averaged. An index fund behind its index by its cost is no evidence on active fees, so only active funds are counted.
  * D484: the headline says what is counted, funds behind, and no more: the funds ahead may outweigh them, and nothing here weighs them.
+ * The headline and the words of "Our view" name their basis, "since purchase", as every sentence on being behind does (D358, D505): each
+ * holding's own XIRR against its benchmark's XIRR, from the base file or the transactions file.
  * `told`: the holdings the row on a large holding that trails speaks of; where the active Large Cap funds are behind by the rule of D453
  * and that row does not say it of each of them, the second sentence names them (their own row then says their alpha only). Null: the
  * rule does not hold. */
@@ -282,14 +286,14 @@ export function feesByFundsRow(s: RowScene, x: { active: readonly FundFact[]; al
   const whom = m !== a ? (n === m ? (m === 1 ? 'the one that can be compared' : m === 2 ? 'both that can be compared' : `all ${said.count(m, 'count')} that can be compared`) : `${said.count(n, 'count')} of the ${said.count(m, 'count')} that can be compared`) : n === a ? 'all of them' : `${said.count(n, 'count')} of them`;
   // our view says which half it is, by number or by the money the funds behind hold, and of which funds: no "many" of one or two funds
   const scope = m === a ? '' : ' that can be compared';
-  const issue = n * 2 < m ? `${n === 1 ? 'an active fund behind its benchmark holds' : 'the active funds behind their benchmarks hold'} half or more of the money in its active funds${scope}`
-    : n === 1 ? `${m === 1 ? 'the one active fund' : 'one of the two active funds'} that can be compared is behind its benchmark` : `half or more of its active funds${scope} trail their benchmarks`;
+  const issue = n * 2 < m ? `${n === 1 ? 'an active fund behind its benchmark since purchase holds' : 'the active funds behind their benchmarks since purchase hold'} half or more of the money in its active funds${scope}`
+    : n === 1 ? `${m === 1 ? 'the one active fund' : 'one of the two active funds'} that can be compared is behind its benchmark since purchase` : `half or more of its active funds${scope} trail their benchmarks since purchase`;
   // the active Large Cap funds among them, where they are behind by the rule of their own row and no row says so
   const lc = largeCapFunds(facts), late = lc.filter((f) => behind.some((r) => r.f === f)), k = late.length;
   const among = k > 0 && !late.every((f) => f.holdingIds.every((id) => told.has(id))) && late.reduce((t, f) => t + crOf(f), 0) > lc.reduce((t, f) => t + crOf(f), 0) / 2;
   const large = k === lc.length ? (k === 1 ? 'The one Large Cap fund is' : k === 2 ? 'Both Large Cap funds are' : `All ${said.count(k, 'count')} Large Cap funds are`) : `${said.count(k, 'count', true)} of the ${said.count(lc.length, 'count')} Large Cap funds ${k === 1 ? 'is' : 'are'}`;
   return {
-    kind: 'SNAP-FEES', figure: `${said.digits(n, 'count')} of ${said.digits(m, 'count')}`, caption: m === 1 ? 'active fund behind' : 'active funds behind', headline: n === 1 ? 'An active fund behind its benchmark' : 'Active funds behind their benchmark',
+    kind: 'SNAP-FEES', figure: `${said.digits(n, 'count')} of ${said.digits(m, 'count')}`, caption: m === 1 ? 'active fund behind' : 'active funds behind', headline: n === 1 ? 'An active fund behind its benchmark since purchase' : 'Active funds behind their benchmark since purchase',
     sentences: [`${activeClause(said, a, x.all)}, yet ${whom}, ${said.pct((worth(behind) / money) * 100, 'active behind share')} of the equity fund money, ${n === 1 ? 'is behind its benchmark' : 'trail their benchmarks'} since purchase (XIRR).`,
       among ? `${large} among them.` : 'An index fund follows its benchmark at a lower cost.'],
     issue, why: 'A fee for active management has to be earned back every year.',
@@ -502,6 +506,8 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
   },
   'CIO-B3': (f, s) => {
     const { said } = s, x = figures<B3Figures>(f);
+    // a line of cash is no sector
+    if (CASH_LINE.test(x.sector)) return null;
     return {
       kind: f.testId as KindId, figure: said.pct(x.pctOfEquity, 'sector'), caption: 'of the equity, one sector', headline: 'One sector above its limit',
       sentences: [`${said.name(x.sector)} is over the ${said.limit(x.limitPct, 'limit')} of the equity allowed for one sector by ${said.gap(x.pctOfEquity - x.limitPct, 'sector above its limit')}.`, x.debtCr > 0.005 ? `The debt lends ${said.money(x.debtCr, 'sector debt')} to the same sector.` : 'A bad year for that sector would set the result of the equity.'],
@@ -727,6 +733,8 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
 /** The answer of a row: what the adviser's plan does with it when it does something about it, else the step, and where a plan of the deck
  * does otherwise than the step, a step that says nothing against it. */
 export function tagOf(d: Draft, s: Pick<RowScene, 'deck' | 'adviser'>): Tag {
+  // CR-0064 (D475): the plan leaves nothing invested: the point goes with the exit, and no step is advised on money that does not stay
+  if (s.adviser && nothingStays(s.adviser.plan.shift)) return { inPlan: true, acts: true, text: ALL_EXITED, next: null };
   const does = s.adviser && d.answer ? d.answer(s.adviser) : null;
   if (does !== null) return { inPlan: true, acts: typeof does === 'string', text: typeof does === 'string' ? does : does.text, next: null };
   const { plans } = s.deck;

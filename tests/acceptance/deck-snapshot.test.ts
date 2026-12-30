@@ -121,10 +121,12 @@ describe('the order and the page', () => {
         assert.ok(Math.abs(boxes[0]!.y - 148.3) < 0.1 && Math.abs(last.y + last.h - 433.5) < 0.1, `${d.book.id} ${re}: ${boxes[0]!.y} to ${last.y + last.h}`);
       }
       // the second sentence is left out only where it has no room. CR-0061: on the large book, of six rows, the row on the two counts of
-      // the look-through says whose they are and why they differ in two full lines, and its second sentence is left out; no other is
-      const p = readSnapshot(d), g = designOf(d);
-      g.rows.forEach((r, i) => assert.equal(p.rows[i]!.text, d.book.id === 'large' && r.kind === 'CIO-A1' ? r.sentences[0] : r.sentences.join(' '), `${d.book.id} row ${i + 1}`));
-      assert.ok(d.book.id !== 'large' || (g.rows.length === 6 && g.rows[0]!.kind === 'CIO-A1' && g.rows[0]!.sentences.length === 2));
+      // the look-through says whose they are and why they differ in two full lines, and its second sentence is left out. D484: the
+      // category that holds the most money has a seat there (six Large Cap funds, nearly a third of the equity fund money), and its
+      // first sentence names the six other categories held more than once: two full lines too. No other row leaves a sentence out
+      const p = readSnapshot(d), g = designOf(d), long = ['CIO-A1', 'CIO-A3'];
+      g.rows.forEach((r, i) => assert.equal(p.rows[i]!.text, d.book.id === 'large' && long.includes(r.kind) ? r.sentences[0] : r.sentences.join(' '), `${d.book.id} row ${i + 1}`));
+      assert.ok(d.book.id !== 'large' || (g.rows.length === 6 && long.every((k, i) => g.rows[i]!.kind === k && g.rows[i]!.sentences.length === 2)));
       assert.equal(p.strip.next, g.strip.next);
     }
   });

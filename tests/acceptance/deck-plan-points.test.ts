@@ -38,7 +38,12 @@ describe('what the deck says of the points of a plan', () => {
 
   test('D443: money taken out as cash: every share after the plan is of what stays invested', async () => {
     for (const k of ['cash', 'hybridCash'] as const) {
-      const d = await deck(k), p = readSnapshot(d), raised = p.rows.filter((r) => /^(?:Raises|Lowers) (?:it|equity) to [\d.]+%/.test(r.tag)), plan = planLine(d);
+      // CR-0061 (D484): one issuer above the limit has a row on the large book beside the breaches of the other limits. Its share is of
+      // the debt, before and after the plan (CR-0058): no share of the portfolio, and no other base passes for it
+      const d = await deck(k), p = readSnapshot(d), moved = p.rows.filter((r) => /^(?:Raises|Lowers) (?:it|equity) to [\d.]+%/.test(r.tag)), plan = planLine(d);
+      const ofDebt = moved.filter((r) => / of the debt$/.test(r.tag)), raised = moved.filter((r) => !ofDebt.includes(r));
+      assert.deepEqual(ofDebt.map((r) => r.headline), k === 'cash' ? ['One issuer above the limit'] : [], k);
+      for (const r of ofDebt) assert.ok(tagFaults(retag(p, new RegExp(`^${r.headline}$`), r.tag.replace('the debt', () => 'what stays invested')), d).length > 0, `${k}: ${r.headline}`);
       assert.ok(raised.length >= 2, k);
       for (const r of raised) {
         assert.match(r.tag, /% of what stays invested$/, `${k} ${r.headline}`);
@@ -82,7 +87,10 @@ describe('what the deck says of the points of a plan', () => {
   test('D448: a share that falls by dilution alone answers no point', async () => {
     const d = await deck('merged'), p = readSnapshot(d), r = row(p, /^One company in many places$/);
     assert.equal(r.head, 'NEXT STEP');
-    assert.match(p.view.reason, /acts on two of the six points/);
+    // CR-0061 (D484): the breaches of limits are seated first, so the six rows of this deck are the number of funds and five breaches;
+    // the plan acts on the first alone (it exits six funds). The company's share that falls by dilution is not counted
+    assert.match(p.view.reason, /acts on one of the six points/);
+    assert.deepEqual(p.rows.filter((x) => x.head === 'IN THE PLAN').map((x) => x.headline), ['More funds than separate ideas', 'Fund houses above the cap', 'One issuer above the limit']);
     assert.ok(tagFaults(retag(p, /^One company in many places$/, 'Lowers it to 10.83% of the portfolio'), d).length > 0);
   });
 });

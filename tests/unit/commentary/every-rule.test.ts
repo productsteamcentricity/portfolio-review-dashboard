@@ -213,6 +213,13 @@ describe('no rule is refused by the commentary\'s own word rules', () => {
     const bad = lines.flatMap((l) => [...l.matchAll(/`(?:[^`\\]|\\.)*`|'(?:[^'\\\n]|\\.)*'/g)].map((m) => m[0]).flatMap((t) => NOT_FOR_A_CLIENT.filter(([what, re]) => what !== 'a missing figure' && re.test(t)).map(([what]) => `${what}: ${t.slice(0, 160)}`)));
     assert.deepEqual(bad, []);
   });
+  test('a line of cash is no sector: nothing is said of it as the largest sector, and it is not named as the next largest', () => {
+    for (const sev of ['attention', 'positive']) assert.equal(itemText(b3(sev, { sector: 'Cash & Equivalents', pctOfEquity: sev === 'positive' ? 15 : 31.4 }), [], scene()), LEFT_OFF, sev);
+    const over = itemText(b3('attention', { next: [{ sector: 'Cash', pctOfEquity: 12 }, { sector: 'Energy', pctOfEquity: 9 }] }), [], scene()) as string;
+    assert.match(over, /with Energy the next largest/);
+    assert.doesNotMatch(over, /Cash/);
+    assert.doesNotMatch(itemText(b3('positive', { pctOfEquity: 15, next: [{ sector: 'Cash', pctOfEquity: 12 }] }), [], scene()) as string, /next largest|Cash/);
+  });
   test('no single holding: left off beside a finding on one company or one issuer, alone or as a part of another (D339)', () => {
     const strength = b5('positive', { largest: line('Sample A Fund', 6) });
     assert.equal(itemText(strength, [], scene({ oneName: true })), LEFT_OFF);

@@ -4,7 +4,7 @@
 // Each reads what is printed, so that a test can show it failing on a changed text.
 
 import type { BookDeck } from './deck-books-run.ts';
-import { advisingOf, analyticsTexts, claimFaults, ctxOf, factsOfLine, isPart, planFaults, shapeText, slidesOf, standingFaults, type Said1 } from './commentary-checks.ts';
+import { activeFunds, advisingOf, analyticsTexts, claimFaults, ctxOf, factsOfLine, isPart, planFaults, shapeText, slidesOf, standingFaults, type Said1 } from './commentary-checks.ts';
 import { designOf, readSnapshot } from './snapshot-checks.ts';
 import { cioPage1VM } from '../../app/src/views/cio-pages-vm.ts';
 import { deckRun } from '../../app/src/commentary/page1.ts';
@@ -42,7 +42,11 @@ export function leadFaults(d: BookDeck, verdict: string = readSnapshot(d).view.v
   // for that row, our view is of the first row, and of none of the words above
   const words = elsewhere || first.id === 'OBS-FEES' ? undefined : SAYS[first.id] ?? (first.id === 'CIO-A1' && ctxOf(d).findings.some((f) => f.testId === 'CIO-A2' && f.severity !== 'positive') ? REPEATED : undefined);
   const want = words ?? row?.issue;
+  // the active fees open the Observations on the pooled return of the active funds' own cash flows (combined.ts activeResult), and on
+  // nothing else: where the review has no such return, the page has another opening, whatever our view says
+  const c = ctxOf(d), unread = first.id === 'OBS-FEES' && c.pool(activeFunds(c).map((f) => f.key)) === null;
   const bad = first.id === '' ? [`the opening paragraph is no item of the page: ${first.text}`]
+    : unread ? [`the Observations are said to open with ${first.id}, and the active funds have no return on their own cash flows`]
     : words === undefined && !row && HAS_ROW.includes(first.id) ? [`the Observations open with ${first.id}, which has no row, and our view is "${verdict}"`]
     : want !== undefined ? (verdict.includes(want) ? [] : [`the Observations open with ${first.id} and our view is "${verdict}"`])
       // a neutral overall view, or a combined insight this slide has no row for: our view takes its first row, and none of the words above

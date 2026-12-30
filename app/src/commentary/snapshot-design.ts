@@ -33,7 +33,7 @@ import { categoryName } from '../insights/language/format.ts';
 import { INDEX_OUTCOME, mostlyActive, printedGap } from './combined.ts';
 import { kindOf, type Lead } from './kinds.ts';
 import { hedgeOf, leftOutNotes } from './net-equity.ts';
-import { NO_EXTRAS, readAgainst, type Scene } from './observations.ts';
+import { CASH_LINE, NO_EXTRAS, NOTHING_STAYS, nothingStays, readAgainst, type Scene } from './observations.ts';
 import type { CompanyAfter, PlanOnDeck } from './plan.ts';
 import { behindRow, crowded, crowdSeat, feesByFundsRow, feesRow, gapsOf, gapsRow, INDEX_RETURN, largeCapRow, ROWS, tagOf, withGaps, type Draft, type PlanNow, type RowScene, type SnapshotRow } from './snapshot-rows.ts';
 import type { EquityLooked } from './rebalancing-analytics.ts';
@@ -279,11 +279,11 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
   // D454: what the mix lacks, in the row on a class outside its range where there is one
   // D484, which rows are printed where more qualify than fit. The seats go to: a value below its cost; the lead of the Observations; every
   // row whose finding breaches a stated limit; the return against the benchmarks (with the active fees, or alone); the row on the funds of
-  // one category, where the category with the most money holds CROWD_SEAT percent of the equity fund money or more; then the other
-  // findings of the engine, the most important first. A row of the slide's own (the active large caps; what the mix lacks, where no class
-  // is outside its range) stands among those others before the first finding that the order of the Observations (kinds.ts) puts after it:
-  // the large caps before the results of single funds. The first six. They are printed as before: as far as the return in that order, and
-  // the rest in the order of the Observations.
+  // one category, where the category with the most money holds CROWD_SEAT percent of the equity fund money or more; the active large caps
+  // (D489: the owner's point, before small holdings and every other finding that breaches no limit); then the other findings of the
+  // engine, the most important first. What the mix lacks, where no class is outside its range, stands among those others before the first
+  // finding that the order of the Observations (kinds.ts) puts after it. The first six. They are printed as before: as far as the return in
+  // that order, and the rest in the order of the Observations.
   // `trailing`: the row on a large holding that trails, where it is among the six: only then does another row give way to it
   const seated = (trailing: Seat | undefined): SnapshotRow[] => {
     const sL = fresh();
@@ -299,7 +299,7 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
     for (const x of [...large, ...mix.filter((m) => m.kind === 'SNAP-GAPS')]) { const at = others.findIndex((y) => rankOf(y.kind) > placeOf(x)); others.splice(at < 0 ? others.length : at, 0, x); }
     const every = [...returns.map((r) => ({ kind: r.kind as string, row: r })), ...others];
     const lead = every.filter((x) => x.kind === opens).map((x) => x.row).slice(0, 1);
-    const seats = [...loss, ...lead, ...others.filter((x) => x.breach).map((x) => x.row), ...returns, ...others.filter((x) => x.kind === 'CIO-A3' && crowdSeat(crowd)).map((x) => x.row), ...others.map((x) => x.row)];
+    const seats = [...loss, ...lead, ...others.filter((x) => x.breach).map((x) => x.row), ...returns, ...others.filter((x) => x.kind === 'CIO-A3' && crowdSeat(crowd)).map((x) => x.row), ...large.map((x) => x.row), ...others.map((x) => x.row)];
     const fit = [...new Set(seats)].slice(0, MOST_ROWS);
     const head = [...loss, ...lead, ...returns.filter((r) => !lead.includes(r))].filter((r) => fit.includes(r));
     return [...head, ...fit.filter((r) => !head.includes(r)).sort((a, b) => rankOf(a.kind) - rankOf(b.kind))];
@@ -360,7 +360,7 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
     const means = v('large') >= STEADY ? 'Large companies lead, which steadies the equity in a fall.' : v('mid') + v('small') > SWINGS ? 'Mid and small companies lead: more room to grow, and wider swings.' : 'Large companies give steadiness, and the smaller ones room to grow.';
     // CR-0061: the largest sector with its share, where it is within its limit (above it, it is a row)
     const b3 = right('CIO-B3'), x = b3 ? figuresOf<B3Figures>(b3) : null, shares = shown.map(({ f }) => s.printed(known(f)!, f.key)).join(' / ');
-    const sector = x && x.pctOfEquity > 0 && x.pctOfEquity <= x.limitPct ? `The largest sector is ${s.name(x.sector)}: ${s.pct(x.pctOfEquity, 'sector')} of the equity, within the limit of ${s.limit(x.limitPct, 'limit')} for one sector.` : null;
+    const sector = x && !CASH_LINE.test(x.sector) && x.pctOfEquity > 0 && x.pctOfEquity <= x.limitPct ? `The largest sector is ${s.name(x.sector)}: ${s.pct(x.pctOfEquity, 'sector')} of the equity, within the limit of ${s.limit(x.limitPct, 'limit')} for one sector.` : null;
     return { figure: shares, text: `${cap(joinList(shown.map(({ k }) => k)))} cap share of the equity. ${sector ?? means}` };
   });
   const kept = adviser?.kept ? { ...adviser.kept, return3y: enough(adviser.kept.return3y) } : null;
@@ -429,7 +429,7 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
   const left = rows.filter((r) => !r.tag.acts).slice(0, 2).map((r) => r.headline.charAt(0).toLowerCase() + r.headline.slice(1));
   const open = left.length === 0 ? null : joinList(left);
   const next = adviser
-    ? `Carry out the plan in steps, with tax and exit load in view.${steps.length > 0 ? ` Then ${steps[0]!}.` : open ? ` Then come back to what it leaves open: ${open}.` : ' Review the result after one quarter.'}`
+    ? nothingStays(adviser.plan.shift) ? `Carry out the plan in steps, with tax and exit load in view. ${NOTHING_STAYS}` : `Carry out the plan in steps, with tax and exit load in view.${steps.length > 0 ? ` Then ${steps[0]!}.` : open ? ` Then come back to what it leaves open: ${open}.` : ' Review the result after one quarter.'}`
     : rows.length === 0 ? 'Keep the present mix, and review it once a year.'
       : steps.length === 0 ? `These points stay open: ${open}. Decide on each of them next.` : steps.length === 1 ? `First, ${steps[0]!}. Then review the result once a year.` : `First, ${steps[0]!}. Then ${steps[1]!}.`;
 
@@ -448,8 +448,9 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
   let reason = first?.why ?? loss[0]?.why ?? 'The mix of assets decides most of the result from here.';
   if (adviser) {
     const n = rows.filter((r) => r.tag.acts).length, s = fresh(), t = adviser.totals;
-    const moved = t.released > 0 ? `The plan moves ${s.money(t.released / 1e9, 'released')}${t.portfolio > 0 ? ` (${s.pct((t.released / t.portfolio) * 100, 'released')})` : ''}` : t.freshMoney > 0 ? `The plan adds ${s.money(t.freshMoney / 1e9, 'new money')} of new money` : null;
-    const answers = n === 0 ? '' : n === rows.length ? (n === 1 ? ' and acts on this point' : ' and acts on every point') : ` and acts on ${s.count(n, 'count')} of the ${s.count(rows.length, 'count')} points`;
+    const sold = nothingStays(adviser.plan.shift);
+    const moved = sold ? `The plan exits every holding, ${s.money(t.released / 1e9, 'released')}` : t.released > 0 ? `The plan moves ${s.money(t.released / 1e9, 'released')}${t.portfolio > 0 ? ` (${s.pct((t.released / t.portfolio) * 100, 'released')})` : ''}` : t.freshMoney > 0 ? `The plan adds ${s.money(t.freshMoney / 1e9, 'new money')} of new money` : null;
+    const answers = sold ? ': nothing stays invested' : n === 0 ? '' : n === rows.length ? (n === 1 ? ' and acts on this point' : ' and acts on every point') : ` and acts on ${s.count(n, 'count')} of the ${s.count(rows.length, 'count')} points`;
     if (moved && pass(`${moved}${answers}.`, s)) reason = `${moved}${answers}.`;
   }
   const keptReturn = cards.some((c) => c.id === 'kept') ? kept?.return3y ?? null : null;

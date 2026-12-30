@@ -12,7 +12,7 @@ import { growthBook, hybridBook, withTransactions } from '../helpers/argument-bo
 import { argumentOf, claimOf, CLAIMS, flowFaults, leadsPrinted, registerFaults, truthFaults, type Printed } from '../helpers/argument-checks.ts';
 import { fundName } from '../../app/src/insights/language/format.ts';
 import { activeFunds, behindSincePurchase, ctxOf, fundCr, sectorShareFaults, standingFaults, type Ctx } from '../helpers/commentary-checks.ts';
-import { clientTotal, designOf, readSnapshot, returnGaps, snapshotSlideFaults, stanceFaults, stancesOf } from '../helpers/snapshot-checks.ts';
+import { clientTotal, countFaults, designOf, readSnapshot, returnGaps, snapshotSlideFaults, stanceFaults, stancesOf } from '../helpers/snapshot-checks.ts';
 import { liveRanksPack, packPort } from '../helpers/ai-analyst.ts';
 import { deckOfBook, rebalancingDeck, type BookDeck } from '../helpers/deck-books-run.ts';
 import { observationFaults, variedBook, variedDeck } from '../helpers/varied-books.ts';
@@ -145,18 +145,29 @@ describe('each check fails on a broken page', () => {
   });
 
   test('the Snapshot: the count of the funds behind, the return since purchase, and a comparison without its basis', async () => {
-    // CR-0061: on the book well ahead of its benchmarks: where it is behind, the six rows are taken before the funds behind are reached
-    const { d, c } = await of('growth 3.5'), p = readSnapshot(d), at = p.rows.findIndex((r) => /^Four funds are behind/.test(r.text));
-    assert.ok(at >= 0, 'four funds');
-    // one more fund is in a finding merged into this one, and it is ahead of its benchmark over one, three and five years
-    // (the finding of the book behind its benchmarks, whose funds behind are the same four)
-    const c0 = (await of('growth 0')).c, merged = c0.findings.find((f) => f.testId === 'CIO-D1' && f.subjects.length === 5)!, extra = merged.subjects.filter((k) => !(merged.figures as { laggards: Array<{ fund: string }> }).laggards.some((l) => l.fund === k));
+    // D484: the funds behind their benchmark have a row only where fewer than six rows are seated before them. On the growth book the
+    // six are taken, at every distance from its benchmarks (breaches of limits and the funds of one category come first); the small
+    // book seats the row, and its count is changed there
+    const small = await of('small'), sp = readSnapshot(small.d), at = sp.rows.findIndex((r) => /^One fund is behind the benchmark on two or more periods/.test(r.text));
+    assert.ok(at >= 0, 'one fund');
+    const nine = { ...sp, rows: sp.rows.map((r, i) => (i === at ? { ...r, text: r.text.replace('One fund is', () => 'Nine funds are') } : r)) };
+    assert.ok(snapshotSlideFaults(small.d, nine, small.c).some((x) => /"Nine funds", and they are 1\b/.test(x)), 'nine funds');
+    const { d, c } = await of('growth 3.5'), p = readSnapshot(d);
+    assert.ok(!designOf(d).rows.some((r) => r.kind === 'CIO-D1' || r.kind === 'CIO-D2') && designOf(d).rows.length === 6, 'the growth book seats no row on the funds behind');
+    // on the growth book behind its benchmarks one more fund is in a finding merged into the one on the funds behind, and it is ahead
+    // of its benchmark over one, three and five years: the finding speaks of five funds, and four are behind
+    const low = await of('growth 0'), c0 = low.c, merged = c0.findings.find((f) => f.testId === 'CIO-D1' && f.subjects.length === 5)!, extra = merged.subjects.filter((k) => !(merged.figures as { laggards: Array<{ fund: string }> }).laggards.some((l) => l.fund === k));
     assert.deepEqual(extra, ['Axis Small Cap Fund-Reg(G)']);
     assert.equal((merged.figures as { laggards: Array<{ lagging: string[] }> }).laggards.filter((l) => l.lagging.length > 1).length, 4);
     const perf = c0.facts.funds.find((f) => f.key === extra[0])!.perf as unknown as { v: Record<string, number> };
     for (const y of ['1y', '3y', '5y']) assert.ok(perf.v[`r${y}`]! > perf.v[`bm${y}`]!, y);
-    const five = { ...p, rows: p.rows.map((r, i) => (i === at ? { ...r, text: r.text.replace('Four', 'Five') } : r)) };
-    assert.ok(snapshotSlideFaults(d, five, c).some((x) => /"Five funds", and they are 4\b/.test(x)), 'five funds');
+    // its row has no seat on that deck either: written out by hand in the place of the last row, with the finding's own share as its
+    // figure, the count the check holds it to is the four funds behind, not the five the finding speaks of
+    const g0 = designOf(low.d), p0 = readSnapshot(low.d), last = g0.rows.length - 1, share = `${((merged.figures as { shareOfBook: number }).shareOfBook * 100).toFixed(2)}%`;
+    const asRow = { ...g0, rows: g0.rows.map((r, i) => (i === last ? { ...r, kind: 'CIO-D1', facts: [] } : r)) };
+    const hand = (n: string): typeof p0 => ({ ...p0, rows: p0.rows.map((r, i) => (i === last ? { ...r, figure: share, caption: 'in funds that trail', text: `${n} funds are behind the benchmark on two or more periods.` } : r)) });
+    assert.ok(countFaults(hand('Five'), asRow as never, c0).some((x) => /"Five funds", and they are 4\b/.test(x)), 'five funds');
+    assert.ok(!countFaults(hand('Four'), asRow as never, c0).some((x) => /funds", and they are/.test(x)), 'four funds');
     // the return of one client in place of the family's
     for (const headline of [{ ...c.headline!, fund: 12.18 }, { ...c.headline!, bench: 12.35 }]) assert.ok(snapshotSlideFaults(d, p, { ...c, headline }).some((x) => /xirr\) is not what its parts give$/.test(x)), JSON.stringify(headline));
     // the deck of one client prints his return twice: on the Snapshot and as the Grand Total of his holdings

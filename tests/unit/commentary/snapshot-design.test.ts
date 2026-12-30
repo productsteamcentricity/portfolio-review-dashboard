@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { attentionOf, leftOutOf, oneRowForAFund, snapshotDesign, type DesignSources } from '../../../app/src/commentary/snapshot-design.ts';
 import { feesByFundsRow, ROWS } from '../../../app/src/commentary/snapshot-rows.ts';
-import { mostlyActive } from '../../../app/src/commentary/combined.ts';
+import { combined, mostlyActive } from '../../../app/src/commentary/combined.ts';
 import { NEW_MONEY_MOST, newMoneyFor, NO_EXTRAS } from '../../../app/src/commentary/observations.ts';
 import { NOT_FOR_A_CLIENT, refusal, Said } from '../../../app/src/commentary/say.ts';
 import { enough } from '../../../app/src/views/snapshot-measures.ts';
@@ -365,7 +365,7 @@ describe('D468: active fees by the funds\' own cash flows', () => {
     const rows = book(), d = design(rows), r = fees(d)!;
     assert.deepEqual([equity(rows).length, active(rows).length, late(rows).length], [14, 13, 7]);
     assert.ok(equity(rows).some((b) => /index/i.test(b.cat) && Number((b.bmxirr - b.xirr).toFixed(2)) >= 0.1), 'the index fund is behind its index as well');
-    assert.deepEqual([r.figure, r.caption, r.headline], ['7 of 13', 'active funds behind', 'Active funds behind their benchmark']);
+    assert.deepEqual([r.figure, r.caption, r.headline], ['7 of 13', 'active funds behind', 'Active funds behind their benchmark since purchase']);
     assert.deepEqual(r.sentences, [`13 of the 14 equity funds are active, yet seven of them, ${share(rows, late(rows))}% of the equity fund money, ${TRAIL}`, 'Both Large Cap funds are among them.']);
     assert.equal(refusal(r.sentences.join(' '), r.facts), null);
     // it stands where the row on the portfolio's own return stands, and no second row says who trails on the cash flows
@@ -375,7 +375,7 @@ describe('D468: active fees by the funds\' own cash flows', () => {
     // our view, where no finding opens the Observations: this row is the first point of the page
     const alone = snapshotDesign({ ...src({ run: runOf(rows) }), lead: null });
     assert.equal(alone.rows[0]!.kind, 'SNAP-FEES');
-    assert.deepEqual([alone.view.verdict, alone.view.reason], ['The portfolio is in gain, but half or more of its active funds trail their benchmarks.', 'A fee for active management has to be earned back every year.']);
+    assert.deepEqual([alone.view.verdict, alone.view.reason], ['The portfolio is in gain, but half or more of its active funds trail their benchmarks since purchase.', 'A fee for active management has to be earned back every year.']);
   });
   /** Our view where this row is the first point: it says which half the rule found, and of which funds. */
   const viewOf = (rows: readonly BookRow[]): string => snapshotDesign({ ...src({ run: runOf(rows) }), lead: null }).view.verdict;
@@ -409,7 +409,7 @@ describe('D468: active fees by the funds\' own cash flows', () => {
     assert.equal(r.figure, '4 of 13');
     assert.deepEqual(r.sentences, [`13 of the 14 equity funds are active, yet four of them, ${share(mid, late(mid))}% of the equity fund money, ${TRAIL}`, 'An index fund follows its benchmark at a lower cost.']);
     assert.equal(large(b), undefined);
-    assert.equal(viewOf(mid), 'The portfolio is in gain, but the active funds behind their benchmarks hold half or more of the money in its active funds.');
+    assert.equal(viewOf(mid), 'The portfolio is in gain, but the active funds behind their benchmarks since purchase hold half or more of the money in its active funds.');
     // one of the four less: under half both ways
     const three = book({ 'Canara Rob Mid Cap': 'behind', 'Mahindra Manulife': 'ahead', 'Edelweiss Large': 'ahead', 'Axis Large Cap': 'ahead', 'SBI Large Cap': 'ahead', 'Axis Flexi Cap': 'ahead' });
     assert.ok(late(three).length === 3 && mv(late(three)) * 2 < mv(active(three)));
@@ -426,7 +426,7 @@ describe('D468: active fees by the funds\' own cash flows', () => {
     assert.ok((mv(read(one)) / mv(equity(one))) * 100 >= 90 && late(one).length === 7);
     assert.equal(r.figure, '7 of 12');
     assert.equal(r.sentences[0], `13 of the 14 equity funds are active, yet seven of the 12 that can be compared, ${share(one, late(one))}% of the equity fund money, ${TRAIL}`);
-    assert.equal(viewOf(one), 'The portfolio is in gain, but half or more of its active funds that can be compared trail their benchmarks.');
+    assert.equal(viewOf(one), 'The portfolio is in gain, but half or more of its active funds that can be compared trail their benchmarks since purchase.');
   });
 
   test('one or two funds behind: the words are of one fund or of both, never "many"; one large fund alone is the row on a large holding', () => {
@@ -440,7 +440,7 @@ describe('D468: active fees by the funds\' own cash flows', () => {
     // the three others bought within the year: one fund can be compared
     const lone = big(OTHERS), a = alone(lone)!;
     assert.deepEqual([equity(lone).length, active(lone).length, late(lone).length, active(lone).filter((b) => b.days >= 365).length], [5, 4, 1, 1]);
-    assert.deepEqual([a.figure, a.step, a.issue], ['1 of 1', 'Test this fund against an index fund', 'the one active fund that can be compared is behind its benchmark']);
+    assert.deepEqual([a.figure, a.step, a.issue], ['1 of 1', 'Test this fund against an index fund', 'the one active fund that can be compared is behind its benchmark since purchase']);
     assert.equal(a.sentences[0], `Four of the five equity funds are active, yet the one that can be compared, ${share(lone, late(lone))}% of the equity fund money, is behind its benchmark since purchase (XIRR).`);
     // on the slide the row on a large holding that trails says it of that fund, and this row gives way to it. D484: only where that row
     // is among the six; here the breaches of limits have their seats first, it has none, and this row says it
@@ -450,7 +450,7 @@ describe('D468: active fees by the funds\' own cash flows', () => {
     // the three others ahead of their benchmarks: under half by number, over half by value, and of one fund
     const most = big(/^never/, OTHERS), b = alone(most)!;
     assert.deepEqual([late(most).length, active(most).length], [1, 4]);
-    assert.deepEqual([b.figure, b.issue], ['1 of 4', 'an active fund behind its benchmark holds half or more of the money in its active funds']);
+    assert.deepEqual([b.figure, b.issue], ['1 of 4', 'an active fund behind its benchmark since purchase holds half or more of the money in its active funds']);
     assert.equal(b.sentences[0], `Four of the five equity funds are active, yet one of them, ${share(most, late(most))}% of the equity fund money, is behind its benchmark since purchase (XIRR).`);
     // on the slide: this row, or the row on the large holding where that one is among the six, as above
     const dm = design(most);
@@ -460,7 +460,7 @@ describe('D468: active fees by the funds\' own cash flows', () => {
     assert.deepEqual([late(pair).length, active(pair).filter((x) => x.days >= 365).length], [2, 2]);
     assert.equal(r.figure, '2 of 2');
     assert.equal(r.sentences[0], `Four of the five equity funds are active, yet both that can be compared, ${share(pair, late(pair))}% of the equity fund money, ${TRAIL}`);
-    assert.equal(viewOf(pair), 'The portfolio is in gain, but half or more of its active funds that can be compared trail their benchmarks.');
+    assert.equal(viewOf(pair), 'The portfolio is in gain, but half or more of its active funds that can be compared trail their benchmarks since purchase.');
   });
 
   test('too few equity funds for the rule of the active share: no row', () => {
@@ -470,4 +470,81 @@ describe('D468: active fees by the funds\' own cash flows', () => {
     assert.equal(fees(d), undefined);
     ownLarge(d);
   });
+});
+
+test('CR-0064 (D475): a plan that leaves nothing invested: every tag says so, and no step is advised on money that does not stay invested', () => {
+  const { facts, run } = CASES[0]!, exit = { less: true, more: false, out: true };
+  const shift = (equityAfter: number) => ({ classes: new Map([['equity', { from: 80, to: equityAfter, cr: -8 }], ['debt', { from: 20, to: 0, cr: -2 }]]), takenOut: true, leansTo: () => false });
+  const at = (equityAfter: number): ReturnType<typeof snapshotDesign> => {
+    const plan = { name: "The adviser's plan", moves: new Map(facts.holdings.map((h) => [h.id as string, exit])), newHouses: new Map(), shift: shift(equityAfter) }, side = { equity: null, debt: null, amc: null, overlap: null, funds: null };
+    return snapshotDesign({ ...src({ run: { facts, run } }), plans: [plan], adviser: { plan, after: side, totals: { portfolio: 1e11, portfolioAfter: 0, released: 1e11, freshMoney: 0 } as never, kept: null, company: () => null, equity: null, share: () => null } });
+  };
+  const d = at(0);
+  assert.ok(d.rows.length > 0);
+  for (const r of d.rows) assert.deepEqual(r.tag, { inPlan: true, acts: true, text: 'Exits every holding', next: null }, r.kind);
+  assert.match(d.view.reason, /^The plan exits every holding, \S100\.00 Cr: nothing stays invested\.$/);
+  assert.equal(d.strip.next, 'Carry out the plan in steps, with tax and exit load in view. Nothing stays invested; the money is held as cash.');
+  // a part of the money stays invested: the tags and the steps are of each row again
+  const some = at(100);
+  assert.ok(some.rows.every((r) => r.tag.text !== 'Exits every holding'), some.rows.map((r) => r.tag.text).join(' | '));
+  assert.doesNotMatch(some.strip.next, /Nothing stays invested/);
+  assert.doesNotMatch(some.view.reason, /nothing stays invested/);
+  // the Observations: the paragraph on the plan says the same, and names no finding as open or as a next stage
+  const scene = (equityAfter: number) => ({ facts, said: new Said('crore'), regularGap: () => null, reduced: new Set(), onPage: new Set(), equityFull: false, oneName: false, extras: { ...NO_EXTRAS, outcome: { shift: shift(equityAfter), movedCr: 100, movedPct: 100 } }, concerns: [], deck: { plans: [], told: new Set() } }) as never;
+  const p = combined('OBS-PLAN', scene(0), () => undefined as never);
+  assert.match(String(p!.text), /^The adviser's plan exits every holding\. It moves \S100\.00 Cr, 100\.00% of the portfolio\. Nothing stays invested; the money is held as cash\.$/);
+});
+
+test('a line of cash is no sector: no row on it, and the Observations do not weigh a sector against it', () => {
+  const { facts } = CASES[0]!;
+  const b3 = (sector: string, next: Array<{ sector: string; pctOfEquity: number }>, severity = 'attention') => ({ id: 'CIO-B3@1', testId: 'CIO-B3', severity, subjects: [], figures: { sector, pctOfEquity: 40, limitPct: 45, debtCr: 0, next } }) as never;
+  const scene = () => ({ facts: { ...facts, equityPositions: { kind: 'value', v: { unique: 120 } } }, said: new Said('crore'), regularGap: () => null, reduced: new Set(), onPage: new Set(), equityFull: false, oneName: false, extras: NO_EXTRAS, concerns: [], deck: { plans: [], told: new Set() }, adviser: null }) as never;
+  assert.equal(ROWS['CIO-B3']!(b3('Sample Sector', []), scene())?.headline, 'One sector above its limit');
+  assert.equal(ROWS['CIO-B3']!(b3('Cash & Equivalents', []), scene()), null);
+  const b1 = { id: 'CIO-B1@1', testId: 'CIO-B1', severity: 'positive', subjects: [], figures: { largest: { label: 'Sample Company Ltd', pctOfEquity: 6 } } };
+  const tilt = (f: unknown) => combined('OBS-TILT', scene(), ((id: string) => (id === 'CIO-B1' ? b1 : id === 'CIO-B3' ? f : undefined)) as never);
+  // the next sector is the next line that is a sector
+  assert.match(String(tilt(b3('Sample Sector', [{ sector: 'Cash', pctOfEquity: 30 }, { sector: 'Energy', pctOfEquity: 12 }], 'positive'))!.text), /more than twice the weight of Energy, the next sector, at 12\.00%/);
+  assert.equal(tilt(b3('Cash & Equivalents', [{ sector: 'Energy', pctOfEquity: 12 }], 'positive')), null);
+});
+
+test('the paragraph on the plan says "exits" where the plan exits every holding of a finding, and "reduces" where it only reduces it', () => {
+  const { facts } = CASES[0]!, fund = facts.funds.find((f) => f.holdingIds.length > 0)!;
+  const c3 = { id: 'CIO-C3@1', testId: 'CIO-C3', severity: 'attention', subjects: [fund.key], figures: {} };
+  const at = (move: { less: boolean; more: boolean; out: boolean }): string => {
+    const outcome = { movedCr: 1, movedPct: 10, funds: null, above: null, equityPct: { now: 60, after: 60 }, debtPct: { now: 40, after: 40 }, debtCr: { now: 4, after: 4 }, equityCr: { now: 6, after: 6 }, equityKnown: true, hybrid: false, shift: { classes: new Map(), leansTo: () => false }, looked: null, share: () => null, moves: new Map(fund.holdingIds.map((id) => [id as string, move])) };
+    const scene = { facts, said: new Said('crore'), regularGap: () => null, reduced: new Set(), onPage: new Set(), equityFull: false, oneName: false, extras: { ...NO_EXTRAS, outcome }, concerns: [c3], deck: { plans: [], told: new Set() } } as never;
+    return String(combined('OBS-PLAN', scene, () => undefined as never)!.text);
+  };
+  assert.match(at({ less: true, more: false, out: true }), /\bexits the large position behind its benchmark\./);
+  assert.doesNotMatch(at({ less: true, more: false, out: true }), /reduces the large position/);
+  assert.match(at({ less: true, more: false, out: false }), /\breduces the large position behind its benchmark\./);
+});
+
+test('the paragraph on the plan says that it adds to the debt only where the debt grows and is above nil as printed', () => {
+  /** The paragraph for a plan that leaves `debt` and `equity`, Crore, of a portfolio worth `whole` after it. Now the portfolio is worth 10,
+   * `held` of it in debt and the rest in equity: a fall of a tenth in the equity is more than the debt held. */
+  const at = (debt: number, equity: number, whole: number, o: { hybrid?: boolean; held?: number } = {}): string => {
+    const held = o.held ?? 0.5, v = (n: number) => ({ kind: 'value', v: n });
+    const facts = { totalValueCr: v(10), funds: [], holdings: [{ id: 'e1', assetClass: 'Equity', valueCr: v(10 - held) }, ...(held > 0 ? [{ id: 'd1', assetClass: 'Debt', valueCr: v(held) }] : [])] };
+    const outcome = { movedCr: 1, movedPct: 10, funds: null, above: null, equityPct: { now: (10 - held) * 10, after: (equity / whole) * 100 }, debtPct: { now: held * 10, after: (debt / whole) * 100 }, debtCr: { now: held, after: debt }, equityCr: { now: 10 - held, after: equity }, equityKnown: true, hybrid: o.hybrid === true, shift: { classes: new Map(), leansTo: () => false }, looked: null, share: () => null, moves: new Map() };
+    const scene = { facts, said: new Said('crore'), regularGap: () => null, reduced: new Set(), onPage: new Set(), equityFull: false, oneName: false, extras: { ...NO_EXTRAS, outcome }, concerns: [], deck: { plans: [], told: new Set() } } as never;
+    return String(combined('OBS-PLAN', scene, () => undefined as never)!.text);
+  };
+  const ADDS = /\bIt adds to the debt that protects the portfolio\./, OPEN = /\bIt leaves open the limited downside protection\./, COUNTED = /\bIts effect on one further finding is not measured here\./;
+  const counted = (t: string): boolean => !ADDS.test(t) && !OPEN.test(t) && COUNTED.test(t);
+  // the debt grows to a tenth of the equity or more: the plan adds to the debt that protects the portfolio
+  assert.ok(ADDS.test(at(2, 8, 10)) && !COUNTED.test(at(2, 8, 10)), at(2, 8, 10));
+  // it grows, and is still under a tenth of the equity: the point stays open
+  assert.ok(OPEN.test(at(0.6, 9.4, 10)) && !ADDS.test(at(0.6, 9.4, 10)), at(0.6, 9.4, 10));
+  // one hybrid fund is all that stays: no equity and no debt by asset class. Nil is a tenth of nil, and nothing was added to the debt
+  const none = at(0, 0, 10, { hybrid: true });
+  assert.match(none, /After it, by asset class, equity is 0\.00% and debt 0\.00% of the portfolio\./);
+  assert.ok(counted(none), none);
+  // the equity is cut and its money taken out: the debt is a tenth of the equity that stays, and the plan added nothing to it
+  assert.ok(counted(at(0.5, 4, 4.5)), at(0.5, 4, 4.5));
+  // no debt is held now; a trace of it after the plan, beside a trace of equity and a hybrid fund, prints as 0.00%: it protects nothing
+  const trace = at(0.0004, 0.003, 10, { hybrid: true, held: 0 });
+  assert.match(trace, /debt 0\.00% of the portfolio\./);
+  assert.ok(counted(trace), trace);
 });

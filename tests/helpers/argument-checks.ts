@@ -145,9 +145,12 @@ export const CLAIMS: Readonly<Record<string, Claim>> = {
     wrong: (_t, _c, all) => [!has(all, /^(?:Fund count overstates|Several (?:equity )?funds)/) && 'no finding on duplication stands before it'],
   },
   'OBS-PLAN': {
-    opens: /^The adviser's plan (?:addresses the main findings|addresses part of the findings|is a first stage)/,
+    opens: /^The adviser's plan (?:addresses the main findings|addresses part of the findings|is a first stage|exits every holding\.)/,
     wrong: (t, c) => {
       if (!c.after) return ['the deck has no plan'];
+      // CR-0064 (D475): nothing stays invested after the plan: the paragraph says so and nothing more, and only then
+      const nothing = c.after.outcome.after.every((h) => !(h.inclusion.status === 'included' && h.cmv.kind === 'value' && h.cmv.v > 0));
+      if (nothing || /exits every holding|Nothing stays invested/.test(t)) return [!(nothing && /^The adviser's plan exits every holding\. It moves [^.]+\.\d\d (?:Cr|L), 100\.00% of the portfolio\. Nothing stays invested; the money is held as cash\.$/.test(t)) && (nothing ? 'nothing stays invested, and the paragraph speaks of findings that stay open' : 'holdings stay invested')];
       const cap = (s: NonNullable<Ctx['after']>['curScope'], n: string): boolean => (s?.amc.breaches ?? []).some((k) => s!.amc.houses.find((h) => h.key === k)?.name === n);
       const names = c.after.curScope!.amc.houses.map((h) => h.name).concat(c.after.postScope!.amc.houses.map((h) => h.name)), left = /\. ([^.]+) above the single-AMC cap/.exec(t)?.[1] ?? '', solved = /brings (.+?) within the single-AMC cap/.exec(t)?.[1] ?? '';
       const known = bookKnown(c.after.outcome.after);
