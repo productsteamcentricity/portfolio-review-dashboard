@@ -19,6 +19,7 @@ import {
   newAdditionInput, withDestinationAdded, withDestinationShare, withNewAdditionClient, withoutDestination,
   rowAmount, rowBase, withDestinationRest, linkMoved, withLinkedRow,
 } from '../../views/worksheet-vm.ts';
+import { withWhen } from '../../views/worksheet-vm.ts'; // CR-0070
 import { unitName } from '../../views/format.ts';
 import { Group } from '../components/group.tsx';
 import { WorksheetBoxes } from '../components/worksheet-boxes.tsx';
@@ -185,6 +186,10 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
       const r = rowVM(rowId);
       if (r && redeems(to)) focusNext.current = `ws-row-${r.key}-add-dest`;
       change(rowId, changeAction(row, to));
+    },
+    onWhen: (rowId, value) => {
+      const row = rowOf(rowId);
+      if (row) change(rowId, withWhen(row, value));
     },
     onClient: (rowId, choice) => {
       const row = rowOf(rowId);

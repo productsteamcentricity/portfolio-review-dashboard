@@ -24,6 +24,7 @@ import type { FundEntry } from '../../views/worksheet-vm.ts';
 import type { FundListEntry } from '../../views/worksheet-fund-list.ts';
 import type { DisplayUnit } from '../../model/review.ts';
 import { cellLabel, COLUMNS, DEST_COLUMNS, destAmountLabel, HELD_ACTIONS, heldPicks, otherBox, pickerVM, WS } from '../../views/worksheet-vm.ts';
+import { WHEN_LABEL, WHEN_OPTIONS } from '../../views/worksheet-vm.ts'; // CR-0070
 import { FundPicker, type PickerFns, type PickerUi } from './worksheet-fund-picker.tsx';
 // W-192: the sort by a heading and the filter by an action box, screen state only (views/plan-view.ts)
 import type { ScenarioAction, ScenarioPlan } from '../../model/scenario.ts';
@@ -55,6 +56,8 @@ export type WsFns = PickerFns & {
   onFund: (key: string) => void;
   onAdd: (a: HeldAction, form: AddForm) => void;
   onAction: (rowId: string, to: HeldAction) => void;
+  /** CR-0070: a sale's "When to sell". */
+  onWhen: (rowId: string, value: string) => void;
   onClient: (rowId: string, choice: string) => void;
   onAmount: (rowId: string, text: string) => void;
   onPct: (rowId: string, text: string) => void;
@@ -269,6 +272,16 @@ function PlanRow({ r, ui, fns, pick }: { r: RowVM; ui: WsUi; fns: WsFns; pick: W
               </>
             )
             : r.action}
+          {r.when !== null
+            ? (
+              <p class="ws-when">
+                <label for={`${base}-when`}>{WHEN_LABEL}<span class="sr-only">{`, row ${r.n}, ${r.name}`}</span></label>
+                <select id={`${base}-when`} value={r.when} onChange={(ev) => fns.onWhen(r.rowId, (ev.currentTarget as HTMLSelectElement).value)}>
+                  {WHEN_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </p>
+            )
+            : null}
           <button type="button" class="btn btn-small ws-remove" id={`${base}-remove`} aria-describedby={ids(`${base}-n`, `${base}-name`)}
             onClick={() => fns.onRemove(r.rowId)}>{WS.remove}</button>
         </td>

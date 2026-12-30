@@ -801,9 +801,11 @@ export function planRowOf(x: unknown, id: ScenarioRowId): ScenarioRow | null {
     if (!fund || !share) return null;
     destinations.push({ fund, share });
   }
-  if (x.action === 'Exit') return { ...base, action: 'Exit', destinations };
+  // CR-0070: "When to sell", one of its three words; anything else is the row without it (each unit once it is long term)
+  const when = x.when === 'now' || x.when === 'march' || x.when === 'later' ? { when: x.when } as const : {};
+  if (x.action === 'Exit') return { ...base, action: 'Exit', destinations, ...when };
   const redeem = quantityOf(x.redeem);
-  return redeem ? { ...base, action: 'Partial Rebalance', redeem, destinations } : null;
+  return redeem ? { ...base, action: 'Partial Rebalance', redeem, destinations, ...when } : null;
 }
 
 type PlanAction = Extract<Action, { type: 'plan-row-add' | 'plan-row-change' | 'plan-row-remove' | 'plan-cash' | 'plan-replace' }>;

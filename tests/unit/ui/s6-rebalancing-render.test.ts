@@ -153,7 +153,7 @@ describe('W-138 section 6 on screen (Node render)', () => {
     const els = elementsOf(tree);
     const r = render(tree);
     assert.deepEqual(els.filter((e) => e.tag === 'th').map(textOf), ['Row', 'Client', 'Instrument Name', 'Category', 'Product Class', 'Asset Class', 'Amount', '% Allocation', 'Actionables', 'Rationale']);
-    assert.equal(r.byId.get('ws-row-1'), '1 Sample Client B Charlie Large Cap Fund Sample Category Mutual Funds Equity 2.00 100.00 Actionables, row 1, Charlie Large Cap Fund Exit Retain Partial Rebalance Top-Up Remove this row Rationale, row 1, Charlie Large Cap Fund');
+    assert.equal(r.byId.get('ws-row-1'), '1 Sample Client B Charlie Large Cap Fund Sample Category Mutual Funds Equity 2.00 100.00 Actionables, row 1, Charlie Large Cap Fund Exit Retain Partial Rebalance Top-Up When to sell, row 1, Charlie Large Cap Fund As soon as long term Now Before 31 March Next financial year Remove this row Rationale, row 1, Charlie Large Cap Fund');
     const val = (id: string) => els.find((e) => e.props.id === id)!.props.value;
     assert.deepEqual([val('ws-row-2-client'), val('ws-row-2-amount'), val('ws-row-2-pct'), r.byId.get('ws-row-2-of'), val('ws-row-2-action')], ['cl_b', '0.50', '50.00', 'of 1.00', 'Partial Rebalance']);
     assert.deepEqual([val('ws-row-3-amount'), val('ws-row-3-pct'), r.byId.get('ws-row-3-of'), val('ws-row-3-action')], ['1.00', '33.33', 'of 3.00', 'Top-Up']);
@@ -566,6 +566,20 @@ describe('CR-0070 on screen: an amount or a percent for every action (Node rende
     { action: 'Top-Up', holdingIds: ['h3'], client: 'cl_a', add: { basis: 'pct', bp: 1000 }, rationale: '' },
     { ...newAdditionInput({ kind: 'typed', name: 'Foxtrot Gilt Fund' }, 'cl_b'), add: { basis: 'pct', bp: 500 } },
   ];
+  test('"When to sell": one small choice in the line of an Exit and of a Partial Rebalance, "As soon as long term" until another is taken', async () => {
+    const Worksheet = (await mod())['Worksheet'] as W;
+    const calls: unknown[] = [];
+    const tree = h(Worksheet as never, {
+      vm: vmL(stateOf([{ action: 'Exit', holdingIds: ['h4'], client: 'cl_b', destinations: [], rationale: '', when: 'march' }, ...ROWS])), ui: NO_UI, fns: { onWhen: (...a: unknown[]) => calls.push(a) },
+    });
+    const els = elementsOf(tree), whens = els.filter((e) => e.tag === 'select' && String(e.props.id).endsWith('-when'));
+    assert.deepEqual(whens.map((e) => [e.props.id, e.props.value]), [['ws-row-1-when', 'march'], ['ws-row-2-when', '']]);
+    assert.deepEqual(optionsOf(els, 'ws-row-2-when').map((o) => [o.props.value, textOf(o)]), [['', 'As soon as long term'], ['now', 'Now'], ['march', 'Before 31 March'], ['later', 'Next financial year']]);
+    assert.deepEqual(els.filter((e) => e.tag === 'label' && String(e.props.for).endsWith('-when')).map(textOf), ['When to sell, row 1, Charlie Large Cap Fund', 'When to sell, row 2, Alpha Flexi Cap Fund']);
+    (whens[1]!.props.onChange as (ev: unknown) => void)({ currentTarget: { value: 'later' } });
+    assert.deepEqual(calls, [['row:2', 'later']]);
+    checkMarkup(tree, 'when to sell');
+  });
   const PAIRS: [string, string, string, string, string][] = [
     // box, what is typed, the other box, what it shows, the label of the percent
     ['ws-row-1-amount', '1.25', 'ws-row-1-pct', '25.00', '% of this holding'], ['ws-row-1-pct', '10', 'ws-row-1-amount', '0.50', '% of this holding'],

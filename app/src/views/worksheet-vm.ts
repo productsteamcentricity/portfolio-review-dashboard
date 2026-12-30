@@ -31,6 +31,7 @@ import type { Holding } from '../model/holding.ts';
 import type { ClientId, HoldingId } from '../model/ids.ts';
 import type { DisplayUnit } from '../model/review.ts';
 import type { Destination, FundChoice, Paise, Quantity, ScenarioAction, ScenarioPlan, ScenarioRow } from '../model/scenario.ts';
+import type { SaleWhen } from '../model/scenario.ts';
 import type { AppState, ScenarioRowInput, ScenarioStatus } from '../ui/store.ts';
 import type { FundListEntry, HeldBy } from './worksheet-fund-list.ts';
 import { heldChoice, NOT_CLASSIFIED_LABEL, NOT_CLASSIFIED_REASON, typedChoice } from './worksheet-fund-list.ts';
@@ -458,22 +459,38 @@ export function addRowInput(e: FundEntry, choice: string, action: HeldAction, q:
  * D99 (B4): a held row with another action. Exit to Partial Rebalance starts at 100.00 %; Partial Rebalance and Top-Up carry
  * the figure typed, as it is; a change to Top-Up with no figure typed adds 0 and a change to Partial Rebalance with none
  * redeems 0 (the engine refuses or shows them beside the row); to Exit or Retain the figure is dropped; Retain and Top-Up
- * keep no proposed funds; the rationale, the holdings and the client are kept. Null: the same action, or a New Addition.
+ * keep no proposed funds and no "When to sell"; the rationale, the holdings and the client are kept. Null: the same action, or a New Addition.
  */
 export function changeAction(row: ScenarioRow, to: HeldAction): ScenarioRowInput | null {
   if (row.action === 'New Addition' || row.action === to) return null;
   const { holdingIds, client, rationale } = row;
   const typed: Quantity | null = row.action === 'Partial Rebalance' ? row.redeem : row.action === 'Top-Up' ? row.add : null;
   const dests = row.action === 'Exit' || row.action === 'Partial Rebalance' ? row.destinations : [];
+  const when = (row.action === 'Exit' || row.action === 'Partial Rebalance') && row.when ? { when: row.when } : {};
   switch (to) {
-    case 'Exit': return { action: 'Exit', holdingIds, client, destinations: dests, rationale };
+    case 'Exit': return { action: 'Exit', holdingIds, client, destinations: dests, rationale, ...when };
     case 'Retain': return { action: 'Retain', holdingIds, client, rationale };
     case 'Partial Rebalance': {
       const redeem: Quantity = row.action === 'Exit' ? { basis: 'pct', bp: 10000 } : typed ?? { basis: 'amount', paise: 0 };
-      return { action: 'Partial Rebalance', holdingIds, client, redeem, destinations: dests, rationale };
+      return { action: 'Partial Rebalance', holdingIds, client, redeem, destinations: dests, rationale, ...when };
     }
     case 'Top-Up': return { action: 'Top-Up', holdingIds, client, add: typed ?? { basis: 'amount', paise: 0 }, rationale };
   }
+}
+
+/** CR-0070: when a sale is carried out, one small choice in the row's own line; it moves no figure of the plan (the plan in stages reads it). */
+export const WHEN_LABEL = 'When to sell';
+export const WHEN_OPTIONS: readonly { value: SaleWhen | ''; label: string }[] = [
+  { value: '', label: 'As soon as long term' }, { value: 'now', label: 'Now' }, { value: 'march', label: 'Before 31 March' }, { value: 'later', label: 'Next financial year' },
+];
+
+/** A sale with another "When to sell" ('' for the rule: each unit once it is long term), or null for any other row, any other word, or no change. */
+export function withWhen(row: ScenarioRow, value: string): ScenarioRowInput | null {
+  if ((row.action !== 'Exit' && row.action !== 'Partial Rebalance') || value === (row.when ?? '')) return null;
+  const to = WHEN_OPTIONS.find((o) => o.value === value);
+  if (!to) return null;
+  const { id: _id, when: _was, ...rest } = row;
+  return to.value === '' ? rest : { ...rest, when: to.value };
 }
 
 /** A row with its quantity replaced (the typed field is the plan's quantity), or null for a row that has none. */
@@ -837,6 +854,8 @@ export type RowVM = {
   /** W-192: the row's money in paise as the Amount column shows it, for the screen's sort only; null where the column is blank
    * (Retain, a New Addition whose percent has no client yet). */
   sortAmount: number | null;
+  /** CR-0070: a sale's "When to sell" ('' for the rule); null for the other actions. */
+  when: SaleWhen | '' | null;
 };
 export type StripItem = { id: string; label: string; text: string; negative: boolean };
 export type KeptRowVM = { key: string; n: number; clientText: string; name: string; category: string; product: string; asset: string; action: ScenarioAction; rationale: string };
@@ -963,6 +982,7 @@ export function worksheetVM(s: AppState, read: WsRead): WorksheetVM {
         amount: { kind: 'add', ...linkedBoxes(row.add, ofClient, unit, money) }, worked: fullText(money, unit),
         ofText: null, pctOf: { label: portfolioShare(clients.length), base: ofClient, text: ofClient === null ? null : `of ${moneyText(ofClient, unit)}` }, rationale: row.rationale, refusal, dests: null, unallocated: null, reinvest: null,
         links: linksOf(row), note: c.note, sortAmount: known || row.add.basis === 'amount' ? money : null,
+        when: null,
       };
     }
     const d = describeHoldings(row.holdingIds, byId);
@@ -1008,6 +1028,7 @@ export function worksheetVM(s: AppState, read: WsRead): WorksheetVM {
       ofText: d.hs.length > 0 ? `of ${moneyText(base, unit)}` : null, pctOf: amount.kind === 'qty' ? { label: WS.ofHolding, base, text: null } : null,
       rationale: row.rationale, refusal, dests, unallocated, reinvest, links: linksOf(row), note: null,
       sortAmount: row.action === 'Retain' ? null : money,
+      when: row.action === 'Exit' || row.action === 'Partial Rebalance' ? row.when ?? '' : null,
     };
   });
 

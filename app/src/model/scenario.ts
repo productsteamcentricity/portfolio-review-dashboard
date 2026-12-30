@@ -52,6 +52,12 @@ export type FundChoice =
 export type Destination = { fund: FundChoice; share: Quantity };
 
 /**
+ * When the adviser wants a sale carried out (CR-0070, for the plan in stages): at once, before 31 March, or in the next financial year.
+ * Absent on a row: each unit as soon as it is long term. It moves no figure of the plan.
+ */
+export type SaleWhen = 'now' | 'march' | 'later';
+
+/**
  * One row of the plan. Retain moves no money. Exit redeems the whole of its holdings. Partial Rebalance redeems
  * `redeem` (an amount, or a percent of its holdings' market value). Top-Up adds `add` (an amount, or a percent of the
  * holding's current market value: D75) and has no destinations. New Addition adds one fund for one named client (M3), by
@@ -62,11 +68,11 @@ export type ScenarioRow =
   | { id: ScenarioRowId; action: 'Retain'; holdingIds: readonly HoldingId[]; client: ClientId | 'combined'; rationale: string }
   | {
       id: ScenarioRowId; action: 'Exit'; holdingIds: readonly HoldingId[]; client: ClientId | 'combined';
-      destinations: readonly Destination[]; rationale: string;
+      destinations: readonly Destination[]; rationale: string; when?: SaleWhen;
     }
   | {
       id: ScenarioRowId; action: 'Partial Rebalance'; holdingIds: readonly HoldingId[]; client: ClientId | 'combined';
-      redeem: Quantity; destinations: readonly Destination[]; rationale: string;
+      redeem: Quantity; destinations: readonly Destination[]; rationale: string; when?: SaleWhen;
     }
   | {
       id: ScenarioRowId; action: 'Top-Up'; holdingIds: readonly HoldingId[]; client: ClientId | 'combined'; add: Quantity;

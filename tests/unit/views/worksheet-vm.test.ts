@@ -28,7 +28,7 @@ import { nodeWiring } from '../../helpers/node-wiring.ts';
 import { memoryPrefs } from '../../helpers/sample-review.ts';
 import {
   withoutRowErrors, addFormBase, addRowInput, bpText, changeAction, clientChoices, commitField, entryOptionText, fullText, fundEntries, HELD_ACTIONS, moneyText,
-  otherBox, parseAmount, parsePercent, portfolioShare, rowAmount, rowBase, withDestinationRest, worksheetVM as worksheetVMOf, WS, x1, type WorksheetVM,
+  otherBox, parseAmount, parsePercent, portfolioShare, rowAmount, rowBase, withDestinationRest, withWhen, worksheetVM as worksheetVMOf, WS, x1, type WorksheetVM,
 } from '../../../app/src/views/worksheet-vm.ts';
 
 const SRC = 'a'.repeat(64) as SourceFileId;
@@ -361,6 +361,24 @@ describe('W-138: changing a row\'s action (D99, B4: one pure function, the 4 x 4
       });
     }
   }
+  test('CR-0070: "When to sell" goes with a sale to the other kind of sale, and with nothing else; withWhen sets it, "" takes it off', () => {
+    const exit = { id: rid(1), action: 'Exit', ...base, destinations: [], when: 'march' } as ScenarioRow;
+    const partial = changeAction(exit, 'Partial Rebalance')!;
+    assert.equal((partial as { when?: string }).when, 'march');
+    assert.equal((changeAction({ ...partial, id: rid(1) } as ScenarioRow, 'Exit') as { when?: string }).when, 'march');
+    for (const to of ['Retain', 'Top-Up'] as const) assert.equal('when' in changeAction(exit, to)!, false, to);
+    const plain = { action: 'Exit', ...base, destinations: [] };
+    assert.deepEqual(withWhen(exit, 'later'), { ...plain, when: 'later' });
+    assert.deepEqual(withWhen(exit, ''), plain, 'the rule: each unit once it is long term');
+    for (const same of ['march', 'soon', 'March']) assert.equal(withWhen(exit, same), null, same);
+    assert.equal(withWhen({ id: rid(1), ...plain } as ScenarioRow, ''), null);
+    assert.equal(withWhen({ id: rid(1), action: 'Top-Up', ...base, add: { basis: 'amount', paise: 5 } }, 'now'), null);
+    const vm = reviewVM(stateOf(FAMILY, [
+      { action: 'Exit', holdingIds: ['h4'], client: 'cl_b', destinations: [], rationale: '', when: 'now' }, ...HAND().slice(1),
+      { action: 'Retain', holdingIds: [], client: 'cl_a', rationale: '' }, newAdditionInput({ kind: 'typed', name: 'Echo Gilt Fund' }, 'cl_a'),
+    ] as never));
+    assert.deepEqual(vm.rows.map((r) => r.when), ['now', '', null, null, null]);
+  });
   test('Exit -> Partial Rebalance at 100.00 % leaves the figures unchanged; -> Top-Up with no figure is refused beside the row', () => {
     const e = fundEntries(FAMILY, CLIENTS);
     const exitRow = { ...addRowInput(e[2]!, 'combined', 'Exit', null)!, id: rid(1) } as ScenarioRow;
