@@ -125,6 +125,9 @@ Equity Savings (its short futures are listed), Kotak Equity Savings (none are), 
 book with an "Income Plus Arbitrage" fund of funds: every slide ticked, the four decks are equal to the byte; in the workbooks two cells of the Overlap sheet differ, by that sentence; of the
 look-through and of every screen no other field differs.
 
+The sample family, at each of its five scopes, gives the same result. The overlap slide prints that sentence too, but only where a scope holds fewer than two equity funds and the slide therefore
+shows its hybrid funds: one of the five decks, by the two words that are gone.
+
 ## Differences from the current dashboard
 
 The current dashboard keeps its figures, so the two now differ where an arbitrage fund is held. The parity tests name each difference and hold everything else equal:
