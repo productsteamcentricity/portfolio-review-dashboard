@@ -11,7 +11,7 @@
 import type { CellSpec, SheetSpec, StyleSpec } from '../spec.ts';
 import { numCell, strCell } from '../spec.ts';
 import type { UnitMoveVM, WorksheetVM } from '../../../views/worksheet-vm.ts';
-import { STRIP, WS } from '../../../views/worksheet-vm.ts';
+import { STRIP, WHOLE_UNITS, WS } from '../../../views/worksheet-vm.ts';
 import { unitName } from '../../../views/format.ts';
 
 export const REBALANCING_SHEET = 'Portfolio Rebalancing';
@@ -45,6 +45,7 @@ function unitsRows(moves: readonly UnitMoveVM[]): CellSpec[][] {
     [], REBALANCING_UNITS_HEADERS.map((h) => strCell(h, { font: 'bold' })),
     ...moves.map((m) => [strCell(m.client), strCell(m.name), units(m.held), units(m.perUnit), strCell(m.folio), units(m.sold), units(m.bought), units(m.left), m.note === null ? null : strCell(m.note)]),
     [strCell(REBALANCING_NOTE_UNITS)],
+    ...(moves.some((m) => m.note === WHOLE_UNITS) ? [[strCell(WS.unitsWhole)]] : []), // D487: the screen's own sentence
   ];
 }
 
@@ -55,8 +56,8 @@ export function rebalancingRows(input: RebalancingSheetInput): CellSpec[][] {
   const u = unitName(vm.unit);
   const rows: CellSpec[][] = [];
   for (const r of vm.rows) {
-    // CR-0070: the money the plan moves (a sale's units at their value), so that the rows add up to the totals below
-    const amount = r.amount.kind === 'exit' ? r.amount.text : r.amount.kind === 'retain' ? (r.ofText ?? '').replace(/^of /, '') : r.worked;
+    // CR-0070: the money the plan moves (a sale's units at their value) with all its digits, so that the rows add up to the totals below
+    const amount = r.amount.kind === 'retain' ? (r.ofText ?? '').replace(/^of /, '') : r.worked;
     const share = r.amount.kind === 'retain' ? '' : r.amount.pct;
     const dests = r.dests && r.dests.length > 0 ? r.dests : [null];
     dests.forEach((d, j) => {
@@ -66,12 +67,12 @@ export function rebalancingRows(input: RebalancingSheetInput): CellSpec[][] {
         : [null, null, null, null, null, ...fund, null]);
     });
   }
-  const strip = (id: string): string => vm.strip.find((s) => s.id === id)?.text ?? '';
+  const strip = (id: string): string => vm.strip.find((s) => s.id === id)?.full ?? '';
   if (vm.rows.length > 0) {
     rows.push([null, strCell(`Total: ${STRIP[1]}`), money(strip('ws-strip-released')), null, null, strCell(`Total: ${STRIP[3]}`), money(strip('ws-strip-deployed')), null, null]);
   }
   rows.push([]);
-  for (const s of vm.strip) rows.push([strCell(s.id === 'ws-strip-pct' ? s.label : `${s.label} (${u})`), null, s.id === 'ws-strip-pct' ? pct(s.text) : money(s.text)]);
+  for (const s of vm.strip) rows.push([strCell(s.id === 'ws-strip-pct' ? s.label : `${s.label} (${u})`), null, s.id === 'ws-strip-pct' ? pct(s.full) : money(s.full)]);
   rows.push([]);
   if (vm.rows.length === 0) rows.push([strCell(REBALANCING_NO_ROWS)]);
   if (vm.line) rows.push([strCell(vm.line)]);

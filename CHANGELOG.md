@@ -11,8 +11,12 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **Behind it the plan is worked in units:** what is typed for a sale becomes units at once (to 0.001, never more than held; a whole exit is
   every unit on file) and its money is the value of those units. A purchase keeps its amount and has its units. A plan that nets to zero as
   typed nets to zero. A holding without units on file is worked in rupees, as before. The tax of a plan takes the plan's own units.
+- **What trades on an exchange is sold and bought in whole units** (shares, ETFs, bonds, REITs and InvITs, by product class): a part sale is the
+  nearest whole unit, a purchase the whole units its amount pays for. A holding of which 0.001 unit is worth more than ₹100, such as a PMS given
+  as one unit, is worked in rupees. Where whole units bring another sum than the proposed funds take, the row, the plan's line, the deck
+  and the workbook say by how much, and one click at the fund mends it.
 - **The units are shown,** small and read only, under each amount of the plan, and in the workbook's Portfolio Rebalancing sheet (held, value per
-  unit, sold, bought, left). The deck's Portfolio Actions stays in amounts.
+  unit, sold, bought, left), where every amount and total now has all its digits. The deck's Portfolio Actions stays in amounts.
 - **"When to sell"** on an Exit and a Partial Rebalance: as soon as long term, now, in March once long term, or next financial year. It moves no
   figure; it is kept for the plan in stages.
 - The current dashboard is unchanged. Record: [CR-0070](docs/change-requests/CR-0070-plan-in-units.md).

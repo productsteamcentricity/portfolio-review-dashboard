@@ -52,7 +52,8 @@ export type WsFns = PickerFns & {
   onDestAmount: (rowId: string, j: number, text: string) => void;
   onDestPct: (rowId: string, j: number, text: string) => void;
   onDestRemove: (rowId: string, j: number) => void;
-  /** W-276: proposed fund `j` takes the row's money that has no fund yet; a separate row becomes the exit's proposed fund. */
+  /** W-276: proposed fund `j` takes the row's money that has no fund yet, or gives up what the units do not bring (D487); a separate row
+   * becomes the exit's proposed fund. */
   onDestRest: (rowId: string, j: number) => void;
   onLink: (rowId: string, exitRowId: string) => void;
   onOpen: (a: HeldAction) => void;
@@ -223,7 +224,7 @@ function DestRow({ r, d, rowBase, base, refusalId, ui, fns, unit }: { r: RowVM; 
             <PairBox p={pair} field="pct" onText={(text) => fns.onDestPct(r.rowId, d.j, text)} describedBy={[`${base}-name`, row]} />
           </div>
         </div>
-        {r.reinvest?.rest
+        {r.reinvest?.rest && d.rest
           ? <button type="button" class="btn btn-small ws-rest" id={`${base}-rest`} aria-describedby={ids(`${base}-name`, row)} onClick={() => fns.onDestRest(r.rowId, d.j)}>{r.reinvest.rest}</button>
           : null}
       </td>
