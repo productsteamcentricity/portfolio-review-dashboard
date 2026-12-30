@@ -264,7 +264,8 @@ for (const id of FAMILIES) {
       assert.deepEqual(ABSENT.map((a, i) => a.re.test(samples[i]!)), [true, true, true, true]);
       for (const a of ABSENT) assert.deepEqual(out.filter((s) => a.re.test(s.text)).map((s) => s.where), [], `Absent: ${a.clause}`);
       // the rebalancing section: none of its components is in the deck the Audit Log records, no slide carries its title
-      const exported = r.book.cells.filter((c) => typeof c.v === 'string' && /slides=C-01 /.test(c.v)).map((c) => String(c.v));
+      // CR-0062: the deck opens with the logo page (C-56), then the cover
+      const exported = r.book.cells.filter((c) => typeof c.v === 'string' && /slides=C-56 C-01 /.test(c.v)).map((c) => String(c.v));
       assert.equal(exported.length, 1, 'the full deck export is in the Audit Log with its slide ids');
       const ids = /slides=([^;]*)/.exec(exported[0]!)![1]!.split(' ');
       assert.equal(ids.filter((x) => x === 'C-07').length, 1, 'one C-07');
@@ -294,7 +295,7 @@ for (const id of FAMILIES) {
       const rows = audit.slice(1).filter((x) => x[kind] === 'export');
       assert.equal(rows.length, 2, 'the full deck and the slide, exported before the workbook');
       for (const x of rows) assert.match(String(x[detail]), /(^|; )mode=RO(; |$)/);
-      assert.ok(rows.some((x) => /^bytes=\d+; fileName=\S.*; kind=pptx; mode=RO; sha256=[0-9a-f]{64}; slides=C-01 /.test(String(x[detail]))), 'key order: bytes, fileName, kind, mode, sha256, slides');
+      assert.ok(rows.some((x) => /^bytes=\d+; fileName=\S.*; kind=pptx; mode=RO; sha256=[0-9a-f]{64}; slides=C-56 C-01 /.test(String(x[detail]))), 'key order: bytes, fileName, kind, mode, sha256, slides');
       // W-106 (KI-422): the Read Me's Mode row prints the screen's label (views/observations-vm.ts MODE_LABEL.RO)
       const readMe = sheet(r, 'Read Me and Controls');
       assert.deepEqual(readMe.find((x) => x[0] === 'Mode')?.slice(0, 3), ['Mode', 'Portfolio Review Only', null]);

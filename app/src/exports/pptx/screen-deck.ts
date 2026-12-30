@@ -104,6 +104,7 @@ import { cioPage1VM, cioPage2VM, companiesAfter, equityNet, type CioRun } from '
 import { lintText } from './text-lint.ts';
 import { C54_POST_ID, C54_PRE_ID, c54Renderer, type C54Input } from './components/C-54-weighted-analytics.ts'; // CR-0052
 import { c55Renderer } from './components/C-55-rebalance-why.ts';
+import { C56_ID } from './components/C-56-logo-page.ts'; // CR-0062
 import { changeParagraphs, currentParagraphs } from '../../commentary/rebalancing-analytics.ts';
 import { equityKnownOf, fundBookKnownOf } from '../../commentary/net-equity.ts';
 import { equityLooked, rebalancingAnalytics } from '../../views/rebalancing-analytics-vm.ts';
@@ -573,15 +574,19 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
   };
 }
 
-/** Throws unless every slide of the file shows the marker's text. Exported for its refusal test (W-56b C1). */
-export async function scanMarker(bytes: Uint8Array, lib: PptxLib): Promise<void> {
+/** Throws unless every slide of the file shows the marker's text. Exported for its refusal test (W-56b C1). CR-0062: but the logo
+ * page, named by its slide number (`logoPages`), which must hold no text at all. */
+export async function scanMarker(bytes: Uint8Array, lib: PptxLib, logoPages: ReadonlySet<number> = new Set()): Promise<void> {
   const zip = await lib.JSZip.loadAsync(bytes);
   const unmarked: string[] = [];
   let slides = 0;
   for (const [name, entry] of Object.entries(zip.files)) {
-    if (!/^ppt\/slides\/slide\d+\.xml$/.test(name)) continue;
+    const at = /^ppt\/slides\/slide(\d+)\.xml$/.exec(name);
+    if (!at) continue;
     slides++;
-    if (!(await entry.async('string')).includes(DECK_PREVIEW_MARKER)) unmarked.push(name);
+    const xml = await entry.async('string');
+    if (logoPages.has(Number(at[1]))) { if (/<a:t>/.test(xml)) unmarked.push(name); continue; }
+    if (!xml.includes(DECK_PREVIEW_MARKER)) unmarked.push(name);
   }
   if (slides === 0 || unmarked.length) throw new Error(`A preview deck is refused: ${unmarked.length} slide(s) do not show "${DECK_PREVIEW_MARKER}"`);
 }
@@ -608,7 +613,8 @@ export async function buildScreenDeck(
 ): Promise<ScreenDeck> {
   // W-189: the one mode of the deck follows the build: a preview build's carries the marker, a release build's none.
   const release = inp.overview.meta.previewMarker === null;
-  const plan = deckPlanOf(inp);
+  // CR-0062: the plan of a deck built without a logo has no logo page, whatever the input says
+  const plan = deckPlanOf(opts.logo === null ? { ...inp, hasLogo: false } : inp);
   // W-118a: the scope's position as the file name gives it ("Client_1" -> "Client 1"); null at family scope.
   const scopeWord = plan.scope.kind === 'family' || plan.scope.filePart === null ? null : plan.scope.filePart.replace(/_/g, () => ' ');
   const label = inp.overview.meta.familyLabel;
@@ -616,7 +622,7 @@ export async function buildScreenDeck(
   const notices = new Set<string>();
   const content = { ...screenRenderers(inp, plan, resolveSelection(plan.manifest, req).ids, (n) => notices.add(n)), ...(opts.renderers ?? {}) };
   // CR-0052: and one for each slide of client-plan.ts that is drawn beside that list; none for a slide in no deck
-  for (const c of [...RENDERED_COMPONENTS.filter((x) => !IN_NO_DECK.includes(x)), ...DECK_ONLY.flatMap((x) => (x.drawn ? [x.id.split(':')[0]!] : [])), ...Object.keys(DRAWN_HERE)]) if (!content[c]) throw new Error(`no screen renderer for ${c}`);
+  for (const c of [...RENDERED_COMPONENTS.filter((x) => !IN_NO_DECK.includes(x)), ...DECK_ONLY.flatMap((x) => (x.drawn && x.role === 'content' ? [x.id.split(':')[0]!] : [])), ...Object.keys(DRAWN_HERE)]) if (!content[c]) throw new Error(`no screen renderer for ${c}`);
   const out: SelectedDeck = await buildSelectedDeck(plan.manifest, req, {
     // W-118a (D54, the Moderator's decision under the owner's delegation of 10 Dec 2026, he can overturn it): at a client or
     // adviser scope the file's title property adds the POSITION the file name carries (", Client 1" / ", Adviser 2"), never
@@ -631,7 +637,7 @@ export async function buildScreenDeck(
   }, lib);
   if (out.kind === 'nothing-selected') return out;
   if (release) await scanNoMarker(out.deck.bytes, lib);
-  else await scanMarker(out.deck.bytes, lib);
+  else await scanMarker(out.deck.bytes, lib, new Set(out.deck.numbering.filter((n) => n.id === C56_ID).map((n) => n.first)));
   const what = req.scope === 'full' ? { kind: 'full' as const }
     : req.scope === 'section' ? { kind: 'section' as const, title: plan.manifest.sections.find((s) => s.id === req.sectionId)?.title ?? req.sectionId }
       : { kind: 'picked' as const };

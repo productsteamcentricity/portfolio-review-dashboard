@@ -32,6 +32,7 @@ import { renderC01 } from './components/C-01-cover.ts';
 import { renderC03 } from './components/C-03-section-divider.ts';
 import { C05_NAMES, DISCLAIMER_PLACEHOLDER_MARKER, disclaimerGuard, renderC05, visibleForm, type DisclaimerText } from './components/C-05-disclaimer.ts';
 import { renderC06 } from './components/C-06-closing.ts';
+import { renderC56 } from './components/C-56-logo-page.ts';
 
 /**
  * A content component's renderer: adds its slides (one or more pages) and returns its page count and chart labels (a
@@ -101,22 +102,27 @@ function producedSlides(pptx: PptxPresentation): number {
   return slides.length;
 }
 
-/** What the file shows decides, whatever a renderer did: a preview deck has the marker on every slide, a final deck on none. */
-async function checkMarkers(raw: Uint8Array, preview: boolean, slides: number, lib: PptxLib): Promise<void> {
+/** What the file shows decides, whatever a renderer did: a preview deck has the marker on every slide but the logo page (`logoPages`,
+ * its slide numbers: a page with no text), a final deck on none. */
+async function checkMarkers(raw: Uint8Array, preview: boolean, slides: number, lib: PptxLib, logoPages: ReadonlySet<number>): Promise<void> {
   const shapeName = `name="${C05_NAMES.placeholder}"`;
   const zip = await lib.JSZip.loadAsync(raw);
   let files = 0;
   let marked = 0;
   for (const [name, entry] of Object.entries(zip.files)) {
-    if (!/^ppt\/slides\/slide\d+\.xml$/.test(name)) continue;
+    const at = /^ppt\/slides\/slide(\d+)\.xml$/.exec(name);
+    if (!at) continue;
     files++;
     const xml = await entry.async('string');
+    // CR-0062: the logo page holds the logo alone, a preview build's too; every other slide is counted
+    if (logoPages.has(Number(at[1]))) { if (/<a:t>/.test(xml)) throw new Error(`slide ${at[1]} is the logo page and holds text`); continue; }
     if (xml.includes(`name="${CHROME_NAMES.previewMarker}"`)) marked++;
     if (!preview && (xml.includes(shapeName) || xml.includes(DISCLAIMER_PLACEHOLDER_MARKER))) throw new Error('A final deck is refused: the file holds the disclaimer placeholder');
   }
   if (files !== slides) throw new Error(`the file holds ${files} slide(s), the numbering ${slides}`);
   if (!preview && marked > 0) throw new Error(`A final deck is refused: ${marked} slide(s) show a preview marker (a content renderer must draw the marker it is given, none in a final deck)`);
-  if (preview && marked !== slides) throw new Error(`A preview deck is refused: ${slides - marked} of ${slides} slide(s) show no preview marker`);
+  const due = slides - logoPages.size;
+  if (preview && marked !== due) throw new Error(`A preview deck is refused: ${due - marked} of ${due} slide(s) show no preview marker`);
 }
 
 function asBytes(out: unknown): Uint8Array {
@@ -143,7 +149,8 @@ export async function buildDeckFromIds(manifest: DeckManifest, ids: readonly str
   if (opts.logo && ![opts.logo.dataUri, opts.logo.darkUri ?? opts.logo.dataUri].every((u) => /^data:image\/(?:png|jpeg);base64,/.test(u))) throw new Error('the logo must be a PNG or JPEG data URI');
   const wanted = new Set(ids);
   for (const id of wanted) if (!manifest.slides.some((s) => s.id === id)) throw new Error(`${id} is not a slide of this deck`);
-  const plan = manifest.slides.filter((s) => wanted.has(s.id));
+  // CR-0062: a deck without a logo has no logo page, never an empty one
+  const plan = manifest.slides.filter((s) => wanted.has(s.id) && !(s.role === 'logo' && !opts.logo));
   for (const s of plan) {
     const r = unavailableReason(manifest, s);
     if (r !== null) throw new Error(`${s.id} cannot be in the deck: ${r}`);
@@ -183,7 +190,8 @@ export async function buildDeckFromIds(manifest: DeckManifest, ids: readonly str
   for (const s of plan) {
     let pages = 1;
     const before = producedSlides(pptx);
-    if (s.role === 'cover') renderC01(pptx, { name: opts.cover?.name ?? null, asOnDay: opts.cover?.asOnDay ?? null, logo: opts.logo, previewMarker: marker, measure: opts.measure ?? cambria });
+    if (s.role === 'logo') renderC56(pptx, { logo: opts.logo as Logo });
+    else if (s.role === 'cover') renderC01(pptx, { name: opts.cover?.name ?? null, asOnDay: opts.cover?.asOnDay ?? null, logo: opts.logo, previewMarker: marker, measure: opts.measure ?? cambria });
     else if (s.role === 'divider') renderC03(pptx, { title: s.title, logo: opts.logo, previewMarker: marker });
     else if (s.role === 'disclaimer') renderC05(pptx, { disclaimer, logo: opts.logo, previewMarker: marker });
     else if (s.role === 'closing') renderC06(pptx, { text: opts.closingText ?? null, logo: opts.logo, previewMarker: marker });
@@ -205,7 +213,8 @@ export async function buildDeckFromIds(manifest: DeckManifest, ids: readonly str
     else sections.push({ id: n.section, title: manifest.sections.find((x) => x.id === n.section)?.title ?? n.section, first: n.first, slides: n.pages });
   }
   const raw = asBytes(await pptx.write({ outputType: 'uint8array' }));
-  await checkMarkers(raw, marker !== null, next - 1, lib);
+  const logoPages = new Set(numbering.filter((n) => plan.some((s) => s.id === n.id && s.role === 'logo')).map((n) => n.first));
+  await checkMarkers(raw, marker !== null, next - 1, lib, logoPages);
   const bytes = await postprocessDeck(raw, { now: opts.now(), charts, ...(opts.reviewMode ? { reviewMode: opts.reviewMode } : {}) }, lib.JSZip);
   return { bytes, slides: next - 1, built: plan.map((s) => s.id), numbering, sections };
 }

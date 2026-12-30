@@ -358,7 +358,8 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
     ], measure);
     const marks = new Set(nameMarks.filter((m) => markerNotes(foot.kept, [m]).length > 0));
     const table = fitTable<HoldingsRowVM>({
-      joined: true, box: CONTENT_AREA, header, rows: client.rows, dense: true, measure,
+      // CR-0062: a client's table of two pages stands on one when it fits there at the deck's floor for a table (9 pt, a point above and below a line)
+      joined: true, box: CONTENT_AREA, header, rows: client.rows, dense: true, onePage: true, measure,
       shares: cols.map((c) => c.width), wrap: cols.flatMap((c, i) => (c.id === 'name' || c.id === 'distributor' ? [i] : [])),
       cells: (r) => ({ texts: deckTexts(r, cols, marks), bold: r.level !== 'item', indent: C21_LAYOUT.table.indent[r.level] }),
       kinds: { isTotal: (r) => r.level === 'grand', isGroupHeader: (r) => r.level === 'asset' || r.level === 'product' },

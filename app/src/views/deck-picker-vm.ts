@@ -104,6 +104,8 @@ export function noteC21Family(n: number): string {
 }
 /** W-187: the family scope with no included holding (section 5 shows no sheet). */
 export const R_C21_NONE = 'No included holding, so there is no holdings sheet';
+/** CR-0062: the logo page of a deck with no logo (a build with no built-in logo, and none uploaded). */
+export const R_C56_NO_LOGO = 'No logo is chosen, so there is no logo page';
 export const R_C22_NONE = 'No holding has a performance table';
 export const R_C22_SCOPE = 'The performance tables are the family\'s: a performance slide for a client or an adviser is not built yet';
 /** W-186: without a transactions file the slide takes the base file's XIRRs; absent only when no holding of the scope has one. */
@@ -149,6 +151,8 @@ export type DeckInputs = {
   lookthrough: ReviewLookthrough | null;
   scopeKey: string;
   mode: DeckMode;
+  /** CR-0062: whether a logo is chosen for the slides (the store's logo); false: the deck has no logo page. Left out: taken as chosen. */
+  hasLogo?: boolean;
   /** A33: section 4's overlap choice (the funds ticked, null for all, and the threshold), as the screen holds it. */
   overlap: { selected: number[] | null; thresholdPct: number };
   /** A33: the MF Monitor's own date, the yield and duration's (section 4's mfMonitorAsOn); null when not known. */
@@ -479,6 +483,7 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   }
   const absent = new Map<string, string>();
   const notes: Record<string, string> = { 'C-01': deckNameLine(inp.deckNames ?? NO_DECK_NAMES).text };
+  if (inp.hasLogo === false) absent.set('C-56', R_C56_NO_LOGO); // CR-0062: never an empty logo page
   if (scope.kind !== 'family') absent.set('C-08', R_C08_SCOPE);
   if (scope.kind !== 'family') absent.set('C-25', R_C25_SCOPE); // W-175: 'always' at the family scope (the plan's rule)
   if (typeof inp.ipsProfile !== 'number') absent.set('C-12', R_C12_PROFILE); // CR-0037
