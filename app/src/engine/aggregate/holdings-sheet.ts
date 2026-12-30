@@ -1,8 +1,9 @@
 // The per-client holding sheets (parity row E-25; roadmap M3, NB-M3b; test build 1). A port of the live page's
 // PER-CLIENT HOLDING SHEETS (07_engine.js:1815-1880) on the new build's figures:
 //   - one sheet per client, highest CMV first (ties keep their first appearance); holdings without a client together;
-//   - rows: each asset class in ASSET_ORDER, then its products by CMV, highest first, then the holdings by CMV, then the
-//     client's Grand Total;
+//   - rows: each asset class in ASSET_ORDER, then its products by CMV, highest first, then the holdings, then the client's Grand
+//     Total. CR-0072: the holdings of one fund (one scheme at two distributors, say) stand next to each other: the funds by their
+//     whole CMV, then a fund's holdings by CMV; a fund of one holding stands where it did;
 //   - invested value, gain and absolute return follow the totals' rules (totals.ts groupFigures: KI-007, OD-18), the
 //     allocation is a row's CMV over the client's CMV;
 //   - CR-0028 (the owner's rulings of 22 Dec 2026; KI-535): an asset or product row's XIRR and BMXIRR are the sleeve rule's
@@ -25,6 +26,7 @@ import type { ClientId, HoldingId } from '../../model/ids.ts';
 import type { AssetKey } from '../../model/review.ts';
 import type { DayNumber, Value } from '../../model/value.ts';
 import { ASSET_ORDER } from '../../model/review.ts';
+import { fundName } from '../../insights/language/format.ts';
 import { present } from '../value.ts';
 import { groupFigures, isIncluded, pctOf, sourcesOf } from './totals.ts';
 import { assetKeyOf } from './allocation.ts';
@@ -58,6 +60,8 @@ export type HoldingsSheetRow = {
   /** Item rows only. */
   distributor?: string | null;
   purchaseDate?: Value<DayNumber>;
+  /** CR-0072, item rows: the fund the holding is of, whatever its folio, distributor, plan or option. */
+  fund?: string;
   /** CR-0056: this row is the n-th of the base-file rows of one holding whose rows state different XIRRs. */
   part?: { n: number; of: number };
 };
@@ -90,6 +94,9 @@ function groupBy<K>(members: readonly Holding[], keyOf: (h: Holding) => K): Map<
   }
   return out;
 }
+
+/** CR-0072: what tells one fund from another on the sheet: the scheme's name without its plan and option. */
+const fundOf = (h: Holding): string => fundName(h.instrumentName.replace(/\s+/g, ' ')).toLowerCase();
 
 function sumCmv(members: readonly Holding[]): number {
   let s = 0;
@@ -132,14 +139,15 @@ export function computeHoldingsSheets(holdings: readonly Holding[], opts: { flow
       const prods = byCmv([...groupBy(ams, (h) => h.product).entries()], ([, ms]) => sumCmv(ms));
       for (const [product, pms] of prods) {
         rows.push(subtotal('product', product, pms));
-        for (const h of byCmv([...pms], cmvOf)) {
+        const funds = byCmv([...groupBy(pms, fundOf).values()], (ms) => ms.reduce((s, h) => s + cmvOf(h), 0));
+        for (const h of funds.flatMap((ms) => byCmv(ms, cmvOf))) {
           const lines = printedLinesOf(h);
           lines.forEach((l, i) => {
             const f = groupFigures([lines.length > 1 ? { ...h, cmv: l.cmv, invested: l.invested } : h], h.instrumentName);
             rows.push({
               level: 'item', label: h.instrumentName, holdingIds: [h.id], cmv: f.cmv, invested: f.invested, gain: f.gain, absReturnPct: f.absReturnPct,
               allocationPct: pctOf(f.cmv, total.cmv), xirr: l.xirr, bmXirr: l.bmXirr, xirrSource: 'holding', holdingSource: holdingReturnsSource(h), withoutInvested: f.withoutInvested,
-              distributor: h.distributorLabel, purchaseDate: l.purchaseDate, ...(lines.length > 1 ? { part: { n: i + 1, of: lines.length } } : {}),
+              distributor: h.distributorLabel, purchaseDate: l.purchaseDate, fund: fundOf(h), ...(lines.length > 1 ? { part: { n: i + 1, of: lines.length } } : {}),
             });
           });
         }

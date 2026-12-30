@@ -5,7 +5,8 @@
 // nothing here computes, sorts or rounds a value. On the slide only, adjacent instrument rows of one page with the same
 // distributor label share one merged distributor cell (Q-34; never in Excel). The table fills its page (fit.ts); a long one
 // runs over pages with the header row and the Grand Total on every page, "(n/N)" in the title, no page ending with a group
-// header (KI-122) and no row below the footnote line (KI-110).
+// header (KI-122), no fund's folios parted by a page's end where that costs no slide (CR-0072) and no row below the footnote line
+// (KI-110).
 //
 // The helpers below the component (borders, row height, footnote, status sentences, the XML-safe copy) are shared by
 // C-22 and C-24.
@@ -316,6 +317,19 @@ export function noteBoxHeight(box: readonly string[], measure: Measure): number 
   return measure.lines(box.join(' '), typeSize('footnote'), false, CHROME.footnote.w) * lineH + C21_LAYOUT.noteBoxGap;
 }
 
+/** CR-0072: a fund of at most this many rows stands on one page; a longer one (a holding listed purchase by purchase) runs on. */
+export const FUND_ROWS_KEPT = 8;
+/** CR-0072: the rows followed by another row of the same fund, which a page does not end on: the page cutter moves them on with it, as it
+ * moves a group's heading (paginateTable). */
+export function rowsBeforeSameFund(rows: readonly HoldingsRowVM[]): ReadonlySet<HoldingsRowVM> {
+  const out = new Set<HoldingsRowVM>();
+  for (let i = 0, j = 0; i < rows.length; i = j) {
+    for (j = i + 1; j < rows.length && rows[i]!.fund !== undefined && rows[j]!.fund === rows[i]!.fund;) j++;
+    if (j - i <= FUND_ROWS_KEPT) for (const r of rows.slice(i, j - 1)) out.add(r);
+  }
+  return out;
+}
+
 /** CR-0037: the title with the name chosen for the review, or without one when none is chosen or it does not fit the title's line. */
 function chosenTitle(name: string | null, pages: number, measure: Measure): string {
   const full = name === null ? C21_TITLE : `${C21_TITLE}: ${deckText(name)}`;
@@ -359,13 +373,17 @@ export function renderC21(pptx: PptxPresentation, source: HoldingsVM, opts: C21O
       opts.asOnText ? `Portfolio as on ${xmlSafe(opts.asOnText)}.` : '', ...essential, ...computed, ...caption, missing(client.rows) ? NA_NOTE : '', ...markerNotes(client.notes, nameMarks),
     ], measure);
     const marks = new Set(nameMarks.filter((m) => markerNotes(foot.kept, [m]).length > 0));
-    const table = fitTable<HoldingsRowVM>({
+    const kept = rowsBeforeSameFund(client.rows);
+    const fitted = (together: boolean) => fitTable<HoldingsRowVM>({
       // CR-0062: a client's table of two pages stands on one when it fits there at the deck's floor for a table (9 pt, a point above and below a line)
       joined: true, box: CONTENT_AREA, header, rows: client.rows, dense: true, onePage: true, measure,
       shares: cols.map((c) => c.width), wrap: cols.flatMap((c, i) => (c.id === 'name' || c.id === 'distributor' ? [i] : [])),
       cells: (r) => ({ texts: deckTexts(r, cols, marks), bold: r.level !== 'item', indent: C21_LAYOUT.table.indent[r.level] }),
-      kinds: { isTotal: (r) => r.level === 'grand', isGroupHeader: (r) => r.level === 'asset' || r.level === 'product' },
+      kinds: { isTotal: (r) => r.level === 'grand', isGroupHeader: (r) => r.level === 'asset' || r.level === 'product' || (together && kept.has(r)) },
     });
+    // CR-0072: a fund's rows on one page, unless that takes one slide more
+    let table = fitted(true);
+    if (kept.size > 0 && table.pages.length > 1) { const free = fitted(false); if (free.pages.length < table.pages.length) table = free; }
     const title = opts.name === undefined ? c21Title(client.title, table.pages.length, measure) : chosenTitle(opts.name === null ? null : xmlSafe(opts.name), table.pages.length, measure);
     table.pages.forEach((page, p) => {
       slideNo += 1;

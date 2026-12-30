@@ -8,8 +8,8 @@ import assert from 'node:assert/strict';
 import type { BookRow } from '../fixtures/make-books.ts';
 import type { Holding } from '../../app/src/model/holding.ts';
 import type { Review } from '../../app/src/model/review.ts';
-import { ABSOLUTE_NOTE_DECK, buildHoldingsVM, UNITS_SOLD, XIRR_CAPTION, XIRR_CAPTION_DECK } from '../../app/src/views/holdings.ts';
-import { renderC21 } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
+import { ABSOLUTE_NOTE_DECK, buildHoldingsVM, UNITS_SOLD, XIRR_CAPTION, XIRR_CAPTION_DECK, type HoldingsVM } from '../../app/src/views/holdings.ts';
+import { FUND_ROWS_KEPT, renderC21, rowsBeforeSameFund } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
 import { footnoteFits } from '../../app/src/exports/pptx/client-table.ts';
 import { buildOverviewWorkbook, workbookInputFrom } from '../../app/src/exports/xlsx/overview-workbook.ts';
@@ -18,7 +18,7 @@ import { bookBytes } from '../fixtures/make-books.ts';
 import { loadSheetJS } from '../helpers/sheetjs.ts';
 import { nodeWiring, reviewOf } from '../helpers/node-wiring.ts';
 import { readXlsx, sheetByName, sheetTable } from '../helpers/xlsx-read.ts';
-import { assertLint, deckOf } from '../exports/pptx/sheet-deck.ts';
+import { assertContentArea, assertLint, deckOf, lib } from '../exports/pptx/sheet-deck.ts';
 
 const LAKH = 100_000;
 const CLIENT = 'Sample Member One';
@@ -85,5 +85,74 @@ describe('CR-0072 (1): the gain of the units still held, under its own name, and
     // with the mark `a` alone, the slide's note names the rows and the date itself
     const alone = buildHoldingsVM(computed(['absolute', 'absolute']), { deck: true }).clients[0]!.notes;
     assert.ok(alone.some((x) => x.startsWith('a: ') && x.includes('computed from the portfolio file\'s purchase rows, to 30 Sep 2026')), alone.join(' | '));
+  });
+});
+
+describe('CR-0072 (2): one fund\'s folios stand together', () => {
+  const BETA = { dist: 'Sample Distributor Beta' };
+  /** One fund in two folios of one distributor whose rows state different returns, one at two distributors, one in two plans. */
+  const book = reviewOfBook('folios', [
+    row('Axis Large Cap Fund-Reg(G)', 60, 90, 14.2, 16.9), row('Bandhan Flexi Cap Fund-Reg(G)', 44, 40, 11.8, 14.6), row('Axis Flexi Cap Fund-Reg(G)', 38, 50, 12.6, 12.1),
+    row('Mirae Asset Large Cap Fund-Reg(G)', 26, 35, 12.9, 12.2), row('Axis Value Fund-Reg(G)', 24, 30, 10.5, 11), row('Bandhan Flexi Cap Fund-Reg(G)', 18, 25, 9.1, 13.2),
+    row('Axis Flexi Cap Fund-Reg(G)', 10, 12, 8.4, 12.1, BETA), row('Axis Value Fund-Dir(G)', 5, 6, 11.3, 11),
+    row('HSBC Corporate Bond Fund-Reg(G)', 24, 28, 7.1, 6.9, { cat: 'Corporate Bond Fund', asset: 'Debt' }),
+  ]);
+
+  test('the funds by their whole value, a fund\'s holdings next to each other by value: on the screen, on the slide and in the workbook', async () => {
+    const want = [ // in Crore: 0.90; 0.65 in two folios; 0.62 at two distributors; 0.36 in two plans; 0.35
+      ['Axis Large Cap Fund-Reg(G)', '0.90'], ['Bandhan Flexi Cap Fund-Reg(G)', '0.40'], ['Bandhan Flexi Cap Fund-Reg(G)', '0.25'], ['Axis Flexi Cap Fund-Reg(G)', '0.50'], ['Axis Flexi Cap Fund-Reg(G)', '0.12'],
+      ['Axis Value Fund-Reg(G)', '0.30'], ['Axis Value Fund-Dir(G)', '0.06'], ['Mirae Asset Large Cap Fund-Reg(G)', '0.35'], ['HSBC Corporate Bond Fund-Reg(G)', '0.28'],
+    ];
+    const screen = buildHoldingsVM(book);
+    assert.deepEqual(screen.clients[0]!.rows.filter((r) => r.level === 'item').map((r) => [r.name, r.cells.cmv.text]), want);
+    const { inv } = await deckOf((p) => renderC21(p, buildHoldingsVM(book, { deck: true }), { logo: null, measure: cambria, previewMarker: null, asOnText: '30 Sep 2026' }));
+    const names = new Set(want.map((w) => w[0]!));
+    assert.deepEqual(inv.slides[0]!.tables[0]!.rows.filter((r) => names.has(r.cells[0]!.text)).map((r) => [r.cells[0]!.text, r.cells[4]!.text]), want);
+    const t = sheetTable(sheetByName(readXlsx(buildOverviewWorkbook({ ...workbookInputFrom(book, buildOverviewVM(book)), clientHoldings: screen })), CLIENT));
+    assert.deepEqual(t.filter((r) => r[0] === 'Holding').map((r) => r[1]), want.map((w) => w[0]));
+    // the order alone: the same rows as by value alone, and the same totals
+    const cr = (v: { kind: string; v?: number }): number => (v.kind === 'value' ? v.v! : 0);
+    const items = screen.clients[0]!.sheet.rows.filter((r) => r.level === 'item');
+    assert.equal(items.reduce((s, r) => s + cr(r.cmv), 0).toFixed(6), cr(screen.clients[0]!.sheet.cmv).toFixed(6));
+  });
+
+  /** A table of `n` funds worth n, n - 1, ... 1 hundredths of a Crore, fund k in `folios(k)` holdings at two distributors, as the slide gets it. */
+  const tableOf = (n: number, folios: (k: number) => number): HoldingsVM => {
+    const one = book.holdings.find((h) => h.instrumentName.startsWith('Mirae'))!;
+    const at = (v: number): Holding['cmv'] => ({ ...one.cmv, v } as Holding['cmv']);
+    const holdings = Array.from({ length: n }, (_x, k) => Array.from({ length: folios(k) }, (_y, i): Holding => ({
+      ...one, id: `f${k}-${i}` as Holding['id'], instrumentName: `Synthetic Fund ${String(k + 1).padStart(2, '0')}`, distributorLabel: i % 2 ? 'Beta' : 'Alpha',
+      cmv: at((n - k) / 100 * (folios(k) - i) / (folios(k) * (folios(k) + 1) / 2)),
+    }))).flat();
+    return buildHoldingsVM({ ...book, holdings } as Review, { deck: true });
+  };
+  const opts = { logo: null, measure: cambria, previewMarker: null };
+  const parted = (slides: Array<{ tables: Array<{ rows: Array<{ cells: Array<{ text: string }> }> }> }>): string[] => {
+    const at = new Map<string, Set<number>>();
+    slides.forEach((s, i) => s.tables[0]!.rows.forEach((r) => { const t = r.cells[0]!.text; if (t.startsWith('Synthetic')) at.set(t, (at.get(t) ?? new Set()).add(i)); }));
+    return [...at].filter(([, p]) => p.size > 1).map(([t]) => t);
+  };
+
+  test('a page\'s end never parts a fund\'s folios: the page before ends a row earlier', async () => {
+    // 2 group rows and 36 funds, each of the 18th and of no other in two folios: 39 rows and the Grand Total. By the page's room alone
+    // page 1 takes 20 rows, the 18th fund's first folio the last of them (c21-holdings.test.ts, the same count)
+    const vm = tableOf(36, (k) => (k === 17 ? 2 : 1));
+    const free = { ...vm, clients: vm.clients.map((c) => ({ ...c, rows: c.rows.map(({ fund: _f, ...r }) => r) })) } as HoldingsVM;
+    const before = (await deckOf((p) => renderC21(p, free, opts))).inv.slides, after = (await deckOf((p) => renderC21(p, vm, opts))).inv.slides;
+    assert.deepEqual(parted(before), ['Synthetic Fund 18']);
+    assert.deepEqual([parted(after), after.length], [[], before.length]);
+    assert.equal(after[1]!.tables[0]!.rows[1]!.cells[0]!.text, 'Synthetic Fund 18');
+    for (const s of after) assertContentArea(s);
+  });
+
+  test('it costs no slide, whatever the length; a longer fund runs on', () => {
+    const pages = (vm: HoldingsVM): number => renderC21(new lib.PptxGenJS(), vm, opts).pages;
+    for (let n = 14; n <= 44; n += 3) {
+      const vm = tableOf(n, (k) => 1 + (k % 3));
+      assert.equal(pages(vm), pages({ ...vm, clients: vm.clients.map((c) => ({ ...c, rows: c.rows.map(({ fund: _f, ...r }) => r) })) } as HoldingsVM), `${n} funds`);
+    }
+    const rows = (k: number) => tableOf(1, () => k).clients[0]!.rows;
+    assert.deepEqual([rowsBeforeSameFund(rows(1)).size, rowsBeforeSameFund(rows(2)).size, rowsBeforeSameFund(rows(FUND_ROWS_KEPT)).size, rowsBeforeSameFund(rows(FUND_ROWS_KEPT + 1)).size], [0, 1, FUND_ROWS_KEPT - 1, 0]);
+    assert.ok(pages(tableOf(3, () => 30)) <= 5, 'ninety rows of three funds fill their pages');
   });
 });

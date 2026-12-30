@@ -45,6 +45,8 @@ export type HoldingsRowVM = {
   cells: Record<Exclude<HoldingsColumnId, 'name' | 'purchaseDate' | 'distributor'>, CellDisplay>;
   /** '‡', '†' and '§' markers after the name; 'c' and 'a' for a figure computed from the base file's rows (CR-0056). */
   markers: string[];
+  /** CR-0072, a holding's row: its fund (HoldingsSheetRow.fund), so that the slide keeps a fund's rows on one page. */
+  fund?: string;
 };
 
 /** `sheet` is the engine's rows (Crore), for the workbook's client sheets (exports/xlsx/sheets/client-holdings.ts). */
@@ -105,6 +107,7 @@ function rowVM(r: HoldingsSheetRow, unit: Review['displayUnit'], mixed: boolean,
       absReturn: displayPct(r.absReturnPct),
     },
     markers,
+    ...(r.fund !== undefined ? { fund: r.fund } : {}),
   };
 }
 
