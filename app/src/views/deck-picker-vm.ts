@@ -544,15 +544,17 @@ export const STATE_TEXT: Readonly<Record<PickerState, string>> = {
   automatic: 'Follows the picks',
   unavailable: 'Unavailable',
 };
+/** CR-0065: beside a divider the analyst unticked. */
+export const DIVIDER_LEFT_OUT = 'Left out of the selected slides';
 
 export type PickerRowVM = {
   id: string;
   title: string;
   state: PickerState;
-  /** "Can be picked", "Always in a deck", "Follows the picks", "Unavailable: <reason>". */
+  /** "Can be picked", "Always in a deck", "Follows the picks" (a divider; unticked: "Left out of the selected slides"), "Unavailable: <reason>". */
   stateText: string;
   checked: boolean;
-  /** Only a selectable slide has a working tick. */
+  /** A selectable slide has a working tick; so has a divider (CR-0065), ticked until the analyst leaves it out. */
   disabled: boolean;
   note: string | null;
 };
@@ -609,17 +611,30 @@ export function effectivePicks(plan: DeckPlan, picks: readonly string[] | null):
   return picks === null ? [...plan.picker.defaultSelection] : [...picks];
 }
 
-/** The picks after a tick: one slide, or every selectable slide of a section; in deck order, each once. */
+/** CR-0065: a divider the analyst unticked stands among the picks as "!<its id>"; without it the divider follows its section. */
+export const dividerOff = (id: string): string => `!${id}`;
+
+/** The picks after a tick: one slide, or every selectable slide of a section; in deck order, each once. A divider's own tick
+ * (CR-0065) is kept after them; a section's tick leaves it as it is. */
 export function togglePicks(plan: DeckPlan, picks: readonly string[] | null, t: { id: string; on: boolean } | { sectionId: string; on: boolean }): string[] {
   const now = new Set(effectivePicks(plan, picks));
   const group = 'sectionId' in t ? plan.picker.groups.find((g) => g.sectionId === t.sectionId) : null;
   const ids = 'sectionId' in t ? (group?.entries.filter((e) => e.state === 'selectable').map((e) => e.id) ?? []) : [t.id];
   for (const id of ids) {
     const e = plan.picker.groups.flatMap((g) => g.entries).find((x) => x.id === id);
+    if (e?.state === 'automatic') { if (t.on) now.delete(dividerOff(id)); else now.add(dividerOff(id)); continue; }
     if (!e || e.state !== 'selectable') continue;
     if (t.on) now.add(id); else now.delete(id);
   }
-  return plan.manifest.slides.filter((s) => now.has(s.id)).map((s) => s.id);
+  return [...plan.manifest.slides.filter((s) => now.has(s.id)).map((s) => s.id), ...plan.manifest.slides.filter((s) => now.has(dividerOff(s.id))).map((s) => dividerOff(s.id))];
+}
+
+/** CR-0065: the request of the selected slides: the ticked slides, and the dividers the analyst unticked (every other divider follows
+ * its section: it is in the deck where a ticked slide sits there). */
+export function pickedRequest(plan: DeckPlan, picks: readonly string[] | null): Extract<SelectionRequest, { scope: 'picked' }> {
+  const on = effectivePicks(plan, picks);
+  const noDivider = plan.manifest.slides.filter((s) => s.role === 'divider' && on.includes(dividerOff(s.id))).map((s) => s.id);
+  return { scope: 'picked', ids: on.filter((id) => !id.startsWith('!')), ...(noDivider.length ? { noDivider } : {}) };
 }
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
@@ -636,9 +651,9 @@ export function deckPickerScreen(plan: DeckPlan, inp: { overview: OverviewVM; pi
       id: e.id,
       title: e.role === 'divider' ? `${e.title} divider` : e.title,
       state: e.state,
-      stateText: e.state === 'unavailable' ? `${STATE_TEXT.unavailable}: ${e.reason ?? ''}` : STATE_TEXT[e.state],
-      checked: e.state === 'selectable' ? picked.has(e.id) : e.state === 'always',
-      disabled: e.state !== 'selectable',
+      stateText: e.state === 'unavailable' ? `${STATE_TEXT.unavailable}: ${e.reason ?? ''}` : e.state === 'automatic' && picked.has(dividerOff(e.id)) ? DIVIDER_LEFT_OUT : STATE_TEXT[e.state],
+      checked: e.state === 'selectable' ? picked.has(e.id) : e.state === 'always' || (e.state === 'automatic' && !picked.has(dividerOff(e.id))),
+      disabled: e.state !== 'selectable' && e.state !== 'automatic',
       note: plan.notes[e.id] ?? null,
     }));
     const own = rows.filter((r) => r.state === 'selectable');
@@ -663,7 +678,7 @@ export function deckPickerScreen(plan: DeckPlan, inp: { overview: OverviewVM; pi
   };
   const downloads: DeckDownloadVM[] = [
     download('full', 'Download the full deck (PowerPoint)', 'Preparing the full deck', { scope: 'full', ...withToggles(plan, inp.picks) }, { kind: 'full' }),
-    download('picked', 'Download the selected slides (PowerPoint)', 'Preparing the selected slides', { scope: 'picked', ids: picks }, { kind: 'picked' }),
+    download('picked', 'Download the selected slides (PowerPoint)', 'Preparing the selected slides', pickedRequest(plan, inp.picks), { kind: 'picked' }),
     ...plan.picker.downloads.map((d) => download(`section:${d.sectionId}`, `Download ${d.title} (PowerPoint)`, `Preparing ${d.title}`, { scope: 'section', sectionId: d.sectionId, ...withToggles(plan, inp.picks) }, { kind: 'section', title: d.title })),
   ];
   const gaps = new Map<string, string[]>();

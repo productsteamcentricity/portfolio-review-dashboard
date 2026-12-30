@@ -1,0 +1,127 @@
+# CR-0065: fewer slides, part 2: the analytics of a plan on one slide each, the market update on six, a tick for each divider
+
+- **Asked (the owner, 29 Dec 2026, on a deck of the new dashboard):** "always strive to reduce the number of slides in a review and
+  try to fit similar concepts/pieces in the same slide. Then optimize the slide for space." His own deck of September has the
+  analytics before a plan on one slide and the analytics after it on one: the tiles on top, the categories and the funds on the same
+  page. The Moderator's rulings: the three arrangements of that slide and the pairing (30 Dec), D472 (the five section dividers stay,
+  on by default; each gets a tick).
+- **Status:** in review (W-292, 30 Dec 2026).
+- **Scope:** the new dashboard's deck (Pre- and Post-Rebalancing Portfolio Analytics, the Market Update slides, the slide picker)
+  and their tests. No calculation changes: every figure, every row and every sentence of a slide is the one printed before. The table
+  fit (`fit.ts`), the current dashboard's `index.html` and its insights bundle are unchanged.
+
+## 1. Pre- and Post-Rebalancing Portfolio Analytics: one slide each
+
+| Funds of the side | Before | Now |
+| --- | --- | --- |
+| up to 16 | one slide: the tiles, the two tables side by side, the paragraphs under both | the same |
+| 17 to 25 (24 with a score) | one slide: the funds take the whole height of their column under the tiles; the paragraphs stand under the categories | the same |
+| 26 to 29 (25 to 28 with a score) | two slides: the categories and the paragraphs, then every fund on a slide of its own | **one slide**: the funds run down the whole slide; the tiles stand over the categories only |
+| more | two slides or more, likewise | the first slide with as many funds as it holds, then **"(2/2)" with only the rows that are left** |
+| The two slides of a plan | one arrangement **and as many slides**: a side with more funds than a slide holds made both sides two slides | one arrangement; **each side takes only the slides its own funds need** |
+| The paragraphs | 13, 12 or 11 pt | 13, 12 or 11 pt; 10 or 9 pt only where that alone keeps a side on one slide |
+
+The numbers are measured, before and now, on a book of one asset class with eleven categories, names of one line and three
+paragraphs of the usual length; long names, more categories or longer paragraphs take room and lower them.
+
+Rules (`components/C-54-weighted-analytics.ts`):
+
+- **Three arrangements of one slide.** The two with the tiles across the slide are tried first, then the third; each with the
+  categories 600 pt wide and then 650 pt (the other way round with a Screener score, whose fifteen columns want the width):
+  1. *beside*: the tiles across the slide, the categories left and the funds right, the paragraphs across the slide under both;
+  2. *column*: the tiles across the slide, the funds down the whole height under them, the paragraphs under the categories;
+  3. *tall*: the funds from the top of the slide to its foot, the tiles over the categories only (as tall as their lines need in
+     that width, `kpiStripNeed`), the paragraphs under the categories.
+  The first that holds both tables on the slide is taken, first with the paragraphs at 13, 12 or 11 pt, and only then at 10 or 9 pt.
+- **The floor is the deck's:** no table under 9 pt type and no row under 12.8 pt (`fit.ts`, unchanged); the paragraphs never under
+  9 pt. A slide of 29 funds has 30 lines of 12.9 pt.
+- **More funds than a slide holds:** the first slide keeps its tiles, categories and paragraphs and takes as many funds as fit; the
+  rest stand on further slides of funds alone, in as few columns and slides as hold them, the count in the title ("(1/2)", "(2/2)").
+  A further slide never has fewer than eight lines (`restLeast`), so that it is not left mostly blank: the first slide gives up lines
+  for it, and the rows of a further slide grow to 32 pt at the most. 30 funds are 23 and 8 lines; 40 are 26 and 15.
+- **One arrangement for the two slides of a plan,** so that the reader finds each part at the same place before and after. Where both
+  sides fit one slide, it is the first arrangement that holds both; else the arrangement with the fewest slides over the two sides.
+  Each side then has the slides its own funds need: a plan that goes from 30 funds to 16 has two slides before and one after.
+- **The legend of the fund table** names the tints of the rows the slide itself holds, on a first slide and on a further one.
+- **Many categories** (the categories and the paragraphs leave no room for funds beside them): as before, the categories across the
+  slide with the paragraphs, then every fund on slides of their own.
+- **The headings of two neighbouring columns stand apart:** a table takes the wider cell margins (5 or 4 pt a side) whenever they
+  hold it in the same type as the narrow ones (2 pt); before, it took the narrow ones as soon as the wider ones did not allow
+  9.5 pt, and in LibreOffice the headings of the fourteen columns then read as one line of words.
+- **A single paragraph has its room.** The height kept for the paragraphs was measured as none when there was exactly one, so a
+  table that filled its slide left that paragraph no room. It is now the height of its lines (`textNeed`); two paragraphs or more
+  are measured as before. Rebalance and Why (C-55) takes its measure from the same function.
+
+## 2. The market update: six slides for the month's eight
+
+| Slides of the month | Before | Now |
+| --- | --- | --- |
+| Equity Update (two) | two slides | two slides (see "Not done") |
+| Debt Update, Overall Market Update | one slide each | the same |
+| Commodity Update (two line charts) | two slides, a chart on each | **one slide**: the two charts one above the other, each as wide as before |
+| Recent Market Updates (a table with its bullets; further bullets) | two slides | **one slide**: the table, its bullets, the further bullets under them, the source lines and the note at the foot |
+
+Rules (`components/C-04-market-update.ts`, `c04Sheets`):
+
+- Two of the month's slides share a deck slide only when the second follows the first under the same title, and both are kept in
+  the deck (section 8). A slide the analyst left out is left out as before, and the other of its pair stands alone as before.
+- **Two line charts:** each keeps the width it has on a slide of its own (12.2 in), so its months, their labels and the figure at
+  every point stand as they did; its height is 2.97 in for 6.05 in, and its name over it is 18 pt for 24 pt.
+- **Recent Market Updates:** the table, its bullets and the further bullets are set in the largest share of their own sizes (16, 13
+  and 16 pt) at which all of it holds over the source lines, every row and every paragraph whole: 100%, 95%, 90%, 85%, 80%, 75%,
+  70%. Never under 70%, which is the least a slide of its own sets a text in when its text grows, and never under 9 pt. Room left
+  over goes to the rows of the table, then between the paragraphs. Where the texts do not hold even so, the two keep a slide each.
+  This month's hold at 75%: the table and the further bullets at 12 pt, the table's bullets at 9.5 pt.
+- Nothing of a slide is dropped, and the order of the month's slides is kept.
+
+## 3. A tick for each section divider
+
+| | Before | Now |
+| --- | --- | --- |
+| A divider's row in the slide picker | "Follows the picks", an empty tick that could not be set | the same words, and **a tick that works**, ticked |
+| Unticked | | the row reads "Left out of the selected slides"; "Download the selected slides" leaves that divider out and lists it under what is not in the deck: "The section divider is unticked in the slide picker" |
+
+Rules:
+
+- **The defaults are unchanged:** all five dividers are in a deck as before (a section with a slide in the deck opens with its
+  divider; never two dividers in a row; none in a download of one section).
+- A divider still follows its section: ticked, it is in the selected slides only where a ticked slide sits in its section.
+- The tick acts on "Download the selected slides" only, as the tick of any slide does: the full deck and the download of a section
+  are as before.
+- The tick of a whole section leaves the divider's own tick as it is. The count "n slides selected of m that can be picked" counts
+  slides, not dividers, as before.
+
+## 4. Slides before and after
+
+On the test books (a preview build, the month's market update of the repository):
+
+| Book | Before | Now | From |
+| --- | --- | --- | --- |
+| small | 29 | 27 | the market update |
+| family | 35 | 33 | the market update |
+| large | 39 | 37 | the market update |
+| family, a plan that consolidates | 43 | 41 | the market update |
+| large, a plan that consolidates | 48 | 45 | the market update; the analytics after the plan on one slide (the side before it has more funds than a slide holds) |
+| family, a plan that switches into many funds | 49 | 46 | the market update; the analytics before the plan on one slide (the side after it has more funds than a slide holds) |
+
+## 5. Not done
+
+- **Equity Update keeps its two slides.** Its first slide is full: three charts, the sector line and two headings with three boxes
+  each take the page from 1.05 in to 7.16 in. Its second slide is one chart of flows over thirteen months, 11.8 in wide, with a
+  figure on every bar: 65.4 pt a month for figures up to 33.6 pt wide. Beside another chart, at half the width, a month would have
+  32.7 pt, less than its figure. So neither slide has room for the other at the size at which its labels read today.
+- **Portfolio Actions and the plan's slide after it (C-27, C-28)** are left as they are: another change adds a column to that
+  table, so its width and rows move.
+- **Several clients' holdings on one slide** is more than row height: the title of a holdings slide names its client, and each
+  table has its own Grand Total, footnote and marks. Left as it is.
+- **The table fit is not touched** (`fit.ts`): the current dashboard's bundle reaches it.
+- No divider is taken out by default (D472).
+
+## Tests
+
+`tests/exports/pptx/c54-fund-paging.test.ts` (the three arrangements by the number of funds, the split of 30 and 40 funds, one
+arrangement for the two slides of a plan with the slides each side needs, the headings apart, one paragraph's room),
+`tests/acceptance/deck-rebalancing-analytics.test.ts`, `tests/exports/pptx/native-objects.test.ts` (the height a strip of tiles
+needs), `tests/exports/pptx/c04-market-update.test.ts` and `c04-recent-market.test.ts` (which slides share a deck slide, the sizes of
+the pair, a slide left out), `tests/exports/pptx/deck-full-pages.test.ts` (the two charts on one slide),
+`tests/workflows/w-07b-divider-ticks.test.ts` (the rule and the picker), `tests/acceptance/deck-client-ready.test.ts` (the outlines).

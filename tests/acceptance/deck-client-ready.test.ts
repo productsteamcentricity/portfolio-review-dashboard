@@ -63,7 +63,7 @@ const DECKS = (() => {
   })());
 })();
 
-/** The components of a deck with the pages each takes, in file order: "C-04 x8". */
+/** The components of a deck with the pages each takes, in file order: "C-04 x6". */
 const outline = (d: BookDeck): string => d.slideIds.map((id) => {
   const n = d.ofSlide.filter((x) => x === id).length;
   return n === 1 ? id : `${id} x${n}`;
@@ -90,13 +90,15 @@ describe('the default deck: the owner\'s slides in his order, one divider per se
     // no C-47 here since CR-0037: its one line was tested on a profile nobody had chosen
     // CR-0062: the logo page opens a deck with a logo (the plan's family below is built without one, so it has none); the large book's second member's holdings
     // stand on one slide (C-21 x5 to x4) and its Debt MF table shares the slide of PMS and AIF (C-22 x5 to x4)
-    assert.equal(outline(small!), 'C-56, C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-11, C-24, C-19, C-44, C-03:holdings-performance, C-21, C-15:current, C-16:current, C-17:current, C-54, C-03:annexure, C-22, C-05, C-06');
-    assert.equal(outline(large!), 'C-56, C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45, C-24, C-19, C-44 x2, C-03:holdings-performance, C-21 x4, C-15:current, C-16:current, C-17:current, C-54 x2, C-03:annexure, C-22 x4, C-05, C-06');
-    assert.equal(outline(family!), 'C-56, C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45, C-24, C-19, C-44 x2, C-03:holdings-performance, C-21 x3, C-15:current, C-16:current, C-17:current, C-54, C-03:annexure, C-22 x2, C-05, C-06');
+    // CR-0065: the month's eight Market Update slides stand on six (C-04 x8 to x6): the two Commodity charts share a slide, and so do the two
+    // Recent Market Updates slides; the large book's Portfolio Analytics keeps two slides (32 funds), its first now with the funds beside the categories
+    assert.equal(outline(small!), 'C-56, C-01, C-03:market-update, C-04 x6, C-03:portfolio-overview, C-07, C-08, C-18, C-11, C-24, C-19, C-44, C-03:holdings-performance, C-21, C-15:current, C-16:current, C-17:current, C-54, C-03:annexure, C-22, C-05, C-06');
+    assert.equal(outline(large!), 'C-56, C-01, C-03:market-update, C-04 x6, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45, C-24, C-19, C-44 x2, C-03:holdings-performance, C-21 x4, C-15:current, C-16:current, C-17:current, C-54 x2, C-03:annexure, C-22 x4, C-05, C-06');
+    assert.equal(outline(family!), 'C-56, C-01, C-03:market-update, C-04 x6, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45, C-24, C-19, C-44 x2, C-03:holdings-performance, C-21 x3, C-15:current, C-16:current, C-17:current, C-54, C-03:annexure, C-22 x2, C-05, C-06');
     // C-47 to C-49 are in none of them since CR-0047: the analyst ticks them; C-46 is in no deck since CR-0052
     // the Review Snapshot (Proposed) of CR-0047 is folded into C-07 (CR-0050)
     // C-13 and C-14 are in this one because the rebalancing tests' family ticks the earlier cards in section 3
-    assert.equal(outline(plan!), 'C-01, C-03:market-update, C-04 x8, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45, C-24, C-19, C-44 x2, C-13 x2, C-14, C-03:holdings-performance, C-21 x2, C-15:current, C-16:current, C-17:current, C-03:rebalancing, C-54:pre, C-27, C-54:post, C-55, C-15:post, C-16:post, C-17:post, C-03:annexure, C-22 x3, C-23, C-05, C-06');
+    assert.equal(outline(plan!), 'C-01, C-03:market-update, C-04 x6, C-03:portfolio-overview, C-07, C-08, C-18, C-10, C-11, C-45, C-24, C-19, C-44 x2, C-13 x2, C-14, C-03:holdings-performance, C-21 x2, C-15:current, C-16:current, C-17:current, C-03:rebalancing, C-54:pre, C-27, C-54:post, C-55, C-15:post, C-16:post, C-17:post, C-03:annexure, C-22 x3, C-23, C-05, C-06');
   });
 
   test('the dividers\' titles, in order', async () => {

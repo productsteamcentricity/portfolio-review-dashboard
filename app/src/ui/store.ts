@@ -73,7 +73,7 @@ import type { CioPagesExport, LookthroughExport, ObservationsExport, WorkbookSco
 import { workbookObservationsOf } from '../exports/xlsx/sheets/observations.ts';
 import type { ScreenDeckInput } from '../exports/pptx/screen-deck.ts';
 import type { SelectionRequest } from '../exports/pptx/deck-picker.ts';
-import { deckPlanOf, deckScopeOf, effectivePicks, togglePicks, withToggles, type DeckInputs } from '../views/deck-picker-vm.ts';
+import { deckPlanOf, deckScopeOf, effectivePicks, pickedRequest, togglePicks, withToggles, type DeckInputs } from '../views/deck-picker-vm.ts';
 import { pageIndexProxies } from '../data/index-proxy-sources.ts'; // A35: deckInputsOf only
 import { pageMarketUpdate } from '../data/market-update-source.ts'; // W-171: section 8 and deckInputsOf
 import { marketDeckOf, marketPicturesReduce, NO_MARKET, replacedByText, type MarketDeck, type MarketPictureAction, type MarketSlide, type MarketState } from '../views/market-update.ts';
@@ -947,7 +947,7 @@ export function deckSourceOf(s: AppState, download: DeckDownload, packSha: strin
   const toggles = s.deckPicks === null || download.kind === 'picked' ? {} : withToggles(deckPlanOf(inputs), s.deckPicks);
   const req: SelectionRequest = download.kind === 'full' ? { scope: 'full', ...toggles }
     : download.kind === 'section' ? { scope: 'section', sectionId: download.sectionId, ...toggles }
-      : { scope: 'picked', ids: effectivePicks(deckPlanOf(inputs), s.deckPicks) };
+      : pickedRequest(deckPlanOf(inputs), s.deckPicks); // CR-0065: with the dividers the analyst unticked
   // The files carry the engine's audit and every export of this review so far, numbered audit:n.
   const review: Review = { ...s.review, audit: renumberAudit([...s.review.audit, ...planAuditOf(s), ...ipsAuditOf(s), ...s.exportLog]) };
   return { input: { ...inputs, review, irrReturns: s.irr.returns }, req, logo: s.logo, uploads: uploadsInUseOf(s, packSha) };

@@ -4,6 +4,18 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (W-292, CR-0065, new dashboard's deck and slide picker; in review)
+- **Pre- and Post-Rebalancing Portfolio Analytics take one slide each** up to about 29 funds (28 with a Screener score; 25 before): the tiles, the
+  categories, every fund and the paragraphs on one page, in the arrangement that holds them at the floor for a table (9 pt type). With more funds the
+  first slide keeps as many as fit and a further slide has only the rows left. Each of the two takes the slides its own funds need.
+- **The market update has six slides for the month's eight:** the two Commodity charts stand one above the other on one slide, and the two Recent
+  Market Updates slides share one. Equity Update keeps its two slides.
+- **Each section divider has a tick in the slide picker,** on by default: unticked, that divider is left out of the selected slides. All five dividers
+  are in a deck as before.
+- **A single paragraph under a full table has its room** (Portfolio Analytics, Rebalance and Why): its height was measured as none.
+  No figure, row or sentence of a slide changes. Record, with the measures and what is not done:
+  [CR-0065](docs/change-requests/CR-0065-deck-fewer-slides-part-2.md).
+
 ### Changed (W-288, CR-0062, new dashboard's deck and logo chooser; in review)
 - **Every deck opens with a logo page:** the logo chosen in section 1, alone, centred on a white page, before the cover. It can be unticked in the
   slide picker; a preview build's marker is on every slide but that one; a deck without a logo has no such page.

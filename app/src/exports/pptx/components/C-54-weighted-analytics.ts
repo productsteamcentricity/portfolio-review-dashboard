@@ -3,16 +3,20 @@
 // fund with its share, shaded by what the plan does with it; two or three paragraphs (commentary/rebalancing-analytics.ts). Native
 // tables and text. Every figure is views/weighted-analytics.ts'; nothing is computed here. A figure that is not known is "-", never zero.
 //
-// The page: the two tables side by side with the paragraphs under both; with more funds the fund table takes the whole height of its
-// column and the paragraphs stand under the categories; with more than that, or many categories, the fund table has slides of its own.
-// One arrangement for the two slides of a plan: `pair` is the other one, and both take the first arrangement that holds them both.
+// The page (CR-0065: one slide wherever the tables hold at the deck's least type, 9 pt with rows of 12.8 pt): the tiles across the
+// slide and under them the two tables side by side, with the paragraphs under both; with more funds the fund table takes the whole
+// height of its column and the paragraphs stand under the categories; with more again the fund table runs down the whole slide and the
+// tiles stand over the categories only. More funds than that: the first slide holds as many as its column takes and a further slide
+// only the rows that are left. Many categories: the categories across the slide and the funds on slides of their own, as before.
+// One arrangement for the two slides of a plan: `pair` is the other one, and both take the arrangement with the fewest slides over
+// the two; each then takes only the slides its own funds need.
 
 import type { PptxPresentation, PptxSlide, PptxTableCell } from '../pptxgen-types.ts';
 import type { DisplayUnit } from '../../../model/review.ts';
 import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
 import { chromeSlide, colour, FONT, type Logo } from '../chrome.ts';
-import { addKpiStrip, KPI_STRIP_LAYOUT, type KpiStripItem } from '../native-objects.ts';
+import { addKpiStrip, KPI_STRIP_LAYOUT, kpiStripNeed, type KpiStripItem } from '../native-objects.ts';
 import { addFittedTable, fittedCell, pageHeights } from '../client-table.ts';
 import { DECK_EMPTY, deckAmount, deckDate, deckPct, deckUnitName } from '../deck-format.ts';
 import { CONTENT_AREA, FIT, fitTable, type FitTable } from '../fit.ts';
@@ -34,7 +38,9 @@ export const C54_HEADS = { categories: 'CATEGORY ALLOCATION AND WEIGHTED ANALYTI
 export const C54_LAYOUT = {
   gap: 7.2, /** Kept free over the footnote. */ under: 5, heading: 15, /** Cell margins left and right of the two tables: 5 or 4 pt, and 2 pt where fifteen columns take it. */ sides: [5, 4], side: 2,
   /** Widths of the two tables side by side. */
-  left: [600, 650], between: 9, rowMax: 26, /** The type the paragraphs are tried in: the first that keeps the piece on fewest slides. */ textSizes: [13, 12, 11], /** Columns of funds on a slide of their own. */ columns: 3, /** Title, three headings, paragraphs, footnote, preview marker. */ textBoxBudget: 7, /** The widest a name may be at the least type: two lines of the narrowest column. */ nameMax: 300,
+  left: [600, 650], between: 9, rowMax: 26, /** The type the paragraphs are tried in: the first that keeps the piece on fewest slides. CR-0065: 10 and 9 pt, the tables' least, and never under it. */ textSizes: [13, 12, 11, 10, 9], /** The sizes under this one are tried only when no arrangement holds the piece on one slide at the others. */ textUsual: 11, /** Columns of funds on a slide of their own. */ columns: 3, /** Title, three headings, paragraphs, footnote, preview marker. */ textBoxBudget: 7, /** The widest a name may be at the least type: two lines of the narrowest column. */ nameMax: 300,
+  /** CR-0065: the fewest lines of funds a further slide holds, so that it is not left more than 30% blank (rows of 32 pt at the most). */
+  restLeast: 8, /** The greatest height of a row on a slide of funds alone. */ restRowMax: 32,
 } as const;
 
 /** The columns of the category table after its name; the score's only with a pack. */
@@ -136,7 +142,7 @@ export function c54Footnote(side: AnalyticsSide, before: AnalyticsSide | null, a
 }
 
 export type C54Input = { id: string; side: AnalyticsSide; /** After the plan: the portfolio now. */ before: AnalyticsSide | null; unit: DisplayUnit; paragraphs: readonly Paragraph[]; asOnText: string | null; extra?: readonly FootSentence[]; /** The other slide of the plan: the two have one arrangement. */ pair?: C54Input | null };
-export type C54Result = { pages: number; layout: 'beside' | 'column' | 'apart'; footnote: string; sizes: { categories: number; funds: number; text: number }; charts: [] };
+export type C54Result = { pages: number; /** The arrangement of the first slide; 'apart': the categories across it and every fund on slides of their own. */ layout: 'beside' | 'column' | 'tall' | 'apart'; footnote: string; sizes: { categories: number; funds: number; text: number }; charts: [] };
 
 const kinds = { isTotal: (r: Line) => r.kind === 'grandTotal', isGroupHeader: (r: Line) => r.kind === 'sleeve', totalOnce: true };
 
@@ -146,10 +152,15 @@ export function goldHeading(slide: PptxSlide, box: Box, text: string, name: stri
 }
 const bulletsOf = (ps: readonly Paragraph[]): RichBullet[] => ps.map((p) => [{ text: `${xmlSafe(p.lead)} `, bold: true }, { text: xmlSafe(p.text) }]);
 const INDENT = 12;
-/** The height the paragraphs take at this type, in a box of this width. */
+/**
+ * The height the paragraphs take at this type, in a box of this width: the least height at which fitBullets sets them all on one
+ * page in that type. The least type handed to it is a step under the type asked, so that a page in the type itself says that the
+ * paragraphs hold. (CR-0065: at its own least type fitBullets returns ONE paragraph on one page whether it holds or not, so the
+ * height found for a single paragraph was none, and a table that filled its slide left that paragraph no room.)
+ */
 export function textNeed(ps: readonly Paragraph[], w: number, size: number, measure: Measure): number {
   let lo = 0, hi = 600;
-  for (let i = 0; i < 14; i++) { const h = (lo + hi) / 2, p = fitBullets(bulletsOf(ps), { x: 0, y: 0, w, h }, size, INDENT, measure, size); if (p.length === 1 && p[0]!.size >= size) hi = h; else lo = h; }
+  for (let i = 0; i < 14; i++) { const h = (lo + hi) / 2, p = fitBullets(bulletsOf(ps), { x: 0, y: 0, w, h }, size, INDENT, measure, size - FIT.step); if (p.length === 1 && p[0]!.size >= size - 1e-9) hi = h; else lo = h; }
   return hi;
 }
 export function drawParagraphs(slide: PptxSlide, ps: readonly Paragraph[], box: Box, heading: string, id: string, max: number, measure: Measure): number {
@@ -162,16 +173,38 @@ export function drawParagraphs(slide: PptxSlide, ps: readonly Paragraph[], box: 
 
 type Fit = FitTable<Line>;
 type Page = Fit['pages'][number];
-const ONE_PAGE = ['beside', 'column'] as const;
-/** One arrangement of the two tables and the text on one slide. */
-type Arrangement = { kind: (typeof ONE_PAGE)[number]; left: number; size: number };
-/** In the order of preference; the fifteen columns with a score take the wider place first. */
-const arrangements = (score: boolean): Arrangement[] => [...C54_LAYOUT.left].sort((a, b) => (score ? b - a : a - b)).flatMap((left) => ONE_PAGE.flatMap((kind) => C54_LAYOUT.textSizes.map((size) => ({ kind, left, size }))));
+const KINDS = ['beside', 'column', 'tall'] as const;
+/** One arrangement of the first slide: the two tables side by side under the tiles, the paragraphs under both ('beside') or under the
+ * categories ('column'); or the funds down the whole slide and the tiles over the categories only ('tall', CR-0065). */
+type Arrangement = { kind: (typeof KINDS)[number]; left: number; size: number };
+/** In the order of preference: the tiles across the slide, then the funds down the whole slide, each in the usual type of the paragraphs;
+ * then the same in their small type. The fifteen columns with a score take the wider place first. */
+const arrangements = (score: boolean): Arrangement[] => {
+  const L = C54_LAYOUT, lefts = [...L.left].sort((a, b) => (score ? b - a : a - b));
+  const of = (kinds: ReadonlyArray<Arrangement['kind']>, sizes: readonly number[]): Arrangement[] => lefts.flatMap((left) => kinds.flatMap((kind) => sizes.map((size) => ({ kind, left, size }))));
+  const usual = L.textSizes.filter((z) => z >= L.textUsual), small = L.textSizes.filter((z) => z < L.textUsual);
+  return [...of(['beside', 'column'], usual), ...of(['tall'], usual), ...of(KINDS, small)];
+};
 const heightOf = (p: Page): number => pageHeights(p).reduce((a, h) => a + h, 0);
 const one = (t: Fit | null): t is Fit => t !== null && t.fits && t.pages.length === 1;
 const HEAD = C54_LAYOUT.heading + 3, TEXT_HEAD = C54_LAYOUT.heading + 4;
-const TOP = CONTENT_AREA.y + KPI_STRIP_LAYOUT.hSub + C54_LAYOUT.gap;
 const BOTTOM = CONTENT_AREA.y + CONTENT_AREA.h - C54_LAYOUT.under;
+/** A row of one line at the deck's least: 9 pt type and 1 pt above and below it (fit.ts). */
+const LEAST_ROW = FIT.table.denseMin * FIT.leading + 2 * Math.min(...FIT.onePagePads);
+
+/** Where the parts of the first slide stand in an arrangement whose strip of tiles is `strip` points tall. */
+function frame(x: Arrangement, strip: number) {
+  const L = C54_LAYOUT, top = CONTENT_AREA.y + strip + L.gap, fundsTop = x.kind === 'tall' ? CONTENT_AREA.y : top;
+  return {
+    stripW: x.kind === 'tall' ? x.left : CONTENT_AREA.w, /** The heading of the categories. */ top, /** The heading of the funds. */ fundsTop,
+    fundX: CONTENT_AREA.x + x.left + L.between, fundW: CONTENT_AREA.w - x.left - L.between, textW: x.kind === 'beside' ? CONTENT_AREA.w : x.left,
+    /** The rooms of the two tables when the paragraphs with their heading take `text` points. */
+    catRoom: (text: number): number => BOTTOM - top - HEAD - text,
+    fundRoom: (text: number): number => BOTTOM - fundsTop - HEAD - (x.kind === 'beside' ? text : 0),
+  };
+}
+/** The first slide of a side in an arrangement, and what is left for further slides. */
+type Laid = { /** Slides of the side. */ pages: number; c: Fit; f: Fit; /** The lines of funds the first slide does not hold, for slides of `columns` columns. */ rest: Line[]; columns: number };
 
 /** What a slide prints and how its tables take a box; no drawing. */
 function sizing(inp: C54Input, measure: Measure) {
@@ -187,49 +220,100 @@ function sizing(inp: C54Input, measure: Measure) {
     const at = (side: number): Fit => fitTable<Line>({
       box: { x: 0, y: 0, w, h }, header, rows, cells: (r) => ({ texts: r.cells, bold: r.kind === 'sleeve' || r.kind === 'grandTotal' }), wrap: [0], shares, dense: true, onePage: true, side, joined: true, rowMax, kinds, measure, ...(reserve ? { reserve } : {}),
     });
-    // figures of neighbouring columns stand apart: the narrow margin only when no wider one holds the table at 9.5 pt
-    for (const side of L.sides) try { const t = at(side); if (one(t) && t.size >= 9.5) return t; } catch (e) { if (!(e instanceof RangeError)) throw e; }
-    return at(L.side);
+    // figures and headings of neighbouring columns stand apart: the narrow margin only when no wider one holds the table at 9.5 pt
+    // or (CR-0065) in the type the narrow margin itself gives, so that two headings do not read as one in the least type
+    const got = new Map<number, Fit | null>();
+    const wide = (side: number): Fit | null => {
+      if (!got.has(side)) { try { const t = at(side); got.set(side, one(t) ? t : null); } catch (e) { if (!(e instanceof RangeError)) throw e; got.set(side, null); } }
+      return got.get(side) ?? null;
+    };
+    const widest = (least: number): Fit | null => { for (const side of L.sides) { const t = wide(side); if (t !== null && t.size >= least) return t; } return null; };
+    // the narrow margin first: a table it does not hold on one page is held by no wider one, and the searches below ask for many such
+    const narrow = at(L.side);
+    if (!one(narrow)) return narrow;
+    return widest(9.5) ?? widest(narrow.size) ?? narrow;
   };
   /** Null when the columns are too many for the width: another arrangement is wider. */
   const tried = (...a: Parameters<typeof fit>): Fit | null => { try { return a[1] < 60 ? null : fit(...a); } catch (e) { if (e instanceof RangeError) return null; throw e; } };
-  const onOne = (x: Arrangement): { c: Fit; f: Fit } | null => {
-    const room = BOTTOM - TOP - HEAD, text = textNeed(inp.paragraphs, x.kind === 'beside' ? width : x.left, x.size, measure) + TEXT_HEAD + L.gap;
-    const c = tried(x.left, room - text, catHeads, cats, catShares, L.rowMax);
-    if (!one(c)) return null;
-    const f = tried(width - x.left - L.between, x.kind === 'beside' ? room - text : room, fundHeads, funds, fundShares, L.rowMax);
-    return one(f) ? { c, f } : null;
+  /** Asked once for a width and a height (or a type): the arrangements ask for the same boxes again and again. */
+  const kept = <T>(f: (w: number, h: number) => T): ((w: number, h: number) => T) => { const known = new Map<string, T>(); return (w, h) => { const k = `${w}|${h}`; if (!known.has(k)) known.set(k, f(w, h)); return known.get(k) as T; }; };
+  const catsIn = kept((w, h) => tried(w, h, catHeads, cats, catShares, L.rowMax));
+  const fundsIn = kept((w, h) => tried(w, h, fundHeads, funds, fundShares, L.rowMax));
+  /** The height the paragraphs take in a type, with their heading and the gap over it. */
+  const textOf = kept((w, size) => textNeed(inp.paragraphs, w, size, measure) + TEXT_HEAD + L.gap);
+  const tiles = c54Tiles(inp.side, inp.before);
+  /** No table of `n` lines under its header stands in `h` points: each takes the least row at the very least. */
+  const tooTall = (n: number, h: number): boolean => (n + 1) * LEAST_ROW > h + 1e-6;
+  /** Both tables on the first slide, or null when one of them does not fit there. */
+  const onOne = (x: Arrangement, stripH: number): { c: Fit; f: Fit } | null => {
+    const g = frame(x, stripH), text = textOf(g.textW, x.size);
+    if (tooTall(funds.length, g.fundRoom(text)) || tooTall(cats.length, g.catRoom(text))) return null;
+    const f = fundsIn(g.fundW, g.fundRoom(text));
+    if (!one(f)) return null;
+    const c = catsIn(x.left, g.catRoom(text));
+    return one(c) ? { c, f } : null;
+  };
+  /** CR-0065: as many funds as a column of this width and height holds at the least type, and the lines left: never fewer than L.restLeast. */
+  const firstIn = kept((w, h): { f: Fit; rest: Line[] } | null => {
+    // The most lines that fit: a list one line shorter never fits worse (its columns need no more width and its rows no more height),
+    // so the number is found by halving between none and the most the least row allows.
+    let lo = 0, hi = Math.min(funds.length - L.restLeast, Math.floor(h / LEAST_ROW) - 1), f: Fit | null = null;
+    while (lo < hi) {
+      const k = Math.ceil((lo + hi) / 2), t = tried(w, h, fundHeads, funds.slice(0, k), fundShares, L.rowMax);
+      if (one(t)) { lo = k; f = t; } else hi = k - 1;
+    }
+    return f !== null && lo >= 1 ? { f, rest: funds.slice(lo) } : null;
+  });
+
+  // a slide of funds alone, in columns
+  const room = CONTENT_AREA.h - L.under - HEAD, strip = KPI_STRIP_LAYOUT.hSub + L.gap;
+  const columnsLeast = (rows: readonly Line[], least: number): number => Math.min(L.columns, Math.max(least, Math.ceil((rows.length * 15.5) / (room - 16))));
+  const colW = (columns: number): number => (width - L.between * (columns - 1)) / columns;
+  const split = (rows: readonly Line[], n: number, columns: number): Line[][][] => Array.from({ length: n }, (_x, p) => {
+    const own = rows.slice(Math.round((rows.length * p) / n), Math.round((rows.length * (p + 1)) / n)), each = Math.ceil(own.length / columns);
+    return Array.from({ length: columns }, (_y, k) => own.slice(k * each, (k + 1) * each)).filter((x) => x.length > 0);
+  });
+  // every column is sized with the Total in it, the widest figures of the list, so that all take one type and one set of widths
+  const columnsOf = new Map<string, Fit[][]>();
+  /** `rows`: the fund lines or the last of them (the lines a first slide leaves), so their number names them. */
+  const inColumns = (rows: readonly Line[], n: number, columns: number): Fit[][] => {
+    const key = `${rows.length}|${n}|${columns}`, known = columnsOf.get(key);
+    if (known) return known;
+    const made = split(rows, n, columns).map((parts) => parts.map((x) => {
+      const sum = rows[rows.length - 1]!;
+      if (x.includes(sum)) return fit(colW(columns), room, fundHeads, x, fundShares, L.restRowMax);
+      const t = fit(colW(columns), room, fundHeads, [...x, sum], fundShares, L.restRowMax);
+      return { ...t, pages: t.pages.map((p) => (p.rows.includes(sum) ? { ...p, rows: p.rows.slice(0, -1), rowH: p.rowH.slice(0, -1) } : p)) };
+    }));
+    columnsOf.set(key, made);
+    return made;
+  };
+  /** As few slides as hold these lines: one more while a column of one of them is too tall (long names take two lines). */
+  const pagesLeast = (rows: readonly Line[], columns: number): number => {
+    let n = Math.max(1, Math.ceil(rows.length / (columns * Math.floor((room - 28) / 13.2))));
+    while (n < rows.length && inColumns(rows, n, columns).some((ts) => ts.some((x) => !one(x)))) n++;
+    return n;
+  };
+  /** CR-0065: the side in an arrangement: on one slide, or its first slide with as many funds as fit and the others on slides of their own; null when the first slide cannot be made so. */
+  const onPages = (x: Arrangement, stripH: number): Laid | null => {
+    const all = onOne(x, stripH);
+    if (all) return { pages: 1, ...all, rest: [], columns: 0 };
+    if (x.kind === 'beside') return null;
+    const g = frame(x, stripH), text = textOf(g.textW, x.size), c = catsIn(x.left, g.catRoom(text));
+    const part = one(c) ? firstIn(g.fundW, g.fundRoom(text)) : null;
+    if (!one(c) || part === null) return null;
+    const columns = columnsLeast(part.rest, 1);
+    return { pages: 1 + pagesLeast(part.rest, columns), c, ...part, columns };
   };
   // the categories across the slide with the paragraphs under them: on one slide in the first type that allows it
-  const room = CONTENT_AREA.h - L.under - HEAD, strip = KPI_STRIP_LAYOUT.hSub + L.gap;
   const across = (): Fit => {
     const at = (size: number): Fit => {
       const need = textNeed(inp.paragraphs, width, size, measure) + TEXT_HEAD + L.gap;
       return fit(width, room, catHeads, cats, catShares, L.rowMax, (rows) => (rows.includes(cats[0]!) ? strip : 0) + (rows.includes(cats[cats.length - 1]!) ? need : 0));
     };
-    return L.textSizes.map(at).reduce((a, t) => (t.pages.length < a.pages.length ? t : a));
+    return L.textSizes.filter((z) => z >= L.textUsual).map(at).reduce((a, t) => (t.pages.length < a.pages.length ? t : a));
   };
-  // the funds in columns on slides of their own
-  const columnsLeast = Math.min(L.columns, Math.max(2, Math.ceil((funds.length * 15.5) / (room - 16))));
-  const colW = (columns: number): number => (width - L.between * (columns - 1)) / columns;
-  const split = (n: number, columns: number): Line[][][] => Array.from({ length: n }, (_x, p) => {
-    const own = funds.slice(Math.round((funds.length * p) / n), Math.round((funds.length * (p + 1)) / n)), rows = Math.ceil(own.length / columns);
-    return Array.from({ length: columns }, (_y, k) => own.slice(k * rows, (k + 1) * rows)).filter((x) => x.length > 0);
-  });
-  // every column is sized with the Total in it, the widest figures of the list, so that all take one type and one set of widths
-  const sum = funds[funds.length - 1]!;
-  const inColumns = (n: number, columns: number): Fit[][] => split(n, columns).map((parts) => parts.map((x) => {
-    if (x.includes(sum)) return fit(colW(columns), room, fundHeads, x, fundShares, 32);
-    const t = fit(colW(columns), room, fundHeads, [...x, sum], fundShares, 32);
-    return { ...t, pages: t.pages.map((p) => (p.rows.includes(sum) ? { ...p, rows: p.rows.slice(0, -1), rowH: p.rowH.slice(0, -1) } : p)) };
-  }));
-  /** As few slides as hold every fund: one more while a column of one of them is too tall (long names take two lines). */
-  const fundPagesLeast = (columns: number): number => {
-    let n = Math.max(1, Math.ceil(funds.length / (columns * Math.floor((room - 28) / 13.2))));
-    while (n < funds.length && inColumns(n, columns).some((ts) => ts.some((x) => !one(x)))) n++;
-    return n;
-  };
-  return { when, score, catHeads, fundHeads, funds, onOne, across, columnsLeast, colW, inColumns, fundPagesLeast } as const;
+  return { when, score, catHeads, fundHeads, funds, tiles, stripNeed: (w: number): number => kpiStripNeed(tiles, w, measure), onOne, onPages, across, columnsLeast, colW, inColumns, pagesLeast } as const;
 }
 
 export function renderC54(pptx: PptxPresentation, inp: C54Input, opts: { logo: Logo | null; previewMarker: string | null; measure: Measure }): C54Result {
@@ -245,54 +329,81 @@ export function renderC54(pptx: PptxPresentation, inp: C54Input, opts: { logo: L
     ...page.rows.map((r) => r.cells.map((c, i): PptxTableCell => fittedCell(t, r.kind, c, { name: i === 0, negative: i > 1 && isRed(c) }))),
   ], pageHeights(page));
   const slideOf = (page: number, pages: number): PptxSlide => chromeSlide(pptx, { title: C54_TITLES[inp.id]!, page, pages, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
-  const first = (pages: number): PptxSlide => {
-    const s = slideOf(1, pages);
-    addKpiStrip(s, { x: CONTENT_AREA.x, y: CONTENT_AREA.y, w: width, h: KPI_STRIP_LAYOUT.hSub }, c54Tiles(inp.side, inp.before), inp.id, true);
-    return s;
-  };
   const text = (s: PptxSlide, y: number, w: number): number => drawParagraphs(s, inp.paragraphs, { x: CONTENT_AREA.x, y, w, h: BOTTOM - y }, heading, inp.id, 14, measure);
   const result = (layout: C54Result['layout'], pages: number, c: number, f: number, size: number): C54Result => ({ pages, layout, footnote: foot.text, sizes: { categories: c, funds: f, text: size }, charts: [] });
-
-  // 1. one slide: the first arrangement that holds this side and the other side of the plan
-  for (const x of arrangements(own.score)) {
-    const t = own.onOne(x);
-    if (t === null || (pair && pair.onOne(x) === null)) continue;
-    const s = first(1), rightX = CONTENT_AREA.x + x.left + L.between;
-    goldHeading(s, { x: CONTENT_AREA.x, y: TOP, w: x.left, h: L.heading }, C54_HEADS.categories, `${inp.id} categories heading`);
-    goldHeading(s, { x: rightX, y: TOP, w: width - x.left - L.between, h: L.heading }, fitHeading(fundsTitle, width - x.left - L.between, measure), `${inp.id} funds heading`);
-    draw(s, t.c, t.c.pages[0]!, catHeads, CONTENT_AREA.x, TOP + HEAD, `${inp.id} categories table`);
-    draw(s, t.f, t.f.pages[0]!, fundHeads, rightX, TOP + HEAD, `${inp.id} funds table`);
+  /** The strip of tiles: its usual height across the slide; over the categories alone the height its lines need there, on both slides of a plan. */
+  const stripOf = (x: Arrangement): number => (x.kind === 'tall' ? Math.max(own.stripNeed(x.left), pair?.stripNeed(x.left) ?? 0) : KPI_STRIP_LAYOUT.hSub);
+  /** The first slide: the tiles, the two tables under their headings, the paragraphs. Returns the type of the paragraphs. */
+  const first = (x: Arrangement, t: { c: Fit; f: Fit }, pages: number): number => {
+    const strip = stripOf(x), g = frame(x, strip), s = slideOf(1, pages);
+    addKpiStrip(s, { x: CONTENT_AREA.x, y: CONTENT_AREA.y, w: g.stripW, h: strip }, own.tiles, inp.id, true);
+    goldHeading(s, { x: CONTENT_AREA.x, y: g.top, w: x.left, h: L.heading }, C54_HEADS.categories, `${inp.id} categories heading`);
+    // the legend names the tints of this slide's rows: with further slides, of the rows it holds itself
+    goldHeading(s, { x: g.fundX, y: g.fundsTop, w: g.fundW, h: L.heading }, fitHeading(pages > 1 ? c54FundHeading(t.f.pages[0]!.rows, own.when) : fundsTitle, g.fundW, measure), `${inp.id} funds heading`);
+    draw(s, t.c, t.c.pages[0]!, catHeads, CONTENT_AREA.x, g.top + HEAD, `${inp.id} categories table`);
+    draw(s, t.f, t.f.pages[0]!, fundHeads, g.fundX, g.fundsTop + HEAD, `${inp.id} funds table`);
     const c = heightOf(t.c.pages[0]!), f = heightOf(t.f.pages[0]!);
-    return result(x.kind, 1, t.c.size, t.f.size, text(s, TOP + HEAD + (x.kind === 'beside' ? Math.max(c, f) : c) + L.gap, x.kind === 'beside' ? width : x.left));
+    return text(s, g.top + HEAD + (x.kind === 'beside' ? Math.max(c, f) : c) + L.gap, g.textW);
+  };
+  /** Slides of funds alone, in columns, from slide `from` of `pages`. Returns the type of their tables. */
+  const fundSlides = (rows: readonly Line[], n: number, columns: number, from: number, pages: number, title: (rows: readonly Line[]) => string): number => {
+    let size = 0;
+    own.inColumns(rows, n, columns).forEach((fitted, p) => {
+      const s = slideOf(from + p, pages);
+      goldHeading(s, { x: CONTENT_AREA.x, y: CONTENT_AREA.y, w: width, h: L.heading }, title(fitted.flatMap((t) => t.pages[0]!.rows)), `${inp.id} funds heading`);
+      const least = fitted.reduce((a, t) => (t.size < a.size || (t.size === a.size && t.widths[0]! < a.widths[0]!) ? t : a));
+      size = size === 0 ? least.size : Math.min(size, least.size);
+      // the lines of the columns stand level: where every row of a column has one height, all take the least of them
+      const parts = fitted.map((t) => t.pages[0]!), even = parts.every((x) => x.rowH.every((h) => Math.abs(h - x.rowH[0]!) < 0.01));
+      const level = Math.min(...parts.map((x) => x.rowH[0]!)), headerH = Math.max(...parts.map((x) => x.headerH));
+      fitted.forEach((x, i) => {
+        const t: Fit = { ...x, size: least.size, margin: least.margin, widths: least.widths }, page = parts[i]!;
+        draw(s, t, even ? { ...page, headerH, rowH: page.rowH.map(() => level) } : page, fundHeads, CONTENT_AREA.x + i * (own.colW(columns) + L.between), CONTENT_AREA.y + HEAD, `${inp.id} funds table ${i + 1}`);
+      });
+    });
+    return size;
+  };
+
+  const xs = arrangements(own.score);
+  // 1. one slide each: the first arrangement that holds this side and the other side of the plan
+  for (const x of xs) {
+    const strip = stripOf(x), t = own.onOne(x, strip);
+    if (t === null || (pair && pair.onOne(x, strip) === null)) continue;
+    return result(x.kind, 1, t.c.size, t.f.size, first(x, t, 1));
   }
-  // 2. the categories across the slide with the paragraphs under them, then the funds in columns: as many slides on both sides
+  // 2. CR-0065: a side has more funds than its slide holds. The arrangement with the fewest slides over the two sides, the first of
+  // them in the order of preference; each side then has its first slide so, with as many funds as fit, and only the rows left after it.
+  let best: { x: Arrangement; mine: Laid; total: number } | null = null;
+  const seen = new Set<string>();
+  for (const x of xs) {
+    const key = `${x.kind}|${x.left}`;
+    if (x.kind === 'beside' || seen.has(key)) continue;
+    const strip = stripOf(x), mine = own.onPages(x, strip), other = pair ? pair.onPages(x, strip) : null;
+    if (mine === null || (pair && other === null)) continue;
+    seen.add(key); // the paragraphs' first type that allows it: the slides of funds are the same in every type
+    const total = mine.pages + (other?.pages ?? 0);
+    if (best === null || total < best.total) best = { x, mine, total };
+  }
+  if (best !== null) {
+    const { x, mine } = best, textSize = first(x, mine, mine.pages);
+    const rest = mine.rest.length === 0 ? mine.f.size : fundSlides(mine.rest, mine.pages - 1, mine.columns, 2, mine.pages, (rows) => c54FundHeading(rows, own.when));
+    return result(x.kind, mine.pages, mine.c.size, Math.min(mine.f.size, rest), textSize);
+  }
+  // 3. many categories: they stand across the slide with the paragraphs under them, then the funds in columns on slides of their own
   const c = own.across();
-  const columns = Math.max(own.columnsLeast, pair?.columnsLeast ?? 0);
-  const fundPages = Math.min(own.funds.length, Math.max(own.fundPagesLeast(columns), pair?.fundPagesLeast(columns) ?? 0));
+  const columns = Math.max(own.columnsLeast(own.funds, 2), pair?.columnsLeast(pair.funds, 2) ?? 0);
+  const fundPages = Math.min(own.funds.length, own.pagesLeast(own.funds, columns));
   const pages = c.pages.length + fundPages;
   let textSize = 0;
   c.pages.forEach((page, i) => {
-    const s = i === 0 ? first(pages) : slideOf(i + 1, pages);
-    const y0 = i === 0 ? TOP : CONTENT_AREA.y;
+    const s = slideOf(i + 1, pages);
+    if (i === 0) addKpiStrip(s, { x: CONTENT_AREA.x, y: CONTENT_AREA.y, w: width, h: KPI_STRIP_LAYOUT.hSub }, own.tiles, inp.id, true);
+    const y0 = i === 0 ? CONTENT_AREA.y + KPI_STRIP_LAYOUT.hSub + L.gap : CONTENT_AREA.y;
     goldHeading(s, { x: CONTENT_AREA.x, y: y0, w: width, h: L.heading }, C54_HEADS.categories, `${inp.id} categories heading`);
     draw(s, c, page, catHeads, CONTENT_AREA.x, y0 + HEAD, `${inp.id} categories table`);
     if (i === c.pages.length - 1) textSize = text(s, y0 + HEAD + heightOf(page) + L.gap, width);
   });
-  let size = 0;
-  own.inColumns(fundPages, columns).forEach((fitted, p) => {
-    const s = slideOf(c.pages.length + p + 1, pages);
-    goldHeading(s, { x: CONTENT_AREA.x, y: CONTENT_AREA.y, w: width, h: L.heading }, fundsTitle, `${inp.id} funds heading`);
-    const least = fitted.reduce((a, t) => (t.size < a.size || (t.size === a.size && t.widths[0]! < a.widths[0]!) ? t : a));
-    size = least.size;
-    // the lines of the columns stand level: where every row of a column has one height, all take the least of them
-    const parts = fitted.map((t) => t.pages[0]!), even = parts.every((x) => x.rowH.every((h) => Math.abs(h - x.rowH[0]!) < 0.01));
-    const level = Math.min(...parts.map((x) => x.rowH[0]!)), headerH = Math.max(...parts.map((x) => x.headerH));
-    fitted.forEach((x, i) => {
-      const t: Fit = { ...x, size: least.size, margin: least.margin, widths: least.widths }, page = parts[i]!;
-      draw(s, t, even ? { ...page, headerH, rowH: page.rowH.map(() => level) } : page, fundHeads, CONTENT_AREA.x + i * (own.colW(columns) + L.between), CONTENT_AREA.y + HEAD, `${inp.id} funds table ${i + 1}`);
-    });
-  });
-  return result('apart', pages, c.size, size, textSize);
+  return result('apart', pages, c.size, fundSlides(own.funds, fundPages, columns, c.pages.length + 1, pages, () => fundsTitle), textSize);
 }
 
 export function c54Renderer(inp: C54Input, measure: Measure): ContentRenderer {

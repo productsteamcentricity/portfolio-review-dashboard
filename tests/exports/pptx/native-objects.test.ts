@@ -9,7 +9,7 @@ import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
 import { chartDetail, slideInventory, type Slide } from '../../helpers/slide-inventory.ts';
 import { faultLines, packageFaults, readPackage } from '../../helpers/pptx-package.ts';
 import { orderFaults } from '../../helpers/bar-chart-checks.ts';
-import { addChartPanel, addHeading, addInsightLine, addKpiStrip, addNativeChart, addNativeScatter, CHART_OTHERS, CHART_PALETTE, insightLineHeight, niceAxis, paletteColour, placeNumbers, type NativeChartSpec } from '../../../app/src/exports/pptx/native-objects.ts';
+import { addChartPanel, addHeading, addInsightLine, addKpiStrip, addNativeChart, addNativeScatter, CHART_OTHERS, CHART_PALETTE, insightLineHeight, KPI_STRIP_LAYOUT, kpiStripNeed, niceAxis, paletteColour, placeNumbers, type NativeChartSpec } from '../../../app/src/exports/pptx/native-objects.ts';
 import { labelsOnOneLine, postprocessDeck, type PostprocessSpec } from '../../../app/src/exports/pptx/postprocess.ts';
 import { colour, contrastRatio, FONT } from '../../../app/src/exports/pptx/chrome.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
@@ -229,6 +229,21 @@ test('KPI strip, CR-0052: a second line under the label, in italics, for the car
   const [a, , b] = slide.tables[0]!.rows[0]!.cells;
   assert.deepEqual([a!.paragraphs, b!.paragraphs], [3, 2]);
   assert.deepEqual(a!.runs.map((r) => [r.text, r.size]), [['0.82', 13.5], ['Weighted Sharpe', 7.5], ['Before: 0.71', 7.5]]);
+});
+
+test('KPI strip, CR-0065: the height a strip with second lines needs in a width: its usual height while each line is one line, a line of the small type more for each line a narrow card adds', () => {
+  const items = [{ value: '0.82', label: 'Weighted Sharpe', sub: 'Before the plan: 0.71' }, { value: '12.40%', label: 'Weighted three-year return', sub: 'Before the plan: 10.85%' }, { value: '9', label: 'Funds' }];
+  assert.equal(kpiStripNeed(items, 480, cambria), KPI_STRIP_LAYOUT.hSub, 'wide cards: one line each, the usual height');
+  assert.equal(kpiStripNeed([], 480, cambria), KPI_STRIP_LAYOUT.hSub);
+  // narrow cards: the room of a card's text is its width less the margins; the longest label and its second line decide
+  const w = 200, room = (w - KPI_STRIP_LAYOUT.gap * 2) / 3 - 2 * 7.2 - 0.75;
+  const lines = Math.max(...items.map((k) => cambria.lines(k.label, 7.5, false, room) + (k.sub ? cambria.lines(k.sub, 7.5, false, room) : 0)));
+  assert.ok(lines > 2, `${lines} lines in a card of ${room.toFixed(1)} pt`);
+  assert.equal(kpiStripNeed(items, w, cambria), KPI_STRIP_LAYOUT.hSub + (lines - 2) * 7.5 * 1.2);
+  // six cards with second lines have the narrower margins addKpiStrip gives them
+  const six = Array.from({ length: 6 }, (_x, i) => ({ value: String(i), label: 'Weighted three-year return', sub: 'Before the plan: 10.85%' }));
+  const room6 = (300 - KPI_STRIP_LAYOUT.gap * 5) / 6 - 2 * 4 - 0.75;
+  assert.equal(kpiStripNeed(six, 300, cambria), KPI_STRIP_LAYOUT.hSub + (cambria.lines(six[0]!.label, 7.5, false, room6) + cambria.lines(six[0]!.sub, 7.5, false, room6) - 2) * 7.5 * 1.2);
 });
 
 test('insight line: one text box holding the word and the sentence, tall enough for its lines', async () => {

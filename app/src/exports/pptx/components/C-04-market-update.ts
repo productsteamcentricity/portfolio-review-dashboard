@@ -19,9 +19,17 @@
 // W-183: when the analyst replaced the month's slides with pictures (section 8), each picture is one slide, full bleed, as the live
 // page places it: on white, over the whole slide whatever its shape, with no title band and no logo (a picture carries its own).
 // A preview build's footer band and marker are drawn over it (every slide of a preview deck must show the marker).
+//
+// CR-0065 (fewer slides): two of the month's slides that stand one after the other under one title share ONE deck slide where both
+// read at their least sizes (c04Sheets): the two Commodity charts one above the other, each as wide as on a slide of its own, so its
+// months stand as they did; and the two Recent Market Updates slides, the table and its bullets with the further bullets under
+// them, in the largest type at which all of it holds: never under 70% of their own sizes, which is the least a slide of its own
+// sets them in when its text grows, nor under the deck's least type of 9 pt (recentPairPlan). Nothing is dropped; where the texts
+// do not hold so, or the analyst left one of the two out in section 8, each slide stands alone as before. Equity Update keeps its
+// two slides: the first is full, and the second's chart needs the whole width of a slide for its figures. Section 8 is not changed.
 
-import { ARROW_GLYPH, formatCode, runsOf, type MarketChart, type MarketDeck, type MarketPicture, type MarketRich, type MarketRun, type MarketSlide,
-  type RecentTableSlide } from '../../../views/market-update.ts';
+import { ARROW_GLYPH, formatCode, runsOf, type LineSlide, type MarketChart, type MarketDeck, type MarketPicture, type MarketRich, type MarketRun, type MarketSlide,
+  type RecentBulletsSlide, type RecentTableSlide } from '../../../views/market-update.ts';
 import type { PptxBorder, PptxChartOptions, PptxPresentation, PptxSlide, PptxTableCell, PptxTextMargin, PptxTextOptions, PptxTextRun } from '../pptxgen-types.ts';
 import { CHART, SHAPE } from '../pptxgen-types.ts';
 import { chromeSlide, colour, FONT, type Logo } from '../chrome.ts';
@@ -122,12 +130,15 @@ function rich(c: Ctx, items: readonly MarketRich[], box: Box, size: number, what
 /** The table of the Recent Market Updates slide at the owner's sizes (16 pt, rows of 0.41 in), each row as tall as its longest
  * cell; the font shrinks until the table fits its room, then the slide is refused by name. Returns where the table ends. */
 const RT_COLS = [2.67, 4.32, 1.535, 1.535, 1.535, 1.535]; // 13.13 in
-function recentTable(c: Ctx, d: RecentTableSlide): number {
-  const room = inches(0.1, 1.01, 13.13, 3.9);
+const RT_ROOM = inches(0.1, 1.01, 13.13, 3.9);
+const RT_SIZE = 16;
+const RT_ROW = 0.4067 * 72;
+const RT_PAD: [number, number, number, number] = [2.16, 4.32, 2.16, 4.32];
+const rtText = (x: unknown): string => xmlSafe(typeof x === 'string' ? x : '');
+/** The widths of the table's columns, and the heights of its rows at a type size when no row is under `least` points. */
+function recentGrid(d: RecentTableSlide, measure: Measure): { colW: number[]; heights: (z: number, least?: number) => number[] } {
+  const room = RT_ROOM, PAD = RT_PAD, str = rtText;
   const colW = RT_COLS.map((w) => (w / RT_COLS.reduce((t, x) => t + x, 0)) * room.w);
-  const minRow = 0.4067 * 72;
-  const PAD: [number, number, number, number] = [2.16, 4.32, 2.16, 4.32];
-  const str = (x: unknown): string => xmlSafe(typeof x === 'string' ? x : '');
   const vText = (k: number, j: number): string => { const v = d.rows[k]?.values[j]; return v ? str(v.text) + ARROW_GLYPH[v.dir] : ''; };
   // the grid as measured: [text, width, bold] for every cell of every row
   const grid: Array<Array<[string, number, boolean]>> = [
@@ -137,9 +148,14 @@ function recentTable(c: Ctx, d: RecentTableSlide): number {
       ...[0, 1, 2, 3].map((j): [string, number, boolean] => [vText(k, j), colW[j + 2] as number, false]),
     ]),
   ];
-  const heights = (z: number): number[] => grid.map((row) => Math.max(minRow, ...row.map(([t, w, b]) => (t.trim() ? c.measure.lines(t, z, b, w - PAD[1] - PAD[3]) * z * LINE + PAD[0] + PAD[2] : 0))));
-  const z = shrink(16, room.h, (s) => heights(s).reduce((t, h) => t + h, 0), c.n, 'table');
-  const rowH = heights(z);
+  return { colW, heights: (z, least = RT_ROW) => grid.map((row) => Math.max(least, ...row.map(([t, w, b]) => (t.trim() ? measure.lines(t, z, b, w - PAD[1] - PAD[3]) * z * LINE + PAD[0] + PAD[2] : 0)))) };
+}
+/** `set` (CR-0065): the type and the least row the table has beside the bullets of the second slide; absent: fitted to its own room. */
+function recentTable(c: Ctx, d: RecentTableSlide, set?: { size: number; rowMin: number }): number {
+  const room = RT_ROOM, PAD = RT_PAD, str = rtText;
+  const { colW, heights } = recentGrid(d, c.measure);
+  const z = set ? set.size : shrink(RT_SIZE, room.h, (s) => heights(s).reduce((t, h) => t + h, 0), c.n, 'table');
+  const rowH = heights(z, set?.rowMin);
   const B: PptxBorder = { type: 'solid', pt: 0.5, color: colour('ink') };
   const cell = (text: PptxTableCell['text'], o: PptxTableCell['options']): PptxTableCell => ({ text, options: { fontFace: FONT, fontSize: z, align: 'center', valign: 'middle', border: [B, B, B, B], margin: PAD, ...o } });
   const head = { fill: { color: colour('ink') }, color: colour('white'), bold: true };
@@ -221,6 +237,28 @@ export function sideNotes(d: { boxes: ReadonlyArray<readonly string[]>; notes: r
   return d.notes.slice(0, NOTE_ROOMS.length).map((text, k) => ({ text, k })).filter(({ text }) => text.trim() !== '' && !said.has(text.trim()));
 }
 
+/** A line chart on the dark ground (Commodity Update): the months under it, a figure at every point, its name as the title. */
+function lineChart(c: Ctx, d: LineSlide, box: Box, title: number): void {
+  const GOLD = colour('gold');
+  const WHITE = colour('white');
+  chart(c, d.chart, box, d.name, { chartColors: [GOLD], lineSize: 2.5, lineDataSymbol: 'circle', lineDataSymbolSize: 7,
+    dataLabelPosition: 't', dataLabelColor: WHITE, catAxisLabelColor: WHITE, valAxisLabelColor: WHITE, showLegend: false,
+    showTitle: !!d.name, title: xmlSafe(d.name), titleColor: GOLD, titleFontSize: title,
+    showValAxisTitle: !!d.yTitle, valAxisTitle: xmlSafe(d.yTitle), valAxisTitleColor: WHITE, valAxisTitleFontFace: FONT });
+}
+
+/** The source lines at the lower left and the note in italics at the lower right of a Recent Market Updates table slide. */
+function recentFoot(c: Ctx, d: RecentTableSlide): void {
+  const src = d.sources.map(xmlSafe).filter((t) => t.trim() !== '');
+  if (src.length > 0) {
+    const box = inches(0.3, 6.62, 9.4, 0.6);
+    const z = fitSize(src, box, 10, { bold: false, bullets: false, measure: c.measure, what: 'source lines', n: c.n });
+    c.slide.addText(src.map((t, k) => ({ text: t, options: k < src.length - 1 ? { breakLine: true } : {} })), {
+      fontFace: FONT, fontSize: z, color: colour('ink'), valign: 'bottom', margin: TX_MARGIN, ...inchBox(box), objectName: `C-04 text ${++c.k}` });
+  }
+  rich(c, [d.note], inches(9.85, 6.86, 3.33, 0.34), 12, 'note', { bullets: false, gap: 0, italic: true, align: 'right', valign: 'middle' });
+}
+
 function drawSlide(pptx: PptxPresentation, d: MarketSlide, n: number, opts: C04Options): PointLabels[] {
   const dark = d.layout === 'flows' || d.layout === 'line';
   const slide = chromeSlide(pptx, { title: xmlSafe(d.title), page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote: '' });
@@ -268,23 +306,13 @@ function drawSlide(pptx: PptxPresentation, d: MarketSlide, n: number, opts: C04O
     const room = notes.length === NOTE_ROOMS.length ? NOTE_ROOMS : stackArea(inches(8.49, 3.28, 4.62, 3.8), notes.map(() => null), NOTE_GAP);
     notes.forEach(({ text: t, k }, i) => text(c, t, room[i]!, 14, `note ${k + 1}`, { color: INK, align: 'center', fill: { color: i % 2 === 0 ? MARKET : TAN } }));
   } else if (d.layout === 'line') {
-    chart(c, d.chart, inches(0.9, 1.05, 12.2, 6.05), d.name, { chartColors: [GOLD], lineSize: 2.5, lineDataSymbol: 'circle', lineDataSymbolSize: 7,
-      dataLabelPosition: 't', dataLabelColor: WHITE, catAxisLabelColor: WHITE, valAxisLabelColor: WHITE, showLegend: false,
-      showTitle: !!d.name, title: xmlSafe(d.name), titleColor: GOLD, titleFontSize: 24,
-      showValAxisTitle: !!d.yTitle, valAxisTitle: xmlSafe(d.yTitle), valAxisTitleColor: WHITE, valAxisTitleFontFace: FONT });
+    lineChart(c, d, inches(0.9, 1.05, 12.2, 6.05), 24);
   } else if (d.layout === 'recentTable') {
     const end = recentTable(c, d);
     const bl = inches(0.18, 4.74, 13, 1.84);
     const y = Math.max(bl.y, end + 4); // a table grown by a longer text pushes the bullets down
-    rich(c, d.bullets, { ...bl, y, h: bl.y + bl.h - y }, 13, 'bullets', { bullets: true, gap: 14 });
-    const src = d.sources.map(xmlSafe).filter((t) => t.trim() !== '');
-    if (src.length > 0) {
-      const box = inches(0.3, 6.62, 9.4, 0.6);
-      const z = fitSize(src, box, 10, { bold: false, bullets: false, measure: c.measure, what: 'source lines', n });
-      c.slide.addText(src.map((t, k) => ({ text: t, options: k < src.length - 1 ? { breakLine: true } : {} })), {
-        fontFace: FONT, fontSize: z, color: INK, valign: 'bottom', margin: TX_MARGIN, ...inchBox(box), objectName: `C-04 text ${++c.k}` });
-    }
-    rich(c, [d.note], inches(9.85, 6.86, 3.33, 0.34), 12, 'note', { bullets: false, gap: 0, italic: true, align: 'right', valign: 'middle' });
+    rich(c, d.bullets, { ...bl, y, h: bl.y + bl.h - y }, RP.first, 'bullets', { bullets: true, gap: 14 });
+    recentFoot(c, d);
   } else if (d.layout === 'recentBullets') {
     rich(c, d.bullets, inches(0.18, 1.12, 13.0, 6.0), 16, 'bullets', { bullets: true, gap: 16 });
   } else if (d.layout === 'outlook') {
@@ -294,6 +322,104 @@ function drawSlide(pptx: PptxPresentation, d: MarketSlide, n: number, opts: C04O
       shape(c, inches(0.3, by, 12.74, bh), fill);
       bullets(c, sec.items, inches(0.42, by + 0.04, 12.5, bh - 0.08), k === 1 ? 11 : 11.5, sec.head.trim() || `box ${k + 1}`, INK);
     });
+  }
+  return c.moved;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// CR-0065: two slides of one title on one deck slide
+
+/** The rooms of two line charts, one above the other: each as wide as on a slide of its own, so that its months stand as there. */
+export const C04_LINE_PAIR: readonly Box[] = [inches(0.9, 1.05, 12.2, 2.97), inches(0.9, 4.13, 12.2, 2.97)];
+const LINE_PAIR_TITLE = 18;
+
+/** The least type of a text that shares its slide with another slide's: the deck's least type (fit.ts, 9 pt). */
+export const C04_PAIR_FLOOR_PT = 9;
+/** The shares of their own sizes the texts of a pair are tried at, the largest first, down to the share a text has at the least on a
+ * slide of its own (SHRINK_TO): sharing a slide sets no text smaller than its own slide does when its text grows. */
+export const C04_PAIR_SCALES: readonly number[] = [1, 0.95, 0.9, 0.85, 0.8, 0.75, SHRINK_TO];
+/** Recent Market Updates on one slide: the gap between its table, the table's bullets and the further bullets; where the source
+ * lines begin; the bullets' box; their sizes on slides of their own. */
+const RP = { gap: 4, bottom: 6.58 * 72, bullets: inches(0.18, 0, 13, 0), first: 13, second: 16 } as const;
+
+export type RecentPair = { table: number; rowMin: number; tableH: number; first: { size: number; gap: number; h: number }; second: { size: number; gap: number; h: number } };
+
+/** The height rich paragraphs take as bullets in a box `w` points wide at a type size, `gap` points between two. */
+function richNeed(items: readonly MarketRich[], w: number, z: number, gap: number, measure: Measure): number {
+  const paras = items.map((x) => runsOf(x).map((r) => ({ ...r, text: xmlSafe(r.text) }))).filter((rs) => rs.some((r) => r.text.trim() !== ''));
+  if (paras.length === 0) return 0;
+  return paras.reduce((t, p) => t + richLines(p, z, w - TX_MARGIN[0] - TX_MARGIN[1] - BULLET_INDENT, measure), 0) * z * LINE + (paras.length - 1) * gap + TX_MARGIN[2] + TX_MARGIN[3];
+}
+
+/**
+ * The sizes at which the table slide of Recent Market Updates and the bullets slide after it stand on ONE slide: the largest share of
+ * their own sizes (never under 70%, nor under 9 pt) at which the table, its bullets and the further bullets hold over the source
+ * lines, each row and each paragraph whole; null when they do not hold so (the two then keep a slide each). Room left over goes to
+ * the rows of the table first, up to the row the owner's slide has for that type, then between the paragraphs.
+ */
+export function recentPairPlan(a: RecentTableSlide, b: RecentBulletsSlide, measure: Measure): RecentPair | null {
+  const { heights } = recentGrid(a, measure);
+  const w = RP.bullets.w, room = RP.bottom - RT_ROOM.y, least = (z: number): number => z * 0.35;
+  const count = (items: readonly MarketRich[]): number => items.filter((x) => runsOf(x).some((r) => xmlSafe(r.text).trim() !== '')).length;
+  const gaps = Math.max(0, count(a.bullets) - 1) + Math.max(0, count(b.bullets) - 1);
+  for (const s of C04_PAIR_SCALES) {
+    const at = (size: number): number => Math.max(C04_PAIR_FLOOR_PT, Math.floor(size * s * 2) / 2);
+    const table = at(RT_SIZE), z1 = at(RP.first), z2 = at(RP.second), tight = table * LINE + RT_PAD[0] + RT_PAD[2];
+    const tall = (rowMin: number): number => heights(table, rowMin).reduce((t, h) => t + h, 0);
+    const texts = 2 * RP.gap + richNeed(a.bullets, w, z1, least(z1), measure) + richNeed(b.bullets, w, z2, least(z2), measure);
+    if (room - tall(tight) - texts < 0) continue;
+    const rowMin = Math.min((RT_ROW * table) / RT_SIZE, tight + (room - tall(tight) - texts) / (a.rows.length + 1));
+    const tableH = tall(rowMin), spare = Math.max(0, room - tableH - texts);
+    // what is still left over goes between the paragraphs, a line of their type at the most
+    const more = gaps === 0 ? 0 : spare / gaps;
+    const g1 = Math.min(z1, least(z1) + more), g2 = Math.min(z2, least(z2) + more);
+    return { table, rowMin, tableH, first: { size: z1, gap: g1, h: richNeed(a.bullets, w, z1, g1, measure) }, second: { size: z2, gap: g2, h: richNeed(b.bullets, w, z2, g2, measure) } };
+  }
+  return null;
+}
+
+type Pair = { kind: 'lines'; a: LineSlide; b: LineSlide } | { kind: 'recent'; a: RecentTableSlide; b: RecentBulletsSlide; plan: RecentPair };
+/** Two slides that share a deck slide: the second follows the first under the same title, and both read there. */
+function pairOf(a: MarketSlide, b: MarketSlide | undefined, measure: Measure): Pair | null {
+  if (!b || xmlSafe(a.title).trim().toUpperCase() !== xmlSafe(b.title).trim().toUpperCase()) return null;
+  if (a.layout === 'line' && b.layout === 'line') return { kind: 'lines', a, b };
+  if (a.layout === 'recentTable' && b.layout === 'recentBullets') {
+    const plan = recentPairPlan(a, b, measure);
+    return plan ? { kind: 'recent', a, b, plan } : null;
+  }
+  return null;
+}
+function laid(slides: readonly MarketSlide[], measure: Measure): Array<{ at: number[]; pair: Pair | null }> {
+  const out: Array<{ at: number[]; pair: Pair | null }> = [];
+  for (let i = 0; i < slides.length; i++) {
+    const pair = pairOf(slides[i]!, slides[i + 1], measure);
+    out.push(pair ? { at: [i, i + 1], pair } : { at: [i], pair: null });
+    if (pair) i++;
+  }
+  return out;
+}
+/** Which of the month's slides each deck slide holds, by their places among the slides kept in the deck: one, or two of one title. */
+export function c04Sheets(deck: Pick<MarketDeck, 'slides'>, measure: Measure): number[][] {
+  return laid(deck.slides, measure).map((x) => x.at);
+}
+
+function drawPair(pptx: PptxPresentation, p: Pair, n: readonly [number, number], opts: C04Options): PointLabels[] {
+  const slide = chromeSlide(pptx, { title: xmlSafe(p.a.title), page: 1, pages: 1, logo: opts.logo, previewMarker: opts.previewMarker, footnote: '' });
+  if (p.kind === 'lines') slide.background = { color: colour('darkGround') };
+  const c: Ctx = { slide, n: n[0], measure: opts.measure, k: 0, moved: [] };
+  if (opts.measure.width(xmlSafe(p.a.title).toUpperCase(), 22, true) > 738) throw new Error(tooLong(n[0], 'title', 22));
+  if (p.kind === 'lines') {
+    lineChart(c, p.a, C04_LINE_PAIR[0]!, LINE_PAIR_TITLE);
+    c.n = n[1]; // the second chart's labels are moved by its own name
+    lineChart(c, p.b, C04_LINE_PAIR[1]!, LINE_PAIR_TITLE);
+  } else {
+    const end = recentTable(c, p.a, { size: p.plan.table, rowMin: p.plan.rowMin });
+    const box = (y: number, h: number): Box => ({ x: RP.bullets.x, y, w: RP.bullets.w, h: h + 1 });
+    rich(c, p.a.bullets, box(end + RP.gap, p.plan.first.h), p.plan.first.size, 'bullets', { bullets: true, gap: p.plan.first.gap });
+    c.n = n[1];
+    rich(c, p.b.bullets, box(end + RP.gap + p.plan.first.h + RP.gap, p.plan.second.h), p.plan.second.size, 'bullets', { bullets: true, gap: p.plan.second.gap });
+    c.n = n[0];
+    recentFoot(c, p.a);
   }
   return c.moved;
 }
@@ -312,8 +438,8 @@ function drawPicture(pptx: PptxPresentation, p: MarketPicture, k: number, n: num
 
 export type C04Options = { logo: Logo | null; previewMarker: string | null; measure: Measure; };
 
-/** Draws the Market Update slides kept in the deck (or the pictures in their place), one deck slide each; throws when a text does
- * not fit (in words). */
+/** Draws the Market Update slides kept in the deck (or the pictures in their place): one deck slide each, or two of one title on
+ * one deck slide (CR-0065, c04Sheets); throws when a text does not fit (in words). */
 export function renderC04(pptx: PptxPresentation, deck: MarketDeck, opts: C04Options): { pages: number; charts: PointLabels[] } {
   const pictures = deck.pictures ?? [];
   if (pictures.length > 0) {
@@ -321,8 +447,10 @@ export function renderC04(pptx: PptxPresentation, deck: MarketDeck, opts: C04Opt
     return { pages: pictures.length, charts: [] };
   }
   if (deck.slides.length === 0) throw new Error('C-04: no Market Update slide is kept in the deck');
-  const charts = deck.slides.flatMap((d, i) => drawSlide(pptx, d, deck.numbers[i] ?? i + 1, opts));
-  return { pages: deck.slides.length, charts };
+  const sheets = laid(deck.slides, opts.measure);
+  const numberOf = (i: number): number => deck.numbers[i] ?? i + 1;
+  const charts = sheets.flatMap(({ at, pair }) => (pair ? drawPair(pptx, pair, [numberOf(at[0]!), numberOf(at[1]!)], opts) : drawSlide(pptx, deck.slides[at[0]!]!, numberOf(at[0]!), opts)));
+  return { pages: sheets.length, charts };
 }
 
 export function c04Renderer(deck: MarketDeck, measure: Measure): ContentRenderer {
