@@ -7,7 +7,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { buildSalesCheckVM, clientOfScope, investorName, mergersLine, SALES_LOAD, SALES_NO_TYPES, SALES_ONLY, salesHeadline, type SaleRowVM, type SalesCheckVM } from '../../../app/src/views/sales-check-vm.ts';
+import { buildSalesCheckVM, clientOfScope, investorName, mergersLine, SALES_LOAD, SALES_NO_TYPES, SALES_ONLY, salesHeadline, salesInShort, type SaleRowVM, type SalesCheckVM } from '../../../app/src/views/sales-check-vm.ts';
 import { cgYearOf } from '../../../app/src/views/cg-year.ts';
 import { reportSales, type SaleOutcome } from '../../../app/src/engine/tax/sales-check.ts';
 import type { Review } from '../../../app/src/model/review.ts';
@@ -56,6 +56,14 @@ describe('the one line on top', () => {
     assert.equal(checked(vmOf(everyResultBook())).headline,
       '6 of 15 sales agree; 1 differs in units, 1 differs in amount, 4 are only in the report, 2 are only in the transactions file and 1 waits for your answer on repeated rows.');
     assert.equal(checked(vmOf(workedBook())).headline, '1 of 4 sales agrees; 1 differs in units, 1 is only in the report and 1 is only in the transactions file.');
+  });
+  test('in a few words, for the link at the top of the section: how many do not agree; one not checked is neither (V-262, F15)', () => {
+    const at = (o: Partial<Record<SaleOutcome, number>>): string | null => salesInShort(counts(o));
+    assert.deepEqual([at({ agrees: 61, 'units-differ': 1, 'report-only': 2 }), at({ agrees: 63, 'file-only': 1 }), at({ agrees: 64 })], ['3 of 64 do not agree', '1 of 64 does not agree', 'all 64 agree']);
+    assert.deepEqual([at({ agrees: 60, 'amount-differs': 2, 'not-compared': 1, 'repeats-open': 1 }), at({ agrees: 63, 'repeats-open': 1 })], ['2 of 64 do not agree, 2 are not checked', '1 of 64 is not checked']);
+    assert.deepEqual([at({ agrees: 1 }), at({ 'file-only': 1 }), at({ 'repeats-open': 1 }), at({})], ['the one sale agrees', 'the one sale does not agree', 'the one sale is not checked', null]);
+    // 15 sales: 6 agree, 1 waits for the answer on its repeated rows; of 4 one agrees; without a transactions file nothing is checked
+    assert.deepEqual([vmOf(everyResultBook()).short, vmOf(workedBook()).short, vmOf(workedBook(), { irr: false }).short], ['8 of 15 do not agree, 1 is not checked', '3 of 4 do not agree', null]);
   });
 });
 
@@ -126,6 +134,19 @@ describe('every other result in words', () => {
     assert.deepEqual(large.map((r) => [r.day, r.result]), [['12 Aug 2026', 'Only in the report'], ['13 Aug 2026', 'Only in the transactions file']]);
     assert.ok(large[0]!.notes.includes('The transactions file has a sale of the same units and amount on 13 Aug 2026: perhaps this one under another date.'));
     assert.ok(large[1]!.notes.includes('The report has a sale of the same units and amount on 12 Aug 2026: perhaps this one under another date.'));
+  });
+  test('the same sale under two names of the scheme is pointed out on both rows, by name; a PAN in a name is not printed (V-262, F16)', () => {
+    const renamed = 'Specimen Allocator Fund - Regular Plan - Growth', token = ['ABCPE', '1234', 'F'].join('');
+    const at = (name: string): Extract<SalesCheckVM, { kind: 'check' }> =>
+      checked(vmOf({ lots: [lotMaker()(SALE.FLEXI, [2026, 6, 1], 100, [2024, 6, 3], 100, 150)], flows: [flow(CLIENT_A, name, [2026, 6, 1], 'Redemption', 150, 15000)] }));
+    const v = at(renamed);
+    assert.equal(v.headline, '0 of 2 sales agree; 1 is only in the report and 1 is only in the transactions file.');
+    assert.deepEqual(rowOf(v, SALE.FLEXI).notes, ['The transactions file does not hold this scheme for the investor.',
+      `The transactions file has a sale of the same units and amount on this date, named ${renamed}: perhaps this one under another name.`]);
+    assert.deepEqual(rowOf(v, renamed).notes, ['The report holds no sale of this scheme by the investor.',
+      `The report has a sale of the same units and amount on this date, named ${SALE.FLEXI}: perhaps this one under another name.`]);
+    const held = JSON.stringify(at(`${renamed} ${token}`));
+    assert.deepEqual([held.includes(token), held.includes(`named ${renamed} [PAN removed]: perhaps this one under another name.`)], [false, true]);
   });
   test('repeated rows wait for the answer, with what each count would give', () => {
     assert.deepEqual([rowOf(vm, SALE.ELSS).result, rowOf(vm, SALE.ELSS).notes], ['Waiting for your answer', [

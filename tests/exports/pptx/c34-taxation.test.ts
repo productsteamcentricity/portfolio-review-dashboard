@@ -55,6 +55,8 @@ describe('the Taxation slides of the full deck, cell for cell (W-176)', async ()
     const s = slides.find((x) => x.tables.some((y) => y.name.startsWith('C-34 ')))!;
     assert.equal(s.shapes.find((o) => o.name === 'C-34 ltcg value')!.text, ft(vm.kpis.lt));
     assert.equal(s.shapes.find((o) => o.name === 'C-34 total value')!.text, ft(vm.kpis.gl));
+    // D526: the gain of what is still held, by its one name, here and on the tile of section 7
+    for (const said of [s.shapes.find((o) => o.name === 'C-34 total label')!.text, vm.kpiLabels.gl]) assert.ok(said.startsWith(`Unrealised Gain/Loss ${vm.unitHead} `), said);
   });
   test('C-35: product, asset class and the grand total', () => {
     const t = tablesOf(slides, 'C-35');

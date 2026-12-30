@@ -16,7 +16,7 @@ import { PLAN_TAX_DETAIL, surchargeBelowOf } from '../../views/plan-tax-detail.t
 import { SalesCheck } from '../components/sales-check.tsx'; // CR-0069: the capital gains report, four lines
 import { RealisedGains } from '../components/realised-gains.tsx';
 import { acceptedCg } from '../cg-state.ts';
-import { capitalGainsOf } from '../cg-views.ts';
+import { capitalGainsOf, type CapitalGainsViews } from '../cg-views.ts';
 
 /** The live input rule (T5): commas and spaces dropped, a rupee sign, Rs or INR before and "/-", INR or Rs after dropped, a
  * trailing % in the slab field; a blank or non-numeric entry clears the entry (null). */
@@ -48,6 +48,7 @@ export function S7Taxation({ store, state }: { store: Store; state: AppState }) 
   const onChoice = (choice: TaxChoice): void => store.dispatch({ type: 'tax-choice', choice });
   const onYear = (year: number): void => store.dispatch({ type: 'cg-year', year });
   return <TaxView vm={vm} choice={state.tax} onChoice={onChoice} onScope={(key) => store.dispatch({ type: 'scope-picked', key })} open={open} toggle={toggle} noReport={acceptedCg(state) === null} below={surchargeBelowOf(planTaxOfState(state))}
+    links={cg ? <ReportLinks {...cg} /> : null}
     realised={cg ? <RealisedGains vm={cg.realised} onYear={onYear} onRate={(rates, field, raw) => onChoice(withRateEntry(state.tax, rates, field, raw, cg.realised.year.own))} /> : null}
     check={cg ? <SalesCheck vm={cg.check} onYear={onYear} open={open} toggle={toggle} /> : null} />;
 }
@@ -65,16 +66,22 @@ const LoadReport = () => (
   <p class="muted" id="cg-where">For the gains already realised this year, with their tax, and a check of the year&rsquo;s sales, load and accept the capital gains report in <a href="#uploads">section 1 (Uploads and inputs)</a>.</p>
 );
 
+/** With the report, in the same place: a link to each of its two blocks, which stand far down in a review of many holdings, and what the
+ * check found in a few words (V-262 F15). They scroll within the section: neither address names a section (App.tsx sectionFromHash). */
+const ReportLinks = ({ realised, check }: CapitalGainsViews) => (
+  <p id="cg-links">From the capital gains report, further down: <a href="#group-cg-realised">Gains already realised {realised.year.own ? 'this year' : `in ${realised.period}`}</a> and <a href="#group-cg-sales">{check.title}</a>{check.short === null ? '' : ` (${check.short})`}.</p>
+);
+
 /** Hook-free (the open rows are the caller's), so a test renders it with any view-model and presses its controls. `realised`
- * and `check`: the two blocks of the capital gains report (CR-0069); they stand without a transactions file too. `noReport`:
- * none is accepted, so the section says where to load it. */
-export function TaxView({ vm, choice, onChoice, onScope, open, toggle, realised = null, check = null, noReport = false, below = {} }: { noReport?: boolean; vm: TaxVM; choice: TaxChoice; onChoice: (c: TaxChoice) => void; onScope: (key: string) => void; open: Readonly<Record<string, boolean>>; toggle: (k: string) => void; realised?: ComponentChildren; check?: ComponentChildren;
+ * and `check`: the two blocks of the capital gains report (CR-0069); they stand without a transactions file too. `links`: the line that
+ * leads to them. `noReport`: none is accepted, so the section says where to load it. */
+export function TaxView({ vm, choice, onChoice, onScope, open, toggle, realised = null, check = null, links = null, noReport = false, below = {} }: { noReport?: boolean; vm: TaxVM; choice: TaxChoice; onChoice: (c: TaxChoice) => void; onScope: (key: string) => void; open: Readonly<Record<string, boolean>>; toggle: (k: string) => void; realised?: ComponentChildren; check?: ComponentChildren; links?: ComponentChildren;
   /** D519 (CR-0066): by investor, the line under the surcharge box where the rate entered is below the one the plan's gains reach. */ below?: Readonly<Record<string, string>> }) {
   if (vm.kind === 'none') {
     const none = (
       <Group id="group-tax" title="Taxation">
         <p class="muted">{vm.text.startsWith('Load the IRR') ? <>Load the IRR transaction file in <a href="#uploads">section 1 (Uploads and inputs)</a> to split each holding into long- and short-term capital gains.</> : vm.text}</p>
-        {noReport && vm.text === TAX_NO_IRR ? <LoadReport /> : null}
+        {noReport && vm.text === TAX_NO_IRR ? <LoadReport /> : links}
         {vm.text === TAX_ADVISER || vm.text === TAX_NO_CLIENT ? <button type="button" class="chip-toggle" onClick={() => onScope('family')}>Show the family</button> : null}
       </Group>
     );
@@ -104,7 +111,7 @@ export function TaxView({ vm, choice, onChoice, onScope, open, toggle, realised 
         </ul>
         <details class="notes"><summary>How the split is worked</summary><p>{vm.method}</p></details>
         <NotesFold n={vm.notes.length}><ul class="plain-list notes">{vm.notes.map((n, i) => <li key={`n${i}`}>{n}</li>)}</ul></NotesFold>
-        {noReport ? <LoadReport /> : null}
+        {noReport ? <LoadReport /> : links}
       </Group>
 
       <Group id="group-tax-holdings" title="By Holding" note="Click a holding to see its lots">

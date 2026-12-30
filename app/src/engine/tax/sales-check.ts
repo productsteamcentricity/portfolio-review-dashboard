@@ -22,7 +22,9 @@
 //     lower by up to 3% (LOAD_PCT), the size of an exit load, is pointed out as a hint, never as a finding (`lower`);
 //   - where a side has no units (a product priced in rupees) the check is on the amount, and where one has no amount, on the
 //     units; the result says so (`basis`, `noUnits`, `noAmount`). Nothing is compared only where they have nothing in common;
-//   - a sale of one file only says why: the investor, the scheme or a sale on that day is not in the other file.
+//   - a sale of one file only says why: the investor, the scheme or a sale on that day is not in the other file; and where the
+//     other file has a sale of the same units and amount under another date (within a week) or another name of the scheme (the
+//     same day, and no other sale fits), it points to it. Nothing is joined by it: "perhaps" is the reader's to settle.
 // A row of the report whose units times the sale price less the cost price do not give the gain it states, within the
 // design's tolerance, is named with the sale (`gainOff`). Purchases are not checked: the report holds sales only.
 //
@@ -41,7 +43,7 @@ import { matchInstrumentDetail, optionOf, type TokenCache } from '../match/instr
 import { nameKey } from '../match/normalize.ts';
 import { wordsOf } from '../match/owner-aliases.ts';
 import { isMergerPattern } from './lot-class.ts';
-import { clientBridge, paiseDifference, reconcileTolerance, withinTolerance } from './reconcile.ts';
+import { clientBridge, paiseDifference, reconcileTolerance, withinTolerance, type HeldScheme } from './reconcile.ts';
 import { roundUnits } from './repeat-evidence.ts';
 import { schemeKeyOf } from './tax-class.ts';
 
@@ -257,6 +259,8 @@ export type CheckedSale = {
   fits: 'as-stated' | 'once' | null;
   /** On a sale of one file only: the day the other file has a sale of the same scheme that agrees with it, within a week. */
   otherDay: DayNumber | null;
+  /** On a sale of one file only: the name of the one sale of the other file that agrees with it on that day, under another scheme name. */
+  otherName: string | null;
   /** True when the report writes the sale as a merger of schemes. */
   merger: boolean;
   gainOff: GainOff[];
@@ -294,6 +298,9 @@ export type SaleCheck = {
   };
   /** False when no row of the transactions file says what kind it is: its sales cannot be told from its purchases. */
   fileHasTypes: boolean;
+  /** The schemes of the transactions file that the report holds under another name (F16): each has a sale so found, and none that the report
+   * leaves out. By the file's own client id and name, for the rule that compares the two files scheme by scheme (reconcile.ts). */
+  renamed: HeldScheme[];
 };
 
 /** The plan a name states: Direct, Regular, or neither. */
@@ -487,7 +494,7 @@ export function checkSales(input: SaleCheckInput): SaleCheck {
     const clientId = idOfReport(s.clientId);
     const base = {
       key: s.key, clientId, investor: c === null ? s.investor : investors.get(c) ?? s.investor, inReview: clientId !== null && input.reviewClients.has(clientId), scheme: s.scheme, fileScheme,
-      day: s.day, fy: s.fy, fyLabel: s.fyLabel, report: s.figures, once: s.once, merger: s.merger, gainOff: gainOffOf(s.lots), otherDay: null,
+      day: s.day, fy: s.fy, fyLabel: s.fyLabel, report: s.figures, once: s.once, merger: s.merger, gainOff: gainOffOf(s.lots), otherDay: null, otherName: null,
       reportRows: s.lots.map((l) => l.at.row), fileRows: f ? f.rows.map((t) => t.at.row) : [], repeatsLeftOut: s.repeatsLeftOut,
     };
     if (!f) {
@@ -501,20 +508,26 @@ export function checkSales(input: SaleCheckInput): SaleCheck {
     return { ...base, ...NONE, file, outcome: 'repeats-open', why: null, fits };
   });
   const fyLabel = financialYearOf(ymdToDay(fy, 4, 1)!).label;
+  const filed: Array<{ row: CheckedSale; clientId: ClientId; scheme: string | null }> = [];
   for (const [key, f] of fileSales) {
     const why: OneSideReason = !inReport.has(f.clientId) ? 'investor-not-in-report' : f.scheme === null || !joinedNames.has(keyOf([f.clientId, normaliseLabel(f.scheme)])) ? 'scheme-not-in-report' : 'no-sale-that-day-in-report';
     const clientId = idOfFile(f.clientId);
-    rows.push({
+    const row: CheckedSale = {
       key, clientId, investor: f.investor, inReview: input.reviewClients.has(clientId), scheme: f.scheme ?? '', fileScheme: f.scheme, day: f.day, fy, fyLabel,
-      report: null, once: null, file: sideOf(f), outcome: 'file-only', ...NONE, why, fits: null, otherDay: null, merger: false, gainOff: [],
+      report: null, once: null, file: sideOf(f), outcome: 'file-only', ...NONE, why, fits: null, otherDay: null, otherName: null, merger: false, gainOff: [],
       reportRows: [], fileRows: f.rows.map((t) => t.at.row), repeatsLeftOut: 0,
-    });
+    };
+    rows.push(row);
+    filed.push({ row, clientId: f.clientId, scheme: f.scheme });
   }
   pairOtherDays(rows);
+  pairOtherNames(rows);
+  const renamed = filed.flatMap((x) => (x.row.otherName !== null && x.scheme !== null
+    && !filed.some((y) => y.clientId === x.clientId && normaliseLabel(y.scheme) === normaliseLabel(x.scheme) && missedInReport(y.row) === 'sale') ? [{ clientId: x.clientId, scheme: x.scheme }] : []));
   const text = (s: string | null): string => normaliseLabel(s);
   rows.sort((a, b) => Number(a.outcome === 'agrees') - Number(b.outcome === 'agrees') || Number(b.inReview) - Number(a.inReview)
     || text(a.investor).localeCompare(text(b.investor)) || text(a.scheme).localeCompare(text(b.scheme)) || a.day - b.day);
-  return { fy, fyLabel, rows, counts: countOutcomes(rows), leftOut, fileHasTypes: typed > 0 };
+  return { fy, fyLabel, rows, counts: countOutcomes(rows), leftOut, fileHasTypes: typed > 0, renamed };
 }
 
 /** Points a sale only the report has to a sale only the transactions file has: the same scheme, units and amount, within a week. */
@@ -533,18 +546,41 @@ function pairOtherDays(rows: readonly CheckedSale[]): void {
   }
 }
 
+/**
+ * Points a sale only the report has to the sale only the transactions file has of the same investor, day, units and amount under
+ * another name: a fund or its house renamed (V-262, F16). Both files must give the units (two funds are often sold for the same
+ * round amount on one day), neither name may state another plan or option (a new name changes neither), and each of the two sales
+ * must fit no other. The names are not joined: the two sales stay two.
+ */
+function pairOtherNames(rows: readonly CheckedSale[]): void {
+  const alone = (r: CheckedSale, only: SaleOutcome): boolean => r.outcome === only && r.clientId !== null && r.otherDay === null;
+  const reported = rows.filter((r) => alone(r, 'report-only'));
+  const filed = rows.filter((f) => alone(f, 'file-only') && f.fileScheme !== null);
+  const fits = (r: CheckedSale, f: CheckedSale): boolean => {
+    if (f.clientId !== r.clientId || f.day !== r.day || planFit(r.scheme, f.fileScheme!) < 0) return false;
+    const c = compareSides(r.report!, f.file!);
+    return c.outcome === 'agrees' && c.units !== null && c.amount !== null;
+  };
+  for (const r of reported) {
+    const [f, ...more] = filed.filter((x) => fits(r, x));
+    if (f === undefined || more.length > 0 || reported.some((x) => x !== r && fits(x, f))) continue;
+    r.otherName = f.fileScheme;
+    f.otherName = r.scheme;
+  }
+}
+
 /** What the report does not hold of a sale of the transactions file: the sale; some of its units; or perhaps nothing, where the
- * check points to a sale of the report under another date. Null where the report holds it whole. */
-export type MissedKind = 'sale' | 'units' | 'other-date';
-export function missedInReport(r: Pick<CheckedSale, 'outcome' | 'otherDay' | 'units'>): MissedKind | null {
-  if (r.outcome === 'file-only') return r.otherDay === null ? 'sale' : 'other-date';
+ * check points to a sale of the report under another date or another name. Null where the report holds it whole. */
+export type MissedKind = 'sale' | 'units' | 'other-date' | 'other-name';
+export function missedInReport(r: Pick<CheckedSale, 'outcome' | 'otherDay' | 'otherName' | 'units'>): MissedKind | null {
+  if (r.outcome === 'file-only') return r.otherDay !== null ? 'other-date' : r.otherName !== null ? 'other-name' : 'sale';
   return r.outcome === 'units-differ' && r.units !== null && r.units.difference < 0 ? 'units' : null;
 }
 
 /**
  * The investors whose sales of the year the report does not hold whole: the transactions file has a sale that the report leaves
- * out, or more units of one. A sale the check points to under another date is not left out. Empty where the file does not say
- * which of its rows are sales. What the report gives of such an investor's year (the exemption used) is then not known.
+ * out, or more units of one. A sale the check points to under another date or name is not left out. Empty where the file does not
+ * say which of its rows are sales. What the report gives of such an investor's year (the exemption used) is then not known.
  */
 export function shortInReport(check: SaleCheck): Set<ClientId> {
   const short = (r: CheckedSale): boolean => { const m = missedInReport(r); return m === 'sale' || m === 'units'; };

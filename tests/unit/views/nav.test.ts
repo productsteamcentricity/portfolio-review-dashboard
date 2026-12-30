@@ -88,6 +88,8 @@ describe('sectionFromHash and SECTIONS (App.tsx, U-02)', () => {
     for (const hash of ['#unknown', '', '#', '#Overview', '#overview ', '#%E0%A4%A', '#%']) {
       assert.equal(sectionFromHash(hash), null, JSON.stringify(hash));
     }
+    // CR-0069: the two links at the top of section 7 lead to blocks of that section: the section shown stays, the page scrolls
+    for (const hash of ['#group-cg-realised', '#group-cg-sales']) assert.equal(sectionFromHash(hash), null, hash);
   });
 
   test('an encoded hash is decoded: "#%6Fverview" is "#overview" ("%6F" is the letter o, 0x6F), "#market%2Dupdates" is "#market-updates"', async () => {

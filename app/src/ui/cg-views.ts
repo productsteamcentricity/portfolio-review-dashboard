@@ -31,9 +31,10 @@ function inputOf(s: AppState, own: boolean): Input | null {
   return { cg, irr, review: s.review, year, asOnDay: asOn.day, scopeKey: s.scopeKey };
 }
 
-function realisedOf(s: AppState, x: Input, aif: AifTable | null): RealisedVM {
+/** `harvest`: true where a harvest stands under the block; the workbook's sheet and a slide have none to speak of (F17). */
+function realisedOf(s: AppState, x: Input, aif: AifTable | null, harvest: boolean): RealisedVM {
   const { statement } = taxOfReport(x.review, x.cg, x.irr, x.asOnDay, s.tax, undefined, aif);
-  return buildRealisedVM({ ...x, statement, choice: s.tax, harvest: x.irr !== null, missed: missedSales(x) });
+  return buildRealisedVM({ ...x, statement, choice: s.tax, harvest, missed: missedSales(x) });
 }
 
 let memo: { key: readonly unknown[]; out: CapitalGainsViews | null } | null = null;
@@ -43,7 +44,7 @@ export function capitalGainsOf(s: AppState, aif: AifTable | null): CapitalGainsV
   const key = [s.cg, s.irr, s.review, s.upload.loaded, s.tax, s.scopeKey, aif];
   if (memo && memo.key.every((k, i) => k === key[i])) return memo.out;
   const x = inputOf(s, false);
-  const out = x === null ? null : { realised: realisedOf(s, x, aif), check: buildSalesCheckVM(x) };
+  const out = x === null ? null : { realised: realisedOf(s, x, aif, x.irr !== null), check: buildSalesCheckVM(x) };
   memo = { key, out };
   return out;
 }
@@ -52,7 +53,7 @@ export function capitalGainsOf(s: AppState, aif: AifTable | null): CapitalGainsV
  * (another year's gains and exemption are never shown as this year's). */
 export function realisedOfReviewYear(s: AppState, aif: AifTable | null): RealisedVM | null {
   const x = inputOf(s, true);
-  return x === null || !x.year.own ? null : realisedOf(s, x, aif);
+  return x === null || !x.year.own ? null : realisedOf(s, x, aif, false);
 }
 
 /** The workbook's sheet: the two blocks of the year shown, and the sales behind them as numbers; at an adviser's scope why it is
@@ -62,7 +63,7 @@ export function taxTransactionsOf(s: AppState, aif: AifTable | null): TaxTransac
   if (s.scopeKey.startsWith('advisor:')) return { leftOut: LEFT_OUT_ADVISER };
   const x = inputOf(s, false);
   const views = capitalGainsOf(s, aif);
-  return x === null || views === null ? null : { ...views, sales: salesFigures(x) };
+  return x === null || views === null ? null : { ...views, realised: realisedOf(s, x, aif, false), sales: salesFigures(x) };
 }
 /** The accepted report's source record and the reader's entries (the read, and each answer about repeated rows), for the
  * workbook's Source Register, Read Me and Audit Log. */

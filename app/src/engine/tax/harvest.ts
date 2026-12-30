@@ -146,7 +146,7 @@ export type HarvestFigures = {
   slabSheltered: number | null;
   s198Gains: number;
   s198Left: number | null;
-  exBefore: number;
+  exBefore: number | null;
   exAfter: number | null;
   exBeforeTax: number | null;
   exAfterTax: number | null;
@@ -210,6 +210,8 @@ export type HarvestLocal = Omit<HarvestResult, 'exemption' | 'candidateDetail'> 
    * else null.
    */
   noneKnown: string | null;
+  /** CR-0069: the losses of the year already realised and what the gains here take of them; absent without one. */
+  realisedLosses?: { lt: number; st: number; usedLt: number; usedSt: number };
 };
 
 /** The family: the clients' harvests added field by field, never one set-off pooled across the family. */
@@ -247,6 +249,12 @@ export type StatementYears = {
   years: ReadonlyArray<{ fy: number; persons: ReadonlyArray<Pick<PersonYearTaxLocal, 'clientId' | 'inReview' | 'personKey' | 'exemption'>> }>;
 };
 
+/**
+ * CR-0069: the losses a client has already realised in a financial year and that its own realised gains have not taken (the
+ * capital gains report after its set-off): rupees, long and short term.
+ */
+export type RealisedLoss = { clientId: ClientId; fy: number; lt: number; st: number };
+
 export type HarvestContext = {
   /** The review's as-on date (the tax reference date); its financial year is the harvest's year. */
   asOn: DayNumber;
@@ -254,6 +262,8 @@ export type HarvestContext = {
   inputs?: Partial<Pick<TaxInputs, 'personYear' | 'exemptionUsed'>>;
   /** The capital-gains statement's person-year roll-up (rollup.ts), when a statement is loaded. */
   statement?: StatementYears | null;
+  /** CR-0069: the losses of the year already realised, one entry a client and year. They stand whatever is sold now. */
+  realisedLosses?: readonly RealisedLoss[];
   /** PD-07: overrides SLAB_DEFAULT_PCT_HARVEST (null: no default). */
   slabDefaultPct?: number | null;
   /** The rule table for the exemption limit (default table v1). */
@@ -306,6 +316,17 @@ export function exemptionUsedFor(clientId: ClientId | null, fy: number, ctx: Har
   return { used: v.v, source: 'statement', reason: null };
 }
 
+type Losses = { lt: number; st: number };
+const NO_LOSS: Losses = { lt: 0, st: 0 };
+
+/** CR-0069: a client's losses of the year already realised; NO_LOSS without an entry, for another year, and for the holdings
+ * without a client label (no person to read them for). Never another client's. */
+function realisedOf(clientId: ClientId | null, fy: number, ctx: HarvestContext): Losses {
+  const own = clientId === null ? undefined : (ctx.realisedLosses ?? []).find((x) => x.clientId === clientId && x.fy === fy);
+  const some = (v: number): number => (Number.isFinite(v) && v > EPS ? v : 0);
+  return own && some(own.lt) + some(own.st) > 0 ? { lt: some(own.lt), st: some(own.st) } : NO_LOSS;
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // The set-off (the live taxBuildHarvest body)
 
@@ -315,8 +336,10 @@ type Core = {
   pools: CorePool[]; G: number; R: number; er: number; band: number; ltLoss: number; stLoss: number; usedLt: number; usedSt: number;
   nsoGain: number; nsoLoss: number;
 };
-
-function core(byClass: readonly ClassPool[], slab: number, exAvail: number): Core {
+/** The set-off of the holdings' losses and of `realised`, those of the year already realised: long-term losses first, on
+ * long-term gains alone, then short-term ones on any, the highest rate first. `alone`: of `realised` without the holdings' own.
+ * `usedLt` and `usedSt` count both. */
+function core(byClass: readonly ClassPool[], slab: number, exAvail: number, realised: Losses = NO_LOSS, alone = false): Core {
   const pools: CorePool[] = [];
   let ltLoss = 0; let stLoss = 0; let nsoGain = 0; let nsoLoss = 0;
   for (const g of byClass) {
@@ -360,8 +383,8 @@ function core(byClass: readonly ClassPool[], slab: number, exAvail: number): Cor
     }
     return amount - rest;
   };
-  const usedLt = spend(ltLoss, slots.filter((s) => s.b === 'LT'));
-  const usedSt = spend(stLoss, slots);
+  const usedLt = spend((alone ? 0 : ltLoss) + realised.lt, slots.filter((s) => s.b === 'LT'));
+  const usedSt = spend((alone ? 0 : stLoss) + realised.st, slots);
   const R = s198.reduce((s, p) => s + p.left, 0);
   return { pools, G, R, er, band, ltLoss, stLoss, usedLt, usedSt, nsoGain, nsoLoss };
 }
@@ -393,19 +416,25 @@ export function buildHarvest(client: ClientTaxSummary, ctx: HarvestContext, prov
   const exAvail = applied ? Math.max(0, limit! - used!) : 0;
 
   // PD-07: with no slab rate the set-off is worked at both ends; the figures stand only when both agree.
-  let c: Core; let dash: string | null = null;
-  if (slab.pct !== null) c = core(client.byClass, slab.pct / 100, exAvail);
-  else {
-    const lo = core(client.byClass, 0, exAvail);
-    const hi = core(client.byClass, SLAB_MAX_PCT_HARVEST / 100, exAvail);
-    c = lo;
-    if (c.pools.some((p) => p.rate === null) && !sameOutcome(lo, hi)) dash = SLAB_NOT_SET;
-  }
-  const exB = Math.min(c.G, exAvail); const exA = Math.min(c.R, exAvail);
-  const before = taxOf(c.pools, 'gross') - exB * c.er;
+  const realised = realisedOf(client.clientId, fy, ctx);
+  const work = (alone: boolean): { c: Core; dash: string | null } => {
+    if (slab.pct !== null) return { c: core(client.byClass, slab.pct / 100, exAvail, realised, alone), dash: null };
+    const lo = core(client.byClass, 0, exAvail, realised, alone);
+    const hi = core(client.byClass, SLAB_MAX_PCT_HARVEST / 100, exAvail, realised, alone);
+    return { c: lo, dash: lo.pools.some((p) => p.rate === null) && !sameOutcome(lo, hi) ? SLAB_NOT_SET : null };
+  };
+  const { c, dash } = work(false);
+  // CR-0069: the losses already realised stand whatever is sold now, so the tax BEFORE harvesting is on the gains they leave. A
+  // set-off of its own: spent first and alone they could take a long-term gain that only a holding's long-term loss can meet.
+  const stand = realised === NO_LOSS ? null : work(true);
+  const exB = Math.min(stand ? stand.c.R : c.G, exAvail); const exA = Math.min(c.R, exAvail);
+  const before = (stand ? taxOf(stand.c.pools, 'left') : taxOf(c.pools, 'gross')) - exB * c.er;
+  // of the losses used, those already realised are counted first in each term; the rest are the holdings'
+  const fromLt = Math.min(realised.lt, c.usedLt), fromSt = Math.min(realised.st, c.usedSt);
   const after = taxOf(c.pools, 'left') - exA * c.er;
   const slabP = c.pools.filter((p) => p.rate === null);
   const d = <T>(x: T): T | null => (dash === null ? x : null);
+  const b = <T>(x: T): T | null => ((stand?.dash ?? null) === null ? x : null);
   // Round 3 M2 (Q-49; MOD-05): the I-21 rates are those from 23 Jul 2024 only. As on an earlier date every figure that
   // needs a rate is null, with the label: the taxes and the saving, and the amounts the order of set-off decides (the
   // order ranks the pools by rate): what is left of the Sec 198 gains, the exemption used after, and the slab-sheltered
@@ -413,17 +442,17 @@ export function buildHarvest(client: ClientTaxSummary, ctx: HarvestContext, prov
   const ratesMissing = i21RatesMissing(ctx.asOn) ?? client.byClass.find((g) => g.ratesMissing)?.ratesMissing ?? null;
   const r = <T>(x: T): T | null => (ratesMissing === null ? x : null);
   const figures: HarvestFigures = {
-    taxBefore: r(before), taxAfter: r(d(after)), saving: r(d(before - after)),
+    taxBefore: r(b(before)), taxAfter: r(d(after)), saving: r(b(d(before - after))),
     ltGains: c.pools.filter((p) => p.b === 'LT').reduce((s, p) => s + p.gross, 0),
     stGains: c.pools.filter((p) => p.b === 'ST').reduce((s, p) => s + p.gross, 0),
     // Round 3 S-1 (the financial review of 7c4d545): the used and unused totals do not depend on the order of set-off
     // (long-term losses meet long-term pools only, short-term losses any pool: used = the smaller of the loss and the
     // pools it may meet), so they stand under the slab dash too; only the amounts the order decides are the dash.
-    ltLosses: c.ltLoss, stLosses: c.stLoss, ltUsed: c.usedLt, stUsed: c.usedSt,
-    ltUnused: c.ltLoss - c.usedLt, stUnused: c.stLoss - c.usedSt,
+    ltLosses: c.ltLoss, stLosses: c.stLoss, ltUsed: c.usedLt - fromLt, stUsed: c.usedSt - fromSt,
+    ltUnused: c.ltLoss - (c.usedLt - fromLt), stUnused: c.stLoss - (c.usedSt - fromSt),
     unquantifiedPools: slabP.length, unquantifiedGain: slabP.reduce((s, p) => s + p.gross, 0),
     slabSheltered: r(d(slabP.reduce((s, p) => s + (p.gross - p.left), 0))),
-    s198Gains: c.G, s198Left: r(d(c.R)), exBefore: exB, exAfter: r(d(exA)), exBeforeTax: r(exB * c.er), exAfterTax: r(d(exA * c.er)),
+    s198Gains: c.G, s198Left: r(d(c.R)), exBefore: b(exB), exAfter: r(d(exA)), exBeforeTax: r(b(exB * c.er)), exAfterTax: r(d(exA * c.er)),
     noSetOffGain: c.nsoGain, noSetOffLoss: c.nsoLoss,
   };
   const facts = new Map(client.positions.map((r) => [r.holdingId, r.instrumentName]));
@@ -538,6 +567,7 @@ export function buildHarvest(client: ClientTaxSummary, ctx: HarvestContext, prov
     unusedLosses: { st: shown.stUnused, lt: shown.ltUnused },
     unquantifiedPools: slabP.map(poolName),
     pools, candidateDetail, gainUnknown, unreconciled, unreconciledKinds: kinds, split, notWorked,
+    ...(stand ? { realisedLosses: { ...realised, usedLt: fromLt, usedSt: fromSt } } : {}),
     // Round 6 (F-4): null with no split holding of known gain too (no loss is known), never 0.
     harvestableLoss: notWorked !== null || noneKnown !== null ? null : candidateDetail.reduce((s, x) => s + x.ltLoss + x.stLoss, 0),
     labels,

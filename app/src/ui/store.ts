@@ -695,7 +695,7 @@ export function planTaxOfState(s: AppState): PlanTaxVM | null {
   const after = s.afterPlan ?? null;
   if (!after) return null;
   const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
-  return planTaxOfReview(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, after.outcome.changes, undefined, aifUploadedOf(s.monitors));
+  return planTaxOfReview(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, after.outcome.changes, undefined, aifUploadedOf(s.monitors), acceptedCg(s)?.cg ?? null); // CR-0069
 }
 
 /** W-132: the plan as a file holds it: in the With Rebalancing mode only; null in Review Only (AC-03). */
@@ -708,7 +708,7 @@ function scenarioOfFile(s: AppState): DeckScenario | null {
   const planTax = after ? planTaxOfState(s) : null;
   // CR-0067: the same sales in stages, each unit once it is long term, on the same transactions file, day and entries
   const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
-  const planStages = after && planTax ? planStagesOfReview(planTax, s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, after.outcome.changes, s.scenario.plan.rows, undefined, aifUploadedOf(s.monitors)) : null;
+  const planStages = after && planTax ? planStagesOfReview(planTax, s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, after.outcome.changes, s.scenario.plan.rows, undefined, aifUploadedOf(s.monitors), acceptedCg(s)?.cg ?? null) : null; // CR-0069
   return { plan: s.scenario.plan, fingerprint: planFingerprint(s.scenario.plan), after, failing, aiAnalyst: s.aiAnalyst ?? null, ...(planTax ? { planTax } : {}), ...(planStages ? { planStages } : {}) };
 }
 

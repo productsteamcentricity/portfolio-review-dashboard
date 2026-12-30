@@ -111,6 +111,7 @@ export function saleResult(r: CheckedSale, fileEnd: DayNumber | null): { text: s
   if (r.noAmount !== null && r.outcome === 'agrees') notes.push(NO_AMOUNT[r.noAmount]);
   if (r.why !== null) notes.push(r.why === 'after-the-file' ? `The transactions file ends on ${fileEnd === null ? 'an earlier date' : formatDay(fileEnd)}.` : WHY[r.why]);
   if (r.otherDay !== null) notes.push(`${r.outcome === 'report-only' ? 'The transactions file' : 'The report'} has a sale of the same units and amount on ${formatDay(r.otherDay)}: perhaps this one under another date.`);
+  if (r.otherName !== null) notes.push(`${r.outcome === 'report-only' ? 'The transactions file' : 'The report'} has a sale of the same units and amount on this date, named ${spelled(r.otherName)}: perhaps this one under another name.`);
   if (r.outcome !== 'agrees' && r.report !== null && r.report.rows > 1) notes.push(`${r.report.rows} rows of the report, added up.`);
   if (r.outcome !== 'agrees' && r.file !== null && r.file.rows > 1) notes.push(`${r.file.rows} rows of the transactions file, added up.`);
   if (r.repeatsLeftOut > 0) notes.push(`${plural(r.repeatsLeftOut, 'repeated row', 'repeated rows')} of the report left out, as you count ${r.repeatsLeftOut === 1 ? 'it' : 'them'} once.`);
@@ -140,6 +141,17 @@ export function salesHeadline(counts: Readonly<Record<SaleOutcome, number>>, per
   ])}.`;
 }
 
+/** The same in a few words, beside the link to the block at the top of section 7 (V-262 F15): "3 of 64 do not agree"; null without a
+ * sale. A sale that is not compared, or waits for an answer, neither agrees nor differs: it is counted apart. */
+export function salesInShort(counts: Readonly<Record<SaleOutcome, number>>): string | null {
+  const n = Object.values(counts).reduce((a, b) => a + b, 0);
+  const open = counts['not-compared'] + counts['repeats-open'], off = n - counts.agrees - open;
+  if (n === 0) return null;
+  if (n === 1) return `the one sale ${off ? 'does not agree' : open ? 'is not checked' : 'agrees'}`;
+  if (off + open === 0) return `all ${n} agree`;
+  return [...(off ? [`${off} of ${n} ${off === 1 ? 'does' : 'do'} not agree`] : []), ...(open ? [`${open}${off ? '' : ` of ${n}`} ${open === 1 ? 'is' : 'are'} not checked`] : [])].join(', ');
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // The block
 
@@ -166,8 +178,9 @@ export type SalesCheckVM = {
   /** The year shown, with the review's date while it is not over. */
   period: string;
   year: CgYear;
-  /** The one line on top. */
+  /** The one line on top, and the same in a few words for the link to the block; null where nothing is checked. */
   headline: string;
+  short: string | null;
   /** The lines under it: what is not checked, what was left out. */
   lines: string[];
 } & (
@@ -276,7 +289,7 @@ export function buildSalesCheckVM(x: SalesCheckInput): SalesCheckVM {
     const outside = new Set(check.rows.filter((r) => !r.inReview).map((r) => r.clientId ?? r.investor)).size;
     const mergers = mergersLine(check.rows.filter((r) => r.merger).length, check.rows.length);
     return {
-      ...base, kind: 'check', headline: salesHeadline(check.counts, x.year.period), method: SALES_METHOD,
+      ...base, kind: 'check', headline: salesHeadline(check.counts, x.year.period), short: salesInShort(check.counts), method: SALES_METHOD,
       lines: [
         ...(mergers !== null ? [mergers] : []), SALES_ONLY,
         ...(off ? [`In ${plural(off, 'sale that agrees', 'sales that agree')} the report states a gain that its own units and prices do not give; ${off === 1 ? 'it stands' : 'they stand'} first, with the differences.`] : []),
@@ -291,7 +304,7 @@ export function buildSalesCheckVM(x: SalesCheckInput): SalesCheckVM {
   const all = salesTotal(sales);
   const own = salesTotal(sales.filter((s) => s.inReview));
   return {
-    ...base, kind: 'list', load: x.irr === null,
+    ...base, kind: 'list', load: x.irr === null, short: null,
     headline: all.sales === 0 ? `The report holds no sale in ${x.year.period}.` : `The report holds ${plural(all.sales, 'sale', 'sales')} in ${x.year.period}${all.amount === null ? '' : `, for ${rs(all.amount)}`}.`,
     lines: [
       ...(x.irr === null ? [] : [SALES_NO_TYPES]), SALES_ONLY,

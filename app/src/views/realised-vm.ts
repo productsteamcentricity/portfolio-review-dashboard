@@ -222,11 +222,14 @@ function headlineOf(x: RealisedInput, y: ReportYear | null, rows: readonly Reali
   return wait.length ? `${net}; the tax waits for the slab rate of ${listText(wait)}.` : `${net}; the tax on it cannot be worked out: see what to confirm below.`;
 }
 
+const perhapsUnder = (another: 'date' | 'name') => (s: string, one: boolean): string =>
+  `${s} in the transactions file ${one ? `is perhaps one that the report has under another ${another}: if it is another sale, its gain is` : `are perhaps sales that the report has under another ${another}: if they are other sales, their gains are`} not in these figures.`;
 /** What these gains leave out, or perhaps do, as the check of the year's sales finds it: a line for each kind, the certain ones first. */
 const MISSED: ReadonlyArray<readonly [MissedKind, (sales: string, one: boolean) => string]> = [
   ['sale', (s, one) => `${s} ${one ? 'is only in the transactions file: its gain is' : 'are only in the transactions file: their gains are'} not in these figures.`],
   ['units', (s, one) => `${s} ${one ? 'has' : 'have'} more units in the transactions file than in the report: the gain on the rest is not in these figures.`],
-  ['other-date', (s, one) => `${s} in the transactions file ${one ? 'is perhaps one that the report has under another date: if it is another sale, its gain is' : 'are perhaps sales that the report has under another date: if they are other sales, their gains are'} not in these figures.`],
+  ['other-date', perhapsUnder('date')],
+  ['other-name', perhapsUnder('name')],
 ];
 
 function linesOf(x: RealisedInput, y: ReportYear, names: ReadonlyMap<string, string>): string[] {
@@ -250,7 +253,7 @@ function linesOf(x: RealisedInput, y: ReportYear, names: ReadonlyMap<string, str
   });
   if (left.length) {
     out.push(`Losses left after set-off: ${left.join('; ')}. ${over ? 'They can be carried forward for up to eight tax years, when the return is filed by the due date.'
-      : `They can still be set off against gains later in the year${x.harvest && x.year.own ? '; the harvest below does not count them' : ''}.`}`);
+      : `They can still be set off against gains later in the year${x.harvest && x.year.own ? '; the harvest below sets them off first' : ''}.`}`);
   }
   for (const p of own) {
     if (p.noTerm.rows === 0) continue;

@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useRef } from 'preact/hooks';
 import { baseAccepted, type AppState, type Store } from '../store.ts';
+import { acceptedCg } from '../cg-state.ts';
 import { Chip } from './group.tsx';
 import { UploadStages } from './upload-stages.tsx';
 import { failureDetail, refusalSentence, sizeText } from '../upload-slot.ts';
@@ -83,6 +84,7 @@ export function CgSlot({ state, store }: { state: AppState; store: Store }) {
           Remove
         </button>
         <span class="gate-reason" id="accept-cg-reason">{slot.acceptReason}</span>
+        {acceptedCg(state) ? <a id="cg-to-tax" href="#taxation">Go to section 7 (Taxation)</a> : null}
       </div>
       {found ? <CgFound found={found} onAnswer={(eventId, answer) => { answered(); store.dispatch({ type: 'cg-repeat', eventId, answer }); }} /> : null}
     </div>

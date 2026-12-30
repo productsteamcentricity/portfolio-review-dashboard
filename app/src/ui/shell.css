@@ -13,7 +13,7 @@ html { font-size: 100%; }
 #main { scroll-margin-top: calc(var(--header-h) + 1rem); }
 /* W-90: --topbar-h is the pinned block's height (the review bar and the Downloads panel; 0 when not pinned), measured by
    App.tsx; a section address and a focused control of a section scroll clear of it as of the header. */
-.panel { scroll-margin-top: calc(var(--header-h) + var(--topbar-h) + 1rem); }
+.panel, #group-cg-realised, #group-cg-sales { scroll-margin-top: calc(var(--header-h) + var(--topbar-h) + 1rem); } /* CR-0069: and the two blocks section 7 links to */
 /* A control inside a section that receives focus is scrolled clear of the header too (WCAG 2.4.11). */
 #main a, #main button, #main input, #main select, #main textarea, #main summary, #main [tabindex] {
   scroll-margin-top: calc(var(--header-h) + var(--topbar-h) + 1rem);

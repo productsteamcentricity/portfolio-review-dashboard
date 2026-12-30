@@ -109,7 +109,8 @@ export function PlanTaxBlock({ vm, choice, onChoice, open = false, onOpen = () =
           </tbody>
         </table>
       </div>
-      <p class="field-help" id="plan-tax-surcharge-help">{PLAN_TAX_DETAIL.surchargeHelp}</p>
+      <p class="field-help" id="plan-tax-surcharge-help">{vm.engine.clients.some((c) => c.step?.realised !== undefined) ? PLAN_TAX_DETAIL.surchargeHelpReport : PLAN_TAX_DETAIL.surchargeHelp}</p>
+      {vm.reportNote ? <p class="field-help" id="plan-tax-report">{vm.reportNote}</p> : null}
       <details class="notes-fold" id="plan-tax-basis" open>
         <summary>{`${PLAN_TAX_DETAIL.basisTitle} (${vm.paragraphs.length})`}</summary>
         {vm.paragraphs.map((p) => <p key={p.id} class="muted" id={`plan-tax-p-${p.id}`}><strong>{p.lead}</strong>{` ${p.text}`}</p>)}

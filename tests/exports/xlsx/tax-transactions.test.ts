@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { createStore, workbookSourceCheck, type Store } from '../../../app/src/ui/store.ts';
 import { BUCKET_HEADS, GAINS_HEADS, LEFT_OUT_ADVISER, SIDES_NOTE, TAX_TRANSACTIONS_SHEET, taxTransactionsSheet } from '../../../app/src/exports/xlsx/sheets/tax-transactions.ts';
 import { REALISED_LABEL } from '../../../app/src/views/realised-vm.ts';
-import { taxTransactionsOf } from '../../../app/src/ui/cg-views.ts';
+import { capitalGainsOf, taxTransactionsOf } from '../../../app/src/ui/cg-views.ts';
 import { SALES_METHOD, SALES_ONLY } from '../../../app/src/views/sales-check-vm.ts';
 import { ratesOf, withRates } from '../../../app/src/views/tax-vm.ts';
 import { dayToExcelSerial, ymdToDay } from '../../../app/src/engine/dates.ts';
@@ -163,6 +163,13 @@ describe('the report in the workbook\u2019s own records', () => {
     const x = taxTransactionsOf(store.get(), null);
     assert.ok(x && !('leftOut' in x));
     assert.ok(JSON.stringify(taxTransactionsSheet(x).rows).includes('The surcharge rate is limited to 15% on the tax at 12.5% and 20%.'));
+  });
+  test('a loss left after set-off: the screen says that the harvest below takes it first; the sheet has no harvest and speaks of none (V-262, F17)', async () => {
+    const o = open({ report: reportOf([taxYearBook().lots[3]!]), flows: workedBook().flows });
+    const left = `Losses left after set-off: ${CLIENT_A}, \u20b915,000 long term. They can still be set off against gains later in the year`;
+    assert.ok(capitalGainsOf(o.store.get(), null)!.realised.lines.includes(`${left}; the harvest below sets them off first.`));
+    const first = table(readXlsx(await o.bytes())).map((r) => String(r[0]));
+    assert.deepEqual([first.filter((t) => t === `${left}.`).length, first.filter((t) => t.includes('harvest'))], [1, []]);
   });
   test('a sale that waits for an answer and a merger give no cost and no gain, and say why', async () => {
     const rows = table(readXlsx(await open({ report: reportOf(everyResultBook().lots), flows: everyResultBook().flows }).bytes()));

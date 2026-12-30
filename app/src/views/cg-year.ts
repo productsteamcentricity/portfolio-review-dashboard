@@ -22,7 +22,9 @@ export type CgYear = {
   note: string | null;
 };
 
-const labelOf = (fy: number): string => financialYearOf(ymdToDay(fy, 4, 1)!).label;
+/** A financial year in words, by its start: "FY 2025-26", "Tax year 2026-27". */
+export const taxYearLabel = (fy: number): string => financialYearOf(ymdToDay(fy, 4, 1)!).label;
+const labelOf = taxYearLabel;
 
 export function cgYearOf(sales: readonly Pick<ReportSale, 'fy' | 'fyLabel' | 'day'>[], asOnDay: DayNumber, picked: number | null): CgYear {
   const own = financialYearOf(asOnDay).start;

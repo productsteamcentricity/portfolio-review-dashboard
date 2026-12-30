@@ -223,6 +223,43 @@ describe('the investors whose sales the report does not hold whole (V-262)', () 
   });
 });
 
+describe('one sale under two names of a scheme: a fund or its house renamed (V-262, F16)', () => {
+  const lot = lotMaker();
+  const NEW = 'Specimen Allocator Fund - Regular Plan - Growth', THIRD = 'Exemplar Compass Fund - Regular Plan - Growth';
+  // the report: A sold 1,000 units on 15 Jun 2026 at 150, Rs 1,50,000
+  const own = lot(SALE.FLEXI, [2026, 6, 15], 1000, [2024, 5, 2], 50, 150);
+  const out = (scheme: string, o: { day?: readonly [number, number, number]; price?: number | null; rupees?: number; client?: string } = {}) =>
+    flow(o.client ?? CLIENT_A, scheme, o.day ?? [2026, 6, 15], 'Redemption', o.price === undefined ? 150 : o.price, o.rupees ?? 150000);
+  /** Each row's result with the name it points to; the investors the report is short of; what it misses of each sale; the schemes it holds under another name. */
+  const seen = (flows: SalesBook['flows'], lots: KaLot[] = [own]) => {
+    const c = check({ lots, flows });
+    return { rows: c.rows.map((r) => [r.scheme, r.outcome, r.otherName]), short: [...shortInReport(c)], missed: c.rows.map(missedInReport).filter((k) => k !== null), renamed: c.renamed.map((x) => x.scheme) };
+  };
+  test('the same investor, day, units and amount: the two results stay two and name each other, and the report is not short of the sale', () => {
+    assert.deepEqual(seen([out(NEW)]), { rows: [[SALE.FLEXI, 'report-only', NEW], [NEW, 'file-only', SALE.FLEXI]], short: [], missed: ['other-name'], renamed: [NEW] });
+  });
+  test('a second sale under the new name that the report leaves out: the first is pointed to, and the scheme does not count as held', () => {
+    assert.deepEqual(seen([out(NEW), out(NEW, { day: [2026, 8, 20], rupees: 75000 })]),
+      { rows: [[SALE.FLEXI, 'report-only', NEW], [NEW, 'file-only', SALE.FLEXI], [NEW, 'file-only', null]], short: [A], missed: ['other-name', 'sale'], renamed: [] });
+  });
+  test('nothing is pointed to where anything of it differs, where a file gives no units, or for another plan of the name', () => {
+    for (const [what, o, name] of [
+      ['1,010 units', { rupees: 151500 }, NEW], ['a day later', { day: [2026, 6, 16] }, NEW], ['the same amount for 2,000 units', { price: 75 }, NEW], ['no price, so no units', { price: null }, NEW],
+      ['the Direct plan', {}, NEW.replace('Regular', 'Direct')],
+    ] as const) assert.deepEqual(seen([out(name, o)]), { rows: [[SALE.FLEXI, 'report-only', null], [name, 'file-only', null]], short: [A], missed: ['sale'], renamed: [] }, what);
+    assert.deepEqual(seen([out(NEW, { client: CLIENT_B })]).rows, [[SALE.FLEXI, 'report-only', null], [NEW, 'file-only', null]], 'another investor');
+  });
+  test('two that fit are no answer, on either side', () => {
+    assert.deepEqual(seen([out(NEW), out(THIRD)]), { rows: [[THIRD, 'file-only', null], [SALE.FLEXI, 'report-only', null], [NEW, 'file-only', null]], short: [A], missed: ['sale', 'sale'], renamed: [] });
+    const both = seen([out(NEW)], [own, lot(THIRD, [2026, 6, 15], 1000, [2024, 5, 2], 50, 150)]);
+    assert.deepEqual(both, { rows: [[THIRD, 'report-only', null], [SALE.FLEXI, 'report-only', null], [NEW, 'file-only', null]], short: [A], missed: ['sale'], renamed: [] });
+  });
+  test('a sale found under another date is not looked for under another name', () => {
+    const c = seen([out(SALE.FLEXI, { day: [2026, 6, 16] }), out(NEW)]);
+    assert.deepEqual([c.rows.map((r) => r[2]), c.short, c.missed], [[null, null, null], [A], ['other-date', 'sale']]);
+  });
+});
+
 describe('the worked case of the record', () => {
   test('one agrees, one differs in units, one is only in the report, one only in the file', () => {
     const c = check(workedBook());

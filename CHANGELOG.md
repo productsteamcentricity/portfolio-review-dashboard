@@ -150,18 +150,27 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   and below a line); the Performance Sheet, a client's Portfolio Holdings and Portfolio Actions by the same rule. No figure and no row changes.
   Record, with the slide counts before and after and the pairs left as they are: [CR-0062](docs/change-requests/CR-0062-deck-logo-page-and-fewer-slides.md).
 
-### Added (W-297, CR-0069, new dashboard; in review)
+### Added (W-297, CR-0069, new dashboard; in review: a calculation on the screen, on the deck and in the workbook)
 
 - **Section 1 has a place for the capital gains report,** beside the transactions (IRR) file: read, preview, accept, replace, remove, and the blank template. It
   says how many sales it holds, for whom, in which financial years, what was left out and why, and whether the rows add up to the report's own totals. The report stays in the
   browser's memory; a PAN in it is removed as it is read. A PAN in the name of any of the family's files (base file, transactions file, statement, bonds file) is removed too,
   before the page keeps the name.
 - **Section 7, "Check of the year's sales":** each sale of the report against the transactions file, units first and then the amount, with one line that answers, the differences
-  first, and the reason where a sale is in one file only. Without the transactions file: the year's sales of the report with totals per scheme.
+  first, and the reason where a sale is in one file only. A sale that stands in the two files under two dates or, a fund or its house renamed, under two names is pointed out on both rows
+  ("perhaps this one"). Without the transactions file: the year's sales of the report with totals per scheme.
 - **Section 7, "Gains already realised in the year":** gains and losses by term, the exemption used and left, and the indicative tax for each investor, with the slab
-  rate and the surcharge rate asked for in place and never assumed. The harvest table starts from the exemption the report leaves. Without a report one line says where to load it.
-- **Workbook:** the sheet Tax and Transactions, and the report in the Source Register, the Read Me and the Audit Log. Without a report nothing changes. Record:
-  [CR-0069](docs/change-requests/CR-0069-capital-gains-report.md).
+  rate and the surcharge rate asked for in place and never assumed. The harvest table starts from the exemption the report leaves. Without a report one line says where to load it;
+  with one, two links at the top of the section lead to its two blocks, the second with the number of sales that do not agree, and a link beside the accepted report leads to the section.
+- **The report counts in the tax of every sale still to come this year:** the harvest and its slide, Cost and Tax Impact with its two ways, the block and the sheet of the
+  plan's tax, the sentence under Portfolio Actions, and What to Sell, and When. Three things of it, for the same investor and this tax year alone, each said where it counts:
+  the exemption already used, a loss left after its own set-off (set off before the exemption), and for the surcharge band the size of the gains already realised. Where the plan
+  takes those gains to a higher band, the slide says how much more tax that is on them, outside its own figure; where their tax is not known whole, it says so without an amount. A surcharge
+  rate typed for an investor is one entry in section 6, in the harvest table and beside the realised gains.
+- **Workbook:** the sheet Tax and Transactions, and the report in the Source Register, the Read Me and the Audit Log. Without a report no figure changes, in the page, the deck or the workbook.
+- **Words put right, with and without a report:** section 7 says what each entry of the analyst serves (the slab rate and the exemption the harvest and the tax of the plan, the surcharge rate the
+  tax of the plan); "Total Gain/Loss" reads "Unrealised Gain/Loss" on the Taxation slide and its tile in section 7; a reason why no exemption is applied is said once, with the names it holds for.
+  Record: [CR-0069](docs/change-requests/CR-0069-capital-gains-report.md).
 
 ### Fixed (W-282, CR-0056, both dashboards; in review)
 - **A fund on several rows of the base file has its XIRR and BMXIRR with no IRR file.** Computed from the rows themselves (purchase dates, invested

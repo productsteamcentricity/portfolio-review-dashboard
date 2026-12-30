@@ -10,9 +10,11 @@
 // Checks (the worked case of make-cg-sales.ts, by hand there; Tax year 2026-27, as on 30 Sep 2026):
 //   1. before a base file the slot waits with the reason; the blank template downloads all the same; section 7 says where to load
 //      the report, with a link that leads there;
-//   2. the report picked: "Read, waiting for Accept" and what the read found; accepted with the keyboard: in the register;
+//   2. the report picked: "Read, waiting for Accept" and what the read found; accepted with the keyboard: in the register; a
+//      link beside it leads to section 7;
 //   3. section 7 without a transactions file: the year's sales by scheme, a scheme opened with the keyboard;
-//   4. with it: "1 of 4 sales agrees; ...", the three sales that need a look before the fold with the one that agrees;
+//   4. with it: "1 of 4 sales agrees; ...", the three sales that need a look before the fold with the one that agrees; the two
+//      links at the top of the section say so in short and scroll to the blocks, clear of what is pinned on top; the section stays;
 //   5. the gains realised, the tax before surcharge, and with 15% typed in the box, the tax with it; 25% gives the same, and says
 //      that the surcharge is limited to 15% on this tax; the harvest says why the exemption the investor has used is not known: the
 //      transactions file has a sale that the report leaves out;
@@ -167,10 +169,16 @@ try {
   const register = await page.eval(`[...document.querySelectorAll('#source-register tbody tr')].map((tr) => tr.textContent.replace(/\\s+/g, ' ').trim())`);
   check(register.some((r) => /Capital gains report/.test(r) && /syn-gains\.xlsx/.test(r)), '2. the source register lists it', register);
   await shot('2-slot-accepted', '#group-capital-gains');
+  await page.eval(FOCUS('#cg-to-tax'));
+  await page.press('Enter');
+  await sleep(500);
+  check(await page.eval(`location.hash === '#taxation' && document.getElementById('group-cg-realised') !== null`), '2. a link beside it leads to section 7, with the keyboard', await page.eval('location.hash'));
 
   // 3
   await section7();
   check(await page.eval(`document.getElementById('cg-where') === null`), '3. with the report the line on where to load it is gone');
+  const LINKS = 'From the capital gains report, further down: Gains already realised this year and Check of the year\u2019s sales';
+  check(await page.eval(TEXT('#cg-links')) === `${LINKS}.`, '3. and in its place the way to its two blocks', await page.eval(TEXT('#cg-links')));
   check(/^The report holds 3 sales in Tax year 2026-27/.test(await page.eval(TEXT('#cg-sales-line'))), '3. without a transactions file: the year\u2019s sales of the report', await page.eval(TEXT('#cg-sales-line')));
   const schemes = await page.eval(ROWS('.cg-schemes'));
   check(schemes.length === 3, '3. one row for each scheme', schemes);
@@ -189,6 +197,21 @@ try {
   const tables = await page.eval(`[...document.querySelectorAll('#group-cg-sales table.cg-sales')].map((t) => ({ rows: t.tBodies[0].rows.length, folded: Boolean(t.closest('details')) && !t.closest('details').open }))`);
   check(JSON.stringify(tables) === JSON.stringify([{ rows: 3, folded: false }, { rows: 1, folded: true }]), '4. the three that need a look, then the one that agrees under a closed fold', tables);
   await shot('4-check', '#group-cg-sales');
+  check(await page.eval(TEXT('#cg-links')) === `${LINKS} (3 of 4 do not agree).`, '4. the line at the top of the section says what the check found', await page.eval(TEXT('#cg-links')));
+  await shot('4b-links', '#group-tax');
+  for (const id of ['group-cg-realised', 'group-cg-sales']) {
+    await page.eval('scrollTo(0, 0)');
+    await page.eval(FOCUS(`#cg-links a[href="#${id}"]`));
+    await page.press('Enter');
+    await sleep(500);
+    const at = await page.eval(`(() => {
+      const pinned = ['.app-header', '.top-bar'].map((s) => document.querySelector(s)).filter((e) => e && getComputedStyle(e).position === 'sticky').map((e) => e.getBoundingClientRect().bottom);
+      const top = document.getElementById(${JSON.stringify(id)}).getBoundingClientRect().top;
+      return { section: document.querySelector('section.panel')?.id, clear: Math.round(top - Math.max(0, ...pinned)), top: Math.round(top), of: innerHeight };
+    })()`);
+    check(at.section === 'taxation' && at.clear >= 0 && at.top < at.of * 0.75, `4. the link to ${id} scrolls to it, clear of what is pinned on top, and the section stays`, at);
+    if (SHOTS) await page.screenshot(path.join(SHOTS, `4c-${id}.png`));
+  }
 
   // 5
   const gains = await page.eval(TEXT('#cg-realised-line'));

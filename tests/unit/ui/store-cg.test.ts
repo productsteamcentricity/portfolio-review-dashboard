@@ -216,13 +216,16 @@ describe('the slot in section 1, drawn', async () => {
     assert.match(textOf(byId(els, 'cg-import-notes')), /^Read: 11 sales in 25 rows, for 2 investors/);
     assert.equal(byId(els, 'accept-cg-file').props['aria-disabled'], undefined);
     assert.equal(byId(els, 'accept-cg-file').props['aria-describedby'], 'accept-cg-reason');
+    assert.ok(!els.some((e) => e.props['id'] === 'cg-to-tax'), 'section 7 shows nothing of it yet');
     (byId(els, 'accept-cg-file').props['onClick'] as () => void)();
     assert.equal(store.get().cg.stage, 'review');
     els = draw(store);
     assert.match(textOf(byId(els, 'accept-cg-reason')), /^Accepted: section 7 shows/);
+    const to = byId(els, 'cg-to-tax'); // V-262, F15: beside the line that names section 7, the way there
+    assert.deepEqual([to.type, to.props['href'], textOf(to)], ['a', '#taxation', 'Go to section 7 (Taxation)']);
     (byId(els, 'remove-cg-file').props['onClick'] as () => void)();
     assert.equal(store.get().cg.loaded, null);
-    assert.ok(!draw(store).some((e) => e.props['id'] === 'cg-import-notes'));
+    assert.ok(!draw(store).some((e) => e.props['id'] === 'cg-import-notes' || e.props['id'] === 'cg-to-tax'));
   });
   test('a refused report says why and shows nothing of it', () => {
     const { store } = accepted();

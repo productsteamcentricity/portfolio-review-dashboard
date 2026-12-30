@@ -23,6 +23,7 @@ import type { TaxHarvestVM, TaxVM } from '../../../app/src/views/tax-vm.ts';
 import { loadSheetJS, REPO } from '../../helpers/sheetjs.ts';
 import { loadTsx, render } from '../../helpers/render-tsx.ts';
 import { flow, TAB_BOOK, tabFiles, tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
+import { COSTS_MORE, FUND, ONE } from '../../helpers/plan-stages-book.ts';
 import { statementBytes, toLotSpec, type KaLot } from '../../fixtures/make-cg-tax-lots.ts';
 import { cgFixtures, CLIENT_A, CLIENT_B } from '../../fixtures/make-cg-statements.ts';
 import { lotMaker, SALE } from '../../fixtures/make-cg-sales.ts';
@@ -63,7 +64,8 @@ describe('without the report', () => {
     store.dispatch({ type: 'cg-remove' });
     assert.deepEqual([capitalGainsOf(store.get(), null), taxOfDeck(store.get())], [null, before]);
     assert.ok(!JSON.stringify(before).includes('capital gains report'));
-    assert.match(harvest(before).assumptionNote, /^Assumptions for this harvest, set by the analyst for each client; they change only the harvest\. The slab rate, 0 to 30%/);
+    // what each entry serves, as it is without a report: the plan's tax reads the two of the harvest, and the surcharge rate alone
+    assert.ok(harvest(before).assumptionNote.startsWith('Assumptions set by the analyst for each client. The slab rate and the exemption serve this harvest and the tax of the rebalancing plan, the surcharge rate the plan\u2019s tax alone. In the harvest and the plan the slab rate, 0 to 30% before surcharge and cess, only orders the set-off: slab-rate gains get no tax figure there.'), harvest(before).assumptionNote);
     assert.equal(rupees(harvest(taxOfDeck(scopeOf(store, CLIENT_A).get())).kpis.before), 5250);
   });
 });
@@ -95,7 +97,7 @@ describe('the harvest starts from the exemption the report leaves', () => {
     assert.deepEqual([h.assumptions[0]!.used, h.assumptions[0]!.usedDefault, 'usedFrom' in h.assumptions[0]!], [0, true, false]);
     assert.match(h.assumptionNote, /read from the capital gains report\. Type over it where gains that are not in the report used more of it\./);
     assert.match(h.assumptionNote, /a client without a sale this year in either file with the whole exemption unused\.$/);
-    assert.match(h.assumptionNote, /^Assumptions for this harvest, set by the analyst for each client; a slab rate typed here also serves the gains already realised, and the exemption changes only the harvest\. The slab rate, 0 to 30%/);
+    assert.ok(h.assumptionNote.startsWith('Assumptions set by the analyst for each client. The slab rate and the exemption serve this harvest and the tax of the rebalancing plan, the surcharge rate the plan\u2019s tax; both rates also serve the tax on the gains already realised. In the harvest and the plan the slab rate,'), h.assumptionNote);
   });
   test('what the analyst types stands over the report; cleared, the report\u2019s figure is back', () => {
     const key = `client:${idOf(store.get(), CLIENT_A)}`;
@@ -173,6 +175,14 @@ describe('a year the report does not hold whole: no exemption is applied (V-262)
   test('perhaps the same sale under another date: the report\u2019s exemption stands', () => {
     assert.deepEqual(figures(of(CLIENT_A, bought(50000), sold([2026, 6, 16], 150000))), [100000, '', 17750, 13437.5]);
   });
+  test('the scheme renamed, the sale in both files under its two names: the report\u2019s exemption stands, and its gain is not said to be missing (V-262, F16)', () => {
+    const renamed = 'Specimen Allocator Fund - Regular Plan - Growth', flows = [bought(50000, renamed), sold([2026, 6, 15], 150000, renamed)];
+    assert.deepEqual(figures(of(CLIENT_A, ...flows)), [100000, '', 17750, 13437.5]);
+    // a second sale of it, which the report has under no name
+    assert.deepEqual(figures(of(CLIENT_A, ...flows, bought(25000, renamed), sold([2026, 8, 20], 75000, renamed))), NONE);
+    assert.equal(capitalGainsOf(withReport(tabStore({ book: TAB_BOOK.book, flows: [...TAB_BOOK.flows, ...flows] }), [FLEXI]).get(), null)!.realised.lines[0],
+      '1 sale of Sample Client A in the transactions file is perhaps one that the report has under another name: if it is another sale, its gain is not in these figures.');
+  });
   test('beside the realised gains, the same in words: units more in the file; perhaps the same sale under another date', () => {
     const first = (...flows: TabBook['flows']): string => capitalGainsOf(withReport(tabStore({ book: TAB_BOOK.book, flows: [...TAB_BOOK.flows, ...flows] }), [FLEXI]).get(), null)!.realised.lines[0]!;
     assert.equal(first(bought(75000), sold([2026, 6, 15], 225000)), '1 sale of Sample Client A has more units in the transactions file than in the report: the gain on the rest is not in these figures.');
@@ -185,25 +195,41 @@ describe('a year the report does not hold whole: no exemption is applied (V-262)
   });
 });
 
-describe('what the harvest does not count, and what its slide says (V-262)', () => {
+describe('the losses already realised in the harvest (D502), and what its slide says (V-262)', () => {
   const losing = (units: number, buy: readonly [number, number, number], from: number, to: number): KaLot => lot(SALE.FLEXI, [2026, 6, 15], units, buy, from, to, { category: 'Flexi Cap Funds' });
   const start = 'Losses already realised this year and left after set-off, from the capital gains report: Sample Client A, ';
   const store = (lots: readonly KaLot[], flows: TabBook['flows']): Store => withReport(tabStore({ book: TAB_BOOK.book, flows: [...TAB_BOOK.flows, ...flows] }), lots);
   test('a long term loss of 3,00,000 is left: said beside the table and on the slide, for A and the family, not for B', () => {
-    // 3,000 units bought at 150, sold at 50. The figures are those of the whole exemption: 5,250; after 34,500 of losses 7,500 x 12.5% = 937.50
+    // 3,000 units bought at 150, sold at 50. It takes the long term gains whole, 1,65,000 + 2,000, before the exemption: nothing is left to
+    // tax before a holding is harvested, so nothing is saved; 1,33,000 of the loss finds no gain here. B holds no such loss and is as before
     const s = store([losing(3000, [2024, 5, 2], 150, 50)], [flow(CLIENT_A, SALE.FLEXI, [2024, 5, 2], 'Purchase', 150, -450000), flow(CLIENT_A, SALE.FLEXI, [2026, 6, 15], 'Redemption', 50, 150000)]);
-    const said = `${start}\u20b93,00,000 long term. These figures do not count them: set off first, they would lower the tax shown and can lower the saving.`;
+    const said = `${start}\u20b93,00,000 long term. They are set off first, so the tax before harvesting already counts them. No gain here for Sample Client A, \u20b91,33,000 long term: it can be carried forward for up to eight tax years, when the return is filed by the due date, and is in no figure here.`;
     const family = harvest(taxOfDeck(s.get()));
     assert.deepEqual([family.warnings[0], family.deckNotes[1]], [said, said]);
     const a = harvest(taxOfDeck(scopeOf(s, CLIENT_A).get()));
-    assert.deepEqual([a.warnings[0], a.deckNotes[1], a.assumptions[0]!.used, rupees(a.kpis.before), rupees(a.kpis.after)], [said, said, 0, 5250, 937.5]);
+    assert.deepEqual([a.warnings[0], a.deckNotes[1], a.assumptions[0]!.used, rupees(a.kpis.before), rupees(a.kpis.after)], [said, said, 0, 0, 0]);
     const b = harvest(taxOfDeck(scopeOf(s, CLIENT_B).get()));
     assert.ok(![...b.warnings, ...b.deckNotes].some((x) => x.includes('already realised this year')));
   });
-  test('a short term loss that the slab-rate gains take whole lowers no tax shown, and none is claimed', () => {
+  test('a short term loss that the slab-rate gains take whole lowers no tax shown', () => {
     // 100 units bought 2 Feb 2026 at 60, sold at 50: 1,000 against the 1,500 of gains at the slab rate, which have no tax figure
     const s = store([losing(100, [2026, 2, 2], 60, 50)], [flow(CLIENT_A, SALE.FLEXI, [2026, 2, 2], 'Purchase', 60, -6000), flow(CLIENT_A, SALE.FLEXI, [2026, 6, 15], 'Redemption', 50, 5000)]);
-    assert.equal(harvest(taxOfDeck(scopeOf(s, CLIENT_A).get())).deckNotes[1], `${start}\u20b91,000 short term. These figures do not count them.`);
+    const h = harvest(taxOfDeck(scopeOf(s, CLIENT_A).get()));
+    assert.equal(h.deckNotes[1], `${start}\u20b91,000 short term. They are set off first, so the tax before harvesting already counts them.`);
+    assert.equal(rupees(h.kpis.before), 5250);
+  });
+  test('a loss of the holdings that could meet a gain already realised is not said to have no use this year', () => {
+    // One holds a fund 5,00,000 under its cost, bought in January 2026, and a liquid fund with a gain of 1,00,000 at the slab rate: 4,00,000 of the loss finds no
+    // gain among the holdings. Realised in June: 2,00,000 long term, of which 75,000 is still taxed above the exemption
+    const book: TabBook = { book: COSTS_MORE.book.filter((r) => r.name !== FUND.flexi), flows: COSTS_MORE.flows.filter((f) => !f.includes(FUND.flexi)) };
+    const gain = lot(SALE.FLEXI, [2026, 6, 15], 1000, [2024, 5, 2], 5000, 5200, { category: 'Flexi Cap Funds', client: ONE });
+    const plain = harvest(taxOfDeck(tabStore(book).get())), h = harvest(taxOfDeck(withReport(tabStore(book), [gain]).get()));
+    for (const [x, none, left] of [[plain, 'cannot be set off this year', 'It can be carried forward for up to eight tax years'], [h, 'of losses find no gain among the holdings', 'What is left of them at the end of the year can be carried forward for up to eight tax years']] as const) {
+      for (const list of [x.warnings, x.deckNotes]) assert.equal(list.filter((t) => t.includes(none) && t.includes(left)).length, 1, list.join(' | '));
+    }
+    assert.ok(![...h.warnings, ...h.deckNotes].some((t) => t.includes('cannot be set off this year')));
+    const booked = 'Losses of the holdings that find no gain here could be set against gains already realised this year, from the capital gains report: the gains still taxed would fall by up to \u20b975,000 for Sample Investor One. The tax this would save is in no figure here.';
+    assert.deepEqual([h.warnings.includes(booked), h.deckNotes.includes(booked)], [true, true]);
   });
   test('a gain leaves no such loss, and nothing is said', () => {
     const h = harvest(taxOfDeck(withReport(tabStore(SOLD), [FLEXI]).get()));
@@ -217,6 +243,14 @@ describe('what the harvest does not count, and what its slide says (V-262)', () 
       assert.ok(h.deckNotes.includes('exemption not applied: the exemption used this year is not known from the capital gains report.'), h.deckNotes.join(' | '));
       assert.doesNotMatch(h.deckNotes.join(' '), /section \d|\btype it\b|\bsay in\b/);
     }
+  });
+  test('one reason for several investors is said once, with their names, on the slide and beside the table (V-262, F9)', () => {
+    // each of the two sold 1,000 units on 15 Jun in the report, and 500 more on 20 Aug in the transactions file alone
+    const flows = [CLIENT_A, CLIENT_B].flatMap((c) => [flow(c, SALE.FLEXI, [2024, 5, 2], 'Purchase', 50, -75000), flow(c, SALE.FLEXI, [2026, 6, 15], 'Redemption', 150, 150000), flow(c, SALE.FLEXI, [2026, 8, 20], 'Redemption', 150, 75000)]);
+    const h = harvest(taxOfDeck(store([FLEXI, lot(SALE.FLEXI, [2026, 6, 15], 1000, [2024, 5, 2], 50, 150, { category: 'Flexi Cap Funds', client: CLIENT_B })], flows).get()));
+    const said = (list: readonly string[]): string[] => list.filter((x) => x.includes('exemption not applied'));
+    assert.deepEqual([said(h.warnings), said(h.deckNotes)], [[`Sample Client A and Sample Client B: exemption not applied: ${NOT_WHOLE}.`],
+      ['Sample Client A and Sample Client B: exemption not applied: the exemption used this year is not known from the capital gains report.']]);
   });
 });
 
@@ -280,6 +314,28 @@ describe('section 7, drawn with its hooks', async () => {
     assert.equal(where(bare), undefined, 'tax is not worked out for an adviser');
     bare.dispatch({ type: 'irr-remove' });
     assert.equal(where(bare), said, 'also where the section asks for the transactions file');
+  });
+  test('with a report two links stand in the same place, to its two blocks further down, the second with what the check found (V-262, F15)', () => {
+    const line = (s: Store): string | undefined => render(tree(s), mod.options).byId.get('cg-links');
+    const to = (s: Store): unknown[] => elements(s).filter((e) => e.type === 'a' && String(e.props['href']).startsWith('#group-')).map((e) => String(e.props['href']).slice(1));
+    const store = tabStore(SOLD);
+    assert.deepEqual([line(store), to(store)], [undefined, []]);
+    withReport(store, [FLEXI]);
+    assert.equal(line(store), 'From the capital gains report, further down: Gains already realised this year and Check of the year\u2019s sales (the one sale agrees).');
+    assert.deepEqual(to(store), ['group-cg-realised', 'group-cg-sales']);
+    for (const id of to(store)) assert.ok(groups(store).includes(id as string), `${String(id)}: the block it leads to stands there`);
+    // the file has a second sale of A that the report leaves out
+    const more: TabBook = { book: SOLD.book, flows: [...SOLD.flows, flow(CLIENT_A, SALE.FLEXI, [2024, 5, 3], 'Purchase', 50, -5000), flow(CLIENT_A, SALE.FLEXI, [2026, 8, 20], 'Redemption', 150, 15000)] };
+    assert.match(line(withReport(tabStore(more), [FLEXI])) ?? '', /Check of the year\u2019s sales \(1 of 2 does not agree\)\.$/);
+    // without a transactions file nothing is checked, and both blocks stand there; at an adviser's scope neither does
+    store.dispatch({ type: 'irr-remove' });
+    withReport(store, [FLEXI]);
+    assert.deepEqual([line(store), to(store)], ['From the capital gains report, further down: Gains already realised this year and Check of the year\u2019s sales.', ['group-cg-realised', 'group-cg-sales']]);
+    store.dispatch({ type: 'scope-picked', key: `advisor:${store.get().review!.distributors[0]!.id}` });
+    assert.deepEqual([line(store), to(store)], [undefined, []]);
+    // a report of last year only: the block shows that year, and the link names it
+    const last = withReport(tabStore(TAB_BOOK), [{ ...FLEXI, sell: [2025, 12, 10] as const, buy: [2023, 5, 2] as const }]);
+    assert.match(line(last) ?? '', /^From the capital gains report, further down: Gains already realised in FY 2025-26 and Check of the year\u2019s sales/);
   });
   test('rows that do not add up to the report\u2019s own totals: said with the realised gains too, not in section 1 alone (V-262)', () => {
     const store = tabStore(SOLD);

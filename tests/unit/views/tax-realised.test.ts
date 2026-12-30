@@ -195,16 +195,23 @@ describe('the year, the scope and who is outside the review', () => {
       ['1 sale of Sample Client A in the transactions file is perhaps one that the report has under another date: if it is another sale, its gain is not in these figures.']);
     assert.deepEqual(lines(by('other-date', CLIENT_A, 2)),
       ['2 sales of Sample Client A in the transactions file are perhaps sales that the report has under another date: if they are other sales, their gains are not in these figures.']);
-    const all = vmOf({ missed: [by('other-date', CLIENT_A, 1), by('units', CLIENT_A, 1), by('sale', CLIENT_A, 1)] }).lines.slice(0, 3);
-    assert.deepEqual(all.map((l) => /is only in|more units|perhaps/.exec(l)?.[0]), ['is only in', 'more units', 'perhaps'], 'a line each, what is certain first');
+    assert.deepEqual([lines(by('other-name', CLIENT_A, 1)), lines(by('other-name', CLIENT_A, 2))], [ // V-262, F16: a scheme renamed
+      ['1 sale of Sample Client A in the transactions file is perhaps one that the report has under another name: if it is another sale, its gain is not in these figures.'],
+      ['2 sales of Sample Client A in the transactions file are perhaps sales that the report has under another name: if they are other sales, their gains are not in these figures.'],
+    ]);
+    const all = vmOf({ missed: [by('other-name', CLIENT_A, 1), by('other-date', CLIENT_A, 1), by('units', CLIENT_A, 1), by('sale', CLIENT_A, 1)] }).lines.slice(0, 4);
+    assert.deepEqual(all.map((l) => /is only in|more units|another (?:date|name)/.exec(l)?.[0]), ['is only in', 'more units', 'another date', 'another name'], 'a line each, what is certain first');
     assert.deepEqual([lines(), vmOf().warning], [[], null], 'nothing missed, and the rows add up to the totals');
   });
   test('losses left after set-off are said, with what can still be done with them', () => {
     // A sold only the loser: 15,000 long term loss, nothing to set it against
     const vm = vmOfReport(parseLots([taxYearBook().lots[3]!], {}, xlsx), { harvest: true });
     assert.equal(vm.headline, 'Net loss of \u20b915,000 realised in Tax year 2026-27, to 30 Sep 2026; indicative tax \u20b90.');
-    assert.ok(vm.lines.includes('Losses left after set-off: Sample Client A, \u20b915,000 long term. They can still be set off against gains later in the year; the harvest below does not count them.'), vm.lines.join(' | '));
+    assert.ok(vm.lines.includes('Losses left after set-off: Sample Client A, \u20b915,000 long term. They can still be set off against gains later in the year; the harvest below sets them off first.'), vm.lines.join(' | '));
     assert.deepEqual([vm.rows[0]!.surchargeRate, n(vm.rows[0]!.surcharge), vm.rows[0]!.beforeSurcharge], [null, 0, false], 'no tax: no surcharge rate is asked');
+    // where no harvest stands under the block, as in the workbook, none is spoken of (V-262, F17)
+    const alone = vmOfReport(parseLots([taxYearBook().lots[3]!], {}, xlsx), { harvest: false });
+    assert.ok(alone.lines.includes('Losses left after set-off: Sample Client A, \u20b915,000 long term. They can still be set off against gains later in the year.'), alone.lines.join(' | '));
   });
 });
 

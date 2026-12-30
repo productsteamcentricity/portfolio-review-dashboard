@@ -53,9 +53,9 @@ import type { HoldingFacts } from './holdings-rollup.ts';
 import type { HarvestLocal, HarvestPool } from './harvest.ts';
 import { lotTerm } from './lots.ts';
 import type { LotBucket, TaxLotsResult, TaxPositionRecord } from './lots.ts';
-import { planRulesOpen, planTax } from './plan-tax.ts';
+import { planBand, planRulesOpen, planTax } from './plan-tax.ts';
 import type { PlanChange, PlanLeftOutKind, PlanSale, PlanSoldLot, PlanTax, PlanTaxClient, PlanTaxContext } from './plan-tax.ts';
-import { TAX_RULES_V1, anniversaryOf, exemptionFor, financialYearOf, surchargeBandFor } from './rules.ts';
+import { TAX_RULES_V1, anniversaryOf, exemptionFor, financialYearOf } from './rules.ts';
 
 const EPS = 1e-9;
 /** Half a rupee: a sum of gains under it is the noise of adding up. */
@@ -481,8 +481,9 @@ export function planStages(lots: Pick<TaxLotsResult, 'positions' | 'unreconciled
       return { gain: sumOf(own.map((x) => x.gain)), left: sumOf(own.map((x) => (x.left * x.gain) / x.p.gross)), tax: sumOf(own.map((x) => (x.tax * x.gain) / x.p.gross)) };
     };
     const dated = years.flatMap((y) => y.tax.clients.filter((x) => x.clientId === c.clientId)), cap = table.surcharge.capRate;
-    // the rate entered for the investor, as the tax was worked with it; else the band of selling everything now, as plan-tax.ts reads it: also for one whose tax has no figure
-    const step = [c, ...dated].map((x) => x.step).find((x) => x !== null) ?? null, entered = step?.entered ?? null, band = surchargeBandFor(fy, c.step?.income ?? c.slabGain ?? 0);
+    // the rate entered for the investor, as the tax was worked with it; else the band of selling everything now, as plan-tax.ts reads it (CR-0069: with the gains of the capital gains report): also for one whose tax has no figure
+    const step = [c, ...dated].map((x) => x.step).find((x) => x !== null) ?? null, entered = step?.entered ?? null;
+    const { band } = planBand(c.clientId, fy, c.step ? c.step.income - (c.step.realised?.gain ?? 0) : c.slabGain ?? 0, ctx.realisedGains);
     const surcharge: StageSurcharge = step === null ? null : entered === null ? 'by-gains' : entered > cap + EPS ? 'capped' : 'entered';
     return { clientId: c.clientId, clientLabel: c.clientLabel, surcharge, ...sideBySide(c, dated, turnedIn, Math.min(entered ?? (band.status === 'ok' ? band.rate : 0), cap)) };
   });

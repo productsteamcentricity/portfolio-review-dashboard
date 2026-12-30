@@ -17,6 +17,7 @@ import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
 import type { ReviewTaxStatement } from './review-tax.ts';
 import { NO_PERSON, type RollupPersonYear } from './rollup.ts';
+import { surchargeCapFor, TAX_RULES_V1, type SurchargeCategory, type TaxRuleTable } from './rules.ts';
 import type { TaxLot } from './types.ts';
 
 /** The gains and the losses of one term, apart; a loss is a number below 0. */
@@ -90,6 +91,39 @@ function addUp(values: readonly Value<number>[]): Value<number> {
 }
 
 const nil = (v: Value<number>): boolean => v.kind === 'value' && v.coverage === undefined && v.v === 0;
+
+/** A person's gains of the year after its own set-off and before the exemption, rupees: what the year's income holds of them, and so
+ * what a surcharge band is read at (D508). Long-term losses meet long-term gains alone, then short-term ones any gain: the total does
+ * not depend on the order of the gains, so it is known while the slab rate is not. A row without a known gain and a gain outside the
+ * tax are not in it. Null while a question about repeated rows is open. */
+export function gainsAfterSetOff(py: Pick<RollupPersonYear, 'buckets' | 'insufficientEvidence'>): number | null {
+  if (py.insufficientEvidence) return null;
+  const by = { long: { gain: 0, loss: 0 }, short: { gain: 0, loss: 0 } };
+  for (const b of py.buckets) {
+    if (b.gain.kind !== 'value') return null;
+    const t = by[b.term === 'long' ? 'long' : 'short'];
+    t.gain += b.gain.v; t.loss += b.loss ?? 0;
+  }
+  const long = Math.max(by.long.gain - by.long.loss, 0);
+  return Math.max(long + by.short.gain - by.short.loss, 0);
+}
+
+/** A person's tax of the year before surcharge and cess, rupees, by what the law does with the surcharge on it: `capped`, held to the
+ * cap for capital gains, and `open`, not held (a gain at the slab rate). */
+export type TaxBySurcharge = { capped: number; open: number };
+/** The tax of the year so split, for what a higher band adds to it; null where it is not known WHOLE: a question about repeated rows,
+ * a gain at a slab rate not entered, a row the tax leaves out, or a rule of the year still to be confirmed. */
+export function taxBySurcharge(py: Pick<RollupPersonYear, 'buckets' | 'estimate' | 'fy'>, table: TaxRuleTable = TAX_RULES_V1): TaxBySurcharge | null {
+  const whole = py.estimate.tax;
+  if (whole.kind !== 'value' || whole.coverage !== undefined) return null;
+  const out: TaxBySurcharge = { capped: 0, open: 0 };
+  for (const b of py.buckets) {
+    const cap = surchargeCapFor(table, py.fy, (b.surchargeCategory ?? 'slab') as SurchargeCategory).status;
+    if (b.tax === null || (cap !== 'capped' && cap !== 'not-capped')) return null;
+    out[cap === 'capped' ? 'capped' : 'open'] += b.tax;
+  }
+  return out;
+}
 
 /** The review's investors behind each tax person of the report, over all its rows (as the roll-up joins them, by PAN). */
 function clientsOf(imp: CgImport): Map<string, ClientId[]> {

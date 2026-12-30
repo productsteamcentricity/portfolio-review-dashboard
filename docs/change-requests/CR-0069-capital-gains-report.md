@@ -3,10 +3,11 @@
 - **Asked (the owner, 30 Dec 2026):** a place in the new dashboard to add the capital gains report, to use it for the tax of the year and to verify the
   transactions that took place in the year.
 - **Status:** in review (W-297, 30 Dec 2026).
-- **Scope:** the new dashboard's section 1, section 7 and workbook, and their tests. The reader of the report, the tax rules and the tax engine are those of
-  the approved design ([capital-gains-upload.md](../new-build/capital-gains-upload.md)) and are not changed. Two pure functions are new:
-  `engine/tax/sales-check.ts` (the sales one by one, and their check) and `engine/tax/report-year.ts` (the engine's rows of a year added up by term). The current
-  dashboard's `index.html` and its insights bundle are unchanged; so is the deck, but for the exemption of section 3 below.
+- **Scope:** the new dashboard's section 1, section 7 and workbook, the tax of the rebalancing plan wherever it stands (section 8), and their tests. The reader of the
+  report and the tax rules are those of the approved design ([capital-gains-upload.md](../new-build/capital-gains-upload.md)) and are not changed. Two pure functions are new:
+  `engine/tax/sales-check.ts` (the sales one by one, and their check) and `engine/tax/report-year.ts` (the engine's rows of a year added up by term). The harvest and the tax of
+  a plan (`harvest.ts`, `plan-tax.ts`, `plan-stages.ts`) take what the report says of this tax year as an optional input: without it no figure and no word moves. The current
+  dashboard's `index.html` and its insights bundle are unchanged; so is the deck without a report.
 
 Every name and figure here is invented.
 
@@ -62,10 +63,13 @@ One worked sale of each kind (`unitsRuleBook` in `tests/fixtures/make-cg-sales.t
 | --- | --- |
 | Agrees | as above; on the units alone where the report states no amount, and the row says so |
 | Units differ; the amount differs | with how much, in units and in rupees |
-| Only in the report; only in the transactions file | with the reason: the investor, the scheme, or a sale on that date is not in the other file. A sale of the same units and amount within a week under another date is pointed out |
+| Only in the report; only in the transactions file | with the reason: the investor, the scheme, or a sale on that date is not in the other file. A sale of the same units and amount within a week under another date is pointed out; so is one on the same date under another name of the scheme |
 | Not compared | the two sides have nothing in common (the report gives the units only and the file an amount without a price, or a side gives neither); the row says which side gives what |
 | Waiting for your answer | repeated rows not answered; the row says which count agrees with the transactions file |
 
+- **A fund or its house renamed** gives one sale two names. Where the one sale only in the report and the one sale only in the transactions file have the same investor, date, units and amount,
+  each row names the other: "perhaps this one under another name". It is not said where a file gives no units (two funds are often sold for one round amount), where a name states another plan or
+  option, or where more than one sale fits. The two names are not joined, and the two results stay two.
 - A row of the report whose units times the sale price less the cost price do not give the gain it states (beyond ₹1 or 0.01% of the sale) is named with its sale, and
   the sale stands with those that need a look.
 - A merger of schemes is a movement of units, so it is in the check; it is no sale for tax and is in no total. One line beside the count says so: "1 of the 15 is a merger of schemes: units
@@ -88,16 +92,18 @@ One worked sale of each kind (`unitsRuleBook` in `tests/fixtures/make-cg-sales.t
   harvest table, and the other way round.
 - **The harvest table** starts from the exemption the report leaves: "(from the capital gains report)" stands beside it. It is held to the paisa, and a sentence prints whole rupees. What the analyst types stands over it. Where the
   check of the review's own year finds a sale of the investor only in the transactions file, or a sale with more units there than in the report, the exemption used is not known,
-  none is applied, and the reason is given; a sale the check points to under another date is not one left out. An investor without a sale in either file keeps the marked
+  none is applied, and the reason is given; a sale the check points to under another date or another name is not one left out. (The engine's own rule for a year not held whole goes by the name of a scheme; it is told which schemes the check found under another name, where every sale of the scheme was found.) An investor without a sale in either file keeps the marked
   default. The deck's Taxation slides take the same figures, as they always did; where the report cannot say the exemption used, the client's slide says only that, and the screen
-  tells the analyst what to do.
-- **A loss realised in the year and left after set-off** is in no figure of the harvest. One sentence beside its table and on its slide gives each investor's amount, that it is realised already and not
-  counted, and that it would lower the tax shown and can lower the saving (where the gains at one rate exceed both losses together, both taxes fall alike and the saving stays).
+  tells the analyst what to do. A reason that holds for several investors is said once, with their names.
+- **A loss realised in the year and left after set-off** is set off first in the harvest, for the same investor alone: section 8.
 - What the check finds missing from the report is named with the gains, one line for each kind: a sale only in the transactions file (its gain is in no figure), a sale with more units there (the gain on
-  the rest is in no figure), and a sale the check points to under another date, of which it says "perhaps": "if it is another sale, its gain is not in these figures".
+  the rest is in no figure), and a sale the check points to under another date or another name, of which it says "perhaps": "if it is another sale, its gain is not in these figures".
 - Where the rows do not add up to the report's own totals, this block and the sheet say so too, in the words of section 1, and the Audit Log counts the totals that differ.
 - What rests on a usual class, a missing cost or a merger is listed under "To confirm". An investor of the report who is not of this review is shown apart, in no sum.
-- Without the report the deck and the workbook are as before, and so is section 7, but for one line on the screen that says where to load it.
+- **The way there.** In a review of many holdings the two blocks stand several screens down. With a report accepted, a line at the top of section 7 leads to each: "From the capital gains report, further
+  down: Gains already realised this year and Check of the year's sales (3 of 64 do not agree)." A sale that is not compared, or waits for an answer, is counted apart ("1 is not checked"). A press scrolls to the
+  block; the section stays. In section 1 a link beside "Accepted: section 7 shows ..." leads to section 7.
+- Without the report no figure changes, on the screen, in the deck or in the workbook. The words that change without one are in section 6.
 
 ## 4. A year worked by hand
 
@@ -121,7 +127,8 @@ its gain is not counted, and the harvest table takes the exemption used as not k
 
 A workbook made while a report is accepted has the sheet **Tax and Transactions** (sheet 15 of the architecture): the year's sales, one row each, with the result, both sides'
 units and amounts, the difference in units, in rupees and in percent, the cost and gain of the report, and the row numbers of each file, so that a row can be looked up. The filter
-covers the sales. Under them stand the answer of the check, the realised gains and the tax per investor, how the tax is worked out, what to confirm and the notes. The Source Register, the
+covers the sales. Under them stand the answer of the check, the realised gains and the tax per investor, how the tax is worked out, what to confirm and the notes; the workbook has no harvest, so the
+sheet speaks of none. The Source Register, the
 Read Me and the Audit Log name the report, with each answer about repeated rows. A workbook of an adviser's scope leaves the sheet out and says why: the report names
 investors.
 
@@ -132,9 +139,15 @@ investors.
 | Section 1, Source register | Capital-gains statement | Capital gains report |
 | Section 1, Templates | four templates | five: "Download a blank capital gains template" |
 | Section 1 and 7, what is still to come | the capital-gains statement | no longer listed |
-| Section 7, the harvest's assumptions, with a report | they change only the harvest | a slab rate typed here also serves the gains already realised, and the exemption changes only the harvest |
+| Section 7, the harvest's assumptions, without a report (untrue since the plan's tax reads them) | Assumptions for this harvest ...; they change only the harvest. | The slab rate and the exemption serve this harvest and the tax of the rebalancing plan, the surcharge rate the plan's tax alone. |
+| the same, with a report | they change only the harvest | ... the surcharge rate the plan's tax; both rates also serve the tax on the gains already realised. |
+| the same, both | slab-rate gains get no tax figure | In the harvest and the plan ... slab-rate gains get no tax figure there. (The realised gains have one, at the slab rate entered.) |
 | the same, with a report | enter the part already used this tax year, by gains realised earlier in the year or held elsewhere | the part already used this tax year is read from the capital gains report. Type over it where gains that are not in the report used more of it |
 | Section 7, without a report, on the screen | nothing | For the gains already realised this year, with their tax, and a check of the year's sales, load and accept the capital gains report in section 1 (Uploads and inputs). |
+| the same place, with a report | nothing | From the capital gains report, further down: Gains already realised this year and Check of the year's sales (3 of 64 do not agree). |
+| Section 1, beside the accepted report | nothing | Go to section 7 (Taxation) |
+| The third tile of section 7 and of the slide Taxation: Long Term vs Short Term, with and without a report | Total Gain/Loss | Unrealised Gain/Loss |
+| Section 7, the harvest, and its slide, with and without a report: no exemption for several investors, for one reason | the reason once for each investor | the reason once, with their names |
 
 ## 7. Not done here
 
@@ -153,4 +166,83 @@ investors.
   - A redemption that was reversed and made again in one file counts the units of all three rows. The reader warns of the signs, and `reconcile.ts` does the same.
   - A sale on 31 March in one file and on 1 April in the other gets no pointer to the other date, because the search stays inside the year.
   - The harvest slide of a large family has a sentence for each investor's rates; the slab rate could be said once, with a list of names and amounts.
-  - The harvest does not set the losses it would book against the gains already realised in the year, which they would shelter too, so the saving it shows can be too low.
+  - A loss the harvest or the plan would book, set against the gains already realised in the year, is a sentence and no figure (section 8), so the saving shown can be too low.
+  - The analyst cannot choose the surcharge from a list of the income levels; a rate is typed. The band is read in one function, so that a chosen one can take its place.
+  - The name of a file that holds the month, the year and a word with no space between them can look like a PAN and is then cut (section 1). The fourth letter of a PAN is one of ten; to ask for that, in
+    the names of files only, would spare more than half of such names.
+  - Nothing says how far the report goes: one whose last sale is of 31 July reads "to 30 Sep 2026", and without the transactions file nothing shows that two months may be missing. "The last sale in the
+    report is of 31 Jul 2026." could stand in section 1 and under the net gain.
+
+## 8. The report in the tax to come (D497, D502, D508)
+
+The report counts in every figure of a sale still to come this tax year, through one input (`views/tax-vm.ts`, `taxOfReport`, and for a plan `views/plan-tax-vm.ts`, `planTaxContextOf`): the
+harvest of section 7 and its slide, the slide Cost and Tax Impact with its two ways, the sentence under Portfolio Actions, the block "Tax of this plan" of section 6, the workbook's sheet
+"Tax of the plan", and the slide What to Sell, and When.
+
+- **The exemption already used** is the report's for an investor with a sale of this tax year in it. What the analyst types stands over it; an investor without such a sale keeps "taken as unused". Each
+  reader says which of the three it is. Where the report cannot say the amount, no exemption is applied for that investor and the reason is given.
+- **A loss realised this year and left after its own set-off** is set off with the losses of the holdings, or of the plan: a short-term loss against short- and long-term gains, first the one taxed highest;
+  a long-term loss against long-term gains only; before the exemption, which is applied to what is left; for the same investor alone; in this tax year alone. In section 7 the tax before harvesting already
+  counts it, so the saving is that of the holdings' own losses. What of it finds no gain is named with the rule on carrying it forward, and is in no figure.
+- **The surcharge band** of an investor's tax of the plan is read on the gains the report holds of him this tax year, after their own set-off and before the exemption, together with the plan's gains after
+  set-off: they are a part of his income that is known. His own alone, and this tax year alone: the sales of the next one are read on their own gains. A rate typed for him stands over it.
+- **What the plan adds to the tax on the gains already realised.** The plan can take those gains to a higher band too. That tax is in no figure of the plan; it is said with its amount beside the plan's own
+  surcharge (slide, block and sheet): their tax before surcharge as the report gives it, times the step between the two bands, with cess. The cap of 15% holds it back on the gains at 12.5% and 20%, as on
+  the plan's. The amount is given only where every part of it is known. It is not where a slab rate is not entered, a question about repeated rows is open, the gain of a row is not known, the
+  transactions file has a sale the report leaves out, or gains at the slab rate reach a band above 15% (there the other income and the tax regime decide): then the sentence stands without an amount.
+  With a rate typed for the investor nothing is said, because that rate is the rate of both. In a family two or three investors each have their amount; more of them are named with one amount for all. On
+  What to Sell, and When it is said only where selling now and selling on the dates differ in it.
+- **Not counted, and said with the reason:** a loss the report gives for two names under one PAN (the tax is worked out for each name), or for one name under two PANs (it cannot be said whose loss it is),
+  and a loss of an investor of whom the transactions file holds a sale that the report leaves out (a gain it leaves out may have taken the loss). In the first two cases the gains are not counted for the
+  band either, and no exemption is taken from the report.
+- **The other way round** is one sentence and no figure: a loss of the holdings or of the plan that finds no gain could be set against gains already realised this year; the sentence gives the most by which
+  the gains still taxed would fall. Of such a loss section 7 does not say that it "cannot be set off this year".
+- **The next tax year's sales** (What to Sell, and When) start with a whole exemption or none, by that slide's own rule, and without the loss: a loss is carried forward by a return that is filed, which is
+  not reckoned here.
+- **Two tax years are never mixed.** Only sales of the tax year of the review's date count, up to that date. A report without one, of an earlier year or with later sales alone, changes no figure and no word
+  of a file; the block of section 6 says which tax year the report counts for, or that it holds nothing of it.
+- **One entry for an investor's surcharge rate:** typed beside the realised gains, in the harvest table or in the block of section 6, it is the same entry, as the slab rate already was.
+- **Without a report** no figure changes, in the page, the deck and the workbook, and no word but those of section 6 that say so.
+
+| Where | Before | Now, with a report that counts |
+| --- | --- | --- |
+| Section 7, harvest, and its slide | "These figures do not count them: set off first, they would lower the tax shown and can lower the saving." | "They are set off first, so the tax before harvesting already counts them." |
+| the same, a loss that could meet a gain already realised | "₹4.00 L of losses cannot be set off this year. It can be carried forward ..." | "₹4.00 L of losses find no gain among the holdings. What is left of them at the end of the year can be carried forward ..." |
+| Section 7, gains already realised | "the harvest below does not count them" | "the harvest below sets them off first" |
+| Cost and Tax Impact, block, sheet | "taken as unused so far this year, as no amount was entered" | "used already in Tax year 2026-27, from the capital gains report: ..." |
+| the same, the surcharge | "by the size of these gains alone" | "by the size of these gains and of those already realised this year, as in the capital gains report" |
+| the same, where the plan takes the gains already realised to a higher band | nothing | "With the plan the gains already realised reach a higher surcharge band too: about ₹0.50 L more tax on them, not in this figure."; without the amount: "... the surcharge this adds to their tax is not in this figure." |
+| What to Sell, and When, where the two ways differ in it | nothing | "The gains already realised this year reach a higher surcharge band too, which is in no figure here: about ₹0.45 L more tax on them if everything is sold now, none if sold on these dates." |
+| the same, a loss that meets no gain of the plan | "whether they can be carried forward is not assessed" | "what is left of them at the end of the year can be carried forward for up to eight tax years, when the return is filed by the due date" |
+| Under Portfolio Actions, and the basis on What to Sell, and When | "the yearly exemption taken as unused" | "the yearly exemption less the amount used, from the capital gains report"; "losses already realised this year set off too, from the capital gains report"; "the gains already realised this year counted and other income taken as nil for the surcharge" |
+| Cost and Tax Impact, "Also outside this estimate" | "Gains already booked this tax year and losses brought forward are not counted" | "Of the gains already realised this tax year only the exemption used, the losses left and, for the surcharge, their size are counted: the tax on them is not in this figure, and all the gains and losses of the year set off together could be taxed less. Losses brought forward are not counted" |
+| Beside a surcharge rate typed below the band | "Below the 10% that the gains of this plan reach on their own: the tax may be higher." | "Below the 10% that the gains of this plan and those already realised this year reach: the tax may be higher." |
+
+**By hand,** the plan of the record [CR-0063](CR-0063-deck-tax-impact.md), Sample Investor Two: long-term gains 12,00,000, short-term gains 50,000, a long-term loss of 2,00,000 (rupees).
+
+| The report holds, sold in June 2026 | Long-term gains taxed | Tax | With surcharge and cess of 4% |
+| --- | --- | --- | --- |
+| nothing | 12,00,000 - 2,00,000 - 1,25,000 = 8,75,000 | 1,09,375 + 10,000 = 1,19,375 | 1,24,150 |
+| a long-term gain of 1,00,000 | 10,00,000 - 25,000 = 9,75,000 | 1,21,875 + 10,000 = 1,31,875 | 1,37,150 |
+| a long-term gain of 2,00,000 | 10,00,000 (no exemption is left) | 1,25,000 + 10,000 = 1,35,000 | 1,40,400 |
+| a long-term loss of 3,00,000 | 12,00,000 - 5,00,000 - 1,25,000 = 5,75,000 | 71,875 + 10,000 = 81,875 | 85,150 |
+| a short-term loss of 1,50,000 | 50,000 of it meets the short-term gain; 12,00,000 - 2,00,000 - 1,00,000 - 1,25,000 = 7,75,000 | 96,875 | 1,00,750 |
+| a long-term gain of 60,00,000 | 10,00,000; the band at 60,00,000 + 10,50,000 = 70,50,000: 10% | 1,35,000 | (1,35,000 + 13,500) x 1.04 = 1,54,440 |
+| a long-term gain of 95,00,000 | 10,00,000; the band at 1,05,50,000: 15% | 1,35,000 | (1,35,000 + 20,250) x 1.04 = 1,61,460 |
+| a long-term gain of 39,50,000 | 10,00,000; the band at 50,00,000, not above it: nil | 1,35,000 | 1,40,400 |
+
+Sample Investor One is not in the report: 8,97,325 in every row. On its dates, the plan of [CR-0067](CR-0067-plan-in-stages.md), Sample Investor Two with 60,00,000 realised: all sold now 2,04,490; on the dates 1,93,050
+this tax year and, in the next one by its own gains alone, 6,500. Of the 4,940 less, 650 is surcharge alone.
+
+What the same plan (gains of 10,50,000 after losses) adds to the tax on the gains already realised:
+
+| Realised | Their band alone | With the plan | Their tax before surcharge | More tax on them, with cess |
+| --- | --- | --- | --- | --- |
+| long term, 39,50,100 | none | 50,00,100: 10% | (39,50,100 - 1,25,000) x 12.5% = 4,78,137.50 | x 10% x 1.04 = 49,726.30 |
+| long term, 95,00,000 | 10% | 1,05,50,000: 15% | (95,00,000 - 1,25,000) x 12.5% = 11,71,875 | x 5% x 1.04 = 60,937.50 |
+| long term, 1,95,00,000 | 15% | 2,05,50,000: 25%, held to 15% on these gains | 24,21,875 | nil: nothing is said |
+| at the slab rate, 45,00,000, the rate not entered | none | 55,50,000: 10% | not known | the sentence without an amount |
+| the same, 30% entered | none | 55,50,000: 10% | 13,50,000 | x 10% x 1.04 = 1,40,400 |
+
+On the dates of the plan of CR-0067 (14,00,000 of gains sold now, 13,50,000 of them this tax year on the dates), 36,20,000 realised, long term: now 50,20,000, the 10% band: (36,20,000 - 1,25,000) x 12.5% x 10% x 1.04 =
+45,435; on the dates 49,70,000, no band: nil.
