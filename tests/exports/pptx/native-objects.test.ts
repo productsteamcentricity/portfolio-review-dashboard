@@ -224,6 +224,11 @@ test('KPI strip: one table of one row; each cell holds the figure and, on its ow
   assert.equal(gap!.borders.T, null);
 });
 
+test('CR-0065: a strip without a figure draws nothing, and stops nothing', async () => {
+  const { slide } = await slideOf((s) => { addKpiStrip(s, { x: 13, y: 76, w: 480, h: 47.5 }, [], 'T-01', true); return []; });
+  assert.deepEqual([slide.tables.length, slide.shapes.length], [0, 0]);
+});
+
 test('KPI strip, CR-0052: a second line under the label, in italics, for the card that has one', async () => {
   const { slide } = await slideOf((s) => { addKpiStrip(s, { x: 13, y: 76, w: 480, h: 57 }, [{ value: '0.82', label: 'Weighted Sharpe', sub: 'Before: 0.71' }, { value: '9', label: 'Funds' }], 'T-01', true); return []; });
   const [a, , b] = slide.tables[0]!.rows[0]!.cells;

@@ -117,6 +117,34 @@ On the test books (a preview build, the month's market update of the repository)
 - **The table fit is not touched** (`fit.ts`): the current dashboard's bundle reaches it.
 - No divider is taken out by default (D472).
 
+## 6. A page with nothing to show never stops the deck
+
+Found on an invented book (30 Dec 2026): a plan that buys a fund typed in by name, in a review where no fund has a weighted figure.
+After such a plan the number of mutual funds is not on record (D442) and no figure of the page is known, so Post-Rebalancing
+Portfolio Analytics had no tile; the strip of tiles refused an empty list, and no deck was made.
+
+| | Before | Now |
+| --- | --- | --- |
+| Post-Rebalancing Portfolio Analytics with no tile and no weighted figure | no deck: "C-54:post: no figure to show" | the slide is **left out**; the slide picker and the deck's list of what is not in it say "None of this slide's figures is known after the plan" |
+| The same page with a weighted figure and no tile (a one-year return alone) | no deck | the page is drawn **without the strip**: its tables stand at the top |
+| A strip of tiles given no tile (`addKpiStrip`) | an error | nothing is drawn |
+
+Rules:
+
+- **Nothing to show** (`c54Empty`): no tile (the number of mutual funds, the weighted score, three-year return, Sharpe ratio and
+  alpha, the overlap with the index) and no weighted figure in the total line, so that every weighted cell of both tables is "-".
+  The portfolio before a plan always has its number of funds, so only the page after a plan is left out so.
+- **The other slides of the plan stay:** Pre-Rebalancing Portfolio Analytics, Portfolio Actions, Rebalance and Why and the
+  Rebalancing Holding Sheet are in the deck as before.
+- **Every other strip of tiles has a list that cannot be empty:** the allocation (three tiles), the equity and the debt analytics
+  (two each), the MF overview (five), Portfolio quants (the number of funds at the least), the cost analysis (two), the AI
+  Analyst's draft (three), Cost Efficiency (three at the least); the CIO tables draw a strip only where they have tiles.
+- **Swept:** decks of one holding (a fund the reference data does not know, a known equity fund, a known debt fund, a share, a PMS,
+  a bond), from the base file alone, every slide ticked, the holding sold whole into a typed fund or new money put into one: each
+  deck is made.
+- Not here: a plan that leaves nothing invested (the only holding sold whole, the money kept as cash) belongs to the commentary's
+  sentence of the plan, in its own change.
+
 ## Tests
 
 `tests/exports/pptx/c54-fund-paging.test.ts` (the three arrangements by the number of funds, the split of 30 and 40 funds, one
@@ -125,3 +153,4 @@ arrangement for the two slides of a plan with the slides each side needs, the he
 needs), `tests/exports/pptx/c04-market-update.test.ts` and `c04-recent-market.test.ts` (which slides share a deck slide, the sizes of
 the pair, a slide left out), `tests/exports/pptx/deck-full-pages.test.ts` (the two charts on one slide),
 `tests/workflows/w-07b-divider-ticks.test.ts` (the rule and the picker), `tests/acceptance/deck-client-ready.test.ts` (the outlines).
+`tests/exports/pptx/deck-empty-plans.test.ts` (section 6: the decks of one holding with a typed fund, the page without a tile).

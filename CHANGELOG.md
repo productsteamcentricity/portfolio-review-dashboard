@@ -4,6 +4,13 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Fixed (W-292, CR-0065, new dashboard's deck; in review)
+- **A plan into a fund typed in by name no longer stops the deck.** Where nothing of Post-Rebalancing Portfolio Analytics is known
+  after such a plan (the number of mutual funds is not on record and no fund held has a weighted figure), the slide is left out and
+  the slide picker says why: "None of this slide's figures is known after the plan". Before, no deck was made ("C-54:post: no
+  figure to show"). The page is drawn without its strip of tiles where no tile's figure is known, and a strip given no tile draws
+  nothing. No figure changes. Record: [CR-0065](docs/change-requests/CR-0065-deck-fewer-slides-part-2.md), section 6.
+
 ### Changed (W-292, CR-0065, new dashboard's deck and slide picker; in review)
 - **Pre- and Post-Rebalancing Portfolio Analytics take one slide each** up to about 29 funds (28 with a Screener score; 25 before): the tiles, the
   categories, every fund and the paragraphs on one page, in the arrangement that holds them at the floor for a table (9 pt type). With more funds the

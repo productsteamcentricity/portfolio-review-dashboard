@@ -80,6 +80,8 @@ import { marketDeckOf, marketPicturesReduce, NO_MARKET, replacedByText, type Mar
 // W-176: section 7, Taxation: the analyst's scope and harvest assumptions, and the tab's view-model for the deck
 import { buildTaxVM, NO_TAX, taxAsOnOf, taxOfReview, type AifTable, type TaxChoice, type TaxVM } from '../views/tax-vm.ts';
 import { planTaxOfReview } from '../views/plan-tax-vm.ts'; // CR-0063
+import { weightedBeforeAfter } from '../views/weighted-analytics.ts'; // CR-0065
+import { c54Empty } from '../exports/pptx/components/C-54-weighted-analytics.ts';
 import type { Value } from '../model/value.ts';
 import { asOnOf } from '../data/refdata.ts';
 import { performanceSourcesFrom, returnDataDay } from '../data/performance-sources.ts';
@@ -687,7 +689,9 @@ function scenarioOfFile(s: AppState): DeckScenario | null {
   // CR-0063: the tax of the plan's sales, on section 7's lots (the transactions file once accepted, as taxOfDeck)
   const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
   const planTax = after ? planTaxOfReview(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, after.outcome.changes, undefined, aifUploadedOf(s.monitors)) : null;
-  return { plan: s.scenario.plan, fingerprint: planFingerprint(s.scenario.plan), after, failing, aiAnalyst: s.aiAnalyst ?? null, ...(planTax ? { planTax } : {}) };
+  // CR-0065: after a plan into a fund typed in by name nothing of Portfolio Analytics may be known: the picker then leaves that slide out
+  const analyticsNone = !!after && !!s.review && c54Empty(weightedBeforeAfter({ review: s.review, performance: s.performance, lookthrough: s.lookthrough.result, indexProxies: pageIndexProxies(), mfa: mfaSources(mfaAsOn(s.review)), fundScores: s.fundScores ?? null }, after).after!);
+  return { plan: s.scenario.plan, fingerprint: planFingerprint(s.scenario.plan), after, failing, aiAnalyst: s.aiAnalyst ?? null, ...(planTax ? { planTax } : {}), ...(analyticsNone ? { analyticsNone } : {}) };
 }
 
 /**

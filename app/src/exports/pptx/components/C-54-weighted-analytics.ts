@@ -10,6 +10,8 @@
 // only the rows that are left. Many categories: the categories across the slide and the funds on slides of their own, as before.
 // One arrangement for the two slides of a plan: `pair` is the other one, and both take the arrangement with the fewest slides over
 // the two; each then takes only the slides its own funds need.
+// A side of which no tile's figure is known has no strip of tiles, and its tables stand at the top (CR-0065): the page never stops a
+// deck. A side with nothing to show at all (c54Empty) is left out by the slide picker, with its reason.
 
 import type { PptxPresentation, PptxSlide, PptxTableCell } from '../pptxgen-types.ts';
 import type { DisplayUnit } from '../../../model/review.ts';
@@ -118,6 +120,12 @@ export function c54Tiles(side: AnalyticsSide, before: AnalyticsSide | null): Kpi
   add(`Equity overlap with ${BROAD_INDEX}`, side.indexOverlap === null ? null : deckPct(side.indexOverlap), before?.indexOverlap == null ? null : deckPct(before.indexOverlap), 'by weight in common');
   return out;
 }
+/**
+ * CR-0065: a side with nothing to show: no tile (the number of mutual funds, the weighted score, return, Sharpe ratio and alpha and the
+ * overlap with the index are all unknown) and no weighted figure of its total, so that every weighted cell of the two tables is "-".
+ * The slide picker leaves such a page out and says why (views/deck-picker-vm.ts); the renderer draws what it is given either way.
+ */
+export const c54Empty = (side: AnalyticsSide): boolean => c54Tiles(side, null).length === 0 && C54_METRICS.every(([k]) => side.a.total.m[k] === null);
 
 /** How the figures are read: printed over the footnote, never left out. */
 /** Two lines under every slide of the piece: first what the figures are, then their dates and what is missing. The sheet has the definitions in full. */
@@ -192,9 +200,9 @@ const BOTTOM = CONTENT_AREA.y + CONTENT_AREA.h - C54_LAYOUT.under;
 /** A row of one line at the deck's least: 9 pt type and 1 pt above and below it (fit.ts). */
 const LEAST_ROW = FIT.table.denseMin * FIT.leading + 2 * Math.min(...FIT.onePagePads);
 
-/** Where the parts of the first slide stand in an arrangement whose strip of tiles is `strip` points tall. */
+/** Where the parts of the first slide stand in an arrangement whose strip of tiles is `strip` points tall; none (0): the tables stand at the top. */
 function frame(x: Arrangement, strip: number) {
-  const L = C54_LAYOUT, top = CONTENT_AREA.y + strip + L.gap, fundsTop = x.kind === 'tall' ? CONTENT_AREA.y : top;
+  const L = C54_LAYOUT, top = CONTENT_AREA.y + (strip > 0 ? strip + L.gap : 0), fundsTop = x.kind === 'tall' ? CONTENT_AREA.y : top;
   return {
     stripW: x.kind === 'tall' ? x.left : CONTENT_AREA.w, /** The heading of the categories. */ top, /** The heading of the funds. */ fundsTop,
     fundX: CONTENT_AREA.x + x.left + L.between, fundW: CONTENT_AREA.w - x.left - L.between, textW: x.kind === 'beside' ? CONTENT_AREA.w : x.left,
@@ -266,7 +274,7 @@ function sizing(inp: C54Input, measure: Measure) {
   });
 
   // a slide of funds alone, in columns
-  const room = CONTENT_AREA.h - L.under - HEAD, strip = KPI_STRIP_LAYOUT.hSub + L.gap;
+  const room = CONTENT_AREA.h - L.under - HEAD, strip = tiles.length === 0 ? 0 : KPI_STRIP_LAYOUT.hSub + L.gap;
   const columnsLeast = (rows: readonly Line[], least: number): number => Math.min(L.columns, Math.max(least, Math.ceil((rows.length * 15.5) / (room - 16))));
   const colW = (columns: number): number => (width - L.between * (columns - 1)) / columns;
   const split = (rows: readonly Line[], n: number, columns: number): Line[][][] => Array.from({ length: n }, (_x, p) => {
@@ -331,12 +339,12 @@ export function renderC54(pptx: PptxPresentation, inp: C54Input, opts: { logo: L
   const slideOf = (page: number, pages: number): PptxSlide => chromeSlide(pptx, { title: C54_TITLES[inp.id]!, page, pages, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.text });
   const text = (s: PptxSlide, y: number, w: number): number => drawParagraphs(s, inp.paragraphs, { x: CONTENT_AREA.x, y, w, h: BOTTOM - y }, heading, inp.id, 14, measure);
   const result = (layout: C54Result['layout'], pages: number, c: number, f: number, size: number): C54Result => ({ pages, layout, footnote: foot.text, sizes: { categories: c, funds: f, text: size }, charts: [] });
-  /** The strip of tiles: its usual height across the slide; over the categories alone the height its lines need there, on both slides of a plan. */
-  const stripOf = (x: Arrangement): number => (x.kind === 'tall' ? Math.max(own.stripNeed(x.left), pair?.stripNeed(x.left) ?? 0) : KPI_STRIP_LAYOUT.hSub);
+  /** The strip of tiles: its usual height across the slide; over the categories alone the height its lines need there, on both slides of a plan. A side without a tile has none. */
+  const stripOf = (x: Arrangement, side: { tiles: readonly KpiStripItem[] } = own): number => (side.tiles.length === 0 ? 0 : x.kind === 'tall' ? Math.max(own.stripNeed(x.left), pair?.stripNeed(x.left) ?? 0) : KPI_STRIP_LAYOUT.hSub);
   /** The first slide: the tiles, the two tables under their headings, the paragraphs. Returns the type of the paragraphs. */
   const first = (x: Arrangement, t: { c: Fit; f: Fit }, pages: number): number => {
     const strip = stripOf(x), g = frame(x, strip), s = slideOf(1, pages);
-    addKpiStrip(s, { x: CONTENT_AREA.x, y: CONTENT_AREA.y, w: g.stripW, h: strip }, own.tiles, inp.id, true);
+    if (strip > 0) addKpiStrip(s, { x: CONTENT_AREA.x, y: CONTENT_AREA.y, w: g.stripW, h: strip }, own.tiles, inp.id, true);
     goldHeading(s, { x: CONTENT_AREA.x, y: g.top, w: x.left, h: L.heading }, C54_HEADS.categories, `${inp.id} categories heading`);
     // the legend names the tints of this slide's rows: with further slides, of the rows it holds itself
     goldHeading(s, { x: g.fundX, y: g.fundsTop, w: g.fundW, h: L.heading }, fitHeading(pages > 1 ? c54FundHeading(t.f.pages[0]!.rows, own.when) : fundsTitle, g.fundW, measure), `${inp.id} funds heading`);
@@ -368,7 +376,7 @@ export function renderC54(pptx: PptxPresentation, inp: C54Input, opts: { logo: L
   // 1. one slide each: the first arrangement that holds this side and the other side of the plan
   for (const x of xs) {
     const strip = stripOf(x), t = own.onOne(x, strip);
-    if (t === null || (pair && pair.onOne(x, strip) === null)) continue;
+    if (t === null || (pair && pair.onOne(x, stripOf(x, pair)) === null)) continue;
     return result(x.kind, 1, t.c.size, t.f.size, first(x, t, 1));
   }
   // 2. CR-0065: a side has more funds than its slide holds. The arrangement with the fewest slides over the two sides, the first of
@@ -378,7 +386,7 @@ export function renderC54(pptx: PptxPresentation, inp: C54Input, opts: { logo: L
   for (const x of xs) {
     const key = `${x.kind}|${x.left}`;
     if (x.kind === 'beside' || seen.has(key)) continue;
-    const strip = stripOf(x), mine = own.onPages(x, strip), other = pair ? pair.onPages(x, strip) : null;
+    const strip = stripOf(x), mine = own.onPages(x, strip), other = pair ? pair.onPages(x, stripOf(x, pair)) : null;
     if (mine === null || (pair && other === null)) continue;
     seen.add(key); // the paragraphs' first type that allows it: the slides of funds are the same in every type
     const total = mine.pages + (other?.pages ?? 0);
@@ -397,8 +405,9 @@ export function renderC54(pptx: PptxPresentation, inp: C54Input, opts: { logo: L
   let textSize = 0;
   c.pages.forEach((page, i) => {
     const s = slideOf(i + 1, pages);
-    if (i === 0) addKpiStrip(s, { x: CONTENT_AREA.x, y: CONTENT_AREA.y, w: width, h: KPI_STRIP_LAYOUT.hSub }, own.tiles, inp.id, true);
-    const y0 = i === 0 ? CONTENT_AREA.y + KPI_STRIP_LAYOUT.hSub + L.gap : CONTENT_AREA.y;
+    const strip = i === 0 && own.tiles.length > 0;
+    if (strip) addKpiStrip(s, { x: CONTENT_AREA.x, y: CONTENT_AREA.y, w: width, h: KPI_STRIP_LAYOUT.hSub }, own.tiles, inp.id, true);
+    const y0 = strip ? CONTENT_AREA.y + KPI_STRIP_LAYOUT.hSub + L.gap : CONTENT_AREA.y;
     goldHeading(s, { x: CONTENT_AREA.x, y: y0, w: width, h: L.heading }, C54_HEADS.categories, `${inp.id} categories heading`);
     draw(s, c, page, catHeads, CONTENT_AREA.x, y0 + HEAD, `${inp.id} categories table`);
     if (i === c.pages.length - 1) textSize = text(s, y0 + HEAD + heightOf(page) + L.gap, width);

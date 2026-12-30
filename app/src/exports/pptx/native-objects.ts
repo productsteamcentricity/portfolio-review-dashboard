@@ -405,9 +405,12 @@ export function kpiStripNeed(items: readonly KpiStripItem[], w: number, measure:
   return KPI_STRIP_LAYOUT.hSub + (lines - 2) * size * 1.2;
 }
 
-/** A row of KPI tiles as ONE table of one row: each figure over its label in one cell, a gold band on top, an empty cell between two. */
+/**
+ * A row of KPI tiles as ONE table of one row: each figure over its label in one cell, a gold band on top, an empty cell between two.
+ * No tile: nothing is drawn (CR-0065: a strip without a figure never stops a deck; a page that can have none gives its room to the rest).
+ */
 export function addKpiStrip(slide: PptxSlide, box: Box, items: readonly KpiStripItem[], name: string, everyLine = false): void {
-  if (items.length === 0) throw new RangeError(`${name}: no figure to show`);
+  if (items.length === 0) return;
   const { gap, band } = KPI_STRIP_LAYOUT;
   const none = { type: 'none' as const, pt: 0, color: colour('white') };
   const side = { type: 'solid' as const, pt: 0.75, color: colour('grey85') };

@@ -212,6 +212,9 @@ export type DeckScenario = {
   aiAnalyst?: AiaResult | null;
   /** CR-0063: the tax of the plan's sales (store.ts scenarioOfFile), or why there is none; left out: nothing is said of it. */
   planTax?: PlanTaxVM;
+  /** CR-0065: nothing of Post-Rebalancing Portfolio Analytics is known after the plan (store.ts scenarioOfFile: C-54's c54Empty of the
+   * side after it). Left out: it is not so. Worked there and not here: the current dashboard's bundle reads this file. */
+  analyticsNone?: boolean;
 };
 
 /** A35: the observations of the deck's scope, run exactly as section 3 runs them, or why there are none. */
@@ -414,6 +417,8 @@ export const R_RB_NO_MOVE = 'The plan moves no money, so the portfolio after it 
 export const R_C54_SCOPE = 'The weighted analytics are the family\'s: the slide is in a deck of the family scope only';
 export const R_C54_NONE = 'No holding has a value, so there is nothing to weight';
 export const R_C54_PLAN = 'The analytics before and after the plan are in the Rebalancing section';
+/** CR-0065: the plan buys a fund that has no record (one typed by name) and no fund held after it has a figure: a page of dashes is left out. */
+export const R_C54_POST_NONE = 'None of this slide\'s figures is known after the plan';
 
 /** W-177: why each With Rebalancing slide is absent for this deck, or nothing when it can be drawn. */
 function rebalancingAbsent(inp: DeckInputs, scope: DeckScope): Map<string, string> {
@@ -429,6 +434,8 @@ function rebalancingAbsent(inp: DeckInputs, scope: DeckScope): Map<string, strin
   // CR-0052: no share of a total at or below zero, so no weighted analytics (the workbook's sheet likewise: rebalancingAnalytics)
   const now = noShareReason(inp.review.assets), then = noShareReason(sc.after.assets);
   if (now ?? then) for (const id of RB_ANALYTICS) out.set(id, now ? now.slice(0, -1) : `After the plan: ${then!.charAt(0).toLowerCase()}${then!.slice(1, -1)}`);
+  // CR-0065: a page with nothing to show is left out and says why; the portfolio now always has its number of funds
+  if (sc.analyticsNone && !out.has('C-54:post')) out.set('C-54:post', R_C54_POST_NONE);
   if (!v.post.equity) out.set('C-15:post', v.post.why ?? R_RB_C15);
   if (!v.post.debt) out.set('C-16:post', v.post.why ?? R_RB_C16);
   if (!v.overlap) out.set('C-17:post', v.post.why ?? (overlapPostWhy(sc.after) === OVERLAP_POST_FEW ? OVERLAP_POST_FEW.slice(0, -1) : R_RB_C17));
