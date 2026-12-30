@@ -42,7 +42,12 @@ test('a holding goes by the listed fund it is matched to, where the match is exa
   const direct = schemeKeyOfName('ICICI Pru Aggressive Hybrid Fund(G)-Direct Plan'), own = schemeKeyOfName('Sample Former Name Fund - Growth'); // a rename no table lists
   assert.notEqual(own, direct);
   assert.deepEqual(['exact', 'pinned', 'proposed', 'unmatched'].map((c) => schemeKey(held(c))), [direct, direct, own, own]);
-  assert.equal(schemeKey(held('exact', 'PMS')), own, 'a portfolio service by its own name');
+  // V-278: a portfolio service goes by its own name, and never by a fund's key, though the two names say the same words
+  assert.equal(schemeKey(held('exact', 'PMS')), `PMS|${own}`);
+  const service = (productClass: string, instrumentName = 'ICICI Prudential Large Cap') => schemeKey({ instrumentName, instrument: { productClass, resolution: { confidence: 'unmatched' } } as never });
+  assert.equal(schemeKeyOfName('ICICI Prudential Large Cap'), schemeKeyOfName('ICICI Pru Large Cap Fund(G)'), 'the same words');
+  assert.equal(new Set([service('MF'), service('PMS'), service('AIF'), service('SIF')]).size, 4, 'four kinds, four keys');
+  assert.equal(service('PMS'), service('PMS', 'ICICI Pru Large Cap'), 'one service in two spellings');
 });
 
 /** A listed name as the platform's report writes it: the house in full, no plan and no option. */

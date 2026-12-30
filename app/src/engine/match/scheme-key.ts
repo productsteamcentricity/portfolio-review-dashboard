@@ -61,6 +61,7 @@ export function schemeKeyOfName(name: string): string {
  * proposed settles one thing: that the "Growth" at the end of a name without the word Fund ("X Money Market Growth") is the option. */
 export function schemeKey(h: Pick<Holding, 'instrumentName'> & { instrument?: Holding['instrument'] }): string {
   const r = h.instrument, listed = r?.productClass === 'MF' ? r.vendorKey : undefined, how = r?.resolution?.confidence;
+  if (r && r.productClass !== 'MF') return `${r.productClass}|${schemeKeyOfName(h.instrumentName)}`; // a portfolio service or a share is no mutual fund, though their names say the same words
   if (!listed) return schemeKeyOfName(h.instrumentName);
   if (how === 'exact' || how === 'pinned') return schemeKeyOfName(listed);
   const asOption = how === 'proposed' ? schemeKeyOfName(h.instrumentName.replace(/\s+growth\s*$/i, () => ' - Growth')) : null;
