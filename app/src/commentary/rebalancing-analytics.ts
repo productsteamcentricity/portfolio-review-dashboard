@@ -99,10 +99,14 @@ export function currentParagraphs(x: AnalyticsSide, unit: DisplayUnit): Paragrap
     };
   });
   if (out.length < 3) add('mix', (s) => {
-    const top = [...x.a.rows].filter((r) => r.level === 'asset').sort((a, b) => b.pct - a.pct)[0], f = [...x.a.funds].sort((a, b) => b.cr - a.cr)[0];
-    return !top || !f || !(top.pct > 0) ? null : {
-      lead: `${s.name(top.label)} leads the portfolio with ${s.pct(top.pct, 'share')} of the value.`,
-      text: `The largest single holding is ${s.fund(f.name)}, at ${s.pct(f.pct, 'share')}.`,
+    const [top, next] = x.a.rows.filter((r) => r.level === 'asset').sort((a, b) => b.pct - a.pct), f = [...x.a.funds].sort((a, b) => b.cr - a.cr)[0];
+    if (!top || !f || !(top.pct > 0)) return null;
+    const holding = `The largest single holding is ${s.fund(f.name)}, at ${s.pct(f.pct, 'share')}.`;
+    if (top.asset !== 'Unknown') return { lead: `${s.name(top.label)} leads the portfolio with ${s.pct(top.pct, 'share')} of the value.`, text: holding };
+    // CR-0068: what is not classified is no class, so it leads nothing: the classes are ranked without it
+    return {
+      lead: `The largest part of the value, ${s.pct(top.pct, 'share')}, is not classified.`,
+      text: `${next && next.pct > 0 ? `${s.name(next.label)} is the largest class, with ${s.pct(next.pct, 'share')}. ` : ''}${holding}`,
     };
   });
   return out.slice(0, 3);

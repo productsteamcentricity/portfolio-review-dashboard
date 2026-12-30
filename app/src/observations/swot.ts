@@ -17,6 +17,7 @@
 // file's contributions): never a zero or a guess in a sentence.
 
 import { otherThanTrackers } from '../engine/returns/own-index.ts';
+import { ASSET_LABEL } from '../model/review.ts';
 
 export type SwotQuadrantKey = 'strengths' | 'weaknesses' | 'opportunities' | 'threats';
 export const SWOT_QUADRANTS: readonly SwotQuadrantKey[] = ['strengths', 'weaknesses', 'opportunities', 'threats'];
@@ -217,7 +218,7 @@ export function swotOf(b: SwotBook): SwotResult {
 
   // ---- WEAKNESSES ----
   const conc: string[] = [];
-  for (const a of b.assets) if (a.pct >= 85) conc.push(`a single asset class (${a.k}, ${pct2(a.pct)})`);
+  for (const a of b.assets) if (a.pct >= 85 && a.k !== ASSET_LABEL.Unknown) conc.push(`a single asset class (${a.k}, ${pct2(a.pct)})`); // CR-0068: what is not classified is no class
   if (topProdPct >= 85) conc.push(`a single product category (${prodSorted[0]}, ${pct2(topProdPct)})`);
   if (b.amcBreaches.length) conc.push(`${b.amcBreaches.map((x) => `${x.k} (${pct2(x.pct)})`).join(', ')} of the mutual-fund book`);
   const sec3 = eq ? eq.sectors.filter((x) => !OTHERS_SECTOR.test(x.k.trim())).slice(0, 3) : [];

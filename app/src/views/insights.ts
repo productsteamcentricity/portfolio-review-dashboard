@@ -76,7 +76,7 @@ export function assetInsight(overview: Pick<OverviewVM, 'charts'>, equity: Pick<
   const top = ranked[0]!;
   const against = profile === null ? '' : `Reviewed against the ${profile} risk profile, `;
   const lead = num(top.pct) >= HALF
-    ? `the portfolio leans on ${className(top.category)}, at ${shown(top.pct.display)} of its value${ranked.length > 1 ? `; ${mix(ranked.slice(1))}` : ''}.`
+    ? `${top.category === ASSET_LABEL.Unknown ? `${shown(top.pct.display)} of the portfolio is not classified` : `the portfolio leans on ${className(top.category)}, at ${shown(top.pct.display)} of its value`}${ranked.length > 1 ? `; ${mix(ranked.slice(1))}` : ''}.`
     : `no asset class holds half of the portfolio: ${mix(ranked)}.`;
   let out = against + (against === '' ? lead.charAt(0).toUpperCase() + lead.slice(1) : lead);
   const caps = equity ? equity.marketCap.rows.filter((r) => shown(r.pct.display) !== null) : [];

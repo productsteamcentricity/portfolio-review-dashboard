@@ -151,6 +151,13 @@ describe('the sentences', () => {
     assert.ok(!currentParagraphs(x, 'crore').some((p) => p.id === 'drag'));
     assert.deepEqual(currentParagraphs(side([], total(0, {}), []), 'crore'), []);
   });
+  test('the class that leads the portfolio; what is not classified is no class, so it leads nothing (CR-0068)', () => {
+    const none = (cr: number): AnalyticsRow => ({ ...asset('Equity', 0, cr, cr * 10), key: 'a|Unknown', asset: 'Unknown', label: 'Not classified' });
+    const mix = (...rows: AnalyticsRow[]): string => said(currentParagraphs(side(rows, total(1, {}), [fund('Core One', 'Flexi Cap', 18)]), 'crore').filter((p) => p.id === 'mix'))[0]!;
+    assert.equal(mix(asset('Equity', 1, 5.5, 55), asset('Debt', 1, 1.5, 15), none(3)), 'Equity leads the portfolio with 55.00% of the value. The largest single holding is Core One, at 18.00%.');
+    assert.equal(mix(asset('Equity', 1, 2.5, 25), asset('Debt', 1, 1.5, 15), none(6)), 'The largest part of the value, 60.00%, is not classified. Equity is the largest class, with 25.00%. The largest single holding is Core One, at 18.00%.');
+    assert.equal(mix(none(10)), 'The largest part of the value, 100.00%, is not classified. The largest single holding is Core One, at 18.00%.');
+  });
   test('after the plan: the breadth, the record, and the trade-off said plainly', () => {
     const p = changeParagraphs(NOW, THEN, 'crore', null);
     assert.deepEqual(p.map((x) => x.lead), ['Fewer funds, nearly the same breadth.', 'The weighted figures are higher after the plan.', 'The weighted averages of the equity funds\' risk measures are higher.']);
