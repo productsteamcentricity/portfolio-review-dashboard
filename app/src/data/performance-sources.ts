@@ -188,7 +188,7 @@ function deckPerformanceOf(res: PerformanceResult, holdings: readonly Holding[],
   const y2 = (x: number | null | undefined, source: string): Value<number> =>
     (typeof x === 'number' && Number.isFinite(x) ? present(x, 'pct', { sources: [source], method: 'vendor figure' }) : missing(STATUS.NOT_AVAILABLE, `no 2Y return in ${source}`));
   const debt = res.regular.find((b) => b.key === 'Debt MF');
-  const funds = debt ? debt.groups.flatMap((g) => g.funds.flatMap((f) => (f.key === null ? [] : [[f.key, y2(s.MF?.[f.key]?.r?.['2Y'], 'MF_PERF')] as const]))) : [];
+  const funds = debt ? debt.groups.flatMap((g) => g.funds.flatMap((f) => (f.key === null ? [] : [[f.key, y2((f.plan === 'direct' ? s.MF_DIRECT : s.MF)?.[f.key]?.r?.['2Y'], f.plan === 'direct' ? 'MF_PERF_DIRECT' : 'MF_PERF')] as const]))) : [];
   const benchmarks = debt ? debt.groups.flatMap((g) => g.benchmarks.map((b) => [b.name, y2(s.BENCH?.[benchKey(b.name)]?.r?.['2Y'], 'BENCH_RET')] as const)) : [];
   const category = new Map(holdings.map((h) => [h.id as string, h.categoryLabel]));
   const own = (res.regular.find((b) => b.key === 'Equity MF')?.groups ?? []).filter((g) => g.label === 'Diversified Funds')

@@ -15,7 +15,7 @@
 
 import type { CellDisplay } from '../../../views/format.ts';
 import type { PerformanceBucketVM, PerformanceRowVM, PerformanceVM } from '../../../views/performance.ts';
-import { DIRECT_HOLDING_MARKER } from '../../../views/performance.ts';
+import { DIRECT_HOLDING_MARKER, singlePlanNote } from '../../../views/performance.ts';
 import { plural } from '../../../views/format.ts';
 import type { Tenor } from '../../../engine/returns/performance.ts';
 import type { HoldingId } from '../../../model/ids.ts';
@@ -242,13 +242,39 @@ function lined(own: Placed[][], lay: (name0: number) => Placed[][] | null, most:
 /** The names of a slide's tables in its title: "Equity MF and Hybrid MF". */
 const names = (bs: readonly PerformanceBucketVM[]): string => bs.map((b) => deckText(b.key)).join(', ').replace(/, ([^,]*)$/, (_all, x: string) => ` and ${x}`);
 
+/** The plan and date of a slide's tables, a sentence for each; `short`: one for those that share them ("Equity MF and Debt MF, Regular plans, as on 15 Dec 2026."). */
+function titleLine(tables: readonly PerformanceBucketVM[]): Line {
+  const tail = (b: PerformanceBucketVM): string => (b.title.startsWith(b.key) ? b.title.slice(b.key.length) : b.title);
+  const same = [...new Set(tables.map(tail))].map((t) => ({ t, of: tables.filter((b) => tail(b) === t) }));
+  return { text: tables.map((b) => `${b.title}.`).join(' '), short: same.map(({ t, of }) => (t === of[0]?.title ? `${t}.` : `${names(of)}${t}.`)).join(' '), rank: 0 };
+}
+
 /** The view-model's sentence on the benchmarks' own date starts so (views/performance.ts). */
 const BENCH_DATE = 'Benchmarks as on ';
 
-/** A sentence of a footnote. `rank` 0 is printed first when room is short (what the figures are and the holdings with none), 1 next (a
- * table's own holdings with no returns, by their `short` count), 2 last; the sentences stand in their own order whatever their rank. */
-type Line = { text: string; rank: 0 | 1 | 2; short?: string };
-/** The sentences two footnote lines hold: by rank, then each short form made whole and the others in order, while they fit. */
+/** ", as for every fund of this table" of a held Direct plan's note: not said of a slide on which another table's note leaves it out. */
+const AS_ALL = ', as for every fund of this table';
+/** The two notes on a full slide, so that no holding without a row loses its name for them. */
+export const C22_SHORT_NOTES = { held: `${DIRECT_HOLDING_MARKER} Direct plan held: the Regular plan's figures.`, single: '\u2020 Only a Direct plan: that plan\'s figures.' } as const;
+/** One sentence for each mark of a slide's tables, with the number of rows of them all, and its short form (CR-0077, D531). */
+function markLines(tables: readonly PerformanceBucketVM[], marked: readonly string[], marks: readonly string[]): Line[] {
+  const countOf = (x: string): number => { const k = Number(/\d+/.exec(x)?.[0]); return x === singlePlanNote(k) ? k : 0; };
+  const single = tables.reduce((a, b) => a + b.notes.reduce((k, x) => k + countOf(x), 0), 0);
+  const every = markerNotes(marked, [DIRECT_HOLDING_MARKER]).every((x) => x.includes(AS_ALL));
+  const bought = marked.some((x) => /^\S In the Direct plan: /.test(x)); // true of a scheme with only a Direct plan too
+  const one = (x: string): Line => {
+    if (countOf(x) > 0) return bought ? { text: '', rank: 1 } : { text: singlePlanNote(single), short: C22_SHORT_NOTES.single, rank: 1 };
+    if (!x.startsWith(`${DIRECT_HOLDING_MARKER} `)) return { text: x, rank: 1 };
+    const cut = x.replace(AS_ALL, '');
+    return { text: every ? x : cut, middle: cut, short: C22_SHORT_NOTES.held, rank: 1 };
+  };
+  return markerNotes(marked, marks).map(one).filter((l, i, ls) => l.text !== '' && ls.findIndex((k) => k.text === l.text) === i);
+}
+
+/** A sentence of a footnote. When room is short, `rank` 0 is printed first (what the figures are, the holdings with none, by their `short` count, and the benchmarks' date: they
+ * never fall for a mark's note), 1 next (the notes of the marks, by their `short` form, and the basis of the returns), 2 last; the sentences stand in their own order whatever their rank. */
+type Line = { text: string; rank: 0 | 1 | 2; short?: string; middle?: string; names?: true };
+/** The sentences two footnote lines hold: by rank, then the holdings with no returns by name, then each other short form made whole and the others in order, while they fit. */
 function fill(lines: readonly Line[], measure: Measure): string[] {
   let at: string[] = lines.map(() => '');
   const printed = (xs: readonly string[]): string[] => [...new Set(xs.filter((x) => x !== ''))];
@@ -257,7 +283,7 @@ function fill(lines: readonly Line[], measure: Measure): string[] {
     if (footnoteFits(printed(next).join(' '), measure)) at = next;
   };
   for (const rank of [0, 1]) lines.forEach((l, i) => { if (l.rank === rank) put(i, l.short ?? l.text); });
-  lines.forEach((l, i) => put(i, l.text));
+  for (const named of [true, false]) for (const rank of [1, 2, 0]) lines.forEach((l, i) => { if ((l.names === true) === named && l.rank === rank) { if (l.middle) put(i, l.middle); put(i, l.text); } });
   return printed(at);
 }
 
@@ -278,20 +304,22 @@ function footOf(g: Group, absent: ReadonlyArray<readonly string[]>, measure: Mea
   const counts = new Map(g.tables.flatMap((b) => (b.notShown ?? []).map((x): [string, string] => [x.note, `${plural(x.names.length, 'holding', 'holdings')}${g.tables.length > 1 ? ` (${deckText(b.key)})` : ''} ${x.why}.`])));
   const plain = g.notes.filter((x) => !marked.includes(x)).map((x, i): Line => {
     const short = counts.get(x);
-    return short !== undefined ? { text: x, short, rank: 1 } : { text: whose(x), rank: i === 0 || dated(x) ? 0 : 2 };
+    return short !== undefined ? { text: x, short, rank: 0, names: true } : { text: whose(x), rank: dated(x) ? 0 : i === 0 ? 1 : 2 };
   });
   const hasNA = (b: PerformanceBucketVM, rows: readonly PerformanceRowVM[]): boolean => rows.some((r) => rowTexts(r, b).includes(DECK_EMPTY.unknown));
   const first = (text: string): Line => ({ text, rank: 0 });
-  const marksOf = markerNotes(marked, mine).map((text): Line => ({ text, rank: 2 }));
+  const second = (text: string): Line => ({ text, rank: 1 }), marksOf = markLines(g.tables, marked, mine);
   const linesOf = (list: readonly string[]): Line[] => [
-    ...g.tables.map((b) => first(`${b.title}.`)), first(c22UnitNote(g.tables)), ...list.map(first), ...plain.slice(0, 1), ...marksOf,
-    first(g.tables.some((b) => b.rows.some(isExit)) ? C22_EXIT_NOTE : ''), first(g.tables.some((b) => hasNA(b, b.rows)) ? NA_NOTE : ''), ...plain.slice(1),
+    titleLine(g.tables), first(c22UnitNote(g.tables)), ...list.map(first), ...plain.slice(0, 1), ...marksOf,
+    first(g.tables.some((b) => b.rows.some(isExit)) ? C22_EXIT_NOTE : ''), second(g.tables.some((b) => hasNA(b, b.rows)) ? NA_NOTE : ''), ...plain.slice(1),
   ];
   const last = absent[absent.length - 1] ?? [];
   const least = fill(linesOf(last), measure);
-  const figures = [...linesOf([]).filter((l) => l.rank === 0), ...marksOf].map((l) => deckText(l.text)).filter((x) => least.includes(x));
+  // each sentence on the figures, in one form or the other, that the shortest list leaves room for
+  const says = (xs: readonly string[], l: Line): boolean => [l.text, l.middle ?? l.text, l.short ?? l.text].some((x) => xs.includes(deckText(x)));
+  const figures = linesOf([]).filter((l) => l.rank < 2 && says(least, l));
   const kept = absent.slice(0, -1).map((list) => ({ list, kept: fill(linesOf(list), measure) }))
-    .find((x) => [...figures, ...x.list.map(deckText)].every((s) => x.kept.includes(s)))?.kept ?? least;
+    .find((x) => figures.every((l) => says(x.kept, l)) && x.list.every((s) => x.kept.includes(deckText(s))))?.kept ?? least;
   const marks = new Set(mine.filter((m) => markerNotes(kept, [m]).length > 0));
   return {
     marks,
