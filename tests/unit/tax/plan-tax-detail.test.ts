@@ -7,8 +7,9 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import type { PlanChange } from '../../../app/src/engine/tax/plan-tax.ts';
-import { PLAN_TAX, noPlanTax, planTaxNextStep, planTaxOfReview, type PlanTaxVM } from '../../../app/src/views/plan-tax-vm.ts';
-import { PLAN_TAX_DETAIL, PLAN_TAX_MONEY, PLAN_TAX_WORDS, planTaxDetail, planTaxLines, planTaxPrinted, readSurcharge, withSurcharge } from '../../../app/src/views/plan-tax-detail.ts';
+import { PLAN_TAX, noPlanTax, planTaxNextStep, planTaxOfReview, type PlanTaxRow, type PlanTaxVM } from '../../../app/src/views/plan-tax-vm.ts';
+import { PLAN_TAX_DETAIL, PLAN_TAX_MONEY, PLAN_TAX_WORDS, planTaxDetail, planTaxLines, planTaxPrinted, readSurcharge, withSurcharge, type PlanTaxMoney } from '../../../app/src/views/plan-tax-detail.ts';
+import { displayRounded } from '../../../app/src/views/format.ts';
 import { C39_NIL, c39Lines } from '../../../app/src/exports/pptx/components/C-39-plan-tax.ts';
 import { DECK_EMPTY } from '../../../app/src/exports/pptx/deck-format.ts';
 import { clientKeyOf, NO_TAX, type TaxChoice } from '../../../app/src/views/tax-vm.ts';
@@ -154,8 +155,10 @@ describe('each investor line by line, and beside it what the slide prints', () =
       for (const k of PLAN_TAX_MONEY) assert.equal(who.lines.find((l) => l.id === k)!.printed, at[k] === null ? null : (at[k] as number) / 100, `${who.label} ${k}`);
       for (const id of ['lossUnused', 'surcharge', 'cess']) assert.equal(who.lines.find((l) => l.id === id)!.printed, null, `${id} has no column on the slide`);
     }
-    // 7,84,375 prints as 7.85 (the hundredth the two investors miss their total by stands on the larger): the line says what the slide says
-    assert.equal(d.investors[0]!.lines.find((l) => l.id === 'tax')!.printed, 7.85);
+    // by hand: the taxes 7,84,375 and 1,19,375 round to 7.84 and 1.19, a hundredth under their total 9.04. One row takes it, the one
+    // that then stands nearest to its own figures: Two (1.20, and 0.04 of surcharge and cess where its own 4,775 rounds to 0.05), not One
+    // (7.85, and 1.12 where its own 1,12,950 rounds to 1.13). The lines say what the slide says
+    assert.deepEqual(d.investors.map((who) => ['tax', 'extra', 'taxTotal'].map((id) => who.lines.find((l) => l.id === id)!.printed)), [[7.84, 1.13, 8.97], [1.2, 0.04, 1.24], [9.04, 1.17, 10.21]]);
   });
   test('the gains by tax class: before losses, and what the set-off leaves to tax, with the rate', () => {
     const one = d.investors[0]!;
@@ -289,5 +292,86 @@ describe('D469: the surcharge rate an analyst enters for an investor takes the p
     assert.equal(vm.headline.nextStep, line);
     assert.deepEqual([planTaxNextStep(vm, 'slide'), planTaxNextStep(vm, 'actions'), planTaxNextStep(vm, 'hidden'), planTaxNextStep(vm, null)], [line, line, null, null]);
     assert.deepEqual([planTaxNextStep(noPlanTax('file'), 'slide'), planTaxNextStep(null, 'slide'), planTaxNextStep(undefined, 'actions')], [null, null, null]);
+  });
+});
+
+describe('the table adds up as printed, and no investor reads more than a hundredth from his own figure (the miss is spread, one hundredth a row)', () => {
+  // rows written out by hand, in rupees; the table prints ₹ Lakh to two decimals, so the figures below are hundredths of a ₹ Lakh
+  const row = (key: string, o: Partial<PlanTaxRow>): PlanTaxRow => ({ key, label: key, total: false, redeemed: 0, ltGains: 0, stGains: 0, lossUsed: 0, exemptionUsed: 0, slabGain: 0, tax: 0, extra: 0, taxTotal: 0, noRate: false, ...o });
+  const taxed = (key: string, tax: number, extra: number): PlanTaxRow => row(key, { tax, extra, taxTotal: tax + extra });
+  /** The total as the engine gives it: the rows added up; an investor whose every gain is at the slab rate adds no tax. */
+  const totalOf = (rows: readonly PlanTaxRow[], o: Partial<PlanTaxRow> = {}): PlanTaxRow => {
+    const sum = (k: PlanTaxMoney): number => rows.filter((r) => !(r.noRate && (k === 'tax' || k === 'extra' || k === 'taxTotal'))).reduce((a, r) => a + (r[k] as number), 0);
+    return { ...row('total', Object.fromEntries(PLAN_TAX_MONEY.map((k) => [k, sum(k)]))), label: 'Total', total: true, ...o };
+  };
+  const taxes = (rows: PlanTaxRow[]) => planTaxPrinted({ rows, all: totalOf(rows) }).map((p) => [p.at.tax, p.at.extra, p.at.taxTotal]);
+  const redeemed = (amounts: number[], all?: Partial<PlanTaxRow>) => { const rows = amounts.map((v, i) => row(`c${i}`, { redeemed: v })); return planTaxPrinted({ rows, all: totalOf(rows, all) }).map((p) => p.at.redeemed); };
+  const alike = (n: number): PlanTaxRow[] => Array.from({ length: n }, (_x, i) => taxed(`c${i}`, 82_500, 3_300));
+
+  test('eight investors alike (tax 82,500, with cess 85,800 each): four read 0.82 and four 0.83, never one of them 0.79', () => {
+    // 82,500 is 0.825, which rounds to 0.83; eight of them are 6,60,000, 6.60: the rows are four hundredths over. 85,800 rounds to 0.86;
+    // eight are 6,86,400, 6.86: two over. Alike rows are served from the first: two give a hundredth in both columns (their surcharge
+    // and cess stay 0.03, as 3,300 rounds), two in the tax alone (0.04), four in neither.
+    assert.deepEqual(taxes(alike(8)), [[82, 3, 85], [82, 3, 85], [82, 4, 86], [82, 4, 86], [83, 3, 86], [83, 3, 86], [83, 3, 86], [83, 3, 86], [660, 26, 686]]);
+  });
+  test('sixteen alike: eight hundredths of the tax and three of the tax with cess, each on a row of its own', () => {
+    // 13,20,000 is 13.20 against sixteen times 0.83 (13.28); 13,72,800 is 13.73 against sixteen times 0.86 (13.76)
+    assert.deepEqual(taxes(alike(16)), [...Array.from({ length: 3 }, () => [82, 3, 85]), ...Array.from({ length: 5 }, () => [82, 4, 86]), ...Array.from({ length: 8 }, () => [83, 3, 86]), [1320, 53, 1373]]);
+  });
+  test('two investors unlike (the first book): the hundredth goes to the row that then stands nearest to its own figures', () => {
+    // One 7,84,375 + 1,12,950 = 8,97,325; Two 1,19,375 + 4,775 = 1,24,150; the family 9,03,750 (9.04) and 10,21,475 (10.21).
+    // The taxes round to 7.84 and 1.19: 9.03. Given to Two: 1.20 (0.00625 from 1.19375) and 0.04 of surcharge and cess (0.00775 from
+    // 0.04775). Given to One: 7.85 (0.00625) and 1.12 (0.0095 from 1.1295). Two stands nearer.
+    assert.deepEqual(taxes([taxed('one', 784_375, 112_950), taxed('two', 119_375, 4_775)]), [[784, 113, 897], [120, 4, 124], [904, 117, 1021]]);
+  });
+  test('a column of its own: the rows nearest to rounding the other way take the hundredths, of rows alike the first', () => {
+    // 10,400 20,400 30,450 5,310 round to 0.10 0.20 0.30 0.05 (0.65); their total 66,560 to 0.67: two hundredths short. 30,450 is
+    // nearest to 0.31; 10,400 and 20,400 are equally near to the next hundredth, so the first of them; 5,310 is furthest
+    assert.deepEqual(redeemed([10_400, 20_400, 30_450, 5_310]), [11, 20, 31, 5, 67]);
+    // three alike: 33,400 each is 0.33, the total 1,00,200 is 1.00
+    assert.deepEqual(redeemed([33_400, 33_400, 33_400]), [34, 33, 33, 100]);
+  });
+  test('a hundredth too many is given up by one row; an investor with nothing keeps nothing, and no amount crosses nothing', () => {
+    // 600 each is 0.01 (three of them 0.03), the total 1,800 is 0.02
+    assert.deepEqual(redeemed([600, 600, 600, 0]), [0, 1, 1, 0, 2]);
+  });
+  test('a miss larger than rounding explains (half a hundredth a row) is left to be seen: nothing is moved', () => {
+    assert.deepEqual(redeemed([10_000, 10_000], { redeemed: 25_000 }), [10, 10, 25]);
+  });
+  test('an investor whose every gain is at the slab rate has no tax figure, adds none, and takes no hundredth', () => {
+    const rows = [...alike(2), row('slab', { tax: null, extra: null, taxTotal: null, noRate: true })];
+    // 1,65,000 is 1.65 against 0.83 twice; 1,71,600 is 1.72, as 0.86 twice
+    assert.deepEqual(taxes(rows), [[82, 4, 86], [83, 3, 86], [null, null, null], [165, 7, 172]]);
+  });
+  test('whatever the family (3,000 drawn at random, alike and unlike, with investors of no tax): every column adds up, every figure within a hundredth of its own', () => {
+    let seed = 20261230;
+    const next = (): number => { seed = (seed + 0x6d2b79f5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const own = (v: number): number => Math.round(displayRounded(v / 1e5) * 100);
+    let moved = 0;
+    for (let c = 0; c < 3000; c++) {
+      const n = 2 + Math.floor(next() * 23), kind = c % 4, scale = kind === 2 ? 3000 : kind === 3 ? 60_000_000 : 900_000;
+      const rows: PlanTaxRow[] = [];
+      for (let i = 0; i < n; i++) {
+        // kind 0: mostly copies of an earlier investor (a family of alike investors); a tax of nothing now and then
+        if (i > 0 && next() < (kind === 0 ? 0.9 : 0.15)) { rows.push({ ...rows[Math.floor(next() * i)]!, key: `c${i}` }); continue; }
+        const tax = next() < 0.08 ? 0 : Math.round(next() * scale), rate = [0, 0, 0.1, 0.15, 0.07][Math.floor(next() * 5)]!;
+        const amount = (): number => (next() < 0.1 ? 0 : Math.round(next() * scale * 8));
+        rows.push({ ...taxed(`c${i}`, tax, Math.round(tax * rate + (tax + tax * rate) * 0.04)), redeemed: amount(), ltGains: amount(), stGains: amount(), lossUsed: amount(), exemptionUsed: Math.round(next() * 125_000), slabGain: amount() });
+      }
+      const all = totalOf(rows), out = planTaxPrinted({ rows, all }), total = out.at(-1)!, lines = out.slice(0, -1);
+      for (const k of PLAN_TAX_MONEY) {
+        assert.equal(lines.reduce((a, p) => a + (p.at[k] as number), 0), total.at[k], `family ${c}: ${k} adds up as printed`);
+        if (k !== 'extra') assert.equal(total.at[k], own(all[k] as number), `family ${c}: the total of ${k} keeps its own figure`);
+        for (const p of lines) {
+          const at = p.at[k] as number, v = p.row[k] as number;
+          assert.ok(Math.abs(at - own(v)) <= 1, `family ${c}: ${k} of ${p.row.key} reads ${at} where its own figure is ${own(v)}`);
+          assert.ok(at * v >= 0 && (v !== 0 || at === 0), `family ${c}: ${k} of ${p.row.key}: ${v} never prints as ${at}`);
+          if (at !== own(v)) moved++;
+        }
+      }
+      for (const p of out) assert.equal((p.at.tax as number) + (p.at.extra as number), p.at.taxTotal, `family ${c}: ${p.row.key} adds across`);
+      assert.deepEqual(planTaxPrinted({ rows, all }), out, 'the same again');
+    }
+    assert.ok(moved > 3000, `the draw exercises the rule: ${moved} figures moved`);
   });
 });

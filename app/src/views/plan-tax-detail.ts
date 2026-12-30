@@ -11,7 +11,7 @@ import { formatDay } from '../engine/dates.ts';
 import type { LotBucket } from '../engine/tax/lots.ts';
 import type { PlanSale, PlanTaxClient } from '../engine/tax/plan-tax.ts';
 import { displayRounded, formatIndian } from './format.ts';
-import { PLAN_LEFT_OUT_WHY, PLAN_TAX, planRate, type PlanTaxRow, type PlanTaxVM } from './plan-tax-vm.ts';
+import { PLAN_TAX, planLeftOutWhy, planRate, planSaleNoUnit, type PlanTaxRow, type PlanTaxVM } from './plan-tax-vm.ts';
 import type { TaxChoice } from './tax-vm.ts';
 
 type TaxOn = Extract<PlanTaxVM, { kind: 'tax' }>;
@@ -31,7 +31,10 @@ export const PLAN_TAX_DETAIL = {
   whole: 'The whole holding is sold.',
   lot: 'Purchase taken',
   onUnits: 'Worked on units',
-  onValue: 'Worked on value: no units on file',
+  /** A sale on units whose amount comes to no unit. */
+  noUnit: 'Worked on units: the amount comes to no unit, so nothing is sold',
+  /** With the reason of the sale (PLAN_TAX.valueWhy), as the slide gives it. */
+  onValue: 'Worked on value',
   leftOut: 'Not in the gains and the tax',
   term: { long: 'Long term', short: 'Short term', locked: 'In lock-in: in no figure', unknown: 'No holding period on file: in no figure' } satisfies Record<LotBucket, string>,
   old: 'Bought before 1 Feb 2018: on actual cost',
@@ -55,26 +58,93 @@ export const PLAN_TAX_MONEY: readonly PlanTaxMoney[] = MONEY;
 /** A row's amounts as printed, in hundredths of a ₹ Lakh; null: not known. */
 export type PlanTaxPrinted = { row: PlanTaxRow; at: Record<PlanTaxMoney, number | null> };
 
+/** A figure of the table, in hundredths of a ₹ Lakh: as it is (`x`, not rounded) and as the deck rounds it (`r`); `fixed`: an
+ * amount of exactly nothing, which keeps its mark. */
+type Cell = { x: number; r: number; fixed: boolean };
+/** How far a printed figure stands from the figure itself, in millionths of a hundredth: whole numbers, so that sums compare exactly. */
+const far = (p: number, x: number): number => Math.round(Math.abs(p - x) * 1e6);
+/** Whether a cell may move by `a` hundredths: never an amount of nothing, never across nothing (a gain does not print as a loss). */
+const may = (c: Cell, a: number): boolean => a === 0 || (!c.fixed && (c.r + a) * c.x >= 0);
+
 /**
- * The amounts as the table prints them: each the view-model's own figure in ₹ Lakh, rounded as the deck rounds. Two things make
- * the table add up as printed (the rule of CR-0055): where the investors' rounded figures miss their total by a hundredth or two,
- * the miss stands on the largest of them, the total keeping its own figure; and "Surcharge and cess" is the printed tax with them
- * less the printed tax before them. A column with a figure not known is left as it is.
+ * The rows that give or take ONE hundredth each so that a column adds up to its total as printed: those that come nearest to their
+ * own figure by it (the rows nearest to rounding the other way), and of rows alike the first. Null: not that many rows can move.
  */
-export function planTaxPrinted(vm: TaxOn): PlanTaxPrinted[] {
+function takers(cells: readonly Cell[], miss: number): number[] | null {
+  const a = Math.sign(miss);
+  const order = cells.map((c, i) => ({ i, c })).filter((q) => may(q.c, a)).map((q) => ({ i: q.i, d: far(q.c.r + a, q.c.x) - far(q.c.r, q.c.x) })).sort((p, q) => p.d - q.d || p.i - q.i);
+  return order.length < Math.abs(miss) ? null : order.slice(0, Math.abs(miss)).map((q) => q.i);
+}
+
+/**
+ * The same for the tax before, and the tax with, surcharge and cess, taken together: "Surcharge and cess" is printed as the one less
+ * the other, so the two columns choose their rows together, such that this difference too stays within `slack` hundredths of its
+ * own rounded figure and never falls below nothing. Of all such choices: the one that leaves the three printed figures of the rows
+ * nearest to the figures themselves, and of rows alike the first. Null: there is no such choice.
+ */
+function takersOfTwo(tax: readonly Cell[], all: readonly Cell[], extra: readonly Cell[], missTax: number, missAll: number, slack: number): { tax: number[]; all: number[] } | null {
+  const n = tax.length, a = Math.sign(missTax), b = Math.sign(missAll), kt = Math.abs(missTax), ka = Math.abs(missAll);
+  // a row takes a hundredth of both columns, of the tax alone, of the total alone, or of neither: in this order rows alike are served
+  const WAYS = [[1, 1], [1, 0], [0, 1], [0, 0]] as const;
+  const cost = (i: number, [u, v]: readonly [number, number]): number => {
+    const t = tax[i]!, w = all[i]!, e = extra[i]!;
+    if (!may(t, u * a) || !may(w, v * b)) return Infinity;
+    const pe = w.r + v * b - t.r - u * a;
+    if (Math.abs(pe - e.r) > slack || pe * e.x < 0 || (e.fixed && pe !== 0)) return Infinity;
+    return far(t.r + u * a, t.x) + far(w.r + v * b, w.x) + far(pe, e.x);
+  };
+  // best[i][j][k]: the least distance over the rows from i on, with j hundredths of the tax and k of the total still to place
+  const best: number[][][] = Array.from({ length: n + 1 }, () => Array.from({ length: kt + 1 }, () => new Array<number>(ka + 1).fill(Infinity)));
+  best[n]![0]![0] = 0;
+  for (let i = n - 1; i >= 0; i--) for (let j = 0; j <= kt; j++) for (let k = 0; k <= ka; k++) {
+    for (const way of WAYS) if (way[0] <= j && way[1] <= k) best[i]![j]![k] = Math.min(best[i]![j]![k]!, cost(i, way) + best[i + 1]![j - way[0]]![k - way[1]]!);
+  }
+  if (!Number.isFinite(best[0]![kt]![ka]!)) return null;
+  const out = { tax: [] as number[], all: [] as number[] };
+  for (let i = 0, j = kt, k = ka; i < n; i++) {
+    const way = WAYS.find((x) => x[0] <= j && x[1] <= k && cost(i, x) + best[i + 1]![j - x[0]]![k - x[1]]! === best[i]![j]![k])!;
+    if (way[0] === 1) out.tax.push(i);
+    if (way[1] === 1) out.all.push(i);
+    j -= way[0]; k -= way[1];
+  }
+  return out;
+}
+
+/**
+ * The amounts as the table prints them: each the view-model's own figure in ₹ Lakh, rounded as the deck rounds. The table adds up
+ * as printed, and no investor's figure stands more than one hundredth from its own rounded figure: where the investors' rounded
+ * figures miss their total, the total keeps its own figure and the miss is SPREAD, one hundredth a row, over the rows nearest to
+ * rounding the other way (never the whole miss on one row: a family of alike investors would show one of them a wrong figure).
+ * "Surcharge and cess" is the printed tax with them less the printed tax before them, and those two columns are spread together
+ * so that it, too, stays within a hundredth of its own figure. A column with a figure not known, or with a miss larger than
+ * rounding explains (half a hundredth a row), is left as it is.
+ */
+export function planTaxPrinted(vm: Pick<TaxOn, 'rows' | 'all'>): PlanTaxPrinted[] {
   const cents = (v: number | null): number | null => (v === null ? null : Math.round(displayRounded(v / 1e5) * 100));
   const of = (row: PlanTaxRow): PlanTaxPrinted => ({ row, at: Object.fromEntries(MONEY.map((k) => [k, cents(row[k])])) as Record<PlanTaxMoney, number | null> });
   const rows = vm.rows.map(of), total = vm.all.total ? of(vm.all) : null;
-  if (total) for (const k of MONEY) {
-    if (k === 'extra') continue;
+  if (total) {
+    const cell = (r: PlanTaxPrinted, k: PlanTaxMoney): Cell => ({ x: (r.row[k] as number) / 1000, r: r.at[k] as number, fixed: Math.abs(r.row[k] as number) < 0.005 });
+    // the hundredths the rounded rows miss their total by: 0 where a figure is not known and where it is more than rounding explains
+    const missOf = (k: PlanTaxMoney, own: readonly PlanTaxPrinted[]): number => {
+      const sum = total.at[k];
+      if (sum === null || own.length === 0 || own.some((r) => r.at[k] === null)) return 0;
+      const miss = sum - own.reduce((a, r) => a + (r.at[k] as number), 0);
+      return Math.abs(miss) > Math.ceil(own.length / 2) ? 0 : miss;
+    };
+    const give = (k: PlanTaxMoney, own: readonly PlanTaxPrinted[], to: readonly number[] | null, miss: number): void => { for (const i of to ?? []) own[i]!.at[k] = (own[i]!.at[k] as number) + Math.sign(miss); };
+    const one = (k: PlanTaxMoney, own: readonly PlanTaxPrinted[], miss: number): void => { if (miss !== 0) give(k, own, takers(own.map((r) => cell(r, k)), miss), miss); };
+    for (const k of MONEY) if (k !== 'tax' && k !== 'extra' && k !== 'taxTotal') one(k, rows, missOf(k, rows));
     // an investor whose every gain is at the slab rate has no tax figure and adds none to the total
-    const own = rows.filter((r) => !(r.row.noRate && (k === 'tax' || k === 'taxTotal')));
-    const sum = total.at[k];
-    if (sum === null || own.length === 0 || own.some((r) => r.at[k] === null)) continue;
-    const miss = sum - own.reduce((a, r) => a + (r.at[k] as number), 0);
-    if (miss === 0 || Math.abs(miss) > Math.ceil(own.length / 2)) continue; // more than rounding explains (half a hundredth a row): nothing is moved
-    const largest = own.reduce((a, r) => (Math.abs(r.at[k] as number) > Math.abs(a.at[k] as number) ? r : a));
-    largest.at[k] = (largest.at[k] as number) + miss;
+    const own = rows.filter((r) => !r.row.noRate);
+    const missTax = missOf('tax', own), missAll = missOf('taxTotal', own);
+    if (missTax !== 0 || missAll !== 0) {
+      const known = own.every((r) => r.at.tax !== null && r.at.taxTotal !== null && r.at.extra !== null);
+      let two: ReturnType<typeof takersOfTwo> = null;
+      if (known) for (const slack of [1, 2, 3]) if ((two = takersOfTwo(own.map((r) => cell(r, 'tax')), own.map((r) => cell(r, 'taxTotal')), own.map((r) => cell(r, 'extra')), missTax, missAll, slack))) break;
+      if (two) { give('tax', own, two.tax, missTax); give('taxTotal', own, two.all, missAll); }
+      else { one('tax', own, missTax); one('taxTotal', own, missAll); }
+    }
   }
   const all = total ? [...rows, total] : rows;
   for (const r of all) if (r.at.tax !== null && r.at.taxTotal !== null) r.at.extra = r.at.taxTotal - r.at.tax;
@@ -183,7 +253,8 @@ function saleLine(s: PlanSale, i: number, investor: string): PlanTaxSaleLine {
   const lt = s.leftOut !== null ? null : s.lt.gain, st = s.leftOut !== null ? null : s.st.gain;
   return {
     key: `s${i}`, clientId: s.clientId, investor, name: s.name, units: s.units, unitValue: s.perUnit, value: s.value, whole: s.whole, way,
-    wayText: s.leftOut !== null ? `${PLAN_TAX_DETAIL.leftOut}: ${PLAN_LEFT_OUT_WHY[s.leftOut]}` : s.inUnits ? PLAN_TAX_DETAIL.onUnits : PLAN_TAX_DETAIL.onValue,
+    wayText: s.leftOut !== null ? `${PLAN_TAX_DETAIL.leftOut}: ${planLeftOutWhy(s)}` : planSaleNoUnit(s) ? PLAN_TAX_DETAIL.noUnit : s.inUnits ? PLAN_TAX_DETAIL.onUnits
+      : s.valueWhy === null ? PLAN_TAX_DETAIL.onValue : `${PLAN_TAX_DETAIL.onValue}: ${PLAN_TAX.valueWhy[s.valueWhy]}`,
     ltGain: lt, stGain: st, gain: lt === null || st === null ? null : lt + st, outside: s.other.value,
     parts: s.leftOut !== null ? [] : partsOf(s),
     lots: s.lots.map((l): PlanTaxLotLine => ({

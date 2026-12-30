@@ -151,7 +151,8 @@ describe('the plan of the synthetic book, against the answers worked by hand', (
     near(valueOf(c.tax), k.tax, 'tax'); near(valueOf(c.surcharge), k.surcharge, 'surcharge'); near(valueOf(c.cess), k.cess, 'cess'); near(valueOf(c.total), k.total, 'total');
     assert.deepEqual([c.step!.income, c.step!.bandRate, c.step!.rate], [k.income, k.rate, k.rate]);
     near(c.leftOutValue, k.leftOut, 'left out');
-    assert.deepEqual(t.leftOut.map((s) => [s.name, s.leftOut, s.value, s.lots.length]), [[FUND.focused, 'not-reconciled', 700_000, 0]]);
+    // with the kind of the gap: the transactions file holds no purchase of the fund
+    assert.deepEqual(t.leftOut.map((s) => [s.name, s.leftOut, s.gap, s.value, s.lots.length]), [[FUND.focused, 'not-reconciled', 'noLots', 700_000, 0]]);
     assert.ok(c.total.kind === 'value' && c.total.coverage !== undefined && c.total.coverage < 1, 'the figure is marked as covering a part');
   });
   test('the family is the investors added up, never one set-off across them', () => {
@@ -283,6 +284,8 @@ describe('a holding kept in rupees is worked on value, and the readers say which
   const BY_VALUE = `The amount of the plan is taken from the oldest purchases first, at the values of ${D}, as if the whole plan were carried out on that day.`;
   const A = `1 holding sold is worked on value: no units on file (${NU} (₹3.00 L)).`;
   const B = `1 holding sold is worked on value: a purchase without a price in the transactions file (a switch-in, as a rule) (${SW} (₹7.50 L)).`;
+  // both: ONE sentence names the holdings worked on value, each reason with its own
+  const AB = `2 holdings sold are worked on value: no units on file (${NU} (₹3.00 L)); a purchase without a price in the transactions file (a switch-in, as a rule) (${SW} (₹7.50 L)).`;
   const SPLIT = 'For a holding worked on value the split of the gain between long and short term is approximate.';
   const BASIS = 'other income taken as nil for the surcharge; the yearly exemption taken as unused; not tax advice.';
   const how = (vm: On): string => vm.paragraphs.find((p) => p.id === 'how')!.text;
@@ -299,6 +302,7 @@ describe('a holding kept in rupees is worked on value, and the readers say which
     assert.deepEqual([nu.inUnits, nu.units, nu.perUnit, nu.leftOut], [false, null, null, null]);
     assert.deepEqual([sw.inUnits, sw.units, sw.perUnit, sw.leftOut], [false, 2500, 300, null]);
     assert.deepEqual([eq.inUnits, eq.units, eq.perUnit], [true, 1000, 900]);
+    assert.deepEqual([nu.valueWhy, sw.valueWhy, eq.valueWhy], ['no-units', 'no-price', null], 'each sale carries its reason');
     const lots = (x: typeof nu) => x.lots.map((l) => [l.term, Math.round(l.value), Math.round(l.cost as number), Math.round(l.gain as number)]);
     // Rs 3,00,000 of the first: its first purchase whole (long term), then a third of the second (short term)
     assert.deepEqual(lots(nu), [['long', 150000, 100000, 50000], ['short', 150000, 100000, 50000]]);
@@ -310,7 +314,8 @@ describe('a holding kept in rupees is worked on value, and the readers say which
     const vm = of(S.noUnits, S.switched, S.units);
     // long term 50,000 + 2,50,000 + 4,00,000 less 1,25,000 at 12.5% = 71,875; short term 50,000 at 20% = 10,000; cess 4% of 81,875
     near(vm.all.tax, 81_875, 'tax'); near(vm.all.taxTotal, 85_150, 'with cess');
-    assert.ok(how(vm).startsWith(`${UNITS} ${A} ${B} ${SPLIT} Rates: `), how(vm));
+    assert.ok(how(vm).startsWith(`${UNITS} ${AB} ${SPLIT} Rates: `), how(vm));
+    assert.equal(how(vm).match(/worked on value:/g)!.length, 1, 'one sentence for the holdings worked on value');
     // the slide ticked: its foot, and the sentence under Portfolio Actions with the shorter clause
     assert.equal(vm.way, PLAN_TAX.onUnits);
     assert.equal(vm.foot[0], `Estimates at the values of ${D}, worked on the number of units sold, oldest first, on purchase lots rebuilt from the transactions on file.`);
@@ -360,7 +365,7 @@ describe('a holding kept in rupees is worked on value, and the readers say which
     const vm = of(S.noUnits, S.switched);
     // long term 50,000 + 2,50,000 less 1,25,000 at 12.5% = 21,875; short term 10,000; cess 4% of 31,875
     near(vm.all.tax, 31_875, 'tax'); near(vm.all.taxTotal, 33_150, 'with cess');
-    assert.ok(how(vm).startsWith(`${A} ${B} ${BY_VALUE} ${SPLIT} Rates: `), how(vm));
+    assert.ok(how(vm).startsWith(`${AB} ${BY_VALUE} ${SPLIT} Rates: `), how(vm));
     assert.equal(vm.way, 'worked on value, oldest purchase first');
     assert.equal(vm.actionsNote, 'Estimated tax on the sales, worked on value, oldest purchase first: ₹0.33 L with surcharge and cess. Exit load: not assessed.');
     assert.equal(vm.actionsAlone[1], `Basis: ${BASIS}`);

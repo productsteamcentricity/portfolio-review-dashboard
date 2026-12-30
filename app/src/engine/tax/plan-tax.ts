@@ -30,7 +30,7 @@ import type { DayNumber, Provenance, Value } from '../../model/value.ts';
 import type { TaxInputs } from '../../model/tax.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
-import type { LotBucket, LotDetail, TaxLotsResult, TaxPositionRecord } from './lots.ts';
+import type { LotBucket, LotDetail, TaxLotsResult, TaxPositionRecord, UnreconciledKind } from './lots.ts';
 import { rollupHoldings } from './holdings-rollup.ts';
 import type { HoldingFacts } from './holdings-rollup.ts';
 import { buildHarvests } from './harvest.ts';
@@ -71,6 +71,10 @@ export type PlanSoldLot = {
 /** Why a sale is not in the gains and the tax. */
 export type PlanLeftOutKind = 'not-reconciled' | 'no-tax-class' | 'per-security' | 'pass-through' | 'fund-level' | 'no-record';
 
+/** Why a sale is worked on value and not on units: the portfolio file gives no units for the holding; or its units are on file and a
+ * purchase carries no price in the transactions, so the units of each purchase are not known (lots.ts: the rupee ledger). */
+export type PlanValueWhy = 'no-units' | 'no-price';
+
 /** One holding the plan sells from. */
 export type PlanSale = {
   holdingId: HoldingId;
@@ -86,6 +90,10 @@ export type PlanSale = {
   perUnit: number | null;
   /** Null when the sale is worked from the holding's lots; else why it is left out. */
   leftOut: PlanLeftOutKind | null;
+  /** For a holding left out as not reconciled: the kind of the gap (lots.ts), so that a reader gives its true cause; else null. */
+  gap: UnreconciledKind | null;
+  /** For a sale worked on value: which of the reasons holds; null for a sale on units and for one left out. */
+  valueWhy: PlanValueWhy | null;
   lots: PlanSoldLot[];
   /** The long- and short-term parts: value sold and gain (null: no invested value). */
   lt: { value: number; gain: number | null };
@@ -325,12 +333,12 @@ export function planTax(lots: Pick<TaxLotsResult, 'positions' | 'unreconciled' |
     const perPaise = held ? valuePerUnit(held) : null;
     const units = held ? unitsOfAmount(held, c.before - c.after) : null;
     const inUnits = first?.ledger === 'units' && units !== null;
-    const base = { holdingId: c.holdingId, name: first?.instrumentName ?? '', clientId: first?.clientId ?? null, value, whole, inUnits, units, perUnit: perPaise === null ? null : perPaise / PAISE };
+    const base = { holdingId: c.holdingId, name: first?.instrumentName ?? '', clientId: first?.clientId ?? null, value, whole, inUnits, units, perUnit: perPaise === null ? null : perPaise / PAISE, gap: null, valueWhy: null };
     const none = { lots: [], lt: { value: 0, gain: null }, st: { value: 0, gain: null }, other: { value: 0, locked: 0 } };
     const left: PlanLeftOutKind | null = !first ? 'no-record' : first.status === 'unreconciled' ? 'not-reconciled' : first.status === 'unmapped' ? 'no-tax-class'
       : first.notSplit !== null ? LEFT_OUT_OF[first.notSplit] as PlanLeftOutKind : null;
     if (left !== null) {
-      sales.push({ ...base, ...none, inUnits: false, leftOut: left });
+      sales.push({ ...base, ...none, inUnits: false, leftOut: left, gap: left === 'not-reconciled' ? first?.unreconciledKind ?? null : null });
       // The sold part of a record not split: its value alone (a part's gain is not known without lots).
       for (const r of own) {
         const x: TaxPositionRecord = { ...r, cmv: r.cmv * part, gain: whole ? r.gain : null, unclassified: { cmv: r.unclassified.cmv * part, gain: whole ? r.unclassified.gain : null }, unclassifiedGain: whole ? r.unclassifiedGain : null, fundLevel: r.fundLevel ? { cmv: r.fundLevel.cmv * part, gain: whole ? r.fundLevel.gain : null } : null };
@@ -347,7 +355,7 @@ export function planTax(lots: Pick<TaxLotsResult, 'positions' | 'unreconciled' |
     const of = (b: LotBucket): PlanSoldLot[] => taken.filter((l) => l.term === b);
     const other = taken.filter((l) => l.term !== 'long' && l.term !== 'short');
     sales.push({
-      ...base, leftOut: null, lots: taken,
+      ...base, leftOut: null, lots: taken, valueWhy: inUnits ? null : units === null ? 'no-units' : 'no-price',
       lt: { value: sumOf(of('long').map((l) => l.value)), gain: gains(of('long')) }, st: { value: sumOf(of('short').map((l) => l.value)), gain: gains(of('short')) },
       other: { value: sumOf(other.map((l) => l.value)), locked: sumOf(of('locked').map((l) => l.value)) },
     });
@@ -357,31 +365,41 @@ export function planTax(lots: Pick<TaxLotsResult, 'positions' | 'unreconciled' |
   const harvest = buildHarvests(roll, { asOn: ctx.asOn, inputs: ctx.inputs ?? {}, statement: ctx.statement ?? null, table });
   const order: Array<ClientId | null> = [];
   for (const s of sales) if (!order.includes(s.clientId)) order.push(s.clientId);
+  // A sale on units whose amount comes to no unit takes no lot. A client whose sales all do has no record sold: nothing of his is
+  // sold, so his gains and his tax are nil and KNOWN, never "not known" beside a sentence that no gain arises.
+  const nothingSold = new Set<ClientId | null>();
+  const nil = present(0, 'inr', { ...PROV, method: `${PROV.method}; the sales come to no unit, so nothing is sold` });
   const clients: PlanTaxClient[] = order.map((id) => {
     const own = sales.filter((s) => s.clientId === id);
-    const h = harvest.clients.find((x) => x.clientId === id && own.some((s) => s.leftOut === null)) ?? null;
+    const sells = own.some((s) => s.leftOut === null);
+    const h = harvest.clients.find((x) => x.clientId === id && sells) ?? null;
     const F = h?.figures ?? null;
-    const not = missing(STATUS.NOT_AVAILABLE, 'no sale of this client is worked from purchase lots', PROV);
+    const nothing = sells && h === null;
+    if (nothing) nothingSold.add(id);
+    const z = nothing ? 0 : null;
+    const not = nothing ? nil : missing(STATUS.NOT_AVAILABLE, 'no sale of this client is worked from purchase lots', PROV);
     // D469: the surcharge rate entered for this person and tax year, if any (the analyst's entries, model/tax.ts personYear)
     const typed = (ctx.inputs?.personYear ?? []).find((p) => p.clientId === id && p.fy === fy)?.surchargePct ?? null;
     const extra = h ? surchargeOf(h, fy, table, typed) : { surcharge: not, cess: not, total: not, step: null };
     // What is left, after set-off, of the gains at the slab rate (no tax figure): null where the set-off is not known.
     const atSlab = h ? h.pools.filter((p) => p.rate === null && p.rateMissing === null) : [];
-    const slab = !h || atSlab.some((p) => p.left === null) ? null : sumOf(atSlab.map((p) => p.left as number));
+    const slab = !h ? z : atSlab.some((p) => p.left === null) ? null : sumOf(atSlab.map((p) => p.left as number));
     return {
-      clientId: id, clientLabel: h?.clientLabel ?? roll.clients.find((x) => x.clientId === id)?.clientLabel ?? null,
+      // the name of a client with no record sold is his holdings' (the roll-up names only clients with a record)
+      clientId: id, clientLabel: h?.clientLabel ?? roll.clients.find((x) => x.clientId === id)?.clientLabel ?? byId.get(own[0]!.holdingId)?.clientLabel ?? null,
       redeemed: sumOf(own.map((s) => s.value)),
-      leftOutValue: sumOf(own.map((s) => (s.leftOut !== null ? s.value : s.other.value))),
+      // a sale that comes to no unit is outside the gains with its whole amount
+      leftOutValue: sumOf(own.map((s) => (s.leftOut !== null || s.lots.length === 0 ? s.value : s.other.value))),
       sales: own, setOff: h,
-      ltGains: F?.ltGains ?? null, stGains: F?.stGains ?? null,
-      lossUsed: F ? addKnown([F.ltUsed, F.stUsed]) : null, lossUnused: F ? addKnown([F.ltUnused, F.stUnused]) : null,
-      exemptionUsed: F?.exAfter ?? null, slabGain: slab,
+      ltGains: F ? F.ltGains : z, stGains: F ? F.stGains : z,
+      lossUsed: F ? addKnown([F.ltUsed, F.stUsed]) : z, lossUnused: F ? addKnown([F.ltUnused, F.stUnused]) : z,
+      exemptionUsed: F ? F.exAfter : z, slabGain: slab,
       tax: h ? h.taxAfter : not, ...extra,
     };
   });
-  const withLots = clients.filter((c) => c.setOff !== null);
+  const withLots = clients.filter((c) => c.setOff !== null || nothingSold.has(c.clientId));
   // A client whose every gain is at the slab rate has no tax figure and adds none, as the engine's own family sum (harvest.ts).
-  const taxed = withLots.filter((c) => c.setOff!.allSlab === null);
+  const taxed = withLots.filter((c) => c.setOff === null || c.setOff.allSlab === null);
   const family: PlanTax['family'] = {
     redeemed: sumOf(clients.map((c) => c.redeemed)), leftOutValue: sumOf(clients.map((c) => c.leftOutValue)),
     ltGains: addKnown(withLots.map((c) => c.ltGains)), stGains: addKnown(withLots.map((c) => c.stGains)),

@@ -20,6 +20,11 @@
 | Workbook, the plan sells and there is no figure | nothing | no sheet, and a line in Read Me and Controls: "Sheet left out: Tax of the plan: the transactions file is not loaded." (or the other cause) |
 | The surcharge of the plan's tax | always the band the plan's own gains reach, other income taken as nil | the same, unless the analyst has entered the investor's surcharge rate: then that rate, never above the cap on capital gains; the slide, the block and the sheet say which was used |
 | Section 7, the harvest's assumptions | slab rate, exemption already used | one more field beside them: the surcharge rate for the tax of the rebalancing plan (empty by default; no figure of section 7 reads it) |
+| The table as printed (slide, block, sheet) | the hundredths the investors' rounded figures miss their total by stood on ONE row: in a family of eight alike investors one read 0.79 beside seven at 0.83 | spread, one hundredth a row: no investor's figure stands more than 0.01 from its own rounded figure, and the total keeps its own |
+| The notes (slide, block, sheet) | a fund sold by eight investors was named eight times, once an investor; the holdings worked on value took a sentence a reason | a fund is named once, with the number of its investors ("... (8 investors, ₹5.60 L)"); one sentence names the holdings worked on value, each reason with its own |
+| A holding left out for a folio with no units in the portfolio file | "as the transactions on file do not account for the units held" | "as the portfolio file leaves the units of a folio blank" |
+| A sale whose amount comes to no unit, as an investor's only sale | the investor under "Client" with "NA" in every cell, and "not assessed" beside "no tax arises" | the investor under his name, gains of nothing and a tax of nil; the note names the sale; the figure reads "nil, excluding 1 sale that comes to no unit" |
+| The slide picker, where the basis of the figure does not fit the footnote of Portfolio Actions | the adviser was told after the download | a line under Cost and Tax Impact says it before: "Without this slide the deck does not print the estimated tax of the plan: its basis does not fit the footnote of Portfolio Actions." |
 
 ## The rules
 
@@ -64,6 +69,44 @@
 10. **The Review Snapshot's line.** The view-model gives the line "Tax on the sales, as estimated: ..." with what the figure leaves
     out, and only for a deck that prints the figure with its basis (on Cost and Tax Impact, or under Portfolio Actions with the basis
     in short): `planTaxNextStep`. It is not drawn yet (see below).
+11. **The table adds up as printed, and no row is more than a hundredth from its own figure** (`planTaxPrinted`, the one function the
+    slide, the block and the sheet's column "On the slide" read). Every figure is rounded for itself to a hundredth of a lakh. Where
+    the investors' rounded figures miss their total, the total keeps its own figure and the miss is spread, ONE hundredth a row: the
+    rows that then stand nearest to their own unrounded figures take it (the rows nearest to rounding the other way), and of rows alike
+    the first. "Surcharge and cess" is printed as the tax with them less the tax before them, so those two columns choose their rows
+    together, such that this difference too stays within a hundredth of its own rounded figure. An amount of nothing keeps its mark, and
+    no amount is moved across nothing. A miss larger than rounding explains (half a hundredth a row) is not moved: it is left to be
+    seen. This replaces the rule of CR-0063, which put the whole miss on the largest row.
+    *By hand, a family of eight alike:* each investor's tax is ₹82,500 (0.825, which rounds to 0.83) and ₹85,800 with cess (0.86); the
+    family's are ₹6,60,000 (6.60) and ₹6,86,400 (6.86). Eight times 0.83 is 6.64, four hundredths over; eight times 0.86 is 6.88, two
+    over. Rows 1 and 2 give a hundredth in both columns (0.82, 0.03, 0.85), rows 3 and 4 in the tax alone (0.82, 0.04, 0.86), rows 5
+    to 8 in neither (0.83, 0.03, 0.86): the columns add to 6.60, 0.26 and 6.86. Before, one investor read 0.79.
+    *The example of CR-0063, two investors unlike:* the taxes round to 7.84 and 1.19, a hundredth under 9.04. Given to Two it reads
+    1.20 (0.00625 from ₹1,19,375) with 0.04 of surcharge and cess (0.00775 from ₹4,775); given to One it would read 7.85 (0.00625) with
+    1.12 (0.0095 from ₹1,12,950). Two stands nearer, so the rows read 7.84, 1.13, 8.97 and 1.20, 0.04, 1.24.
+12. **A fund is named once** (`salesNamed`: the notes of what is left out, of holdings with no cost, of sales worked on value and of
+    sales that come to no unit). The sales are grouped by fund, the largest first: a fund one investor sells is named with his name
+    (in a family) and the amount; a fund several investors sell is named once with their number and the amounts added ("Sample Nu
+    Focused Fund (8 investors, ₹5.60 L)"); where an investor sells it from more than one holding the holdings are counted too. At
+    most four funds are named, and the holdings of the others are counted ("and 3 more").
+13. **One sentence for the holdings worked on value,** each reason with its own holdings: "2 holdings sold are worked on value: no
+    units on file (...); a purchase without a price in the transactions file (a switch-in, as a rule) (...)." The engine gives each
+    sale its reason (`PlanSale.valueWhy`), and the block and the sheet say the same words on the sale's own line.
+14. **The cause of a holding left out is its own** (`planLeftOutWhy`): the engine hands on why the holding does not reconcile
+    (`PlanSale.gap`). A folio merged into the holding that has no units in the portfolio file: "the portfolio file leaves the units of
+    a folio blank". A holding matched on the amount invested (no units on file, or a purchase without a price) whose amount does not
+    agree: "the transactions on file do not account for the amount invested". Every other gap: "the transactions on file do not
+    account for the units held", as before. Holdings with one cause stand together in the sentence.
+15. **A sale that comes to no unit sells nothing, and that is known.** On units, an amount under half the step of a unit takes no
+    purchase. The engine then gives the investor, where it is his only sale, gains of nothing and a tax of nil (never "not known"),
+    and his name from his holding. The table prints "-" and "Nil" for him; the note "Not included" names the sale ("The amount of 1
+    sale, ₹..., comes to no unit of the holding, so nothing is sold of it and no gain arises: ..."), the figure reads "..., excluding
+    1 sale that comes to no unit", and the sale's line in the block and the sheet reads "Worked on units: the amount comes to no unit,
+    so nothing is sold". Its amount stays in the value redeemed and counts as outside the gains.
+16. **Said before the download.** Where a deck without Cost and Tax Impact would print no figure (D460: the basis does not fit the
+    footnote of Portfolio Actions), the slide picker shows one line under Cost and Tax Impact while both slides can be picked
+    (`withTaxNote`, on the deck's own check `deckTaxPlace`). The message after the download stays. The line is added beside the deck's
+    builder and not in `views/deck-picker-vm.ts`: the current dashboard's bundle carries that file, and it takes no new import.
 
 ## The example, with a surcharge rate entered
 
@@ -102,8 +145,18 @@ those of 15%. With nothing entered the figures are those of CR-0063 (8,97,325.00
 - `tests/unit/tax/plan-tax-detail.test.ts`: one table for the three readers; every sale with its units, parts and lots against the
   answers worked by hand; the adding up; each investor line by line with the slide's figure beside it; what is in no figure; the
   surcharge rate entered (the figures by hand, the cap, the words, the typed text); the tax worked once a plan; the Snapshot's line.
-- `tests/exports/xlsx/plan-tax-sheet.test.ts`: the sheet's tables, cell by cell on the hand-worked book; the adding up; the second
-  book; the cause where there is no figure.
+  The printed table: families of eight and sixteen alike and the two investors of the example by hand, a column of its own, an
+  investor with nothing, a miss that is not rounding, an investor with no rate; and 3,000 families drawn at random, on each of which
+  every column adds up, every figure is within a hundredth of its own, every row adds across and nothing crosses nothing.
+- `tests/unit/tax/plan-tax-notes.test.ts`: a fund named once (by hand, and a family of three through the store); the cause of a
+  holding left out, kind by kind; each sale on value with its own reason on the screen and in the sheet; a sale that comes to no
+  unit, alone and beside another investor's real sale.
+- `tests/exports/xlsx/plan-tax-sheet.test.ts`: the sheet's tables, cell by cell on the hand-worked book; the adding up; a second
+  sale by hand to the thousandth of a unit (the oldest purchase whole, then 1.820 units of the next, in two terms), its purchases
+  adding up to the sale, the sales to the investor and the investors to the family; the second book; the cause where there is no
+  figure.
+- `tests/exports/pptx/c39-text-room.test.ts` and `c39-plan-tax.test.ts` (CR-0063's): the family of eight on the built slide, row by
+  row; the room of the notes re-measured (twelve investors now on one slide); the picker's line where a deck would print no figure.
 - `tests/unit/ui/s6-plan-tax-block.test.ts`: the block drawn in Node: the table cell for cell, the paragraphs, the sales and their
   lots, the fold, the surcharge field and what stands beside it, the one line, its place in section 6.
 - `tests/integration/plan-tax-three-readers.test.ts`: one plan through the real store: the slide of the built deck, the sheet of the

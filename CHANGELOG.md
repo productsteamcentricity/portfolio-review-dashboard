@@ -17,6 +17,18 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **The surcharge rate of an investor can be entered** (in the block, and beside the slab rate in section 7; empty by default): the
   plan's tax then takes that rate in place of the band its own gains reach, never above the cap on capital gains, and the slide, the
   block and the sheet say which was used. Nothing entered: every figure is as before.
+- **The table adds up as printed with no wrong figure for an investor:** where the investors' rounded figures miss their total, the
+  miss is spread, one hundredth of a lakh a row, over the rows nearest to rounding the other way, and the total keeps its own figure
+  (before, the whole miss stood on one row: in a family of eight alike investors one read 0.79 beside seven at 0.83). The slide, the
+  block and the sheet print the same figures.
+- **The notes are shorter and name each fund once:** a fund several investors sell is named once with their number ("... (8 investors,
+  ₹5.60 L)"), not once an investor, and one sentence names the holdings worked on value, each reason with its own. On the test family
+  the notes of four and of eight investors are drawn at a larger type, and twelve investors fit on one slide where they took two.
+- **True causes, and no contradiction** (the financial review's follow-ups): a holding left out for a folio with no units in the
+  portfolio file is said to be left out for that, not for its transactions; a sale whose amount comes to no unit sells nothing, and
+  its investor stands under his own name with gains of nothing and a tax of nil (before: under "Client" with "NA", and "not assessed"
+  beside "no tax arises"); the slide picker says under Cost and Tax Impact, before the download, where a deck without that slide
+  would print no figure of the tax.
 - The slide, the sheet and the block read one view-model; a test builds one plan and compares the three. The line the Review Snapshot
   can print of the figure is prepared and not drawn yet. The current dashboard and its bundle are unchanged. Record:
   [CR-0066](docs/change-requests/CR-0066-plan-tax-screen-workbook.md).

@@ -52,8 +52,8 @@ describe('the sheet "Tax of the plan"', () => {
     const k = KNOWN.one, L = PLAN_TAX_DETAIL.investorLines;
     assert.deepEqual(own(ONE), [
       [L.redeemed, k.redeemed, 172, null], [L.ltGains, k.ltGains, 64, null], [L.stGains, k.stGains, 5, null], [L.lossUsed, k.lossUsed, 3, null], [L.lossUnused, 0, null, null],
-      [L.exemptionUsed, k.exemption, 1.25, null], [L.slabGain, k.slab, 2, null], [L.tax, k.tax, 7.85, null], [L.surcharge, k.surcharge, null, 10], [L.cess, k.cess, null, 4],
-      [L.extra, k.surcharge + k.cess, 1.12, null], [L.taxTotal, k.total, 8.97, null],
+      [L.exemptionUsed, k.exemption, 1.25, null], [L.slabGain, k.slab, 2, null], [L.tax, k.tax, 7.84, null], [L.surcharge, k.surcharge, null, 10], [L.cess, k.cess, null, 4],
+      [L.extra, k.surcharge + k.cess, 1.13, null], [L.taxTotal, k.total, 8.97, null],
     ]);
     assert.deepEqual(own(PLAN_TAX.totalLabel).map((r) => [r[0], r[1], r[2]]).filter((r) => r[0] === L.tax || r[0] === L.taxTotal || r[0] === L.redeemed),
       [[L.redeemed, KNOWN.family.redeemed, 212.5], [L.tax, KNOWN.family.tax, 9.04], [L.taxTotal, KNOWN.family.total, 10.21]]);
@@ -110,6 +110,57 @@ describe('the sheet "Tax of the plan"', () => {
     const notes = table(rows, T.note).map((r) => v(r[1]) as string);
     assert.deepEqual(notes.slice(0, vm.paragraphs.length + vm.foot.length), [...vm.paragraphs.map((p) => `${p.lead} ${p.text}`), ...vm.foot]);
     assert.match(notes.at(-1)!, /^The lines "By investor" give each figure of the slide Cost and Tax Impact in rupees/);
+  });
+});
+
+describe('a part sale to the thousandth of a unit, by hand: the oldest purchase whole, then 1.820 units of the next, in two terms', () => {
+  // Investor Two's mid cap fund: 50,000 units worth Rs 27,50,000, Rs 55 a unit; 40,000 bought at Rs 25 on 10 Feb 2022, 10,000 at Rs 50 on
+  // 5 May 2026. The plan sells Rs 22,00,100.10 of it, which is 40,001.820 units. Oldest first: the 40,000 of 2022 (long term: cost
+  // 10,00,000, value 22,00,000, gain 12,00,000), then 1.820 of 2026 (short term: cost 91.00, value 100.10, gain 9.10).
+  // Beside it investor One sells 75% of the flexi cap fund (2,40,000 units: 2,00,000 of 2021 and 40,000 of 2024, gain 64,00,000).
+  const s = tabStore(PLAN_TAX_BOOK).get(), review = s.review!;
+  const held = (name: string) => review.holdings.find((h) => h.instrumentName === name)!;
+  const vm = planTaxOfReview(review, s.irr.loaded!.irr, null as never, NO_TAX, [
+    { holdingId: held(FUND.flexi).id, before: 1_600_000_000, after: 400_000_000 }, { holdingId: held(FUND.mid).id, before: 275_000_000, after: 275_000_000 - 220_010_010 },
+  ]) as On;
+  const rows = planTaxSheetRows(vm), sales = table(rows, T.sales);
+  const cells = (r: CellSpec[], heads: ReadonlyArray<typeof H[number]>): unknown[] => heads.map((h) => v(r[at(h)]));
+  const LOT = ['Bought on', 'Units', 'Cost a unit (₹)', 'Value a unit (₹)', 'Cost (₹)', 'Value (₹)', 'Gain (₹)', 'Term', 'Tax class'] as const;
+  test('the sale with its units, its two parts, and its two purchases in the order they are taken', () => {
+    const own = sales.filter((r) => v(r[at('Fund')]) === FUND.mid);
+    assert.deepEqual(own.map((r) => v(r[at('Line')])), ['Sale', 'Sale: the long-term part', 'Sale: the short-term part', 'Purchase taken', 'Purchase taken']);
+    const [sale, long, short, a, b] = own as [CellSpec[], CellSpec[], CellSpec[], CellSpec[], CellSpec[]];
+    assert.deepEqual(cells(sale, ['Investor', 'Units', 'Value a unit (₹)', 'Value (₹)', 'Note']), [TWO, 40001.82, 55, 2200100.1, PLAN_TAX_DETAIL.onUnits]);
+    assert.deepEqual(cells(long, ['Units', 'Value (₹)', 'Gain (₹)', 'Term', 'Tax class']), [40000, 2200000, 1200000, 'Long term', 'Equity Mutual Funds']);
+    assert.deepEqual(cells(short, ['Units', 'Value (₹)', 'Gain (₹)', 'Term', 'Tax class']), [1.82, 100.1, 9.1, 'Short term', 'Equity Mutual Funds']);
+    assert.deepEqual(cells(a, LOT), [dayToExcelSerial(day(2022, 2, 10) as never), 40000, 25, 55, 1000000, 2200000, 1200000, 'Long term', 'Equity Mutual Funds']);
+    assert.deepEqual(cells(b, LOT), [dayToExcelSerial(day(2026, 5, 5) as never), 1.82, 50, 55, 91, 100.1, 9.1, 'Short term', 'Equity Mutual Funds']);
+    // units to three decimals, money to the paisa, the day as a date: the house formats of the workbook
+    assert.deepEqual([fmt(sale[at('Units')]), fmt(b[at('Units')]), fmt(b[at('Cost (₹)')]), fmt(b[at('Value (₹)')]), fmt(b[at('Gain (₹)')]), fmt(b[at('Bought on')])], ['units', 'units', 'money', 'money', 'money', 'date']);
+  });
+  test('the purchases add up to the sale, the sales to the investor, and the investors to the family', () => {
+    const L = PLAN_TAX_DETAIL.investorLines;
+    const line = (who: string, name: string): number => v(table(rows, T.investor).find((r) => v(r[at('Investor')]) === who && v(r[at('Line')]) === name)![at('Amount (₹)')]) as number;
+    const sum = (rs: CellSpec[][], col: typeof H[number]): number => rs.reduce((a, r) => a + ((v(r[at(col)]) as number | null) ?? 0), 0);
+    for (const [who, fund] of [[ONE, FUND.flexi], [TWO, FUND.mid]] as const) {
+      const own = sales.filter((r) => v(r[at('Fund')]) === fund), of = (name: string): CellSpec[][] => own.filter((r) => v(r[at('Line')]) === name);
+      const parts = [...of('Sale: the long-term part'), ...of('Sale: the short-term part')];
+      // the purchases are the sale: its units and its value; and its parts: their gain
+      near(sum(of('Purchase taken'), 'Units'), sum(of('Sale'), 'Units'), `${who}: units`);
+      near(sum(of('Purchase taken'), 'Value (₹)'), sum(of('Sale'), 'Value (₹)'), `${who}: value`);
+      near(sum(of('Purchase taken'), 'Gain (₹)'), sum(parts, 'Gain (₹)'), `${who}: gain`);
+      for (const p of of('Purchase taken')) near(v(p[at('Gain (₹)')]), (v(p[at('Units')]) as number) * ((v(p[at('Value a unit (₹)')]) as number) - (v(p[at('Cost a unit (₹)')]) as number)), `${who}: a purchase is its units at the value of a unit less its own cost of a unit`);
+      // the investor's one sale is his row
+      near(line(who, L.redeemed), sum(of('Sale'), 'Value (₹)'), `${who}: value redeemed`);
+      near(line(who, L.ltGains), sum(of('Sale: the long-term part'), 'Gain (₹)'), `${who}: long-term gains`);
+      near(line(who, L.stGains), sum(of('Sale: the short-term part'), 'Gain (₹)'), `${who}: short-term gains`);
+    }
+    // by hand. One: (64,00,000 - 1,25,000) x 12.5% = 7,84,375; surcharge 10% (gains above Rs 50 lakh) 78,437.50; cess 4% 34,512.50.
+    // Two: (12,00,000 - 1,25,000) x 12.5% = 1,34,375, + 9.10 x 20% = 1.82; no surcharge; cess 4% of 1,34,376.82 = 5,375.07.
+    assert.deepEqual([L.redeemed, L.ltGains, L.stGains, L.exemptionUsed, L.tax, L.surcharge, L.cess, L.taxTotal].map((name) => line(ONE, name)), [12000000, 6400000, 0, 125000, 784375, 78437.5, 34512.5, 897325]);
+    assert.deepEqual([L.redeemed, L.ltGains, L.stGains, L.exemptionUsed, L.tax, L.surcharge, L.cess, L.taxTotal].map((name) => line(TWO, name)), [2200100.1, 1200000, 9.1, 125000, 134376.82, 0, 5375.07, 139751.89]);
+    // the family is the two added up, line by line
+    for (const name of Object.values(L)) near(line(PLAN_TAX.totalLabel, name), line(ONE, name) + line(TWO, name), `the family: ${name}`);
   });
 });
 
