@@ -165,6 +165,13 @@ function totalsOf(cg: CgImport): CgImportVM['totals'] {
   return { text: `The rows do not add up to the report\u2019s own totals (row ${cg.totalsRow}). ${each.join('; ')}.${ok.length ? ` They agree in ${names(ok)}.` : ''}`, tone: 'warn' };
 }
 
+/** That the rows do not add up to the report's own totals, for section 7 and the workbook, where its figures are used; null
+ * where they do, and where the report states no total. */
+export function totalsWarning(cg: CgImport): string | null {
+  const t = totalsOf(cg);
+  return t.tone === 'warn' ? `${t.text} The figures here are those of the rows.` : null;
+}
+
 function questionOf(cg: CgImport, e: CgRepeatEvent, evidence: ReadonlyMap<string, RepeatEvidence>, who: (id: CgImport['lots'][number]['clientId']) => string): CgQuestionVM {
   const first = cg.lots[e.lots[0]!]!;
   const repeats = `${plural(e.extraLots.length, 'row repeats an earlier row exactly', 'rows repeat an earlier row exactly')}`;

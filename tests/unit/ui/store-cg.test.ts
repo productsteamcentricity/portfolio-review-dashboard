@@ -12,7 +12,7 @@ import { acceptedCg, cgReviewContext } from '../../../app/src/ui/cg-state.ts';
 import { CG_WAITING, cgSlotView } from '../../../app/src/views/cg-slot.ts';
 import { reportRecordOf } from '../../../app/src/ui/cg-views.ts';
 import { isLoadedCg, loadCgFile } from '../../../app/src/ingest/load-cg.ts';
-import { loadSheetJS, REPO } from '../../helpers/sheetjs.ts';
+import { loadSheetJS, REPO, writeXlsx } from '../../helpers/sheetjs.ts';
 import { loadTsx } from '../../helpers/render-tsx.ts';
 import { nodeWiring } from '../../helpers/node-wiring.ts';
 import { memoryPrefs } from '../../helpers/sample-review.ts';
@@ -99,6 +99,18 @@ describe('the report in the store', () => {
     assert.deepEqual([slot.chip, slot.canAccept], ['Refused', false], JSON.stringify(store.get().cg.error));
     store.dispatch({ type: 'cg-accept' });
     assert.equal(acceptedCg(store.get()), null, 'nothing to accept');
+  });
+  test('a blank file is called blank: the template as it is, a workbook without a filled cell, a file of no length (V-262)', () => {
+    const { store } = accepted();
+    const said = (bytes: Uint8Array): string | null => { store.dispatch({ type: 'cg-picked', fileName: 'blank.xlsx', bytes }); return cgSlotView(store.get().cg, true).refusal; };
+    const xlsx = loadSheetJS();
+    const empty = xlsx.utils.book_new();
+    xlsx.utils.book_append_sheet(empty, xlsx.utils.aoa_to_sheet([['', '  '], []]), 'Sheet1');
+    const none = 'Refused: the file is blank: no sheet has a filled cell.';
+    assert.deepEqual([said(files.get('cg-template-blank')!), said(writeXlsx(xlsx, empty)), said(new Uint8Array(0))],
+      ['Refused: the file is blank: the sheet "Capital Gains" has its column headings and no row under them.', none, none]);
+    // a file with something in it keeps its own reason
+    assert.match(said(files.get('cg-statement-not-template')!) ?? '', /^Refused: no sheet has the required columns of a capital gains report/);
   });
   test('a report with no header, or with no sale, is read but can never be accepted', () => {
     const { store } = accepted();

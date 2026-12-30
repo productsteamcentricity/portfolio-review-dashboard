@@ -47,6 +47,7 @@ export function RealisedGains({ vm, onYear, onRate }: { vm: RealisedVM; onYear: 
     <Group id="group-cg-realised" title={vm.title} note={vm.period}>
       <CgYearPick year={vm.year} onYear={onYear} what="the realised gains" />
       <p class="lead" id="cg-realised-line"><b>{vm.headline}</b></p>
+      {vm.warning ? <p class="callout warn" id="cg-totals-off">{vm.warning}</p> : null}
       {vm.rows.length ? (
         <>
           <p class="muted">{vm.source}</p>

@@ -7,7 +7,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { buildSalesCheckVM, clientOfScope, investorName, SALES_LOAD, SALES_NO_TYPES, SALES_ONLY, salesHeadline, type SaleRowVM, type SalesCheckVM } from '../../../app/src/views/sales-check-vm.ts';
+import { buildSalesCheckVM, clientOfScope, investorName, mergersLine, SALES_LOAD, SALES_NO_TYPES, SALES_ONLY, salesHeadline, type SaleRowVM, type SalesCheckVM } from '../../../app/src/views/sales-check-vm.ts';
 import { cgYearOf } from '../../../app/src/views/cg-year.ts';
 import { reportSales, type SaleOutcome } from '../../../app/src/engine/tax/sales-check.ts';
 import type { Review } from '../../../app/src/model/review.ts';
@@ -114,6 +114,12 @@ describe('every other result in words', () => {
     assert.deepEqual([rowOf(vm, SALE.VALUE, 'Client Beta').result, rowOf(vm, SALE.VALUE, 'Client Beta').notes], ['Units agree; the amount differs by \u20b9100.00', []]);
     assert.deepEqual([rowOf(vm, SALE.PMS).units.report, rowOf(vm, SALE.PMS).notes], ['\u2014', ['Checked on the amount: neither file gives its units.']]);
     assert.deepEqual(rowOf(vm, SALE.OLD).notes, ['The report writes it as a merger of schemes: units exchanged, no sale for tax.']);
+  });
+  test('the merger is one of the 15 and no sale for tax: said once, beside the count (V-262)', () => {
+    assert.equal(vm.lines[0], '1 of the 15 is a merger of schemes: units exchanged, counted here but no sale for tax.');
+    assert.equal(vm.lines.filter((l) => l.includes('merger')).length, 1);
+    assert.deepEqual([mergersLine(0, 4), mergersLine(1, 1), mergersLine(2, 9)],
+      [null, 'The one sale is a merger of schemes: units exchanged, no sale for tax.', '2 of the 9 are mergers of schemes: units exchanged, counted here but no sale for tax.']);
   });
   test('the same sale a day apart is pointed out on both rows', () => {
     const large = vm.look.filter((r) => r.scheme === SALE.LARGE);

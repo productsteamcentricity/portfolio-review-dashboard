@@ -8,17 +8,21 @@
 //   node tests/browser/cg-slot.cdp.mjs [--browser <exe>] [--json <file>] [--shots <folder>]
 //
 // Checks (the worked case of make-cg-sales.ts, by hand there; Tax year 2026-27, as on 30 Sep 2026):
-//   1. before a base file the slot waits with the reason; the blank template downloads all the same;
+//   1. before a base file the slot waits with the reason; the blank template downloads all the same; section 7 says where to load
+//      the report, with a link that leads there;
 //   2. the report picked: "Read, waiting for Accept" and what the read found; accepted with the keyboard: in the register;
 //   3. section 7 without a transactions file: the year's sales by scheme, a scheme opened with the keyboard;
 //   4. with it: "1 of 4 sales agrees; ...", the three sales that need a look before the fold with the one that agrees;
-//   5. the gains realised, the tax before surcharge, and with 15% typed in the box, the tax with it; the harvest says why the
-//      exemption the investor has used is not known: the transactions file has a sale that the report leaves out;
+//   5. the gains realised, the tax before surcharge, and with 15% typed in the box, the tax with it; 25% gives the same, and says
+//      that the surcharge is limited to 15% on this tax; the harvest says why the exemption the investor has used is not known: the
+//      transactions file has a sale that the report leaves out;
 //   6. a report of two years: the exemption an investor has used stands in the harvest, from the report, once the slab rate it
 //      depends on is typed; the year picked in one block is the year of both, with the keyboard;
 //   7. Remove: section 7 reads exactly as before the report; a new base file clears the slot;
 //   8. every box and list of the two blocks has a name; no inline style; the page never scrolls sideways, on a phone's width
-//      too; no violation of the page's CSP, console error or exception; no request but the page itself.
+//      too; no violation of the page's CSP, console error or exception; no request but the page itself;
+//   9. a PAN in the names of the base file and of the transactions file is nowhere in the page, in any section, nor in a file box;
+//  10. a blank file is refused as blank; a report whose rows do not add up to its own totals says so in section 7 too.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -75,10 +79,15 @@ try {
   const worked = workedBook();
   // the transactions file of the page: the tab book's own rows, so that there is a harvest, and the worked case's
   const files = tabFiles({ book: TAB_BOOK.book, flows: [...TAB_BOOK.flows, ...worked.flows] });
-  const book = write('syn-base.xlsx', files.base);
-  const irr = write('syn-transactions.xlsx', files.irr);
+  // both names hold a token of the PAN's shape, made here so that none stands in the repository
+  const PAN = ['ABCPE', '1234', 'F'].join('');
+  const book = write(`syn-base ${PAN}.xlsx`, files.base);
+  const irr = write(`syn-transactions_${PAN}.xlsx`, files.irr);
   const report = write('syn-gains.xlsx', statementBytes(worked.lots.map(toLotSpec), X));
   const years = write('syn-gains-two-years.xlsx', statementBytes(taxYearBook().lots.map(toLotSpec), X));
+  const { cgFixtures } = await load('tests', 'fixtures', 'make-cg-statements.ts');
+  const fixture = (id) => write(`${id}.xlsx`, cgFixtures(X).find((f) => f.id === id).bytes);
+  const blank = fixture('cg-template-blank'), mismatch = fixture('cg-statement-footer-mismatch');
 
   const exe = findBrowser(opt('--browser'));
   console.log(`browser: ${exe}`);
@@ -132,6 +141,14 @@ try {
   await sleep(300);
   check(await page.eval(`document.getElementById('cg-file-input')?.disabled === false`), '1. with the base file accepted the slot takes a file');
   const before = await section7();
+  const WHERE = 'For the gains already realised this year, with their tax, and a check of the year\u2019s sales, load and accept the capital gains report in section 1 (Uploads and inputs).';
+  check(await page.eval(TEXT('#cg-where')) === WHERE, '1. without a report section 7 says where to load it', await page.eval(TEXT('#cg-where')));
+  await page.eval(FOCUS('#cg-where a'));
+  await page.press('Enter');
+  await sleep(500);
+  check(await page.eval(`location.hash === '#uploads' && document.getElementById('cg-file-input') !== null`), '1. and its link leads there, with the keyboard', await page.eval('location.hash'));
+  await section7();
+  await shot('0-no-report-no-transactions', '#group-tax');
   await page.viewport(390, 844, true);
   console.log(`  section 7 on a phone's width before a report: ${JSON.stringify(await page.eval(WIDER))}`);
   await page.viewport(1366, 900);
@@ -153,6 +170,7 @@ try {
 
   // 3
   await section7();
+  check(await page.eval(`document.getElementById('cg-where') === null`), '3. with the report the line on where to load it is gone');
   check(/^The report holds 3 sales in Tax year 2026-27/.test(await page.eval(TEXT('#cg-sales-line'))), '3. without a transactions file: the year\u2019s sales of the report', await page.eval(TEXT('#cg-sales-line')));
   const schemes = await page.eval(ROWS('.cg-schemes'));
   check(schemes.length === 3, '3. one row for each scheme', schemes);
@@ -184,6 +202,12 @@ try {
   const typed = await page.eval(TEXT('#cg-realised-line'));
   check(typed === 'Net gain of \u20b91,78,000 realised in Tax year 2026-27, to 30 Sep 2026; indicative tax \u20b98,462.', '5. with 15% typed, the tax with the surcharge', typed);
   await shot('6-realised-with-surcharge', '#group-cg-realised');
+  await page.eval(TYPE('Surcharge rate on the realised gains of Sample Client A', '25'));
+  await page.waitFor(`/limited to/.test(${TEXT('#group-cg-realised')})`, 5000);
+  check(await page.eval(TEXT('#cg-realised-line')) === typed && /limited to 15% on the tax at 12\.5% and 20%/.test(await page.eval(TEXT('#group-cg-realised'))), '5. 25% typed: the same tax, and that it is limited to 15%', await page.eval(TEXT('#group-cg-realised')));
+  await shot('6b-surcharge-limited', '#group-cg-realised');
+  await page.eval(TYPE('Surcharge rate on the realised gains of Sample Client A', '15'));
+  await page.waitFor(`!/limited to/.test(${TEXT('#group-cg-realised')})`, 5000);
   await shot('7-harvest', '#group-tax-harvest');
 
   // 6
@@ -218,14 +242,44 @@ try {
   check(!(await page.eval(SIDEWAYS)), '8. nor does section 1, on a phone\u2019s width');
   await page.viewport(1366, 900);
 
+  // 9 (while the three files stand)
+  const names = await page.eval(`[...document.querySelectorAll('#source-register tbody tr')].map((tr) => tr.textContent).filter((t) => t.includes('[PAN removed]')).length`);
+  check(names === 2, '9. the source register has both names, without the PAN', names);
+  await shot('10-names', '#source-register');
+  const holds = [];
+  for (const id of ['uploads', 'overview', 'observations', 'analytics', 'holdings', 'rebalancing', 'taxation', 'market-updates', 'annexure']) {
+    await go(id);
+    if (await page.eval(`document.documentElement.outerHTML.includes(${JSON.stringify(PAN)}) || document.title.includes(${JSON.stringify(PAN)}) || [...document.querySelectorAll('input')].some((i) => i.value.includes(${JSON.stringify(PAN)}))`)) holds.push(id);
+  }
+  check(holds.length === 0, '9. no section holds the PAN of a file\u2019s name', holds);
+  await go('uploads');
+  check(await page.eval(`[...document.querySelectorAll('input[type=file]')].every((i) => i.files.length === 0)`), '9. no file box keeps the file, whose name the browser would show');
+
   // 7
-  await page.eval(FOCUS('#remove-irr-file'));
-  await page.press('Enter');
   await page.eval(FOCUS('#remove-cg-file'));
   await page.press('Enter');
   await page.waitFor(`${CHIP} === 'No file'`, 10000);
   check(await page.eval(CHIP) === 'No file', '7. Remove empties the slot', await page.eval(CHIP));
+  await section7();
+  check(await page.eval(TEXT('#cg-where')) === WHERE && await page.eval(`document.getElementById('group-cg-sales') === null`), '7. with the transactions file alone, the line on where to load it is back');
+  await shot('11-no-report', '#group-tax');
+  await go('uploads');
+  await page.eval(FOCUS('#remove-irr-file'));
+  await page.press('Enter');
+  await page.waitFor(`${IRR} === 'No file'`, 10000);
   check(await section7() === before, '7. section 7 reads exactly as before the report');
+
+  // 10
+  await go('uploads');
+  check(await pick('#cg-file-input', blank, CHIP, 'Refused') === 'Refused' && /Refused: the file is blank: the sheet "Capital Gains" has its column headings and no row under them\./.test(await page.eval(TEXT('#group-capital-gains'))), '10. the blank template is refused as blank', await page.eval(TEXT('#group-capital-gains')));
+  await shot('12-blank', '#group-capital-gains');
+  await pick('#cg-file-input', mismatch, CHIP, 'Read, waiting for Accept');
+  await accept('#accept-cg-file', CHIP);
+  await section7();
+  check(/^The rows do not add up to the report\u2019s own totals .*The figures here are those of the rows\.$/.test(await page.eval(TEXT('#cg-totals-off'))), '10. rows that do not add up to the report\u2019s totals: said in section 7 too', await page.eval(TEXT('#cg-totals-off')));
+  await shot('13-totals-off', '#group-cg-realised');
+
+  // 7, once more
   await go('uploads');
   await pick('#cg-file-input', report, CHIP, 'Read, waiting for Accept');
   await accept('#accept-cg-file', CHIP);

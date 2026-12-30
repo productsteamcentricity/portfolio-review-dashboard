@@ -6,7 +6,7 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { aifUploadedOf, type AppState, type Store } from '../store.ts';
-import { buildTaxVM, TAX_ADVISER, TAX_NO_CLIENT, withRates, type ReportRates, type TaxCell, type TaxChoice, type TaxHarvestVM, type TaxHoldingRow, type TaxIssueRow, type TaxRollRow, type TaxVM } from '../../views/tax-vm.ts';
+import { buildTaxVM, TAX_ADVISER, TAX_NO_CLIENT, TAX_NO_IRR, withRates, type ReportRates, type TaxCell, type TaxChoice, type TaxHarvestVM, type TaxHoldingRow, type TaxIssueRow, type TaxRollRow, type TaxVM } from '../../views/tax-vm.ts';
 import type { Figure } from '../../views/overview-vm.ts';
 import { Group } from '../components/group.tsx';
 import { FigureCell, FigureText } from '../components/figure-text.tsx';
@@ -45,7 +45,7 @@ export function S7Taxation({ store, state }: { store: Store; state: AppState }) 
   const toggle = (k: string): void => setOpen({ ...open, [k]: !open[k] });
   const onChoice = (choice: TaxChoice): void => store.dispatch({ type: 'tax-choice', choice });
   const onYear = (year: number): void => store.dispatch({ type: 'cg-year', year });
-  return <TaxView vm={vm} choice={state.tax} onChoice={onChoice} onScope={(key) => store.dispatch({ type: 'scope-picked', key })} open={open} toggle={toggle}
+  return <TaxView vm={vm} choice={state.tax} onChoice={onChoice} onScope={(key) => store.dispatch({ type: 'scope-picked', key })} open={open} toggle={toggle} noReport={acceptedCg(state) === null}
     realised={cg ? <RealisedGains vm={cg.realised} onYear={onYear} onRate={(rates, field, raw) => onChoice(withRateEntry(state.tax, rates, field, raw, cg.realised.year.own))} /> : null}
     check={cg ? <SalesCheck vm={cg.check} onYear={onYear} open={open} toggle={toggle} /> : null} />;
 }
@@ -58,13 +58,20 @@ const Tile = ({ label, figure, id, unit }: { label: string; figure: Figure; id: 
   </li>
 );
 
+/** CR-0069: without the capital gains report, where to load it; on the screen only. */
+const LoadReport = () => (
+  <p class="muted" id="cg-where">For the gains already realised this year, with their tax, and a check of the year&rsquo;s sales, load and accept the capital gains report in <a href="#uploads">section 1 (Uploads and inputs)</a>.</p>
+);
+
 /** Hook-free (the open rows are the caller's), so a test renders it with any view-model and presses its controls. `realised`
- * and `check`: the two blocks of the capital gains report (CR-0069); they stand without a transactions file too. */
-export function TaxView({ vm, choice, onChoice, onScope, open, toggle, realised = null, check = null }: { vm: TaxVM; choice: TaxChoice; onChoice: (c: TaxChoice) => void; onScope: (key: string) => void; open: Readonly<Record<string, boolean>>; toggle: (k: string) => void; realised?: ComponentChildren; check?: ComponentChildren }) {
+ * and `check`: the two blocks of the capital gains report (CR-0069); they stand without a transactions file too. `noReport`:
+ * none is accepted, so the section says where to load it. */
+export function TaxView({ vm, choice, onChoice, onScope, open, toggle, realised = null, check = null, noReport = false }: { noReport?: boolean; vm: TaxVM; choice: TaxChoice; onChoice: (c: TaxChoice) => void; onScope: (key: string) => void; open: Readonly<Record<string, boolean>>; toggle: (k: string) => void; realised?: ComponentChildren; check?: ComponentChildren }) {
   if (vm.kind === 'none') {
     const none = (
       <Group id="group-tax" title="Taxation">
         <p class="muted">{vm.text.startsWith('Load the IRR') ? <>Load the IRR transaction file in <a href="#uploads">section 1 (Uploads and inputs)</a> to split each holding into long- and short-term capital gains.</> : vm.text}</p>
+        {noReport && vm.text === TAX_NO_IRR ? <LoadReport /> : null}
         {vm.text === TAX_ADVISER || vm.text === TAX_NO_CLIENT ? <button type="button" class="chip-toggle" onClick={() => onScope('family')}>Show the family</button> : null}
       </Group>
     );
@@ -94,6 +101,7 @@ export function TaxView({ vm, choice, onChoice, onScope, open, toggle, realised 
         </ul>
         <details class="notes"><summary>How the split is worked</summary><p>{vm.method}</p></details>
         <NotesFold n={vm.notes.length}><ul class="plain-list notes">{vm.notes.map((n, i) => <li key={`n${i}`}>{n}</li>)}</ul></NotesFold>
+        {noReport ? <LoadReport /> : null}
       </Group>
 
       <Group id="group-tax-holdings" title="By Holding" note="Click a holding to see its lots">

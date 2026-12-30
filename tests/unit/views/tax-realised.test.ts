@@ -20,7 +20,8 @@ import { loadSheetJS, REPO } from '../../helpers/sheetjs.ts';
 import { loadTsx, render } from '../../helpers/render-tsx.ts';
 import { AS_ON_DAY, CLIENT_IDS, parseLots, SRC } from '../../fixtures/make-cg-tax-lots.ts';
 import { CLIENT_A, CLIENT_B } from '../../fixtures/make-cg-statements.ts';
-import { CLIENT_C, everyResultBook, SALE, taxYearBook, untaxedRowBook, type SalesBook } from '../../fixtures/make-cg-sales.ts';
+import { CLIENT_C, everyResultBook, SALE, taxYearBook, untaxedRowBook, workedBook, type SalesBook } from '../../fixtures/make-cg-sales.ts';
+import type { MissedSales } from '../../../app/src/views/sales-check-vm.ts';
 
 const xlsx = loadSheetJS();
 const A = CLIENT_IDS[CLIENT_A]!, B = CLIENT_IDS[CLIENT_B]!;
@@ -28,11 +29,11 @@ const A = CLIENT_IDS[CLIENT_A]!, B = CLIENT_IDS[CLIENT_B]!;
 const review = {
   clients: [{ id: A, label: CLIENT_A }, { id: B, label: CLIENT_B }], labels: { clients: { [B]: 'Client Beta' } }, holdings: [],
 } as unknown as Review;
-type Opts = { choice?: TaxChoice; scopeKey?: string; year?: number | null; harvest?: boolean; onlyInFile?: Array<{ investor: string; sales: number }> };
+type Opts = { choice?: TaxChoice; scopeKey?: string; year?: number | null; harvest?: boolean; missed?: MissedSales[] };
 function vmOfReport(cg: CgImport, o: Opts = {}): RealisedVM {
   const choice = o.choice ?? NO_TAX;
   const { statement } = taxOfReport(review, cg, null, AS_ON_DAY, choice, () => null);
-  return buildRealisedVM({ statement, cg, review, year: cgYearOf(reportSales(cg), AS_ON_DAY, o.year ?? null), asOnDay: AS_ON_DAY, choice, scopeKey: o.scopeKey ?? 'family', harvest: o.harvest ?? false, onlyInFile: o.onlyInFile ?? [] });
+  return buildRealisedVM({ statement, cg, review, year: cgYearOf(reportSales(cg), AS_ON_DAY, o.year ?? null), asOnDay: AS_ON_DAY, choice, scopeKey: o.scopeKey ?? 'family', harvest: o.harvest ?? false, missed: o.missed ?? [] });
 }
 const cgOf = (book: SalesBook): CgImport => parseLots(book.lots, {}, xlsx);
 const YEAR = cgOf(taxYearBook());
@@ -115,9 +116,21 @@ describe('a rate only the analyst can give', () => {
     const held = row(vmOf({ choice: with37 }), CLIENT_A);
     assert.deepEqual([held.surchargeRate, held.regime, held.beforeSurcharge, n(held.total)], [{ value: 37, note: 'waits for the tax regime' }, { value: null, note: 'a rate above 25% depends on it' }, true, 7358]);
     const old = row(vmOf({ choice: withRates(with37, { ...ratesOf(with37, who(A), true), regime: 'old' }, true) }), CLIENT_A);
-    assert.deepEqual([old.surchargeRate, old.regime, n(old.surcharge)], [{ value: 37, note: null }, { value: 'old', note: null }, 1061.25]);
+    assert.deepEqual([old.surchargeRate, old.regime, n(old.surcharge)], [{ value: 37, note: 'limited to 15% on the tax at 12.5% and 20%' }, { value: 'old', note: null }, 1061.25]);
     const now = row(vmOf({ choice: withRates(with37, { ...ratesOf(with37, who(A), true), regime: 'new' }, true) }), CLIENT_A);
-    assert.deepEqual([now.surchargeRate, n(now.surcharge)], [{ value: 37, note: 'limited to 25%' }, 1061.25]);
+    assert.deepEqual([now.surchargeRate, n(now.surcharge)], [{ value: 37, note: 'limited to 25%, and to 15% on the tax at 12.5% and 20%' }, 1061.25]);
+  });
+  test('the cap of 15% is said where it holds the typed rate back, and on which tax; gains at the slab rate have none (V-262)', () => {
+    const typed = (id: typeof A, surcharge: number): TaxChoice => { const c = slabOf(NO_TAX, id, 30); return withRates(c, { ...ratesOf(c, who(id), true), surcharge }, true); };
+    // A also sells the bond fund of the year's book: 10,000 at the slab rate of 30% is 3,000 of tax, on which 25% is 750; the
+    // 1,200 and 5,875 at 20% and 12.5% take 15%: 1,061.25. Together 1,811.25 on 10,075 of tax
+    const mixed = parseLots([...workedBook().lots, { ...taxYearBook().lots[4]!, client: CLIENT_A }], {}, xlsx);
+    const a = row(vmOfReport(mixed, { choice: typed(A, 25) }), CLIENT_A);
+    assert.deepEqual([a.surchargeRate, n(a.tax), n(a.surcharge)], [{ value: 25, note: 'limited to 15% on the tax at 12.5% and 20%' }, 10075, 1811.25]);
+    // B's long term gain is inside the exemption, so all of B's tax is at the slab rate: 25% on 2,700, and no cap to speak of
+    const b = row(vmOf({ choice: typed(B, 25) }), 'Client Beta');
+    assert.deepEqual([b.surchargeRate, n(b.surcharge)], [{ value: 25, note: null }, 675]);
+    for (const pct of [10, 15]) assert.equal(row(vmOf({ choice: typed(A, pct) }), CLIENT_A).surchargeRate!.note, null, `${pct}%`);
   });
   test('a slab rate above 30% is held to 30%, and says so', () => {
     const r = row(vmOf({ choice: slabOf(NO_TAX, B, 45) }), 'Client Beta');
@@ -171,11 +184,20 @@ describe('the year, the scope and who is outside the review', () => {
     assert.equal(reportYearOf(statement, YEAR, 2020), null);
     assert.equal(vmOf({ year: 2026, scopeKey: 'client:nobody' }).headline, 'The report holds no sale in Tax year 2026-27, to 30 Sep 2026.');
   });
-  test('sales that only the transactions file holds are said first: their gains are in no figure', () => {
-    const line = (onlyInFile: Array<{ investor: string; sales: number }>): string => vmOf({ onlyInFile }).lines[0]!;
-    assert.equal(line([{ investor: CLIENT_A, sales: 1 }]), '1 sale of Sample Client A is only in the transactions file: its gain is not in these figures.');
-    assert.equal(line([{ investor: CLIENT_A, sales: 2 }, { investor: 'Client Beta', sales: 1 }]), '3 sales of Sample Client A and Client Beta are only in the transactions file: their gains are not in these figures.');
-    assert.ok(!vmOf().lines.some((x) => x.includes('transactions file')));
+  test('sales that the report does not hold whole are said first: their gains are in no figure, or perhaps are (V-262)', () => {
+    const by = (missed: MissedSales['missed'], investor: string, sales: number): MissedSales => ({ investor, missed, sales });
+    const lines = (...missed: MissedSales[]): string[] => vmOf({ missed }).lines.filter((l) => l.includes('transactions file'));
+    assert.deepEqual(lines(by('sale', CLIENT_A, 1)), ['1 sale of Sample Client A is only in the transactions file: its gain is not in these figures.']);
+    assert.deepEqual(lines(by('sale', CLIENT_A, 2), by('sale', 'Client Beta', 1)), ['3 sales of Sample Client A and Client Beta are only in the transactions file: their gains are not in these figures.']);
+    assert.deepEqual(lines(by('units', CLIENT_A, 1)), ['1 sale of Sample Client A has more units in the transactions file than in the report: the gain on the rest is not in these figures.']);
+    assert.deepEqual(lines(by('units', CLIENT_A, 2)), ['2 sales of Sample Client A have more units in the transactions file than in the report: the gain on the rest is not in these figures.']);
+    assert.deepEqual(lines(by('other-date', CLIENT_A, 1)),
+      ['1 sale of Sample Client A in the transactions file is perhaps one that the report has under another date: if it is another sale, its gain is not in these figures.']);
+    assert.deepEqual(lines(by('other-date', CLIENT_A, 2)),
+      ['2 sales of Sample Client A in the transactions file are perhaps sales that the report has under another date: if they are other sales, their gains are not in these figures.']);
+    const all = vmOf({ missed: [by('other-date', CLIENT_A, 1), by('units', CLIENT_A, 1), by('sale', CLIENT_A, 1)] }).lines.slice(0, 3);
+    assert.deepEqual(all.map((l) => /is only in|more units|perhaps/.exec(l)?.[0]), ['is only in', 'more units', 'perhaps'], 'a line each, what is certain first');
+    assert.deepEqual([lines(), vmOf().warning], [[], null], 'nothing missed, and the rows add up to the totals');
   });
   test('losses left after set-off are said, with what can still be done with them', () => {
     // A sold only the loser: 15,000 long term loss, nothing to set it against

@@ -12,13 +12,14 @@ import type { DayNumber, Value } from '../model/value.ts';
 import type { ReviewTaxStatement } from '../engine/tax/review-tax.ts';
 import { reportYearOf, type ReportYear, type ReportYearPerson, type YearMark } from '../engine/tax/report-year.ts';
 import { NO_PERSON } from '../engine/tax/rollup.ts';
-import { cessRateFor, surchargeMaxFor, TAX_RULES_V1 } from '../engine/tax/rules.ts';
+import { cessRateFor, surchargeCapFor, surchargeMaxFor, TAX_RULES_V1, type SurchargeCategory } from '../engine/tax/rules.ts';
 import { SLAB_MAX_PCT_HARVEST } from '../engine/tax/harvest.ts';
+import type { MissedKind } from '../engine/tax/sales-check.ts';
 import { formatDay, ymdToDay } from '../engine/dates.ts';
 import type { Figure } from './overview-vm.ts';
 import { displayNumber, formatIndian, plainText, plural } from './format.ts';
-import { listText } from './cg-slot.ts';
-import { clientOfScope, investorName } from './sales-check-vm.ts';
+import { listText, totalsWarning } from './cg-slot.ts';
+import { clientOfScope, investorName, type MissedSales } from './sales-check-vm.ts';
 import type { CgYear } from './cg-year.ts';
 import { ratesOf, type ReportRates, type TaxChoice } from './tax-vm.ts';
 
@@ -50,6 +51,8 @@ export type RealisedVM = {
   period: string;
   year: CgYear;
   headline: string;
+  /** That the rows do not add up to the report's own totals; null when they do. */
+  warning: string | null;
   source: string;
   rows: RealisedRowVM[];
   /** The review's investors added up, each worked alone; null for one investor. `surchargeNotOf`: the investors whose surcharge
@@ -69,8 +72,8 @@ export type RealisedInput = {
   year: CgYear; asOnDay: DayNumber; choice: TaxChoice; scopeKey: string;
   /** True when a harvest of the holdings is shown under the block (a transactions file is accepted). */
   harvest: boolean;
-  /** The sales of the year that only the transactions file holds (sales-check-vm.ts onlyInTheFile): in no figure here. */
-  onlyInFile: ReadonlyArray<{ investor: string; sales: number }>;
+  /** The sales of the year that the report does not hold whole (sales-check-vm.ts missedSales): in no figure here. */
+  missed: readonly MissedSales[];
 };
 
 const rupees = (key: string, value: Value<number>): Figure => ({ key, value, shown: value, display: displayNumber(value, 0), notes: [] });
@@ -130,6 +133,23 @@ function namesOf(review: RealisedInput['review'], persons: readonly ReportYearPe
 /** The gains taxed at the slab rate, before set-off. */
 const slabGainOf = (p: ReportYearPerson): number => p.py.buckets.reduce((a, b) => a + (b.rate === 'slab' && b.gain.kind === 'value' ? b.gain.v : 0), 0);
 
+/** Where the law holds the surcharge under the rate applied, and on which tax: "15% on the tax at 12.5% and 20%"; null where it
+ * does not (gains at the slab rate have no such cap). */
+function surchargeCap(p: ReportYearPerson, fy: number): string | null {
+  const applied = p.py.surchargeApplied;
+  if (applied === null) return null;
+  const at = new Set<number>();
+  let cap = 0;
+  for (const b of p.py.buckets) {
+    if (b.rate === 'slab' || b.surchargeCategory === null || some(b.values.tax) === null) continue;
+    const c = surchargeCapFor(TAX_RULES_V1, fy, b.surchargeCategory as SurchargeCategory);
+    if (c.status !== 'capped' || c.cap * 100 > applied - 1e-9) continue;
+    cap = Math.round(c.cap * 1e4) / 100;
+    at.add(b.rate);
+  }
+  return at.size === 0 ? null : `${cap}% on the tax at ${listText([...at].sort((a, b) => a - b).map((r) => `${r}%`))}`;
+}
+
 function rowOf(x: RealisedInput, y: ReportYear, names: ReadonlyMap<string, string>) {
   return (p: ReportYearPerson): RealisedRowVM => {
     const { py, tax } = p;
@@ -144,6 +164,8 @@ function rowOf(x: RealisedInput, y: ReportYear, names: ReadonlyMap<string, strin
     const wantsSurcharge = ask && taxed && !(max.status === 'ok' && max.max === 0) && max.status !== 'to-be-confirmed' && max.status !== 'outside-table';
     const held = py.estimate.surchargeLabel !== null && py.estimate.surchargeLabel.includes('regime');
     const limited = rates.slab !== null && (rates.slab > SLAB_MAX_PCT_HARVEST || rates.slab < 0);
+    const applied = py.surchargeApplied, cap = surchargeCap(p, y.fy);
+    const heldTo = [...(applied !== null && rates.surcharge !== null && Math.abs(applied - rates.surcharge) > 1e-9 ? [`to ${applied}%`] : []), ...(cap === null ? [] : [`to ${cap}`])];
     return {
       key: p.key, investor: names.get(p.key)!, clients: p.clients,
       shortGain: rupees(k('shortGain'), p.short.gain), shortLoss: rupees(k('shortLoss'), p.short.loss),
@@ -154,7 +176,7 @@ function rowOf(x: RealisedInput, y: ReportYear, names: ReadonlyMap<string, strin
       slab: ask && slabGain > 0 ? { value: rates.slab, note: rates.slab === null ? `${rs(slabGain)} of gains are taxed at it` : limited ? `limited to ${rates.slab < 0 ? 0 : SLAB_MAX_PCT_HARVEST}%` : null } : null,
       surchargeRate: wantsSurcharge ? {
         value: rates.surcharge,
-        note: rates.surcharge === null ? 'not typed' : held ? 'waits for the tax regime' : py.surchargeApplied !== null && Math.abs(py.surchargeApplied - rates.surcharge) > 1e-9 ? `limited to ${py.surchargeApplied}%` : null,
+        note: rates.surcharge === null ? 'not typed' : held ? 'waits for the tax regime' : heldTo.length ? `limited ${heldTo.join(', and ')}` : null,
       } : null,
       regime: wantsSurcharge && (held || rates.regime !== null) ? { value: rates.regime, note: held ? 'a rate above 25% depends on it' : null } : null,
     };
@@ -200,11 +222,21 @@ function headlineOf(x: RealisedInput, y: ReportYear | null, rows: readonly Reali
   return wait.length ? `${net}; the tax waits for the slab rate of ${listText(wait)}.` : `${net}; the tax on it cannot be worked out: see what to confirm below.`;
 }
 
+/** What these gains leave out, or perhaps do, as the check of the year's sales finds it: a line for each kind, the certain ones first. */
+const MISSED: ReadonlyArray<readonly [MissedKind, (sales: string, one: boolean) => string]> = [
+  ['sale', (s, one) => `${s} ${one ? 'is only in the transactions file: its gain is' : 'are only in the transactions file: their gains are'} not in these figures.`],
+  ['units', (s, one) => `${s} ${one ? 'has' : 'have'} more units in the transactions file than in the report: the gain on the rest is not in these figures.`],
+  ['other-date', (s, one) => `${s} in the transactions file ${one ? 'is perhaps one that the report has under another date: if it is another sale, its gain is' : 'are perhaps sales that the report has under another date: if they are other sales, their gains are'} not in these figures.`],
+];
+
 function linesOf(x: RealisedInput, y: ReportYear, names: ReadonlyMap<string, string>): string[] {
   const out: string[] = [];
   const own = y.persons.filter((p) => p.inReview);
-  const missed = x.onlyInFile.reduce((a, m) => a + m.sales, 0);
-  if (missed > 0) out.push(`${plural(missed, 'sale', 'sales')} of ${whose(x.onlyInFile.map((m) => m.investor))} ${missed === 1 ? 'is only in the transactions file: its gain is' : 'are only in the transactions file: their gains are'} not in these figures.`);
+  for (const [kind, words] of MISSED) {
+    const those = x.missed.filter((m) => m.missed === kind);
+    const n = those.reduce((a, m) => a + m.sales, 0);
+    if (n > 0) out.push(words(`${plural(n, 'sale', 'sales')} of ${whose(those.map((m) => m.investor))}`, n === 1));
+  }
   if (clientOfScope(x.scopeKey) === undefined) {
     const sold = new Set(own.flatMap((p) => p.clients));
     const without = x.review.clients.filter((c) => !sold.has(c.id)).map((c) => investorName(x.review, { clientId: c.id, investor: c.label, inReview: true }));
@@ -265,7 +297,7 @@ export function buildRealisedVM(x: RealisedInput): RealisedVM {
   const own = y ? y.persons.filter((p) => p.inReview) : [];
   return {
     title: REALISED_TITLE, period: x.year.period, year: x.year, source: REALISED_SOURCE,
-    headline: headlineOf(x, y, rows), rows, outside: all.filter((r) => !inReview.has(r.key)),
+    headline: headlineOf(x, y, rows), warning: y === null ? null : totalsWarning(x.cg), rows, outside: all.filter((r) => !inReview.has(r.key)),
     total: f !== null && f.persons > 1 ? {
       key: 'family', investor: 'All, each worked out alone',
       shortGain: rupees('cg.family.shortGain', f.short.gain), shortLoss: rupees('cg.family.shortLoss', f.short.loss),

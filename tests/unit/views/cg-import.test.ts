@@ -154,7 +154,7 @@ describe('the slot: its words and state', () => {
   });
   test('refused: no header, a column twice, no sale; the reason in the slot\'s words, and nothing to accept', () => {
     for (const [id, want] of [
-      ['cg-statement-not-template', /^Refused: /], ['cg-statement-duplicate-column', /^Refused: .*Sale Date/], ['cg-template-blank', /^Refused: /],
+      ['cg-statement-not-template', /^Refused: /], ['cg-statement-duplicate-column', /^Refused: .*Sale Date/], ['cg-template-blank', /^Refused: the file is blank: the sheet "Capital Gains" has its column headings and no row under them\.$/],
     ] as const) {
       const u = at({ stage: 'validate', loaded: load(id) });
       const v = cgSlotView(u, true);

@@ -9,8 +9,9 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore, workbookSourceCheck, type Store } from '../../../app/src/ui/store.ts';
-import { BUCKET_HEADS, GAINS_HEADS, LEFT_OUT_ADVISER, SIDES_NOTE, TAX_TRANSACTIONS_SHEET } from '../../../app/src/exports/xlsx/sheets/tax-transactions.ts';
+import { BUCKET_HEADS, GAINS_HEADS, LEFT_OUT_ADVISER, SIDES_NOTE, TAX_TRANSACTIONS_SHEET, taxTransactionsSheet } from '../../../app/src/exports/xlsx/sheets/tax-transactions.ts';
 import { REALISED_LABEL } from '../../../app/src/views/realised-vm.ts';
+import { taxTransactionsOf } from '../../../app/src/ui/cg-views.ts';
 import { SALES_METHOD, SALES_ONLY } from '../../../app/src/views/sales-check-vm.ts';
 import { ratesOf, withRates } from '../../../app/src/views/tax-vm.ts';
 import { dayToExcelSerial, ymdToDay } from '../../../app/src/engine/dates.ts';
@@ -145,6 +146,24 @@ describe('the report in the workbook\u2019s own records', () => {
     assert.equal(table(wb, 'Audit Log').filter((r) => String(r[8]).startsWith('The analyst answered a repeated-rows question')).length, 5);
     assert.ok(table(wb).length > 10);
   });
+  test('rows that do not add up to the report\u2019s own totals: said under the net gain, and counted in the Audit Log (V-262)', async () => {
+    const wb = readXlsx(await open({ report: cgFixtures(xlsx).find((f) => f.id === 'cg-statement-footer-mismatch')!.bytes }).bytes());
+    const rows = table(wb);
+    const i = rows.findIndex((r) => String(r[0]).startsWith('Gains already realised in the year, in rupees'));
+    assert.match(String(rows[i + 2]![0]), /^The rows do not add up to the report\u2019s own totals \(row \d+\)\. .*a difference of Rs 100\.00\. .*The figures here are those of the rows\.$/);
+    const read = (w: ReadWorkbook): string => String(table(w, 'Audit Log').find((r) => String(r[8]).startsWith('Capital-gains statement read'))![9]);
+    assert.match(read(wb), /(^|; )totalsMismatches=1(;|$)/);
+    assert.match(read(worked), /(^|; )totalsMismatches=0(;|$)/);
+  });
+  test('a surcharge rate that the law holds to 15% on part of the tax says so in the investor\u2019s note (V-262)', () => {
+    const { store } = open({ report: reportOf(taxYearBook().lots), flows: null, before: (s) => {
+      const a = s.get().review!.clients.find((c) => c.label === CLIENT_A)!.id;
+      s.dispatch({ type: 'tax-choice', choice: withRates(s.get().tax, { ...ratesOf(s.get().tax, { clientId: a, personKey: a, personSource: null, fy: 2026 }, true), surcharge: 25 }, true) });
+    } });
+    const x = taxTransactionsOf(store.get(), null);
+    assert.ok(x && !('leftOut' in x));
+    assert.ok(JSON.stringify(taxTransactionsSheet(x).rows).includes('The surcharge rate is limited to 15% on the tax at 12.5% and 20%.'));
+  });
   test('a sale that waits for an answer and a merger give no cost and no gain, and say why', async () => {
     const rows = table(readXlsx(await open({ report: reportOf(everyResultBook().lots), flows: everyResultBook().flows }).bytes()));
     const open1 = rows.find((r) => r[3] === 'Waiting for your answer')!;
@@ -152,6 +171,7 @@ describe('the report in the workbook\u2019s own records', () => {
     assert.match(String(open1[15]), /say in section 1 how to count them/);
     const merger = rows.find((r) => String(r[15]).includes('no sale for tax'))!;
     assert.deepEqual([merger[11], merger[12]], [null, null]);
+    assert.ok(rows.some((r) => r[0] === '1 of the 15 is a merger of schemes: units exchanged, counted here but no sale for tax.'), 'said once beside the count');
     assert.ok(rows.some((r) => r[0] === 'The gains of Tax year 2026-27, to 30 Sep 2026 wait for your answer in section 1: the report writes rows of a sale more than once.'));
     for (const r of rows) for (const v of r) if (typeof v === 'string') assert.doesNotMatch(v, /NaN|undefined|\bnull\b/, v);
   });

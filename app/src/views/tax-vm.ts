@@ -209,7 +209,7 @@ export function taxOfReport(review: Review, report: CgImport, irr: IrrFileImport
   for (const c of tax.harvest.kind === 'value' ? tax.harvest.v.clients : []) {
     if (c.clientId === null || !(sold.has(c.clientId) || short.has(c.clientId)) || choice.used[clientKeyOf(c.clientId)] !== undefined) continue;
     const e = c.exemption;
-    const used = e.source === 'statement' && e.used.kind === 'value' ? e.used.v : null;
+    const used = e.source === 'statement' && e.used.kind === 'value' ? Math.round(e.used.v * 100) / 100 : null; // to the paisa, as the report states its amounts
     exemption.set(clientKeyOf(c.clientId), used !== null && !short.has(c.clientId) ? { used, why: null }
       : { used: null, why: used !== null || !sold.has(c.clientId) ? NOT_WHOLE : exemptionWhy(e.reason ?? '') });
   }
@@ -651,6 +651,8 @@ function harvestVM(h: HarvestLocal | FamilyHarvest | null, S: Scoped, unit: Revi
   // CR-0069: the exemption as the capital gains report gives it, and the reason where it cannot
   const fromOf = (x: HarvestLocal): { used: number | null; why: string | null } | undefined => fromReport?.exemption.get(clientKeyOf(x.clientId));
   const exWhyOf = (x: HarvestLocal): string | null => fromOf(x)?.why ?? x.exemption.reason;
+  /** The exemption already used in a sentence: the report's in whole rupees, an entry as typed. */
+  const usedRs = (x: HarvestLocal): string => { const v = x.exemption.used.kind === 'value' ? x.exemption.used.v : 0; return rs(fromOf(x) ? Math.round(v) : v); };
   const assumptions: TaxAssumption[] = hl.map((x) => {
     const k = clientKeyOf(x.clientId);
     const lim = x.exemption.limit.kind === 'value' ? x.exemption.limit.v : null;
@@ -704,7 +706,7 @@ function harvestVM(h: HarvestLocal | FamilyHarvest | null, S: Scoped, unit: Revi
   });
   const exemptionRow = F.s198Gains !== null && F.s198Gains > 1e-9 && hl.length === 1 ? {
     label: 'Less: Sec 198 exemption',
-    sub: exWhyOf(hl[0]!) ? exWhyOf(hl[0]!)! : `${rs(hl[0]!.exemption.limit.kind === 'value' ? hl[0]!.exemption.limit.v : 0)} a year less ${rs(hl[0]!.exemption.used.kind === 'value' ? hl[0]!.exemption.used.v : 0)} already used${fromOf(hl[0]!) ? `, ${FROM_REPORT}` : ''}`,
+    sub: exWhyOf(hl[0]!) ? exWhyOf(hl[0]!)! : `${rs(hl[0]!.exemption.limit.kind === 'value' ? hl[0]!.exemption.limit.v : 0)} a year less ${usedRs(hl[0]!)} already used${fromOf(hl[0]!) ? `, ${FROM_REPORT}` : ''}`,
     rate: `${ratePct(h.exRate ?? 0)}*`, left: m('h.exRow', F.exAfter === null ? null : -F.exAfter, dash), tax: m('h.exRowTax', F.exAfterTax === null ? null : -F.exAfterTax, dash),
   } : (F.s198Gains !== null && F.s198Gains > 1e-9 ? {
     label: 'Less: Sec 198 exemption', sub: 'each client’s own', rate: `${ratePct(h.exRate ?? 0)}*`,
@@ -765,7 +767,7 @@ function harvestVM(h: HarvestLocal | FamilyHarvest | null, S: Scoped, unit: Revi
   const ct = cands.reduce((a, c) => ({ cmv: a.cmv + c.cmv, lt: a.lt + c.ltLoss, st: a.st + c.stLoss }), { cmv: 0, lt: 0, st: 0 });
   const asOf = (x: HarvestLocal): string => {
     const k = clientKeyOf(x.clientId);
-    return `slab rate ${x.slab.pct === null ? 'not set' : `${x.slab.pct}%`}${choice.slab[k] === undefined && x.slab.pct !== null ? ' (assumed)' : ''}, Sec 198 exemption already used this tax year ${x.exemption.used.kind === 'value' ? rs(x.exemption.used.v) : 'not known'}${choice.used[k] === undefined && x.exemption.used.kind === 'value' ? (fromOf(x) ? ` (${FROM_REPORT})` : ' (assumed)') : ''}`;
+    return `slab rate ${x.slab.pct === null ? 'not set' : `${x.slab.pct}%`}${choice.slab[k] === undefined && x.slab.pct !== null ? ' (assumed)' : ''}, Sec 198 exemption already used this tax year ${x.exemption.used.kind === 'value' ? usedRs(x) : 'not known'}${choice.used[k] === undefined && x.exemption.used.kind === 'value' ? (fromOf(x) ? ` (${FROM_REPORT})` : ' (assumed)') : ''}`;
   };
   const same = hl.every((x) => asOf(x) === asOf(hl[0]!));
   const deckNotes = [

@@ -93,6 +93,7 @@ function gainsPart(vm: RealisedVM): Array<{ cells: CellSpec[]; style?: StyleSpec
   const line = (t: string, style?: StyleSpec): void => { out.push({ cells: [strCell(t, style)] }); };
   line(`${vm.title}, in rupees: ${vm.period}`, BOLD);
   line(vm.headline);
+  if (vm.warning !== null) line(vm.warning);
   if (vm.rows.length + vm.outside.length > 0) {
     out.push({ cells: GAINS_HEADS.map(text), style: HEAD });
     for (const r of vm.rows) out.push({ cells: gainCells(r, ratesText(r), r.exemptionLeft, rateNotes(r)) });

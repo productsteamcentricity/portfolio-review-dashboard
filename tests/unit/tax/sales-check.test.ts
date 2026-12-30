@@ -6,7 +6,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  checkSales, compareSides, countOutcomes, gainOffOf, reportSales, roundingOf, salesPerScheme, salesTotal, SALE_OUTCOMES, shortInReport,
+  checkSales, compareSides, countOutcomes, gainOffOf, missedInReport, reportSales, roundingOf, salesPerScheme, salesTotal, SALE_OUTCOMES, shortInReport,
   type CheckedSale, type SaleCheck, type SaleCheckInput,
 } from '../../../app/src/engine/tax/sales-check.ts';
 import type { ClientId } from '../../../app/src/model/ids.ts';
@@ -207,6 +207,13 @@ describe('the investors whose sales the report does not hold whole (V-262)', () 
     assert.deepEqual(short(out([2026, 6, 15], 150000, SALE.FLEXI.replace('Regular', 'Direct'))), [A]);
     // B is not in the report, so known by the transactions file's own id (in the app the review's: tests/unit/ui/section7-report.test.ts)
     assert.deepEqual(short(out([2026, 6, 15], 150000), out([2026, 6, 15], 15000, SALE.FLEXI, CLIENT_B)).map((c) => c === A), [false]);
+  });
+  test('what the report misses of each sale: the sale, some of its units, or perhaps nothing, under another date', () => {
+    const missed = (...flows: SalesBook['flows']): unknown[] => check({ lots: report, flows }).rows.map(missedInReport).filter((k) => k !== null);
+    assert.deepEqual(missed(out([2026, 6, 15], 150000), out([2026, 8, 20], 75000)), ['sale']);
+    assert.deepEqual(missed(out([2026, 6, 15], 225000)), ['units']);
+    assert.deepEqual(missed(out([2026, 6, 16], 150000)), ['other-date']);
+    assert.deepEqual([missed(out([2026, 6, 15], 150000)), missed(out([2026, 6, 15], 75000))], [[], []], 'whole, and more units in the report');
   });
   test('not where all agree, the report has the more units, or the sale is perhaps the same one under another date', () => {
     assert.deepEqual(short(out([2026, 6, 15], 150000)), []);

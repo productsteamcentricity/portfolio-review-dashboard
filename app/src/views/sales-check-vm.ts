@@ -11,8 +11,8 @@ import type { Review } from '../model/review.ts';
 import type { ClientId } from '../model/ids.ts';
 import type { DayNumber } from '../model/value.ts';
 import {
-  amountGapPct, checkSales, gainOffOf, reportSales, salesPerScheme, salesTotal, UNITS_PER_ROW,
-  type CheckedSale, type GainOff, type OneSideReason, type ReportSale, type SaleCheck, type SaleOutcome, type SaleSide, type SchemeSales,
+  amountGapPct, checkSales, gainOffOf, missedInReport, reportSales, salesPerScheme, salesTotal, UNITS_PER_ROW,
+  type CheckedSale, type GainOff, type MissedKind, type OneSideReason, type ReportSale, type SaleCheck, type SaleOutcome, type SaleSide, type SchemeSales,
 } from '../engine/tax/sales-check.ts';
 import { roundUnits } from '../engine/tax/repeat-evidence.ts';
 import { formatDay } from '../engine/dates.ts';
@@ -115,6 +115,13 @@ export function saleResult(r: CheckedSale, fileEnd: DayNumber | null): { text: s
   return { text, notes };
 }
 
+/** The mergers of schemes among the sales counted, said once beside the count: null without one. */
+export function mergersLine(mergers: number, sales: number): string | null {
+  if (mergers === 0) return null;
+  if (sales === 1) return 'The one sale is a merger of schemes: units exchanged, no sale for tax.';
+  return `${mergers} of the ${sales} ${mergers === 1 ? 'is a merger' : 'are mergers'} of schemes: units exchanged, counted here but no sale for tax.`;
+}
+
 /** "62 of 64 sales agree; 2 are only in the report." Every sale of either file is counted once. */
 export function salesHeadline(counts: Readonly<Record<SaleOutcome, number>>, period: string): string {
   const n = Object.values(counts).reduce((a, b) => a + b, 0);
@@ -178,17 +185,21 @@ export function yearCheck(x: Omit<SalesCheckInput, 'irr'> & { irr: IrrFileImport
   return checkSales({ report: x.cg, irr: x.irr, fy: x.year.fy, asOnDay: x.asOnDay, reviewClients: new Set(x.review.clients.map((c) => c.id)), ...(client === undefined ? {} : { client }) });
 }
 
-/** The investors of the review with a sale of the year that only the transactions file holds, by the name shown, and how many:
- * the report's gains leave them out. Empty without a file that says which of its rows are sales. */
-export function onlyInTheFile(x: SalesCheckInput): Array<{ investor: string; sales: number }> {
+/** The sales of the year in the transactions file that the report does not hold whole, of the review's investors by the name
+ * shown, and how many of each kind: the report's gains leave them out, or perhaps do. Empty without a file that says which of
+ * its rows are sales. */
+export type MissedSales = { investor: string; missed: MissedKind; sales: number };
+export function missedSales(x: SalesCheckInput): MissedSales[] {
   const check = x.irr === null ? null : yearCheck({ ...x, irr: x.irr });
-  const out = new Map<string, number>();
+  const out = new Map<string, MissedSales>();
   for (const r of check !== null && check.fileHasTypes ? check.rows : []) {
-    if (r.outcome !== 'file-only' || !r.inReview) continue;
-    const name = investorName(x.review, r);
-    out.set(name, (out.get(name) ?? 0) + 1);
+    const missed = r.inReview ? missedInReport(r) : null;
+    if (missed === null) continue;
+    const investor = investorName(x.review, r);
+    const k = `${missed} ${investor}`;
+    out.set(k, { investor, missed, sales: (out.get(k)?.sales ?? 0) + 1 });
   }
-  return [...out].map(([investor, sales]) => ({ investor, sales }));
+  return [...out.values()];
 }
 
 /** The report's own sales of the year in the scope, up to the review's date and after it: by investor (the review's first),
@@ -259,10 +270,11 @@ export function buildSalesCheckVM(x: SalesCheckInput): SalesCheckVM {
     const row = saleRow(x.review, x.irr.asOn.kind === 'value' ? x.irr.asOn.v : null);
     const off = check.rows.filter((r) => r.outcome === 'agrees' && r.gainOff.length > 0).length;
     const outside = new Set(check.rows.filter((r) => !r.inReview).map((r) => r.clientId ?? r.investor)).size;
+    const mergers = mergersLine(check.rows.filter((r) => r.merger).length, check.rows.length);
     return {
       ...base, kind: 'check', headline: salesHeadline(check.counts, x.year.period), method: SALES_METHOD,
       lines: [
-        SALES_ONLY,
+        ...(mergers !== null ? [mergers] : []), SALES_ONLY,
         ...(off ? [`In ${plural(off, 'sale that agrees', 'sales that agree')} the report states a gain that its own units and prices do not give; ${off === 1 ? 'it stands' : 'they stand'} first, with the differences.`] : []),
         ...(outside ? [`${plural(outside, 'investor is', 'investors are')} not of this review; ${outside === 1 ? 'the name is' : 'the names are'} marked.`] : []),
         ...leftOutLines(check.leftOut, x.asOnDay),

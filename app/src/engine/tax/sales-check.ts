@@ -533,13 +533,21 @@ function pairOtherDays(rows: readonly CheckedSale[]): void {
   }
 }
 
+/** What the report does not hold of a sale of the transactions file: the sale; some of its units; or perhaps nothing, where the
+ * check points to a sale of the report under another date. Null where the report holds it whole. */
+export type MissedKind = 'sale' | 'units' | 'other-date';
+export function missedInReport(r: Pick<CheckedSale, 'outcome' | 'otherDay' | 'units'>): MissedKind | null {
+  if (r.outcome === 'file-only') return r.otherDay === null ? 'sale' : 'other-date';
+  return r.outcome === 'units-differ' && r.units !== null && r.units.difference < 0 ? 'units' : null;
+}
+
 /**
  * The investors whose sales of the year the report does not hold whole: the transactions file has a sale that the report leaves
  * out, or more units of one. A sale the check points to under another date is not left out. Empty where the file does not say
  * which of its rows are sales. What the report gives of such an investor's year (the exemption used) is then not known.
  */
 export function shortInReport(check: SaleCheck): Set<ClientId> {
-  const short = (r: CheckedSale): boolean => (r.outcome === 'file-only' && r.otherDay === null) || (r.outcome === 'units-differ' && r.units !== null && r.units.difference < 0);
+  const short = (r: CheckedSale): boolean => { const m = missedInReport(r); return m === 'sale' || m === 'units'; };
   return new Set((check.fileHasTypes ? check.rows : []).flatMap((r) => (r.clientId !== null && short(r) ? [r.clientId] : [])));
 }
 

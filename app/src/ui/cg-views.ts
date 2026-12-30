@@ -12,7 +12,7 @@ import type { CgImport } from '../ingest/capital-gains.ts';
 import { reportSales } from '../engine/tax/sales-check.ts';
 import { cgYearOf, type CgYear } from '../views/cg-year.ts';
 import { buildRealisedVM, type RealisedVM } from '../views/realised-vm.ts';
-import { buildSalesCheckVM, onlyInTheFile, salesFigures, type SalesCheckVM } from '../views/sales-check-vm.ts';
+import { buildSalesCheckVM, missedSales, salesFigures, type SalesCheckVM } from '../views/sales-check-vm.ts';
 import { taxAsOnOf, taxOfReport, type AifTable } from '../views/tax-vm.ts';
 import { LEFT_OUT_ADVISER, type TaxTransactionsInput } from '../exports/xlsx/sheets/tax-transactions.ts';
 import { acceptedCg } from './cg-state.ts';
@@ -33,7 +33,7 @@ function inputOf(s: AppState, own: boolean): Input | null {
 
 function realisedOf(s: AppState, x: Input, aif: AifTable | null): RealisedVM {
   const { statement } = taxOfReport(x.review, x.cg, x.irr, x.asOnDay, s.tax, undefined, aif);
-  return buildRealisedVM({ ...x, statement, choice: s.tax, harvest: x.irr !== null, onlyInFile: onlyInTheFile(x) });
+  return buildRealisedVM({ ...x, statement, choice: s.tax, harvest: x.irr !== null, missed: missedSales(x) });
 }
 
 let memo: { key: readonly unknown[]; out: CapitalGainsViews | null } | null = null;

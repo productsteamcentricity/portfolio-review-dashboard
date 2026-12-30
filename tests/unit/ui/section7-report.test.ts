@@ -78,6 +78,18 @@ describe('the harvest starts from the exemption the report leaves', () => {
     assert.equal(h.exemptionRow!.sub, '\u20b91,25,000 a year less \u20b91,00,000 already used, from the capital gains report');
     assert.match(h.deckNotes[0]!, /slab rate 30% \(assumed\), Sec 198 exemption already used this tax year \u20b91,00,000 \(from the capital gains report\)/);
   });
+  test('an exemption used with paise: the box holds it to the paisa and a sentence prints whole rupees; an entry stays as typed (V-262)', () => {
+    // 100 units bought at 97.531 and sold at 100: 10,000 less 9,753.10 is 246.90, which binary fractions make 246.89999999999964
+    const book: TabBook = { book: TAB_BOOK.book, flows: [...TAB_BOOK.flows, flow(CLIENT_A, SALE.FLEXI, [2024, 5, 2], 'Purchase', 97.531, -9753.1), flow(CLIENT_A, SALE.FLEXI, [2026, 6, 15], 'Redemption', 100, 10000)] };
+    const s = scopeOf(withReport(tabStore(book), [lot(SALE.FLEXI, [2026, 6, 15], 100, [2024, 5, 2], 97.531, 100, { category: 'Flexi Cap Funds' })]), CLIENT_A);
+    let h = harvest(taxOfDeck(s.get()));
+    assert.deepEqual([h.assumptions[0]!.used, h.assumptions[0]!.usedFrom], [246.9, 'from the capital gains report']);
+    assert.equal(h.exemptionRow!.sub, '\u20b91,25,000 a year less \u20b9247 already used, from the capital gains report');
+    assert.match(h.deckNotes[0]!, /already used this tax year \u20b9247 \(from the capital gains report\)/);
+    s.dispatch({ type: 'tax-choice', choice: { ...s.get().tax, used: { [`client:${idOf(s.get(), CLIENT_A)}`]: 246.9 } } });
+    h = harvest(taxOfDeck(s.get()));
+    assert.equal(h.exemptionRow!.sub, '\u20b91,25,000 a year less \u20b9246.9 already used');
+  });
   test('B sold nothing in the report: the marked default stands, and the note says so', () => {
     const h = harvest(taxOfDeck(scopeOf(store, CLIENT_B).get()));
     assert.deepEqual([h.assumptions[0]!.used, h.assumptions[0]!.usedDefault, 'usedFrom' in h.assumptions[0]!], [0, true, false]);
@@ -149,6 +161,12 @@ describe('a year the report does not hold whole: no exemption is applied (V-262)
   });
   test('perhaps the same sale under another date: the report\u2019s exemption stands', () => {
     assert.deepEqual(figures(of(CLIENT_A, bought(50000), sold([2026, 6, 16], 150000))), [100000, '', 17750, 13437.5]);
+  });
+  test('beside the realised gains, the same in words: units more in the file; perhaps the same sale under another date', () => {
+    const first = (...flows: TabBook['flows']): string => capitalGainsOf(withReport(tabStore({ book: TAB_BOOK.book, flows: [...TAB_BOOK.flows, ...flows] }), [FLEXI]).get(), null)!.realised.lines[0]!;
+    assert.equal(first(bought(75000), sold([2026, 6, 15], 225000)), '1 sale of Sample Client A has more units in the transactions file than in the report: the gain on the rest is not in these figures.');
+    assert.equal(first(bought(50000), sold([2026, 6, 16], 150000)),
+      '1 sale of Sample Client A in the transactions file is perhaps one that the report has under another date: if it is another sale, its gain is not in these figures.');
   });
   test('an investor with a sale in the file and none in the report', () => {
     const h = of(CLIENT_B, bought(50000), sold([2026, 6, 15], 150000), bought(5000, SALE.FLEXI, CLIENT_B), sold([2026, 7, 1], 15000, SALE.FLEXI, CLIENT_B));
@@ -235,6 +253,31 @@ describe('section 7, drawn with its hooks', async () => {
     scopeOf(store, CLIENT_A);
     assert.equal(groups(store).length, 3);
   });
+  test('without a report one line says where to load it, on the screen only; it goes with the report and at an adviser\u2019s scope (V-262)', () => {
+    const said = 'For the gains already realised this year, with their tax, and a check of the year\u2019s sales, load and accept the capital gains report in section 1 (Uploads and inputs).';
+    const where = (s: Store): string | undefined => render(tree(s), mod.options).byId.get('cg-where');
+    const store = tabStore(SOLD);
+    assert.equal(where(store), said);
+    assert.equal(elements(store).filter((e) => e.type === 'a' && e.props['href'] === '#uploads').length, 1, 'it leads there');
+    assert.ok(!JSON.stringify(taxOfDeck(store.get())).includes('capital gains report'), 'no slide says it');
+    store.dispatch({ type: 'cg-picked', fileName: 'report.xlsx', bytes: reportBytes([FLEXI]) });
+    assert.equal(where(store), said, 'read is not accepted');
+    store.dispatch({ type: 'cg-accept' });
+    assert.equal(where(store), undefined);
+    const bare = tabStore(SOLD);
+    bare.dispatch({ type: 'scope-picked', key: `advisor:${bare.get().review!.distributors[0]!.id}` });
+    assert.equal(where(bare), undefined, 'tax is not worked out for an adviser');
+    bare.dispatch({ type: 'irr-remove' });
+    assert.equal(where(bare), said, 'also where the section asks for the transactions file');
+  });
+  test('rows that do not add up to the report\u2019s own totals: said with the realised gains too, not in section 1 alone (V-262)', () => {
+    const store = tabStore(SOLD);
+    store.dispatch({ type: 'cg-picked', fileName: 'report.xlsx', bytes: cgFixtures(xlsx).find((f) => f.id === 'cg-statement-footer-mismatch')!.bytes });
+    store.dispatch({ type: 'cg-accept' });
+    assert.match(render(tree(store), mod.options).byId.get('cg-totals-off') ?? '',
+      /^The rows do not add up to the report\u2019s own totals \(row \d+\)\. "Sell Amount": the rows add up to Rs [\d,.]+, .*a difference of Rs 100\.00\. .*The figures here are those of the rows\.$/);
+    assert.equal(render(tree(withReport(tabStore(SOLD), [FLEXI])), mod.options).byId.get('cg-totals-off'), undefined, 'nothing where they add up');
+  });
   test('one entry, two places: a slab rate typed with the realised gains is the harvest\u2019s, no longer a default', () => {
     // A sold a debt fund bought from 1 Apr 2023: 1,000 units at 10, sold at 12: 2,000 at the slab rate
     const bond = lot(SALE.BOND, [2026, 7, 8], 1000, [2025, 6, 2], 10, 12, { asset: 'Debt', category: 'Corporate Bond Funds' });
@@ -276,6 +319,7 @@ describe('section 7, drawn with its hooks', async () => {
     store.dispatch({ type: 'accept' });
     assert.equal(capitalGainsOf(store.get(), null), null);
     assert.deepEqual([store.get().tax.used, store.get().tax.report ?? null, store.get().cg.year], [{}, null, null]);
-    assert.doesNotMatch(render(tree(store), mod.options).text, /Flexi|capital gains report/);
+    assert.deepEqual(groups(store), ['group-tax']);
+    assert.doesNotMatch(render(tree(store), mod.options).text, /Flexi|from the capital gains report/);
   });
 });
