@@ -227,6 +227,9 @@ export function dateText(v: Value<DayNumber> | null): string {
 export const DIRECT_HOLDING_NOTE = "Held in the Direct plan: the figures shown are the Regular plan's, as for every fund of this table.";
 export const directHoldingNote = (b: PerfBucket): string => (b.groups.some((g) => g.funds.some((f) => f.plan === 'single-plan' || f.plan === 'direct')) ? DIRECT_HOLDING_NOTE.replace(', as for every fund of this table', '') : DIRECT_HOLDING_NOTE);
 
+/** The note of the schemes with only a Direct plan, for the number of rows; a slide with several tables prints one for all of them (C-22). */
+export const singlePlanNote = (count: number): string => `${DAGGER} ${plural(count, 'scheme has', 'schemes have')} only a Direct plan: the figures are that plan's.`;
+
 function names(list: readonly string[]): string {
   const xs = list.map(plainText);
   return xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
@@ -336,7 +339,7 @@ function bucketVM(b: PerfBucket, plan: PerformancePlan, directList: boolean, dec
     /* N8: the Direct list's single-plan rows show the Regular block's figures, which may be of another date */
     notes.push(directList
       ? `${DAGGER} ${plural(singlePlan, 'ETF has', 'ETFs have')} a single plan: the figures are the fund's own, from the Regular plans' data, ${dateText(b.singlePlanAsOn ?? null)}.`
-      : `${DAGGER} ${plural(singlePlan, 'scheme has', 'schemes have')} only a Direct plan: the figures are that plan's.`);
+      : singlePlanNote(singlePlan));
   }
   if (directHolding > 0) notes.push(`${DIRECT_HOLDING_MARKER} ${directHoldingNote(b)}`);
   if (noTwin.length > 0) notes.push(`${plural(noTwin.length, 'fund has', 'funds have')} no Direct plan in the Direct data, so the row is blank: ${names(noTwin)}.`);

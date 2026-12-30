@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { deckOfBook, move, type BookDeck } from '../helpers/deck-books-run.ts';
 import { equityBook } from '../helpers/argument-books.ts';
+import { screenLines } from '../helpers/screen-text.ts';
 import { readXlsx, sheetByName, sheetTable } from '../helpers/xlsx-read.ts';
 import type { DeckBook } from '../fixtures/deck-books.ts';
 
@@ -93,16 +94,38 @@ describe('CR-0077: the marks and notes of Performance: Proposed Funds', () => {
     }
     assert.ok(full.slides.join('\n').includes(HELD));
   });
-  test('the workbook marks the rows its notes speak of', async () => {
+  test('the workbook and the Rebalancing screen mark the rows their notes speak of', async () => {
     const { d } = await proposed(move(KOTAK, 10000, [[KOTAK_D, 5000], [HELD, 5000]]));
     await d.store.exportWorkbook();
     const rows = sheetTable(sheetByName(readXlsx(d.wiring.last.xlsx!.bytes), 'Proposed Funds')), names = rows.map((r) => String(r[rows[0]!.indexOf('Name')] ?? '')), notes = rows.filter((r) => r[0] === 'Note').map((r) => String(r[1]));
     assert.ok(names.includes(`${KOTAK_D} \u2020`) && names.includes(`${HELD} d`), names.join(' | '));
     for (const m of ['\u2020', 'd', 'a']) assert.equal(notes.some((n) => new RegExp(`: ${m}:? `).test(n)), names.some((n) => n.endsWith(` ${m}`)), `the mark ${m}`);
+    const screen = (await screenLines(d.store)).map((l) => l.text);
+    for (const [n, m] of [[KOTAK_D, '\u2020'], [HELD, 'd']] as const) assert.ok(screen.some((x) => x.replace(/[\s|]+/g, ' ').includes(`${n} ${m}`)), `${n} ${m}`);
   });
   test('a retirement plan that holds shares stands in no debt table, and is named as without returns', async () => {
     const R = 'HDFC Retirement Fund-Equity Plan(G)-Direct Plan', { slides } = await proposed(move(KOTAK, 10000, [[KOTAK_D, 5000], [R, 5000]])), t = slides.join('\n');
     assert.doesNotMatch(t, /Debt Oriented|CRISIL/);
     assert.ok(t.includes(R) && !new RegExp(`${R.replace(/[()]/g, '\\$&')}\\S?\t`).test(t), t);
+  });
+});
+
+/** No plan at all: Direct plans held in two tables of one slide, one of them beside a scheme with only a Direct plan, and a fund that matches no return data. */
+const noPlan = (only: boolean): DeckBook => {
+  const b = equityBook(), of = (i: number, name: string, amc: string, cat: string, mv: number, asset = 'Equity') => ({ ...b.book[0]!, name, amc, cat, asset, folio: `TN-${i}`, mv, invested: Math.round(mv * 0.8) });
+  const rows = [of(1, 'Axis Large Cap Fund-Reg(G)', 'Axis', 'Large Cap Fund', 14_000_000), of(2, HELD, 'Mirae Asset', 'Large Cap Fund', 6_000_000), ...(only ? [of(3, 'Zerodha CASE Nifty LargeMidcap 250 Index Fund(G)-Direct Plan', 'Zerodha', 'Index Funds', 2_500_000)] : []),
+    of(4, 'Sample Unmatched Fund', 'Sample Mutual Fund', 'Flexi Cap Fund', 3_500_000), of(5, 'HDFC Balanced Advantage Fund - Direct Plan - Growth Option', 'HDFC', 'Balanced Advantage', 5_500_000, 'Hybrid'),
+    of(6, 'Kotak Multi Asset Allocation Fund-Reg(G)', 'Kotak Mahindra', 'Multi Asset Allocation Fund', 5_000_000, 'Hybrid'), of(7, BOND, 'HSBC', 'Corporate Bond Fund', 8_000_000, 'Debt')];
+  return { ...b, id: 'two-notes' as never, holdings: rows.length, book: rows };
+};
+describe('CR-0077: the notes of the Performance Sheet, no plan', () => {
+  for (const only of [true, false]) test(`a held Direct plan in two tables of a slide${only ? ', one with a scheme that has only a Direct plan' : ''}: one note, and the fund without a row by its name`, async () => {
+    const d = await deckOfBook(noPlan(only), { channel: 'release', profile: 1 });
+    const slides = d.inv.slides.filter((_s, i) => d.ofSlide[i] === 'C-22').map((s) => s.shapes.map((x) => x.text).join('\n')), t = slides.find((x) => x.includes(`${HELD}d`))!;
+    assert.ok(t.includes('HDFC Balanced Advantage Fund - Direct Plan - Growth Optiond'), t);
+    assert.equal(t.match(/\bd (?:Held in the Direct plan|Direct plan held)/g)?.length, 1, t);
+    assert.ok(t.includes('1 holding is not matched to the return data, so its returns are not shown: Sample Unmatched Fund.'), t);
+    assert.match(t, /Benchmarks as on /);
+    if (only) { assert.doesNotMatch(t, /as for every fund of this table/); assert.match(t, /\u2020 (?:1 scheme has only|Only) a Direct plan/); }
   });
 });

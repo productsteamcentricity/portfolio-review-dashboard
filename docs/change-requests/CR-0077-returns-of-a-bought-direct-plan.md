@@ -31,13 +31,17 @@ The Rebalancing Holding Sheet (C-28) and Portfolio Actions (C-27) give amounts a
 1. A line is read at the plan its name says. For a line bought from the Direct list that is the record of that list, by its own key: no name is matched.
 2. One decision (`mfPlanRead`) for the weighted average returns, the after-plan analytics and Portfolio Quants, and the same one for the performance tables.
 3. On Performance: Proposed Funds the row of a Direct plan bought is marked, and a note says "in the Direct plan: the figures are that plan's", with their date where it is not
-   the table's. The rest of the table is Regular plans. The note gives no number of schemes: a slide with several tables prints it once. The note of a mark on a slide stands before the
-   sentences on the benchmarks, so a full slide keeps it. A held Direct plan beside a bought one is not said to be shown "as for every fund of this table".
+   the table's. The rest of the table is Regular plans. The note gives no number of schemes: a slide with several tables prints it once. A held Direct plan beside a bought one is not said to be shown "as for every fund of this table".
+   On a slide with several tables (also of the Performance Sheet) each mark has one note, for the rows of all the tables: the number of schemes with only a Direct plan is their
+   sum, and where one table's note leaves out "as for every fund of this table" the slide's does. When the two lines of the footnote are short of room this comes first: what the
+   tables are, the holdings with no row, as a count at least, and the benchmarks' date; then the marks' notes, if need be in their short form ("d Direct plan held: the Regular
+   plan's figures." and "† Only a Direct plan: that plan's figures."); then those holdings by name; then the notes in full and the rest. On 240 random invented books of that sheet no
+   count, date or mark's note is lost; in two of them, with two or more reasons for a missing row on one slide, a holding's name gives way to its count.
 4. A scheme that the Regular list itself carries as a Direct plan (12 today) is read as before.
 5. A fund in neither list has no figure. The other plan's figure is never used in its place.
 
 **Over the whole Direct list:** of 1,773 Direct names, 12 are also in the Regular list, 1,737 have one Regular plan of the same name and that plan leads back to the same Direct
-name, and 24 have none (retirement and children's plans mostly). Each reads its own record when bought, 26 of them without a return on file. 73 have returns on file and still no row on Performance: Proposed Funds: overseas funds of funds,
+name, and 24 have none (retirement and children's plans mostly). Each reads its own record when bought, 26 of them without a return to show: 15 have none on file, and 11 only a since-inception figure that is not shown. 96 have returns on file and still no row on Performance: Proposed Funds: overseas funds of funds,
 children's and retirement plans, whose kind the lists do not give. Their Regular plans have none either.
 
 6. The 2Y return of a debt fund bought in its Direct plan is the Direct list's.
@@ -45,7 +49,9 @@ children's and retirement plans, whose kind the lists do not give. Their Regular
 
 ## 4. What does not move
 
-A review without a plan, and a review whose plan buys only Regular plans: the deck and the workbook are the same, part by part (section 5).
+A review without a plan, and a review whose plan buys only Regular plans: every figure of the deck and the workbook is the same (section 5). The one
+thing that can differ is the footnote of a Performance Sheet slide (rule 3): one note for a mark that two tables gave in two forms or counted apart, and what stays when the
+footnote is full.
 
 ## 5. Tests
 
@@ -54,7 +60,7 @@ A review without a plan, and a review whose plan buys only Regular plans: the de
 ## 6. Not done
 
 - Performance: Proposed Funds shows a held Direct plan that is topped up at the Regular plan's figures, marked, as the Performance Sheet does (CR-0036). A Direct plan that is bought is shown at its own.
-- The 73 Direct plans with returns on file and no table (section 3).
+- The 96 Direct plans with returns on file and no table (section 3).
 - The date in the note is the Direct list's. Where only one of the two lists is replaced by an upload, it is also said of a scheme the Regular list itself carries as a Direct plan, whose
   figures are of the Regular list's date. Today both lists are of one date.
 - A move of a scheme to its own Direct plan raises its return by the plan's lower cost alone; no slide says so yet.

@@ -56,8 +56,9 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 ### Fixed (W-306, CR-0077, new dashboard's deck, workbook and Rebalancing screen; in review)
 
 - **A Direct plan that the rebalancing plan buys has its returns after the plan.** It showed "-" on the after-plan analytics and "No performance data" on Performance: Proposed
-  Funds, though the Direct list has them. It is read at the Direct plan's figures, and the page says so. A review without a plan, or whose plan buys only Regular plans, is the
-  same. Record: [CR-0077](docs/change-requests/CR-0077-returns-of-a-bought-direct-plan.md).
+  Funds, though the Direct list has them. It is read at the Direct plan's figures, and the page says so. A review without a plan, or whose plan buys only Regular plans, has
+  the same figures; where a slide of the Performance Sheet holds several tables, each mark has one note, and a full slide keeps the holdings with no row and the benchmarks' date.
+  Record: [CR-0077](docs/change-requests/CR-0077-returns-of-a-bought-direct-plan.md).
 
 ### Changed (W-290, CR-0064, new dashboard's deck, workbook and Rebalancing screen; in review)
 
