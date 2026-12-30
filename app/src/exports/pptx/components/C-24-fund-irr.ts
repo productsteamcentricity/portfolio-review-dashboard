@@ -171,8 +171,9 @@ export function renderC24(pptx: PptxPresentation, source: ReturnsScopeVM, opts: 
           put(c24Texts(l.row, list).map((t, c) => {
             const negative = c === 3 ? l.row.xirr.display.negative : false;
             const cell = fittedCell(table, 'body', t, { name: c === 0, negative });
-            const [name, why] = t.split('\n'), bold = { ...cell.options, bold: true };
-            return c === 0 ? why === undefined ? { ...cell, options: bold } : { text: [{ text: name!, options: { bold: true, breakLine: true } }, { text: why, options: { bold: false, color: colour('noteGrey') } }], options: bold }
+            const [name, why] = t.split('\n');
+            // the name alone is bold, by its own run: a run in a bold cell prints bold whatever it says, and the reason is measured in regular
+            return c === 0 ? why === undefined ? { ...cell, options: { ...cell.options, bold: true } } : { ...cell, text: [{ text: name!, options: { bold: true, breakLine: true } }, { text: why, options: { color: colour('noteGrey') } }] }
               : c === 4 ? { ...cell, options: { ...cell.options, bold: true, color: colour(look.figure) } } : cell;
           }), h);
           const at = cells.length - 1;

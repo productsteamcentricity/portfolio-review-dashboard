@@ -23,6 +23,7 @@ import { loadSheetJS } from '../helpers/sheetjs.ts';
 import { nodeWiring, reviewOf } from '../helpers/node-wiring.ts';
 import { readXlsx, sheetByName, sheetTable } from '../helpers/xlsx-read.ts';
 import { assertContentArea, assertLint, deckOf, lib } from '../exports/pptx/sheet-deck.ts';
+import { tableHeight } from '../acceptance/deck-acceptance-checks.ts';
 
 const LAKH = 100_000;
 const CLIENT = 'Sample Member One';
@@ -169,6 +170,11 @@ describe('CR-0072 (3): contributors and laggards, one line for a fund across its
     const { inv, result } = await deckOf((p) => renderC24(p, s, { logo: null, measure: cambria, previewMarker: null, sourceSentence: true, asOnText: '30 Sep 2026' }));
     assert.equal(result.pages, 1);
     assertContentArea(inv.slides[0]!); assertLint(inv.slides[0]!);
+    // as the file prints it: the reason under a name in regular, and no row taller than planned, or the table runs into the foot
+    for (const t of inv.slides[0]!.tables) {
+      assert.ok(tableHeight(t) <= t.rows.reduce((h, r) => h + r.h, 0) + 0.05, `${t.name}: ${tableHeight(t)} pt as drawn`);
+      for (const r of t.rows.filter((x) => x.cells[0]!.text.includes('\n'))) assert.deepEqual(r.cells[0]!.runs.map((x) => x.bold), [true, false], r.cells[0]!.text);
+    }
     return { foot: footOf(inv.slides[0]!), of: (id: 'contributors' | 'laggards'): string[][] => inv.slides[0]!.tables.find((t) => t.name === C24_NAMES.table(id))!.rows.map((r) => r.cells.map((c) => plain(c.text))) };
   };
   const by = (s: ReturnsScopeVM): string => s.notes.find((n) => n.id === LAGGARDS_NOTE)!.text;
