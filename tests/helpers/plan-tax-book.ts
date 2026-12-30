@@ -98,6 +98,48 @@ export function topUpRupees(name: string, rupees: number) {
 /** What the sales of KINDS_SALES release, in rupees: the five holdings sold whole. */
 export const KINDS_RELEASED = 1_920_000;
 
+/**
+ * A third book, one invented investor, for the holdings a plan's tax works on VALUE, and why (as on 30 Sep 2026):
+ *   noUnits: no units in the portfolio file; purchases of Rs 1,00,000 on 1 Jul 2020 and Rs 3,00,000 on 1 Jun 2026, no price; worth
+ *            Rs 6,00,000, so each rupee of cost is worth Rs 1.50. Half sold: the first purchase whole (long term, gain 50,000), then
+ *            a third of the second (short term, gain 50,000);
+ *   switched: 5,000 units in the portfolio file; switched in on 1 Mar 2024 for Rs 10,00,000, no price; worth Rs 15,00,000 (Rs 300 a
+ *            unit). Half sold: 2,500 units, Rs 7,50,000 on Rs 5,00,000 of cost, long term, gain 2,50,000;
+ *   units:   1,000 units bought at Rs 500 on 1 Feb 2022, worth Rs 900 a unit. Sold whole: long term, gain 4,00,000.
+ * Tax by hand (long term at 12.5% above the yearly Rs 1,25,000, short term at 20%, no surcharge, cess 4%):
+ *   all three: (7,00,000 - 1,25,000) x 12.5% = 71,875, + 10,000 = 81,875; with cess 85,150;
+ *   noUnits alone: 10,000; 10,400.   switched alone: (2,50,000 - 1,25,000) x 12.5% = 15,625; 16,250.
+ *   noUnits and switched: (3,00,000 - 1,25,000) x 12.5% = 21,875, + 10,000 = 31,875; 33,150.
+ *   noUnits and units: 40,625 + 10,000 = 50,625; 52,650.   switched and units: (6,50,000 - 1,25,000) x 12.5% = 65,625; 68,250.
+ */
+export const CEDAR = 'Sample Investor Cedar';
+export const VALUE = {
+  noUnits: 'Sample Sigma Large Cap Fund - Regular Plan - Growth',
+  switched: 'Sample Tau Mid Cap Fund - Regular Plan - Growth',
+  units: 'Sample Upsilon Flexi Cap Fund - Regular Plan - Growth',
+} as const;
+export const VALUE_BOOK: TabBook = {
+  book: [
+    hold(CEDAR, VALUE.noUnits, 'Large Cap Fund', 'Equity', MF, null, 400000, 600000),
+    hold(CEDAR, VALUE.switched, 'Mid Cap Fund', 'Equity', MF, 5000, 1000000, 1500000),
+    hold(CEDAR, VALUE.units, 'Flexi Cap Fund', 'Equity', MF, 1000, 500000, 900000),
+  ],
+  flows: [
+    flow(CEDAR, VALUE.noUnits, [2020, 7, 1], 'Purchase', null, -100000), flow(CEDAR, VALUE.noUnits, [2026, 6, 1], 'Purchase', null, -300000),
+    flow(CEDAR, VALUE.switched, [2024, 3, 1], 'Switch In', null, -1000000),
+    flow(CEDAR, VALUE.units, [2022, 2, 1], 'Purchase', 500, -500000),
+  ],
+};
+/** The second book with the two holdings on value of the third, held by its one investor: the most a footnote has to say (four things
+ * left out, a lot bought before 1 Feb 2018, holdings worked on value). Long-term gains 4,05,000 + 50,000 + 2,50,000, short-term 50,000. */
+export const KINDS_VALUE_BOOK: TabBook = {
+  book: [...KINDS_BOOK.book, hold(AMBER, VALUE.noUnits, 'Large Cap Fund', 'Equity', MF, null, 400000, 600000), hold(AMBER, VALUE.switched, 'Mid Cap Fund', 'Equity', MF, 5000, 1000000, 1500000)],
+  flows: [...KINDS_BOOK.flows, flow(AMBER, VALUE.noUnits, [2020, 7, 1], 'Purchase', null, -100000), flow(AMBER, VALUE.noUnits, [2026, 6, 1], 'Purchase', null, -300000), flow(AMBER, VALUE.switched, [2024, 3, 1], 'Switch In', null, -1000000)],
+};
+export const KINDS_VALUE_SALES: ReadonlyArray<readonly [name: string, part: number]> = [...KINDS_SALES, [VALUE.noUnits, 5000], [VALUE.switched, 5000]];
+/** The sales of the third book: half of the two holdings on value, the holding on units whole. */
+export const VALUE_SALES = { noUnits: [VALUE.noUnits, 5000], switched: [VALUE.switched, 5000], units: [VALUE.units, 10000] } as const satisfies Record<string, readonly [string, number]>;
+
 /** The plan: each fund sold whole, or `part` of it (hundredths of a percent); the money is kept as cash. */
 export const SALES: ReadonlyArray<readonly [name: string, part: number]> = [[FUND.flexi, 7500], [FUND.small, 10000], [FUND.bond, 10000], [FUND.mid, 10000], [FUND.value, 10000], [FUND.focused, 10000]];
 export function sell(sales: ReadonlyArray<readonly [string, number]> = SALES, cash = true) {
