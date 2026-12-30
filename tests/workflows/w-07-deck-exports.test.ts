@@ -647,7 +647,7 @@ test('W-56c N1: the family deck ties every C-24 XIRR to its true source on the s
     // a figure of the portfolio file is not marked: the footnote says in one sentence which lines take it (CR-0039)
     const kinds = new Set<string>();
     for (const r of s.tables.flatMap((t) => t.rows)) {
-      const row = rows.find((x) => x.label === r.cells[0]!.text);
+      const row = rows.find((x) => x.label === r.cells[0]!.text.split('\n')[0]); // CR-0072: a fund on both lists has a reason under its name
       if (!row) continue;
       assert.equal(r.cells[3]!.text, row.xirr.display.text === MISSING_MARKER ? 'NA' : row.xirr.display.text, row.label); // W-186: the fourth column
       kinds.add(row.xirrSource === 'irr' ? 'irr' : 'base');

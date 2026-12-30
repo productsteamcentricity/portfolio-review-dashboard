@@ -26,7 +26,7 @@ import type { ClientId, HoldingId } from '../../model/ids.ts';
 import type { AssetKey } from '../../model/review.ts';
 import type { DayNumber, Value } from '../../model/value.ts';
 import { ASSET_ORDER } from '../../model/review.ts';
-import { fundName } from '../../insights/language/format.ts';
+import { fundKeyOf } from '../match/fund-key.ts';
 import { present } from '../value.ts';
 import { groupFigures, isIncluded, pctOf, sourcesOf } from './totals.ts';
 import { assetKeyOf } from './allocation.ts';
@@ -95,8 +95,7 @@ function groupBy<K>(members: readonly Holding[], keyOf: (h: Holding) => K): Map<
   return out;
 }
 
-/** CR-0072: what tells one fund from another on the sheet: the scheme's name without its plan and option. */
-const fundOf = (h: Holding): string => fundName(h.instrumentName.replace(/\s+/g, ' ')).toLowerCase();
+const fundOf = (h: Holding): string => fundKeyOf(h.instrumentName);
 
 function sumCmv(members: readonly Holding[]): number {
   let s = 0;

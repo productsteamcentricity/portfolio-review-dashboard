@@ -63,7 +63,7 @@ export function sleevePct(c: number, shown?: boolean): string {
 
 /** Market value in whole paisa (1 Crore = 10^9 paisa), so the 90% test is exact in integers: a share of exactly 90.00%
  *  is shown, 89.9991% is not. Exact for a row of up to 90,000 Crore. */
-const paisa = (cr: number): number => Math.round(cr * 1e9);
+export const paisa = (cr: number): number => Math.round(cr * 1e9);
 /** covered / total at least 90%, in integers (both in paisa). */
 export function sleeveShareOk(coveredPaisa: number, totalPaisa: number): boolean {
   return coveredPaisa * 10 >= totalPaisa * 9;

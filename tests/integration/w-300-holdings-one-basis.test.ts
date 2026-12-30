@@ -1,7 +1,8 @@
 // covers: E-25 E-29 E-57 E-80 U-23 OD-18 CR-0072
 // CR-0072: a client's holdings and the contributors and laggards beside them, on one basis. One made-up book through the Node wiring:
 // a fund whose yearly return is above zero while its unrealised gain is below zero (units sold earlier), read on the screen, on the
-// slide and in the workbook. Every client, folio, amount, date and return is invented; the scheme names are public.
+// slide and in the workbook; and the two lists, one line for a fund across its folios, worked out by hand. Every client, folio, amount,
+// date and return is invented; the scheme names are public.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +10,10 @@ import type { BookRow } from '../fixtures/make-books.ts';
 import type { Holding } from '../../app/src/model/holding.ts';
 import type { Review } from '../../app/src/model/review.ts';
 import { ABSOLUTE_NOTE_DECK, buildHoldingsVM, UNITS_SOLD, XIRR_CAPTION, XIRR_CAPTION_DECK, type HoldingsVM } from '../../app/src/views/holdings.ts';
+import { BOTH_LISTS, buildBaseContributionsVM, LAGGARDS_NOTE, NO_CONTRIBUTOR_TEXT, WEIGHTED_FOLIOS } from '../../app/src/views/returns.ts';
+import type { ReturnsScopeVM } from '../../app/src/views/returns-vm.ts';
 import { FUND_ROWS_KEPT, renderC21, rowsBeforeSameFund } from '../../app/src/exports/pptx/components/C-21-holdings-sheet.ts';
+import { C24_BASIS, C24_FOLIOS, C24_NAMES, C24_ONE_ROW, renderC24 } from '../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 import { cambria } from '../../app/src/exports/pptx/measure.ts';
 import { footnoteFits } from '../../app/src/exports/pptx/client-table.ts';
 import { buildOverviewWorkbook, workbookInputFrom } from '../../app/src/exports/xlsx/overview-workbook.ts';
@@ -88,16 +92,16 @@ describe('CR-0072 (1): the gain of the units still held, under its own name, and
   });
 });
 
-describe('CR-0072 (2): one fund\'s folios stand together', () => {
-  const BETA = { dist: 'Sample Distributor Beta' };
-  /** One fund in two folios of one distributor whose rows state different returns, one at two distributors, one in two plans. */
-  const book = reviewOfBook('folios', [
-    row('Axis Large Cap Fund-Reg(G)', 60, 90, 14.2, 16.9), row('Bandhan Flexi Cap Fund-Reg(G)', 44, 40, 11.8, 14.6), row('Axis Flexi Cap Fund-Reg(G)', 38, 50, 12.6, 12.1),
-    row('Mirae Asset Large Cap Fund-Reg(G)', 26, 35, 12.9, 12.2), row('Axis Value Fund-Reg(G)', 24, 30, 10.5, 11), row('Bandhan Flexi Cap Fund-Reg(G)', 18, 25, 9.1, 13.2),
-    row('Axis Flexi Cap Fund-Reg(G)', 10, 12, 8.4, 12.1, BETA), row('Axis Value Fund-Dir(G)', 5, 6, 11.3, 11),
-    row('HSBC Corporate Bond Fund-Reg(G)', 24, 28, 7.1, 6.9, { cat: 'Corporate Bond Fund', asset: 'Debt' }),
-  ]);
+const BETA = { dist: 'Sample Distributor Beta' };
+/** One fund in two folios of one distributor whose rows state different returns, one at two distributors, one in two plans. */
+const book = reviewOfBook('folios', [
+  row('Axis Large Cap Fund-Reg(G)', 60, 90, 14.2, 16.9), row('Bandhan Flexi Cap Fund-Reg(G)', 44, 40, 11.8, 14.6), row('Axis Flexi Cap Fund-Reg(G)', 38, 50, 12.6, 12.1),
+  row('Mirae Asset Large Cap Fund-Reg(G)', 26, 35, 12.9, 12.2), row('Axis Value Fund-Reg(G)', 24, 30, 10.5, 11), row('Bandhan Flexi Cap Fund-Reg(G)', 18, 25, 9.1, 13.2),
+  row('Axis Flexi Cap Fund-Reg(G)', 10, 12, 8.4, 12.1, BETA), row('Axis Value Fund-Dir(G)', 5, 6, 11.3, 11),
+  row('HSBC Corporate Bond Fund-Reg(G)', 24, 28, 7.1, 6.9, { cat: 'Corporate Bond Fund', asset: 'Debt' }),
+]);
 
+describe('CR-0072 (2): one fund\'s folios stand together', () => {
   test('the funds by their whole value, a fund\'s holdings next to each other by value: on the screen, on the slide and in the workbook', async () => {
     const want = [ // in Crore: 0.90; 0.65 in two folios; 0.62 at two distributors; 0.36 in two plans; 0.35
       ['Axis Large Cap Fund-Reg(G)', '0.90'], ['Bandhan Flexi Cap Fund-Reg(G)', '0.40'], ['Bandhan Flexi Cap Fund-Reg(G)', '0.25'], ['Axis Flexi Cap Fund-Reg(G)', '0.50'], ['Axis Flexi Cap Fund-Reg(G)', '0.12'],
@@ -154,5 +158,85 @@ describe('CR-0072 (2): one fund\'s folios stand together', () => {
     const rows = (k: number) => tableOf(1, () => k).clients[0]!.rows;
     assert.deepEqual([rowsBeforeSameFund(rows(1)).size, rowsBeforeSameFund(rows(2)).size, rowsBeforeSameFund(rows(FUND_ROWS_KEPT)).size, rowsBeforeSameFund(rows(FUND_ROWS_KEPT + 1)).size], [0, 1, FUND_ROWS_KEPT - 1, 0]);
     assert.ok(pages(tableOf(3, () => 30)) <= 5, 'ninety rows of three funds fill their pages');
+  });
+});
+
+describe('CR-0072 (3): contributors and laggards, one line for a fund across its folios, every laggard on one basis', () => {
+  const family = (review: Review, performance: unknown = null): ReturnsScopeVM => buildBaseContributionsVM(review, performance as never).scopes.find((s) => s.kind === 'family')!;
+  const rows = (s: ReturnsScopeVM, id: 'contributors' | 'laggards'): string[][] => s.lists.find((l) => l.id === id)!.rows
+    .map((r) => [r.label, r.allocation.display.text, r.xirr.display.text, (id === 'laggards' ? r.against! : r.contribution).display.text]);
+  const slide = async (s: ReturnsScopeVM) => {
+    const { inv, result } = await deckOf((p) => renderC24(p, s, { logo: null, measure: cambria, previewMarker: null, sourceSentence: true, asOnText: '30 Sep 2026' }));
+    assert.equal(result.pages, 1);
+    assertContentArea(inv.slides[0]!); assertLint(inv.slides[0]!);
+    return { foot: footOf(inv.slides[0]!), of: (id: 'contributors' | 'laggards'): string[][] => inv.slides[0]!.tables.find((t) => t.name === C24_NAMES.table(id))!.rows.map((r) => r.cells.map((c) => plain(c.text))) };
+  };
+  const by = (s: ReturnsScopeVM): string => s.notes.find((n) => n.id === LAGGARDS_NOTE)!.text;
+
+  test('folios whose returns no one return can be worked out from: their XIRRs are printed, and their gaps count by market value', async () => {
+    const s = family(book);
+    // of 316 Lakh. Bandhan: (40 x 11.80 + 25 x 9.10) / 316 = 2.21; its gaps -2.80 and -4.10: (40 x -2.80 + 25 x -4.10) / 65 = -3.30
+    assert.deepEqual(rows(s, 'contributors'), [
+      ['Axis Large Cap Fund-Reg(G)', '28.48%', '14.20%', '4.04 pp'], ['Axis Flexi Cap Fund-Reg(G)', '19.62%', '12.60% / 8.40%', '2.31 pp'], ['Bandhan Flexi Cap Fund-Reg(G)', '20.57%', '11.80% / 9.10%', '2.21 pp'],
+      ['Mirae Asset Large Cap Fund-Reg(G)', '11.08%', '12.90%', '1.43 pp'], ['Axis Value', '11.39%', '10.50% / 11.30%', '1.21 pp'],
+    ]);
+    assert.deepEqual(rows(s, 'laggards'), [
+      ['Bandhan Flexi Cap Fund-Reg(G)', '20.57%', '11.80% / 9.10%', '-3.30 pp'], ['Axis Large Cap Fund-Reg(G)', '28.48%', '14.20%', '-2.70 pp'],
+      ['Axis Value', '11.39%', '10.50% / 11.30%', '-0.37 pp'], ['Axis Flexi Cap Fund-Reg(G)', '19.62%', '12.60% / 8.40%', '-0.31 pp'],
+    ]);
+    assert.equal(by(s), `Laggards: ranked by XIRR less benchmark XIRR, both since purchase, furthest behind first; ${WEIGHTED_FOLIOS}.`);
+    // all four are contributors too: each says why, on the screen's row and under its name on the slide
+    assert.deepEqual(s.lists.find((l) => l.id === 'laggards')!.rows.map((r) => r.reason), Array(4).fill(BOTH_LISTS.xirr));
+    assert.ok(s.lists.find((l) => l.id === 'contributors')!.rows.every((r) => r.reason === undefined));
+    const d = await slide(s);
+    assert.deepEqual(d.of('laggards').slice(2).map((r) => r[0]), ['Bandhan Flexi Cap Fund-Reg(G)', 'Axis Large Cap Fund-Reg(G)', 'Axis Value', 'Axis Flexi Cap Fund-Reg(G)'].map((n) => `${n}\n${BOTH_LISTS.xirr}`));
+    assert.ok(d.foot.includes(C24_BASIS.xirr) && d.foot.includes(C24_FOLIOS) && !d.foot.includes(C24_ONE_ROW), d.foot);
+  });
+
+  /** Every row bought on 30 Sep 2024 and valued two years of 365 days later, so (1 + r)^2 is market value over invested value. The Axis folios stand at
+   * two distributors, so they are two holdings; at one (`dist`), one holding of two rows of the file. */
+  const fits = (axis: ReadonlyArray<[number, number, number, number]>, dist?: string): Review => reviewOfBook('fits', [
+    ...axis.map(([invested, mv, x, b], i) => row('Axis Flexi Cap Fund-Reg(G)', invested, mv, x, b, { purchase: [2024, 9, 30], days: 730, dist: dist ?? ['Alpha', 'Beta'][i]! })),
+    row('Mirae Asset Large Cap Fund-Reg(G)', 50, 72, 20, 14, { purchase: [2024, 9, 30], days: 730 }),
+    row('HSBC Corporate Bond Fund-Reg(G)', 60, 65.2, 4.24, 6, { purchase: [2024, 9, 30], days: 730, cat: 'Corporate Bond Fund', asset: 'Debt' }),
+  ]);
+
+  test('folios whose purchases give one return: the line contributes at the XIRR it prints, worked out by hand', async () => {
+    // 40 grown to 48.40 (10% a year) and 10 to 14.40 (20%): 62.80 on 50, (1 + r)^2 = 1.256, r = 12.07%. Of 200 Lakh: 31.40% x 12.07% = 3.79, where the
+    // average of the two rates, 12.29%, would give 3.86. The benchmark of both is 13%: 0.93 behind
+    const axis: Array<[number, number, number, number]> = [[40, 48.4, 10, 13], [10, 14.4, 20, 13]];
+    const s = family(fits(axis)), one = family(fits(axis, 'Alpha'));
+    assert.deepEqual(rows(s, 'contributors'), [['Mirae Asset Large Cap Fund-Reg(G)', '36.00%', '20.00%', '7.20 pp'], ['Axis Flexi Cap Fund-Reg(G)', '31.40%', '12.07% (c)', '3.79 pp'], ['HSBC Corporate Bond Fund-Reg(G)', '32.60%', '4.24%', '1.38 pp']]);
+    assert.equal(((Math.sqrt(62.8 / 50) - 1) * 100 * 0.314).toFixed(2), '3.79');
+    assert.deepEqual(rows(s, 'laggards'), [['HSBC Corporate Bond Fund-Reg(G)', '32.60%', '4.24%', '-1.76 pp'], ['Axis Flexi Cap Fund-Reg(G)', '31.40%', '12.07% (c)', '-0.93 pp']]);
+    assert.ok(!by(s).includes(WEIGHTED_FOLIOS));
+    const d = await slide(s);
+    assert.ok(d.foot.includes(C24_BASIS.xirr) && d.foot.includes(C24_ONE_ROW) && !d.foot.includes(C24_FOLIOS), d.foot);
+    // folios the file's reader brought together already print the same, and Portfolio Holdings has them in one row too: nothing to say in the foot
+    assert.deepEqual([rows(one, 'contributors'), rows(one, 'laggards')], [rows(s, 'contributors'), rows(s, 'laggards')]);
+    assert.ok(!(await slide(one)).foot.includes(C24_ONE_ROW));
+  });
+
+  test('a line that takes away is no contributor, however few the others are; with none that adds the list says so', () => {
+    const s = family(fits([[40, 32.4, -10, 13], [10, 8.1, -10, 13]]));
+    assert.deepEqual([rows(s, 'contributors').map((r) => r[0]), rows(s, 'laggards').map((r) => [r[0], r[3]])], [
+      ['Mirae Asset Large Cap Fund-Reg(G)', 'HSBC Corporate Bond Fund-Reg(G)'], [['Axis Flexi Cap Fund-Reg(G)', '-23.00 pp'], ['HSBC Corporate Bond Fund-Reg(G)', '-1.76 pp']],
+    ]);
+    assert.equal(s.lists.find((l) => l.id === 'laggards')!.rows[0]!.reason, undefined, 'in one list only');
+    const down = { ...sold, holdings: sold.holdings.map((h) => ({ ...h, xirr: { ...h.xirr, v: -2 } as Holding['xirr'] })) } as Review;
+    assert.deepEqual([rows(family(down), 'contributors'), family(down).lists[0]!.emptyText], [[], NO_CONTRIBUTOR_TEXT]);
+  });
+
+  test('a file with no benchmark XIRR: every laggard by its 3Y return against its category benchmark, and the title, the head and the foot say so', async () => {
+    const none = { kind: 'missing', status: 'NOT AVAILABLE IN SUPPLIED DATA', reason: 'invented' } as unknown as Holding['bmXirr'];
+    const bare = { ...book, holdings: book.holdings.map((h) => ({ ...h, bmXirr: none })) } as Review;
+    const ids = (n: string): string[] => bare.holdings.filter((h) => h.instrumentName.startsWith(n)).map((h) => h.id as string);
+    const fund = (n: string, pct: number, tenor: '3Y' | '1Y' = '3Y') => ({ holdingIds: ids(n), excess: { pct, tenor, bench: 'invented' } });
+    const s = family(bare, { regular: [{ groups: [{ funds: [fund('Bandhan Flexi', -1.4), fund('Axis Large', 0.8), fund('Axis Flexi', -2.6), fund('Mirae', -5, '1Y')] }] }] });
+    assert.deepEqual(rows(s, 'laggards').map((r) => [r[0], r[3]]), [['Axis Flexi Cap Fund-Reg(G)', '-2.60 pp'], ['Bandhan Flexi Cap Fund-Reg(G)', '-1.40 pp']]);
+    assert.equal(by(s), "Laggards: ranked by 3Y return less the category benchmark's (less than half of the value ranked has an XIRR and a benchmark XIRR), furthest behind first; 3 lines have no 3Y return against a benchmark.");
+    const d = await slide(s);
+    assert.deepEqual([d.of('laggards')[0]![0], d.of('laggards')[1]![4], d.of('laggards')[2]![0]], ['TOP 2 LAGGARDS (By 3Y Return Against Category Benchmark)', '3Y Return less Benchmark', `Axis Flexi Cap Fund-Reg(G)\n${BOTH_LISTS['3Y']}`]);
+    assert.ok(d.foot.includes(C24_BASIS['3Y']) && d.foot.includes('Laggards: 3 lines with no such figure are not ranked.'), d.foot);
   });
 });
