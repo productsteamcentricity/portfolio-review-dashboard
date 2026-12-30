@@ -16,6 +16,7 @@ import type { OverviewVM } from '../views/overview-vm.ts';
 import type { Prefs } from '../services/storage.ts';
 import type { LogoAsset, Wiring } from './wiring.ts';
 import type { MatchReport } from '../engine/match/resolve-holdings.ts';
+import { NO_CONFIRMED_NAMES, confirmedName, nameId, transactionsRespelt, withConfirmedNames, type ConfirmedNames } from '../engine/match/near-names.ts'; // CR-0075
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import type { MonitorUploads } from '../data/performance-sources.ts';
 import type { LoadedMonitor, MonitorBlocks, MonitorLoadError, MonitorUploadKind } from '../ingest/load-monitor.ts';
@@ -66,7 +67,7 @@ import type { MatchRoute } from '../engine/match/resolve-holdings.ts';
 import type { WeightedReturn } from '../model/returns.ts';
 import { excessByHolding, WEIGHTED_TENORS } from '../engine/returns/performance.ts';
 import { indexFundIds } from '../engine/returns/index-holding.ts';
-import { auditNotRunAcknowledged, auditValidationDecision } from '../services/audit-log.ts';
+import { auditFundName, auditNotRunAcknowledged, auditValidationDecision } from '../services/audit-log.ts';
 // A31 (M9a, W-7): the deck picker's picks and the deck downloads; the workbook's look-through sheets with the MF Monitor's date.
 import type { FrameDeckExport } from './wiring.ts';
 import type { CioPagesExport, LookthroughExport, ObservationsExport, WorkbookScope } from '../exports/xlsx/overview-workbook.ts';
@@ -147,6 +148,8 @@ export type AppState = {
   upload: UploadState;
   /** M2.1: what each holding of the loaded file was matched to (E-19); null before a file loads or without fund data. */
   match: MatchReport | null;
+  /** CR-0075: the fund names the analyst confirmed for this review's files, by the name as the file has it. `upload.loaded` and `irr.loaded` carry them. */
+  names: ConfirmedNames;
   /** M3b: section 5's performance tables of the review's holdings; null without a review or without the hook. */
   performance: PerformanceResult | null;
   /** M2.1: the month's monitor files uploaded in section 1; kept when the family changes (they are not family data). */
@@ -472,6 +475,13 @@ function benchRetOfPage(erTable: CioRefs['erTable']): { block: Record<string, un
 }
 /** W-175: Regular plan, every distributor, no ratio of the analyst's. */
 export const NO_COST: CostChoice = Object.freeze({ plan: 'regular' as const, distributor: null, overrides: Object.freeze({}) });
+/** CR-0075: the expense ratios the analyst typed go with the holdings they were typed for when these take another name (`before` and `after`: the same holdings). */
+function ratiosRenamed(typed: CostChoice['overrides'], before: readonly Holding[], after: readonly Holding[]): CostChoice['overrides'] {
+  const out = { ...typed }, named = new Set(after.map((h) => h.instrumentName));
+  before.forEach((h, i) => { const to = after[i]!.instrumentName; if (Object.hasOwn(typed, h.instrumentName) && !Object.hasOwn(out, to)) out[to] = typed[h.instrumentName]!; });
+  for (const h of before) if (!named.has(h.instrumentName)) delete out[h.instrumentName];
+  return out;
+}
 
 /**
  * A request for a review mode (architecture §11 "Switching"): refused while a check of `failing` is not met (With
@@ -571,6 +581,9 @@ export type Action =
   | { type: 'ips-limit'; key: IpsKey; band: Band | null }
   | { type: 'ips-category'; id: CategoryId; value: CategoryTarget | null }
   | { type: 'ips-reset' }
+  // CR-0075: the analyst confirms one of the nearest names of the lists for a name of the file that matched nothing; and takes it back
+  | { type: 'fund-name'; id: string; key: string }
+  | { type: 'fund-name-back'; id: string }
   | IrrAction; // M3a returns (NB-03)
 
 export type Store = {
@@ -1076,6 +1089,7 @@ function initialState(logo: LogoAsset | null, inputKey: number): AppState {
   return {
     upload: emptyUpload(),
     match: null,
+    names: NO_CONFIRMED_NAMES, // CR-0075: a new family starts with no name confirmed
     performance: null,
     monitors: {},
     monitorKey: 0,
@@ -1318,8 +1332,26 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     for (const slot of Object.values(monitors)) if (slot?.loaded) Object.assign(o, slot.loaded.blocks);
     return o;
   };
-  /** The file's holdings matched (matching never blocks a file: on any failure they stay unmatched). */
-  const matched = (loaded: LoadedBaseFile, monitors: AppState['monitors']): { loaded: LoadedBaseFile; report: MatchReport | null } => {
+  /** CR-0075: the two files as they were read, by the file in use (its fund names respelt, its holdings matched): a confirmed name
+   * always starts from them, so that it can be taken back. */
+  const asRead = new WeakMap<object, unknown>();
+  const readOf = <T extends object>(inUse: T): T => (asRead.get(inUse) as T | undefined) ?? inUse;
+  /** The transactions file of a state with the confirmed names. */
+  const irrNamed = (s: AppState): AppState => {
+    if (s.irr.loaded === null) return s;
+    const read = readOf(s.irr.loaded), irr = transactionsRespelt(read.irr, s.names), loaded = irr === read.irr ? read : { ...read, irr };
+    if (loaded === s.irr.loaded) return s;
+    if (loaded !== read) asRead.set(loaded, read);
+    return { ...s, irr: { ...s.irr, loaded } };
+  };
+  /** The file's holdings matched, each under its confirmed name (matching never blocks a file: on any failure they stay unmatched). */
+  const matched = (read: LoadedBaseFile, monitors: AppState['monitors'], names: ConfirmedNames): { loaded: LoadedBaseFile; report: MatchReport | null } => {
+    const holdings = withConfirmedNames(read.base.holdings, names);
+    const m = matchedFile(holdings === read.base.holdings ? read : { ...read, base: { ...read.base, holdings: [...holdings] } }, monitors);
+    if (m.loaded !== read) asRead.set(m.loaded, read);
+    return m;
+  };
+  const matchedFile = (loaded: LoadedBaseFile, monitors: AppState['monitors']): { loaded: LoadedBaseFile; report: MatchReport | null } => {
     if (!deps.wiring.matchHoldings) return { loaded, report: null };
     try {
       return deps.wiring.matchHoldings(loaded, overridesOf(monitors));
@@ -1398,7 +1430,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
   /** After a monitor changes: the loaded file matched again against the data now in use. */
   const rematch = (s: AppState): AppState => {
     if (!s.upload.loaded) return s;
-    const m = matched(s.upload.loaded, s.monitors);
+    const m = matched(readOf(s.upload.loaded), s.monitors, s.names);
     return recompute({ ...s, upload: { ...s.upload, loaded: m.loaded }, match: m.report });
   };
 
@@ -1411,7 +1443,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       return { ...s, upload: { ...s.upload, stage: 'upload', loaded: null, error: { kind: 'review-failed', message: messageOf(err) } }, review: null, vm: null, performance: null };
     }
     if (isLoadError(result)) return { ...s, upload: { ...s.upload, stage: 'upload', loaded: null, error: result }, match: null, review: null, vm: null, performance: null };
-    const m = matched(result, s.monitors);
+    const m = matched(result, s.monitors, s.names);
     return { ...s, upload: { ...s.upload, stage: 'validate', loaded: m.loaded, error: null }, match: m.report, review: null, vm: null, performance: null };
   };
 
@@ -1744,8 +1776,23 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
       }
       // M3a returns (NB-03)
       case 'irr-picked': case 'irr-unreadable': case 'irr-accept': case 'irr-remove':
-        set(irrReduce(state, a, deps.wiring));
+        set(irrNamed(irrReduce(state, a, deps.wiring)));
         return;
+      // CR-0075: a click on one of the nearest names of the lists, and its taking back. The names reach both files before anything reads them.
+      case 'fund-name': case 'fund-name-back': {
+        const loaded = state.upload.loaded, near = a.type === 'fund-name' ? state.match?.near?.find((n) => n.id === a.id) : undefined;
+        const offer = near?.offers.find((o) => o.key === (a.type === 'fund-name' ? a.key : ''));
+        if (!loaded || (a.type === 'fund-name' ? !near || !offer : !Object.hasOwn(state.names, a.id))) return;
+        const names = { ...state.names };
+        if (near && offer) names[a.id] = confirmedName(near, offer, loaded.base.holdings); else delete names[a.id];
+        const holdings = near ? near.holdingIds.length : readOf(loaded).base.holdings.filter((h) => nameId(h.instrumentName) === a.id).length;
+        const m = matched(readOf(loaded), state.monitors, names), entry = auditFundName(deps.wiring.now, { action: near ? 'confirmed' : 'taken-back', holdings });
+        set(recompute(irrNamed({
+          ...state, names, upload: { ...state.upload, loaded: m.loaded }, match: m.report, exportLog: [...state.exportLog, { ...entry, id: `edit:${state.exportLog.length + 1}` }],
+          cost: { ...state.cost, overrides: ratiosRenamed(state.cost.overrides, loaded.base.holdings, m.loaded.base.holdings) },
+        })));
+        return;
+      }
     }
   };
 

@@ -20,6 +20,7 @@ import type { HoldingId, InstrumentRef, ProductClass } from '../../model/ids.ts'
 import { buildCrosswalk, makeUniverse, resolveInstrument, type Crosswalk, type Universe } from './crosswalk.ts';
 import { NEW_BUILD_MATCHING, referenceVocabulary, type MatchOptions } from './instrument.ts';
 import { nameKey, normalize } from './normalize.ts';
+import type { NearName } from './near-names.ts';
 import { parseOwnerAliases, type OwnerAliasTable } from './owner-aliases.ts';
 import { holdingClass, nonMfRule, parseProductClassRulesDetailed, type ProductClassRule, type SkippedRule } from './product-class.ts';
 import { parseAmfiIsinRecord } from './amfi-isin.ts';
@@ -68,6 +69,9 @@ export type MatchReport = {
   aliasesApproved: string | null;
   /** The product-class rules the page did not apply, with the reason (never applied loosely). */
   skippedRules: readonly SkippedRule[];
+  /** CR-0075: the names that matched nothing, and the names a slip gave to another fund, each with the nearest names of the lists
+   * (near-names.ts): offered, never taken. */
+  near?: readonly NearName[];
   /** Set when matching could not run at all (CHAT-008 B1): the reason, shown as an error in the import report, so a
    * failure never reads as "every holding unmatched". */
   failed?: string;

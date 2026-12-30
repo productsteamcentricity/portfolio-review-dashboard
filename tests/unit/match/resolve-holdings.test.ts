@@ -85,7 +85,7 @@ describe('resolveHoldings on the committed reference data', () => {
     assert.equal(count('none'), 1);
     assert.deepEqual(vm.otherClasses, [{ label: 'Fixed deposits', count: 1 }]);
     assert.deepEqual(vm.matchedTo.map((r) => r.holding), ['ICICI Prudential Bluechip Fund - Growth']);
-    assert.deepEqual(vm.unmatched, [{ holding: 'Synthetic Unknown Opportunities Fund', kind: 'mutual fund' }]);
+    assert.deepEqual(vm.unmatched, [{ holding: 'Synthetic Unknown Opportunities Fund', kind: 'mutual fund', matchedTo: null, id: 'synthetic unknown opportunities fund', count: 1, list: 'fund list', offers: [], said: null }]);
     assert.match(vm.summary, /^6 holdings are matched to reference data and 1 is unmatched; 1 holding is of a class with no fund data\.$/);
     assert.doesNotMatch(JSON.stringify(vm), new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`), 'no en or em dash');
   });

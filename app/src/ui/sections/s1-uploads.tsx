@@ -114,7 +114,7 @@ export function S1BaseFile({ store, state }: { store: Store; state: AppState }) 
 
 export function S1Uploads({ store, state, logos }: { store: Store; state: AppState; logos: readonly LogoAsset[] }) {
   const loaded = state.upload.loaded;
-  const report = loaded ? buildImportReport(loaded.source, loaded.base, state.match) : null;
+  const report = loaded ? buildImportReport(loaded.source, loaded.base, state.match, state.names) : null;
   const sources: SourceFile[] = registerSources(state.upload, state.review ? state.review.sources : null);
   // M3a returns (NB-03): the IRR file joins the register at the stage its strip shows.
   const irrStage = irrSlotView(state.irr, true).stage;
@@ -155,7 +155,8 @@ export function S1Uploads({ store, state, logos }: { store: Store; state: AppSta
       {report ? (
         <Group id="group-import-report" title="Import report" note={report.fileName} focusable>
           <ImportReport report={report} answers={state.answers}
-            onAnswer={(field, choice) => { answered(); store.dispatch({ type: 'answer', field, choice }); }} />
+            onAnswer={(field, choice) => { answered(); store.dispatch({ type: 'answer', field, choice }); }}
+            onUseFund={(id, key) => store.dispatch({ type: 'fund-name', id, key })} onTakeBack={(id) => store.dispatch({ type: 'fund-name-back', id })} />
         </Group>
       ) : null}
 

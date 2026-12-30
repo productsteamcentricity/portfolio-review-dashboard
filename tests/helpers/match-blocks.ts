@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { buildMatchContext, type MatchBlocks, type MatchContext } from '../../app/src/engine/match/resolve-holdings.ts';
+import { nearContext, type NearContext } from '../../app/src/engine/match/near-names.ts';
 import type { MonitorBlocks } from '../../app/src/ingest/load-monitor.ts';
 import { refdataBlock } from './legacy-engine.ts';
 import { REPO } from './sheetjs.ts';
@@ -26,4 +27,14 @@ export function committedMatchContext(overrides?: MonitorBlocks): MatchContext {
     return buildMatchContext({ ...b, MF_PERF: overrides.MF_PERF ?? b.MF_PERF, SIF_PERF: overrides.SIF_PERF ?? b.SIF_PERF, PMS_PERF: overrides.PMS_PERF ?? b.PMS_PERF, AIF_PERF: overrides.AIF_PERF ?? b.AIF_PERF }); // W-190, as ui/wiring.ts
   }
   return (ctx ??= buildMatchContext(committedBlocks()));
+}
+
+let near: { match: MatchContext; direct: unknown; ctx: NearContext } | undefined;
+/** CR-0075: the lists the nearest names come from, as ui/wiring.ts's pageNearContext builds them for a match context. */
+export function committedNearContext(match: MatchContext, overrides?: MonitorBlocks): NearContext {
+  const direct = overrides?.MF_PERF_DIRECT;
+  if (near?.match !== match || near.direct !== direct) {
+    near = { match, direct, ctx: nearContext(match, { MF: Object.keys(direct ?? refdataBlock('MF_PERF_DIRECT')), SIF: Object.keys(refdataBlock('SIF_PERF_DIRECT')) }) };
+  }
+  return near.ctx;
 }

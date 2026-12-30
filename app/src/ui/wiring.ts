@@ -35,6 +35,7 @@ import type { PerformanceResult } from '../engine/returns/performance.ts';
 import type { RebalancingSheetInput } from '../exports/xlsx/sheets/rebalancing.ts'; // W-177
 import type { Holding } from '../model/holding.ts';
 import { buildMatchContext, matchLoaded, type MatchContext, type MatchReport } from '../engine/match/resolve-holdings.ts';
+import { nearContext, withNearNames, type NearContext } from '../engine/match/near-names.ts'; // CR-0075
 import { loadMonitor, type LoadedMonitor, type MonitorBlocks, type MonitorLoadError, type MonitorSheetJS, type MonitorUploadKind } from '../ingest/load-monitor.ts';
 import type { MonitorScheme } from '../ingest/vendor/mf-monitor.ts';
 import { buildIrrTemplate, IRR_TEMPLATE_FILE_NAME } from '../exports/xlsx/irr-template.ts'; // PLAN-05: the blank IRR file template (NB-03)
@@ -155,6 +156,17 @@ function pageMatchContext(overrides?: MonitorBlocks): MatchContext | null {
   return ctx;
 }
 
+/** CR-0075: the lists the nearest names come from: the match context's, and the Direct plans' names beside them. Built at the first name that matches nothing. */
+let nearNamesContext: { match: MatchContext; direct: unknown; ctx: NearContext } | null = null;
+function pageNearContext(overrides?: MonitorBlocks): NearContext | null {
+  const match = pageMatchContext(overrides), direct = overrides?.MF_PERF_DIRECT;
+  if (match === null) return null;
+  if (nearNamesContext?.match !== match || nearNamesContext.direct !== direct) {
+    nearNamesContext = { match, direct, ctx: nearContext(match, { MF: Object.keys(direct ?? readBlock('MF_PERF_DIRECT') ?? {}), SIF: Object.keys(readBlock('SIF_PERF_DIRECT') ?? {}) }) };
+  }
+  return nearNamesContext.ctx;
+}
+
 /** The look-through context: the blocks parsed once, the context built once for the embedded data and once per set of
  * uploads (the uploaded MF Monitor and SIF Monitor blocks and, A15, the client uploads, by identity); null when the page has
  * no look-through data. */
@@ -223,7 +235,7 @@ export function browserWiring(build: BuildStamp): Wiring {
     now,
     // M3a returns (NB-03). TODO(I-41): the loaded IRR file becomes ReviewRequest.irr, and its returns Review.returns (computeReview)
     loadIrrFile: (bytes, fileName) => loadIrrFile(bytes, fileName, XLSX as SheetJSLike, { now }),
-    matchHoldings: (loaded, overrides) => matchLoaded(loaded, pageMatchContext(overrides)),
+    matchHoldings: (loaded, overrides) => withNearNames(matchLoaded(loaded, pageMatchContext(overrides)), () => pageNearContext(overrides)),
     loadMonitor: (kind, bytes, fileName, regular) => kind === 'pms-aif'
       ? loadPaPerformance(bytes, fileName, XLSX as unknown as ClientSheetJS, { PMS_PERF: readBlock('PMS_PERF'), AIF_PERF: readBlock('AIF_PERF') }) // W-190; D226 F5: the embedded categories
       : loadMonitor(kind, bytes, fileName, XLSX as unknown as MonitorSheetJS, regular ?? readBlock('MF_PERF') ?? undefined),
