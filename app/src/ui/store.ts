@@ -125,6 +125,7 @@ import { cioStage2Of, identityKey, type CioStage2 } from '../views/cio-stage2-vm
 import { cioStage3Of, type CioStage3 } from '../views/cio-stage3-vm.ts'; // W-232: the four stage-3 CIO pages
 import type { Stage3Input } from '../insights/stage3/run.ts';
 import { acceptedCg, cgReduce, emptyCg, type CgAction, type CgState } from './cg-state.ts'; // CR-0069: the capital gains report
+import { cleanFileName } from '../ingest/capital-gains.ts';
 import { reportRecordOf, taxTransactionsOf } from './cg-views.ts'; // CR-0069
 import type { TaxTransactionsInput } from '../exports/xlsx/sheets/tax-transactions.ts'; // CR-0069
 import { mfAnalysis } from '../engine/mf-analysis.ts';
@@ -1178,6 +1179,11 @@ export function reviewBar(state: AppState): { logo: LogoAsset | null; familyLabe
   };
 }
 
+/** CR-0069 (V-262): the name of a client's file loses a PAN before the page keeps it, so no screen, deck, workbook or import
+ * report can show it. The vendor's monitors are not files of a client: their names stay as they are. */
+const withCleanName = (a: Action): Action =>
+  ('fileName' in a && a.type !== 'monitor-picked' && a.type !== 'monitor-unreadable' ? { ...a, fileName: cleanFileName(a.fileName) } : a);
+
 export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonly LogoAsset[]; screener?: ScreenerPort }): Store {
   let state = initialState(restoreLogo(deps.prefs, deps.logos), 0);
   /** The bytes of the file on screen, kept so that an answer can re-read them; never in the state or storage. */
@@ -1450,7 +1456,8 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
   };
   const recompute = (s: AppState): AppState => (accepted(s) ? compute(s) : s);
 
-  const dispatch = (a: Action): void => {
+  const dispatch = (taken: Action): void => {
+    const a = withCleanName(taken);
     switch (a.type) {
       case 'file-picked': {
         session += 1;

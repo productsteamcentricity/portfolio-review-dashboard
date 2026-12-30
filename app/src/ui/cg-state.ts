@@ -6,7 +6,7 @@
 
 import type { UploadStage } from '../model/source.ts';
 import type { LoadError } from '../model/review.ts';
-import { scrubText, type CgRepeatAnswer, type CgReviewContext } from '../ingest/capital-gains.ts';
+import type { CgRepeatAnswer, CgReviewContext } from '../ingest/capital-gains.ts';
 import type { LoadedCgFile } from '../ingest/load-cg.ts';
 import type { UploadError } from './upload-slot.ts';
 import type { AppState } from './store.ts';
@@ -18,6 +18,7 @@ export type CgRepeats = { byEvent: Readonly<Record<string, CgRepeatAnswer>>; all
 
 export type CgState = {
   stage: UploadStage | null;
+  /** Without a PAN: the store removes one from the name of every client's file (store.ts withCleanName). */
   fileName: string | null;
   size: number;
   loaded: LoadedCgFile | null;
@@ -47,9 +48,6 @@ const NO_REPEATS: CgRepeats = Object.freeze({ byEvent: Object.freeze({}) as Read
 export function emptyCg(inputKey: number): CgState {
   return { stage: null, fileName: null, size: 0, loaded: null, error: null, repeats: NO_REPEATS, year: null, inputKey };
 }
-
-/** Such files often carry the investor's PAN in their name: it is removed before the name is kept (design §3). */
-const cleanName = (name: string): string => scrubText(name).text;
 
 /** The bytes of each report read, for the time its record lives. */
 const bytesOf = new WeakMap<LoadedCgFile, Uint8Array>();
@@ -81,15 +79,14 @@ export function cgReduce(s: AppState, a: CgAction, baseAccepted: boolean, reader
   switch (a.type) {
     case 'cg-picked': {
       if (!baseAccepted) return u;
-      const fileName = cleanName(a.fileName);
-      const picked: CgState = { ...emptyCg(u.inputKey + 1), stage: 'upload', fileName, size: a.bytes.length };
+      const picked: CgState = { ...emptyCg(u.inputKey + 1), stage: 'upload', fileName: a.fileName, size: a.bytes.length };
       if (!reader) return { ...picked, error: { kind: 'review-failed', message: 'this build has no reader for a capital gains report' } };
-      const out = read(s, reader, a.bytes, fileName, NO_REPEATS);
+      const out = read(s, reader, a.bytes, a.fileName, NO_REPEATS);
       return 'cg' in out ? { ...picked, stage: 'validate', loaded: out } : { ...picked, error: out };
     }
     case 'cg-unreadable':
       if (!baseAccepted) return u;
-      return { ...emptyCg(u.inputKey + 1), stage: 'upload', fileName: cleanName(a.fileName), size: a.size, error: { kind: 'unreadable', message: 'the browser could not read the file' } };
+      return { ...emptyCg(u.inputKey + 1), stage: 'upload', fileName: a.fileName, size: a.size, error: { kind: 'unreadable', message: 'the browser could not read the file' } };
     case 'cg-accept':
       return canAcceptCg(u, baseAccepted) ? { ...u, stage: 'review' } : u;
     case 'cg-remove':

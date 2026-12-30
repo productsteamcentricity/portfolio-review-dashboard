@@ -183,6 +183,10 @@ export function scrubText(text: string): { text: string; tags: number; tokens: n
   return { text: out, tags, tokens };
 }
 
+/** The name of a client's file as the app keeps, shows and writes it: such names often carry the investor's PAN, which is
+ * removed (design §3). Used by the loaders and by the page's state for every file of a client. */
+export const cleanFileName = (name: string): string => scrubText(name).text;
+
 /**
  * The PAN of one raw lot row, normalised to upper case, or null (design §3, PD-16 item 3): the PAN-shaped token inside
  * Account Name's "[PAN: ...]" tag, else a bare PAN-shaped token in Account Name, else the first PAN-shaped token in any

@@ -11,7 +11,7 @@ import type { SourceFile } from '../model/source.ts';
 import type { LoadError } from '../model/review.ts';
 import type { CgImport, CgOptions } from './capital-gains.ts';
 import { readWorkbook, WorkbookReadError } from './workbook.ts';
-import { CG_PARSER_VERSION, parseCapitalGains, scrubText } from './capital-gains.ts';
+import { CG_PARSER_VERSION, cleanFileName, parseCapitalGains } from './capital-gains.ts';
 import { BASE_FILE_LIMITS } from './load-base.ts';
 import { sha256Hex } from '../services/sha256.ts';
 import { missing } from '../engine/value.ts';
@@ -43,7 +43,7 @@ export function loadCgFile(bytes: Uint8Array, fileName: string, xlsx: SheetJSLik
   const cg = parseCapitalGains(wb, { ...opts, sourceId });
   const source: SourceFile = {
     id: sourceId,
-    fileName: scrubText(fileName).text, // a PAN in the file's own name is never kept (design §3)
+    fileName: cleanFileName(fileName), // a PAN in the file's own name is never kept (design §3)
     role: 'capital-gains',
     class: 'N',
     asOn: missing(STATUS.NOT_AVAILABLE, 'the data date of a capital-gains statement is not read'),

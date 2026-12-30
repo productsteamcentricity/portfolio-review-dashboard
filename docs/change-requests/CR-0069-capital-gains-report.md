@@ -22,6 +22,9 @@ Every name and figure here is invented.
 - Where the report writes a row of a sale more than once, it asks how to count it (every row as stated, or each repeated row once), sale by sale or for all. Until the
   answer, no total of that year is given.
 - The report stays in the browser's memory. It is not stored and not logged, and a PAN in it, or in the name of its file, is removed as the file is read.
+- **The names of the family's other files** follow the same rule (the base file, the transactions file, a statement and a bonds file): "Base_[PAN removed]_Sep.xlsx". The PAN goes
+  before the page keeps the name, so the slots, the review bar, the import reports, the source register, the workbook and a deck cannot show it. A vendor's monitor keeps its name.
+  A name with five letters, four digits and a letter in a row is taken for a PAN too ("Review2026v2"): it is shown shorter, and nothing else changes.
 
 ## 2. The check of the year's sales: section 7
 
