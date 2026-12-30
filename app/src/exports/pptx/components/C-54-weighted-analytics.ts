@@ -104,6 +104,8 @@ export function c54FundHeading(lines: readonly Line[], when: 'now' | 'pre' | 'po
 const fitHeading = (t: string, w: number, measure: Measure): string => (measure.width(t, 9.5, true) <= w - 10 ? t : t.replace(C54_HEADS.funds, () => 'FUNDS'));
 
 const covers = (f: WeightedFigure): string => `over ${deckPct(f.covered * 100)}`;
+/** The label of the first tile: how many mutual funds are held. */
+const FUNDS_HELD = 'Mutual funds held';
 /** The tiles: a figure that is not known has none. After the plan each carries the figure before it; a weighted one what it covers, on both sides. */
 export function c54Tiles(side: AnalyticsSide, before: AnalyticsSide | null): KpiStripItem[] {
   const out: KpiStripItem[] = [];
@@ -112,7 +114,7 @@ export function c54Tiles(side: AnalyticsSide, before: AnalyticsSide | null): Kpi
   };
   const t = side.a.total, b = before?.a.total ?? null;
   const others = side.a.funds.filter((f) => !f.fund).length;
-  add('Mutual funds held', t.funds === null ? null : String(t.funds), b && b.funds !== null ? String(b.funds) : null, others > 0 ? `and ${others} other ${others === 1 ? 'holding' : 'holdings'}` : 'each scheme once');
+  add(FUNDS_HELD, t.funds === null ? null : String(t.funds), b && b.funds !== null ? String(b.funds) : null, others > 0 ? `and ${others} other ${others === 1 ? 'holding' : 'holdings'}` : 'each scheme once');
   const fig = (k: WeightedMetric, label: string, show: (v: number) => string): void => { const x = t.m[k], y = b?.m[k] ?? null; add(label, x ? show(x.v) : null, y ? `${show(y.v)} ${covers(y)}` : null, x ? `${covers(x)} of the value` : '', x ? covers(x) : ''); };
   if (side.a.hasScore) fig('score', 'Score (weighted)', deckPct);
   fig('r3y', RETURN_LABEL.r3y, deckPct);
@@ -122,11 +124,13 @@ export function c54Tiles(side: AnalyticsSide, before: AnalyticsSide | null): Kpi
   return out;
 }
 /**
- * CR-0065: a side with nothing to show: no tile (the number of mutual funds, the weighted score, return, Sharpe ratio and alpha and the
- * overlap with the index are all unknown) and no weighted figure of its total, so that every weighted cell of the two tables is "-".
- * The slide picker leaves such a page out and says why (views/deck-picker-vm.ts); the renderer draws what it is given either way.
+ * CR-0065: a side with nothing to show: no weighted figure of its total, so that every weighted cell of the two tables is "-", and no
+ * tile that carries the page: the weighted score, return, Sharpe ratio and alpha and the overlap with the index are all unknown, and
+ * the number of mutual funds is unknown or 0 ("0 Mutual funds held" is no figure to print a page for: a client with portfolio
+ * services only). The slide picker leaves such a page out and says why (views/deck-picker-vm.ts), before a plan, after it and
+ * without one; the renderer draws what it is given either way.
  */
-export const c54Empty = (side: AnalyticsSide): boolean => c54Tiles(side, null).length === 0 && C54_METRICS.every(([k]) => side.a.total.m[k] === null);
+export const c54Empty = (side: AnalyticsSide): boolean => C54_METRICS.every(([k]) => side.a.total.m[k] === null) && c54Tiles(side, null).every((t) => t.label === FUNDS_HELD && t.value === '0');
 
 /** How the figures are read: printed over the footnote, never left out. */
 /** Two lines under every slide of the piece: first what the figures are, then their dates and what is missing. The sheet has the definitions in full. */
@@ -159,8 +163,9 @@ const kinds = { isTotal: (r: Line) => r.kind === 'grandTotal', isGroupHeader: (r
 export function goldHeading(slide: PptxSlide, box: Box, text: string, name: string): void {
   slide.addText(xmlSafe(text), { ...inchBox(box), fontFace: FONT, fontSize: 9.5, bold: true, color: colour('ink'), fill: { color: colour('tan') }, align: 'left', valign: 'middle', margin: [4, 4, 0, 0], objectName: name });
 }
-/** CR-0065: under a fund table that goes on to the next slide: how many of its lines the reader has seen by the end of this slide (the Total is none of them). */
-export const c54Continued = (shown: number, all: number): string => `${shown} of ${all}, continued on the next slide`;
+/** CR-0065: under a fund table that goes on to the next slide: how many of its lines the reader has seen by the end of this slide (the Total is none of them).
+ * "lines", because a line is a mutual fund or a product of other holdings ("PMS (7 holdings)"): beside "28 Mutual funds held" a bare "24 of 32" puzzled. */
+export const c54Continued = (shown: number, all: number): string => `${shown} of ${all} lines, continued on the next slide`;
 /** The room that line takes under its table: a line of the deck's least type, a point over it and a point under it. */
 const MORE = FIT.table.denseMin * FIT.leading + 2;
 function continued(slide: PptxSlide, x: number, y: number, w: number, shown: number, all: number, id: string): void {
@@ -180,6 +185,7 @@ export function textNeed(ps: readonly Paragraph[], w: number, size: number, meas
   return hi;
 }
 export function drawParagraphs(slide: PptxSlide, ps: readonly Paragraph[], box: Box, heading: string, id: string, max: number, measure: Measure): number {
+  if (ps.length === 0) return max; // no paragraph, no heading: a gold bar with nothing under it says nothing
   goldHeading(slide, { ...box, h: C54_LAYOUT.heading }, heading, `${id} text heading`);
   const own = { x: box.x, y: box.y + C54_LAYOUT.heading + 4, w: box.w, h: box.h - C54_LAYOUT.heading - 4 };
   const page = fitBullets(bulletsOf(ps), own, max, INDENT, measure, Math.min(...C54_LAYOUT.textSizes))[0]!;
@@ -255,8 +261,9 @@ function sizing(inp: C54Input, measure: Measure) {
   const kept = <T>(f: (w: number, h: number) => T): ((w: number, h: number) => T) => { const known = new Map<string, T>(); return (w, h) => { const k = `${w}|${h}`; if (!known.has(k)) known.set(k, f(w, h)); return known.get(k) as T; }; };
   const catsIn = kept((w, h) => tried(w, h, catHeads, cats, catShares, L.rowMax));
   const fundsIn = kept((w, h) => tried(w, h, fundHeads, funds, fundShares, L.rowMax));
-  /** The height the paragraphs take in a type, with their heading and the gap over it. */
-  const textOf = kept((w, size) => textNeed(inp.paragraphs, w, size, measure) + TEXT_HEAD + L.gap);
+  /** The height the paragraphs take in a type, with their heading and the gap over it; none where there is no paragraph. */
+  const textAt = (w: number, size: number): number => (inp.paragraphs.length === 0 ? 0 : textNeed(inp.paragraphs, w, size, measure) + TEXT_HEAD + L.gap);
+  const textOf = kept(textAt);
   const tiles = c54Tiles(inp.side, inp.before);
   /** No table of `n` lines under its header stands in `h` points: each takes the least row at the very least. */
   const tooTall = (n: number, h: number): boolean => (n + 1) * LEAST_ROW > h + 1e-6;
@@ -326,7 +333,7 @@ function sizing(inp: C54Input, measure: Measure) {
   // the categories across the slide with the paragraphs under them: on one slide in the first type that allows it
   const across = (): Fit => {
     const at = (size: number): Fit => {
-      const need = textNeed(inp.paragraphs, width, size, measure) + TEXT_HEAD + L.gap;
+      const need = textAt(width, size);
       return fit(width, room, catHeads, cats, catShares, L.rowMax, (rows) => (rows.includes(cats[0]!) ? strip : 0) + (rows.includes(cats[cats.length - 1]!) ? need : 0));
     };
     return L.textSizes.filter((z) => z >= L.textUsual).map(at).reduce((a, t) => (t.pages.length < a.pages.length ? t : a));

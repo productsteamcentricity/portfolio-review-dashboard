@@ -173,6 +173,9 @@ export type DeckInputs = {
    * No renderer reads it yet.
    */
   scenario: DeckScenario | null;
+  /** CR-0065 (review V-258): the Portfolio Analytics of the portfolio as it is would be a page of dashes (store.ts analyticsNowNoneOf:
+   * C-54's c54Empty of the side now). Left out: it is not so. Worked there and not here: the current dashboard's bundle reads this file. */
+  analyticsNowNone?: boolean;
   /**
    * W-171: section 8's Market Update slides as the deck draws them (views/market-update.ts marketDeckOf): the slides kept in,
    * with the analyst's edits, or why there are none. Left out: the page carries none (C-04 is then absent with MARKET_NONE).
@@ -419,6 +422,8 @@ export const R_C54_NONE = 'No holding has a value, so there is nothing to weight
 export const R_C54_PLAN = 'The analytics before and after the plan are in the Rebalancing section';
 /** CR-0065: the plan buys a fund that has no record (one typed by name) and no fund held after it has a figure: a page of dashes is left out. */
 export const R_C54_POST_NONE = 'None of this slide\'s figures is known after the plan';
+/** CR-0065 (review V-258): no mutual fund is held and no figure of the page is known: the page of dashes is left out before a plan and without one too. */
+export const R_C54_NOW_NONE = 'No mutual fund is held and none of this slide\'s figures is known';
 
 /** W-177: why each With Rebalancing slide is absent for this deck, or nothing when it can be drawn. */
 function rebalancingAbsent(inp: DeckInputs, scope: DeckScope): Map<string, string> {
@@ -434,8 +439,9 @@ function rebalancingAbsent(inp: DeckInputs, scope: DeckScope): Map<string, strin
   // CR-0052: no share of a total at or below zero, so no weighted analytics (the workbook's sheet likewise: rebalancingAnalytics)
   const now = noShareReason(inp.review.assets), then = noShareReason(sc.after.assets);
   if (now ?? then) for (const id of RB_ANALYTICS) out.set(id, now ? now.slice(0, -1) : `After the plan: ${then!.charAt(0).toLowerCase()}${then!.slice(1, -1)}`);
-  // CR-0065: a page with nothing to show is left out and says why; the portfolio now always has its number of funds
+  // CR-0065: a page with nothing to show is left out and says why: after the plan, and before it where no mutual fund is held and nothing is known
   if (sc.analyticsNone && !out.has('C-54:post')) out.set('C-54:post', R_C54_POST_NONE);
+  if (inp.analyticsNowNone && !out.has('C-54:pre')) out.set('C-54:pre', R_C54_NOW_NONE);
   if (!v.post.equity) out.set('C-15:post', v.post.why ?? R_RB_C15);
   if (!v.post.debt) out.set('C-16:post', v.post.why ?? R_RB_C16);
   if (!v.overlap) out.set('C-17:post', v.post.why ?? (overlapPostWhy(sc.after) === OVERLAP_POST_FEW ? OVERLAP_POST_FEW.slice(0, -1) : R_RB_C17));
@@ -540,6 +546,7 @@ export function deckPlanOf(inp: DeckInputs): DeckPlan {
   if (scope.kind !== 'family') absent.set('C-54', R_C54_SCOPE);
   else if (!inp.review.holdings.some((h) => h.inclusion.status === 'included' && h.cmv.kind === 'value' && h.cmv.v > 0)) absent.set('C-54', R_C54_NONE);
   else if (noShareReason(inp.review.assets)) absent.set('C-54', noShareReason(inp.review.assets)!.slice(0, -1));
+  else if (inp.analyticsNowNone) absent.set('C-54', R_C54_NOW_NONE);
   else if (inp.mode === 'RB' && !absent.has('C-54:pre')) absent.set('C-54', R_C54_PLAN);
   else data['C-54'] = { present: true };
   // W-178: the AI Analyst's draft, With Rebalancing only, whatever the plan's checks (the draft is not the plan)

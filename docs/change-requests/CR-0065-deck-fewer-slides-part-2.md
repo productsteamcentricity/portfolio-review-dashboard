@@ -41,7 +41,7 @@ Rules (`components/C-54-weighted-analytics.ts`):
   rest stand on further slides of funds alone, in as few columns and slides as hold them, the count in the title ("(1/2)", "(2/2)").
   A further slide never has fewer than eight lines (`restLeast`), so that it is not left mostly blank: the first slide gives up lines
   for it, and the rows of a further slide grow to 32 pt at the most. 30 funds are 23 and 8 lines; 40 are 25 and 16.
-- **A fund table that goes on says so under it,** on every slide but its last: "23 of 30, continued on the next slide" (section 8).
+- **A fund table that goes on says so under it,** on every slide but its last: "23 of 30 lines, continued on the next slide" (section 8).
 - **One arrangement for the two slides of a plan,** so that the reader finds each part at the same place before and after. Where both
   sides fit one slide, it is the first arrangement that holds both; else the arrangement with the fewest slides over the two sides.
   Each side then has the slides its own funds need: a plan that goes from 30 funds to 16 has two slides before and one after.
@@ -145,7 +145,8 @@ Rules:
 
 - **Nothing to show** (`c54Empty`): no tile (the number of mutual funds, the weighted score, three-year return, Sharpe ratio and
   alpha, the overlap with the index) and no weighted figure in the total line, so that every weighted cell of both tables is "-".
-  The portfolio before a plan always has its number of funds, so only the page after a plan is left out so.
+  The portfolio before a plan always has its number of funds, so only the page after a plan is left out so. (Section 10: a
+  number of 0 carries no page either, so a page before a plan can be left out too.)
 - **The other slides of the plan stay:** Pre-Rebalancing Portfolio Analytics, Portfolio Actions, Rebalance and Why and the
   Rebalancing Holding Sheet are in the deck as before.
 - **Every other strip of tiles has a list that cannot be empty:** the allocation (three tiles), the equity and the debt analytics
@@ -208,7 +209,7 @@ Rules:
 | --- | --- | --- |
 | The row of an unticked section divider (the slide picker) | the title and an empty tick, no words | "Left out of the selected slides" beside the title |
 | The tiles over the categories alone (Portfolio Analytics, the *tall* arrangement) | each tile's text centred in the tile: a tile whose second line wraps had its figure higher than its neighbours' | every tile's text starts at one height: the figures stand level |
-| A fund table of Portfolio Analytics that goes on to a further slide | it ended without a total and without a word; only "(1/2)" in the title said so | under it, at the right: "23 of 30, continued on the next slide" |
+| A fund table of Portfolio Analytics that goes on to a further slide | it ended without a total and without a word; only "(1/2)" in the title said so | under it, at the right: "23 of 30 lines, continued on the next slide" |
 | Recent Market Updates on one slide | the table's two bullets at 9.5 pt, the further eight at 12 pt | all ten at 11 pt |
 | Section 8, its lead and its summary | "The ... Market Update slides, as they go into the deck": eight cards, six slides | "The ... Market Update slides. In the deck, two slides with the same title share one slide where both fit."; the summary: "... before they go into the deck." |
 
@@ -282,6 +283,28 @@ and the large book with 21, 28 and 35 mutual funds), before and after, table by 
 Not done: the tables that are not fitted by `fit.ts` (the projections table of Current vs Sample is laid out by hand); the body
 cells (KI-593). PowerPoint was not run: the room is the one section 7 measured on LibreOffice's pictures.
 
+## 10. After the review of the mends: three things the reader sees (at the join)
+
+| | Before | Now |
+| --- | --- | --- |
+| The line under a fund table that goes on (section 8) | "24 of 32, continued on the next slide", beside the tile "28 Mutual funds held": the 32 are 28 funds and four lines of other products ("PMS (7 holdings)") | "24 of 32 **lines**, continued on the next slide" |
+| Portfolio Analytics of a client who holds no mutual fund, where no other figure of the page is known (portfolio services only, a bond only) | drawn before a plan and in a review without one: one tile, "0 Mutual funds held", over tables of dashes | **left out**; the slide picker and the deck's list of what is not in it say "No mutual fund is held and none of this slide's figures is known" |
+| The gold heading of the paragraphs where the page has no paragraph (a book of one or two young funds) | drawn, with nothing under it | not drawn; its room goes to the tables |
+
+Rules:
+
+- **Nothing to show** (`c54Empty`, section 6) is now also the page whose only tile would be "0 Mutual funds held": no weighted
+  figure in the total line, and the overlap with the index not known. The number of funds carries the page from one fund on. A
+  known overlap with the index carries it too.
+- **Each page for itself.** The page of a review without a plan, the page before a plan and the page after it are each left out
+  by this one rule. A client with portfolio services only who buys a known fund gets the page after the plan alone, with the
+  number of funds held then; the other slides of the plan stay.
+- The side as it is now is worked once for a review and its sources (`ui/store.ts`, `analyticsNowNoneOf`), not at every reading
+  of the slide picker.
+- **No paragraph, no heading** (`drawParagraphs`), and no room is kept for one: the tables of such a page take the height the
+  heading and its gap took.
+- Not changed: the workbook's Rebalancing Analytics sheet and the screen.
+
 ## Tests
 
 `tests/exports/pptx/c54-fund-paging.test.ts` (the three arrangements by the number of funds, the split of 30 and 40 funds, one
@@ -298,6 +321,10 @@ Section 8: `tests/workflows/w-07b-divider-ticks.test.ts` (the picker drawn: the 
 `tests/exports/pptx/native-objects.test.ts` (`level`), `tests/exports/pptx/c54-fund-paging.test.ts` (the line under a fund table that
 goes on, in each arrangement; the tiles level), `tests/exports/pptx/c04-recent-market.test.ts` (test 8: one size, where it holds and
 where each keeps its own), `tests/exports/pptx/c04-market-pictures.test.ts` (three pictures, three slides fewer).
+Section 10: `tests/exports/pptx/c54-fund-paging.test.ts` (150 funds on three slides: the line on the second slide counts the first
+with it, "88 of 150 lines", and the tables of the first two slides leave the line its room), `tests/exports/pptx/deck-empty-plans.test.ts`
+(the six books of one holding without a plan and with one: the page is in the deck or left out with its reason; a PMS that buys a
+known fund; a side with no fund and nothing known, and with the overlap known).
 Section 9: `tests/exports/pptx/fit.test.ts` (over a run of widths: a table with a header line that fills its cell takes the fit with
 the room where that is free and stays as it was where it would cost; a table without such a line is the same with and without
 the rule).

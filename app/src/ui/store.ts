@@ -633,7 +633,21 @@ export function deckInputsOf(s: AppState, cio: 'peek' | 'compute' = 'peek'): Dec
   const run = cioWordedRunOfState(s, pageCioRefs(), cio === 'peek');
   // A33: section 4's overlap choice and the MF Monitor's date, for the C-17 and C-16 slides of the same scope.
   // A35: section 3's edits, the look-through's error and the page's index proxies, so the observation slides run as section 3 does.
-  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, irrReturns: s.irr.returns, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), tax: taxOfDeck(s), ipsProfile: s.ipsProfile, ipsOverrides: s.ipsAdjust.overrides, deckNames: s.deckNames, mfa: mfaSources(mfaAsOn(s.review)), fundScores: s.fundScores ?? null, hasLogo: s.logo !== null, cio: { state: cioShownStateOf(s, run), run, stage2: cioStage2OfState(s, pageCioRefs(), cio === 'peek'), stage3: cioStage3OfState(s, pageCioRefs(), cio === 'peek'), refs: pageCioRefs() } };
+  return { review: s.review, overview: s.vm, performance: s.performance, returns: s.irr.vm, irrReturns: s.irr.returns, lookthrough: s.lookthrough.result, scopeKey: s.scopeKey, mode: s.observations.mode, overlap: s.overlap, mfAsOn: mfAsOnOf(s.monitors), observations: s.observations, lookthroughError: s.lookthrough.error, indexProxies: pageIndexProxies(), scenario: scenarioOfFile(s), market: marketOfDeck(s), cost: costOfDeck(s), tax: taxOfDeck(s), ipsProfile: s.ipsProfile, ipsOverrides: s.ipsAdjust.overrides, deckNames: s.deckNames, mfa: mfaSources(mfaAsOn(s.review)), fundScores: s.fundScores ?? null, hasLogo: s.logo !== null, cio: { state: cioShownStateOf(s, run), run, stage2: cioStage2OfState(s, pageCioRefs(), cio === 'peek'), stage3: cioStage3OfState(s, pageCioRefs(), cio === 'peek'), refs: pageCioRefs() }, ...(analyticsNowNoneOf(s) ? { analyticsNowNone: true } : {}) };
+}
+
+/** CR-0065 (review V-258): the Portfolio Analytics of the portfolio as it is would be a page of dashes: no mutual fund held and no
+ * figure known (C-54's c54Empty of the side now), so the picker leaves it out, before a plan and without one. Worked once for a
+ * review and its sources, not at every reading of the picker. */
+const nowNoneMemo = new WeakMap<Review, { performance: unknown; lookthrough: unknown; scores: unknown; none: boolean }>();
+function analyticsNowNoneOf(s: AppState): boolean {
+  const review = s.review;
+  if (!review || !review.holdings.some((h) => h.inclusion.status === 'included' && h.cmv.kind === 'value' && h.cmv.v > 0)) return false;
+  const scores = s.fundScores ?? null, m = nowNoneMemo.get(review);
+  if (m && m.performance === s.performance && m.lookthrough === s.lookthrough.result && m.scores === scores) return m.none;
+  const none = c54Empty(weightedBeforeAfter({ review, performance: s.performance, lookthrough: s.lookthrough.result, indexProxies: pageIndexProxies(), mfa: mfaSources(mfaAsOn(review)), fundScores: scores }, null).before);
+  nowNoneMemo.set(review, { performance: s.performance, lookthrough: s.lookthrough.result, scores, none });
+  return none;
 }
 
 /** W-176: section 7's view-model at the review's one scope (state.scopeKey), for the tab and the slides C-34 to C-38 alike, so
@@ -930,6 +944,7 @@ const DECK_INPUT_IDENTITY: IdentityOf<ScreenDeckInput> = {
   ipsProfile: WHOLE, // W-180: section 2's IPS profile
   deckNames: WHOLE, // CR-0037: the name on the cover and in the titles that carry one
   hasLogo: WHOLE, // CR-0062: with no logo the deck has no logo page
+  analyticsNowNone: WHOLE, // CR-0065: Portfolio Analytics of the portfolio as it is has nothing to show
   ipsOverrides: WHOLE, // CR-0025: the analyst's own numbers over it (replaced, never changed in place)
   fundScores: (m) => (m ? m.size : null), // CR-0052: the pack's scores (the pack itself is among the uploads in use)
   cio: (c) => c?.state ?? null, // CR-0020: the CIO pages' edits and ticks (their run follows the inputs above and the pack)

@@ -22,6 +22,15 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   of the test books 60 of 78 such tables are mended (the Consolidated Holding Sheet, the performance sheet, the categories of
   Portfolio Analytics) and no deck has a slide more. No figure changes. The body cells of the other tables: KI-593. Record:
   [CR-0065](docs/change-requests/CR-0065-deck-fewer-slides-part-2.md), section 9.
+- **Portfolio Analytics is not printed as a page of dashes.** For a client who holds no mutual fund and of whom no other figure of
+  the page is known (portfolio services only, a bond only), the page had one tile, "0 Mutual funds held", over tables of dashes,
+  before a plan and in a review without one. It is left out now, and the slide picker says why: "No mutual fund is held and none of
+  this slide's figures is known". Where such a client buys a known fund, the page after the plan stands, alone.
+- **No heading over nothing.** Where Portfolio Analytics has no paragraph, the gold heading of the paragraphs is not drawn and its
+  room goes to the tables.
+- **"24 of 32 lines, continued on the next slide".** The line under a fund table that goes on names what it counts: a line is a
+  mutual fund or a product of other holdings, so the number could differ from "28 Mutual funds held" beside it. Record: CR-0065,
+  section 10.
 
 ### Fixed (W-292, CR-0065, new dashboard's deck; in review)
 - **A plan into a fund typed in by name no longer stops the deck.** Where nothing of Post-Rebalancing Portfolio Analytics is known
@@ -46,7 +55,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   are in a deck as before.
 - **A single paragraph under a full table has its room** (Portfolio Analytics, Rebalance and Why): its height was measured as none.
 - **After the review, five things the reader sees:** the row of an unticked section divider says "Left out of the selected slides"; a fund
-  table of Portfolio Analytics that goes on to a further slide says so under it ("23 of 30, continued on the next slide"); the figures of the
+  table of Portfolio Analytics that goes on to a further slide says so under it ("23 of 30 lines, continued on the next slide"); the figures of the
   tiles stand level where the tiles stand over the categories alone; all ten bullets of Recent Market Updates have one size (11 pt this month;
   9.5 and 12 pt before); section 8 says that two slides with the same title share one slide in the deck. Record: CR-0065, section 8.
   No figure, row or sentence of a slide changes; the line under a fund table that goes on is the one new line of words. Record, with the

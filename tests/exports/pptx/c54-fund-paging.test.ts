@@ -4,7 +4,7 @@
 // CR-0065 (fewer slides): one slide wherever the tables hold at the deck's least type (9 pt, rows of 12.8 pt): the funds beside the
 // categories under the tiles, or down the whole slide with the tiles over the categories; with more funds the first slide holds as many
 // as fit and a further slide only the rows left, never fewer than eight lines. Each slide of a plan takes the slides its own funds need.
-// A fund table that goes on says so under it ("23 of 30, continued on the next slide"); over the categories alone the tiles' figures stand level.
+// A fund table that goes on says so under it ("23 of 30 lines, continued on the next slide"); over the categories alone the tiles' figures stand level.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -48,6 +48,8 @@ describe('the fund table of Portfolio Analytics', () => {
     });
   }
   const short = (i: number): string => `Synthetic ${i + 1} Flexi Cap`;
+  /** The lines of 150 funds on their three slides (the last with its Total): pinned, so that a change of the split is seen. */
+  const C54_150 = [25, 63, 63];
   const named = (s: Slide, re: RegExp): Table[] => s.tables.filter((t) => re.test(t.name));
   const lines = (s: Slide): number => named(s, /funds table/).reduce((n, t) => n + t.rows.length - 1, 0);
   const titleOf = (s: Slide): string => s.shapes.find((o) => o.name === 'chrome title')!.text;
@@ -109,7 +111,7 @@ describe('the fund table of Portfolio Analytics', () => {
   });
   test('CR-0065: a fund table that goes on says so under it, on every slide but its last: how many of its lines the reader has seen; a table that ends says nothing', async () => {
     const notes = (s: Slide) => s.shapes.filter((o) => / funds continued$/.test(o.name));
-    assert.equal(c54Continued(23, 30), '23 of 30, continued on the next slide');
+    assert.equal(c54Continued(23, 30), '23 of 30 lines, continued on the next slide');
     // one slide: the table ends on it with its total, and no such line stands under it
     for (const n of [12, 22, 28]) assert.deepEqual((await draw(C54_PRE_ID, book(n, short))).inv.slides.flatMap(notes), [], `${n} funds`);
     // many categories: they stand across the slide, and all the funds on slides of their own
@@ -143,6 +145,23 @@ describe('the fund table of Portfolio Analytics', () => {
       assert.equal(seen, n, `${what}: every fund counted once`);
       d.inv.slides.forEach((s) => assert.deepEqual([...layoutFindings(s, C54_PRE_ID), ...checkSlide(s, C54_PRE_ID, 14)].map((f) => JSON.stringify(f)), [], what));
     }
+  });
+  test('CR-0065 (review V-258): 150 funds stand on three slides; the SECOND goes on too: its line counts both slides, and the tables over it leave the line its room', async () => {
+    const notes = (s: Slide) => s.shapes.filter((o) => / funds continued$/.test(o.name));
+    const d = await draw(C54_PRE_ID, book(150, short)), three = d.inv.slides.filter((s) => named(s, /funds table/).length > 0);
+    const bottom = CONTENT_AREA.y + CONTENT_AREA.h - C54_LAYOUT.under, room = FIT.table.denseMin * FIT.leading + 2;
+    assert.deepEqual([d.result.layout, d.result.pages, three.length], ['column', 3, 3]);
+    const [a, b, c] = three.map(lines) as [number, number, number];
+    assert.deepEqual([a, b, c], C54_150, 'the lines of the three slides (the last with its Total)');
+    assert.equal(a + b + c - 1, 150, 'every fund once');
+    assert.deepEqual(three.map((s) => notes(s).map((o) => o.text)), [[c54Continued(a, 150)], [c54Continued(a + b, 150)], []], 'the second slide counts the first with it');
+    assert.equal(notes(three[1]!)[0]!.text, '88 of 150 lines, continued on the next slide');
+    for (const s of three.slice(0, 2)) {
+      const note = notes(s)[0]!, tables = named(s, /funds table/), end = Math.max(...tables.map((t) => t.y + tableHeight(t)));
+      assert.ok(end <= bottom - room + 0.05, `slide ${s.index}: the tables end at ${end.toFixed(1)} and leave the line ${room.toFixed(1)} pt over ${bottom.toFixed(1)}`);
+      assert.ok(note.y >= end - 0.01 && note.y - end < 2 && note.y + note.h <= bottom + 0.05, `slide ${s.index}: the line stands directly under the tallest table, over the footnote`);
+    }
+    d.inv.slides.forEach((s) => assert.deepEqual([...layoutFindings(s, C54_PRE_ID), ...checkSlide(s, C54_PRE_ID, 14)].map((f) => JSON.stringify(f)), []));
   });
   test('CR-0065: over the categories alone the tiles\' texts start at the top, so that their figures stand level; across the slide each tile is centred, as before', async () => {
     const strip = (s: Slide): string => s.xml.split(/<p:graphicFrame\b[^>]*>/).find((x) => /name="[^"]*kpi strip"/.test(x))!.split('</p:graphicFrame>')[0]!;

@@ -43,7 +43,7 @@ const NOT_EXERCISED: readonly string[] = [
 /** The most objects a slide of the type has, the layout's own (title band, rule, foot band, logo) among them.
  * C-47 went from 11 to 13 with CR-0055, on purpose: the slide was drawn again as one page (the record names its thirteen objects).
  * C-54 went from 13 to 14 with CR-0065, on purpose: a first slide whose fund table goes on has a line under that table that says so
- * ("23 of 30, continued on the next slide"); every other slide of the type has 13 at the most, as before. */
+ * ("23 of 30 lines, continued on the next slide"); every other slide of the type has 13 at the most, as before. */
 const OBJECT_CEILING: Readonly<Record<string, number>> = {
   'C-01': 7, 'C-03': 6, 'C-04': 20, 'C-05': 7, 'C-06': 5, 'C-07': 56, 'C-08': 14, 'C-09': 9,
   'C-10': 9, 'C-11': 9, 'C-12': 7, 'C-13': 17, 'C-14': 17, 'C-15': 15, 'C-16': 14, 'C-17': 9, 'C-18': 10,

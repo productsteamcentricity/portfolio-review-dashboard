@@ -13,12 +13,12 @@ import { deckOf } from './sheet-deck.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { layoutFindings } from '../../acceptance/deck-acceptance-checks.ts';
 import { checkSlide } from '../../helpers/deck-checks.ts';
-import { deckOfBook, exchange, type BookDeck } from '../../helpers/deck-books-run.ts';
+import { buyListed, deckOfBook, exchange, type BookDeck } from '../../helpers/deck-books-run.ts';
 import type { DeckBook } from '../../fixtures/deck-books.ts';
 import type { BookRow } from '../../fixtures/make-books.ts';
 import type { Store } from '../../../app/src/ui/store.ts';
 import { newAdditionInput, worksheetVM } from '../../../app/src/views/worksheet-vm.ts';
-import { R_C54_POST_NONE } from '../../../app/src/views/deck-picker-vm.ts';
+import { R_C54_NOW_NONE, R_C54_POST_NONE } from '../../../app/src/views/deck-picker-vm.ts';
 import { WEIGHTED_METRICS, type AnalyticsFund, type AnalyticsRow, type AnalyticsSide, type WeightedFigures, type WeightedMetric } from '../../../app/src/views/weighted-analytics.ts';
 import { C54_POST_ID, C54_PRE_ID, c54Empty, c54Tiles, FUNDS_NOT_KNOWN, renderC54, type C54Input } from '../../../app/src/exports/pptx/components/C-54-weighted-analytics.ts';
 import { CONTENT_AREA } from '../../../app/src/exports/pptx/fit.ts';
@@ -38,6 +38,9 @@ const BOOKS: ReadonlyArray<readonly [string, DeckBook]> = [
   ['a bond', one('Sample Finance NCD 2031', 'NCD', { product: 'NCD', asset: 'Debt', amc: '' })],
 ];
 const TYPED = 'Sample Typed Fund';
+/** CR-0065 (review V-258): the books that hold no mutual fund and of which no figure of Portfolio Analytics is known: a page of dashes.
+ * The share is one the reference data does not know, so its overlap with the index is not known either. */
+const NOW_NONE: ReadonlySet<string> = new Set(['a share', 'a PMS', 'a bond']);
 const held = (store: Store): string => { const vm = worksheetVM(store.get(), { status: store.scenarioStatus(), list: store.fundList() }); if (vm.kind !== 'review') throw new Error('no review'); return vm.entries[0]!.name; };
 /** The one holding sold whole into a fund typed in by name. */
 const soldInto = (store: Store): void => exchange(held(store), TYPED, true)(store);
@@ -65,8 +68,13 @@ describe('a plan into a fund typed by name, on a book of one holding: the deck i
     test(`${what}, sold whole into the typed fund: no figure after the plan, so that page is left out and the picker says why`, async () => {
       const d = await deck(b, soldInto);
       accounted(d, what);
-      // the portfolio now has its number of funds; after the plan nothing of the page is known
-      assert.deepEqual([C54_PRE_ID, 'C-27', 'C-55', 'C-28'].filter((id) => !d.ofSlide.includes(id)), [], what);
+      // a book with a mutual fund has its number of funds before the plan; one without (and without a figure) has no page there; after the plan nothing of the page is known
+      assert.deepEqual(['C-27', 'C-55', 'C-28'].filter((id) => !d.ofSlide.includes(id)), [], what);
+      assert.equal(d.ofSlide.includes(C54_PRE_ID), !NOW_NONE.has(what), what);
+      if (NOW_NONE.has(what)) {
+        assert.deepEqual([slideOf(d, C54_PRE_ID).dataPresent, slideOf(d, C54_PRE_ID).reason], [false, R_C54_NOW_NONE], what);
+        assert.deepEqual([entryOf(d, C54_PRE_ID).state, entryOf(d, C54_PRE_ID).reason], ['unavailable', R_C54_NOW_NONE], what);
+      }
       assert.ok(!d.ofSlide.includes(C54_POST_ID), what);
       assert.deepEqual([slideOf(d, C54_POST_ID).dataPresent, slideOf(d, C54_POST_ID).reason], [false, R_C54_POST_NONE], what);
       assert.deepEqual([entryOf(d, C54_POST_ID).state, entryOf(d, C54_POST_ID).reason], ['unavailable', R_C54_POST_NONE], what);
@@ -84,6 +92,19 @@ describe('a plan into a fund typed by name, on a book of one holding: the deck i
     const labels = strip.rows[0]!.cells.map((c) => c.text).filter((t) => t !== '').join(' | ');
     assert.ok(!/Mutual funds held/.test(labels) && /3Y return \(weighted\)/.test(labels), labels);
     assert.ok(page.shapes.find((o) => o.name === 'chrome footnote')!.text.includes(FUNDS_NOT_KNOWN));
+    assert.deepEqual(layoutFindings(page, C54_POST_ID).map((f) => JSON.stringify(f)), []);
+  });
+});
+
+describe('CR-0065 (review V-258): a client with a PMS only buys a known fund', () => {
+  test('the page before the plan is left out with its reason, the page after it stands alone with its figures', async () => {
+    const d = await deck(BOOKS[4]![1], buyListed('MF_PERF', 0.05, /^Axis Large Cap Fund/));
+    accounted(d, 'a PMS, a known fund bought');
+    assert.deepEqual([d.ofSlide.includes(C54_PRE_ID), slideOf(d, C54_PRE_ID).reason, d.ofSlide.includes('C-54'), slideOf(d, 'C-54').reason], [false, R_C54_NOW_NONE, false, R_C54_NOW_NONE]);
+    const at = d.ofSlide.indexOf(C54_POST_ID);
+    assert.ok(at >= 0 && slideOf(d, C54_POST_ID).dataPresent, 'the page after the plan is in the deck');
+    const page = d.inv.slides[at]!, strip = page.tables.find((t) => /kpi strip/.test(t.name))!;
+    assert.ok(/Mutual funds held/.test(strip.rows[0]!.cells.map((c) => c.text).join(' | ')), 'with the number of funds held after the plan');
     assert.deepEqual(layoutFindings(page, C54_POST_ID).map((f) => JSON.stringify(f)), []);
   });
 });
@@ -107,11 +128,30 @@ const inputOf = (id: string, x: AnalyticsSide, before: AnalyticsSide | null = nu
 const named = (s: Slide, re: RegExp): Table[] => s.tables.filter((t) => re.test(t.name));
 const clean = (s: Slide, id: string): string[] => [...layoutFindings(s, id), ...checkSlide(s, id, 14)].map((f) => JSON.stringify(f));
 
+describe('CR-0065 (review V-258): without a plan, a page of dashes is left out too', () => {
+  for (const [what, b] of BOOKS) {
+    test(`${what}: Portfolio Analytics is ${NOW_NONE.has(what) ? 'left out, and the picker says why' : 'in the deck'}`, async () => {
+      const d = await deckOfBook(b, { profile: 1, toggles: true });
+      accounted(d, what);
+      assert.equal(d.ofSlide.includes('C-54'), !NOW_NONE.has(what), what);
+      if (NOW_NONE.has(what)) {
+        assert.deepEqual([slideOf(d, 'C-54').dataPresent, slideOf(d, 'C-54').reason], [false, R_C54_NOW_NONE], what);
+        assert.deepEqual([entryOf(d, 'C-54').state, entryOf(d, 'C-54').reason], ['unavailable', R_C54_NOW_NONE], what);
+      }
+    });
+  }
+});
+
 describe('Portfolio Analytics without a tile', () => {
   test('a side has nothing to show when no tile and no weighted figure of it is known', () => {
     assert.equal(c54Empty(side(1, none)), true);
     assert.deepEqual(c54Tiles(side(1, none), null), []);
     assert.equal(c54Empty(side(1, none, { count: true })), false, 'the number of funds is a figure');
+    // CR-0065 (review V-258): no mutual fund held: "0 Mutual funds held" is a tile, and no figure to print a page for
+    const noFund = ((x) => ({ ...x, a: { ...x.a, total: { ...x.a.total, funds: 0 }, funds: x.a.funds.map((f) => ({ ...f, fund: false })) } }))(side(1, none, { count: true }));
+    assert.deepEqual(c54Tiles(noFund, null).map((t) => [t.value, t.label]), [['0', 'Mutual funds held']]);
+    assert.equal(c54Empty(noFund), true, 'no mutual fund and nothing known: nothing to show');
+    assert.equal(c54Empty({ ...noFund, indexOverlap: 41.5 }), false, 'no mutual fund, and the overlap with the index known: a figure');
     assert.equal(c54Empty(side(1, none, { overlap: 41.5 })), false, 'the overlap with the index is a figure');
     // a one-year return alone has no tile, and is a figure of the tables
     assert.deepEqual(c54Tiles(side(3, () => only('r1y', 9.75)), null), []);
