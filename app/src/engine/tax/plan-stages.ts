@@ -16,11 +16,13 @@
 //      they go with the units before them, or now.
 //   4. A unit inside a lock-in on the review's date cannot be sold now, so it is in neither of the two figures compared (the
 //      same units are sold both ways): its value is given apart, as in the plan's tax.
-// The adviser's word on a sale ("When") stands above 1 to 3. now: all of it now. march: nothing before March, and what is
-// still short term then waits. later: all of it in the next financial year. A March that is over is no word. This file says
-// which units of a fund go when, never which fund comes first.
-// A stage ends on a whole 0.001 unit (engine/plan-units.ts), rounded down, so that no part of a unit goes before its date;
-// what is over goes with the next stage. A holding on the rupee ledger (its units are not on file) is worked in rupees.
+// The adviser's word on a sale ("When to sell", model/scenario.ts SaleWhen) stands above 1 to 3. now: all of it now. march:
+// nothing before March, and what is still short term then waits. later: all of it in the next financial year. A March that is
+// over is no word. This file says which units of a fund go when, never which fund comes first.
+// The units of a sale are the plan's own (model/scenario.ts HoldingChange); the lots say which of them go when. A stage ends on
+// a whole 0.001 unit (engine/plan-units.ts), rounded down, so that no part of a unit goes before its date; what is over goes
+// with the next stage. Where a holding's lots are kept in rupees (a purchase without a price), a stage sells the units its
+// value stands for; a holding without units on file is worked in rupees alone.
 //
 // The tax is plan-tax.ts' own, once for each financial year, on the units sold in it, each with the term it has on its day:
 // set-off, yearly exemption, surcharge and cess per investor. Every date is valued at the review's value per unit. The next
@@ -32,6 +34,7 @@
 
 import type { Holding } from '../../model/holding.ts';
 import type { ClientId, HoldingId } from '../../model/ids.ts';
+import type { SaleWhen } from '../../model/scenario.ts';
 import type { DayNumber } from '../../model/value.ts';
 import { dayToYmd, ymdToDay } from '../dates.ts';
 import { UNIT_STEP, roundUnits } from '../plan-units.ts';
@@ -51,10 +54,8 @@ const EPS = 1e-9;
 const UNIT_NOISE = 1e-7;
 const PAISE = 100;
 
-/** A date of a staged sale. */
-export type StageKey = 'now' | 'march' | 'later';
-/** The adviser's word on a sale (the plan's "When"); without one each unit goes once it is long term. */
-export type PlanWhen = StageKey;
+/** A date of a staged sale, in the words of the plan's "When to sell"; without a word each unit goes once it is long term. */
+export type StageKey = SaleWhen;
 const KEYS: readonly StageKey[] = ['now', 'march', 'later'];
 const RANK: Readonly<Record<StageKey, number>> = { now: 0, march: 1, later: 2 };
 
@@ -89,14 +90,16 @@ export type StagedSale = {
   holdingId: HoldingId;
   name: string;
   clientId: ClientId | null;
-  when: PlanWhen | null;
+  when: SaleWhen | null;
   /** The parts in the order of their dates; none has nothing in it. */
   parts: StagePart[];
-  /** The parts added up; `perUnit` is the review's value of one unit. Units null: the holding has none on file. */
+  /** The units the plan sells, less those in a lock-in; the value and the gain of the parts; `perUnit` is the review's value of one unit. Units null: the holding has none on file. */
   units: number | null;
   value: number;
   gain: number | null;
   perUnit: number | null;
+  /** The lots are in units; false: in rupees (no units on file, a purchase without a price), or the sale is left out. */
+  inUnits: boolean;
   /** Units inside a lock-in on the review's date: in no part, no gain and no tax. */
   locked: { units: number | null; value: number };
   early: StageEarly[];
@@ -134,7 +137,7 @@ export type PlanStages = {
   family: StageCompare;
 };
 
-export type PlanStagesContext = PlanTaxContext & { when?: ReadonlyMap<HoldingId, PlanWhen> };
+export type PlanStagesContext = PlanTaxContext & { when?: ReadonlyMap<HoldingId, SaleWhen> };
 
 const RULES = i21ByInst();
 const sumOf = (xs: readonly number[]): number => xs.reduce((a, x) => a + x, 0);
@@ -197,7 +200,7 @@ const termOn = (rule: I21Row | null, buy: DayNumber, day: DayNumber, listedEtf: 
 type Placed = { lot: PlanSoldLot; at: number; from: DayNumber | null };
 
 /** The date of each lot of a sale worked from lots, by the rules at the head of this file. */
-function placeLots(sale: PlanSale, listedEtf: boolean, word: PlanWhen | null, days: StageDays): { placed: Placed[]; locked: PlanSoldLot[]; early: StageEarly[] } {
+function placeLots(sale: PlanSale, listedEtf: boolean, word: SaleWhen | null, days: StageDays): { placed: Placed[]; locked: PlanSoldLot[]; early: StageEarly[] } {
   const first = word === null ? 0 : RANK[word];
   const placed: Placed[] = [], locked: PlanSoldLot[] = [], early = new Set<StageEarly>();
   let at = first;
@@ -299,7 +302,7 @@ export function planStages(lots: Pick<TaxLotsResult, 'positions' | 'unreconciled
   const allNow = planTax(lots, holdings, changes, ctx);
   const days = stageDays(ctx.asOn), fy = allNow.fy;
   const facts = new Map(holdings.map((h) => [h.id, h])), change = new Map(changes.map((c) => [c.holdingId, c]));
-  const wordOf = (id: HoldingId): PlanWhen | null => { const w = ctx.when?.get(id) ?? null; return w === 'march' && days.march === null ? null : w; };
+  const wordOf = (id: HoldingId): SaleWhen | null => { const w = ctx.when?.get(id) ?? null; return w === 'march' && days.march === null ? null : w; };
   const placed = allNow.sales.map((s) => {
     const h = facts.get(s.holdingId), word = wordOf(s.holdingId);
     return s.leftOut !== null ? { s, word, h, at: word === null ? 0 : RANK[word], lots: null } : { s, word, h, at: 0, lots: placeLots(s, h !== undefined && isListedEtf(h), word, days) };
@@ -309,26 +312,27 @@ export function planStages(lots: Pick<TaxLotsResult, 'positions' | 'unreconciled
   const dayOf: ReadonlyArray<DayNumber | null> = [days.now, days.march, later];
 
   const sales = placed.map(({ s, word, h, at, lots: own }): StagedSale => {
-    const base = { holdingId: s.holdingId, name: s.name, clientId: s.clientId, when: word, leftOut: s.leftOut, taxes: [] };
+    const base = { holdingId: s.holdingId, name: s.name, clientId: s.clientId, when: word, leftOut: s.leftOut, perUnit: s.perUnit, inUnits: s.inUnits, taxes: [] };
     if (own === null) {
-      return { ...base, parts: [{ key: KEYS[at]!, units: s.units, value: s.value, gain: null, lt: null, st: null, longFrom: null, lots: [] }], units: s.units, value: s.value, gain: null, perUnit: s.perUnit, locked: { units: null, value: 0 }, early: [] };
+      return { ...base, parts: [{ key: KEYS[at]!, units: s.units, value: s.value, gain: null, lt: null, st: null, longFrom: null, lots: [] }], units: s.units, value: s.value, gain: null, locked: { units: null, value: 0 }, early: [] };
     }
     const etf = h !== undefined && isListedEtf(h);
     const cut = cutStages(own.placed, s.inUnits).map((ls, k) => (k === 0 ? ls : ls.map((l) => ({ ...l, term: termOn(RULES.get(l.cls ?? '') ?? null, l.day, dayOf[k]!, etf) }))));
-    const last = cut.reduce((a, ls, k) => (ls.length > 0 ? k : a), 0), all = tidyUnits(sumOf(own.placed.map((x) => x.lot.units)));
-    const before = sumOf(cut.slice(0, last).map((ls) => roundUnits(sumOf(ls.map((l) => l.units)))));
+    // what the lots stand for in units: their own, or on the rupee ledger their value at the value of one unit
+    const unitsIn = (ls: readonly PlanSoldLot[]): number => (s.inUnits ? sumOf(ls.map((l) => l.units)) : sumOf(ls.map((l) => l.value)) / (s.perUnit ?? Infinity));
+    const last = cut.reduce((a, ls, k) => (ls.length > 0 ? k : a), 0), locked = tidyUnits(unitsIn(own.locked)), all = s.units === null ? null : tidyUnits(s.units - locked);
+    const before = sumOf(cut.slice(0, last).map((ls) => roundUnits(unitsIn(ls))));
     const parts = cut.flatMap((ls, k): StagePart[] => {
       if (ls.length === 0) return [];
       const waited = own.placed.filter((x) => x.at === k && x.from !== null && x.from <= dayOf[k]!).map((x) => x.from as number);
       return [{
-        key: KEYS[k]!, units: !s.inUnits ? null : k < last ? roundUnits(sumOf(ls.map((l) => l.units))) : tidyUnits(all - before), value: sumOf(ls.map((l) => l.value)),
+        key: KEYS[k]!, units: all === null ? null : k < last ? roundUnits(unitsIn(ls)) : tidyUnits(all - before), value: sumOf(ls.map((l) => l.value)),
         gain: gainOf(ls), lt: gainOf(ls.filter((l) => l.term === 'long')), st: gainOf(ls.filter((l) => l.term === 'short')), longFrom: k > 0 && waited.length > 0 ? Math.max(...waited) : null, lots: ls,
       }];
     });
-    const value = sumOf(parts.map((p) => p.value));
     return {
-      ...base, parts, units: s.inUnits ? all : null, value, gain: addKnown(parts.map((p) => p.gain)), perUnit: s.inUnits && all > 0 ? value / all : null,
-      locked: { units: s.inUnits ? tidyUnits(sumOf(own.locked.map((l) => l.units))) : null, value: sumOf(own.locked.map((l) => l.value)) }, early: own.early,
+      ...base, parts, units: all, value: sumOf(parts.map((p) => p.value)), gain: addKnown(parts.map((p) => p.gain)),
+      locked: { units: all === null ? null : locked, value: sumOf(own.locked.map((l) => l.value)) }, early: own.early,
     };
   });
 
@@ -351,7 +355,8 @@ export function planStages(lots: Pick<TaxLotsResult, 'positions' | 'unreconciled
         const mine = taken.filter((l) => l.record === i);
         if (mine.length > 0) sold.positions.push({ ...r, lotDetail: mine.map((l) => ({ day: l.day, units: l.units, bucket: l.term, value: l.value, cost: l.cost, grandfathered: l.grandfathered })) });
       });
-      plan.push({ holdingId: s.holdingId, before: Math.max(1, Math.round(sumOf(parts.map((p) => p.value)) * PAISE)), after: 0 });
+      const units = addKnown(parts.map((p) => p.units));
+      plan.push({ holdingId: s.holdingId, before: Math.max(1, Math.round(sumOf(parts.map((p) => p.value)) * PAISE)), after: 0, units: units === null ? null : { before: tidyUnits(units), after: 0 } });
     }
     return planTax(sold, holdings, plan, c);
   };

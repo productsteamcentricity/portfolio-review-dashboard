@@ -9,11 +9,11 @@ import type { Review } from '../model/review.ts';
 import type { IrrFileImport } from '../model/transactions.ts';
 import type { ClientId, HoldingId } from '../model/ids.ts';
 import type { DayNumber } from '../model/value.ts';
-import type { HoldingChange, ScenarioRow } from '../model/scenario.ts';
+import type { HoldingChange, SaleWhen, ScenarioRow } from '../model/scenario.ts';
 import { isMutualFundHolding } from '../engine/classify/mutual-fund.ts';
 import { formatDay } from '../engine/dates.ts';
 import { domBlockText, type BlockText } from '../data/refdata.ts';
-import { planStages, stageDays, type PlanStages, type PlanWhen, type StageDate, type StagedSale } from '../engine/tax/plan-stages.ts';
+import { planStages, stageDays, type PlanStages, type StageDate, type StagedSale } from '../engine/tax/plan-stages.ts';
 import type { PlanLeftOutKind } from '../engine/tax/plan-tax.ts';
 import { TAX_RULES_V1 } from '../engine/tax/rules.ts';
 import { displayRounded, formatIndian } from './format.ts';
@@ -127,17 +127,20 @@ const WHY: Readonly<Record<PlanLeftOutKind, string>> = {
   'fund-level': 'taxed by its own rules, not in these figures',
 };
 
+/** A sale the plan sets for March ("In March, once long term", D483) with units still short term then: they wait for the next year. */
+const pastMarch = (s: StagedSale): boolean => s.when === 'march' && s.parts.some((p) => p.key === 'later');
+
 /** Why units of a sale go before they are long term (D470), and what of it is not in the row. */
 function timingOf(s: StagedSale, lastDay: string): string {
   const lots = s.parts.flatMap((p) => p.lots), whole = !lots.some((l) => l.term === 'long');
   const out: string[] = [];
-  if (s.when !== null) out.push('date set in the plan');
+  if (s.when !== null) out.push(pastMarch(s) ? 'set for March in the plan; units still short term then wait' : 'date set in the plan');
   if (s.early.includes('loss')) out.push(s.gain !== null && s.gain <= 0 ? 'at a loss, so it does not wait' : 'its units at a loss do not wait');
   if (s.early.includes('no-date')) out.push(`${whole ? '' : 'part of it '}still short term on ${lastDay}`);
   if (s.leftOut !== null) out.push(WHY[s.leftOut]);
   else if (s.gain === null && s.parts.length > 0) out.push('no cost on file, so no gain or tax');
   if (s.locked.value > 0) out.push(s.parts.length === 0 ? 'in its lock-in, so not sold yet' : `${lakh(cents(s.locked.value))} more is in its lock-in`);
-  if (s.leftOut === null && s.units === null && s.parts.length > 0) out.push('no units on file, so worked on value');
+  if (s.leftOut === null && !s.inUnits && s.parts.length > 0) out.push(`${s.units === null ? 'no units' : 'a purchase has no price'} on file, so worked on value`);
   return out.join('; ');
 }
 
@@ -272,7 +275,7 @@ export function planStagesVMOf(s: PlanStages, tax: Extract<PlanTaxVM, { kind: 't
   if (basis) paragraphs.push({ id: 'basis', lead: 'Basis of the tax.', text: capital(basis.slice(BASIS.length)) });
   if (later || march) paragraphs.push({
     id: 'dates', lead: 'How the dates are set.',
-    text: `Each unit is sold ${s.dates.length > 1 ? 'on the first of these dates on which it is' : 'once it is'} long term, the oldest units first. Units ${orList(['at a loss', `short term ${s.dates.length > 1 ? 'on every date' : 'even then'}`, ...notAssessed(s)])}, do not wait.${s.sales.some((x) => x.when !== null) ? ' Where the plan sets a date, that date stands.' : ''}`,
+    text: `Each unit is sold ${s.dates.length > 1 ? 'on the first of these dates on which it is' : 'once it is'} long term, the oldest units first. Units ${orList(['at a loss', `short term ${s.dates.length > 1 ? 'on every date' : 'even then'}`, ...notAssessed(s)])}, do not wait.${s.sales.some((x) => x.when !== null) ? ` Where the plan sets a date, that date stands${s.sales.some(pastMarch) ? '; of a sale set for March, units still short term then wait' : ''}.` : ''}`,
   });
   return {
     kind: 'stages', asOnText, oneUnit, rows, paragraphs, engine: s, compare: stageCompare(s),
@@ -287,9 +290,8 @@ export function planStagesVMOf(s: PlanStages, tax: Extract<PlanTaxVM, { kind: 't
   };
 }
 
-/** The adviser's date of a sale (the plan's "When"): W-298 adds the field to the row; read here as it will stand there. */
-type WithWhen = { when?: PlanWhen };
-const whenOf = (r: ScenarioRow): PlanWhen | null => (r.action === 'Exit' || r.action === 'Partial Rebalance' ? (r as WithWhen).when ?? null : null);
+/** The adviser's date of a sale: "When to sell" in its row of the plan. */
+const whenOf = (r: ScenarioRow): SaleWhen | null => (r.action === 'Exit' || r.action === 'Partial Rebalance' ? r.when ?? null : null);
 
 let memo: { key: readonly unknown[]; out: PlanStagesVM } | null = null;
 
@@ -303,7 +305,7 @@ export function planStagesOfReview(tax: PlanTaxVM, review: Review | null, irr: I
   if (memo && memo.key.every((k, i) => k === key[i])) return memo.out;
   const lots = taxOfReview(review, irr, asOn.day, choice, text, aifUploaded).holdings.lots, inputs = taxInputsOf(choice, review, asOn.day);
   const rowsOf = new Map(changes.map((c) => [c.holdingId, c.rowIds as readonly string[]] as const)), byId = new Map(plan.map((r) => [r.id as string, r] as const));
-  const when = new Map(changes.flatMap((c) => { const w = c.rowIds.map((id) => byId.get(id)).flatMap((r) => (r ? whenOf(r) ?? [] : [])); return w.length > 0 ? [[c.holdingId, w[0] as PlanWhen] as const] : []; }));
+  const when = new Map(changes.flatMap((c) => { const w = c.rowIds.map((id) => byId.get(id)).flatMap((r) => (r ? whenOf(r) ?? [] : [])); return w.length > 0 ? [[c.holdingId, w[0] as SaleWhen] as const] : []; }));
   const s = planStages(lots, review.holdings, changes, { asOn: asOn.day, inputs: { personYear: inputs.personYear, exemptionUsed: inputs.exemptionUsed }, table: TAX_RULES_V1, when });
   const out = planStagesVMOf(s, tax, review, rowsOf, new Map(plan.map((r, i) => [r.id as string, i])));
   memo = { key, out };

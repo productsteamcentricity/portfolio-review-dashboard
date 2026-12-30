@@ -7,13 +7,13 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deckInputsOf, type Store } from '../../../app/src/ui/store.ts';
-import { PLAN_STAGES, planStagesOfReview, stageYear, type PlanStagesVM, type StageRow } from '../../../app/src/views/plan-stages-vm.ts';
+import { PLAN_STAGES, stageYear, type PlanStagesVM, type StageRow } from '../../../app/src/views/plan-stages-vm.ts';
 import { PLAN_TAX } from '../../../app/src/views/plan-tax-vm.ts';
-import type { PlanWhen } from '../../../app/src/engine/tax/plan-stages.ts';
-import type { ScenarioRow } from '../../../app/src/model/scenario.ts';
+import { withWhen } from '../../../app/src/views/worksheet-vm.ts';
+import type { SaleWhen } from '../../../app/src/model/scenario.ts';
 import { bookBytes } from '../../fixtures/make-books.ts';
 import { loadSheetJS } from '../../helpers/sheetjs.ts';
-import { AS_ON, hold, tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
+import { AS_ON, flow, hold, tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
 import { COSTS_MORE, FUND, LONG_LOSS, ONE, SOLD, STAGES_BOOK, TWENTY, TWENTY_BOOK, TWO, sellWhole } from '../../helpers/plan-stages-book.ts';
 import { KIND, KINDS_BOOK, KINDS_SALES, sell } from '../../helpers/plan-tax-book.ts';
 import { nodeWiring } from '../../helpers/node-wiring.ts';
@@ -24,12 +24,14 @@ type On = Extract<PlanStagesVM, { kind: 'stages' }>;
 const planned = (book: TabBook, plan: (s: Store) => void): Store => { const s = tabStore(book); plan(s); return s; };
 const stagesOf = (s: Store): PlanStagesVM => deckInputsOf(s.get(), 'compute')!.scenario!.planStages!;
 const on = (vm: PlanStagesVM): On => { if (vm.kind !== 'stages') throw new Error(vm.reason); return vm; };
-/** The view-model again, with the adviser's date set on some funds (the plan's "When"). */
-function withWhen(s: Store, when: Readonly<Record<string, PlanWhen>>): On {
-  const st = s.get(), sc = deckInputsOf(st, 'compute')!.scenario!, irr = st.irr.stage === 'review' ? st.irr.loaded!.irr : null;
-  const name = new Map(st.review!.holdings.map((h) => [h.id as string, h.instrumentName]));
-  const rows = sc.plan.rows.map((r) => { const w = 'holdingIds' in r ? when[name.get(r.holdingIds[0] as string) ?? ''] : undefined; return w === undefined ? r : { ...r, when: w }; }) as ScenarioRow[];
-  return on(planStagesOfReview(sc.planTax!, st.review, irr, st.upload.loaded!.base.latestValuationDate?.day ?? null, st.tax, sc.after!.outcome.changes, rows));
+/** The view-model once "When to sell" is set on some funds as the screen sets it: on the plan's row, through the store. '' takes it off. */
+function dated(s: Store, when: Readonly<Record<string, SaleWhen | ''>>): On {
+  const name = new Map(s.get().review!.holdings.map((h) => [h.id as string, h.instrumentName]));
+  for (const r of s.get().scenario.plan.rows) {
+    const word = 'holdingIds' in r ? when[name.get(r.holdingIds[0] as string) ?? ''] : undefined, row = word === undefined ? null : withWhen(r, word);
+    if (row) s.dispatch({ type: 'plan-row-change', id: r.id, row });
+  }
+  return on(stagesOf(s));
 }
 const said = (vm: On, id: string): string => { const p = vm.paragraphs.find((x) => x.id === id); return p ? `${p.lead} ${p.text}` : ''; };
 /** A row as the slide holds it: name, by date [units, hundredths of a lakh], units, value, gain, tax. */
@@ -176,16 +178,62 @@ describe('stages that cost more than selling everything now', () => {
   });
 });
 
-describe('the adviser\'s date', () => {
-  const store = planned(STAGES_BOOK, sellWhole(SOLD));
+describe('"When to sell", each of its four choices set on the plan through the store', () => {
+  // One sells the flexi cap fund whole, 2,70,000 units at 50: 2,00,000 long term now (gain 60,00,000), 40,000 from 11 March 2027 (2,00,000),
+  // 30,000 from 6 May 2027 (60,000). All now: (60,00,000 - 1,25,000) x 12.5% + 2,60,000 x 20% = 7,86,375; surcharge 10%, cess 4%: 8,99,613.
+  const plan = (): Store => planned(STAGES_BOOK, sellWhole([FUND.flexi])), F = FUND.flexi;
+  /** The units on each date, the tax by year, the words on the tax, and those of the row. */
+  const read = (vm: On): unknown[] => [vm.dates.map((d, i) => [d.label, vm.rows[0]!.at[i]!.units]), [...vm.rows[0]!.tax], said(vm, 'tax'), vm.rows[0]!.timing];
+  const word = (s: Store): unknown => (s.get().scenario.plan.rows[0] as { when?: unknown }).when;
+  const NOW = 'If everything is sold now, the estimated tax with surcharge and cess is \u20b99.00 L; sold';
+  // 2026-27: (62,00,000 - 1,25,000) x 12.5% = 7,59,375, with surcharge and cess 8,68,725; 2027-28: 60,000 x 12.5% and cess = 7,800; together 8,76,525
+  const TWO_YEARS = 'on these dates it is \u20b98.77 L: \u20b98.69 L for 2026-27 and \u20b90.08 L for 2027-28. That is \u20b90.23 L less,';
+  test('"As soon as long term", the choice of every new row: each unit on the first date on which it is; also once another choice is taken off', () => {
+    const s = plan(), want = [
+      [['Now, 30 Sep 2026', 200000], ['About 25 Mar 2027', 40000], ['From 6 May 2027', 30000]], [869, 8],
+      `Tax, all now or on these dates. ${NOW} ${TWO_YEARS} 0.66% of the \u20b935.00 L that stays invested until the later dates and moves with the market.`, '',
+    ];
+    assert.deepEqual([read(on(stagesOf(s))), word(s)], [want, undefined]);
+    dated(s, { [F]: 'march' });
+    assert.deepEqual([read(dated(s, { [F]: '' })), word(s)], [want, undefined]);
+  });
+  test('"Now": every unit on the review\'s date, the short-term units too', () => {
+    const s = plan(), vm = dated(s, { [F]: 'now' });
+    assert.deepEqual([read(vm), word(s)], [[[['Now, 30 Sep 2026', 270000]], [900],
+      'Tax. The estimated tax with surcharge and cess is \u20b99.00 L. Every unit above is sold now: it is long term already, it would gain nothing by waiting, or the plan sets it so.', 'date set in the plan'], 'now']);
+  });
+  test('"In March, once long term": nothing before it; units still short term then wait, and the row and the note on the dates say so', () => {
+    const s = plan(), vm = dated(s, { [F]: 'march' });
+    assert.deepEqual([read(vm), word(s)], [[[['About 25 Mar 2027', 240000], ['From 6 May 2027', 30000]], [869, 8],
+      `Tax, all now or on these dates. ${NOW} ${TWO_YEARS} 0.17% of the \u20b9135.00 L that stays invested until the later dates and moves with the market.`, 'set for March in the plan; units still short term then wait'], 'march']);
+    assert.ok(said(vm, 'dates').endsWith(' Where the plan sets a date, that date stands; of a sale set for March, units still short term then wait.'), said(vm, 'dates'));
+  });
+  test('"Next financial year": every unit on the first day on which all are long term, at this year\'s rates and with no exemption', () => {
+    // 62,60,000 x 12.5% = 7,82,500, surcharge 10%, cess 4%: 8,95,180
+    const s = plan(), vm = dated(s, { [F]: 'later' });
+    assert.deepEqual([read(vm), word(s)], [[[['From 6 May 2027', 270000]], [895],
+      `Tax, all now or on this date. ${NOW} from 6 May 2027 it is \u20b98.95 L. That is \u20b90.05 L less, 0.04% of the \u20b9135.00 L that stays invested until the later date and moves with the market.`, 'date set in the plan'], 'later']);
+    assert.ok(said(vm, 'dates').endsWith(' Where the plan sets a date, that date stands.'), said(vm, 'dates'));
+  });
+  test('a sale of part of a holding has the choice too: the units are the plan\'s, 2,02,500 of 2,70,000', () => {
+    const vm = dated(planned(STAGES_BOOK, sell([[F, 7500]])), { [F]: 'later' });
+    assert.deepEqual([vm.dates.map((d) => d.label), vm.rows[0]!.at.map((x) => x!.units), vm.rows[0]!.units], [['From 1 Apr 2027'], [202500], 202500]);
+  });
+  test('a fund with no unit long term by March, set for March: all of it waits, and the row says why', () => {
+    const vm = dated(planned(COSTS_MORE, sellWhole([F])), { [F]: 'march' });
+    assert.deepEqual([vm.dates.map((d) => d.label), vm.rows[0]!.timing], [['From 6 May 2027'], 'set for March in the plan; units still short term then wait']);
+  });
+});
+
+describe('the adviser\'s date among other sales', () => {
   test('on every sale "now": one date, both ways the same, and the words say that the plan sets it', () => {
-    const vm = withWhen(store, Object.fromEntries(SOLD.map((f) => [f, 'now' as const])));
+    const vm = dated(planned(STAGES_BOOK, sellWhole(SOLD)), Object.fromEntries(SOLD.map((f) => [f, 'now' as const])));
     assert.deepEqual(vm.dates.map((d) => d.key), ['now']);
     assert.ok(said(vm, 'tax').endsWith('Every unit above is sold now: it is long term already, it would gain nothing by waiting, or the plan sets it so.'));
     assert.equal(vm.rows.find((r) => r.name === FUND.flexi)!.timing, 'date set in the plan');
   });
   test('on one sale: its date stands, the others keep theirs, and the text says so', () => {
-    const vm = withWhen(store, { [FUND.value]: 'march' }), r = vm.rows.find((x) => x.name === FUND.value)!;
+    const vm = dated(planned(STAGES_BOOK, sellWhole(SOLD)), { [FUND.value]: 'march' }), r = vm.rows.find((x) => x.name === FUND.value)!;
     assert.deepEqual([r.at.map((x) => x?.units ?? null), r.timing], [[null, 20000, null], 'date set in the plan']);
     assert.ok(said(vm, 'dates').endsWith('Where the plan sets a date, that date stands.'));
     addsUp(vm);
@@ -213,8 +261,15 @@ describe('sales with no gain on file', () => {
   });
 });
 
-describe('a holding without units on file', () => {
-  test('is worked on value and says so', () => {
+describe('a holding whose lots are not in units', () => {
+  test('a purchase without a price: the plan\'s units and the NAV stand, the dates share them by value, and the row says so', () => {
+    // 10,00,000 of the 15,00,000 invested is long term now: two thirds of the 50,000 units at 55
+    const bare: TabBook = { book: STAGES_BOOK.book, flows: [...STAGES_BOOK.flows.filter((f) => !f.includes(FUND.mid)), flow(TWO, FUND.mid, [2022, 2, 10], 'Purchase', null, -1000000), flow(TWO, FUND.mid, [2026, 5, 5], 'Purchase', null, -500000)] };
+    const vm = on(stagesOf(planned(bare, sellWhole([FUND.mid])))), r = vm.rows[0]!;
+    assert.deepEqual([r.units, r.nav, r.at.map((x) => [x!.units, x!.value]), r.timing], [50000, 55, [[33333.333, 1833], [16666.667, 917]], 'a purchase has no price on file, so worked on value']);
+    addsUp(vm);
+  });
+  test('no units on file: worked on value, and says so', () => {
     const none: TabBook = { book: STAGES_BOOK.book.map((r) => (r.name === FUND.mid ? { ...r, units: null } : r)), flows: STAGES_BOOK.flows };
     const r = on(stagesOf(planned(none, sellWhole([FUND.mid])))).rows[0]!;
     assert.deepEqual([r.units, r.nav, r.at.map((x) => x?.units ?? null)], [null, null, [null, null]]);

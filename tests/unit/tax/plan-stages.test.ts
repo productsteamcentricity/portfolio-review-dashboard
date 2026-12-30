@@ -13,9 +13,10 @@ import { dayToYmd, formatDay, ymdToDay } from '../../../app/src/engine/dates.ts'
 import { INST, TAX_RULES_I21, i21ByInst } from '../../../app/src/engine/tax/classify.ts';
 import { computeTaxLots, lotTerm } from '../../../app/src/engine/tax/lots.ts';
 import { planTax, type PlanChange } from '../../../app/src/engine/tax/plan-tax.ts';
-import { isDealingDay, longTermFrom, marchDayOf, planStages, stageDays, taxByHolding, type PlanStages, type PlanWhen, type StagedSale } from '../../../app/src/engine/tax/plan-stages.ts';
+import { isDealingDay, longTermFrom, marchDayOf, planStages, stageDays, taxByHolding, type PlanStages, type StagedSale } from '../../../app/src/engine/tax/plan-stages.ts';
 import { financialYearOf } from '../../../app/src/engine/tax/rules.ts';
 import type { ClientId, HoldingId, SourceFileId } from '../../../app/src/model/ids.ts';
+import type { SaleWhen } from '../../../app/src/model/scenario.ts';
 import type { DayNumber } from '../../../app/src/model/value.ts';
 import { loadSheetJS } from '../../helpers/sheetjs.ts';
 import { bookBytes, type BookRow } from '../../fixtures/make-books.ts';
@@ -29,7 +30,7 @@ const AS_ON = day(2026, 9, 30);
 const MF = 'Mutual Funds';
 const near = (a: number | null | undefined, b: number, what: string, by = 0.01): void => { assert.ok(a !== null && a !== undefined && Math.abs(a - b) <= by, `${what}: ${String(a)} is not ${b}`); };
 
-type Sale = { part?: number; when?: PlanWhen };
+type Sale = { part?: number; when?: SaleWhen };
 /** A plan over a book: the named funds sold, whole or `part` of them in hundredths of a percent, each with the adviser's word if it has one. */
 function setup(book: { book: BookRow[]; flows: Cell[][] }, sales: Readonly<Record<string, Sale>>, asOn: DayNumber = AS_ON) {
   const now = (): string => '2026-12-30T00:00:00.000Z';
@@ -45,7 +46,7 @@ function setup(book: { book: BookRow[]; flows: Cell[][] }, sales: Readonly<Recor
     personYear: people.map((clientId) => ({ clientId, fy, slabPct: 30, surchargePct: null, regime: null, assesseeMark: null, personKey: clientId as string, personSource: null })),
     exemptionUsed: people.map((clientId) => ({ clientId, fy, amount: 'unused-confirmed' as const })),
   };
-  const when = new Map<HoldingId, PlanWhen>(holdings.flatMap((h) => { const w = sales[h.instrumentName]?.when; return w === undefined ? [] : [[h.id, w] as const]; }));
+  const when = new Map<HoldingId, SaleWhen>(holdings.flatMap((h) => { const w = sales[h.instrumentName]?.when; return w === undefined ? [] : [[h.id, w] as const]; }));
   const ctx = { asOn, inputs, when };
   const run = planStages(lots, holdings, changes, ctx);
   return { run, holdings, lots, changes, ctx, sale: (name: string): StagedSale => run.sales.find((s) => s.name === name)!, client: (label: string) => run.clients.find((c) => c.clientLabel === label)! };
@@ -183,7 +184,7 @@ describe('which units go when', () => {
     assert.deepEqual(dates(s.run), ['later 17 May 2027']);
   });
   test('the adviser\'s word: all now; nothing before March; all in the next year', () => {
-    const at = (when: PlanWhen): PlanStages => setup(STAGES_BOOK, { [F]: { when } }).run;
+    const at = (when: SaleWhen): PlanStages => setup(STAGES_BOOK, { [F]: { when } }).run;
     const now = at('now'), march = at('march'), later = at('later');
     assert.deepEqual([parts(now.sales[0]!), now.sales[0]!.early, dates(now)], [[['now', 270000]], ['word'], ['now 30 Sep 2026']]);
     near(now.family.less, 0, 'sold now both ways: no difference');
@@ -214,9 +215,27 @@ describe('the units', () => {
     assert.deepEqual([parts(s.sale(F)), dates(s.run)], [[['now', 135000]], ['now 30 Sep 2026']]);
     near(s.run.family.less, 0, 'one date: nothing changes');
   });
+  test('the units of a sale are the plan\'s own (HoldingChange), never worked back from its amount', () => {
+    // the plan keeps 29,999.75 units and gives 15,00,000 as what is left of 1,35,00,000: by the amount that would be 30,000 units
+    const { lots, holdings, changes, ctx, sale } = setup(STAGES_BOOK, { [F]: {} }), id = sale(F).holdingId;
+    const own = changes.map((c) => (c.holdingId === id ? { ...c, after: 150000000, units: { before: 270000, after: 29999.75 } } : c));
+    const run = planStages(lots, holdings, own, ctx), s = run.sales[0]!;
+    assert.deepEqual([parts(s), s.units, s.perUnit, s.inUnits], [[['now', 200000], ['march', 40000], ['later', 0.25]], 240000.25, 50, true]);
+    near(s.value, 240000.25 * 50, 'the value of those units');
+    // each year's tax is worked on the units sold in it, handed on as units
+    assert.deepEqual(run.years.map((y) => y.tax.sales.map((x) => [x.units, x.whole])), [[[240000, true]], [[0.25, true]]]);
+  });
+  test('a purchase without a price: the lots are in rupees, and each date sells the units its value stands for', () => {
+    // 30,000 of the 50,000 invested is long term now: three fifths of the value, so of the 1,000 units at 60
+    const book = one(F, 'Flexi Cap Fund', 1000, 50000, 60000, [[[2022, 1, 5], null, 30000], [[2026, 2, 2], null, 20000]]);
+    const s = setup(book, { [F]: {} }).sale(F), part = setup(book, { [F]: { part: 7500 } }).sale(F);
+    assert.deepEqual([parts(s), s.units, s.perUnit, s.inUnits], [[['now', 600], ['march', 400]], 1000, 60, false]);
+    near(s.parts[0]!.value, 36000, 'three fifths of the value'); near(s.parts[1]!.value, 24000, 'two fifths');
+    assert.deepEqual([parts(part), part.units], [[['now', 600], ['march', 150]], 750], 'three quarters of the holding');
+  });
   test('a holding without units on file is worked in rupees and gives no unit', () => {
     const s = setup(one(F, 'Flexi Cap Fund', null, 50000, 60000, [[[2022, 1, 5], null, 30000], [[2026, 2, 2], null, 20000]]), { [F]: {} }).sale(F);
-    assert.deepEqual([parts(s), s.units, s.perUnit], [[['now', null], ['march', null]], null, null]);
+    assert.deepEqual([parts(s), s.units, s.perUnit, s.inUnits], [[['now', null], ['march', null]], null, null, false]);
     near(s.parts[0]!.value, 36000, 'three fifths of the value'); near(s.parts[1]!.value, 24000, 'two fifths');
   });
   test('a sale whose lots are not known keeps its units and value, on the date the adviser sets, and has no gain and no tax', () => {

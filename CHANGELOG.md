@@ -8,13 +8,12 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **What to Sell, and When, one slide straight after Cost and Tax Impact,** in a With Rebalancing deck whose plan has a tax figure: each sale
   in units to three decimals, with its NAV and value, on the first of at most three dates on which the units are long term (the review's
   date, a few days before 31 March, a day of the next financial year), the oldest units first; its gain, its tax by financial year, and
-  the reason. Units at a loss, and units no date makes long term, do not wait.
+  the reason. Units at a loss, and units no date makes long term, do not wait. "When to sell" in a sale's row of the plan stands above this.
 - **Under the table** the tax if everything is sold now stands beside the tax on these dates, also where the dates cost more, with the
   value that waits for it. The next financial year is at this year's rates and without an exemption until its rules are confirmed; the
   slide says so. Where this slide alone gives the tax, it gives its basis and Rebalance and Why points to it.
-- Not done: the choice of a date on the Rebalancing screen, the stages on Cost and Tax Impact, a loss booked and bought back, stamp duty,
-  gains already booked, a loss carried into the next year. The current dashboard and its bundle are unchanged. Record:
-  [CR-0067](docs/change-requests/CR-0067-plan-in-stages.md).
+- Not done: the stages on Cost and Tax Impact, a loss booked and bought back, stamp duty, gains already booked, a loss carried into the next
+  year. The current dashboard and its bundle are unchanged. Record: [CR-0067](docs/change-requests/CR-0067-plan-in-stages.md).
 
 ### Added (W-289, CR-0063, new dashboard's deck; in review: a calculation on the deck, merged only with the financial review's GO and the owner's yes)
 - **Cost and Tax Impact, one slide straight after Portfolio Actions,** in a With Rebalancing deck whose plan sells a holding with purchase lots on

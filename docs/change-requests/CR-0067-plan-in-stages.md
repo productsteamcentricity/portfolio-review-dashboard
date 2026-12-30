@@ -10,7 +10,8 @@
   the deck's input, one pointer in Rebalance and Why. The current dashboard and its bundle, the Review Only deck and the workbook stay as
   they are.
 - **Rests on** CR-0063's tax of the plan, worked on the **number of units** sold (the owner, 30 Dec 2026), and its unit module
-  (`app/src/engine/plan-units.ts`), the only place that turns an amount into units.
+  (`app/src/engine/plan-units.ts`), the only place that turns an amount into units; and on CR-0070, the plan in units, which gives each
+  sale its units and its "When to sell".
 
 ## What changes
 
@@ -23,7 +24,8 @@
 | Rebalance and Why, in a deck where this slide alone gives the tax (Cost and Tax Impact left out, and no room for its basis under Portfolio Actions) | "The tax and the exit load of each sale are not assessed here ..." | "The tax on the sales is estimated on the slide with the date of each sale; the exit load is not assessed ..." (D459: no slide says "not assessed" beside one that gives the tax; the slide is named by what it shows, for the commentary refuses the word "sell" of its title) |
 | the slide picker, C-32 | an analyst's tick, "not built" | on by default; without a figure the reason, as for Cost and Tax Impact (load the transactions file, for one) |
 
-"Reinvest into" is not on the slide (the brief); where the money goes stays on Portfolio Actions, and the plan keeps the calculation.
+"When to sell" in a sale's row on the Rebalancing screen (CR-0070) sets the date of that sale on the slide; it moves no other figure of the
+plan. "Reinvest into" is not on the slide (the brief); where the money goes stays on Portfolio Actions, and the plan keeps the calculation.
 
 ## The rules
 
@@ -42,12 +44,15 @@ lots that the plan's tax took (`plan-tax.ts`) over the dates, and runs the plan'
    them, or now.
 4. **Units that no date makes long term** (a debt fund bought from 1 Apr 2023; a purchase too recent) gain nothing by waiting: they go now,
    or with the units before them.
-5. **The adviser's date stands above rules 2 to 4**: "now", "March" (nothing before it, and what is still short term then waits) or "later"
-   (all of it in the next financial year). The plan's table gives the choice ("When"); without it the rules hold. The app does not say
-   which fund to sell first.
-6. **A stage is a number of units**, to 0.001. Every stage but the last is rounded down, so that no part of a unit is sold before its date.
-   The value on a date is its units at the review's value of one unit; the gain of a lot is its units times the value of one unit less its
-   cost of one unit. A holding whose units are not on file is worked on value, and its row says so.
+5. **The adviser's date stands above rules 2 to 4.** The choice "When to sell" in a sale's row of the plan: "As soon as long term" is rules 2
+   to 4 and what every new row has; "Now" is all of it now; "In March, once long term" is nothing before the March date, and units still short
+   term then wait for the next financial year, which the row says; "Next financial year" is all of it then. The app does not say which fund to
+   sell first.
+6. **A stage is a number of units**, to 0.001. The units of a sale are the plan's own; its lots say which of them go when. Every stage but the
+   last is rounded down, so that no part of a unit is sold before its date. The value on a date is its units at the review's value of one unit;
+   the gain of a lot is its units times the value of one unit less its cost of one unit. Where a purchase has no price on file the lots are kept
+   in rupees: each date then sells the units its share of the value stands for. A holding with no units on file is worked on value alone. The
+   row says either.
 7. **The tax** is worked for each investor and each financial year apart, with the engine's own set-off, exemption, surcharge and cess
    (CR-0063). The surcharge band of a year is read on that year's own gains.
 8. **The next financial year**: by its own rules, with its own exemption, once the rule table holds it. Until then the rates of the
@@ -65,13 +70,14 @@ lots that the plan's tax took (`plan-tax.ts`) over the dates, and runs the plan'
 
 ## Decided
 
-The Moderator's decisions (D465, D470, D471, 30 Dec 2026, under the owner's delegation of slide questions; for him to overturn): rules 1 to 5
-and 8 to 10 above; the columns of the brief, with the rationale short and without "Reinvest into"; the slide's place; units to three decimals.
+The Moderator's decisions (D465, D470, D471, D483, 30 Dec 2026, under the owner's delegation of slide questions; for him to overturn): rules 1
+to 5 and 8 to 10 above; the columns of the brief, with the rationale short and without "Reinvest into"; the slide's place; units to three
+decimals.
 
 The worker's choices, for the Moderator and the financial review to confirm:
 
 - **One late lot moves the later date for every fund** (rule 1: the day on which every unit still to be sold is long term). The adviser can
-  set that sale to "now".
+  set that sale to "Now".
 - **A "March" date that is over** is read as no date.
 - **A sale whose purchase lots are not on file** keeps its units and value, on the date the adviser sets, else now, with no gain and no tax. One
   with a lot that has no cost goes by the rules, with no gain and no tax. The row says why ("purchases not on file", "no cost on file").
@@ -96,6 +102,16 @@ fund below is sold whole. No exemption is entered as used; the slab rate is 30%.
 | 15 Jun 2021 | 2,00,000 | ₹20 | 16 Jun 2022 | now | ₹1,00,00,000 | ₹60,00,000 |
 | 10 Mar 2026 | 40,000 | ₹45 | 11 Mar 2027 | about 25 Mar 2027 | ₹20,00,000 | ₹2,00,000 |
 | 5 May 2026 | 30,000 | ₹48 | 6 May 2027 | from 6 May 2027 | ₹15,00,000 | ₹60,000 |
+
+**The same fund alone, with each choice of "When to sell".** Everything now: (60,00,000 - 1,25,000) x 12.5% + 2,60,000 x 20% = ₹7,86,375;
+surcharge 10% (gains of ₹62,60,000) and cess 4%: ₹8,99,613.
+
+| When to sell | Now | About 25 Mar 2027 | From 6 May 2027 | Tax 2026-27 | Tax 2027-28 | Together |
+| --- | --- | --- | --- | --- | --- | --- |
+| As soon as long term | 2,00,000 | 40,000 | 30,000 | 60,75,000 x 12.5%, surcharge and cess: ₹8,68,725 | 60,000 x 12.5% and cess: ₹7,800 | ₹8,76,525 |
+| Now | 2,70,000 | - | - | ₹8,99,613 | - | ₹8,99,613 |
+| In March, once long term | - | 2,40,000 | 30,000 | ₹8,68,725 | ₹7,800 | ₹8,76,525 |
+| Next financial year | - | - | 2,70,000 | - | 62,60,000 x 12.5%, surcharge and cess: ₹8,95,180 | ₹8,95,180 |
 
 **What else One sells, all of it now:** a small cap fund, 15,000 units at ₹100 (10,000 of 3 Feb 2025 at ₹80, long term, gain ₹2,00,000; 5,000 of
 20 Jul 2026 at ₹101, a loss of ₹5,000, so they do not wait); a corporate bond fund of 1 Aug 2024, gain ₹2,50,000 at the slab rate, which no
@@ -151,8 +167,6 @@ short-term gains, tax of each year, tax with surcharge and cess. The slide C-39 
 
 ## What is not done
 
-- **The choice "When" on the Rebalancing screen:** the engine and the slide read it; the field, the table's column and its place in the saved
-  review belong to the piece that moves the plan to units. Until then every sale follows the rules.
 - **The column "In stages" on Cost and Tax Impact.**
 - **A loss booked and bought back** (tax-loss harvesting); **stamp duty**; **gains already booked this year** (the capital gains report is a
   piece of its own); **a loss carried from one year into the next**.
@@ -165,11 +179,11 @@ short-term gains, tax of each year, tax with surcharge and cess. The slide C-39 
 
 - `tests/unit/tax/plan-stages.test.ts`: the March date from 2026 to 2030; the first long-term day of every tax class against `lots.ts`; the
   example above, units, values, gains and tax; units at a loss, units no date helps, units long term between March and the year's end, a date on
-  a week-end; the adviser's three choices; units to 0.001; part of a holding; no units on file; lots not known; a next year the rule table
-  holds; a review year it does not hold.
+  a week-end; the adviser's three choices; units to 0.001; the plan's own units; part of a holding; a purchase without a price; no units on
+  file; lots not known; a next year the rule table holds; a review year it does not hold.
 - `tests/unit/views/plan-stages-vm.test.ts`: every row and column adding up as printed, the words of each paragraph and of the footnote,
-  stages that cost more, one date, one investor, one sale, twenty sales, the adviser's date, sales with no gain on file, the lines for Cost
-  and Tax Impact, why there is no slide.
+  stages that cost more, one date, one investor, one sale, twenty sales, each of the four choices of "When to sell" set on the plan through
+  the store, sales with no gain on file, a purchase without a price, the lines for Cost and Tax Impact, why there is no slide.
 - `tests/exports/pptx/c32-redemption.test.ts`: through the real store and deck: the slide's place, the brief's columns, every cell against the
   table above, the rationale beside Portfolio Actions', the gold outline of each date, one native table and one text box inside the content
   area, twenty sales on one page at 9 pt or more, sixty over several, no slide without the transactions file.
