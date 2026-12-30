@@ -9,7 +9,9 @@ import type { AssetAllocation } from '../../app/src/model/review.ts';
 import type { ScenarioRow, ScenarioTotals } from '../../app/src/model/scenario.ts';
 import type { AppliedOutcome } from '../../app/src/views/rebalancing-after.ts';
 import { COVERAGE_GAP, isDirectPlan, planMoves, RETURN_LABEL, schemeKey, weightedAnalytics, WEIGHTED_METRICS, type AnalyticsRow, type AnalyticsSide, type WeightedFigures } from '../../app/src/views/weighted-analytics.ts';
-import { ALPHA_LEAST, changeParagraphs, compositionRows, currentParagraphs, JUDGED_LEAST, MATERIAL_CUT, MATERIAL_SHIFT, SHARPE_GAP, whyParagraphs } from '../../app/src/commentary/rebalancing-analytics.ts';
+import { ALPHA_LEAST, changeParagraphs, compositionRows, currentParagraphs, JUDGED_LEAST, MATERIAL_CUT, MATERIAL_SHIFT, SHARPE_GAP, WHY_TAX_WHERE, whyParagraphs, type WhyTax } from '../../app/src/commentary/rebalancing-analytics.ts';
+import { PLAN_TAX } from '../../app/src/views/plan-tax-vm.ts'; // CR-0063
+import { C27_TITLE } from '../../app/src/exports/pptx/components/C-27-rebalancing.ts';
 import { noShareReason } from '../../app/src/views/no-share.ts';
 import { shortReason, STRONGER_SHARPE } from '../../app/src/commentary/short-reasons.ts';
 import { c54CategoryLines, c54FundHeading, c54FundLines, c54Footnote, c54Tiles } from '../../app/src/exports/pptx/components/C-54-weighted-analytics.ts';
@@ -169,6 +171,14 @@ describe('the sentences', () => {
       'The weighted alpha of Mid Cap is higher after the plan. Its weighted three-year alpha is -1.37% now, known for 80.00% of its value; the plan keeps its share at 50.00%, and its weighted alpha is 0.40% after it.',
       'Most of the portfolio stays where it is. 70.00% of the value is not sold. The tax and the exit load of each sale are not assessed here and are to be confirmed before an order is placed.',
     ]);
+    // CR-0063 (D459): where the deck gives an estimate of the plan's tax, the last sentence says where, never "not assessed"
+    const base = { equityKnown: true, now: NOW, then: THEN, totals: T(), averageOverlap: null, unit: 'crore' as const };
+    const last = (tax: WhyTax | null): string => whyParagraphs({ ...base, tax }).at(-1)!.text;
+    assert.equal(last(null), '70.00% of the value is not sold. The tax and the exit load of each sale are not assessed here and are to be confirmed before an order is placed.');
+    assert.equal(last({ where: 'slide', part: false }), '70.00% of the value is not sold. The tax on the sales is estimated on the slide Cost and Tax Impact; the exit load is not assessed and is to be confirmed before an order is placed.');
+    assert.equal(last({ where: 'slide', part: true }), '70.00% of the value is not sold. The tax is estimated for the sales that could be assessed, on the slide Cost and Tax Impact; the exit load is not assessed and is to be confirmed before an order is placed.');
+    assert.equal(last({ where: 'actions', part: false }), '70.00% of the value is not sold. The tax on the sales is estimated under Portfolio Actions; the exit load is not assessed and is to be confirmed before an order is placed.');
+    assert.deepEqual(WHY_TAX_WHERE, { slide: `on the slide ${PLAN_TAX.title}`, actions: `under ${C27_TITLE}` }, 'the slides\' own titles');
     // a plan that makes the weak category no better does not claim it, and a change of allocation is called one
     const worse = side([asset('Equity', 5, 7, 70), cat('Mid Cap', 3, 5, 50, { alpha: -1.4 }), asset('Debt', 1, 3, 30)], total(6, {}), []);
     const q = whyParagraphs({ equityKnown: true, now: NOW, then: worse, totals: T(), averageOverlap: null, unit: 'crore' });

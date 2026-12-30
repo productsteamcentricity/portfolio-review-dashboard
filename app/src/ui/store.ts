@@ -79,6 +79,7 @@ import { pageMarketUpdate } from '../data/market-update-source.ts'; // W-171: se
 import { marketDeckOf, marketPicturesReduce, NO_MARKET, replacedByText, type MarketDeck, type MarketPictureAction, type MarketSlide, type MarketState } from '../views/market-update.ts';
 // W-176: section 7, Taxation: the analyst's scope and harvest assumptions, and the tab's view-model for the deck
 import { buildTaxVM, NO_TAX, taxAsOnOf, taxOfReview, type AifTable, type TaxChoice, type TaxVM } from '../views/tax-vm.ts';
+import { planTaxOfReview } from '../views/plan-tax-vm.ts'; // CR-0063
 import type { Value } from '../model/value.ts';
 import { asOnOf } from '../data/refdata.ts';
 import { performanceSourcesFrom, returnDataDay } from '../data/performance-sources.ts';
@@ -682,7 +683,11 @@ function scenarioOfFile(s: AppState): DeckScenario | null {
   if (s.observations.mode !== 'RB') return null;
   // W-177 (D68 M10, the W-177 brief): an invalid plan keeps the mode; the files then say why the plan is not in them
   const failing = rbChecksOf(s);
-  return { plan: s.scenario.plan, fingerprint: planFingerprint(s.scenario.plan), after: failing.length === 0 ? s.afterPlan ?? null : null, failing, aiAnalyst: s.aiAnalyst ?? null };
+  const after = failing.length === 0 ? s.afterPlan ?? null : null;
+  // CR-0063: the tax of the plan's sales, on section 7's lots (the transactions file once accepted, as taxOfDeck)
+  const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
+  const planTax = after ? planTaxOfReview(s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, after.outcome.changes, undefined, aifUploadedOf(s.monitors)) : null;
+  return { plan: s.scenario.plan, fingerprint: planFingerprint(s.scenario.plan), after, failing, aiAnalyst: s.aiAnalyst ?? null, ...(planTax ? { planTax } : {}) };
 }
 
 /**
