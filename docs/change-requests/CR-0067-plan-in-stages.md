@@ -238,11 +238,13 @@ empty, never nil, and so is a difference that cannot be worked. The slide C-39 d
 
 ## What is not done
 
-- **The column "In stages" on Cost and Tax Impact.** An investor's value here follows that slide's rounding: where its rule for the rounding of
-  its investors changes, `printed` in `views/plan-stages-vm.ts` follows it (`spread` of `views/printed-sums.ts` can serve both).
+- **The column "In stages" on Cost and Tax Impact** is drawn since the join ([CR-0066](CR-0066-plan-tax-screen-workbook.md), rules 19 to 21): that
+  slide prints the lines of `stageCompare` beside its text, and the investors here are rounded by that slide's own rule (`planTaxColumn`), so
+  that an investor reads one value on both. In a deck that holds this slide the lines stand there only where they add no slide; in a deck without
+  this slide they always stand there, with this slide's own words on the dates and on the tax (`stagesAlone`; D529).
 - **Units on a deck from the base file alone,** in the [register](../KNOWN_ISSUES.md) as KI-591.
-- **The field for the surcharge rate** is CR-0066's. The engine and the words here read it (`personYear.surchargePct`); the two meet when the
-  pieces are joined.
+- **The field for the surcharge rate** is CR-0066's. The engine and the words here read it (`personYear.surchargePct`); since the join
+  `planStagesOfReview` takes the analyst's entries by the same mapping as the plan's tax (`planTaxInputsOf`), so a rate entered reaches both.
 - **A loss booked and bought back** (tax-loss harvesting); **stamp duty**; **gains already booked this year** (the capital gains report is a
   piece of its own); **a loss carried from one year into the next**.
 - **Exit load:** no reference data holds it: "not assessed", said once.

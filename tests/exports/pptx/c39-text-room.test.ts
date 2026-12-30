@@ -4,6 +4,10 @@
 // investors, through the real store and deck: every paragraph of the view-model is on the slide, in its order, "Not included"
 // first; the table is whole on the first slide; the text stands under it while it has room there, at a smaller type before a slide
 // is added, and on a slide of its own where it has none. Invented books (tests/helpers/plan-tax-book.ts).
+// CR-0067, D529: these books hold units that are long term only later, so by the rule their sales have later dates, and Cost and Tax
+// Impact may then carry the two ways, "All now" beside "In stages", in a second table. The room of the text for itself is measured
+// here, as before, with every sale set to now by the adviser ("When to sell"): no later date, so one way and one table. The slide
+// with the two ways is measured in c39-two-ways.test.ts.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,6 +18,7 @@ import { FIT } from '../../../app/src/exports/pptx/fit.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { slideProse } from '../../../app/src/exports/pptx/prose.ts';
 import { PLAN_TAX, type PlanTaxVM } from '../../../app/src/views/plan-tax-vm.ts';
+import { withWhen } from '../../../app/src/views/worksheet-vm.ts';
 import { FUND_HEADER, toWorkbook } from '../../fixtures/make-irr-files.ts';
 import type { DeckBook } from '../../fixtures/deck-books.ts';
 import { deckOfBook, type BookDeck } from '../../helpers/deck-books-run.ts';
@@ -30,6 +35,8 @@ const deckOf = (b: TabBook, members: number, sales?: ReadonlyArray<readonly [str
     s.dispatch({ type: 'irr-picked', fileName: 'plan-tax-transactions.xlsx', bytes: toWorkbook(xlsx, [{ name: 'Tax Xirr', rows: [FUND_HEADER, ...b.flows] }]) });
     s.dispatch({ type: 'irr-accept' });
     sell(sales)(s);
+    // CR-0067: every sale now, so no later date and no two ways
+    for (const r of s.get().scenario.plan.rows) { const row = withWhen(r, 'now'); if (row) s.dispatch({ type: 'plan-row-change', id: r.id, row }); }
   } });
 };
 const slidesOf = (d: BookDeck) => d.inv.slides.filter((_s, i) => d.ofSlide[i] === 'C-39');

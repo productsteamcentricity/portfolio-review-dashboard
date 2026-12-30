@@ -8,7 +8,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deckInputsOf, exportGateOf, type Store } from '../../../app/src/ui/store.ts';
-import { PLAN_STAGES, planStagesVMOf, stageYear, type PlanStagesVM, type StageRow } from '../../../app/src/views/plan-stages-vm.ts';
+import { PLAN_STAGES, planStagesVMOf, stageYear, stagesAlone, type PlanStagesVM, type StageRow } from '../../../app/src/views/plan-stages-vm.ts';
 import { PLAN_TAX, planTaxVMOf } from '../../../app/src/views/plan-tax-vm.ts';
 import { taxAsOnOf, taxInputsOf, taxOfReview } from '../../../app/src/views/tax-vm.ts';
 import { planTax } from '../../../app/src/engine/tax/plan-tax.ts';
@@ -91,20 +91,40 @@ describe('the plan of the synthetic book: two investors, three dates, two years'
   });
   test('each row against the answers worked by hand, in hundredths of a lakh; the plan\'s order under each investor', () => {
     // The tax of One in 2026-27, 8,97,325, over long-term gains of 62,00,000 and 2,00,000: 8.69 and 0.28; of Two, 1,59,250 over 12,00,000 and
-    // 1,50,000: 1.42 and 0.18. As printed 8.97 and 1.59 miss the total 10.57 by a hundredth, which stands on the largest line under it.
+    // 1,50,000: 1.42 and 0.18. As printed 8.97 and 1.59 miss the total 10.57 by a hundredth. The investors are rounded as on Cost and Tax
+    // Impact (CR-0066, views/plan-tax-detail.ts planTaxColumn): the one nearer to rounding the other way takes it, One (8.97325 against
+    // 1.5925), and under One the largest line. In 2027-28 One's 7,800 and Two's 6,500 print 0.08 and 0.07 beside a total of 0.14
+    // (14,300): Two, at the half, gives the hundredth and reads 0.06 (before the two slides shared the rule, the largest line gave it
+    // and One read 0.07, nearly a hundredth from his own figure).
     assert.deepEqual(vm.rows.map(seen), [
-      [ONE, [null, 13650], [null, 2000], [null, 1500], null, 17150, 6605, [898, 7]],
-      [FUND.flexi, [200000, 10000], [40000, 2000], [30000, 1500], 270000, 13500, 6260, [870, 7]],
+      [ONE, [null, 13650], [null, 2000], [null, 1500], null, 17150, 6605, [898, 8]],
+      [FUND.flexi, [200000, 10000], [40000, 2000], [30000, 1500], 270000, 13500, 6260, [870, 8]],
       [FUND.small, [15000, 1500], null, null, 15000, 1500, 195, [28, 'none']],
       [FUND.bond, [100000, 1250], null, null, 100000, 1250, 250, ['slab', 'none']],
       [FUND.value, [20000, 900], null, null, 20000, 900, -100, ['nil', 'none']],
-      [TWO, [null, 3350], null, [null, 550], null, 3900, 1400, [159, 7]],
-      [FUND.mid, [40000, 2200], null, [10000, 550], 50000, 2750, 1250, [141, 7]],
+      [TWO, [null, 3350], null, [null, 550], null, 3900, 1400, [159, 6]],
+      [FUND.mid, [40000, 2200], null, [10000, 550], 50000, 2750, 1250, [141, 6]],
       [FUND.elss, [5000, 450], null, null, 5000, 450, 150, [18, 'none']],
       [FUND.focused, [10000, 700], null, null, 10000, 700, null, ['unknown', 'none']],
       ['Total', [null, 17000], [null, 2000], [null, 2050], null, 21050, 8005, [1057, 14]],
     ]);
     addsUp(vm);
+  });
+  test('D529, for a deck that prints the two ways on Cost and Tax Impact without this slide: the dates and their basis in one paragraph, then the paragraph on the tax', () => {
+    const [dates, tax, ...more] = stagesAlone(vm);
+    assert.deepEqual(more, []);
+    assert.deepEqual([dates!.id, dates!.lead], ['dates', 'In stages.']);
+    assert.equal(dates!.text, [
+      'The dates: now, 30 Sep 2026; about 25 Mar 2027; from 6 May 2027.',
+      vm.paragraphs.find((p) => p.id === 'dates')!.text,
+      `${vm.oneUnit}: market value over units on 30 Sep 2026, used for every date; later amounts move with the market.`,
+      'About 25 Mar 2027: a few days before the financial year ends; confirm the dealing day.',
+      '2027-28: its rules are not confirmed; this year\'s rates are used and no exemption is assumed for that year.',
+    ].join(' '));
+    assert.match(dates!.text, /Each unit is sold on the first of these dates on which it is long term, the oldest units first\./);
+    // the lines of the footnote on the funds' shares of the tax and on the exit load stay with this slide
+    assert.ok(!/shared over the funds|Exit load/.test(dates!.text), dates!.text);
+    assert.deepEqual(tax, vm.paragraphs.find((p) => p.id === 'tax'));
   });
   test('the value of one unit, rupees, of a fund and never of several', () => {
     assert.deepEqual(vm.rows.map((r) => (r.nav === null ? null : Math.round(r.nav * 1e4) / 1e4)), [null, 50, 100, 12.5, 45, null, 55, 90, 70, null]);

@@ -38,6 +38,17 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   worked on value under that reason, on the slide, in the block and in the sheet: "no units on file" is not said of it, and its split
   between long and short term is not called approximate (its purchases are known in units).
 - The result kept for a plan knows the plan by its units too: the same amounts in other units are worked anew.
+- **The tax group joined on this branch (with CR-0067 and CR-0070).** Where a sale of the plan has a later date, Cost and Tax Impact
+  can carry a second table, "All now, or in stages": the value sold and the tax of each financial year, the gains by term, the tax
+  with surcharge and cess and the difference, each figure the plan in stages' own; a figure that is not known reads "NA", never
+  "Nil". In a deck that also holds What to Sell, and When it stands only where it adds no slide (D529: a family of 8 or 12 investors
+  with the longest notes keeps its one slide, without it), and nothing points to the other slide; in a deck without that slide it
+  always stands, with that slide's words on the dates and the tax. The text keeps every paragraph. The block of section 6 and the
+  sheet show nothing of the stages yet (a piece of its own).
+  A surcharge rate entered once moves the plan's tax and the same sales in stages alike: both slides, the block and the sheet (one
+  mapping of the analyst's entries). What to Sell, and When rounds its investors as Cost and Tax Impact does, so an investor reads
+  one value on both slides. A purchase in whole units asks nothing of the tax: only sales are taxed, and a test proves it on a plan
+  that sells an exchange-traded fund and buys a share. The slide picker follows the plan at once after an edit of it.
 - The slide, the sheet and the block read one view-model; a test builds one plan and compares the three. The line the Review Snapshot
   can print of the figure is prepared and not drawn yet. The current dashboard and its bundle are unchanged. Record:
   [CR-0066](docs/change-requests/CR-0066-plan-tax-screen-workbook.md).
@@ -56,7 +67,7 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **What is compared, and what is not certain:** gains at the slab rate have no tax figure and are in neither total; where they are at that rate
   now and long term on a date, their amount and their tax there are named apart, and where every gain is, the two ways are not compared. The
   part of the difference that is surcharge alone is given in rupees, as not certain.
-- Not done: the stages on Cost and Tax Impact, a loss booked and bought back, stamp duty, gains already booked, a loss carried into the next
+- Not done: a loss booked and bought back, stamp duty, gains already booked, a loss carried into the next
   year. The current dashboard and its bundle are unchanged. Record: [CR-0067](docs/change-requests/CR-0067-plan-in-stages.md).
 
 ### Changed (W-298, CR-0070, new dashboard; in review: a calculation, merged only with the financial review's GO and the owner's yes)

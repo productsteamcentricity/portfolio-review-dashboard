@@ -11,7 +11,7 @@ import type { ClientId } from '../model/ids.ts';
 import type { DayNumber, Value } from '../model/value.ts';
 import { formatDay } from '../engine/dates.ts';
 import { domBlockText, type BlockText } from '../data/refdata.ts';
-import { planTax, type PlanChange, type PlanLeftOutKind, type PlanSale, type PlanTax, type PlanTaxClient, type PlanValueWhy } from '../engine/tax/plan-tax.ts';
+import { planTax, type PlanChange, type PlanLeftOutKind, type PlanSale, type PlanTax, type PlanTaxClient, type PlanTaxContext, type PlanValueWhy } from '../engine/tax/plan-tax.ts';
 import type { UnreconciledKind } from '../engine/tax/lots.ts';
 import { SURCHARGE_BANDS, TAX_RULES_V1 } from '../engine/tax/rules.ts';
 import { UNIT_STEP, UNIT_STEP_PAISE_MAX } from '../engine/plan-units.ts';
@@ -424,6 +424,18 @@ export function planTaxActionsNote(t: PlanTaxVM | null | undefined, place: PlanT
  * (D460: on Cost and Tax Impact, or under Portfolio Actions with the basis in short); else null, and the Snapshot keeps its own words. */
 export const planTaxNextStep = (t: PlanTaxVM | null | undefined, place: PlanTaxPlace): string | null => (t?.kind === 'tax' && (place === 'slide' || place === 'actions') ? t.headline.nextStep : null);
 
+/**
+ * The analyst's entries as the tax of a plan takes them: section 7's own (the slab rate that orders the set-off, the exemption
+ * already used) and, for each investor, the surcharge rate entered (D469: it goes to the tax of the plan alone; section 7's own
+ * figures do not read it). ONE mapping: the plan's tax (planTaxOfReview) and the same sales in stages (views/plan-stages-vm.ts
+ * planStagesOfReview) take their entries from here, so that one entry moves Cost and Tax Impact, What to Sell, and When, the block
+ * of section 6 and the workbook's sheet alike.
+ */
+export function planTaxInputsOf(choice: TaxChoice, review: Review, asOnDay: DayNumber): NonNullable<PlanTaxContext['inputs']> {
+  const inputs = taxInputsOf(choice, review, asOnDay);
+  return { personYear: inputs.personYear.map((p) => ({ ...p, surchargePct: choice.surcharge?.[clientKeyOf(p.clientId)] ?? null })), exemptionUsed: inputs.exemptionUsed };
+}
+
 let memo: { key: readonly unknown[]; out: PlanTaxVM } | null = null;
 
 /**
@@ -442,10 +454,8 @@ export function planTaxOfReview(review: Review | null, irr: IrrFileImport | null
   // worked once for a plan, the entries and the files, and read from here until one of them changes
   const key = [tax, changes.map((c) => `${c.holdingId}:${c.before}:${c.after}:${c.units ? `${c.units.before}>${c.units.after}` : ''}`).join('|'), review, JSON.stringify(choice)];
   if (memo && memo.key.every((k, i) => k === key[i])) return memo.out;
-  const inputs = taxInputsOf(choice, review, asOn.day);
-  // D469: the surcharge rate entered for an investor goes to the plan's tax alone (section 7's own figures do not read it)
-  const personYear = inputs.personYear.map((p) => ({ ...p, surchargePct: choice.surcharge?.[clientKeyOf(p.clientId)] ?? null }));
-  const t = planTax(tax.holdings.lots, review.holdings, changes, { asOn: asOn.day, inputs: { personYear, exemptionUsed: inputs.exemptionUsed }, table: TAX_RULES_V1 });
+  // D469: the entries with the surcharge rate entered for an investor: the one mapping the plan in stages reads too
+  const t = planTax(tax.holdings.lots, review.holdings, changes, { asOn: asOn.day, inputs: planTaxInputsOf(choice, review, asOn.day), table: TAX_RULES_V1 });
   const out = planTaxVMOf(t, review, choice);
   memo = { key, out };
   return out;

@@ -208,3 +208,39 @@ export const KNOWN = {
   two: { redeemed: 4050000, ltGains: 1200000, stGains: 50000, lossUsed: 200000, exemption: 125000, slab: 0, tax: 119375, surcharge: 0, cess: 4775, total: 124150, income: 1050000, rate: 0, leftOut: 700000 },
   family: { redeemed: 21250000, tax: 903750, surcharge: 78437.5, cess: 39287.5, total: 1021475 },
 } as const;
+
+/**
+ * A fifth book, one invented investor, for the tax group joined (CR-0066, CR-0067, CR-0070), as on 30 Sep 2026:
+ *   etf: 3,000 units of an exchange-traded fund worth Rs 1,000 each (Rs 30,00,000), bought 1,000 at a time: at Rs 400 on 15 Jun
+ *        2021 (long term now), at Rs 700 on 10 Mar 2026 (long term by March 2027) and at Rs 900 on 5 May 2026 (long term from 6
+ *        May 2027). The plan sells it whole and buys the share with the money.
+ *   share: 40 shares bought at Rs 1,000 on 20 Nov 2023, worth Rs 7,000 each. Rs 30,00,000 buys 428 of them, Rs 29,96,000; Rs
+ *        4,000 buys no whole share and stays as cash (D510). A purchase is no sale: it is in no tax.
+ * Sold all now: long term 1,000 x (1,000 - 400) = 6,00,000; short term 1,000 x 300 + 1,000 x 100 = 4,00,000.
+ *   Tax (6,00,000 - 1,25,000) x 12.5% + 4,00,000 x 20% = 59,375 + 80,000 = 1,39,375; surcharge nil (gains of Rs 10,00,000); cess
+ *   4% = 5,575; with both 1,44,950. With a surcharge rate of 15% entered: 20,906.25; cess 4% of 1,60,281.25 = 6,411.25; 1,66,692.50.
+ * In stages: 1,000 units now and 1,000 in March 2027, long term 6,00,000 + 3,00,000 in 2026-27: (9,00,000 - 1,25,000) x 12.5% =
+ *   96,875; cess 3,875; 1,00,750. The last 1,000 from 6 May 2027, long term 1,00,000 in 2027-28, at this year's rates and with no
+ *   exemption: 12,500; cess 500; 13,000. In all 1,13,750: Rs 31,200 less than now. With 15% entered: 1,15,862.50 and 14,950, in
+ *   all 1,30,812.50: Rs 35,880 less.
+ */
+export const ELM = 'Sample Investor Elm';
+export const JOIN = { etf: 'Sample Tau Equity ETF', share: 'Sample Upsilon Industries Limited' } as const;
+export const JOIN_BOOK: TabBook = {
+  book: [
+    hold(ELM, JOIN.etf, 'Index Fund', 'Equity', 'ETF', 3000, 2000000, 3000000),
+    hold(ELM, JOIN.share, 'Direct Equity', 'Equity', 'Equity', 40, 40000, 280000, { amc: '' }),
+  ],
+  flows: [
+    flow(ELM, JOIN.etf, [2021, 6, 15], 'Purchase', 400, -400000), flow(ELM, JOIN.etf, [2026, 3, 10], 'Purchase', 700, -700000), flow(ELM, JOIN.etf, [2026, 5, 5], 'Purchase', 900, -900000),
+    flow(ELM, JOIN.share, [2023, 11, 20], 'Buy', 1000, -40000),
+  ],
+};
+/** The answers worked by hand above, in rupees: with nothing entered, and with a surcharge rate of 15% entered. */
+export const JOIN_KNOWN = {
+  redeemed: 3000000, ltGains: 600000, stGains: 400000, exemption: 125000, tax: 139375,
+  none: { total: 144950, thisYear: 100750, later: 13000, staged: 113750 },
+  at15: { total: 166692.5, thisYear: 115862.5, later: 14950, staged: 130812.5 },
+  /** The share bought: 428 of them, and the money that buys no whole share. */
+  bought: { shares: 428, value: 2996000, unspent: 4000 },
+} as const;

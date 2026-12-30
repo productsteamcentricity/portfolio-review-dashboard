@@ -19,9 +19,10 @@ import { planStages, stageDays, type PlanStages, type StageCompare, type StageDa
 import type { PlanLeftOutKind, PlanTax } from '../engine/tax/plan-tax.ts';
 import { TAX_RULES_V1 } from '../engine/tax/rules.ts';
 import { displayRounded, formatIndian } from './format.ts';
-import type { PlanTaxVM } from './plan-tax-vm.ts';
+import { planTaxInputsOf, type PlanTaxVM } from './plan-tax-vm.ts';
+import { planTaxColumn } from './plan-tax-detail.ts';
 import { spread } from './printed-sums.ts';
-import { taxAsOnOf, taxInputsOf, taxOfReview, type AifTable, type TaxChoice } from './tax-vm.ts';
+import { taxAsOnOf, taxOfReview, type AifTable, type TaxChoice } from './tax-vm.ts';
 
 const LAKH = 1e5;
 /** How the sentence on the tax's basis opens (views/plan-tax-vm.ts actionsAlone). */
@@ -109,7 +110,7 @@ const list = (xs: readonly string[]): string => (xs.length <= 1 ? xs.join('') : 
 const orList = (xs: readonly string[]): string => `${xs.slice(0, -1).join(', ')}, or ${xs[xs.length - 1] as string}`;
 const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Two or three rounded figures that miss their total by rounding alone: the miss stands on the largest of them, as Cost and Tax Impact does it for its investors (CR-0055). */
+/** Two or three rounded figures that miss their total by rounding alone: the miss stands on the largest of them (the years of a tax; the investors only where a hundredth a row cannot take it). */
 function settled(parts: readonly Cents[], total: Cents): Cents[] {
   const out = [...parts], miss = total - sum(out);
   if (miss !== 0 && out.length > 0) out[out.reduce((m, x, i) => (Math.abs(x) > Math.abs(out[m] as number) ? i : m), 0)]! += miss;
@@ -121,7 +122,9 @@ type Printed = { sales: Array<Array<Cents | null>>; groups: Array<Array<Cents | 
 function printed(values: ReadonlyArray<ReadonlyArray<number | null>>, group: readonly number[], groups: number, total?: Cents): Printed {
   const known = (xs: ReadonlyArray<number | null>): number[] => xs.filter((v): v is number => v !== null);
   const own = Array.from({ length: groups }, (_, g) => known(values.filter((_v, i) => group[i] === g).flat())), some = own.map((xs, g) => ({ xs, g })).filter((x) => x.xs.length > 0);
-  const whole = total ?? cents(sum(own.flat())), each = settled(some.map((x) => cents(sum(x.xs))), whole);
+  // the investors as Cost and Tax Impact rounds its own (views/plan-tax-detail.ts planTaxColumn): what the roundings miss of the total is given or taken a
+  // hundredth a row by the rows nearest to rounding the other way, never the whole of it on the largest, so that an investor reads one value on both slides
+  const whole = total ?? cents(sum(own.flat())), each = planTaxColumn(some.map((x) => sum(x.xs)), whole) ?? settled(some.map((x) => cents(sum(x.xs))), whole);
   const sales = spread(values.map((row) => row.map((v) => (v === null ? null : (v * 100) / LAKH))), group, own.map((_xs, g) => each[some.findIndex((x) => x.g === g)] ?? 0));
   const at = (k: number, rows: ReadonlyArray<ReadonlyArray<number | null>>): Cents | null => { const xs = known(rows.map((r) => r[k] ?? null)); return xs.length === 0 ? null : sum(xs); };
   const columns = (values[0] ?? []).map((_v, k) => k);
@@ -379,6 +382,21 @@ export function planStagesVMOf(s: PlanStages, tax: Extract<PlanTaxVM, { kind: 't
   };
 }
 
+/**
+ * D529: what Cost and Tax Impact has to say of the two ways where a deck prints them there and leaves this slide out, so that no figure stands without
+ * its basis (D460). First the dates and how they are set, the value of a unit used for every date and what is assumed of a later year: this slide's
+ * paragraph on the dates and the lines of its footnote that speak of them. Then this slide's own paragraph on the tax, which carries what the figures
+ * of the dates leave open (a surcharge that is not certain, a loss that is not carried over). Every word is this slide's: nothing is said there that
+ * is not said here. What neither total has is not repeated: that slide names it for its own figures.
+ */
+export function stagesAlone(vm: Extract<PlanStagesVM, { kind: 'stages' }>): StageParagraph[] {
+  const lower = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
+  const dates = `${vm.dates.length > 1 ? 'The dates' : 'The date'}: ${vm.dates.map((d) => lower(d.label)).join('; ')}.`;
+  const set = vm.paragraphs.find((p) => p.id === 'dates')?.text ?? '';
+  const foot = vm.foot.filter((t) => t.startsWith(`${vm.oneUnit}: `) || vm.dates.some((d) => t.startsWith(`${d.label}: `)) || vm.engine.years.some((y) => t.startsWith(`${stageYear(y.fy)}: `)));
+  return [{ id: 'dates', lead: 'In stages.', text: [dates, set, ...foot].filter((t) => t !== '').join(' ') }, ...vm.paragraphs.filter((p) => p.id === 'tax')];
+}
+
 /** The adviser's date of a sale: "When to sell" in its row of the plan. */
 const whenOf = (r: ScenarioRow): SaleWhen | null => (r.action === 'Exit' || r.action === 'Partial Rebalance' ? r.when ?? null : null);
 
@@ -392,10 +410,10 @@ export function planStagesOfReview(tax: PlanTaxVM, review: Review | null, irr: I
   if (!review || !irr || !asOn) return { kind: 'none', reason: PLAN_STAGES.locked };
   const key = [tax, changes, plan, review];
   if (memo && memo.key.every((k, i) => k === key[i])) return memo.out;
-  const lots = taxOfReview(review, irr, asOn.day, choice, text, aifUploaded).holdings.lots, inputs = taxInputsOf(choice, review, asOn.day);
+  const lots = taxOfReview(review, irr, asOn.day, choice, text, aifUploaded).holdings.lots, inputs = planTaxInputsOf(choice, review, asOn.day); // the entries of the plan's tax, the surcharge rate entered among them: one mapping for both (views/plan-tax-vm.ts)
   const rowsOf = new Map(changes.map((c) => [c.holdingId, c.rowIds as readonly string[]] as const)), byId = new Map(plan.map((r) => [r.id as string, r] as const));
   const when = new Map(changes.flatMap((c) => { const w = c.rowIds.map((id) => byId.get(id)).flatMap((r) => (r ? whenOf(r) ?? [] : [])); return w.length > 0 ? [[c.holdingId, w[0] as SaleWhen] as const] : []; }));
-  const s = planStages(lots, review.holdings, changes, { asOn: asOn.day, inputs: { personYear: inputs.personYear, exemptionUsed: inputs.exemptionUsed }, table: TAX_RULES_V1, when });
+  const s = planStages(lots, review.holdings, changes, { asOn: asOn.day, inputs, table: TAX_RULES_V1, when });
   const out = planStagesVMOf(s, tax, review, rowsOf, new Map(plan.map((r, i) => [r.id as string, i])));
   memo = { key, out };
   return out;

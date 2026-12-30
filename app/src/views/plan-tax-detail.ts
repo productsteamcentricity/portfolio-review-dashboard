@@ -111,6 +111,22 @@ function takersOfTwo(tax: readonly Cell[], all: readonly Cell[], extra: readonly
 }
 
 /**
+ * A column of amounts (in rupees) as this table prints it, in hundredths of a ₹ Lakh, adding up to its printed `total`: each amount
+ * rounded by itself, and what the roundings miss of the total given or taken ONE hundredth a row by the rows nearest to rounding the
+ * other way (`takers`). The rule of the table's own columns (planTaxPrinted), for a reader that prints the same investors on another
+ * slide: What to Sell, and When (views/plan-stages-vm.ts), so that an investor reads one figure on both. Null: more hundredths are
+ * missed than there are rows to give or take one each.
+ */
+export function planTaxColumn(rupees: readonly number[], total: number): number[] | null {
+  const cells = rupees.map((v): Cell => ({ x: v / 1000, r: Math.round(displayRounded(v / 1e5) * 100), fixed: Math.abs(v) < 0.005 }));
+  const out = cells.map((c) => c.r), miss = total - out.reduce((a, r) => a + r, 0);
+  const to = miss === 0 ? [] : takers(cells, miss);
+  if (to === null) return null;
+  for (const i of to) out[i] = (out[i] as number) + Math.sign(miss);
+  return out;
+}
+
+/**
  * The amounts as the table prints them: each the view-model's own figure in ₹ Lakh, rounded as the deck rounds. The table adds up
  * as printed, and no investor's figure stands more than one hundredth from its own rounded figure: where the investors' rounded
  * figures miss their total, the total keeps its own figure and the miss is SPREAD, one hundredth a row, over the rows nearest to

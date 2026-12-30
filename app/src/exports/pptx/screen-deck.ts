@@ -78,7 +78,7 @@ import { overlapUploadItems, readsLookthrough, scopeUploadItems, type Observatio
 // W-177: the With Rebalancing slides (the plan applied) and the post variants of C-15, C-16 and C-17
 import { c23Renderer, type C23VM } from './components/C-22-performance-sheet.ts';
 import { C27_TITLE, C28_TITLE, C29_TITLE, c27KeepsTax, c27Renderer, c28Renderer, c29Renderer, soldWhole } from './components/C-27-rebalancing.ts';
-import { c39Renderer } from './components/C-39-plan-tax.ts'; // CR-0063
+import { c39Renderer, c39StagesOf } from './components/C-39-plan-tax.ts'; // CR-0063; CR-0067: the two ways beside its text
 import { noPlanTax, PLAN_TAX, planTaxActionsNote, planTaxPlace, planTaxSaid, type PlanTaxPlace } from '../../views/plan-tax-vm.ts';
 import { c32Renderer } from './components/C-32-plan-stages.ts'; // CR-0067
 import { c40Renderer } from './components/C-40-ai-analyst.ts'; // W-178
@@ -422,7 +422,8 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
       return c27Renderer(rb('C-27').a.worksheet, asOnText, cambria, soldWhole(rb('C-27').a.outcome), planAnalytics()?.reasons, note)(pptx, slide, ctx);
     },
     // CR-0063: the tax of the plan's sales (store.ts scenarioOfFile)
-    'C-39': (pptx, slide, ctx) => c39Renderer(inp.scenario?.planTax ?? noPlanTax('file'), cambria)(pptx, slide, ctx),
+    // CR-0067: "All now" beside "In stages" stands here where a sale has a later date and the deck holds What to Sell, and When too
+    'C-39': (pptx, slide, ctx) => c39Renderer(inp.scenario?.planTax ?? noPlanTax('file'), cambria, c39StagesOf(inp.scenario?.planStages, ids.includes('C-32')))(pptx, slide, ctx),
     // CR-0067: the same sales in stages, each with the plan's own reason; the basis of the tax stands here only without Cost and Tax Impact
     'C-32': (pptx, slide, ctx) => {
       const reasons = planAnalytics()?.reasons;

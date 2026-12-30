@@ -113,15 +113,17 @@ describe('with the transactions file: Cost and Tax Impact', () => {
     for (const r of p) for (const k of ['tax', 'extra', 'taxTotal'] as const) assert.ok(Math.abs((r.at[k] as number) / 100 - (r.row[k] as number) / 1e5) <= 0.02 + 1e-9, `${r.row.label} ${k}`);
     assert.equal(total.at.taxTotal, 1021, 'the total with surcharge and cess is the engine\'s own figure, rounded');
   });
-  test('one native table and one text box, inside the content area, few objects, no picture, no notes', async () => {
+  test('two native tables and one text box, inside the content area, few objects, no picture, no notes', async () => {
     const d = await WITH(), s = slidesOf(d, 'C-39')[0]!;
     assertContentArea(s);
-    assert.equal(s.tables.length, 1);
+    // CR-0067: the plan has sales with a later date and the deck holds What to Sell, and When: the investors' table and, beside the
+    // text, the two ways (c39-two-ways.test.ts has their cells and their place); a deck without them has the one table (c39-text-room.test.ts)
+    assert.deepEqual(s.tables.map((t) => t.name), ['C-39 table', 'C-39 stages table']);
     assert.ok(!/<p:pic\b/.test(s.xml) || s.shapes.filter((o) => o.kind === 'picture').every((o) => o.name.startsWith('chrome ')), 'no picture of a table');
     const own = s.shapes.filter((o) => !o.name.startsWith('chrome '));
-    assert.deepEqual(own.map((o) => o.name).sort(), ['C-39 table', 'C-39 table heading', 'C-39 text', 'C-39 text heading']);
+    assert.deepEqual(own.map((o) => o.name).sort(), ['C-39 stages heading', 'C-39 stages table', 'C-39 table', 'C-39 table heading', 'C-39 text', 'C-39 text heading']);
     assert.ok(s.shapes.filter((o) => o.kind === 'shape' && o.text !== '').length <= C39_LAYOUT.textBoxBudget, 'text boxes');
-    assert.ok(s.shapes.length <= 10, `${s.shapes.length} objects`); // the layout's six (title band, rule, foot band, logo, title, footnote) and the slide's four
+    assert.ok(s.shapes.length <= 12, `${s.shapes.length} objects`); // the layout's six (title band, rule, foot band, logo, title, footnote) and the slide's six
     assert.equal(s.notes, '');
   });
   test('the words: the title, the two headings, every paragraph of the view-model, the footnote; a client\'s words only', async () => {
