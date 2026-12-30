@@ -28,5 +28,9 @@ export const switchBook = (): DeckBook => book('platform-switch', 'the platform\
 /** The same scheme held by two members, 0.90 and 0.60 Crore. */
 export const twoMemberSwitchBook = (): DeckBook => book('platform-two-members', 'the platform\'s spelling, a scheme two members hold',
   [row(1, PLATFORM.regular, 'ICICI Prudential Mutual Fund', 'Large Cap Fund', 90), row(2, PLATFORM.regular, 'ICICI Prudential Mutual Fund', 'Large Cap Fund', 60, { client: 'Sample Member Two' }), FOCUSED, MIDCAP, BOND]);
+/** One scheme in two options, 1.20 and 0.60 of 3.10 Crore, its house the largest; the platform's report writes both. */
+export const twoOptionsBook = (): DeckBook => book('platform-two-options', 'the platform\'s spelling, the growth and the monthly payout option of a scheme',
+  [row(1, 'SBI Conservative Hybrid Fund - Regular Plan - Growth', 'SBI Mutual Fund', 'Conservative Hybrid Fund', 120, { asset: 'Hybrid' }), row(2, 'SBI Conservative Hybrid Fund - Regular Plan - Monthly IDCW Payout', 'SBI Mutual Fund', 'Conservative Hybrid Fund', 60, { asset: 'Hybrid' }),
+    row(4, 'HDFC Mid Cap Fund - Growth', 'HDFC Mutual Fund', 'Mid Cap Fund', 50), row(5, 'HSBC Corporate Bond Fund - Growth', 'HSBC Mutual Fund', 'Corporate Bond Fund', 40, { asset: 'Debt', xirr: 7.1, bmxirr: 6.9 }), row(6, 'Axis Large Cap Fund - Growth', 'Axis Mutual Fund', 'Large Cap Fund', 40)]);
 /** Every book of this file, for a check over all slides. */
-export const PLATFORM_BOOKS: ReadonlyArray<() => DeckBook> = [bothPlansBook, switchBook, twoMemberSwitchBook];
+export const PLATFORM_BOOKS: ReadonlyArray<() => DeckBook> = [bothPlansBook, switchBook, twoMemberSwitchBook, twoOptionsBook];

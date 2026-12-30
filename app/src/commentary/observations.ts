@@ -7,7 +7,7 @@
 
 import type { DisplayUnit } from '../model/review.ts';
 import type { InsightFinding } from '../insights/finding.ts';
-import type { FundRiskFacts, PortfolioFacts } from '../insights/facts.ts';
+import type { FundRiskFacts, HoldingFact, PortfolioFacts } from '../insights/facts.ts';
 import type { Value } from '../model/value.ts';
 import type { PlanOutcome } from './plan-outcome.ts';
 import type { A1Figures } from '../insights/tests/cio-a1.ts';
@@ -37,6 +37,7 @@ import { categoryName } from '../insights/language/format.ts';
 import { isEquityFund } from '../insights/shared.ts';
 import { deckPct } from '../exports/pptx/deck-format.ts';
 import { plainReading } from '../exports/pptx/deck-notes.ts';
+import { schemeKeyOfName } from '../engine/match/scheme-key.ts';
 import { displayRounded } from '../views/format.ts';
 import { PART2_DEFAULTS } from '../insights/defaults.ts';
 import { readingOf } from '../insights/readings.ts';
@@ -60,6 +61,8 @@ export type Extras = {
   risk: Readonly<Record<string, Value<FundRiskFacts>>>;
   /** What the adviser's plan does (plan-outcome.ts); null without one. */
   outcome: PlanOutcome | null;
+  /** CR-0064: the one key of each holding's scheme (engine/match/scheme-key.ts), by holding id; absent: by its name. */
+  schemes?: ReadonlyMap<string, string>;
 };
 export const NO_EXTRAS: Extras = { headline: null, pool: () => null, risk: {}, outcome: null };
 
@@ -210,8 +213,8 @@ export function mayTakeMoney(keys: readonly string[], s: Scene): string[] {
     const f = facts.funds.find((x) => x.key === k);
     if (!f || (f.fundHouse !== null && over.has(f.fundHouse))) return false;
     const own = facts.holdings.filter((h) => f.holdingIds.includes(h.id));
-    const schemes = new Set(own.map((h) => h.schemeKey));
-    const scheme = facts.holdings.filter((h) => schemes.has(h.schemeKey));
+    const schemes = new Set(own.map((h) => schemeOf(s, h)));
+    const scheme = facts.holdings.filter((h) => schemes.has(schemeOf(s, h)));
     if (scheme.length === 0 || scheme.some((h) => val(h.valueCr) === null || s.reduced.has(h.id) || (h.fundHouse !== null && over.has(h.fundHouse)))) return false;
     if ((scheme.reduce((t, h) => t + val<number>(h.valueCr)!, 0) / total) * 100 >= limit) return false;
     if (TENORS.filter((t) => (s.regularGap(k, t) ?? 0) > 0).length > 1 || (/small ?cap/i.test(f.category ?? '') && isYoung(s, k))) return false;
@@ -263,8 +266,10 @@ export const newMoneyFor = (r: Pick<E2Row, 'side' | 'pct' | 'minPct' | 'maxPct'>
 
 type Rule = (f: InsightFinding, all: readonly InsightFinding[], s: Scene) => string | null | typeof LEFT_OFF;
 
+/** CR-0064: the scheme of a mutual fund holding by the one key every slide counts by; the facts' own key, which the findings use, parts two options of a scheme. */
+const schemeOf = (s: Scene, h: HoldingFact): string => (val<string>(h.product) === 'MF' ? s.extras.schemes?.get(h.id) ?? schemeKeyOfName(h.name) : h.schemeKey);
 /** How many schemes of the scope a fund house runs. */
-const schemesOf = (facts: PortfolioFacts, house: string): number => new Set(facts.holdings.filter((h) => h.fundHouse === house && val<string>(h.product) === 'MF').map((h) => h.schemeKey)).size;
+const schemesOf = (s: Scene, house: string): number => new Set(s.facts.holdings.filter((h) => h.fundHouse === house && val<string>(h.product) === 'MF').map((h) => schemeOf(s, h))).size;
 
 const houseRule: Rule = (f, _all, s) => {
   const { said, facts } = s;
@@ -283,7 +288,7 @@ const houseRule: Rule = (f, _all, s) => {
   said.tag('house');
   const cap = said.limit(x.capPct, 'limit');
   if (x.over.length <= 1) {
-    const n = schemesOf(facts, x.house);
+    const n = schemesOf(s, x.house);
     return `Fund-house concentration exceeds the policy limit. ${said.name(x.house)} manages ${said.money(x.cr, 'house value')}${n > 1 ? ` in ${said.count(n, 'count')} schemes` : ''}, above the single-AMC cap of ${cap} of the mutual fund book. ${n > 1 ? 'Schemes of one AMC share its research and risk controls, so weak performance can affect them together. ' : ''}${orPlan(s, 'We recommend directing new investments to other AMCs and reducing this exposure in stages, taking tax and exit load into account.', LOWERED, [houseTarget(facts, x.house, x.over[0]?.key ?? '')])}`;
   }
   const total = x.over.reduce((t, h) => t + asPrinted(h.pctOfMfBook), 0);

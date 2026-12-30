@@ -9,7 +9,7 @@ import { deckOfBook, exchange, move, type BookDeck } from '../helpers/deck-books
 import { equityBook } from '../helpers/argument-books.ts';
 import { advisingOf, planFaults } from '../helpers/commentary-checks.ts';
 import { readSnapshot, stripFaults, tagFaults } from '../helpers/snapshot-checks.ts';
-import { bothPlansBook, PLATFORM, PLATFORM_BOOKS, switchBook, twoMemberSwitchBook } from '../fixtures/platform-books.ts';
+import { bothPlansBook, PLATFORM, PLATFORM_BOOKS, switchBook, twoMemberSwitchBook, twoOptionsBook } from '../fixtures/platform-books.ts';
 import type { DeckBook } from '../fixtures/deck-books.ts';
 import type { BookRow } from '../fixtures/make-books.ts';
 import { rebalancingAnalytics } from '../../app/src/views/rebalancing-analytics-vm.ts';
@@ -66,11 +66,30 @@ test('the Direct plan typed as the platform writes it is the same scheme: a swit
   clean(d);
 });
 
+for (const [old, cat] of [['ICICI Prudential Equity & Debt Fund', 'Aggressive Hybrid Fund'], ['Kotak Infrastructure & Economic Reform Fund', 'Sectoral/Thematic']] as const) test(`a scheme held under a former name, its Direct plan typed in the same words: a switch, no exit: ${old}`, async () => {
+  const b = switchBook(), held = `${old} - Growth`, amc = old.startsWith('Kotak') ? 'Kotak Mahindra Mutual Fund' : b.book[0]!.amc;
+  const d = await deck({ ...b, book: b.book.map((r) => (r.name === PLATFORM.regular ? { ...r, name: held, cat, amc, ...(cat === 'Aggressive Hybrid Fund' ? { asset: 'Hybrid' } : {}) } : r)) }, exchange(held, `${old} - Direct Plan - Growth`, true));
+  assert.ok(observations(d).includes("The adviser's plan moves it to the Direct plan."), observations(d));
+  assert.match(text(d, 'C-27'), /Switch to the Direct plan/);
+  assert.doesNotMatch(text(d, 'C-07', 'C-27', 'C-44'), /Exits this|plan exits|Exit the holding|Change the asset allocation/);
+  assert.match(text(d, 'C-54:post'), /39\.47/); // 1.50 of 3.80 Crore, as before
+  clean(d);
+});
+
 test('the growth and the monthly payout option of a scheme are one scheme: 3 schemes, 48.65%', async () => {
   const b = bothPlansBook(), d = await deck({ ...b, book: b.book.map((r) => (r.name === PLATFORM.direct ? { ...r, name: 'ICICI Prudential Large Cap Fund - Monthly IDCW Payout' } : r)) });
   assert.match(text(d, 'C-54'), /^3\nMutual funds held\neach scheme once/m);
   for (const id of ['C-54', 'C-44']) assert.match(text(d, id), /48\.65/, id); // 1.80 of 3.70 Crore
   assert.doesNotMatch(text(d, 'C-54', 'C-07', 'C-44'), /32\.43/, 'the share of one option alone');
+  clean(d);
+});
+
+test('two options of one scheme, the base file alone: the sentence on its house counts one scheme, as the slides beside it do', async () => {
+  const d = await deck(twoOptionsBook()), t = text(d, 'C-44');
+  assert.match(t, /SBI Mutual Fund manages \u20b91\.80 Cr, above the single-AMC cap/);
+  assert.doesNotMatch(t, /in two schemes|Schemes of one AMC/);
+  assert.match(text(d, 'C-54'), /^4\nMutual funds held\neach scheme once/m);
+  assert.match(text(d, 'C-54'), /58\.06/); // 1.80 of 3.10 Crore
   clean(d);
 });
 

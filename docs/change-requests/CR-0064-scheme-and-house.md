@@ -33,6 +33,10 @@ from the name alone did not meet that fund's Direct plan. `schemeKey` of `engine
    "Nippon India Mid Cap Fund". A payout option may say how often it pays ("Monthly IDCW Payout"), in AMFI's long form too ("Monthly Payout of Income Distribution cum
    capital withdrawal option (IDCW)").
 
+**A former name.** A file can hold a scheme under the name it had ("ICICI Prudential Equity & Debt Fund", now Aggressive Hybrid), and the analyst types its Direct plan in the same
+words. The matcher reads the owner's table of 22 such names (`data/owner/fund-aliases.json`), and the key reads the same file: each has the key of its present name, with every ending.
+"Kotak Infrastructure & Economic Reform Fund" is in that table too (the list writes "Infra & Eco Reform"). A former name that is not in the table keeps its own key.
+
 **A name with no sure match** is a Direct plan the analyst types, or a payout option with its frequency. It writes in full what the lists shorten: the house in four cases ("ICICI Pru",
 "Aditya Birla SL", "Canara Rob", "WOC"), and other words in any house ("Fin Serv Opp", "Balanced Adv", "Multicap"). So the key reads each word by the matcher's own spellings
 (`engine/match/normalize.ts`), not by a second table of houses. It keeps the order of the words and drops none but "and" (and "Debt" of "Banking and PSU Debt", which that table
@@ -41,10 +45,11 @@ without the word "Fund" is the option.
 
 | Names as AMFI writes them (`tests/parity/amfi-names.json`, `amfi-income-names.json`) | Meet their scheme |
 | --- | --- |
-| 1,186 schemes with a sure match, typed as "X - Direct Plan - Growth" | 1,169 |
+| 1,186 schemes with a sure match, typed as "X - Direct Plan - Growth" | 1,173 |
 | 173 payout options with a frequency and a listed fund | 166 |
 
-None of the rest takes the key of another listed scheme. Of the 17, eight are exchange traded funds, which have no Direct plan; the others are written with a word more or less.
+None of the rest takes the key of another listed scheme. Of the 13, seven are exchange traded funds, which have no Direct plan; the other six fail on an odd mark of AMFI's own
+spelling ("Fund.", "Regular Plan Plan") and meet when typed plainly.
 
 The table above holds with these endings too: 1,770 Direct names meet their Regular scheme, and no two schemes share a key. Invented books in the platform's spelling are in
 `tests/fixtures/platform-books.ts`, for any test of a slide. On one of them, with both plans of a scheme held (1.20 and 0.60 of 3.70 Crore), the deck now gives 3 schemes and 48.65% on
@@ -58,16 +63,18 @@ every slide.
 | `commentary/plan-outcome.ts` `fundsHeld`, `shareAfter` | the number of mutual funds on the Snapshot and in the Observations; a scheme's share after the plan |
 | `commentary/scheme-switch.ts` (new) | what a plan does with a scheme whose plan changes |
 | `commentary/short-reasons.ts` | "Switch to the Direct plan" in Portfolio Actions |
+| `commentary/observations.ts` | how many schemes a fund house over its cap manages; whether a scheme has room for new money under the limit for one scheme |
 | `engine/match/fund-house.ts` (new) | whether the file names the house of a bought scheme |
 
 **Who only prints a name, or asks another question, and is unchanged**
 
 | Reader | Why |
 | --- | --- |
-| `commentary/cost-efficiency.ts`, C-45, `views/cio-pages-vm.ts`, `commentary/say.ts`, `observations.ts`, `combined.ts` | print a name. A Direct plan the family holds is still printed "X Fund(G)" in these sentences |
+| `commentary/cost-efficiency.ts`, C-45, `views/cio-pages-vm.ts`, `commentary/say.ts`, `combined.ts` | print a name. A Direct plan the family holds is still printed "X Fund(G)" in these sentences |
 | `engine/overlap.ts` | two funds are one where their list of companies is one; the name is read only for a fund with no list, by the engine's own normaliser, which knows both forms |
 | `engine/returns/performance.ts` | a row of returns is a row of one plan: the plans have different returns, so they stay apart |
-| `insights/facts.ts` and the findings | the current page's code. "One scheme at two prices" uses the engine's normaliser |
+| `commentary/plan.ts` | finds the lines of a finding by the finding's own key, and lists a house's lines by name: it counts no schemes |
+| `insights/facts.ts` and the findings | the current page's code: its own key parts two options of a scheme. Two findings group lines by it: a scheme held in both plans, and one bought through two distributors. "One scheme at two prices" uses the engine's normaliser |
 | `views/rebalancing-after.ts` | the rows of the plan, one for each holding: a switch is a sale and a purchase there |
 
 ## 2. What the deck says of a switch
@@ -226,6 +233,8 @@ overlap filter, and the category findings of the Observations and the investment
 
 ## 7. Not done here
 
+- The portfolio service "Motilal Oswal-Founders" and the alternative fund "Motilal Oswal Founders Fund" share a key, since "Fund" is taken off. Held or bought together, they would be one
+  scheme in the moves of a plan. The key does not know the product of a typed name, so it cannot keep them apart without parting a typed strategy from the one that is held.
 - With everything sold, no sentence of the Observations says "nothing stays invested; the money is held as cash": the summary of the plan (`commentary/combined.ts`, OBS-PLAN)
   counts the findings whose effect is not measured.
 - The Review Snapshot has no words of its own for a switch ("Moves this scheme to the Direct plan"): the point stays a next step.
