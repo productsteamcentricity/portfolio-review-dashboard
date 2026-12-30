@@ -29,6 +29,7 @@ rating and the places of the Market Update charts' labels.
 reads the advice of C-44, C-11 and C-17 against the plan in the same deck. C-46 to C-49 are analyst toggles since then. [CR-0048](../change-requests/CR-0048-cio-tables-look.md) draws those four again.
 [CR-0052](../change-requests/CR-0052-rebalancing-analytics.md) adds C-54 (Portfolio Analytics, before and after the plan) and C-55 (Rebalance and Why), gives C-27 one short
 reason a row (tan, bold: D-031) in place of the rationale, and withdraws C-46.
+[CR-0063](../change-requests/CR-0063-deck-tax-impact.md) builds C-39 (Cost and Tax Impact) straight after C-27 and puts the tax of the plan's sales under C-27 in place of "not assessed".
 [CR-0050](../change-requests/CR-0050-review-snapshot-design.md) draws the Review Snapshot as cards, rows and a strip of measures, and folds the
 proposed one into it.
 [CR-0054](../change-requests/CR-0054-debt-analytics-chart.md) lays out C-16 again and gives each credit category one colour, in place of
@@ -215,7 +216,7 @@ footnote content. "Deck A" gives the reference slide; "Legacy" the exporter grou
 | C-36 | `tax-holding-detail` | Per holding units and amounts LT/ST, lots | scope | IRR data | none | `tax` |
 | C-37 | `tax-harvesting` | Pools, set-off order, exemption note (Q-52) | scope | IRR data | none | `tax` |
 | C-38 | `tax-losses` | Holdings at a loss | scope | IRR data | none | `tax` |
-| C-39 | `tax-plan-impact` | Financial-year position; "execute all now" vs phased plan; harvest effect; value turning long-term by month (stacked column) | none | RB | 12 | none |
+| C-39 | `tax-plan-impact` | Cost and Tax Impact ([CR-0063](../change-requests/CR-0063-deck-tax-impact.md)): the tax on the plan's sales, a row an investor and the total, in ₹ Lakh (value redeemed, gains by term, losses set off, exemption, gains at slab rate, tax before and with surcharge and cess), and how the estimate is made and what it leaves out; one native table, one text box. Not built: "execute all now" vs phased plan, harvest effect, value turning long-term by month | none | RB, a plan that sells a holding with purchase lots on file | 12 | none |
 | C-40 | `ai-analyst` | Draft plan summary, source to destination pairs, rationale, not assessed; "draft" label | pages | analyst includes it (Q-55) | none | `aia` |
 | C-41 | `annexure-product` | Approved PMS/AIF product card or one-pager from the product bank, with its as-on dates and return basis | per product | approved list (Q-04) | none | none |
 | C-42 | `historical-analytics` | Same structure as C-08/C-15/C-16 for a dated snapshot, with as-on and coverage | per date | historical data present (fund holdings from the Screener pack, Q-27) | none | none |
@@ -273,7 +274,7 @@ Order recommended in Q-32; each line lists components in order. A section appear
 6. Analytics and overlap: C-03, C-15, C-50 (W-232), C-16, C-48 (W-211), C-17, C-45, C-24 (contributors and laggards), C-18, C-19, C-20 (current), C-42
    (when historical data is used), C-43 (when index data is present).
 7. Holdings and performance: C-03, C-21, C-51 (W-232), C-22, C-49 (W-211), and C-54 when the deck has no plan (CR-0052).
-8. Rebalancing (RB only): C-03, C-54 (pre), C-27, C-54 (post), C-55 (CR-0052), C-20 (proposed), C-30, C-31, C-32, C-33, C-39, C-28, C-15 and C-16 (post),
+8. Rebalancing (RB only): C-03, C-54 (pre), C-27, C-39 (CR-0063), C-54 (post), C-55 (CR-0052), C-20 (proposed), C-30, C-31, C-32, C-33, C-28, C-15 and C-16 (post),
    C-17 (post), C-29, C-23, C-40 (if included), C-26 (if opened).
 9. Taxation: C-34 to C-38.
 10. Annexure: C-03, C-25, C-47 (W-211), C-41, C-24 tree page (optional), C-53 (W-232).
