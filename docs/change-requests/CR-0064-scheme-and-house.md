@@ -279,3 +279,33 @@ section 1), however the file writes them. The name is no key: no figure, count o
 Tests: `tests/acceptance/deck-one-fund-name.test.ts` (the function on both spellings; on an invented book with both plans of a
 scheme held, in the platform's spelling and in the lists', every sentence that names the scheme names it as its line in Portfolio
 Analytics does).
+
+## 9. A fund of funds keeps its name (the join of the deck's pieces, W-305)
+
+`schemeName` takes the endings off a name until nothing changes, and the last of them is the word "Fund". In "X Gold ETF Fund of Fund - Growth"
+that word is the scheme's own, so the fund was printed "X Gold ETF Fund of" on Portfolio Analytics and, since section 8, in the sentences.
+
+**Rule.** The word "Fund" at the end of a name stays where "of" stands before it, as the file writes it. "X Fund of Funds" and "X FoF" lost no word
+before and are printed as written.
+
+| The file writes | Printed before | Printed now |
+| --- | --- | --- |
+| "Sample Gold ETF Fund of Fund - Growth", "Sample Gold ETF Fund of Fund(G)-Direct Plan" | "Sample Gold ETF Fund of" | "Sample Gold ETF Fund of Fund" |
+| "Sample Gold ETF Fund of Funds - Growth" | "Sample Gold ETF Fund of Funds" | the same |
+| "Sample Gold ETF FoF-Reg(G)", "Sample Gold ETF FOF-(G)-Direct Plan" | "Sample Gold ETF FoF", "Sample Gold ETF FOF" | the same |
+
+**The key of no name moves.** The key reads a name as before. Compared before and after over 15,688 names (every name of the six lists of the reference
+data; each mutual fund also in four spellings of a holdings report; the 22 former names of the owner's table, in three spellings): 0 keys differ, and 6
+printed names differ, all of them invented names that end in "Fund of Fund". No name of the lists ends so (they write "FOF"), so no listed name is
+printed otherwise than before.
+
+**Not done here**
+
+- The key of "X Fund of Fund" is still "x fund of", and not the "x fof" of the lists' "X FOF": the word is taken off before the matcher's own reading of
+  "fund of fund" applies. Of the 193 mutual funds whose listed name ends in "FOF", none has the listed key when written "Fund of Fund" in full; all 193
+  have it when written "Fund of Funds". A holding the engine matches to a listed fund for sure goes by that fund's key and is not concerned. One that it
+  does not, or a Direct plan the analyst types in full, is: beside the listed scheme the two read as two schemes. Changing it changes keys, so it is not
+  done in this piece: [KI-598](../KNOWN_ISSUES.md), and the test pins it as an expected gap.
+
+Test: `tests/unit/match/scheme-key.test.ts`, "a fund of funds keeps its name on a slide" (the three spellings, each in both plans; no listed name ends in
+"of"; the expected gap).

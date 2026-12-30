@@ -15,6 +15,10 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **Debt Analytics** says why the issuer shares and the shares by rating of one issuer can differ. Record: [CR-0068](docs/change-requests/CR-0068-small-truths.md).
 
 ### Fixed (W-305, the join of the deck's pieces, CR-0065 and CR-0064; new dashboard's deck; in review)
+- **A fund of funds keeps its name.** A fund written "X Gold ETF Fund of Fund - Growth" was printed "X Gold ETF Fund of" on Portfolio
+  Analytics and in the sentences: the word "Fund" at the end of a name is taken off, and here it is the scheme's own. It stays now
+  where "of" stands before it. No name of the fund lists is printed otherwise than before, and no scheme key changes (0 of 15,688
+  names). The key of that spelling is a known gap: KI-598. Record: [CR-0064](docs/change-requests/CR-0064-scheme-and-house.md), section 9.
 - **One name for one fund in the deck's sentences.** A sentence of the Review Snapshot, the Portfolio Observations, the plan or
   Portfolio Analytics names a fund as its line in Portfolio Analytics does, without its plan and option. Before, a Direct plan
   held read "X Fund(G)" in a sentence beside "X" in the table, and a fund of the platform's holdings report "X Fund Growth". No

@@ -4,7 +4,7 @@
 // current page's code, not changed here) takes one suffix off, so the second stays "X Fund(G)" and a switch of plan read as a sale and
 // another fund. Here the suffixes are taken off until nothing changes, with the two marks the fund returns tables add: "(Adjusted)" and a
 // hyphen left at the end ("X FOF-(G)-Direct Plan"). tests/unit/match/scheme-key.test.ts reads every name of the tables with it: no two
-// different schemes share a key. The names in the sentences are still fundName's (say.ts).
+// different schemes share a key. Since the join of the deck's pieces the sentences name a fund by schemeName too (say.ts).
 //
 // A holdings report writes a scheme its own way ("ICICI Prudential Large Cap Fund - Growth"; the lists: "ICICI Pru Large Cap Fund(G)"). So the
 // key of a holding is the key of the listed fund the engine matched it to, where that match is sure; else of its own name, with a bare option at
@@ -25,20 +25,27 @@ function withoutEnding(s: string): string {
   return m && head !== '' && (/[-(]/.test(m[0]) || /\bfund$/i.test(head)) ? head : s;
 }
 
-/** A scheme's name without plan and option. */
-export function schemeName(name: string): string {
+/** "X Fund of Fund": the last word is the scheme's own, not the word "Fund" that a name ends with. */
+const OF_FUND = /\bof(\s+fund)$/i;
+/** A name without plan and option, the endings taken off until nothing changes. `whole`: as a slide prints it, so "X Fund of Fund" keeps its
+ * last word, as written ("X Fund of Funds" and "X FoF" never lost theirs); without it, as the key has read every name since CR-0064
+ * ("x fund of"), so that the key of no name moves. */
+function shortened(name: string, whole: boolean): string {
   let s = name.replace(/[\u2013\u2014]/g, () => '-').replace(/\s+/g, ' ').replace(LONG, ' - IDCW ').trim();
   for (;;) {
-    const t = fundName(withoutEnding(s).replace(/\s*\(adjusted\)\s*$/i, '').replace(/\s*-\s*$/, ''));
+    const u = withoutEnding(s).replace(/\s*\(adjusted\)\s*$/i, '').replace(/\s*-\s*$/, '');
+    const t = `${fundName(u)}${whole ? OF_FUND.exec(u)?.[1] ?? '' : ''}`;
     if (t === s) return s;
     s = t;
   }
 }
+/** A scheme's name without plan and option, as a slide prints it. */
+export function schemeName(name: string): string { return shortened(name, true); }
 const canon = (w: string): string => { const x = SYN_V2.get(w) ?? w; return SYN.get(x) ?? x; };
 /** The words of a scheme's name as its key: a former name keeps its own. The lists shorten words ("ICICI Pru", "Corp Bond", "Fin Serv Opp"), and a name no listed fund answers for
  * sure (a Direct plan the analyst types) writes them in full, so each word is read by the matcher's own spellings. No word is left out but "and" (and "Debt" of "Banking and PSU Debt"), and a word written twice stays twice. */
 function wordsKey(name: string): string {
-  const s = schemeName(withoutFormerly(name)).toLowerCase();
+  const s = shortened(withoutFormerly(name), false).toLowerCase();
   let t = ` ${s.replace(/s&p(?= *bse)/g, ' ').replace(/[^a-z0-9]+/g, ' ').replace(/([a-z])([0-9])/g, '$1 $2').trim()} `;
   for (const [from, to] of [...COMPOUNDS, ...COMPOUNDS_V2]) t = t.split(` ${from} `).join(` ${to} `);
   return t.trim().split(' ').filter((w) => w !== 'and').map(canon).join(' ') || s;

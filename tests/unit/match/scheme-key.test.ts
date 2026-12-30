@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { schemeKey, schemeKeyOfName } from '../../../app/src/engine/match/scheme-key.ts';
+import { schemeKey, schemeKeyOfName, schemeName } from '../../../app/src/engine/match/scheme-key.ts';
 import { nameKey } from '../../../app/src/engine/match/normalize.ts';
 import { fundName } from '../../../app/src/insights/language/format.ts';
 import { isDirectPlan, schemeKey as shown } from '../../../app/src/views/weighted-analytics.ts';
@@ -91,6 +91,28 @@ test('a former name of the owner\'s table has the key of the present name, in ev
   }
   // near names of other schemes stay apart
   for (const [x, y] of [['ICICI Prudential Savings Fund', 'ICICI Prudential Regular Savings Fund'], ['HDFC Equity Savings Fund', 'HDFC Equity Fund'], ['SBI Equity Hybrid Fund', 'Canara Robeco Equity Hybrid Fund']] as const) assert.notEqual(schemeKeyOfName(x), schemeKeyOfName(y), x);
+});
+
+test('a fund of funds keeps its name on a slide: the last "Fund" stays where "of" stands before it, and no key moves with it', () => {
+  for (const [written, shown] of [
+    ['Sample Gold ETF Fund of Fund - Growth', 'Sample Gold ETF Fund of Fund'], ['Sample Gold ETF Fund of Fund(G)-Direct Plan', 'Sample Gold ETF Fund of Fund'], ['Sample Gold ETF Fund of Fund Direct Growth', 'Sample Gold ETF Fund of Fund'],
+    ['SAMPLE GOLD ETF FUND OF FUND - DIRECT PLAN - GROWTH', 'SAMPLE GOLD ETF FUND OF FUND'], ['Sample Fund of Fund Fund - Growth', 'Sample Fund of Fund'],
+    ['Sample Gold ETF Fund of Funds - Growth', 'Sample Gold ETF Fund of Funds'], ['Sample Gold ETF Fund of Funds(G)-Direct Plan', 'Sample Gold ETF Fund of Funds'],
+    ['Sample Gold ETF FoF-Reg(G)', 'Sample Gold ETF FoF'], ['Sample Gold ETF FOF-(G)-Direct Plan', 'Sample Gold ETF FOF'],
+    ['Sample Large Cap Fund - Growth', 'Sample Large Cap'], ['Sample Large Cap Fund(G)-Direct Plan', 'Sample Large Cap'],
+  ] as const) {
+    assert.equal(schemeName(written), shown, written);
+    assert.equal(schemeName(shown), shown, shown + ': read a second time');
+  }
+  // one scheme, one key, in each of the three spellings and across the two the matcher reads as one
+  for (const [a, b] of [['Sample Gold ETF Fund of Fund - Growth', 'Sample Gold ETF Fund of Fund(G)-Direct Plan'], ['Sample Gold ETF Fund of Funds - Growth', 'Sample Gold ETF Fund of Funds(G)-Direct Plan'],
+    ['Sample Gold ETF FoF-Reg(G)', 'Sample Gold ETF FOF-(G)-Direct Plan'], ['Sample Gold ETF Fund of Funds - Growth', 'Sample Gold ETF FoF-Reg(G)']] as const) assert.equal(schemeKeyOfName(a), schemeKeyOfName(b), a);
+  // no name of the lists ends in "Fund of Fund" (they write FOF), so none is printed otherwise than before, and none ends in "of"
+  for (const x of [...REGULAR, ...DIRECT]) { assert.ok(!/\bof$/i.test(schemeName(x)), x); assert.ok(!/\bfund of fund$/i.test(schemeName(x)), x); }
+  // EXPECTED GAP (CR-0064, section 9): the key still reads "X Fund of Fund" without its last word, so it is not the key of "X FoF"; the
+  // name alone was changed here. A holding the engine matches to a listed fund goes by that fund's key and is not touched by this.
+  assert.equal(schemeKeyOfName('Sample Gold ETF Fund of Fund - Growth'), 'sample gold etf fund of');
+  assert.equal(schemeKeyOfName('Sample Gold ETF FoF-Reg(G)'), 'sample gold etf fof');
 });
 
 test('a Direct plan is known by its name', () => {
