@@ -100,9 +100,10 @@ export type ScenarioRefusal = {
 /**
  * One holding the plan changes: its value before and after in paise (after 0 = it left the list; before 0 = added). `units`
  * (CR-0070; the owner, 30 Dec 2026: "Tax calculation and rebalancing should always be done on number of units"): the units of
- * the portfolio file before the plan and what is left or held after it, sold and bought to 0.001; the value sold is the units
- * sold at the holding's own value per unit. Null: the file gives the holding no units, so it is worked in rupees; or a fund
- * not held before the plan, whose units are those of the NAV of the day of purchase.
+ * the portfolio file before the plan and what is left or held after it, sold and bought to 0.001, or in whole units where the
+ * holding trades on an exchange (D487); the value sold is the units sold at the holding's own value per unit. Null: the holding is
+ * worked in rupees, for the file gives it no units or too large ones (engine/plan-units.ts rupeesWhy); or a fund not held before
+ * the plan, whose units are those of the NAV of the day of purchase.
  */
 export type HoldingChange = {
   holdingId: HoldingId; before: Paise; after: Paise; rowIds: readonly ScenarioRowId[];
@@ -113,7 +114,8 @@ export type HoldingChange = {
 export type Moved = { paise: Paise; units: number | null };
 /**
  * CR-0070: what a row of an applied plan comes to: a sale or an addition worked in units, and what each proposed fund takes. The
- * row keeps what was typed; this can differ from it by less than the value of 0.001 unit. A Retain moves nothing.
+ * row keeps what was typed; this can differ from it by less than the value of 0.001 unit, or of one unit where the holding is sold in
+ * whole units (D487). A Retain moves nothing.
  */
 export type RowOutcome = Moved & { rowId: ScenarioRowId; destinations: readonly Moved[] };
 
@@ -143,6 +145,9 @@ export type ScenarioOutcome =
   | { kind: 'refused'; refusals: readonly ScenarioRefusal[] }
   | {
       kind: 'applied'; after: Holding[]; changes: readonly HoldingChange[]; totals: ScenarioTotals;
+      /** D487: how much of totals.unallocated comes from selling listed holdings in whole units, against the amounts typed: above zero, the
+       * sales leave that much more; below zero, less. 0 where the plan nets to zero. */
+      wholeUnits: Paise;
       byClient: readonly ClientNet[];
       /** One for each row of the plan, in plan order. */
       rows: readonly RowOutcome[];

@@ -17,7 +17,8 @@ import { familyAWithPack, liveRanksPack } from '../../helpers/ai-analyst.ts';
 import { familyA } from '../../helpers/rebalancing-plan.ts';
 import { AIA, aiaScreenVM, aiaSheetRows } from '../../../app/src/views/ai-analyst-vm.ts';
 import { aiaOverwriteQuestion, aiaPlanRows } from '../../../app/src/engine/ai-analyst/apply.ts';
-import { valuePerUnit } from '../../../app/src/engine/plan-units.ts';
+import { unitStep, valuePerUnit } from '../../../app/src/engine/plan-units.ts';
+import type { Holding } from '../../../app/src/model/holding.ts';
 import { deckPlanOf, R_AIA_SCOPE } from '../../../app/src/views/deck-picker-vm.ts';
 import { deckInputsOf } from '../../../app/src/ui/store.ts';
 import {
@@ -84,12 +85,17 @@ describe('W-178: the block in section 6 and its controls', () => {
     assert.deepEqual([r.rows, r.releasing, r.refused], [P.recs.length, P.recs.filter((x) => x.action !== 'Retain').length, []]);
     const out = store.scenarioOutcome()!;
     assert.ok(out.kind === 'applied');
-    // CR-0070: a sale is a number of units, so each holding sold in part can be the value of 0.001 unit away from the draft's amount (a paisa without units)
-    const part = new Set(out.changes.filter((c) => c.after > 0 && c.after < c.before).map((c) => c.holdingId));
-    const room = store.get().review!.holdings.reduce((sum, h) => sum + (part.has(h.id) ? 1 + 0.001 * (valuePerUnit(h) ?? 0) : 0), 0);
-    assert.ok(part.size > 0 && room < 1_000, `${part.size} holdings sold in part, ${room} paise`);
-    assert.ok(Math.abs(out.totals.released - Math.round(P.summary!.released * 1e9)) <= room);
-    assert.ok(Math.abs(out.totals.deployed - Math.round(P.summary!.deployed * 1e9)) <= room + 10);
+    // CR-0070: a sale is a number of units, so each holding sold in part can be half of 0.001 unit (D487: of a whole one, where it trades in those) away
+    // from the draft's amount, in value, and a paisa; in rupees a paisa
+    const half = (h: Holding): number => 1 + (unitStep(h) / 2) * (valuePerUnit(h) ?? 0);
+    const part = P.recs.flatMap((r, i) => (r.action === 'Partial Rebalance' ? [{ i, asked: Math.round(r.release * 1e9), room: r.members.reduce((sum, m) => sum + half(store.get().review!.holdings.find((h) => h.id === m.id)!), 0) }] : []));
+    const room = part.reduce((sum, x) => sum + x.room, 0);
+    assert.ok(part.length > 0 && room < 500, `${part.length} sales in part, ${room} paise`);
+    for (const x of part) assert.ok(Math.abs(out.rows[x.i]!.paise - x.asked) <= x.room, `row ${x.i + 1}: ${out.rows[x.i]!.paise} for ${x.asked}, room ${x.room}`);
+    assert.ok(Math.abs(out.totals.released - Math.round(P.summary!.released * 1e9)) <= room + part.length); // the draft's own sum in Crore, its parts each to the paisa
+    assert.equal(out.totals.portfolioAfter, out.totals.portfolio - out.totals.released + out.totals.deployed);
+    assert.equal(out.after.reduce((sum, h) => sum + (h.cmv.kind === 'value' ? Math.round(h.cmv.v * 1e9) : 0), 0), out.totals.portfolioAfter);
+    assert.equal(out.totals.deployed, out.totals.released - out.totals.unallocated);
     assert.deepEqual(appliedOf(store.get(), out.totals.released), { text: AIA.applied, warn: false });
     assert.match(aiaOverwriteQuestion(store.get().scenario.plan)!, /^The rebalancing plan already has 12 rows\./);
     // the rows stay editable: a rationale edited, a row removed; the badge then says what the plan releases now

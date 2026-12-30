@@ -31,10 +31,17 @@
 //   In units (the owner, the same day: "Tax calculation and rebalancing should always be done on number of units"): what is typed
 //   for a sale becomes units at once, to 0.001 (the whole is every unit on file), and the sale is worth those units at the
 //   holding's own value per unit (engine/plan-units.ts). That can differ from the amount typed by less than the value of 0.001
-//   unit, and no row is refused for it: refusals read what was typed, and money typed to take the whole of a sale takes the
-//   whole of what the units come to, so a plan that nets to zero as typed nets to zero (destinationAmounts, additionsTaken).
-//   What is bought keeps its amount to the paisa; its units are that amount at the review's value per unit. A holding without
-//   units on file is worked in rupees; a fund not held yet has its units at the NAV of the day of purchase.
+//   unit, and no row is refused for it: money typed to take the whole of a sale takes the whole of what the units come to, so
+//   a plan that nets to zero as typed nets to zero (destinationAmounts, additionsTaken). What is bought keeps its amount to the
+//   paisa; its units are that amount at the review's value per unit. A holding without units on file is worked in rupees; a fund
+//   not held yet has its units at the NAV of the day of purchase.
+// - D487 (the Moderator's): what trades on an exchange is sold in whole units, the nearest that is not above what is held, and
+//   bought in the whole units its amount pays for; a holding of which 0.001 unit is worth more than Rs 100 is worked in rupees
+//   (IN_RUPEES says why). A sale can then differ from the amount typed by up to half of one unit's value, a share's lakh and
+//   more. Money typed for the whole of a sale still takes the whole of it, at any size (D493). Money typed for another sum
+//   stays as typed once the difference passes Rs 100 (CARRIED_PAISE), so a plan may put in more than its sales bring, or less:
+//   its balance says so, and `wholeUnits` how much of it comes from the whole units. A row is refused only where its proposed
+//   funds take more than was typed AND more than the units come to.
 // - D73: a fund with no product from its source carries the product "Not classified", never "Mutual Funds" by guess.
 // - D94 (1), revised by D98 (W-136; the ticket check TC-18 A1 to A3, A8): a client "already holds" a fund only through an
 //   INCLUDED holding of the same instrument and the same plan (holdsListedFund below); an excluded holding never blocks a
@@ -53,7 +60,10 @@ import { STATUS } from '../model/status.ts';
 import { idFactory, keyOf, normaliseLabel } from './ids.ts';
 import { missing, present } from './value.ts';
 import { isDirectKey } from './match/rekey.ts';
-import { amountOfUnits, roundUnits, UNIT_DECIMALS, unitsOfAmount, unitsOnFile, valuePerUnit, type UnitHolding } from './plan-units.ts';
+import {
+  amountOfUnits, rupeesWhy, UNIT_DECIMALS, UNIT_STEP, UNIT_STEP_PAISE_MAX, unitsBought, unitsOfAmount, unitsOnFile, unitStep, valuePerUnit, wholeUnitsIn,
+  type RupeesWhy, type UnitHolding,
+} from './plan-units.ts';
 
 /** Paise in one Crore. */
 export const PAISE_PER_CRORE = 1_000_000_000;
@@ -189,20 +199,44 @@ export const together = (parts: readonly Moved[]): Moved => ({
 /** Units after a sum or a difference, without the last digits a computer adds (a portfolio file gives units to at most six decimals). */
 const plainUnits = (u: number): number => Math.round(u * 1e6) / 1e6;
 
-/** Units over holdings by the units each holds: in steps of 0.001, by largest remainder (D68), never more than a holding has. */
-function shareUnits(total: number, held: readonly number[]): number[] {
+/** D487: whether a row's holdings, one fund, are bought and sold in whole units. */
+export const inWholeUnits = (holdings: readonly Holding[]): boolean => holdings.some((h) => valuePerUnit(h) !== null && unitStep(h) === 1);
+
+/** D487: how far the units of a sale may come from the amount typed before the money beside it counts it as another sum: Rs 100, the most
+ * that 0.001 unit may be worth. */
+export const CARRIED_PAISE: Paise = UNIT_STEP_PAISE_MAX;
+/** What the money beside a sale is measured against: the sale as typed, while its units come within Rs 100 of it; else what they come to. */
+export const bringsOf = (asked: Paise, release: Paise): Paise => (Math.abs(release - asked) <= CARRIED_PAISE ? asked : release);
+
+/** Whole units over holdings by the units each holds, by largest remainder; what a holding has not whole goes to the one with most left. */
+function shareWhole(total: number, weights: readonly number[], room: readonly number[]): number[] {
+  const parts = splitByWeights(Math.min(wholeUnitsIn(total), sumOf(room)), weights), out = parts.map((n, i) => Math.min(n, room[i]!));
+  for (let over = sumOf(parts) - sumOf(out); over > 0;) {
+    const left = room.map((r, i) => r - out[i]!), k = left.indexOf(Math.max(...left)), more = Math.min(over, left[k]!);
+    out[k]! += more;
+    over -= more;
+  }
+  return out;
+}
+
+/** Units over holdings by the units each holds, in steps of 0.001 or of a whole unit (D487): by largest remainder (D68), never more than a
+ * holding has. */
+function shareUnits(total: number, held: readonly number[], step: number): number[] {
   if (held.length === 1) return [total];
   const steps = 10 ** UNIT_DECIMALS, sum = sumOf(held);
-  if (!Number.isSafeInteger(Math.round(sum * steps))) return held.map((u) => Math.min(u, total * (u / sum))); // past what a thousandth can be told in
+  // past what a thousandth can be told in
+  if (!Number.isSafeInteger(Math.round(sum * steps))) return held.map((u) => Math.min(u, total * (u / sum))).map((u) => (step === 1 ? Math.floor(u) : u));
   const weights = held.map((u) => Math.round(u * steps));
+  if (step === 1) return shareWhole(total, weights, held.map(wholeUnitsIn));
   const parts = weights.some((w) => w > 0) ? splitByWeights(Math.round(total * steps), weights).map((n) => n / steps) : held.map(() => 0);
   return parts.map((u, i) => Math.min(held[i]!, u));
 }
 
 /**
  * What a sale takes from each holding of a row, in review order. `asked`: the amount typed in paise, zero or more; the units that is
- * of all the holdings together, to 0.001, are shared by the units each holds, and each gives those units at its own value per unit.
- * 'whole', or the whole value, is every unit on file. A holding without units on file gives its share of the amount in rupees.
+ * of all the holdings together, to 0.001 or whole ones (D487), are shared by the units each holds, and each gives those units at its own
+ * value per unit. 'whole', or the whole value, is every unit on file. A holding without units on file gives its share of the amount in
+ * rupees.
  */
 export function saleOf(holdings: readonly Holding[], asked: Paise | 'whole'): Moved[] {
   const values = holdings.map(countedPaise);
@@ -213,10 +247,13 @@ export function saleOf(holdings: readonly Holding[], asked: Paise | 'whole'): Mo
   if (at.length === 0) return out;
   const held = at.map((i) => unitsOnFile(holdings[i]!)!);
   const prov = { sources: [], method: SCENARIO_METHOD };
+  const step = inWholeUnits(holdings) ? 1 : UNIT_STEP, first = holdings[at.find((i) => unitStep(holdings[i]!) === step) ?? at[0]!]!;
   const joined: UnitHolding = at.length === 1
-    ? holdings[at[0]!]!
-    : { units: present(sumOf(held), 'units', prov), cmv: present(croreOfPaise(sumOf(at.map((i) => values[i]!))), 'cr', prov), mergeGaps: [] };
-  const sold = shareUnits(unitsOfAmount(joined, sumOf(at.map((i) => out[i]!.paise)))!, held);
+    ? first
+    : { ...first, units: present(sumOf(held), 'units', prov), cmv: present(croreOfPaise(sumOf(at.map((i) => values[i]!))), 'cr', prov), mergeGaps: [] };
+  const total = unitsOfAmount(joined, sumOf(at.map((i) => out[i]!.paise)), step);
+  if (total === null) return out; // the accounts together a hair past the Rs 100 of plan-units.ts: in rupees
+  const sold = shareUnits(total, held, step);
   at.forEach((i, k) => {
     const paise = amountOfUnits(holdings[i]!, sold[k]!)!;
     out[i] = paise >= values[i]! ? whole[i]! : { paise, units: paise === 0 ? 0 : sold[k]! };
@@ -226,26 +263,29 @@ export function saleOf(holdings: readonly Holding[], asked: Paise | 'whole'): Mo
 
 /**
  * What `paise` put into the holdings of a fund buys: the money split by their values (all of it into the first while none has a value),
- * and its units at the review's value per unit, to 0.001; null for a holding without one.
+ * and its units at the review's value per unit, to 0.001 or the whole ones it pays for (D487); null for a holding without one.
  */
 export function purchaseOf(holdings: readonly Holding[], paise: Paise): Moved[] {
   const values = holdings.map(countedPaise);
   const parts = values.some((v) => v > 0) ? splitByWeights(paise, values) : holdings.map((_, k) => (k === 0 ? paise : 0));
   return holdings.map((h, i) => {
     const per = values[i]! > 0 ? valuePerUnit(h) : null;
-    return { paise: parts[i]!, units: per === null ? null : roundUnits(parts[i]! / per) };
+    return { paise: parts[i]!, units: per === null ? null : unitsBought(h, parts[i]!) };
   });
 }
 
 /**
- * What the Top-Ups and New Additions of a plan take. The sales, worked in units, come to a little more or less than typed; when the
- * additions typed take the whole of what the sales typed leave (or would only pass it by that difference), they take the whole of
- * what the sales leave, by largest remainder: the plan nets to zero as typed. Else each is as typed.
+ * What the Top-Ups and New Additions of a plan take. `left`: what the sales leave, `worked` in units and `typed`, a sale that comes to
+ * another sum than typed counted as what it comes to (bringsOf); `asTyped`: with every sale as typed. When the additions typed take the
+ * whole of what the sales typed leave (or would only pass it by what a sale carries), they take the whole of what the sales leave, by
+ * largest remainder: the plan nets to zero as typed. Else each is as typed; so too where the units leave nothing (D487): a purchase the
+ * analyst typed is not struck out.
  */
-export function additionsTaken(adds: readonly Paise[], left: { typed: Paise; worked: Paise }): Paise[] {
+export function additionsTaken(adds: readonly Paise[], left: { typed: Paise; worked: Paise }, asTyped: Paise = left.typed): Paise[] {
   const sum = sumOf(adds);
   const typed = left.typed - sum, worked = left.worked - sum;
-  return sum > 0 && (typed === 0 || Math.sign(typed) * Math.sign(worked) < 0) ? splitByWeights(left.worked, adds) : [...adds];
+  const whole = sum === asTyped || typed === 0 || Math.sign(typed) * Math.sign(worked) < 0;
+  return whole && sum > 0 && (left.worked > 0 || (left.worked === 0 && sum <= CARRIED_PAISE)) ? splitByWeights(left.worked, adds) : [...adds];
 }
 
 // ---------- which fund a holding is (D94 (1), W-136) ----------
@@ -511,8 +551,9 @@ export function applyScenario(
           }
         }
       }
-      if (bpSum > 10000) return REASON.destTooMuch;
-      if (amountSum + amountOf({ basis: 'pct', bp: bpSum }, asked) > asked) return REASON.destTooMuch; // of what was typed (D467)
+      // more than was typed, and more than the units come to (D487)
+      const over = (sale: Paise): boolean => amountSum + amountOf({ basis: 'pct', bp: bpSum }, sale) > sale;
+      if (bpSum > 10000 || (over(asked) && over(together(sold).paise))) return REASON.destTooMuch;
       prepared[i] = { infos, asked, sold, add: 0 };
       return null;
     };
@@ -527,15 +568,20 @@ export function applyScenario(
   /** Per redeemed row: what each proposed fund takes; the money the sales leave without one, as typed and as worked. */
   const taken: Paise[][] = [];
   const left = { typed: 0, worked: 0 };
+  /** The same with every sale as typed; and what the sales in whole units leave more (below zero: less) than typed. */
+  let asTyped = 0, wholeUnits = 0;
   rows.forEach((row, i) => {
     if (!isRedeem(row)) return;
-    const { asked, sold } = prepared[i]!;
+    const { infos, asked, sold } = prepared[i]!;
     const release = together(sold).paise;
     taken[i] = destinationAmounts(row.destinations, release, asked);
-    left.typed += asked - sumOf(destinationAmounts(row.destinations, asked));
-    left.worked += release - sumOf(taken[i]!);
+    const typed = asked - sumOf(destinationAmounts(row.destinations, asked)), worked = release - sumOf(taken[i]!);
+    asTyped += typed;
+    left.typed += bringsOf(asked, release) === asked ? typed : worked;
+    left.worked += worked;
+    if (inWholeUnits(infos.map((x) => x.h))) wholeUnits += worked - typed;
   });
-  const adds = additionsTaken(prepared.map((p) => p.add), left);
+  const adds = additionsTaken(prepared.map((p) => p.add), left, asTyped);
 
   const deltas = new Map<HoldingId, Delta>();
   const deltaOf = (id: HoldingId): Delta => {
@@ -736,6 +782,7 @@ export function applyScenario(
       freshMoney: unallocated < 0 ? -unallocated : 0,
       rowsMovingMoney,
     },
+    wholeUnits: unallocated === 0 ? 0 : wholeUnits,
     byClient,
     rows: outcomes,
   };
@@ -745,8 +792,9 @@ export function applyScenario(
  * Each destination's amount of a row's release: an amount share as typed; the percent shares together take
  * amountOf(release, their sum of basis points), split over them by largest remainder (amendment A1: rounding each part
  * on its own could take more than the release). The rest of the release is unallocated. `asked` (D467): the sale as typed,
- * where the release is what its units come to: amounts typed to take the whole of it, or that pass the release by that
- * difference only, take the whole of what the percents leave, by largest remainder.
+ * where the release is what its units come to: amounts typed to take the whole of it, or that fall between the two when these are
+ * within Rs 100 of each other, take the whole of what the percents leave, by largest remainder; past that they stay as typed
+ * (D487) and can add up to more than the release.
  */
 export function destinationAmounts(destinations: readonly Destination[], release: Paise, asked: Paise = release): Paise[] {
   const pct = destinations.map((d) => (d.share.basis === 'pct' ? d.share.bp : 0));
@@ -755,11 +803,19 @@ export function destinationAmounts(destinations: readonly Destination[], release
   const pctTotal = amountOf(shares, release);
   const pctParts = splitByWeights(pctTotal, pct);
   const sum = sumOf(typed), room = release - pctTotal, left = asked - amountOf(shares, asked) - sum; // left: of the sale as typed
-  const amounts = asked !== release && sum > 0 && (left === 0 || (left > 0 && sum > room)) ? splitByWeights(room, typed) : typed;
+  const whole = left === 0 || (bringsOf(asked, release) === asked && (left > 0) === (sum > room));
+  const amounts = asked !== release && sum > 0 && whole ? splitByWeights(room, typed) : typed;
   return destinations.map((d, j) => (d.share.basis === 'amount' ? amounts[j]! : pctParts[j]!));
 }
 
-/** A holding with a new value: invested per D71; its units (null: not known); the file's gain, XIRR and holding days not computed. */
+/** Why the plan works a holding in rupees: the after-list's reason for its units, and the note of the workbook's plan sheet. */
+export const IN_RUPEES: Readonly<Record<RupeesWhy, string>> = {
+  'no-units': 'no units in the portfolio file: worked in rupees',
+  'no-value': 'no market value in the portfolio file, so no value per unit: worked in rupees',
+  'large-unit': '0.001 unit is worth more than ₹100: worked in rupees',
+};
+
+/** A holding with a new value: invested per D71; its units (null: worked in rupees); the file's gain, XIRR and holding days not computed. */
 function changedHolding(h: Holding, now: Paise, d: Delta, units: number | null): Holding {
   const prov = { sources: [h.sourceId], method: SCENARIO_METHOD };
   const nc = missing(STATUS.NOT_APPLICABLE, NOT_COMPUTED);
@@ -774,7 +830,7 @@ function changedHolding(h: Holding, now: Paise, d: Delta, units: number | null):
     ...h,
     cmv: present(croreOfPaise(now), 'cr', prov),
     invested,
-    units: units === null ? nc : present(units, 'units', prov),
+    units: units === null ? missing(STATUS.NOT_APPLICABLE, IN_RUPEES[rupeesWhy(h) ?? 'no-value']) : present(units, 'units', prov),
     fileGain: nc,
     xirr: nc,
     bmXirr: nc,
