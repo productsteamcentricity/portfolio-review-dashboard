@@ -23,6 +23,9 @@
 | A percentage with its sign | "25%" was refused | "25", "25%" and "25 %" are the same |
 | Text that is no number | its message stayed while the other box was typed in, and widened the table | the text and its message go as soon as the other box writes over it; a message wraps in its column |
 | Under an amount | nothing | its units, small and read only: "32,400.123 units"; one note under the table says how they are worked |
+| Under the amount of a share, an ETF, a bond, a REIT or an InvIT | nothing | "7 whole units"; with their money in rupees where that is another sum than typed: "7 whole units, ₹9,10,000"; and, where the proposed funds take more: "7 whole units, ₹9,10,000: ₹40,000 less than the proposed funds take" |
+| A proposed fund, when the row's units bring less than the funds take | cannot arise | "Reduce by ₹40,000", one click, beside "Allocate the remaining" for the other side |
+| The plan's line under the strip, under Portfolio Actions and the holdings after the plan on the deck, and in the workbook | nets to zero, not yet allocated, or in need of funding | the same; and, where whole units are the reason: "Listed holdings trade in whole units, which leaves ₹60,000 less to invest than planned." |
 | An Exit and a Partial Rebalance | no choice of when | "When to sell": "As soon as long term" (as before), "Now", "In March, once long term", "Next financial year" |
 
 Units are never typed.
@@ -34,22 +37,37 @@ Units are never typed.
    through with the Tab key changes nothing.
 2. **A sale is a number of units.** What is typed for a sale becomes units at once, to the nearest 0.001, never more than held; a holding sold
    whole is every unit on file. The amount is then those units times the value of one unit: the market value of the holding over its units
-   in the base file, which has no column for the NAV. So the amount worked can differ from the amount typed by less than the value of
-   0.001 unit.
-3. **Nobody is refused for that difference.** A row is accepted or refused on what was typed. Money typed to take the whole of a sale, in
-   proposed funds, top-ups or new additions, takes the whole of what the units come to, so a plan that nets to zero as typed nets to zero
-   to the paisa. A part of it is as typed; what is left is what the units leave.
-4. **One fund in several accounts** ("All clients"): the units of the whole sale are shared by the units each account holds, by largest remainder.
-5. **After the plan** each holding has its units: held, less sold, plus bought. What is bought keeps its amount to the paisa; its units are
-   that amount at the review's value of one unit. A fund not held yet has no value of a unit on file: its amount only, with "units at the
-   NAV of the day of purchase".
-6. **Without units on file** (a PMS, an AIF, a deposit, a gap in the file) a holding is worked in rupees, as before, and the note says so once.
-   In a row over accounts with and without units each account takes its share by value first.
-7. **The tax takes the plan's units** (`engine/tax/plan-tax.ts`), not a second conversion of its amount.
-8. **"When to sell" moves no figure.** It is kept with the row for the plan in stages; left as it is, each unit is sold once it is long term.
+   in the base file, which has no column for the NAV. So the amount worked can differ from the amount typed by up to half the value of
+   0.001 unit, and an amount below that sells nothing.
+3. **What trades on an exchange is sold and bought in whole units** (D487): shares, ETFs, bonds, REITs and InvITs. A part sale is the nearest
+   whole unit, half a unit up, never more than held; below half a unit it sells nothing, and the row says what one unit is worth. A holding
+   sold whole is every unit on file, a fraction included. A purchase is the whole units its amount pays for. Which holdings these are is
+   read from the product class the matcher gives (`engine/match/exchange-traded.ts`), never from the name alone: the matcher gives an ETF as
+   a mutual fund, so an ETF is known by the fund record it is matched to, or else by the file's own product. Not known: 0.001 unit, as a
+   mutual fund.
+4. **Money typed for the whole of a sale takes the whole of what its units come to,** in proposed funds, top-ups or new additions, at any size
+   (D493), so a plan that nets to zero as typed nets to zero to the paisa; the row and the fund say which sum that is. A part of it is as
+   typed; what is left is what the units leave. A row is refused only where its funds take more than what was typed and more than what the
+   units come to.
+5. **A difference is never silent.** Where the funds are typed for another sum than whole units bring, by more than ₹100, the row says the money
+   of its units in rupees, and by how much it falls short of the funds; one click mends it. The plan's line, on the screen, on the deck and in
+   the workbook, never says "net to zero" then, and gives whole units as the reason where they are one: they make more than a twentieth
+   of the balance, or a sale brings less than its funds take. The totals of sales and purchases are each the true ones.
+6. **One fund in several accounts** ("All clients"): the units of the whole sale are shared by the units each account holds, by largest
+   remainder, in whole units where the fund trades in those.
+7. **After the plan** each holding has its units: held, less sold, plus bought. What is bought keeps its amount to the paisa; its units are
+   that amount at the review's value of one unit, whole ones for what trades on an exchange (what they do not use of the amount is said
+   beside them). A fund not held yet has no value of a unit on file: its amount only, with "units at the NAV of the day of purchase".
+8. **Without units on file** (a PMS, an AIF, a deposit, a gap in the file) a holding is worked in rupees, as before, and the note says so once.
+   So is a holding of which 0.001 unit is worth more than ₹100, such as a PMS given as one unit (D487): the note gives that reason. In a row
+   over accounts with and without units each account takes its share by value first.
+9. **The tax takes the plan's units** (`engine/tax/plan-tax.ts`), not a second conversion of its amount.
+10. **"When to sell" moves no figure.** It is kept with the row for the plan in stages; left as it is, each unit is sold once it is long term.
 
 Money at the workbook and on Portfolio Actions is the money the units come to, so the rows add up to the totals beside them. Portfolio Actions
 stays in amounts: it has no new column.
+The amounts of its rows and proposed funds are rounded and grouped as the totals under them, by the one function, so a printed amount can differ
+by 0.01 from before: 0.075 prints 0.08, where it printed 0.07.
 
 ## Worked by hand (invented figures)
 
@@ -58,12 +76,21 @@ stays in amounts: it has no new column.
 - **An amount that is no whole number of thousandths:** Rs 1,00,000.00 in 1,234.5678 units, Rs 81.00 a unit. Rs 33,333.33 typed is 411.523
   units, worth Rs 33,333.37; 823.0448 units worth Rs 66,666.63 stay. A proposed fund typed as Rs 33,333.33 takes the Rs 33,333.37.
 - **A new addition typed as 5%** for a client whose portfolio is Rs 7.00 Crore: Rs 0.35 Crore.
+- **A share,** 50 at Rs 1,30,000. Rs 9,70,000 typed is 7.46 of them: 7 are sold, Rs 9,10,000. A proposed fund typed as Rs 9,70,000 takes those
+  Rs 9,10,000, and the plan nets to zero. One typed as Rs 9,50,000 takes Rs 40,000 more than the sale brings: the row, the plan's line, the
+  deck and the workbook say so. Rs 10,00,000 typed is 7.69 of them: 8, Rs 10,40,000; with Rs 9,50,000 in a fund, Rs 90,000 is left where
+  Rs 50,000 was to stay.
+- **An ETF bought in three lots,** 4,000 units at Rs 100, 3,500 at Rs 160 and 2,500 at Rs 220, now Rs 250 a unit. Rs 20,00,100 typed is
+  8,000.4 units: 8,000 are sold, Rs 20,00,000, the oldest first: 4,000, 3,500 and 500. The tax slide, Portfolio Actions and the workbook
+  read these 8,000 units: Rs 9,15,000 long term, Rs 15,000 short term, a tax of Rs 1,01,750 and Rs 1,05,820 with cess.
 
 ## The workbook
 
 The Portfolio Rebalancing sheet has, under the plan, one line for each holding it changes: units held, value per unit, folio, units sold, units
 bought, units left, and a note where there are none. "% Allocation" is filled in for a new addition too, and one line says what the
-percentages are of: "% Allocation is a share of the holding; for a New Addition, of the portfolio of the client it names."
+percentages are of: "% Allocation is a share of the holding; for a New Addition, of the portfolio of the client it names." The money of an
+Exit, of a row typed as a percentage and of the totals has every digit of what the units come to, as the money typed always had; before,
+these cells held the screen's two decimals. A line under the units says which holdings are worked in whole ones.
 
 ## Decisions (the Moderator's; the owner can overturn each)
 
@@ -76,21 +103,29 @@ percentages are of: "% Allocation is a share of the holding; for a New Addition,
    term then waits for the next year.
 5. The sentence "Type an amount or a percent, not both." (D115) is gone: with both boxes filled, the one typed last counts.
 6. While a figure is typed the other box shows the percentage of the base; once the box is left it shows the money of the units. The two
-   differ in print only where 0.001 unit is worth more than the screen's last decimal. The units under the amount leave while another
-   figure is typed and come back worked from it.
+   differ in print only where the holding's step, 0.001 unit or a whole one, is worth more than the screen's last decimal. The units under
+   the amount leave while another figure is typed and come back worked from it.
 7. An action changed from a partial sale to a top-up, or back, keeps the figure as typed; changed to Retain or to a top-up, the row loses
    its "When to sell".
+8. D487: what trades on an exchange is bought and sold in whole units, and a holding of which 0.001 unit is worth more than ₹100 is worked in
+   rupees (rules 3 and 8). D492: the builder's choices of the first hand-back stand.
+9. D493: money typed for the whole of a sale takes the whole of what its units come to, at any size; where the funds are typed for another
+   sum, the difference is said at the row, in the plan's line, on the deck and in the workbook (rules 4 and 5).
 
 ## Not done here
 
 - No order, no cut-off time, no stamp duty and no exit load is worked: the units are those of the review's values, not of a transaction.
 - The units bought of a fund not held yet, and the units after a switch between plans of one fund: the NAV of the day is not in the file.
 - "When to sell" changes nothing yet outside the plan in stages.
+- An ETF that neither a fund record nor the file's product gives as one is worked to 0.001 unit. The minimum lot of a bond, a REIT or an
+  InvIT is not on file: one unit is the step for each.
 - The current dashboard keeps its plan in amounts.
 
 ## Tests
 
-`tests/unit/engine/scenario.test.ts` (hand figures; over 2,000 generated plans with awkward units; 1,000 sales whose money is typed again and
-nets to zero), `tests/unit/views/worksheet-vm.test.ts` (the boxes, the units, the workbook's sheet by hand),
-`tests/unit/ui/s6-rebalancing-render.test.ts`, `tests/unit/ui/store-scenario.test.ts`, `tests/unit/tax/plan-tax.test.ts` (the plan's own
-units), and `tests/browser/worksheet.cdp.mjs` in the built page by keyboard.
+`tests/unit/engine/scenario.test.ts` (hand figures; over 2,000 generated plans with awkward units and shares; 1,000 sales whose money is typed
+again and nets to zero), `tests/unit/match/exchange-traded.test.ts` and `tests/unit/engine/plan-units.test.ts` (which holdings, and their step),
+`tests/unit/views/worksheet-vm.test.ts` (the boxes, the units, the workbook's sheet by hand), `tests/exports/pptx/plan-whole-units.test.ts`
+(one plan through the tax slide, Portfolio Actions, the holdings after the plan and the workbook), `tests/unit/ui/s6-rebalancing-render.test.ts`,
+`tests/unit/ui/store-scenario.test.ts`, `tests/unit/tax/plan-tax.test.ts` (the plan's own units), and `tests/browser/worksheet.cdp.mjs` in the
+built page by keyboard.

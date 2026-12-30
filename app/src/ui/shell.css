@@ -698,7 +698,8 @@ table.data.overlap-matrix tbody td { position: relative; }
 /* A message and the words under a percent box wrap: the column stays as wide as its heading, and the two boxes of a row stay side by side. */
 .ws-plan .num .field-error, .ws-plan .ws-of-label { white-space: normal; }
 .ws-plan td.num > .field-error, .ws-plan .ws-of-label { max-width: 8rem; margin-left: auto; }
-.ws-units { display: block; min-height: 1.2em; margin-top: 0.15rem; font-size: 0.8rem; color: var(--c-textLabel); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The units, and the money beside them where it is another sum than typed (D487): it wraps, so that the column keeps its width. */
+.ws-units { display: block; min-height: 1.2em; max-width: 9rem; margin: 0.15rem 0 0 auto; font-size: 0.8rem; color: var(--c-textLabel); font-variant-numeric: tabular-nums; white-space: normal; }
 .ws-remove { display: block; margin-top: 0.35rem; }
 /* CR-0070: "When to sell", under the row's action */
 .ws-when { margin: 0.35rem 0 0; font-size: 0.8rem; color: var(--c-textLabel); }

@@ -6,7 +6,7 @@
 // overturn them), not the owner's rulings: D68 (paise, basis points, largest remainder, one refused row refuses the
 // plan), M2, M3, M8, M11, D70, D71, D74, D75, and D467 (CR-0070: a New Addition by percent, of its client's portfolio; the
 // owner, 30 Dec 2026: "I can either enter percentage or amount"; and a plan in units, the owner the same day: "Tax calculation
-// and rebalancing should always be done on number of units").
+// and rebalancing should always be done on number of units") and D487 (what trades on an exchange in whole units).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,7 +16,7 @@ import type { ClientId, HoldingId, SourceFileId } from '../../../app/src/model/i
 import type { Destination, FundChoice, Quantity, ScenarioOutcome, ScenarioPlan, ScenarioRow, ScenarioRowId } from '../../../app/src/model/scenario.ts';
 import type { BookRow } from '../../fixtures/make-books.ts';
 import {
-  additionsTaken, amountOf, applyScenario, croreOfPaise, destinationAmounts, NOT_CLASSIFIED, NOT_COMPUTED, NOT_COMPUTED_REDEEMED, paiseOfCrore, pctOf,
+  additionsTaken, amountOf, applyScenario, bringsOf, croreOfPaise, destinationAmounts, NOT_CLASSIFIED, NOT_COMPUTED, NOT_COMPUTED_REDEEMED, paiseOfCrore, pctOf,
   portfolioPaise, purchaseOf, REASON, saleOf, splitByWeights, UNITS_AT_PURCHASE,
 } from '../../../app/src/engine/scenario.ts';
 import { present } from '../../../app/src/engine/value.ts';
@@ -479,15 +479,19 @@ describe('CR-0070: a sale is a number of units, to 0.001; the money is those uni
     // a part of it is as typed, and what is left is what the units leave; more than is released stays more
     assert.deepEqual(net(run([partial('r1', ['u3'], A, amt(3_333_333), [{ fund: X, share: amt(3_000_000) }])], [odd])), [3_333_337, 3_000_000, 333_337, 0]);
     assert.deepEqual(net(run([partial('r1', ['u3'], A, amt(3_333_333)), newAdd('r2', X, A, 4_000_000)], [odd])), [3_333_337, 4_000_000, -666_663, 666_663]);
-    // one paisa more than typed is refused, as before: by what was typed, also where the units come to more
-    assert.deepEqual(applyScenario(plan([partial('r1', ['u3'], A, amt(3_333_333), [{ fund: X, share: amt(3_333_334) }])]), [odd], CLIENTS),
-      { kind: 'refused', refusals: [{ rowId: 'r1', row: 1, reason: REASON.destTooMuch }] });
+    // between what was typed and what the units come to: the whole; past both, by one paisa: refused (D487)
+    assert.deepEqual(net(run([partial('r1', ['u3'], A, amt(3_333_333), [{ fund: X, share: amt(3_333_334) }])], [odd])), [3_333_337, 3_333_337, 0, 0]);
+    for (const [asked, funds] of [[3_333_333, 3_333_338], [3_333_330, 3_333_331]] as const) {
+      assert.deepEqual(applyScenario(plan([partial('r1', ['u3'], A, amt(asked), [{ fund: X, share: amt(funds) }])]), [odd], CLIENTS),
+        { kind: 'refused', refusals: [{ rowId: 'r1', row: 1, reason: REASON.destTooMuch }] });
+    }
   });
   test('destinationAmounts and additionsTaken at the edge: money typed just below the whole never takes more than there is', () => {
     const d = (paise: number): Destination => ({ fund: typed('X'), share: amt(paise) });
     assert.deepEqual(destinationAmounts([d(60), d(39)], 98, 100), [59, 39]); // 99 of 100 typed, 98 there
     assert.deepEqual(destinationAmounts([d(60), { fund: typed('Y'), share: pct(4000) }], 103, 100), [62, 41]); // the percent of what is there, the amount the rest
     assert.deepEqual(destinationAmounts([d(60), d(45)], 98, 100), [60, 45]); // more than the sale: as typed (the engine refuses it)
+    assert.deepEqual(destinationAmounts([d(60), d(41)], 102, 100), [61, 41]); // 101, between the two: the whole, by largest remainder
     assert.deepEqual(additionsTaken([99], { typed: 100, worked: 98 }), [98]);
     assert.deepEqual(additionsTaken([101], { typed: 100, worked: 102 }), [102]);
     assert.deepEqual(additionsTaken([90], { typed: 100, worked: 98 }), [90]);
@@ -509,12 +513,115 @@ describe('CR-0070: a sale is a number of units, to 0.001; the money is those uni
     for (const h of [inUnits('u5', A, 4_000_000, null), inUnits('u5', A, 4_000_000, 500, { mergeGaps: ['units'] })]) {
       const o = run([partial('r1', ['u5'], A, amt(1_234_567), [{ fund: typed('X'), share: amt(1_234_567) }])], [h]);
       assert.deepEqual([o.changes[0]!.after, o.changes[0]!.units, o.rows[0]!.units, o.totals.unallocated], [4_000_000 - 1_234_567, null, null, 0]);
-      assert.equal(o.after[0]!.units.kind === 'missing' ? o.after[0]!.units.reason : '', NOT_COMPUTED);
+      assert.equal(o.after[0]!.units.kind === 'missing' ? o.after[0]!.units.reason : '', 'no units in the portfolio file: worked in rupees');
       // 2,500,001 of 10,000,000: 1,500,001 and 1,000,000 by value; the first is 203.086 units, worth 1,499,998
       const both = run([partial('r1', ['u6', 'u5'], A, amt(2_500_001))], [inUnits('u6', A, 6_000_000, 812.345), h]);
       assert.deepEqual(moved(both), [['u6', 1_499_998, [812.345, 609.259]], ['u5', 1_000_000, null]]);
       assert.equal(both.rows[0]!.units, null);
     }
+  });
+});
+
+// ---------- D487: whole units, and a holding of a few large units ----------
+describe('D487: what trades on an exchange is sold and bought in whole units and the money follows them; few, large units: rupees (hand figures in paise)', () => {
+  const X = typed('Echo Gilt Fund'), Y = typed('Kilo Bond Fund');
+  /** `units` of one instrument at `rupees` each. */
+  const traded = (id: string, client: ClientId, units: number, rupees: number, cls: 'EQUITY' | 'ETF' | 'PMS' = 'EQUITY'): Holding => {
+    const h = mk(id, `Kilo ${cls} Example`, client, Math.round(units * rupees * 100) / CR, 'Equity', { units: present(units, 'units', P), product: cls === 'ETF' ? 'ETF' : 'Direct Equity' });
+    return { ...h, instrument: { ...h.instrument!, productClass: cls } };
+  };
+  // 50 shares at 1,30,000 rupees: 13,000,000 paise each, 650,000,000 together
+  const kilo = traded('k1', A, 50, 130_000);
+  // 100.5 units of an ETF at 250 rupees: 2,512,500 paise
+  const etf = traded('e1', A, 100.5, 250, 'ETF');
+  const run = (rows: ScenarioRow[], holdings: Holding[] = [kilo]): Applied => applied(applyScenario(plan(rows), holdings, CLIENTS));
+  const sell = (paise: number, d: Destination[] = [], id = 'k1'): ScenarioRow => partial('r1', [id], A, amt(paise), d);
+  const to = (fund: FundChoice, q: Quantity): Destination => ({ fund, share: q });
+  const moved = (o: Applied): unknown[] => o.changes.map((c) => [c.holdingId, c.before - c.after, c.units && [c.units.before, c.units.after]]);
+  /** Released, deployed, unallocated, fresh money, and what the whole units add to the balance. */
+  const net = (o: Applied): number[] => [o.totals.released, o.totals.deployed, o.totals.unallocated, o.totals.freshMoney, o.wholeUnits];
+
+  test('10,00,000 rupees of a 1,30,000 rupee share are 7.69 of them: 8 are sold, 10,40,000; 9,70,000 are 7.46: 7, 9,10,000', () => {
+    const up = run([sell(100_000_000)]);
+    assert.deepEqual([moved(up), up.rows], [[['k1', 104_000_000, [50, 42]]], [{ rowId: 'r1', paise: 104_000_000, units: 8, destinations: [] }]]);
+    assert.deepEqual([paiseOf(up.after[0]!), up.after[0]!.units], [546_000_000, { ...up.after[0]!.units, kind: 'value', v: 42 }]);
+    assert.deepEqual(net(up), [104_000_000, 0, 104_000_000, 0, 4_000_000]);
+    assert.deepEqual(net(run([sell(97_000_000)])), [91_000_000, 0, 91_000_000, 0, -6_000_000]);
+    // by percent the same: 15.38 % of 6.50 is 99,970,000, 7.69 of them
+    assert.deepEqual(moved(run([partial('r1', ['k1'], A, pct(1538))])), moved(up));
+  });
+  test('money typed for the whole of the sale takes the whole of what the units come to, above and below, in funds or as additions (D493)', () => {
+    for (const [asked, worked] of [[100_000_000, 104_000_000], [97_000_000, 91_000_000]] as const) {
+      for (const rows of [
+        [sell(asked, [to(X, amt(asked))])], [sell(asked, [to(X, pct(10000))])], [sell(asked, [to(X, amt(60_000_000)), to(Y, amt(asked - 60_000_000))])], [sell(asked, [to(X, pct(5000)), to(Y, amt(asked / 2))])],
+        [sell(asked), newAdd('r2', X, A, asked)], [sell(asked), newAdd('r2', X, A, 60_000_000), newAdd('r3', Y, B, asked - 60_000_000)], [sell(asked), newAdd('r2', X, A, worked)], [sell(asked, [to(X, amt(worked))])],
+      ]) assert.deepEqual(net(run(rows)), [worked, worked, 0, 0, 0], JSON.stringify(rows));
+    }
+    // 60,000,000 and 37,000,000 of 97,000,000, of what 7 shares bring: 56,288,659.8 and 34,711,340.2
+    assert.deepEqual(run([sell(97_000_000), newAdd('r2', X, A, 60_000_000), newAdd('r3', Y, B, 37_000_000)]).rows.map((r) => r.paise), [91_000_000, 56_288_660, 34_711_340]);
+  });
+  test('money typed for another sum stays as typed: the plan puts in more than the sale brings, or less, and says how much of it the whole units make', () => {
+    // funds of 9,50,000: 20,000 of 9,70,000 were to stay; 7 shares bring 40,000 less than the funds take
+    assert.deepEqual(net(run([sell(97_000_000, [to(X, amt(95_000_000))])])), [91_000_000, 95_000_000, -4_000_000, 4_000_000, -6_000_000]);
+    const two = run([sell(97_000_000, [to(X, amt(60_000_000)), to(Y, amt(35_000_000))])]);
+    assert.deepEqual([net(two), two.rows[0]!.destinations.map((d) => d.paise)], [[91_000_000, 95_000_000, -4_000_000, 4_000_000, -6_000_000], [60_000_000, 35_000_000]]);
+    assert.deepEqual(two.byClient.map((c) => [c.released, c.received]), [[91_000_000, 95_000_000], [0, 0]]);
+    // the same funds of 10,00,000: 50,000 were to stay, 8 shares leave 90,000
+    assert.deepEqual(net(run([sell(100_000_000, [to(X, amt(95_000_000))])])), [104_000_000, 95_000_000, 9_000_000, 0, 4_000_000]);
+    // half by percent, 4,00,000 beside it: 85,000 were to stay, 55,000 do
+    assert.deepEqual(net(run([sell(97_000_000, [to(X, pct(5000)), to(Y, amt(40_000_000))])])), [91_000_000, 85_500_000, 5_500_000, 0, -3_000_000]);
+    // an addition beside the sale
+    assert.deepEqual(net(run([sell(97_000_000), newAdd('r2', X, A, 95_000_000)])), [91_000_000, 95_000_000, -4_000_000, 4_000_000, -6_000_000]);
+    assert.deepEqual(net(run([sell(100_000_000), newAdd('r2', X, A, 95_000_000)])), [104_000_000, 95_000_000, 9_000_000, 0, 4_000_000]);
+  });
+  test('refused only past both, what was typed and what the units come to', () => {
+    for (const [asked, funds, ok] of [[97_000_000, 97_000_001, false], [100_000_000, 104_000_000, true], [100_000_000, 104_000_001, false]] as const) {
+      const o = applyScenario(plan([sell(asked, [to(X, amt(funds))])]), [kilo], CLIENTS);
+      assert.deepEqual(o.kind === 'refused' ? o.refusals.map((r) => r.reason) : [], ok ? [] : [REASON.destTooMuch], `${asked}: ${funds}`);
+    }
+    assert.deepEqual([bringsOf(100, 10_100), bringsOf(100, 10_101), bringsOf(20_000, 9_999)], [100, 10_101, 9_999]); // Rs 100 apart, and a paisa more
+  });
+  test('a sale is never above the whole units held; a whole sale takes the fraction on file with it', () => {
+    // 25,100 rupees are 100.4 units; 25,124.99 a hair under 100.5: 100 are sold, half a unit stays
+    for (const paise of [2_510_000, 2_512_499]) assert.deepEqual(moved(run([sell(paise, [], 'e1')], [etf])), [['e1', 2_500_000, [100.5, 0.5]]]);
+    for (const row of [exit('r1', ['e1'], A), partial('r1', ['e1'], A, pct(10000)), sell(2_512_500, [], 'e1')]) assert.deepEqual(moved(run([row], [etf])), [['e1', 2_512_500, [100.5, 0]]], row.action);
+    // half a unit is the next one up: 4.5 of 5 shares are all 5
+    const five = traded('k5', A, 5, 130_000);
+    assert.deepEqual([moved(run([sell(58_500_000, [], 'k5')], [five])), run([sell(58_500_000, [], 'k5')], [five]).after], [[['k5', 65_000_000, [5, 0]]], []]);
+  });
+  test('less than half a unit sells nothing and refuses nothing; money typed for it buys nothing out of it, and an addition stays the analyst\'s', () => {
+    const none = run([sell(6_000_000, [to(X, amt(6_000_000))])]); // 0.46 of a share
+    assert.deepEqual([net(none), none.rows, none.changes], [[0, 0, 0, 0, 0], [{ rowId: 'r1', paise: 0, units: 0, destinations: [{ paise: 0, units: 0 }] }], []]);
+    assert.deepEqual(net(run([sell(6_000_000), newAdd('r2', X, A, 6_000_000)])), [0, 6_000_000, -6_000_000, 6_000_000, -6_000_000]);
+    assert.deepEqual(net(run([sell(6_500_000)])), [13_000_000, 0, 13_000_000, 0, 6_500_000]); // half of one: one
+  });
+  test('one instrument in several accounts: whole units in each, by what each holds, never more than it has whole', () => {
+    // 10.5, 3 and 4.5 units at 1,000 rupees: 16 are 9.33, 2.67 and 4; 17.6 would be 18, but only 17 are whole
+    const three = [traded('m1', A, 10.5, 1000), traded('m2', B, 3, 1000), traded('m3', A, 4.5, 1000)];
+    const units = (paise: number, of: Holding[]): (number | null)[] => saleOf(of, paise).map((m) => m.units);
+    assert.deepEqual([units(1_600_000, three), units(1_760_000, three), units(1_800_000, three)], [[9, 3, 4], [10, 3, 4], [10.5, 3, 4.5]]);
+    assert.deepEqual(run([partial('r1', ['m1', 'm2', 'm3'], 'combined', amt(1_600_000))], three).rows[0], { rowId: 'r1', paise: 1_600_000, units: 16, destinations: [] });
+    // 1.9, 1.9 and 96.2: 98 are 1.86, 1.86 and 94.28; the two have one whole unit each, the third gives the rest
+    assert.deepEqual(units(9_800_000, [traded('n1', A, 1.9, 1000), traded('n2', B, 1.9, 1000), traded('n3', A, 96.2, 1000)]), [1, 1, 96]);
+  });
+  test('a purchase keeps its amount; its units are the whole ones it pays for', () => {
+    const top = run([topUp('r1', ['k1'], A, amt(100_000_000))]); // 7.69
+    assert.deepEqual([moved(top), top.rows, net(top)], [[['k1', -100_000_000, [50, 57]]], [{ rowId: 'r1', paise: 100_000_000, units: 7, destinations: [] }], [0, 100_000_000, -100_000_000, 100_000_000, 0]]);
+    assert.equal(run([topUp('r1', ['k1'], A, amt(91_000_000))]).rows[0]!.units, 7); // exactly 7
+    // 9,10,000 rupees of the sale into the ETF its client holds, at 250: 3,640 units
+    const into = run([sell(97_000_000, [to(held('e1'), pct(10000))])], [kilo, etf]);
+    assert.deepEqual([moved(into), into.rows[0]!.destinations], [[['k1', 91_000_000, [50, 43]], ['e1', -91_000_000, [100.5, 3740.5]]], [{ paise: 91_000_000, units: 3640 }]]);
+  });
+  test('beside a fund worked to 0.001 unit, the plan still nets to zero', () => {
+    const odd = mk('u3', 'Juliet Balanced Fund', A, 0.01, 'Hybrid', { units: present(1234.5678, 'units', P) }); // 3,333,333 typed are 3,333,337
+    const both = (add: number): number[] => net(run([sell(97_000_000), partial('r2', ['u3'], A, amt(3_333_333)), newAdd('r3', X, A, add)], [kilo, odd]));
+    for (const add of [100_333_333, 94_333_333, 94_333_337]) assert.deepEqual(both(add), [94_333_337, 94_333_337, 0, 0, 0], `${add}`);
+  });
+  test('a holding given as one or a few large units, 0.001 of one worth more than 100 rupees, is worked in rupees and says so', () => {
+    const pms = traded('p1', A, 1, 20_000_000, 'PMS'); // 0.001 unit: 20,000 rupees
+    const o = run([sell(123_456_789, [to(X, amt(123_456_789))], 'p1')], [pms]);
+    assert.deepEqual([moved(o)[0], o.rows[0]!.units, net(o)], [['p1', 123_456_789, null], null, [123_456_789, 123_456_789, 0, 0, 0]]);
+    assert.equal(o.after[0]!.units.kind === 'missing' ? o.after[0]!.units.reason : '', '0.001 unit is worth more than \u20b9100: worked in rupees');
   });
 });
 
@@ -607,6 +714,9 @@ function mulberry32(seed: number): () => number {
   };
 }
 
+/** The two funds of a generated plan that are shares. */
+const LISTED: ReadonlySet<string> = new Set(['Oscar Fund', 'Papa Fund']);
+
 function generate(seed: number): { holdings: Holding[]; clients: { id: ClientId }[]; plan: ScenarioPlan } {
   const rnd = mulberry32(seed);
   const unitsRnd = mulberry32(seed + 1_000_003);
@@ -624,11 +734,12 @@ function generate(seed: number): { holdings: Holding[]; clients: { id: ClientId 
     const paise = kind < 0.06 ? -int(1, 1_000_000_000) : kind < 0.08 ? 0 : int(1_000_000, 1_000_000_000_000); // negatives and zeros (D82)
     const cr = paise / CR + (rnd() < 0.3 ? rnd() * 4e-10 : 0); // sub-paisa digits sometimes (A4)
     // CR-0070: units of three to six decimals, some so few that 0.001 of one is worth more than Rs 100, or none on file, or a gap in them (a
-    // generator of its own: the plans stay as they were)
+    // generator of its own: the plans stay as they were); two of the five are shares (D487)
     const u = unitsRnd();
     const own: Partial<Holding> = u < 0.1 ? { units: { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: 'blank' } }
       : { units: present(Number((0.001 + unitsRnd() * 2_000_000).toFixed(3 + Math.floor(u * 4))), 'units', P), ...(u > 0.95 ? { mergeGaps: ['units' as const] } : {}) };
-    holdings.push(mk(`g${i}`, fund, client, cr, (['Equity', 'Debt', 'Hybrid', null] as const)[int(0, 3)], own));
+    const h = mk(`g${i}`, fund, client, cr, (['Equity', 'Debt', 'Hybrid', null] as const)[int(0, 3)], own);
+    holdings.push(LISTED.has(fund) ? { ...h, instrument: { ...h.instrument!, productClass: 'EQUITY' } } : h);
   }
   const rows: ScenarioRow[] = [];
   const used = new Set<string>();
@@ -671,10 +782,10 @@ function generate(seed: number): { holdings: Holding[]; clients: { id: ClientId 
   return { holdings, clients, plan: plan(rows, rnd() < 0.5) };
 }
 
-/** The units a holding is worked in, as a reader tells it from the file: none without them, with a gap in them, or where 0.001 unit is
- * worth more than Rs 100 (D487). */
+/** The units a holding is worked in, as a reader tells it from the file: none without them, with a gap in them, or, but for a share, where
+ * 0.001 unit is worth more than Rs 100 (D487). */
 const workedIn = (h: Holding): number | null =>
-  h.units.kind !== 'value' || h.mergeGaps.includes('units') || (h.cmv.kind === 'value' && h.cmv.v * CR * 0.001 > 10_000 * h.units.v * (1 + 1e-9)) ? null : h.units.v;
+  h.units.kind !== 'value' || h.mergeGaps.includes('units') || (!LISTED.has(h.instrumentName) && h.cmv.kind === 'value' && h.cmv.v * CR * 0.001 > 10_000 * h.units.v * (1 + 1e-9)) ? null : h.units.v;
 
 describe('property checks over generated plans (seeded; no new dependency)', () => {
   test('at least 2,000 applied plans: money conservation to the paisa, nothing below zero, percent and amount agree, deterministic', () => {
@@ -684,7 +795,7 @@ describe('property checks over generated plans (seeded; no new dependency)', () 
     let negativeRefusals = 0;
     let withNegative = 0;
     let additionsByPercent = 0;
-    let salesInUnits = 0;
+    let salesInUnits = 0, wholeSales = 0, leftByWhole = 0;
     const isSale = (row: ScenarioRow): boolean => row.action === 'Exit' || row.action === 'Partial Rebalance';
     for (; appliedCount < 2000 && seed < 10000; seed++) {
       const g = generate(seed);
@@ -724,22 +835,26 @@ describe('property checks over generated plans (seeded; no new dependency)', () 
       }
       const changed = new Set(o.changes.map((c) => c.holdingId));
       for (const h of g.holdings) if (!changed.has(h.id)) assert.ok(o.after.includes(h), `${msg}: unchanged holding is the same object`);
-      // CR-0070: every sale is whole units to 0.001 (or every unit on file) at the holding's value per unit; a purchase its amount's units
+      // CR-0070: every sale is units to 0.001, of a share whole ones (or every unit on file), at the holding's value per unit; a purchase its
+      // amount's units, of a share the whole ones it pays for
       for (const c of o.changes) {
         const h = g.holdings.find((x) => x.id === c.holdingId);
         const onFile = h ? workedIn(h) : null;
         if (onFile === null || c.before > 0) assert.equal(c.units === null, onFile === null, msg); // a holding worth nothing has no value per unit
         if (!h || !c.units || onFile === null || c.before === 0) continue;
+        const listed = LISTED.has(h.instrumentName), steps = listed ? 1 : 1000;
         salesInUnits += c.after < c.before ? 1 : 0;
+        wholeSales += listed && c.after > 0 && c.after < c.before ? 1 : 0;
         const moved = c.units.before - c.units.after, perUnit = (h.cmv as { v: number }).v * CR / onFile;
         assert.ok(c.units.before === onFile && c.units.after >= 0 && (c.units.after === 0) === (c.after === 0), msg);
-        assert.ok(c.after === 0 || Math.abs(moved * 1000 - Math.round(moved * 1000)) < 1e-3, `${msg}: ${moved} units`);
-        assert.ok(Math.abs(moved * perUnit - (c.before - c.after)) <= (c.after < c.before ? 1 : perUnit * 0.005 + 1), `${msg}: ${moved} units for ${c.before - c.after} paise`);
+        assert.ok(c.after === 0 || Math.abs(moved * steps - Math.round(moved * steps)) < 1e-3, `${msg}: ${moved} units`);
+        assert.ok(Math.abs(moved * perUnit - (c.before - c.after)) <= (c.after < c.before ? 1 : perUnit * (listed ? 10 : 0.005) + 1), `${msg}: ${moved} units for ${c.before - c.after} paise`);
         const kept = o.after.find((x) => x.id === c.holdingId);
         if (kept) assert.equal(kept.units.kind === 'value' ? kept.units.v : null, c.units.after, msg);
       }
       // a sale is the amount typed to within half of 0.001 unit, of one holding (of several, the value of 0.002 unit each: these have a value
-      // per unit of their own), exact in rupees; what the rows move adds up to the totals
+      // per unit of their own), of a share less than one unit (of several, two more than there are of them), exact in rupees; what the rows move
+      // adds up to the totals
       o.rows.forEach((r, i) => {
         const row = g.plan.rows[i]!;
         assert.equal(r.rowId, row.id, msg);
@@ -747,10 +862,14 @@ describe('property checks over generated plans (seeded; no new dependency)', () 
         const hs = row.holdingIds.map((id) => g.holdings.find((h) => h.id === id)!);
         const base = hs.reduce((s, h) => s + paiseOf(h), 0);
         const off = Math.abs(r.paise - (row.action === 'Exit' ? base : amountOf(row.redeem, base)));
-        const room = hs.reduce((s, h) => s + (workedIn(h) === null ? 0 : (h.cmv as { v: number }).v * CR / workedIn(h)! * (hs.length === 1 ? 0.0005 : 0.002) + 1), 0);
+        const units = LISTED.has(hs[0]!.instrumentName) ? (hs.length === 1 ? 1 : hs.length + 2) : hs.length === 1 ? 0.0005 : 0.002;
+        const room = hs.reduce((s, h) => s + (workedIn(h) === null ? 0 : (h.cmv as { v: number }).v * CR / workedIn(h)! * units + 1), 0);
         assert.ok(off <= room, `${msg}: row ${i + 1} is ${off} paise from what was typed, room ${room}`);
         assert.ok(r.destinations.reduce((s, x) => s + x.paise, 0) <= r.paise, msg);
       });
+      // D487: every fund of these plans is by percent, so what the whole units add to the balance is what they add to the sales' free shares
+      if (!g.plan.rows.some((row) => isSale(row) && (row as { holdingIds: readonly HoldingId[] }).holdingIds.some((id) => LISTED.has(g.holdings.find((h) => h.id === id)!.instrumentName)))) assert.equal(o.wholeUnits, 0, msg);
+      leftByWhole += o.wholeUnits !== 0 ? 1 : 0;
       assert.equal(o.rows.reduce((s, r, i) => s + (isSale(g.plan.rows[i]!) ? r.paise : 0), 0), t.released, msg);
       assert.equal(o.rows.reduce((s, r, i) => s + (isSale(g.plan.rows[i]!) ? r.destinations.reduce((x, y) => x + y.paise, 0) : r.paise), 0), t.deployed, msg);
       // per client: after - before = received - released; the clients add up to the totals
@@ -782,20 +901,29 @@ describe('property checks over generated plans (seeded; no new dependency)', () 
     }
     assert.ok(appliedCount >= 2000, `applied ${appliedCount} (refused ${refusedCount}, seeds ${seed - 1})`);
     console.log(`# scenario property checks: ${appliedCount} applied plans, ${refusedCount} refused (${negativeRefusals} for a value below zero), ${seed - 1} seeds, ${withNegative} with a holding below zero, 0 throws`);
-    assert.ok(negativeRefusals > 0 && withNegative > 0 && additionsByPercent > 200 && salesInUnits > 2000, `${additionsByPercent} plans with an addition by percent, ${salesInUnits} sales in units`);
+    assert.ok(negativeRefusals > 0 && withNegative > 0 && additionsByPercent > 200 && salesInUnits > 2000 && wholeSales > 300 && leftByWhole > 300,
+      `${additionsByPercent} plans with an addition by percent, ${salesInUnits} sales in units, ${wholeSales} in whole ones, ${leftByWhole} plans whose balance they move`);
   });
-  test('1,000 sales typed as an amount, at awkward units: the same money typed again, in funds or as additions, nets to zero to the paisa', () => {
+  test('1,000 sales typed as an amount, at awkward units, every other one of a share: the same money typed again, in funds or as additions, nets to zero to the paisa', () => {
     const rnd = mulberry32(70);
+    let nothingSold = 0;
     for (let i = 0; i < 1000; i++) {
       const n = 1 + Math.floor(rnd() * 3), int = (hi: number): number => 1 + Math.floor(rnd() * hi);
-      const holdings = Array.from({ length: n }, (_, k) => mk(`w${k}`, 'Juliet Balanced Fund', k === 1 ? B : A, int(5e9) / CR, 'Hybrid', { units: present(int(1e8) / 1e4, 'units', P) }));
+      const holdings = Array.from({ length: n }, (_, k) => mk(`w${k}`, 'Juliet Balanced Fund', k === 1 ? B : A, int(5e9) / CR, 'Hybrid', { units: present(int(i % 2 ? 2e5 : 1e8) / 1e4, 'units', P) }))
+        .map((h) => (i % 2 ? { ...h, instrument: { ...h.instrument!, productClass: 'EQUITY' as const } } : h));
       const value = holdings.reduce((s, h) => s + paiseOf(h), 0), asked = int(value), part = Math.floor(asked * rnd());
       const ids = holdings.map((h) => h.id as string), shares = [amt(part), amt(asked - part)];
-      const net = (rows: ScenarioRow[]): number[] => { const t = applied(applyScenario(plan(rows), holdings, CLIENTS)).totals; return [t.unallocated, t.freshMoney]; };
+      let sold = 0;
+      const net = (rows: ScenarioRow[]): number[] => { const t = applied(applyScenario(plan(rows), holdings, CLIENTS)).totals; sold = t.released; return [t.unallocated, t.freshMoney]; };
       const msg = `${i}: ${asked} of ${value}`;
       assert.deepEqual(net([partial('r1', ids, 'combined', amt(asked), shares.map((share, j) => ({ fund: typed(`Fund ${j}`), share })))]), [0, 0], msg);
-      assert.deepEqual(net([partial('r1', ids, 'combined', amt(asked)), ...shares.flatMap((q, j) => (q.basis === 'amount' && q.paise > 0 ? [newAdd(`n${j}`, typed(`Fund ${j}`), A, q)] : []))]), [0, 0], msg);
+      // an addition is not struck out where the whole units sell nothing (D487)
+      const beside = net([partial('r1', ids, 'combined', amt(asked)), ...shares.flatMap((q, j) => (q.basis === 'amount' && q.paise > 0 ? [newAdd(`n${j}`, typed(`Fund ${j}`), A, q)] : []))]);
+      const kept = i % 2 === 1 && sold === 0 && asked > 10_000;
+      nothingSold += kept ? 1 : 0;
+      assert.deepEqual(beside, kept ? [-asked, asked] : [0, 0], msg);
     }
+    assert.ok(nothingSold > 0 && nothingSold < 50, `${nothingSold} sold nothing`);
   });
 });
 

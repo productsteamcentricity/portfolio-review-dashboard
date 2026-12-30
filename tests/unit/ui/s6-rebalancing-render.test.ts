@@ -51,7 +51,7 @@ function mk(id: string, name: string, client: ClientId, cr: number, asset: Holdi
     distributorId: 'di_north' as Holding['distributorId'], accountId: `ac_${client}` as Holding['accountId'],
     productLabel: 'Mutual Funds', product: 'Mutual Funds', productDefaulted: false, categoryLabel: 'Sample Category',
     assetLabel: asset, assetClass: asset, amcLabel: 'Sample AMC', liquidity: 'T+3', folios: ['F-1'], folioIds: [],
-    purchaseDate: present(20000, 'date', P), units: present(100, 'units', P), invested: present(cr * 0.8, 'cr', P),
+    purchaseDate: present(20000, 'date', P), units: present(100_000, 'units', P), invested: present(cr * 0.8, 'cr', P),
     cmv: present(cr, 'cr', P), fileGain: present(cr * 0.2, 'cr', P), xirr: present(10, 'pct', P), bmXirr: present(9, 'pct', P),
     holdingDays: present(400, 'days', P), mergeGaps: [], inclusion: { status: 'included' },
   };
@@ -620,16 +620,16 @@ describe('CR-0070 on screen: an amount or a percent for every action (Node rende
     const outsOf = (x: ReturnType<typeof elementsOf>) => x.filter((e) => e.tag === 'output');
     const said = (x: ReturnType<typeof elementsOf>) => outsOf(x).map((e) => [e.props.id, e.props.value, e.props.for, e.props['aria-live']]);
     const outs = outsOf(els);
-    // 1.00 of Alpha's 5.00 in 200 units; 0.30 of Bravo at 0.03 Crore a unit; nothing for the new funds
+    // 1.00 of Alpha's 5.00 in 2,00,000 units; 0.30 of Bravo at 300 rupees a unit; nothing for the new funds
     assert.deepEqual(said(els), [
-      ['ws-row-1-units', '40.000 units', 'ws-row-1-amount ws-row-1-pct', 'off'], ['ws-row-2-units', '10.000 units', 'ws-row-2-amount ws-row-2-pct', 'off'],
+      ['ws-row-1-units', '40,000.000 units', 'ws-row-1-amount ws-row-1-pct', 'off'], ['ws-row-2-units', '10,000.000 units', 'ws-row-2-amount ws-row-2-pct', 'off'],
     ]);
     assert.ok(textOf(tree).includes(`${WS.units} ${WS.unitsNew}`), 'one note under the table');
-    // Bravo whole, 40 % of its 3.00 into Alpha of the same client at 0.04 Crore a unit
+    // Bravo whole, 40 % of its 3.00 into Alpha of the same client at 400 rupees a unit
     const exit = { action: 'Exit', holdingIds: ['h3'], client: 'cl_a', destinations: [{ fund: { kind: 'held', holdingIds: ['h1'] }, share: { basis: 'pct', bp: 4000 } }], rationale: '' };
     const whole = elementsOf(h(Worksheet as never, { vm: vmL(stateOf([exit])), ui: NO_UI, fns: noCall }));
     assert.deepEqual(said(whole), [
-      ['ws-row-1-units', '100.000 units', 'ws-row-1-amount ws-row-1-pct', 'off'], ['ws-row-1-d0-units', '30.000 units', 'ws-row-1-d0-amount ws-row-1-d0-pct', 'off'],
+      ['ws-row-1-units', '1,00,000.000 units', 'ws-row-1-amount ws-row-1-pct', 'off'], ['ws-row-1-d0-units', '30,000.000 units', 'ws-row-1-d0-amount ws-row-1-d0-pct', 'off'],
     ]);
     assert.match(String(whole.find((e) => e.props.id === 'ws-row-1-d0-amount')!.props['aria-describedby']), / ws-row-1-d0-units$/);
     assert.match(String(els.find((e) => e.props.id === 'ws-row-1-amount')!.props['aria-describedby']), /^ws-typed ws-row-1-units ws-row-1-of$/);
@@ -644,6 +644,22 @@ describe('CR-0070 on screen: an amount or a percent for every action (Node rende
       assert.equal(p.value(units), text, `${box}: no number, so the plan stands`);
     }
     checkMarkup(tree, 'units');
+  });
+
+  test('D487: what whole units bring less than the proposed funds take stands under the amount, and only a fund that can give it up has the one click', async () => {
+    const Worksheet = (await mod())['Worksheet'] as W;
+    // 9,70,000 rupees of a 1,30,000 rupee share: 7 of them, 9,10,000; the funds take 9,50,000 and 10,000
+    const kilo = { ...FAMILY[0]!, id: 'k1', instrumentName: 'Kilo Industries Limited', instrument: { ...FAMILY[0]!.instrument!, productClass: 'EQUITY', vendorKey: 'KILO' }, units: present(50, 'units', P), cmv: present(0.65, 'cr', P) };
+    const fund = (name: string, paise: number) => ({ fund: { kind: 'typed', name }, share: { basis: 'amount', paise } });
+    const s = stateOf([{ action: 'Partial Rebalance', holdingIds: ['k1'], client: 'cl_a', redeem: { basis: 'amount', paise: 97_000_000 }, destinations: [fund('Echo Gilt Fund', 95_000_000), fund('Kilo Bond Fund', 1_000_000)], rationale: '' }]);
+    const tree = h(Worksheet as never, { vm: vmL({ ...s, review: { ...s.review!, holdings: [kilo] } } as never), ui: NO_UI, fns: noCall });
+    const els = elementsOf(tree);
+    const units = els.find((e) => e.props.id === 'ws-row-1-units')!;
+    assert.deepEqual([units.tag, units.props.value], ['output', '7 whole units, \u20b99,10,000: \u20b950,000 less than the proposed funds take']);
+    const rest = els.filter((e) => /-rest$/.test(String(e.props.id)));
+    assert.deepEqual(rest.map((e) => [e.props.id, e.props.children]), [['ws-row-1-d0-rest', 'Reduce by \u20b950,000']]);
+    assert.ok(textOf(tree).includes(`${WS.units} ${WS.unitsWhole} ${WS.unitsNew}`));
+    checkMarkup(tree, 'whole units');
   });
 
   test('D481: which box counts is on the pair, for the eye, and in both boxes\' descriptions; it moves with the first key, and back while the text is no number', async () => {

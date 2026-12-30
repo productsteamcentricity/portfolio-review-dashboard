@@ -17,7 +17,7 @@ import type { HeldAction, WorksheetVM } from '../../views/worksheet-vm.ts';
 import {
   addRowInput, changeAction, commitField, formQuantity, withoutRowErrors, entryOfRow, slugOf, withClient, withQuantity, withRationale, worksheetVM, WS,
   newAdditionInput, withDestinationAdded, withDestinationShare, withNewAdditionClient, withoutDestination,
-  rowAmount, rowBase, withDestinationRest, linkMoved, withLinkedRow,
+  withDestinationRest, linkMoved, withLinkedRow,
 } from '../../views/worksheet-vm.ts';
 import { withWhen, type AmountCell, type BoxField } from '../../views/worksheet-vm.ts'; // CR-0070
 import { unitName } from '../../views/format.ts';
@@ -273,10 +273,11 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
     onDestRest: (rowId, j) => {
       const row = rowOf(rowId);
       const r = rowVM(rowId);
-      if (!row || !r) return;
+      const release = r?.dests?.[j]?.release;
+      if (!row || !r || release === undefined) return;
       clearRow(rowId);
       focusNext.current = `ws-row-${r.key}-d${j}-amount`;
-      change(rowId, withDestinationRest(row, j, rowAmount(row, rowBase(row, holdingsById()))));
+      change(rowId, withDestinationRest(row, j, release));
     },
     onLink: (rowId, exitRowId) => {
       const row = rowOf(rowId);

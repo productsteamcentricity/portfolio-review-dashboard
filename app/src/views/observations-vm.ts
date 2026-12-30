@@ -37,7 +37,7 @@ import type { Value } from '../model/value.ts';
 import type { Holding } from '../model/holding.ts';
 import type { DisplayUnit } from '../model/review.ts';
 import type { ScenarioStatus } from '../ui/store.ts';
-import { moneyText, notAllocatedLine, WS } from './worksheet-vm.ts';
+import { notAllocatedLine, WS } from './worksheet-vm.ts';
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import { STATUS } from '../model/status.ts';
 import { fundOrderValues, observationInputOf, type ReturnsForObservations } from '../observations/adapter.ts';
@@ -100,7 +100,7 @@ export function rebalancingRefusal(status: ScenarioStatus, after: { outcome: { k
   }
   const out: { check: string; reason: string }[] = [];
   const left = o.totals.unallocated;
-  if (left > 0 && !keepCash) out.push({ check: destination, reason: `not met: ${notAllocatedLine(moneyText(left, unit), unit)} Tick "${WS.cash}" or add a proposed fund.` });
+  if (left > 0 && !keepCash) out.push({ check: destination, reason: `not met: ${notAllocatedLine(left, unit)} Tick "${WS.cash}" or add a proposed fund.` });
   if (!after) out.push({ check: computed, reason: 'not met: the holdings after the plan could not be computed' });
   return out;
 }

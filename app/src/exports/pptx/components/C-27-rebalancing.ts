@@ -26,6 +26,7 @@ import { RB, RB_ROW_TOKEN } from '../../../views/rebalancing-after.ts';
 import type { WorksheetVM } from '../../../views/worksheet-vm.ts';
 import { WS } from '../../../views/worksheet-vm.ts';
 import { MISSING_MARKER } from '../../../config/formats.ts';
+import { formatIndian } from '../../../views/format.ts';
 import { addFittedTable, clientFootnote, deckText, fittedCell, headText, NA_NOTE, pageHeights } from '../client-table.ts';
 import { DECK_EMPTY, deckChange, deckUnitName } from '../deck-format.ts';
 import { CONTENT_AREA, FIT, fitTable, type FitTable } from '../fit.ts';
@@ -126,8 +127,9 @@ export const C27_LAYOUT = {
   /** Title, footnote, preview marker. */
   textBoxBudget: 3,
 } as const;
-/** An amount as the slide prints it: the live slide's two decimals (the screen's box keeps the stored digits, fullText). */
-const twoDp = (text: string): string => (/^-?\d+\.\d{3,}$/.test(text) ? Number(text).toFixed(2) : text);
+/** An amount as the slide prints it: the live slide's two decimals, rounded and grouped as its totals are (CR-0070: the money of the units has
+ * every digit, fullText). */
+const twoDp = (text: string): string => (/^-?\d+\.\d{3,}$/.test(text) ? formatIndian(Number(text)) : text);
 
 export type ProposalVM = Extract<WorksheetVM, { kind: 'review' }>;
 /** The short reason of each row of the plan, by the row's id (commentary/short-reasons.ts). */
