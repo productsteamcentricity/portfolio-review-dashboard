@@ -10,6 +10,9 @@
 // its section dividers (the logo on the white ground with no plate, the thin line from under it); where it is built with a logo, by the logo
 // page before the cover; and where tables now share a slide at the floor for a table (Holdings, Performance Sheet), by those slides and the
 // page numbers after them. A workbook moves by its Audit Log line on the deck (its size, digest and slides).
+// CR-0068 (W-295): the deck and workbook digests below that moved are re-taken once from this head, in both zones, the same values in both, each deck compared
+// slide by slide with main 88af98b7. A deck moves by its Portfolio Cost slides: each line under its own class, "Not given" for a fee that is not on
+// record, and the share of the value the total covers. A workbook moves by its Audit Log line on the deck (its size, digest and slides).
 import { tickEverySlide } from '../helpers/every-slide.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -409,9 +412,9 @@ const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedTe
 // Contributors and Laggards (its basis), the Portfolio Observations (one advice on a gap) and Observations (taller boxes, the same words). Workbooks: Equity Analytics (the row of the largest
 // companies together and the note on what is left out), that advice, and the deck's digest in the Audit Log. No view-model of section 4 moved.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: 'bf90b91cbfb92b592e2fbc79b692782e30cd56b5054105d217cd1d12f1ae8205', book: '6eca16d277cc6c2b5fbe872354919715683ced1611d03ea99fae47a235c194c6', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
+  Z2: { deck: '929a1196b764a4bd7bab6502d805c1b7c723997b8ff7984e912df2d2b56dd020', book: '876308502884f89d3199ee6dcdc1c8127a5c43bfdc8bcd154680a3edf9b39bf4', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
   // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
-  ZULU: { deck: '87c63d4cff703f044f0c88e448d9dfbdf71485ae2d5b0bfce1463a1be75b2efc', book: 'a9330639d7aa69beb7e44edb11ae6f1d8e203580a43e9747e9b8c8b87af2b46d', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
+  ZULU: { deck: '3117d0c5de349a2256c116fccccb0b5e7164c206497203edac8a5fb2d7713eea', book: 'afec324f2acf511570d63b99b094f156c832fdfa39fa7ce18efba5b49364b5d8', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

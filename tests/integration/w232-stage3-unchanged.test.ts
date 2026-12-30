@@ -10,6 +10,10 @@
 // its section dividers (the logo on the white ground with no plate, the thin line from under it); where it is built with a logo, by the logo
 // page before the cover; and where tables now share a slide at the floor for a table (Holdings, Performance Sheet), by those slides and the
 // page numbers after them. A workbook moves by its Audit Log line on the deck (its size, digest and slides).
+// CR-0068 (W-295): the deck and workbook digests below that moved are re-taken once from this head, in both zones, the same values in both, each deck compared
+// slide by slide with main 88af98b7. A deck moves by its Portfolio Cost slides: each line under its own class, "Not given" for a fee that is not on
+// record, and the share of the value the total covers. The 20 deck-scan families: see w153-total-zero-by-rounding.
+// A workbook moves by its Audit Log line on the deck (its size, digest and slides).
 
 import { tickEverySlide } from '../helpers/every-slide.ts';
 import { test } from 'node:test';
@@ -117,10 +121,10 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0058 (W-284): every deck and workbook digest below is re-taken once from this head. Decks: the Review Snapshot (a mix outside its range at the foot, no card),
 // Contributors and Laggards (its basis), the Portfolio Observations (one advice on a gap) and Observations (taller boxes, the same words). Workbooks: Equity Analytics (the row of the largest
 // companies together and the note on what is left out), that advice, and the deck's digest in the Audit Log. No view-model of section 4 moved.
-const BEFORE_DECKS = '4a33effa91f78fb2d8b5fe84cb03d783f14c0f736f05a28252cdee8f480174d5';
+const BEFORE_DECKS = '281cad344f8c4de9af69530c380b6b84372c47f0f4e268aac40b216af6ed6631';
 const BEFORE_TWO = [
-  'pptx 87c63d4cff703f044f0c88e448d9dfbdf71485ae2d5b0bfce1463a1be75b2efc xlsx 1bd498b852f114f58953c84ad78a19d1cb28acc468ae47ca6b37f972252991a3',
-  'pptx 93b1ed5457441895a8149554c0ebf2d6438952b467e30cb87a1c959d8bff468d xlsx 4c72bcb0fd79a652cdc1d9a2910c64f5ca989ee1765d27755bacf83a706791ea',
+  'pptx 3117d0c5de349a2256c116fccccb0b5e7164c206497203edac8a5fb2d7713eea xlsx 1be21e690788d49a84f016d000bf7ca67c103cad0711d5c7bfd56af9f7b3ae19',
+  'pptx b54fbf7db1e70c3c33ae60e9529a0362bfcc7ade27017f83c9de6e203143b62d xlsx 9a816b833508a7270da5246a1eb1041450fc9b1f075591267a42ffcb878d1b05',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage-3 line and point of the store's scope, unticked. */
