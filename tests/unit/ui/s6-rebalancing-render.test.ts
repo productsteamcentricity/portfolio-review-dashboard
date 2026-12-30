@@ -23,14 +23,14 @@ import { REASON } from '../../../app/src/engine/scenario.ts';
 import { MISSING_MARKER } from '../../../app/src/config/formats.ts';
 import { nodeWiring } from '../../helpers/node-wiring.ts';
 import { memoryPrefs } from '../../helpers/sample-review.ts';
-import { addRowInput, fundEntries, worksheetVM as worksheetVMOf, WS, type WorksheetVM } from '../../../app/src/views/worksheet-vm.ts';
+import { addRowInput, fundEntries, worksheetVM as worksheetVMOf, WS, x1, type WorksheetVM } from '../../../app/src/views/worksheet-vm.ts';
 
 /** W-139 (D120 (a)): the view-model takes the store's reading; these held-fund plans hold no listed fund (list null). */
 const worksheetVM = (s: AppState): WorksheetVM => worksheetVMOf(s, { status: scenarioStatusOf(s, null), list: null });
 
 const FILE = path.join(REPO, 'app', 'src', 'ui', 'sections', 's6-rebalancing.tsx');
 const S2 = path.join(REPO, 'app', 'src', 'ui', 'sections', 's2-overview.tsx');
-type Ui = { open: string | null; fundKey: string | null; errors: Record<string, { text: string; message: string }> };
+type Ui = { open: string | null; fundKey: string | null; errors: Record<string, { text: string; message: string }>; typed?: 'amount' | 'pct' };
 type W = (p: { vm: WorksheetVM; ui: Ui; fns: unknown }) => unknown;
 const mod = async () => loadTsx(FILE);
 const noop = () => undefined;
@@ -153,7 +153,7 @@ describe('W-138 section 6 on screen (Node render)', () => {
     const els = elementsOf(tree);
     const r = render(tree);
     assert.deepEqual(els.filter((e) => e.tag === 'th').map(textOf), ['Row', 'Client', 'Instrument Name', 'Category', 'Product Class', 'Asset Class', 'Amount', '% Allocation', 'Actionables', 'Rationale']);
-    assert.equal(r.byId.get('ws-row-1'), '1 Sample Client B Charlie Large Cap Fund Sample Category Mutual Funds Equity 2.00 100.00 Actionables, row 1, Charlie Large Cap Fund Exit Retain Partial Rebalance Top-Up When to sell, row 1, Charlie Large Cap Fund As soon as long term Now Before 31 March Next financial year Remove this row Rationale, row 1, Charlie Large Cap Fund');
+    assert.equal(r.byId.get('ws-row-1'), '1 Sample Client B Charlie Large Cap Fund Sample Category Mutual Funds Equity 2.00 100.00 Actionables, row 1, Charlie Large Cap Fund Exit Retain Partial Rebalance Top-Up When to sell, row 1, Charlie Large Cap Fund As soon as long term Now In March, once long term Next financial year Remove this row Rationale, row 1, Charlie Large Cap Fund');
     const val = (id: string) => els.find((e) => e.props.id === id)!.props.value;
     assert.deepEqual([val('ws-row-2-client'), val('ws-row-2-amount'), val('ws-row-2-pct'), r.byId.get('ws-row-2-of'), val('ws-row-2-action')], ['cl_b', '0.50', '50.00', 'of 1.00', 'Partial Rebalance']);
     assert.deepEqual([val('ws-row-3-amount'), val('ws-row-3-pct'), r.byId.get('ws-row-3-of'), val('ws-row-3-action')], ['1.00', '33.33', 'of 3.00', 'Top-Up']);
@@ -245,7 +245,7 @@ describe('W-138 section 6 on screen (Node render)', () => {
     const ui: Ui = { open: null, fundKey: null, errors: { 'ws-row-1-pct': { text: '33.333', message: WS.x2 } } };
     const tree = h(Worksheet as never, { vm: worksheetVM(stateOf([addRowInput(BRAVO, 'combined', 'Top-Up', { basis: 'amount', paise: CR })])), ui, fns: FNS });
     const pct = elementsOf(tree).find((e) => e.props.id === 'ws-row-1-pct')!;
-    assert.deepEqual([pct.props.value, pct.props['aria-invalid'], pct.props['aria-describedby']], ['33.333', 'true', 'ws-row-1-pct-msg']);
+    assert.deepEqual([pct.props.value, pct.props['aria-invalid'], pct.props['aria-describedby']], ['33.333', 'true', 'ws-worked ws-row-1-pct-msg']);
     assert.equal(render(tree).byId.get('ws-row-1-pct-msg'), 'Type a percent with at most two decimals, for example 33.33.');
     checkMarkup(tree, 'row message');
   });
@@ -343,7 +343,7 @@ describe('W-139 section 6 on screen, part 2 (Node render)', () => {
     assert.equal(r.byId.get('ws-row-1-unallocated'), 'Unallocated 0.50 Crore');
     const els = elementsOf(tree);
     assert.deepEqual(['ws-row-1-d0-amount', 'ws-row-1-d0-pct', 'ws-row-1-d1-amount', 'ws-row-1-d1-pct'].map((id) => els.find((e) => e.props.id === id)!.props.value), ['0.50', '25.00', '1.00', '50.00']);
-    assert.match(String(els.find((e) => e.props.id === 'ws-row-1-d1-amount')!.props['aria-describedby']), /^ws-row-1-d1-name ws-row-1-n ws-row-1-name$/);
+    assert.match(String(els.find((e) => e.props.id === 'ws-row-1-d1-amount')!.props['aria-describedby']), /^ws-typed ws-row-1-d1-name ws-row-1-n ws-row-1-name$/);
     checkMarkup(tree, 'by amount');
   });
 
@@ -461,7 +461,7 @@ describe('W-139 fix round on screen (D125 (3), D127 (4): the Moderator\'s decisi
     assert.equal(r.byId.get('ws-row-1-hint'), 'Remove the proposed funds first to change this row to Retain or Top-Up.');
     assert.equal(prop('ws-row-1-action', 'aria-describedby'), 'ws-row-1-hint');
     for (const n of [1, 2]) {
-      for (const f of ['amount', 'pct']) assert.equal(prop(`ws-row-${n}-d0-${f}`, 'aria-describedby'), `ws-row-${n}-d0-name ws-row-${n}-n ws-row-${n}-name`);
+      for (const [f, word] of [['amount', 'ws-typed'], ['pct', 'ws-worked']]) assert.equal(prop(`ws-row-${n}-d0-${f}`, 'aria-describedby'), `${word} ws-row-${n}-d0-name ws-row-${n}-n ws-row-${n}-name`);
       assert.equal(prop(`ws-row-${n}-d0-remove`, 'aria-describedby'), `ws-row-${n}-n ws-row-${n}-name`);
     }
     assert.notEqual(r.byId.get('ws-row-1-name'), r.byId.get('ws-row-2-name'), 'the two rows are told apart by their own fund');
@@ -547,16 +547,20 @@ describe('W-192 the plan table sorted by a heading and filtered by an action box
 // percentage or amount"): two boxes for every quantity, side by side; the other box fills itself while one is typed in, with
 // no drawing and no change of the plan before the box is left.
 
-/** The page as a keystroke sees it: boxes by id, as text only. */
+/** The page as a keystroke sees it: boxes and messages by id, as text only, in one pair (`pair`: the element that holds data-counts). */
 function page(values: Record<string, string>) {
-  const boxes = new Map(Object.entries(values).map(([id, value]) => [id, { id, value, name: id.replace(/^.*-/, '') } as Record<string, unknown>]));
-  const form = { dataset: {} as Record<string, string>, elements: { namedItem: (n: string) => [...boxes.values()].find((b) => b.name === n) ?? null } };
+  const pair = { dataset: {} as Record<string, string> };
+  const boxes = new Map(Object.entries(values).map(([id, value]) => {
+    const attrs = new Map<string, string>();
+    return [id, { id, value, name: id.replace(/^.*-/, ''), hidden: false, attrs, setAttribute: (k: string, v: string) => attrs.set(k, v), removeAttribute: (k: string) => attrs.delete(k), closest: () => pair } as Record<string, unknown>];
+  }));
+  const form = { elements: { namedItem: (n: string) => [...boxes.values()].find((b) => b.name === n) ?? null } };
   for (const b of boxes.values()) Object.assign(b, { form, ownerDocument: { getElementById: (id: string) => boxes.get(id) ?? null } });
-  const type = (els: ReturnType<typeof elementsOf>, id: string, text: string): void => {
-    boxes.get(id)!.value = text;
-    (els.find((e) => e.props.id === id)!.props.onInput as (ev: unknown) => void)({ currentTarget: boxes.get(id) });
-  };
-  return { value: (id: string) => boxes.get(id)!.value, form, type };
+  const fire = (els: ReturnType<typeof elementsOf>, id: string, on: 'onInput' | 'onBlur'): void => (els.find((e) => e.props.id === id)!.props[on] as (ev: unknown) => void)({ currentTarget: boxes.get(id) });
+  const type = (els: ReturnType<typeof elementsOf>, id: string, text: string): void => { boxes.get(id)!.value = text; fire(els, id, 'onInput'); };
+  /** A message's or a box's state: shown or not, and marked as refused or not. */
+  const state = (id: string): unknown[] => [boxes.get(id)!.value, boxes.get(id)!.hidden, (boxes.get(id)!.attrs as Map<string, string>).get('aria-invalid')];
+  return { value: (id: string) => boxes.get(id)!.value, box: (id: string) => boxes.get(id)!, state, form, pair, type, leave: (els: ReturnType<typeof elementsOf>, id: string) => fire(els, id, 'onBlur') };
 }
 const noCall = new Proxy({}, { get: (_t, name) => () => assert.fail(`${String(name)} called while typing`) });
 
@@ -574,7 +578,7 @@ describe('CR-0070 on screen: an amount or a percent for every action (Node rende
     });
     const els = elementsOf(tree), whens = els.filter((e) => e.tag === 'select' && String(e.props.id).endsWith('-when'));
     assert.deepEqual(whens.map((e) => [e.props.id, e.props.value]), [['ws-row-1-when', 'march'], ['ws-row-2-when', '']]);
-    assert.deepEqual(optionsOf(els, 'ws-row-2-when').map((o) => [o.props.value, textOf(o)]), [['', 'As soon as long term'], ['now', 'Now'], ['march', 'Before 31 March'], ['later', 'Next financial year']]);
+    assert.deepEqual(optionsOf(els, 'ws-row-2-when').map((o) => [o.props.value, textOf(o)]), [['', 'As soon as long term'], ['now', 'Now'], ['march', 'In March, once long term'], ['later', 'Next financial year']]);
     assert.deepEqual(els.filter((e) => e.tag === 'label' && String(e.props.for).endsWith('-when')).map(textOf), ['When to sell, row 1, Charlie Large Cap Fund', 'When to sell, row 2, Alpha Flexi Cap Fund']);
     (whens[1]!.props.onChange as (ev: unknown) => void)({ currentTarget: { value: 'later' } });
     assert.deepEqual(calls, [['row:2', 'later']]);
@@ -609,6 +613,87 @@ describe('CR-0070 on screen: an amount or a percent for every action (Node rende
     checkMarkup(tree, 'two boxes');
   });
 
+  test('the units under an amount: read only, tied to both boxes; they leave while another figure is typed and come back with the plan\'s own', async () => {
+    const Worksheet = (await mod())['Worksheet'] as W;
+    const tree = h(Worksheet as never, { vm: vmL(stateOf(ROWS)), ui: NO_UI, fns: noCall });
+    const els = elementsOf(tree);
+    const outsOf = (x: ReturnType<typeof elementsOf>) => x.filter((e) => e.tag === 'output');
+    const said = (x: ReturnType<typeof elementsOf>) => outsOf(x).map((e) => [e.props.id, e.props.value, e.props.for, e.props['aria-live']]);
+    const outs = outsOf(els);
+    // 1.00 of Alpha's 5.00 in 200 units; 0.30 of Bravo at 0.03 Crore a unit; nothing for the new funds
+    assert.deepEqual(said(els), [
+      ['ws-row-1-units', '40.000 units', 'ws-row-1-amount ws-row-1-pct', 'off'], ['ws-row-2-units', '10.000 units', 'ws-row-2-amount ws-row-2-pct', 'off'],
+    ]);
+    assert.ok(textOf(tree).includes(`${WS.units} ${WS.unitsNew}`), 'one note under the table');
+    // Bravo whole, 40 % of its 3.00 into Alpha of the same client at 0.04 Crore a unit
+    const exit = { action: 'Exit', holdingIds: ['h3'], client: 'cl_a', destinations: [{ fund: { kind: 'held', holdingIds: ['h1'] }, share: { basis: 'pct', bp: 4000 } }], rationale: '' };
+    const whole = elementsOf(h(Worksheet as never, { vm: vmL(stateOf([exit])), ui: NO_UI, fns: noCall }));
+    assert.deepEqual(said(whole), [
+      ['ws-row-1-units', '100.000 units', 'ws-row-1-amount ws-row-1-pct', 'off'], ['ws-row-1-d0-units', '30.000 units', 'ws-row-1-d0-amount ws-row-1-d0-pct', 'off'],
+    ]);
+    assert.match(String(whole.find((e) => e.props.id === 'ws-row-1-d0-amount')!.props['aria-describedby']), / ws-row-1-d0-units$/);
+    assert.match(String(els.find((e) => e.props.id === 'ws-row-1-amount')!.props['aria-describedby']), /^ws-typed ws-row-1-units ws-row-1-of$/);
+    for (const [box, plan] of [['ws-row-1-amount', '1.00'], ['ws-row-2-pct', '10.00']] as const) {
+      const units = box.replace(/(amount|pct)$/, 'units'), text = outs.find((e) => e.props.id === units)!.props.value as string;
+      const p = page({ ...Object.fromEntries(els.filter((e) => e.tag === 'input').map((e) => [e.props.id as string, String(e.props.value ?? '')])), [units]: text });
+      p.type(els, box, '0.4');
+      assert.equal(p.value(units), '', `${box}: the units of the plan are not those of 0.4`);
+      p.type(els, box, plan);
+      assert.equal(p.value(units), text, `${box}: the plan's own figure typed back`);
+      p.type(els, box, '0.4x');
+      assert.equal(p.value(units), text, `${box}: no number, so the plan stands`);
+    }
+    checkMarkup(tree, 'units');
+  });
+
+  test('D481: which box counts is on the pair, for the eye, and in both boxes\' descriptions; it moves with the first key, and back while the text is no number', async () => {
+    const Worksheet = (await mod())['Worksheet'] as W;
+    const still = [{ action: 'Exit', holdingIds: ['h4'], client: 'cl_b', destinations: [], rationale: '' }, { action: 'Retain', holdingIds: ['h1', 'h2'], client: 'combined', rationale: '' }];
+    const tree = h(Worksheet as never, { vm: vmL(stateOf([...ROWS, ...still])), ui: NO_UI, fns: noCall });
+    const els = elementsOf(tree), r = render(tree);
+    assert.deepEqual(els.filter((e) => e.props['data-counts'] !== undefined).map((e) => [e.props['data-key'] ?? e.props.class, e.props['data-counts']]),
+      [['ws-row-1', 'amount'], ['ws-pair', 'pct'], ['ws-row-2', 'pct'], ['ws-row-3', 'pct']], 'an Exit and a Retain have no box');
+    const word = (id: string) => r.byId.get(String(els.find((e) => e.props.id === id)!.props['aria-describedby']).split(' ')[0]!);
+    assert.deepEqual(['ws-row-1', 'ws-row-1-d0', 'ws-row-2', 'ws-row-3'].map((id) => [word(`${id}-amount`), word(`${id}-pct`)]),
+      [['typed', 'worked out'], ['worked out', 'typed'], ['worked out', 'typed'], ['worked out', 'typed']]);
+    const p = page({ 'ws-row-1-amount': '1.00', 'ws-row-1-pct': '20.00' });
+    for (const [text, counts] of [['2', 'pct'], ['2x', 'amount'], ['25', 'pct'], ['20.00', 'pct']] as const) {
+      p.type(els, 'ws-row-1-pct', text);
+      assert.equal(p.pair.dataset['counts'], counts, text);
+    }
+  });
+
+  test('D481: a box typed in is committed when it is left, also with the figure it showed; one passed through is not', async () => {
+    const Worksheet = (await mod())['Worksheet'] as W;
+    const calls: unknown[][] = [];
+    const fns = new Proxy({}, { get: (_t, name) => (...a: unknown[]) => { calls.push([name, ...a]); } });
+    const els = elementsOf(h(Worksheet as never, { vm: vmL(stateOf(ROWS)), ui: NO_UI, fns }));
+    const p = page({ 'ws-row-1-amount': '1.00', 'ws-row-1-pct': '20.00', 'ws-row-1-d0-amount': '0.50', 'ws-row-1-d0-pct': '50.00' });
+    for (const id of ['ws-row-1-amount', 'ws-row-1-pct', 'ws-row-1-d0-amount', 'ws-row-1-d0-pct']) p.leave(els, id);
+    assert.deepEqual(calls, [], 'passed through');
+    p.type(els, 'ws-row-1-pct', '20.00');
+    p.type(els, 'ws-row-1-d0-amount', '0.50');
+    assert.deepEqual(calls, [], 'nothing before the box is left');
+    p.leave(els, 'ws-row-1-pct');
+    p.leave(els, 'ws-row-1-d0-amount');
+    p.leave(els, 'ws-row-1-pct');
+    assert.deepEqual(calls, [['onPct', 'row:1', '20.00'], ['onDestAmount', 'row:1', 0, '0.50']], 'once each');
+  });
+
+  test('D481: a refused text goes with its message when the other box writes over it, and stands again while the other holds no number', async () => {
+    const Worksheet = (await mod())['Worksheet'] as W;
+    const ui: Ui = { ...NO_UI, errors: { 'ws-row-1-amount': { text: 'abc', message: x1('crore') }, 'ws-row-1-d0-pct': { text: '1.234', message: WS.x2 } } };
+    const els = elementsOf(h(Worksheet as never, { vm: vmL(stateOf(ROWS)), ui, fns: noCall }));
+    for (const [bad, text, good, figure] of [['ws-row-1-amount', 'abc', 'ws-row-1-pct', '1.25'], ['ws-row-1-d0-pct', '1.234', 'ws-row-1-d0-amount', '25.00']] as const) {
+      const p = page({ [bad]: text, [`${bad}-msg`]: '', [good]: '' });
+      (p.box(bad).setAttribute as (k: string, v: string) => void)('aria-invalid', 'true');
+      p.type(els, good, good.endsWith('pct') ? '25' : '0.25');
+      assert.deepEqual([p.state(bad), p.state(`${bad}-msg`)[1]], [[figure, false, undefined], true], `${bad}: written over`);
+      p.type(els, good, '25x');
+      assert.deepEqual([p.state(bad), p.state(`${bad}-msg`)[1]], [[text, false, 'true'], false], `${bad}: refused as before`);
+    }
+  });
+
   test('side by side: a proposed fund\'s boxes and the add form\'s in one pair, a row\'s in the two columns next to each other', async () => {
     const Worksheet = (await mod())['Worksheet'] as W;
     const ui: Ui = { open: 'Top-Up', fundKey: ALPHA.key, errors: {} };
@@ -624,29 +709,41 @@ describe('CR-0070 on screen: an amount or a percent for every action (Node rende
     }
   });
 
-  test('the add form: either box, the other fills itself, the one typed last is handed on; another client or fund works it again', async () => {
+  test('the add form: either box, the other fills itself, the one typed last is handed on and marked; another client or fund works it again', async () => {
     const Worksheet = (await mod())['Worksheet'] as W;
     const calls: unknown[][] = [];
     const fns = new Proxy({}, { get: (_t, name) => (...a: unknown[]) => { calls.push([name, ...a]); } });
-    const els = elementsOf(h(Worksheet as never, { vm: vmL(stateOf([])), ui: { open: 'Top-Up', fundKey: ALPHA.key, errors: {} } as Ui, fns }));
+    const amount = 'ws-add-top-up-amount', pct = 'ws-add-top-up-pct';
+    /** The form as the section draws it once `typed` is the box typed in last. */
+    const draw = (typed?: 'amount' | 'pct') => {
+      const tree = h(Worksheet as never, { vm: vmL(stateOf([])), ui: { open: 'Top-Up', fundKey: ALPHA.key, errors: {}, ...(typed ? { typed } : {}) } as Ui, fns });
+      checkMarkup(tree, `add form ${String(typed)}`);
+      return elementsOf(tree);
+    };
+    const marks = () => [els.find((e) => e.props.class === 'ws-pair')!.props['data-counts'], ...[amount, pct].map((id) => els.find((e) => e.props.id === id)!.props['aria-describedby'])];
+    let els = draw();
+    assert.deepEqual(marks(), [undefined, undefined, undefined], 'nothing typed yet: no box is marked');
     assert.equal(textOf(els.find((e) => e.tag === 'label' && e.props.for === 'ws-add-top-up-pct')), '% of this holding');
     const p = page({ 'ws-add-top-up-fund': ALPHA.key, 'ws-add-top-up-client': 'combined', 'ws-add-top-up-amount': '', 'ws-add-top-up-pct': '' });
-    const amount = 'ws-add-top-up-amount', pct = 'ws-add-top-up-pct';
     const change = (id: string, value: string) => {
       p.type([{ tag: '', props: { id, onInput: () => undefined } }], id, value); // the select itself holds the new choice
       (els.find((e) => e.props.id === id)!.props.onChange as (ev: unknown) => void)({ currentTarget: { value, form: p.form } });
     };
     p.type(els, amount, '0.5');
-    assert.deepEqual([p.value(pct), p.form.dataset['typed']], ['10.00', 'amount'], '0.50 of the 5.00 of all clients');
+    assert.equal(p.value(pct), '10.00', '0.50 of the 5.00 of all clients');
+    els = draw('amount');
+    assert.deepEqual(marks(), ['amount', 'ws-typed', 'ws-worked']);
     p.type(els, pct, '20');
-    assert.deepEqual([p.value(amount), p.form.dataset['typed']], ['1.00', 'pct']);
+    assert.equal(p.value(amount), '1.00');
+    els = draw('pct');
+    assert.deepEqual(marks(), ['pct', 'ws-worked', 'ws-typed']);
     change('ws-add-top-up-client', 'cl_b');
     assert.deepEqual([p.value(amount), p.value(pct)], ['0.20', '20'], '20 % of B\'s 1.00');
     change('ws-add-top-up-fund', BRAVO.key);
     assert.deepEqual([p.value(amount), p.value(pct)], ['0.60', '20'], '20 % of the 3.00 of Bravo');
     (els.find((e) => e.tag === 'form')!.props.onSubmit as (ev: unknown) => void)({ preventDefault: noop, currentTarget: p.form });
     assert.deepEqual(calls, [
-      ['onFund', BRAVO.key], ['onAdd', 'Top-Up', { fund: BRAVO.key, client: 'cl_b', amount: '0.60', pct: '20', typed: 'pct' }],
+      ['onTyped', 'amount'], ['onTyped', 'pct'], ['onFund', BRAVO.key], ['onAdd', 'Top-Up', { fund: BRAVO.key, client: 'cl_b', amount: '0.60', pct: '20', typed: 'pct' }],
     ]);
   });
 });

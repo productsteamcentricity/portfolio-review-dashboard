@@ -10,7 +10,7 @@
 
 import type { CellSpec, SheetSpec, StyleSpec } from '../spec.ts';
 import { numCell, strCell } from '../spec.ts';
-import type { WorksheetVM } from '../../../views/worksheet-vm.ts';
+import type { UnitMoveVM, WorksheetVM } from '../../../views/worksheet-vm.ts';
 import { STRIP, WS } from '../../../views/worksheet-vm.ts';
 import { unitName } from '../../../views/format.ts';
 
@@ -20,6 +20,10 @@ export const REBALANCING_HEADERS = ['Client', 'Instruments Name', 'Amount', '% A
 export const REBALANCING_NOTE_FORMULA = `${WS.w3}. ${WS.w8} Proposed allocations are read as a share of the amount released from their own row.`;
 /** CR-0070 (D467): what the sheet's first "% Allocation" is of. */
 export const REBALANCING_NOTE_PERCENT = '% Allocation is a share of the holding; for a New Addition, of the portfolio of the client it names.';
+/** CR-0070 (the owner, 30 Dec 2026: "the back calculation ... should show the units accordingly"): the plan in units, one line a holding,
+ * below the plan. The sheet's columns are shared, so each heading stands over the plan's column of a like width. */
+export const REBALANCING_UNITS_HEADERS = ['Client', 'Instruments Name', 'Units held', 'Value per unit (₹)', 'Folio', 'Units sold', 'Units bought', 'Units left', 'Note'] as const;
+export const REBALANCING_NOTE_UNITS = 'Value per unit: the market value of the holding over its units in the portfolio file. A sale is worked in units, to three decimals: its amount is the units sold times the value per unit, so it can differ from the amount entered by less than the value of 0.001 unit.';
 export const REBALANCING_NO_ROWS = 'No instruments have been selected into the rebalancing plan. Open the Portfolio Rebalancing section and add instruments from the action boxes.';
 
 export type RebalancingSheetInput =
@@ -29,8 +33,20 @@ export type RebalancingSheetInput =
 const MONEY: StyleSpec = { fmt: 'money', align: 'right' };
 const PCT: StyleSpec = { fmt: 'pct', align: 'right' };
 const num = (t: string): number | null => (t === '' || t === '—' ? null : Number(t.replace(/[,%]/g, '')));
+const UNITS: StyleSpec = { fmt: 'units', align: 'right' };
+const units = (n: number | null): CellSpec => (n === null ? null : numCell(n, UNITS));
 const money = (t: string): CellSpec => { const n = num(t); return n === null || Number.isNaN(n) ? null : numCell(n, MONEY); };
 const pct = (t: string): CellSpec => { const n = num(t); return n === null || Number.isNaN(n) ? null : numCell(n, PCT); };
+
+/** The holdings the plan changes, in units, under a heading of their own; nothing for a plan that moves no money. */
+function unitsRows(moves: readonly UnitMoveVM[]): CellSpec[][] {
+  if (moves.length === 0) return [];
+  return [
+    [], REBALANCING_UNITS_HEADERS.map((h) => strCell(h, { font: 'bold' })),
+    ...moves.map((m) => [strCell(m.client), strCell(m.name), units(m.held), units(m.perUnit), strCell(m.folio), units(m.sold), units(m.bought), units(m.left), m.note === null ? null : strCell(m.note)]),
+    [strCell(REBALANCING_NOTE_UNITS)],
+  ];
+}
 
 /** The sheet's rows (nine columns), in the live order. */
 export function rebalancingRows(input: RebalancingSheetInput): CellSpec[][] {
@@ -62,6 +78,7 @@ export function rebalancingRows(input: RebalancingSheetInput): CellSpec[][] {
   rows.push([strCell(REBALANCING_NOTE_FORMULA)]);
   if (vm.rows.length > 0) rows.push([strCell(REBALANCING_NOTE_PERCENT)]);
   rows.push([strCell(`${WS.adviser}${input.asOnText ? ` Portfolio as on ${input.asOnText}.` : ''}`)]);
+  rows.push(...unitsRows(vm.moves));
   return rows;
 }
 
