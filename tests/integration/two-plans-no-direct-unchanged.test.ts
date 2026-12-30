@@ -23,6 +23,14 @@
 // slide by slide with main 88af98b7. A deck moves by its Portfolio Cost slides: each line under its own class, "Not given" for a fee that is not on
 // record, and the share of the value the total covers. The 20 deck-scan families: see w153-total-zero-by-rounding.
 // A workbook moves by its Audit Log line on the deck (its size, digest and slides).
+// The join of the deck's pieces (W-305: CR-0061, CR-0064, CR-0065, CR-0068, CR-0077): the deck and workbook digests below that moved are re-taken once
+// from the joined head, in both zones, the same values in both. A deck moves by its Review Snapshot and Portfolio Observations (CR-0061: the points of the
+// Snapshot, no "Refer to" after an observation; CR-0064: a sentence names a fund without its plan and option, and a fund of funds keeps its name); by the
+// Market Update's last slide, Portfolio Analytics and the tables whose header keeps room at the end of its lines (CR-0065); by the lines CR-0068
+// reworded ("Not classified" and the notes its record lists); where it has a plan, by the one line of a scheme held in two plans and the fund houses
+// after the plan (CR-0064) and by the returns of a Direct plan the plan buys (CR-0077); and by the page numbers after a slide that is no longer there.
+// A workbook moves by its Audit Log line on the deck (its size, digest and slides) and by the sheets that carry the same words and lines. The decks
+// were not compared part by part with the base: the causes are the ones the five records name. No section 4 (vm) digest was changed by hand.
 import { tickEverySlide } from '../helpers/every-slide.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -176,7 +184,7 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0058 (W-284): every deck and workbook digest below is re-taken once from this head. Decks: the Review Snapshot (a mix outside its range at the foot, no card),
 // Contributors and Laggards (its basis), the Portfolio Observations (one advice on a gap) and Observations (taller boxes, the same words). Workbooks: Equity Analytics (the row of the largest
 // companies together and the note on what is left out), that advice, and the deck's digest in the Audit Log. No view-model of section 4 moved.
-const W115A_DECKS = 'e2b1ee3131e237753ed9cdcd8b054ae881f63b305c7e5b266cbc3fa00e4636b2';
+const W115A_DECKS = 'e97691ba9aef9728e81a2ec2a615689a7db92e841dac20d4e435e259e0cce0ba';
 // CR-0027 round 2 (W-234, D268 A): re-pinned after comparing every part of each deck with round 1's (bd374e1), part by part: the
 // decks of F01-no-fund-matched, F06-no-benchmark and family-a-fifty move only on C-12 and its slide notes (their hybrid with no
 // split on file is on no row and stated first in the footnote, one dash reason moving to the slide notes; family-a-fifty's REITs
@@ -213,8 +221,8 @@ const W115A_DECKS = 'e2b1ee3131e237753ed9cdcd8b054ae881f63b305c7e5b266cbc3fa00e4
 // move only on their SWOT slide, which no longer carries S6; every other digest is unchanged.
 // CR-0042 (W-265): re-pinned for the reasons given at W115A_DECKS.
 const TWO_FAMILIES = [
-  'pptx 3117d0c5de349a2256c116fccccb0b5e7164c206497203edac8a5fb2d7713eea xlsx c406592c667e67f226f218434e7890c76ca1f969b8b57004e7c678c2b95aa961',
-  'pptx b54fbf7db1e70c3c33ae60e9529a0362bfcc7ade27017f83c9de6e203143b62d xlsx 76d713a300b4fc348c6ab2dd7c6d1617e6db82d79ac1d3d87fdca8d94abe5a9e',
+  'pptx c1e20dbba6bfd71c8c7ae916b42aa9288bdea8979beddd1aec935f57a2ed3a76 xlsx f86275f8a7dcb6d3bacbfcccfa14da58faa1d1cf8bab6b61d4700a997f7666ae',
+  'pptx 7802d8ae77c4ca9f514571cbfe1ec2e70e509b34fa247ce41dc85a5e9f18c36f xlsx 0d9152d929aebc19217aa495bf075329e416525729b310a5a51d2e3309b43083',
 ];
 
 async function deckAndBook(f: TF.FamilyDef): Promise<string> {

@@ -13,6 +13,14 @@
 // CR-0068 (W-295): the deck and workbook digests below that moved are re-taken once from this head, in both zones, the same values in both, each deck compared
 // slide by slide with main 88af98b7. A deck moves by its Portfolio Cost slides: each line under its own class, "Not given" for a fee that is not on
 // record, and the share of the value the total covers. A workbook moves by its Audit Log line on the deck (its size, digest and slides).
+// The join of the deck's pieces (W-305: CR-0061, CR-0064, CR-0065, CR-0068, CR-0077): the deck and workbook digests below that moved are re-taken once
+// from the joined head, in both zones, the same values in both. A deck moves by its Review Snapshot and Portfolio Observations (CR-0061: the points of the
+// Snapshot, no "Refer to" after an observation; CR-0064: a sentence names a fund without its plan and option, and a fund of funds keeps its name); by the
+// Market Update's last slide, Portfolio Analytics and the tables whose header keeps room at the end of its lines (CR-0065); by the lines CR-0068
+// reworded ("Not classified" and the notes its record lists); where it has a plan, by the one line of a scheme held in two plans and the fund houses
+// after the plan (CR-0064) and by the returns of a Direct plan the plan buys (CR-0077); and by the page numbers after a slide that is no longer there.
+// A workbook moves by its Audit Log line on the deck (its size, digest and slides) and by the sheets that carry the same words and lines. The decks
+// were not compared part by part with the base: the causes are the ones the five records name. No section 4 (vm) digest was changed by hand.
 import { tickEverySlide } from '../helpers/every-slide.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -412,9 +420,9 @@ const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedTe
 // Contributors and Laggards (its basis), the Portfolio Observations (one advice on a gap) and Observations (taller boxes, the same words). Workbooks: Equity Analytics (the row of the largest
 // companies together and the note on what is left out), that advice, and the deck's digest in the Audit Log. No view-model of section 4 moved.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '929a1196b764a4bd7bab6502d805c1b7c723997b8ff7984e912df2d2b56dd020', book: '876308502884f89d3199ee6dcdc1c8127a5c43bfdc8bcd154680a3edf9b39bf4', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
+  Z2: { deck: '8521f78680d7074b2866d5dd40b1b2d3727593d23ceb0008fc70cec4b8c7a377', book: 'd08e59662de08e04d4c3a695be1a6e4da22f8bfbd6a0de385adc2aec6bc18bfb', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
   // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
-  ZULU: { deck: '3117d0c5de349a2256c116fccccb0b5e7164c206497203edac8a5fb2d7713eea', book: 'afec324f2acf511570d63b99b094f156c832fdfa39fa7ce18efba5b49364b5d8', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
+  ZULU: { deck: 'c1e20dbba6bfd71c8c7ae916b42aa9288bdea8979beddd1aec935f57a2ed3a76', book: 'a40cb8bddc2c84b11b2ed145842bc0f7157b0a7a22d50dfbe74d3855f414cfa1', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {
