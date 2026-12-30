@@ -81,6 +81,8 @@ export type IpsVM = {
   hybridSplit?: true;
   /** CR-0068: REIT_NOTE, where the debt look-through lists a REIT or an InvIT among its issuers. */
   reitNote?: string;
+  /** CR-0068: RATING_NOTE, where bonds held directly are in the issuer shares and not in the ratings. */
+  ratingNote?: string;
   notes: string[];
   slide: { title: string; subtitle: string; notes: string[] };
   /** CR-0025: the category allocation against the model; null when the caller passed no holdings (the parity runs). */
@@ -341,6 +343,8 @@ export const REIT_NOTE = 'A REIT or an InvIT held by a fund counts with the fund
 /** A REIT or an InvIT by its name, as the vendor writes its issuers ("... REIT", "... InvIT Fund", "... Infra Trust"); a securitisation trust is none. */
 const REIT_NAME = /\breits?\b|\binvits?\b|\b(?:realty|highways|infra(?:structure)?(?:\s+investment)?)\s+trust\b/i;
 export const namesReit = (issuer: string): boolean => REIT_NAME.test(issuer);
+/** CR-0068: the rating rows and the Single Issuer row are on two bases where a bond is held directly (CR-0040, item 4). */
+export const RATING_NOTE = 'The credit ratings leave out bonds held directly, which have no rating on file.';
 /** Whether a hybrid fund is counted by its parts: its portfolio is on file, and it is no arbitrage fund (which counts as debt). */
 const splitsHybrid = (inp: IpsInput): boolean => inp.holdings.filter(isIncluded).some((h) => {
   const lt = inp.lookthroughs?.get(h.id);
@@ -360,7 +364,9 @@ export function ipsVMOf(inp: { review: Pick<Review, 'holdings' | 'totals' | 'ass
   const allocation = buildAllocationVM(resolveIps(inp.profile, overrides), categoryActuals(inp.review.holdings, inp.review.totals), inp.review.displayUnit ?? 'crore');
   const vm = buildIpsVM(ipsActuals(ips), inp.profile, inp.choice.plan, ipsUnsplitHybrid(ips), ipsUnclassed(ips), overrides, allocation, ipsArbitrage(ips));
   const out: IpsVM = splitsHybrid(ips) ? { ...vm, hybridSplit: true } : vm;
-  if (family?.debt.issuers.lines.some((l) => l.kind === 'component' && namesReit(l.label))) out.reitNote = REIT_NOTE;
-  if (out.reitNote) out.notes = [...out.notes, out.reitNote];
+  const issuers = (family?.debt.issuers.lines ?? []).filter((l) => l.kind === 'component');
+  if (family && family.debt.issuerBase.directBonds.holdingIds.length > 0) out.ratingNote = RATING_NOTE;
+  if (issuers.some((l) => namesReit(l.label))) out.reitNote = REIT_NOTE;
+  out.notes = [...out.notes, ...[out.ratingNote, out.reitNote].filter((x): x is string => x !== undefined)];
   return out;
 }
