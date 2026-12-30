@@ -52,8 +52,10 @@ A fund the lists do not have gets no offer: it stays in the list of unmatched ho
 - The workbook has the confirmed name on every sheet, Holdings (as loaded) included; the row numbers there lead back to the file, and the Audit Log
   says of how many holdings a name was confirmed.
 - **Take back** gives the file's name and the earlier state again. A new portfolio file starts without confirmed names.
-- The Review of the plan, the ticks and the labels stay as they are. A file being prepared at the moment of the click is not saved, as after
-  any other change of the review.
+- A confirmed name is not asked about a second time. Where a later monitor file spells the fund another way, the report says that the name is
+  matched to nothing in the data now in use; taken back, the file's name is asked about again.
+- The rebalancing plan, the ticks and the labels stay as they are. A file being prepared at the moment of the click is not saved, as after any
+  other change of the review.
 
 ## 4. Beside the downloads
 

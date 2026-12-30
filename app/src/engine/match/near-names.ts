@@ -330,6 +330,12 @@ export function transactionsRespelt(irr: IrrFileImport, names: ConfirmedNames): 
   return fund === irr.fund && bench === irr.bench ? irr : { ...irr, fund, bench };
 }
 
+/** The names to ask about without those the analyst confirmed: where a later list spells such a fund another way he takes his name back, and is asked. */
+export function notConfirmed(near: readonly NearName[], names: ConfirmedNames): readonly NearName[] {
+  const said = new Set(Object.values(names).map((c) => nameId(c.name)));
+  return near.some((n) => said.has(n.id)) ? near.filter((n) => !said.has(n.id)) : near;
+}
+
 /** The holdings with the confirmed names; the same list where nothing changes. */
 export function withConfirmedNames(holdings: readonly Holding[], names: ConfirmedNames): readonly Holding[] {
   if (Object.keys(names).length === 0) return holdings;

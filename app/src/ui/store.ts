@@ -16,7 +16,7 @@ import type { OverviewVM } from '../views/overview-vm.ts';
 import type { Prefs } from '../services/storage.ts';
 import type { LogoAsset, Wiring } from './wiring.ts';
 import type { MatchReport } from '../engine/match/resolve-holdings.ts';
-import { NO_CONFIRMED_NAMES, confirmedName, nameId, transactionsRespelt, withConfirmedNames, type ConfirmedNames } from '../engine/match/near-names.ts'; // CR-0075
+import { NO_CONFIRMED_NAMES, confirmedName, nameId, notConfirmed, transactionsRespelt, withConfirmedNames, type ConfirmedNames } from '../engine/match/near-names.ts'; // CR-0075
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import type { MonitorUploads } from '../data/performance-sources.ts';
 import type { LoadedMonitor, MonitorBlocks, MonitorLoadError, MonitorUploadKind } from '../ingest/load-monitor.ts';
@@ -1349,7 +1349,7 @@ export function createStore(deps: { wiring: Wiring; prefs: Prefs; logos: readonl
     const holdings = withConfirmedNames(read.base.holdings, names);
     const m = matchedFile(holdings === read.base.holdings ? read : { ...read, base: { ...read.base, holdings: [...holdings] } }, monitors);
     if (m.loaded !== read) asRead.set(m.loaded, read);
-    return m;
+    return m.report?.near ? { ...m, report: { ...m.report, near: notConfirmed(m.report.near, names) } } : m;
   };
   const matchedFile = (loaded: LoadedBaseFile, monitors: AppState['monitors']): { loaded: LoadedBaseFile; report: MatchReport | null } => {
     if (!deps.wiring.matchHoldings) return { loaded, report: null };

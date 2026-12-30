@@ -8,6 +8,8 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStore, deckSourceCheck, deckSourceOf, workbookSourceCheck, type AppState, type Store } from '../../app/src/ui/store.ts';
 import { buildImportReport } from '../../app/src/views/import-report.ts';
+import { buildMatchContext, matchLoaded } from '../../app/src/engine/match/resolve-holdings.ts';
+import { nearContext, withNearNames } from '../../app/src/engine/match/near-names.ts';
 import { ymdToDay } from '../../app/src/engine/dates.ts';
 import { bookBytes, type BookRow } from '../fixtures/make-books.ts';
 import { BENCH_HEADER, FUND_HEADER, dateCell, fundRow, toWorkbook, type Cell } from '../fixtures/make-irr-files.ts';
@@ -193,6 +195,31 @@ describe('what stays with the click', () => {
     confirm(store);
     store.dispatch({ type: 'remove' });
     assert.deepEqual(store.get().names, {});
+  });
+
+  test('a later list that spells the fund another way: no second question on the confirmed name; taken back, the file\'s name is asked about', () => {
+    const lists = (fund: string) => {
+      const match = buildMatchContext({ MF_PERF: { [fund]: { r: {} }, 'Zeta Midcap Fund-Reg(G)': { r: {} } }, SIF_PERF: null, AIF_PERF: null, PMS_PERF: null, STOCK_RET: null, FUND_RANKS_CODES: null, PRODUCT_CLASS_RULES: null, OWNER_FUND_ALIASES: null });
+      return { match, near: nearContext(match, {}) };
+    };
+    let use = lists('Zeta Strategic Bond Fund-Reg(G)');
+    const w = nodeWiring(), file = 'Zeta Stategic Bond Fund - Growth';
+    w.matchHoldings = (loaded) => withNearNames(matchLoaded(loaded, use.match), () => use.near);
+    const store = createStore({ wiring: w, prefs: memoryPrefs().prefs, logos: [] });
+    store.dispatch({ type: 'file-picked', fileName: 'book.xlsx', bytes: bookBytes(xlsx, [hold(A, file, 'Dynamic Bond Fund', 'Debt', MF, 100, 50000, 60000, { amc: 'Zeta Mutual Fund' })]) });
+    const asked = () => near(store.get()).map((n) => [n.file, n.offers.map((o) => o.key)]), taken = () => store.get().upload.loaded!.base.holdings.map((h) => [h.instrumentName, h.instrument?.vendorKey ?? null]);
+    assert.deepEqual(asked(), [[file, ['Zeta Strategic Bond Fund-Reg(G)']]]);
+    const id = near(store.get())[0]!.id;
+    store.dispatch({ type: 'fund-name', id, key: 'Zeta Strategic Bond Fund-Reg(G)' });
+    assert.deepEqual([asked(), taken()], [[], [['Zeta Strategic Bond Fund - Growth', 'Zeta Strategic Bond Fund-Reg(G)']]]);
+
+    use = lists('Zeta Strategik Bond Fund-Reg(G)');
+    store.dispatch({ type: 'monitor-remove', kind: 'mf-regular' });
+    assert.deepEqual([asked(), taken()], [[], [['Zeta Strategic Bond Fund - Growth', null]]]);
+    const s = store.get(), m = buildImportReport(s.upload.loaded!.source, s.upload.loaded!.base, s.match, s.names).matching;
+    assert.deepEqual([m.unmatched.map((u) => u.offers.length), m.confirmed.map((c) => [c.holding, c.matchedTo])], [[0], [[file, null]]]);
+    store.dispatch({ type: 'fund-name-back', id });
+    assert.deepEqual([asked(), taken()], [[[file, ['Zeta Strategik Bond Fund-Reg(G)']]], [[file, null]]]);
   });
 
   test('the audit log says what was done and to how many holdings, never the name', (t) => {
