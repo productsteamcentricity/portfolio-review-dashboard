@@ -76,8 +76,8 @@ describe('the plan of the deck: one place, on by default, drawn by the new dashb
     const rb = CLIENT_PLAN.find((s) => s.id === 'rebalancing')!.slides;
     assert.equal(rb[rb.indexOf('C-27') + 1], 'C-39');
     assert.ok(!TOGGLES.includes('C-39'));
-    assert.deepEqual(DRAWN_HERE, { 'C-39': 'Cost and tax impact' });
-    assert.deepEqual([isBuilt('C-39'), isBuilt('C-39', ['C-27']), isBuilt('C-32'), isBuilt('C-33')], [true, false, false, false]);
+    assert.deepEqual(DRAWN_HERE, { 'C-39': 'Cost and tax impact', 'C-32': 'What to sell, and when' }); // CR-0067
+    assert.deepEqual([isBuilt('C-39'), isBuilt('C-39', ['C-27']), isBuilt('C-32'), isBuilt('C-33')], [true, false, true, false]);
   });
 });
 
@@ -85,7 +85,7 @@ describe('with the transactions file: Cost and Tax Impact', () => {
   test('one slide, straight after Portfolio Actions, in the default deck', async () => {
     const d = await WITH();
     const at = d.ofSlide.indexOf('C-27');
-    assert.deepEqual([d.ofSlide.filter((x) => x === 'C-39').length, d.ofSlide[at + 1], d.ofSlide[at + 2]], [1, 'C-39', 'C-54:post']);
+    assert.deepEqual([d.ofSlide.filter((x) => x === 'C-39').length, d.ofSlide[at + 1], d.ofSlide[at + 2], d.ofSlide[at + 3]], [1, 'C-39', 'C-32', 'C-54:post']); // CR-0067: the sales in stages after it
     const row = d.plan.manifest.slides.find((s) => s.id === 'C-39')!;
     assert.deepEqual([row.title, row.dataPresent, row.reason, row.built, row.byDefault], ['Cost and tax impact', true, null, true, true]);
   });
@@ -170,7 +170,8 @@ describe('D459: a deck that gives the tax of the plan says nowhere that the tax 
     for (const x of [d, await WITH()]) assert.equal(pickerNote(x), undefined);
   });
   test('D460, no room for the basis (four things left out, and the whole of the sales placed): no figure, and the adviser is told', async () => {
-    const withSlide = await kindsDeck(undefined, true), d = await kindsDeck(untick('C-39'), true);
+    // CR-0067: What to Sell, and When left out as well, for it would give the figure with its basis (c32-redemption.test.ts)
+    const withSlide = await kindsDeck(undefined, true), d = await kindsDeck((s) => { untick('C-39')(s); untick('C-32')(s); }, true);
     // with the slide the same plan prints its figure
     assert.ok(footOf(withSlide, 'C-27').includes('Estimated tax on the sales, on units, oldest first: ₹0.36 L with surcharge and cess') && footOf(withSlide, 'C-27').includes(WS.reconciled));
     assert.ok(!('notices' in withSlide.store.get().exportLog.at(-1)!.detail));
@@ -246,7 +247,8 @@ describe('V-256, the delta: a holding worked on value is named under its true re
     assert.ok(foot.includes(WS.adviser) && !('notices' in d.store.get().exportLog.at(-1)!.detail));
   });
   test('D460, the most a footnote has to say (four things left out, a lot of before 1 Feb 2018, holdings worked on value): on the slide all of it; without the slide no figure', async () => {
-    const d = await kindsValueDeck(), alone = await kindsValueDeck(untick('C-39'));
+    // CR-0067: What to Sell, and When left out as well, for it would give the figure with its basis (c32-redemption.test.ts)
+    const d = await kindsValueDeck(), alone = await kindsValueDeck((s) => { untick('C-39')(s); untick('C-32')(s); });
     // long term 4,05,000 + 50,000 + 2,50,000 less 1,25,000 at 12.5% = 72,500; short term 50,000 at 20% = 10,000; cess 4% of 82,500: 85,800
     const text = textOf(d);
     assert.ok(text.includes(AB) && text.includes(PLAN_TAX.onValueSplit), text);
@@ -309,9 +311,9 @@ describe('without the transactions file: never silence, never an estimate from n
     const foot = footOf(await WITHOUT(), 'C-27');
     assert.ok(foot.includes('Tax on the sales: not assessed, as the transactions file is not loaded. Exit load: not assessed.'), foot);
   });
-  test('the same plan, the same other slides: the file adds the one slide and changes one sentence', async () => {
+  test('the same plan, the same other slides: the file adds its two slides and changes one sentence', async () => {
     const [a, b] = [await WITH(), await WITHOUT()];
-    assert.deepEqual(a.ofSlide.filter((x) => x !== 'C-39' && x !== 'C-24'), b.ofSlide.filter((x) => x !== 'C-24'));
+    assert.deepEqual(a.ofSlide.filter((x) => x !== 'C-39' && x !== 'C-32' && x !== 'C-24'), b.ofSlide.filter((x) => x !== 'C-24'));
   });
 });
 

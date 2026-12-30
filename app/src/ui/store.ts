@@ -81,6 +81,7 @@ import { marketDeckOf, marketPicturesReduce, NO_MARKET, replacedByText, type Mar
 import { buildTaxVM, NO_TAX, taxAsOnOf, taxOfReview, type AifTable, type TaxChoice, type TaxVM } from '../views/tax-vm.ts';
 import { planTaxOfReview, type PlanTaxVM } from '../views/plan-tax-vm.ts'; // CR-0063
 import type { PlanTaxSheetInput } from '../exports/xlsx/sheets/plan-tax.ts'; // CR-0066
+import { planStagesOfReview } from '../views/plan-stages-vm.ts'; // CR-0067
 import type { Value } from '../model/value.ts';
 import { asOnOf } from '../data/refdata.ts';
 import { performanceSourcesFrom, returnDataDay } from '../data/performance-sources.ts';
@@ -696,7 +697,10 @@ function scenarioOfFile(s: AppState): DeckScenario | null {
   const after = failing.length === 0 ? s.afterPlan ?? null : null;
   // CR-0063: the tax of the plan's sales (planTaxOfState)
   const planTax = after ? planTaxOfState(s) : null;
-  return { plan: s.scenario.plan, fingerprint: planFingerprint(s.scenario.plan), after, failing, aiAnalyst: s.aiAnalyst ?? null, ...(planTax ? { planTax } : {}) };
+  // CR-0067: the same sales in stages, each unit once it is long term, on the same transactions file, day and entries
+  const irr = s.irr.stage === 'review' && s.irr.error === null ? s.irr.loaded?.irr ?? null : null;
+  const planStages = after && planTax ? planStagesOfReview(planTax, s.review, irr, s.upload.loaded?.base.latestValuationDate?.day ?? null, s.tax, after.outcome.changes, s.scenario.plan.rows, undefined, aifUploadedOf(s.monitors)) : null;
+  return { plan: s.scenario.plan, fingerprint: planFingerprint(s.scenario.plan), after, failing, aiAnalyst: s.aiAnalyst ?? null, ...(planTax ? { planTax } : {}), ...(planStages ? { planStages } : {}) };
 }
 
 /**

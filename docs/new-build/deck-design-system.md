@@ -30,6 +30,7 @@ reads the advice of C-44, C-11 and C-17 against the plan in the same deck. C-46 
 [CR-0052](../change-requests/CR-0052-rebalancing-analytics.md) adds C-54 (Portfolio Analytics, before and after the plan) and C-55 (Rebalance and Why), gives C-27 one short
 reason a row (tan, bold: D-031) in place of the rationale, and withdraws C-46.
 [CR-0063](../change-requests/CR-0063-deck-tax-impact.md) builds C-39 (Cost and Tax Impact) straight after C-27 and puts the tax of the plan's sales under C-27 in place of "not assessed".
+[CR-0067](../change-requests/CR-0067-plan-in-stages.md) builds C-32 (What to Sell, and When) straight after C-39: the sales in units on at most three dates.
 [CR-0050](../change-requests/CR-0050-review-snapshot-design.md) draws the Review Snapshot as cards, rows and a strip of measures, and folds the
 proposed one into it.
 [CR-0054](../change-requests/CR-0054-debt-analytics-chart.md) lays out C-16 again and gives each credit category one colour, in place of
@@ -209,7 +210,7 @@ footnote content. "Deck A" gives the reference slide; "Legacy" the exporter grou
 | C-29 | `rebal-impact` | Current vs post: market cap, sectors, holdings; ratings, sectors, issuers | equity / debt | RB | none | `rbimpact` |
 | C-30 | `prepost-composition` | Before and after by category: schemes, value, % of portfolio, change in value and pp | none | RB | 8 | none |
 | C-31 | `prepost-projection` | Current value; pre and post 3Y and 5Y returns weighted over the pre and post fund sets with coverage (D-023 point 3); illustrative values after 3 and 5 years; rupee difference; analyst expected returns for products without history; "historical" and "illustrative" labels; never a guarantee | none | RB (Q-36 answered) | none (brief) | `cvs` partly |
-| C-32 | `redemption-plan` | Instrument, units, reference NAV or price, estimated value (INR), timing (execution dates), rationale; units and INR together; date-block outlines (Q-37); no "Reinvest into" column (calculation kept in the model) | none | RB with unit data | 9, 11 | none |
+| C-32 | `redemption-plan` | What to Sell, and When ([CR-0067](../change-requests/CR-0067-plan-in-stages.md)): instrument, NAV, units (three decimals) and value in ₹ Lakh on each date and on all dates, gain, tax by financial year, rationale; an investor's line over his sales, a total; a 1 pt gold outline round the columns of each date (Q-37); no "Reinvest into" column (calculation kept in the model); under it the tax all now beside the tax on these dates; one native table, one text box | none | RB, a plan whose tax has a figure (C-39); on by default where a sale has a later date, else to tick (D508) | 9, 11 | none |
 | C-33 | `transition-plan` | Buckets by tax cost and timing with cumulative tax; schedule by date and financial year; analyst thresholds stated | none | RB, analyst opts in (Q-54) | 10 | none |
 | C-34 | `tax-lt-st` | Long vs short term by class with KPIs | scope | IRR data | none | `tax` |
 | C-35 | `tax-totals` | Roll-ups by product and asset | scope | IRR data | none | `tax` |
@@ -274,7 +275,7 @@ Order recommended in Q-32; each line lists components in order. A section appear
 6. Analytics and overlap: C-03, C-15, C-50 (W-232), C-16, C-48 (W-211), C-17, C-45, C-24 (contributors and laggards), C-18, C-19, C-20 (current), C-42
    (when historical data is used), C-43 (when index data is present).
 7. Holdings and performance: C-03, C-21, C-51 (W-232), C-22, C-49 (W-211), and C-54 when the deck has no plan (CR-0052).
-8. Rebalancing (RB only): C-03, C-54 (pre), C-27, C-39 (CR-0063), C-54 (post), C-55 (CR-0052), C-20 (proposed), C-30, C-31, C-32, C-33, C-28, C-15 and C-16 (post),
+8. Rebalancing (RB only): C-03, C-54 (pre), C-27, C-39 (CR-0063), C-32 (CR-0067), C-54 (post), C-55 (CR-0052), C-20 (proposed), C-30, C-31, C-33, C-28, C-15 and C-16 (post),
    C-17 (post), C-29, C-23, C-40 (if included), C-26 (if opened).
 9. Taxation: C-34 to C-38.
 10. Annexure: C-03, C-25, C-47 (W-211), C-41, C-24 tree page (optional), C-53 (W-232).
