@@ -15,7 +15,8 @@ import { etfForm } from './instrument.ts';
 import { normalize } from './normalize.ts';
 import { nonMfRule, parseProductClassRules } from './product-class.ts';
 
-const RULES = parseProductClassRules(rawRules);
+// pure: the current page's insights bundle takes this module in with engine/scenario.ts and uses nothing of it, so the call must fall out of it
+const RULES = /* @__PURE__ */ parseProductClassRules(rawRules);
 /** The table's label of listed trusts, which share the class OTHER with what is not listed. */
 export const LISTED_TRUSTS = 'REITs and InvITs';
 /** A product that is an ETF and nothing else ("ETF", "Gold ETF", "Exchange Traded Fund"); one that names two kinds of fund says neither. */
