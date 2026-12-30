@@ -79,6 +79,8 @@ export type IpsVM = {
   arbitrage: string | null;
   /** CR-0043: a hybrid fund counts here by its equity and debt parts (C-12 says so, for its shares then differ from the asset allocation's); absent when none does. */
   hybridSplit?: true;
+  /** CR-0068: REIT_NOTE, where the debt look-through lists a REIT or an InvIT among its issuers. */
+  reitNote?: string;
   notes: string[];
   slide: { title: string; subtitle: string; notes: string[] };
   /** CR-0025: the category allocation against the model; null when the caller passed no holdings (the parity runs). */
@@ -333,6 +335,12 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
 
 /** CR-0043: the sentence of a slide whose equity and debt shares count hybrid funds by their parts, beside an asset allocation slide that has them as Hybrid. */
 export const HYBRID_SPLIT_NOTE = 'Hybrid funds are split here into their equity and debt parts, so the shares differ from the asset allocation slide.';
+/** CR-0068: the REITs/InvITs row is the holdings of that class (D268 A). What a debt fund holds in one, units or bonds, is in the debt, so the
+ * table can say 0.00% where Debt Analytics lists a REIT: both are right, on two bases. */
+export const REIT_NOTE = 'A REIT or an InvIT held by a fund counts with the fund.';
+/** A REIT or an InvIT by its name, as the vendor writes its issuers ("... REIT", "... InvIT Fund", "... Infra Trust"); a securitisation trust is none. */
+const REIT_NAME = /\breits?\b|\binvits?\b|\b(?:realty|highways|infra(?:structure)?(?:\s+investment)?)\s+trust\b/i;
+export const namesReit = (issuer: string): boolean => REIT_NAME.test(issuer);
 /** Whether a hybrid fund is counted by its parts: its portfolio is on file, and it is no arbitrage fund (which counts as debt). */
 const splitsHybrid = (inp: IpsInput): boolean => inp.holdings.filter(isIncluded).some((h) => {
   const lt = inp.lookthroughs?.get(h.id);
@@ -351,5 +359,8 @@ export function ipsVMOf(inp: { review: Pick<Review, 'holdings' | 'totals' | 'ass
   const overrides = inp.overrides ?? NO_IPS_OVERRIDES;
   const allocation = buildAllocationVM(resolveIps(inp.profile, overrides), categoryActuals(inp.review.holdings, inp.review.totals), inp.review.displayUnit ?? 'crore');
   const vm = buildIpsVM(ipsActuals(ips), inp.profile, inp.choice.plan, ipsUnsplitHybrid(ips), ipsUnclassed(ips), overrides, allocation, ipsArbitrage(ips));
-  return splitsHybrid(ips) ? { ...vm, hybridSplit: true } : vm;
+  const out: IpsVM = splitsHybrid(ips) ? { ...vm, hybridSplit: true } : vm;
+  if (family?.debt.issuers.lines.some((l) => l.kind === 'component' && namesReit(l.label))) out.reitNote = REIT_NOTE;
+  if (out.reitNote) out.notes = [...out.notes, out.reitNote];
+  return out;
 }
