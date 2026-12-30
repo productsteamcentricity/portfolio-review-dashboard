@@ -122,6 +122,9 @@ On the test books (a preview build, the month's market update of the repository)
   table has its own Grand Total, footnote and marks. Left as it is.
 - **The table fit is touched for the Rebalancing Holding Sheet alone** (section 7): the current dashboard's bundle reaches `fit.ts`,
   and its check holds.
+- **Room at the end of every line is the Rebalancing Holding Sheet's alone.** In every other table a head line may still fill its
+  cell and the longest text has 0.75 pt to spare, as before. Making it the rule for all tables moves column widths on other
+  slides, so it is left for a decision of its own.
 - No divider is taken out by default (D472).
 - **The line under a table that goes on is the fund table's alone.** The categories of a book with very many categories go on
   across slides as every paged table of the deck does, with the count in the title.
@@ -169,6 +172,35 @@ Rules:
 - `components/C-27-rebalancing.ts`: one line; the sheet's fit is told of each row's indent and of its column.
 - Proven at 14 to 20 rows, with the longest name of every length from 20 to 60 characters: no cell needs more height than its row,
   and the table ends inside the content area. On the rule as it was, the same test fails at every one of the seven row counts.
+
+### No line fills its cell
+
+The pictures of the sheet with its names measured showed two more ways for it to stand over its footnote.
+
+| | Before | Now |
+| --- | --- | --- |
+| A line of a head that fills its cell | planned there and drawn one line lower: at 14 pt the head "% Allocation after the plan" was planned on three lines, with "% Allocation" as wide as its cell to the hundredth of a point, and drawn on four; the table stood a line over its footnote (the test book at 14 and 15 rows) | every line of a head keeps 0.75 pt free at its end, and the head is drawn on the lines it was planned on |
+| A long name on one line | 0.75 pt to spare whatever its length; LibreOffice, which draws the pictures the deck is checked on, drew a name of 240 pt on two lines at 11 pt (the test book at 19 rows) | 0.75 pt free, or 0.6% of the line's own width where that is more |
+
+Rules:
+
+- `fit.ts`: a table may ask that EVERY line of a cell keeps room at its end (`lineSlack`): the lines of a header cell and of a text
+  of several lines too, not only a text on one line. The room is `FIT.slack` (0.75 pt), or `FIT.slackShare` (0.6%) of the line's own
+  width where that is more. A line without that room is planned one line lower, so a row is as tall as it is drawn.
+- Not asked for, a table is measured exactly as before (tested at 151 widths: the same result with `lineSlack: false` and with
+  none). The Rebalancing Holding Sheet asks for it, on the same one line of `components/C-27-rebalancing.ts`.
+- Measured on the test book at 14 to 20 rows: the least room at the end of a head line was under 0.75 pt at five of the seven
+  row counts, and nothing at all at 14 and 15 rows; it is 0.75 pt or more at every row count now (the test counts every head's
+  lines with that room free).
+- Why 0.6%: LibreOffice broke that name where it had 0.75 pt to spare, 0.31% of its width. In the PDF it makes of a slide, a long
+  name stands wider than the font's own widths put it at 11 pt and at 14 pt (by about 0.2%), as wide at 12 pt, and narrower at
+  13 pt and at 10 pt. 0.6% is about twice the room the name was broken at. This is read from LibreOffice's pictures and PDFs, not
+  from its code. PowerPoint was not run.
+- Seen on pictures drawn by LibreOffice: the sheet at 14 to 20 rows and at every type size the test book meets (the nine half
+  points from 14 pt down to 10 pt), each with the name that fills its column most (up to 298 pt wide, with 0.6% to spare; at
+  14 pt no name of the book stands at the edge, the tightest has more): on all twelve the table ends at the foot of the content
+  area and the footnote is seen. With the names measured and nothing more, the table stood 17 pt over its footnote at 14 and 15
+  rows (the head) and 13 pt at 19 rows (the name).
 
 ## 8. After the review: five things the reader sees
 
@@ -220,7 +252,9 @@ needs), `tests/exports/pptx/c04-market-update.test.ts` and `c04-recent-market.te
 the pair, a slide left out), `tests/exports/pptx/deck-full-pages.test.ts` (the two charts on one slide),
 `tests/workflows/w-07b-divider-ticks.test.ts` (the rule and the picker), `tests/acceptance/deck-client-ready.test.ts` (the outlines).
 `tests/exports/pptx/deck-empty-plans.test.ts` (section 6: the decks of one holding with a typed fund, the page without a tile),
-`tests/exports/pptx/c28-indented-names.test.ts` and `tests/exports/pptx/fit.test.ts` (section 7: 14 to 20 rows; the column named).
+`tests/exports/pptx/c28-indented-names.test.ts` and `tests/exports/pptx/fit.test.ts` (section 7: 14 to 20 rows, every cell counted
+with room free at the end of every line; the column named; the head that fills its cell, the long name, and a table that does
+not ask is as before).
 Section 8: `tests/workflows/w-07b-divider-ticks.test.ts` (the picker drawn: the words on the row of an unticked divider),
 `tests/exports/pptx/native-objects.test.ts` (`level`), `tests/exports/pptx/c54-fund-paging.test.ts` (the line under a fund table that
 goes on, in each arrangement; the tiles level), `tests/exports/pptx/c04-recent-market.test.ts` (test 8: one size, where it holds and

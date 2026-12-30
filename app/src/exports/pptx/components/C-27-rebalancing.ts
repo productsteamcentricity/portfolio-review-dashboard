@@ -283,7 +283,7 @@ export function c28Renderer(vm: HoldSheetVM, measure: Measure): ContentRenderer 
     const all = proseCopy(c28Rows(vm));
     const table = fitTable<SheetRow>({
       joined: true, box: CONTENT_AREA, header, rows: all, wrap: [1, 0], shares: C28_SHARES, dense: true, measure,
-      cells: (r) => ({ texts: r.cells, bold: r.level !== 'item', indent: C28_INDENT[r.level] }), indented: 1, // CR-0065: the names are drawn indented, so they are measured so
+      cells: (r) => ({ texts: r.cells, bold: r.level !== 'item', indent: C28_INDENT[r.level] }), indented: 1, lineSlack: true, // CR-0065: the names are drawn indented, so they are measured so; no line of a head or a name fills its cell
       kinds: { isTotal: (r) => r.level === 'grand', isGroupHeader: (r) => r.level === 'asset' || r.level === 'product', groupDepth: (r) => (r.level === 'asset' ? 0 : 1) },
     });
     const footnote = clientFootnote(proseCopy(c28Lead(vm, all)), measure).text;
