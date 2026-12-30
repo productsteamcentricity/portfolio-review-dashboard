@@ -1,4 +1,4 @@
-// covers: U-17 E-51 OD-13 OD-10 KI-066 CR-0024 CR-0027
+// covers: U-17 E-51 OD-13 OD-10 KI-066 CR-0024 CR-0027 CR-0076
 // Parity of section 2's IPS Profile compliance (app/src/engine/ips.ts, views/ips-vm.ts) with the live page's own getIPSData
 // (11_app_ui.js, run headless by legacy-ui.ts on the legacy computeReview model), on the synthetic books: tools/make-sample-
 // base.js's two families and their variants, the synthetic book, the look-through sweep (schemes of every analytics block)
@@ -10,6 +10,9 @@
 // CR-0027 round 2 (D268): on every scope (the family and each client) of every book here and of the hard books
 // (tests/helpers/ips-hard-books.ts), on both pages, the four allocation rows add up to 100% less the hybrid holdings with no
 // split on file (the amount stated under the table) and less the holdings the IPS has no class row for.
+// CR-0076 (D494): the rows that quote the equity and debt analytics follow the two parts of an arbitrage fund. The rows as the new
+// dashboard prints them are compared (IP-10 names the difference), and, on a book that holds such a fund, the same rows on the funds
+// as held ("<run> as held") are compared too, under the entries they had before: nothing that was compared is compared less.
 // CR-0025: the new app has three profiles (data/owner/model-portfolios.json); their bands are the live page's Conservative,
 // Balanced and Aggressive columns (the last named Growth), checked row for row against the live table below.
 
@@ -26,7 +29,8 @@ import { nodeWiring, reviewOf } from '../helpers/node-wiring.ts';
 import { REPO } from '../helpers/sheetjs.ts';
 import { lookthroughForReview } from '../../app/src/engine/lookthrough/review-lookthrough.ts';
 import { portfolioCost, type ErTable } from '../../app/src/engine/cost.ts';
-import { IPS_PROFILES, IPS_ROWS, ipsActuals, ipsUnclassed, ipsUnsplitHybrid, type IpsInput, type IpsKey } from '../../app/src/engine/ips.ts';
+import { IPS_PROFILES, IPS_ROWS, ipsActuals, ipsUnclassed, ipsUnsplitHybrid, type IpsActual, type IpsInput, type IpsKey } from '../../app/src/engine/ips.ts';
+import { ipsActualsOf } from '../../app/src/engine/ips-arbitrage.ts';
 import { computeAssetAllocation } from '../../app/src/engine/aggregate/allocation.ts';
 import { computeTotals } from '../../app/src/engine/aggregate/totals.ts';
 import { HARD_BOOKS } from '../helpers/ips-hard-books.ts';
@@ -58,6 +62,10 @@ const plain = new Map<string, { gap: boolean; differs: string[] }>();
  * holdings in no IPS class, on each page. */
 const identities: Array<{ scope: string; page: 'live' | 'new'; sum4: number; unsplit: number; other: number; stated: number; sentence: string | null }> = [];
 const ALLOC: IpsKey[] = ['effEq', 'effDebt', 'reit', 'commodity'];
+/** CR-0076 (D494): the rows that quote the make-up of the equity and the debt analytics. */
+const COMPOSITION: IpsKey[] = ['lgCap', 'mdCap', 'smCap', 'rtSOV', 'rtAAA', 'rtAAp', 'rtAA', 'rtUR', 'snIssuer', 'snSector', 'snStock'];
+/** CR-0076: each run, its rows printed and its rows on the funds as held; `split` when an arbitrage fund is counted by its parts. */
+const twoWays: Array<{ run: string; split: boolean; printed: Record<IpsKey, IpsActual>; held: Record<IpsKey, IpsActual> }> = [];
 const CLASSES = ['Equity', 'Debt', 'Hybrid', 'REITs/InvITs', 'Commodity'];
 
 const CR = 1e7;
@@ -97,7 +105,7 @@ before(() => {
       const total = totals.cmv.kind === 'value' ? totals.cmv.v : 0;
       if (total > 0) {
         const inp: IpsInput = { holdings: hs, totals, assets, liquidity: { lines: [] } as never, family: null, lookthroughs: byId, cost: null };
-        const N = ipsActuals(inp);
+        const N = ipsActualsOf(inp);
         const cls = assets.assets.filter((b) => CLASSES.includes(b.asset)).reduce((t, b) => t + (b.line.cmv.kind === 'value' ? b.line.cmv.v : 0), 0);
         const U = ipsUnclassed(inp);
         identities.push({ scope, page: 'new', sum4: ALLOC.reduce((t, k) => t + (N[k].v ?? 0), 0), unsplit: ipsUnsplitHybrid(inp)?.share ?? 0, other: 1 - cls / total,
@@ -134,14 +142,20 @@ before(() => {
       const L = legacyIps(host, model, lc.fullWtdSum);
       liveTable ??= { profs: L.profs, rows: L.rows };
       const cost = portfolioCost(review.holdings, { plan: direct ? 'direct' : 'regular', distributor: null, overrides: {} }, table);
-      const N = ipsActuals({ holdings: review.holdings, totals: review.totals, assets: review.assets, liquidity: review.liquidity, family, lookthroughs: byId, cost });
+      const inp: IpsInput = { holdings: review.holdings, totals: review.totals, assets: review.assets, liquidity: review.liquidity, family, lookthroughs: byId, cost };
+      const N = ipsActualsOf(inp);
+      const asHeld = family?.arbitrage?.asHeld ?? null;
+      const held = asHeld ? ipsActuals({ ...inp, family: { ...family!, ...asHeld } }) : ipsActuals(inp);
+      twoWays.push({ run, split: asHeld !== null, printed: N, held });
       const noHybrid = !included.some((h) => /hybrid/i.test(`${h.assetClass} ${h.categoryLabel} ${h.productLabel}`) || (byId.get(h.id)?.equity && byId.get(h.id)?.debt));
       if (noHybrid) plain.set(run, { gap: included.some((h) => (h.assetClass === 'Equity' && !byId.get(h.id)?.equity) || (h.assetClass === 'Debt' && !byId.get(h.id)?.debt)), differs: [] });
-      for (const r of IPS_ROWS) {
+      const versions: Array<[string, Record<IpsKey, IpsActual>]> = [[run, N], ...(asHeld ? [[`${run} as held`, held] as [string, Record<IpsKey, IpsActual>]] : [])];
+      for (const [name, V] of versions) for (const r of IPS_ROWS) {
         const k = r[4] as IpsKey;
-        const lv = L.actuals[k] ?? null, nv = N[k].v;
+        const lv = L.actuals[k] ?? null, nv = V[k].v;
         compared++;
-        if (lv === null || nv === null ? lv !== nv : !near(lv, nv)) diffs.push({ run, kind: 'actual', field: k, legacy: lv, new: nv === null ? N[k].why : nv });
+        if (lv === null || nv === null ? lv !== nv : !near(lv, nv)) diffs.push({ run: name, kind: 'actual', field: k, legacy: lv, new: nv === null ? V[k].why : nv });
+        if (V !== N) continue;
         if (['effEq', 'effDebt'].includes(k) && plain.has(run) && (lv === null || nv === null ? lv !== nv : !near(lv, nv))) plain.get(run)!.differs.push(`${k} ${lv} ${nv}`);
       }
       // CR-0024: the line the Single Scheme row reads, named and evidenced alike
@@ -155,16 +169,16 @@ before(() => {
       if (lp !== sn.particulars) diffs.push({ run, kind: 'particulars', field: 'snScheme', legacy: lp, new: sn.particulars });
       if (le !== ne) diffs.push({ run, kind: 'evidence', field: 'snScheme', legacy: le, new: ne });
       if (N.snScheme.v !== null && N.snScheme.line && N.snScheme.line.holdings.length > 1) merged.add(run);
-      IPS_PROFILES.forEach((_, p) => {
-        const vm = buildIpsVM(N, p, direct ? 'direct' : 'regular');
+      for (const [name, V] of versions) IPS_PROFILES.forEach((_, p) => {
+        const vm = buildIpsVM(V, p, direct ? 'direct' : 'regular');
         IPS_ROWS.forEach((r, i) => {
           const lv = L.actuals[r[4]] ?? null;
           const lt = L.fmtActual(lv, r[5], r[3][p]!);   // W-251: with the row's band, as renderIPS
           const ls = L.getDeviation(lv, r[3][p]!, r[5]);
           const la = lt === '--' ? MISSING_MARKER : lt;
           const lst = ls === '--' ? MISSING_MARKER : ls === 'Nil' ? 'Within' : ls;
-          if (la !== vm.rows[i]!.actual) diffs.push({ run: `${run} ${IPS_PROFILES[p]}`, kind: 'text', field: r[4], legacy: la, new: vm.rows[i]!.actual });
-          if (lst !== vm.rows[i]!.status) diffs.push({ run: `${run} ${IPS_PROFILES[p]}`, kind: 'status', field: r[4], legacy: lst, new: vm.rows[i]!.status });
+          if (la !== vm.rows[i]!.actual) diffs.push({ run: `${name} ${IPS_PROFILES[p]}`, kind: 'text', field: r[4], legacy: la, new: vm.rows[i]!.actual });
+          if (lst !== vm.rows[i]!.status) diffs.push({ run: `${name} ${IPS_PROFILES[p]}`, kind: 'status', field: r[4], legacy: lst, new: vm.rows[i]!.status });
         });
       });
     }
@@ -206,6 +220,18 @@ describe(`IPS profile parity (TZ=${process.env.TZ ?? 'system'})`, () => {
     assert.deepEqual(unclassified.slice(0, 20), [], `${unclassified.length} unclassified`);
     assert.deepEqual(ledger.entries.map((e) => e.id).filter((id) => !used.has(id)), [], 'unused ledger entries');
   });
+});
+test('CR-0076 (D494): only a book that holds an arbitrage fund counted by its parts prints other rows than on the funds as held, and only the rows that quote the equity and debt analytics; the allocation and the cash row do not move', () => {
+  const split = twoWays.filter((x) => x.split), whole = twoWays.filter((x) => !x.split);
+  assert.ok(split.length >= 2 && split.every((x) => /^sweep /.test(x.run)), split.map((x) => x.run).join(', '));
+  assert.ok(whole.length >= 18, `${whole.length} runs without one`);
+  for (const x of whole) assert.deepEqual(x.printed, x.held, x.run);
+  for (const x of split) {
+    const moved = (Object.keys(x.printed) as IpsKey[]).filter((k) => x.printed[k].v !== x.held[k].v);
+    assert.deepEqual(moved.filter((k) => !COMPOSITION.includes(k)), [], x.run);
+    assert.ok(['lgCap', 'mdCap', 'smCap', 'snSector', 'snStock', 'rtAAA'].every((k) => moved.includes(k as IpsKey)), `${x.run}: ${moved.join(', ')}`);
+    for (const k of [...ALLOC, 'cashEq', 'modDur'] as IpsKey[]) assert.deepEqual(x.printed[k], x.held[k], `${x.run} ${k}`);
+  }
 });
 test('CR-0025: the three profiles carry the live page\'s Conservative, Balanced and Aggressive bands, row for row', () => {
   assert.ok(liveTable, 'the live table was read');

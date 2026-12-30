@@ -10,13 +10,13 @@
 // "Cash & Equivalents", in the market caps and in the sectors, inside the 100%; in the companies it is in the line for cash. Its
 // shares are no market cap, no sector, no company and no stock position, and it has no gross, hedged or net equity.
 
-import type { EffectiveEquity, EquityAmount, EquityLookthrough, EquityTopShare, LookthroughLine, LookthroughSeries, RatingGroupId } from '../../model/lookthrough.ts';
+import type { EffectiveEquity, EquityAmount, EquityLookthrough, EquityTopShare, LookthroughLine, LookthroughSeries } from '../../model/lookthrough.ts';
 import type { HoldingId } from '../../model/ids.ts';
 import type { Provenance, Value } from '../../model/value.ts';
 import type { ArbitrageSplit } from './arbitrage.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
-import { blockOf, exposureOf, publicBlock, type BlockBase, type Item } from './block.ts';
+import { ARBITRAGE_CASH, blockOf, exposureOf, publicBlock, type BlockBase, type Item } from './block.ts';
 // W-38: `top10`, `sectorTop2` and `sectorTop3` (topShare, below) are additive figures for the observation rules; no screen reads them.
 import { notRankedWhy, topLines, topShare, type NotRanked } from './figures.ts';
 import { holdingNet } from './net.ts';
@@ -28,9 +28,6 @@ export const REST_COMPANIES = 'Cash and other assets the source does not list by
  * records of the October 2026 data), so the line is no cash; its figure is unchanged. */
 export const REST_COMPANIES_NEGATIVE = 'The source\'s company weights add up to more than the equity exposure';
 export const REST_SECTORS = 'Not classified by the source';
-/** CR-0076: the line of the arbitrage funds' shares and cash in the market caps and in the sectors, by the name of the house rating
- * map's group; its key in a series is "beside:cash" (others-rule.ts `beside`: never folded, never ranked). */
-export const ARBITRAGE_CASH: { key: string; label: RatingGroupId } = { key: 'cash', label: 'Cash & Equivalents' };
 /** W-42 (review V-36 F5): the reason of a company figure when no holding of the scope lists a company: a holding whose list
  * holds only lines that name no company (cash, the source's own "Others", which the provider keeps off the list) has a list
  * but no company in it, so the reason says both, never only "no company list". No figure changes. */

@@ -27,6 +27,8 @@
 // contributes 0 to the overlap and is counted in the coverage, never guessed. A proxy record older than the book's
 // look-through date is used and its date printed (never silently). Overlap and active share are NOT rounded here; an
 // overlap above 100 or below 0 (beyond float noise) is a bug and throws. Active share = 100 minus overlap.
+// CR-0076 (D491): an arbitrage fund is in no overlap, so the scope's own overlap with an index is that of its equity without the
+// arbitrage funds: their part, the line of cash of the equity analytics, is no part of the base (scopeWeights).
 
 import config from '../../config/index-proxies.json' with { type: 'json' };
 import type { EquityLookthrough } from '../../model/lookthrough.ts';
@@ -36,7 +38,7 @@ import { missing, present } from '../value.ts';
 import { dayToIso } from '../dates.ts';
 import { OBSERVATION_THRESHOLDS } from '../../observations/thresholds.ts';
 import { companyIdentity, namesNoCompany, buildStockIndex, type StockIndex } from './company.ts';
-import { blockOf, type Item } from './block.ts';
+import { arbitrageCashLine, blockOf, type Item } from './block.ts';
 import { benchmarkOf, indexKey } from '../classify/benchmarks.ts';
 import { isHedgedScheme } from './hybrid.ts';
 import { readDirectEquity } from '../classify/direct-equity.ts';
@@ -288,18 +290,24 @@ export function compareToProxy(
   };
 }
 
-/** The book's weights of one scope: each company line of the equity look-through (a share of the equity exposure). */
-export function scopeWeights(equity: Pick<EquityLookthrough, 'companies'>): CompanyWeights {
+/** What the index overlap reads of a scope's equity block; `marketCap` says whether arbitrage funds are in it as cash. */
+export type ScopeEquity = Pick<EquityLookthrough, 'companies' | 'coverage'> & Partial<Pick<EquityLookthrough, 'marketCap'>>;
+
+/** The book's weights of one scope: each company line of the equity look-through (a share of the equity exposure; CR-0076: of that
+ * exposure without the arbitrage funds' shares and cash, which are in no overlap). */
+export function scopeWeights(equity: Pick<ScopeEquity, 'companies' | 'marketCap'>): CompanyWeights {
+  const cash = arbitrageCashLine(equity)?.pct;
+  const rest = cash?.kind === 'value' ? 100 - cash.v : 100;
   const out = new Map<string, number>();
   for (const l of equity.companies.lines) {
     if (l.kind !== 'component' || l.pct.kind !== 'value' || !(l.pct.v > 0)) continue;
-    out.set(l.key, (out.get(l.key) ?? 0) + l.pct.v);
+    out.set(l.key, (out.get(l.key) ?? 0) + (rest < 100 && rest > 0 ? (l.pct.v * 100) / rest : l.pct.v));
   }
   return out;
 }
 
 /** `indexOverlap(scopeEquity, proxy)`: the scope's equity against a proxy; coverage is the look-through's own times the keyed share of its equity (compareToProxy). */
-export function indexOverlap(scopeEquity: Pick<EquityLookthrough, 'companies' | 'coverage'>, proxy: IndexProxy, opts: { coverageSilent?: number; bookAsOn?: DayNumber } = {}): IndexComparison {
+export function indexOverlap(scopeEquity: ScopeEquity, proxy: IndexProxy, opts: { coverageSilent?: number; bookAsOn?: DayNumber } = {}): IndexComparison {
   const share = scopeEquity.coverage.share;
   if (share.kind === 'missing') return unavailable(share.status, `the look-through coverage is not known: ${share.reason}`);
   return compareToProxy(scopeWeights(scopeEquity), share.v, proxy, 'the scope\'s equity look-through', opts);
@@ -430,7 +438,7 @@ export function heldFundsOf(items: readonly Item[]): HeldFund[] {
 /** The scope's overlap with each proxied index, and the active share of each fund and sleeve of the scope. `equity` and
  * `items` must be of the one scope `scopeKey` (the caller's look-through result and the items it was built from). */
 export function indexResultsOf(
-  scopeKey: string, equity: Pick<EquityLookthrough, 'companies' | 'coverage'>, items: readonly Item[], proxies: readonly IndexProxy[],
+  scopeKey: string, equity: ScopeEquity, items: readonly Item[], proxies: readonly IndexProxy[],
   opts: { coverageSilent?: number; bookAsOn?: DayNumber } = {},
 ): IndexResults {
   return {

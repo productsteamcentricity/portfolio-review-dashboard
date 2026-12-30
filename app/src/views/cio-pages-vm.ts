@@ -40,6 +40,10 @@ import { scopeHoldingsOf } from './observations-vm.ts';
 import { formatIndian } from './format.ts';
 import { pageWithoutProfile } from './profile-choice.ts'; // CR-0037
 import type { IpsOverrides } from '../engine/ips-profiles.ts'; // W-241 (CR-0025)
+import { inUnit, ipsDeviation } from '../engine/ips.ts';
+import { ipsActualsOf } from '../engine/ips-arbitrage.ts'; // CR-0076
+import { computeTotals } from '../engine/aggregate/totals.ts';
+import { computeAssetAllocation, computeLiquidity } from '../engine/aggregate/allocation.ts';
 
 export const CIO_PAGE1_TITLE = 'Portfolio Observations';
 export const CIO_PAGE2_TITLE = 'Mutual Funds: how many funds do the same job';
@@ -110,13 +114,31 @@ const idOf = (x: object | null | undefined): string => {
 };
 const memo = new WeakMap<ScopeLookthrough, { key: string; out: CioRun }>();
 
+/** CR-0076 (D494): the adapter reads the IPS rows off the scope's own blocks, in which an arbitrage fund counts by its two parts; the cash
+ * row stays on the funds as held, as section 2 and slide C-12 print it (engine/ips-arbitrage.ts). Every other row is the adapter's. */
+function cashRowAsHeld(facts: PortfolioFacts, inp: CioInput, scope: ScopeLookthrough): PortfolioFacts {
+  const ips = facts.detail?.ips;
+  if (!scope.arbitrage?.asHeld || ips?.kind !== 'value') return facts;
+  const held = scopeHoldingsOf(scope, inp.review.holdings), totals = computeTotals(held);
+  const { v, why } = ipsActualsOf({
+    holdings: held, totals, assets: computeAssetAllocation(held, totals), liquidity: computeLiquidity(held, totals), family: scope,
+    lookthroughs: new Map(inp.lookthrough!.holdings.map((x) => [x.holdingId, x])), cost: null,
+  }).cashEq;
+  const rows = ips.v.rows.map((r) => {
+    if (r.key !== 'cashEq') return r;
+    const deviation = v === null ? null : ipsDeviation(v, r.band, r.unit);
+    return { ...r, actual: v === null ? null : inUnit(v, r.unit), why, breach: deviation !== null && deviation !== 0, deviation };
+  });
+  return { ...facts, detail: { ...facts.detail!, ips: { ...ips, v: { ...ips.v, rows } } } };
+}
+
 /** The facts of the input's scope (the adapter call the run makes; exported for the parity tests). */
 export function cioFactsOf(inp: CioInput, scope: ScopeLookthrough, asOf: string): PortfolioFacts {
   const held = scopeHoldingsOf(scope, inp.review.holdings);
   const quants = inp.performance ? portfolioQuants(held, inp.performance, { scope: scope.basis.key, risk: null, perfCoversMore: true }) : undefined;
   const returns = inp.irrReturns?.scopes.find((s) => s.key === scope.basis.key)?.result ?? null;
   const r = inp.refs;
-  return nextFactsWithDetail({
+  return cashRowAsHeld(nextFactsWithDetail({
     scope, holdings: inp.review.holdings, lookthrough: inp.lookthrough!.holdings, asOf,
     erTable: r.erTable, ...(r.erAsOf ? { erAsOf: r.erAsOf } : {}), ...(r.erTable ? {} : { noErWhy: 'this page carries no Expense Ratio file' }),
     ...(quants ? { quants } : { noQuantsWhy: 'the performance tables (section 5) are not computed for this review' }),
@@ -125,7 +147,7 @@ export function cioFactsOf(inp: CioInput, scope: ScopeLookthrough, asOf: string)
     fundManagers: r.fundManagers, ...(r.fundManagersAsOf ? { fundManagersAsOf: r.fundManagersAsOf } : {}),
     ...(returns ? { scopeReturns: returns } : { noScopeReturnsWhy: inp.irrReturns ? 'the transactions (IRR) file has no line for this portfolio' : 'no transactions (IRR) file is accepted: no sleeve XIRR' }),
     ipsProfile: inp.ipsProfile, ...(inp.ipsOverrides ? { ipsOverrides: inp.ipsOverrides } : {}), ...(inp.cost ? { costChoice: inp.cost } : {}),
-  });
+  }), inp, scope);
 }
 
 type PlanSide = Pick<AfterPlan, 'outcome' | 'postScope' | 'postHoldings'>;

@@ -1,4 +1,4 @@
-// covers: U-17 E-51 OD-13 KI-066 KI-541 CR-0027
+// covers: U-17 E-51 OD-13 KI-066 KI-541 CR-0027 CR-0076
 // CR-0027 round 4, the owner's rulings of 22 Dec 2026 (both dashboards): "Count as debt" (an arbitrage fund's hedged equity is
 // on the Debt row), "Whole fund as debt" (an arbitrage fund whose portfolio data states no hedged share counts whole on Debt,
 // the amount stated under the IPS table and on the slide), "Arbitrage funds only" (every other hybrid fund unchanged).
@@ -7,6 +7,8 @@
 // The new dashboard reads a stated hedge from the vendor's short futures legs and sold options (data/refdata/vendor-rows,
 // lookthrough/hybrid.ts); the current page's data carries no legs, so every arbitrage fund counts whole there (KI-541).
 // The cash row is not changed by the rule (round 3's measures: an arbitrage fund's equity counted on Debt is not cash).
+// CR-0076 (D494): the new dashboard's rows are read as it reads them (engine/ips-arbitrage.ts ipsActualsOf). In its equity and debt
+// analytics an arbitrage fund counts by its two parts; none of the figures below moves by that, the cash row included.
 // Known answers by hand, crore, from HYBRID_ANALYTICS weights (equity / debt) and HYBRID_NEGATIVE_ROWS legs:
 //
 // H2 (round 3's arbitrage book): ABSL Large Cap 4.0 (Equity), 360 ONE Liquid 3.0 (Debt), Axis Arbitrage 2.0 (66.5124 / 100.1033;
@@ -45,7 +47,8 @@ import { isLoaded } from '../../../app/src/ingest/load-base.ts';
 import { matchLoaded } from '../../../app/src/engine/match/resolve-holdings.ts';
 import { isIncluded } from '../../../app/src/engine/aggregate/totals.ts';
 import { lookthroughForReview } from '../../../app/src/engine/lookthrough/review-lookthrough.ts';
-import { allocationBasisOf, allocationShares, IPS_PROFILES, ipsActuals, ipsArbitrage, ipsUnsplitHybrid, isArbitrageFund, statedUnhedgedEquityPct, type IpsInput } from '../../../app/src/engine/ips.ts';
+import { allocationBasisOf, allocationShares, IPS_PROFILES, ipsArbitrage, ipsUnsplitHybrid, isArbitrageFund, statedUnhedgedEquityPct, type IpsInput } from '../../../app/src/engine/ips.ts';
+import { ipsActualsOf } from '../../../app/src/engine/ips-arbitrage.ts';
 import { arbitrageSentence, buildIpsVM } from '../../../app/src/views/ips-vm.ts';
 import { allocationRows } from '../../../app/src/insights/legacy-adapter.ts';
 
@@ -63,7 +66,7 @@ before(() => {
     const lt = lookthroughForReview(review, ctx, { ratingMap, amcCapPct: 20 });
     const inp: IpsInput = { holdings: review.holdings, totals: review.totals, assets: review.assets, liquidity: review.liquidity,
       family: lt.scopes.find((s) => s.basis.scope.kind === 'family') ?? null, lookthroughs: new Map(lt.holdings.map((x) => [x.holdingId, x])), cost: null };
-    const N = ipsActuals(inp), A = ipsArbitrage(inp);
+    const N = ipsActualsOf(inp), A = ipsArbitrage(inp);
     const { model } = legacyReview(host, bytes, review.holdings.filter(isIncluded));
     const L = legacyIps(host, model, null) as any;
     const cio = allocationRows(model);

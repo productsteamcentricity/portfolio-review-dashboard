@@ -43,6 +43,8 @@ const HYBRID: Block = {
     eq: eq(70, [['Infosys Ltd.', 70, 'Large Cap']], { IT: 100 }),
     db: { weight: 100, sector: { Others: 100 }, rating: { 'Cash & Equivalent': 40, 'A1+': 60 }, issuer: { 'Net Current Asset': 100 } },
   },
+  /* CR-0076: a hybrid fund that is no arbitrage fund, with the list of Gamma: the overlap's known answers rest on it (BOOK_PHI) */
+  'Phi Equity Savings Fund-Reg(G)': { eq: eq(70, [['Infosys Ltd.', 70, 'Large Cap']], { IT: 100 }), db: cashDebt(30) },
   'Nu Aggressive Hybrid Fund-Reg(G)': { eq: eq(70, [['HDFC Bank Ltd.', 70, 'Large Cap']]), db: cashDebt(34) },
   'Psi Arbitrage Fund-Reg(G)': { eq: eq(70, [['Infosys Ltd.', 70, 'Large Cap']], { IT: 100 }), db: cashDebt(30) },
   'Rho Arbitrage Fund-Reg(G)': { eq: eq(70, [['Infosys Ltd.', 70, 'Large Cap']], { IT: 100 }), db: cashDebt(100.5) },
@@ -90,6 +92,7 @@ export const ALPHA = row('Alpha Flexi Cap Fund-Reg(G)', 'Equity', 1, { cat: 'Fle
 export const BETA = row('Beta Balanced Advantage Fund-Reg(G)', 'Hybrid', 1, { cat: 'Balanced Advantage' });
 export const GAMMA = row('Gamma Arbitrage Fund-Reg(G)', 'Equity', 1, { cat: 'Arbitrage Fund' });
 export const HDFC = row('HDFC Bank', 'Equity', 0.5, { product: 'Direct Equity' });
+export const PHI = row('Phi Equity Savings Fund-Reg(G)', 'Hybrid', 1, { cat: 'Equity Savings' });
 export const DELTA = row('Delta Corporate Bond Fund-Reg(G)', 'Debt', 2, { cat: 'Corporate Bond Fund' });
 export const EPSILON = row('Epsilon Gilt Fund-Reg(G)', 'Debt', 1, { cat: 'Gilt Fund' });
 export const GOLD = row('Zeta Gold ETF', 'Commodity', 0.5);
@@ -101,6 +104,9 @@ export const XI = row('Xi Dynamic Bond Fund-Reg(G)', 'Debt', 1, { cat: 'Dynamic 
 export const MARKUP_FUND = row(MARKUP, 'Debt', 1, { cat: 'Corporate Bond Fund' });
 /** The plan's book K (section 3), Crore: total 6. */
 export const BOOK_K = [ALPHA, BETA, GAMMA, HDFC, DELTA, GOLD];
+/** CR-0076 (D491): book K with Phi in Gamma's place. Gamma, an arbitrage fund, is in no overlap; Phi's list is the same, so the overlap's
+ * known answers worked by hand on book K (50.00, 40.00, 0.00) stand on this book. */
+export const BOOK_PHI = [ALPHA, BETA, PHI, HDFC, DELTA, GOLD];
 /** The W-23 family, Crore: total 13. */
 export const W23_FAMILY = [hybrid('Tau Arbitrage Fund-Reg(G)', 'Arbitrage Fund', 3), hybrid('Psi Arbitrage Fund-Reg(G)', 'Arbitrage Fund', 2),
   hybrid('Nu Aggressive Hybrid Fund-Reg(G)', 'Aggressive Hybrid', 1.5), row('Alpha Flexi Cap Fund-Reg(G)', 'Equity', 2.5, { cat: 'Flexi Cap Fund' }),

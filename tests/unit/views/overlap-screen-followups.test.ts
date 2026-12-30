@@ -1,7 +1,7 @@
-// covers: U-26 E-40 KI-001 KI-002 KI-030 D-029
+// covers: U-26 E-40 KI-001 KI-002 KI-030 D-029 CR-0076
 // M4b V6 Part 1 (W-37): the follow-ups of the overlap screen's two reviews (V-27 code, V-28 financial), each on the printed
 // text: (a) the data date of the company lists beside the table, none lent to a fund whose list records none; (b) the gross
-// measure of a hybrid or arbitrage fund said once, marked as a default awaiting the owner; (c) the mark of a fund under the
+// measure of a hybrid fund said once, marked as a default awaiting the owner; (c) the mark of a fund under the
 // 99.5% line says what share of the fund is in named companies (true for a hybrid), and a pair printing 100.00% under 100 says
 // why; (d) a pair at 0.00% with a company in common told apart from one with none by text; (e) the pairs list capped, with a
 // true "showing n of m"; (f) the threshold printed one way, "1 company", the count sentence with its verb; (g) markup names
@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { REPO } from '../../helpers/sheetjs.ts';
-import { BETA, BOOK_K, GAMMA, MARKUP, debtScope } from '../../helpers/lookthrough-debt-book.ts';
+import { BETA, BOOK_K, BOOK_PHI, MARKUP, PHI, debtScope } from '../../helpers/lookthrough-debt-book.ts';
 import { selectOverlap } from '../../../app/src/engine/overlap.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import { present } from '../../../app/src/engine/value.ts';
@@ -107,19 +107,21 @@ describe('W-37 Part 1 a: the data date beside the overlap table', () => {
 });
 
 describe('W-37 Part 1 b and c: the measure and the mark of a fund under the line', () => {
-  test('W-98: the measure of a hybrid or arbitrage fund, one sentence, the owner\'s words, no default tail', () => {
+  test('W-98: the measure of a hybrid fund, one sentence, the owner\'s words (CR-0076: without "or arbitrage"), no default tail', () => {
     const { r } = screen(hand(2));
     assert.equal(r.byId.get('overlap-measure'), OVERLAP_MEASURE_NOTE);
-    assert.equal(OVERLAP_MEASURE_NOTE, 'A hybrid or arbitrage fund is measured on the whole fund: its shares as held, before short futures are netted off (gross); its debt and cash count as "no overlap".');
+    assert.equal(OVERLAP_MEASURE_NOTE, 'A hybrid fund is measured on the whole fund: its shares as held, before short futures are netted off (gross); its debt and cash count as "no overlap".');
     assert.ok(!/house default/.test(OVERLAP_MEASURE_NOTE));
     /* W-85: no hybrid fund ticked, no list of the hybrid funds */
     assert.equal(r.byId.has('overlap-hybrid-note'), false);
   });
 
-  test('W-85: book K through the engine: the list of the hybrid funds names Beta (hybrid) and Gamma (arbitrage), right after the measure sentence', () => {
-    const { scope, holdings } = debtScope(BOOK_K);
+  test('W-85: through the engine: the list of the hybrid funds names Beta and Phi, right after the measure sentence; on book K, whose arbitrage fund is left out (CR-0076), Beta alone', () => {
+    const k = debtScope(BOOK_K);
+    assert.equal(screen({ result: k.scope.overlap, holdings: k.holdings }).r.byId.get('overlap-hybrid-note'), `This applies to: 2. ${BETA.name}.`);
+    const { scope, holdings } = debtScope(BOOK_PHI);
     const { vm, r } = screen({ result: scope.overlap, holdings });
-    const note = `This applies to: 2. ${BETA.name}; 3. ${GAMMA.name}.`;
+    const note = `This applies to: 2. ${BETA.name}; 3. ${PHI.name}.`;
     assert.equal(r.byId.get('overlap-hybrid-note'), note);
     assert.equal(vm.hybridNote, note);
     const ids = elements(screen({ result: scope.overlap, holdings }).node, (t, p) => t === 'p' && typeof p.id === 'string').map((p) => p.props.id);
@@ -128,8 +130,8 @@ describe('W-37 Part 1 b and c: the measure and the mark of a fund under the line
     assert.equal(screen({ result: scope.overlap, holdings }, { ...NO_OVERLAP, selected: [1] }).r.byId.has('overlap-hybrid-note'), false);
   });
 
-  test('book K: the hybrid (60.00%) and arbitrage (70.00%) funds are marked with their share in named companies, never "listed in part"', () => {
-    const { scope, holdings } = debtScope(BOOK_K);
+  test('the hybrid funds (60.00% and 70.00%) are marked with their share in named companies, never "listed in part"', () => {
+    const { scope, holdings } = debtScope(BOOK_PHI);
     const { vm, r } = screen({ result: scope.overlap, holdings });
     assert.deepEqual(vm.funds.map((f) => f.listedMark), ['90.00% in named companies', '60.00% in named companies', '70.00% in named companies']);
     assert.ok(!r.text.includes('listed in part'));
@@ -147,8 +149,8 @@ describe('W-37 Part 1 b and c: the measure and the mark of a fund under the line
 });
 
 describe('W-37 Part 1 d: 0.00% with a company in common, by text', () => {
-  test('book K: Beta and Gamma (none in common) read "No company in common" in the cell; a 0.00% pair with one reads "1 company in common"', () => {
-    const { scope, holdings } = debtScope(BOOK_K);
+  test('Beta and Phi (none in common) read "No company in common" in the cell; a 0.00% pair with one reads "1 company in common"', () => {
+    const { scope, holdings } = debtScope(BOOK_PHI);
     const k = screen({ result: scope.overlap, holdings });
     const bg = k.vm.matrix.cells[1]![2]!;
     assert.equal(k.r.byId.get(bg.key), '0.00% No company in common');
@@ -186,7 +188,7 @@ describe('W-37 Part 1 e: the pairs list is capped, with a true "showing n of m"'
   });
 
   test('a short list says it shows them all; one pair says "the 1 pair"', () => {
-    const { scope, holdings } = debtScope(BOOK_K);
+    const { scope, holdings } = debtScope(BOOK_PHI);
     assert.equal(screen({ result: scope.overlap, holdings }, { ...NO_OVERLAP, thresholdPct: 10 }).r.byId.get('overlap-pairs-shown'), 'Showing all 2 pairs at or above 10.00%, largest first.');
     assert.equal(screen({ result: scope.overlap, holdings }, { ...NO_OVERLAP, thresholdPct: 45 }).r.byId.get('overlap-pairs-shown'), 'Showing the 1 pair at or above 45.00%, largest first.');
   });

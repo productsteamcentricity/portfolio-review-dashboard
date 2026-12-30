@@ -95,7 +95,7 @@ describe('the debt analytics with an arbitrage fund of 20%', () => {
   });
   test('the average yield and duration do not move by a digit: they read the holdings as held (his ruling of 17 Dec 2026)', () => {
     assert.deepEqual([f.debt.ytm, f.debt.modifiedDuration], [held.debt.ytm, held.debt.modifiedDuration]);
-    /* on the debt part of 0.7 instead of the 0.8 the live page's rule takes: 6.795 against 6.79 and 2.68 against 2.62 */
+    /* on the debt part of 0.7 instead of the 0.8 the live page's rule takes they would be 6.81 against 6.79 and 2.67 against 2.62 */
     close(v(f.debt.ytm.value), (3 * 7 + 0.4 * 6.8 + 0.8 * 6) / 4.2);
   });
   test('a fund of nothing but shares and cash does not belong to the debt analytics', () => {

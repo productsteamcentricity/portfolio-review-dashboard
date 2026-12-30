@@ -3,7 +3,7 @@
 
 import type { Holding } from '../../model/holding.ts';
 import type { HoldingId } from '../../model/ids.ts';
-import type { HoldingLookthrough, LookthroughBlock, LookthroughProvider, LookthroughSleeve } from '../../model/lookthrough.ts';
+import type { EquityLookthrough, HoldingLookthrough, LookthroughBlock, LookthroughLine, LookthroughProvider, LookthroughSleeve, RatingGroupId } from '../../model/lookthrough.ts';
 import type { Provenance, Value } from '../../model/value.ts';
 import { STATUS } from '../../model/status.ts';
 import { missing, present } from '../value.ts';
@@ -81,6 +81,12 @@ export function blockOf(items: readonly Item[], sleeve: LookthroughSleeve): Bloc
       .map(({ x, e }) => ({ holdingId: x.h.id, code: e.code, reason: exclusionReason(e.code, e.sleeve, e.detail), cmv: x.h.cmv })),
   };
 }
+
+/** CR-0076: the line of the arbitrage funds' shares and cash in the market caps and in the sectors of an equity block, by the name of the
+ * house rating map's group; its key in a series is "beside:cash" (others-rule.ts `beside`: never folded, never ranked). */
+export const ARBITRAGE_CASH: { key: string; label: RatingGroupId } = { key: 'cash', label: 'Cash & Equivalents' };
+/** That line, from the market caps; null where the block counts no arbitrage fund by its two parts. */
+export const arbitrageCashLine = (e: Partial<Pick<EquityLookthrough, 'marketCap'>>): LookthroughLine | null => e.marketCap?.lines.find((l) => l.key === `beside:${ARBITRAGE_CASH.key}`) ?? null;
 
 /** The contract's part of a block. */
 export function publicBlock(b: BlockBase): LookthroughBlock {

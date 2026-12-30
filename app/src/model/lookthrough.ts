@@ -713,8 +713,8 @@ export type ArbitrageParts = {
   funds: Array<{ holdingId: HoldingId; cashPct: number; debtPct: number }>;
   /** The arbitrage funds whose record does not allow it, counted as before the rule, each with why (no guess is made). */
   notSplit: Array<{ holdingId: HoldingId; reason: string }>;
-  /** The two blocks with every fund as held, for the readers the rule does not move: the IPS rows (the owner's rulings of 22 Dec
-   * 2026) and the CIO pages, which quote their limits. Null when no fund is split: `equity` and `debt` are the same then. */
+  /** The two blocks with every fund as held, for the one reader the rule does not move: the IPS cash row (the owner's rulings of 22 Dec
+   * 2026; D494; engine/ips-arbitrage.ts). Null when no fund is split: `equity` and `debt` are the same then. */
   asHeld: null | { equity: EquityLookthrough; debt: DebtLookthrough };
 };
 

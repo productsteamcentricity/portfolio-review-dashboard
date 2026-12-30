@@ -107,7 +107,7 @@ export type OverlapVM = {
   /** W-37 (review V-28 F4): the data date of the company lists, as recorded; the funds whose list records none are said so,
    * and no other date is lent to them. */
   asOn: string;
-  /** W-98 (KI-402): the one sentence on how a hybrid or arbitrage fund is measured (the owner's words, views/overlap.ts). */
+  /** W-98 (KI-402): the one sentence on how a hybrid fund is measured (the owner's words, views/overlap.ts). */
   measureNote: string;
   /** W-85, W-98 (KI-402): "This applies to: n. label; ..." naming the hybrid funds among the funds
    * ticked (views/overlap.ts hybridFundsNote); null when fewer than two funds are ticked or none of them is hybrid. */
@@ -138,6 +138,8 @@ export type OverlapVM = {
   chips: OverlapChipVM[];
   legend: HeatLegendEntry[];
   notCovered: OverlapNotCoveredVM[];
+  /** CR-0076: the sentence that arbitrage funds are left out (views/overlap.ts OVERLAP_ARBITRAGE_NOTE); absent when none is held. */
+  arbitrageNote?: string;
   /** Why there is no pair to show, as a sentence; null when there is one. Not a 0%. */
   unavailable: { status: MissingStatus; text: string } | null;
   notes: Note[];
