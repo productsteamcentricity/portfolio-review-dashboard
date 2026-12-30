@@ -5,10 +5,13 @@
 //   - figureFaultsOf: every figure of a card or a row is worked out again here, from the other slides of the deck or from the review's
 //     holdings, by what the figure is (its source id), never with the code that wrote it;
 //   - tagFaults: "IN THE PLAN" only in a deck that shows the adviser's plan, and only what that plan does to the holdings of the row;
-//   - stripFaults: the measures at the foot against the other slides, and the weighted ones worked out again.
+//   - stripFaults: the measures at the foot against the other slides, and the weighted ones worked out again;
+//   - breachFaults, droppedFaults, debtFigureFaults (CR-0061, the review's delta): each finding that breaches a stated limit by itself,
+//     against the printed words; no fact a ruling asks for among the sentences a row loses for room; the yield to maturity and the
+//     modified duration of the debt on a card or in the strip wherever the engine has them (D521).
 
 import type { BookDeck } from './deck-books-run.ts';
-import { ctxOf, figuresIn, shapeText, slidesOf, type Ctx, type Row } from './commentary-checks.ts';
+import { ctxOf, figuresIn, isPart, shapeText, slidesOf, type Ctx, type Row } from './commentary-checks.ts';
 import { shapeNamed } from './slide-inventory.ts';
 import { cioWordedRunOfState, deckInputsOf } from '../../app/src/ui/store.ts';
 import { snapshotOf } from '../../app/src/exports/pptx/screen-deck.ts';
@@ -22,6 +25,8 @@ import { categoryName, fundName } from '../../app/src/insights/language/format.t
 import { exposureOf, expLines } from '../../app/src/insights/exposure.ts';
 import { isEquityFund } from '../../app/src/insights/shared.ts';
 import { breachesLimit } from '../../app/src/insights/select.ts';
+import { companyName } from '../../app/src/commentary/say.ts';
+import { deckLookthroughOf } from '../../app/src/views/deck-picker-vm.ts';
 import { readingsOf } from '../../app/src/insights/readings.ts';
 import { isN, mfAnalysis } from '../../app/src/engine/mf-analysis.ts';
 
@@ -352,7 +357,9 @@ function counted(kind: string, f: InsightFinding | undefined, c: Ctx, named: num
     case 'SNAP-FEES': { const b = byFunds(c), lc = largeCaps(c); return [activeOf(c).active.length, activeOf(c).all.length, b.behind.length, b.own.length, lc.keys.length, lc.behind.length]; }
     case 'CIO-A5': return [new Set(own.map((h) => v<string>(h.plan))).size];
     case 'CIO-A7': return [new Set(own.map((h) => h.distributor)).size];
-    case 'CIO-B1': return [fig<{ fundsHolding: number }>(f).fundsHolding ?? NaN];
+    // the review's delta, 1: the row of the largest above the limit counts the other companies, or issuers, above it
+    case 'CIO-B1': return [fig<{ fundsHolding: number }>(f).fundsHolding ?? NaN, othersOver(c, f)];
+    case 'CIO-F1': return [othersOver(c, f)];
     case 'CIO-B4': { const over = fig<{ over: unknown[] }>(f).over?.length ?? 0, m = fig<{ manager: string }>(f).manager; return m === undefined ? [over, over - named] : [new Set(equityFunds(c).filter((h) => (v<string[]>(c.facts.detail?.funds[h.fundKey!]?.managers) ?? []).includes(m)).map((h) => h.fundKey)).size]; }
     case 'CIO-B5': return [new Set(c.facts.holdings.map((h) => h.fundKey ?? h.id)).size - 5];
     case 'CIO-C2': return [n];
@@ -545,7 +552,21 @@ export function tagFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[] 
 /** D424: a class outside its range, by the IPS rows, is nowhere under what is working. */
 export function workingFaults(p: Printed, c: Ctx): string[] {
   const out = finding(c, 'CIO-E2').some((f) => (fig<{ out: unknown[] }>(f).out ?? []).length > 0);
-  return p.cards.flatMap((x, i) => (/\b(?:above|below) (?:its|their|the) (?:range|limit|cap)\b/.test(x.text) && !/^None is/.test(x.text) || (out && /^(?:equity|hybrid|debt)\b.*\. (?:Growth|Income|Safety|Every class)/i.test(x.text)) ? [`card ${i + 1} is under what is working: "${x.text}"`] : []));
+  // the review's follow-up c: nothing under "What is working" lies outside its own limit, by the verdict of the profile's own table: the
+  // modified duration of the debt, and the shares of large, mid and small companies
+  const over = (...keys: string[]): boolean => ips(c).some((r) => keys.includes(r.key) && r.breach);
+  const beyond = (t: string): boolean => (/\bmodified duration of [\d.]+ years\b/.test(t) && over('modDur')) || (/\bcap share of the equity\b/.test(t) && over('lgCap', 'mdCap', 'smCap'));
+  const bad = p.cards.flatMap((x, i) => (/\b(?:above|below) (?:its|their|the) (?:range|limit|cap)\b/.test(x.text) && !/^None is/.test(x.text) || (out && /^(?:equity|hybrid|debt)\b.*\. (?:Growth|Income|Safety|Every class)/i.test(x.text)) || beyond(x.text) ? [`card ${i + 1} is under what is working: "${x.text}"`] : []));
+  // the card of the largest sector stands in the place of the card of the market-cap shares, and only there: it is the engine's own
+  // finding on the largest sector within its limit, with that sector, its share of the equity and the limit
+  p.cards.forEach((x, i) => {
+    const m = /^of the equity is in (.+), the largest sector: within the limit of ([\d.]+)% for one sector\.$/.exec(x.text.replace(/&amp;/g, '&'));
+    if (!m) return;
+    const y = fig<{ sector: string; pctOfEquity: number; limitPct: number }>(finding(c, 'CIO-B3').find((f) => f.severity === 'positive'));
+    if (y.sector === undefined || m[1] !== y.sector || !is(x.figure, 'pct', [y.pctOfEquity]) || Number(m[2]) !== y.limitPct || !(y.pctOfEquity! <= y.limitPct!)) bad.push(`card ${i + 1}: "${x.figure} ${x.text}", and the largest sector is ${y.sector ?? 'not known'} at ${y.pctOfEquity?.toFixed(2) ?? 'no share'}% against ${y.limitPct ?? 'no limit'}%`);
+    if (!over('lgCap', 'mdCap', 'smCap')) bad.push(`card ${i + 1}: the largest sector has a card of its own, and no share of large, mid or small companies is outside its range`);
+  });
+  return bad;
 }
 
 /** A weighted figure worked out again: the MF Analysis record of each equity fund, by its value. */
@@ -597,7 +618,9 @@ export function ownRowFaults(d: BookDeck, c: Ctx = ctxOf(d)): string[] {
   // rupee and share floors: it is supporting information (insights/select.ts), no item of the Observations and no row of this slide,
   // though it may stand a little outside a limit. One merged into a finding the engine ranks is read with that finding, and is asked for
   const run = cioWordedRunOfState(d.store.get()), aside = new Set((run && !('why' in run) ? run.run.selection.supporting : []).flatMap((f) => [f, ...(f.children ?? [])]).map((f) => f.id));
-  const breached = new Set(every.filter((f) => breachesLimit(f) && !aside.has(f.id) && !(f.testId === 'CIO-B3' && /\bcash\b/i.test(String((f.figures as { sector?: unknown }).sector ?? '')))).map((f) => kindOf(f.testId)));
+  // The review's delta, 1: a finding is judged by itself, the parts merged into it apart: a row whose finding breaches nothing is a softer
+  // row, whatever is merged into its finding, and the breach merged into it is asked for under its own kind
+  const breached = new Set(every.filter((f) => alone(f) && !aside.has(f.id) && !(f.testId === 'CIO-B3' && /\bcash\b/i.test(String((f.figures as { sector?: unknown }).sector ?? '')))).map((f) => kindOf(f.testId)));
   const opening = g.rows.find((x) => x.kind !== 'overall'), soft = g.rows.filter((x) => x.kind !== 'overall' && x !== opening && !breached.has(kindOf(x.kind)));
   const lost = [...breached].filter((k) => !g.rows.some((x) => kindOf(x.kind) === k));
   if (lost.length > 0 && soft.length > 0) bad.push(`a breach of a limit has no row (${lost.join(', ')}), and ${soft.map((x) => `"${x.headline}"`).join(', ')} ${soft.length === 1 ? 'is' : 'are'} printed`);
@@ -650,8 +673,14 @@ export function ownRowFaults(d: BookDeck, c: Ctx = ctxOf(d)): string[] {
     if (mine.figure !== `${n} of ${m}` || mine.caption !== (m === 1 ? 'active fund behind' : 'active funds behind') || mine.headline !== (n === 1 ? 'An active fund behind its benchmark since purchase' : 'Active funds behind their benchmark since purchase')) bad.push(`the row on the active funds behind: "${mine.figure} ${mine.caption}", and ${n} of ${m} are behind`);
     if ((m === act.length) === /that can be compared/.test(t0)) bad.push(`the row on the active funds behind: ${m} of the ${act.length} active funds can be compared: "${t0}"`);
     // "all", "both", "the one" and each count are the funds behind of those that can be compared; one fund "is behind", more "trail"
-    const q = /, yet (all of them|all (\w+) that can be compared|both that can be compared|the one that can be compared|(\w+) of (?:them|the (\w+) that can be compared)), /.exec(t0);
-    const fits = !!q && (q[1] === 'all of them' ? n === m : q[2] !== undefined ? n === m && numberOf(q[2]) === m && m > 2 : q[1] === 'both that can be compared' ? n === 2 && m === 2 : q[1] === 'the one that can be compared' ? n === 1 && m === 1 : numberOf(q[3]!) === n && n < m && (q[4] === undefined || numberOf(q[4]) === m));
+    // The review's delta, 3: where the second sentence names the large caps, the first counts the funds behind among the active funds
+    // and leaves out how many of all the equity funds are active (with both, the large caps did not fit the slide); elsewhere it says both
+    const naming = /\bLarge Cap funds? (?:is|are) among them\.$/.test(t1);
+    const q = naming ? null : /, yet (all of them|all (\w+) that can be compared|both that can be compared|the one that can be compared|(\w+) of (?:them|the (\w+) that can be compared)), /.exec(t0);
+    const w = naming ? /^(The one active fund|Both active funds|All (\w+) active funds|(\w+) of the (\w+) active funds)(?: that can be compared)?, [\d.]+% of the equity fund money, /.exec(t0) : null;
+    const fits = naming
+      ? !!w && !/equity funds? (?:is|are) active/.test(t0) && (w[1] === 'The one active fund' ? n === 1 && m === 1 : w[1] === 'Both active funds' ? n === 2 && m === 2 : w[2] !== undefined ? n === m && numberOf(w[2]) === m && m > 2 : numberOf(w[3]!) === n && numberOf(w[4]!) === m && n < m)
+      : !!q && (q[1] === 'all of them' ? n === m : q[2] !== undefined ? n === m && numberOf(q[2]) === m && m > 2 : q[1] === 'both that can be compared' ? n === 2 && m === 2 : q[1] === 'the one that can be compared' ? n === 1 && m === 1 : numberOf(q[3]!) === n && n < m && (q[4] === undefined || numberOf(q[4]) === m));
     if (!fits || / is behind its benchmark since purchase/.test(t0) !== (n === 1)) bad.push(`the row on the active funds behind: "${t0}", and ${n} of the ${m} that can be compared are behind`);
     // our view, where it speaks of this row, says the half the rule found
     const view = g.view.verdict, byValue = /half or more of the money in its active funds/.test(view), byNumber = !byValue && /half or more of its active funds/.test(view);
@@ -708,7 +737,7 @@ export function stripFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[
         case 'Highest overlap': return !c.inDeck.has(slide('C-17')) || is(f, 'pct', [most(slide('C-17'))]);
         case 'Largest fund house': { const by = new Map<string, number>(); for (const h of hs) if (['Mutual Funds', 'ETF'].includes(h.product) && inBook(h) && h.cmv.kind === 'value' && h.inclusion.status === 'included') by.set(plain(h.amcLabel ?? ''), (by.get(plain(h.amcLabel ?? '')) ?? 0) + h.cmv.v); return is(f, 'pct', [(Math.max(...[...by].flatMap(([k, x]) => (k === '' ? [] : [x]))) / [...by.values()].reduce((t, x) => t + x, 0)) * 100]); }
         case 'Large cap share': return !c.inDeck.has(slide('C-15')) || is(f, 'pct', beside(c, slide('C-15'), 'Large Cap'));
-        case 'Debt yield': case 'Debt duration, years': return !c.inDeck.has(slide('C-16')) || is(f, 'pct', printedOn(c, slide('C-16')));
+        case 'Debt yield to maturity': case 'Debt modified duration, years': return !c.inDeck.has(slide('C-16')) || is(f, 'pct', printedOn(c, slide('C-16')));
         default: return false;
       }
     })();
@@ -738,4 +767,104 @@ export function stancesOf(p: Printed, d: BookDeck): { snapshot: Array<{ at: stri
 }
 export const stanceFaults = (p: Printed, d: BookDeck): string[] => { const x = stancesOf(p, d); return x.observations === null ? [] : x.snapshot.filter((s) => s.is !== x.observations).map((s) => `${s.at} of the Snapshot says ${s.is}, and the Observations ${x.observations}`); };
 
-export const snapshotSlideFaults = (d: BookDeck, p: Printed = readSnapshot(d), c: Ctx = ctxOf(d)): string[] => [...gapFaults(p, d), ...stanceFaults(p, d), ...shapeFaults(p), ...figureFaultsOf(p, d, c), ...workingFaults(p, c), ...tagFaults(p, d, c), ...stripFaults(p, d, c), ...ownRowFaults(d, c)];
+/** CR-0061, the review's delta. A finding is judged BY ITSELF, the parts the engine merged into it apart: a breach merged into another
+ * finding is a breach of its own, and gives none to the finding that carries it. */
+const alone = (f: InsightFinding): boolean => breachesLimit({ ...f, children: [] });
+const flatOf = (fs: readonly InsightFinding[]): InsightFinding[] => fs.flatMap((f) => [f, ...flatOf(f.children ?? [])]);
+const esc = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, (ch) => `\\${ch}`);
+/** The company, or the issuer, of a finding on one of them, by the engine's own key; of another finding, its subjects. */
+const subjectKey = (f: InsightFinding): string => fig<{ company: { key: string } }>(f).company?.key ?? fig<{ issuer: { key: string } }>(f).issuer?.key ?? f.subjects.join();
+const limitShare = (f: InsightFinding): number => (f.testId === 'CIO-F1' ? fig<{ pctOfDebt: number }>(f).pctOfDebt : fig<{ pctOfEquity: number }>(f).pctOfEquity) ?? 0;
+/** The other companies, or issuers, above the same limit by themselves: the row of the largest counts them. */
+const othersOver = (c: Ctx, f: InsightFinding | undefined): number => (f === undefined || !alone(f) ? NaN : new Set(finding(c, f.testId).filter((x) => x.severity !== 'positive' && alone(x)).map(subjectKey)).size - 1);
+/** The findings the engine ranks, with the parts merged into them, that breach a stated limit by themselves: one for each subject. A line
+ * of cash is no sector (snapshot-rows.ts CIO-B3): it has no row, and none is asked for. A finding below the engine's rupee and share
+ * floors is supporting information (insights/select.ts), no item of the Observations and no row of this slide. */
+export function breachesOf(d: BookDeck): InsightFinding[] {
+  const run = cioWordedRunOfState(d.store.get());
+  if (!run || 'why' in run) return [];
+  const seen = new Set<string>();
+  return flatOf(run.run.selection.ranked).filter((f) => f.severity !== 'positive' && alone(f) && !(f.testId === 'CIO-B3' && /\bcash\b/i.test(String(fig<{ sector: string }>(f).sector ?? ''))))
+    .filter((f) => { const k = `${f.testId}|${subjectKey(f)}`; if (seen.has(k)) return false; seen.add(k); return true; });
+}
+type PrintedRow = Printed['rows'][number];
+/** Whether a printed row says this breach: its subject by name with its limit, in the words of the slide; the figures are the finding's. */
+export function saysBreach(f: InsightFinding, r: PrintedRow): boolean {
+  const t = r.text.replace(/&amp;/g, '&'), far = '(?:[^.]|\\.\\d)*?';
+  switch (f.testId) {
+    case 'CIO-B1': { const x = fig<{ company: { label: string }; pctOfEquity: number; limitPct: number }>(f), m = new RegExp(`^${esc(companyName(x.company!.label))} is ([\\d.]+%) of the equity, above the limit of ([\\d.]+)% for one stock[.;]`).exec(t); return !!m && is(m[1]!, 'pct', [x.pctOfEquity]) && Number(m[2]) === x.limitPct; }
+    case 'CIO-F1': { const x = fig<{ issuer: { label: string }; pctOfDebt: number; limitPct: number }>(f), m = new RegExp(`^${esc(companyName(x.issuer!.label))} is \u20b9[\\d.,]+ (?:Cr|L) of the debt, against a limit of ([\\d.]+)% for one issuer[.;]`).exec(t); return !!m && Number(m[1]) === x.limitPct && is(r.figure, 'pct', [x.pctOfDebt]); }
+    case 'CIO-B3': return r.headline === 'One sector above its limit' && t.startsWith(`${fig<{ sector: string }>(f).sector} is over the `);
+    case 'CIO-B4': {
+      const x = fig<{ house: string; over: Array<{ house: string }> }>(f), over = x.over && x.over.length > 0 ? x.over : [{ house: x.house! }], more = /\b(\w+) more are each above the cap\b/.exec(t);
+      return /^(?:One fund house|Fund houses) above the cap$/.test(r.headline) && over.slice(0, 3).every((h) => t.includes(h.house)) && (over.length <= 3 ? more === null : more !== null && numberOf(more[1]!) === over.length - 3);
+    }
+    case 'CIO-B5': { const x = fig<{ largestNonLiquid: { pct: number } | null; largest: { pct: number } }>(f); return /^One (?:scheme|holding) above the limit$/.test(r.headline) && /, against a limit of [\d.]+% for one (?:scheme|holding)\./.test(t) && is(r.figure, 'pct', [(x.largestNonLiquid ?? x.largest)?.pct]); }
+    case 'CIO-E2': {
+      // every class outside its range: the first in the headline, each later one in the text, with its side
+      const out = fig<{ out: Array<{ label: string; side: string }> }>(f).out ?? [], cls = (o: { label: string }): string => esc(o.label.replace(/^Total /, () => ''));
+      return out.length > 0 && new RegExp(`^${cls(out[0]!)} ${out[0]!.side} its range$`, 'i').test(r.headline) && out.slice(1).every((o) => new RegExp(`\\b${cls(o)}\\b${far}\\b${o.side}\\b${far}\\branges?\\b`, 'i').test(t));
+    }
+    case 'CIO-H2C': return r.headline === 'Cost above the ceiling' && /allows [\d.]+%: the portfolio pays /.test(t);
+    default: return false;
+  }
+}
+/** CR-0061, the review's delta: each finding that breaches a stated limit by itself, against the PRINTED words of the slide.
+ *   - It is said by a row: its subject by name, with its limit. Of several companies above the limit for one stock, or issuers above the
+ *     limit for one issuer, the row is of the largest share and counts the others ("; two other companies are above it as well."). Where
+ *     the Observations open with one of them, the row is of that one, whatever the others hold: the paragraph and the row are one finding.
+ *   - It may be missing only from a full slide that prints nothing softer: the loss, the row that opens the slide (the lead of the
+ *     Observations) and rows that themselves say a breach. A row whose finding breaches nothing is a softer row, whatever the engine
+ *     merged into its finding.
+ *   - Beside the row of an issuer above its limit no row says the same company's debt a second time ("... as its debt"), unless the
+ *     company is itself above the limit for one stock; and no card praises the debt, whether the issuer has a row or not. A row on the
+ *     company's shares and funds alone says nothing twice: where the engine cannot join a bond's issuer to the company's shares they
+ *     are two findings, and the two rows two facts. */
+export function breachFaults(p: Printed, d: BookDeck): string[] {
+  const hard = breachesOf(d), bad: string[] = [];
+  const rowOf = (f: InsightFinding): PrintedRow | undefined => p.rows.find((r) => saysBreach(f, r));
+  const name = (f: InsightFinding): string => `${f.testId} ${fig<{ company: { label: string } }>(f).company?.label ?? fig<{ issuer: { label: string } }>(f).issuer?.label ?? f.subjects.join(', ')}`;
+  const said = new Set(hard.filter((f) => rowOf(f) !== undefined));
+  // the paragraph that opens the Observations, as the deck prints it: "Exposure to <company> is ...", or the issuer in its first sentence
+  const para = slidesOf(d, 'C-44').flatMap((s) => shapeText(s, 'C-44 text').split('\n')).find((t) => t.trim() !== '' && !isPart(t)) ?? '';
+  const opens = (f: InsightFinding): boolean => (f.testId === 'CIO-B1' ? para.startsWith(`Exposure to ${companyName(fig<{ company: { label: string } }>(f).company!.label)} is `) : para.split(/\.\s/)[0]!.includes(companyName(fig<{ issuer: { label: string } }>(f).issuer!.label)));
+  for (const id of ['CIO-B1', 'CIO-F1']) {
+    const same = hard.filter((f) => f.testId === id).sort((a, b) => limitShare(b) - limitShare(a)), top = same[0], shown = same.find((f) => rowOf(f) !== undefined), r = shown ? rowOf(shown) : undefined, n = same.length - 1;
+    if (!top || !shown || !r) continue;
+    if (shown !== top && !opens(shown)) { bad.push(`the row is of ${name(shown)}, and ${name(top)} holds more against the same limit`); continue; }
+    const m = /; (\w+) other (company is|companies are|issuer is|issuers are) above it as well\./.exec(r.text), words = `${id === 'CIO-B1' ? (n === 1 ? 'company' : 'companies') : n === 1 ? 'issuer' : 'issuers'} ${n === 1 ? 'is' : 'are'}`;
+    if (n === 0 ? m !== null : !m || numberOf(m[1]!) !== n || m[2] !== words) bad.push(`${name(shown)}: ${n} other ${words} above the same limit, and its row says "${r.text}"`);
+    else for (const f of same) said.add(f);
+  }
+  const loss = p.rows.filter((r) => r.headline === 'The value is below its cost'), opening = p.rows.find((r) => !loss.includes(r));
+  const hardRows = new Set(hard.map(rowOf)), soft = p.rows.filter((r) => !loss.includes(r) && r !== opening && !hardRows.has(r)), lost = hard.filter((f) => !said.has(f));
+  if (lost.length > 0 && (soft.length > 0 || p.rows.length < 6)) bad.push(`above a stated limit and said in no row: ${lost.map(name).join('; ')}${soft.length > 0 ? `, and ${soft.map((r) => `"${r.headline}"`).join(', ')} ${soft.length === 1 ? 'is' : 'are'} printed` : `, and the slide has ${p.rows.length} rows`}`);
+  for (const f of hard.filter((x) => x.testId === 'CIO-F1' && rowOf(x) !== undefined)) {
+    const who = companyName(fig<{ issuer: { label: string } }>(f).issuer!.label);
+    const twin = p.rows.find((r) => /^(?:One company in many places|One company above its limit|Exposure to one company)$/.test(r.headline) && (r.text.startsWith(`${who}: `) || r.text.startsWith(`${who} is `)) && /\bas its debt\b/.test(r.text));
+    if (twin && !hard.some((g) => g.testId === 'CIO-B1' && saysBreach(g, twin))) bad.push(`"${twin.headline}" beside the row of the issuer ${who}: the company breaches no limit of its own, and its debt is said twice`);
+  }
+  if (hard.some((f) => f.testId === 'CIO-F1')) for (const x of p.cards) if (/yield to maturity of the debt|of the credit held is high grade|steady part of the return/.test(x.text)) bad.push(`an issuer is above its limit, and a card praises the debt: "${x.text}"`);
+  return bad;
+}
+/** What a row may lose for room is a closing remark. A sentence that states a fact a ruling asks for is never among the lost ones: a
+ * limit, a class outside its range, what is not held, the debt held directly, the large caps among the funds behind, the others above a
+ * limit. The sentences are the design's; whether each is on the slide is read from the slide. */
+const RULED: readonly RegExp[] = [/\b(?:above|below) (?:the|its|their) ranges? (?:as well|too)\b/, /\bLarge Cap funds? (?:is|are) among them\b/, /\b(?:limit|cap) of [\d.]+% for one\b/, /\ballowed for one sector\b/, /\bheld directly\b/, /\babove it as well\b/, /\babove the cap\b/, /\bthe portfolio pays\b/];
+export function droppedFaults(p: Printed, d: BookDeck, g: SnapshotDesign = designOf(d)): string[] {
+  return g.rows.flatMap((r, i) => { const text = (p.rows[i]?.text ?? '').replace(/&amp;/g, '&'); return r.sentences.filter((t) => !text.includes(t) && RULED.some((w) => w.test(t))).map((t) => `row ${i + 1} "${r.headline}" loses a fact for room: "${t}"`); });
+}
+/** D521 (the owner's words of 29 December 2026): where debt is held and the engine has its yield to maturity or its modified duration, the
+ * slide prints it: on the card on the debt, or in the strip at the foot. The strip of a deck with a plan prints pairs, so a figure is due
+ * there only where the look-through after the plan has it as well. */
+export function debtFigureFaults(p: Printed, d: BookDeck): string[] {
+  const now = deckLookthroughOf(deckInputsOf(d.store.get(), 'compute')!, d.plan.scope.key), a = adviserAfter(d), bad: string[] = [];
+  if (!now) return bad;
+  const cards = p.cards.map((x) => x.text).join(' ');
+  for (const [k, card, label, what] of [['ytm', /\byield to maturity of the debt\b/, 'Debt yield to maturity', 'yield to maturity'], ['modifiedDuration', /\bmodified duration of [\d.]+ years\b/, 'Debt modified duration, years', 'modified duration']] as const) {
+    const due = now.debt[k].value.kind === 'value' && (a === null || a.postScope?.debt[k].value.kind === 'value');
+    if (due && !card.test(cards) && !p.strip.measures.some((m) => m.label === label)) bad.push(`the ${what} of the debt is on no card and not in the strip`);
+  }
+  return bad;
+}
+export const snapshotSlideFaults = (d: BookDeck, p: Printed = readSnapshot(d), c: Ctx = ctxOf(d)): string[] => [...gapFaults(p, d), ...stanceFaults(p, d), ...shapeFaults(p), ...figureFaultsOf(p, d, c), ...workingFaults(p, c), ...tagFaults(p, d, c), ...stripFaults(p, d, c), ...ownRowFaults(d, c), ...breachFaults(p, d), ...droppedFaults(p, d), ...debtFigureFaults(p, d)];

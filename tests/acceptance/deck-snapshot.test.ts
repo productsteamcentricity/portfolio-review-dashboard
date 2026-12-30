@@ -94,7 +94,11 @@ describe('the small book, by hand from its three holdings', () => {
     assert.match(row('Fund houses above the cap').text, /^Axis and SBI are each above the cap of 20% for one house\./);
     assert.equal(row('One scheme above the limit').figure, '40.00%');
     assert.match(row('One scheme above the limit').text, /^SBI Large Cap is \u20b924\.00 L, against a limit of 10%/);
-    assert.deepEqual(p.strip.measures[0], { label: 'Mutual funds', before: '4', after: null });
+    // D521: no card of this book gives the yield to maturity and the modified duration of its debt, so both stand at the head of the
+    // strip, and the count of the funds follows them (the figures themselves are held by stripFaults, below)
+    assert.ok(p.cards.every((c) => !/yield to maturity of the debt/.test(c.text)));
+    assert.deepEqual(p.strip.measures.slice(0, 3).map((m) => m.label), ['Debt yield to maturity', 'Debt modified duration, years', 'Mutual funds']);
+    assert.deepEqual(p.strip.measures[2], { label: 'Mutual funds', before: '4', after: null });
   });
 });
 

@@ -45,9 +45,11 @@ test('every group of leads, each on a book of its own: the opening paragraph and
 
 test('a company held one way, as shares or as debt: neither its row nor our view speaks of several holdings', async () => {
   const bad: string[] = [];
-  for (const [n, headline, why] of [[61, 'One company above its limit', /^The result of one company can move the whole portfolio\./], [13, 'Exposure to one company', /./], [44, 'Exposure to one company', /./]] as const) {
+  // CR-0061 (the second reading of the review): on book 13 the company is held as debt alone, and that debt is above the limit for one
+  // issuer. The issuer's row says it; the row on the company, which breached nothing and said the same amount, gives way to it
+  for (const [n, headline, why] of [[61, 'One company above its limit', /^The result of one company can move the whole portfolio\./], [13, null, /./], [44, 'Exposure to one company', /./]] as const) {
     const d = await variedDeck(variedBook(n)), r = designOf(d).rows.find((x) => x.kind === 'CIO-B1'), p = readSnapshot(d);
-    if (r?.headline !== headline || !p.rows.some((x) => x.headline === headline)) bad.push(`book ${n}: ${r?.headline ?? 'no row'}`);
+    if (headline === null ? r !== undefined || !p.rows.some((x) => x.headline === 'One issuer above the limit') || p.rows.some((x) => /^(?:Exposure to one company|One company)/.test(x.headline)) : r?.headline !== headline || !p.rows.some((x) => x.headline === headline)) bad.push(`book ${n}: ${r?.headline ?? 'no row'}`);
     if (!why.test(p.view.reason) || /several holdings at once/.test(p.view.reason)) bad.push(`book ${n}: ${p.view.reason}`);
   }
   assert.deepEqual(bad, []);

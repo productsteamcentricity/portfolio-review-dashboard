@@ -292,9 +292,14 @@ export function feesByFundsRow(s: RowScene, x: { active: readonly FundFact[]; al
   const lc = largeCapFunds(facts), late = lc.filter((f) => behind.some((r) => r.f === f)), k = late.length;
   const among = k > 0 && !late.every((f) => f.holdingIds.every((id) => told.has(id))) && late.reduce((t, f) => t + crOf(f), 0) > lc.reduce((t, f) => t + crOf(f), 0) / 2;
   const large = k === lc.length ? (k === 1 ? 'The one Large Cap fund is' : k === 2 ? 'Both Large Cap funds are' : `All ${said.count(k, 'count')} Large Cap funds are`) : `${said.count(k, 'count', true)} of the ${said.count(lc.length, 'count')} Large Cap funds ${k === 1 ? 'is' : 'are'}`;
+  // the review's delta, 3: where the large caps are named, the sentence before them counts the funds behind among the active funds that
+  // can be compared and leaves out how many of all equity funds are active: with both, the large caps did not fit the slide
+  const compared = m === a ? '' : ' that can be compared';
+  const counted = n === m ? (m === 1 ? `The one active fund${compared}` : m === 2 ? `Both active funds${compared}` : `All ${said.count(m, 'count')} active funds${compared}`) : `${said.count(n, 'count', true)} of the ${said.count(m, 'count')} active funds${compared}`;
+  const who = among ? counted : `${activeClause(said, a, x.all)}, yet ${whom}`;
   return {
     kind: 'SNAP-FEES', figure: `${said.digits(n, 'count')} of ${said.digits(m, 'count')}`, caption: m === 1 ? 'active fund behind' : 'active funds behind', headline: n === 1 ? 'An active fund behind its benchmark since purchase' : 'Active funds behind their benchmark since purchase',
-    sentences: [`${activeClause(said, a, x.all)}, yet ${whom}, ${said.pct((worth(behind) / money) * 100, 'active behind share')} of the equity fund money, ${n === 1 ? 'is behind its benchmark' : 'trail their benchmarks'} since purchase (XIRR).`,
+    sentences: [`${who}, ${said.pct((worth(behind) / money) * 100, 'active behind share')} of the equity fund money, ${n === 1 ? 'is behind its benchmark' : 'trail their benchmarks'} since purchase (XIRR).`,
       among ? `${large} among them.` : 'An index fund follows its benchmark at a lower cost.'],
     issue, why: 'A fee for active management has to be earned back every year.',
     step: n === 1 ? 'Test this fund against an index fund' : 'Test these funds against an index fund', later: 'Follow these results after the plan', next: `test the ${n === 1 ? 'fund that trails' : 'funds that trail'} against an index fund of ${n === 1 ? 'its' : 'their'} category`, agrees: LEFT_ALONE,
@@ -359,6 +364,14 @@ export function gapsOf(facts: PortfolioFacts): Gaps | null {
   return { direct, low, hybrids, through: low && hybrids ? eff : null, absent };
 }
 const notHeld = (g: Gaps): string => `no ${or(g.absent)} ${g.absent.length === 1 && !/s$/.test(g.absent[0]!) ? 'is' : 'are'} held directly`;
+/** The review's delta, 2: every class outside its range after the row's own is said, the classes of one side in one sentence, so that a
+ * third class is not left unsaid and none takes a line more than it needs. One class: "Debt is below the range as well." */
+export function alsoOutside(later: readonly E2Row[]): string[] {
+  return [...new Set(later.map((r) => r.side))].flatMap((side) => {
+    const of = later.filter((r) => r.side === side).map(className);
+    return side === null || of.length === 0 ? [] : [`${upper(joinList(of))} ${of.length > 1 || /s$/.test(of[0]!) ? 'are' : 'is'} ${side} ${of.length > 1 ? 'their ranges' : 'the range'} as well.`];
+  });
+}
 /** The same in the row on a class outside its range (CIO-E2): one row says the range and what is missing, in its first sentence. `outside`:
  * the classes outside their range, the row's own first. D484: debt as a later class outside its range is said with its range again,
  * beside the share held directly; and the share is not said where it is the row's own figure. */
@@ -370,9 +383,18 @@ export function withGaps(d: Draft, g: Gaps, said: Said, outside: readonly E2Row[
       : isDebt(own) && asPrinted(own.pct) === asPrinted(g.direct) ? null
         : none ? 'No debt is held directly' : `Debt held directly is only ${said.pct(g.direct, 'allocation')}`;
   const clause = debt === null ? (lacks === null ? '' : ` ${upper(lacks)}.`) : ` ${debt}${lacks === null ? '' : `, and ${lacks}`}.`;
-  // the range of the debt is said once: in the clause, where it is a later class outside its range
-  const told = g.low && later !== undefined;
-  return { ...d, sentences: [`${d.sentences[0]!}${clause}`, ...d.sentences.slice(1).filter((t) => !(told && /^Debt is (?:above|below) the range as well\.$/.test(t)))] };
+  // the range of the debt is said once: in the clause, where it is a later class outside its range; every other later class keeps its sentence
+  const told = g.low && later !== undefined, written = new Set(alsoOutside(outside.slice(1)));
+  return { ...d, sentences: [`${d.sentences[0]!}${clause}`, ...alsoOutside(outside.slice(1).filter((r) => !(told && isDebt(r)))), ...d.sentences.slice(1).filter((t) => !written.has(t))] };
+}
+/** The review's delta, 1: the row of a kind is of the largest company, or issuer, above the limit. The others that the engine ranks above
+ * the same limit are counted in the sentence that states the limit, the row's first, so that none is left unsaid and none can be dropped
+ * for room. */
+export function withOthers(d: Draft, others: number, said: Said): Draft {
+  const at = d.sentences.findIndex((t) => /\bfor one (?:stock|issuer)\.$/.test(t));
+  if (others === 0 || at < 0) return d;
+  const what = d.kind === 'CIO-F1' ? (others === 1 ? 'issuer is' : 'issuers are') : others === 1 ? 'company is' : 'companies are';
+  return { ...d, sentences: d.sentences.map((t, i) => (i === at ? `${t.slice(0, -1)}; ${said.count(others, 'count')} other ${what} above it as well.` : t)) };
 }
 /** The row of its own, where no class is outside a range. D484: beside hybrid funds whose debt is a twentieth of the portfolio or more, or
  * is not known, the headline says "held directly" and no more; that little stands between the equity and a fall is said only where the
@@ -497,7 +519,11 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
     const own = companyTarget(facts, x.company, (f.rows?.companies ?? []).flatMap((c) => c.via.map((v) => v.fund)));
     return {
       kind: f.testId as KindId, figure: said.pct(x.shareOfBook * 100, 'company'), caption: 'rests on one company', headline: !one ? 'One company in many places' : x.aboveLimit ? 'One company above its limit' : 'Exposure to one company',
-      sentences: [`${said.company(x.company.label)}: ${joinList(routes)}.`, ...(x.aboveLimit && x.limitPct !== null ? [`It is ${said.pct(x.pctOfEquity, 'company')} of the equity, above the limit of ${said.limit(x.limitPct, 'limit')} for one stock.`] : one ? [] : ['No single line of the holdings shows the full amount.'])],
+      // the review's delta: above its limit, the row opens with the limit, which is what must be read, and how the company is held follows:
+      // the slide drops a row's sentences from the end where room is short
+      sentences: x.aboveLimit && x.limitPct !== null
+        ? [`${said.company(x.company.label)} is ${said.pct(x.pctOfEquity, 'company')} of the equity, above the limit of ${said.limit(x.limitPct, 'limit')} for one stock.`, `It is held as ${joinList(routes)}.`]
+        : [`${said.company(x.company.label)}: ${joinList(routes)}.`, ...(one ? [] : ['No single line of the holdings shows the full amount.'])],
       issue: x.aboveLimit ? 'too much of it rests on one company' : one ? 'it is exposed to one company' : 'one company sits in several of its holdings',
       // CR-0058: held one way it is here from 2% of the portfolio, so "large" and "the whole portfolio" wait for the limit
       why: one ? (x.aboveLimit ? 'The result of one company can move the whole portfolio.' : 'The result of one company reaches the portfolio through this exposure.') : 'A setback there would reach several holdings at once.',
@@ -655,7 +681,7 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
     };
   },
   'CIO-E2': (f, s) => {
-    const { said, facts } = s, x = figures<E2Figures>(f), a = x.out[0], b = x.out[1];
+    const { said, facts } = s, x = figures<E2Figures>(f), a = x.out[0];
     if (!a) return null;
     const chosen = facts.detail?.profile?.kind === 'value', c = className(a);
     const key = classKey(a);
@@ -666,7 +692,7 @@ export const ROWS: Readonly<Partial<Record<KindId, Rule>>> = {
     const range = `${said.limit(a.minPct, 'limit')} to ${said.limit(a.maxPct, 'limit')}`;
     return {
       kind: f.testId as KindId, figure: said.pct(a.pct, 'class counting hybrids'), caption: key === 'equity' && beforeHedges(s.hedge, a.pct) ? 'in equity, before hedges' : hybrids ? `in ${c}, hybrids counted` : `of the portfolio is ${c}`, headline: `${upper(c)} ${a.side} its range`,
-      sentences: [`${chosen ? `The ${said.name(x.profile)} profile asks for` : 'The limits used ask for'} ${range}: the distance is ${said.money(a.edgeCr, 'distance to the range')}.`, ...(b ? [`${upper(className(b))} ${/s$/.test(className(b)) ? 'are' : 'is'} ${b.side} the range as well.`] : []), ...(staged ? ['New money alone would not close it.'] : [])],
+      sentences: [`${chosen ? `The ${said.name(x.profile)} profile asks for` : 'The limits used ask for'} ${range}: the distance is ${said.money(a.edgeCr, 'distance to the range')}.`, ...alsoOutside(x.out.slice(1)), ...(staged ? ['New money alone would not close it.'] : [])],
       issue: `${c} ${/s$/.test(c) ? 'are' : 'is'} ${a.side} the agreed range`, why: 'The mix decides the result more than any one fund does.',
       step: staged ? 'Shift within the portfolio in stages' : 'Close the gap with new money', later: 'Check the mix again after the plan', worse: 'Track the mix after the plan', next: staged ? `move ${c} towards its range in stages, within the portfolio` : `bring ${c} back to its range with new money`, against: (p) => { const e = key === 'equity' && s.adviser?.plan === p ? s.adviser.equity : null; return e ? (a.side === 'above' ? asPrinted(e.then) > asPrinted(e.now) : asPrinted(e.then) < asPrinted(e.now)) : !p.shift?.unknown && (a.side === 'above' ? shareGrows : shareFalls)(p, key); },
       answer: (p) => {

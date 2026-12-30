@@ -19,7 +19,7 @@ import type { ScenarioTotals } from '../model/scenario.ts';
 import type { Value } from '../model/value.ts';
 import type { InsightRun } from '../insights/index.ts';
 import type { InsightFinding } from '../insights/finding.ts';
-import { breachesLimit } from '../insights/select.ts';
+import { breachesLimit, mergeKeyOf } from '../insights/select.ts';
 import type { PortfolioFacts } from '../insights/facts.ts';
 import type { B4PositiveFigures } from '../insights/tests/cio-b4.ts';
 import type { D2Figures } from '../insights/tests/cio-d2.ts';
@@ -35,7 +35,7 @@ import { kindOf, type Lead } from './kinds.ts';
 import { hedgeOf, leftOutNotes } from './net-equity.ts';
 import { CASH_LINE, NO_EXTRAS, NOTHING_STAYS, nothingStays, readAgainst, type Scene } from './observations.ts';
 import type { CompanyAfter, PlanOnDeck } from './plan.ts';
-import { behindRow, crowded, crowdSeat, feesByFundsRow, feesRow, gapsOf, gapsRow, INDEX_RETURN, largeCapRow, ROWS, tagOf, withGaps, type Draft, type PlanNow, type RowScene, type SnapshotRow } from './snapshot-rows.ts';
+import { behindRow, crowded, crowdSeat, feesByFundsRow, feesRow, gapsOf, gapsRow, INDEX_RETURN, largeCapRow, ROWS, tagOf, withGaps, withOthers, type Draft, type PlanNow, type RowScene, type SnapshotRow } from './snapshot-rows.ts';
 import type { EquityLooked } from './rebalancing-analytics.ts';
 import { joinList, refusal, Said } from './say.ts';
 
@@ -100,9 +100,26 @@ const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 const figuresOf = <F>(f: InsightFinding): F => f.figures as unknown as F;
 const same = (a: number, b: number): boolean => a.toFixed(2) === b.toFixed(2);
 
+/** The review's delta, 1: whether a finding breaches a stated limit BY ITSELF, by the engine's own test. A breach merged into another
+ * finding is a finding too: it has a row, and a seat, of its own, and gives none to the finding it is merged into. */
+export const breachesAlone = (f: InsightFinding): boolean => breachesLimit({ ...f, children: [] });
+/** The share a finding on one company or on one issuer holds against its limit, percent. */
+const limitShare = (f: InsightFinding): number => { const x = f.figures as { pctOfEquity?: unknown; pctOfDebt?: unknown }, v = f.testId === 'CIO-F1' ? x.pctOfDebt : x.pctOfEquity; return typeof v === 'number' ? v : 0; };
+const flat = (fs: readonly InsightFinding[]): InsightFinding[] => fs.flatMap((f) => [f, ...flat(f.children ?? [])]);
+/** The other companies, or issuers, that the engine ranks above the same limit by themselves: the row of the largest counts them. One
+ * company is one key, the engine's own (insights/select.ts mergeKeyOf). */
+export function othersAbove(run: InsightRun, f: InsightFinding): number {
+  if (!['CIO-B1', 'CIO-F1'].includes(f.testId) || !breachesAlone(f)) return 0;
+  const own = mergeKeyOf(f);
+  return new Set(flat(run.selection.ranked).filter((g) => g.testId === f.testId && breachesAlone(g)).map(mergeKeyOf).filter((k) => k !== null && k !== own)).size;
+}
+
 /** The findings that need attention, the most important first: the page's own items, then the parts merged into them, then the rest of
  * the engine's ranking; each kind once, and one company once whichever way it is held: by the finding that opens the Observations (`lead`)
- * where it is one of the two, else by the first. */
+ * where it is one of the two, else by the first. The review's delta, 1: where a finding of the kind itself breaches a limit, the row is
+ * written from that finding, the largest share first: its row says the limit, and the first of the kind may say none. The finding that
+ * opens the Observations keeps the row where it breaches by itself, though another of its kind holds more: the opening paragraph, "Our
+ * view" and the row stay one finding, and the others above the limit are counted in its row. */
 export function attentionOf(run: InsightRun, lead: string | null = null): InsightFinding[] {
   const byId = new Map([...run.selection.ranked, ...run.selection.supporting].map((f) => [f.id, f]));
   const open = (f: InsightFinding | undefined): f is InsightFinding => f !== undefined && f.severity !== 'positive';
@@ -112,7 +129,9 @@ export function attentionOf(run: InsightRun, lead: string | null = null): Insigh
   const rest = run.selection.ranked.filter(open);
   const kind = (f: InsightFinding): string => (f.testId === 'CIO-C2' ? 'CIO-B1' : f.testId);
   const seen = new Set<string>(), all = [...items, ...folded, ...parts(items), ...rest, ...parts(rest)], own = all.find((f) => f.testId === lead);
-  return all.filter((f) => { if (own && f.testId !== lead && kind(f) === kind(own)) return false; const k = kind(f); if (seen.has(k)) return false; seen.add(k); return true; });
+  const hard = (k: string): InsightFinding | undefined => all.filter((f) => kind(f) === k && breachesAlone(f)).sort((a, b) => limitShare(b) - limitShare(a))[0];
+  return all.filter((f) => { if (own && f.testId !== lead && kind(f) === kind(own)) return false; const k = kind(f); if (seen.has(k)) return false; seen.add(k); return true; })
+    .map((f) => (f === own && breachesAlone(f) ? f : hard(kind(f)) ?? f));
 }
 /** What our view says of a lead that is no row of this slide, or that is said better together; every other lead in the words of its row.
  * D484: the active fees are a row of this slide and are said in its words, which follow the return (snapshot-rows.ts feesRow and
@@ -145,8 +164,9 @@ const placeOf = (x: { kind: string; row: SnapshotRow }): number => (x.kind === '
 /** The rows on the result of a fund: the same funds have one row, the most specific one (a large holding, the funds that trail, the equity
  * funds to look at). */
 const BY_FUND = ['CIO-C3', 'CIO-D1', 'CIO-D2'];
-/** A row with the holdings it speaks of; `breach`: its finding breaches a stated limit, by the engine's own test (D484). */
-type Seat = { kind: string; ids: string[]; row: SnapshotRow; breach: boolean };
+/** A row with the holdings it speaks of; `breach`: its finding breaches a stated limit by itself, by the engine's own test (D484);
+ * `of`: the finding it is written from, where it is one of the engine's. */
+type Seat = { kind: string; ids: string[]; row: SnapshotRow; breach: boolean; of?: InsightFinding };
 export function oneRowForAFund<T extends { kind: string; ids: readonly string[] }>(found: readonly T[]): T[] {
   return found.filter((x) => { const n = BY_FUND.indexOf(x.kind); return n < 0 || x.ids.length === 0 || !found.some((y) => { const m = BY_FUND.indexOf(y.kind); return m >= 0 && m < n && x.ids.every((id) => y.ids.includes(id)); }); });
 }
@@ -206,6 +226,9 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
   const findings = run ? attentionOf(run.run, src.lead?.id) : [];
   const ranked = run ? [...run.run.selection.ranked, ...run.run.selection.supporting] : [];
   const find = (id: string): InsightFinding | undefined => ranked.find((f) => f.testId === id);
+  /** The rows of the profile's own table that are outside their limit (the table's own verdict): nothing of them is "working". */
+  const ipsTable = run?.facts.detail?.ips, ipsRows = ipsTable && ipsTable.kind === 'value' ? ipsTable.v.rows : [];
+  const beyond = (...keys: string[]): boolean => ipsRows.some((r) => keys.includes(r.key) && r.breach);
 
   // ---- what needs attention
   const bare = { deck: { plans: src.plans, told: new Set<string>() }, adviser: planNow(adviser, src.now) };
@@ -263,12 +286,19 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
       said = fresh(); d = ROWS[f.testId as keyof typeof ROWS]?.(f, scene(said)) ?? null;
       // D454: the class outside its range and what the mix lacks are one row
       if (d && f.testId === 'CIO-E2' && gaps) d = withGaps(d, gaps, said, figuresOf<E2Figures>(f).out);
+      // the review's delta, 1: the others of its kind above the same limit are counted in the row of the largest
+      if (d) d = withOthers(d, othersAbove(run!.run, f), said);
       r = row(said, d);
-      // D484: whether the finding breaches a stated limit, by the engine's own test: such a row has a seat before the softer ones
-      breach = breachesLimit(f);
+      // D484: whether the finding breaches a stated limit by itself, by the engine's own test: such a row has a seat before the softer
+      // ones. A breach merged into it has a row and a seat of its own (the review's delta, 1)
+      breach = breachesAlone(f);
     }
-    if (r) written.push({ kind: r.kind, ids: (d!.targets ?? []).flatMap((x) => [...x.ids]), row: r, breach });
+    if (r) written.push({ kind: r.kind, ids: (d!.targets ?? []).flatMap((x) => [...x.ids]), row: r, breach, of: f });
   }
+  // the review's delta, 1: where the issuer's row stands, the row on the same company that breaches nothing gives way: it would say the
+  // amount held as the company's debt a second time. One company: one key of the engine's (insights/select.ts mergeKeyOf)
+  const issuer = written.find((x) => x.kind === 'CIO-F1' && x.of !== undefined);
+  const saidTwice = (x: Seat): boolean => issuer !== undefined && x.kind === 'CIO-B1' && !x.breach && x.of !== undefined && mergeKeyOf(x.of) !== null && mergeKeyOf(x.of) === mergeKeyOf(issuer.of!);
   const own = (d: Draft | null, said: Said): Seat[] => { const r = row(said, d); return r ? [{ kind: r.kind, ids: (d!.targets ?? []).flatMap((x) => [...x.ids]), row: r, breach: false }] : []; };
   const loss = top.filter((r) => r.kind === 'overall');
   // D453: the active large caps; a row on the result of the same funds alone gives way to it, and it gives way to the row on a large
@@ -285,28 +315,34 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
   // finding that the order of the Observations (kinds.ts) puts after it. The first six. They are printed as before: as far as the return in
   // that order, and the rest in the order of the Observations.
   // `trailing`: the row on a large holding that trails, where it is among the six: only then does another row give way to it
-  const seated = (trailing: Seat | undefined): SnapshotRow[] => {
+  const seated = (trailing: Seat | undefined, yields: boolean): SnapshotRow[] => {
     const sL = fresh();
     const counted = (run !== null && mostly !== null && (fund === null || bench === null) ? feesByFundsRow(scene(fresh()), mostly, new Set())?.targets ?? null : null)?.flatMap((x) => [...x.ids]) ?? null;
     const byFunds = counted !== null && !(trailing !== undefined && counted.length > 0 && counted.every((id) => trailing.ids.includes(id)));
     const large = (run ? own(largeCapRow(scene(sL), src.alpha, byFunds), sL) : []).filter((l) => !(trailing && l.ids.length > 0 && l.ids.every((id) => trailing.ids.includes(id))));
     const sF = fresh(), fees = byFunds ? row(sF, feesByFundsRow(scene(sF), mostly!, new Set(trailing?.ids ?? []))) : null;
     const returns = [...top.filter((r) => r.kind !== 'overall'), ...(fees ? [fees] : [])];
-    const found = oneRowForAFund(written).filter((x) => !(['CIO-D1', 'CIO-D2'].includes(x.kind) && x.ids.length > 0 && large.some((l) => x.ids.every((id) => l.ids.includes(id)))));
+    const found = oneRowForAFund(written.filter((x) => !(yields && saidTwice(x)))).filter((x) => !(['CIO-D1', 'CIO-D2'].includes(x.kind) && x.ids.length > 0 && large.some((l) => x.ids.every((id) => l.ids.includes(id)))));
     const sG = fresh(), mix = !gaps ? [] : found.some((x) => x.kind === 'CIO-E2') ? found.filter((x) => x.kind === 'CIO-E2') : own(gapsRow(gaps, scene(sG)), sG);
-    const opens = src.lead === null ? null : src.lead.id === 'OBS-FEES' ? returns[0]?.kind ?? null : src.lead.id === 'no-cushion' ? (gaps?.low ? mix[0]?.kind ?? null : null) : ROW_OF_LEAD[src.lead.id] ?? src.lead.id;
+    const opens0 = src.lead === null ? null : src.lead.id === 'OBS-FEES' ? returns[0]?.kind ?? null : src.lead.id === 'no-cushion' ? (gaps?.low ? mix[0]?.kind ?? null : null) : ROW_OF_LEAD[src.lead.id] ?? src.lead.id;
+    // the review's delta, 1: one company is one row. Where the row of the lead is written from the finding of its kind that breaches a
+    // limit, or has given way to the issuer's row of the same company, that row opens the slide
+    const pairOf = (k: string | null): string | null => (k === 'CIO-C2' ? 'CIO-B1' : k);
+    const opens = yields && written.some((x) => saidTwice(x) && pairOf(x.kind) === pairOf(opens0)) ? 'CIO-F1' : opens0;
     const others = [...found];
     for (const x of [...large, ...mix.filter((m) => m.kind === 'SNAP-GAPS')]) { const at = others.findIndex((y) => rankOf(y.kind) > placeOf(x)); others.splice(at < 0 ? others.length : at, 0, x); }
     const every = [...returns.map((r) => ({ kind: r.kind as string, row: r })), ...others];
-    const lead = every.filter((x) => x.kind === opens).map((x) => x.row).slice(0, 1);
+    const lead = every.filter((x) => opens !== null && pairOf(x.kind) === pairOf(opens)).map((x) => x.row).slice(0, 1);
     const seats = [...loss, ...lead, ...others.filter((x) => x.breach).map((x) => x.row), ...returns, ...others.filter((x) => x.kind === 'CIO-A3' && crowdSeat(crowd)).map((x) => x.row), ...large.map((x) => x.row), ...others.map((x) => x.row)];
     const fit = [...new Set(seats)].slice(0, MOST_ROWS);
     const head = [...loss, ...lead, ...returns.filter((r) => !lead.includes(r))].filter((r) => fit.includes(r));
     return [...head, ...fit.filter((r) => !head.includes(r)).sort((a, b) => rankOf(a.kind) - rankOf(b.kind))];
   };
-  const c3 = written.find((x) => x.kind === 'CIO-C3'), withC3 = seated(c3);
+  const c3 = written.find((x) => x.kind === 'CIO-C3');
   // the row on a large holding that trails is not among the six: the large caps and the active funds behind are then said without it
-  const rows = c3 !== undefined && !withC3.includes(c3.row) ? seated(undefined) : withC3;
+  const six = (yields: boolean): SnapshotRow[] => { const withC3 = seated(c3, yields); return c3 !== undefined && !withC3.includes(c3.row) ? seated(undefined, yields) : withC3; };
+  // the company row gives way only where the issuer's row is among the six
+  const gaveWay = six(true), rows = issuer === undefined || gaveWay.includes(issuer.row) ? gaveWay : six(false);
   const trails = rows.filter((r) => r.kind === 'OBS-RETURN' || (r.kind === 'OBS-FEES' && !close && fund !== null && bench !== null && fund < bench));
 
   // ---- what is working
@@ -352,7 +388,14 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
     return { figure: parts.map((k) => s.pct(of(k), 'allocation')).join(' / '), text: `${cap(joinList(parts.map((k) => k.toLowerCase())))}${parts.length === 1 ? ' share of the value' : ''}${rest.length > 0 ? `, with ${joinList(rest)}` : ''}. ${means}` };
   });
   const right = (id: string): InsightFinding | undefined => ranked.find((f) => f.testId === id && f.severity === 'positive');
-  if (equityNow) card('caps', (s) => {
+  // The review's follow-up c: nothing under "What is working" lies outside its own limit. A cap share outside the profile's range is no
+  // card: the largest sector, within its limit, then has the card to itself
+  const capsOut = beyond('lgCap', 'mdCap', 'smCap');
+  if (equityNow && capsOut) card('sector', (s) => {
+    const b3 = right('CIO-B3'), x = b3 ? figuresOf<B3Figures>(b3) : null;
+    return x && !CASH_LINE.test(x.sector) && x.pctOfEquity > 0 && x.pctOfEquity <= x.limitPct ? { figure: s.pct(x.pctOfEquity, 'sector'), text: `of the equity is in ${s.name(x.sector)}, the largest sector: within the limit of ${s.limit(x.limitPct, 'limit')} for one sector.` } : null;
+  });
+  if (equityNow && !capsOut) card('caps', (s) => {
     const caps = (['large', 'mid', 'small'] as const).map((k) => ({ k, f: equityNow.marketCap.rows.find((r) => r.label.toLowerCase() === `${k} cap`)?.pct }));
     const v = (k: string): number => num(caps.find((c) => c.k === k)?.f?.value) ?? 0;
     const shown = caps.flatMap(({ k, f }) => (f !== undefined && known(f) !== null && v(k) >= 0.005 ? [{ k, f }] : []));
@@ -375,12 +418,18 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
   });
   const f1 = right('CIO-F1'), b4 = right('CIO-B4'), h2 = right('CIO-H2C');
   // CR-0061: the debt in one card: its yield to maturity, its modified duration and the quality of its credit, each where it is known
-  const debt = src.now.debt, grade = f1 && !faulted('CIO-F1') && figuresOf<F1PositiveFigures>(f1).highGradePctOfCredit >= LEAST_PRAISE.credit ? figuresOf<F1PositiveFigures>(f1).highGradePctOfCredit : null;
-  const ytm = debt && !faulted('CIO-F1') ? known(debt.ytm.figure) : null;
+  // The review's delta, 1: the card asks for the FINDING, not for the printed row: an issuer above its limit has no praise of the debt
+  // beside it, whether its row has a seat among the six or not. And nothing under "What is working" lies outside its own limit: a
+  // modified duration outside the profile's range is no card (the yield and the duration then stand at the foot: D521)
+  const issuerOver = flat(ranked).some((f) => f.testId === 'CIO-F1' && f.severity !== 'positive');
+  const debt = src.now.debt, grade = f1 && !issuerOver && figuresOf<F1PositiveFigures>(f1).highGradePctOfCredit >= LEAST_PRAISE.credit ? figuresOf<F1PositiveFigures>(f1).highGradePctOfCredit : null;
+  const ytm = debt && !issuerOver && !beyond('modDur') ? known(debt.ytm.figure) : null;
   if (ytm !== null) card('debt', (s) => {
     const m = known(debt!.modifiedDuration.figure);
-    // beside a row that says how little debt is held, it is no steady part of the return
-    const tail = grade !== null ? ` ${s.pct(grade, 'high grade')} of the credit held is high grade.` : rows.some((r) => r.kind === 'SNAP-GAPS' || (r.kind === 'CIO-E2' && gaps?.low === true)) ? '' : ' It is the steady part of the return.';
+    // beside a row that says how little debt is held, or what the mix lacks, it is no steady part of the return: whether that row has a
+    // seat among the six or not (the card asks for what the row is written from, not for the printed row)
+    const lacks = gaps !== null && (gaps.low || !written.some((x) => x.kind === 'CIO-E2'));
+    const tail = grade !== null ? ` ${s.pct(grade, 'high grade')} of the credit held is high grade.` : lacks ? '' : ' It is the steady part of the return.';
     return { figure: s.printed(ytm, 'ytm'), text: `The yield to maturity of the debt${m === null ? '' : `, with a modified duration of ${s.printed(m, 'duration')} years`}.${tail}` };
   });
   else if (grade !== null) card('credit', (s) => ({ figure: s.pct(grade, 'high grade'), text: 'of the credit held is high grade, so interest rates are the main risk of the debt.' }));
@@ -402,7 +451,17 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
     measures.push({ id, label, before: a, after: after ? b : null });
   };
   const s0 = fresh(), count = (x: Side | null): string | null => (x === null || x.funds === null || x.funds === 0 ? null : s0.digits(x.funds, 'funds'));
+  const sides = (id: string, label: string, of: (x: Side) => string | null): void => { add(id, label, of(src.now), after && of(after)); };
+  // D521 (the owner's words of 29 December 2026): where debt is held and the figures exist, its yield to maturity and its modified
+  // duration are always on this slide: on the card on the debt, or, where no card gives them, both at the head of the strip, where the
+  // portfolio is described and not praised. They are then among the measures printed whatever else the plan changes
+  const debtAtFoot = !cards.some((c) => c.id === 'debt');
+  const debtMeasures = (): void => {
+    sides('ytm', 'Debt yield to maturity', (x) => (x.debt ? known(x.debt.ytm.figure) : null));
+    sides('duration', 'Debt modified duration, years', (x) => (x.debt ? known(x.debt.modifiedDuration.figure) : null));
+  };
   if (after === null && outside !== null) measures.push(outside);
+  if (debtAtFoot) debtMeasures();
   add('funds', 'Mutual funds', count(src.now), count(after));
   for (const k of ['roll3y', 'sharpe', 'dc'] as const) {
     const print = (x: WeightedFigure | null | undefined): string | null => (x ? (k === 'sharpe' ? x.v.toFixed(2) : s0.pct(x.v, k)) : null), sides = [src.measures.before[k], after ? src.measures.after?.[k] ?? null : null] as const, [a, b] = [enough(sides[0]), enough(sides[1])];
@@ -411,18 +470,17 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
     add(k, LABELS[k], print(a), print(b));
     weights.set(k, [a, b].filter((w): w is WeightedFigure => w !== null));
   }
-  const sides = (id: string, label: string, of: (x: Side) => string | null): void => { add(id, label, of(src.now), after && of(after)); };
   sides('overlap', 'Highest overlap', (x) => { const p = x.overlap ? highestPair(x.overlap) : null; return p ? p.text.replace(/ \([ps]\)$/, () => '') : null; });
   sides('house', 'Largest fund house', (x) => { const h = x.amc?.rows.find((r) => r.kind === 'house' && known(r.pct) !== null); return h ? known(h.pct) : null; });
   sides('large', 'Large cap share', (x) => { const r = x.equity?.marketCap.rows.find((q) => /^large cap$/i.test(q.label)); return r ? known(r.pct) : null; });
   if (money) add('value', after ? 'Value' : 'Value today', s0.money(money.value, 'cmv'), adviser ? s0.money(adviser.totals.portfolioAfter / 1e9, 'after the plan') : null);
-  sides('ytm', 'Debt yield', (x) => (x.debt ? known(x.debt.ytm.figure) : null));
-  sides('duration', 'Debt duration, years', (x) => (x.debt ? known(x.debt.modifiedDuration.figure) : null));
+  if (!debtAtFoot) debtMeasures();
 
   // four fit, as in the owner's design: with a plan, those it changes, then those it leaves as they are; each keeps its place in the order above
   const moved = (m: SnapshotMeasure): boolean => m.after === null || m.after !== m.before;
-  const changed = measures.filter(moved).slice(0, MOST_MEASURES);
-  const chosen = new Set([...changed, ...measures.filter((m) => !moved(m) && m.id !== 'value').slice(0, MOST_MEASURES - changed.length)]), shown = measures.filter((m) => chosen.has(m));
+  const fixed = measures.filter((m) => debtAtFoot && (m.id === 'ytm' || m.id === 'duration')), free = measures.filter((m) => !fixed.includes(m)), room = MOST_MEASURES - fixed.length;
+  const changed = free.filter(moved).slice(0, room);
+  const chosen = new Set([...fixed, ...changed, ...free.filter((m) => !moved(m) && m.id !== 'value').slice(0, room - changed.length)]), shown = measures.filter((m) => chosen.has(m));
 
   const steps = rows.flatMap((r) => (r.tag.next === null ? [] : [r.tag.next]));
   // a point the plans leave open is never met with "keep things as they are"
@@ -461,6 +519,6 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
     uncounted, view: { verdict, reason }, cards, rows, strip: { plan: adviser !== null, measures: shown, next },
     covered: weighed.length === 0 ? null : Math.min(...weighed.map((w) => w.covered)) * 100,
     leftOut: leftOutOf([...thin, ...(cards.some((c) => c.id === 'kept') && adviser?.kept?.return3y && !kept?.return3y ? [`${LABELS.roll3y} of the funds the plan takes nothing from`] : [])], uneven),
-    ofEquity: cards.some((c) => c.id === 'caps') || rows.some((r) => r.kind === 'CIO-B3' || r.kind === 'CIO-B1') || shown.some((m) => m.id === 'large'),
+    ofEquity: cards.some((c) => c.id === 'caps' || c.id === 'sector') || rows.some((r) => r.kind === 'CIO-B3' || r.kind === 'CIO-B1') || shown.some((m) => m.id === 'large'),
   };
 }

@@ -5,8 +5,8 @@
 import { describe, test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { attentionOf, leftOutOf, oneRowForAFund, snapshotDesign, type DesignSources } from '../../../app/src/commentary/snapshot-design.ts';
-import { feesByFundsRow, ROWS } from '../../../app/src/commentary/snapshot-rows.ts';
+import { attentionOf, breachesAlone, leftOutOf, oneRowForAFund, othersAbove, snapshotDesign, type DesignSources } from '../../../app/src/commentary/snapshot-design.ts';
+import { alsoOutside, feesByFundsRow, ROWS, withOthers } from '../../../app/src/commentary/snapshot-rows.ts';
 import { combined, mostlyActive } from '../../../app/src/commentary/combined.ts';
 import { NEW_MONEY_MOST, newMoneyFor, NO_EXTRAS } from '../../../app/src/commentary/observations.ts';
 import { NOT_FOR_A_CLIENT, refusal, Said } from '../../../app/src/commentary/say.ts';
@@ -133,7 +133,12 @@ test('one company: every fixed word is true of the ways it is held', () => {
     const f = { ...from.f!, figures: { ...from.f!.figures, directCr: 0, viaFundsCr: 0, viaDebtCr: 0, fundsHolding: 0, limitPct: 10, pctOfEquity: 14.2, ...o }, children: [] } as never;
     const d = snapshotDesign({ ...src({ run: { facts: from.facts, run: { ...from.run, page1: null as never, selection: { ...from.run.selection, ranked: [f], supporting: [] } } } }), lead: null }), r = d.rows[0]!;
     assert.equal(r.kind, 'CIO-B1');
-    return [r.headline, r.sentences.slice(1).map((t) => t.replace(/[\d.]+% of the equity, above the limit of \d+%/, 'N of the equity, above the limit')).join(' '), r.issue, r.why];
+    // CR-0061, the review's delta: above its limit the row OPENS with the limit, and how the company is held follows: the slide drops a
+    // row's sentences from the end, so the limit is never the sentence lost for room
+    const above = o.aboveLimit === true, [first, ...rest] = r.sentences;
+    if (above) { assert.match(first!, /^.+ is 14\.20% of the equity, above the limit of 10% for one stock\.$/); assert.match(rest.join(' '), /^It is held as [^.]*(?:\.\d\d[^.]*)*\.$/); }
+    else assert.doesNotMatch(r.sentences.join(' '), /limit/);
+    return [r.headline, above ? first!.replace(/^.+ is [\d.]+% of the equity, above the limit of \d+%/, () => 'It is N of the equity, above the limit') : rest.join(' '), r.issue, r.why];
   };
   const LIMIT = 'It is N of the equity, above the limit for one stock.', ONE = 'The result of one company can move the whole portfolio.', MANY = 'A setback there would reach several holdings at once.';
   const above = ['One company above its limit', LIMIT, 'too much of it rests on one company', ONE], large = ['Exposure to one company', '', 'it is exposed to one company', 'The result of one company reaches the portfolio through this exposure.'];
@@ -156,6 +161,65 @@ test('one company is one row, by the finding that opens the Observations', () =>
     for (const lead of ['CIO-B1', 'CIO-C2']) assert.deepEqual(of(ids, lead), ids.filter((id) => id === lead || id === 'CIO-B4'));
   }
   assert.deepEqual(of(['CIO-C2', 'CIO-B4'], 'CIO-B1'), ['CIO-C2', 'CIO-B4'], 'a lead that is not there takes nothing away');
+});
+// CR-0061, the review's delta (must-fix 1). Invented findings: only the fields the rule reads are set
+test('of one kind the finding that itself breaches a limit is the one written, the largest share first, and the others are counted', () => {
+  const { run } = CASES[0]!, f = run.selection.ranked.find((x) => x.severity !== 'positive')!;
+  const b1 = (id: string, pct: number, above: boolean, children: unknown[] = []) => ({ ...f, id, testId: 'CIO-B1', figures: { company: { key: id, label: id }, pctOfEquity: pct, aboveLimit: above, limitPct: 10 }, children });
+  const f1 = (id: string, of: string, pct: number) => ({ ...f, id, testId: 'CIO-F1', figures: { issuer: { key: of, label: of }, pctOfDebt: pct, limitPct: 15 }, children: [] });
+  const runOf = (fs: unknown[]) => ({ ...run, page1: null as never, selection: { ...run.selection, ranked: fs as never, supporting: [] } });
+  const of = (fs: unknown[], lead: string | null = null): string[] => attentionOf(runOf(fs), lead).map((x) => x.id);
+  const soft = b1('soft', 6, false), small = b1('small', 11, true), large = b1('large', 14, true), c2 = { ...f, id: 'twice', testId: 'CIO-C2', children: [] };
+  // a company inside its limit that the engine ranks first, and two above it: the row is of the larger of the two
+  assert.deepEqual(of([soft, small, large]), ['large']);
+  assert.deepEqual(of([soft, large, small]), ['large']);
+  // none above the limit: the first, as before
+  assert.deepEqual(of([soft, b1('other', 4, false)]), ['soft']);
+  // a breach merged into a finding of another test is judged by itself: it is written for its own kind, and the finding that carries it
+  // is no breach
+  const issuer = f1('issuer', 'soft', 40), carried = { ...soft, id: 'carried', children: [soft, issuer] };
+  assert.equal(breachesAlone(carried as never), false);
+  assert.equal(breachesAlone(issuer as never), true);
+  assert.deepEqual(of([carried]), ['carried', 'issuer']);
+  // two issuers above the limit, one of them merged: the larger share has the row
+  assert.deepEqual(of([carried, f1('second', 'elsewhere', 55)]), ['carried', 'second']);
+  // the finding that opens the Observations keeps its kind only where no finding of the kind breaches by itself
+  assert.deepEqual(of([c2, soft], 'CIO-C2'), ['twice']);
+  assert.deepEqual(of([c2, soft, large], 'CIO-C2'), ['large']);
+  assert.deepEqual(of([{ ...c2, id: 'held twice', children: [c2, large] }], 'CIO-C2'), ['large']);
+  // the finding that opens the Observations keeps the row of its kind where it breaches by itself, though another holds more: the
+  // opening paragraph and the row are one finding. A lead that breaches nothing gives the row to the one that does, as above
+  assert.deepEqual(of([small, large], 'CIO-B1'), ['small']);
+  assert.deepEqual(of([small, large]), ['large']);
+  assert.deepEqual(of([soft, small, large], 'CIO-B1'), ['large']);
+  assert.deepEqual(of([f1('first', 'one house', 20), f1('second', 'elsewhere', 55)], 'CIO-F1'), ['first']);
+  // the others above the same limit: one company is one, however often the engine lists it
+  const others = (fs: unknown[], x: unknown): number => othersAbove(runOf(fs) as never, x as never);
+  assert.equal(others([small, large], small), 1, 'the row of the lead counts the one that holds more');
+  assert.equal(others([soft, small, large], large), 1);
+  assert.equal(others([{ ...large, id: 'copy', children: [large] }, small, soft], large), 1);
+  assert.equal(others([soft, large], large), 0);
+  assert.equal(others([soft, small, large], soft), 0, 'a finding that breaches nothing counts nothing');
+  assert.equal(others([issuer, f1('second', 'elsewhere', 55), f1('third', 'a third', 20)], issuer), 2);
+});
+test('the count of the others stands in the sentence of the limit; every class outside its range after the first is said', () => {
+  const said = new Said('crore');
+  const company = { kind: 'CIO-B1', sentences: ['Sample is 14.20% of the equity, above the limit of 10% for one stock.', 'It is held as \u20b93.00 Cr in shares.'] } as never;
+  const debt = { kind: 'CIO-F1', sentences: ['Sample is \u20b91.00 Cr of the debt, against a limit of 15% for one issuer.', 'Debt is held for safety, and one large name can undo it.'] } as never;
+  assert.equal(withOthers(company, 0, said), company);
+  assert.deepEqual(withOthers(company, 1, said).sentences, ['Sample is 14.20% of the equity, above the limit of 10% for one stock; one other company is above it as well.', 'It is held as \u20b93.00 Cr in shares.']);
+  assert.equal(withOthers(company, 3, said).sentences[0], 'Sample is 14.20% of the equity, above the limit of 10% for one stock; three other companies are above it as well.');
+  assert.equal(withOthers(debt, 1, said).sentences[0], 'Sample is \u20b91.00 Cr of the debt, against a limit of 15% for one issuer; one other issuer is above it as well.');
+  assert.equal(withOthers(debt, 12, said).sentences[0], 'Sample is \u20b91.00 Cr of the debt, against a limit of 15% for one issuer; 12 other issuers are above it as well.');
+  // a row that states no limit counts nothing
+  const plain = { kind: 'CIO-B1', sentences: ['Sample: \u20b93.00 Cr in shares and \u20b91.00 Cr through two funds.'] } as never;
+  assert.equal(withOthers(plain, 2, said), plain);
+  const row = (label: string, side: 'above' | 'below') => ({ key: label, label, side, pct: 0, minPct: 0, maxPct: 0, band: '', edgeCr: 0, edgePct: 0 });
+  assert.deepEqual(alsoOutside([]), []);
+  assert.deepEqual(alsoOutside([row('debt', 'below')]), ['Debt is below the range as well.']);
+  assert.deepEqual(alsoOutside([row('commodities', 'above')]), ['Commodities are above the range as well.']);
+  assert.deepEqual(alsoOutside([row('debt', 'below'), row('commodities', 'above')]), ['Debt is below the range as well.', 'Commodities are above the range as well.']);
+  assert.deepEqual(alsoOutside([row('equity', 'above'), row('commodities', 'above')]), ['Equity and commodities are above their ranges as well.']);
 });
 test('a plan on a portfolio whose total is zero: the money moved, and no share of it', () => {
   const { facts, run } = CASES[0]!, plan = { name: "The adviser's plan", moves: new Map(), newHouses: new Map() }, side = { equity: null, debt: null, amc: null, overlap: null, funds: 2 };
@@ -366,7 +430,9 @@ describe('D468: active fees by the funds\' own cash flows', () => {
     assert.deepEqual([equity(rows).length, active(rows).length, late(rows).length], [14, 13, 7]);
     assert.ok(equity(rows).some((b) => /index/i.test(b.cat) && Number((b.bmxirr - b.xirr).toFixed(2)) >= 0.1), 'the index fund is behind its index as well');
     assert.deepEqual([r.figure, r.caption, r.headline], ['7 of 13', 'active funds behind', 'Active funds behind their benchmark since purchase']);
-    assert.deepEqual(r.sentences, [`13 of the 14 equity funds are active, yet seven of them, ${share(rows, late(rows))}% of the equity fund money, ${TRAIL}`, 'Both Large Cap funds are among them.']);
+    // the review's delta, 3: where the large caps are named, the first sentence counts the funds behind among the active funds and leaves
+    // out the active funds of all the equity funds: with both, the sentence on the large caps did not always fit the slide
+    assert.deepEqual(r.sentences, [`Seven of the 13 active funds, ${share(rows, late(rows))}% of the equity fund money, ${TRAIL}`, 'Both Large Cap funds are among them.']);
     assert.equal(refusal(r.sentences.join(' '), r.facts), null);
     // it stands where the row on the portfolio's own return stands, and no second row says who trails on the cash flows
     assert.ok(d.rows.indexOf(r) <= 1 && d.rows.every((x) => x.kind !== 'OBS-FEES' && x.kind !== 'OBS-RETURN'));
@@ -425,7 +491,8 @@ describe('D468: active fees by the funds\' own cash flows', () => {
     const one = book({ 'Union Large': { days: 200 } }), r = fees(design(one))!;
     assert.ok((mv(read(one)) / mv(equity(one))) * 100 >= 90 && late(one).length === 7);
     assert.equal(r.figure, '7 of 12');
-    assert.equal(r.sentences[0], `13 of the 14 equity funds are active, yet seven of the 12 that can be compared, ${share(one, late(one))}% of the equity fund money, ${TRAIL}`);
+    // the review's delta, 3: the large caps are named here too, in the shorter sentence that leaves them room on a full slide
+    assert.deepEqual(r.sentences, [`Seven of the 12 active funds that can be compared, ${share(one, late(one))}% of the equity fund money, ${TRAIL}`, 'Both Large Cap funds are among them.']);
     assert.equal(viewOf(one), 'The portfolio is in gain, but half or more of its active funds that can be compared trail their benchmarks since purchase.');
   });
 

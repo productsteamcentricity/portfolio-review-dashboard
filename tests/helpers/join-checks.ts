@@ -37,7 +37,10 @@ export function leadFaults(d: BookDeck, verdict: string = readSnapshot(d).view.v
   // most money): our view is then of that row, by its own words
   const sleeve = first.id === 'OBS-SLEEVE' ? /Duplication within (.+?) funds comes with weak results\./.exec(first.text)?.[1] : undefined;
   const elsewhere = sleeve !== undefined && designOf(d).rows.filter((r) => r.kind !== 'overall')[0]?.kind === 'CIO-A3' && designOf(d).rows.filter((r) => r.kind !== 'overall')[0]!.caption !== `${sleeve} funds`;
-  const rows = designOf(d).rows.filter((r) => r.kind !== 'overall'), row = rows.find((r) => r.kind === (elsewhere ? 'CIO-A3' : first.id));
+  const rows = designOf(d).rows.filter((r) => r.kind !== 'overall'), own = rows.find((r) => r.kind === (elsewhere ? 'CIO-A3' : first.id));
+  // CR-0061, the review's delta: one company is one row. Where the Observations open with a company whose debt is above the limit for one
+  // issuer, the row on the company gives way to the row of that issuer, and our view is of the issuer's row
+  const row = own ?? (first.id === 'CIO-B1' ? rows.find((r) => r.kind === 'CIO-F1' && first.text.includes(r.sentences[0]!.split(' is ')[0]!)) : undefined);
   // D484: the active fees are a row of the Snapshot and are said in its words, which follow the return; where the return is too far ahead
   // for that row, our view is of the first row, and of none of the words above
   const words = elsewhere || first.id === 'OBS-FEES' ? undefined : SAYS[first.id] ?? (first.id === 'CIO-A1' && ctxOf(d).findings.some((f) => f.testId === 'CIO-A2' && f.severity !== 'positive') ? REPEATED : undefined);

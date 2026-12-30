@@ -409,7 +409,7 @@ export function deckFacts(d: Deck): Fact[] {
       if (figure === 'More funds than separate ideas') { put('number of equity funds', f, 'C-07', 'funds'); take(body, /behind the ([\d,]+) stock positions/, 'stock positions', 'stocks'); take(body, /^Only ([\d,]+) different companies/, 'companies', 'stocks'); }
     }
     if (/^C-07 measure \d+$/.test(x.name)) {
-      const now = body.split(/\s+\u2192/)[0]!, of = ({ 'Value today': 'portfolio value', Value: 'portfolio value', 'Highest overlap': 'highest overlap', 'Largest fund house': 'largest fund house', 'Large cap share': 'market cap Large Cap', 'Debt yield': 'yield to maturity', 'Debt duration, years': 'modified duration' } as Record<string, string>)[figure!];
+      const now = body.split(/\s+\u2192/)[0]!, of = ({ 'Value today': 'portfolio value', Value: 'portfolio value', 'Highest overlap': 'highest overlap', 'Largest fund house': 'largest fund house', 'Large cap share': 'market cap Large Cap', 'Debt yield to maturity': 'yield to maturity', 'Debt modified duration, years': 'modified duration' } as Record<string, string>)[figure!];
       // the asset mix, where a class is outside its range (CR-0058)
       const kinds = figure!.replace(/ share of the value$/, '').split(/, | and /).map((n) => [...classes].find((k) => k.toLowerCase() === n.toLowerCase())), mix = now.split(' / ');
       if (kinds.length === mix.length) kinds.forEach((k, i) => { if (k) put(`share of ${k}`, mix[i]!, 'C-07', '%'); });

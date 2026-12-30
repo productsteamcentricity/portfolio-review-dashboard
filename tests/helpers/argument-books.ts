@@ -5,7 +5,7 @@
 import type { BookRow } from '../fixtures/make-books.ts';
 import { familyBook, type DeckBook } from '../fixtures/deck-books.ts';
 import { BENCH_HEADER, FUND_HEADER, fundRow } from '../fixtures/make-irr-files.ts';
-import { dayToExcelSerial, ymdToDay } from '../../app/src/engine/dates.ts';
+import { dayToExcelSerial, dayToYmd, ymdToDay } from '../../app/src/engine/dates.ts';
 import type { Store } from '../../app/src/ui/store.ts';
 import { xlsxOf } from './two-families.ts';
 
@@ -73,6 +73,17 @@ export function fiveMidCapBook(): DeckBook {
   book.push(line(15, 'Kotak Multi Asset Allocation Fund-Reg(G)', 'Kotak Mahindra', 'Multi Asset Allocation Fund', 36.3, 12.2, 9.8, hybrid), line(16, 'HDFC Balanced Advantage Fund-Reg(G)', 'HDFC', 'Balanced Advantage Fund', 28.9, 11.6, 9.9, hybrid));
   book.push(line(17, 'Axis Liquid Fund-Reg(G)', 'Axis', 'Liquid Fund', 1.3, 6.8, 6.9, { asset: 'Debt' }));
   return { id: 'five-mid-cap' as never, title: 'five mid-cap funds of five houses, and no house or scheme above its limit', holdings: book.length, members: 2, distributors: 1, book };
+}
+
+/** CR-0061, the review's delta: the book with one of its funds bought `days` days before the close, at its own XIRR. Held under a year, the
+ * fund cannot be read on the client's own cash flows yet: the row on the active funds behind then counts "the funds that can be compared". */
+export function withYoungFund(b: DeckBook, name: RegExp, days: number): DeckBook {
+  const { y, m, d } = dayToYmd((CLOSE - days) as never);
+  return { ...b, id: `${b.id}-young` as never, book: b.book.map((r) => (name.test(r.name) ? { ...r, purchase: [y, m, d] as const, days, mv: Math.round(r.invested! * (1 + r.xirr! / 100) ** (days / 365)) } : r)) };
+}
+/** The book with a corporate bond fund of `lakh` beside it: debt held directly, with a yield and a duration on file. */
+export function withBondFund(b: DeckBook, lakh: number): DeckBook {
+  return { ...b, id: `${b.id}-bond` as never, holdings: b.holdings + 1, book: [...b.book, line(31, 'HSBC Corporate Bond Fund-Reg(G)', 'HSBC', 'Corporate Bond Fund', lakh, 7.3, 7.0, { asset: 'Debt' })] };
 }
 
 /** The transactions file of a book: each holding bought once and valued on the as-on date, and the same money in its benchmark, whose yearly

@@ -98,17 +98,22 @@ export function renderSnapshot(pptx: PptxPresentation, d: SnapshotDesign, opts: 
   // the rows
   const m = d.rows.length, R = L.rows, rowH = m === 0 ? L.body.h : (L.body.h - R.gap * (m - 1)) / m;
   const more = m <= 3 ? 3 : m <= 5 ? 1.5 : 0;
-  const high = (r: SnapshotRow, s: number, all: boolean): number => (lines(r.headline, s + 1.5, true, R.textW) * (s + 1.5) + lines((all ? r.sentences : r.sentences.slice(0, 1)).join(' '), s, false, R.textW) * s) * LINE + 5;
-  const body = largest(8.5 + more, 8.5, (s) => d.rows.every((r) => high(r, s, true) <= rowH));
+  /** The height a row needs with its first `keep` sentences. */
+  const high = (r: SnapshotRow, s: number, keep: number): number => (lines(r.headline, s + 1.5, true, R.textW) * (s + 1.5) + lines(r.sentences.slice(0, keep).join(' '), s, false, R.textW) * s) * LINE + 5;
+  const body = largest(8.5 + more, 8.5, (s) => d.rows.every((r) => high(r, s, r.sentences.length) <= rowH));
   const dropped: string[] = [];
   const figW = R.figure - 7.2;
   const figOf = (r: SnapshotRow): number => largest(15 + more, 9.5, (s) => measure.width(r.figure, s, true) + (r.versus ? measure.width(` ${r.versus}`, s * 0.62, false) : 0) <= figW * TIGHT);
   if (m === 0) text({ x: R.x, y: L.body.y, w: R.w, h: rowH }, 'row none', [{ text: opts.read ? C07_NO_ROWS : C07_NOTHING, size: 14, color: 'textBody' }], { fill: 'cream', line: 'grey85', align: 'center', pad: [14, 14, 4, 4] });
   d.rows.forEach((r, i) => {
-    const y = L.body.y + i * (rowH + R.gap), all = high(r, body, true) <= rowH, name = `row ${i + 1}`;
-    if (!all) dropped.push(...r.sentences.slice(1));
+    // CR-0061 (the review's delta, 2): a row too high for its place drops one sentence at a time, from its end; its first always stays.
+    // A row writes what must be read before what explains it (commentary/snapshot-rows.ts), so a fact is not lost for one line of room
+    const y = L.body.y + i * (rowH + R.gap), name = `row ${i + 1}`;
+    let keep = r.sentences.length;
+    while (keep > 1 && high(r, body, keep) > rowH) keep--;
+    dropped.push(...r.sentences.slice(keep));
     text({ x: R.x, y, w: R.w, h: rowH }, name, [
-      { text: r.headline, size: body + 1.5, bold: true, color: 'ink', end: 1 }, { text: (all ? r.sentences : r.sentences.slice(0, 1)).join(' '), size: body, color: 'textBody' },
+      { text: r.headline, size: body + 1.5, bold: true, color: 'ink', end: 1 }, { text: r.sentences.slice(0, keep).join(' '), size: body, color: 'textBody' },
     ], { fill: 'white', line: 'grey85', pad: [R.text, R.w - R.text - R.textW, 2, 2] });
     const fig = figOf(r);
     text({ x: R.x, y, w: R.figure, h: rowH }, `${name} figure`, [

@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { consolidate, deckOfBook, type BookDeck } from '../helpers/deck-books-run.ts';
 import { familyBook } from '../fixtures/deck-books.ts';
 import { crowdedBook, withTransactions } from '../helpers/argument-books.ts';
-import { designOf, figureFaultsOf, ownRowFaults, readSnapshot, snapshotSlideFaults, stanceFaults, type Printed } from '../helpers/snapshot-checks.ts';
+import { designOf, droppedFaults, figureFaultsOf, ownRowFaults, readSnapshot, snapshotSlideFaults, stanceFaults, type Printed } from '../helpers/snapshot-checks.ts';
 import { argumentOf, truthFaults } from '../helpers/argument-checks.ts';
 import { ctxOf, deckFigureFaults, shapeText, slidesOf } from '../helpers/commentary-checks.ts';
 import { leadFaults } from '../helpers/join-checks.ts';
@@ -114,7 +114,10 @@ describe('CR-0061: the points of the Review Snapshot and the Observations', () =
     const share = ((late.reduce((t, b) => t + b.mv!, 0) / eq.reduce((t, b) => t + b.mv!, 0)) * 100).toFixed(2);
     assert.ok(eq.every((b) => b.days >= 365) && late.length * 2 >= active.length && late.length < 10);
     assert.deepEqual([r.figure, r.caption, r.head, r.tag], [`${late.length} of ${active.length}`, 'active funds behind', 'NEXT STEP', 'Test these funds against an index fund']);
-    assert.deepEqual(own.sentences, [`${active.length} of the ${eq.length} equity funds are active, yet ${WORDS[late.length]} of them, ${share}% of the equity fund money, trail their benchmarks since purchase (XIRR).`, 'Both Large Cap funds are among them.']);
+    // the review's delta, 3: beside the large caps the first sentence counts the funds behind among the active funds, and says no more:
+    // with the count of active among all the equity funds as well, the large caps did not fit the slide once a fund could not be compared
+    const word = (n: number, start = false): string => { const w = n < 10 ? WORDS[n]! : String(n); return start ? w.charAt(0).toUpperCase() + w.slice(1) : w; };
+    assert.deepEqual(own.sentences, [`${word(late.length, true)} of the ${word(active.length)} active funds, ${share}% of the equity fund money, trail their benchmarks since purchase (XIRR).`, 'Both Large Cap funds are among them.']);
     // both sentences fit the row of a full slide: the large caps are said on it
     assert.equal(p.rows.length, 6);
     assert.equal(r.text, own.sentences.join(' '));
@@ -124,7 +127,11 @@ describe('CR-0061: the points of the Review Snapshot and the Observations', () =
     // the checks fail on another count, on another share, and on a count in the words that is not the figure's
     assert.ok(figureFaultsOf(with1(p, BEHIND, { figure: `${late.length + 1} of ${active.length}` }), d).length > 0);
     assert.ok(figureFaultsOf(with1(p, BEHIND, { text: r.text.replace(`${share}%`, '61.30%') }), d).length > 0);
-    assert.ok(figureFaultsOf(with1(p, BEHIND, { text: r.text.replace(`${WORDS[late.length]} of them`, `${WORDS[late.length + 2]} of them`) }), d).length > 0);
+    assert.notEqual(r.text.replace(`${word(late.length, true)} of the`, `${word(late.length + 2, true)} of the`), r.text);
+    assert.ok(figureFaultsOf(with1(p, BEHIND, { text: r.text.replace(`${word(late.length, true)} of the`, `${word(late.length + 2, true)} of the`) }), d).length > 0);
+    // and the sentence that names the large caps is on the slide, not only in the design: without it the check on the print fails
+    assert.deepEqual(droppedFaults(p, d), []);
+    assert.ok(droppedFaults(with1(p, BEHIND, { text: own.sentences[0]! }), d).some((x) => /loses a fact for room: "Both Large Cap funds are among them\."$/.test(x)));
     // beside a plan: what it does with the funds that are behind
     const q = row(readSnapshot(await deck('plan')), BEHIND)!;
     assert.equal(q.head, 'IN THE PLAN');
@@ -178,10 +185,22 @@ describe('CR-0061: the points of the Review Snapshot and the Observations', () =
   });
 
   test('the largest sector within its limit, and the debt in one card; the funds behind in one row; the plan answers as many points as it says', async () => {
-    const d = await deck('plain'), p = readSnapshot(d), caps = p.cards.find((c) => /cap share of the equity/.test(c.text))!, debt = p.cards.find((c) => /yield to maturity/.test(c.text))!;
+    // without a profile there is no range for the shares of large, mid and small companies, nor for the modified duration: both cards stand
+    const free = readSnapshot(await deckOfBook(crowdedBook(), { channel: 'release' })), caps = free.cards.find((c) => /cap share of the equity/.test(c.text))!, debt = free.cards.find((c) => /yield to maturity/.test(c.text))!;
     assert.match(caps.text, /The largest sector is [A-Z][\w &]+: [\d.]+% of the equity, within the limit of \d+% for one sector\.$/);
     assert.match(debt.text, /^The yield to maturity of the debt, with a modified duration of [\d.]+ years\./);
-    assert.equal(p.cards.filter((c) => /high grade|yield to maturity/.test(c.text)).length, 1);
+    assert.equal(free.cards.filter((c) => /high grade|yield to maturity/.test(c.text)).length, 1);
+    assert.ok(free.strip.measures.every((m) => !/^Debt /.test(m.label)), 'the card gives the two figures of the debt: not at the foot as well');
+    // The review's follow-up c: under the Balanced profile this book is outside the range for the shares of the companies by size and for
+    // the modified duration, so neither is under "What is working". The largest sector, within its limit, has the card to itself, and the
+    // yield and the duration of the debt are described at the foot (D521)
+    const d = await deck('plain'), p = readSnapshot(d), table = (ctxOf(d).facts.detail!.ips as unknown as { v: { rows: Array<{ key: string; breach: boolean }> } }).v.rows;
+    assert.ok(table.some((q) => ['lgCap', 'mdCap', 'smCap'].includes(q.key) && q.breach) && table.some((q) => q.key === 'modDur' && q.breach));
+    assert.ok(p.cards.every((c) => !/cap share of the equity|yield to maturity|modified duration/.test(c.text)));
+    assert.match(p.cards.find((c) => /largest sector/.test(c.text))!.text, /^of the equity is in [A-Z][\w &]+, the largest sector: within the limit of \d+% for one sector\.$/);
+    assert.deepEqual(p.strip.measures.filter((m) => /^Debt /.test(m.label)).map((m) => m.label), ['Debt yield to maturity', 'Debt modified duration, years']);
+    // the card of the largest sector prints a share of the equity: the footnote dates the equity holdings, as beside the market-cap card
+    for (const q of [free, p]) assert.match(q.footnote, /\bEquity holdings as on \d/);
     for (const k of Object.keys(make) as Array<keyof typeof make>) {
       const x = await deck(k), q = readSnapshot(x), g = designOf(x);
       assert.ok(q.rows.filter((r) => /not kept up|funds? to look at/.test(r.headline)).length <= 1, k);

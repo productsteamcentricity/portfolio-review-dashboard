@@ -77,6 +77,20 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   says "Exits every holding", and "Our view", the next steps and the Observations' paragraph on the plan say that nothing stays invested. In that paragraph
   a finding whose holdings the plan sells whole is "exited", not "reduced".
 - **A line of cash is never called a sector** in the Review Snapshot or the Portfolio Observations.
+- **Review Snapshot, a breach of a limit is judged by itself (after the review, 30 Dec 2026).** A company above the limit for one stock, or an issuer above
+  the limit for one issuer, that the engine merges into another finding on the same company has a row of its own that states the limit, and its seat.
+  Of several, the row is of the largest, or of the one the Observations open with, and counts the others. The row on a company that breaches
+  nothing gives way to the row of the same company as an issuer above its limit, so one amount is said once; no card praises the debt beside such
+  an issuer. The card of the largest sector has the footnote on the equity holdings that the market-cap card has. A row that is too high for its place loses
+  one sentence at a time, so a second asset class outside its range stays on the slide; every class outside its range is said. Where the active large
+  caps are named among the funds behind, the sentence before them is shorter, and they are named also where a fund was bought in the last year.
+- **Review Snapshot, the yield to maturity and the modified duration of the debt (D521).** Where debt is held and the figures exist they are always on
+  the slide: on the card on the debt, or, where that card is not printed, at the head of the strip at the foot, as "Debt yield to maturity" and "Debt
+  modified duration, years". Nothing under "What is working" lies outside its own limit: where the modified duration is outside the profile's range
+  there is no card on the debt, and where a share of large, mid or small companies is outside its range the largest sector, within its limit, has the
+  card in the place of the market-cap shares.
+- **A plan that sells every holding of the book** (with CR-0064, D475): the deck, the screen's pages and the workbook are written, with and without a
+  purchase; a test holds all three. Without a purchase no sentence gives a share of what stays invested.
 - **Portfolio Observations, the plan and the debt.** The paragraph on the plan says that the plan "adds to the debt that protects the portfolio" only
   where the debt grows in value and its share after the plan is above nil as printed; where neither equity nor debt is held after the plan, or the
   equity alone was cut, the finding is counted as not measured.
