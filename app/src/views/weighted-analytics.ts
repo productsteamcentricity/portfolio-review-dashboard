@@ -26,9 +26,9 @@ import { inMfBook } from '../engine/aggregate/amc.ts';
 import { isIndexHolding } from '../engine/returns/index-holding.ts';
 import { CAT_ORDER, isN, mfAnalysis, mfaFundOf, type MfaInput } from '../engine/mf-analysis.ts';
 import { indexOverlap, type IndexProxy } from '../engine/lookthrough/index-proxy.ts';
-import { categoryName, fundName } from '../insights/language/format.ts';
+import { schemeKey, schemeName } from '../engine/match/scheme-key.ts';
 import { plainText } from './format.ts';
-import { deckSpelling } from '../exports/pptx/client-table.ts';
+import { fundCategory } from './fund-category.ts';
 import { moneyTotal } from '../engine/aggregate/sum.ts';
 import { NOT_CLASSIFIED } from '../engine/scenario.ts';
 import { fundBookKnownOf } from '../commentary/net-equity.ts';
@@ -88,17 +88,17 @@ export type WeightedInput = {
 
 type Item = { h: Holding; key: string; fund: boolean; passive: boolean; asset: AssetKey; category: string; cr: number; f: Partial<Record<WeightedMetric, number>> };
 
-const NAMES = [...new Set(CAT_ORDER.map((c) => categoryName(c)))];
+const NAMES = [...new Set(CAT_ORDER.map((c) => fundCategory(c)))];
 /** A category's place: MF Analysis' order, then any other fund category, then what is not a fund. */
 const placeOf = (category: string, fund: boolean): number => { const i = NAMES.indexOf(category); return !fund ? NAMES.length + 1 : i < 0 ? NAMES.length : i; };
 /** The category of a holding whose file gives none. */
 export const NOT_GIVEN = 'Category not given';
 
-/** One key for a scheme, whatever its plan or folio; a holding that is no fund by its own name. */
-export const schemeKey = (h: Pick<Holding, 'instrumentName'>): string => fundName(plainText(h.instrumentName)).toLowerCase();
+/** One key for a scheme, whatever its plan or folio (engine/match/scheme-key.ts); a holding that is no fund by its own name. */
+export { schemeKey };
 
-/** A Direct plan, by its name as the files write it: "-Dir(G)", "Direct Plan". */
-export const isDirectPlan = (name: string): boolean => /\bdir(?:ect)?\b/i.test(name);
+/** A Direct plan, by its name as the files write it: "-Dir(G)", "Direct Plan", "- DP Growth". */
+export const isDirectPlan = (name: string): boolean => /\bdir(?:ect)?\b|[-(]\s*dp\b/i.test(name);
 
 /** The class before a category in the workbook; a holding without one, such as a PMS bought from the list, is "Not classified" (CR-0049). */
 export const className = (a: AssetKey | null): string => (a === null || a === 'Unknown' ? NOT_CLASSIFIED : a);
@@ -147,7 +147,7 @@ export function weightedAnalytics(inp: WeightedInput): WeightedAnalytics {
         const q = read.get(id);
         const own = mfa ? mfaFundOf(mfa, h.instrumentName) : null;
         const label = own?.fund.dispCat ?? h.categoryLabel ?? '';
-        category = categoryName(deckSpelling(plainText(label))) || NOT_GIVEN; // "Small cap Fund" of the data is Small Cap, as on every slide
+        category = fundCategory(label) || NOT_GIVEN; // one name whatever the file's or the list's spelling (D477)
         passive = own?.fund.passive === true || isIndexHolding(h);
         for (const [k, t] of [['r1y', '1Y'], ['r3y', '3Y'], ['r5y', '5Y']] as const) {
           const v = q?.r[t];
@@ -190,7 +190,7 @@ export function weightedAnalytics(inp: WeightedInput): WeightedAnalytics {
       funds.push(...[...byFund].map(([key, own2]): AnalyticsFund => {
         const cr = moneyOf(own2);
         const name = plainText(own2[0]!.h.instrumentName);
-        return { key, name: own2[0]!.fund ? fundName(name) : name, fund: own2[0]!.fund, passive: own2.some((x) => x.passive), asset: block.asset, category: list[0]!.category, cr, pct: pct(cr), m: figuresOf(own2, whole <= 0 || cr <= 0), move: inp.moves?.get(key) ?? null };
+        return { key, name: own2[0]!.fund ? schemeName(name) : name, fund: own2[0]!.fund, passive: own2.some((x) => x.passive), asset: block.asset, category: list[0]!.category, cr, pct: pct(cr), m: figuresOf(own2, whole <= 0 || cr <= 0), move: inp.moves?.get(key) ?? null };
       }).sort((a, b) => b.cr - a.cr || (a.name < b.name ? -1 : 1)));
     }
   }
@@ -261,6 +261,9 @@ export function weightedBeforeAfter(inp: AnalyticsSources, after: AfterPlan | nu
     before: sideOf(weightedAnalytics({ holdings: inp.review.holdings, assets: inp.review.assets, performance: inp.performance, ...common }), family?.equity ?? null, inp.indexProxies),
     after: after ? sideOf(weightedAnalytics({ holdings: after.outcome.after, assets: after.assets, performance: after.performance, ...common }), after.postScope?.equity ?? null, inp.indexProxies) : null,
   };
+  // a scheme the plan moves to its other plan keeps the name the portfolio gives it, not the fund list's spelling
+  const nameOf = new Map(out.before.a.funds.map((f) => [f.key, f.name]));
+  for (const f of out.after?.a.funds ?? []) f.name = nameOf.get(f.key) ?? f.name;
   if (out.after && moves && planSwitched(inp.review.holdings, after!.outcome, moves)) out.after.a.planSwitched = true;
   memo.set(inp.review.holdings, { key, out });
   return out;

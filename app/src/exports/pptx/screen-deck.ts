@@ -106,7 +106,8 @@ import { C54_POST_ID, C54_PRE_ID, c54Renderer, type C54Input } from './component
 import { c55Renderer } from './components/C-55-rebalance-why.ts';
 import { C56_ID } from './components/C-56-logo-page.ts'; // CR-0062
 import { changeParagraphs, currentParagraphs } from '../../commentary/rebalancing-analytics.ts';
-import { equityKnownOf, fundBookKnownOf } from '../../commentary/net-equity.ts';
+import { equityKnownOf, fundBookKnown, fundBookKnownOf } from '../../commentary/net-equity.ts';
+import { switchesOf, type SchemeSwitch } from '../../commentary/scheme-switch.ts';
 import { equityLooked, rebalancingAnalytics } from '../../views/rebalancing-analytics-vm.ts';
 import { weightedBeforeAfter, type AnalyticsSide } from '../../views/weighted-analytics.ts';
 import { c46Renderer, C46_PAGE_OF } from './components/C-46-cio-reading.ts'; // W-211
@@ -135,13 +136,16 @@ export function deckPlans(inp: Pick<DeckInputs, 'scenario' | 'review' | 'lookthr
     return { unknown, ...shiftOf([...new Set([...was.keys(), ...is.keys()])].map((id) => ({ cls: (is.get(id) ?? was.get(id))!.assetClass, before: cmv(was.get(id)), after: cmv(is.get(id)) })),
       (sector) => { const key = sector.trim().toLowerCase(), [a, b] = [now.get(key), then.get(key)]; return adds(sector) || (a !== undefined && b !== undefined && Number(b.toFixed(2)) > Number(a.toFixed(2))); }) };
   };
+  const switches = after ? switchesOf(inp.review.holdings, after.outcome) : new Map<string, SchemeSwitch>(); // CR-0064: one scheme is one scheme
   /** The funds the plan adds to the portfolio, by the key and the name of their house. */
   const bought = new Map((after?.postScope?.amc.houses ?? []).flatMap((h) => {
-    const funds = after!.outcome.after.filter((x) => h.holdingIds.includes(x.id) && !held.has(x.id)).map((x) => plainText(x.instrumentName));
+    const funds = after!.outcome.after.filter((x) => h.holdingIds.includes(x.id) && !held.has(x.id) && !switches.has(x.id)).map((x) => plainText(x.instrumentName));
     return funds.length === 0 ? [] : [[h.key, funds] as const, [h.name, funds] as const];
   }));
   /** What the plan does to the known lines of a house, the new ones included, paise. */
   const intoHouse = (t: Target): number => {
+    // CR-0064 (D451): a fund it sells whose house is not known may be of this one
+    if (after!.outcome.changes.some((c) => c.after < c.before && inp.review.holdings.some((h) => h.id === c.holdingId && !fundBookKnown(h).house))) return 0;
     const ids = new Set<string>([...t.ids, ...(after!.postScope?.amc.houses ?? []).filter((h) => t.houses!.includes(h.key) || t.houses!.includes(h.name)).flatMap((h) => h.holdingIds)]);
     return after!.outcome.changes.reduce((n, c) => n + (ids.has(c.holdingId) ? c.after - c.before : 0), 0);
   };
@@ -150,7 +154,7 @@ export function deckPlans(inp: Pick<DeckInputs, 'scenario' | 'review' | 'lookthr
   const company: CompanyAfter = (key) => (reads ??= run && run.facts.scopeKey === 'family' && inp.cio!.refs ? companiesAfter(run.facts, inp.cio!.refs, after!) : () => null)(key);
   return [
     ...(after && ['C-27', 'C-28', 'C-29'].some((id) => ids.includes(id))
-      ? [{ ...adviserPlan(after.plan.rows, [...held], bought, soldWhole(after.outcome), shift()), company, ...(fundBookKnownOf(after.outcome.after).houses ? {} : { housesUnknown: intoHouse }) }] : []),
+      ? [{ ...adviserPlan(after.plan.rows, [...held], bought, soldWhole(after.outcome), shift()), switches, company, ...(fundBookKnownOf(after.outcome.after).houses ? {} : { housesUnknown: intoHouse }) }] : []),
     ...(P && ids.includes('C-40') ? [analystPlan(P.recs, { classes: new Map(), leansTo: heavier(inp.lookthrough?.holdings ?? [], new Set(P.recs.flatMap((r) => r.destinations.flatMap((d) => d.holdingIds as readonly string[])))) })] : []),
   ];
 }

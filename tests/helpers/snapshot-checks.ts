@@ -8,7 +8,7 @@
 //   - stripFaults: the measures at the foot against the other slides, and the weighted ones worked out again.
 
 import type { BookDeck } from './deck-books-run.ts';
-import { ctxOf, figuresIn, shapeText, slidesOf, type Ctx, type Row } from './commentary-checks.ts';
+import { ctxOf, figuresIn, listed, shapeText, slidesOf, switchedSchemes, type Ctx, type Row } from './commentary-checks.ts';
 import { shapeNamed } from './slide-inventory.ts';
 import { deckInputsOf } from '../../app/src/ui/store.ts';
 import { snapshotOf } from '../../app/src/exports/pptx/screen-deck.ts';
@@ -33,7 +33,7 @@ export type Printed = {
 };
 const v = <T>(x: { kind: string } | null | undefined): T | null => (x && x.kind === 'value' ? (x as unknown as { v: T }).v : null);
 const num = (f: string): number => Number(/-?\d[\d,]*(?:\.\d+)?/.exec(f)![0].replace(/,/g, ''));
-const plain = (t: string): string => fundName(t).replace(/[\s,]+(?:Ltd|Limited|Pvt|Inc)\.?$/i, '').replace(/ Funds?$/i, '').trim().toLowerCase();
+const plain = (t: string): string => fundName(listed(t).replace(/\s*-?\s*Direct Plan\b.*$/i, () => '')).replace(/[\s,]+(?:Ltd|Limited|Pvt|Inc)\.?$/i, '').replace(/ Funds?$/i, '').trim().toLowerCase();
 
 export function readSnapshot(d: BookDeck): Printed {
   const [s, ...more] = slidesOf(d, 'C-07');
@@ -407,7 +407,15 @@ export function tagFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[] 
     }
     // CR-0059: a new line of the same fund for another member of the family is money the plan adds to it
     const fresh = (ids: string[]): Array<{ before: number; after: number }> => { const names = c.facts.holdings.filter((h) => ids.includes(h.id)).map((h) => plain(h.name)); return a.outcome.after.filter((h) => !held.some((x) => x.id === h.id) && h.cmv.kind === 'value' && names.includes(plain(h.instrumentName))).map((h) => ({ before: 0, after: v<number>(h.cmv)! })); };
-    const did = [...own.values()].map((ids) => ({ all: ids.length, xs: [...ids.flatMap((id) => { const x = moves.get(id); return x ? [x] : []; }), ...(['CIO-A5', 'CIO-A7', 'CIO-C2'].includes(kind) ? [] : fresh(ids))] }));
+    // CR-0064 (D462): between two plans of one scheme it is the scheme's own net that counts, not one line sold and another bought
+    const cmvOf = (h: { cmv: { kind: string; v?: number } }): number => (h.cmv.kind === 'value' ? h.cmv.v! : 0);
+    const switched = (ids: string[]): Array<{ before: number; after: number }> | null => {
+      const was = held.filter((h) => ids.includes(h.id)), names = was.map((h) => plain(h.instrumentName)), then = a.outcome.after.filter((h) => ids.includes(h.id) || (!held.some((x) => x.id === h.id) && names.includes(plain(h.instrumentName))));
+      if (['CIO-A5', 'CIO-A7', 'CIO-C2'].includes(kind) || new Set([...was, ...then].map((h) => /direct/i.test(h.instrumentName))).size < 2 || new Set(was.map((h) => /direct/i.test(h.instrumentName))).size > 1) return null;
+      const [before, after] = [was, then].map((x) => x.reduce((t, h) => t + cmvOf(h as never), 0)) as [number, number];
+      return Math.abs(after - before) < 1e-7 ? [] : [{ before, after }];
+    };
+    const did = [...own.values()].map((ids) => switched(ids) ? { all: 1, xs: switched(ids)! } : ({ all: ids.length, xs: [...ids.flatMap((id) => { const x = moves.get(id); return x ? [x] : []; }), ...(['CIO-A5', 'CIO-A7', 'CIO-C2'].includes(kind) ? [] : fresh(ids))] }));
     const n = did.length, gone = did.filter((x) => x.xs.length === x.all && x.xs.every((y) => y.after === 0 && y.before > 0)).length, more = did.filter((x) => x.xs.some((y) => y.after > y.before)).length;
     const less = did.filter((x) => x.xs.some((y) => y.after < y.before) && !x.xs.some((y) => y.after > y.before)).length - gone;
     const many = (of: string | undefined): boolean => of === undefined || numberOf(of) === n;
@@ -429,9 +437,10 @@ export function tagFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[] 
     if ((then.ofBook > now.ofBook + 0.005 || then.ofDebt > now.ofDebt + 0.005) && (/^(?:Add no more|Place the next bond elsewhere)/.test(r.tag) || /add no more to|place the next bond outside/i.test(p.strip.next))) bad.push(`row ${i + 1}: "${r.tag}" beside a plan that adds to ${name}`);
   });
   // D425: a row whose subject the plan makes worse says what the plan does, and never sends the reader to check it later
+  const schemes = a ? switchedSchemes(d) : null, kept = (name: string): boolean => { const x = schemes?.get(plain(name)); return x !== undefined && x.is <= x.was + 1e-7; }; // CR-0064: only its plan changes
   if (a) p.rows.forEach((r, i) => {
     const kind = g.rows[i]!.kind, f = findingOf(c, kind, r.figure);
-    const grew = d.store.get().review!.holdings.some((h) => (f?.subjects ?? []).some((k) => k === h.id || k === `holding:${h.id}` || c.facts.funds.find((q) => q.key === k)?.holdingIds.includes(h.id as never)) && (moves.get(h.id)?.after ?? 0) > (moves.get(h.id)?.before ?? 0));
+    const grew = d.store.get().review!.holdings.some((h) => !kept(h.instrumentName) && (f?.subjects ?? []).some((k) => k === h.id || k === `holding:${h.id}` || c.facts.funds.find((q) => q.key === k)?.holdingIds.includes(h.id as never)) && (moves.get(h.id)?.after ?? 0) > (moves.get(h.id)?.before ?? 0));
     if (/^CIO-(?:B|C|D|E2|F)/.test(kind) && grew && /^Check .* again/i.test(r.tag)) bad.push(`row ${i + 1}: "${r.tag}" beside a plan that adds to it`);
   });
   // D425: no "check its size again" where the scheme or line is a larger part of the portfolio after the plan, also by money taken out

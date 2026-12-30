@@ -51,7 +51,9 @@ export function rowsOf(d: BookDeck): Row[] {
     ].map((text) => ({ slide, text }));
   });
 }
-const plain = (t: string): string => fundName(t.split(' | ')[0]!).replace(/[\s,]+(?:Ltd|Limited|Pvt|Inc)\.?$/i, '').replace(/ Funds?$/i, '').trim().toLowerCase();
+/** The platform's spelling of a scheme as the fund lists write it: "ICICI Prudential X Fund - Growth" is "ICICI Pru X Fund" (CR-0064). */
+export const listed = (t: string): string => t.replace(/^ICICI Prudential (?!Mutual\b|PMS\b)/i, () => 'ICICI Pru ').replace(/(\bFund)(?:\s*-)?\s+(?:Growth|(?:(?:Monthly|Quarterly|Annual)\s+)?IDCW(?:\s+Payout)?)$/i, (_m, f: string) => f);
+const plain = (t: string): string => fundName(listed(t.split(' | ')[0]!).replace(/\s*-?\s*Direct Plan\b.*$/i, () => '')).replace(/[\s,]+(?:Ltd|Limited|Pvt|Inc)\.?$/i, '').replace(/ Funds?$/i, '').trim().toLowerCase();
 /** A category as the text names it (language/format.ts categoryName). */
 const cat = (t: string | null): string => categoryName(t ?? '').toLowerCase();
 /** The number of a figure's text without its unit. */
@@ -582,13 +584,28 @@ export function planFaults(d: BookDeck, more: readonly Said1[] = []): string[] {
   const then = d.store.get().afterPlan?.outcome.after, open = then !== undefined && !bookKnown(then).houses;
   return [...adviceFaults(texts, planOf(d), [...new Set([...n.funds, ...n.houses, ...n.companies])], of, open ? (h) => houseTruth(d, h).net > 0 : undefined), ...houseMoveFaults(texts, d), ...mixFaults(texts, d)];
 }
+/** CR-0064 (D462): the schemes of which the adviser's plan sells one line and buys another, each with its value before and after it, Crore: worked
+ * out from the holdings alone, by the name without its plan. Such a scheme is held on, whatever its rows are called. */
+export function switchedSchemes(d: BookDeck): Map<string, { was: number; is: number }> {
+  const s = d.store.get(), then = s.afterPlan?.outcome.after ?? [], cr = (h: Holding | undefined): number => (h ? v<number>(h.cmv) ?? 0 : 0), out = new Map<string, { was: number; is: number }>();
+  for (const key of new Set(then.map((h) => plain(h.instrumentName)))) {
+    const was = s.review!.holdings.filter((h) => plain(h.instrumentName) === key), is = then.filter((h) => plain(h.instrumentName) === key);
+    const steps = [...new Set([...was, ...is].map((h) => h.id))].map((id) => cr(is.find((h) => h.id === id)) - cr(was.find((h) => h.id === id)));
+    const names = new Set([...was, ...is].map((h) => /direct/i.test(h.instrumentName)));
+    if (names.size > 1 && steps.some((x) => x > 1e-7) && steps.some((x) => x < -1e-7)) out.set(key, { was: was.reduce((t, h) => t + cr(h), 0), is: is.reduce((t, h) => t + cr(h), 0) });
+  }
+  return out;
+}
 /** What the adviser's plan does with a fund house, worked out from the holdings before and after it: `net`: into its known lines, less out of
  * them, Crore; nothing where it is less than a rupee. */
 function houseTruth(d: BookDeck, house: string): { does: string; net: number } {
   const s = d.store.get(), then = s.afterPlan!.outcome.after, ids = new Set<string>(ctxOf(d).facts.holdings.filter((h) => h.fundHouse === house).map((h) => h.id));
   const was = s.review!.holdings.filter((h) => ids.has(h.id)), held = new Set<string>(s.review!.holdings.map((h) => h.id)), of = new Set(was.map((h) => h.amcLabel)), cr = (h: Holding | undefined): number => (h ? v<number>(h.cmv) ?? 0 : 0);
-  const steps = [...was.map((h) => cr(then.find((x) => x.id === h.id)) - cr(h)), ...then.filter((h) => !held.has(h.id) && of.has(h.amcLabel)).map(cr)];
-  const more = steps.some((x) => x > 0), less = steps.some((x) => x < 0), out = less && !more && was.every((h) => cr(then.find((x) => x.id === h.id)) === 0);
+  const by = new Map<string, number>(), add = (h: Holding, x: number): void => { by.set(plain(h.instrumentName), (by.get(plain(h.instrumentName)) ?? 0) + x); }, switched = switchedSchemes(d);
+  for (const h of was) if (switched.has(plain(h.instrumentName))) add(h, cr(then.find((x) => x.id === h.id)) - cr(h));
+  for (const h of then) if (!held.has(h.id) && of.has(h.amcLabel) && switched.has(plain(h.instrumentName))) add(h, cr(h));
+  const steps = [...[...by.values()].map((x) => (Math.abs(x) < 1e-7 ? 0 : x)), ...was.filter((h) => !switched.has(plain(h.instrumentName))).map((h) => cr(then.find((x) => x.id === h.id)) - cr(h)), ...then.filter((h) => !held.has(h.id) && of.has(h.amcLabel) && !switched.has(plain(h.instrumentName))).map(cr)];
+  const more = steps.some((x) => x > 0), less = steps.some((x) => x < 0), out = less && !more && by.size === 0 && was.every((h) => cr(then.find((x) => x.id === h.id)) === 0);
   return { does: out ? 'exits' : less && more ? 'reduces and adds to' : less ? 'reduces' : more ? 'adds to' : 'keeps', net: ((x) => (Math.abs(x) < 1e-7 ? 0 : x))(steps.reduce((t, x) => t + x, 0)) };
 }
 /** CR-0059 (D450, D451): what a sentence says the adviser's plan does with a fund house ("keeps Axis as it is", "exits it"). Where the house of
@@ -662,14 +679,17 @@ export function planOf(d: BookDeck): PlanLine[] {
     const by = new Map<string, PlanLine>();
     // a fund of several holdings leaves only when each of them does
     for (const [id, side] of ids) { const n = names.get(id); if (!n) continue; const p = by.get(n)?.side; by.set(n, { name: n, at, side: p === undefined || p === side ? side : p === 'more' || side === 'more' ? 'more' : 'less' }); }
+    // CR-0064: a scheme that changes its plan is held on: what the plan does with it is what its value does
+    if (at === 'C-27') for (const [n, p] of by) { const x = schemes.get(plain(n)); if (x) by.set(n, { ...p, side: x.is > x.was + 1e-7 ? 'more' : x.is < x.was - 1e-7 ? 'less' : 'keep' }); }
     return [...by.values()];
   };
+  const schemes = switchedSchemes(d), nameOf = new Map((s.afterPlan?.outcome.after ?? []).map((h) => [h.id as string, plain(h.instrumentName)]));
   const out = d.store.scenarioStatus(), sold = new Set<string>(out.kind === 'outcome' && out.outcome.kind === 'applied' ? out.outcome.changes.filter((c) => c.after === 0).map((c) => c.holdingId) : []);
   const has = (...ids: string[]): boolean => ids.some((id) => d.ofSlide.includes(id));
   const P = s.aiAnalyst, rows = s.scenario.plan.rows;
   // the houses of the funds a plan buys that the book does not hold: the adviser's from the shares after the plan, the draft's own
   const held = new Set<string>(s.review!.holdings.map((h) => h.id));
-  const bought = (d.store.get().afterPlan?.postScope?.amc.houses ?? []).flatMap((h) => h.holdingIds.filter((id) => !held.has(id)).map((id): PlanLine => ({ name: String(id), at: 'C-27', side: 'more', house: h.name })));
+  const bought = (d.store.get().afterPlan?.postScope?.amc.houses ?? []).flatMap((h) => h.holdingIds.filter((id) => { const x = schemes.get(nameOf.get(id) ?? ''); return !held.has(id) && !(x && x.is <= x.was + 1e-7); }).map((id): PlanLine => ({ name: String(id), at: 'C-27', side: 'more', house: h.name })));
   const drafted = (P?.recs ?? []).flatMap((r) => r.destinations.flatMap((x): PlanLine[] => (x.kind === 'Top-Up' ? [] : [{ name: x.name, at: 'C-40', side: 'more', house: x.amc }])));
   return [
     ...(has('C-27', 'C-28', 'C-29') ? bought : []), ...(has('C-40') ? drafted : []),
