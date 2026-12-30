@@ -6,7 +6,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  checkSales, compareSides, countOutcomes, gainOffOf, reportSales, roundingOf, salesPerScheme, salesTotal, SALE_OUTCOMES,
+  checkSales, compareSides, countOutcomes, gainOffOf, reportSales, roundingOf, salesPerScheme, salesTotal, SALE_OUTCOMES, shortInReport,
   type CheckedSale, type SaleCheck, type SaleCheckInput,
 } from '../../../app/src/engine/tax/sales-check.ts';
 import type { ClientId } from '../../../app/src/model/ids.ts';
@@ -177,6 +177,42 @@ describe('the units rule: one sale of each kind (the Moderator’s decision of 3
     near(roundingOf(10000, 100.5), (0.005 + (10000 / 100.5) * 0.005) / 100.5);
     near(roundingOf(10000, 25.1234), (0.005 + (10000 / 25.1234) * 0.00005) / 25.1234);
     near(roundingOf(-10000, 100), roundingOf(10000, 100));
+  });
+});
+
+describe('a side that states no amount, or no units (V-262)', () => {
+  const file = { rows: 1, units: 100, amount: 15000, rounding: 0 }, noPrice = { rows: 1, units: null, amount: 15000 };
+  test('units that agree are enough where the report states no amount', () => {
+    const c = compareSides({ rows: 1, units: 100, amount: null }, file);
+    assert.deepEqual([c.outcome, c.basis, c.noAmount, c.noUnits, c.amount], ['agrees', 'units', 'report', null, null]);
+    assert.equal(compareSides({ rows: 1, units: 99, amount: null }, file).outcome, 'units-differ');
+  });
+  test('nothing is compared only where the two have nothing in common', () => {
+    const c = compareSides({ rows: 1, units: 100, amount: null }, noPrice);
+    assert.deepEqual([c.outcome, c.basis, c.noUnits, c.noAmount], ['not-compared', null, 'file', 'report']);
+    assert.equal(compareSides({ rows: 1, units: null, amount: null }, file).outcome, 'not-compared');
+    assert.equal(compareSides({ rows: 1, units: null, amount: 15000 }, noPrice).outcome, 'agrees');
+  });
+});
+
+describe('the investors whose sales the report does not hold whole (V-262)', () => {
+  const lot = lotMaker();
+  // the report: A sold 1,000 units on 15 Jun 2026 at 150
+  const report = [lot(SALE.FLEXI, [2026, 6, 15], 1000, [2024, 5, 2], 50, 150)];
+  const out = (day: readonly [number, number, number], rupees: number, scheme: string = SALE.FLEXI, client = CLIENT_A) => flow(client, scheme, day, 'Redemption', 150, rupees);
+  const short = (...flows: SalesBook['flows']): ClientId[] => [...shortInReport(check({ lots: report, flows }))];
+  test('the same scheme sold again; more units on the day; its Direct plan beside the Regular; an investor the report leaves out', () => {
+    assert.deepEqual(short(out([2026, 6, 15], 150000), out([2026, 8, 20], 75000)), [A]);
+    assert.deepEqual(short(out([2026, 6, 15], 225000)), [A]);
+    assert.deepEqual(short(out([2026, 6, 15], 150000, SALE.FLEXI.replace('Regular', 'Direct'))), [A]);
+    // B is not in the report, so known by the transactions file's own id (in the app the review's: tests/unit/ui/section7-report.test.ts)
+    assert.deepEqual(short(out([2026, 6, 15], 150000), out([2026, 6, 15], 15000, SALE.FLEXI, CLIENT_B)).map((c) => c === A), [false]);
+  });
+  test('not where all agree, the report has the more units, or the sale is perhaps the same one under another date', () => {
+    assert.deepEqual(short(out([2026, 6, 15], 150000)), []);
+    assert.deepEqual(short(out([2026, 6, 15], 75000)), []);
+    assert.deepEqual(short(out([2026, 6, 16], 150000)), []);
+    assert.deepEqual(short(flow(CLIENT_A, SALE.FLEXI, [2026, 8, 20], null, 150, 75000)), [], 'the file does not say which rows are sales');
   });
 });
 

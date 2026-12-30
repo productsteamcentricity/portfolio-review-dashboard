@@ -10,6 +10,8 @@ import path from 'node:path';
 import { createStore, exportGateOf, type Store } from '../../../app/src/ui/store.ts';
 import { acceptedCg, cgReviewContext } from '../../../app/src/ui/cg-state.ts';
 import { CG_WAITING, cgSlotView } from '../../../app/src/views/cg-slot.ts';
+import { reportRecordOf } from '../../../app/src/ui/cg-views.ts';
+import { isLoadedCg, loadCgFile } from '../../../app/src/ingest/load-cg.ts';
 import { loadSheetJS, REPO } from '../../helpers/sheetjs.ts';
 import { loadTsx } from '../../helpers/render-tsx.ts';
 import { nodeWiring } from '../../helpers/node-wiring.ts';
@@ -31,6 +33,25 @@ function accepted(): { store: Store; raw: Map<string, string> } {
   o.store.dispatch({ type: 'as-on', day: AS_ON });
   return o;
 }
+
+describe('a PAN in the name of the report\u2019s own file (V-262)', () => {
+  const token = ['ABCDE', '1234', 'F'].join(''); // assembled here: no such text stands in the repository
+  test('is removed before the name is kept: in the state, in the source record and for a file that cannot be read', () => {
+    const { store } = accepted();
+    store.dispatch({ type: 'cg-picked', fileName: `Gains_${token}_2026.xlsx`, bytes: files.get('cg-statement')! });
+    store.dispatch({ type: 'cg-accept' });
+    const s = store.get();
+    assert.deepEqual([s.cg.stage, s.cg.fileName, reportRecordOf(s).sources[0]!.fileName], ['review', 'Gains_[PAN removed]_2026.xlsx', 'Gains_[PAN removed]_2026.xlsx']);
+    assert.ok(!JSON.stringify([s.cg, reportRecordOf(s)]).includes(token));
+    store.dispatch({ type: 'cg-unreadable', fileName: `${token.toLowerCase()}.xlsx`, size: 10 });
+    assert.equal(store.get().cg.fileName, '[PAN removed].xlsx');
+  });
+  test('and by the loader itself', () => {
+    const r = loadCgFile(files.get('cg-statement')!, `Gains ${token}.xlsx`, loadSheetJS(), { now: () => '2026-10-01T00:00:00.000Z' });
+    assert.ok(isLoadedCg(r));
+    assert.equal(r.source.fileName, 'Gains [PAN removed].xlsx');
+  });
+});
 
 describe('the report in the store', () => {
   test('nothing is read before a base file is accepted', () => {

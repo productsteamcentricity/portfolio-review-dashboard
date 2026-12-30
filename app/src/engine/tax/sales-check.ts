@@ -20,7 +20,8 @@
 //     had to be worked out, a sale also agrees when its units and its amount are both within 0.01%, or Rs 1 when that is
 //     more (`close`): a charge as small as the securities transaction tax is no difference. Anything larger is one. An amount
 //     lower by up to 3% (LOAD_PCT), the size of an exit load, is pointed out as a hint, never as a finding (`lower`);
-//   - where a side has no units (a product priced in rupees) the check is on the amount, and the result says so (`basis`);
+//   - where a side has no units (a product priced in rupees) the check is on the amount, and where one has no amount, on the
+//     units; the result says so (`basis`, `noUnits`, `noAmount`). Nothing is compared only where they have nothing in common;
 //   - a sale of one file only says why: the investor, the scheme or a sale on that day is not in the other file.
 // A row of the report whose units times the sale price less the cost price do not give the gain it states, within the
 // design's tolerance, is named with the sale (`gainOff`). Purchases are not checked: the report holds sales only.
@@ -206,8 +207,8 @@ export const LOAD_PCT = 3;
 export const NEAR_DAYS = 7;
 
 /**
- * agrees; units-differ; amount-differs (the units agree, or are not known); not-compared (a side states neither units nor
- * an amount to compare); repeats-open (the report repeats rows of the sale and the question is not answered); report-only;
+ * agrees; units-differ; amount-differs (the units agree, or are not known); not-compared (the two sides have nothing in
+ * common: neither units nor an amount that both state); repeats-open (the report repeats rows of the sale and the question is not answered); report-only;
  * file-only.
  */
 export type SaleOutcome = 'agrees' | 'units-differ' | 'amount-differs' | 'not-compared' | 'repeats-open' | 'report-only' | 'file-only';
@@ -243,6 +244,8 @@ export type CheckedSale = {
   basis: 'units' | 'amount' | null;
   /** The side without units, when the check is on the amount. */
   noUnits: 'report' | 'file' | 'both' | null;
+  /** The side without an amount, when the units alone can be compared. */
+  noAmount: 'report' | 'file' | 'both' | null;
   units: SideDifference | null;
   amount: SideDifference | null;
   /** True when it agrees only within 0.01% or Rs 1, on units that had to be worked out: the size of a small charge. */
@@ -359,7 +362,7 @@ export function roundingOf(amount: number, price: number): number {
   return (0.005 + (Math.abs(amount) / price) * 0.5 * 10 ** -decimalsOf(price)) / price;
 }
 
-export type Compared = Pick<CheckedSale, 'basis' | 'noUnits' | 'units' | 'amount' | 'close' | 'lower'> & { outcome: 'agrees' | 'units-differ' | 'amount-differs' | 'not-compared' };
+export type Compared = Pick<CheckedSale, 'basis' | 'noUnits' | 'noAmount' | 'units' | 'amount' | 'close' | 'lower'> & { outcome: 'agrees' | 'units-differ' | 'amount-differs' | 'not-compared' };
 
 /** The report's amount less the file's, as a percentage of the larger one; null without both. */
 export function amountGapPct(report: number | null, file: number | null): number | null {
@@ -382,14 +385,16 @@ export function compareSides(report: SaleSide, file: SaleSide): Compared {
     return { difference, tolerance, agree: withinTolerance(difference, tolerance) };
   })();
   const noUnits = units !== null ? null : ru === null && fu === null ? 'both' : ru === null ? 'report' : 'file';
+  const noAmount = amount !== null ? null : ra === null && fa === null ? 'both' : ra === null ? 'report' : 'file';
   // Units worked out from an amount and a price: within 0.01% of the units, or the units Rs 1 buys, when the amounts agree.
   const worked = report.rounding !== undefined || file.rounding !== undefined;
   const close = units !== null && !units.agree && worked && amount !== null && amount.agree && fa !== null && fa > 0
     && withinTolerance(units.difference, Math.max(0.0001 * Math.max(ru!, fu!), fu! / fa));
-  const outcome = units !== null && !units.agree && !close ? 'units-differ' : amount === null ? 'not-compared' : amount.agree ? 'agrees' : 'amount-differs';
+  // Units that agree are enough where a side states no amount.
+  const outcome = units !== null && !units.agree && !close ? 'units-differ' : amount !== null ? (amount.agree ? 'agrees' : 'amount-differs') : units !== null ? 'agrees' : 'not-compared';
   const pct = amount === null || amount.agree || Math.max(ra ?? 0, fa ?? 0) <= 0 ? null : Math.abs(amountGapPct(ra, fa)!);
   return {
-    basis: units !== null ? 'units' : amount !== null ? 'amount' : null, noUnits, units, amount, outcome, close,
+    basis: units !== null ? 'units' : amount !== null ? 'amount' : null, noUnits, noAmount, units, amount, outcome, close,
     lower: pct !== null && pct <= LOAD_PCT ? { side: amount!.difference > 0 ? 'file' : 'report', pct } : null,
   };
 }
@@ -473,7 +478,7 @@ export function checkSales(input: SaleCheckInput): SaleCheck {
   };
   const fileEnd = irr.asOn.kind === 'value' ? irr.asOn.v : null;
 
-  const NONE = { basis: null, noUnits: null, units: null, amount: null, close: false, lower: null } as const;
+  const NONE = { basis: null, noUnits: null, noAmount: null, units: null, amount: null, close: false, lower: null } as const;
   const rows: CheckedSale[] = sales.map((s): CheckedSale => {
     const f = fileSales.get(s.key);
     fileSales.delete(s.key);
@@ -514,17 +519,28 @@ export function checkSales(input: SaleCheckInput): SaleCheck {
 
 /** Points a sale only the report has to a sale only the transactions file has: the same scheme, units and amount, within a week. */
 function pairOtherDays(rows: readonly CheckedSale[]): void {
+  const same = (c: Compared): boolean => c.outcome === 'agrees' && c.amount !== null;
   const used = new Set<CheckedSale>();
   for (const r of rows) {
     if (r.outcome !== 'report-only' || r.report === null || r.why !== 'no-sale-that-day-in-file') continue;
     const near = rows.filter((f) => f.outcome === 'file-only' && !used.has(f) && f.clientId === r.clientId && f.fileScheme !== null
-      && normaliseLabel(f.fileScheme) === normaliseLabel(r.fileScheme) && Math.abs(f.day - r.day) <= NEAR_DAYS && compareSides(r.report!, f.file!).outcome === 'agrees')
+      && normaliseLabel(f.fileScheme) === normaliseLabel(r.fileScheme) && Math.abs(f.day - r.day) <= NEAR_DAYS && same(compareSides(r.report!, f.file!)))
       .sort((a, b) => Math.abs(a.day - r.day) - Math.abs(b.day - r.day))[0];
     if (!near) continue;
     used.add(near);
     r.otherDay = near.day;
     near.otherDay = r.day;
   }
+}
+
+/**
+ * The investors whose sales of the year the report does not hold whole: the transactions file has a sale that the report leaves
+ * out, or more units of one. A sale the check points to under another date is not left out. Empty where the file does not say
+ * which of its rows are sales. What the report gives of such an investor's year (the exemption used) is then not known.
+ */
+export function shortInReport(check: SaleCheck): Set<ClientId> {
+  const short = (r: CheckedSale): boolean => (r.outcome === 'file-only' && r.otherDay === null) || (r.outcome === 'units-differ' && r.units !== null && r.units.difference < 0);
+  return new Set((check.fileHasTypes ? check.rows : []).flatMap((r) => (r.clientId !== null && short(r) ? [r.clientId] : [])));
 }
 
 /** How many sales each result has. */

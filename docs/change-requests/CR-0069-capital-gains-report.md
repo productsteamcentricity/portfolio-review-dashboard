@@ -21,7 +21,7 @@ Every name and figure here is invented.
   years covered, what was left out and why, and whether the rows add up to the report's own totals row.
 - Where the report writes a row of a sale more than once, it asks how to count it (every row as stated, or each repeated row once), sale by sale or for all. Until the
   answer, no total of that year is given.
-- The report stays in the browser's memory. It is not stored and not logged, and a PAN in it is removed as the file is read.
+- The report stays in the browser's memory. It is not stored and not logged, and a PAN in it, or in the name of its file, is removed as the file is read.
 
 ## 2. The check of the year's sales: section 7
 
@@ -56,10 +56,10 @@ One worked sale of each kind (`unitsRuleBook` in `tests/fixtures/make-cg-sales.t
 
 | Result | When |
 | --- | --- |
-| Agrees | as above |
+| Agrees | as above; on the units alone where the report states no amount, and the row says so |
 | Units differ; the amount differs | with how much, in units and in rupees |
 | Only in the report; only in the transactions file | with the reason: the investor, the scheme, or a sale on that date is not in the other file. A sale of the same units and amount within a week under another date is pointed out |
-| Not compared | one side states neither units nor an amount |
+| Not compared | the two sides have nothing in common (the report gives the units only and the file an amount without a price, or a side gives neither); the row says which side gives what |
 | Waiting for your answer | repeated rows not answered; the row says which count agrees with the transactions file |
 
 - A row of the report whose units times the sale price less the cost price do not give the gain it states (beyond ₹1 or 0.01% of the sale) is named with its sale, and
@@ -79,8 +79,12 @@ One worked sale of each kind (`unitsRuleBook` in `tests/fixtures/make-cg-sales.t
   and where it is typed for some investors only, the family's total names those it leaves out; a rate above 25% waits for the tax regime. The slab rate typed here is the one of the
   harvest table, and the other way round.
 - **The harvest table** starts from the exemption the report leaves: "(from the capital gains report)" stands beside it. What the analyst types stands over it. Where the
-  transactions file has a sale of the investor that the report leaves out, the exemption used is not known, none is applied, and the reason is given. An investor
-  without a sale in the report keeps the marked default. The deck's Taxation slides take the same figures, as they always did.
+  check of the review's own year finds a sale of the investor only in the transactions file, or a sale with more units there than in the report, the exemption used is not known,
+  none is applied, and the reason is given; a sale the check points to under another date is not one left out. An investor without a sale in either file keeps the marked
+  default. The deck's Taxation slides take the same figures, as they always did; where the report cannot say the exemption used, the client's slide says only that, and the screen
+  tells the analyst what to do.
+- **A loss realised in the year and left after set-off** is in no figure of the harvest. One sentence beside its table and on its slide gives each investor's amount, that it is realised already and not
+  counted, and that it would lower the tax shown and can lower the saving (where the gains at one rate exceed both losses together, both taxes fall alike and the saving stays).
 - A sale that only the transactions file holds is named with the gains: its own gain is in no figure.
 - What rests on a usual class, a missing cost or a merger is listed under "To confirm". An investor of the report who is not of this review is shown apart, in no sum.
 - Without the report, section 7, the deck and the workbook are as before.

@@ -17,7 +17,7 @@ import { loadTsx, render } from '../../helpers/render-tsx.ts';
 import { AS_ON_DAY, CLIENT_IDS, parseLots } from '../../fixtures/make-cg-tax-lots.ts';
 import { flow, irrImport } from '../../fixtures/make-realised-reconcile.ts';
 import { CLIENT_A, CLIENT_B } from '../../fixtures/make-cg-statements.ts';
-import { CLIENT_C, everyResultBook, SALE, unitsRuleBook, workedBook, type SalesBook } from '../../fixtures/make-cg-sales.ts';
+import { CLIENT_C, everyResultBook, lotMaker, SALE, unitsRuleBook, workedBook, type SalesBook } from '../../fixtures/make-cg-sales.ts';
 
 const xlsx = loadSheetJS();
 const A = CLIENT_IDS[CLIENT_A]!, B = CLIENT_IDS[CLIENT_B]!;
@@ -148,6 +148,20 @@ describe('every other result in words', () => {
     assert.equal(r.result, 'Agrees');
     assert.deepEqual(r.notes, ['Row 2 of the report: its units times the sale price less the cost price give a gain of \u20b91,60,000.00; the report states a gain of \u20b91,61,000.00.']);
     assert.ok(v.lines.some((l) => l.startsWith('In 1 sale that agrees the report states a gain that its own units and prices do not give')));
+  });
+});
+
+describe('a blank Sell Amount in the report (V-262)', () => {
+  const lots = [lotMaker()(SALE.FLEXI, [2026, 6, 1], 100, [2024, 6, 3], 100, 150, { over: { sell: null } })];
+  const sold = (price: number | null): SaleRowVM => rowOf(vmOf({ lots, flows: [flow(CLIENT_A, SALE.FLEXI, [2026, 6, 1], 'Redemption', price, 15000)] }), SALE.FLEXI);
+  test('the units agree: it agrees, and says that it was checked on them', () => {
+    const r = sold(150);
+    assert.deepEqual([r.units.report, r.units.file, r.units.difference, r.amount.report, r.amount.file], ['100.000', '100.000', '0.000', '\u2014', '15,000.00']);
+    assert.deepEqual([r.result, r.notes], ['Agrees', ['Checked on the units: the report states no amount for it.']]);
+  });
+  test('no price in the file either: nothing to compare, and it says which side gives what', () => {
+    const r = sold(null);
+    assert.deepEqual([r.result, r.notes], ['Not compared', ['Nothing to compare: the report gives the units only, the transactions file the amount only.']]);
   });
 });
 

@@ -12,7 +12,7 @@ import type { ClientId } from '../model/ids.ts';
 import type { DayNumber } from '../model/value.ts';
 import {
   amountGapPct, checkSales, gainOffOf, reportSales, salesPerScheme, salesTotal, UNITS_PER_ROW,
-  type CheckedSale, type GainOff, type OneSideReason, type ReportSale, type SaleCheck, type SaleOutcome, type SchemeSales,
+  type CheckedSale, type GainOff, type OneSideReason, type ReportSale, type SaleCheck, type SaleOutcome, type SaleSide, type SchemeSales,
 } from '../engine/tax/sales-check.ts';
 import { roundUnits } from '../engine/tax/repeat-evidence.ts';
 import { formatDay } from '../engine/dates.ts';
@@ -25,7 +25,7 @@ export const SALES_ONLY = 'A capital gains report holds sales only: purchases ar
 export const SALES_METHOD = 'One sale is one investor, one scheme and one date: the rows of its lots are added up. Units are compared first, then the amount. '
   + `The transactions file states no units: they are its amount divided by its price. So the units agree within ${UNITS_PER_ROW} for each row of the report and the rounding of that price and amount; `
   + 'and a sale also agrees when its units and its amount are both within 0.01%, or \u20b91 when that is more, the size of a small charge such as securities transaction tax. '
-  + 'Anything larger is a difference. Where a file gives no units, the sale is checked on the amount and says so. A switch out and a systematic withdrawal or transfer count as sales.';
+  + 'Anything larger is a difference. Where a file gives no units, the sale is checked on the amount, and where it gives no amount, on the units; the row says so. A switch out and a systematic withdrawal or transfer count as sales.';
 export const SALES_LOAD = 'To check these sales, load and accept the transactions (IRR) file in section 1 (Uploads and inputs).';
 export const SALES_NO_TYPES = 'The transactions file does not say which of its rows are sales, so nothing can be checked against it.';
 
@@ -67,6 +67,13 @@ const NO_UNITS: Readonly<Record<'report' | 'file' | 'both', string>> = {
   file: 'Checked on the amount: the transactions file gives no price for it, so its units are not known.',
   both: 'Checked on the amount: neither file gives its units.',
 };
+const NO_AMOUNT: Readonly<Record<'report' | 'file' | 'both', string>> = {
+  report: 'Checked on the units: the report states no amount for it.',
+  file: 'Checked on the units: the transactions file states no amount for it.',
+  both: 'Checked on the units: neither file states its amount.',
+};
+/** What a side gives of a sale that has nothing in common with the other side. */
+const givesText = (s: SaleSide): string => (s.units !== null ? (s.amount !== null ? 'the units and the amount' : 'the units only') : s.amount !== null ? 'the amount only' : 'neither the units nor the amount');
 const SIDE: Readonly<Record<'report' | 'file', string>> = { report: 'the report', file: 'the transactions file' };
 export const MERGER_NOTE = 'The report writes it as a merger of schemes: units exchanged, no sale for tax.';
 
@@ -84,8 +91,8 @@ export function saleResult(r: CheckedSale, fileEnd: DayNumber | null): { text: s
     notes.push(a === null ? 'One of the files states no amount for it.' : a.agree ? 'The amounts agree.' : `The amount differs by ${rs(a.difference)}.`);
   } else if (r.outcome === 'amount-differs' && a) {
     text = `${u ? 'Units agree; the' : 'The'} amount differs by ${rs(a.difference)}`;
-  } else if (r.outcome === 'not-compared') {
-    notes.push('One of the files states neither the units nor the amount.');
+  } else if (r.outcome === 'not-compared' && r.report && r.file) {
+    notes.push(`Nothing to compare: the report gives ${givesText(r.report)}, the transactions file ${givesText(r.file)}.`);
   } else if (r.outcome === 'repeats-open') {
     notes.push('The report writes rows of this sale more than once: say in section 1 how to count them.');
     if (r.once) notes.push(`Each repeated row counted once: ${saleUnitsText(r.once.units)} units, ${r.once.amount === null ? 'amount not known' : rs(r.once.amount)}.`);
@@ -97,6 +104,7 @@ export function saleResult(r: CheckedSale, fileEnd: DayNumber | null): { text: s
   }
   if (r.lower) notes.push(`A hint: the amount in ${SIDE[r.lower.side]} is lower by ${formatIndian(r.lower.pct, 2)}%, the size of an exit load.`);
   if (r.noUnits !== null && r.basis === 'amount') notes.push(NO_UNITS[r.noUnits]);
+  if (r.noAmount !== null && r.outcome === 'agrees') notes.push(NO_AMOUNT[r.noAmount]);
   if (r.why !== null) notes.push(r.why === 'after-the-file' ? `The transactions file ends on ${fileEnd === null ? 'an earlier date' : formatDay(fileEnd)}.` : WHY[r.why]);
   if (r.otherDay !== null) notes.push(`${r.outcome === 'report-only' ? 'The transactions file' : 'The report'} has a sale of the same units and amount on ${formatDay(r.otherDay)}: perhaps this one under another date.`);
   if (r.outcome !== 'agrees' && r.report !== null && r.report.rows > 1) notes.push(`${r.report.rows} rows of the report, added up.`);
