@@ -14,16 +14,17 @@ import { aiaCompute } from '../../../app/src/engine/ai-analyst/plan.ts';
 import { aiaOverlapOf } from '../../../app/src/engine/ai-analyst/inputs.ts';
 import { cioStage3Sheet } from '../../../app/src/exports/xlsx/sheets/cio-stage3.ts';
 import { exposures } from '../../../app/src/insights/exposure.ts';
+import { CIO_B3, type B3Figures } from '../../../app/src/insights/tests/cio-b3.ts';
 import { companiesAfter, cioRunOf, equityNet, NO_CIO, type CioInput } from '../../../app/src/views/cio-pages-vm.ts';
 import { cioStage2Of } from '../../../app/src/views/cio-stage2-vm.ts';
 import { cioStage3Of, cioStage3PageVM } from '../../../app/src/views/cio-stage3-vm.ts';
 import { ARBITRAGE_WORLD, arbRow, arbRun, BOOK, BOOK_WITHOUT, CHI, DELTA, HOTEL, PAPA, QUEBEC, SIERRA, THETA, type ArbRun } from '../../helpers/arbitrage-world.ts';
 
 const REFS = { erTable: null, fundManagers: null, stocks: ARBITRAGE_WORLD.stocks };
-const pagesOf = (r: ArbRun) => {
+const pagesOf = (r: ArbRun, ipsProfile: number | null = null) => {
   const inp = {
     review: { ...r.review, asOn: { kind: 'value', v: 20757, unit: 'date', prov: { sources: [], method: 'test' } } }, lookthrough: r.result, lookthroughError: null,
-    scopeKey: 'family', performance: null, irrReturns: null, ipsProfile: null, readings: null, refs: REFS,
+    scopeKey: 'family', performance: null, irrReturns: null, ipsProfile, readings: null, refs: REFS,
   } as unknown as CioInput;
   const run = cioRunOf(inp);
   assert.ok(run && 'run' in run);
@@ -77,6 +78,23 @@ describe('the economic look-through with an arbitrage fund of 20%', () => {
     const texts = now.page.sections.flatMap((s) => s.items.map((i) => i.text));
     assert.ok(texts.includes('The largest company held, HDFC Bank Ltd., is 15.9% of the portfolio, through three products.'), texts.join('\n'));
     assert.ok(!texts.some((t) => /Cash & Equivalents|Theta/.test(t)), texts.join('\n'));
+  });
+});
+
+describe('the sector finding (CIO-B3), whose rule is shared with the current dashboard', () => {
+  test('where the cash is larger than every sector: it is not handed to the rule, so Bank is the largest and IT the next, and no limit is read against it', () => {
+    // 10 of Theta beside 4 of shares: the equity is 10.5, of it 6.5 of cash (61.90%); Bank 1.5 + 0.6 = 2.1 (20%), IT 0.9 + 0.4 = 1.3, Auto 0.6
+    const r = arbRun([arbRow(PAPA, 3), arbRow(QUEBEC, 1), arbRow(THETA, 10)]), p = pagesOf(r, 0);
+    assert.equal(r.family.equity.sectors.lines.at(-1)!.label, 'Cash & Equivalents');
+    const eq = p.facts.detail!.equity;
+    assert.ok(eq.kind === 'value');
+    assert.deepEqual([eq.v.sectors.map((s) => s.label), eq.v.marketCap.map((s) => s.label)], [['Bank', 'IT', 'Auto'], ['Large Cap', 'Mid Cap', 'Small Cap']]);
+    const out = CIO_B3.evaluate(p.facts);
+    assert.ok(out.kind === 'findings');
+    const x = out.findings[0]!.figures as unknown as B3Figures;
+    near(x.pctOfEquity, 20, 'Bank, of the equity with the cash in it');
+    assert.deepEqual([out.findings.length, out.findings[0]!.severity, x.sector, x.limitPct, x.next.map((n) => n.sector)], [1, 'positive', 'Bank', 35, ['IT', 'Auto']]);
+    assert.ok(!JSON.stringify(p.run.run).includes('Cash & Equivalents'), 'no finding of the engine names the line');
   });
 });
 

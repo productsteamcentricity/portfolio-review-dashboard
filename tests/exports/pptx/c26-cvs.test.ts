@@ -89,6 +89,23 @@ describe('C-26 prints the view-model, cell for cell', () => {
     }
   });
 
+  test('CR-0076: with an arbitrage fund one more sentence in the footnote, whole; the fund is in the Debt row', async () => {
+    const ARB: R = ['Axis Arbitrage Fund-Reg(G)', 'Hybrid', 2.0, 'Mutual Funds', 'Arbitrage Fund'];
+    /* beside a fund that is split, and an Unallocated one: every sentence the footnote can have */
+    const all = present(store([...BOOK, ARB]).cvs());
+    const { s } = await slideOf(all);
+    assertContentArea(s);
+    assertLint(s);
+    assert.equal(shape(s, 'chrome footnote')!.text, `${CVS.slideIllustrative} ${HYBRID_SPLIT_NOTE} ${CVS.arbitrageAsDebt} ${NA_NOTE}`);
+    assert.deepEqual(tableText(s, C26_NAMES.table), c26AllocationRows(all));
+    /* alone beside an equity fund: no fund is split here, 6 of 8 Crore equity and 2 debt; 75% x 14 + 25% x 6.75 = 12.1875% */
+    const one = present(store([BOOK[0]!, ARB]).cvs());
+    const alone = await slideOf(one);
+    assert.equal(shape(alone.s, 'chrome footnote')!.text, `${CVS.slideIllustrative} ${CVS.arbitrageAsDebt} ${NA_NOTE}`);
+    assert.deepEqual(alone.result.chart.current, [25, 75, 0, 0]);
+    assert.deepEqual([one.groups[0]!.currAlloc, one.groups[1]!.currAlloc, one.grand.currRet], ['25.00%', '75.00%', '12.19%']);
+  });
+
   test('hand-worked: one large-cap fund of 10 Cr; CMV typed 20; Sample return typed 16', async () => {
     const st = store([['HDFC Large Cap Fund(G)', 'Equity', 10]]);
     st.dispatch({ type: 'cvs', edit: { kind: 'cmv', text: '20', sig: present(st.cvs()).cmvSig } });

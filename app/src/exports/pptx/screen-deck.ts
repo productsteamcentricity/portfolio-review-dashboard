@@ -121,11 +121,13 @@ export function deckPlans(inp: Pick<DeckInputs, 'scenario' | 'review' | 'lookthr
   const after = inp.scenario?.after, P = inp.scenario?.aiAnalyst;
   const held = new Set<string>(inp.review.holdings.map((h) => h.id));
   const sectors = (x: ScopeLookthrough | null | undefined): Map<string, number> => new Map((x?.equity.sectors.lines ?? []).flatMap((l) => (l.pct.kind === 'value' ? [[l.label.trim().toLowerCase(), l.pct.v] as const] : [])));
-  const now = sectors(after?.curScope ?? (inp.lookthrough ? deckLookthroughOf(inp, 'family') : null)), then = sectors(after?.postScope);
+  const cur = after?.curScope ?? (inp.lookthrough ? deckLookthroughOf(inp, 'family') : null), now = sectors(cur), then = sectors(after?.postScope);
+  /* CR-0076: the shares of an arbitrage fund counted by its two parts are cash, so a plan that adds to one leans to no sector */
+  const asCash = new Set<string>([cur, after?.postScope].flatMap((x) => x?.arbitrage?.funds ?? []).map((f) => f.holdingId));
   /** Whether one of the holdings a plan adds to has more of the sector, inside its equity, than the equity of the portfolio. */
   const heavier = (records: readonly HoldingLookthrough[], added: ReadonlySet<string>): Shift['leansTo'] => (sector) => {
     const key = sector.trim().toLowerCase(), own = now.get(key);
-    return own !== undefined && records.some((r) => added.has(r.holdingId) && (r.equity?.weightPct ?? 0) > 0 && (r.equity!.sectors.find((w) => w.label.trim().toLowerCase() === key)?.pct ?? 0) > own);
+    return own !== undefined && records.some((r) => added.has(r.holdingId) && !asCash.has(r.holdingId) && (r.equity?.weightPct ?? 0) > 0 && (r.equity!.sectors.find((w) => w.label.trim().toLowerCase() === key)?.pct ?? 0) > own);
   };
   const shift = (): Shift => {
     const cmv = (h: Holding | undefined): number => (h && h.inclusion.status === 'included' && h.cmv.kind === 'value' ? h.cmv.v : 0);

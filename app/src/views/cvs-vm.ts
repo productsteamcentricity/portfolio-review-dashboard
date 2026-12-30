@@ -7,6 +7,8 @@
 // illustrative house assumptions. Corrections the owner accepted (docs/audits/2026-10-19-decisions.md, KNOWN_ISSUES):
 //   KI-067, OD-29, OD-30: a hybrid is split by its own equity sleeve; a Fund-of-Funds or a hybrid with no sleeve is
 //     "Unallocated †", its return blank until the analyst types one, the column's totals "—" while blank;
+//   CR-0076 (the owner, 30 Dec 2026; D517): an arbitrage fund is not split, all of it counts as debt. It replaces OD-30 (a),
+//     the shares before hedges, for these funds alone;
 //   KI-068: the Sample column follows the rebalancing plan (the store's after-list), typed cells kept;
 //   KI-086: typed cells are kept across a recompute; Re-seed discards the typed Sample allocations only, Reset to Actual
 //     the typed Current allocations and the typed CMV only (the live page re-seeded every cell on a full re-render);
@@ -15,6 +17,8 @@
 
 import type { Holding } from '../model/holding.ts';
 import type { HoldingLookthrough } from '../model/lookthrough.ts';
+import { isArbitrageHolding } from '../engine/lookthrough/arbitrage.ts';
+import { isHedgedScheme } from '../engine/lookthrough/hybrid.ts';
 
 export type CvsField = 'currAlloc' | 'currRet' | 'propAlloc' | 'propRet';
 export const CVS_FIELDS: readonly CvsField[] = ['currAlloc', 'currRet', 'propAlloc', 'propRet'];
@@ -171,9 +175,17 @@ export function cvsEquityShare(h: Pick<Holding, 'instrumentName' | 'categoryLabe
   return null;
 }
 
-export type CvsAllocation = { pct: number[][]; total: number; unPct: number; unCr: number; unNames: string[]; unFof: boolean; split?: true };
+/** CR-0076 (D517): an arbitrage fund by the look-through's own test (engine/lookthrough/arbitrage.ts), also where there is no look-through of it. */
+const isArbitrage = (h: Holding, lt: HoldingLookthrough | null): boolean =>
+  (lt ? isArbitrageHolding({ h, lt }) : isHedgedScheme(h.categoryLabel, h.instrumentName, '') && !isFoF(h));
 
-/** _cvsAllocate: percentages per row of the holdings of value, hybrids split by their sleeve, the rest Unallocated. */
+export type CvsAllocation = { pct: number[][]; total: number; unPct: number; unCr: number; unNames: string[]; unFof: boolean; split?: true;
+  /** CR-0076: an arbitrage fund is among them. */
+  arbitrage?: true };
+
+/** _cvsAllocate: percentages per row of the holdings of value, hybrids split by their sleeve, the rest Unallocated. CR-0076 (the owner: an
+ * arbitrage fund's "net equity becomes 0"): all of an arbitrage fund is in the Debt row of its product, whether the base file calls it Hybrid,
+ * Equity or Debt and whether or not there is a look-through of it, as on the IPS rows (engine/ips.ts). */
 export function cvsAllocate(holdings: readonly Holding[], ltOf: (h: Holding) => HoldingLookthrough | null): CvsAllocation {
   const acc = CVS_GROUPS.map((g) => g.rows.map(() => 0));
   const rows = holdings.filter((h) => h.inclusion.status === 'included' && h.cmv.kind === 'value');
@@ -185,11 +197,16 @@ export function cvsAllocate(holdings: readonly Holding[], ltOf: (h: Holding) => 
   const unNames: string[] = [];
   let unFof = false;
   let split = false;
+  let arbitrage = false;
   for (const h of rows) {
     const cmv = cmvOf(h);
-    const b = cvsBucket(h);
+    const own = cvsBucket(h);
+    const lt = ltOf(h);
+    const arb = (own === null || own[0] < 2) && isArbitrage(h, lt);
+    if (arb) arbitrage = true;
+    const b = arb ? cvsBucket({ ...h, assetClass: 'Debt' }) : own;
     if (b) { acc[b[0]]![b[1]]! += cmv; continue; }
-    const eq = cvsEquityShare(h, ltOf(h));
+    const eq = cvsEquityShare(h, lt);
     if (eq === null) {
       unCr += cmv;
       if (!unNames.includes(h.instrumentName)) unNames.push(h.instrumentName);
@@ -210,7 +227,7 @@ export function cvsAllocate(holdings: readonly Holding[], ltOf: (h: Holding) => 
     for (const p of flat) if (acc[p[0]]![p[1]]! > acc[big[0]]![big[1]]!) big = p;
     acc[big[0]]![big[1]] = Math.round((acc[big[0]]![big[1]]! + (100 - sum)) * 100) / 100;
   }
-  return { pct: acc, total: tot, unPct, unCr, unNames, unFof, ...(split ? { split: true as const } : {}) };
+  return { pct: acc, total: tot, unPct, unCr, unNames, unFof, ...(split ? { split: true as const } : {}), ...(arbitrage ? { arbitrage: true as const } : {}) };
 }
 
 // ---------- the view-model ----------
@@ -245,6 +262,8 @@ export const CVS = {
   slideHead: ['Particulars', 'Current Alloc %', 'Current Exp. Return %', 'Sample Alloc %', 'Sample Exp. Return %', 'Delta Alloc'] as const,
   slideProjHead: ['Particulars', 'Current Portfolio', 'Sample Portfolio', 'Difference'] as const,
   chartTitle: 'Allocation by asset class (%)',
+  /** CR-0076 (D517): on the screen and the slide, only where an arbitrage fund is in a column. */
+  arbitrageAsDebt: 'Arbitrage funds count as debt here: their shares are fully hedged.',
   /** Not in the live page: the store refuses a plan with a bad row, which the live page has no state for (W-179). */
   planRefused: 'The rebalancing plan has a refused row, so the Sample Portfolio is seeded from the current holdings.',
 } as const;
@@ -269,6 +288,8 @@ export type CvsVM =
       note: string | null; slideNote: string | null;
       /** CR-0043: a hybrid fund counts by its equity and debt parts in a column (the slide says so); absent when none does. */
       hybridSplit?: true;
+      /** CR-0076: the sentence on arbitrage funds (CVS.arbitrageAsDebt); absent when neither column has one. */
+      arbitrageAsDebt?: string;
       /** cvsExportWarning: '' when no total is "—". */
       exportWarning: string;
       planNote: string | null;
@@ -402,7 +423,7 @@ export function buildCvsVM(inp: CvsInput): CvsVM {
       years: years.map((x) => ({ y: x.y, label: CVS.nominal(x.y), cn: fCr(x.cn), pn: fCr(x.pn), cr: fCr(x.cr), pr: fCr(x.pr), dn: fBadge(x.dn), dnSign: x.dn === null ? null : x.dn >= 0 ? 'pos' : 'neg' })),
     },
     totals: { currRet: cr, propRet: pr, currAlloc: ca, propAlloc: pa, cadjRet: cadj, padjRet: padj, years },
-    note, slideNote, ...(cur.split || prop?.split ? { hybridSplit: true as const } : {}),
+    note, slideNote, ...(cur.split || prop?.split ? { hybridSplit: true as const } : {}), ...(cur.arbitrage || prop?.arbitrage ? { arbitrageAsDebt: CVS.arbitrageAsDebt } : {}),
     exportWarning: blankCols.length ? `The Current vs Sample slide shows NA for the ${blankCols.join(' and ')} totals: no expected return is set for the unallocated share (Current vs Sample tab).` : '',
     planNote: inp.planRefused ? CVS.planRefused : null,
   };
