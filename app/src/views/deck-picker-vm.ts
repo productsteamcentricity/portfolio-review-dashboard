@@ -37,6 +37,7 @@ import type { ReviewLookthrough, ScopeLookthrough } from '../model/lookthrough.t
 import type { DayNumber, Value } from '../model/value.ts';
 import type { TaxVM } from './tax-vm.ts'; // W-176
 import type { PlanTaxVM } from './plan-tax-vm.ts'; // CR-0063
+import type { PlanStagesVM } from './plan-stages-vm.ts'; // CR-0067
 import type { PerformanceResult } from '../engine/returns/performance.ts';
 import type { OverviewVM } from './overview-vm.ts';
 import type { ReturnsVM } from './returns-vm.ts';
@@ -208,6 +209,8 @@ export type DeckScenario = {
   aiAnalyst?: AiaResult | null;
   /** CR-0063: the tax of the plan's sales (store.ts scenarioOfFile), or why there is none; left out: nothing is said of it. */
   planTax?: PlanTaxVM;
+  /** CR-0067: the same sales in stages (store.ts scenarioOfFile), or why there are none. */
+  planStages?: PlanStagesVM;
 };
 
 /** A35: the observations of the deck's scope, run exactly as section 3 runs them, or why there are none. */
@@ -390,8 +393,8 @@ export function deckPerformanceVM(performance: PerformanceResult | null): { vm: 
 /** W-177: the With Rebalancing slides this piece draws, in deck order (the live deck's: rebal, rebalhold, postan, rbovlp,
  * rbimpact, proposedperf). */
 export const RB_SLIDES: readonly string[] = ['C-27', 'C-28', 'C-15:post', 'C-16:post', 'C-17:post', 'C-29', 'C-23'];
-/** CR-0063: Cost and Tax Impact, the tax of the plan's sales (views/plan-tax-vm.ts). */
-export const RB_TAX: readonly string[] = ['C-39'];
+/** CR-0063: Cost and Tax Impact, the tax of the plan's sales (views/plan-tax-vm.ts). CR-0067: What to Sell, and When (views/plan-stages-vm.ts). */
+export const RB_TAX: readonly string[] = ['C-39', 'C-32'];
 export const R_RB_TAX_NONE = 'The tax of the plan is not worked out for this deck';
 /** W-177: the reasons of the With Rebalancing slides. Defaults awaiting the owner (their wording; the family-only rule). */
 export const R_RB_SCOPE = 'The rebalancing plan is the family\'s: its slides are in a deck of the family scope only';
@@ -431,6 +434,7 @@ function rebalancingAbsent(inp: DeckInputs, scope: DeckScope): Map<string, strin
   if (!v.impact.equity && !v.impact.debt) out.set('C-29', v.post.why ?? R_RB_C29);
   if (!v.proposed.vm || v.proposed.vm.buckets.length === 0) out.set('C-23', v.proposed.empty ?? R_RB_C23);
   if (sc.planTax?.kind !== 'tax') out.set('C-39', sc.planTax ? sc.planTax.reason : R_RB_TAX_NONE); // CR-0063
+  if (sc.planStages?.kind !== 'stages') out.set('C-32', sc.planStages ? sc.planStages.reason : R_RB_TAX_NONE); // CR-0067
   return out;
 }
 

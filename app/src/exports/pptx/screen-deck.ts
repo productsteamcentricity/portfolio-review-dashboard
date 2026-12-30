@@ -80,6 +80,7 @@ import { c23Renderer, type C23VM } from './components/C-22-performance-sheet.ts'
 import { C27_TITLE, C28_TITLE, C29_TITLE, c27KeepsTax, c27Renderer, c28Renderer, c29Renderer, soldWhole } from './components/C-27-rebalancing.ts';
 import { c39Renderer } from './components/C-39-plan-tax.ts'; // CR-0063
 import { noPlanTax, PLAN_TAX, planTaxActionsNote, planTaxPlace, planTaxSaid, type PlanTaxPlace } from '../../views/plan-tax-vm.ts';
+import { c32Renderer } from './components/C-32-plan-stages.ts'; // CR-0067
 import { c40Renderer } from './components/C-40-ai-analyst.ts'; // W-178
 import type { PostVariant } from './components/C-15-analytics-equity.ts';
 import { rbDeckVMs, type RbDeckVMs } from '../../views/rebalancing-after-screen.ts';
@@ -362,7 +363,7 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     return (taxPlaced = planTaxPlace(inp.scenario?.planTax, { slide: ids.includes('C-39'), actions: !!a && ids.includes('C-27') }, (sentences) => !!a && c27KeepsTax(a.worksheet, asOnText, soldWhole(a.outcome), sentences, cambria)));
   };
   // D459: where the deck prints the figure, Rebalance and Why says where, never "not assessed"
-  const whyTax = () => { const p = taxPlace(), said = planTaxSaid(inp.scenario?.planTax); return said && (p === 'slide' || p === 'actions') ? { where: p, part: said.part } : null; };
+  const whyTax = () => { const p = taxPlace(), said = planTaxSaid(inp.scenario?.planTax), where = p === 'slide' || p === 'actions' ? p : ids.includes('C-32') && inp.scenario?.planStages?.kind === 'stages' ? 'stages' as const : null; return said && where ? { where, part: said.part } : null; }; // CR-0067: 'stages'
   const planAnalytics = () => rebalancingAnalytics(inp, inp.scenario?.after ?? null, inp.review.displayUnit, whyTax());
   // CR-0043: this deck shows the adviser's plan, so the slides beside it speak of it
   const showsPlan = !!inp.scenario?.after && ['C-27', 'C-28', 'C-29'].some((id) => ids.includes(id));
@@ -405,6 +406,11 @@ export function screenRenderers(inp: ScreenDeckInput, plan: DeckPlan, deckIds?: 
     },
     // CR-0063: the tax of the plan's sales (store.ts scenarioOfFile)
     'C-39': (pptx, slide, ctx) => c39Renderer(inp.scenario?.planTax ?? noPlanTax('file'), cambria)(pptx, slide, ctx),
+    // CR-0067: the same sales in stages, each with the plan's own reason; the basis of the tax stands here only without Cost and Tax Impact
+    'C-32': (pptx, slide, ctx) => {
+      const reasons = planAnalytics()?.reasons;
+      return c32Renderer(inp.scenario?.planStages ?? { kind: 'none', reason: noPlanTax('file').reason }, cambria, { reasonOf: (id) => reasons?.get(id) ?? inp.scenario?.plan.rows.find((r) => r.id === id)?.action ?? null, basis: !ids.includes('C-39') })(pptx, slide, ctx);
+    },
     'C-28': (pptx, slide, ctx) => c28Renderer(rb('C-28').v.sheet, cambria)(pptx, slide, ctx),
     'C-29': (pptx, slide, ctx) => c29Renderer(rb('C-29').v.impact, cambria)(pptx, slide, ctx),
     'C-23': (pptx, slide, ctx) => c23Renderer(c23VM(rb('C-23').v.proposed), cambria)(pptx, slide, ctx),

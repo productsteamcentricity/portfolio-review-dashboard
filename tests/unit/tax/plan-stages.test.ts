@@ -1,0 +1,305 @@
+// covers: DA-12 E-43 E-154
+// CR-0067 (D465, D470): the sales of a rebalancing plan in stages (engine/tax/plan-stages.ts): the dates, which units of a fund go on
+// which, in units, the oldest first, and the tax of that beside the tax of selling everything now. Every figure is checked
+// against answers worked by hand on synthetic books (tests/helpers/plan-stages-book.ts; the record CR-0067 shows the steps);
+// none is taken from the engine. Invented names, amounts and dates.
+
+import { describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readWorkbook } from '../../../app/src/ingest/workbook.ts';
+import { parseBaseFile } from '../../../app/src/ingest/base-file.ts';
+import { parseIrrFile } from '../../../app/src/ingest/irr-file.ts';
+import { dayToYmd, formatDay, ymdToDay } from '../../../app/src/engine/dates.ts';
+import { INST, TAX_RULES_I21, i21ByInst } from '../../../app/src/engine/tax/classify.ts';
+import { computeTaxLots, lotTerm } from '../../../app/src/engine/tax/lots.ts';
+import { planTax, type PlanChange } from '../../../app/src/engine/tax/plan-tax.ts';
+import { isDealingDay, longTermFrom, marchDayOf, planStages, stageDays, taxByHolding, type PlanStages, type PlanWhen, type StagedSale } from '../../../app/src/engine/tax/plan-stages.ts';
+import { financialYearOf } from '../../../app/src/engine/tax/rules.ts';
+import type { ClientId, HoldingId, SourceFileId } from '../../../app/src/model/ids.ts';
+import type { DayNumber } from '../../../app/src/model/value.ts';
+import { loadSheetJS } from '../../helpers/sheetjs.ts';
+import { bookBytes, type BookRow } from '../../fixtures/make-books.ts';
+import { FUND_HEADER, toWorkbook, type Cell } from '../../fixtures/make-irr-files.ts';
+import { flow, hold } from '../../helpers/tax-tab-book.ts';
+import { FUND, ONE, PARTS, SOLD, STAGES_BOOK, TAX, TWO } from '../../helpers/plan-stages-book.ts';
+
+const xlsx = loadSheetJS();
+const day = (y: number, m: number, d: number): DayNumber => ymdToDay(y, m, d)!;
+const AS_ON = day(2026, 9, 30);
+const MF = 'Mutual Funds';
+const near = (a: number | null | undefined, b: number, what: string, by = 0.01): void => { assert.ok(a !== null && a !== undefined && Math.abs(a - b) <= by, `${what}: ${String(a)} is not ${b}`); };
+
+type Sale = { part?: number; when?: PlanWhen };
+/** A plan over a book: the named funds sold, whole or `part` of them in hundredths of a percent, each with the adviser's word if it has one. */
+function setup(book: { book: BookRow[]; flows: Cell[][] }, sales: Readonly<Record<string, Sale>>, asOn: DayNumber = AS_ON) {
+  const now = (): string => '2026-12-30T00:00:00.000Z';
+  const base = parseBaseFile(readWorkbook(xlsx, bookBytes(xlsx, book.book)), { sourceId: 'b'.repeat(64) as SourceFileId, now });
+  const irr = parseIrrFile(readWorkbook(xlsx, toWorkbook(xlsx, [{ name: 'Tax Xirr', rows: [FUND_HEADER, ...book.flows] }])), { sourceId: 'c'.repeat(64) as SourceFileId, now });
+  const holdings = base.holdings, lots = computeTaxLots(holdings, irr.fund, { asOn }), fy = financialYearOf(asOn);
+  const changes: PlanChange[] = holdings.map((h) => {
+    const before = Math.round((h.cmv.kind === 'value' ? h.cmv.v : 0) * 1e9), part = sales[h.instrumentName] === undefined ? 0 : sales[h.instrumentName]!.part ?? 10000;
+    return { holdingId: h.id, before, after: before - Math.round((before * part) / 10000) };
+  });
+  const people = [...new Set(holdings.map((h) => h.clientId).filter((c): c is ClientId => c !== null))];
+  const inputs = {
+    personYear: people.map((clientId) => ({ clientId, fy, slabPct: 30, surchargePct: null, regime: null, assesseeMark: null, personKey: clientId as string, personSource: null })),
+    exemptionUsed: people.map((clientId) => ({ clientId, fy, amount: 'unused-confirmed' as const })),
+  };
+  const when = new Map<HoldingId, PlanWhen>(holdings.flatMap((h) => { const w = sales[h.instrumentName]?.when; return w === undefined ? [] : [[h.id, w] as const]; }));
+  const ctx = { asOn, inputs, when };
+  const run = planStages(lots, holdings, changes, ctx);
+  return { run, holdings, lots, changes, ctx, sale: (name: string): StagedSale => run.sales.find((s) => s.name === name)!, client: (label: string) => run.clients.find((c) => c.clientLabel === label)! };
+}
+const one = (name: string, cat: string, units: number | null, invested: number, mv: number, flows: ReadonlyArray<readonly [ymd: [number, number, number], price: number | null, amount: number]>, o: Partial<BookRow> = {}, asset = 'Equity'): { book: BookRow[]; flows: Cell[][] } =>
+  ({ book: [hold(ONE, name, cat, asset, MF, units, invested, mv, o)], flows: flows.map(([ymd, price, amount]) => flow(ONE, name, ymd, 'Purchase', price, -amount)) });
+const dates = (r: PlanStages): string[] => r.dates.map((d) => `${d.key} ${formatDay(d.day)}`);
+const parts = (s: StagedSale): Array<[string, number | null]> => s.parts.map((p) => [p.key, p.units === null ? null : Math.round(p.units * 1000) / 1000]);
+/** A sale's tax and its gains at the slab rate, the years added up. */
+const taxOf = (s: StagedSale): number | null => (s.taxes.length === 0 || s.taxes.some((x) => x.tax === null) ? null : s.taxes.reduce((a, x) => a + (x.tax as number), 0));
+const F = FUND.flexi;
+
+describe('the dates', () => {
+  test('March: the last dealing day on or before 26 March, week-ends and Good Friday by rule, 2026 to 2030', () => {
+    // 26 March: 2026 Thursday; 2027 Good Friday, so the Thursday before; 2028 a Sunday, so the Friday; 2029 Monday; 2030 Tuesday
+    assert.deepEqual([2025, 2026, 2027, 2028, 2029].map((fy) => formatDay(marchDayOf(fy))), ['26 Mar 2026', '25 Mar 2027', '24 Mar 2028', '26 Mar 2029', '26 Mar 2030']);
+  });
+  test('Good Friday of 2026 to 2030 is no dealing day, the days around it are', () => {
+    for (const [y, m, d] of [[2026, 4, 3], [2027, 3, 26], [2028, 4, 14], [2029, 3, 30], [2030, 4, 19]] as const) {
+      const g = day(y, m, d);
+      assert.deepEqual([g - 1, g, g + 1, g + 2, g + 3].map(isDealingDay), [true, false, false, false, true], `${y}`);
+    }
+  });
+  test('March is a date only while it is ahead, and the next financial year is the one after the review\'s', () => {
+    const at = (d: DayNumber): string[] => { const s = stageDays(d); return [s.march === null ? 'over' : formatDay(s.march), formatDay(s.nextFrom), formatDay(s.nextTo)]; };
+    assert.deepEqual(at(AS_ON), ['25 Mar 2027', '1 Apr 2027', '31 Mar 2028']);
+    assert.deepEqual(at(day(2027, 3, 24)), ['25 Mar 2027', '1 Apr 2027', '31 Mar 2028']);
+    assert.deepEqual(at(day(2027, 3, 25)), ['over', '1 Apr 2027', '31 Mar 2028']);
+    assert.deepEqual(at(day(2027, 4, 1)), ['24 Mar 2028', '1 Apr 2028', '31 Mar 2029']);
+  });
+  test('the first long-term day of a lot is the day lots.ts turns it long term, for every class of the table', () => {
+    let read = 0;
+    for (const rule of TAX_RULES_I21) for (const etf of [false, true]) for (const buy of [day(2021, 4, 1), day(2023, 6, 30), day(2024, 2, 29), day(2025, 8, 31), day(2026, 9, 30)]) {
+      const from = longTermFrom(rule, buy, etf);
+      if (from === null) { assert.notEqual(lotTerm(rule, buy, day(2040, 1, 1), etf), 'long', `${rule.inst} is never long term`); continue; }
+      // From 1 Apr 2025 on a sale is read by today's definitions (classify.ts I21_PERIODS_GATES); every review here is later.
+      if (from < day(2025, 4, 1)) continue;
+      assert.deepEqual([lotTerm(rule, buy, from - 1, etf), lotTerm(rule, buy, from, etf)], ['short', 'long'], `${rule.inst}, bought ${formatDay(buy)}`);
+      read++;
+    }
+    assert.ok(read > 100, `${read} cases read`);
+  });
+});
+
+describe('the plan of the synthetic book, against the answers worked by hand', () => {
+  const { run, sale, client, lots, holdings, changes, ctx } = setup(STAGES_BOOK, Object.fromEntries(SOLD.map((f) => [f, {}])));
+  test('three dates: the review\'s, 25 March, and the day the last units turn long term', () => {
+    assert.deepEqual(dates(run), ['now 30 Sep 2026', 'march 25 Mar 2027', 'later 6 May 2027']);
+    assert.deepEqual(run.dates.map((d) => d.fy), [2026, 2026, 2027]);
+  });
+  test('each fund: the units and the value on each date, and the gain', () => {
+    for (const [name, want] of Object.entries(PARTS)) {
+      const s = sale(name);
+      assert.deepEqual(s.parts.map((p) => p.key), want.map((w) => w[0]), name);
+      want.forEach(([, units, value, gain], i) => {
+        const p = s.parts[i]!;
+        near(p.units, units, `${name} units`); near(p.value, value, `${name} value`);
+        if (gain === null) assert.equal(p.gain, null); else near(p.gain, gain, `${name} gain`);
+        near(p.value, p.units! * s.perUnit!, `${name}: the value is the units at the review's value per unit`);
+      });
+    }
+    assert.equal(run.sales.length, SOLD.length, 'the fund that is kept has no row');
+  });
+  test('the day the waiting units turn long term is given: the day after twelve months', () => {
+    assert.deepEqual(sale(F).parts.map((p) => (p.longFrom === null ? null : formatDay(p.longFrom))), [null, '11 Mar 2027', '6 May 2027']);
+  });
+  test('why units go before they are long term: at a loss, or no date helps', () => {
+    assert.deepEqual([FUND.flexi, FUND.small, FUND.bond, FUND.value, FUND.mid].map((f) => sale(f).early), [[], ['loss'], ['no-date'], ['loss'], []]);
+  });
+  test('the tax of each investor and year, and what the stages change', () => {
+    for (const [label, k] of [[ONE, TAX.one], [TWO, TAX.two]] as const) {
+      const c = client(label), at = run.years.map((y) => y.tax.clients.find((x) => x.clientLabel === label)!.total);
+      near(c.allNow, k.allNow, `${label} all now`); near(c.staged, k.staged, `${label} in stages`); near(c.less, k.less, `${label} less`);
+      assert.deepEqual(at.map((v) => (v.kind === 'value' ? Math.round(v.v) : null)), [k.thisYear, k.later], label);
+      assert.equal(c.taxed, true);
+    }
+    near(run.family.allNow, TAX.family.allNow, 'all now'); near(run.family.staged, TAX.family.staged, 'in stages'); near(run.family.less, TAX.family.less, 'less');
+  });
+  test('the later year is at this year\'s rates with no exemption, and its own gains decide its surcharge', () => {
+    assert.deepEqual(run.years.map((y) => [y.fy, y.rates, y.keys]), [[2026, 'own', ['now', 'march']], [2027, 'this-year', ['later']]]);
+    const later = run.years[1]!.tax.clients.find((c) => c.clientLabel === ONE)!;
+    near(later.exemptionUsed, 0, 'no exemption'); assert.equal(later.step!.rate, 0);
+    near(run.years[0]!.tax.clients.find((c) => c.clientLabel === ONE)!.step!.rate, 0.1, 'this year reaches the first band');
+  });
+  test('the value sold in each year, and units still in a lock-in in neither figure', () => {
+    // 2026-27: One 1,00,00,000 + 20,00,000 + 15,00,000 + 12,50,000 + 9,00,000; Two 22,00,000 + 4,50,000 + 7,00,000
+    assert.deepEqual(run.years.map((y) => Math.round(y.value)), [19000000, 2050000]);
+    const e = sale(FUND.elss);
+    near(e.locked.units, 4000, 'units inside the lock-in'); near(e.locked.value, 360000, 'their value'); near(e.units, 5000, 'units sold');
+  });
+  test('all now is the plan\'s own tax, as the slide Cost and Tax Impact prints it', () => {
+    assert.deepEqual(run.allNow, planTax(lots, holdings, changes, ctx));
+  });
+  test('the tax by fund adds up to each investor\'s tax; a loss bears none; a gain at the slab rate is apart', () => {
+    for (const [label, k] of [[ONE, TAX.one], [TWO, TAX.two]] as const) near(run.sales.filter((s) => s.clientId === client(label).clientId).reduce((a, s) => a + (taxOf(s) ?? 0), 0), k.staged, label);
+    // One, 2026-27: 8,97,325 over long-term gains of 62,00,000 (flexi cap) and 2,00,000 (small cap); 2027-28: 7,800 on the flexi cap
+    assert.deepEqual(sale(F).taxes.map((x) => [x.fy, Math.round(x.tax as number)]), [[2026, Math.round((897325 * 62) / 64)], [2027, 7800]], 'flexi cap, by year');
+    near(taxOf(sale(FUND.small)), (897325 * 2) / 64, 'small cap');
+    assert.deepEqual([FUND.value, FUND.bond, FUND.focused].map((f) => sale(f).taxes.map((x) => [x.fy, x.tax, Math.round(x.slabGain)])), [[[2026, 0, 0]], [[2026, 0, 250000]], []], 'a loss, a gain at the slab rate, a sale left out');
+    near([...taxByHolding(run.allNow).values()].reduce((a, x) => a + (x.tax ?? 0), 0), TAX.family.allNow, 'all now by fund');
+  });
+});
+
+describe('which units go when', () => {
+  test('the units held back to the later date go in March with those before them, when they stand at a loss', () => {
+    // 1,000 u at 50 (long term by March, gain 10,000) and 500 u at 66 (long term in August 2027, loss 3,000), at 60 a unit
+    const s = setup(one(F, 'Flexi Cap Fund', 1500, 83000, 90000, [[[2026, 2, 2], 50, 50000], [[2026, 8, 3], 66, 33000]]), { [F]: {} });
+    assert.deepEqual([parts(s.sale(F)), s.sale(F).early, dates(s.run)], [[['march', 1500]], ['loss'], ['march 25 Mar 2027']]);
+    // the units at a loss are still short term on the day: the loss is a short-term one
+    near(s.sale(F).parts[0]!.lt, 10000, 'long'); near(s.sale(F).parts[0]!.st, -3000, 'short');
+  });
+  test('units at a loss go now, and newer units at a gain still wait', () => {
+    // 1,000 u at 70 (loss 10,000; long term by March) and 500 u at 40 (gain 10,000; August 2027), and 1,000 long-term u at 30
+    const s = setup(one(F, 'Flexi Cap Fund', 2500, 120000, 150000, [[[2022, 1, 5], 30, 30000], [[2026, 2, 2], 70, 70000], [[2026, 8, 3], 40, 20000]]), { [F]: {} });
+    assert.deepEqual([parts(s.sale(F)), s.sale(F).early, dates(s.run)], [[['now', 2000], ['later', 500]], ['loss'], ['now 30 Sep 2026', 'later 4 Aug 2027']]);
+  });
+  test('a fund no date makes long term goes now: bought after 1 Apr 2023 in debt, or too recent for its 24 months', () => {
+    const debt = setup(one(FUND.bond, 'Corporate Bond Fund', 1000, 10000, 12000, [[[2026, 8, 3], 10, 10000]], {}, 'Debt'), { [FUND.bond]: {} });
+    assert.deepEqual([parts(debt.sale(FUND.bond)), debt.sale(FUND.bond).early], [[['now', 1000]], ['no-date']]);
+    // A commodity fund is long term after 24 months: 600 u of May 2025 wait for 6 May 2027; 400 u of August 2026 (long term in 2028) go with them
+    const gold = 'Sample Sigma Gold Fund - Regular Plan - Growth';
+    const g = setup(one(gold, 'Gold', 1000, 10000, 15000, [[[2025, 5, 5], 10, 6000], [[2026, 8, 3], 10, 4000]], {}, 'Commodity'), { [gold]: {} });
+    assert.equal(g.lots.positions[0]?.taxRule, INST.commodityMf);
+    assert.deepEqual([parts(g.sale(gold)), g.sale(gold).early, dates(g.run)], [[['later', 1000]], ['no-date'], ['later 6 May 2027']]);
+    near(g.sale(gold).parts[0]!.st, 2000, 'the recent units are short term on the day');
+  });
+  test('units long term between March and the year\'s end wait for its first dealing day', () => {
+    // bought 28 Mar 2026: long term from 29 March 2027, after the March date
+    const s = setup(one(F, 'Flexi Cap Fund', 100, 5000, 6000, [[[2026, 3, 28], 50, 5000]]), { [F]: {} });
+    assert.deepEqual([parts(s.sale(F)), dates(s.run)], [[['later', 100]], ['later 1 Apr 2027']]);
+  });
+  test('a later day that is a week-end moves to the Monday', () => {
+    // bought 14 May 2026: long term from Saturday 15 May 2027
+    const s = setup(one(F, 'Flexi Cap Fund', 100, 5000, 6000, [[[2026, 5, 14], 50, 5000]]), { [F]: {} });
+    assert.deepEqual(dates(s.run), ['later 17 May 2027']);
+  });
+  test('the adviser\'s word: all now; nothing before March; all in the next year', () => {
+    const at = (when: PlanWhen): PlanStages => setup(STAGES_BOOK, { [F]: { when } }).run;
+    const now = at('now'), march = at('march'), later = at('later');
+    assert.deepEqual([parts(now.sales[0]!), now.sales[0]!.early, dates(now)], [[['now', 270000]], ['word'], ['now 30 Sep 2026']]);
+    near(now.family.less, 0, 'sold now both ways: no difference');
+    assert.deepEqual([parts(march.sales[0]!), dates(march)], [[['march', 240000], ['later', 30000]], ['march 25 Mar 2027', 'later 6 May 2027']]);
+    assert.deepEqual([parts(later.sales[0]!), dates(later)], [[['later', 270000]], ['later 6 May 2027']]);
+    assert.deepEqual([now, march, later].map((r) => r.sales[0]!.when), ['now', 'march', 'later']);
+    // the word stands above the loss: a fund at a loss waits for the date the adviser sets
+    assert.deepEqual(parts(setup(STAGES_BOOK, { [FUND.value]: { when: 'march' } }).sale(FUND.value)), [['march', 20000]]);
+  });
+  test('all in the next year, with every unit long term already: its first dealing day', () => {
+    assert.deepEqual(dates(setup(one(F, 'Flexi Cap Fund', 100, 5000, 6000, [[[2022, 1, 5], 50, 5000]]), { [F]: { when: 'later' } }).run), ['later 1 Apr 2027']);
+  });
+});
+
+describe('the units', () => {
+  test('a stage ends on a whole 0.001 unit, never on a part that is still short term, and the stages add up', () => {
+    // the file holds 1,000.777 units against 1,000 bought: each lot is scaled by 1.000777, so 600 u are 600.4662 and 400 u 400.3108
+    const s = setup(one(F, 'Flexi Cap Fund', 1000.777, 40000, 60046.62, [[[2022, 1, 5], 40, 24000], [[2026, 2, 2], 40, 16000]]), { [F]: {} }).sale(F);
+    assert.deepEqual(parts(s), [['now', 600.466], ['march', 400.311]]);
+    near(s.parts[0]!.units, 600.466, 'three decimals', 1e-9); near(s.units, 1000.777, 'every unit on file', 1e-9);
+    assert.deepEqual(s.parts[0]!.lots.map((l) => l.term), ['long']);
+    near(s.parts[0]!.value, 600.466 * 60, 'units at the value per unit', 1e-6); near(s.value, 60046.62, 'the whole value');
+    // the gain of a lot is its units x (value per unit less its cost per unit): 60 less 40 scaled to the file's invested value
+    near(s.parts[0]!.gain, 600.466 * (60 - 40000 / 1000.777), 'gain', 1e-6);
+  });
+  test('part of a holding: the oldest units first, so half of the flexi cap fund is long-term units alone', () => {
+    const s = setup(STAGES_BOOK, { [F]: { part: 5000 } });
+    assert.deepEqual([parts(s.sale(F)), dates(s.run)], [[['now', 135000]], ['now 30 Sep 2026']]);
+    near(s.run.family.less, 0, 'one date: nothing changes');
+  });
+  test('a holding without units on file is worked in rupees and gives no unit', () => {
+    const s = setup(one(F, 'Flexi Cap Fund', null, 50000, 60000, [[[2022, 1, 5], null, 30000], [[2026, 2, 2], null, 20000]]), { [F]: {} }).sale(F);
+    assert.deepEqual([parts(s), s.units, s.perUnit], [[['now', null], ['march', null]], null, null]);
+    near(s.parts[0]!.value, 36000, 'three fifths of the value'); near(s.parts[1]!.value, 24000, 'two fifths');
+  });
+  test('a sale whose lots are not known keeps its units and value, on the date the adviser sets, and has no gain and no tax', () => {
+    const s = setup(STAGES_BOOK, { [FUND.focused]: { part: 2500, when: 'march' }, [F]: {} }), x = s.sale(FUND.focused);
+    assert.deepEqual([x.leftOut, parts(x), x.gain, x.taxes], ['not-reconciled', [['march', 2500]], null, []]);
+    near(x.value, 175000, 'a quarter of 7,00,000');
+    assert.equal(s.run.years[0]!.tax.leftOut.length, 1, 'the year names it as left out');
+  });
+});
+
+describe('the years', () => {
+  test('a next year the rule table holds goes by its own rules, with its own exemption', () => {
+    // as on 30 Sep 2025: 2026-27 is in the table. 1,00,000 u bought 5 May 2025 at 40, at 50 a unit: a gain of 10,00,000
+    const s = setup(one(F, 'Flexi Cap Fund', 100000, 4000000, 5000000, [[[2025, 5, 5], 40, 4000000]]), { [F]: {} }, day(2025, 9, 30));
+    assert.deepEqual([dates(s.run), s.run.years.map((y) => [y.fy, y.rates])], [['later 6 May 2026'], [[2026, 'own']]]);
+    // all now: 10,00,000 x 20% and cess; in stages: (10,00,000 - 1,25,000) x 12.5% and cess
+    near(s.run.family.allNow, 208000, 'all now'); near(s.run.family.staged, 113750, 'in stages');
+  });
+  test('from the March date on there are two dates at most', () => {
+    const s = setup(one(F, 'Flexi Cap Fund', 200, 8000, 10000, [[[2022, 1, 5], 40, 4000], [[2026, 3, 29], 40, 4000]]), { [F]: { when: 'march' } }, day(2027, 3, 29));
+    assert.deepEqual([parts(s.sale(F)), dates(s.run), s.sale(F).when], [[['now', 100], ['later', 100]], ['now 29 Mar 2027', 'later 1 Apr 2027'], null]);
+  });
+  test('no tax figure where the review\'s own year is not in the rule table: the units and the gains stand', () => {
+    const s = setup(one(F, 'Flexi Cap Fund', 200, 8000, 10000, [[[2022, 1, 5], 40, 4000], [[2027, 6, 1], 40, 4000]]), { [F]: {} }, day(2027, 9, 30));
+    assert.deepEqual([s.run.family, s.sale(F).taxes.map((x) => x.tax)], [{ allNow: null, staged: null, less: null }, [null, null]]);
+    assert.deepEqual([parts(s.sale(F)), dayToYmd(s.run.dates[1]!.day).y], [[['now', 100], ['later', 100]], 2028]);
+    near(s.sale(F).gain, 2000, 'the gain');
+  });
+});
+
+describe('whatever the lots are: forty funds of invented lots, part or whole, three times over', () => {
+  // a small generator with a fixed seed: the same books in every run
+  const book = (seed: number) => {
+    let x = seed;
+    const next = (n: number): number => { x = (x * 48271) % 2147483647; return x % n; };
+    const kinds = [['Flexi Cap Fund', 'Equity'], ['Mid Cap Fund', 'Equity'], ['Corporate Bond Fund', 'Debt'], ['Gold', 'Commodity'], ['ELSS', 'Equity']] as const;
+    const rows: BookRow[] = [], flows: Cell[][] = [], sales: Record<string, Sale> = {};
+    for (let i = 0; i < 40; i++) {
+      const name = `Sample Tau ${i} Fund - Regular Plan - Growth`, [cat, asset] = kinds[next(5)]!, who = i % 3 === 0 ? TWO : ONE, nav = 20 + next(9000) / 100;
+      const lots = Array.from({ length: 1 + next(5) }, () => ({ units: 1 + next(900000) / 1000, price: nav * (0.5 + next(600) / 1000), ymd: [[2021, 2024, 2025, 2026, 2026, 2026][next(6)]!, 1 + next(8), 1 + next(28)] as [number, number, number] }));
+      const units = lots.reduce((s, l) => s + l.units, 0);
+      rows.push(hold(who, name, cat, asset, MF, Math.round(units * 1000) / 1000, lots.reduce((s, l) => s + l.units * l.price, 0), units * nav));
+      for (const l of lots) flows.push(flow(who, name, l.ymd, 'Purchase', l.price, -l.units * l.price));
+      sales[name] = next(3) === 0 ? { part: 500 + next(9000) } : {};
+    }
+    return setup({ book: rows, flows }, sales);
+  };
+  for (const seed of [11, 2027, 90210]) test(`seed ${seed}: the units add up, the oldest go first, and no unit waits for nothing`, () => {
+    const { run } = book(seed), days = new Map(run.dates.map((d) => [d.key, d.day]));
+    assert.equal(run.sales.length, 40);
+    assert.ok(run.dates.length <= 3 && run.dates.every((d) => isDealingDay(d.day)));
+    let waited = 0;
+    for (const s of run.sales) {
+      if (s.leftOut !== null || s.parts.length === 0) continue;
+      const at = s.parts.flatMap((p) => p.lots.map((l) => ({ l, key: p.key })));
+      near(s.parts.reduce((z, p) => z + (p.units as number), 0), s.units as number, `${s.name}: the units of its dates`, 1e-6);
+      near(s.parts.reduce((z, p) => z + p.value, 0), s.value, `${s.name}: the value of its dates`, 1e-6);
+      s.parts.forEach((p, i) => {
+        near(p.value, (p.units as number) * (s.perUnit as number), `${s.name}: units at the value of one unit`, 1e-4);
+        if (i < s.parts.length - 1) near((p.units as number) * 1000, Math.round((p.units as number) * 1000), `${s.name}: a whole 0.001 unit`, 1e-6);
+      });
+      for (let i = 1; i < at.length; i++) assert.ok(at[i - 1]!.l.day <= at[i]!.l.day, `${s.name}: the oldest units first`);
+      const helped = !s.early.includes('no-date') && !s.early.includes('loss');
+      for (const { l, key } of at) {
+        if (key === 'now') continue;
+        waited++;
+        if (helped) assert.equal(l.term, 'long', `${s.name}: what waits is long term on its date`);
+      }
+      // what is sold on a later date holds a unit that was not long term on the review's date, unless it only follows older units
+      s.parts.forEach((p, i) => { if (p.key !== 'now' && i === 0) assert.ok(p.longFrom !== null && p.longFrom > AS_ON && p.longFrom <= days.get(p.key)!, `${s.name}: it waits for a reason`); });
+      if ((s.gain as number) <= 0) assert.deepEqual(s.parts.map((p) => p.key), ['now'], `${s.name}: at a loss, now`);
+    }
+    assert.ok(waited > 10, `${waited} lots wait`);
+    // the tax of the funds is the tax of their investors, year by year, and all now is the plan's own
+    for (const y of run.years) for (const c of y.tax.clients) near(run.sales.filter((s) => s.clientId === c.clientId).reduce((z, s) => z + (s.taxes.find((x) => x.fy === y.fy)?.tax ?? 0), 0), c.total.kind === 'value' ? c.total.v : 0, `${c.clientLabel} ${y.fy}`);
+    near(run.clients.reduce((z, c) => z + (c.allNow as number), 0), run.family.allNow as number, 'all now');
+  });
+});
+
+describe('the classes the stages read', () => {
+  test('every row has its holding period in the class table, and an equity fund turns long term after twelve months', () => {
+    const eq = i21ByInst().get(INST.equityMf)!;
+    assert.equal(formatDay(longTermFrom(eq, day(2026, 5, 5), false)!), '6 May 2027');
+    assert.equal(formatDay(longTermFrom(i21ByInst().get(INST.commodityMf)!, day(2026, 5, 5), false)!), '6 May 2028');
+  });
+});
