@@ -96,6 +96,9 @@ On the example, against the Conservative profile:
 | Largest issuer | 33.33% | 43.90% | above the limit, by more: the debt no longer holds the fund's cash |
 | Sovereign; AAA; AA+ | 7.41%; 70.37%; 16.67% | 9.76%; 60.98%; 21.95% | the same |
 
+Under the table, after "Arbitrage funds counted as debt for these rows", which is true of the allocation rows, the page says: "In the market caps, sectors and stocks the shares and cash of
+arbitrage funds count as cash."
+
 A book with much money in arbitrage funds can so fall below the least share of large caps, since the cash is in the base. `engine/ips.ts`, which the current dashboard reads too, is not
 changed: `engine/ips-arbitrage.ts` says what the new dashboard feeds it.
 
@@ -133,9 +136,9 @@ The Moderator's, listed for the owner to overturn.
 ## Not done here
 
 - **Lines in files that other changes in work hold**, written and tried out, to follow once those are merged: the Snapshot's card on the market caps, the glance and the SWOT name the cash beside
-  the three sizes; the before-and-after tables of a plan (C-29) put it last; the debt slide (C-16) says what its averages count; a scope whose only shares are an arbitrage fund's has no equity
-  slide (until then C-15 shows one column of cash); the slide picker's reason names arbitrage funds where they are why there is no overlap; "including the shares held by 2 hybrid funds" no longer
-  counts an arbitrage fund among them.
+  the three sizes; the before-and-after tables of a plan (the page and C-29) put it last, not among the sizes and the sectors by its size; the IPS slide (C-12) has the sentence the page has; the
+  debt slide (C-16) says what its averages count; a scope whose only shares are an arbitrage fund's has no equity slide (until then C-15 shows one column of cash); the slide picker's reason names
+  arbitrage funds where they are why there is no overlap; "including the shares held by 2 hybrid funds" no longer counts an arbitrage fund among them.
 - **The averages** of yield and duration count an arbitrage fund with its cash (his ruling of 17 Dec 2026). On the example they are 6.79% and 2.62 years; on the debt part alone they would be 6.81%
   and 2.67 years.
 - **The current dashboard**, by his scope. Two texts are shared with it and stay: the rule card on overlapping funds, whose note ("no holding of a fund expected to hold equity is without one") does

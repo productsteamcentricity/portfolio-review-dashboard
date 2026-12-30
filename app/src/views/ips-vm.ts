@@ -78,6 +78,8 @@ export type IpsVM = {
   /** CR-0027 round 4 (the owner's rulings of 22 Dec 2026): the third sentence under the table (and on C-12's footnote, after
    * the other two), the arbitrage funds' value counted on the Debt row; null when no arbitrage fund is held. */
   arbitrage: string | null;
+  /** CR-0076: IPS_ARBITRAGE_PARTS, where the rows on the make-up of the equity count an arbitrage fund as cash; absent when none is held. */
+  arbitrageParts?: string;
   /** CR-0043: a hybrid fund counts here by its equity and debt parts (C-12 says so, for its shares then differ from the asset allocation's); absent when none does. */
   hybridSplit?: true;
   notes: string[];
@@ -267,6 +269,9 @@ export function unclassedSentence(u: { cr: number; share: number } | null): stri
 export function arbitrageSentence(u: { cr: number; share: number } | null): string | null {
   return u && u.cr !== 0 ? `Arbitrage funds counted as debt for these rows: Rs ${u.cr.toFixed(2)} Cr (${(u.share * 100).toFixed(2)}% of the portfolio).` : null;
 }
+/** CR-0076 (D494): that is true of the allocation rows. The rows on the make-up of the equity quote Equity Analytics, where the shares and cash of such a
+ * fund are a line of cash inside the hundred, so the three market caps do not add up to it: said after the sentence above. */
+export const IPS_ARBITRAGE_PARTS = 'In the market caps, sectors and stocks the shares and cash of arbitrage funds count as cash.';
 
 /** W-243 (release/batch-4): CR-0027's two sentences (unsplit, unclassed) and CR-0025's analyst's values and category allocation.
  * CR-0027 round 4: the arbitrage sentence, last. */
@@ -352,5 +357,6 @@ export function ipsVMOf(inp: { review: Pick<Review, 'holdings' | 'totals' | 'ass
   const overrides = inp.overrides ?? NO_IPS_OVERRIDES;
   const allocation = buildAllocationVM(resolveIps(inp.profile, overrides), categoryActuals(inp.review.holdings, inp.review.totals), inp.review.displayUnit ?? 'crore');
   const vm = buildIpsVM(ipsActualsOf(ips), inp.profile, inp.choice.plan, ipsUnsplitHybrid(ips), ipsUnclassed(ips), overrides, allocation, ipsArbitrage(ips));
+  if (family?.arbitrage?.asHeld) vm.arbitrageParts = IPS_ARBITRAGE_PARTS; // CR-0076
   return splitsHybrid(ips) ? { ...vm, hybridSplit: true } : vm;
 }

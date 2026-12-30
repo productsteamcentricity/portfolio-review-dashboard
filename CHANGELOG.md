@@ -11,7 +11,8 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **It is in no overlap:** not in the matrix, the pairs, the average, the slide, the workbook or the overlap after a plan. The sentence on how a hybrid fund is measured
   loses the word "arbitrage", in every book.
 - **Said where it counts:** under the equity tables and on C-15, "Arbitrage funds: their hedged shares and cash are shown as cash; the rest is in debt."; under "Debt and cash" of
-  the allocation, "of which cash in arbitrage funds"; C-15 draws the cash as a last column and a last bar, in dark grey.
+  the allocation, "of which cash in arbitrage funds"; under the IPS table, that its caps, sectors and stocks count that cash; C-15 draws the cash as a last column and a last
+  bar, in dark grey.
 - **The IPS rows** on market caps, the largest sector, stock and issuer, and the ratings follow the new shares; the allocation rows and the cash row stay as ruled on
   22 Dec 2026. The average yield and duration stay as they were.
 - **The CIO pages and the AI Analyst read the fund the same way:** the economic look-through has the cash on a line of its own above the total of the sectors, "net of hedges" is said only where

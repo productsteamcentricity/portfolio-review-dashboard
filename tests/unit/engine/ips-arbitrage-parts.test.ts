@@ -23,7 +23,7 @@ import { IPS_PROFILES, IPS_ROWS, ipsActuals, type IpsActual, type IpsInput, type
 import { ipsActualsOf } from '../../../app/src/engine/ips-arbitrage.ts';
 import { computeTotals } from '../../../app/src/engine/aggregate/totals.ts';
 import { computeAssetAllocation, computeLiquidity } from '../../../app/src/engine/aggregate/allocation.ts';
-import { buildIpsVM } from '../../../app/src/views/ips-vm.ts';
+import { buildIpsVM, IPS_ARBITRAGE_PARTS, ipsVMOf } from '../../../app/src/views/ips-vm.ts';
 import { arbRow, arbRun, BOOK, BOOK_WITHOUT, QUEBEC, SIERRA, THETA } from '../../helpers/arbitrage-world.ts';
 
 function inputOf(book: Parameters<typeof arbRun>[0]): IpsInput {
@@ -62,6 +62,16 @@ describe('CR-0076: the IPS rows of a book with an arbitrage fund', () => {
       return is.flatMap((r, i) => (was[i]!.state === r.state ? [] : [[name, r.key, was[i]!.status, r.status]]));
     });
     assert.deepEqual(moved, [['Conservative', 'lgCap', 'Within', '-12.37%']]);
+  });
+  test('the page says that the caps count the fund\'s shares and cash as cash, beside the sentence that it is debt for the allocation; no fund split, no line', () => {
+    const vmOf = (book: Parameters<typeof arbRun>[0]) => {
+      const { result } = arbRun(book), i = inputOf(book);
+      return ipsVMOf({ review: { holdings: i.holdings, totals: i.totals, assets: i.assets, liquidity: i.liquidity }, lookthrough: result, choice: { plan: 'regular', distributor: null, overrides: {} }, erTable: null, profile: 1 });
+    };
+    const vm = vmOf(BOOK);
+    assert.deepEqual([vm.arbitrage, vm.arbitrageParts], ['Arbitrage funds counted as debt for these rows: Rs 2.00 Cr (20.00% of the portfolio).', IPS_ARBITRAGE_PARTS]);
+    assert.equal(IPS_ARBITRAGE_PARTS, 'In the market caps, sectors and stocks the shares and cash of arbitrage funds count as cash.');
+    for (const book of [BOOK_WITHOUT, [arbRow(QUEBEC, 1), arbRow(SIERRA, 1)]]) assert.ok(!('arbitrageParts' in vmOf(book)));
   });
   test('a book whose equity analytics are mostly cash: the largest sector and stock are still a sector and a company', () => {
     /* Quebec 1 and Theta 9: 1 of shares beside 5.85 of cash. Bank 0.6 and HDFC Bank 0.5 of 6.85 */
