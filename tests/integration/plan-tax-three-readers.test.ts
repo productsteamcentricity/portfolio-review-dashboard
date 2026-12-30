@@ -118,7 +118,7 @@ describe('one plan, three readers: the slide, the sheet and the screen give the 
     assert.deepEqual(r.slideCells.at(-1), ['Total', '212.50', '76.00', '5.50', '5.00', '2.50', '2.00', '9.04', '1.17', '10.21']);
     const total = r.sheet.find((x) => x[0] === PLAN_TAX_TABLES.investor && x[1] === PLAN_TAX.totalLabel && x[H.indexOf('Line')] === PLAN_TAX_DETAIL.investorLines.taxTotal)!;
     assert.deepEqual([total[H.indexOf('Amount (₹)')], total[H.indexOf('On the slide (₹ Lakh)')]], [KNOWN.family.total, 10.21]);
-    assert.match(r.screen.byId.get('plan-tax-headline') ?? '', /^Estimated tax on the sales, worked on the number of units sold, oldest first: ₹10\.21 L with surcharge and cess, excluding 1 holding not assessed and gains at the slab rate\. Exit load: not assessed\.$/);
+    assert.match(r.screen.byId.get('plan-tax-headline') ?? '', /^Estimated tax on the sales, on units, oldest first: ₹10\.21 L with surcharge and cess, excluding 1 holding not assessed and gains at the slab rate\. Exit load: not assessed\.$/);
     // the back calculation is in the sheet and on the screen: the units sold and the purchases they come from
     assert.ok(r.sheet.some((x) => x[0] === PLAN_TAX_TABLES.sales && x[H.indexOf('Line')] === 'Purchase taken' && x[H.indexOf('Units')] === 200000));
     assert.match(r.screen.byId.get('plan-tax-sale-s0') ?? '', new RegExp(`${formatIndian(240000, 3).replace(/\./, () => '\\.')} .*${formatIndian(12000000, 2).replace(/\./, () => '\\.')}`));

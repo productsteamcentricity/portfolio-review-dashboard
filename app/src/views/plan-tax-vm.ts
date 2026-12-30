@@ -67,9 +67,17 @@ export const PLAN_TAX = {
   hidden: 'Tax on the sales: not shown here.',
   hiddenNotice: 'The estimated tax of the plan is not printed under Portfolio Actions: its basis does not fit the footnote there. Tick Cost and Tax Impact to show the estimate.',
   advice: 'Planning estimates, not tax advice.',
-  /** The owner's rule of 30 Dec 2026: the tax is worked on the number of units. `onValue`: a holding whose lots are kept in rupees. */
+  /** The owner's rule of 30 Dec 2026: the tax is worked on the number of units. `onUnitsShort`: the same in the footnote of Portfolio
+   * Actions, where the room decides whether the figure is printed at all (D460). */
   onUnits: 'worked on the number of units sold, oldest first',
+  onUnitsShort: 'on units, oldest first',
+  /** A holding whose lots are kept in rupees is worked on value, for one of two reasons (engine/tax/lots.ts), each said of its own
+   * holdings: the portfolio file gives no units for it; or its units are on file and a purchase carries no price in the transactions,
+   * so the units of each purchase are not known. The sale tells them apart: its units are null, or there (engine/tax/plan-tax.ts). */
   onValue: 'worked on value: no units on file',
+  onValueNoPrice: 'worked on value: a purchase without a price in the transactions file (a switch-in, as a rule)',
+  /** For both: each purchase is taken at the holding's average gain. */
+  onValueSplit: 'For a holding worked on value the split of the gain between long and short term is approximate.',
 } as const;
 
 export type PlanTaxVM =
@@ -93,7 +101,7 @@ export type PlanTaxVM =
     actionsHidden: string;
     /** What the estimate leaves out: the one list both the slide and the sentence under Portfolio Actions read. */
     leftOut: PlanTaxLeftOut[];
-    /** How the sales are worked: on the number of units sold, or on value where no holding sold has units on file. */
+    /** How the sales are worked, as the slide's foot says it: on the number of units sold, or on value where no sale is on units. */
     way: string;
     /** For the Review Snapshot (a later piece wires it): the tax with surcharge and cess, in rupees, null when not known, and its words. */
     headline: { taxTotal: number | null; tax: number | null; text: string; partial: boolean;
@@ -279,10 +287,20 @@ export function planTaxVMOf(t: PlanTax, review: Review, choice: TaxChoice): Plan
   // the owner's rule of 30 Dec 2026: worked on the number of units sold; a holding whose lots are kept in rupees is worked on value, and said
   const worked = t.sales.filter((s) => s.leftOut === null);
   const onValue = worked.filter((s) => !s.inUnits), anyUnits = worked.some((s) => s.inUnits);
-  const way = anyUnits ? PLAN_TAX.onUnits : 'worked on value, oldest purchase first (no units on file)';
+  // the two reasons, each said of its own holdings (a sale on value with its units on file has a purchase without a price)
+  const noUnits = onValue.filter((s) => s.units === null), noPrice = onValue.filter((s) => s.units !== null);
+  const namedBy = (xs: readonly PlanSale[], why: string): string => (xs.length === 0 ? '' : ` ${plural(xs.length, 'holding sold is', 'holdings sold are')} ${why} (${salesNamed(t, labelOf, xs)}).`);
+  const reasons = `${namedBy(noUnits, PLAN_TAX.onValue)}${namedBy(noPrice, PLAN_TAX.onValueNoPrice)}`;
+  const approx = onValue.length > 0 ? ` ${PLAN_TAX.onValueSplit}` : '';
+  // the slide's foot: "no units on file" only where that is the reason of every sale; else the paragraph gives each reason
+  const way = anyUnits ? PLAN_TAX.onUnits : `worked on value, oldest purchase first${noPrice.length === 0 ? ' (no units on file)' : ''}`;
+  const wayShort = anyUnits ? PLAN_TAX.onUnitsShort : way;
+  const byValue = `The amount of the plan is taken from the oldest purchases first, at the values of ${asOnText}, as if the whole plan were carried out on that day.`;
+  const oneReason = noPrice.length === 0 ? PLAN_TAX.onValue : noUnits.length === 0 ? PLAN_TAX.onValueNoPrice : null;
   const first = anyUnits
-    ? `Each sale is worked on the number of units sold: the amount of the plan at the value of one unit on ${asOnText}, to the nearest 0.001 unit, taken from the oldest units first, as if the whole plan were carried out on that day.${onValue.length > 0 ? ` ${plural(onValue.length, 'holding sold is', 'holdings sold are')} ${PLAN_TAX.onValue} (${salesNamed(t, labelOf, onValue)}).` : ''}`
-    : `Each sale is ${PLAN_TAX.onValue}. The amount of the plan is taken from the oldest purchases first, at the values of ${asOnText}, as if the whole plan were carried out on that day.`;
+    ? `Each sale is worked on the number of units sold: the amount of the plan at the value of one unit on ${asOnText}, to the nearest 0.001 unit, taken from the oldest units first, as if the whole plan were carried out on that day.${reasons}${approx}`
+    : oneReason !== null ? `Each sale is ${oneReason}. ${byValue}${approx}`
+    : `${reasons.trim()} ${byValue}${approx}`;
   paragraphs.push({
     id: 'how', lead: 'How it is worked.',
     text: `${first} ${rates ? `Rates: ${rates}.` : 'The sales realise no gain, so no tax arises on them.'} ${ex ? `${ex} ` : ''}Gains are shown before losses; a loss is set against gains of the same investor only${clients.length > 1 ? ', never across the family' : ''}.`,
@@ -294,7 +312,8 @@ export function planTaxVMOf(t: PlanTax, review: Review, choice: TaxChoice): Plan
   if (slab) paragraphs.push({ id: 'slab', lead: 'At the slab rate.', text: slab });
   if (gf.length > 0) paragraphs.push({ id: 'grandfather', lead: 'Bought before 1 Feb 2018.', text: `The sales take ${plural(gf.length, 'lot', 'lots')} bought before 1 Feb 2018, worth ${planMoney(gf.reduce((a, l) => a + l.value, 0))}. ${TAX_GRANDFATHER_NOTE}` });
   const notIn = leftOut.filter((x) => x.id !== 'slab');
-  if (notIn.length > 0) paragraphs.push({ id: 'left-out', lead: 'Not included.', text: notIn.map((x) => x.long).join(' ') });
+  // said FIRST among the notes: whatever a later layout does with the room, what the figure leaves out is the last thing to give way
+  if (notIn.length > 0) paragraphs.unshift({ id: 'left-out', lead: 'Not included.', text: notIn.map((x) => x.long).join(' ') });
   const unused = t.family.lossUnused ?? 0;
   paragraphs.push({
     id: 'outside', lead: 'Also outside this estimate.',
@@ -307,10 +326,12 @@ export function planTaxVMOf(t: PlanTax, review: Review, choice: TaxChoice): Plan
   const excluding = leftOut.length ? `, excluding ${list(leftOut.map((x) => x.short))}` : '';
   const text = figure === null
     ? (all.noRate ? `Tax on the sales: the gains of ${planMoney(t.family.slabGain ?? 0)} are taxed at the investor's slab rate, with no figure here.` : 'Tax on the sales: not assessed.')
-    : `Estimated tax on the sales, ${way}: ${figure}${excluding}.`;
+    : `Estimated tax on the sales, ${wayShort}: ${figure}${excluding}.`;
   // D460: the basis in short, for a deck that prints the figure without the slide
   const x = exemptionState(t, choice);
   const basis = [
+    // beside sales on units, the holdings worked on value are counted here too (where every sale is on value the sentence itself says so)
+    anyUnits && onValue.length > 0 ? `${plural(onValue.length, 'holding', 'holdings')} worked on value` : null,
     surchargeBasis(t, labelOf),
     x === null ? null : x.limit === null || x.unknown.length > 0 ? 'the yearly exemption not applied where its use is not known' : x.known.every((u) => u.v === 0) ? 'the yearly exemption taken as unused' : 'the yearly exemption less the amount entered as used',
     gf.length > 0 ? 'tax on units bought before 1 Feb 2018 may be overstated' : null,
