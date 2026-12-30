@@ -23,8 +23,12 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **Each section divider has a tick in the slide picker,** on by default: unticked, that divider is left out of the selected slides. All five dividers
   are in a deck as before.
 - **A single paragraph under a full table has its room** (Portfolio Analytics, Rebalance and Why): its height was measured as none.
-  No figure, row or sentence of a slide changes. Record, with the measures and what is not done:
-  [CR-0065](docs/change-requests/CR-0065-deck-fewer-slides-part-2.md).
+- **After the review, five things the reader sees:** the row of an unticked section divider says "Left out of the selected slides"; a fund
+  table of Portfolio Analytics that goes on to a further slide says so under it ("23 of 30, continued on the next slide"); the figures of the
+  tiles stand level where the tiles stand over the categories alone; all ten bullets of Recent Market Updates have one size (11 pt this month;
+  9.5 and 12 pt before); section 8 says that two slides with the same title share one slide in the deck. Record: CR-0065, section 8.
+  No figure, row or sentence of a slide changes; the line under a fund table that goes on is the one new line of words. Record, with the
+  measures and what is not done: [CR-0065](docs/change-requests/CR-0065-deck-fewer-slides-part-2.md).
 
 ### Added (W-289, CR-0063, new dashboard's deck; in review: a calculation on the deck, merged only with the financial review's GO and the owner's yes)
 - **Cost and Tax Impact, one slide straight after Portfolio Actions,** in a With Rebalancing deck whose plan sells a holding with purchase lots on

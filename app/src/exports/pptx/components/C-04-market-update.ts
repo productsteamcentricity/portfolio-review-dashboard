@@ -1,9 +1,10 @@
 // C-04 market-update (deck-design-system.md §6 "Market update", first section after the title; W-171, the live page's
 // CR-0017 / W-169 in the new app): the month's Market Update slides built natively from views/market-update.ts, with the
 // analyst's edits from section 8 and without the slides left out there: text and shapes, and PowerPoint charts carrying their
-// own data (editable in PowerPoint). One slide per Market Update slide, each with the deck's chrome (title band, logo, preview
-// marker). CR-0037: every box stands at the client deck's measured place, in inches on the 13.33 x 7.5 in slide, down to the
-// foot band; the slides carry no footnote (the client deck has none: this replaces D201's "Market update as of <month>").
+// own data (editable in PowerPoint). One deck slide per Market Update slide, or one for two of them under one title (CR-0065,
+// below), each with the deck's chrome (title band, logo, preview marker). CR-0037: every box stands at the client deck's measured
+// place, in inches on the 13.33 x 7.5 in slide, down to the foot band; the slides carry no footnote (the client deck has none: this
+// replaces D201's "Market update as of <month>").
 //
 // Text is never cut: a text that does not fit its box is set smaller, down to 70% of its size and never under 8 pt (§2.2
 // dense); one that still does not fit refuses the deck with a sentence naming the slide and the box. Colours are the deck's
@@ -24,9 +25,10 @@
 // read at their least sizes (c04Sheets): the two Commodity charts one above the other, each as wide as on a slide of its own, so its
 // months stand as they did; and the two Recent Market Updates slides, the table and its bullets with the further bullets under
 // them, in the largest type at which all of it holds: never under 70% of their own sizes, which is the least a slide of its own
-// sets them in when its text grows, nor under the deck's least type of 9 pt (recentPairPlan). Nothing is dropped; where the texts
-// do not hold so, or the analyst left one of the two out in section 8, each slide stands alone as before. Equity Update keeps its
-// two slides: the first is full, and the second's chart needs the whole width of a slide for its figures. Section 8 is not changed.
+// sets them in when its text grows, nor under the deck's least type of 9 pt (recentPairPlan). The bullets of the two then take ONE
+// size where one holds, so that the ten read as one list. Nothing is dropped; where the texts do not hold so, or the analyst left
+// one of the two out in section 8, each slide stands alone as before. Equity Update keeps its two slides: the first is full, and
+// the second's chart needs the whole width of a slide for its figures. Section 8 shows the month's slides one by one, as before.
 
 import { ARROW_GLYPH, formatCode, runsOf, type LineSlide, type MarketChart, type MarketDeck, type MarketPicture, type MarketRich, type MarketRun, type MarketSlide,
   type RecentBulletsSlide, type RecentTableSlide } from '../../../views/market-update.ts';
@@ -341,6 +343,8 @@ export const C04_PAIR_SCALES: readonly number[] = [1, 0.95, 0.9, 0.85, 0.8, 0.75
 /** Recent Market Updates on one slide: the gap between its table, the table's bullets and the further bullets; where the source
  * lines begin; the bullets' box; their sizes on slides of their own. */
 const RP = { gap: 4, bottom: 6.58 * 72, bullets: inches(0.18, 0, 13, 0), first: 13, second: 16 } as const;
+/** CR-0065: the least ONE size for all the bullets of the two slides may be: what the further bullets have at the smallest share (11 pt). */
+export const C04_PAIR_ONE_LEAST = Math.max(C04_PAIR_FLOOR_PT, Math.floor(RP.second * SHRINK_TO * 2) / 2);
 
 export type RecentPair = { table: number; rowMin: number; tableH: number; first: { size: number; gap: number; h: number }; second: { size: number; gap: number; h: number } };
 
@@ -356,26 +360,38 @@ function richNeed(items: readonly MarketRich[], w: number, z: number, gap: numbe
  * their own sizes (never under 70%, nor under 9 pt) at which the table, its bullets and the further bullets hold over the source
  * lines, each row and each paragraph whole; null when they do not hold so (the two then keep a slide each). Room left over goes to
  * the rows of the table first, up to the row the owner's slide has for that type, then between the paragraphs.
+ * CR-0065: the bullets of the two slides take ONE size wherever one holds, so that they read as one list. At the share found so, the
+ * sizes between the two the bullets have there are tried, the largest first and none under C04_PAIR_ONE_LEAST; where none holds
+ * there, the smaller shares are tried for one in the same way. Where the bullets hold in one size at no share, each keeps its own
+ * size at the share found first, as before. The same months share a slide as before, and no table is set larger than it was.
  */
 export function recentPairPlan(a: RecentTableSlide, b: RecentBulletsSlide, measure: Measure): RecentPair | null {
   const { heights } = recentGrid(a, measure);
   const w = RP.bullets.w, room = RP.bottom - RT_ROOM.y, least = (z: number): number => z * 0.35;
   const count = (items: readonly MarketRich[]): number => items.filter((x) => runsOf(x).some((r) => xmlSafe(r.text).trim() !== '')).length;
   const gaps = Math.max(0, count(a.bullets) - 1) + Math.max(0, count(b.bullets) - 1);
+  let own: RecentPair | null = null; // each in its own size, at the largest share that holds them so: kept where no share holds one size
   for (const s of C04_PAIR_SCALES) {
     const at = (size: number): number => Math.max(C04_PAIR_FLOOR_PT, Math.floor(size * s * 2) / 2);
     const table = at(RT_SIZE), z1 = at(RP.first), z2 = at(RP.second), tight = table * LINE + RT_PAD[0] + RT_PAD[2];
     const tall = (rowMin: number): number => heights(table, rowMin).reduce((t, h) => t + h, 0);
-    const texts = 2 * RP.gap + richNeed(a.bullets, w, z1, least(z1), measure) + richNeed(b.bullets, w, z2, least(z2), measure);
-    if (room - tall(tight) - texts < 0) continue;
-    const rowMin = Math.min((RT_ROW * table) / RT_SIZE, tight + (room - tall(tight) - texts) / (a.rows.length + 1));
-    const tableH = tall(rowMin), spare = Math.max(0, room - tableH - texts);
-    // what is still left over goes between the paragraphs, a line of their type at the most
-    const more = gaps === 0 ? 0 : spare / gaps;
-    const g1 = Math.min(z1, least(z1) + more), g2 = Math.min(z2, least(z2) + more);
-    return { table, rowMin, tableH, first: { size: z1, gap: g1, h: richNeed(a.bullets, w, z1, g1, measure) }, second: { size: z2, gap: g2, h: richNeed(b.bullets, w, z2, g2, measure) } };
+    const need = (first: number, second: number): number => 2 * RP.gap + richNeed(a.bullets, w, first, least(first), measure) + richNeed(b.bullets, w, second, least(second), measure);
+    const free = room - tall(tight);
+    if (free - need(z1, z2) < 0) continue;
+    const plan = (first: number, second: number): RecentPair => {
+      const texts = need(first, second);
+      const rowMin = Math.min((RT_ROW * table) / RT_SIZE, tight + (free - texts) / (a.rows.length + 1));
+      const tableH = tall(rowMin), spare = Math.max(0, room - tableH - texts);
+      // what is still left over goes between the paragraphs, a line of their type at the most
+      const more = gaps === 0 ? 0 : spare / gaps;
+      const g1 = Math.min(first, least(first) + more), g2 = Math.min(second, least(second) + more);
+      return { table, rowMin, tableH, first: { size: first, gap: g1, h: richNeed(a.bullets, w, first, g1, measure) }, second: { size: second, gap: g2, h: richNeed(b.bullets, w, second, g2, measure) } };
+    };
+    // one size for all the bullets: the largest between their two sizes of this share at which all of it still holds
+    for (let z = z2; z >= Math.max(z1, C04_PAIR_ONE_LEAST); z -= 0.5) if (free - need(z, z) >= 0) return plan(z, z);
+    if (own === null) own = plan(z1, z2);
   }
-  return null;
+  return own;
 }
 
 type Pair = { kind: 'lines'; a: LineSlide; b: LineSlide } | { kind: 'recent'; a: RecentTableSlide; b: RecentBulletsSlide; plan: RecentPair };

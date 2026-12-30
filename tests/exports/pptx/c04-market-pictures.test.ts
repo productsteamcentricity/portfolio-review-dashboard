@@ -41,7 +41,8 @@ test('1. the full deck: one slide for each picture, in order, in place of the mo
   store.dispatch({ type: 'market-pictures', pictures: [A, B, C] });
   const { bytes, slides, ids } = await full(store, w);
   assert.deepEqual(ids, before.ids, 'the same plan slides: the pictures are C-04, after its divider');
-  assert.equal(before.slides.length - slides.length, 5, 'three pictures for the eight built-in slides (W-196)');
+  // CR-0065: the month's eight slides stand on six deck slides (two pairs of one title share a slide), so three pictures are three fewer
+  assert.equal(before.slides.length - slides.length, 3, 'three pictures for the six deck slides of the eight built-in ones (W-196, CR-0065)');
   assert.ok(!slides.some((s) => BUILT_IN.test(s.xml)), 'no built-in slide');
   assert.deepEqual(picturesOf(slides).map((s) => s.index), [3, 4, 5]);
   assert.equal(slides[1]!.shapes.find((o) => o.name === 'C-03 divider title')?.text, 'Market Update', 'the divider keeps its title');

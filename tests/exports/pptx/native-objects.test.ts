@@ -251,6 +251,30 @@ test('KPI strip, CR-0065: the height a strip with second lines needs in a width:
   assert.equal(kpiStripNeed(six, 300, cambria), KPI_STRIP_LAYOUT.hSub + (cambria.lines(six[0]!.label, 7.5, false, room6) + cambria.lines(six[0]!.sub, 7.5, false, room6) - 2) * 7.5 * 1.2);
 });
 
+test('KPI strip, CR-0065: `level`: in a strip made taller every tile\'s text starts at the top, where the fullest tile\'s stands when centred, so the figures stand level; not asked for: each tile centred, as before', async () => {
+  const items = [{ value: '14', label: 'Mutual funds held', sub: 'Before: 12' }, { value: '13.15%', label: 'Three-year return (weighted)', sub: 'over 96.50% (before: not available)' }];
+  const w = 190, h = kpiStripNeed(items, w, cambria);
+  const room = (w - KPI_STRIP_LAYOUT.gap) / 2 - 2 * 7.2 - 0.75;
+  const lines = items.map((k) => cambria.lines(k.label, 7.5, false, room) + cambria.lines(k.sub, 7.5, false, room));
+  assert.ok(lines[0] === 2 && lines[1]! > 2 && h > KPI_STRIP_LAYOUT.hSub, `one tile of two lines under its figure, one of ${lines[1]}: the strip is ${h} pt tall`);
+  const drawn = async (level?: boolean) => {
+    const { slide } = await slideOf((s) => { addKpiStrip(s, { x: 20, y: 80, w, h }, items, 'T-01', true, level); return []; });
+    const anchors = [...slide.xml.matchAll(/<a:tcPr\b([^>]*?)\/?>/g)].map((m) => /anchor="(\w+)"/.exec(m[1]!)?.[1] ?? null);
+    const cells = slide.tables[0]!.rows[0]!.cells;
+    assert.equal(anchors.length, cells.length);
+    return [0, 2].map((i) => ({ anchor: anchors[i], top: Math.round(cells[i]!.margins[0] * 100) / 100, bottom: cells[i]!.margins[2], words: cells[i]!.runs.map((r) => r.text) }));
+  };
+  const [level, centred, usual] = [await drawn(true), await drawn(false), await drawn()];
+  // the room over a figure and two lines centred in the usual height
+  const top = Math.round((3.6 + (KPI_STRIP_LAYOUT.hSub - (13.5 + 2 * 7.5) * 1.2 - 7.2) / 2) * 100) / 100;
+  assert.deepEqual(level.map((t) => [t.anchor, t.top, t.bottom]), [['t', top, 3.6], ['t', top, 3.6]], 'both tiles start at one height');
+  assert.deepEqual(centred.map((t) => [t.anchor, t.top, t.bottom]), [['ctr', 3.6, 3.6], ['ctr', 3.6, 3.6]]);
+  assert.deepEqual(usual, centred, 'not asked for: as before');
+  assert.deepEqual(level.map((t) => t.words), centred.map((t) => t.words), 'the same words');
+  // the fullest tile stands where it stood centred: the same room over its text as half of what its lines leave of the height
+  assert.ok(Math.abs(top - (3.6 + (h - 7.2 - (13.5 + Math.max(...lines) * 7.5) * 1.2) / 2)) < 0.01, `${top} pt over the text of the fullest tile`);
+});
+
 test('insight line: one text box holding the word and the sentence, tall enough for its lines', async () => {
   const text = 'A sentence of the slide that says what its table means for the reader. '.repeat(4).trim();
   const h = insightLineHeight(text, 400, cambria);

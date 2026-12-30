@@ -41,12 +41,14 @@ const NOT_EXERCISED: readonly string[] = [
 // CR-0050: C-07 is the owner's designed slide: four cards and six rows, each with its bar, figure and tag, and six measures at the foot,
 // every one a native shape with its own text; one table could not hold the cards beside the rows.
 /** The most objects a slide of the type has, the layout's own (title band, rule, foot band, logo) among them.
- * C-47 went from 11 to 13 with CR-0055, on purpose: the slide was drawn again as one page (the record names its thirteen objects). */
+ * C-47 went from 11 to 13 with CR-0055, on purpose: the slide was drawn again as one page (the record names its thirteen objects).
+ * C-54 went from 13 to 14 with CR-0065, on purpose: a first slide whose fund table goes on has a line under that table that says so
+ * ("23 of 30, continued on the next slide"); every other slide of the type has 13 at the most, as before. */
 const OBJECT_CEILING: Readonly<Record<string, number>> = {
   'C-01': 7, 'C-03': 6, 'C-04': 20, 'C-05': 7, 'C-06': 5, 'C-07': 56, 'C-08': 14, 'C-09': 9,
   'C-10': 9, 'C-11': 9, 'C-12': 7, 'C-13': 17, 'C-14': 17, 'C-15': 15, 'C-16': 14, 'C-17': 9, 'C-18': 10,
   'C-19': 7, 'C-20': 8, 'C-21': 7, 'C-22': 9, 'C-23': 7, 'C-24': 8, 'C-25': 8, 'C-26': 9, 'C-27': 6,
-  'C-28': 6, 'C-29': 8, 'C-40': 10, 'C-44': 7, 'C-45': 8, 'C-47': 13, 'C-48': 12, 'C-49': 9, 'C-54': 13, 'C-55': 9,
+  'C-28': 6, 'C-29': 8, 'C-40': 10, 'C-44': 7, 'C-45': 8, 'C-47': 13, 'C-48': 12, 'C-49': 9, 'C-54': 14, 'C-55': 9,
   'C-56': 1, // CR-0062: the logo page holds the logo alone; the divider lost its plate (7 to 6)
 };
 

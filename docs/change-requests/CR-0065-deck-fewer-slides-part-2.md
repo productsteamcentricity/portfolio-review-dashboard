@@ -7,9 +7,9 @@
   on by default; each gets a tick).
 - **Status:** in review (W-292, 30 Dec 2026).
 - **Scope:** the new dashboard's deck (Pre- and Post-Rebalancing Portfolio Analytics, the Market Update slides, the slide picker)
-  and their tests. No calculation changes: every figure, every row and every sentence of a slide is the one printed before. The
-  current dashboard's `index.html` and its insights bundle are unchanged. The table fit (`fit.ts`) changes for one table only, the
-  Rebalancing Holding Sheet (section 7).
+  and their tests. No calculation changes: every figure, every row and every sentence of a slide is the one printed before; one
+  line of words is new, under a fund table that goes on to a further slide (section 8). The current dashboard's `index.html` and
+  its insights bundle are unchanged. The table fit (`fit.ts`) changes for one table only, the Rebalancing Holding Sheet (section 7).
 
 ## 1. Pre- and Post-Rebalancing Portfolio Analytics: one slide each
 
@@ -32,14 +32,16 @@ Rules (`components/C-54-weighted-analytics.ts`):
   1. *beside*: the tiles across the slide, the categories left and the funds right, the paragraphs across the slide under both;
   2. *column*: the tiles across the slide, the funds down the whole height under them, the paragraphs under the categories;
   3. *tall*: the funds from the top of the slide to its foot, the tiles over the categories only (as tall as their lines need in
-     that width, `kpiStripNeed`), the paragraphs under the categories.
+     that width, `kpiStripNeed`), the paragraphs under the categories. The text of every tile starts at one height there, so that
+     the figures stand level (section 8).
   The first that holds both tables on the slide is taken, first with the paragraphs at 13, 12 or 11 pt, and only then at 10 or 9 pt.
 - **The floor is the deck's:** no table under 9 pt type and no row under 12.8 pt (`fit.ts`, unchanged); the paragraphs never under
   9 pt. A slide of 29 funds has 30 lines of 12.9 pt.
 - **More funds than a slide holds:** the first slide keeps its tiles, categories and paragraphs and takes as many funds as fit; the
   rest stand on further slides of funds alone, in as few columns and slides as hold them, the count in the title ("(1/2)", "(2/2)").
   A further slide never has fewer than eight lines (`restLeast`), so that it is not left mostly blank: the first slide gives up lines
-  for it, and the rows of a further slide grow to 32 pt at the most. 30 funds are 23 and 8 lines; 40 are 26 and 15.
+  for it, and the rows of a further slide grow to 32 pt at the most. 30 funds are 23 and 8 lines; 40 are 25 and 16.
+- **A fund table that goes on says so under it,** on every slide but its last: "23 of 30, continued on the next slide" (section 8).
 - **One arrangement for the two slides of a plan,** so that the reader finds each part at the same place before and after. Where both
   sides fit one slide, it is the first arrangement that holds both; else the arrangement with the fewest slides over the two sides.
   Each side then has the slides its own funds need: a plan that goes from 30 funds to 16 has two slides before and one after.
@@ -72,14 +74,17 @@ Rules (`components/C-04-market-update.ts`, `c04Sheets`):
   and 16 pt) at which all of it holds over the source lines, every row and every paragraph whole: 100%, 95%, 90%, 85%, 80%, 75%,
   70%. Never under 70%, which is the least a slide of its own sets a text in when its text grows, and never under 9 pt. Room left
   over goes to the rows of the table, then between the paragraphs. Where the texts do not hold even so, the two keep a slide each.
-  This month's hold at 75%: the table and the further bullets at 12 pt, the table's bullets at 9.5 pt.
+- **All the bullets of that slide have one size wherever one holds** (section 8), so that the ten read as one list. This month's
+  hold at 75%: the table at 12 pt and all ten bullets at 11 pt.
 - Nothing of a slide is dropped, and the order of the month's slides is kept.
+- **Section 8** shows the month's slides one by one, as before. Its lead says: "In the deck, two slides with the same title share
+  one slide where both fit."
 
 ## 3. A tick for each section divider
 
 | | Before | Now |
 | --- | --- | --- |
-| A divider's row in the slide picker | "Follows the picks", an empty tick that could not be set | the same words, and **a tick that works**, ticked |
+| A divider's row in the slide picker | an empty tick that could not be set, and no words | **a tick that works**, ticked; no words beside the title, as beside any ticked slide |
 | Unticked | | the row reads "Left out of the selected slides"; "Download the selected slides" leaves that divider out and lists it under what is not in the deck: "The section divider is unticked in the slide picker" |
 
 Rules:
@@ -118,6 +123,8 @@ On the test books (a preview build, the month's market update of the repository)
 - **The table fit is touched for the Rebalancing Holding Sheet alone** (section 7): the current dashboard's bundle reaches `fit.ts`,
   and its check holds.
 - No divider is taken out by default (D472).
+- **The line under a table that goes on is the fund table's alone.** The categories of a book with very many categories go on
+  across slides as every paged table of the deck does, with the count in the title.
 
 ## 6. A page with nothing to show never stops the deck
 
@@ -163,6 +170,47 @@ Rules:
 - Proven at 14 to 20 rows, with the longest name of every length from 20 to 60 characters: no cell needs more height than its row,
   and the table ends inside the content area. On the rule as it was, the same test fails at every one of the seven row counts.
 
+## 8. After the review: five things the reader sees
+
+| | Before | Now |
+| --- | --- | --- |
+| The row of an unticked section divider (the slide picker) | the title and an empty tick, no words | "Left out of the selected slides" beside the title |
+| The tiles over the categories alone (Portfolio Analytics, the *tall* arrangement) | each tile's text centred in the tile: a tile whose second line wraps had its figure higher than its neighbours' | every tile's text starts at one height: the figures stand level |
+| A fund table of Portfolio Analytics that goes on to a further slide | it ended without a total and without a word; only "(1/2)" in the title said so | under it, at the right: "23 of 30, continued on the next slide" |
+| Recent Market Updates on one slide | the table's two bullets at 9.5 pt, the further eight at 12 pt | all ten at 11 pt |
+| Section 8, its lead and its summary | "The ... Market Update slides, as they go into the deck": eight cards, six slides | "The ... Market Update slides. In the deck, two slides with the same title share one slide where both fit."; the summary: "... before they go into the deck." |
+
+Rules:
+
+- **The picker** prints the words of a row's state where the row is not simply ticked: a slide that cannot be picked, one that is
+  always in a deck, and now a divider that is unticked. A ticked divider has no words beside it, as before.
+- **The tiles** (`addKpiStrip`, `level`): in a strip made taller because a label wraps, every tile's text starts at the top of the
+  tile, at the place the text of the fullest tile has when centred. Asked for by Portfolio Analytics in its *tall* arrangement
+  only; every other strip of the deck is drawn as before.
+- **The line under a fund table that goes on** (`c54Continued`): the lines the reader has seen by the end of the slide, of all the
+  lines of the table; the total is no line. In 9 pt italics at the right, directly under the table (under the tallest column on a
+  slide of funds alone), on every slide of the table but its last. The table leaves the room of one line for it (12.8 pt), so a
+  first slide whose column was full holds one line fewer: 40 funds are 25 and 16 lines (26 and 15 before). A table that ends on
+  its slide has no such line and loses no room.
+- **One size for the bullets** (`recentPairPlan`): the share is found as before, the largest at which the table and the bullets
+  hold in their own sizes. There the sizes between the two the bullets have are tried, the largest first and none under 11 pt
+  (the least of the further bullets, 70% of their 16 pt); where none holds, the smaller shares are tried for one in the same way.
+  Where the bullets hold in one size at no share, each keeps its own size at the share found first, as before (the table's two
+  bullets are then much longer than this month's). The same months share a slide as before, and no table is set larger than it
+  was. This month: the table 12 pt as before, the bullets 11 pt (9.5 and 12 pt before).
+- **The words** of section 8 and of the head comment of the component say what the deck does: two of the month's slides under one
+  title share a deck slide.
+
+Numbers in tests that moved, each with its cause:
+
+| Test | Was | Is | Cause |
+| --- | --- | --- | --- |
+| `c04-market-pictures.test.ts`: slides fewer with three pictures in place of the month's slides | 5 | 3 | the month's eight slides stand on six deck slides (section 2), so three pictures replace six slides; the number had been left at the count of eight |
+| `c54-fund-paging.test.ts`: 40 funds on two slides | 26 and 15 lines | 25 and 16 | the room of the line under the table |
+| `c04-recent-market.test.ts`: the sizes of the shared slide | 12, 9.5 and 12 pt | 12, 11 and 11 pt | one size for the bullets |
+| `deck-client-ready.test.ts`: the most objects on a slide of Portfolio Analytics | 13 | 14 | the line is one object more on a slide whose fund table goes on; every other slide of the type has 13 at the most |
+| `C54_LAYOUT.textBoxBudget` (read by the editability test) | 7 | 8 | the same line |
+
 ## Tests
 
 `tests/exports/pptx/c54-fund-paging.test.ts` (the three arrangements by the number of funds, the split of 30 and 40 funds, one
@@ -173,3 +221,7 @@ the pair, a slide left out), `tests/exports/pptx/deck-full-pages.test.ts` (the t
 `tests/workflows/w-07b-divider-ticks.test.ts` (the rule and the picker), `tests/acceptance/deck-client-ready.test.ts` (the outlines).
 `tests/exports/pptx/deck-empty-plans.test.ts` (section 6: the decks of one holding with a typed fund, the page without a tile),
 `tests/exports/pptx/c28-indented-names.test.ts` and `tests/exports/pptx/fit.test.ts` (section 7: 14 to 20 rows; the column named).
+Section 8: `tests/workflows/w-07b-divider-ticks.test.ts` (the picker drawn: the words on the row of an unticked divider),
+`tests/exports/pptx/native-objects.test.ts` (`level`), `tests/exports/pptx/c54-fund-paging.test.ts` (the line under a fund table that
+goes on, in each arrangement; the tiles level), `tests/exports/pptx/c04-recent-market.test.ts` (test 8: one size, where it holds and
+where each keeps its own), `tests/exports/pptx/c04-market-pictures.test.ts` (three pictures, three slides fewer).

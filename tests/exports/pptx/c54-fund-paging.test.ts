@@ -4,6 +4,7 @@
 // CR-0065 (fewer slides): one slide wherever the tables hold at the deck's least type (9 pt, rows of 12.8 pt): the funds beside the
 // categories under the tiles, or down the whole slide with the tiles over the categories; with more funds the first slide holds as many
 // as fit and a further slide only the rows left, never fewer than eight lines. Each slide of a plan takes the slides its own funds need.
+// A fund table that goes on says so under it ("23 of 30, continued on the next slide"); over the categories alone the tiles' figures stand level.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +15,8 @@ import { checkSlide } from '../../helpers/deck-checks.ts';
 import { compositionRows } from '../../../app/src/commentary/rebalancing-analytics.ts';
 import { WEIGHTED_METRICS, type AnalyticsFund, type AnalyticsRow, type AnalyticsSide, type FundMove, type WeightedFigures } from '../../../app/src/views/weighted-analytics.ts';
 import { renderC55 } from '../../../app/src/exports/pptx/components/C-55-rebalance-why.ts';
-import { C54_LAYOUT, C54_POST_ID, C54_PRE_ID, c54CategoryHeads, renderC54, textNeed, type C54Input } from '../../../app/src/exports/pptx/components/C-54-weighted-analytics.ts';
+import { C54_LAYOUT, C54_POST_ID, C54_PRE_ID, c54CategoryHeads, c54Continued, renderC54, textNeed, type C54Input } from '../../../app/src/exports/pptx/components/C-54-weighted-analytics.ts';
+import { KPI_STRIP_LAYOUT } from '../../../app/src/exports/pptx/native-objects.ts';
 import { CONTENT_AREA, FIT } from '../../../app/src/exports/pptx/fit.ts';
 import type { Slide, Table } from '../../helpers/slide-inventory.ts';
 
@@ -97,11 +99,69 @@ describe('the fund table of Portfolio Analytics', () => {
       tall.inv.slides.forEach((s) => assert.deepEqual([...layoutFindings(s, C54_PRE_ID), ...checkSlide(s, C54_PRE_ID, 14)].map((f) => JSON.stringify(f)), []));
     }
     // one fund more than a slide holds: the first slide keeps the tiles across it and takes all but eight lines; forty: all its column holds
-    for (const [n, score, split] of [[30, false, [23, 8]], [29, true, [22, 8]], [40, false, [26, 15]]] as const) {
+    // over the line that says the table goes on (25 lines; 26 before that line had its room)
+    for (const [n, score, split] of [[30, false, [23, 8]], [29, true, [22, 8]], [40, false, [25, 16]]] as const) {
       const two = await draw(C54_PRE_ID, book(n, short, score));
       assert.deepEqual([two.result.layout, two.result.pages, two.inv.slides.map(lines)], ['column', 2, [...split]], `${n} funds${score ? ' with scores' : ''}`);
       assert.equal(named(two.inv.slides[1]!, /funds table/).flatMap((t) => t.rows).at(-1)!.cells[0]!.text, 'Total', 'the total ends the last slide');
       two.inv.slides.forEach((s) => assert.deepEqual([...layoutFindings(s, C54_PRE_ID), ...checkSlide(s, C54_PRE_ID, 14)].map((f) => JSON.stringify(f)), []));
+    }
+  });
+  test('CR-0065: a fund table that goes on says so under it, on every slide but its last: how many of its lines the reader has seen; a table that ends says nothing', async () => {
+    const notes = (s: Slide) => s.shapes.filter((o) => / funds continued$/.test(o.name));
+    assert.equal(c54Continued(23, 30), '23 of 30, continued on the next slide');
+    // one slide: the table ends on it with its total, and no such line stands under it
+    for (const n of [12, 22, 28]) assert.deepEqual((await draw(C54_PRE_ID, book(n, short))).inv.slides.flatMap(notes), [], `${n} funds`);
+    // many categories: they stand across the slide, and all the funds on slides of their own
+    const wide = (n: number, k: number): AnalyticsSide => {
+      const b = book(n, short), cats = Array.from({ length: k }, (_x, i) => `Made-up Category ${i + 1}`);
+      const funds = b.a.funds.map((f, i) => ({ ...f, category: cats[i % k]! }));
+      return { ...b, a: { ...b.a, funds, rows: [b.a.rows[0]!, ...cats.map((c) => ({ ...b.a.rows[1]!, key: `category|${c}`, label: c, funds: funds.filter((f) => f.category === c).length }))] } };
+    };
+    const cases: Array<[string, number, AnalyticsSide, string]> = [
+      ...([[30, false], [29, true], [40, false], [100, false]] as const).map(([n, score]): [string, number, AnalyticsSide, string] => [`${n} funds${score ? ' with scores' : ''}`, n, book(n, short, score), 'column']),
+      ['100 funds in 44 categories', 100, wide(100, 44), 'apart'], ['200 funds in 44 categories', 200, wide(200, 44), 'apart'],
+    ];
+    for (const [what, n, side, layout] of cases) {
+      const d = await draw(C54_PRE_ID, side), fundSlides = d.inv.slides.filter((s) => named(s, /funds table/).length > 0);
+      assert.equal(d.result.layout, layout, what);
+      assert.ok(fundSlides.length > 1, `${what}: the fund table goes on (${fundSlides.length} slides)`);
+      d.inv.slides.filter((s) => !fundSlides.includes(s)).forEach((s) => assert.deepEqual(notes(s), [], `${what}: no line on a slide without funds`));
+      let seen = 0;
+      fundSlides.forEach((s, i) => {
+        const last = i === fundSlides.length - 1;
+        seen += lines(s) - (last ? 1 : 0); // the Total is no line of funds
+        if (last) { assert.deepEqual(notes(s), [], `${what}: the last slide ends the table with its total`); return; }
+        assert.equal(notes(s).length, 1, `${what}, slide ${s.index}`);
+        const note = notes(s)[0]!, tables = named(s, /funds table/), end = Math.max(...tables.map((t) => t.y + tableHeight(t)));
+        assert.equal(note.text, c54Continued(seen, n), `${what}, slide ${s.index}`);
+        assert.ok(note.runs.every((r) => r.italic && r.size === FIT.table.denseMin), `${what}: in italics, in the deck's least type`);
+        assert.ok(note.y >= end - 0.01 && note.y - end < 2 && note.y + note.h <= CONTENT_AREA.y + CONTENT_AREA.h - C54_LAYOUT.under + 0.05, `${what}: directly under the table and over the footnote (${note.y.toFixed(1)} after ${end.toFixed(1)})`);
+        assert.ok(note.x >= Math.min(...tables.map((t) => t.x)) - 0.01 && note.x + note.w <= CONTENT_AREA.x + CONTENT_AREA.w + 0.01, `${what}: in the width of its table`);
+        assert.ok(new RegExp(`name="${note.name}"(?:(?!</p:sp>)[\\s\\S])*?<a:pPr[^>]*algn="r"`).test(s.xml), `${what}: at the right, under the figures`);
+      });
+      assert.equal(seen, n, `${what}: every fund counted once`);
+      d.inv.slides.forEach((s) => assert.deepEqual([...layoutFindings(s, C54_PRE_ID), ...checkSlide(s, C54_PRE_ID, 14)].map((f) => JSON.stringify(f)), [], what));
+    }
+  });
+  test('CR-0065: over the categories alone the tiles\' texts start at the top, so that their figures stand level; across the slide each tile is centred, as before', async () => {
+    const strip = (s: Slide): string => s.xml.split(/<p:graphicFrame\b[^>]*>/).find((x) => /name="[^"]*kpi strip"/.test(x))!.split('</p:graphicFrame>')[0]!;
+    const anchors = (s: Slide): Array<string | null> => [...strip(s).matchAll(/<a:tcPr\b([^>]*?)\/?>/g)].map((m) => /anchor="(\w+)"/.exec(m[1]!)?.[1] ?? null).filter((_a, i) => i % 2 === 0);
+    const tops = (s: Slide): number[] => named(s, /kpi strip/)[0]!.rows[0]!.cells.filter((_c, i) => i % 2 === 0).map((c) => Math.round(c.margins[0] * 100) / 100);
+    for (const [n, then, layout] of [[12, 9, 'beside'], [22, 18, 'column'], [28, 21, 'tall']] as const) for (const id of [C54_PRE_ID, C54_POST_ID]) {
+      const d = await draw(id, book(id === C54_PRE_ID ? n : then, short), book(id === C54_PRE_ID ? then : n, short)), s = d.inv.slides[0]!, what = `${n} to ${then} funds, ${id}`;
+      assert.equal(d.result.layout, layout, what);
+      const tiles = anchors(s).length;
+      assert.ok(tiles >= 4, `${what}: ${tiles} tiles`);
+      if (layout === 'tall') {
+        assert.deepEqual(anchors(s), Array.from({ length: tiles }, () => 't'), `${what}: every tile's text starts at the top`);
+        assert.equal(new Set(tops(s)).size, 1, `${what}: at one height (${tops(s).join(', ')})`);
+        // where the fullest tile stands when centred: a figure and two lines in the usual height
+        assert.ok(Math.abs(tops(s)[0]! - (3.6 + (KPI_STRIP_LAYOUT.hSub - (13.5 + 2 * 7.5) * 1.2 - 7.2) / 2)) < 0.01, `${what}: ${tops(s)[0]} pt over the figure`);
+      } else {
+        assert.deepEqual(anchors(s), Array.from({ length: tiles }, () => 'ctr'), `${what}: centred, as before`);
+        assert.deepEqual(tops(s), Array.from({ length: tiles }, () => 3.6), what);
+      }
     }
   });
   test('CR-0065: the headings of two columns stand apart: a table takes the wider cell margins whenever they hold it in the same type', async () => {

@@ -408,9 +408,13 @@ export function kpiStripNeed(items: readonly KpiStripItem[], w: number, measure:
 /**
  * A row of KPI tiles as ONE table of one row: each figure over its label in one cell, a gold band on top, an empty cell between two.
  * No tile: nothing is drawn (CR-0065: a strip without a figure never stops a deck; a page that can have none gives its room to the rest).
+ * `level` (CR-0065): for a strip made taller because a label wraps (kpiStripNeed). Every tile's text then starts where the text of the
+ * fullest tile stands, so that the figures stand level; centred, the figure of a tile with fewer lines stood lower than its neighbour's.
  */
-export function addKpiStrip(slide: PptxSlide, box: Box, items: readonly KpiStripItem[], name: string, everyLine = false): void {
+export function addKpiStrip(slide: PptxSlide, box: Box, items: readonly KpiStripItem[], name: string, everyLine = false, level = false): void {
   if (items.length === 0) return;
+  // the room over a text of three lines centred in the usual height: the fullest tile of a taller strip has the same over its own
+  const top = level ? 3.6 + (KPI_STRIP_LAYOUT.hSub - (typeSize('kpiValue') + 2 * typeSize('kpiLabel')) * 1.2 - 7.2) / 2 : 3.6;
   const { gap, band } = KPI_STRIP_LAYOUT;
   const none = { type: 'none' as const, pt: 0, color: colour('white') };
   const side = { type: 'solid' as const, pt: 0.75, color: colour('grey85') };
@@ -428,7 +432,7 @@ export function addKpiStrip(slide: PptxSlide, box: Box, items: readonly KpiStrip
         { text: xmlSafe(k.label), options: { fontSize: typeSize('kpiLabel'), color: colour('textSub'), ...(k.sub ? { breakLine: true } : {}) } },
         ...(k.sub ? [{ text: xmlSafe(k.sub), options: { fontSize: typeSize('kpiLabel'), italic: true, color: colour('textSub') } }] : []),
       ],
-      options: { fill: { color: colour('cream') }, align: 'left', valign: 'middle', margin: [3.6, pad, 3.6, pad], border: [{ type: 'solid', pt: band, color: colour('gold') }, side, side, side] },
+      options: { fill: { color: colour('cream') }, align: 'left', valign: level ? 'top' : 'middle', margin: [top, pad, 3.6, pad], border: [{ type: 'solid', pt: band, color: colour('gold') }, side, side, side] },
     });
     colW.push(inches(w));
   });

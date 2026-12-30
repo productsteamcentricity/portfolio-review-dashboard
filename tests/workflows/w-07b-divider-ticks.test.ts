@@ -3,10 +3,13 @@
 // unticked divider is left out of the selected slides, and every other divider follows its section as before (it is in the deck
 // wherever a picked slide sits in its section). Nothing else moves: the full deck and a section's download, the count of selected
 // slides, the slides' own ticks and the section's tick are as they were. First the rule on a plan written by hand, then the real
-// store, the picker's screen and the downloads on the synthetic file syn-standard.
+// store, the picker's screen and the downloads on the synthetic file syn-standard; last the screen as it is drawn: the row of an
+// unticked divider says so, and a ticked one has no words beside its title.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
+import { loadTsx, render, type Rendered } from '../helpers/render-tsx.ts';
 import { createStore, deckInputsOf, exportGateOf, type Store } from '../../app/src/ui/store.ts';
 import { fixtureById, nodeWiring } from '../helpers/node-wiring.ts';
 import { memoryPrefs } from '../helpers/sample-review.ts';
@@ -129,4 +132,27 @@ test('the picker: a divider that can be in a deck has a working tick, ticked; un
   // a divider that cannot be in a deck takes no tick
   const dead = dividers.find((r) => r.state === 'unavailable');
   if (dead) { store.dispatch({ type: 'deck-pick', id: dead.id, on: false }); assert.deepEqual(screen(store).picks, start.picks); }
+});
+
+// ---------------- the screen itself: the words on a divider's row (ui/components/deck-picker.tsx, drawn in Node) ----------------
+
+test('the screen: the row of an unticked divider says that it is left out of the selected slides; a ticked divider has no words beside its title, as any ticked slide', async () => {
+  const mod = (await loadTsx(path.resolve(import.meta.dirname, '../helpers/deck-picker-entry.tsx'))) as { options: Record<string, unknown>; h: (...a: unknown[]) => unknown; DeckPicker: unknown };
+  const store = storeOf();
+  const drawn = (): Rendered => render(mod.h(mod.DeckPicker, { store, state: store.get(), open: false }), mod.options);
+  const states = (r: Rendered): number => r.elements.filter((e) => e === 'span.deck-state').length;
+  const title = rowOf(screen(store), HA).title;
+  const before = drawn();
+  assert.ok(before.text.includes(title) && before.text.includes(rowOf(screen(store), PU).title), 'each divider has its row');
+  assert.ok(!before.text.includes(DIVIDER_LEFT_OUT) && !before.text.includes(STATE_TEXT.automatic), 'ticked: no words beside the title');
+
+  store.dispatch({ type: 'deck-pick', id: HA, on: false });
+  const after = drawn();
+  assert.ok(after.text.includes(`${title} ${DIVIDER_LEFT_OUT}`), 'unticked: the row reads "Left out of the selected slides"');
+  assert.equal(after.text.split(DIVIDER_LEFT_OUT).length - 1, 1, 'on that row only');
+  assert.ok(!after.text.includes(STATE_TEXT.automatic), 'the dividers still ticked have no words');
+  assert.equal(states(after), states(before) + 1, 'one line of state more on the screen, and no other');
+
+  store.dispatch({ type: 'deck-pick', id: HA, on: true });
+  assert.equal(drawn().text, before.text, 'ticked again: the screen as at the start');
 });

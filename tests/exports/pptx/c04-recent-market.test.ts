@@ -9,7 +9,8 @@
 // (edits, arrows, exclusions), section 8 drawn with its hooks, the screen deck (buildScreenDeck) and the deck's XML.
 //
 // CR-0065 (fewer slides): the two slides stand on ONE deck slide where the table, its bullets and the further bullets hold in a type
-// not under 70% of their own (the least a slide of its own sets them in); else, and when one is left out, each as before.
+// not under 70% of their own (the least a slide of its own sets them in); else, and when one is left out, each as before. All the
+// bullets of the shared slide have one size wherever one holds (test 8).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,10 +20,10 @@ import { buildScreenDeck } from '../../../app/src/exports/pptx/screen-deck.ts';
 import { deckPlanOf } from '../../../app/src/views/deck-picker-vm.ts';
 import { pageMarketUpdate } from '../../../app/src/data/market-update-source.ts';
 import {
-  marketDeckOf, marketSlidesOf, NO_MARKET, plainOf, readMarketData, richMarks, richUnmark, withArrow, withBulletAdded, withBulletRemoved, withRich, withValue,
+  marketDeckOf, marketSlidesOf, NO_MARKET, plainOf, readMarketData, richMarks, richUnmark, runsOf, withArrow, withBulletAdded, withBulletRemoved, withRich, withValue,
   type MarketData, type MarketDeck, type MarketRich, type MarketSlide, type RecentBulletsSlide, type RecentTableSlide,
 } from '../../../app/src/views/market-update.ts';
-import { C04_FLOOR_PT, C04_PAIR_FLOOR_PT, C04_PAIR_SCALES, recentPairPlan, renderC04 } from '../../../app/src/exports/pptx/components/C-04-market-update.ts';
+import { C04_FLOOR_PT, C04_PAIR_FLOOR_PT, C04_PAIR_ONE_LEAST, C04_PAIR_SCALES, recentPairPlan, renderC04 } from '../../../app/src/exports/pptx/components/C-04-market-update.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { pngDataUri } from './sample-vm.ts';
 import { loadPptxGenJS } from '../../helpers/pptxgenjs.ts';
@@ -165,7 +166,10 @@ test('2. the full deck: the month\'s eight Market Update slides in order on six,
   const r7 = market[5]!, r8 = r7;
   const plan = recentPairPlan(S7(), S8(), cambria)!;
   assert.ok(plan, 'the month\'s two slides hold on one');
-  assert.deepEqual([plan.table, plan.first.size, plan.second.size], [12, 9.5, 12], 'this month: three quarters of the owner\'s 16, 13 and 16 pt');
+  // CR-0065: the table at three quarters of the owner's 16 pt, and ONE size for all ten bullets (they were 9.5 pt for the table's two
+  // and 12 pt for the further eight: three quarters of the owner's 13 and 16 pt)
+  assert.deepEqual([plan.table, plan.first.size, plan.second.size], [12, 11, 11], 'this month: the table at 12 pt, all ten bullets at 11 pt');
+  assert.equal(plan.first.gap, plan.second.gap, 'and one gap between two of them');
   [[plan.table, 16], [plan.first.size, 13], [plan.second.size, 16]].forEach(([z, own]) => assert.ok(z! >= own! * 0.7 - 0.5 && z! >= C04_PAIR_FLOOR_PT, `${z} pt of ${own} pt`));
   assert.deepEqual([C04_PAIR_SCALES[0], C04_PAIR_SCALES[C04_PAIR_SCALES.length - 1], C04_PAIR_FLOOR_PT], [1, 0.7, 9], 'from their own sizes down to 70% of them, never under 9 pt');
   const T = tableOf(r7);
@@ -369,4 +373,48 @@ test('7. where the slides go: section download, a pick, slide 7 left out alone, 
   const plan = deckPlanOf(deckInputsOf(store.get())!);
   assert.equal(plan.manifest.slides.find((s) => s.id === 'C-04')!.reason, 'Every Market Update slide is left out of the deck in section 8', 'all eight out: C-04 unavailable');
   assert.equal(marketDeckOf(D0, NO_MARKET) && (marketDeckOf(D0, NO_MARKET) as MarketDeck).slides.length, 8);
+});
+
+test('8. CR-0065: on the shared slide all the bullets have ONE size wherever one holds; each keeps its own size only where no share holds one; the same months share a slide as before', () => {
+  const words = 'and the further course of prices will be watched in the coming weeks'.split(' ');
+  const longer = (x: MarketRich, k: number): MarketRich => [...runsOf(x), { text: ` ${Array.from({ length: k }, (_y, i) => words[i % words.length]).join(' ')}` }];
+  /** The month with made-up words added to each of the table's bullets and to each of the further bullets. */
+  const grown = (first: number, second: number) => {
+    const a = copy(S7()), b = copy(S8());
+    a.bullets = a.bullets.map((x) => longer(x, first));
+    b.bullets = b.bullets.map((x) => longer(x, second));
+    return recentPairPlan(a, b, cambria);
+  };
+  const sizes = (p: ReturnType<typeof recentPairPlan>): number[] | null => (p === null ? null : [p.table, p.first.size, p.second.size]);
+  const own = (z: number, share: number): number => Math.max(C04_PAIR_FLOOR_PT, Math.floor(z * share * 2) / 2);
+  assert.equal(C04_PAIR_ONE_LEAST, own(16, 0.7), 'no one size under the least of the further bullets on a shared slide');
+  assert.equal(C04_PAIR_ONE_LEAST, 11);
+  // the month: one size at the share its own sizes hold at; with further bullets a little longer no one size holds there, and the next share has one
+  assert.deepEqual(sizes(grown(0, 0)), [12, 11, 11]);
+  assert.deepEqual(sizes(grown(0, 4)), [11, 11, 11]);
+  // the table's two bullets much longer: they hold only smaller than the further ones, so each keeps its own size, as before
+  assert.deepEqual(sizes(grown(30, 0)), [11, 9, 11]);
+  // longer still: the two keep a slide each, as before
+  assert.equal(grown(0, 16), null);
+  assert.equal(grown(96, 0), null);
+  // every month of a sweep: one size and one gap, or the own sizes of one share; never under the floors; all of it over the source lines
+  const room = (6.58 - 1.01) * 72; // from the top of the table to the source lines
+  const seen = { one: 0, own: 0, none: 0 };
+  const sweep: Array<[number, number]> = [...Array.from({ length: 17 }, (_x, i): [number, number] => [i * 6, 0]), ...Array.from({ length: 11 }, (_x, i): [number, number] => [0, i * 2])];
+  for (const [f, s] of sweep) {
+    const p = grown(f, s);
+    if (p === null) { seen.none++; continue; }
+    const what = `${f} and ${s} words more: ${JSON.stringify(sizes(p))}`;
+    if (p.first.size === p.second.size) {
+      seen.one++;
+      assert.ok(p.first.size >= C04_PAIR_ONE_LEAST && p.first.gap === p.second.gap, what);
+    } else {
+      seen.own++;
+      const share = C04_PAIR_SCALES.find((x) => own(16, x) === p.table)!;
+      assert.deepEqual([p.first.size, p.second.size], [own(13, share), own(16, share)], what);
+    }
+    assert.ok(p.table >= own(16, 0.7) && p.first.size >= C04_PAIR_FLOOR_PT && p.second.size >= own(16, 0.7), what);
+    assert.ok(p.tableH + 2 * 4 + p.first.h + p.second.h <= room + 0.01, `${what}: ${(p.tableH + 8 + p.first.h + p.second.h).toFixed(1)} pt of ${room.toFixed(1)}`);
+  }
+  assert.ok(seen.one > 0 && seen.own > 0 && seen.none > 0, `the sweep has each outcome: ${JSON.stringify(seen)}`);
 });

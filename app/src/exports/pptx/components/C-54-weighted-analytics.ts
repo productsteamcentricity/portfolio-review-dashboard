@@ -7,7 +7,8 @@
 // slide and under them the two tables side by side, with the paragraphs under both; with more funds the fund table takes the whole
 // height of its column and the paragraphs stand under the categories; with more again the fund table runs down the whole slide and the
 // tiles stand over the categories only. More funds than that: the first slide holds as many as its column takes and a further slide
-// only the rows that are left. Many categories: the categories across the slide and the funds on slides of their own, as before.
+// only the rows that are left; under a fund table that goes on, a line says how many of its lines the reader has seen ("23 of 30,
+// continued on the next slide"). Many categories: the categories across the slide and the funds on slides of their own, as before.
 // One arrangement for the two slides of a plan: `pair` is the other one, and both take the arrangement with the fewest slides over
 // the two; each then takes only the slides its own funds need.
 // A side of which no tile's figure is known has no strip of tiles, and its tables stand at the top (CR-0065): the page never stops a
@@ -17,7 +18,7 @@ import type { PptxPresentation, PptxSlide, PptxTableCell } from '../pptxgen-type
 import type { DisplayUnit } from '../../../model/review.ts';
 import type { Measure } from '../measure.ts';
 import type { ContentRenderer } from '../frame-build.ts';
-import { chromeSlide, colour, FONT, type Logo } from '../chrome.ts';
+import { chromeSlide, colour, FONT, NO_MARGIN, type Logo } from '../chrome.ts';
 import { addKpiStrip, KPI_STRIP_LAYOUT, kpiStripNeed, type KpiStripItem } from '../native-objects.ts';
 import { addFittedTable, fittedCell, pageHeights } from '../client-table.ts';
 import { DECK_EMPTY, deckAmount, deckDate, deckPct, deckUnitName } from '../deck-format.ts';
@@ -40,7 +41,7 @@ export const C54_HEADS = { categories: 'CATEGORY ALLOCATION AND WEIGHTED ANALYTI
 export const C54_LAYOUT = {
   gap: 7.2, /** Kept free over the footnote. */ under: 5, heading: 15, /** Cell margins left and right of the two tables: 5 or 4 pt, and 2 pt where fifteen columns take it. */ sides: [5, 4], side: 2,
   /** Widths of the two tables side by side. */
-  left: [600, 650], between: 9, rowMax: 26, /** The type the paragraphs are tried in: the first that keeps the piece on fewest slides. CR-0065: 10 and 9 pt, the tables' least, and never under it. */ textSizes: [13, 12, 11, 10, 9], /** The sizes under this one are tried only when no arrangement holds the piece on one slide at the others. */ textUsual: 11, /** Columns of funds on a slide of their own. */ columns: 3, /** Title, three headings, paragraphs, footnote, preview marker. */ textBoxBudget: 7, /** The widest a name may be at the least type: two lines of the narrowest column. */ nameMax: 300,
+  left: [600, 650], between: 9, rowMax: 26, /** The type the paragraphs are tried in: the first that keeps the piece on fewest slides. CR-0065: 10 and 9 pt, the tables' least, and never under it. */ textSizes: [13, 12, 11, 10, 9], /** The sizes under this one are tried only when no arrangement holds the piece on one slide at the others. */ textUsual: 11, /** Columns of funds on a slide of their own. */ columns: 3, /** Title, three headings, paragraphs, footnote, preview marker; CR-0065: and the line under a fund table that goes on. */ textBoxBudget: 8, /** The widest a name may be at the least type: two lines of the narrowest column. */ nameMax: 300,
   /** CR-0065: the fewest lines of funds a further slide holds, so that it is not left more than 30% blank (rows of 32 pt at the most). */
   restLeast: 8, /** The greatest height of a row on a slide of funds alone. */ restRowMax: 32,
 } as const;
@@ -157,6 +158,13 @@ const kinds = { isTotal: (r: Line) => r.kind === 'grandTotal', isGroupHeader: (r
 /** A gold band with a heading in it, one text box. */
 export function goldHeading(slide: PptxSlide, box: Box, text: string, name: string): void {
   slide.addText(xmlSafe(text), { ...inchBox(box), fontFace: FONT, fontSize: 9.5, bold: true, color: colour('ink'), fill: { color: colour('tan') }, align: 'left', valign: 'middle', margin: [4, 4, 0, 0], objectName: name });
+}
+/** CR-0065: under a fund table that goes on to the next slide: how many of its lines the reader has seen by the end of this slide (the Total is none of them). */
+export const c54Continued = (shown: number, all: number): string => `${shown} of ${all}, continued on the next slide`;
+/** The room that line takes under its table: a line of the deck's least type, a point over it and a point under it. */
+const MORE = FIT.table.denseMin * FIT.leading + 2;
+function continued(slide: PptxSlide, x: number, y: number, w: number, shown: number, all: number, id: string): void {
+  slide.addText(c54Continued(shown, all), { ...inchBox({ x, y: y + 1, w, h: MORE - 1 }), fontFace: FONT, fontSize: FIT.table.denseMin, italic: true, color: colour('textSub'), align: 'right', valign: 'top', margin: NO_MARGIN, objectName: `${id} funds continued` });
 }
 const bulletsOf = (ps: readonly Paragraph[]): RichBullet[] => ps.map((p) => [{ text: `${xmlSafe(p.lead)} `, bold: true }, { text: xmlSafe(p.text) }]);
 const INDENT = 12;
@@ -287,10 +295,12 @@ function sizing(inp: C54Input, measure: Measure) {
   const inColumns = (rows: readonly Line[], n: number, columns: number): Fit[][] => {
     const key = `${rows.length}|${n}|${columns}`, known = columnsOf.get(key);
     if (known) return known;
+    // several slides of funds: each keeps the room of the line that says the table goes on
+    const h = room - (n > 1 ? MORE : 0);
     const made = split(rows, n, columns).map((parts) => parts.map((x) => {
       const sum = rows[rows.length - 1]!;
-      if (x.includes(sum)) return fit(colW(columns), room, fundHeads, x, fundShares, L.restRowMax);
-      const t = fit(colW(columns), room, fundHeads, [...x, sum], fundShares, L.restRowMax);
+      if (x.includes(sum)) return fit(colW(columns), h, fundHeads, x, fundShares, L.restRowMax);
+      const t = fit(colW(columns), h, fundHeads, [...x, sum], fundShares, L.restRowMax);
       return { ...t, pages: t.pages.map((p) => (p.rows.includes(sum) ? { ...p, rows: p.rows.slice(0, -1), rowH: p.rowH.slice(0, -1) } : p)) };
     }));
     columnsOf.set(key, made);
@@ -308,7 +318,7 @@ function sizing(inp: C54Input, measure: Measure) {
     if (all) return { pages: 1, ...all, rest: [], columns: 0 };
     if (x.kind === 'beside') return null;
     const g = frame(x, stripH), text = textOf(g.textW, x.size), c = catsIn(x.left, g.catRoom(text));
-    const part = one(c) ? firstIn(g.fundW, g.fundRoom(text)) : null;
+    const part = one(c) ? firstIn(g.fundW, g.fundRoom(text) - MORE) : null; // the room of the line that says the table goes on
     if (!one(c) || part === null) return null;
     const columns = columnsLeast(part.rest, 1);
     return { pages: 1 + pagesLeast(part.rest, columns), c, ...part, columns };
@@ -341,21 +351,23 @@ export function renderC54(pptx: PptxPresentation, inp: C54Input, opts: { logo: L
   const result = (layout: C54Result['layout'], pages: number, c: number, f: number, size: number): C54Result => ({ pages, layout, footnote: foot.text, sizes: { categories: c, funds: f, text: size }, charts: [] });
   /** The strip of tiles: its usual height across the slide; over the categories alone the height its lines need there, on both slides of a plan. A side without a tile has none. */
   const stripOf = (x: Arrangement, side: { tiles: readonly KpiStripItem[] } = own): number => (side.tiles.length === 0 ? 0 : x.kind === 'tall' ? Math.max(own.stripNeed(x.left), pair?.stripNeed(x.left) ?? 0) : KPI_STRIP_LAYOUT.hSub);
-  /** The first slide: the tiles, the two tables under their headings, the paragraphs. Returns the type of the paragraphs. */
-  const first = (x: Arrangement, t: { c: Fit; f: Fit }, pages: number): number => {
+  /** The first slide: the tiles, the two tables under their headings, the paragraphs; `more`: its fund table goes on. Returns the type of the paragraphs. */
+  const first = (x: Arrangement, t: { c: Fit; f: Fit }, pages: number, more?: { shown: number; all: number }): number => {
     const strip = stripOf(x), g = frame(x, strip), s = slideOf(1, pages);
-    if (strip > 0) addKpiStrip(s, { x: CONTENT_AREA.x, y: CONTENT_AREA.y, w: g.stripW, h: strip }, own.tiles, inp.id, true);
+    // over the categories alone a label may wrap: the figures of the tiles then stand level (addKpiStrip)
+    if (strip > 0) addKpiStrip(s, { x: CONTENT_AREA.x, y: CONTENT_AREA.y, w: g.stripW, h: strip }, own.tiles, inp.id, true, x.kind === 'tall');
     goldHeading(s, { x: CONTENT_AREA.x, y: g.top, w: x.left, h: L.heading }, C54_HEADS.categories, `${inp.id} categories heading`);
     // the legend names the tints of this slide's rows: with further slides, of the rows it holds itself
     goldHeading(s, { x: g.fundX, y: g.fundsTop, w: g.fundW, h: L.heading }, fitHeading(pages > 1 ? c54FundHeading(t.f.pages[0]!.rows, own.when) : fundsTitle, g.fundW, measure), `${inp.id} funds heading`);
     draw(s, t.c, t.c.pages[0]!, catHeads, CONTENT_AREA.x, g.top + HEAD, `${inp.id} categories table`);
     draw(s, t.f, t.f.pages[0]!, fundHeads, g.fundX, g.fundsTop + HEAD, `${inp.id} funds table`);
     const c = heightOf(t.c.pages[0]!), f = heightOf(t.f.pages[0]!);
+    if (more) continued(s, g.fundX, g.fundsTop + HEAD + f, g.fundW, more.shown, more.all, inp.id);
     return text(s, g.top + HEAD + (x.kind === 'beside' ? Math.max(c, f) : c) + L.gap, g.textW);
   };
   /** Slides of funds alone, in columns, from slide `from` of `pages`. Returns the type of their tables. */
   const fundSlides = (rows: readonly Line[], n: number, columns: number, from: number, pages: number, title: (rows: readonly Line[]) => string): number => {
-    let size = 0;
+    let size = 0, seen = own.funds.length - rows.length; // the lines a first slide holds
     own.inColumns(rows, n, columns).forEach((fitted, p) => {
       const s = slideOf(from + p, pages);
       goldHeading(s, { x: CONTENT_AREA.x, y: CONTENT_AREA.y, w: width, h: L.heading }, title(fitted.flatMap((t) => t.pages[0]!.rows)), `${inp.id} funds heading`);
@@ -364,10 +376,14 @@ export function renderC54(pptx: PptxPresentation, inp: C54Input, opts: { logo: L
       // the lines of the columns stand level: where every row of a column has one height, all take the least of them
       const parts = fitted.map((t) => t.pages[0]!), even = parts.every((x) => x.rowH.every((h) => Math.abs(h - x.rowH[0]!) < 0.01));
       const level = Math.min(...parts.map((x) => x.rowH[0]!)), headerH = Math.max(...parts.map((x) => x.headerH));
+      let tallest = 0;
       fitted.forEach((x, i) => {
-        const t: Fit = { ...x, size: least.size, margin: least.margin, widths: least.widths }, page = parts[i]!;
-        draw(s, t, even ? { ...page, headerH, rowH: page.rowH.map(() => level) } : page, fundHeads, CONTENT_AREA.x + i * (own.colW(columns) + L.between), CONTENT_AREA.y + HEAD, `${inp.id} funds table ${i + 1}`);
+        const t: Fit = { ...x, size: least.size, margin: least.margin, widths: least.widths }, page = parts[i]!, drawn = even ? { ...page, headerH, rowH: page.rowH.map(() => level) } : page;
+        draw(s, t, drawn, fundHeads, CONTENT_AREA.x + i * (own.colW(columns) + L.between), CONTENT_AREA.y + HEAD, `${inp.id} funds table ${i + 1}`);
+        tallest = Math.max(tallest, heightOf(drawn));
+        seen += page.rows.filter((r) => r.kind !== 'grandTotal').length;
       });
+      if (p < n - 1) continued(s, CONTENT_AREA.x, CONTENT_AREA.y + HEAD + tallest, width, seen, own.funds.length - 1, inp.id);
     });
     return size;
   };
@@ -393,7 +409,7 @@ export function renderC54(pptx: PptxPresentation, inp: C54Input, opts: { logo: L
     if (best === null || total < best.total) best = { x, mine, total };
   }
   if (best !== null) {
-    const { x, mine } = best, textSize = first(x, mine, mine.pages);
+    const { x, mine } = best, textSize = first(x, mine, mine.pages, mine.rest.length > 0 ? { shown: mine.f.pages[0]!.rows.length, all: own.funds.length - 1 } : undefined);
     const rest = mine.rest.length === 0 ? mine.f.size : fundSlides(mine.rest, mine.pages - 1, mine.columns, 2, mine.pages, (rows) => c54FundHeading(rows, own.when));
     return result(x.kind, mine.pages, mine.c.size, Math.min(mine.f.size, rest), textSize);
   }
