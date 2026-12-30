@@ -21,9 +21,9 @@
 
 | Where | Was | Now |
 | --- | --- | --- |
-| Rebalancing section, straight after Portfolio Actions | no slide | **Cost and Tax Impact** (C-39), one slide, in every With Rebalancing deck whose plan sells a holding with purchase lots on file. On by default; the picker can leave it out |
+| Rebalancing section, straight after Portfolio Actions | no slide | **Cost and Tax Impact** (C-39), one slide (two where the text has no room under the table at 9 pt: rule 14), in every With Rebalancing deck whose plan sells a holding with purchase lots on file. On by default; the picker can leave it out |
 | the slide's table | - | "TAX ON THE SALES OF THE PLAN, BY INVESTOR (₹ LAKH)": a row an investor and a total: value redeemed, long-term gains, short-term gains, losses set off, exemption applied, gains at slab rate (not in the tax), tax before surcharge and cess, surcharge and cess, tax with surcharge and cess. One investor alone: his row, no total |
-| the slide's text | - | "HOW THE ESTIMATE IS MADE AND WHAT IT LEAVES OUT": how it is worked (on the number of units sold, the oldest units first; the date of the values; which holdings are worked on value, each under its reason, and that their split between long and short term is approximate; the rates met, the exemption and how much of it is taken as used, set-off per investor); surcharge and cess; gains at the slab rate and the slab rate the set-off was ordered with; holdings not included, by name with their sale value and the reason; what else is outside the estimate |
+| the slide's text | - | "HOW THE ESTIMATE IS MADE AND WHAT IT LEAVES OUT": first, where something is left out, the holdings not included, by name with their sale value and the reason; then how it is worked (on the number of units sold, the oldest units first; the date of the values; which holdings are worked on value, each under its reason, and that their split between long and short term is approximate; the rates met, the exemption and how much of it is taken as used, set-off per investor); surcharge and cess; gains at the slab rate and the slab rate the set-off was ordered with; what else is outside the estimate |
 | the slide's footnote | - | "Estimates at the values of (date), worked on the number of units sold, oldest first, on purchase lots rebuilt from the transactions on file. Planning estimates, not tax advice." Where no sale is on units: "... worked on value, oldest purchase first, ...", with "(no units on file)" where that is the reason of every sale |
 | Portfolio Actions, the footnote, with a figure | "Tax and exit load: not assessed." | "Estimated tax on the sales, on units, oldest first: ₹10.21 L with surcharge and cess, excluding 1 holding not assessed and gains at the slab rate. Exit load: not assessed." (the amounts of the example below) |
 | Portfolio Actions, without the transactions file | "Tax and exit load: not assessed." | "Tax on the sales: not assessed, as the transactions file is not loaded. Exit load: not assessed." |
@@ -112,11 +112,20 @@ Engine: `app/src/engine/tax/plan-tax.ts` (`planTax`). It adds one step, the part
     an estimate and not tax advice) and the exit load; if those sentences have no room in the two lines of the footnote, or would
     push out the sentence that the actionables are the adviser's inputs, the figure is not printed and the adviser is told to tick
     the slide. Rebalance and Why then says nothing of an estimate.
+14. **No paragraph of the slide's text is ever left off** (`renderC39`). The text stands under the table while every paragraph has
+    room there: the table keeps room for it measured at 12 pt, then at 11, 10 and 9 pt (the least type of a dense table), and the
+    first of these that holds every paragraph under the whole table is taken, so that a smaller type comes before a second slide.
+    Where the text has no room under the table even at 9 pt, the table keeps its slide whole and the text follows on a slide of its
+    own (at 14 pt down to 9; on more than one only if it must), titled "(1/2)" and "(2/2)". The table is never split for the sake
+    of the text. "Not included" is the first paragraph, so that what the figure leaves out is the last thing a layout could cost.
+    The renderer counts the paragraphs it has drawn and makes no deck if one is missing. On synthetic families with the text at its
+    longest (four things left out, a lot bought before 1 Feb 2018, both reasons of a sale on value): 1 investor 12.5 pt and 2
+    investors 12 pt under the table, 4 investors 10 pt and 8 investors 9 pt under the table, 12 and 16 investors two slides.
 
 ## Decided
 
 The Moderator's decisions (D457, D459 and D460, 30 Dec 2026, under the owner's delegation of slide questions; for him to overturn):
-rules 3, 5, 6, 8, 9 and 13 above; the figure led with is the tax with surcharge and cess, the tax before them beside it; the columns
+rules 3, 5, 6, 8, 9, 13 and 14 above (14: the smaller type before a second slide, and "Not included" first); the figure led with is the tax with surcharge and cess, the tax before them beside it; the columns
 of the table; no staged plan and no buy-back in this piece; the sentence of Rebalance and Why; no tax of a plan for a year the rule
 table does not hold.
 
@@ -151,7 +160,8 @@ The worker's choices, for the Moderator and the financial review to confirm:
   (₹500) for each investor of the family, so the largest row of a family of eight can stand a few hundredths from its own rounded
   figure. A miss larger than rounding explains is never moved.
 - **The object count** of the slide is ten: the six of every page (title band, rule, foot band, logo, title, footnote), two headings,
-  the table and the text box.
+  the table and the text box. Where the text has a slide of its own, the first carries the table and its heading and the second
+  the text and its heading, each with the six of every page.
 - **In the picker** the catalogue's entry C-39 ("Tax impact of the plan") is shown as "Cost and tax impact". The catalogue file and
   the list of built slides that the current dashboard's bundle carries are not edited; the new dashboard's own list
   (`client-plan.ts`, `DRAWN_HERE`) says that it draws C-39.
@@ -258,6 +268,10 @@ cost on file, units in lock-in and gains at the slab rate. Exit load: not assess
   no lots, one investor alone, a loss with no gain to meet (no empty list of rates, "nil"); the second book: the figure by hand, the
   one list of what is left out read by both sentences, lots bought before 1 Feb 2018; the placing of the figure with and without
   the slide and with no room for its basis; the years the rule table holds, and a valuation date of 30 Apr 2027 (no figure).
+- `tests/exports/pptx/c39-text-room.test.ts`: the text at its longest beside families of 1, 2, 4, 8, 12 and 16 invented investors,
+  through the real store and deck: every paragraph of the view-model is on the slide, once and in its order, "Not included" first;
+  the table whole on the first slide and above the text; the lines of the text, measured in the test, inside their box; never under
+  9 pt; where the text stands for each family (under the table, or on its own slide); the same for the other books of the piece.
 - `tests/exports/pptx/c39-plan-tax.test.ts`: through the real store and deck: the slide's place and default, every cell against the
   table above, the footing as printed, one native table and one text box inside the content area, the words (no long dash, no file
   or screen name), Portfolio Actions' footnote with a figure, without the file and with nothing sold; and D459: no sentence of a deck

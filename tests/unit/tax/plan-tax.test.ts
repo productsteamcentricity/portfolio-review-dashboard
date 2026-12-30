@@ -167,7 +167,8 @@ describe('the plan of the synthetic book, against the answers worked by hand', (
     assert.deepEqual([vm.all.label, vm.all.total, vm.all.taxTotal, vm.all.redeemed], [PLAN_TAX.totalLabel, true, 1021475, 21250000]);
     assert.equal(vm.actionsNote, 'Estimated tax on the sales, on units, oldest first: ₹10.21 L with surcharge and cess, excluding 1 holding not assessed and gains at the slab rate. Exit load: not assessed.');
     assert.deepEqual(vm.headline, { taxTotal: 1021475, tax: 903750, text: 'Estimated tax on the sales, on units, oldest first: ₹10.21 L with surcharge and cess, excluding 1 holding not assessed and gains at the slab rate.', partial: true });
-    assert.deepEqual(vm.paragraphs.map((p) => p.id), ['how', 'surcharge', 'slab', 'left-out', 'outside']);
+    // what the estimate leaves out is said first
+    assert.deepEqual(vm.paragraphs.map((p) => p.id), ['left-out', 'how', 'surcharge', 'slab', 'outside']);
     const said = vm.paragraphs.map((p) => p.text).join('\n');
     assert.equal(vm.way, PLAN_TAX.onUnits);
     assert.equal(vm.foot[0], 'Estimates at the values of 30 Sep 2026, worked on the number of units sold, oldest first, on purchase lots rebuilt from the transactions on file.');
@@ -185,7 +186,7 @@ describe('the entries and the inputs decide the figure, and nothing is assumed i
     const vm = run({ slab: {}, used: { [clientKeyOf(one.id)]: 100_000 } }) as On;
     const c = client(vm.engine, ONE);
     near(c.exemptionUsed, 25_000, 'what is left of the exemption'); near(valueOf(c.tax), (6_400_000 - 25_000) * 0.125, 'tax');
-    assert.match(vm.paragraphs[0]!.text, /used already this year, as entered: Sample Investor One ₹1,00,000, Sample Investor Two ₹0\./);
+    assert.match(vm.paragraphs.find((p) => p.id === 'how')!.text, /used already this year, as entered: Sample Investor One ₹1,00,000, Sample Investor Two ₹0\./);
   });
   test('the slab rate entered in section 7 orders the set-off: under the long-term rate, the short-term loss meets the long-term gain first', () => {
     const { run, client, review } = setup();

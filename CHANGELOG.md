@@ -19,6 +19,9 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   (to 0.001 unit, never more than held; `engine/plan-units.ts`) and the units are taken from the oldest lots first. The slide and Portfolio
   Actions say so. A holding whose lots are kept in rupees is worked on value and named under its reason: no units on file, or a purchase
   without a price in the transactions file (a switch-in, as a rule); with the slide left out the short basis counts such holdings.
+- **No paragraph of the slide's text is ever left off:** the text stands under the table while it has room there, at a smaller type
+  (down to 9 pt) before a slide is added; where it has none, the table keeps its slide whole and the text follows on a slide of its own.
+  "Not included" is said first. A test holds it for families of 1 to 16 investors with the text at its longest.
 - **The figure never stands without its basis:** with the slide left out, Portfolio Actions prints the basis in short beside the figure, or
   no figure where it has no room. Everything the estimate leaves out is named in both places. Lots bought before 1 Feb 2018: the slide says
   that the tax on them may be overstated. A valuation date from 1 Apr 2027, whose rules are not confirmed, has no tax of a plan.

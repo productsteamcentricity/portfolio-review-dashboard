@@ -137,6 +137,11 @@ export const KINDS_VALUE_BOOK: TabBook = {
   flows: [...KINDS_BOOK.flows, flow(AMBER, VALUE.noUnits, [2020, 7, 1], 'Purchase', null, -100000), flow(AMBER, VALUE.noUnits, [2026, 6, 1], 'Purchase', null, -300000), flow(AMBER, VALUE.switched, [2024, 3, 1], 'Switch In', null, -1000000)],
 };
 export const KINDS_VALUE_SALES: ReadonlyArray<readonly [name: string, part: number]> = [...KINDS_SALES, [VALUE.noUnits, 5000], [VALUE.switched, 5000]];
+/** A book of one investor, held alike by `n` invented investors (Sample Investor P01, P02, ...): a family, for the room of a slide. */
+export function familyOf(b: TabBook, one: string, n: number): TabBook {
+  const names = Array.from({ length: n }, (_x, i) => `Sample Investor P${String(i + 1).padStart(2, '0')}`);
+  return { book: names.flatMap((nm) => b.book.map((r) => ({ ...r, client: nm }))), flows: names.flatMap((nm) => b.flows.map((r) => r.map((c) => (c === one ? nm : c)))) };
+}
 /** The sales of the third book: half of the two holdings on value, the holding on units whole. */
 export const VALUE_SALES = { noUnits: [VALUE.noUnits, 5000], switched: [VALUE.switched, 5000], units: [VALUE.units, 10000] } as const satisfies Record<string, readonly [string, number]>;
 

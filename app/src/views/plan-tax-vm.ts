@@ -280,7 +280,8 @@ export function planTaxVMOf(t: PlanTax, review: Review, choice: TaxChoice): Plan
   if (slab) paragraphs.push({ id: 'slab', lead: 'At the slab rate.', text: slab });
   if (gf.length > 0) paragraphs.push({ id: 'grandfather', lead: 'Bought before 1 Feb 2018.', text: `The sales take ${plural(gf.length, 'lot', 'lots')} bought before 1 Feb 2018, worth ${planMoney(gf.reduce((a, l) => a + l.value, 0))}. ${TAX_GRANDFATHER_NOTE}` });
   const notIn = leftOut.filter((x) => x.id !== 'slab');
-  if (notIn.length > 0) paragraphs.push({ id: 'left-out', lead: 'Not included.', text: notIn.map((x) => x.long).join(' ') });
+  // said FIRST among the notes: whatever a later layout does with the room, what the figure leaves out is the last thing to give way
+  if (notIn.length > 0) paragraphs.unshift({ id: 'left-out', lead: 'Not included.', text: notIn.map((x) => x.long).join(' ') });
   const unused = t.family.lossUnused ?? 0;
   paragraphs.push({
     id: 'outside', lead: 'Also outside this estimate.',
