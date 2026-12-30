@@ -55,7 +55,7 @@ export type Tag = { inPlan: boolean; /** The plan answers the point: false where
 export type Answer = string | { text: string; acts: false } | null;
 /** CR-0061: the rows that are no finding of the engine and no paragraph of the Observations: the active large-cap funds, and what is
  * missing from the mix where the mix has no row of its own. */
-export type RowKind = KindId | 'SNAP-LARGE' | 'SNAP-GAPS';
+export type RowKind = KindId | 'SNAP-LARGE' | 'SNAP-GAPS' | 'SNAP-FEES';
 export type SnapshotRow = {
   /** The kind of observation (kinds.ts), or one of the slide's own: never its text or its place. */
   kind: RowKind;
@@ -222,9 +222,11 @@ export const INDEX_RETURN = 1;
  * portfolio's return since purchase is within INDEX_RETURN of the same cash flows in its benchmarks, or behind them. `fund`, `bench`:
  * the two returns of the Returns view (engine/returns/scope.ts, one set of cash flows); `gap`: their difference as printed, the
  * portfolio's less the benchmarks'; `close`: within the band the Observations call close. Nothing is worked out here. */
+/** "13 of the 14 equity funds are active": the count of mostlyActive, as both rows on the fees open. */
+const activeClause = (said: Said, a: number, all: number): string => (a === all ? `${all === 2 ? 'Both' : `All ${said.count(all, 'count')}`} equity funds are active` : `${said.count(a, 'count', true)} of the ${said.count(all, 'count')} equity funds are active`);
 export function feesRow(s: RowScene, x: { fund: number; bench: number; gap: number; close: boolean; active: readonly FundFact[]; all: number }): Draft {
   const { said } = s, a = x.active.length;
-  const funds = a === x.all ? `${x.all === 2 ? 'Both' : `All ${said.count(x.all, 'count')}`} equity funds are active` : `${said.count(a, 'count', true)} of the ${said.count(x.all, 'count')} equity funds are active`;
+  const funds = activeClause(said, a, x.all);
   const stands = x.close ? 'level with' : `${x.gap > 0 ? 'only ' : ''}${said.gap(x.gap, 'gap to the benchmark xirr')} a year ${x.gap > 0 ? 'ahead of' : 'behind'}`;
   return {
     kind: 'OBS-FEES', figure: said.pct(x.fund, 'xirr'), versus: `vs ${said.pct(x.bench, 'benchmark xirr')}`, negative: x.fund < 0, caption: 'a year, and the benchmark', headline: 'Active fees, index returns',
@@ -237,22 +239,70 @@ export function feesRow(s: RowScene, x: { fund: number; bench: number; gap: numb
 
 /** A fund is read on the client's own cash flows only where each of its holdings has been held this long, as the Observations do. */
 const HELD_DAYS = 365;
-/** CR-0061 (D453): the ACTIVE Large Cap funds, where their three-year alpha, weighted by value, is below zero as printed, or where the
- * funds that trail their benchmark on the client's own cash flows hold more than half of their value. `alphaOf`: the weighted figure of
- * views/weighted-analytics.ts over these holdings (the function of the rebalancing slides), used only where every one of the funds has
- * an alpha. The cash flows are each holding's own XIRR and benchmark XIRR of the facts (the base file's, or the transactions file's),
- * compared as printed and by the gap PERF-06 reads as lagging; nothing is pooled or averaged. Null: no such fund, or neither holds. */
-export function largeCapRow(s: RowScene, alphaOf: ((holdingIds: readonly string[]) => { v: number; ofFunds: number } | null) | undefined): Draft | null {
-  const { said, facts } = s;
-  const funds = facts.funds.filter((f) => isEquityFund(f) && f.passive === false && /^large cap\b/i.test((f.category ?? '').trim()) && crOf(f) > 0), n = funds.length;
-  if (n === 0) return null;
-  const a = alphaOf?.(funds.flatMap((f) => f.holdingIds)) ?? null, alpha = a !== null && a.ofFunds > 0.9995 && asPrinted(a.v) < 0 ? a.v : null;
-  const read = funds.flatMap((f) => {
+/** The funds that can be read on the client's own cash flows: every holding of value has an XIRR and a benchmark XIRR in the facts of the
+ * review (the base file's, or the transactions file's) and has been held HELD_DAYS or more. `behind`: on each holding the benchmark is
+ * ahead by the gap PERF-06 reads as lagging, as printed. A fund that cannot be read so is left out. Nothing is pooled or averaged. */
+function onOwnFlows(facts: PortfolioFacts, funds: readonly FundFact[]): Array<{ f: FundFact; xs: Array<{ x: number | null; b: number | null; days: number | null }>; behind: boolean }> {
+  return funds.flatMap((f) => {
     const rs = facts.holdings.filter((h) => f.holdingIds.includes(h.id) && (val<number>(h.valueCr) ?? 0) > 0).map((h) => facts.detail?.holdings[h.id]?.returns);
     const xs = rs.map((r) => ({ x: val<number>(r?.xirr), b: val<number>(r?.bmXirr), days: val<number>(r?.holdingDays) }));
     return xs.length > 0 && xs.every((q) => q.x !== null && q.b !== null && q.days !== null && q.days >= HELD_DAYS) ? [{ f, xs, behind: xs.every((q) => two(two(q.b!) - two(q.x!)) >= LAG) }] : [];
   });
-  const trail = read.filter((r) => r.behind), k = trail.length, cr = funds.reduce((t, f) => t + crOf(f), 0);
+}
+/** The active Large Cap funds of value (D453). */
+const largeCapFunds = (facts: PortfolioFacts): FundFact[] => facts.funds.filter((f) => isEquityFund(f) && f.passive === false && /^large cap\b/i.test((f.category ?? '').trim()) && crOf(f) > 0);
+
+/** D468: the equity funds that can be read on their own cash flows hold at least this much of the equity fund money, percent as printed. */
+export const FLOWS_COVER = 90;
+/** CR-0061 (D468): the review has no return of the whole portfolio (no transactions file), most equity funds are active (mostlyActive), and
+ * the holdings' OWN figures say the same: of the active equity funds that can be read on the client's own cash flows (onOwnFlows: each
+ * holding's XIRR against its benchmark's XIRR, "since purchase" in the words of the slide), those behind their benchmark are at least half
+ * by number, or hold at least half of the value of those funds; and the equity funds read so,
+ * active or not, hold FLOWS_COVER percent or more of the equity fund money. Funds are counted and their values added: nothing is pooled,
+ * and no XIRR is averaged. An index fund behind its index by its cost is no evidence on active fees, so only active funds are counted.
+ * `told`: the holdings the row on a large holding that trails speaks of; where the active Large Cap funds are behind by the rule of D453
+ * and that row does not say it of each of them, the second sentence names them (their own row then says their alpha only). Null: the
+ * rule does not hold. */
+export function feesByFundsRow(s: RowScene, x: { active: readonly FundFact[]; all: number }, told: ReadonlySet<string>): Draft | null {
+  const { said, facts } = s;
+  const eq = facts.funds.filter((f) => isEquityFund(f) && crOf(f) > 0), money = eq.reduce((t, f) => t + crOf(f), 0);
+  const read = onOwnFlows(facts, eq), own = read.filter((r) => r.f.passive === false), behind = own.filter((r) => r.behind);
+  const worth = (rs: ReadonlyArray<{ f: FundFact }>): number => rs.reduce((t, r) => t + crOf(r.f), 0);
+  if (!(money > 0) || asPrinted((worth(read) / money) * 100) < FLOWS_COVER) return null;
+  const n = behind.length, m = own.length, a = x.active.length;
+  if (n === 0 || !(n * 2 >= m || worth(behind) * 2 >= worth(own))) return null;
+  const whom = m !== a ? (n === m ? (m === 1 ? 'the one that can be compared' : m === 2 ? 'both that can be compared' : `all ${said.count(m, 'count')} that can be compared`) : `${said.count(n, 'count')} of the ${said.count(m, 'count')} that can be compared`) : n === a ? 'all of them' : `${said.count(n, 'count')} of them`;
+  // our view says which half it is, by number or by the money the funds behind hold, and of which funds: no "many" of one or two funds
+  const scope = m === a ? '' : ' that can be compared';
+  const issue = n * 2 < m ? `${n === 1 ? 'an active fund behind its benchmark holds' : 'the active funds behind their benchmarks hold'} half or more of the money in its active funds${scope}`
+    : n === 1 ? `${m === 1 ? 'the one active fund' : 'one of the two active funds'} that can be compared is behind its benchmark` : `half or more of its active funds${scope} trail their benchmarks`;
+  // the active Large Cap funds among them, where they are behind by the rule of their own row and no row says so
+  const lc = largeCapFunds(facts), late = lc.filter((f) => behind.some((r) => r.f === f)), k = late.length;
+  const among = k > 0 && !late.every((f) => f.holdingIds.every((id) => told.has(id))) && late.reduce((t, f) => t + crOf(f), 0) > lc.reduce((t, f) => t + crOf(f), 0) / 2;
+  const large = k === lc.length ? (k === 1 ? 'The one Large Cap fund is' : k === 2 ? 'Both Large Cap funds are' : `All ${said.count(k, 'count')} Large Cap funds are`) : `${said.count(k, 'count', true)} of the ${said.count(lc.length, 'count')} Large Cap funds ${k === 1 ? 'is' : 'are'}`;
+  return {
+    kind: 'SNAP-FEES', figure: `${said.digits(n, 'count')} of ${said.digits(m, 'count')}`, caption: 'active funds behind their benchmark', headline: 'Active fees, no better than the index',
+    sentences: [`${activeClause(said, a, x.all)}, yet ${whom}, ${said.pct((worth(behind) / money) * 100, 'active behind share')} of the equity fund money, ${n === 1 ? 'is behind its benchmark' : 'trail their benchmarks'} since purchase (XIRR).`,
+      among ? `${large} among them.` : 'An index fund follows its benchmark at a lower cost.'],
+    issue, why: 'A fee for active management has to be earned back every year.',
+    step: n === 1 ? 'Test this fund against an index fund' : 'Test these funds against an index fund', later: 'Follow these results after the plan', next: `test the ${n === 1 ? 'fund that trails' : 'funds that trail'} against an index fund of ${n === 1 ? 'its' : 'their'} category`, agrees: LEFT_ALONE,
+    ...out((t) => lines(t, behind.map((r) => r.f.key)), s, FUNDS),
+  };
+}
+/** CR-0061 (D453): the ACTIVE Large Cap funds, where their three-year alpha, weighted by value, is below zero as printed, or where the
+ * funds that trail their benchmark on the client's own cash flows hold more than half of their value. `alphaOf`: the weighted figure of
+ * views/weighted-analytics.ts over these holdings (the function of the rebalancing slides), used only where every one of the funds has
+ * an alpha. The cash flows are each holding's own XIRR and benchmark XIRR of the facts (the base file's, or the transactions file's),
+ * compared as printed and by the gap PERF-06 reads as lagging; nothing is pooled or averaged. `flowsTold` (D468): the row on the active
+ * funds of the whole portfolio says who trails on the cash flows, these funds among them: this row then rests on the alpha alone, and
+ * says no fact twice. Null: no such fund, or neither holds. */
+export function largeCapRow(s: RowScene, alphaOf: ((holdingIds: readonly string[]) => { v: number; ofFunds: number } | null) | undefined, flowsTold = false): Draft | null {
+  const { said, facts } = s;
+  const funds = largeCapFunds(facts), n = funds.length;
+  if (n === 0) return null;
+  const a = alphaOf?.(funds.flatMap((f) => f.holdingIds)) ?? null, alpha = a !== null && a.ofFunds > 0.9995 && asPrinted(a.v) < 0 ? a.v : null;
+  const read = onOwnFlows(facts, funds);
+  const trail = read.filter((r) => r.behind), k = flowsTold ? 0 : trail.length, cr = funds.reduce((t, f) => t + crOf(f), 0);
   const flows = k > 0 && trail.reduce((t, r) => t + crOf(r.f), 0) > cr / 2;
   if (alpha === null && !flows) return null;
   const name = n === 1 ? said.fund(funds[0]!.label) : '', who = n === 1 ? upper(name) : `The ${said.count(n, 'count')} active Large Cap funds`;

@@ -159,6 +159,23 @@ const largeCaps = (c: Ctx): { keys: string[]; behind: string[] } => {
   const late = own.filter((f) => { const rs = c.facts.holdings.filter((h) => h.fundKey === f.key && (v<number>(h.valueCr) ?? 0) > 0).map((h) => c.facts.detail?.holdings[h.id]?.returns); return rs.length > 0 && rs.every((r) => { const x = v<number>(r?.xirr), b = v<number>(r?.bmXirr), days = v<number>(r?.holdingDays); return x !== null && b !== null && days !== null && days >= 365 && Number((Number(b.toFixed(2)) - Number(x.toFixed(2))).toFixed(2)) >= 0.1; }); });
   return { keys: own.map((f) => f.key), behind: late.map((f) => f.key) };
 };
+/** D468, worked out here from the holdings: the equity funds of value that can be read on the client's own cash flows (every holding of
+ * value with both returns, held a year or more), the active ones among them and those of these behind their benchmark by ten hundredths
+ * or more as printed; `cover`: the value of the funds read over the equity fund money, percent; `share`: the same of the active funds
+ * behind; `holds`: they are at least half of the active funds read, by number or by value, and the cover is 90 or more as printed. */
+const byFunds = (c: Ctx): { read: string[]; own: string[]; behind: string[]; cover: number; share: number; holds: boolean } => {
+  const worth = (keys: readonly string[]): number => sum(c.facts.holdings.filter((h) => keys.includes(h.fundKey ?? '')));
+  const eq = c.facts.funds.filter((f) => isEquityFund(f) && worth([f.key]) > 0), money = worth(eq.map((f) => f.key));
+  const gap = (f: (typeof eq)[number]): number[] | null => {
+    const rs = c.facts.holdings.filter((h) => h.fundKey === f.key && (v<number>(h.valueCr) ?? 0) > 0).map((h) => c.facts.detail?.holdings[h.id]?.returns), out: number[] = [];
+    for (const r of rs) { const x = v<number>(r?.xirr), b = v<number>(r?.bmXirr), days = v<number>(r?.holdingDays); if (x === null || b === null || days === null || days < 365) return null; out.push(Number((Number(b.toFixed(2)) - Number(x.toFixed(2))).toFixed(2))); }
+    return out.length > 0 ? out : null;
+  };
+  const read = eq.filter((f) => gap(f) !== null), own = read.filter((f) => f.passive === false), behind = own.filter((f) => gap(f)!.every((g) => g >= 0.1));
+  const keys = (fs: typeof eq): string[] => fs.map((f) => f.key), cover = money > 0 ? (worth(keys(read)) / money) * 100 : 0;
+  const holds = money > 0 && Number(cover.toFixed(2)) >= 90 && behind.length > 0 && (behind.length * 2 >= own.length || worth(keys(behind)) * 2 >= worth(keys(own)));
+  return { read: keys(read), own: keys(own), behind: keys(behind), cover, share: money > 0 ? (worth(keys(behind)) / money) * 100 : 0, holds };
+};
 /** The equity funds of value, and the active ones among them (D455). */
 const activeOf = (c: Ctx): { all: string[]; active: string[] } => { const eq = c.facts.funds.filter((f) => isEquityFund(f) && sum(c.facts.holdings.filter((h) => h.fundKey === f.key)) > 0); return { all: eq.map((f) => f.key), active: eq.filter((f) => f.passive === false).map((f) => f.key) }; };
 /** The classes the limits give room to and the portfolio does not hold at all (D454). */
@@ -244,6 +261,7 @@ const CHECK: Readonly<Record<string, Check>> = {
   xirr: (f, _n, c) => ownReturn(f, c, 'xirr'), 'benchmark xirr': (f, _n, c) => ownReturn(f, c, 'benchmark xirr'),
   'gap to the benchmark xirr': (f, _n, _c, _k, d) => { const r = readSnapshot(d).rows.find((x) => x.headline === 'The return since purchase trails the benchmark' || x.headline === 'Active fees, index returns')!, [a, b] = r.figure.split(' vs '); return is(f, 'gap', [Math.abs(num(b!) - num(a!))]) && (r.headline !== 'The return since purchase trails the benchmark' || num(b!) > num(a!)); },
   // CR-0061 (D453): the active Large Cap funds: their value, and the alpha of each on file weighted by its value
+  'active behind share': (f, _n, c) => is(f, 'pct', [byFunds(c).share]),
   'large cap value': (f, _n, c) => is(f, 'cr', [sum(c.facts.holdings.filter((h) => largeCaps(c).keys.includes(h.fundKey ?? '')))]),
   'large cap alpha': (f, _n, c, _k, d) => is(f, 'pct', [weighted(d, d.store.get().review!.holdings.filter((h) => c.facts.holdings.some((x) => x.id === h.id && largeCaps(c).keys.includes(x.fundKey ?? ''))), 'alpha')]),
   cmv: (f, _n, c) => is(f, 'cr', [all(c)]), invested: (f, _n, c) => is(f, 'cr', [invested(c)]), gain: (f, _n, c, _k, d) => is(f, 'cr', [readSnapshot(d).rows[0]?.headline === 'The value is below its cost' ? invested(c) - all(c) : all(c) - invested(c)]), absReturn: (f, _n, c) => is(f, 'pct', [(all(c) / invested(c) - 1) * 100]),
@@ -329,6 +347,8 @@ function counted(kind: string, f: InsightFinding | undefined, c: Ctx, named: num
     case 'SNAP-LARGE': return [largeCaps(c).keys.length, largeCaps(c).behind.length];
     case 'SNAP-GAPS': return [notHeld(c).length];
     case 'OBS-FEES': return [activeOf(c).active.length, activeOf(c).all.length];
+    // D468: the active funds of all the equity funds, those behind of those that can be compared, and the large caps among them
+    case 'SNAP-FEES': { const b = byFunds(c), lc = largeCaps(c); return [activeOf(c).active.length, activeOf(c).all.length, b.behind.length, b.own.length, lc.keys.length, lc.behind.length]; }
     case 'CIO-A5': return [new Set(own.map((h) => v<string>(h.plan))).size];
     case 'CIO-A7': return [new Set(own.map((h) => h.distributor)).size];
     case 'CIO-B1': return [fig<{ fundsHolding: number }>(f).fundsHolding ?? NaN];
@@ -357,7 +377,7 @@ export function countFaults(p: Printed, g: SnapshotDesign, c: Ctx): string[] {
     const own = /^(\d+)(?: \w+)*$/.exec(text.split('. ')[0]!);
     if (own && !may.includes(Number(own[1]))) bad.push(`${at}: ${own[1]} is not the number it counts`);
     // CR-0061: "13 of the 14", "one of them", in the rows of the slide's own rules
-    if (['OBS-FEES', 'SNAP-LARGE'].includes(kind)) for (const m of text.matchAll(/(?<![\w.,\u20b9])(one|two|three|four|five|six|seven|eight|nine|\d+) of (?:the |them\b)(?:(one|two|three|four|five|six|seven|eight|nine|\d+)\b)?/gi)) for (const w of [m[1], m[2]]) if (w !== undefined && !may.includes(numberOf(w))) bad.push(`${at}: "${m[0]}", and they are ${may.join(' or ')}`);
+    if (['OBS-FEES', 'SNAP-LARGE', 'SNAP-FEES'].includes(kind)) for (const m of text.matchAll(/(?<![\w.,\u20b9])(one|two|three|four|five|six|seven|eight|nine|\d+) of (?:the |them\b)(?:(one|two|three|four|five|six|seven|eight|nine|\d+)\b)?/gi)) for (const w of [m[1], m[2]]) if (w !== undefined && !may.includes(numberOf(w))) bad.push(`${at}: "${m[0]}", and they are ${may.join(' or ')}`);
   };
   p.cards.forEach((x, i) => { const y = g.cards[i]; if (y) look(`card ${i + 1}`, y.id, `${x.figure}. ${x.text}`, y.facts); });
   p.rows.forEach((x, i) => { const r = g.rows[i]; if (r) look(`row ${i + 1} (${r.kind})`, r.kind, `${x.figure}. ${x.text}`, r.facts, findingOf(c, r.kind, x.figure, x.caption)); });
@@ -447,7 +467,7 @@ export function tagFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[] 
     // what the tag speaks of, each once: the plans of the scheme, its accounts, the company's own shares and bonds, else the funds and lines
     const own = new Map<string, string[]>(), put = (k: string, id: string): void => { own.set(k, [...(own.get(k) ?? []), id]); };
     // CR-0061: the rows that are no finding of the engine, and the row of a category, speak of funds worked out here
-    const subjects = kind === 'OBS-FEES' ? activeOf(c).active : kind === 'SNAP-LARGE' ? largeCaps(c).keys : kind === 'CIO-A3' ? crowdedOf(c).get(plain(r.caption)) ?? [] : f!.subjects;
+    const subjects = kind === 'OBS-FEES' ? activeOf(c).active : kind === 'SNAP-FEES' ? byFunds(c).behind : kind === 'SNAP-LARGE' ? largeCaps(c).keys : kind === 'CIO-A3' ? crowdedOf(c).get(plain(r.caption)) ?? [] : f!.subjects;
     for (const h of c.facts.holdings) {
       const hit = subjects.find((x) => x === h.fundKey || x === h.id || x === `holding:${h.id}`), at0 = v<{ key: string }>(c.facts.detail?.holdings[h.id]?.company)?.key;
       if (kind === 'CIO-A5') { if (hit) put(v<string>(h.plan) ?? '', h.id); }
@@ -526,7 +546,12 @@ function weighted(d: BookDeck, holdings: readonly Holding[], k: 'r3y' | 'sharpe'
  *   - D454: debt held directly prints under 5% of the portfolio, or a class the limits give room to is not held: a row says so, the row
  *     on the class outside its range where there is one;
  *   - D455: the portfolio's return and its benchmarks' on the same cash flows, the portfolio no more than 1.00 ahead as printed, and
- *     four or more equity funds of which three quarters are active and hold a fifth of the portfolio: then no second row on the return.
+ *     four or more equity funds of which three quarters are active and hold a fifth of the portfolio: then no second row on the return;
+ *   - D468: no return of the whole portfolio in the review, the same share of active funds, and the active funds behind their benchmark
+ *     on the client's own cash flows at least half of the active funds that can be compared, by number or by value, the funds that can
+ *     be compared holding 90% of the equity fund money or more: the row "Active fees, no better than the index", unless the row on a
+ *     large holding that trails speaks of every fund it would count. The row on the large caps then rests on their alpha alone, and
+ *     the large caps behind are named in this row's second sentence, unless the row on a large holding says it of each of them.
  * Six rows fit, and the findings the engine ranks before a row of the first two kinds may fill them: only then may it be missing. */
 export function ownRowFaults(d: BookDeck, c: Ctx = ctxOf(d)): string[] {
   const g = designOf(d), bad: string[] = [], has = (kind: string): boolean => g.rows.some((r) => r.kind === kind);
@@ -536,7 +561,15 @@ export function ownRowFaults(d: BookDeck, c: Ctx = ctxOf(d)): string[] {
   let w = 0, t = 0;
   if (r?.present) for (const cat of r.categories) for (const f of cat.funds) if (isN(f.rd.alpha) && f.cmv !== null) { w += f.cmv; t += f.cmv * Number(f.rd.alpha); }
   const worth = own.reduce((s, h) => s + (h.cmv.kind === 'value' ? h.cmv.v : 0), 0), alpha = w > 0 && Math.abs(w - worth) <= 1e-6 * worth ? t / w : null;
-  const large = lc.keys.length > 0 && ((alpha !== null && two(alpha) < 0) || cr(lc.behind) > cr(lc.keys) / 2);
+  const h = d.store.get().irr.vm?.scopes.find((x) => x.key === c.facts.scopeKey)?.headline, eq = c.facts.funds.filter((f) => isEquityFund(f) && cr([f.key]) > 0), act = eq.filter((f) => f.passive === false);
+  const mostly = eq.length >= 4 && eq.every((f) => f.passive !== null) && act.length / eq.length >= 0.75 && cr(act.map((f) => f.key)) / all(c) >= 0.2;
+  // D468: the holdings' own figures, where the review has no return of the whole portfolio
+  const pair = !!h && h.fund.value.kind === 'value' && h.bench.value.kind === 'value', own2 = byFunds(c);
+  // a finding on a large holding that trails speaks of every one of these funds: the row of the slide's own gives way to its row
+  const toldBy = (keys: readonly string[]): boolean => { const ids = c.facts.holdings.filter((x) => keys.includes(x.fundKey ?? '')).map((x) => x.id); return ids.length > 0 && finding(c, 'CIO-C3').some((f) => ids.every((id) => f.subjects.some((k) => k === id || k === `holding:${id}` || c.facts.funds.find((q) => q.key === k)?.holdingIds.includes(id)))); };
+  const rule = mostly && !pair && own2.holds, covered = toldBy(own2.behind), flows = rule && !(covered && has('CIO-C3'));
+  const lateLarge = lc.keys.length > 0 && cr(lc.behind) > cr(lc.keys) / 2;
+  const large = lc.keys.length > 0 && ((alpha !== null && two(alpha) < 0) || (lateLarge && !flows));
   // six rows fit: a row of the slide's own may be left out of a full slide, and is never printed without its rule
   // and the row on a large holding that trails says it of the same fund
   const full = g.rows.length >= 6, held = c.facts.holdings.filter((h) => lc.keys.includes(h.fundKey ?? '')).map((h) => h.id), told = finding(c, 'CIO-C3').some((f) => has('CIO-C3') && held.every((id) => f.subjects.some((k) => k === id || k === `holding:${id}` || c.facts.funds.find((q) => q.key === k)?.holdingIds.includes(id))));
@@ -550,11 +583,32 @@ export function ownRowFaults(d: BookDeck, c: Ctx = ctxOf(d)): string[] {
       for (const k of Object.keys(words)) if (missing.includes(k) !== new RegExp(`\\bno [^.]*\\b${words[k]!.replace('/', '\\/')}[^.]* (?:is|are) held`, 'i').test(said.sentences.join(' '))) bad.push(`${k} is ${missing.includes(k) ? 'not held, and not said' : 'held, and said to be missing'}: "${t0}"`);
     }
   }
-  const h = d.store.get().irr.vm?.scopes.find((x) => x.key === c.facts.scopeKey)?.headline, eq = c.facts.funds.filter((f) => isEquityFund(f) && cr([f.key]) > 0), act = eq.filter((f) => f.passive === false);
-  const mostly = eq.length >= 4 && eq.every((f) => f.passive !== null) && act.length / eq.length >= 0.75 && cr(act.map((f) => f.key)) / all(c) >= 0.2;
   const fees = !!h && h.benchCoverageText === null && h.fund.value.kind === 'value' && h.bench.value.kind === 'value' && mostly && two(two(h.fund.value.v) - two(h.bench.value.v)) <= 1;
   if (fees !== has('OBS-FEES')) bad.push(`the row on the active fees is ${has('OBS-FEES') ? 'printed' : 'missing'}`);
   if (has('OBS-FEES') && has('OBS-RETURN')) bad.push('two rows on the return against the benchmarks');
+  const mine = g.rows.find((x) => x.kind === 'SNAP-FEES'), big = g.rows.find((x) => x.kind === 'SNAP-LARGE');
+  if (covered ? (mine !== undefined && has('CIO-C3')) || (mine === undefined && rule && !has('CIO-C3') && g.rows.length < 6) : rule !== (mine !== undefined)) bad.push(`the row on the active funds behind is ${mine ? 'printed' : 'missing'}: ${own2.behind.length} of ${own2.own.length} behind, ${own2.share.toFixed(2)}% of the equity fund money, ${own2.cover.toFixed(2)}% can be compared`);
+  if (mine && has('OBS-FEES')) bad.push('two rows on the active fees');
+  if (mine) {
+    const t0 = mine.sentences[0]!, t1 = mine.sentences[1] ?? '', n = own2.behind.length, m = own2.own.length;
+    if (mine.figure !== `${n} of ${m}` || mine.caption !== 'active funds behind their benchmark') bad.push(`the row on the active funds behind: "${mine.figure} ${mine.caption}", and ${n} of ${m} are behind`);
+    if ((m === act.length) === /that can be compared/.test(t0)) bad.push(`the row on the active funds behind: ${m} of the ${act.length} active funds can be compared: "${t0}"`);
+    // "all", "both", "the one" and each count are the funds behind of those that can be compared; one fund "is behind", more "trail"
+    const q = /, yet (all of them|all (\w+) that can be compared|both that can be compared|the one that can be compared|(\w+) of (?:them|the (\w+) that can be compared)), /.exec(t0);
+    const fits = !!q && (q[1] === 'all of them' ? n === m : q[2] !== undefined ? n === m && numberOf(q[2]) === m && m > 2 : q[1] === 'both that can be compared' ? n === 2 && m === 2 : q[1] === 'the one that can be compared' ? n === 1 && m === 1 : numberOf(q[3]!) === n && n < m && (q[4] === undefined || numberOf(q[4]) === m));
+    if (!fits || / is behind its benchmark since purchase/.test(t0) !== (n === 1)) bad.push(`the row on the active funds behind: "${t0}", and ${n} of the ${m} that can be compared are behind`);
+    // our view, where it speaks of this row, says the half the rule found
+    const view = g.view.verdict, byValue = /half or more of the money in its active funds/.test(view), byNumber = !byValue && /half or more of its active funds/.test(view);
+    if ((byNumber && n * 2 < m) || (byValue && cr(own2.behind) * 2 < cr(own2.own)) || /\bmany of its active funds\b/.test(view)) bad.push(`our view: "${view}", and ${n} of the ${m} active funds that can be compared are behind, with ${own2.share.toFixed(2)}% of the equity fund money`);
+    if (big && /cash flows/.test(big.sentences.join(' '))) bad.push('two rows say who trails on the cash flows');
+    // the large caps behind: named here where no row of their own and no row on a large holding says it
+    const byOther = toldBy(lc.behind);
+    const among = /^(The one Large Cap fund is|Both Large Cap funds are|All (\w+) Large Cap funds are|(\w+) of the (\w+) Large Cap funds (?:is|are)) among them\.$/.exec(t1), k = lc.behind.length, of = lc.keys.length;
+    if (among && !lateLarge) bad.push(`the row on the active funds behind names the large caps, and ${k} of ${of} are behind: "${t1}"`);
+    if (among && !(among[4] !== undefined ? numberOf(among[3]!) === k && numberOf(among[4]) === of && k < of : k === of && (among[2] !== undefined ? numberOf(among[2]) === k && k > 2 : among[1] === 'Both Large Cap funds are' ? k === 2 : k === 1))) bad.push(`the row on the active funds behind: "${t1}", and ${k} of the ${of} large caps are behind`);
+    if (among && byOther && has('CIO-C3')) bad.push('the large caps behind are said by the row on a large holding and named again');
+    if (!among && lateLarge && !byOther) bad.push(`the large caps behind (${k} of ${of}) are said in no row: "${t1}"`);
+  }
   if (g.rows.filter((x) => x.kind === 'CIO-D1' || x.kind === 'CIO-D2').length > 1) bad.push('two rows on the funds that are behind');
   return bad;
 }

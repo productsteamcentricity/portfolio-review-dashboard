@@ -26,6 +26,9 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   alpha weighted by value, or their return behind the benchmark on the client's own cash flows), what the mix lacks (debt held directly under 5%, and the
   classes not held; said in the row of the class outside its range where there is one), and "Active fees, index returns" (the portfolio's XIRR within 1% a
   year of its benchmarks' on the same cash flows, most funds active; a review with a transactions file only). The two rows on the funds behind are one.
+- **Review Snapshot, a review without a transactions file (D468).** Where most equity funds are active and half of the active funds or more, by number or by
+  value, are behind their benchmark on the client's own cash flows, a row "Active fees, no better than the index" gives the count and the share of the equity
+  fund money. Funds are counted and values added: no return is pooled or averaged. It names the active large caps where they are among the funds behind.
 - **Review Snapshot, what is working.** The largest sector with its share, where it is within its limit; the debt's yield to maturity, modified duration and
   credit quality in one card. Beside the row on the active fees the first card gives the gain in money, so the return is said once.
 - **Stock positions and different companies** are said in a sentence that names whose they are and why they differ, on the Snapshot and the Observations.

@@ -34,7 +34,7 @@ import { kindOf, type Lead } from './kinds.ts';
 import { hedgeOf, leftOutNotes } from './net-equity.ts';
 import { NO_EXTRAS, readAgainst, type Scene } from './observations.ts';
 import type { CompanyAfter, PlanOnDeck } from './plan.ts';
-import { behindRow, crowded, feesRow, gapsOf, gapsRow, INDEX_RETURN, largeCapRow, ROWS, tagOf, withGaps, type Draft, type PlanNow, type RowScene, type SnapshotRow } from './snapshot-rows.ts';
+import { behindRow, crowded, feesByFundsRow, feesRow, gapsOf, gapsRow, INDEX_RETURN, largeCapRow, ROWS, tagOf, withGaps, type Draft, type PlanNow, type RowScene, type SnapshotRow } from './snapshot-rows.ts';
 import type { EquityLooked } from './rebalancing-analytics.ts';
 import { joinList, refusal, Said } from './say.ts';
 
@@ -135,7 +135,7 @@ export function leftOutOf(thin: readonly string[], uneven: readonly string[]): s
 const ROW_OF_LEAD: Readonly<Record<string, string>> = { 'OBS-SLEEVE': 'CIO-A3' };
 /** CR-0061: the place of a row among those that are no lead: kinds.ts', and for the slide's own rows the place of what they speak of:
  * the active large caps before the funds against their peers, and what the mix lacks where the mix against the profile stands. */
-const OWN_RANK: Readonly<Record<string, number>> = { 'SNAP-LARGE': 53.5, 'SNAP-GAPS': 32.5 };
+const OWN_RANK: Readonly<Record<string, number>> = { 'SNAP-LARGE': 53.5, 'SNAP-GAPS': 32.5, 'SNAP-FEES': 1 };
 export const rankOf = (kind: string): number => OWN_RANK[kind] ?? kindOf(kind).rank;
 /** Where a row of the slide's own stands among the findings when more qualify than fit: as above, but classes that are not held, beside
  * debt enough, are the last point of the page, as in the Observations (kinds.ts OBS-GAPS). */
@@ -266,8 +266,14 @@ export function snapshotDesign(src: DesignSources): SnapshotDesign {
   const own = (d: Draft | null, said: Said): Array<{ kind: string; ids: string[]; row: SnapshotRow }> => { const r = row(said, d); return r ? [{ kind: r.kind, ids: (d!.targets ?? []).flatMap((x) => [...x.ids]), row: r }] : []; };
   // D453: the active large caps; a row on the result of the same funds alone gives way to it, and it gives way to the row on a large
   // holding that trails where that row speaks of the same fund: it says the fund's size as well
+  // D468: the review has no return of the whole portfolio: the row on the active fees rests on the holdings' own figures. It then says
+  // who trails on the cash flows, so the row on the large caps rests on their alpha alone: no fact of the same funds is said twice. It
+  // gives way to the row on a large holding that trails where that row speaks of every fund it counts
   const sL = fresh(), trailing = written.find((x) => x.kind === 'CIO-C3');
-  const large = (run ? own(largeCapRow(scene(sL), src.alpha), sL) : []).filter((l) => !(trailing && l.ids.length > 0 && l.ids.every((id) => trailing.ids.includes(id))));
+  const counted = (run !== null && mostly !== null && (fund === null || bench === null) ? feesByFundsRow(scene(fresh()), mostly, new Set())?.targets ?? null : null)?.flatMap((x) => [...x.ids]) ?? null;
+  const byFunds = counted !== null && !(trailing !== undefined && counted.length > 0 && counted.every((id) => trailing.ids.includes(id)));
+  const large = (run ? own(largeCapRow(scene(sL), src.alpha, byFunds), sL) : []).filter((l) => !(trailing && l.ids.length > 0 && l.ids.every((id) => trailing.ids.includes(id))));
+  if (byFunds) { const s = fresh(), r = row(s, feesByFundsRow(scene(s), mostly!, new Set(trailing?.ids ?? []))); if (r) top.push(r); }
   const found = oneRowForAFund(written).filter((x) => !(['CIO-D1', 'CIO-D2'].includes(x.kind) && x.ids.length > 0 && large.some((l) => x.ids.every((id) => l.ids.includes(id)))));
   // D454: what the mix lacks, in the row on a class outside its range where there is one
   const sG = fresh(), mix = !gaps ? [] : found.some((x) => x.kind === 'CIO-E2') ? found.filter((x) => x.kind === 'CIO-E2') : own(gapsRow(gaps, scene(sG)), sG);

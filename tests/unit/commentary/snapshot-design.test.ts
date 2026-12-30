@@ -6,9 +6,10 @@ import { describe, test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { attentionOf, leftOutOf, oneRowForAFund, snapshotDesign, type DesignSources } from '../../../app/src/commentary/snapshot-design.ts';
-import { ROWS } from '../../../app/src/commentary/snapshot-rows.ts';
-import { NEW_MONEY_MOST, newMoneyFor } from '../../../app/src/commentary/observations.ts';
-import { NOT_FOR_A_CLIENT, refusal } from '../../../app/src/commentary/say.ts';
+import { feesByFundsRow, ROWS } from '../../../app/src/commentary/snapshot-rows.ts';
+import { mostlyActive } from '../../../app/src/commentary/combined.ts';
+import { NEW_MONEY_MOST, newMoneyFor, NO_EXTRAS } from '../../../app/src/commentary/observations.ts';
+import { NOT_FOR_A_CLIENT, refusal, Said } from '../../../app/src/commentary/say.ts';
 import { enough } from '../../../app/src/views/snapshot-measures.ts';
 import { comparable } from '../../../app/src/views/weighted-analytics.ts';
 import { leadOf } from '../../../app/src/commentary/kinds.ts';
@@ -16,6 +17,8 @@ import { inDeckOrder, kindIdOf, openingOf, saidOf, wordedRun } from '../../../ap
 import { cioPage1VM } from '../../../app/src/views/cio-pages-vm.ts';
 import { runInsights } from '../../../app/src/insights/index.ts';
 import * as books from '../../fixtures/insight-books.ts';
+import type { BookRow } from '../../fixtures/make-books.ts';
+import { crowdedBook } from '../../helpers/argument-books.ts';
 import { bookFacts } from '../../helpers/insight-books-run.ts';
 
 const have = (v: number | null) => (v === null ? { kind: 'missing', status: 'NOT AVAILABLE', reason: 'none' } : { kind: 'value', v });
@@ -337,4 +340,129 @@ test('a figure for under half of the equity mutual funds, or uneven across the p
   assert.equal(of(0.5).leftOut, null);
   assert.equal(of(0.5).strip.measures.find((m) => m.id === 'sharpe')?.label, '3Y Sharpe ratio (weighted)');
   assert.equal(leftOutOf(['A', 'B'], ['C']), 'A and B are not shown: each covers less than half of the value of the equity mutual funds. C is not shown: the part of the value it covers differs before and after the plan.');
+});
+
+// CR-0061 (D468): where the review has no return of the whole portfolio, the row on the active fees rests on the funds' own figures. The
+// invented book of the piece (thirteen active equity funds and an index fund), and the same book with a return or a holding period changed.
+describe('D468: active fees by the funds\' own cash flows', () => {
+  const runOf = (rows: readonly BookRow[]): NonNullable<DesignSources['run']> => { const facts = bookFacts('crowded', rows); return { run: runInsights(facts), facts }; };
+  const design = (rows: readonly BookRow[], o: { fund?: number; bench?: number } = {}): ReturnType<typeof snapshotDesign> => snapshotDesign(src({ ...o, run: runOf(rows) }));
+  /** The book with the funds whose name starts so changed: 'ahead' and 'behind' move the benchmark's return to the other side of the fund's. */
+  const book = (change: Readonly<Record<string, 'ahead' | 'behind' | Partial<BookRow>>> = {}): BookRow[] => crowdedBook().book.map((b) => {
+    const c = Object.entries(change).find(([k]) => b.name.startsWith(k))?.[1];
+    return c === undefined ? b : c === 'ahead' ? { ...b, bmxirr: b.xirr - 0.4 } : c === 'behind' ? { ...b, bmxirr: b.xirr + 0.4 } : { ...b, ...c };
+  });
+  const equity = (rows: readonly BookRow[]): BookRow[] => rows.filter((b) => b.asset === 'Equity'), active = (rows: readonly BookRow[]): BookRow[] => equity(rows).filter((b) => !/index/i.test(b.cat));
+  // by hand: held a year or more, and the benchmark ten hundredths or more ahead as printed
+  const read = (rows: readonly BookRow[]): BookRow[] => equity(rows).filter((b) => b.days >= 365), late = (rows: readonly BookRow[]): BookRow[] => active(rows).filter((b) => b.days >= 365 && Number((b.bmxirr - b.xirr).toFixed(2)) >= 0.1);
+  const mv = (rows: readonly BookRow[]): number => rows.reduce((t, b) => t + b.mv, 0), share = (rows: readonly BookRow[], of: readonly BookRow[]): string => ((mv(of) / mv(equity(rows))) * 100).toFixed(2);
+  const fees = (d: ReturnType<typeof snapshotDesign>) => d.rows.find((r) => r.kind === 'SNAP-FEES'), large = (d: ReturnType<typeof snapshotDesign>) => d.rows.find((r) => r.kind === 'SNAP-LARGE');
+  const TRAIL = 'trail their benchmarks since purchase (XIRR).';
+
+  test('half of the active funds or more are behind: the row, its count and its share from the book; the index fund is not counted', () => {
+    const rows = book(), d = design(rows), r = fees(d)!;
+    assert.deepEqual([equity(rows).length, active(rows).length, late(rows).length], [14, 13, 7]);
+    assert.ok(equity(rows).some((b) => /index/i.test(b.cat) && Number((b.bmxirr - b.xirr).toFixed(2)) >= 0.1), 'the index fund is behind its index as well');
+    assert.deepEqual([r.figure, r.caption, r.headline], ['7 of 13', 'active funds behind their benchmark', 'Active fees, no better than the index']);
+    assert.deepEqual(r.sentences, [`13 of the 14 equity funds are active, yet seven of them, ${share(rows, late(rows))}% of the equity fund money, ${TRAIL}`, 'Both Large Cap funds are among them.']);
+    assert.equal(refusal(r.sentences.join(' '), r.facts), null);
+    // it stands where the row on the portfolio's own return stands, and no second row says who trails on the cash flows
+    assert.ok(d.rows.indexOf(r) <= 1 && d.rows.every((x) => x.kind !== 'OBS-FEES' && x.kind !== 'OBS-RETURN'));
+    assert.equal(large(d), undefined);
+    assert.deepEqual([r.tag.inPlan, r.tag.text], [false, 'Test these funds against an index fund']);
+    // our view, where no finding opens the Observations: this row is the first point of the page
+    const alone = snapshotDesign({ ...src({ run: runOf(rows) }), lead: null });
+    assert.equal(alone.rows[0]!.kind, 'SNAP-FEES');
+    assert.deepEqual([alone.view.verdict, alone.view.reason], ['The portfolio is in gain, but half or more of its active funds trail their benchmarks.', 'A fee for active management has to be earned back every year.']);
+  });
+  /** Our view where this row is the first point: it says which half the rule found, and of which funds. */
+  const viewOf = (rows: readonly BookRow[]): string => snapshotDesign({ ...src({ run: runOf(rows) }), lead: null }).view.verdict;
+
+  /** The large caps' own row, where it is printed, says the cash flows; it may be missing only from a slide of six rows. */
+  const ownLarge = (d: ReturnType<typeof snapshotDesign>): void => {
+    const big = large(d);
+    if (big) assert.deepEqual([big.figure, big.caption, big.sentences[0]], ['2 of 2', 'large cap funds behind', "Both active Large Cap funds trail their benchmarks on the client's own cash flows (XIRR)."]);
+    else assert.equal(d.rows.length, 6);
+  };
+
+  test('with a return of the whole portfolio the row is not printed, and the large caps keep their own', () => {
+    for (const [fund, bench] of [[14.81, 14.33], [14.81, 13.43], [12.2, 14.33]] as const) {
+      const d = design(book(), { fund, bench });
+      assert.equal(fees(d), undefined, `${fund} against ${bench}`);
+      ownLarge(d);
+    }
+  });
+
+  test('fewer than half, by number and by value: no row; by value alone: the row', () => {
+    // four of thirteen are behind, and they hold well under half of the value
+    const few = book({ 'Edelweiss Mid Cap': 'ahead', 'SBI Midcap': 'ahead', 'Axis Flexi Cap': 'ahead' }), a = design(few);
+    assert.equal(late(few).length, 4);
+    assert.ok(mv(late(few)) * 2 < mv(active(few)));
+    assert.equal(fees(a), undefined);
+    ownLarge(a);
+    // the four Mid Cap funds alone: under half by number, over half by value
+    const mid = book({ 'Canara Rob Mid Cap': 'behind', 'Tata Mid Cap': 'behind', 'Mahindra Manulife': 'ahead', 'Edelweiss Large': 'ahead', 'Axis Large Cap': 'ahead', 'SBI Large Cap': 'ahead', 'Axis Flexi Cap': 'ahead' }), b = design(mid), r = fees(b)!;
+    assert.deepEqual(late(mid).map((x) => x.cat), ['Mid Cap Fund', 'Mid Cap Fund', 'Mid Cap Fund', 'Mid Cap Fund']);
+    assert.ok(late(mid).length * 2 < active(mid).length && mv(late(mid)) * 2 >= mv(active(mid)));
+    assert.equal(r.figure, '4 of 13');
+    assert.deepEqual(r.sentences, [`13 of the 14 equity funds are active, yet four of them, ${share(mid, late(mid))}% of the equity fund money, ${TRAIL}`, 'An index fund follows its benchmark at a lower cost.']);
+    assert.equal(large(b), undefined);
+    assert.equal(viewOf(mid), 'The portfolio is in gain, but the active funds behind their benchmarks hold half or more of the money in its active funds.');
+    // one of the four less: under half both ways
+    const three = book({ 'Canara Rob Mid Cap': 'behind', 'Mahindra Manulife': 'ahead', 'Edelweiss Large': 'ahead', 'Axis Large Cap': 'ahead', 'SBI Large Cap': 'ahead', 'Axis Flexi Cap': 'ahead' });
+    assert.ok(late(three).length === 3 && mv(late(three)) * 2 < mv(active(three)));
+    assert.equal(fees(design(three)), undefined);
+  });
+
+  test('the funds that can be compared hold 90% of the equity fund money, or there is no row; a fund left out is said', () => {
+    // the largest fund bought within the year: six of the twelve others are behind, and the row would rest on too little
+    const young = book({ 'Edelweiss Mid Cap': { days: 200 } });
+    assert.ok(late(young).length * 2 >= active(young).filter((b) => b.days >= 365).length && (mv(read(young)) / mv(equity(young))) * 100 < 90);
+    assert.equal(fees(design(young)), undefined);
+    // a small fund bought within the year: the count is of the twelve that can be compared
+    const one = book({ 'Union Large': { days: 200 } }), r = fees(design(one))!;
+    assert.ok((mv(read(one)) / mv(equity(one))) * 100 >= 90 && late(one).length === 7);
+    assert.equal(r.figure, '7 of 12');
+    assert.equal(r.sentences[0], `13 of the 14 equity funds are active, yet seven of the 12 that can be compared, ${share(one, late(one))}% of the equity fund money, ${TRAIL}`);
+    assert.equal(viewOf(one), 'The portfolio is in gain, but half or more of its active funds that can be compared trail their benchmarks.');
+  });
+
+  test('one or two funds behind: the words are of one fund or of both, never "many"; one large fund alone is the row on a large holding', () => {
+    // four active funds and the index fund; one of them holds nine tenths of the equity fund money and is behind
+    const four = crowdedBook().book.filter((b) => b.asset !== 'Equity' || /^(Edelweiss Mid Cap|Axis Large Cap|SBI Large Cap|Axis Flexi Cap|Axis Nifty 50)/.test(b.name));
+    const big = (young: RegExp, ahead: RegExp = /^never/): BookRow[] => four.map((b) => (b.asset !== 'Equity' ? b : /^Edelweiss Mid Cap/.test(b.name) ? { ...b, mv: 90_000_000 }
+      : { ...b, mv: 2_000_000, ...(young.test(b.name) ? { days: 200 } : {}), ...(ahead.test(b.name) ? { bmxirr: b.xirr - 0.4 } : {}) }));
+    /** The row alone: the words of a count that the slide leaves to the row on a large holding that trails. */
+    const alone = (rows: readonly BookRow[]) => { const { facts } = runOf(rows); return feesByFundsRow({ facts, said: new Said('crore'), regularGap: () => null, reduced: new Set(), onPage: new Set(), equityFull: false, oneName: false, extras: NO_EXTRAS, concerns: [], deck: { plans: [], told: new Set() }, adviser: null }, mostlyActive(facts)!, new Set()); };
+    const OTHERS = /^(Axis Large Cap|SBI Large Cap|Axis Flexi Cap)/;
+    // the three others bought within the year: one fund can be compared
+    const lone = big(OTHERS), a = alone(lone)!;
+    assert.deepEqual([equity(lone).length, active(lone).length, late(lone).length, active(lone).filter((b) => b.days >= 365).length], [5, 4, 1, 1]);
+    assert.deepEqual([a.figure, a.step, a.issue], ['1 of 1', 'Test this fund against an index fund', 'the one active fund that can be compared is behind its benchmark']);
+    assert.equal(a.sentences[0], `Four of the five equity funds are active, yet the one that can be compared, ${share(lone, late(lone))}% of the equity fund money, is behind its benchmark since purchase (XIRR).`);
+    // on the slide the row on a large holding that trails says it of that fund, and this row gives way to it
+    const d = design(lone);
+    assert.equal(fees(d), undefined);
+    assert.ok(d.rows.some((r) => r.kind === 'CIO-C3'), d.rows.map((r) => r.kind).join(' '));
+    // the three others ahead of their benchmarks: under half by number, over half by value, and of one fund
+    const most = big(/^never/, OTHERS), b = alone(most)!;
+    assert.deepEqual([late(most).length, active(most).length], [1, 4]);
+    assert.deepEqual([b.figure, b.issue], ['1 of 4', 'an active fund behind its benchmark holds half or more of the money in its active funds']);
+    assert.equal(b.sentences[0], `Four of the five equity funds are active, yet one of them, ${share(most, late(most))}% of the equity fund money, is behind its benchmark since purchase (XIRR).`);
+    assert.equal(fees(design(most)), undefined);
+    // two can be compared and both are behind: the row is printed, for the row on the large holding speaks of one of the two only
+    const pair = big(/^(SBI Large Cap|Axis Flexi Cap)/), r = fees(design(pair))!;
+    assert.deepEqual([late(pair).length, active(pair).filter((x) => x.days >= 365).length], [2, 2]);
+    assert.equal(r.figure, '2 of 2');
+    assert.equal(r.sentences[0], `Four of the five equity funds are active, yet both that can be compared, ${share(pair, late(pair))}% of the equity fund money, ${TRAIL}`);
+    assert.equal(viewOf(pair), 'The portfolio is in gain, but half or more of its active funds that can be compared trail their benchmarks.');
+  });
+
+  test('too few equity funds for the rule of the active share: no row', () => {
+    const three = crowdedBook().book.filter((b) => b.asset !== 'Equity' || /^(Axis Large Cap|SBI Large Cap|Axis Flexi Cap)/.test(b.name)), d = design(three);
+    assert.equal(equity(three).length, 3);
+    assert.equal(late(three).length, 3);
+    assert.equal(fees(d), undefined);
+    ownLarge(d);
+  });
 });

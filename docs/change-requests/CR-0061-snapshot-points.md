@@ -3,6 +3,8 @@
 - **Asked (the Moderator, 29 Dec 2026, D452 to D455):** the Review Snapshot of the client deck named a small category of funds beside a much larger one,
   said nothing of the large-cap funds, of the asset classes that are not held or of an index-like return, and printed two counts of the equity look-through
   without saying why they differ; each paragraph of the Portfolio Observations ended with "Refer to" and the title of a slide.
+- **Added (the Moderator, 30 Dec 2026, D468):** a review made without a transactions file has no return of the whole portfolio, so the row on active fees of
+  section 4 could not print there. Section 11 gives it a rule on the funds' own figures.
 - **Status:** in review (W-287, 30 Dec 2026).
 - **Scope:** the new dashboard's deck (Review Snapshot C-07, Portfolio Observations C-44) and their tests. The screen and the workbook print the same
   paragraphs, so the two counts read the same there. **No engine calculation changes:** every figure already had its function, named below. The current
@@ -89,7 +91,7 @@ unchanged); this row gives the return of the **whole portfolio**, as the rule as
 
 **What the engine does not give.** Without a transactions file there is no portfolio-level XIRR and no benchmark XIRR of the portfolio: the engine states
 "not available" and never averages the holdings' own figures. Each holding's XIRR and benchmark XIRR and its value exist, and nothing was computed from them.
-So this row is printed only in a review with a transactions file.
+So this row is printed only in a review with a transactions file. Without one, section 11.
 
 ## 5. Stock positions and different companies
 
@@ -123,22 +125,31 @@ the Equity Analytics table are unchanged, and so is "unique companies" in the pa
 ## 7. Which rows are printed when more qualify than fit
 
 Six rows fit. They are chosen in this order: a value below its cost; the finding that opens the Observations; the return against the benchmarks (section 4, or
-the return behind them); then the findings of the engine, the most important first, as before. A row that is no finding of the engine (the active large caps;
+the return behind them; without a return of the whole portfolio, the row of section 11); then the findings of the engine, the most important first, as before. A row that is no finding of the engine (the active large caps;
 what the mix lacks, where no class is outside its range) stands among them before the first finding that the order of the Observations puts after it: the large
 caps come before the rows on the results of single funds, and never before a breach of a limit; classes that are not held, beside debt enough, come last, as
 in the Observations. So on a full slide the row that gives way to the large caps is the last one on fund results. The rows are printed in that order as far as
 the return, and the rest in the order of the Observations. A row of the slide's own may therefore be missing from a slide that is full, and only then.
 
 On the invented book with the Balanced profile the six rows were: the funds of one category, the fund houses, the scheme above its limit, equity above its
-range, cost above the ceiling, the funds behind. They are now the same first five and the active large caps: the row on the funds behind is the one that
+range, cost above the ceiling, the funds behind. They are now: the funds of one category, the active funds behind their benchmark (section 11; it names the
+large caps), the fund houses, the scheme above its limit, equity above its range and cost above the ceiling. The row on the funds behind is the one that
 gives way.
+
+With a transactions file the same book opens its Observations with the active fees, so the slide opens with the row of section 4. The other five are the
+fund houses, the scheme above its limit, equity above its range, cost above the ceiling and the active large caps. The slide is full there: the row on the
+funds of one category is not among the six, and the row "More funds than separate ideas", which opened that slide before, is not either. The Observations
+say both.
 
 "Our view" speaks of the first row. Where the Observations open with the weak funds of one category and the first row leads with another category (the one
 with the most money), "Our view" takes the words of that row. "The plan ... acts on N of the M points" counts the printed rows the plan answers, as before.
 
 ## 8. What is not done
 
-- No row on active fees for an index return without a transactions file (section 4).
+- A review with a transactions file whose benchmark flows are incomplete has no row on active fees: the portfolio's two returns are then not on the same
+  flows (section 4), and the rule of section 11 is for a review that has no return of the whole portfolio.
+- The Portfolio Observations have no paragraph on the active funds behind their benchmark (section 11) or on the active large caps (section 2): both are
+  rows of the Review Snapshot.
 - "Other" is no asset class of the app: the classes named as missing are equity, commodities, REITs and InvITs, beside the debt.
 - The row on the funds of one category does not say which of them are weak; the Observations do.
 - The Equity Analytics slide keeps its two labels. The current dashboard is unchanged.
@@ -148,6 +159,11 @@ with the most money), "Our view" takes the words of that row. "The plan ... acts
 `tests/acceptance/deck-snapshot-points.test.ts` builds the invented book with and without a transactions file and a plan. The checks of the slide
 (`tests/helpers/snapshot-checks.ts`) work each new figure and count out again, and hold every deck of the suite to the three rules both ways: a row is
 printed where its rule holds and nowhere else. Each new check is shown failing on a changed slide.
+
+Section 11: `tests/unit/commentary/snapshot-design.test.ts` changes one return or one holding period of the invented book at a time and reads the row both
+ways (half by number, half by value alone, under half, too little that can be compared, a fund left out, a return of the whole portfolio, too few funds,
+one or two funds behind, one large fund that the row on a large holding speaks of);
+`ownRowFaults` works the rule out again from the holdings for every deck of the suite.
 
 ## 10. Digests
 
@@ -161,3 +177,62 @@ notes page, every other part of a deck, and every cell of each sheet.
 - `tests/parity/cio-batch4-step2-pins.json`: the 22 decks and the 11 workbooks moved, the five workbook values of UTC with them. These decks are hashed inside
   the app and were not unzipped.
 - No view-model digest and no digest of the engine's texts moved.
+
+## 11. Active fees where the review has no return of the whole portfolio (D468)
+
+**Asked (the Moderator, 30 Dec 2026).** A review made without a transactions file has no XIRR of the whole portfolio and none of its benchmarks, so the row
+of section 4 cannot print there. The holdings' own figures can still say whether the active funds earned their fee.
+
+**Rule.** A row "Active fees, no better than the index" is printed where all of these hold:
+
+- the review has no return of the whole portfolio and of its benchmarks. Where it has both, section 4 decides, whichever way, and this row is not printed;
+- most equity funds are active (`mostlyActive`, as in section 4);
+- each equity fund is read on **its own** figures, as in section 2: every holding of it has an XIRR and a benchmark XIRR in the facts of the review (the base
+  file's XIRR and BMXIRR columns) and has been held a year or more; such a fund "can be compared", and it is behind where its benchmark is ahead by 0.10% a
+  year or more as printed. Only **active** funds are counted as behind: an index fund trails its index by its own cost, which says nothing about active fees;
+- the active funds behind are at least half of the active funds that can be compared **by number**, or hold at least half of **their value**;
+- the equity funds that can be compared, active or not, hold 90% or more of the equity fund money (`FLOWS_COVER`).
+
+Funds are counted and their values added. No XIRR is pooled or averaged, and no return of the portfolio is worked out (`feesByFundsRow` and `onOwnFlows` in
+`app/src/commentary/snapshot-rows.ts`; the figures are `facts.detail.holdings[id].returns`, the ones section 2 reads).
+
+The figure is "N of M": the active funds behind, of the active funds that can be compared. The text gives the active funds of all the equity funds, the count
+again and the share of the equity fund money that the funds behind hold. In the plan: what the plan does with the funds behind; else the step "Test these
+funds against an index fund".
+
+**Worked figure (the invented book, no transactions file).** 14 equity funds, 13 of them active, each held a year or more. Seven active funds are behind
+their benchmark by 0.10% a year or more (16.40% against 16.90%, for one; 9.45% against 11.65%, for another). The index fund is behind as well (10.90%
+against 11.00%) and is not counted. The seven hold ₹7.16 Cr of the ₹14.13 Cr in equity funds: 50.68%. Seven of 13 is at least half, so the row is printed:
+"7 of 13 | active funds behind their benchmark | 13 of the 14 equity funds are active, yet seven of them, 50.68% of the equity fund money, trail their
+benchmarks since purchase (XIRR). Both Large Cap funds are among them."
+
+The same book with one thing changed at a time:
+
+| Changed | Behind, of those compared | Their share | Row |
+|---|---|---|---|
+| three of the seven are ahead instead | 4 of 13 | 15.20% of the value of the 13 | none |
+| only the four Mid Cap funds are behind | 4 of 13 | 55.12% of the value of the 13 (53.92% of the equity fund money) | printed, by value |
+| only three Mid Cap funds are behind | 3 of 13 | 44.10% of the value of the 13 | none |
+| the largest fund was bought within the year | 6 of 12 | the funds that can be compared hold 82.62% of the equity fund money | none |
+| a small fund was bought within the year | 7 of 12 | they hold 98.47% | printed: "seven of the 12 that can be compared" |
+| the review has the return of the whole portfolio | | | none (section 4 decides) |
+
+**Beside the other rows on results.** No two rows say the same fact of the same funds.
+
+- The row of section 4 (the portfolio's own return) is never beside this one.
+- The active large caps (section 2): where this row is printed it says who trails on the cash flows, so the large-cap row then rests on the three-year
+  alpha alone and is printed only where that is below zero. Where the large caps are behind by the rule of section 2, the second sentence of this row names
+  them ("Both Large Cap funds are among them."), unless the row on a large holding that trails says it of each of them.
+- The funds that have not kept up (section 6) are read on another measure, the scheme's own returns over one, three and five years and its rank among its
+  peers. That row stays, and the order of section 7 decides whether it is printed.
+- A large holding that trails gives the size and the gap of one holding. This row gives way to it where every fund it would count is that holding's.
+
+**Words.** "since purchase (XIRR)" is the slide's name for the client's own cash flows, as in the rows beside it. With it both sentences fit the two lines a
+row has on a slide of six rows, so the large caps are said on a full slide too; the longer "on the client's own cash flows (XIRR)" would lose the second
+sentence there.
+
+**Where it stands.** In the place of the row of section 4: after a value below its cost and after the row "Our view" speaks of, before the other findings.
+Where it is the first point, "Our view" says which half the rule found: "The portfolio is in gain, but half or more of its active funds trail their
+benchmarks." by number; by value alone, "... the active funds behind their benchmarks hold half or more of the money in its active funds." Where a fund is
+left out, "that can be compared" is added, and one fund is said as one fund. The counts in the row read "all of them", "both that can be compared" or "the
+one that can be compared" where that is the count.
