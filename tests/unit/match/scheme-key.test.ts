@@ -15,7 +15,7 @@ const bare = (s: string): string => s.toLowerCase().replace(/\((?:g|idcw|adjuste
 
 test('the two ways the files write one scheme give one key', () => {
   for (const x of ['Sample Large Cap Fund-Reg(G)', 'Sample Large Cap Fund(G)-Direct Plan', 'Sample Large Cap Fund-Dir(G)', 'Sample Large Cap Fund(G)', 'Sample Large Cap Fund(IDCW)', 'Sample Large Cap Fund(G)-Direct Plan(Adjusted)', 'Sample Large Cap Fund-(G)-Direct Plan', 'Sample  Large Cap Fund - Regular Plan - Growth']) {
-    assert.equal(schemeKeyOfName(x), 'sample large cap', x);
+    assert.equal(schemeKeyOfName(x), 'sample largecap', x);
     assert.equal(schemeKey({ instrumentName: x }), schemeKeyOfName(x), x);
     assert.equal(shown, schemeKey, 'the analytics read the same function');
   }
@@ -25,7 +25,7 @@ test('the two ways the files write one scheme give one key', () => {
 const ENDINGS = [' - Growth', ' - Growth Option', ' - Growth Plan', ' - Regular Plan - Growth', ' - Regular Plan - Growth Option', ' - Direct Plan - Growth', ' - Direct Plan - Growth Option', ' Direct Growth', ' Regular Growth', ' - Direct Growth', ' Reg (G)', ' Dir (G)', ' (G)', '-Direct Plan (G)',
   ' (Direct) - Growth', ' - Direct', ' - Direct Plan', ' - Direct - Growth', ' - DP Growth', ' - RP Growth', ' - IDCW', ' - IDCW Payout', ' - IDCW Reinvestment', ' - Dividend', ' - Dividend (Payout)', ' - Dividend Payout', ' - Direct Plan - IDCW', ' \u2013 Direct Plan \u2013 Growth', '  -  Growth'];
 test('the endings a holdings report writes are taken off, over every scheme of the lists', () => {
-  for (const e of ENDINGS) assert.equal(schemeKeyOfName(`Sample Large Cap Fund${e}`), 'sample large cap', e);
+  for (const e of ENDINGS) assert.equal(schemeKeyOfName(`Sample Large Cap Fund${e}`), 'sample largecap', e);
   for (const x of REGULAR) {
     const own = x.replace(/\s*-?\s*(?:Reg)?\s*\((?:G|IDCW)\)\s*$/i, '');
     for (const e of [' - Growth', ' - Direct Plan - Growth', ' - Regular Plan - IDCW Payout']) assert.equal(schemeKeyOfName(`${own}${e}`), schemeKeyOfName(x), `${own}${e}`);
@@ -38,11 +38,40 @@ test('a word of the name itself stays', () => {
 });
 
 test('a holding goes by the listed fund it is matched to, where the match is exact or pinned', () => {
-  const held = (confidence: string, productClass = 'MF') => ({ instrumentName: 'ICICI Prudential Large Cap Fund - Growth', instrument: { vendorKey: 'ICICI Pru Large Cap Fund(G)', productClass, resolution: { confidence } } as never });
-  const direct = schemeKeyOfName('ICICI Pru Large Cap Fund(G)-Direct Plan'), own = schemeKeyOfName('ICICI Prudential Large Cap Fund - Growth');
+  const held = (confidence: string, productClass = 'MF') => ({ instrumentName: 'ICICI Prudential Equity & Debt Fund - Growth', instrument: { vendorKey: 'ICICI Pru Aggressive Hybrid Fund(G)', productClass, resolution: { confidence } } as never });
+  const direct = schemeKeyOfName('ICICI Pru Aggressive Hybrid Fund(G)-Direct Plan'), own = schemeKeyOfName('ICICI Prudential Equity & Debt Fund - Growth'); // renamed
   assert.notEqual(own, direct);
-  assert.deepEqual(['exact', 'pinned', 'fuzzy', 'none'].map((c) => schemeKey(held(c))), [direct, direct, own, own]);
+  assert.deepEqual(['exact', 'pinned', 'proposed', 'unmatched'].map((c) => schemeKey(held(c))), [direct, direct, own, own]);
   assert.equal(schemeKey(held('exact', 'PMS')), own, 'a portfolio service by its own name');
+});
+
+/** A listed name as the platform's report writes it: the house in full, no plan and no option. */
+const inFull = (x: string): string => x.replace(/^ICICI Pru /, 'ICICI Prudential ').replace(/^Aditya Birla SL /, 'Aditya Birla Sun Life ').replace(/^Canara Rob /, 'Canara Robeco ').replace(/^WOC /, 'WhiteOak Capital ').replace(/\s*-?\s*(?:Reg)?\s*\((?:G|IDCW)\)\s*$/i, '');
+const matched = (name: string, vendorKey: string, confidence: string): string => schemeKey({ instrumentName: name, instrument: { vendorKey, productClass: 'MF', resolution: { confidence } } as never });
+test('a Direct plan typed by the analyst, which no listed fund answers, meets the scheme that is held', () => {
+  assert.ok(REGULAR.filter((x) => /^(?:ICICI Prudential|Aditya Birla Sun Life|Canara Robeco|WhiteOak Capital) /.test(inFull(x))).length > 250, 'the four houses whose names the lists shorten');
+  for (const x of REGULAR) for (const e of [' - Direct Plan - Growth', ' Direct Growth', ' - DP Growth']) assert.equal(schemeKey({ instrumentName: `${inFull(x)}${e}`, instrument: null }), matched(`${inFull(x)} - Growth`, x, 'exact'), `${inFull(x)}${e}`);
+});
+test('a match that is only proposed counts where the name says the listed scheme and no more', () => {
+  const listed = 'SBI Conservative Hybrid Fund-Reg(G)', key = schemeKeyOfName(listed);
+  for (const x of ['Monthly IDCW Payout', 'Quarterly IDCW', 'Annual Income Distribution cum Capital Withdrawal Option (IDCW)']) assert.equal(matched(`SBI Conservative Hybrid Fund - Regular Plan - ${x}`, listed, 'proposed'), key, x);
+  assert.equal(matched('Kotak Money Market Growth', 'Kotak Money Market Fund(G)', 'proposed'), schemeKeyOfName('Kotak Money Market Fund(G)'), 'the word Fund is not written');
+  // another word, a word less, another frequency in the listed name: no
+  for (const [name, to] of [['HDFC NIFTY Reality Index Fund - Regular Plan', 'HDFC Nifty 50 Index Fund(G)'], ['SBI Hybrid Fund - Monthly IDCW', listed], ['Sample Quarterly Interval Fund - Growth', 'Sample Monthly Interval Fund(G)']] as const) assert.notEqual(matched(name, to, 'proposed'), schemeKeyOfName(to), name);
+});
+
+test('the words the lists shorten are one word with the full ones, in any house', () => {
+  for (const [full, list] of [
+    ['Sundaram Financial Services Opportunities Fund - Direct Plan - Growth', 'Sundaram Fin Serv Opp Fund(G)'], ['SBI Technology Opportunities Fund - Direct Growth', 'SBI Technology Opp Fund-Reg(G)'],
+    ['Tata Balanced Advantage Fund - Direct Plan - Growth', 'Tata Balanced Adv Fund-Reg(G)'], ['Invesco India Multi Cap Fund - Direct Growth', 'Invesco India Multicap Fund-Reg(G)'],
+    ['Canara Robeco Banking and Financial Services Fund - Direct Growth', 'Canara Rob Banking & Financial Services Fund-Reg(G)'],
+  ] as const) assert.equal(schemeKeyOfName(full), schemeKeyOfName(list), full);
+});
+test('no word is dropped and none counts twice for one, and a share or a portfolio service of a house is no fund of it', () => {
+  for (const [a, b] of [
+    ['Sample Growth Mid Cap Fund', 'Sample Mid Cap Fund'], ['Sample Dividend Yield Fund', 'Sample Yield Fund'], ['Sample Income Fund', 'Sample Fund'], ['Sample Short to Short Term Fund', 'Sample Short Term Fund'],
+    ['Sample Monthly Interval Fund', 'Sample Interval Fund'], ['ICICI Prudential Life Insurance', 'ICICI Prudential Life Fund'], ['ICICI Prudential PMS Growth Leaders', 'ICICI Pru Growth Leaders Fund(G)'],
+  ] as const) assert.notEqual(schemeKeyOfName(a), schemeKeyOfName(b), a);
 });
 
 test('a Direct plan is known by its name', () => {

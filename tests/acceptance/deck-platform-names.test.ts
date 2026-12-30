@@ -5,7 +5,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deckOfBook, move, type BookDeck } from '../helpers/deck-books-run.ts';
+import { deckOfBook, exchange, move, type BookDeck } from '../helpers/deck-books-run.ts';
 import { equityBook } from '../helpers/argument-books.ts';
 import { advisingOf, planFaults } from '../helpers/commentary-checks.ts';
 import { readSnapshot, stripFaults, tagFaults } from '../helpers/snapshot-checks.ts';
@@ -56,6 +56,22 @@ describe('a switch of plan in the platform\'s spelling', () => {
     // seeded: half a switch said to be the whole, and the other way round, are told apart
     assert.equal(/moves part of/.test(observations(d)), /a part$/.test(x.name));
   });
+});
+
+test('the Direct plan typed as the platform writes it is the same scheme: a switch, no exit', async () => {
+  const d = await deck(switchBook(), exchange(PLATFORM.regular, PLATFORM.direct, true));
+  assert.ok(observations(d).includes("The adviser's plan moves it to the Direct plan."), observations(d));
+  assert.match(text(d, 'C-27'), /Switch to the Direct plan/);
+  assert.doesNotMatch(text(d, 'C-07', 'C-27', 'C-44'), /Exits this|plan exits|Exit the holding|Change the asset allocation/);
+  clean(d);
+});
+
+test('the growth and the monthly payout option of a scheme are one scheme: 3 schemes, 48.65%', async () => {
+  const b = bothPlansBook(), d = await deck({ ...b, book: b.book.map((r) => (r.name === PLATFORM.direct ? { ...r, name: 'ICICI Prudential Large Cap Fund - Monthly IDCW Payout' } : r)) });
+  assert.match(text(d, 'C-54'), /^3\nMutual funds held\neach scheme once/m);
+  for (const id of ['C-54', 'C-44']) assert.match(text(d, id), /48\.65/, id); // 1.80 of 3.70 Crore
+  assert.doesNotMatch(text(d, 'C-54', 'C-07', 'C-44'), /32\.43/, 'the share of one option alone');
+  clean(d);
 });
 
 /** The books of the house rule: a share or a portfolio service of a group whose fund house the plan buys. */

@@ -52,7 +52,7 @@ export function rowsOf(d: BookDeck): Row[] {
   });
 }
 /** The platform's spelling of a scheme as the fund lists write it: "ICICI Prudential X Fund - Growth" is "ICICI Pru X Fund" (CR-0064). */
-export const listed = (t: string): string => t.replace(/^ICICI Prudential (?!Mutual\b|PMS\b)/i, () => 'ICICI Pru ').replace(/(\bFund)(?:\s*-)?\s+Growth$/i, (_m, f: string) => f);
+export const listed = (t: string): string => t.replace(/^ICICI Prudential (?!Mutual\b|PMS\b)/i, () => 'ICICI Pru ').replace(/(\bFund)(?:\s*-)?\s+(?:Growth|(?:(?:Monthly|Quarterly|Annual)\s+)?IDCW(?:\s+Payout)?)$/i, (_m, f: string) => f);
 const plain = (t: string): string => fundName(listed(t.split(' | ')[0]!).replace(/\s*-?\s*Direct Plan\b.*$/i, () => '')).replace(/[\s,]+(?:Ltd|Limited|Pvt|Inc)\.?$/i, '').replace(/ Funds?$/i, '').trim().toLowerCase();
 /** A category as the text names it (language/format.ts categoryName). */
 const cat = (t: string | null): string => categoryName(t ?? '').toLowerCase();

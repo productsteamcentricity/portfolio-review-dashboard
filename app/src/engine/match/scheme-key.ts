@@ -12,8 +12,12 @@
 
 import type { Holding } from '../../model/holding.ts';
 import { fundName } from '../../insights/language/format.ts';
+import { COMPOUNDS, COMPOUNDS_V2, SYN, SYN_V2, withoutFormerly } from './normalize.ts';
 
-const ENDING = /\s*[-,]?\s*(?:\(?(?:reg|regular|dir|direct|rp|dp)(?:\s+plan)?\)?\s*[-,]?\s*)?\(?(?:g|growth|idcw|dividend)(?:\s+\(?(?:option|plan|payout|reinvestment)\)?)?\)?\s*$/i;
+/** AMFI's long form of a payout option: "Monthly Payout of Income Distribution cum capital withdrawal option (IDCW)". Plain literals: a built expression would enter the current page's bundle. */
+const LONG = /[-\s(]*(?:(?:daily|weekly|fortnightly|monthly|quarterly|half[- ]?yearly|yearly|annual(?:ly)?)[-\s]*)?(?:(?:payout|reinvestment)[\s/&]*)*(?:of\s+)?income distribution cum capital withdrawal(?:\s+option)?[\s)]*(?:\(idcw\))?\s*(?:\(payout & reinvestment[).]*)?/i;
+/** The option at the end of a name, with its plan; a payout option may say how often it pays ("Monthly IDCW", "IDCW Monthly"). */
+const ENDING = /\s*[-,]?\s*(?:\(?(?:reg|regular|dir|direct|rp|dp)(?:\s+plan)?\)?\s*[-,]?\s*)?\(?(?:g|growth|(?:(?:daily|weekly|fortnightly|monthly|quarterly|half[- ]?yearly|yearly|annual(?:ly)?)\s+)?(?:idcw|dividend)(?:\s*[-(]?\s*(?:daily|weekly|fortnightly|monthly|quarterly|half[- ]?yearly|yearly|annual(?:ly)?)\)?)?)(?:\s+\(?(?:option|plan|payout|reinvestment)\)?)*\)?\s*$/i;
 /** The option at the end of a name taken off, but only after a hyphen, a bracket or the word "Fund": a fund called "X Growth" keeps its name. */
 function withoutEnding(s: string): string {
   const m = ENDING.exec(s), head = m ? s.slice(0, m.index) : '';
@@ -22,17 +26,28 @@ function withoutEnding(s: string): string {
 
 /** A scheme's name without plan and option. */
 export function schemeName(name: string): string {
-  let s = name.replace(/[\u2013\u2014]/g, () => '-').replace(/\s+/g, ' ').trim();
+  let s = name.replace(/[\u2013\u2014]/g, () => '-').replace(/\s+/g, ' ').replace(LONG, ' - IDCW ').trim();
   for (;;) {
     const t = fundName(withoutEnding(s).replace(/\s*\(adjusted\)\s*$/i, '').replace(/\s*-\s*$/, ''));
     if (t === s) return s;
     s = t;
   }
 }
-/** The key of a scheme, from a name as a file or a list gives it. */
-export const schemeKeyOfName = (name: string): string => schemeName(name).toLowerCase();
-/** The key of a holding's scheme: by the listed fund it is matched to, where the match is exact or pinned; else by its own name. */
+const canon = (w: string): string => { const x = SYN_V2.get(w) ?? w; return SYN.get(x) ?? x; };
+/** The key of a scheme, from a name as a file or a list gives it. The lists shorten words ("ICICI Pru", "Corp Bond", "Fin Serv Opp"), and a name no listed fund answers for
+ * sure (a Direct plan the analyst types) writes them in full, so each word is read by the matcher's own spellings. No word is left out but "and" (and "Debt" of "Banking and PSU Debt"), and a word written twice stays twice. */
+export function schemeKeyOfName(name: string): string {
+  const s = schemeName(withoutFormerly(name)).toLowerCase();
+  let t = ` ${s.replace(/s&p(?= *bse)/g, ' ').replace(/[^a-z0-9]+/g, ' ').replace(/([a-z])([0-9])/g, '$1 $2').trim()} `;
+  for (const [from, to] of [...COMPOUNDS, ...COMPOUNDS_V2]) t = t.split(` ${from} `).join(` ${to} `);
+  return t.trim().split(' ').filter((w) => w !== 'and').map(canon).join(' ') || s;
+}
+/** The key of a holding's scheme: by the listed fund it is matched to, where the match is exact or pinned; else by its own name. A match that is only
+ * proposed settles one thing: that the "Growth" at the end of a name without the word Fund ("X Money Market Growth") is the option. */
 export function schemeKey(h: Pick<Holding, 'instrumentName'> & { instrument?: Holding['instrument'] }): string {
-  const r = h.instrument;
-  return schemeKeyOfName(r?.productClass === 'MF' && r.vendorKey && /^(?:exact|pinned)$/.test(r.resolution?.confidence ?? '') ? r.vendorKey : h.instrumentName);
+  const r = h.instrument, listed = r?.productClass === 'MF' ? r.vendorKey : undefined, how = r?.resolution?.confidence;
+  if (!listed) return schemeKeyOfName(h.instrumentName);
+  if (how === 'exact' || how === 'pinned') return schemeKeyOfName(listed);
+  const asOption = how === 'proposed' ? schemeKeyOfName(h.instrumentName.replace(/\s+growth\s*$/i, () => ' - Growth')) : null;
+  return asOption !== null && asOption === schemeKeyOfName(listed) ? asOption : schemeKeyOfName(h.instrumentName);
 }

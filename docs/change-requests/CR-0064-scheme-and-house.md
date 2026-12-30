@@ -30,7 +30,21 @@ from the name alone did not meet that fund's Direct plan. `schemeKey` of `engine
 1. the listed fund the engine matched the holding to, where that match is exact or pinned (mutual funds only);
 2. else the holding's own name, with the bare endings taken off too: "- Growth", "- Growth Option", "Reg (G)", "Dir (G)", "(Direct) - Growth", "- DP Growth", "- RP Growth",
    "- IDCW Payout", "- Dividend (Payout)" and the like, only after a hyphen, a bracket or the word "Fund". "Nippon India Growth Mid Cap Fund" stays apart from
-   "Nippon India Mid Cap Fund".
+   "Nippon India Mid Cap Fund". A payout option may say how often it pays ("Monthly IDCW Payout"), in AMFI's long form too ("Monthly Payout of Income Distribution cum
+   capital withdrawal option (IDCW)").
+
+**A name with no sure match** is a Direct plan the analyst types, or a payout option with its frequency. It writes in full what the lists shorten: the house in four cases ("ICICI Pru",
+"Aditya Birla SL", "Canara Rob", "WOC"), and other words in any house ("Fin Serv Opp", "Balanced Adv", "Multicap"). So the key reads each word by the matcher's own spellings
+(`engine/match/normalize.ts`), not by a second table of houses. It keeps the order of the words and drops none but "and" (and "Debt" of "Banking and PSU Debt", which that table
+reads as one category), and a former name in brackets is not read. A match that is only proposed is not trusted, save that it settles whether "Growth" at the end of a name
+without the word "Fund" is the option.
+
+| Names as AMFI writes them (`tests/parity/amfi-names.json`, `amfi-income-names.json`) | Meet their scheme |
+| --- | --- |
+| 1,186 schemes with a sure match, typed as "X - Direct Plan - Growth" | 1,169 |
+| 173 payout options with a frequency and a listed fund | 166 |
+
+None of the rest takes the key of another listed scheme. Of the 17, eight are exchange traded funds, which have no Direct plan; the others are written with a word more or less.
 
 The table above holds with these endings too: 1,770 Direct names meet their Regular scheme, and no two schemes share a key. Invented books in the platform's spelling are in
 `tests/fixtures/platform-books.ts`, for any test of a slide. On one of them, with both plans of a scheme held (1.20 and 0.60 of 3.70 Crore), the deck now gives 3 schemes and 48.65% on
