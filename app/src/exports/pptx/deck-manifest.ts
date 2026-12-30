@@ -15,7 +15,7 @@
 // which buildDeckManifest reads. SECTIONS and the two files above stay as they are for a change of order: they are also in the
 // current dashboard's insights bundle (scripts/build-insights-legacy.mjs --check).
 
-import { CLIENT_PLAN, DECK_ONLY, IN_NO_DECK, TOGGLES, WITH_REBALANCING_ONLY } from './client-plan.ts';
+import { CLIENT_PLAN, DECK_ONLY, DRAWN_HERE, IN_NO_DECK, TOGGLES, WITH_REBALANCING_ONLY } from './client-plan.ts';
 import { NOT_BUILT_SLIDES, RENDERED_COMPONENTS, SLIDE_MANIFEST, type SlideManifest } from './manifest.ts';
 
 export type DeckMode = 'RO' | 'RB';
@@ -106,8 +106,8 @@ export const FRAME_COMPONENTS: readonly string[] = ['C-01', 'C-03', 'C-05', 'C-0
  */
 export function isBuilt(id: string, rendered: readonly string[] = RENDERED_COMPONENTS): boolean {
   const component = id.split(':')[0] as string;
-  // CR-0062: the logo page is a frame slide too (client-plan.ts DECK_ONLY, role 'logo')
-  return FRAME_COMPONENTS.includes(component) || DECK_ONLY.some((x) => x.id === id && x.role !== 'content') || (rendered === RENDERED_COMPONENTS && DECK_ONLY.some((x) => x.id === id && x.drawn)) || (rendered.includes(component) && !NOT_BUILT_SLIDES.includes(id));
+  // CR-0062: the logo page is a frame slide too (client-plan.ts DECK_ONLY, role 'logo'); CR-0063: a slide drawn here alone (DRAWN_HERE)
+  return FRAME_COMPONENTS.includes(component) || DECK_ONLY.some((x) => x.id === id && x.role !== 'content') || (rendered === RENDERED_COMPONENTS && (DECK_ONLY.some((x) => x.id === id && x.drawn) || Object.hasOwn(DRAWN_HERE, id))) || (rendered.includes(component) && !NOT_BUILT_SLIDES.includes(id));
 }
 
 /**
@@ -155,7 +155,7 @@ function clientSections(mode: DeckMode): SectionDef[] {
   const slideOf = new Map([...SECTIONS.flatMap((s) => s.slides), ...DECK_ONLY].map((x) => [x.id, x as SlideDef] as const));
   return CLIENT_PLAN.map(({ id, title, slides }) => ({
     ...(SECTIONS.find((s) => s.id === id) as SectionDef), title,
-    slides: slides.filter((x) => mode === 'RB' || !WITH_REBALANCING_ONLY.includes(x)).map((x) => slideOf.get(x) as SlideDef),
+    slides: slides.filter((x) => mode === 'RB' || !WITH_REBALANCING_ONLY.includes(x)).map((x) => (Object.hasOwn(DRAWN_HERE, x) ? { ...(slideOf.get(x) as SlideDef), title: DRAWN_HERE[x] as string } : slideOf.get(x) as SlideDef)), // CR-0063
   })).filter((s) => s.modes.includes(mode));
 }
 

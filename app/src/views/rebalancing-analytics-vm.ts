@@ -11,7 +11,7 @@ import { computeLiquidity } from '../engine/aggregate/allocation.ts';
 import { computeTotals } from '../engine/aggregate/totals.ts';
 import { ipsActuals, type IpsInput } from '../engine/ips.ts';
 import { comparedFunds } from '../engine/overlap.ts';
-import { compositionRows, whyParagraphs, type CompositionRow, type EquityLooked, type Paragraph } from '../commentary/rebalancing-analytics.ts';
+import { compositionRows, whyParagraphs, type CompositionRow, type EquityLooked, type Paragraph, type WhyTax } from '../commentary/rebalancing-analytics.ts';
 import { shortReasons } from '../commentary/short-reasons.ts';
 import { buildAmcVM } from './amc.ts';
 import type { Figure } from './overview-vm.ts';
@@ -54,7 +54,7 @@ export function averagePair(o: ScopeLookthrough['overlap'] | null): number | nul
 }
 
 /** The plan's analytics; null without a plan applied, when it moves no money, or when a side of it is worth zero or less. */
-export function rebalancingAnalytics(inp: AnalyticsSources, after: AfterPlan | null, unit: DisplayUnit): RebalancingAnalytics | null {
+export function rebalancingAnalytics(inp: AnalyticsSources, after: AfterPlan | null, unit: DisplayUnit, /** CR-0063: the deck's own estimate of the plan's tax, for Rebalance and Why. */ tax: WhyTax | null = null): RebalancingAnalytics | null {
   if (!after || after.outcome.changes.every((c) => c.before === c.after)) return null;
   if (noShareReason(inp.review.assets) || noShareReason(after.assets)) return null;
   const x = weightedBeforeAfter(inp, after);
@@ -64,7 +64,7 @@ export function rebalancingAnalytics(inp: AnalyticsSources, after: AfterPlan | n
   const known = fundBookKnownOf(after.outcome.after).houses;
   return {
     before: x.before, after: x.after, houses: { before: housesSide(family?.amc, inp.review.holdings, unit), after: known ? housesSide(after.postScope?.amc, after.outcome.after, unit) : null, why: housesNotKnown(after.outcome.after) }, composition: compositionRows(x.before, x.after),
-    why: whyParagraphs({ equityKnown: equityKnownOf(inp.review.holdings, inp.lookthrough?.holdings) && equityKnownOf(after.outcome.after, after.postHoldings), now: x.before, then: x.after, totals: after.outcome.totals, averageOverlap: now === null || then === null ? null : { now, then }, unit }),
+    why: whyParagraphs({ equityKnown: equityKnownOf(inp.review.holdings, inp.lookthrough?.holdings) && equityKnownOf(after.outcome.after, after.postHoldings), now: x.before, then: x.after, totals: after.outcome.totals, averageOverlap: now === null || then === null ? null : { now, then }, unit, tax }),
     reasons: shortReasons(after.plan, inp.review.holdings, after.outcome, x.before, x.after),
   };
 }
