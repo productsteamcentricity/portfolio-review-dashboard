@@ -26,7 +26,8 @@ import { inMfBook } from '../engine/aggregate/amc.ts';
 import { isIndexHolding } from '../engine/returns/index-holding.ts';
 import { CAT_ORDER, isN, mfAnalysis, mfaFundOf, type MfaInput } from '../engine/mf-analysis.ts';
 import { indexOverlap, type IndexProxy } from '../engine/lookthrough/index-proxy.ts';
-import { categoryName, fundName } from '../insights/language/format.ts';
+import { categoryName } from '../insights/language/format.ts';
+import { schemeKeyOfName, schemeName } from '../engine/match/scheme-key.ts';
 import { plainText } from './format.ts';
 import { deckSpelling } from '../exports/pptx/client-table.ts';
 import { moneyTotal } from '../engine/aggregate/sum.ts';
@@ -94,8 +95,8 @@ const placeOf = (category: string, fund: boolean): number => { const i = NAMES.i
 /** The category of a holding whose file gives none. */
 export const NOT_GIVEN = 'Category not given';
 
-/** One key for a scheme, whatever its plan or folio; a holding that is no fund by its own name. */
-export const schemeKey = (h: Pick<Holding, 'instrumentName'>): string => fundName(plainText(h.instrumentName)).toLowerCase();
+/** One key for a scheme, whatever its plan or folio (engine/match/scheme-key.ts); a holding that is no fund by its own name. */
+export const schemeKey = (h: Pick<Holding, 'instrumentName'>): string => schemeKeyOfName(h.instrumentName);
 
 /** A Direct plan, by its name as the files write it: "-Dir(G)", "Direct Plan". */
 export const isDirectPlan = (name: string): boolean => /\bdir(?:ect)?\b/i.test(name);
@@ -190,7 +191,7 @@ export function weightedAnalytics(inp: WeightedInput): WeightedAnalytics {
       funds.push(...[...byFund].map(([key, own2]): AnalyticsFund => {
         const cr = moneyOf(own2);
         const name = plainText(own2[0]!.h.instrumentName);
-        return { key, name: own2[0]!.fund ? fundName(name) : name, fund: own2[0]!.fund, passive: own2.some((x) => x.passive), asset: block.asset, category: list[0]!.category, cr, pct: pct(cr), m: figuresOf(own2, whole <= 0 || cr <= 0), move: inp.moves?.get(key) ?? null };
+        return { key, name: own2[0]!.fund ? schemeName(name) : name, fund: own2[0]!.fund, passive: own2.some((x) => x.passive), asset: block.asset, category: list[0]!.category, cr, pct: pct(cr), m: figuresOf(own2, whole <= 0 || cr <= 0), move: inp.moves?.get(key) ?? null };
       }).sort((a, b) => b.cr - a.cr || (a.name < b.name ? -1 : 1)));
     }
   }

@@ -43,6 +43,7 @@ import { STATUS } from '../model/status.ts';
 import { idFactory, keyOf, normaliseLabel } from './ids.ts';
 import { missing, present } from './value.ts';
 import { isDirectKey } from './match/rekey.ts';
+import { boughtHouse } from './match/fund-house.ts';
 
 /** Paise in one Crore. */
 export const PAISE_PER_CRORE = 1_000_000_000;
@@ -491,7 +492,7 @@ export function applyScenario(
       classification = {
         instrumentName: fund.name, instrument, productLabel: fund.product, product: fund.product ?? NOT_CLASSIFIED,
         productDefaulted: false, categoryLabel: fund.category, assetLabel: fund.assetClass, assetClass: fund.assetClass,
-        amcLabel: null, liquidity: null,
+        amcLabel: fund.productClass === 'MF' ? boughtHouse(fund.name, holdings)?.label ?? null : null, liquidity: null, // CR-0064
       };
     } else {
       classification = {

@@ -33,7 +33,7 @@ export type Printed = {
 };
 const v = <T>(x: { kind: string } | null | undefined): T | null => (x && x.kind === 'value' ? (x as unknown as { v: T }).v : null);
 const num = (f: string): number => Number(/-?\d[\d,]*(?:\.\d+)?/.exec(f)![0].replace(/,/g, ''));
-const plain = (t: string): string => fundName(t).replace(/[\s,]+(?:Ltd|Limited|Pvt|Inc)\.?$/i, '').replace(/ Funds?$/i, '').trim().toLowerCase();
+const plain = (t: string): string => fundName(t.replace(/\s*-?\s*Direct Plan\b.*$/i, () => '')).replace(/[\s,]+(?:Ltd|Limited|Pvt|Inc)\.?$/i, '').replace(/ Funds?$/i, '').trim().toLowerCase();
 
 export function readSnapshot(d: BookDeck): Printed {
   const [s, ...more] = slidesOf(d, 'C-07');
@@ -407,7 +407,15 @@ export function tagFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[] 
     }
     // CR-0059: a new line of the same fund for another member of the family is money the plan adds to it
     const fresh = (ids: string[]): Array<{ before: number; after: number }> => { const names = c.facts.holdings.filter((h) => ids.includes(h.id)).map((h) => plain(h.name)); return a.outcome.after.filter((h) => !held.some((x) => x.id === h.id) && h.cmv.kind === 'value' && names.includes(plain(h.instrumentName))).map((h) => ({ before: 0, after: v<number>(h.cmv)! })); };
-    const did = [...own.values()].map((ids) => ({ all: ids.length, xs: [...ids.flatMap((id) => { const x = moves.get(id); return x ? [x] : []; }), ...(['CIO-A5', 'CIO-A7', 'CIO-C2'].includes(kind) ? [] : fresh(ids))] }));
+    // CR-0064 (D462): between two plans of one scheme it is the scheme's own net that counts, not one line sold and another bought
+    const cmvOf = (h: { cmv: { kind: string; v?: number } }): number => (h.cmv.kind === 'value' ? h.cmv.v! : 0);
+    const switched = (ids: string[]): Array<{ before: number; after: number }> | null => {
+      const was = held.filter((h) => ids.includes(h.id)), names = was.map((h) => plain(h.instrumentName)), then = a.outcome.after.filter((h) => ids.includes(h.id) || (!held.some((x) => x.id === h.id) && names.includes(plain(h.instrumentName))));
+      if (['CIO-A5', 'CIO-A7', 'CIO-C2'].includes(kind) || new Set([...was, ...then].map((h) => /direct/i.test(h.instrumentName))).size < 2 || new Set(was.map((h) => /direct/i.test(h.instrumentName))).size > 1) return null;
+      const [before, after] = [was, then].map((x) => x.reduce((t, h) => t + cmvOf(h as never), 0)) as [number, number];
+      return Math.abs(after - before) < 1e-7 ? [] : [{ before, after }];
+    };
+    const did = [...own.values()].map((ids) => switched(ids) ? { all: 1, xs: switched(ids)! } : ({ all: ids.length, xs: [...ids.flatMap((id) => { const x = moves.get(id); return x ? [x] : []; }), ...(['CIO-A5', 'CIO-A7', 'CIO-C2'].includes(kind) ? [] : fresh(ids))] }));
     const n = did.length, gone = did.filter((x) => x.xs.length === x.all && x.xs.every((y) => y.after === 0 && y.before > 0)).length, more = did.filter((x) => x.xs.some((y) => y.after > y.before)).length;
     const less = did.filter((x) => x.xs.some((y) => y.after < y.before) && !x.xs.some((y) => y.after > y.before)).length - gone;
     const many = (of: string | undefined): boolean => of === undefined || numberOf(of) === n;

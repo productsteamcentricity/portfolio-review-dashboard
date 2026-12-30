@@ -19,6 +19,14 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **The AI Analyst's first page (C-40)** has one table of its three figures and two tables that end together: 10 objects in place of 21.
 - **Market Update:** a side note that repeats a sentence of a box on the same slide is printed once.
 
+### Changed (W-290, CR-0064, new dashboard's deck, workbook and Rebalancing screen; in review)
+
+- **A switch of a scheme to its Direct plan is no exit and no new fund.** The number of funds, the scheme's share and the shares of the fund houses stay; the
+  Observations say that the plan moves it to the Direct plan. It stays a sale in Portfolio Actions and for tax.
+- **The fund house of a mutual fund a plan buys** is taken from a row of the loaded file of the same scheme, else read from the scheme's name, else not known. The shares of
+  the fund houses after most plans are given again, and the workbook says where a name is their source. The shares before a plan do not move. Record:
+  [CR-0064](docs/change-requests/CR-0064-scheme-and-house.md).
+
 ### Changed (W-286, CR-0059, new dashboard's deck, workbook and Rebalancing screen; in review)
 
 - **Fund houses after a plan** are given only where the house of every fund held after it is on record. After a plan that buys a mutual fund the family does
