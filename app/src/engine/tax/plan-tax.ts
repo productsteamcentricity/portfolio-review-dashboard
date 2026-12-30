@@ -1,0 +1,380 @@
+// The tax of a rebalancing plan (CR-0063; D457): what the sales of a plan realise, and the tax on it, per client. It wires
+// today's engine and adds two steps of its own, both small:
+//   1. the part of each holding the plan sells, as a NUMBER OF UNITS (the owner's rule of 30 Dec 2026: the tax is worked on
+//      the number of units), taken from the holding's open lots OLDEST FIRST (first in, first out). The plan gives an amount;
+//      its units are that amount at the value of one unit, to the nearest 0.001 unit, never more than held, and a holding
+//      sold whole is every unit on file (engine/plan-units.ts). A lot gives the units taken at the holding's value per unit
+//      and at the lot's own cost per unit (lots.ts LotDetail: the value at the base file's price, the cost scaled to the
+//      base file's invested value). A holding whose lots are kept in rupees (no units on file, or a purchase without a
+//      price) is worked on value as before: the amount taken from its lots oldest first, said by the readers;
+//   2. surcharge and cess on the tax (the cess, the cap and the bands of rules.ts): the surcharge of the band the client's gains of
+//      the plan reach on their own, other income taken as nil, never above the cap that holds for capital gains; then
+//      cess on tax and surcharge. Marginal relief is not applied (design section 10.7).
+// Everything between the two is the engine's as it stands: the sold parts are records of the same form as the holdings'
+// (lots.ts TaxPositionRecord), so holdings-rollup.ts pools them per client and class, and harvest.ts sets the plan's own
+// losses off against its gains and applies the Sec 198 exemption, per client, never pooled across a family. The tax of
+// the plan before surcharge and cess is that result's tax after set-off (HarvestLocal.taxAfter): a plan sells its
+// losing lots too. A gain at the slab rate has no tax figure there (PD-07) and is carried apart, never as nil.
+// Two tables stand behind the figure: the rate and the holding period of a class are the class table's (classify.ts,
+// data/refdata/TAX_RULES.json: no years); the exemption, the cess, the cap and the bands are rules.ts'. A year rules.ts does
+// not hold has no tax of a plan (planRulesOpen): the readers print no figure.
+// What is not here (named by the readers of this file): the exit load of a sale (held nowhere), a sale in steps over two
+// tax years, a loss booked and bought back, the gains already realised in the year and losses carried forward.
+// Left out, each with its sale value and never silently: a holding whose lots are not split (not reconciled with the
+// transaction history, no tax class, a PMS, an AIF), and units still inside a lock-in.
+// Money in rupees, unrounded; a plan's amounts come in whole paise (model/scenario.ts). Pure: no global, no clock.
+
+import type { ClientId, HoldingId } from '../../model/ids.ts';
+import type { DayNumber, Provenance, Value } from '../../model/value.ts';
+import type { TaxInputs } from '../../model/tax.ts';
+import { STATUS } from '../../model/status.ts';
+import { missing, present } from '../value.ts';
+import type { LotBucket, LotDetail, TaxLotsResult, TaxPositionRecord } from './lots.ts';
+import { rollupHoldings } from './holdings-rollup.ts';
+import type { HoldingFacts } from './holdings-rollup.ts';
+import { buildHarvests } from './harvest.ts';
+import type { HarvestLocal, HarvestPool, StatementYears } from './harvest.ts';
+import { TAX_RULES_V1, cessRateFor, exemptionFor, financialYearOf, surchargeBandFor, surchargeCapFor } from './rules.ts';
+import type { SurchargeCategory, TaxRuleTable } from './rules.ts';
+import { unitsOfAmount, valuePerUnit, type UnitHolding } from '../plan-units.ts';
+
+const PAISE = 100;
+const EPS = 1e-9;
+
+/** One holding the plan changes, in paise, as the scenario engine gives it (model/scenario.ts HoldingChange). */
+export type PlanChange = { holdingId: HoldingId; before: number; after: number };
+
+/** A lot, or the part of one, that a sale takes. */
+export type PlanSoldLot = {
+  day: DayNumber;
+  /** Units taken (rupees of cost on the rupee ledger). */
+  units: number;
+  /** The share of the open lot taken, above 0 and at most 1. */
+  share: number;
+  term: LotBucket;
+  /** The tax class of the lot's record, and which of the holding's records it is (a holding split at 1 Apr 2023 has two). */
+  cls: string | null;
+  record: number;
+  /** Bought before 1 Feb 2018 in a class the grandfathering can cover: on actual cost, as the holdings' lots (TX-18). */
+  grandfathered: boolean;
+  value: number;
+  /** Null when the holding has no invested value. */
+  cost: number | null;
+  gain: number | null;
+};
+
+/** Why a sale is not in the gains and the tax. */
+export type PlanLeftOutKind = 'not-reconciled' | 'no-tax-class' | 'per-security' | 'pass-through' | 'fund-level' | 'no-record';
+
+/** One holding the plan sells from. */
+export type PlanSale = {
+  holdingId: HoldingId;
+  name: string;
+  clientId: ClientId | null;
+  /** The sale as the plan gives it, rupees; the whole holding when `whole`. */
+  value: number;
+  whole: boolean;
+  /** The gains are worked on the number of units sold; false: on value, the lots being kept in rupees (their units are then rupees of cost). */
+  inUnits: boolean;
+  /** The units the sale stands for (to 0.001; every unit on file when whole) and the value of one unit in rupees; null where the holding has no units on file. */
+  units: number | null;
+  perUnit: number | null;
+  /** Null when the sale is worked from the holding's lots; else why it is left out. */
+  leftOut: PlanLeftOutKind | null;
+  lots: PlanSoldLot[];
+  /** The long- and short-term parts: value sold and gain (null: no invested value). */
+  lt: { value: number; gain: number | null };
+  st: { value: number; gain: number | null };
+  /** The part in units still inside a lock-in, or with no holding period: in neither term, in no tax figure. */
+  other: { value: number; locked: number };
+};
+
+/** The surcharge and cess step of one client (D457 point 2). */
+export type PlanSurcharge = {
+  /** The client's gains of the plan after set-off, rupees: the income the band is read at, other income nil. */
+  income: number;
+  /** The rate of the band that income reaches (0 below the first band). */
+  bandRate: number;
+  /** The rate applied: the band's, at most the cap on capital gains. */
+  rate: number;
+  cap: number;
+  cessRate: number;
+};
+
+export type PlanTaxClient = {
+  clientId: ClientId | null;
+  clientLabel: string | null;
+  /** Everything the plan sells of this client, rupees. */
+  redeemed: number;
+  /** The part of it left out of the gains and the tax (holdings not split, units in lock-in). */
+  leftOutValue: number;
+  sales: PlanSale[];
+  /** The engine's own set-off of the sold lots (harvest.ts); null when no sale of the client is worked from lots. */
+  setOff: HarvestLocal | null;
+  /** Long- and short-term gains of the sold lots before any loss (the set-off's own figures); null where not known. */
+  ltGains: number | null;
+  stGains: number | null;
+  /** Losses of the plan set against its gains. */
+  lossUsed: number | null;
+  /** Losses of the plan no gain of it takes (carried forward). */
+  lossUnused: number | null;
+  /** The Sec 198 exemption applied to the plan's gains. */
+  exemptionUsed: number | null;
+  /** Gains after set-off at the slab rate: no tax figure, shown apart. */
+  slabGain: number | null;
+  /** Tax after set-off and exemption, before surcharge and cess. */
+  tax: Value<number>;
+  surcharge: Value<number>;
+  cess: Value<number>;
+  /** Tax, surcharge and cess. */
+  total: Value<number>;
+  step: PlanSurcharge | null;
+};
+
+/** Why the year of the valuation date has no tax of a plan: its exemption, cess or surcharge is still to be confirmed, or is not in the table. */
+export type PlanRulesOpen = 'to-be-confirmed' | 'outside-table';
+
+/**
+ * Whether the rule table holds the year: the yearly exemption, the cess and the surcharge bands. The rates and holding periods
+ * of the lots come from the class table (classify.ts, data/refdata/TAX_RULES.json), which has no years: so for a year this table
+ * does not hold, NO tax of a plan is given, never a rate from one table beside "not available" from the other.
+ */
+export function planRulesOpen(fy: number, table: TaxRuleTable = TAX_RULES_V1): PlanRulesOpen | null {
+  const all = [exemptionFor(table, fy).status, cessRateFor(table, fy).status, surchargeBandFor(fy, 0).status];
+  return all.every((s) => s === 'ok') ? null : all.includes('to-be-confirmed') || fy >= table.exemptions.onwardFrom ? 'to-be-confirmed' : 'outside-table';
+}
+
+export type PlanTax = {
+  asOn: DayNumber;
+  fy: number;
+  /** Not null: the rule table does not hold the year, and no reader prints a tax figure (planRulesOpen). */
+  rulesOpen: PlanRulesOpen | null;
+  clients: PlanTaxClient[];
+  /** The clients added up, never one set-off across them. */
+  family: Omit<PlanTaxClient, 'clientId' | 'clientLabel' | 'sales' | 'setOff' | 'step'>;
+  sales: PlanSale[];
+  /** Holdings sold whose sale is left out, and how many are worked from lots. */
+  leftOut: PlanSale[];
+  worked: number;
+};
+
+export type PlanTaxContext = {
+  asOn: DayNumber;
+  /** The analyst's entries, as the harvest reads them: the slab rate that orders the set-off, the exemption already used. */
+  inputs?: Partial<Pick<TaxInputs, 'personYear' | 'exemptionUsed'>>;
+  statement?: StatementYears | null;
+  table?: TaxRuleTable;
+};
+
+const LEFT_OUT_OF: Readonly<Record<string, PlanLeftOutKind>> = { 'per-security': 'per-security', 'pass-through': 'pass-through', 'fund-level': 'fund-level' };
+
+type OpenLot = LotDetail & { cls: string | null; record?: number };
+const oldestFirst = (lots: readonly OpenLot[]): OpenLot[] => lots.map((l, i) => ({ l, i })).sort((a, b) => a.l.day - b.l.day || a.i - b.i).map((x) => x.l);
+
+/**
+ * The lots a sale of `units` units takes, oldest first. `lots` are the holding's open lots with their class, in units; a
+ * lot bought the same day keeps its place. A lot taken in part gives the units taken at its own value per unit and its own
+ * cost per unit: gain = units taken x (value per unit less cost per unit). A sale of the whole holding takes every unit.
+ */
+export function takeOldestFirst(lots: readonly OpenLot[], units: number, whole: boolean): PlanSoldLot[] {
+  const out: PlanSoldLot[] = [];
+  let rest = units;
+  for (const l of oldestFirst(lots)) {
+    if (!(l.units > 0)) continue;
+    if (!whole && rest <= EPS) break;
+    const taken = whole ? l.units : Math.min(l.units, rest);
+    const all = taken === l.units;
+    const value = all ? l.value : taken * (l.value / l.units);
+    const cost = l.cost === null ? null : all ? l.cost : taken * (l.cost / l.units);
+    out.push({ day: l.day, units: taken, share: all ? 1 : taken / l.units, term: l.bucket, cls: l.cls, record: l.record ?? 0, grandfathered: l.grandfathered, value, cost, gain: cost === null ? null : value - cost });
+    rest -= taken;
+  }
+  return out;
+}
+
+/**
+ * The same for a holding whose lots are kept in rupees (no units on file, or a purchase without a price): the lots a sale of
+ * `value` rupees takes, oldest first, each in the share of its value. A sale of the whole holding takes every lot whole.
+ */
+export function takeOldestFirstByValue(lots: readonly OpenLot[], value: number, whole: boolean): PlanSoldLot[] {
+  const byDay = oldestFirst(lots);
+  const out: PlanSoldLot[] = [];
+  let rest = value;
+  for (const l of byDay) {
+    if (!(l.value > 0)) continue;
+    if (!whole && rest <= EPS) break;
+    const share = whole ? 1 : Math.min(1, rest / l.value);
+    const cost = l.cost === null ? null : l.cost * share;
+    out.push({ day: l.day, units: l.units * share, share, term: l.bucket, cls: l.cls, record: l.record ?? 0, grandfathered: l.grandfathered, value: l.value * share, cost, gain: cost === null ? null : l.value * share - cost });
+    rest -= l.value * share;
+  }
+  return out;
+}
+
+const sumOf = (xs: readonly number[]): number => xs.reduce((a, x) => a + x, 0);
+/** A sum of gains: null when one is not known. */
+const gains = (lots: readonly PlanSoldLot[]): number | null => (lots.some((l) => l.gain === null) ? null : sumOf(lots.map((l) => l.gain as number)));
+
+/** The record of the part of `r` the plan sells: the same record over the lots taken. `one`: the holding's only record sold. */
+function soldRecord(r: TaxPositionRecord, taken: readonly PlanSoldLot[], one: boolean): TaxPositionRecord {
+  const of = (b: LotBucket): PlanSoldLot[] => taken.filter((l) => l.term === b);
+  const lt = of('long'), st = of('short'), locked = of('locked'), other = taken.filter((l) => l.term !== 'long' && l.term !== 'short');
+  const known = taken.every((l) => l.gain !== null);
+  const g = (xs: readonly PlanSoldLot[]): number | null => (known ? sumOf(xs.map((l) => l.gain as number)) : null);
+  const unit = r.ledger === 'units';
+  return {
+    ...r,
+    // A holding sold from one of its two parts only is one record: the roll-up counts a holding by its first part.
+    splitPart: one ? null : r.splitPart,
+    status: taken.length > 0 && locked.length === taken.length ? 'locked' : 'ok',
+    cmv: sumOf(taken.map((l) => l.value)), gain: g(taken), lots: taken.length,
+    lt: { cmv: sumOf(lt.map((l) => l.value)), gain: g(lt) }, st: { cmv: sumOf(st.map((l) => l.value)), gain: g(st) },
+    unclassified: { cmv: sumOf(other.map((l) => l.value)), gain: g(other) }, unclassifiedGain: g(other),
+    locked: r.locked ? { cmv: sumOf(locked.map((l) => l.value)), gain: g(locked) } : null,
+    baseUnits: unit ? sumOf(taken.map((l) => l.units)) : null, fifoUnits: null, oversoldUnits: null,
+    gfLots: taken.filter((l) => l.grandfathered).length,
+    oldest: taken.length ? Math.min(...taken.map((l) => l.day)) : null, newest: taken.length ? Math.max(...taken.map((l) => l.day)) : null,
+    lotDetail: taken.map((l) => ({ day: l.day, units: l.units, bucket: l.term, value: l.value, cost: l.cost, grandfathered: l.grandfathered })),
+  };
+}
+
+/** The surcharge category of a gain pool in a financial year (rules.ts): null for a pool the cap does not cover. */
+export function poolCategory(p: Pick<HarvestPool, 'term' | 's198' | 'noSetOff' | 'rate'>, fy: number): SurchargeCategory | null {
+  if (p.rate === null || p.noSetOff) return null;
+  const act2025 = fy >= 2026;
+  if (p.term === 'ST') return act2025 ? 's196' : 's111a';
+  return p.s198 ? (act2025 ? 's198' : 's112a') : (act2025 ? 's197' : 's112');
+}
+
+const PROV: Provenance = { sources: [], method: 'the tax of a plan: its sales oldest lot first, then the set-off per client (engine/tax/plan-tax.ts)' };
+
+/** Surcharge and cess on a client's tax of the plan (D457 point 2). */
+function surchargeOf(h: HarvestLocal, fy: number, table: TaxRuleTable): Pick<PlanTaxClient, 'surcharge' | 'cess' | 'total' | 'step'> {
+  const tax = h.taxAfter;
+  const na = (why: string): Pick<PlanTaxClient, 'surcharge' | 'cess' | 'total' | 'step'> => {
+    const m = missing(STATUS.NOT_AVAILABLE, why, PROV);
+    return { surcharge: m, cess: m, total: m, step: null };
+  };
+  if (tax.kind === 'missing') return na(tax.reason);
+  if (h.pools.some((p) => p.left === null)) return na('the gains after set-off are not known');
+  const income = sumOf(h.pools.map((p) => p.left as number));
+  const band = surchargeBandFor(fy, income);
+  const cess = cessRateFor(table, fy);
+  if (band.status !== 'ok') return na('the surcharge bands of this tax year are not in the rule table');
+  if (cess.status !== 'ok') return na('the cess of this tax year is not in the rule table');
+  // The cap holds for the tax on the capped categories of the year (rules.ts surchargeCapFor). A gain outside them (a crypto
+  // gain) bears the band's own rate: the same figure while the band is at or under the cap; above it the regime decides.
+  const rated = h.pools.filter((p) => p.rate !== null);
+  const kinds = rated.map((p) => poolCategory(p, fy));
+  if (kinds.some((k) => k !== null && surchargeCapFor(table, fy, k).status !== 'capped')) return na('the cap on the surcharge of a gain of this tax year is not in the rule table');
+  const cap = table.surcharge.capRate;
+  const openTax = sumOf(rated.filter((_p, i) => kinds[i] === null).map((p) => (p.left as number) * (p.rate as number)));
+  if (band.rate > cap + EPS && openTax > EPS) return na('a gain outside the capped surcharge is above the band where the tax regime decides its surcharge');
+  const rate = Math.min(band.rate, cap);
+  const s = tax.v * rate;
+  const c = (tax.v + s) * cess.rate;
+  const of = (v: number, what: string): Value<number> => present(v, 'inr', { ...PROV, method: `${PROV.method}; ${what}` }, tax.coverage === undefined ? undefined : { coverage: tax.coverage });
+  return {
+    surcharge: of(s, 'surcharge at the band the gains alone reach, at most the cap'), cess: of(c, 'cess on tax and surcharge'), total: of(tax.v + s + c, 'tax, surcharge and cess'),
+    step: { income, bandRate: band.rate, rate, cap, cessRate: cess.rate },
+  };
+}
+
+/** A sum of Values: missing when any is; the least coverage kept. */
+function addValues(vs: readonly Value<number>[], what: string): Value<number> {
+  const gone = vs.find((v) => v.kind === 'missing');
+  if (gone && gone.kind === 'missing') return missing(STATUS.NOT_AVAILABLE, gone.reason, PROV);
+  const have = vs.filter((v): v is Extract<Value<number>, { kind: 'value' }> => v.kind === 'value');
+  if (have.length === 0) return missing(STATUS.NOT_AVAILABLE, `no ${what} is worked`, PROV);
+  const cover = have.filter((v) => v.coverage !== undefined).map((v) => v.coverage as number);
+  return present(sumOf(have.map((v) => v.v)), 'inr', { ...PROV, method: `${PROV.method}; the clients' ${what} added up` }, cover.length ? { coverage: Math.min(...cover) } : undefined);
+}
+const addKnown = (xs: ReadonlyArray<number | null>): number | null => (xs.length === 0 || xs.some((x) => x === null) ? null : sumOf(xs as number[]));
+
+/**
+ * The tax of a plan. `lots`: the review's lot records (reviewTax's holdings.lots); `changes`: what the plan does to each
+ * holding, in paise (a holding the plan redeems never receives money: engine/scenario.ts); `holdings`: the review's.
+ */
+export function planTax(lots: Pick<TaxLotsResult, 'positions' | 'unreconciled' | 'unmapped'>, holdings: ReadonlyArray<HoldingFacts & UnitHolding>, changes: readonly PlanChange[], ctx: PlanTaxContext): PlanTax {
+  const table = ctx.table ?? TAX_RULES_V1;
+  const fy = financialYearOf(ctx.asOn);
+  const records = new Map<HoldingId, TaxPositionRecord[]>();
+  for (const r of [...lots.positions, ...lots.unreconciled, ...lots.unmapped]) records.set(r.holdingId, [...(records.get(r.holdingId) ?? []), r]);
+  const sold: { positions: TaxPositionRecord[]; unreconciled: TaxPositionRecord[]; unmapped: TaxPositionRecord[] } = { positions: [], unreconciled: [], unmapped: [] };
+  const byId = new Map(holdings.map((h) => [h.id, h] as const));
+  const sales: PlanSale[] = [];
+  for (const c of changes) {
+    if (!(c.after < c.before)) continue;
+    const value = (c.before - c.after) / PAISE, whole = c.after === 0, part = (c.before - c.after) / c.before;
+    const own = records.get(c.holdingId) ?? [];
+    const first = own[0];
+    // The units of the sale: the plan's amount at the value of one unit (engine/plan-units.ts), until the plan itself carries units.
+    const held = byId.get(c.holdingId) ?? null;
+    const perPaise = held ? valuePerUnit(held) : null;
+    const units = held ? unitsOfAmount(held, c.before - c.after) : null;
+    const inUnits = first?.ledger === 'units' && units !== null;
+    const base = { holdingId: c.holdingId, name: first?.instrumentName ?? '', clientId: first?.clientId ?? null, value, whole, inUnits, units, perUnit: perPaise === null ? null : perPaise / PAISE };
+    const none = { lots: [], lt: { value: 0, gain: null }, st: { value: 0, gain: null }, other: { value: 0, locked: 0 } };
+    const left: PlanLeftOutKind | null = !first ? 'no-record' : first.status === 'unreconciled' ? 'not-reconciled' : first.status === 'unmapped' ? 'no-tax-class'
+      : first.notSplit !== null ? LEFT_OUT_OF[first.notSplit] as PlanLeftOutKind : null;
+    if (left !== null) {
+      sales.push({ ...base, ...none, inUnits: false, leftOut: left });
+      // The sold part of a record not split: its value alone (a part's gain is not known without lots).
+      for (const r of own) {
+        const x: TaxPositionRecord = { ...r, cmv: r.cmv * part, gain: whole ? r.gain : null, unclassified: { cmv: r.unclassified.cmv * part, gain: whole ? r.unclassified.gain : null }, unclassifiedGain: whole ? r.unclassifiedGain : null, fundLevel: r.fundLevel ? { cmv: r.fundLevel.cmv * part, gain: whole ? r.fundLevel.gain : null } : null };
+        (r.status === 'unreconciled' ? sold.unreconciled : r.status === 'unmapped' ? sold.unmapped : sold.positions).push(x);
+      }
+      continue;
+    }
+    // On the unit ledger: the units sold from the lots' units (they add up to the units on file). On the rupee ledger: the sale in the
+    // lots' own money (the holding's records add up to its market value, the plan's paise to that value rounded).
+    const open = own.flatMap((r, i) => r.lotDetail.map((l) => ({ ...l, cls: r.taxRule, record: i })));
+    const taken = inUnits ? takeOldestFirst(open, units as number, whole) : takeOldestFirstByValue(open, sumOf(open.map((l) => l.value)) * part, whole);
+    const parts = own.map((r, i) => ({ r, taken: taken.filter((l) => l.record === i) })).filter((x) => x.taken.length > 0);
+    for (const x of parts) sold.positions.push(soldRecord(x.r, x.taken, parts.length === 1));
+    const of = (b: LotBucket): PlanSoldLot[] => taken.filter((l) => l.term === b);
+    const other = taken.filter((l) => l.term !== 'long' && l.term !== 'short');
+    sales.push({
+      ...base, leftOut: null, lots: taken,
+      lt: { value: sumOf(of('long').map((l) => l.value)), gain: gains(of('long')) }, st: { value: sumOf(of('short').map((l) => l.value)), gain: gains(of('short')) },
+      other: { value: sumOf(other.map((l) => l.value)), locked: sumOf(of('locked').map((l) => l.value)) },
+    });
+  }
+  const worked = sales.filter((s) => s.leftOut === null);
+  const roll = rollupHoldings({ ...sold, asOn: ctx.asOn }, holdings);
+  const harvest = buildHarvests(roll, { asOn: ctx.asOn, inputs: ctx.inputs ?? {}, statement: ctx.statement ?? null, table });
+  const order: Array<ClientId | null> = [];
+  for (const s of sales) if (!order.includes(s.clientId)) order.push(s.clientId);
+  const clients: PlanTaxClient[] = order.map((id) => {
+    const own = sales.filter((s) => s.clientId === id);
+    const h = harvest.clients.find((x) => x.clientId === id && own.some((s) => s.leftOut === null)) ?? null;
+    const F = h?.figures ?? null;
+    const not = missing(STATUS.NOT_AVAILABLE, 'no sale of this client is worked from purchase lots', PROV);
+    const extra = h ? surchargeOf(h, fy, table) : { surcharge: not, cess: not, total: not, step: null };
+    // What is left, after set-off, of the gains at the slab rate (no tax figure): null where the set-off is not known.
+    const atSlab = h ? h.pools.filter((p) => p.rate === null && p.rateMissing === null) : [];
+    const slab = !h || atSlab.some((p) => p.left === null) ? null : sumOf(atSlab.map((p) => p.left as number));
+    return {
+      clientId: id, clientLabel: h?.clientLabel ?? roll.clients.find((x) => x.clientId === id)?.clientLabel ?? null,
+      redeemed: sumOf(own.map((s) => s.value)),
+      leftOutValue: sumOf(own.map((s) => (s.leftOut !== null ? s.value : s.other.value))),
+      sales: own, setOff: h,
+      ltGains: F?.ltGains ?? null, stGains: F?.stGains ?? null,
+      lossUsed: F ? addKnown([F.ltUsed, F.stUsed]) : null, lossUnused: F ? addKnown([F.ltUnused, F.stUnused]) : null,
+      exemptionUsed: F?.exAfter ?? null, slabGain: slab,
+      tax: h ? h.taxAfter : not, ...extra,
+    };
+  });
+  const withLots = clients.filter((c) => c.setOff !== null);
+  // A client whose every gain is at the slab rate has no tax figure and adds none, as the engine's own family sum (harvest.ts).
+  const taxed = withLots.filter((c) => c.setOff!.allSlab === null);
+  const family: PlanTax['family'] = {
+    redeemed: sumOf(clients.map((c) => c.redeemed)), leftOutValue: sumOf(clients.map((c) => c.leftOutValue)),
+    ltGains: addKnown(withLots.map((c) => c.ltGains)), stGains: addKnown(withLots.map((c) => c.stGains)),
+    lossUsed: addKnown(withLots.map((c) => c.lossUsed)), lossUnused: addKnown(withLots.map((c) => c.lossUnused)),
+    exemptionUsed: addKnown(withLots.map((c) => c.exemptionUsed)), slabGain: addKnown(withLots.map((c) => c.slabGain)),
+    tax: addValues(taxed.map((c) => c.tax), 'tax'), surcharge: addValues(taxed.map((c) => c.surcharge), 'surcharge'),
+    cess: addValues(taxed.map((c) => c.cess), 'cess'), total: addValues(taxed.map((c) => c.total), 'tax with surcharge and cess'),
+  };
+  return { asOn: ctx.asOn, fy, rulesOpen: planRulesOpen(fy, table), clients, family, sales, leftOut: sales.filter((s) => s.leftOut !== null), worked: worked.length };
+}

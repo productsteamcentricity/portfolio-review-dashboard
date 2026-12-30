@@ -63,6 +63,9 @@ export function taxClassifyContext(text: BlockText = domBlockText, aifUploaded: 
 }
 
 /** The key of a client of the tax roll-up ("unnamed" for the holdings without a client label, one person, PD-44). */
+/** What every reader is told of lots bought before 1 Feb 2018 (the tax tab, its slides, and the plan's tax: CR-0063): one text. */
+export const TAX_GRANDFATHER_NOTE = 'Lots bought before 1 Feb 2018 are measured on actual cost; the 31 Jan 2018 grandfathered cost is not applied, so long-term gains and tax on those lots may be overstated.';
+
 export const clientKeyOf = (id: ClientId | null): string => (id === null ? 'unnamed' : `client:${id}`);
 
 const PROV: Provenance = { sources: [], method: 'section 7, taxation (engine/tax/review-tax.ts)' };
@@ -400,7 +403,7 @@ export function taxVMOf(review: Review, tax: ReviewTax, asOn: NonNullable<Return
   const preSpec = S.summary.byClass.some((c) => c.rule && (c.rule.specifiedFrom || c.rule.boughtBefore));
   if (preSpec) notes.push('Debt fund units (including target maturity funds, debt ETFs and debt funds of funds) and conservative hybrid fund units bought on or after 1 Apr 2023 are Specified (Sec. 76): always short term, at the slab rate. Units bought before 1 Apr 2023 follow the general rule: long term after 24 months (12 for a listed ETF), at 12.5%, with no exemption. They are shown in their own class, so a holding bought on both sides of that date appears in two classes and is counted once.');
   const gf = S.positions.filter((r) => r.gfLots > 0);
-  const GF = 'Lots bought before 1 Feb 2018 are measured on actual cost; the 31 Jan 2018 grandfathered cost is not applied, so long-term gains and tax on those lots may be overstated.';
+  const GF = TAX_GRANDFATHER_NOTE;
   if (gf.length) notes.push(`${gf.length} holding${gf.length === 1 ? ' has' : 's have'} lots of shares, equity-oriented fund units or REIT and InvIT units bought before 1 Feb 2018 (${gf.slice(0, 5).map(nameOf).join('; ')}${gf.length > 5 ? ` and ${gf.length - 5} more` : ''}). ${GF}`);
   const ns = t.notSplit;
   const nsp: string[] = [];
@@ -624,7 +627,7 @@ function harvestVM(h: HarvestLocal | FamilyHarvest | null, S: Scoped, unit: Revi
     footnotes: [
       '* Long-term gains under Sec 198 (listed equity shares, equity-oriented funds, REIT and InvIT units, where Securities Transaction Tax is paid) are taxed at 12.5% only above ₹1.25 lakh a year: one limit per person, applied after losses are set off. Other long-term gains are taxed at 12.5% on the whole gain.',
       '** Tax implication excludes cess & surcharge',
-      ...(gf ? ['*** Lots bought before 1 Feb 2018 are measured on actual cost; the 31 Jan 2018 grandfathered cost is not applied, so long-term gains and tax on those lots may be overstated.'] : []),
+      ...(gf ? [`*** ${TAX_GRANDFATHER_NOTE}`] : []),
     ],
   };
 }
