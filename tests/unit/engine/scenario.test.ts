@@ -45,7 +45,7 @@ function mk(id: string, name: string, client: ClientId, cr: number, asset: Holdi
     distributorId: 'di_north' as Holding['distributorId'], accountId: `ac_${client}` as Holding['accountId'],
     productLabel: 'Mutual Funds', product: 'Mutual Funds', productDefaulted: false, categoryLabel: 'Sample Category',
     assetLabel: asset, assetClass: asset, amcLabel: 'Sample AMC', liquidity: 'T+3', folios: ['F-1'], folioIds: [],
-    purchaseDate: present(20000, 'date', P), units: present(100, 'units', P), invested: present(cr * 0.8, 'cr', P),
+    purchaseDate: present(20000, 'date', P), units: present(100_000, 'units', P), invested: present(cr * 0.8, 'cr', P),
     cmv: present(cr, 'cr', P), fileGain: present(cr * 0.2, 'cr', P), xirr: present(10, 'pct', P), bmXirr: present(9, 'pct', P),
     holdingDays: present(400, 'days', P), mergeGaps: [], inclusion: { status: 'included' }, ...over,
   };
@@ -141,7 +141,7 @@ describe('hand examples E1 to E8 (h1 Alpha A 4.00, h2 Alpha B 1.00, h3 Bravo A 3
     });
     assert.deepEqual(o.after.map((h) => h.id), ['h1', 'h2', 'h3']);
     assert.ok(o.after[0] === h1 && o.after[1] === h2 && o.after[2] === h3);
-    assert.deepEqual(o.changes, [{ holdingId: 'h4', before: 2 * CR, after: 0, rowIds: ['r1'], units: { before: 100, after: 0 } }]);
+    assert.deepEqual(o.changes, [{ holdingId: 'h4', before: 2 * CR, after: 0, rowIds: ['r1'], units: { before: 100_000, after: 0 } }]);
     assert.deepEqual(net(o, B), { clientId: B, before: 3 * CR, after: 1 * CR, released: 2 * CR, received: 0 });
     assert.deepEqual(net(o, A), { clientId: A, before: 7 * CR, after: 7 * CR, released: 0, received: 0 });
   });
@@ -158,7 +158,7 @@ describe('hand examples E1 to E8 (h1 Alpha A 4.00, h2 Alpha B 1.00, h3 Bravo A 3
     assert.equal(NOT_COMPUTED_REDEEMED, 'not computed: the cost of the units redeemed is not known');
     assert.equal(a3.xirr.kind === 'missing' ? a3.xirr.reason : '', NOT_COMPUTED); // the general words stay for the other figures
     assert.equal(a3.invested.kind === 'missing' ? a3.invested.status : '', STATUS.NOT_APPLICABLE);
-    assert.equal(a3.units.kind === 'value' ? a3.units.v : null, 75); // CR-0070: 100 units held, a quarter sold
+    assert.equal(a3.units.kind === 'value' ? a3.units.v : null, 75_000); // CR-0070: 1,00,000 units held, a quarter sold
     assert.equal(a3.distributorId, h3.distributorId); // a changed holding keeps its own distributor
     assert.notEqual(a3, h3);
   });
@@ -291,7 +291,7 @@ describe('hand examples E1 to E8 (h1 Alpha A 4.00, h2 Alpha B 1.00, h3 Bravo A 3
     assert.ok(z.after.every((h, i) => h === FAMILY[i]));
     const full = applied(applyScenario(plan([partial('r1', ['h3'], A, pct(10000))]), FAMILY, CLIENTS));
     assert.equal(byIdIn(full.after, 'h3'), undefined);
-    assert.deepEqual(full.changes, [{ holdingId: 'h3', before: 3 * CR, after: 0, rowIds: ['r1'], units: { before: 100, after: 0 } }]);
+    assert.deepEqual(full.changes, [{ holdingId: 'h3', before: 3 * CR, after: 0, rowIds: ['r1'], units: { before: 100_000, after: 0 } }]);
   });
   test('money moving between clients (M6): A exits h3 into a new fund for B is not possible by row, but a combined exit attributes to funders', () => {
     const o = applied(applyScenario(plan([exit('r1', ['h1', 'h2'], 'combined', [{ fund: typed('Foxtrot Fund'), share: pct(10000) }])]), FAMILY, CLIENTS));
@@ -623,10 +623,11 @@ function generate(seed: number): { holdings: Holding[]; clients: { id: ClientId 
     const kind = rnd();
     const paise = kind < 0.06 ? -int(1, 1_000_000_000) : kind < 0.08 ? 0 : int(1_000_000, 1_000_000_000_000); // negatives and zeros (D82)
     const cr = paise / CR + (rnd() < 0.3 ? rnd() * 4e-10 : 0); // sub-paisa digits sometimes (A4)
-    // CR-0070: units of three to six decimals, or none on file, or a gap in them (a generator of its own: the plans stay as they were)
+    // CR-0070: units of three to six decimals, some so few that 0.001 of one is worth more than Rs 100, or none on file, or a gap in them (a
+    // generator of its own: the plans stay as they were)
     const u = unitsRnd();
     const own: Partial<Holding> = u < 0.1 ? { units: { kind: 'missing', status: STATUS.NOT_AVAILABLE, reason: 'blank' } }
-      : { units: present(Number((0.001 + unitsRnd() * 200_000).toFixed(3 + Math.floor(u * 4))), 'units', P), ...(u > 0.95 ? { mergeGaps: ['units' as const] } : {}) };
+      : { units: present(Number((0.001 + unitsRnd() * 2_000_000).toFixed(3 + Math.floor(u * 4))), 'units', P), ...(u > 0.95 ? { mergeGaps: ['units' as const] } : {}) };
     holdings.push(mk(`g${i}`, fund, client, cr, (['Equity', 'Debt', 'Hybrid', null] as const)[int(0, 3)], own));
   }
   const rows: ScenarioRow[] = [];
@@ -669,6 +670,11 @@ function generate(seed: number): { holdings: Holding[]; clients: { id: ClientId 
   }
   return { holdings, clients, plan: plan(rows, rnd() < 0.5) };
 }
+
+/** The units a holding is worked in, as a reader tells it from the file: none without them, with a gap in them, or where 0.001 unit is
+ * worth more than Rs 100 (D487). */
+const workedIn = (h: Holding): number | null =>
+  h.units.kind !== 'value' || h.mergeGaps.includes('units') || (h.cmv.kind === 'value' && h.cmv.v * CR * 0.001 > 10_000 * h.units.v * (1 + 1e-9)) ? null : h.units.v;
 
 describe('property checks over generated plans (seeded; no new dependency)', () => {
   test('at least 2,000 applied plans: money conservation to the paisa, nothing below zero, percent and amount agree, deterministic', () => {
@@ -721,7 +727,7 @@ describe('property checks over generated plans (seeded; no new dependency)', () 
       // CR-0070: every sale is whole units to 0.001 (or every unit on file) at the holding's value per unit; a purchase its amount's units
       for (const c of o.changes) {
         const h = g.holdings.find((x) => x.id === c.holdingId);
-        const onFile = h && h.units.kind === 'value' && !h.mergeGaps.includes('units') ? h.units.v : null;
+        const onFile = h ? workedIn(h) : null;
         if (onFile === null || c.before > 0) assert.equal(c.units === null, onFile === null, msg); // a holding worth nothing has no value per unit
         if (!h || !c.units || onFile === null || c.before === 0) continue;
         salesInUnits += c.after < c.before ? 1 : 0;
@@ -741,7 +747,7 @@ describe('property checks over generated plans (seeded; no new dependency)', () 
         const hs = row.holdingIds.map((id) => g.holdings.find((h) => h.id === id)!);
         const base = hs.reduce((s, h) => s + paiseOf(h), 0);
         const off = Math.abs(r.paise - (row.action === 'Exit' ? base : amountOf(row.redeem, base)));
-        const room = hs.reduce((s, h) => s + (h.units.kind === 'value' && !h.mergeGaps.includes('units') ? (h.cmv as { v: number }).v * CR / h.units.v * (hs.length === 1 ? 0.0005 : 0.002) + 1 : 0), 0);
+        const room = hs.reduce((s, h) => s + (workedIn(h) === null ? 0 : (h.cmv as { v: number }).v * CR / workedIn(h)! * (hs.length === 1 ? 0.0005 : 0.002) + 1), 0);
         assert.ok(off <= room, `${msg}: row ${i + 1} is ${off} paise from what was typed, room ${room}`);
         assert.ok(r.destinations.reduce((s, x) => s + x.paise, 0) <= r.paise, msg);
       });
@@ -854,7 +860,7 @@ describe('the after-list feeds the existing engine unchanged (E5 on the syntheti
 describe('isolation (amendment A5)', () => {
   // W-136 (TC-18 A1): the one moved pin: the held test (holdsListedFund) tells a Direct plan by its name through
   // engine/match/rekey.ts isDirectKey, the matcher's own test (rekey.ts imports only engine/match files). CR-0070: and the
-  // plan's units (engine/plan-units.ts, which imports types only).
+  // plan's units (engine/plan-units.ts, which reads the matcher's product class: match/exchange-traded.ts).
   test('engine/scenario.ts imports nothing from observations/ or returns/ and only model/, engine/ids, engine/value, engine/match/rekey and engine/plan-units', () => {
     const src = fs.readFileSync(new URL('../../../app/src/engine/scenario.ts', import.meta.url), 'utf8');
     const imports = [...src.matchAll(/^import[^'"]*['"]([^'"]+)['"]/gm)].map((m) => m[1]);
