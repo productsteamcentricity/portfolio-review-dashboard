@@ -24,7 +24,9 @@ export function switchesOf(before: readonly Holding[], outcome: Pick<AfterPlan['
     const to = (['direct', 'regular'] as const).find((p) => bought.some((c) => c.direct === (p === 'direct')) && sold.some((c) => c.direct !== (p === 'direct')));
     if (!to) continue;
     const net = cs.reduce((n, c) => n + c.by, 0);
-    const move: Move = Math.round(net) === 0 ? { less: false, more: false, out: false, to } : { less: net < 0, more: net > 0, out: false };
+    // money of the scheme that stays in the plan it leaves, of any member: only a part of it moves
+    const part = own.some((h) => isDirectPlan(h.instrumentName) !== (to === 'direct') && Math.round(changed.get(h.id)?.after ?? (h.inclusion.status === 'included' && h.cmv.kind === 'value' ? h.cmv.v * 1e9 : 0)) > 0);
+    const move: Move = Math.round(net) === 0 ? { less: false, more: false, out: false, to, ...(part ? { part: true as const } : {}) } : { less: net < 0, more: net > 0, out: false };
     for (const h of own) if (was.has(h.id) || changed.has(h.id)) out.set(h.id, { key, move });
   }
   return out;

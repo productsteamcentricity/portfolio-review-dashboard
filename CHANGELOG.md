@@ -56,8 +56,9 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 ### Changed (W-290, CR-0064, new dashboard's deck, workbook and Rebalancing screen; in review)
 
 - **A switch of a scheme to its Direct plan is no exit and no new fund.** The number of funds, the scheme's share and the shares of the fund houses stay; the
-  Observations say that the plan moves it to the Direct plan. It stays a sale in Portfolio Actions and for tax.
-- **The fund house of a mutual fund a plan buys** is taken from a row of the loaded file of the same scheme, else read from the scheme's name, else not known. The shares of
+  Observations say that the plan moves it to the Direct plan, or a part of it where some of it stays. It stays a sale in Portfolio Actions and for tax. The two plans are one
+  scheme in the spelling of the holdings report too ("X Fund - Growth"), so a scheme held in both plans is counted once and its share is the sum.
+- **The fund house of a mutual fund a plan buys** is taken from a mutual fund row of the loaded file of the same scheme, else read from the scheme's name, else not known. The shares of
   the fund houses after most plans are given again, and the workbook says where a name is their source. The shares before a plan do not move.
 - **A plan that sells every holding and keeps the money as cash** no longer makes the deck fail: no share after it is stated.
 - **One category of mutual fund is one row** before and after a plan, however the portfolio file and the fund list spell it. Record:

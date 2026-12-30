@@ -3,10 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { schemeKeyOfName } from '../../../app/src/engine/match/scheme-key.ts';
+import { schemeKey, schemeKeyOfName } from '../../../app/src/engine/match/scheme-key.ts';
 import { nameKey } from '../../../app/src/engine/match/normalize.ts';
 import { fundName } from '../../../app/src/insights/language/format.ts';
-import { schemeKey } from '../../../app/src/views/weighted-analytics.ts';
+import { isDirectPlan, schemeKey as shown } from '../../../app/src/views/weighted-analytics.ts';
 
 const names = (block: string): string[] => Object.keys(JSON.parse(readFileSync(new URL(`../../../data/refdata/${block}.json`, import.meta.url), 'utf8')) as object);
 const REGULAR = names('MF_PERF'), DIRECT = names('MF_PERF_DIRECT');
@@ -16,9 +16,38 @@ const bare = (s: string): string => s.toLowerCase().replace(/\((?:g|idcw|adjuste
 test('the two ways the files write one scheme give one key', () => {
   for (const x of ['Sample Large Cap Fund-Reg(G)', 'Sample Large Cap Fund(G)-Direct Plan', 'Sample Large Cap Fund-Dir(G)', 'Sample Large Cap Fund(G)', 'Sample Large Cap Fund(IDCW)', 'Sample Large Cap Fund(G)-Direct Plan(Adjusted)', 'Sample Large Cap Fund-(G)-Direct Plan', 'Sample  Large Cap Fund - Regular Plan - Growth']) {
     assert.equal(schemeKeyOfName(x), 'sample large cap', x);
-    assert.equal(schemeKey({ instrumentName: x }), schemeKeyOfName(x), 'the analytics read the same key');
+    assert.equal(schemeKey({ instrumentName: x }), schemeKeyOfName(x), x);
+    assert.equal(shown, schemeKey, 'the analytics read the same function');
   }
   for (const x of ['Sample Ltd', 'Direct', 'Fund', '']) assert.equal(schemeKeyOfName(schemeKeyOfName(x)), schemeKeyOfName(x));
+});
+
+const ENDINGS = [' - Growth', ' - Growth Option', ' - Growth Plan', ' - Regular Plan - Growth', ' - Regular Plan - Growth Option', ' - Direct Plan - Growth', ' - Direct Plan - Growth Option', ' Direct Growth', ' Regular Growth', ' - Direct Growth', ' Reg (G)', ' Dir (G)', ' (G)', '-Direct Plan (G)',
+  ' (Direct) - Growth', ' - Direct', ' - Direct Plan', ' - Direct - Growth', ' - DP Growth', ' - RP Growth', ' - IDCW', ' - IDCW Payout', ' - IDCW Reinvestment', ' - Dividend', ' - Dividend (Payout)', ' - Dividend Payout', ' - Direct Plan - IDCW', ' \u2013 Direct Plan \u2013 Growth', '  -  Growth'];
+test('the endings a holdings report writes are taken off, over every scheme of the lists', () => {
+  for (const e of ENDINGS) assert.equal(schemeKeyOfName(`Sample Large Cap Fund${e}`), 'sample large cap', e);
+  for (const x of REGULAR) {
+    const own = x.replace(/\s*-?\s*(?:Reg)?\s*\((?:G|IDCW)\)\s*$/i, '');
+    for (const e of [' - Growth', ' - Direct Plan - Growth', ' - Regular Plan - IDCW Payout']) assert.equal(schemeKeyOfName(`${own}${e}`), schemeKeyOfName(x), `${own}${e}`);
+  }
+});
+
+test('a word of the name itself stays', () => {
+  for (const [a, b] of [['Nippon India Growth Mid Cap Fund(G)', 'Nippon India Mid Cap Fund(G)'], ['Nippon India Growth Mid Cap Fund - Growth', 'Nippon India Mid Cap Fund - Growth'], ['Sample Growth Fund', 'Sample Fund'], ['Sample Growth', 'Sample'], ['Sample Growth Fund - Growth', 'Sample Fund - Growth'],
+    ['Sample Fund - I', 'Sample Fund - II'], ['Sample Dividend Yield Fund - Growth', 'Sample Fund - Growth'], ['Sample Retirement Fund-Aggressive Plan(G)', 'Sample Retirement Fund-Dynamic Plan(G)']]) assert.notEqual(schemeKeyOfName(a!), schemeKeyOfName(b!), a);
+});
+
+test('a holding goes by the listed fund it is matched to, where the match is exact or pinned', () => {
+  const held = (confidence: string, productClass = 'MF') => ({ instrumentName: 'ICICI Prudential Large Cap Fund - Growth', instrument: { vendorKey: 'ICICI Pru Large Cap Fund(G)', productClass, resolution: { confidence } } as never });
+  const direct = schemeKeyOfName('ICICI Pru Large Cap Fund(G)-Direct Plan'), own = schemeKeyOfName('ICICI Prudential Large Cap Fund - Growth');
+  assert.notEqual(own, direct);
+  assert.deepEqual(['exact', 'pinned', 'fuzzy', 'none'].map((c) => schemeKey(held(c))), [direct, direct, own, own]);
+  assert.equal(schemeKey(held('exact', 'PMS')), own, 'a portfolio service by its own name');
+});
+
+test('a Direct plan is known by its name', () => {
+  for (const x of ['Sample Fund-Dir(G)', 'Sample Fund - Direct Plan - Growth', 'Sample Fund - DP Growth', 'Sample Fund (DP)']) assert.ok(isDirectPlan(x), x);
+  for (const x of ['Sample Fund - RP Growth', 'Sample Fund - Growth', 'Sample DPX Fund', 'Sample Directions Fund']) assert.ok(!isDirectPlan(x), x);
 });
 
 test('every Direct name of the lists meets its Regular scheme, but the ones that have none', () => {

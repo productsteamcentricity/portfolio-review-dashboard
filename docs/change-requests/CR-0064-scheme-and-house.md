@@ -24,6 +24,18 @@ Two entries share a key in three cases, each the growth and the IDCW option of o
 names that meet none have no Regular entry of the same name in the list (retirement and children's plans mostly); the engine's own normaliser finds none either.
 No SIF, PMS or AIF shares a key with a mutual fund.
 
+**A holdings report has its own spelling (D513).** The platform writes "ICICI Prudential Large Cap Fund - Growth" where the lists write "ICICI Pru Large Cap Fund(G)", so a key
+from the name alone did not meet that fund's Direct plan. `schemeKey` of `engine/match/scheme-key.ts` is now the one function every reader asks, and it goes in this order:
+
+1. the listed fund the engine matched the holding to, where that match is exact or pinned (mutual funds only);
+2. else the holding's own name, with the bare endings taken off too: "- Growth", "- Growth Option", "Reg (G)", "Dir (G)", "(Direct) - Growth", "- DP Growth", "- RP Growth",
+   "- IDCW Payout", "- Dividend (Payout)" and the like, only after a hyphen, a bracket or the word "Fund". "Nippon India Growth Mid Cap Fund" stays apart from
+   "Nippon India Mid Cap Fund".
+
+The table above holds with these endings too: 1,770 Direct names meet their Regular scheme, and no two schemes share a key. Invented books in the platform's spelling are in
+`tests/fixtures/platform-books.ts`, for any test of a slide. On one of them, with both plans of a scheme held (1.20 and 0.60 of 3.70 Crore), the deck now gives 3 schemes and 48.65% on
+every slide.
+
 **Who asks "is this the same scheme?" or counts schemes, and now uses the key**
 
 | Reader | What it answers |
@@ -49,15 +61,18 @@ No SIF, PMS or AIF shares a key with a mutual fund.
 An invented book: Axis Large Cap, 39.47% of the portfolio, its Regular plan sold and its Direct plan bought. For tax this is a sale, and the units are other units at another
 price: the slides on tax, the tint of a holding that is sold whole and the rows of Portfolio Actions are unchanged, and nothing is said of units.
 
-| Place | Before, whole | Before, half | Now, both |
+| Place | Before, whole | Before, half | Now |
 | --- | --- | --- | --- |
 | Review Snapshot, the scheme above the limit | "Exits this scheme in full" | "Reduces this scheme" | NEXT STEP, "Check its size again after the plan" |
 | Review Snapshot, a large holding that trails | "Exits this holding in full" | "Reduces this holding" | NEXT STEP, "Check its result again after the plan" |
 | Review Snapshot, mutual funds | 4 to 4 | 4 to 5 | 4 to 4 |
-| Portfolio Observations, the scheme | "The adviser's plan exits it." | "The adviser's plan reduces it." | "The adviser's plan moves it to the Direct plan." |
+| Portfolio Observations, the scheme | "The adviser's plan exits it." | "The adviser's plan reduces it." | whole: "The adviser's plan moves it to the Direct plan."; half: "The adviser's plan moves part of it to the Direct plan." |
 | Portfolio Observations, its fund house | the advice | the advice | "The adviser's plan keeps all three." |
 | Portfolio Actions, the reason | not a switch: the bought plan was read as another fund | the same | "Switch to the Direct plan" |
 | Rebalancing Analytics | the scheme, exited, and a new fund "Axis Large Cap Fund(G)" | the scheme, reduced, and a new fund | one line, "Axis Large Cap", its share unchanged, no mark; "A switch between two plans of one scheme is no change of fund." |
+
+"Part of it" is said wherever money of the scheme stays in the plan it leaves: half a switch, or one of two members who hold it; and for a switch from Direct to Regular in the
+same way.
 
 Where part of the money leaves the scheme, the plan "reduces" it by what leaves; it is not said to exit it. Where a sentence sets the two plans or the
 accounts of one scheme side by side ("Exits one of the two plans"), the holdings' own moves still count.
@@ -70,6 +85,9 @@ In this order (`engine/match/fund-house.ts`):
 2. else the house the scheme's name begins with (the table below; the longest prefix wins, a whole word at a time), spelt as the loaded file spells that house where it holds
    another of its funds;
 3. else, or where two houses are possible, not known, and nothing is said of the houses after the plan, as in CR-0059.
+
+The file is read in its mutual fund rows only (D513): a share ("HDFC Bank Ltd.", with "Direct Equity" or "HDFC Bank" as its house) or a portfolio service of the same group names no
+fund house.
 
 Mutual funds of a list only. A typed name, or one the app knows from the look-through tables alone, may be of any kind, and stays not known.
 
@@ -196,11 +214,13 @@ overlap filter, and the category findings of the Observations and the investment
 
 - With everything sold, no sentence of the Observations says "nothing stays invested; the money is held as cash": the summary of the plan (`commentary/combined.ts`, OBS-PLAN)
   counts the findings whose effect is not measured.
-
 - The Review Snapshot has no words of its own for a switch ("Moves this scheme to the Direct plan"): the point stays a next step.
 - The Snapshot's next step on Regular plans ("Weigh the cost against the service") does not say that the plan moves a scheme to its Direct plan.
-- The names in sentences: a Direct plan held is printed "X Fund(G)".
+- The names in sentences (`commentary/say.ts`): a Direct plan held is printed "X Fund(G)", and a fund of the platform's report "X Fund Growth".
+- Other pairs of category names still make two rows: "Floater Fund" and "Floating Rate", "Flexicap" and "Multicap" in one word, "Children's", "Retirement" and "Solution Oriented".
+- Portfolio Actions says "Exit the holding" of a scheme that is sold in full, part into its Direct plan and part into another scheme.
+- A fund house a file writes under two keys ("Zerodha" and "Zerodha Fund House") gives "not known" for a bought fund of it.
 - The step of the Snapshot that does not mention what the plan adds.
 - **The returns of a bought Direct plan are blank after the plan** on Rebalancing Analytics, though the list has them, so a switch lowers the part of the portfolio the weighted
   returns cover. By reading the code: the bought line carries the key of the Direct list, and `mfPlanRead` (`engine/returns/performance.ts`) then looks for it among the
-  Regular plans. It was so before; correcting it changes a figure, so it is a piece of its own.
+  Regular plans. It was so before; correcting it changes a figure, so it is a piece of its own (CR-0077).

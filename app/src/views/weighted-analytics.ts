@@ -26,7 +26,7 @@ import { inMfBook } from '../engine/aggregate/amc.ts';
 import { isIndexHolding } from '../engine/returns/index-holding.ts';
 import { CAT_ORDER, isN, mfAnalysis, mfaFundOf, type MfaInput } from '../engine/mf-analysis.ts';
 import { indexOverlap, type IndexProxy } from '../engine/lookthrough/index-proxy.ts';
-import { schemeKeyOfName, schemeName } from '../engine/match/scheme-key.ts';
+import { schemeKey, schemeName } from '../engine/match/scheme-key.ts';
 import { plainText } from './format.ts';
 import { fundCategory } from './fund-category.ts';
 import { moneyTotal } from '../engine/aggregate/sum.ts';
@@ -95,10 +95,10 @@ const placeOf = (category: string, fund: boolean): number => { const i = NAMES.i
 export const NOT_GIVEN = 'Category not given';
 
 /** One key for a scheme, whatever its plan or folio (engine/match/scheme-key.ts); a holding that is no fund by its own name. */
-export const schemeKey = (h: Pick<Holding, 'instrumentName'>): string => schemeKeyOfName(h.instrumentName);
+export { schemeKey };
 
-/** A Direct plan, by its name as the files write it: "-Dir(G)", "Direct Plan". */
-export const isDirectPlan = (name: string): boolean => /\bdir(?:ect)?\b/i.test(name);
+/** A Direct plan, by its name as the files write it: "-Dir(G)", "Direct Plan", "- DP Growth". */
+export const isDirectPlan = (name: string): boolean => /\bdir(?:ect)?\b|[-(]\s*dp\b/i.test(name);
 
 /** The class before a category in the workbook; a holding without one, such as a PMS bought from the list, is "Not classified" (CR-0049). */
 export const className = (a: AssetKey | null): string => (a === null || a === 'Unknown' ? NOT_CLASSIFIED : a);
@@ -261,6 +261,9 @@ export function weightedBeforeAfter(inp: AnalyticsSources, after: AfterPlan | nu
     before: sideOf(weightedAnalytics({ holdings: inp.review.holdings, assets: inp.review.assets, performance: inp.performance, ...common }), family?.equity ?? null, inp.indexProxies),
     after: after ? sideOf(weightedAnalytics({ holdings: after.outcome.after, assets: after.assets, performance: after.performance, ...common }), after.postScope?.equity ?? null, inp.indexProxies) : null,
   };
+  // a scheme the plan moves to its other plan keeps the name the portfolio gives it, not the fund list's spelling
+  const nameOf = new Map(out.before.a.funds.map((f) => [f.key, f.name]));
+  for (const f of out.after?.a.funds ?? []) f.name = nameOf.get(f.key) ?? f.name;
   if (out.after && moves && planSwitched(inp.review.holdings, after!.outcome, moves)) out.after.a.planSwitched = true;
   memo.set(inp.review.holdings, { key, out });
   return out;

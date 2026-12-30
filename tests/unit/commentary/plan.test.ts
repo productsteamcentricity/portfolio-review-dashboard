@@ -76,6 +76,12 @@ describe('a sentence beside a plan', () => {
     assert.equal(say([own], LOWERED, [T('A'), T('C')]), "The adviser's plan moves Sample A to the Direct plan and keeps the other.");
     assert.equal(say([own], LOWERED, [T('A')], { what: 'fund behind' }), "The adviser's plan moves Sample A to the Direct plan.");
     assert.equal(say([own], LEFT_ALONE, [T('A')]), "The adviser's plan moves it to the Direct plan.", 'it is not left alone');
+    // money of it stays in the plan it leaves: a part moves
+    const half = { ...stays, part: true } as const, some: PlanOnDeck = { ...raw, switches: new Map([['A', { key: 'a', move: half }], ['B', { key: 'b', move: stays }]]) };
+    assert.equal(say([some], LOWERED, [T('A')]), "The adviser's plan moves part of it to the Direct plan.");
+    assert.equal(say([some], LOWERED, [T('A'), T('C')]), "The adviser's plan moves part of Sample A to the Direct plan and keeps the other.");
+    assert.equal(say([some], LOWERED, [T('A'), T('B')]), "The adviser's plan moves Sample B to the Direct plan and moves part of Sample A to the Direct plan.");
+    assert.equal(say([own], LOWERED, [{ label: 'Sample category', ids: ['A', 'C'] }]), "The adviser's plan moves part of it to the Direct plan.", 'one of its two funds');
     assert.equal(say([own], NOT_ADDED_TO, [T('A')]), 'ADVICE');
     assert.equal(say([own], LOWERED, [{ label: 'House X', ids: ['A'], houses: ['House X'] }]), "The adviser's plan keeps it as it is.");
     // part of the money leaves the scheme: it is reduced, never exited

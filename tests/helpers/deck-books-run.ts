@@ -117,12 +117,13 @@ export const buyListed = (list: 'PMS_PERF' | 'AIF_PERF' | 'MF_PERF', crore: numb
 };
 /** CR-0059 (D451): plan rows for one held fund: `part` of it (hundredths of a percent; 10000: the whole) goes into the funds of `into`, held or of
  * the app's lists, by the share given with each. */
-export const move = (from: string, part: number, into: ReadonlyArray<readonly [string, number]>) => (store: Store): void => {
+export const move = (from: string, part: number, into: ReadonlyArray<readonly [string, number]>, member?: number) => (store: Store): void => {
   const vm = worksheetVM(store.get(), { status: store.scenarioStatus(), list: store.fundList() });
   if (vm.kind !== 'review') throw new Error('no review');
   const e = vm.entries.find((x) => x.name === from);
   if (!e) throw new Error(`${from} is not held`);
-  for (const c of e.clients) {
+  for (const [i, c] of e.clients.entries()) {
+    if (member !== undefined && i !== member) continue; // one of the members who hold it
     store.dispatch({ type: 'plan-row-add', row: part === 10000 ? addRowInput(e, c.client as string, 'Exit', null)! : addRowInput(e, c.client as string, 'Partial Rebalance', { basis: 'pct', bp: part })! });
     const added = store.get().scenario.plan.rows.at(-1)!;
     let row = added;

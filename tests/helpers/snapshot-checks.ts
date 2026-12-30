@@ -8,7 +8,7 @@
 //   - stripFaults: the measures at the foot against the other slides, and the weighted ones worked out again.
 
 import type { BookDeck } from './deck-books-run.ts';
-import { ctxOf, figuresIn, shapeText, slidesOf, type Ctx, type Row } from './commentary-checks.ts';
+import { ctxOf, figuresIn, listed, shapeText, slidesOf, switchedSchemes, type Ctx, type Row } from './commentary-checks.ts';
 import { shapeNamed } from './slide-inventory.ts';
 import { deckInputsOf } from '../../app/src/ui/store.ts';
 import { snapshotOf } from '../../app/src/exports/pptx/screen-deck.ts';
@@ -33,7 +33,7 @@ export type Printed = {
 };
 const v = <T>(x: { kind: string } | null | undefined): T | null => (x && x.kind === 'value' ? (x as unknown as { v: T }).v : null);
 const num = (f: string): number => Number(/-?\d[\d,]*(?:\.\d+)?/.exec(f)![0].replace(/,/g, ''));
-const plain = (t: string): string => fundName(t.replace(/\s*-?\s*Direct Plan\b.*$/i, () => '')).replace(/[\s,]+(?:Ltd|Limited|Pvt|Inc)\.?$/i, '').replace(/ Funds?$/i, '').trim().toLowerCase();
+const plain = (t: string): string => fundName(listed(t).replace(/\s*-?\s*Direct Plan\b.*$/i, () => '')).replace(/[\s,]+(?:Ltd|Limited|Pvt|Inc)\.?$/i, '').replace(/ Funds?$/i, '').trim().toLowerCase();
 
 export function readSnapshot(d: BookDeck): Printed {
   const [s, ...more] = slidesOf(d, 'C-07');
@@ -437,9 +437,10 @@ export function tagFaults(p: Printed, d: BookDeck, c: Ctx = ctxOf(d)): string[] 
     if ((then.ofBook > now.ofBook + 0.005 || then.ofDebt > now.ofDebt + 0.005) && (/^(?:Add no more|Place the next bond elsewhere)/.test(r.tag) || /add no more to|place the next bond outside/i.test(p.strip.next))) bad.push(`row ${i + 1}: "${r.tag}" beside a plan that adds to ${name}`);
   });
   // D425: a row whose subject the plan makes worse says what the plan does, and never sends the reader to check it later
+  const schemes = a ? switchedSchemes(d) : null, kept = (name: string): boolean => { const x = schemes?.get(plain(name)); return x !== undefined && x.is <= x.was + 1e-7; }; // CR-0064: only its plan changes
   if (a) p.rows.forEach((r, i) => {
     const kind = g.rows[i]!.kind, f = findingOf(c, kind, r.figure);
-    const grew = d.store.get().review!.holdings.some((h) => (f?.subjects ?? []).some((k) => k === h.id || k === `holding:${h.id}` || c.facts.funds.find((q) => q.key === k)?.holdingIds.includes(h.id as never)) && (moves.get(h.id)?.after ?? 0) > (moves.get(h.id)?.before ?? 0));
+    const grew = d.store.get().review!.holdings.some((h) => !kept(h.instrumentName) && (f?.subjects ?? []).some((k) => k === h.id || k === `holding:${h.id}` || c.facts.funds.find((q) => q.key === k)?.holdingIds.includes(h.id as never)) && (moves.get(h.id)?.after ?? 0) > (moves.get(h.id)?.before ?? 0));
     if (/^CIO-(?:B|C|D|E2|F)/.test(kind) && grew && /^Check .* again/i.test(r.tag)) bad.push(`row ${i + 1}: "${r.tag}" beside a plan that adds to it`);
   });
   // D425: no "check its size again" where the scheme or line is a larger part of the portfolio after the plan, also by money taken out

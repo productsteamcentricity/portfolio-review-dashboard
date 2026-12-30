@@ -187,7 +187,8 @@ describe('a switch of a scheme to its Direct plan (CR-0064, D462)', () => {
     assert.equal(r.houses.why, null, 'the file names the house');
     assert.deepEqual([r.after.a.funds.map((f) => f.name), r.after.a.funds.filter((f) => f.move !== null)], [r.before.a.funds.map((f) => f.name), []]);
     // no slide says that the scheme leaves, is reduced or is another fund
-    assert.match(lines(d), /has not justified its allocation\. [^\n]*The adviser's plan moves it to the Direct plan\./);
+    assert.match(lines(d), /has not justified its allocation\. [^\n]*The adviser's plan moves (?:part of )?it to the Direct plan\./);
+    assert.equal(/moves part of it/.test(lines(d)), part < 10000, 'half of it stays in the Regular plan');
     assert.doesNotMatch(`${lines(d)}\n${p.rows.map((x) => x.tag).join('\n')}`, /(?:[Ee]xits|[Rr]educes) (?:it|this|Axis)/);
     assert.match(text(d, 'C-27'), /Switch to the Direct plan/);
     assert.deepEqual(p.strip.measures.filter((m) => m.label === 'Mutual funds').map((m) => [m.before, m.after]), [['4', '4']]);

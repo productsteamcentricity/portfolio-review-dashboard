@@ -51,7 +51,9 @@ export function rowsOf(d: BookDeck): Row[] {
     ].map((text) => ({ slide, text }));
   });
 }
-const plain = (t: string): string => fundName(t.split(' | ')[0]!.replace(/\s*-?\s*Direct Plan\b.*$/i, () => '')).replace(/[\s,]+(?:Ltd|Limited|Pvt|Inc)\.?$/i, '').replace(/ Funds?$/i, '').trim().toLowerCase();
+/** The platform's spelling of a scheme as the fund lists write it: "ICICI Prudential X Fund - Growth" is "ICICI Pru X Fund" (CR-0064). */
+export const listed = (t: string): string => t.replace(/^ICICI Prudential (?!Mutual\b|PMS\b)/i, () => 'ICICI Pru ').replace(/(\bFund)(?:\s*-)?\s+Growth$/i, (_m, f: string) => f);
+const plain = (t: string): string => fundName(listed(t.split(' | ')[0]!).replace(/\s*-?\s*Direct Plan\b.*$/i, () => '')).replace(/[\s,]+(?:Ltd|Limited|Pvt|Inc)\.?$/i, '').replace(/ Funds?$/i, '').trim().toLowerCase();
 /** A category as the text names it (language/format.ts categoryName). */
 const cat = (t: string | null): string => categoryName(t ?? '').toLowerCase();
 /** The number of a figure's text without its unit. */
@@ -584,7 +586,7 @@ export function planFaults(d: BookDeck, more: readonly Said1[] = []): string[] {
 }
 /** CR-0064 (D462): the schemes of which the adviser's plan sells one line and buys another, each with its value before and after it, Crore: worked
  * out from the holdings alone, by the name without its plan. Such a scheme is held on, whatever its rows are called. */
-function switchedSchemes(d: BookDeck): Map<string, { was: number; is: number }> {
+export function switchedSchemes(d: BookDeck): Map<string, { was: number; is: number }> {
   const s = d.store.get(), then = s.afterPlan?.outcome.after ?? [], cr = (h: Holding | undefined): number => (h ? v<number>(h.cmv) ?? 0 : 0), out = new Map<string, { was: number; is: number }>();
   for (const key of new Set(then.map((h) => plain(h.instrumentName)))) {
     const was = s.review!.holdings.filter((h) => plain(h.instrumentName) === key), is = then.filter((h) => plain(h.instrumentName) === key);

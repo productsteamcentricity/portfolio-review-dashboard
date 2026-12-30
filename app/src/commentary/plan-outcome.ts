@@ -45,8 +45,8 @@ export function fundsHeld(x: Pick<ScopeLookthrough, 'amc'> | null, holdings: rea
  * lines of the same scheme, a new line for another member of the family or another plan of it. */
 export const shareAfter = (held: readonly Holding[], then: readonly Holding[]) => (ids: readonly string[]): number | null => {
   const was = new Map(held.map((h) => [h.id as string, cmv(h)])), own = held.filter((h) => ids.includes(h.id)), all = then.reduce((n, h) => n + cmv(h), 0);
-  const keys = new Set(own.map(schemeKey)), vendor = new Set(own.flatMap((h) => h.instrument?.vendorKey ?? []));
-  const same = (h: Holding): boolean => keys.has(schemeKey(h)) || (h.instrument?.vendorKey != null && vendor.has(h.instrument.vendorKey));
+  const keys = new Set(own.map(schemeKey)), listed = (h: Holding): string[] => (h.instrument?.vendorKey && h.instrument.productClass !== 'MF' ? [h.instrument.vendorKey] : []), vendor = new Set(own.flatMap(listed));
+  const same = (h: Holding): boolean => keys.has(schemeKey(h)) || listed(h).some((k) => vendor.has(k)); // a mutual fund by the one key; a strategy of another kind by its record too
   return all > 0 ? (then.reduce((n, h) => n + (ids.includes(h.id) ? cmv(h) : same(h) ? Math.max(0, cmv(h) - (was.get(h.id) ?? 0)) : 0), 0) / all) * 100 : null;
 };
 const above = (a: AmcConcentration | undefined): string[] | null => (a?.breaches ? a.houses.filter((h) => a.breaches!.includes(h.key)).map((h) => h.name) : null);

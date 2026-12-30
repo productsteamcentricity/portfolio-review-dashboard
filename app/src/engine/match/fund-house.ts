@@ -4,10 +4,13 @@
 //      where it holds another of its funds, else by its name here;
 //   3. else, and where two houses are possible: not known, and nothing is said of the houses after the plan (CR-0059).
 // A scheme named after an index or a government mandate alone (BHARAT Bond, CPSE ETF, Bharat 22) names no house, and gets none.
-// Mutual funds only: the shares of the houses are shares of the mutual funds.
+// Mutual funds only, and read from the file's mutual fund rows only: the shares of the houses are shares of the mutual funds, and a share, a
+// bond or a portfolio service of the same group ("HDFC Bank Ltd.") names no fund house.
 
+import type { Holding } from '../../model/holding.ts';
+import { isMutualFundHolding } from '../classify/mutual-fund.ts';
 import { amcKey } from './amc.ts';
-import { schemeKeyOfName } from './scheme-key.ts';
+import { schemeKey, schemeKeyOfName } from './scheme-key.ts';
 
 /** How a scheme's name begins, and the name of its house: made from the names of the fund returns tables, each read by a person. */
 export const HOUSE_PREFIXES: ReadonlyArray<readonly [prefix: string, house: string]> = [
@@ -38,7 +41,7 @@ export function houseInName(name: string): string | null {
 
 /** `by`: where the house was read: a row of the file that names it, or the scheme's name. */
 export type BoughtHouse = { label: string; by: 'file' | 'name' };
-type Row = { instrumentName: string; amcLabel: string | null };
+type Row = Pick<Holding, 'instrumentName' | 'amcLabel' | 'product'> & { instrument?: Holding['instrument'] };
 
 /** The one label of the rows, the first of them; null when they name none or more than one house. */
 function oneOf(rows: readonly Row[]): { label: string | null; several: boolean } {
@@ -48,11 +51,11 @@ function oneOf(rows: readonly Row[]): { label: string | null; several: boolean }
 
 /** The house of a bought mutual fund by its scheme's name; `file`: the rows of the loaded file. Null: not known. */
 export function boughtHouse(name: string, file: readonly Row[]): BoughtHouse | null {
-  const key = schemeKeyOfName(name);
-  const same = oneOf(file.filter((r) => schemeKeyOfName(r.instrumentName) === key));
+  const key = schemeKeyOfName(name), funds = file.filter((r) => isMutualFundHolding(r));
+  const same = oneOf(funds.filter((r) => schemeKey(r) === key));
   if (same.label !== null) return { label: same.label, by: 'file' };
   const house = houseInName(name);
   if (same.several || house === null) return null;
-  const spelt = oneOf(file.filter((r) => houseInName(r.instrumentName) === house));
+  const spelt = oneOf(funds.filter((r) => houseInName(r.instrumentName) === house));
   return spelt.several ? null : { label: spelt.label ?? house, by: 'name' };
 }

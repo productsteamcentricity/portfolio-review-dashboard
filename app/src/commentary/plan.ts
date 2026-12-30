@@ -7,7 +7,7 @@ import type { HoldingId } from '../model/ids.ts';
 import { companyName, joinList, type Said } from './say.ts';
 
 /** What a plan does with a holding: takes money out (`out`: the whole of it), puts money in, or neither. */
-export type Move = { less: boolean; more: boolean; out: boolean; /** CR-0064: none of the three: the scheme stays, and its money goes into this plan of it. */ to?: 'direct' | 'regular' };
+export type Move = { less: boolean; more: boolean; out: boolean; /** CR-0064: none of the three: the scheme stays, and its money goes into this plan of it. */ to?: 'direct' | 'regular'; /** With `to`: a part of it stays in the plan it leaves. */ part?: true };
 export type PlanOnDeck = {
   /** How a sentence names it. */
   name: string;
@@ -132,8 +132,8 @@ export function moveOf(p: PlanOnDeck, t: Target, all: readonly Target[] = []): M
   const ms = t.ids.flatMap((id) => { const m = (part ? undefined : p.switches?.get(id)?.move) ?? p.moves.get(id); return m ? [m] : []; });
   const added = (t.houses ?? []).some((h) => p.newHouses.has(h));
   if (ms.length === 0 && !added) return null;
-  const less = ms.some((m) => m.less), more = added || ms.some((m) => m.more), to = less || more || t.houses ? undefined : ms.find((m) => m.to)?.to;
-  return { less, more, out: ms.length > 0 && !added && ms.every((m) => m.out && !m.more), ...(to ? { to } : {}) };
+  const less = ms.some((m) => m.less), more = added || ms.some((m) => m.more), to = less || more || t.houses ? undefined : ms.find((m) => m.to)?.to, some = to !== undefined && (ms.some((m) => m.part || !m.to) || ms.length < t.ids.length);
+  return { less, more, out: ms.length > 0 && !added && ms.every((m) => m.out && !m.more), ...(to ? { to } : {}), ...(some ? { part: true as const } : {}) };
 }
 
 /** Whether a plan does what the sentence advises, from its moves on the targets it has a view on; `at`: each one's place in the targets. */
@@ -162,8 +162,8 @@ export const ONE_STAYS: Agrees = oneOfEach([[0, 1]]);
 export type Naming = { of?: number; what?: string };
 /** CR-0064: a scheme that changes its plan; its house, which has no plans, is kept. */
 const TO = { direct: 'to the Direct plan', regular: 'to the Regular plan' } as const;
-const verbOf = (m: Move): string => (m.out ? 'exits' : m.less && m.more ? 'reduces and adds to' : m.less ? 'reduces' : m.more ? 'adds to' : m.to ? `moves ... ${TO[m.to]}` : 'keeps');
-const VERBS = ['exits', 'reduces', 'reduces and adds to', 'adds to', `moves ... ${TO.direct}`, `moves ... ${TO.regular}`, 'keeps'] as const;
+const verbOf = (m: Move): string => (m.out ? 'exits' : m.less && m.more ? 'reduces and adds to' : m.less ? 'reduces' : m.more ? 'adds to' : m.to ? `moves ${m.part ? 'part of ' : ''}... ${TO[m.to]}` : 'keeps');
+const VERBS = ['exits', 'reduces', 'reduces and adds to', 'adds to', `moves ... ${TO.direct}`, `moves part of ... ${TO.direct}`, `moves ... ${TO.regular}`, `moves part of ... ${TO.regular}`, 'keeps'] as const;
 /** The verb with what it is done to. */
 const done = (verb: string, what: string): string => (verb.includes(' ... ') ? verb.replace('...', () => what) : `${verb} ${what}`);
 
