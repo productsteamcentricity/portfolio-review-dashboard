@@ -1,7 +1,8 @@
 // What the frame slides share (cover C-01, section divider C-03, closing C-06; deck-design-system.md §1, §4): the black
 // foot band with the preview marker (D-039 point 7), the divider's artwork, and the two forms of the logo. CR-0037: the cover, the
 // dividers and the closing slide follow the client deck's measured geometry, the logo at the upper right (cover, dividers) or under
-// the closing words, on a layout of their own each (CR-0022: View > Slide Master removes or replaces the logo once).
+// the closing words, on a layout of their own each (CR-0022: View > Slide Master removes or replaces the logo once). CR-0062: on
+// each of them the logo stands on the white ground in its form for it, with no shape behind it.
 
 import type { PptxSlide } from '../pptxgen-types.ts';
 import { SHAPE } from '../pptxgen-types.ts';
@@ -62,11 +63,12 @@ function arc(c: Pt, r: number, a: number, b: number): PathPoint[] {
 }
 
 /** The divider's artwork in points, measured on the client deck's (CR-0037): the circles' centres and radii, and the thin line. The
- * circles run off the slide's left edge (the ring off its top too) and the disc under the band, so each is drawn as its part seen. */
+ * circles run off the slide's left edge (the ring off its top too) and the disc under the band, so each is drawn as its part seen.
+ * CR-0062: the thin line starts under the logo (0.76 in from the top, as the cover's bar), which stands on the white ground. */
 export const DIVIDER_ART = {
   circle: { x: 128.2, y: 259.2, r: 226.8 },
   ring: { x: 43.2, y: 48.2, r: 160.6, inner: 123.8 },
-  line: { x: 887, y: 0, w: 3, h: PLACEHOLDER_BAND.y } as Box,
+  line: { x: 887, y: 54.72, w: 3, h: PLACEHOLDER_BAND.y - 54.72 } as Box,
 } as const;
 
 /** The box round a circle's part on the slide above the foot band (x and y at least 0). */
@@ -87,7 +89,7 @@ function addPath(slide: PptxSlide, box: Box, points: PathPoint[], fill: string, 
   } as never);
 }
 
-/** The artwork: the grey circle and the gold ring over it, as editable shapes. The thin line is the layout's, under the logo. */
+/** The artwork: the grey circle and the gold ring over it, as editable shapes. The thin line is the layout's, below the logo. */
 export function addDividerArt(slide: PptxSlide, names: { circle: string; ring: string }): void {
   const { circle: g, ring: o } = DIVIDER_ART;
   const edge = Math.acos(-g.x / g.r); // where the grey disc meets the left edge, below and above its centre
