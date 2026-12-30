@@ -3,6 +3,7 @@
 // start on Invictus; the choices are the three built-in logos and the upload; the chosen logo is shown under the chooser
 // at once, in its dark form on a light ground ("on light slides") and its light form on a dark chip ("on dark title
 // bars"); an uploaded logo is shown as given. The built-in logos are the ones of app/src/config/brand-logos.json.
+// CR-0062: an uploaded logo with a solid ground is placed as it is; one line under the previews says what that shows.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +12,7 @@ import path from 'node:path';
 import { REPO } from '../../helpers/sheetjs.ts';
 import { loadTsx } from '../../helpers/render-tsx.ts';
 import { createStore, defaultLogo, restoreLogo, reviewBar, UPLOADED_LOGO_ID } from '../../../app/src/ui/store.ts';
-import { builtInLogos, logoOnLight } from '../../../app/src/views/logo.ts';
+import { builtInLogos, logoOnLight, solidGround } from '../../../app/src/views/logo.ts';
 import type { LogoAsset } from '../../../app/src/ui/wiring.ts';
 import { fakeWiring, memoryPrefs } from '../../helpers/sample-review.ts';
 import { pngDataUri } from '../../exports/pptx/sample-vm.ts';
@@ -85,4 +86,26 @@ test('the chosen logo is shown under the chooser: dark form on light slides, lig
   const up = await draw(UPLOAD);
   assert.deepEqual(up.filter((e) => e.type === 'img').map((i) => i.props['src']), [UPLOAD.dataUri, UPLOAD.dataUri]);
   assert.ok(up.some((e) => e.props['id'] === 'logo-uploaded'), 'the upload is a choice once uploaded');
+});
+
+test('CR-0062: an uploaded logo with a solid ground: one line under the previews says what the slides show; a see-through upload and a built-in logo have none', async () => {
+  const mod = (await loadTsx(path.join(REPO, 'tests', 'helpers', 'logo-picker-entry.tsx'))) as { LOGO_SOLID_GROUND?: string };
+  const LINE = 'This logo has a solid background: on the black title bars of the slides it shows as a box of that colour. An uploaded logo is placed as it is on every slide; a built-in logo has a form for each ground.';
+  assert.equal(mod.LOGO_SOLID_GROUND, LINE);
+  const lineOf = (all: VNode[]): string[] => all.filter((e) => e.props['id'] === 'logo-solid-ground').map((e) => textOf(e.props.children));
+  // the test's upload is a grey PNG with no alpha channel: a solid ground
+  assert.equal(solidGround(UPLOAD.dataUri), true);
+  const solid = await draw(UPLOAD);
+  assert.deepEqual(lineOf(solid), [LINE]);
+  assert.deepEqual(solid.filter((e) => e.props['id'] === 'logo-solid-ground').map((e) => [e.type, e.props['class']]), [['p', 'field-help']]);
+  assert.ok(!/[\u2013\u2014]/.test(LINE), 'no en or em dash');
+  // the same picture's header with an alpha channel (colour type 6): see-through, no line
+  const bytes = Buffer.from(UPLOAD.dataUri.slice(UPLOAD.dataUri.indexOf(',') + 1), 'base64');
+  bytes[25] = 6;
+  const clear: LogoAsset = { ...UPLOAD, dataUri: `data:image/png;base64,${bytes.toString('base64')}` };
+  assert.equal(solidGround(clear.dataUri), false);
+  assert.deepEqual(lineOf(await draw(clear)), []);
+  for (const l of LOGOS) assert.deepEqual(lineOf(await draw(l)), [], l.id);
+  // a built-in logo is never read for its ground: only the upload is
+  assert.deepEqual(lineOf(await draw({ ...UPLOAD, id: 'invictus' })), []);
 });

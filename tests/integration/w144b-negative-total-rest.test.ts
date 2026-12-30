@@ -6,6 +6,10 @@
 // is an XIRR of 12.00%; -> +95,000 is -5.00%. N7: lines of 10 L, 10 L and -50 L: total -30 L, so 10 / -30 = -33.33% was
 // printed before; now no allocation, contribution or role is given. Z2: 30 L (12%), 20 L (-5%), -10 L: total 40 L:
 // 75.00% x 12.00% = 9.00 pp, 50.00% x -5.00% = -2.50 pp, unchanged.
+// CR-0062 (W-288): every deck and workbook digest below is re-taken once from this head, in both zones, the same values in both. A deck moves by
+// its section dividers (the logo on the white ground with no plate, the thin line from under it); where it is built with a logo, by the logo
+// page before the cover; and where tables now share a slide at the floor for a table (Holdings, Performance Sheet), by those slides and the
+// page numbers after them. A workbook moves by its Audit Log line on the deck (its size, digest and slides).
 import { tickEverySlide } from '../helpers/every-slide.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -404,15 +408,10 @@ const withoutNotRanked = (k: string, v: unknown): unknown => (k === 'notRankedTe
 // CR-0058 (W-284): every deck and workbook digest below is re-taken once from this head. Decks: the Review Snapshot (a mix outside its range at the foot, no card),
 // Contributors and Laggards (its basis), the Portfolio Observations (one advice on a gap) and Observations (taller boxes, the same words). Workbooks: Equity Analytics (the row of the largest
 // companies together and the note on what is left out), that advice, and the deck's digest in the Audit Log. No view-model of section 4 moved.
-// CR-0061 (W-287): the deck and workbook digests below that moved are re-taken once from this head, after comparing every file with the base's (943234cd) part by part: the
-// whole XML of each slide, the notes pages and every cell of each sheet. Decks: the Review Snapshot (the category of funds that holds the most money, the active large caps,
-// what the mix lacks, the largest sector, the debt in one card, one row on the funds behind, the two counts of the look-through in words) and the Portfolio Observations
-// (those counts, and no "Refer to" after a paragraph). Workbooks: the same two counts on the Portfolio Observations sheet, and the deck's size and digest in the Audit Log.
-// No slide count, no other slide or sheet and no view-model moved.
 const PINNED: Record<string, { deck: string; book: string; vm: string }> = {
-  Z2: { deck: '5ae30ae04fec12bdfada708f7060c53313540f356f822e166902ec8bb13887fb', book: '5e607cd837d835a366931dec73b10bae6487a472cfac128c04e406635316e54d', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
+  Z2: { deck: 'bf90b91cbfb92b592e2fbc79b692782e30cd56b5054105d217cd1d12f1ae8205', book: '6eca16d277cc6c2b5fbe872354919715683ced1611d03ea99fae47a235c194c6', vm: 'ed448fac1f1930d732988cda231bc3dc62e4259d26cc3acf043d61fac97566c3' },
   // CR-0040: re-pinned from the printed values; the causes are listed in two-plans-no-direct-unchanged.test.ts
-  ZULU: { deck: '7d877e062a0bba0d76651cd89088b22bf7297d0be9b99ff9daa4d4e5890c4b69', book: '5d6eaf78eacb2a6ba472a1ce420c84313346f8f1b620404a90292d7b49ffeb92', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
+  ZULU: { deck: '87c63d4cff703f044f0c88e448d9dfbdf71485ae2d5b0bfce1463a1be75b2efc', book: 'a9330639d7aa69beb7e44edb11ae6f1d8e203580a43e9747e9b8c8b87af2b46d', vm: '7da232bd5bcde542baa29e17b56e87ea1dabe6deac152cac41152832d47d0d69' },
 };
 test('protection: Z2 and the two-families IRR fixture give the same deck, workbook and section 4 bytes as the base', async () => {
   const books: Record<string, Map<string, Out>> = {

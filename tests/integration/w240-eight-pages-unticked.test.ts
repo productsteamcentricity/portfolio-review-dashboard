@@ -6,6 +6,10 @@
 //     hashes equal main's pin (0f8f5047...) but for the one sentence decision D270 rewords (below);
 //   - the two-families fixture of W-108d pin 2 (synthetic): its decks equal main's; its workbooks, written without the eight
 //     page sheets (their Read Me rows and Audit Log lines go with them), equal main's pins, byte for byte.
+// CR-0062 (W-288): every deck and workbook digest below is re-taken once from this head, in both zones, the same values in both. A deck moves by
+// its section dividers (the logo on the white ground with no plate, the thin line from under it); where it is built with a logo, by the logo
+// page before the cover; and where tables now share a slide at the floor for a table (Holdings, Performance Sheet), by those slides and the
+// page numbers after them. A workbook moves by its Audit Log line on the deck (its size, digest and slides).
 
 import { tickEverySlide } from '../helpers/every-slide.ts';
 import { test } from 'node:test';
@@ -106,15 +110,10 @@ const sha = (b: Uint8Array | string): string => createHash('sha256').update(b).d
 // CR-0058 (W-284): every deck and workbook digest below is re-taken once from this head. Decks: the Review Snapshot (a mix outside its range at the foot, no card),
 // Contributors and Laggards (its basis), the Portfolio Observations (one advice on a gap) and Observations (taller boxes, the same words). Workbooks: Equity Analytics (the row of the largest
 // companies together and the note on what is left out), that advice, and the deck's digest in the Audit Log. No view-model of section 4 moved.
-// CR-0061 (W-287): the deck and workbook digests below that moved are re-taken once from this head, after comparing every file with the base's (943234cd) part by part: the
-// whole XML of each slide, the notes pages and every cell of each sheet. Decks: the Review Snapshot (the category of funds that holds the most money, the active large caps,
-// what the mix lacks, the largest sector, the debt in one card, one row on the funds behind, the two counts of the look-through in words) and the Portfolio Observations
-// (those counts, and no "Refer to" after a paragraph). Workbooks: the same two counts on the Portfolio Observations sheet, and the deck's size and digest in the Audit Log.
-// No slide count, no other slide or sheet and no view-model moved.
-const MAIN_DECKS = '8afcb5a43d2949e031967308e685fc5c1cb72169b33588de8df01af999ccf678';
+const MAIN_DECKS = '76b1688edff082b392b8f5ad1d0e2666218a0c9e8714fc9033716b8439b7c738';
 const MAIN_TWO = [
-  'pptx 7d877e062a0bba0d76651cd89088b22bf7297d0be9b99ff9daa4d4e5890c4b69 xlsx f82fa269618d587f4e35529d2abd546f7537d0b7fb594373165ee329a80170c4',
-  'pptx d8d956c1ef5fc50475bbbbd11b1c0688c5f4e98c14a889b121ea77e78160d471 xlsx a42b1b6cbecb435af1ddc66b2f195babd2f4dd7e28b63b5648a0b011bf59e29e',
+  'pptx 87c63d4cff703f044f0c88e448d9dfbdf71485ae2d5b0bfce1463a1be75b2efc xlsx 67650a57bedb49bc0d2546abd00095cf0bfe9cf4d79433a451a7283f0ffcf7a1',
+  'pptx 93b1ed5457441895a8149554c0ebf2d6438952b467e30cb87a1c959d8bff468d xlsx d93bde4b5bf2ff34b3154bdd31321c8ec64383a326264b4d7ad13653fe8f4d8c',
 ];
 type Store = ReturnType<typeof createStore>;
 /** Every stage 2 and stage 3 line and point of the store's scope, unticked; the ones ticked by default, named. */

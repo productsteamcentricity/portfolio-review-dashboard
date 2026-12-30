@@ -33,7 +33,7 @@ test('the lists of toggles and of With Rebalancing slides name slides of the pla
 });
 
 test('CR-0050: one Review Snapshot in both modes: the proposed one of CR-0047 is folded into it, and the other proposed slides stay on by default', () => {
-  assert.deepEqual(DECK_ONLY.map((s) => s.id), ['C-54', 'C-54:pre', 'C-54:post', 'C-55'], 'CR-0052 adds the analytics slides');
+  assert.deepEqual(DECK_ONLY.map((s) => s.id), ['C-56', 'C-54', 'C-54:pre', 'C-54:post', 'C-55'], 'CR-0052 adds the analytics slides, CR-0062 the logo page');
   const catalogue = fs.readFileSync(path.join(REPO, 'app', 'src', 'exports', 'pptx', 'deck-manifest.ts'), 'utf8');
   assert.ok(catalogue.includes("'C-15:post'") && !DECK_ONLY.some((s) => catalogue.includes(`'${s.id}'`)), 'the current dashboard\'s bundle carries that catalogue');
   for (const mode of ['RO', 'RB'] as const) assert.deepEqual(buildDeckManifest({ mode, data: {} }).slides.filter((s) => s.id.startsWith('C-07')).map((s) => s.id), ['C-07']);
@@ -47,7 +47,7 @@ test('CR-0042: the cover is the one title page: C-02 is in no deck, no toggle, a
   for (const mode of ['RO', 'RB'] as const) {
     const m = buildDeckManifest({ mode, data: {} });
     assert.ok(!m.slides.some((s) => IN_NO_DECK.includes(s.id)), mode);
-    assert.deepEqual(buildPicker(m).groups.find((g) => g.sectionId === 'opening')!.entries.map((e) => e.id), ['C-01'], mode);
+    assert.deepEqual(buildPicker(m).groups.find((g) => g.sectionId === 'opening')!.entries.map((e) => e.id), ['C-56', 'C-01'], `${mode}: CR-0062, the logo page before the cover`);
   }
 });
 

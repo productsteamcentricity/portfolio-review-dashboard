@@ -6,7 +6,9 @@
 // centred except the names. CR-0039 (the owner's brief of 26 Dec 2026, rows 46 to 49): the title names the tables of the slide
 // ("Performance Sheet: Equity MF (1/2)"); a short table shares a slide with the table before it when both fit at the full row
 // height, so no slide is nearly blank; a bucket with no row takes no slide of its own. The percent signs are in the footnote, not
-// in every cell. The footnote opens with each table's plan (Regular or Direct) and the date of its own data (KI-034). Every figure is the view-model's text;
+// in every cell. CR-0062 (the owner's point of 29 Dec 2026: fewer slides): tables share ONE slide whenever they fit on it at a type and
+// a row height not under the deck's floor for a table (9 pt; a point above and below a line), where that saves a slide: the proposed
+// funds' tables (C-23) all of them, the sheet's own up to three; only then a further slide. The footnote opens with each table's plan (Regular or Direct) and the date of its own data (KI-034). Every figure is the view-model's text;
 // nothing here computes a value. The last slides' footnote counts the holdings that are in no table (C-23 names the proposed funds), and a benchmark series not in the data is the view-model's note, never an all-dash row.
 // The Direct Equity bucket is drawn as the view-model gives it (W-187, D214: in the family deck, as the live deck prints it);
 // its figures are the screen's: the 1Y, 3Y and 5Y CAGR of D-023 point 4 is not in the view-model. A31 wires the deck.
@@ -21,7 +23,7 @@ import type { PptxPresentation } from '../pptxgen-types.ts';
 import { chromeSlide, colour, FONT, NO_MARGIN, type Logo, type SizeDeclaration } from '../chrome.ts';
 import { addFittedTable, clientFootnote, deckText, figureText, fittedCell, footnoteFits, headText, NA_NOTE, pageHeights } from '../client-table.ts';
 import { DECK_EMPTY } from '../deck-format.ts';
-import { CONTENT_AREA, FIT, fitTable, fitText, type FitTable, type FitTablePage } from '../fit.ts';
+import { CONTENT_AREA, FIT, fitTable, fitText, leastTableHeight, type FitTable, type FitTablePage, type FitTableSpec } from '../fit.ts';
 import type { Measure } from '../measure.ts';
 import type { TableRowKind } from '../table-style.ts';
 import { inchBox, type Box } from '../units.ts';
@@ -134,21 +136,46 @@ export function c22NoTable(vm: Pick<PerformanceVM, 'buckets' | 'noTable'>): stri
 
 type Placed = { b: PerformanceBucketVM; rows: PerformanceRowVM[]; table: FitTable<PerformanceRowVM>; page: FitTablePage<PerformanceRowVM> };
 
+/** How a table of a group is fitted into a box. */
+function specOf(g: Group, b: PerformanceBucketVM, box: Box, marks: ReadonlySet<string>, measure: Measure, keep = 0): FitTableSpec<PerformanceRowVM> {
+  const S = C22_LAYOUT.shares;
+  const end = b.rows[b.rows.length - 1];
+  return {
+    joined: true, box, header: [g.tables.length > 1 ? b.key : C22_NAME_HEADER, ...b.leadHeads.map(headText), ...b.cols, ...b.tailHeads.map(headText)], rows: b.rows, wrap: [0], rowMax: C22_LAYOUT.rowMax, dense: true, measure,
+    shares: [S.name, ...b.leadHeads.map(() => S.lead), ...b.cols.map(() => S.figure), ...b.tailHeads.map(() => S.figure)],
+    cells: (r) => ({ texts: [deckText(r.name) + markOf(r, marks), ...rowTexts(r, b)], bold: r.kind === 'group', indent: C22_LAYOUT.indent[r.kind] }),
+    // A continuation page repeats its group row above its first fund or benchmark row (review F4).
+    kinds: { isTotal: () => false, isGroupHeader: (r) => r.kind === 'group', groupDepth: () => 0 },
+    ...(keep > 0 ? { reserve: (rows: readonly PerformanceRowVM[]) => (rows.includes(end as PerformanceRowVM) ? keep : 0) } : {}),
+  };
+}
+
+/** CR-0062: the rows of tables that share a slide, from the tight rows down to the deck's floor for a table. */
+const FLOORS: ReadonlyArray<number | undefined> = [undefined, ...FIT.onePagePads];
+
+/**
+ * CR-0062: a group's tables on ONE slide, or null when they do not fit on it at the floor (9 pt type, a point above and below a line).
+ * Each table has the height it needs at the widest margins that hold them all, and its share of the room that is left.
+ */
+function layOne(g: Group, marks: ReadonlySet<string>, measure: Measure): Placed[][] | null {
+  const room = CONTENT_AREA.h - (g.tables.length - 1) * C22_LAYOUT.gap;
+  for (const pad of FLOORS) {
+    const needs = g.tables.map((b) => leastTableHeight(specOf(g, b, CONTENT_AREA, marks, measure), pad));
+    const all = needs.reduce<number>((a, h) => a + (h ?? Infinity), 0);
+    if (all > room + 1e-9) continue;
+    const placed = g.tables.map((b, i): Placed => {
+      const table = fitTable<PerformanceRowVM>({ ...specOf(g, b, { ...CONTENT_AREA, h: ((needs[i] as number) * room) / all }, marks, measure), onePage: true });
+      return { b, rows: (table.pages[0] as FitTablePage<PerformanceRowVM>).rows, table, page: table.pages[0] as FitTablePage<PerformanceRowVM> };
+    });
+    return placed.every((p) => p.table.pages.length === 1 && p.table.fits) ? [placed] : null;
+  }
+  return null;
+}
+
 /** A group's tables over its slides: the first table runs over the slides it needs, the others stand under its last rows. */
 function layOut(g: Group, marks: ReadonlySet<string>, measure: Measure): Placed[][] {
-  const S = C22_LAYOUT.shares;
   const [first, ...rest] = g.tables as [PerformanceBucketVM, ...PerformanceBucketVM[]];
-  const fit = (b: PerformanceBucketVM, box: Box, keep = 0): FitTable<PerformanceRowVM> => {
-    const end = b.rows[b.rows.length - 1];
-    return fitTable<PerformanceRowVM>({
-      joined: true, box, header: [g.tables.length > 1 ? b.key : C22_NAME_HEADER, ...b.leadHeads.map(headText), ...b.cols, ...b.tailHeads.map(headText)], rows: b.rows, wrap: [0], rowMax: C22_LAYOUT.rowMax, dense: true, measure,
-      shares: [S.name, ...b.leadHeads.map(() => S.lead), ...b.cols.map(() => S.figure), ...b.tailHeads.map(() => S.figure)],
-      cells: (r) => ({ texts: [deckText(r.name) + markOf(r, marks), ...rowTexts(r, b)], bold: r.kind === 'group', indent: C22_LAYOUT.indent[r.kind] }),
-      // A continuation page repeats its group row above its first fund or benchmark row (review F4).
-      kinds: { isTotal: () => false, isGroupHeader: (r) => r.kind === 'group', groupDepth: () => 0 },
-      ...(keep > 0 ? { reserve: (rows: readonly PerformanceRowVM[]) => (rows.includes(end as PerformanceRowVM) ? keep : 0) } : {}),
-    });
-  };
+  const fit = (b: PerformanceBucketVM, box: Box, keep = 0): FitTable<PerformanceRowVM> => fitTable<PerformanceRowVM>(specOf(g, b, box, marks, measure, keep));
   // The tables under the first take their rows' share of the slides' height, so the rows of a slide are about as high.
   const all = g.tables.reduce((a, b) => a + rowsOf(b), 0);
   const pages = Math.max(1, Math.ceil((all * FIT.table.rowMin) / CONTENT_AREA.h));
@@ -237,11 +264,27 @@ export function renderC22(pptx: PptxPresentation, source: PerformanceVM, opts: C
   const own = (b: PerformanceBucketVM): PerformanceBucketVM => (vm.proposed ? { ...b, notes: b.notes.filter((x) => !(b.notShown ?? []).some((y) => y.note === x)) } : b);
   const isExit = (r: PerformanceRowVM): boolean => r.kind === 'fund' && (r.holdingIds ?? []).length > 0 && r.holdingIds!.every((id) => opts.exited?.has(id) === true);
   const kindOf = (r: PerformanceRowVM): TableRowKind => (isExit(r) ? 'exit' : KIND[r.kind]);
-  const groups = c22Groups(vm.buckets.map(own));
-  for (const g of groups) {
-    const last = g === groups[groups.length - 1];
-    const foot = footOf(g, !last ? [] : vm.proposed ? c23Absent(vm.proposed) : [c22NoTable(vm)], measure, isExit);
-    const slides = layOut(g, foot.marks, measure);
+  const base = c22Groups(vm.buckets.map(own));
+  type Laid = { g: Group; foot: ReturnType<typeof footOf>; slides: Placed[][] | null };
+  const footFor = (g: Group, last: boolean): ReturnType<typeof footOf> => footOf(g, !last ? [] : vm.proposed ? c23Absent(vm.proposed) : [c22NoTable(vm)], measure, isExit);
+  // CR-0062: a group joins the slide of the one before it when all their tables fit on it at the floor; C-22's title names the
+  // tables, so its slide has at most C22_LAYOUT.most of them
+  const most = opts.title === undefined ? C22_LAYOUT.most : Infinity;
+  const laid: Laid[] = [];
+  base.forEach((g, i) => {
+    const last = i === base.length - 1, before = laid[laid.length - 1];
+    if (before && before.g.tables.length + g.tables.length <= most) {
+      const both: Group = { tables: [...before.g.tables, ...g.tables], notes: [...before.g.notes, ...g.notes] };
+      const foot = footFor(both, last), slides = layOne(both, foot.marks, measure);
+      if (slides) { laid[laid.length - 1] = { g: both, foot, slides }; return; }
+    }
+    laid.push({ g, foot: footFor(g, last), slides: null });
+  });
+  const groups = laid.map((x) => x.g);
+  for (const { g, foot, slides: one } of laid) {
+    // and a group that runs over several slides stands on one when it fits there at the floor
+    const usual = one ?? layOut(g, foot.marks, measure);
+    const slides = usual.length > 1 ? layOne(g, foot.marks, measure) ?? usual : usual;
     slides.forEach((placed, p) => {
       slideNo += 1;
       const slide = chromeSlide(pptx, { title: titled(g.tables), page: p + 1, pages: slides.length, logo: opts.logo, previewMarker: opts.previewMarker, footnote: foot.of(placed) });

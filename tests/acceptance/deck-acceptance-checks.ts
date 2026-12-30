@@ -20,7 +20,7 @@ export type Place = { id: string; page: number; check: LayoutCheck; detail: stri
 
 export const component = (id: string): string => id.split(':')[0]!;
 /** Slides with artwork of their own: the cover, the dividers, the monthly market slides and the closing slide. */
-export const ARTWORK: ReadonlySet<string> = new Set(['C-01', 'C-03', 'C-04', 'C-06']);
+export const ARTWORK: ReadonlySet<string> = new Set(['C-56', 'C-01', 'C-03', 'C-04', 'C-06']); // CR-0062: the logo page
 /** The content area in points: 1.00 to 6.88 in. */
 export const AREA = { top: 72, bottom: 495.4 };
 const HALF = AREA.top + (AREA.bottom - AREA.top) / 2;
