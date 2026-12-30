@@ -14,6 +14,7 @@ import { fxCell, strCell } from '../spec.ts';
 import { fx, type Fx } from '../formula.ts';
 import { SHEETS } from '../sheet-names.ts';
 import { STATUS } from '../../../model/status.ts';
+import { ASSET_LABEL } from '../../../model/review.ts';
 
 const MONEY: StyleSpec = { fmt: 'money', align: 'right' };
 const PCT: StyleSpec = { fmt: 'pct', align: 'right' };
@@ -77,7 +78,7 @@ export function entityAllocationSheet(ctx: BuildContext, level: 'client' | 'dist
       totalRow = r;
     } else {
       if (row.asset === null) throw new Error(`workbook: matrix row "${row.label}" has no asset class`);
-      a = row.asset;
+      a = ASSET_LABEL[row.asset];
       crit.push([hcol('assetClass'), fx.cell(null, 'asset', r, { col: true })]);
       if (row.kind === 'product') {
         // The key is looked up by the engine's label; the cell shows the view-model's text (D-039).
@@ -87,7 +88,7 @@ export function entityAllocationSheet(ctx: BuildContext, level: 'client' | 'dist
         if (pk === undefined) throw new Error(`workbook: no product key for "${raw}"`);
         key = pk;
         crit.push([hcol('productKey'), fx.cell(null, 'key', r, { col: true })]);
-      } else key = row.asset;
+      } else key = a;
     }
     if (row.cells.length !== m.columns.length) throw new Error(`workbook: matrix row "${row.label}" has ${row.cells.length} cells for ${m.columns.length} columns`);
     const statuses: string[] = [];

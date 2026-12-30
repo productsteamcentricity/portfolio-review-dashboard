@@ -6,6 +6,7 @@
 // §16); the reader's Warnings that touch an overview figure become notes here (D-039 point 9).
 
 import type { DisplayUnit, Review } from '../model/review.ts';
+import { ASSET_LABEL } from '../model/review.ts';
 import type { MissingStatus } from '../model/status.ts';
 import type { MoneyUnit } from '../engine/units.ts';
 import type { MoneyFinding } from '../ingest/base-file.ts';
@@ -146,7 +147,7 @@ export const NEGATIVE_TOTAL_NOTE = 'The total market value is below zero, so eac
  */
 export function pieLeftOut(review: Review): string[] {
   if (!(review.totals.cmv.kind === 'value' && review.totals.cmv.v > 0)) return [];
-  return review.assets.assets.filter((b) => b.line.cmv.kind === 'value' && b.line.cmv.v <= 0).map((b) => b.asset);
+  return review.assets.assets.filter((b) => b.line.cmv.kind === 'value' && b.line.cmv.v <= 0).map((b) => ASSET_LABEL[b.asset]);
 }
 
 /** The liquidity lines left out of the liquidity table and pie for a market value of 0 or less (the engine's rule). */
@@ -154,18 +155,18 @@ export function liquidityLinesLeftOut(review: Review): string[] {
   return liquidityLeftOut(review.holdings, review.totals);
 }
 
-/** The Unknown note. W-163 (the Moderator's decision D189 (2) U7 under the owner's delegation of 10 Dec 2026; he can overturn
+/** The note on the holdings that are not classified. W-163 (the Moderator's decision D189 (2) U7 under the owner's delegation of 10 Dec 2026; he can overturn
  * it): a client slide (`deck`) names the slide's own column, "asset class", for the base file's column "Asset Name". */
 function unknownText(labels: readonly string[], deck = false): string {
   const blank = labels.includes('');
   const named = labels.filter((l) => l !== '').map((l) => plainText(l));
   const col = deck ? 'asset class' : 'Asset Name';
-  if (blank && named.length > 0) return `Unknown: holdings whose ${col} is blank or not recognised (${named.join(', ')}).`;
-  if (blank) return `Unknown: holdings whose ${col} is blank.`;
-  return `Unknown: holdings whose ${col} is not recognised (${named.join(', ')}).`;
+  if (blank && named.length > 0) return `${ASSET_LABEL.Unknown}: holdings whose ${col} is blank or not recognised (${named.join(', ')}).`;
+  if (blank) return `${ASSET_LABEL.Unknown}: holdings whose ${col} is blank.`;
+  return `${ASSET_LABEL.Unknown}: holdings whose ${col} is not recognised (${named.join(', ')}).`;
 }
 
-/** W-163: the overview's notes as a client slide prints them: the Unknown note in its deck form (by id); every other unchanged. */
+/** W-163: the overview's notes as a client slide prints them: the note on what is not classified in its deck form (by id); every other unchanged. */
 export function deckOverviewNotes(notes: readonly Note[], review: Review): Note[] {
   return notes.map((n) => (n.id === 'unknown' ? { id: n.id, text: unknownText(review.assets.unknownLabels, true) } : n));
 }

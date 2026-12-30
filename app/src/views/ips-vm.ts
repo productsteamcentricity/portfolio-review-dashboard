@@ -8,9 +8,10 @@
 //
 // CR-0025: the bands come from the one resolved profile (engine/ips-profiles.ts resolveIps: the profile of
 // data/owner/model-portfolios.json with the analyst's overrides on top). A band the analyst overwrote is marked as the
-// analyst's own with the profile's band beside it; the header, the slide's title and its footnote then say
-// "<profile> profile, adjusted by the analyst" and list each change. Beside the table, the category allocation against the
-// profile's model: shown only when a target is set (the profile's model loaded, or the analyst's own targets); else one line.
+// analyst's own with the profile's band beside it; the header and the slide's title then say
+// "<profile> profile, adjusted by the analyst"; the screen's note lists each change, the slide's footnote each changed band.
+// Beside the table, the category allocation against the profile's model: shown only when a target is set (the profile's model
+// loaded, or the analyst's own targets); else one line.
 
 import { MISSING_MARKER } from '../config/formats.ts';
 import { IPS_KEYS as IPS_KEYS_ORDER } from '../engine/ips-rows.ts';
@@ -19,7 +20,7 @@ import { assetKeyOf } from '../engine/aggregate/allocation.ts';
 import { isIncluded } from '../engine/aggregate/totals.ts';
 import { bookCost, type CostChoice, type CostPlan, type ErTable } from '../engine/cost.ts';
 import {
-  CATEGORY_NOT_MEASURED, categoryActuals, categoryText, NO_IPS_OVERRIDES, resolveIps,
+  CATEGORY_NOT_MEASURED, categoryActuals, categoryText, IPS_PARTICULARS, NO_IPS_OVERRIDES, resolveIps,
   type CategoryActuals, type CategoryId, type IpsOverrides, type ResolvedIps,
 } from '../engine/ips-profiles.ts';
 import { fromCrore } from '../engine/units.ts';
@@ -79,6 +80,12 @@ export type IpsVM = {
   arbitrage: string | null;
   /** CR-0043: a hybrid fund counts here by its equity and debt parts (C-12 says so, for its shares then differ from the asset allocation's); absent when none does. */
   hybridSplit?: true;
+  /** CR-0068 (D474): governmentNote, where the Single Issuer row is above its limit by government paper. */
+  governmentNote?: string;
+  /** CR-0068: REIT_NOTE, where the debt look-through lists a REIT or an InvIT among its issuers. */
+  reitNote?: string;
+  /** CR-0068: RATING_NOTE, where bonds held directly are in the issuer shares and not in the ratings. */
+  ratingNote?: string;
   notes: string[];
   slide: { title: string; subtitle: string; notes: string[] };
   /** CR-0025: the category allocation against the model; null when the caller passed no holdings (the parity runs). */
@@ -99,17 +106,17 @@ export type AllocationVM = {
   notes: string[];
 };
 
-/** The "adjusted" sentence of the notes and the slide's footnote: what the analyst changed, row by row. */
+/** The "adjusted" sentence of the screen's notes: what the analyst changed, row by row. */
 export function adjustedSentence(r: ResolvedIps): string | null {
   return r.adjusted ? `${r.label}. Changed by the analyst: ${r.changes.join('; ')}.` : null;
 }
 /** W-220: the mark slide C-12 puts beside a band the analyst changed (superscript, as the deck's other marks), and the
- * footnote's sentence that explains it, before the list of changes. */
+ * footnote's sentence that explains it, with each such band. CR-0068: the slide's title already says "adjusted by the analyst", and
+ * a changed category target is on no row of the slide, so neither is here (the screen's note and the Audit Log list every change). */
 export const IPS_OWN_MARKER = 'a';
 export function adjustedSlideSentence(r: ResolvedIps): string | null {
-  if (!r.adjusted) return null;
-  const marked = IPS_KEYS_ORDER.some((k) => r.limits[k].own) ? ` A band marked ${IPS_OWN_MARKER} is the analyst's own.` : '';
-  return `${r.label}.${marked} Changed by the analyst: ${r.changes.join('; ')}.`;
+  const bands = IPS_KEYS_ORDER.map((k) => r.limits[k]).filter((x) => x.own).map((x) => `${IPS_PARTICULARS[x.key]} ${x.profileBand} to ${x.band}`);
+  return bands.length > 0 ? `A band marked ${IPS_OWN_MARKER} is the analyst's own: ${bands.join('; ')}.` : null;
 }
 
 const NOT_LOADED = (name: string): string => `Model allocation not loaded for the ${name} profile: the owner's model portfolio has not been entered yet.`;
@@ -333,6 +340,22 @@ export function buildIpsVM(actuals: Readonly<Record<IpsKey, IpsActual>>, profile
 
 /** CR-0043: the sentence of a slide whose equity and debt shares count hybrid funds by their parts, beside an asset allocation slide that has them as Hybrid. */
 export const HYBRID_SPLIT_NOTE = 'Hybrid funds are split here into their equity and debt parts, so the shares differ from the asset allocation slide.';
+/** CR-0068: the REITs/InvITs row is the holdings of that class (D268 A). What a debt fund holds in one, units or bonds, is in the debt, so the
+ * table can say 0.00% where Debt Analytics lists a REIT: both are right, on two bases. */
+export const REIT_NOTE = 'A REIT or an InvIT held by a fund counts with the fund.';
+/** A REIT or an InvIT by its name, as the vendor writes its issuers ("... REIT", "... InvIT Fund", "... Infra Trust"); a securitisation trust is none. */
+const REIT_NAME = /\breits?\b|\binvits?\b|\b(?:realty|highways|infra(?:structure)?(?:\s+investment)?)\s+trust\b/i;
+export const namesReit = (issuer: string): boolean => REIT_NAME.test(issuer);
+/** CR-0068: the rating rows and the Single Issuer row are on two bases where a bond is held directly (CR-0040, item 4). */
+export const RATING_NOTE = 'The credit ratings leave out the bonds held directly that have no rating on file.';
+/** CR-0068 (D474): government paper counts toward the limit for one issuer (the owner's ruling of 27 Dec 2026, KI-577), so it can be the breach of the
+ * Single Issuer row; the words stand where the breach does. Only where the row's own figure is the government's: beside a company's they would excuse it.
+ * D496: the source gives the state loans a fund holds under "Government of India", so the line names the paper, not one issuer; a state loan held
+ * directly is an issuer of its own, not in that share (KI-592); Treasury Bills are a line of their own (KI-577). No word of a rule: the deck prints
+ * none (tests/helpers/deck-engine-text-scan.ts). */
+const GOVERNMENT_PAPER: Readonly<Record<string, string>> = { 'Government of India': "government paper, funds' state loans included", 'Treasury Bills': 'government paper' };
+export const governmentNote = (issuer: string): string | null => (Object.hasOwn(GOVERNMENT_PAPER, issuer)
+  ? `The Single Issuer is ${GOVERNMENT_PAPER[issuer]}: a limit to note, not the credit risk of a company.` : null);
 /** Whether a hybrid fund is counted by its parts: its portfolio is on file, and it is no arbitrage fund (which counts as debt). */
 const splitsHybrid = (inp: IpsInput): boolean => inp.holdings.filter(isIncluded).some((h) => {
   const lt = inp.lookthroughs?.get(h.id);
@@ -350,6 +373,16 @@ export function ipsVMOf(inp: { review: Pick<Review, 'holdings' | 'totals' | 'ass
   };
   const overrides = inp.overrides ?? NO_IPS_OVERRIDES;
   const allocation = buildAllocationVM(resolveIps(inp.profile, overrides), categoryActuals(inp.review.holdings, inp.review.totals), inp.review.displayUnit ?? 'crore');
-  const vm = buildIpsVM(ipsActuals(ips), inp.profile, inp.choice.plan, ipsUnsplitHybrid(ips), ipsUnclassed(ips), overrides, allocation, ipsArbitrage(ips));
-  return splitsHybrid(ips) ? { ...vm, hybridSplit: true } : vm;
+  const actuals = ipsActuals(ips), one = actuals.snIssuer.v;
+  const vm = buildIpsVM(actuals, inp.profile, inp.choice.plan, ipsUnsplitHybrid(ips), ipsUnclassed(ips), overrides, allocation, ipsArbitrage(ips));
+  const out: IpsVM = splitsHybrid(ips) ? { ...vm, hybridSplit: true } : vm;
+  const issuers = (family?.debt.issuers.lines ?? []).filter((l) => l.kind === 'component');
+  const above = one !== null && one * 100 > out.resolved.limits.snIssuer.max && out.rows.some((r) => r.key === 'snIssuer' && r.state === 'breach');
+  const largest = above ? issuers.find((l) => l.pct.kind === 'value' && l.pct.v / 100 === one) : undefined; // the line the row reads: the first with its share
+  const government = largest ? governmentNote(largest.label) : null;
+  if (government !== null) out.governmentNote = government;
+  if (family && family.debt.issuerBase.directBonds.holdingIds.length > 0) out.ratingNote = RATING_NOTE;
+  if (issuers.some((l) => namesReit(l.label))) out.reitNote = REIT_NOTE;
+  out.notes = [...out.notes, ...[out.governmentNote, out.ratingNote, out.reitNote].filter((x): x is string => x !== undefined)];
+  return out;
 }

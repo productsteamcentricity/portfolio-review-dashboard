@@ -38,7 +38,7 @@
 //      (syn-total-rows: its fund named "Total Return ..." is High; its "Total" and "GRAND TOTAL" rows are skipped, N1,
 //      so the KPIs read as syn-standard's, never doubled); then [D1, round 3] a file gone from the disk is picked:
 //      no exception, the refusal sentence, the review bar "Base file refused", and that review's KPIs are gone;
-//  10. syn-all-classes (six slices, Commodity unlabelled, Unknown last in #D9D9D9) and syn-single-entity (the single
+//  10. syn-all-classes (six slices, Commodity unlabelled, Not classified last in #D9D9D9) and syn-single-entity (the single
 //      client and distributor lines) [L2, L14];
 //  11. [N12] syn-blank-entities: the matrix notes count named columns and put the rest in words ("2 clients, and 2
 //      holdings with no client"); syn-case-variants: the client and distributor headers as the file spells them,
@@ -755,8 +755,8 @@ async function runMode({ browser, mode, files, opt, expect }) {
   for (const [w, h, mobile] of [[1440, 900, false], [375, 812, true]]) {
     await checkPies('syn-all-classes', w, h, mobile, (asset, width) => {
       const texts = asset.labels.map((l) => l.text);
-      expect(`syn-all-classes at ${width} px: six slices, Unknown last in #D9D9D9, Commodity (1.53%) without a label`,
-        asset.categories.length === 6 && asset.categories[5] === 'Unknown' && asset.colours[5] === '#D9D9D9'
+      expect(`syn-all-classes at ${width} px: six slices, Not classified last in #D9D9D9, Commodity (1.53%) without a label`,
+        asset.categories.length === 6 && asset.categories[5] === 'Not classified' && asset.colours[5] === '#D9D9D9'
           && asset.labels.length === 5 && !texts.some((t) => /Commodity|1\.5%/.test(t)),
         { categories: asset.categories, colours: asset.colours, labels: texts });
     });

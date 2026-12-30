@@ -18,6 +18,7 @@ import type { Value } from '../../../app/src/model/value.ts';
 import type { MissingStatus } from '../../../app/src/model/status.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import type { AssetKey, DisplayUnit } from '../../../app/src/model/review.ts';
+import { ASSET_LABEL } from '../../../app/src/model/review.ts';
 import type {
   AllocationRow, EntityMatrixVM, Figure, Kpi, MatrixColumn, MatrixRow, OverviewVM, PieSlice,
 } from '../../../app/src/views/overview-vm.ts';
@@ -353,7 +354,7 @@ function matrix(level: 'client' | 'distributor', incl: SampleHolding[], total: n
   for (const a of ASSET_ORDER) {
     const hs = byAsset.get(a);
     if (!hs) continue;
-    rows.push({ kind: 'asset', asset: a, product: null, label: a, cells: cellsFor(hs, a), total: figure(`${prefix}.total.${a}.cmv`, val(sum(hs.map((h) => h.cmv!)), 'cr'), unit) });
+    rows.push({ kind: 'asset', asset: a, product: null, label: ASSET_LABEL[a], cells: cellsFor(hs, a), total: figure(`${prefix}.total.${a}.cmv`, val(sum(hs.map((h) => h.cmv!)), 'cr'), unit) });
     const products = [...groupBy(hs, (h) => h.product)].map(([p, ps], i) => ({ p, ps, i, cmv: sum(ps.map((h) => h.cmv!)) }))
       .sort((x, y) => y.cmv - x.cmv || x.i - y.i);
     for (const { p, ps } of products) {
@@ -379,7 +380,7 @@ export function sampleInput(name: SampleName, opts: { channel?: 'preview' | 'rel
   for (const a of ASSET_ORDER) {
     const hs = byAsset.get(a);
     if (!hs || !hs.some((h) => h.cmv !== null)) continue;
-    rows.push(allocationRow('asset', a, null, a, lineOf(hs, total), `alloc.asset.${a}`, unit));
+    rows.push(allocationRow('asset', a, null, ASSET_LABEL[a], lineOf(hs, total), `alloc.asset.${a}`, unit));
     const products = [...groupBy(hs.filter((h) => h.cmv !== null), (h) => h.product)].map(([p, ps], i) => ({ p, l: lineOf(ps, total), i }))
       .sort((x, y) => cmvOf(y.l) - cmvOf(x.l) || x.i - y.i);
     for (const { p, l } of products) rows.push(allocationRow('product', a, p, p, l, `alloc.product.${a}.${p}`, unit));
@@ -457,7 +458,7 @@ export function sampleInput(name: SampleName, opts: { channel?: 'preview' | 'rel
     category: h.category,
     amc: h.amc,
     assetLabel: h.assetLabel,
-    assetClass: h.asset,
+    assetClass: ASSET_LABEL[h.asset],
     liquidity: h.liquidity,
     liquidityKey: liquidityKeys.get(h.liquidity)!,
     purchaseDate: { kind: 'value', v: ymdToDay(h.purchase[0], h.purchase[1], h.purchase[2])!, unit: 'date', prov },

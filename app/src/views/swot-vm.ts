@@ -150,7 +150,7 @@ export function swotBookOf(inp: Omit<SwotInputs, 'mode'>, scope: ScopeLookthroug
   if (total === null) return null;
   const indexIds = indexFundIds(inp.performance); // D312
   const alloc = computeAssetAllocation(holdings, totals);
-  const assets = alloc.assets.flatMap((a) => { const p = num(a.line.pct); return p === null ? [] : [{ k: a.asset as string, pct: p }]; });
+  const assets = alloc.assets.flatMap((a) => { const p = num(a.line.pct); return p === null ? [] : [{ k: a.line.label, pct: p }]; });
   const liq = computeLiquidity(holdings, totals).lines.flatMap((l) => { const p = num(l.pct); return p === null ? [] : [{ k: l.label, pct: p }]; });
   const eq = scope && scope.equity.contributors.length > 0 ? scope.equity : null;
   const ov = scope && scope.overlap.unavailable === null ? scope.overlap : null;
@@ -199,7 +199,7 @@ export function glanceBookOf(inp: Omit<SwotInputs, 'mode'>, scope: ScopeLookthro
   const totals = computeTotals(holdings);
   const total = num(totals.cmv);
   if (total === null) return null;
-  const assets = computeAssetAllocation(holdings, totals).assets.flatMap((a) => { const p = num(a.line.pct); return p === null ? [] : [{ k: a.asset as string, pct: p }]; });
+  const assets = computeAssetAllocation(holdings, totals).assets.flatMap((a) => { const p = num(a.line.pct); return p === null ? [] : [{ k: a.line.label, pct: p }]; });
   const products = new Map<string, number>();
   for (const h of holdings) products.set(h.product, (products.get(h.product) ?? 0) + (num(h.cmv) ?? 0));
   const liq = computeLiquidity(holdings, totals).lines.flatMap((l) => { const p = num(l.pct); return p === null ? [] : [{ k: l.label, pct: p }]; });

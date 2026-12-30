@@ -33,7 +33,7 @@ import {
 import { ipsBandText, parseIpsRange, type IpsKey } from '../../../app/src/engine/ips-rows.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { deckOf } from '../../exports/pptx/sheet-deck.ts';
-import { buildAllocationVM, ipsActualText, ipsStatusText, ipsVMOf, type IpsVM } from '../../../app/src/views/ips-vm.ts';
+import { adjustedSentence, adjustedSlideSentence, buildAllocationVM, ipsActualText, ipsStatusText, ipsVMOf, type IpsVM } from '../../../app/src/views/ips-vm.ts';
 import { aboveIpsMax } from '../../../app/src/insights/exposure.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
 import { buildScreenDeck } from '../../../app/src/exports/pptx/screen-deck.ts';
@@ -281,7 +281,19 @@ describe('CR-0025: the resolved profile', () => {
 });
 
 describe('CR-0025: the deck and the workbook say it', () => {
-  test('slide C-12: the title and the footnote say "Balanced profile, adjusted by the analyst" and list the change', async () => {
+  test('CR-0068: slide C-12\'s footnote names the changed bands, the ones that carry the mark; the screen\'s note names a changed category target too', () => {
+    const limits = { snScheme: { min: 0, max: 35 }, effEq: { min: 30, max: 50 } }, categories = { 'debt-liquid': { target: 20, min: 10, max: 30 } };
+    const target = 'Debt: overnight, liquid, money market and ultra short not set to 20% (10% to 30%)';
+    const said = (o: Parameters<typeof resolveIps>[1]): Array<string | null> => { const r = resolveIps(BALANCED, o); return [adjustedSlideSentence(r), adjustedSentence(r)]; };
+    assert.deepEqual(said({ limits, categories }), [
+      'A band marked a is the analyst\'s own: Equity 40-60% to 30-50%; Single Scheme exposure 0-10% to 0-35%.',
+      `Balanced profile, adjusted by the analyst. Changed by the analyst: Equity 40-60% to 30-50%; Single Scheme exposure 0-10% to 0-35%; ${target}.`,
+    ]);
+    assert.deepEqual(said({ limits: {}, categories }), [null, `Balanced profile, adjusted by the analyst. Changed by the analyst: ${target}.`], 'no band carries the mark');
+    assert.deepEqual(said({ limits: {}, categories: {} }), [null, null]);
+  });
+
+  test('slide C-12: the title says "Balanced profile, adjusted by the analyst" and the footnote names the changed band', async () => {
     const { store } = storeWith();
     store.dispatch({ type: 'ips-limit', key: 'snScheme', band: { min: 0, max: 35 } });
     const st = store.get();
@@ -294,7 +306,7 @@ describe('CR-0025: the deck and the workbook say it', () => {
     const pages = (await slideInventory(deck.bytes, lib.JSZip)).slides.filter((x) => x.tables.some((t) => t.name === C12_NAMES.table));
     const text = pages[0]!.shapes.map((x) => x.text ?? '').join('\n');
     assert.ok(text.includes('IPS PROFILE COMPLIANCE: BALANCED PROFILE, ADJUSTED BY THE ANALYST'), text);
-    assert.ok(text.includes('Balanced profile, adjusted by the analyst. A band marked a is the analyst\'s own. Changed by the analyst: Single Scheme exposure 0-10% to 0-35%.'), text);
+    assert.ok(text.includes('A band marked a is the analyst\'s own: Single Scheme exposure 0-10% to 0-35%.'), text);
     // W-220: the changed band's cell carries the mark "a" in superscript, as the house marks are; no other cell does
     const rows = pages.flatMap((p) => p.tables.find((t) => t.name === C12_NAMES.table)!.rows);
     // CR-0024 (main): the row's Particulars name the scheme it reads after the row's name

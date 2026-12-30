@@ -678,6 +678,8 @@ export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Debt
   /* CR-0040 (item 4) */
   const direct = d.issuerBase.directBonds;
   const hasDirect = direct.holdingIds.length > 0;
+  /* CR-0068: why one issuer can show two shares: the ratings and the issuer types are of the debt looked through alone */
+  const bonds = `${plural(direct.holdingIds.length, 'bond', 'bonds')} held directly (${displayMoney(direct.cr, ctx.unit).text} ${unitName(ctx.unit)}) that ${direct.holdingIds.length === 1 ? 'has' : 'have'} no rating or issuer type on file.`;
   return {
     unit: o.unit,
     ...base,
@@ -690,7 +692,7 @@ export function debtVM(scope: ScopeLookthrough, o: LookthroughViewOptions): Debt
     sectors: table(ctx, 'lt.debt.sectors', d.sectors, d.exposure, 'sector', q47),
     issuers: table(ctx, 'lt.debt.issuers', d.issuers, d.issuerBase.exposure, 'issuer', q47),
     issuersOf: hasDirect ? 'the debt looked through and the bonds held directly' : 'the debt looked through',
-    directBonds: hasDirect ? `The issuer shares include ${plural(direct.holdingIds.length, 'bond', 'bonds')} held directly (${displayMoney(direct.cr, ctx.unit).text} ${unitName(ctx.unit)}): each share is of the debt looked through and ${direct.holdingIds.length === 1 ? 'that bond' : 'those bonds'} together.` : null,
+    directBonds: hasDirect ? `The issuer shares are of ${d.ratings.shown.length > 0 ? 'a larger total, with ' : ''}${bonds}` : null,
     ytm: avg('ytm', d.ytm, 'pct'),
     modifiedDuration: avg('modifiedDuration', d.modifiedDuration, 'years'),
     asOn: debtAsOn(o.mfAsOn),

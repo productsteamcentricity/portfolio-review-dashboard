@@ -108,8 +108,7 @@ export function renderC16(pptx: PptxPresentation, source: DebtVM, opts: C16Optio
     ...(opts.post?.lead ?? []),
     averages.every((f) => plainFigure(f) !== f.display.text) ? null : `YTM and duration${averagesDate(vm.asOn)}, weighted by debt value, from ${covers}${hybrid ? '; the debt of hybrid funds is included' : '; no other debt is in these averages'}.`,
     basisSentence(vm, 'debt', ', and the source gives no date for it'),
-    issuers.length > 0 ? vm.directBonds : null, // CR-0040
-    apart ? 'They are in the issuer table only.' : null,
+    issuers.length > 0 ? vm.directBonds : null, // CR-0040; with why the charts leave them out (CR-0068)
     types.catchAll.length > 0 ? `${types.catchAll.map((x) => `"${x}"`).join(' and ')} ${types.catchAll.length === 1 ? 'is a heading' : 'are headings'} of the source.` : null,
     roundingSentence(ratings),
     uploadSentence(vmUploadItems(vm.contributors), ['holding', 'holdings']),

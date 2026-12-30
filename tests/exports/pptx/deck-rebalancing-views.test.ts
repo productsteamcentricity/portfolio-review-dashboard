@@ -10,7 +10,6 @@ import { buildIpsVM, HYBRID_SPLIT_NOTE } from '../../../app/src/views/ips-vm.ts'
 import { C12_RANGE_NOTE, renderC12 } from '../../../app/src/exports/pptx/components/C-12-ips-compliance.ts';
 import { C22_EXIT_NOTE, c22Groups, renderC22 } from '../../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { lineLabels, stackLabels } from '../../../app/src/exports/pptx/components/C-04-market-update.ts';
-import { costNote } from '../../../app/src/exports/pptx/components/C-25-cost-analysis.ts';
 import { movePointLabels } from '../../../app/src/exports/pptx/postprocess.ts';
 import { addNativeChart } from '../../../app/src/exports/pptx/native-objects.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
@@ -110,10 +109,6 @@ test('KI-582: the shares of C-48 and C-49 print two decimals from the unrounded 
   const texts = (id: string): unknown => { const r = deckShares(page(id) as never); return [r.tables.map((t) => t.rows.map((x) => x.cells.map((c) => c.text))), (r.charts[0] as unknown as { bars: Array<{ text: string }> }).bars[0]!.text]; };
   assert.deepEqual(texts('debt'), [[[['An issuer', '7.57%', '15.0004%']], [['2031', '33.33%']]], '12.47%']);
   assert.deepEqual(texts('cost'), [[[['An issuer', '7.6%', '15.0004%']], [['2031', '33.3%']]], '12.5%']);
-});
-
-test('C-25: the sentence on an assumed fee does not contradict a PMS that has none', () => {
-  assert.equal(costNote('PMS default = 150 bps, AIF default = 250 bps.'), 'A PMS in the reference data is taken at 150 bps, an AIF at 250 bps.');
 });
 
 test('the difference check knows every way of writing points, and no type size', () => {

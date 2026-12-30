@@ -223,9 +223,10 @@ describe('C-16 debt analytics', () => {
     const words = (sl: Slide): string[] => [...sl.shapes.filter((x) => / label$/.test(x.name)).map((x) => x.text), texts(sl, 'C-16 issuers table')[0]![0]!];
     assert.equal(vm.directBonds, null);
     assert.deepEqual(words((await draw(vm)).inv.slides[0]!), ['Top Issuer Types (% of debt)', 'Credit Rating Distribution (% of debt)', 'Top 7 Issuers']);
-    const sl = (await draw({ ...vm, directBonds: 'The issuer shares include 2 bonds held directly.' })).inv.slides[0]!;
+    const why = 'The issuer shares are of a larger total, with 2 bonds held directly.';
+    const sl = (await draw({ ...vm, directBonds: why })).inv.slides[0]!;
     assert.deepEqual(words(sl), ['Top Issuer Types (% of debt, direct bonds left out)', 'Credit Rating Distribution (% of debt, direct bonds left out)', 'Top 7 Issuers, direct bonds included']);
-    assert.ok(footOf(sl).includes('The issuer shares include 2 bonds held directly. They are in the issuer table only.'), footOf(sl));
+    assert.ok(footOf(sl).includes(why), footOf(sl)); // the view-model's sentence, with the reason in it (CR-0068)
     assertContentArea(sl);
   });
 

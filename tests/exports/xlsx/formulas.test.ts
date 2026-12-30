@@ -124,12 +124,14 @@ test('lakh: every amount in Lakh', () => {
   near(po(b, { asset: 'Equity' }, 'H'), 59.26036385326573, 'Equity %');
 });
 
-test('all-classes: six classes in the house order, Unknown last', () => {
+test('all-classes: six classes in the house order, what is not classified last', () => {
   const b = built('all-classes');
-  const order = sheetTable(sheetByName(b.wb, PO)).slice(1).filter((r) => r[0] === 'Asset and product' && r[2] === null).map((r) => r[1]);
-  assert.deepEqual(order, ['Equity', 'Debt', 'Hybrid', 'Commodity', 'REITs/InvITs', 'Unknown']);
+  const classes = sheetTable(sheetByName(b.wb, PO)).slice(1).filter((r) => r[0] === 'Asset and product' && r[2] === null), order = classes.map((r) => r[1]);
+  assert.deepEqual(order, ['Equity', 'Debt', 'Hybrid', 'Commodity', 'REITs/InvITs', 'Not classified']);
+  assert.deepEqual(classes.map((r) => r[4]), order, 'the Key cell of a class says the same word (CR-0068)');
+  assert.deepEqual(sheetTable(sheetByName(b.wb, 'Client Allocation')).filter((r) => order.includes(r[0]!) && r[1] === null).map((r) => r[2]), order);
   const expected: Array<[string, number]> = [['Equity', 19.101466992665035], ['Debt', 27.383863080684602], ['Hybrid', 10.360635696821516],
-    ['Commodity', 1.5281173594132031], ['REITs/InvITs', 13.814180929095354], ['Unknown', 27.811735941320293]];
+    ['Commodity', 1.5281173594132031], ['REITs/InvITs', 13.814180929095354], ['Not classified', 27.811735941320293]];
   for (const [a, pct] of expected) near(po(b, { asset: a }, 'H'), pct, a);
 });
 

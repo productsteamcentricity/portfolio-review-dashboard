@@ -36,7 +36,7 @@ const HEAD = COST_SLIDE_COLS('crore');
 const slideCells = (vm: CostVM): string[][] => vm.slide.rows.map((r) => (r.kind === 'group' ? [r.label, '', '', '', ''] : [...r.cells]));
 
 describe('C-25: the Portfolio cost slide', () => {
-  test('cell for cell the view-model: tiles, header, groups, subtotals, the total; a scheme with no ratio is NA, left out of the average, with its sentence (OD-9, CR-0036)', async () => {
+  test('cell for cell the view-model: tiles, header, groups, subtotals, the total; a scheme with no ratio is not given, left out of the average, with its sentence (OD-9, CR-0036, CR-0068)', async () => {
     const hs = [
       h('Kappa Flexi Cap Fund-Reg(G)', 0.6, { cls: 'MF', key: 'Kappa Flexi Cap Fund-Reg(G)' }),
       h('Lambda Liquid Fund-Reg(G)', 0.3, { cls: 'MF', key: 'Lambda Liquid Fund-Reg(G)', cat: 'Liquid' }),
@@ -54,13 +54,13 @@ describe('C-25: the Portfolio cost slide', () => {
     const t = tableText(s);
     assert.deepEqual(t[0]!.map(spaced), HEAD);
     assert.deepEqual(t.slice(1), slideCells(vm));
-    assert.deepEqual(t.slice(1).map((r) => r[0]), ['MF', 'Kappa Flexi Cap Fund-Reg(G)', 'Lambda Liquid Fund-Reg(G)', 'MF Subtotal', 'PMS', 'Orion Value PMS', 'PMS Subtotal', 'Other', 'Unmatched Sigma Fund', 'Other Subtotal', 'TOTAL WEIGHTED AVG COST']);
-    assert.deepEqual(t.at(-1), ['TOTAL WEIGHTED AVG COST', '1.50', '100.00%', '', '134 bps']);
+    assert.deepEqual(t.slice(1).map((r) => r[0]), ['MF', 'Kappa Flexi Cap Fund-Reg(G)', 'Lambda Liquid Fund-Reg(G)', 'MF Subtotal', 'PMS', 'Orion Value PMS', 'PMS Subtotal', 'Other', 'Unmatched Sigma Fund', 'Other Subtotal', 'TOTAL WEIGHTED AVG COST (COVERS 93.3% OF THE VALUE)']);
+    assert.deepEqual(t.at(-1), ['TOTAL WEIGHTED AVG COST (COVERS 93.3% OF THE VALUE)', '1.50', '100.00%', '', '134 bps']);
     // the two figures of the strip; the expense ratio in % is the weighted cost again and is not printed
     const strip = s.tables.find((x) => x.name.startsWith(C25_NAMES.kpis))!.rows[0]!.cells.map((c) => c.text).join(' ');
     for (const k of vm.slide.kpis) assert.equal(strip.includes(k.text), k.id !== 'pct', `${k.id} in ${strip}`);
     const foot = s.shapes.find((x) => x.name === 'chrome footnote')!.text;
-    assert.ok(foot.includes('One scheme has no expense ratio for the plan held: NA, left out of the cost.'), foot);
+    assert.ok(foot.includes('One instrument has no fee on record: Not given, left out of the cost (contribution NA).'), foot);
     // CR-0041: both figures cover only the part with a ratio: 1.4 of 1.5 Cr, worked by hand; the same words on the screen and the slide
     const covers = 'The weighted cost and the annual cost cover only the 93.3% of the value that has a ratio.';
     assert.ok(foot.endsWith(covers), foot);
@@ -131,7 +131,7 @@ describe('C-25: the Portfolio cost slide', () => {
     const { inv, result } = await deckOf((pptx) => renderC25(pptx, vm, { logo: null, measure: cambria, previewMarker: null }));
     assert.equal(result.pages, 1);
     assert.deepEqual(tableText(inv.slides[0]!).slice(1), [
-      ['Other', '', '', '', ''], ['Unmatched Sigma Fund', '0.40', '100.00%', 'NA', 'NA'], ['Other Subtotal', '0.40', '100.00%', '', 'NA'],
+      ['Other', '', '', '', ''], ['Unmatched Sigma Fund', '0.40', '100.00%', 'Not given', 'NA'], ['Other Subtotal', '0.40', '100.00%', '', 'NA'],
       ['TOTAL WEIGHTED AVG COST', '0.40', '100.00%', '', 'NA']]);
     assert.deepEqual(vm.slide.kpis.map((k) => k.text), ['NA', 'NA', 'NA'], 'an average of nothing is NA, no cost of nil (CR-0036)');
   });

@@ -7,6 +7,7 @@
 import type { Value } from '../model/value.ts';
 import type { MissingStatus } from '../model/status.ts';
 import type { AllocationLine, AssetKey, EntityMatrix, Review } from '../model/review.ts';
+import { ASSET_LABEL } from '../model/review.ts';
 import type {
   AllocationRow, EntityMatrixVM, Figure, Kpi, MatrixColumn, MatrixRow, OverviewVM, PieChart, PieSlice,
 } from './overview-vm.ts';
@@ -115,7 +116,7 @@ function matrixVM(ctx: Ctx, m: EntityMatrix, prefix: 'clients' | 'distributors',
       kind: r.kind,
       asset: r.asset,
       product: r.product,
-      label: r.kind === 'asset' ? r.asset : plainText(r.label),
+      label: r.kind === 'asset' ? ASSET_LABEL[r.asset] : plainText(r.label),
       cells: r.cells.map((cell, i) => figure(ctx, `${prefix}.${m.columns[i]?.id ?? `col${i}`}.${path}.cmv`, cell, 'money', 'cmv', extra)),
       total: figure(ctx, `${prefix}.total.${path}.cmv`, r.total, 'money', 'cmv', extra),
     };
@@ -163,7 +164,7 @@ export function buildOverviewVM(review: Review): OverviewVM {
   const assetPct = new Map<AssetKey, Figure>();
   for (const block of review.assets.assets) {
     const extra = block.asset === 'Unknown' ? ['unknown'] : [];
-    const row = lineRow(ctx, 'asset', block.asset, null, null, block.asset, block.line, `alloc.asset.${block.asset}`, extra, pieOut);
+    const row = lineRow(ctx, 'asset', block.asset, null, null, ASSET_LABEL[block.asset], block.line, `alloc.asset.${block.asset}`, extra, pieOut);
     rows.push(row);
     assetPct.set(block.asset, row.pct);
     for (const p of block.products) {
@@ -176,7 +177,7 @@ export function buildOverviewVM(review: Review): OverviewVM {
   const liquidityRows: AllocationRow[] = review.liquidity.lines.map((line) =>
     lineRow(ctx, 'liquidity', null, null, line.label, plainText(line.label), line, `alloc.liquidity.${line.label}`, [], liqOut));
 
-  const assetSlices = review.assets.assets.map((b) => pieSlice(b.asset, categoryColour(b.asset), assetPct.get(b.asset) as Figure));
+  const assetSlices = review.assets.assets.map((b) => pieSlice(ASSET_LABEL[b.asset], categoryColour(b.asset), assetPct.get(b.asset) as Figure));
   // Colours by the engine's label (the key), so two labels that print alike keep their own colours.
   const liqColours = liquidityColours(liquidityRows.map((r) => r.liquidity ?? r.label));
   const liquiditySlices = liquidityRows.map((r) => pieSlice(r.label, liqColours[r.liquidity ?? r.label] as string, r.pct));

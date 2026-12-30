@@ -36,6 +36,7 @@ import { ADVISER_SCOPE_NOTE, SCOPE_NOTE_PICKED } from './equity-analytics.ts';
 import { fx, type Fx } from '../formula.ts';
 import { SHEETS } from '../sheet-names.ts';
 import { STATUS } from '../../../model/status.ts';
+import { ASSET_LABEL } from '../../../model/review.ts';
 
 const MONEY: StyleSpec = { fmt: 'money', align: 'right' };
 const PCT: StyleSpec = { fmt: 'pct', align: 'right' };
@@ -115,7 +116,7 @@ export function portfolioOverviewSheet(ctx: BuildContext): SheetSpec {
       case 'product': {
         if (row.asset === null) throw new Error(`workbook: allocation row "${row.label}" has no asset class`);
         block = 'Asset and product';
-        asset = row.asset;
+        asset = ASSET_LABEL[row.asset];
         crit.push([col('assetClass'), here('asset')]);
         if (row.kind === 'product') {
           // The key is looked up by the engine's label; the cell shows the view-model's text (D-039).
@@ -125,7 +126,7 @@ export function portfolioOverviewSheet(ctx: BuildContext): SheetSpec {
           if (pk === undefined) throw new Error(`workbook: no product key for "${raw}"`);
           key = pk;
           crit.push([col('productKey'), here('key')]);
-        } else key = row.asset;
+        } else key = asset;
         break;
       }
       case 'total':
