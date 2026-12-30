@@ -5,5 +5,6 @@ import { fundName } from '../../insights/language/format.ts';
 
 /** A fund's name without plan and option, as a table prints it. */
 export const fundLabelOf = (name: string): string => fundName(name.replace(/\s+/g, ' ').trim());
-/** The key of a fund, from a name as a file gives it. */
-export const fundKeyOf = (name: string): string => fundLabelOf(name).toLowerCase();
+/** The key of a fund, from a name as a file gives it. Not named fundKeyOf: the insight engine has a local of that name, and the bundler would rename
+ * it, so the current page's bundle would no longer be the committed one. */
+export const fundNameKey = (name: string): string => fundLabelOf(name).toLowerCase();

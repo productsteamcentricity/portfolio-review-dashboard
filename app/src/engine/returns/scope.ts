@@ -40,7 +40,7 @@ import { computeContributions, isParked } from './contributions.ts';
 import type { ContributionInput } from './contributions.ts';
 import { solveXirr, xirr, xirrGap } from './xirr.ts';
 import { keyOf, normaliseLabel } from '../ids.ts';
-import { fundKeyOf, fundLabelOf } from '../match/fund-key.ts';
+import { fundNameKey, fundLabelOf } from '../match/fund-key.ts';
 import { matchInstrument, optionOf } from '../match/instrument.ts';
 import type { TokenCache } from '../match/instrument.ts';
 import { normalize } from '../match/normalize.ts';
@@ -497,7 +497,7 @@ export function refusedCandidates(holdings: readonly Holding[], fund: readonly T
 
 function contributionInput(h: Holding, r: { xirr: Value<number>; bmXirr: Value<number> }, opts: ScopeReturnsOptions, fromFlows = false): ContributionInput {
   return {
-    holdingId: h.id, lineKey: fundKeyOf(h.instrumentName), label: h.instrumentName, fundLabel: fundLabelOf(h.instrumentName), cmvCr: h.cmv, xirrPct: r.xirr, bmXirrPct: r.bmXirr, // CR-0072
+    holdingId: h.id, lineKey: fundNameKey(h.instrumentName), label: h.instrumentName, fundLabel: fundLabelOf(h.instrumentName), cmvCr: h.cmv, xirrPct: r.xirr, bmXirrPct: r.bmXirr, // CR-0072
     ...(!fromFlows && h.contributionRate ? { ratePct: h.contributionRate } : {}),
     ...(fromFlows ? {} : { rows: h.folioLines ?? [h], rowsKind: h.fromRows?.kind ?? null }), // CR-0056
     excess: opts.excess?.get(h.id) ?? null, parked: isParked(h.categoryLabel, h.instrumentName),

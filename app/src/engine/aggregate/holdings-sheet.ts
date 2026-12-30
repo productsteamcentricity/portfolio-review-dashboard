@@ -26,7 +26,7 @@ import type { ClientId, HoldingId } from '../../model/ids.ts';
 import type { AssetKey } from '../../model/review.ts';
 import type { DayNumber, Value } from '../../model/value.ts';
 import { ASSET_ORDER } from '../../model/review.ts';
-import { fundKeyOf } from '../match/fund-key.ts';
+import { fundNameKey } from '../match/fund-key.ts';
 import { present } from '../value.ts';
 import { groupFigures, isIncluded, pctOf, sourcesOf } from './totals.ts';
 import { assetKeyOf } from './allocation.ts';
@@ -95,7 +95,7 @@ function groupBy<K>(members: readonly Holding[], keyOf: (h: Holding) => K): Map<
   return out;
 }
 
-const fundOf = (h: Holding): string => fundKeyOf(h.instrumentName);
+const fundOf = (h: Holding): string => fundNameKey(h.instrumentName);
 
 function sumCmv(members: readonly Holding[]): number {
   let s = 0;

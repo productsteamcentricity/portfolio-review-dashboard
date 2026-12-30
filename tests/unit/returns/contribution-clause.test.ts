@@ -20,7 +20,7 @@ import {
 import { fundIrrSheet } from '../../../app/src/exports/xlsx/sheets/fund-irr.ts';
 import { C24_SOURCE_MIXED, C24_SOURCE_BASE, C24_SOURCE_MIXED_REFUSED, renderC24 } from '../../../app/src/exports/pptx/components/C-24-fund-irr.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
-import { fundKeyOf } from '../../../app/src/engine/match/fund-key.ts';
+import { fundNameKey } from '../../../app/src/engine/match/fund-key.ts';
 import { missing, present } from '../../../app/src/engine/value.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { ymdToDay } from '../../../app/src/engine/dates.ts';
@@ -165,7 +165,7 @@ describe('W-154: refused-joins note (G3, G4, G6) and the two notes side by side 
     const n = note('refused-joins');
     assert.equal(n.text, REF_SOME([REF(H, R), REF(V, VR)]));
     assert.equal(n.contribution, 'some');
-    assert.deepEqual(n.lines, [fundKeyOf(H)]); assert.deepEqual(n.d11Lines, []);
+    assert.deepEqual(n.lines, [fundNameKey(H)]); assert.deepEqual(n.d11Lines, []);
     assert.equal(deckNoteText(n), DECK(REF_SOME([REF(H, R), REF(V, VR)])));
   });
   test('K2: a D11 holding left out (blank XIRR) beside a refused holding that contributes; and the reverse', () => {
