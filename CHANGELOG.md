@@ -13,6 +13,9 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **Fewer slides:** the tables of Performance: Proposed Funds stand on one slide whenever they fit at the floor for a table (9 pt type, a point above
   and below a line); the Performance Sheet, a client's Portfolio Holdings and Portfolio Actions by the same rule. No figure and no row changes.
   Record, with the slide counts before and after and the pairs left as they are: [CR-0062](docs/change-requests/CR-0062-deck-logo-page-and-fewer-slides.md).
+- **After its review:** the slide picker says "Every slide but the logo page carries ..."; the line under an uploaded logo is also shown for a 32-bit
+  PNG with a painted ground (the picture's corner pixels are read) and names the white pages where the ground is not white; two slides of Performance:
+  Proposed Funds carry "(1/2)" and "(2/2)"; tables that share a slide have one width for their first column.
 
 ### Fixed (W-282, CR-0056, both dashboards; in review)
 - **A fund on several rows of the base file has its XIRR and BMXIRR with no IRR file.** Computed from the rows themselves (purchase dates, invested

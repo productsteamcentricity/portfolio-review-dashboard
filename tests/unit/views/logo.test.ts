@@ -1,13 +1,14 @@
 // covers: U-07 KI-020
 // Logo sizes from synthetic image headers built here (no real image): a PNG's IHDR and a JPEG's SOF0 or SOF2 frame,
 // after an APP0 segment and fill bytes. Anything else gives null. Base64 is decoded without a browser global.
-// CR-0062: whether a picture has a solid ground (a JPEG; a PNG with no alpha channel and no transparency chunk), from the same headers.
+// CR-0062: whether a picture has a solid ground (a JPEG; a PNG with no alpha channel and no transparency chunk), from the same headers;
+// and, after its review, the ground read from the picture's corner pixels: a 32-bit PNG painted solid, and whether the ground is white.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { MAX_LOGO_BYTES, builtInLogos, decodeBase64, encodeBase64, imageSize, logoFromBytes, solidGround } from '../../../app/src/views/logo.ts';
+import { MAX_LOGO_BYTES, builtInLogos, decodeBase64, encodeBase64, groundOfCorners, imageSize, logoFromBytes, logoGround, solidGround, type Pixel } from '../../../app/src/views/logo.ts';
 import { REPO } from '../../helpers/sheetjs.ts';
 
 const u32 = (n: number): number[] => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
@@ -113,5 +114,38 @@ describe('solidGround (CR-0062)', () => {
     const brand = JSON.parse(fs.readFileSync(path.join(REPO, 'app', 'src', 'config', 'brand-logos.json'), 'utf8')) as { logos: Array<{ id: string; dataUri: string; darkUri?: string }> };
     assert.equal(brand.logos.length, 3);
     for (const l of brand.logos) assert.deepEqual([solidGround(l.dataUri), solidGround(l.darkUri!)], [false, false], l.id);
+  });
+});
+
+describe('the ground from the corner pixels (CR-0062, after its review)', () => {
+  const four = (p: Pixel): Pixel[] => [p, p, p, p];
+  const WHITE: Pixel = [255, 255, 255, 255], CREAM: Pixel = [255, 250, 235, 255], NAVY: Pixel = [10, 20, 60, 255], NONE: Pixel = [0, 0, 0, 0];
+  /** A 32-bit PNG (colour type 6) and a JPEG, by their headers. */
+  const png32 = uri('image/png', png(64, 16)), jpg = uri('image/jpeg', jpeg(64, 16));
+  test('see-through unless every corner is opaque; then white, or coloured', () => {
+    assert.equal(groundOfCorners(four(NONE)), 'clear');
+    assert.equal(groundOfCorners(four(WHITE)), 'white');
+    assert.equal(groundOfCorners(four(CREAM)), 'coloured', 'a cream ground is not white: its blue is 235');
+    assert.equal(groundOfCorners(four(NAVY)), 'coloured');
+    assert.equal(groundOfCorners([WHITE, WHITE, WHITE, NONE]), 'clear', 'one corner see-through: a logo drawn up to its edges, not a painted ground');
+    assert.equal(groundOfCorners([WHITE, WHITE, WHITE, [255, 255, 255, 128]]), 'clear', 'half see-through is not opaque');
+    assert.equal(groundOfCorners([WHITE, WHITE, NAVY, WHITE]), 'coloured', 'one corner of another colour');
+    assert.equal(groundOfCorners(four([252, 251, 250, 255])), 'white', 'the white of a JPEG is seldom 255 everywhere');
+    assert.equal(groundOfCorners(four([252, 251, 249, 255])), 'coloured', 'under 250 in one colour');
+    assert.equal(groundOfCorners(four([255, 255, 255, 250])), 'white');
+    assert.equal(groundOfCorners([]), 'clear', 'no pixel read: nothing is claimed');
+  });
+  test('the pixels decide where they are read: a 32-bit PNG painted solid is solid, though its file could be see-through', () => {
+    assert.equal(solidGround(png32), false, 'the file: colour type 6');
+    assert.equal(logoGround(png32, null), 'clear', 'not read: the file decides');
+    assert.equal(logoGround(png32, four(WHITE)), 'white');
+    assert.equal(logoGround(png32, four(CREAM)), 'coloured');
+    assert.equal(logoGround(png32, four(NONE)), 'clear');
+  });
+  test('not read: a JPEG, or a PNG that cannot be see-through, is solid and its colour is not known', () => {
+    assert.equal(logoGround(jpg, null), 'solid');
+    assert.equal(logoGround(jpg, four(WHITE)), 'white');
+    assert.equal(logoGround(jpg, four(NAVY)), 'coloured');
+    assert.equal(logoGround('not a data URI', null), 'clear');
   });
 });

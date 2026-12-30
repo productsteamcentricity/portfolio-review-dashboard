@@ -12,7 +12,7 @@ import { buildPerformanceVM, type PerformanceVM } from '../../../app/src/views/p
 import { resolveHoldings } from '../../../app/src/engine/match/resolve-holdings.ts';
 import { cambria } from '../../../app/src/exports/pptx/measure.ts';
 import { CONTENT_AREA, FIT } from '../../../app/src/exports/pptx/fit.ts';
-import { C22_LAYOUT, c22Groups, c23Renderer, renderC22 } from '../../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
+import { C22_LAYOUT, C23_TITLE, c22Groups, c23NoData, c23Renderer, renderC22, type C23VM } from '../../../app/src/exports/pptx/components/C-22-performance-sheet.ts';
 import { c23VM } from '../../../app/src/exports/pptx/screen-deck.ts';
 import type { Slide } from '../../helpers/slide-inventory.ts';
 import { committedMatchContext } from '../../helpers/match-blocks.ts';
@@ -137,4 +137,86 @@ test('C-22 names its tables in the title, so a slide has at most three; C-23, wi
   assert.deepEqual(own.map((s) => s.tables.length), [4]);
   assertAboveFloor(own[0]!);
   assert.ok(tableSizes(own[0]!)[0]! >= 12, 'four short tables: no smaller type than they had on two slides');
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// After the review of CR-0062
+
+test('C-23: tables that do not fit one slide are counted together, "(1/2)" and "(2/2)"; three tables of 29 rows cannot share a slide', async () => {
+  // Equity MF with a list as long as makes 29 rows in all, Debt MF and PMS: three tables
+  const keys = ['Equity MF', 'Debt MF', 'PMS'];
+  const rowsOf = (vm: PerformanceVM): number => vm.buckets.reduce((a, b) => a + b.rows.length, 0);
+  const funds = Array.from({ length: 30 }, (_x, i) => i + 1).find((n) => rowsOf(proposed(sheet(keys, { key: 'Equity MF', funds: n }))) === 29);
+  assert.ok(funds !== undefined, 'a list that makes 29 rows');
+  const vm = proposed(sheet(keys, { key: 'Equity MF', funds: funds! }));
+  assert.deepEqual([vm.buckets.length, rowsOf(vm)], [3, 29]);
+  // the measure: 29 rows and three header rows are 32 lines; at the floor they take 409.6 pt at the very least (every row and every
+  // header on one line), and the slide has 423.36 pt less two gaps of 9 pt for three tables: 405.36 pt. No sharing of the room helps.
+  const least = (rowsOf(vm) + vm.buckets.length) * FLOOR_ROW, room = CONTENT_AREA.h - (vm.buckets.length - 1) * C22_LAYOUT.gap;
+  assert.deepEqual([Math.round(least * 100) / 100, Math.round(room * 100) / 100, C22_LAYOUT.gap], [409.6, 405.36, 9]);
+  assert.ok(least > room);
+  const slides = await c23(vm);
+  assert.equal(slides.length, 2);
+  assert.deepEqual(slides.map(titleOf), ['PERFORMANCE: PROPOSED FUNDS (1/2)', 'PERFORMANCE: PROPOSED FUNDS (2/2)'], 'one title, so the slides are counted together');
+  assert.deepEqual(drawn(slides), names(vm), 'every row once, in order');
+  for (const s of slides) assertAboveFloor(s);
+  // the Performance Sheet names its tables in the title: each run of slides is counted on its own, as before
+  const own = await c22(sheet(['PMS', 'AIF', 'SIF', 'Direct Equity']));
+  assert.deepEqual(own.map(titleOf), ['PERFORMANCE SHEET: PMS, AIF AND SIF', 'PERFORMANCE SHEET: DIRECT EQUITY']);
+});
+
+test('the tables that share a slide have one width for their first column, and stand as before otherwise', async () => {
+  const firstCols = (slides: readonly Slide[]): number[] => slides.flatMap((s) => s.tables.map((t) => t.colW[0]!));
+  const spread = (ws: readonly number[]): number => Math.max(...ws) - Math.min(...ws);
+  const whole = (s: Slide): void => s.tables.forEach((t) => assert.ok(Math.abs(t.colW.reduce((a, w) => a + w, 0) - CONTENT_AREA.w) < 0.1, `slide ${s.index}: a table as wide as the content area`));
+  // C-22: three tables of different columns on one slide
+  const three = await c22(sheet(['Debt MF', 'PMS', 'AIF'], { key: 'Debt MF', funds: 6 }));
+  assert.equal(three.length, 1);
+  assert.equal(three[0]!.tables.length, 3);
+  assert.ok(spread(firstCols(three)) < 0.1, `first columns ${firstCols(three).map((w) => w.toFixed(1)).join(', ')}`);
+  assert.ok(new Set(three[0]!.tables.map((t) => `${t.colW.length}:${t.colW[1]!.toFixed(1)}`)).size > 1, 'the tables have columns of their own after the first');
+  whole(three[0]!);
+  assertAboveFloor(three[0]!);
+  // C-23: five tables on one slide
+  const five = await c23(proposed(sheet(['Debt MF', 'PMS', 'AIF', 'SIF', 'Direct Equity'])));
+  assert.equal(five.length, 1);
+  assert.ok(spread(firstCols(five)) < 0.1, `first columns ${firstCols(five).map((w) => w.toFixed(1)).join(', ')}`);
+  whole(five[0]!);
+  assertAboveFloor(five[0]!);
+  // a table over two slides with the others under its last rows: one width on both slides
+  const long = await c22(sheet(['Debt MF', 'PMS', 'AIF'], { key: 'Debt MF', funds: 18 }));
+  assert.equal(long.length, 2);
+  assert.ok(long[1]!.tables.length > 1, 'the short tables stand under the last rows of the long one');
+  assert.ok(spread(firstCols(long)) < 0.1, `first columns ${firstCols(long).map((w) => w.toFixed(1)).join(', ')}`);
+  for (const s of long) { whole(s); assertAboveFloor(s); }
+  // a table alone is sized as before: its first column takes its share
+  const alone = await c22(sheet(['PMS']));
+  assert.equal(alone[0]!.tables.length, 1);
+
+  // What the one width costs, against the same tables each sized on its own (no width asked): as many slides, every row, no name on
+  // two lines more; a table in a larger type may come down towards the others, and none stands more than a point under the smallest
+  // type the tables had on their own.
+  const typeOf = (slides: readonly Slide[]): number[] => slides.flatMap((s) => s.tables.map((t) => t.rows[1]!.cells[0]!.runs[0]!.size!));
+  const twoLines = (slides: readonly Slide[]): number => slides.flatMap((s) => s.tables.flatMap((t) => t.rows.slice(1).map((r) => r.h > t.rows[1]!.cells[0]!.runs[0]!.size! * 2.6))).filter(Boolean).length;
+  const sheets: Array<[string, PerformanceVM, boolean]> = [
+    ['three tables of the sheet', sheet(['Debt MF', 'PMS', 'AIF'], { key: 'Debt MF', funds: 6 }), false], ['five tables of proposed funds', proposed(sheet(['Debt MF', 'PMS', 'AIF', 'SIF', 'Direct Equity'])), true],
+    ['a table over two slides', sheet(['Debt MF', 'PMS', 'AIF'], { key: 'Debt MF', funds: 18 }), false],
+  ];
+  assert.equal(C22_LAYOUT.lineLoss, 1);
+  for (const [what, vm, isProposed] of sheets) {
+    const draw = async (lineLoss?: number): Promise<Slide[]> => (await deckOf((p) => renderC22(p, vm, { ...opts, ...(isProposed ? { title: C23_TITLE, proposed: c23NoData(vm as C23VM) } : {}), ...(lineLoss === undefined ? {} : { lineLoss }) }))).inv.slides;
+    const [own, free, lined] = [await draw(-1), await draw(0), await draw()];
+    const said = `${what}: first columns ${firstCols(own).map((w) => w.toFixed(1)).join(', ')} on their own, ${firstCols(lined).map((w) => w.toFixed(1)).join(', ')} in line; types ${typeOf(own).join(', ')} and ${typeOf(lined).join(', ')}`;
+    assert.ok(spread(firstCols(own)) > 20, said);
+    assert.ok(spread(firstCols(lined)) < 0.1, said);
+    assert.deepEqual([lined.length, drawn(lined)], [own.length, drawn(own)], `${what}: as many slides, every row`);
+    assert.ok(Math.min(...typeOf(lined)) >= Math.min(...typeOf(own)) - C22_LAYOUT.lineLoss - 1e-9 && Math.min(...typeOf(lined)) >= FIT.table.denseMin, said);
+    assert.ok(twoLines(lined) <= twoLines(own), `${what}: no name on two lines more`);
+    // with nothing to give, a width is taken only where the smallest type stays what it was
+    if (spread(firstCols(free)) < 0.1) assert.ok(Math.min(...typeOf(free)) >= Math.min(...typeOf(own)) - 1e-9, `${what}: nothing given, ${typeOf(free).join(', ')}`);
+    else assert.deepEqual(firstCols(free), firstCols(own), `${what}: no width serves all for nothing, so each table keeps its own`);
+  }
+  // the three tables of the sheet line up for nothing: the same type as on their own
+  const three0 = (await deckOf((p) => renderC22(p, sheets[0]![1], { ...opts, lineLoss: 0 }))).inv.slides;
+  assert.ok(spread(firstCols(three0)) < 0.1 && typeOf(three0).join() === typeOf(three).join());
 });

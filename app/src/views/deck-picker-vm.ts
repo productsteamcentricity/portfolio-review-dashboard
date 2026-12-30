@@ -624,6 +624,9 @@ export function togglePicks(plan: DeckPlan, picks: readonly string[] | null, t: 
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
+/** The picker's line on the marker of a preview build. CR-0062: the logo page, where the deck has one, carries no marker. */
+export const deckMarkerText = (logoPage: boolean): string => `Every slide${logoPage ? ' but the logo page' : ''} carries "${DECK_PREVIEW_MARKER}".`;
+
 export function deckPickerScreen(plan: DeckPlan, inp: { overview: OverviewVM; picks: readonly string[] | null; gate: ReviewGate }): DeckPickerScreenVM {
   const picks = effectivePicks(plan, inp.picks);
   const picked = new Set(picks);
@@ -674,7 +677,7 @@ export function deckPickerScreen(plan: DeckPlan, inp: { overview: OverviewVM; pi
   return {
     title: PICKER_TITLE,
     scopeText: `Deck scope: ${plan.scope.label} (the scope picked at the top of section 4).`,
-    markerText: release ? '' : `Every slide carries "${DECK_PREVIEW_MARKER}".`,
+    markerText: release ? '' : deckMarkerText(plan.manifest.slides.some((s) => s.id === 'C-56' && s.dataPresent)),
     sections,
     selectedText: selectable === 0 ? NOTHING_TO_PICK : `${plural(n, 'slide', 'slides')} selected of ${selectable} that can be picked.`,
     picks,
