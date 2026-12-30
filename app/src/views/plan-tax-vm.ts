@@ -14,6 +14,7 @@ import { domBlockText, type BlockText } from '../data/refdata.ts';
 import { planTax, type PlanChange, type PlanLeftOutKind, type PlanSale, type PlanTax, type PlanTaxClient, type PlanValueWhy } from '../engine/tax/plan-tax.ts';
 import type { UnreconciledKind } from '../engine/tax/lots.ts';
 import { SURCHARGE_BANDS, TAX_RULES_V1 } from '../engine/tax/rules.ts';
+import { UNIT_STEP, UNIT_STEP_PAISE_MAX } from '../engine/plan-units.ts';
 import { formatIndian, displayRounded } from './format.ts';
 import { clientKeyOf, taxAsOnOf, taxInputsOf, taxOfReview, TAX_GRANDFATHER_NOTE, type AifTable, type TaxChoice } from './tax-vm.ts';
 
@@ -49,6 +50,8 @@ export type PlanTaxParagraph = { id: string; lead: string; text: string };
 const VALUE_WHY = {
   'no-units': 'no units on file',
   'no-price': 'a purchase without a price in the transactions file (a switch-in, as a rule)',
+  // D487: such a holding HAS its units on file; the plan keeps it in rupees, and so does its tax
+  'large-unit': `${UNIT_STEP} unit is worth more than ${rupees(UNIT_STEP_PAISE_MAX / 100)}`,
 } as const satisfies Record<PlanValueWhy, string>;
 
 export const PLAN_TAX = {
@@ -80,14 +83,19 @@ export const PLAN_TAX = {
    * Actions, where the room decides whether the figure is printed at all (D460). */
   onUnits: 'worked on the number of units sold, oldest first',
   onUnitsShort: 'on units, oldest first',
-  /** A holding whose lots are kept in rupees is worked on value, for one of two reasons (engine/tax/lots.ts), each said of its own
-   * holdings in ONE sentence: the portfolio file gives no units for it; or its units are on file and a purchase carries no price in the
-   * transactions, so the units of each purchase are not known. The sale carries its reason (engine/tax/plan-tax.ts valueWhy). */
+  /** A holding is worked on value for one of three reasons, each said of its own holdings in ONE sentence: the portfolio file gives
+   * no units for it; or its units are on file and a purchase carries no price in the transactions, so the units of each purchase are not
+   * known (both: engine/tax/lots.ts keeps the purchases in rupees); or its units are on file and 0.001 of one is worth too much for the
+   * plan to sell it in such steps (D487, engine/plan-units.ts). The sale carries its reason (engine/tax/plan-tax.ts valueWhy). */
   valueWhy: VALUE_WHY,
   onValue: `worked on value: ${VALUE_WHY['no-units']}`,
   onValueNoPrice: `worked on value: ${VALUE_WHY['no-price']}`,
-  /** For both: each purchase is taken at the holding's average gain. */
+  /** D487: what trades on an exchange is sold in whole units; said where the plan sells such a holding on units. */
+  wholeUnit: ', or whole unit for what trades on an exchange',
+  /** Where the purchases are kept in rupees, each is taken at the holding's average gain. `onValueSplitSome`: the same where another
+   * holding is worked on value with its purchases in units (a large unit), each at its own gain: of that one it would be untrue. */
   onValueSplit: 'For a holding worked on value the split of the gain between long and short term is approximate.',
+  onValueSplitSome: 'Where the units of each purchase are not known the split of the gain between long and short term is approximate.',
 } as const;
 
 export type PlanTaxVM =
@@ -329,14 +337,17 @@ export function planTaxVMOf(t: PlanTax, review: Review, choice: TaxChoice): Plan
   // ONE sentence names the holdings worked on value, each reason with its own holdings (the sale carries its reason)
   const whys = (Object.keys(PLAN_TAX.valueWhy) as PlanValueWhy[]).map((why) => ({ why, xs: onValue.filter((s) => s.valueWhy === why) })).filter((g) => g.xs.length > 0);
   const reasons = onValue.length === 0 ? '' : ` ${plural(onValue.length, 'holding sold is', 'holdings sold are')} worked on value: ${whys.map((g) => `${PLAN_TAX.valueWhy[g.why]} (${salesNamed(t, labelOf, g.xs)})`).join('; ')}.`;
-  const approx = onValue.length > 0 ? ` ${PLAN_TAX.onValueSplit}` : '';
+  // approximate only where the purchases are kept in rupees: a holding with a large unit has them in units, each taken at its own gain
+  const inRupees = onValue.filter((s) => s.valueWhy !== 'large-unit').length;
+  const approx = inRupees === 0 ? '' : ` ${inRupees === onValue.length ? PLAN_TAX.onValueSplit : PLAN_TAX.onValueSplitSome}`;
+  const wholeToo = worked.some((s) => s.unitStep === 1) ? PLAN_TAX.wholeUnit : '';
   // the slide's foot: "no units on file" only where that is the reason of every sale; else the paragraph gives each reason
   const way = anyUnits ? PLAN_TAX.onUnits : `worked on value, oldest purchase first${whys.every((g) => g.why === 'no-units') ? ' (no units on file)' : ''}`;
   const wayShort = anyUnits ? PLAN_TAX.onUnitsShort : way;
   const byValue = `The amount of the plan is taken from the oldest purchases first, at the values of ${asOnText}, as if the whole plan were carried out on that day.`;
   const oneReason = whys.length === 1 ? `worked on value: ${PLAN_TAX.valueWhy[whys[0]!.why]}` : null;
   const first = anyUnits
-    ? `Each sale is worked on the number of units sold: the amount of the plan at the value of one unit on ${asOnText}, to the nearest 0.001 unit, taken from the oldest units first, as if the whole plan were carried out on that day.${reasons}${approx}`
+    ? `Each sale is worked on the number of units sold: the amount of the plan at the value of one unit on ${asOnText}, to the nearest 0.001 unit${wholeToo}, taken from the oldest units first, as if the whole plan were carried out on that day.${reasons}${approx}`
     : oneReason !== null ? `Each sale is ${oneReason}. ${byValue}${approx}`
     : `${reasons.trim()} ${byValue}${approx}`;
   paragraphs.push({
@@ -429,7 +440,7 @@ export function planTaxOfReview(review: Review | null, irr: IrrFileImport | null
   const tax = taxOfReview(review, irr, asOn.day, choice, text, aifUploaded);
   // CR-0066: the screen asks at every draw, so the plan is known by what it does, not by the object that holds it: the tax is
   // worked once for a plan, the entries and the files, and read from here until one of them changes
-  const key = [tax, changes.map((c) => `${c.holdingId}:${c.before}:${c.after}`).join('|'), review, JSON.stringify(choice)];
+  const key = [tax, changes.map((c) => `${c.holdingId}:${c.before}:${c.after}:${c.units ? `${c.units.before}>${c.units.after}` : ''}`).join('|'), review, JSON.stringify(choice)];
   if (memo && memo.key.every((k, i) => k === key[i])) return memo.out;
   const inputs = taxInputsOf(choice, review, asOn.day);
   // D469: the surcharge rate entered for an investor goes to the plan's tax alone (section 7's own figures do not read it)

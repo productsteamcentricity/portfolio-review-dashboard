@@ -24,6 +24,8 @@
 | The notes (slide, block, sheet) | a fund sold by eight investors was named eight times, once an investor; the holdings worked on value took a sentence a reason | a fund is named once, with the number of its investors ("... (8 investors, ₹5.60 L)"); one sentence names the holdings worked on value, each reason with its own |
 | A holding left out for a folio with no units in the portfolio file | "as the transactions on file do not account for the units held" | "as the portfolio file leaves the units of a folio blank" |
 | A sale whose amount comes to no unit, as an investor's only sale | the investor under "Client" with "NA" in every cell, and "not assessed" beside "no tax arises" | the investor under his name, gains of nothing and a tax of nil; the note names the sale; the figure reads "nil, excluding 1 sale that comes to no unit" |
+| A plan that sells what trades on an exchange (an ETF, a share, a listed bond, a REIT, an InvIT) | new with the plan in units ([CR-0070](CR-0070-plan-in-units.md), D487) | the sale is in whole units, as the plan gives them, and the note on how the estimate is made says "to the nearest 0.001 unit, or whole unit for what trades on an exchange" |
+| A holding of a few large units, of which 0.001 is worth more than ₹100 (the plan keeps it in rupees, D487) | would have read "worked on value: no units on file", which is untrue of it | "worked on value: 0.001 unit is worth more than ₹100", on the slide, in the block and in the sheet; no sentence calls its split by term approximate |
 | The slide picker, where the basis of the figure does not fit the footnote of Portfolio Actions | the adviser was told after the download | a line under Cost and Tax Impact says it before: "Without this slide the deck does not print the estimated tax of the plan: its basis does not fit the footnote of Portfolio Actions." |
 
 ## The rules
@@ -33,11 +35,12 @@
    (`planTaxLines`): the slide and the block show the same cells; the sheet gives each figure in rupees and, beside it, the figure
    as the slide prints it. The screen asks the store for the plan's tax with the function the files use (`planTaxOfState`): one
    object, not a second calculation. A test builds one plan through the store and compares the three.
-2. **The back calculation is in units.** For every sale: the units sold (the plan's amount at the value of one unit, to 0.001 unit;
-   every unit on file for a holding sold whole) and the value of one unit; then every purchase lot the units are taken from, oldest
-   first: bought on, units taken, the lot's cost of one unit, the value of one unit, cost, value, gain, long or short term, tax class.
-   A lot's gain is its units times the value of a unit less its own cost of a unit. A holding with no units on file is worked on
-   value and says so: no units and no price of a unit are shown for it.
+2. **The back calculation is in units.** For every sale: the units sold (the plan's own units, rule 17: its amount at the value of
+   one unit, to 0.001 unit, or in whole units for what trades on an exchange; every unit on file for a holding sold whole) and the
+   value of one unit; then every purchase lot the units are taken from, oldest first: bought on, units taken, the lot's cost of one
+   unit, the value of one unit, cost, value, gain, long or short term, tax class. A lot's gain is its units times the value of a unit
+   less its own cost of a unit. A holding worked on value says so with its reason (rules 13 and 17): no units are shown for its
+   purchases.
 3. **What is in no figure is shown as such.** A sale whose holding has no purchase lots on file stands with its value and the reason and
    has no lot under it. A lot still in its lock-in or with no holding period is listed and marked "in no figure". A lot with no cost on
    file has no cost and no gain: never a gain of its whole value. A purchase before 1 Feb 2018 is marked "on actual cost".
@@ -58,7 +61,7 @@
    investor where they differ; a rate entered above the cap is said to be held to it. The entry moves the slide, the block and the
    sheet together; it changes no figure of section 7.
 7. **Worked once a plan.** The screen asks for the plan's tax at every draw. The result is kept and read again until the plan's
-   amounts, an entry of section 7, the surcharge rate, the review or the transactions file changes: a field is taken when it is left
+   amounts or units (rule 18), an entry of section 7, the surcharge rate, the review or the transactions file changes: a field is taken when it is left
    or Enter is pressed (the page's rule for every field), never at each key. The rows of the sales are drawn when their fold is
    opened, not at every draw of the section: a plan can take thousands of purchases.
 8. **A file follows its inputs.** The plan's tax is part of what a deck and a workbook are made from: a file made before an entry
@@ -107,6 +110,35 @@
     footnote of Portfolio Actions), the slide picker shows one line under Cost and Tax Impact while both slides can be picked
     (`withTaxNote`, on the deck's own check `deckTaxPlace`). The message after the download stays. The line is added beside the deck's
     builder and not in `views/deck-picker-vm.ts`: the current dashboard's bundle carries that file, and it takes no new import.
+17. **Whole units, and a large unit (D487, with [CR-0070](CR-0070-plan-in-units.md)).** The tax takes the units of each sale as the
+    plan gives them and does not work them out again: to 0.001 unit as a rule, whole units for what trades on an exchange (an
+    exchange-traded fund, a share, a listed bond, a REIT or an InvIT). The engine hands on the step of each sale on units
+    (`PlanSale.unitStep`). Where the plan sells such a holding, the note reads "to the nearest 0.001 unit, or whole unit for what
+    trades on an exchange"; a plan without one keeps the words of before.
+    A holding of which 0.001 unit is worth more than ₹100 has its units on file, and the plan keeps it in rupees. Its tax is worked
+    on value under its own reason, "0.001 unit is worth more than ₹100" (`PlanSale.valueWhy` is `large-unit`): in the one sentence
+    of rule 13, and on the sale's own line in the block and in the sheet. "No units on file" is not said of it. Its purchases are
+    known in units, so each is taken by its own value at its own gain: the sentence that calls the split between long and short term
+    approximate is said only where a holding's purchases are kept in rupees (rule 13's two reasons), and with both kinds in one plan
+    it reads "Where the units of each purchase are not known the split of the gain between long and short term is approximate." No
+    units are printed for such a sale or its purchases: three decimals cannot carry them.
+    *By hand, the fourth test book (one investor, as on 30 Sep 2026):*
+
+    | Holding | The plan sells | Units | Value | Cost | Gain |
+    |---|---|---|---|---|---|
+    | A share: 40 at ₹6,250, bought at ₹1,000 in Nov 2023 | a quarter | 10, whole | 62,500 | 10,000 | 52,500, long term |
+    | An exchange-traded fund: 200 units at ₹750, bought at ₹500 in Feb 2024 | a quarter | 50, whole | 37,500 | 25,000 | 12,500, long term |
+    | A fund of 8 units at ₹2,50,000 (0.001 unit is ₹250): 4 bought at ₹1,00,000 in Feb 2022, 4 at ₹2,00,000 in May 2026 | three quarters, ₹15,00,000 | none: on value | 10,00,000, then 5,00,000 | 4,00,000, then 4,00,000 | 6,00,000, long term; 1,00,000, short term |
+    | A fund: 1,000 units at ₹900, bought at ₹520 in Feb 2022 | all | 1,000.000 | 9,00,000 | 5,20,000 | 3,80,000, long term |
+
+    Long term 10,45,000 less 1,25,000 is 9,20,000, at 12.5% = 1,15,000; short term 1,00,000 at 20% = 20,000; tax 1,35,000; the gains
+    are under ₹50 lakh, so no surcharge; cess 5,400; with both 1,40,400. The table prints 25.00, 10.45, 1.00, -, 1.25, -, 1.35, 0.05
+    and 1.40. An amount of ₹83,325 of the share is 13.332 shares: 13 are sold; ₹3,000 is under half a share: none is sold, and rule
+    15 says so.
+18. **A plan is known by its units too.** The result kept for a plan (rule 7) knew the plan by its amounts. Since the plan carries
+    the units of each change, the same amounts in other units are another plan, and the kept result is found by the units as well;
+    before this, such a plan read the result of the plan before it. The same units at another amount, and a sale taken back, were
+    and are worked anew.
 
 ## The example, with a surcharge rate entered
 
@@ -134,8 +166,9 @@ those of 15%. With nothing entered the figures are those of CR-0063 (8,97,325.00
 ## What is not done
 
 - The Review Snapshot's line is prepared (`planTaxNextStep`) and **to wire** in the snapshot's own files once that piece is committed.
-- The plan itself in units, a plan in stages over two tax years and the gains already realised this year (the capital gains report)
-  are other pieces; when they land, this block and this sheet read their figures from the same view-model.
+- A plan in stages over two tax years and the gains already realised this year (the capital gains report) are other pieces; when
+  they land, this block and this sheet read their figures from the same view-model. The plan in units (CR-0070) is merged into this
+  piece: the tax reads the plan's own units (rule 17).
 - Marginal relief, exit load, STT and stamp duty: as in CR-0063, not assessed, and said.
 - Section 6's wrapper that keeps the section's state is not drawn by a Node test (it uses the page's state hooks); the block and
   the worksheet with the block in its place are. A look in the browser is listed for the join.
@@ -144,21 +177,24 @@ those of 15%. With nothing entered the figures are those of CR-0063 (8,97,325.00
 
 - `tests/unit/tax/plan-tax-detail.test.ts`: one table for the three readers; every sale with its units, parts and lots against the
   answers worked by hand; the adding up; each investor line by line with the slide's figure beside it; what is in no figure; the
-  surcharge rate entered (the figures by hand, the cap, the words, the typed text); the tax worked once a plan; the Snapshot's line.
+  surcharge rate entered (the figures by hand, the cap, the words, the typed text); the tax worked once a plan, and a plan known by
+  its units too (the same amounts in other units, the same units at another amount, a sale taken back); the Snapshot's line.
   The printed table: families of eight and sixteen alike and the two investors of the example by hand, a column of its own, an
   investor with nothing, a miss that is not rounding, an investor with no rate; and 3,000 families drawn at random, on each of which
   every column adds up, every figure is within a hundredth of its own, every row adds across and nothing crosses nothing.
 - `tests/unit/tax/plan-tax-notes.test.ts`: a fund named once (by hand, and a family of three through the store); the cause of a
   holding left out, kind by kind; each sale on value with its own reason on the screen and in the sheet; a sale that comes to no
-  unit, alone and beside another investor's real sale.
+  unit, alone and beside another investor's real sale. D487: the fourth book through the store by hand (the plan's own units, the
+  purchases taken, the tax, the words); a plan without a holding that trades on an exchange keeps the words of before; the large
+  unit alone, and beside a holding with no units on file; the nearest whole unit, no unit, and the plan's units before the amount.
 - `tests/exports/xlsx/plan-tax-sheet.test.ts`: the sheet's tables, cell by cell on the hand-worked book; the adding up; a second
   sale by hand to the thousandth of a unit (the oldest purchase whole, then 1.820 units of the next, in two terms), its purchases
-  adding up to the sale, the sales to the investor and the investors to the family; the second book; the cause where there is no
-  figure.
+  adding up to the sale, the sales to the investor and the investors to the family; the fourth book (the share's rows in whole
+  units; the large unit's rows with its reason and no units); the second book; the cause where there is no figure.
 - `tests/exports/pptx/c39-text-room.test.ts` and `c39-plan-tax.test.ts` (CR-0063's): the family of eight on the built slide, row by
   row; the room of the notes re-measured (twelve investors now on one slide); the picker's line where a deck would print no figure.
 - `tests/unit/ui/s6-plan-tax-block.test.ts`: the block drawn in Node: the table cell for cell, the paragraphs, the sales and their
   lots, the fold, the surcharge field and what stands beside it, the one line, its place in section 6.
 - `tests/integration/plan-tax-three-readers.test.ts`: one plan through the real store: the slide of the built deck, the sheet of the
   built workbook and the block agree, before and after a surcharge rate is entered; without the transactions file none has a figure
-  and each says why.
+  and each says why; the fourth book (whole units, a large unit) agrees in all three, in figures and in words.

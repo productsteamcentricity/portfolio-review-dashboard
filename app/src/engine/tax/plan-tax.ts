@@ -2,11 +2,14 @@
 // today's engine and adds two steps of its own, both small:
 //   1. the part of each holding the plan sells, as a NUMBER OF UNITS (the owner's rule of 30 Dec 2026: the tax is worked on
 //      the number of units), taken from the holding's open lots OLDEST FIRST (first in, first out). The plan gives an amount;
-//      its units are that amount at the value of one unit, to the nearest 0.001 unit, never more than held, and a holding
-//      sold whole is every unit on file (engine/plan-units.ts). A lot gives the units taken at the holding's value per unit
+//      its units are that amount at the value of one unit, to the nearest 0.001 unit (the nearest whole unit of what trades on
+//      an exchange, D487), never more than held, and a holding sold whole is every unit on file (engine/plan-units.ts); the
+//      plan's own units are read where the plan gives them (CR-0070). A lot gives the units taken at the holding's value per unit
 //      and at the lot's own cost per unit (lots.ts LotDetail: the value at the base file's price, the cost scaled to the
 //      base file's invested value). A holding whose lots are kept in rupees (no units on file, or a purchase without a
-//      price) is worked on value as before: the amount taken from its lots oldest first, said by the readers;
+//      price) is worked on value as before: the amount taken from its lots oldest first, said by the readers; so is a holding
+//      the plan keeps in rupees because 0.001 of its unit is worth too much (D487): its lots are in units, and each is taken
+//      by its own value, at its own gain. Each such sale carries its reason (valueWhy);
 //   2. surcharge and cess on the tax (the cess, the cap and the bands of rules.ts): the surcharge of the band the client's gains of
 //      the plan reach on their own, other income taken as nil, or (D469, CR-0066) the rate the analyst entered for the person
 //      and the tax year; either way never above the cap that holds for capital gains; then cess on tax and surcharge.
@@ -37,7 +40,7 @@ import { buildHarvests } from './harvest.ts';
 import type { HarvestLocal, HarvestPool, StatementYears } from './harvest.ts';
 import { TAX_RULES_V1, cessRateFor, exemptionFor, financialYearOf, surchargeBandFor, surchargeCapFor } from './rules.ts';
 import type { SurchargeCategory, TaxRuleTable } from './rules.ts';
-import { roundUnits, unitsOfAmount, valuePerUnit, type UnitHolding } from '../plan-units.ts';
+import { roundUnits, rupeesWhy, unitsOfAmount, unitStep, valuePerUnit, type UnitHolding } from '../plan-units.ts';
 
 const PAISE = 100;
 const EPS = 1e-9;
@@ -72,8 +75,10 @@ export type PlanSoldLot = {
 export type PlanLeftOutKind = 'not-reconciled' | 'no-tax-class' | 'per-security' | 'pass-through' | 'fund-level' | 'no-record';
 
 /** Why a sale is worked on value and not on units: the portfolio file gives no units for the holding; or its units are on file and a
- * purchase carries no price in the transactions, so the units of each purchase are not known (lots.ts: the rupee ledger). */
-export type PlanValueWhy = 'no-units' | 'no-price';
+ * purchase carries no price in the transactions, so the units of each purchase are not known (both: lots.ts, the rupee ledger); or
+ * (D487) its units are on file and the plan keeps it in rupees, 0.001 of its unit being worth too much (plan-units.ts rupeesWhy
+ * 'large-unit'): its purchases are known in units and are taken by their own values, in no step of a unit. */
+export type PlanValueWhy = 'no-units' | 'no-price' | 'large-unit';
 
 /** One holding the plan sells from. */
 export type PlanSale = {
@@ -83,9 +88,9 @@ export type PlanSale = {
   /** The sale as the plan gives it, rupees; the whole holding when `whole`. */
   value: number;
   whole: boolean;
-  /** The gains are worked on the number of units sold; false: on value, the lots being kept in rupees (their units are then rupees of cost). */
+  /** The gains are worked on the number of units sold; false: on value (valueWhy says why; where the lots are kept in rupees their units are rupees of cost). */
   inUnits: boolean;
-  /** The units the sale stands for (to 0.001; every unit on file when whole) and the value of one unit in rupees; null where the holding has no units on file. */
+  /** The units the sale stands for (to 0.001, or whole units: unitStep; every unit on file when whole) and the value of one unit in rupees; null where the holding has no units on file or the plan keeps it in rupees (a large unit). */
   units: number | null;
   perUnit: number | null;
   /** Null when the sale is worked from the holding's lots; else why it is left out. */
@@ -94,6 +99,9 @@ export type PlanSale = {
   gap: UnreconciledKind | null;
   /** For a sale worked on value: which of the reasons holds; null for a sale on units and for one left out. */
   valueWhy: PlanValueWhy | null;
+  /** For a sale on units: the step its units go in, 1 (a whole unit) for what trades on an exchange, else 0.001 (D487, plan-units.ts
+   * unitStep); null for a sale not on units. */
+  unitStep: number | null;
   lots: PlanSoldLot[];
   /** The long- and short-term parts: value sold and gain (null: no invested value). */
   lt: { value: number; gain: number | null };
@@ -208,8 +216,9 @@ export function takeOldestFirst(lots: readonly OpenLot[], units: number, whole: 
 }
 
 /**
- * The same for a holding whose lots are kept in rupees (no units on file, or a purchase without a price): the lots a sale of
- * `value` rupees takes, oldest first, each in the share of its value. A sale of the whole holding takes every lot whole.
+ * The same for a holding whose lots are kept in rupees (no units on file, or a purchase without a price), and for one the plan keeps
+ * in rupees though its lots are in units (a large unit, D487): the lots a sale of `value` rupees takes, oldest first, each in the
+ * share of its value. A sale of the whole holding takes every lot whole.
  */
 export function takeOldestFirstByValue(lots: readonly OpenLot[], value: number, whole: boolean): PlanSoldLot[] {
   const byDay = oldestFirst(lots);
@@ -333,7 +342,8 @@ export function planTax(lots: Pick<TaxLotsResult, 'positions' | 'unreconciled' |
     const perPaise = held ? valuePerUnit(held) : null;
     const units = c.units ? (whole ? c.units.before : roundUnits(c.units.before - c.units.after)) : held ? unitsOfAmount(held, c.before - c.after) : null;
     const inUnits = first?.ledger === 'units' && units !== null;
-    const base = { holdingId: c.holdingId, name: first?.instrumentName ?? '', clientId: first?.clientId ?? null, value, whole, inUnits, units, perUnit: perPaise === null ? null : perPaise / PAISE, gap: null, valueWhy: null };
+    const heldIn = held ? rupeesWhy(held) : 'no-units';
+    const base = { holdingId: c.holdingId, name: first?.instrumentName ?? '', clientId: first?.clientId ?? null, value, whole, inUnits, units, perUnit: perPaise === null ? null : perPaise / PAISE, gap: null, valueWhy: null, unitStep: null };
     const none = { lots: [], lt: { value: 0, gain: null }, st: { value: 0, gain: null }, other: { value: 0, locked: 0 } };
     const left: PlanLeftOutKind | null = !first ? 'no-record' : first.status === 'unreconciled' ? 'not-reconciled' : first.status === 'unmapped' ? 'no-tax-class'
       : first.notSplit !== null ? LEFT_OUT_OF[first.notSplit] as PlanLeftOutKind : null;
@@ -355,7 +365,11 @@ export function planTax(lots: Pick<TaxLotsResult, 'positions' | 'unreconciled' |
     const of = (b: LotBucket): PlanSoldLot[] => taken.filter((l) => l.term === b);
     const other = taken.filter((l) => l.term !== 'long' && l.term !== 'short');
     sales.push({
-      ...base, leftOut: null, lots: taken, valueWhy: inUnits ? null : units === null ? 'no-units' : 'no-price',
+      ...base, leftOut: null, lots: taken, unitStep: inUnits && held ? unitStep(held) : null,
+      // Lots kept in rupees: the file gives the holding no units, or it does and a purchase carries no price. Lots kept in units and no
+      // units for the sale: the plan keeps the holding in rupees, as 0.001 of its unit is worth too much (D487, rupeesWhy 'large-unit');
+      // its purchases are then taken by their own values, each at its own gain.
+      valueWhy: inUnits ? null : first?.ledger === 'units' ? (heldIn === 'large-unit' ? 'large-unit' : 'no-units') : heldIn === 'no-units' || heldIn === 'no-value' ? 'no-units' : 'no-price',
       lt: { value: sumOf(of('long').map((l) => l.value)), gain: gains(of('long')) }, st: { value: sumOf(of('short').map((l) => l.value)), gain: gains(of('short')) },
       other: { value: sumOf(other.map((l) => l.value)), locked: sumOf(of('locked').map((l) => l.value)) },
     });

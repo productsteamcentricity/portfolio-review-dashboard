@@ -1,18 +1,21 @@
 // covers: DA-12 E-43
 // CR-0066: what the notes of the plan's tax say of the holdings they name (views/plan-tax-vm.ts), the same words on the slide, the
 // screen and the sheet: a fund sold by several investors is named ONCE with their number; a holding left out is given its true
-// cause; a sale on units whose amount comes to no unit sells nothing, and its investor's gains and tax are nil and known. On the
-// invented books of tests/helpers/plan-tax-book.ts and on sales written out by hand. Invented names and figures.
+// cause; a sale on units whose amount comes to no unit sells nothing, and its investor's gains and tax are nil and known; what
+// trades on an exchange is sold in whole units, and a holding the plan keeps in rupees for its large unit is worked on value under
+// its own reason (D487). On the invented books of tests/helpers/plan-tax-book.ts and on sales written out by hand. Invented names
+// and figures.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { PlanChange, PlanLeftOutKind, PlanSale, PlanTax } from '../../../app/src/engine/tax/plan-tax.ts';
 import type { UnreconciledKind } from '../../../app/src/engine/tax/lots.ts';
-import { PLAN_GAP_WHY, PLAN_LEFT_OUT_WHY, planLeftOutWhy, planTaxLeftOut, planTaxOfReview, type PlanTaxVM } from '../../../app/src/views/plan-tax-vm.ts';
+import { PLAN_GAP_WHY, PLAN_LEFT_OUT_WHY, PLAN_TAX, planLeftOutWhy, planTaxLeftOut, planTaxOfReview, type PlanTaxVM } from '../../../app/src/views/plan-tax-vm.ts';
 import { PLAN_TAX_DETAIL, PLAN_TAX_WORDS, planTaxDetail, planTaxLines } from '../../../app/src/views/plan-tax-detail.ts';
 import { NO_TAX } from '../../../app/src/views/tax-vm.ts';
-import { tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
-import { AMBER, FUND, KIND, KINDS_VALUE_BOOK, KINDS_VALUE_SALES, ONE, PLAN_TAX_BOOK, SALES, TWO, VALUE, VALUE_BOOK, VALUE_SALES, familyOf } from '../../helpers/plan-tax-book.ts';
+import { planTaxOfState } from '../../../app/src/ui/store.ts';
+import { flow, hold, tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
+import { AMBER, DUNE, FUND, KIND, KINDS_VALUE_BOOK, KINDS_VALUE_SALES, ONE, PLAN_TAX_BOOK, SALES, STEP, STEP_BOOK, STEP_KNOWN, STEP_SALES, TWO, VALUE, VALUE_BOOK, VALUE_SALES, familyOf, sell } from '../../helpers/plan-tax-book.ts';
 
 type On = Extract<PlanTaxVM, { kind: 'tax' }>;
 
@@ -41,7 +44,7 @@ const C1 = 'c1', C2 = 'c2';
 const LABEL: Record<string, string> = { [C1]: 'Sample Investor One', [C2]: 'Sample Investor Two' };
 const labelOf = (id: unknown): string => LABEL[String(id)] ?? '(unnamed)';
 const out = (name: string, client: string, value: number, gap: UnreconciledKind | null = 'short', leftOut: PlanLeftOutKind = 'not-reconciled'): PlanSale => ({
-  holdingId: `${name}/${client}/${value}` as never, name, clientId: client as never, value, whole: true, inUnits: false, units: null, perUnit: null, leftOut, gap, valueWhy: null,
+  holdingId: `${name}/${client}/${value}` as never, name, clientId: client as never, value, whole: true, inUnits: false, units: null, perUnit: null, leftOut, gap, valueWhy: null, unitStep: null,
   lots: [], lt: { value: 0, gain: null }, st: { value: 0, gain: null }, other: { value: 0, locked: 0 },
 });
 /** The least of a plan's tax that the sentence reads: its sales, and how many investors sell. */
@@ -149,5 +152,86 @@ describe('a sale on units whose amount comes to no unit (V-256): nothing is sold
     assert.equal(text(vm, 'left-out'), NOTE(`${TWO}, `));
     assert.equal(vm.actionsNote, 'Estimated tax on the sales, on units, oldest first: ₹8.97 L with surcharge and cess, excluding 1 sale that comes to no unit. Exit load: not assessed.');
     assert.ok(text(vm, 'surcharge').includes('here 10%)'), 'the surcharge is said of the investor who has a tax');
+  });
+});
+
+describe('D487: what trades on an exchange is sold in whole units; a holding the plan keeps in rupees for its large unit is worked on value, under its own reason', () => {
+  const ON_UNITS = (whole: boolean): string => `Each sale is worked on the number of units sold: the amount of the plan at the value of one unit on 30 Sep 2026, to the nearest 0.001 unit${whole ? ', or whole unit for what trades on an exchange' : ''}, taken from the oldest units first, as if the whole plan were carried out on that day.`;
+  const BY_VALUE = 'The amount of the plan is taken from the oldest purchases first, at the values of 30 Sep 2026, as if the whole plan were carried out on that day.';
+  const LARGE = '0.001 unit is worth more than ₹100';
+  const paisa = (x: number | null): number | null => (x === null ? null : Math.round(x * 100) / 100);
+  test('the words of the reason and of the whole unit', () => {
+    assert.equal(PLAN_TAX.valueWhy['large-unit'], LARGE);
+    assert.equal(PLAN_TAX.wholeUnit, ', or whole unit for what trades on an exchange');
+  });
+  test('the fourth book through the store: the plan\'s own units, the purchases taken and the tax, by hand', () => {
+    const store = tabStore(STEP_BOOK);
+    sell(STEP_SALES)(store);
+    // the plan: 10 whole shares, 50 whole units of the exchange-traded fund, rupees for the large unit, every unit of the fund
+    const plan = store.get().afterPlan!.outcome.changes.filter((c) => c.after < c.before);
+    assert.deepEqual(plan.map((c) => (c.units ? c.units.before - c.units.after : null)), [10, 50, null, 1000]);
+    const vm = planTaxOfState(store.get()) as On;
+    assert.equal(vm.kind, 'tax');
+    assert.deepEqual(vm.engine.sales.map((x) => [x.name, x.inUnits, x.units, x.unitStep, x.valueWhy, x.leftOut]), [
+      [STEP.share, true, 10, 1, null, null], [STEP.etf, true, 50, 1, null, null], [STEP.big, false, null, null, 'large-unit', null], [STEP.fund, true, 1000, 0.001, null, null]]);
+    // each purchase taken: value, cost, gain, term (tests/helpers/plan-tax-book.ts works them by hand)
+    assert.deepEqual(vm.engine.sales.map((x) => x.lots.map((l) => [paisa(l.value), paisa(l.cost), paisa(l.gain), l.term])), [
+      [[62_500, 10_000, 52_500, 'long']], [[37_500, 25_000, 12_500, 'long']],
+      [[1_000_000, 400_000, 600_000, 'long'], [500_000, 400_000, 100_000, 'short']], [[900_000, 520_000, 380_000, 'long']]]);
+    const c = vm.engine.clients[0]!, of = (v: typeof c.tax): number | null => (v.kind === 'value' ? paisa(v.v) : null), k = STEP_KNOWN;
+    assert.deepEqual([c.clientLabel, paisa(c.redeemed), paisa(c.ltGains), paisa(c.stGains), paisa(c.lossUsed), paisa(c.exemptionUsed), of(c.tax), of(c.surcharge), of(c.cess), of(c.total)],
+      [DUNE, k.redeemed, k.ltGains, k.stGains, 0, k.exemption, k.tax, k.surcharge, k.cess, k.total]);
+    assert.deepEqual(planTaxLines(vm, PLAN_TAX_WORDS).map((l) => l.cells), [[DUNE, '25.00', '10.45', '1.00', '-', '1.25', '-', '1.35', '0.05', '1.40']]);
+    // the words: the whole unit in the sentence on units; the large unit named once with its own reason, and its units are on file
+    assert.ok(text(vm, 'how').startsWith(`${ON_UNITS(true)} 1 holding sold is worked on value: ${LARGE} (${STEP.big} (₹15.00 L)). Rates: `), text(vm, 'how'));
+    const all = [vm.actionsNote, ...vm.actionsAlone, ...vm.foot, ...vm.paragraphs.map((p) => p.text)];
+    assert.ok(!all.some((x) => /no units on file|approximate/.test(x)), 'its units are on file, and each purchase is taken at its own gain');
+    assert.equal(vm.foot[0], 'Estimates at the values of 30 Sep 2026, worked on the number of units sold, oldest first, on purchase lots rebuilt from the transactions on file.');
+    // the screen and the sheet: the sale's own line says the same reason; no units are printed for it or for its purchases
+    const d = planTaxDetail(vm);
+    assert.deepEqual(d.sales.map((x) => [x.name, x.way, x.wayText, x.units, x.unitValue]), [
+      [STEP.share, 'units', 'Worked on units', 10, 6250], [STEP.etf, 'units', 'Worked on units', 50, 750],
+      [STEP.big, 'value', `Worked on value: ${LARGE}`, null, null], [STEP.fund, 'units', 'Worked on units', 1000, 900]]);
+    assert.deepEqual(d.sales[2]!.lots.map((l) => [l.boughtOnText, l.units, l.unitCost, l.unitValue, paisa(l.cost), paisa(l.value), paisa(l.gain), l.termText]), [
+      ['1 Feb 2022', null, null, null, 400_000, 1_000_000, 600_000, 'Long term'], ['5 May 2026', null, null, null, 400_000, 500_000, 100_000, 'Short term']]);
+    assert.deepEqual(d.sales[0]!.lots.map((l) => [l.boughtOnText, l.units, l.unitCost, l.unitValue, paisa(l.cost), paisa(l.value), paisa(l.gain), l.termText]), [['20 Nov 2023', 10, 1000, 6250, 10_000, 62_500, 52_500, 'Long term']]);
+  });
+  test('a plan that sells nothing that trades on an exchange keeps the words of before; the large unit alone says its reason once, and "approximate" nowhere', () => {
+    const fund = book(STEP_BOOK, [[STEP.fund, 10000]]).tax();
+    assert.ok(text(fund, 'how').startsWith(`${ON_UNITS(false)} Rates: `), text(fund, 'how'));
+    // by hand: long term 6,00,000 less 1,25,000 at 12.5% = 59,375; short term 1,00,000 at 20% = 20,000; cess 3,175; 82,550
+    const big = book(STEP_BOOK, [[STEP.big, 7500]]).tax();
+    assert.ok(text(big, 'how').startsWith(`Each sale is worked on value: ${LARGE}. ${BY_VALUE} Rates: `), text(big, 'how'));
+    assert.equal(big.foot[0], 'Estimates at the values of 30 Sep 2026, worked on value, oldest purchase first, on purchase lots rebuilt from the transactions on file.');
+    assert.equal(big.actionsNote, 'Estimated tax on the sales, worked on value, oldest purchase first: ₹0.83 L with surcharge and cess. Exit load: not assessed.');
+    assert.deepEqual([big.headline.tax, big.headline.taxTotal].map(paisa), [79_375, 82_550]);
+    assert.ok(![big.actionsNote, ...big.actionsAlone, ...big.foot, ...big.paragraphs.map((p) => p.text)].some((x) => /no units on file|approximate|number of units|on units/.test(x)));
+  });
+  test('beside a holding with no units on file: one sentence, each reason with its own holding; "approximate" is said of the purchases not known in units', () => {
+    const both: TabBook = {
+      book: [...STEP_BOOK.book, hold(DUNE, VALUE.noUnits, 'Large Cap Fund', 'Equity', 'Mutual Funds', null, 400000, 600000)],
+      flows: [...STEP_BOOK.flows, flow(DUNE, VALUE.noUnits, [2020, 7, 1], 'Purchase', null, -100000), flow(DUNE, VALUE.noUnits, [2026, 6, 1], 'Purchase', null, -300000)],
+    };
+    const vm = book(both, [[STEP.big, 7500], [VALUE.noUnits, 5000]]).tax();
+    assert.deepEqual(vm.engine.sales.map((x) => [x.name, x.valueWhy]), [[STEP.big, 'large-unit'], [VALUE.noUnits, 'no-units']]);
+    assert.ok(text(vm, 'how').startsWith(`2 holdings sold are worked on value: no units on file (${VALUE.noUnits} (₹3.00 L)); ${LARGE} (${STEP.big} (₹15.00 L)). ${BY_VALUE} ${PLAN_TAX.onValueSplitSome} Rates: `), text(vm, 'how'));
+    assert.equal(PLAN_TAX.onValueSplitSome, 'Where the units of each purchase are not known the split of the gain between long and short term is approximate.');
+    // the foot says "no units on file" only where that is the reason of every sale
+    assert.equal(vm.foot[0], 'Estimates at the values of 30 Sep 2026, worked on value, oldest purchase first, on purchase lots rebuilt from the transactions on file.');
+  });
+  test('an amount of a share or of an exchange-traded fund comes to the nearest whole unit; under half a share nothing is sold, and that is said; the plan\'s own units come first', () => {
+    const b = book(STEP_BOOK);
+    const of = (name: string, rupees: number): PlanChange => ({ holdingId: b.idOf(name), before: b.paise(name), after: b.paise(name) - rupees * 100 });
+    // Rs 83,325 at Rs 6,250 a share is 13.332 shares: 13, gain 13 x 5,250. Rs 50,000 at Rs 750 a unit is 66.67 units: 67, gain 67 x 250
+    const vm = b.tax([of(STEP.share, 83_325), of(STEP.etf, 50_000)]);
+    assert.deepEqual(vm.engine.sales.map((x) => [x.units, x.unitStep, x.lots.map((l) => [l.units, paisa(l.value), paisa(l.gain)])]), [[13, 1, [[13, 81_250, 68_250]]], [67, 1, [[67, 50_250, 16_750]]]]);
+    // Rs 3,000 is 0.48 of a share: none
+    const none = b.tax([of(STEP.share, 3_000)]);
+    assert.deepEqual([none.engine.sales[0]!.units, none.engine.sales[0]!.lots.length, none.engine.sales[0]!.unitStep], [0, 0, 1]);
+    assert.equal(text(none, 'left-out'), `The amount of 1 sale, ₹0.03 L, comes to no unit of the holding, so nothing is sold of it and no gain arises: ${STEP.share} (₹0.03 L).`);
+    assert.deepEqual(planTaxLines(none, PLAN_TAX_WORDS).map((l) => l.cells), [[DUNE, '0.03', '-', '-', '-', '-', '-', 'Nil', 'Nil', 'Nil']]);
+    // the plan gives 12 shares for the same amount: 12 are sold
+    const own = b.tax([{ ...of(STEP.share, 83_325), units: { before: 40, after: 28 } }]);
+    assert.deepEqual([own.engine.sales[0]!.units, own.engine.sales[0]!.lots.map((l) => [l.units, paisa(l.gain)])], [12, [[12, 63_000]]]);
   });
 });

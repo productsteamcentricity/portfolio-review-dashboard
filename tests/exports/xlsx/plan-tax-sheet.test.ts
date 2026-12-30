@@ -14,7 +14,7 @@ import { PLAN_TAX, noPlanTax, planTaxOfReview, type PlanTaxVM } from '../../../a
 import { PLAN_TAX_DETAIL, PLAN_TAX_MONEY, planTaxPrinted } from '../../../app/src/views/plan-tax-detail.ts';
 import { NO_TAX } from '../../../app/src/views/tax-vm.ts';
 import { tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
-import { FUND, KIND, KINDS_BOOK, KINDS_SALES, KNOWN, ONE, PLAN_TAX_BOOK, SALES, TWO } from '../../helpers/plan-tax-book.ts';
+import { DUNE, FUND, KIND, KINDS_BOOK, KINDS_SALES, KNOWN, ONE, PLAN_TAX_BOOK, SALES, STEP, STEP_BOOK, STEP_SALES, TWO } from '../../helpers/plan-tax-book.ts';
 
 type On = Extract<PlanTaxVM, { kind: 'tax' }>;
 const H = PLAN_TAX_SHEET_HEADS, T = PLAN_TAX_TABLES;
@@ -161,6 +161,37 @@ describe('a part sale to the thousandth of a unit, by hand: the oldest purchase 
     assert.deepEqual([L.redeemed, L.ltGains, L.stGains, L.exemptionUsed, L.tax, L.surcharge, L.cess, L.taxTotal].map((name) => line(TWO, name)), [2200100.1, 1200000, 9.1, 125000, 134376.82, 0, 5375.07, 139751.89]);
     // the family is the two added up, line by line
     for (const name of Object.values(L)) near(line(PLAN_TAX.totalLabel, name), line(ONE, name) + line(TWO, name), `the family: ${name}`);
+  });
+});
+
+describe('D487, the fourth book: a share in whole units, and a holding the plan keeps in rupees for its large unit', () => {
+  // tests/helpers/plan-tax-book.ts works the book by hand: a quarter of 40 shares worth Rs 6,250 each; three quarters of 8 units worth
+  // Rs 2,50,000 each, of which 0.001 is worth Rs 250
+  const vm = vmOf(STEP_BOOK, STEP_SALES) as On;
+  const rows = planTaxSheetRows(vm), sales = table(rows, T.sales);
+  const cells = (r: CellSpec[], heads: ReadonlyArray<typeof H[number]>): unknown[] => heads.map((h) => v(r[at(h)]));
+  const LOT = ['Bought on', 'Units', 'Cost a unit (₹)', 'Value a unit (₹)', 'Cost (₹)', 'Value (₹)', 'Gain (₹)', 'Term', 'Tax class'] as const;
+  const serial = (y: number, m: number, d: number): number => dayToExcelSerial(day(y, m, d) as never);
+  test('the share: 10 whole shares at Rs 6,250, and the purchase they are taken from', () => {
+    const own = sales.filter((r) => v(r[at('Fund')]) === STEP.share);
+    assert.deepEqual(own.map((r) => v(r[at('Line')])), ['Sale', 'Sale: the long-term part', 'Purchase taken']);
+    assert.deepEqual(cells(own[0]!, ['Investor', 'Units', 'Value a unit (₹)', 'Value (₹)', 'Note']), [DUNE, 10, 6250, 62500, PLAN_TAX_DETAIL.onUnits]);
+    assert.deepEqual(cells(own[2]!, LOT), [serial(2023, 11, 20), 10, 1000, 6250, 10000, 62500, 52500, 'Long term', 'Listed Equity Shares']);
+  });
+  test('the large unit: worked on value under its own reason, no units in its rows; its two purchases, in two terms, add up to the sale', () => {
+    const own = sales.filter((r) => v(r[at('Fund')]) === STEP.big);
+    assert.deepEqual(own.map((r) => v(r[at('Line')])), ['Sale', 'Sale: the long-term part', 'Sale: the short-term part', 'Purchase taken', 'Purchase taken']);
+    assert.deepEqual(cells(own[0]!, ['Units', 'Value a unit (₹)', 'Value (₹)', 'Note']), [null, null, 1500000, 'Worked on value: 0.001 unit is worth more than ₹100']);
+    assert.deepEqual(own.slice(1, 3).map((r) => cells(r, ['Units', 'Value (₹)', 'Gain (₹)', 'Term'])), [[null, 1000000, 600000, 'Long term'], [null, 500000, 100000, 'Short term']]);
+    assert.deepEqual(own.slice(3).map((r) => cells(r, LOT)), [
+      [serial(2022, 2, 1), null, null, null, 400000, 1000000, 600000, 'Long term', 'Equity Mutual Funds'],
+      [serial(2026, 5, 5), null, null, null, 400000, 500000, 100000, 'Short term', 'Equity Mutual Funds']]);
+    near(own.slice(3).reduce((s, r) => s + (v(r[at('Value (₹)')]) as number), 0), v(own[0]![at('Value (₹)')]) as number, 'the purchases add up to the sale');
+  });
+  test('the note says the whole unit and the reason in the slide\'s own sentence', () => {
+    const notes = table(rows, T.note).map((r) => v(r[1]) as string);
+    assert.deepEqual(notes.slice(0, vm.paragraphs.length), vm.paragraphs.map((p) => `${p.lead} ${p.text}`));
+    assert.ok(notes.some((x) => x.includes(`to the nearest 0.001 unit, or whole unit for what trades on an exchange, taken from the oldest units first, as if the whole plan were carried out on that day. 1 holding sold is worked on value: 0.001 unit is worth more than ₹100 (${STEP.big} (₹15.00 L)).`)));
   });
 });
 

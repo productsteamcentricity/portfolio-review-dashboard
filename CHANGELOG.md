@@ -29,6 +29,12 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   its investor stands under his own name with gains of nothing and a tax of nil (before: under "Client" with "NA", and "not assessed"
   beside "no tax arises"); the slide picker says under Cost and Tax Impact, before the download, where a deck without that slide
   would print no figure of the tax.
+- **Whole units and large units, as the plan has them** (D487, with CR-0070): the tax takes the units of each sale from the plan and
+  does not work them out again. Where the plan sells what trades on an exchange, the note says "to the nearest 0.001 unit, or whole
+  unit for what trades on an exchange". A holding the plan keeps in rupees because 0.001 of its unit is worth more than ₹100 is
+  worked on value under that reason, on the slide, in the block and in the sheet: "no units on file" is not said of it, and its split
+  between long and short term is not called approximate (its purchases are known in units).
+- The result kept for a plan knows the plan by its units too: the same amounts in other units are worked anew.
 - The slide, the sheet and the block read one view-model; a test builds one plan and compares the three. The line the Review Snapshot
   can print of the figure is prepared and not drawn yet. The current dashboard and its bundle are unchanged. Record:
   [CR-0066](docs/change-requests/CR-0066-plan-tax-screen-workbook.md).

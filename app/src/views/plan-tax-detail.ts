@@ -178,7 +178,7 @@ export function planTaxLines(vm: TaxOn, w: PlanTaxWords): PlanTaxLine[] {
 /** A purchase lot a sale takes, or the part of one. */
 export type PlanTaxLotLine = {
   boughtOn: DayNumber; boughtOnText: string;
-  /** Units taken; null where the sale is worked on value (no units on file). */
+  /** Units taken; null where the sale is worked on value (the sale's line says why). */
   units: number | null;
   /** The lot's own cost and value of one unit, rupees; null where worked on value, the cost also where it is not on file. */
   unitCost: number | null; unitValue: number | null;
@@ -200,7 +200,7 @@ export type PlanTaxPartLine = { term: 'long' | 'short'; termText: string; cls: s
 /** One holding the plan sells from. */
 export type PlanTaxSaleLine = {
   key: string; clientId: ClientId | null; investor: string; name: string;
-  /** The units sold and the value of one unit, rupees; null where the holding has no units on file. */
+  /** The units sold and the value of one unit, rupees; null where the holding has no units on file or the plan keeps it in rupees (a large unit). */
   units: number | null; unitValue: number | null;
   /** The sale as the plan gives it, rupees. */
   value: number; whole: boolean;

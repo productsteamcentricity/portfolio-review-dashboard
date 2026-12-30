@@ -65,6 +65,31 @@ describe('the tax is worked once for a plan, not at every draw of the screen', (
     assert.notEqual(planTaxOfReview(review, irr, null as never, NO_TAX, less), first, 'another amount');
     assert.notEqual(planTaxOfReview(review, irr, null as never, { ...NO_TAX, surcharge: { [keyOf(ONE)]: 15 } }, changes), first, 'another entry');
   });
+  test('a plan is known by its units too (CR-0070): the same amounts in other units, the same units at another amount and a sale taken back are each worked anew', () => {
+    const { review, irr, changes } = plan();
+    const flexi = review.holdings.find((h) => h.instrumentName === FUND.flexi)!.id;
+    const ask = (cs: readonly PlanChange[]): On => planTaxOfReview(review, irr, null as never, NO_TAX, cs) as On;
+    const sold = (vm: On): Array<number | null> | null => { const s = vm.engine.sales.find((x) => x.holdingId === flexi); return s ? [s.units, s.value] : null; };
+    const cells = (vm: On): string[][] => planTaxLines(vm, PLAN_TAX_WORDS).map((l) => l.cells);
+    // the flexi cap fund: 3,20,000 units on file worth Rs 1.60 Cr; the plan sells Rs 1.20 Cr of it, which the plan gives as units left
+    const withUnits = (after: number): PlanChange[] => changes.map((c) => (c.holdingId === flexi ? { ...c, units: { before: 320_000, after } } : c));
+    const a = ask(withUnits(80_000));
+    assert.deepEqual(sold(a), [240_000, 12_000_000]);
+    assert.equal(ask(withUnits(80_000)), a, 'the same units and amounts, in new objects: the result kept');
+    // the same amounts, other units
+    const b = ask(withUnits(80_000.5));
+    assert.notEqual(b, a);
+    assert.deepEqual(sold(b), [239_999.5, 12_000_000]);
+    // the same units at another amount (another value of a unit): Rs 2,40,000 more
+    const c = ask(withUnits(80_000).map((x) => (x.holdingId === flexi ? { ...x, after: x.after - 24_000_000 } : x)));
+    assert.notEqual(c, a);
+    assert.deepEqual(sold(c), [240_000, 12_240_000]);
+    // the sale taken back: the fund is in no sale and the figures move; made again: the figures of before
+    const back = ask(withUnits(80_000).filter((x) => x.holdingId !== flexi));
+    assert.equal(sold(back), null);
+    assert.notDeepEqual(cells(back), cells(a));
+    assert.deepEqual(cells(ask(withUnits(80_000))), cells(a));
+  });
 });
 
 describe('sale by sale: the units sold and the purchases they are taken from (the owner, 30 Dec 2026)', () => {

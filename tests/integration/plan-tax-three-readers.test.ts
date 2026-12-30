@@ -24,7 +24,9 @@ import { storeOf } from '../helpers/deck-books-run.ts';
 import { slideInventory } from '../helpers/slide-inventory.ts';
 import { readXlsx, sheetByName, sheetTable } from '../helpers/xlsx-read.ts';
 import { loadTsx, render } from '../helpers/render-tsx.ts';
-import { KNOWN, ONE, PLAN_TAX_BOOK, TWO, sell } from '../helpers/plan-tax-book.ts';
+import { DUNE, KNOWN, ONE, PLAN_TAX_BOOK, SALES, STEP, STEP_BOOK, STEP_SALES, TWO, sell } from '../helpers/plan-tax-book.ts';
+import type { TabBook } from '../helpers/tax-tab-book.ts';
+import { slideProse } from '../../app/src/exports/pptx/prose.ts';
 
 type On = Extract<PlanTaxVM, { kind: 'tax' }>;
 const BOOK: DeckBook = { id: 'small', title: 'the plan-tax book', holdings: PLAN_TAX_BOOK.book.length, members: 2, distributors: 1, book: PLAN_TAX_BOOK.book };
@@ -32,12 +34,12 @@ const H = PLAN_TAX_SHEET_HEADS;
 const BLOCK = path.join(REPO, 'app', 'src', 'ui', 'components', 'plan-tax-block.tsx');
 
 /** The store as an analyst leaves it: the book, its transactions file, the plan, the With Rebalancing mode. */
-function planned(): { store: Store; w: NodeWiring } {
+function planned(tab: TabBook = PLAN_TAX_BOOK, sales: ReadonlyArray<readonly [string, number]> = SALES): { store: Store; w: NodeWiring } {
   const w = nodeWiring({ ...NODE_BUILD, channel: 'release' } as typeof NODE_BUILD);
-  const store = storeOf(BOOK, w);
-  store.dispatch({ type: 'irr-picked', fileName: 'plan-tax-transactions.xlsx', bytes: toWorkbook(loadSheetJS(), [{ name: 'Tax Xirr', rows: [FUND_HEADER, ...PLAN_TAX_BOOK.flows] }]) });
+  const store = storeOf(tab === PLAN_TAX_BOOK ? BOOK : { ...BOOK, holdings: tab.book.length, members: new Set(tab.book.map((r) => r.client)).size, book: tab.book }, w);
+  store.dispatch({ type: 'irr-picked', fileName: 'plan-tax-transactions.xlsx', bytes: toWorkbook(loadSheetJS(), [{ name: 'Tax Xirr', rows: [FUND_HEADER, ...tab.flows] }]) });
   store.dispatch({ type: 'irr-accept' });
-  sell()(store);
+  sell(sales)(store);
   store.dispatch({ type: 'ips-profile', profile: 1 });
   return { store, w };
 }
@@ -52,12 +54,13 @@ async function readers(store: Store, w: NodeWiring) {
   const inv = await slideInventory(w.last.pptx!.bytes, loadPptxGenJS().JSZip as never);
   const slide = inv.slides.find((sl) => sl.tables.some((t) => t.name === 'C-39 table'))!;
   const slideCells = slide.tables.find((t) => t.name === 'C-39 table')!.rows.map((r) => r.cells.map((c) => c.text));
+  const slideText = slide.shapes.find((o) => o.name === 'C-39 text')!.text;
   await store.exportWorkbook();
   const sheet = sheetTable(sheetByName(readXlsx(w.last.xlsx!.bytes), PLAN_TAX_SHEET));
   const { PlanTaxBlock } = await loadTsx(BLOCK) as { PlanTaxBlock: unknown };
   const vm = screenVM(store);
   const screen = render(h(PlanTaxBlock as never, { vm, choice: store.get().tax, onChoice: () => undefined, open: true }));
-  return { slideCells, sheet, screen, vm: vm as On, deckVM: deckInputsOf(store.get(), 'compute')!.scenario!.planTax as On };
+  return { slideCells, slideText, sheet, screen, vm: vm as On, deckVM: deckInputsOf(store.get(), 'compute')!.scenario!.planTax as On };
 }
 
 /** A printed cell of the slide as hundredths of a ₹ Lakh: a number, nothing ("-", "Nil") or not known ("NA"). */
@@ -149,5 +152,24 @@ describe('one plan, three readers: the slide, the sheet and the screen give the 
     assert.equal(after.slideCells.at(-1)!.at(-1), '10.62');
     assert.match(after.screen.byId.get('plan-tax-row-c0') ?? '', /\(used: 15%\)$/);
     assert.match(before.screen.byId.get('plan-tax-row-c0') ?? '', /\(by the plan's gains: 10%\)$/);
+  });
+  test('D487, a plan with a share, an exchange-traded fund and a holding with a large unit: the three agree in figures and in words', async () => {
+    const { store, w } = planned(STEP_BOOK, STEP_SALES);
+    const r = await readers(store, w);
+    agree(r);
+    // by hand (tests/helpers/plan-tax-book.ts): redeemed 25,00,000; long term 10,45,000; short term 1,00,000; tax 1,35,000; with cess 1,40,400
+    assert.deepEqual(r.slideCells.slice(1), [[DUNE, '25.00', '10.45', '1.00', '-', '1.25', '-', '1.35', '0.05', '1.40']]);
+    // how it is worked: the whole unit, and the large unit under its own reason, the same sentence in all three
+    const how = r.vm.paragraphs.find((p) => p.id === 'how')!, said = `${how.lead} ${how.text}`;
+    assert.ok(how.text.includes(`to the nearest 0.001 unit, or whole unit for what trades on an exchange, taken from the oldest units first, as if the whole plan were carried out on that day. 1 holding sold is worked on value: 0.001 unit is worth more than ₹100 (${STEP.big} (₹15.00 L)). Rates: `), how.text);
+    assert.ok(r.slideText.split('\n').includes(slideProse(said)), 'the slide');
+    assert.ok(r.sheet.some((x) => x[0] === PLAN_TAX_TABLES.note && x[1] === said), 'the sheet');
+    assert.equal(r.screen.byId.get('plan-tax-p-how'), said, 'the screen');
+    // the sale's own line, in the sheet and on the screen: 10 whole shares; the large unit with its reason and no units
+    const line = (fund: string) => r.sheet.find((x) => x[0] === PLAN_TAX_TABLES.sales && x[H.indexOf('Fund')] === fund && x[H.indexOf('Line')] === 'Sale')!;
+    const of = (row: ReturnType<typeof line>): unknown[] => (['Units', 'Value a unit (₹)', 'Value (₹)', 'Note'] as const).map((head) => row[H.indexOf(head)]);
+    assert.deepEqual(of(line(STEP.share)), [10, 6250, 62500, PLAN_TAX_DETAIL.onUnits]);
+    assert.deepEqual(of(line(STEP.big)), [null, null, 1500000, 'Worked on value: 0.001 unit is worth more than ₹100']);
+    assert.ok((r.screen.byId.get('plan-tax-sale-s2') ?? '').includes('Worked on value: 0.001 unit is worth more than ₹100'), r.screen.byId.get('plan-tax-sale-s2'));
   });
 });

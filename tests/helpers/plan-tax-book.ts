@@ -161,7 +161,48 @@ export function sell(sales: ReadonlyArray<readonly [string, number]> = SALES, ca
   };
 }
 
-/** The figures of the book and the plan above, worked by hand (rupees): the record CR-0063 shows each step. */
+/**
+ * A fourth book, one invented investor, for the steps a holding is sold in (D487), as on 30 Sep 2026:
+ *   share: 40 shares bought at Rs 1,000 on 20 Nov 2023, worth Rs 6,250 each. It trades on an exchange: whole shares. A quarter sold:
+ *          10 shares, Rs 62,500 on Rs 10,000 of cost, long term, gain 52,500;
+ *   etf:   200 units of an exchange-traded fund bought at Rs 500 on 1 Feb 2024, worth Rs 750 each: whole units. A quarter sold: 50
+ *          units, Rs 37,500 on Rs 25,000, long term, gain 12,500;
+ *   big:   8 units, 4 bought at Rs 1,00,000 on 1 Feb 2022 and 4 at Rs 2,00,000 on 5 May 2026, worth Rs 2,50,000 each: 0.001 unit is
+ *          worth Rs 250, more than Rs 100, so the plan keeps the holding in rupees and its tax is worked on value. Three quarters
+ *          sold, Rs 15,00,000: the first purchase whole (Rs 10,00,000 on Rs 4,00,000, long term, gain 6,00,000), then half of the
+ *          second (Rs 5,00,000 on Rs 4,00,000, short term, gain 1,00,000);
+ *   fund:  1,000 units bought at Rs 520 on 1 Feb 2022, worth Rs 900 each: sold to 0.001 unit. Sold whole: long term, gain 3,80,000.
+ * Tax by hand: long term 52,500 + 12,500 + 6,00,000 + 3,80,000 = 10,45,000, less 1,25,000 = 9,20,000 at 12.5% = 1,15,000; short term
+ * 1,00,000 at 20% = 20,000; tax 1,35,000; gains of 11,45,000 are under Rs 50 lakh, so no surcharge; cess 4% = 5,400; 1,40,400.
+ * Redeemed 62,500 + 37,500 + 15,00,000 + 9,00,000 = 25,00,000. The large unit alone: (6,00,000 - 1,25,000) at 12.5% = 59,375, and
+ * 20,000: 79,375; cess 3,175; 82,550.
+ */
+export const DUNE = 'Sample Investor Dune';
+export const STEP = {
+  share: 'Sample Industries Limited',
+  etf: 'Sample Phi Equity ETF',
+  big: 'Sample Chi Flexi Cap Fund - Regular Plan - Growth',
+  fund: 'Sample Psi Mid Cap Fund - Regular Plan - Growth',
+} as const;
+export const STEP_BOOK: TabBook = {
+  book: [
+    hold(DUNE, STEP.share, 'Direct Equity', 'Equity', 'Equity', 40, 40000, 250000, { amc: '' }),
+    hold(DUNE, STEP.etf, 'Index Fund', 'Equity', 'ETF', 200, 100000, 150000),
+    hold(DUNE, STEP.big, 'Flexi Cap Fund', 'Equity', MF, 8, 1200000, 2000000),
+    hold(DUNE, STEP.fund, 'Mid Cap Fund', 'Equity', MF, 1000, 520000, 900000),
+  ],
+  flows: [
+    flow(DUNE, STEP.share, [2023, 11, 20], 'Buy', 1000, -40000),
+    flow(DUNE, STEP.etf, [2024, 2, 1], 'Purchase', 500, -100000),
+    flow(DUNE, STEP.big, [2022, 2, 1], 'Purchase', 100000, -400000), flow(DUNE, STEP.big, [2026, 5, 5], 'Purchase', 200000, -800000),
+    flow(DUNE, STEP.fund, [2022, 2, 1], 'Purchase', 520, -520000),
+  ],
+};
+/** The plan of the fourth book: a quarter of the share and of the exchange-traded fund, three quarters of the large unit, the fund whole. */
+export const STEP_SALES: ReadonlyArray<readonly [name: string, part: number]> = [[STEP.share, 2500], [STEP.etf, 2500], [STEP.big, 7500], [STEP.fund, 10000]];
+export const STEP_KNOWN = { redeemed: 2500000, ltGains: 1045000, stGains: 100000, exemption: 125000, tax: 135000, surcharge: 0, cess: 5400, total: 140400 } as const;
+
+/** The figures of the first book and its plan (SALES), worked by hand (rupees): the record CR-0063 shows each step. */
 export const KNOWN = {
   one: { redeemed: 17200000, ltGains: 6400000, stGains: 500000, lossUsed: 300000, exemption: 125000, slab: 200000, tax: 784375, surcharge: 78437.5, cess: 34512.5, total: 897325, income: 6600000, rate: 0.1 },
   two: { redeemed: 4050000, ltGains: 1200000, stGains: 50000, lossUsed: 200000, exemption: 125000, slab: 0, tax: 119375, surcharge: 0, cess: 4775, total: 124150, income: 1050000, rate: 0, leftOut: 700000 },
