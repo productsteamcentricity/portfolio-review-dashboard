@@ -79,6 +79,8 @@ export type IpsVM = {
   arbitrage: string | null;
   /** CR-0043: a hybrid fund counts here by its equity and debt parts (C-12 says so, for its shares then differ from the asset allocation's); absent when none does. */
   hybridSplit?: true;
+  /** CR-0068 (D474): governmentNote, where the Single Issuer row is above its limit by government paper. */
+  governmentNote?: string;
   /** CR-0068: REIT_NOTE, where the debt look-through lists a REIT or an InvIT among its issuers. */
   reitNote?: string;
   /** CR-0068: RATING_NOTE, where bonds held directly are in the issuer shares and not in the ratings. */
@@ -345,6 +347,10 @@ const REIT_NAME = /\breits?\b|\binvits?\b|\b(?:realty|highways|infra(?:structure
 export const namesReit = (issuer: string): boolean => REIT_NAME.test(issuer);
 /** CR-0068: the rating rows and the Single Issuer row are on two bases where a bond is held directly (CR-0040, item 4). */
 export const RATING_NOTE = 'The credit ratings leave out bonds held directly, which have no rating on file.';
+/** CR-0068 (D474): government paper counts toward the limit for one issuer (the owner's ruling of 27 Dec 2026, KI-577), so it can be the breach of the
+ * Single Issuer row; the words stand where the breach does. Only where the row's own figure is the government's: beside a company's they would excuse it. */
+export const governmentNote = (issuer: string): string => `Single Issuer: ${issuer}, counted toward this limit by house rule. It is a limit to note, not a credit risk like that of a company.`;
+const GOVERNMENT_PAPER = ['Government of India', 'Treasury Bills'];
 /** Whether a hybrid fund is counted by its parts: its portfolio is on file, and it is no arbitrage fund (which counts as debt). */
 const splitsHybrid = (inp: IpsInput): boolean => inp.holdings.filter(isIncluded).some((h) => {
   const lt = inp.lookthroughs?.get(h.id);
@@ -362,11 +368,15 @@ export function ipsVMOf(inp: { review: Pick<Review, 'holdings' | 'totals' | 'ass
   };
   const overrides = inp.overrides ?? NO_IPS_OVERRIDES;
   const allocation = buildAllocationVM(resolveIps(inp.profile, overrides), categoryActuals(inp.review.holdings, inp.review.totals), inp.review.displayUnit ?? 'crore');
-  const vm = buildIpsVM(ipsActuals(ips), inp.profile, inp.choice.plan, ipsUnsplitHybrid(ips), ipsUnclassed(ips), overrides, allocation, ipsArbitrage(ips));
+  const actuals = ipsActuals(ips), one = actuals.snIssuer.v;
+  const vm = buildIpsVM(actuals, inp.profile, inp.choice.plan, ipsUnsplitHybrid(ips), ipsUnclassed(ips), overrides, allocation, ipsArbitrage(ips));
   const out: IpsVM = splitsHybrid(ips) ? { ...vm, hybridSplit: true } : vm;
   const issuers = (family?.debt.issuers.lines ?? []).filter((l) => l.kind === 'component');
+  const above = one !== null && one * 100 > out.resolved.limits.snIssuer.max && out.rows.some((r) => r.key === 'snIssuer' && r.state === 'breach');
+  const largest = above ? issuers.find((l) => l.pct.kind === 'value' && l.pct.v / 100 === one) : undefined; // the line the row reads: the first with its share
+  if (largest && GOVERNMENT_PAPER.includes(largest.label)) out.governmentNote = governmentNote(largest.label);
   if (family && family.debt.issuerBase.directBonds.holdingIds.length > 0) out.ratingNote = RATING_NOTE;
   if (issuers.some((l) => namesReit(l.label))) out.reitNote = REIT_NOTE;
-  out.notes = [...out.notes, ...[out.ratingNote, out.reitNote].filter((x): x is string => x !== undefined)];
+  out.notes = [...out.notes, ...[out.governmentNote, out.ratingNote, out.reitNote].filter((x): x is string => x !== undefined)];
   return out;
 }
