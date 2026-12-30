@@ -15,14 +15,15 @@ import type { AppState, Store } from '../store.ts';
 import type { FundChoice, Quantity, ScenarioRowId } from '../../model/scenario.ts';
 import type { HeldAction, WorksheetVM } from '../../views/worksheet-vm.ts';
 import {
-  addRowInput, changeAction, commitField, withoutRowErrors, entryOfRow, parseAmount, parsePercent, slugOf, withClient, withQuantity, withRationale, worksheetVM, WS,
+  addRowInput, changeAction, commitField, formQuantity, withoutRowErrors, entryOfRow, slugOf, withClient, withQuantity, withRationale, worksheetVM, WS,
   newAdditionInput, withDestinationAdded, withDestinationShare, withNewAdditionClient, withoutDestination,
   rowAmount, rowBase, withDestinationRest, linkMoved, withLinkedRow,
 } from '../../views/worksheet-vm.ts';
+import { withWhen, type AmountCell, type BoxField } from '../../views/worksheet-vm.ts'; // CR-0070
 import { unitName } from '../../views/format.ts';
 import { Group } from '../components/group.tsx';
 import { WorksheetBoxes } from '../components/worksheet-boxes.tsx';
-import { KeptPlanTable, WorksheetPlanTable, type WsFns, type WsPick, type WsUi } from '../components/worksheet-plan-table.tsx';
+import { BoxWords, KeptPlanTable, WorksheetPlanTable, type WsFns, type WsPick, type WsUi } from '../components/worksheet-plan-table.tsx';
 import { WorksheetStrip } from '../components/worksheet-strip.tsx';
 // W-177: what the live page shows after a plan, below the plan table, and the drafted rationale of an added row
 import { RebalancingAfter } from '../components/rebalancing-after.tsx';
@@ -48,7 +49,7 @@ const withoutAddErrors = (errors: WsUi['errors']): WsUi['errors'] => Object.from
 const redeems = (a: HeldAction): boolean => a === 'Exit' || a === 'Partial Rebalance';
 /** V-145a F4: closing the picker keeps the "+ Add fund" form; closing the form keeps the picker. */
 const closePicker = (u: WsUi): WsUi => ({ ...u, picker: null });
-const closeForm = (u: WsUi): WsUi => ({ ...u, open: null, fundKey: null, errors: withoutAddErrors(u.errors) });
+const closeForm = (u: WsUi): WsUi => ({ ...u, open: null, fundKey: null, typed: null, errors: withoutAddErrors(u.errors) });
 
 /** The worksheet as drawn for a view-model and the section's state (hookless). */
 export function Worksheet({ vm, ui, fns, after = null, ai = null, view = NO_PLAN_VIEW, tax = null }: { vm: WorksheetVM; ui: WsUi; fns: WsFns; after?: AfterPlanScreenVM | null; ai?: ComponentChildren; view?: PlanView; tax?: ComponentChildren }) {
@@ -78,6 +79,8 @@ export function Worksheet({ vm, ui, fns, after = null, ai = null, view = NO_PLAN
       <WorksheetStrip items={vm.strip} line={vm.line} cash={vm.cash} onCash={fns.onCash} />
       {vm.refused ? <p class="field-error" id="ws-r1">{WS.r1}</p> : null}
       <WorksheetPlanTable rows={vm.rows} ui={ui} fns={fns} pick={pick} view={view} />
+      {vm.unitsNote !== null ? <p class="field-help" id="ws-units-note">{vm.unitsNote}</p> : null}
+      {vm.rows.length > 0 || ui.open !== null ? <BoxWords /> : null}
       {tax}
       {after ? <RebalancingAfter vm={after} /> : null}
     </Group>
@@ -107,10 +110,17 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
   const holdingsById = () => new Map((state.review?.holdings ?? []).map((h) => [h.id, h] as const));
   const rowOf = (rowId: string) => state.scenario.plan.rows.find((r) => r.id === rowId) ?? null;
   const rowVM = (rowId: string) => (vm.kind === 'review' ? vm.rows.find((r) => r.rowId === rowId) ?? null : null);
-  const setError = (key: string, e: { text: string; message: string } | null) => setUi((u) => {
-    const errors = { ...u.errors };
-    if (e) errors[key] = e;
-    else delete errors[key];
+  /** The refused text of one box of a pair (`id`); null: both boxes of the pair without one. The same state, so no drawing, when nothing changes. */
+  const setError = (id: string, field: BoxField, e: { text: string; message: string } | null) => setUi((u) => {
+    const key = `${id}-${field}`, was = u.errors[key], errors = { ...u.errors };
+    if (e) {
+      if (was?.text === e.text && was.message === e.message) return u;
+      errors[key] = e;
+    } else {
+      if (!errors[`${id}-amount`] && !errors[`${id}-pct`]) return u;
+      delete errors[`${id}-amount`];
+      delete errors[`${id}-pct`];
+    }
     return { ...u, errors };
   });
   const change = (id: string, row: unknown) => {
@@ -121,60 +131,50 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
     const r = rowVM(rowId);
     if (r) setUi((u) => ({ ...u, errors: withoutRowErrors(u.errors, r.key), linked: u.linked?.rowId === rowId ? null : u.linked }));
   };
-  // A typed field: the shown text typed back changes nothing; text that is not a number keeps the stored value, with its message.
-  const commit = (rowId: string, field: 'amount' | 'pct', text: string) => {
+  // A box typed in and left (D481): its figure is the quantity (`put` gives the row with it); text that is not a number keeps the stored value,
+  // with its message; the counting box's own figure typed back changes nothing.
+  const commitBox = (rowId: string, id: string, cell: AmountCell, field: BoxField, text: string, put: (q: Quantity) => unknown) => {
+    if (vm.kind !== 'review') return;
+    const c = commitField(cell, field, text, vm.unit);
+    if (c.kind !== 'change') return setError(id, field, c.kind === 'error' ? { text, message: c.message } : null);
+    clearRow(rowId);
+    change(rowId, put(c.q));
+  };
+  const commit = (rowId: string, field: BoxField, text: string) => {
     const row = rowOf(rowId);
     const r = rowVM(rowId);
-    if (!row || !r || (r.amount.kind !== 'qty' && r.amount.kind !== 'add') || vm.kind !== 'review') return;
-    const key = `ws-row-${r.key}-${field}`;
-    const c = commitField(r.amount, field, text, vm.unit);
-    if (c.kind === 'same') return setError(key, null);
-    if (c.kind === 'error') return setError(key, { text, message: c.message });
-    clearRow(rowId);
-    change(rowId, withQuantity(row, c.q));
+    if (row && r) commitBox(rowId, `ws-row-${r.key}`, r.amount, field, text, (q) => withQuantity(row, q));
   };
   // W-139: a proposed fund's typed field, through the same commit rule and parser as the row's own fields
-  const commitDest = (rowId: string, j: number, field: 'amount' | 'pct', text: string) => {
+  const commitDest = (rowId: string, j: number, field: BoxField, text: string) => {
     const row = rowOf(rowId);
     const r = rowVM(rowId);
     const d = r?.dests?.[j];
-    if (!row || !r || !d || vm.kind !== 'review') return;
-    const key = `ws-row-${r.key}-d${j}-${field}`;
-    const c = commitField(d.cell, field, text, vm.unit);
-    if (c.kind === 'same') return setError(key, null);
-    if (c.kind === 'error') return setError(key, { text, message: c.message });
-    clearRow(rowId);
-    change(rowId, withDestinationShare(row, j, c.q));
+    if (row && r && d) commitBox(rowId, `ws-row-${r.key}-d${j}`, d.cell, field, text, (q) => withDestinationShare(row, j, q));
   };
   const fns: WsFns = {
     onOpen: (a) => {
       focusNext.current = `ws-add-${slugOf(a)}-fund`;
       // V-145a F4 (D127 (4)): an open picker and its typed text stay
-      setUi((u) => ({ ...u, open: a, fundKey: null, errors: withoutAddErrors(u.errors) }));
+      setUi((u) => ({ ...u, open: a, fundKey: null, typed: null, errors: withoutAddErrors(u.errors) }));
     },
-    onFund: (key) => setUi((u) => ({ ...u, fundKey: key })),
+    // D481: the form's messages go as soon as it is typed in again; the same state, so no drawing, at the next keys
+    onTyped: (field) => setUi((u) => {
+      const errors = withoutAddErrors(u.errors);
+      return u.typed === field && Object.keys(errors).length === Object.keys(u.errors).length ? u : { ...u, typed: field, errors };
+    }),
+    // CR-0070: what the percent is of changes with the fund, and its box with it, so the form's messages go
+    onFund: (key) => setUi((u) => ({ ...u, fundKey: key, errors: withoutAddErrors(u.errors) })),
     onAdd: (a, form) => {
       if (vm.kind !== 'review') return;
       const entry = vm.entries.find((e) => e.key === form.fund);
       if (!entry) return;
       let q: Quantity | null = null;
       if (a === 'Partial Rebalance' || a === 'Top-Up') {
-        const amount = form.amount.replace(/^\s+|\s+$/g, '');
-        const pct = form.pct.replace(/^\s+|\s+$/g, '');
-        const errors: WsUi['errors'] = {};
-        if (amount !== '' && pct !== '') {
-          setUi((u) => ({ ...u, errors: { 'add-pct': { text: form.pct, message: WS.both } } }));
-          return;
-        }
-        if (pct !== '') {
-          const p = parsePercent(form.pct);
-          if (!p.ok) return setUi((u) => ({ ...u, errors: { ...errors, 'add-pct': { text: form.pct, message: p.message } } }));
-          q = { basis: 'pct', bp: p.value };
-        } else {
-          const p = parseAmount(form.amount, vm.unit);
-          if (!p.ok) return setUi((u) => ({ ...u, errors: { ...errors, 'add-amount': { text: form.amount, message: p.message } } }));
-          q = { basis: 'amount', paise: p.value };
-        }
+        // CR-0070: either box; the one typed last counts, the other only shows what it comes to
+        const typed = formQuantity(form, vm.unit);
+        if (!('q' in typed)) return setUi((u) => ({ ...u, errors: { ...withoutAddErrors(u.errors), [`add-${typed.field}`]: { text: typed.text, message: typed.message } } }));
+        q = typed.q;
       }
       const added = addRowInput(entry, form.client, a, q);
       if (!added) return;
@@ -196,6 +196,10 @@ export function S6Rebalancing({ store, state }: { store: Store; state: AppState 
       const r = rowVM(rowId);
       if (r && redeems(to)) focusNext.current = `ws-row-${r.key}-add-dest`;
       change(rowId, changeAction(row, to));
+    },
+    onWhen: (rowId, value) => {
+      const row = rowOf(rowId);
+      if (row) change(rowId, withWhen(row, value));
     },
     onClient: (rowId, choice) => {
       const row = rowOf(rowId);

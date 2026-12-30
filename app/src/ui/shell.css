@@ -675,10 +675,34 @@ table.data.overlap-matrix tbody td { position: relative; }
 .ws-add-form { margin-top: 0.5rem; }
 .ws-add-form select, .ws-plan select, .ws-num, .ws-rationale { font: inherit; max-width: 100%; }
 .ws-num { width: 6rem; text-align: right; }
+/* CR-0070: a quantity's two boxes, side by side and equally wide: their labels, boxes and messages stand on the same lines, the units under
+   the amount */
+.ws-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, auto); column-gap: 0.5rem; max-width: 20rem; }
+.ws-pair .field { display: grid; grid-row: span 4; grid-template-rows: subgrid; align-items: end; }
+.ws-dests .ws-pair { margin-left: auto; }
+.ws-pair .field label { text-transform: none; letter-spacing: 0; }
+.ws-pair .field .ws-num { width: 100%; box-sizing: border-box; }
 .ws-plan select { max-width: 11rem; }
-.ws-rationale { min-width: 20rem; width: 100%; min-height: 5.5rem; font-size: 0.85rem; line-height: 1.35; field-sizing: content; }
+.ws-rationale { min-width: 17rem; width: 100%; min-height: 5.5rem; font-size: 0.85rem; line-height: 1.35; field-sizing: content; }
 .ws-of { margin: 0.15rem 0 0; font-size: 0.8rem; color: var(--c-textLabel); }
+.ws-of-label { display: block; }
+/* CR-0070 (D481): of a quantity's two boxes the one typed counts and looks like a box; the other is worked out from it: lighter, with "="
+   before its figure. data-counts is on the row, on a proposed fund's pair and on the add form's, and moves with the first key typed. */
+.ws-in { position: relative; display: inline-block; max-width: 100%; }
+.ws-pair .ws-in { display: block; }
+.ws-in .ws-num[type="text"] { padding: 0.3rem 0.45rem; border: 1px solid var(--c-textLabel); border-radius: 4px; background: var(--c-white); color: var(--c-ink); }
+[data-counts="amount"] .ws-in-pct .ws-num[type="text"], [data-counts="pct"] .ws-in-amount .ws-num[type="text"] { border-color: var(--c-grey75); color: var(--c-textLabel); }
+[data-counts="amount"] .ws-in-pct::before, [data-counts="pct"] .ws-in-amount::before {
+  content: "="; position: absolute; left: 0.5rem; top: 50%; transform: translateY(-50%); color: var(--c-textLabel); pointer-events: none;
+}
+/* A message and the words under a percent box wrap: the column stays as wide as its heading, and the two boxes of a row stay side by side. */
+.ws-plan .num .field-error, .ws-plan .ws-of-label { white-space: normal; }
+.ws-plan td.num > .field-error, .ws-plan .ws-of-label { max-width: 8rem; margin-left: auto; }
+.ws-units { display: block; min-height: 1.2em; margin-top: 0.15rem; font-size: 0.8rem; color: var(--c-textLabel); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ws-remove { display: block; margin-top: 0.35rem; }
+/* CR-0070: "When to sell", under the row's action */
+.ws-when { margin: 0.35rem 0 0; font-size: 0.8rem; color: var(--c-textLabel); }
+.ws-when label { display: block; }
 .ws-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 0; margin: 0.75rem 0 0.5rem; border-top: 1px solid var(--c-grey85); border-left: 1px solid var(--c-grey85); }
 .ws-strip-item { padding: 0.5rem 0.75rem; border-right: 1px solid var(--c-grey85); border-bottom: 1px solid var(--c-grey85); background: var(--c-white); }
 .ws-strip dt { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--c-textLabel); }

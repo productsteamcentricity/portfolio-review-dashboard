@@ -24,11 +24,12 @@ import { applyScenario, REASON } from '../../../app/src/engine/scenario.ts';
 import { present, missing } from '../../../app/src/engine/value.ts';
 import { STATUS } from '../../../app/src/model/status.ts';
 import { OBSERVATIONS_EMPTY } from '../../../app/src/views/observations-vm.ts';
+import { rebalancingRows, REBALANCING_NOTE_UNITS } from '../../../app/src/exports/xlsx/sheets/rebalancing.ts';
 import { nodeWiring } from '../../helpers/node-wiring.ts';
 import { memoryPrefs } from '../../helpers/sample-review.ts';
 import {
-  withoutRowErrors, addRowInput, bpText, changeAction, clientChoices, commitField, entryOptionText, fullText, fundEntries, HELD_ACTIONS, moneyText,
-  parseAmount, parsePercent, worksheetVM as worksheetVMOf, WS, x1, type WorksheetVM,
+  withoutRowErrors, addFormBase, addRowInput, bpText, changeAction, clientChoices, commitField, entryOptionText, fullText, fundEntries, HELD_ACTIONS, moneyText,
+  formQuantity, otherBox, parseAmount, parsePercent, portfolioShare, rowAmount, rowBase, unitsLine, withDestinationRest, withWhen, worksheetVM as worksheetVMOf, WS, x1, type WorksheetVM,
 } from '../../../app/src/views/worksheet-vm.ts';
 
 const SRC = 'a'.repeat(64) as SourceFileId;
@@ -45,7 +46,7 @@ function mk(id: string, name: string, client: ClientId, cr: number, asset: Holdi
     distributorId: 'di_north' as Holding['distributorId'], accountId: `ac_${client}` as Holding['accountId'],
     productLabel: 'Mutual Funds', product: 'Mutual Funds', productDefaulted: false, categoryLabel: 'Sample Category',
     assetLabel: asset, assetClass: asset, amcLabel: 'Sample AMC', liquidity: 'T+3', folios: ['F-1'], folioIds: [],
-    purchaseDate: present(20000, 'date', P), units: present(100, 'units', P), invested: present(cr * 0.8, 'cr', P),
+    purchaseDate: present(20000, 'date', P), units: present(10_000, 'units', P), invested: present(cr * 0.8, 'cr', P),
     cmv: present(cr, 'cr', P), fileGain: present(cr * 0.2, 'cr', P), xirr: present(10, 'pct', P), bmXirr: present(9, 'pct', P),
     holdingDays: present(400, 'days', P), mergeGaps: [], inclusion: { status: 'included' }, ...over,
   };
@@ -178,12 +179,14 @@ describe('W-138: a fund held in two folios by one client (TC-18 hand-worked case
   test('one entry, one client, both folios: no client choice', () => {
     assert.deepEqual([entry.holdingIds, entry.clients.length, clientChoices(entry, 'crore')], [['f1', 'f2'], 1, null]);
   });
-  test('Exit 3,000,000,000 + 1,500,000,000; Partial 1.00 Cr -666,666,667 / -333,333,333 (Rs 66,66,666.67 and Rs 33,33,333.33)', () => {
+  // CR-0070, by hand: 20,000 units worth 4.50 Crore, 225,000 paise each; 1.00 Crore is 4,444.444 units, 2,222.222 of each folio's 10,000, at
+  // 300,000 and 150,000 paise: Rs 66,66,666.00 and Rs 33,33,333.00 (it was split by value alone: 66,66,666.67 and 33,33,333.33)
+  test('Exit 3,000,000,000 + 1,500,000,000; Partial 1.00 Cr is 4,444.444 units: -666,666,600 / -333,333,300', () => {
     const ex = run('Exit', null);
     assert.deepEqual(ex.d, [-3_000_000_000, -1_500_000_000]);
     assert.deepEqual([ex.vm.rows[0]!.amount, ex.vm.boxes[0]!.amountText], [{ kind: 'exit', text: '4.50', pct: '100.00' }, '4.50']);
     const p = run('Partial Rebalance', { basis: 'amount', paise: CR });
-    assert.deepEqual(p.d, [-666_666_667, -333_333_333]);
+    assert.deepEqual(p.d, [-666_666_600, -333_333_300]);
     assert.deepEqual([p.vm.rows[0]!.amount, p.vm.rows[0]!.ofText], [{ kind: 'qty', basis: 'amount', amount: '1.00', pct: '22.22' }, 'of 4.50']);
   });
   test('Partial 50 %: -1,500,000,000 / -750,000,000; 33.33 %: 1,499,850,000 = -999,900,000 / -499,950,000', () => {
@@ -235,6 +238,113 @@ describe('W-138: a fund held in two folios by one client (TC-18 hand-worked case
   });
 });
 
+describe('CR-0070: a sale is worked in units behind the amount (D467)', () => {
+  // by hand, in Lakh (D487: a share is sold whole): 400.00 in 123 shares is 32,520,325.2 paise each; 100.00 typed, or 25 %, is 30.75, so 31
+  // shares, worth 1,008,130,081 paise = 100.81
+  const dear = mk('q1', 'Quebec Traders Ltd.', A, 4, 'Equity', {
+    units: present(123, 'units', P), product: 'Direct Equity', productLabel: 'Direct Equity',
+    instrument: { productClass: 'EQUITY', nameKey: 'quebec traders', resolution: { method: 'none', confidence: 'unmatched' } },
+  });
+  const GILT = { kind: 'typed', name: 'Echo Gilt Fund' } as const;
+  const HUNDRED = { basis: 'amount', paise: CR } as const;
+  const sale = (redeem: object, destinations: object[] = []) => ({ action: 'Partial Rebalance', holdingIds: ['q1'], client: 'cl_a', redeem, destinations, rationale: '' });
+  const vmOf = (...rows: object[]): Review => reviewVM(stateOf([dear, h4], rows as never, { unit: 'lakh' }));
+  const figures = (vm: Review) => vm.strip.slice(1).map((x) => x.text);
+  test('the box keeps what was typed; what is released, left and counted is the money of the units', () => {
+    const typed = vmOf(sale(HUNDRED));
+    assert.deepEqual(typed.rows[0]!.amount, { kind: 'qty', basis: 'amount', amount: '100.00', pct: '25.00' });
+    assert.deepEqual([typed.rows[0]!.unallocated, typed.rows[0]!.reinvest?.released], ['Unallocated 100.81 Lakh', '100.81 Lakh released']);
+    assert.deepEqual(figures(typed), ['100.81', '16.80%', '0.00', '100.81']);
+    assert.equal(boxLine(typed)[2], 'Partial Rebalance|1 instrument|100.81|16.80% of portfolio');
+    const byPct = vmOf(sale({ basis: 'pct', bp: 2500 }));
+    assert.deepEqual(byPct.rows[0]!.amount, { kind: 'qty', basis: 'pct', amount: '100.81', pct: '25.00' });
+    assert.deepEqual(figures(byPct), figures(typed), 'the amount and the percent it comes to: the same units');
+  });
+  test('money typed to take the whole of the sale takes the whole: a proposed fund by amount or by percent, a New Addition, "Allocate the remaining"', () => {
+    const byAmount = vmOf(sale(HUNDRED, [{ fund: GILT, share: HUNDRED }]));
+    assert.deepEqual(byAmount.rows[0]!.dests!.map((d) => [d.cell, d.release]), [[{ kind: 'qty', basis: 'amount', amount: '100.00', pct: '100.00' }, CR]]);
+    const byPct = vmOf(sale(HUNDRED, [{ fund: GILT, share: { basis: 'pct', bp: 10000 } }]));
+    assert.deepEqual(byPct.rows[0]!.dests!.map((d) => d.cell), [{ kind: 'qty', basis: 'pct', amount: '100.81', pct: '100.00' }]);
+    const beside = vmOf(sale(HUNDRED), { action: 'New Addition', fund: GILT, client: 'cl_a', add: HUNDRED, rationale: '' });
+    assert.deepEqual([beside.rows[1]!.amount, boxLine(beside)[3]], [{ kind: 'add', basis: 'amount', amount: '100.00', pct: '25.00' }, 'New Addition|1 instrument|100.81|16.80% of portfolio']);
+    const part = { ...sale(HUNDRED, [{ fund: GILT, share: { basis: 'pct', bp: 6000 } }, { fund: { kind: 'typed', name: 'Kilo Bond Fund' }, share: { basis: 'amount', paise: 0 } }]), id: rid(1) } as unknown as ScenarioRow;
+    const rest = withDestinationRest(part, 1, rowAmount(part, rowBase(part, new Map([[dear.id, dear]]))))!;
+    for (const vm of [byAmount, byPct, beside, vmOf(rest)]) {
+      assert.equal(vm.refused, false);
+      assert.deepEqual([figures(vm), vm.line, vm.rows[0]!.reinvest?.rest ?? null], [['100.81', '16.80%', '100.81', '0.00'], WS.reconciled, null]);
+    }
+    assert.deepEqual(vmOf(rest).rows[0]!.unallocated, null);
+  });
+});
+
+describe('CR-0070: the units behind the amounts, read only (D467; the owner: "should show the units accordingly")', () => {
+  // by hand: 10,000 units of each; h1 4,000 rupees a unit, h2 1,000, h3 3,000, h4 2,000
+  const none = mk('p1', 'Sigma Strategy', B, 2, 'Equity', { units: missing(STATUS.NOT_AVAILABLE, 'blank') });
+  const tango = mk('t1', 'Tango Value Fund', A, 1);
+  const GILT = { kind: 'typed', name: 'Echo Gilt Fund' } as const;
+  const pct = (bp: number) => ({ basis: 'pct', bp });
+  const row = (action: string, id: string, over: object = {}) => ({ action, holdingIds: [id], client: 'cl_a', rationale: '', ...(action === 'Exit' || action === 'Partial Rebalance' ? { destinations: [] } : {}), ...over });
+
+  test('the text: Indian grouping, three decimals', () => {
+    assert.deepEqual([32400.123, 1234567.8, 0.5].map(unitsLine), ['32,400.123 units', '12,34,567.800 units', '0.500 units']);
+  });
+  test('each row: sold; bought at the review\'s value per unit; nothing for a Retain, a New Addition, no units on file or no money', () => {
+    // Exit h4: all 10,000. Alpha 50 % of both: 10,000 of 20,000. Top-Up h3 1.00 Crore: 3,333.333. Sigma 25 % in rupees.
+    const vm = reviewVM(stateOf([...FAMILY, none, tango], [
+      ...HAND(), row('Retain', 't1'), { action: 'New Addition', fund: GILT, client: 'cl_a', add: { basis: 'amount', paise: CR }, rationale: '' }, row('Partial Rebalance', 'p1', { client: 'cl_b', redeem: pct(2500) }),
+    ] as never));
+    assert.deepEqual(vm.rows.map((r) => r.units), ['10,000.000 units', '10,000.000 units', '3,333.333 units', null, null, null]);
+    assert.equal(vm.unitsNote, `${WS.units} ${WS.unitsNone} ${WS.unitsNew}`);
+    assert.equal(reviewVM(stateOf(FAMILY, [row('Partial Rebalance', 'h3', { redeem: { basis: 'amount', paise: 0 } })] as never)).rows[0]!.units, null);
+  });
+  test('a proposed fund held already shows what it buys, a new one none; the holdings before and after, in units', () => {
+    // 25 % of h3 is 2,500 units, 0.75 Crore: 40 % (0.30) into Alpha of the same client is 750 units, 60 % (0.45) into a new fund
+    const plan = [row('Partial Rebalance', 'h3', { redeem: pct(2500), destinations: [{ fund: { kind: 'held', holdingIds: ['h1'] }, share: pct(4000) }, { fund: GILT, share: pct(6000) }] })];
+    const vm = reviewVM(stateOf(FAMILY, plan as never));
+    assert.deepEqual([vm.rows[0]!.units, vm.rows[0]!.dests!.map((d) => d.units)], ['2,500.000 units', ['750.000 units', null]]);
+    const empty = { held: null, perUnit: null, sold: null, bought: null, left: null };
+    assert.deepEqual(vm.moves, [
+      { client: 'Sample Client A', name: 'Alpha Flexi Cap Fund', folio: 'F-1', held: 10_000, perUnit: 4_000, sold: null, bought: 750, left: 10_750, note: null },
+      { client: 'Sample Client A', name: 'Bravo Corporate Bond Fund', folio: 'F-1', held: 10_000, perUnit: 3_000, sold: 2_500, bought: null, left: 7_500, note: null },
+      { client: 'Sample Client A', name: 'Echo Gilt Fund', folio: '', ...empty, note: 'units at the NAV of the day of purchase' },
+    ]);
+    assert.equal(vm.unitsNote, `${WS.units} ${WS.unitsNew}`);
+    // the workbook's plan sheet: the same, under the plan; its amounts are the money of the units
+    const sheet = rebalancingRows({ kind: 'plan', vm, asOnText: null }).map((r) => r.map((c) => (c === null ? null : (c as { v: unknown }).v)));
+    const at = sheet.findIndex((r) => r[2] === 'Units held');
+    assert.deepEqual(sheet.slice(at - 1), [
+      [], ['Client', 'Instruments Name', 'Units held', 'Value per unit (\u20b9)', 'Folio', 'Units sold', 'Units bought', 'Units left', 'Note'],
+      ['Sample Client A', 'Alpha Flexi Cap Fund', 10_000, 4_000, 'F-1', null, 750, 10_750, null],
+      ['Sample Client A', 'Bravo Corporate Bond Fund', 10_000, 3_000, 'F-1', 2_500, null, 7_500, null],
+      ['Sample Client A', 'Echo Gilt Fund', null, null, '', null, null, null, 'units at the NAV of the day of purchase'],
+      [REBALANCING_NOTE_UNITS],
+    ]);
+  });
+  test('the workbook\'s plan, by hand: what each "% Allocation" is of, a New Addition\'s too, and the sentence that says so', () => {
+    // 25 % of Bravo's 3.00; a New Addition of 0.24 to client B, who holds 3.00 (Alpha 1.00, Charlie 2.00): 8 %; one of 5 % of A's 7.00: 0.35
+    const vm = reviewVM(stateOf(FAMILY, [
+      row('Partial Rebalance', 'h3', { redeem: pct(2500) }), { action: 'New Addition', fund: GILT, client: 'cl_b', add: { basis: 'amount', paise: 240_000_000 }, rationale: '' },
+      { action: 'New Addition', fund: GILT, client: 'cl_a', add: pct(500), rationale: '' },
+    ] as never));
+    const sheet = rebalancingRows({ kind: 'plan', vm, asOnText: null }).map((r) => r.map((c) => (c === null ? null : (c as { v: unknown }).v)));
+    assert.deepEqual(sheet.slice(0, 3).map((r) => r.slice(0, 5)), [
+      ['Sample Client A', 'Bravo Corporate Bond Fund', 0.75, 25, 'Partial Rebalance'], ['Sample Client B', 'Echo Gilt Fund', 0.24, 8, 'New Addition'], ['Sample Client A', 'Echo Gilt Fund', 0.35, 5, 'New Addition'],
+    ]);
+    assert.equal(sheet.filter((r) => r[0] === '% Allocation is a share of the holding; for a New Addition, of the portfolio of the client it names.').length, 1);
+  });
+  test('a sale\'s units stand while another row is refused; its proposed funds and the holdings wait for the plan', () => {
+    const vm = reviewVM(stateOf(FAMILY, [
+      row('Partial Rebalance', 'h3', { redeem: pct(2500), destinations: [{ fund: { kind: 'held', holdingIds: ['h1'] }, share: pct(4000) }] }), { action: 'New Addition', fund: GILT, client: 'cl_a', add: { basis: 'amount', paise: 0 }, rationale: '' },
+    ] as never));
+    assert.deepEqual([vm.refused, vm.rows[0]!.units, vm.rows[0]!.dests![0]!.units, vm.moves, vm.unitsNote], [true, '2,500.000 units', null, [], null]);
+  });
+  test('a plan that moves nothing has no units and no words on them', () => {
+    const vm = reviewVM(stateOf(FAMILY, [row('Retain', 'h3')] as never));
+    assert.deepEqual([vm.moves, vm.unitsNote, reviewVM(stateOf(FAMILY, [])).unitsNote], [[], null, null]);
+    assert.ok(!rebalancingRows({ kind: 'plan', vm, asOnText: null }).some((r) => r.some((c) => c !== null && (c as { v: unknown }).v === 'Units held')));
+  });
+});
+
 describe('W-138: the parsers (TC-18 parser table, every row; D99 P, B5)', () => {
   const CRORE: [string, number | 'X1'][] = [
     ['1,25,000.50', 125_000_500_000_000], ['125,000.50', 125_000_500_000_000], ['1,5', 'X1'], ['12,5', 'X1'], ['5.', 5_000_000_000],
@@ -262,6 +372,9 @@ describe('W-138: the parsers (TC-18 parser table, every row; D99 P, B5)', () => 
     assert.deepEqual(parsePercent(' 5 '), { ok: true, value: 500 });
     assert.deepEqual(parsePercent('5.'), { ok: true, value: 500 });
     for (const t of ['33.333', '1,000', '-1', '1e2', '', 'x', '1 0']) assert.deepEqual(parsePercent(t), { ok: false, message: WS.x2 }, t);
+    // D481: the sign after the figure, with a space or not
+    for (const [t, bp] of [['25%', 2500], ['25 %', 2500], [' 33.33 % ', 3333], ['100%', 10000]] as const) assert.deepEqual(parsePercent(t), { ok: true, value: bp }, t);
+    for (const t of ['%', ' % ', '25%%', '%25', '2 5%', '25% x', '33.333%']) assert.deepEqual(parsePercent(t), { ok: false, message: WS.x2 }, t);
   });
   test('100.01 % on Partial Rebalance is refused by the engine beside its row; on Top-Up it is applied', () => {
     const e = fundEntries(FAMILY, CLIENTS);
@@ -279,13 +392,13 @@ describe('W-138: the parsers (TC-18 parser table, every row; D99 P, B5)', () => 
   });
 });
 
-describe('W-138: the linked amount and percent (typing the shown value back changes nothing)', () => {
+describe('W-138: the linked amount and percent (D481: a box typed in counts; the counting box\'s own figure typed back changes nothing)', () => {
   const e = fundEntries(FAMILY, CLIENTS);
   const s = stateOf(FAMILY, [addRowInput(e[1]!, 'combined', 'Top-Up', { basis: 'amount', paise: CR })!] as never);
   const cell = reviewVM(s).rows[0]!.amount;
-  test('Top-Up 1.00 of 3.00 shows 33.33; retyping 33.33 or 1.00 is "same"; a new figure changes the typed field', () => {
+  test('Top-Up 1.00 of 3.00 shows 33.33; 1.00 typed back is "same", 33.33 typed in the other box counts; a new figure changes the typed field', () => {
     assert.deepEqual(cell, { kind: 'qty', basis: 'amount', amount: '1.00', pct: '33.33' });
-    assert.deepEqual(commitField(cell, 'pct', '33.33', 'crore'), { kind: 'same' }, 'no Rs 1,000 change behind an unchanged display');
+    assert.deepEqual(commitField(cell, 'pct', '33.33', 'crore'), { kind: 'change', q: { basis: 'pct', bp: 3333 } }, 'D481: "I can either enter percentage or amount"');
     assert.deepEqual(commitField(cell, 'amount', '1.00', 'crore'), { kind: 'same' });
     assert.deepEqual(commitField(cell, 'pct', '50', 'crore'), { kind: 'change', q: { basis: 'pct', bp: 5000 } });
     assert.deepEqual(commitField(cell, 'amount', '1.5', 'crore'), { kind: 'change', q: { basis: 'amount', paise: 1_500_000_000 } });
@@ -295,8 +408,21 @@ describe('W-138: the linked amount and percent (typing the shown value back chan
   });
   test('the percent typed is stored as typed; the amount is shown from it (2.50 of 5.00 at 50 %)', () => {
     const v = reviewVM(stateOf(FAMILY, HAND())).rows[1]!.amount;
-    assert.deepEqual(commitField(v, 'amount', '2.50', 'crore'), { kind: 'same' });
     assert.deepEqual(commitField(v, 'pct', '50.00', 'crore'), { kind: 'same' });
+    assert.deepEqual(commitField(v, 'amount', '2.50', 'crore'), { kind: 'change', q: { basis: 'amount', paise: 2_500_000_000 } });
+  });
+  test('an empty worked-out box emptied again is left as it is; a filled one emptied is refused', () => {
+    const add = { kind: 'add', basis: 'pct', amount: '', pct: '5.00' } as const; // a New Addition without its client
+    assert.deepEqual(commitField(add, 'amount', '', 'crore'), { kind: 'same' });
+    assert.deepEqual(commitField({ ...add, amount: '0.15' }, 'amount', '', 'crore'), { kind: 'error', message: x1('crore') });
+  });
+  test('the "+ Add fund" form: the box typed in last; a refused text with its message; nothing typed asks for either', () => {
+    const q = (amount: string, pct: string, typed: 'amount' | 'pct') => formQuantity({ amount, pct, typed }, 'crore');
+    assert.deepEqual(q('1.5', '30.00', 'amount'), { q: { basis: 'amount', paise: 1_500_000_000 } });
+    assert.deepEqual(q('1.25', '25 %', 'pct'), { q: { basis: 'pct', bp: 2500 } });
+    assert.deepEqual(q('abc', '', 'amount'), { field: 'amount', text: 'abc', message: 'Type an amount in Crore, for example 1.25.' });
+    assert.deepEqual(q('', '33.333', 'pct'), { field: 'pct', text: '33.333', message: WS.x2 });
+    for (const typed of ['amount', 'pct'] as const) assert.deepEqual(q('', ' ', typed), { field: 'amount', text: '', message: 'Type an amount or a percentage.' }, typed);
   });
 });
 
@@ -324,6 +450,24 @@ describe('W-138: changing a row\'s action (D99, B4: one pure function, the 4 x 4
       });
     }
   }
+  test('CR-0070: "When to sell" goes with a sale to the other kind of sale, and with nothing else; withWhen sets it, "" takes it off', () => {
+    const exit = { id: rid(1), action: 'Exit', ...base, destinations: [], when: 'march' } as ScenarioRow;
+    const partial = changeAction(exit, 'Partial Rebalance')!;
+    assert.equal((partial as { when?: string }).when, 'march');
+    assert.equal((changeAction({ ...partial, id: rid(1) } as ScenarioRow, 'Exit') as { when?: string }).when, 'march');
+    for (const to of ['Retain', 'Top-Up'] as const) assert.equal('when' in changeAction(exit, to)!, false, to);
+    const plain = { action: 'Exit', ...base, destinations: [] };
+    assert.deepEqual(withWhen(exit, 'later'), { ...plain, when: 'later' });
+    assert.deepEqual(withWhen(exit, ''), plain, 'the rule: each unit once it is long term');
+    for (const same of ['march', 'soon', 'March']) assert.equal(withWhen(exit, same), null, same);
+    assert.equal(withWhen({ id: rid(1), ...plain } as ScenarioRow, ''), null);
+    assert.equal(withWhen({ id: rid(1), action: 'Top-Up', ...base, add: { basis: 'amount', paise: 5 } }, 'now'), null);
+    const vm = reviewVM(stateOf(FAMILY, [
+      { action: 'Exit', holdingIds: ['h4'], client: 'cl_b', destinations: [], rationale: '', when: 'now' }, ...HAND().slice(1),
+      { action: 'Retain', holdingIds: [], client: 'cl_a', rationale: '' }, newAdditionInput({ kind: 'typed', name: 'Echo Gilt Fund' }, 'cl_a'),
+    ] as never));
+    assert.deepEqual(vm.rows.map((r) => r.when), ['now', '', null, null, null]);
+  });
   test('Exit -> Partial Rebalance at 100.00 % leaves the figures unchanged; -> Top-Up with no figure is refused beside the row', () => {
     const e = fundEntries(FAMILY, CLIENTS);
     const exitRow = { ...addRowInput(e[2]!, 'combined', 'Exit', null)!, id: rid(1) } as ScenarioRow;
@@ -572,7 +716,7 @@ describe('W-139: the New Addition row (E6, money between clients, D120 (b))', ()
     assert.equal(vm.rows[0]!.unallocated, 'Unallocated 0.75 Crore');
     const na = vm.rows[1]!;
     assert.deepEqual([na.name, na.note, na.product, na.asset, na.amount, na.ofText, na.dests, na.clientSelect?.value],
-      ['Echo Gilt Fund', 'Not classified: typed by the analyst; no data', 'Not classified', 'Not classified', { kind: 'add', amount: '0.50' }, null, null, 'cl_a']);
+      ['Echo Gilt Fund', 'Not classified: typed by the analyst; no data', 'Not classified', 'Not classified', { kind: 'add', basis: 'amount', amount: '0.50', pct: '7.14' }, null, null, 'cl_a']);
     assert.deepEqual(na.clientSelect!.options, [{ value: 'cl_a', label: 'Sample Client A' }, { value: 'cl_b', label: 'Sample Client B' }], 'the review\'s clients only, no "All clients (combined)"');
     assert.equal(boxLine(vm)[3], 'New Addition|1 instrument|0.50|5.00% of portfolio');
   });
@@ -591,17 +735,17 @@ describe('W-139: the New Addition row (E6, money between clients, D120 (b))', ()
     const vm = vm2(s);
     assert.equal(vm.rows.length, 2, 'no row vanishes');
     assert.deepEqual(vm.rows.map((r) => r.refusal), [`Row 1: ${REASON.addBelowZero}.`, 'Row 2: choose the client.']);
-    assert.deepEqual(vm.rows[0]!.amount, { kind: 'add', amount: '0.00' });
+    assert.deepEqual(vm.rows[0]!.amount, { kind: 'add', basis: 'amount', amount: '0.00', pct: '0.00' });
     assert.deepEqual(vm.rows[1]!.clientSelect, { options: [{ value: '', label: 'Choose the client' }, ...vm.clients], value: '' });
     // the typed amount through the same commit rule and parser as part 1
     const c = commitField(vm.rows[0]!.amount, 'amount', '0.5', 'crore');
     assert.deepEqual(c, { kind: 'change', q: { basis: 'amount', paise: 500_000_000 } });
     assert.deepEqual(commitField(vm.rows[0]!.amount, 'amount', '1,5', 'crore'), { kind: 'error', message: x1('crore') });
     assert.deepEqual(commitField(vm.rows[0]!.amount, 'amount', '0.00', 'crore'), { kind: 'same' });
-    assert.deepEqual(commitField(vm.rows[0]!.amount, 'pct', '5', 'crore'), { kind: 'same' }, 'no percent on a New Addition');
+    assert.deepEqual(commitField(vm.rows[0]!.amount, 'pct', '5', 'crore'), { kind: 'change', q: { basis: 'pct', bp: 500 } }, 'CR-0070: a percent too');
     const row0 = s.scenario.plan.rows[0]!;
     assert.deepEqual((withQuantity(row0, { basis: 'amount', paise: 7 }) as { add: unknown }).add, { basis: 'amount', paise: 7 });
-    assert.equal(withQuantity(row0, { basis: 'pct', bp: 7 }), null);
+    assert.deepEqual((withQuantity(row0, { basis: 'pct', bp: 500 }) as { add: unknown }).add, { basis: 'pct', bp: 500 });
     assert.deepEqual((withNewAdditionClient(row0, 'cl_b') as { client: string }).client, 'cl_b');
     assert.equal(withNewAdditionClient(row0, 'cl_a'), null);
   });
@@ -688,6 +832,84 @@ describe('W-139: the fund picker (item 3, L1 L2 L3, C2 to C5, D116)', () => {
     assert.ok(per < 5, `${per.toFixed(2)} ms a call`);
     const p = pickerVM(real, 'hdfc mid', { holdings: [], clients: CLIENTS });
     assert.ok(p.results.length > 0 && p.results.every((r) => /hdfc/i.test(r.name) && /mid/i.test(r.name)));
+  });
+});
+
+describe('CR-0070: an amount or a percent, for every action; each percent box says what it is of (D467)', () => {
+  // A: h1 4.00 + h3 3.00 = 7.00; B: h2 1.00 + h4 2.00 = 3.00
+  const topUp = (ids: string[], client: string, add: Qty) => ({ action: 'Top-Up', holdingIds: ids, client, add, rationale: '' }) as never;
+  const added = (fund: FundChoice, client: string, add: Qty) => ({ ...newAdditionInput(fund, client), add }) as never;
+  const line = (r: Review['rows'][number]) => [r.amount.kind === 'retain' || r.amount.kind === 'exit' ? r.amount.kind : `${r.amount.amount} | ${r.amount.pct}`, r.pctOf?.label ?? null, r.pctOf?.text ?? null, r.ofText];
+
+  test('a New Addition typed as 5 % of the portfolio: 0.35 of A\'s 7.00 and 0.15 of B\'s 3.00; the plan takes the same', () => {
+    const s = stateOf(FAMILY, [added(TYPED_GILT, 'cl_a', pctOfRelease(500)), added(TYPED_GILT, 'cl_b', pctOfRelease(500))]);
+    const vm = vm2(s);
+    assert.deepEqual(vm.rows.map(line), [
+      ['0.35 | 5.00', '% of the portfolio (this client)', 'of 7.00', null], ['0.15 | 5.00', '% of the portfolio (this client)', 'of 3.00', null],
+    ]);
+    assert.deepEqual([vm.rows[0]!.sortAmount, vm.rows[1]!.sortAmount], [350_000_000, 150_000_000]);
+    assert.deepEqual(applied(s).changes.map((c) => c.after), [350_000_000, 150_000_000]);
+    assert.equal(boxLine(vm)[3], 'New Addition|2 instruments|0.50|5.00% of portfolio');
+  });
+
+  test('without its client a New Addition keeps what was typed and the other box is empty', () => {
+    const vm = vm2(stateOf(FAMILY, [added(TYPED_GILT, '', pctOfRelease(500)), added(TYPED_GILT, '', amt(CR))]));
+    assert.deepEqual(vm.rows.map(line), [[' | 5.00', '% of the portfolio (this client)', null, null], ['1.00 | ', '% of the portfolio (this client)', null, null]]);
+    assert.deepEqual(vm.rows.map((r) => r.sortAmount), [null, CR]);
+    assert.equal(otherBox({ basis: 'amount', amount: '0.00', pct: '' }, null, 'pct', '5', 'crore'), '');
+    assert.equal(otherBox({ basis: 'amount', amount: '0.00', pct: '' }, null, 'amount', '5', 'crore'), '');
+  });
+
+  test('the label and the base of every row: a sale and a Top-Up of the holding (D478), a proposed fund of the money released', () => {
+    const vm = vm2(stateOf(FAMILY, [
+      partialRow(['h3'], 'cl_a', pctOfRelease(2500), [{ fund: TYPED_GILT, share: pctOfRelease(4000) }]), topUp(['h1'], 'cl_a', pctOfRelease(1000)),
+      { action: 'Retain', holdingIds: ['h4'], client: 'cl_b', rationale: '' } as never, exitRow(['h2'], 'cl_b', []),
+    ]));
+    assert.deepEqual(vm.rows.map(line), [
+      ['0.75 | 25.00', '% of this holding', null, 'of 3.00'], ['0.40 | 10.00', '% of this holding', null, 'of 4.00'], ['retain', null, null, 'of 2.00'], ['exit', null, null, 'of 1.00'],
+    ]);
+    assert.deepEqual([vm.rows[0]!.dests![0]!.release, vm.rows[0]!.dests![0]!.cell], [750_000_000, { kind: 'qty', basis: 'pct', amount: '0.30', pct: '40.00' }]);
+    assert.equal(WS.destShare, '% of the money released');
+    // a review of one client: no word on whose portfolio
+    const one = stateOf([h1, h3], [added(TYPED_GILT, 'cl_a', pctOfRelease(1000))]);
+    assert.equal(vm2({ ...one, review: { ...one.review!, clients: CLIENTS.slice(0, 1) as never } }).rows[0]!.pctOf!.label, '% of the portfolio');
+    assert.deepEqual([1, 2].map(portfolioShare), ['% of the portfolio', '% of the portfolio (this client)']);
+  });
+
+  test('addFormBase: what the add form\'s percent is of, for the fund and the client chosen', () => {
+    const [alpha, bravo] = fundEntries(FAMILY, CLIENTS);
+    assert.deepEqual([addFormBase(alpha!, 'combined'), addFormBase(alpha!, 'cl_a'), addFormBase(alpha!, 'cl_b'), addFormBase(bravo!, 'combined')], [5 * CR, 4 * CR, CR, 3 * CR]);
+  });
+
+  test('while one box is typed in the other shows what it comes to; a text that is no number, or the figure shown before, gives the figure shown before', () => {
+    const stored = { basis: 'amount', amount: '1.00', pct: '20.00' } as const; // 1.00 of Alpha's 5.00
+    const amountToPct: [string, string][] = [['1.25', '25.00'], ['0.0001', '0.00'], ['5', '100.00'], ['6', '120.00'], ['1.00', '20.00'], ['', '20.00'], ['1,5', '20.00'], ['abc', '20.00'], ['.', '20.00']];
+    for (const [text, want] of amountToPct) assert.equal(otherBox(stored, 5 * CR, 'amount', text, 'crore'), want, `amount ${text}`);
+    const pctToAmount: [string, string][] = [['25', '1.25'], ['33.33', '1.67'], ['100', '5.00'], ['20.00', '1.00'], ['20', '1.00'], ['', '1.00'], ['33.333', '1.00'], ['x', '1.00']];
+    for (const [text, want] of pctToAmount) assert.equal(otherBox(stored, 5 * CR, 'pct', text, 'crore'), want, `percent ${text}`);
+    // the add form starts empty, and in Lakh
+    assert.deepEqual(['', '0.5', 'abc'].map((t) => otherBox(null, 5 * CR, 'amount', t, 'crore')), ['', '10.00', '']);
+    assert.deepEqual(['', '10', '1.234'].map((t) => otherBox(null, 5 * CR, 'pct', t, 'lakh')), ['', '50.00', '']);
+    assert.equal(otherBox(null, 0, 'amount', '1', 'crore'), '', 'a percent of nothing is no percent');
+  });
+
+  test('what the other box shows while typing is what it shows once the plan has it: every action, both boxes', () => {
+    const rows = [partialRow(['h1', 'h2'], 'combined', amt(CR)), topUp(['h3'], 'cl_a', amt(CR)), added(TYPED_GILT, 'cl_b', amt(CR))];
+    for (const [i, row] of rows.entries()) {
+      for (const field of ['amount', 'pct'] as const) {
+        for (const text of ['0.5', '1.333333333', '7', '12.34', '99.99', '0.01', '3']) {
+          const s = stateOf(FAMILY, [row]);
+          const r = vm2(s).rows[0]!;
+          assert.ok(r.amount.kind === 'qty' || r.amount.kind === 'add');
+          if (r.amount.kind !== 'qty' && r.amount.kind !== 'add') return;
+          const c = commitField(r.amount, field, text, 'crore');
+          if (c.kind !== 'change') continue; // a percent with more than two decimals
+          const after = vm2(stateOf(FAMILY, [withQuantity(s.scenario.plan.rows[0]!, c.q) as never])).rows[0]!.amount as { basis: string; amount: string; pct: string };
+          assert.equal(otherBox(r.amount, r.pctOf!.base, field, text, 'crore'), field === 'amount' ? after.pct : after.amount, `row ${i} ${field} ${text}`);
+          assert.equal(after.basis, field, 'the one typed last is the plan\'s');
+        }
+      }
+    }
   });
 });
 

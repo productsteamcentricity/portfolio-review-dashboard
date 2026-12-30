@@ -13,8 +13,8 @@ import { SURCHARGE_BANDS, TAX_RULES_V1, surchargeBandFor, surchargeCapFor } from
 import { PLAN_TAX, noPlanTax, planMoney, planRate, planTaxActionsNote, planTaxOfReview, planTaxPlace, type PlanTaxVM } from '../../../app/src/views/plan-tax-vm.ts';
 import { buildTaxVM, clientKeyOf, NO_TAX, TAX_GRANDFATHER_NOTE, type TaxChoice } from '../../../app/src/views/tax-vm.ts';
 import type { LotDetail } from '../../../app/src/engine/tax/lots.ts';
-import { tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
-import { FUND, KIND, KINDS_BOOK, KINDS_SALES, KNOWN, ONE, PLAN_TAX_BOOK, SALES, TWO, VALUE, VALUE_BOOK, VALUE_SALES } from '../../helpers/plan-tax-book.ts';
+import { flow, hold, tabStore, type TabBook } from '../../helpers/tax-tab-book.ts';
+import { FUND, KIND, KINDS_BOOK, KINDS_SALES, KNOWN, ONE, PLAN_TAX_BOOK, SALES, sell, TWO, VALUE, VALUE_BOOK, VALUE_SALES } from '../../helpers/plan-tax-book.ts';
 
 type On = Extract<PlanTaxVM, { kind: 'tax' }>;
 const day = (y: number, m: number, d: number): number => ymdToDay(y, m, d)!;
@@ -419,6 +419,24 @@ describe('the engine on records given by hand', () => {
     const h = review.holdings[0]!;
     const t = planTax({ positions: [], unreconciled: [], unmapped: [] }, review.holdings, [{ holdingId: h.id, before: 100, after: 100 }, { holdingId: h.id, before: 0, after: 500 }], { asOn: day(2026, 9, 30) });
     assert.deepEqual([t.sales.length, t.clients.length, t.worked, t.family.tax.kind], [0, 0, 0, 'missing']);
+  });
+  test('CR-0070: the units of a sale are the plan\'s own, to the thousandth, and every unit on file for the whole; a change without them is its amount at the value of a unit', () => {
+    const { review, irr, changes } = setup(PLAN_TAX_BOOK, [[FUND.flexi, 7500], [FUND.small, 10000]]);
+    const id = (name: string): string => review.holdings.find((h) => h.instrumentName === name)!.id;
+    const sold = (units: Record<string, { before: number; after: number } | null>): (number | null)[] => {
+      const vm = planTaxOfReview(review, irr, null, NO_TAX, changes.map((c) => (c.holdingId in units ? { ...c, units: units[c.holdingId]! } : c))) as On;
+      return [FUND.flexi, FUND.small].map((name) => vm.engine.sales.find((s) => s.name === name)!.units);
+    };
+    assert.deepEqual(sold({}), [240_000, 30_000]);
+    assert.deepEqual(sold({ [id(FUND.flexi)]: { before: 320_000, after: 80_000.123 }, [id(FUND.small)]: { before: 30_000.4321, after: 0 } }), [239_999.877, 30_000.4321]);
+    assert.deepEqual(sold({ [id(FUND.flexi)]: null }), [240_000, 30_000]);
+    // from the worksheet to the tax: the plan of the book, sold through the store
+    const store = tabStore(PLAN_TAX_BOOK);
+    sell()(store);
+    const plan = store.get().afterPlan!.outcome.changes.filter((c) => c.after < c.before);
+    const tax = planTaxOfReview(store.get().review, irr, null, NO_TAX, plan) as On;
+    assert.equal(plan.length, SALES.length);
+    assert.deepEqual(tax.engine.sales.map((s) => s.units), plan.map((c) => c.units!.before - c.units!.after));
   });
   test('the words of an amount and of a rate', () => {
     assert.deepEqual([planMoney(897325), planMoney(17_200_000), planMoney(-200_000), planMoney(9_999_999)], ['₹8.97 L', '₹1.72 Cr', '-₹2.00 L', '₹1.00 Cr']);
