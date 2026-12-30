@@ -53,6 +53,12 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 - **The AI Analyst's first page (C-40)** has one table of its three figures and two tables that end together: 10 objects in place of 21.
 - **Market Update:** a side note that repeats a sentence of a box on the same slide is printed once.
 
+### Fixed (W-306, CR-0077, new dashboard's deck, workbook and Rebalancing screen; in review)
+
+- **A Direct plan that the rebalancing plan buys has its returns after the plan.** It showed "-" on the after-plan analytics and "No performance data" on Performance: Proposed
+  Funds, though the Direct list has them. It is read at the Direct plan's figures, and the page says so. A review without a plan, or whose plan buys only Regular plans, is the
+  same. Record: [CR-0077](docs/change-requests/CR-0077-returns-of-a-bought-direct-plan.md).
+
 ### Changed (W-290, CR-0064, new dashboard's deck, workbook and Rebalancing screen; in review)
 
 - **A switch of a scheme to its Direct plan is no exit and no new fund.** The number of funds, the scheme's share and the shares of the fund houses stay; the
