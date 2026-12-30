@@ -9,14 +9,15 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
   the same words with the same stated plan and option; the Growth and the IDCW option of a scheme are two instruments. It is the join of the
   new dashboard. A holding that joins nothing keeps the base file's figure. The totals, the Fund IRR page, the observations, the CIO pages and the AI
   Analyst follow.
-- **One fund through two distributors: each row its own XIRR,** where the report names a distributor for every transaction of the fund and
-  each row matches one; else the rows share the fund's figure, as before. A line of the Fund IRR page stays the fund's own figure. Transactions of a
+- **One fund through two distributors: each row its own XIRR,** where every distributor of the fund is a whole account: its units bought less sold are
+  those of its Closing row, and none moved from one distributor to another. A change of distributor is no sale: after one, and wherever units
+  cannot be told, the rows share the fund's figure, as before. A line of the Fund IRR page stays the fund's own figure. Transactions of a
   distributor that no row carries are in no row and are counted in the note.
 - **The status line names a holding whose XIRR from the report is more than 1 point outside the base file's,** with both figures, five names at most; two files
   more than 31 days apart are not compared, and it says so. On the screen only.
 - **A report removed or replaced:** the holdings go back to the base file's figures.
 - The insight bundle is built again (a holding's figures off its row). The page: MD5 `6E3F2D2E4B9BB6835962E9817FBC9051` ->
-  `C62142B528532106A6428B79E3398294`; `data/` is untouched. Record: [CR-0080](docs/change-requests/CR-0080-irr-join.md).
+  `A1F3DCA7D20B5CC9C9F7363CFFBF7FB9`; `data/` is untouched. Record: [CR-0080](docs/change-requests/CR-0080-irr-join.md).
 
 ### Added (W-289, CR-0063, new dashboard's deck; in review: a calculation on the deck, merged only with the financial review's GO and the owner's yes)
 - **Cost and Tax Impact, one slide straight after Portfolio Actions,** in a With Rebalancing deck whose plan sells a holding with purchase lots on
