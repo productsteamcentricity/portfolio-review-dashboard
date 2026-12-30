@@ -85,7 +85,8 @@ export function debtAnalyticsSheet(lt: LookthroughExport, label: (id: string) =>
   ] : [{ block: 'Issuer list coverage', name: 'Issuer list coverage', kind: 'Note', status: [STATUS.NOT_AVAILABLE], notes: [ISSUER_COVERAGE_NOT_COMPUTED] }];
 
   const lines: LtLine[] = [
-    { block: 'Exposure', name: 'Debt exposure', cr: d.exposure, notes: vmNotes(vm.exposure, vm.notes) },
+    { block: 'Exposure', name: 'Debt exposure', cr: d.exposure, notes: [...vmNotes(vm.exposure, vm.notes), ...(vm.arbitrage?.note ? [vm.arbitrage.note] : [])] }, // CR-0076
+    ...(vm.arbitrage?.asHeld ? [{ block: 'Exposure', name: 'Arbitrage funds counted as held', kind: 'Note', notes: [vm.arbitrage.asHeld] }] : []),
     ...uploadNoteLines('Exposure', 'sheet', contributorItems(d.contributors, label)), // W-74
     { block: 'Exposure', name: 'Credit exposure (the three buckets)', cr: bk.creditExposure },
     ...bk.buckets.map(bucket),

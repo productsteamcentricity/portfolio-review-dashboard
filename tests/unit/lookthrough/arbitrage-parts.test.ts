@@ -205,3 +205,15 @@ describe('every arbitrage record of the committed month', () => {
     }
   });
 });
+
+// the owner, 30 Dec 2026: "just apply it to arbitrage funds, leave other hybrid funds as it is, no change"
+describe('every other hybrid record of the committed month', () => {
+  test('none is split, also where its record lists short futures: the blocks read the very same list', () => {
+    const names = Object.keys(now.HYBRID_ANALYTICS!).filter((k) => !isHedgedScheme(null, k, k));
+    const items = bookHoldings(xlsx, names.map((name, i) => bookRow({ name, cat: 'Hybrid Fund', asset: 'Hybrid', mv: 1e7, folio: `B-${i}` }))).map((h): Item => ({ h, lt: lookthroughOf(h, committedLookthroughContext()), cmv: 1 }));
+    const hedged = items.filter((x) => (x.lt.sleeveSum?.shortFuturesPct ?? 0) < 0).map((x) => x.h.instrumentName);
+    assert.ok(hedged.some((n) => /Equity Savings/.test(n)) && hedged.some((n) => /Balanced Advantage/.test(n)) && hedged.some((n) => /Multi Asset/.test(n)), hedged.join('; '));
+    const a = arbitrageItems(items, map);
+    assert.ok(a.equityItems === items && a.debtItems === items && a.splits.size === 0 && a.parts === null);
+  });
+});

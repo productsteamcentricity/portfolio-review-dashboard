@@ -53,6 +53,9 @@ function className(name: string): string {
 function capName(label: string): string {
   return label.replace(/ Cap$/, ' caps').toLowerCase();
 }
+/** CR-0076: the line of the arbitrage funds' cash in the market caps and the sectors (engine/lookthrough/block.ts): a part of the equity
+ * look-through, the last line of the table, and no size or sector, so no sentence ranks it. */
+export const isArbitrageCashRow = (r: { key?: string }): boolean => r.key?.endsWith('.beside:cash') === true;
 
 /** "a, b and c". */
 const list = (xs: readonly string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
@@ -74,10 +77,10 @@ export function assetInsight(overview: Pick<OverviewVM, 'charts'>, equity: Pick<
     : `no asset class holds half of the portfolio: ${mix(ranked)}.`;
   let out = against + (against === '' ? lead.charAt(0).toUpperCase() + lead.slice(1) : lead);
   const caps = equity ? equity.marketCap.rows.filter((r) => shown(r.pct.display) !== null) : [];
-  if (caps.length > 0 && caps.length === (equity?.marketCap.rows.length ?? 0)) {
+  if (caps.some((r) => !isArbitrageCashRow(r)) && caps.length === (equity?.marketCap.rows.length ?? 0)) {
     // The look-through's figures are not in C-08's table, so their markers are said in words, once, not beside each figure.
     const marks = new Set(caps.flatMap((r) => (r.pct.display.marker ? [r.pct.display.marker] : [])));
-    out += ` Within the equity${markerWords(marks)}, ${list(caps.map((r, i) => `${capName(r.label)} ${i === 0 ? 'are ' : ''}${r.pct.display.text}`))}.`;
+    out += ` Within the equity${markerWords(marks)}, ${list(caps.map((r, i) => (isArbitrageCashRow(r) ? `the cash of arbitrage funds ${r.pct.display.text}` : `${capName(r.label)} ${i === 0 ? 'are ' : ''}${r.pct.display.text}`)))}.`;
   }
   return out;
 }

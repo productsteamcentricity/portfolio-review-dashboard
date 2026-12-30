@@ -4,6 +4,19 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Changed (W-304, CR-0076, new dashboard; in review: figures on screen, deck and workbook change, merged only with the financial review's GO)
+- **An arbitrage fund counts as cash and debt, on the owner's rule of 30 Dec 2026.** Its shares and its cash are one line, "Cash & Equivalents", inside the 100% of the
+  equity analytics (market caps and sectors); its debt papers and debt funds alone are in the debt analytics. Its shares are no size of company, no sector, no
+  company of the top list and no stock of the counts. It has no net equity in the allocation by look-through, also where its shares are more than its futures.
+- **It is in no overlap:** not in the matrix, the pairs, the average, the slide, the workbook or the overlap after a plan. The sentence on how a hybrid fund is measured
+  loses the word "arbitrage", in every book.
+- **Said where it counts:** under the equity tables and on C-15, "Arbitrage funds: their hedged shares and cash are shown as cash; the rest is in debt."; under "Debt and cash" of
+  the allocation, "of which cash in arbitrage funds"; C-15 draws the cash as a last column and a last bar, in dark grey.
+- **The IPS rows** on market caps, the largest sector, stock and issuer, and the ratings follow the new shares; the allocation rows and the cash row stay as ruled on
+  22 Dec 2026. The average yield and duration stay as they were.
+- A record that cannot be split counts as before and is named with the reason. Every other hybrid fund, the tax class and the current dashboard with its bundle are unchanged.
+  Record: [CR-0076](docs/change-requests/CR-0076-arbitrage-as-cash.md).
+
 ### Added (W-289, CR-0063, new dashboard's deck; in review: a calculation on the deck, merged only with the financial review's GO and the owner's yes)
 - **Cost and Tax Impact, one slide straight after Portfolio Actions,** in a With Rebalancing deck whose plan sells a holding with purchase lots on
   file: for each investor and the family, in ₹ Lakh, the value redeemed, the long- and short-term gains, the losses set off, the exemption

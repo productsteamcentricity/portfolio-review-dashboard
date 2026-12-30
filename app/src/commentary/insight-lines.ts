@@ -6,7 +6,7 @@ import type { AmcVM } from '../views/overlap-vm.ts';
 import type { EquityVM } from '../views/lookthrough-vm.ts';
 import type { Figure, OverviewVM } from '../views/overview-vm.ts';
 import type { AmcConcentration } from '../model/lookthrough.ts';
-import { amcInsight, assetInsight, equityInsight, type InsightMode } from '../views/insights.ts';
+import { amcInsight, assetInsight, equityInsight, isArbitrageCashRow, type InsightMode } from '../views/insights.ts';
 import { count } from '../insights/language/format.ts';
 import { joinList } from './say.ts';
 
@@ -23,9 +23,11 @@ export function deckAssetInsight(overview: Pick<OverviewVM, 'charts'>, equity: P
   const lead = num(ranked[0]!.pct) >= HALF
     ? `the portfolio leans on ${top}${next === null ? ' alone' : `; ${next} is the next largest class`}.`
     : `no asset class holds half of the portfolio; ${top} is the largest${next === null ? '' : ` and ${next} the next`}.`;
-  const all = (equity?.marketCap.rows ?? []).filter((r) => r.pct.value.kind === 'value').sort((a, b) => num(b.pct) - num(a.pct));
+  const rows = equity?.marketCap.rows ?? [], cash = rows.filter(isArbitrageCashRow).reduce((t, r) => t + num(r.pct), 0);
+  const all = rows.filter((r) => r.pct.value.kind === 'value' && !isArbitrageCashRow(r)).sort((a, b) => num(b.pct) - num(a.pct));
+  // CR-0076: the sizes are compared with one another; the cash of arbitrage funds is a part of the equity look-through and no size
   const inside = all.length === 0 || num(all[0]!.pct) <= 0 ? ''
-    : num(all[0]!.pct) >= HALF ? ` Within the equity, ${caps(all[0]!.label)} outweigh all other sizes together.` : ` Within the equity, ${caps(all[0]!.label)} are the largest part but hold less than half.`;
+    : num(all[0]!.pct) >= HALF * (1 - cash / 100) ? ` Within the equity, ${caps(all[0]!.label)} outweigh all other sizes together.` : ` Within the equity, ${caps(all[0]!.label)} are the largest ${cash > 0 ? 'size' : 'part'} but hold less than half.`;
   return (profile === null ? lead.charAt(0).toUpperCase() + lead.slice(1) : `Reviewed against the ${profile} risk profile, ${lead}`) + inside;
 }
 

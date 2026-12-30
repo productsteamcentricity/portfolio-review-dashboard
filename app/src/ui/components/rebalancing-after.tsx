@@ -117,6 +117,8 @@ export function RebalancingAfter({ vm }: { vm: AfterPlanScreenVM }) {
                 <LtTableView id="rb-post-mcap" caption={`Market cap, ${post.equity.mix.shareOf}`} {...tableProps(post.equity.marketCap)} unit={post.equity.unit} labelHead="Market cap" />
                 <LtTableView id="rb-post-sectors" caption={`Sectors, ${post.equity.mix.shareOf}`} {...tableProps(post.equity.sectors)} unit={post.equity.unit} labelHead="Sector" />
               </div>
+              {/* CR-0076: as under section 4's split */}
+              {post.equity.arbitrage ? <p class="muted" id="rb-post-eq-arbitrage">{[post.equity.arbitrage.note, post.equity.arbitrage.asHeld].filter((x) => x !== null).join(' ')}</p> : null}
               <LtTableView id="rb-post-companies" caption={`Top companies, ${post.equity.mix.shareOf}`} {...tableProps(post.equity.companies)} unit={post.equity.unit} labelHead="Company" />
             </>
           )

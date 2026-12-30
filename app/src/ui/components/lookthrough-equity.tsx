@@ -70,6 +70,8 @@ export function EquityLookthrough({ vm, allocation, scopeLabel }: { vm: EquityVM
             {vm.sectorsNotRanked !== null ? <p class="muted" id="lt-equity-sectors-not-ranked">{vm.sectorsNotRanked}</p> : null}
           </div>
         </div>
+        {/* CR-0076: once on the page, small, only where an arbitrage fund is held */}
+        {vm.arbitrage ? <p class="muted" id="lt-equity-arbitrage">{[vm.arbitrage.note, vm.arbitrage.asHeld].filter((x) => x !== null).join(' ')}</p> : null}
         <LtTableView id="lt-equity-companies" caption={`Top 20 company lines, ${vm.mix.shareOf}`} {...tableProps(vm.companies)} unit={unit} labelHead="Company"
           extra={{ head: 'Market cap', byKey: vm.companyMarketCap }} />
         {vm.companiesNotRanked !== null ? <p class="muted" id="lt-equity-companies-not-ranked">{vm.companiesNotRanked}</p> : null}

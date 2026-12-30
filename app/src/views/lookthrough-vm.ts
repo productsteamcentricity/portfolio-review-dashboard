@@ -24,13 +24,23 @@ export type LtRow = {
   /** Unique within the view-model. */
   key: string;
   label: string;
-  kind: LookthroughLineKind | 'total' | 'allocation';
+  /** 'of-which': a part of the line above it (`ofWhich`). */
+  kind: LookthroughLineKind | 'total' | 'allocation' | 'of-which';
   cr: Figure;
   pct: Figure;
   /** The length of the share bar, 0 to 100: 0 for a negative or missing share (a negative line has no bar). */
   bar: number;
   flags: RowFlag[];
+  /** CR-0076 (D506): a part of this line, printed small under it and in no sum: the cash of the arbitrage funds under Debt and cash. */
+  ofWhich?: LtRow;
 };
+
+/**
+ * CR-0076 (D490): what the analytics say of the scope's arbitrage funds. `note`: the rule, once and small, where a fund is counted by it
+ * (its hedged shares and its cash are the line "Cash & Equivalents"); `asHeld`: the funds whose record does not allow the split, counted
+ * as they are held, each with why. Null for none.
+ */
+export type LtArbitrage = { note: string | null; asHeld: string | null };
 
 /** A series as a table: the lines shown (fold applied), the total of the unrounded lines, the note of the fold. */
 export type LtTable = {
@@ -97,6 +107,8 @@ export type EquityVM = LtBlockVM & {
   /** W-29b (review B2): what the market cap, sector and company shares are shares of (for each table's caption), and the
    * sentence beside them worded from the coverage; below whole coverage their figures carry the partial mark. */
   mix: { shareOf: string; text: string };
+  /** CR-0076: absent when the scope has no arbitrage fund with a record; the words of `mix` and `contributorsShareOf` follow it. */
+  arbitrage?: LtArbitrage;
   marketCap: LtTable;
   sectors: LtTable;
   /** The three largest sectors together: the engine's `sectorTop3` (W-39): the source's catch-all lines never ranked (the
@@ -152,6 +164,8 @@ export type LtCrLine = { key: string; label: string; cr: Figure };
 
 export type DebtVM = LtBlockVM & {
   unit: DisplayUnit;
+  /** CR-0076: as EquityVM.arbitrage: here the debt papers and the debt funds of an arbitrage fund, without its cash. */
+  arbitrage?: LtArbitrage;
   /** The three buckets, then the two lines beside them, the unmapped labels and what the source gives no rating for; total. */
   buckets: LtTable;
   /** Each bucket as a share of the credit exposure (the three sum to 100), for a chart of the buckets alone. */
@@ -171,8 +185,8 @@ export type DebtVM = LtBlockVM & {
    * carry the MF Monitor's own date, or say it records none. */
   asOn: string;
   /** W-32 (part 1 f): the debt exposure and the allocation's Debt and cash line, both printed, and the lines between them (the
-   * floor of arbitrage schemes, the equity the arbitrage flag hedges, any rest), each the engine's figure; the sentence says why
-   * they differ. `lines` holds only the parts that are not 0; `same` is true when the two figures are one. */
+   * floor of arbitrage schemes, the equity the arbitrage flag hedges, the cash of arbitrage funds (CR-0076), any rest), each the
+   * engine's figure; the sentence says why they differ. `lines` holds only the parts that are not 0; `same` is true when the two figures are one. */
   vsAllocation: { lines: LtCrLine[]; text: string; same: boolean; rounding: string | null };
   notes: Note[];
 };
@@ -181,7 +195,7 @@ export type DebtVM = LtBlockVM & {
  * The scope's market value split by look-through: net equity, debt and cash (with the equity the arbitrage flag hedges, the
  * owner's ruling of 3 Dec 2026), other derivatives, not looked through and the excess of unruled records add up to the total;
  * gross equity, short futures, sold options and, when an arbitrage scheme is floored, net equity before the floor stand beside
- * it and are never added to debt.
+ * it and are never added to debt. The line of debt and cash names the cash of the arbitrage funds in it (`ofWhich`, CR-0076).
  */
 export type AllocationVM = {
   unit: DisplayUnit;

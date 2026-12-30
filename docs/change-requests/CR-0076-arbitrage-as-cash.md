@@ -1,0 +1,122 @@
+# CR-0076: an arbitrage fund counts as cash and debt in the look-through of the new dashboard
+
+- **Asked (the owner, 30 Dec 2026, typed):**
+  1. 12:13: "For arbitrage fund, the gross equity + Cash should be counted as cash as part of equity analytics and rest as debt".
+  2. 12:33, to the question "Should arbitrage funds also be left out of the overlap slide?": "Leave them out".
+  3. 13:40, of arbitrage funds: "In case of arbitrage funds, since all positions by the mandate of SEBI are needed to be hedged, net equity
+     becomes 0, debt remains the same and rest is allocated as cash".
+  4. 14:09: "One correction - The rule shared earlier, just apply it to arbitrage funds, leave other hybrid funds as it is, no change".
+- He considered the same rule for every hybrid fund and kept it to arbitrage funds.
+- **Status:** in review (W-304, branch `feat/arbitrage-as-cash`, 30 Dec 2026). Figures on the screen, the deck and the workbook change, so it is merged only with the
+  financial review's GO.
+- **Scope:** the new dashboard. The current dashboard's `index.html` and its insights bundle are byte for byte the same. The tax class, the category and asset class, the
+  returns, the benchmark and the cost of an arbitrage fund do not change. Neither does anything of any other hybrid fund (equity savings, balanced advantage, multi asset,
+  aggressive, conservative), whatever hedges its record lists.
+
+## The rule
+
+An arbitrage fund buys shares and sells the same shares forward: what it earns is close to interest, and its shares rise and fall with nothing. Counted as shares, they made a
+portfolio look more invested in large companies, banks and single names than it is, and made two arbitrage funds look like the same fund twice.
+
+Each arbitrage fund is now two parts, which add up to 100% of it:
+
+| Part | What it is | Where it counts |
+| --- | --- | --- |
+| debt | its debt papers and its units of debt funds | the debt analytics, without the fund's cash |
+| cash | the rest: the shares it holds and its cash | the equity analytics, as one line, "Cash & Equivalents", inside the 100% |
+
+The parts are read from the fund's record: the debt part is the debt and cash the source lists, less the rating lines the house rating map files under "Cash & Equivalents"; the cash
+part is 100 less that. Where the source lists the short futures, the money that stands against them is in the fund's cash line, so the cash is taken net: shares of 60, short futures of
+-60, a cash line of 65 and debt papers of 35 give 65 of cash and 35 of debt, never 125.
+
+The two ways to work it out (the shares, the legs and the cash added up; 100 less the debt papers) agree on all 40 arbitrage records of the committed month, to 0.00. Across them the debt
+part runs from 0% to 38% of a fund.
+
+- **Which funds.** An arbitrage fund by its category or its name (his ruling of 4 Dec 2026), under any asset class. A fund of funds is none: the 25 "Income Plus Arbitrage" funds are not
+  looked through, as before.
+- **No guess.** A record without shares, without a rating split, or whose parts do not add up to 100 is not split. The fund then counts as it did before, and the page names it with the
+  reason. No record of the committed month is in this case.
+- **One place decides it:** `engine/lookthrough/arbitrage.ts`. The equity block, the debt block and the allocation of a scope read the parts from it; no view, slide or sheet works them
+  out again. A holding's own record keeps its shares as held.
+
+## The example
+
+An invented book of 10 Crore, 2 of it in an arbitrage fund (`tests/helpers/arbitrage-world.ts`, worked by hand): 60% shares, short futures of -60%, 65% in the cash line, 20% bank papers,
+15% units of a debt fund. So 1.30 Crore of it is cash and 0.70 Crore debt.
+
+| | Before | Now |
+| --- | --- | --- |
+| Equity looked through, Crore | 5.80 | 5.90: shares of 4.60 and cash of 1.30 |
+| Large Cap | 4.36 (75.17%) | 3.40 (57.63%) |
+| Mid Cap | 1.14 (19.66%) | 0.90 (15.25%) |
+| Small Cap | 0.30 (5.17%) | 0.30 (5.08%) |
+| Cash & Equivalents, in the market caps | none | 1.30 (22.03%) |
+| Sectors: Bank, IT, Auto | 56.90%, 28.62%, 14.48% | 45.76%, 22.03%, 10.17%, and cash 22.03% |
+| Stock positions; unique companies | 11; 6 | 8; 5 |
+| Debt looked through, Crore | 5.40 | 4.10 |
+| Allocation by look-through: Equity, net; Debt and cash | 4.60; 5.40 | the same; of the 5.40, 1.30 is "cash in arbitrage funds" |
+| Overlap: the pairs with the arbitrage fund | 46%, 48% and 25% | none; the other three pairs as before |
+
+A fund whose shares are more than its short futures (70 against 35, say) had 35% of net equity in the allocation. It has none now: his words of 13:40.
+
+## Where it shows
+
+| Place | Before | Now |
+| --- | --- | --- |
+| Portfolio Analytics on the screen, equity | the fund's shares among the caps, the sectors, the companies and the counts | "Cash & Equivalents" is the last line of the market caps and of the sectors. Under them, once: "Arbitrage funds: their hedged shares and cash are shown as cash; the rest is in debt." |
+| The same, allocation by look-through | "Debt and cash" | the same line and amount; under it, small: "of which cash in arbitrage funds", with its amount and share (D506) |
+| The same, debt | the fund's cash among the ratings, the issuer types and the issuers | its debt papers and debt funds alone. The lines from the debt look-through to "Debt and cash" have one more: "Added: cash in arbitrage funds (their hedged shares and their cash)" |
+| Equity Analytics, the slide (C-15) and the proposed one | three columns of market caps; the largest sectors | a fourth column and a last bar, "Cash & Equivalents", in dark grey beside the gold (contrast 2.72 to 1, so a grey print tells them apart); "Top 10 Sectors and Cash"; the rule's sentence in the footnote |
+| Overlap: the screen, the slide (C-17), the workbook, the overlap after a plan | the fund in the matrix, the pairs and the average | not in it. Once, small, where one is held: "Arbitrage funds are left out: their shares are counted as cash." A scope left with one fund or none says why it has no overlap |
+| The workbook's Equity Analytics sheet | - | the exposure rows add up: the gross equity, and "Cash in arbitrage funds (their hedged shares and their cash)" |
+| Portfolio Snapshot and Observations | the shares of the same analytics | the same figures as the slides print; no sentence calls the cash a size, a sector or a company |
+
+Every share of the equity analytics is a share of the shares and that cash together. The page and the workbook say so beside each table ("shares of the gross equity looked through and
+the cash of arbitrage funds").
+
+## The IPS table
+
+His rulings of 22 Dec 2026 stand: the allocation rows count the whole arbitrage fund as debt ("Count as debt", "Whole fund as debt"), and the cash row is as it was. The rows that quote the
+make-up of the equity and the debt (large, mid and small cap, the largest sector, stock and issuer, the ratings) follow the analytics (D494): a deck gives one large-cap share, not two.
+On the example, against the Conservative profile:
+
+| Row | Before | Now | Verdict |
+| --- | --- | --- | --- |
+| Equity; Debt; Cash | 46.00%; 54.00%; 8.20% | the same | the same |
+| Large Cap | 75.17% | 57.63% | **was inside the band, is now 12.37 points below it** |
+| Mid Cap; Small Cap | 19.66%; 5.17% | 15.25%; 5.08% | the same |
+| Largest sector | 56.90% | 45.76% | above the limit, by less |
+| Largest stock | 37.76% | 26.95% | above the limit, by less |
+| Largest issuer | 33.33% | 43.90% | above the limit, by more: the debt no longer holds the fund's cash |
+| Sovereign; AAA; AA+ | 7.41%; 70.37%; 16.67% | 9.76%; 60.98%; 21.95% | the same |
+
+A book with much money in arbitrage funds can so fall below the least share of large caps, since the cash is in the base. `engine/ips.ts`, which the current dashboard reads too, is not
+changed: `engine/ips-arbitrage.ts` says what the new dashboard feeds it.
+
+## The rulings it replaces, and those that stay
+
+| The owner's ruling | Now |
+| --- | --- |
+| 3 Dec 2026, net equity of an arbitrage fund: "0 when it is negative and whatever the number is when it is positive" | replaced for the new dashboard: it has none, also where the number is positive |
+| 3 Dec 2026, the arbitrage funds without futures in the vendor's file: "As debt and cash" | stays, and holds of every arbitrage fund. No monthly source for a positive net equity is needed (KI-351) |
+| 4 Dec 2026, the floor at 0 of every arbitrage fund | is in use only for a fund that cannot be split |
+| 8 and 9 Dec 2026, the one sentence on overlap: "A hybrid or arbitrage fund is measured on the whole fund: ..." | the word "arbitrage" goes, in every book, since it is no longer true (D495): "A hybrid fund is measured on the whole fund: ..." |
+| 4 Dec 2026, which funds: "Category or name" | stays |
+| 17 Dec 2026, the average yield and duration: "same as live page for arbitrage funds" | stays: an arbitrage fund counts in them with its debt and its cash together, and the page says so |
+| 22 Dec 2026, the IPS rows | stay, as above |
+
+## No change without an arbitrage fund
+
+A book without an arbitrage fund gives the same deck, workbook and screens, to the byte, but for the one sentence of D495.
+
+## Decisions
+
+The Moderator's, listed for the owner to overturn.
+
+| No. | Decision |
+| --- | --- |
+| D490 | the reading of his words of 12:13: the cash is one line inside the 100% of the equity analytics; only the rest goes to the debt analytics |
+| D491 | an arbitrage fund is in no overlap; what rests on the category (two arbitrage funds doing the same job) stays |
+| D494 | the IPS rows are split by what they quote: allocation and cash as ruled, the make-up by the new shares |
+| D495 | the sentence on how a hybrid fund is measured loses the word "arbitrage" in every book |
+| D506 | "Debt and cash" stays the line it is; the cash of the arbitrage funds is named small under it |
