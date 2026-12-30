@@ -49,6 +49,8 @@ export const GAINS_HEADS = ['Investor', 'Rates Typed', '', 'Status', 'Short Term
 export const BUCKET_HEADS = ['Investor', 'Term and Rate', '', '', 'Gain', 'Losses Set Off', 'Exemption', 'Taxed', 'Tax'] as const;
 
 const text = (s: string): CellSpec => (s === '' ? null : strCell(s));
+/** A paragraph of the screen as its sentences, a row each: in one cell it would run far past the table. */
+const sentences = (t: string): string[] => t.split('. ').map((s, i, all) => (i < all.length - 1 ? `${s}.` : s));
 const rowsText = (rows: readonly number[] | undefined): CellSpec => (rows && rows.length ? strCell(rows.join(', ')) : null);
 
 function saleCells(s: SaleFiguresRow): CellSpec[] {
@@ -116,7 +118,7 @@ function gainsPart(vm: RealisedVM): Array<{ cells: CellSpec[]; style?: StyleSpec
 export function taxTransactionsSheet({ realised, check, sales }: Exclude<TaxTransactionsInput, { leftOut: string }>): SheetSpec {
   const under: Array<{ cells: CellSpec[]; style?: StyleSpec }> = [
     { cells: [] }, { cells: [strCell(`${check.title}: ${check.period}`, BOLD)] },
-    ...[check.headline, ...check.lines, ...(check.kind === 'check' ? [SIDES_NOTE, check.method] : check.load ? [SALES_LOAD] : [])].map((t) => ({ cells: [strCell(t)] })),
+    ...[check.headline, ...check.lines, ...(check.kind === 'check' ? [SIDES_NOTE, ...sentences(check.method)] : check.load ? [SALES_LOAD] : [])].map((t) => ({ cells: [strCell(t)] })),
     { cells: [] }, ...gainsPart(realised),
   ];
   return {

@@ -74,7 +74,11 @@ describe('the worked case, cell by cell (by hand in the fixture)', () => {
     const i = at(rows, 'Check of the year\u2019s sales: Tax year 2026-27, to 30 Sep 2026');
     assert.equal(rows[i + 1]![0], '1 of 4 sales agrees; 1 differs in units, 1 is only in the report and 1 is only in the transactions file.');
     const first = rows.map((r) => r[0]);
-    for (const t of [SALES_ONLY, SALES_METHOD, SIDES_NOTE]) assert.ok(first.includes(t), t);
+    for (const t of [SALES_ONLY, SIDES_NOTE]) assert.ok(first.includes(t), t);
+    // how the check is made: the screen's paragraph word for word, one sentence a row, so that no line runs far past the table
+    const from = first.indexOf(SIDES_NOTE) + 1, until = first.indexOf(null, from);
+    assert.deepEqual([first.slice(from, until).join(' '), until - from], [SALES_METHOD, 7]);
+    assert.ok(first.slice(from, until).every((t) => /^[A-Z].*\.$/.test(String(t)) && String(t).length < 280));
   });
   test('the year of the investor: gains and losses, the exemption, the tax at the rates typed', () => {
     const i = at(rows, 'Gains already realised in the year, in rupees: Tax year 2026-27, to 30 Sep 2026');
