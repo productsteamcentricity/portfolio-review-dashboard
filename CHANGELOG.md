@@ -4,6 +4,20 @@ All notable changes. Dates are IST. `index.html` MD5 is recorded for every chang
 
 ## [Unreleased]
 
+### Fixed (W-310, CR-0080, current dashboard; in review)
+- **With a cash flow report loaded, each holding shows the XIRR of its own transactions.** A holding joins an instrument of the report by its whole name, or by
+  the same words with the same stated plan and option; the Growth and the IDCW option of a scheme are two instruments. It is the join of the
+  new dashboard. A holding that joins nothing keeps the base file's figure. The totals, the Fund IRR page, the observations, the CIO pages and the AI
+  Analyst follow.
+- **One fund through two distributors: each row its own XIRR,** where the report names a distributor for every transaction of the fund and
+  each row matches one; else the rows share the fund's figure, as before. A line of the Fund IRR page stays the fund's own figure. Transactions of a
+  distributor that no row carries are in no row and are counted in the note.
+- **The status line names a holding whose XIRR from the report is more than 1 point outside the base file's,** with both figures, five names at most; two files
+  more than 31 days apart are not compared, and it says so. On the screen only.
+- **A report removed or replaced:** the holdings go back to the base file's figures.
+- The insight bundle is built again (a holding's figures off its row). The page: MD5 `6E3F2D2E4B9BB6835962E9817FBC9051` ->
+  `C62142B528532106A6428B79E3398294`; `data/` is untouched. Record: [CR-0080](docs/change-requests/CR-0080-irr-join.md).
+
 ### Added (W-289, CR-0063, new dashboard's deck; in review: a calculation on the deck, merged only with the financial review's GO and the owner's yes)
 - **Cost and Tax Impact, one slide straight after Portfolio Actions,** in a With Rebalancing deck whose plan sells a holding with purchase lots on
   file: for each investor and the family, in ₹ Lakh, the value redeemed, the long- and short-term gains, the losses set off, the exemption

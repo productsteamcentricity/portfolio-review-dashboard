@@ -506,14 +506,6 @@ function detailOf(input: LegacyFactsInput, facts: PortfolioFacts, rows: Any[], r
   const { nodes } = irrNodes(model, input.scopeKey);
   const benchOfName = new Map<string, string>();
   for (const n of nodes) if (n.level === 4 && n.benchName && !benchOfName.has(String(n.label))) benchOfName.set(String(n.label), String(n.benchName));
-  // with an IRR file the page reads a holding's XIRR off the IRR tree (its client's instrument node), as the new
-  // dashboard reads it off the IRR file (W-186); without one, the base file's
-  const irrOf = new Map<string, Any>();
-  let cl = '';
-  for (const n of Array.isArray(model.irr) ? model.irr : []) {
-    if (n.level === 1) cl = String(n.label).trim().toUpperCase();
-    else if (n.level === 4 && !irrOf.has(`${cl}|${n.label}`)) irrOf.set(`${cl}|${n.label}`, n);
-  }
   const fundOf = new Map(facts.funds.map((f) => [f.key, f]));
   const holdings: Record<string, HoldingDetail> = {};
   for (const hf of facts.holdings) {
@@ -522,8 +514,8 @@ function detailOf(input: LegacyFactsInput, facts: PortfolioFacts, rows: Any[], r
     const prov: Provenance = { sources: [], method: `${METHOD} holding` };
     const fund = hf.fundKey !== null ? fundOf.get(hf.fundKey) : undefined;
     const bn = benchOfName.get(String(h.name));
-    const node = irrOf.get(`${String(h.client ?? '').trim().toUpperCase()}|${String(h.name)}`);
-    const xirr = node ? num(node.fund) : num(h.xirrFrac), bm = node ? num(node.bench) : num(h.bmxirrFrac), pd = legacyDateIso(h.purchaseDate), days = num(h.days);
+    // the row's own figures, as every table shows them (CR-0080): its transactions' with a cash flow file, else the base file's
+    const xirr = num(h.xirrFrac), bm = num(h.bmxirrFrac), pd = legacyDateIso(h.purchaseDate), days = num(h.days);
     holdings[hf.id] = {
       company: h.directEquity
         ? (h.stockInfo ? (() => { const id = companyIdentity(String(h.name), stocks); return have({ key: id.key, label: id.label, sector: h.stockInfo[1] ? String(h.stockInfo[1]) : null, marketCap: h.stockInfo[0] ? String(h.stockInfo[0]) : null }, 'label', { sources: ['STOCK_INFO'], method: `${METHOD} listed share (stockInfo)` }); })()
